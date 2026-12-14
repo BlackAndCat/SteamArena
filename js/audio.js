@@ -17,7 +17,7 @@ SA.Audio = (() => {
     'hit.metal.light': { n: 4, vol: 0.55, pitch: 0.1, limit: 6 }, // 机枪打铁、小碎件
     'hit.metal.medium': { n: 4, vol: 0.7, pitch: 0.08, limit: 5 },
     'hit.metal.heavy': { n: 4, vol: 0.85, pitch: 0.05, limit: 4 },
-    'ram.thud': { n: 4, vol: 0.9, pitch: 0.05, limit: 3 },        // 车头撞上东西的闷响
+    'ram.thud': { n: 3, vol: 0.9, pitch: 0.05, limit: 3 },        // 车头撞上东西的闷响
     'scrap.pickup': { n: 2, vol: 0.5, pitch: 0.12, limit: 3 },    // 金属碎片飞上车
     'boom': { n: 4, vol: 0.9, pitch: 0.06, limit: 3 },            // 爆炸（滚桶、模块殉爆）
     'boom.big': { n: 2, vol: 1, pitch: 0.04, limit: 2 },          // 大爆炸（锅炉、巨炮）

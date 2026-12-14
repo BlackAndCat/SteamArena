@@ -152,7 +152,7 @@ def main():
         raise ValueError("--text-source 不再使用，请直接保存到 sourceRoot/config/text.json")
 
     if args.publish and any((args.settings, args.output_root, args.source_root, args.chapters is not None)):
-        raise ValueError("--publish 固定使用当前主仓、tools/out 和开放 3 章，仅可指定 --version")
+        raise ValueError("--publish 固定使用当前主仓、tools/out 和开放 6 章，仅可指定 --version")
 
     settings_path = args.settings or ROOT / "tools/out/publish-settings.json"
     settings = json.loads(settings_path.read_text(encoding="utf-8-sig")) if settings_path.exists() and not args.publish else {}
@@ -167,10 +167,10 @@ def main():
         raise ValueError("发行输出根目录及其上级不能是符号链接或 junction")
     out.mkdir(parents=True, exist_ok=True)
     out = out.resolve()
-    # 挑战版保留三个内部关卡组，沿用既有发行参数。
-    chapters = 3 if args.publish else args.chapters if args.chapters is not None else settings.get("chapters", 3)
-    if type(chapters) is not int or not 1 <= chapters <= 3:
-        raise ValueError("开放章节数必须是 1～3 的整数")
+    # 完整挑战由六组构成，分段打包仅供本机验收。
+    chapters = 6 if args.publish else args.chapters if args.chapters is not None else settings.get("chapters", 6)
+    if type(chapters) is not int or not 1 <= chapters <= 6:
+        raise ValueError("开放章节数必须是 1～6 的整数")
     version = args.version or datetime.now().strftime("%Y%m%d-%H%M%S")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", version):
         raise ValueError("版本号仅支持英文、数字、点、下划线和连字符")
@@ -194,7 +194,10 @@ def main():
     config_files = sorted(f"config/{p.name}" for p in (source_root / "config").glob("*.json"))
     if not config_files or "config/text.json" not in config_files:
         raise ValueError("正式配置缺少 config/text.json")
-    files = list(dict.fromkeys(["index.html", *entry.styles, *entry.scripts, "js/stage-cars.js", *config_files]))
+    # 音效由战斗脚本动态请求，首页没有静态链接。只打包游戏采样和随附授权，后续按音效表核验。
+    audio_files = sorted(f"audio/{p.name}" for p in (source_root / "audio").glob("*.wav"))
+    files = list(dict.fromkeys(["index.html", *entry.styles, *entry.scripts, "js/stage-cars.js",
+                                *config_files, *audio_files, "audio/LICENSES.md"]))
     sources = {name: source_file(source_root, name) for name in files}
     document = json.loads(sources["config/text.json"].read_text(encoding="utf-8-sig"))
     if not isinstance(document.get("values"), dict) or not isinstance(document.get("removedElements"), list):

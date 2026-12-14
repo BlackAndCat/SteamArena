@@ -1,109 +1,23 @@
 /*
- * 关卡车进化生成器（Node 无界面入口）。
- *
- * 这个文件只负责后台搜索和报告，不直接替换 js/content.js 的关卡车。
- * 游戏脚本通过一个很小的 DOM / Canvas 桩在 Node VM 中加载，因此生成器调用的
- * 仍然是实际的 SA.V 校验、SA.V.stats 和 SA.Battle.simulate，而不是第二套规则。
- *
- * 用法：
- *   node tools/evolve.js --check       检查种子可复现、规则指纹和合法构筑
- *   node tools/evolve.js --sample      小规模试跑，结果写入 tools/out/
- *   node tools/evolve.js --sample 2 3  2 个章节、每档 3 个候选的快速试跑
- *   node tools/evolve.js --first-stage [种子]  只预演第一关，不替换战役或候选车库
- *   node tools/evolve.js --first-two-stages [种子]  按已确认预算预演前两关
+ * 历史关卡生成工具的兼容模块。
+ * 保留游戏加载、构筑校验、固定种子对局和旧报告处理函数供已有工具导入。
+ * 顶级搜索与命令行入口已停用。当前平衡检验运行 node tools/fixed-balance.js --standard。
  */
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const vm = require('vm');
+const { loadGame } = require('./game-runtime');
 const os = require('os');
-const { Worker } = require('worker_threads');
 const config = require('./evolve-config');
 const stageRules = require('./evolve-stage-rules.json');
-const storage = require('./evolve-storage');
-const { createEvaluationPool } = require('./evolve-pool');
-const { install: installConfig } = require('./config-node');
 
 const ROOT = path.resolve(__dirname, '..');
-const OUT_DIR = path.join(__dirname, 'out');
 // 指纹只纳入后台规则文件；视觉拆分文件不会让候选车报告失效。
 const RULE_FILES = ['js/modules.js', 'js/vehicle.js', 'js/content.js', 'js/state.js', 'js/camp.js', 'js/battle.js', 'tools/campaign-map.js', 'tools/evolve-stage-rules.json', 'tools/evolve-config.js',
   ...fs.readdirSync(path.join(ROOT, 'config')).filter(name => name.endsWith('.json')).sort().map(name => `config/${name}`)];
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-
-// ---------- Node VM：只补游戏脚本启动所需的最小浏览器接口 ----------
-function noop() {}
-
-function context2d() {
-  // 新材质读取会取画布像素；测试环境只需提供等长的透明像素缓冲。
-  const base = { canvas: null, measureText: () => ({ width: 0 }), createLinearGradient: () => ({ addColorStop: noop }),
-    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) };
-  return new Proxy(base, {
-    get(target, key) {
-      if (key in target) return target[key];
-      if (['globalAlpha', 'lineWidth', 'fillStyle', 'strokeStyle', 'font', 'textAlign', 'textBaseline', 'imageSmoothingEnabled'].includes(key)) return 1;
-      return noop;
-    },
-    set(target, key, value) { target[key] = value; return true; },
-  });
-}
-
-function element(tag = 'div') {
-  const out = {
-    tagName: tag.toUpperCase(), style: {}, className: '', classList: { add: noop, remove: noop, toggle: noop }, children: [],
-    appendChild(value) { this.children.push(value); return value; }, append(...values) { this.children.push(...values); },
-    addEventListener: noop, removeEventListener: noop, setAttribute: noop, getAttribute: () => null,
-    remove: noop, focus: noop, blur: noop, click: noop, innerHTML: '', textContent: '', value: '', checked: false,
-    disabled: false, width: 0, height: 0, isConnected: true,
-    getContext: () => null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 600 }),
-  };
-  if (tag === 'canvas') {
-    out.getContext = () => { const ctx = context2d(); ctx.canvas = out; return ctx; };
-    out.toDataURL = () => '';
-  }
-  return out;
-}
-
-function createGameContext(contextify = false) {
-  const document = {
-    addEventListener: noop, removeEventListener: noop,
-    createTextNode: value => ({ textContent: String(value) }), createElement: element,
-    querySelector: () => element(), querySelectorAll: () => [], body: element('body'), documentElement: element('html'),
-  };
-  // 使用普通全局对象，让战斗循环中的 Math / SA 访问可被 V8 优化。
-  // 仍在独立 VM 内逐文件加载原规则；旧 Node 缺少该常量时沿用默认上下文。
-  const context = vm.createContext(contextify ? {} : vm.constants?.DONT_CONTEXTIFY);
-  Object.assign(context, {
-    addEventListener: noop, removeEventListener: noop, console, document, window: null, globalThis: null,
-    // 界面初始化会读取视口尺寸；无画面生成器只提供固定尺寸，不执行界面交互。
-    innerWidth: 1000, innerHeight: 600,
-    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
-    sessionStorage: { getItem: () => null, setItem: noop }, requestAnimationFrame: noop, cancelAnimationFrame: noop,
-    performance: { now: () => 0 }, Image: function Image() {}, navigator: {}, location: { href: 'http://localhost:5173/tools/evolve.html' },
-    setTimeout, clearTimeout, setInterval, clearInterval, URL, JSON, Date, Array, Object, Number, String, Boolean,
-    RegExp, Error, parseInt, parseFloat, isFinite, Uint8Array, Float32Array, Int32Array, Math,
-    btoa: value => Buffer.from(value, 'binary').toString('base64'),
-    atob: value => Buffer.from(value, 'base64').toString('binary'),
-  });
-  context.Node = function Node() {};
-  context.window = context;
-  context.globalThis = context;
-  return context;
-}
-
-// contextify 只供运行环境差分检查恢复旧路径；正式预演和 worker 默认使用普通全局对象。
-function loadGame({ contextify = false } = {}) {
-  const context = createGameContext(contextify);
-  installConfig(context, ROOT);
-  // Node 诊断只需要规则层；不加载 battle-view，避免 debug.step 的无画面检查误触发精灵绘制。
-  // 浏览器页面仍按 index / tools/sim.html 的脚本顺序加载 battle-view.js。
-  const files = ['js/palette.js', 'js/modules.js', 'js/module-art.js', 'js/dynamics.js', 'js/sprites.js', 'js/legs.js', 'js/vehicle.js',
-    'js/content.js', 'tools/campaign-map.js', 'js/build-sys.js', 'js/stage-cars.js', 'js/state.js', 'js/ui.js', 'js/camp.js', 'js/camp-ui.js', 'js/terrain-art.js', 'js/battle.js'];
-  for (const file of files) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), context, { filename: file });
-  return { context, SA: context.SA };
-}
 
 // 取得一关实际会使用的车辆：手工记录优先，原始内容作为回退。
 function stageFor(SA, chapter, stage) {
@@ -1624,65 +1538,9 @@ function requireOriginDeployable(SA, vehicle, grid, stats) {
     '。测试副本需显式修正并记录');
 }
 
-function run(options = {}) {
-  const { SA } = loadGame(), fingerprint = ruleFingerprint(SA);
-  const scope = options.scope, route = scope?.type === 'route-after' ? routeAfter(SA, scope.origin, scope.count) : null;
-  const chapters = options.firstStageOnly ? 1 : Math.min(options.chapters || SA.CAMPAIGN.length, SA.CAMPAIGN.length);
-  if (!scope) requireReviewedRange(chapters);
-  const rows = route || (scope ? plannedRoute(SA).filter(row => row.chapter === scope.chapter && (scope.stage == null || row.stage === scope.stage)) :
-    plannedRoute(SA).filter(row => row.chapter < chapters && row.stage < (options.firstStageOnly ? 1 : options.firstTwoStages ? 2 : Infinity) &&
-      SA.CAMPAIGN[row.chapter].stages[row.stage] && !SA.CAMPAIGN[row.chapter].stages[row.stage].unfinished));
-  if (!rows.length) throw new Error('没有可生成的关卡');
-  const seed = options.seed || 20260925, rng = new RNG(seed), quickGames = options.games || config.evaluation.quickGames;
-  const duelCache = options.cache === false ? null : createDuelCache(SA), all = [], chapterReports = [], selectionFailures = [];
-  const firstIndex = plannedRoute(SA).findIndex(row => row.chapter === rows[0].chapter && row.stage === rows[0].stage);
-  const source = route ? scope.origin : firstIndex > 0 ? plannedRoute(SA)[firstIndex - 1] : null;
-  let origin = null;
-  if (source && source.stage >= 0) {
-    previewStageSpec(SA, source.chapter, source.stage);
-    const actual = stageFor(SA, source.chapter, source.stage);
-    const vehicle = options.originVehicle ? SA.V.fromCells(options.originVehicle.name || '原点关卡车', options.originVehicle.cells) : actual?.vehicle;
-    if (!vehicle) throw new Error('上一关缺少已入选车或原点测试车');
-    if (options.originVehicle && !exactCells(SA, vehicle, options.originVehicle.cells))
-      throw new Error('原点车辆包含无效模块或布局，不能静默丢弃');
-    vehicle.lim = { cols: SA.K.COLS / 2, rows: SA.K.ROWS / 2 };
-    requireOriginDeployable(SA, vehicle, vehicle.lim, SA.V.stats(vehicle));
-    origin = { vehicle, style: options.originVehicle?.style || actual?.style || 'wander' };
-  }
-  let reference = origin, previous = origin ? [origin.vehicle] : [], recent = origin ? [origin] : [], status = 'complete';
-  for (const row of rows) {
-    const { chapter, stage } = row, actual = stageFor(SA, chapter, stage);
-    const spec = scope ? previewStageSpec(SA, chapter, stage) : stageSpec(SA, chapter, stage);
-    let chapterReport = chapterReports.find(item => item.chapter === chapter);
-    if (!chapterReport) { chapterReport = { chapter, name: SA.CAMPAIGN[chapter].name, stages: [] }; chapterReports.push(chapterReport); }
-    if (actual?.source === 'manual' && actual.locked && !scope) {
-      const record = manualCandidateRecord(SA, actual, spec, fingerprint);
-      const report = lockedStageReport({ spec, records: [record], archive: {} }, selectionFailures, SA, reference,
-        seed + chapter * 10000 + stage * 101, duelCache);
-      chapterReport.stages.push(report); all.push(record);
-      reference = { vehicle: manualWorkbenchVehicle(SA, actual.vehicle), style: record.style, provisional: !report.selected }; previous = [reference.vehicle]; recent = [reference, ...recent].slice(0, 3);
-      continue;
-    }
-    if (reference && !SA.V.stats(reference.vehicle).canDeploy) throw new Error('上一关入选车不能出战');
-    const evaluationSpec = { ...spec, previousVehicle: reference?.vehicle || null, previousStyle: reference?.style || null };
-    const opponents = campaignOpponents(SA, chapter, stage, spec);
-    const selectionSeed = seed + chapter * 10000 + stage * 101;
-    const verify = scored => selectStageCandidate(SA, scored, spec, reference, fingerprint, selectionSeed, recent, duelCache);
-    const result = generateChapter(SA, evaluationSpec, previous, opponents, rng, fingerprint, quickGames, null, verify);
-    const report = completedStage(SA, spec, result, reference, recent, fingerprint, selectionSeed, duelCache, origin, quickGames);
-    chapterReport.stages.push(report); all.push(...report.top);
-    if (!report.selected) {
-      selectionFailures.push({ chapter, stage, name: spec.name, failed: report.selection.failed });
-    }
-    const selected = result.scored[report.selected ? report.selection.selectedIndex : report.selection.provisionalIndex];
-    reference = { vehicle: selected.vehicle, style: selected.style, provisional: !report.selected };
-    previous = [reference.vehicle]; recent = [reference, ...recent].slice(0, 3);
-  }
-  if (options.strict && selectionFailures.length) throw new Error('选关硬条件未全部满足：' + JSON.stringify(selectionFailures));
-  const moduleValues = Object.fromEntries(Object.keys(SA.MODULES).map(id => [id, cellValue(SA, id, SA.CAMP_START.mat)]));
-  return { campaignLayout: SA.CAMPAIGN_LAYOUT, status, generatedAt: new Date().toISOString(), seed, rules: fingerprint,
-    moduleValues, config, cache: duelCache ? duelCache.summary() : { disabled: true }, chapters: chapterReports,
-    selectionFailures, candidates: all, scope };
+// 顶级生成入口统一停用，防止旧调用方继续启动搜索或工作进程。
+function run() {
+  throw new Error('进化生成已停用，请使用固定构筑平衡测试。');
 }
 
 function checkpointChapter(chapter, pendingStages, SA) {
@@ -1785,136 +1643,8 @@ async function createThermalPreheater(SA, options, telemetry) {
 }
 
 // 长跑入口：候选评分使用常驻 worker，阶段边界写入进度和检查点；同步 run() 保留给旧工具。
-async function runAsync(options = {}) {
-  const { SA } = loadGame(), fingerprint = ruleFingerprint(SA);
-  const scope = options.scope, route = scope?.type === 'route-after' ? routeAfter(SA, scope.origin, scope.count) : null;
-  const chapters = options.firstStageOnly ? 1 : Math.min(options.chapters || SA.CAMPAIGN.length, SA.CAMPAIGN.length);
-  if (!scope) requireReviewedRange(chapters);
-  const rows = route || (scope ? plannedRoute(SA).filter(row => row.chapter === scope.chapter && (scope.stage == null || row.stage === scope.stage)) :
-    plannedRoute(SA).filter(row => row.chapter < chapters && row.stage < (options.firstStageOnly ? 1 : options.firstTwoStages ? 2 : Infinity) &&
-      SA.CAMPAIGN[row.chapter].stages[row.stage] && !SA.CAMPAIGN[row.chapter].stages[row.stage].unfinished));
-  if (!rows.length) throw new Error('没有可生成的关卡');
-  const seed = options.seed || 20260925, rng = new RNG(seed), quickGames = options.games || config.evaluation.quickGames;
-  const requestedWorkers = options.workers == null ? config.defaultWorkers :
-    typeof options.workers === 'string' ? Number(options.workers) : options.workers;
-  if (!Number.isInteger(requestedWorkers) || requestedWorkers < 1 || requestedWorkers > config.maxWorkers)
-    throw new Error(`并行数必须是 1～${config.maxWorkers} 的整数`);
-  const workerCount = requestedWorkers;
-  const duelCache = createDuelCache(SA), all = [], chapterReports = [], selectionFailures = [], seedWarnings = [];
-  const telemetry = { startedAt: Date.now(), workerCount, completedCandidates: 0, completedStages: 0,
-    completedChapters: 0, completedSteps: 0, totalSteps: rows.length * (config.population.generations + config.population.maxExtraGenerations) *
-      config.population.size + rows.length * 2 };
-  const firstIndex = plannedRoute(SA).findIndex(row => row.chapter === rows[0].chapter && row.stage === rows[0].stage);
-  const source = route ? scope.origin : firstIndex > 0 ? plannedRoute(SA)[firstIndex - 1] : null;
-  let origin = null;
-  if (source && source.stage >= 0) {
-    previewStageSpec(SA, source.chapter, source.stage);
-    const actual = stageFor(SA, source.chapter, source.stage);
-    const vehicle = options.originVehicle ? SA.V.fromCells(options.originVehicle.name || '原点关卡车', options.originVehicle.cells) : actual?.vehicle;
-    if (!vehicle) throw new Error('上一关缺少已入选车或原点测试车');
-    if (options.originVehicle && !exactCells(SA, vehicle, options.originVehicle.cells))
-      throw new Error('原点车辆包含无效模块或布局，不能静默丢弃');
-    vehicle.lim = { cols: SA.K.COLS / 2, rows: SA.K.ROWS / 2 };
-    requireOriginDeployable(SA, vehicle, vehicle.lim, SA.V.stats(vehicle, { deferHeat: true }));
-    origin = { vehicle, style: options.originVehicle?.style || actual?.style || 'wander' };
-  }
-  const preheater = await createThermalPreheater(SA, options, telemetry);
-  let pool;
-  try { pool = createEvaluationPool(workerCount, { splitFinalDuels: options.splitFinalDuels }); }
-  catch (error) { await preheater.close(); throw error; }
-  let reference = origin, previous = origin ? [origin.vehicle] : [], recent = origin ? [origin] : [], status = 'complete';
-  const progress = event => {
-    if (['candidate', 'stage-end', 'selection-end'].includes(event.phase)) telemetry.completedSteps++;
-    options.onProgress?.({ ...event, completedSteps: telemetry.completedSteps, totalSteps: telemetry.totalSteps,
-      elapsedMs: Date.now() - telemetry.startedAt });
-  };
-  const checkpoint = () => options.onCheckpoint?.({ campaignLayout: SA.CAMPAIGN_LAYOUT, status,
-    generatedAt: new Date().toISOString(), seed, rules: fingerprint, config, chapters: chapterReports,
-    candidates: all, selectionFailures, cache: duelCache.summary(),
-    telemetry: { ...telemetry, elapsedMs: Date.now() - telemetry.startedAt } });
-  progress({ phase: 'start', total: rows.length });
-  try {
-    for (const row of rows) {
-      if (options.shouldStop?.()) { status = 'interrupted'; break; }
-      const { chapter, stage } = row, actual = stageFor(SA, chapter, stage);
-      const spec = scope ? previewStageSpec(SA, chapter, stage) : stageSpec(SA, chapter, stage);
-      let chapterReport = chapterReports.find(item => item.chapter === chapter);
-      if (!chapterReport) { chapterReport = { chapter, name: SA.CAMPAIGN[chapter].name, stages: [] }; chapterReports.push(chapterReport); }
-      progress({ phase: 'stage-start', chapter, stage, locked: !!(actual?.source === 'manual' && actual.locked && !scope) });
-      if (actual?.source === 'manual' && actual.locked && !scope) {
-        const record = manualCandidateRecord(SA, actual, spec, fingerprint);
-        const report = lockedStageReport({ spec, records: [record], archive: {} }, selectionFailures, SA, reference,
-          seed + chapter * 10000 + stage * 101, duelCache);
-        chapterReport.stages.push(report); all.push(record);
-        reference = { vehicle: manualWorkbenchVehicle(SA, actual.vehicle), style: record.style, provisional: !report.selected }; previous = [reference.vehicle]; recent = [reference, ...recent].slice(0, 3);
-        telemetry.completedStages++; progress({ phase: 'stage-end', chapter, stage, locked: true }); checkpoint();
-        continue;
-      }
-      if (reference && !SA.V.stats(reference.vehicle, { deferHeat: true }).canDeploy) throw new Error('上一关入选车不能出战');
-      const seeds = [], seedKeys = new Set();
-      for (const record of options.seeds || []) {
-        if (record.spec?.chapter !== chapter || record.spec?.stage !== stage) continue;
-        const vehicle = SA.V.fromCells(record.name || '擂台种子车', record.cells);
-        vehicle.lim = { ...spec.grid };
-        if (!exactCells(SA, vehicle, record.cells)) {
-          seedWarnings.push({ chapter, stage, name: record.name, reason: '种子包含无效模块或布局，不能用于进化' });
-          continue;
-        }
-        if (!legalVehicle(SA, vehicle, spec)) {
-          seedWarnings.push({ chapter, stage, name: record.name, reason: '种子违反本关奖励、材料、模块、网格或预算约束' });
-          continue;
-        }
-        if (record.style) vehicle.arenaStyle = record.style;
-        const key = JSON.stringify(cellsOf(SA, vehicle));
-        if (!seedKeys.has(key)) { seeds.push(vehicle); seedKeys.add(key); }
-        else seedWarnings.push({ chapter, stage, name: record.name, reason: '构筑与已接收种子完全重复，保留来源记录但不重复占种群' });
-      }
-      const evaluationSpec = { ...spec, previousVehicle: reference?.vehicle || null, previousStyle: reference?.style || null };
-      const opponents = campaignOpponents(SA, chapter, stage, spec);
-      const selectionSeed = seed + chapter * 10000 + stage * 101;
-      // 手动选择的关卡车：能出战就占固定席位；游戏里用的是它，所以后面的关也拿它当「上一关车」
-      const pinned = options.pinStageCars ? pinnedStageCar(SA, actual, spec) : null;
-      const seat = pinned && SA.V.stats(pinned, { deferHeat: true }).canDeploy ? pinned : null;
-      const verify = scored => selectStageCandidateAsync(SA, scored, spec, reference, fingerprint, selectionSeed, recent, pool, duelCache, preheater.prepare);
-      const result = await generateChapterAsync(SA, evaluationSpec, previous, opponents, rng, quickGames,
-        pool, progress, options.shouldStop, telemetry, seeds, verify, preheater.prepare, seat);
-      if (result.interrupted) { status = 'interrupted'; break; }
-      progress({ phase: 'selection-start', chapter, stage });
-      const report = completedStage(SA, spec, result, reference, recent, fingerprint,
-        selectionSeed, duelCache, origin, quickGames);
-      if (pinned) report.manual = pinnedStageRecord(SA, actual, pinned, seat ? result.pinned : null, spec, reference, fingerprint, selectionSeed, duelCache);
-      const manualReference = seat ? { vehicle: seat, style: actual.style || 'wander' } : null;
-      // 手工固定席位仍优先作前关参考；自动候选未达标只记诊断，不替换作者的车。
-      if (manualReference) report.provisional = null;
-      report.seedProvenance = seeds.map((vehicle, sourceIndex) => ({ sourceIndex, name: vehicle.name,
-        cells: cellsOf(SA, vehicle), generations: result.generationMetrics.map(row => row.seedRetention?.[sourceIndex] || null) }));
-      chapterReport.stages.push(report); all.push(...report.top);
-      if (!report.selected) selectionFailures.push({ chapter, stage, name: spec.name, failed: report.selection.failed });
-      telemetry.completedStages++; progress({ phase: 'selection-end', chapter, stage });
-      progress({ phase: 'stage-end', chapter, stage, candidates: result.scored.length }); checkpoint();
-      const selected = manualReference || result.scored[report.selected ? report.selection.selectedIndex : report.selection.provisionalIndex];
-      reference = { vehicle: selected.vehicle, style: selected.style, provisional: !manualReference && !report.selected };
-      previous = [selected.vehicle]; recent = [reference, ...recent].slice(0, 3);
-    }
-    const mainHeat = SA.V.thermalSummary(), workerHeat = pool.thermalSummary();
-    telemetry.workerScheduling = pool.schedulingSummary();
-    telemetry.heat.cpuForecastCalls = mainHeat.cpuForecastCalls + workerHeat.cpuForecastCalls;
-    telemetry.heat.cacheHits = mainHeat.cacheHits + workerHeat.cacheHits;
-    telemetry.heat.gpuCacheUsed = mainHeat.gpuCacheHits + workerHeat.gpuCacheHits;
-    telemetry.heat.workerGpuCacheUsed = workerHeat.gpuCacheHits;
-    telemetry.heat.cpuCacheUsed = mainHeat.cpuCacheHits + workerHeat.cpuCacheHits;
-    telemetry.heat.approximateGpuCacheUsed = telemetry.heat.precision === 'f32' ? telemetry.heat.gpuCacheUsed : 0;
-    telemetry.heat.certifiedGpuCacheUsed = telemetry.heat.precision === 'certified' ? telemetry.heat.gpuCacheUsed : 0;
-    telemetry.heat.backend = telemetry.heat.gpuCacheUsed > 0 ?
-      (telemetry.heat.precision === 'f32' ? 'gpu-f32-approx' : 'gpu-certified') : 'cpu';
-    telemetry.completedChapters = chapterReports.length; telemetry.elapsedMs = Date.now() - telemetry.startedAt;
-    if (options.strict && selectionFailures.length) throw new Error('选关硬条件未全部满足：' + JSON.stringify(selectionFailures));
-    const moduleValues = Object.fromEntries(Object.keys(SA.MODULES).map(id => [id, cellValue(SA, id, SA.CAMP_START.mat)]));
-    progress({ phase: status, completed: telemetry.completedStages, total: rows.length }); checkpoint();
-    return { campaignLayout: SA.CAMPAIGN_LAYOUT, status, generatedAt: new Date().toISOString(), seed, rules: fingerprint,
-      moduleValues, config, cache: duelCache.summary(), chapters: chapterReports, selectionFailures, candidates: all,
-      telemetry, scope, seedWarnings };
-  } finally { await pool.close(); await preheater.close(); SA.V.clearThermalPredictions(); }
+async function runAsync() {
+  throw new Error('进化生成已停用，请使用固定构筑平衡测试。');
 }
 
 // 旧 Boss 强弱只作为离线报告诊断；此函数不接入生成、评分、留种或选关。
@@ -2031,32 +1761,8 @@ function cacheCheck() {
 
 // 进化评估的并行入口。普通生成默认走同步路径，调试和大批量运行可以把单局
 // 拆给多个 worker；每个 worker 都重新加载真实游戏脚本，不共享战斗中的 B 状态。
-function runParallel(tasks, workerCount = 2) {
-  if (!tasks.length) return Promise.resolve([]);
-  return new Promise((resolve, reject) => {
-    const count = Math.max(1, Math.min(workerCount, tasks.length));
-    const workers = Array.from({ length: count }, () => new Worker(path.join(__dirname, 'evolve-worker.js')));
-    const results = Array(tasks.length);
-    let next = 0, done = 0, failed = false;
-    const close = () => workers.forEach(worker => worker.terminate());
-    const dispatch = worker => {
-      if (next >= tasks.length) return;
-      const id = next++;
-      worker.postMessage({ ...tasks[id], id });
-    };
-    workers.forEach(worker => {
-      worker.on('message', message => {
-        if (failed) return;
-        if (message.error) { failed = true; close(); reject(new Error(message.error)); return; }
-        results[message.id] = message.result;
-        done++;
-        if (done >= tasks.length) { close(); resolve(results); return; }
-        dispatch(worker);
-      });
-      worker.on('error', error => { if (!failed) { failed = true; close(); reject(error); } });
-      dispatch(worker);
-    });
-  });
+async function runParallel() {
+  throw new Error('进化生成已停用，请使用固定构筑平衡测试。');
 }
 
 async function parallelCheck() {
@@ -2228,41 +1934,10 @@ function impactCheck() {
   }
 }
 
-async function main(argv) {
-  const mode = argv[0] || '--check';
-  if (mode === '--check') { console.log(JSON.stringify(check(), null, 2)); return; }
-  if (mode === '--parallel-check') { console.log(JSON.stringify(await parallelCheck(), null, 2)); return; }
-  if (mode === '--impact-check') { console.log(JSON.stringify(impactCheck(), null, 2)); return; }
-  if (mode === '--cache-check') { console.log(JSON.stringify(cacheCheck(), null, 2)); return; }
-  if (mode === '--health') { console.log(JSON.stringify(healthCheck(Number(argv[1]) || 4), null, 2)); return; }
-  if (mode === '--first-stage' || mode === '--first-two-stages') {
-    // 保留既有的种群、代数、真实战斗评分和手工锁定规则；仅限制预演范围。
-    // 输出到报告页读取的有界目录，不写战役数据、手工车或全战役候选车库。
-    const report = await runAsync({ chapters: 1, firstStageOnly: mode === '--first-stage', firstTwoStages: mode === '--first-two-stages', seed: Number(argv[1]) || 20260929,
-      onProgress: event => { if (event.phase !== 'candidate') console.log(JSON.stringify(event)); } });
-    const saved = storage.writeReport(report, OUT_DIR);
-    console.log(JSON.stringify({ file: saved.file, rules: report.rules, selectionFailures: report.selectionFailures, telemetry: report.telemetry }, null, 2));
-    return;
-  }
-  if (mode === '--impact') {
-    if (!argv[1]) throw new Error('--impact 需要一个旧报告 JSON 路径');
-    const perturb = argv[3] === '--perturb' ? { key: argv[4], factor: Number(argv[5]) } : null;
-    console.log(JSON.stringify(impact(argv[1], Number(argv[2]) || 4, perturb), null, 2)); return;
-  }
-  if (mode === '--export-candidates') {
-    if (!argv[1]) throw new Error('--export-candidates 需要一个旧报告 JSON 路径');
-    const report = JSON.parse(fs.readFileSync(path.resolve(argv[1]), 'utf8'));
-    console.log(JSON.stringify(storage.writeCandidates(report, argv[2] || storage.DEFAULT_CANDIDATES), null, 2));
-    return;
-  }
-  if (mode !== '--sample' && mode !== '--generate') throw new Error(`未知参数：${mode}`);
-  const formal = mode === '--generate';
-  const report = run({ chapters: Number(argv[1]) || (formal ? undefined : 1), games: Number(argv[2]) || (formal ? config.evaluation.archiveGames : 2), strict: formal });
-  const saved = storage.writeReport(report, OUT_DIR);
-  const candidates = storage.writeCandidates(report);
-  console.log(JSON.stringify({ file: path.relative(ROOT, saved.file), rules: report.rules, candidates: report.candidates.length, chapters: report.chapters.length, selectionFailures: report.selectionFailures, candidateFile: path.relative(ROOT, candidates.file), reportBytes: saved.bytes }, null, 2));
+// 旧生成命令已退出日常流程；历史函数继续供旧报告和兼容检查导入。
+if (require.main === module) {
+  console.error('进化生成已停用，请使用 node tools/fixed-balance.js --standard 检验手工关卡。');
+  process.exitCode = 1;
 }
-
-if (require.main === module) main(process.argv.slice(2)).catch(error => { console.error(error.stack || error.message); process.exitCode = 1; });
 
 module.exports = { RNG, loadGame, ruleFingerprint, stageFor, pinnedStageCar, pinnedStageRecord, applyStagePatch, stageSpec, plannedRoute, routeAfter, previewStageSpec, campaignSpecCheck, lockedStageReport, randomVehicle, requiredVehicle, adaptParentForStage, minimalVehicle, mutate, approachBudget, initialPopulation, nextPopulation, compareFitness, legalVehicle, constructionConditions, efficiencyScore, rankingScore, fitness, difficultyDistance, shapeSignature, shapeSimilarity, shapeClusters, diversityMetrics, adaptiveSettings, archive, campaignOpponents, performanceScore, strengthFromRows, createDuelCache, duelRows, reduceDuelRows, duel, evaluateCandidate, generateChapter, generateChapterAsync, usageAgainst, replacementFor, selectStageCandidate, selectStageCandidateAsync, completedStage, enrichBossDiagnostics, robustness, run, runAsync, runParallel, parallelCheck, healthCheck, impact, impactCheck, cacheCheck, check };

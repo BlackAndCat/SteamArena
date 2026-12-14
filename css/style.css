@@ -1365,3 +1365,59 @@ body[data-yard] #screen { min-height: 0; }
   .ed-cat .bprow { grid-template-columns: 54px minmax(0, 1fr); gap: 4px; padding: 4px 2px; }
   .ed-cat .bprow .bp-pic { width: 54px; height: 36px; }
 }
+
+/* 挑战目录与海报共用现有粉笔、旧纸材质；长名称和多件首胜奖励自然换行。 */
+.challenge-board .ar-chalk, .challenge-board .ar-mid, .challenge-board .ar-side { min-width: 0; }
+.challenge-board .ch-list { min-height: 0; overflow: auto; scrollbar-width: thin; }
+.challenge-board .ch-tabs { flex-wrap: wrap; gap: 6px 14px; }
+.challenge-board .ar-note { color: #edcf91; }
+.challenge-board.author-preview .ar-go { margin: auto 0; }
+.challenge-row.on { color: #fff1b0; background: #fce7a509; }
+.challenge-row { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; }
+.challenge-row .nm { font-size: 17px; overflow-wrap: anywhere; }
+.challenge-detail { grid-column: 2; display: grid; gap: 3px; font-size: 13px; line-height: 1.45; opacity: .9; overflow-wrap: anywhere; }
+.challenge-gifts { color: #ffd166; }
+.challenge-complete { color: #a6e3a0; padding: 8px 4px; font-size: 16px; }
+.challenge-board .ar-mid { overflow: auto; scrollbar-width: thin; }
+.challenge-board .ar-poster { flex: 0 0 auto; overflow: hidden; }
+.challenge-board .ar-notes:empty { display: none; }
+.challenge-versus { display: grid; grid-template-columns: minmax(0,1fr) 84px minmax(0,1fr); align-items: center; margin: 12px 0 14px; }
+.challenge-versus .dui { font: 900 36px "Microsoft YaHei", sans-serif; }
+.challenge-car .machine { height: 180px; display: flex; align-items: center; justify-content: center; }
+.challenge-car .machine canvas { max-width: 98%; height: auto !important; max-height: 100%; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 3px 0 #40270c3d); }
+.challenge-car .nm { display: flex; gap: 6px; align-items: center; justify-content: center; }
+.challenge-title { font: bold 27px/1.35 KaiTi, STKaiti, serif; overflow-wrap: anywhere; }
+.challenge-info { text-align: left; border-top: 2px dashed #8a6a3a; padding: 7px 2px 2px; overflow-wrap: anywhere; }
+.challenge-info > div { margin-top: 4px; }
+.challenge-reward-head { font-weight: bold; }
+.challenge-reward-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.challenge-reward { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
+.challenge-reward canvas { flex: none; max-width: 48px; height: auto !important; image-rendering: pixelated; }
+.challenge-reward span { overflow-wrap: anywhere; }
+/* 窄屏出战页铺满可用窗口，避免整个院子等比缩小时文字也缩成不可读。 */
+@media (max-width: 800px) {
+  body[data-screen="arena"] .home-stage { transform: none !important; width: 100%; height: 100%; }
+  body[data-screen="arena"] .home-stage > .yb-keep { top: 3px !important; left: 8px !important; transform: scale(.73); transform-origin: top left; }
+  body[data-screen="arena"] .home-stage > .yb-keep + .yb-keep { right: 4px; left: auto !important; transform-origin: top right; }
+  body[data-screen="arena"] .yard-board { left: 0; top: 50px; width: 100%; height: calc(100% - 50px); }
+  body[data-screen="arena"] .yb-in { grid-template-columns: minmax(0, 1fr); overflow: auto; padding: 8px; gap: 12px; }
+  body[data-screen="arena"] .ar-chalk { max-height: 240px; flex: none; }
+  body[data-screen="arena"] .challenge-board { grid-template-rows: clamp(120px, 20vh, 170px) auto auto; align-content: start; gap: 8px; }
+  .challenge-board .ar-chalk { position: relative; padding: 0 2px; }
+  .challenge-board .ar-garage { position: absolute; top: 0; right: 3px; padding: 0; transform: scale(.65); transform-origin: top right; }
+  .challenge-board .ch-tabs { padding-right: 92px; min-height: 30px; margin-bottom: 0; }
+  .challenge-board .ar-chalk:has(.ar-garage):not(:has(.ch-tabs)) { padding-top: 30px; }
+  .challenge-board .challenge-versus { margin: 5px 0; }
+  .challenge-car .machine { height: clamp(72px, 12vh, 115px); }
+  .challenge-title { font-size: 21px; }
+  .challenge-info { padding-top: 3px; }
+  .challenge-reward canvas { max-width: 36px; }
+  .challenge-board .ar-go { order: -1; margin: 0; }
+  .challenge-board .ar-side { gap: 6px; }
+  .challenge-board .challenge-complete { font-size: 13px; padding: 0; }
+  body[data-screen="arena"] .ar-mid { min-height: auto; overflow: visible; padding-top: 0; }
+  body[data-screen="arena"] .ar-side { overflow: visible; }
+  body[data-screen="arena"] .ar-poster { overflow: hidden; }
+  body[data-screen="arena"] .ar-title canvas { max-width: 100%; height: auto !important; }
+  body[data-screen="arena"] .ar-go { margin-top: 6px; }
+}

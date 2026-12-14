@@ -43,8 +43,8 @@ function initializeGame() {
   });
   // 从进化报告页（tools/evolve.html）跳过来：直接打开试驾场，对手来源选"进化报告"
   if (!SA.RELEASE && location.hash === '#sandbox=evolve') { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }
-  // 开始界面：点「开始游戏」后，全新存档先演开场、直接进第一场；老存档回到原来的页面
-  SA.Story.title(() => { SA.nav(SA.Camp.has('garage') ? 'home' : 'arena'); SA.Story.begin(); });
+  // 开始游戏先展示当前挑战，让玩家查看对手与奖励后自行出战；标题和剧情内容保持原样。
+  SA.Story.title(() => { SA.Arena.open('camp', true); });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', initializeGame, { once: true });
 else initializeGame();

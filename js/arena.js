@@ -35,11 +35,11 @@ SA.Arena = (() => {
     if (!modes().some(([k]) => k === st.mode)) st.mode = 'camp';
     // 当前玩法保留到车间、返院和重载，普通战役页签恢复金币经济。
     selectPlayMode(st.mode);
-    st.pick.tour = null; st.pick.camp = null;   // 每次进来都默认选中当前这一场
+    st.pick.tour = null; st.pick.camp = null; st.pick.side = null; st.openCh = null;   // 每次进来都默认选中当前这一场
     root = SA.Home.board({ instant: !!quiet });   // 院子里拉下黑板，返回黑板上的内容容器
     render();
     if (!quiet) SA.Camp.introIfNew();
-    if (!quiet && SA.Guide) SA.Guide.arena();   // 第一次正式进出战黑板（第二关）：讲黑板和拉杆
+    // 挑战页由玩家自由查看，不再自动弹出强制操作教学。
   }
   function unmount() { root = null; }
   // 回车 = 推杆出战（和点「出战 →」一样，杆自己推到底）
@@ -62,11 +62,18 @@ SA.Arena = (() => {
       return { id: r.id, mt: (leg && leg.mt) || r.mt || 1, name: leg ? leg.name : null, claimed: SA.S.hasUnique(r.key || r.id) };
     });
   }
+  // 首胜物品直接使用规则层返回的完整数组，保留唯一件名称和数量，不遗漏同关多件奖励。
+  const giftsOf = (e) => e.gifts || (e.gift ? [e.gift] : []);
+  const giftName = (r) => (r.key && SA.uniqueByKey(r.key)?.name) || M[r.id]?.name || r.id;
+  const giftText = (e) => giftsOf(e).map(r => `${giftName(r)} ×${r.count || 1}`).join(' · ');
+  const challengeMode = () => st.mode === 'camp' || st.mode === 'side';
   // ---------- 页面（界面重建 v3）：左黑板赛程 · 中对决海报 · 右对手档案 + 下注凭单 + 调速杆 ----------
-  function render() {
+  function render(foldKey) {
     if (!root || !root.isConnected) return;
     const D = d(), UI = SA.PX.ui;
     root.innerHTML = '';
+    root.classList.toggle('challenge-board', challengeMode());
+    root.classList.toggle('author-preview', !SA.RELEASE);
     if (st.mode === 'route') { renderRoute(); return; }
     if (st.pick.tour == null) st.pick.tour = D.round;
     if (st.pick.camp == null) st.pick.camp = `${SA.Camp.chIndex()},${Math.min(D.camp.st, SA.CAMPAIGN[SA.Camp.chIndex()].stages.length - 1)}`;
@@ -81,6 +88,16 @@ SA.Arena = (() => {
         h('div', { class: 'ar-poster px-sk px-sk-paperOld px-drop' }, UI.img(SA.PX.pin(), 2, 'position:absolute;left:50%;top:-16px;margin-left:-8px;z-index:2'), poster(cur, s)),
         h('div', { class: 'ar-notes' }, notes(cur))),
       h('section', { class: 'ar-side' }, side(cur, s)));
+    // 只移动赛程列表本身，切到末关时不会把整个黑板或拉杆一并卷出屏幕。
+    focusRow(foldKey);
+  }
+  window.addEventListener('resize', () => { if (root && challengeMode()) focusRow(); });
+  function focusRow(foldKey) {
+    const row = root.querySelector(foldKey == null ? '.challenge-row.on' : `[data-page-key="chapter:${foldKey}"]`);
+    if (row) {
+      const box = row.parentNode;
+      box.scrollTop = row.offsetTop - box.offsetTop - (box.clientHeight - row.offsetHeight) / 2;
+    }
   }
 
   // 支线开放条件里的主线关：做好了写关名，没做好写「第几章第几关」
@@ -97,26 +114,29 @@ SA.Arena = (() => {
     const D = d(), UI = SA.PX.ui, X = SA.PX;
     const tabs = tabsEl();
     const line = (e) => {
-      const name = st.mode === 'camp' ? e.name : st.mode === 'side' ? SA.Config.text('arena_side_row', e.index + 1, e.name) : e.title.replace(/^第 \d+ 轮 · /, '');
+      const name = st.mode === 'camp' ? SA.Config.text('arena_challenge_number', e.number, e.name) : st.mode === 'side' ? SA.Config.text('arena_side_row', e.index + 1, e.name) : e.title.replace(/^第 \d+ 轮 · /, '');
       const done = e.replay || (e.tag && e.tag[0] === 'ok'), next = e.next || (e.tag && e.tag[0] === 'next');
       const w = Math.round(([...name].length * 18 + 8) / 2);
-      return h('button', { class: `ch-row ${cur && cur.key === e.key ? 'on' : ''} ${e.lock && !done ? 'lock' : ''}`, 'data-page-key': `arena:${st.mode}:${e.key}`, onclick: () => { st.pick[st.mode] = e.key; render(); } },
+      return h('button', { class: `ch-row ${challengeMode() ? 'challenge-row' : ''} ${cur && cur.key === e.key ? 'on' : ''} ${e.lock && !done ? 'lock' : ''}`, 'data-page-key': `arena:${st.mode}:${e.key}`, onclick: () => { st.pick[st.mode] = e.key; render(); } },
         h('span', { class: 'ck' }, done ? '✓' : ''),
-        h('span', { class: 'nm' }, name, done ? UI.img(X.chalkLine(w), 2, 'position:absolute;left:-4px;top:11px') : null,
-          next ? UI.img(X.ellipse(w + 10, 17, SA.PAL.fire[3], 0.06), 2, 'position:absolute;left:-14px;top:-4px') : null),
-        h('span', { class: 'who' }, e.boss || (e.tag && e.tag[1] === 'Boss') ? 'Boss' : (e.pilot || '').split(' ').pop()),
-        rewardsOf(e).filter(x => !x.claimed).length ? h('span', { class: 'uq', title: SA.Config.text("arena_c99992c3e6ed") }, '★') : null);
+        h('span', { class: 'nm' }, name, done && !challengeMode() ? UI.img(X.chalkLine(w), 2, 'position:absolute;left:-4px;top:11px') : null,
+          next && !challengeMode() ? UI.img(X.ellipse(w + 10, 17, SA.PAL.fire[3], 0.06), 2, 'position:absolute;left:-14px;top:-4px') : null),
+        challengeMode() ? h('span', { class: 'challenge-detail' },
+          giftsOf(e).length ? h('span', { class: 'challenge-gifts' }, SA.Config.text('arena_first_win', giftText(e))) : null) : null,
+        !challengeMode() ? h('span', { class: 'who' }, e.boss || (e.tag && e.tag[1] === 'Boss') ? 'Boss' : (e.pilot || '').split(' ').pop()) : null,
+        !challengeMode() && rewardsOf(e).filter(x => !x.claimed).length ? h('span', { class: 'uq', title: SA.Config.text("arena_c99992c3e6ed") }, '★') : null);
     };
     let rows;
     if (st.mode === 'camp') {
       const byCh = new Map();
       for (const e of list) { const ci = +String(e.key).split(',')[0]; if (!byCh.has(ci)) byCh.set(ci, []); byCh.get(ci).push(e); }
       if (!st.openCh || st.openFor !== SA.Camp.chIndex()) { st.openCh = new Set([SA.Camp.chIndex()]); st.openFor = SA.Camp.chIndex(); }
-      if (cur) st.openCh.add(+String(cur.key).split(',')[0]);
+      if (cur && cur.key !== st.lastFocus) st.openCh.add(+String(cur.key).split(',')[0]);
+      st.lastFocus = cur?.key;
       rows = [];
       for (const [ci, rs] of byCh) {
         const open = st.openCh.has(ci);
-        rows.push(h('button', { class: `ch-head ${open ? 'open' : ''}`, 'data-page-key': `chapter:${ci}`, onclick: () => { if (open) st.openCh.delete(ci); else st.openCh.add(ci); render(); } }, open ? '▾ ' : '▸ ', SA.CAMPAIGN[ci].name));
+        rows.push(h('button', { class: `ch-head ${open ? 'open' : ''}`, 'data-page-key': `chapter:${ci}`, onclick: () => { if (open) st.openCh.delete(ci); else st.openCh.add(ci); render(ci); } }, open ? '▾ ' : '▸ ', SA.CAMPAIGN[ci].name));
         if (open) rows.push(...rs.map(line));
       }
       const nextCh = SA.CAMPAIGN[SA.Camp.chIndex() + 1];
@@ -138,7 +158,7 @@ SA.Arena = (() => {
     // 列表底下不再写规则说明（重打不奖不罚写在海报上）；街头赛留「换一批对手」
     const foot = st.mode === 'street' ? h('button', { class: 'ch-tab', onclick: () => { SA.Street.offers(true); render(); } }, SA.Config.text("arena_b111553da074")) : null;
     // 黑板左下角钉一块朝左的木路牌：直接回车间改车（和右下角的出战拉杆左右对着）
-    return [tabs, h('div', { class: 'ch-list' }, rows), foot, garageSign()];
+    return [tabs, st.mode === 'camp' && SA.Camp.done() ? h('div', { class: 'challenge-complete', role: 'status' }, SA.Config.text('arena_challenge_complete')) : null, h('div', { class: 'ch-list' }, rows), foot, garageSign()];
   }
   const garageSign = () => (SA.Camp.has('garage') ? h('div', { class: 'ar-garage' },
     SA.PX.ui.sign(SA.Config.text('home_98d39d5eed3f'), -1, 72, { onclick: () => SA.nav('garage'), title: SA.Config.text('arena_back_garage'), seed: 11 })) : null);
@@ -254,7 +274,7 @@ SA.Arena = (() => {
   }
   // 便签（贴在海报下面）：能缴获的唯一件
   function notes(e) {
-    if (!e) return [];
+    if (!e || challengeMode()) return [];
     const UI = SA.PX.ui, X = SA.PX, rs = rewardsOf(e);
     const note = (title, ...body) => h('div', { class: 'ar-stick px-sk px-sk-note px-drop' }, UI.img(X.tape(24), 2, 'position:absolute;left:50%;top:-14px;margin-left:-24px'), h('div', { class: 'nt' }, title), ...body);
     return [
@@ -281,22 +301,40 @@ SA.Arena = (() => {
     const c = X.ui.img(X.engrave(src, [42, 26, 5], [184, 57, 27]), 1, flip ? 'transform:scaleX(-1)' : '');
     c.classList.add('ar-car'); return c;
   };
+  // 挑战海报把双方真实的装配直接摆在对决位，保留朝向、材料和特殊底盘外观。
+  function contender(v, flip, rating) {
+    const X = SA.PX, art = X.trim(SA.SPR.renderVehicle(v, { key: 'arena-poster', t: 0, heat: 0.45, water: 0.8 }));
+    const image = X.ui.img(art, art.width <= 80 && art.height <= 88 ? 2 : 1, flip ? 'transform:scaleX(-1)' : '');
+    return h('div', { class: 'challenge-car' }, h('div', { class: 'machine' }, image),
+      h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text('arena_b9905636ed01')), X.ui.num(rating)));
+  }
+
   function poster(e, s) {
     const D = d(), UI = SA.PX.ui, X = SA.PX;
     if (!e) return h('p', {}, SA.Config.text("arena_7bd3bb3555fd"));
-    const where = st.mode === 'camp' ? (() => { const [ci, si] = String(e.key).split(',').map(Number); return SA.Config.text("arena_d72d11a730b7", `${SA.CAMPAIGN[ci].name}`, `${si + 1}`); })()
+    const total = SA.CAMPAIGN.slice(0, SA.Camp.chapterCount()).reduce((sum, ch) => sum + ch.stages.length, 0);
+    const where = st.mode === 'camp' ? `${String(e.number).padStart(2, '0')} / ${total}`
       : st.mode === 'side' ? SA.Config.text('arena_side_where', SA.Side.find(e.key)?.line.name || '', e.index + 1) : st.mode === 'tour' ? SA.Config.text("arena_c177769a100d", `${Number(e.key) + 1}`) : SA.Config.text("arena_dc638f0b9759");
     const out = [
       h('div', { class: 'ar-kick' }, where),
-      e.boss || (e.tag && e.tag[1] === 'Boss')
+      challengeMode() ? h('div', { class: 'ar-title challenge-title' }, e.name) : e.boss || (e.tag && e.tag[1] === 'Boss')
         ? h('div', { class: 'ar-title boss' }, UI.img(X.brush(SA.Config.text("arena_c56a1dfb49ec"), 34, X.RED, X.INK, 5), 2), UI.stamp('Boss', 'position:absolute;right:6px;top:10px'))
         : h('div', { class: 'ar-title' }, UI.img(X.brush(e.v?.name || e.name, 22, X.INK, '#b59c6c', 3), 2)),
-      h('div', { class: 'ar-vs' },
+      challengeMode() ? h('div', { class: 'challenge-versus' },
+        contender(D.vehicle, false, s.rating),
+        UI.loop(h('span', { class: 'dui' }, SA.Config.text('arena_74570c72706a')), 42, 38, 7),
+        contender(e.v, true, e.rating)) : h('div', { class: 'ar-vs' },
         h('div', { class: 'who' }, oval(SA.Config.text("arena_a0c7716669b5")), h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text("arena_b9905636ed01")), UI.num(s.rating))),
         h('div', { class: 'mid' }, UI.loop(h('span', { class: 'dui' }, SA.Config.text("arena_74570c72706a")), 42, 38, 7)),
         h('div', { class: 'who' }, oval(e.pilot), h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text("arena_b9905636ed01")), UI.num(e.rating)))),
-      h('div', { class: 'ar-cars' }, engraved(D.vehicle, false), engraved(e.v, true)),
-      h('div', { class: 'ar-prize' }, e.replay ? UI.hand(SA.Config.text('arena_replay_short'), 14, 'white-space:normal')
+      challengeMode() ? null : h('div', { class: 'ar-cars' }, engraved(D.vehicle, false), engraved(e.v, true)),
+      challengeMode() ? h('div', { class: 'challenge-info' },
+        e.v?.name && e.v.name !== e.name ? h('div', {}, h('b', {}, SA.Config.text('arena_challenge_vehicle')), ' ', e.v.name) : null,
+        e.blurb ? h('div', {}, h('b', {}, SA.Config.text('arena_challenge_tactics')), ' ', e.blurb) : null,
+        h('div', { class: 'challenge-reward-head' }, SA.Config.text(e.replay ? 'arena_first_win_claimed' : 'arena_first_win_title')),
+        h('div', { class: 'challenge-reward-list' }, giftsOf(e).map(r => h('div', { class: 'challenge-reward' },
+          SA.SPR.moduleCanvas(r.id, 0.5, r.mt || 1, SA.uniqueByKey(r.key)?.look), h('span', {}, `${giftName(r)} ×${r.count || 1}`))))) : null,
+      challengeMode() && !e.replay && !e.prize ? null : h('div', { class: 'ar-prize' }, e.replay ? UI.hand(SA.Config.text('arena_replay_short'), 14, 'white-space:normal')
         : e.prize ? [SA.Config.text("arena_f7bb3f29fe85"), UI.underline(UI.num(money(e.prize)), 30, 4), SA.Config.text("arena_dc4c740e190f")] : SA.Config.text("arena_aa2838275625")),
     ];
     return out;
@@ -365,5 +403,7 @@ SA.Arena = (() => {
             : !max ? h('div', { class: 'px-small' }, SA.Config.text("arena_bcc74c52d3fc")) : null], 'flex:1;padding:0 6px', 'px-drop'));
   }
 
-  return { open, render, unmount };
+  // 战后重试仅恢复选中项，仍由玩家使用原出战拉杆确认。
+  function select(key) { if (key != null) { st.pick[st.mode] = key; st.lastFocus = null; render(); } }
+  return { open, render, unmount, select };
 })();

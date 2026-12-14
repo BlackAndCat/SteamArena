@@ -92,12 +92,17 @@ SA.Camp = (() => {
   const has = (f) => c().feat.includes(f);
   const hasMod = (id) => c().mods.includes(id) && !reserved(id);
 
-  // 保留资格只由实际通关进度决定，不依赖库存、材质或出售记录。
-  // 按挑战表查询，作者刷新编排后不会继续使用旧索引。
-  function reserved(id) {
-    const C = c();
-    return !C.done && !isDesignMode() && SA.CAMPAIGN.some((ch, ci) => ci >= C.ch &&
-      ch.stages.some((st, si) => (ci > C.ch || si >= C.st) && st.challenge?.gift.id === id));
+  // 用奖励身份保留首胜件。普通底盘解锁后仍可购买，后续关卡的专属型号不能提前缴获。
+  function reserved(key, C = c()) {
+    if (isDesignMode()) return false;
+    if (key.includes(':') && SA.SIDE_LINES.some(line => line.episodes.some(ep =>
+      !C.side?.won?.[ep.id] && ep.rewardItems?.some(item => item.key === key)))) return true;
+    return !C.done && SA.CAMPAIGN.some((ch, ci) => ci >= C.ch && ci < chapterCount() &&
+      ch.stages.some((st, si) => {
+        if (ci === C.ch && si < C.st) return false;
+        const { gift, extras } = st.challenge;
+        return (gift.key || gift.id) === key || extras?.some(item => item.key === key);
+      }));
   }
   const maxMat = () => c().mat;
   // 旧存档和历史扩建奖励保留，但有效车间始终等于物理底图。
@@ -134,8 +139,9 @@ SA.Camp = (() => {
 
   // 商店以当前战役坐标重新计算可售模块，避免旧档或开发者解锁写入的 C.mods 提前泄漏未来章节。
   // 已通关关卡、已完成章节与本章作者白名单可售；背包和一般解锁仍照常使用 C.mods。
-  function shopMods() {
-    const C = c(), available = new Set(SA.CAMP_START.mods);
+  // 数值自测可传入关卡坐标，直接查目录，不必读取或临时修改玩家存档。
+  function shopMods(C = c()) {
+    const available = new Set(SA.CAMP_START.mods);
     for (let ci = 0; ci < chapterCount(); ci++) {
       const chapter = SA.CAMPAIGN[ci];
       if (C.done || ci < C.ch || ci === C.ch) for (let si = 0; si < chapter.stages.length; si++) {
@@ -145,8 +151,8 @@ SA.Camp = (() => {
       }
       if (C.done || ci < C.ch) for (const id of chapter.unlock?.mods || []) available.add(id);
     }
-    for (const id of SA.CAMPAIGN[chIndex()]?.shopExtras || []) available.add(id);
-    for (const id of available) if (reserved(id)) available.delete(id);
+    for (const id of SA.CAMPAIGN[Math.min(C.ch, chapterCount() - 1)]?.shopExtras || []) available.add(id);
+    for (const id of available) if (reserved(id, C)) available.delete(id);
     return available;
   }
 
@@ -191,11 +197,24 @@ SA.Camp = (() => {
   // 读档时补发：已经打过的关卡 / 章节，按现在的数据重新发一遍解锁（以后新加的解锁内容老存档也能拿到；锭不重复发）
   function backfill() {
     const C = c();
+    // 已经打完十五关的旧挑战档继续面对第十六关。只补这次新增的赠品，售出的原奖励不会重发。
+    const expand = !C.roster;
+    if (expand && C.done && C.ch === 2 && C.st === 5) C.done = false;
     clampProgress();
     SA.CAMPAIGN.slice(0, chapterCount()).forEach((ch, ci) => {
-      ch.stages.forEach((raw, si) => { const s = stage(ci, si) || raw; if (C.done || ci < C.ch || (ci === C.ch && si < C.st)) applyUnlock(s.unlock, true); });
+      ch.stages.forEach((raw, si) => {
+        if (!C.done && (ci > C.ch || (ci === C.ch && si >= C.st))) return;
+        const s = stage(ci, si) || raw;
+        applyUnlock(s.unlock, true);
+        if (expand) giveItems(s.challenge.extras, []);
+      });
       if (C.done || ci < C.ch) applyUnlock(ch.unlock, true);
     });
+    if (expand) {
+      if (C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
+      C.roster = 2;
+      SA.S.save();
+    }
   }
   function unlockLines(u) {
     const out = [];
@@ -207,6 +226,22 @@ SA.Camp = (() => {
     return out;
   }
 
+  // 保底赠品与额外挑战共用入库路径。专属底盘保存完整实例，按身份登记，不依赖敌件是否幸存。
+  function giveItems(items, lines, primary) {
+    for (const item of items || []) {
+      // 配置指定的专属件正是在此处发放。普通额外赠品仍不能占用后续主奖励。
+      if (!item.key && item.id !== primary && reserved(item.id)) continue;
+      const rule = SA.uniqueByKey(item.key || item.id);
+      if (rule) {
+        if (!SA.S.claimUnique(rule.key, rule.mt, 'challenge')) continue;
+        const cell = { ...SA.newCell(rule.id, rule.mt), unique: rule.key };
+        if (rule.look) cell.look = rule.look;
+        SA.S.addInv(rule.id, 1, rule.mt, cell);
+      } else SA.S.addInv(item.id, item.count, item.mt);
+      lines.push(SA.Config.text('camp_reward_item', rule?.name || M[item.id].name, item.count));
+    }
+  }
+
   // 赢下当前这一关：推进进度、发放解锁与掉落。返回 { lines, unlocks: [{ title, u }] }
   function win() {
     const C = c(), st = current();
@@ -214,12 +249,7 @@ SA.Camp = (() => {
     if (!st) return out;
     if (st.unlock) { applyUnlock(st.unlock); out.unlocks.push({ title: SA.Config.text('camp_new_feature'), u: st.unlock }); }
     // 固定模块奖励只由首次通关发放；读档补解锁和重打均不会经过此处。
-    for (const item of st.rewardItems || []) {
-      // 作者另配的额外物品不能抢先发出后续 Boss 的专属赠品。
-      if (item.id !== st.challenge.gift.id && reserved(item.id)) continue;
-      SA.S.addInv(item.id, item.count, item.mt);
-      out.lines.push(SA.Config.text('camp_reward_item', M[item.id].name, item.count));
-    }
+    giveItems(st.rewardItems, out.lines, st.challenge.gift.id);
     if (st.drop) {
       SA.S.addIngots(st.drop);
       for (const k in st.drop) out.lines.push(SA.Config.text('camp_drop_ingot', SA.INGOTS[k].name, st.drop[k]));
@@ -230,7 +260,7 @@ SA.Camp = (() => {
       if (unfinished(st.chapter)) return out;
       applyUnlock(st.chapter.unlock);
       if (st.chapter.unlock) out.unlocks.push({ title: SA.Config.text('camp_new_feature'), u: st.chapter.unlock });
-      if (C.ch + 1 >= chapterCount()) { C.done = true; C.st = st.chapter.stages.length; }
+      if (C.ch + 1 >= SA.CAMPAIGN.length) { C.done = true; C.st = st.chapter.stages.length; }
       else { C.ch++; C.st = 0; }
     }
     return out;
@@ -257,7 +287,7 @@ SA.Camp = (() => {
     for (const x of eligibleSalvage(survivors)) {
       const unique = x.unique && typeof x.unique === 'object' ? SA.rewardRule({ ...x.unique, id: x.id }) : SA.uniqueRule(x);
       if (unique && unique.once !== false) {
-        if (SA.S.hasUnique(unique.key)) continue;
+        if (reserved(unique.key) || SA.S.hasUnique(unique.key)) continue;
         const key = `unique:${unique.key}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -279,7 +309,7 @@ SA.Camp = (() => {
   function claimSalvage(x) {
     if (reserved(x.id)) return false;
     const unique = x.unique && typeof x.unique === 'object' ? SA.rewardRule(x.unique) : SA.uniqueRule(x);
-    if (unique && !SA.S.claimUnique(unique.key, unique.mt, unique.source || 'salvage')) return false;
+    if (unique && (reserved(unique.key) || !SA.S.claimUnique(unique.key, unique.mt, unique.source || 'salvage'))) return false;
     const cell = SA.newCell(x.id, unique ? unique.mt : x.mt);
     if (unique) { cell.unique = unique.key; if (unique.look) cell.look = unique.look; }
     SA.S.addInv(cell.id, 1, cell.mt || 1, unique ? cell : null);
@@ -419,7 +449,7 @@ SA.Camp = (() => {
     resetVehicle: () => SA.S.replaceWithStarter(),
   };
 
-  return { migrateStageIndex, migrateEvolutionReport, backfill, owns, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
+  return { migrateStageIndex, migrateEvolutionReport, backfill, owns, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
 })();
 // 额外挑战只在指定主线首胜后开放。玩家自行选择是否参加，支线只记录首胜。
 SA.Side = (() => {
@@ -462,7 +492,7 @@ SA.Side = (() => {
   function battleOpts(found) {
     const { line, ep } = found, done = won(ep.id);
     const ch = SA.CAMPAIGN[parse(ep.open?.after)[0]];
-    return { mode: 'side', sideId: ep.id, sideLine: line.id, replay: done,
+    return { mode: 'side', sideId: ep.id, sideLine: line.id, replay: done, tactic: ep.tactic, statMultipliers: ep.statMultipliers,
       enemyVehicle: vehicle(ep), enemyName: ep.vehicleName || ep.name, aim: ep.aim, style: ep.style, terrain: ep.terrain || 'flat',
       bounds: ep.bounds || ch?.bounds || null, scene: ep.scene || null, boss: !!ep.boss, hpMul: 1,
       prize: done || !ep.rewardMoney ? 0 : (ep.prize || 0), rewardMoney: !!ep.rewardMoney, uniqueLoot: done ? [] : (ep.uniqueLoot || []) };
@@ -484,7 +514,7 @@ SA.Side = (() => {
       line.episodes.forEach((ep, i) => {
         if (!isOpen(line, i) || !playable(ep)) return;
         const v = vehicle(ep), replay = won(ep.id);
-        out.push({ key: ep.id, line: line.id, index: i, name: ep.name, pilot: ep.pilot, blurb: ep.blurb, v, raw: v, hpMul: 1, rating: SA.V.stats(v).rating,
+        out.push({ key: ep.id, line: line.id, index: i, gifts: ep.rewardItems, name: ep.name, pilot: ep.pilot, blurb: ep.blurb, v, raw: v, hpMul: 1, rating: SA.V.stats(v).rating,
           prize: replay || !ep.rewardMoney ? 0 : (ep.prize || 0), boss: !!ep.boss, terrain: ep.terrain || 'flat', replay, next: !replay,
           tag: replay ? ['ok', SA.Config.text('state_f75385ead4d2')] : ['next', SA.Config.text('state_6439bf33ade5')],
           title: title(line, i), lock: null, start: () => start(ep.id) });

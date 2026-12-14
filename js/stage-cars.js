@@ -12,8 +12,10 @@ SA.StageCars = (() => {
     if (from < 3 && chapter >= 3 && chapter <= 5 && stage === 2) stage = 3;
     return stage;
   }
-  const targetKeys = () => [...(data.targets || [])];
-  const get = (chapter, stage) => data.records && data.records[keyOf(chapter, stage)] || null;
+  // 前十五台来自作者工作台。后续固定构筑单独登记，工作台以后保存的新车仍然优先。
+  const fixed = SA.BOSS_CARS || {};
+  const targetKeys = () => [...new Set([...(data.targets || []), ...Object.keys(fixed)])];
+  const get = (chapter, stage) => data.records?.[keyOf(chapter, stage)] || fixed[keyOf(chapter, stage)] || null;
   const isLocked = (chapter, stage) => !!get(chapter, stage)?.locked;
   // 规则指纹只来自后台版本，不把用户的手工数据算进去。
   const ruleFingerprint = () => String(SA.RULES_VERSION || SA.BUILD_SYS || 'rules-unknown');
@@ -60,20 +62,26 @@ SA.StageCars = (() => {
     // 只合并带挑战编排的正式关卡；工作台原车保留独立铭牌、数值和难度标记。
     const challenge = base.challenge;
     if (challenge) {
-      const { name, blurb, gift, feat = [] } = challenge;
+      const { name, blurb, gift, extras = [], feat = [] } = challenge;
       // 关卡车另设的奖励可以增加数量或追加其他物品，清空原车奖励也不能删掉首胜保底。
       const items = record.rewardItems || [];
       const count = Math.max(gift.count, ...items.filter(item => item.id === gift.id).map(item => item.count));
-      const rewardItems = [{ ...gift, count }, ...items.filter(item => item.id !== gift.id)];
+      const rewardItems = [{ ...gift, count }, ...extras, ...items.filter(item =>
+        item.id !== gift.id && !extras.some(extra => extra.id === item.id))];
       Object.assign(out, { challenge, name, blurb, rewardItems });
+      // 难度调整只影响正式挑战。与作者逐车设定相乘，每次都从原记录开始，反复预览不会叠加。
+      if (challenge.balance) {
+        out.statMultipliers = statMultipliers(record.statMultipliers);
+        for (const [key, scale] of Object.entries(challenge.balance)) out.statMultipliers[key] *= scale;
+      }
       const unlock = record.unlock || {};
-      out.unlock = { ...unlock, mods: [...new Set([...(unlock.mods || []), gift.id])],
+      out.unlock = { ...unlock, mods: [...new Set([...(unlock.mods || []), ...rewardItems.filter(item => !item.key).map(item => item.id)])],
         feat: [...new Set([...(unlock.feat || []), ...feat])] };
       // 老提示会承诺未实际发放的物品，战后直接使用本场赠品与解锁清单。
       delete out.unlock.note;
     }
     if (record.cells || record.code) for (const field of ['rows', 'sides', 'elite', 'subs']) delete out[field];
-    if (record.cells || record.code) out.vehicle = vehicle(record, record.vehicleName || record.name);
+    if (record.cells || record.code) out.vehicle = vehicle(record, record.vehicleName || record.name || out.name);
     out.source = record.source || (record.cells || record.code ? 'manual' : 'original');
     out.locked = record.locked !== false;
     out.stageCar = out.source === 'manual' ? record : null;

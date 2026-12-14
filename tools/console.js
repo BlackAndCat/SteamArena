@@ -2,7 +2,7 @@
 // 新界面直接调用后台维护的数据接口：
 //   关卡车和候选车：共用隔离车间，各自按明确目标保存。
 //   剧情：SA.StoryData　院子闲聊：SA.YardChat　共用文本文件：SA.Text
-// 还没重做的工作台（数值自测、模块属性）原样嵌在框里用；进化擂台已按后台外观重做，仍是嵌入页。
+// 数值自测和模块属性工作台原样嵌在框里使用。
 // 这里只做界面和流程；数据规则、校验和写文件都走原接口。
 (() => {
   'use strict';
@@ -139,8 +139,7 @@
   // ---------- 还没重做的工作台、视觉页 ----------
   const TOOLS = {
     'config-editor': { name: '正式配置编辑', url: 'config-editor.html', desc: '直接读取并保存 config 目录里的正式 JSON' },
-    evolve: { name: '进化擂台', url: 'evolve.html', desc: '关卡车进化生成器：每关一张卡，先显示手动选择的关卡车和它的成绩；点卡片展开这一关的其他候选' },
-    selftest: { name: '数值自测', url: 'evolve.html#selftest', old: true, desc: 'AI 对 AI 批量对打：战役检验、对战矩阵、模块性价比' },
+    selftest: { name: '数值自测', url: 'sim.html', old: true, desc: 'AI 对 AI 批量对打：战役检验、对战矩阵、模块性价比' },
     modules: { name: '模块属性', url: 'module-editor.html', old: true, desc: '改模块的文字与玩法属性，保存到模块数据' },
     'yard-legacy': { name: '院子聊天（旧版）', url: 'yard-chat-editor.html', old: true, desc: '旧版院子聊天工作台' },
     current: { name: '当前开发', url: 'current.html', desc: '正在开发、等你确认的东西' },
@@ -157,7 +156,6 @@
       { id: 'stage', name: '关卡', path: 'stage', tag: 'new' },
       { id: 'ai-designs', name: 'AI设计候选', url: 'ai-designs.html', tag: 'new' },
       { id: 'config-editor', name: '正式配置', path: 'open/config-editor', tag: 'new' },
-      { id: 'evolve', name: '进化擂台', path: 'open/evolve', tag: 'new' },
       { id: 'selftest', name: '数值自测', path: 'open/selftest', tag: 'old' },
     ] },
     { group: '剧情与对话', items: [
@@ -217,7 +215,7 @@
       aim: Math.min(0.95, Math.round(((prev?.aim ?? 0.6) + (boss ? 0.08 : 0.03)) * 100) / 100),
       prize: paid ? Math.round(paid.prize * (boss ? 1.4 : 1.15) / 10) * 10 : 100,
       unlock, uniqueLoot, rewardItems: [], rewardMoney: true, victoryRepairFree: false, blurb: ask || '', weakness: answer || '',
-      // 进化生成器按 spec 读这一关的考点和强度目标
+      // 历史关卡规格保留考点与强度目标，供旧报告读取。
       spec: { terrain, reward: null, lesson: p ? `${p.role}：${p.test}` : '新关卡：设计意图待填', targetStrength: boss ? [0.6, 0.7] : [0.65, 0.8], performanceMin: 35 },
       copiedFrom: prev ? `${prev.code} ${prev.name}` : '开局车' };
   }
@@ -347,7 +345,7 @@
   function candidateDraft(id) {
     if (!candidateDrafts.has(id)) {
       const row = SA.EvolveArena?.get(id);
-      if (!row) throw new Error('候选车已不存在，请从进化报告重新打开');
+      if (!row) throw new Error('候选车已不存在，请从历史报告重新打开');
       candidateDrafts.set(id, { cells: null, base: '', name: row.record.name || '', dirty: false });
     }
     return candidateDrafts.get(id);
@@ -542,8 +540,7 @@
   }
   async function saveStage(key) {
     const d = stageDraft(key), meta = buildMeta(d), [ci, si] = key.split(',').map(Number);
-    // 「手动选择」（记录的 locked）：保存改过的车就重新勾上——进化擂台先显示它、进化时给它留席位；
-    // 只改文字时沿用记录里现在的值（进化擂台上可以勾掉）
+    // 保留历史 locked 字段，保存车体时标记为手工选择；只改资料时沿用原记录。
     meta.locked = d.dirtyCar || newStageDrafts.has(key) ? true : recordOf(ci, si)?.locked !== false;
     const submitted = JSON.stringify({ cells: d.cells, fields: d.fields });
     const res = await garageTask(async () => {
@@ -967,7 +964,7 @@
         cur ? card('open/current', '当前开发', null, cur.desc, `${cur.ver} · ${cur.date}`) : null,
         card('game', '游戏', null, '嵌着的游戏，加上一排调试按钮：全部解锁、加钱、跳章、清档、页面文字编辑、试驾场。', null)),
       el('div.section-h', null, el('h2', { text: '其他工作台' }), el('span', { text: '标「旧版」的先嵌在后台里用，接下来逐个换成新界面' })),
-      el('div.cards', null, ['config-editor', 'evolve', 'selftest', 'modules'].filter((id) => TOOLS[id]).map(toolCard)),
+      el('div.cards', null, ['config-editor', 'selftest', 'modules'].filter((id) => TOOLS[id]).map(toolCard)),
       el('div.section-h', null, el('h2', { text: '视觉' })),
       el('div.cards', null, card('labs', '样机目录', `${SA.LABS?.ITEMS.length || 0} 个`, '全部视觉样机，按类别和状态筛选。', null), ['candidates', 'spritesheet', 'style'].map(toolCard)))));
   };
@@ -1620,7 +1617,7 @@
 
   // 关卡工作区：左边章节树，中间这一关（拼装 / 文字与奖励 / 强度 / 剧情 / 院子闲聊），右边关卡信息
   VIEWS.stage = (rest, m) => {
-    // 进化擂台要把车换到一关还没做出来的关上：先照设计稿开一个新关草稿
+    // 兼容历史候选导入：目标仍是计划空关时，先建立该关草稿。
     const swapping = peekStageSwap();
     if (swapping && rest[0] === swapping.key && !validKey(swapping.key)) {
       createStageDraft(...swapping.key.split(',').map(Number));
@@ -1652,7 +1649,7 @@
           return el(`button.st-item${sd.key === key ? '.on' : ''}`, { type: 'button', dataset: { key: sd.key }, title: `${sd.code} ${sd.name} · ${sd.pilot || ''}`, on: { click: () => goStage(sd.key) } },
             el('span.code', { text: sd.code }), el('span.nm', null, sd.name, el('small', { text: sd.pilot || '' })),
             el('span.marks', null, stageDirty(sd.key) ? el('span.dot', { title: '未保存' }) : null, sd.boss ? el('span.mark', { text: '★', title: 'Boss' }) : null,
-              rec?.source === 'manual' ? el('span.pip.manual', { title: '手工关卡车' }) : null, rec && rec.locked !== false ? el('span.pip.locked', { title: '手动选择：进化擂台先显示这辆车，进化时给它留席位' }) : null));
+              rec?.source === 'manual' ? el('span.pip.manual', { title: '手工关卡车' }) : null, rec && rec.locked !== false ? el('span.pip.locked', { title: '已保存的手工关卡车' }) : null));
         }).filter(Boolean);
         // 章末一行「＋ 新建」（筛选时不显示）；跳过去先做的关前面空着的位置，上面已经就地显示成「补上」
         if (!q && count < ch.plannedStages) items.push(addRow(c, count, false));
@@ -1685,8 +1682,8 @@
         el('div.who', null, f.pilot || '无名车手', f.boss ? el('span.chip.boss', { text: '★ Boss' }) : null,
           newStageDrafts.has(key) ? el('span.chip.edited', { text: '新关 · 保存才登记', title: '这一关还只在本页；点保存才写进关卡配置' })
             : rec?.source === 'manual' ? el('span.chip.manual', { text: '手工关卡车' }) : el('span.chip', { text: '原始数据' }),
-          rec && rec.locked !== false ? el('span.chip.locked', { text: '手动选择', title: '进化擂台先显示这辆车，进化时每代给它留一个席位并记成绩；在进化擂台卡片上可以勾掉' })
-            : rec ? el('span.chip', { text: '进化选车优先', title: '进化擂台先显示进化选出的车；改车保存后自动重新勾上「手动选择」' }) : null,
+          rec && rec.locked !== false ? el('span.chip.locked', { text: '手动选择', title: '当前关卡已保存手工车体' })
+            : rec ? el('span.chip', { text: '历史关卡车', title: '改车保存后登记为手工选择' }) : null,
           stageDirty(key) ? el('span.chip.edited', { text: '有改动没保存' }) : null)),
       el('div.acts', null,
         el('a.btn.sm.ghost', { href: `#/map/${key}`, title: '在战役地图上看这一关' }, '地图'),
@@ -1745,7 +1742,7 @@
   VIEWS.candidate = (rest, m) => {
     const id = rest[0], row = SA.EvolveArena?.get(id);
     if (!row || rest[1] && rest[1] !== 'build') {
-      setTitle('候选车不存在'); m.append(el('div.empty', { text: '候选车已不存在，请从进化报告重新打开' })); return;
+      setTitle('候选车不存在'); m.append(el('div.empty', { text: '候选车已不存在，请从历史报告重新打开' })); return;
     }
     const d = candidateDraft(id), spec = row.record.spec || {};
     setTitle(`候选车 · ${d.name}`);
@@ -1826,7 +1823,7 @@
         showCarState();
       } } });
     const panel = el('div.build-panel', { hidden: true });
-    const cand = el('select', { 'aria-label': '进化候选车', title: '进化擂台里挑出来的候选车', style: 'width:150px' }, el('option', { value: '', text: '进化候选车…' }));
+    const cand = el('select', { 'aria-label': '历史候选车', title: '读取以前保留的候选车', style: 'width:150px' }, el('option', { value: '', text: '历史候选车…' }));
     const togglePanel = () => {
       panel.hidden = !panel.hidden;
       if (!panel.hidden) {
@@ -1879,7 +1876,7 @@
       sep(),
       el('button.btn.sm', { type: 'button', title: '用拼装台上这台车去游戏的试驾场打一场', on: { click: withGarage((G) => { G.drivePick({ name: f.name, terrain: f.terrain, style: f.style }); go('game/drive'); }) } }, '试驾'),
       el('a.btn.sm', { href: 'ai-designs.html', target: '_blank', rel: 'noopener', title: '新标签查看 AI 设计候选，保留当前拼装草稿' }, 'AI设计候选'),
-      el('a.btn.sm', { href: '#/open/evolve', title: '保存过的关卡车在进化擂台上优先显示；在那边点「重跑」，它会占一个席位、和进化出来的车一起比' }, '去进化擂台'),
+      el('a.btn.sm', { href: '#/open/selftest', title: '使用固定关卡车进行数值对战检验' }, '数值自测'),
       el('span.grow'), carState,
       armedButton('放弃改动', '再点一次放弃', () => {
         stageDrafts.delete(key);
@@ -1911,7 +1908,7 @@
             mergeAiRewardPlan(f, swap.rewardPlan, newStageDrafts.has(key));
             touchFields(key);
           }
-          changed(`已换上${aiDesign ? 'AI 设计候选' : '进化擂台'}的「${swap.name || '候选车'}」，点保存才会变成这一关的车`);
+          changed(`已换上${aiDesign ? 'AI 设计候选' : '历史候选库'}的「${swap.name || '候选车'}」，点保存才会变成这一关的车`);
         } catch (e) { toast(`候选车没换上：${e.message || e}`, 'bad'); }
       }
       if (garage.ro) garage.ro.disconnect();

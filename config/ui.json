@@ -1073,6 +1073,18 @@
     "battle_view_ambush_dev_hint": "（开发者提示：这段拦路过场还没有台词。点右下角「编排剧情」来写；不写的话玩家会直接看到开战。）",
     "state_side_open_title": "支线开放",
     "arena_first_gift": "首胜赠品",
-    "arena_boss_number": "挑战 {{0}} · Boss"
+    "arena_boss_number": "挑战 {{0}} · Boss",
+    "arena_challenge_number": "第 {{0}} 场 · {{1}}",
+    "arena_first_win": "首胜：{{0}}",
+    "arena_first_win_title": "首胜奖励",
+    "arena_first_win_claimed": "首胜奖励（已领取）",
+    "arena_challenge_vehicle": "车辆",
+    "arena_challenge_tactics": "战斗特色",
+    "arena_challenge_complete": "全部主线挑战已通关，可选择任意已胜关卡重打。",
+    "ui_challenge_retry": "重试本场",
+    "ui_challenge_replay": "重打挑战",
+    "ui_challenge_main": "回到主线",
+    "ui_challenge_next": "下一场",
+    "ui_challenge_retry_condition": "本场不计战损和利息。"
   }
 }

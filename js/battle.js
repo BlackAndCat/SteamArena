@@ -1187,7 +1187,7 @@ SA.Battle = (() => {
     // 多出来的驾驶员：每人接管一组「当前没在手操」的武器，自己挑目标开火（枪法比玩家差）
     const crew = SA.V.crewPlan(s.weapons, s.drivers, s.sel);
     s.coGroups = crew.autoGroups;
-    const coPt = s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead ? copilotAim(s, o, dt) : null;
+    const coPt = s.attackPhase !== 'regroup' && s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead ? copilotAim(s, o, dt) : null;
     const coAt = coPt && o ? targetAt(o, coPt[0], coPt[1]) : null;
     // 先每门分配一名驾驶员，再用富余人员辅助；同门最多加速 50%，保留多炮并行。
     const waiting = s.weapons.filter(w => s.timers[w.key] > 0);
@@ -1323,6 +1323,114 @@ SA.Battle = (() => {
     risks.sort((a, b) => a.hits - b.hits || b.clearance - a.clearance);
     return risks[0].dir;
   }
+  // 每场只记录当前控制器的状态。实战和无画面检验都通过同一套油门、瞄准、弹药和热量规则行动。
+  function setTactic(s, tactic) {
+    s.tactic = tactic;
+    if (tactic !== 'queen' && tactic !== 'cathedral') return;
+    const part = tactic === 'queen' ? 'cannon_giant' : 'boss_core';
+    SA.V.each(s.v, cell => { if (cell.id === part) s.phasePart = cell; });
+  }
+
+  // 刹停与警示先于出招，给玩家留出变向的时间。只在动作切换时计数，模拟可据此复核实战。
+  function phase(s, name, signal) {
+    if (s.attackPhase === name) return;
+    s.attackPhase = name;
+    s.events[name] = (s.events[name] || 0) + 1;
+    if (signal) emit('text', { str: signal, x: frontEdge(s), y: VY + 40, col: P.fire[3], life: 0.7 });
+  }
+
+  function bossAction(s, o, gap, fwd) {
+    let tactic = s.tactic;
+    const now = B.t;
+    if (tactic === 'queen' || tactic === 'cathedral') {
+      // 关键件被拆时立即突围。厚车底盘占据大量总耐久，累计承伤达到四分之一也会触发一次。
+      if (!s.events.secondPhase && ((s.phasePart && !alive(s.phasePart)) || s.taken >= s.startHp * 0.25)) {
+        s.events.secondPhase = 1;
+        s.statMultipliers.speed *= tactic === 'queen' ? 1.45 : 1.2;
+        s.retarget = 0;
+        phase(s, 'breakout', 'Ⅱ');
+      }
+      if (s.events.secondPhase) tactic = 'charge';
+      else if (tactic === 'cathedral') tactic = 'siege';
+      else {
+        // 主炮先制动、再发射，装填期间向后拉开距离，副驾驶继续操纵其他组。
+        const turret = s.weapons.find(w => w.cell === s.phasePart && !w.blocked);
+        if (!turret) return;
+        const cooling = (s.timers[turret.key] || 0) > 0;
+        s.sel = turret.cell.id;
+        s.dir = gap < 240 ? -fwd : gap > 560 ? fwd : 0;
+        if (cooling) { phase(s, 'reload'); s.warnAt = 0; s.fireHeld = false; }
+        else {
+          if (!s.warnAt) { phase(s, 'windup', '!'); s.warnAt = now + 0.8; }
+          s.fireHeld = !!s.target && now >= s.warnAt;
+        }
+        return;
+      }
+    }
+    if (tactic === 'charge') {
+      if (!canMelee(s)) { if (s.events.secondPhase) s.dir = gap > 170 ? fwd : 0; return; }
+      // 接触后先脱离，再停一下蓄力。受地形或边界阻挡时也能按时结束撤步。
+      if (s.attackPhase === 'rushIn' && (B.contact || now >= s.rushEnd)) {
+        phase(s, 'stepBack'); s.backEnd = now + 1.8;
+      }
+      if (s.attackPhase === 'stepBack' && gap < 175 && now < s.backEnd) { s.dir = -fwd; return; }
+      if (s.attackPhase !== 'windup' && s.attackPhase !== 'rushIn') {
+        phase(s, 'windup', '!'); s.rushAt = now + 0.6; s.rushEnd = s.rushAt + 5;
+      }
+      if (now < s.rushAt) s.dir = 0;
+      else { phase(s, 'rushIn'); s.dir = fwd; }
+    } else if (tactic === 'hook') {
+      // 只对真实连接作反应。脱钩后让开一个身位，鱼叉被拆后交回原性格控制。
+      if (s.tether) { phase(s, 'reelIn'); s.dir = fwd; s.releaseAt = now + 1.25; }
+      else if (now < s.releaseAt) { phase(s, 'unhook'); s.dir = -fwd; }
+      else if (s.groups.includes('harpoon')) {
+        phase(s, 'castHook');
+        s.dir = gap > 380 ? fwd : gap < 140 ? -fwd : 0;
+      }
+    } else if (tactic === 'duelist') {
+      const melee = s.pistons.length > 0;
+      // 有近战臂的双足起跳切入，远程型用反跳拉开距离。失去蹬缸后仍可正常行走。
+      if (s.airDuration || s.jumpCharge || (gap < 420 && canJump(s))) {
+        phase(s, 'leap'); s.jumpHeld = true; s.crouchHeld = false;
+        s.dir = melee || gap > 300 ? fwd : -fwd;
+      } else if (!s.evadePose || now >= s.evadeUntil) {
+        phase(s, 'footwork'); s.dir = melee || gap > 365 ? fwd : gap < 200 ? -fwd : 0;
+      }
+    } else if (tactic === 'guard') {
+      const close = gap < 150;
+      phase(s, close ? 'withdraw' : 'brace');
+      s.dir = close ? -fwd : gap > 470 ? fwd : 0;
+      s.crouchHeld = !s.dir;
+    } else if (tactic === 'pursuit') {
+      const jet = s.weapons.find(w => !w.blocked && isHeatJet(w));
+      if (!jet) return;
+      if (s.hold) { phase(s, 'ventBack'); s.dir = -fwd; }
+      else if (heatJetReach(s, jet, aiAimPoint(s, o))) {
+        phase(s, 'jetClose'); s.sel = jet.cell.id; s.dir = gap > 80 ? fwd : 0;
+      } else { phase(s, 'pursue'); s.dir = fwd; }
+    } else if (tactic === 'siege') {
+      const lob = s.weapons.find(w => !w.blocked && w.m.indirect);
+      if (!lob) return;
+      const reload = (s.timers[lob.key] || 0) > 0.6;
+      phase(s, reload ? 'relocate' : 'bombard');
+      s.sel = lob.cell.id;
+      s.dir = gap < 130 ? -fwd : gap > 480 ? fwd : reload && gap < 340 ? -fwd : 0;
+    } else if (tactic === 'salvo' || tactic === 'engine') {
+      // 差分机逐组接力，普通齐射车只在一轮射击后让位。不能跳过装填。
+      const relay = tactic === 'engine', beat = now % (relay ? 6.4 : 4.8);
+      const rest = s.hold || beat > (relay ? 4.8 : 3.2);
+      if (relay && s.groups.length) s.sel = s.groups[Math.min(2, Math.floor(beat / 1.6)) % s.groups.length];
+      phase(s, rest ? 'regroup' : 'volley');
+      s.dir = gap > 510 ? fwd : rest && gap < 380 ? -fwd : 0;
+      s.fireHeld = !!s.target && !rest;
+      // 零号样车的重炮需要停稳，蓄势被打断后仍能靠副炮掩护。
+      if (s.style === 'hesitant' && s.groups.includes('cannon_heavy')) {
+        s.sel = 'cannon_heavy';
+        s.fireHeld = s.fireHeld && Math.abs(s.vx) < 20;
+      }
+    }
+  }
+
   function ai(s, o, dt) {
     if (s.dead) return;
     const profile = s.aiProfile || {};
@@ -1555,6 +1663,7 @@ SA.Battle = (() => {
       if (style === 'turtle' && !s.dir) s.crouchHeld = true;
       if (style === 'rush' && gap > 100 && gap < 350 && s.dir === fwd && canJump(s)) s.jumpHeld = true;
     }
+    if (s.tactic) bossAction(s, o, gap, fwd);
     if (B.aiStats) {
       const st = B.aiStats[isP(s) ? 'p' : 'e'];
       if (s.fireHeld) st.fireIntent += dt;
@@ -1649,7 +1758,8 @@ SA.Battle = (() => {
   }
 
   function surrender(dt) {
-    const p = B.p, e = B.e;
+    // 固定车镜像测试只交换出生方位，投降资格仍归挑战对手。真人对局永远由右侧对手举旗。
+    const p = B.mirror ? B.e : B.p, e = B.mirror ? B.p : B.e;
     if (p.dead || e.dead || B.surrender) return;
     const why = helpless(p) ? null : quitReason(e, p);
     B.surT = why ? (B.surT || 0) + dt : 0;
@@ -1862,6 +1972,7 @@ SA.Battle = (() => {
     B.p = makeSide(pv, d.vehicle.name, false, 1, W / 2 - 200 - PADX - K.COLS * C);
     B.e = makeSide(ev, opts.enemyName, true, opts.aim || 0.9, W / 2 + 200 - PADX, enemyStats);
     B.e.style = normalizeAiStyle(opts.style);
+    setTactic(B.e, opts.tactic);
     B.e.boss = !!opts.boss;
     return B;
   }
@@ -1961,7 +2072,7 @@ SA.Battle = (() => {
     const previousRandom = random;
     random = o && o.seed != null ? seededRandom(o.seed) : Math.random;
     const pS = frontShift(o.p), eS = frontShift(o.e);
-    B = { headless: true, opts: { mode: 'sim' }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(o.terrain), t: 0, shots: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+    B = { headless: true, mirror: !!o.mirror, opts: { mode: 'sim' }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(o.terrain), t: 0, shots: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
       telemetry: o.telemetry ? { p: { distance: 0, speedIntegral: 0 }, e: { distance: 0, speedIntegral: 0 }, seconds: 0 } : null,
       metrics: { distanceSum: 0, samples: 0, nearTime: 0, farTime: 0, noEngageTime: 0 },
       // 可选行为计数仅累加确定性状态，不抽随机数，也不改变战斗结算。
@@ -1978,8 +2089,13 @@ SA.Battle = (() => {
       B.e.style = normalizeAiStyle(o.eStyle);
       B.e.aiProfile = o.aiProfile || null;
       B.e.boss = !!o.eBoss;
+      B.p.boss = !!o.pBoss;
+      setTactic(B.p, o.pTactic);
+      setTactic(B.e, o.eTactic);
       const dt = o.dt || 1 / 30;
       while (!B.done && B.t < K.BATTLE_TIME + 10) step(dt);
+      // 连续通关测试可回收原坐标的实战车体，让正式结算处理战损。
+      if (B.result && o.returnVehicle) B.result.playerVehicle = shiftVeh(B.p.v, -pS);
       return B.result || { winner: 'draw', t: B.t, reason: SA.Config.text("battle_e512cf016f96"), pDealt: B.p.dealt, eDealt: B.e.dealt, effectStats: { p: B.p.effects, e: B.e.effects }, events: { p: B.p.events, e: B.e.events }, metrics: { ...B.metrics }, ...(B.aiStats ? { aiStats: B.aiStats } : {}) };
     } finally { B = keep; random = previousRandom; }
   }

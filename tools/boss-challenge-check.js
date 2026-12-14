@@ -1,116 +1,228 @@
 'use strict';
 
-// 使用正式关卡、车辆和结算入口，隔离浏览器存储。不需要玩家档案或随机缴获来推进。
+// 通过正式出战选项和结算入口检查完整奖励链；战斗胜负由本检查注入，实际对局另由固定构筑测试覆盖。
 const assert = require('node:assert/strict');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 function run() {
   const { SA, context } = loadGame();
-  const gifts = 'tank_s plate bucket mortar_s cockpit_pair mortar autoloader condenser spike mg2 steamjet biped harpoon quad gyroscope'.split(' ');
-  const memory = new Map([['steam_arena_save_v2', '{"camp":{"done":true},"vehicle":{},"money":777}']]);
+  const memory = new Map([['steam_arena_save_v2', '{"camp":{"done":true},"vehicle":{},"money":777}'],
+    ['steam_arena_blueprints_v1', '保留玩家蓝图库']]);
   context.localStorage = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: k => memory.delete(k) };
-  const legacy = memory.get('steam_arena_save_v2');
+  const legacy = memory.get('steam_arena_save_v2'), library = memory.get('steam_arena_blueprints_v1');
   SA.S.load();
-  assert.equal(SA.Camp.has('garage'), false);
-  assert.equal(SA.CAMPAIGN.flatMap(ch => ch.stages).length, gifts.length);
+  const stages = SA.CAMPAIGN.flatMap((chapter, ci) => chapter.stages.map((_, si) => SA.Camp.stage(ci, si)));
+  const sides = SA.SIDE_LINES.flatMap(line => line.episodes);
+  assert.equal(stages.length, 34);
+  assert.equal(sides.length, 13);
+  // 车辆可出战仍可能有多格零件相互覆盖。按原始坐标逐层检查所有占用格，避免装车时丢件。
+  for (const car of [...stages, ...sides]) {
+    const occupied = new Map();
+    for (const [layer, r, c, id] of car.cells) {
+      const { w, h } = SA.fp(id);
+      assert(r >= 0 && c >= 0 && r + h <= SA.K.ROWS && c + w <= SA.K.COLS, car.name + ' 有零件越界：' + id);
+      for (let i = r; i < r + h; i++) for (let j = c; j < c + w; j++) {
+        const key = [layer, i, j].join(',');
+        assert(!occupied.has(key), car.name + ' 同层零件重叠：' + key + ' ' + occupied.get(key) + ' / ' + id);
+        occupied.set(key, id);
+      }
+    }
+  }
   assert.equal(SA.Camp.frontier(), null);
-  // 无编号、非法编号或越关结算均不能改变新档。
+  assert.equal(SA.Camp.has('garage'), false);
+  assert.equal(SA.Side.anyOpen(), false);
+  const names = new Set(), primary = new Set(), acquired = new Set();
+  SA.V.each(SA.S.d.vehicle, cell => acquired.add(cell.id));
+  const stock = () => JSON.stringify([SA.S.d.inv, SA.S.d.stockCells, SA.S.d.uniqueClaims]);
+  const counts = () => Object.fromEntries(Object.keys(SA.MODULES).map(id => [id, SA.S.invCount(id)]));
+  let opts;
+  SA.Battle.start = o => { opts = o; };
+  const result = (win, extra = {}) => ({ mode: opts.mode, opts, win, replay: !!opts.replay,
+    enemyName: opts.enemyName, prize: opts.prize, playerVehicle: SA.V.clone(SA.S.d.vehicle), survivors: [], ...extra });
+  // 无编号、非法编号、越关以及尚未开放的额外挑战均不能改写新档。
   const initial = JSON.stringify(SA.S.d);
   for (const stageKey of [undefined, 'x', '3,0', '0,1']) {
     SA.S.settleBattle({ mode: 'campaign', win: true, opts: { stageKey }, playerVehicle: SA.V.clone(SA.S.d.vehicle) });
     assert.equal(JSON.stringify(SA.S.d), initial);
   }
-  const names = new Set(), tough = [];
-  let opts;
-  SA.Battle.start = o => { opts = o; };
-  for (const [i, id] of gifts.entries()) {
-    const entry = SA.S.arenaEntries('camp').find(e => e.next);
-    assert(entry && !entry.replay && entry.blurb && entry.name);
-    assert.equal(entry.number, i + 1);
-    names.add(entry.name);
-    assert.equal(SA.Side.ambushAt(entry.key), null, '主线被强制遭遇拦截');
-    assert.equal(SA.Side.anyOpen(), i >= 10, '额外挑战开放时间不对');
-    const st = SA.Camp.current();
-    assert.equal(st.rewardItems.length, 1);
-    assert.equal(st.rewardItems[0].id, id);
-    assert.equal(st.rewardItems[0].mt, 1);
-    assert.equal(st.rewardItems[0].count, id === 'plate' ? 2 : 1);
-    entry.start();
-    if (opts.boss) tough.push(i + 1);
-    assert.equal(opts.stageKey, entry.key);
-    assert.equal(opts.enemyName, entry.name);
+  for (const ep of sides) {
+    SA.S.settleBattle({ mode: 'side', win: true, opts: { sideId: ep.id }, playerVehicle: SA.V.clone(SA.S.d.vehicle) });
+    assert.equal(JSON.stringify(SA.S.d), initial);
+    assert(SA.V.stats(SA.Side.vehicle(ep)).canDeploy, '额外挑战车不合法：' + ep.id);
+  }
 
-    // 额外挑战不得提前发出主线保留件，也不得推进主线。
-    if (i === 10) {
-      const side = SA.S.arenaEntries('side')[0];
-      side.start();
+  // 对普通奖励核对准确增量，对唯一奖励核对身份、材料、外观、聚合计数及领取账本。
+  function verifyGifts(items, before) {
+    const increments = {};
+    for (const gift of items) {
+      acquired.add(gift.id);
+      increments[gift.id] = (increments[gift.id] || 0) + gift.count;
+      const rule = SA.uniqueByKey(gift.key || gift.id);
+      if (rule) {
+        assert(SA.S.hasUnique(rule.key), '缺少唯一件账本：' + rule.key);
+        const cells = SA.S.d.stockCells.filter(cell => SA.uniqueRule(cell)?.key === rule.key);
+        assert.equal(cells.length, 1, '唯一件实例缺失或重复：' + rule.key);
+        assert.equal(cells[0].id, rule.id);
+        assert.equal(cells[0].mt, rule.mt);
+        if (rule.look) assert.equal(cells[0].look, rule.look);
+      }
+    }
+    for (const [id, count] of Object.entries(increments)) assert.equal(SA.S.invCount(id), before[id] + count, '赠品数量不符：' + id);
+  }
+
+  // 开放一关就结算一关额外挑战，覆盖同组前置依赖，并检查它始终不推进主线。
+  function clearOpenSides() {
+    let entry;
+    while ((entry = SA.S.arenaEntries('side').find(e => !e.replay))) {
+      const ep = SA.Side.find(entry.key).ep, location = JSON.stringify(SA.S.d.camp);
+      entry.start();
       assert.equal(opts.mode, 'side');
       assert(SA.Side.canStart(opts));
       assert(!SA.Side.canStart({ ...opts, ambush: true }));
-      const sideWin = SA.S.settleBattle({ mode: 'side', win: true, opts, enemyName: side.name,
-        playerVehicle: SA.V.clone(SA.S.d.vehicle), survivors: [{ id, mt: 5 }] });
-      assert(!sideWin.pre.some(p => p.kind === 'salvage'));
-      assert(SA.Side.won(side.key));
-      assert.equal(SA.Camp.current().stageRef, st.stageRef);
-      entry.start();
+      const before = counts(), untouched = stock();
+      for (const draw of [false, true]) {
+        SA.S.settleBattle(result(false, { draw }));
+        assert.equal(stock(), untouched, '额外挑战失败或平局发出奖励');
+        assert.equal(JSON.stringify(SA.S.d.camp), location);
+      }
+      const win = result(true);
+      SA.S.settleBattle(win);
+      assert(SA.Side.won(entry.key));
+      assert.equal(SA.S.d.camp.ch + ',' + SA.S.d.camp.st, JSON.parse(location).ch + ',' + JSON.parse(location).st);
+      verifyGifts(ep.rewardItems, before);
+      const rewarded = stock();
+      SA.S.settleBattle(win);
+      assert.equal(stock(), rewarded, '额外挑战重复回调发出奖励');
+      const replay = SA.S.arenaEntries('side').find(e => e.key === entry.key);
+      assert(replay.replay);
+      replay.start();
+      SA.S.settleBattle(result(true));
+      SA.S.load(); SA.Camp.backfill();
+      assert.equal(stock(), rewarded, '额外挑战重打或读档发出奖励');
     }
-    // 所有尚未胜出的部件都按类型保留，高级材料、蓝图补购或出售后重买均不能提前解锁。
-    for (const future of gifts.slice(i)) {
-      assert.equal(SA.Camp.owns(future, 1), false);
-      assert.equal(SA.S.invCount(future), 0);
-      assert.equal(SA.S.buyable(future), false);
-      assert.equal(SA.Camp.salvageOptions([{ id: future, mt: 5 }]).length, 0);
-      assert.equal(SA.Camp.claimSalvage({ id: future, mt: 1 }), false);
-    }
-    const bp = SA.V.layout(SA.S.d.vehicle);
-    // 用原版蓝图的待退库件构造缺件，避免把四足与履带混装导致目标被规范化。
-    bp.ms = [SA.newCell(id)];
-    const plan = SA.S.Blueprints.plan(bp);
-    assert(plan.blocked.length, id + ' 可用蓝图提前补购');
-    assert.equal(SA.S.Blueprints.applyPlan(plan), false);
+  }
 
-    // 首胜赠品不取决于幸存件。额外放入同类高材质，检验选择弹窗在通关后重算时也不会漏发。
-    const res = { mode: 'campaign', opts, playerVehicle: SA.V.clone(SA.S.d.vehicle),
-      enemyName: opts.enemyName, prize: opts.prize, survivors: i % 2 ? [{ id, mt: 5 }] : [], replay: false };
+  for (const [i, st] of stages.entries()) {
+    const entry = SA.S.arenaEntries('camp').find(e => e.next);
+    assert(entry && !entry.replay && entry.blurb && entry.name);
+    assert.equal(entry.number, i + 1);
+    assert.equal(SA.Camp.current().stageRef, st.stageRef);
+    assert(SA.V.stats(st.vehicle).canDeploy, '主线车不合法：' + entry.number);
+    assert.equal(SA.Side.ambushAt(entry.key), null, '主线被强制遭遇拦截');
+    names.add(entry.name);
+    const gift = st.challenge.gift, identity = gift.key || gift.id;
+    assert(!primary.has(identity), '主奖励身份重复：' + identity);
+    primary.add(identity);
+    if (!gift.key) assert(!acquired.has(gift.id), '主奖励此前已经发放：' + gift.id);
+    else assert(!SA.S.hasUnique(gift.key), '主奖励唯一身份已经领取：' + gift.key);
+    // 后续保留的模块不能通过购买、蓝图补购或缴获绕过首胜。
+    for (const future of stages.slice(i).map(s => s.challenge.gift).filter(g => !g.key || g.key === g.id)) {
+      assert.equal(SA.Camp.owns(future.id, 1), false);
+      assert.equal(SA.S.buyable(future.id), false);
+      assert.equal(SA.Camp.salvageOptions([{ id: future.id, mt: 5 }]).length, 0);
+      assert.equal(SA.Camp.claimSalvage({ id: future.id, mt: 1 }), false);
+    }
+    // 不能借普通四足或双足已解锁的机会，提前拿走主线或额外挑战保留的型号。
+    const futureItems = [...stages.slice(i), ...sides.filter(ep => !SA.Side.won(ep.id))].flatMap(x => x.rewardItems);
+    for (const item of futureItems.filter(x => x.key && x.key !== x.id)) {
+      const cell = { id: item.id, mt: item.mt, unique: item.key };
+      assert(!SA.S.hasUnique(item.key), '还未通关就拥有了专属型号：' + item.key);
+      assert.equal(SA.Camp.salvageOptions([cell]).length, 0);
+      assert.equal(SA.Camp.claimSalvage(cell), false);
+      assert.equal(SA.Camp.claimReward(SA.uniqueByKey(item.key)), false);
+    }
+    if (!gift.key) {
+      const bp = SA.V.layout(SA.S.d.vehicle);
+      bp.ms = [SA.newCell(gift.id)];
+      const plan = SA.S.Blueprints.plan(bp);
+      assert(plan.blocked.length, gift.id + ' 可用蓝图提前补购');
+      assert.equal(SA.S.Blueprints.applyPlan(plan), false);
+    }
+    entry.start();
+    assert.equal(opts.stageKey, entry.key);
+    assert.equal(opts.enemyName, entry.name);
+    const before = counts(), untouched = stock();
     for (const draw of [false, true]) {
-      SA.S.settleBattle({ ...res, win: false, draw });
-      assert.equal(SA.S.invCount(id), 0);
+      SA.S.settleBattle(result(false, { draw }));
+      assert.equal(stock(), untouched, '主线失败或平局发出奖励');
       assert.equal(SA.Camp.current().stageRef, st.stageRef);
     }
-    if (id === 'quad') res.survivors.push({ id, mt: 1, unique: st.uniqueLoot[0] });
-    const win = SA.S.settleBattle({ ...res, win: true });
-    const salvage = win.pre.find(p => p.kind === 'salvage');
-    if (id === 'quad') {
-      const choices = SA.Camp.salvageOptions(salvage.survivors);
-      assert.equal(choices.length, 1);
-      assert.equal(choices[0].unique.key, 'quad:pedrail');
-    } else assert(!salvage, '同场普通赠品重复缴获');
-    assert.equal(SA.S.invCount(id), id === 'plate' ? 2 : 1);
-    assert.equal(SA.Camp.has('garage'), true);
-    const before = JSON.stringify(SA.S.d.inv);
-    SA.S.settleBattle({ ...res, win: true });
+    // 所有首胜均不给幸存件，证明固定赠品完整发放不依赖战场缴获。
+    const win = result(true);
+    SA.S.settleBattle(win);
+    verifyGifts(st.rewardItems, before);
+    assert(SA.Camp.has('garage'));
+    assert.equal(SA.Camp.done(), i === stages.length - 1, '主线提前或未按期通关');
+    const rewarded = stock();
+    SA.S.settleBattle(win);
     SA.S.load(); SA.Camp.backfill();
-    assert.equal(JSON.stringify(SA.S.d.inv), before, '重复结算或读档多发');
+    assert.equal(stock(), rewarded, '主线重复回调或读档多发');
     const replay = SA.S.arenaEntries('camp').find(e => e.key === entry.key);
     assert(replay.replay);
     replay.start();
-    SA.S.settleBattle({ ...res, opts, replay: true, win: true });
-    assert.equal(JSON.stringify(SA.S.d.inv), before);
+    SA.S.settleBattle(result(true));
+    assert.equal(stock(), rewarded, '主线重打多发');
+    clearOpenSides();
   }
-  assert.equal(names.size, gifts.length);
-  assert.deepEqual(tough, [6, 10, 13]);
+  assert.equal(names.size, 34);
+  assert.equal(primary.size, 34);
+  assert(sides.every(ep => SA.Side.won(ep.id)), '额外挑战未全部开放完成');
+  const active = Object.keys(SA.MODULES).filter(id => id !== 'copilot');
+  assert.equal(active.length, 55);
+  assert.deepEqual([...acquired].sort(), active.sort(), '全通关后仍缺模块种类');
+  // 主线单独通关也能领齐全部基础模块，额外挑战只补专属型号。
+  const mainModules = new Set(stages.flatMap(st => st.rewardItems.map(item => item.id)));
+  SA.V.each(SA.S.starterVehicle(), cell => mainModules.add(cell.id));
+  assert.deepEqual([...mainModules].sort(), active.sort());
+  assert.equal(Object.keys(SA.S.d.uniqueClaims).length, 23);
+  assert.equal(SA.S.d.stockCells.filter(cell => SA.uniqueRule(cell)).length, 23);
   assert(SA.Camp.done() && !SA.Camp.pending() && SA.Camp.has('season'));
-  assert(SA.S.sellStock('tank_s', 1) > 0);
-  assert(SA.S.buy('tank_s'), '已通关的赠品售出后不能重新购买');
-  assert(SA.Camp.has('street') && SA.Camp.has('shop') && SA.Camp.has('bank') && SA.Camp.has('bet'));
   assert(SA.S.arenaEntries('camp').every(e => e.replay));
   assert(SA.S.arenaEntries('tour').some(e => e.next || !e.lock));
-  assert(memory.has('steam_arena_save_v3'));
+  assert(SA.S.sellStock('tank_s', 1) > 0);
+  assert(SA.S.buy('tank_s'), '已通关赠品出售后不能重新购买');
+  const completed = JSON.parse(JSON.stringify(SA.S.d));
+  // 同种同材质可以同时有普通件和多个唯一件。先装后到的型号，再换回第一件，不能因合并计数取错。
+  const v = SA.V.fromCells('同材质换装', []);
+  SA.S.addInv('biped', 1, 4);
+  for (const key of ['biped:panto', 'biped:mail', null]) {
+    const cur = SA.V.at(v, 'body', 8, 7);
+    SA.S.installStock(v, 'biped', 8, 7, 4, 'body', cur, [], key);
+    const part = v.body[8][7];
+    assert(part && part.id === 'biped');
+    assert.equal(SA.uniqueRule(part)?.key || null, key);
+    assert.equal(part.look, SA.uniqueByKey(key)?.look);
+  }
+  assert.equal(SA.S.stockOptions('biped', 4).filter(x => SA.uniqueRule(x)).length, 2);
   SA.S.restartGame();
   assert.equal(memory.get('steam_arena_save_v2'), legacy);
+  assert.equal(memory.get('steam_arena_blueprints_v1'), library);
   assert.equal(SA.Camp.current().stageRef, '0:0');
   assert.equal(Object.keys(SA.S.d.inv).length, 0);
-  return { bosses: names.size, gifts: gifts.length, tough };
+
+  // 重建十五关版本的旧档：保留原首胜件，模拟原件已出售，新增赠品只能补发一次。
+  for (const st of stages.slice(0, 15)) SA.S.addInv(st.challenge.gift.id, st.rewardItems[0].count, st.rewardItems[0].mt);
+  SA.S.sellStock('tank_s', 1);
+  Object.assign(SA.S.d.camp, { ch: 2, st: 5, done: true, mat: 3, feat: ['garage', 'shop', 'season'] });
+  delete SA.S.d.camp.roster;
+  SA.S.save(); SA.S.load();
+  const beforeUpgrade = counts();
+  SA.Camp.backfill();
+  assert.equal(SA.Camp.current().challenge.number, 16);
+  assert.equal(SA.Camp.done(), false);
+  assert(SA.Camp.has('season'), '迁移删掉旧档既得权限');
+  assert.equal(SA.S.invCount('tank_s'), 0, '迁移重发已出售的原奖励');
+  verifyGifts(stages.slice(0, 15).flatMap(st => st.challenge.extras || []), beforeUpgrade);
+  const upgraded = stock();
+  SA.S.load(); SA.Camp.backfill(); SA.Camp.backfill();
+  assert.equal(stock(), upgraded, '新增奖励补发不幂等');
+  assert.equal(memory.get('steam_arena_save_v2'), legacy);
+  assert.equal(memory.get('steam_arena_blueprints_v1'), library);
+  // 完整通关档刷新后仍停在结尾，不回退到扩展前关号。
+  memory.set('steam_arena_save_v3', JSON.stringify(completed));
+  SA.S.load(); SA.Camp.backfill();
+  assert(SA.Camp.done());
+  return { main: 34, side: 13, modules: active.length, unique: 23, migration: true, rewardOnce: true };
 }
 
 module.exports = { run };

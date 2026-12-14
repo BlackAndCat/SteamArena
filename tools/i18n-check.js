@@ -132,7 +132,7 @@ async function check() {
   assert.equal(SA.I18n.translate('开始游戏'), 'Start Game');
   // 每一关的名称和战斗特点都要走英文配置，赠品编号沿用中文主数据。
   const challenges = SA.Config.get('content').CAMPAIGN.flatMap(group => group.stages.map(stage => stage.challenge));
-  assert.equal(challenges.length, 15);
+  assert.equal(challenges.length, 34);
   for (const boss of challenges) {
     assert.ok(boss.name && boss.blurb && !/[㐀-鿿]/u.test(boss.name + boss.blurb), '缺少英文挑战资料：' + boss.number);
   }

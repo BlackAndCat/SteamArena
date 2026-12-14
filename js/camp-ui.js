@@ -55,7 +55,6 @@ SA.CampUI = (() => {
   const DEV_TOOLS = [
     { url: 'tools/console.html', name: SA.Config.text("camp_ui_539b6bdddbc8"), desc: SA.Config.text("camp_ui_47cf65196c5f") },
     { url: 'tools/sim.html', name: SA.Config.text("camp_ui_97d149dcb1be"), desc: SA.Config.text("camp_ui_6cfad2f5dc0c") },
-    { url: 'tools/evolve.html', name: SA.Config.text("camp_ui_82481210220a"), desc: SA.Config.text("camp_ui_0a4e01b272bd") },
     { url: 'tools/module-editor.html', name: SA.Config.text("camp_ui_fb225353439f"), desc: SA.Config.text("camp_ui_b3c7072a567e") },
     { url: () => `tools/yard-chat-editor.html?scope=${encodeURIComponent(SA.YardChat.currentScope())}`, name: SA.Config.text("camp_ui_bab1744a894a"), desc: SA.Config.text("camp_ui_d33460ac22da") },
     { url: 'tools/module-candidates.html', name: SA.Config.text("camp_ui_31ed0912659c"), desc: SA.Config.text("camp_ui_c7fbdda8d1f8") },

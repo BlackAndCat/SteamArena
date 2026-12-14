@@ -21,7 +21,7 @@ SA.S = (() => {
       uniqueClaims: {}, stockCells: [],
       bet: null,
       // 战役进度：ch 章、st 关；feat 已开放的功能、mods 商店里能买的模块、mat 能升级到的材料、grid 改装台大小
-      camp: { ch: 0, st: 0, intro: -1, done: false, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
+      camp: { ch: 0, st: 0, intro: -1, done: false, roster: 2, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
       orders: [], ordersDone: [],
       wins: 0, losses: 0, battles: 0, champion: 0,
       news: SA.RULES.initial.news,
@@ -128,7 +128,7 @@ SA.S = (() => {
     d.inv[k] = (d.inv[k] || 0) + n;
     if (cell) for (let i = 0; i < n; i++) d.stockCells.push(JSON.parse(JSON.stringify(item)));
   }
-  // 库存选择接口：不改现有按种类/材料分行的 UI。默认按入库顺序先装唯一件；Opus 可传 key 精确选择，null 指普通件。
+  // 存档按种类和材料合计数量。车间传唯一键精确取件，null 指普通件，未指定时沿用唯一件优先。
   function stockOptions(id, mt) {
     const saved = d.stockCells.filter(x => x.id === id && (x.mt || 1) === mt);
     const plain = Math.max(0, (d.inv[SA.invKey(id, mt)] || 0) - saved.length);
@@ -153,7 +153,7 @@ SA.S = (() => {
     return best;
   }
   const addIngots = (map) => { for (const k in map || {}) d.ingots[k] = (d.ingots[k] || 0) + map[k]; };
-  // 唯一件只能由缴获流程写入账本；重复调用保持幂等并拒绝第二件。
+  // 首胜和缴获共用唯一件账本，重复调用不会发出第二件。
   function hasUnique(key) { return !!(d.uniqueClaims && d.uniqueClaims[key]); }
   function claimUnique(key, mt, source = 'salvage') {
     if (hasUnique(key)) return false;
@@ -161,7 +161,7 @@ SA.S = (() => {
     return true;
   }
 
-  // 银行：每场比赛未还清的债务加收 10% 利息
+  // 银行：主线胜利或参加锦标赛时，未还清的债务按规则计息。
   const LOAN_CAP = ECON.loanCap;
   const loanRoom = () => Math.max(0, LOAN_CAP - d.debt);
   function borrow(n) {
@@ -352,13 +352,13 @@ SA.S = (() => {
         const stage = SA.Camp.stage(chapterIndex, i);
         const replay = beaten, number = stage.challenge.number;
         const title = SA.Config.text("state_535d83469241", String(number).padStart(2, '0'), stage.name);
-        return [{ key: `${chapterIndex},${i}`, number, gift: stage.rewardItems[0], name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize: replay || !stage.rewardMoney ? 0 : stage.prize, boss: stage.boss, terrain: stage.terrain || 'flat', bounds: stage.chapter.bounds, replay, next,
+        return [{ key: `${chapterIndex},${i}`, number, gift: stage.rewardItems[0], gifts: stage.rewardItems, name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize: replay || !stage.rewardMoney ? 0 : stage.prize, boss: stage.boss, terrain: stage.terrain || 'flat', bounds: stage.chapter.bounds, replay, next,
           tag: [replay ? 'ok' : 'next', 'Boss'], title, lock: null,
           // 确认出战时重新读取手工车辆，关卡身份与重打标记固定。
           start: () => {
             const latest = SA.Camp.stage(chapterIndex, i);
             // 结算只用 stageKey。原场景选择仍读 storyKey，保留同值别名以免改变竞技场布景。
-            SA.Battle.start({ mode: 'campaign', stageKey: `${chapterIndex},${i}`, storyKey: `${chapterIndex},${i}`, replay, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, terrain: latest.terrain, bounds: latest.chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: replay || !latest.rewardMoney ? 0 : latest.prize, rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
+            SA.Battle.start({ mode: 'campaign', stageKey: `${chapterIndex},${i}`, storyKey: `${chapterIndex},${i}`, replay, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, bounds: latest.chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: replay || !latest.rewardMoney ? 0 : latest.prize, rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
           } }];
       }));
     }
@@ -428,9 +428,10 @@ SA.S = (() => {
       save();
       return { lines, pre, money0, repairFree, repaired };
     }
-    const settlesDamage = res.mode !== 'friendly';
-    if (res.mode !== 'friendly' && settlesDamage) {
-      d.battles++;
+    if (res.mode !== 'friendly') d.battles++;
+    // 主线失利保留出战前车况，允许直接重试或改装。胜利仍按作者的修理规则结算。
+    const retry = res.mode === 'campaign' && !res.win;
+    if (res.mode !== 'friendly' && !retry) {
       // 损伤带回车间
       SA.V.each(d.vehicle, (cell, r, c, layer) => {
         if (cell.hp <= 0) return;
@@ -458,9 +459,10 @@ SA.S = (() => {
       SA.Street.consume(res.opts.streetTier);
     } else if (res.mode === 'campaign' || res.mode === 'tournament') {
       const camp = res.mode === 'campaign';
-      if (d.debt) { const add = Math.ceil(d.debt * ECON.interestRate); d.debt += add; lines.push(SA.Config.text("state_36815345bf25", `${formatMoney(add)}`)); }
+      if (d.debt && !retry) { const add = Math.ceil(d.debt * ECON.interestRate); d.debt += add; lines.push(SA.Config.text("state_36815345bf25", `${formatMoney(add)}`)); }
       // 关卡关闭金币时，平局也不发最低 5 金币的出场费；赌注仍按原规则退回。
       const rewardMoney = !camp || res.opts?.rewardMoney;
+      if (retry && !repairFree) lines.push(SA.Config.text('ui_challenge_retry_condition'));
       if (res.draw) {
         if (rewardMoney) {
           const fee = drawFee(res.prize);
@@ -517,7 +519,7 @@ SA.S = (() => {
     return { lines, pre, money0, repairFree, repaired };
   }
 
-  // 支线（竞技场外）：没有观众，不计声望、不下注、不计利息；战损照常带回车间。
+  // 额外挑战无奖金，不计声望、赌注、利息或战损，玩家可在开放后随时尝试。
   // 首胜发关卡写好的固定奖励（奖金只在 rewardMoney 时发），并照常从对手车上缴获一件；赢过以后再打按重打（不奖不罚）。
   function settleSide(res, out) {
     const { lines, pre } = out;
@@ -531,20 +533,13 @@ SA.S = (() => {
       return out;
     }
     d.battles++;
-    SA.V.each(d.vehicle, (cell, r, c, layer) => {
-      if (cell.hp <= 0) return;
-      const b = res.playerVehicle[layer][r][c];
-      cell.hp = storedBattleHp(cell, b);
-    });
+    lines.push(SA.Config.text('ui_challenge_retry_condition'));
     if (res.draw) d.news = SA.Config.text('state_side_draw', me, foe);
     else if (res.win) {
       d.wins++;
       if (ep.rewardMoney && res.prize) { d.money += res.prize; lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(res.prize))); }
-      for (const item of ep.rewardItems || []) {
-        if (SA.Camp.reserved(item.id)) continue;
-        addInv(item.id, item.count || 1, item.mt);
-        lines.push(SA.Config.text('camp_reward_item', SA.MODULES[item.id].name, item.count || 1));
-      }
+      SA.Camp.giveItems(ep.rewardItems, lines);
+      SA.S.addIngots(ep.drop);
       const loot = SA.Camp.salvageOptions(res.survivors || []);
       if (loot.length) pre.push({ kind: 'salvage', survivors: res.survivors || [] });
       else lines.push(SA.Config.text('state_af3d68d7645f'));

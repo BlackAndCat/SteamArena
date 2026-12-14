@@ -3,45 +3,21 @@
 import http.client
 import importlib.util
 import json
-import sys
 import tempfile
 import threading
-import types
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 
-class FakeEvolution:
-    """记录进化任务调用，避免测试启动实际进程。"""
-
-    def __init__(self, root):
-        self.calls = []
-
-    def start(self, request):
-        self.calls.append(('start', request))
-        return {'ok': True}
-
-    def stop(self):
-        self.calls.append(('stop', None))
-        return {'ok': True}
-
-
 class WriteSecurityTests(unittest.TestCase):
-    """通过真实回环 HTTP 服务覆盖四个写接口。"""
+    """通过真实回环 HTTP 服务验证当前写接口与停用入口。"""
 
     @classmethod
     def setUpClass(cls):
-        fake_module = types.ModuleType('evolve_service')
-        fake_module.EvolutionService = FakeEvolution
-        sys.modules['evolve_service'] = fake_module
         spec = importlib.util.spec_from_file_location('test_serve', Path(__file__).with_name('serve.py'))
         cls.module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.module)
-
-    @classmethod
-    def tearDownClass(cls):
-        sys.modules.pop('evolve_service', None)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -59,7 +35,16 @@ class WriteSecurityTests(unittest.TestCase):
         self.module.TEXT_ROOT = str(root / 'text')
         self.module.TEXT_FILE = str(self.text_file)
         self.module.STAGE_CARS_FILE = str(self.stage_file)
-        self.module.EVOLUTION = FakeEvolution(str(root))
+        self.module.CONFIG_ROOT = str(root / 'config')
+        self.content_file = root / 'config' / 'content.json'
+        self.rules_file = root / 'evolve-stage-rules.json'
+        source = Path(__file__).resolve().parent
+        self.content_file.write_bytes((source.parent / 'config' / 'content.json').read_bytes())
+        self.rules_file.write_bytes((source / 'evolve-stage-rules.json').read_bytes())
+        self.module.CONTENT_FILE = str(self.content_file)
+        self.module.STAGE_RULES_FILE = str(self.rules_file)
+        self.content_original = self.content_file.read_bytes()
+        self.rules_original = self.rules_file.read_bytes()
 
         module = self.module
 
@@ -104,8 +89,9 @@ class WriteSecurityTests(unittest.TestCase):
             '/__text/save': {'game': 'steam-arena', 'locale': 'zh-CN', 'values': {'title': '新文本'}, 'removedElements': []},
             '/__stage-cars/save': {'workbenchVersion': 1, 'target': {'kind': 'stage', 'id': '0:1'},
                                    'record': {'id': '0:1', 'source': 'manual', 'cells': [], 'name': '测试关'}},
-            '/__evolve/run': {'candidate': 'demo'},
-            '/__evolve/stop': {'reason': 'test'},
+            '/__evolve/budget/save': {'chapter': 0, 'stage': 0, 'budget': 400,
+                                      'expectedBudget': next(row['budget'] for row in json.loads(self.rules_original)
+                                                             if (row['chapter'], row['stage']) == (0, 0))},
         }
 
     def test_rejects_foreign_host_origin_and_client_before_side_effects(self):
@@ -125,7 +111,8 @@ class WriteSecurityTests(unittest.TestCase):
                     self.assertEqual(self.post(endpoint, payload, headers), 403)
                     self.assertEqual(self.text_file.read_bytes(), self.text_original)
                     self.assertEqual(self.stage_file.read_bytes(), self.stage_original)
-                    self.assertEqual(self.module.EVOLUTION.calls, [])
+                    self.assertEqual(self.content_file.read_bytes(), self.content_original)
+                    self.assertEqual(self.rules_file.read_bytes(), self.rules_original)
 
     def test_same_origin_saves_text_and_stage_cars(self):
         """同源浏览器请求仍可实际保存文本和关卡车。"""
@@ -159,7 +146,7 @@ class WriteSecurityTests(unittest.TestCase):
             {**valid, 'target': {'kind': 'stage', 'id': '0:0'}},
         ]
         invalid += [{**valid, 'target': {'kind': 'stage', 'id': key},
-                     'record': {**valid['record'], 'id': key}} for key in ('6:0', '5:3', '../5:2', '05:2', '__proto__')]
+                     'record': {**valid['record'], 'id': key}} for key in ('6:0', '5:6', '../5:2', '05:2', '__proto__')]
         for payload in invalid:
             with self.subTest(payload=payload):
                 self.assertEqual(self.post('/__stage-cars/save', payload, {'Origin': origin}), 400)
@@ -201,11 +188,63 @@ class WriteSecurityTests(unittest.TestCase):
         self.assertEqual(self.post('/__text/save', newer), 400)
         self.assertEqual(json.loads(self.text_file.read_text(encoding='utf-8')), saved)
 
-    def test_local_cli_without_origin_can_control_evolution(self):
-        """无 Origin 的本机脚本仍可启动、停止任务。"""
-        self.assertEqual(self.post('/__evolve/run', {'candidate': 'demo'}), 202)
-        self.assertEqual(self.post('/__evolve/stop', {'reason': 'test'}), 202)
-        self.assertEqual([call[0] for call in self.module.EVOLUTION.calls], ['start', 'stop'])
+    def get(self, endpoint):
+        """真实 GET 请求供目录与已停用任务接口检验。"""
+        conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=3)
+        conn.request('GET', endpoint)
+        response = conn.getresponse()
+        result = response.status, response.read()
+        conn.close()
+        return result
+
+    def test_evolution_endpoints_are_removed(self):
+        """旧生成、停止及状态接口全部返回 404，且不写入配置。"""
+        for endpoint in ('/__evolve/run', '/__evolve/stop'):
+            with self.subTest(endpoint=endpoint):
+                self.assertEqual(self.post(endpoint, {}), 404)
+        self.assertEqual(self.get('/__evolve/job')[0], 404)
+        self.assertEqual(self.stage_file.read_bytes(), self.stage_original)
+        self.assertEqual(self.content_file.read_bytes(), self.content_original)
+        self.assertEqual(self.rules_file.read_bytes(), self.rules_original)
+
+    def test_manual_catalog_covers_all_fixed_bosses(self):
+        """目录包含 34 关，前期手工车与后期固定 Boss 均能读取。"""
+        status, body = self.get('/__evolve/config')
+        self.assertEqual(status, 200)
+        catalog = json.loads(body)
+        rows = [stage for chapter in catalog['chapters'] for stage in chapter['stages']]
+        self.assertEqual(len(rows), 34)
+        self.assertTrue(all(stage['hasVehicle'] for stage in rows))
+        self.assertEqual(catalog['chapters'][-1]['stages'][-1]['stage'], 5)
+
+    def test_fixed_boss_save_preserves_existing_manual_records(self):
+        """后期固定车经用户保存登记为手工覆盖，其余关卡和内容文件保持原样。"""
+        origin = f'http://127.0.0.1:{self.server.server_port}'
+        before = json.loads(self.stage_original)
+        content = json.loads(self.content_original)
+        key = '5:5'
+        record = {**content['BOSS_CARS'][key], 'id': key, 'source': 'manual', 'name': '末关测试车'}
+        payload = {'workbenchVersion': 1, 'target': {'kind': 'stage', 'id': key}, 'record': record}
+        self.assertEqual(self.post('/__stage-cars/save', payload, {'Origin': origin}), 200)
+        saved = json.loads(self.stage_file.read_bytes())
+        self.assertIn(key, saved['targets'])
+        self.assertEqual(saved['records'][key]['cells'], record['cells'])
+        self.assertEqual(saved['records'][key]['name'], '末关测试车')
+        for old_key, old_record in before['records'].items():
+            self.assertEqual(saved['records'][old_key], old_record)
+        self.assertEqual(self.content_file.read_bytes(), self.content_original)
+
+    def test_local_budget_save_and_stale_request(self):
+        """无 Origin 的本机工具仍可保存预算，旧预算请求不能覆盖新值。"""
+        payload = self.payloads()['/__evolve/budget/save']
+        self.assertEqual(self.post('/__evolve/budget/save', payload), 200)
+        saved = self.rules_file.read_bytes()
+        self.assertEqual(self.post('/__evolve/budget/save', {**payload, 'budget': 405}), 409)
+        self.assertEqual(self.rules_file.read_bytes(), saved)
+        status, body = self.get('/__evolve/config')
+        self.assertEqual(status, 200)
+        row = next(row for row in json.loads(body)['budgets'] if (row['chapter'], row['stage']) == (0, 0))
+        self.assertEqual(row['budget'], 400)
 
 
 if __name__ == '__main__':

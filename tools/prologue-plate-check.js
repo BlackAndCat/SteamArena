@@ -57,7 +57,16 @@ function run() {
 
   // 正式关卡的最终记录和做出来的关一一对应（后台新建关卡时一起登记，占位的空关不算）；旧手工缓存只在服务端迁移一次。
   assert.strictEqual(SA.StageCars.targetKeys().length, SA.CAMPAIGN.reduce((n, ch) => n + ch.stages.filter(st => !st.unfinished).length, 0));
-  assert(SA.StageCars.targetKeys().every(key => SA.STAGE_CARS.records[key]?.id === key));
+  // 作者表保留原有十五台；后续手工固定车有独立来源，作者保存后仍优先采用作者记录。
+  assert.strictEqual(Object.keys(SA.BOSS_CARS).length, 19);
+  assert(SA.StageCars.targetKeys().every(key => {
+    const [chapter, stage] = key.split(':').map(Number);
+    const authored = SA.STAGE_CARS.records[key], fixed = SA.BOSS_CARS[key];
+    assert(authored || fixed, '关卡缺少最终车辆记录：' + key);
+    if (authored) assert.strictEqual(authored.id, key);
+    assert.strictEqual(SA.StageCars.get(chapter, stage), authored || fixed, '作者记录优先级错误：' + key);
+    return SA.V.stats(SA.Camp.stage(chapter, stage).vehicle).canDeploy;
+  }));
   return { stages: 3, rewardOnce: true, budget: SA.V.stats(vehicle).value, reportMigration: true, favoriteMigration: true, configComplete: true };
 }
 if (require.main === module) console.log(JSON.stringify(run(), null, 2));

@@ -13,7 +13,6 @@ import threading
 import shutil
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse
-from evolve_service import EvolutionService
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -32,7 +31,6 @@ MODULE_SCHEMA_FILE = os.path.join(ROOT, 'tools', 'module-editor-schema.js')
 MODULE_SAVE_LOCK = threading.Lock()
 SAFE_PART = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 MAX_BODY = 2 * 1024 * 1024
-EVOLUTION = EvolutionService(ROOT)
 
 
 class StageBudgetConflict(ValueError):
@@ -126,6 +124,25 @@ def _stage_data():
 def _json_file(path):
     with open(path, 'r', encoding='utf-8') as stream:
         return json.load(stream)
+
+
+def _stage_catalog():
+    """手工工作台直接读取关卡和预算，覆盖全部正式关卡，不启动搜索进程。"""
+    content = _json_file(CONTENT_FILE)
+    records = _json_file(STAGE_CARS_FILE).get('records', {})
+    fixed = content.get('BOSS_CARS', {})
+    budgets = [{key: row[key] for key in ('chapter', 'stage', 'budget')}
+               for row in _json_file(STAGE_RULES_FILE)]
+    by_stage = {(row['chapter'], row['stage']): row['budget'] for row in budgets}
+    chapters = []
+    for ci, chapter in enumerate(content['CAMPAIGN']):
+        stages = []
+        for si, stage in enumerate(chapter['stages']):
+            record = records.get(f'{ci}:{si}', fixed.get(f'{ci}:{si}', {}))
+            stages.append({'stage': si, 'name': stage.get('challenge', {}).get('name') or stage.get('name') or f'{ci}:{si}',
+                           'budget': by_stage.get((ci, si)), 'hasVehicle': bool(record.get('cells') or record.get('code'))})
+        chapters.append({'chapter': ci, 'name': chapter['name'], 'stages': stages})
+    return {'budgets': budgets, 'chapters': chapters, 'unavailableStages': []}
 
 
 def _write_json(path, data):
@@ -245,8 +262,8 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 self._json(200, {'names': sorted(name[:-5] for name in os.listdir(CONFIG_ROOT)
                                                   if name.endswith('.json') and SAFE_PART.fullmatch(name[:-5]))})
                 return
-            if parsed.path in ('/__evolve/config', '/__evolve/job'):
-                self._json(200, EVOLUTION.catalog() if parsed.path.endswith('/config') else EVOLUTION.snapshot())
+            if parsed.path == '/__evolve/config':
+                self._json(200, _stage_catalog())
                 return
             if parsed.path == '/__text/load':
                 query = parse_qs(parsed.query)
@@ -261,16 +278,13 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         endpoint = urlparse(self.path).path
         allowed = ('/__text/save', '/__stage-cars/save', '/__stage-cars/create', '/__modules/save', '/__battle-speed/save', '/__config/save',
-                   '/__config/migrate', '/__evolve/run', '/__evolve/stop', '/__evolve/budget/save', '/__publish/archive')
+                   '/__config/migrate', '/__evolve/budget/save', '/__publish/archive')
         if endpoint not in allowed:
             self._json(404, {'error': '接口不存在'})
             return
         if not self._allow_local_write(): return
         if endpoint == '/__publish/archive':
             self._json(410, {'error': '旧归档写入已停用；作者数据现由配置文件直接保存'})
-            return
-        if endpoint in ('/__evolve/run', '/__evolve/stop'):
-            self._evolve_request(endpoint)
             return
         try:
             payload = self._request_json()
@@ -367,7 +381,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
         return {'gameSpeed': speed, 'file': 'config/modules.json'}
 
     def _save_stage_cars(self, payload):
-        """只覆盖被编辑的一关，其余十七关和顶层扩展字段原样保留。"""
+        """只覆盖工作台正在编辑的一关；固定车首次保存后登记为用户的手工记录。"""
         record = payload.get('record')
         if not isinstance(record, dict) or not isinstance(record.get('id'), str):
             raise ValueError('关卡记录不合法')
@@ -375,12 +389,17 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
         key = record['id']
         with MODULE_SAVE_LOCK:
             data = _json_file(STAGE_CARS_FILE)
-            if key not in data.get('targets', []): raise ValueError('关卡编号不合法')
+            fixed = _json_file(CONTENT_FILE).get('BOSS_CARS', {})
+            if key not in data.get('targets', []) and key not in fixed:
+                raise ValueError('关卡编号不合法')
             if record.get('source') != 'manual' or not isinstance(record.get('cells'), list) or len(record['cells']) > 256:
                 raise ValueError('手工关卡记录不合法')
             if len(json.dumps(record, ensure_ascii=False, allow_nan=False)) > 500000:
                 raise ValueError('关卡记录过大')
-            data['records'][key] = {**data['records'][key], **record}
+            # 后续关卡的固定车不预先写入用户车表，只有明确保存时才建立覆盖记录。
+            data['records'][key] = {**data['records'].get(key, fixed.get(key, {})), **record}
+            if key not in data.get('targets', []):
+                data['targets'] = sorted([*data.get('targets', []), key], key=_stage_order)
             for field in ('rows', 'sides', 'elite', 'subs'):
                 data['records'][key].pop(field, None)
             _write_json(STAGE_CARS_FILE, data)
@@ -507,21 +526,6 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                     if digest not in hashes: hashes.append(digest)
             _write_json(MIGRATION_STATE, seen)
         return {'migrated': True, 'keys': list(pending)}
-
-    def _evolve_request(self, endpoint):
-        """仅允许本机同源页面启动固定的模拟程序，不提供通用命令执行接口。"""
-        try:
-            length = int(self.headers.get('Content-Length', '0'))
-            if length <= 0 or length > MAX_BODY:
-                self._json(413, {'error': '请求体过大或为空'})
-                return
-            request = json.loads(self.rfile.read(length).decode('utf-8'))
-            result = EVOLUTION.stop() if endpoint.endswith('/stop') else EVOLUTION.start(request)
-            self._json(202 if result else 409, result or {'error': '已有模拟正在运行，请等待或停止当前任务'})
-        except (OSError, ValueError) as error:
-            self._json(400, {'error': str(error)})
-
-
 
 if __name__ == '__main__':
     os.chdir(ROOT)

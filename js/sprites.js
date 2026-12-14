@@ -3791,7 +3791,7 @@ SA.SPR = (() => {
   }
 
   // 模块卡片预览（含炮管伸出），主体模块带一圈车体框架
-  function moduleCanvas(id, scale = 1, mt = 1) {
+  function moduleCanvas(id, scale = 1, mt = 1, look) {
     // 整件四足的腿往前后张、膝盖高过机身：卡片左右上都多留一点，整只蜘蛛都画得进去
     const ex = id === 'quad' ? { l: 24, t: 18, r: 0 } : id === 'biped' ? { l: 24, t: 4, r: 16 } : { l: 0, t: 0, r: 0 };
     const f = SA.fp(id), fw = f.w * S, fh = f.h * S, W = Math.max(C, fw) + 32 + ex.l + ex.r, H = Math.max(C, fh) + 4 + ex.t, oy = H - 2 - fh, ox = 2 + ex.l;   // 小模块按实际大小画，底边对齐
@@ -3800,7 +3800,7 @@ SA.SPR = (() => {
     const g = cv.getContext('2d');
     ctx = g;
     if (SA.MODULES[id].layer === 'body') { R(ox, oy, fw, fh, P.iron[1]); R(ox, oy, fw, 1, P.iron[0]); R(ox, oy, 1, fh, P.iron[0]); R(ox + fw - 1, oy, 1, fh, P.iron[0]); R(ox, oy + fh - 1, fw, 1, P.iron[0]); }
-    drawModule(g, id, ox, oy, { heat: 0.5, water: 0.7, t: 0, mt });
+    drawModule(g, id, ox, oy, { heat: 0.5, water: 0.7, t: 0, mt, look });
     if (SA.isCockpit(id)) cockpitCrew(g, id, ox, oy, { mt, seed: 0 }, null, { pilot: '你' });
     if (id === 'boiler_l') bigStoker(g, ox, oy, { mt, t: 0 });
     cv.style.width = `${W * scale}px`; cv.style.height = `${H * scale}px`;

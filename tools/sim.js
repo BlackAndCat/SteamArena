@@ -68,8 +68,7 @@
     } catch (_) { memory = {}; return false; }
   }
 
-  // 每章的「参考玩家车」：玩家打这一章时、用前面各章的解锁能造出来的一台正常水平的车
-  // 第 n 章的检验 = REF[n] 打本章各关（应该大多能赢）+ REF[n-1] 打本章 Boss（应该很难赢，逼玩家升级）
+  // 对战矩阵和构筑淘汰保留原有章节样车；正式战役检验单独使用逐关固定基准。
   const REF = [
     { name: '序章 · 原型机', grid: [4, 3], mt: 1, rows: ['........', '........', '........', '...KC...', '...OWA..', '...TTT..'] },
     { name: '一章 · 装甲炮车', grid: [5, 3], mt: 1, rows: ['........', '........', '........', '...KC...', '..WOAA..', '..TTTT..'], subs: [[5, 6, 'cannon_s']] },
@@ -138,8 +137,6 @@
     });
     return got;
   };
-  const vehicleIds = (v) => { const out = new Set(); SA.V.each(v, (cell) => out.add(cell.id)); return out; };
-  const missingMods = (v, ci, si) => [...vehicleIds(v)].filter(id => !availableMods(ci, si).has(id));
 
   // ---------- 调度：分帧跑，页面不卡 ----------
   let running = false;
@@ -166,7 +163,7 @@
   // a 对 b 打 n 局，结果累加到 acc
   function duel(acc, a, b) {
     return () => {
-      const r = SA.Battle.simulate({ p: a.v, e: b.v, pStatMultipliers: a.statMultipliers, eStatMultipliers: b.statMultipliers, pAim: a.aim, eAim: b.aim, pStyle: a.style, eStyle: b.style, eBoss: b.boss, terrain: b.terrain || a.terrain || $('#ter').value || 'flat', bounds: b.bounds });
+      const r = SA.Battle.simulate({ p: a.v, e: b.v, pStatMultipliers: a.statMultipliers, eStatMultipliers: b.statMultipliers, pAim: a.aim, eAim: b.aim, pStyle: a.style, eStyle: b.style, pTactic: a.tactic, eTactic: b.tactic, seed: 41000 + acc.n, eBoss: b.boss, terrain: b.terrain || a.terrain || $('#ter').value || 'flat', bounds: b.bounds });
       acc.n++; acc.t += r.t;
       if (r.winner === 'p') acc.w++; else if (r.winner === 'draw') acc.d++;
       const who = r.winner === 'p' ? '对方' : r.winner === 'e' ? '我方' : '平手';
@@ -178,59 +175,75 @@
   const blank = () => ({ n: 0, w: 0, d: 0, t: 0, reasons: {}, fail: { our: 0, enemy: 0, both: 0, draw: 0 } });
 
   // ---------- 1. 战役关卡检验 ----------
-  // 合格线（见 docs/game-design.md）：本章参考车打普通关 ≥ 70%，打 Boss 60–70%；上一章参考车打 Boss < 30%
+  // 每一关使用固定基准中的两种手工车，种子按关号和构筑编号固定，同种子交替换边。
+  // 敌方战术、难度和场地始终取正式关卡，页面的场地覆盖只用于其他对战工具。
   function campaign() {
     const { n, aim } = opt();
     effectTotals = Object.fromEntries(SA.MODULE_ORDER.map(id => [id, { active: 0, fire: 0, hit: 0, tether: 0, energy: 0, waterSaved: 0, dryCool: 0 }]));
     const rows = [], jobs = [];
-    SA.CAMPAIGN.forEach((ch, ci) => ch.stages.forEach((o, si) => {
-      if (o.unfinished) return;
-      // 正式关卡记录优先使用完整载具；旧格式仍可从字符图读取。
-      const ev = o.vehicle ? SA.V.clone(o.vehicle) : SA.V.fromAscii(o.name, o.rows, o.sides || [], o.mt || 1, o.elite || [], o.subs || []);
-      // 战役检验沿用章节的场地边界；普通对战矩阵不设置边界。
-      const e = { v: ev, statMultipliers: o.statMultipliers, aim: o.aim, style: o.style, boss: o.boss, terrain: $('#ter').value || o.terrain || 'flat', bounds: ch.bounds };
-      const cur = REF[ci], prev = REF[ci - 1];
-      const curVeh = refVeh(cur, ci, si), missing = missingMods(curVeh, ci, si);
-      const row = { ci, si, o, er: rating(ev), cur: blank(), prev: prev && o.boss ? blank() : null, missing };
-      for (let k = 0; k < n; k++) jobs.push(duel(row.cur, { v: curVeh, aim, style: cur.style }, e));
-      if (row.prev) for (let k = 0; k < n; k++) jobs.push(duel(row.prev, { v: refVeh(prev), aim, style: prev.style }, e));
+    for (const { number, ci, si, st, chapter } of SA.FixedBalance.stages(SA)) {
+      const row = { number, ci, si, o: st, er: rating(st.vehicle), builds: [] };
+      for (const variant of [0, 1]) {
+        const vehicle = SA.FixedBalance.reference(SA, number, variant);
+        const acc = { ...blank(), name: vehicle.name, rating: rating(vehicle), noOutput: 0, enemyNoOutput: 0 };
+        const seed = 20261214 + number * 1000 + variant * 100;
+        row.builds.push(acc);
+        for (let k = 0; k < n; k++) jobs.push(() => {
+          const mirror = k % 2 === 1;
+          const player = { v: vehicle, style: vehicle.arenaStyle, aim };
+          const enemy = { v: st.vehicle, style: st.style, aim: st.aim ?? 0.8, tactic: st.challenge?.tactic, boss: !!st.boss, statMultipliers: st.statMultipliers };
+          const left = mirror ? enemy : player, right = mirror ? player : enemy;
+          const result = SA.Battle.simulate({ p: left.v, e: right.v, mirror, seed: seed + Math.floor(k / 2),
+            pStyle: left.style, eStyle: right.style, pAim: left.aim, eAim: right.aim, pTactic: left.tactic, eTactic: right.tactic,
+            pBoss: left.boss, eBoss: right.boss, pStatMultipliers: left.statMultipliers, eStatMultipliers: right.statMultipliers,
+            terrain: st.terrain || 'flat', bounds: st.bounds || chapter.bounds });
+          const side = mirror ? 'e' : 'p', win = result.winner === side, draw = result.winner === 'draw';
+          acc.n++; acc.t += result.t;
+          if (win) acc.w++; else if (draw) acc.d++;
+          const who = win ? '对方' : draw ? '平手' : '我方';
+          const reason = `${who} · ${result.reason}`;
+          acc.reasons[reason] = (acc.reasons[reason] || 0) + 1;
+          if (!(mirror ? result.eDealt : result.pDealt)) acc.noOutput++;
+          if (!(mirror ? result.pDealt : result.eDealt)) acc.enemyNoOutput++;
+          mergeEffects(result.effectStats?.p); mergeEffects(result.effectStats?.e);
+        });
+      }
       rows.push(row);
-    }));
+    }
     runJobs(jobs, () => {
-      const band = (row, w) => (row.o.boss ? (w >= 0.6 && w <= 0.7 ? 'ok' : w > 0.85 || w < 0.4 ? 'bad' : 'meh') : (w >= 0.7 ? 'ok' : w >= 0.5 ? 'meh' : 'bad'));
-      const normal = rows.filter(r => !r.o.boss);
-      const bosses = rows.filter(r => r.o.boss);
-      const normalPass = normal.filter(r => r.cur.w / Math.max(1, r.cur.n) >= 0.7).length;
-      const bossBand = bosses.filter(r => { const w = r.cur.w / Math.max(1, r.cur.n); return w >= 0.6 && w <= 0.7; }).length;
-      const prevBoss = bosses.filter(r => r.prev).map(r => r.prev.w / Math.max(1, r.prev.n));
-      const prevPass = prevBoss.length ? prevBoss.filter(w => w < 0.3).length : 0;
-      const totalN = rows.reduce((s, r) => s + r.cur.n, 0);
-      const totalD = rows.reduce((s, r) => s + r.cur.d, 0);
-      const totalT = rows.reduce((s, r) => s + r.cur.t, 0);
-      const heatN = rows.reduce((s, r) => s + Object.entries(r.cur.reasons).filter(([k]) => /烧干|热量/.test(k)).reduce((n2, [, v]) => n2 + v, 0), 0);
-      const fail = rows.reduce((s, r) => ({ our: s.our + r.cur.fail.our, enemy: s.enemy + r.cur.fail.enemy, both: s.both + r.cur.fail.both, draw: s.draw + r.cur.fail.draw }), { our: 0, enemy: 0, both: 0, draw: 0 });
-      const avgT = totalT / Math.max(1, totalN), heatRate = heatN / Math.max(1, totalN), drawRate = totalD / Math.max(1, totalN);
+      const all = rows.flatMap(row => row.builds), totalN = all.reduce((sum, a) => sum + a.n, 0);
+      const totalD = all.reduce((sum, a) => sum + a.d, 0), totalT = all.reduce((sum, a) => sum + a.t, 0);
+      const blocked = rows.filter(row => row.builds.every(a => !a.w)).length;
+      const extreme = all.filter(a => a.w / a.n <= 0.15 || a.w / a.n >= 0.85).length;
+      const resultCell = (a) => {
+        const w = a.w / a.n;
+        return h('td', { class: `num ${w <= 0.15 || w >= 0.85 ? 'bad' : 'ok'}` }, `${pct(w)}（${range(a.w, a.n)}）`);
+      };
       out.innerHTML = '';
       out.append(h('h2', {}, '战役关卡检验'),
-        h('p', { class: 'muted' }, `每格 ${n} 局，参考车瞄准 ${aim}，对手用关卡里的瞄准和性格。绿 = 达标，黄 = 偏离，红 = 明显不对。本章参考车打普通关目标 ≥ 70%、打 Boss 60–70%；上一章参考车打 Boss 目标 < 30%。${n < 50 ? ` 当前样本较少，建议提高到 50 局以上。` : ''}`),
-        h('p', { class: 'muted small' }, `验收指标：普通关达标 ${normalPass}/${normal.length}；Boss 落在 60–70% ${bossBand}/${bosses.length}；上一章 Boss 胜率低于 30% ${prevPass}/${prevBoss.length}；总体平手 ${pct(drawRate)}；平均用时 ${Math.round(avgT)} 秒；热量/缺水失败 ${pct(heatRate)}。目标分别是平手 < 5%、时长 30–60 秒、热量失败 < 30%。失败归因：我方 ${fail.our}、对方 ${fail.enemy}、同时 ${fail.both}、其他平手 ${fail.draw}。`),
+        h('p', { class: 'muted' }, `每关两种固定手工构筑，每种 ${n} 局，参考车瞄准 ${aim}。同种子换边，装备按当关前的实际领取和商店权限检查。红色标记胜率 ≤15% 或 ≥85% 的极端结果，供复测定位。${n < 50 ? ' 当前样本较少，建议提高到 50 局以上再判断难度。' : ''}${n % 2 ? ' 奇数局数使最后一个种子只有一侧结果。' : ''}`),
+        h('p', { class: 'muted small' }, `共 ${rows.length} 关、${totalN} 局，两种构筑均无胜场的关卡 ${blocked} 场，极端结果 ${extreme}/${all.length} 组。总体平手 ${pct(totalD / Math.max(1, totalN))}，平均用时 ${Math.round(totalT / Math.max(1, totalN))} 秒。场地、瞄准、战术与整车难度均取正式关卡配置。`),
         h('table', {},
-          h('tr', {}, ['章', '关', '对手', '评分', '本章参考车', '胜率（95%区间）', '平手', '平均用时', '上一章参考车打它', '失败（我方 / 对方 / 同时）', '主要结局'].map(t => h('th', {}, t))),
+          h('tr', {}, ['场次', '对手 / 场地', '评分', '构筑一', '胜率（95%区间）', '构筑二', '胜率（95%区间）', '平手（一 / 二）', '用时（一 / 二）', '无输出（我方 / 敌方）', '主要结局（一 / 二）'].map(t => h('th', {}, t))),
           rows.map(r => {
-            const w = r.cur.w / r.cur.n, pw = r.prev ? r.prev.w / r.prev.n : null;
-            const top = Object.entries(r.cur.reasons).sort((a, b) => b[1] - a[1])[0];
+            const [a, b] = r.builds;
+            const top = acc => {
+              const item = Object.entries(acc.reasons).sort((x, y) => y[1] - x[1])[0];
+              return item ? `${item[0]}（${item[1]}）` : '—';
+            };
             return h('tr', { class: r.o.boss ? 'boss' : '' },
-              h('td', {}, SA.CAMPAIGN[r.ci].name.split(' · ')[0]), h('td', {}, r.si + 1),
-              h('td', {}, r.o.name, r.o.boss ? ' 【Boss】' : '', h('span', { class: 'muted small' }, ` · ${SA.TERRAINS[$('#ter').value || r.o.terrain || 'flat'].name}`)), h('td', { class: 'num' }, r.er),
-              h('td', {}, `${REF[r.ci].name}（${rating(refVeh(REF[r.ci]))}）`),
-              h('td', { class: `num ${band(r, w)}` }, `${pct(w)}（${range(r.cur.w, r.cur.n)}）`), h('td', { class: 'num' }, pct(r.cur.d / r.cur.n)),
-              h('td', { class: 'num' }, `${Math.round(r.cur.t / r.cur.n)} 秒`),
-              h('td', { class: `num ${pw == null ? '' : pw < 0.3 ? 'ok' : pw < 0.5 ? 'meh' : 'bad'}` }, pw == null ? '—' : pct(pw)),
-              h('td', { class: 'num' }, `${r.cur.fail.our} / ${r.cur.fail.enemy} / ${r.cur.fail.both}`),
-              h('td', { class: 'muted small' }, `${top ? `${top[0]}（${top[1]}）` : ''}${r.missing.length ? `；参考车提前使用：${r.missing.map(id => M[id]?.name || id).join('、')}` : ''}`));
+              h('td', { class: 'num' }, r.number),
+              h('td', {}, r.o.name, r.o.boss ? ' 【Boss】' : '', h('span', { class: 'muted small' }, ` · ${SA.TERRAINS[r.o.terrain || 'flat'].name}`)),
+              h('td', { class: 'num' }, r.er),
+              h('td', {}, `${a.name}（${a.rating}）`), resultCell(a),
+              h('td', {}, `${b.name}（${b.rating}）`), resultCell(b),
+              h('td', { class: 'num' }, `${pct(a.d / a.n)} / ${pct(b.d / b.n)}`),
+              h('td', { class: 'num' }, `${Math.round(a.t / a.n)} / ${Math.round(b.t / b.n)} 秒`),
+              h('td', { class: 'num' }, `${a.noOutput + b.noOutput} / ${a.enemyNoOutput + b.enemyNoOutput}`),
+              h('td', { class: 'muted small' }, `${top(a)} / ${top(b)}`));
           })),
         h('h2', {}, '模块生效统计'),
-        h('p', { class: 'muted' }, '统计包含本章参考车和战役对手的整轮模拟；被动模块用“激活”计数，武器同时记录开火、命中，鱼叉记录牵引，蓄压罐/散热片/冷凝器记录对应资源效果。'),
+        h('p', { class: 'muted' }, '统计包含两种固定参考车和战役对手的整轮模拟；被动模块用“激活”计数，武器同时记录开火、命中，鱼叉记录牵引，蓄压罐/散热片/冷凝器记录对应资源效果。'),
         h('table', {}, h('tr', {}, ['模块', '激活', '开火', '命中', '牵引', '放出储能 kJ', '省水 L', '无水散热 kJ'].map(t => h('th', {}, t))),
           ['pressure_tank', 'radiator', 'condenser', 'rocket_rack', 'harpoon', 'flamer', 'steamjet', 'boss_core', 'boss_lens', 'boss_ram', 'mortar_s', 'mg2', 'periscope', 'autoloader', 'rangefinder', 'gyroscope'].map(id => {
             const e = effectTotals[id] || {};

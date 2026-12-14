@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { install: installConfig } = require('./config-node');
-const evolve = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 const root = path.resolve(__dirname, '..');
 const packageRoot = path.resolve(process.argv[2] || path.join(root, 'tools/out/release'));
@@ -22,7 +22,7 @@ context.window = context;
 installConfig(context, packageRoot);
 const text = context.SA.Config.get('text');
 assert(text.values && typeof text.values === 'object' && Array.isArray(text.removedElements));
-const game = evolve.loadGame().SA;
+const game = loadGame().SA;
 context.SA.CAMPAIGN = game.CAMPAIGN;
 // 发布内容只允许保留纯操作按键说明，不再携带开场、战前、战后、功能解锁或章节台词。
 for (const doc of [text, context.SA.Config.get('lang-en').text]) {
@@ -40,12 +40,13 @@ const gifts = new Set();
 for (let ci = 0; ci < context.SA.CAMPAIGN.length; ci++) {
   for (let si = 0; si < context.SA.CAMPAIGN[ci].stages.length; si++) {
     if (context.SA.CAMPAIGN[ci].stages[si].unfinished) continue;   // 跳过去先做后面的关时留下的占位空关
-    const stage = evolve.stageFor(game, ci, si);
-    assert(stage?.name && stage.blurb && stage.rewardItems.length === 1, '缺少 Boss 特色或赠品');
-    assert(!gifts.has(stage.rewardItems[0].id), '重复赠品 ' + stage.rewardItems[0].id);
-    gifts.add(stage.rewardItems[0].id);
+    const stage = game.Camp.stage(ci, si);
+    assert(stage?.name && stage.blurb && stage.rewardItems.length >= 1, '缺少 Boss 特色或赠品');
+    const gift = stage.rewardItems[0], key = gift.key || gift.id;
+    assert(!gifts.has(key), '重复首胜主奖励 ' + key);
+    gifts.add(key);
     assert(stage?.vehicle || stage?.rows, `关卡 ${ci},${si} 缺少有效车辆`);
   }
 }
-assert.equal(gifts.size, 15);
-console.log(`作者内容检查通过：${configNames.length} 份配置逐字节一致，15 个首胜赠品、挑战资料和关卡车可读`);
+assert.equal(gifts.size, 34);
+console.log(`作者内容检查通过：${configNames.length} 份配置逐字节一致，34 个首胜主奖励、挑战资料和关卡车可读`);

@@ -91,3 +91,4 @@ SA.BUILD_VIS += '+ui-cleanup-battle-hud'; // UI 精简·战斗：Esc 暂停牌�
 SA.BUILD_VIS += '+ui-cleanup-route'; // UI 精简·出征：「出发！」「+N 金属」不再冒字；清点黑板车况只写一处（入档的写已修好），右栏标题「车况」，制作物资为 0 时不写。
 SA.BUILD_VIS += '+board-no-intel-dossier'; // 出战黑板去掉场地、情报便签和整张对手档案（用户 2026-10-10），只留缴获便签。
 SA.BUILD_VIS += '+author-story-only'; // 剧情和教程只留开发者写的：AI 写的页面教程、皮普双人舱、侧挂层开放、5-2 前后剧情、院子闲谈和点击提示、序章 / 第一章开场简介、首关纸条操作提示都清空；被 AI 改过的「提米对练」恢复原话；空剧情不再弹空对话框。
+SA.BUILD_VIS += '+boss-preview-v1'; // 出战前显示对手、战法和本关首胜赠品。

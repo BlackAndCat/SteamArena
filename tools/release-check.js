@@ -56,7 +56,7 @@ function runtime(release, memory = new Map(), textDocument = null) {
     config.replace('text', text);
   }
   const files = [
-    'release.js', 'text-manager.js', 'yard-chat.js', 'palette.js', 'modules.js',
+    'release.js', 'text-manager.js', 'yard-chat.js', 'audio.js', 'palette.js', 'modules.js',
     'module-art.js', 'dynamics.js', 'sprites.js', 'legs.js', 'vehicle.js', 'content.js',
     'stage-cars.js', 'state.js', 'ui.js', 'camp.js', 'camp-ui.js', 'story.js',
     'story-dev.js', 'terrain-art.js', 'battle.js',
@@ -76,7 +76,7 @@ function progressCheck() {
   const memory = new Map([[legacyKey, legacy]]);
   const { SA } = runtime(true, memory);
   assert.strictEqual(SA.RELEASE, true);
-  assert.deepStrictEqual(copy(SA.CAMPAIGN.map(ch => ch.stages.length)), [3, 7, 5]);
+  assert.deepStrictEqual(copy(SA.CAMPAIGN.map(ch => ch.stages.length)), [3, 7, 6, 6, 6, 6]);
   assert.strictEqual(SA.Camp.current().stageRef, '0:0');
   assert.notStrictEqual(SA.S.d.money, 12345);
   const first = copy(SA.S.d);
@@ -95,9 +95,11 @@ function progressCheck() {
     entry.start();
     assert.strictEqual(opts.stageKey, entry.key);
     assert.strictEqual(opts.replay, false);
+    const before = SA.S.invCount(entry.gift.id);
     SA.S.settleBattle({ mode: 'campaign', win: true, replay: false, opts, prize: entry.prize,
       playerVehicle: SA.V.clone(SA.S.d.vehicle), enemyName: entry.name, survivors: [] });
-    assert.strictEqual(SA.S.invCount(entry.gift.id), entry.gift.count);
+    const delta = entry.gifts.filter(x => x.id === entry.gift.id).reduce((n, x) => n + x.count, 0);
+    assert.strictEqual(SA.S.invCount(entry.gift.id), before + delta);
     SA.S.load(); SA.Camp.backfill();
   }
   assert(SA.Camp.done() && !SA.Camp.pending());
@@ -224,7 +226,11 @@ function packageCheck() {
   const stylePaths = styles.map(checkedLink);
   assert.strictEqual(scriptPaths[0], 'js/release.js', '发行标志必须最先载入');
   const configPaths = fs.readdirSync(path.join(dir, 'config')).filter(name => name.endsWith('.json')).map(name => `config/${name}`);
-  const expected = new Set(['index.html', '.gitattributes', 'release-manifest.json',
+  // 从实际音效表推导每个变体；若仅扫描输出目录，漏打包或拼错文件名仍会通过。
+  const { SA } = runtime(true);
+  const audioPaths = Object.entries(SA.Audio.BANK).flatMap(([name, bank]) =>
+    Array.from({ length: bank.n }, (_, i) => 'audio/' + SA.Audio.file(name, i)));
+  const expected = new Set(['index.html', '.gitattributes', 'release-manifest.json', 'audio/LICENSES.md', ...audioPaths,
     'js/stage-cars.js', ...configPaths, ...stylePaths, ...scriptPaths]);
   const found = [];
   function walk(folder) {
@@ -238,7 +244,6 @@ function packageCheck() {
   }
   walk(dir);
   assert.deepStrictEqual(found.sort(), [...expected].sort(), '发行目录含额外工具或缺少游戏文件');
-  const { SA } = runtime(true);
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'release-manifest.json'), 'utf8'));
   assert(!found.some(name => /^(js\/(route[-.]|expedition-)|config\/routes\.json)/.test(name)), '发行包混入了出征文件');
   const gitAttributes = fs.readFileSync(path.join(dir, '.gitattributes'));
@@ -250,7 +255,7 @@ function packageCheck() {
   assert.strictEqual(manifest.chapters, SA.RELEASE_CHAPTERS);
   assert.strictEqual(SA.Camp.chapterCount(), SA.RELEASE_CHAPTERS);
   assert(scriptPaths.includes('js/stage-cars.js'), '关卡车脚本必须由首页按哈希直接加载');
-  return { packageFiles: found.length, chapterCount: SA.RELEASE_CHAPTERS, version: SA.RELEASE_VERSION };
+  return { packageFiles: found.length, audioFiles: audioPaths.length, chapterCount: SA.RELEASE_CHAPTERS, version: SA.RELEASE_VERSION };
 }
 
 async function run() {

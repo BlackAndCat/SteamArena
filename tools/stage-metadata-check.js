@@ -8,7 +8,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 async function run() {
   const { SA, context } = loadGame();
@@ -36,7 +36,7 @@ async function run() {
   SA.V.each(brokenCar, cell => {
     if (!upgraded && cell.id !== 'plate' && SA.minMt(cell.id) <= 1 && SA.maxMt(cell.id) >= 2) { cell.mt = 2; SA.fixCell(cell); upgraded = true; }
   });
-  SA.STAGE_CARS.records[`${ci}:${si}`] = { ...SA.STAGE_CARS.records[`${ci}:${si}`], cells: SA.StageCars.cellsOf(brokenCar), code: SA.V.encode(brokenCar) };
+  SA.STAGE_CARS.records[`${ci}:${si}`] = { ...SA.StageCars.get(ci, si), cells: SA.StageCars.cellsOf(brokenCar), code: SA.V.encode(brokenCar) };
   SA.StageCars.applyToCampaign();
   const original = SA.Camp.stage(ci, si);
   const baseline = SA.StageCars.makeRecord(ci, si, original, original.vehicle);

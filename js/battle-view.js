@@ -1703,7 +1703,8 @@ SA.BattleView.create = function createBattleView(api) {
     if (isRoute()) { B.intro = null; return; }   // 出征：开局路上没有对手，不演开战动画
     B.intro = I;
     if (opts.ambush) { beginAmbush(I, opts.ambush); return; }
-    const tut = SA.Story && SA.Story.tutorial(opts, touchUI ? 'touch' : 'desktop');
+    // 正式挑战保留开战动画，教学仅供专门的预览入口使用，不阻断玩家开火。
+    const tut = opts.mode !== 'campaign' && SA.Story && SA.Story.tutorial(opts, touchUI ? 'touch' : 'desktop');
     if (!tut) { I.from = { cx: camCx(), z: B.cam.z, bot: camBottom() }; return; }
     I.mode = 'tutor';
     const box = sideBox(B.p);
