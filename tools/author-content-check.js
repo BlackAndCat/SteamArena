@@ -30,7 +30,9 @@ for (const doc of [text, context.SA.Config.get('lang-en').text]) {
     if (key.startsWith('story:')) {
       // 双人舱导航会读取这个数组的长度，空数组表示没有演出。
       if (key === 'story:feat.pip_pair') { assert.deepEqual(JSON.parse(raw), []); continue; }
-      assert(key.startsWith('story:tutorial.controls.'), '发行包保留了剧情内容 ' + key);
+      // 这两条是非阻塞的操作提示，仍须检查没有说话人或剧情场景。
+      const hint = key === 'story:guide.arena.lever' || key === 'story:guide.garage.tank';
+      assert(hint || key.startsWith('story:tutorial.controls.'), '发行包保留了剧情内容 ' + key);
       assert(JSON.parse(raw).every(line => !line.who && !line.scene), '操作说明含有剧情角色或场景');
     }
     if (key.startsWith('home:chat:pool:')) assert.deepEqual(JSON.parse(raw), []);

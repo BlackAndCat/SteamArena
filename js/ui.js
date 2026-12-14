@@ -266,8 +266,9 @@ SA.UI = (() => {
     if (m.waterSave) parts.push(SA.Config.text("ui_6553898b4a04", `${m.waterSave}`));
     if (m.ram) parts.push(SA.Config.text("ui_3e2b0d3da52f", `${m.ram}`));
     if (m.punch) parts.push(SA.Config.text("ui_82bcb5384a65", `${m.punch}`, `${m.punchCd}`));
-    if (m.water) parts.push(SA.Config.text("editor_c7661f3af3be", `${SA.Phys.fmtKw(m.cool)}`), SA.Config.text("editor_985f298991a8", `${SA.Phys.fmtWater(m.water)}`));
-    else if (m.cool) parts.push(SA.Config.text("editor_c7661f3af3be", `${SA.Phys.fmtKw(m.cool)}`));
+    // 加压舱提供储水，但没有独立冷却功率。两个属性分别显示，避免悬停时格式化缺失的数值。
+    if (m.cool) parts.push(SA.Config.text("editor_c7661f3af3be", `${SA.Phys.fmtKw(m.cool)}`));
+    if (m.water) parts.push(SA.Config.text("editor_985f298991a8", `${SA.Phys.fmtWater(m.water)}`));
     if (m.evade) parts.push(SA.Config.text("ui_a7337f7d8462", `${Math.round(m.evade * 100)}`));
     if (m.acc && !m.dmg) parts.push(SA.Config.text("ui_4abc54d1f61c", `${Math.round(m.acc * 100)}`));
     return parts.join(' · ');

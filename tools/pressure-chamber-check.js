@@ -45,8 +45,13 @@ function run() {
   const payload = { n: '旧分享码', b: [[10, 6, index('track')], [8, 6, index('boiler')], [7, 6, index('pressure_chamber')]], s: [], a: 2 };
   const code = 'SA2.' + Buffer.from(JSON.stringify(payload)).toString('base64');
   const decoded = SA.V.decode(code);
-  assert(decoded && SA.V.countIds(decoded).pressure_chamber === 1, '旧分享码丢了加压舱');
+  // 旧分享码的锚点与锅炉冲突时，加压舱随蓝图退库。车上和待退列表合计只能有一件。
+  assert(decoded, '旧分享码解码失败');
+  const onCar = SA.V.countIds(decoded).pressure_chamber || 0;
+  const returned = (decoded.migrationStock || []).filter(cell => cell.id === 'pressure_chamber').length;
+  assert.strictEqual(onCar + returned, 1, '旧分享码丢失或重复生成了加压舱');
   assert.strictEqual(decoded.body[8][6].id, 'boiler');
+  assert.strictEqual(decoded.body[10][6].id, 'track');
 
   const cells = [[0, 10, 6, 'track', 1, 0], [0, 8, 6, 'boiler', 1, 0], [0, 7, 6, 'pressure_chamber', 3, 2]];
   const restored = SA.V.fromCells('旧关卡', cells);
@@ -84,12 +89,15 @@ function run() {
 
   // 旧关卡的下方是一件 1×1，且同位有侧挂；只迁移主体加压舱，原模块对象都保留。
   const small = oldVehicle();
+  // 侧炮必须完整贴在装甲上，避免样车本身就有与加压舱迁移无关的摆放错误。
+  small.body[8][6] = SA.newCell('armor_heavy');
   small.body[7][6] = SA.newCell('plate');
   small.body[6][6] = SA.newCell('pressure_chamber');
   small.side[8][6] = SA.newCell('side_cannon');
   SA.V.migrate(small);
   assert.strictEqual(small.body[7][6].id, 'plate');
   assert.strictEqual(small.side[8][6].id, 'side_cannon');
+  assert.strictEqual(SA.V.countIds(small).pressure_chamber, 1);
   assert.strictEqual(SA.V.issues(small).length, 0);
 
   // 旧大格和 ASCII 的入口使用相同占格迁移，不依赖保存格式。
@@ -111,7 +119,11 @@ function run() {
   assert.strictEqual(floating.body[6][6].id, 'pressure_chamber');
   const invalid = SA.V.create('自由摆放');
   invalid.body[10][6] = SA.newCell('track'); invalid.body[8][6] = SA.newCell('boiler'); invalid.body[9][8] = SA.newCell('pressure_chamber');
-  assert.strictEqual(SA.V.decode(SA.V.encode(invalid)).migrationStock.length, 1);
+  // 当前格式保留不重叠的自由摆放坐标，非法位置仍须标红，不能静默通过出战检查。
+  const draft = SA.V.decode(SA.V.encode(invalid));
+  assert.strictEqual(draft.body[9][8].id, 'pressure_chamber');
+  assert.strictEqual(draft.migrationStock.length, 0);
+  assert(SA.V.issues(draft).some(i => i.layer === 'body' && i.r === 9 && i.c === 8));
   return { size: '1×2', legacySave: true, share: true, blueprint: true, stages: true, stockOnce: true, legacyBiped: true };
 }
 module.exports = { run };

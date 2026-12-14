@@ -68,6 +68,9 @@ function runtime() {
 
 function run() {
   const { SA, play, modal, toast, button } = runtime();
+  // 结算提示采用当前语言配置，改短文案后仍需同时验证提示非空、车辆修满和实际扣款。
+  const repaired = SA.Config.text('ui_repair_free_done');
+  assert(repaired && repaired !== 'ui_repair_free_done', '缺少免修提示');
   for (let index = 0; index < 3; index++) {
     const stage = SA.Camp.stage(0, index);
     assert.strictEqual(stage.rewardMoney, index === 2, `第 ${index + 1} 关奖金开关错误`);
@@ -93,7 +96,7 @@ function run() {
     const gain = index !== 2 ? 0 : outcome === 'win' ? 200 : outcome === 'draw' ? 20 : 0;
     assert.strictEqual(SA.S.d.money, moneyBefore + gain, `${index}:${outcome} 战后收入错误`);
     assert.strictEqual(JSON.stringify(SA.S.Blueprints.mine()), parked, `${index}:${outcome} 误修另一辆车`);
-    assert(modal.textContent.includes('本场参赛车已免费修复'), `${index}:${outcome} 未显示已免修`);
+    assert(modal.textContent.includes(repaired), `${index}:${outcome} 未显示已免修`);
     assert(!button('全部修理 £') && !button('免费全部修理'), `${index}:${outcome} 仍显示战后修理按钮`);
   }
   SA.S.reset();
@@ -106,7 +109,7 @@ function run() {
   SA.UI.afterBattle(freeReplay);
   SA.V.each(SA.S.d.vehicle, cell => assert.strictEqual(cell.hp, SA.V.maxHp(cell), '免费关重打未修复旧伤'));
   assert.strictEqual(SA.S.d.money, replayMoney, '免费关重打扣款');
-  assert(modal.textContent.includes('本场参赛车已免费修复') && !button('全部修理 £'), '免费关重打界面未显示免修');
+  assert(modal.textContent.includes(repaired) && !button('全部修理 £'), '免费关重打界面未显示免修');
   // 正式记录必须包含结算字段；显式修改时以该记录为准。
   const record = SA.StageCars.get(0, 0);
   assert(record, '缺少序章第一关的手工记录');

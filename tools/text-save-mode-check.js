@@ -9,8 +9,10 @@ async function run() {
   const source = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/text.json'), 'utf8'));
   assert(source.values && typeof source.values === 'object');
   assert(Array.isArray(source.removedElements));
-  assert(Array.isArray(JSON.parse(source.values['story:opening'])));
-  assert(source.values['story:opening'] && source.values['story:feat.season']);
+  // 挑战版允许省略开场和赛季台词。读空配置时应得到空行列表，编辑保存后的回读仍须完整。
+  const opening = JSON.parse(source.values['story:opening'] ?? '[]');
+  assert(Array.isArray(opening));
+  if ('story:feat.season' in source.values) assert(Array.isArray(JSON.parse(source.values['story:feat.season'])));
   assert(source.values['home:chat:pool:default']);
   assert.strictEqual(source.values['home:chat:pool:global'], '[]', '作者的显式空池必须保留');
 
@@ -39,11 +41,12 @@ async function run() {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/text-manager.js'), 'utf8'), context);
   context.SA.Text.init({ toolbar: false });
   await context.SA.Text.ready;
-  assert.strictEqual(context.SA.Text.get('story:opening'), source.values['story:opening']);
+  assert.strictEqual(context.SA.Text.get('story:opening', '[]'), source.values['story:opening'] ?? '[]');
   context.SA.CAMPAIGN = [{ stages: [{}, {}, {}] }];
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/story.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/yard-chat.js'), 'utf8'), context);
-  assert.strictEqual(context.SA.StoryData.get('opening')[0].text, JSON.parse(source.values['story:opening'])[0].text);
+  const rows = context.SA.StoryData.get('opening');
+  assert.deepStrictEqual(Array.from(rows, line => line.text), opening.map(line => typeof line === 'string' ? line : line.text));
   assert.strictEqual(context.SA.STORY.tutorial.parts.length, source.storyMeta.tutorialParts.length);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(context.SA.YardChat.read('global').groups)), JSON.parse(source.values['home:chat:pool:global']));
   context.SA.YardChat.inherit('global');

@@ -36,13 +36,13 @@ SA.Guide = (() => {
       el.classList.toggle('dim', dim);
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
     return {
       set(t, d = true) {
         target = t; dim = d;
         const el2 = $(t);   // 性能单、清单在窄屏里会滚动：先把目标滚进视野
         if (el2 && el2.scrollIntoView) el2.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        tick(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+        // 每次改目标都取消旧帧，关闭提示后不会再刷新已移除的节点。
+        cancelAnimationFrame(raf); tick();
       },
       close() { cancelAnimationFrame(raf); el.remove(); },
     };

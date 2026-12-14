@@ -330,7 +330,50 @@ function workshopWholeShift() {
   assert.strictEqual(saves, 2, 'pointercancel 后仍保存了存档');
   return { shiftedModules: before.length, saves, boundaryCancel: true, outsideCancel: true, escapeCancel: true, pointerCancel: true, wideModuleGrip: true };
 }
-function run() { return { bipeds: bipeds(), editor: editor(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
+// 所有在用模块的合法材料都能打开说明卡。储水和冷却独立存在，不能格式化没有提供的功率值。
+function moduleTips() {
+  const { SA } = runtime();
+  let count = 0;
+  for (const id of Object.keys(SA.MODULES)) {
+    if (SA.RETIRED[id]) continue;
+    for (let mt = SA.minMt(id); mt <= SA.maxMt(id); mt++) {
+      const text = SA.UI.statLine(id, mt);
+      assert(text && !/NaN|Infinity|undefined|\{\{\d/.test(text), id + ' 属性说明异常：' + text);
+      const m = SA.mod(id, mt);
+      if (m.water) assert(text.includes(SA.Phys.fmtWater(m.water)), id + ' 缺少储水量');
+      if (m.cool) assert(text.includes(SA.Phys.fmtKw(m.cool)), id + ' 缺少冷却功率');
+      count++;
+    }
+  }
+  return count;
+}
+/** 用真实出战提示验证聚光框只保持一条刷新链，离开页面后不再读已移除的目标。 */
+function guideFrames() {
+  const { SA, context } = runtime(), frames = new Map(), doc = context.document;
+  const lever = doc.createElement('div');
+  lever.getClientRects = () => [lever.getBoundingClientRect()];
+  doc.querySelector = sel => sel === '#modal' ? { hidden: true } : sel === '.vn' ? null : lever;
+  let next = 0, check;
+  context.requestAnimationFrame = fn => { frames.set(++next, fn); return next; };
+  context.cancelAnimationFrame = id => frames.delete(id);
+  context.setTimeout = fn => fn();
+  context.setInterval = fn => { check = fn; return 1; };
+  context.clearInterval = () => { check = null; };
+  SA.current = 'arena';
+  SA.Camp.has = () => true;
+  SA.Story = { seen: () => false, mark() {} };
+  SA.StoryData = { get: () => [SA.Config.text('guide_hint_close')] };
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/tutorial.js'), 'utf8'), context);
+  SA.Guide.arena();
+  assert.strictEqual(frames.size, 1, '首次高亮重复申请了动画帧');
+  const [tick] = frames.values();
+  frames.clear(); tick();
+  SA.current = 'home'; check();
+  assert.strictEqual(frames.size, 0, '离开出战页后仍在刷新高亮');
+  assert.strictEqual(check, null, '离开出战页后仍在轮询提示');
+  return true;
+}
+function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), bipeds: bipeds(), editor: editor(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }
