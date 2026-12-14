@@ -1,9 +1,8 @@
-// 发行包内容专项检查：正式配置逐字节一致，剧情、闲谈和关卡车可由配置读取。
+// 发行包内容专项检查：正式配置逐字节一致，挑战编排与作者车辆可由配置读取。
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { install: installConfig } = require('./config-node');
 const evolve = require('./evolve');
 
@@ -25,34 +24,28 @@ const text = context.SA.Config.get('text');
 assert(text.values && typeof text.values === 'object' && Array.isArray(text.removedElements));
 const game = evolve.loadGame().SA;
 context.SA.CAMPAIGN = game.CAMPAIGN;
-context.SA.Text = { get: (key, fallback = '') => Object.hasOwn(text.values, key) ? text.values[key] : fallback };
-const storySource = fs.readFileSync(path.join(packageRoot, 'js/story.js'), 'utf8');
-vm.runInNewContext(storySource.slice(0, storySource.indexOf('SA.Story =')), context);
-const managerSource = fs.readFileSync(path.join(packageRoot, 'js/text-manager.js'), 'utf8');
-vm.runInNewContext(managerSource.slice(managerSource.indexOf('SA.StoryData =')), context);
-vm.runInNewContext(fs.readFileSync(path.join(packageRoot, 'js/yard-chat.js'), 'utf8'), context);
-const plain = value => JSON.parse(JSON.stringify(value));
-for (const [key, raw] of Object.entries(text.values)) {
-  if (key.startsWith('story:')) {
-    const id = key.slice(6);
-    if (context.SA.StoryData.list().includes(id)) {
-      const expected = JSON.parse(raw).map(line => typeof line === 'string'
-        ? { text: line, ...((id.startsWith('stage.') || id.startsWith('feat.')) ? { who: 'uncle' } : {}) } : line);
-      assert.deepEqual(plain(context.SA.StoryData.get(id)), expected, `${id} 未按正式配置呈现`);
+// 发布内容只允许保留纯操作按键说明，不再携带开场、战前、战后、功能解锁或章节台词。
+for (const doc of [text, context.SA.Config.get('lang-en').text]) {
+  for (const [key, raw] of Object.entries(doc.values)) {
+    if (key.startsWith('story:')) {
+      // 双人舱导航会读取这个数组的长度，空数组表示没有演出。
+      if (key === 'story:feat.pip_pair') { assert.deepEqual(JSON.parse(raw), []); continue; }
+      assert(key.startsWith('story:tutorial.controls.'), '发行包保留了剧情内容 ' + key);
+      assert(JSON.parse(raw).every(line => !line.who && !line.scene), '操作说明含有剧情角色或场景');
     }
-  }
-  if (key.startsWith('home:chat:pool:')) {
-    const scope = key.slice('home:chat:pool:'.length);
-    if (scope !== 'default')
-      assert.deepEqual(plain(context.SA.YardChat.read(scope).groups), JSON.parse(raw), `${scope} 闲谈未按正式配置呈现`);
+    if (key.startsWith('home:chat:pool:')) assert.deepEqual(JSON.parse(raw), []);
   }
 }
-assert.deepEqual(plain(context.SA.YardChat.settings()), JSON.parse(text.values['home:chat:settings']));
+const gifts = new Set();
 for (let ci = 0; ci < context.SA.CAMPAIGN.length; ci++) {
   for (let si = 0; si < context.SA.CAMPAIGN[ci].stages.length; si++) {
     if (context.SA.CAMPAIGN[ci].stages[si].unfinished) continue;   // 跳过去先做后面的关时留下的占位空关
     const stage = evolve.stageFor(game, ci, si);
+    assert(stage?.name && stage.blurb && stage.rewardItems.length === 1, '缺少 Boss 特色或赠品');
+    assert(!gifts.has(stage.rewardItems[0].id), '重复赠品 ' + stage.rewardItems[0].id);
+    gifts.add(stage.rewardItems[0].id);
     assert(stage?.vehicle || stage?.rows, `关卡 ${ci},${si} 缺少有效车辆`);
   }
 }
-console.log(`作者内容检查通过：${configNames.length} 份配置逐字节一致，剧情、闲谈与关卡车可读`);
+assert.equal(gifts.size, 15);
+console.log(`作者内容检查通过：${configNames.length} 份配置逐字节一致，15 个首胜赠品、挑战资料和关卡车可读`);

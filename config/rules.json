@@ -2,7 +2,7 @@
   "initial": {
     "money": 300,
     "vehicleName": "一号原型机",
-    "news": "老汤姆的铁匠铺后院：你的第一台原型机已经点着了锅炉。去「出战」打第一场练习赛。"
+    "news": "第一辆战车已经就绪。请选择首位 Boss 开始挑战。"
   },
   "economy": {
     "loanCap": 1500,
@@ -16,7 +16,11 @@
     "drawFeeRate": 0.1,
     "drawFeeStep": 5,
     "drawFeeMinimum": 5,
-    "repairTierLimits": [0.06, 0.12, 0.2]
+    "repairTierLimits": [
+      0.06,
+      0.12,
+      0.2
+    ]
   },
   "tournament": {
     "materialSeasonOffset": 3,
@@ -45,16 +49,47 @@
     "bigLevelBase": 2,
     "levelRange": 3,
     "narrowRange": 2,
-    "chassisPool": ["track", "quad", "biped"],
-    "structurePool": ["armor", "armor", "armor", "water", "boiler", "armor_heavy", "plate"],
-    "weaponPool": ["mg", "mg", "cannon", "cannon_m", "mortar", "steamjet", "flamer", "harpoon", "rocket_rack"],
-    "indirectPool": ["mortar"],
+    "chassisPool": [
+      "track",
+      "quad",
+      "biped"
+    ],
+    "structurePool": [
+      "armor",
+      "armor",
+      "armor",
+      "water",
+      "boiler",
+      "armor_heavy",
+      "plate"
+    ],
+    "weaponPool": [
+      "mg",
+      "mg",
+      "cannon",
+      "cannon_m",
+      "mortar",
+      "steamjet",
+      "flamer",
+      "harpoon",
+      "rocket_rack"
+    ],
+    "indirectPool": [
+      "mortar"
+    ],
     "frontWeaponChance": 0.65,
     "indirectChance": 0.1,
     "bucketChance": 0.15,
     "spikeChance": 0.3,
     "sideCannonChance": 0.15,
-    "capMultipliers": [1, 1, 1.35, 1.8, 2.4, 3.1],
+    "capMultipliers": [
+      1,
+      1,
+      1.35,
+      1.8,
+      2.4,
+      3.1
+    ],
     "completedCapMultiplier": 3.8,
     "capStep": 10,
     "goalMinimum": 0.88,
@@ -71,11 +106,24 @@
     "trialAttempts": 50,
     "trialAim": 0.65,
     "trialBigChance": 0.5,
-    "fallbackRows": ["........", "........", "........", "...K{weapon}...", "...OA...", "...{chassis}{chassis}..."]
+    "fallbackRows": [
+      "........",
+      "........",
+      "........",
+      "...K{weapon}...",
+      "...OA...",
+      "...{chassis}{chassis}..."
+    ]
   },
   "bet": {
     "step": 10,
-    "amounts": [0, 50, 100, 200, 500]
+    "amounts": [
+      0,
+      50,
+      100,
+      200,
+      500
+    ]
   },
   "battle": {
     "cameraMinZoom": 0.62,

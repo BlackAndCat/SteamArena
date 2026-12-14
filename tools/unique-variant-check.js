@@ -150,6 +150,8 @@ function checkIdentityLifecycle(SA) {
   SA.S.reset();
   const variants = SA.LEG_VARIANTS.filter(x => x.id === 'quad' && x.mt === 3);
   assert(variants.length >= 2, '需要两种同材质四足变体');
+  assert(!SA.Camp.claimReward({ ...variants[0], unique: true }), '未通关时提前领取四足外观');
+  for (let i = 0; i < 14; i++) SA.Camp.win();
   for (const x of variants.slice(0, 2)) assert(SA.Camp.claimReward({ ...x, unique: true }), `${x.key} 首次缴获失败`);
   const [a, b] = variants;
   assert.strictEqual(SA.S.stockOptions('quad', 3).length, 2, '同材质变体库存没有并存');

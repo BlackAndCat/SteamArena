@@ -259,7 +259,6 @@
     "mods": [
       "track",
       "helmet",
-      "plate",
       "boiler",
       "water",
       "armor",
@@ -1237,13 +1236,13 @@
   "SIDE_LINES": [
     {
       "id": "martha",
-      "name": "玛莎的复仇",
+      "name": "额外挑战",
       "episodes": [
         {
           "id": "martha.1",
-          "name": "拦路",
+          "name": "煤灰寡妇 · 重装",
           "open": {
-            "ambush": "2,0"
+            "after": "1,6"
           },
           "scene": "suburb",
           "terrain": "flat",
@@ -1256,7 +1255,7 @@
           "rewardMoney": false,
           "rewardItems": [],
           "uniqueLoot": [],
-          "blurb": "还是后巷那辆煤灰寡妇：零件全换成了熟铁，车头两块装甲换成了钢。",
+          "blurb": "熟铁车体，双层钢甲。",
           "cells": [
             [
               0,
@@ -1347,14 +1346,6 @@
               0
             ]
           ]
-        },
-        {
-          "id": "martha.2",
-          "name": "",
-          "open": {
-            "after": "2,2"
-          },
-          "unfinished": true
         }
       ]
     }
@@ -1540,23 +1531,52 @@
   "PROLOGUE_PLATE_STAGE": "0:1",
   "CAMPAIGN": [
     {
-      "name": "序章 · 铁匠铺后院",
+      "name": "挑战 01–03",
       "place": "铁匠铺后院",
       "bounds": {
         "left": 0,
         "right": 1280
       },
-      "blurb": "",
       "plannedStages": 3,
       "stages": [
         {
-          "stageRef": "0:0"
+          "stageRef": "0:0",
+          "challenge": {
+            "number": 1,
+            "name": "破铜烂铁号",
+            "blurb": "轻车单枪，适合练习瞄准",
+            "gift": {
+              "id": "tank_s",
+              "count": 1,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "0:1"
+          "stageRef": "0:1",
+          "challenge": {
+            "number": 2,
+            "name": "钉子号",
+            "blurb": "甲片保护驾驶舱",
+            "gift": {
+              "id": "plate",
+              "count": 2,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "0:2"
+          "stageRef": "0:2",
+          "challenge": {
+            "number": 3,
+            "name": "铁铲号",
+            "blurb": "铲斗近身冲撞",
+            "gift": {
+              "id": "bucket",
+              "count": 1,
+              "mt": 1
+            }
+          }
         }
       ],
       "unlock": {
@@ -1572,86 +1592,194 @@
         "grid": {
           "cols": 5,
           "rows": 3
-        },
-        "note": "商店开张：没库存的模块直接放上车就是购买。每个大格可以拆成 2×2 小格：小水罐、水罐、小炮、车载机枪和竖式锅炉用来补缝、增加火力或供能。"
+        }
       }
     },
     {
-      "name": "第一章 · 伦敦东区",
+      "name": "挑战 04–10",
       "place": "白教堂后巷",
       "bounds": {
         "left": 0,
         "right": 1280
       },
-      "blurb": "",
       "plannedStages": 7,
       "stages": [
         {
-          "stageRef": "1:0"
+          "stageRef": "1:0",
+          "challenge": {
+            "number": 4,
+            "name": "铁皮罐头",
+            "blurb": "小臼炮越过掩体",
+            "gift": {
+              "id": "mortar_s",
+              "count": 1,
+              "mt": 1
+            },
+            "feat": [
+              "street"
+            ]
+          }
         },
         {
-          "stageRef": "1:1"
+          "stageRef": "1:1",
+          "challenge": {
+            "number": 5,
+            "name": "双管哨兵",
+            "blurb": "双人驾驶，双枪持续射击",
+            "gift": {
+              "id": "cockpit_pair",
+              "count": 1,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "1:2"
+          "stageRef": "1:2",
+          "challenge": {
+            "number": 6,
+            "name": "煤灰寡妇",
+            "blurb": "装甲掩护，远距离高抛",
+            "gift": {
+              "id": "mortar",
+              "count": 1,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "1:3"
+          "stageRef": "1:3",
+          "challenge": {
+            "number": 7,
+            "name": "大铁壶",
+            "blurb": "装弹机加快火炮装填",
+            "gift": {
+              "id": "autoloader",
+              "count": 1,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "1:4"
+          "stageRef": "1:4",
+          "challenge": {
+            "number": 8,
+            "name": "推土机",
+            "blurb": "冷凝器节水，持续推进",
+            "gift": {
+              "id": "condenser",
+              "count": 1,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "1:5"
+          "stageRef": "1:5",
+          "challenge": {
+            "number": 9,
+            "name": "独角兽",
+            "blurb": "撞角和铲斗正面突破",
+            "gift": {
+              "id": "spike",
+              "count": 1,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "1:6"
+          "stageRef": "1:6",
+          "challenge": {
+            "number": 10,
+            "name": "码头齐射",
+            "blurb": "双联机枪与多门火炮齐射",
+            "gift": {
+              "id": "mg2",
+              "count": 1,
+              "mt": 1
+            }
+          }
         }
       ]
     },
     {
-      "name": "第二章 · 兰开夏工业联赛",
+      "name": "挑战 11–15",
       "place": "兰开夏纺织厂",
       "bounds": {
         "left": 0,
         "right": 1280
       },
-      "plannedStages": 6,
+      "plannedStages": 5,
       "stages": [
         {
-          "stageRef": "2:0"
+          "stageRef": "2:0",
+          "challenge": {
+            "number": 11,
+            "name": "烟囱",
+            "blurb": "双蒸汽喷射器近身压制",
+            "gift": {
+              "id": "steamjet",
+              "count": 1,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "2:1"
+          "stageRef": "2:1",
+          "challenge": {
+            "number": 12,
+            "name": "走锭机",
+            "blurb": "双足机动，臼炮抛射",
+            "gift": {
+              "id": "biped",
+              "count": 1,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "2:2"
+          "stageRef": "2:2",
+          "challenge": {
+            "number": 13,
+            "name": "绞盘",
+            "blurb": "鱼叉牵引，拉近后集火",
+            "gift": {
+              "id": "harpoon",
+              "count": 1,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "2:3"
+          "stageRef": "2:3",
+          "challenge": {
+            "number": 14,
+            "name": "棉花包",
+            "blurb": "四足重载，四炮并列",
+            "gift": {
+              "id": "quad",
+              "count": 1,
+              "mt": 1
+            }
+          }
         },
         {
-          "stageRef": "2:4"
+          "stageRef": "2:4",
+          "challenge": {
+            "number": 15,
+            "name": "钢砧",
+            "blurb": "陀螺仪稳定车身，多炮齐射",
+            "gift": {
+              "id": "gyroscope",
+              "count": 1,
+              "mt": 1
+            }
+          }
         }
-      ]
-    },
-    {
-      "name": "第三章 · 约克郡北方联赛",
-      "place": "约克郡煤矿",
-      "plannedStages": 6,
-      "stages": []
-    },
-    {
-      "name": "第四章 · 伍尔维奇皇家兵工厂",
-      "place": "伍尔维奇皇家兵工厂",
-      "plannedStages": 6,
-      "stages": []
-    },
-    {
-      "name": "第五章 · 水晶宫",
-      "place": "海德公园 · 水晶宫",
-      "plannedStages": 6,
-      "stages": []
+      ],
+      "unlock": {
+        "feat": [
+          "season"
+        ]
+      }
     }
   ],
   "ORDERS": [

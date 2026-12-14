@@ -120,11 +120,14 @@ async function storyCheck() {
   }
   let current = await page();
   const { SA } = current, D = SA.StoryData;
-  const opening = D.get('opening'); opening[0].text = '副本修改';
-  assert.notStrictEqual(D.get('opening')[0].text, '副本修改', '读取必须返回新对象');
+  // 正式配置不再提供开场文本，检查空场景回退与副本隔离。
+  const opening = D.get('opening');
+  assert.strictEqual(opening.length, 0);
+  opening.push({ text: '副本修改' });
+  assert.strictEqual(D.get('opening').length, 0, '读取必须返回新对象');
   const id = D.point('before', '0,0');
-  D.set(id, [{ text: '正式战前剧情', who: 'uncle' }]);
-  assert.throws(() => D.set(id, [{ text: '', who: 'uncle' }]), /不能为空/);
+  D.set(id, [{ text: '正式战前剧情' }]);
+  assert.throws(() => D.set(id, [{ text: '' }]), /不能为空/);
   assert.throws(() => D.set(id, [{ text: '错误角色', who: 'nobody' }]), /未知剧情角色/);
   assert.throws(() => D.set('stage.__proto__.win', ['非法']), /无效剧情场景/);
   assert((await D.save()).ok);

@@ -6,8 +6,8 @@ const rules = require('./evolve-stage-rules.json');
 
 function run() {
   const { SA } = evolve.loadGame();
-  const planned = SA.CAMPAIGN_MAP.chapters.slice(0, 2).reduce((sum, chapter) => sum + chapter.stages.length, 0);
-  assert.strictEqual(rules.length, planned, '序章及第一章应逐关配置预算与模块池');
+  const planned = SA.CAMPAIGN_MAP.chapters.reduce((sum, chapter) => sum + chapter.stages.length, 0);
+  assert.strictEqual(rules.length, planned, '全部已编排挑战应逐关配置预算与模块池');
   const keys = new Set();
   for (const row of rules) {
     const key = `${row.chapter}:${row.stage}`;
@@ -60,15 +60,16 @@ function run() {
   const score = stats => evolve.efficiencyScore(stats, second).total;
   assert(score(sample) > score({ ...sample, value: sample.value + 20 }));
   assert.strictEqual(score(sample), score({ ...sample, count: sample.count + 1 }));
-  assert.strictEqual(evolve.fitness({ strength: 300, efficiency: { total: 100 } }), 20);
-  assert.strictEqual(evolve.fitness({ strength: 1700, efficiency: { total: 0 } }), 80);
-  const halfBudget = { value: 415, count: 5 };
-  const plannedSpec = evolve.previewStageSpec(SA, 1, 6);
-  assert.strictEqual(evolve.efficiencyScore(halfBudget, plannedSpec).total, 50,
-    '£830预算中花费£415应得到50分节约分');
-  assert.strictEqual(evolve.fitness({ strength: 300, efficiency: evolve.efficiencyScore(halfBudget, plannedSpec) }), 10,
-    '50分节约分按20%权重应贡献10分');
-  return { stages: rules.length, generated, budgetAndUnlock: true, ranking: '80:20', moduleCountBonus: false };
+  // 预算规则现按强度 90%、节约 10% 加权，实际造价不足还会另扣预算罚分。
+  assert.strictEqual(evolve.fitness({ strength: 300, efficiency: { total: 100 } }), 10);
+  assert.strictEqual(evolve.fitness({ strength: 1700, efficiency: { total: 0 } }), 90);
+  const plannedSpec = evolve.previewStageSpec(SA, 1, 2);
+  const halfBudget = { value: plannedSpec.budget / 2, count: 5 };
+  const efficiency = evolve.efficiencyScore(halfBudget, plannedSpec);
+  assert.strictEqual(efficiency.total, 50, '造价为预算一半时应得 50 分节约分');
+  const expectedScore = 5 - 100 * Math.expm1(1.5) / Math.expm1(3);
+  assert(Math.abs(evolve.fitness({ strength: 300, efficiency }) - expectedScore) < 1e-8, '预算缺口罚分计算错误');
+  return { stages: rules.length, generated, budgetAndUnlock: true, ranking: '90:10', moduleCountBonus: false };
 }
 
 if (require.main === module) console.log(JSON.stringify(run()));

@@ -33,7 +33,7 @@
     "arena_74570c72706a": "vs.",
     "arena_76babf5f99db": "Replay completed matches with no rewards or penalties",
     "arena_77de03b04937": "All repairs complete",
-    "arena_7ae0219da3ae": "Campaign",
+    "arena_7ae0219da3ae": "Challenges",
     "arena_7bd3bb3555fd": "No matches here yet.",
     "arena_7c9567e20f32": "No bet",
     "arena_8c9eaa468201": "No loot on replays",
@@ -208,7 +208,7 @@
     "camp_chapter_clear": "{{0}} · Complete",
     "camp_drop_ingot": "Loot: {{0}} ×{{1}}",
     "camp_new_feature": "New feature unlocked",
-    "camp_reward_item": "Received {{0}} ×{{1}}",
+    "camp_reward_item": "First win · {{0}} ×{{1}}",
     "camp_ui_06a422a6b529": "Reset save and start over",
     "camp_ui_09cf3953e6fb": "Official blueprints",
     "camp_ui_0a4e01b272bd": "Stage vehicle evolution results: stage selection, strength × performance scatterplot, category grid, overpowered vehicles, and unusual builds; reproducible and test-drivable",
@@ -815,7 +815,7 @@
     "state_418ea32bb605": "\"{{0}}\" defeated \"{{1}}\" in a replay.",
     "state_473121b65de9": "\"{{0}}\" fought in {{1}} and lost to \"{{2}}\".",
     "state_4ef28d7ca4c7": "Your rating {{0}} exceeds the limit of {{1}}",
-    "state_535d83469241": "Chapter {{0}} · Match {{1}} · {{2}}",
+    "state_535d83469241": "Challenge {{0}} · {{1}}",
     "state_573d02ff78fc": "\"{{0}}\" fought in {{1}} and drew with \"{{2}}\".",
     "state_5a7f94983b30": "\"{{0}}\" lost to \"{{1}}\". {{2}}",
     "state_5c577430044b": "Draw: Each side receives an appearance fee of {{0}}",
@@ -836,7 +836,7 @@
     "state_94a8c6ec0f16": "Try again.",
     "state_a6ac8369e030": "Draw: Each side receives an appearance fee of {{0}}; this match must be replayed",
     "state_af3d68d7645f": "The opponent has no parts you are missing. Nothing to capture this time.",
-    "state_affd2276d447": "\"{{0}}\" defeated \"{{1}}\". Next match: {{2}} · {{3}}.",
+    "state_affd2276d447": "{{0}} defeated {{1}}. Next challenge {{2}} · {{3}}.",
     "state_b1f7494b85c2": "Street matches grant no reputation and do not affect campaign progress.",
     "state_bf1e5125711d": "Steam Jets cap at Steel (T3); Flamethrowers are obtained separately starting at Nickel-Plated (T4)",
     "state_campaign_pending": "\"{{0}}\" defeated \"{{1}}\". Later stages in this chapter are still in development.",
@@ -844,7 +844,7 @@
     "state_d1bd62c1d982": "{{0}} is unique and can only be captured",
     "state_d3be2b71cc13": "Match {{0}}",
     "state_d9a135d78404": "Draw: This match must be replayed",
-    "state_dacfe49efade": "\"{{0}}\" defeated the Queen and won the Imperial Steam Grand Prix!",
+    "state_dacfe49efade": "{{0}} cleared every boss. Replay a challenge or join the tournament.",
     "state_dbdf2560827e": "\"{{0}}\" drew with \"{{1}}\". A rematch will be held another day.",
     "state_e66b1f675beb": "{{0}} is not unlocked yet (advance the campaign)",
     "state_eff3661cdc95": "Draw: Bet of {{0}} refunded",
@@ -1072,7 +1072,9 @@
     "vehicle_e1cb25bb5a9c": "Unsupported: No neighboring connection to the chassis",
     "vehicle_ecc051faaf16": "Leaning Back",
     "vehicle_ed6884f4d489": "{{0}} modules are unsupported or incorrectly placed (flashing red in the workshop). Connect them properly before battle.",
-    "vehicle_fdab84d99c43": "No boiler; the machine cannot start"
+    "vehicle_fdab84d99c43": "No boiler; the machine cannot start",
+    "arena_first_gift": "First win",
+    "arena_boss_number": "Challenge {{0}} · Boss"
   },
   "configs": {
     "content": {
@@ -1195,11 +1197,11 @@
       "/SIDE_ENCOUNTERS/19/pilot": "Independent Mechanic",
       "/SIDE_ENCOUNTERS/19/blurb": "Your first victory guarantees a Crystal Branch Legs bipedal chassis; its stats match the standard chassis of the same material.",
       "/SIDE_ENCOUNTERS/19/reward/name": "Crystal Branch Legs",
-      "/SIDE_LINES/0/name": "Martha's Revenge",
-      "/SIDE_LINES/0/episodes/0/name": "Roadblock",
+      "/SIDE_LINES/0/name": "Bonus challenge",
+      "/SIDE_LINES/0/episodes/0/name": "Ash Widow · Armoured",
       "/SIDE_LINES/0/episodes/0/pilot": "Martha Black",
       "/SIDE_LINES/0/episodes/0/vehicleName": "Soot Widow",
-      "/SIDE_LINES/0/episodes/0/blurb": "The same Soot Widow from the back alley: all parts are now wrought iron, and its two front armor plates are steel.",
+      "/SIDE_LINES/0/episodes/0/blurb": "Wrought iron body with steel plating.",
       "/CLOUD_PRESETS/0/author": "Mr. Gears",
       "/CLOUD_PRESETS/0/name": "Roaring Teapot",
       "/CLOUD_PRESETS/1/name": "Difference Engine",
@@ -1240,21 +1242,12 @@
       "/STREET_PILOTS/10/1": "Old Horse",
       "/STREET_PILOTS/11/0": "Umbrella Mender Pip",
       "/STREET_PILOTS/11/1": "Black Umbrella",
-      "/CAMPAIGN/0/name": "Prologue · Smithy's Yard",
+      "/CAMPAIGN/0/name": "Challenges 01–03",
       "/CAMPAIGN/0/place": "Smithy's Yard",
-      "/CAMPAIGN/0/blurb": "",
-      "/CAMPAIGN/0/unlock/note": "The shop is open: placing a module you do not own on your vehicle buys it. Each large cell divides into 2×2 small cells: small water tanks, tall water tanks, light cannons, vehicle machine guns, and vertical boilers fill gaps and add firepower or power.",
-      "/CAMPAIGN/1/name": "Chapter 1 · London's East End",
+      "/CAMPAIGN/1/name": "Challenges 04–10",
       "/CAMPAIGN/1/place": "Whitechapel Back Alley",
-      "/CAMPAIGN/1/blurb": "",
-      "/CAMPAIGN/2/name": "Chapter 2 · Lancashire Industrial League",
+      "/CAMPAIGN/2/name": "Challenges 11–15",
       "/CAMPAIGN/2/place": "Lancashire Textile Mill",
-      "/CAMPAIGN/3/name": "Chapter 3 · Yorkshire Northern League",
-      "/CAMPAIGN/3/place": "Yorkshire Coal Mine",
-      "/CAMPAIGN/4/name": "Chapter 4 · Woolwich Royal Arsenal",
-      "/CAMPAIGN/4/place": "Woolwich Royal Arsenal",
-      "/CAMPAIGN/5/name": "Chapter 5 · Crystal Palace",
-      "/CAMPAIGN/5/place": "Hyde Park · Crystal Palace",
       "/ORDERS/0/who": "Farmer Hargreaves",
       "/ORDERS/0/text": "Plowing muddy fields takes four legs and enough water to avoid running dry halfway through.",
       "/ORDERS/0/req/0/0": "Quadruped Chassis",
@@ -1276,7 +1269,37 @@
       "/ORDERS/4/req/1/0": "Heavy Armor",
       "/ORDERS/5/who": "Ringmaster Barnaby",
       "/ORDERS/5/text": "We need a big, intimidating machine: stack it six layers high!",
-      "/ORDERS/5/req/0/0": "Vehicle Height"
+      "/ORDERS/5/req/0/0": "Vehicle Height",
+      "/CAMPAIGN/0/stages/0/challenge/name": "Scrapheap",
+      "/CAMPAIGN/0/stages/0/challenge/blurb": "A light opponent with one gun. Practise your aim.",
+      "/CAMPAIGN/0/stages/1/challenge/name": "Rivet",
+      "/CAMPAIGN/0/stages/1/challenge/blurb": "Plating shields the cockpit.",
+      "/CAMPAIGN/0/stages/2/challenge/name": "Iron Shovel",
+      "/CAMPAIGN/0/stages/2/challenge/blurb": "Closes the gap with a front scoop.",
+      "/CAMPAIGN/1/stages/0/challenge/name": "Tin Can",
+      "/CAMPAIGN/1/stages/0/challenge/blurb": "Lobs shots over cover.",
+      "/CAMPAIGN/1/stages/1/challenge/name": "Twin Sentry",
+      "/CAMPAIGN/1/stages/1/challenge/blurb": "Two crew keep both guns firing.",
+      "/CAMPAIGN/1/stages/2/challenge/name": "Ash Widow",
+      "/CAMPAIGN/1/stages/2/challenge/blurb": "Armoured long-range bombardment.",
+      "/CAMPAIGN/1/stages/3/challenge/name": "Great Kettle",
+      "/CAMPAIGN/1/stages/3/challenge/blurb": "An autoloader shortens reloads.",
+      "/CAMPAIGN/1/stages/4/challenge/name": "Bulldozer",
+      "/CAMPAIGN/1/stages/4/challenge/blurb": "A condenser saves water on the advance.",
+      "/CAMPAIGN/1/stages/5/challenge/name": "Unicorn",
+      "/CAMPAIGN/1/stages/5/challenge/blurb": "A spike and scoop lead the charge.",
+      "/CAMPAIGN/1/stages/6/challenge/name": "Dockside Salvo",
+      "/CAMPAIGN/1/stages/6/challenge/blurb": "Twin guns and cannons fire together.",
+      "/CAMPAIGN/2/stages/0/challenge/name": "Smokestack",
+      "/CAMPAIGN/2/stages/0/challenge/blurb": "Twin steam jets at close range.",
+      "/CAMPAIGN/2/stages/1/challenge/name": "Spinning Mule",
+      "/CAMPAIGN/2/stages/1/challenge/blurb": "Mobile mortar fire on two legs.",
+      "/CAMPAIGN/2/stages/2/challenge/name": "Winch",
+      "/CAMPAIGN/2/stages/2/challenge/blurb": "Pulls you in for a close-range volley.",
+      "/CAMPAIGN/2/stages/3/challenge/name": "Cotton Bale",
+      "/CAMPAIGN/2/stages/3/challenge/blurb": "Four cannons on a heavy walking platform.",
+      "/CAMPAIGN/2/stages/4/challenge/name": "Steel Anvil",
+      "/CAMPAIGN/2/stages/4/challenge/blurb": "A gyroscope steadies each salvo."
     },
     "modules": {
       "/MODULES/track/name": "Tracked Chassis",
@@ -1534,18 +1557,9 @@
       "/factory/MODULES/knight_gun/name": "Knight Wrist Gun Arm",
       "/factory/MODULES/knight_gun/desc": "Side-mounted arm weapon covering the vehicle body; damage increases 40% on bipeds."
     },
-    "routes": {
-      "/routes/0/name": "Dudley → Rowley Hills",
-      "/routes/0/encounters/0/name": "Brothers United",
-      "/routes/0/encounters/1/name": "Tin Can",
-      "/routes/1/name": "Smithy → Old Coal Yard",
-      "/routes/1/encounters/0/name": "Scavenger Buggy",
-      "/routes/1/encounters/1/name": "Tin Can",
-      "/routes/1/encounters/2/name": "Bulldozer"
-    },
     "rules": {
       "/initial/vehicleName": "Prototype No. 1",
-      "/initial/news": "Old Tom's smithy yard: your first prototype's boiler is lit. Go to Battle for your first practice match.",
+      "/initial/news": "Your vehicle is ready. Select the first boss to begin.",
       "/_notes/economy": "Money is measured in pounds sterling; a ratio of 1 represents 100%.",
       "/_notes/tournament": "Seasons start at 1; odds and prize multipliers retain the current runtime calculation.",
       "/_notes/street": "Probabilities and ratios use 1 for 100%; repeated module IDs increase selection weight; aim is a hit parameter from 0～1.",
@@ -1635,31 +1649,6 @@
     "game": "steam-arena",
     "locale": "en",
     "values": {
-      "story:opening": "[{\"text\":\"London's spring is harsh and unforgiving; cold wind drives through the door cracks like nails. Like countless ordinary people, you have left home with nothing to your name.\",\"scene\":\"sleep\"},{\"text\":\"As you wander through your family's kitchen in a dream, the roof of your shack is suddenly torn away—\",\"scene\":\"roof\"},{\"text\":\"A Distant Relative you have not seen for ages tumbles in... followed by your landlord, the Blacksmith.\",\"scene\":\"roll\"},{\"text\":\"For the Queen's birthday! Take over my war machine and win glory!\",\"who\":\"uncle\",\"scene\":\"car\"},{\"text\":\"...And prize money!\",\"who\":\"smith\"},{\"text\":\"What are these people doing here? Before you can think it through, you are pushed into the vehicle.\"}]",
-      "story:tutorial.intro": "[{\"text\":\"The Queen's birthday is almost here, and the grand tournament held once a decade is about to begin. We must train quickly to reach the arena on the day of her birthday banquet.\",\"who\":\"uncle\"},{\"text\":\"I've brought my apprentice Pip to spar with you!\",\"who\":\"smith\"},{\"text\":\"Seriously, why did they take it upon themselves to push you into the vehicle? Er... perhaps you owe a lot of rent? Or perhaps your relative sent a letter that you threw away.\"},{\"text\":\"Whatever the reason, your new life has begun!\"}]",
-      "story:tutorial.parts.0": "[{\"text\":\"Cockpit: the heart of everything. Lose it and you lose the match.\",\"who\":\"uncle\"}]",
-      "story:tutorial.parts.1": "[{\"text\":\"Tracks: the finest invention of this century.\"}]",
-      "story:tutorial.parts.2": "[{\"text\":\"Boiler: the heart of everything. Lose it and you lose the match.\",\"who\":\"uncle\"},{\"text\":\"...Did I just say that already?\",\"who\":\"uncle\"},{\"text\":\"Yes, you senile old fool.\",\"who\":\"smith\"}]",
-      "story:tutorial.parts.3": "[{\"text\":\"Machine gun: don't worry, these are training rounds!\",\"who\":\"uncle\"},{\"text\":\"\\\"Are you sure?!\\\"\"},{\"text\":\"You try to shout, but the engine's roar drowns you out. You fervently hope your relative's senility was not speaking for him.\"}]",
-      "story:stage.0,0.win": "[]",
-      "story:stage.0,0.lose": "[]",
-      "story:stage.0,1.win": "[]",
-      "story:stage.0,1.lose": "[]",
-      "story:stage.0,2.win": "[]",
-      "story:stage.0,2.lose": "[]",
-      "story:before.0,2": "[{\"text\":\"Oh—old man, your young friend really has some skill! My turn now!\",\"who\":\"smith\"}]",
-      "story:feat.garage": "[{\"text\":\"You can now use the workshop, for the glory of Britain's Queen!\",\"who\":\"uncle\"},{\"text\":\"We need a good vehicle.\",\"who\":\"uncle\"},{\"text\":\"Then why is yours such a wreck?\",\"who\":\"smith\"},{\"text\":\"It's a long story... a long story...\",\"who\":\"uncle\"}]",
-      "story:feat.pip_pair": "[]",
-      "story:feat.shop": "[{\"text\":\"The shop is open: you can buy new parts straight from Old Tom. For money, of course...\",\"who\":\"uncle\"},{\"text\":\"What a miser. (Quietly.)\",\"who\":\"uncle\"},{\"text\":\"You still owe me money!\",\"who\":\"smith\"}]",
-      "story:feat.street": "[]",
-      "story:feat.bank": "[{\"text\":\"Oh! What's this? Account details for the Bank of London. Now you can borrow money!\",\"who\":\"uncle\"},{\"text\":\"Then what about my debts...\",\"who\":\"smith\"},{\"text\":\"Oh! My memory! Time for a drink!\",\"who\":\"uncle\"}]",
-      "story:feat.side": "[]",
-      "story:feat.upgrade": "[]",
-      "story:feat.orders": "[]",
-      "story:feat.bet": "[]",
-      "story:feat.blueprints": "[]",
-      "story:feat.friendly": "[]",
-      "story:feat.season": "[]",
       "home:chat:pool:default": "[]",
       "home:chat:settings": "{\"intervalSec\":6,\"bubbleSec\":6,\"replySec\":3.3}",
       "home:tip:template:tomProblems": "",
@@ -1674,36 +1663,16 @@
       "home:chat:pool:stage:0:0": "[]",
       "home:chat:pool:chapter:0": "[]",
       "home:chat:pool:global": "[]",
-      "story:after.0,0": "[{\"text\":\"Oh, look what I forgot: a water tank! It can run without water for a while, but eventually the boiler will roast you! Like that time in Bombay...\",\"who\":\"uncle\"},{\"text\":\"Old friend... why did you bring that wreck here without even a water tank?\",\"who\":\"smith\"},{\"text\":\"Your vehicle has no water tank either!\",\"who\":\"uncle\"},{\"text\":\"That's my apprentice's vehicle. He's only just started learning!\",\"who\":\"smith\"}]",
       "dom:main::screen:garage::div#modal/div.panel:n1/div.panel-body:n2/div.help:n1/p:n1::text:0": "1. Choose a module from the list, move it over a cell, and left-click to place it.",
       "dom:main::screen:garage::div#modal/div.panel:n1/div.panel-body:n2/div.help:n1/p:n2::text:0": "2. While selected, right-click to cancel the current action.",
-      "story:before.0,1": "[{\"text\":\"I just checked for you: besides the water tank, Old Tom added extra armor plates! Despicable! That's unfair!\",\"who\":\"uncle\"},{\"text\":\"You're snooping again! You cheating old fool!\",\"who\":\"smith\"},{\"text\":\"Find a way to destroy his weapons. Once he's unarmed, you win!\",\"who\":\"uncle\"},{\"text\":\"That's unfair!\",\"who\":\"smith\"}]",
       "dom:main::screen:arena::div#modal/div.panel.dialog:n1/div.panel-body:n2/div.salvage:n1/div.dlg-item:n1/div:n1/div.muted:n1::text:0": "Durability 260 · Armor Thickness 5 · Weight 0.70 t ",
       "dom:main::screen:home::div#modal/div.panel.dialog:n1/div.panel-body:n2::text:0": "This is a placeholder",
+      "story:feat.pip_pair": "[]",
       "story:tutorial.controls.move.desktop": "[{\"text\":\"Drive: hold A/D or ←/→ to move forward and backward.\"}]",
       "story:tutorial.controls.move.touch": "[{\"text\":\"Use the ring on the left to move forward and backward.\"}]",
-      "story:tutorial.controls.aim.desktop": "[]",
       "story:tutorial.controls.aim.touch": "[{\"text\":\"Aim: hold the screen; the crosshair follows automatically.\"}]",
       "story:tutorial.controls.fire.desktop": "[{\"text\":\"Fire: hold the left mouse button for continuous fire.\"}]",
       "story:tutorial.controls.fire.touch": "[{\"text\":\"Fire: press and hold for continuous fire.\"}]",
-      "story:tutorial.controls.weapon.desktop": "[]",
-      "story:tutorial.controls.weapon.touch": "[]",
-      "story:guide.arena": "[]",
-      "story:guide.arena.lever": "[]",
-      "story:guide.garage": "[]",
-      "story:guide.garage.tank": "[]",
-      "story:guide.stats": "[]",
-      "story:guide.stats.rating": "[]",
-      "story:guide.stats.power": "[]",
-      "story:guide.stats.weight": "[]",
-      "story:guide.stats.speed": "[]",
-      "story:guide.stats.heat": "[]",
-      "story:guide.stats.water": "[]",
-      "story:guide.stats.exit": "[]",
-      "story:guide.shop": "[]",
-      "story:before.5,2": "[]",
-      "story:stage.5,2.win": "[]",
-      "story:stage.5,2.lose": "[]",
       "home:tip:rel": "",
       "home:tip:tom": "",
       "home:tip:tim": ""
@@ -1759,38 +1728,8 @@
       "main::screen:garage::div#modal/div.panel:n1/div.panel-body:n2/div.help:n1/p:n3"
     ],
     "storyMeta": {
-      "cast": {
-        "uncle": {
-          "name": "Distant Relative",
-          "coal": "远房亲戚"
-        },
-        "smith": {
-          "name": "Old Tom the Blacksmith",
-          "coal": "铁匠 老汤姆"
-        },
-        "martha": {
-          "name": "Martha Black",
-          "coal": "玛莎·布莱克"
-        }
-      },
-      "tutorialParts": [
-        {
-          "part": "cockpit",
-          "label": "Cockpit"
-        },
-        {
-          "part": "track",
-          "label": "Tracks"
-        },
-        {
-          "part": "boiler",
-          "label": "Boiler"
-        },
-        {
-          "part": "mg",
-          "label": "Machine Gun"
-        }
-      ],
+      "cast": {},
+      "tutorialParts": [],
       "tutorialControls": [
         {
           "part": "move",
@@ -1803,66 +1742,9 @@
         {
           "part": "fire",
           "label": "Fire"
-        },
-        {
-          "part": "weapon",
-          "label": "Switch Weapons"
         }
       ],
-      "guides": [
-        {
-          "id": "arena",
-          "label": "Battle Blackboard · Guide"
-        },
-        {
-          "id": "arena.lever",
-          "label": "Battle Blackboard · Lever (Control Tip)"
-        },
-        {
-          "id": "garage",
-          "label": "Workshop · Guide"
-        },
-        {
-          "id": "garage.tank",
-          "label": "Workshop · Install Water Tank (Control Tip)"
-        },
-        {
-          "id": "stats",
-          "label": "Workshop · Stat Sheet Introduction"
-        },
-        {
-          "id": "stats.rating",
-          "label": "Workshop · Stat Sheet · Rating"
-        },
-        {
-          "id": "stats.power",
-          "label": "Workshop · Stat Sheet · Power"
-        },
-        {
-          "id": "stats.weight",
-          "label": "Workshop · Stat Sheet · Weight"
-        },
-        {
-          "id": "stats.speed",
-          "label": "Workshop · Stat Sheet · Speed"
-        },
-        {
-          "id": "stats.heat",
-          "label": "Workshop · Stat Sheet · Heat"
-        },
-        {
-          "id": "stats.water",
-          "label": "Workshop · Stat Sheet · Water"
-        },
-        {
-          "id": "stats.exit",
-          "label": "Workshop · Stat Sheet Conclusion"
-        },
-        {
-          "id": "shop",
-          "label": "Shop Switch"
-        }
-      ]
+      "guides": []
     },
     "updatedAt": "2026-10-03T06:58:19.582872+00:00",
     "edited": true

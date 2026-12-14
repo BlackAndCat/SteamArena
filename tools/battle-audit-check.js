@@ -39,7 +39,7 @@ function car(SA, { biped = false, weapon = 'cannon', mat = 6 } = {}) {
 function start(rt, player, enemy, mode = 'campaign') {
   const { SA } = rt;
   SA.S.d.vehicle = player;
-  const B = SA.Battle.startState({ mode, enemyVehicle: enemy, terrain: 'flat', boss: true });
+  const B = SA.Battle.startState({ mode, stageKey: '0,0', enemyVehicle: enemy, terrain: 'flat', boss: true });
   B.p.speed = B.e.speed = 0;
   B.e.aiProfile = { heatHoldHigh: -1, heatHoldLow: -2 };
   return B;

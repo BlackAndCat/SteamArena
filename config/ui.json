@@ -17,7 +17,7 @@
     "camp_unlock_features": "新功能：{{0}}",
     "camp_unlock_ingots": "{{0}} ×{{1}}",
     "camp_new_feature": "新功能开放",
-    "camp_reward_item": "获得 {{0}} ×{{1}}",
+    "camp_reward_item": "首胜获得 {{0}} ×{{1}}",
     "camp_drop_ingot": "掉落 {{0}} ×{{1}}",
     "camp_chapter_clear": "{{0}} · 通关",
     "ui_pay_confirm": "确认",
@@ -198,7 +198,7 @@
     "state_f75385ead4d2": "可重打",
     "state_6439bf33ade5": "下一场",
     "state_d3be2b71cc13": "第 {{0}} 场",
-    "state_535d83469241": "第 {{0}} 章 · 第 {{1}} 场 · {{2}}",
+    "state_535d83469241": "挑战 {{0}} · {{1}}",
     "state_0d93414f72c8": "先完成前面的战役",
     "state_730671f5a683": "已击败",
     "state_1fbfe75a20c3": "第 {{0}} 轮",
@@ -227,8 +227,8 @@
     "state_38a6f36039cc": "赌注兑现 +{{0}}",
     "state_af3d68d7645f": "对手车上没有你缺的零件，这次没什么可缴获的。",
     "state_09092100c0bb": "「{{0}}」完成了当前开放的战役，可以重打已开放的关卡。",
-    "state_dacfe49efade": "「{{0}}」击败女王号，夺得帝国蒸汽大奖赛冠军！",
-    "state_affd2276d447": "「{{0}}」击败了「{{1}}」。下一场：{{2}} · {{3}}。",
+    "state_dacfe49efade": "「{{0}}」已完成全部 Boss 挑战，可以重打或参加锦标赛。",
+    "state_affd2276d447": "「{{0}}」击败了「{{1}}」。下一场挑战 {{2}} · {{3}}。",
     "state_campaign_pending": "「{{0}}」击败了「{{1}}」。这一章后面的关卡还在制作中。",
     "state_22bb495c0f1e": "🏆 你赢得了第 {{0}} 赛季冠军！奖励 {{1}} ×1。新赛季的对手会换上更好的材料。",
     "state_ffbd8f26ec18": "「{{0}}」夺得伦敦蒸汽大奖赛第 {{1}} 赛季冠军！",
@@ -317,7 +317,7 @@
     "battle_43932aa17701": "无聊",
     "battle_c42008a148a6": "不公平",
     "battle_e512cf016f96": "超时",
-    "arena_7ae0219da3ae": "战役",
+    "arena_7ae0219da3ae": "挑战",
     "arena_dc638f0b9759": "街头赛",
     "arena_d152ba4020fe": "锦标赛",
     "arena_c99992c3e6ed": "赢了可以缴获唯一件",
@@ -1071,6 +1071,8 @@
     "state_side_lose": "「{{0}}」在竞技场外输给了「{{1}}」。",
     "state_side_draw": "「{{0}}」和「{{1}}」在竞技场外打成平手。",
     "battle_view_ambush_dev_hint": "（开发者提示：这段拦路过场还没有台词。点右下角「编排剧情」来写；不写的话玩家会直接看到开战。）",
-    "state_side_open_title": "支线开放"
+    "state_side_open_title": "支线开放",
+    "arena_first_gift": "首胜赠品",
+    "arena_boss_number": "挑战 {{0}} · Boss"
   }
 }

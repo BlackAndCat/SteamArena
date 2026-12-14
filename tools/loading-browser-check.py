@@ -17,7 +17,7 @@ from html5_game_mcp import CDP
 from serve import NoCache
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CONFIGS = {'rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'routes'}
+CONFIGS = {'rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'i18n'}
 INSTRUMENT = """
 window.loadingProbe={requests:[],errors:[],titleAt:null};
 const originalOpen=XMLHttpRequest.prototype.open;
@@ -130,7 +130,7 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
             }))()""")
             configs = [item for item in metrics['resources'] if item['path'].startswith('/config/')]
             config_gets = [item for item in metrics['requests'] if item['method'] == 'GET' and '/config/' in item['url']]
-            assert len(config_gets) == 7 and {pathlib.PurePosixPath(item['url'].split('?')[0]).stem for item in config_gets} == CONFIGS
+            assert len(config_gets) == len(CONFIGS) and {pathlib.PurePosixPath(item['url'].split('?')[0]).stem for item in config_gets} == CONFIGS, config_gets
             assert all(item['async'] == (not baseline_ref) for item in config_gets), config_gets
             assert not metrics['errors'], metrics['errors']
             script_counts = {path: requests.count(path) for path in requests if path.startswith('/js/')}
@@ -146,18 +146,8 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
                 'overlappingConfigPairs': overlap, 'scriptFiles': len(script_counts),
                 'duplicateScriptRequests': 0, 'errors': metrics['errors'], 'configTiming': configs}
             print(json.dumps(result, ensure_ascii=False), flush=True)
-            if metrics['release']:
-                # Worker 完成可能超过单次 CDP 超时，先启动再轮询结果，不阻塞求值连接。
-                evaluate("window.workerProbe={id:Object.keys(SA.ROUTES)[0],done:false};SA.Route.preload(workerProbe.id).then(ok=>{workerProbe.ok=ok;workerProbe.done=true})")
-                for _ in range(600):
-                    if evaluate('workerProbe.done'):
-                        break
-                    time.sleep(.1)
-                else:
-                    raise AssertionError('发行包 Worker 预热超时')
-                worker = evaluate('({ok:workerProbe.ok,status:SA.Route.preparationStatus(workerProbe.id),id:workerProbe.id})')
-                assert worker['ok'] is True and worker['status'] == 'ready', worker
-                print(json.dumps({'case': name, 'worker': worker}, ensure_ascii=False), flush=True)
+            assert not any(path.startswith(('/js/route', '/js/expedition-', '/config/routes')) for path in requests)
+            assert evaluate("!SA.Route && !SA.Battle.route && !SA.S.d.route")
             return result
         finally:
             browser.terminate()
@@ -169,7 +159,7 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--release-root', type=pathlib.Path, required=True)
-    parser.add_argument('--release-only', action='store_true', help='只复验发行启动和 Worker 预热')
+    parser.add_argument('--release-only', action='store_true', help='只复验发行启动')
     parser.add_argument('--controlled', action='store_true', help='对比内存资源与固定40ms延迟模型')
     parser.add_argument('--baseline-ref', help='可选旧同步加载版本 Git 引用；默认仅验当前版本，不猜测历史提交')
     args = parser.parse_args()

@@ -1,12 +1,10 @@
-// 战役规则：进度、逐步解锁（功能 / 模块 / 材料 / 改装台大小）、每一关的对手、战后缴获和章节介绍进度
+// 挑战规则：进度、逐步解锁、每关对手、首胜赠品和额外缴获。
 // 数据在 content.js 的 SA.CAMPAIGN；存档在 SA.S.d.camp
 window.SA = window.SA || {};
 
 // 作者关卡保存后通知其他已打开的本机游戏页重新读取正式配置。
 const STAGE_CARS_CHANNEL_NAME = 'steam-arena-stage-cars';
 let stageCarsBus = null;
-const FIRST_TANK_REWARD = '0:0:tank_s'; // 修正首关固定奖励的持久化领取记号。
-
 // 关卡标题和车辆铭牌分别保存；旧手工记录没有 vehicleName 时仍沿用原来的关卡名。
 // 原始关卡车文件由用户工作台生成，这里只扩展公开接口，不手工改写其内容。
 function supportStageVehicleName() {
@@ -91,9 +89,16 @@ SA.Camp = (() => {
   const d = () => SA.S.d;
   const c = () => d().camp;
 
-  // 出征初期即可用工坊；战役功能进度不变，散热器资格来自独立的一次性奖励。
-  const has = (f) => c().feat.includes(f) || (SA.S.isRouteMode() && ['garage', 'shop'].includes(f));
-  const hasMod = (id) => c().mods.includes(id) || (SA.S.isRouteMode() && id === 'radiator' && d().route.radiatorRewardClaimed);
+  const has = (f) => c().feat.includes(f);
+  const hasMod = (id) => c().mods.includes(id) && !reserved(id);
+
+  // 保留资格只由实际通关进度决定，不依赖库存、材质或出售记录。
+  // 按挑战表查询，作者刷新编排后不会继续使用旧索引。
+  function reserved(id) {
+    const C = c();
+    return !C.done && !isDesignMode() && SA.CAMPAIGN.some((ch, ci) => ci >= C.ch &&
+      ch.stages.some((st, si) => (ci > C.ch || si >= C.st) && st.challenge?.gift.id === id));
+  }
   const maxMat = () => c().mat;
   // 旧存档和历史扩建奖励保留，但有效车间始终等于物理底图。
   const grid = () => SA.V.fullGrid();
@@ -131,7 +136,6 @@ SA.Camp = (() => {
   // 已通关关卡、已完成章节与本章作者白名单可售；背包和一般解锁仍照常使用 C.mods。
   function shopMods() {
     const C = c(), available = new Set(SA.CAMP_START.mods);
-    if (SA.S.isRouteMode() && d().route.radiatorRewardClaimed) available.add('radiator');
     for (let ci = 0; ci < chapterCount(); ci++) {
       const chapter = SA.CAMPAIGN[ci];
       if (C.done || ci < C.ch || ci === C.ch) for (let si = 0; si < chapter.stages.length; si++) {
@@ -142,6 +146,7 @@ SA.Camp = (() => {
       if (C.done || ci < C.ch) for (const id of chapter.unlock?.mods || []) available.add(id);
     }
     for (const id of SA.CAMPAIGN[chIndex()]?.shopExtras || []) available.add(id);
+    for (const id of available) if (reserved(id)) available.delete(id);
     return available;
   }
 
@@ -191,12 +196,6 @@ SA.Camp = (() => {
       ch.stages.forEach((raw, si) => { const s = stage(ci, si) || raw; if (C.done || ci < C.ch || (ci === C.ch && si < C.st)) applyUnlock(s.unlock, true); });
       if (C.done || ci < C.ch) applyUnlock(ch.unlock, true);
     });
-    // 旧档已过首关但当时只有文字承诺：补发一次；旧库存与玩家构筑原样保留。
-    if ((C.done || C.ch > 0 || C.st > 0) && !C.rewardClaims?.[FIRST_TANK_REWARD]) {
-      SA.S.addInv('tank_s', 1, 1);
-      (C.rewardClaims ||= {})[FIRST_TANK_REWARD] = true;
-      SA.S.save();
-    }
   }
   function unlockLines(u) {
     const out = [];
@@ -216,9 +215,10 @@ SA.Camp = (() => {
     if (st.unlock) { applyUnlock(st.unlock); out.unlocks.push({ title: SA.Config.text('camp_new_feature'), u: st.unlock }); }
     // 固定模块奖励只由首次通关发放；读档补解锁和重打均不会经过此处。
     for (const item of st.rewardItems || []) {
+      // 作者另配的额外物品不能抢先发出后续 Boss 的专属赠品。
+      if (item.id !== st.challenge.gift.id && reserved(item.id)) continue;
       SA.S.addInv(item.id, item.count, item.mt);
       out.lines.push(SA.Config.text('camp_reward_item', M[item.id].name, item.count));
-      if (st.ci === 0 && st.si === 0 && item.id === 'tank_s') (C.rewardClaims ||= {})[FIRST_TANK_REWARD] = true;
     }
     if (st.drop) {
       SA.S.addIngots(st.drop);
@@ -229,8 +229,8 @@ SA.Camp = (() => {
       // 这一章还没做完：停在已有的关之后，不发通关奖励，等后续关卡做进来
       if (unfinished(st.chapter)) return out;
       applyUnlock(st.chapter.unlock);
-      out.unlocks.push({ title: SA.Config.text('camp_chapter_clear', st.chapter.name), u: st.chapter.unlock });
-      if (C.ch + 1 >= SA.CAMPAIGN.length) { C.done = true; C.st = st.chapter.stages.length; }
+      if (st.chapter.unlock) out.unlocks.push({ title: SA.Config.text('camp_new_feature'), u: st.chapter.unlock });
+      if (C.ch + 1 >= chapterCount()) { C.done = true; C.st = st.chapter.stages.length; }
       else { C.ch++; C.st = 0; }
     }
     return out;
@@ -245,9 +245,16 @@ SA.Camp = (() => {
     for (const k in d().inv) { const p = SA.parseKey(k); if (p.id === id && p.mt >= mt && d().inv[k] > 0) yes = true; }
     return yes;
   }
+  // 生成结算弹窗之前先排除尚未开放的种类。当前关卡的专属外观仍可作为额外缴获。
+  function eligibleSalvage(survivors, giftId) {
+    return survivors.filter(x => {
+      if (x.id === giftId) return !!x.unique || !!SA.uniqueRule(x);
+      return !reserved(x.id);
+    });
+  }
   function salvageOptions(survivors) {
     const seen = new Set(), pool = [];
-    for (const x of survivors) {
+    for (const x of eligibleSalvage(survivors)) {
       const unique = x.unique && typeof x.unique === 'object' ? SA.rewardRule({ ...x.unique, id: x.id }) : SA.uniqueRule(x);
       if (unique && unique.once !== false) {
         if (SA.S.hasUnique(unique.key)) continue;
@@ -265,17 +272,12 @@ SA.Camp = (() => {
     pool.sort((a, b) => (b.mt >= 5) - (a.mt >= 5));
     return pool.slice(0, 3);
   }
-  // 章节介绍的进度只由规则层写入；界面取得待展示章节后原样绘制。
-  function takeIntro() {
-    const C = c();
-    if (done() || C.intro >= C.ch) return null;
-    C.intro = C.ch;
-    SA.S.save();
-    return SA.CAMPAIGN[C.ch];
-  }
+  // 挑战列表不再提供章节开场。保留旧调用方使用的查询接口。
+  const takeIntro = () => null;
 
   // 缴获选择的唯一件检查与入库集中在规则层，失败时不重复发放。
   function claimSalvage(x) {
+    if (reserved(x.id)) return false;
     const unique = x.unique && typeof x.unique === 'object' ? SA.rewardRule(x.unique) : SA.uniqueRule(x);
     if (unique && !SA.S.claimUnique(unique.key, unique.mt, unique.source || 'salvage')) return false;
     const cell = SA.newCell(x.id, unique ? unique.mt : x.mt);
@@ -417,15 +419,12 @@ SA.Camp = (() => {
     resetVehicle: () => SA.S.replaceWithStarter(),
   };
 
-  return { migrateStageIndex, migrateEvolutionReport, backfill, owns, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
+  return { migrateStageIndex, migrateEvolutionReport, backfill, owns, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
 })();
-// 支线：竞技场外的系列遭遇战（content.json 的 SIDE_LINES）。每条线若干关，按主线进度开放：
-// open.ambush = 第一次开打这一主线关（「章,关」）时，先在路上被这一关拦住（过场 + 正式战斗）；打完不算过那一关，只开放这条支线；
-// open.after = 打完这一主线关以后开放；open.prev = 还要先赢下同一条线的上一关。unfinished = 还没做车，只占位。
-// 存档 camp.side = { met: { 关 id: 1 }（拦路已经演过）, won: { 关 id: 1 }（赢过，首胜奖励已发、以后按重打算） }。
+// 额外挑战只在指定主线首胜后开放。玩家自行选择是否参加，支线只记录首胜。
 SA.Side = (() => {
   const lines = () => SA.SIDE_LINES || [];
-  const rec = () => { const C = SA.S.d.camp; C.side ||= {}; C.side.met ||= {}; C.side.won ||= {}; return C.side; };
+  const rec = () => { const C = SA.S.d.camp; C.side ||= { won: {} }; return C.side; };
   const parse = (key) => String(key || '').split(',').map(Number);
   // 主线这一关已经打过
   function beaten(key) {
@@ -442,9 +441,7 @@ SA.Side = (() => {
   }
   function isOpen(line, i) {
     const ep = line.episodes[i], o = ep.open || {}, R = rec();
-    if (R.won[ep.id] || R.met[ep.id]) return true;
-    // 拦路关：拦过才开放；旧档已经越过那一关、没被拦过的，也直接开放
-    if (o.ambush && !beaten(o.ambush)) return false;
+    if (R.won[ep.id]) return true;
     if (o.after && !beaten(o.after)) return false;
     if (o.prev && i > 0 && !R.won[line.episodes[i - 1].id]) return false;
     return i === 0 || isOpen(line, 0);
@@ -453,40 +450,31 @@ SA.Side = (() => {
   const lineOpen = (line) => line.episodes.length > 0 && isOpen(line, 0);
   const anyOpen = () => lines().some(lineOpen);
   const won = (id) => !!rec().won[id];
-  const met = (id) => !!rec().met[id];
-  // 第一次开打主线 stageKey 时要先演的拦路；没有就 null
-  function ambushAt(stageKey) {
-    for (const line of lines()) for (let i = 0; i < line.episodes.length; i++) {
-      const ep = line.episodes[i];
-      if (ep.open?.ambush === stageKey && playable(ep) && !met(ep.id) && !won(ep.id) && !beaten(stageKey)) return { line, ep, i };
-    }
-    return null;
-  }
-  const storyId = (ep) => `side.${ep.id}.ambush`;
+  // 旧出战页在确认挑战时仍会询问是否需要强制遭遇。
+  const ambushAt = () => null;
   const title = (line, i) => SA.Config.text('state_side_title', line.name, i + 1, line.episodes[i].name);
   function vehicle(ep) {
     const v = SA.V.fromCells(ep.vehicleName || ep.name, ep.cells);
     v.name = ep.vehicleName || ep.name;
     return v;
   }
-  // 开战参数：拦路那一场带 ambush（过场台词的剧情编号）；赢过以后再打按重打（不奖不罚）
-  function battleOpts(found, ambush = false) {
+  // 额外挑战与主线独立结算，打赢以后再打按重打处理。
+  function battleOpts(found) {
     const { line, ep } = found, done = won(ep.id);
-    const ch = SA.CAMPAIGN[parse(ep.open?.ambush || ep.open?.after)[0]];
-    return { mode: 'side', sideId: ep.id, sideLine: line.id, replay: done && !ambush, ambush: ambush ? { story: storyId(ep) } : null,
+    const ch = SA.CAMPAIGN[parse(ep.open?.after)[0]];
+    return { mode: 'side', sideId: ep.id, sideLine: line.id, replay: done,
       enemyVehicle: vehicle(ep), enemyName: ep.vehicleName || ep.name, aim: ep.aim, style: ep.style, terrain: ep.terrain || 'flat',
       bounds: ep.bounds || ch?.bounds || null, scene: ep.scene || null, boss: !!ep.boss, hpMul: 1,
       prize: done || !ep.rewardMoney ? 0 : (ep.prize || 0), rewardMoney: !!ep.rewardMoney, uniqueLoot: done ? [] : (ep.uniqueLoot || []) };
   }
   function canStart(opts) {
     const f = opts && find(opts.sideId);
-    if (!f || !playable(f.ep)) return false;
-    return opts.ambush ? !!ambushAt(f.ep.open?.ambush) : isOpen(f.line, f.i);
+    return !!f && !opts.ambush && playable(f.ep) && isOpen(f.line, f.i);
   }
-  function start(id, ambush = false) {
+  function start(id) {
     const f = find(id);
     if (!f) return false;
-    return SA.Battle.start(battleOpts(f, ambush));
+    return SA.Battle.start(battleOpts(f));
   }
   // 出战黑板「支线」页签：能打的关（和战役列表同一种条目）
   function entries() {
@@ -517,13 +505,12 @@ SA.Side = (() => {
       return { line, rows };
     });
   }
-  // 结算用：记下拦路已演过 / 首胜
-  function markMet(id) { rec().met[id] = 1; }
+  // 额外挑战结算只记录首次击败。
   function markWon(id) { rec().won[id] = 1; }
   // 主线推进前后对比：新开放、能打的关
   const openIds = () => lines().flatMap(line => line.episodes.filter((ep, i) => playable(ep) && isOpen(line, i)).map(ep => ep.id));
   const newlyOpen = (before) => openIds().filter(id => !before.includes(id)).map(find);
-  return { lines, find, isOpen, lineOpen, anyOpen, playable, won, met, ambushAt, storyId, title, vehicle, battleOpts, canStart, start, entries, board, markMet, markWon, openIds, newlyOpen };
+  return { lines, find, isOpen, lineOpen, anyOpen, playable, won, ambushAt, title, vehicle, battleOpts, canStart, start, entries, board, markWon, openIds, newlyOpen };
 })();
 
 if (!SA.RELEASE) SA.dev = SA.Camp.dev;

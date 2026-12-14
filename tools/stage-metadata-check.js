@@ -27,7 +27,7 @@ async function run() {
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   };
   SA.S.reset();
-  // 关卡布局 4 只留下六辆合规的黄铜关卡车：在内存里把末关换成一台带悬空甲片、有熟铁件的原车，复现「原车已有构筑问题」
+  // 在内存里把末关换成一台带悬空甲片、有熟铁件的原车，复现「原车已有构筑问题」
   const keys = SA.StageCars.targetKeys(), [ci, si] = keys[keys.length - 1].split(':').map(Number);
   const brokenCar = SA.V.clone(SA.Camp.stage(ci, si).vehicle);
   assert(!SA.V.occ(brokenCar, 'body')[0][0], '左上角被占，放不下悬空甲片');
@@ -53,12 +53,13 @@ async function run() {
   assert.strictEqual(saved.record.repairFree, true);
   assert(saved.warnings.some(x => x.includes('沿用原关卡车已有问题')));
   assert.strictEqual(JSON.stringify(saved.record.cells), JSON.stringify(baseline.cells));
-  assert.strictEqual(SA.Camp.stage(ci, si).name, '末关资料回归');
+  assert.strictEqual(SA.StageCars.get(ci, si).name, '末关资料回归');
+  assert.strictEqual(SA.Camp.stage(ci, si).name, original.challenge.name);
   assert.strictEqual(SA.Camp.stage(ci, si).style, 'rookie');
   assert.strictEqual(SA.Camp.stage(ci, si).repairFree, true);
   assert.strictEqual(SA.Camp.stage(ci, si).vehicle.name, '独立车名回归');
   assert.strictEqual(SA.Camp.dev.loadStageCar(ci, si).vehicle.name, '独立车名回归');
-  // 固定物品奖励记录应保留多个条目和数量；空数组明确清除原关卡奖励。
+  // 保存的作者奖励可以额外追加，清空作者奖励后仍需发放挑战保底。
   const rewardBase = SA.Camp.stage(0, 1);
   const rewardItems = [{ id: 'plate', count: 3, mt: 1 }, { id: 'tank_s', count: 2, mt: 1 }];
   const rewardRecord = SA.StageCars.makeRecord(0, 1, rewardBase, rewardBase.vehicle,
@@ -72,7 +73,8 @@ async function run() {
   assert.strictEqual(SA.StageCars.merge(rewardBase, 0, 1).victoryRepairFree, true);
   const cleared = SA.StageCars.makeRecord(0, 1, rewardBase, rewardBase.vehicle, { rewardItems: [] });
   SA.STAGE_CARS.records['0:1'] = cleared;
-  assert.strictEqual(SA.StageCars.merge(rewardBase, 0, 1).rewardItems.length, 0);
+  assert.deepStrictEqual(Array.from(cleared.rewardItems), []);
+  assert.strictEqual(JSON.stringify(SA.StageCars.merge(rewardBase, 0, 1).rewardItems), JSON.stringify([rewardBase.challenge.gift]));
   const completeReward = SA.StageCars.makeRecord(0, 0, SA.Camp.stage(0, 0), SA.Camp.stage(0, 0).vehicle);
   assert(Array.isArray(completeReward.rewardItems) && typeof completeReward.rewardMoney === 'boolean'
     && typeof completeReward.victoryRepairFree === 'boolean', '正式关卡记录必须保存完整奖励字段');
@@ -84,7 +86,7 @@ async function run() {
   SA.Camp.win();
   assert.strictEqual(SA.S.d.inv[plateKey], plateBefore + 3);
   assert.strictEqual(SA.S.d.inv[tankKey], tankBefore + 2);
-  SA.S.settleBattle({ mode: 'campaign', replay: true, win: true, enemyName: '重打关卡车' });
+  SA.S.settleBattle({ mode: 'campaign', replay: true, win: true, opts: { stageKey: '0,1' }, enemyName: '重打关卡车' });
   assert.strictEqual(SA.S.d.inv[plateKey], plateBefore + 3);
   assert.strictEqual(SA.S.d.inv[tankKey], tankBefore + 2);
   SA.STAGE_CARS.records['0:1'] = rewardRecord;
@@ -93,21 +95,23 @@ async function run() {
   SA.Battle.start = options => { battleOptions = options; };
   SA.S.d.camp.ch = ci; SA.S.d.camp.st = si;
   const entry = SA.S.arenaEntries('camp').find(item => item.key === `${ci},${si}`);
-  assert.strictEqual(entry.name, '末关资料回归');
-  assert(entry.title.includes('末关资料回归'));
+  assert.strictEqual(entry.name, original.challenge.name);
+  assert(entry.title.includes(original.challenge.name));
   entry.start();
-  assert.strictEqual(battleOptions.enemyName, '独立车名回归');
+  assert.strictEqual(battleOptions.enemyName, original.challenge.name);
+  assert.strictEqual(battleOptions.enemyVehicle.name, '独立车名回归');
 
-  // 没有新字段的旧手工记录仍用关卡标题作为敌车名。
+  // 没有独立铭牌时仍用作者原名作为车名，挑战标题与战斗对手名称保持一致。
   const legacy = SA.StageCars.makeRecord(0, 0, SA.Camp.stage(0, 0), SA.Camp.stage(0, 0).vehicle, { name: '旧版关卡名' });
   delete legacy.vehicleName;
   SA.STAGE_CARS.records['0:0'] = legacy;
   SA.StageCars.applyToCampaign();
   SA.S.d.camp.ch = 0; SA.S.d.camp.st = 0;
   const oldEntry = SA.S.arenaEntries('camp').find(item => item.key === '0,0');
-  assert.strictEqual(oldEntry.name, '旧版关卡名');
+  assert.strictEqual(oldEntry.name, SA.CAMPAIGN[0].stages[0].challenge.name);
   oldEntry.start();
-  assert.strictEqual(battleOptions.enemyName, '旧版关卡名');
+  assert.strictEqual(battleOptions.enemyName, oldEntry.name);
+  assert.strictEqual(battleOptions.enemyVehicle.name, '旧版关卡名');
   SA.Battle.start = battleStart;
 
   const changed = SA.V.clone(SA.Camp.stage(ci, si).vehicle);
@@ -122,11 +126,13 @@ async function run() {
   assert.notStrictEqual(JSON.stringify(changedRecord.cells), JSON.stringify(baseline.cells));
   SA.S.d.vehicle = changed;
   await assert.rejects(SA.Camp.dev.saveStageCar(ci, si, { name: '不能保存的材料改动' }), /关卡车不能保存/);
-  assert.strictEqual(SA.Camp.stage(ci, si).name, '末关资料回归');
+  assert.strictEqual(SA.StageCars.get(ci, si).name, '末关资料回归');
+  assert.strictEqual(SA.Camp.stage(ci, si).name, original.challenge.name);
 
   SA.S.d.vehicle = SA.V.create('非法新构筑');
   await assert.rejects(SA.Camp.dev.saveStageCar(ci, si, { name: '不能保存的车' }), /关卡车不能保存/);
-  assert.strictEqual(SA.Camp.stage(ci, si).name, '末关资料回归');
+  assert.strictEqual(SA.StageCars.get(ci, si).name, '末关资料回归');
+  assert.strictEqual(SA.Camp.stage(ci, si).name, original.challenge.name);
   SA.Camp.dev.exitDesign();
   return { chapter: ci, stage: si, metadataSaved: true, sameErrorsChangedCellsRejected: true, invalidConstructionRejected: true };
 }

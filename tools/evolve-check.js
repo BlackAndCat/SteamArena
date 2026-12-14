@@ -61,7 +61,7 @@ const auditShare = require('./share-audit-check');
 const auditVisual = require('./visual-audit-check');
 const aiRush = require('./ai-rush-check');
 const gpuHeatBounds = require('./evolve-gpu-heat-bounds-check');
-const routeCheck = require('./route-check');
+const bossChallenges = require('./boss-challenge-check');
 
 function auxiliaryAimCheck() {
   const { SA } = evolve.loadGame();
@@ -152,7 +152,7 @@ function removedModeCheck() {
   if (JSON.stringify(fresh) !== before || settlement.lines.length || settlement.pre.length) throw new Error('旧遭遇战请求改变存档或发放奖励');
   for (const [mode, draw] of [['campaign', false], ['tournament', false], ['tournament', true]]) {
     SA.S.settleBattle({ mode, win: !draw, draw, replay: false, enemyName: '回归对手',
-      playerVehicle: SA.V.clone(fresh.vehicle), survivors: [], opts: {}, prize: 0 });
+      playerVehicle: SA.V.clone(fresh.vehicle), survivors: [], opts: mode === 'campaign' ? { stageKey: '1,0' } : {}, prize: 0 });
     if (JSON.stringify(fresh.orders) !== '["farmer"]' || JSON.stringify(fresh.ordersDone) !== '["post"]')
       throw new Error(`${mode} 结算仍生成委托`);
   }
@@ -283,7 +283,7 @@ async function main() {
   result.battleRepair = repairedBattle;
   result.audit = audit;
   result.aiRush = aiRush.run();
-  result.route = routeCheck.run();
+  result.bossChallenges = bossChallenges.run();
   console.log(JSON.stringify(result, null, 2));
 }
 

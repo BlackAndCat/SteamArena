@@ -70,7 +70,7 @@ function run() {
   const { SA, play, modal, toast, button } = runtime();
   for (let index = 0; index < 3; index++) {
     const stage = SA.Camp.stage(0, index);
-    assert.strictEqual(stage.rewardMoney, false, `序章 ${index + 1} 关发金币`);
+    assert.strictEqual(stage.rewardMoney, index === 2, `第 ${index + 1} 关奖金开关错误`);
     assert.strictEqual(stage.victoryRepairFree, true, `序章 ${index + 1} 关收费修理`);
     assert.strictEqual(stage.repairFree, true, `序章 ${index + 1} 关未开启全结果免修`);
   }
@@ -89,7 +89,9 @@ function run() {
     assert.strictEqual(battleResult.opts.repairFree, true, `${index}:${outcome} 未传全结果免修配置`);
     SA.UI.afterBattle(battleResult);
     SA.V.each(SA.S.d.vehicle, cell => assert.strictEqual(cell.hp, SA.V.maxHp(cell), `${index}:${outcome} 留下修理账单`));
-    assert.strictEqual(SA.S.d.money, moneyBefore, `${index}:${outcome} 扣除了金币`);
+    // 第三关开始发放奖金和平局出场费，免费维修不影响原有收入。
+    const gain = index !== 2 ? 0 : outcome === 'win' ? 200 : outcome === 'draw' ? 20 : 0;
+    assert.strictEqual(SA.S.d.money, moneyBefore + gain, `${index}:${outcome} 战后收入错误`);
     assert.strictEqual(JSON.stringify(SA.S.Blueprints.mine()), parked, `${index}:${outcome} 误修另一辆车`);
     assert(modal.textContent.includes('本场参赛车已免费修复'), `${index}:${outcome} 未显示已免修`);
     assert(!button('全部修理 £') && !button('免费全部修理'), `${index}:${outcome} 仍显示战后修理按钮`);

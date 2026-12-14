@@ -5,7 +5,7 @@
   const entries = [...document.querySelectorAll('script[type="application/x-sa-script"][src]')];
   try {
     // 配置是后续执行的前置条件，先发起请求，避免脚本预下载抢占初始连接。
-    const configuration = SA.Config.preload(['rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'routes']);
+    const configuration = SA.Config.preload(['rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'i18n']);
     // 使用浏览器原生脚本缓存，不执行预下载内容，也不复制或打包配置数据。
     for (const entry of entries) {
       const link = document.createElement('link');

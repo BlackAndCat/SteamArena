@@ -19,9 +19,6 @@ SA.Battle = (() => {
 
   // 无画面模拟可以注入固定种子；正常游戏仍使用浏览器的随机数。
   let random = Math.random;
-  let liveRouteRandom = null;
-  /** 真实远征拥有自己的随机流；结束或切模式后恢复外部随机流，隔离竞技场与后续工具。 */
-  function restoreRouteRandom() { if (liveRouteRandom) { random = liveRouteRandom; liveRouteRandom = null; } }
   const seededRandom = (seed) => {
     let state = (Number(seed) >>> 0) || 1;
     return () => {
@@ -189,61 +186,20 @@ SA.Battle = (() => {
     const key = id && typeof id === 'object' ? id.id : SA.TERRAINS[id] ? id : 'flat';
     const def = id && typeof id === 'object' ? id : SA.TERRAINS[key], len = def.len || W;
     const ground = new Float32Array(len + 1).fill(GROUND);
-    const natural = def.profile ? profileGround(ground, len, def.profile, def.features || []) : null;
     for (const hl of def.hills || [])
       for (let x = Math.max(0, Math.floor(hl.x - hl.w / 2)); x <= Math.min(len, Math.ceil(hl.x + hl.w / 2)); x++)
         ground[x] -= hl.h * 0.5 * (1 + Math.cos(Math.PI * (x - hl.x) / (hl.w / 2)));
     const at = (x) => ground[Math.max(0, Math.min(len, Math.round(x)))];
     const crates = (def.props || def.crates || []).map(c => { const y1 = at(c.x); return { kind: c.kind || 'crate', x0: c.x - c.w / 2, x1: c.x + c.w / 2, y0: y1 - c.h, y1, hp: c.hp, max: c.hp, dead: false, shake: 0 }; });
-    return { id: key, def, len, ground, natural, mud: def.mud || [], crates, props: crates, pickups: (def.pickups || []).map(p => ({ ...p, taken: false })) };
+    return { id: key, def, len, ground, mud: def.mud || [], crates, props: crates };
   }
-  // 起伏路线（docs/expedition-plan.md §13）：profile = [[x, 比 GROUND 高多少], ...] 控制点，Catmull-Rom 插值成每像素的地面；
-  // features 里会改地面高度的人造地形：bridge（驼背桥，hump 拱高）、fill（桥前路堤，从 x0 的原地面拉到 x1）、cut（路堑，往下挖 depth）、
-  // span（架空桁架桥，桥下挖沟 depth）、rubble（碎砖坡，高 h）。
-  // 返回原地面高度（不含人造地形），画面层画路堤、运河要用
-  function profileGround(ground, len, pts, feats) {
-    const nat = new Float32Array(len + 1);
-    const at = (x) => nat[Math.max(0, Math.min(len, Math.round(x)))];
-    for (let x = 0; x <= len; x++) nat[x] = x <= pts[0][0] ? pts[0][1] : pts[pts.length - 1][1];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
-      for (let x = Math.max(0, Math.ceil(p1[0])); x <= Math.min(len, Math.floor(p2[0])); x++) {
-        const t = (x - p1[0]) / Math.max(1e-6, p2[0] - p1[0]), t2 = t * t, t3 = t2 * t;
-        nat[x] = 0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
-      }
-    }
-    // 架空桥（span）：桥面从两头的原地面拉直线，桥下的原地面挖成一道沟（画面上透过桁架看得到沟底），车在桥面上走
-    const deck = new Map();
-    for (const f of feats) if (f.kind === 'span') {
-      const a = at(f.x0), b = at(f.x1);
-      for (let x = Math.max(0, Math.ceil(f.x0)); x <= Math.min(len, Math.floor(f.x1)); x++) {
-        const t = (x - f.x0) / Math.max(1, f.x1 - f.x0);
-        deck.set(x, a + (b - a) * t);
-        nat[x] -= (f.depth || 80) * Math.pow(Math.sin(Math.PI * t), 0.6);
-      }
-    }
-    for (let x = 0; x <= len; x++) {
-      let h = nat[x];
-      for (const f of feats) {
-        if (x < f.x0 || x > f.x1) continue;
-        if (f.kind === 'span') h = deck.get(x) ?? h;
-        // 碎砖坡（rubble）：塌掉的建筑堆成的坡，要爬过去；坡面有一点点起伏（幅度很小，不让车抖）
-        else if (f.kind === 'rubble') { const u = (x - (f.x0 + f.x1) / 2) / ((f.x1 - f.x0) / 2), env = Math.cos(u * Math.PI / 2) ** 2; h += env * ((f.h || 40) + Math.sin(x * 0.06) + 0.6 * Math.sin(x * 0.15 + 1)); }
-        else if (f.kind === 'bridge') { const u = (x - (f.x0 + f.x1) / 2) / ((f.x1 - f.x0) / 2); h += (f.hump || 24) * Math.cos(u * Math.PI / 2) ** 2; }
-        else if (f.kind === 'fill') { const k = (x - f.x0) / Math.max(1, f.x1 - f.x0); h = Math.max(h, at(f.x0) + (at(f.x1) - at(f.x0)) * k + 6 * Math.sin(k * Math.PI)); }
-        else if (f.kind === 'cut') { const r = Math.min(1, (x - f.x0) / 120, (f.x1 - x) / 120); h -= (f.depth || 0) * (r * r * (3 - 2 * r)); }
-      }
-      ground[x] = GROUND - h;
-    }
-    return nat;
-  }
-  const groundAt = (x) => (B && B.ter && x >= 0 && x <= B.ter.len ? B.ter.ground[Math.round(x)] : B && B.ter && B.ter.natural ? B.ter.ground[x < 0 ? 0 : B.ter.len] : GROUND);   // 路线按世界长度取样，地形以外仍是平地（起伏路线两头接着端点的高度往外平铺）
+  const groundAt = (x) => (B?.ter && x >= 0 && x <= B.ter.len ? B.ter.ground[Math.round(x)] : GROUND);
   const crateAt = (x, y) => (B && B.ter ? B.ter.crates.findIndex(c => !c.dead && x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1) : -1);
   // 整车在世界里的左右边缘
   const span = (s) => (isP(s) ? [cellX(s, s.minCol), cellX(s, s.frontCol) + C] : [cellX(s, s.frontCol), cellX(s, s.minCol) + C]);
   // 有场地边界时，按整车外沿限制中心位置。碰撞会再次推动车身，因此每帧碰撞后统一限位。
   function enforceBounds(s) {
-    const bounds = B.route && s === B.e ? s.routeBounds : B.bounds;
+    const bounds = B.bounds;
     if (!bounds || s.frontCol < 0) return;
     const [left, right] = span(s);
     if (left < bounds.left) { s.x += bounds.left - left; if (s.vx < 0) s.vx = 0; }
@@ -321,7 +277,6 @@ SA.Battle = (() => {
     const c = B.ter.crates[k];
     if (!c || c.dead) return;
     c.hp -= dmg;
-    if (B.route) emit('prop', { kind: c.kind, x: (c.x0 + c.x1) / 2, y: c.y0, state: c.hp <= 0 ? 'break' : 'hit' });
     c.shake = 0.2;
     const x = (c.x0 + c.x1) / 2, y = (c.y0 + c.y1) / 2;
     if (!crush) {
@@ -476,7 +431,6 @@ SA.Battle = (() => {
         if (hit) return hit;
       }
     }
-    if (B.mobs && sh.from === B.p) { const mi = SA.RouteMobs.hitTest(B, sh.x, sh.y); if (mi >= 0) return { mob: mi }; }   // 出征的小机械只挡玩家的炮弹
     const cr = crateAt(sh.x, sh.y);
     if (cr >= 0) return { crate: cr };
     if (sh.y >= groundAt(sh.x)) return 'ground';
@@ -494,16 +448,7 @@ SA.Battle = (() => {
     const sw = W / cam.z, sh = H / cam.z;
     const tx = (pr + er) / 2 - sw / 2;
     cam.x += (tx - cam.x) * Math.min(1, dt * 4);
-    if (B.route && B.ter && B.ter.natural) {
-      // 起伏路线：镜头竖直跟着车走——画面底边 = 车下（两车里低的那辆）地面往下 60，往坡的方向多看一点（上坡往上抬、下坡往下看）
-      const ps = span(B.p), pc = (ps[0] + ps[1]) / 2, gp = groundAt(pc), es = B.e ? span(B.e) : null, ge = es ? groundAt((es[0] + es[1]) / 2) : gp;
-      // 下坡：前方 520px 处的路面也要在画面里（底边往下放）；上坡不用管，画面上方本来就看得到坡顶
-      // 过架空桥 / 路堤时，原地面（沟底）在路面下面：镜头往下多看一点，看得见桥下的沟（最多 160px）
-      const floor = GROUND - B.ter.natural[clamp(Math.round(pc), 0, B.ter.len)];
-      const want = Math.max(Math.max(gp, ge) + 60, groundAt(pc + 520) + 50, Math.min(floor + 30, gp + 160));
-      cam.bot = cam.bot == null || dt >= 1 ? want : cam.bot + (want - cam.bot) * Math.min(1, dt * 3);
-      cam.y = cam.bot - sh;
-    } else cam.y = GROUND + 60 - sh;
+    cam.y = GROUND + 60 - sh;
     cam.w = sw; cam.h = sh;
     B.aim = B.aimScreen ? [cam.x + B.aimScreen[0] / cam.z, cam.y + B.aimScreen[1] / cam.z] : null;
   }
@@ -560,8 +505,6 @@ SA.Battle = (() => {
     }
     // 连续喷射的 heat 是自身每秒产热，普通武器的 heat 是每轮（齐射也只算一轮）。
     s.heat += w.m.heatPerSec ? w.m.heat * w.m.reload : w.m.heat;
-    // 出征煤耗只计真正发射的工作：kW × 一次装填周期秒 = kJ，未发射的武器不常驻烧煤。
-    if (B.route && isP(s)) B.route.activityKj += (w.m.power || 0) * w.m.reload * s.power;
     // 制退与反作用：炮管后坐（动态模块）、车身被往后推、整车晃一下；越重的车越稳
     const dir = isP(s) ? 1 : -1, up = w.m.arc === 'high';
     s.anim.gun(w.key, w.m);
@@ -760,13 +703,7 @@ SA.Battle = (() => {
     // 最高速度 = 底盘速度 × 动力比（锅炉富余可按 K.SPEED_BOOST 超速）
     // 地形：泥地减速、上坡慢下坡快
     const tk = s.airDuration > 0 ? { top: 1, acc: 1 } : terrainK(s, dir || Math.sign(s.vx));
-    // 出征：顺着下坡开可以超过平地最高速（冲下坡撞一排机械是爽点），坡越陡越快，最多 +60%；上坡照旧由下面的牵引力方程拖慢
-    let downhill = 1;
-    if (B.route && dir && s.airDuration <= 0) {
-      const [l0, r0] = span(s), dg = (groundAt(dir > 0 ? r0 : l0) - groundAt(dir > 0 ? l0 : r0)) / Math.max(1, r0 - l0);
-      if (dg > 0) downhill = 1 + Math.min(0.6, dg * 2.2);
-    }
-    const top = dir * s.speed * (s.speedMul || 0) * tk.top * s.statMultipliers.speed * downhill;
+    const top = dir * s.speed * (s.speedMul || 0) * tk.top * s.statMultipliers.speed;
     const k = clamp(Math.sqrt(T.MASS_ACCEL_FACTOR / s.mass), T.MASS_ACCEL_MIN, T.MASS_ACCEL_MAX);
     const braking = s.vx !== 0 && (top === 0 || Math.sign(top) !== Math.sign(s.vx) || Math.abs(top) < Math.abs(s.vx));
     // 被撞飞（速度超过自己能开出的最高速度）：履带和脚在地上打滑，急停。正常松手 / 掉头仍按原来的刹车慢慢停
@@ -783,8 +720,6 @@ SA.Battle = (() => {
       const resistanceN = kg * SA.Phys.GRAVITY * (SA.Phys.ROLL + grade);
       const physicalAcc = Math.max(0, (tractionN - resistanceN) / kg / SA.Phys.PX_M);
       acc = Math.min(acc, physicalAcc);
-      // 出征的长坡：牵引力顶不住坡阻时车会掉速，直到两者平衡（重车、小锅炉爬陡坡明显变慢）；竞技场的小土坡不受影响
-      if (B.route && resistanceN > tractionN && Math.sign(s.vx) === dir) s.vx -= dir * Math.min(Math.abs(s.vx), (resistanceN - tractionN) / kg / SA.Phys.PX_M * dt);
     }
     if (s.airDuration > 0) s.vx += clamp(dir * s.speed * 0.25 - s.vx, -25 * dt, 25 * dt);
     else s.vx += clamp(top - s.vx, -acc * dt, acc * dt);
@@ -1126,7 +1061,6 @@ SA.Battle = (() => {
       const dc = tgt.c;
       s.punch[key] = 1;
       s.heat += pm.heat;
-      if (B.route && isP(s)) B.route.activityKj += (pm.power || 0) * pm.punchCd * s.power;
       meleeDamage(o, s, { layer: 'body', r: tgt.r, c: dc, hitR: tr }, SA.armorCut(SA.mod(tgt.cell), pm.punch));
       shove(s, o, pm.punchKnock || T.PISTON_SHOVE);   // 撞锤的推力同样是一对冲量：推重车时自己被弹开得更多
       const x = frontEdge(s), y = cellY(row, s) + HALF;
@@ -1217,10 +1151,7 @@ SA.Battle = (() => {
     const waterBeforeCooling = s.water;
     s.thermalIdleInput = {
       shaftKw: Math.min(baseSupply, Math.max(0, s.demand - release) + chargeKw),
-      // 野外持续驱动的传动废热回流锅炉：按真实轴功率产热，仍经过统一散热、水耗与热容量计算。
-      heatKw: s.heatRate * s.heatMul * Math.max(T.UTIL_MIN, util)
-        + (B.route && isP(s) && s.dir && Math.abs(s.vx) > 1 ? Math.min(B.opts.routeData.difficulty?.driveWasteHeatCap || Infinity,
-          Math.min(baseSupply, s.driveKw * s.speedMul) * (B.opts.routeData.difficulty?.driveWasteHeat || 0)) : 0), weaponKw: 0,
+      heatKw: s.heatRate * s.heatMul * Math.max(T.UTIL_MIN, util), weaponKw: 0,
       cool: s.cool, dryCool: s.dryCool, waterSave: s.waterSave, capacity: s.heatCapacity,
     };
     const result = SA.Phys.thermalStep(s.heat, s.water, dt, s.thermalIdleInput);
@@ -1233,7 +1164,7 @@ SA.Battle = (() => {
     s.minWater = Math.min(s.minWater, s.water);
     markTelemetry(s);
     if (s.heat >= s.heatMax) { kill(s, SA.Config.text("battle_39f68a635696")); return; }
-    const aimPt = isHuman(s) ? B.aim : o ? aiAimPoint(s, o) : B.route && isP(s) ? SA.RouteMobs?.aimPoint(B, frontEdge(s)) : null;
+    const aimPt = isHuman(s) ? B.aim : o ? aiAimPoint(s, o) : null;
     const aiming = s.fireHeld && aimPt && s.power > 0 && !s.hold && (!o || !o.dead);
     // 玩家松开按键的这一帧也算开火（提前松手 = 用当前稳定度打出去）
     const firing = aiming || (isHuman(s) && s.release && aimPt && s.power > 0 && (!o || !o.dead));
@@ -1256,8 +1187,7 @@ SA.Battle = (() => {
     // 多出来的驾驶员：每人接管一组「当前没在手操」的武器，自己挑目标开火（枪法比玩家差）
     const crew = SA.V.crewPlan(s.weapons, s.drivers, s.sel);
     s.coGroups = crew.autoGroups;
-    // 出征路上没有敌车时，副驾驶自己挑最近的小机械打（js/route-mobs.js）
-    const coPt = s.coGroups.length && s.power > 0 && !s.hold ? (o ? (!o.dead ? copilotAim(s, o, dt) : null) : B.mobs && isP(s) ? SA.RouteMobs.aimPoint(B, frontEdge(s)) : null) : null;
+    const coPt = s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead ? copilotAim(s, o, dt) : null;
     const coAt = coPt && o ? targetAt(o, coPt[0], coPt[1]) : null;
     // 先每门分配一名驾驶员，再用富余人员辅助；同门最多加速 50%，保留多炮并行。
     const waiting = s.weapons.filter(w => s.timers[w.key] > 0);
@@ -1740,7 +1670,6 @@ SA.Battle = (() => {
   // 画面层只发出操作请求；泄压、投降和撤退的状态变化统一留在规则层。
   function vent() {
     if (!B || B.p.vented || B.p.dead) return false;
-    if (routePlanWaiting()) return false;
     if (B.surrender === 'raising' || B.surrender === 'asked') return false;
     B.p.vented = true;
     B.p.ventCount++;
@@ -1753,7 +1682,6 @@ SA.Battle = (() => {
   }
 
   function retreat() {
-    if (B?.route) return recallRoute(); // 路线的撤退是返航，不能伪装成驾驶舱损毁。
     if (!B || B.p.dead) return false;
     if (B.surrender === 'raising' || B.surrender === 'asked') return false;
     kill(B.p, SA.Config.text("battle_114d47b4788d"));
@@ -1777,18 +1705,9 @@ SA.Battle = (() => {
     return true;
   }
 
-  /** 共用加载边界：泄压等直接操作也不能绕过暂停，返航仍走独立结束入口。 */
-  function routePlanWaiting() {
-    const waiting = B?.route && B.opts.routeData.encounters[B.route.next];
-    return !!(waiting?.pending && frontEdge(B.p) >= waiting.at - 600);
-  }
   function step(dt) {
     // 实时画面与手动调试均不得在升旗或确认期间偷跑物理、炮弹或结算。
     if (!B || B.done) return;
-    // 敌车仍在后台评分时，靠近首次未知遭遇便暂停整段规则步进；不推进时间、资源或随机流。
-    if (routePlanWaiting()) return;
-    if (B.route) advanceRoute();
-    if (B.done) return;
     if (B.surrender === 'raising' || B.surrender === 'asked') return;
     const beforeX = B.telemetry ? { p: B.p.x, e: B.e.x } : null;
     B.t += dt;
@@ -1796,20 +1715,7 @@ SA.Battle = (() => {
     B.p.kickCooldown = Math.max(0, B.p.kickCooldown - dt);
     if (B.e) B.e.kickCooldown = Math.max(0, B.e.kickCooldown - dt);
     if (B.ter) for (const c of B.ter.crates) { c.shake = Math.max(0, c.shake - dt); c.touch = Math.max(0, (c.touch || 0) - dt); }
-    if (B.p.isAI) {
-      if (B.e) {
-        ai(B.p, B.e, dt);
-        // 出征自动驾驶在热控停火期间松开驱动，切断持续传动废热，让原阈值的冷却循环真正完成。
-        // 仅作用于自动驾驶决斗，不替玩家松键，也不改变竞技场 AI 或热败阈值。
-        if (B.route && B.p.hold) B.p.dir = 0;
-      }
-      else {
-        B.p.dir = 1; B.p.target = null;
-        const point = SA.RouteMobs?.aimPoint(B, frontEdge(B.p));
-        B.p.fireHeld = !!point;
-        // 无敌车时真实瞄准最近的小机械，保持向前行驶；使用原武器热量与弹道。
-      }
-    }
+    if (B.p.isAI) ai(B.p, B.e, dt);
     else {
       if (!B.p.dead) B.p.dir = (B.keys.right ? 1 : 0) - (B.keys.left ? 1 : 0);
       if (B.p.fireHeld && !B.keys.fire) B.p.release = true;
@@ -1827,7 +1733,6 @@ SA.Battle = (() => {
     B.p.anim.step(dt);
     if (B.e) { B.e.anim.step(dt); collide(dt); pistons(B.p, B.e, dt); pistons(B.e, B.p, dt); enforceBounds(B.e); }
     enforceBounds(B.p);
-    if (B.mobs) SA.RouteMobs.step(B, dt);
     // 进化评分只保存时间摘要，不保存逐帧录像；同一帧由双方共享一份距离统计。
     if (B.metrics && B.e) {
       const distance = Math.abs(frontEdge(B.e) - frontEdge(B.p));
@@ -1858,12 +1763,6 @@ SA.Battle = (() => {
           for (let k = 0; k < 6; k++) emit('part', { type: 'dust', x: sh.x, y: gy, vx: rnd(-75, 75), vy: rnd(-100, -30), life: rnd(0.3, 0.6), col: undefined });
           if (sh.big) emit('part', { type: 'smoke', x: sh.x, y: gy - 6, vx: 0, vy: -30, life: 0.8, col: undefined });
           emit('impact', { x: sh.x, y: gy, big: !!sh.big, p: sh.from === B.p });
-          // 出征：落在小机械旁边也算（溅射武器按它的溅射半径，大炮弹一小圈，机枪擦边）
-          if (B.mobs && sh.from === B.p) SA.RouteMobs.blast(B, sh.x, gy, sh.weapon && sh.weapon.splash ? sh.weapon.splash.r : sh.big ? 26 : 8, sh.dmg * (sh.weapon && sh.weapon.splash ? sh.weapon.splash.k : 0.6), 'shot');
-        } else if (res.mob != null) {
-          SA.RouteMobs.hurt(B, res.mob, sh.dmg, 'shot');
-          if (sh.weapon && sh.weapon.splash) SA.RouteMobs.blast(B, sh.x, sh.y, sh.weapon.splash.r, sh.dmg * sh.weapon.splash.k, 'shot', res.mob);
-          emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: true, mob: true });
         } else if (res.crate != null) {
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: sh.from === B.p, crate: true });
           hitCrate(res.crate, sh.dmg);
@@ -1903,20 +1802,8 @@ SA.Battle = (() => {
     }
     B.shots = B.shots.filter(s => !s.done);
 
-    if (B.route) updateRouteResources(dt);
-    if (B.done) return;
     if (!B.headless && view && view.tick) view.tick(dt);
 
-    if (B.route) {
-      // 路线胜一场仅退场敌车；不进入竞技场的平手、超时、奖金与关卡结算。
-      if (B.e && !B.p.dead && !B.e.dead) {
-        surrender(dt);
-        const e = B.e;
-        if (!e.dead && e.armed && !e.weapons.length && e.water <= 0 && !canMelee(e)) kill(e, SA.Config.text('battle_605a242d802d'));
-      }
-      advanceRoute();
-      return;
-    }
     if (!B.ending) {
       surrender(dt);
       if (B.surrender === 'raising' || B.surrender === 'asked') return;
@@ -1963,349 +1850,7 @@ SA.Battle = (() => {
     return out;
   }
 
-  // ---------- 持续出征局 ----------
-  let routeSerial = 0;
-
-  /** 单局真实监控：沿游戏内秒数记录，节点经过不等于领取，数量上限避免长时间测试占用过多内存。 */
-  function routeEvent(type, label, details = {}) {
-    const route = B.route;
-    if (route.events.length >= 4096) { route.monitorTruncated = true; return; }
-    route.events.push({ t: B.t, x: clamp(frontEdge(B.p), 0, route.len), type, label, ...details });
-  }
-
-  /** 阶段时钟只读战斗时间，固定种子可复现；决斗结束显式进入喘息期。 */
-  function setDirectorPhase(phase) {
-    const d = B.route.director;
-    d.phase = phase; d.since = B.t;
-    if (phase === 'peak') d.peaks++;
-    if (phase === 'relax') d.relaxations++;
-    routeEvent('director-phase', '导演阶段：' + phase, { phase });
-  }
-  /** 每秒以实际损血、附近敌人和热量更新压力；预算只限制供应数量，完全不调整攻击数值。 */
-  function updateDirector() {
-    const r = B.route, d = r.director, config = B.opts.routeData.difficulty, hp = hpFrac(B.p);
-    d.hpLoss = Math.max(0, d.lastHp - hp); d.lastHp = hp;
-    d.nearby = (B.mobs || []).filter(m => m.state !== 'dead' && Math.abs(m.x - frontEdge(B.p)) <= 600).length
-      + (B.e && !B.e.dead && Math.abs(frontEdge(B.e) - frontEdge(B.p)) <= 600 ? 1 : 0);
-    const duelNearby = B.e && !B.e.dead && Math.abs(frontEdge(B.e) - frontEdge(B.p)) <= 600;
-    d.weightedThreat = d.nearby + (duelNearby ? 5 : 0);
-    // 决斗整车按六名小机械的实际威胁计权，原 nearby 仍保留真实单位数供验收。
-    const stimulus = Math.min(1, 0.8 * d.weightedThreat / 3 + 0.2 * SA.Phys.temp(B.p.heat, B.p.heatCapacity) / 120);
-    // 实际近敌与损血立即抬高压力，威胁消失后每秒缓慢衰减；热量仅作低基线，不能重复累加。
-    d.I = clamp(Math.max(10 * d.hpLoss, stimulus, d.I * 0.85), 0, 1);
-    if (!config) return;
-    const elapsed = B.t - d.since;
-    if (d.phase === 'build' && d.I >= 0.7) setDirectorPhase('peak');
-    else if (d.phase === 'peak' && elapsed >= 4) setDirectorPhase('fade');
-    else if (d.phase === 'fade' && d.I < 0.3) setDirectorPhase('relax');
-    else if (d.phase === 'relax' && elapsed >= 8 && !B.e) setDirectorPhase('build');
-    const segment = Math.min(config.segmentCount - 1, Math.floor(r.x / r.len * config.segmentCount));
-    while (r.segments.length < segment) r.segments.push({ index: r.segments.length, passed: true, hp });
-    const teaching = [0, 0.35, 0.5, 0.7][config.runIndex] ?? 1;
-    // 每段额度逐渐累加；DDA 系数逐段冻结，不让上一段剩余点数受到下一段系数追溯修改。
-    let budget = 0;
-    for (let i = 0; i <= segment; i++) budget += config.baseBudget / config.segmentCount * teaching
-      * Math.pow(config.powerScore, 0.8) * (1 + 0.6 * i / config.segmentCount) * (config.dda[i] || 1);
-    d.budget = budget;
-  }
-  /** 每秒采样实际资源、压力和威胁数量，结束追加最后一帧；不以预计奖励代替真实拾取。 */
-  function sampleRoute(force = false) {
-    const r = B.route;
-    if (!force && B.t < r.nextSample) return;
-    if (r.samples.length >= 3601) { r.monitorTruncated = true; return; }
-    if (r.samples.length && r.samples[r.samples.length - 1].t === B.t) return;
-    updateDirector();
-    r.samples.push({ t: B.t, x: clamp(frontEdge(B.p), 0, r.len), coal: r.coal, coalMax: r.coalMax,
-      water: B.p.water, waterMax: B.p.waterMax, temperature: SA.Phys.temp(B.p.heat, B.p.heatCapacity),
-      enemiesStarted: r.next, enemiesCleared: r.cleared.length, hp: hpFrac(B.p), hpLoss: r.director.hpLoss,
-      nearby: r.director.nearby, weightedThreat: r.director.weightedThreat || 0, I: r.director.I, phase: r.director.phase, budget: r.director.budget,
-      spent: r.director.spent, spawned: r.director.spawned });
-    r.nextSample = Math.floor(B.t) + 1;
-  }
-
-  /** 同帧优先检查结束条件：过热安全回家、煤归零搁浅、真实战损击毁；均先于补给或到站。水为零只改变冷却。 */
-  function routeFailure() {
-    if (SA.Phys.temp(B.p.heat, B.p.heatCapacity) >= 120) return { how: 'overheated', cause: 'overheat' };
-    if (B.route.coal <= 0) return { how: 'stranded', cause: 'coal' };
-    if (B.p.dead) return B.p.failureType === 'overheat' ? { how: 'overheated', cause: 'overheat' } : { how: 'wrecked', cause: 'combat' };
-    return null;
-  }
-
-  /** 按真实行驶速度与可用驱动功率估计工作，不把静止车辆视为满负荷；发射/撞锤活动另按实际动作计 kJ。 */
-  function updateRouteResources(dt) {
-    const r = B.route, p = B.p, fuel = B.opts.routeData.fuel;
-    const drive = Math.min(Math.max(0, p.driveAvailableKw || 0), SA.Phys.driveKw(p.mass * 1000, Math.abs(p.vx)));
-    const used = Math.max(fuel.idleKw, drive) * dt + r.activityKj;
-    r.activityKj = 0;
-    const burned = Math.min(r.coal, used * fuel.kgPerKj);
-    r.coal -= burned; r.coalBurned += burned;
-    const failure = routeFailure();
-    if (failure) { endRoute(failure.how, failure.cause); return; }
-    // 2026-10-09 用户定：所有东西开过去就捡，不用减速、不用停车（玩家要的是狂飙突进，急刹会难受）。
-    // 煤仓缺的不到这堆煤的三成就先不铲（留着以后再来），水满了不补；物资、残骸零件、难民、遗迹件进车上的货物清单 B.route.cargo，不限格数
-    const [left, right] = span(p);
-    for (const pickup of B.ter.pickups) {
-      if (pickup.taken || pickup.x < left || pickup.x > right) continue;
-      let amount = 0;
-      // 煤堆量为最大煤量的比例，水塔可给定 L 数或补满；只在实际增量大于零时记拾取和视觉事件。
-      if (pickup.kind === 'coal') {
-        amount = r.coalMax - r.coal >= r.coalMax * pickup.amount * 0.3 ? Math.min(r.coalMax - r.coal, r.coalMax * pickup.amount) : 0;
-        if (amount > 0) { r.coal += amount; r.coalPicked += amount; }
-      } else if (pickup.kind === 'water') {
-        amount = Math.min(p.waterMax - p.water, pickup.amount ?? p.waterMax);
-        if (amount > 0) { p.water += amount; r.waterPicked += amount; }
-      } else if (CARGO_KINDS.includes(pickup.kind)) {
-        amount = pickup.n || 1;
-        for (let i = 0; i < amount; i++) r.cargo.push(pickup.kind === 'spoils' ? 'supply' : pickup.kind);
-      }
-      if (amount > 0) {
-        pickup.taken = true;
-        routeEvent('pickup', PICKUP_LABEL[pickup.kind] || '拾取', { kind: pickup.kind, amount });
-        emit('pickup', { kind: pickup.kind, x: pickup.x, y: groundAt(pickup.x), n: amount, amount, encounter: pickup.encounter });
-      }
-    }
-    if (r.coal / r.coalMax <= 0.2 && !r.coalLow) {
-      r.coalLow = true; routeEvent('coal-low', '煤量低于 20%', { kind: 'coal', amount: r.coal }); emit('coal', { level: 'low' });
-    } else if (r.coal / r.coalMax > 0.25) r.coalLow = false;
-    sampleRoute();
-  }
-
-  // ---------- 出征的小机械（js/route-mobs.js）用的引擎接口 ----------
-  // 贴地那几行的最前沿：小机械只碰得到车底附近 h 像素以内的模块（车头高处伸出去的炮管、撞角从它们头顶越过去）
-  function lowFront(s, h) {
-    let bottom = -1;
-    for (let r = K.ROWS - 1; r >= 0 && bottom < 0; r--) if (rowFront(s, r)) bottom = r;
-    if (bottom < 0) return frontEdge(s);
-    let x = -Infinity;
-    for (let r = bottom; r >= Math.max(0, bottom - Math.ceil((h + 6) / C) + 1); r--) { const o = rowFront(s, r); if (o) x = Math.max(x, rowEdge(s, o)); }
-    return isFinite(x) ? x : frontEdge(s);
-  }
-  // 点打在玩家车上的哪一块（侧挂层优先），没打在车上返回 null
-  function playerAt(x, y) {
-    const cell = cellAt(B.p, x, y);
-    return cell ? modAt(B.p, 'side', cell.r, cell.c) || modAt(B.p, 'body', cell.r, cell.c) : null;
-  }
-  // 离这一点最近的活模块挨 dmg（爬车咬车头、硬撞炮车磕到车头）
-  function hurtNear(x, y, dmg) {
-    let best = null, bd = Infinity;
-    SA.V.each(B.p.v, (cell, r, c, layer) => { if (!alive(cell)) return; const [mx, my] = modCenter(B.p, layer, r, c), d = Math.hypot(mx - x, my - y); if (d < bd) { bd = d; best = { layer, r, c }; } });
-    return best ? damage(B.p, null, best, dmg) : 0;
-  }
-  // 爆炸：一共 dmg，按距离（近的多）分给范围里的模块；范围里没有模块但车就在边上时，算到最近的那一块
-  function hurtArea(x, y, r, dmg) {
-    const hits = [];
-    let best = null, bd = Infinity;
-    SA.V.each(B.p.v, (cell, rr, c, layer) => { if (!alive(cell)) return; const [mx, my] = modCenter(B.p, layer, rr, c), d = Math.hypot(mx - x, my - y); if (d <= r) hits.push({ layer, r: rr, c, w: 1 - 0.7 * d / r }); if (d < bd) { bd = d; best = { layer, r: rr, c, w: 1 }; } });
-    if (!hits.length && best && bd <= r + 2 * C) hits.push(best);
-    const total = hits.reduce((a, h) => a + h.w, 0);
-    let dealt = 0;
-    for (const h of hits) dealt += damage(B.p, null, h, dmg * h.w / total);
-    return dealt;
-  }
-  // 机械开枪瞄哪：车头那几块活模块里随便一块
-  function mobTarget() {
-    const pts = [];
-    SA.V.each(B.p.v, (cell, r, c, layer) => { if (layer === 'body' && alive(cell)) pts.push(modCenter(B.p, layer, r, c)); });
-    pts.sort((a, b) => b[0] - a[0]);
-    const k = pts.slice(0, 4);
-    return k.length ? k[Math.floor(random() * k.length)] : [frontEdge(B.p), groundAt(frontEdge(B.p)) - 40];
-  }
-  // 被炮车顶住：车头退回到 edge，车速压到很慢
-  function mobBlock(s, edge) {
-    const d = lowFront(s, 30) - edge;
-    if (d > 0) { s.x -= d; if (s.vx > 0) s.vx = Math.min(s.vx, 10); }
-  }
-  const mobCtx = { groundAt, frontEdge, lowFront, playerAt, hurtNear, hurtArea, target: mobTarget, block: mobBlock, emit,
-    hurt: (imp, dmg) => damage(B.p, null, imp, dmg), playerVx: () => B.p.vx, random: () => random(), rnd: (a, b) => rnd(a, b) };
-
-  const CARGO_KINDS = ['supply', 'spoils', 'refugee', 'relic'];
-  const PICKUP_LABEL = { coal: '补充煤炭', water: '补充冷却水', supply: '捡到物资', spoils: '拆到零件', refugee: '接上难民', relic: '拿到遗迹件' };
-
-  /** 从车辆副本建立一趟完整旅程；遭遇只替换敌车，玩家损伤、热量、水和装填始终连续。 */
-  function startRouteState(opts) {
-    if (!opts.headless) SA.go('battle');
-    // 即使开发者直接调用 startState，活动局也不能持有编辑器可变的路线引用。
-    const def = JSON.parse(JSON.stringify(opts.routeData)), vehicle = opts.vehicle || SA.S.d.vehicle;
-    if (def.mobs?.length && !SA.RouteMobs) throw new Error('出征小机械规则未加载：route-mobs.js');
-    if (!opts.headless) {
-      restoreRouteRandom();
-      if (def.difficulty) { liveRouteRandom = random; random = seededRandom(def.difficulty.seed); }
-    }
-    def.fuel = def.fuel || SA.Route.getConfig().fuel;
-    opts = { ...opts, routeData: def };
-    const pShift = frontShift(vehicle);
-    B = { opts, headless: !!opts.headless, pShift, bounds: { left: 0, right: def.len }, ter: makeTerrain(def),
-      t: 0, shots: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
-      speed: opts.headless ? 1 : view ? view.gameSpeed() : K.GAME_SPEED,
-      keys: { left: false, right: false, fire: false, crouch: false, jump: false },
-      cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null,
-      route: { id: def.id, len: def.len, x: 0, state: 'drive', encounter: null, next: 0, cleared: [], wrecks: [],
-        coal: 0, coalMax: 0, coalBurned: 0, coalPicked: 0, waterPicked: 0, activityKj: 0, coalLow: false, cargo: [],
-        events: [], samples: [], seenNodes: {}, nextSample: 0, monitorTruncated: false,
-        director: { I: 0, phase: 'build', since: 0, nearby: 0, hpLoss: 0, lastHp: 1, budget: 0, spent: 0, spawned: 0, peaks: 0, relaxations: 0 }, segments: [],
-        runId: opts.headless ? 'simulation' : 'route-' + Date.now() + '-' + ++routeSerial } };
-    B.p = makeSide(shiftVeh(SA.V.battleCopy(vehicle, 1, false), pShift), vehicle.name, !!opts.headless, 0.8, 0);
-    B.p.x -= span(B.p)[0]; // 以车尾贴院门开局，不沿用竞技场的两车初始间距。
-    B.p.style = 'rush';
-    B.p.homeX = B.p.goalX = B.p.x;
-    B.e = null;
-    B.route.coal = B.route.coalMax = B.p.supply * def.fuel.capacityPerKw;
-    B.route.metal = 0; B.route.broken = 0;
-    if ((def.mobs || []).length && SA.RouteMobs) SA.RouteMobs.init(B, def, mobCtx);
-    settle(B.p, 0);
-    camera(1);
-    advanceRoute();
-    // 极短路线可在开局已经触达首战；等敌车注入后再做原本同一时点的首个采样。
-    if (!def.encounters[B.route.next]?.pending || B.route.x < def.encounters[B.route.next].at) sampleRoute();
-    return B;
-  }
-
-  /** 按车头位置接力生成一辆真实关卡车；右拴绳仅限制敌方整车，玩家使用整条路线边界。 */
-  function spawnRouteEnemy(enc, i) {
-    const stats = SA.StageCars.statMultipliers(enc.statMultipliers);
-    const ev = shiftVeh(SA.V.battleCopy(enc.vehicle, stats.hp, true), frontShift(enc.vehicle));
-    const e = B.e = makeSide(ev, enc.name, true, enc.aim ?? 0.8, enc.guard, stats);
-    e.x += enc.guard - frontEdge(e);
-    e.homeX = e.goalX = e.x;
-    e.style = normalizeAiStyle(enc.style);
-    e.routeBounds = { left: Math.min(enc.at, enc.guard), right: enc.leash };
-    e.charge = !!enc.charge;
-    settle(e, 0); enforceBounds(e);
-    B.route.encounter = { i, name: enc.name };
-    B.route.state = 'fight';
-    B.contact = false; B.ramCd = 0;
-    B.p.target = null; B.p.co.target = null; B.p.retarget = 0;
-    emit('encounter', { name: enc.name, x: frontEdge(e) });
-    routeEvent('encounter-start', enc.name, { encounterIndex: i });
-  }
-
-  /** 清除上一场的鱼叉、投降、目标和接触状态，留下世界坐标残骸与待 R2 拾取的物资。 */
-  function retireRouteEnemy() {
-    const e = B.e, encounter = B.route.encounter;
-    B.route.cleared.push({ ...encounter, surrendered: B.surrender === 'accepted', reason: e.reason });
-    routeEvent('encounter-end', e.name, { encounterIndex: encounter.i });
-    if (B.opts.routeData.difficulty) setDirectorPhase('relax');
-    B.route.wrecks.push({ x: e.x, vehicle: e.v, name: e.name });
-    B.ter.pickups.push({ kind: 'supply', x: frontEdge(e), taken: false, encounter: encounter.i });
-    B.p.tether = null; e.tether = null;
-    B.p.tetherPullVx = 0; B.p.target = null; B.p.co.target = null; B.p.retarget = 0;
-    B.e = null; B.route.encounter = null; B.route.state = 'drive';
-    B.surrender = null; B.surrenderWhy = null; B.surrenderElapsed = 0; B.surrenderAnchor = null; B.surT = 0;
-    B.flagX0 = null; B.frozen = false; B.contact = false; B.ramCd = 0; B.drawT = 0;
-    B.p.grinding = false; B.p.grind = 0; B.p.grindT = 0;
-  }
-
-  /** 车上的货：被打爆时物资和遗迹件各丢一半（取整后丢多的那一半），难民跟着拖车回来；其余结束方式全带回 */
-  function cargoResult(how) {
-    const all = B.route.cargo || [], cargo = [], lost = [], seen = {};
-    for (const k of all) {
-      const n = all.filter(x => x === k).length;
-      seen[k] = (seen[k] || 0) + 1;
-      (how === 'wrecked' && k !== 'refugee' && seen[k] > Math.floor(n / 2) ? lost : cargo).push(k);
-    }
-    return { cargo, lost, refugees: cargo.filter(k => k === 'refugee').length, relic: cargo.includes('relic') ? 'relic' : null };
-  }
-
-  /** 路线结束出口只触发一次，结果不含竞技场胜负奖励；还原玩家车格坐标供后续战损结算。 */
-  function endRoute(how, cause = how) {
-    if (!B?.route || B.done) return false;
-    B.route.state = 'end'; B.done = true; B.frozen = false;
-    B.p.dir = 0; B.p.fireHeld = false;
-    B.route.x = Math.max(B.route.x, clamp(frontEdge(B.p), 0, B.route.len));
-    const resources = { coal: B.route.coal, coalMax: B.route.coalMax, coalBurned: B.route.coalBurned, coalPicked: B.route.coalPicked,
-      water: B.p.water, waterMax: B.p.waterMax, waterPicked: B.route.waterPicked, temperature: SA.Phys.temp(B.p.heat, B.p.heatCapacity) };
-    B.result = { mode: 'route', route: B.route.id, runId: B.route.runId, how, cause, resources, dist: B.route.x,
-      // 只累计正式敌车胜利（含投降）；小机械的 broken 不参与散热器奖励进度。
-      enemiesCleared: B.route.cleared.length,
-      ...cargoResult(how), money: 0, metal: B.route.metal || 0, broken: B.route.broken || 0,
-      playerVehicle: shiftVeh(SA.V.clone(B.p.v), -B.pShift), time: B.t };
-    B.result.difficulty = B.opts.routeData.difficulty || null;
-    B.result.director = { ...B.route.director };
-    const count = B.opts.routeData.difficulty?.segmentCount || 4;
-    const failureX = B.route.encounter ? B.opts.routeData.encounters[B.route.encounter.i].at : B.route.x;
-    const segment = Math.min(count - 1, Math.floor(failureX / B.route.len * count));
-    B.result.segments = [...B.route.segments.filter(s => s.index < segment), { index: segment, passed: how === 'depot', hp: hpFrac(B.p) }];
-    if (cause === 'coal') { routeEvent('coal-empty', '煤炭耗尽', { kind: 'coal', amount: 0 }); emit('coal', { level: 'empty' }); }
-    routeEvent('route-end', '出征结束：' + cause, { how, cause });
-    sampleRoute(true);
-    emit('route-end', { how, cause, resources });
-    // 画面通过 route-end 和 Route.result() 展示清点；不调用竞技场 presentResult 或存档结算。
-    if (!B.headless && view) view.teardown();
-    if (!B.headless) restoreRouteRandom();
-    return true;
-  }
-
-  /** 玩家损毁优先于到站；击败敌车后继续原局，未解决的遭遇不会被终点越过而丢失。 */
-  function advanceRoute() {
-    if (B.done) return;
-    B.route.x = Math.max(B.route.x, clamp(frontEdge(B.p), 0, B.route.len));
-    const failure = routeFailure();
-    if (failure) { endRoute(failure.how, failure.cause); return; }
-    // 记录达到的静态节点；物资、难民和遗迹只记 node，尚未实现领取不能发 pickup 或收益。
-    for (const key of ['props', 'pickups']) for (const [i, node] of B.ter[key].entries()) {
-      const x = key === 'props' ? (node.x0 + node.x1) / 2 : node.x, id = key + '-' + i;
-      if (!B.route.seenNodes[id] && B.route.x >= x) {
-        B.route.seenNodes[id] = true;
-        routeEvent('node', '到达节点：' + node.kind, { kind: node.kind, nodeId: id, nodeX: x });
-      }
-    }
-    if (B.e?.dead) retireRouteEnemy();
-    const def = B.opts.routeData;
-    const enc = def.encounters[B.route.next];
-    if (!B.e && enc && !enc.pending && B.route.x >= enc.at) spawnRouteEnemy(enc, B.route.next++);
-    if (!B.e && !enc && B.route.x >= def.end.x) endRoute('depot');
-  }
-
-  /** 主动返航可在遭遇和投降等待期间请求；真实战损仍按 wrecked，过热始终安全回家。 */
-  function recallRoute() {
-    if (!B?.route || B.done) return false;
-    const failure = routeFailure();
-    return failure ? endRoute(failure.how, failure.cause) : endRoute('recall');
-  }
-
-  /** 仅当前仍在战斗页的同一趟允许接收晚到规划；退出、结束或新开局后消息没有副作用。 */
-  function routeActive(runId) { return !!(B?.route && B.route.runId === runId && !B.done && SA.current === 'battle'); }
-  /** 只填入已校准的真实遭遇，不重建地形、小机械、玩家、随机流，也不再次登记出发。 */
-  function attachRoutePlan(runId, plan) {
-    if (!routeActive(runId)) return false;
-    const pending = B.opts.routeData.encounters;
-    if (!pending.some(enc => enc.pending) || pending.length !== plan.encounters?.length) return false;
-    if (pending.some((enc, i) => !plan.encounters[i].vehicle || ['at', 'guard', 'leash', 'targetWinRate']
-      .some(key => enc[key] !== plan.encounters[i][key]))) return false;
-    B.opts.routeData.encounters = JSON.parse(JSON.stringify(plan.encounters));
-    // at=0 的合法短路线必须在原开局时点生成敌车并采样，不多消耗一个模拟步。
-    advanceRoute(); sampleRoute();
-    return true;
-  }
-
-  /** 同步真实物理模拟：临时替换局状态和引擎随机源，finally 恢复外部游戏，不碰正式存档。 */
-  function simulateRoute(o) {
-    const keep = B, previousRandom = random;
-    try {
-      random = seededRandom(o.seed);
-      startRouteState({ mode: 'route', headless: true, routeData: o.routeData, vehicle: o.vehicle });
-      const dt = 1 / 30;
-      while (!B.done && (!o.stopAfterEncounter || B.route.cleared.length < Number(o.stopAfterEncounter)) && B.t + dt <= o.maxTime + 1e-8) {
-        step(dt);
-        // 模拟驾驶员在战后确认底盘永久失驱时按原返航按钮；失败和胜场评分先于此动作。
-        // 不看瞬时速度或供汽预留，避免把起步、热控、下蹲误认为掉链；真人仍自行决定返航。
-        if (!B.done && (!o.stopAfterEncounter || B.route.cleared.length < Number(o.stopAfterEncounter)) && !B.e && B.p.speed <= 0) {
-          let chassisAlive = false;
-          SA.V.each(B.p.v, cell => { if (M[cell.id].layer === 'chassis' && alive(cell)) chassisAlive = true; });
-          if (B.p.thrown || B.p.bipedLegDead || !chassisAlive) recallRoute();
-        }
-      }
-      return { completed: B.done, reason: B.done ? B.result.how : 'budget', result: B.result || null,
-        time: B.t, dist: B.route.x, cleared: B.route.cleared.map(enc => ({ ...enc })),
-        events: B.route.events, samples: B.route.samples, monitorTruncated: B.route.monitorTruncated,
-        state: { x: B.p.x, vx: B.p.vx, heat: B.p.heat, water: B.p.water, hp: hpFrac(B.p),
-          enemyX: B.e?.x ?? null, camera: { ...B.cam } } };
-    } finally { B = keep; random = previousRandom; }
-  }
-
   function startState(opts) {
-    if (opts.mode === 'route') return startRouteState(opts);
-    restoreRouteRandom();
     SA.go('battle');
     const d = SA.S.d;
     const pShift = frontShift(d.vehicle);
@@ -2322,16 +1867,16 @@ SA.Battle = (() => {
   }
 
   function start(opts) {
-    // 支线只能打已经开放的关（拦路那一场只在它该出现时）；已取消的遭遇战不能从旧页面或脚本绕过出战入口启动。
+    if (opts?.mode === 'route') return false; // 已退役的入口不得进入普通对战。
+    // 额外挑战只允许手动选择已经开放的关卡，拒绝旧版自动遭遇请求。
     if (opts?.mode === 'side' && !SA.Side?.canStart(opts)) return false;
     // 发行包在实际开战入口核对开放范围，旧页面不能启动后续章节。
     if (SA.RELEASE && opts?.mode === 'campaign') {
-      const key = /^(\d+),(\d+)$/.exec(String(opts.storyKey || ''));
+      const key = /^(\d+),(\d+)$/.exec(String(opts.stageKey || ''));
       if (!key || !SA.Camp.stage(Number(key[1]), Number(key[2]))) return false;
     }
     if (!view) throw new Error(SA.Config.text("battle_282b507870d1"));
     view.start(opts);
-    if (opts.mode === 'route') return B;
   }
 
   function finish() {
@@ -2458,5 +2003,5 @@ SA.Battle = (() => {
     vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation,
     emit: (type, data) => emit(type, data),
   });
-  return { start, scoreDuel: simulate, route: { simulate: simulateRoute, recall: recallRoute, active: routeActive, attachPlan: attachRoutePlan, result: () => B?.route ? B.result || null : null }, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation };
+  return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation };
 })();

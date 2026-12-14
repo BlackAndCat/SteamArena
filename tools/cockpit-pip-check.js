@@ -1,4 +1,4 @@
-/* 驾驶舱禁售与皮普入车剧情的专项回归检查。 */
+/* 驾驶舱禁售、双人舱装配后直接出战的专项回归检查。 */
 'use strict';
 
 const assert = require('assert');
@@ -65,6 +65,7 @@ function storyHarness(storage = new Map()) {
     setItem: (key, value) => storage.set(key, value),
     removeItem: key => storage.delete(key),
   };
+  context.queueMicrotask = queueMicrotask;
   context.document.body.dataset = {};
   context.document.querySelector = () => ({ hidden: true, addEventListener() {} });
   context.console = { ...console, info() {} };
@@ -86,60 +87,26 @@ function storyHarness(storage = new Map()) {
   return { SA, storage, calls, loads };
 }
 
-/** 检查库存不触发、双路由强制回院、在播重入、跳过后通行以及中断刷新重播。 */
+/** 装配双人舱、进出院子及读档均不触发对白或强制改道。 */
 function pipStoryCheck() {
-  const homeFirst = storyHarness();
-  homeFirst.SA.S.d.vehicle.body[7][9] = homeFirst.SA.newCell('cockpit_pair');
-  homeFirst.SA.nav('home');
-  assert.strictEqual(homeFirst.calls.home, 1, '首次回院子未打开院子');
-  assert.strictEqual(homeFirst.calls.talks.length, 1, '首次回院子未播放剧情');
-  assert.strictEqual(homeFirst.calls.arena, 0);
-  const storage = new Map(), first = storyHarness(storage), { SA, calls } = first;
+  const storage = new Map(), { SA, calls } = storyHarness(storage);
   SA.S.addInv('cockpit_pair', 1, 1);
-  assert.strictEqual(SA.Story.pipInVehicle(), false, '仅有库存就判定皮普上车');
   SA.nav('arena');
-  assert.strictEqual(calls.arena, 1, '仅有库存却被剧情阻断出战');
+  assert.strictEqual(calls.arena, 1);
   SA.S.d.vehicle.body[7][9] = SA.newCell('cockpit_pair');
   SA.S.save();
-  assert.strictEqual(SA.Story.pipInVehicle(), true, '装车后未判定皮普上车');
   SA.nav('arena');
-  assert.strictEqual(calls.home, 1, '首次点出战未强制回院子');
-  assert.strictEqual(calls.arena, 1, '首次剧情前已进入出战页');
-  assert.strictEqual(calls.talks.length, 1, '首次装车未播放独立剧情');
-  assert(calls.talks[0].rows.some(row => row.text.includes('第二门武器')), '剧情未说明皮普可操作第二门武器');
-  assert.strictEqual(SA.Story.seen('pip_pair'), false, '剧情尚未结束就记录已看');
-  SA.nav('home'); SA.nav('arena');
-  assert.strictEqual(calls.talks.length, 1, '在播重复导航叠加了剧情');
-  assert.strictEqual(calls.arena, 1, '在播重复导航绕进出战页');
-  assert.strictEqual(SA.current, 'home', '在播重复导航离开了院子');
-
-  // 不调用 onDone 模拟刷新中断：新页面从同一存档和剧情标记重新进入。
-  const startupPending = storyHarness(new Map(storage));
-  startupPending.loads.DOMContentLoaded();
-  assert.strictEqual(startupPending.calls.talks.length, 0, '标题显示期间提前在幕后播放皮普剧情');
-  startupPending.calls.start();
-  assert.strictEqual(startupPending.calls.talks.length, 1, '点击开始后未播放中断的剧情');
-  const pending = storyHarness(storage);
-  assert.strictEqual(pending.SA.Story.pipInVehicle(), true);
-  pending.SA.nav('home');
-  assert.strictEqual(pending.calls.talks.length, 1, '中断后未重新播放剧情');
-  pending.calls.talks[0].options.onDone();
-  assert.strictEqual(pending.SA.Story.seen('pip_pair'), true, '跳过完成后未记录已看');
-  pending.SA.nav('arena');
-  assert.strictEqual(pending.calls.arena, 1, '剧情完成后仍阻止出战');
-  pending.SA.S.d.vehicle.body[7][9] = null;
-  assert.strictEqual(pending.SA.Story.pipInVehicle(), false, '拆下双人舱后皮普未返回院子');
-  pending.SA.nav('home');
-  assert.strictEqual(pending.calls.home, 2, '拆下后无法正常返回院子');
-  assert.strictEqual(pending.calls.talks.length, 1, '拆下后重复播放剧情');
-
-  // 已看过后刷新：标题关闭后正常进院子，不重复播放。
-  const startup = storyHarness(new Map(storage));
-  startup.loads.DOMContentLoaded();
-  assert.strictEqual(startup.calls.talks.length, 0, '标题显示期间提前在幕后播放皮普剧情');
-  startup.calls.start();
-  assert.strictEqual(startup.calls.talks.length, 0, '已看过的剧情在启动时重播');
-  return { homeFirst: true, forcedHome: true, reentryBlocked: true, pendingReplay: true, returnAfterRemoval: true };
+  assert.strictEqual(calls.arena, 2, '装双人舱后不能直接出战');
+  assert.strictEqual(calls.home, 0, '装双人舱后被强制送回院子');
+  SA.nav('home');
+  assert.strictEqual(calls.home, 1);
+  assert.strictEqual(calls.talks.length, 0, '装配或返回院子触发对白');
+  const reloaded = storyHarness(storage);
+  assert.strictEqual(reloaded.SA.Story.pipInVehicle(), true);
+  reloaded.SA.nav('arena');
+  assert.strictEqual(reloaded.calls.arena, 1);
+  assert.strictEqual(reloaded.calls.talks.length, 0, '读档后触发对白');
+  return { directEntry: true, noDialogue: true, reload: true };
 }
 
 /** 院子闲谈按在场人物过滤整组，不让皮普缺席时出现单句或接话。 */

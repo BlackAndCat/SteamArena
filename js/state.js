@@ -5,7 +5,7 @@ SA.RULES = SA.Config.get('rules');
 
 SA.S = (() => {
   const ECON = SA.RULES.economy, TOUR = SA.RULES.tournament;
-  const KEY = 'steam_arena_save_v2';   // v2：战役 + 材料（v1 的旧存档不再读取）
+  const KEY = 'steam_arena_save_v3';   // 挑战版单独起档，旧版进度和独立蓝图库均不覆盖。
   const DESIGN_KEY = 'steam_arena_design_v1'; // 设计模式的临时存档，与正式进度完全分开
   let d = null;
 
@@ -14,11 +14,9 @@ SA.S = (() => {
 
   function fresh() {
     return {
-      money: SA.RULES.initial.money, debt: 0, rep: 0, season: 1, round: 0, playMode: 'campaign',
+      money: SA.RULES.initial.money, debt: 0, rep: 0, season: 1, round: 0,
       inv: {}, ingots: {},   // 新档先用四件初始车作教学，首胜再领取小水罐。
       vehicle: starterVehicle(),
-      // 出发计数在真实出发时写入；结算次数独立保留，路线教学与动态调整在重开时清零。
-      route: { best: {}, runs: 0, departures: 0, routeRuns: {}, dda: {}, streaks: {}, metal: 0, materials: 0, defeatedEnemies: 0, radiatorRewardClaimed: false },
       // 领取账本按奖励 key 记；stockCells 保存有身份或迁移耐久的库存实例，inv 仍是供现有车间读取的总件数。
       uniqueClaims: {}, stockCells: [],
       bet: null,
@@ -36,17 +34,6 @@ SA.S = (() => {
     d.ingots = d.ingots || {};
     d.uniqueClaims = d.uniqueClaims || {};
     d.stockCells = d.stockCells || [];
-    d.route = d.route || { best: {}, runs: 0, metal: 0 };
-    // 旧档无法推算历史敌车数或制作物资；从新结算累计，不把金币倒换成物资。
-    d.playMode = d.playMode === 'route' ? 'route' : 'campaign';
-    d.route.materials = d.route.materials ?? 0;
-    d.route.defeatedEnemies = d.route.defeatedEnemies ?? 0;
-    d.route.radiatorRewardClaimed = !!d.route.radiatorRewardClaimed;
-    d.route.departures = d.route.departures ?? d.route.runs ?? 0;
-    // 老档只有总趟数：最远记录出现过的路线继承该计数，未去过的路线从教学开始。
-    d.route.routeRuns = d.route.routeRuns || Object.fromEntries(Object.keys(d.route.best || {}).map(id => [id, d.route.runs || 0]));
-    d.route.firstRoute = d.route.firstRoute || Object.keys(d.route.routeRuns)[0] || null;
-    d.route.dda = d.route.dda || {}; d.route.streaks = d.route.streaks || {};
     const oldArmor = !d.vehicle.av;         // 铁装甲 2×2 → 1×2 之前的存档：车上的由 migrate 拆成两块，库存里的数量翻倍
     d.vehicle = SA.V.migrate(d.vehicle);   // 旧格式换算成子格，同时解除旧车的小网格限位
     d.camp.grid = SA.V.fullGrid();         // 新旧存档均开放完整车间，旧扩建进度不限制可用空间
@@ -184,7 +171,7 @@ SA.S = (() => {
   }
   // 买下 n 个模块进库存
   function buy(id, n = 1) {
-    if (isRouteMode() || !buyable(id)) return false;
+    if (!buyable(id)) return false;
     const cost = SA.buyPrice(id) * n;
     if (d.money < cost) return false;
     d.money -= cost; addInv(id, n, SA.buyMt(id));
@@ -257,6 +244,9 @@ SA.S = (() => {
   function rename(i, name) { const list = mine(); if (list[i]) { list[i].name = name; store(list); } }
 
   // 应用蓝图要花多少钱：优先复用车上的模块（受损的先用上，保留原耐久），再用库存，最后补买
+  // 保留件不可通过旧蓝图补购；正常复用车上和库存的已得部件。
+  const blockedPurchase = id => SA.Camp.reserved(id) ||
+    ((SA.isCockpit(id) || ['steamjet', 'flamer'].includes(id)) && !SA.S.buyable(id));
   function plan(bp) {
     const target = SA.V.fromLayout(d().vehicle.name, bp);
     const requests = [];
@@ -283,7 +273,7 @@ SA.S = (() => {
       for (let mt = SA.MAT_MAX; mt >= 1; mt--) stock[key].push(...stockOptions(id, mt).filter(x => identity(x) === key));
       const miss = Math.max(0, need[key] - (pool[key] || []).length - stock[key].length);
       if (miss && SA.isUnique(cell)) blocked.push(SA.Config.text("state_d1bd62c1d982", `${SA.uniqueRule(cell).name || M[id].name}`));
-      else if (miss && (SA.isCockpit(id) || ['steamjet', 'flamer'].includes(id)) && !SA.S.buyable(id)) blocked.push(SA.Config.text("state_6514d6c49044", `${M[id].name}`));
+      else if (miss && blockedPurchase(id)) blocked.push(SA.Config.text("state_6514d6c49044", `${M[id].name}`));
       else if (miss) { buy[id] = (buy[id] || 0) + miss; buyCost += miss * SA.buyPrice(id); }
     }
     // 用不上的受损模块要修好才能放回库存
@@ -293,7 +283,7 @@ SA.S = (() => {
 
   // 付款确认后按原计划组装，库存、回收款与车辆变更统一在逻辑层处理。
   function applyPlan(p) {
-      if (p.blocked.length || Object.keys(p.buy).some(id => (SA.isCockpit(id) || ['steamjet', 'flamer'].includes(id)) && !SA.S.buyable(id))) return false;
+      if (p.blocked.length || Object.keys(p.buy).some(blockedPurchase)) return false;
       for (const id in p.buy) SA.S.addInv(id, p.buy[id], SA.buyMt(id));
       for (const { cell, r, c, layer, stock } of p.requests) {
         const key = p.identity(cell), reuse = p.pool[key] && p.pool[key].shift();
@@ -360,15 +350,15 @@ SA.S = (() => {
         const next = !over && chapterIndex === C.ch && i === C.st;
         if (!beaten && !next) return [];
         const stage = SA.Camp.stage(chapterIndex, i);
-        const replay = beaten;
-        return [{ key: `${chapterIndex},${i}`, name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize: replay || !stage.rewardMoney ? 0 : stage.prize, boss: stage.boss, terrain: stage.terrain || 'flat', bounds: stage.chapter.bounds, replay, next,
-          tag: replay ? ['ok', SA.Config.text("state_f75385ead4d2")] : next ? ['next', stage.boss ? 'Boss' : SA.Config.text("state_6439bf33ade5")] : ['no', stage.boss ? 'Boss' : SA.Config.text("state_d3be2b71cc13", `${i + 1}`)],
-          title: SA.Config.text("state_535d83469241", `${chapterIndex + 1}`, `${i + 1}`, `${stage.name}`), lock: replay || next ? null : SA.Config.text("state_0d93414f72c8"),
-          // 战前控制台可修改当前关卡；真正开战时再取一次最新数据，剧情编号和重打规则仍固定。
+        const replay = beaten, number = stage.challenge.number;
+        const title = SA.Config.text("state_535d83469241", String(number).padStart(2, '0'), stage.name);
+        return [{ key: `${chapterIndex},${i}`, number, gift: stage.rewardItems[0], name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize: replay || !stage.rewardMoney ? 0 : stage.prize, boss: stage.boss, terrain: stage.terrain || 'flat', bounds: stage.chapter.bounds, replay, next,
+          tag: [replay ? 'ok' : 'next', 'Boss'], title, lock: null,
+          // 确认出战时重新读取手工车辆，关卡身份与重打标记固定。
           start: () => {
             const latest = SA.Camp.stage(chapterIndex, i);
-            // 本场经济规则随战斗选项固定，结算时不再读取可能已被工作台修改的关卡。
-            SA.Battle.start({ mode: 'campaign', storyKey: `${chapterIndex},${i}`, replay, enemyVehicle: latest.vehicle, enemyName: latest.vehicle?.name || latest.name, aim: latest.aim, style: latest.style, terrain: latest.terrain, bounds: latest.chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: replay || !latest.rewardMoney ? 0 : latest.prize, rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
+            // 结算只用 stageKey。原场景选择仍读 storyKey，保留同值别名以免改变竞技场布景。
+            SA.Battle.start({ mode: 'campaign', stageKey: `${chapterIndex},${i}`, storyKey: `${chapterIndex},${i}`, replay, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, terrain: latest.terrain, bounds: latest.chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: replay || !latest.rewardMoney ? 0 : latest.prize, rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
           } }];
       }));
     }
@@ -423,10 +413,14 @@ SA.S = (() => {
     };
     // 支线（SA.Side）单独结算；旧链接或脚本传入已取消的遭遇战（没有支线编号）时，不结算战损、奖励或旧档进度。
     if (res.mode === 'side') return settleSide(res, { lines, pre, money0 });
-    // 发行版拒绝越过开放章节的伪造结算，避免修改战损、经济与进度。
-    if (SA.RELEASE && res.mode === 'campaign') {
-      const key = /^(\d+),(\d+)$/.exec(String(res.opts?.storyKey || ''));
-      if (!key || !SA.Camp.stage(Number(key[1]), Number(key[2]))) return { lines, pre, money0 };
+    // 正式与开发入口都要求关卡编号。重复回调、越关及伪装成重打的结果不能改动进度或奖励。
+    if (res.mode === 'campaign') {
+      const key = /^(\d+),(\d+)$/.exec(String(res.opts?.stageKey || ''));
+      const C = d.camp;
+      const valid = key && SA.Camp.stage(Number(key[1]), Number(key[2]));
+      const past = key && (SA.Camp.done() || +key[1] < C.ch || (+key[1] === C.ch && +key[2] < C.st));
+      if (!valid || (res.replay ? !past : SA.Camp.done() || +key[1] !== C.ch || +key[2] !== C.st))
+        return { lines, pre, money0 };
     }
     if (res.replay) {
       const repaired = repairFree ? repairCurrentVehicle() : 0;
@@ -484,20 +478,21 @@ SA.S = (() => {
         if (rewardMoney) lines.push(SA.Config.text("state_290a6c1d1bac", `${formatMoney(res.prize)}`));
         lines.push(SA.Config.text("state_7b32c1800380", `${rep}`, `${[res.flawless ? SA.Config.text("state_d0f66ceb762f") : '', res.surrendered ? SA.Config.text("state_8494a30bb010") : ''].filter(Boolean).map(x => `（${x}）`).join('')}`));
         if (d.bet) { const pay = Math.round(d.bet.amount * d.bet.odds); d.money += pay; lines.push(SA.Config.text("state_38a6f36039cc", `${formatMoney(pay)}`)); }
-        // 缴获：只有你还没有的零件或史诗 / 传奇件；什么都没有就说一声
-        const loot = SA.Camp.salvageOptions(res.survivors || []);
-        if (loot.length) pre.push({ kind: 'salvage', survivors: res.survivors || [] });
-        else lines.push(SA.Config.text("state_af3d68d7645f"));
+        // 先按获胜前的进度筛掉普通赠品和以后各关的保留件，再推进进度。
+        // 窗口稍后会重新生成选项，因此只把本场允许领取的幸存件传给它。
+        const survivors = SA.Camp.eligibleSalvage(res.survivors || [], camp ? SA.Camp.current()?.challenge.gift.id : null);
+        const r = camp ? SA.Camp.win() : null;
+        if (SA.Camp.salvageOptions(survivors).length) pre.push({ kind: 'salvage', survivors });
+        else if (!camp) lines.push(SA.Config.text("state_af3d68d7645f"));
         if (camp) {
-          const r = SA.Camp.win();
           lines.push(...r.lines);
           for (const u of r.unlocks) pre.push({ kind: 'unlock', unlock: u });
           // 主线推进后新开放的支线关
           if (sideBefore) for (const f of SA.Side.newlyOpen(sideBefore)) pre.push({ kind: 'unlock', unlock: { title: SA.Config.text('state_side_open_title'), u: { lines: [SA.Config.text('state_side_episode_open', f.line.name, f.i + 1)] } } });
           const st = SA.Camp.current();
-          d.news = SA.Camp.done() ? (SA.RELEASE ? SA.Config.text("state_09092100c0bb", `${d.vehicle.name}`) : SA.Config.text("state_dacfe49efade", `${d.vehicle.name}`))
+          d.news = SA.Camp.done() ? SA.Config.text("state_dacfe49efade", d.vehicle.name)
             : !st ? SA.Config.text("state_campaign_pending", `${d.vehicle.name}`, `${res.enemyName}`)
-            : SA.Config.text("state_affd2276d447", `${d.vehicle.name}`, `${res.enemyName}`, `${SA.CAMPAIGN[st.ci].name}`, `${st.name}`);
+            : SA.Config.text("state_affd2276d447", `${d.vehicle.name}`, `${res.enemyName}`, String(st.challenge.number).padStart(2, '0'), st.name);
         } else {
           d.round++;
           if (d.round >= SA.OPPONENTS.length) {
@@ -524,13 +519,11 @@ SA.S = (() => {
 
   // 支线（竞技场外）：没有观众，不计声望、不下注、不计利息；战损照常带回车间。
   // 首胜发关卡写好的固定奖励（奖金只在 rewardMoney 时发），并照常从对手车上缴获一件；赢过以后再打按重打（不奖不罚）。
-  // 拦路那一场不论输赢都算「拦过了」：这条支线从此开放，主线那一关照旧没过。
   function settleSide(res, out) {
     const { lines, pre } = out;
     const found = SA.Side && SA.Side.find(res.opts?.sideId);
-    if (!found) return out;
-    const { line, ep } = found, firstMeet = !!res.opts.ambush && !SA.Side.met(ep.id) && !SA.Side.won(ep.id);
-    if (res.opts.ambush) SA.Side.markMet(ep.id);
+    if (!found || !SA.Side.canStart(res.opts) || !!res.replay !== SA.Side.won(found.ep.id)) return out;
+    const { ep } = found;
     const me = d.vehicle.name, foe = res.enemyName;
     if (res.replay) {
       d.news = res.win ? SA.Config.text('state_418ea32bb605', me, foe) : SA.Config.text('state_fff0caf5f77d', me, foe);
@@ -548,6 +541,7 @@ SA.S = (() => {
       d.wins++;
       if (ep.rewardMoney && res.prize) { d.money += res.prize; lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(res.prize))); }
       for (const item of ep.rewardItems || []) {
+        if (SA.Camp.reserved(item.id)) continue;
         addInv(item.id, item.count || 1, item.mt);
         lines.push(SA.Config.text('camp_reward_item', SA.MODULES[item.id].name, item.count || 1));
       }
@@ -560,8 +554,6 @@ SA.S = (() => {
       d.losses++;
       d.news = SA.Config.text('state_side_lose', me, foe);
     }
-    // 单独弹一张「支线开放」（和新功能开放同一种弹窗），排在缴获之后
-    if (firstMeet) pre.push({ kind: 'unlock', unlock: { title: SA.Config.text('state_side_open_title'), u: { lines: [SA.Config.text('state_side_open', line.name)] } } });
     save();
     return out;
   }
@@ -618,23 +610,10 @@ SA.S = (() => {
   const shopEligible = (id) => typeof id === 'string' && Object.hasOwn(SA.MODULES, id) && !Object.hasOwn(SA.RETIRED, id)
     && !SA.isCockpit(id) && SA.Camp.has('shop') && SA.Camp.shopMods().has(id)
     && !SA.isUnique(id) && SA.minMt(id) <= SA.Camp.maxMat();
-  // 工坊模式跨院子、车间和重载持久保留；设计工具仍使用它原有的免费规则。
-  function setPlayMode(mode) { if (mode !== 'route' && mode !== 'campaign') return false; d.playMode = mode; return true; }
-  function isRouteMode() { return d?.playMode === 'route' && !SA.Camp?.isDesignMode?.(); }
-  const craftPrice = (id) => SA.buyPrice(id);
-  const craftable = (id) => isRouteMode() && shopEligible(id);
-  const buyable = (id) => isRouteMode() ? craftable(id) : shopEligible(id);
-  // 先完成全部检查再扣款入库，同一次操作只存档一次，非法数量不改变物资和库存。
-  function craft(id, n = 1) {
-    const balance = d.route.materials || 0;
-    if (!Number.isSafeInteger(n) || n <= 0) return { ok: false, cost: 0, reason: '制作数量必须是正整数', balance };
-    if (!craftable(id)) return { ok: false, cost: 0, reason: '模块尚未解锁制作', balance };
-    const cost = craftPrice(id) * n;
-    if (!Number.isSafeInteger(cost) || cost < 0) return { ok: false, cost: 0, reason: '制作数量过大', balance };
-    if (balance < cost) return { ok: false, cost, reason: '制作物资不足', balance };
-    d.route.materials = balance - cost; addInv(id, n, SA.buyMt(id)); save();
-    return { ok: true, cost, balance: d.route.materials };
-  }
+  const buyable = shopEligible;
+  // 原界面在检查车间钱包时仍会查询玩法；新档只有常规经济。
+  const isRouteMode = () => false;
+  const setPlayMode = mode => mode === 'campaign';
   function payAmount(amount) { d.money -= amount; save(); }
   function repay(n) { const x = Math.min(n, d.debt); d.debt -= x; d.money -= x; }
   function repairCells(cells) { for (const c of cells) c.hp = SA.V.maxHp(c); }
@@ -680,5 +659,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { load, save, restartGame, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Cloud, Blueprints, arenaEntries, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, craftPrice, craftable, craft, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStock, installStock, removeVehicleCell };
+  return { load, save, restartGame, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Cloud, Blueprints, arenaEntries, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStock, installStock, removeVehicleCell };
 })();

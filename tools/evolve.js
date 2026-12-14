@@ -245,7 +245,11 @@ function progressAt(SA, chapter, stage) {
 
 /** 用户显式关卡记录始终权威，与 source 无关；缺字段或空数组都表示没有配置奖励。 */
 function authoritativeStageRecord(SA, chapter, stage) {
-  return SA.StageCars?.get(chapter, stage) || null;
+  const record = SA.StageCars?.get(chapter, stage);
+  if (!record) return null;
+  // 车体由工作台保存，挑战保底件由内容表配置。预演也用正式合并后的解锁与赠品。
+  const current = SA.CAMPAIGN[chapter]?.stages[stage];
+  return current?.challenge ? SA.StageCars.merge(current, chapter, stage) : record;
 }
 
 /** 两个生成入口共用逐关模块来源：历史奖励累计，本关临时预设不传给后关。 */

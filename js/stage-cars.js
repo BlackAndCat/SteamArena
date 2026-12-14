@@ -1,4 +1,4 @@
-// 关卡最终记录只来自 config/stage-cars.json；记录缺失时直接报错。
+// 关卡车与战斗参数来自作者工作台；挑战名称、特色和保底赠品由战役编排决定。
 window.SA = window.SA || {};
 SA.STAGE_CARS = SA.Config.get('stage-cars');
 SA.StageCars = (() => {
@@ -55,8 +55,23 @@ SA.StageCars = (() => {
     if (!record) throw new Error('缺少关卡配置：' + keyOf(chapter, stage));
     if (typeof record.rewardMoney !== 'boolean' || typeof record.victoryRepairFree !== 'boolean')
       throw new Error('关卡结算配置不完整：' + keyOf(chapter, stage));
-    // 最终关卡字段全部来自本条配置，避免已加载旧值回填缺失字段。
+    // 每次刷新从原始关卡车合并，避免将上一次生成的奖励写回作者记录。
     const out = { ...record, stageRef: keyOf(chapter, stage) };
+    // 只合并带挑战编排的正式关卡；工作台原车保留独立铭牌、数值和难度标记。
+    const challenge = base.challenge;
+    if (challenge) {
+      const { name, blurb, gift, feat = [] } = challenge;
+      // 关卡车另设的奖励可以增加数量或追加其他物品，清空原车奖励也不能删掉首胜保底。
+      const items = record.rewardItems || [];
+      const count = Math.max(gift.count, ...items.filter(item => item.id === gift.id).map(item => item.count));
+      const rewardItems = [{ ...gift, count }, ...items.filter(item => item.id !== gift.id)];
+      Object.assign(out, { challenge, name, blurb, rewardItems });
+      const unlock = record.unlock || {};
+      out.unlock = { ...unlock, mods: [...new Set([...(unlock.mods || []), gift.id])],
+        feat: [...new Set([...(unlock.feat || []), ...feat])] };
+      // 老提示会承诺未实际发放的物品，战后直接使用本场赠品与解锁清单。
+      delete out.unlock.note;
+    }
     if (record.cells || record.code) for (const field of ['rows', 'sides', 'elite', 'subs']) delete out[field];
     if (record.cells || record.code) out.vehicle = vehicle(record, record.vehicleName || record.name);
     out.source = record.source || (record.cells || record.code ? 'manual' : 'original');
@@ -78,6 +93,8 @@ SA.StageCars = (() => {
     const stats = SA.V.stats(vehicleValue);
     // 保存改车时沿用该关未编辑的规则和规格，同时移除旧 ASCII 车体。
     const { rows, sides, elite, subs, vehicle: oldVehicle, stageCar, ...preserved } = get(chapter, stage) || {};
+    // 单独保存车辆时沿用作者原始资料，避免编排层的名称和保底奖励回写到手工记录。
+    if (base.challenge) base = preserved;
     return {
       ...preserved,
       version: 1, id: keyOf(chapter, stage), cells: cellsOf(vehicleValue), code: SA.V.encode(vehicleValue),

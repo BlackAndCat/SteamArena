@@ -9,12 +9,12 @@ const configSource = fs.readFileSync(path.join(ROOT, 'js/config.js'), 'utf8');
 const bootstrapSource = fs.readFileSync(path.join(ROOT, 'js/bootstrap.js'), 'utf8');
 const mainSource = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const names = ['rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'routes'];
+const names = ['rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'i18n'];
 const scripts = [...html.matchAll(/<script src="([^"]+)" type="application\/x-sa-script"><\/script>/g)].map(match => match[1]);
 
 // 保留配置后的完整脚本清单；引导器本身在清单之后独立异步启动。
 assert(scripts.length > 30);
-assert.strictEqual(scripts[0], 'js/text-manager.js');
+assert.deepStrictEqual(scripts.slice(0, 2), ['js/i18n.js', 'js/text-manager.js']);
 assert.strictEqual(scripts.at(-1), 'js/main.js');
 assert(html.includes('<script src="js/config.js" data-sa-preload></script>'));
 assert(html.includes('<script src="js/bootstrap.js" async></script>'));
@@ -31,7 +31,7 @@ function checkMain(readyState) {
     assert.strictEqual(options.once, true);
     listener = callback;
   } };
-  vm.runInNewContext(mainSource, { window: host, SA, document: page,
+  vm.runInNewContext(mainSource, { window: host, SA, document: page, queueMicrotask,
     location: { hash: '' }, console: { info() {} } });
   if (readyState === 'loading') { assert.strictEqual(starts, 0); listener(); }
   else assert.strictEqual(listener, undefined);
@@ -98,6 +98,6 @@ async function check(release, failedName = null) {
   checkMain('complete');
   await check(false);
   await check(true);
-  await check(false, 'routes');
+  await check(false, 'i18n');
   console.log('首页配置并发、原序脚本执行、缓存命中、发行版本和失败阻断：通过');
 })().catch(error => { console.error(error); process.exitCode = 1; });

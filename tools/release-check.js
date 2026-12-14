@@ -66,61 +66,48 @@ function runtime(release, memory = new Map(), textDocument = null) {
   return { SA: context.SA, context, memory, sample };
 }
 
-/** 旧进度只允许重打当前发行章节，不能从其他入口进入后续章。 */
+// 发行和开发共用独立挑战进度，旧存档只留给上一版。越界结算必须完整拒绝。
 function progressCheck() {
-  const dev = runtime(false);
-  assert.strictEqual(dev.SA.CAMPAIGN.length, 6, '开发内容应保留六章');
-  const chapterCount = runtime(true).SA.RELEASE_CHAPTERS;
-  assert(Number.isInteger(chapterCount) && chapterCount >= 1 && chapterCount <= dev.SA.CAMPAIGN.length);
-  if (chapterCount === dev.SA.CAMPAIGN.length) {
-    assert.strictEqual(runtime(true).SA.Camp.chapterCount(), chapterCount);
-    return { oldSaveReplay: '全章开放' };
-  }
-  dev.SA.S.d.rep = 77;
-  dev.SA.S.d.camp.ch = chapterCount + 1;
-  dev.SA.S.d.camp.st = 2;
-  dev.SA.S.d.camp.done = false;
-  dev.SA.S.d.camp.mods.push('flamer');
-  dev.SA.S.d.inv.plate = 4;
-  dev.SA.S.save();
-  const saved = copy(dev.SA.S.d);
-  const rel = runtime(true, dev.memory), { SA } = rel;
+  const legacyKey = 'steam_arena_save_v2';
+  const old = runtime(false);
+  old.SA.S.d.camp.done = true;
+  old.SA.S.d.money = 12345;
+  const legacy = JSON.stringify(old.SA.S.d);
+  const memory = new Map([[legacyKey, legacy]]);
+  const { SA } = runtime(true, memory);
   assert.strictEqual(SA.RELEASE, true);
-  assert.strictEqual(SA.CAMPAIGN.length, 6, '发行应保留完整章节数据，便于旧档兼容');
-  assert.strictEqual(SA.Camp.done(), true, '后续章旧档在发行版本应视为已通关');
-  assert.strictEqual(SA.S.d.camp.ch, saved.camp.ch, '发行不应回夹真实进度');
-  assert.strictEqual(SA.S.d.camp.st, 2);
-  assert.strictEqual(SA.S.d.camp.done, false, '发行不应改写开发版通关标志');
-  assert.strictEqual(SA.S.d.rep, saved.rep);
-  assert.strictEqual(SA.S.d.inv.plate, saved.inv.plate);
-  assert(SA.S.d.camp.mods.includes('flamer'), '旧解锁应保留');
-  const entries = SA.S.arenaEntries('camp');
-  const opened = key => Number(key.split(',')[0]) < chapterCount;
-  assert(entries.length > 0 && entries.every(e => opened(e.key) && e.replay && !e.next),
-    '旧档只能重打已开放章节');
-  const starts = [];
-  SA.Battle.start = options => starts.push(options);
-  for (const entry of entries) entry.start();
-  assert(starts.length === entries.length && starts.every(options => opened(options.storyKey) && options.replay),
-    '旧档可进入后续章或重打入口未正确标记');
-  assert.strictEqual(SA.Camp.stage(chapterCount, 0), null, '直接请求后续章关卡应被拒绝');
-  assert.strictEqual(SA.Camp.current(), null);
-  const before = copy(SA.S.d);
-  SA.Camp.win();
-  assert.deepStrictEqual(copy(SA.S.d), before, '后续章旧档不能被 win 推进');
-  SA.S.settleBattle({ mode: 'campaign', win: true, replay: false,
-    playerVehicle: SA.V.clone(SA.S.d.vehicle), enemyName: '关闭章节', prize: 99,
-    survivors: [], opts: { storyKey: `${chapterCount},0`, rewardMoney: true } });
-  assert.deepStrictEqual(copy(SA.S.d), before, '伪造后续章结算不能发奖或改进度');
-  for (const done of [true, false]) {
-    const loaded = copy(saved);
-    loaded.camp.done = done;
-    rel.memory.set('steam_arena_save_v2', JSON.stringify(loaded));
-    SA.S.load();
-    assert(SA.S.arenaEntries('camp').every(e => opened(e.key) && e.replay && !e.next),
-      `旧档 done=${done} 不应开放后续章`);
+  assert.deepStrictEqual(copy(SA.CAMPAIGN.map(ch => ch.stages.length)), [3, 7, 5]);
+  assert.strictEqual(SA.Camp.current().stageRef, '0:0');
+  assert.notStrictEqual(SA.S.d.money, 12345);
+  const first = copy(SA.S.d);
+  for (const stageKey of [undefined, '0,1', '3,0', '2,5', 'bad']) {
+    SA.S.settleBattle({ mode: 'campaign', win: true, replay: false,
+      playerVehicle: SA.V.clone(SA.S.d.vehicle), enemyName: '跳关', prize: 99,
+      survivors: [], opts: { stageKey, rewardMoney: true } });
+    assert.deepStrictEqual(copy(SA.S.d), first, '禁止跨关发奖');
   }
-  return { oldSaveReplay: entries.length };
+  const count = SA.CAMPAIGN.slice(0, SA.RELEASE_CHAPTERS).flatMap(c => c.stages).length;
+  for (let i = 0; i < count; i++) {
+    const entry = SA.S.arenaEntries('camp').find(e => e.next);
+    assert(entry && entry.number === i + 1 && entry.gift);
+    let opts;
+    SA.Battle.start = value => { opts = value; };
+    entry.start();
+    assert.strictEqual(opts.stageKey, entry.key);
+    assert.strictEqual(opts.replay, false);
+    SA.S.settleBattle({ mode: 'campaign', win: true, replay: false, opts, prize: entry.prize,
+      playerVehicle: SA.V.clone(SA.S.d.vehicle), enemyName: entry.name, survivors: [] });
+    assert.strictEqual(SA.S.invCount(entry.gift.id), entry.gift.count);
+    SA.S.load(); SA.Camp.backfill();
+  }
+  assert(SA.Camp.done() && !SA.Camp.pending());
+  const entries = SA.S.arenaEntries('camp');
+  assert.strictEqual(entries.length, count);
+  assert(entries.every(e => e.replay && !e.next));
+  assert.strictEqual(SA.Camp.stage(SA.RELEASE_CHAPTERS, 0), null);
+  assert(memory.has('steam_arena_save_v3'));
+  assert.strictEqual(memory.get(legacyKey), legacy);
+  return { challenges: count, oldSaveUntouched: true };
 }
 
 /** 发行终点停在实际开放章数，原进度与资源留给开发版使用。 */
@@ -154,17 +141,17 @@ function endingCheck() {
   assert.strictEqual(SA.Camp.current(), null);
   assert.strictEqual(SA.S.arenaEntries('camp').some(e => e.next), false);
   SA.S.save();
-  assert.strictEqual(runtime(false, new Map([['steam_arena_save_v2',
+  assert.strictEqual(runtime(false, new Map([['steam_arena_save_v3',
     JSON.stringify(copy(SA.S.d))]])).SA.Camp.done(), limit === SA.CAMPAIGN.length,
   '开发版应能正确读取发行版本存档');
   return { releaseEnd: `${C.ch},${C.st}` };
 }
 
-/** 发行移除开发 API，剧情 before/after 与文本读取仍能正常播放。 */
+/** 发行移除开发 API，保留作者文本与普通操作说明。 */
 async function surfaceCheck() {
   const memory = new Map([['steam_arena_story_dev_v1', '1']]);
   const textDocument = { version: 1, game: 'steam-arena', locale: 'zh-CN',
-    values: { 'story:before.0,0': JSON.stringify([{ text: '正式剧情' }]) },
+    values: { 'test:release': '发行文本' },
     removedElements: ['main::global::div#release-test'] };
   const { SA, sample } = runtime(true, memory, textDocument);
   assert.strictEqual(SA.dev, undefined);
@@ -196,16 +183,13 @@ async function surfaceCheck() {
   assert.strictEqual(SA.StoryDev.enabled(), false, '旧开发者开关不应激活发行编辑流程');
   SA.Text.init({ game: 'steam-arena', locale: 'zh-CN', page: 'main' });
   await SA.Text.ready;
-  assert.strictEqual(SA.Text.get('story:before.0,0'), textDocument.values['story:before.0,0']);
-  assert.strictEqual(SA.StoryData.get('before.0,0')[0].text, '正式剧情');
+  assert.strictEqual(SA.Text.get('test:release'), '发行文本');
   assert.strictEqual(sample.style.display, 'none', '静态文案中的元素显隐覆盖未生效');
-  let played = 0, marked = 0, continued = 0;
-  SA.Story.seen = () => false;
-  SA.Story.mark = () => { marked++; };
-  SA.Story.talk = (lines, options) => { assert.strictEqual(lines[0].text, '正式剧情'); played++; options.onDone(); };
-  SA.StoryDev.before({ key: '0,0', replay: false }, () => continued++);
-  SA.StoryDev.after({ key: '0,0', replay: true }, () => continued++);
-  assert.deepStrictEqual({ played, marked, continued }, { played: 1, marked: 1, continued: 2 });
+  assert.strictEqual(SA.STORY.opening.length, 0);
+  assert.strictEqual(Object.keys(SA.STORY.stage).length, 0);
+  assert(Object.values(SA.STORY.feat).every(rows => rows.length === 0), '发行包不应包含功能解锁对白');
+  assert.strictEqual(SA.Route, undefined);
+  assert.strictEqual(SA.Battle.route, undefined);
   const authored = JSON.parse(fs.readFileSync(path.join(PACKAGE, 'config', 'text.json'), 'utf8'));
   const keys = Object.keys(authored.values);
   assert(keys.length > 0 || authored.removedElements.length > 0, '发行作者内容为空');
@@ -215,7 +199,7 @@ async function surfaceCheck() {
   for (const key of keys) {
     assert.strictEqual(actual.SA.Text.get(key), authored.values[key], `作者文本未覆盖：${key}`);
   }
-  return { normalStoryPlayback: played, authoredValues: keys.length,
+  return { authoredValues: keys.length,
     authoredRemovedElements: authored.removedElements.length };
 }
 
@@ -241,7 +225,7 @@ function packageCheck() {
   assert.strictEqual(scriptPaths[0], 'js/release.js', '发行标志必须最先载入');
   const configPaths = fs.readdirSync(path.join(dir, 'config')).filter(name => name.endsWith('.json')).map(name => `config/${name}`);
   const expected = new Set(['index.html', '.gitattributes', 'release-manifest.json',
-    'js/stage-cars.js', 'js/route-worker.js', ...configPaths, ...stylePaths, ...scriptPaths]);
+    'js/stage-cars.js', ...configPaths, ...stylePaths, ...scriptPaths]);
   const found = [];
   function walk(folder) {
     for (const item of fs.readdirSync(folder, { withFileTypes: true })) {
@@ -256,9 +240,7 @@ function packageCheck() {
   assert.deepStrictEqual(found.sort(), [...expected].sort(), '发行目录含额外工具或缺少游戏文件');
   const { SA } = runtime(true);
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'release-manifest.json'), 'utf8'));
-  // 动态 Worker 同样必须来自当前源码并写进内容指纹，不能遗漏或打入旧版本。
-  assert.strictEqual(crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, 'js/route-worker.js'))).digest('hex'),
-    manifest.sourceHashes['js/route-worker.js'], '出征预热 Worker 与发行清单不一致');
+  assert(!found.some(name => /^(js\/(route[-.]|expedition-)|config\/routes\.json)/.test(name)), '发行包混入了出征文件');
   const gitAttributes = fs.readFileSync(path.join(dir, '.gitattributes'));
   assert(/(?:^|\r?\n)\* -text\r?\n$/.test(gitAttributes.toString('utf8')),
     '发行仓必须禁用 Git 文本转换');

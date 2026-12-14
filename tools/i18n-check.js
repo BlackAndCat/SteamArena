@@ -19,10 +19,10 @@ for (const [key, value] of Object.entries(chinese.messages)) {
 }
 
 function start({ href = 'https://example.test/', stored, blocked = false, documents = {} } = {}) {
-  const fixtures = Object.fromEntries(['i18n', 'lang-en', 'ui', 'text', 'modules', 'content', 'rules', 'routes', 'stage-cars'].map(name => [name, load(name)]));
+  const fixtures = Object.fromEntries(['i18n', 'lang-en', 'ui', 'text', 'modules', 'content', 'rules', 'stage-cars'].map(name => [name, load(name)]));
   Object.assign(fixtures, documents);
   const before = JSON.stringify(fixtures);
-  const saved = new Map([['steam_arena_save_v2', '{"money":1234,"wins":2}']]);
+  const saved = new Map([['steam_arena_save_v3', '{"money":1234,"wins":2}']]);
   if (stored) saved.set(manifest.storageKey, stored);
   const elements = [], events = new Map(), windowEvents = new Map(), requests = [], observers = [];
   // 选择器使用真实父子结构；保留节点属性、焦点与事件，以验证点击不会误切下一语言。
@@ -120,7 +120,7 @@ async function check() {
   menu.children[0].click();
   assert.equal(new URL(choosing.context.location.destination).searchParams.get('lang'), 'zh-CN');
   assert.equal(choosing.saved.get(manifest.storageKey), 'zh-CN');
-  assert.equal(choosing.saved.get('steam_arena_save_v2'), '{"money":1234,"wins":2}');
+  assert.equal(choosing.saved.get('steam_arena_save_v3'), '{"money":1234,"wins":2}');
   trigger.click();
   choosing.context.SA.current = 'battle';
   choosing.observers[0].callback();
@@ -130,10 +130,15 @@ async function check() {
   assert.equal(SA.Config.get('text').locale, 'en');
   assert.equal(SA.Config.get('ui'), SA.Config.get('ui'), '重复读取应保持语言视图的引用');
   assert.equal(SA.I18n.translate('开始游戏'), 'Start Game');
-  assert.equal(SA.I18n.translate('继续存档 · Prologue'), 'Continue save · Prologue');
+  // 每一关的名称和战斗特点都要走英文配置，赠品编号沿用中文主数据。
+  const challenges = SA.Config.get('content').CAMPAIGN.flatMap(group => group.stages.map(stage => stage.challenge));
+  assert.equal(challenges.length, 15);
+  for (const boss of challenges) {
+    assert.ok(boss.name && boss.blurb && !/[㐀-鿿]/u.test(boss.name + boss.blurb), '缺少英文挑战资料：' + boss.number);
+  }
   assert.equal(SA.I18n.translate('玩家起的名字'), '玩家起的名字', '整句词典不能误改玩家自定义名称');
   assert.equal(JSON.stringify(en.fixtures), en.before, '中文配置不应被原地修改');
-  for (const name of ['modules', 'content', 'rules', 'routes', 'stage-cars']) {
+  for (const name of ['modules', 'content', 'rules', 'stage-cars']) {
     const original = en.fixtures[name], translated = SA.Config.get(name);
     for (const [pointer, value] of Object.entries(english.configs[name])) {
       const leaf = pointer.slice(1).split('/').map(key => key.replace(/~1/g, '/').replace(/~0/g, '~'))
@@ -174,9 +179,9 @@ async function check() {
   en.context.confirm = () => false;
   assert.equal(SA.I18n.toggle(), false, '取消放弃草稿时保留当前语言');
   SA.Text.hasPending = () => false;
-  const gameSave = en.saved.get('steam_arena_save_v2');
+  const gameSave = en.saved.get('steam_arena_save_v3');
   assert.equal(SA.I18n.toggle(), true);
-  assert.equal(en.saved.get('steam_arena_save_v2'), gameSave);
+  assert.equal(en.saved.get('steam_arena_save_v3'), gameSave);
   assert.equal(en.saved.get(manifest.storageKey), 'zh-CN');
   const destination = new URL(en.context.location.destination);
   assert.equal(destination.searchParams.get('lang'), 'zh-CN');
@@ -187,12 +192,12 @@ async function check() {
   assert.equal(new URL(privateMode.context.location.destination).searchParams.get('lang'), 'en');
 
   const text = structuredClone(SA.Config.get('text'));
-  text.values['story:opening'] = '[{"text":"An English edit"}]';
+  text.values['challenge:tip'] = 'An English edit';
   await SA.I18n.saveDocuments(text, SA.Config.get('ui'));
   assert.equal(en.requests.length, 1);
   assert.equal(en.requests[0].url, '/__config/save');
   assert.equal(en.requests[0].body.name, 'lang-en', '英文保存必须隔离中文文件');
-  assert.equal(en.requests[0].body.data.text.values['story:opening'], text.values['story:opening']);
+  assert.equal(en.requests[0].body.data.text.values['challenge:tip'], text.values['challenge:tip']);
   assert.equal(en.requests[0].body.data.configs.modules['/MODULES/cockpit/name'], english.configs.modules['/MODULES/cockpit/name']);
   assert.equal(JSON.stringify(en.fixtures), en.before, '保存也不能改动中文源对象');
 
@@ -206,7 +211,7 @@ async function check() {
   assert.equal(JSON.parse(SA.HUMAN_BATTLES.exportJson()).records[0].feedback, chinese.messages.battle_21c3183d825b);
   assert.equal(SA.HUMAN_BATTLES.feedback(recordId, 'illegal'), false);
 
-  // 执行真实文本管理器，证明同时编辑 UI 与剧情后只写英文包，失败后草稿仍可重试。
+  // 执行真实文本管理器，证明同时编辑 UI 与挑战提示后只写英文包，失败后草稿仍可重试。
   // 此处不启动 DOM 作者工具，沿用既有文本回归脚本的无界面初始化方式。
   function startText(host) {
     Object.assign(host.context.document, { body: null, head: null, readyState: 'loading' });
@@ -219,7 +224,7 @@ async function check() {
   const textApi = editing.context.SA.Text;
   textApi.register('missing.title', '开始游戏');
   assert.equal(textApi.get('missing.title'), 'Start Game');
-  textApi.set('story:opening', '[{"text":"Saved English story"}]');
+  textApi.set('challenge:tip', 'Saved challenge tip');
   textApi.set('ui:camp_reward_item', 'Edited reward: {{0}} ×{{1}}');
   assert.equal(textApi.hasPending(), true);
   assert.equal((await textApi.save()).ok, true);
@@ -231,7 +236,7 @@ async function check() {
   assert.equal(JSON.stringify(editing.fixtures), editing.before);
   const refreshed = start({ href: 'https://example.test/?lang=en', documents: { 'lang-en': written.data } });
   await startText(refreshed);
-  assert.equal(refreshed.context.SA.Text.get('story:opening'), '[{"text":"Saved English story"}]');
+  assert.equal(refreshed.context.SA.Text.get('challenge:tip'), 'Saved challenge tip');
   assert.equal(refreshed.context.SA.Config.text('camp_reward_item', 'Gear', 2), 'Edited reward: Gear ×2');
   const healthyFetch = editing.context.fetch;
   editing.context.fetch = async () => ({ ok: false, status: 500, json: async () => ({ error: '模拟写入失败' }) });
