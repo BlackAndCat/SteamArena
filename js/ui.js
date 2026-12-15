@@ -81,7 +81,8 @@ SA.UI = (() => {
       h('div', { class: 'dialog-actions' }, btns)));
     m.hidden = false;
     modalOnClose = onDismiss;
-    setTimeout(() => btns[0].focus(), 0);
+    // 结算的重试键可能排在车间之后。仅按明确指定的操作移交焦点，购买等确认窗保持原顺序。
+    setTimeout(() => (btns[actions.findIndex(a => a.focus)] || btns[0]).focus(), 0);
   }
 
   // 付钱：钱够就（按需确认后）直接扣款；不够就问要不要向银行贷款补齐差额
@@ -193,7 +194,9 @@ SA.UI = (() => {
     return h('div', { class: 'px-stats' },
       now.map((g, i) => {
         const d2 = nxt ? nxt[i].pct - g.pct : 0;
-        const el = UI.meter({ ...g, pct: Math.min(1, g.pct), delta: Math.abs(d2) > 0.004 ? d2 : 0 }, { w: 50, lim: lim[g.k] });
+        // 轻微降速和能持续一段时间的热量预警用琥珀色，避免首件刚装好就与禁止出战混淆。
+        const caution = g.bad && s.canDeploy && ((g.k === 'power' && s.power >= 0.9) || (g.k === 'heat' && s.overheat >= 20));
+        const el = UI.meter({ ...g, caution, pct: Math.min(1, g.pct), delta: Math.abs(d2) > 0.004 ? d2 : 0 }, { w: 50, lim: lim[g.k] });
         if (el.dataset) el.dataset.stat = g.k;   // 车间教程按这个指着讲（js/tutorial.js）
         return UI.tip(el, () => [h('div', { class: 'tp-nm' }, g.name, ' ', h('span', { class: 'tp-val' }, g.val)),
           h('div', { class: 'tp-ks' }, g.note.split(' · ').map(t => h('div', {}, t)))]);
@@ -274,25 +277,42 @@ SA.UI = (() => {
     return parts.join(' · ');
   }
 
-  function vehiclePreview(v, scale = 4) {
+  function vehiclePreview(v, scale = 4, report = null) {
     const cv = h('canvas', { class: 'px' });
     // 裁到载具包围盒，让车在预览里尽量大
     const C = SA.K.CELL;
     let c0 = SA.K.COLS, c1 = -1, r0 = SA.K.ROWS;
     SA.V.each(v, (cell, r, c) => { c0 = Math.min(c0, c); c1 = Math.max(c1, c + SA.fp(cell.id).w - 1); r0 = Math.min(r0, r); });
     if (c1 < 0) { c0 = 0; c1 = SA.K.COLS - 1; r0 = 0; }
-    r0 = Math.min(r0, SA.K.ROWS - 6);   // 至少露出 3 层大格
+    if (!report) r0 = Math.min(r0, SA.K.ROWS - 6);   // 普通预览至少露出 3 层大格
     const sx = SA.SPR.PADX + c0 * C - 16, sy = Math.max(0, r0 * C - 12);
     const W = (c1 - c0 + 1) * C + 16 + 20, H = SA.K.ROWS * C - sy + 12;
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     const draw = (t) => {
-      g.fillStyle = P.bg[2];
-      g.fillRect(0, 0, W, H);
-      g.fillStyle = P.bg[3]; g.fillRect(0, H - 12, W, 12);
-      g.fillStyle = P.bg[4]; g.fillRect(0, H - 12, W, 1);
+      // 战损对照共用图纸底色，车身单独透明绘制，方便对照同一格的前后状态。
+      if (report) g.clearRect(0, 0, W, H);
+      else {
+        g.fillStyle = P.bg[2];
+        g.fillRect(0, 0, W, H);
+        g.fillStyle = P.bg[3]; g.fillRect(0, H - 12, W, 12);
+        g.fillStyle = P.bg[4]; g.fillRect(0, H - 12, W, 1);
+      }
       const st = SA.V.stats(v);
       g.drawImage(SA.SPR.renderVehicle(v, { key: 'preview', t, heat: 0.3, water: 1, showWrecks: true, showBlocked: true, blocked: st.blocked }), -sx, -sy);
+      // 画在已复制的预览上，不能把标记留在公用车身缓存里。红叉标报废位置，黄线只标重伤。
+      if (report === 'damage') SA.V.each(v, (cell, r, c) => {
+        if (cell.hp > SA.V.maxHp(cell) / 2) return;
+        const f = SA.fp(cell.id), x = SA.SPR.PADX + c * C - sx, y = r * C - sy;
+        const w = f.w * C, h = f.h * C;
+        if (cell.hp > 0) { g.fillStyle = P.brass[3]; g.fillRect(x + 2, y + h - 4, w - 4, 3); return; }
+        g.fillStyle = '#b336244d'; g.fillRect(x, y, w, h);
+        const cx = x + w / 2, cy = y + h / 2, a = Math.min(12, Math.min(w, h) / 3);
+        g.beginPath(); g.moveTo(cx - a, cy - a); g.lineTo(cx + a, cy + a);
+        g.moveTo(cx + a, cy - a); g.lineTo(cx - a, cy + a);
+        g.lineWidth = 6; g.strokeStyle = P.black; g.stroke();
+        g.lineWidth = 3; g.strokeStyle = '#ff8251'; g.stroke();
+      });
     };
     draw(0);
     cv.style.maxWidth = `${W * scale}px`;
@@ -326,6 +346,28 @@ SA.UI = (() => {
     if (SA.current === 'garage' && SA.Editor) SA.Editor.refresh();
   }
 
+  // 实物图鉴用实际入库的造型和材质。去掉缩略图为长炮管预留的空边，短小件也能在图纸上居中。
+  function rewardPicture(item) {
+    const src = SA.SPR.moduleCanvas(item.id, 1, item.mt, SA.uniqueByKey(item.key)?.look);
+    const w = src.width, hgt = src.height, pixels = src.getContext('2d').getImageData(0, 0, w, hgt).data;
+    let l = w, r = 0, t = hgt, b = 0;
+    for (let y = 0; y < hgt; y++) for (let x = 0; x < w; x++) if (pixels[(w * y + x) * 4 + 3]) {
+      l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
+    }
+    const cv = h('canvas', { class: 'px', width: r - l + 1, height: b - t + 1 });
+    cv.getContext('2d').drawImage(src, -l, -t);
+    return cv;
+  }
+
+  // 只有真入库的部件才铺在蓝图上。败平局并排展示本场受损位置和带回车间的状态，不把战斗伤害写回存档。
+  function resultArt(received, res, v) {
+    if (received?.length) return h('div', { class: 'result-plan result-gifts' }, received.map(item =>
+      h('div', { class: item.salvage ? 'result-loot' : '' }, rewardPicture(item), item.count === 2 ? rewardPicture(item) : null)));
+    if (res.win || !res.playerVehicle || !(res.taken > 0)) return null;
+    return h('div', { class: 'result-plan result-repair' },
+      vehiclePreview(res.playerVehicle, 1, 'damage'), h('i'), vehiclePreview(v, 1, 'saved'));
+  }
+
   // ---------- 战后结算 ----------
   function afterBattle(res) {
     // 出征（卷轴路线）不走竞技场结算：交给清点黑板（js/expedition-ui.js），入档由 SA.Route.settle 做
@@ -336,6 +378,8 @@ SA.UI = (() => {
     const challengeActions = finish => {
       if (!challenge) return [];
       const retry = !res.win || res.replay;
+      // 实物在结算时已经登记待查看。首胜后突出改车入口，仍由玩家自己选择去向和安装位置。
+      const rewards = !retry && received?.length ? received : null;
       const back = !retry && res.mode === 'side' && !SA.S.arenaEntries('side').some(e => e.next);
       const mode = !back && res.mode === 'side' ? 'side' : 'camp';
       const label = retry ? 'ui_challenge_retry' : back ? 'ui_challenge_main' : SA.Camp.done() && mode === 'camp' ? 'ui_challenge_replay' : 'ui_challenge_next';
@@ -345,8 +389,8 @@ SA.UI = (() => {
         SA.Arena.select(key);
       };
       return [
-        SA.Camp.has('garage') ? { label: SA.Config.text('arena_back_garage'), onClick: () => finish(() => SA.nav('garage')) } : null,
-        { label: SA.Config.text(label), primary: true, onClick: () => finish(preview) },
+        SA.Camp.has('garage') ? { label: SA.Config.text('arena_back_garage'), primary: !!rewards, onClick: () => finish(() => SA.nav('garage')) } : null,
+        { label: SA.Config.text(label), primary: !rewards, focus: !rewards, onClick: () => finish(preview) },
       ].filter(Boolean);
     };
     // 过关提示（SA.Story）：记下打的是哪一场、结算前开放了哪些功能，结算弹窗之后由亲戚补一句
@@ -355,9 +399,9 @@ SA.UI = (() => {
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
-    const { lines, pre: pending, money0, repairFree } = SA.S.settleBattle(res);
+    const { lines, pre: pending, money0, repairFree, received } = SA.S.settleBattle(res);
     const pre = pending.map(p => p.kind === 'salvage'
-      ? (next) => SA.Camp.salvageDialog(p.survivors, next)
+      ? (next) => SA.Camp.salvageDialog(p.survivors, next, received)
       : (next) => SA.Camp.unlockDialog(p.unlock, next));
     // K7 重打沿用战役 / 支线的战斗入口，但完全按友谊赛处理：不写战损，不推进进度，不发钱、声望或缴获。
     if (res.replay) {
@@ -373,6 +417,8 @@ SA.UI = (() => {
     SA.nav('arena', null, true);
     // 受损就直接给出修理入口，不让玩家自己找
     const summary = () => {
+      // 手选缴获确认后才知道完整清单。先修车、关闭结算窗也保留下一次车间的高亮。
+      if (challenge && res.win && received?.length) SA.Editor?.noteRewards(received);
       const hurt = [];
       SA.V.each(d.vehicle, (cell) => { if (cell.hp < SA.V.maxHp(cell)) hurt.push(cell); });
       // 旧胜利免修仍由按钮完成；全结果免修已在规则结算时自动写入存档。
@@ -394,6 +440,8 @@ SA.UI = (() => {
           gain > 0 || freeRepair ? h('div', { class: `rp-net ${net < 0 ? 'bad' : ''}` },
             SA.Config.text("ui_a491f0181535", `${money(gain)}`, `${freeRepair ? SA.Config.text("ui_649a0fc7237e") : money(cost)}`), h('b', {}, `${net < 0 ? SA.Config.text("ui_1ccb728430fa") : SA.Config.text("ui_75fb0e9d94fa")} ${money(Math.abs(net))}`)) : null) : null,
         feedbackRow(res.humanId),
+        // 页面配置以原有子节点序号为准，图纸放在最后，避免改变作者在各语言中指定的显示范围。
+        challenge ? resultArt(received, res, d.vehicle) : null,
       ], [
         !repairFree && hurt.length ? { label: freeRepair ? SA.Config.text("ui_cf2f1a6510a9") : SA.Config.text("arena_218d949df8a3", `${money(cost)}`), primary: true, onClick: () => freeRepair ? (fixAll(), after()) : pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, onPaid: () => { fixAll(); after(); } }) } : null,
         !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text("ui_b9b89cadaed4"), onClick: () => { SA.nav('garage'); story(() => {}); } } : null,

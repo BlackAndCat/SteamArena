@@ -77,7 +77,7 @@ function workshopRuntime() {
       handlers.get(type).push(fn);
     };
     target.dispatch = (type, props = {}) => {
-      const e = { button: 0, pointerId: 1, clientX: 0, clientY: 0, deltaY: 0,
+      const e = { type, button: 0, pointerId: 1, clientX: 0, clientY: 0, deltaY: 0,
         ...props, currentTarget: target, target: props.target || target, defaultPrevented: false,
         preventDefault() { this.defaultPrevented = true; } };
       for (const fn of handlers.get(type) || []) fn(e);
@@ -87,7 +87,7 @@ function workshopRuntime() {
   listen(doc);
   doc.documentElement.style.setProperty = () => {};
   const query = doc.querySelector;
-  doc.querySelector = selector => selector === '#modal' ? { hidden: true } : query(selector);
+  doc.querySelector = selector => selector === '#modal' ? { hidden: true } : selector === '#assembly-screen > #screen' ? null : query(selector);
   doc.createElement = tag => {
     const el = create(tag); elements.push(el); listen(el);
     el.setAttribute = (key, value) => { el[key] = value; };
@@ -140,7 +140,75 @@ function workshopRuntime() {
     return backdrop.matrix;
   };
   const flushTimers = () => { const pending = timers.splice(0); for (const fn of pending) fn(); };
-  return { SA, doc, cv, elements, tick, flushTimers };
+  return { SA, doc, cv, elements, tick, flushTimers, frames, context };
+}
+
+/** 使用正式拉杆的监听器和动画队列，确认只有握杆的指针松手才会执行命令。 */
+function arenaLever() {
+  const { SA, elements, frames, context } = workshopRuntime();
+  let starts = 0;
+  const make = both => {
+    const begin = elements.length;
+    const box = SA.PX.ui.throttle({ left: both ? { go: () => assert.fail('误触左端') } : null, right: { go: () => starts++ } });
+    const lv = elements.slice(begin).find(el => el.style.cssText?.includes('cursor:grab'));
+    lv.isConnected = true;
+    lv.getBoundingClientRect = () => ({ width: 100 }); lv.offsetWidth = 100;
+    // 每个用例只推进拉杆的动画，车间循环在独立用例验证。
+    frames.clear();
+    const finish = () => { for (const fn of [...frames.values()]) fn(context.performance.now() + 300); frames.clear(); };
+    return { box, lv, finish };
+  };
+  const { box, lv, finish } = make(false);
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    lv.dispatch('pointerdown'); lv.dispatch('pointermove', { clientX: 60 });
+    lv.dispatch(type); lv.dispatch('pointerup', { clientX: 60 }); finish();
+    assert.strictEqual(starts, 0, type + ' 不应在端点触发出战');
+  }
+  lv.dispatch('pointerdown'); lv.dispatch('pointermove', { clientX: 60, pointerId: 2 });
+  lv.dispatch('pointerup', { clientX: 60, pointerId: 2 }); lv.dispatch('pointercancel'); finish();
+  assert.strictEqual(starts, 0, '另一个手指接管拉杆');
+  lv.dispatch('pointerdown'); lv.dispatch('pointerup'); finish();
+  assert.strictEqual(starts, 1, '单向拉杆轻点应出战一次');
+  box.pull('r'); lv.dispatch('pointerdown'); lv.dispatch('pointerup'); finish();
+  assert.strictEqual(starts, 2, '抢按取消了已确认的自动扳动');
+  const two = make(true);
+  two.lv.dispatch('pointerdown'); two.lv.dispatch('pointerup'); two.finish();
+  assert.strictEqual(starts, 2, '双向拉杆轻点不应代选方向');
+  return true;
+}
+
+/** 键盘安装走真实库存行与车间按键，取消和按住回车都不能扣件或自动补购。 */
+function workshopKeys() {
+  const { SA, doc, cv, elements } = workshopRuntime();
+  const money = SA.S.d.money;
+  const row = () => elements.filter(el => el['data-page-key'] === 'inventory:plate').at(-1);
+  let restored = false;
+  // 重建清单后按身份找回新按钮，不能把焦点交给已经移除的旧行。
+  elements.find(el => el.className === 'panel-list').querySelector = selector => {
+    assert.strictEqual(selector, '[data-page-key="inventory:plate"]');
+    const current = row();
+    current.focus = () => { restored = true; };
+    return current;
+  };
+  const press = (key, repeat = false) => doc.dispatch('keydown', { key, repeat, target: cv });
+  SA.S.addInv('plate', 2, 1); SA.Editor.refresh();
+  let focused = false;
+  cv.focus = () => { focused = true; };
+  row().dispatch('click', { detail: 0 });
+  assert(focused, '键盘选件没有进入蓝图');
+  press('ArrowRight'); press('Escape');
+  assert(restored, '取消后未将焦点还给库存行');
+  assert.strictEqual(SA.S.invCount('plate'), 2, '取消时消耗库存');
+  row().dispatch('click', { detail: 0 });
+  press('ArrowRight'); press('Enter', true);
+  assert.strictEqual(SA.S.invCount('plate'), 2, '按住回车导致误装');
+  press('Enter'); press('Enter', true);
+  assert.strictEqual(SA.S.invCount('plate'), 1, '首次落件没有准确扣除一件');
+  press('ArrowLeft'); press('Enter'); press('Enter');
+  assert.strictEqual(SA.S.invCount('plate'), 0, '连放后库存不符');
+  assert.strictEqual(SA.S.d.money, money, '库存用完后自动购买');
+  assert(SA.V.stats(SA.S.d.vehicle).canDeploy, '推荐位装完甲片后不能出战');
+  return true;
 }
 
 /** 通过画布已绘制的矩阵定位实际模块，验证拖拽分流、锚点和规则状态。 */
@@ -373,7 +441,7 @@ function guideFrames() {
   assert.strictEqual(check, null, '离开出战页后仍在轮询提示');
   return true;
 }
-function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), bipeds: bipeds(), editor: editor(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
+function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }

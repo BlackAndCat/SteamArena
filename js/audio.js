@@ -1,6 +1,6 @@
 // 音效引擎（docs/feel-audio-plan.md §3；2026-10-06 用户定：只做音效、音乐继续搁置、用 CC0 录音素材）。
-// 声音文件在 audio/（22.05 kHz 单声道 16 位 WAV，所有浏览器都能放），来源和授权见 audio/LICENSES.md；
-// 处理（切静音、统一峰值、重采样）在 tools/current.html 的试听台里做。
+// 声音文件在 audio/（22.05 或 32 kHz 单声道 16 位 WAV），来源和授权见 audio/LICENSES.md。
+// 新的机械动作和撞击由 tools/arena-foley.py 离线剪辑、混合，不在战斗时合成。
 // 用法：SA.Audio.play('crush.wood', { x: 0～1 屏幕横向位置, vol, pitch })；第一次点击 / 按键之后才会出声（浏览器规定）。
 // 音量设置存在单独的 localStorage 键 sa-audio，不碰存档。
 window.SA = window.SA || {};
@@ -24,7 +24,7 @@ SA.Audio = (() => {
     'cannon.fire': { n: 4, vol: 0.9, pitch: 0.05, limit: 3 },     // 中、大口径炮（第二批：混好的游戏炮声）
     'cannon.small': { n: 2, vol: 0.8, pitch: 0.06, limit: 3 },   // 小炮、小臼炮、鱼叉、步哨炮车
     'cannon.hit': { n: 3, vol: 0.8, pitch: 0.05, limit: 3 },      // 炮弹落地
-    'gun.shot': { n: 4, vol: 0.5, pitch: 0.06, limit: 5 },        // 机枪单发（从连发里切出来的）
+    'gun.shot': { n: 4, vol: 0.35, pitch: 0.06, limit: 5 },       // 连发短声带机件回弹，给双车交火留余量
     'gun.heavy': { n: 3, vol: 0.6, pitch: 0.05, limit: 4 },       // 重机枪单发
     'engine.idle': { n: 1, vol: 0.2, pitch: 0, limit: 2 },        // 发动机怠速（循环）：退到背景里，压低、过低通
     'engine.run': { n: 1, vol: 0.3, pitch: 0, limit: 2 },         // 蒸汽机行驶喷吐（循环，速度跟车速）
@@ -34,9 +34,17 @@ SA.Audio = (() => {
     'hit.thud': { n: 4, vol: 0.7, pitch: 0.08, limit: 5 },        // 中弹的闷响层
     'hit.ping': { n: 2, vol: 0.45, pitch: 0.15, limit: 4 },       // 中弹的金属「嘣」层（很短）
     'hit.shell': { n: 3, vol: 0.85, pitch: 0.06, limit: 3 },      // 炮弹打在车上
-    'hit.ricochet': { n: 3, vol: 1, pitch: 0.1, limit: 3 },     // 跳弹
+    'hit.ricochet': { n: 3, vol: 0.72, pitch: 0.1, limit: 3 },    // 跳弹
     'steam.hiss': { n: 3, vol: 0.6, pitch: 0.08, limit: 2 },
     'chain': { n: 2, vol: 0.6, pitch: 0.08, limit: 2 },
+    // 车库实录分层成品，详见 audio/LICENSES.md。机械动作不随战场环境被压低。
+    'mechanism.feed': { n: 2, vol: 0.27, pitch: 0.035, limit: 1 },
+    'mechanism.lock': { n: 2, vol: 0.48, pitch: 0.03, limit: 1 },
+    'cannon.light': { n: 2, vol: 0.79, pitch: 0.045, limit: 3 },
+    'cannon.heavy': { n: 2, vol: 0.97, pitch: 0.025, limit: 2 },
+    'impact.punch': { n: 2, vol: 0.78, pitch: 0.06, limit: 3 },
+    'impact.tear': { n: 2, vol: 0.82, pitch: 0.045, limit: 2 },
+    'impact.fall': { n: 2, vol: 0.48, pitch: 0.09, limit: 3 },
     'ui.click': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.switch': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.confirm': { n: 1, vol: 0.55, pitch: 0, limit: 1, bus: 'ui' },
@@ -48,6 +56,8 @@ SA.Audio = (() => {
   const set = { master: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
   let ctx = null, out = null, buses = null;
+  let ambientFilter = null, fieldFilter = null, duckUntil = 0, duckDepth = 0;
+  const voices = new Map();
   const buffers = new Map(), loading = new Map(), live = new Map(), lastVar = new Map(), recent = new Map(), loops = new Map();
 
   function ensure() {
@@ -55,22 +65,73 @@ SA.Audio = (() => {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
-    const comp = ctx.createDynamicsCompressor();   // 总线限幅：很多声音叠在一起也不爆
+    const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
-    out = ctx.createGain(); out.connect(comp); comp.connect(ctx.destination);
+    // 压缩器在起音瞬间仍可能越过满幅。给多炮同时响和重采样后的峰值留约 3.6 dB 余量。
+    const trim = ctx.createGain(); trim.gain.value = 0.66;
+    out = ctx.createGain(); out.connect(comp); comp.connect(trim); trim.connect(ctx.destination);
     buses = { sfx: ctx.createGain(), ui: ctx.createGain() };
     for (const b of Object.values(buses)) b.connect(out);
+    // 持续底噪与轻微的重复声仍受音效音量控制，但能单独留出重击后的空间。界面、装填不进这条总线。
+    buses.ambient = ctx.createGain();
+    ambientFilter = ctx.createBiquadFilter();
+    ambientFilter.type = 'lowpass'; ambientFilter.frequency.value = 18000; ambientFilter.Q.value = 0.54;
+    buses.ambient.connect(ambientFilter); ambientFilter.connect(buses.sfx);
+    // 战场主声保留起音，随后连同炮声自己的长尾一起变闷。装填和危险提示独立于战场。
+    buses.field = ctx.createGain();
+    fieldFilter = ctx.createBiquadFilter();
+    fieldFilter.type = 'lowpass'; fieldFilter.frequency.value = 18000; fieldFilter.Q.value = 0.54;
+    buses.field.connect(fieldFilter); fieldFilter.connect(buses.sfx);
     apply();
     return ctx;
   }
+  // 部分嵌入式 WebKit 只有原生媒体播放。没有压缩器时保留更多混音余量。
+  function clipVolume(info) {
+    const bus = BANK[info.name].bus === 'ui' ? set.ui : set.sfx;
+    return set.mute ? 0 : Math.max(0, Math.min(1, info.vol * set.master * bus * 0.42));
+  }
   function apply() {
-    if (!ctx) return;
+    if (!ctx) {
+      for (const [clip, info] of voices) clip.volume = clipVolume(info);
+      return;
+    }
     out.gain.value = set.mute ? 0 : set.master;
     buses.sfx.gain.value = set.sfx; buses.ui.gain.value = set.ui;
   }
   function settings(patch) {
-    if (patch) { Object.assign(set, patch); try { localStorage.setItem(KEY, JSON.stringify(set)); } catch (e) { /* 存不了就只在本次生效 */ } apply(); }
+    if (patch) {
+      Object.assign(set, patch);
+      try { localStorage.setItem(KEY, JSON.stringify(set)); } catch (e) { /* 存不了就只在本次生效 */ }
+      apply();
+      if (patch.mute) stopEffects();
+    }
     return { ...set };
+  }
+
+  // 使用音频时钟安排短暂退让与平滑恢复。密集爆炸只更新同一条包络，不排队叠加静音。
+  function duck(depth = 0) {
+    if (!ctx || !ambientFilter) return;
+    const now = ctx.currentTime;
+    if (depth && now < duckUntil && depth <= duckDepth) return;
+    duckDepth = depth;
+    duckUntil = now + (depth ? 0.05 + 0.12 * depth : 0);
+    function ramp(param, low, home, tail = false) {
+      // 明确钉住此刻的值，再开始新包络。连续重击会打断指数恢复，不能从上一次起点补算斜坡。
+      const v = param.value;
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(v, now);
+      // 先放过撞击头部，避免强击被自己的包络吞掉。尾段只调一次，连锁爆炸不叠乘。
+      if (tail && depth) param.linearRampToValueAtTime(home, now + 0.054);
+      param.linearRampToValueAtTime(low, now + (depth ? (tail ? 0.096 : 0.014) : 0.06));
+      if (depth) param.setTargetAtTime(home, duckUntil + (tail ? 0.065 : 0), 0.06 + depth * 0.105);
+    }
+    ramp(buses.ambient.gain, 1 - depth, 1);
+    ramp(ambientFilter.frequency, 560 + 17440 * (1 - depth) ** 2, 18000);
+    if (!depth || depth >= 0.78) {
+      const k = Math.max(0, (depth - 0.7) / 0.3);
+      ramp(buses.field.gain, 1 - k * 0.76, 1, true);
+      ramp(fieldFilter.frequency, depth ? 3900 - k * 3200 : 18000, 18000, true);
+    }
   }
   // 浏览器要求用户先点一下或按一下键才能出声：挂一次就够
   function unlock() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); }
@@ -81,15 +142,23 @@ SA.Audio = (() => {
     if (buffers.has(key)) return Promise.resolve(buffers.get(key));
     if (loading.has(key)) return loading.get(key);
     const c = ensure();
-    if (!c) return Promise.resolve(null);
-    const p = fetch(base + file(name, i)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-      .then(ab => new Promise((res, rej) => c.decodeAudioData(ab, res, rej)))
-      .then(buf => { buffers.set(key, buf); return buf; })
+    if (!c && !window.Audio) return Promise.resolve(null);
+    const url = base + file(name, i);
+    // 原生媒体直接预载同一份 WAV。Windows WebKit 能播 HTTP 地址，但不接受这些录音的 blob 地址。
+    const ready = c ? fetch(url).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+      .then(ab => new Promise((res, rej) => c.decodeAudioData(ab, res, rej))) : new Promise((res, rej) => {
+        const clip = new Audio();
+        clip.onloadeddata = () => res(clip);
+        clip.onerror = rej;
+        clip.preload = 'auto';
+        clip.src = url;
+      });
+    const p = ready.then(buf => { buffers.set(key, buf); return buf; })
       .catch(() => null).finally(() => loading.delete(key));
     loading.set(key, p);
     return p;
   }
-  // 预载：名字列表（不传 = 全部）。没加载完时 play 会先发起加载、这一声跳过
+  // 预载：名字列表（不传 = 全部）。同名变体有先后，播放时优先使用已经解码的录音。
   function load(names = Object.keys(BANK)) {
     return Promise.all(names.flatMap(n => BANK[n] ? Array.from({ length: BANK[n].n }, (_, i) => fetchBuf(n, i)) : []));
   }
@@ -99,29 +168,67 @@ SA.Audio = (() => {
     const b = BANK[name];
     if (!b || set.mute) return null;
     const c = ensure();
-    if (!c || c.state !== 'running') return null;
-    const now = c.currentTime;
+    if (c ? c.state !== 'running' : !window.Audio) return null;
+    const now = c ? c.currentTime : performance.now() / 1000;
     // 30ms 内同名的声音并成一个更响的，不一下下叠
     const r = recent.get(name);
-    if (r && now - r.t < 0.03) { r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max); return null; }
+    if (r && now - r.t < 0.03) {
+      if (r.g) r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max);
+      return null;
+    }
     const n = live.get(name) || 0;
     if (n >= (b.limit || 4)) return null;
     let v = o.v != null ? o.v : Math.floor(Math.random() * b.n);
     if (o.v == null && b.n > 1 && v === lastVar.get(name)) v = (v + 1) % b.n;   // 不连着放同一个变体
+    let buf = buffers.get(`${name}#${v}`);
+    if (!buf) {
+      fetchBuf(name, v);
+      // 暂缺随机变体时找同组可用录音。明确指定的音色保持不变，迟到的加载也不补播。
+      if (o.v == null) for (let i = 0; i < b.n; i++) {
+        buf = buffers.get(`${name}#${i}`);
+        if (buf) { v = i; break; }
+      }
+      if (!buf) return null;
+    }
+    if (!c && voices.has(buf)) return null;
     lastVar.set(name, v);
-    const buf = buffers.get(`${name}#${v}`);
-    if (!buf) { fetchBuf(name, v); return null; }
+    // 同时最多保留 18 条一次声。重击、装填与界面确认可换掉低优先级声，循环单独管理。
+    const priority = b.bus === 'ui' ? 3 : o.priority ?? 1;
+    if (voices.size >= (c ? 18 : 6)) {
+      let victim = null, lowest = priority;
+      for (const [old, info] of voices) if (info.priority < lowest) { lowest = info.priority; victim = old; }
+      if (!victim) return null;
+      if (c) {
+        voices.get(victim).g.gain.setTargetAtTime(0, now, 0.004);
+        victim.stop(now + 0.02); voices.delete(victim);
+      } else stopClip(victim);
+    }
+    const vol = b.vol * (o.vol == null ? 1 : o.vol);
+    // 无 Web Audio 时只播预载完成的一次声。每份录音复用一个元素，不做循环、声像或动态滤波。
+    if (!c) {
+      const info = { name, priority, vol };
+      buf.volume = clipVolume(info);
+      if (buf.currentTime > 0) buf.currentTime = 0;
+      voices.set(buf, info);
+      live.set(name, (live.get(name) || 0) + 1);
+      recent.set(name, { t: now });
+      buf.onended = () => stopClip(buf);
+      buf.play()?.catch(() => { if (voices.get(buf) === info) stopClip(buf); });
+      return buf;
+    }
     const src = c.createBufferSource(); src.buffer = buf;
     src.playbackRate.value = (o.pitch || 1) * (1 + (Math.random() * 2 - 1) * (b.pitch || 0));
-    const g = c.createGain(); const vol = b.vol * (o.vol == null ? 1 : o.vol); g.gain.value = vol;
+    const g = c.createGain(); g.gain.value = vol;
     let node = src;
     // o.lp：低通（Hz），滤掉刺耳的高频（履带、脚步用）
     if (o.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; f.Q.value = 0.5; node.connect(f); node = f; }
     node.connect(g); node = g;
     if (o.x != null && c.createStereoPanner) { const pan = c.createStereoPanner(); pan.pan.value = Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)); node.connect(pan); node = pan; }
-    node.connect(buses[b.bus || 'sfx']);
+    const cue = name.startsWith('mechanism.') || name === 'steam.hiss';
+    node.connect(buses[b.bus || (o.ambient ? 'ambient' : cue ? 'sfx' : 'field')]);
     live.set(name, n + 1);
-    src.onended = () => live.set(name, Math.max(0, (live.get(name) || 1) - 1));
+    voices.set(src, { g, priority, name });
+    src.onended = () => { voices.delete(src); live.set(name, Math.max(0, (live.get(name) || 1) - 1)); };
     src.start();
     recent.set(name, { t: now, g, max: Math.min(1.6, vol * 1.8) });
     return src;
@@ -134,13 +241,13 @@ SA.Audio = (() => {
     const buf = buffers.get(`${name}#0`);
     if (!buf) { fetchBuf(name, 0); return; }
     const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.playbackRate.value = o.rate || 1;
-    const g = c.createGain(); g.gain.value = 0; g.gain.linearRampToValueAtTime(b.vol * (o.vol == null ? 1 : o.vol), c.currentTime + 0.25);
+    const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(b.vol * (o.vol == null ? 1 : o.vol), c.currentTime, 0.06);
     // 低通（o.lp，Hz）：去掉刺耳的高频，听着更暖
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = o.lp || 20000; lp.Q.value = 0.5;
     let node = g; src.connect(lp); lp.connect(g);
     const pan = c.createStereoPanner ? c.createStereoPanner() : null;
     if (pan) { pan.pan.value = o.x != null ? Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)) : 0; g.connect(pan); node = pan; }
-    node.connect(buses[b.bus || 'sfx']); src.start();
+    node.connect(buses[b.bus || 'ambient']); src.start();
     loops.set(key, { src, g, pan, lp, base: b.vol });
   }
   // 实时调一条循环：音量、播放速度、左右位置都平滑过渡（不咔哒）
@@ -156,9 +263,35 @@ SA.Audio = (() => {
   function stop(key) {
     const L = loops.get(key);
     if (!L || !ctx) return;
-    L.g.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.12); L.src.stop(ctx.currentTime + 0.14);
+    L.g.gain.setTargetAtTime(0, ctx.currentTime, 0.018); L.src.stop(ctx.currentTime + 0.1);
     loops.delete(key);
   }
   const stopAll = () => { for (const k of [...loops.keys()]) stop(k); };
-  return { BANK, file, base, play, loop, setLoop, stop, stopAll, load, settings, unlock, ctx: () => ctx };
+  // 原生媒体在暂停时不会自动触发 ended，必须同时释放名额，防止下一场被旧声部挡住。
+  function stopClip(clip) {
+    const info = voices.get(clip);
+    if (!info) return;
+    clip.onended = null;
+    clip.pause();
+    voices.delete(clip);
+    live.set(info.name, live.get(info.name) - 1);
+  }
+  // 暂停和离场不能让上一场的余响、循环或压低包络串到下一场。菜单按钮仍在独立通道响。
+  function stopEffects() {
+    if (!ctx) {
+      for (const [clip, info] of voices) if (set.mute || BANK[info.name].bus !== 'ui') stopClip(clip);
+      return;
+    }
+    stopAll();
+    duck(0);
+    const now = ctx.currentTime;
+    for (const [src, info] of voices) {
+      if (BANK[info.name].bus === 'ui') continue;
+      info.g.gain.setTargetAtTime(0, now, 0.012);
+      src.stop(now + 0.07);
+      voices.delete(src);
+      recent.delete(info.name);
+    }
+  }
+  return { BANK, file, base, play, loop, setLoop, stop, stopAll, stopEffects, duck, load, settings, unlock, ctx: () => ctx };
 })();

@@ -7,8 +7,10 @@ const path = require('path');
 const vm = require('vm');
 const { loadGame } = require('./evolve');
 
-function runtime() {
+function runtime(chooseSalvage = false) {
   const { SA, context } = loadGame();
+  const memory = new Map();
+  context.localStorage = { getItem: key => memory.get(key) || null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) };
   let battleApi, result;
   SA.BattleView = { create(api) {
     battleApi = api;
@@ -23,6 +25,11 @@ function runtime() {
     append(...children) { this.children.push(...children); }
     addEventListener(type, fn) { this.events[type] = fn; }
     setAttribute() {}
+    // 结算图纸会读取实物缩略图的透明边界。给一枚有左右透明边的像素，便于验证真实裁剪和绘制。
+    getContext() {
+      return { getImageData: () => ({ data: [0, 0, 0, 0, 60, 40, 20, 255, 0, 0, 0, 0] }),
+        drawImage: (image, x, y) => { this.crop = [x, y]; }, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} };
+    }
     focus() {}
     remove() {}
     set innerHTML(value) { this.children = []; }
@@ -35,7 +42,8 @@ function runtime() {
   context.document.createTextNode = text => String(text);
   context.document.querySelector = selector => selector === '#modal' ? modal : selector === '#toast' ? toast : new Element();
   context.document.body = new Element('body');
-  SA.SPR.moduleCanvas = () => new Element('canvas');
+  SA.SPR.moduleCanvas = () => Object.assign(new Element('canvas'), { width: 3, height: 1 });
+  SA.SPR.renderVehicle = () => new Element('canvas');
   SA.PX = { init() {}, gear: () => new Element(), RAMP: { brass: [] }, ui: {
     btn: () => new Element('button'), counter: () => new Element(), plate: () => new Element(), tag: () => new Element(),
     num: () => new Element(), img: () => new Element(),
@@ -43,7 +51,7 @@ function runtime() {
   SA.nav = () => {};
   SA.Story = null; SA.StoryDev = null;
   SA.Camp.unlockDialog = (_unlock, next) => next();
-  SA.Camp.salvageDialog = (_survivors, next) => next();
+  if (!chooseSalvage) SA.Camp.salvageDialog = (_survivors, next) => next();
   SA.Camp.introIfNew = () => {};
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/ui.js'), 'utf8'), context);
 
@@ -66,7 +74,30 @@ function runtime() {
   return { SA, play, modal, toast, button };
 }
 
+// 不能只测 claimSalvage 的返回值。走真实手选弹窗，检查战利品带进结算图纸且刷新不丢。
+function checkSalvageChoice() {
+  const { SA, play, modal, button } = runtime(true);
+  SA.S.reset();
+  const result = play(SA.S.arenaEntries('camp').find(row => row.next), 'win');
+  result.survivors = [{ id: 'mg_s', mt: 2 }, { id: 'tank_s', mt: 1 }];
+  SA.UI.afterBattle(result);
+  const choose = button(SA.MODULES.mg_s.name);
+  assert(choose && !button(SA.MODULES.tank_s.name), '手选列表未按当前奖励过滤');
+  choose.events.click();
+  const canvas = [];
+  function visit(el) {
+    if (el.tag === 'canvas' && el.crop) canvas.push(el);
+    if (el.children) el.children.forEach(visit);
+  }
+  visit(modal);
+  assert.equal(canvas.length, 2, '结算图纸应包含首胜赠品与选中的缴获');
+  assert(canvas.every(el => el.crop[0] === -1 && el.crop[1] === 0), '实物透明边裁剪不正确');
+  SA.S.load();
+  assert.deepStrictEqual({ ...SA.S.d.inv }, { cannon_s: 1, 'mg_s@2': 1 }, '手选后立即刷新丢件或多发');
+}
+
 function run() {
+  checkSalvageChoice();
   const { SA, play, modal, toast, button } = runtime();
   // 结算提示采用当前语言配置，改短文案后仍需同时验证提示非空、车辆修满和实际扣款。
   const repaired = SA.Config.text('ui_repair_free_done');

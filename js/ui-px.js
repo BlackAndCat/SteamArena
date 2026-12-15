@@ -485,12 +485,14 @@ SA.PX.ui = (() => {
   }
   // g = { k, name, val, pct, delta }；o = { w, lim, light }
   function meter(g, o = {}) {
-    const bad = g.pct >= 1 && ['power', 'weight', 'heat'].includes(g.k);
-    const good = g.delta ? (g.k === 'weight' || g.k === 'heat' ? g.delta < 0 : g.delta > 0) : true;
+    // 满载恰好等于上限时尊重性能单的真实判定。动力条表示已占用的比例，耗用上升也属于代价。
+    const bad = g.bad ?? (g.pct >= 1 && ['power', 'weight', 'heat'].includes(g.k));
+    const good = !g.delta || (['weight', 'heat', 'power'].includes(g.k) ? g.delta < 0 : g.delta > 0);
+    const color = g.caution ? '#925009' : bad ? X.RED : o.light ? '#e4e0d6' : X.INK;
     const val = String(g.val).replace(/\s/g, '');
     return h('div', { class: 'px-row', style: `grid-template-columns:44px ${(o.w || 70) * 2}px 1fr;${o.light ? 'color:#e4e0d6;text-shadow:2px 2px 0 #0b0e15' : ''}` }, h('span', { class: 'nm' }, g.name),
-      img(rack(g.pct, { k: g.k, over: bad, d: g.delta, good, lim: o.lim, w: o.w })),
-      h('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end' }, num(val, bad ? X.RED : o.light ? '#e4e0d6' : X.INK, o.light ? P.dark[0] : undefined), g.delta ? num(g.delta > 0 ? '▲' : '▼', good ? P.gauge[1] : X.RED) : null));
+      img(rack(g.pct, { k: g.caution ? 'hp' : g.k, over: bad && !g.caution, d: g.delta, good, lim: o.lim, w: o.w })),
+      h('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end' }, num(val, color, o.light ? P.dark[0] : undefined), g.delta ? num(g.delta > 0 ? '▲' : '▼', good ? P.gauge[1] : X.RED) : null));
   }
   // 计数器：齿轮带着纸字轮（钱）+ 声望星 + 材料锭；o = { money, rep, ingots（乌兹钢锭数）或 ingotList [[wootz|aether, 数]], onclick }
   function counter(o) {
@@ -587,7 +589,7 @@ SA.PX.ui = (() => {
       };
       raf = requestAnimationFrame(step);
     };
-    // 只点了一下没拖：杆往右轻轻晃一下再回来，提示它是拖的
+    // 双向杆轻点时不替玩家选择方向，只晃动握把。首战只有一个去向，轻点等同点右侧标签。
     const nudge = () => { pos = 0.62; draw(); settle(0.62); };
     // 自动扳到底：约 0.18 秒走完，到头再执行（不能走时只提示原因）
     let pulling = false;
@@ -610,23 +612,27 @@ SA.PX.ui = (() => {
     for (const [el, dir] of [[L, 'l'], [R, 'r']]) if (dir === 'l' ? o.left : o.right) { el.style.cursor = 'pointer'; el.addEventListener('click', () => pull(dir)); }
     box.pull = pull;
     lv.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      // 自动扳动中再按杆，不能取消其动画并把 pulling 永久留在忙碌状态。
+      if (e.button !== 0 || pulling || drag) return;
       e.preventDefault(); cancelAnimationFrame(raf);
       try { lv.setPointerCapture(e.pointerId); } catch (_) { /* 合成事件没有活动指针 */ }
       lv.style.cursor = 'grabbing';
       // 院子舞台整体按窗口缩放：拖动距离换算回舞台里的像素
-      drag = { x: e.clientX, p: pos, moved: false, k: lv.getBoundingClientRect().width / (lv.offsetWidth || 1) || 1 };
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, p: pos, moved: false, k: lv.getBoundingClientRect().width / (lv.offsetWidth || 1) || 1 };
     });
     lv.addEventListener('pointermove', (e) => {
-      if (!drag) return;
+      if (!drag || drag.id !== e.pointerId) return;
       const dx = e.clientX - drag.x;
-      if (Math.abs(dx) > 3) drag.moved = true;
+      if (Math.abs(dx) > 5 || Math.abs(e.clientY - drag.y) > 5) drag.moved = true;
       pos = Math.max(o.left ? 0 : 0.5, Math.min(1, drag.p + dx / (RANGE * drag.k) / 2)); draw();
     });
-    const release = () => {
-      if (!drag) return;
-      const moved = drag.moved; drag = null; lv.style.cursor = 'grab';
-      if (!moved) { nudge(); return; }
+    const release = (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const moved = drag.moved || Math.abs(e.clientX - drag.x) > 5 || Math.abs(e.clientY - drag.y) > 5;
+      drag = null; lv.style.cursor = 'grab';
+      // 被系统取消或丢失捕获时，即使握把已到端点也只归中，避免意外开战。
+      if (e.type !== 'pointerup') { settle(); return; }
+      if (!moved) { if (!o.left && o.right) pull('r'); else nudge(); return; }
       const act = pos <= 0.08 ? o.left : pos >= 0.92 ? o.right : null;
       if (act && act.disabled) { if (SA.UI && SA.UI.toast) SA.UI.toast(act.disabled); settle(); return; }
       if (act) { pos = pos < 0.5 ? 0 : 1; draw(); act.go(); setTimeout(() => { if (lv.isConnected) settle(); }, 700); return; }
@@ -634,6 +640,7 @@ SA.PX.ui = (() => {
     };
     lv.addEventListener('pointerup', release);
     lv.addEventListener('pointercancel', release);
+    lv.addEventListener('lostpointercapture', release);
     return box;
   }
   // 纸上的笔迹：红笔圈 / 波浪下划线 / 手写字

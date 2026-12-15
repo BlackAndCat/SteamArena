@@ -7,7 +7,7 @@ SA.CampUI = (() => {
   const d = () => SA.S.d;
   const { salvageOptions, unlockLines, chIndex, stage, dev } = SA.Camp;
 
-  function salvageDialog(survivors, next) {
+  function salvageDialog(survivors, next, received) {
     const opts = salvageOptions(survivors);
     if (!opts.length) { next(); return; }
     const name = (x) => (x.mt > 1 ? `${SA.MATS[x.mt].name}${M[x.id].name}` : M[x.id].name);
@@ -18,7 +18,9 @@ SA.CampUI = (() => {
           h('div', { class: 'muted' }, SA.UI.statLine(x.id, x.mt)),
           x.unique ? h('div', { class: 'uniq-note' }, SA.Config.text("camp_ui_a42c41f45f38")) : null)))),
     ],opts.map(x => ({ label: SA.Config.text("camp_ui_88cd706e4c17", `${x.unique ? '★ ' : ''}`, `${name(x)}`), primary: x.mt >= 5 || !!x.unique, onClick: () => {
-      if (!SA.Camp.claimSalvage(x)) { SA.UI.toast(SA.Config.text("camp_ui_b4532df81ba6", `${name(x)}`)); next(); return; }
+      if (!SA.Camp.claimSalvage(x, received)) { SA.UI.toast(SA.Config.text("camp_ui_b4532df81ba6", `${name(x)}`)); next(); return; }
+      // 对话框关闭时只保存了选择前的状态。领取后立即落盘，后续解锁窗口期间刷新也保留这件缴获。
+      SA.S.save();
       SA.UI.toast(SA.Config.text("camp_ui_758a9a07c654", `${name(x)}`));
       next();
     } })), false, next);

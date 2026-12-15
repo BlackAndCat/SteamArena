@@ -35,8 +35,11 @@ SA.Arena = (() => {
     if (!modes().some(([k]) => k === st.mode)) st.mode = 'camp';
     // 当前玩法保留到车间、返院和重载，普通战役页签恢复金币经济。
     selectPlayMode(st.mode);
+    SA.BattleAudio?.prepare?.(d().vehicle);
     st.pick.tour = null; st.pick.camp = null; st.pick.side = null; st.openCh = null;   // 每次进来都默认选中当前这一场
     root = SA.Home.board({ instant: !!quiet });   // 院子里拉下黑板，返回黑板上的内容容器
+    // 标题淡出期间旧按钮仍在文档里。只释放已退出的焦点，避免吞掉黑板上的第一次回车。
+    if (document.activeElement?.matches?.('.title.out .title-go')) document.activeElement.blur();
     render();
     if (!quiet) SA.Camp.introIfNew();
     // 挑战页由玩家自由查看，不再自动弹出强制操作教学。

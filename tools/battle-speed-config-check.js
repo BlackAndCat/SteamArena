@@ -1,4 +1,4 @@
-// 调速仅开发可见；拖动预览，提交时合并最新正式模块配置，失败不写本机偏好。
+// 正式开发入口没有调速控件。保留后台组件本身的读写测试，另用真实配置检查固定一倍速。
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -7,9 +7,9 @@ const vm = require('vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../js/battle-view.js'), 'utf8');
 const ui = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/ui.json'), 'utf8')).messages;
-assert(source.includes('!SA.RELEASE ? speedSlider() : null'), '发行版仍可见调速滑块');
+assert(!source.includes('step(dt * B.speed)'), '实时战斗仍乘以可变速度');
 assert(!source.includes('steam_arena_speed_v1'), '仍在读取旧浏览器速度偏好');
-const block = source.slice(source.indexOf('  // 整场战斗共用正式模块配置中的速度'), source.indexOf('  function holdBtn('));
+const block = source.slice(source.indexOf('  function gameSpeed('), source.indexOf('  function holdBtn('));
 
 function makeHarness(fail = false) {
   const nodes = [], calls = [], toasts = [], K = { GAME_SPEED: 0.75 }, B = { speed: 0.75 };
@@ -36,8 +36,12 @@ function makeHarness(fail = false) {
 }
 
 async function run() {
+  const K = require('../config/modules.json').K;
+  assert.deepStrictEqual([K.GAME_SPEED, K.BATTLE.GAME_SPEED_MIN, K.BATTLE.GAME_SPEED_MAX], [1, 1, 1]);
+  const game = vm.runInNewContext(`${block}\n({ gameSpeed, speedSlider })`, { T: K.BATTLE, K });
+  assert.strictEqual(game.speedSlider(), null, '开发版还提供了变速入口');
   const ok = makeHarness();
-  assert.strictEqual(ok.gameSpeed(), 0.75);
+  assert.strictEqual(ok.gameSpeed(), 1, '旧配置影响实时对局');
   const label = ok.speedSlider();
   const range = ok.nodes.find(node => node.tag === 'input');
   const status = label.children.at(-1);
@@ -58,11 +62,11 @@ async function run() {
   failedRange.value = '1.2'; failedRange.props.oninput();
   await failedRange.props.onchange();
   assert.strictEqual(failed.K.GAME_SPEED, 0.75);
-  assert.strictEqual(failed.B.speed, 0.75, '失败后应恢复正式速度');
+  assert.strictEqual(failed.B.speed, 1, '失败后应恢复正式速度');
   assert.strictEqual(failed.cache.K.GAME_SPEED, 0.75);
   assert.strictEqual(failedLabel.children.at(-1).textContent, ui.battle_view_speed_save_failed);
   assert.match(failed.toasts[0], /模拟磁盘失败/);
-  console.log('开发调速正式配置保存、失败反馈及发行隐藏：通过');
+  console.log('开发版固定一倍速、旧速度隔离与配置保存检查通过');
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,6 +1,6 @@
 # 音效来源与授权
 
-这里的 WAV 都是从下面这些素材处理出来的（第一批全是 **CC0**；第二批加了 **Mixkit**，授权见下）：解码、混成单声道、切掉首尾静音、截短、重采样到 22.05 kHz、统一响度（`tools/audio-prep.js`，`node tools/audio-export.mjs` 生成）。CC0 不要求署名，这里照样记下来源，方便以后查。
+前三批 WAV 由 `tools/audio-prep.js` 和 `node tools/audio-export.mjs` 解码、混成单声道、剪辑并重采样到 22.05 kHz。第一批全是 **CC0**，第二、三批有 **Mixkit**，授权见下。第四批为 32 kHz 的分层混音，独立制作方法和逐项来源见末节。
 
 2026-10-06 经用户同意下载（`docs/feel-audio-plan.md` §3.1）。原始素材放在 `tools/out/audio-src/`，不进仓库；要重新生成，按下表重新下载、解压到同一目录即可。
 
@@ -29,7 +29,7 @@
 | Mixkit | 2777 Massive explosion in battle、2782 Epic impact afar explosion | 同上 | `boom-big-0～1` |
 | Freesound（CC0） | 127845 Tank fire Mixed（GaryQ）、162455 Cannonball（Kastenfrosch） | https://freesound.org/s/127845/、https://freesound.org/s/162455/ | `cannon-fire-0～1` |
 | Mixkit | 1700 Gun explosion with long echo、2773 War explosions | https://mixkit.co/free-sound-effects/war/ | `cannon-fire-2～3` |
-| Mixkit + Freesound（CC0） | Mixkit 1662 Game gun shot、Freesound 165390 Classic Gunshot（ShawnyBoy）、Mixkit 2186 Blast hit with echo | https://mixkit.co/free-sound-effects/gun/、https://freesound.org/s/165390/ | `cannon-small-0～2` |
+| Mixkit + Freesound（CC0） | Mixkit 1662 Game gun shot、Freesound 165390 Classic Gunshot（ShawnyBoy） | https://mixkit.co/free-sound-effects/gun/、https://freesound.org/s/165390/ | `cannon-small-0～1` |
 | Mixkit | 2758 Explosive impact from afar、2801 Dense bomb impact、2186 Blast hit with echo | https://mixkit.co/free-sound-effects/explosion/ | `cannon-hit-0～2` |
 | Freesound（CC0） | 165394 Heavy Machine Gun（ShawnyBoy）、380349 Machine Gun（fennelliott），各切两发单发 | https://freesound.org/s/165394/、https://freesound.org/s/380349/ | `gun-shot-0～3` |
 | Freesound（CC0） | 396324 HeavyMachineGun（SuperPhat），切三发单发 | https://freesound.org/s/396324/ | `gun-heavy-0～2` |
@@ -51,6 +51,40 @@
 
 第一批里被第二批替换掉的（`boom`、`cannon-fire`、`cannon-hit`、`gun-shot`、`hit-metal-heavy` 的旧素材）不再使用，上表第一批对应的行只作历史记录。
 
-名字和文件的对应以 `tools/audio-prep.js` 的 `MAP` 为准；游戏里按名字播放（`js/audio.js` 的 `BANK`）。
+第四批重新制作了 `gun-shot-0～3`、`hit-ping-0～1`、`hit-ricochet-0～2` 和 `cannon-fire-0、2、3`。上表对应条目只记录被替换的旧音源，`cannon-fire-1` 原录音仍在使用。
+
+前三批名字和文件的对应以 `tools/audio-prep.js` 的 `MAP` 为准。游戏里按名字播放（`js/audio.js` 的 `BANK`）。
 
 2026-10-09 改：撞碎小东西原来用敲木头 / 敲锡罐 / 拳击声，听着像敲门；换成 Kenney 爆炸碎裂声的开头（上表 Sci-fi Sounds 那行），履带加了低沉的「咚」和滚动循环。没有新下载。
+
+### 第四批 · 竞技场分层音效（2026-12-15）
+
+下表七项的作者发布页逐项核对为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。在作者享有权利的范围内可商用、剪辑、变调、混合和随游戏分发，不要求署名或同许可发布。保留作者、附件和具体用料供追溯，不表示作者为游戏背书。
+
+| 录音与作者 | 附件及取用文件 | 产物编号（省略 .wav） |
+|---|---|---|
+| [68 Workshop Sounds](https://opengameart.org/content/68-workshop-sounds) · bart | `workshop.7z` 的 `workshop - *.wav`，车库实录。ratchet1、ratchet2、quiet scrape、low / lower / dull hammering、metal hammering、metal hammering 2、metal / loud / tool clatter、thuds | 除 hit-ricochet 外其余十组均有，逐层切点见脚本 `w/` |
+| [33 Metal Clang Sounds (Cast Iron Pans)](https://opengameart.org/content/33-metal-clang-sounds-cast-iron-pans) · bart | `cast_iron_clangs.7z` 的 `cast iron clangs - Marker #*.wav`，编号 28、7、15、9、2 | 依次为 mechanism-lock-0，cannon-light-0 和 impact-punch-1，impact-tear-0，impact-fall-0，impact-fall-1 |
+| [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) · rubberduck | `100-CC0-SFX_0.zip` 的 `slam_01/02/03/05/06.ogg` | 01 用于 cannon-heavy-0、impact-punch-0、impact-tear-0，02 用于 impact-fall-1，03 用于 impact-tear-1，05 用于 mechanism-lock-1，06 用于 impact-punch-1 |
+| [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) · rubberduck | `25-CC0-bang-sfx.zip` 的 `cannon_01.ogg`、`bang_09.ogg`、`cannon_04.ogg`，烟花录音 | 依次为 cannon-heavy-0、cannon-heavy-1、cannon-light-1 |
+| [Mechanical Sounds](https://opengameart.org/content/mechanical-sounds) · BMacZero（Brian MacIntosh） | `mechanical2.wav`、`lightclunk1.wav` | 依次为 mechanism-feed-0、mechanism-lock-0 |
+| [Classic Gunshot](https://freesound.org/s/165390/) · ShawnyBoy | 本目录第二批 `cannon-small-1.wav` | cannon-light-0、1 |
+| [Cannonball](https://freesound.org/s/162455/) · Kastenfrosch | 本目录第二批 `cannon-fire-1.wav` | cannon-heavy-0、1 |
+
+中炮、连发和短促命中沿用表内相同作者、附件与 CC0 许可。中炮 1 号保留 Kastenfrosch 的原录音，其他三条对应如下。
+
+| 产物 | 项目内 CC0 母带 | rubberduck 的录音 | bart 的录音 |
+|---|---|---|---|
+| `cannon-fire-0` | ShawnyBoy 的 cannon-small-1 与 Kastenfrosch 的 cannon-fire-1 | cannon_04 | lower hammering |
+| `cannon-fire-2` | Kastenfrosch 的 cannon-fire-1 | bang_09、slam_01 | lower hammering、metal clatter |
+| `cannon-fire-3` | Kastenfrosch 的 cannon-fire-1 | bang_04 | low hammering、铸铁 15 |
+
+| 产物 | 来自 rubberduck 的 `25-CC0-bang-sfx.zip` | 来自 bart 的车库或铸铁录音 |
+|---|---|---|
+| `gun-shot-0～3` | `cannon_03/04.ogg`、`bang_02/04/05.ogg`、`shot_01/02/03.ogg` | dull hammering、铸铁 7 |
+| `hit-ricochet-0～2` | `cannon_03.ogg` | 铸铁 2、7、9、15 |
+| `hit-ping-0～1` | 无 | metal hammering 2、铸铁 15、2 |
+
+重新制作时将取用的车库 WAV 放在素材根目录的 `workshop/`，铸铁 WAV 放在 `iron/`，两套 rubberduck 的 OGG 和两条 BMacZero 的 WAV 直接放在素材根目录，保留上表两条项目内母带。在装有 NumPy、SciPy、SoundFile 的 Python 环境运行 `python tools/arena-foley.py <素材根目录>`。如需重制前三批，请最后运行本脚本，以免旧版覆盖同名文件。除连发、短促命中与中炮的 12 条外，另输出 `mechanism-feed`、`mechanism-lock`、`cannon-light`、`cannon-heavy`、`impact-punch`、`impact-tear`、`impact-fall` 各 0、1 两条。全部 26 条均为单声道 16 位 PCM。无需联网，原始录音包不入库。
+
+本批未混入 Mixkit。原 `cannon-fire-0` 的 [GaryQ 原页](https://freesound.org/s/127845/) 标为 CC0，但提及的混音上游没有完整清单，已替换。其他旧有 Mixkit 录音按 [Sound Effects Free License](https://www.mixkit.co/license/modal/sfxFree/) 及[使用条款](https://mixkit.co/terms/) 仅作为游戏的一部分使用，可商用、修改，无强制署名，不得另作音效库、独立音频或素材源文件再分发。

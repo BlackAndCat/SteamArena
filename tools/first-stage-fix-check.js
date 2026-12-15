@@ -144,13 +144,24 @@ function run() {
   const timeBefore = battle.t;
   nextFrame();
   assert(battle.t > timeBefore && !battle.done, '开场后战斗未推进');
+  // 首次不用鼠标也要能开火，默认点固定在屏幕上，随后不得把指针选择抢回去。
+  const space = type => { for (const onKey of keys[type] || []) onKey({ type, code: 'Space', preventDefault() {} }); };
+  assert(!battle.aimScreen && !battle.p.events.fire, '未操作就产生瞄准或射击');
+  space('keydown');
+  const initialPoint = Array.from(battle.aimScreen);
+  for (let i = 0; i < 20 && !battle.p.events.fire; i++) nextFrame();
+  space('keyup');
+  assert(battle.p.events.fire > 0, '未移动鼠标时按空格未能打出首发');
+  assert.deepStrictEqual(Array.from(battle.aimScreen), initialPoint, '初始瞄准点擅自跟踪目标');
   // 从真实画布鼠标事件瞄准，再用已绑定的 Space 键输入开火。
   let enemyCell;
   SA.V.each(battle.e.v, (cell, r, c) => { if (!enemyCell && cell.hp > 0) enemyCell = { r, c }; });
   assert(enemyCell, '第一关敌车没有可瞄准部件');
   const [ex, ey] = SA.Battle.debug.cellCenter('e', enemyCell.r, enemyCell.c);
   canvas.listeners.pointermove({ clientX: (ex - battle.cam.x) * battle.cam.z / 1280 * 1000, clientY: (ey - battle.cam.y) * battle.cam.z / 720 * 600 });
-  for (const onKey of keys.keydown || []) onKey({ type: 'keydown', code: 'Space', preventDefault() {} });
+  const pointed = Array.from(battle.aimScreen);
+  space('keydown');
+  assert.deepStrictEqual(Array.from(battle.aimScreen), pointed, '按空格覆盖了已有的鼠标指向');
   const shotsBefore = battle.p.events.fire;
   for (let i = 0; i < 160 && battle.p.events.fire === shotsBefore && !battle.done; i++) nextFrame();
   assert(battle.p.events.fire > shotsBefore, '第一关恢复后按开火键没有发射弹丸');

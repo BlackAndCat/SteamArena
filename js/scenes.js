@@ -1881,11 +1881,14 @@ SA.Scenes = (() => {
   }
   const can = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
   const rgbaS = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+  // 这些静态贴图只生成一次，随后反复作为图源。让浏览器优先在内存里制作它们，
+  // 避免第一次画雾和光晕时，在战场主画布上同时初始化多种渐变与缩放。逐帧绘制仍用原上下文。
+  const textureContext = c => c.getContext('2d', { willReadFrequently: true });
   // 虚化：先画在 1/k 的小画布上，再分两步平滑放大 —— 便宜，也不依赖 ctx.filter（Safari 没有）
   function soften(w, h, k, paint) {
-    const s = can(w / k, h / k), sx = s.getContext('2d'); sx.scale(1 / k, 1 / k); paint(sx);
-    const m = can(w / 2, h / 2), mx = m.getContext('2d'); mx.imageSmoothingEnabled = true; mx.imageSmoothingQuality = 'high'; mx.drawImage(s, 0, 0, m.width, m.height);
-    const c = can(w, h), cx = c.getContext('2d'); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high'; cx.drawImage(m, 0, 0, w, h);
+    const s = can(w / k, h / k), sx = textureContext(s); sx.scale(1 / k, 1 / k); paint(sx);
+    const m = can(w / 2, h / 2), mx = textureContext(m); mx.imageSmoothingEnabled = true; mx.imageSmoothingQuality = 'high'; mx.drawImage(s, 0, 0, m.width, m.height);
+    const c = can(w, h), cx = textureContext(c); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high'; cx.drawImage(m, 0, 0, w, h);
     return c;
   }
   // 光晕贴图：按颜色缓存的径向渐变（中心实、边缘柔和衰减）；黑色的同一张图就是软影子
@@ -1893,7 +1896,7 @@ SA.Scenes = (() => {
   function glowTex(hex, size = 256) {
     const key = hex + size;
     if (glowCache[key]) return glowCache[key];
-    const R0 = size / 2, c = can(size, size), x = c.getContext('2d'), gr = x.createRadialGradient(R0, R0, 0, R0, R0, R0);
+    const R0 = size / 2, c = can(size, size), x = textureContext(c), gr = x.createRadialGradient(R0, R0, 0, R0, R0, R0);
     [[0, 1], [0.12, 0.62], [0.35, 0.25], [0.65, 0.07], [1, 0]].forEach(([k, a]) => gr.addColorStop(k, rgbaS(hex, a)));
     x.fillStyle = gr; x.fillRect(0, 0, size, size);
     return (glowCache[key] = c);
@@ -2059,7 +2062,7 @@ SA.Scenes = (() => {
   function vignette(W2, H2, a) {
     const k = `${W2}x${H2}x${a}`;
     if (vigCache[k]) return vigCache[k];
-    const c = can(W2, H2), x = c.getContext('2d'), gr = x.createRadialGradient(W2 / 2, H2 * 0.48, Math.min(W2, H2) * 0.35, W2 / 2, H2 * 0.48, Math.hypot(W2, H2) * 0.6);
+    const c = can(W2, H2), x = textureContext(c), gr = x.createRadialGradient(W2 / 2, H2 * 0.48, Math.min(W2, H2) * 0.35, W2 / 2, H2 * 0.48, Math.hypot(W2, H2) * 0.6);
     gr.addColorStop(0, 'rgba(4,4,8,0)'); gr.addColorStop(1, `rgba(4,4,8,${a})`);
     x.fillStyle = gr; x.fillRect(0, 0, W2, H2);
     return (vigCache[k] = c);
@@ -2085,9 +2088,16 @@ SA.Scenes = (() => {
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
     const Z = c.Z, Y = (wy) => (wy - c.camy) * Z;
     if (F.haze && full) {   // 景深雾：远景和中景之间、地平线一带最浓
-      const [col, a] = F.haze, y0 = Y(HZ - 160), y1 = Y(F0 + 20), gr = g.createLinearGradient(0, y0, 0, y1);
-      gr.addColorStop(0, rgbaS(col, 0)); gr.addColorStop(0.6, rgbaS(col, a)); gr.addColorStop(1, rgbaS(col, a * 0.3));
-      g.fillStyle = gr; g.fillRect(0, y0, c.W, y1 - y0);
+      // 雾色只随高度变化，每种场景和天气缓存一列，推拉镜头时只改变铺开的高度。
+      if (!S.hazeStrip) {
+        const [col, a] = F.haze, strip = can(1, 512), x = textureContext(strip);
+        const gr = x.createLinearGradient(0, 0, 0, strip.height);
+        gr.addColorStop(0, rgbaS(col, 0)); gr.addColorStop(0.6, rgbaS(col, a)); gr.addColorStop(1, rgbaS(col, a * 0.3));
+        x.fillStyle = gr; x.fillRect(0, 0, 1, strip.height);
+        S.hazeStrip = strip;
+      }
+      const y0 = Y(HZ - 160), y1 = Y(F0 + 20);
+      g.drawImage(S.hazeStrip, 0, y0, c.W, y1 - y0);
     }
     if (full) for (const b of F.banks || []) fogBand(g, c, b);
     if (F.dapple && full) {   // 地上的树影：几团软暗斑，跟着地面走，慢慢晃

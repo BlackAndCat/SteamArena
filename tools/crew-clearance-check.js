@@ -106,9 +106,14 @@ hudSide.timers[hudSide.weapons[1].key] = 7;
 near(view.groupReload(hudSide, 'mortar_s'), 1);
 assert.strictEqual(view.reloadFrac(hudSide), null, '组内有满装炮时仍显示沙漏');
 hudSide.weapons[0].blocked = true;
-near(view.groupReload(hudSide, 'mortar_s'), 1);
-assert.strictEqual(view.reloadFrac(hudSide), null, '被挡住但满装的炮被误判为未装弹');
+// 满装但被挡的炮仍保有存弹，不能掩盖同组里唯一可射炮的装填进度。
+near(view.groupReload(hudSide, 'mortar_s'), 0.3);
+near(view.reloadFrac(hudSide), 0.3);
+near(hudSide.timers[hudSide.weapons[0].key], 0);
 hudSide.timers[hudSide.weapons[0].key] = 5;
+near(view.reloadFrac(hudSide), 0.3);
+near(view.groupReload(hudSide, 'mortar_s'), 0.3);
+hudSide.weapons[0].blocked = false;
 near(view.reloadFrac(hudSide), 0.5);
 near(view.groupReload(hudSide, 'mortar_s'), 0.5);
 

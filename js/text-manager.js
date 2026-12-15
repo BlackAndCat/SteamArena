@@ -490,7 +490,9 @@ SA.Text = (() => {
 
   function createToolbar() {
     if (toolbar || !document.body) return;
-    toolbar = document.createElement('section');
+    // 初始只留窄边签，作者按需展开。折叠时退出选取，避免透明的编辑状态截走战斗和拖装输入。
+    toolbar = document.createElement('details');
+    toolbar.addEventListener('toggle', () => { if (!toolbar.open && editing) toggle(false); });
     toolbar.id = 'sa-text-manager';
     toolbar.dataset.saTextUi = '1';
     const makeButton = (action, label) => {
@@ -498,7 +500,7 @@ SA.Text = (() => {
       button.type = 'button'; button.dataset.textAction = action; button.textContent = label;
       return button;
     };
-    const head = document.createElement('div'); head.className = 'sa-text-head';
+    const head = document.createElement('summary'); head.className = 'sa-text-head';
     const title = document.createElement('b'); title.textContent = '页面管理';
     const status = document.createElement('span'); status.className = 'sa-text-status';
     head.append(title, status);
@@ -677,6 +679,7 @@ SA.Text = (() => {
 
   function toggle(force) {
     editing = force == null ? !editing : !!force;
+    if (editing && toolbar) toolbar.open = true;
     document.body.classList.toggle('sa-text-editing', editing);
     if (!editing) {
       releasePin();

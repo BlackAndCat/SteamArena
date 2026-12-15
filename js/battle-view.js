@@ -6,7 +6,7 @@ SA.BattleView.create = function createBattleView(api) {
   const W = 1280, H = 720, GROUND = 648, VY = GROUND - K.ROWS * C;
   const VW = K.COLS * C + PADX * 2;
   const HALF = C / 2;
-  const alive = api.alive, clamp = api.clamp, rnd = api.rnd, gauss = api.gauss;
+  const alive = api.alive, clamp = api.clamp;
   const camera = api.camera;
   const isP = api.isP, cellX = api.cellX, cellY = api.cellY, frontEdge = api.frontEdge;
   const groundAt = api.groundAt, crateAt = api.crateAt, modBox = api.modBox, modCenter = api.modCenter, cellAt = api.cellAt, modAt = api.modAt;
@@ -26,6 +26,73 @@ SA.BattleView.create = function createBattleView(api) {
   const vr = (a, b) => a + Math.random() * (b - a);
   const vpart = (type, x, y, vx, vy, life, col) => B.parts.push({ type, x, y, vx, vy, life, max: life, col, spin: vr(8, 22) });
   const SHARDS = { plate: 7, armor: 10, armor_heavy: 14 };
+  // 只服务于这一场的表现，暂停量按墙钟秒数扣除，绝不补算或追赶战斗时间。
+  let feel;
+  const effectsOn = () => !feel?.reduced && SA.Scenes?.fxOn?.() !== false;
+  function impactBeat(seconds, strength, dir) {
+    if (!feel || !effectsOn()) return;
+    const now = performance.now();
+    if (seconds && (now >= feel.nextStop || seconds >= 0.08)) {
+      feel.pause = Math.max(feel.pause, seconds);
+      feel.nextStop = now + 360;
+    }
+    if (strength >= feel.kick) { feel.kick = strength; feel.dir = dir; feel.age = 0; }
+  }
+
+  // 冲击波、准星四角和命中高光都由实际受击事件驱动。机关枪无停顿，擦地、跳弹也不算击穿。
+  function battleFx(type, d) {
+    if (!feel) return;
+    const dir = d.p ? -1 : 1;
+    if (type === 'hit') {
+      if (d.attackerP && d.armor !== 'bounce' && d.damage >= 1) {
+        // 一发打坏前件后可能只擦伤后件，后一次命中不能把本发的破坏标记覆盖成普通命中。
+        const same = d.strike && feel.mark?.strike === d.strike;
+        const broken = d.broken || (same && feel.mark.broken);
+        feel.mark = { strike: d.strike, until: B.t + (broken ? 0.24 : 0.14), broken,
+          through: d.armor === 'through' || d.source === 'through' || (same && feel.mark.through) };
+      }
+      if (d.armor === 'bounce' || d.damage < 1 || !effectsOn()) return;
+      if (!d.broken && feel.flashes.length < 14) feel.flashes.push({ ...d, until: B.t + 0.13 });
+      if (d.source === 'through') vpart('glance', d.x, d.y, dir * 340, -32, 0.13);
+    } else if (type === 'break') {
+      if (!d.detached) impactBeat(0.043, 4.5, dir);
+      else if (effectsOn() && feel.wrecks.length < 12) {
+        // 同一部件在飞行、反弹和落地时保留同一张像素图。速度继承车速，不取用对战随机源。
+        const f = SA.fp(d.id), seed = (17 * d.r + 37 * d.c) % 13;
+        feel.wrecks.push({ ...d, vx: d.vx * 0.6 + dir * (65 + seed * 9), vy: -145 - seed * 9,
+          angle: 0, spin: dir * (3 + seed * 0.48), w: f.w * C, h: f.h * C, life: 3.4 });
+      }
+    } else if (type === 'impact' && d.car && d.big && d.armor !== 'bounce') {
+      if (d.damage >= 34) impactBeat(0.035, 4, -dir);
+      if (effectsOn() && d.splash) vpart('wave', d.x, d.y, 0, 0, 0.23, d.splash);
+    } else if (type === 'ram' && !d.soft) {
+      if (d.speed >= 75 || d.punch) impactBeat(d.speed >= 100 ? 0.055 : 0.025, d.punch ? 3 : 5.5, 1);
+    } else if (type === 'final') impactBeat(0.085, 6, dir);
+  }
+
+  function wreckStep(dt) {
+    if (!feel) return;
+    feel.age += dt;
+    feel.kick *= Math.exp(-13 * dt);
+    feel.flashes = feel.flashes.filter(f => f.until > B.t);
+    for (const p of feel.wrecks) {
+      p.life -= dt;
+      if (p.down) continue;
+      p.x += p.vx * dt; p.vy += 780 * dt; p.y += p.vy * dt; p.angle += p.spin * dt;
+      const bottom = groundAt(p.x) - (Math.abs(p.w * Math.sin(p.angle)) + Math.abs(p.h * Math.cos(p.angle))) / 2;
+      if (p.y < bottom || p.vy < 0) continue;
+      p.y = bottom;
+      if (p.vy < 85) p.down = true;
+      else {
+        if (!p.bounced) {
+          if (BA) BA.event('land', p);
+          for (let i = 0; i < 4; i++) vpart('dust', p.x, groundAt(p.x) - 3, 46 * i - 69, -32, 0.22);
+        }
+        p.bounced = true; p.vy *= -0.23; p.vx *= 0.46; p.spin *= 0.5;
+      }
+    }
+    feel.wrecks = feel.wrecks.filter(p => p.life > 0);
+  }
   function ricochetFx(x, y, back) {
     if (B.headless) return;
     vpart('ping', x, y, 0, 0, 0.22);
@@ -51,7 +118,11 @@ SA.BattleView.create = function createBattleView(api) {
     sync();
     if (!B || B.headless) return;
     if (BA) BA.event(type, data);   // 只放声音，不拦截
+    if (type === 'hit' || type === 'break' || type === 'impact' || type === 'ram' || type === 'final') battleFx(type, data);
     if (RV && RV.event(type, data)) return;
+    // 弹丸按逐件实扣合计，保留不足半点的余量。此类命中的逐格整数通知不再重复绘制。
+    if (type === 'hit' && data.strike) collectStrike(data);
+    if (type === 'text' && data.strike) return;
     if (type === 'part') {
       // 蒸汽喷射器开火时战斗那边也撒黄色枪口火光，画面上不要（蒸汽类只喷蒸汽）
       const last = data.type === 'flash' && B.shots[B.shots.length - 1];
@@ -458,7 +529,11 @@ SA.BattleView.create = function createBattleView(api) {
     g.save();
     g.translate(-ox, -oy);
     drawFloor();
-    const shx = (B.shake ? Math.round(rnd(-B.shake, B.shake)) : 0) + (RV ? RV.kickX() : 0), shy = B.shake ? Math.round(rnd(-B.shake, B.shake)) : 0;   // RV.kickX：撞碎东西时镜头往前冲一下
+    // 用衰减的定向回弹替代每帧独立乱跳。准星和仪表保持稳定，放大镜头下限制屏幕位移。
+    const shake = effectsOn() ? Math.min(5, B.shake) / Math.max(1, cam.z) : 0;
+    const kick = feel && effectsOn() ? feel.kick * Math.cos(32 * feel.age) * feel.dir : 0;
+    const shx = Math.round(kick + 0.44 * shake * Math.sin(t * 70)) + (RV ? RV.kickX() : 0);
+    const shy = Math.round(0.48 * shake * Math.sin(t * 56 + 0.6) - 0.35 * Math.abs(kick));
     g.save();
     g.translate(shx, shy);
     drawTerrain();
@@ -491,6 +566,13 @@ SA.BattleView.create = function createBattleView(api) {
     g.clearRect(0, 0, vw, vh);
     g.save();
     g.translate(shx - ox, shy - oy);
+    for (const p of feel?.wrecks || []) {
+      g.save(); g.translate(Math.round(p.x), Math.round(p.y)); g.rotate(p.angle);
+      if (!p.p) g.scale(-1, 1);
+      g.globalAlpha = Math.min(p.down ? 0.7 : 1, p.life * 1.7);
+      SA.SPR.drawModule(g, p.id, -p.w / 2, -p.h / 2, { t: 0, mt: p.mt, heat: 0, water: 0 });
+      g.restore();
+    }
 
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);
@@ -511,6 +593,11 @@ SA.BattleView.create = function createBattleView(api) {
     }
     for (const p of B.parts) {
       const k = p.life / p.max;
+      if (p.type === 'wave') {
+        g.save(); g.globalAlpha = 0.7 * k; g.strokeStyle = P.brass[3]; g.lineWidth = 1 + 2 * k;
+        g.beginPath(); g.arc(p.x, p.y, p.col * (1 - k * k), 0, Math.PI * 2); g.stroke(); g.restore();
+        continue;
+      }
       // 跳弹曳光：沿速度方向的一道短线，头白尾黄
       if (p.type === 'glance') {
         SA.SPR.useCtx(g);
@@ -553,6 +640,7 @@ SA.BattleView.create = function createBattleView(api) {
     drawNear(vw, vh, oy);   // 近景压在车和炮弹前面
     present(vw, vh, ox, oy, false);
     SA.Scenes.fxFront(BD, dg, fxc);   // HUD（准星、伤害数字、标签）画在它上面，不被调色和遮挡影响
+    if (hud.scope) drawScope(!B.intro && !sur && fxc.cars[1]);
 
     // 叠加层：直接画在设备分辨率上（文字、细条、准星、弹道扇区都是矢量，不再被放大成糊块）
     dg.setTransform(Z, 0, 0, Z, -cam.x * Z, -cam.y * Z);
@@ -560,17 +648,46 @@ SA.BattleView.create = function createBattleView(api) {
     g = dg;
     fxLabels();
     if (RV) RV.drawLabels(g);
+    // 只能近战的车在车头还有空间且尚未踩油门时标出方向。
+    if (hud.ramOnly && !sur && !B.p.dir && B.e && frontEdge(B.e) - frontEdge(B.p) > 90) {
+      const x = Math.round(frontEdge(B.p) + 12), y = Math.round(groundAt(x) - C);
+      g.save();
+      for (let i = 0; i < 2; i++) {
+        const dx = x + i * 12;
+        g.beginPath(); g.moveTo(dx, y - 7); g.lineTo(dx + 7, y); g.lineTo(dx, y + 7);
+        g.lineWidth = 6; g.strokeStyle = P.black; g.stroke();
+        g.lineWidth = 3; g.strokeStyle = P.brass[3]; g.stroke();
+      }
+      g.restore();
+    }
     B.previewInfo = null;
     if (B.aim && !B.p.dead && (B.e ? !B.e.dead : !!RV)) drawPreview(aimT);   // 出征路上没有敌车时也画弹道（打小机械、木箱）   // 出征时没有敌车：弹道预览等 battle.js 的 predict 接受空目标后再画（docs/expedition-plan.md §8.5）
     if (!sur) drawDmg();   // 升白旗时伤害数字也收起来
     dg.setTransform(Z, 0, 0, Z, -cam.x * Z, -cam.y * Z);
-    if (B.aim && !sur) reticle(B.aim[0], B.aim[1], aimT);
+    if (B.aim && !sur && !B.p.dead) {
+      // 近景只放大车辆。把指针图形约束到屏幕尺寸，以免放大的装填环遮住一整列模块。
+      const [ax, ay] = B.aim, size = 1 / Math.max(1, cam.z * 0.93);
+      g.save(); g.translate(ax, ay); g.scale(size, size); g.translate(-ax, -ay);
+      reticle(B.aim[0], B.aim[1], aimT);
+      const mark = feel?.mark;
+      if (mark && mark.until > t) {
+        const k = Math.min(1, (mark.until - t) / 0.14), a = 7 + 4 * k, b = a + (mark.broken ? 9 : 5);
+        g.save(); g.translate(B.aim[0], B.aim[1]); g.globalAlpha = k;
+        for (let i = 0; i < 4; i++) {
+          g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(a, a); g.lineTo(b, b);
+          g.lineWidth = 4; g.strokeStyle = P.black; g.stroke();
+          g.lineWidth = 2; g.strokeStyle = mark.broken ? '#ff9a54' : mark.through ? '#8be9f2' : P.white; g.stroke();
+        }
+        g.restore();
+      }
+      g.restore();
+    }
     if (sur) flagSpotlight(sur, ec, Z);
     g = wc.getContext('2d');
     dg.setTransform(DPX, 0, 0, DPX, 0, 0);   // 屏幕空间（W × H）
     // 过热：屏幕四周红光呼吸，余光就能看到
-    if (!B.p.dead && B.p.heat / B.p.heatMax > T.HEAT_ALERT) {
-      const a = (0.25 + 0.35 * (0.5 + 0.5 * Math.sin(B.t * 8))) * Math.min(1, (B.p.heat / B.p.heatMax - T.HEAT_ALERT) / 0.15 + 0.4);
+    if ((!B.p.dead || B.p.failureType === 'overheat') && B.p.heat / B.p.heatMax > T.HEAT_ALERT) {
+      const a = (0.25 + 0.35 * (0.5 + (effectsOn() ? 0.5 * Math.sin(B.t * 8) : 0))) * Math.min(1, (B.p.heat / B.p.heatMax - T.HEAT_ALERT) / 0.15 + 0.4);
       for (const [x0, y0, x1, y1, rx, ry, rw, rh] of [[0, 0, 0, 60, 0, 0, W, 60], [0, H, 0, H - 60, 0, H - 60, W, 60], [0, 0, 60, 0, 0, 0, 60, H], [W, 0, W - 60, 0, W - 60, 0, 60, H]]) {
         const gr = dg.createLinearGradient(x0, y0, x1, y1);
         gr.addColorStop(0, `rgba(255,40,30,${a})`); gr.addColorStop(1, 'rgba(255,40,30,0)');
@@ -592,15 +709,19 @@ SA.BattleView.create = function createBattleView(api) {
     const group = p.weapons.filter(w => w.cell.id === p.sel && !w.blocked);
     const fast = group.length && group[0].m.reload < 1;
     const rl = reloadFrac(p);
-    if (cantFire(p)) { gearReticle(x, y, 0, aimT, { fast: false, ticks: 0, flash: 0, rl: null, red: true }); return; }
+    if (cantFire(p) || !group.length) { gearReticle(x, y, 0, aimT, { fast: false, ticks: 0, flash: 0, rl: null, red: true }); return; }
     // 正在装填（慢炮）：沙漏，不管按没按住
     if (rl != null && !fast) {
       // 稳定度环：装填时按住也在蓄力，环跟着收紧；蓄满变绿
       g.save(); g.globalAlpha = p.fireHeld ? 0.75 : 0.45; g.lineWidth = 2; g.strokeStyle = p.focus >= 1 ? '#6fcf6a' : P.brass[2];
       g.beginPath(); g.arc(x, y, reticleR(p.focus), 0, Math.PI * 2); g.stroke(); g.restore();
       g.fillStyle = P.black; g.fillRect(x - 2, y - 2, 5, 5); g.fillStyle = P.white; g.fillRect(x - 1, y - 1, 3, 3);
-      // 沙漏像钟摆一样挂在准星上方来回摆
-      g.save(); g.translate(x, y - 34); g.rotate(Math.sin(B.t * 4.5) * 0.38);
+      // 外弧显示真实装填，内圈仍是稳定度。沙漏挪到侧面，给命中点和飘字留出空间。
+      g.save(); g.lineWidth = 3; g.strokeStyle = P.black;
+      g.beginPath(); g.arc(x, y, 28, -Math.PI / 2, Math.PI * 1.5); g.stroke();
+      g.lineWidth = 2; g.strokeStyle = rl >= 0.85 ? '#fff5ba' : P.brass[3];
+      g.beginPath(); g.arc(x, y, 28, -Math.PI / 2, Math.PI * (2 * rl - 0.5)); g.stroke();
+      g.translate(x + (x > B.cam.x + B.cam.w - 55 ? -41 : 41), y - 10); g.scale(0.59, 0.59);
       hourglass(-11, 0, rl);
       g.restore();
       return;
@@ -651,17 +772,11 @@ SA.BattleView.create = function createBattleView(api) {
     g.fillStyle = full ? hi : P.white; g.fillRect(x - 1, y - 1, 3, 3);
   }
 
-  // 当前组任一门炮满装即可单独开火；全组空炮时显示最接近完成的一门。
+  // 只显示实际能用的炮。准星和仪表共用同一算法，避免被堵住的一门让另一门看似已经就绪。
   function reloadFrac(s) {
     if (s.dead || !s.sel) return null;
-    let next = null;
-    for (const w of s.weapons) {
-      if (w.cell.id !== s.sel) continue;
-      if ((s.timers[w.key] || 0) <= 0) return null;
-      const f = SA.Battle.reloadProgress(s, w);
-      if (next == null || f > next) next = f;
-    }
-    return next;
+    const f = groupReload(s, s.sel);
+    return f < 1 ? f : null;
   }
   // 跟着准星走的小沙漏：上半沙子漏到下半 = 装填进度
   function hourglass(x, y, f) {
@@ -699,7 +814,7 @@ SA.BattleView.create = function createBattleView(api) {
     side: ['#f8c6f0', '#f590e4', '#ea55d4', '#d42abd'],
     crate: ['#d9b27a', '#e2bd85', '#eac68e', '#f2d098'],
   };
-  const DMG_U = [3, 4, 4, 5], DMG_BOLD = [0, 0, 1, 1], DMG_LIFE = [0.75, 0.95, 1.2, 1.5], DMG_RISE = [40, 32, 26, 20], DMG_POP = [1.5, 1.8, 2.1, 2.6];
+  const DMG_U = [2.5, 3, 3, 4], DMG_BOLD = [0, 0, 1, 1], DMG_LIFE = [0.65, 0.8, 1, 1.18], DMG_RISE = [42, 36, 30, 26], DMG_POP = [1.2, 1.35, 1.48, 1.65];
   const dmgTier = (v) => (v >= 50 ? 3 : v >= 25 ? 2 : v >= 10 ? 1 : 0);
   const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); return `rgb(${Math.round((n >> 16) * k)},${Math.round(((n >> 8) & 255) * k)},${Math.round((n & 255) * k)})`; };
   const dmgCache = new Map();
@@ -730,33 +845,60 @@ SA.BattleView.create = function createBattleView(api) {
     dmgCache.set(key, cv);
     return cv;
   }
-  // 数字属于哪个模块：battle.js 在模块中心上方 24px 处、左右 ±9 抖动生成数字，倒推回去找模块（找不到就按位置分格）
-  function dmgKey(x, y, kind) {
-    if (kind !== 'crate') for (const s of [B.e, B.p].filter(Boolean)) {
-      const cell = cellAt(s, x, y + 24);
-      const m = cell && modAt(s, kind === 'side' ? 'side' : 'body', cell.r, cell.c);
-      if (m) return `${s === B.e ? 'e' : 'p'}${m.layer}${m.r},${m.c}`;
-    }
-    return `${kind}${Math.round(x / 24)},${Math.round(y / 24)}`;
-  }
   let dmgSeq = 0;
+  // 同一发的贯穿和溅射共享编号。只合并同一辆车的同一发，锅炉殉爆、同帧的其他弹丸仍单独显示。
+  function collectStrike(d) {
+    const shots = B.dmgShots || (B.dmgShots = []);
+    const last = shots[shots.length - 1];
+    if (!last || last.strike !== d.strike || last.targetP !== d.p) {
+      shots.push({ strike: d.strike, targetP: d.p, damage: d.damage, r: d.r, c: d.c, x: d.x, y: d.y - 24,
+        col: d.layer === 'side' ? P.magenta : P.white });
+      return;
+    }
+    last.damage += d.damage;
+    last.y = Math.min(last.y, d.y - 24);
+    if (d.layer === 'body') last.col = P.white;
+  }
   function addDmg(d) {
     const list = B.dmg || (B.dmg = []);
-    const v = +d.str, kind = d.col === P.magenta ? 'side' : d.col === '#d9b27a' ? 'crate' : 'body', key = dmgKey(d.x, d.y, kind);
+    const v = +d.str, kind = d.col === P.magenta ? 'side' : d.col === '#d9b27a' ? 'crate' : 'body';
+    // 使用命中的真实锚点。爆炸时占格会变，不能拿偏移过的数字位置再去猜受击件。
+    const target = d.targetP == null ? null : d.targetP ? B.p : B.e;
+    const key = target ? `${d.targetP ? 'p' : 'e'}${kind}${d.r},${d.c}` : `${kind}${Math.round(d.x / C)},${Math.round(d.y / C)}`;
     const m = list.find(n => n.key === key && n.v === v && n.since < 0.35);
-    if (m) { m.n++; m.since = 0; m.pop = 0; m.popK = 1.35; m.life = Math.max(m.life, DMG_LIFE[m.tier]); return; }
+    if (m) { m.x = d.x; m.n++; m.since = 0; m.pop = 0; m.popK = 1.2; m.life = Math.max(m.life, DMG_LIFE[m.tier]); return; }
     const tier = dmgTier(v);
-    list.push({ v, n: 1, tier, kind, key, x: d.x, y: d.y, ox: 0, oy: 0, rise: 0, age: 0, pop: 0, popK: DMG_POP[tier], since: 0, life: DMG_LIFE[tier], id: dmgSeq++ });
+    // 向上避开弹着点附近的车顶，让缺口和飞走的残件可见。只在新建数字时采样，不随车追人。
+    let y = d.y;
+    if (target) SA.V.each(target.v, (cell, r, c, layer) => {
+      if (!alive(cell) || r > d.r) return;
+      const [x, cy] = modCenter(target, layer, r, c), f = SA.fp(cell.id);
+      if (Math.abs(x - d.x) < C * (1 + f.w / 2)) y = Math.min(y, cy - C * f.h / 2 - 8);
+    });
+    list.push({ v, n: 1, tier, kind, key, x: d.x, y, ox: 0, oy: 0, rise: 0, age: 0, pop: 0, popK: DMG_POP[tier], since: 0, life: DMG_LIFE[tier], id: dmgSeq++ });
   }
   const dmgStr = (n) => (n.n > 1 ? `${n.v}×${n.n}` : `${n.v}`);
   // 屏幕空间里的方框（逻辑像素 1280 × 720）
   function dmgRect(n) {
     const cam = B.cam, cv = dmgSprite(dmgStr(n), n.tier, n.kind), k = Math.min(1, n.pop / 0.16);
-    const u = DMG_U[n.tier] * (1 + (n.popK - 1) * (1 - k) * (1 - k));   // 含弹出放大，避让时也算进去
-    const cx = (n.x - cam.x) * cam.z + n.ox, cy = (n.y - cam.y) * cam.z - n.rise + n.oy;
+    const u = DMG_U[n.tier] * (1 + (effectsOn() ? n.popK - 1 : 0) * (1 - k) * (1 - k));
+    const cx = (n.x - cam.x) * cam.z + n.ox;
+    let cy = (n.y - cam.y) * cam.z - n.rise + n.oy - cv.height * DMG_U[n.tier] / 2;
+    // 左右仍按受击件定位，只给与准星重叠的伤害数字让位。避让计算和最终绘制共用此框。
+    if (B.aimScreen && Math.abs(cx - B.aimScreen[0]) < 40 + cv.width * u / 2) {
+      const gap = 38 + cv.height * u / 2;
+      if (Math.abs(cy - B.aimScreen[1]) < gap) cy = B.aimScreen[1] - gap;
+    }
     return { cx, cy, w: cv.width * u, h: cv.height * u, cv, u };
   }
   function tickDmg(dt) {
+    if (B.dmgShots?.length) {
+      for (const shot of B.dmgShots) {
+        const value = Math.round(shot.damage);
+        if (value > 0) addDmg({ ...shot, str: String(value) });
+      }
+      B.dmgShots.length = 0;
+    }
     const list = B.dmg;
     if (!list || !list.length) return;
     for (const n of list) {
@@ -790,9 +932,9 @@ SA.BattleView.create = function createBattleView(api) {
       const r = n.r || dmgRect(n), u = Math.max(1, Math.round(r.u * DPX));   // 一个字像素取整数个设备像素（弹出时按整数倍缩回）
       const cx = r.cx * DPX, cy = r.cy * DPX;
       const w = r.cv.width * u, h = r.cv.height * u, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
-      dg.globalAlpha = Math.min(1, n.life / 0.25);
+      dg.globalAlpha = Math.min(1, n.life / 0.25, effectsOn() ? 0.42 + n.age / 0.1 : 1);
       // 大伤害：出现时一圈短促的迸射线（≥25 四道，≥50 八道），颜色同数字
-      if (n.tier >= 2 && n.age < 0.22) {
+      if (effectsOn() && n.tier >= 2 && n.age < 0.22) {
         const t = n.age / 0.22, rays = n.tier === 3 ? 8 : 4, sz = Math.max(1, Math.round((n.tier === 3 ? 3 : 2) * DPX));
         const rr = ((n.tier === 3 ? 22 : 16) + t * (n.tier === 3 ? 26 : 16)) * DPX, len = (7 * (1 - t) + 2) * DPX;
         dg.fillStyle = DMG_COL[n.kind][n.tier];
@@ -829,13 +971,19 @@ SA.BattleView.create = function createBattleView(api) {
   const hlC = document.createElement('canvas');
   hlC.width = K.ART + 8; hlC.height = K.ART + 8;
   // lx, ly：模块在整车画布里的左上角；w, h：模块像素大小；dx, dy：画到哪（当前坐标系）
-  function highlight(cvs, lx, ly, w, h, dx, dy) {
+  function highlight(cvs, lx, ly, w, h, dx, dy, hit) {
     const x = hlC.getContext('2d');
     x.globalCompositeOperation = 'source-over';
     x.clearRect(0, 0, hlC.width, hlC.height);
     x.drawImage(cvs, lx - 4, ly - 4, w + 8, h + 8, 0, 0, w + 8, h + 8);
     x.globalCompositeOperation = 'source-atop';
-    x.fillStyle = '#ffffff'; x.fillRect(0, 0, w + 8, h + 8);
+    x.fillStyle = hit ? hit.armor === 'through' ? '#a1ebff' : '#ffdda3' : '#ffffff'; x.fillRect(0, 0, w + 8, h + 8);
+    if (hit) {
+      // 受击蒙版裁在真实像素内，不给相邻模块一起套上瞄准框。
+      g.globalAlpha = Math.min(0.88, 0.27 + hit.damage / 55) * clamp((hit.until - B.t) / 0.13, 0, 1);
+      g.drawImage(hlC, 4, 4, w, h, dx, dy, w, h); g.globalAlpha = 1;
+      return;
+    }
     const pulse = 0.5 + 0.5 * Math.sin(B.t * 10);
     g.globalAlpha = 0.3 + 0.45 * pulse; g.drawImage(hlC, 0, 0, w + 8, h + 8, dx - 4, dy - 4, w + 8, h + 8); g.globalAlpha = 1;
     g.lineWidth = 2; g.strokeStyle = `rgba(255,255,255,${0.55 + 0.45 * pulse})`; g.strokeRect(dx - 1, dy - 1, w + 2, h + 2);
@@ -948,6 +1096,11 @@ SA.BattleView.create = function createBattleView(api) {
     g.rotate(clamp(w * 0.012, -0.06, 0.06));        // 往后坐时车头微微抬起
     blit(isP(s) ? 'p' : 'e', cvs, -lp, -py, n);
     if (s.dead) blit('dead', tint(cvs), -lp, -py, n);
+    for (const hit of feel?.flashes || []) {
+      if (hit.p !== isP(s) || !alive(s.v[hit.layer][hit.r][hit.c])) continue;
+      const f = SA.fp(hit.id), lx = PADX + hit.c * C, ly = hit.r * C;
+      highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py, hit);
+    }
     if (hl) {
       const f = SA.fp(s.v[hl.layer][hl.r][hl.c].id), lx = PADX + hl.c * C, ly = hl.r * C;
       highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py);   // 本地坐标：跟着车身晃动、倾斜、敌方镜像
@@ -956,7 +1109,10 @@ SA.BattleView.create = function createBattleView(api) {
   }
 
   // 命中率估算用的固定分位样本（与 gauss() 同分布），每帧结果稳定不闪
-  const QS = (() => { const a = Array.from({ length: 3000 }, gauss).sort((x, y) => x - y); return Array.from({ length: 15 }, (_, i) => a[Math.floor((i + 0.5) / 15 * a.length)]); })();
+  const QS = Array.from({ length: 15 }, (_, i) => {
+    const p = (i + 0.5) / 15;
+    return p < 0.5 ? Math.sqrt(2 * p) - 1 : 1 - Math.sqrt(2 * (1 - p));
+  });
   const sameCell = (a, b) => a && b && a.layer === b.layer && a.r === b.r && a.c === b.c;
 
   // ---------- 散布扇区 ----------
@@ -1309,7 +1465,8 @@ SA.BattleView.create = function createBattleView(api) {
     for (const [id, text] of alertsOf(s)) set(id, 2, text);
     const heat = s.heat / s.heatMax;
     if (heat > LAMP_WARN.heat) set('heat', 1, SA.Config.text('battle_view_lamp_heat_warn', pct(heat)));
-    if (!s.waterMax) set('water', 1, SA.Config.text('battle_view_lamp_no_tank'));
+    // 原车没有水罐时保留悬停说明，别把尚未获得的装备报成故障。开局有罐、交战中全损仍要亮灯。
+    if (!s.waterMax) L.water = [hud.hadTank ? 1 : 0, SA.Config.text('battle_view_lamp_no_tank')];
     else if (s.water / s.waterMax < LAMP_WARN.water) set('water', 1, SA.Config.text('battle_view_lamp_water_warn', pct(s.water / s.waterMax)));
     // 动力：锅炉供不上设备 + 满速行驶的需求时，装填按比例变慢、也跑不到全速；不到一半算危险
     if (s.supply > 0 && s.power < LAMP_WARN.power) set('power', s.power < 0.5 ? 2 : 1, SA.Config.text('battle_view_lamp_power_warn', pct(s.power)));
@@ -1350,10 +1507,11 @@ SA.BattleView.create = function createBattleView(api) {
     if (!hud.dash) return;
     const p = B.p, X = SA.PX, blink = Math.floor(performance.now() / 300) % 2 === 0;
     const heat = p.heat / p.heatMax, hot = heat > T.HEAT_ALERT;
+    hud.vent.classList.toggle('urgent', hot && !p.vented && !p.dead);
     paint(hud.gauge, `${Math.round(heat * 60)}|${hot && blink}`, () => X.gauge(22, heat, T.HEAT_ALERT, hot && blink));
     hud.gaugeFig.classList.toggle('bad', hot);
     hud.gaugeFig.title = SA.Config.text('battle_view_heat_title', SA.Phys.fmtTemp(SA.Phys.temp(p.heat, p.heatCapacity)), SA.Phys.fmtHeat(p.heat), SA.Phys.fmtHeat(p.heatMax));
-    const wf = p.waterMax ? p.water / p.waterMax : 0, low = !p.waterMax || wf < T.WATER_LOW_RATIO;
+    const wf = p.waterMax ? p.water / p.waterMax : 0, low = p.waterMax > 0 && wf < T.WATER_LOW_RATIO;
     paint(hud.tube, `${Math.round(wf * 40)}|${low && blink}`, () => X.tube(46, wf, P.water, low && blink));
     hud.tubeFig.classList.toggle('bad', low);
     hud.tubeFig.title = p.waterMax ? SA.Config.text('battle_view_water_title', SA.Phys.fmtWater(p.water), SA.Phys.fmtWater(p.waterMax)) : SA.Config.text('battle_view_no_tank');
@@ -1363,6 +1521,17 @@ SA.BattleView.create = function createBattleView(api) {
     paint(hud.hpNum, `${pct}`, () => X.num(`${pct}%`, pct <= 25 ? '#ff8a5c' : '#e4e0d6', { shadow: P.dark[0] }));
     paint(hud.plates, `${Math.ceil(hp * 10)}`, () => X.plates(Math.ceil(hp * 10 - 1e-6), 10));
     const lamps = lampsOf(p);
+    // 故障灯仍报告失去火力。按真实驱动能力区分还能主动接敌和只能等待的残车，不接管驾驶或强制结束。
+    // 拒绝白旗后仍会保留 refused 标记，此时已经恢复驾驶和射击。
+    const live = !p.dead && !B.ending && (!B.surrender || B.surrender === 'refused') && !isRoute();
+    // 纯近战开局、全组被挡和最后一组被毁都靠驾驶。装填、泄压和冷却只是暂时停火。
+    const noRanged = p.supply <= 0 || !p.weapons.some(w => !w.blocked);
+    const driveOnly = live && noRanged && api.canDrive(p);
+    hud.ramOnly = driveOnly && api.canMelee(p);
+    hud.root.classList.toggle('drive-only', !!driveOnly);
+    hud.root.classList.toggle('ram-only', !!hud.ramOnly);
+    // 纯驾驶也能闪避和等对方过热，但不能造成主动伤害。保留油门，同时亮出可选的撤退入口。
+    hud.root.classList.toggle('stranded', live && noRanged && !hud.ramOnly);
     LAMPS.forEach(([id, nm, col], i) => {
       const [lv, why] = lamps[id], lit = lv === 1 || (lv === 2 && blink);
       paint(hud.lamps[i], `${lit}`, () => X.lamp(lit, col));
@@ -1377,6 +1546,9 @@ SA.BattleView.create = function createBattleView(api) {
     if (isRoute()) { updRoute(blink); return; }
     // 上方：计时鼓 + 场地
     const left = Math.max(0, Math.ceil(K.BATTLE_TIME - B.t));
+    // 只在最后十五秒标出此刻按时间裁决会领先的一边。白旗与终结优先，时间到后保留最终指向。
+    const lead = left <= 15 && B.e && (live || B.timeout) ? api.clockLead() : '';
+    if (hud.top.dataset.lead !== lead) hud.top.dataset.lead = lead;
     paint(hud.drum, `${left}`, () => X.drum(String(left).padStart(2, '0')));
   }
   // 出征：路程条（遭遇、难民、遗迹、终点）+ 煤表 + 货位 + 慢行 / 停车灯；R2 的字段还没有时对应的件不显示
@@ -1421,7 +1593,7 @@ SA.BattleView.create = function createBattleView(api) {
   function groupReload(p, id) {
     let next = 0;
     for (const w of p.weapons) {
-      if (w.cell.id !== id) continue;
+      if (w.cell.id !== id || w.blocked) continue;
       if ((p.timers[w.key] || 0) <= 0) return 1;
       next = Math.max(next, SA.Battle.reloadProgress(p, w));
     }
@@ -1457,6 +1629,25 @@ SA.BattleView.create = function createBattleView(api) {
   }
 
   // ---------- 流程 ----------
+  // 鼠标、触屏与空格共用一个扳机。按下又松开都在两帧之间时只记一次，下一步即消费；
+  // 不把装填中点过的扳机排队到未来，也不把失焦、系统取消触控误当成主动松手。
+  function trigger(source, down, cancel = false) {
+    const k = B.keys, was = k.fire;
+    // 从未移动鼠标时也能用空格开第一发。沿用触控板的固定初始点，已有指向不覆盖，也不跟踪敌车。
+    if (down && !B.aimScreen) B.aimScreen = [W * 0.72, H * 0.62];
+    k[source] = down;
+    k.fire = !!(k.pointer || k.space);
+    if (was && !k.fire) {
+      k.tap = !cancel;
+      if (cancel) B.p.fireHeld = B.p.release = false;
+    }
+  }
+  function clearInput() {
+    if (!B) return;
+    for (const key of Object.keys(B.keys)) B.keys[key] = false;
+    B.p.fireHeld = B.p.release = false;
+    if (hud.resetTouch) hud.resetTouch();
+  }
   const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'fire', KeyW: 'jump', ArrowUp: 'jump', KeyS: 'crouch', ArrowDown: 'crouch' };   // 跳 / 蹲只对真双足有效（battle.js updateBiped）
   function onKey(e) {
     if (!B || B.done || SA.current !== 'battle') return;
@@ -1471,9 +1662,15 @@ SA.BattleView.create = function createBattleView(api) {
       if (e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code)) { e.preventDefault(); api.skipSurrenderAnimation(); }
       return;
     }
+    if (document.querySelector('#modal')?.hidden === false || B.p.dead || B.ending) return;
     if (e.code === 'KeyQ' && e.type === 'keydown' && !e.repeat) { if (hud.vent && !hud.vent.disabled && !B.p.dead) hud.vent.click(); return; }
     const k = KEYMAP[e.code];
-    if (k) { B.keys[k] = e.type === 'keydown'; e.preventDefault(); }
+    if (k) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (k === 'fire') trigger('space', e.type === 'keydown');
+      else B.keys[k] = e.type === 'keydown';
+    }
     const m = /^(Digit|Numpad)([0-9])$/.exec(e.code);
     if (m && e.type === 'keydown') {
       const id = B.p.groups[m[2] === '0' ? 9 : +m[2] - 1];
@@ -1487,16 +1684,17 @@ SA.BattleView.create = function createBattleView(api) {
     if (e.key !== 'Escape' || !B || B.done || SA.current !== 'battle' || B.intro || (B.surrender && B.surrender !== 'refused') || B.p.dead) return;
     if (!document.querySelector('#modal').hidden) return;
     e.preventDefault(); e.stopPropagation();
-    for (const key of Object.keys(B.keys)) B.keys[key] = false;
+    clearInput();
     SA.UI.dialog(SA.Config.text('battle_view_paused'), [], [
       { label: SA.Config.text(isRoute() ? 'route_recall' : 'battle_view_retreat'), onClick: () => { if (hud.leave) hud.leave(); } },
       { label: SA.Config.text('controls_title'), onClick: () => SA.UI.controls() },
     ], SA.Config.text('battle_view_continue'));
   }
 
-  // 整场战斗共用正式模块配置中的速度；发行版不提供调速入口，也不读取旧浏览器偏好。
-  function gameSpeed() { return K.GAME_SPEED; }
+  // 实时对局固定一倍速。旧存档、旧缓存和后台预览值都不能改变驾驶与装填时间。
+  function gameSpeed() { return 1; }
   function speedSlider() {
+    if (T.GAME_SPEED_MIN === T.GAME_SPEED_MAX) return null;
     const out = h('b', {}, `${gameSpeed().toFixed(2)}×`);
     const status = h('span', { 'aria-live': 'polite' });
     const range = h('input', { type: 'range', min: T.GAME_SPEED_MIN, max: T.GAME_SPEED_MAX, step: T.GAME_SPEED_STEP, value: gameSpeed(), 'aria-label': SA.Config.text('battle_view_speed_aria'),
@@ -1547,6 +1745,36 @@ SA.BattleView.create = function createBattleView(api) {
     return c;
   }
   const STICK_R = 26;
+  // 竖屏只用仪表与摇杆之间的剩余空间。截取同一帧、同一镜头的原图，不把伤害数字和大准星再放大一遍。
+  // 裁框以主画面的逻辑像素保存，点按时反解到原画面的同一点。敌车移动不改写玩家准星。
+  function drawScope(box) {
+    const c = hud.scope, show = !!box && hud.scopeFits;
+    if (!show) {
+      if (hud.crop) { hud.crop = null; c.classList.remove('on'); }
+      return;
+    }
+    const cam = B.cam, aspect = c.width / c.height;
+    const h = Math.min(H, W / aspect, Math.max(5 * C, box.y1 - box.y0 + C, (box.x1 - box.x0 + 2 * C) / aspect) * cam.z);
+    const w = h * aspect;
+    const x = clamp((box.cx - cam.x) * cam.z - w / 2, 0, W - w);
+    const y = clamp((box.cy - cam.y) * cam.z - h / 2, 0, H - h);
+    if (!hud.crop) c.classList.add('on');
+    hud.crop = { x, y, w, h };
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(cv, x * DPX, y * DPX, w * DPX, h * DPX, 0, 0, c.width, c.height);
+    // 小十字留空中心，精瞄时仍能看见哪一格还在车上。
+    if (!B.aimScreen) return;
+    const ax = Math.round((B.aimScreen[0] - x) * c.width / w), ay = Math.round((B.aimScreen[1] - y) * c.height / h);
+    ctx.save(); ctx.translate(ax, ay);
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = P.black; ctx.fillRect(6, -3, 16, 6);
+      ctx.fillStyle = P.brass[3]; ctx.fillRect(7, -1, 14, 2);
+    }
+    ctx.restore();
+  }
+
   function touchPads() {
     const base = pxRing(STICK_R, 3, P.brass[2], 'rgba(11,14,21,0.5)');
     // 圈里左右两枚小三角：往哪边推就往哪边开
@@ -1583,6 +1811,12 @@ SA.BattleView.create = function createBattleView(api) {
     };
     const stickEnd = () => { stick = null; if (B) B.keys.left = B.keys.right = B.keys.jump = B.keys.crouch = false; hud.knob.style.transform = ''; hud.stick.classList.remove('on'); };
     const inCanvas = (e) => { const rc = cv.getBoundingClientRect(); return e.clientX >= rc.left && e.clientX <= rc.right && e.clientY >= rc.top && e.clientY <= rc.bottom; };
+    const aimScope = (e) => {
+      const r = hud.scope.getBoundingClientRect(), a = hud.crop;
+      if (!a || !r.width || !r.height) return;
+      B.aimScreen = [a.x + a.w * clamp((e.clientX - r.left) / r.width, 0, 1),
+        a.y + a.h * clamp((e.clientY - r.top) / r.height, 0, 1)];
+    };
     root.addEventListener('pointerdown', (e) => {
       if (!B || B.done) return;
       if (hud.stick.contains(e.target)) {
@@ -1597,17 +1831,18 @@ SA.BattleView.create = function createBattleView(api) {
       if (B.surrender === 'raising') { api.skipSurrenderAnimation(); return; }
       if (aim) return;
       const abs = inCanvas(e);
-      aim = { id: e.pointerId, abs, x: e.clientX, y: e.clientY };
+      aim = { id: e.pointerId, abs, scope: e.target === hud.scope && !!hud.crop, x: e.clientX, y: e.clientY };
       try { root.setPointerCapture(e.pointerId); } catch (_) { /* 合成事件没有活动指针 */ }
-      if (abs) B.aimScreen = toNative(e);
-      else if (!B.aimScreen) B.aimScreen = [W * 0.72, H * 0.62];
-      B.keys.fire = true;
-      placeAimRing(e.clientX, e.clientY, true);
+      if (aim.scope) aimScope(e);
+      else if (abs) B.aimScreen = toNative(e);
+      trigger('pointer', true);
+      if (!aim.scope) placeAimRing(e.clientX, e.clientY, true);
     });
     root.addEventListener('pointermove', (e) => {
       if (!B) return;
       if (e.pointerId === stick) { stickMove(e); return; }
       if (!aim || e.pointerId !== aim.id) return;
+      if (aim.scope) { aimScope(e); return; }
       if (aim.abs) { const [x, y] = toNative(e); B.aimScreen = [clamp(x, 0, W), clamp(y, 0, H)]; }
       else {
         // 触控板：手指走多少，准星按画布比例走 1.6 倍
@@ -1619,10 +1854,14 @@ SA.BattleView.create = function createBattleView(api) {
     });
     const end = (e) => {
       if (e.pointerId === stick) { stickEnd(); return; }
-      if (aim && e.pointerId === aim.id) { aim = null; if (B) B.keys.fire = false; placeAimRing(null, null, false); }
+      if (aim && e.pointerId === aim.id) { aim = null; if (B) trigger('pointer', false, e.type !== 'pointerup'); placeAimRing(null, null, false); }
     };
+    hud.resetTouch = () => { stickEnd(); aim = null; placeAimRing(null, null, false); };
+    // 转屏或仪表换行使特写收起时，只取消这根瞄准指，别打断另一只手的移动。
+    hud.cancelScope = () => { if (aim?.scope) { aim = null; trigger('pointer', false, true); } };
     root.addEventListener('pointerup', end);
     root.addEventListener('pointercancel', end);
+    root.addEventListener('lostpointercapture', end);
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     // iOS Safari 的双指缩放手势不走 touch-action，单独拦一下；双击放大也拦掉
     for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) root.addEventListener(ev, (e) => e.preventDefault());
@@ -1639,6 +1878,7 @@ SA.BattleView.create = function createBattleView(api) {
 
   function tick(dt) {
     if (!B) return;
+    wreckStep(dt);
     if (RV) RV.tick(dt);
     if (BA) BA.tick(dt);
     for (const p of B.parts) {
@@ -1662,7 +1902,8 @@ SA.BattleView.create = function createBattleView(api) {
   // ---------- 开场：第一关的教程（箭头指着自己的部件讲解）+ 每场的开战动画 ----------
   // 开场期间战斗不推进（step 不跑），镜头由这里直接摆；结束后交还给 battle.js 的镜头，它会自己平滑拉回
   const easeIO = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
-  const CINE = { pIn: 0.7, pHold: 1.1, pan: 2.1, eHold: 2.4, back: 3.0, drop: 2.8, land: 3.15, fire: 3.6, stamp: 3.8, fade: 4.7, end: 5.1 };
+  // 保留读车和扫过场地的时间，只收紧徽章落下至淡出的间隔。此时尚未开始比赛计时。
+  const CINE = { pIn: 0.7, pHold: 1.1, pan: 2.1, eHold: 2.4, back: 3.0, drop: 2.8, land: 3.08, fire: 3.36, stamp: 3.54, fade: 4.08, end: 4.4 };
   const CZ = 2.3;
   // bottom：画面下沿对准的世界 y（战斗镜头是地面往下 60）
   function camAt(cx, z, bottom = GROUND + 60) {
@@ -1698,6 +1939,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     return null;
   }
+  let lastStage = null;
   function beginIntro(opts) {
     const I = { mode: 'cine', t: 0, clock: 0, home: { ...B.cam }, from: null, focus: null, arrows: null, puffs: [], vn: null, shook: {} };
     if (isRoute()) { B.intro = null; return; }   // 出征：开局路上没有对手，不演开战动画
@@ -1705,7 +1947,16 @@ SA.BattleView.create = function createBattleView(api) {
     if (opts.ambush) { beginAmbush(I, opts.ambush); return; }
     // 正式挑战保留开战动画，教学仅供专门的预览入口使用，不阻断玩家开火。
     const tut = opts.mode !== 'campaign' && SA.Story && SA.Story.tutorial(opts, touchUI ? 'touch' : 'desktop');
-    if (!tut) { I.from = { cx: camCx(), z: B.cam.z, bot: camBottom() }; return; }
+    if (!tut) {
+      I.from = { cx: camCx(), z: B.cam.z, bot: camBottom() };
+      // 同关重试或系统要求减少动态时，直接从全景接徽章，不在两车之间横移。
+      if (feel.reduced || (opts.mode === 'campaign' && opts.stageKey && lastStage === opts.stageKey)) {
+        I.short = true;
+        I.t = I.fromT = CINE.drop;
+      }
+      lastStage = opts.mode === 'campaign' ? opts.stageKey : null;
+      return;
+    }
     I.mode = 'tutor';
     const box = sideBox(B.p);
     I.arrows = tut.parts.map(p => {
@@ -2074,7 +2325,7 @@ SA.BattleView.create = function createBattleView(api) {
     const t = I.t;
     dg.setTransform(DPX, 0, 0, DPX, 0, 0);
     dg.imageSmoothingEnabled = false;
-    const sh = B.shake ? [rnd(-B.shake, B.shake), rnd(-B.shake, B.shake)] : [0, 0];
+    const sh = B.shake && effectsOn() ? [vr(-B.shake, B.shake), vr(-B.shake, B.shake)] : [0, 0];
     const fadeK = 1 - easeIO((t - CINE.fade) / (CINE.end - CINE.fade - 0.1));
     // 徽记：从天上掉下来，落地压扁一下再弹回；开火时往下一挫
     if (t >= CINE.drop) {
@@ -2135,13 +2386,28 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
+  // 正常结算、作者工具跳页和未结束就再次入场走同一条清理路径。
+  function teardown() {
+    hud.sizeWatch?.disconnect();
+    if (BA) { BA.stop(); BA = null; }
+    if (typeof window === 'undefined') return;
+    window.removeEventListener('blur', clearInput);
+    window.removeEventListener('resize', fit);
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keyup', onKey);
+    window.removeEventListener('keydown', onPauseKey, true);
+  }
+
   function start(opts) {
+    if (B) teardown();
     api.startState(opts);
     B = api.getState();
+    hud = { hadTank: B.p.waterMax > 0 };
+    feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, flashes: [], wrecks: [],
+      reduced: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
     BD = SA.Scenes.pick(opts);
     RV = isRoute() && SA.RouteView ? SA.RouteView.make({ getB: () => B, groundAt, frontEdge, GROUND, W, H }) : null;
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];
-    if (BA) BA.stop();
     BA = SA.BattleAudio && SA.Audio ? SA.BattleAudio.make({ getB: () => B }) : null;
 
     const screen = document.querySelector('#screen');
@@ -2170,6 +2436,24 @@ SA.BattleView.create = function createBattleView(api) {
     hud.aimRing = null;
     hud.dash = hasPX ? dashboard() : null;
     const btRoot = h('div', { class: `bt${touchUI ? ' touchui' : ''}` }, wrap, hud.dash || '', hud.aimRing || '');
+    hud.root = btRoot;
+    if (touchUI && window.ResizeObserver) {
+      const c = hud.scope = h('canvas', { class: 'bt-scope' });
+      btRoot.append(h('div', { class: 'bt-detail' }, c));
+      hud.sizeWatch = new ResizeObserver(entries => {
+        if (hud.scope !== c) return;
+        // 横屏两侧仪表与下方纸条影响可用高度，转屏后要按容器重算，不能沿用竖屏画布高度。
+        if (window.innerWidth > window.innerHeight && entries.some(e => e.target === wrap)) fit();
+        const entry = entries.find(e => e.target === c);
+        if (!entry) return;
+        const { width, height } = entry.contentRect;
+        hud.scopeFits = height >= 116 && width >= 200;
+        if (hud.scopeFits) { c.width = Math.round(2 * width); c.height = Math.round(2 * height); }
+        else if (hud.crop) { hud.cancelScope(); hud.crop = null; c.classList.remove('on'); }
+      });
+      hud.sizeWatch.observe(c);
+      hud.sizeWatch.observe(wrap);
+    }
     screen.append(btRoot);
 
     const toNative = (e) => {
@@ -2178,7 +2462,7 @@ SA.BattleView.create = function createBattleView(api) {
     };
     if (touchUI) bindTouch(btRoot, toNative);   // 手机：双圈操作接管整块战斗界面，画布自己的鼠标处理不再用
     cv.addEventListener('pointermove', (e) => { if (!touchUI) B.aimScreen = toNative(e); });
-    cv.addEventListener('pointerleave', (e) => { if (touchUI) return; if (e.pointerType === 'mouse') B.aimScreen = null; B.keys.fire = false; });
+    cv.addEventListener('pointerleave', (e) => { if (touchUI) return; if (e.pointerType === 'mouse' && !B.keys.tap) B.aimScreen = null; trigger('pointer', false, true); });
     cv.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (touchUI) return;
@@ -2186,32 +2470,50 @@ SA.BattleView.create = function createBattleView(api) {
       if (B.surrender === 'raising') { api.skipSurrenderAnimation(); return; }   // 点击跳过升旗，只打开确认框
       B.aimScreen = toNative(e);
       if (e.button !== 0) return;
-      B.keys.fire = true;
+      trigger('pointer', true);
       cv.setPointerCapture(e.pointerId);
     });
-    cv.addEventListener('pointerup', () => { if (!touchUI) B.keys.fire = false; });
+    cv.addEventListener('pointerup', e => { if (!touchUI && e.button === 0) trigger('pointer', false); });
+    cv.addEventListener('pointercancel', () => { if (!touchUI) trigger('pointer', false, true); });
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
     window.addEventListener('keydown', onPauseKey, true);
+    window.addEventListener('blur', clearInput);
     window.addEventListener('resize', fit);
     fit();
     camera(1);
     beginIntro(opts);
+    // 仪表数字和灯组画好后高度才完整。只标记变动，下一帧绘制前再量取。
+    // fit 会改回被观察的仪表宽度，直接在尺寸通知内调用会造成 WebKit 布局回环。
+    let fitPending = false;
+    if (hud.dash && !touchUI && window.ResizeObserver) {
+      hud.sizeWatch = new ResizeObserver(() => { fitPending = true; });
+      hud.sizeWatch.observe(hud.dash);
+    }
     let last = performance.now();
     const mine = B;   // 每场战斗一个循环：换了新的一场，旧循环自己退出
     let loopErr = 0;
     const loop = (now) => {
-      if (SA.current !== 'battle' || B !== mine || B.done) return;
-      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (B !== mine || B.done) return;
+      if (SA.current !== 'battle') { teardown(); return; }
+      // 首次回调的帧时间戳可能略早于本帧创建战斗的时刻，不能让镜头和比赛倒走。
+      const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
       // 某一帧出错时不让整个画面定住：记到控制台，开发版在屏幕上提示一行（同一个错误 3 秒内只提示一次），下一帧照常接着跑
       try {
+        if (fitPending) { fitPending = false; fit(); }
         if (B.intro) introStep(dt);
         else {
           api.advanceSurrender(dt);   // 升白旗按真实秒数推进（冻结时也推），不乘游戏倍速
           // 暂停牌、撤退 / 返航确认等弹窗开着时战斗不推进（画面照画）
           const modal = document.querySelector('#modal'), paused = !!modal && modal.hidden === false;
-          if (!B.frozen && !paused && !(RV && RV.hold(dt))) step(dt * B.speed);   // RV.hold：撞碎东西时顿一下帧（世界停住，画面照画）
+          if (paused && !feel.paused) { clearInput(); BA?.stop(); }
+          feel.paused = paused;
+          if (!B.frozen && !paused && !(RV && RV.hold(dt))) {
+            const held = Math.min(dt, feel.pause);
+            feel.pause -= held;
+            if (dt > held) step(dt - held);
+          }
         }   // frozen：调试 / 测试时暂停实时推进，只用 debug.step 手动推
         draw();
         introDraw();
@@ -2241,7 +2543,9 @@ SA.BattleView.create = function createBattleView(api) {
     if (touch && hud.aimRing && !hud.aimRing.classList.contains('on')) requestAnimationFrame(() => placeAimRing(null, null, false));
     if (touch) { aw = wrap.clientWidth; ah = window.innerHeight > window.innerWidth ? aw * H / W : wrap.clientHeight; }
     let s = Math.min(aw / W, ah / H);
-    const cw = Math.round(W * s), ch = Math.round(H * s), dpr = window.devicePixelRatio || 1;
+    const cw = Math.round(W * s), ch = Math.round(H * s);
+    // 低像素密度竖屏也保留可放大的车体细节，避免从已经缩成几像素的格子里取样。
+    const dpr = Math.max(window.devicePixelRatio || 1, touch && s > 0 && window.innerHeight > window.innerWidth ? 0.72 / s : 1);
     cv.style.width = `${cw}px`;
     cv.style.height = `${ch}px`;
     const bw = Math.round(cw * dpr), bh = Math.round(ch * dpr);
@@ -2265,6 +2569,6 @@ SA.BattleView.create = function createBattleView(api) {
     // 出征结束由 route-end 事件接到清点黑板（js/expedition-ui.js）；这里留一个直接调用的口子
     presentRouteResult: (result) => { if (SA.ExpeditionUI) SA.ExpeditionUI.afterRoute(result); else SA.nav('home'); },
     skipIntro: () => { sync(); if (B && B.intro) endIntro(); },
-    teardown: () => { if (BA) BA.stop(); if (typeof window !== 'undefined') { window.removeEventListener('resize', fit); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('keydown', onPauseKey, true); } },
+    teardown,
   };
 };
