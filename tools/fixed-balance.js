@@ -55,12 +55,12 @@ function reference(SA, number, variant = 0) {
   let idea, style;
   if (number <= 3) {
     cells.push(...SA.StageCars.cellsOf(SA.S.starterVehicle()));
-    if (number >= 2) add(variant ? 7 : 9, variant ? 8 : 6, 'tank_s');
+    if (number >= 2) add(7, variant ? 8 : 7, 'cannon_s');
     if (number >= 3) {
       add(9, 9, 'plate');
       add(variant ? 7 : 10, variant ? 7 : 6, 'plate');
     }
-    idea = number === 1 ? '实际初始车' : variant ? '前置水箱护舱' : '后置水箱保续航';
+    idea = number === 1 ? '实际初始车' : variant ? '小炮前置' : '小炮后置';
     style = variant ? 'kite' : 'wander';
   } else if (number <= 6) {
     // 两履带紧凑车：平射炮保持低车高，机炮车以露顶驾驶位换近距离射界。

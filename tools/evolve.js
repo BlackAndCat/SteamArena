@@ -187,6 +187,9 @@ function stageModuleSpec(SA, chapter, stage, mat) {
       row.entry.rewardModules || actual?.spec?.requiredModules || (actual?.spec?.reward ? [actual.spec.reward] : []);
     if (manual) {
       for (const id of rewards) unlocked.add(id);
+      // 历史手工车的配置仍可用于后关对手。战役调整首胜顺序时，不要求改装原车或提前给玩家解锁。
+      if (row.chapter !== chapter || row.stage !== stage)
+        for (const item of manual.stageCar?.rewardItems || []) unlocked.add(item.id);
     } else {
       for (const id of [...(rule?.addMods || []), ...(row.entry.unlockMods || []), ...rewards]) unlocked.add(id);
       if (row.chapter === chapter && row.stage === stage) for (const id of rule?.stageMods || []) unlocked.add(id);

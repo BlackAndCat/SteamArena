@@ -92,6 +92,16 @@ SA.Camp = (() => {
   const has = (f) => c().feat.includes(f);
   const hasMod = (id) => c().mods.includes(id) && !reserved(id);
 
+  // 旧档按原来的首胜顺序继续。预览、读档补发与正式结算共用这份编排，
+  // 不靠当前库存推断是否领过赠品，也不把迁移结果写回公共关卡表。
+  function challengeFor(st, C) {
+    const plan = st.challenge;
+    if (C?.roster !== 2 || !plan) return plan;
+    if (plan.number === 1) return { ...plan, gift: { ...plan.gift, id: 'tank_s' } };
+    if (plan.number === 3) return { ...plan, extras: plan.extras.map(x => x.id === 'tank_s' ? { ...x, id: 'cannon_s' } : x) };
+    return plan;
+  }
+
   // 用奖励身份保留首胜件。普通底盘解锁后仍可购买，后续关卡的专属型号不能提前缴获。
   function reserved(key, C = c()) {
     if (isDesignMode()) return false;
@@ -100,8 +110,10 @@ SA.Camp = (() => {
     return !C.done && SA.CAMPAIGN.some((ch, ci) => ci >= C.ch && ci < chapterCount() &&
       ch.stages.some((st, si) => {
         if (ci === C.ch && si < C.st) return false;
-        const { gift, extras } = st.challenge;
-        return (gift.key || gift.id) === key || extras?.some(item => item.key === key);
+        const { gift, extras } = challengeFor(st, C);
+        // 未解锁前不从幸存车重复捡到序章赠品。发奖时先解锁再入库，也尊重作者另设的提前赠送。
+        return (gift.key || gift.id) === key || extras?.some(item =>
+          item.key === key || (ci === 0 && item.id === key && !C.mods?.includes(key)));
       }));
   }
   const maxMat = () => c().mat;
@@ -146,7 +158,8 @@ SA.Camp = (() => {
       const chapter = SA.CAMPAIGN[ci];
       if (C.done || ci < C.ch || ci === C.ch) for (let si = 0; si < chapter.stages.length; si++) {
         if (!(C.done || ci < C.ch || si < C.st)) break;
-        const unlocked = stage(ci, si)?.unlock || chapter.stages[si].unlock;
+        const raw = chapter.stages[si], plan = challengeFor(raw, C);
+        const unlocked = plan === raw.challenge ? raw.unlock : SA.StageCars.merge({ ...raw, challenge: plan }, ci, si).unlock;
         for (const id of unlocked?.mods || []) available.add(id);
       }
       if (C.done || ci < C.ch) for (const id of chapter.unlock?.mods || []) available.add(id);
@@ -168,7 +181,9 @@ SA.Camp = (() => {
     if (SA.RELEASE && (ci < 0 || ci >= chapterCount())) return null;
     const ch = SA.CAMPAIGN[ci], o = ch && ch.stages[si];
     if (!o || o.unfinished) return null;
-    const merged = SA.StageCars ? SA.StageCars.merge(o, ci, si) : { ...o, source: 'original', locked: false, stageCar: null };
+    const challenge = ci === 0 ? challengeFor(o, d()?.camp) : o.challenge;
+    const base = challenge === o.challenge ? o : { ...o, challenge };
+    const merged = SA.StageCars ? SA.StageCars.merge(base, ci, si) : { ...base, source: 'original', locked: false, stageCar: null };
     if (!merged.vehicle) merged.vehicle = SA.V.fromAscii(merged.name, merged.rows, merged.sides || [], merged.mt || 1, merged.elite || [], merged.subs || []);
     merged.vehicle.lim = grid();
     return { ...merged, ci, si, chapter: ch };
@@ -199,6 +214,7 @@ SA.Camp = (() => {
     const C = c();
     // 已经打完十五关的旧挑战档继续面对第十六关。只补这次新增的赠品，售出的原奖励不会重发。
     const expand = !C.roster;
+    if (expand) C.roster = 2;   // 旧十五关档按原来的赠品表回填，不能把已售的水罐再次送回。
     if (expand && C.done && C.ch === 2 && C.st === 5) C.done = false;
     clampProgress();
     SA.CAMPAIGN.slice(0, chapterCount()).forEach((ch, ci) => {
@@ -212,7 +228,6 @@ SA.Camp = (() => {
     });
     if (expand) {
       if (C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
-      C.roster = 2;
       SA.S.save();
     }
   }
@@ -228,6 +243,7 @@ SA.Camp = (() => {
 
   // 保底赠品与额外挑战共用入库路径。专属底盘保存完整实例，按身份登记，不依赖敌件是否幸存。
   function giveItems(items, lines, primary) {
+    const received = [];
     for (const item of items || []) {
       // 配置指定的专属件正是在此处发放。普通额外赠品仍不能占用后续主奖励。
       if (!item.key && item.id !== primary && reserved(item.id)) continue;
@@ -238,8 +254,11 @@ SA.Camp = (() => {
         if (rule.look) cell.look = rule.look;
         SA.S.addInv(rule.id, 1, rule.mt, cell);
       } else SA.S.addInv(item.id, item.count, item.mt);
+      // 结算图和车间高亮只认成功入库的实物。未开放或已经领过的专属件不能出现在图上。
+      received.push(rule ? { id: rule.id, count: 1, mt: rule.mt, key: rule.key } : item);
       lines.push(SA.Config.text('camp_reward_item', rule?.name || M[item.id].name, item.count));
     }
+    return received;
   }
 
   // 赢下当前这一关：推进进度、发放解锁与掉落。返回 { lines, unlocks: [{ title, u }] }
@@ -247,9 +266,23 @@ SA.Camp = (() => {
     const C = c(), st = current();
     const out = { lines: [], unlocks: [] };
     if (!st) return out;
+    const mods = new Set(C.mods.filter(hasMod)), feat = new Set(C.feat), mat = C.mat;
+    // 关卡与章节可能同时授予同一权限。照常发实物和锭，系统通知只列本场实际新增的权限。
+    // 旧章节的扩建字段不改变已开放的全尺寸车间，因此不产生扩建事件。
+    function finish() {
+      if (!out.unlocks.length) return out;
+      const u = { mods: C.mods.filter(id => !mods.has(id) && hasMod(id)), feat: C.feat.filter(f => !feat.has(f)), ingots: {} };
+      if (C.mat > mat) u.mat = C.mat;
+      for (const entry of out.unlocks) for (const [id, n] of Object.entries(entry.u.ingots || {})) {
+        u.ingots[id] = (u.ingots[id] || 0) + n;
+      }
+      out.unlocks[0].u = u;
+      out.unlocks.length = u.mods.length || u.feat.length || u.mat || Object.keys(u.ingots).length ? 1 : 0;
+      return out;
+    }
     if (st.unlock) { applyUnlock(st.unlock); out.unlocks.push({ title: SA.Config.text('camp_new_feature'), u: st.unlock }); }
     // 固定模块奖励只由首次通关发放；读档补解锁和重打均不会经过此处。
-    giveItems(st.rewardItems, out.lines, st.challenge.gift.id);
+    out.received = giveItems(st.rewardItems, out.lines, st.challenge.gift.id);
     if (st.drop) {
       SA.S.addIngots(st.drop);
       for (const k in st.drop) out.lines.push(SA.Config.text('camp_drop_ingot', SA.INGOTS[k].name, st.drop[k]));
@@ -257,13 +290,13 @@ SA.Camp = (() => {
     C.st++;
     if (C.st >= st.chapter.stages.length || st.chapter.stages[C.st]?.unfinished) {
       // 这一章还没做完：停在已有的关之后，不发通关奖励，等后续关卡做进来
-      if (unfinished(st.chapter)) return out;
+      if (unfinished(st.chapter)) return finish();
       applyUnlock(st.chapter.unlock);
       if (st.chapter.unlock) out.unlocks.push({ title: SA.Config.text('camp_new_feature'), u: st.chapter.unlock });
       if (C.ch + 1 >= SA.CAMPAIGN.length) { C.done = true; C.st = st.chapter.stages.length; }
       else { C.ch++; C.st = 0; }
     }
-    return out;
+    return finish();
   }
 
   // ---------- 缴获：只在战役 / 终局锦标赛赢了之后，从对手还完好的模块里挑一件 ----------
@@ -306,13 +339,15 @@ SA.Camp = (() => {
   const takeIntro = () => null;
 
   // 缴获选择的唯一件检查与入库集中在规则层，失败时不重复发放。
-  function claimSalvage(x) {
+  function claimSalvage(x, received) {
     if (reserved(x.id)) return false;
     const unique = x.unique && typeof x.unique === 'object' ? SA.rewardRule(x.unique) : SA.uniqueRule(x);
     if (unique && (reserved(unique.key) || !SA.S.claimUnique(unique.key, unique.mt, unique.source || 'salvage'))) return false;
     const cell = SA.newCell(x.id, unique ? unique.mt : x.mt);
     if (unique) { cell.unique = unique.key; if (unique.look) cell.look = unique.look; }
     SA.S.addInv(cell.id, 1, cell.mt || 1, unique ? cell : null);
+    // 只有确认领取并通过唯一性校验后才加入结算清单，关闭窗口和未选候选都不算入库。
+    received?.push({ id: cell.id, mt: cell.mt || 1, count: 1, key: unique?.key, salvage: true });
     return true;
   }
   // 固定缴获与手选缴获共用同一领取账本，不依赖敌件存活，也不会因已有普通同类件而被过滤。

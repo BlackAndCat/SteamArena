@@ -127,8 +127,8 @@
   },
   "battle": {
     "cameraMinZoom": 0.62,
-    "surrenderDurationSec": 3.5,
-    "surrenderPoleSec": 1.2
+    "surrenderDurationSec": 1.86,
+    "surrenderPoleSec": 0.5
   },
   "_notes": {
     "economy": "钱的单位是英镑；比例以 1 为 100%。",

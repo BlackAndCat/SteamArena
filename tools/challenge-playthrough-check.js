@@ -9,7 +9,7 @@ function run() {
   const { S, V, Battle, Camp } = SA;
   S.load();
   const d = S.d;
-  let opts, attempts = 0, sides = 0, repairs = 0;
+  let opts, attempts = 0, sides = 0, repairs = 0, refits = 0;
   // 拦下画面入口，保留正式列表选中的对手、场地、倍率、重打标志和奖励。
   Battle.start = o => { opts = o; };
   function pay(cost) {
@@ -21,6 +21,13 @@ function run() {
   // 用真实库存组装；可购件按店价补足，每次升材均支付费用并扣除对应稀有锭。
   function assemble(number, variant) {
     const target = reference(SA, number, variant);
+    // 同期双直射车在持久战中会先耗尽冷却。拿到装填机后试一次以顶甲换水、主炮加装填机的改装。
+    // 只改连续挑战里的装车计划，固定平衡对照的原车不变。库存、宿主、材料与花费仍交给正常流程核对。
+    if (!variant && number >= 8 && number <= 10) {
+      target.body[7][5] = null;
+      target.body[6][5] = SA.newCell('tank_tall', 2);
+      target.side[8][7] = SA.newCell('autoloader', 2);
+    }
     const plan = S.Blueprints.plan(V.layout(target));
     assert(!plan.blocked.length, plan.blocked.join('、'));
     for (const id in plan.buy) assert(S.buyable(id), `#${number} 未开放 ${id}`);
@@ -42,16 +49,21 @@ function run() {
     }
     const stats = V.stats(d.vehicle);
     assert(stats.canDeploy, '#' + number + ' 实装车不能出战 ' + stats.problems.join('、'));
-    return target.arenaStyle;
+    return { variant, style: target.arenaStyle };
   }
 
-  function fight(entry, number, style) {
+  function fight(entry, number, build) {
     entry.start();
     assert(opts && !opts.replay);
     const observed = new Set();
     for (let i = 0; i < 15; i++) {
+      // 连续三次不胜，回车间换另一套同期实装车。仍付购买和升级费用，沿用本关种子序列和总共十五次机会。
+      if (i === 3) {
+        build = assemble(number, 1 - build.variant);
+        refits++;
+      }
       const result = Battle.simulate({ p: d.vehicle, e: opts.enemyVehicle,
-        pStyle: style, pAim: 0.8, eStyle: opts.style, eAim: opts.aim, eBoss: opts.boss, eTactic: opts.tactic,
+        pStyle: build.style, pAim: 0.8, eStyle: opts.style, eAim: opts.aim, eBoss: opts.boss, eTactic: opts.tactic,
         eStatMultipliers: opts.statMultipliers, terrain: opts.terrain, bounds: opts.bounds,
         seed: 20261214 + number * 1000 + i, returnVehicle: true });
       attempts++;
@@ -79,7 +91,7 @@ function run() {
         cathedral: ['bombard', 'secondPhase', 'rushIn'], queen: ['windup', 'reload', 'secondPhase', 'rushIn'],
       };
       for (const action of required[opts.tactic] || []) assert(observed.has(action), entry.name + ' 未触发 ' + action);
-      return;
+      return build;
     }
     assert.fail(entry.name + ' 连续尝试未能通过');
   }
@@ -87,12 +99,11 @@ function run() {
   for (let number = 1; number <= 34; number++) {
     const entry = S.arenaEntries('camp').find(x => x.next);
     assert.equal(entry.number, number);
-    const style = assemble(number, number < 4 ? 0 : 1);
-    fight(entry, number, style);
+    let build = fight(entry, number, assemble(number, number < 4 ? 0 : 1));
     assert.equal(Camp.done(), number === 34);
     // 同一进度新开的额外场依次打完，保证全程不靠后续解锁回头碾压。
     for (let extra; (extra = S.arenaEntries('side').find(x => x.next));) {
-      fight(extra, number, style);
+      build = fight(extra, number, build);
       sides++;
     }
   }
@@ -100,7 +111,7 @@ function run() {
   assert.equal(Object.keys(d.uniqueClaims).length, 23);
   assert.equal(d.wins, 47);
   for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id]) assert(Camp.owns(id, 1), '实战通关缺失 ' + id);
-  return { attempts, wins: d.wins, sides, repairs, money: d.money, debt: d.debt };
+  return { attempts, wins: d.wins, sides, refits, repairs, money: d.money, debt: d.debt };
 }
 module.exports = { run };
 if (require.main === module) console.log(run());

@@ -155,6 +155,18 @@ function tether(SA, api) {
 function materials(SA) {
   SA.S.reset();
   const D = SA.S.d;
+  // 先证实作者白名单与高材料不能跳过第21场的喷火器首胜件，再正常推进到其解锁之后。
+  D.camp.feat.push('shop'); D.camp.mat = 6;
+  const earlyChapter = SA.CAMPAIGN[0], earlyExtras = earlyChapter.shopExtras;
+  try {
+    earlyChapter.shopExtras = [...(earlyExtras || []), 'flamer'];
+    assert(!SA.S.buyable('flamer') && !SA.S.buy('flamer'));
+  } finally {
+    if (earlyExtras === undefined) delete earlyChapter.shopExtras; else earlyChapter.shopExtras = earlyExtras;
+  }
+  for (let wins = 0; wins < 21; wins++) SA.Camp.win();
+  assert(SA.Camp.hasMod('flamer') && SA.S.invCount('flamer') === 1);
+  SA.S.takeStock('flamer', 4); // 材料夹具从没有可复用喷火器的库存开始。
   // 本章作者白名单提供合法售卖资格；材料门槛仍独立决定喷火器何时可买。
   const chapter = SA.CAMPAIGN[D.camp.ch], previousExtras = chapter.shopExtras;
   chapter.shopExtras = [...(previousExtras || []), 'steamjet', 'flamer'];
@@ -194,11 +206,20 @@ function materials(SA) {
   assert.strictEqual(SA.S.d.stockCells[0].id, 'flamer');
   assert.strictEqual(SA.S.d.vehicle.body[7][8].id, 'steamjet');
   SA.S.save(); const saved = JSON.stringify(SA.S.d); SA.S.load(); assert.strictEqual(JSON.stringify(SA.S.d), saved);
+  let generationPools = 0, authoredStages = 0;
   for (let ci = 0; ci < SA.CAMPAIGN.length; ci++) for (let si = 0; si < SA.CAMPAIGN[ci].stages.length; si++) {
     if (SA.CAMPAIGN[ci].stages[si].unfinished) continue;   // 跳过去先做后面的关时留下的占位空关
-    const spec = evolve.stageSpec(SA, ci, si);
-    assert(!spec.availableMods.includes(spec.mat < 4 ? 'flamer' : 'steamjet'));
-    SA.V.each(evolve.stageFor(SA, ci, si).vehicle, cell => {
+    // 正式手工关卡不再依赖旧进化器的生成池；逐件核验实际出战车的喷射型号和材料。
+    const stage = SA.Camp.stage(ci, si);
+    assert(stage && SA.V.stats(stage.vehicle).canDeploy, `${ci}:${si} 正式车不能出战`);
+    authoredStages++;
+    // 保留已有生成规格的材料池检查。旧生成器的第7关材料和第16关以后规格已与手工战役脱节。
+    if (ci < 3 && !(ci === 1 && si === 3) && !(ci === 2 && si >= 5)) {
+      const spec = evolve.stageSpec(SA, ci, si);
+      assert(!spec.availableMods.includes(spec.mat < 4 ? 'flamer' : 'steamjet'));
+      generationPools++;
+    }
+    SA.V.each(stage.vehicle, cell => {
       if (cell.id === 'steamjet') assert((cell.mt || 1) <= 3);
       if (cell.id === 'flamer') assert(cell.mt >= 4);
     });
@@ -207,7 +228,7 @@ function materials(SA) {
   for (let mt = 1; mt <= 6; mt++) assert(SA.S.d.inv[SA.invKey(mt < 4 ? 'flamer' : 'steamjet', mt)] == null);
   SA.dev.exitDesign();
   if (previousExtras === undefined) delete chapter.shopExtras; else chapter.shopExtras = previousExtras;
-  return { materialCases: 12, oldSave: true, blueprintGate: true, campaignPool: true };
+  return { materialCases: 12, oldSave: true, blueprintGate: true, campaignPool: true, authoredStages, generationPools };
 }
 
 function run() {

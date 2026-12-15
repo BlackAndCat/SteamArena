@@ -27,12 +27,14 @@ function run() {
   C.mods.push('mortar_s');
   SA.S.addInv('mortar_s', 1);
   const owned = SA.S.invCount('mortar_s');
-  assert(SA.Camp.hasMod('mortar_s') && owned > 0, '旧档夹具未保留解锁与库存');
+  assert(C.mods.includes('mortar_s') && owned > 0, '旧档夹具未保留解锁与库存');
+  assert(!SA.Camp.hasMod('mortar_s'), '旧解锁绕过后续首胜件的保留规则');
   denied(SA, 'mortar_s'); // 旧档全解锁和已有库存都不能提前扩展商店。
-  assert(SA.S.invCount('mortar_s') === owned && SA.Camp.hasMod('mortar_s'));
+  assert(SA.S.invCount('mortar_s') === owned && C.mods.includes('mortar_s'));
 
   C.st = 1;
-  assert(SA.S.buyable('tank_s'), '已通过首关的解锁未售卖');
+  assert(SA.S.buyable('cannon_s'), '已通过首关的解锁未售卖');
+  denied(SA, 'tank_s');
   denied(SA, 'bucket');
   C.st = 2;
   denied(SA, 'bucket'); // 当前尚未通过的章末关不能提前售卖。
@@ -44,31 +46,55 @@ function run() {
   C.st = 2;
   denied(SA, 'cockpit_pair'); // 驾驶舱虽已解锁，仍不能在商店购买。
   denied(SA, 'mortar');
-  // 关卡布局 4：第一章只做了前三关、没有章节通关奖励；打完这三关停在章内，只开放这三关的解锁
+  // 第一章现在有七场；第三场后仅开放已经通过的模块，普通四足仍在后章。
   C.st = 3;
   assert(SA.S.buyable('mortar'), '第一章已通过关卡的解锁未售卖');
   denied(SA, 'quad');
 
   // 作者白名单只属于当前章；未通关关卡的 unlock 不能被误当作白名单。
   C.ch = 0; C.st = 0;
-  SA.CAMPAIGN[0].shopExtras = ['mortar_s', 'flamer', 'boss_ram', 'copilot', 'missing_module', 'quad:centaur'];
-  assert(SA.S.buyable('mortar_s') && SA.S.buy('mortar_s'), '当前章节白名单未开放普通模块');
-  denied(SA, 'flamer'); // 材料门槛仍生效。
+  const previous0 = SA.CAMPAIGN[0].shopExtras, previous1 = SA.CAMPAIGN[1].shopExtras;
+  SA.CAMPAIGN[0].shopExtras = ['periscope', 'mortar_s', 'flamer', 'boss_ram', 'copilot', 'missing_module', 'quad:centaur'];
+  assert(SA.S.buyable('periscope') && SA.S.buy('periscope'), '当前章节白名单未开放普通模块');
+  denied(SA, 'mortar_s'); // 作者白名单不能绕过尚未发放的首胜件。
+  denied(SA, 'flamer');
   for (const id of ['boss_ram', 'copilot', 'missing_module', 'quad:centaur']) denied(SA, id);
   C.mat = 4;
-  assert(SA.S.buyable('flamer') && SA.S.buy('flamer'), '材料达标后白名单模块不可买');
+  denied(SA, 'flamer'); // 材料已达标，首胜保留仍然生效。
   C.ch = 1;
   denied(SA, 'flamer');
+  denied(SA, 'periscope');
   SA.CAMPAIGN[1].shopExtras = ['quad'];
-  assert(SA.S.buyable('quad') && SA.S.buy('quad'), '本章白名单未售卖普通四足底盘');
+  denied(SA, 'quad'); // 普通四足也是第14胜保留件，白名单不得提前出售。
   assert(SA.uniqueRule('quad') === null && SA.LEG_VARIANTS.some(x => x.id === 'quad'));
+  if (previous0 === undefined) delete SA.CAMPAIGN[0].shopExtras; else SA.CAMPAIGN[0].shopExtras = previous0;
+  if (previous1 === undefined) delete SA.CAMPAIGN[1].shopExtras; else SA.CAMPAIGN[1].shopExtras = previous1;
 
-  C.done = true; C.mat = 6;
+  // 通过正式前六场发奖路径检验开店时点；提升旧档解锁不能提前买后续赠品。
+  SA.S.reset();
+  for (let wins = 0; wins < 6; wins++) {
+    if (wins < 3) denied(SA, 'track');
+    else assert(SA.Camp.has('shop') && SA.S.buyable('track'));
+    SA.Camp.win();
+  }
+  assert(SA.S.buyable('cannon_s') && SA.S.buyable('tank_s') && SA.S.buyable('mortar_s'));
+  assert.strictEqual(SA.S.invCount('cannon_s'), 1, '首胜实物应只发一件');
+  assert.strictEqual(SA.S.invCount('tank_s'), 1, '第三场实物应只发一件');
+  const current = SA.S.d.camp;
+  SA.S.d.money = 100000;
+  for (let wins = 6; wins < 14; wins++) {
+    denied(SA, 'quad');
+    SA.Camp.win();
+  }
+  assert(SA.S.buyable('quad') && SA.S.buy('quad'), '四足解锁后普通底盘不可购买');
+  denied(SA, 'quad:pedrail');
+
+  current.done = true; current.mat = 6;
   assert(SA.S.buyable('mortar'), '全战役完成后遗漏已解锁模块');
   denied(SA, 'cockpit_pair'); // 全战役完成后驾驶舱仍禁售。
   denied(SA, 'cannon_giant');
   denied(SA, 'boss_ram');
-  C.feat = [];
+  current.feat = [];
   denied(SA, 'track');
   return { progress: true, currentChapterExtras: true, oldSavePreserved: true, uniqueAndMaterialGate: true };
 }

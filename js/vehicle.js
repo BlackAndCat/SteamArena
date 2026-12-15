@@ -503,6 +503,29 @@ SA.V = (() => {
     return { ok: true };
   }
 
+  // 战损只检查承力关系，不重做车间的解锁、朝向和摆放检查。即便履带断了，底盘残架仍托得住车身；
+  // 撞击件不能充当承重支柱，跨在多个主体上的骑士部件则要等最后一个有效支点消失才脱落。
+  function supportedCells(v, O) {
+    const queue = chassisAnchors(v), supported = new Set(queue.map(o => o.cell));
+    for (let i = 0; i < queue.length; i++) {
+      const { r, c, cell } = queue[i], f = fp(cell.id);
+      for (const [rr, cc] of ring(r, c, f.w, f.h)) {
+        const o = O[rr][cc];
+        if (!o || !alive(o.cell) || supported.has(o.cell) || M[o.cell.id].layer !== 'body') continue;
+        supported.add(o.cell); queue.push(o);
+      }
+    }
+    const attached = host => host && alive(host.cell) && supported.has(host.cell);
+    each(v, (cell, r, c, layer) => {
+      if (!alive(cell)) return;
+      const m = M[cell.id];
+      if (layer === 'side') {
+        if (m.knight ? knightHosts(v, cell.id, r, c, O).some(attached) : attached(sideHost(v, cell.id, r, c, O))) supported.add(cell);
+      } else if (m.layer === 'ram' && behind(O, r, c, fp(cell.id).h).some(o => attached(o) && m.mount.includes(o.cell.id))) supported.add(cell);
+    });
+    return supported;
+  }
+
   // 出战检查：逐个模块找出悬空（没有一路连到底盘）或摆放不合规的。
   // 连通规则：从底盘出发，四周紧贴的主体模块都算连上（可以侧挂、可以悬挑）；撞击件不传导支撑
   function issues(v) {
@@ -646,8 +669,10 @@ SA.V = (() => {
   // 武器组只决定瞄准和自动开火归属；驾驶员先逐门装填，富余人员辅助同门时最多提速 50%。
   function crewPlan(weapons, drivers, selected) {
     const groups = GROUP_ORDER.filter(id => weapons.some(w => w.cell.id === id));
-    const sel = groups.includes(selected) ? selected : groups[0] || null;
-    const autoGroups = groups.filter(id => id !== sel).slice(0, Math.max(0, drivers - 1));
+    // 保留手动选组和键位顺序。首次接管或原组损毁时，优先选至少有一门能开火的组。
+    const usable = id => weapons.some(w => w.cell.id === id && !w.blocked);
+    const sel = groups.includes(selected) ? selected : groups.find(usable) || groups[0] || null;
+    const autoGroups = groups.filter(id => id !== sel && usable(id)).slice(0, Math.max(0, drivers - 1));
     return { groups, selected: sel, autoGroups, loaders: Math.max(0, drivers), assistRate: 0.5 };
   }
 
@@ -1078,5 +1103,5 @@ SA.V = (() => {
   }
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
-  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, canPlace, place, canPut, remove, move, translate, issues, layout, fromLayout, fromCells, countIds, blockedList, crewPlan, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
+  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, canPlace, place, canPut, remove, move, translate, issues, supportedCells, layout, fromLayout, fromCells, countIds, blockedList, crewPlan, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
 })();

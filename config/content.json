@@ -2092,7 +2092,7 @@
             "name": "破铜烂铁号",
             "blurb": "轻车单枪，适合练习瞄准",
             "gift": {
-              "id": "tank_s",
+              "id": "cannon_s",
               "count": 1,
               "mt": 1
             },
@@ -2127,7 +2127,7 @@
             },
             "extras": [
               {
-                "id": "cannon_s",
+                "id": "tank_s",
                 "count": 1,
                 "mt": 1
               }

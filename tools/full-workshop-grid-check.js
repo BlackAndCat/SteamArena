@@ -29,21 +29,42 @@ function run() {
   SA.Camp.syncLim(); checkGrid(SA.S.d.vehicle.lim);
   SA.S.reset(); checkGrid(SA.S.d.camp.grid); checkGrid(SA.S.d.vehicle.lim);
 
-  // 全部实际关与计划关使用同一完整网格，旧地图字段不能重新缩小有效规格。
-  let stages = 0, planned = 0, unconfigured = 0;
+  // 全部正式关卡沿用完整车间，不以停用进化器的旧预算表决定实际能否出战。
+  let stages = 0, planned = 0, unconfigured = 0, missingRules = 0;
   SA.CAMPAIGN.forEach((chapter, ci) => chapter.stages.forEach((stage, si) => {
     if (stage.unfinished) return;
-    checkGrid(evolve.stageSpec(SA, ci, si).grid);
-    checkGrid(SA.Camp.stage(ci, si).vehicle.lim); stages++;
+    const actual = SA.Camp.stage(ci, si);
+    assert(actual?.vehicle, `${ci}:${si} 正式关卡缺车`);
+    checkGrid(actual.vehicle.lim);
+    assert(SA.V.stats(actual.vehicle).canDeploy, `${ci}:${si} 正式车不能出战`);
+    stages++;
   }));
+  assert.strictEqual(stages, 34);
+  let number = 0;
   SA.CAMPAIGN_MAP.chapters.forEach((chapter, ci) => chapter.stages.forEach((stage, si) => {
-    try { checkGrid(evolve.previewStageSpec(SA, ci, si).grid); planned++; }
-    catch (error) {
-      // 未来关卡缺奖励或材料仍拒绝生成，不以开放网格为由补造其他配置。
-      if (error.code !== 'EVOLVE_STAGE_CONFIG_MISSING') throw error;
+    number++;
+    if (number === 7) {
+      // 旧第7关的生成材料上限不足以容纳当前奖励。仅确认原入口明确拒绝，不替它补配置。
+      const expected = /第 2 章第 4 关奖励模块 cannon 未解锁或最低材料超过上限/;
+      assert.throws(() => evolve.stageSpec(SA, ci, si), expected);
+      assert.throws(() => evolve.previewStageSpec(SA, ci, si), expected);
       unconfigured++;
+    } else if (number > 15) {
+      // 后19关已有正式手工车，但旧进化器没有逐关规格。任何其它异常仍然使检查失败。
+      const expected = new RegExp(`第 ${ci + 1} 章第 ${si + 1} 关缺少构筑规则`);
+      assert.throws(() => evolve.stageSpec(SA, ci, si), expected);
+      assert.throws(() => evolve.previewStageSpec(SA, ci, si), expected);
+      unconfigured++; missingRules++;
+    } else {
+      checkGrid(evolve.stageSpec(SA, ci, si).grid);
+      checkGrid(evolve.previewStageSpec(SA, ci, si).grid);
+      planned++;
     }
   }));
+  assert.strictEqual(number, 34);
+  assert.strictEqual(planned, 14);
+  assert.strictEqual(unconfigured, 20);
+  assert.strictEqual(missingRules, 19);
 
   // 整体移到旧限位之外仍保留原四件模块与连接，作为满格边缘的合法夹具。
   const cells = SA.StageCars.cellsOf(SA.S.starterVehicle()).map(cell => [cell[0], cell[1], cell[2] - 7, ...cell.slice(3)]);
@@ -71,13 +92,14 @@ function run() {
   checkGrid(SA.V.migrate(legacy).lim);
   assert(SA.V.stats(legacy).canDeploy);
   checkGrid(Workbench.parseVehicle(JSON.stringify({ name: edge.name, cells, lim: { cols: 5, rows: 3 } }), '', SA).lim);
-  // 使用已发布的序章首关，避免回归依赖用户尚未提交的新关卡记录。
+  // 使用当前开发版的序章首关，所有工作台操作仅发生在测试 VM 内。
   SA.Camp.dev.loadStageCar(0, 0); checkGrid(SA.S.d.camp.grid); checkGrid(SA.S.d.vehicle.lim);
   SA.UI.topbar = () => {}; // 无画面规则回归不初始化界面像素资源。
   SA.Camp.dev.exitDesign(); checkGrid(SA.S.d.camp.grid); checkGrid(SA.S.d.vehicle.lim);
   assert(before.equals(fs.readFileSync(configFile)), '不能改写用户手工关卡数据');
   assert.equal(SA.K.COLS, 16); assert.equal(SA.K.ROWS, 12);
-  return { grid: full, subgrid: [16, 12], stages, planned, unconfigured, oldSave: true,
+  return { grid: full, subgrid: [16, 12], stages, planned, unconfigured, missingRules,
+    legacyMaterialConflict: '1:3', oldSave: true,
     legacyReward: true, edgeLegal: true, physicalOverflowRejected: true, otherRulesPreserved: true };
 }
 

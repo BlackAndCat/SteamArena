@@ -64,7 +64,12 @@ SA.StageCars = (() => {
     if (challenge) {
       const { name, blurb, gift, extras = [], feat = [] } = challenge;
       // 关卡车另设的奖励可以增加数量或追加其他物品，清空原车奖励也不能删掉首胜保底。
-      const items = record.rewardItems || [];
+      // 仅初代原车把原战役保底又记了一次。作者后来明确指定同款水罐时仍要发放。
+      const original = record.rewardItems?.[0];
+      const movedTank = chapter === 0 && stage === 0 && gift.id === 'cannon_s'
+        && (record.rewardUpdatedAt || record.updatedAt) === '2026-10-02T06:11:36.419Z' && record.rewardItems?.length === 1
+        && original.id === 'tank_s' && original.count === 1 && original.mt === 1 && !original.key;
+      const items = movedTank ? [] : record.rewardItems || [];
       const count = Math.max(gift.count, ...items.filter(item => item.id === gift.id).map(item => item.count));
       const rewardItems = [{ ...gift, count }, ...extras, ...items.filter(item =>
         item.id !== gift.id && !extras.some(extra => extra.id === item.id))];
@@ -75,7 +80,8 @@ SA.StageCars = (() => {
         for (const [key, scale] of Object.entries(challenge.balance)) out.statMultipliers[key] *= scale;
       }
       const unlock = record.unlock || {};
-      out.unlock = { ...unlock, mods: [...new Set([...(unlock.mods || []), ...rewardItems.filter(item => !item.key).map(item => item.id)])],
+      const mods = (unlock.mods || []).filter(id => !movedTank || id !== 'tank_s');
+      out.unlock = { ...unlock, mods: [...new Set([...mods, ...rewardItems.filter(item => !item.key).map(item => item.id)])],
         feat: [...new Set([...(unlock.feat || []), ...feat])] };
       // 老提示会承诺未实际发放的物品，战后直接使用本场赠品与解锁清单。
       delete out.unlock.note;
@@ -103,6 +109,10 @@ SA.StageCars = (() => {
     const { rows, sides, elite, subs, vehicle: oldVehicle, stageCar, ...preserved } = get(chapter, stage) || {};
     // 单独保存车辆时沿用作者原始资料，避免编排层的名称和保底奖励回写到手工记录。
     if (base.challenge) base = preserved;
+    const updatedAt = new Date().toISOString();
+    // 首关旧记录的水罐与当时的战役保底重叠。只改车体时保留奖励版本，由作者保存奖励时再更新。
+    if (chapter === 0 && stage === 0)
+      preserved.rewardUpdatedAt = meta.rewardItems === undefined ? preserved.rewardUpdatedAt || preserved.updatedAt : updatedAt;
     return {
       ...preserved,
       version: 1, id: keyOf(chapter, stage), cells: cellsOf(vehicleValue), code: SA.V.encode(vehicleValue),
@@ -114,7 +124,7 @@ SA.StageCars = (() => {
       victoryRepairFree: meta.victoryRepairFree === undefined ? base.victoryRepairFree : !!meta.victoryRepairFree,
       repairFree: meta.repairFree === undefined ? base.repairFree === true : !!meta.repairFree,
       name: meta.name || base.name || vehicleValue.name, pilot: meta.pilot || base.pilot || '', blurb: meta.blurb ?? base.blurb ?? '', weakness: meta.weakness ?? base.weakness ?? '',
-      source: 'manual', locked: meta.locked !== false, updatedAt: new Date().toISOString(), rules: ruleFingerprint(),
+      source: 'manual', locked: meta.locked !== false, updatedAt, rules: ruleFingerprint(),
       analysis: { rating: stats.rating, value: stats.value, weight: stats.weight, drive: stats.drive, water: stats.water, overheat: stats.overheat, dps: stats.dps, hp: stats.hp },
     };
   }

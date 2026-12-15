@@ -146,13 +146,26 @@ function checkStockMaterialMigration(SA, context) {
 }
 
 /** 同材质变体按 key 取件，安装拆回与分享蓝图继续保留身份。 */
-function checkIdentityLifecycle(SA) {
+function checkIdentityLifecycle(SA, play) {
   SA.S.reset();
   const variants = SA.LEG_VARIANTS.filter(x => x.id === 'quad' && x.mt === 3);
   assert(variants.length >= 2, '需要两种同材质四足变体');
   assert(!SA.Camp.claimReward({ ...variants[0], unique: true }), '未通关时提前领取四足外观');
   for (let i = 0; i < 14; i++) SA.Camp.win();
-  for (const x of variants.slice(0, 2)) assert(SA.Camp.claimReward({ ...x, unique: true }), `${x.key} 首次缴获失败`);
+  assert.strictEqual(copies(SA, 'quad:pedrail').length, 1, '第14胜没有发放步行履带');
+  assert(!SA.Camp.claimReward({ ...variants[0], unique: true }), '未完成对应支线就能领取掷弹兵');
+  for (const id of ['martha.1', 'martha.2', 'martha.3']) {
+    const entry = SA.S.arenaEntries('side').find(e => e.key === id);
+    assert(entry && !entry.lock, `${id} 前置完成后未开放`);
+    play(entry, 'win');
+  }
+  for (const x of variants.slice(0, 2)) {
+    assert.strictEqual(copies(SA, x.key).length, 1, `${x.key} 正式首胜没有入库`);
+    assert(!SA.Camp.claimReward({ ...x, unique: true }), `${x.key} 可以重复领取`);
+  }
+  const replay = SA.S.arenaEntries('side').find(e => e.key === 'martha.3');
+  play(replay, 'win');
+  assert.strictEqual(copies(SA, 'quad:gren').length, 1, '重打支线重复发放唯一件');
   const [a, b] = variants;
   assert.strictEqual(SA.S.stockOptions('quad', 3).length, 2, '同材质变体库存没有并存');
   assert.strictEqual(SA.S.sellStock('quad', 3), 0, '未指定身份的合并行误卖了唯一件');
@@ -199,7 +212,7 @@ function run() {
   checkLegacyPreserved(SA, context);
   checkStockMaterialMigration(SA, context);
   checkBlueprintBlock(SA);
-  checkIdentityLifecycle(SA);
+  checkIdentityLifecycle(SA, play);
   return { variants: SA.LEG_VARIANTS.length, ordinaryBuyable: true, legacyPreserved: true, stockMaterialMigration: true, blueprintBlock: true, identityLifecycle: true };
 }
 

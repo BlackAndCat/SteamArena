@@ -5,10 +5,18 @@ const { loadGame } = require('./evolve');
 
 function run() {
   const { SA } = loadGame();
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(SA.CAMPAIGN[0].bounds)), { left: 0, right: 1280 }, '序章应有两侧边界');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(SA.CAMPAIGN[2].bounds)), { left: 0, right: 1280 }, '第二章应有两侧边界');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(SA.CAMPAIGN[1].bounds)), { left: 0, right: 1280 }, '第一章（后巷，两头路障）应有两侧边界');   // 用户 2026-09-30 追加
-  assert(SA.CAMPAIGN.every((chapter, i) => i <= 2 || !chapter.bounds), '边界不能扩散到其它章节');
+  // 当前手工战役六章都使用同一竞技场边界，逐关确认合并后的正式入口没有丢失章节设置。
+  assert.strictEqual(SA.CAMPAIGN.length, 6);
+  let boundedStages = 0;
+  SA.CAMPAIGN.forEach((chapter, ci) => {
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(chapter.bounds)), { left: 0, right: 1280 }, `第${ci + 1}章边界错误`);
+    chapter.stages.forEach((stage, si) => {
+      if (stage.unfinished) return;
+      assert.strictEqual(SA.Camp.stage(ci, si).chapter.bounds, chapter.bounds, `${ci}:${si} 未沿用章节边界`);
+      boundedStages++;
+    });
+  });
+  assert.strictEqual(boundedStages, 34);
   const row = SA.V.chassisRow('track');
   const near = (a, b) => Math.abs(a - b) < 1e-9;
   const car = (chassis, boiler = 'boiler') => {
@@ -147,7 +155,7 @@ function run() {
   SA.Battle.debug.step(1 / 60);
   assert(p.events.knock > 0, '夹具应真实触发蒸汽撞锤冲量');
   assert(edge() <= pistonBattle.bounds.right + 1e-9 && e.vx <= 0, '活塞推挤后敌车不能穿过右边界');
-  return { chassis: ['track', 'quad'], sides: ['rear', 'front'], armor: ['plate', 'armor', 'armor_heavy'] };
+  return { chapters: SA.CAMPAIGN.length, boundedStages, chassis: ['track', 'quad'], sides: ['rear', 'front'], armor: ['plate', 'armor', 'armor_heavy'] };
 }
 
 if (require.main === module) console.log(JSON.stringify(run(), null, 2));

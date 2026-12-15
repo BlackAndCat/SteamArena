@@ -71,15 +71,16 @@ function surrenderCheck() {
   assert.strictEqual(SA.Battle.acceptSurrender(), false, '未升完旗就接受了投降');
   assert.strictEqual(SA.Battle.retreat(), false, '演出中撤退会使冻结状态无法结算');
   assert.strictEqual(SA.Battle.vent(), false, '升旗期间仍可改动战斗状态');
-  state = api.advanceSurrender(1.2);
+  assert.strictEqual(state.duration, 1.86);
+  state = api.advanceSurrender(0.5);
   assert.strictEqual(state.poleProgress, 1); assert.strictEqual(state.flagProgress, 0);
-  state = api.advanceSurrender(2.2);
+  state = api.advanceSurrender(1.26);
   assert.strictEqual(state.phase, 'raising'); assert(state.flagProgress > 0.9);
   assert.strictEqual(api.skipSurrenderAnimation(), true); assert.strictEqual(api.skipSurrenderAnimation(), false);
   assert.strictEqual(events.filter(event => event.type === 'surrender').length, 1);
   assert.strictEqual(SA.Battle.surrenderState().canConfirm, true);
   assert(SA.Battle.acceptSurrender()); assert(B.e.dead); assert.strictEqual(B.surrender, 'accepted');
-  start(); api.advanceSurrender(3.5); api.advanceSurrender(10);
+  start(); api.advanceSurrender(1.86); api.advanceSurrender(10);
   assert.strictEqual(events.filter(event => event.type === 'surrender').length, 1);
   assert(SA.Battle.refuseSurrender()); assert.strictEqual(SA.Battle.surrenderState(), null);
   const time = SA.Battle.debug.B.t; SA.Battle.debug.step(0.1);
@@ -88,7 +89,7 @@ function surrenderCheck() {
   view.supportsSurrenderAnimation = false; start();
   assert.strictEqual(SA.Battle.surrenderState().phase, 'asked', '旧画面被困在演出状态');
   assert(SA.Battle.acceptSurrender());
-  return { duration: 3.5, frozen: true, skipAsksOnce: true, legacyViewCompatible: true };
+  return { duration: state.duration, frozen: true, skipAsksOnce: true, legacyViewCompatible: true };
 }
 
 /** 正式配置是唯一剧情来源；保存成功可刷新，失败只保留当前页面。 */

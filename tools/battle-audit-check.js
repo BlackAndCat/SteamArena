@@ -126,15 +126,36 @@ function accounting(rt) {
   assert(Math.abs(splash.dealt - (beforeSplash - health(SA, B.e.v))) < 1e-7, '溅射计分必须等于实际耐久损失');
   assert(Math.abs(B.p.dealt - dealtBeforeSplash - splash.dealt) < 1e-7);
   splashCell.hp = 1;
-  const beforeBoom = health(SA, B.e.v);
+  // 驾驶舱只靠锅炉支撑。爆炸会先波及驾驶舱，再使其脱落；脱落余量不属于攻击实伤。
+  const beforeBoom = health(SA, B.e.v), seat = B.e.v.body[cockpitR][cockpitC], seatHp = seat.hp;
+  const hits = [], drops = [];
+  B.onEvent = (type, d) => {
+    if (type === 'hit' && !d.p) hits.push(d);
+    if (type === 'break' && !d.p && d.detached) drops.push(d.id);
+  };
   const explosion = hit(rt, B, B.p, B.e, boilerR, boilerC, 257);
-  assert(Math.abs(explosion.dealt - (beforeBoom - health(SA, B.e.v))) < 1e-7, '爆炸计分必须等于实际耐久损失');
+  const seatDamage = hits.filter(d => d.id === 'helmet').reduce((sum, d) => sum + d.damage, 0);
+  assert.deepStrictEqual(drops, ['helmet']);
+  assert(seatDamage > 0 && seatDamage < seatHp && seat.hp === 0, '驾驶舱应在波及后失去支撑');
+  assert(Math.abs(explosion.dealt - hits.reduce((sum, d) => sum + d.damage, 0)) < 1e-7, '爆炸实扣重复或漏记');
+  assert(Math.abs(explosion.dealt + seatHp - seatDamage - (beforeBoom - health(SA, B.e.v))) < 1e-7, '脱落余量混入爆炸得分');
+  assert.strictEqual(explosion.dealt, explosion.taken);
   return { overkill: one.dealt, splash: splash.dealt, explosion: explosion.dealt };
 }
 
 /** 双方满耐久相同且都存活时，一点实伤不能凭超额炮弹逆转百点实伤。 */
 function timeout(rt) {
   const { SA } = rt, player = car(SA), enemy = car(SA);
+  // 提示要跟随实际优势换边。进入平手区时两边都不亮，也不能因读取而改动实伤。
+  const probe = start(rt, car(SA), car(SA)), limits = SA.K.BATTLE;
+  const edge = probe.e.startHp * limits.SCORE_TIE_EPSILON / limits.SCORE_DAMAGE_WEIGHT;
+  probe.p.dealt = edge * 0.99;
+  assert.equal(rt.api().clockLead(), 'tie');
+  probe.p.dealt = edge * 1.01;
+  assert.equal(rt.api().clockLead(), 'p');
+  probe.e.dealt = edge * 3;
+  assert.equal(rt.api().clockLead(), 'e');
+  assert.equal(probe.p.dealt, edge * 1.01);
   player.body[8][8].hp = 100;
   const B = start(rt, player, enemy);
   assert.strictEqual(B.p.startHp, B.e.startHp, '超时夹具双方最大耐久不等');
@@ -148,6 +169,7 @@ function timeout(rt) {
   B.t = SA.K.BATTLE_TIME - 1 / 120;
   rt.api().step(1 / 60);
   assert(B.timeout && B.timeout.e > B.timeout.p && B.p.dead, '超额伤害逆转超时裁定');
+  assert.equal(rt.api().clockLead(), 'e', '停表后应当沿用实际裁决');
   return { playerDealt: B.p.dealt, enemyDealt: B.e.dealt, score: B.timeout };
 }
 

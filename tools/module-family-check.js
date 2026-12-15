@@ -128,13 +128,21 @@ function checkLayoutAndStats(SA) {
 }
 
 function checkProgressAndShop(SA) {
-  assert(['mg_s', 'boiler_s'].every(id => SA.CAMPAIGN[0].unlock.mods.includes(id)), '序章通关解锁错误');
-  assert(SA.CAMPAIGN[1].unlock.mods.includes('mg_heavy'), '第一章通关解锁错误');
-  assert(['boiler_l', 'water_l'].every(id => SA.CAMPAIGN[4].unlock.mods.includes(id)), '第四章通关解锁错误');
   const d = SA.S.reset();
-  d.camp.ch = 5; d.camp.st = 0;
+  const firstWin = { mg_s: 0, boiler_s: 0, mg_heavy: 18, water_l: 20, boiler_l: 26 };
+  for (let wins = 0; wins <= 26; wins++) {
+    for (const id of NEW_IDS) {
+      assert.strictEqual(SA.Camp.hasMod(id), wins >= firstWin[id], `${id} 第${wins}胜的解锁时点错误`);
+      assert.strictEqual(SA.S.buyable(id), wins >= Math.max(3, firstWin[id]), `${id} 第${wins}胜的售卖时点错误`);
+    }
+    if (wins < 26) SA.Camp.win();
+  }
+  // 已通关的旧档补回解锁，但不会把已售出的实物再发一遍。
+  const inventory = JSON.stringify(d.inv);
   d.camp.mods = d.camp.mods.filter(id => !NEW_IDS.includes(id));
   SA.Camp.backfill();
+  SA.Camp.backfill();
+  assert.strictEqual(JSON.stringify(d.inv), inventory, '补解锁重复发放首胜实物');
   for (const id of NEW_IDS) assert(SA.Camp.hasMod(id) && SA.S.buyable(id), `${id} 通关存档未补解锁`);
   d.money = 10000;
   for (const id of NEW_IDS) {

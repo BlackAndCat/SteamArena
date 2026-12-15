@@ -15,13 +15,13 @@ SA.S = (() => {
   function fresh() {
     return {
       money: SA.RULES.initial.money, debt: 0, rep: 0, season: 1, round: 0,
-      inv: {}, ingots: {},   // 新档先用四件初始车作教学，首胜再领取小水罐。
+      inv: {}, ingots: {},   // 新档只有四件初始车，额外零件随首胜入库。
       vehicle: starterVehicle(),
       // 领取账本按奖励 key 记；stockCells 保存有身份或迁移耐久的库存实例，inv 仍是供现有车间读取的总件数。
       uniqueClaims: {}, stockCells: [],
       bet: null,
       // 战役进度：ch 章、st 关；feat 已开放的功能、mods 商店里能买的模块、mat 能升级到的材料、grid 改装台大小
-      camp: { ch: 0, st: 0, intro: -1, done: false, roster: 2, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
+      camp: { ch: 0, st: 0, intro: -1, done: false, roster: 3, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
       orders: [], ordersDone: [],
       wins: 0, losses: 0, battles: 0, champion: 0,
       news: SA.RULES.initial.news,
@@ -31,6 +31,8 @@ SA.S = (() => {
   function load() {
     try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { d = null; }
     if (!d || !d.vehicle || !d.camp) d = fresh();
+    // 尚未领取首胜的存档可以直接采用新顺序。已经领奖的档保留原顺序，含装车或卖掉的物品。
+    if (!d.camp.done && !d.camp.ch && !d.camp.st) d.camp.roster = 3;
     d.ingots = d.ingots || {};
     d.uniqueClaims = d.uniqueClaims || {};
     d.stockCells = d.stockCells || [];
@@ -404,6 +406,7 @@ SA.S = (() => {
   const drawFee = (prize) => Math.max(ECON.drawFeeMinimum, Math.round(prize * ECON.drawFeeRate / ECON.drawFeeStep) * ECON.drawFeeStep);
   function settleBattle(res) {
     const lines = [], pre = [], money0 = d.money;
+    let received = [];
     const repairFree = res.mode === 'campaign' && res.opts?.repairFree === true;
     // 教学关的全结果免修只处理当前参赛车；重打虽不记战损，原有旧伤也一并免修。
     const repairCurrentVehicle = () => {
@@ -487,6 +490,7 @@ SA.S = (() => {
         if (SA.Camp.salvageOptions(survivors).length) pre.push({ kind: 'salvage', survivors });
         else if (!camp) lines.push(SA.Config.text("state_af3d68d7645f"));
         if (camp) {
+          received = r.received || [];
           lines.push(...r.lines);
           for (const u of r.unlocks) pre.push({ kind: 'unlock', unlock: u });
           // 主线推进后新开放的支线关
@@ -516,7 +520,7 @@ SA.S = (() => {
       lines.push(SA.Config.text("state_19588cbff97b"));
     }
     SA.S.save();
-    return { lines, pre, money0, repairFree, repaired };
+    return { lines, pre, money0, repairFree, repaired, received };
   }
 
   // 额外挑战无奖金，不计声望、赌注、利息或战损，玩家可在开放后随时尝试。
@@ -538,7 +542,7 @@ SA.S = (() => {
     else if (res.win) {
       d.wins++;
       if (ep.rewardMoney && res.prize) { d.money += res.prize; lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(res.prize))); }
-      SA.Camp.giveItems(ep.rewardItems, lines);
+      out.received = SA.Camp.giveItems(ep.rewardItems, lines);
       SA.S.addIngots(ep.drop);
       const loot = SA.Camp.salvageOptions(res.survivors || []);
       if (loot.length) pre.push({ kind: 'salvage', survivors: res.survivors || [] });

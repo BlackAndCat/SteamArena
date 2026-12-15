@@ -201,8 +201,8 @@ function run() {
   assert.equal(Object.keys(SA.S.d.inv).length, 0);
 
   // 重建十五关版本的旧档：保留原首胜件，模拟原件已出售，新增赠品只能补发一次。
-  for (const st of stages.slice(0, 15)) SA.S.addInv(st.challenge.gift.id, st.rewardItems[0].count, st.rewardItems[0].mt);
-  SA.S.sellStock('tank_s', 1);
+  for (const st of stages.slice(0, 15)) SA.S.addInv(st.si === 0 && st.ci === 0 ? 'tank_s' : st.challenge.gift.id, st.rewardItems[0].count, st.rewardItems[0].mt);
+  assert(SA.S.sellStock('tank_s', 1) > 0, '未重建旧版的首胜水罐');
   Object.assign(SA.S.d.camp, { ch: 2, st: 5, done: true, mat: 3, feat: ['garage', 'shop', 'season'] });
   delete SA.S.d.camp.roster;
   SA.S.save(); SA.S.load();
@@ -212,7 +212,9 @@ function run() {
   assert.equal(SA.Camp.done(), false);
   assert(SA.Camp.has('season'), '迁移删掉旧档既得权限');
   assert.equal(SA.S.invCount('tank_s'), 0, '迁移重发已出售的原奖励');
-  verifyGifts(stages.slice(0, 15).flatMap(st => st.challenge.extras || []), beforeUpgrade);
+  const oldExtras = stages.slice(0, 15).flatMap(st => st.challenge.extras || [])
+    .map(x => x.id === 'tank_s' ? { ...x, id: 'cannon_s' } : x);
+  verifyGifts(oldExtras, beforeUpgrade);
   const upgraded = stock();
   SA.S.load(); SA.Camp.backfill(); SA.Camp.backfill();
   assert.equal(stock(), upgraded, '新增奖励补发不幂等');
