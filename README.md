@@ -51,7 +51,9 @@ AI 性格专项行为验收运行 `node tools/ai-style-check.js`；四构筑固�
 
 `config/content.json` 的 `challenge` 记录连续编号、名称、战术、首胜主奖励和随附零件。前 15 台作者车继续读取 `config/stage-cars.json`，后 19 台若有作者保存记录，优先使用保存记录。额外挑战在 `SIDE_LINES` 中配置。运行 `node tools/stage-metadata-check.js` 检查关卡信息和车辆数据。
 
-当前由 Codex 统一维护玩法、关卡、界面、动作和测试，剧情、对白及零件叙事由 Gemini 负责。当前进度见 [项目看板](docs/board-astra.md)。
+Astra 主责玩法、数据、界面、视觉、动画、音效、工具与测试。所有玩家可见文字、剧情、翻译和教程由 [Gemini](GEMINI.md) 专管。Astra 只可在对应文字上方留给 Gemini 的内部说明，写明用途和需要讲清的事实，不能代写或改动正文。
+
+当前优先做前六场的奖励、教学、固定 1 倍速手感、模块破坏和视听反馈。具体任务见 [前期体验计划](docs/early-game-plan.md)，进度见 [项目看板](docs/board-astra.md)，职责与工作流程见 [协作规则](docs/collab.md)。
 
 游戏节奏、最终目标和后续阶段见 [docs/game-design.md](docs/game-design.md)；模块清单、外观分级、美术工作量和排期见 [docs/module-plan.md](docs/module-plan.md)。
 
@@ -127,5 +129,5 @@ AI 性格专项行为验收运行 `node tools/ai-style-check.js`；四构筑固�
 | `tools/boss-challenge-check.js` | 验证 34 场主线和 13 场额外挑战的装车、首胜、提前获取限制、重打与读档 |
 | `tools/water-cooling-check.js` · `evolve-heat-certification-check.js` | 水冷阀门、耗水与移热守恒、参数快照和认证 GPU 结果隔离检查 |
 | `js/terrain-art.js` | 地形像素画法：土坡、泥地、木货箱、碎木（战斗和 `tools/terrain-lab.html` 共用） |
-| `js/build-sys.js` · `js/build-vis.js` | 后台与视觉分别维护的构建标记；`SA.BUILD` 在 `js/main.js` 中拼接 |
+| `js/build-sys.js` · `js/build-vis.js` | 按改动内容分别更新的规则与画面构建标记；`SA.BUILD` 在 `js/main.js` 中拼接 |
 | `docs/game-design.md` | 游戏节奏与目标：战役结构、材料、敌人设计、地形与数值自测计划 |

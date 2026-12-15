@@ -1,7 +1,7 @@
 # 出征 · 怎么变好玩 · v1
 
-> 2026-10-09 · 用户 → Claude（Opus）。用户：不知道下一步做什么，「交给你自由发挥」——怎么让「开车、收集、继续开车」这个循环有意思，怎么做更多好玩的地形和敌人，把之前做好的东西都塞进去。
-> 这一版由 Claude 直接做决定并做进游戏（用户授权跨区：规则、数据、画面都由 Opus 改，改到的 astra 文件在 §9 列出）。**每一条都可以否决**，说「这个不要」就撤。
+> 2026-10-09 · 原型探索。用户：不知道下一步做什么，「交给你自由发挥」——怎么让「开车、收集、继续开车」这个循环有意思，怎么做更多好玩的地形和敌人，把之前做好的东西都塞进去。
+> 出征已取消。本文只保存原型设计与历史验证，当前工作见 [项目看板](board-astra.md)。
 > 相关：`docs/expedition-plan.md`（出征总计划，r1 的规则）、`docs/feel-audio-plan.md`（打击感与音效）。
 
 ---
@@ -116,9 +116,9 @@
 
 ---
 
-## 9. 动过的文件（用户授权跨区，astra 请知悉）
+## 9. 原型修改记录
 
-- **规则（astra 的区域）**：`js/battle.js` 加了 `profile` 起伏地形（`profileGround`）、出征时镜头竖直跟随、下坡超速、上坡掉速、玩家炮弹能打中小机械、副驾驶打小机械、`fire` / `impact` 两个只通知的事件，以及给 `js/route-mobs.js` 用的引擎接口 `mobCtx`。这些全部只在出征时生效（`B.route` / `B.mobs` / `B.ter.natural`），竞技场不受影响，`SA.RULES_VERSION` 没有变。另外 `js/route.js` 加了 `settle` / `best`，`config/routes.json` 加了 r2 和 `economy`，`tools/route-check.js` 把「不应声明结算」的守卫换成了结算检查。
+- **规则**：`js/battle.js` 加了 `profile` 起伏地形（`profileGround`）、出征时镜头竖直跟随、下坡超速、上坡掉速、玩家炮弹能打中小机械、副驾驶打小机械、`fire` / `impact` 两个只通知的事件，以及给 `js/route-mobs.js` 用的引擎接口 `mobCtx`。这些全部只在出征时生效（`B.route` / `B.mobs` / `B.ter.natural`），竞技场不受影响，`SA.RULES_VERSION` 没有变。另外 `js/route.js` 加了 `settle` / `best`，`config/routes.json` 加了 r2 和 `economy`，`tools/route-check.js` 把「不应声明结算」的守卫换成了结算检查。
 - **新文件**：`js/route-mobs.js`（小机械规则）、`js/route-view.js`（出征画面补充、音效）。
 - **画面**：`js/battle-view.js`（几个钩子）、`js/route-art.js`（路线数据可以自己写布景 `dress`）、`js/scenes.js`（出征按路线数据挑场景）、`js/arena.js`（剖面草图按 profile 画，路线名后面记最远距离）、`js/expedition-ui.js`（清点黑板写金属、纪录、修车）、`index.html`（加载 `audio.js`、`route-view.js`、`route-mobs.js`）。
 - r1 和它的检查没有动，现有检查全部通过。
