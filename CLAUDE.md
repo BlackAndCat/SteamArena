@@ -1,6 +1,6 @@
 # 蒸汽竞技场 · 开发入口
 
-开工前阅读 [协作规则](docs/collab.md)、[当前看板](docs/board-astra.md) 和 [前期体验计划](docs/early-game-plan.md)。本入口不单独分配工作或文件权限。Git、验证、构建标记遵循协作规则第 3 节。
+开工前阅读 [协作规则](docs/collab.md)、[当前看板](docs/board-astra.md) 和 [前期体验计划](docs/early-game-plan.md)。开发和自动化验证统一使用主仓 `main` 的当前源码。本入口不单独分配工作或文件权限。Git、验证、构建标记遵循协作规则第 3 节。
 
 Astra 统筹主要开发、表现与测试。游戏文字、剧情、翻译和教程仅由 [Gemini](GEMINI.md) 处理。Astra 在这些内容上只能添加供 Gemini 阅读的开发说明，注明教学用途和需写清的事实，不改动正文或教程流程。
 

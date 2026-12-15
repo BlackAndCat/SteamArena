@@ -4,17 +4,19 @@
 
 ## 运行
 
-脚本是普通 `<script>`，预览和编辑请启动本机服务：
+项目只维护主仓 `main` 上的一个版本。开发、编辑、测试和试玩都直接使用当前源码。发行版已取消。
+
+在仓库根目录启动本机服务，打开 [游戏首页](http://localhost:5173/)。
 
 ```bash
-python tools/serve.py        # 等同 python -m http.server 5173，但禁止浏览器缓存（git pull 后刷新即是新代码）
+python tools/serve.py
 ```
 
 本地预览服务默认只监听 `127.0.0.1`。页面覆盖和关卡车写入只接受本机同源页面或没有 `Origin` 的本机命令行请求。服务写入校验运行 `python -m unittest tools/test_serve_security.py`。
 
 AI 性格专项行为验收运行 `node tools/ai-style-check.js`；四构筑固定种子换边对照运行 `node tools/ai-style-check.js --benchmark`（输出含规则与夹具指纹）。
 
-双击项目根目录的 `publish.cmd`，会从当前工作区打包正式配置与运行文件，更新 `tools/out` 中的发行目录和 ZIP，并提交、推送到发行仓 `main`。首次运行会在 `tools/out/release` 建立发行仓，原有非 Git 发行目录会保留为相邻备份；不要求先提交当前工作区的作者修改。仅需打包时，运行 `python tools/package-release.py`（可指定 `--settings`、`--output-root`）。需要直接修改配置时，可在本机服务打开 `tools/config-editor.html`。旧作者缓存会在本机服务加载时迁入正式配置；页面提示保存成功后才算落盘。
+需要直接修改配置时，可在本机服务打开 [配置编辑器](http://localhost:5173/tools/config-editor.html)。旧作者缓存会在本机服务加载时迁入项目配置。页面提示保存成功后才算落盘。
 
 普通游戏的「设置」可两次确认后删除当前进度并从第 1 位 Boss 重新开始；蓝图库和作者设计会保留，设计模式不显示此入口。
 
@@ -26,7 +28,11 @@ AI 性格专项行为验收运行 `node tools/ai-style-check.js`；四构筑固�
 
 需要让 AI 快速操作或批量测试 HTML5 游戏时，可启动零依赖的本地 MCP：`python tools/html5_game_mcp.py`。它通过 Chrome DevTools Protocol 提供脚本执行、键鼠输入、固定步长推进和蒸汽竞技场无画面模拟；完整工具说明见 [docs/html5-game-mcp.md](docs/html5-game-mcp.md)。
 
-然后打开 http://localhost:5173 。美术自查页：http://localhost:5173/tools/spritesheet.html；双足底盘升级版设计探索：http://localhost:5173/tools/biped-lab.html ；真双足样机：http://localhost:5173/tools/biped-v2.html ；全局子格套件：http://localhost:5173/tools/mech-kit.html ；地形美术样机：http://localhost:5173/tools/terrain-lab.html ；悬挂与爬坡样机：http://localhost:5173/tools/suspension-lab.html ；战役关卡检验和数值自测 http://localhost:5173/tools/sim.html；关卡控制台：http://localhost:5173/tools/console.html
+### 同一服务下的开发工具
+
+- [美术自查](http://localhost:5173/tools/spritesheet.html) · [双足底盘设计](http://localhost:5173/tools/biped-lab.html) · [真双足样机](http://localhost:5173/tools/biped-v2.html) · [全局子格套件](http://localhost:5173/tools/mech-kit.html)
+- [地形美术样机](http://localhost:5173/tools/terrain-lab.html) · [悬挂与爬坡样机](http://localhost:5173/tools/suspension-lab.html)
+- [战役关卡检验和数值自测](http://localhost:5173/tools/sim.html) · [关卡控制台](http://localhost:5173/tools/console.html)
 
 ### 挑战平衡测试
 

@@ -12,7 +12,7 @@
 
 ## 开发与提交
 
-1. 只用 `main`。开工与提交前检查工作树并执行 `git pull --rebase origin main`，保护未提交内容。遇到不能安全保留的冲突先停下确认。
+1. 只维护主仓 `main` 的当前源码。开发、测试、试玩与验收共用这一版本，发行版及其打包、发布和维护流程已取消。开工与提交前检查工作树并执行 `git pull --rebase origin main`，保护未提交内容。遇到不能安全保留的冲突先停下确认。
 2. 只暂存自己修改的文件。按内容使用 `sys:`、`vis:`、`doc:`，提交后立即 `git push origin main`。不开分支或 PR，不强推，不改写已推送历史。
 3. 修改过的 JS 运行 `node --check`，验证战役首关能开火、`tools/sim.html` 战役关卡检验能跑完。其他检查见 [协作规则 §3](docs/collab.md)。
 4. 规则与画面分别更新 `js/build-sys.js`、`js/build-vis.js` 的构建标记，`js/main.js` 负责拼接。纯文档变更不改构建标记。
