@@ -1389,14 +1389,74 @@ body[data-yard] #screen { min-height: 0; }
 .vn.vn-page.vn-guide { background: none; }
 .vn.vn-page.vn-guide.vn-up { justify-content: flex-start; }
 .vn.vn-guide.vn-up .vn-skip { top: auto; bottom: 12px; }
-.guide-hint { position: fixed; left: 50%; bottom: 18px; z-index: 72; transform: translateX(-50%); width: min(620px, calc(100vw - 24px)); pointer-events: none; }
-.guide-hint.top { bottom: auto; top: 18px; }
-.guide-hint-in { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; background: #121925;
-  border: 4px solid var(--iron3); outline: 4px solid var(--dark0); box-shadow: inset 0 0 0 2px var(--iron1), 6px 6px 0 rgba(7, 8, 12, .55);
-  color: var(--glass2); font-size: 16px; font-weight: 700; line-height: 1.6; letter-spacing: .04em; text-shadow: 2px 2px 0 var(--dark0); }
-.guide-hint-in span { flex: 1; }
-.guide-hint-x { flex: none; padding: 4px 10px; font-size: 12px; font-weight: 700; color: var(--muted); background: rgba(7, 8, 12, .6); border: 2px solid var(--dark3); cursor: pointer; }
+.guide-hint { position: fixed; left: 6px; top: 6px; z-index: 72; max-width: calc(100vw - 12px); box-sizing: border-box; pointer-events: none; }
+.guide-hint-in { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 12px; background: rgba(18, 25, 37, .94);
+  border: 3px solid var(--iron3); outline: 3px solid var(--dark0); box-shadow: inset 0 0 0 2px var(--iron1), 5px 5px 0 rgba(7, 8, 12, .55);
+  color: var(--glass2); font-size: 13px; font-weight: 700; line-height: 1.45; letter-spacing: .02em; text-shadow: 2px 2px 0 var(--dark0);
+  max-height: 36vh; overflow: auto; box-sizing: border-box; }
+.guide-hint.compact .guide-hint-in { padding: 5px 8px 5px 10px; font-size: 12px; line-height: 1.4; border-width: 2px; outline-width: 2px; }
+/* 画布上的提示不拦截驾驶、选位或拖放，关闭按钮仍可单独点击。 */
+.guide-hint:is(.in-battle,.in-garage) .guide-hint-in { pointer-events: none; }
+.guide-hint:is(.in-battle,.in-garage) .guide-hint-x { pointer-events: auto; }
+.guide-hint-in span { flex: 1; min-width: 0; }
+.guide-hint-x { flex: none; padding: 4px 10px; font-size: 12px; font-weight: 700; color: var(--muted); background: rgba(7, 8, 12, .78); border: 2px solid var(--dark3); cursor: pointer; white-space: nowrap; }
 .guide-hint-x:hover { color: var(--text); border-color: var(--brass1); }
+@media (max-width: 640px) {
+  .guide-hint-in { font-size: 11px; line-height: 1.35; padding: 5px 7px 5px 9px; gap: 6px; }
+  .guide-hint-x { padding: 4px 8px; font-size: 11px; }
+}
+
+/* 紧凑车间的两个出口始终并排可点，长译名在按钮内折行，超重等诊断独占一行。 */
+@media (max-width: 1100px) {
+  .ed-lever { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 4px; min-width: 0; padding: 0; border: 0; }
+  .ed-lever .px-btn { min-width: 0; min-height: 36px; height: 100%; padding: 0 2px; letter-spacing: 0; white-space: normal; line-height: 1.15; }
+  .ed-exit-warn { grid-column: 1 / -1; text-align: center; font-size: 12px; white-space: normal; }
+  /* 层切换由像素控件设置内联字形；窄屏在纸牌内折行，避免后半个选项跑出侧栏。 */
+  .ed-view > .px-sk-iron { max-width: 100%; border-width: 4px; gap: 2px !important; }
+  .ed-view > .px-sk-iron > .px-sk-paper { min-width: 0; border-width: 4px; font-size: 12px !important; white-space: normal !important; text-align: center; }
+  .ed-stage .ed-help { left: 2px; bottom: 2px; min-width: 30px; min-height: 30px; width: 30px; height: 30px; border-width: 4px; }
+}
+/* 竖屏明确分配性能单、蓝图与库存三行，避免选件后工单把短屏蓝图挤没。 */
+@media (orientation: portrait) and (max-width: 1100px) {
+  body[data-screen=garage] { --ed-summary: clamp(82px, 15dvh, 148px); }
+  body[data-screen=garage] #side { flex-wrap: nowrap; gap: 6px; padding: 2px 6px; overflow-x: auto; }
+  .ed { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--ed-summary) minmax(0, 1fr) clamp(164px, 31dvh, 350px); gap: 6px; padding: 6px; }
+  .ed-sheet { padding-top: 6px; border-width: 6px; }
+  .ed-sheet-paper { gap: 5px; border-width: 6px; padding: 2px; }
+  .ed-main { gap: 5px; }
+  .ed-stage { padding: 5px; border-width: 6px; }
+  .ed-stage:has(.ed-view:not(:empty)) { padding-top: 50px; }
+  .ed-view { top: 0; bottom: auto; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
+  .ed-view > * { flex: none; }
+  .ed-dock { flex-direction: column; align-items: stretch; gap: 2px; padding: 2px 4px; border-width: 5px; }
+  .ed-dock .dock-ctx { flex: none; flex-wrap: wrap; min-height: 0; max-height: 15dvh; overflow: auto; padding: 0; gap: 3px; }
+  .ed-dock .dock-ctx:empty { display: none; }
+  .ed-dock .dock-ctx .info { min-width: 0; flex-basis: auto; font-size: 12px; }
+  .ed-dock .dock-ctx .acts { gap: 3px; flex: 1 0 100%; }
+  .ed-dock .dock-ctx .acts .btn { flex: 1; min-height: 34px; padding: 2px; }
+  .ed-cat .ed-panel { border-width: 6px; }
+  .ed-tabs { overflow-y: auto; padding-top: 4px; }
+  .ed-tab { flex: none; }
+  .ed-cat .panel-tools { padding: 2px 4px; gap: 3px; }
+  .ed-cat .panel-title b { font-size: 14px; letter-spacing: 0; }
+  .ed-cat .panel-list { padding: 3px 0; gap: 3px; }
+  .ed-cat .mrow { gap: 6px; padding: 4px; }
+  .ed-cat .mrow .pic { min-width: 42px; min-height: 42px; }
+  .ed-cat .mrow .pic canvas { max-width: 48px !important; max-height: 48px; object-fit: contain; }
+  .ed-cat .mrow .nm { font-size: 14px; }
+  /* 说明覆盖性能单时只滚动正文，关闭键固定，长译文也不会伸入蓝图。 */
+  .guide-hint.in-garage .guide-hint-in { max-height: var(--ed-summary); align-items: stretch; pointer-events: auto; }
+  .guide-hint.in-garage .guide-hint-in span { overflow-y: auto; }
+  .guide-hint.in-garage .guide-hint-x { align-self: center; min-height: 32px; }
+  body:has(#sa-text-manager) .ed-tabs { margin-bottom: 22px; }
+}
+@media (orientation: portrait) and (max-height: 680px) {
+  body[data-screen=garage] { --ed-summary: 64px; }
+  .ed { grid-template-rows: var(--ed-summary) minmax(0, 1fr) 136px; }
+  .ed-cat .panel-tools { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+  .ed-cat .panel-title { flex-wrap: wrap; gap: 1px 4px; }
+  .ed-cat .panel-title b { font-size: 12px; }
+}
 
 /* 手机和平板横屏以蓝图为主：左列占满高度，工具、工单、性能/零件切换集中右列。
    侧栏整体纵向滚动，目录不受工单高度挤压；退出横屏时由编辑器恢复原节点位置。 */
@@ -1406,7 +1466,7 @@ body[data-yard] #screen { min-height: 0; }
   body[data-screen=garage] #side .top-where { white-space: nowrap; }
   .ed { grid-template-columns: minmax(0, 1fr) clamp(210px, 30vw, 240px);
     grid-template-rows: minmax(0, 1fr); gap: 6px; padding: 6px; overflow: hidden; }
-  .ed-landscape-controls { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  .ed-landscape-controls { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scroll-padding-bottom: 62px;
     display: flex; flex-direction: column; gap: 6px; padding: 2px; }
   .ed-landscape-controls > * { flex: none; min-width: 0; }
   .ed-landscape-panes { display: flex; gap: 4px; }
@@ -1426,20 +1486,25 @@ body[data-yard] #screen { min-height: 0; }
   .ed-view { position: static; transform: none; width: auto; max-width: none;
     flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; gap: 4px; }
   .ed-view > * { flex-shrink: 0; }
-  .ed-stage .ed-help { left: 2px; bottom: 2px; min-width: 30px; min-height: 30px; width: 30px; height: 30px; border-width: 4px; }
   .ed-tip { top: auto; bottom: 4px; border-width: 6px; font-size: 12px; }
   /* 工单放入可滚动侧栏：保留完整选件信息和操作，出口不再占用蓝图高度。 */
   .ed-dock { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 2px; border-width: 4px; }
   /* 滚动长目录时只把出口贴在侧栏底部，沿用工单纸底遮住其后的内容。 */
   .ed-landscape-exit { position: sticky; bottom: 0; z-index: 7; background: #decba1; }
+  .ed-landscape-controls > .ed-dock:has(> .dock-ctx:empty) { display: none; }
+  body:has(#sa-text-manager) .ed-landscape-controls { margin-bottom: 22px; }
+  .ed-landscape-exit .px-btn i.g { display: none; }
+  /* 低矮横屏的长提示可滚读，关闭按钮不随正文滚走。 */
+  @media (max-height: 440px) {
+    .guide-hint.in-garage .guide-hint-in { max-height: 31dvh; align-items: stretch; }
+    .guide-hint.in-garage .guide-hint-in span { overflow-y: auto; pointer-events: auto; }
+    .guide-hint.in-garage .guide-hint-x { align-self: center; }
+  }
   .ed-dock .dock-ctx { flex: none; min-height: 0; max-height: none; overflow: visible; padding: 2px; gap: 4px; flex-wrap: wrap; }
   .ed-dock .dock-ctx .info { min-width: 0; flex-basis: 100%; font-size: 12px; overflow-wrap: anywhere; }
   .ed-dock .dock-ctx .thumb { max-width: 48px; max-height: 36px; object-fit: contain; }
   .ed-dock .dock-ctx .acts { flex-wrap: wrap; justify-content: flex-start; flex: none; }
   .ed-dock .dock-ctx .acts .btn { flex: none; white-space: nowrap; min-height: 32px; }
-  .ed-lever { min-width: 0; gap: 4px; padding: 0; border: 0; overflow-x: auto; }
-  .ed-lever > * { flex-shrink: 0; }
-  .ed-exit-warn { font-size: 12px; }
   .ed-cat { flex-direction: column-reverse; min-height: 0; gap: 2px; }
   .ed-cat .ed-panel { flex: none; min-height: 0; max-height: none; border-width: 6px; }
   /* 分类横向滑动，目录随侧栏纵向滚动；复位旧手机多列模板，保证最末分类也可达。 */

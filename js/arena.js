@@ -42,9 +42,9 @@ SA.Arena = (() => {
     if (document.activeElement?.matches?.('.title.out .title-go')) document.activeElement.blur();
     render();
     if (!quiet) SA.Camp.introIfNew();
-    // 挑战页由玩家自由查看，不再自动弹出强制操作教学。
+    if (SA.Guide && SA.Guide.arena) SA.Guide.arena();
   }
-  function unmount() { root = null; }
+  function unmount() { if (SA.Guide && SA.Guide.clear) SA.Guide.clear(); root = null; }
   // 回车 = 推杆出战（和点「出战 →」一样，杆自己推到底）
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.repeat || SA.current !== 'arena' || !root || !root.isConnected || !document.querySelector('#modal').hidden) return;
@@ -368,6 +368,7 @@ SA.Arena = (() => {
     const label = st.mode === 'camp' || st.mode === 'side' ? (e.replay ? SA.Config.text("arena_c0db7b4d07f1") : SA.Config.text("arena_a7caf88fcaa9")) : st.mode === 'tour' ? SA.Config.text("arena_a7caf88fcaa9") : SA.Config.text("arena_38c6f68eba39");
     const go = () => {
       if (why) { SA.UI.toast(why); return; }
+      SA.Guide?.leverUsed?.();
       document.querySelector('#modal').hidden = true;
       // 第一次开打某一主线关时，支线的人可能先在路上拦住你（SA.Side：过场 + 正式战斗，打完那一关照旧没过）
       const ambush = st.mode === 'camp' && !e.replay && SA.Side ? SA.Side.ambushAt(e.key) : null;
@@ -379,7 +380,7 @@ SA.Arena = (() => {
       ...readiness(s),
       // 拉杆在正中：往左扳到底回院子（车间解锁后才有院子可回），往右推到底出战
       h('div', { class: 'ar-go' }, UI.throttle({ title: why || `${label} · ${e.name}`,
-        left: SA.Camp.has('garage') ? { label: SA.Config.text("arena_702c1bd28416"), go: () => SA.Home.closeBoard() } : null,
+        left: SA.Camp.has('garage') ? { label: SA.Config.text("arena_702c1bd28416"), go: () => { SA.Guide?.leverUsed?.(); SA.Home.closeBoard(); } } : null,
         right: { label: `${label} →`, go, disabled: why } }),
         why ? h('div', { class: 'px-cap' }, why) : null),
     ];

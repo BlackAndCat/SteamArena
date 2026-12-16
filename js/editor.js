@@ -136,7 +136,8 @@ SA.Editor = (() => {
     cv.addEventListener('pointermove', onMove);
     cv.addEventListener('pointercancel', cancelPress);
     cv.addEventListener('wheel', onWheel, { passive: false });
-    cv.addEventListener('pointerleave', () => { if (!st.press) st.hover = null; });
+    // 换件后工单可能撑高，画布从静止的鼠标下方移走。此时仍保留方向键选中的格。
+    cv.addEventListener('pointerleave', () => { if (!st.press && !st.hover?.keyboard) st.hover = null; });
     // 取消拖动会释放指针捕获；松手可能落在画布外，统一接收才能拦住随后合成的点击。
     document.addEventListener('pointerup', onUp);
     document.addEventListener('contextmenu', onContextMenu);
@@ -155,8 +156,8 @@ SA.Editor = (() => {
       if (document.querySelector('#modal')?.hidden) first?.focus({ preventScroll: true });
     }
     frame = requestAnimationFrame(() => { fit(); loop(); });
-    // 页面教程（js/tutorial.js）：第一次进车间讲装水罐和性能单，商店第一次开张时指一下开关；后台拼装台不讲
-    // 改装操作由玩家自主进行，不自动启动强制教学。
+    // 页面按需轻引导（js/tutorial.js）：按实际库存与解锁给出单句不挡操作的提示；后台拼装台不触发
+    if (!stageWorkbench() && SA.Guide && SA.Guide.garage) SA.Guide.garage();
   }
   // 参数与零件共用侧栏槽位，完整内容由侧栏纵向滚动；切换不会重新创建编辑器。
   function setLandscapePane(pane) {
@@ -244,13 +245,13 @@ SA.Editor = (() => {
 
   function fit() {
     if (!cv || !stage.isConnected) return;
-    // 横屏窄蓝图按实际内容区适配，扣除内边距，不让最小比例把画布推到邻栏。
-    const landscape = landscapeQuery.matches;
-    const style = landscape ? getComputedStyle(stage) : null;
-    const aw = landscape ? Math.max(1, stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) : stage.clientWidth - 16;
-    const ah = landscape ? Math.max(1, stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) : stage.clientHeight - 16;
+    // 窄屏按蓝图的真实内容区缩放，给层切换留出的空间不能再算进画布高度。
+    const compact = matchMedia('(max-width: 1100px)').matches;
+    const style = compact ? getComputedStyle(stage) : null;
+    const aw = compact ? Math.max(1, stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) : stage.clientWidth - 16;
+    const ah = compact ? Math.max(1, stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) : stage.clientHeight - 16;
     let s = Math.min(aw / W, ah / H);
-    s = s >= 1 ? Math.floor(s * 4) / 4 : landscape ? s : Math.max(0.3, s);
+    s = s >= 1 ? Math.floor(s * 4) / 4 : compact ? s : Math.max(0.3, s);
     cv.style.width = `${Math.round(W * s)}px`;
     cv.style.height = `${Math.round(H * s)}px`;
   }
@@ -443,11 +444,12 @@ SA.Editor = (() => {
     renderDock();
   }
 
-  function changed() {
+  function changed(installed) {
     st.stats = SA.V.stats(veh());
     SA.S.save();
     SA.UI.topbar();
     renderAll();
+    if (!stageWorkbench() && SA.Guide && SA.Guide.garageEvent) SA.Guide.garageEvent('stats', { stats: st.stats, installed });
   }
 
   // 拆下来的模块：完好的连同材料回库存，报废的按总价值 10% 回收；改装件拆掉按一半折价回收
@@ -608,7 +610,7 @@ SA.Editor = (() => {
       const tail = iss ? SA.Config.text("editor_e44e4ef0bd8f", `${iss.reason}`) : '';
       if (!old && clash.length) say(SA.Config.text("editor_810554d54102", `${fullName(clash[0].cell.id, clash[0].cell.mt || 1)}`, `${clash.length > 1 ? ` ×${clash.length}` : ''}`, `${fullName(id, mt)}`, `${tail}`), !!iss);
       else say(old ? `${fullName(old.id, old.mt || 1)} → ${fullName(id, mt)}${scrap ? SA.Config.text("editor_e38600a070d0", `${money(scrap)}`) : ''}${tail}` : SA.Config.text("editor_68df3a1d02bf", `${m.name}`, `${tail}`), !!iss);
-      changed();
+      changed(id);
     }, confirm);
   }
 
@@ -668,9 +670,18 @@ SA.Editor = (() => {
     st.pick = null; st.up = false;
     if (st.sel) st.layer = SA.V.layerOf(kid(key));
     renderAll();
-    if (keyboard && st.sel && !st.shop && !stageWorkbench() && stockCell(key) && cycleFit(0)) {
+    const selId = st.sel && kid(st.sel);
+    const sideNoHost = !!(selId && !stageWorkbench() && SA.V.layerOf(selId) === 'side' && fitHints(veh(), st.sel, stockCell(st.sel)).cover.size === 0);
+    if (sideNoHost && SA.Guide && SA.Guide.garageEvent) {
+      // 放置缓存随车况更新，换件、取消或装好宿主后原诊断立即失效。
+      SA.Guide.garageEvent('side_no_host', { id: selId, key,
+        stale: () => st.sel !== key || fitHints(veh(), key, stockCell(key)).cover.size > 0 });
+    } else if (keyboard && st.sel && !st.shop && !stageWorkbench() && stockCell(key) && cycleFit(0)) {
       cv.tabIndex = -1;
       cv.focus({ preventScroll: true });
+      if (SA.Guide && SA.Guide.garageEvent) SA.Guide.garageEvent('keyboard', { id: selId, key });
+    } else if (st.sel && !stageWorkbench() && stockCell(st.sel) && SA.Guide && SA.Guide.garageEvent) {
+      SA.Guide.garageEvent('select', { id: selId, key: st.sel });
     }
   }
 
@@ -722,7 +733,7 @@ SA.Editor = (() => {
   function setDock(k) { st.dock = k; st.sel = null; st.pick = null; st.bp = null; st.up = false; renderAll(); }
   function renderView() {
     viewEl.innerHTML = '';
-    const setLayer = (k) => { st.layer = k; st.pick = null; if (st.sel && SA.V.layerOf(kid(st.sel)) !== k) st.sel = null; renderAll(); };
+    const setLayer = (k) => { st.layer = k; st.pick = null; if (st.sel && SA.V.layerOf(kid(st.sel)) !== k) st.sel = null; renderAll(); if (!stageWorkbench() && k === 'side' && SA.Guide && SA.Guide.garageEvent) SA.Guide.garageEvent('side_layer'); };
     viewEl.append(...[
       has('side') ? SA.PX.ui.toggle(SA.Config.text("editor_9155623ce3b0"), SA.Config.text("editor_edc7ed624d70"), st.layer === 'side', () => setLayer(st.layer === 'side' ? 'body' : 'side')) : null,
       bpOpen() ? h('button', { class: `btn small bp-btn ${st.dock === 'bps' ? 'on' : ''}`, title: SA.Config.text("editor_3dff92be0c24"),
@@ -821,6 +832,7 @@ SA.Editor = (() => {
             // 关闭商店后，逗留在光标上的未购买模板不能继续扣款。已有库存照常连放。
             if (!st.shop && st.sel && !stockCell(st.sel)) cancelSelection();
             else { renderTools(); renderInv(); }
+            if (!stageWorkbench() && !st.shop && SA.Guide && SA.Guide.garageEvent) SA.Guide.garageEvent('shop_close');
           } }),
           h('span', { class: 'knob' }), SA.Config.text("editor_61f96c6aac6a"))) : '');
   }

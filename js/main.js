@@ -11,6 +11,8 @@ console.info(`蒸汽竞技场 build ${SA.BUILD}`);
 SA.current = null;
 // 标记当前页面并刷新顶栏；页面自己负责渲染
 SA.go = (name) => {
+  // 切页只回收提示。拉杆等明确达成的目标由各自的完成事件确认。
+  SA.Guide?.clear?.('nav');
   SA.current = name;
   delete document.body.dataset.yard;   // 院子（主页面 / 出战黑板）自己再标上
   SA.Camp.syncLim();

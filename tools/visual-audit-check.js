@@ -202,6 +202,8 @@ function workshopKeys() {
   row().dispatch('click', { detail: 0 });
   press('ArrowRight'); press('Enter', true);
   assert.strictEqual(SA.S.invCount('plate'), 2, '按住回车导致误装');
+  // 工单高度变化时静止鼠标也可能离开画布，不能因此丢掉键盘焦点对应的落位。
+  cv.dispatch('pointerleave', {});
   press('Enter'); press('Enter', true);
   assert.strictEqual(SA.S.invCount('plate'), 1, '首次落件没有准确扣除一件');
   press('ArrowLeft'); press('Enter'); press('Enter');
@@ -441,7 +443,72 @@ function guideFrames() {
   assert.strictEqual(check, null, '离开出战页后仍在轮询提示');
   return true;
 }
-function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
+/** 车间连续回调复用同一提示，取消选件清掉提示但不消费已读；旧奖励顺序不误触发第三胜。 */
+function guideLifecycle() {
+  const { SA, context } = runtime(), doc = context.document, create = doc.createElement;
+  const timers = new Map(), intervals = new Map(), frames = new Map(), boxes = [], read = new Set(['guide:garage.place']);
+  let now = 0, next = 0, oldOrder = false;
+  doc.createElement = tag => {
+    const el = create(tag);
+    el.setAttribute = (key, value) => { el[key] = value; };
+    el.remove = () => { el.isConnected = false; };
+    return el;
+  };
+  const anchor = doc.createElement('div');
+  anchor.getClientRects = () => [anchor.getBoundingClientRect()];
+  doc.querySelector = sel => sel === '#modal' ? { hidden: true } : sel === '.vn' ? null : anchor;
+  const append = doc.body.append.bind(doc.body);
+  doc.body.append = el => { if (el['data-guide-id']) boxes.push(el); append(el); };
+  context.performance.now = () => now;
+  context.setTimeout = (fn, ms) => { timers.set(++next, { fn, at: now + ms }); return next; };
+  context.clearTimeout = id => timers.delete(id);
+  context.setInterval = fn => { intervals.set(++next, fn); return next; };
+  context.clearInterval = id => intervals.delete(id);
+  context.requestAnimationFrame = fn => { frames.set(++next, fn); return next; };
+  context.cancelAnimationFrame = id => frames.delete(id);
+  SA.current = 'garage';
+  SA.S.reset(); SA.S.addInv('tank_s', 1, 1);
+  SA.Camp.has = () => true;
+  SA.Camp.stage = () => ({ challenge: { gift: { id: oldOrder ? 'tank_s' : 'cannon_s' } } });
+  SA.Story = { seen: id => read.has(id), mark: id => read.add(id) };
+  // 只复用已有配置文案，避免 Gemini 尚未合入某条提示时让测试静默跳过。
+  SA.StoryData = { get: () => [SA.Config.text('guide_hint_close')] };
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/tutorial.js'), 'utf8'), context);
+  const stats = () => SA.Guide.garageEvent('stats', { stats: { canDeploy: true, tanks: 1, demand: 1, supply: 1 }, installed: 'tank_s' });
+  SA.Guide.garageEvent('select', { id: 'tank_s' });
+  const tank = boxes[0];
+  assert(tank && tank['data-guide-id'] === 'garage.third_tank', '第三胜水罐未显示用途提示');
+  SA.Guide.garageEvent('keyboard', { id: 'tank_s' });
+  SA.Guide.garageEvent('stats', { stats: { canDeploy: true, tanks: 1, demand: 2, supply: 1 }, installed: 'bucket' });
+  for (let i = 0; i < 3; i++) { now += 100; stats(); SA.Guide.garageEvent('select', { id: 'tank_s' }); }
+  assert.strictEqual(boxes.length, 1, '同一水罐提示在选件和属性回调间反复挂载');
+  assert(tank.isConnected && !read.has('guide:garage.third_tank'), '重复回调提前移除或标记水罐提示已读');
+  assert.strictEqual(frames.size, 1, '重复回调叠加聚光框刷新链');
+  // 到首次展示的阅读期限就应已读，连续回调不能重置计时。
+  now = 2200;
+  for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.fn(); }
+  assert(read.has('guide:garage.third_tank'), '连续回调重置了水罐提示的已读计时');
+  SA.Guide.clear();
+  let stale = false;
+  SA.Guide.garageEvent('side_no_host', { stale: () => stale });
+  const noHost = boxes.at(-1);
+  assert.strictEqual(noHost['data-guide-id'], 'garage.side_no_host', '无宿主提示未显示');
+  now += 200; stale = true;
+  for (const check of [...intervals.values()]) check();
+  assert(!noHost.isConnected, '选件失效后无宿主提示仍存在');
+  assert(!read.has('guide:garage.side_no_host'), '短时取消选件被误算为已读');
+  assert.strictEqual(intervals.size + timers.size + frames.size, 0, '无宿主提示退出后仍有计时或高亮任务');
+  oldOrder = true; read.delete('guide:garage.third_tank');
+  const count = boxes.length;
+  stats();
+  assert.strictEqual(boxes.length, count, '旧顺序首胜水罐被属性回调误当成第三胜水罐');
+  assert(!read.has('guide:garage.third_tank'), '旧顺序属性回调消费了第三胜提示已读');
+  SA.StoryData.get = () => [];
+  SA.Guide.garageEvent('keyboard', { id: 'plate' });
+  assert(!read.has('guide:garage.keyboard'), '未展示的空文案被误记为已读');
+  return { repeatedCallbacks: true, originalReadDeadline: true, staleCancel: true, oldRewardOrder: true };
+}
+function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }
