@@ -1,4 +1,4 @@
-"""从音频集的开放录音制作第二场重炮的 12 条混音。只在制作时用 NumPy 和 SoundFile。
+"""从音频集的开放录音制作第二场重炮的 14 条混音。只在制作时用 NumPy 和 SoundFile。
 用法：python tools/heavy-foley.py <录音目录>，目录结构与取用来源见 audio/LICENSES.md。
 """
 import io
@@ -24,7 +24,7 @@ def raw(k, start, end):
     if k == 'explosion':
         with zipfile.ZipFile(public / '100-CC0-SFX_0.zip') as z:
             file = io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith('explosion.ogg'))))
-    elif k in (453351, 553240):
+    elif k in (453351, 553240, 637500, 659601, 849062):
         file = root / 'sources' / f'{k}.mp3'
     elif k in (675606, 675611, 453435, 571421):
         file = next(public.glob(f'{k}_*.mp3'))
@@ -113,3 +113,21 @@ render('trial-lock-0',
     layer(385192, 2.396, 2.993, .93, -1, 81, 7900, fade=.31),
     layer(675469, 2.096, 2.4, .76, -4, 152, 6800, .039, fade=.22),
     layer(583308, 42.785, 43, 1.15, -3, 49, 250, .012, .006, .117))
+
+# 工程机械的滚动和锅炉气流做底，轴的低鸣与齿音共用略微不匀的转速。
+rotor = layer(637500, 19.41, 21.64, .87, -6, 80, 4900, attack=.014, fade=.032)
+t = np.arange(len(rotor)) / F
+turn = 2 * np.pi * 5.65 * t + .18 * np.sin(10 * t)
+shaft = 2 * np.pi * 79 * t + .44 * np.sin(turn) + .24 * np.sin(8 * t)
+drive = .143 * np.sin(shaft) + .104 * np.sin(shaft * 2.04) + .125 * np.sin(shaft * 4.95)
+drive += (.067 + .025 * np.sin(turn * 1.9)) * np.sin(shaft * 8.79 + .44 * np.sin(turn * 3))
+render('trial-press-0', (rotor + drive) * (.75 + .25 * np.cos(turn)),
+    layer(659601, 8.85, 11.08, .87, -7, 82, 2100, attack=.015, fade=.025),
+    layer(849062, .28, 2.078, .70, -7, 195, 3900, attack=.013, fade=.027),
+    drive=1.68, loop=True)
+
+# 和大伤害同帧的一声短重击。让高频先收走，留下钢板的低沉余振。
+render('trial-crush-0',
+    layer(675469, .476, .94, .73, -4, 100, 3800, fade=.49),
+    layer(385192, 2.413, 2.7, .70, -7, 172, 4000, .007, fade=.38),
+    layer(583308, 42.772, 43.177, .87, -1, 39, 240, .004, .008, .32), drive=1.37)

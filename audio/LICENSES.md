@@ -102,5 +102,6 @@
 | kyles · [453351](https://freesound.org/s/453351/)、[453435](https://freesound.org/s/453435/) | 薄钢板、列车摩擦 |
 | actioncircus · [385192](https://freesound.org/s/385192/)，FartMuffin · [571421](https://freesound.org/s/571421/) | 厚钢门、链网振动，分段剪作传动和装填拟音 |
 | rubberduck · [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) | `100-CC0-SFX_0.zip` 中的 `explosion.ogg`，用于落点爆响 |
+| kyles · [637500](https://freesound.org/people/kyles/sounds/637500/)、Tom_Kaszuba · [659601](https://freesound.org/people/Tom_Kaszuba/sounds/659601/)、christerljung · [849062](https://freesound.org/people/christerljung/sounds/849062/) | 工程机械、锅炉和轨道滚动，叠加程序生成的轴鸣与齿音，制成装填传动循环 |
 
-重制用法为 `python tools/heavy-foley.py <录音目录>`。沿用试听集的 MP3 预览版本。553240 和 453351 位于 `sources/<编号>.mp3`，675606、675611、453435、571421 位于 `close/shelf/public/<编号>_*.mp3`，其余编号位于 `close/<编号>.mp3`。压缩包也放在 `close/shelf/public/`。输出为 32 kHz 单声道 16 位 PCM，共 12 条，包含 `trial-blast`、`trial-burst`、`trial-split` 各两条和 `trial-slew`、`trial-haul`、`trial-open`、`trial-feed`、`trial-seat`、`trial-lock` 各一条。原始素材不入库。
+重制用法为 `python tools/heavy-foley.py <录音目录>`。沿用试听集的 MP3 预览版本。553240、453351、637500、659601 和 849062 位于 `sources/<编号>.mp3`，675606、675611、453435、571421 位于 `close/shelf/public/<编号>_*.mp3`，其余编号位于 `close/<编号>.mp3`。压缩包也放在 `close/shelf/public/`。输出为 32 kHz 单声道 16 位 PCM，共 14 条，包含 `trial-blast`、`trial-burst`、`trial-split` 各两条和 `trial-slew`、`trial-haul`、`trial-press`、`trial-crush`、`trial-open`、`trial-feed`、`trial-seat`、`trial-lock` 各一条。原始素材不入库。

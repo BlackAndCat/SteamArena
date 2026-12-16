@@ -98,3 +98,4 @@ SA.BUILD_VIS += '+astra-garage-input-v1'; // 车间小屏落件、双语导航�
 SA.BUILD_VIS += '+trial-recoil-load-v1'; // 区分连发、轻重后坐和装填节拍，试驾结束后可留场。
 SA.BUILD_VIS += '+trial-heavy-report-v2'; // 第二场重炮实录混音、转向与分段装填，按本发真实命中逐件反馈。
 SA.BUILD_VIS += '+trial-heavy-impact-v3'; // 第二场只压住出膛画面，按真实命中顺序逐层撕开装甲。
+SA.BUILD_VIS += '+trial-heavy-punch-v4'; // 第二场重炮出膛回震、逐件受阻、重击顿帧与装填传动声。

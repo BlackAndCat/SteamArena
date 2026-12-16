@@ -66,6 +66,10 @@ SA.BattleAudio = (() => {
         }
         case 'impact': impact(d); break;
         case 'pierce': snd('trial.split', d.x, d.broken ? 1 : 0.68, 0, d.broken ? 0.93 : 1.1); break;
+        case 'crush':
+          duck(0.91);
+          snd('trial.crush', d.x, 0.78 + 0.22 * d.force, 0, 1.02 - 0.14 * d.force);
+          break;
         case 'ram': ram(d); break;
         case 'particles':
           if (d.boom?.n >= 24) { duck(0.87); snd('boom.big', d.boom.x, 0.68, 0.18, 0.9, 4500); }
@@ -157,9 +161,19 @@ SA.BattleAudio = (() => {
         if (speed > 2.8) SA.Audio.loop('trial.slew', 'bt-slew', { vol: k, rate: 0.56 + 0.43 * k, x, lp: 850 + 1650 * k });
         else SA.Audio.stop('bt-slew');
         // 进度不前进时链条立即收住。回程比拉开略快，落件和合锁前各有一个空档。
-        const motion = heavy && same && progress > prev.progress ? SA.Dyn.heavyLoad(progress).moving : 0;
-        if (motion) SA.Audio.loop('trial.haul', 'bt-haul', { vol: 1, rate: motion > 0 ? 0.68 : 0.9, x, lp: 4900 });
+        const load = heavy && same && progress > prev.progress ? SA.Dyn.heavyLoad(progress) : null;
+        if (load?.moving) SA.Audio.loop('trial.haul', 'bt-haul', { vol: 1, rate: load.moving > 0 ? 0.68 : 0.9, x, lp: 4900 });
         else SA.Audio.stop('bt-haul');
+        // 传动底声先于链条起转。落件时带载降速而不断声，回程再次升调，给最后一声锁扣让位。
+        if (B().trial.heavyPunch) {
+          if (load && progress > 0.14 && progress < 0.95 && !SA.Dyn.locking(p, next)) {
+            const lift = progress < SA.Dyn.feedAt ? load.slide : 1 - load.slide;
+            const fade = Math.min(1, (progress - 0.14) * 12, (0.95 - progress) * 15);
+            const vol = fade * (load.moving ? 0.8 + 0.2 * lift : 0.54);
+            const rate = 0.63 + 0.57 * lift + (load.moving < 0 ? 0.18 : 0);
+            SA.Audio.loop('trial.press', 'bt-press', { vol, rate, x, lp: 1100 + 3200 * lift });
+          } else SA.Audio.stop('bt-press');
+        }
       }
       if (!next) { st.reload = null; return; }
       if (!same || progress < prev.progress) {
@@ -209,7 +223,7 @@ SA.BattleAudio = (() => {
       const p = b.watching && b.p.dead ? b.e : b.p;
       if (p.dead || b.done || muted()) { stop(); return; }
       if (!b.watching) mechanism(p, dt);
-      else if (b.trial?.heavyView) { SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul'); }
+      else if (b.trial?.heavyView) { SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul'); SA.Audio.stop('bt-press'); }
       const hot = p.heat / p.heatMax;
       if (!b.watching && hot > 0.82 && !st.hot) { st.hot = true; snd('steam.hiss', p.pivX, 0.46, 1.6, 1.22, 4200); }
       if (hot < 0.7) st.hot = false;
@@ -229,7 +243,7 @@ SA.BattleAudio = (() => {
       if (st.dog) { clearInterval(st.dog); st.dog = 0; }
       if (!st.on || !SA.Audio) return;
       st.on = false;
-      SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul');
+      SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul'); SA.Audio.stop('bt-press');
       SA.Audio.stop('bt-eng-idle'); SA.Audio.stop('bt-eng-run'); SA.Audio.stop('bt-trk-roll');
     }
     // 泄压按钮：一大股蒸汽

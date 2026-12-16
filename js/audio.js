@@ -51,6 +51,8 @@ SA.Audio = (() => {
     'trial.split': { n: 2, vol: 0.63, pitch: 0.05, limit: 2, bus: 'sfx' },
     'trial.slew': { n: 1, vol: 0.19, pitch: 0, limit: 1 },
     'trial.haul': { n: 1, vol: 0.28, pitch: 0, limit: 1, bus: 'sfx' },
+    'trial.press': { n: 1, vol: 0.51, pitch: 0, limit: 1, bus: 'sfx' },
+    'trial.crush': { n: 1, vol: 0.62, pitch: 0.03, limit: 1, bus: 'sfx' },
     'trial.open': { n: 1, vol: 0.61, pitch: 0.04, limit: 1, bus: 'sfx' },
     'trial.feed': { n: 1, vol: 0.61, pitch: 0.04, limit: 1, bus: 'sfx' },
     'trial.seat': { n: 1, vol: 0.47, pitch: 0.04, limit: 1, bus: 'sfx' },
