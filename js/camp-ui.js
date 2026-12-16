@@ -185,15 +185,16 @@ SA.CampUI = (() => {
     for (const c of [4, 6, 8, 10]) parts.push([10, c, 'track']);
     const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(part => [0, ...part, heavy ? 5 : 3]));
     // 直达试驾跳过出战黑板，仍让本车开火声优先于其余战场录音开始解码。
-    const heavyView = heavy && (!version || version === 'motion');
+    const heavyView = heavy && (!version || version === 'motion' || version === 'v2');
     const prepared = SA.BattleAudio?.prepare?.(vehicle, heavyView);
     const begin = () => drive('flat', heavy ? '1,3' : '1,1', {
       round, version, vehicle, seed: heavy ? 1927 : 1864, selected: heavy ? 'cannon_heavy' : 'mg_s',
       roofCover: version !== 'base' && version !== 'motion',
       originalView: version === 'base' || version === 'rules',
       // 第二场可直接与上一版比较。规则、视听各用自己的开关，普通友谊赛与战役不进试验。
-      heavyRules: heavy && (!version || version === 'rules'),
-      heavyView,
+      heavyRules: heavy && (!version || version === 'rules' || version === 'v2'),
+      // v2 固定上一轮的混音、贯穿与转向，供同输入逐帧比较出膛和拆件时序。
+      heavyView, heavyImpact: heavyView && version !== 'v2',
     });
     // 直接跳过片头也能听见第一炮。只等本车这一小组，单条解码失败仍可开场。
     // 原生媒体可能需点按解锁，保持原入口；无画面的规则回归同样同步启动。

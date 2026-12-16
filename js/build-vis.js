@@ -97,3 +97,4 @@ SA.BUILD_VIS += '+refit-battle-foley-v1'; // 车间落点、装填与命中提�
 SA.BUILD_VIS += '+astra-garage-input-v1'; // 车间小屏落件、双语导航、侧挂诊断和水冷提示去重。
 SA.BUILD_VIS += '+trial-recoil-load-v1'; // 区分连发、轻重后坐和装填节拍，试驾结束后可留场。
 SA.BUILD_VIS += '+trial-heavy-report-v2'; // 第二场重炮实录混音、转向与分段装填，按本发真实命中逐件反馈。
+SA.BUILD_VIS += '+trial-heavy-impact-v3'; // 第二场只压住出膛画面，按真实命中顺序逐层撕开装甲。

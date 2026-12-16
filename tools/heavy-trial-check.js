@@ -37,6 +37,7 @@ assert.equal(now.hits.length, 3);
 assert(now.hits.filter(h => h[2]).length >= 2);
 assert.deepEqual(now.hits[0], prev.hits[0], '首件被额外增伤');
 assert.deepEqual(now, firstShot('rules'));
+assert.deepEqual(now, firstShot('v2'));
 assert.deepEqual(prev, firstShot('motion'));
 assert.equal(prev.hits.filter(h => h[2]).length, 1);
 
@@ -79,4 +80,5 @@ function endOfVolley(version) {
 }
 const volley = endOfVolley();
 assert.deepEqual(endOfVolley('rules'), volley);
+assert.deepEqual(endOfVolley('v2'), volley, '重炮顿帧改变了开火或判胜时点');
 console.log('重炮试驾通过', { 同发实扣: now.hits, 上一版: prev.hits, 转向: heavy, 三炮: volley.rounds });
