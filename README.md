@@ -57,7 +57,7 @@ AI 性格专项行为验收运行 `node tools/ai-style-check.js`；四构筑固�
 
 `config/content.json` 的 `challenge` 记录连续编号、名称、战术、首胜主奖励和随附零件。前 15 台作者车继续读取 `config/stage-cars.json`，后 19 台若有作者保存记录，优先使用保存记录。额外挑战在 `SIDE_LINES` 中配置。运行 `node tools/stage-metadata-check.js` 检查关卡信息和车辆数据。
 
-Astra 主责玩法、数据、界面、视觉、动画、音效、工具与测试。所有玩家可见文字、剧情、翻译和教程由 [Gemini](GEMINI.md) 专管。Astra 只可在对应文字上方留给 Gemini 的内部说明，写明用途和需要讲清的事实，不能代写或改动正文。
+Astra 统一处理非文本开发和测试，包括教程的触发、状态和交互。所有玩家可见文字、剧情、翻译和教程内容由 [Gemini](GEMINI.md) 专管。Astra 可在对应文字上方留下内部说明，写明用途和需要讲清的事实，不能代写或改动正文。
 
 当前优先做前六场的奖励、教学、固定 1 倍速手感、模块破坏和视听反馈。具体任务见 [前期体验计划](docs/early-game-plan.md)，进度见 [项目看板](docs/board-astra.md)，职责与工作流程见 [协作规则](docs/collab.md)。
 
