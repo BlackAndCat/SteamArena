@@ -145,8 +145,42 @@ function inject(SA, name, kind, targetId, seed) {
 }
 
 /** 两个固定种子覆盖同级、强弱差距与专门机制；未出现的机制作为缺口单独输出。 */
+/** 两次都实射同一块顶层小罐。只在相邻下层件的正上方增减一块甲片，校验落点、同层件和下层件。 */
+function roofTrial(SA, covered, roofCover) {
+  const tracks = [[10, 4, 'track'], [10, 6, 'track'], [10, 8, 'track']];
+  const base = [...tracks, [8, 4, 'boiler'], [8, 6, 'water']];
+  const enemy = [...base, [10, 10, 'track'], [8, 8, 'tank_s'], [9, 8, 'plate'], [8, 9, 'tank_tall'],
+    [8, 10, 'water'], [7, 5, 'helmet'], [7, 9, 'tank_s'], [7, 10, 'tank_s'], [7, 11, 'mg_s']];
+  if (covered) enemy.push([7, 8, 'plate']);
+  const build = (cells, mt) => SA.V.fromCells('', cells.map(cell => [0, ...cell, mt]));
+  const vehicle = build([...base, [8, 8, 'boiler_s'], [7, 4, 'helmet'], [7, 8, 'mortar_s']], 5);
+  const enemyVehicle = build(enemy, 1);
+  for (const v of [vehicle, enemyVehicle]) {
+    const s = SA.V.stats(v, { deferHeat: true });
+    assert(s.canDeploy && !s.blocked.length, '顶棚样本装配或射界异常');
+  }
+  const trial = { vehicle, selected: 'mortar_s', seed: 6, roofCover };
+  const b = SA.Battle.startState({ mode: 'friendly', enemyVehicle, terrain: 'flat', style: 'kite', trial });
+  const hits = [];
+  let impact;
+  b.onEvent = (type, d, t) => {
+    if (type === 'hit' && d.attackerP) hits.push(d);
+    if (type === 'impact' && d.p) impact = { t, x: d.x, y: d.y };
+  };
+  // 两车都靠前对齐，目标从原第 9 列移至第 13 列；瞄准开局位置，不在飞行中修正。
+  const [x, y] = SA.Battle.debug.cellCenter('e', 7, 13);
+  b.keys.fire = true;
+  for (let i = 0; i < 270 && !impact; i++) {
+    b.aimScreen = [(x - b.cam.x) * b.cam.z, (y - b.cam.y) * b.cam.z];
+    SA.Battle.debug.step(1 / 60);
+  }
+  const loss = (r, c, source) => hits.find(h => h.r === r && h.c === c && h.source === source)?.damage;
+  return { impact, direct: loss(7, 13, 'projectile'), beside: loss(7, 14, 'splash'), below: loss(8, 12, 'splash') };
+}
+
 function run() {
   const { SA } = loadGame(); SA.S.load(); SA.go = () => {};
+  const roof = { original: roofTrial(SA, true, false), open: roofTrial(SA, false, true), covered: roofTrial(SA, true, true) };
   const starter = { v: SA.S.starterVehicle(), style: 'wander' }, early = stage(SA, 4), dense = stage(SA, 15), heavy = stage(SA, 34);
   const cannon = { v: vehicle(SA, 'cannon'), style: 'sniper' }, giant = { v: vehicle(SA, 'giant'), style: 'sniper' };
   const plain = { v: vehicle(SA, 'plain') }, armored = { v: vehicle(SA, 'armored') };
@@ -188,6 +222,10 @@ function run() {
     shot.directDestroyed >= 2 || shot.directDestroyed > 0 && battle.winner === (shot.attackerP ? 'p' : 'e') &&
     Object.values(battle.systems[shot.attackerP ? 'e' : 'p'].lost).includes(shot.t))).map(shot => ({ battle: battle.name, seed: battle.seed, winner: battle.winner, ...shot })));
   const checks = {
+    roofSameImpact: !!roof.open.impact && JSON.stringify(roof.open.impact) === JSON.stringify(roof.covered.impact)
+      && roof.open.direct > 0 && roof.open.direct === roof.covered.direct && roof.open.beside > 0 && roof.open.beside === roof.covered.beside,
+    roofReducesSplash: roof.covered.below > 0 && Math.abs(roof.covered.below * 2 - roof.open.below) < 1e-8,
+    roofOriginalUnchanged: JSON.stringify(roof.original) === JSON.stringify(roof.open),
     armorActuallyHit: battles.some(b => b.name === 'armor-on' && b.hits.some(h => !h.p && h.id === 'armor_heavy')),
     drivingCollision: battles.some(b => b.name === 'driving-collision' && b.ram > 0 && b.maxCollisionSpeed > 0 && b.dealt > 0 && b.fire === 0),
     naturalSideDrop: battles.some(b => b.breaks.some(part => part.detached && part.layer === 'side')),
@@ -213,7 +251,7 @@ function run() {
     evidence: { battles: '固定构筑/种子的真实规则模拟，逐局无回调完整结算一致；固定强弱对局不是实际战役推进或真人逆转证据', injected: '公开 debug.damage 的明确受毁注入；不计入武器与碰撞覆盖', bridge: '单/双支点均预先合法连通；原本悬空单列为旧车边界，不能混入正常出战验收', strikes: '同发以正 strike 编号为准；无编号的爆炸/脱落不强归因，示例不声称真人体验或胜负翻转' },
     examples: { heavyStrike: decisive[0] || null, sameFrame: sameFrame[0] || null,
       followThrough: chains.find(shot => shot.chain.some(hit => hit.source === 'through')) || null, armorStop: stopped[0] || null },
-    fixtures, battles, injected, checks, gaps: Object.entries(checks).filter(([, value]) => !value).map(([key]) => key) };
+    fixtures, battles, injected, roof, checks, gaps: Object.entries(checks).filter(([, value]) => !value).map(([key]) => key) };
 }
 if (require.main === module) {
   const args = process.argv.slice(2); assert(args.length === 0 || args.length === 2 && args[0] === '--out', '用法：node module-function-check.js [--out 结果.json]');

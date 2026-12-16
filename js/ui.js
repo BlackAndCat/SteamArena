@@ -340,6 +340,8 @@ SA.UI = (() => {
 
   // 关掉弹窗后刷新当前页面
   function refresh() {
+    // 临时试驾的暂停、投降和重试也共用弹窗。关窗时不把内存里的旧档迁移结果写回正式进度。
+    if (SA.current === 'battle' && SA.Battle?.debug?.B?.trial) return;
     SA.S.save();
     topbar();
     if (SA.current === 'arena' && SA.Arena) SA.Arena.render();

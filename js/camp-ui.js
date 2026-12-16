@@ -165,11 +165,33 @@ SA.CampUI = (() => {
   }
 
     // 在指定地形上和某一关的对手打一场友谊赛（不结算、不留损伤）；控制台用
-  function drive(terrain = 'crates', foe = '1,0') {
+  function drive(terrain = 'crates', foe = '1,0', trial = null) {
       const [ci, si] = String(foe).split(',').map(Number), st = stage(ci, si);
       if (!st) return;
-      SA.Battle.start({ mode: 'friendly', enemyVehicle: st.vehicle, enemyName: st.name, aim: st.aim, style: st.style, terrain, statMultipliers: st.statMultipliers, hpMul: 1 });
+      SA.Battle.start({ mode: 'friendly', enemyVehicle: st.vehicle, enemyName: st.name, aim: st.aim, style: st.style, terrain, statMultipliers: st.statMultipliers, hpMul: 1, trial });
   }
 
-  return { salvageDialog, unlockDialog, introIfNew, matChip, ...(!SA.RELEASE ? { devPanel, sandbox, drive } : {}) };
+  // 两场试驾用同一副履带。单人舱保证未选组不会自行开火，换组仍按正式驾驶员规则排队装填。
+  // 只从固定清单造临时车，网址不接收任意蓝图、数值或存档。对手直接取关卡车的战斗副本。
+  function feelTrial(round, version) {
+    const heavy = round === 2;
+    const parts = heavy ? [
+      [8, 4, 'water'], [8, 6, 'boiler'], [8, 8, 'boiler_s'], [8, 9, 'cannon_heavy'],
+      [7, 6, 'helmet'], [7, 7, 'plate'], [7, 8, 'mortar_s'],
+    ] : [
+      [8, 4, 'boiler'], [8, 6, 'water'], [8, 8, 'armor'], [8, 9, 'tank_tall'], [8, 10, 'boiler_s'],
+      [7, 8, 'helmet'], [7, 9, 'plate'], [7, 10, 'cannon_m'], [8, 11, 'cannon_s'], [9, 11, 'mg_s'],
+    ];
+    for (const c of [4, 6, 8, 10]) parts.push([10, c, 'track']);
+    const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(part => [0, ...part, heavy ? 5 : 3]));
+    // 直达试驾跳过出战黑板，仍让本车开火声优先于其余战场录音开始解码。
+    SA.BattleAudio?.prepare?.(vehicle);
+    drive('flat', heavy ? '1,3' : '1,1', {
+      round, version, vehicle, seed: heavy ? 1927 : 1864, selected: heavy ? 'cannon_heavy' : 'mg_s',
+      roofCover: version !== 'base' && version !== 'motion',
+      originalView: version === 'base' || version === 'rules',
+    });
+  }
+
+  return { salvageDialog, unlockDialog, introIfNew, matChip, ...(!SA.RELEASE ? { devPanel, sandbox, drive, feelTrial } : {}) };
 })();

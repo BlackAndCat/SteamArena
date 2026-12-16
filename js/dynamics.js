@@ -64,5 +64,8 @@ SA.Dyn = (() => {
     return A;
   }
 
-  return { spring, kick, stepSpring, recoil, fire, stepRecoil, frame, quant, animator };
+  // 供弹动作与原有机械声共用两个节拍。中段读本轮进度，合锁按当前动力下剩余的秒数判断。
+  const feedAt = 0.57;
+  const locking = (s, w) => (s.timers[w.key] || 0) <= 0.16 * s.power;
+  return { spring, kick, stepSpring, recoil, fire, stepRecoil, frame, quant, animator, feedAt, locking };
 })();

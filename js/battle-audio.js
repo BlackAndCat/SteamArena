@@ -132,14 +132,14 @@ SA.BattleAudio = (() => {
         if (f > progress) { next = w; progress = f; }
       }
       if (!next) { st.reload = null; return; }
-      const prev = st.reload, left = p.timers[next.key] || 0;
+      const prev = st.reload;
       if (!prev || prev.key !== next.key || progress < prev.progress) {
         st.reload = { key: next.key, progress, locked: false };
         return;
       }
       if (progress > prev.progress) {
-        if (prev.progress < 0.57 && progress >= 0.57) snd('mechanism.feed', p.pivX, 0.92, 0.42, 1, 3900);
-        if (!prev.locked && left <= 0.16 * p.power && prev.progress > 0.7) {
+        if (prev.progress < SA.Dyn.feedAt && progress >= SA.Dyn.feedAt) snd('mechanism.feed', p.pivX, 0.92, 0.42, 1, 3900);
+        if (!prev.locked && SA.Dyn.locking(p, next) && prev.progress > 0.7) {
           snd('mechanism.lock', p.pivX, 0.95, 0.38);
           prev.locked = true;
         }
@@ -169,11 +169,12 @@ SA.BattleAudio = (() => {
           if (st.dist[key] >= LEG_STEP) { st.dist[key] %= LEG_STEP; if (!far) { const k = mine ? 1 : 0.5; snd('track.thunk', x, 0.5 * k, 0, 0.68, 700); snd('track.clank', x, 0.1 * k, 0, 0.55, 900); } }
         }
       }
-      const p = b.p;
+      // 留场只保留存活车辆的怠速和已有余音。胜负已定，不再触发新一轮供弹或过热提示。
+      const p = b.watching && b.p.dead ? b.e : b.p;
       if (p.dead || b.done || muted()) { stop(); return; }
-      mechanism(p);
+      if (!b.watching) mechanism(p);
       const hot = p.heat / p.heatMax;
-      if (hot > 0.82 && !st.hot) { st.hot = true; snd('steam.hiss', p.pivX, 0.46, 1.6, 1.22, 4200); }
+      if (!b.watching && hot > 0.82 && !st.hot) { st.hot = true; snd('steam.hiss', p.pivX, 0.46, 1.6, 1.22, 4200); }
       if (hot < 0.7) st.hot = false;
       const v = Math.abs(p.vx || 0), k = Math.min(1.4, v / Math.max(40, p.speed || 90)), x = pan(p.pivX), gas = p.dir ? 1 : 0.5;
       // 怠速是背景里低低的一层（过 600 Hz 低通，车快了稍微亮一点）；行驶的蒸汽喷吐从停车时的 0 渐起，播放速度（= 喷吐节奏）跟车速，

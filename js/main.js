@@ -33,8 +33,10 @@ SA.nav = (name, arg, quiet) => {
 // 异步引导可能在 DOM 就绪后载入入口；两种加载路径都只执行一次原初始化。
 function initializeGame() {
   SA.PX.init();   // 像素界面件的九宫格 / 齿轮 / 桌面纹理挂到 CSS 变量上
+  // 开发试驾不补发旧档物品、不写进度。只接受两场固定样本和对应的单因素对照。
+  const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion))?$/.exec(new URL(location.href).searchParams.get('feel'));
   SA.S.load();
-  SA.Camp.backfill();
+  if (!trial) SA.Camp.backfill();
   // 在标题与院子停留期间提前准备默认路线；列表展示不再猜测上一次出征的路线。
   queueMicrotask(() => { const id = Object.keys(SA.ROUTES || {})[0]; if (id) SA.Route?.preload(id); });
   document.querySelector('#modal').addEventListener('pointerdown', (e) => {
@@ -43,6 +45,7 @@ function initializeGame() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !document.querySelector('#modal').hidden) SA.UI.closeModal();
   });
+  if (trial) { SA.CampUI.feelTrial(+trial[1], trial[2]); return; }
   // 从进化报告页（tools/evolve.html）跳过来：直接打开试驾场，对手来源选"进化报告"
   if (!SA.RELEASE && location.hash === '#sandbox=evolve') { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }
   // 开始游戏先展示当前挑战，让玩家查看对手与奖励后自行出战；标题和剧情内容保持原样。

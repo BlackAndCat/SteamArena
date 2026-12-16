@@ -3021,12 +3021,13 @@ SA.SPR = (() => {
       const T = heavyTier(o.mt);
       // 齿轮（用户按图排的大小和位置）：巨型 D32 在炮尾后面、大 D20 在右上、中 D14 在炮耳上方——都在炮身后面；
       // 迷你 D8 在炮耳下方，夹在炮耳架前、炮身后
-      PART.gear(x + 16, y + 25, 'XXL', 0); PART.gear(x + 26, y + 11, 'L', 1); PART.gear(x + 38, y + 20, 'M', 0);
+      const gear = o.gear || 0, slide = o.slide || 0;
+      PART.gear(x + 16, y + 25, 'XXL', gear); PART.gear(x + 26, y + 11, 'L', (1 - gear) & 3); PART.gear(x + 38, y + 20, 'M', gear);
       box(x + 1, y + 39, 70, 6, IRON); R(x + 2, y + 40, 68, 1, P.iron[4]);                        // 铁滑轨
       for (const wx of [9, 36, 63]) { disc(x + wx, y + 45.5, 2.6, P.dark[0]); disc(x + wx, y + 45.5, 1.6, P.dark[2]); R(x + wx, y + 45, 1, 1, P.brass[2]); }
       steppedPlate(x, y, 12, T.slant ? HEAVY_CHEEK.slant : HEAVY_CHEEK.step, 39);                  // 炮耳架
-      PART.gear(x + 32, y + 34, 'XS', 1);
-      PART.shaft(x + 14, x + 54, y + 36); PART.collar(x + 22, y + 36); PART.collar(x + 46, y + 36);   // 炮耳架长轴
+      PART.gear(x + 32, y + 34, 'XS', (1 - gear) & 3);
+      PART.shaft(x + 14, x + 54, y + 36); PART.collar(x + 22, y + 36); PART.collar(x + 46 - slide, y + 36);
       gunShield(x + 58, y + 24, o.up, 9);
       const d = rcPx('cannon_heavy', o.k);
       turn(x + 34, y + 24, o.a, (X, Y) => {
@@ -3218,6 +3219,8 @@ SA.SPR = (() => {
       case 'pressure_chamber': q.fr = Math.floor((o.t || 0) * 5) % 16; break;      // 风箱一压一放：16 帧一轮（约 3 秒）
       case 'condenser': q.fr = Math.floor((o.t || 0) * 4) % 12; break;             // 盘管滴水：12 帧一轮
     }
+    // 仅战斗传入量化后的动作帧，原版、车间和图鉴仍用各自的静态画法。
+    if (o.motion) Object.assign(q, o.motion);
     if (o.hs && id === 'mech_helm') q.hs = o.hs;   // 样机页指定头盔方案
     if (ARM_END[id]) {   // 骑士手臂：步伐摆动、近战出手、仰角、后坐
       if (id === 'knight_cannon' || id === 'knight_gun') { q.a = angQ(o.a, 0); const k = SA.Dyn.quant(o.recoil, 4); if (k) q.k = k; }
@@ -3510,7 +3513,8 @@ SA.SPR = (() => {
     const blocked = o.blocked || [];
     const isBlocked = (r, c) => blocked.some(b => b.r === r && b.c === c);
     const cx = (c) => PADX + c * S, cy = (r) => r * S;
-    const O = SA.V.occ(veh, 'body');
+    // 实战占格保留被打穿的框架，已经脱落的部件则整块留空。图鉴和车间仍按装车清单画。
+    const O = o.occ || SA.V.occ(veh, 'body');
     // 底盘锚点行：履带 / 四足在倒数第二行，真双足 2×4 在倒数第四行
     const CH = SA.V && SA.V.chassisRowOf ? SA.V.chassisRowOf(veh) : K.ROWS - 2;
 
@@ -3566,6 +3570,7 @@ SA.SPR = (() => {
             gnd: o.gnd && m.layer === 'chassis' ? o.gnd[`${r},${c}`] || [0, 0] : null,   // 悬挂：每格两个接地点各自上下（像素，正 = 往下伸）
             gL: o.gnd && same(c - w) && o.gnd[`${r},${c - w}`] ? o.gnd[`${r},${c - w}`][1] : 0,   // 左右相邻同类底盘靠近本格的那个接地点（履带连成一条）
             gR: o.gnd && same(c + w) && o.gnd[`${r},${c + w}`] ? o.gnd[`${r},${c + w}`][0] : 0,
+            motion: o.motion?.[`${r},${c},${m.layer === 'side' ? 's' : 'b'}`],
             recoil: dyn ? dyn.recoilOf(`${r},${c},${m.layer === 'side' ? 's' : 'b'}`) : 0,
             feed: dyn ? dyn.feedOf(`${r},${c},${m.layer === 'side' ? 's' : 'b'}`) : 0,
             flash: dyn ? dyn.flashOf(`${r},${c},${m.layer === 'side' ? 's' : 'b'}`) : 0,   // 喷射器 / 喷火器：正在喷
@@ -3621,7 +3626,7 @@ SA.SPR = (() => {
         g.save(); g.globalCompositeOperation = 'destination-over'; g.drawImage(fl, 0, 0); g.restore(); ctx = g;
       }
       eachCell(veh.body, (cell, r, c) => {
-        if (order(cell.id) !== pass) return;
+        if (order(cell.id) !== pass || !O[r][c]) return;
         const x = cx(c), y = cy(r) + dy(cell.id, r);
         const mo = { ...modOpts(cell, r, c), part: 'near' };
         const f = SA.fp(cell.id);

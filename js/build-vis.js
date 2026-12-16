@@ -95,3 +95,4 @@ SA.BUILD_VIS += '+boss-preview-v1'; // 出战前显示对手、战法和本关�
 SA.BUILD_VIS += '+module-tooltip-guard'; // 储水和冷却独立显示，避免提示框留下多余刷新。
 SA.BUILD_VIS += '+refit-battle-foley-v1'; // 车间落点、装填与命中提示、残件运动、实录分层和环境退让。
 SA.BUILD_VIS += '+astra-garage-input-v1'; // 车间小屏落件、双语导航、侧挂诊断和水冷提示去重。
+SA.BUILD_VIS += '+trial-recoil-load-v1'; // 区分连发、轻重后坐和装填节拍，试驾结束后可留场。

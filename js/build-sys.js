@@ -93,3 +93,4 @@ SA.BUILD_SYS += '+boss-challenges-v3'; // 独立进度，十五关首胜实物�
 SA.BUILD_SYS += '+full-roster-v1'; // 六组手工挑战、额外挑战、分阶段动作与首胜保底。
 SA.BUILD_SYS += '+text-checks-v2'; // 覆盖无开场剧情、精简免修提示和模块属性。
 SA.BUILD_SYS += '+early-refit-impact-v3'; // 新档首件与旧档兼容、固定实时节奏、承重脱落与分层受击。
+SA.BUILD_SYS += '+trial-roof-splash-v1'; // 双场试驾使用临时蓝图和固定种子，范围受损先核对命中时的顶甲。
