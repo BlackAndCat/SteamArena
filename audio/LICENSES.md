@@ -1,6 +1,6 @@
 # 音效来源与授权
 
-前三批 WAV 由 `tools/audio-prep.js` 和 `node tools/audio-export.mjs` 解码、混成单声道、剪辑并重采样到 22.05 kHz。第一批全是 **CC0**，第二、三批有 **Mixkit**，授权见下。第四批与第五批为 32 kHz 的分层混音，独立制作方法和逐项来源见对应小节。
+前三批 WAV 由 `tools/audio-prep.js` 和 `node tools/audio-export.mjs` 解码、混成单声道、剪辑并重采样到 22.05 kHz。第一批全是 **CC0**，第二、三批有 **Mixkit**，授权见下。第四至第六批为 32 kHz 的分层混音，独立制作方法和逐项来源见对应小节。
 
 2026-10-06 经用户同意下载（`docs/feel-audio-plan.md` §3.1）。原始素材放在 `tools/out/audio-src/`，不进仓库；要重新生成，按下表重新下载、解压到同一目录即可。
 
@@ -105,3 +105,9 @@
 | kyles · [637500](https://freesound.org/people/kyles/sounds/637500/)、Tom_Kaszuba · [659601](https://freesound.org/people/Tom_Kaszuba/sounds/659601/)、christerljung · [849062](https://freesound.org/people/christerljung/sounds/849062/) | 工程机械、锅炉和轨道滚动，叠加程序生成的轴鸣与齿音，制成装填传动循环 |
 
 重制用法为 `python tools/heavy-foley.py <录音目录>`。沿用试听集的 MP3 预览版本。553240、453351、637500、659601 和 849062 位于 `sources/<编号>.mp3`，675606、675611、453435、571421 位于 `close/shelf/public/<编号>_*.mp3`，其余编号位于 `close/<编号>.mp3`。压缩包也放在 `close/shelf/public/`。输出为 32 kHz 单声道 16 位 PCM，共 14 条，包含 `trial-blast`、`trial-burst`、`trial-split` 各两条和 `trial-slew`、`trial-haul`、`trial-press`、`trial-crush`、`trial-open`、`trial-feed`、`trial-seat`、`trial-lock` 各一条。原始素材不入库。
+
+### 第六批 · 两场试驾分档音效（2026-12-16）
+
+`trial-field-*.wav` 沿用第五批表中的开放实录，另取 Richard27 的 [Debris Falling on Tank 1](https://freesound.org/people/Richard27/sounds/530209/)（[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）中碎物连续砸在钢板上的不同起音，用于分档撞甲、贯穿和落件。原始预览文件放在 `sources/530209.mp3`。没有使用商业游戏音轨。
+
+按第五批的命令运行 `tools/heavy-foley.py`，第六批另输出 27 条 32 kHz 单声道 16 位 PCM。开火 8 条用现场爆响、近声和自然反射，重炮沿用第五批开火声。车体接触 10 条和撕裂、擦过、贯穿、落件各 2 条取自碎物、薄钢板、车体挤压、围栏和场地回声。装填底声 1 条只用工程机械、列车、钢轨与锅炉录音。逐层编号、切点与混音参数见脚本。

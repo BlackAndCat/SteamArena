@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { loadGame } = require('./game-runtime');
-const { SA } = loadGame(), debug = SA.Battle.debug;
+const { SA, context } = loadGame(), debug = SA.Battle.debug;
 SA.S.load();
 SA.go = () => {};
 // 只跳过浏览器画面，组车、瞄准、装填、开火和命中均走同一个战斗入口。
@@ -40,6 +40,7 @@ assert.deepEqual(now, firstShot('rules'));
 assert.deepEqual(now, firstShot('v2'));
 assert.deepEqual(now, firstShot('v3'));
 assert.deepEqual(now, firstShot('v4'));
+assert.deepEqual(now, firstShot('v5'));
 // motion 保持旧规则配当前视听，v3 单独保留上次验收的逐层破甲和混音。
 for (const version of ['v2', 'v3', 'rules', 'prev', 'base']) assert.equal(start(version).trial.heavyPunch, false);
 assert.equal(start('v3').trial.heavyImpact, true);
@@ -49,6 +50,15 @@ assert.equal(start('v4').trial.heavyPunch, true);
 assert.equal(start('v4').trial.heavyFlow, false);
 assert.equal(start('motion').trial.heavyFlow, true);
 assert.equal(start().trial.heavyFlow, true);
+assert.equal(start('v5').trial.heavyFlow, true);
+// 九成速只改变实时时钟，旧对照保留原速和原音色。两场都不改战斗内的装填数值。
+for (const round of [1, 2]) {
+  for (const version of [undefined, 'v5', 'motion', 'base', 'rules']) {
+    SA.CampUI.feelTrial(round, version);
+    assert.equal(debug.B.trial.pace, version ? 1 : 0.9);
+    assert.equal(debug.B.trial.fieldAudio, !version || version === 'motion');
+  }
+}
 assert.deepEqual(prev, firstShot('motion'));
 assert.equal(prev.hits.filter(h => h[2]).length, 1);
 
@@ -91,7 +101,37 @@ function endOfVolley(version) {
 }
 const volley = endOfVolley();
 assert.deepEqual(endOfVolley('rules'), volley);
-for (const version of ['v2', 'v3', 'v4']) {
+for (const version of ['v2', 'v3', 'v4', 'v5']) {
   assert.deepEqual(endOfVolley(version), volley, '重炮顿帧改变了开火或判胜时点');
 }
 console.log('重炮试驾通过', { 同发实扣: now.hits, 上一版: prev.hits, 转向: heavy, 三炮: volley.rounds });
+
+// 只替换实际扬声器，运行正式的预载与声效分派。每个档位都应当有独立的开火和撞甲声。
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+for (const file of ['audio.js', 'battle-audio.js']) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), context, { filename: file });
+}
+const loaded = new Set(), heard = [];
+SA.Audio.load = (names = []) => { for (const name of names) loaded.add(name); };
+SA.Audio.ready = name => loaded.has(name);
+SA.Audio.play = name => heard.push(name);
+for (const [id, grade] of [['mg_s', 'mg'], ['cannon_s', 'light'], ['cannon_m', 'medium'], ['cannon_heavy', 'heavy']]) {
+  loaded.clear();
+  SA.CampUI.feelTrial(grade === 'heavy' ? 2 : 1);
+  const audio = SA.BattleAudio.make({ getB: () => debug.B });
+  const hit = { p: true, w: id, car: true, damage: 10 };
+  audio.event('fire', { p: true, id });
+  audio.event('impact', hit);
+  audio.event('ricochet', {});
+  audio.event('impact', { ...hit, armor: 'bounce' });
+  assert.deepEqual(heard.splice(0), [grade === 'heavy' ? 'trial.blast' : 'trial.field.fire.' + grade,
+    'trial.field.hit.' + grade, 'trial.field.glance'], '车体实击、跳弹须各响一次');
+  assert(!loaded.has('trial.press') && loaded.has('trial.field.drive') === (grade === 'heavy'));
+  for (const name of loaded) {
+    for (let i = 0; i < SA.Audio.BANK[name].n; i++) assert(fs.existsSync(path.join(__dirname, '..', 'audio', SA.Audio.file(name, i))), name);
+  }
+}
+loaded.clear();
+start('v5');
+assert(loaded.has('trial.press') && ![...loaded].some(name => name.startsWith('trial.field.')));
+console.log('试驾音效通过，四档开火、车体受击、跳弹与旧版预载均正确。');

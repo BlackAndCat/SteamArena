@@ -185,22 +185,25 @@ SA.CampUI = (() => {
     for (const c of [4, 6, 8, 10]) parts.push([10, c, 'track']);
     const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(part => [0, ...part, heavy ? 5 : 3]));
     // 直达试驾跳过出战黑板，仍让本车开火声优先于其余战场录音开始解码。
-    const previous = version === 'v2' || version === 'v3' || version === 'v4';
-    const heavyView = heavy && (!version || version === 'motion' || previous);
-    const prepared = SA.BattleAudio?.prepare?.(vehicle, heavyView);
+    const previous = ['v2', 'v3', 'v4', 'v5'].includes(version);
+    const fieldAudio = !version || version === 'motion';
+    const heavyView = heavy && (fieldAudio || previous);
+    const prepared = SA.BattleAudio?.prepare?.(vehicle, heavyView, fieldAudio);
     const begin = () => drive('flat', heavy ? '1,3' : '1,1', {
       round, version, vehicle, seed: heavy ? 1927 : 1864, selected: heavy ? 'cannon_heavy' : 'mg_s',
+      // 两场新版只在实战时放慢。v5 保留上一版原速与混音，单因素视听对照也保持原速。
+      fieldAudio, pace: version ? 1 : 0.9,
       roofCover: version !== 'base' && version !== 'motion',
       originalView: version === 'base' || version === 'rules',
       // 第二场可直接与上一版比较。规则、视听各用自己的开关，普通友谊赛与战役不进试验。
       heavyRules: heavy && (!version || version === 'rules' || previous),
-      // v2 即时拆件，v3 分层撕裂，v4 每件定格。新版只合并命中节奏，沿用 v4 的出膛和装填。
+      // v2 即时拆件，v3 分层撕裂，v4 每件定格，v5 起一次受阻后连续回速。
       heavyView, heavyImpact: heavyView && version !== 'v2',
-      heavyPunch: heavyView && version !== 'v2' && version !== 'v3', heavyFlow: heavyView && !previous,
+      heavyPunch: heavyView && version !== 'v2' && version !== 'v3', heavyFlow: heavyView && (fieldAudio || version === 'v5'),
     });
-    // 直接跳过片头也能听见第一炮。只等本车这一小组，单条解码失败仍可开场。
+    // 直接跳过片头也能听见第一炮。新版只等首发音色，单条解码失败仍可开场。
     // 原生媒体可能需点按解锁，保持原入口；无画面的规则回归同样同步启动。
-    if (heavyView && prepared && SA.Audio.ctx()) return prepared.then(begin);
+    if ((fieldAudio || heavyView) && prepared && SA.Audio.ctx()) return prepared.then(begin);
     begin();
   }
 

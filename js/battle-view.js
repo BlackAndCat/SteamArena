@@ -87,7 +87,9 @@ SA.BattleView.create = function createBattleView(api) {
       // 连发不推相机。单发沿炮口方向闪一下，落点的冲击留到真实碰撞后再给。
       const heavy = d.p && d.id === 'cannon_heavy' && B.trial?.heavyView;
       if (heavy && B.trial.heavyImpact) {
-        feel.report = { ...d, at: B.t, hold: B.trial.heavyPunch ? 0.108 : 0.058 };
+        // 出膛峰值按实时时长保留。九成速只延长行程，不多锁一帧。
+        const hold = (B.trial.heavyPunch ? 0.108 : 0.058) * (B.trial.pace ?? 1);
+        feel.report = { ...d, at: B.t, hold };
         if (B.trial.heavyPunch) jolt(-22, feel.report.hold, 0.24);
         else impactBeat(0.05, 10 / Math.max(1, B.cam.z), -1);
         return;
@@ -3058,7 +3060,8 @@ SA.BattleView.create = function createBattleView(api) {
           if (!B.frozen && !paused && !(RV && RV.hold(dt))) {
             const held = Math.min(dt, feel.pause);
             feel.pause -= held;
-            if (dt > held) step(dt - held);
+            // 每帧仍处理输入、绘制仪表。只缩放试驾的战斗时间，音频保持原音高，开场和白旗沿用实时时钟。
+            if (dt > held) step((dt - held) * (B.trial?.pace ?? 1));
           }
         }   // frozen：调试 / 测试时暂停实时推进，只用 debug.step 手动推
         draw();

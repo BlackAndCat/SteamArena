@@ -100,3 +100,4 @@ SA.BUILD_VIS += '+trial-heavy-report-v2'; // 第二场重炮实录混音、转�
 SA.BUILD_VIS += '+trial-heavy-impact-v3'; // 第二场只压住出膛画面，按真实命中顺序逐层撕开装甲。
 SA.BUILD_VIS += '+trial-heavy-punch-v4'; // 第二场重炮出膛回震、逐件受阻、重击顿帧与装填传动声。
 SA.BUILD_VIS += '+trial-heavy-flow-v5'; // 第二场同发命中只压一次，穿行、碎片和镜头连续回速。
+SA.BUILD_VIS += '+trial-field-audio-v6'; // 两场试驾常速的九成，分档开火与钢板受击，减弱装填啸声。

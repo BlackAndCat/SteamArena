@@ -16,21 +16,37 @@ SA.BattleAudio = (() => {
   // 音高：越大的炮越低沉，小机枪清脆一点
   const PITCH = { mg_s: 1.05, mg2: 1.04, mg_heavy: 0.92, knight_gun: 1.05, cannon_s: 1.04, mortar_s: 0.92, harpoon: 1.2, rocket_rack: 1.35,
     side_cannon: 1.05, cannon_heavy: 1, cannon_giant: 0.84, mortar: 0.9, flamer: 0.55, steamjet: 1.1 };
-  const BACKGROUND = new Set(['gun.shot', 'hit.ping', 'hit.thud', 'track.thunk', 'track.clank']);
-  const IMPORTANT = new Set(['cannon.heavy', 'boom.big', 'impact.tear', 'impact.punch', 'mechanism.feed', 'mechanism.lock', 'steam.hiss']);
+  // 按现有开火分组决定试驾音色，双方同档用相同的录音。远近和遮蔽在实际播放时判断。
+  const GRADE = { 'gun.shot': 'mg', 'gun.heavy': 'mg', 'cannon.light': 'light', 'cannon.fire': 'medium', 'cannon.heavy': 'heavy' };
+  const BACKGROUND = new Set(['gun.shot', 'hit.ping', 'hit.thud', 'track.thunk', 'track.clank',
+    'trial.field.fire.mg', 'trial.field.hit.mg', 'trial.field.debris']);
+  const IMPORTANT = new Set(['cannon.heavy', 'boom.big', 'impact.tear', 'impact.punch', 'mechanism.feed', 'mechanism.lock', 'steam.hiss',
+    'trial.field.hit.heavy', 'trial.field.split']);
   const GAP = { flamer: 0.2, steamjet: 0.2 };   // 连续喷射：至少隔这么久才再响一次
   const TRACK_STEP = 44, LEG_STEP = 46;           // 履带每走多少 px 咔哒一下；腿每走多少 px 落一脚
 
   // 备战页先取已装车武器的录音，给直接跳过开场的第一发留出解码时间。其他音色照常在入场时加载。
-  function prepare(vehicle, heavyView = false) {
+  function prepare(vehicle, heavyView = false, fieldAudio = false) {
     if (!SA.Audio || !vehicle) return;
-    const sounds = new Set(heavyView ? Object.keys(SA.Audio.BANK).filter(n => n.startsWith('trial.')) : []);
+    // 直达试驾只让默认组的开火声挡住入场，其余档位和撞击声在后台并行准备。
+    const first = fieldAudio && SA.Audio.load([heavyView ? 'trial.blast' : 'trial.field.fire.mg']);
+    const sounds = new Set();
+    // 旧对照不取新录音，第一场不加载重炮的专用声音。
+    if (heavyView || fieldAudio) for (const name of Object.keys(SA.Audio.BANK)) {
+      if (name.startsWith('trial.field.')) {
+        if (fieldAudio && (heavyView || !/\.(heavy|drive)$/.test(name))) sounds.add(name);
+      } else if (heavyView && name.startsWith('trial.')) {
+        if (!fieldAudio || (name !== 'trial.press' && name !== 'trial.split')) sounds.add(name);
+      }
+    }
     SA.V.each(vehicle, cell => { if (FIRE[cell.id]) sounds.add(FIRE[cell.id]); });
-    return SA.Audio.load([...sounds]);
+    const prepared = SA.Audio.load([...sounds]);
+    return first || prepared;
   }
 
   function make(o) {
     const B = o.getB, st = { sndT: {}, dist: { p: 0, e: 0 }, last: 0, on: false, dog: 0, reload: null, hot: false };
+    const field = !!B()?.trial?.fieldAudio;
     const isRoute = () => { const b = B(); return !!(b && b.opts && b.opts.mode === 'route'); };
     // 出征里按 F 切到「灰盒」时，战斗声也一起关掉（js/route-view.js 的打击感实验）
     const muted = () => !SA.Audio || (isRoute() && SA.RouteView && SA.RouteView.feel && SA.RouteView.feel() === 0);
@@ -39,7 +55,8 @@ SA.BattleAudio = (() => {
       if (muted()) return;
       if (gap) { const now = performance.now() / 1000; if (now - (st.sndT[name] ?? -Infinity) < gap) return; st.sndT[name] = now; }
       const ambient = BACKGROUND.has(name);
-      const priority = ambient ? 0 : IMPORTANT.has(name) || name.startsWith('trial.') ? 2 : 1;
+      const important = IMPORTANT.has(name) || (name.startsWith('trial.') && !name.startsWith('trial.field.'));
+      const priority = ambient ? 0 : important ? 2 : 1;
       const sample = B()?.trial?.samples?.[name];
       SA.Audio.play(name, { x: pan(x), vol, pitch, lp, v, ambient, priority, sample });
     }
@@ -58,6 +75,13 @@ SA.BattleAudio = (() => {
           }
           const name = FIRE[d.id] || (d.shell ? 'cannon.fire' : 'gun.shot');
           const far = d.p ? 1 : 0.68;
+          const grade = field && GRADE[name];
+          if (grade && grade !== 'heavy' && SA.Audio?.ready('trial.field.fire.' + grade)) {
+            // 不随整场倍速拉低音高。远车保留起音方向，把高频和音量一起收远。
+            snd('trial.field.fire.' + grade, d.x, d.p ? 1 : 0.43, 0, d.p ? 1 : 0.94, d.p ? 0 : 3600);
+            if (grade === 'medium') duck(d.p ? 0.5 : 0.31);
+            break;
+          }
           snd(name, d.x, far * (name === 'gun.shot' ? 0.82 : 1), GAP[d.id] || 0, PITCH[d.id], d.p ? 0 : 6900);
           if (name === 'cannon.heavy') duck(d.id === 'cannon_giant' ? 0.92 : 0.78);
           else if (name === 'cannon.fire') duck(0.48);
@@ -65,7 +89,7 @@ SA.BattleAudio = (() => {
           break;
         }
         case 'impact': impact(d); break;
-        case 'pierce': snd('trial.split', d.x, d.broken ? 1 : 0.68, 0, d.broken ? 0.93 : 1.1); break;
+        case 'pierce': snd(field ? 'trial.field.split' : 'trial.split', d.x, d.broken ? 1 : 0.68, 0, d.broken ? 0.93 : 1.1); break;
         case 'crush':
           duck(0.91);
           snd('trial.crush', d.x, 0.78 + 0.22 * d.force, 0, 1.02 - 0.14 * d.force);
@@ -74,18 +98,19 @@ SA.BattleAudio = (() => {
         case 'particles':
           if (d.boom?.n >= 24) { duck(0.87); snd('boom.big', d.boom.x, 0.68, 0.18, 0.9, 4500); }
           break;
-        case 'ricochet': snd('hit.ricochet', d.x, 0.45, 0.09, 0.96, 7200); break;
+        case 'ricochet': snd(field ? 'trial.field.glance' : 'hit.ricochet', d.x, field ? 0.82 : 0.45, 0.09, 0.96, 7200); break;
         case 'hit':
           // 实扣是唯一依据。直击声在 impact 处理，不从浮动文字再播一份，也不让连锁波及叠成一团。
           if (d.attackerP && d.sourceId === 'cannon_heavy' && B().trial?.heavyView) break;
-          if (d.source === 'through') snd('impact.punch', d.x, 0.6, 0.1, 1.12);
+          // 普通直射的后件由 hit 直接通知。跳弹已有擦响，重炮逐层的破口则由上面的 pierce 单独放声。
+          if (d.source === 'through' && (!field || d.armor !== 'bounce')) snd(field ? 'trial.field.split' : 'impact.punch', d.x, 0.6, 0.1, 1.12);
           else if (d.source === 'splash' && d.damage > 4) snd('hit.thud', d.x, 0.32, 0.14, 0.77);
           break;
         case 'break':
-          if (!d.detached) { duck(0.65); snd('impact.tear', d.x, 0.93, 0.15, d.layer === 'side' ? 1.07 : 0.96); }
-          else snd('chain', d.x, 0.35, 0.16, 0.79, 5100);
+          if (!d.detached) { duck(0.65); snd(field ? 'trial.field.tear' : 'impact.tear', d.x, 0.93, 0.15, d.layer === 'side' ? 1.07 : 0.96); }
+          else snd(field ? 'trial.field.debris' : 'chain', d.x, 0.35, 0.16, 0.79, 5100);
           break;
-        case 'land': snd('impact.fall', d.x, 0.87, 0.12); break;
+        case 'land': snd(field ? 'trial.field.debris' : 'impact.fall', d.x, 0.87, 0.12); break;
         case 'final':
           duck(0.97);
           // 打掉最后一件武器时，保留本次破裂的余音，不虚构一次过热或爆炸。
@@ -94,9 +119,20 @@ SA.BattleAudio = (() => {
       }
     }
 
-    // 中弹：打在车上 = 闷响 + 很短的金属「嘣」（炮弹换成带炸裂感的重击）；同一刻的跳弹已经放了弹飞声，就不再「嘣」；
-    // 落在地上的大炮弹 = 炮弹落地；打中木箱 = 木头碎
+    // 每发只播一次车体接触。跳弹用擦过声，地面和木箱沿用各自素材，后续破口另由 pierce 触发。
     function impact(d) {
+      if (d.car && d.armor === 'bounce') return;
+      const grade = field && d.car && GRADE[FIRE[d.w]];
+      // 试听台选定的本机录音仍走原 trial.burst 通道，不被新版钢板混音覆盖。
+      const custom = grade === 'heavy' && d.p && B().trial.samples?.['trial.burst'];
+      if (grade && !custom && SA.Audio?.ready('trial.field.hit.' + grade)) {
+        const stopped = d.armor === 'stop';
+        snd('trial.field.hit.' + grade, d.x, d.p ? 1 : 0.54, 0,
+          stopped ? 0.9 : 1, stopped ? 2650 : grade === 'mg' ? 5100 : d.p ? 0 : 4800);
+        if (grade === 'heavy') duck(0.88);
+        else if (grade === 'medium') duck(0.56);
+        return;
+      }
       // 实际撞上车体或地面时再给第二声。打空的远处落点更闷，跳弹只保留原有的擦响。
       if (d.p && d.w === 'cannon_heavy' && B().trial?.heavyView && d.armor !== 'bounce' && SA.Audio?.ready('trial.burst')) {
         snd('trial.burst', d.x, d.car ? 1 : 0.66, 0, d.car ? 1 : 0.9, d.armor === 'stop' ? 1850 : d.car ? 0 : 2450);
@@ -105,7 +141,6 @@ SA.BattleAudio = (() => {
       }
       if (d.car) {
         const near = d.p ? 1 : 0.83;
-        if (d.armor === 'bounce') return;
         if (d.big) {
           const strong = d.damage >= 34 || d.splash > 60;
           if (strong) duck(0.75);
@@ -162,16 +197,20 @@ SA.BattleAudio = (() => {
         else SA.Audio.stop('bt-slew');
         // 进度不前进时链条立即收住。回程比拉开略快，落件和合锁前各有一个空档。
         const load = heavy && same && progress > prev.progress ? SA.Dyn.heavyLoad(progress) : null;
-        if (load?.moving) SA.Audio.loop('trial.haul', 'bt-haul', { vol: 1, rate: load.moving > 0 ? 0.68 : 0.9, x, lp: 4900 });
+        if (load?.moving) SA.Audio.loop('trial.haul', 'bt-haul', { vol: field ? 0.78 : 1, rate: load.moving > 0 ? 0.68 : 0.9, x, lp: field ? 3400 : 4900 });
         else SA.Audio.stop('bt-haul');
-        // 传动底声先于链条起转。落件时带载降速而不断声，回程再次升调，给最后一声锁扣让位。
+        // 传动底声先于链条起转。新版用同一段滚动实录贯穿往返，只随负载改变音量，不再两次升调。
         if (B().trial.heavyPunch) {
           if (load && progress > 0.14 && progress < 0.95 && !SA.Dyn.locking(p, next)) {
-            const lift = progress < SA.Dyn.feedAt ? load.slide : 1 - load.slide;
             const fade = Math.min(1, (progress - 0.14) * 12, (0.95 - progress) * 15);
-            const vol = fade * (load.moving ? 0.8 + 0.2 * lift : 0.54);
-            const rate = 0.63 + 0.57 * lift + (load.moving < 0 ? 0.18 : 0);
-            SA.Audio.loop('trial.press', 'bt-press', { vol, rate, x, lp: 1100 + 3200 * lift });
+            if (field) {
+              SA.Audio.loop('trial.field.drive', 'bt-press', { vol: fade * (load.moving ? 0.92 : 0.63), rate: 1, x, lp: 2350 });
+            } else {
+              const lift = progress < SA.Dyn.feedAt ? load.slide : 1 - load.slide;
+              const vol = fade * (load.moving ? 0.8 + 0.2 * lift : 0.54);
+              const rate = 0.63 + 0.57 * lift + (load.moving < 0 ? 0.18 : 0);
+              SA.Audio.loop('trial.press', 'bt-press', { vol, rate, x, lp: 1100 + 3200 * lift });
+            }
           } else SA.Audio.stop('bt-press');
         }
       }

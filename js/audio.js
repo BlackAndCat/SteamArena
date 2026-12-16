@@ -57,6 +57,19 @@ SA.Audio = (() => {
     'trial.feed': { n: 1, vol: 0.61, pitch: 0.04, limit: 1, bus: 'sfx' },
     'trial.seat': { n: 1, vol: 0.47, pitch: 0.04, limit: 1, bus: 'sfx' },
     'trial.lock': { n: 1, vol: 0.69, pitch: 0.03, limit: 1, bus: 'sfx' },
+    // 两场新版试驾按实际接触分档。连发先给重爆和近处装填让声部，连续撞击取不同录音。
+    'trial.field.fire.mg': { n: 4, vol: 0.49, pitch: 0.035, limit: 5 },
+    'trial.field.fire.light': { n: 2, vol: 0.81, pitch: 0.032, limit: 3 },
+    'trial.field.fire.medium': { n: 2, vol: 0.98, pitch: 0.026, limit: 3 },
+    'trial.field.hit.mg': { n: 4, vol: 0.41, pitch: 0.06, limit: 4 },
+    'trial.field.hit.light': { n: 2, vol: 0.68, pitch: 0.046, limit: 3 },
+    'trial.field.hit.medium': { n: 2, vol: 0.85, pitch: 0.032, limit: 3 },
+    'trial.field.hit.heavy': { n: 2, vol: 1.04, pitch: 0.024, limit: 2, bus: 'sfx' },
+    'trial.field.split': { n: 2, vol: 0.67, pitch: 0.043, limit: 3, bus: 'sfx' },
+    'trial.field.tear': { n: 2, vol: 0.55, pitch: 0.052, limit: 3 },
+    'trial.field.glance': { n: 2, vol: 0.46, pitch: 0.085, limit: 4 },
+    'trial.field.debris': { n: 2, vol: 0.41, pitch: 0.07, limit: 3 },
+    'trial.field.drive': { n: 1, vol: 0.30, pitch: 0, limit: 1, bus: 'sfx' },
     'ui.click': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.switch': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.confirm': { n: 1, vol: 0.55, pitch: 0, limit: 1, bus: 'ui' },
@@ -188,9 +201,9 @@ SA.Audio = (() => {
     const c = ensure();
     if (c ? c.state !== 'running' : !window.Audio) return null;
     const now = c ? c.currentTime : performance.now() / 1000;
-    // 30ms 内同名的声音并成一个更响的，不一下下叠
+    // 同侧多门齐射仍合成一声。试驾双方同时开火时保留左右两处起音，避免远车吞掉本车的近声。
     const r = recent.get(name);
-    if (r && now - r.t < 0.03) {
+    if (r && now - r.t < 0.03 && !(name.startsWith('trial.field.') && Math.abs(r.x - o.x) > 0.2)) {
       if (r.g) r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max);
       return null;
     }
@@ -231,7 +244,7 @@ SA.Audio = (() => {
       if (buf.currentTime > 0) buf.currentTime = 0;
       voices.set(buf, info);
       live.set(name, (live.get(name) || 0) + 1);
-      recent.set(name, { t: now });
+      recent.set(name, { t: now, x: o.x });
       buf.onended = () => stopClip(buf);
       buf.play()?.catch(() => { if (voices.get(buf) === info) stopClip(buf); });
       return buf;
@@ -250,7 +263,7 @@ SA.Audio = (() => {
     voices.set(src, { g, priority, name });
     src.onended = () => { voices.delete(src); live.set(name, Math.max(0, (live.get(name) || 1) - 1)); };
     src.start();
-    recent.set(name, { t: now, g, max: Math.min(1.6, vol * 1.8) });
+    recent.set(name, { t: now, x: o.x, g, max: Math.min(1.6, vol * 1.8) });
     return src;
   }
   // 持续声（发动机、蒸汽嘶）：同一个 key 只放一条，循环到 stop；o.rate = 播放速度（同时变调），o.x = 左右位置
