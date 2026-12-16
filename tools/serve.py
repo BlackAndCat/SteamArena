@@ -527,8 +527,13 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             _write_json(MIGRATION_STATE, seen)
         return {'migrated': True, 'keys': list(pending)}
 
+class PreviewServer(http.server.ThreadingHTTPServer):
+    """试驾切场会并行取脚本和成批录音，给浏览器的短连接留出等待接受的空间。"""
+    request_queue_size = 64
+
+
 if __name__ == '__main__':
     os.chdir(ROOT)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 5173
     print(f'SteamArena: http://localhost:{port}  (no-cache)')
-    http.server.ThreadingHTTPServer(('127.0.0.1', port), NoCache).serve_forever()
+    PreviewServer(('127.0.0.1', port), NoCache).serve_forever()

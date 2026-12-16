@@ -67,5 +67,13 @@ SA.Dyn = (() => {
   // 供弹动作与原有机械声共用两个节拍。中段读本轮进度，合锁按当前动力下剩余的秒数判断。
   const feedAt = 0.57;
   const locking = (s, w) => (s.timers[w.key] || 0) <= 0.16 * s.power;
-  return { spring, kick, stepSpring, recoil, fire, stepRecoil, frame, quant, animator, feedAt, locking };
+  // 第二场的重炮先让后坐和余音落下，再分两段拖动。中间空一拍落件，回程末端留一齿给合锁。
+  // 行程只取实际装填比例。车身滑块、准星和传动声都读同一个位置，不各自计时。
+  const haulAt = 0.21, returnAt = 0.66, seatAt = 0.88;
+  function heavyLoad(f) {
+    const pull = Math.min(1, Math.max(0, (f - haulAt) / (feedAt - haulAt)));
+    const push = Math.min(1, Math.max(0, (f - returnAt) / (seatAt - returnAt)));
+    return { slide: pull - push * 0.83, moving: pull > 0 && pull < 1 ? 1 : push > 0 && push < 1 ? -1 : 0 };
+  }
+  return { spring, kick, stepSpring, recoil, fire, stepRecoil, frame, quant, animator, feedAt, locking, heavyLoad, haulAt, seatAt };
 })();

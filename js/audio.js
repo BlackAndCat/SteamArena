@@ -1,6 +1,6 @@
 // 音效引擎（docs/feel-audio-plan.md §3；2026-10-06 用户定：只做音效、音乐继续搁置、用 CC0 录音素材）。
 // 声音文件在 audio/（22.05 或 32 kHz 单声道 16 位 WAV），来源和授权见 audio/LICENSES.md。
-// 新的机械动作和撞击由 tools/arena-foley.py 离线剪辑、混合，不在战斗时合成。
+// 机械动作和撞击由 tools/arena-foley.py、tools/heavy-foley.py 离线剪辑和混合。
 // 用法：SA.Audio.play('crush.wood', { x: 0～1 屏幕横向位置, vol, pitch })；第一次点击 / 按键之后才会出声（浏览器规定）。
 // 音量设置存在单独的 localStorage 键 sa-audio，不碰存档。
 window.SA = window.SA || {};
@@ -45,6 +45,16 @@ SA.Audio = (() => {
     'impact.punch': { n: 2, vol: 0.78, pitch: 0.06, limit: 3 },
     'impact.tear': { n: 2, vol: 0.82, pitch: 0.045, limit: 2 },
     'impact.fall': { n: 2, vol: 0.48, pitch: 0.09, limit: 3 },
+    // 第二场才预载的实录混音。重炮近声先压下场地和敌车，自己的起爆和衰减留在音效总线上。
+    'trial.blast': { n: 2, vol: 1.16, pitch: 0.025, limit: 1, bus: 'sfx' },
+    'trial.burst': { n: 2, vol: 0.91, pitch: 0.045, limit: 1, bus: 'sfx' },
+    'trial.split': { n: 2, vol: 0.63, pitch: 0.05, limit: 2, bus: 'sfx' },
+    'trial.slew': { n: 1, vol: 0.19, pitch: 0, limit: 1 },
+    'trial.haul': { n: 1, vol: 0.28, pitch: 0, limit: 1, bus: 'sfx' },
+    'trial.open': { n: 1, vol: 0.61, pitch: 0.04, limit: 1, bus: 'sfx' },
+    'trial.feed': { n: 1, vol: 0.61, pitch: 0.04, limit: 1, bus: 'sfx' },
+    'trial.seat': { n: 1, vol: 0.47, pitch: 0.04, limit: 1, bus: 'sfx' },
+    'trial.lock': { n: 1, vol: 0.69, pitch: 0.03, limit: 1, bus: 'sfx' },
     'ui.click': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.switch': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.confirm': { n: 1, vol: 0.55, pitch: 0, limit: 1, bus: 'ui' },
@@ -158,9 +168,15 @@ SA.Audio = (() => {
     loading.set(key, p);
     return p;
   }
-  // 预载：名字列表（不传 = 全部）。同名变体有先后，播放时优先使用已经解码的录音。
-  function load(names = Object.keys(BANK)) {
+  // 默认只预载常规战斗与界面，试驾样本按场景另取。同名变体优先使用已经解码的录音。
+  function load(names = Object.keys(BANK).filter(name => !name.startsWith('trial.'))) {
     return Promise.all(names.flatMap(n => BANK[n] ? Array.from({ length: BANK[n].n }, (_, i) => fetchBuf(n, i)) : []));
+  }
+
+  // 某一条变体就绪即可用本组。和静音、合并、声部已满分开判断，限流时不补播另一个声音。
+  function ready(name) {
+    for (let i = 0; i < BANK[name].n; i++) if (buffers.has(`${name}#${i}`)) return true;
+    return false;
   }
 
   // o：x（0～1，屏幕上的横向位置 → 左右声道）、vol（0～1 额外音量）、pitch（音高倍率）、v（指定变体）
@@ -180,7 +196,9 @@ SA.Audio = (() => {
     if (n >= (b.limit || 4)) return null;
     let v = o.v != null ? o.v : Math.floor(Math.random() * b.n);
     if (o.v == null && b.n > 1 && v === lastVar.get(name)) v = (v + 1) % b.n;   // 不连着放同一个变体
-    let buf = buffers.get(`${name}#${v}`);
+    // 试听工具选择的本地录音只借本次播放的声部和音量设置，不覆盖缓存中的正式录音。
+    const sample = !SA.RELEASE && c && o.sample;
+    let buf = sample || buffers.get(`${name}#${v}`);
     if (!buf) {
       fetchBuf(name, v);
       // 暂缺随机变体时找同组可用录音。明确指定的音色保持不变，迟到的加载也不补播。
@@ -217,7 +235,7 @@ SA.Audio = (() => {
       return buf;
     }
     const src = c.createBufferSource(); src.buffer = buf;
-    src.playbackRate.value = (o.pitch || 1) * (1 + (Math.random() * 2 - 1) * (b.pitch || 0));
+    src.playbackRate.value = sample ? 1 : (o.pitch || 1) * (1 + (Math.random() * 2 - 1) * (b.pitch || 0));
     const g = c.createGain(); g.gain.value = vol;
     let node = src;
     // o.lp：低通（Hz），滤掉刺耳的高频（履带、脚步用）
@@ -293,5 +311,5 @@ SA.Audio = (() => {
       recent.delete(info.name);
     }
   }
-  return { BANK, file, base, play, loop, setLoop, stop, stopAll, stopEffects, duck, load, settings, unlock, ctx: () => ctx };
+  return { BANK, file, base, play, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, ctx: () => ctx };
 })();

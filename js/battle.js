@@ -403,6 +403,17 @@ SA.Battle = (() => {
     return { a, reach: sol.reach, behind, over: sol.reach && raw > hi ? 'high' : sol.reach && raw < lo ? 'low' : null };
   }
   const barrel = (s, w) => (s.elev[w.key] != null ? s.elev[w.key] : w.m.rest);
+  // 试驾重炮从静止逐渐起转，接近目标时提前减速，反向输入先抵消原有速度。
+  // 按格子保存转速，车体受损重建武器列表时不丢失。发射和预览继续共用这一帧的实际角度。
+  function heavyTurn(s, w, cur, want, dt) {
+    const speed = s.turnSpeed ||= {}, delta = want - cur, acc = w.m.slew * 2;
+    const target = Math.sign(delta) * Math.min(w.m.slew * 0.75, Math.sqrt(2 * acc * Math.abs(delta)));
+    const prev = speed[w.key] || 0, v = prev + clamp(target - prev, -acc * dt, acc * dt);
+    const next = clamp(cur + v * dt, ...w.m.elev);
+    if ((want - next) * delta <= 0) { speed[w.key] = 0; return want; }
+    speed[w.key] = next === cur ? 0 : v;
+    return next;
+  }
   // 间接火力必须有可达目标，并能在本帧完成转炮才开火；齐射与副驾驶共用此条件。
   // 直射武器保留原来的提前松手射击规则，巨炮等慢转高抛炮不会横着浪费首发。
   function indirectReady(s, w, pt, dt) {
@@ -669,7 +680,10 @@ SA.Battle = (() => {
     const def = sh.to, scale = sh.from.statMultipliers.damage;
     if (!sh.big || sh.weapon.indirect || sh.weapon.tether || sh.weapon.splash || first.layer !== 'body' || !(scale > 0)) return;
     const speed = Math.hypot(sh.vx, sh.vy);
-    let hit = first, left = budget - loss / scale, count = 0;
+    // 第二场重炮打碎一件后，按这一层扣甲后的伤害逐层衰减。其余炮仍只传递溢出的部分。
+    // 是否真的打碎、是否被装甲挡住仍逐件核对，脱落和殉爆不计作贯穿命中。
+    const heavy = B.trial?.heavyRules && sh.from === B.p && first.sourceId === 'cannon_heavy';
+    let hit = first, left = heavy ? budget : budget - loss / scale, count = 0;
     for (let dist = C / 4; dist <= C * 5 && count < 2 && left >= 1; dist += C / 4) {
       if (hit.zone || hit.armor === 'bounce' || hit.armor === 'stop' || alive(def.v.body[hit.r][hit.c])) break;
       const point = cellAt(def, sh.x + sh.vx * dist / speed, sh.y + sh.vy * dist / speed);
@@ -678,7 +692,8 @@ SA.Battle = (() => {
       if (!next) continue;
       hit = { ...next, source: 'through', sourceId: first.sourceId, strike: first.strike };
       const amount = projectileDamage(def, sh.from, hit, left * 0.68, sh.weapon);
-      left = amount - damage(def, sh.from, hit, amount) / scale;
+      const taken = damage(def, sh.from, hit, amount);
+      left = heavy ? amount : amount - taken / scale;
       count++;
     }
   }
@@ -1315,7 +1330,9 @@ SA.Battle = (() => {
       const pt = co ? coPt : aimPt;
       // 炮管以有限角速度转向瞄准点
       const cur = barrel(s, w), want = pt ? aimAngle(s, w, pt[0], pt[1]).a : cur;
-      s.elev[w.key] = cur + clamp(want - cur, -w.m.slew * dt, w.m.slew * dt);
+      s.elev[w.key] = B.trial?.heavyRules && isP(s) && w.cell.id === 'cannon_heavy'
+        ? heavyTurn(s, w, cur, want, dt)
+        : cur + clamp(want - cur, -w.m.slew * dt, w.m.slew * dt);
       if (s.timers[w.key] > 0) continue;
       if (mine) {
         if (firing && ready(w) && indirectReady(s, w, aimPt, dt)) { fire(s, o, w, side); s.timers[w.key] = s.reloadTotals[w.key] = w.m.reload * again; s.kick = w.m.reload < K.FAST_RELOAD ? K.FOCUS_KICK_FAST : K.FOCUS_KICK; }
@@ -1956,7 +1973,7 @@ SA.Battle = (() => {
 
   // 仅新版试驾拆开胜负与离场。胜负确定后不再运行 AI、计时、冷却或在途伤害，保留画面的独立时钟。
   function watchTrial() {
-    if (!B.trial || B.trial.originalView || B.watching) return;
+    if (!B.trial || (B.trial.originalView && !B.trial.heavyRules) || B.watching) return;
     B.watching = true;
     B.ending = T.ENDING_TIME;
     B.shots.length = 0;
@@ -1965,7 +1982,7 @@ SA.Battle = (() => {
       s.dir = s.vx = 0;
       s.moving = s.fireHeld = s.release = false;
     }
-    view?.watchTrial();
+    if (!B.trial.originalView) view?.watchTrial();
   }
 
   function leaveTrial() {
@@ -1975,7 +1992,12 @@ SA.Battle = (() => {
   function step(dt) {
     // 实时画面与手动调试均不得在升旗或确认期间偷跑物理、炮弹或结算。
     if (!B || B.done) return;
-    if (B.watching) { view?.tick(dt); return; }
+    if (B.watching) {
+      // 重炮规则对照也在胜负确定帧冻结在途伤害。它仍沿用旧画面的自动离场倒计时。
+      view?.tick(dt);
+      if (B.trial.originalView && (B.ending -= dt) <= 0) finish();
+      return;
+    }
     if (B.surrender === 'raising' || B.surrender === 'asked') return;
     const beforeX = B.telemetry ? { p: B.p.x, e: B.e.x } : null;
     B.t += dt;
@@ -2033,7 +2055,7 @@ SA.Battle = (() => {
           const gy = groundAt(sh.x);
           for (let k = 0; k < 6; k++) emit('part', { type: 'dust', x: sh.x, y: gy, vx: fxRnd(-75, 75), vy: fxRnd(-100, -30), life: fxRnd(0.3, 0.6), col: undefined });
           if (sh.big) emit('part', { type: 'smoke', x: sh.x, y: gy - 6, vx: 0, vy: -30, life: 0.8, col: undefined });
-          emit('impact', { x: sh.x, y: gy, big: !!sh.big, p: sh.from === B.p });
+          emit('impact', { x: sh.x, y: gy, big: !!sh.big, p: sh.from === B.p, w: sh.weaponCell.id });
         } else if (res.crate != null) {
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: sh.from === B.p, crate: true });
           hitCrate(res.crate, sh.dmg);

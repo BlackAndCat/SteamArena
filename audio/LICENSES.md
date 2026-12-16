@@ -1,6 +1,6 @@
 # 音效来源与授权
 
-前三批 WAV 由 `tools/audio-prep.js` 和 `node tools/audio-export.mjs` 解码、混成单声道、剪辑并重采样到 22.05 kHz。第一批全是 **CC0**，第二、三批有 **Mixkit**，授权见下。第四批为 32 kHz 的分层混音，独立制作方法和逐项来源见末节。
+前三批 WAV 由 `tools/audio-prep.js` 和 `node tools/audio-export.mjs` 解码、混成单声道、剪辑并重采样到 22.05 kHz。第一批全是 **CC0**，第二、三批有 **Mixkit**，授权见下。第四批与第五批为 32 kHz 的分层混音，独立制作方法和逐项来源见对应小节。
 
 2026-10-06 经用户同意下载（`docs/feel-audio-plan.md` §3.1）。原始素材放在 `tools/out/audio-src/`，不进仓库；要重新生成，按下表重新下载、解压到同一目录即可。
 
@@ -88,3 +88,19 @@
 重新制作时将取用的车库 WAV 放在素材根目录的 `workshop/`，铸铁 WAV 放在 `iron/`，两套 rubberduck 的 OGG 和两条 BMacZero 的 WAV 直接放在素材根目录，保留上表两条项目内母带。在装有 NumPy、SciPy、SoundFile 的 Python 环境运行 `python tools/arena-foley.py <素材根目录>`。如需重制前三批，请最后运行本脚本，以免旧版覆盖同名文件。除连发、短促命中与中炮的 12 条外，另输出 `mechanism-feed`、`mechanism-lock`、`cannon-light`、`cannon-heavy`、`impact-punch`、`impact-tear`、`impact-fall` 各 0、1 两条。全部 26 条均为单声道 16 位 PCM。无需联网，原始录音包不入库。
 
 本批未混入 Mixkit。原 `cannon-fire-0` 的 [GaryQ 原页](https://freesound.org/s/127845/) 标为 CC0，但提及的混音上游没有完整清单，已替换。其他旧有 Mixkit 录音按 [Sound Effects Free License](https://www.mixkit.co/license/modal/sfxFree/) 及[使用条款](https://mixkit.co/terms/) 仅作为游戏的一部分使用，可商用、修改，无强制署名，不得另作音效库、独立音频或素材源文件再分发。
+
+### 第五批 · 第二场重炮试驾（2026-12-16）
+
+本批取用本地音频集中标明 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 的开放录音。下表链接对应各自发布页，剪辑点、变速和混音见 `tools/heavy-foley.py`。游戏内只在第二场新版及其视听对照中预载，不收录第三方商业游戏的原声音轨。
+
+| 作者及来源 | 用途 |
+|---|---|
+| t-man95 · [553240](https://freesound.org/s/553240/) | 取现场的一次短促爆响，避开观众说话声 |
+| craigsmith · [675605](https://freesound.org/s/675605/)、[675606](https://freesound.org/s/675606/)、[675611](https://freesound.org/s/675611/) | 开火、近处爆响和场地余声 |
+| craigsmith · [675469](https://freesound.org/s/675469/)、[675475](https://freesound.org/s/675475/) | 金属挤压、撕裂和回弹 |
+| Profispiesser · [583308](https://freesound.org/s/583308/) | 金属冲击与低频余振 |
+| kyles · [453351](https://freesound.org/s/453351/)、[453435](https://freesound.org/s/453435/) | 薄钢板、列车摩擦 |
+| actioncircus · [385192](https://freesound.org/s/385192/)，FartMuffin · [571421](https://freesound.org/s/571421/) | 厚钢门、链网振动，分段剪作传动和装填拟音 |
+| rubberduck · [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) | `100-CC0-SFX_0.zip` 中的 `explosion.ogg`，用于落点爆响 |
+
+重制用法为 `python tools/heavy-foley.py <录音目录>`。沿用试听集的 MP3 预览版本。553240 和 453351 位于 `sources/<编号>.mp3`，675606、675611、453435、571421 位于 `close/shelf/public/<编号>_*.mp3`，其余编号位于 `close/<编号>.mp3`。压缩包也放在 `close/shelf/public/`。输出为 32 kHz 单声道 16 位 PCM，共 12 条，包含 `trial-blast`、`trial-burst`、`trial-split` 各两条和 `trial-slew`、`trial-haul`、`trial-open`、`trial-feed`、`trial-seat`、`trial-lock` 各一条。原始素材不入库。

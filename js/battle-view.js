@@ -48,6 +48,14 @@ SA.BattleView.create = function createBattleView(api) {
       const m = motion[w.key] = { k: Math.round(profile.travel * Math.pow(back, profile.curve)) };
       if (w.cell.id !== 'cannon_heavy') continue;
       const f = SA.Battle.reloadProgress(s, w), feed = SA.Dyn.feedAt;
+      if (B.trial?.heavyView) {
+        // 等待时能看见两次完整的机械行程。传动停下的空档，齿轮只跟随实际转向。
+        const load = SA.Dyn.heavyLoad(f);
+        m.slide = SA.Dyn.locking(s, w) ? 0 : Math.round(14 * load.slide);
+        m.a = Math.round(barrel(s, w));   // 慢转时每度一帧，炮口约移动一个像素。
+        m.gear = (Math.round(m.a / 2) + m.slide) & 3;
+        continue;
+      }
       // 长轴先拉开，供弹声响起时换向，末端还留一齿等到位声。齿轮也随俯仰角转，停转不空跑。
       const travel = f < feed ? easeIO(f / feed) : 1 - 0.8 * easeIO((f - feed) / (1 - feed));
       m.slide = f < 1 && !SA.Dyn.locking(s, w) ? Math.round(12 * travel) : 0;
@@ -77,13 +85,17 @@ SA.BattleView.create = function createBattleView(api) {
       const shot = STROKE[d.id];
       if (!shot?.flare || B.trial?.originalView || !effectsOn()) return;
       // 连发不推相机。单发沿炮口方向闪一下，落点的冲击留到真实碰撞后再给。
-      if (d.p) impactBeat(0, shot.kick, -1);
+      const heavy = d.p && d.id === 'cannon_heavy' && B.trial?.heavyView;
+      if (d.p) impactBeat(0, heavy ? 5.6 : shot.kick, -1);
       // 重炮的亮焰只占几帧，余烟沿炮口展开再上浮，留给下一次供弹动作一段安静的空隙。
       if (d.id === 'cannon_heavy') for (let i = -2; i <= 2; i++) {
         const a = d.angle + i * 0.35, v = 96 - Math.abs(i) * 18;
         vpart('smoke', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 22, 0.68 - 0.09 * Math.abs(i));
       }
-      vpart('muzzle', d.x, d.y, 0, 0, 0.065 + shot.flare / 1000, { angle: d.angle, length: shot.flare });
+      // 重炮的亮焰从后坐后的炮口绽开，最亮的一瞬与爆响同时，随后只剩两侧的烟。
+      const offset = heavy ? 12 : 0;
+      vpart('muzzle', d.x - Math.cos(d.angle) * offset, d.y - Math.sin(d.angle) * offset, 0, 0,
+        0.065 + shot.flare / 1000, { angle: d.angle, length: heavy ? 74 : shot.flare });
     } else if (type === 'hit') {
       if (d.attackerP && d.armor !== 'bounce' && d.damage >= 1) {
         // 一发打坏前件后可能只擦伤后件，后一次命中不能把本发的破坏标记覆盖成普通命中。
@@ -91,6 +103,16 @@ SA.BattleView.create = function createBattleView(api) {
         const broken = d.broken || (same && feel.mark.broken);
         feel.mark = { strike: d.strike, until: B.t + (broken ? 0.24 : 0.14), broken,
           through: d.armor === 'through' || d.source === 'through' || (same && feel.mark.through) };
+      }
+      // 同一发最多两次后续命中。账本本帧已经结清，只把相邻破口的短促声光分两拍呈现。
+      if (B.trial?.heavyView && d.attackerP && d.sourceId === 'cannon_heavy' && d.armor !== 'bounce') {
+        if (d.source === 'projectile') feel.path = { last: d, pulses: [] };
+        else if (d.source === 'through' && feel.path?.last.strike === d.strike) {
+          const path = feel.path;
+          path.pulses.push({ from: path.last, to: d, at: B.t + 0.068 * (path.pulses.length + 1) });
+          path.last = d;
+          return;
+        }
       }
       if (d.armor === 'bounce' || d.damage < 1 || !effectsOn()) return;
       if (!d.broken && feel.flashes.length < 14) feel.flashes.push({ ...d, until: B.t + 0.13 });
@@ -119,6 +141,16 @@ SA.BattleView.create = function createBattleView(api) {
     feel.age += dt;
     if (feel.age > 0) feel.kick *= Math.exp(-13 * dt);
     feel.flashes = feel.flashes.filter(f => f.until > B.t + feel.tail);
+    // 只连本发真正扣到耐久的两件。留场时也走完最后一击，关特效仍能听见每层金属回响。
+    const pulses = feel.path?.pulses;
+    while (pulses?.length && pulses[0].at <= B.t + feel.tail) {
+      const { from, to } = pulses.shift();
+      BA?.event('pierce', to);
+      if (!effectsOn()) continue;
+      vpart('pierce', to.x, to.y, 0, 0, 0.135, from);
+      for (let i = -1; i <= 1; i++) vpart('glance', to.x, to.y, 260 - Math.abs(i) * 92, i * 110 - 38, 0.14);
+      if (!to.broken) feel.flashes.push({ ...to, until: B.t + feel.tail + 0.13 });
+    }
     for (const p of feel.wrecks) {
       if (!B.watching) p.life -= dt;
       if (p.down) {
@@ -661,6 +693,15 @@ SA.BattleView.create = function createBattleView(api) {
         g.restore();
         continue;
       }
+      if (p.type === 'pierce') {
+        // 沿两个模块中心掠过，短暂白芯收成铜色余烬，不画超出最后命中的假弹道。
+        SA.SPR.useCtx(g);
+        const a = Math.round(p.x), b = Math.round(p.y);
+        SA.SPR.line(Math.round(p.col.x), Math.round(p.col.y), a, b, 1 + Math.round(k * 3), k > 0.5 ? P.white : P.fire[2]);
+        const r = Math.round(k * 9);
+        g.fillStyle = P.brass[3]; g.fillRect(a - 1, b - r, 3, 2 * r + 1);
+        continue;
+      }
       if (p.type === 'wave') {
         g.save(); g.globalAlpha = 0.7 * k; g.strokeStyle = P.brass[3]; g.lineWidth = 1 + 2 * k;
         g.beginPath(); g.arc(p.x, p.y, p.col * (1 - k * k), 0, Math.PI * 2); g.stroke(); g.restore();
@@ -796,7 +837,11 @@ SA.BattleView.create = function createBattleView(api) {
       if (p.sel === 'cannon_heavy' && !B.trial?.originalView && effectsOn()) {
         const next = group.find(w => SA.Battle.reloadProgress(p, w) === rl);
         const locked = next && SA.Dyn.locking(p, next), fed = rl >= SA.Dyn.feedAt;
-        const gap = locked ? 28 : fed ? 31 : 35;
+        let gap = locked ? 28 : fed ? 31 : 35;
+        if (B.trial?.heavyView && !locked) {
+          const slide = SA.Dyn.heavyLoad(rl).slide;
+          gap = Math.round(fed ? 29 + 4 * slide : 40 - 6 * slide);
+        }
         for (const sign of [-1, 1]) {
           const cy = y + sign * gap;
           g.fillStyle = P.black; g.fillRect(x - 7, cy - 3, 15, 7);

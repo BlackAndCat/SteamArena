@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>蒸汽竞技场 · 重炮实战试听</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; height:100dvh; display:flex; flex-direction:column; background:#141310; color:#eee4d3; font:14px system-ui,sans-serif }
+  header { display:flex; gap:12px; align-items:center; justify-content:center; flex-wrap:wrap; padding:12px; background:#24211e; border-bottom:1px solid #564b3c }
+  b { color:#e9bf79; font-size:16px; letter-spacing:2px }
+  nav { display:flex; gap:4px }
+  button, label { font:inherit; font-weight:600; border:1px solid #756248; background:#35312d; color:#efe4d0; border-radius:4px; padding:7px 12px; cursor:pointer }
+  button[aria-pressed="true"] { background:#e4af56; color:#302010; border-color:#ffcf78 }
+  button:disabled { opacity:.42; cursor:default }
+  #file { position:absolute; width:1px; height:1px; opacity:0 }
+  header:has(#file:focus-visible) label { outline:2px solid #eac283 }
+  button:enabled:hover, label:hover { border-color:#eac283 }
+  output { color:#c9bda9; font-size:13px }
+  iframe { width:100%; flex:1; border:0; min-height:0 }
+  @media(max-width:780px){header{gap:6px;padding:6px}button,label{font-size:12px;padding:6px}b{display:none}}
+</style>
+<header>
+  <b>重炮实战试听</b>
+  <label for="file">选择 audio.json</label><input id="file" type="file" accept=".json">
+  <nav>
+    <button aria-pressed="true">当前混音</button>
+    <button disabled>2-01／2-08</button>
+    <button disabled>3-01／3-08</button>
+  </nav>
+  <output>文件只在本机解码，切换音源会重开第二场</output>
+</header>
+<iframe title="第二场试驾" allow="autoplay"></iframe>
+<script>
+  // 仅供开发试听。用户选取已有试听集后，只解码两组开火和命中，不上传、不写入存档或持久缓存。
+  const frame = document.querySelector('iframe'), file = document.querySelector('#file');
+  const buttons = [...document.querySelectorAll('button')], status = document.querySelector('output');
+  let selected = 0, pairs = [];
+  function play(i) {
+    selected = i;
+    buttons.forEach((button, n) => button.setAttribute('aria-pressed', n === i));
+    frame.src = '../?feel=2';
+    frame.focus();
+  }
+  // 试驾会自行重试或换场。每次都只把已选择的两个缓冲交给当前第二场，普通入口和第一场保持原声。
+  frame.onload = () => {
+    const win = frame.contentWindow, doc = win.document;
+    if (!selected || win.location.search !== '?feel=2') return;
+    function bind() {
+      if (frame.contentDocument !== doc) return;
+      const trial = win.SA?.Battle?.debug?.B?.trial;
+      if (!trial) { requestAnimationFrame(bind); return; }
+      if (trial.heavyView) trial.samples = pairs[selected - 1];
+    }
+    bind();
+  };
+  buttons.forEach((button, i) => button.onclick = () => play(i));
+  file.onchange = async () => {
+    const picked = file.files[0];
+    if (!picked) return;
+    file.disabled = true;
+    status.textContent = '正在读取本机试听集…';
+    try {
+      const rows = JSON.parse(await picked.text()), ctx = new OfflineAudioContext(1, 1, 48000);
+      const decode = code => {
+        const row = rows.find(item => item.code === code);
+        return ctx.decodeAudioData(Uint8Array.from(atob(row.data), c => c.charCodeAt(0)).buffer);
+      };
+      pairs = await Promise.all(['2', '3'].map(async id => ({
+        'trial.blast': await decode(id + '-01'), 'trial.burst': await decode(id + '-08'),
+      })));
+      buttons.forEach(button => button.disabled = false);
+      status.textContent = '开火／命中 · 点击任一组重开本场';
+      play(1);
+    } catch {
+      status.textContent = '读取失败，请选择含这四个编号的 audio.json';
+    } finally { file.disabled = false; file.value = ''; }
+  };
+  play(0);
+</script>
+</html>
