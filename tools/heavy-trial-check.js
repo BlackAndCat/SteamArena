@@ -104,7 +104,7 @@ function endOfVolley(version) {
   }
   assert.equal(rounds.length, 3);
   assert(b.e.dead && !b.p.dead && b.watching && !b.shots.length);
-  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13'].includes(version) ? [116] : []);
+  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13', 'v14'].includes(version) ? [116] : []);
   const state = () => [b.t, b.p.dealt, b.e.dealt, b.p.taken, b.e.taken];
   const final = state();
   debug.step(0.8);
@@ -113,7 +113,7 @@ function endOfVolley(version) {
 }
 const volley = endOfVolley();
 assert.deepEqual(endOfVolley('rules'), volley);
-for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12', 'v13']) {
+for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12', 'v13', 'v14']) {
   assert.deepEqual(endOfVolley(version), volley, '重炮顿帧改变了开火或判胜时点');
 }
 console.log('重炮试驾通过', { 同发实扣: now.hits, 上一版: prev.hits, 转向: heavy, 三炮: volley.rounds });
@@ -401,8 +401,8 @@ for (const round of [1, 2]) {
   const old = standsAt(round, 'v13');
   assert(old.b.trial.risingCrowd && old.b.trial.pace === 0.9 && loaded.has('trial.yard.tread'));
   assert(![...loaded].some(name => name.startsWith('trial.track.')));
-  const { b, audio } = standsAt(round), p = b.p;
-  assert(b.trial.steamTracks && !loaded.has('trial.yard.tread'));
+  const { b, audio } = standsAt(round, 'v14'), p = b.p;
+  assert(b.trial.steamTracks && !loaded.has('trial.yard.tread') && !loaded.has('trial.track.knock'));
   for (const cue of ['chuff', 'roll', 'link']) assert(loaded.has('trial.track.' + cue));
   // 原地起步的两口蒸汽跟随锅炉倒计时复位，不会每帧响，也不会提前滚动。
   const ticks = n => { for (let i = 0; i < n; i++) audio.tick(1 / 60); };
@@ -435,6 +435,39 @@ for (const round of [1, 2]) {
   assert(!loops.has('bt-trk-e') && !sounds().length);
   audio.stop();
   assert(!loops.size);
+}
+
+// 两场的柴油机都只在发力时逐拍作响。整段起步、加速和滑行不启动怠速、滚压或排气循环。
+for (const round of [1, 2]) {
+  const { b, audio } = standsAt(round), p = b.p;
+  assert(b.trial.dieselTracks && !b.trial.steamTracks && b.trial.risingCrowd);
+  assert.deepEqual([...loaded].filter(n => n.startsWith('trial.track.')).sort(), ['trial.track.knock', 'trial.track.link']);
+  assert(!loaded.has('trial.yard.tread'));
+  function listen(frames) {
+    for (let i = 0; i < frames; i++) {
+      audio.tick(1 / 60);
+      assert.deepEqual([...loops.keys()].filter(k => /^bt-(eng|trk)/.test(k)), []);
+    }
+    return heard.splice(0).map(([name]) => name);
+  }
+  const knocks = names => names.filter(n => n === 'trial.track.knock').length;
+  assert.deepEqual(listen(30), []);
+  Object.assign(p, { dir: 1, spooling: true, driveAvailableKw: 60 });
+  assert.deepEqual(listen(24), ['trial.track.knock', 'trial.track.knock']);
+  p.spooling = false;
+  p.vx = 20; const slow = listen(60);
+  p.vx = 120; const fast = listen(60);
+  assert(knocks(slow) >= 3 && knocks(fast) > knocks(slow));
+  assert(![...slow, ...fast].includes('trial.track.chuff'));
+  p.dir = 0;
+  assert.deepEqual(listen(15), ['trial.track.link', 'trial.track.link']);
+  p.dir = -1; p.vx = -90;
+  assert(knocks(listen(30)) >= 2);
+  p.thrown = true;
+  assert.deepEqual(listen(30), []);
+  b.watching = true; p.thrown = false;
+  assert.deepEqual(listen(30), []);
+  audio.stop();
 }
 
 // 原车固定种子从开火跑到留场，直接用战斗事件总线喂给与画面相同的观众入口。

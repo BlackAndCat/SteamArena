@@ -111,3 +111,4 @@ SA.BUILD_VIS += '+trial-music-v1'; // 试听工具在后巷、看台和单项音
 SA.BUILD_VIS += '+trial-crescendo-v13'; // 两场试驾按最近一轮的破坏高点和撞后近射安排递进欢呼。
 SA.BUILD_VIS += '+trial-music-v2'; // 试听时缩短连射尾音、收轻场地和看台声，稳定旋律与装填提示。
 SA.BUILD_VIS += '+trial-steam-tracks-v14'; // 两场试驾的蓄汽、活塞做功与钢履带过轮声。
+SA.BUILD_VIS += '+trial-diesel-v15'; // 两场试驾以老柴油机的独立爆燃声表现起步和加速。

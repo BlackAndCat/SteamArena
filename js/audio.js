@@ -78,6 +78,7 @@ SA.Audio = (() => {
     // 双车全速时，每侧最多叠着三块链板和四口余汽。仍按背景声让位给开炮和撞击。
     'trial.track.link': { n: 5, vol: 0.29, pitch: 0.048, limit: 6, bus: 'field' },
     'trial.track.chuff': { n: 4, vol: 0.33, pitch: 0.038, limit: 8, bus: 'field' },
+    'trial.track.knock': { n: 6, vol: 0.51, pitch: 0.034, limit: 6, bus: 'field' },
     'trial.yard.hit.mg': { n: 4, vol: 0.52, pitch: 0.042, limit: 5 },
     'trial.yard.hit.light': { n: 2, vol: 0.79, pitch: 0.034, limit: 3 },
     'trial.yard.hit.medium': { n: 2, vol: 0.99, pitch: 0.029, limit: 3 },
@@ -225,7 +226,7 @@ SA.Audio = (() => {
     'trial.steel.shell': 0.46, 'trial.steel.tear': 0.3, 'trial.steel.split': 0.38,
     'trial.steel.ram': 0.58, 'trial.burst': 0.54, 'trial.crush': 0.5, 'trial.crowd.salute': 0.48,
     'trial.stand.crowd': 0.48, 'trial.field.drive': 0.52, 'trial.haul': 0.6, 'trial.yard.tread': 0.66,
-    'trial.track.roll': 0.66, 'trial.track.link': 0.66, 'trial.track.chuff': 0.66,
+    'trial.track.roll': 0.66, 'trial.track.link': 0.66, 'trial.track.chuff': 0.66, 'trial.track.knock': 0.66,
     'trial.open': 0.84, 'trial.feed': 0.84, 'trial.seat': 0.84, 'trial.lock': 0.84,
     'cannon.hit': 0.55, 'boom.big': 0.6,
   };

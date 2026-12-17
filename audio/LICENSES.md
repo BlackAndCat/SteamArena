@@ -222,3 +222,14 @@
 | birdOfTheNorth · [single steam train chuff](https://freesound.org/people/birdOfTheNorth/sounds/623817/) | [高音质预览](https://cdn.freesound.org/previews/623/623817_12923717-hq.mp3) 存为 `sources/623817.mp3` | 蒸汽机车的单次排汽 |
 
 复用前批次的 `121531`、`329800`、`453435`、`385192`、`571421`，录音位置及许可见第五、七批。新增 `trial-track-roll-*` 滚压循环 1 条、`trial-track-link-*` 链板过轮 5 条、`trial-track-chuff-*` 做功排汽 4 条，均为 32 kHz 单声道 16 位 PCM。
+
+### 第十五批 · 两场试驾的老式柴油机启动声（2026-12-17）
+
+下列实录均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。按第五批命令重制。
+
+| 作者及来源 | 复现用的本地文件 | 用途 |
+|---|---|---|
+| eZZin · [Tractor start.m4a](https://freesound.org/people/eZZin/sounds/561724/) | [高音质预览](https://cdn.freesound.org/previews/561/561724_2175308-hq.mp3) 存为 `sources/561724.mp3` | 老式 Volvo BM 柴油装载机冷启动的逐次爆燃和机械敲击 |
+| roboroo · [Diesel_engine_Startup](https://freesound.org/people/roboroo/sounds/436786/) | [高音质预览](https://cdn.freesound.org/previews/436/436786_3206727-hq.mp3) 存为 `sources/436786.mp3` | 柴油拖拉机启动瞬间的低频震动 |
+
+复用第五批 `385192` 的短促金属回响，新增 `trial-track-knock-*` 6 条 32 kHz 单声道 16 位 PCM。按行程单独播放，各拍之间没有连续发动机底声。
