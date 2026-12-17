@@ -90,6 +90,24 @@ SA.Audio = (() => {
     'trial.crowd.roar': { n: 2, vol: 0.64, pitch: 0.027, limit: 1, bus: 'sfx' },
     'trial.crowd.win': { n: 1, vol: 0.79, pitch: 0.014, limit: 1, bus: 'sfx' },
     'trial.crowd.salute': { n: 2, vol: 0.93, pitch: 0.024, limit: 2, bus: 'sfx' },
+    // 后巷散在两边的旁观者。口哨起音很尖，压在叫好声下面；短反应和长尾允许交接。
+    'trial.crowd.alley.bed': { n: 1, vol: 0.16, bus: 'sfx' },
+    'trial.crowd.alley.gasp': { n: 3, vol: 0.51, pitch: 0.045, limit: 1, bus: 'sfx' },
+    'trial.crowd.alley.miss': { n: 2, vol: 0.41, pitch: 0.036, limit: 1, bus: 'sfx' },
+    'trial.crowd.alley.cheer': { n: 3, vol: 0.5, pitch: 0.045, limit: 2, bus: 'sfx' },
+    'trial.crowd.alley.call': { n: 3, vol: 0.28, pitch: 0.052, limit: 1, bus: 'sfx' },
+    'trial.crowd.alley.clap': { n: 2, vol: 0.94, pitch: 0.045, limit: 2, bus: 'sfx' },
+    'trial.crowd.alley.boo': { n: 3, vol: 0.36, pitch: 0.047, limit: 1, bus: 'sfx' },
+    'trial.crowd.alley.laugh': { n: 1, vol: 0.35, pitch: 0.061, limit: 1, bus: 'sfx' },
+    'trial.crowd.alley.whistle': { n: 2, vol: 0.17, pitch: 0.044, limit: 1, bus: 'sfx' },
+    'trial.crowd.alley.chant': { n: 1, vol: 0.43, pitch: 0.036, limit: 1, bus: 'sfx' },
+    // 露天看台用整片实录。判分和普通获胜有短喝彩，强终结另有持续的长欢呼和低概率齐喊。
+    'trial.crowd.qual.cheer': { n: 3, vol: 0.57, pitch: 0.027, limit: 2, bus: 'sfx' },
+    'trial.crowd.qual.clap': { n: 2, vol: 0.56, pitch: 0.03, limit: 2, bus: 'sfx' },
+    'trial.crowd.qual.reply': { n: 2, vol: 0.61, pitch: 0.031, limit: 2, bus: 'sfx' },
+    'trial.crowd.qual.boo': { n: 2, vol: 0.43, pitch: 0.039, limit: 1, bus: 'sfx' },
+    'trial.crowd.qual.wave': { n: 2, vol: 0.71, pitch: 0.018, limit: 1, bus: 'sfx' },
+    'trial.crowd.qual.chant': { n: 1, vol: 0.69, pitch: 0.025, limit: 1, bus: 'sfx' },
     'trial.stand.hit.mg': { n: 4, vol: 0.68, pitch: 0.042, limit: 5 },
     'trial.stand.hit.light': { n: 2, vol: 0.92, pitch: 0.034, limit: 3, bus: 'sfx' },
     'trial.stand.hit.medium': { n: 2, vol: 1.3, pitch: 0.029, limit: 3, bus: 'sfx' },
@@ -307,6 +325,8 @@ SA.Audio = (() => {
     const src = c.createBufferSource(); src.buffer = buf;
     src.playbackRate.value = sample ? 1 : (o.pitch || 1) * (1 + (Math.random() * 2 - 1) * (b.pitch || 0));
     const g = c.createGain(); g.gain.value = vol;
+    // 自动结算前收住长欢呼和迟来的跟声。每条声部共用留场终点，暂停或手动离场仍立即清理。
+    if (o.endIn > 0) g.gain.setTargetAtTime(0, now + Math.max(0, o.endIn - 0.96), 0.285);
     let node = src;
     // o.lp：低通（Hz），滤掉刺耳的高频（履带、脚步用）
     if (o.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; f.Q.value = 0.5; node.connect(f); node = f; }
@@ -346,7 +366,7 @@ SA.Audio = (() => {
     if (pan) { pan.pan.value = o.x != null ? Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)) : 0; g.connect(pan); node = pan; }
     node.connect(buses[b.bus || 'ambient']);
     // 履带与看台从随机位置切入，避免两车同步刮擦或每次进场总听见相同的一段人群声。
-    src.start(0, name === 'trial.yard.tread' || name === 'trial.stand.crowd' ? Math.random() * buf.duration : 0);
+    src.start(0, name === 'trial.yard.tread' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed' ? Math.random() * buf.duration : 0);
     loops.set(key, { src, g, pan, lp, base: b.vol });
   }
   // 实时调一条循环：音量、播放速度、左右位置都平滑过渡（不咔哒）

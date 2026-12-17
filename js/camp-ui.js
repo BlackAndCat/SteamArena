@@ -168,7 +168,7 @@ SA.CampUI = (() => {
   function drive(terrain = 'crates', foe = '1,0', trial = null) {
       const [ci, si] = String(foe).split(',').map(Number), st = stage(ci, si);
       if (!st) return;
-      SA.Battle.start({ mode: 'friendly', enemyVehicle: st.vehicle, enemyName: st.name, aim: st.aim, style: st.style, terrain, statMultipliers: st.statMultipliers, hpMul: 1, trial });
+      SA.Battle.start({ mode: 'friendly', enemyVehicle: st.vehicle, enemyName: st.name, aim: st.aim, style: st.style, terrain, statMultipliers: st.statMultipliers, hpMul: 1, trial, scene: trial?.audienceScene });
   }
 
   // 两场试驾用同一副履带。单人舱保证未选组不会自行开火，换组仍按正式驾驶员规则排队装填。
@@ -185,19 +185,20 @@ SA.CampUI = (() => {
     for (const c of [4, 6, 8, 10]) parts.push([10, c, 'track']);
     const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(part => [0, ...part, heavy ? 5 : 3]));
     // 直达试驾跳过出战黑板，仍让本车开火声优先于其余战场录音开始解码。
-    const previous = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9'].includes(version);
-    // 只在默认双场启用新规则。历史声画对照保留独立侧挂、投降弹窗和原有看台。
-    const arenaShow = !version;
+    const previous = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10'].includes(version);
+    // 默认组让观众和实际场地使用同一标识。v10 保留原来的统一看台，之前的对照仍用独立侧挂和投降弹窗。
+    const audienceScene = !version ? (heavy ? 'qual' : 'alley') : null;
+    const arenaShow = !version || version === 'v10';
     const steelImpact = arenaShow || version === 'motion' || version === 'v9';
     const standAudio = steelImpact || version === 'v8';
     const yardAudio = standAudio || version === 'v7';
     const fieldAudio = yardAudio || version === 'v6';
     const heavyView = heavy && (fieldAudio || previous);
-    const audio = { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow };
+    const audio = { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene };
     const prepared = SA.BattleAudio?.prepare?.(vehicle, audio);
     const begin = () => drive('flat', heavy ? '1,3' : '1,1', {
       round, version, vehicle, seed: heavy ? 1927 : 1864, selected: heavy ? 'cannon_heavy' : 'mg_s',
-      // v6 至 v9 与默认组共用九成速，旧对照保留原侧挂与残架规则。其他单因素对照沿用原速。
+      // v6 至 v10 与默认组共用九成速，v9 及以前保留原侧挂与残架规则。其他单因素对照沿用原速。
       ...audio, pace: fieldAudio && version !== 'motion' ? 0.9 : 1,
       roofCover: version !== 'base' && version !== 'motion',
       originalView: version === 'base' || version === 'rules',

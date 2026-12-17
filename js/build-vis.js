@@ -105,3 +105,4 @@ SA.BUILD_VIS += '+trial-yard-audio-v7'; // 两场试驾的车体撞击、立体�
 SA.BUILD_VIS += '+trial-open-stands-v8'; // 两场试驾的露天看台、观众反应、短反射与钢板撞击。
 SA.BUILD_VIS += '+trial-steel-impact-v9'; // 两场试驾的车体冲撞、钢板撕裂与分档弹火。
 SA.BUILD_VIS += '+trial-crowd-v10'; // 两场试驾的场内白旗、终场留看、看台反应与碾压反馈。
+SA.BUILD_VIS += '+trial-crowd-v11'; // 两场试驾按场地、双方战况和终局分层播放围观人声。

@@ -390,6 +390,8 @@ SA.BattleView.create = function createBattleView(api) {
     if (type === 'part' && mouth?.at === B.t && Math.abs(data.x - mouth.x) < 16 &&
         (!B.trial.steelImpact || Math.abs(data.y - mouth.y) < 14) &&
         (data.type === 'steam' || data.type === 'flash' || data.type === 'smoke')) return;
+    // 观众按同一发的实扣判断战果；下方逐件回放时不再计入第二遍。
+    BA?.observe?.(type, data);
     if (B.trial?.heavyImpact && gatherBreach(type, data)) return;
     presentEvent(type, data);
   }

@@ -166,3 +166,27 @@
 | MrAuralization · [远处烟花录音](https://freesound.org/people/MrAuralization/sounds/213238/) | [高音质预览](https://cdn.freesound.org/previews/213/213238_2843367-hq.mp3) 存为 `sources/213238.mp3` | 看台外的礼炮 |
 
 按第五批命令重制，新增 `trial-crowd-*.wav` 共 9 条 16 位 PCM。惊呼、掠顶、连破各 2 条，终结 1 条，均为 22.05 kHz 双声道。礼炮 2 条为 32 kHz 单声道。
+
+### 第十一批 · 两场试驾的后巷与看台人群（2026-12-17）
+
+以下录音均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。另复用第八批球场录音 `829453` 及第十批的 `198320`、`528799`、`829452`。按第五批命令重制。街头的近人分别剪辑、滤波和淡入淡出，游戏中按位置分开播放。看台以不同录音区段错开起势，分层合成立体声。
+
+| 作者及来源 | 复现用的本地文件 | 用途 |
+|---|---|---|
+| bubbled · [Amsterdam Atmos · de Pijp](https://freesound.org/people/bubbled/sounds/486617/) | [高音质预览](https://cdn.freesound.org/previews/486/486617_5920212-hq.mp3) 存为 `sources/486617.mp3` | 后巷露台闲谈 |
+| bvaudio · [Walla Beer Garden](https://freesound.org/people/bvaudio/sounds/677411/) | [高音质预览](https://cdn.freesound.org/previews/677/677411_2883167-hq.mp3) 存为 `sources/677411.mp3` | 户外人群底声 |
+| craigsmith · [R27-20-Small Crowd Gasps](https://freesound.org/people/craigsmith/sounds/480774/) | [高音质预览](https://cdn.freesound.org/previews/480/480774_2524442-hq.mp3) 存为 `sources/480774.mp3` | 近处吸气与惊呼 |
+| HowardV · [small crowd gasp shock surprise](https://freesound.org/people/HowardV/sounds/264376/) | [高音质预览](https://cdn.freesound.org/previews/264/264376_1654262-hq.mp3) 存为 `sources/264376.mp3` | 后巷擦顶时的集体惊呼 |
+| Freesound 已注销用户 · [Crowd Cheer](https://freesound.org/people/deleted_user_2104797/sounds/324892/) | [高音质预览](https://cdn.freesound.org/previews/324/324892_2104797-hq.mp3) 存为 `sources/324892.mp3` | 小群欢呼和拍手 |
+| Freesound 已注销用户 · [Crowd Boo](https://freesound.org/people/deleted_user_2104797/sounds/324893/) | [高音质预览](https://cdn.freesound.org/previews/324/324893_2104797-hq.mp3) 存为 `sources/324893.mp3` | 几组不同的起哄与拖长音 |
+| Freesound 已注销用户 · [Crowd laugh](https://freesound.org/people/deleted_user_2104797/sounds/324894/) | [高音质预览](https://cdn.freesound.org/previews/324/324894_2104797-hq.mp3) 存为 `sources/324894.mp3` | 零散笑声 |
+| Freesound 已注销用户 · [Crowd Cheer](https://freesound.org/people/deleted_user_2104797/sounds/346685/) | [高音质预览](https://cdn.freesound.org/previews/346/346685_2104797-hq.mp3) 存为 `sources/346685.mp3` | 街边呼喊、接声与长欢呼 |
+| jbeetle · [3 Men Cheering](https://freesound.org/people/jbeetle/sounds/274510/) | [高音质预览](https://cdn.freesound.org/previews/274/274510_3029356-hq.mp3) 存为 `sources/274510.mp3` | 近处男声叫好 |
+| fauxpress · [wolf_whistle](https://freesound.org/people/fauxpress/sounds/42197/) | [高音质预览](https://cdn.freesound.org/previews/42/42197_317797-hq.mp3) 存为 `sources/42197.mp3` | 近处短哨 |
+| 1211514 · [whistle](https://freesound.org/people/1211514/sounds/468003/) | [高音质预览](https://cdn.freesound.org/previews/468/468003_9897869-hq.mp3) 存为 `sources/468003.mp3` | 隔开的两声口哨 |
+| Ev-Dawg · [Crowd Cheering and Applause](https://freesound.org/people/Ev-Dawg/sounds/360620/) | [高音质预览](https://cdn.freesound.org/previews/360/360620_1772601-hq.mp3) 存为 `sources/360620.mp3` | 后巷掌声、零星口哨 |
+| mglennsound · [AF Crowd Boo Hiss Nat end 2](https://freesound.org/people/mglennsound/sounds/678540/) | [高音质预览](https://cdn.freesound.org/previews/678/678540_14787385-hq.mp3) 存为 `sources/678540.mp3` | 远看台分区嘘声 |
+| facemusic · [voetbalstad](https://freesound.org/people/facemusic/sounds/39972/) | [高音质预览](https://cdn.freesound.org/previews/39/39972_402676-hq.mp3) 存为 `sources/39972.mp3` | 球场集体惊叹和后排掌声 |
+| Sadiquecat · [Synced applause edited 1](https://freesound.org/people/Sadiquecat/sounds/777709/) | [高音质预览](https://cdn.freesound.org/previews/777/777709_5287430-hq.mp3) 存为 `sources/777709.mp3` | 罕见齐声助威下的合拍掌声 |
+
+新增 33 条 16 位 PCM。`trial-crowd-alley-*.wav` 包含 20 条 32 kHz 单声道反应和 1 条 22.05 kHz 立体声聊天循环。`trial-crowd-qual-*.wav` 包含 12 条 22.05 kHz 立体声反应。

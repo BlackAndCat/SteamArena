@@ -38,13 +38,14 @@ SA.BattleAudio = (() => {
   const TRACK_STEP = 44, LEG_STEP = 46;           // 履带每走多少 px 咔哒一下；腿每走多少 px 落一脚
 
   // 备战页先取已装车武器的录音，给直接跳过开场的第一发留出解码时间。其他音色照常在入场时加载。
-  function prepare(vehicle, { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow } = {}) {
+  function prepare(vehicle, { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene } = {}) {
     if (!SA.Audio || !vehicle) return;
     const pack = steelImpact ? 'trial.steel.' : standAudio ? 'trial.stand.' : 'trial.yard.';
     // 跳过片头也能连贯听到第一发和落点。其余档位、破损和装填在后台并行准备。
     const opening = [heavyView ? 'trial.blast' : 'trial.field.fire.mg'];
     if (yardAudio) opening.push(pack + (heavyView ? 'hit.heavy' : 'hit.mg'), pack + 'glance', 'trial.yard.tread');
-    if (standAudio) opening.push('trial.stand.space', arenaShow ? 'trial.crowd.gasp' : 'trial.stand.cheer');
+    if (standAudio) opening.push('trial.stand.space', audienceScene === 'alley' ? 'trial.crowd.alley.gasp' :
+      arenaShow ? 'trial.crowd.gasp' : 'trial.stand.cheer');
     else if (yardAudio) opening.push('trial.yard.space');
     // 直接开进敌车或第一炮就打穿，都能听到接触和拉断。长看台底声仍在后台载入。
     if (steelImpact) opening.push('trial.steel.tear', 'trial.steel.split', 'trial.steel.bump', 'trial.steel.ram');
@@ -53,9 +54,13 @@ SA.BattleAudio = (() => {
     // 旧对照不取新录音，第一场不加载重炮的专用声音。
     if (heavyView || fieldAudio) for (const name of Object.keys(SA.Audio.BANK)) {
       if (name.startsWith('trial.crowd.')) {
-        if (arenaShow && (heavyView || name === 'trial.crowd.gasp' || name === 'trial.crowd.miss')) sounds.add(name);
+        // 分场的录音只取自己场内的。大看台复用原先的短反应，旧版含近哨的夺胜声留给 v10。
+        if (/^trial\.crowd\.(alley|qual)\./.test(name)) {
+          if (audienceScene && name.startsWith('trial.crowd.' + audienceScene + '.')) sounds.add(name);
+        } else if (arenaShow && audienceScene !== 'alley' && !(audienceScene && name === 'trial.crowd.win')
+          && (heavyView || name === 'trial.crowd.gasp' || name === 'trial.crowd.miss')) sounds.add(name);
       } else if (/^trial\.(yard|stand|steel)\./.test(name)) {
-        if (standAudio && name === 'trial.stand.crowd') sounds.add(name);
+        if (standAudio && audienceScene !== 'alley' && name === 'trial.stand.crowd') sounds.add(name);
         if (standAudio && !steelImpact && name === 'trial.yard.tear') sounds.add(name);
         if (yardAudio && name.startsWith(pack) && (heavyView || !name.endsWith('.heavy'))) sounds.add(name);
       } else if (name.startsWith('trial.field.')) {
@@ -70,11 +75,134 @@ SA.BattleAudio = (() => {
     return first || prepared;
   }
 
+  // 两场试驾的观众只听本场的原始通知。贯穿和殉爆在同一拍结清，画面稍后再逐层播放，
+  // 这里先把双方的实扣和破件合起来，免得一发炮弹触发三四轮叫好。随机数只用于听感。
+  function spectators(scene) {
+    const street = scene === 'alley', bank = 'trial.crowd.' + scene + '.';
+    const between = (a, b) => a + Math.random() * (b - a);
+    const queue = [], stopped = [{ n: 0 }, { n: 0 }];
+    let clock = 0, rest = 0, rank = 0, jeerAt = 0, whistleAt = 0, ended = false;
+    let damage = 0, broken = 0, part = 0, miss = 0, jeer = false, heat = 0, peak = 0;
+
+    // hit 只含实扣；受力脱落的支撑件没有这笔伤害，不能再靠 break 追加战果。
+    // 分开记录两位射手。机枪至少连续四发受阻，慢炮两发；击毁、穿透或换到普通目标就打断。
+    function observe(type, d) {
+      if (ended) return;
+      if (type === 'hit') {
+        damage += d.damage;
+        if (d.broken) {
+          broken++;
+          const m = SA.MODULES[d.id];
+          part = Math.max(part, m?.cockpit ? 0.36 : m?.explode ? 0.27 : m?.dmg || m?.dmgPerSec ? 0.19 : m?.armor ? 0.14 : 0.08);
+        }
+      } else if (type === 'nearMiss') {
+        miss = Math.max(miss, 1 - 0.36 * d.clearance / SA.K.CELL);
+      } else if (type === 'impact' && d.car) {
+        const run = stopped[+d.p], rapid = GRADE[FIRE[d.w]] === 'mg';
+        if (d.broken || (d.armor !== 'bounce' && (d.armor !== 'stop' || d.damage > 7))) { run.n = 0; return; }
+        if (clock > run.until) run.n = 0;
+        run.until = clock + (rapid ? 1.45 : 6.3);
+        run.n += rapid ? 1 : 2;
+        if (run.n >= 4 && clock >= jeerAt) {
+          run.n = 0;
+          jeer = Math.random() < 0.62;
+          jeerAt = clock + (jeer ? between(8, 15) : 2.4);
+        }
+      }
+    }
+
+    // 一阵反应分成领头和跟声。街边可辨出单独的人，大看台则分区起伏，中心保留给炮声。
+    function respond(kind, power, win) {
+      const priority = win ? 4 : kind === 'cheer' ? 3 : kind === 'miss' ? 2 : 1;
+      if (clock < rest && priority <= rank) return;
+      rank = priority;
+      rest = clock + between(1.2, 1.9) + (priority - 1) * 0.7;
+      queue.length = 0;
+      const first = kind === 'miss' ? between(0.03, 0.12) : between(0.13, 0.26);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      function add(cue, delay, vol, offset = 0) {
+        const shared = !street && (cue === 'miss' || cue === 'gasp' || cue === 'roar');
+        queue.push({ name: (shared ? 'trial.crowd.' : bank) + cue, at: clock + first + delay,
+          vol: vol * between(0.91, 1.08), x: 0.5 + side * offset, priority: delay ? 1 : win ? 2 : 1 });
+      }
+      function whistle(chance) {
+        if (!street || clock < whistleAt || Math.random() >= chance) return;
+        whistleAt = clock + between(12, 22);
+        add('whistle', between(0.42, 1.36), 0.81, between(0.24, 0.43));
+      }
+      const edge = street ? between(0.12, 0.29) : between(0.05, 0.13);
+      if (kind === 'boo') {
+        add(street && Math.random() < 0.32 ? 'laugh' : 'boo', 0, 0.92, edge);
+        whistle(0.42);
+      } else if (kind !== 'cheer') {
+        add(kind, 0, 0.72 + 0.43 * power, edge);
+        if (street && kind === 'gasp' && Math.random() < power) add('call', between(0.39, 0.83), 0.54, -edge);
+      } else {
+        // 喝彩一定有起声。抽签只改变跟声的组合，越精彩越容易遇到整段独有的罕见齐喊。
+        const roll = Math.random(), legendary = roll < 0.005 + 0.075 * power ** 2;
+        const epic = roll < 0.07 + 0.34 * power ** 2;
+        const loud = power >= 0.58;
+        // 发生整片齐喊时，先起的那片远声稍退，听得出下一声由另一侧接上。
+        const lead = (0.72 + 0.33 * power) * (!street && legendary ? 0.74 : 1);
+        add(!street && loud ? (win ? 'wave' : 'roar') : 'cheer', 0, lead, edge * 0.65);
+        if (epic || Math.random() < 0.34 + power * 0.53)
+          add('clap', between(0.31, 1.04), 0.62 + 0.34 * power, -edge);
+        if (legendary) add('chant', between(0.7, 1.28), street ? 0.91 : 1.06, -edge);
+        else if (street && (epic || Math.random() < 0.52))
+          add('call', between(0.24, 1.25), 0.88, -between(0.21, 0.39));
+        else if (!street && (epic || (loud && Math.random() < 0.28)))
+          add('reply', between(1.12, 1.92), 0.91, -edge);
+        if (win && (loud || epic) && !legendary && (street || Math.random() < 0.42))
+          add(street ? 'cheer' : 'roar', between(1.94, 2.44), 0.61 + 0.14 * power, -edge);
+        whistle(epic ? 0.71 : 0.29);
+      }
+    }
+
+    // 听实秒，不跟画面顿挫一起变慢。热度数秒消散，整局最精彩的一击给收场留一点余温。
+    // 胜负以进入留场时的双方状态为准，涵盖接受白旗、耗尽和判分，也允许对手赢得掌声。
+    function step(b, dt) {
+      heat *= Math.exp(-dt / 4.3);
+      const force = Math.min(1, damage / 230 + broken * 0.15 + part);
+      if (broken || damage >= 36) {
+        heat = Math.min(1, heat + force * 0.74);
+        peak = Math.max(peak, force);
+      }
+      if (b.watching && !ended) {
+        ended = true;
+        queue.length = 0;
+        if (!b.draw && !!b.p.dead !== !!b.e.dead) {
+          const finish = b.tips ? 1 : b.timeout ? 0 : force;
+          const power = Math.min(1, 0.1 + finish * 0.68 + heat * 0.18 + peak * 0.12 + (b.tips ? 0.08 : 0));
+          respond('cheer', power, true);
+        }
+      } else if (!ended) {
+        if (broken >= 2 || damage >= 90) respond('cheer', Math.min(1, force + heat * 0.12));
+        else if (miss) respond('miss', miss);
+        else if (broken || (damage >= 36 && Math.random() < force)) respond('gasp', force);
+        else if (jeer) respond('boo', 0);
+      }
+      damage = broken = part = miss = 0;
+      jeer = false;
+      clock += dt;
+      for (let i = queue.length - 1; i >= 0; i--) {
+        const cue = queue[i];
+        if (clock < cue.at) continue;
+        queue.splice(i, 1);
+        SA.Audio.play(cue.name, { vol: cue.vol, x: cue.x, priority: cue.priority, endIn: ended ? b.ending : 0,
+          lp: street ? between(4800, 8200) : between(3300, 5100) });
+      }
+      return heat;
+    }
+    return { observe, step, clear: () => { queue.length = 0; } };
+  }
+
   function make(o) {
     const B = o.getB, st = { sndT: {}, dist: { p: 0, e: 0 }, last: 0, on: false, dog: 0, reload: null, hot: false };
     const field = !!B()?.trial?.fieldAudio, yard = !!B()?.trial?.yardAudio;
     const stand = !!B()?.trial?.standAudio;
-    const steel = !!B()?.trial?.steelImpact, show = !!B()?.trial?.arenaShow;
+    const scene = B()?.trial?.audienceScene, crowd = scene && spectators(scene);
+    const bed = scene === 'alley' ? 'trial.crowd.alley.bed' : 'trial.stand.crowd';
+    const steel = !!B()?.trial?.steelImpact, show = !crowd && !!B()?.trial?.arenaShow;
     const contact = steel ? 'trial.steel.' : stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';
     // 两场试驾每个慢炮组各有一门。按本车组别保留声音实例，敌方开火不会覆盖它。
     const reports = new Map();
@@ -98,7 +226,7 @@ SA.BattleAudio = (() => {
       if (stand) crowdDip = Math.max(crowdDip, depth * 0.42);
     }
     // 同一轮贯穿、撕裂、终结只迎来一阵反应。实录的起势留了一点人群反应时间。
-    const cheer = vol => { if (stand && !show) snd('trial.stand.cheer', null, vol, 3.4); };
+    const cheer = vol => { if (stand && !show && !crowd) snd('trial.stand.cheer', null, vol, 3.4); };
     // 同一发先撞甲、再裂开、最后可能决胜。看台先等半拍，只唱出这轮最强的一种反应。
     // 上次的余音还在时，小动静会被淹没，重炮连破和终结仍可把人群情绪往上推。
     function react(name, rank, volume) {
@@ -387,14 +515,19 @@ SA.BattleAudio = (() => {
           if (st.dist[key] >= LEG_STEP) { st.dist[key] %= LEG_STEP; if (!far) { const k = mine ? 1 : 0.5; snd('track.thunk', x, 0.5 * k, 0, 0.68, 700); snd('track.clank', x, 0.1 * k, 0, 0.55, 900); } }
         }
       }
+      // 致命伤先于判胜帧到达。保留这一拍的实扣到下一次留场更新，双方获胜都使用同一次终结力度。
+      if (crowd && !b.watching && (b.p.dead || b.e.dead)) return;
       // 留场保留存活车辆的怠速、观众和已有余音。胜负已定，不再触发新一轮供弹或过热提示。
       const p = b.watching && b.p.dead ? b.e : b.p;
       if (p.dead || b.done || muted()) { stop(); return; }
       // 看台是一整片远景，不跟车移动。大声响只让它短暂变暗，随后从同一段人群声中逐渐浮起。
       if (show) crowdStep(dt / (b.trial.pace ?? 1));
-      if (stand && SA.Audio.ready('trial.stand.crowd')) {
+      const buzz = crowd ? crowd.step(b, dt / (b.trial.pace ?? 1)) : 0;
+      if (stand && SA.Audio.ready(bed)) {
         crowdDip *= Math.exp(-dt / 0.32);
-        SA.Audio.loop('trial.stand.crowd', 'bt-crowd', { vol: 1 - crowdDip, lp: 4350 - 4900 * crowdDip });
+        const cutoff = scene === 'alley' ? 5500 : 4350;
+        const fade = crowd && b.watching ? Math.min(1, b.ending / 0.74) : 1;
+        SA.Audio.loop(bed, 'bt-crowd', { vol: (1 - crowdDip) * (1 + buzz * 0.34) * fade, lp: cutoff + 980 * buzz - 4900 * crowdDip });
       }
       if (!b.watching) mechanism(p, dt);
       else if (b.trial?.heavyView) { SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul'); SA.Audio.stop('bt-press'); }
@@ -435,10 +568,11 @@ SA.BattleAudio = (() => {
     // 正常击毁时只收发动机，最后一击仍有收尾时间。真正暂停或离场才淡出其余战场声音。
     function silence() {
       st.reaction = null;
+      crowd?.clear();
       stop();
       SA.Audio?.stopEffects();
     }
-    return { event, tick, stop: silence, vent, harpoon };
+    return { event, observe: crowd?.observe, tick, stop: silence, vent, harpoon };
   }
 
   return { make, prepare };

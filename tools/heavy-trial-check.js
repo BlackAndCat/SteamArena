@@ -104,7 +104,7 @@ function endOfVolley(version) {
   }
   assert.equal(rounds.length, 3);
   assert(b.e.dead && !b.p.dead && b.watching && !b.shots.length);
-  assert.deepEqual(cheers, version ? [] : [116]);
+  assert.deepEqual(cheers, !version || version === 'v10' ? [116] : []);
   const state = () => [b.t, b.p.dealt, b.e.dealt, b.p.taken, b.e.taken];
   const final = state();
   debug.step(0.8);
@@ -113,7 +113,7 @@ function endOfVolley(version) {
 }
 const volley = endOfVolley();
 assert.deepEqual(endOfVolley('rules'), volley);
-for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9']) {
+for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10']) {
   assert.deepEqual(endOfVolley(version), volley, '重炮顿帧改变了开火或判胜时点');
 }
 console.log('重炮试驾通过', { 同发实扣: now.hits, 上一版: prev.hits, 转向: heavy, 三炮: volley.rounds });
@@ -223,7 +223,7 @@ SA.Audio.play = (name, o) => {
 };
 for (const [id, grade] of [['mg_s', 'mg'], ['cannon_s', 'light'], ['cannon_m', 'medium'], ['cannon_heavy', 'heavy']]) {
   loaded.clear();
-  SA.CampUI.feelTrial(grade === 'heavy' ? 2 : 1);
+  SA.CampUI.feelTrial(grade === 'heavy' ? 2 : 1, 'v10');
   const audio = SA.BattleAudio.make({ getB: () => debug.B });
   const hit = { p: true, w: id, car: true, damage: 10 };
   audio.event('fire', { p: true, id });
@@ -235,6 +235,7 @@ for (const [id, grade] of [['mg_s', 'mg'], ['cannon_s', 'light'], ['cannon_m', '
   assert.deepEqual(tails.splice(0), grade === 'mg' ? [] : [{ name: fire, level: 1 }]);
   assert(loaded.has('trial.stand.crowd') && !loaded.has('trial.stand.cheer') && !loaded.has('trial.yard.space'));
   assert(loaded.has('trial.crowd.gasp') && loaded.has('trial.crowd.miss'));
+  assert(![...loaded].some(name => /^trial\.crowd\.(alley|qual)\./.test(name)));
   for (const cue of ['win', 'salute', 'roar']) assert.equal(loaded.has('trial.crowd.' + cue), grade === 'heavy');
   assert.deepEqual(heard.splice(0).map(([name]) => name), [fire, 'trial.steel.hit.' + grade, 'trial.steel.glance'], '车体实击、跳弹须各响一次');
   assert(!loaded.has('trial.stand.hit.' + grade) && !loaded.has('trial.field.hit.' + grade) && !loaded.has('trial.yard.hit.' + grade), '新旧撞击不应同时加载');
@@ -352,7 +353,7 @@ drive.stop();
 assert(!loops.size);
 
 // 实扣、真破件和同发多层命中分级响应。一次激动还未消退时只允许更强的事件抢先。
-const show = start(), audience = SA.BattleAudio.make({ getB: () => show });
+const show = start('v10'), audience = SA.BattleAudio.make({ getB: () => show });
 const heardCrowd = () => heard.splice(0).map(([name]) => name).filter(name => name.startsWith('trial.crowd.'));
 heard.length = 0;
 audience.event('hit', { p: false, attackerP: true, sourceId: 'mg_s', damage: 1 });
@@ -370,4 +371,93 @@ audience.event('break', { p: false, id: 'cannon_m' });
 audience.tick(0.3);
 assert.deepEqual(heardCrowd(), []);
 audience.stop();
+
+// v11 复用留场与计分，改为从胜负状态独立取声。
+// 两处场地分别加载，首场无需远看台声部，第二场不取街头口哨。双方都可触发喝彩。
+function standsAt(round) {
+  loaded.clear();
+  SA.CampUI.feelTrial(round);
+  const b = debug.B, scene = round === 1 ? 'alley' : 'qual';
+  assert.equal(b.opts.scene, scene);
+  assert(loaded.has('trial.crowd.' + scene + '.cheer'));
+  assert(!loaded.has('trial.crowd.win') && !loaded.has('trial.stand.cheer'));
+  assert.equal(loaded.has('trial.stand.crowd'), round === 2);
+  assert.equal(loaded.has('trial.crowd.alley.whistle'), round === 1);
+  assert.equal(loaded.has('trial.crowd.roar'), round === 2);
+  for (const name of loaded) {
+    assert(!name.startsWith(round === 1 ? 'trial.crowd.qual.' : 'trial.crowd.alley.'));
+    for (let i = 0; i < SA.Audio.BANK[name].n; i++) assert(fs.existsSync(path.join(__dirname, '..', 'audio', SA.Audio.file(name, i))), name);
+  }
+  const audio = SA.BattleAudio.make({ getB: () => b });
+  heard.length = 0;
+  return { b, audio };
+}
+
+// 原车固定种子从开火跑到留场，直接用战斗事件总线喂给与画面相同的观众入口。
+// 不注入胜负：机枪耗掉武器后接受白旗、重炮一击逼降、静止挨打判负都应当有收场。
+for (const [round, y, cue] of [[1, 540, 'alley.cheer'], [2, 547, 'qual.wave'], [1, 0, 'alley.cheer']]) {
+  const { b, audio } = standsAt(round);
+  b.onEvent = audio.observe;
+  b.aimScreen = [988, y];
+  debug.step(0.3);
+  b.keys.fire = !!y;
+  for (let i = 0; i < 6100 && !b.watching; i++) {
+    debug.step(1 / 60);
+    if (b.surrender === 'asked') SA.Battle.acceptSurrender();
+    if (!b.watching) audio.tick(1 / 60);
+  }
+  assert(b.watching && (y ? b.e.dead && !b.p.dead : b.p.dead && b.timeout));
+  assert.equal(b.tips, round === 2 ? 81 : 0);
+  heard.length = 0;
+  audio.tick(0.25);
+  assert.deepEqual(heardCrowd(), ['trial.crowd.' + cue]);
+  audio.stop();
+  audio.tick(0.9);
+  assert.deepEqual(heardCrowd(), [], '离场不得补播排队中的响应');
+  audio.stop();
+}
+
+// 单测让表现随机数可控。双方的跳弹不能串在一起；命中打穿会打断起哄，反复受阻才有人笑。
+const soundMath = vm.runInContext('Math', context), random = soundMath.random;
+soundMath.random = () => 0;
+for (const round of [1, 2]) {
+  const { b, audio } = standsAt(round);
+  const block = (p, armor = 'stop') => audio.observe('impact', { w: 'mg_s', p, armor, car: true, damage: 1 });
+  block(true); block(true); block(false); block(false);
+  audio.tick(0.32);
+  assert.deepEqual(heardCrowd(), []);
+  block(false, 'through'); block(false); block(false, 'bounce');
+  audio.tick(0.32);
+  assert.deepEqual(heardCrowd(), []);
+  block(false); block(false);
+  audio.tick(0.32); audio.tick(0.54);
+  assert.deepEqual(heardCrowd(), round === 1 ? ['trial.crowd.alley.laugh', 'trial.crowd.alley.whistle'] : ['trial.crowd.qual.boo']);
+  audio.observe('nearMiss', { p: false, clearance: 3 });
+  audio.tick(0.18);
+  assert.deepEqual(heardCrowd(), [round === 1 ? 'trial.crowd.alley.miss' : 'trial.crowd.miss']);
+  for (const id of ['armor', 'plate', 'track']) audio.observe('hit', { p: true, id, damage: 59, broken: true });
+  audio.tick(0.33);
+  assert.deepEqual(heardCrowd(), [round === 1 ? 'trial.crowd.alley.cheer' : 'trial.crowd.roar']);
+  b.p.dead = b.watching = true;
+  audio.tick(0.32); audio.tick(0.65);
+  const finish = heardCrowd();
+  assert.equal(finish[0], round === 1 ? 'trial.crowd.alley.cheer' : 'trial.crowd.qual.cheer');
+  assert.equal(finish.filter(n => n.endsWith('.chant')).length, 1);
+  assert(!finish.some(n => n.endsWith('.whistle')));
+  audio.stop();
+}
+// 生产帧序先播画面再判胜负。双方致命伤都要跨过这一帧，直接进终局长欢呼，不能先出短声或丢失最后一击。
+for (const loser of ['p', 'e']) {
+  const { b, audio } = standsAt(2);
+  audio.observe('hit', { p: loser === 'p', id: 'cockpit_pair', damage: 150, broken: true });
+  b[loser].dead = true;
+  audio.tick(1 / 60);
+  assert.deepEqual(heardCrowd(), []);
+  b.watching = true;
+  b.ending = 5.5;
+  audio.tick(0.3);
+  assert.deepEqual(heardCrowd(), ['trial.crowd.qual.wave']);
+  audio.stop();
+}
+soundMath.random = random;
 console.log('试驾音效通过，四档开火与撞甲、轻碰、重撞、撕裂、看台反应、场地余响、掉链子、滑行、停车和旧版隔离均正确。');
