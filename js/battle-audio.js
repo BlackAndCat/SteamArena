@@ -38,13 +38,13 @@ SA.BattleAudio = (() => {
   const TRACK_STEP = 44, LEG_STEP = 46;           // 履带每走多少 px 咔哒一下；腿每走多少 px 落一脚
 
   // 备战页先取已装车武器的录音，给直接跳过开场的第一发留出解码时间。其他音色照常在入场时加载。
-  function prepare(vehicle, { heavyView, fieldAudio, yardAudio, standAudio, steelImpact } = {}) {
+  function prepare(vehicle, { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow } = {}) {
     if (!SA.Audio || !vehicle) return;
     const pack = steelImpact ? 'trial.steel.' : standAudio ? 'trial.stand.' : 'trial.yard.';
     // 跳过片头也能连贯听到第一发和落点。其余档位、破损和装填在后台并行准备。
     const opening = [heavyView ? 'trial.blast' : 'trial.field.fire.mg'];
     if (yardAudio) opening.push(pack + (heavyView ? 'hit.heavy' : 'hit.mg'), pack + 'glance', 'trial.yard.tread');
-    if (standAudio) opening.push('trial.stand.space', 'trial.stand.cheer');
+    if (standAudio) opening.push('trial.stand.space', arenaShow ? 'trial.crowd.gasp' : 'trial.stand.cheer');
     else if (yardAudio) opening.push('trial.yard.space');
     // 直接开进敌车或第一炮就打穿，都能听到接触和拉断。长看台底声仍在后台载入。
     if (steelImpact) opening.push('trial.steel.tear', 'trial.steel.split', 'trial.steel.bump', 'trial.steel.ram');
@@ -52,7 +52,9 @@ SA.BattleAudio = (() => {
     const sounds = new Set();
     // 旧对照不取新录音，第一场不加载重炮的专用声音。
     if (heavyView || fieldAudio) for (const name of Object.keys(SA.Audio.BANK)) {
-      if (/^trial\.(yard|stand|steel)\./.test(name)) {
+      if (name.startsWith('trial.crowd.')) {
+        if (arenaShow && (heavyView || name === 'trial.crowd.gasp' || name === 'trial.crowd.miss')) sounds.add(name);
+      } else if (/^trial\.(yard|stand|steel)\./.test(name)) {
         if (standAudio && name === 'trial.stand.crowd') sounds.add(name);
         if (standAudio && !steelImpact && name === 'trial.yard.tear') sounds.add(name);
         if (yardAudio && name.startsWith(pack) && (heavyView || !name.endsWith('.heavy'))) sounds.add(name);
@@ -72,7 +74,7 @@ SA.BattleAudio = (() => {
     const B = o.getB, st = { sndT: {}, dist: { p: 0, e: 0 }, last: 0, on: false, dog: 0, reload: null, hot: false };
     const field = !!B()?.trial?.fieldAudio, yard = !!B()?.trial?.yardAudio;
     const stand = !!B()?.trial?.standAudio;
-    const steel = !!B()?.trial?.steelImpact;
+    const steel = !!B()?.trial?.steelImpact, show = !!B()?.trial?.arenaShow;
     const contact = steel ? 'trial.steel.' : stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';
     // 两场试驾每个慢炮组各有一门。按本车组别保留声音实例，敌方开火不会覆盖它。
     const reports = new Map();
@@ -96,7 +98,23 @@ SA.BattleAudio = (() => {
       if (stand) crowdDip = Math.max(crowdDip, depth * 0.42);
     }
     // 同一轮贯穿、撕裂、终结只迎来一阵反应。实录的起势留了一点人群反应时间。
-    const cheer = vol => { if (stand) snd('trial.stand.cheer', null, vol, 3.4); };
+    const cheer = vol => { if (stand && !show) snd('trial.stand.cheer', null, vol, 3.4); };
+    // 同一发先撞甲、再裂开、最后可能决胜。看台先等半拍，只唱出这轮最强的一种反应。
+    // 上次的余音还在时，小动静会被淹没，重炮连破和终结仍可把人群情绪往上推。
+    function react(name, rank, volume) {
+      if (!show || rank <= (st.reaction?.rank || 0) || (st.rest > 0 && rank <= st.rank)) return;
+      // 掠顶要等弹丸越过车尾才能确认，观众已经看见它擦过，确认后可更快起声。
+      st.reaction = { name, rank, volume, delay: (name === 'miss' ? 0.025 : 0.115) + Math.random() * 0.135 };
+    }
+    function crowdStep(dt) {
+      st.rest = Math.max(0, (st.rest || 0) - dt);
+      const r = st.reaction;
+      if (!r || (r.delay -= dt) > 0) return;
+      st.reaction = null;
+      st.rank = r.rank;
+      st.rest = [0, 1.4, 2.6, 3.1, 7][r.rank] + Math.random() * 0.72;
+      snd('trial.crowd.' + r.name, null, r.volume);
+    }
     if (SA.Audio) SA.Audio.load();
 
     // 视觉事件：只放声音，不拦截（battle-view 照常往下处理）
@@ -126,6 +144,16 @@ SA.BattleAudio = (() => {
           if (d.id === 'harpoon') snd('chain', d.x, 0.7);
           break;
         }
+        case 'nearMiss':
+          if (d.p) react('miss', 2, 1.05 - 0.34 * d.clearance / SA.K.CELL);
+          break;
+        case 'salvo': react('roar', 3, d.broken >= 3 ? 1.08 : 0.88); break;
+        case 'ovation': react('win', 4, 1); break;
+        case 'salute': snd('trial.crowd.salute', d.x); break;
+        case 'flatten':
+          // 刚裂开的钢板已有撕裂声。再次压过旧残架时才补一声更低、更慢的挤压。
+          if (!d.strike && !d.loose && st.tearAt !== B().t) snd('trial.steel.tear', d.x, 0.81, 0.22, 0.75, 3520);
+          break;
         case 'impact': impact(d); break;
         case 'pierce': snd(field ? contact + 'split' : 'trial.split', d.x, d.broken ? 1 : 0.68, 0, d.broken ? 0.93 : 1.1); break;
         case 'crush':
@@ -157,6 +185,8 @@ SA.BattleAudio = (() => {
                 if (played) st.tearAt = B().t;
               }
             } else snd(yard ? 'trial.yard.tear' : field ? 'trial.field.tear' : 'impact.tear', d.x, 0.93, 0.15, d.layer === 'side' ? 1.07 : 0.96);
+            const part = show && !d.p && SA.MODULES[d.id];
+            if (part && (part.armor || part.dmg || part.dmgPerSec)) react('gasp', 1, part.armor ? 1 : 0.87);
             cheer(d.p ? 0.59 : 0.86);
           } else snd(field ? 'trial.field.debris' : 'chain', d.x, 0.35, 0.16, 0.79, 5100);
           break;
@@ -190,7 +220,9 @@ SA.BattleAudio = (() => {
       }
       // 实际撞上车体或地面时再给第二声。打空的远处落点更闷，跳弹只保留原有的擦响。
       if (d.p && d.w === 'cannon_heavy' && B().trial?.heavyView && d.armor !== 'bounce' && SA.Audio?.ready('trial.burst')) {
-        snd('trial.burst', d.x, d.car ? 1 : 0.66, 0, d.car ? 1 : 0.9, d.armor === 'stop' ? 1850 : d.car ? 0 : 2450);
+        // 险失时把远处落地的爆响退到看台后，保留近处的开火与装填。
+        snd('trial.burst', d.x, d.car ? 1 : d.nearMiss ? 0.43 : 0.66, 0, d.car ? 1 : 0.9,
+          d.armor === 'stop' || d.nearMiss ? 1850 : d.car ? 0 : 2450);
         duck(d.car ? 0.88 : 0.52);
         return;
       }
@@ -359,6 +391,7 @@ SA.BattleAudio = (() => {
       const p = b.watching && b.p.dead ? b.e : b.p;
       if (p.dead || b.done || muted()) { stop(); return; }
       // 看台是一整片远景，不跟车移动。大声响只让它短暂变暗，随后从同一段人群声中逐渐浮起。
+      if (show) crowdStep(dt / (b.trial.pace ?? 1));
       if (stand && SA.Audio.ready('trial.stand.crowd')) {
         crowdDip *= Math.exp(-dt / 0.32);
         SA.Audio.loop('trial.stand.crowd', 'bt-crowd', { vol: 1 - crowdDip, lp: 4350 - 4900 * crowdDip });
@@ -401,6 +434,7 @@ SA.BattleAudio = (() => {
 
     // 正常击毁时只收发动机，最后一击仍有收尾时间。真正暂停或离场才淡出其余战场声音。
     function silence() {
+      st.reaction = null;
       stop();
       SA.Audio?.stopEffects();
     }

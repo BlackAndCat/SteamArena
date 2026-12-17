@@ -2135,7 +2135,7 @@ SA.Scenes = (() => {
     if (full) for (const L of S.fxLights || []) drawLight(g, c, L, F.bloom == null ? 0.3 : F.bloom, 1.8);
     // 镁光灯（预选赛看台）：偶尔「啪」地一闪
     if (F.flashes && full) {
-      if (Math.random() < dt * F.flashes) st.flash.push({ x: Math.random() * W2, y: (418 + Math.random() * 90 - c.camy) * Z, life: 0.16 });
+      if (Math.random() < dt * (c.photos ?? F.flashes)) st.flash.push({ x: Math.random() * W2, y: (418 + Math.random() * 90 - c.camy) * Z, life: 0.16 });
       for (const f of st.flash) { f.life -= dt; const r = 60 * Z * (0.6 + f.life * 3); g.globalAlpha = Math.max(0, f.life / 0.16); g.drawImage(glowTex('#f4f6ff'), f.x - r, f.y - r, r * 2, r * 2); }
       st.flash = st.flash.filter(f => f.life > 0);
     }

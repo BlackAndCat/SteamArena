@@ -44,6 +44,7 @@ assert.deepEqual(now, firstShot('v5'));
 assert.deepEqual(now, firstShot('v6'));
 assert.deepEqual(now, firstShot('v7'));
 assert.deepEqual(now, firstShot('v8'));
+assert.deepEqual(now, firstShot('v9'));
 // motion 保持旧规则配当前视听，v3 单独保留上次验收的逐层破甲和混音。
 for (const version of ['v2', 'v3', 'rules', 'prev', 'base']) assert.equal(start(version).trial.heavyPunch, false);
 assert.equal(start('v3').trial.heavyImpact, true);
@@ -54,15 +55,16 @@ assert.equal(start('v4').trial.heavyFlow, false);
 assert.equal(start('motion').trial.heavyFlow, true);
 assert.equal(start().trial.heavyFlow, true);
 assert.equal(start('v5').trial.heavyFlow, true);
-// v6 至 v8 与默认组的时钟相同，方便只比较声画。两场都不改战斗内的装填数值。
+// v6 至 v9 与默认组的时钟相同。只有默认双场启用新看台、白旗及车身破坏规则。
 for (const round of [1, 2]) {
-  for (const version of [undefined, 'v8', 'v7', 'v6', 'v5', 'motion', 'base', 'rules']) {
+  for (const version of [undefined, 'v9', 'v8', 'v7', 'v6', 'v5', 'motion', 'base', 'rules']) {
     SA.CampUI.feelTrial(round, version);
-    assert.equal(debug.B.trial.pace, !version || ['v6', 'v7', 'v8'].includes(version) ? 0.9 : 1);
-    assert.equal(debug.B.trial.fieldAudio, !version || ['motion', 'v6', 'v7', 'v8'].includes(version));
-    assert.equal(debug.B.trial.yardAudio, !version || ['motion', 'v7', 'v8'].includes(version));
-    assert.equal(debug.B.trial.standAudio, !version || ['motion', 'v8'].includes(version));
-    assert.equal(debug.B.trial.steelImpact, !version || version === 'motion');
+    assert.equal(debug.B.trial.pace, !version || ['v6', 'v7', 'v8', 'v9'].includes(version) ? 0.9 : 1);
+    assert.equal(debug.B.trial.fieldAudio, !version || ['motion', 'v6', 'v7', 'v8', 'v9'].includes(version));
+    assert.equal(debug.B.trial.yardAudio, !version || ['motion', 'v7', 'v8', 'v9'].includes(version));
+    assert.equal(debug.B.trial.standAudio, !version || ['motion', 'v8', 'v9'].includes(version));
+    assert.equal(debug.B.trial.steelImpact, !version || version === 'motion' || version === 'v9');
+    assert.equal(debug.B.trial.arenaShow, !version);
   }
 }
 assert.deepEqual(prev, firstShot('motion'));
@@ -89,8 +91,11 @@ assert.deepEqual(heavy, turn('rules'));
 assert.deepEqual(old, turn('motion'));
 // 三发连续对战。最后一发到达时敌车还有在途弹，留场和自动离场都不能让它改写战果。
 function endOfVolley(version) {
-  const b = start(version), rounds = [];
-  b.onEvent = (kind, d, t) => { if (kind === 'fire' && d.p) rounds.push(t); };
+  const b = start(version), rounds = [], cheers = [];
+  b.onEvent = (kind, d, t) => {
+    if (kind === 'fire' && d.p) rounds.push(t);
+    if (kind === 'ovation') cheers.push(d.tips);
+  };
   debug.step(1 / 60);
   for (let i = 1; i <= 960 && !b.ending; i++) {
     b.aimScreen = i < 345 ? [988, 499] : [1000, 538];
@@ -99,6 +104,7 @@ function endOfVolley(version) {
   }
   assert.equal(rounds.length, 3);
   assert(b.e.dead && !b.p.dead && b.watching && !b.shots.length);
+  assert.deepEqual(cheers, version ? [] : [116]);
   const state = () => [b.t, b.p.dealt, b.e.dealt, b.p.taken, b.e.taken];
   const final = state();
   debug.step(0.8);
@@ -107,10 +113,100 @@ function endOfVolley(version) {
 }
 const volley = endOfVolley();
 assert.deepEqual(endOfVolley('rules'), volley);
-for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8']) {
+for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9']) {
   assert.deepEqual(endOfVolley(version), volley, '重炮顿帧改变了开火或判胜时点');
 }
 console.log('重炮试驾通过', { 同发实扣: now.hits, 上一版: prev.hits, 转向: heavy, 三炮: volley.rounds });
+
+// 用固定步长驱动试驾的真实布局、准星和弹道。擦过车顶只报一次，真正落在后件上与高空越过都不报。
+function arenaShot(y, version) {
+  const b = start(version), events = [];
+  b.onEvent = (type, data) => { if (type !== 'systems') events.push({ type, ...data }); };
+  b.aimScreen = [988, y];
+  debug.step(0.3); b.keys.fire = true; debug.step(4.7); b.keys.fire = false;
+  return { b, events };
+}
+const skim = arenaShot(448).events.filter(e => e.type === 'nearMiss' && e.p);
+assert.equal(skim.length, 1);
+assert(skim[0].clearance > 0 && skim[0].clearance < SA.K.CELL);
+for (const y of [380, 456]) assert(!arenaShot(y).events.some(e => e.type === 'nearMiss' && e.p));
+assert(!arenaShot(448, 'v9').events.some(e => e.type === 'nearMiss'));
+
+// 在真实挂点上瞄准，命中底下的炮或钢甲。宿主损坏后不能残留功能，也没有第二次命中、脱落或飞散事件。
+for (const version of [undefined, 'v9']) {
+  const { e } = start(version);
+  let mounts = 0, bodyHp = 0;
+  SA.V.each(e.v, (m, r, c, layer) => {
+    if (layer !== 'side') { bodyHp += SA.V.maxHp(m); return; }
+    const chosen = debug.targetAt('e', ...debug.cellCenter('e', r, c, layer));
+    assert.equal(chosen.layer, version ? 'side' : 'body');
+    if (!version) assert.equal(e.occ[r][c].cell, e.v.body[chosen.r][chosen.c]);
+    mounts++;
+  });
+  assert.equal(mounts, 2);
+  assert.equal(e.startHp, version ? SA.V.stats(e.v).maxHp : bodyHp);
+}
+const { b: pierced, events: chain } = arenaShot(480);
+const flat = chain.filter(e => e.type === 'flatten' && !e.p);
+assert.equal(flat.length, 3);
+assert(flat.every(e => !pierced.e.occ[e.r][e.c] && pierced.e.v.body[e.r][e.c].hp === 0));
+assert.equal(pierced.p.dealt, 190);
+assert.equal(pierced.p.events.destroyed, 3);
+assert.deepEqual(chain.filter(e => e.type === 'salvo').map(e => e.broken), [3]);
+assert(!chain.some(e => e.layer === 'side'));
+// 继续两发，先由锅炉殉爆留下空水罐，再打掉下方支点。残架只落一次，不补第二份破坏。
+pierced.keys.fire = true; debug.step(0.75); pierced.aimScreen = [1000, 538]; debug.step(9);
+const falling = chain.filter(e => e.type === 'flatten' && e.loose);
+assert.deepEqual(falling.map(e => e.id), ['tank_s']);
+assert(!pierced.e.occ[falling[0].r][falling[0].c] && pierced.e.dead);
+assert.equal(chain.filter(e => e.type === 'break' && !e.p && e.id === 'tank_s').length, 1);
+assert.equal(pierced.tips, 130);
+
+const { b: offer, events: flag } = arenaShot(547);
+const gun = flag.find(e => e.type === 'hit' && e.id === 'cannon_m' && e.attackerP);
+assert(gun.broken && !offer.e.occS[gun.r][gun.c] && !offer.e.v.side[gun.r][gun.c].hp);
+assert(!flag.some(e => e.layer === 'side'));
+debug.step(0.6);
+assert.equal(offer.surrender, 'asked');
+const offeredAt = offer.t, shots = offer.e.events.fire;
+offer.keys.left = true; debug.step(1.5);
+assert(offer.t > offeredAt && offer.p.vx < 0 && !offer.frozen && !offer.e.fireHeld);
+assert.equal(offer.e.events.fire, shots);
+assert(SA.Battle.acceptSurrender() && !SA.Battle.acceptSurrender());
+assert.equal(offer.ending, 5.5);
+assert.equal(offer.tips, 81);
+assert.deepEqual(flag.filter(e => e.type === 'ovation').map(e => e.strike), [gun.strike]);
+debug.step(4.9);
+assert(!offer.done && offer.ending < 0.1);
+debug.step(0.1);
+assert(offer.done);
+
+// 同一场对撞中，强冲击能压掉敌车残架，后一次不足两点的挤压只打坏机枪。接受普通投降没有终结奖。
+SA.CampUI.feelTrial(1);
+const ram = debug.B, crushed = [], blows = [];
+ram.onEvent = (type, d) => {
+  if (type === 'flatten') crushed.push(d);
+  if (type === 'hit' && d.broken && d.source === 'melee' && !d.p) blows.push(d);
+};
+ram.aimScreen = [987, 525];
+for (let i = 0; i < 800 && !ram.surrender; i++) {
+  ram.keys.right = (ram.t >= 0.03 && ram.t < 5.65) || (ram.t >= 7.25 && ram.t < 11.7);
+  ram.keys.left = ram.t >= 5.65 && ram.t < 7.25;
+  ram.keys.fire = ram.t >= 0.3 && ram.t < 5.26;
+  debug.step(1 / 60);
+}
+assert.equal(crushed.length, 1);
+assert(crushed[0].ram && !crushed[0].p && !ram.e.occ[crushed[0].r][crushed[0].c]);
+assert(blows[1].damage < 2 && ram.e.occ[blows[1].r][blows[1].c].cell.hp === 0);
+assert(SA.Battle.acceptSurrender() && !ram.tips);
+
+// 机枪慢慢拆掉两门武器也可以赢，但不会因为累计伤害高就冒领重炮终结奖。
+SA.CampUI.feelTrial(1);
+const mg = debug.B;
+mg.aimScreen = [988, 540]; debug.step(0.3); mg.keys.fire = true;
+for (let i = 0; i < 1500 && !mg.surrender; i++) debug.step(1 / 60);
+assert(mg.p.events.fire > 40 && mg.surrender === 'asked' && !mg.e.weapons.length);
+assert(SA.Battle.acceptSurrender() && !mg.tips);
 
 // 只替换实际扬声器，运行正式的预载与声效分派。每个档位都应当有独立的开火和撞甲声。
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
@@ -137,7 +233,9 @@ for (const [id, grade] of [['mg_s', 'mg'], ['cannon_s', 'light'], ['cannon_m', '
   const fire = grade === 'heavy' ? 'trial.blast' : 'trial.field.fire.' + grade;
   assert(heard.every(([, space]) => space > 0) && loaded.has('trial.stand.space') && loaded.has('trial.yard.tread'));
   assert.deepEqual(tails.splice(0), grade === 'mg' ? [] : [{ name: fire, level: 1 }]);
-  assert(loaded.has('trial.stand.crowd') && loaded.has('trial.stand.cheer') && !loaded.has('trial.yard.space'));
+  assert(loaded.has('trial.stand.crowd') && !loaded.has('trial.stand.cheer') && !loaded.has('trial.yard.space'));
+  assert(loaded.has('trial.crowd.gasp') && loaded.has('trial.crowd.miss'));
+  for (const cue of ['win', 'salute', 'roar']) assert.equal(loaded.has('trial.crowd.' + cue), grade === 'heavy');
   assert.deepEqual(heard.splice(0).map(([name]) => name), [fire, 'trial.steel.hit.' + grade, 'trial.steel.glance'], '车体实击、跳弹须各响一次');
   assert(!loaded.has('trial.stand.hit.' + grade) && !loaded.has('trial.field.hit.' + grade) && !loaded.has('trial.yard.hit.' + grade), '新旧撞击不应同时加载');
   assert(!loaded.has('trial.press') && loaded.has('trial.field.drive') === (grade === 'heavy'));
@@ -161,6 +259,10 @@ for (const [id, grade] of [['mg_s', 'mg'], ['cannon_s', 'light'], ['cannon_m', '
   loaded.delete('trial.steel.hit.' + grade);
   audio.event('impact', { ...hit, armor: 'stop' });
   assert.deepEqual(heard.splice(0).map(([name]) => name), [grade === 'heavy' ? 'trial.burst' : 'hit.thud']);
+  loaded.clear();
+  SA.CampUI.feelTrial(grade === 'heavy' ? 2 : 1, 'v9');
+  assert(loaded.has('trial.stand.cheer') && loaded.has('trial.steel.hit.' + grade));
+  assert(![...loaded].some(n => n.startsWith('trial.crowd.')));
   loaded.clear();
   SA.CampUI.feelTrial(grade === 'heavy' ? 2 : 1, 'v8');
   const stands = SA.BattleAudio.make({ getB: () => debug.B });
@@ -188,14 +290,14 @@ for (const [id, grade] of [['mg_s', 'mg'], ['cannon_s', 'light'], ['cannon_m', '
 }
 loaded.clear();
 start('v5');
-assert(loaded.has('trial.press') && ![...loaded].some(name => /^trial\.(field|yard|stand|steel)\./.test(name)));
+assert(loaded.has('trial.press') && ![...loaded].some(name => /^trial\.(field|yard|stand|steel|crowd)\./.test(name)));
 // 用同一辆车切换地速。模拟无输入的滑行、反转、掉链子和留场，确认独立的两路履带安静收尾。
 context.setInterval = () => 1;
 context.clearInterval = () => {};
 const loops = new Map();
 SA.Audio.loop = (name, key, options) => loops.set(key, { name, ...options });
 SA.Audio.stop = key => loops.delete(key);
-SA.CampUI.feelTrial(1);
+SA.CampUI.feelTrial(1, 'v9');
 const battle = debug.B, drive = SA.BattleAudio.make({ getB: () => battle });
 function roll(speed) {
   battle.p.vx = speed;
@@ -248,4 +350,24 @@ roll(0);
 assert(!loops.has('bt-trk-e') && !loops.has('bt-trk-roll'));
 drive.stop();
 assert(!loops.size);
+
+// 实扣、真破件和同发多层命中分级响应。一次激动还未消退时只允许更强的事件抢先。
+const show = start(), audience = SA.BattleAudio.make({ getB: () => show });
+const heardCrowd = () => heard.splice(0).map(([name]) => name).filter(name => name.startsWith('trial.crowd.'));
+heard.length = 0;
+audience.event('hit', { p: false, attackerP: true, sourceId: 'mg_s', damage: 1 });
+audience.event('break', { p: false, id: 'armor', detached: true });
+audience.tick(0.32);
+assert.deepEqual(heardCrowd(), []);
+for (const [type, data, name] of [['break', { id: 'armor', p: false }, 'gasp'], ['nearMiss', skim[0], 'miss'],
+  ['salvo', { broken: 3 }, 'roar'], ['ovation', { tips: 81 }, 'win']]) {
+  audience.event(type, data);
+  audience.event(type, data);
+  audience.tick(0.32);
+  assert.deepEqual(heardCrowd(), ['trial.crowd.' + name]);
+}
+audience.event('break', { p: false, id: 'cannon_m' });
+audience.tick(0.3);
+assert.deepEqual(heardCrowd(), []);
+audience.stop();
 console.log('试驾音效通过，四档开火与撞甲、轻碰、重撞、撕裂、看台反应、场地余响、掉链子、滑行、停车和旧版隔离均正确。');

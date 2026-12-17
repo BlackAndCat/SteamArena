@@ -1198,6 +1198,28 @@ body[data-yard] #screen { min-height: 0; }
 }
 .bt-top[data-lead="p"] .bt-clock::before { left: -9px; }
 .bt-top[data-lead="e"] .bt-clock::after { right: -9px; transform: scaleX(-1); }
+/* 试驾的白旗与结算共用一块铜边铁牌。底部铜条显示移入确认进度，或反向显示剩余留场时间。 */
+.bt-trial-top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.bt-trial-top .bt-plate:first-child { justify-self: start; }
+.bt-trial-top .bt-plate:last-child { justify-self: end; }
+.bt-trial-action {
+  position: absolute; top: 68px; left: 50%; transform: translateX(-50%); z-index: 3;
+  display: flex; gap: 12px; align-items: center; justify-content: center; min-height: 46px; padding: 7px 16px 9px;
+  background: linear-gradient(#363940 0 46%, #262931 46%); border: 2px solid #e2ac55;
+  box-shadow: 0 0 0 2px #16151a, 0 4px 0 2px #16151a, inset 0 0 0 2px #15171b;
+  color: #ffe7ab; font: bold 20px/1.2 "Microsoft YaHei", sans-serif; letter-spacing: .06em; text-shadow: 1px 2px #120e10;
+  white-space: nowrap; touch-action: manipulation; cursor: pointer;
+}
+.bt-trial-action:is(:hover,:focus-visible) { border-color: #fff3be; color: #fff; background: #494438; }
+.bt-trial-action::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: #ffc651; transform-origin: left; transform: scaleX(var(--fill,0)); }
+.bt-trial-action kbd, .bt-trial-action small { font: bold 17px/1 monospace; color: #ffdb87; letter-spacing: 0; }
+.bt-trial-action small { min-width: 1.25em; border: 1px solid #a9834a; border-radius: 50%; line-height: 1.25; background: #14171d; }
+.bt-trial-action kbd { border: 1px solid #ad9a75; box-shadow: 0 2px #867047; padding: 0 5px 2px; }
+.bt-trial-action i { width: 17px; height: 18px; border-left: 2px solid #dda647; }
+.bt-trial-action i::before { content: ""; display: block; height: 12px; background: repeating-conic-gradient(#fff8df 0 25%, #11141b 0 50%) 0 0 / 8px 8px; }
+.bt-trial-action.offer i::before { background: #fff8df; }
+.bt.touchui .bt-trial-action { top: 56px; font-size: 16px; min-height: 40px; padding: 6px 10px; gap: 8px; }
+.bt-trial-tips { display: inline-block; padding: 4px 12px; background: #35291f; border: 2px solid #b78942; color: #ffdf89; font-size: 20px; }
 .bt-sur { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 3; display: grid; justify-items: center; gap: 2px; padding: 4px 22px 6px; min-width: 300px; line-height: 1.3;
   pointer-events: none; white-space: nowrap; animation: bt-sur-drop .3s steps(4); }
 .bt-sur i { justify-self: start; font: bold 12px SimSun, serif; font-style: normal; color: #7e2a12; letter-spacing: .3em; }

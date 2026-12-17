@@ -153,3 +153,16 @@
 | craigsmith · [S35-22 Steel girders wrench and tear](https://freesound.org/people/craigsmith/sounds/675486/) | [高音质预览](https://cdn.freesound.org/previews/675/675486_2524442-hq.mp3) 存为 `sources/675486.mp3` | 部件断开后钢梁扭曲撕裂的尾声 |
 
 按第五批命令重制，另输出 `trial-steel-*.wav` 共 20 条 32 kHz 单声道 16 位 PCM。四档撞甲共 10 条，擦甲、贯穿、轻碰、重撞和撕裂各 2 条。
+
+### 第十批 · 两场试驾看台分级反应与礼炮（2026-12-17）
+
+以下实录均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。看台聊天沿用第八批。将球场的多次自然起落分别剪成破件惊呼、掠顶叹声与连破欢呼，终结时另叠近处掌声。
+
+| 作者及来源 | 复现用的本地文件 | 用途 |
+|---|---|---|
+| itmightgetloud · [Millerntor Stadium Crowd Reaction Chance Missed 01](https://freesound.org/people/itmightgetloud/sounds/829452/) | [高音质预览](https://cdn.freesound.org/previews/829/829452_3625328-hq.mp3) 存为 `sources/829452.mp3` | 破件惊呼、险失叹声、多人欢呼 |
+| D.jones · [19 Football Crowd - Reaction To Goal](https://freesound.org/people/D.jones/sounds/528799/) | [高音质预览](https://cdn.freesound.org/previews/528/528799_11431915-hq.mp3) 存为 `sources/528799.mp3` | 连破与获胜的远处人群 |
+| schafferdavid · [applauses.wav](https://freesound.org/people/schafferdavid/sounds/198320/) | [高音质预览](https://cdn.freesound.org/previews/198/198320_98337-hq.mp3) 存为 `sources/198320.mp3` | 近处掌声与呼喊 |
+| MrAuralization · [远处烟花录音](https://freesound.org/people/MrAuralization/sounds/213238/) | [高音质预览](https://cdn.freesound.org/previews/213/213238_2843367-hq.mp3) 存为 `sources/213238.mp3` | 看台外的礼炮 |
+
+按第五批命令重制，新增 `trial-crowd-*.wav` 共 9 条 16 位 PCM。惊呼、掠顶、连破各 2 条，终结 1 条，均为 22.05 kHz 双声道。礼炮 2 条为 32 kHz 单声道。

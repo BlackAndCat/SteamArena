@@ -84,6 +84,12 @@ SA.Audio = (() => {
     'trial.stand.space': { n: 1, vol: 0 },
     'trial.stand.crowd': { n: 1, vol: 0.15, bus: 'sfx' },
     'trial.stand.cheer': { n: 2, vol: 0.41, pitch: 0.02, limit: 1, bus: 'sfx' },
+    // 新版试驾按战斗事件选择看台反应。远处礼炮走独立位置，不改变武器的近声与场地尾响。
+    'trial.crowd.gasp': { n: 2, vol: 0.51, pitch: 0.035, limit: 1, bus: 'sfx' },
+    'trial.crowd.miss': { n: 2, vol: 0.7, pitch: 0.022, limit: 1, bus: 'sfx' },
+    'trial.crowd.roar': { n: 2, vol: 0.64, pitch: 0.027, limit: 1, bus: 'sfx' },
+    'trial.crowd.win': { n: 1, vol: 0.79, pitch: 0.014, limit: 1, bus: 'sfx' },
+    'trial.crowd.salute': { n: 2, vol: 0.93, pitch: 0.024, limit: 2, bus: 'sfx' },
     'trial.stand.hit.mg': { n: 4, vol: 0.68, pitch: 0.042, limit: 5 },
     'trial.stand.hit.light': { n: 2, vol: 0.92, pitch: 0.034, limit: 3, bus: 'sfx' },
     'trial.stand.hit.medium': { n: 2, vol: 1.3, pitch: 0.029, limit: 3, bus: 'sfx' },

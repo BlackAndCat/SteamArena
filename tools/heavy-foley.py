@@ -24,7 +24,8 @@ def raw(k, start, end):
     if k == 'explosion':
         with zipfile.ZipFile(public / '100-CC0-SFX_0.zip') as z:
             file = io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith('explosion.ogg'))))
-    elif k in (321482, 329800, 342976, 344592, 360699, 386130, 451665, 453304, 453351, 530209,
+    elif k in (198320, 213238, 528799, 829452,
+               321482, 329800, 342976, 344592, 360699, 386130, 451665, 453304, 453351, 530209,
                553240, 569555, 637500, 659601, 675480, 675486, 798843, 829453, 829454, 849062):
         file = root / 'sources' / f'{k}.mp3'
     elif k in (675606, 675611, 453435, 571421):
@@ -464,3 +465,40 @@ for i, (strike, crush, bend, low) in enumerate([(129.409, 94.045, 3.468, 42.76),
         layer(451665, strike, strike + .188, 1.14, -2, 152, 3940, fade=.117),
         layer(453304, [29.043, 29.857][i], [29.51, 30.22][i], .912, -2, 430, 6310, .018, fade=.31),
         layer(675475, 3.392, 3.84, 1.2, -6, 290, 3510, .034, fade=.285), drive=1.22)
+
+# 第十批：短惊呼、险失时的叹声、破阵欢呼和获胜掌声分开取材。
+# 两侧看台取不同的起势时刻，轻微交叉混合；不把比赛远景再送进室内混响。
+def stands(name, *pairs):
+    """把不同距离的实录叠成立体声，保留原来的起落，给比赛中的炮口和钢板留余量。"""
+    voices = np.zeros((max(len(x) for pair in pairs for x in pair), 2))
+    for pair in pairs:
+        for side, x in enumerate(pair):
+            voices[:len(x), side] += x
+    voices = np.tanh((.81 * voices + .19 * voices[:, ::-1]) * 1.34)
+    pos = np.arange(round(len(voices) * 22050 / F)) * F / 22050
+    voices = np.column_stack([np.interp(pos, np.arange(len(voices)), x) for x in voices.T])
+    sf.write(dest / f'trial-crowd-{name}.wav', voices * (.91 / np.max(abs(voices))), 22050, subtype='PCM_16')
+
+
+# 破一件是短声。掠过车顶则保留人群先往上冲、再一起往下落的“喔”。
+for i, (hit, miss) in enumerate([(.12, 16.56), (29.68, 45.55)]):
+    stands(f'gasp-{i}', [layer(829452, a, a + 1.76, 1, -1, 164, 5180, attack=.13, fade=.94)
+                        for a in (hit, hit + .074)])
+    stands(f'miss-{i}', [layer(829452, a, a + 3.42, 1, -1, 105, 4860, attack=.14, fade=1.16)
+                        for a in (miss + .106, miss)])
+
+# 重炮拆穿数件时的两组欢呼，一组靠近下层看台，另一组以上层的远声为主。
+for i, (front, rear) in enumerate([(.1, 3.38), (52.1, 8.61)]):
+    stands(f'roar-{i}',
+           [layer(829452, a, a + 3.57, 1, -2, 120, 5610, attack=.23, fade=1.59) for a in (front, front + .105)],
+           [layer(528799, a, a + 3.8, .983, -1, 113, 3870, attack=.44, fade=1.88) for a in (rear + .184, rear)])
+
+# 连续的球场欢呼下面逐渐叠起近处掌声，口哨留在中后段。整段长过留场时间，无需短循环。
+stands('win-0',
+       [layer(528799, a, a + 6.8, 1, 0, 107, 4950, attack=.155, fade=.85) for a in (3.42, 3.63)],
+       [layer(829452, a, a + 5.3, .965, -4, 140, 4690, .32, .23, 1.56) for a in (52, 51.81)],
+       [layer(198320, a, a + 6.2, 1, -1, 232, 6760, .46, .57, .71) for a in (1.03, 3.94)])
+
+# 远处两种礼炮，立体声位置随看台上的起爆位置决定。
+for i, (a, b) in enumerate([(9.26, 11.7), (15.81, 17.86)]):
+    render(f'trial-crowd-salute-{i}', layer(213238, a, b, .936, -1, 78, 4300, attack=.04, fade=.63))
