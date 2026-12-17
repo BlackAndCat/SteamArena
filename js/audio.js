@@ -91,6 +91,7 @@ SA.Audio = (() => {
     'trial.crowd.win': { n: 1, vol: 0.79, pitch: 0.014, limit: 1, bus: 'sfx' },
     'trial.crowd.salute': { n: 2, vol: 0.93, pitch: 0.024, limit: 2, bus: 'sfx' },
     // 后巷散在两边的旁观者。口哨起音很尖，压在叫好声下面；短反应和长尾允许交接。
+    'trial.crowd.alley.intake': { n: 2, vol: 0.63, pitch: 0.043, limit: 1, bus: 'sfx' },
     'trial.crowd.alley.bed': { n: 1, vol: 0.16, bus: 'sfx' },
     'trial.crowd.alley.gasp': { n: 3, vol: 0.51, pitch: 0.045, limit: 1, bus: 'sfx' },
     'trial.crowd.alley.miss': { n: 2, vol: 0.41, pitch: 0.036, limit: 1, bus: 'sfx' },
@@ -105,6 +106,7 @@ SA.Audio = (() => {
     'trial.crowd.qual.cheer': { n: 3, vol: 0.57, pitch: 0.027, limit: 2, bus: 'sfx' },
     'trial.crowd.qual.clap': { n: 2, vol: 0.56, pitch: 0.03, limit: 2, bus: 'sfx' },
     'trial.crowd.qual.reply': { n: 2, vol: 0.61, pitch: 0.031, limit: 2, bus: 'sfx' },
+    'trial.crowd.qual.intake': { n: 2, vol: 0.66, pitch: 0.029, limit: 1, bus: 'sfx' },
     'trial.crowd.qual.boo': { n: 2, vol: 0.43, pitch: 0.039, limit: 1, bus: 'sfx' },
     'trial.crowd.qual.wave': { n: 2, vol: 0.71, pitch: 0.018, limit: 1, bus: 'sfx' },
     'trial.crowd.qual.chant': { n: 1, vol: 0.69, pitch: 0.025, limit: 1, bus: 'sfx' },
@@ -115,6 +117,9 @@ SA.Audio = (() => {
     'trial.stand.split': { n: 2, vol: 0.89, pitch: 0.042, limit: 3, bus: 'sfx' },
     'trial.stand.glance': { n: 2, vol: 0.57, pitch: 0.06, limit: 4 },
     // 新试驾用整车受力录音。穿甲与断裂直接送到音效总线，避免被重击自己的低通包络盖住。
+    // 枪弹短促，炮弹带动整块厚钢。两种声音都从实录取不同落点，各门炮只调重量、远近和角度。
+    'trial.steel.bullet': { n: 6, vol: 0.82, pitch: 0.059, limit: 5 },
+    'trial.steel.shell': { n: 4, vol: 1.4, pitch: 0.028, limit: 4, bus: 'sfx' },
     'trial.steel.hit.mg': { n: 4, vol: 0.76, pitch: 0.04, limit: 5 },
     'trial.steel.hit.light': { n: 2, vol: 1.11, pitch: 0.035, limit: 3, bus: 'sfx' },
     'trial.steel.hit.medium': { n: 2, vol: 1.35, pitch: 0.03, limit: 3, bus: 'sfx' },

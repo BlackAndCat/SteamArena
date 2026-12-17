@@ -96,3 +96,4 @@ SA.BUILD_SYS += '+early-refit-impact-v3'; // 新档首件与旧档兼容、固�
 SA.BUILD_SYS += '+trial-roof-splash-v1'; // 双场试驾使用临时蓝图和固定种子，范围受损先核对命中时的顶甲。
 SA.BUILD_SYS += '+trial-heavy-pierce-v2'; // 第二场重炮受转动惯性影响，击碎主体后按每件实际护甲逐层衰减。
 SA.BUILD_SYS += '+trial-arena-v10'; // 仅双场试驾按主体判定、清除残架、记录飞掠和终结奖励。
+SA.BUILD_SYS += '+trial-bounce-source-v12'; // 双场试驾的跳弹通知携带武器与射手，穿深、伤害和抽样不变。

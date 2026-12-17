@@ -190,3 +190,14 @@
 | Sadiquecat · [Synced applause edited 1](https://freesound.org/people/Sadiquecat/sounds/777709/) | [高音质预览](https://cdn.freesound.org/previews/777/777709_5287430-hq.mp3) 存为 `sources/777709.mp3` | 罕见齐声助威下的合拍掌声 |
 
 新增 33 条 16 位 PCM。`trial-crowd-alley-*.wav` 包含 20 条 32 kHz 单声道反应和 1 条 22.05 kHz 立体声聊天循环。`trial-crowd-qual-*.wav` 包含 12 条 22.05 kHz 立体声反应。
+
+### 第十二批 · 两场试驾的枪炮撞甲与撞车惊呼（2026-12-17）
+
+以下两条实录均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。按第五批命令重制。枪弹保留真弹击钢起音并截去靶板长鸣，炮弹以钢板、车架和形变录音合成。没有使用商业游戏的音轨。
+
+| 作者及来源 | 复现用的本地文件 | 用途 |
+|---|---|---|
+| vumseplutten1709 · [novasound400.wav](https://freesound.org/people/vumseplutten1709/sounds/372185/) | [高音质预览](https://cdn.freesound.org/previews/372/372185_3406193-hq.mp3) 存为 `sources/372185.mp3` | 高速弹击中 1 厘米厚钢板的短促起音 |
+| Stereo Surgeon · [Metal Sheet Hit](https://freesound.org/people/Stereo%20Surgeon/sounds/262516/) | [高音质预览](https://cdn.freesound.org/previews/262/262516_2297168-hq.mp3) 存为 `sources/262516.mp3` | 钢制工具敲击钢板的脆口 |
+
+另复用前批次的 `321482`、`386130`、`451665`、`530209`、`569555`、`583308`、`675480` 制作金属撞击，`480774`、`264376`、`829452`、`39972` 制作两处观众的短惊呼。新增 14 条 16 位 PCM。枪弹 `trial-steel-bullet-*` 6 条、炮弹 `trial-steel-shell-*` 4 条、后巷 `trial-crowd-alley-intake-*` 2 条均为 32 kHz 单声道，露天场 `trial-crowd-qual-intake-*` 2 条为 22.05 kHz 立体声。

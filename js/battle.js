@@ -755,7 +755,9 @@ SA.Battle = (() => {
     imp.armor = 'bounce';
     if (att) att.events.ricochet++;
     const [x, y] = modCenter(def, imp.layer, imp.r, imp.c);
-    emit('ricochet', { x: x, y: y, back: att && att.x < def.x ? -1 : 1 });
+    // 试驾的跳弹先于实扣和落点通知，随事件带上弹源，避免靠上一次开火猜测交错射击的枪炮。
+    emit('ricochet', { x: x, y: y, back: att && att.x < def.x ? -1 : 1,
+      ...(B.trial?.contactAudio ? { w: imp.sourceId, p: att === B.p, source: imp.source } : {}) });
     return dmg * T.RICOCHET_DAMAGE;
   }
 
