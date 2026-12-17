@@ -211,3 +211,14 @@
 ### 第十三批 · 两场试驾的递进惊呼（2026-12-17）
 
 从前两组场地实录中另取起声，按第五批命令重制。后巷用 `346685`、`324892` 的近人欢叫，露天场用 `39972`、`829452`、`829453` 的分区人声，来源和授权见第十、十一批。新增 6 条 16 位 PCM。后巷 `trial-crowd-alley-rise-*` 3 条为 32 kHz 单声道，露天场 `trial-crowd-qual-rise-*` 3 条为 22.05 kHz 立体声。
+
+### 第十四批 · 两场试驾的钢履带和蒸汽机（2026-12-17）
+
+以下两段均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，按第五批命令重制。
+
+| 作者及来源 | 复现用的本地文件 | 用途 |
+|---|---|---|
+| Bansemer · [Steam Tractor](https://freesound.org/people/Bansemer/sounds/206088/) | [高音质预览](https://cdn.freesound.org/previews/206/206088_341440-hq.mp3) 存为 `sources/206088.mp3` | 早期蒸汽拖拉机行驶时的连杆和车体颤动 |
+| birdOfTheNorth · [single steam train chuff](https://freesound.org/people/birdOfTheNorth/sounds/623817/) | [高音质预览](https://cdn.freesound.org/previews/623/623817_12923717-hq.mp3) 存为 `sources/623817.mp3` | 蒸汽机车的单次排汽 |
+
+复用前批次的 `121531`、`329800`、`453435`、`385192`、`571421`，录音位置及许可见第五、七批。新增 `trial-track-roll-*` 滚压循环 1 条、`trial-track-link-*` 链板过轮 5 条、`trial-track-chuff-*` 做功排汽 4 条，均为 32 kHz 单声道 16 位 PCM。

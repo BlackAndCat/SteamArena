@@ -73,6 +73,11 @@ SA.Audio = (() => {
     // 场地脉冲只交给卷积器，开火与撞甲在同一片看台下留下余声。履带避开被压低的环境底噪。
     'trial.yard.space': { n: 1, vol: 0 },
     'trial.yard.tread': { n: 1, vol: 0.39, pitch: 0, limit: 2, bus: 'field' },
+    // 新版履带把滚压、链板咬合和每次排汽分开。短声也走场地总线，开炮时一起退让。
+    'trial.track.roll': { n: 1, vol: 0.41, pitch: 0, limit: 2, bus: 'field' },
+    // 双车全速时，每侧最多叠着三块链板和四口余汽。仍按背景声让位给开炮和撞击。
+    'trial.track.link': { n: 5, vol: 0.29, pitch: 0.048, limit: 6, bus: 'field' },
+    'trial.track.chuff': { n: 4, vol: 0.33, pitch: 0.038, limit: 8, bus: 'field' },
     'trial.yard.hit.mg': { n: 4, vol: 0.52, pitch: 0.042, limit: 5 },
     'trial.yard.hit.light': { n: 2, vol: 0.79, pitch: 0.034, limit: 3 },
     'trial.yard.hit.medium': { n: 2, vol: 0.99, pitch: 0.029, limit: 3 },
@@ -220,6 +225,7 @@ SA.Audio = (() => {
     'trial.steel.shell': 0.46, 'trial.steel.tear': 0.3, 'trial.steel.split': 0.38,
     'trial.steel.ram': 0.58, 'trial.burst': 0.54, 'trial.crush': 0.5, 'trial.crowd.salute': 0.48,
     'trial.stand.crowd': 0.48, 'trial.field.drive': 0.52, 'trial.haul': 0.6, 'trial.yard.tread': 0.66,
+    'trial.track.roll': 0.66, 'trial.track.link': 0.66, 'trial.track.chuff': 0.66,
     'trial.open': 0.84, 'trial.feed': 0.84, 'trial.seat': 0.84, 'trial.lock': 0.84,
     'cannon.hit': 0.55, 'boom.big': 0.6,
   };
@@ -321,7 +327,7 @@ SA.Audio = (() => {
     const now = c ? c.currentTime : performance.now() / 1000;
     // 同侧多门齐射仍合成一声。试驾双方同时开火时保留左右两处起音，避免远车吞掉本车的近声。
     const r = recent.get(name);
-    if (r && now - r.t < 0.03 && !(/^trial\.(field|yard|stand|steel)\./.test(name) && Math.abs(r.x - o.x) > 0.2)) {
+    if (r && now - r.t < 0.03 && !(/^trial\.(field|yard|stand|steel|track)\./.test(name) && Math.abs(r.x - o.x) > 0.2)) {
       if (r.g) r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max);
       return null;
     }
@@ -424,7 +430,7 @@ SA.Audio = (() => {
     if (pan) { pan.pan.value = o.x != null ? Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)) : 0; g.connect(pan); node = pan; }
     node.connect(buses[b.bus || 'ambient']);
     // 履带与看台从随机位置切入，避免两车同步刮擦或每次进场总听见相同的一段人群声。
-    src.start(0, name === 'trial.yard.tread' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed' ? Math.random() * buf.duration : 0);
+    src.start(0, name === 'trial.yard.tread' || name === 'trial.track.roll' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed' ? Math.random() * buf.duration : 0);
     loops.set(key, { src, g, pan, lp, base });
   }
   // 实时调一条循环：音量、播放速度、左右位置都平滑过渡（不咔哒）

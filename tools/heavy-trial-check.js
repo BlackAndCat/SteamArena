@@ -104,7 +104,7 @@ function endOfVolley(version) {
   }
   assert.equal(rounds.length, 3);
   assert(b.e.dead && !b.p.dead && b.watching && !b.shots.length);
-  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12'].includes(version) ? [116] : []);
+  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13'].includes(version) ? [116] : []);
   const state = () => [b.t, b.p.dealt, b.e.dealt, b.p.taken, b.e.taken];
   const final = state();
   debug.step(0.8);
@@ -113,7 +113,7 @@ function endOfVolley(version) {
 }
 const volley = endOfVolley();
 assert.deepEqual(endOfVolley('rules'), volley);
-for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12']) {
+for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12', 'v13']) {
   assert.deepEqual(endOfVolley(version), volley, '重炮顿帧改变了开火或判胜时点');
 }
 console.log('重炮试驾通过', { 同发实扣: now.hits, 上一版: prev.hits, 转向: heavy, 三炮: volley.rounds });
@@ -394,6 +394,47 @@ function standsAt(round, version) {
   const audio = SA.BattleAudio.make({ getB: () => b });
   heard.length = 0;
   return { b, audio };
+}
+
+// v13 只保留旧履带，观众和战斗时钟不变。新组预载的每个变体也由 standsAt 核实文件。
+for (const round of [1, 2]) {
+  const old = standsAt(round, 'v13');
+  assert(old.b.trial.risingCrowd && old.b.trial.pace === 0.9 && loaded.has('trial.yard.tread'));
+  assert(![...loaded].some(name => name.startsWith('trial.track.')));
+  const { b, audio } = standsAt(round), p = b.p;
+  assert(b.trial.steamTracks && !loaded.has('trial.yard.tread'));
+  for (const cue of ['chuff', 'roll', 'link']) assert(loaded.has('trial.track.' + cue));
+  // 原地起步的两口蒸汽跟随锅炉倒计时复位，不会每帧响，也不会提前滚动。
+  const ticks = n => { for (let i = 0; i < n; i++) audio.tick(1 / 60); };
+  const sounds = () => heard.splice(0).map(([name]) => name);
+  Object.assign(p, { dir: 1, spooling: true, driveAvailableKw: 60 });
+  for (const t of [0.2, 0.19, 0.1, 0.2, 0.18]) { p.chuffT = t; ticks(1); }
+  assert.deepEqual(sounds(), ['trial.track.chuff', 'trial.track.chuff']);
+  assert(!loops.has('bt-trk-p') && !loops.has('bt-eng-run'));
+  p.spooling = false;
+  p.vx = 30; ticks(60);
+  const slow = loops.get('bt-trk-p'), first = sounds();
+  p.vx = 90; ticks(60);
+  const fast = loops.get('bt-trk-p'), next = sounds();
+  assert.equal(slow.name, 'trial.track.roll');
+  assert(fast.rate / slow.rate < 1.15 && fast.vol > slow.vol);
+  assert.equal(first.filter(n => n === 'trial.track.link').length, 2);
+  assert.equal(next.filter(n => n === 'trial.track.link').length, 6);
+  assert(next.filter(n => n === 'trial.track.chuff').length > first.filter(n => n === 'trial.track.chuff').length);
+  // 同等路程滑行和倒车的链板数相同，只有主动倒车有做功声。断带或留场，两边都须静下来。
+  p.dir = 0; ticks(20);
+  assert.deepEqual(sounds(), ['trial.track.link', 'trial.track.link']);
+  p.dir = -1; p.vx = -90; ticks(20);
+  const reverse = sounds();
+  assert(reverse.includes('trial.track.chuff') && reverse.filter(n => n === 'trial.track.link').length === 2);
+  p.thrown = true; ticks(30);
+  assert(!loops.has('bt-trk-p') && !sounds().length);
+  b.e.vx = 90; ticks(1);
+  assert(loops.get('bt-trk-e').vol < fast.vol);
+  b.watching = true; ticks(30);
+  assert(!loops.has('bt-trk-e') && !sounds().length);
+  audio.stop();
+  assert(!loops.size);
 }
 
 // 原车固定种子从开火跑到留场，直接用战斗事件总线喂给与画面相同的观众入口。

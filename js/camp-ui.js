@@ -185,9 +185,10 @@ SA.CampUI = (() => {
     for (const c of [4, 6, 8, 10]) parts.push([10, c, 'track']);
     const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(part => [0, ...part, heavy ? 5 : 3]));
     // 直达试驾跳过出战黑板，仍让本车开火声优先于其余战场录音开始解码。
-    const previous = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12'].includes(version);
-    // v12 保留原来按反应等级冷却的观众，默认两场才会在短时间内追着更精彩的一击接声。
-    const risingCrowd = !version;
+    const previous = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12', 'v13'].includes(version);
+    // v13 保留递进观众和旧履带，默认两场才按蓄汽与链板过轮分别发声。
+    const steamTracks = !version;
+    const risingCrowd = steamTracks || version === 'v13';
     const contactAudio = risingCrowd || version === 'v12';
     const audienceScene = contactAudio || version === 'v11' ? (heavy ? 'qual' : 'alley') : null;
     const arenaShow = !!audienceScene || version === 'v10';
@@ -196,11 +197,11 @@ SA.CampUI = (() => {
     const yardAudio = standAudio || version === 'v7';
     const fieldAudio = yardAudio || version === 'v6';
     const heavyView = heavy && (fieldAudio || previous);
-    const audio = { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, contactAudio, risingCrowd };
+    const audio = { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, contactAudio, risingCrowd, steamTracks };
     const prepared = SA.BattleAudio?.prepare?.(vehicle, audio);
     const begin = () => drive('flat', heavy ? '1,3' : '1,1', {
       round, version, vehicle, seed: heavy ? 1927 : 1864, selected: heavy ? 'cannon_heavy' : 'mg_s',
-      // v6 至 v12 与默认组共用九成速，v9 及以前保留原侧挂与残架规则。其他单因素对照沿用原速。
+      // v6 至 v13 与默认组共用九成速，v9 及以前保留原侧挂与残架规则。其他单因素对照沿用原速。
       ...audio, pace: fieldAudio && version !== 'motion' ? 0.9 : 1,
       roofCover: version !== 'base' && version !== 'motion',
       originalView: version === 'base' || version === 'rules',
