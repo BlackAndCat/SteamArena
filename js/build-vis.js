@@ -108,3 +108,4 @@ SA.BUILD_VIS += '+trial-crowd-v10'; // 两场试驾的场内白旗、终场留�
 SA.BUILD_VIS += '+trial-crowd-v11'; // 两场试驾按场地、双方战况和终局分层播放围观人声。
 SA.BUILD_VIS += '+trial-contact-v12'; // 两场试驾区分枪弹和炮弹撞甲，车体重撞先惊呼再喝彩。
 SA.BUILD_VIS += '+trial-music-v1'; // 试听工具在后巷、看台和单项音效上对照候选配乐，正式战役不加载。
+SA.BUILD_VIS += '+trial-crescendo-v13'; // 两场试驾按最近一轮的破坏高点和撞后近射安排递进欢呼。

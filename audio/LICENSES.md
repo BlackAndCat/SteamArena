@@ -207,3 +207,7 @@
 | Stereo Surgeon · [Metal Sheet Hit](https://freesound.org/people/Stereo%20Surgeon/sounds/262516/) | [高音质预览](https://cdn.freesound.org/previews/262/262516_2297168-hq.mp3) 存为 `sources/262516.mp3` | 钢制工具敲击钢板的脆口 |
 
 另复用前批次的 `321482`、`386130`、`451665`、`530209`、`569555`、`583308`、`675480` 制作金属撞击，`480774`、`264376`、`829452`、`39972` 制作两处观众的短惊呼。新增 14 条 16 位 PCM。枪弹 `trial-steel-bullet-*` 6 条、炮弹 `trial-steel-shell-*` 4 条、后巷 `trial-crowd-alley-intake-*` 2 条均为 32 kHz 单声道，露天场 `trial-crowd-qual-intake-*` 2 条为 22.05 kHz 立体声。
+
+### 第十三批 · 两场试驾的递进惊呼（2026-12-17）
+
+从前两组场地实录中另取起声，按第五批命令重制。后巷用 `346685`、`324892` 的近人欢叫，露天场用 `39972`、`829452`、`829453` 的分区人声，来源和授权见第十、十一批。新增 6 条 16 位 PCM。后巷 `trial-crowd-alley-rise-*` 3 条为 32 kHz 单声道，露天场 `trial-crowd-qual-rise-*` 3 条为 22.05 kHz 立体声。

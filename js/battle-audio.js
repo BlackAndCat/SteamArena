@@ -44,7 +44,7 @@ SA.BattleAudio = (() => {
   const TRACK_STEP = 44, LEG_STEP = 46;           // 履带每走多少 px 咔哒一下；腿每走多少 px 落一脚
 
   // 备战页先取已装车武器的录音，给直接跳过开场的第一发留出解码时间。其他音色照常在入场时加载。
-  function prepare(vehicle, { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, contactAudio } = {}) {
+  function prepare(vehicle, { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, contactAudio, risingCrowd } = {}) {
     if (!SA.Audio || !vehicle) return;
     const pack = steelImpact ? 'trial.steel.' : standAudio ? 'trial.stand.' : 'trial.yard.';
     // 跳过片头也能连贯听到第一发和落点。其余档位、破损和装填在后台并行准备。
@@ -63,6 +63,7 @@ SA.BattleAudio = (() => {
       if (name === 'trial.steel.bullet' || name === 'trial.steel.shell') continue;   // 新组已在开场优先取用
       if (contactAudio && (name.startsWith('trial.steel.hit.') || name === 'trial.steel.glance')) continue;
       if (!contactAudio && name.endsWith('.intake')) continue;
+      if (!risingCrowd && name.endsWith('.rise')) continue;
       if (name.startsWith('trial.crowd.')) {
         // 分场的录音只取自己场内的。大看台复用原先的短反应，旧版含近哨的夺胜声留给 v10。
         if (/^trial\.crowd\.(alley|qual)\./.test(name)) {
@@ -87,7 +88,7 @@ SA.BattleAudio = (() => {
 
   // 两场试驾的观众只听本场的原始通知。贯穿和殉爆在同一拍结清，画面稍后再逐层播放，
   // 这里先把双方的实扣和破件合起来，免得一发炮弹触发三四轮叫好。随机数只用于听感。
-  function spectators(scene, contactAudio) {
+  function spectators(scene, contactAudio, risingCrowd) {
     const street = scene === 'alley', bank = 'trial.crowd.' + scene + '.';
     const between = (a, b) => a + Math.random() * (b - a);
     const queue = [], stopped = [{ n: 0 }, { n: 0 }];
@@ -95,6 +96,8 @@ SA.BattleAudio = (() => {
     let damage = 0, broken = 0, part = 0, miss = 0, jeer = false, heat = 0, peak = 0;
     // 直接用镜头和撞击声已经算好的力度。一拍内几处车头接触只取最重的一处，轻蹭不惊动人群。
     let shock = 0;
+    // 只记这一轮真正引起反应的高点。撞击还要单独记一次，便于分辨撞后抵近开火和早已在途的炮弹。
+    let rally, contact, closeShot = 0, callUntil = 0;
     function ram(force) {
       if (contactAudio && !ended && force >= 0.26) shock = Math.max(shock, force);
     }
@@ -103,7 +106,10 @@ SA.BattleAudio = (() => {
     // 分开记录两位射手。机枪至少连续四发受阻，慢炮两发；击毁、穿透或换到普通目标就打断。
     function observe(type, d) {
       if (ended) return;
-      if (type === 'hit') {
+      if (contact && type === 'fire' && d.shell) {
+        // 两场试驾中的慢炮在这段短飞行时间内只会发射一次。分开记两车的炮口，避免串到另一边。
+        contact.muzzles[+d.p] = { x: d.x, y: d.y, id: d.id, at: clock };
+      } else if (type === 'hit') {
         // 碰撞反作用力已反映在撞击力度里。车体因此断件仍然算破坏，反震扣血不再抬高一次伤害。
         if (!contactAudio || d.source !== 'recoil') damage += d.damage;
         if (d.broken) {
@@ -114,6 +120,13 @@ SA.BattleAudio = (() => {
       } else if (type === 'nearMiss') {
         miss = Math.max(miss, 1 - 0.36 * d.clearance / SA.K.CELL);
       } else if (type === 'impact' && d.car) {
+        // 必须是接触之后才出膛的炮弹，在四格内确实咬进对车。一撞只给第一发有效近射加分。
+        const shot = contact?.muzzles[+d.p];
+        if (shot && shot.id === d.w && clock - shot.at < 0.25 && d.damage >= 12 && d.armor !== 'bounce' &&
+            Math.hypot(d.x - shot.x, d.y - shot.y) <= SA.K.CELL * 4) {
+          closeShot = 0.13 + contact.score * (1 - (clock - contact.at) * 0.08);
+          contact = null;
+        }
         const run = stopped[+d.p], rapid = GRADE[FIRE[d.w]] === 'mg';
         if (d.broken || (d.armor !== 'bounce' && (d.armor !== 'stop' || d.damage > 7))) { run.n = 0; return; }
         if (clock > run.until) run.n = 0;
@@ -128,18 +141,34 @@ SA.BattleAudio = (() => {
     }
 
     // 一阵反应分成领头和跟声。街边可辨出单独的人，大看台则分区起伏，中心保留给炮声。
-    function respond(kind, power, win) {
+    function respond(kind, power, win, score = 0) {
       const priority = win ? 4 : (kind === 'cheer' ? 3 : kind === 'miss' ? 2 : 1) + (shock ? 0.25 : 0);
-      if (clock < rest && priority <= rank) return;
-      rank = priority;
-      rest = clock + between(1.2, 1.9) + (priority - 1) * 0.7;
-      queue.length = 0;
+      // 同一轮里只能超过此前最高点，先低后高也不能反复刷同一个峰值。
+      // 连续同强度只延续记忆，不延续声音。一次起声后最多再升两次，胜负始终能收场。
+      const same = rally && score > 0;
+      const rise = same && rally.count < 3 && score >= rally.high + Math.max(0.09, rally.high * 0.12);
+      if (same) rally.last = clock;
+      if (!win && (same ? !rise : clock < rest && priority <= rank)) return;
+      rank = rise ? 3.5 : priority;
+      rest = clock + between(1.2, 1.9) + (rank - 1) * 0.7;
       let first = kind === 'miss' ? between(0.03, 0.12) : shock ? between(0.09, 0.16) : between(0.13, 0.26);
-      const side = Math.random() < 0.5 ? -1 : 1;
+      const side = rise ? -rally.side : Math.random() < 0.5 ? -1 : 1;
+      const waiting = rise && queue.some(cue => cue.name === bank + 'cheer' || cue.name === 'trial.crowd.roar');
+      if (rise) {
+        // 不切掉刚刚的领声。上一轮尚未响的跟声让给新的一侧，两个起音至少错开半秒。
+        for (let i = queue.length - 1; i >= 0; i--) if (!queue[i].lead) queue.splice(i, 1);
+        first = Math.max(first, rally.at + 0.53 - clock);
+      } else queue.length = 0;
+      if (score > 0) {
+        rally = { high: score, last: clock, count: rise ? rally.count + 1 : 1, at: clock + first, side };
+        if (shock >= 0.36) contact = { score, at: clock, muzzles: [] };
+      }
+      let firstCue = true;
       function add(cue, delay, vol, offset = 0) {
         const shared = !street && (cue === 'miss' || cue === 'gasp' || cue === 'roar');
-        queue.push({ name: (shared ? 'trial.crowd.' : bank) + cue, at: clock + first + delay,
+        queue.push({ name: (shared ? 'trial.crowd.' : bank) + cue, at: clock + first + delay, lead: firstCue,
           vol: vol * between(0.91, 1.08), x: 0.5 + side * offset, priority: delay ? 1 : win ? 2 : 1 });
+        firstCue = false;
       }
       function whistle(chance) {
         if (!street || clock < whistleAt || Math.random() >= chance) return;
@@ -147,8 +176,20 @@ SA.BattleAudio = (() => {
         add('whistle', between(0.42, 1.36), 0.81, between(0.24, 0.43));
       }
       const edge = street ? between(0.12, 0.29) : between(0.05, 0.13);
-      // 先让出钢板咬合的起音，街边有人抽气，看台则是大片的“喔”。重撞才在下一拍跟进喝彩。
-      if (shock) {
+      if (rise) {
+        // 第二波从另一边短促地冲出来，第三波才再扩成一片。跟声不叠整套掌声和口哨。
+        const crest = rally.count === 3;
+        const width = street ? between(0.26, 0.4) : between(0.11, 0.2);
+        add('rise', 0, 0.88 + Math.min(1, score) * 0.25 + (crest ? 0.14 : 0), width);
+        if (!win) {
+          // 撞后立刻开炮时，把尚未来得及起声的整片喝彩接回去。街边领喊还没喊完就让旁人鼓掌。
+          const reply = street ? (clock < callUntil ? 'clap' : 'call') : 'reply';
+          add(crest || waiting ? 'cheer' : reply, between(0.39, 0.65), 0.69 + power * 0.27, -edge);
+          return;
+        }
+        first += between(0.36, 0.54);
+      } else if (shock) {
+        // 先让出钢板咬合的起音，街边有人抽气，看台则是大片的“喔”。重撞才在下一拍跟进喝彩。
         add('intake', 0, 0.79 + 0.43 * power, edge);
         if (kind !== 'cheer') return;
         first += between(0.43, 0.77);
@@ -185,39 +226,44 @@ SA.BattleAudio = (() => {
     function step(b, dt) {
       heat *= Math.exp(-dt / 4.3);
       const impact = damage / 230 + broken * 0.15 + part;
-      const force = Math.min(1, impact + shock * 0.91);
+      // 音量可以封顶，比较战果要保留封顶以上的差距。同一发的贯穿、殉爆都还只占一拍。
+      const score = impact + shock * 0.91;
+      const force = Math.min(1, score);
+      const surprise = risingCrowd ? score + closeShot : 0;
       if (shock || broken || damage >= 36) {
         heat = Math.min(1, heat + force * 0.74);
         peak = Math.max(peak, force);
       }
       if (b.watching && !ended) {
         ended = true;
-        queue.length = 0;
         if (!b.draw && !!b.p.dead !== !!b.e.dead) {
           const finish = b.tips ? 1 : b.timeout ? 0 : force;
           const power = Math.min(1, 0.1 + finish * 0.68 + heat * 0.18 + peak * 0.12 + (b.tips ? 0.08 : 0));
-          respond('cheer', power, true);
-        }
+          respond('cheer', power, true, surprise);
+        } else queue.length = 0;
       } else if (!ended) {
-        if (shock) respond(shock >= 0.55 || broken || damage >= 58 ? 'cheer' : 'gasp', force);
-        else if (broken >= 2 || damage >= 90) respond('cheer', Math.min(1, force + heat * 0.12));
+        if (shock) respond(shock >= 0.55 || broken || damage >= 58 ? 'cheer' : 'gasp', force, false, surprise);
+        else if (closeShot || broken >= 2 || damage >= 90) respond('cheer', Math.min(1, force + heat * 0.12), false, surprise);
         else if (miss) respond('miss', miss);
-        else if (broken || (damage >= 36 && Math.random() < force)) respond('gasp', force);
+        else if (broken || (damage >= 36 && (rally || Math.random() < force))) respond('gasp', force, false, surprise);
         else if (jeer) respond('boo', 0);
       }
-      damage = broken = part = miss = shock = 0;
+      damage = broken = part = miss = shock = closeShot = 0;
       jeer = false;
       clock += dt;
+      if (contact && clock - contact.at > 2.2) contact = null;
+      if (rally && clock - rally.last >= 2.7) rally = null;
       for (let i = queue.length - 1; i >= 0; i--) {
         const cue = queue[i];
         if (clock < cue.at) continue;
         queue.splice(i, 1);
+        if (cue.name === bank + 'call') callUntil = clock + 1.9;
         SA.Audio.play(cue.name, { vol: cue.vol, x: cue.x, priority: cue.priority, endIn: ended ? b.ending : 0,
           lp: street ? between(4800, 8200) : between(3300, 5100) });
       }
       return heat;
     }
-    return { observe, ram, step, clear: () => { queue.length = 0; } };
+    return { observe, ram, step, clear: () => { queue.length = 0; rally = contact = null; closeShot = callUntil = 0; } };
   }
 
   function make(o) {
@@ -225,7 +271,7 @@ SA.BattleAudio = (() => {
     const field = !!B()?.trial?.fieldAudio, yard = !!B()?.trial?.yardAudio;
     const stand = !!B()?.trial?.standAudio;
     const contactAudio = !!B()?.trial?.contactAudio;
-    const scene = B()?.trial?.audienceScene, crowd = scene && spectators(scene, contactAudio);
+    const scene = B()?.trial?.audienceScene, crowd = scene && spectators(scene, contactAudio, B().trial.risingCrowd);
     const bed = scene === 'alley' ? 'trial.crowd.alley.bed' : 'trial.stand.crowd';
     const steel = !!B()?.trial?.steelImpact, show = !crowd && !!B()?.trial?.arenaShow;
     const contact = steel ? 'trial.steel.' : stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';

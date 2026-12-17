@@ -91,6 +91,7 @@ SA.Audio = (() => {
     'trial.crowd.win': { n: 1, vol: 0.79, pitch: 0.014, limit: 1, bus: 'sfx' },
     'trial.crowd.salute': { n: 2, vol: 0.93, pitch: 0.024, limit: 2, bus: 'sfx' },
     // 后巷散在两边的旁观者。口哨起音很尖，压在叫好声下面；短反应和长尾允许交接。
+    'trial.crowd.alley.rise': { n: 3, vol: 0.62, pitch: 0.035, limit: 2, bus: 'sfx' },
     'trial.crowd.alley.intake': { n: 2, vol: 0.63, pitch: 0.043, limit: 1, bus: 'sfx' },
     'trial.crowd.alley.bed': { n: 1, vol: 0.16, bus: 'sfx' },
     'trial.crowd.alley.gasp': { n: 3, vol: 0.51, pitch: 0.045, limit: 1, bus: 'sfx' },
@@ -106,6 +107,7 @@ SA.Audio = (() => {
     'trial.crowd.qual.cheer': { n: 3, vol: 0.57, pitch: 0.027, limit: 2, bus: 'sfx' },
     'trial.crowd.qual.clap': { n: 2, vol: 0.56, pitch: 0.03, limit: 2, bus: 'sfx' },
     'trial.crowd.qual.reply': { n: 2, vol: 0.61, pitch: 0.031, limit: 2, bus: 'sfx' },
+    'trial.crowd.qual.rise': { n: 3, vol: 0.89, pitch: 0.023, limit: 2, bus: 'sfx' },
     'trial.crowd.qual.intake': { n: 2, vol: 0.66, pitch: 0.029, limit: 1, bus: 'sfx' },
     'trial.crowd.qual.boo': { n: 2, vol: 0.43, pitch: 0.039, limit: 1, bus: 'sfx' },
     'trial.crowd.qual.wave': { n: 2, vol: 0.71, pitch: 0.018, limit: 1, bus: 'sfx' },
@@ -350,6 +352,13 @@ SA.Audio = (() => {
     if (o.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; f.Q.value = 0.5; node.connect(f); node = f; }
     node.connect(g); node = g;
     if (o.space && !sample) reflect(g, o.space, o.stand);
+    // 新一片人群起声时，让已响的长欢呼稍退到后面。保留尾巴，不动炮声、礼炮和现场底声。
+    if (name === 'trial.crowd.alley.rise' || name === 'trial.crowd.qual.rise') {
+      for (const old of voices.values()) {
+        if (old.name.startsWith('trial.crowd.') && old.name !== 'trial.crowd.salute' && now - old.started > 0.28)
+          old.g.gain.setTargetAtTime(old.g.gain.value * 0.56, now, 0.105);
+      }
+    }
     // 只收本次命中所指的炮声尾部。按声音实例查找，不能把敌方同时发出的同档炮声一起压下去。
     if (o.tailOf) {
       const shot = voices.get(o.tailOf);
