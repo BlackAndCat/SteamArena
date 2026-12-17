@@ -506,7 +506,9 @@ SA.V = (() => {
   // 战损只检查承力关系，不重做车间的解锁、朝向和摆放检查。即便履带断了，底盘残架仍托得住车身；
   // 撞击件不能充当承重支柱，跨在多个主体上的骑士部件则要等最后一个有效支点消失才脱落。
   function supportedCells(v, O) {
-    const queue = chassisAnchors(v), supported = new Set(queue.map(o => o.cell));
+    // 蓝图保留已毁底盘供战后维修。只有仍占着战场格子的底盘（包括断带残架）才能承重。
+    const queue = chassisAnchors(v).filter(o => O[o.r][o.c]?.cell === o.cell);
+    const supported = new Set(queue.map(o => o.cell));
     for (let i = 0; i < queue.length; i++) {
       const { r, c, cell } = queue[i], f = fp(cell.id);
       for (const [rr, cc] of ring(r, c, f.w, f.h)) {

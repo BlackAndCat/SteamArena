@@ -2,7 +2,7 @@
 // 视觉事件类型：part、text、particles、boom、ricochet、shatter、surrender-start、surrender。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2026-12-15-support-impact-control-v2';
+SA.RULES_VERSION = '2026-12-17-chassis-support-v3';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -445,7 +445,7 @@ SA.Battle = (() => {
     return { x: x0, y: y0, vx: dir * w.m.v * Math.cos(wa), vy: -w.m.v * Math.sin(wa), g: K.GRAVITY * w.m.g };
   }
   // 残架只占车身的背景格。清掉同一锚点覆盖的整片钢架，保留已归零的耐久记录，
-  // 不再扣血、重复判毁或改变相邻存活件的支撑关系。
+  // 不再扣血或重复判毁。底盘被清空后原来的承力路径也随之消失。
   function flatten(def, r, c, ram, strike = 0, loose = false) {
     const o = def.occ[r]?.[c];
     if (!o || alive(o.cell)) return;
@@ -458,10 +458,12 @@ SA.Battle = (() => {
   }
 
   // 一次贯穿可能先炸坏水罐，再拔掉它下面的支点。整帧连锁结束后才检查一遍残架，
-  // 能沿四邻接到活件或地面的钢架继续保留，孤立的整片落地。只看占格，不改功能支撑表。
+  // 能沿四邻接到活件或地面的钢架继续保留，孤立的整片落地。
   function dropLooseFrames(def) {
     const { ram, strike } = def.crushed;
     def.crushed = null;
+    // 碾压或炮弹扫过旧底架时没有新的击毁事件。先摘下失去支点的活件，避免它们反过来托住残架。
+    if (detachUnsupported(def, strike)) refresh(def);
     const linked = new Set();
     function connect(r, c) {
       const key = r * K.COLS + c;
@@ -825,8 +827,10 @@ SA.Battle = (() => {
   // 脱落不计第二份伤害，也不会把尚未受击的罐子和弹架当作被直接打爆。
   function detachUnsupported(def, strike) {
     const next = SA.V.supportedCells(def.v, def.occ);
+    let detached = false;
     SA.V.each(def.v, (cell, r, c, layer) => {
       if (!alive(cell) || next.has(cell) || !def.supported.has(cell)) return;
+      detached = true;
       cell.hp = 0;
       // 试驾侧挂与宿主一起失效，不计额外伤害、掉件或观众反应，也不单独飞出去。
       const mounted = B.trial?.arenaShow && layer === 'side';
@@ -839,6 +843,7 @@ SA.Battle = (() => {
       for (let i = 0; i < f.h; i++) for (let j = 0; j < f.w; j++) occ[r + i][c + j] = null;
     });
     def.supported = next;
+    return detached;
   }
 
   function destroy(def, att, imp) {
