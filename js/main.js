@@ -34,7 +34,7 @@ SA.nav = (name, arg, quiet) => {
 function initializeGame() {
   SA.PX.init();   // 像素界面件的九宫格 / 齿轮 / 桌面纹理挂到 CSS 变量上
   // 开发试驾不补发旧档物品、不写进度。只接受两场固定样本和对应的单因素对照。
-  const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14))?$/.exec(new URL(location.href).searchParams.get('feel'));
+  const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(new URL(location.href).searchParams.get('feel'));
   SA.S.load();
   if (!trial) SA.Camp.backfill();
   // 在标题与院子停留期间提前准备默认路线；列表展示不再猜测上一次出征的路线。

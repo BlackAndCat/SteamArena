@@ -78,7 +78,11 @@ SA.Audio = (() => {
     // 双车全速时，每侧最多叠着三块链板和四口余汽。仍按背景声让位给开炮和撞击。
     'trial.track.link': { n: 5, vol: 0.29, pitch: 0.048, limit: 6, bus: 'field' },
     'trial.track.chuff': { n: 4, vol: 0.33, pitch: 0.038, limit: 8, bus: 'field' },
+    // 冷启动三档共用同一拍速。怠速单独限音量，避免重车开动后持续压住装填和远处动静。
+    'trial.track.low': { n: 6, vol: 0.395, pitch: 0.034, limit: 6, bus: 'field' },
     'trial.track.knock': { n: 6, vol: 0.51, pitch: 0.034, limit: 6, bus: 'field' },
+    'trial.track.high': { n: 6, vol: 0.61, pitch: 0.034, limit: 6, bus: 'field' },
+    'trial.track.idle': { n: 1, vol: 0.126, pitch: 0, limit: 2, bus: 'field' },
     'trial.yard.hit.mg': { n: 4, vol: 0.52, pitch: 0.042, limit: 5 },
     'trial.yard.hit.light': { n: 2, vol: 0.79, pitch: 0.034, limit: 3 },
     'trial.yard.hit.medium': { n: 2, vol: 0.99, pitch: 0.029, limit: 3 },
@@ -227,6 +231,7 @@ SA.Audio = (() => {
     'trial.steel.ram': 0.58, 'trial.burst': 0.54, 'trial.crush': 0.5, 'trial.crowd.salute': 0.48,
     'trial.stand.crowd': 0.48, 'trial.field.drive': 0.52, 'trial.haul': 0.6, 'trial.yard.tread': 0.66,
     'trial.track.roll': 0.66, 'trial.track.link': 0.66, 'trial.track.chuff': 0.66, 'trial.track.knock': 0.66,
+    'trial.track.low': 0.66, 'trial.track.high': 0.66, 'trial.track.idle': 0.66,
     'trial.open': 0.84, 'trial.feed': 0.84, 'trial.seat': 0.84, 'trial.lock': 0.84,
     'cannon.hit': 0.55, 'boom.big': 0.6,
   };
@@ -431,7 +436,7 @@ SA.Audio = (() => {
     if (pan) { pan.pan.value = o.x != null ? Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)) : 0; g.connect(pan); node = pan; }
     node.connect(buses[b.bus || 'ambient']);
     // 履带与看台从随机位置切入，避免两车同步刮擦或每次进场总听见相同的一段人群声。
-    src.start(0, name === 'trial.yard.tread' || name === 'trial.track.roll' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed' ? Math.random() * buf.duration : 0);
+    src.start(0, name === 'trial.yard.tread' || name === 'trial.track.roll' || name === 'trial.track.idle' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed' ? Math.random() * buf.duration : 0);
     loops.set(key, { src, g, pan, lp, base });
   }
   // 实时调一条循环：音量、播放速度、左右位置都平滑过渡（不咔哒）

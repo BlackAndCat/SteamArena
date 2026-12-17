@@ -233,3 +233,7 @@
 | roboroo · [Diesel_engine_Startup](https://freesound.org/people/roboroo/sounds/436786/) | [高音质预览](https://cdn.freesound.org/previews/436/436786_3206727-hq.mp3) 存为 `sources/436786.mp3` | 柴油拖拉机启动瞬间的低频震动 |
 
 复用第五批 `385192` 的短促金属回响，新增 `trial-track-knock-*` 6 条 32 kHz 单声道 16 位 PCM。按行程单独播放，各拍之间没有连续发动机底声。
+
+### 第十六批 · 两场试驾分档点火与怠速（2026-12-17）
+
+按第五批命令重制。复用第十五批的 `561724` 和 `436786` 柴油机实录，以及第五批的 `385192` 金属回敲，均为 CC0。低档 `trial-track-low-*` 和高档 `trial-track-high-*` 各 6 条，中档沿用 `trial-track-knock-*`。怠速 `trial-track-idle-0` 从 `561724` 的运转声截取低频和轻微的气门节拍。新增 13 条 32 kHz 单声道 16 位 PCM。

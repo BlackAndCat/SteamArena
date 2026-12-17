@@ -104,7 +104,7 @@ function endOfVolley(version) {
   }
   assert.equal(rounds.length, 3);
   assert(b.e.dead && !b.p.dead && b.watching && !b.shots.length);
-  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13', 'v14'].includes(version) ? [116] : []);
+  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13', 'v14', 'v15'].includes(version) ? [116] : []);
   const state = () => [b.t, b.p.dealt, b.e.dealt, b.p.taken, b.e.taken];
   const final = state();
   debug.step(0.8);
@@ -113,7 +113,7 @@ function endOfVolley(version) {
 }
 const volley = endOfVolley();
 assert.deepEqual(endOfVolley('rules'), volley);
-for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12', 'v13', 'v14']) {
+for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12', 'v13', 'v14', 'v15']) {
   assert.deepEqual(endOfVolley(version), volley, '重炮顿帧改变了开火或判胜时点');
 }
 console.log('重炮试驾通过', { 同发实扣: now.hits, 上一版: prev.hits, 转向: heavy, 三炮: volley.rounds });
@@ -437,9 +437,9 @@ for (const round of [1, 2]) {
   assert(!loops.size);
 }
 
-// 两场的柴油机都只在发力时逐拍作响。整段起步、加速和滑行不启动怠速、滚压或排气循环。
+// v15 两场柴油机在发力时逐拍作响。整段起步、加速和滑行不启动怠速、滚压或排气循环。
 for (const round of [1, 2]) {
-  const { b, audio } = standsAt(round), p = b.p;
+  const { b, audio } = standsAt(round, 'v15'), p = b.p;
   assert(b.trial.dieselTracks && !b.trial.steamTracks && b.trial.risingCrowd);
   assert.deepEqual([...loaded].filter(n => n.startsWith('trial.track.')).sort(), ['trial.track.knock', 'trial.track.link']);
   assert(!loaded.has('trial.yard.tread'));
@@ -467,6 +467,49 @@ for (const round of [1, 2]) {
   assert.deepEqual(listen(30), []);
   b.watching = true; p.thrown = false;
   assert.deepEqual(listen(30), []);
+  audio.stop();
+}
+
+// 同一台车在短停、倒车和暂停后都沿用热机。静置时间从停稳开始算，滑行不消耗四秒。
+for (const round of [1, 2]) {
+  const { b, audio } = standsAt(round), p = b.p;
+  const tone = round === 1 ? 'trial.track.knock' : 'trial.track.high';
+  assert(b.trial.dieselIdle && b.trial.dieselTracks && !loaded.has('trial.track.roll'));
+  const idle = () => loops.get('bt-trk-p');
+  function run(frames) {
+    for (let i = 0; i < frames; i++) audio.tick(b.trial.pace / 60);
+    return heard.splice(0).map(([name]) => name).filter(n => n !== 'trial.track.link');
+  }
+  assert.deepEqual(run(60), []);
+  assert(!idle());
+  Object.assign(p, { dir: 1, spooling: true, driveAvailableKw: 60 });
+  assert.deepEqual(run(24), [tone, tone]);
+  assert.equal(idle().name, 'trial.track.idle');
+  Object.assign(p, { spooling: false, vx: 90 });
+  assert(run(100).includes(tone));
+  assert.deepEqual(run(180), [], '持续行驶不重复冷启动');
+  const moving = idle().vol;
+  p.dir = 0;
+  run(120);
+  p.vx = 0;
+  run(165);
+  assert(idle().vol < moving);
+  p.dir = -1; p.vx = -40;
+  assert.deepEqual(run(60), [], '短停倒车不再点火');
+  audio.stop();
+  assert(!idle());
+  assert.deepEqual(run(60), [], '恢复战斗后不重新点火');
+  assert(idle());
+  p.dir = p.vx = 0;
+  run(245);
+  assert(!idle());
+  // 低档车沿用相同的启动规则，音色由车上履带决定。
+  SA.V.each(p.v, cell => { if (cell.id === 'track') cell.mt = 1; });
+  p.dir = 1; p.spooling = true;
+  assert.deepEqual(run(1), ['trial.track.low']);
+  p.thrown = true;
+  assert.deepEqual(run(30), []);
+  assert(!idle());
   audio.stop();
 }
 

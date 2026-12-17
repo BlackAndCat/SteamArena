@@ -24,7 +24,7 @@ SA.BattleAudio = (() => {
     medium: ['trial.steel.shell', 0.97, 1], heavy: ['trial.steel.shell', 1.16, 0.88],
   };
   const BACKGROUND = new Set(['gun.shot', 'hit.ping', 'hit.thud', 'track.thunk', 'track.clank', 'trial.track.link', 'trial.track.chuff',
-    'trial.track.knock', 'trial.field.fire.mg', 'trial.field.hit.mg', 'trial.field.debris']);
+    'trial.track.low', 'trial.track.knock', 'trial.track.high', 'trial.field.fire.mg', 'trial.field.hit.mg', 'trial.field.debris']);
   const IMPORTANT = new Set(['cannon.heavy', 'boom.big', 'impact.tear', 'impact.punch', 'mechanism.feed', 'mechanism.lock', 'steam.hiss',
     'trial.field.hit.heavy', 'trial.field.split', 'trial.yard.hit.heavy', 'trial.yard.split', 'trial.stand.hit.heavy', 'trial.stand.split',
     'trial.steel.shell', 'trial.steel.hit.heavy', 'trial.steel.split', 'trial.steel.tear', 'trial.steel.ram']);
@@ -44,14 +44,15 @@ SA.BattleAudio = (() => {
   const TRACK_STEP = 44, LEG_STEP = 46;           // 履带每走多少 px 咔哒一下；腿每走多少 px 落一脚
 
   // 备战页先取已装车武器的录音，给直接跳过开场的第一发留出解码时间。其他音色照常在入场时加载。
-  function prepare(vehicle, { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, contactAudio, risingCrowd, steamTracks, dieselTracks } = {}) {
+  function prepare(vehicle, { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, contactAudio, risingCrowd, steamTracks, dieselTracks, dieselIdle } = {}) {
     if (!SA.Audio || !vehicle) return;
     const pack = steelImpact ? 'trial.steel.' : standAudio ? 'trial.stand.' : 'trial.yard.';
     // 跳过片头也能连贯听到第一发和落点。其余档位、破损和装填在后台并行准备。
     const opening = [heavyView ? 'trial.blast' : 'trial.field.fire.mg'];
     if (contactAudio) opening.push('trial.steel.bullet', 'trial.steel.shell');
     else if (yardAudio) opening.push(pack + (heavyView ? 'hit.heavy' : 'hit.mg'), pack + 'glance');
-    if (dieselTracks) opening.push('trial.track.knock', 'trial.track.link');
+    if (dieselIdle) opening.push('trial.track.low', 'trial.track.knock', 'trial.track.high', 'trial.track.link', 'trial.track.idle');
+    else if (dieselTracks) opening.push('trial.track.knock', 'trial.track.link');
     else if (steamTracks) opening.push('trial.track.roll', 'trial.track.link', 'trial.track.chuff');
     else if (yardAudio) opening.push('trial.yard.tread');
     if (standAudio) opening.push('trial.stand.space', audienceScene === 'alley' ? 'trial.crowd.alley.gasp' :
@@ -275,8 +276,9 @@ SA.BattleAudio = (() => {
     const stand = !!B()?.trial?.standAudio;
     const contactAudio = !!B()?.trial?.contactAudio;
     // 每辆车独立记住上次蓄汽倒计时和活塞行程。只读车辆状态，不推进锅炉或物理时钟。
-    const diesel = !!B()?.trial?.dieselTracks;
-    const pistons = (diesel || B()?.trial?.steamTracks) && { p: { vent: 0, stroke: 0 }, e: { vent: 0, stroke: 0 } };
+    const diesel = !!B()?.trial?.dieselTracks, idle = !!B()?.trial?.dieselIdle;
+    const pistonState = () => ({ vent: 0, stroke: 0, warm: 0, burst: 0 });
+    const pistons = (diesel || B()?.trial?.steamTracks) && { p: pistonState(), e: pistonState() };
     const scene = B()?.trial?.audienceScene, crowd = scene && spectators(scene, contactAudio, B().trial.risingCrowd);
     const bed = scene === 'alley' ? 'trial.crowd.alley.bed' : 'trial.stand.crowd';
     const steel = !!B()?.trial?.steelImpact, show = !crowd && !!B()?.trial?.arenaShow;
@@ -570,12 +572,22 @@ SA.BattleAudio = (() => {
       }
     }
 
+    // 只在冷车点火时读一次履带材料。混装按完好履带的平均等级选音，不随剩水或瞬时功率跳档。
+    function ignition(s) {
+      let total = 0, count = 0;
+      SA.V.each(s.v, (cell, r, c, layer) => {
+        if (layer === 'body' && cell.id === 'track' && cell.hp > 0) { total += cell.mt; count++; }
+      });
+      const grade = Math.round(total / count);
+      return grade <= 2 ? 'trial.track.low' : grade >= 5 ? 'trial.track.high' : 'trial.track.knock';
+    }
+
     // 履带只跟实际地速走。松开按键仍能听见惯性滑行，反向经过零速时自然收住。
     // 没有存活底盘时 chassisId 也可能回落到 track，必须再核对底盘速度和断带状态。
     function tread(b, side, s, dt) {
       const key = 'bt-trk-' + side, v = Math.abs(s?.vx || 0), piston = pistons?.[side];
       if (!s || s.dead || b.watching || b.done || s.chassisId !== 'track' || s.thrown || !s.speed) {
-        if (piston) piston.vent = piston.stroke = st.dist[side] = 0;
+        if (piston) piston.warm = piston.burst = piston.vent = piston.stroke = st.dist[side] = 0;
         SA.Audio.stop(key);
         return;
       }
@@ -584,14 +596,34 @@ SA.BattleAudio = (() => {
       const near = mine ? 1 : 0.49 - 0.39 * distance;
       const clarity = 1 - 0.57 * distance;
       if (diesel) {
-        // 起步蓄力时便点火。用地速控制爆燃间隔，松手或被拖行时让最后一拍自行消退。
-        // 两次点火间保留短暂的压缩行程，快速点按方向键也不会不断重放第一响。
+        const driving = s.spooling || (s.dir * s.vx > 0 && s.driveAvailableKw > 0);
+        if (idle) {
+          // 只在第一次发力或车停稳四秒后重新点火。滑行保持热车，点按、换向与暂停都不重启。
+          const seconds = dt / b.trial.pace;
+          if (driving && !piston.warm) {
+            piston.tone = ignition(s);
+            piston.burst = 1.65;
+          }
+          if (!driving) piston.burst = 0;
+          piston.warm = driving || (piston.warm && v >= 4) ? 4 : Math.max(0, piston.warm - seconds);
+          if (piston.warm) {
+            // 和冷启动交叠，松手后随实际速度收低。短停还有很轻的余震，最后一秒淡出。
+            const roll = Math.min(1, v / 120);
+            SA.Audio.loop('trial.track.idle', key, {
+              vol: near * (0.22 + (driving ? 0.38 : 0) + 0.40 * roll) * Math.min(1, piston.warm),
+              rate: 0.89 + 0.18 * roll, x: pan(s.pivX), lp: (445 + 380 * roll) * clarity,
+            });
+          } else SA.Audio.stop(key);
+          piston.burst = Math.max(0, piston.burst - seconds);
+        }
+        // 两次点火间保留短暂的压缩行程，v15 对照组继续逐拍爆燃。
         piston.stroke = Math.max(0, piston.stroke - dt);
-        if (!piston.stroke && (s.spooling || (s.dir * s.vx > 0 && s.driveAvailableKw > 0))) {
+        if (!piston.stroke && driving && (!idle || piston.burst)) {
           const speedRatio = s.spooling ? 0 : Math.min(1, v / 120);
           // 冷启动时各拍略有迟早，提速后节奏趋稳。随机性仅作用于音效，双方各计各的行程。
           piston.stroke = (1 + (Math.random() - 0.5) * (0.3 - 0.22 * speedRatio)) / (3.65 + 3.5 * speedRatio);
-          snd('trial.track.knock', s.pivX, near * (0.99 - 0.22 * speedRatio), 0, 0.95 + 0.06 * speedRatio, 5450 * clarity);
+          const fade = idle ? Math.min(1, piston.burst / 0.65) : 1;
+          snd(idle ? piston.tone : 'trial.track.knock', s.pivX, near * fade * (0.99 - 0.22 * speedRatio), 0, 0.95 + 0.06 * speedRatio, 5450 * clarity);
         }
       } else if (piston) {
         // 蓄汽时车还没动，倒计时每次回升正是锅炉冒汽的一拍。松手、被拖动或反向制动都不算做功。
@@ -607,7 +639,7 @@ SA.BattleAudio = (() => {
           }
         } else piston.stroke = 0.68;
       }
-      if (v < 4) { SA.Audio.stop(key); return; }
+      if (v < 4) { if (!idle) SA.Audio.stop(key); return; }
       // 低速端渐入，抑制静止车身因短促后坐产生的零碎链节声。
       const level = near * Math.min(1, (v - 4) / 16);
       if (piston) {
@@ -616,7 +648,7 @@ SA.BattleAudio = (() => {
         if (st.dist[side] >= 15) {
           st.dist[side] %= 15;
           // 柴油机每拍已有金属回敲，只留链板压过轮子的闷响，不叠加持续的摩擦底声。
-          if (diesel) snd('trial.track.link', s.pivX, level * 0.36, 0, 0.8, 1550 * clarity);
+          if (diesel) snd('trial.track.link', s.pivX, level * (idle ? 0.14 : 0.36), 0, 0.8, 1550 * clarity);
           else snd('trial.track.link', s.pivX, level * (0.95 - 0.25 * k), 0, 1, 6100 * clarity);
         }
         if (!diesel) SA.Audio.loop('trial.track.roll', key, {
