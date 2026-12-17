@@ -1,4 +1,4 @@
-// 音效引擎（docs/feel-audio-plan.md §3；2026-10-06 用户定：只做音效、音乐继续搁置、用 CC0 录音素材）。
+// 音效引擎（docs/feel-audio-plan.md §3）。候选配乐只由开发试听页接入。
 // 声音文件在 audio/（22.05 或 32 kHz 16 位 WAV，看台和场地响应为双声道），来源和授权见 audio/LICENSES.md。
 // 机械动作和撞击由 tools/arena-foley.py、tools/heavy-foley.py 离线剪辑和混合。
 // 用法：SA.Audio.play('crush.wood', { x: 0～1 屏幕横向位置, vol, pitch })；第一次点击 / 按键之后才会出声（浏览器规定）。
@@ -195,14 +195,40 @@ SA.Audio = (() => {
   }
 
   // 仅由开发试听页接入一条媒体流。共用总音量、静音和限幅，不把整首 MP3 解码进短音效缓存。
-  // 试听页调音只动当前页面的增益，不写入玩家的音量偏好。
+  // 配乐不跟着重击、合锁反复起伏。试听页调音只动当前页面的增益，不写入玩家的音量偏好。
   function trialMix(clip) {
     const c = ensure();
     if (!c) return null;
-    const level = c.createGain();
-    buses.music = c.createGain();
-    c.createMediaElementSource(clip).connect(level).connect(buses.music).connect(out);
-    return { music: level.gain, sfx: buses.sfx.gain };
+    if (!buses.music) {
+      // 铜管、手风琴的旋律和钢板脆响集中在同一频段。只在音效一侧轻收中高频，保留低频炮声。
+      const eq = c.createBiquadFilter();
+      eq.type = 'peaking'; eq.frequency.value = 2200; eq.Q.value = 0.85; eq.gain.value = -2.7;
+      buses.sfx.disconnect(out);
+      buses.sfx.connect(eq).connect(out);
+      buses.music = c.createGain();
+      buses.music.connect(out);
+    }
+    c.createMediaElementSource(clip).connect(buses.music);
+    return { music: buses.music.gain, sfx: buses.sfx.gain };
+  }
+
+  // 仅试听台使用这组相对音量。暂停配乐时保留同一份音效，方便原地对比。
+  // 近炮保留冲击，撞甲和二次破口依次让位，装填与合锁从持续机械声里突出来。
+  const PREVIEW_GAIN = {
+    'trial.field.fire.mg': 0.56, 'trial.steel.bullet': 0.39,
+    'trial.field.fire.light': 0.55, 'trial.field.fire.medium': 0.45, 'trial.blast': 0.62,
+    'trial.steel.shell': 0.46, 'trial.steel.tear': 0.3, 'trial.steel.split': 0.38,
+    'trial.steel.ram': 0.58, 'trial.burst': 0.54, 'trial.crush': 0.5, 'trial.crowd.salute': 0.48,
+    'trial.stand.crowd': 0.48, 'trial.field.drive': 0.52, 'trial.haul': 0.6, 'trial.yard.tread': 0.66,
+    'trial.open': 0.84, 'trial.feed': 0.84, 'trial.seat': 0.84, 'trial.lock': 0.84,
+    'cannon.hit': 0.55, 'boom.big': 0.6,
+  };
+  function previewGain(name) {
+    if (!buses?.music) return 1;
+    // 大看台领喊、跟声与掌声会同时持续数秒；后巷人少，保留更近的个体回应。
+    if (PREVIEW_GAIN[name] != null) return PREVIEW_GAIN[name];
+    if (name.startsWith('trial.crowd.alley.')) return 0.42;
+    return name.startsWith('trial.crowd.') ? 0.26 : 1;
   }
 
   // 使用音频时钟安排短暂退让与平滑恢复。密集爆炸只更新同一条包络，不排队叠加静音。
@@ -225,8 +251,6 @@ SA.Audio = (() => {
     ramp(buses.ambient.gain, 1 - depth, 1);
     ramp(ambientFilter.frequency, 560 + 17440 * (1 - depth) ** 2, 18000);
     if (!depth || depth >= 0.78) {
-      // 只在重击时略收配乐；机枪连射不持续抽动音乐，音效和配乐仍可独立调节。
-      if (buses.music) ramp(buses.music.gain, 1 - depth * 0.34, 1);
       const k = Math.max(0, (depth - 0.7) / 0.3);
       ramp(buses.field.gain, 1 - k * 0.76, 1, true);
       ramp(fieldFilter.frequency, depth ? 3900 - k * 3200 : 18000, 18000, true);
@@ -283,7 +307,8 @@ SA.Audio = (() => {
       yard = { room, tail };
     }
     const send = ctx.createGain();
-    send.gain.value = level;
+    // 连射会把场地反射铺满整段旋律。试听时少送回声，近声的方位和起音保持不变。
+    send.gain.value = level * (buses.music ? 0.45 : 1);
     source.connect(send); send.connect(yard.room);
   }
 
@@ -329,7 +354,7 @@ SA.Audio = (() => {
         victim.stop(now + 0.02); voices.delete(victim);
       } else stopClip(victim);
     }
-    const vol = b.vol * (o.vol == null ? 1 : o.vol);
+    const vol = b.vol * (o.vol == null ? 1 : o.vol) * previewGain(name);
     // 无 Web Audio 时只播预载完成的一次声。每份录音复用一个元素，不做循环、声像或动态滤波。
     if (!c) {
       const info = { name, priority, vol };
@@ -345,11 +370,15 @@ SA.Audio = (() => {
     const src = c.createBufferSource(); src.buffer = buf;
     src.playbackRate.value = sample ? 1 : (o.pitch || 1) * (1 + (Math.random() * 2 - 1) * (b.pitch || 0));
     const g = c.createGain(); g.gain.value = vol;
+    // 保留每发的头部，收短钢板振铃与枪声尾巴，避免与下一发及旋律挤在一起。
+    const rapid = buses.music && (name === 'trial.steel.bullet' || name === 'trial.field.fire.mg');
+    if (rapid) g.gain.setTargetAtTime(0, now + 0.075, 0.038);
     // 自动结算前收住长欢呼和迟来的跟声。每条声部共用留场终点，暂停或手动离场仍立即清理。
     if (o.endIn > 0) g.gain.setTargetAtTime(0, now + Math.max(0, o.endIn - 0.96), 0.285);
     let node = src;
     // o.lp：低通（Hz），滤掉刺耳的高频（履带、脚步用）
-    if (o.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; f.Q.value = 0.5; node.connect(f); node = f; }
+    const lp = rapid ? Math.min(o.lp || 18000, 5800) : o.lp;
+    if (lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5; node.connect(f); node = f; }
     node.connect(g); node = g;
     if (o.space && !sample) reflect(g, o.space, o.stand);
     // 新一片人群起声时，让已响的长欢呼稍退到后面。保留尾巴，不动炮声、礼炮和现场底声。
@@ -385,7 +414,9 @@ SA.Audio = (() => {
     const buf = buffers.get(`${name}#0`);
     if (!buf) { fetchBuf(name, 0); return; }
     const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.playbackRate.value = o.rate || 1;
-    const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(b.vol * (o.vol == null ? 1 : o.vol), c.currentTime, 0.06);
+    // 循环声每帧会更新，首次起音和后续调速共用同一份基准音量。
+    const base = b.vol * previewGain(name);
+    const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(base * (o.vol == null ? 1 : o.vol), c.currentTime, 0.06);
     // 低通（o.lp，Hz）：去掉刺耳的高频，听着更暖
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = o.lp || 20000; lp.Q.value = 0.5;
     let node = g; src.connect(lp); lp.connect(g);
@@ -394,7 +425,7 @@ SA.Audio = (() => {
     node.connect(buses[b.bus || 'ambient']);
     // 履带与看台从随机位置切入，避免两车同步刮擦或每次进场总听见相同的一段人群声。
     src.start(0, name === 'trial.yard.tread' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed' ? Math.random() * buf.duration : 0);
-    loops.set(key, { src, g, pan, lp, base: b.vol });
+    loops.set(key, { src, g, pan, lp, base });
   }
   // 实时调一条循环：音量、播放速度、左右位置都平滑过渡（不咔哒）
   function setLoop(key, o = {}) {
