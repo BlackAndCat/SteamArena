@@ -3,10 +3,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>蒸汽竞技场 · 重炮实战试听</title>
+<link rel="stylesheet" href="music-preview.css">
 <style>
   * { box-sizing:border-box }
   body { margin:0; height:100dvh; display:flex; flex-direction:column; background:#141310; color:#eee4d3; font:14px system-ui,sans-serif }
-  header { display:flex; gap:12px; align-items:center; justify-content:center; flex-wrap:wrap; padding:12px; background:#24211e; border-bottom:1px solid #564b3c }
+  header, .choices { display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap }
+  header { padding:7px; background:#24211e; border-bottom:1px solid #564b3c }
+  header a { color:#e9bf79; text-underline-offset:3px }
+  .samples { border-left:1px solid #756248; padding-left:12px; color:#e9bf79 }
+  .samples summary { cursor:pointer; text-align:center }
+  .choices { margin-top:6px }
   b { color:#e9bf79; font-size:16px; letter-spacing:2px }
   nav { display:flex; gap:4px }
   button, label { font:inherit; font-weight:600; border:1px solid #756248; background:#35312d; color:#efe4d0; border-radius:4px; padding:7px 12px; cursor:pointer }
@@ -17,9 +23,17 @@
   button:enabled:hover, label:hover { border-color:#eac283 }
   output { color:#c9bda9; font-size:13px }
   iframe { width:100%; flex:1; border:0; min-height:0 }
-  @media(max-width:780px){header{gap:6px;padding:6px}button,label{font-size:12px;padding:6px}b{display:none}}
+  @media(max-width:1050px){header{gap:6px;padding:4px;font-size:12px}button,label{font-size:12px;padding:4px 7px}b{display:none}}
 </style>
 <header>
+  <nav id="scenes">
+    <button id="scene1" data-feel="1">后巷 · 机枪</button>
+    <button id="scene2" data-feel="2">看台 · 重炮</button>
+  </nav>
+  <a href="current.html#music">单项音效 ↗</a>
+  <details class="samples">
+  <summary>重炮音源对照</summary>
+  <div class="choices">
   <b>重炮实战试听</b>
   <label for="file">选择 audio.json</label><input id="file" type="file" accept=".json">
   <nav>
@@ -28,17 +42,36 @@
     <button disabled>3-01／3-08</button>
   </nav>
   <output>文件只在本机解码，切换音源会重开第二场</output>
+  </div>
+  </details>
 </header>
-<iframe title="第二场试驾" allow="autoplay"></iframe>
+<div id="music"></div>
+<iframe id="trial" title="第二场试驾" allow="autoplay"></iframe>
+<script src="music-preview.js"></script>
 <script>
   // 仅供开发试听。用户选取已有试听集后，只解码两组开火和命中，不上传、不写入存档或持久缓存。
   const frame = document.querySelector('iframe'), file = document.querySelector('#file');
-  const buttons = [...document.querySelectorAll('button')], status = document.querySelector('output');
+  const buttons = [...document.querySelectorAll('.samples button')], status = document.querySelector('.samples output');
+  const scenes = document.querySelectorAll('#scenes button');
+  const samples = document.querySelector('.samples');
+  let round = new URL(location.href).searchParams.get('feel') === '1' ? '1' : '2';
+  for (const button of scenes) {
+    // 只重载游戏帧，保留已导入的两组重炮样本。只换配乐时连装填进度也保留。
+    button.onclick = () => {
+      round = button.dataset.feel;
+      history.replaceState(null, '', '?feel=' + round + '&music=' + (round === '1' ? 'alley' : 'iron'));
+      play(selected);
+    };
+  }
   let selected = 0, pairs = [];
   function play(i) {
     selected = i;
+    frame.setAttribute('aria-labelledby', 'scene' + round);
+    samples.hidden = round === '1';
+    samples.open = false;
+    for (const scene of scenes) scene.setAttribute('aria-pressed', scene.dataset.feel === round);
     buttons.forEach((button, n) => button.setAttribute('aria-pressed', n === i));
-    frame.src = '../?feel=2';
+    frame.src = '../?feel=' + round;
     frame.focus();
   }
   // 试驾会自行重试或换场。每次都只把已选择的两个缓冲交给当前第二场，普通入口和第一场保持原声。
@@ -76,5 +109,7 @@
     } finally { file.disabled = false; file.value = ''; }
   };
   play(0);
+  // 保留原重炮音源工具直达入口。配乐链接和小屏先收起文件对照，不遮挡战场。
+  samples.open = !location.search && innerWidth > 1050;
 </script>
 </html>

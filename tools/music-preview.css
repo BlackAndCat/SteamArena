@@ -1,0 +1,32 @@
+/* 两个开发工具共用的紧凑试听条。单项音效列表很长，滚动时保留进度和音量。 */
+#music {
+  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap;
+  align-items: center; justify-content: center; gap: 8px; padding: 8px 12px;
+  color: #efdcbf; background: #211e1a; border-bottom: 1px solid #695237;
+  font: 13px system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+#music select, #music button {
+  padding: 5px 9px; border: 1px solid #806645; border-radius: 4px;
+  color: #fff3df; background: #38302a; cursor: pointer; font: inherit;
+}
+#music select { min-width: 176px }
+#music #listen { color: #2d1b09; background: #ebb867; font-weight: 700 }
+#music :is(button,select):hover { border-color: #f5cd8c }
+#music label { display: inline-flex; gap: 5px; align-items: center; border: none; padding: 0; background: none; font: inherit }
+#music input { width: 90px; cursor: pointer; accent-color: #ebb867; margin: 0 }
+#music #position { flex: 1 1 96px; max-width: 360px; min-width: 72px }
+#music output { font: inherit; color: #e4cda6; min-width: 36px }
+#music a { color: #efc47c }
+/* 旧样机的右上角固定了返回标签，试听条吸顶时给它留位。 */
+body:has(#bench) #music { margin-right: 278px }
+@media(max-width: 899px) { body:has(#bench) #music { margin-right: 155px } }
+@media (max-width: 1050px) {
+  #music { gap: 5px; padding: 5px; font-size: 12px }
+  #music select { min-width: 130px }
+  #music input { width: 60px }
+  #music select, #music button { padding: 4px }
+}
+@media (max-width: 760px) and (orientation: landscape) {
+  #music label output, #music #clock { display: none }
+  #music #position { flex-basis: 60px; min-width: 38px }
+}

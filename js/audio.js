@@ -192,6 +192,17 @@ SA.Audio = (() => {
     return { ...set };
   }
 
+  // 仅由开发试听页接入一条媒体流。共用总音量、静音和限幅，不把整首 MP3 解码进短音效缓存。
+  // 试听页调音只动当前页面的增益，不写入玩家的音量偏好。
+  function trialMix(clip) {
+    const c = ensure();
+    if (!c) return null;
+    const level = c.createGain();
+    buses.music = c.createGain();
+    c.createMediaElementSource(clip).connect(level).connect(buses.music).connect(out);
+    return { music: level.gain, sfx: buses.sfx.gain };
+  }
+
   // 使用音频时钟安排短暂退让与平滑恢复。密集爆炸只更新同一条包络，不排队叠加静音。
   function duck(depth = 0) {
     if (!ctx || !ambientFilter) return;
@@ -212,6 +223,8 @@ SA.Audio = (() => {
     ramp(buses.ambient.gain, 1 - depth, 1);
     ramp(ambientFilter.frequency, 560 + 17440 * (1 - depth) ** 2, 18000);
     if (!depth || depth >= 0.78) {
+      // 只在重击时略收配乐；机枪连射不持续抽动音乐，音效和配乐仍可独立调节。
+      if (buses.music) ramp(buses.music.gain, 1 - depth * 0.34, 1);
       const k = Math.max(0, (depth - 0.7) / 0.3);
       ramp(buses.field.gain, 1 - k * 0.76, 1, true);
       ramp(fieldFilter.frequency, depth ? 3900 - k * 3200 : 18000, 18000, true);
@@ -419,5 +432,5 @@ SA.Audio = (() => {
       recent.delete(info.name);
     }
   }
-  return { BANK, file, base, play, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, ctx: () => ctx };
+  return { BANK, file, base, play, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, ctx: () => ctx };
 })();

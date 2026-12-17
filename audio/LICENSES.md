@@ -1,5 +1,11 @@
 # 音效来源与授权
 
+## 试驾候选配乐
+
+2026-12-17，用户提供用 Google Lyria 生成的 9 首 MP3，明确同意随项目入库供跨设备试听。`music/` 保留原始音频，Clockwork Workshop 与 Iron Clash 采用延长版。下列 WAV 素材的许可不适用于这些配乐。
+
+## 音效录音
+
 前三批 WAV 由 `tools/audio-prep.js` 和 `node tools/audio-export.mjs` 解码、混成单声道、剪辑并重采样到 22.05 kHz。第一批全是 **CC0**，第二、三批有 **Mixkit**，授权见下。第四至第六批为 32 kHz 的分层混音，独立制作方法和逐项来源见对应小节。
 
 2026-10-06 经用户同意下载（`docs/feel-audio-plan.md` §3.1）。原始素材放在 `tools/out/audio-src/`，不进仓库；要重新生成，按下表重新下载、解压到同一目录即可。
