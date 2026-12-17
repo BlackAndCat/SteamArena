@@ -43,6 +43,7 @@ assert.deepEqual(now, firstShot('v4'));
 assert.deepEqual(now, firstShot('v5'));
 assert.deepEqual(now, firstShot('v6'));
 assert.deepEqual(now, firstShot('v7'));
+assert.deepEqual(now, firstShot('v8'));
 // motion 保持旧规则配当前视听，v3 单独保留上次验收的逐层破甲和混音。
 for (const version of ['v2', 'v3', 'rules', 'prev', 'base']) assert.equal(start(version).trial.heavyPunch, false);
 assert.equal(start('v3').trial.heavyImpact, true);
@@ -53,14 +54,15 @@ assert.equal(start('v4').trial.heavyFlow, false);
 assert.equal(start('motion').trial.heavyFlow, true);
 assert.equal(start().trial.heavyFlow, true);
 assert.equal(start('v5').trial.heavyFlow, true);
-// v6、v7 与默认组的时钟相同，只比较声音。两场都不改战斗内的装填数值。
+// v6 至 v8 与默认组的时钟相同，方便只比较声画。两场都不改战斗内的装填数值。
 for (const round of [1, 2]) {
-  for (const version of [undefined, 'v7', 'v6', 'v5', 'motion', 'base', 'rules']) {
+  for (const version of [undefined, 'v8', 'v7', 'v6', 'v5', 'motion', 'base', 'rules']) {
     SA.CampUI.feelTrial(round, version);
-    assert.equal(debug.B.trial.pace, !version || version === 'v6' || version === 'v7' ? 0.9 : 1);
-    assert.equal(debug.B.trial.fieldAudio, !version || ['motion', 'v6', 'v7'].includes(version));
-    assert.equal(debug.B.trial.yardAudio, !version || version === 'motion' || version === 'v7');
-    assert.equal(debug.B.trial.standAudio, !version || version === 'motion');
+    assert.equal(debug.B.trial.pace, !version || ['v6', 'v7', 'v8'].includes(version) ? 0.9 : 1);
+    assert.equal(debug.B.trial.fieldAudio, !version || ['motion', 'v6', 'v7', 'v8'].includes(version));
+    assert.equal(debug.B.trial.yardAudio, !version || ['motion', 'v7', 'v8'].includes(version));
+    assert.equal(debug.B.trial.standAudio, !version || ['motion', 'v8'].includes(version));
+    assert.equal(debug.B.trial.steelImpact, !version || version === 'motion');
   }
 }
 assert.deepEqual(prev, firstShot('motion'));
@@ -105,7 +107,7 @@ function endOfVolley(version) {
 }
 const volley = endOfVolley();
 assert.deepEqual(endOfVolley('rules'), volley);
-for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7']) {
+for (const version of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8']) {
   assert.deepEqual(endOfVolley(version), volley, '重炮顿帧改变了开火或判胜时点');
 }
 console.log('重炮试驾通过', { 同发实扣: now.hits, 上一版: prev.hits, 转向: heavy, 三炮: volley.rounds });
@@ -136,8 +138,8 @@ for (const [id, grade] of [['mg_s', 'mg'], ['cannon_s', 'light'], ['cannon_m', '
   assert(heard.every(([, space]) => space > 0) && loaded.has('trial.stand.space') && loaded.has('trial.yard.tread'));
   assert.deepEqual(tails.splice(0), grade === 'mg' ? [] : [{ name: fire, level: 1 }]);
   assert(loaded.has('trial.stand.crowd') && loaded.has('trial.stand.cheer') && !loaded.has('trial.yard.space'));
-  assert.deepEqual(heard.splice(0).map(([name]) => name), [fire, 'trial.stand.hit.' + grade, 'trial.stand.glance'], '车体实击、跳弹须各响一次');
-  assert(!loaded.has('trial.field.hit.' + grade) && !loaded.has('trial.yard.hit.' + grade), '新旧撞击不应同时加载');
+  assert.deepEqual(heard.splice(0).map(([name]) => name), [fire, 'trial.steel.hit.' + grade, 'trial.steel.glance'], '车体实击、跳弹须各响一次');
+  assert(!loaded.has('trial.stand.hit.' + grade) && !loaded.has('trial.field.hit.' + grade) && !loaded.has('trial.yard.hit.' + grade), '新旧撞击不应同时加载');
   assert(!loaded.has('trial.press') && loaded.has('trial.field.drive') === (grade === 'heavy'));
   for (const name of loaded) {
     for (let i = 0; i < SA.Audio.BANK[name].n; i++) assert(fs.existsSync(path.join(__dirname, '..', 'audio', SA.Audio.file(name, i))), name);
@@ -156,9 +158,18 @@ for (const [id, grade] of [['mg_s', 'mg'], ['cannon_s', 'light'], ['cannon_m', '
     heard.length = 0;
   }
   // 同一发遇到解码失败时仍有反馈，不能意外叠上旧的高音敲击声。
-  loaded.delete('trial.stand.hit.' + grade);
+  loaded.delete('trial.steel.hit.' + grade);
   audio.event('impact', { ...hit, armor: 'stop' });
   assert.deepEqual(heard.splice(0).map(([name]) => name), [grade === 'heavy' ? 'trial.burst' : 'hit.thud']);
+  loaded.clear();
+  SA.CampUI.feelTrial(grade === 'heavy' ? 2 : 1, 'v8');
+  const stands = SA.BattleAudio.make({ getB: () => debug.B });
+  stands.event('fire', { p: true, id });
+  stands.event('impact', hit);
+  stands.event('break', { detached: false });
+  assert(loaded.has('trial.stand.space') && ![...loaded].some(n => n.startsWith('trial.steel.')));
+  assert.deepEqual(heard.splice(0).map(([name]) => name), [fire, 'trial.stand.hit.' + grade, 'trial.yard.tear', 'trial.stand.cheer']);
+  assert.deepEqual(tails.splice(0), grade === 'mg' ? [] : [{ name: fire, level: 1 }]);
   loaded.clear();
   SA.CampUI.feelTrial(grade === 'heavy' ? 2 : 1, 'v7');
   const previous = SA.BattleAudio.make({ getB: () => debug.B });
@@ -173,11 +184,11 @@ for (const [id, grade] of [['mg_s', 'mg'], ['cannon_s', 'light'], ['cannon_m', '
   old.event('fire', { p: true, id });
   old.event('impact', hit);
   assert.deepEqual(heard.splice(0), [[fire, false], ['trial.field.hit.' + grade, false]]);
-  assert(![...loaded].some(name => /^trial\.(yard|stand)\./.test(name)));
+  assert(![...loaded].some(name => /^trial\.(yard|stand|steel)\./.test(name)));
 }
 loaded.clear();
 start('v5');
-assert(loaded.has('trial.press') && ![...loaded].some(name => /^trial\.(field|yard|stand)\./.test(name)));
+assert(loaded.has('trial.press') && ![...loaded].some(name => /^trial\.(field|yard|stand|steel)\./.test(name)));
 // 用同一辆车切换地速。模拟无输入的滑行、反转、掉链子和留场，确认独立的两路履带安静收尾。
 context.setInterval = () => 1;
 context.clearInterval = () => {};
@@ -193,10 +204,25 @@ function roll(speed) {
 }
 assert.equal(roll(0), undefined);
 assert.equal(loops.get('bt-crowd').vol, 1);
+// 两车接触与模块损坏分开。空撞只给车架声，脱落只给散件声，实断才有连续拉扯。
+drive.event('ram', { ma: 4, mb: 3, speed: 18, force: 0, soft: true });
+drive.event('ram', { ma: 7, mb: 5, speed: 120, force: 0.8 });
+assert.deepEqual(heard.splice(0).map(([name]) => name), ['trial.steel.bump', 'trial.steel.ram']);
 drive.event('break', { detached: true });
+assert.deepEqual(heard.map(([name]) => name), ['trial.field.debris']);
 assert(!heard.some(([name]) => name === 'trial.stand.cheer'));
 // 一发破坏多件再终结，观众只响应一次。看台的底声始终存在，并从短暂的退让中平滑恢复。
 drive.event('break', { p: false });
+drive.event('pierce', { broken: true });
+drive.event('break', { p: false });
+drive.event('pierce', { broken: true });
+drive.event('break', { p: false });
+assert.equal(heard.filter(([name]) => name === 'trial.steel.tear').length, 1);
+assert.equal(heard.filter(([name]) => name === 'trial.steel.split').length, 2);
+assert.equal(SA.Audio.BANK['trial.steel.tear'].bus, 'sfx');
+// 两发相邻的炮弹各响一次，同发的后件不重启长声。车体断件则按同一结算时刻合并。
+for (const strike of [7, 7, 8, 8]) drive.event('break', { p: false, strike });
+assert.equal(heard.filter(([name]) => name === 'trial.steel.tear').length, 3);
 drive.event('crush', { force: 1 });
 drive.event('final', { disarmed: true });
 assert.equal(heard.filter(([name]) => name === 'trial.stand.cheer').length, 1);
@@ -222,4 +248,4 @@ roll(0);
 assert(!loops.has('bt-trk-e') && !loops.has('bt-trk-roll'));
 drive.stop();
 assert(!loops.size);
-console.log('试驾音效通过，四档开火与撞甲、看台反应、场地余响、掉链子、滑行、停车和旧版隔离均正确。');
+console.log('试驾音效通过，四档开火与撞甲、轻碰、重撞、撕裂、看台反应、场地余响、掉链子、滑行、停车和旧版隔离均正确。');

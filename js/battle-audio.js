@@ -21,34 +21,41 @@ SA.BattleAudio = (() => {
   const BACKGROUND = new Set(['gun.shot', 'hit.ping', 'hit.thud', 'track.thunk', 'track.clank',
     'trial.field.fire.mg', 'trial.field.hit.mg', 'trial.field.debris']);
   const IMPORTANT = new Set(['cannon.heavy', 'boom.big', 'impact.tear', 'impact.punch', 'mechanism.feed', 'mechanism.lock', 'steam.hiss',
-    'trial.field.hit.heavy', 'trial.field.split', 'trial.yard.hit.heavy', 'trial.yard.split', 'trial.stand.hit.heavy', 'trial.stand.split']);
+    'trial.field.hit.heavy', 'trial.field.split', 'trial.yard.hit.heavy', 'trial.yard.split', 'trial.stand.hit.heavy', 'trial.stand.split',
+    'trial.steel.hit.heavy', 'trial.steel.split', 'trial.steel.tear', 'trial.steel.ram']);
   // 看台只反射有明显冲击的声音。连续接触少送一些，留住停火后的空间，又不盖住下一次起音。
   const SPACE = {
     'trial.field.fire.mg': 0.42, 'trial.field.fire.light': 0.51, 'trial.field.fire.medium': 0.56, 'trial.blast': 0.62,
     'trial.yard.hit.mg': 0.21, 'trial.yard.hit.light': 0.27, 'trial.yard.hit.medium': 0.33, 'trial.yard.hit.heavy': 0.39,
     'trial.stand.hit.mg': 0.22, 'trial.stand.hit.light': 0.27, 'trial.stand.hit.medium': 0.32, 'trial.stand.hit.heavy': 0.37,
     'trial.stand.split': 0.18, 'trial.stand.glance': 0.16,
+    // 近处要听清钢板和车架分离，短接触少回送一些。整车重撞依旧能传到两边看台。
+    'trial.steel.hit.mg': 0.11, 'trial.steel.hit.light': 0.15, 'trial.steel.hit.medium': 0.18, 'trial.steel.hit.heavy': 0.22,
+    'trial.steel.glance': 0.13, 'trial.steel.split': 0.11, 'trial.steel.tear': 0.13, 'trial.steel.ram': 0.37, 'trial.steel.bump': 0.11,
     'trial.yard.split': 0.18, 'trial.yard.tear': 0.22, 'trial.yard.glance': 0.19, 'trial.burst': 0.37, 'boom.big': 0.3,
   };
   const GAP = { flamer: 0.2, steamjet: 0.2 };   // 连续喷射：至少隔这么久才再响一次
   const TRACK_STEP = 44, LEG_STEP = 46;           // 履带每走多少 px 咔哒一下；腿每走多少 px 落一脚
 
   // 备战页先取已装车武器的录音，给直接跳过开场的第一发留出解码时间。其他音色照常在入场时加载。
-  function prepare(vehicle, { heavyView, fieldAudio, yardAudio, standAudio } = {}) {
+  function prepare(vehicle, { heavyView, fieldAudio, yardAudio, standAudio, steelImpact } = {}) {
     if (!SA.Audio || !vehicle) return;
-    const pack = standAudio ? 'trial.stand.' : 'trial.yard.';
+    const pack = steelImpact ? 'trial.steel.' : standAudio ? 'trial.stand.' : 'trial.yard.';
     // 跳过片头也能连贯听到第一发和落点。其余档位、破损和装填在后台并行准备。
     const opening = [heavyView ? 'trial.blast' : 'trial.field.fire.mg'];
-    if (yardAudio) opening.push(pack + (heavyView ? 'hit.heavy' : 'hit.mg'), pack + 'glance', pack + 'space', 'trial.yard.tread');
-    if (standAudio) opening.push('trial.stand.cheer');
+    if (yardAudio) opening.push(pack + (heavyView ? 'hit.heavy' : 'hit.mg'), pack + 'glance', 'trial.yard.tread');
+    if (standAudio) opening.push('trial.stand.space', 'trial.stand.cheer');
+    else if (yardAudio) opening.push('trial.yard.space');
+    // 直接开进敌车或第一炮就打穿，都能听到接触和拉断。长看台底声仍在后台载入。
+    if (steelImpact) opening.push('trial.steel.tear', 'trial.steel.split', 'trial.steel.bump', 'trial.steel.ram');
     const first = fieldAudio && SA.Audio.load(opening);
     const sounds = new Set();
     // 旧对照不取新录音，第一场不加载重炮的专用声音。
     if (heavyView || fieldAudio) for (const name of Object.keys(SA.Audio.BANK)) {
-      if (/^trial\.(yard|stand)\./.test(name)) {
-        // 新旧两组只共用行驶与撕裂录音。长看台底声在后台准备，不推迟第一发。
-        if (yardAudio && (name.startsWith(pack) || name === 'trial.yard.tread' || name === 'trial.yard.tear')
-          && (heavyView || !name.endsWith('.heavy'))) sounds.add(name);
+      if (/^trial\.(yard|stand|steel)\./.test(name)) {
+        if (standAudio && name === 'trial.stand.crowd') sounds.add(name);
+        if (standAudio && !steelImpact && name === 'trial.yard.tear') sounds.add(name);
+        if (yardAudio && name.startsWith(pack) && (heavyView || !name.endsWith('.heavy'))) sounds.add(name);
       } else if (name.startsWith('trial.field.')) {
         if (yardAudio && !/\.fire\.|\.(drive|debris)$/.test(name)) continue;
         if (fieldAudio && (heavyView || !/\.(heavy|drive)$/.test(name))) sounds.add(name);
@@ -65,7 +72,8 @@ SA.BattleAudio = (() => {
     const B = o.getB, st = { sndT: {}, dist: { p: 0, e: 0 }, last: 0, on: false, dog: 0, reload: null, hot: false };
     const field = !!B()?.trial?.fieldAudio, yard = !!B()?.trial?.yardAudio;
     const stand = !!B()?.trial?.standAudio;
-    const contact = stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';
+    const steel = !!B()?.trial?.steelImpact;
+    const contact = steel ? 'trial.steel.' : stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';
     // 两场试驾每个慢炮组各有一门。按本车组别保留声音实例，敌方开火不会覆盖它。
     const reports = new Map();
     let crowdDip = 0;
@@ -77,7 +85,7 @@ SA.BattleAudio = (() => {
       if (muted()) return;
       if (gap) { const now = performance.now() / 1000; if (now - (st.sndT[name] ?? -Infinity) < gap) return; st.sndT[name] = now; }
       const ambient = BACKGROUND.has(name);
-      const important = IMPORTANT.has(name) || (name.startsWith('trial.') && !/^trial\.(field|yard|stand)\./.test(name));
+      const important = IMPORTANT.has(name) || (name.startsWith('trial.') && !/^trial\.(field|yard|stand|steel)\./.test(name));
       const priority = ambient ? 0 : important ? 2 : 1;
       const sample = B()?.trial?.samples?.[name];
       return SA.Audio.play(name, { x: pan(x), vol, pitch, lp, v, ambient, priority, sample, stand, tailOf, space: yard && SPACE[name] });
@@ -140,7 +148,15 @@ SA.BattleAudio = (() => {
         case 'break':
           if (!d.detached) {
             duck(0.65);
-            snd(yard ? 'trial.yard.tear' : field ? 'trial.field.tear' : 'impact.tear', d.x, 0.93, 0.15, d.layer === 'side' ? 1.07 : 0.96);
+            // 连成一条裂缝的多件只拉响一次长撕裂，每个后件在 pierce 处保留各自的短促崩口。
+            if (steel) {
+              // 炮弹按同发编号合并，车体冲撞按同一结算时刻合并，独立的下一发无需等冷却。
+              if (d.strike ? st.tearStrike !== d.strike : st.tearAt !== B().t) {
+                const played = snd('trial.steel.tear', d.x, d.layer === 'side' ? 0.72 : 1, 0, d.layer === 'side' ? 1.09 : 0.97);
+                if (played && d.strike) st.tearStrike = d.strike;
+                if (played) st.tearAt = B().t;
+              }
+            } else snd(yard ? 'trial.yard.tear' : field ? 'trial.field.tear' : 'impact.tear', d.x, 0.93, 0.15, d.layer === 'side' ? 1.07 : 0.96);
             cheer(d.p ? 0.59 : 0.86);
           } else snd(field ? 'trial.field.debris' : 'chain', d.x, 0.35, 0.16, 0.79, 5100);
           break;
@@ -205,6 +221,17 @@ SA.BattleAudio = (() => {
     // 寡妇液压撞头 = 沉重的夯击 + 泄压；蒸汽撞锤 = 铁板一击 + 喷汽；骑士剑 = 一声脆、锤 = 低沉一夯、拳 / 盾 = 闷拳 + 铁板。特别重的一撞再垫一层重击
     function ram(d) {
       const ma = d.ma || 6, mb = d.mb || 6, mu = ma * mb / (ma + mb), avg = (ma + mb) / 2;
+      // 试驾车身接触与镜头共用同一力度。履带接地的撞点更暗，车身高处则保留钢壳咬合声。
+      if (steel && !d.punch) {
+        const force = d.force, pitch = Math.max(0.75, Math.min(1.12, 1.13 - avg * 0.026));
+        if (d.soft || force < 0.21) {
+          snd('trial.steel.bump', d.x, d.soft ? 0.24 : 0.37 + force, 0.09, pitch, d.soft ? 1280 : 3100);
+        } else {
+          duck(0.44 + 0.54 * force);
+          snd('trial.steel.ram', d.x, 0.37 + 0.87 * force, 0.08, pitch * (1.1 - 0.18 * force), d.low ? 2950 : 0);
+        }
+        return;
+      }
       const e = d.punch ? 1 : (mu / 3) * Math.pow((d.speed || 0) / 60, 2), k = Math.max(0.12, Math.min(2.2, Math.sqrt(e)));
       const vol = Math.min(1, 0.28 + 0.42 * k), pitch = Math.max(0.68, Math.min(1.2, 1.18 - (avg - 4) * 0.035)) * (0.95 + Math.random() * 0.1), x = d.x;
       const kinds = d.kinds || [], has = (id) => kinds.includes(id), knight = kinds.some(id => /^knight/.test(id) || /arm/.test(id));

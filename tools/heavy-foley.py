@@ -1,4 +1,4 @@
-"""制作两场试驾的重炮、分档撞击、履带、观众和立体声场地响应。只在制作时用 NumPy 和 SoundFile。
+"""制作两场试驾的重炮、分档撞击、车架撕裂、履带、观众和立体声场地响应。只在制作时用 NumPy 和 SoundFile。
 用法：python tools/heavy-foley.py <录音目录>，目录结构与取用来源见 audio/LICENSES.md。
 """
 import io
@@ -24,8 +24,8 @@ def raw(k, start, end):
     if k == 'explosion':
         with zipfile.ZipFile(public / '100-CC0-SFX_0.zip') as z:
             file = io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith('explosion.ogg'))))
-    elif k in (321482, 329800, 342976, 344592, 360699, 386130, 453351, 530209, 553240,
-               569555, 637500, 659601, 798843, 829453, 829454, 849062):
+    elif k in (321482, 329800, 342976, 344592, 360699, 386130, 451665, 453304, 453351, 530209,
+               553240, 569555, 637500, 659601, 675480, 675486, 798843, 829453, 829454, 849062):
         file = root / 'sources' / f'{k}.mp3'
     elif k in (675606, 675611, 453435, 571421):
         file = next(public.glob(f'{k}_*.mp3'))
@@ -388,3 +388,79 @@ for i, (left, right) in enumerate([(.36, 7.52), (14.93, 22.35)]):
     voices = np.column_stack([swell(left), swell(right)])
     voices = .78 * voices + .22 * voices[:, ::-1]
     sf.write(dest / f'trial-stand-cheer-{i}.wav', voices * (.91 / np.max(abs(voices))), F, subtype='PCM_16')
+
+# 第九批：保留第八批钢板最先接触的脆口，迅速收掉盆状余振。
+# 低中频换成实际废车大梁受力的短撞，后续摩擦和断裂只在对应的战斗事件里播放。
+def bite(grade, i, ms):
+    """从本脚本刚写好的同编号钢板声取起音，不把旧的尾音或其他战场声音叠回去。"""
+    x, _ = sf.read(dest / f'trial-stand-hit-{grade}-{i}.wav', frames=round(F * ms / 1000))
+    return x * np.cos(np.linspace(0, np.pi / 2, len(x)))
+
+
+for i, hit in enumerate([2.357, 98.655, 191.501, 129.409]):
+    snap = [.002, 3.146, 8.588, 3.15][i]
+    render(f'trial-steel-hit-mg-{i}',
+        bite('mg', i, 101),
+        layer(675469, .481, .664, 1.03, -5, 153, 3340, .009, fade=.111),
+        layer(386130, 0, .052, .61, -6, 743, 6760, .004, .0003, .079),
+        layer(451665, hit, hit + .173, [1.08, 1.05, .94, 1.22][i], -1, 121, 6280, fade=.113),
+        layer(569555, snap, snap + .31, 1.16, -2, 108, 4390, .008, fade=.126), drive=1.41)
+
+for i, (hit, frame, bend, low) in enumerate([(2.357, 45.426, 3.467, 42.76), (98.655, 74.346, 17.67, 32.74)]):
+    render(f'trial-steel-hit-light-{i}',
+        bite('light', i, 135),
+        layer(675469, .482, .704, .97, -4, 117, 3150, .014, fade=.169),
+        layer(569555, 8.589, 8.892, 1.046, -4, 134, 4670, .009, fade=.136),
+        layer(451665, hit, hit + .268, .83, -1, 82, 6540, fade=.218),
+        layer(451665, frame, frame + .28, 1.09, -5, 98, 2630, .005, fade=.181),
+        layer(675480, bend, bend + .34, 1.08, -7, 84, 2130, .017, .012, .261), drive=1.39)
+    render(f'trial-steel-hit-medium-{i}',
+        bite('medium', i, 138),
+        layer(569555, 8.59, 8.987, .89, -3, 121, 4580, .011, fade=.229),
+        layer(386130, 0, .052, .475, -6, 624, 6530, .008, .0002, .1),
+        layer(451665, frame, frame + .422, .843, -1, 63, 5230, .003, fade=.31),
+        layer(451665, hit, hit + .236, .735, -2, 129, 7040, fade=.21),
+        layer(675480, bend, bend + .483, .88, -5, 89, 1980, .01, .005, .401),
+        layer(583308, low, low + .26, 1.12, -6, 57, 314, .007, .013, .183), drive=1.39)
+    render(f'trial-steel-hit-heavy-{i}',
+        bite('heavy', i, 152),
+        layer(569555, 8.59, 8.98, .747, -2, 114, 4630, .017, fade=.27),
+        layer(386130, 0, .061, .452, -6, 590, 6200, .009, .0002, .121),
+        layer(451665, hit, hit + .278, .62, -1, 116, 6920, .001, fade=.224),
+        layer(451665, frame, frame + .434, .68, -1, 61, 3570, .005, fade=.448),
+        layer(675469, .48, .823, .84, -4, 100, 4280, .012, fade=.315),
+        layer(675480, bend, bend + .552, .77, -4, 69, 1340, .012, .01, .607),
+        layer(583308, low, low + .418, .93, -3, 42, 271, .01, .012, .34), drive=1.47)
+
+# 车体相撞的第一下以厚重的接触声为主，第二层才出现车架屈曲与铆接处的短响。
+# 轻触用短样本，强撞单独保留撞后的车体震动，避免靠把轻碰声降八度来表现重量。
+for i, (strike, crush, bend, low) in enumerate([(129.409, 94.045, 3.468, 42.76), (159.15, 60.368, 4.617, 32.74)]):
+    render(f'trial-steel-bump-{i}',
+        layer(451665, strike, strike + .252, .84, -1, 61, 3270, fade=.189),
+        layer(675480, bend, bend + .324, 1.05, -3, 86, 1510, .008, fade=.238),
+        layer(675475, 3.824, 4.147, .91, -8, 266, 4200, .031, fade=.323), drive=1.22)
+    render(f'trial-steel-ram-{i}',
+        layer(451665, strike, strike + .39, .665, -1, 60, 4380, fade=.396),
+        layer(451665, crush, crush + .73, .886, -3, 96, 6120, .013, fade=.68),
+        layer(675469, .476, 1.294, .81, -4, 89, 3220, .003, fade=.95),
+        layer(675480, bend, bend + .768, .85, -3, 61, 1680, .025, .018, .675),
+        layer(583308, low, low + .555, .82, -2, 39, 182, .008, .018, .532), drive=1.4)
+    # 穿到下一件和整件断开分开制作。后件只给短裂口，整件脱开另有一段带拉力的断裂。
+    cut = [1.162, 11.641][i]
+    buckle = [49.64, 151.092][i]
+    render(f'trial-steel-split-{i}',
+        layer(453304, cut, cut + .254, .71, -1, 246, 7120, fade=.162),
+        layer(451665, strike, strike + .21, .86, -2, 124, 2750, fade=.164),
+        layer(675475, 6.899, 7.172, 1.04, -5, 184, 4380, .009, fade=.2), drive=1.24)
+    # 钢梁受力的长段放在断口之后，剪切声负责最后一拉。保留非周期的吱裂，避开低沉的长鸣。
+    wrench = [2.122, 30.084][i]
+    render(f'trial-steel-tear-{i}',
+        layer(675486, wrench, wrench + .852, [.98, .915][i], 1, 149, 4650, .189, .065, .355),
+        layer(451665, buckle, buckle + .694, .87, -3, 156, 5290, .055, .025, .535),
+        layer(453304, [2.884, 13.501][i], [3.273, 13.903][i], .565, -3, 185, 5920, .319, .02, .332),
+        layer(675480, bend, bend + .724, .78, -3, 103, 2390, .023, .026, .561),
+        layer(675475, 6.883, 7.563, .76, -4, 243, 5120, .259, .035, .724), drive=1.22)
+    render(f'trial-steel-glance-{i}',
+        layer(451665, strike, strike + .188, 1.14, -2, 152, 3940, fade=.117),
+        layer(453304, [29.043, 29.857][i], [29.51, 30.22][i], .912, -2, 430, 6310, .018, fade=.31),
+        layer(675475, 3.392, 3.84, 1.2, -6, 290, 3510, .034, fade=.285), drive=1.22)

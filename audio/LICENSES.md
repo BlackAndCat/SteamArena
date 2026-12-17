@@ -140,3 +140,16 @@
 | itmightgetloud · [Millerntor Stadium Crowd Reaction Excited 01](https://freesound.org/people/itmightgetloud/sounds/829453/) | [高音质预览](https://cdn.freesound.org/previews/829/829453_3625328-hq.mp3) 存为 `sources/829453.mp3` | 破坏发生后两组有延迟的看台反应 |
 
 按第五批命令重制，另输出 `trial-stand-*.wav` 共 18 条 16 位 PCM。四档受击共 10 条、贯穿与擦甲各 2 条，均为 32 kHz 单声道。双声道的看台底声 1 条为 22.05 kHz，集体反应 2 条与场地响应 1 条为 32 kHz。`trial-stand-space-0.wav` 由脚本计算，表示看台两侧错时到达的四组反射。
+
+### 第九批 · 两场试驾车体冲撞、撞甲与撕裂（2026-12-17）
+
+下列录音均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。另沿用第五批的 675469、675475、583308，第七批的 569555 和第八批的 386130。四档撞甲保留本脚本生成的第八批同编号起音，截取前 101 至 152 毫秒并逐渐淡出。未使用商业游戏音轨。
+
+| 作者及来源 | 复现用的本地文件 | 用途 |
+|---|---|---|
+| kyles · [叉车拆解校车、卡车录音](https://freesound.org/people/kyles/sounds/451665/) | [高音质预览](https://cdn.freesound.org/previews/451/451665_612689-hq.mp3) 存为 `sources/451665.mp3` | 车架撞击、钣金挤弯和接缝脱开 |
+| kyles · [machine hydraulic metal cutter close crunch2.flac](https://freesound.org/people/kyles/sounds/453304/) | [高音质预览](https://cdn.freesound.org/previews/453/453304_612689-hq.mp3) 存为 `sources/453304.mp3` | 液压剪切断金属的短裂口与擦甲 |
+| craigsmith · [Car body crushed by machine](https://freesound.org/people/craigsmith/sounds/675480/) | [高音质预览](https://cdn.freesound.org/previews/675/675480_2524442-hq.mp3) 存为 `sources/675480.mp3` | 车体被压溃时的低中频形变 |
+| craigsmith · [S35-22 Steel girders wrench and tear](https://freesound.org/people/craigsmith/sounds/675486/) | [高音质预览](https://cdn.freesound.org/previews/675/675486_2524442-hq.mp3) 存为 `sources/675486.mp3` | 部件断开后钢梁扭曲撕裂的尾声 |
+
+按第五批命令重制，另输出 `trial-steel-*.wav` 共 20 条 32 kHz 单声道 16 位 PCM。四档撞甲共 10 条，擦甲、贯穿、轻碰、重撞和撕裂各 2 条。

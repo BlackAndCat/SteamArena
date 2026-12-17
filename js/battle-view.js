@@ -77,19 +77,45 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
+  // 炮弹切开迎弹面时向入射侧抛出碎屑。车头对撞从夹缝往上喷，热屑随后沿重力弧线落下。
+  function spraySteel(x, y, dir, force) {
+    vpart('contact', x, y, 0, 0, 0.065 + 0.09 * force, force);
+    const n = Math.round(3 + force * (dir ? 14 : 36));
+    for (let i = 0; i < n; i++) {
+      const a = dir ? vr(-1.42, 0.72) : vr(-2.56, -0.58);
+      // 按速度错开最初一小段轨迹。慢镜头第一帧就能看到受力方向，避免堆成白点。
+      const v = vr(105, 260 + 435 * force), lead = force * vr(0.006, 0.038);
+      const vx = (dir || 1) * Math.cos(a) * v, vy = Math.sin(a) * v;
+      vpart('spark', x + vx * lead, y + vy * lead, vx, vy, vr(0.16, 0.31 + force * 0.31));
+    }
+  }
+
   // 冲击波、准星四角和命中高光都由实际受击事件驱动。机关枪无停顿，擦地、跳弹也不算击穿。
   function battleFx(type, d) {
     if (!feel) return;
     const dir = d.p ? -1 : 1;
+    if (B.trial?.steelImpact && type === 'impact' && d.car && d.armor !== 'bounce' && effectsOn()) {
+      spraySteel(d.x, d.y, dir, d.w === 'cannon_heavy' ? 1 : d.big ? 0.53 : 0.13);
+    }
     if (type === 'fire') {
       const shot = STROKE[d.id];
-      if (!shot?.flare || B.trial?.originalView || !effectsOn()) return;
+      if (!shot || B.trial?.originalView || !effectsOn()) return;
+      if (B.trial?.steelImpact) {
+        const scale = d.id === 'mg_s' ? 0.19 : shot.flare / 49;
+        feel.mouth = { ...d, scale, seed: B.t * 37, at: B.t };
+        if (d.id !== 'cannon_heavy') {
+          vpart('plume', d.x, d.y, 0, 0, 0.16 + 0.6 * scale, feel.mouth);
+          if (d.p && shot.kick) impactBeat(0, shot.kick, -1);
+          return;
+        }
+      }
+      if (!shot.flare) return;
       // 连发不推相机。单发沿炮口方向闪一下，落点的冲击留到真实碰撞后再给。
       const heavy = d.p && d.id === 'cannon_heavy' && B.trial?.heavyView;
       if (heavy && B.trial.heavyImpact) {
         // 出膛峰值按实时时长保留。九成速只延长行程，不多锁一帧。
         const hold = (B.trial.heavyPunch ? 0.108 : 0.058) * (B.trial.pace ?? 1);
-        feel.report = { ...d, at: B.t, hold };
+        feel.report = { ...(B.trial.steelImpact ? feel.mouth : d), at: B.t, hold };
         if (B.trial.heavyPunch) jolt(-22, feel.report.hold, 0.24);
         else impactBeat(0.05, 10 / Math.max(1, B.cam.z), -1);
         return;
@@ -126,7 +152,14 @@ SA.BattleView.create = function createBattleView(api) {
       if (!d.broken && feel.flashes.length < 14) feel.flashes.push({ ...d, until: B.t + feel.tail + 0.13 });
       if (d.source === 'through' && !feel.breach) vpart('glance', d.x, d.y, dir * 340, -32, 0.13);
     } else if (type === 'break') {
-      if (!d.detached) impactBeat(0.043, 4.5, dir);
+      if (!d.detached) {
+        impactBeat(0.043, 4.5, dir);
+        // 车头直接撞断的零件从自身图块劈开，支撑脱落仍按整件飞出。
+        const last = feel.lastContact;
+        if (last?.broken && last.p === d.p && last.layer === d.layer && last.r === d.r && last.c === d.c && effectsOn()) {
+          peelArmor(d.x, d.y, d);
+        }
+      }
       else if (effectsOn() && feel.wrecks.length < 12) {
         // 同一部件在飞行、反弹和落地时保留同一张像素图。速度继承车速，不取用对战随机源。
         const f = SA.fp(d.id), seed = (17 * d.r + 37 * d.c) % 13;
@@ -144,12 +177,28 @@ SA.BattleView.create = function createBattleView(api) {
         jolt(5 + 15 * weight, 0, ramp + 0.12);
         feel.jolt.ramp = ramp;
       } else if (d.damage >= 34) impactBeat(0.035, 4, -dir);
-      if (!B.trial?.originalView && effectsOn() && d.armor === 'stop' && !d.broken) {
+      if (!B.trial?.originalView && !B.trial?.steelImpact && effectsOn() && d.armor === 'stop' && !d.broken) {
         vpart('ping', d.x, d.y, 0, 0, 0.12);
       }
       if (effectsOn() && d.splash) vpart('wave', d.x, d.y, 0, 0, 0.23, d.splash);
     } else if (type === 'ram' && !d.soft) {
-      if (d.speed >= 75 || d.punch) impactBeat(d.speed >= 100 ? 0.055 : 0.025, d.punch ? 3 : 5.5, 1);
+      if (B.trial?.steelImpact && !d.punch && effectsOn()) {
+        // 两车的动量决定镜头吃力的方向。冲撞只起一次波，不盖过正在展开的重炮贯穿。
+        const f = d.force;
+        // 规则同时送来通用震幅。这次已由整屏回弹接管，避免收稳后再冒出一段小幅抖动。
+        B.shake = 0;
+        if (f >= 0.16 && !feel.jolt?.ramp && (!feel.report || feel.report.landed || B.t - feel.report.at >= feel.report.hold)) {
+          feel.kick = 0;
+          jolt(2 + 29 * f, 0, 0.18 + 0.36 * f);
+          feel.jolt.crash = B.p.vx * d.ma + B.e.vx * d.mb < 0 ? -1 : 1;
+          feel.jolt.ramp = 0.07 + 0.25 * f;
+        }
+        spraySteel(d.x, d.y, 0, f);
+        const ground = groundAt(d.x);
+        for (const sign of [-1, 1]) {
+          vpart('grit', d.x, ground - 5, sign * (53 + 123 * f), -12, 0.25 + f * 0.56, 0.4 + f);
+        }
+      } else if (d.speed >= 75 || d.punch) impactBeat(d.speed >= 100 ? 0.055 : 0.025, d.punch ? 3 : 5.5, 1);
     } else if (type === 'final') impactBeat(0.085, 6, dir);
   }
 
@@ -299,8 +348,11 @@ SA.BattleView.create = function createBattleView(api) {
   // 从同一块甲的原精灵沿锯齿断口切出两片。两片起初严丝合缝，随后一片掀起，
   // 另一片被带向车后。共用原有碎片的重力、触地反弹和寿命，不生成新的伤害事件。
   function peelArmor(x, y, d) {
-    const f = SA.fp(d.id), w = f.w * C, h = f.h * C;
-    if (B.trial.heavyPunch && effectsOn()) {
+    const f = SA.fp(d.id), w = f.w * C, h = f.h * C, car = d.p ? B.p : B.e;
+    if (B.trial.steelImpact && effectsOn()) {
+      // 碰撞已在两车夹缝喷出一束铁屑，不给同一撞点的每个断件再叠闪光。
+      if (d.strike) spraySteel(x, y, d.p ? -1 : 1, 0.56);
+    } else if (B.trial.heavyPunch && effectsOn()) {
       // 裂口刚翻开的那一帧保留亮边和向外喷的金属屑，最后一层也有可看清的断面。
       vpart('seam', x, y, B.e.vx, 0, 0.145);
       for (let i = -2; i <= 2; i++) vpart('glance', x, y, 355 - Math.abs(i) * 70, 140 * i - 62, 0.17);
@@ -314,13 +366,15 @@ SA.BattleView.create = function createBattleView(api) {
       c.lineTo(w, mid + side * mid); c.lineTo(0, mid + side * mid); c.closePath(); c.clip();
       SA.SPR.drawModule(c, d.id, 0, 0, { t: 0, mt: d.mt });
       c.strokeStyle = P.brass[3]; c.lineWidth = 2; c.stroke();
-      const vx = B.e.vx * 0.4 + side * (86 + d.c % 4 * 15);
-      vpart('shard', x, y + side * h / 4, vx, side < 0 ? -230 - d.c % 3 * 32 : -82, 1.35, { tile, side });
+      const vx = car.vx * 0.4 + side * (86 + d.c % 4 * 15);
+      vpart('shard', x, y + side * h / 4, vx, side < 0 ? -230 - d.c % 3 * 32 : -82, 1.35, { tile, side, facing: d.p ? 1 : -1 });
     }
   }
 
   function shatterFx(x, y, cell) {
     if (B.headless || !SHARDS[cell.id]) return;
+    const last = feel?.lastContact;
+    if (last?.broken && last.x === x && last.y === y && effectsOn()) return;
     const mat = SA.MATS[cell.mt || 1], cols = [P.iron[3], P.iron[4], cell.mt > 1 ? mat.chip : P.iron[2]];
     for (let i = 0; i < SHARDS[cell.id]; i++) vpart('shard', x + vr(-10, 10), y + vr(-10, 10), vr(-170, 170), vr(-280, -80), vr(1.1, 1.8), cols[i % 3]);
     vpart('ping', x, y, 0, 0, 0.18);
@@ -332,14 +386,59 @@ SA.BattleView.create = function createBattleView(api) {
     if (!B || B.headless) return;
     if (type === 'impact' && data.p && data.big && feel?.report) feel.report.landed = true;
     // 新的重炮烟火已覆盖整次喷发，不再叠一层同一炮口的方块火星和白汽。保留落地的扬尘。
-    if (type === 'part' && feel?.report?.at === B.t && Math.abs(data.x - feel.report.x) < 16 &&
+    const mouth = B.trial?.steelImpact ? feel?.mouth : feel?.report;
+    if (type === 'part' && mouth?.at === B.t && Math.abs(data.x - mouth.x) < 16 &&
+        (!B.trial.steelImpact || Math.abs(data.y - mouth.y) < 14) &&
         (data.type === 'steam' || data.type === 'flash' || data.type === 'smoke')) return;
     if (B.trial?.heavyImpact && gatherBreach(type, data)) return;
     presentEvent(type, data);
   }
 
+  // 正碰会按接触行交替结算两侧的直伤和反作用力。分车累加实扣，保留撞断件的位置，
+  // 直到同一拍的 ram 到达；不从总伤害反推重量，也不把同时飞来的炮弹算进来。
+  function contactHit(d) {
+    const row = feel.contact[d.p ? 0 : 1];
+    if (!row) feel.contact[d.p ? 0 : 1] = { ...d };
+    else {
+      row.damage += d.damage;
+      row.y = Math.min(row.y, d.y);
+      row.broken ||= d.broken;
+    }
+    feel.lastContact = d;
+  }
+
+  // 只合并同一轮接触的实扣。若本帧没有跟随车体碰撞通知，仍在原模块上显示伤害。
+  function showContact(x) {
+    for (const h of feel.contact) {
+      if (!h || h.damage < 0.5) continue;
+      addDmg({ ...h, str: String(Math.round(h.damage)), targetP: h.p, col: P.white,
+        x: x == null ? h.x : x + (h.p ? -1 : 1) * 39, y: h.y - 36 });
+    }
+    feel.contact.length = 0;
+    feel.lastContact = null;
+  }
+
+  // 约化质量反映两车同时受力。参考点是两辆六吨车以 60 像素/秒接触，
+  // 速度和车重提高时逐渐接近上限，镜头、车身和声音共用这一份实际强度。
+  function collisionCue(d) {
+    const mu = d.ma * d.mb / (d.ma + d.mb);
+    const energy = mu / 3 * (d.speed / 60) ** 2;
+    const broken = feel.contact.some(h => h.broken);
+    const force = d.soft ? 0 : 1 - Math.exp(-0.59 * energy ** 0.75 - (broken ? 0.24 : 0));
+    showContact(d.x);
+    return { ...d, force, low: d.y >= groundAt(d.x) - C * 2, broken };
+  }
+
   // 立即反馈与逐层释放共用同一出口，延后的通知不能再次进入收集阶段。
   function presentEvent(type, data) {
+    if (B.trial?.steelImpact) {
+      if (type === 'hit' && (data.source === 'melee' || data.source === 'recoil') && data.sourceId !== 'biped') contactHit(data);
+      if (type === 'ram' && !data.punch) data = collisionCue(data);
+      if (type === 'text' && !data.strike && DMG_RE.test(data.str)) {
+        const last = feel.lastContact;
+        if (last && data.targetP === last.p && data.r === last.r && data.c === last.c) return;
+      }
+    }
     if (BA) BA.event(type, data);   // 只放声音，不拦截
     if (type === 'fire' || type === 'hit' || type === 'break' || type === 'impact' || type === 'ram' || type === 'final') battleFx(type, data);
     if (RV && RV.event(type, data)) return;
@@ -353,6 +452,12 @@ SA.BattleView.create = function createBattleView(api) {
       B.parts.push({ ...data, max: data.life });
     }
     else if (type === 'text') { if (DMG_RE.test(data.str)) addDmg(data); else if (!quietText(data.str)) B.texts.push({ ...data, life: data.life == null ? 0.9 : data.life }); }
+    else if (type === 'particles' && data.boom && B.trial?.steelImpact && effectsOn()) {
+      // 仍用战斗送来的真实爆点和碎块速度，把散落的方块火焰换成一个持续翻卷的断口。
+      const { x, y, n } = data.boom, blast = n >= 24;
+      vpart('rupture', x, y, 0, blast ? -57 : -34, blast ? 1.07 : 0.68, blast ? 1.76 : 0.86);
+      for (const p of data.items) if (p.type === 'debris') vpart('shard', x, y, p.vx, p.vy, p.life, p.col);
+    }
     else if (type === 'particles') for (const p of data.items || []) B.parts.push({ ...p, max: p.life });
     else if (type === 'texts') for (const t of data.items || []) { if (DMG_RE.test(t.str)) addDmg(t); else B.texts.push({ ...t, life: t.life == null ? 0.9 : t.life }); }
     else if (type === 'ricochet') ricochetFx(data.x, data.y, data.back);
@@ -772,7 +877,14 @@ SA.BattleView.create = function createBattleView(api) {
       const j = i * 4, f = hot.data, s = ash.data, grey = 135 + 88 * n - 0.94 * y;
       f[j] = 255; f[j + 1] = 115 + 165 * flame; f[j + 2] = 14 + 223 * flame;
       f[j + 3] = Math.min(255, (flame + 0.23) * 420) * clamp((x + 24) / 22, 0, 1);
-      s[j] = grey + 9; s[j + 1] = grey + 4; s[j + 2] = grey - 4;
+      // 留住火芯的白热亮度，把外焰收成断续的橘红薄边，烟气背光面压暗。
+      if (B.trial.steelImpact) {
+        const heat = flame + 0.23 * noise(x / 11, y / 2.7);
+        f[j + 1] = 84 + 193 * heat; f[j + 2] = -24 + 249 * heat;
+        f[j + 3] *= clamp(heat * 3 + 0.65, 0, 1);
+      }
+      const shade = B.trial.steelImpact ? grey * 0.83 - 24 + 27 * n : grey;
+      s[j] = shade + 9; s[j + 1] = shade + 4; s[j + 2] = shade - 4;
       s[j + 3] = 177 * (Math.max(1 - ((x - 40) / 58) ** 2 - (y / 34) ** 2, side) + n * 0.82);
     }
     fire.putImageData(hot, 0, 0); smoke.putImageData(ash, 0, 0);
@@ -786,6 +898,112 @@ SA.BattleView.create = function createBattleView(api) {
     streak.addColorStop(0, '#fff0ce00'); streak.addColorStop(0.65, '#ffce7b99'); streak.addColorStop(1, '#fff8dc');
     tail.fillStyle = streak; tail.fillRect(0, 0, w, 1);
     return { fire: fire.canvas, smoke: smoke.canvas, glow: glow.canvas, tail: tail.canvas };
+  }
+
+  // 炮口喷流由白热窄芯、两侧排气、向前卷起的烟尘组成。起始位置固定在出膛点，
+  // 火芯先灭、火舌沿炮口轴线撕开，浓烟比弹丸慢。重炮仍从原来的锁帧结束点开始散开。
+  function drawPlume(shot, t) {
+    const { smoke, fire, glow, tail } = feel.gas, scale = shot.scale;
+    const k = Math.max(0, 1 - t / (0.035 + 0.062 * scale));
+    const u = 1 - Math.exp(-7 * t), fade = Math.max(0, 1 - t / (0.16 + 0.6 * scale));
+    g.save();
+    g.translate(Math.round(shot.x), Math.round(shot.y));
+    g.rotate(shot.angle);
+    g.scale(scale, scale);
+    // 火光从后坐后的炮口接上，在制退器两侧喷开。贴图先合到世界像素层再随镜头放大。
+    g.translate(-12, 0);
+    for (let i = -1; i <= 1; i++) {
+      g.save();
+      g.translate(i ? -5 - 8 * u : 30 + 74 * u, i * (9 + u * 48) - t * 58);
+      g.rotate(i * (1.86 + t * 0.7));
+      g.globalAlpha = (i ? 0.55 : 0.81) * fade;
+      g.drawImage(smoke, -36 - u * 52, -38 - u * 38, 113 + u * 135, 76 + u * 76);
+      if (k > 0) {
+        g.globalAlpha = k * (i ? 0.73 : 0.98);
+        g.drawImage(fire, i ? -10 : -54, i ? -19 : -48, i ? 45 + 4 * i : 174, i ? 38 : 96);
+      }
+      g.restore();
+    }
+    if (k > 0) {
+      hotLight(39, 0, 185, k * 0.79);
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.75 * k;
+      g.drawImage(glow, -35 + 116 * t, -24, 158, 48);
+      for (let i = 0; i < 15; i++) {
+        const a = i * 7.13 + shot.seed;
+        const x = 77 + Math.sin(a * 3) * 59 + 515 * t;
+        g.globalAlpha = k * (0.61 + 0.35 * Math.cos(a));
+        g.drawImage(tail, x, Math.sin(a) * (9 + x * 0.19), 7 + 4 * (i % 6), i % 4 ? 1 : 2);
+      }
+    }
+    g.restore();
+    // 近地重炮从炮口下方掀起一条低矮尘浪，跟着后坐释放，先于高处的烟气落地。
+    if (scale >= 1 && shot.y > groundAt(shot.x) - 120) {
+      g.globalAlpha = fade * 0.65;
+      g.drawImage(smoke, shot.x - 58 + 95 * u, groundAt(shot.x) - 20 - 36 * u, 118 + 155 * u, 27 + 49 * u);
+      g.globalAlpha = 1;
+    }
+  }
+
+  // 曳光只画在弹丸已经走过的距离内。暗色钢头前行，灼热弹底和短曝光拖迹留在后方。
+  function drawRound(sh) {
+    const heavy = sh.weaponCell.id === 'cannon_heavy', big = sh.big;
+    const distance = Math.hypot(sh.x - sh.originX, sh.y - sh.originY);
+    const size = heavy ? 1.25 : big ? 0.84 : 0.45;
+    const span = Math.min(distance / size, 34 + 54 * Math.exp(-distance / 380));
+    g.save(); g.translate(Math.round(sh.x), Math.round(sh.y)); g.rotate(Math.atan2(sh.vy, sh.vx));
+    g.scale(size, size);
+    g.globalAlpha = 0.77;
+    g.drawImage(feel.gas.glow, -span - 6, -5, span + 10, 10);
+    g.drawImage(feel.gas.tail, -span, -1, span, 2);
+    hotLight(-6, 0, big ? 15 : 10, 0.5);
+    g.fillStyle = '#271e1c'; g.fillRect(-8, -3, 10, 6); g.fillRect(2, -2, 3, 4); g.fillRect(5, -1, 2, 2);
+    g.fillStyle = '#d5944d'; g.fillRect(-7, -2, 9, 4);
+    g.fillStyle = '#fff3c7'; g.fillRect(-9, -2, 9, 1); g.fillRect(-10, -2, 3, 4);
+    g.restore();
+  }
+
+  // 弯折的火星逐渐冷却。按实际速度反推上一个曝光位置，速度降低时光丝自然缩短。
+  function drawSteelParticle(p, k) {
+    const age = p.max - p.life, x = Math.round(p.x), y = Math.round(p.y);
+    const { smoke, fire } = feel.gas;
+    if (p.type === 'plume') {
+      drawPlume(p.col, age);
+    } else if (p.type === 'contact') {
+      hotLight(x, y, (22 + 58 * p.col) * Math.sqrt(k), k * 0.74);
+      g.globalAlpha = k;
+      g.drawImage(fire, x - 14 * k, y - 8 * k, 27 * k, 16 * k);
+    } else if (p.type === 'grit') {
+      const s = (1.3 - k) * p.col;
+      g.globalAlpha = k * 0.66;
+      g.drawImage(smoke, x - 63 * s, y - 36 * s, 126 * s, 44 * s);
+    } else if (p.type === 'spark' || p.type === 'glance') {
+      const hot = p.spin || p.type === 'glance';
+      const exposure = Math.min(age + 0.009, hot ? 0.043 : 0.021) * (0.42 + 0.58 * k);
+      const dx = p.vx * exposure, dy = p.vy * exposure;
+      g.globalAlpha = Math.min(1, k * 3) * (hot ? 1 : 0.76);
+      g.strokeStyle = k > 0.65 ? '#ffd882' : k > 0.35 ? '#ed852a' : '#b44518';
+      g.lineWidth = hot ? 1.45 : 1;
+      g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x, y); g.stroke();
+      g.fillStyle = k > 0.58 ? '#fff9da' : '#ffad43';
+      g.fillRect(x - 1, y - 1, hot ? 2 : 1, hot ? 2 : 1);
+    } else if (p.type === 'rupture') {
+      // 只给规则确认为爆炸的部件更大的火团。普通断口喷出一小股热气，随后露出缺掉的零件。
+      const s = p.col * (1.35 - k), heat = Math.max(0, 1 - age / (0.12 + 0.11 * p.col));
+      g.globalAlpha = k * 0.85;
+      g.drawImage(smoke, x - 47 * s, y - 56 * s, 94 * s, 82 * s);
+      if (heat > 0) {
+        hotLight(x, y, 63 * p.col, heat * (p.col > 1 ? 0.86 : 0.52));
+        for (let i = -1; i <= 1; i++) {
+          g.save(); g.translate(x, y); g.rotate(-1.57 + i * 0.91 + p.spin * 0.025);
+          g.globalAlpha = heat;
+          g.drawImage(fire, -16 * s, -26 * s, 80 * s, 52 * s);
+          g.restore();
+        }
+      }
+    } else return false;
+    g.globalAlpha = 1;
+    return true;
   }
 
   // 强光随顿帧放开而熄灭，烟比火焰慢，地面的灰尘被向前推开。
@@ -939,10 +1157,14 @@ SA.BattleView.create = function createBattleView(api) {
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);
     steamJets(t);
-    const report = feel.report;
+    const report = feel.report, steel = B.trial?.steelImpact && effectsOn();
     for (const sh of B.shots) {
       if (sh.weapon && sh.weapon.proj === 'steam') continue;   // 蒸汽喷射器不画「子弹」，由 steamJets 画成一道连续的蒸汽锥
       if (isHarpoon(sh)) continue;                             // 鱼叉弹由 harpoons 画成抓钩 + 铁链
+      if (steel) {
+        if (!report || sh.from !== B.p || sh.weaponCell.id !== 'cannon_heavy' || t - report.at >= report.hold) drawRound(sh);
+        continue;
+      }
       if (report && sh.from === B.p && sh.weaponCell.id === 'cannon_heavy' && effectsOn()) {
         if (t - report.at >= report.hold) drawHeavyShot(sh, t - report.at);
         continue;
@@ -960,6 +1182,9 @@ SA.BattleView.create = function createBattleView(api) {
     }
     for (const p of B.parts) {
       const k = p.life / p.max;
+      if (steel && drawSteelParticle(p, k)) continue;
+      // 中途关闭特效时，正在消散的试驾专用烟火不应落入通用方块绘制。
+      if (!steel && (p.type === 'plume' || p.type === 'contact' || p.type === 'grit' || p.type === 'rupture')) continue;
       if (p.type === 'muzzle') {
         // 火芯贴住后缩的炮口。两侧先散，中心沿发射方向收成尖锋，外缘用错开的像素阶梯。
         const n = Math.round(p.col.length * Math.sqrt(k)), r = Math.max(2, Math.round(n * 0.25));
@@ -1017,7 +1242,7 @@ SA.BattleView.create = function createBattleView(api) {
         if (p.col?.tile) {
           const { tile, side } = p.col, a = (p.max - p.life) * p.spin;
           g.save(); g.translate(Math.round(p.x), Math.round(p.y - (down ? 2 : 0)));
-          g.rotate(down ? 0 : a * side); g.scale(-1, down ? 0.22 : Math.cos(a * 0.44));
+          g.rotate(down ? 0 : a * side); g.scale(p.col.facing, down ? 0.22 : Math.cos(a * 0.44));
           g.globalAlpha = Math.min(1, k * 3);
           g.drawImage(tile, -tile.width / 2, -tile.height * (0.5 + side * 0.25));
           g.restore();
@@ -1043,7 +1268,10 @@ SA.BattleView.create = function createBattleView(api) {
       g.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
       g.globalAlpha = 1;
     }
-    if (report && effectsOn() && t - report.at < 0.7) drawReport(report, t - report.at);
+    if (report && effectsOn() && t - report.at < 0.7) {
+      if (steel) drawPlume(report, Math.max(0, t - report.at - report.hold));
+      else drawReport(report, t - report.at);
+    }
     if (feel.breach && effectsOn()) drawBreach(feel.breach, impactTime(t));
     for (const tx of B.texts) if (PIXEL_TEXT.test(tx.str)) SA.SPR.text(g, tx.str, tx.x, Math.round(tx.y), tx.col);
     if (RV) RV.drawFx(g);
@@ -1062,6 +1290,16 @@ SA.BattleView.create = function createBattleView(api) {
 
   // 看台、地面、车与碎片共用一次位移。随振幅略微放大，边缘始终铺满；准星与仪表在合成后绘制。
   function shakeFrame(frame, pulse, elapsed) {
+    if (pulse.crash) {
+      // 撞上时一下吃满，随后车架纵向回弹、上下颤动各自衰减。每帧重绘，准星与操作不跟着摆动。
+      const e = (1 - elapsed / pulse.settle) ** 3;
+      const size = pulse.push * DPX * e, pad = size * 1.13, py = pad * frame.height / frame.width;
+      const dx = pulse.crash * size * Math.cos(44 * elapsed);
+      const dy = -size * (0.32 * Math.cos(62 * elapsed) + 0.11 * Math.sin(104 * elapsed));
+      dg.imageSmoothingEnabled = true;
+      dg.drawImage(frame, dx - pad, dy - py, frame.width + 2 * pad, frame.height + 2 * py);
+      return;
+    }
     if (pulse.ramp) {
       // 单次挤压与回弹，平滑缩回原构图。全程绘制当帧世界，亚像素偏移避免尾段逐格跳动。
       const u = Math.min(1, elapsed / pulse.ramp);
@@ -1394,6 +1632,7 @@ SA.BattleView.create = function createBattleView(api) {
     return { cx, cy, w: cv.width * u, h: cv.height * u, cv, u };
   }
   function tickDmg(dt) {
+    if (feel.lastContact) showContact();
     if (B.dmgShots?.length) {
       for (const shot of B.dmgShots) {
         const value = Math.round(shot.damage);
@@ -1485,7 +1724,13 @@ SA.BattleView.create = function createBattleView(api) {
     x.clearRect(0, 0, hlC.width, hlC.height);
     x.drawImage(cvs, lx - 4, ly - 4, w + 8, h + 8, 0, 0, w + 8, h + 8);
     x.globalCompositeOperation = 'source-atop';
-    x.fillStyle = hit ? hit.armor === 'through' ? '#a1ebff' : '#ffdda3' : '#ffffff'; x.fillRect(0, 0, w + 8, h + 8);
+    if (hit && B.trial?.steelImpact) {
+      // 车体画布的前缘始终在右侧，敌车随整车镜像。只照亮迎弹面，保留后方的铆钉和板缝。
+      const r = Math.min(w, h) * 0.91;
+      x.drawImage(feel.gas.glow, 4 + w * 0.83 - r, 4 + h / 2 - r, 2 * r, 2 * r);
+    } else {
+      x.fillStyle = hit ? hit.armor === 'through' ? '#a1ebff' : '#ffdda3' : '#ffffff'; x.fillRect(0, 0, w + 8, h + 8);
+    }
     if (hit) {
       // 受击蒙版裁在真实像素内，不给相邻模块一起套上瞄准框。
       g.globalAlpha = Math.min(0.88, 0.27 + hit.damage / 55) * clamp((hit.until - B.t - feel.tail) / 0.13, 0, 1);
@@ -1601,6 +1846,14 @@ SA.BattleView.create = function createBattleView(api) {
     g.rotate(tiltOf(s));                            // 跟着坡度倾斜（整车绕车底中点转）
     if (!isP(s)) g.scale(-1, 1);
     // （撞击件往底盘残骸里挤时以前整车高频抖动；挤残骸已不扣血，2026-10-10 用户要求取消）
+    // 车头受力后沿各自悬挂回摆，质量小的一侧行程大。只偏转画面，弹道和接触位置不动。
+    const pulse = feel.jolt;
+    if (pulse?.crash && effectsOn()) {
+      const t = B.t + feel.tail - pulse.at, other = isP(s) ? B.e : B.p;
+      const recoil = pulse.push * other.mass / (s.mass + other.mass) * Math.sin(31 * t) * (1 - t / pulse.settle) ** 2;
+      g.translate(-0.26 * recoil, 0);
+      g.rotate(-0.004 * recoil);
+    }
     g.translate(w, 0);
     g.rotate(clamp(w * 0.012, -0.06, 0.06));        // 往后坐时车头微微抬起
     blit(isP(s) ? 'p' : 'e', cvs, -lp, -py, n);
@@ -2415,6 +2668,7 @@ SA.BattleView.create = function createBattleView(api) {
       p.life -= dt;
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.type === 'glance') p.vy += 300 * dt;
+      if (p.type === 'grit') p.vx *= Math.exp(-3.4 * dt);
       if (p.type === 'shard' && !B.trial?.originalView) {
         // 细片比整件更轻，首次触地后短弹两下再停稳。尚未落地时不在空中淡没。
         if (!p.down) {
@@ -2946,10 +3200,10 @@ SA.BattleView.create = function createBattleView(api) {
     api.startState(opts);
     B = api.getState();
     hud = { hadTank: B.p.waterMax > 0 };
-    feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, tail: 0, flashes: [], wrecks: [],
+    feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, tail: 0, flashes: [], wrecks: [], contact: [],
       reduced: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
     // 开场时备好小纹理和峰值画布，出膛首帧不逐像素计算噪声。
-    if (B.trial?.heavyImpact) {
+    if (B.trial?.heavyImpact || B.trial?.steelImpact) {
       feel.gas = reportGas();
       feel.peak = document.createElement('canvas');
     }

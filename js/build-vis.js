@@ -103,3 +103,4 @@ SA.BUILD_VIS += '+trial-heavy-flow-v5'; // 第二场同发命中只压一次，�
 SA.BUILD_VIS += '+trial-field-audio-v6'; // 两场试驾常速的九成，分档开火与钢板受击，减弱装填啸声。
 SA.BUILD_VIS += '+trial-yard-audio-v7'; // 两场试驾的车体撞击、立体场地反射和随车速变化的履带实录。
 SA.BUILD_VIS += '+trial-open-stands-v8'; // 两场试驾的露天看台、观众反应、短反射与钢板撞击。
+SA.BUILD_VIS += '+trial-steel-impact-v9'; // 两场试驾的车体冲撞、钢板撕裂与分档弹火。

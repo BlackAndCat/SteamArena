@@ -90,6 +90,16 @@ SA.Audio = (() => {
     'trial.stand.hit.heavy': { n: 2, vol: 1.46, pitch: 0.022, limit: 2, bus: 'sfx' },
     'trial.stand.split': { n: 2, vol: 0.89, pitch: 0.042, limit: 3, bus: 'sfx' },
     'trial.stand.glance': { n: 2, vol: 0.57, pitch: 0.06, limit: 4 },
+    // 新试驾用整车受力录音。穿甲与断裂直接送到音效总线，避免被重击自己的低通包络盖住。
+    'trial.steel.hit.mg': { n: 4, vol: 0.76, pitch: 0.04, limit: 5 },
+    'trial.steel.hit.light': { n: 2, vol: 1.11, pitch: 0.035, limit: 3, bus: 'sfx' },
+    'trial.steel.hit.medium': { n: 2, vol: 1.35, pitch: 0.03, limit: 3, bus: 'sfx' },
+    'trial.steel.hit.heavy': { n: 2, vol: 1.6, pitch: 0.02, limit: 2, bus: 'sfx' },
+    'trial.steel.split': { n: 2, vol: 0.92, pitch: 0.04, limit: 3, bus: 'sfx' },
+    'trial.steel.glance': { n: 2, vol: 0.58, pitch: 0.06, limit: 4 },
+    'trial.steel.tear': { n: 2, vol: 1.03, pitch: 0.036, limit: 2, bus: 'sfx' },
+    'trial.steel.bump': { n: 2, vol: 0.9, pitch: 0.025, limit: 2 },
+    'trial.steel.ram': { n: 2, vol: 1.58, pitch: 0.024, limit: 2, bus: 'sfx' },
     'ui.click': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.switch': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.confirm': { n: 1, vol: 0.55, pitch: 0, limit: 1, bus: 'ui' },
@@ -242,7 +252,7 @@ SA.Audio = (() => {
     const now = c ? c.currentTime : performance.now() / 1000;
     // 同侧多门齐射仍合成一声。试驾双方同时开火时保留左右两处起音，避免远车吞掉本车的近声。
     const r = recent.get(name);
-    if (r && now - r.t < 0.03 && !(/^trial\.(field|yard|stand)\./.test(name) && Math.abs(r.x - o.x) > 0.2)) {
+    if (r && now - r.t < 0.03 && !(/^trial\.(field|yard|stand|steel)\./.test(name) && Math.abs(r.x - o.x) > 0.2)) {
       if (r.g) r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max);
       return null;
     }
@@ -299,7 +309,10 @@ SA.Audio = (() => {
     // 只收本次命中所指的炮声尾部。按声音实例查找，不能把敌方同时发出的同档炮声一起压下去。
     if (o.tailOf) {
       const shot = voices.get(o.tailOf);
-      if (shot && now - shot.started > 0.12) shot.g.gain.setTargetAtTime(shot.g.gain.value * 0.48, now, 0.025);
+      if (shot && now - shot.started > 0.12) {
+        const steel = name.startsWith('trial.steel.');
+        shot.g.gain.setTargetAtTime(shot.g.gain.value * (steel ? 0.27 : 0.48), now, steel ? 0.014 : 0.025);
+      }
     }
     if (o.x != null && c.createStereoPanner) { const pan = c.createStereoPanner(); pan.pan.value = Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)); node.connect(pan); node = pan; }
     const cue = name.startsWith('mechanism.') || name === 'steam.hiss';
