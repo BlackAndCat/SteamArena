@@ -111,3 +111,16 @@
 `trial-field-*.wav` 沿用第五批表中的开放实录，另取 Richard27 的 [Debris Falling on Tank 1](https://freesound.org/people/Richard27/sounds/530209/)（[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）中碎物连续砸在钢板上的不同起音，用于分档撞甲、贯穿和落件。原始预览文件放在 `sources/530209.mp3`。没有使用商业游戏音轨。
 
 按第五批的命令运行 `tools/heavy-foley.py`，第六批另输出 27 条 32 kHz 单声道 16 位 PCM。开火 8 条用现场爆响、近声和自然反射，重炮沿用第五批开火声。车体接触 10 条和撕裂、擦过、贯穿、落件各 2 条取自碎物、薄钢板、车体挤压、围栏和场地回声。装填底声 1 条只用工程机械、列车、钢轨与锅炉录音。逐层编号、切点与混音参数见脚本。
+
+### 第七批 · 两场试驾车体受击、履带和场地响应（2026-12-17）
+
+车体主撞击、金属反弹和履带取自下列 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 录音。第五批表中的车体碰撞、形变、低频余振、场地爆响和轨道滚动用于叠层。没有使用商业游戏音轨。
+
+| 作者及来源 | 复现用的本地文件 | 用途 |
+|---|---|---|
+| harrisonlace · [Metal Impact Medium Bang Resonate x17](https://freesound.org/people/harrisonlace/sounds/798843/) | [高音质预览](https://cdn.freesound.org/previews/798/798843_9839964-hq.mp3) 存为 `sources/798843.mp3` | 车身不同落点的撞击与空腔共鸣 |
+| Nox_Sound · [Foley Impact Metal Long Mono](https://freesound.org/people/Nox_Sound/sounds/569555/) | [高音质预览](https://cdn.freesound.org/previews/569/569555_9250976-hq.mp3) 存为 `sources/569555.mp3` | 短撞击与大块金属的连续回弹 |
+| greatmganga · [t26_moving_01.wav](https://freesound.org/people/greatmganga/sounds/329800/) | `sources/329800.mp3` | 实车行驶的低频滚动 |
+| cognito perceptu · [tracked vehicle.wav](https://freesound.org/people/cognito%20perceptu/sounds/121531/) | `close/121531.mp3` | 链节滚过轮组的机械声 |
+
+按第五批命令重制，另输出 `trial-yard-*.wav` 共 18 条 32 kHz 16 位 PCM。四档车体受击共 10 条，穿透、擦过、撕裂各 2 条，履带循环 1 条。另 1 条双声道的 `trial-yard-space-0.wav` 是脚本计算的场地脉冲响应，用于卷积，未采样外部混响或游戏原声。

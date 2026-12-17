@@ -1,4 +1,4 @@
-"""从开放录音制作两场试驾的 14 条重炮和 27 条分档混音。只在制作时用 NumPy 和 SoundFile。
+"""制作两场试驾的重炮、分档撞击、履带混音和立体声场地响应。只在制作时用 NumPy 和 SoundFile。
 用法：python tools/heavy-foley.py <录音目录>，目录结构与取用来源见 audio/LICENSES.md。
 """
 import io
@@ -24,7 +24,7 @@ def raw(k, start, end):
     if k == 'explosion':
         with zipfile.ZipFile(public / '100-CC0-SFX_0.zip') as z:
             file = io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith('explosion.ogg'))))
-    elif k in (453351, 530209, 553240, 637500, 659601, 849062):
+    elif k in (329800, 453351, 530209, 553240, 569555, 637500, 659601, 798843, 849062):
         file = root / 'sources' / f'{k}.mp3'
     elif k in (675606, 675611, 453435, 571421):
         file = next(public.glob(f'{k}_*.mp3'))
@@ -217,3 +217,80 @@ render('trial-field-drive-0',
     layer(453435, 17.054, 21.072, .89, -6, 65, 1350, attack=.02, fade=.032),
     layer(849062, .115, 3.362, .72, -8, 242, 3450, attack=.023, fade=.042),
     layer(659601, 8.811, 12.604, .84, -8, 155, 2630, attack=.023, fade=.03), drive=1.28, loop=True)
+
+# 第七批：现场敲击空车身的不同落点提供起音和空腔共鸣。金属回弹只取第一下或前几次反弹，
+# 连发越快，保留的余振越短。各档都避开薄钢片的高音长鸣，让车体的低中频留在开火声之后。
+for i, (body, plate) in enumerate([(1.437, .006), (4.913, 3.153), (6.645, 8.595), (2.839, 11.057)]):
+    render(f'trial-yard-hit-mg-{i}',
+        layer(798843, body, body + .41, [1.27, 1.15, 1.31, 1.22][i], -1, 96, 4400, fade=.228),
+        layer(569555, plate, plate + .129, 1.07, -4, 231, 4700, .002, fade=.085),
+        layer(675469, .205, .405, 1.07, -7, 193, 2960, .005, fade=.132), drive=1.27)
+
+for i in range(2):
+    body = [17.698, 24.728][i]
+    short = [35.907, 38.181][i]
+    long = [23.507, 26.729][i]
+    fold = [.481, .672][i]
+    render(f'trial-yard-hit-light-{i}',
+        layer(798843, body, body + .607, 1.09, -1, 79, 4810, fade=.32),
+        layer(569555, short, short + .42, 1.18, -3, 171, 4230, .002, fade=.284),
+        layer(675469, fold, fold + .338, 1.08, -8, 233, 3180, .025, fade=.246), drive=1.31)
+    render(f'trial-yard-hit-medium-{i}',
+        layer(569555, short, short + .93, .92, -1, 85, 4930, fade=.606),
+        layer(798843, body, body + .79, .88, -2, 65, 3620, .003, fade=.39),
+        layer(675469, fold, fold + .475, .92, -6, 169, 3610, .018, fade=.42),
+        layer(675605, .53, 1.53, 1.07, -10, 57, 870, .063, .057, .75), drive=1.34)
+    body = [23.384, 20.198][i]
+    render(f'trial-yard-hit-heavy-{i}',
+        layer(569555, long, long + 1.62, .865, -1, 72, 4980, fade=1.28),
+        layer(798843, body, body + .85, .787, -2, 58, 3800, .002, fade=.662),
+        layer(675469, fold, fold + .59, .78, -5, 134, 3380, .017, fade=.58),
+        layer(583308, 42.795, 43.34, .89, -6, 43, 204, .009, .014, .49),
+        layer(675605, .284, 1.87, .92, -7, 49, 1340, .043, .033, 1.18), drive=1.47)
+    # 同发后件保留每次接触的硬边，并压短低频的余震。擦过和断裂另用挤压、滑动的金属实录。
+    render(f'trial-yard-split-{i}',
+        layer(798843, body, body + .379, 1.13, -1, 110, 3780, fade=.223),
+        layer(569555, short, short + .211, 1.22, -4, 224, 4350, .003, fade=.134),
+        layer(675475, 8.97, 9.29, .72, -6, 193, 3410, .016, fade=.32), drive=1.27)
+    render(f'trial-yard-glance-{i}',
+        layer(798843, body, body + .375, 1.32, -1, 141, 3120, fade=.194),
+        layer(675475, [1.37, 3.385][i], [1.82, 3.91][i], .91, -5, 273, 3610, .014, fade=.39),
+        layer(675469, 2.73, 3.12, 1.11, -11, 194, 2450, .037, .01, .304), drive=1.21)
+    render(f'trial-yard-tear-{i}',
+        layer(675469, fold, fold + .596, .76, -1, 108, 3540, fade=.519),
+        layer(675475, 6.857, 7.557, .72, -4, 171, 3710, .049, .016, .653),
+        layer(569555, long + .092, long + .891, 1.01, -6, 130, 2640, .079, .025, .638), drive=1.24)
+
+# 实车滚轮和链节来自两次独立的行驶录音，截取运转平稳的部分。用同一圈长交叠接缝。
+render('trial-yard-tread-0',
+    layer(329800, 2.13, 7.33, .93, -1, 65, 790, attack=.001, fade=.008),
+    layer(121531, 1.17, 6.37, .93, -2, 355, 4260, attack=.001, fade=.008),
+    layer(849062, .132, 3.375, .58, -7, 240, 2670, attack=.001, fade=.008), drive=1.4, loop=True)
+
+
+# 只生成场地响应，不生成撞击声。看台的几次独立反射左右错开，越远越暗，随后过渡到密集尾响。
+# 两侧使用不同的散射序列。能量按原采样率标定，播放端关闭卷积器的自动增益。
+def yard_response(side):
+    rng = np.random.default_rng(758 + side)
+    n = round(F * 2.65)
+    t = np.arange(n) / F
+    f = np.fft.rfftfreq(n, 1 / F)
+    def band(x, top):
+        gain = 1 / np.sqrt((1 + (94 / np.maximum(1, f)) ** 4) * (1 + (f / top) ** 6))
+        return np.fft.irfft(np.fft.rfft(x) * gain, n)
+    early = np.zeros(n)
+    for l, r, gain, top in [(.048, .072, .41, 5200), (.113, .094, .34, 4200),
+                             (.176, .21, .27, 3480), (.319, .276, .21, 2550), (.493, .568, .14, 1610)]:
+        x = np.zeros(n)
+        x[round(F * (r if side else l))] = gain
+        early += band(x, top)
+    tail = np.zeros(n)
+    for start, decay, top, level in [(.067, .235, 3960, .52), (.163, .51, 1590, .67)]:
+        u = np.maximum(0, t - start)
+        envelope = (1 - np.exp(-u / .058)) * np.exp(-u / decay)
+        x = rng.standard_normal(n) * envelope
+        tail += band(x * level / np.linalg.norm(x), top)
+    return (early + tail) * np.clip((2.65 - t) / .17, 0, 1) * np.clip((t - .035) / .01, 0, 1)
+
+
+sf.write(dest / 'trial-yard-space-0.wav', np.column_stack([yard_response(0), yard_response(1)]), F, subtype='PCM_16')

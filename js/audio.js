@@ -1,5 +1,5 @@
 // 音效引擎（docs/feel-audio-plan.md §3；2026-10-06 用户定：只做音效、音乐继续搁置、用 CC0 录音素材）。
-// 声音文件在 audio/（22.05 或 32 kHz 单声道 16 位 WAV），来源和授权见 audio/LICENSES.md。
+// 声音文件在 audio/（22.05 或 32 kHz 16 位 WAV，场地响应为双声道），来源和授权见 audio/LICENSES.md。
 // 机械动作和撞击由 tools/arena-foley.py、tools/heavy-foley.py 离线剪辑和混合。
 // 用法：SA.Audio.play('crush.wood', { x: 0～1 屏幕横向位置, vol, pitch })；第一次点击 / 按键之后才会出声（浏览器规定）。
 // 音量设置存在单独的 localStorage 键 sa-audio，不碰存档。
@@ -70,6 +70,16 @@ SA.Audio = (() => {
     'trial.field.glance': { n: 2, vol: 0.46, pitch: 0.085, limit: 4 },
     'trial.field.debris': { n: 2, vol: 0.41, pitch: 0.07, limit: 3 },
     'trial.field.drive': { n: 1, vol: 0.30, pitch: 0, limit: 1, bus: 'sfx' },
+    // 场地脉冲只交给卷积器，开火与撞甲在同一片看台下留下余声。履带避开被压低的环境底噪。
+    'trial.yard.space': { n: 1, vol: 0 },
+    'trial.yard.tread': { n: 1, vol: 0.39, pitch: 0, limit: 2, bus: 'field' },
+    'trial.yard.hit.mg': { n: 4, vol: 0.52, pitch: 0.042, limit: 5 },
+    'trial.yard.hit.light': { n: 2, vol: 0.79, pitch: 0.034, limit: 3 },
+    'trial.yard.hit.medium': { n: 2, vol: 0.99, pitch: 0.029, limit: 3 },
+    'trial.yard.hit.heavy': { n: 2, vol: 1.14, pitch: 0.022, limit: 2, bus: 'sfx' },
+    'trial.yard.split': { n: 2, vol: 0.71, pitch: 0.042, limit: 3, bus: 'sfx' },
+    'trial.yard.tear': { n: 2, vol: 0.51, pitch: 0.046, limit: 3 },
+    'trial.yard.glance': { n: 2, vol: 0.48, pitch: 0.06, limit: 4 },
     'ui.click': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.switch': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.confirm': { n: 1, vol: 0.55, pitch: 0, limit: 1, bus: 'ui' },
@@ -80,7 +90,7 @@ SA.Audio = (() => {
   const KEY = 'sa-audio';
   const set = { master: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
-  let ctx = null, out = null, buses = null;
+  let ctx = null, out = null, buses = null, yard = null;
   let ambientFilter = null, fieldFilter = null, duckUntil = 0, duckDepth = 0;
   const voices = new Map();
   const buffers = new Map(), loading = new Map(), live = new Map(), lastVar = new Map(), recent = new Map(), loops = new Map();
@@ -194,6 +204,25 @@ SA.Audio = (() => {
     return false;
   }
 
+  // 同场只建一条立体声卷积通路。定位前取一份近声，让左右看台都能收到场边的一击。
+  // 回声独立于短声声部和瞬时压低包络，停火或重击时也能自然散去，仍受音效音量控制。
+  function reflect(source, level) {
+    const impulse = buffers.get('trial.yard.space#0');
+    if (!impulse || !ctx.createConvolver) return;
+    if (!yard) {
+      const room = ctx.createConvolver(), tail = ctx.createGain();
+      room.normalize = false;
+      room.buffer = impulse;
+      // 解码会把 32 kHz 的响应重采样到声卡频率。按样本间隔补偿卷积求和的增益。
+      tail.gain.value = 32000 / ctx.sampleRate;
+      room.connect(tail); tail.connect(buses.sfx);
+      yard = { room, tail };
+    }
+    const send = ctx.createGain();
+    send.gain.value = level;
+    source.connect(send); send.connect(yard.room);
+  }
+
   // o：x（0～1，屏幕上的横向位置 → 左右声道）、vol（0～1 额外音量）、pitch（音高倍率）、v（指定变体）
   function play(name, o = {}) {
     const b = BANK[name];
@@ -203,7 +232,7 @@ SA.Audio = (() => {
     const now = c ? c.currentTime : performance.now() / 1000;
     // 同侧多门齐射仍合成一声。试驾双方同时开火时保留左右两处起音，避免远车吞掉本车的近声。
     const r = recent.get(name);
-    if (r && now - r.t < 0.03 && !(name.startsWith('trial.field.') && Math.abs(r.x - o.x) > 0.2)) {
+    if (r && now - r.t < 0.03 && !((name.startsWith('trial.field.') || name.startsWith('trial.yard.')) && Math.abs(r.x - o.x) > 0.2)) {
       if (r.g) r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max);
       return null;
     }
@@ -256,6 +285,7 @@ SA.Audio = (() => {
     // o.lp：低通（Hz），滤掉刺耳的高频（履带、脚步用）
     if (o.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; f.Q.value = 0.5; node.connect(f); node = f; }
     node.connect(g); node = g;
+    if (o.space && !sample) reflect(g, o.space);
     if (o.x != null && c.createStereoPanner) { const pan = c.createStereoPanner(); pan.pan.value = Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)); node.connect(pan); node = pan; }
     const cue = name.startsWith('mechanism.') || name === 'steam.hiss';
     node.connect(buses[b.bus || (o.ambient ? 'ambient' : cue ? 'sfx' : 'field')]);
@@ -280,7 +310,9 @@ SA.Audio = (() => {
     let node = g; src.connect(lp); lp.connect(g);
     const pan = c.createStereoPanner ? c.createStereoPanner() : null;
     if (pan) { pan.pan.value = o.x != null ? Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)) : 0; g.connect(pan); node = pan; }
-    node.connect(buses[b.bus || 'ambient']); src.start();
+    node.connect(buses[b.bus || 'ambient']);
+    // 每次起步从不同的一节开始，避免两台车或短距离倒车时总听见相同的刮擦顺序。
+    src.start(0, name === 'trial.yard.tread' ? Math.random() * buf.duration : 0);
     loops.set(key, { src, g, pan, lp, base: b.vol });
   }
   // 实时调一条循环：音量、播放速度、左右位置都平滑过渡（不咔哒）
@@ -318,6 +350,8 @@ SA.Audio = (() => {
     stopAll();
     duck(0);
     const now = ctx.currentTime;
+    // 淡出后丢弃这场的响应，恢复时新建空的卷积器，旧尾音不会重新响起来。
+    if (yard) { yard.tail.gain.setTargetAtTime(0, now, 0.012); yard = null; }
     for (const [src, info] of voices) {
       if (BANK[info.name].bus === 'ui') continue;
       info.g.gain.setTargetAtTime(0, now, 0.012);
