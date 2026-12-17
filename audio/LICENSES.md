@@ -124,3 +124,19 @@
 | cognito perceptu · [tracked vehicle.wav](https://freesound.org/people/cognito%20perceptu/sounds/121531/) | `close/121531.mp3` | 链节滚过轮组的机械声 |
 
 按第五批命令重制，另输出 `trial-yard-*.wav` 共 18 条 32 kHz 16 位 PCM。四档车体受击共 10 条，穿透、擦过、撕裂各 2 条，履带循环 1 条。另 1 条双声道的 `trial-yard-space-0.wav` 是脚本计算的场地脉冲响应，用于卷积，未采样外部混响或游戏原声。
+
+### 第八批 · 两场试驾钢板受击和露天看台（2026-12-17）
+
+下列录音均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。另沿用第五批的 675469、675475、583308 和第七批的 798843、569555 叠加车体形变与低频余振。未使用商业游戏音轨。
+
+| 作者及来源 | 复现用的本地文件 | 用途 |
+|---|---|---|
+| dslrguide · [Metal Hit 2](https://freesound.org/people/dslrguide/sounds/321482/) | [高音质预览](https://cdn.freesound.org/previews/321/321482_5485024-hq.mp3) 存为 `sources/321482.mp3` | 手推车金属侧板的短促形变 |
+| kmyers1316 · [Kicking_Dumpster.wav](https://freesound.org/people/kmyers1316/sounds/344592/) | [高音质预览](https://cdn.freesound.org/previews/344/344592_6125852-hq.mp3) 存为 `sources/344592.mp3` | 金属箱壳受力的第一声 |
+| ldezem · [Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time short](https://freesound.org/people/ldezem/sounds/386130/) | [高音质预览](https://cdn.freesound.org/previews/386/386130_1655965-hq.mp3) 存为 `sources/386130.mp3` | 只取钢板短击开头的 56 至 89 毫秒，去掉持续的高音 |
+| breiti · [Metal Sheet Cabinet Hit against 50cmx50cmx200cm hollow Part 1](https://freesound.org/people/breiti/sounds/342976/) | [高音质预览](https://cdn.freesound.org/previews/342/342976_567141-hq.mp3) 存为 `sources/342976.mp3` | 柜体板壳的低中频共振 |
+| eguobyte · [Large_crowd_from_above_stereo.wav](https://freesound.org/people/eguobyte/sounds/360699/) | [高音质预览](https://cdn.freesound.org/previews/360/360699_3471835-hq.mp3) 存为 `sources/360699.mp3` | 高处录制的大厅群声，取听不清个别谈话的片段 |
+| itmightgetloud · [Millerntor Stadium Crowd Reaction General Ambience 01](https://freesound.org/people/itmightgetloud/sounds/829454/) | [高音质预览](https://cdn.freesound.org/previews/829/829454_3625328-hq.mp3) 存为 `sources/829454.mp3` | 球场观众席的环境声 |
+| itmightgetloud · [Millerntor Stadium Crowd Reaction Excited 01](https://freesound.org/people/itmightgetloud/sounds/829453/) | [高音质预览](https://cdn.freesound.org/previews/829/829453_3625328-hq.mp3) 存为 `sources/829453.mp3` | 破坏发生后两组有延迟的看台反应 |
+
+按第五批命令重制，另输出 `trial-stand-*.wav` 共 18 条 16 位 PCM。四档受击共 10 条、贯穿与擦甲各 2 条，均为 32 kHz 单声道。双声道的看台底声 1 条为 22.05 kHz，集体反应 2 条与场地响应 1 条为 32 kHz。`trial-stand-space-0.wav` 由脚本计算，表示看台两侧错时到达的四组反射。

@@ -1,5 +1,5 @@
 // 音效引擎（docs/feel-audio-plan.md §3；2026-10-06 用户定：只做音效、音乐继续搁置、用 CC0 录音素材）。
-// 声音文件在 audio/（22.05 或 32 kHz 16 位 WAV，场地响应为双声道），来源和授权见 audio/LICENSES.md。
+// 声音文件在 audio/（22.05 或 32 kHz 16 位 WAV，看台和场地响应为双声道），来源和授权见 audio/LICENSES.md。
 // 机械动作和撞击由 tools/arena-foley.py、tools/heavy-foley.py 离线剪辑和混合。
 // 用法：SA.Audio.play('crush.wood', { x: 0～1 屏幕横向位置, vol, pitch })；第一次点击 / 按键之后才会出声（浏览器规定）。
 // 音量设置存在单独的 localStorage 键 sa-audio，不碰存档。
@@ -80,6 +80,16 @@ SA.Audio = (() => {
     'trial.yard.split': { n: 2, vol: 0.71, pitch: 0.042, limit: 3, bus: 'sfx' },
     'trial.yard.tear': { n: 2, vol: 0.51, pitch: 0.046, limit: 3 },
     'trial.yard.glance': { n: 2, vol: 0.48, pitch: 0.06, limit: 4 },
+    // 露天看台。观众不走强烈压低的环境总线，车体接触单独保留短而明亮的起音。
+    'trial.stand.space': { n: 1, vol: 0 },
+    'trial.stand.crowd': { n: 1, vol: 0.15, bus: 'sfx' },
+    'trial.stand.cheer': { n: 2, vol: 0.41, pitch: 0.02, limit: 1, bus: 'sfx' },
+    'trial.stand.hit.mg': { n: 4, vol: 0.68, pitch: 0.042, limit: 5 },
+    'trial.stand.hit.light': { n: 2, vol: 0.92, pitch: 0.034, limit: 3, bus: 'sfx' },
+    'trial.stand.hit.medium': { n: 2, vol: 1.3, pitch: 0.029, limit: 3, bus: 'sfx' },
+    'trial.stand.hit.heavy': { n: 2, vol: 1.46, pitch: 0.022, limit: 2, bus: 'sfx' },
+    'trial.stand.split': { n: 2, vol: 0.89, pitch: 0.042, limit: 3, bus: 'sfx' },
+    'trial.stand.glance': { n: 2, vol: 0.57, pitch: 0.06, limit: 4 },
     'ui.click': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.switch': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.confirm': { n: 1, vol: 0.55, pitch: 0, limit: 1, bus: 'ui' },
@@ -206,8 +216,8 @@ SA.Audio = (() => {
 
   // 同场只建一条立体声卷积通路。定位前取一份近声，让左右看台都能收到场边的一击。
   // 回声独立于短声声部和瞬时压低包络，停火或重击时也能自然散去，仍受音效音量控制。
-  function reflect(source, level) {
-    const impulse = buffers.get('trial.yard.space#0');
+  function reflect(source, level, stand) {
+    const impulse = buffers.get(stand ? 'trial.stand.space#0' : 'trial.yard.space#0');
     if (!impulse || !ctx.createConvolver) return;
     if (!yard) {
       const room = ctx.createConvolver(), tail = ctx.createGain();
@@ -232,7 +242,7 @@ SA.Audio = (() => {
     const now = c ? c.currentTime : performance.now() / 1000;
     // 同侧多门齐射仍合成一声。试驾双方同时开火时保留左右两处起音，避免远车吞掉本车的近声。
     const r = recent.get(name);
-    if (r && now - r.t < 0.03 && !((name.startsWith('trial.field.') || name.startsWith('trial.yard.')) && Math.abs(r.x - o.x) > 0.2)) {
+    if (r && now - r.t < 0.03 && !(/^trial\.(field|yard|stand)\./.test(name) && Math.abs(r.x - o.x) > 0.2)) {
       if (r.g) r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max);
       return null;
     }
@@ -285,12 +295,17 @@ SA.Audio = (() => {
     // o.lp：低通（Hz），滤掉刺耳的高频（履带、脚步用）
     if (o.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; f.Q.value = 0.5; node.connect(f); node = f; }
     node.connect(g); node = g;
-    if (o.space && !sample) reflect(g, o.space);
+    if (o.space && !sample) reflect(g, o.space, o.stand);
+    // 只收本次命中所指的炮声尾部。按声音实例查找，不能把敌方同时发出的同档炮声一起压下去。
+    if (o.tailOf) {
+      const shot = voices.get(o.tailOf);
+      if (shot && now - shot.started > 0.12) shot.g.gain.setTargetAtTime(shot.g.gain.value * 0.48, now, 0.025);
+    }
     if (o.x != null && c.createStereoPanner) { const pan = c.createStereoPanner(); pan.pan.value = Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)); node.connect(pan); node = pan; }
     const cue = name.startsWith('mechanism.') || name === 'steam.hiss';
     node.connect(buses[b.bus || (o.ambient ? 'ambient' : cue ? 'sfx' : 'field')]);
     live.set(name, n + 1);
-    voices.set(src, { g, priority, name });
+    voices.set(src, { g, priority, name, started: now });
     src.onended = () => { voices.delete(src); live.set(name, Math.max(0, (live.get(name) || 1) - 1)); };
     src.start();
     recent.set(name, { t: now, x: o.x, g, max: Math.min(1.6, vol * 1.8) });
@@ -311,8 +326,8 @@ SA.Audio = (() => {
     const pan = c.createStereoPanner ? c.createStereoPanner() : null;
     if (pan) { pan.pan.value = o.x != null ? Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)) : 0; g.connect(pan); node = pan; }
     node.connect(buses[b.bus || 'ambient']);
-    // 每次起步从不同的一节开始，避免两台车或短距离倒车时总听见相同的刮擦顺序。
-    src.start(0, name === 'trial.yard.tread' ? Math.random() * buf.duration : 0);
+    // 履带与看台从随机位置切入，避免两车同步刮擦或每次进场总听见相同的一段人群声。
+    src.start(0, name === 'trial.yard.tread' || name === 'trial.stand.crowd' ? Math.random() * buf.duration : 0);
     loops.set(key, { src, g, pan, lp, base: b.vol });
   }
   // 实时调一条循环：音量、播放速度、左右位置都平滑过渡（不咔哒）

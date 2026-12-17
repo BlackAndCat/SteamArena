@@ -1,4 +1,4 @@
-"""制作两场试驾的重炮、分档撞击、履带混音和立体声场地响应。只在制作时用 NumPy 和 SoundFile。
+"""制作两场试驾的重炮、分档撞击、履带、观众和立体声场地响应。只在制作时用 NumPy 和 SoundFile。
 用法：python tools/heavy-foley.py <录音目录>，目录结构与取用来源见 audio/LICENSES.md。
 """
 import io
@@ -24,7 +24,8 @@ def raw(k, start, end):
     if k == 'explosion':
         with zipfile.ZipFile(public / '100-CC0-SFX_0.zip') as z:
             file = io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith('explosion.ogg'))))
-    elif k in (329800, 453351, 530209, 553240, 569555, 637500, 659601, 798843, 849062):
+    elif k in (321482, 329800, 342976, 344592, 360699, 386130, 453351, 530209, 553240,
+               569555, 637500, 659601, 798843, 829453, 829454, 849062):
         file = root / 'sources' / f'{k}.mp3'
     elif k in (675606, 675611, 453435, 571421):
         file = next(public.glob(f'{k}_*.mp3'))
@@ -294,3 +295,96 @@ def yard_response(side):
 
 
 sf.write(dest / 'trial-yard-space-0.wav', np.column_stack([yard_response(0), yard_response(1)]), F, subtype='PCM_16')
+
+# 第八批：把钢板受力的短促起音、板壳形变和车身低鸣分开对齐。
+# 钢板实录只留头一小段，截去高而持久的单音。越重的接触，板壳形变越慢。
+for i, body in enumerate([1.437, 4.913, 6.645, 2.839]):
+    k, a = (344592, .734) if i % 2 else (321482, .182)
+    render(f'trial-stand-hit-mg-{i}',
+        layer(k, a, a + .235, [1.03, 1.02, 1.11, .95][i], -1, 149, 7030, fade=.132),
+        layer(386130, 0, .071, [.52, .61, .59, .48][i], -6, 570, 6540, .002, .0002, .103),
+        layer(798843, body, body + .369, 1.15, -1.5, 94, 2450, .004, fade=.19),
+        layer(569555, .008, .186, 1.2, -6, 308, 4720, .014, fade=.11), drive=1.36)
+
+for i in range(2):
+    k, a = [(321482, .182), (344592, .734)][i]
+    plate = [.486, 7.385][i]
+    body = [17.698, 24.728][i]
+    render(f'trial-stand-hit-light-{i}',
+        layer(344592, .734, 1.072, [.93, .99][i], -1, 116, 7660, fade=.24),
+        layer(386130, 0, .082, [.49, .53][i], -5, 480, 6520, .002, .0002, .116),
+        layer(321482, .182, .573, [.79, .83][i], -4, 179, 4370, .007, fade=.35),
+        layer(798843, body, body + .594, 1.02, -2, 83, 2630, .01, fade=.391), drive=1.33)
+    short = [35.907, 38.181][i]
+    render(f'trial-stand-hit-medium-{i}',
+        layer(k, a, a + .39, [.874, .84][i], -1, 139, 7020, fade=.315),
+        layer(386130, 0, .084, [.401, .466][i], -5, 430, 6290, .002, .0002, .157),
+        layer(569555, short, short + .82, .885, -2, 83, 3980, .004, fade=.56),
+        layer(342976, plate, plate + .478, .91, -4, 78, 2040, .011, fade=.424),
+        layer(675469, .485, .776, .92, -8, 315, 4380, .025, fade=.27), drive=1.36)
+    long = [23.507, 26.729][i]
+    render(f'trial-stand-hit-heavy-{i}',
+        layer(344592, .734, 1.102, [.77, .80][i], -2, 113, 6550, fade=.335),
+        layer(386130, 0, .089, [.38, .425][i], -4, 371, 6430, .002, .0002, .177),
+        layer(321482, .182, .709, [.72, .65][i], -2, 165, 5500, .005, fade=.59),
+        layer(569555, long, long + 1.32, .89, -2, 93, 3290, .01, fade=1.05),
+        layer(342976, plate, plate + .657, .79, -4, 65, 1450, .014, fade=.631),
+        layer(675469, .48, .989, .81, -6, 165, 4370, .033, fade=.526),
+        layer(583308, 42.795, 43.34, .91, -4, 43, 197, .017, .014, .49), drive=1.4)
+    # 后续的破口与擦甲要听出材质，二者都不再次叠加整块车体的长余振。
+    render(f'trial-stand-split-{i}',
+        layer(k, a, a + .25, [.91, .855][i], -1, 147, 7210, fade=.225),
+        layer(386130, 0, .056, [.56, .51][i], -5, 490, 6700, .001, .0003, .092),
+        layer(675475, 8.97, 9.29, .8, -5, 190, 4600, .01, fade=.323),
+        layer(798843, body, body + .34, 1.09, -3, 120, 2490, .006, fade=.217), drive=1.29)
+    render(f'trial-stand-glance-{i}',
+        layer(k, a, a + .271, [1.13, 1.02][i], -1, 245, 6800, fade=.168),
+        layer(386130, 0, .084, [.63, .565][i], -6, 414, 6100, .009, .0004, .116),
+        layer(675475, 3.391, 3.83, .87, -9, 214, 3320, .015, fade=.38), drive=1.23)
+
+# 露天观众席的声能从上方逸散。只保留几簇来自不同方向的反射，不再铺满整个空间的长尾。
+# 每一簇把主反射与相邻座椅的小反射混合，远侧更暗，留出炮声原录音中的户外衰减。
+def stand_response(side):
+    n = F
+    rng = np.random.default_rng(806 + side)
+    freq = np.fft.rfftfreq(n, 1 / F)
+    response = np.zeros(n)
+    for left, right, level, spread, top in [(.083, .119, .32, .041, 4360), (.181, .156, .25, .074, 3130),
+                                              (.318, .377, .17, .115, 2450), (.55, .472, .11, .182, 1550)]:
+        k = round(F * (right if side else left))
+        x = np.zeros(n)
+        taps = rng.standard_normal(round(F * spread)) * np.exp(np.linspace(0, -3, round(F * spread)))
+        x[k:k + len(taps)] = taps / np.linalg.norm(taps) * .78
+        x[k] += .62
+        gain = 1 / np.sqrt((1 + (138 / np.maximum(1, freq)) ** 4) * (1 + (freq / top) ** 6))
+        response += np.fft.irfft(np.fft.rfft(x) * gain, n) * level
+    return response
+
+
+sf.write(dest / 'trial-stand-space-0.wav', np.column_stack([stand_response(0), stand_response(1)]), F, subtype='PCM_16')
+
+# 看台底声只选听不清个别对话的片段。两侧取不同时间的群声，再混入少量开阔球场的自然起伏。
+# 成对交叠首尾，避免循环时整个观众席一起变小声。远景降到 22.05 kHz 以缩短载入时间。
+def audience(near, far):
+    x = layer(360699, near, near + 15, 1, -2, 140, 3950, fade=.015)
+    x += layer(829454, far, far + 15, 1, -3, 85, 2490, fade=.015)
+    return x
+
+
+crowd = np.column_stack([audience(5, 195.8), audience(62, 299.4)])
+crowd = .82 * crowd + .18 * crowd[:, ::-1]
+cross = round(1.24 * F)
+angle = np.linspace(0, np.pi / 2, cross)[:, None]
+crowd[-cross:] = crowd[-cross:] * np.cos(angle) + crowd[:cross] * np.sin(angle)
+crowd = np.tanh(crowd[cross:] * 1.39)
+pos = np.arange(round(len(crowd) * 22050 / F)) * F / 22050
+crowd = np.column_stack([np.interp(pos, np.arange(len(crowd)), x) for x in crowd.T])
+sf.write(dest / 'trial-stand-crowd-0.wav', crowd * (.88 / np.max(abs(crowd))), 22050, subtype='PCM_16')
+
+# 真实的集体反应比车体受击稍晚。两组分别截在哨声和近处喊声前，远处的声音先起再渐渐融进底声。
+for i, (left, right) in enumerate([(.36, 7.52), (14.93, 22.35)]):
+    def swell(start):
+        return layer(829453, start, start + 2.44, 1, -1, 112, 3360, .18, .13, 1.36)
+    voices = np.column_stack([swell(left), swell(right)])
+    voices = .78 * voices + .22 * voices[:, ::-1]
+    sf.write(dest / f'trial-stand-cheer-{i}.wav', voices * (.91 / np.max(abs(voices))), F, subtype='PCM_16')

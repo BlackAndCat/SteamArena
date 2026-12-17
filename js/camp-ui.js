@@ -185,21 +185,23 @@ SA.CampUI = (() => {
     for (const c of [4, 6, 8, 10]) parts.push([10, c, 'track']);
     const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(part => [0, ...part, heavy ? 5 : 3]));
     // 直达试驾跳过出战黑板，仍让本车开火声优先于其余战场录音开始解码。
-    const previous = ['v2', 'v3', 'v4', 'v5', 'v6'].includes(version);
-    const yardAudio = !version || version === 'motion';
+    const previous = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7'].includes(version);
+    const standAudio = !version || version === 'motion';
+    const yardAudio = standAudio || version === 'v7';
     const fieldAudio = yardAudio || version === 'v6';
     const heavyView = heavy && (fieldAudio || previous);
-    const prepared = SA.BattleAudio?.prepare?.(vehicle, heavyView, fieldAudio, yardAudio);
+    const audio = { heavyView, fieldAudio, yardAudio, standAudio };
+    const prepared = SA.BattleAudio?.prepare?.(vehicle, audio);
     const begin = () => drive('flat', heavy ? '1,3' : '1,1', {
       round, version, vehicle, seed: heavy ? 1927 : 1864, selected: heavy ? 'cannon_heavy' : 'mg_s',
-      // v6 与默认组的时钟和规则相同，方便只对比声音。其他单因素对照沿用原速。
-      fieldAudio, yardAudio, pace: !version || version === 'v6' ? 0.9 : 1,
+      // v6、v7 与默认组的时钟和规则相同，方便只对比声音。其他单因素对照沿用原速。
+      ...audio, pace: !version || version === 'v6' || version === 'v7' ? 0.9 : 1,
       roofCover: version !== 'base' && version !== 'motion',
       originalView: version === 'base' || version === 'rules',
       // 第二场可直接与上一版比较。规则、视听各用自己的开关，普通友谊赛与战役不进试验。
       heavyRules: heavy && (!version || version === 'rules' || previous),
       // v2 即时拆件，v3 分层撕裂，v4 每件定格，v5 起一次受阻后连续回速。
-      heavyView, heavyImpact: heavyView && version !== 'v2',
+      heavyImpact: heavyView && version !== 'v2',
       heavyPunch: heavyView && version !== 'v2' && version !== 'v3', heavyFlow: heavyView && (fieldAudio || version === 'v5'),
     });
     // 直接跳过片头也能听见第一炮和第一次接触。单条解码失败仍可开场。
