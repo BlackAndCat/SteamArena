@@ -383,7 +383,7 @@ SA.Arena = (() => {
       ...readiness(s),
       // 拉杆在正中：往左扳到底回院子（车间解锁后才有院子可回），往右推到底出战
       h('div', { class: 'ar-go' }, UI.throttle({ title: why || `${label} · ${e.name}`,
-        left: SA.Camp.has('garage') ? { label: SA.Config.text("arena_702c1bd28416"), go: () => { SA.Guide?.leverUsed?.(); SA.Home.closeBoard(); } } : null,
+        left: SA.Camp.has('garage') && !SA.Camp.inPasture() ? { label: SA.Config.text("arena_702c1bd28416"), go: () => { SA.Guide?.leverUsed?.(); SA.Home.closeBoard(); } } : null,
         right: { label: `${label} →`, go, disabled: why } }),
         why ? h('div', { class: 'px-cap' }, why) : null),
     ];

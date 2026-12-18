@@ -70,6 +70,39 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   for (const name of loaded) for (let i = 0; i < SA.Audio.BANK[name].n; i++)
     assert(fs.existsSync(path.join(__dirname, '..', 'audio', SA.Audio.file(name, i))), name);
 }
+// 小型乡野场只留单声回应；主炮和车体碰撞仍与普通战役一样按事件发声。
+{
+  const { b, audio } = start('rural'), before = state(b);
+  audio.event('fire', { p: true, id: 'cannon_heavy', shell: true, x: b.p.pivX });
+  assert(heard.includes('trial.blast'));
+  audio.observe('hit', { p: false, id: 'mg_s', damage: 150, broken: true });
+  for (let i = 0; i < 100; i++) audio.tick(1 / 60);
+  assert(!loops.has('bt-crowd'));
+  assert(heard.some(n => /^trial\.crowd\.alley\.(call|gasp|clap)$/.test(n)));
+  assert(!heard.some(n => /roar|chant|whistle|rise/.test(n)));
+  assert.equal(state(b), before);
+  audio.dispose();
+}
+
+// 女王的终结炮沿用大型场馆音乐，炮口在近场，不套用普通远处敌炮的低通。
+{
+  SA.Battle.start = SA.Battle.startState;
+  SA.CampUI.openingDuel();
+  const b = SA.Battle.debug.B;
+  const audio = SA.BattleAudio.make({ getB: () => b, scene: b.opts.scene });
+  const play = SA.Audio.play;
+  let report;
+  SA.Audio.play = (name, options) => {
+    if (name === 'trial.blast') report = options;
+    return play(name, options);
+  };
+  audio.event('fire', { p: false, id: 'cannon_giant', shell: true, x: b.e.pivX });
+  assert(report.vol > 1 && !report.lp);
+  assert.equal(music.at(-1).name, 'Grand Exhibition');
+  SA.Audio.play = play;
+  audio.dispose();
+}
+
 // 发行与其他玩法保留原通路，开发战役的配乐不会串入下一种模式。
 for (const [mode, release] of [['campaign', true], ['friendly', false], ['tournament', false]]) {
   const count = music.length, { b, audio } = start('qual', mode, release);

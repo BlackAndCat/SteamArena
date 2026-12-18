@@ -88,6 +88,8 @@ SA.Camp = (() => {
   const M = SA.MODULES;
   const d = () => SA.S.d;
   const c = () => d().camp;
+  // 仅新档第一组挑战共用乡野场地；老档和后续章节保留原有院子及导航。
+  const inPasture = () => !!d()?.opening && c().ch === 0;
 
   const has = (f) => c().feat.includes(f);
   const hasMod = (id) => c().mods.includes(id) && !reserved(id);
@@ -186,6 +188,12 @@ SA.Camp = (() => {
     const merged = SA.StageCars ? SA.StageCars.merge(base, ci, si) : { ...base, source: 'original', locked: false, stageCar: null };
     if (!merged.vehicle) merged.vehicle = SA.V.fromAscii(merged.name, merged.rows, merged.sides || [], merged.mt || 1, merged.elite || [], merged.subs || []);
     merged.vehicle.lim = grid();
+    // 散件零金币新档靠乡野的首两胜获得第一笔现金；原第二场奖金为零，补为与首场相同的 60。
+    // 奖励物品仍交给原有合并和领取账本，旧档不改变其原经济规则。
+    if (d()?.opening && ci === 0 && si < 2) {
+      merged.rewardMoney = true;
+      if (si === 1 && !merged.prize) merged.prize = 60;
+    }
     return { ...merged, ci, si, chapter: ch };
   }
   const current = () => (done() ? null : stage());
@@ -484,7 +492,7 @@ SA.Camp = (() => {
     resetVehicle: () => SA.S.replaceWithStarter(),
   };
 
-  return { migrateStageIndex, migrateEvolutionReport, backfill, owns, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
+  return { inPasture, migrateStageIndex, migrateEvolutionReport, backfill, owns, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
 })();
 // 额外挑战只在指定主线首胜后开放。玩家自行选择是否参加，支线只记录首胜。
 SA.Side = (() => {

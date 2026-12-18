@@ -98,6 +98,13 @@ SA.BattleView.create = function createBattleView(api) {
       spraySteel(d.x, d.y, dir, d.w === 'cannon_heavy' ? 1 : d.big ? 0.53 : 0.13);
     }
     if (type === 'fire') {
+      // 女王号的炮口朝天。火芯、侧向泄压和余烟沿实际炮管方向，震动只作用在世界层。
+      if (B.opening && !d.p && d.id === 'cannon_giant' && effectsOn()) {
+        feel.mouth = { ...d, scale: 1.7, seed: B.t * 37, at: B.t };
+        vpart('plume', d.x, d.y, 0, 0, 1.18, feel.mouth);
+        jolt(27, 0.085, 0.38);
+        return;
+      }
       const shot = STROKE[d.id];
       if (!shot || B.trial?.originalView || !effectsOn()) return;
       if (B.trial?.steelImpact) {
@@ -455,6 +462,10 @@ SA.BattleView.create = function createBattleView(api) {
       BA.event(type, ram ? collisionCue(data) : data);
     }
     if (type === 'fire' || type === 'hit' || type === 'break' || type === 'impact' || type === 'ram' || type === 'final') battleFx(type, data);
+    if (type === 'final' && B.opening?.fired && data.p && effectsOn()) {
+      jolt(31, 0.065, 0.52);
+      feel.pause = 0.085;
+    }
     if (RV && RV.event(type, data)) return;
     // 弹丸按逐件实扣合计，保留不足半点的余量。此类命中的逐格整数通知不再重复绘制。
     if (type === 'hit' && data.strike) collectStrike(data);
@@ -970,7 +981,7 @@ SA.BattleView.create = function createBattleView(api) {
   function drawRound(sh) {
     const heavy = sh.weaponCell.id === 'cannon_heavy', big = sh.big;
     const distance = Math.hypot(sh.x - sh.originX, sh.y - sh.originY);
-    const size = heavy ? 1.25 : big ? 0.84 : 0.45;
+    const size = B.opening && sh.weaponCell.id === 'cannon_giant' ? 2.1 : heavy ? 1.25 : big ? 0.84 : 0.45;
     const span = Math.min(distance / size, 34 + 54 * Math.exp(-distance / 380));
     g.save(); g.translate(Math.round(sh.x), Math.round(sh.y)); g.rotate(Math.atan2(sh.vy, sh.vx));
     g.scale(size, size);
@@ -1396,7 +1407,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 只锁世界层。命中立即放开出膛峰值，避免在近距离盖住第一件受击。
   function draw() {
     const t = B.t + feel.tail, cam = B.cam, Z = cam.z * DPX, sur = api.surrenderState();
-    const aimT = B.aim && B.e && !B.e.dead ? targetAt(B.e, B.aim[0], B.aim[1]) : null;
+    const aimT = !B.opening?.pinned && B.aim && B.e && !B.e.dead ? targetAt(B.e, B.aim[0], B.aim[1]) : null;
     const shot = feel.report;
     let pulse = feel.jolt;
     if (pulse && (t >= pulse.at + pulse.hold + pulse.settle || (pulse.push < 0 && shot.landed))) {
@@ -1458,7 +1469,7 @@ SA.BattleView.create = function createBattleView(api) {
     }   // 出征路上没有敌车时也画弹道（打小机械、木箱）   // 出征时没有敌车：弹道预览等 battle.js 的 predict 接受空目标后再画（docs/expedition-plan.md §8.5）
     if (!sur || B.trial?.arenaShow) drawDmg();   // 试驾升旗时仍可开火，保留命中与准星
     dg.setTransform(Z, 0, 0, Z, -cam.x * Z, -cam.y * Z);
-    if (B.aim && (!sur || B.trial?.arenaShow) && !B.p.dead) {
+    if (B.aim && (!sur || B.trial?.arenaShow) && !B.p.dead && !B.opening?.pinned) {
       // 近景只放大车辆。把指针图形约束到屏幕尺寸，以免放大的装填环遮住一整列模块。
       const [ax, ay] = B.aim, size = 1 / Math.max(1, cam.z * 0.93);
       g.save(); g.translate(ax, ay); g.scale(size, size); g.translate(-ax, -ay);
@@ -2507,7 +2518,8 @@ SA.BattleView.create = function createBattleView(api) {
       }
       return;
     }
-    // 开场期间不接操作；开战动画可以用空格 / 回车 / Esc 跳过（教程对话框自己处理按键）
+    // 驶入时按方向键立即接管，同一次按下直接驱动车辆。空格仍只跳过，不会误射。
+    if (B.intro?.mode === 'cine' && e.type === 'keydown' && ['left', 'right'].includes(KEYMAP[e.code])) endIntro();
     if (B.intro) {
       if (B.intro.mode === 'cine' && e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code)) { e.preventDefault(); endIntro(); }
       // 拦路过场：只在没有对话框、也不在编辑器里打字时跳过开车这一段
@@ -2678,6 +2690,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (B.watching && B.trial?.arenaShow) return;
       if (hud.stick.contains(e.target)) {
         e.preventDefault();
+        if (B.intro?.mode === 'cine') endIntro();
         if (B.intro || stick != null) return;
         stick = e.pointerId; try { root.setPointerCapture(e.pointerId); } catch (_) { /* 合成事件没有活动指针 */ }
         stickMove(e); return;
@@ -2835,7 +2848,7 @@ SA.BattleView.create = function createBattleView(api) {
     B.intro = I;
     if (opts.ambush) { beginAmbush(I, opts.ambush); return; }
     // 正式挑战保留开战动画，教学仅供专门的预览入口使用，不阻断玩家开火。
-    const tut = opts.mode !== 'campaign' && SA.Story && SA.Story.tutorial(opts, touchUI ? 'touch' : 'desktop');
+    const tut = !B.opening && opts.mode !== 'campaign' && SA.Story && SA.Story.tutorial(opts, touchUI ? 'touch' : 'desktop');
     if (!tut) {
       I.from = { cx: camCx(), z: B.cam.z, bot: camBottom() };
       // 同关重试或系统要求减少动态时，直接从全景接徽章，不在两车之间横移。
@@ -2844,6 +2857,12 @@ SA.BattleView.create = function createBattleView(api) {
         I.t = I.fromT = CINE.drop;
       }
       lastStage = opts.mode === 'campaign' ? opts.stageKey : null;
+      if (!feel.reduced) {
+        // 以车头越过画幅边缘为第一帧。只移动绘制坐标，跳过和看完的出生点、冷却与弹道完全一样。
+        I.entry = { p: I.home.x - sideBox(B.p).x1 - 16, e: I.home.x + I.home.w - sideBox(B.e).x0 + 16 };
+        I.dx = { ...I.entry };
+        I.spd = { p: 0, e: 0 };
+      }
       return;
     }
     I.mode = 'tutor';
@@ -2990,10 +3009,31 @@ SA.BattleView.create = function createBattleView(api) {
       dg.textAlign = 'start';
     }
   }
+  // 两辆车同时开进全景，再缓慢制动。腿部按各自步幅推进，履带按真实滚过的距离推进。
+  function driveIn(I, dt) {
+    const duration = CINE.end - (I.fromT || 0);
+    const remain = clamp((CINE.end - I.t) / duration, 0, 1);
+    for (const k of ['p', 'e']) {
+      const s = B[k], dx = I.entry[k] * remain * (0.2 + 0.8 * remain);
+      const speed = Math.abs(I.dx[k] - dx) / Math.max(dt, 0.001);
+      I.dx[k] = dx;
+      I.spd[k] = speed;
+      s.anim.step(dt);
+      const legs = s.chassisId === 'quad' || s.chassisId === 'biped';
+      const stride = legs ? (s.chassisId === 'quad' ? SA.LEGLAB.quadStride : SA.LEGLAB.strideFor)(speed) : 0;
+      s.anim.phase = -Math.abs(dx) * (stride ? Math.PI / (2 * stride) : 1);
+      if (speed > 36 && Math.random() < dt * 14) {
+        const box = sideBox(s), x = (k === 'p' ? box.x0 : box.x1) + dx;
+        vpart('dust', x, groundAt(x) - 4, (k === 'p' ? -1 : 1) * vr(16, 46), -vr(15, 40), 0.52);
+      }
+    }
+  }
+
   function endIntro() {
     const I = B.intro;
     if (!I) return;
     if (I.vn) { const vn = I.vn; I.vn = null; vn.close(); }
+    if (I.entry) for (const s of [B.p, B.e]) s.anim.phase = 0;
     tutGlow(null);
     B.intro = null;
     B.keys.left = B.keys.right = B.keys.fire = B.keys.jump = B.keys.crouch = false;
@@ -3032,7 +3072,8 @@ SA.BattleView.create = function createBattleView(api) {
     const t = I.t, pb = sideBox(B.p), eb = sideBox(B.e), home = I.home.x + I.home.w / 2;
     const G0 = GROUND + 60, G1 = GROUND + 30;
     // 拦路过场之后（short）两辆车都看过了：镜头直接拉回全景，接徽记和「开战！」
-    const [cx, z, bot] = keyCam(I.short ? [[I.fromT, I.from.cx, I.from.z, I.from.bot], [CINE.back, home, I.home.z, G0]]
+    if (I.entry) driveIn(I, dt);
+    const [cx, z, bot] = I.entry ? [home, I.home.z, G0] : keyCam(I.short ? [[I.fromT, I.from.cx, I.from.z, I.from.bot], [CINE.back, home, I.home.z, G0]]
       : [[0, I.from.cx, I.from.z, I.from.bot], [CINE.pIn, pb.cx, CZ, G1], [CINE.pHold, pb.cx, CZ, G1], [CINE.pan, eb.cx, CZ, G1], [CINE.eHold, eb.cx, CZ, G1], [CINE.back, home, I.home.z, G0]], t);
     camAt(cx, z, bot);
     const once = (k, fn) => { if (!I.shook[k]) { I.shook[k] = true; fn(); } };
@@ -3113,7 +3154,9 @@ SA.BattleView.create = function createBattleView(api) {
     dg.imageSmoothingEnabled = false;
     if (part === 'move') {
       // 车两边各一支箭头：前进 / 后退轮流亮起、往外顶，旁边写上对应的键
-      const b = sideBox(B.p), y = Math.round(b.y1 - 14), fwd = Math.floor(t / 1.2) % 2 === 0, L = tutL();
+      const b = sideBox(B.p), y = Math.round(b.y1 - 14), fwd = Math.floor(t / 1.2) % 2 === 0;
+      // 实战全景比单车讲解拉得远，按屏幕尺寸补足按键和方向箭头的可读性。
+      const L = B.opening ? Math.min(2.4, 1.55 * legible()) : tutL();
       dg.setTransform(Z, 0, 0, Z, -B.cam.x * Z, -B.cam.y * Z);
       for (const [dir, on, label] of [[1, fwd, touchUI ? SA.Config.text('battle_view_forward') : 'D / →'], [-1, !fwd, touchUI ? SA.Config.text('battle_view_backward') : 'A / ←']]) {
         // 箭头尾巴离车边 4 像素、尖朝外，亮着的那支往外顶；键名写在箭头上方、朝外摆，两边不会叠在车上
@@ -3121,7 +3164,9 @@ SA.BattleView.create = function createBattleView(api) {
         const mid = edge + dir * (18 + bob) * L, spr = arrowSprite(dir > 0 ? 0 : Math.PI);
         dg.globalAlpha = on ? 1 : 0.35;
         dg.drawImage(spr, Math.round(mid - spr.width * L / 2), Math.round(y - spr.height * L / 2), spr.width * L, spr.height * L);
-        brassTag(label, edge + dir * 6 * L, y - 20 * L, 9 * L, dir);
+        const tagX = edge + dir * 6 * L;
+        const inset = 19 * L;
+        brassTag(label, clamp(tagX + dir * inset, B.cam.x + inset, B.cam.x + B.cam.w - inset) - dir * inset, y - 20 * L, 9 * L, dir);
         dg.globalAlpha = 1;
       }
       return;
@@ -3180,9 +3225,24 @@ SA.BattleView.create = function createBattleView(api) {
       if (tag) brassTag(tag, sx + sp.cv.width * k + 8 * k, sy + 8 * k, 5 * k);
     }
   }
+  // 操作示意直接复用两端现有按键、手套和准星。玩家接手即收起，演示不替玩家发送输入。
+  function openingControls() {
+    const run = B.opening;
+    const move = !run.moved && !B.keys.fire && !run.heavyShots && B.t < 3.6;
+    const part = move ? 'move' : !run.heavyShots && !B.keys.fire && !run.push ? 'fire' : null;
+    if (hud.cue !== part) { hud.cue = part; hud.cueAt = B.t; tutGlow(part); }
+    if (!part || B.p.dead || run.pinned) return;
+    dg.save();
+    ctlDraw({ clock: B.t, ctlT: B.t - hud.cueAt }, part, B.cam.z * DPX);
+    dg.restore();
+  }
+
   function introDraw() {
     const I = B.intro;
-    if (!I) return;
+    if (!I) {
+      if (B.opening) openingControls();
+      return;
+    }
     const Z = B.cam.z * DPX;
     // 电影黑边：教程和开战动画期间上下各一条
     const barK = I.mode === 'tutor' || I.mode === 'ambush' ? 1 : 1 - easeIO((I.t - CINE.fade) / (CINE.end - CINE.fade));
@@ -3540,6 +3600,11 @@ SA.BattleView.create = function createBattleView(api) {
     aimWorld: (x, y) => { sync(); const cam = B.cam; B.aimScreen = [(x - cam.x) * cam.z, (y - cam.y) * cam.z]; camera(0); },
     emit,
     presentResult: (data) => SA.UI.afterBattle(data),
+    // 独立序战没有奖惩和重试弹窗。漫画由 Gemini 另行设计，未接入时直接从车间继续。
+    finishOpening() {
+      SA.S.finishOpeningDuel();
+      SA.nav('garage');
+    },
     watchTrial, presentTrial,
     // 出征结束由 route-end 事件接到清点黑板（js/expedition-ui.js）；这里留一个直接调用的口子
     presentRouteResult: (result) => { if (SA.ExpeditionUI) SA.ExpeditionUI.afterRoute(result); else SA.nav('home'); },

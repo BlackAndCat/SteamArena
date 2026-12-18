@@ -2,7 +2,7 @@
 // 视觉事件类型：part、text、particles、boom、ricochet、shatter、surrender-start、surrender。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2026-12-17-chassis-support-v3';
+SA.RULES_VERSION = '2026-12-18-queen-opening-v1';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -96,7 +96,8 @@ SA.Battle = (() => {
     });
     // 履带是一个整体：任意一段被毁 = 掉链子，整车趴窝
     let thrown = false;
-    SA.V.each(s.v, (cell) => { if (cell.id === 'track' && cell.hp <= 0) thrown = true; });
+    // 序战女王号的六段履带独立驱动，打掉外侧一段不会令其余五段一起失驱。
+    if (!(B.opening && s === B.e)) SA.V.each(s.v, (cell) => { if (cell.id === 'track' && cell.hp <= 0) thrown = true; });
     // mass = 车重（吨）：决定加速、起步、碰撞和撞击伤害；动力需求 = 设备耗能 + 车重 × 行驶系数
     const mass = Math.max(T.MASS_MIN_TONS, (kg + Math.max(0, s.water)) / 1000);
     const driveKw = SA.Phys.driveKw(mass * 1000, ch ? sp / ch : 0);
@@ -550,7 +551,15 @@ SA.Battle = (() => {
     const pr = cellX(B.p, B.p.minCol), er = B.e ? cellX(B.e, B.e.minCol) + C : frontEdge(B.p) + 360;
     const lob = B.p.weapons.some(w => w.cell.id === B.p.sel && w.m.indirect);
     // 直射交战拉近半个车身的留白，抛射仍给弹道留出纵深。拉远略快于推近，交错冲撞后不追着抖。
-    const tz = B.e ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), CAMERA_ZMIN, lob ? 1.25 : 1.92) : 1;
+    let tz = B.e ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), CAMERA_ZMIN, lob ? 1.25 : 1.92) : 1;
+    // 巨炮接近竖直发射。提前按弹丸下个瞬间的高度拉远，能同时看清弹道顶点与场边残车。
+    if (B.opening?.fired) {
+      const shell = B.shots.find(sh => sh.from === B.e);
+      if (shell) {
+        const y = shell.y + Math.min(0, shell.vy) * 0.24;
+        tz = Math.min(tz, clamp(H / (GROUND + 164 - y), CAMERA_ZMIN, 1.92));
+      }
+    }
     const cam = B.cam;
     cam.z += (tz - cam.z) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * (tz < cam.z ? 4.8 : 2.6)));
     const sw = W / cam.z, sh = H / cam.z;
@@ -607,6 +616,7 @@ SA.Battle = (() => {
     const count = w.m.salvo || 1, gap = w.m.salvoGap || 0;
     effect(s, w.cell.id, 'fire', count);
     s.events.fire += count;
+    if (B.opening && s === B.p && w.cell.id === 'cannon_heavy') B.opening.heavyShots++;
     const charged = focus >= 0.999;
     const muzzleShot = launch(s, w, barrel(s, w), 0);
     // 焰心沿画面中真实的出膛方向展开，不能提前用命中位置猜测方向。
@@ -1937,7 +1947,7 @@ SA.Battle = (() => {
   // 彻底没法打：开不了火，也撞不了人（有撞击件、有动力、能开动就还算能打）
   const helpless = (s) => !!crippled(s) && !(canMelee(s) && s.supply > 0);
 
-  // 投降条件需持续 1 秒。新版试驾只让举旗方停火，其余模式保留原来的暂停确认。
+  // 彻底失能保留短等待；还能作战时给反击机会。新版试驾只让举旗方停火。
   // 只有对手会投降（玩家没了武器还能等对手烧干）；无画面模拟里视为玩家接受投降
   // 剩余耐久比例（含已损毁的模块）
   const hpFrac = (s) => {
@@ -2026,11 +2036,21 @@ SA.Battle = (() => {
   function surrender(dt) {
     // 固定车镜像测试只交换出生方位，投降资格仍归挑战对手。真人对局永远由右侧对手举旗。
     const p = B.mirror ? B.e : B.p, e = B.mirror ? B.p : B.e;
-    if (p.dead || e.dead || B.surrender) return;
+    if (B.opening || p.dead || e.dead || B.surrender) return;
     const why = helpless(p) ? null : quitReason(e, p);
-    if (B.trial?.arenaShow && !why) B.heavyOffer = null;
-    B.surT = why ? (B.surT || 0) + dt : 0;
-    if (B.surT < T.SURRENDER_HOLD_TIME) return;
+    if (!why) {
+      if (B.trial?.arenaShow) B.heavyOffer = null;
+      B.surT = 0;
+      return;
+    }
+    B.surT = (B.surT || 0) + dt;
+    // 正式对局中，刚刚失炮但还能移动时留两秒看清残车。开发试驾保留原始对照时序。
+    let wait = T.SURRENDER_HOLD_TIME;
+    if (!B.trial) {
+      if (!helpless(e)) wait = 4;
+      else if (e.armed && canDrive(e)) wait = 2;
+    }
+    if (B.surT < wait) return;
     if (B.headless) { B.surrender = 'accepted'; kill(e, SA.Config.text("battle_979e372e75a8", `${why}`)); return; }
     // 旧画面尚未接入升旗时仍使用即时确认，避免冻结后无人推进演出。
     const animated = !!view?.supportsSurrenderAnimation;
@@ -2130,9 +2150,63 @@ SA.Battle = (() => {
     if (B?.watching && !B.done) finish();
   }
 
+  // 序战沿用实际行驶、装填与炮弹。女王先让玩家试射，随后以履带推车，贴墙后才锁定顶甲。
+  // 推挤阶段不触发连续活塞伤害，保证第一次失去战车是由巨炮的真实落弹造成。
+  function openingDrive() {
+    const { opening: run, e, p } = B;
+    if (p.dir) run.moved = true;
+    if (!run.push && (B.t >= 18 || (B.t >= 9 && run.heavyShots >= 2))) run.push = true;
+    e.dir = run.push && !run.pinned ? -1 : 0;
+    if (!run.pinned) return;
+    // 已抵到路障。锁定期间不接受换向或松键补射，避免后坐力改变落点。
+    p.dir = 0;
+    p.fireHeld = p.release = false;
+    e.target = run.roof;
+  }
+
+  function openingContact() {
+    const { opening: run, p, e } = B;
+    if (run.fired) return;
+    const gap = frontEdge(e) - frontEdge(p);
+    if (gap > 0.01) { B.contact = false; return; }
+    if (!B.contact) {
+      emit('ram', { x: frontEdge(p), y: GROUND - C, speed: Math.max(0, p.vx - e.vx),
+        ma: p.mass, mb: e.mass, kinds: ['piston'], p: false });
+    }
+    B.contact = true;
+    // 重车先前进，轻车只退让实际接触的距离。多余位移由场边吸收，不穿车、不瞬移。
+    p.x += gap;
+    p.vx = e.vx;
+    const room = span(p)[0] - B.bounds.left;
+    if (room > 0.01 || !run.push) return;
+    e.x -= room;
+    p.x -= room;
+    e.vx = p.vx = 0;
+    if (!run.pinned) {
+      run.pinned = B.t;
+      B.shake = 6;
+      SA.Dyn.kick(p.anim.body, -7);
+    }
+    const gun = e.weapons.find(w => w.cell.id === 'cannon_giant');
+    const aim = aiAimPoint(e, p);
+    if (!aim || B.t - run.pinned < 1.25 || Math.abs(barrel(e, gun) - aimAngle(e, gun, ...aim).a) > 0.05) return;
+    // 仅这一发使用攻城装药。仍由真实炮口、仰角、重力、占格与范围伤害决定破坏及脱落。
+    const siege = { ...gun, m: { ...gun.m, dmg: gun.m.dmg * 2.8, splash: { r: 180, k: 1 } } };
+    fire(e, p, siege, false, 1);
+    run.fired = B.t;
+    e.timers[gun.key] = e.reloadTotals[gun.key] = gun.m.reload;
+  }
+
   function step(dt) {
     // 原模式升旗时停表；新版试驾只在定局后冻结胜负，留场时钟按实秒走。
     if (!B || B.done) return;
+    if (B.opening && B.ending) {
+      // 定局后只播放残骸、烟尘与余响，不弹试驾成绩，也不再计算空车的悬挂和碰撞。
+      B.t += dt;
+      view?.tick(dt);
+      if ((B.ending -= dt) <= 0) finish();
+      return;
+    }
     if (B.watching) {
       // 重炮规则对照也在胜负确定帧冻结在途伤害。它仍沿用旧画面的自动离场倒计时。
       view?.tick(dt);
@@ -2160,7 +2234,8 @@ SA.Battle = (() => {
       B.p.fireHeld = B.keys.fire;
       B.p.crouchHeld = !!B.keys.crouch; B.p.jumpHeld = !!B.keys.jump;
     }
-    if (B.e && !whiteFlag) ai(B.e, B.p, dt);
+    if (B.opening) openingDrive();
+    else if (B.e && !whiteFlag) ai(B.e, B.p, dt);
     // 两端先共同算出本帧收绳目标，避免先更新的一方占据时序优势。
     B.p.tetherPullVx = 0;
     if (B.e) { B.e.tetherPullVx = 0; updateTether(B.p, B.e, dt); updateTether(B.e, B.p, dt); }
@@ -2169,7 +2244,12 @@ SA.Battle = (() => {
     // 双方供能和行驶需求都已更新，再结算绳索超载，避免用上一帧动力。
     if (B.e) { overloadTether(B.p, B.e, dt); overloadTether(B.e, B.p, dt); }
     B.p.anim.step(dt);
-    if (B.e) { B.e.anim.step(dt); collide(dt); pistons(B.p, B.e, dt); pistons(B.e, B.p, dt); enforceBounds(B.e); }
+    if (B.e) {
+      B.e.anim.step(dt);
+      if (B.opening) openingContact();
+      else { collide(dt); pistons(B.p, B.e, dt); pistons(B.e, B.p, dt); }
+      enforceBounds(B.e);
+    }
     enforceBounds(B.p);
     // 进化评分只保存时间摘要，不保存逐帧录像；同一帧由双方共享一份距离统计。
     if (B.metrics && B.e) {
@@ -2288,7 +2368,8 @@ SA.Battle = (() => {
         else kill(B.p, SA.Config.text("battle_62b0dcd35067"));
       }
       if (B.p.dead || B.e.dead) B.ending = B.ending || T.ENDING_TIME;
-      if (B.ending) watchTrial();
+      if (B.ending && B.opening) B.ending = 2.5;
+      else if (B.ending) watchTrial();
     } else {
       B.ending -= dt;
       if (B.ending <= 0 && !B.done) finish();
@@ -2309,8 +2390,8 @@ SA.Battle = (() => {
 
   function startState(opts) {
     SA.go('battle');
-    // 只有开发试驾可以覆盖玩家车与种子。复制后再参战，重试不会继承损伤或污染车间。
-    const trial = !SA.RELEASE && opts.mode === 'friendly' ? opts.trial : null;
+    // 序战和开发试驾都用独立车与种子。复制后再参战，重试不会继承损伤或污染车间。
+    const trial = opts.mode === 'friendly' && (!SA.RELEASE || opts.openingDuel) ? opts.trial : null;
     const vehicle = trial ? trial.vehicle : SA.S.d.vehicle;
     if (trial) random = seededRandom(trial.seed);
     const pShift = frontShift(vehicle);
@@ -2326,6 +2407,14 @@ SA.Battle = (() => {
     B.e.style = normalizeAiStyle(opts.style);
     setTactic(B.e, opts.tactic);
     B.e.boss = !!opts.boss;
+    if (opts.openingDuel && trial) {
+      B.opening = { heavyShots: 0 };
+      B.e.sel = 'cannon_giant';
+      B.e.hold = true;   // 禁止副驾驶抢先开火，巨炮只在锁定后发射一次。
+      SA.V.each(B.p.v, (cell, r, c, layer) => {
+        if (cell.id === 'plate') B.opening.roof = { layer, r, c };
+      });
+    }
     return B;
   }
 
@@ -2359,6 +2448,7 @@ SA.Battle = (() => {
     const draw = !!B.draw;
     const win = !draw && !B.p.dead && B.e.dead;
     // 试验车不进入常规结算和真人战绩，连旧存档的账本也保持原样。
+    if (B.opening) { view?.finishOpening(); return; }
     if (B.trial) { view?.presentTrial(win, draw); return; }
     let flawless = true;
     SA.V.each(B.p.v, (cell) => { if (SA.isCockpit(cell.id) && cell.hp < SA.V.maxHp(cell)) flawless = false; });

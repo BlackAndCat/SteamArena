@@ -1,4 +1,4 @@
-// 战斗场景：铁匠铺后院（序章，就是主页面的院子，画法在 js/home-scene.js）、后巷（第一章）、伦敦郊区（第二章）、野地（竞技场外遭遇战）、预选赛（其余竞技场比赛）。
+// 战斗场景：畜牧乡野（前三场）、铁匠铺后院（历史样机）、后巷（第一章）、伦敦郊区（第二章）、野地（竞技场外遭遇战）、预选赛（其余竞技场比赛）。
 // 每个场景分五层，从远到近：天空（不跟镜头）→ 远景（×0.05）→ 中远景（×0.15～0.2）→ 中景（×0.45）→ 地面（1:1，世界坐标）→ 近景（×1.4，压在车前面的画面最下沿）。
 // 规则同 docs/art-style.md：硬像素、左上光、渐变用 4×4 Bayer 抖动；背景只用中低明度、低饱和，只有炉火、灯这类发光物可以亮。
 // 纹理一次画好（按场景缓存），每帧只做平铺 / 圆筒采样，再叠一点程序化的小动效（烟、火星、风车、火车、人群、草）。
@@ -12,12 +12,15 @@ SA.Scenes = (() => {
   const SKY0 = -640;   // 天空纹理顶端的世界 y（镜头拉到最远时顶上还是天）
   const NAMES = { forge: SA.Config.text("scenes_7b027a6f1bfd"), alley: SA.Config.text("scenes_40ce848ef910"), suburb: SA.Config.text("scenes_5e2b07c4d91a"), wild: SA.Config.text("scenes_9d0944117539"), qual: SA.Config.text("scenes_4681f19cf96d"), waste: SA.Config.text("scenes_waste") };
 
-  // 哪一场用哪个场景：序章 → 铁匠铺后院；竞技场外遭遇战 → 野地；其余（战役第一章起、街头赛、锦标赛、试驾场）→ 预选赛。opts.scene 可以直接指定
+  // 乡野复用现有野地显示名，名称与章节正文由 Gemini 维护。
+  NAMES.rural = NAMES.wild;
+  // 正式前三场从乡野起步；序幕女王战保留大型竞技场。显式场景仍供试驾与工具覆盖。
   function pick(opts = {}) {
+    if (opts.openingDuel) return 'qual';
     if (opts.scene && NAMES[opts.scene]) return opts.scene;
     if (opts.mode === 'side') return 'wild';
     if (opts.mode === 'route') return opts.routeData && NAMES[opts.routeData.scene] ? opts.routeData.scene : 'wild';   // 出征：路线数据指定场景（黑乡路线用废土），没写就借野地
-    if (opts.mode === 'campaign' && /^0,/.test(opts.storyKey || '')) return 'forge';
+    if (opts.mode === 'campaign' && /^0,/.test(opts.storyKey || opts.stageKey || '')) return 'rural';
     if (opts.mode === 'campaign' && /^1,/.test(opts.storyKey || '')) return 'alley';   // 第一章 · 白教堂后巷
     if (opts.mode === 'campaign' && /^2,/.test(opts.storyKey || '')) return 'suburb';  // 第二章 · 伦敦郊区
     return 'qual';
@@ -485,6 +488,118 @@ SA.Scenes = (() => {
         g.globalAlpha = 0.7; R(g, x, y, 1, 1, '#b4b2a4'); R(g, x - 1, y - 1, 3, 1, '#7a7a6e'); g.globalAlpha = 1;
       }
     };
+    return S;
+  }
+
+  // =====================================================================
+  // 乡野起步：暖灰天空、三层牧场、红砖谷仓与风车。木栏后只有三位邻人，
+  // 牛羊和观众的动效只读场景时钟，静态纹理缓存后复用，不接入战斗随机数。
+  function buildRural() {
+    const S = { id: 'rural' }, MW = TW * 2;
+    const C = { grass: ['#354832', '#465b39', '#5a7044', '#79874e'], wood: ['#362e22', '#645239', '#92774c'],
+      dirt: ['#30291f', '#413729', '#554734', '#6b5940', '#918064'] };
+    S.skyTop = '#526d80';
+    S.sky = skyTex([[SKY0, S.skyTop], [90, '#678394'], [240, '#899da4'], [350, '#b5b8a5'], [HZ + 160, '#d2c7a0']]);
+    S.clouds = [0, 1, 2, 3].map(i => ({ img: cloud([290, 162, 365, 225][i], [52, 29, 57, 34][i], ['#9aa9aa', '#bec4b7', '#ded9bd'], 91 + i), x: [15, 515, 880, 1350][i], y: [122, 222, 170, 91][i], v: 3 + i, par: 0.015 }));
+    // 缓坡上分割田块，空气透视逐层加深；远处不堆城市建筑。
+    {
+      const y0 = 320, p = Pix(TW, F0 - y0, true);
+      for (let x = 0; x < TW; x++) {
+        const a = Math.round(ridge(x, 65, [[19, 1], [9, 3]], 0.8)), b = Math.round(ridge(x, 112, [[16, 2], [7, 5]], 3));
+        for (let y = a; y < F0 - y0; y++) {
+          const band = Math.floor((y - b + Math.sin(x / 130) * 8) / 19), hedge = (y - b + Math.round(Math.sin(x / 130) * 8)) % 19;
+          p.put(x, y, y < b ? (y < a + 2 ? '#a2b09a' : y < a + 13 ? '#8fa18c' : '#849885') : y < b + 2 ? '#91a16e' : hedge < 2 && hedge >= 0 ? '#657d53' : ['#7e925e', '#8e9b64', '#738958'][((band % 3) + 3) % 3]);
+        }
+        if (x % 110 < 2) p.rect(x, b + 10, 2, F0 - y0 - b, '#647c53');
+        if (x % 8 === 0) { const ty = a + 21 + Math.round(Math.sin(x / 90) * 4); p.disc(x, ty, 4 + hash(x, 8) * 3, '#7b927a', 3); }
+      }
+      // 风车砖塔位于右侧山脊，四叶转动另画。
+      const mx = 682, mb = 116;
+      for (let k = 0; k < 58; k++) p.rect(mx - 8 - k / 7, mb - 58 + k, 16 + k * 2 / 7, 1, k % 7 === 0 ? '#55634e' : '#63715b');
+      p.rect(mx - 13, mb - 65, 26, 8, '#404b40'); p.rect(mx - 3, mb - 16, 6, 16, '#3c4a37');
+      for (const y of [mb - 44, mb - 28]) { p.rect(mx - 2, y, 4, 6, '#364334'); p.rect(mx - 3, y - 1, 6, 1, '#9a9c78'); }
+      for (let y = mb - 55; y < mb; y += 7) p.rect(mx - 8, y, 11, 1, '#7c8566');
+      S.mill = [mx, y0 + mb - 58]; S.far = p.done(); S.farY = y0;
+    }
+    {
+      const y0 = 410, p = Pix(MW, F0 - y0, true);
+      for (let x = 0; x < MW; x++) {
+        const top = Math.round(48 + 10 * Math.sin(x / MW * TAU * 2) + 4 * Math.sin(x / MW * TAU * 7));
+        for (let y = top; y < F0 - y0; y++) { const band = (y - top) % 24; p.put(x, y, y - top < 2 ? '#96a16a' : band < 2 ? '#536d42' : band < 12 ? '#71874b' : '#7f8d50'); }
+        if (x % 5 === 0) { const hy = top + 24 + Math.round(Math.sin(x / 77) * 3); p.disc(x, hy, 3 + hash(x, 4) * 3, hash(x, 5) < 0.5 ? '#4b653e' : '#5b7546', 3); }
+      }
+      // 红砖谷仓：石基、深色瓦顶、双开木门和斜撑，让畜牧场在远镜头中仍可辨认。
+      const bx = 315, by = 112;
+      p.rect(bx, by - 58, 124, 58, '#62483a'); p.rect(bx, by - 58, 3, 58, '#81634a');
+      for (let y = by - 55; y < by; y += 6) for (let x = bx + 4; x < bx + 120; x += 12) p.rect(x + (y % 12 ? 5 : 0), y, 10, 1, '#725342');
+      for (let x = -8; x < 133; x++) { const h = Math.max(0, 27 - Math.abs(x - 62) * 0.4); p.rect(bx + x, by - 58 - h, 1, h + 3, x < 62 ? '#39413d' : '#303733'); }
+      p.rect(bx + 45, by - 36, 36, 36, C.wood[0]); p.rect(bx + 47, by - 34, 32, 34, C.wood[1]);
+      p.line(bx + 48, by - 32, bx + 77, by - 2, C.wood[2], 2); p.line(bx + 77, by - 32, bx + 48, by - 2, C.wood[2], 2);
+      p.rect(bx + 62, by - 34, 2, 34, C.wood[0]); p.rect(bx + 58, by - 59, 10, 8, '#272c26'); p.rect(bx - 2, by, 128, 4, '#4b4c3b');
+      for (const x of [bx + 12, bx + 98]) { p.rect(x, by - 38, 14, 15, '#343f33'); p.rect(x, by - 38, 14, 2, '#a28b66'); p.rect(x + 6, by - 36, 2, 13, '#8a7554'); }
+      for (let x = bx - 8; x < bx + 134; x += 8) p.rect(x, by - 59 - Math.max(0, 27 - Math.abs(x - bx - 62) * 0.4), 5, 1, '#6a7060');
+      // 低矮树篱、成排草捆和浅色石农舍。
+      for (const x of [210, 475, 655, 1090, 1600, 1880, 2250]) { p.disc(x, 101, 24, '#344a32', 13); p.disc(x - 9, 98, 15, '#42573a', 10); }
+      for (const x of [485, 518, 551]) { p.disc(x, 94, 16, '#8e774c', 13); p.disc(x - 2, 92, 12, '#b09a65', 10); p.disc(x - 2, 92, 6, '#877347', 5); p.rect(x - 15, 99, 30, 3, '#746441'); }
+      p.rect(1050, 71, 64, 42, '#7c7b65'); for (let x = -6; x < 71; x++) { const h = Math.max(0, 18 - Math.abs(x - 32) * 0.5); p.rect(1050 + x, 71 - h, 1, h + 2, '#414b44'); }
+      p.rect(1098, 48, 5, 18, '#50584a'); p.rect(1061, 86, 10, 10, '#363e35'); p.rect(1084, 90, 14, 23, '#493f30');
+      S.mid2 = p.done(); S.mid2Y = y0;
+    }
+    // 近侧围栏与安全的草地，避免装饰盖住车体与炮弹。
+    {
+      const y0 = 480, p = Pix(MW, F0 - y0, true);
+      for (let x = 0; x < MW; x++) { const top = 32 + Math.round(2 * Math.sin(x / 41)); for (let y = top; y < F0 - y0; y++) p.put(x, y, hash(x >> 1, y >> 1) < 0.12 ? C.grass[2] : C.grass[1]); }
+      // 栅栏与草地共用同一层，镜头缩放时栏脚不会悬空。
+      for (let x = 15; x < MW; x += 68) { p.rect(x, 24, 5, 33, C.wood[0]); p.rect(x, 24, 2, 32, C.wood[2]); }
+      for (const y of [31, 46]) { p.rect(0, y, MW, 4, C.wood[1]); p.rect(0, y, MW, 1, C.wood[2]); }
+      S.mid = p.done(); S.midY = y0;
+    }
+    {
+      // 场边老橡树的树冠分成受光面和阴影，不遮挡战车。
+      const p = Pix(200, 200), r = rng(72), tx = 100;
+      p.line(tx, 192, tx + 9, 105, '#4b4230', 9); p.line(tx + 6, 125, tx - 20, 89, '#4b4230', 5); p.line(tx + 6, 122, tx + 38, 82, '#554a33', 4);
+      p.line(tx - 3, 192, tx + 4, 117, '#81704a', 2);
+      for (let i = 0; i < 30; i++) { const x = tx - 52 + r() * 112, y = 106 - r() * 68; p.disc(x, y, 16 + r() * 18, (xx, yy, a, b) => b < -0.25 && a < 0.3 ? '#8a9857' : b > 0.35 ? '#3c5535' : '#637c44', 12 + r() * 10); }
+      S.oak = p.done();
+    }
+    S.floor = floorTex(C.dirt, (p, x, y) => {
+      const d = y + F0;
+      if (d < 609) return bayer(x, y) < 0.28 ? C.grass[2] : C.grass[1];
+      if (d < GROUND) return d < 617 || (d > 627 && d < 636) ? C.dirt[2] : C.dirt[3];
+      return null;
+    }, [['#6b6148', 0.07]], (p, r, Y) => {
+      for (let i = 0; i < 290; i++) { const x = r() * TW, y = Y(555 + r() * 49); p.put(x, y, C.grass[3]); p.put(x + 1, y - 2, C.grass[2]); }
+      for (let i = 0; i < 75; i++) p.rect(r() * TW, Y(620 + r() * 26), 2, 1, C.dirt[4]);
+      for (let i = 0; i < 45; i++) { const x = r() * TW, y = Y(614 + r() * 33); p.rect(x, y, 3, 2, '#8c8168'); p.rect(x, y, 2, 1, '#b0a185'); }
+    });
+    S.near = nearTex(1520, 48, (p, r) => { for (let i = 0; i < 65; i++) { const x = r() * 1520, h = 4 + r() * 14; p.line(x, 48, x + 3, 48 - h, '#172015'); } }, ['#38432c', '#172015']);
+    const folk = SA.Coal && [0, 1, 2].map(i => ({ x: [180, 720, 770][i], idle: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'idle', expr: 'normal', look: i ? -1 : 1 }),
+      cheer: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'cheer', expr: 'happy', look: i ? -1 : 1 }) }));
+    S.back = (g, vw, vh, oy, camx, t) => {
+      paintSky(g, S, vw, vh, oy);
+      g.globalAlpha = 0.025; blob(g, vw * 0.17, 296 - oy, 92, '#f3d69c'); g.globalAlpha = 0.035; blob(g, vw * 0.17, 296 - oy, 66, '#f3d69c'); g.globalAlpha = 0.05; blob(g, vw * 0.17, 296 - oy, 39, '#f3d69c'); g.globalAlpha = 1; blob(g, vw * 0.17, 296 - oy, 17, '#e4c990');
+      clouds(g, S, vw, oy, camx, t); birds(g, vw, oy, t, 250, 55, '#536455');
+      strip(g, S.far, S.farY, camx * 0.04, vw, oy);
+      spots(S.mill[0], camx * 0.04, TW, vw, 42, x => {
+        const y = S.mill[1] - oy;
+        for (let k = 0; k < 4; k++) { const a = t * 0.42 + k * TAU / 4; for (let d = 3; d < 39; d++) { R(g, x + Math.cos(a) * d, y + Math.sin(a) * d, 2, 2, '#465044'); if (d > 14) R(g, x + Math.cos(a) * d - Math.sin(a) * 5, y + Math.sin(a) * d + Math.cos(a) * 5, 3, 2, '#88907a'); } }
+        R(g, x - 2, y - 2, 5, 5, '#343d33');
+      });
+      strip(g, S.mid2, S.mid2Y, camx * 0.15, vw, oy);
+      for (const u of [70, 1420]) spots(u, camx * 0.45, MW, vw, 110, x => g.drawImage(S.oak, Math.round(x - 100), Math.round(340 - oy)));
+      // 牧场动物留在木栏后。羊低头吃草，奶牛甩尾，固定数量防止变成密集人群。
+      for (const [u, cow] of [[620, false], [652, false], [700, false], [850, true], [1280, true]]) spots(u, camx * 0.3, MW, vw, 40, x => {
+        const y = 508 - oy, bob = Math.sin(t * 1.1 + u) > 0.65 ? 1 : 0, w = cow ? 29 : 18, h = cow ? 15 : 11;
+        R(g, x, y - h, w, h - 3, cow ? '#a49b7e' : '#c0b99a');
+        R(g, x + 2, y - 5, 3, 6, '#403c30'); R(g, x + w - 5, y - 5, 3, 6, '#403c30');
+        if (cow) { R(g, x + 5, y - h + 1, 8, 7, '#4b4a3a'); R(g, x + 18, y - h + 5, 7, 7, '#4b4a3a'); }
+        R(g, x + w - 1, y - h + 3 + bob, cow ? 9 : 6, cow ? 9 : 7, '#514b39'); R(g, x + w + 3, y - h + 5 + bob, 1, 1, '#ded6ae');
+        R(g, x - 2 - Math.round(Math.sin(t * 2 + u)), y - h + 2, 2, 8, '#514b39');
+      });
+      strip(g, S.mid, S.midY, camx * 0.45, vw, oy);
+      for (const f of folk || []) spots(f.x, camx * 0.45, MW, vw, 35, x => { const cheer = Math.sin(t * 0.45 + f.x) > 0.93; g.drawImage(cheer ? f.cheer : f.idle, Math.round(x - 20), Math.round(GE - 32 - oy - (cheer ? 1 : 0))); });
+    };
+    S.front = (g, vw, vh, oy, camx) => nearLayer(g, S.near, vw, vh, camx);
     return S;
   }
 
@@ -1778,7 +1893,7 @@ SA.Scenes = (() => {
   // g 已经平移到镜头（世界坐标）；groundAt(x) = 地面高度；t = 秒
   function barriers(id, g, bounds, groundAt, t) {
     if (!bounds) return;
-    const b = barricade(id), gl = Math.round(groundAt(Math.max(0, bounds.left))), gr = Math.round(groundAt(bounds.right));   // 出征路线的右端在世界长度处（groundAt 越界时回平地）
+    const b = barricade(id === 'rural' ? 'suburb' : id), gl = Math.round(groundAt(Math.max(0, bounds.left))), gr = Math.round(groundAt(bounds.right));   // 乡野共用木栅门；出征路线右端越界时回平地
     g.drawImage(b.left, Math.round(bounds.left - b.w + 6), gl - b.h + 2);
     g.drawImage(b.right, Math.round(bounds.right - 6), gr - b.h + 2);
     if (!SA.Coal) return;
@@ -2190,6 +2305,15 @@ SA.Scenes = (() => {
   // ---------- 各场景的氛围设置 ----------
   // lights(c) 返回这一帧的灯（视口像素坐标），位置和像素层的灯 / 窗 / 炉口对齐
   function fxConfig(id, S) {
+    // 乡野保留清晰温暖的自然光，只有少量草籽与远雾，不叠加看台闪光或前排人头。
+    if (id === 'rural') return {
+      grade: ['#efd4a0', 0.09, 'soft-light'], haze: ['#c2c4aa', 0.14],
+      banks: [{ y: 450, h: 65, a: 0.12, col: '#c4c8b1', par: 0.1, v: 2, seed: 71 }],
+      motes: { kind: 'dust', col: '#e1d9b5', n: 10, bokeh: 2, drift: 7, size: 1 },
+      vig: 0.28, grain: 0.025, shadow: 0.4, nearCol: '#172015',
+      near: [],   // 小车交战时镜头很近，保留地面矮草，避免前景遮住机枪弹道。
+      lights: c => [{ x: c.vw * 0.17, y: 296 - c.oy, r: 250, col: '#ffe6b3', a: 0.2 }],
+    };
     if (id === 'forge') {
       const HS = SA.HomeScene, wk = S.wk, t = HS.theme(wk), DY = GE - HS.BASE;
       const base = {
@@ -2259,7 +2383,7 @@ SA.Scenes = (() => {
   const built = {};
   function get(id) {
     const key = id === 'forge' && SA.HomeScene ? `forge:${SA.HomeScene.weather()}` : id === 'waste' ? `waste:${wasteLook}` : id;   // 铁匠铺后院跟着院子的天气，每种天气各建一次；废土按色调
-    if (!built[key]) built[key] = id === 'forge' ? buildForge() : id === 'alley' ? buildAlley() : id === 'suburb' ? buildSuburb() : id === 'wild' ? buildWild() : id === 'waste' ? buildWaste(wasteLook) : buildQual();
+    if (!built[key]) built[key] = id === 'rural' ? buildRural() : id === 'forge' ? buildForge() : id === 'alley' ? buildAlley() : id === 'suburb' ? buildSuburb() : id === 'wild' ? buildWild() : id === 'waste' ? buildWaste(wasteLook) : buildQual();
     if (!built[key].fx) built[key].fx = fxConfig(id, built[key]);
     return built[key];
   }

@@ -101,6 +101,17 @@ SA.Editor = (() => {
     const screen = document.querySelector('#screen');
     screen.innerHTML = '';
     Object.assign(st, { sel: null, pick: null, hover: null, press: null, drag: null, msg: null, zoom: 1, panX: 0, wheelAcc: 0, up: false, shift: false, flash: null });
+    // 散件开局固定展示真实库存，先选履带；原有放置、取消和拆回库存仍可自由操作。
+    if (d().opening?.phase === 'build') {
+      st.dock = 'mods'; st.shop = false; st.cat = 'all'; st.layer = 'body';
+      st.reference = SA.S.starterVehicle();
+      if (SA.S.invCount('track')) st.sel = 'track';
+      // 首战不经过赛程板。利用组装时间预载两车首发声，空车和读档续装都按手里的起步零件准备。
+      if (!SA.RELEASE) {
+        const first = SA.S.arenaEntries('camp').find(e => e.next);
+        SA.BattleAudio?.prepareCampaign?.(st.reference, first.v, SA.Scenes.pick({ mode: 'campaign', storyKey: first.key }));
+      }
+    }
     if (st.plateOpen == null) st.plateOpen = window.innerWidth >= 1700;   // 展开的铭牌会盖住格子，默认收成一行
     st.stats = SA.V.stats(veh());
     centerView();
@@ -157,7 +168,7 @@ SA.Editor = (() => {
     }
     frame = requestAnimationFrame(() => { fit(); loop(); });
     // 页面按需轻引导（js/tutorial.js）：按实际库存与解锁给出单句不挡操作的提示；后台拼装台不触发
-    if (!stageWorkbench() && SA.Guide && SA.Guide.garage) SA.Guide.garage();
+    if (!stageWorkbench() && d().opening?.phase !== 'build' && SA.Guide && SA.Guide.garage) SA.Guide.garage();
   }
   // 参数与零件共用侧栏槽位，完整内容由侧栏纵向滚动；切换不会重新创建编辑器。
   function setLandscapePane(pane) {
@@ -449,7 +460,7 @@ SA.Editor = (() => {
     SA.S.save();
     SA.UI.topbar();
     renderAll();
-    if (!stageWorkbench() && SA.Guide && SA.Guide.garageEvent) SA.Guide.garageEvent('stats', { stats: st.stats, installed });
+    if (!stageWorkbench() && d().opening?.phase !== 'build' && SA.Guide && SA.Guide.garageEvent) SA.Guide.garageEvent('stats', { stats: st.stats, installed });
   }
 
   // 拆下来的模块：完好的连同材料回库存，报废的按总价值 10% 回收；改装件拆掉按一半折价回收
@@ -679,7 +690,7 @@ SA.Editor = (() => {
     } else if (keyboard && st.sel && !st.shop && !stageWorkbench() && stockCell(key) && cycleFit(0)) {
       cv.tabIndex = -1;
       cv.focus({ preventScroll: true });
-      if (SA.Guide && SA.Guide.garageEvent) SA.Guide.garageEvent('keyboard', { id: selId, key });
+      if (d().opening?.phase !== 'build' && SA.Guide && SA.Guide.garageEvent) SA.Guide.garageEvent('keyboard', { id: selId, key });
     } else if (st.sel && !stageWorkbench() && stockCell(st.sel) && SA.Guide && SA.Guide.garageEvent) {
       SA.Guide.garageEvent('select', { id: selId, key: st.sel });
     }
@@ -724,8 +735,9 @@ SA.Editor = (() => {
       SA.UI.pxStats(diagnosis?.displayStats || s, sheetVehicle, preview)].filter(Boolean));
     // 车间的出口（拉闸只留给黑板上真正开打那一下）：放在改装台下面那条工单的右端——回院子 / 出战（也是回院子，再把出战黑板拉下来）
     leverEl.innerHTML = '';
-    leverEl.append(UI.btn(SA.Config.text("arena_702c1bd28416"), { sm: true, onclick: () => SA.nav('home') }),
-      UI.btn(SA.Config.text("editor_b6a22acb6784"), { kind: 'pri', sm: true, title: SA.Config.text("editor_3bdaf5a7cc79"), onclick: () => SA.nav('arena') }),
+    const assembling = d().opening?.phase === 'build';
+    if (!SA.Camp.inPasture()) leverEl.append(UI.btn(SA.Config.text("arena_702c1bd28416"), { sm: true, onclick: () => SA.nav('home') }));
+    leverEl.append(UI.btn(SA.Config.text("editor_b6a22acb6784"), { kind: assembling && !SA.S.openingReady(s) ? 'off' : 'pri', sm: true, title: SA.Config.text("editor_3bdaf5a7cc79"), onclick: () => SA.nav('arena') }),
       ...(s.canDeploy ? [] : [h('div', { class: 'px-hand px-prob ed-exit-warn', title: s.problems.join('\n') }, SA.Config.text("editor_c196582c3cc5", `${s.problems.length}`))]));
   }
 
@@ -906,7 +918,7 @@ SA.Editor = (() => {
           h('span', { class: 'nm' }, SA.uniqueRule(cell)?.name || m.name), h('span', { class: 'mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id))),
         n ? h('span', { class: 'cnt' }, h('b', {}, `×${n}`), h('small', {}, SA.Config.text("editor_780c5fd5b105")))
           : h('span', { class: 'cnt buy' }, h('b', {}, partPrice(id)), h('small', {}, routeMode() ? SA.Config.text('route_craft_verb') : SA.Config.text("editor_cc6f86bd41a6"))));
-        if (n && !shop && st.rewards?.has(key)) row.classList.add('earned');
+        if (n && !shop && (st.rewards?.has(key) || d().opening?.phase === 'build')) row.classList.add('earned');
         SA.PX.ui.tip(row, () => modTip(id, mt, cell));
         row.addEventListener('pointerdown', (e) => { if (e.button === 0) beginPress(e, { kind: 'inv', id, key }); });
         row.addEventListener('pointermove', onMove);
@@ -1344,6 +1356,21 @@ SA.Editor = (() => {
     g.translate(st.panX, K.ROWS * C * (1 - st.zoom));
     g.scale(st.zoom, st.zoom);
     g.drawImage(blueprint(v), -MX, 0);
+    // 初次组装用起步车轮廓提示零件用途，无文字、无自动安装。只在真实可放的空位画虚影。
+    // 已装有同类件即撤掉该虚影，允许玩家另选位置，避免将参考布局变成硬性要求。
+    if (d().opening?.phase === 'build' && !stageWorkbench()) {
+      const installed = SA.V.countIds(v), reference = st.reference;
+      SA.V.each(reference, (cell, r, c) => {
+        if (installed[cell.id] || !SA.S.invCount(cell.id) || !SA.V.placeCheck(v, cell.id, r, c, cell).ok) return;
+        const [x, y] = cellXY(r, c), f = SA.fp(cell.id);
+        g.save();
+        g.globalAlpha = pulse(t, 0.16, 0.3, 0.7);
+        SA.SPR.drawModule(g, cell.id, x, y, { t, mt: cell.mt || 1, heat: 0, water: 1 });
+        g.globalAlpha = 0.75; g.strokeStyle = '#a1efaa'; g.lineWidth = 1;
+        g.setLineDash([3, 3]); g.strokeRect(x + 1, y + 1, f.w * C - 2, f.h * C - 2);
+        g.restore();
+      });
+    }
     const O = SA.V.occ(v, 'body');
     g.fillStyle = 'rgba(111,207,106,0.06)';
     for (let c = 0; c < K.COLS; c++) if (O[K.ROWS - 1][c]) g.fillRect(PADX + c * C, 0, C, K.ROWS * C);

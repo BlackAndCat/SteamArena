@@ -99,3 +99,4 @@ SA.BUILD_SYS += '+trial-arena-v10'; // 仅双场试驾按主体判定、清除�
 SA.BUILD_SYS += '+trial-bounce-source-v12'; // 双场试驾的跳弹通知携带武器与射手，穿深、伤害和抽样不变。
 SA.BUILD_SYS += '+chassis-support-v3'; // 底架被彻底清空后，摘下失去最后一个支点的部件。
 SA.BUILD_SYS += '+campaign-audio-events'; // 开发版主线向声音层通知近失与跳弹弹源，不改变命中或破坏判定。
+SA.BUILD_SYS += '+queen-opening-v1'; // 女王号序战、散件起步、乡野首胜与投降等待。

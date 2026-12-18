@@ -27,7 +27,13 @@ SA.Home = (() => {
     const stage = h('div', { class: 'home-stage px-ui' }), root = h('div', { class: 'home' }, stage);
     screen.append(root);
     live = { stage, root };
-    build(stage, root, weather(wk));
+    if (o.board && SA.Camp.inPasture()) {
+      // 乡野收起铁匠铺入口，复用实战远景作赛程板底图，不启动院子人物或闲谈。
+      const field = h('canvas', { width: W, height: H, class: 'px' }), g = field.getContext('2d');
+      SA.Scenes.back('rural', g, W, H, 0, 0, 0);
+      SA.Scenes.floor('rural', g, { x: 0, w: W });
+      stage.append(field);
+    } else build(stage, root, weather(wk));
     // 1280×720 的院子按窗口等比缩放，居中
     if (ro) ro.disconnect();
     ro = new ResizeObserver(() => {
@@ -45,7 +51,7 @@ SA.Home = (() => {
     return open(undefined, { ...o, board: true });
   }
   function showBoard(stage, o = {}) {
-    const UI = X.ui, canBack = SA.Camp.has('garage');
+    const UI = X.ui, canBack = SA.Camp.has('garage') && !SA.Camp.inPasture();
     for (const el of stage.querySelectorAll('.yard-dim, .yard-board')) el.remove();
     const inner = h('div', { class: 'yb-in' });
     const roller = (() => { const k = X.C(604, 12); X.box(k, 4, 2, 596, 8, X.RAMP.iron); k.r(5, 3, 594, 1, P.iron[3]);
@@ -61,6 +67,7 @@ SA.Home = (() => {
     return inner;
   }
   function closeBoard() {
+    if (SA.Camp.inPasture()) { SA.nav('garage'); return; }
     if (!live || !live.root.isConnected) { SA.nav('home'); return; }
     const st = live.stage, brd = st.querySelector('.yard-board'), dim = st.querySelector('.yard-dim');
     if (brd) brd.classList.remove('down');

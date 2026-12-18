@@ -173,7 +173,7 @@ SA.CampUI = (() => {
 
   // 两场试驾用同一副履带。单人舱保证未选组不会自行开火，换组仍按正式驾驶员规则排队装填。
   // 只从固定清单造临时车，网址不接收任意蓝图、数值或存档。对手直接取关卡车的战斗副本。
-  function feelTrial(round, version) {
+  function feelTrial(round, version, opening = false) {
     const heavy = round === 2;
     const parts = heavy ? [
       [8, 4, 'water'], [8, 6, 'boiler'], [8, 8, 'boiler_s'], [8, 9, 'cannon_heavy'],
@@ -183,7 +183,9 @@ SA.CampUI = (() => {
       [7, 8, 'helmet'], [7, 9, 'plate'], [7, 10, 'cannon_m'], [8, 11, 'cannon_s'], [9, 11, 'mg_s'],
     ];
     for (const c of [4, 6, 8, 10]) parts.push([10, c, 'track']);
-    const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(part => [0, ...part, heavy ? 5 : 3]));
+    // 序战只借用试驾布局。保留五档主炮，二档锅炉能边开炮边行驶，车体仍经不起巨炮。
+    const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(part =>
+      [0, ...part, opening && part[2] !== 'cannon_heavy' ? 2 : heavy ? 5 : 3]));
     // 直达试驾跳过出战黑板，仍让本车开火声优先于其余战场录音开始解码。
     const previous = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10', 'v11', 'v12', 'v13', 'v14', 'v15'].includes(version);
     // v15 保留持续爆燃作对照。默认两场按履带分档点火，随后转入低声运转。
@@ -199,7 +201,7 @@ SA.CampUI = (() => {
     const heavyView = heavy && (fieldAudio || previous);
     const audio = { heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, contactAudio, risingCrowd, steamTracks, dieselTracks, dieselIdle };
     const prepared = SA.BattleAudio?.prepare?.(vehicle, audio);
-    const begin = () => drive('flat', heavy ? '1,3' : '1,1', {
+    const trial = {
       round, version, vehicle, seed: heavy ? 1927 : 1864, selected: heavy ? 'cannon_heavy' : 'mg_s',
       // v6 至 v15 与默认组共用九成速，v9 及以前保留原侧挂与残架规则。其他单因素对照沿用原速。
       ...audio, pace: fieldAudio && version !== 'motion' ? 0.9 : 1,
@@ -210,12 +212,21 @@ SA.CampUI = (() => {
       // v2 即时拆件，v3 分层撕裂，v4 每件定格，v5 起一次受阻后连续回速。
       heavyImpact: heavyView && version !== 'v2',
       heavyPunch: heavyView && version !== 'v2' && version !== 'v3', heavyFlow: heavyView && (fieldAudio || version === 'v5'),
-    });
+    };
+    const begin = () => {
+      if (!opening) return drive('flat', heavy ? '1,3' : '1,1', trial);
+      // 独立对局只取女王号的整车副本，不走正式挑战的解锁、奖励、损伤及重试入口。
+      const queen = stage(5, 5);
+      trial.pace = 1;
+      SA.Battle.start({ mode: 'friendly', openingDuel: true, trial, boss: true, scene: 'qual',
+        terrain: 'flat', bounds: queen.chapter.bounds, enemyVehicle: queen.vehicle,
+        enemyName: queen.name, statMultipliers: queen.statMultipliers });
+    };
     // 直接跳过片头也能听见第一炮和第一次接触。单条解码失败仍可开场。
     // 原生媒体可能需点按解锁，保持原入口；无画面的规则回归同样同步启动。
     if ((fieldAudio || heavyView) && prepared && SA.Audio.ctx()) return prepared.then(begin);
     begin();
   }
 
-  return { salvageDialog, unlockDialog, introIfNew, matChip, ...(!SA.RELEASE ? { devPanel, sandbox, drive, feelTrial } : {}) };
+  return { salvageDialog, unlockDialog, introIfNew, matChip, openingDuel: () => feelTrial(2, undefined, true), ...(!SA.RELEASE ? { devPanel, sandbox, drive, feelTrial } : {}) };
 })();

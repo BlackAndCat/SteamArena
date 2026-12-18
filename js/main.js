@@ -19,12 +19,19 @@ SA.go = (name) => {
   document.body.dataset.screen = name;
   SA.UI.topbar();
 };
-// 主导航：车间 / 出战。车间要打完第一场练习赛才开放；quiet：出战页先不弹章节开场（战后结算还要弹窗）
-// 主页面（院子）和车间一起开放：打完第一场练习赛以前只有出战页
+// 新档从车间组装直接进入乡野首战，旧档按原进度解锁。战后弹窗用 quiet 暂缓章节开场。
 SA.nav = (name, arg, quiet) => {
   document.querySelector('#modal').hidden = true;
   if ((name === 'garage' || name === 'home') && !SA.Camp.has('garage')) name = 'arena';
-  if (SA.Story.enterPipStory(name)) return;
+  if (SA.Camp.inPasture() && name === 'home') name = 'garage';
+  if (SA.S.d.opening?.phase === 'build' && name === 'arena') {
+    if (SA.S.openingReady()) {
+      SA.S.arenaEntries('camp').find(e => e.next).start();
+      return;
+    }
+    name = 'garage';
+  }
+  if (!SA.Camp.inPasture() && SA.Story.enterPipStory(name)) return;
   if (name === 'arena') SA.Arena.open(arg, quiet);
   else if (name === 'home') SA.Home.open();
   else SA.Editor.open(arg);
@@ -48,14 +55,18 @@ function initializeGame() {
   if (trial) { SA.CampUI.feelTrial(+trial[1], trial[2]); return; }
   // 从进化报告页（tools/evolve.html）跳过来：直接打开试驾场，对手来源选"进化报告"
   if (!SA.RELEASE && location.hash === '#sandbox=evolve') { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }
-  // 开始游戏先展示当前挑战，让玩家查看对手与奖励后自行出战；标题和剧情内容保持原样。
-  SA.Story.title(() => { SA.Arena.open('camp', true); });
+  // 只有新档进入序战；中途读档按上次已经保存的阶段恢复。
+  SA.Story.title(() => {
+    if (SA.S.d.opening?.phase === 'duel') { SA.S.save(); SA.CampUI.openingDuel(); }
+    else if (SA.S.d.opening?.phase === 'build') SA.nav('garage');
+    else SA.Arena.open('camp', true);
+  });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', initializeGame, { once: true });
 else initializeGame();
 
-// 调试用：控制台输入 SA.reset() 重开存档
-if (!SA.RELEASE) SA.reset = () => { SA.S.reset(); SA.Story.reset(); SA.nav('home'); };
+// 控制台重开与玩家重开共用同一入口，避免调试新档时跳过序战。
+if (!SA.RELEASE) SA.reset = () => SA.restartGame();
 
 // 玩家重开在正式与开发版均可用；重新加载会结束旧战斗/剧情并回到全新存档的开场页。
 SA.restartGame = () => {

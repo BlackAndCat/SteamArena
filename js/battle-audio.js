@@ -46,14 +46,15 @@ SA.BattleAudio = (() => {
   // 只给开发版主线选音色。保留战役自己的车辆、倍速和结算，不向规则层传入试驾配置。
   // 选关时先取双方实际装备的首发声，直接重试也走同一路径。已解码或正在下载的录音由音频引擎复用。
   function prepareCampaign(vehicle, enemy, scene) {
+    const rural = scene === 'rural';
     const guns = new Set();
     for (const v of [vehicle, enemy]) SA.V.each(v, cell => {
       const grade = GRADE[FIRE[cell.id]];
       if (grade) guns.add(grade === 'heavy' ? 'trial.blast' : 'trial.field.fire.' + grade);
     });
     const sound = {
-      fieldAudio: true, yardAudio: true, standAudio: true, steelImpact: true, contactAudio: true,
-      audienceScene: scene === 'qual' ? 'qual' : 'alley', risingCrowd: true, dieselTracks: true, dieselIdle: true,
+      fieldAudio: true, yardAudio: true, standAudio: !rural, steelImpact: true, contactAudio: true,
+      audienceScene: scene === 'qual' ? 'qual' : 'alley', sparseCrowd: rural, risingCrowd: !rural, dieselTracks: true, dieselIdle: true,
       heavyAudio: guns.has('trial.blast'),
     };
     prepare(vehicle, sound, [...guns]);
@@ -62,9 +63,10 @@ SA.BattleAudio = (() => {
 
   // 关卡键与重打共用，不依赖可编辑的角色名。没有专曲的场次沿用场地主题，跳过录音的前导静音。
   function campaignTrack(opts, scene) {
+    if (opts.openingDuel) return ['Grand Exhibition'];
     if (opts.boss && opts.stageKey === '1,2') return ['The Soot Widow'];
     if (opts.boss && opts.stageKey === '1,6') return ['Salvo at Docks', 0.8];
-    if (scene === 'forge') return ['Backyard Rumble'];
+    if (scene === 'forge' || scene === 'rural') return ['Backyard Rumble'];
     if (scene === 'alley') return ['Brass Alley', 3.7];
     if (scene === 'suburb') return [opts.boss ? 'Iron Clash' : 'Loom & Steam'];
     return [opts.stageKey?.startsWith('5,') ? 'Grand Exhibition' : 'Iron Clash'];
@@ -119,7 +121,7 @@ SA.BattleAudio = (() => {
 
   // 观众只听本场的原始通知。贯穿和殉爆在同一拍结清，画面稍后再逐层播放，
   // 这里先把双方的实扣和破件合起来，免得一发炮弹触发三四轮叫好。随机数只用于听感。
-  function spectators(scene, contactAudio, risingCrowd) {
+  function spectators(scene, contactAudio, risingCrowd, sparse) {
     const street = scene === 'alley', bank = 'trial.crowd.' + scene + '.';
     const between = (a, b) => a + Math.random() * (b - a);
     const queue = [], stopped = [{ n: 0 }, { n: 0 }];
@@ -173,6 +175,16 @@ SA.BattleAudio = (() => {
 
     // 一阵反应分成领头和跟声。街边可辨出单独的人，大看台则分区起伏，中心保留给炮声。
     function respond(kind, power, win, score = 0) {
+      // 乡野只有几位旁观者：一次单独叫好或几下掌声，留长空档，不接齐喊、口哨与跟声。
+      // 复用后巷的近人声录音，所有武器、钢板与发动机声音仍走原来的真实事件。
+      if (sparse) {
+        if (!win && (clock < rest || kind === 'boo' || kind === 'miss' || power < 0.24)) return;
+        rest = clock + between(6, 10);
+        queue.length = 0;
+        queue.push({ name: bank + (win ? 'clap' : kind === 'cheer' ? 'call' : 'gasp'), at: clock + between(0.25, 0.65),
+          vol: win ? 0.29 : 0.35, x: Math.random() < 0.5 ? 0.24 : 0.77, priority: 1, lead: true });
+        return;
+      }
       const priority = win ? 4 : (kind === 'cheer' ? 3 : kind === 'miss' ? 2 : 1) + (shock ? 0.25 : 0);
       // 同一轮里只能超过此前最高点，先低后高也不能反复刷同一个峰值。
       // 连续同强度只延续记忆，不延续声音。一次起声后最多再升两次，胜负始终能收场。
@@ -301,8 +313,8 @@ SA.BattleAudio = (() => {
 
   function make(o) {
     const B = o.getB, st = { sndT: {}, dist: { p: 0, e: 0 }, last: 0, on: false, dog: 0, reload: null, hot: false };
-    const b = B(), campaign = !SA.RELEASE && b?.opts?.mode === 'campaign';
-    const sound = campaign ? prepareCampaign(b.p.v, b.e.v, o.scene) : b?.trial || {};
+    const b = B(), campaign = !SA.RELEASE && (b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
+    const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene) } : b?.trial || {};
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
     music?.resume();
     const field = sound.fieldAudio, yard = sound.yardAudio, stand = sound.standAudio;
@@ -312,7 +324,7 @@ SA.BattleAudio = (() => {
     const diesel = sound.dieselTracks, idle = sound.dieselIdle;
     const pistonState = () => ({ vent: 0, stroke: 0, warm: 0, burst: 0 });
     const pistons = (diesel || sound.steamTracks) && { p: pistonState(), e: pistonState() };
-    const scene = sound.audienceScene, crowd = scene && spectators(scene, contactAudio, sound.risingCrowd);
+    const scene = sound.audienceScene, crowd = scene && spectators(scene, contactAudio, sound.risingCrowd, sound.sparseCrowd);
     const bed = scene === 'alley' ? 'trial.crowd.alley.bed' : 'trial.stand.crowd';
     const steel = sound.steelImpact, show = !crowd && sound.arenaShow;
     const contact = steel ? 'trial.steel.' : stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';
@@ -364,9 +376,11 @@ SA.BattleAudio = (() => {
           // 在近处保留第一声爆点和低频尾巴。刚进场若尚未解码完，仍能听到原本的开火声。
           const heavy = campaign ? GRADE[FIRE[d.id]] === 'heavy' : d.p && d.id === 'cannon_heavy' && heavyAudio;
           if (heavy && SA.Audio?.ready('trial.blast')) {
-            const shot = snd('trial.blast', d.x, d.p ? 1 : 0.43, 0, d.id === 'cannon_giant' ? 0.84 : 1, d.p ? 0 : 3600);
-            if (stand && d.p) reports.set(d.id, shot);
-            duck(d.p ? 0.96 : 0.78);
+            // 女王序幕的巨炮是近场终结主声，保留低频与起音，不能套远处敌炮的衰减。
+            const queen = b.opts.openingDuel && !d.p && d.id === 'cannon_giant';
+            const shot = snd('trial.blast', d.x, queen ? 1.12 : d.p ? 1 : 0.43, 0, d.id === 'cannon_giant' ? 0.84 : 1, d.p || queen ? 0 : 3600);
+            if (stand && (d.p || queen)) reports.set(d.id, shot);
+            duck(d.p || queen ? 0.96 : 0.78);
             break;
           }
           const name = FIRE[d.id] || (d.shell ? 'cannon.fire' : 'gun.shot');
@@ -450,10 +464,11 @@ SA.BattleAudio = (() => {
     // 一颗弹只取一次硬接触。跳弹用同一材质中更短、更亮的起音，挡住的炮弹压暗，枪弹仍留弹头咬钢的脆口。
     function plateHit(d, grade, bounce, report) {
       const [name, weight, rate] = PLATE[grade], gun = grade === 'mg';
-      const level = (d.p ? 1 : gun ? 0.48 : 0.54) * weight;
+      const queen = b.opts.openingDuel && d.w === 'cannon_giant';
+      const level = (d.p || queen ? 1 : gun ? 0.48 : 0.54) * weight;
       const stopped = d.armor === 'stop';
       const pitch = rate * (bounce ? 1.24 : stopped ? 0.93 : 1);
-      const lp = gun ? (stopped ? 7200 : 9900) : stopped ? 4150 : d.p ? 0 : 5300;
+      const lp = gun ? (stopped ? 7200 : 9900) : stopped ? 4150 : d.p || queen ? 0 : 5300;
       snd(name, d.x, level * (bounce ? 0.7 : 1), 0, pitch, lp, undefined, report);
       if (!bounce && grade === 'heavy') duck(0.88);
       else if (!bounce && grade === 'medium') duck(0.56);

@@ -30,7 +30,11 @@ SA.S = (() => {
 
   function load() {
     try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { d = null; }
-    if (!d || !d.vehicle || !d.camp) d = fresh();
+    if (!d || !d.vehicle || !d.camp) {
+      d = fresh();
+      // 只有真正没有正式存档的新玩家进入序战；已有零战绩存档保持原来的车与资产。
+      d.opening = { phase: 'duel' };
+    }
     // 尚未领取首胜的存档可以直接采用新顺序。已经领奖的档保留原顺序，含装车或卖掉的物品。
     if (!d.camp.done && !d.camp.ch && !d.camp.st) d.camp.roster = 3;
     d.ingots = d.ingots || {};
@@ -100,11 +104,31 @@ SA.S = (() => {
   }
   function reset() { d = fresh(); save(); return d; }
 
+  // 序战只用临时参赛车。结束后一次性取出起步四件，普通战绩、经济和车况均不接受序战结算。
+  // phase 随正式存档保存，刷新后分别恢复序战、组装或已经开始的战役。
+  function finishOpeningDuel() {
+    if (d?.opening?.phase !== 'duel') return false;
+    const parts = starterVehicle();
+    d.vehicle = SA.V.create(parts.name);
+    d.money = 0; d.debt = 0; d.bet = null;
+    d.inv = {}; d.stockCells = [];
+    SA.V.each(parts, cell => addInv(cell.id, 1, cell.mt || 1, cell));
+    if (!d.camp.feat.includes('garage')) d.camp.feat.push('garage');
+    d.opening.phase = 'build';
+    return save();
+  }
+
+  // 普通战役可以裸车冲撞。第一次组装要求有能开火的武器，避免漏装或挡住唯一的机枪。
+  function openingReady(stats = SA.V.stats(d.vehicle)) {
+    return stats.canDeploy && stats.weapons > 0 && !stats.blocked.length;
+  }
+
   // 玩家重开只替换正式进度；设计模式拒绝调用，蓝图库和作者草稿均不在此处清理。
   function restartGame() {
     if (SA.Camp?.isDesignMode?.()) return false;
     const previous = d;
     d = fresh();
+    d.opening = { phase: 'duel' };
     if (save()) return true;
     d = previous;
     return false;
@@ -358,6 +382,12 @@ SA.S = (() => {
           tag: [replay ? 'ok' : 'next', 'Boss'], title, lock: null,
           // 确认出战时重新读取手工车辆，关卡身份与重打标记固定。
           start: () => {
+            // 散件初次组装完成后再进入正式战役。未达出战条件时继续留在车间，允许自由拆装恢复。
+            if (D.opening?.phase === 'build') {
+              if (!openingReady()) return;
+              D.opening.phase = 'complete';
+              save();
+            }
             const latest = SA.Camp.stage(chapterIndex, i);
             // 结算只用 stageKey。原场景选择仍读 storyKey，保留同值别名以免改变竞技场布景。
             SA.Battle.start({ mode: 'campaign', stageKey: `${chapterIndex},${i}`, storyKey: `${chapterIndex},${i}`, replay, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, bounds: latest.chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: replay || !latest.rewardMoney ? 0 : latest.prize, rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
@@ -406,6 +436,8 @@ SA.S = (() => {
   const drawFee = (prize) => Math.max(ECON.drawFeeMinimum, Math.round(prize * ECON.drawFeeRate / ECON.drawFeeStep) * ECON.drawFeeStep);
   function settleBattle(res) {
     const lines = [], pre = [], money0 = d.money;
+    // 序战结尾由独立演出回调调用 finishOpeningDuel，任何重复的通用结算都不能写入正式资产或战绩。
+    if (res.opts?.openingDuel) return { lines, pre, money0 };
     let received = [];
     const repairFree = res.mode === 'campaign' && res.opts?.repairFree === true;
     // 教学关的全结果免修只处理当前参赛车；重打虽不记战损，原有旧伤也一并免修。
@@ -464,7 +496,9 @@ SA.S = (() => {
       const camp = res.mode === 'campaign';
       if (d.debt && !retry) { const add = Math.ceil(d.debt * ECON.interestRate); d.debt += add; lines.push(SA.Config.text("state_36815345bf25", `${formatMoney(add)}`)); }
       // 关卡关闭金币时，平局也不发最低 5 金币的出场费；赌注仍按原规则退回。
-      const rewardMoney = !camp || res.opts?.rewardMoney;
+      const earlyOpening = camp && !!d.opening && /^0,[01]$/.test(res.opts?.stageKey || '');
+      // 从零开始的前两场只在首胜发作者原奖金，平局和失败不产生可重复领取的出场费。
+      const rewardMoney = (!camp || res.opts?.rewardMoney) && (!earlyOpening || res.win);
       if (retry && !repairFree) lines.push(SA.Config.text('ui_challenge_retry_condition'));
       if (res.draw) {
         if (rewardMoney) {
@@ -658,5 +692,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { load, save, restartGame, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Cloud, Blueprints, arenaEntries, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStock, installStock, removeVehicleCell };
+  return { load, save, restartGame, finishOpeningDuel, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Cloud, Blueprints, arenaEntries, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStock, installStock, removeVehicleCell };
 })();
