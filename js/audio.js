@@ -349,8 +349,10 @@ SA.Audio = (() => {
 
   // 序幕合成声只由音频时钟调度，不依赖物理倍速。每个控制器持有自己的发声节点，暂停和离场可一次回收。
   // 广播通过音高与元音共振峰组合成无语义发音，不使用真人语音或其他游戏的音轨。
-  function cinematic() {
+  function cinematic(mix = 'A') {
     const c = ensure(), groups = new Map();
+    // 开发试听台复用同一条序战声音链。正式序战只用 A，上一版仅用来判断刺耳感和落点响度。
+    const previous = mix === 'previous', echo = mix === 'B', long = mix === 'C';
     let effectLevel = 1, effectEnvelope = null;
     let blastAt = null, heardFor = 0;
     const effectAt = now => effectEnvelope ? effectEnvelope.from + (effectLevel - effectEnvelope.from) *
@@ -371,7 +373,11 @@ SA.Audio = (() => {
         // 命中或暂停时解除听觉滤波。暂停恢复按已经听过的秒数续播，不能把慢镜里的物理秒当音频秒。
         const now = c.currentTime, hz = hearingFilter.frequency;
         heardFor = now - blastAt; blastAt = null;
-        hz.cancelScheduledValues(now); hz.setValueAtTime(c.sampleRate / 2, now);
+        hz.cancelScheduledValues(now);
+        if (!previous && seconds > 0.1) {
+          // 落点先听到低沉的车体冲击，再逐渐听清金属和碎片，避免一帧内全频齐响。
+          hz.setValueAtTime(2300, now); hz.exponentialRampToValueAtTime(c.sampleRate / 2, now + 0.29);
+        } else hz.setValueAtTime(c.sampleRate / 2, now);
       }
       for (const voice of groups.get(name) || []) {
         const now = c.currentTime;
@@ -474,6 +480,37 @@ SA.Audio = (() => {
         tone('load', Math.max(0, at - elapsed), remaining, frequency, to, volume, type, cutoff, rising);
       }
     }
+    // 用很窄的一束空气声表现耳内共鸣。左右声道各自发散，频带缓慢下移，保留耳压而不拉长尖哨音。
+    function earWash(age) {
+      const duration = echo ? 3.65 : long ? 6.65 : 5.25;
+      if (age >= duration) return;
+      const now = c.currentTime, end = blastAt + duration;
+      const source = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
+      const air = c.createBuffer(2, Math.ceil(c.sampleRate * 1.37), c.sampleRate);
+      // 固定噪声种子，重复试听时不会因一次随机峰值误判。与战斗随机数完全分离。
+      let seed = 173;
+      for (let side = 0; side < 2; side++) {
+        const samples = air.getChannelData(side);
+        for (let i = 0; i < samples.length; i++) {
+          seed = Math.imul(seed, 1664525) + 1013904223 | 0;
+          samples[i] = seed / 2147483648;
+        }
+      }
+      source.buffer = air; source.loop = true;
+      const center = echo ? 760 : long ? 1560 : 1130, strength = echo ? 0.15 : long ? 0.26 : 0.23;
+      filter.type = 'bandpass'; filter.Q.value = echo ? 6 : long ? 42 : 21;
+      filter.frequency.setValueAtTime(center * (1 - 0.18 * age / duration), now);
+      filter.frequency.linearRampToValueAtTime(center * 0.82, end);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(strength * (1 - age / duration), Math.min(end, now + (age ? 0.05 : 0.43)));
+      gain.gain.linearRampToValueAtTime(0, end);
+      source.connect(filter).connect(gain).connect(buses.cinema);
+      source.start(now, age % air.duration);
+      register('ring', [source], [source, filter, gain], gain, end);
+      // B 只留受震的空气与空间反射。A 和 C 的单音比旧版轻约 12–16 分贝，并随共鸣退去。
+      if (!echo) tone('ring', Math.max(0, 0.19 - age), duration - Math.max(0.19, age),
+        center * (1 - 0.09 * age / duration), center * 0.91, (long ? 0.0054 : 0.0036) * (1 - age / duration), 'sine', 2600);
+    }
     function ring(resume = false) {
       stopGroup('ring');
       if (!c || c.state !== 'running' || set.mute) return;
@@ -481,31 +518,50 @@ SA.Audio = (() => {
       blastAt = now - age;
       // 放过炮口的脆响，再把外界压成隔着耳膜的闷声。弹丸下落时先听清人群中频，命中才放回全频。
       hz.cancelScheduledValues(now);
-      hz.setValueAtTime(resume ? 460 : c.sampleRate / 2, now);
-      if (!resume) hz.setValueAtTime(c.sampleRate / 2, now + 0.105);
-      for (const [at, cutoff] of [[0.31, 460], [2.6, 690], [5.1, 1280], [6.55, 3000]]) {
-        if (at > age) hz.exponentialRampToValueAtTime(cutoff, blastAt + at);
-        else hz.setValueAtTime(cutoff, now);
+      const curve = previous ? [[0.31, 460], [2.6, 690], [5.1, 1280], [6.55, 3000]] :
+        [[0.27, echo ? 520 : 310], [2.6, echo ? 770 : 480], [5.1, long ? 640 : 890], [6.55, long ? 980 : 1350]];
+      // 暂停可能落在任意两点之间。按指数斜坡求出当时频率，从这里接回剩余曲线。
+      let from = 0.105, frequency = c.sampleRate / 2;
+      for (const [at, cutoff] of curve) {
+        if (at > age) {
+          if (age > from) frequency *= (cutoff / frequency) ** ((age - from) / (at - from));
+          break;
+        }
+        from = at; frequency = cutoff;
       }
+      hz.setValueAtTime(frequency, now);
+      if (age < 0.105) hz.setValueAtTime(frequency, blastAt + 0.105);
+      for (const [at, cutoff] of curve) if (at > age) hz.exponentialRampToValueAtTime(cutoff, blastAt + at);
       // 近场主炮保留原速起爆。单独拉长已有的滚雷录音，和看台反射一起通过同一层听觉滤波。
-      const rumble = buffers.get('boom.big#0'), rate = 0.51;
+      const rumble = buffers.get('boom.big#0'), rate = previous ? 0.51 : echo ? 0.65 : 0.47;
       if (rumble && age * rate < rumble.duration) {
         const source = c.createBufferSource(), gain = c.createGain(), end = blastAt + rumble.duration / rate;
         source.buffer = rumble; source.playbackRate.value = rate;
         gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(0.9 * (1 - age * rate / rumble.duration), Math.min(end, now + 0.08));
+        const pressure = previous ? 0.9 : echo ? 0.76 : long ? 0.95 : 1.24;
+        gain.gain.linearRampToValueAtTime(pressure * (1 - age * rate / rumble.duration), Math.min(end, now + 0.08));
         gain.gain.linearRampToValueAtTime(0, end);
         source.connect(gain).connect(buses.sfx);
         source.start(now, age * rate);
         register('ring', [source], [source, gain], gain, end);
       }
-      // 邻近音高造成轻微拍动。第二层先散去，主音逐渐让出看台和落弹的空间。
+      if (!previous) return earWash(age);
+      // 上一版的双正弦只留给开发对照，便于在同一声量下判断高频是否过亮。
       for (const [start, duration, from, to, level] of [[0.125, 7.7, 2320, 2120, 0.022], [0.18, 4.2, 2327, 2210, 0.006]]) {
         const used = Math.max(0, age - start);
         if (used < duration) tone('ring', Math.max(0, start - age), duration - used, from * (to / from) ** (used / duration), to, level * (1 - used / duration), 'sine', 4200);
       }
     }
-    function stop() { for (const name of [...groups.keys()]) stopGroup(name); effects(1, 0.03); }
+    function stop() {
+      // 极短的耳鸣已自然结束时，场馆还在恢复。此时再次暂停也要记下听觉进度。
+      if (blastAt != null) stopGroup('ring');
+      for (const name of [...groups.keys()]) stopGroup(name);
+      if (c) {
+        hearingFilter.frequency.cancelScheduledValues(c.currentTime);
+        hearingFilter.frequency.setValueAtTime(c.sampleRate / 2, c.currentTime);
+      }
+      effects(1, 0.03);
+    }
     const controller = { effects, host, load, ring, stopGroup, stop, dispose() { stop(); cinematicUsers.delete(controller); } };
     cinematicUsers.add(controller);
     return controller;
@@ -628,8 +684,10 @@ SA.Audio = (() => {
     }
     const n = live.get(name) || 0;
     if (n >= (b.limit || 4)) return null;
-    let v = o.v != null ? o.v : Math.floor(Math.random() * b.n);
-    if (o.v == null && b.n > 1 && v === lastVar.get(name)) v = (v + 1) % b.n;   // 不连着放同一个变体
+    // 同场试听固定录音、音高和循环切入点，让改动前后共用同一发近场炮声。
+    const audition = !SA.RELEASE && !!SA.queenPreview;
+    let v = o.v ?? (audition ? 0 : Math.floor(Math.random() * b.n));
+    if (!audition && o.v == null && b.n > 1 && v === lastVar.get(name)) v = (v + 1) % b.n;   // 不连着放同一个变体
     // 试听工具选择的本地录音只借本次播放的声部和音量设置，不覆盖缓存中的正式录音。
     const sample = !SA.RELEASE && c && o.sample;
     let buf = sample || buffers.get(`${name}#${v}`);
@@ -669,7 +727,7 @@ SA.Audio = (() => {
       return buf;
     }
     const src = c.createBufferSource(); src.buffer = buf;
-    src.playbackRate.value = sample ? 1 : (o.pitch || 1) * (1 + (Math.random() * 2 - 1) * (b.pitch || 0));
+    src.playbackRate.value = sample ? 1 : (o.pitch || 1) * (audition ? 1 : 1 + (Math.random() * 2 - 1) * (b.pitch || 0));
     const g = c.createGain(); g.gain.value = vol;
     // 巨炮装填的机械录音必须在闭锁后的停顿前收尽，连降调后被拉长的尾巴也不能跨过这一拍。
     if (o.stopIn > 0) {
@@ -709,7 +767,7 @@ SA.Audio = (() => {
     voices.set(src, { g, priority, name, started: now });
     src.onended = () => { voices.delete(src); live.set(name, Math.max(0, (live.get(name) || 1) - 1)); };
     // 分镜的闭锁和看台跟声可提前排在音频时钟上。暂停会和普通一次声一起取消它们。
-    src.start(now + Math.max(0, o.delay || 0));
+    src.start(now + Math.max(0, o.delay || 0), sample ? o.offset || 0 : 0);
     if (o.stopIn > 0) src.stop(now + o.stopIn + 0.01);
     recent.set(name, { t: now, x: o.x, g, max: Math.min(1.6, vol * 1.8) });
     return src;
@@ -732,7 +790,8 @@ SA.Audio = (() => {
     if (pan) { pan.pan.value = o.x != null ? Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)) : 0; g.connect(pan); node = pan; }
     node.connect(buses[b.bus || 'ambient']);
     // 履带与看台从随机位置切入，避免两车同步刮擦或每次进场总听见相同的一段人群声。
-    src.start(0, name === 'trial.yard.tread' || name === 'trial.track.roll' || name === 'trial.track.idle' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed' ? Math.random() * buf.duration : 0);
+    const varyStart = name === 'trial.yard.tread' || name === 'trial.track.roll' || name === 'trial.track.idle' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed';
+    src.start(0, varyStart && (SA.RELEASE || !SA.queenPreview) ? Math.random() * buf.duration : 0);
     loops.set(key, { src, g, pan, lp, base });
   }
   // 实时调一条循环：音量、播放速度、左右位置都平滑过渡（不咔哒）

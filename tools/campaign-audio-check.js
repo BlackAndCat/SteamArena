@@ -34,10 +34,10 @@ for (const name of ['audio.js', 'battle-audio.js'])
     }
     createDynamicsCompressor() { return Object.assign(node(), Object.fromEntries(['threshold', 'knee', 'ratio', 'attack', 'release'].map(key => [key, parameter()]))); }
     createOscillator() {
-      const source = { ...node(), frequency: parameter(), start(at) { this.begin = at; }, stop(at) { this.end = at; } };
+      const source = { ...node(), frequency: parameter(), start(at, offset = 0) { assert(Number.isFinite(offset)); this.begin = at; }, stop(at) { this.end = at; } };
       sources.push(source); return source;
     }
-    createBuffer(channels, length) { return { getChannelData: () => new Float32Array(length) }; }
+    createBuffer(channels, length) { return { duration: length / this.sampleRate, getChannelData: () => new Float32Array(length) }; }
     createBufferSource() { return this.createOscillator(); }
   };
   const sequence = SA.Audio.cinematic();
@@ -45,9 +45,9 @@ for (const name of ['audio.js', 'battle-audio.js'])
   assert(gains.some(gain => gain.gain.events.some(([value, at]) => value === 0 && at === 0.45)), '黑场等待期间必须保持零音量，不能读回旧值一');
   sequence.host(); sequence.load(); sequence.ring();
   // 开火起音放行，随后低通逐渐重开。不能再用几乎静音的增益来代替听觉受震。
-  const ear = filters.find(f => f.frequency.events.some(([value, at]) => value === 460 && at === 0.31));
+  const ear = filters.find(f => f.frequency.events.some(([value, at]) => value === 310 && at === 0.27));
   assert(ear && ear.type === 'lowpass');
-  assert(ear.frequency.events.some(([value, at]) => value === 3000 && at > 6));
+  assert(ear.frequency.events.some(([value, at]) => value === 1350 && at > 6));
   assert(sources.length >= 30);
   assert(sources.some(source => source.begin > 3.5), '第二句广播应在第一句后排入音频时钟');
   const beforeQuiet = sources.length;
@@ -63,11 +63,27 @@ for (const name of ['audio.js', 'battle-audio.js'])
   assert.equal(sources.length, count + 2);
   SA.Audio.ctx().currentTime = 5;
   sequence.stop(); sequence.ring(true);
-  assert.equal(sources.length, count + 3, '暂停五秒后只接回尚未散去的主耳鸣');
+  assert.equal(sources.length, count + 4);
+  assert(sources.slice(-2).every(s => s.end < 5.35), '五秒处恢复只接回空气声与共鸣的尾音');
+  assert(ear.frequency.events[0][0] > 850 && ear.frequency.events[0][0] < 890, '恢复听觉要接在暂停时的频率');
   assert(ear.frequency.events.at(-1)[1] < 7, '恢复不会把听觉曲线从炮口重新播放');
   sequence.dispose();
   assert(sources.every(source => source.end <= 5.1), '离场应取消耳鸣，不把它留给下一场');
   assert(gains.some(gain => gain.gain.events.at(-1)?.[0] === 1), '离场应恢复场景总线');
+  // 新版只有一层或零层轻单音。旧版双高音只允许在开发试听时出现。
+  for (const [mix, tones, center] of [['A', 1, 1130], ['B', 0, 760], ['C', 1, 1560], ['previous', 2, null]]) {
+    const control = SA.Audio.cinematic(mix), start = sources.length, first = filters.length;
+    control.ring();
+    const ringing = sources.slice(start).filter(s => !s.buffer);
+    assert.equal(ringing.length, tones);
+    if (center) {
+      assert(filters.slice(first).some(f => f.type === 'bandpass' && f.frequency.events[0][0] === center));
+      assert(ringing.every(s => s.frequency.events[0][0] < 1600));
+    } else assert(ringing.every(s => s.frequency.events[0][0] >= 2300));
+    control.stopGroup('ring', 0.32);
+    if (center) assert.deepEqual(ear.frequency.events, [[2300, 5], [12000, 5.29]], '命中后只保留通往全频的短斜坡');
+    control.dispose();
+  }
 }
 const loaded = new Set(), heard = [], heardOptions = [], loops = new Map(), music = [];
 const cinemaCalls = [];
@@ -204,12 +220,18 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   }
   assert(heardOptions.findLast(s => s.name === 'mechanism.feed').options.x < 0.5);
   assert(heardOptions.findLast(s => s.name === 'trial.feed').options.x > 0.5);
+  const beforeSeek = heardOptions.length;
+  audio.cue('load', 4);
+  assert.deepEqual(heardOptions.slice(beforeSeek).map(s => s.name), ['trial.lock', 'steam.hiss'], '试听从闭锁前开始，不能补播先前的吊装');
   audio.cue('blast'); assert(calls.some(call => call[0] === 'ring'));
   const fieldLevel = calls.findLast(call => call[0] === 'effects')[1];
   assert(fieldLevel > 0.2 && fieldLevel < 0.6, '耳鸣时仍应听见压低的现场和炮声尾音');
   assert(heardOptions.some(s => s.name === 'cannon.fire' && s.options.space && s.options.delay > 0.1));
   assert(heardOptions.some(s => s.name === 'trial.crowd.qual.wave' && s.options.lp && s.options.delay > 0.4));
   audio.cue('impact'); assert(calls.some(call => call[0] === 'stopGroup' && call[1] === 'ring'));
+  assert(calls.some(call => call[0] === 'effects' && call[1] === 0.47 && call[2] === 0), '控制多层撞击的同时起音');
+  assert(heardOptions.findLast(s => s.name === 'trial.burst').options.vol < 0.8);
+  assert(heardOptions.findLast(s => s.name === 'impact.fall').options.vol < 0.6);
   audio.cue('exit'); assert.deepEqual(music.at(-1).level, [0, 1.2, 0]);
   assert.equal(state(b), before, '分镜声音不能推进教学、装填或战斗时钟');
   // 视图通过 stop/tick 暂停与继续。只接回弹道阶段的持续声，不能补一发炮口或旧机械采样。

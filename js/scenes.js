@@ -1026,31 +1026,41 @@ SA.Scenes = (() => {
     // 中景：看台（圆筒贴图，4 帧人群动画）
     {
       const y0 = 330, h0 = F0 - y0, Y = (wy) => wy - y0, frames = [];
-      const seats = []; { const r = rng(41); for (let row = 0; row < 7; row++) for (let x = 2; x < TW; x += 7) if (r() < 0.86) seats.push([x + Math.floor(r() * 2), row, Math.floor(r() * 5), r(), Math.floor(r() * 6)]); }
+      // 看台退到场后，六排矮台阶保留人潮密度；圆煤球留出双眼与相邻身体之间的空隙。
+      // 每排错开半个座位，固定身高差和挥手时机，避免四帧里整排一起跳动。
+      const seats = [], seatRandom = rng(41);
+      for (let row = 0; row < 6; row++) for (let x = 2 + row % 2 * 5; x < TW; x += 10) {
+        if (seatRandom() < 0.9) seats.push([x + Math.floor(seatRandom() * 3), row, Math.floor(seatRandom() * 5),
+          Math.floor(seatRandom() * 4), Math.floor(seatRandom() * 8), Math.floor(seatRandom() * 3), seatRandom()]);
+      }
       const flagX = []; for (let x = 60; x < TW; x += 156) flagX.push(x);
       for (let f = 0; f < 4; f++) {
         const p = Pix(TW, h0, true);
-        const standTop = Y(418), standBot = Y(GE);
+        const standTop = Y(406), standBot = Y(494);
         // 顶棚 + 立柱 + 花边
         p.rect(0, Y(384), TW, 6, C.wood[2]); p.rect(0, Y(384), TW, 1, C.wood[3]);
         for (let x = 0; x < TW; x++) { const sc = Y(390) + (x % 12 < 6 ? (x % 6 < 3 ? 2 : 3) : (x % 6 < 3 ? 3 : 2)); p.rect(x, Y(390), 1, sc - Y(390) + 1, Math.floor(x / 12) % 2 ? C.red[1] : C.cream[1]); }
-        for (let x = 0; x < TW; x++) for (let y = Y(394); y < standBot; y++) p.put(x, y, y < standTop ? C.wood[0] : (y - standTop) % 16 < 12 ? (bayer(x, y) < 0.25 ? C.wood[1] : C.wood[0]) : C.wood[1]);   // 看台背板：一排排台阶
+        for (let x = 0; x < TW; x++) for (let y = Y(394); y < standBot; y++) p.put(x, y, y < standTop ? C.wood[0] : (y - standTop) % 12 < 9 ? (bayer(x, y) < 0.25 ? C.wood[1] : C.wood[0]) : C.wood[1]);   // 看台背板：一排排台阶
         for (let x = 20; x < TW; x += 104) { p.rect(x, Y(384), 4, standBot - Y(384), C.wood[2]); p.rect(x, Y(384), 1, standBot - Y(384), C.wood[3]); }
         // 台阶
-        for (let row = 0; row < 7; row++) { const y = standTop + row * 16; p.rect(0, y + 12, TW, 4, C.wood[1]); p.rect(0, y + 12, TW, 1, C.wood[2]); }
-        // 人群：碳球观众（圆头 + 帽子），每帧有人上下弹 / 举帽 / 挥小旗
-        for (const [x, row, tone, ph, hat] of seats) {
-          const y = standTop + row * 16 + 11, act = (Math.floor(ph * 4) + f) % 4, bob = ph < 0.55 ? (act === 1 ? 1 : 0) : 0, cheer = ph > 0.86 && act < 2;
-          const col = C.crowd[1 + tone % 3], hy = y - 6 - bob - (cheer ? 1 : 0);
-          p.rect(x, hy, 5, 6, col); p.put(x, hy, 0); p.put(x + 4, hy, 0); p.put(x + 1, hy + 1, C.crowd[4]);
-          if (hat === 1) { p.rect(x, hy - 1, 5, 1, C.crowd[0]); p.rect(x + 1, hy - 4, 3, 3, C.crowd[0]); }         // 礼帽
-          else if (hat === 2) { p.rect(x - 1, hy, 7, 1, C.crowd[0]); p.rect(x + 1, hy - 2, 3, 2, C.crowd[0]); }  // 圆顶礼帽
-          else if (hat === 3) { p.rect(x - 1, hy, 7, 1, C.cream[1]); p.rect(x, hy - 1, 5, 1, C.cream[1]); }        // 女士草帽
-          if (cheer) { const up = act === 0; p.rect(x + 5, hy - (up ? 5 : 3), 1, up ? 5 : 3, col); if (hat === 4) p.rect(x + 5, hy - 9, 4, 3, (f % 2) ? C.red[2] : C.navy[2]); else if (up) p.rect(x + 4, hy - 7, 3, 2, C.crowd[0]); }
+        for (let row = 0; row < 6; row++) { const y = standTop + row * 12; p.rect(0, y + 10, TW, 2, C.wood[1]); p.rect(0, y + 10, TW, 1, C.wood[2]); }
+        // 煤球的头身是一颗扁圆球，只有短手短脚。帽子、呆毛和围巾只占少数，双眼在远景仍清楚。
+        for (const [x, row, tone, ph, hat, height, energy] of seats) {
+          const y = standTop + row * 12 + 9, act = (ph + f) % 4, bob = energy > 0.45 && act === 1 ? 1 : 0, cheer = energy > 0.86 && act < 2;
+          const cx = x + 4, cy = y - 3 - height - bob, col = ['#18191e', '#20212a', '#282a32'][tone % 3];
+          p.disc(cx, cy, 4.1, C.crowd[0], 3.6); p.disc(cx, cy - 0.5, 3.5, col, 3.1);
+          p.put(cx - 2, cy - 2, '#424650');
+          const eye = row < 2 || tone === 0 ? '#787b7d' : '#a8a79a', open = energy < 0.12 && act === 0 ? 1 : 2;
+          p.rect(cx - 2, cy - 1, 1, open, eye); p.rect(cx + 1, cy - 1, 1, open, eye);
+          p.put(cx - 2, cy + 3, C.crowd[0]); p.put(cx + 1, cy + 3, C.crowd[0]);
+          if (hat === 1) { p.rect(cx - 3, cy - 4, 6, 1, C.crowd[0]); p.rect(cx - 2, cy - 6, 4, 2, C.navy[1]); }
+          else if (hat === 2) { p.put(cx, cy - 4, C.crowd[0]); p.put(cx + 1, cy - 5, C.crowd[0]); }
+          else if (hat === 3) p.rect(cx - 2, cy + 2, 4, 1, C.red[1]);
+          if (cheer) { const up = act === 0; p.rect(cx + 4, cy - (up ? 5 : 3), 1, up ? 5 : 3, col); p.rect(cx + 3, cy - (up ? 6 : 4), 2, 2, col); if (hat === 4) { p.rect(cx + 5, cy - 8, 1, 7, C.wood[3]); p.rect(cx + 6, cy - 8, 3, 2, f % 2 ? C.red[2] : C.navy[2]); } }
         }
         // 前面的广告围板（抽象图案，不写字）
-        p.rect(0, Y(GE) - 12, TW, 12, C.wood[1]);
-        for (let x = 0; x < TW; x += 64) { const k = (x / 64) % 4, col = [C.red, C.navy, C.cream, C.green][k]; p.rect(x + 2, Y(GE) - 11, 60, 10, col[1] || col[0]); p.rect(x + 2, Y(GE) - 11, 60, 1, (col[2] || col[1])); if (k === 0) p.disc(x + 32, Y(GE) - 6, 4, C.cream[2]); else if (k === 1) for (let i = 0; i < 5; i++) p.rect(x + 10 + i * 10, Y(GE) - 8, 6, 4, C.cream[1]); else if (k === 2) p.rect(x + 12, Y(GE) - 7, 40, 2, C.red[1]); else p.disc(x + 32, Y(GE) - 6, 3, C.cream[1]); }
+        p.rect(0, standBot - 12, TW, 12, C.wood[1]);
+        for (let x = 0; x < TW; x += 64) { const k = (x / 64) % 4, col = [C.red, C.navy, C.cream, C.green][k]; p.rect(x + 2, standBot - 11, 60, 10, col[1] || col[0]); p.rect(x + 2, standBot - 11, 60, 1, (col[2] || col[1])); if (k === 0) p.disc(x + 32, standBot - 6, 4, C.cream[2]); else if (k === 1) for (let i = 0; i < 5; i++) p.rect(x + 10 + i * 10, standBot - 8, 6, 4, C.cream[1]); else if (k === 2) p.rect(x + 12, standBot - 7, 40, 2, C.red[1]); else p.disc(x + 32, standBot - 6, 3, C.cream[1]); }
         // 顶棚上的旗杆 + 飘动的三角旗（4 帧飘动）
         for (const fx of flagX) {
           p.rect(fx, Y(350), 2, Y(384) - Y(350), C.wood[3]);
@@ -1061,7 +1071,12 @@ SA.Scenes = (() => {
           const a = flagX[i], b = i + 1 < flagX.length ? flagX[i + 1] : flagX[0] + TW;
           for (let x = a; x < b; x++) { const k = (x - a) / (b - a), y = Y(356) + Math.round(Math.sin(k * Math.PI) * 18); p.put(x, y, C.wood[0]); if ((x - a) % 10 === 5) { const sw = (f + Math.floor(x / 10)) % 2; const col = [C.red[2], C.cream[2], C.navy[2]][Math.floor(x / 10) % 3]; for (let k2 = 0; k2 < 5; k2++) p.rect(x - 2 + Math.floor(k2 / 2) + sw * 0, y + 1 + k2, 5 - k2, 1, col); } }
         }
-        p.rect(0, standBot, TW, h0 - standBot, C.gnd[1]);
+        // 增加 44 世界像素的场后沙地，把看台与实战车道拉开；物理地面与边界保持原坐标。
+        for (let y = standBot; y < h0; y++) for (let x = 0; x < TW; x++) {
+          const k = (y - standBot) / (h0 - standBot);
+          p.put(x, y, bayer(x, y) < k * 0.3 ? C.gnd[3] : C.gnd[2]);
+          if (y > standBot + 7 && y % 7 === 3 && hash(x >> 2, y) < 0.2) p.put(x, y, C.gnd[1]);
+        }
         // 两圈宽，圆筒采样跨接缝用
         const [c2, x2] = mk(TW * 2, h0); x2.drawImage(p.done(), 0, 0); x2.drawImage(c2, 0, 0, TW, h0, TW, 0, TW, h0);
         frames.push(c2);
@@ -1083,22 +1098,26 @@ SA.Scenes = (() => {
       for (let i = 0; i < 70; i++) { const x = r() * TW, y = Y(556 + r() * 88); p.rect(x, y, 3, 2, r() < 0.5 ? '#625c50' : '#56302e'); }
       for (let i = 0; i < 120; i++) { const x = r() * TW, y = Y(556 + r() * 88); p.rect(x, y, 3, 1, '#554a3a'); }
     });
-    S.near = nearTex(1400, 64, (p) => {
+    S.near = nearTex(1400, 36, (p) => {
       // 围绳立柱（绳子另画成下垂弧线）
-      for (let x = 60; x < 1400; x += 280) { p.rect(x, 20, 5, 44, C.near); p.disc(x + 2, 19, 4, C.near); }
+      for (let x = 60; x < 1400; x += 280) { p.rect(x, 15, 4, 21, C.near); p.disc(x + 2, 14, 3, C.near); }
     }, C.rim);
-    // 围绳一跨、前排观众的脑袋（5 种帽子）都预先画好
+    // 围绳一跨和前排圆煤球都预先画好，取消长躯干和宽肩轮廓，减少遮住履带的面积。
     S.rope = (() => { const q = Pix(284, 14); for (let k = 0; k <= 280; k++) q.rect(2 + k, Math.round(Math.sin(k / 280 * Math.PI) * 10), 1, 2, '#2a1e18'); return q.done(); })();
     S.headImg = [0, 1, 2, 3, 4].map(hat => {
-      const q = Pix(30, 64), x = 15, top = 16;
-      q.disc(x, top + 8, 9, C.near); q.rect(x - 9, top + 8, 19, 64, C.near);
-      if (hat === 1) { q.rect(x - 7, top - 11, 14, 12, C.near); q.rect(x - 11, top, 22, 3, C.near); }
-      else if (hat === 2) { q.disc(x, top + 1, 7, C.near); q.rect(x - 11, top + 1, 22, 3, C.near); }
-      else if (hat === 3) { q.rect(x - 13, top + 2, 26, 3, C.near); q.rect(x - 6, top - 3, 12, 5, C.near); }
-      for (let xx = 0; xx < 30; xx++) for (let y = 0; y < 64; y++) if (q.has(xx, y)) { if (xx < x && hash(xx, y) < 0.9) q.put(xx, y, C.rim[0]); break; }   // 头顶左半边一道天光
+      const q = Pix(32, 36), x = 16, cy = 23;
+      q.disc(x, cy, 10.5, C.near, 9.5); q.disc(x - 1, cy - 1, 8.5, '#171a22', 8);
+      q.disc(x - 10, cy + 3, 2.7, C.near); q.disc(x + 10, cy + 3, 2.7, C.near);
+      q.rect(x - 6, cy + 8, 4, 3, C.near); q.rect(x + 2, cy + 8, 4, 3, C.near);
+      q.rect(x - 5, cy - 2, 3, 4, '#a3a6a5'); q.rect(x + 1, cy - 2, 3, 4, '#a3a6a5');
+      q.put(x - 3, cy, '#343a46'); q.put(x + 3, cy, '#343a46');
+      if (hat === 1) { q.rect(x - 5, cy - 14, 10, 6, C.near); q.rect(x - 8, cy - 9, 16, 2, C.near); }
+      else if (hat === 2) { q.line(x + 1, cy - 9, x - 1, cy - 13, C.near, 2); q.line(x - 1, cy - 13, x + 4, cy - 12, C.near); }
+      else if (hat === 3) { q.rect(x - 6, cy + 5, 12, 2, C.navy[1]); q.rect(x + 4, cy + 7, 3, 4, C.navy[1]); }
+      for (let xx = 0; xx < 32; xx++) for (let y = 0; y < 36; y++) if (q.has(xx, y)) { if (xx < x && hash(xx, y) < 0.9) q.put(xx, y, C.rim[0]); break; }   // 头顶左半边一道天光
       return q.done();
     });
-    S.heads = []; { const r = rng(91); for (let x = 0; x < 1400;) { S.heads.push([x, 18 + r() * 10, Math.floor(r() * 5), r() * TAU]); x += 30 + r() * 60; } }
+    S.heads = []; { const r = rng(91); for (let x = 20; x < 1400;) { S.heads.push([x, 22 + r() * 4, Math.floor(r() * 5), r() * TAU]); x += 78 + r() * 70; } }
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
       paintSky(g, S, vw, vh, oy);
@@ -1140,15 +1159,15 @@ SA.Scenes = (() => {
     S.front = (g, vw, vh, oy, camx, t) => {
       const per = S.near.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
       // 围绳：立柱之间下垂的粗绳
-      for (let x0 = 60 - rot - per; x0 < vw + per; x0 += 280) if (x0 < vw + 10 && x0 + 284 > -10) g.drawImage(S.rope, x0, vh - 42);
+      for (let x0 = 60 - rot - per; x0 < vw + per; x0 += 280) if (x0 < vw + 10 && x0 + 284 > -10) g.drawImage(S.rope, x0, vh - 22);
       nearLayer(g, S.near, vw, vh, camx);
-      // 前排观众的后脑勺（碳球 + 帽子剪影），跟着比赛一起一伏
+      // 前排煤球压在最下沿，轻轻跳动；短手举起时也不伸入主要交火区域。
       g.fillStyle = C.near;
       for (const [u, hh, hat, ph] of S.heads) for (let x = u - rot - per; x < vw + 30; x += per) {
         if (x < -30) continue;
-        const bob = Math.round(Math.max(0, Math.sin(t * 2.4 + ph)) * 3), top = Math.round(vh - hh - bob);
-        g.drawImage(S.headImg[hat], Math.round(x) - 15, top - 16);
-        if (Math.sin(t * 0.7 + ph * 3) > 0.93) { const up = Math.floor(t * 5) % 2; g.fillRect(Math.round(x + 8), top - 10 - up * 3, 3, 14); g.fillRect(Math.round(x + 6), top - 14 - up * 3, 8, 4); }   // 举帽子欢呼
+        const bob = Math.round(Math.max(0, Math.sin(t * 2.4 + ph)) * 2), top = Math.round(vh - hh - bob);
+        g.drawImage(S.headImg[hat], Math.round(x) - 16, top - 10);
+        if (Math.sin(t * 0.7 + ph * 3) > 0.93) { const up = Math.floor(t * 5) % 2; g.fillRect(Math.round(x + 9), top + 5 - up * 2, 2, 9); g.fillRect(Math.round(x + 8), top + 3 - up * 2, 4, 3); }
       }
       // 彩纸：几片慢慢飘落翻转
       const cols = [C.red[2], C.cream[2], C.navy[2], '#6e6a3a'];
@@ -2088,14 +2107,17 @@ SA.Scenes = (() => {
         for (let k = 0; k < 5; k++) { x.beginPath(); x.ellipse(px + Math.cos(a) * len * (0.5 + r() * 0.6) + (r() - 0.5) * 50, py + Math.sin(a) * len * (0.5 + r() * 0.6), 20 + r() * 18, 10 + r() * 10, r() * 3, 0, TAU); x.fill(); }
       }
     }],
-    heads: [820, 300, (x, col, r) => {
+    heads: [820, 220, (x, col, r) => {
       x.fillStyle = col;
-      for (let i = 0; i < 6; i++) {
-        const cx = 70 + i * 135 + (r() - 0.5) * 30, top = 90 + r() * 70, rr = 48 + r() * 14;
-        x.beginPath(); x.ellipse(cx, top + rr, rr, rr * 1.05, 0, 0, TAU); x.fill(); x.fillRect(cx - rr * 1.5, top + rr * 1.6, rr * 3, 300);   // 后脑勺 + 肩膀
-        const hat = i % 3;
-        if (hat === 0) { x.fillRect(cx - rr * 0.75, top - rr * 0.9, rr * 1.5, rr * 1.2); x.fillRect(cx - rr * 1.2, top + rr * 0.25, rr * 2.4, 12); }   // 礼帽
-        else if (hat === 1) { x.beginPath(); x.ellipse(cx, top + rr * 0.3, rr * 0.9, rr * 0.75, 0, Math.PI, TAU); x.fill(); x.fillRect(cx - rr * 1.3, top + rr * 0.25, rr * 2.6, 10); }   // 圆顶礼帽
+      // 虚焦观众同样采用一个圆身和极短的手，不再生成真人的头、肩与躯干。
+      for (let i = 0; i < 5; i++) {
+        const cx = 70 + i * 170 + (r() - 0.5) * 24, cy = 173 + r() * 16, rr = 36 + r() * 7;
+        x.beginPath(); x.ellipse(cx, cy, rr, rr * 0.91, 0, 0, TAU); x.fill();
+        for (const side of [-1, 1]) { x.beginPath(); x.ellipse(cx + side * rr, cy + 12, 8, 7, 0, 0, TAU); x.fill(); }
+        if (i === 1) { x.fillRect(cx - rr * 0.55, cy - rr * 1.3, rr * 1.1, rr * 0.55); x.fillRect(cx - rr * 0.8, cy - rr * 0.8, rr * 1.6, 7); }
+        else if (i === 3) { x.lineWidth = 5; x.beginPath(); x.moveTo(cx, cy - rr * 0.8); x.lineTo(cx - 8, cy - rr * 1.2); x.lineTo(cx + 9, cy - rr * 1.15); x.strokeStyle = col; x.stroke(); }
+        // 回头的一双眼只保留低亮反光，辨识煤球而不抢走主角。
+        if (i % 2 === 0) { x.fillStyle = '#42454d'; x.fillRect(cx - 13, cy - 4, 7, 11); x.fillRect(cx + 2, cy - 4, 7, 11); x.fillStyle = col; }
       }
     }],
     bunting: [1100, 230, (x, col, r) => {
@@ -2250,7 +2272,7 @@ SA.Scenes = (() => {
     if (full) for (const L of S.fxLights || []) drawLight(g, c, L, F.bloom == null ? 0.3 : F.bloom, 1.8);
     // 镁光灯（预选赛看台）：偶尔「啪」地一闪
     if (F.flashes && full) {
-      if (Math.random() < dt * (c.photos ?? F.flashes)) st.flash.push({ x: Math.random() * W2, y: (418 + Math.random() * 90 - c.camy) * Z, life: 0.16 });
+      if (Math.random() < dt * (c.photos ?? F.flashes)) st.flash.push({ x: Math.random() * W2, y: (408 + Math.random() * 68 - c.camy) * Z, life: 0.16 });
       for (const f of st.flash) { f.life -= dt; const r = 60 * Z * (0.6 + f.life * 3); g.globalAlpha = Math.max(0, f.life / 0.16); g.drawImage(glowTex('#f4f6ff'), f.x - r, f.y - r, r * 2, r * 2); }
       st.flash = st.flash.filter(f => f.life > 0);
     }
@@ -2375,7 +2397,8 @@ SA.Scenes = (() => {
     return {   // 预选赛：白天的薄尘、太阳泛光、看台上的镁光灯、前排观众和彩旗的超近景
       grade: ['#e0ecff', 0.1, 'soft-light'], haze: ['#a8b4c0', 0.28], mist: { y: GROUND - 4, h: 50, a: 0.14, col: '#d8c8a8', par: 1.3, v: 10, seed: 31 }, dapple: 0,
       flashes: 1.6, motes: { kind: 'dust', col: '#fff4d8', glow: 1, n: 20, bokeh: 3, drift: 6, size: 2 }, vig: 0.45, grain: 0.05, shadow: 0.45, nearCol: '#0b0b10',
-      near: [{ kind: 'heads', u: 400, dy: 60 }, { kind: 'bunting', u: 1300, top: 1, dy: 10, sway: 0.01, a: 0.85 }, { kind: 'heads', u: 2300, dy: 80, s: 0.9 }, { kind: 'post', u: 3100, dy: 160, s: 0.8 }],
+      // 看客和彩旗都退至画框边缘，前景只留薄薄一层，中央交火画面与巨炮弹道完整露出。
+      near: [{ kind: 'heads', u: 400, dy: 18, s: 0.55, blur: 5 }, { kind: 'bunting', u: 1300, top: 1, dy: 38, s: 0.55, sway: 0.01, a: 0.65 }, { kind: 'heads', u: 2300, dy: 22, s: 0.5, blur: 5 }, { kind: 'post', u: 3100, dy: 100, s: 0.48 }],
       lights: (c) => [{ x: c.vw * 0.18, y: 120 - c.oy, r: 280, col: '#fff4d8', a: 0.42 }],
     };
   }

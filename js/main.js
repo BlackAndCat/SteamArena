@@ -43,6 +43,11 @@ function initializeGame() {
   // 开发试驾不补发旧档物品、不写进度。只接受两场固定样本和对应的单因素对照。
   const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(new URL(location.href).searchParams.get('feel'));
   SA.S.load();
+  // 巨炮试听页只运行固定种子的独立序战片段，不补发物品、不结算战役。
+  if (!SA.RELEASE && new URL(location.href).searchParams.get('feel') === 'queen') {
+    SA.queenPreview = SA.BattleView.queenAudition();
+    return;
+  }
   if (!trial) SA.Camp.backfill();
   // 在标题与院子停留期间提前准备默认路线；列表展示不再猜测上一次出征的路线。
   queueMicrotask(() => { const id = Object.keys(SA.ROUTES || {})[0]; if (id) SA.Route?.preload(id); });

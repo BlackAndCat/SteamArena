@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>蒸汽竞技场 · 巨炮试听台</title>
+<style>
+  :root { color-scheme:dark; --ink:#10151b; --panel:#1b242d; --edge:#43505a; --gold:#d7ad65; --paper:#eee3cb; --muted:#a5aeb2 }
+  * { box-sizing:border-box }
+  body { margin:0; height:100dvh; min-height:360px; display:flex; flex-direction:column; background:var(--ink); color:var(--paper); font:14px/1.4 system-ui,sans-serif }
+  button,input,label { font:inherit }
+  button,label { -webkit-tap-highlight-color:transparent }
+  button { border:1px solid #60615a; border-radius:2px; background:linear-gradient(#303d47,#202b34); color:var(--paper); cursor:pointer; box-shadow:inset 0 1px #ffffff0c,0 2px #080b0f; transition:background .12s,border-color .12s }
+  button:hover:enabled { border-color:var(--gold); background:#37444d }
+  button:focus-visible,input:focus-visible,label:focus-within { outline:2px solid var(--gold); outline-offset:3px }
+  button:disabled { opacity:.4; cursor:default }
+  .worktop { flex:none; padding:13px 20px 12px; border-bottom:2px solid #735c37; background:linear-gradient(120deg,#24313b,#192129 70%); box-shadow:0 3px 12px #0007; z-index:1 }
+  .masthead { display:flex; gap:16px; align-items:center; justify-content:space-between; margin-bottom:11px }
+  .identity { display:flex; align-items:center; gap:12px; min-width:0 }
+  .seal { width:32px; height:32px; flex:none; display:grid; place-items:center; border:2px solid #a4844f; box-shadow:inset 0 0 0 3px #1a222a,0 0 0 1px #12191e; color:var(--gold); font:bold 20px monospace }
+  h1 { margin:0; font-size:17px; font-weight:650; letter-spacing:2px }
+  .subtitle { margin:2px 0 0; color:var(--muted); font-size:11px; letter-spacing:1px }
+  .state { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:12px; text-align:right }
+  .lamp { width:6px; height:6px; background:#7d8278; box-shadow:0 0 0 3px #0c1217; flex:none }
+  body[data-phase="blast"] .lamp,body[data-phase="impact"] .lamp { background:#efb968; box-shadow:0 0 7px #e3a85880 }
+  body[data-phase="ready"] .lamp { background:#98bfa5 }
+  .console { display:flex; gap:15px; align-items:stretch }
+  .mixes { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; flex:1; min-width:0 }
+  .mix { padding:8px 11px; text-align:left; min-height:53px; display:flex; align-items:center; gap:10px }
+  .mix .code { color:var(--gold); font:700 21px/1 monospace }
+  .mix strong { display:block; white-space:nowrap; font-size:13px; font-weight:600 }
+  .mix small { display:block; color:var(--muted); font-size:10px; white-space:nowrap }
+  .mix[aria-pressed="true"] { border-color:#e4bd77; background:linear-gradient(135deg,#d8b16f,#b78946); color:#201d17; box-shadow:inset 0 1px #fff5,0 2px #080b0f }
+  .mix[aria-pressed="true"] .code,.mix[aria-pressed="true"] small { color:#463823 }
+  .transport { display:flex; gap:6px; align-items:stretch; padding-left:14px; border-left:1px solid #52606a }
+  #replay { min-width:83px; border-color:#8d7957; padding:8px 12px }
+  #stop { min-width:53px; padding:8px }
+  .reference { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:10px; color:var(--muted); font-size:12px }
+  .reference[hidden] { display:none }
+  .pick { display:inline-flex; gap:8px; align-items:center; cursor:pointer; padding:5px 9px; border:1px dashed #6c7a80; border-radius:2px; color:#e8c98e; max-width:320px }
+  #file { position:absolute; width:1px; height:1px; opacity:0 }
+  #filename { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  .offset { display:flex; align-items:center; gap:6px }
+  #offset { width:67px; padding:4px 6px; color:var(--paper); border:1px solid var(--edge); background:#111a20; border-radius:2px; font-variant-numeric:tabular-nums }
+  .privacy { margin-left:auto; font-size:11px }
+  main { position:relative; flex:1; min-height:0; background:#080d12; padding:0 12px; overflow:hidden }
+  iframe { display:block; width:100%; height:100%; border:0; pointer-events:none; background:#0b1016 }
+  footer { flex:none; min-height:29px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:5px 20px; border-top:1px solid #2e3c45; color:#88969d; font-size:11px; background:#141c23 }
+  #message { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  .keys { white-space:nowrap; color:#a5acaa }
+  kbd { display:inline-block; min-width:16px; margin:0 2px; padding:0 3px; border:1px solid #3a4851; border-bottom-width:2px; border-radius:2px; color:#bfb8a6; font:10px/15px monospace; text-align:center }
+  @media(min-width:1600px) { .worktop { padding-left:32px; padding-right:32px } }
+  @media(max-width:1000px) { .console { gap:9px } .mix { padding:7px; gap:7px } .mix .code { font-size:18px } .mix small { font-size:9px } .transport { padding-left:9px } h1 { font-size:16px } }
+  @media(max-width:740px) {
+    .worktop { padding:9px 10px } .masthead { margin-bottom:8px } .seal { width:27px; height:27px;font-size:17px } .identity { gap:9px } .subtitle { display:none }
+    h1 { font-size:14px; letter-spacing:1px } .state { font-size:11px; max-width:43% }
+    .console { display:grid; grid-template-columns:1fr auto; gap:8px } .mixes { grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px }
+    .mix { min-height:42px; gap:7px; padding:5px 7px } .mix strong { font-size:11px } .mix small { font-size:9px } .mix .code { font-size:17px }
+    .transport { flex-direction:column; padding-left:8px } #replay,#stop { min-width:54px; flex:1; padding:4px 8px; font-size:12px }
+    main { padding:0 } footer { padding:4px 10px; font-size:10px } .keys { display:none } .reference { gap:8px; font-size:11px } .privacy { margin-left:0 }
+  }
+  @media(max-height:500px) and (min-width:741px) { .worktop { padding-top:6px;padding-bottom:7px } .masthead { margin-bottom:5px } .seal { width:25px;height:25px } .subtitle { display:none } .mix { min-height:40px;padding:5px 8px } footer { min-height:23px;padding:2px 16px } }
+</style>
+<body data-phase="loading">
+<header class="worktop">
+  <div class="masthead">
+    <div class="identity"><span class="seal" aria-hidden="true">✦</span><div><h1>女王巨炮 · 试听台</h1><p class="subtitle">同一发巨炮，比较不同听觉处理</p></div></div>
+    <div class="state"><span class="lamp" aria-hidden="true"></span><output id="phase" aria-live="polite">正在准备场景</output></div>
+  </div>
+  <div class="console">
+    <nav class="mixes" aria-label="耳鸣试听版本">
+      <button class="mix" data-mix="A" aria-pressed="true" disabled><span class="code">A</span><span><strong>低沉余震</strong><small>低频与柔和耳鸣</small></span></button>
+      <button class="mix" data-mix="B" aria-pressed="false" disabled><span class="code">B</span><span><strong>闷响回声</strong><small>模糊声场与反射</small></span></button>
+      <button class="mix" data-mix="C" aria-pressed="false" disabled><span class="code">C</span><span><strong>绵长耳鸣</strong><small>缓缓恢复听觉</small></span></button>
+      <button class="mix" data-mix="previous" aria-pressed="false" disabled><span class="code">↶</span><span><strong>上一版</strong><small>原有偏尖音色</small></span></button>
+      <button class="mix" data-mix="reference" aria-pressed="false" disabled><span class="code">◎</span><span><strong>本地参考</strong><small>同步比较原声</small></span></button>
+    </nav>
+    <div class="transport"><button id="replay" disabled>▶ 重播</button><button id="stop" disabled>■ 停止</button></div>
+  </div>
+  <div class="reference" id="reference" hidden>
+    <label class="pick" for="file"><span>选择音频</span><span id="filename">尚未选择</span><input id="file" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.webm"></label>
+    <label class="offset" for="offset">开炮起点<input id="offset" type="number" min="0" step="0.1" value="0" inputmode="decimal">秒</label>
+    <span class="privacy">仅在本机试听，不上传、不保存</span>
+  </div>
+</header>
+<main><iframe id="trial" src="../?feel=queen" title="巨炮同场试听画面" allow="autoplay" tabindex="-1"></iframe></main>
+<footer><output id="message" aria-live="polite">准备完成后，选择版本开始试听</output><span class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切换版本　<kbd>空格</kbd> 重播</span></footer>
+<script>
+  // 开发试听工具仅持有本次选取的 File，不创建缓存或修改游戏存档。
+  const frame = document.querySelector('#trial'), buttons = [...document.querySelectorAll('[data-mix]')];
+  const phase = document.querySelector('#phase'), message = document.querySelector('#message');
+  const reference = document.querySelector('#reference'), fileInput = document.querySelector('#file');
+  const offsetInput = document.querySelector('#offset'), replay = document.querySelector('#replay'), stop = document.querySelector('#stop');
+  let selected = 'A', referenceFile = null, api = null, generation = 0, pending = Promise.resolve();
+  const phaseNames = { ready:'即将击发', blast:'巨炮击发 · 听觉余震', impact:'炮弹命中 · 余声恢复', end:'试听结束' };
+
+  function state(name, text) { document.body.dataset.phase = name; phase.textContent = text; }
+  function choose(mix, play = true) {
+    selected = mix;
+    buttons.forEach(button => button.setAttribute('aria-pressed', button.dataset.mix === mix));
+    reference.hidden = mix !== 'reference';
+    if (play) start();
+  }
+  function halt() {
+    generation++;
+    api?.stop();
+    stop.disabled = true;
+    state('stopped', '已停止');
+    message.textContent = '选择版本或重播，重新听同一发巨炮';
+  }
+  function start() {
+    if (!api) return;
+    // 每次操作取消上一轮，回调只更新当前轮。串行等待准备完成，避免反复点按交错建立对局。
+    const turn = ++generation, mix = selected;
+    api.stop();
+    if (mix === 'reference' && !referenceFile) {
+      stop.disabled = true;
+      state('ready', '请选择本地参考音频');
+      message.textContent = '选取含原声的音频，再按重播进行同场对比';
+      return;
+    }
+    const raw = Number(offsetInput.value), offset = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+    offsetInput.value = offset;
+    state('loading', '正在准备重播');
+    stop.disabled = false;
+    message.textContent = mix === 'reference' ? '本地原声 · 从开炮起点同步播放' : '试听中 · 可随时切换版本或停止';
+    pending = pending.catch(() => {}).then(async () => {
+      if (turn !== generation) return;
+      try {
+        await api.play({ mix, file: mix === 'reference' ? referenceFile : undefined, offset,
+          progress(name) {
+            if (turn !== generation) return;
+            state(name, phaseNames[name] || name);
+            if (name === 'end') { stop.disabled = true; message.textContent = '试听结束 · 切换版本可立即比较'; }
+          },
+        });
+      } catch (error) {
+        if (turn !== generation) return;
+        stop.disabled = true;
+        state('error', '试听未能开始');
+        message.textContent = error?.message || '请重新选择音频或重播';
+      }
+    });
+  }
+  buttons.forEach(button => button.addEventListener('click', () => choose(button.dataset.mix)));
+  replay.addEventListener('click', start);
+  stop.addEventListener('click', halt);
+  fileInput.addEventListener('change', () => {
+    referenceFile = fileInput.files[0] || null;
+    document.querySelector('#filename').textContent = referenceFile?.name || '尚未选择';
+    if (referenceFile) { halt(); choose('reference', false); state('ready', '参考音频已就绪'); message.textContent = '设定开炮起点后，按重播同步试听'; }
+  });
+  document.addEventListener('keydown', event => {
+    if (!api || event.repeat || event.ctrlKey || event.metaKey || event.altKey || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
+    if (event.code === 'Space') { event.preventDefault(); start(); }
+    else if (/^[123]$/.test(event.key)) { event.preventDefault(); choose(['A','B','C'][Number(event.key) - 1]); }
+  });
+  // 画面和音频 API 可稍晚于 iframe 的 load 就绪，准备期间不自动播放。
+  let waitForAPI;
+  frame.addEventListener('load', () => {
+    clearInterval(waitForAPI);
+    let ticks = 0;
+    waitForAPI = setInterval(() => {
+      api = frame.contentWindow.SA?.queenPreview || null;
+      if (!api) {
+        if (++ticks === 300) { clearInterval(waitForAPI); state('error', '场景未能准备完成'); message.textContent = '请刷新本页重试'; }
+        return;
+      }
+      clearInterval(waitForAPI);
+      buttons.forEach(button => button.disabled = false);
+      replay.disabled = false;
+      state('ready', '就绪 · 等待试听');
+      message.textContent = '选择 A、B、C 或上一版，直接听同一发巨炮';
+    }, 100);
+  });
+  window.addEventListener('pagehide', () => { clearInterval(waitForAPI); generation++; api?.stop(); });
+</script>
+</html>
