@@ -120,3 +120,4 @@ SA.BUILD_VIS += '+queen-cinema-v3'; // 履带启动、拟声占位、吊弹闭�
 SA.BUILD_VIS += '+queen-cinema-v4'; // 巨炮先吊装药筒、再送弹头，爆响后保留耳鸣下的场馆余声。
 SA.BUILD_VIS += '+queen-cinema-v5'; // 序战听觉余震三版对照、煤球看台与开阔车道。
 SA.BUILD_VIS += '+queen-cinema-v6'; // 巨炮近场爆裂起音，保留旧炮口同场对照。
+SA.BUILD_VIS += '+gemini-opening-copy-v1'; // 序战主持人四句字幕、双端极简教学、首次散件拼装与乡野首战引导。

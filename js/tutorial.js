@@ -470,6 +470,13 @@ SA.Guide = (() => {
   function garage() {
     if (!SA.Camp.has('garage') || SA.current !== 'garage') return;
     whenFree('garage', () => {
+      // 序战后首次散件组装：只弹一条组装提示，装齐含机枪的可出战车自动收起
+      if (SA.S?.d?.opening?.phase === 'build') {
+        if (!seen('garage.build')) {
+          showHint('garage.build', { page: 'garage', target: '.ed-stage', until: () => SA.S.openingReady() });
+        }
+        return;
+      }
       // 每次进车间按优先级最多弹一条入场提示，不一次塞满多个系统
       if (SA.Camp.has('side') && !seen('garage.side')) {
         showHint('garage.side', { page: 'garage', target: '.ed-view' });
@@ -512,6 +519,8 @@ SA.Guide = (() => {
     if (SA.current !== 'garage' || !SA.Camp.has('garage')) return;
     const m = document.querySelector('#modal');
     if (m && !m.hidden) return;
+    // 首次散件组装阶段保留主目标提示，待四件拼齐后自动收起，不被选件说明提前顶掉
+    if (SA.S?.d?.opening?.phase === 'build' && kind === 'select' && active?.id === 'garage.build') return;
     if (kind === 'side_no_host') {
       const armor = stockRow('armor_heavy');
       showHint('garage.side_no_host', { page: 'garage', target: () => (inStock('armor_heavy') && armor()) || $('.ed-cat'), stale: info.stale });
@@ -577,7 +586,7 @@ SA.Guide = (() => {
 
   // ---------- 4. 战斗：按实时事件与状态触发单句不挡操作提示 ----------
   function canBattleHint(B) {
-    if (!B || B.done || B.ending || B.intro || B.headless || SA.current !== 'battle') return false;
+    if (!B || B.done || B.ending || B.intro || B.headless || B.opening || SA.current !== 'battle') return false;
     if (B.opts && B.opts.mode === 'route') return false;
     const m = document.querySelector('#modal');
     if ((m && !m.hidden) || document.querySelector('.vn')) return false;
@@ -598,6 +607,12 @@ SA.Guide = (() => {
     if (!canBattleHint(B) || !hud) return;
     const p = B.p;
     if (!p || p.dead) return;
+
+    // 0) 乡野第一场开局：用一句不挡操作的轻旁白承接大竞技场到乡野围观的反差
+    if (B.opts?.mode === 'campaign' && B.opts?.stageKey === '0,0' && !B.opts?.replay && !B.opening && B.t > 0.35 && !seen('battle.rural_first')) {
+      showBattleHint('battle.rural_first');
+      return;
+    }
 
     // 1) 触屏竖屏首次出现瞄准特写窗
     if (touchUI && hud.scope && hud.scope.classList.contains('on') && !seen('battle.scope')) {
@@ -646,7 +661,7 @@ SA.Guide = (() => {
   }
 
   function battleEvent(type, data, B, hud) {
-    if (!B || B.headless || SA.current !== 'battle' || (B.opts && B.opts.mode === 'route')) return;
+    if (!B || B.headless || B.opening || SA.current !== 'battle' || (B.opts && B.opts.mode === 'route')) return;
     // 白旗升旗或弹出确认窗时，自动避让电报和确认按钮显示白旗说明
     if ((type === 'surrender-start' || type === 'surrender') && !seen('battle.surrender')) {
       showHint('battle.surrender', { page: 'battle', modal: type === 'surrender', keepOnModal: true, compact: true, autoMs: 10000, replace: true });

@@ -168,7 +168,7 @@ SA.Editor = (() => {
     }
     frame = requestAnimationFrame(() => { fit(); loop(); });
     // 页面按需轻引导（js/tutorial.js）：按实际库存与解锁给出单句不挡操作的提示；后台拼装台不触发
-    if (!stageWorkbench() && d().opening?.phase !== 'build' && SA.Guide && SA.Guide.garage) SA.Guide.garage();
+    if (!stageWorkbench() && SA.Guide && SA.Guide.garage) SA.Guide.garage();
   }
   // 参数与零件共用侧栏槽位，完整内容由侧栏纵向滚动；切换不会重新创建编辑器。
   function setLandscapePane(pane) {

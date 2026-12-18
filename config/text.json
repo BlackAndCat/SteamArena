@@ -29,7 +29,42 @@
     "story:tutorial.controls.fire.touch": "[{\"text\":\"开火：按住连续开火。\"}]",
     "home:tip:rel": "",
     "home:tip:tom": "",
-    "home:tip:tim": ""
+    "home:tip:tim": "",
+    "story:prologue.host": "[{\"text\":\"左侧进场——不知哪来的新面孔，重炮倒挺唬人。\"},{\"text\":\"欢呼吧各位！卫冕冠军，移动堡垒——维多利亚女王号！\"},{\"text\":\"赔率一赔一百，女王号可从不加班！\"},{\"text\":\"新来的，先开炮吧——比赛开始！\"}]",
+    "story:prologue.desktop": "[{\"text\":\"按住 A / D 或 ← / → 移动战车\"},{\"text\":\"移动鼠标，瞄准维多利亚女王号\"},{\"text\":\"按住左键或空格收紧准星，蓄满自动开火，提前松手也能打\"},{\"text\":\"装填中——看准星旁的沙漏，或下方重炮键进度条\"}]",
+    "story:prologue.touch": "[{\"text\":\"拖动左摇杆移动战车\"},{\"text\":\"另一指按住女王号拖动瞄准\"},{\"text\":\"按住收紧准星，蓄满自动开火，松手也能打\"},{\"text\":\"装填中——看准星旁沙漏，或下方重炮键进度条\"}]",
+    "story:guide.garage.build": "[{\"text\":\"钱包见底，手里只剩路边捡来的四件旧零件——按轮廓拼好，装上机枪就能上场。\"}]",
+    "story:guide.garage.place": "[{\"text\":\"点绿格装上；右键取消选中，拖已装件可挪位或拆回库存。\"}]",
+    "story:guide.garage.keyboard": "[{\"text\":\"方向键切空位，回车装上，Esc 取消。\"}]",
+    "story:guide.battle.rural_first": "[{\"text\":\"刚才还万人欢呼，如今台下只剩三位乡邻和几头羊——好在，这辆小破车归你了。\"}]",
+    "story:guide.result.first_cannon": "[{\"text\":\"首胜开张！「黄铜小炮」已入库存，回车间给小车换把狠家伙。\"}]",
+    "story:guide.result.first_tank": "[{\"text\":\"首胜奖励「小水罐」已入库存，回车间装上可帮锅炉降温。\"}]",
+    "story:guide.result.plan": "[{\"text\":\"图纸里是本次入库的零件，金线右侧为选中的缴获——回车间才能装上车。\"}]",
+    "story:guide.salvage.pick": "[{\"text\":\"挑一件对手残存的完好零件带走；跳过则只收固定奖励。\"}]",
+    "story:guide.result.defeat": "[{\"text\":\"红叉是本场报废部位，右侧为保留下来的车况——败局不记战损，直接重试或回车间改车。\"}]",
+    "story:guide.result.defeat_art_nogarage": "[{\"text\":\"败局不带回战损，直接重试即可。\"}]",
+    "story:guide.result.defeat_early": "[{\"text\":\"败局不带回战损，直接再试一场。\"}]",
+    "story:guide.result.defeat_nodamage_garage": "[{\"text\":\"败局不带回战损，可直接重试或回车间调整布局。\"}]",
+    "story:guide.garage.first_cannon": "[{\"text\":\"点库存里的「黄铜小炮」装上车——比起机枪，这一炮打得更重。\"}]",
+    "story:guide.garage.first_tank": "[{\"text\":\"点库存里的「小水罐」装上车，锅炉升温后会自动用水降温。\"}]",
+    "story:guide.garage.power_water": "[{\"text\":\"动力略紧仍能出战，只是略慢一点；眼下还没水罐，靠自然散热也能撑一阵。\"}]",
+    "story:guide.garage.plates": "[{\"text\":\"新到两块甲片，护在驾驶舱或锅炉前挡炮；别挡住自家炮口。\"}]",
+    "story:guide.shop.open": "[{\"text\":\"商店开张了——装已有库存免费，选无库存的蓝图才会扣钱购买。\"}]",
+    "story:guide.shop.close": "[{\"text\":\"已切回库存；未购买的商店蓝图不会保留。\"}]",
+    "story:guide.garage.third_tank": "[{\"text\":\"「小水罐」到货——锅炉升温后才会用水降温，开局低温不耗水。\"}]",
+    "story:guide.garage.cockpit_pair": "[{\"text\":\"「联合驾驶舱」配两名驾驶员，另一位会自动接管其余武器组。\"}]",
+    "story:guide.garage.side": "[{\"text\":\"右上角切到「侧挂层」装侧炮；侧炮需贴在够大的主体模块上，宿主被毁会一起掉落。\"}]",
+    "story:guide.garage.side_no_host": "[{\"text\":\"侧炮需要贴在足够大的主体模块（如重装甲）上，先切回主体层装好宿主。\"}]",
+    "story:guide.arena.start": "[{\"text\":\"推下拉杆，开打第一场。\"}]",
+    "story:guide.arena.lever": "[{\"text\":\"推下拉杆出战，或先回车间改车。\"}]",
+    "story:guide.battle.slow_gun": "[{\"text\":\"小炮按住蓄稳自动发射，提前松手也能打；按数字键或点下方按钮切换武器。\"}]",
+    "story:guide.battle.scope": "[{\"text\":\"直接点按或拖动下方特写也能瞄准，另一指照常推摇杆开车。\"}]",
+    "story:guide.battle.damage": "[{\"text\":\"弹开说明装甲够厚；换重炮或打薄弱部位，打断支撑会连带拆掉上方部件。\"}]",
+    "story:guide.battle.heat": "[{\"text\":\"锅炉偏热会停火降温；按 Q（触屏点红键）可紧急泄压一次。\"}]",
+    "story:guide.battle.surrender": "[{\"text\":\"对手已亮白旗——接受可立刻获胜并保留更多缴获，拒绝则继续打到底。\"}]",
+    "story:guide.battle.no_ranged": "[{\"text\":\"远程武器已失效——有动力还能开车冲撞，或点「撤退」结束本场。\"}]",
+    "story:guide.battle.crippled": "[{\"text\":\"虽有部件损毁，只要座舱和火力还在就能继续打。\"}]",
+    "story:guide.battle.clock_lead": "[{\"text\":\"最后 15 秒——金框指向此刻按伤损与余血判胜的领先方，停表前仍可翻盘。\"}]"
   },
   "removedElements": [
     "main::global::div#app/aside#side/span.px-sk.px-sk-brass:n1",
@@ -98,7 +133,136 @@
         "label": "开火"
       }
     ],
-    "guides": []
+    "guides": [
+      {
+        "id": "garage.build",
+        "label": "首次组装四件散件"
+      },
+      {
+        "id": "garage.place",
+        "label": "车间放置与拆装"
+      },
+      {
+        "id": "garage.keyboard",
+        "label": "车间键盘选位"
+      },
+      {
+        "id": "battle.rural_first",
+        "label": "乡野第一场开场"
+      },
+      {
+        "id": "result.first_cannon",
+        "label": "首胜获得黄铜小炮"
+      },
+      {
+        "id": "result.first_tank",
+        "label": "旧档首胜获得小水罐"
+      },
+      {
+        "id": "result.plan",
+        "label": "结算图纸与缴获"
+      },
+      {
+        "id": "salvage.pick",
+        "label": "战后挑选缴获"
+      },
+      {
+        "id": "result.defeat",
+        "label": "战败车况与重试"
+      },
+      {
+        "id": "result.defeat_art_nogarage",
+        "label": "早期战败重试（含图）"
+      },
+      {
+        "id": "result.defeat_early",
+        "label": "早期战败重试"
+      },
+      {
+        "id": "result.defeat_nodamage_garage",
+        "label": "战败改车或重试"
+      },
+      {
+        "id": "garage.first_cannon",
+        "label": "回车间试装黄铜小炮"
+      },
+      {
+        "id": "garage.first_tank",
+        "label": "旧档回车间装小水罐"
+      },
+      {
+        "id": "garage.power_water",
+        "label": "动力略紧与自然散热"
+      },
+      {
+        "id": "garage.plates",
+        "label": "第二胜甲片防护"
+      },
+      {
+        "id": "shop.open",
+        "label": "第三胜商店开张"
+      },
+      {
+        "id": "shop.close",
+        "label": "关闭商店回库存"
+      },
+      {
+        "id": "garage.third_tank",
+        "label": "第三胜小水罐水冷"
+      },
+      {
+        "id": "garage.cockpit_pair",
+        "label": "第五胜联合驾驶舱"
+      },
+      {
+        "id": "garage.side",
+        "label": "第六胜侧挂层与侧炮"
+      },
+      {
+        "id": "garage.side_no_host",
+        "label": "侧炮缺少宿主模块"
+      },
+      {
+        "id": "arena.start",
+        "label": "出战页首次拉杆"
+      },
+      {
+        "id": "arena.lever",
+        "label": "出战页拉杆与改车"
+      },
+      {
+        "id": "battle.slow_gun",
+        "label": "慢炮蓄稳与切换武器"
+      },
+      {
+        "id": "battle.scope",
+        "label": "触屏竖屏瞄准特写"
+      },
+      {
+        "id": "battle.damage",
+        "label": "跳弹破损与连锁脱落"
+      },
+      {
+        "id": "battle.heat",
+        "label": "热警告与紧急泄压"
+      },
+      {
+        "id": "battle.surrender",
+        "label": "对手举白旗选择"
+      },
+      {
+        "id": "battle.no_ranged",
+        "label": "失去远程火力应对"
+      },
+      {
+        "id": "battle.crippled",
+        "label": "残车继续作战"
+      },
+      {
+        "id": "battle.clock_lead",
+        "label": "最后十五秒领先提示"
+      }
+    ]
   },
   "updatedAt": "2026-10-03T06:58:19.582872+00:00",
   "edited": true

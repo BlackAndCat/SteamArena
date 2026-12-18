@@ -494,7 +494,7 @@
     "editor_397947920edb": "Stored energy {{0}}",
     "editor_3b2ceb32df23": "Blueprint library",
     "editor_3ba65d126dd6": "Saved as blueprint “{{0}}”",
-    "editor_3bdaf5a7cc79": "Return to the yard and open the battle board",
+    "editor_3bdaf5a7cc79": "Head to battle",
     "editor_3beffd1d7455": "Sold {{0}} for {{1}}",
     "editor_3c28233de0ef": "Several modules overlap here; remove or move them before placing",
     "editor_3d2872b94543": "{{0}} is damaged; repair it before replacing it",
@@ -677,7 +677,7 @@
     "editor_f4b669c55756": "Background",
     "editor_f753a207c3ea": "Buy and Install",
     "editor_f76c83a5a0ec": "Enough in inventory",
-    "editor_f7a79c7f5b47": "Drag modules here to return them to inventory. The shop opens after the prologue.",
+    "editor_f7a79c7f5b47": "Drag mounted parts here to return them to inventory. The shop opens after the three countryside matches.",
     "editor_fae9f709ca12": "Shop opened. Select a module you do not own and place it on the vehicle to purchase it automatically.",
     "editor_fbaa0a9cf861": "Share Current Vehicle",
     "editor_fc6544f217d6": "Issues remaining:\n{{0}}",
@@ -878,7 +878,7 @@
     "ui_18a30ed66d7a": "Repair Fee",
     "ui_1932c5f37881": "Match performance:",
     "ui_1935f944ce05": "Borrow {{0}} and {{1}}",
-    "ui_19790ec76561": "The blacksmith covers repairs for this victory",
+    "ui_19790ec76561": "Free repairs on victory",
     "ui_1ccb728430fa": "Net Loss",
     "ui_1e9ede8a5d71": "Maximum speed on level ground: The chassis's base speed, reduced if power is insufficient. Braking and sway affect positioning and firing on the move.",
     "ui_1f13c5c40e9e": "Pricier",
@@ -1255,7 +1255,7 @@
       "/STREET_PILOTS/11/0": "Umbrella Mender Pip",
       "/STREET_PILOTS/11/1": "Black Umbrella",
       "/CAMPAIGN/0/name": "Challenges 01–03",
-      "/CAMPAIGN/0/place": "Smithy's Yard",
+      "/CAMPAIGN/0/place": "Countryside Pasture",
       "/CAMPAIGN/1/name": "Challenges 04–10",
       "/CAMPAIGN/1/place": "Whitechapel Back Alley",
       "/CAMPAIGN/2/name": "Challenges 11–16",
@@ -1769,7 +1769,42 @@
       "story:tutorial.controls.fire.touch": "[{\"text\":\"Fire: press and hold for continuous fire.\"}]",
       "home:tip:rel": "",
       "home:tip:tom": "",
-      "home:tip:tim": ""
+      "home:tip:tim": "",
+      "story:prologue.host": "[{\"text\":\"From the left—a fresh face with a rather bold heavy cannon.\"},{\"text\":\"Make some noise! Reigning champion, the rolling fortress—Queen Victoria!\"},{\"text\":\"Hundred-to-one odds—the Queen never works overtime!\"},{\"text\":\"Rookie, take the first shot—let the match begin!\"}]",
+      "story:prologue.desktop": "[{\"text\":\"Hold A / D or ← / → to drive\"},{\"text\":\"Move the mouse to aim at Queen Victoria\"},{\"text\":\"Hold Left Click or Space to steady aim—auto-fires when full, or release to shoot\"},{\"text\":\"Reloading—watch the hourglass by the reticle or the cannon bar below\"}]",
+      "story:prologue.touch": "[{\"text\":\"Drag the left stick to drive\"},{\"text\":\"Touch and drag on Queen Victoria to aim\"},{\"text\":\"Hold to steady—auto-fires when full, or release to shoot\"},{\"text\":\"Reloading—check the hourglass or the cannon bar below\"}]",
+      "story:guide.garage.build": "[{\"text\":\"Dead broke, with four salvaged parts—fit them to the outline, mount the machine gun, and roll out.\"}]",
+      "story:guide.garage.place": "[{\"text\":\"Click a green tile to mount; right-click to cancel, or drag mounted parts to move or stash.\"}]",
+      "story:guide.garage.keyboard": "[{\"text\":\"Arrow keys pick a slot, Enter mounts, Esc cancels.\"}]",
+      "story:guide.battle.rural_first": "[{\"text\":\"Thousands cheered a minute ago; now it's three neighbors and a few sheep—still, this little clunker is yours.\"}]",
+      "story:guide.result.first_cannon": "[{\"text\":\"First win! A Brass Light Cannon is in your inventory—head to the workshop and bolt it on.\"}]",
+      "story:guide.result.first_tank": "[{\"text\":\"First win! A Small Water Tank is in your inventory—mount it in the workshop to cool the boiler.\"}]",
+      "story:guide.result.plan": "[{\"text\":\"The blueprint shows parts added to inventory, with your picked salvage to the right of the gold line—mount them in the workshop.\"}]",
+      "story:guide.salvage.pick": "[{\"text\":\"Pick one intact part from the wreck, or skip to keep only the fixed reward.\"}]",
+      "story:guide.result.defeat": "[{\"text\":\"Red crosses mark wrecked parts; the right shows what you keep. Defeats carry no damage—retry or refit in the workshop.\"}]",
+      "story:guide.result.defeat_art_nogarage": "[{\"text\":\"Defeats carry no damage—just try again.\"}]",
+      "story:guide.result.defeat_early": "[{\"text\":\"Defeats carry no damage—give it another go.\"}]",
+      "story:guide.result.defeat_nodamage_garage": "[{\"text\":\"Defeats carry no damage—retry directly or refit in the workshop.\"}]",
+      "story:guide.garage.first_cannon": "[{\"text\":\"Mount the Brass Light Cannon from inventory—it hits far harder than the machine gun.\"}]",
+      "story:guide.garage.first_tank": "[{\"text\":\"Mount the Small Water Tank from inventory—it cools the boiler automatically once heat rises.\"}]",
+      "story:guide.garage.power_water": "[{\"text\":\"Running slightly over power still deploys, just a touch slower. No water tank yet—dry cooling will hold for now.\"}]",
+      "story:guide.garage.plates": "[{\"text\":\"Two armor plates arrived—shield your cockpit or boiler, and keep gun muzzles clear.\"}]",
+      "story:guide.shop.open": "[{\"text\":\"The shop is open—mounting owned stock is free; placing unowned items buys them.\"}]",
+      "story:guide.shop.close": "[{\"text\":\"Back to inventory; unpurchased shop selections are cleared.\"}]",
+      "story:guide.garage.third_tank": "[{\"text\":\"Small Water Tank ready—it only spends water once the boiler heats up.\"}]",
+      "story:guide.garage.cockpit_pair": "[{\"text\":\"The Tandem Cockpit seats two—the copilot automatically fires your other weapon group.\"}]",
+      "story:guide.garage.side": "[{\"text\":\"Switch to the Side Layer at top-right to mount side cannons—they need a large enough body host and fall if it breaks.\"}]",
+      "story:guide.garage.side_no_host": "[{\"text\":\"Side cannons need a large enough body module (like Heavy Armor)—mount a host on the Body Layer first.\"}]",
+      "story:guide.arena.start": "[{\"text\":\"Pull the lever to start your first match.\"}]",
+      "story:guide.arena.lever": "[{\"text\":\"Pull the lever to fight, or return to the workshop to refit.\"}]",
+      "story:guide.battle.slow_gun": "[{\"text\":\"Hold to steady the cannon until auto-fire, or release early; use number keys or buttons below to switch weapons.\"}]",
+      "story:guide.battle.scope": "[{\"text\":\"Tap or drag the close-up below to aim while driving with your other thumb.\"}]",
+      "story:guide.battle.damage": "[{\"text\":\"Ricochets mean thick armor—use heavier guns or weak spots; breaking a support drops everything above it.\"}]",
+      "story:guide.battle.heat": "[{\"text\":\"Overheating forces a cooldown; press Q (or tap the red valve) for one emergency vent.\"}]",
+      "story:guide.battle.surrender": "[{\"text\":\"White flag raised—accept to win now with more intact salvage, or refuse to fight on.\"}]",
+      "story:guide.battle.no_ranged": "[{\"text\":\"All ranged weapons are out—ram while you still have power, or Retreat to end the match.\"}]",
+      "story:guide.battle.crippled": "[{\"text\":\"Parts are down, but as long as a cockpit and weapon survive, you're still in the fight.\"}]",
+      "story:guide.battle.clock_lead": "[{\"text\":\"Final 15 seconds—the gold frame marks the current leader on damage and remaining hull, still up for grabs.\"}]"
     },
     "removedElements": [
       "main::global::div#app/aside#side/span.px-sk.px-sk-brass:n1",
@@ -1838,7 +1873,136 @@
           "label": "Fire"
         }
       ],
-      "guides": []
+      "guides": [
+        {
+          "id": "garage.build",
+          "label": "First 4-part assembly"
+        },
+        {
+          "id": "garage.place",
+          "label": "Workshop mounting & stashing"
+        },
+        {
+          "id": "garage.keyboard",
+          "label": "Workshop keyboard placement"
+        },
+        {
+          "id": "battle.rural_first",
+          "label": "First countryside match intro"
+        },
+        {
+          "id": "result.first_cannon",
+          "label": "First win: Brass Light Cannon"
+        },
+        {
+          "id": "result.first_tank",
+          "label": "Legacy first win: Water Tank"
+        },
+        {
+          "id": "result.plan",
+          "label": "Post-battle blueprint & salvage"
+        },
+        {
+          "id": "salvage.pick",
+          "label": "Post-battle salvage choice"
+        },
+        {
+          "id": "result.defeat",
+          "label": "Defeat summary & retry"
+        },
+        {
+          "id": "result.defeat_art_nogarage",
+          "label": "Early defeat retry (with diagram)"
+        },
+        {
+          "id": "result.defeat_early",
+          "label": "Early defeat retry"
+        },
+        {
+          "id": "result.defeat_nodamage_garage",
+          "label": "Defeat retry or refit"
+        },
+        {
+          "id": "garage.first_cannon",
+          "label": "Mount Brass Light Cannon"
+        },
+        {
+          "id": "garage.first_tank",
+          "label": "Legacy mount Small Water Tank"
+        },
+        {
+          "id": "garage.power_water",
+          "label": "Tight power & dry cooling"
+        },
+        {
+          "id": "garage.plates",
+          "label": "Second win armor plates"
+        },
+        {
+          "id": "shop.open",
+          "label": "Third win shop unlocked"
+        },
+        {
+          "id": "shop.close",
+          "label": "Shop closed back to inventory"
+        },
+        {
+          "id": "garage.third_tank",
+          "label": "Third win Small Water Tank"
+        },
+        {
+          "id": "garage.cockpit_pair",
+          "label": "Fifth win Tandem Cockpit"
+        },
+        {
+          "id": "garage.side",
+          "label": "Sixth win Side Layer & cannons"
+        },
+        {
+          "id": "garage.side_no_host",
+          "label": "Side cannon needs body host"
+        },
+        {
+          "id": "arena.start",
+          "label": "Arena first launch lever"
+        },
+        {
+          "id": "arena.lever",
+          "label": "Arena lever & workshop"
+        },
+        {
+          "id": "battle.slow_gun",
+          "label": "Steady aim & weapon groups"
+        },
+        {
+          "id": "battle.scope",
+          "label": "Portrait touch scope aiming"
+        },
+        {
+          "id": "battle.damage",
+          "label": "Ricochet, breaks & chain drops"
+        },
+        {
+          "id": "battle.heat",
+          "label": "Overheat & emergency vent"
+        },
+        {
+          "id": "battle.surrender",
+          "label": "Opponent white flag choice"
+        },
+        {
+          "id": "battle.no_ranged",
+          "label": "No ranged weapons left"
+        },
+        {
+          "id": "battle.crippled",
+          "label": "Fighting while crippled"
+        },
+        {
+          "id": "battle.clock_lead",
+          "label": "Final 15-second lead indicator"
+        }
+      ]
     },
     "updatedAt": "2026-10-03T06:58:19.582872+00:00",
     "edited": true

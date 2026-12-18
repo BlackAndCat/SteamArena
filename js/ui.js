@@ -63,6 +63,7 @@ SA.UI = (() => {
   }
   function closeModal() {
     $('#modal').hidden = true;
+    SA.Guide?.onModalClose?.();
     const f = modalOnClose; modalOnClose = null;
     if (f) f();
     refresh();
@@ -449,6 +450,12 @@ SA.UI = (() => {
         !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text("ui_b9b89cadaed4"), onClick: () => { SA.nav('garage'); story(() => {}); } } : null,
         ...challengeActions(next => { refresh(); story(next); }),
       ].filter(Boolean), !repairFree && hurt.length ? SA.Config.text("ui_99845832ed7f") : SA.Config.text("ui_7c9691192f1b"), after);
+      SA.Guide?.afterResult?.({
+        win: res.win, draw: res.draw, replay: res.replay, received,
+        hasArt: !!challenge && (received.length > 0 || !res.win),
+        hasDamageArt: !!challenge && !res.win,
+        hasGarage: SA.Camp.has('garage'),
+      });
     };
     const run = (i) => (i < pre.length ? pre[i](() => run(i + 1)) : summary());
     run(0);

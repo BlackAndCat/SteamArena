@@ -401,6 +401,7 @@ SA.BattleView.create = function createBattleView(api) {
   function emit(type, data = {}) {
     sync();
     if (!B || B.headless) return;
+    SA.Guide?.battleEvent?.(type, data, B, hud);
     if (type === 'openingCue' && data.name === 'load') {
       clearInput();
       B.aim = B.aimScreen = null;
@@ -3497,9 +3498,19 @@ SA.BattleView.create = function createBattleView(api) {
     }
     if (I.reel) {
       letterbox(easeIO((I.reel.end - I.t) / 0.65));
-      const voice = I.t - I.reel.cues[2][0], second = voice >= 2.2;
-      if (voice >= 0 && voice <= 4.6) openingCaption(I.hostLines[second ? 1 : 0],
-        second ? voice - 2.2 : voice, (second ? 4.6 : 2.2) - voice, true, second ? 1 : 0);
+      const voiceStart = I.reel.cues[2][0], lines = I.hostLines || [];
+      // 保留两句对准两段扩音器拟声的基线；若作者写入三至四句，前句顺应两车入场特写依次浮现。
+      const slots = lines.length >= 4
+        ? [[2.55, 5.45, lines[0], 0], [7.65, 11.15, lines[1], 0], [voiceStart, voiceStart + 2.2, lines[2], 0], [voiceStart + 2.2, voiceStart + 4.6, lines[3], 1]]
+        : lines.length === 3
+          ? [[7.65, 11.15, lines[0], 0], [voiceStart, voiceStart + 2.2, lines[1], 0], [voiceStart + 2.2, voiceStart + 4.6, lines[2], 1]]
+          : [[voiceStart, voiceStart + 2.2, lines[0], 0], [voiceStart + 2.2, voiceStart + 4.6, lines[1], 1]];
+      for (const [from, to, text, phrase] of slots) {
+        if (I.t >= from && I.t <= to) {
+          openingCaption(text, I.t - from, to - I.t, true, phrase);
+          break;
+        }
+      }
       return;
     }
     const Z = B.cam.z * DPX;
@@ -3598,6 +3609,7 @@ SA.BattleView.create = function createBattleView(api) {
 
   // 正常结算、作者工具跳页和未结束就再次入场走同一条清理路径。
   function teardown() {
+    SA.Guide?.clear?.();
     hud.sizeWatch?.disconnect();
     if (BA) { BA.dispose(); BA = null; }
     if (typeof window === 'undefined') return;
@@ -3882,6 +3894,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (B.hudT > 0) return;
     B.hudT = 0.1;
     updDash();
+    SA.Guide?.battleTick?.(B, hud, touchUI);
   }
 
   function fit() {
