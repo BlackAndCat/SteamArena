@@ -72,10 +72,11 @@ until(lesson, () => lesson.opening.push, 20);
 assert.equal(lesson.opening.lesson, null);
 until(lesson, () => !!lesson.opening.pinned, 45);
 assert(!lesson.opening.fired && !lesson.e.events.fire);
-debug.step(3.4);
+debug.step(4.8);
 assert(!lesson.opening.fired, '女王抵墙后应完整装填再开火');
 until(lesson, () => !!lesson.opening.fired, 3);
-assert(lesson.opening.fired - lesson.opening.pinned >= 3.6);
+assert(lesson.opening.fired - lesson.opening.pinned >= 5);
+assert(lesson.opening.fired - lesson.opening.pinned < 5.05, '闭锁后应按时点火');
 
 // 序幕中的装甲和巨炮会反馈实际受击，但保留最后耐久，长时间练习不会破坏固定处决。
 SA.CampUI.openingDuel();
@@ -124,8 +125,8 @@ for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks', 'mortar']
   assert(hits[0].at > b.opening.fired + 1 && hits[0].broken);
   assert(hits.some(h => h.source === 'splash' && h.id === 'helmet' && h.broken));
   assert.equal(b.p.frontCol, -1, '不应留下仍能作战的车体');
-  assert(b.opening.fired - b.opening.pinned >= 3.6);
-  assert(b.t - b.opening.impact >= 9.8 - 1e-6, '退场演出不能在举旗前跳入车间');
+  assert(b.opening.fired - b.opening.pinned >= 5);
+  assert(b.t - b.opening.impact >= 11.2 - 1e-6, '退场演出不能在举旗前跳入车间');
   if (action === 'heavy') assert(b.opening.heavyShots >= 2 && b.p.events.hit > 0);
   assert.equal(JSON.stringify(SA.S.d), before);
 }

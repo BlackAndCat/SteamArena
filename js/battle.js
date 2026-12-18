@@ -2,7 +2,7 @@
 // 视觉事件类型：part、text、particles、boom、ricochet、shatter、surrender-start、surrender。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2026-12-18-queen-opening-v2';
+SA.RULES_VERSION = '2026-12-18-queen-opening-v3';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -2212,7 +2212,7 @@ SA.Battle = (() => {
     if (!run.pinned) {
       run.pinned = B.t;
       run.wreckX = (span(p)[0] + span(p)[1]) / 2;
-      run.loadTime = 3.6;
+      run.loadTime = 5;   // 前 3.1 秒吊运、弹尾先入膛，随后夯实、闭锁、排汽，停一拍再点火。
       emit('openingCue', { name: 'load' });
       B.shake = 6;
       SA.Dyn.kick(p.anim.body, -7);
@@ -2400,7 +2400,7 @@ SA.Battle = (() => {
       if (B.p.dead || B.e.dead) B.ending = B.ending || T.ENDING_TIME;
       if (B.ending && B.opening) {
         B.opening.impact = B.t;
-        B.ending = 9.8;   // 煤球从残骸爬出、举旗、走下场，最后一段与黑场交叠。
+        B.ending = 11.2;   // 煤球拨开残骸钻出、举旗、走下场，最后一段与黑场交叠。
       }
       else if (B.ending) watchTrial();
     } else {

@@ -448,15 +448,20 @@ SA.Audio = (() => {
         }
       }
     }
-    function load() {
+    function load(elapsed = 0) {
       stopGroup('load');
-      // 大车低频在耳机上形成压力，中低频钢铁谐波让手机也能听见卷扬振动。所有长音在闭锁前逐渐增强。
-      tone('load', 0, 3.6, 34, 48, 0.09, 'sine', 180, true);
-      tone('load', 0.05, 3.45, 67, 92, 0.08, 'triangle', 510, true);
-      tone('load', 0.12, 3.24, 109, 148, 0.09, 'triangle', 780, true);
-      tone('load', 0.35, 3.02, 183, 126, 0.07, 'triangle', 800, true);
-      tone('load', 0.48, 2.87, 327, 221, 0.035, 'sawtooth', 940, true);
-      tone('load', 2.99, 0.41, 96, 52, 0.12, 'sine', 320);
+      // 五秒装填在 4.8 秒前结束所有低频尾声。暂停恢复只合成剩余阶段，不能把完整起吊从头再播。
+      for (const [at, duration, from, to, volume, type, cutoff, rising] of [
+        [0, 4.77, 34, 48, 0.09, 'sine', 180, true], [0.05, 4.7, 67, 92, 0.08, 'triangle', 510, true],
+        [0.12, 4.6, 109, 148, 0.09, 'triangle', 780, true], [1.4, 3.3, 183, 126, 0.07, 'triangle', 800, true],
+        [2.12, 2.56, 327, 221, 0.035, 'sawtooth', 940, true], [3.1, 1.58, 96, 66, 0.13, 'triangle', 620, true],
+        [3.35, 1.32, 223, 155, 0.055, 'sawtooth', 850, true],
+      ]) {
+        const consumed = Math.max(0, elapsed - at), remaining = duration - consumed;
+        if (remaining <= 0) continue;
+        const frequency = from * (to / from) ** (consumed / duration);
+        tone('load', Math.max(0, at - elapsed), remaining, frequency, to, volume, type, cutoff, rising);
+      }
     }
     function ring() {
       stopGroup('ring');
@@ -630,6 +635,11 @@ SA.Audio = (() => {
     const src = c.createBufferSource(); src.buffer = buf;
     src.playbackRate.value = sample ? 1 : (o.pitch || 1) * (1 + (Math.random() * 2 - 1) * (b.pitch || 0));
     const g = c.createGain(); g.gain.value = vol;
+    // 巨炮装填的机械录音必须在闭锁后的停顿前收尽，连降调后被拉长的尾巴也不能跨过这一拍。
+    if (o.stopIn > 0) {
+      g.gain.setValueAtTime(vol, now + Math.max(o.delay || 0, o.stopIn - 0.09));
+      g.gain.linearRampToValueAtTime(0, now + o.stopIn);
+    }
     // 保留每发的头部，收短钢板振铃与枪声尾巴，避免与下一发及旋律挤在一起。
     const rapid = buses.music && (name === 'trial.steel.bullet' || name === 'trial.field.fire.mg');
     if (rapid) g.gain.setTargetAtTime(0, now + 0.075, 0.038);
@@ -664,6 +674,7 @@ SA.Audio = (() => {
     src.onended = () => { voices.delete(src); live.set(name, Math.max(0, (live.get(name) || 1) - 1)); };
     // 分镜的闭锁和看台跟声可提前排在音频时钟上。暂停会和普通一次声一起取消它们。
     src.start(now + Math.max(0, o.delay || 0));
+    if (o.stopIn > 0) src.stop(now + o.stopIn + 0.01);
     recent.set(name, { t: now, x: o.x, g, max: Math.min(1.6, vol * 1.8) });
     return src;
   }

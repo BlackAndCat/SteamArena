@@ -101,3 +101,4 @@ SA.BUILD_SYS += '+chassis-support-v3'; // 底架被彻底清空后，摘下失�
 SA.BUILD_SYS += '+campaign-audio-events'; // 开发版主线向声音层通知近失与跳弹弹源，不改变命中或破坏判定。
 SA.BUILD_SYS += '+queen-opening-v1'; // 女王号序战、散件起步、乡野首胜与投降等待。
 SA.BUILD_SYS += '+queen-lesson-v2'; // 实操教学完成才推进，贴边装填，保留举旗退场时间。
+SA.BUILD_SYS += '+queen-load-v3'; // 巨炮五秒装填、幸存者钻出与退场时长。

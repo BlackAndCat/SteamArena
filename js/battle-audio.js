@@ -317,8 +317,9 @@ SA.BattleAudio = (() => {
     const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene) } : b?.trial || {};
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
     const cinema = b?.opts?.openingDuel ? SA.Audio?.cinematic?.() : null;
-    const cinemaSounds = ['trial.stand.crowd', 'trial.yard.tread', 'trial.crowd.qual.rise', 'trial.crowd.qual.cheer', 'trial.crowd.qual.wave',
-      'trial.open', 'trial.feed', 'trial.seat', 'trial.lock', 'trial.burst', 'impact.fall'];
+    const cinemaSounds = ['trial.stand.crowd', 'trial.track.low', 'trial.track.knock', 'trial.track.high', 'trial.track.idle', 'trial.track.link',
+      'trial.crowd.qual.rise', 'trial.crowd.qual.cheer', 'trial.crowd.qual.wave',
+      'trial.open', 'trial.feed', 'trial.seat', 'trial.lock', 'trial.haul', 'trial.press', 'steam.hiss', 'trial.burst', 'impact.fall'];
     const cinemaReady = b?.opts?.openingDuel && SA.Audio?.load(cinemaSounds);
     music?.resume();
     const field = sound.fieldAudio, yard = sound.yardAudio, stand = sound.standAudio;
@@ -373,19 +374,33 @@ SA.BattleAudio = (() => {
     }
     if (SA.Audio) SA.Audio.load();
 
+    // 分镜样本可在指定时点之前完成异步解码。已跳过、暂停或过期的机械动作不补播，避免声音追赶画面。
+    function cinemaPlay(name, options, phase) {
+      if (SA.Audio.ready(name)) return SA.Audio.play(name, options);
+      const started = performance.now();
+      Promise.resolve(SA.Audio.load([name])).then(() => {
+        const elapsed = (performance.now() - started) / 1000;
+        if (st.disposed || st.paused || st.cinema !== phase || elapsed > Math.max(0.2, options.delay || 0)) return;
+        SA.Audio.play(name, { ...options, delay: Math.max(0, (options.delay || 0) - elapsed),
+          stopIn: options.stopIn ? Math.max(0.01, options.stopIn - elapsed) : 0 });
+      });
+    }
+
     // 序幕镜头由视图传入提示，音量包络与广播按真实音频秒数推进，不被炮弹慢动作拉长音高。
     // 所有提示可在暂停后重新调用；正常战役没有这个控制器，也不会改变其混音。
     function cue(name) {
       if (!b?.opts?.openingDuel || !SA.Audio || st.disposed) return;
       st.cinema = name;
       const level = (value, seconds, delay = 0) => { cinema?.effects(value, seconds, delay); music?.setLevel?.(value, seconds, delay); };
-      const play = (sound, vol, x = 0.5, pitch = 1, delay = 0) => SA.Audio.play(sound, { vol, x, pitch, delay, priority: 2 });
+      const play = (sound, vol, x = 0.5, pitch = 1, delay = 0) => cinemaPlay(sound, { vol, x, pitch, delay, priority: 2 }, name);
       if (name === 'entry') {
-        level(0, 0); level(1, 3.2, 0.45);
+        st.entry = true;
+        level(0, 0);
+        // 第一辆试验车先让点火、链板和传动进入近景，配乐在它们下面渐起。
+        cinema?.effects(1, 3.2, 0.45); music?.setLevel?.(0.43, 3.2, 0.45);
         const entryLoops = () => {
           if (st.cinema !== 'entry' || st.paused || st.disposed) return;
           SA.Audio.loop('trial.stand.crowd', 'bt-cinema-crowd', { vol: 0.62, lp: 2800 });
-          SA.Audio.loop('trial.yard.tread', 'bt-cinema-tread', { vol: 0.8, rate: 0.61, x: 0.15, lp: 1500 });
         };
         entryLoops();
         // 首次载入还在解码时，黑场中的履带可在录音就绪后进入。离场和跳镜头会取消这次补起。
@@ -393,25 +408,26 @@ SA.BattleAudio = (() => {
       } else if (name === 'queen') {
         // 扩大两侧的人群层次和跟声，动态压缩器仍为炮声和全场峰值保留余量。
         music?.setLevel?.(0.53, 0.45);
-        play('trial.crowd.qual.rise', 1.75, 0.08, 0.94);
-        play('trial.crowd.qual.cheer', 1.55, 0.91, 1.02, 0.23);
-        play('trial.crowd.qual.wave', 1.25, 0.46, 0.97, 0.75);
-        SA.Audio.loop('trial.stand.crowd', 'bt-cinema-crowd', { vol: 1.7, lp: 6200 });
-        SA.Audio.loop('trial.yard.tread', 'bt-cinema-tread', { vol: 1.05, rate: 0.58, x: 0.85, lp: 2100 });
+        play('trial.crowd.qual.rise', 1.6, 0.08, 0.94);
+        play('trial.crowd.qual.cheer', 1.35, 0.91, 1.02, 0.23);
+        play('trial.crowd.qual.wave', 1.1, 0.46, 0.97, 0.75);
+        SA.Audio.loop('trial.stand.crowd', 'bt-cinema-crowd', { vol: 1.3, lp: 4300 });
       } else if (name === 'host') {
-        SA.Audio.stop('bt-cinema-tread');
         // 女王入场的长欢呼仍在响。广播时把现场与配乐压到拟声下方，两句的停顿才能清楚可辨。
         cinema?.effects(0.06, 0.32); music?.setLevel?.(0.08, 0.32); cinema?.host();
       } else if (name === 'ready') {
+        st.entry = false;
         cinema?.stopGroup('host');
-        SA.Audio.stop('bt-cinema-crowd'); SA.Audio.stop('bt-cinema-tread');
+        SA.Audio.stop('bt-cinema-crowd');
         level(1, 0.7);
       } else if (name === 'load') {
         cinema?.effects(0.52, 0.4); music?.setLevel?.(0.035, 0.35); cinema?.load();
-        play('trial.open', 0.85, 0.8, 0.71);
-        play('trial.feed', 1.05, 0.8, 0.66, 0.7);
-        play('trial.seat', 1.12, 0.8, 0.72, 2.35);
-        play('trial.lock', 1.2, 0.8, 0.71, 3.14);
+        // 五秒装填按起吊、横移、入膛、夯实与闭锁排定。所有长尾在 4.8 秒止住，最后留一拍寂静。
+        for (const [sound, at, vol, pitch] of [
+          ['trial.open', 0, 0.85, 0.71], ['trial.haul', 0.12, 1.1, 0.78], ['trial.feed', 1.4, 1.05, 0.73],
+          ['trial.seat', 2.12, 1.12, 0.72], ['trial.press', 3.1, 1.15, 0.8], ['trial.lock', 4.12, 1.25, 0.78],
+          ['steam.hiss', 4.4, 0.68, 0.81],
+        ]) cinemaPlay(sound, { vol, x: 0.8, pitch, delay: at, stopIn: 4.8, priority: 2 }, name);
       } else if (name === 'blast') {
         cinema?.stopGroup('load');
         // 留出炮口爆音的前沿，再抽空整个战场；耳鸣单独走仍受用户音量控制的声部。
@@ -691,7 +707,7 @@ SA.BattleAudio = (() => {
 
     // 履带只跟实际地速走。松开按键仍能听见惯性滑行，反向经过零速时自然收住。
     // 没有存活底盘时 chassisId 也可能回落到 track，必须再核对底盘速度和断带状态。
-    function tread(b, side, s, dt) {
+    function tread(b, side, s, dt, entry = false) {
       const key = 'bt-trk-' + side, v = Math.abs(s?.vx || 0), piston = pistons?.[side];
       if (!s || s.dead || b.watching || b.done || s.chassisId !== 'track' || s.thrown || !s.speed) {
         if (piston) piston.warm = piston.burst = piston.vent = piston.stroke = st.dist[side] = 0;
@@ -700,8 +716,9 @@ SA.BattleAudio = (() => {
       }
       const k = Math.min(1.2, v / s.speed), mine = side === 'p';
       const distance = Math.min(1, Math.abs(s.pivX - b.p.pivX) / 800);
-      const near = mine ? 1 : 0.49 - 0.39 * distance;
-      const clarity = 1 - 0.57 * distance;
+      // 分镜镜头轮到哪辆车，就把传动声带到近景。正常交火仍按双方真实距离衰减。
+      const near = entry ? 1.25 : mine ? 1 : 0.49 - 0.39 * distance;
+      const clarity = entry ? 1 : 1 - 0.57 * distance;
       if (diesel) {
         const driving = s.spooling || (s.dir * s.vx > 0 && s.driveAvailableKw > 0);
         if (idle) {
@@ -712,7 +729,7 @@ SA.BattleAudio = (() => {
             piston.burst = 1.65;
           }
           if (!driving) piston.burst = 0;
-          piston.warm = driving || (piston.warm && v >= 4) ? 4 : Math.max(0, piston.warm - seconds);
+          piston.warm = driving || (piston.warm && (v >= 4 || entry)) ? 4 : Math.max(0, piston.warm - seconds);
           if (piston.warm) {
             // 和冷启动交叠，松手后随实际速度收低。短停还有很轻的余震，最后一秒淡出。
             const roll = Math.min(1, v / 120);
@@ -725,11 +742,11 @@ SA.BattleAudio = (() => {
         }
         // 两次点火间保留短暂的压缩行程，v15 对照组继续逐拍爆燃。
         piston.stroke = Math.max(0, piston.stroke - dt);
-        if (!piston.stroke && driving && (!idle || piston.burst)) {
+        if (!piston.stroke && driving && (!idle || piston.burst || entry)) {
           const speedRatio = s.spooling ? 0 : Math.min(1, v / 120);
           // 冷启动时各拍略有迟早，提速后节奏趋稳。随机性仅作用于音效，双方各计各的行程。
           piston.stroke = (1 + (Math.random() - 0.5) * (0.3 - 0.22 * speedRatio)) / (3.65 + 3.5 * speedRatio);
-          const fade = idle ? Math.min(1, piston.burst / 0.65) : 1;
+          const fade = idle && !entry ? Math.min(1, piston.burst / 0.65) : 1;
           snd(idle ? piston.tone : 'trial.track.knock', s.pivX, near * fade * (0.99 - 0.22 * speedRatio), 0, 0.95 + 0.06 * speedRatio, 5450 * clarity);
         }
       } else if (piston) {
@@ -755,7 +772,7 @@ SA.BattleAudio = (() => {
         if (st.dist[side] >= 15) {
           st.dist[side] %= 15;
           // 柴油机每拍已有金属回敲，只留链板压过轮子的闷响，不叠加持续的摩擦底声。
-          if (diesel) snd('trial.track.link', s.pivX, level * (idle ? 0.14 : 0.36), 0, 0.8, 1550 * clarity);
+          if (diesel) snd('trial.track.link', s.pivX, level * (entry ? (mine ? 0.65 : 0.5) : idle ? 0.14 : 0.36), 0, 0.8, (entry ? 2450 : 1550) * clarity);
           else snd('trial.track.link', s.pivX, level * (0.95 - 0.25 * k), 0, 1, 6100 * clarity);
         }
         if (!diesel) SA.Audio.loop('trial.track.roll', key, {
@@ -769,6 +786,38 @@ SA.BattleAudio = (() => {
       });
     }
 
+    // 电影分镜不推进物理时钟。只把画面报告的地速投给原有柴油机/履带音响，不能写回车辆和战斗输入。
+    // 使用与战斗相同的循环键及活塞记忆，驶入、停稳和玩家接管间不会重新冷启动。
+    function entryTick(dt, speeds) {
+      if (!st.entry || st.disposed || !b?.opts?.openingDuel || !SA.Audio || muted()) return;
+      if (st.paused) {
+        st.paused = false; music?.resume();
+        const time = b.intro?.t || 0;
+        if (st.cinema === 'host') { cinema?.effects(0.06, 0.08); music?.setLevel?.(0.08, 0.08); }
+        else {
+          const fade = Math.max(0, Math.min(1, (time - 0.45) / 3.2));
+          cinema?.effects(fade, 0); cinema?.effects(1, Math.max(0.01, 3.65 - time));
+          if (st.cinema === 'queen') music?.setLevel?.(0.53, 0.08);
+          else {
+            music?.setLevel?.(fade * 0.43, 0);
+            music?.setLevel?.(0.43, Math.max(0.01, 3.65 - time));
+          }
+        }
+      }
+      st.last = performance.now(); st.on = true;
+      for (const side of ['p', 'e']) {
+        const s = b[side], velocity = Math.max(0, Number(speeds?.[side]) || 0), direction = side === 'p' ? 1 : -1;
+        // 关键录音未解码时不消耗冷启动行程。就绪后的下一帧按仍在行驶的车辆补起，不补过去的链节声。
+        if (!SA.Audio.ready(ignition(s)) || !SA.Audio.ready('trial.track.idle') || !SA.Audio.ready('trial.track.link')) continue;
+        tread(b, side, { ...s, vx: velocity * direction, dir: velocity ? direction : 0,
+          spooling: false, driveAvailableKw: velocity ? 1 : 0 }, dt, true);
+      }
+      if (SA.Audio.ready('trial.stand.crowd')) SA.Audio.loop('trial.stand.crowd', 'bt-cinema-crowd', {
+        vol: st.cinema === 'queen' ? 1.3 : 0.62, lp: st.cinema === 'queen' ? 4300 : 2800,
+      });
+      if (!st.dog) st.dog = setInterval(() => { if (performance.now() - st.last > 500) stop(); }, 250);
+    }
+
     // 每帧：履带咔哒、腿的脚步按走过的距离触发；自己车的发动机两条循环按车速调音量和快慢
     function tick(dt) {
       const b = B();
@@ -779,7 +828,7 @@ SA.BattleAudio = (() => {
         if (b.opening?.fired && !b.opening.impact) {
           cinema?.effects(0.025, 0.03); music?.setLevel?.(0.025, 0.03); cinema?.ring();
         } else if (b.opening?.pinned && !b.opening.fired) {
-          cinema?.effects(0.52, 0.08); music?.setLevel?.(0.035, 0.08); cinema?.load();
+          cinema?.effects(0.52, 0.08); music?.setLevel?.(0.035, 0.08); cinema?.load(Math.max(0, b.t - b.opening.pinned));
         }
       }
       st.last = performance.now();
@@ -865,7 +914,7 @@ SA.BattleAudio = (() => {
       st.paused = true;
       music?.pause();
       cinema?.stop();
-      SA.Audio?.stop('bt-cinema-crowd'); SA.Audio?.stop('bt-cinema-tread');
+      SA.Audio?.stop('bt-cinema-crowd');
       st.reaction = null;
       crowd?.clear();
       stop();
@@ -873,7 +922,7 @@ SA.BattleAudio = (() => {
     }
     // 离场与暂时打开对话框分开处理，重试时不会再收到上一场配乐的异步回调。
     function dispose() { st.disposed = true; silence(); cinema?.dispose(); music?.dispose(); }
-    return { event, observe: crowd?.observe, tick, stop: silence, dispose, cue, vent, harpoon };
+    return { event, observe: crowd?.observe, tick, entryTick, stop: silence, dispose, cue, vent, harpoon };
   }
 
   return { make, prepare, prepareCampaign };

@@ -43,6 +43,9 @@ for (const name of ['audio.js', 'battle-audio.js'])
   sequence.host(); sequence.load(); sequence.ring();
   assert(sources.length >= 30);
   assert(sources.some(source => source.begin > 3.5), '第二句广播应在第一句后排入音频时钟');
+  const beforeQuiet = sources.length;
+  sequence.load(4.85);
+  assert.equal(sources.length, beforeQuiet, '恢复到最后停顿时不能从头重启装填轰鸣');
   SA.Audio.settings({ mute: true });
   assert(sources.every(source => source.end <= 0.1), '静音应取消所有已响和未来声部');
   const count = sources.length;
@@ -54,7 +57,7 @@ for (const name of ['audio.js', 'battle-audio.js'])
   assert(sources.every(source => source.end <= 0.1), '离场应取消耳鸣，不把它留给下一场');
   assert(gains.some(gain => gain.gain.events.at(-1)?.[0] === 1), '离场应恢复场景总线');
 }
-const loaded = new Set(), heard = [], loops = new Map(), music = [];
+const loaded = new Set(), heard = [], heardOptions = [], loops = new Map(), music = [];
 const cinemaCalls = [];
 SA.Audio.cinematic = () => {
   const calls = []; cinemaCalls.push(calls);
@@ -63,7 +66,7 @@ SA.Audio.cinematic = () => {
 };
 SA.Audio.load = (names = []) => { for (const name of names) loaded.add(name); };
 SA.Audio.ready = name => loaded.has(name);
-SA.Audio.play = (name, options) => { heard.push(name); return { name, options }; };
+SA.Audio.play = (name, options) => { heard.push(name); heardOptions.push({ name, options }); return { name, options }; };
 SA.Audio.loop = (name, key) => loops.set(key, name);
 SA.Audio.stop = key => loops.delete(key);
 SA.Audio.stopEffects = () => loops.clear(); SA.Audio.duck = () => {};
@@ -148,15 +151,44 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   assert.equal(music.at(-1).name, 'Grand Exhibition');
   const calls = cinemaCalls.at(-1), before = state(b);
   audio.cue('entry');
-  assert.equal(loops.get('bt-cinema-tread'), 'trial.yard.tread');
+  assert(!loops.has('bt-cinema-tread'), '入场不能用与车速无关的单调履带循环');
   assert(calls.some(call => call[0] === 'effects' && call[1] === 0));
+  assert.deepEqual(music.at(-1).level, [0.43, 3.2, 0.45], '首车配乐要在传动声下方渐起');
+  const intro = b.intro;
+  audio.stop(); b.intro = { t: 2 }; audio.entryTick(1 / 60, { p: 0, e: 0 });
+  assert.equal(music.at(-1).level[0], 0.43);
+  assert(Math.abs(music.at(-1).level[1] - 1.65) < 0.001, '暂停恢复应补完剩余渐强，不能卡在中途音量');
+  b.intro = intro;
+  heard.length = 0;
+  loaded.delete('trial.track.low');
+  for (let i = 0; i < 20; i++) audio.entryTick(1 / 60, { p: 60, e: 0 });
+  assert(!loops.has('bt-trk-p') && !heard.includes('trial.track.low'), '延迟解码时不能提前消耗冷启动');
+  loaded.add('trial.track.low');
+  for (let i = 0; i < 60; i++) audio.entryTick(1 / 60, { p: 60, e: 0 });
+  assert(heard.includes('trial.track.low') && heard.includes('trial.track.link'));
+  assert.equal(loops.get('bt-trk-p'), 'trial.track.idle');
+  heard.length = 0;
+  for (let i = 0; i < 60; i++) audio.entryTick(1 / 60, { p: 0, e: 0 });
+  assert.equal(heard.length, 0, '停稳后不再发出点火拍和行进链节');
+  assert.equal(loops.get('bt-trk-p'), 'trial.track.idle');
+  for (let i = 0; i < 60; i++) audio.entryTick(1 / 60, { p: 0, e: 48 });
+  assert(heard.includes('trial.track.high') && heard.includes('trial.track.link'));
+  assert.equal(loops.get('bt-trk-e'), 'trial.track.idle');
+  assert.equal(state(b), before, '分镜地速只能用于发声，不能写回物理车辆');
   audio.cue('queen');
   for (const name of ['trial.crowd.qual.rise', 'trial.crowd.qual.cheer', 'trial.crowd.qual.wave']) assert(heard.includes(name));
   audio.cue('host'); assert(calls.some(call => call[0] === 'host'));
   audio.cue('ready'); assert(!loops.has('bt-cinema-tread') && !loops.has('bt-cinema-crowd'));
+  heard.length = 0; audio.tick(1 / 60);
+  assert(!heard.includes('trial.track.low') && !heard.includes('trial.track.high'), '玩家接管不能重播冷启动');
+  assert(loops.has('bt-trk-p') && loops.has('bt-trk-e'));
   audio.cue('load');
   assert(calls.some(call => call[0] === 'load'));
   assert(heard.includes('trial.feed') && heard.includes('trial.lock'));
+  for (const [name, delay] of [['trial.feed', 1.4], ['trial.seat', 2.12], ['trial.press', 3.1], ['trial.lock', 4.12], ['steam.hiss', 4.4]]) {
+    const shot = heardOptions.findLast(shot => shot.name === name);
+    assert.equal(shot.options.delay, delay); assert.equal(shot.options.stopIn, 4.8);
+  }
   audio.cue('blast'); assert(calls.some(call => call[0] === 'ring'));
   audio.cue('impact'); assert(calls.some(call => call[0] === 'stopGroup' && call[1] === 'ring'));
   audio.cue('exit'); assert.deepEqual(music.at(-1).level, [0, 1.2, 0]);
@@ -182,6 +214,19 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   audio.cue('entry'); audio.cue('host'); audio.cue('load');
   assert.equal(calls.length, disposedCount); assert.equal(heard.length, heardCount);
   assert.equal(loops.size, 0, '已销毁视图的迟到提示不能重新发声');
+}
+
+// 入场被立即跳过时没有车轮声；低速只发动力拍，不凭空累积行进链节。
+{
+  SA.CampUI.openingDuel(); const b = SA.Battle.debug.B;
+  const audio = SA.BattleAudio.make({ getB: () => b, scene: b.opts.scene });
+  heard.length = 0; audio.cue('entry');
+  for (let i = 0; i < 30; i++) audio.entryTick(1 / 60, { p: 0.5, e: 0 });
+  assert(heard.includes('trial.track.low') && !heard.includes('trial.track.link'));
+  audio.stop(); audio.cue('ready'); heard.length = 0;
+  audio.entryTick(1, { p: 100, e: 100 });
+  assert.equal(heard.length, 0); assert(!loops.has('bt-trk-p') && !loops.has('bt-trk-e'));
+  audio.dispose();
 }
 
 // 发行与其他玩法保留原通路，开发战役的配乐不会串入下一种模式。

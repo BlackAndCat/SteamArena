@@ -1588,14 +1588,14 @@ SA.SPR = (() => {
     R(x0 + 6, y0 + 27, 7, 4, P.dark[0]); R(x0 + 7, y0 + 28, 5, 1, P.dark[3]); R(x0 + 7, y0 + 30, 5, 1, P.brass[1]);   // 卸煤闸门
     R(x0 + 17, y0 + 4, 5, 2, P.dark[0]); R(x0 + 17, y0 + 18, 5, 2, P.dark[0]);                                         // 挂到立柱上的托架
   }
-  // 巨型炮弹（黄铜）：弹底朝上挂在吊钩上，弹头朝下。cx = 中线，y0 = 弹底上沿
+  // 黄铜巨弹以弹尖朝上为基准，底部保留宽底缘和暗色底火。吊装和飞行共用整颗弹体。
   function gShell(cx, y0) {
     const rows = [];
     rows.push([6, 'base']);                                             // 弹底（比弹体宽一点）
     for (let i = 0; i < 9; i++) rows.push([5, i === 6 || i === 7 ? 'band' : 'body']);   // 弹体 + 紫铜弹带
-    for (let i = 0; i < 8; i++) rows.push([Math.max(1, Math.round(5 * Math.sqrt(1 - ((i + 0.5) / 8) ** 2))), 'nose']);   // 弧形弹头
+    for (const half of [5, 5, 4, 4, 3, 3, 2, 1]) rows.push([half, 'nose']);   // 收尖的弧形弹头，钳爪合拢时也能看清朝向
     rows.forEach(([hw, kind], j) => {
-      const yy = y0 + j;
+      const yy = y0 + rows.length - 1 - j;
       for (let xx = cx - hw; xx < cx + hw; xx++) {
         const t = (xx - (cx - hw)) / (hw * 2 - 1 || 1);
         let c = kind === 'band' ? (t < 0.3 ? '#dd9a6a' : t > 0.75 ? '#74391f' : '#b0603a') : (t < 0.25 ? P.brass[3] : t > 0.72 ? P.brass[1] : P.brass[2]);
@@ -1604,12 +1604,87 @@ SA.SPR = (() => {
         px1(xx, yy, c);
       }
     });
-    R(cx - 2, y0 - 2, 4, 2, P.iron[0]); px1(cx - 1, y0 - 2, P.iron[4]);   // 吊环
+    R(cx - 2, y0 + 18, 4, 1, P.iron[0]); px1(cx - 1, y0 + 18, P.iron[4]);
   }
-  // 飞行特写与炮位吊弹用同一套像素明暗及弹带。
-  function giantRound(g, x, y) {
+  // 坐标原点固定在弹体中心。两处都用 24 像素宽的底缘，大小变化只来自相机。
+  let roundSprite;
+  function giantRound(g) {
+    if (!roundSprite) {
+      roundSprite = document.createElement('canvas');
+      roundSprite.width = 12; roundSprite.height = 19;
+      const old = ctx;
+      ctx = roundSprite.getContext('2d'); gShell(6, 0); ctx = old;
+    }
+    g.drawImage(roundSprite, -12, -18, 24, 38);
+  }
+
+  // 龙门架从车体内伸出，钳住弹体越过炮口。整车层允许吊臂探出四格炮座，随履带、仰角和镜头移动。
+  function giantLoader(g, x, y, deg, t) {
     const old = ctx;
-    ctx = g; gShell(x, y); ctx = old;
+    ctx = g;
+    g.save(); g.translate(x, y); g.imageSmoothingEnabled = false;
+    const ramp = (from, to) => {
+      const k = Math.max(0, Math.min(1, (t - from) / (to - from)));
+      return k * k * (3 - 2 * k);
+    };
+    const a = deg * Math.PI / 180, mx = G_P.x + 34 * Math.cos(a), my = G_P.y - 34 * Math.sin(a);
+    const lift = ramp(0.24, 1.4), slide = ramp(1.4, 2.12), seat = ramp(2.12, 3.1);
+    const withdraw = ramp(3.08, 3.92), extension = ramp(0, 1.03) * (1 - withdraw);
+    const beam = Math.round(5 - 67 * extension), pos = Math.round(15 + (mx - 15) * slide * (1 - withdraw));
+    const top = Math.round(5 - 42 * lift + (my + 40) * seat);
+    const release = ramp(2.58, 2.9);
+    const grip = pos + Math.round((my - top - 9) * Math.sin((Math.PI / 2 - a) * slide) * (1 - release));
+    if (extension > 0) {
+      // 两节伸缩支柱和黄铜导轨，钳爪张开后退回弹架一侧。
+      for (const bx of [2, 89]) {
+        R(bx, beam, 6, 8 - beam, P.dark[0]); R(bx + 1, beam, 3, 8 - beam, P.iron[2]);
+        R(bx + 1, beam, 1, 8 - beam, P.iron[4]);
+        R(bx - 1, 2, 8, 5, P.brass[1]);
+      }
+      gTrussH(1, 95, beam, 8);
+      R(3, beam + 7, 90, 1, P.brass[2]); R(grip - 8, beam + 3, 16, 7, P.iron[0]);
+      R(grip - 7, beam + 4, 14, 3, P.iron[3]); R(grip - 3, beam + 7, 6, 4, P.brass[2]);
+    }
+    const hook = Math.round((top + 9) * (1 - release) + (beam + 27) * release);
+    if (extension > 0) {
+      for (let py = beam + 10; py < hook - 15; py += 3) {
+        R(grip - 1, py, 3, 3, P.iron[0]); R(grip, py, 1, 2, P.iron[4]);
+      }
+    }
+    if (seat < 1) {
+      // 转到炮膛轴线，按炮口平面裁掉已经入膛的部分，宽底缘先没入、弹尖最后消失。
+      g.save(); g.translate(pos, my);
+      g.rotate((Math.PI / 2 - a) * slide);
+      if (slide === 1) { g.beginPath(); g.rect(-16, -100, 32, 102); g.clip(); }
+      g.translate(0, top + 18 - my);
+      g.scale(-1, 1);   // 女王号整车镜像，弹体仍与飞行时使用同侧明暗。
+      giantRound(g);
+      g.restore();
+    }
+    if (extension > 0.12) {
+      const jaw = Math.round(10 + 5 * (1 - ramp(0.2, 0.38) + ramp(2.52, 2.73)));
+      R(grip - jaw, hook - 15, jaw * 2 + 1, 4, P.iron[0]); R(grip - jaw, hook - 14, jaw * 2, 1, P.iron[4]);
+      for (const side of [-1, 1]) {
+        R(grip + side * jaw - 2, hook - 12, 5, 16, P.dark[0]);
+        R(grip + side * jaw - 1, hook - 12, 3, 14, P.brass[2]);
+      }
+    }
+    // 弹架在操作台后方。待发时也要看得见台前的工程师，弹底越过帽檐后让车体层接手。
+    if (lift < 0.4) gEngineer(19, 38);
+    // 入膛后再压两次锁销。两侧锁块合拢、产生短促回弹，最后保持闭锁等点火。
+    if (t > 3.1) {
+      const press = ramp(3.12, 3.58) - 0.38 * ramp(3.58, 3.8) + 0.38 * ramp(3.95, 4.4);
+      const stroke = Math.round(17 * press);
+      for (const side of [-1, 1]) {
+        const bx = 48 + side * (31 - stroke);
+        R(Math.min(bx, 48 + side * 31), 61, stroke + 1, 6, P.iron[0]);
+        R(Math.min(bx, 48 + side * 31), 62, stroke + 1, 2, P.iron[4]);
+        R(bx - 5, 58, 10, 12, P.dark[0]); R(bx - 4, 59, 8, 10, P.brass[1]);
+        R(bx - 3, 60, 6, 2, P.brass[3]); R(bx - 2, 64, 4, 3, P.iron[0]);
+      }
+      if (t > 4.35) R(45, 64, 6, 2, P.fire[3]);
+    }
+    g.restore(); ctx = old;
   }
   function giantBase(x, y, o) {
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, 96, 96); ctx.clip();   // v5：所有笔触都裁在 96×96 里，不溢出格子
@@ -1623,11 +1698,12 @@ SA.SPR = (() => {
     R(x + 33, y + 9, 12, 4, P.dark[0]); R(x + 34, y + 9, 10, 1, P.dark[3]); disc(x + 35.5, y + 9, 1.5, P.dark[2]); disc(x + 42.5, y + 9, 1.5, P.dark[2]);
     for (let yy = 13; yy < 16; yy++) px1(x + 39, y + yy, yy % 2 ? P.iron[4] : P.iron[1]);
     R(x + 38, y + 16, 3, 2, P.iron[0]);
-    if (!o.load) gShell(x + 39, y + 18);
+    if (o.load == null) gShell(x + 39, y + 18);
     // 燃煤仓（挂在右立柱上）
     gCoalBunker(x + 70, y + 12);
     // 大中齿轮：巨型在炮耳架右后、大在它左上、中在右边咬着巨型（脚手架后面试过一只，透过立杆和爬梯显得碎，去掉）
-    PART.gear(x + 76, y + 60, 'XXL', o.load & 3); PART.gear(x + 60, y + 44, 'L', (1 - o.load) & 3); PART.gear(x + 90, y + 50, 'M', (-o.load) & 3);
+    const gear = o.load || 0;
+    PART.gear(x + 76, y + 60, 'XXL', gear); PART.gear(x + 60, y + 44, 'L', (1 - gear) & 3); PART.gear(x + 90, y + 50, 'M', (-gear) & 3);
     // ---- 中层：左侧脚手架 ----
     for (const px0 of [9, 26]) { R(x + px0, y + 26, 2, 53, P.iron[0]); R(x + px0, y + 26, 1, 53, P.iron[3]); }
     for (const ly of [26, 48, 66]) { R(x + 9, y + ly, 19, 2, P.iron[0]); R(x + 9, y + ly, 19, 1, P.iron[3]); }
@@ -1691,19 +1767,6 @@ SA.SPR = (() => {
   function giantOver(x, y, o) {
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, 96, 96); ctx.clip();
     giantMuzzle(x, y, o);
-    // 先沿横梁吊至炮口，再把弹体放入炮膛，最后收回链条。近侧炮箍遮住已入膛的部分。
-    if (o.load > 0 && o.load < 23) {
-      const a = o.a * Math.PI / 180, mouth = Math.round(y + G_P.y - 34 * Math.sin(a));
-      const travel = Math.min(1, o.load / 10), feed = Math.max(0, Math.min(1, (o.load - 10) / 8));
-      const mx = x + 39 + Math.round(travel * (9 + 34 * Math.cos(a)));
-      const top = Math.round(y + 15 + (mouth - y - 33) * travel + feed * 20);
-      const hook = Math.min(mouth, top - 2) - Math.max(0, o.load - 18) * 4;
-      R(mx - 5, y + 6, 10, 4, P.iron[1]);
-      for (let yy = y + 9; yy < hook; yy++) px1(mx, yy, yy % 2 ? P.iron[4] : P.iron[1]);
-      ctx.save(); ctx.beginPath(); ctx.rect(x, y, 96, mouth - y + 1); ctx.clip();
-      if (feed < 1) gShell(mx, top);
-      ctx.restore();
-    }
     for (let i = 0; i < 12; i++) PART.rivet(x + 8 + i * 7, y + 79, RIVET_TIER.steel);                                            // 上弦一排大铆钉
     for (const bx of [2, 7, 11, 83, 87, 92]) { R(x + bx, y + 92, 3, 3, P.dark[0]); px1(x + bx + 1, y + 92, P.iron[4]); px1(x + bx + 1, y + 93, P.dark[3]); }   // 地脚板大螺栓
     for (let i = 0; i < 6; i++) { const bx = x + 14 + i * 13; R(bx, y + 93, 2, 2, P.dark[0]); px1(bx, y + 93, P.iron[4]); }        // 下弦地脚螺栓
@@ -1712,7 +1775,7 @@ SA.SPR = (() => {
     R(ex + 2, ey + 2, 8, 3, '#1c1a1f'); R(ex + 3, ey + 3, 6, 1, P.brass[1]);
     ctx.restore();
   }
-  const giantO = (q) => ({ a: q.a, k: (q.k || 0) / 8, load: q.load || 0 });
+  const giantO = (q) => ({ a: q.a, k: (q.k || 0) / 8, load: q.load });
 
   // 材质处理之后才画的「身份件」：DRAW 画铁件，OVER 画颜色固定的零件
   // ---------- 大型锅炉 boiler_l / 大水箱 water_l（3×3，2026-09-29 定稿 v4：巨大炉口 + 火光剪影 + 煤山 + 司炉站台；拼装水柜 + 大舷窗）----------
@@ -3863,62 +3926,98 @@ SA.SPR = (() => {
     g.save();
     g.imageSmoothingEnabled = false;
 
-    // 坍塌底盘和断裂履带先落地，几块钢板随后翻落。尺寸压低，给爬出动作留出清楚的轮廓。
+    // 残骸分后排大件、中央钢板和前沿碎件，保留重炮车的宽度、炉筒和粗炮管轮廓。
     g.fillStyle = 'rgba(7,8,12,.42)';
-    g.fillRect(Math.round(x - 124), ground - 4, 244, 9);
-    for (let i = 0; i < 16; i++) {
-      const dx = -118 + i * 15, bounce = Math.sin(sat(t / 0.62) * Math.PI) * (5 + i % 4 * 3);
-      const yy = ground - 7 - i % 3 * 2 - bounce;
+    g.fillRect(Math.round(x - 180), ground - 5, 356, 16);
+    for (let i = 0; i < 23; i++) {
+      const dx = -172 + i * 15, bounce = Math.sin(sat(t / 0.62) * Math.PI) * (6 + i % 4 * 4);
+      const yy = ground - 11 - i % 3 * 4 - bounce;
       g.save(); g.translate(Math.round(x + dx), Math.round(yy));
       g.rotate((i % 3 - 1) * 0.18);
-      R(-7, -4, 14, 7, P.dark[0]); R(-5, -3, 10, 4, P.dark[2]);
-      R(-4, -3, 8, 1, P.iron[2]); R(-3, 2, 6, 2, P.black);
+      R(-9, -6, 18, 11, P.dark[0]); R(-7, -5, 14, 7, P.dark[2]);
+      R(-6, -5, 12, 2, P.iron[2]); R(-5, 3, 10, 2, P.black);
       g.restore();
     }
-    // 侧倒的炉筒与断轮轴保持沉重体量，驾驶舱所在的中央留出一道能爬出的缺口。
-    g.save(); g.translate(Math.round(x - 50), ground - 12); g.rotate(-0.14);
-    box(-29, -21, 58, 23, DARK); R(-26, -20, 51, 3, P.iron[2]);
-    for (let i = 0; i < 5; i++) { R(-20 + i * 9, -15, 3, 12, P.black); R(-19 + i * 9, -14, 1, 9, P.rust[1]); }
-    line(-31, -21, -22, -27, 3, P.iron[1]); line(-22, -27, 4, -23, 3, P.iron[2]);
+    const settle = Math.max(0, 1 - t / 0.65);
+    // 压扁的锅炉仍露出圆筒、束箍、炉门和折断烟囱，给废墟保留可辨认的车辆部件。
+    g.save(); g.translate(Math.round(x - 104), Math.round(ground - 35 - settle * 12)); g.rotate(-0.22 + settle * 0.16);
+    disc(-33, 0, 28, P.dark[0]); box(-33, -28, 77, 55, DARK);
+    R(-30, -26, 72, 7, P.iron[2]); R(-30, 18, 72, 8, P.dark[0]);
+    for (const bx of [-24, 25]) { R(bx, -29, 7, 56, P.iron[0]); R(bx + 1, -27, 3, 50, P.iron[3]); }
+    disc(-35, 0, 25, P.iron[1]); disc(-35, 0, 19, P.dark[0]);
+    for (let i = 0; i < 5; i++) { R(-49 + i * 6, -12, 3, 26, P.iron[2]); R(-48 + i * 6, -9, 1, 20, P.fire[0]); }
+    line(-8, -27, -15, -45, 11, P.dark[0]); line(-15, -45, 4, -49, 10, P.iron[1]);
+    line(-5, -27, -12, -43, 3, P.iron[3]);
     g.restore();
-    disc(x + 57, ground - 16, 16, P.dark[0]); disc(x + 57, ground - 16, 12, P.iron[1]);
-    disc(x + 57, ground - 16, 8, P.dark[1]); disc(x + 57, ground - 16, 3, P.iron[3]);
-    line(x + 26, ground - 5, x + 57, ground - 16, 4, P.dark[0]);
-    line(x + 29, ground - 6, x + 57, ground - 16, 2, P.iron[2]);
-    for (let i = 0; i < 7; i++) {
-      const dx = [-78, -41, -8, 27, 62, 91, -102][i];
-      const drop = Math.max(0, 1 - t / (0.34 + i * 0.045));
-      g.save(); g.translate(Math.round(x + dx), Math.round(ground - 7 - drop * (22 + i * 4)));
-      g.rotate([-0.19, 0.24, -0.3, 0.12, -0.46, 0.32, 0.64][i] + drop * (i % 2 ? 0.8 : -0.8));
-      const w = 24 + i % 3 * 11, h = 10 + i % 2 * 8;
+    // 断炮管斜压在装甲堆上，炮口黑洞、厚壁与黄铜套环清楚可见。
+    g.save(); g.translate(Math.round(x + 40), Math.round(ground - 65 - settle * 17)); g.rotate(-0.2 - settle * 0.12);
+    // 断口保留试验车五档重炮的深绿漆，露出被炸开的钢芯。
+    box(-39, -19, 119, 38, IRON); R(-37, -17, 115, 33, '#294d40'); R(-36, -17, 111, 5, '#527668'); R(-32, 9, 107, 8, P.dark[1]);
+    for (const [dx, dy, ex, ey] of [[14, -19, 7, -9], [7, -9, 13, -6], [13, -6, 2, 9]]) {
+      line(dx + 1, dy, ex + 1, ey, 3, P.iron[3]); line(dx, dy, ex, ey, 2, P.dark[0]);
+    }
+    for (const bx of [-29, 48]) { box(bx, -22, 10, 44, BRASS); R(bx + 2, -20, 3, 40, P.brass[3]); }
+    box(76, -22, 15, 44, IRONL); R(81, -16, 11, 33, P.black); R(82, -14, 3, 28, P.dark[2]);
+    box(-48, -10, 16, 24, DARK); line(-43, 12, -57, 31, 8, P.iron[0]);
+    g.restore();
+    // 断开的传动轮与弯轴在炮架下层，周围散落较大的铆接装甲。
+    for (const wheel of [[65, 23], [133, 19]]) {
+      const [dx, r] = wheel;
+      disc(x + dx, ground - r - 3, r, P.dark[0]); disc(x + dx, ground - r - 3, r - 4, P.iron[1]);
+      for (let j = 0; j < 6; j++) {
+        const a = j * Math.PI / 3 + 0.3;
+        line(x + dx, ground - r - 3, x + dx + Math.cos(a) * (r - 6), ground - r - 3 + Math.sin(a) * (r - 6), 3, P.dark[0]);
+      }
+      disc(x + dx, ground - r - 3, 5, P.iron[3]);
+    }
+    line(x - 5, ground - 10, x + 65, ground - 26, 7, P.dark[0]);
+    line(x + 1, ground - 12, x + 65, ground - 26, 3, P.iron[2]);
+    for (let i = 0; i < 12; i++) {
+      const dx = [-149, -113, -72, -20, 17, 48, 89, 124, 153, -91, 36, 100][i];
+      const drop = Math.max(0, 1 - t / (0.32 + i * 0.025));
+      const tier = i < 9 ? 7 : 38;
+      g.save(); g.translate(Math.round(x + dx), Math.round(ground - tier - drop * (15 + i * 3)));
+      g.rotate([-0.19, 0.24, -0.3, 0.12, -0.46, 0.32, 0.64][i % 7] + drop * (i % 2 ? 0.8 : -0.8));
+      const w = 34 + i % 3 * 15, h = 15 + i % 2 * 14;
       box(-w / 2, -h, w, h, i % 3 ? IRON : RUST);
-      line(-w / 2 + 4, -h + 4, w / 2 - 5, -4, 2, P.dark[0]);
+      line(-w / 2 + 4, -h + 4, w / 2 - 5, -4, 3, P.dark[0]);
       rivet(-w / 2 + 3, -h + 2, P.iron[3]);
+      rivet(w / 2 - 7, -7, P.iron[3]);
       g.restore();
     }
-    // 煤烟和暗红余烬随演出消退。位置固定，暂停或倒放截图不会改变碎片分布。
-    if (t < 4.3) {
-      g.globalAlpha = sat((4.3 - t) / 4.3) * 0.4;
-      for (let i = 0; i < 5; i++) {
-        const age = (t + i * 0.31) % 2.2;
-        disc(x - 68 + i * 33 + Math.sin(age + i) * 7, ground - 17 - age * 21, 8 + age * 6, P.steam[0]);
+    // 裂缝中余火逐渐衰弱，烟只遮后排，举旗时人物和白旗保持清楚。
+    if (t < 11.2) {
+      g.globalAlpha = sat((11.2 - t) / 9) * 0.47;
+      for (const [dx, dy] of [[-105, -37], [22, -48], [105, -28]]) {
+        const flicker = 9 + Math.round(Math.sin(t * 13 + dx) * 3);
+        R(x + dx, ground + dy - flicker, 6, flicker + 6, P.fire[1]);
+        R(x + dx + 1, ground + dy - flicker + 4, 3, flicker + 1, P.fire[2]);
+        R(x + dx + 2, ground + dy - 3, 2, 7, P.fire[3]);
+      }
+      g.globalAlpha = sat((8.3 - t) / 8.3) * 0.32;
+      for (let i = 0; i < 6; i++) {
+        const age = (t + i * 0.31) % 2.9;
+        disc(x - 130 + i * 48 + Math.sin(age + i) * 9, ground - 45 - age * 22, 9 + age * 7, P.steam[0]);
       }
       g.globalAlpha = 1;
-      R(x - 52, ground - 12, 4, 2, P.fire[0]); R(x + 55, ground - 8, 3, 2, P.fire[1]);
     }
 
-    if (t >= 0.65 && t <= 9.8) {
-      const climb = smooth((t - 0.65) / 1.75), walk = sat((t - 4.15) / 5.2);
-      // 前后摇摆和短暂回落形成攀爬的用力感，走路保持低头、缓慢而沉重。
-      const effort = Math.sin(sat((t - 0.65) / 1.75) * Math.PI * 4) * (1 - climb);
-      const stride = walk > 0 && walk < 1 ? Math.sin((t - 4.15) * 8.5) : 0;
-      const px = x + 8 + (endX - x - 8) * walk;
-      const py = ground - 6 - 17 * climb + effort * 3 + Math.abs(stride) * 2;
-      const rise = smooth((t - 2.4) / 1.25), droop = smooth((t - 3.65) / 0.5);
+    const push = smooth((t - 1.1) / 1.8);
+    if (t >= 0.65 && t <= 11.2) {
+      const climb = smooth((t - 0.65) / 2.3), walk = sat((t - 5.45) / 5.35);
+      // 前半段身体藏在松动钢板后，先顶开盖板再向前钻出；2.95秒脱离瓦砾，3.55秒才站稳。
+      const effort = Math.sin(sat((t - 0.65) / 2.3) * Math.PI * 6) * (1 - climb);
+      const stride = walk > 0 && walk < 1 ? Math.sin((t - 5.45) * 9) : 0;
+      const startX = x - 42, px = x - 4 - 38 * climb + (endX - startX) * walk;
+      const py = ground - 33 + 19 * climb + effort * 2 + Math.abs(stride) * 1.3;
+      const rise = smooth((t - 3.55) / 1.3), droop = smooth((t - 4.85) / 0.6);
+
+      // 人物、手和旗同组等比缩至原演出的62%，不改变主角原有煤球比例。
+      g.save(); g.translate(Math.round(px), Math.round(py)); g.scale(0.62, 0.62);
 
       // 白旗从地面拾起，举到最高点后略微垂下。旗布用窄像素条表现波纹，不依赖额外贴图。
-      if (t >= 2.4) {
-        g.save(); g.translate(Math.round(px + 20), Math.round(py + 6));
+      if (t >= 3.55) {
+        g.save(); g.translate(20, 6);
         g.rotate((1 - rise) * 1.36 - rise * 0.08 + droop * 0.11 + stride * 0.025);
         line(0, 6, 0, -80, 4, P.dark[0]); line(0, 5, 0, -80, 2, P.leather[2]);
         for (let i = 0; i < 15; i++) {
@@ -3935,21 +4034,40 @@ SA.SPR = (() => {
       const pose = climb < 0.88 ? 'point' : 'idle', expr = climb < 0.7 ? 'shock' : 'sad';
       const key = pose + expr;
       if (!survivorFrames[key]) survivorFrames[key] = SA.Coal.draw(SA.Coal.CAST.find(ch => ch.id === 'me'), { size: 'scene', pose, expr, look: -1 });
-      g.save(); g.translate(Math.round(px), Math.round(py));
+      g.save();
       g.rotate((1 - climb) * 0.4 + droop * -0.17 + stride * 0.025);
       g.scale(1.75 * (1 + (1 - climb) * 0.17), 1.75 * (0.56 + climb * 0.44));
       g.drawImage(survivorFrames[key], -28, -34);
       g.restore();
       // 抓旗的手盖住杆身，攀爬时另一只手撑住废铁。
-      if (t >= 2.4) { disc(px + 20, py + 6, 5, P.dark[0]); disc(px + 19, py + 5, 3.2, P.iron[1]); }
-      else { disc(px - 22, ground - 10 - climb * 9, 5, P.dark[0]); R(px - 25, ground - 13 - climb * 9, 5, 2, P.iron[2]); }
+      if (t >= 3.55) { disc(20, 6, 5, P.dark[0]); disc(19, 5, 3.2, P.iron[1]); }
+      else { disc(-22 + effort * 3, 10, 5, P.dark[0]); R(-25 + effort * 3, 7, 5, 2, P.iron[2]); }
+      g.restore();
+    }
+    // 盖板画在煤球前面，推开时向右翻倒，不能把角色直接叠在废墟表面当作爬出。
+    g.save(); g.translate(Math.round(x - 9 + push * 52), Math.round(ground - 15 + push * 10));
+    g.rotate(-0.13 + push * 0.65 + (t > 0.65 && t < 2.9 ? Math.sin(t * 14) * 0.018 : 0));
+    box(-32, -34, 64, 36, IRON); R(-27, -29, 52, 3, P.iron[3]);
+    line(-27, -26, 24, -5, 3, P.dark[0]); rivet(-27, -29); rivet(23, -9);
+    // 小手沿板沿滑到左上角，身体探出时松手，避免翻倒的盖板把手带离主角。
+    if (t > 0.78 && t < 1.97) {
+      const gripX = -8 - push * 44, gripY = -33;
+      disc(gripX, gripY, 3.4, P.dark[0]); R(gripX - 2, gripY - 2, 4, 2, P.iron[1]);
+      R(gripX - 2, gripY, 1, 3, P.iron[2]); R(gripX + 1, gripY, 1, 3, P.iron[2]);
+    }
+    g.restore();
+    // 前排碎铁止于人物脚下，举旗后完整露出身体，离场路线保持清晰。
+    for (let i = 0; i < 11; i++) {
+      const dx = -165 + i * 32;
+      if (dx > -62 && dx < -18) continue;
+      box(x + dx, ground - 5 + i % 2 * 3, 13 + i % 3 * 4, 6, i % 3 ? DARK : RUST);
     }
     g.restore();
     ctx = old;
   }
 
   return {
-    PADX, drawModule, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound,
+    PADX, drawModule, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound, giantLoader,
     setMatPass: (fn) => { matPass = fn || null; cache.clear(); },
     useCtx: (c) => { ctx = c; }, R: (...a) => R(...a), disc: (...a) => disc(...a), line: (...a) => line(...a),
   };

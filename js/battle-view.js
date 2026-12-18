@@ -39,13 +39,17 @@ SA.BattleView.create = function createBattleView(api) {
   };
   // 一门一个进度，切组后保留正在装填的机械位置。没有分配到驾驶员时，进度和滑块一起停住。
   function motionOf(s) {
-    if (B.trial?.originalView || !effectsOn()) return null;
+    // 装弹是序战的必要动作。关闭震屏和烟火时照常呈现吊架与弹体，其他武器仍遵守原有特效开关。
+    const fx = !B.trial?.originalView && effectsOn();
+    if (!fx && !(B.opening && s === B.e)) return null;
     const motion = {};
     for (const w of s.weapons) {
-      if (B.opening?.pinned && s === B.e && w.cell.id === 'cannon_giant') {
-        // 只有序幕里抵墙的这门炮有装填动作。二十四档行程对应卷扬、落弹和闭锁。
-        motion[w.key] = { load: Math.round(24 * clamp((B.t - B.opening.pinned) / B.opening.loadTime, 0, 1)) };
+      if (B.opening && s === B.e && w.cell.id === 'cannon_giant') {
+        // 巨炮的齿轮在抬弹与压紧时分别转动。弹体在整车层绘制，超出四格的吊架不会被模块裁掉。
+        const t = B.opening.pinned ? Math.min(4.8, B.t - B.opening.pinned) : 0;
+        motion[w.key] = { load: Math.floor(t * 9 + Math.max(0, t - 3.1) * 12) & 3 };
       }
+      if (!fx) continue;
       const profile = STROKE[w.cell.id];
       if (!profile) continue;
       const back = s.anim.recoilOf(w.key);
@@ -319,6 +323,8 @@ SA.BattleView.create = function createBattleView(api) {
       if (!to.broken) feel.flashes.push({ ...to, until: B.t + feel.tail + 0.13 });
     }
     for (const p of feel.wrecks) {
+      // 序战落地后由成堆的残骸接住镜头。飞脱的完整模块要在小手探出时淡去，避免挡住拨板动作。
+      if (B.opening?.impact && p.p) p.life = Math.min(p.life, 1.1 - (B.t - B.opening.impact));
       if (!B.watching) p.life -= dt;
       if (p.down) {
         // 余速很小时由窄边落回平面。按当前转角的包围盒贴地，避免末帧悬空或钻地。
@@ -1001,7 +1007,7 @@ SA.BattleView.create = function createBattleView(api) {
     const heavy = sh.weaponCell.id === 'cannon_heavy', big = sh.big;
     const distance = Math.hypot(sh.x - sh.originX, sh.y - sh.originY);
     const siege = B.opening && sh.weaponCell.id === 'cannon_giant';
-    const size = siege ? 2.25 : heavy ? 1.25 : big ? 0.84 : 0.45;
+    const size = siege ? 1 : heavy ? 1.25 : big ? 0.84 : 0.45;
     const span = Math.min(distance / size, 34 + 54 * Math.exp(-distance / 380));
     g.save(); g.translate(Math.round(sh.x), Math.round(sh.y)); g.rotate(Math.atan2(sh.vy, sh.vx));
     g.scale(size, size);
@@ -1012,8 +1018,8 @@ SA.BattleView.create = function createBattleView(api) {
     if (siege) {
       // 特写直接用龙门吊上的黄铜弹体，紫铜弹带与弹底朝向和飞行速度一致。
       g.globalAlpha = 1;
-      g.rotate(-Math.PI / 2);
-      SA.SPR.giantRound(g, 0, -9);
+      g.rotate(Math.PI / 2);
+      SA.SPR.giantRound(g);
       g.restore();
       return;
     }
@@ -1281,6 +1287,13 @@ SA.BattleView.create = function createBattleView(api) {
     for (const sh of B.shots) {
       if (sh.weapon && sh.weapon.proj === 'steam') continue;   // 蒸汽喷射器不画「子弹」，由 steamJets 画成一道连续的蒸汽锥
       if (isHarpoon(sh)) continue;                             // 鱼叉弹由 harpoons 画成抓钩 + 铁链
+      if (!steel && B.opening && sh.weaponCell.id === 'cannon_giant') {
+        // 低特效下保留同一颗巨弹，仅省略曳光和热浪。
+        g.save(); g.translate(Math.round(sh.x), Math.round(sh.y));
+        g.rotate(Math.atan2(sh.vy, sh.vx) + Math.PI / 2);
+        SA.SPR.giantRound(g); g.restore();
+        continue;
+      }
       if (steel) {
         if (!report || sh.from !== B.p || sh.weaponCell.id !== 'cannon_heavy' || t - report.at >= report.hold) drawRound(sh);
         continue;
@@ -1980,6 +1993,11 @@ SA.BattleView.create = function createBattleView(api) {
     g.translate(w, 0);
     g.rotate(clamp(w * 0.012, -0.06, 0.06));        // 往后坐时车头微微抬起
     blit(isP(s) ? 'p' : 'e', cvs, -lp, -py, n);
+    if (B.opening && s === B.e && !B.opening.fired) {
+      const gun = s.weapons.find(w => w.cell.id === 'cannon_giant');
+      const age = B.opening.pinned ? B.t - B.opening.pinned : 0;
+      SA.SPR.giantLoader(g, PADX + gun.c * C - lp, gun.r * C - py, barrel(s, gun), age);
+    }
     if (s.dead && !(s === B.e && feel.breach) && !(B.watching && B.surrender === 'accepted' && s === B.e)) blit('dead', tint(cvs), -lp, -py, n);
     for (const hit of feel?.flashes || []) {
       if (hit.p !== isP(s) || !alive(s.v[hit.layer][hit.r][hit.c])) continue;
@@ -2804,6 +2822,18 @@ SA.BattleView.create = function createBattleView(api) {
     wreckStep(dt);
     if (RV) RV.tick(stepTime);
     if (BA && !B.intro?.reel) BA.tick(stepTime);
+    // 弹体入膛后，两次夯实驱动炮座，第二次闭锁从两侧泄压。只按物理时钟跨点发一次。
+    if (B.opening?.pinned && !B.opening.fired && effectsOn()) {
+      const age = B.t - B.opening.pinned;
+      for (const at of [3.58, 4.4]) if (age >= at && age - stepTime < at) {
+        const w = B.e.weapons.find(w => w.cell.id === 'cannon_giant');
+        const [x, y] = modCenter(B.e, w.layer, w.r, w.c);
+        B.shake = at < 4 ? 3 : 5;
+        for (const dir of [-1, 1]) for (let i = 0; i < (at < 4 ? 5 : 13); i++) {
+          vpart('steam', x + 31 * dir, y + 16, dir * vr(42, 130), vr(-63, -18), vr(0.17, 0.44));
+        }
+      }
+    }
     for (const p of B.parts) {
       p.life -= dt;
       p.x += p.vx * dt; p.y += p.vy * dt;
@@ -3122,7 +3152,7 @@ SA.BattleView.create = function createBattleView(api) {
     const k = b[0] > a[0] ? easeIO((t - a[0]) / (b[0] - a[0])) : 1;
     return a.slice(1).map((v, j) => v + (b[j + 1] - v) * k);
   }
-  // 台词只从剧情编辑器读取。空槽仍播放完整拟音，保留扩声器和声波的无字提示。
+  // 台词只从剧情编辑器读取。空槽仍播放完整拟音，并以逐音节亮起的图形占位。
   function prologueLines(channel) {
     try { return SA.StoryData.get('prologue.' + channel).map(line => line.text); }
     catch { return []; }
@@ -3135,6 +3165,7 @@ SA.BattleView.create = function createBattleView(api) {
       BA?.cue(name);
     }
     driveIn(I, dt);
+    BA?.entryTick?.(dt, I.spd);
     if (!feel.reduced) camAt(...keyCam(camera, t));
     const light = easeIO((t - 0.38) / 2.55), color = easeIO((t - 1.3) / 2.95);
     cv.style.filter = color < 1 ? `brightness(${light}) saturate(${color})` : '';
@@ -3159,8 +3190,8 @@ SA.BattleView.create = function createBattleView(api) {
       if (B.ending <= 1.2 && !feel.faded) { feel.faded = true; BA?.cue('exit'); }
       if (feel.reduced) camAt(x - 76, 1.62, GROUND + 74);
       else camAt(...keyCam([[0, x + 14, 1.93, 707], [0.7, x + 28, 1.76, 723],
-        [2.65, x - 6, 3.1, 704], [4.15, x - 17, 3.24, 706],
-        [8.6, x - 162, 2.85, 705]], age));
+        [2.85, x - 6, 3.02, 704], [5.45, x - 17, 3.16, 706],
+        [10, x - 162, 2.85, 705]], age));
       return;
     }
     if (feel.reduced) return;
@@ -3169,7 +3200,8 @@ SA.BattleView.create = function createBattleView(api) {
       const { x0, x1, y0 } = modBox(B.e, gun.r, gun.c, gun.cell.id);
       const cx = (x0 + x1) / 2, k = easeIO(t / run.loadTime);
       const tremor = effectsOn() ? k * (1.4 * Math.sin(41 * t) + Math.sin(63 * t)) : 0;
-      const [u, z, bottom] = keyCam([[0, ...feel.pinCam], [1.4, x + 238, 1.85, 712],
+      const [u, z, bottom] = keyCam([[0, ...feel.pinCam], [0.92, x + 238, 1.67, 693],
+        [2.08, cx, 2.21, y0 + 192], [3.35, cx, 2.62, y0 + 161],
         [run.loadTime, cx, 2.22, y0 + 224]], t);
       camAt(u + tremor, z, bottom + 0.68 * tremor);
       return;
@@ -3361,8 +3393,10 @@ SA.BattleView.create = function createBattleView(api) {
       if (tag) brassTag(tag, sx + sp.cv.width * k + 8 * k, sy + 8 * k, 5 * k);
     }
   }
-  // 画面下方的短字幕跟随两句拟音分别抬起、落下。没有正文时只演奏扩声器的活动声纹。
-  function openingCaption(line, age, remain, broadcast) {
+  // 两句广播的起音不同。字幕留空时用九个像素字格指示停顿、重音和句尾时长，不写入剧情正文。
+  const hostBeats = [[0.07, 0.18, 0.4, 0.48, 0.65, 0.96, 1.07, 1.18, 1.42],
+    [0.01, 0.26, 0.37, 0.5, 0.96, 1.07, 1.18, 1.4, 1.58]];
+  function openingCaption(line, age, remain, broadcast, phrase = 0) {
     if (!broadcast && !line) return;
     const fade = easeIO(age / 0.18) * easeIO(remain / 0.24);
     const size = Math.round(Math.min(39, 25 * legible()));
@@ -3370,7 +3404,8 @@ SA.BattleView.create = function createBattleView(api) {
     dg.setTransform(DPX, 0, 0, DPX, 0, 0);
     dg.globalAlpha = fade;
     dg.font = `bold ${size}px "Microsoft YaHei", sans-serif`;
-    const width = line ? Math.min(970, dg.measureText(line).width) : 144;
+    const pitch = Math.round(size * 1.14);
+    const width = line ? Math.min(970, dg.measureText(line).width) : pitch * 10;
     const center = W / 2 + (broadcast ? 34 : 0), y = 645 + Math.round((1 - fade) * 10);
     dg.translate(center - width / 2, y);
     dg.fillStyle = 'rgba(9,13,20,.88)';
@@ -3391,11 +3426,24 @@ SA.BattleView.create = function createBattleView(api) {
       dg.fillStyle = '#fff4cf'; dg.textAlign = 'left'; dg.textBaseline = 'middle';
       dg.fillText(line, 0, 0, width);
     } else {
-      for (let i = 0; i < 24; i++) {
-        const h = 2 + Math.round(14 * Math.abs(Math.sin(i * 1.3 + age * 13) * Math.cos(age * 8 - i / 8)));
-        dg.fillStyle = i % 3 ? P.brass[3] : P.brass[2];
-        dg.fillRect(6 * i, -h, 4, h * 2);
+      // 图形从暗到亮，当前音节轻轻抬起。分句空隙和第二句的长收音可直观看到。
+      const beats = hostBeats[phrase], side = Math.round(size * 0.78);
+      for (const [i, start] of beats.entries()) {
+        const active = age >= start && age < (beats[i + 1] ?? (phrase ? 2.28 : 1.84));
+        const x = Math.round(pitch * (i + (i >= (phrase ? 4 : 5) ? 0.42 : 0)));
+        const y = Math.round(-side / 2 - (active ? 4 : 0));
+        dg.fillStyle = active ? '#fff7c2' : age >= start ? P.brass[3] : '#555761';
+        dg.fillRect(x, y, side, side);
+        dg.fillStyle = '#171923'; dg.fillRect(x + 3, y + 3, side - 6, side - 6);
+        if (age >= start) {
+          dg.fillStyle = active ? '#fff7c2' : P.brass[2];
+          dg.fillRect(x + 5, y + 5, side - 10, side - 10);
+        }
       }
+      const end = width - Math.round(pitch * 0.32);
+      dg.fillStyle = age < beats[8] ? '#555761' : P.brass[3];
+      if (phrase) dg.fillRect(end, -14, 5, 17);
+      dg.fillRect(end, 7, 5, 5);
     }
     dg.restore();
   }
@@ -3447,7 +3495,7 @@ SA.BattleView.create = function createBattleView(api) {
       letterbox(easeIO((I.reel.end - I.t) / 0.65));
       const voice = I.t - I.reel.cues[2][0], second = voice >= 2.2;
       if (voice >= 0 && voice <= 4.6) openingCaption(I.hostLines[second ? 1 : 0],
-        second ? voice - 2.2 : voice, (second ? 4.6 : 2.2) - voice, true);
+        second ? voice - 2.2 : voice, (second ? 4.6 : 2.2) - voice, true, second ? 1 : 0);
       return;
     }
     const Z = B.cam.z * DPX;
