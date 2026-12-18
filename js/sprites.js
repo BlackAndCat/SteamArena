@@ -1618,7 +1618,26 @@ SA.SPR = (() => {
     g.drawImage(roundSprite, -12, -18, 24, 38);
   }
 
-  // 龙门架从车体内伸出，钳住弹体越过炮口。整车层允许吊臂探出四格炮座，随履带、仰角和镜头移动。
+  // 分装药筒用平顶圆筒和暗红布套区分黄铜尖弹，底部宽箍随药筒一同入膛。
+  function giantCharge() {
+    // 每列沿圆弧错开筒箍，平顶露出椭圆截面。红色包布上的小火焰让药筒在远景也有辨识度。
+    for (let i = -11; i <= 10; i++) {
+      const edge = Math.abs(i + 0.5), arc = Math.round(3 * Math.sqrt(1 - (edge / 11) ** 2));
+      const shade = i < -8 ? '#69372e' : i < -5 ? '#bc6946' : i < 3 ? '#9c4730' : i < 7 ? '#713327' : '#412525';
+      if (edge < 10) R(i, -12, 1, 24 + arc, shade);
+      for (const y of [-13, 10]) {
+        R(i, y + arc - 1, 1, 4, P.iron[0]);
+        R(i, y + arc, 1, 2, edge > 8 ? P.iron[1] : i < -4 ? P.iron[4] : P.iron[2]);
+      }
+      R(i, -13 - arc, 1, arc * 2, P.iron[0]);
+      if (arc > 1) R(i, -12 - arc, 1, arc * 2 - 2, P.iron[3]);
+    }
+    R(-6, -14, 12, 2, P.dark[1]);
+    for (const [i, h] of [4, 7, 5, 8, 11, 9, 7, 5, 3].entries()) R(i - 4, 5 - h, 1, h, P.brass[3]);
+    R(-2, 5, 5, 1, P.brass[2]); R(-1, 1, 3, 4, P.fire[1]);
+  }
+
+  // 同一龙门架依次吊入药筒和弹头。两个钳臂各自返回本侧，弹药不会在回程中重新出现。
   function giantLoader(g, x, y, deg, t) {
     const old = ctx;
     ctx = g;
@@ -1627,53 +1646,64 @@ SA.SPR = (() => {
       const k = Math.max(0, Math.min(1, (t - from) / (to - from)));
       return k * k * (3 - 2 * k);
     };
-    const a = deg * Math.PI / 180, mx = G_P.x + 34 * Math.cos(a), my = G_P.y - 34 * Math.sin(a);
-    const lift = ramp(0.24, 1.4), slide = ramp(1.4, 2.12), seat = ramp(2.12, 3.1);
-    const withdraw = ramp(3.08, 3.92), extension = ramp(0, 1.03) * (1 - withdraw);
-    const beam = Math.round(5 - 67 * extension), pos = Math.round(15 + (mx - 15) * slide * (1 - withdraw));
-    const top = Math.round(5 - 42 * lift + (my + 40) * seat);
-    const release = ramp(2.58, 2.9);
-    const grip = pos + Math.round((my - top - 9) * Math.sin((Math.PI / 2 - a) * slide) * (1 - release));
+    const a = deg * Math.PI / 180, tilt = Math.PI / 2 - a;
+    const mx = G_P.x + 34 * Math.cos(a), my = G_P.y - 34 * Math.sin(a);
+    const extension = ramp(0, 0.78) * (1 - ramp(3.85, 4.8)), beam = Math.round(5 - 67 * extension);
+    const items = [
+      { charge: true, start: 80, lift: ramp(0.18, 0.78), slide: ramp(0.78, 1.22), seat: ramp(1.22, 1.83),
+        release: ramp(1.64, 1.83), back: ramp(1.83, 2.28) },
+      { charge: false, start: 15, lift: ramp(1.83, 2.52), slide: ramp(2.52, 3.03), seat: ramp(3.03, 3.68),
+        release: ramp(3.47, 3.68), back: ramp(3.68, 4.15) },
+    ];
     if (extension > 0) {
-      // 两节伸缩支柱和黄铜导轨，钳爪张开后退回弹架一侧。
       for (const bx of [2, 89]) {
         R(bx, beam, 6, 8 - beam, P.dark[0]); R(bx + 1, beam, 3, 8 - beam, P.iron[2]);
-        R(bx + 1, beam, 1, 8 - beam, P.iron[4]);
-        R(bx - 1, 2, 8, 5, P.brass[1]);
+        R(bx + 1, beam, 1, 8 - beam, P.iron[4]); R(bx - 1, 2, 8, 5, P.brass[1]);
       }
-      gTrussH(1, 95, beam, 8);
-      R(3, beam + 7, 90, 1, P.brass[2]); R(grip - 8, beam + 3, 16, 7, P.iron[0]);
-      R(grip - 7, beam + 4, 14, 3, P.iron[3]); R(grip - 3, beam + 7, 6, 4, P.brass[2]);
+      gTrussH(1, 95, beam, 8); R(3, beam + 7, 90, 1, P.brass[2]);
     }
-    const hook = Math.round((top + 9) * (1 - release) + (beam + 27) * release);
-    if (extension > 0) {
+    for (const item of items) {
+      const { charge, start, lift, slide, seat, release, back } = item;
+      const half = charge ? 15 : 18, pos = start + (mx - start) * slide;
+      const top = 5 - 42 * lift + (my + 40) * seat;
+      if (seat < 1) {
+        // 两种弹药都以底端先入炮口，裁去已入膛部分。黄铜弹头直接复用飞行弹图。
+        g.save(); g.translate(pos, my); g.rotate(tilt * slide);
+        if (slide === 1) { g.beginPath(); g.rect(-16, -100, 32, 102); g.clip(); }
+        g.translate(0, top + half - my); g.scale(-1, 1);
+        if (charge) giantCharge(); else giantRound(g);
+        g.restore();
+      }
+      if (extension <= 0.12) continue;
+      // 钳口停在弹尖上方，夹臂绕过尖端钳住圆柱段。释放后只收回空钳。
+      const attachedX = pos - (top + 9 - my) * Math.sin(tilt * slide);
+      const attachedY = my + (top + 9 - my) * Math.cos(tilt * slide);
+      const grip = Math.round(attachedX + (start - attachedX) * back);
+      // 第二只钳从梁上放链去接弹，空钳回程时折入横梁，避免凭空生出一整条吊链。
+      const reach = (charge ? 1 : ramp(1.45, 1.83)) * (1 - release);
+      const folded = charge ? ramp(2.16, 2.39) : 1 - ramp(1.29, 1.48) + ramp(4.03, 4.24);
+      const hook = Math.round(attachedY * reach + (beam + 27) * (1 - reach));
+      R(grip - 8, beam + 3, 16, 7, P.iron[0]);
+      R(grip - 7, beam + 4, 14, 3, P.iron[3]); R(grip - 3, beam + 7, 6, 4, P.brass[2]);
+      if (folded === 1) continue;
       for (let py = beam + 10; py < hook - 15; py += 3) {
         R(grip - 1, py, 3, 3, P.iron[0]); R(grip, py, 1, 2, P.iron[4]);
       }
-    }
-    if (seat < 1) {
-      // 转到炮膛轴线，按炮口平面裁掉已经入膛的部分，宽底缘先没入、弹尖最后消失。
-      g.save(); g.translate(pos, my);
-      g.rotate((Math.PI / 2 - a) * slide);
-      if (slide === 1) { g.beginPath(); g.rect(-16, -100, 32, 102); g.clip(); }
-      g.translate(0, top + 18 - my);
-      g.scale(-1, 1);   // 女王号整车镜像，弹体仍与飞行时使用同侧明暗。
-      giantRound(g);
-      g.restore();
-    }
-    if (extension > 0.12) {
-      const jaw = Math.round(10 + 5 * (1 - ramp(0.2, 0.38) + ramp(2.52, 2.73)));
-      R(grip - jaw, hook - 15, jaw * 2 + 1, 4, P.iron[0]); R(grip - jaw, hook - 14, jaw * 2, 1, P.iron[4]);
+      const close = charge ? ramp(0.13, 0.27) : ramp(1.83, 1.97);
+      const jaw = Math.round((10 + 5 * (1 - close + release)) * (1 - folded));
+      const arm = Math.round(16 * (1 - folded));
+      R(grip - jaw, hook - 15, jaw * 2 + 1, 4, P.iron[0]);
+      R(grip - jaw, hook - 14, jaw * 2, 1, P.iron[4]);
       for (const side of [-1, 1]) {
-        R(grip + side * jaw - 2, hook - 12, 5, 16, P.dark[0]);
-        R(grip + side * jaw - 1, hook - 12, 3, 14, P.brass[2]);
+        R(grip + side * jaw - 2, hook - 12, 5, arm, P.dark[0]);
+        R(grip + side * jaw - 1, hook - 12, 3, Math.max(0, arm - 2), P.brass[2]);
       }
     }
-    // 弹架在操作台后方。待发时也要看得见台前的工程师，弹底越过帽檐后让车体层接手。
-    if (lift < 0.4) gEngineer(19, 38);
-    // 入膛后再压两次锁销。两侧锁块合拢、产生短促回弹，最后保持闭锁等点火。
-    if (t > 3.1) {
-      const press = ramp(3.12, 3.58) - 0.38 * ramp(3.58, 3.8) + 0.38 * ramp(3.95, 4.4);
+    // 黄铜弹头的弹架位于工程师身后，起吊离开帽檐后不再重画前景人物。
+    if (items[1].lift < 0.4) gEngineer(19, 38);
+    if (t > 3.68) {
+      // 两次夯实分别在4.05秒和4.52秒到底，最后保留闭锁和停顿。
+      const press = ramp(3.68, 4.05) - 0.38 * ramp(4.05, 4.23) + 0.38 * ramp(4.23, 4.52);
       const stroke = Math.round(17 * press);
       for (const side of [-1, 1]) {
         const bx = 48 + side * (31 - stroke);
@@ -1682,7 +1712,7 @@ SA.SPR = (() => {
         R(bx - 5, 58, 10, 12, P.dark[0]); R(bx - 4, 59, 8, 10, P.brass[1]);
         R(bx - 3, 60, 6, 2, P.brass[3]); R(bx - 2, 64, 4, 3, P.iron[0]);
       }
-      if (t > 4.35) R(45, 64, 6, 2, P.fire[3]);
+      if (t > 4.52) R(45, 64, 6, 2, P.fire[3]);
     }
     g.restore(); ctx = old;
   }
@@ -1694,13 +1724,13 @@ SA.SPR = (() => {
     gIbeamV(x + 1, y + 6, y + 80); gIbeamV(x + 90, y + 6, y + 80);
     gTrussH(x + 1, x + 95, y + 2, 7);
     for (const [x0, dir] of [[6, 1], [90, -1]]) for (let t = 0; t < 10; t++) R(x + x0 + (dir > 0 ? t : -t - 1), y + 9 + t, 1, 10 - t, t < 2 ? P.dark[0] : P.dark[2]);   // 立柱和梁的角撑板
-    // 吊车 + 悬吊炮弹（挪到脚手架上方，操作员旁边）
-    R(x + 33, y + 9, 12, 4, P.dark[0]); R(x + 34, y + 9, 10, 1, P.dark[3]); disc(x + 35.5, y + 9, 1.5, P.dark[2]); disc(x + 42.5, y + 9, 1.5, P.dark[2]);
-    for (let yy = 13; yy < 16; yy++) px1(x + 39, y + yy, yy % 2 ? P.iron[4] : P.iron[1]);
-    R(x + 38, y + 16, 3, 2, P.iron[0]);
-    if (o.load == null) gShell(x + 39, y + 18);
-    // 燃煤仓（挂在右立柱上）
-    gCoalBunker(x + 70, y + 12);
+    // 普通巨炮保留原有挂弹与煤仓。序战两种弹药由整车层吊装，底图只留空弹架。
+    if (o.load == null) {
+      R(x + 33, y + 9, 12, 4, P.dark[0]); R(x + 34, y + 9, 10, 1, P.dark[3]); disc(x + 35.5, y + 9, 1.5, P.dark[2]); disc(x + 42.5, y + 9, 1.5, P.dark[2]);
+      for (let yy = 13; yy < 16; yy++) px1(x + 39, y + yy, yy % 2 ? P.iron[4] : P.iron[1]);
+      R(x + 38, y + 16, 3, 2, P.iron[0]); gShell(x + 39, y + 18);
+      gCoalBunker(x + 70, y + 12);
+    }
     // 大中齿轮：巨型在炮耳架右后、大在它左上、中在右边咬着巨型（脚手架后面试过一只，透过立杆和爬梯显得碎，去掉）
     const gear = o.load || 0;
     PART.gear(x + 76, y + 60, 'XXL', gear); PART.gear(x + 60, y + 44, 'L', (1 - gear) & 3); PART.gear(x + 90, y + 50, 'M', (-gear) & 3);

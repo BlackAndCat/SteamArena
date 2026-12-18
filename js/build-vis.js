@@ -117,3 +117,4 @@ SA.BUILD_VIS += '+campaign-audio'; // 开发版主线按场地播放配乐、观
 SA.BUILD_VIS += '+pasture-entry-v1'; // 驶入竞技场、巨炮顶击、组装轮廓与乡野观众。
 SA.BUILD_VIS += '+queen-cinema-v2'; // 序战分镜、广播、巨炮慢镜和举旗退场。
 SA.BUILD_VIS += '+queen-cinema-v3'; // 履带启动、拟声占位、吊弹闭锁与拨开废墟。
+SA.BUILD_VIS += '+queen-cinema-v4'; // 巨炮先吊装药筒、再送弹头，爆响后保留耳鸣下的场馆余声。

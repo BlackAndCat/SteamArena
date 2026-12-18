@@ -16,7 +16,7 @@ for (const name of ['audio.js', 'battle-audio.js'])
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', name), 'utf8'), context, { filename: name });
 // 用最小音频宿主检查真实合成控制器。静音必须取消尚未开口的广播和未来耳鸣，不能等物理帧清理。
 {
-  const sources = [], gains = [];
+  const sources = [], gains = [], filters = [];
   const parameter = () => ({ value: 1, events: [],
     // 保留上一渲染量子的 value，复现浏览器同帧连续设置零点和淡入时的旧值读取。
     setValueAtTime(value, at) { this.events.push([value, at]); },
@@ -28,7 +28,10 @@ for (const name of ['audio.js', 'battle-audio.js'])
   context.AudioContext = class {
     constructor() { this.currentTime = 0; this.state = 'running'; this.sampleRate = 24000; this.destination = node(); }
     createGain() { const gain = { ...node(), gain: parameter() }; gains.push(gain); return gain; }
-    createBiquadFilter() { return { ...node(), frequency: parameter(), Q: parameter(), gain: parameter() }; }
+    createBiquadFilter() {
+      const filter = { ...node(), frequency: parameter(), Q: parameter(), gain: parameter() };
+      filters.push(filter); return filter;
+    }
     createDynamicsCompressor() { return Object.assign(node(), Object.fromEntries(['threshold', 'knee', 'ratio', 'attack', 'release'].map(key => [key, parameter()]))); }
     createOscillator() {
       const source = { ...node(), frequency: parameter(), start(at) { this.begin = at; }, stop(at) { this.end = at; } };
@@ -41,20 +44,29 @@ for (const name of ['audio.js', 'battle-audio.js'])
   sequence.effects(0, 0); sequence.effects(1, 3.2, 0.45);
   assert(gains.some(gain => gain.gain.events.some(([value, at]) => value === 0 && at === 0.45)), '黑场等待期间必须保持零音量，不能读回旧值一');
   sequence.host(); sequence.load(); sequence.ring();
+  // 开火起音放行，随后低通逐渐重开。不能再用几乎静音的增益来代替听觉受震。
+  const ear = filters.find(f => f.frequency.events.some(([value, at]) => value === 460 && at === 0.31));
+  assert(ear && ear.type === 'lowpass');
+  assert(ear.frequency.events.some(([value, at]) => value === 3000 && at > 6));
   assert(sources.length >= 30);
   assert(sources.some(source => source.begin > 3.5), '第二句广播应在第一句后排入音频时钟');
   const beforeQuiet = sources.length;
   sequence.load(4.85);
   assert.equal(sources.length, beforeQuiet, '恢复到最后停顿时不能从头重启装填轰鸣');
   SA.Audio.settings({ mute: true });
+  assert.equal(ear.frequency.events.at(-1)[0], 12000, '静音应移除低通，别把闷声留给下一场');
   assert(sources.every(source => source.end <= 0.1), '静音应取消所有已响和未来声部');
   const count = sources.length;
   sequence.host(); sequence.load(); sequence.ring();
   assert.equal(sources.length, count, '静音期间不能重建合成声');
   SA.Audio.settings({ mute: false }); sequence.ring();
   assert.equal(sources.length, count + 2);
+  SA.Audio.ctx().currentTime = 5;
+  sequence.stop(); sequence.ring(true);
+  assert.equal(sources.length, count + 3, '暂停五秒后只接回尚未散去的主耳鸣');
+  assert(ear.frequency.events.at(-1)[1] < 7, '恢复不会把听觉曲线从炮口重新播放');
   sequence.dispose();
-  assert(sources.every(source => source.end <= 0.1), '离场应取消耳鸣，不把它留给下一场');
+  assert(sources.every(source => source.end <= 5.1), '离场应取消耳鸣，不把它留给下一场');
   assert(gains.some(gain => gain.gain.events.at(-1)?.[0] === 1), '离场应恢复场景总线');
 }
 const loaded = new Set(), heard = [], heardOptions = [], loops = new Map(), music = [];
@@ -185,11 +197,18 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   audio.cue('load');
   assert(calls.some(call => call[0] === 'load'));
   assert(heard.includes('trial.feed') && heard.includes('trial.lock'));
-  for (const [name, delay] of [['trial.feed', 1.4], ['trial.seat', 2.12], ['trial.press', 3.1], ['trial.lock', 4.12], ['steam.hiss', 4.4]]) {
+  for (const [name, delay] of [['mechanism.feed', 0.78], ['mechanism.lock', 1.53], ['chain', 1.83],
+    ['trial.feed', 2.52], ['trial.seat', 3.03], ['trial.press', 3.68], ['trial.lock', 4.21], ['steam.hiss', 4.52]]) {
     const shot = heardOptions.findLast(shot => shot.name === name);
     assert.equal(shot.options.delay, delay); assert.equal(shot.options.stopIn, 4.8);
   }
+  assert(heardOptions.findLast(s => s.name === 'mechanism.feed').options.x < 0.5);
+  assert(heardOptions.findLast(s => s.name === 'trial.feed').options.x > 0.5);
   audio.cue('blast'); assert(calls.some(call => call[0] === 'ring'));
+  const fieldLevel = calls.findLast(call => call[0] === 'effects')[1];
+  assert(fieldLevel > 0.2 && fieldLevel < 0.6, '耳鸣时仍应听见压低的现场和炮声尾音');
+  assert(heardOptions.some(s => s.name === 'cannon.fire' && s.options.space && s.options.delay > 0.1));
+  assert(heardOptions.some(s => s.name === 'trial.crowd.qual.wave' && s.options.lp && s.options.delay > 0.4));
   audio.cue('impact'); assert(calls.some(call => call[0] === 'stopGroup' && call[1] === 'ring'));
   audio.cue('exit'); assert.deepEqual(music.at(-1).level, [0, 1.2, 0]);
   assert.equal(state(b), before, '分镜声音不能推进教学、装填或战斗时钟');
@@ -199,7 +218,8 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   const rings = calls.filter(call => call[0] === 'ring').length;
   audio.tick(1 / 60);
   assert.equal(calls.filter(call => call[0] === 'ring').length, rings + 1);
-  assert(!heard.includes('trial.blast'));
+  assert.equal(calls.findLast(call => call[0] === 'ring')[1], true);
+  assert(!heard.includes('trial.blast') && !heard.includes('cannon.fire'));
   b.opening.fired = false; b.opening.pinned = 15;
   audio.stop(); heard.length = 0;
   const loading = calls.filter(call => call[0] === 'load').length;

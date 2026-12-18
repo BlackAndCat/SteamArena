@@ -155,7 +155,7 @@ SA.Audio = (() => {
   const cinematicUsers = new Set();
   let mixUsers = 0;
   const musicVolumes = new Set();
-  let ambientFilter = null, fieldFilter = null, duckUntil = 0, duckDepth = 0;
+  let ambientFilter = null, fieldFilter = null, hearingFilter = null, duckUntil = 0, duckDepth = 0;
   const voices = new Map();
   const buffers = new Map(), loading = new Map(), live = new Map(), lastVar = new Map(), recent = new Map(), loops = new Map();
 
@@ -171,7 +171,11 @@ SA.Audio = (() => {
     out = ctx.createGain(); out.connect(comp); comp.connect(trim); trim.connect(ctx.destination);
     buses = { sfx: ctx.createGain(), ui: ctx.createGain(), cinema: ctx.createGain() };
     // 分镜仅控制战场声音。拟声广播和柔和耳鸣绕过这条渐变，但仍受音效、总音量和静音控制。
-    sceneGate = ctx.createGain(); sceneGate.connect(out);
+    sceneGate = ctx.createGain();
+    // 受震后的听觉变化要同时覆盖看台、引擎、炮声以及场馆反射。平时截止点在奈奎斯特频率，完整通带。
+    hearingFilter = ctx.createBiquadFilter();
+    hearingFilter.type = 'lowpass'; hearingFilter.frequency.value = ctx.sampleRate / 2; hearingFilter.Q.value = 0;
+    sceneGate.connect(hearingFilter).connect(out);
     buses.sfx.connect(sceneGate); buses.ui.connect(out); buses.cinema.connect(out);
     // 持续底噪与轻微的重复声仍受音效音量控制，但能单独留出重击后的空间。界面、装填不进这条总线。
     buses.ambient = ctx.createGain();
@@ -348,6 +352,7 @@ SA.Audio = (() => {
   function cinematic() {
     const c = ensure(), groups = new Map();
     let effectLevel = 1, effectEnvelope = null;
+    let blastAt = null, heardFor = 0;
     const effectAt = now => effectEnvelope ? effectEnvelope.from + (effectLevel - effectEnvelope.from) *
       Math.max(0, Math.min(1, (now - effectEnvelope.at) / effectEnvelope.seconds)) : effectLevel;
     function effects(value, seconds = 0.15, delay = 0) {
@@ -362,6 +367,12 @@ SA.Audio = (() => {
     }
     function stopGroup(name, seconds = 0.025) {
       if (!c) return;
+      if (name === 'ring' && blastAt != null) {
+        // 命中或暂停时解除听觉滤波。暂停恢复按已经听过的秒数续播，不能把慢镜里的物理秒当音频秒。
+        const now = c.currentTime, hz = hearingFilter.frequency;
+        heardFor = now - blastAt; blastAt = null;
+        hz.cancelScheduledValues(now); hz.setValueAtTime(c.sampleRate / 2, now);
+      }
       for (const voice of groups.get(name) || []) {
         const now = c.currentTime;
         voice.gain.gain.cancelScheduledValues(now);
@@ -388,7 +399,7 @@ SA.Audio = (() => {
       filter.type = 'lowpass'; filter.frequency.value = cutoff;
       gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(volume * (rising ? 0.14 : 1), at + Math.min(0.12, duration / 4));
       if (rising) gain.gain.linearRampToValueAtTime(volume, at + duration * 0.85);
-      else gain.gain.setValueAtTime(volume, at + duration * 0.65);
+      else gain.gain.linearRampToValueAtTime(volume * (group === 'ring' ? 0.6 : 1), at + duration * 0.65);
       gain.gain.linearRampToValueAtTime(0, at + duration);
       source.connect(filter).connect(gain).connect(buses.cinema); source.start(at);
       register(group, [source], [source, filter, gain], gain, at + duration + 0.02);
@@ -453,9 +464,9 @@ SA.Audio = (() => {
       // 五秒装填在 4.8 秒前结束所有低频尾声。暂停恢复只合成剩余阶段，不能把完整起吊从头再播。
       for (const [at, duration, from, to, volume, type, cutoff, rising] of [
         [0, 4.77, 34, 48, 0.09, 'sine', 180, true], [0.05, 4.7, 67, 92, 0.08, 'triangle', 510, true],
-        [0.12, 4.6, 109, 148, 0.09, 'triangle', 780, true], [1.4, 3.3, 183, 126, 0.07, 'triangle', 800, true],
-        [2.12, 2.56, 327, 221, 0.035, 'sawtooth', 940, true], [3.1, 1.58, 96, 66, 0.13, 'triangle', 620, true],
-        [3.35, 1.32, 223, 155, 0.055, 'sawtooth', 850, true],
+        [0.12, 4.6, 109, 148, 0.09, 'triangle', 780, true], [1.83, 2.87, 183, 126, 0.07, 'triangle', 800, true],
+        [2.52, 2.16, 327, 221, 0.035, 'sawtooth', 940, true], [3.68, 1, 96, 66, 0.13, 'triangle', 620, true],
+        [3.76, 0.91, 223, 155, 0.055, 'sawtooth', 850, true],
       ]) {
         const consumed = Math.max(0, elapsed - at), remaining = duration - consumed;
         if (remaining <= 0) continue;
@@ -463,11 +474,36 @@ SA.Audio = (() => {
         tone('load', Math.max(0, at - elapsed), remaining, frequency, to, volume, type, cutoff, rising);
       }
     }
-    function ring() {
+    function ring(resume = false) {
       stopGroup('ring');
-      // 耳鸣以很低的电平持续，音高缓缓下移。主要压迫来自场景突然抽空，不靠刺耳峰值。
-      tone('ring', 0.15, 12, 2280, 1720, 0.014, 'sine', 4000);
-      tone('ring', 0.2, 11.8, 1830, 1510, 0.006, 'sine', 4000);
+      if (!c || c.state !== 'running' || set.mute) return;
+      const now = c.currentTime, age = resume ? heardFor : 0, hz = hearingFilter.frequency;
+      blastAt = now - age;
+      // 放过炮口的脆响，再把外界压成隔着耳膜的闷声。弹丸下落时先听清人群中频，命中才放回全频。
+      hz.cancelScheduledValues(now);
+      hz.setValueAtTime(resume ? 460 : c.sampleRate / 2, now);
+      if (!resume) hz.setValueAtTime(c.sampleRate / 2, now + 0.105);
+      for (const [at, cutoff] of [[0.31, 460], [2.6, 690], [5.1, 1280], [6.55, 3000]]) {
+        if (at > age) hz.exponentialRampToValueAtTime(cutoff, blastAt + at);
+        else hz.setValueAtTime(cutoff, now);
+      }
+      // 近场主炮保留原速起爆。单独拉长已有的滚雷录音，和看台反射一起通过同一层听觉滤波。
+      const rumble = buffers.get('boom.big#0'), rate = 0.51;
+      if (rumble && age * rate < rumble.duration) {
+        const source = c.createBufferSource(), gain = c.createGain(), end = blastAt + rumble.duration / rate;
+        source.buffer = rumble; source.playbackRate.value = rate;
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(0.9 * (1 - age * rate / rumble.duration), Math.min(end, now + 0.08));
+        gain.gain.linearRampToValueAtTime(0, end);
+        source.connect(gain).connect(buses.sfx);
+        source.start(now, age * rate);
+        register('ring', [source], [source, gain], gain, end);
+      }
+      // 邻近音高造成轻微拍动。第二层先散去，主音逐渐让出看台和落弹的空间。
+      for (const [start, duration, from, to, level] of [[0.125, 7.7, 2320, 2120, 0.022], [0.18, 4.2, 2327, 2210, 0.006]]) {
+        const used = Math.max(0, age - start);
+        if (used < duration) tone('ring', Math.max(0, start - age), duration - used, from * (to / from) ** (used / duration), to, level * (1 - used / duration), 'sine', 4200);
+      }
     }
     function stop() { for (const name of [...groups.keys()]) stopGroup(name); effects(1, 0.03); }
     const controller = { effects, host, load, ring, stopGroup, stop, dispose() { stop(); cinematicUsers.delete(controller); } };

@@ -319,6 +319,7 @@ SA.BattleAudio = (() => {
     const cinema = b?.opts?.openingDuel ? SA.Audio?.cinematic?.() : null;
     const cinemaSounds = ['trial.stand.crowd', 'trial.track.low', 'trial.track.knock', 'trial.track.high', 'trial.track.idle', 'trial.track.link',
       'trial.crowd.qual.rise', 'trial.crowd.qual.cheer', 'trial.crowd.qual.wave',
+      'mechanism.feed', 'mechanism.lock', 'chain', 'boom.big', 'cannon.fire',
       'trial.open', 'trial.feed', 'trial.seat', 'trial.lock', 'trial.haul', 'trial.press', 'steam.hiss', 'trial.burst', 'impact.fall'];
     const cinemaReady = b?.opts?.openingDuel && SA.Audio?.load(cinemaSounds);
     music?.resume();
@@ -422,16 +423,23 @@ SA.BattleAudio = (() => {
         level(1, 0.7);
       } else if (name === 'load') {
         cinema?.effects(0.52, 0.4); music?.setLevel?.(0.035, 0.35); cinema?.load();
-        // 五秒装填按起吊、横移、入膛、夯实与闭锁排定。所有长尾在 4.8 秒止住，最后留一拍寂静。
-        for (const [sound, at, vol, pitch] of [
-          ['trial.open', 0, 0.85, 0.71], ['trial.haul', 0.12, 1.1, 0.78], ['trial.feed', 1.4, 1.05, 0.73],
-          ['trial.seat', 2.12, 1.12, 0.72], ['trial.press', 3.1, 1.15, 0.8], ['trial.lock', 4.12, 1.25, 0.78],
-          ['steam.hiss', 4.4, 0.68, 0.81],
-        ]) cinemaPlay(sound, { vol, x: 0.8, pitch, delay: at, stopIn: 4.8, priority: 2 }, name);
+        // 两趟吊装分别从左、右向炮口收拢。药筒轻而短，弹头落座更沉，闭锁后留出最后 0.2 秒。
+        for (const [sound, at, vol, pitch, x] of [
+          ['trial.open', 0, 0.85, 0.83, 0.34], ['trial.haul', 0.12, 1.1, 1, 0.34],
+          ['mechanism.feed', 0.78, 1.45, 0.96, 0.42], ['mechanism.lock', 1.53, 1.35, 0.85, 0.5],
+          ['chain', 1.83, 0.91, 0.67, 0.68], ['trial.feed', 2.52, 1.05, 0.83, 0.61],
+          ['trial.seat', 3.03, 1.12, 0.79, 0.5], ['trial.press', 3.68, 1.15, 0.8, 0.5],
+          ['trial.lock', 4.21, 1.25, 0.78, 0.5], ['steam.hiss', 4.52, 0.68, 0.81, 0.5],
+        ]) cinemaPlay(sound, { vol, x, pitch, delay: at, stopIn: 4.8, priority: 2 }, name);
       } else if (name === 'blast') {
         cinema?.stopGroup('load');
-        // 留出炮口爆音的前沿，再抽空整个战场；耳鸣单独走仍受用户音量控制的声部。
-        level(1, 0); level(0.025, 0.09, 0.065); cinema?.ring();
+        // 配乐退到远处。现场保留炮声、引擎与看台的层次，频带按受震的听觉曲线收窄。
+        music?.setLevel?.(0.025, 0.08);
+        cinema?.effects(1, 0); cinema?.effects(0.36, 0.21, 0.12); cinema?.ring();
+        // 对面看台的低沉反射晚于近场爆点。人群跟声再晚半拍，两者都在受震的听觉滤波内。
+        cinemaPlay('cannon.fire', { v: 1, vol: 0.43, pitch: 0.62, lp: 1250, delay: 0.24,
+          x: 0.24, space: 0.8, stand: true, priority: 2 }, name);
+        cinemaPlay('trial.crowd.qual.wave', { vol: 1.12, pitch: 0.8, lp: 1550, delay: 0.68, x: 0.54 }, name);
       } else if (name === 'impact') {
         cinema?.stopGroup('ring', 0.32);
         cinema?.effects(1, 0.015); music?.setLevel?.(0.12, 0.12);
@@ -826,7 +834,7 @@ SA.BattleAudio = (() => {
         st.paused = false; music?.resume();
         // Esc 只暂停发声。恢复时按真实弹道阶段接回持续声，既不重放爆点，也不补播早已过去的送弹和闭锁。
         if (b.opening?.fired && !b.opening.impact) {
-          cinema?.effects(0.025, 0.03); music?.setLevel?.(0.025, 0.03); cinema?.ring();
+          cinema?.effects(0.36, 0.03); music?.setLevel?.(0.025, 0.03); cinema?.ring(true);
         } else if (b.opening?.pinned && !b.opening.fired) {
           cinema?.effects(0.52, 0.08); music?.setLevel?.(0.035, 0.08); cinema?.load(Math.max(0, b.t - b.opening.pinned));
         }

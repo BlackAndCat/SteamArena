@@ -47,7 +47,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (B.opening && s === B.e && w.cell.id === 'cannon_giant') {
         // 巨炮的齿轮在抬弹与压紧时分别转动。弹体在整车层绘制，超出四格的吊架不会被模块裁掉。
         const t = B.opening.pinned ? Math.min(4.8, B.t - B.opening.pinned) : 0;
-        motion[w.key] = { load: Math.floor(t * 9 + Math.max(0, t - 3.1) * 12) & 3 };
+        motion[w.key] = { load: Math.floor(t * 9 + Math.max(0, t - 3.68) * 12) & 3 };
       }
       if (!fx) continue;
       const profile = STROKE[w.cell.id];
@@ -2825,11 +2825,12 @@ SA.BattleView.create = function createBattleView(api) {
     // 弹体入膛后，两次夯实驱动炮座，第二次闭锁从两侧泄压。只按物理时钟跨点发一次。
     if (B.opening?.pinned && !B.opening.fired && effectsOn()) {
       const age = B.t - B.opening.pinned;
-      for (const at of [3.58, 4.4]) if (age >= at && age - stepTime < at) {
+      for (const at of [4.05, 4.52]) if (age >= at && age - stepTime < at) {
         const w = B.e.weapons.find(w => w.cell.id === 'cannon_giant');
         const [x, y] = modCenter(B.e, w.layer, w.r, w.c);
-        B.shake = at < 4 ? 3 : 5;
-        for (const dir of [-1, 1]) for (let i = 0; i < (at < 4 ? 5 : 13); i++) {
+        const locked = at === 4.52;
+        B.shake = locked ? 5 : 3;
+        for (const dir of [-1, 1]) for (let i = 0; i < (locked ? 13 : 5); i++) {
           vpart('steam', x + 31 * dir, y + 16, dir * vr(42, 130), vr(-63, -18), vr(0.17, 0.44));
         }
       }
@@ -3200,8 +3201,9 @@ SA.BattleView.create = function createBattleView(api) {
       const { x0, x1, y0 } = modBox(B.e, gun.r, gun.c, gun.cell.id);
       const cx = (x0 + x1) / 2, k = easeIO(t / run.loadTime);
       const tremor = effectsOn() ? k * (1.4 * Math.sin(41 * t) + Math.sin(63 * t)) : 0;
-      const [u, z, bottom] = keyCam([[0, ...feel.pinCam], [0.92, x + 238, 1.67, 693],
-        [2.08, cx, 2.21, y0 + 192], [3.35, cx, 2.62, y0 + 161],
+      // 第一次起吊已在抵墙时开始，先带到药筒，再让弹头与吊臂完整留在画内。
+      const [u, z, bottom] = keyCam([[0, ...feel.pinCam], [0.78, cx - 42, 1.85, y0 + 241],
+        [1.75, cx, 2.26, y0 + 189], [3.35, cx, 2.62, y0 + 161],
         [run.loadTime, cx, 2.22, y0 + 224]], t);
       camAt(u + tremor, z, bottom + 0.68 * tremor);
       return;
