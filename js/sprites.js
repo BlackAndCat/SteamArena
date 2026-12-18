@@ -1606,6 +1606,11 @@ SA.SPR = (() => {
     });
     R(cx - 2, y0 - 2, 4, 2, P.iron[0]); px1(cx - 1, y0 - 2, P.iron[4]);   // 吊环
   }
+  // 飞行特写与炮位吊弹用同一套像素明暗及弹带。
+  function giantRound(g, x, y) {
+    const old = ctx;
+    ctx = g; gShell(x, y); ctx = old;
+  }
   function giantBase(x, y, o) {
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, 96, 96); ctx.clip();   // v5：所有笔触都裁在 96×96 里，不溢出格子
     // ---- 背景：钢板墙（X 加强肋 + 细密铆钉）→ 龙门吊 + 支撑梁 ----
@@ -1618,11 +1623,11 @@ SA.SPR = (() => {
     R(x + 33, y + 9, 12, 4, P.dark[0]); R(x + 34, y + 9, 10, 1, P.dark[3]); disc(x + 35.5, y + 9, 1.5, P.dark[2]); disc(x + 42.5, y + 9, 1.5, P.dark[2]);
     for (let yy = 13; yy < 16; yy++) px1(x + 39, y + yy, yy % 2 ? P.iron[4] : P.iron[1]);
     R(x + 38, y + 16, 3, 2, P.iron[0]);
-    gShell(x + 39, y + 18);
+    if (!o.load) gShell(x + 39, y + 18);
     // 燃煤仓（挂在右立柱上）
     gCoalBunker(x + 70, y + 12);
     // 大中齿轮：巨型在炮耳架右后、大在它左上、中在右边咬着巨型（脚手架后面试过一只，透过立杆和爬梯显得碎，去掉）
-    PART.gear(x + 76, y + 60, 'XXL', 0); PART.gear(x + 60, y + 44, 'L', 1); PART.gear(x + 90, y + 50, 'M', 0);
+    PART.gear(x + 76, y + 60, 'XXL', o.load & 3); PART.gear(x + 60, y + 44, 'L', (1 - o.load) & 3); PART.gear(x + 90, y + 50, 'M', (-o.load) & 3);
     // ---- 中层：左侧脚手架 ----
     for (const px0 of [9, 26]) { R(x + px0, y + 26, 2, 53, P.iron[0]); R(x + px0, y + 26, 1, 53, P.iron[3]); }
     for (const ly of [26, 48, 66]) { R(x + 9, y + ly, 19, 2, P.iron[0]); R(x + 9, y + ly, 19, 1, P.iron[3]); }
@@ -1686,6 +1691,19 @@ SA.SPR = (() => {
   function giantOver(x, y, o) {
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, 96, 96); ctx.clip();
     giantMuzzle(x, y, o);
+    // 先沿横梁吊至炮口，再把弹体放入炮膛，最后收回链条。近侧炮箍遮住已入膛的部分。
+    if (o.load > 0 && o.load < 23) {
+      const a = o.a * Math.PI / 180, mouth = Math.round(y + G_P.y - 34 * Math.sin(a));
+      const travel = Math.min(1, o.load / 10), feed = Math.max(0, Math.min(1, (o.load - 10) / 8));
+      const mx = x + 39 + Math.round(travel * (9 + 34 * Math.cos(a)));
+      const top = Math.round(y + 15 + (mouth - y - 33) * travel + feed * 20);
+      const hook = Math.min(mouth, top - 2) - Math.max(0, o.load - 18) * 4;
+      R(mx - 5, y + 6, 10, 4, P.iron[1]);
+      for (let yy = y + 9; yy < hook; yy++) px1(mx, yy, yy % 2 ? P.iron[4] : P.iron[1]);
+      ctx.save(); ctx.beginPath(); ctx.rect(x, y, 96, mouth - y + 1); ctx.clip();
+      if (feed < 1) gShell(mx, top);
+      ctx.restore();
+    }
     for (let i = 0; i < 12; i++) PART.rivet(x + 8 + i * 7, y + 79, RIVET_TIER.steel);                                            // 上弦一排大铆钉
     for (const bx of [2, 7, 11, 83, 87, 92]) { R(x + bx, y + 92, 3, 3, P.dark[0]); px1(x + bx + 1, y + 92, P.iron[4]); px1(x + bx + 1, y + 93, P.dark[3]); }   // 地脚板大螺栓
     for (let i = 0; i < 6; i++) { const bx = x + 14 + i * 13; R(bx, y + 93, 2, 2, P.dark[0]); px1(bx, y + 93, P.iron[4]); }        // 下弦地脚螺栓
@@ -1694,7 +1712,7 @@ SA.SPR = (() => {
     R(ex + 2, ey + 2, 8, 3, '#1c1a1f'); R(ex + 3, ey + 3, 6, 1, P.brass[1]);
     ctx.restore();
   }
-  const giantO = (q) => ({ a: q.a, k: (q.k || 0) / 8 });
+  const giantO = (q) => ({ a: q.a, k: (q.k || 0) / 8, load: q.load || 0 });
 
   // 材质处理之后才画的「身份件」：DRAW 画铁件，OVER 画颜色固定的零件
   // ---------- 大型锅炉 boiler_l / 大水箱 water_l（3×3，2026-09-29 定稿 v4：巨大炉口 + 火光剪影 + 煤山 + 司炉站台；拼装水柜 + 大舷窗）----------
@@ -3834,8 +3852,104 @@ SA.SPR = (() => {
     }
   }
 
+  // 序战战败后的幸存者演出，只读实时时间，不修改车辆或剧情状态。
+  // 世界坐标中的 x 是驾驶舱残骸中心，ground 是地面；人物按既有煤球造型绘制，不增加腿或嘴。
+  const survivorFrames = {};
+  function openingSurvivor(g, x, ground, elapsed, endX) {
+    const t = Math.max(0, elapsed), sat = n => Math.max(0, Math.min(1, n));
+    const smooth = n => { n = sat(n); return n * n * (3 - 2 * n); };
+    const old = ctx;
+    ctx = g;
+    g.save();
+    g.imageSmoothingEnabled = false;
+
+    // 坍塌底盘和断裂履带先落地，几块钢板随后翻落。尺寸压低，给爬出动作留出清楚的轮廓。
+    g.fillStyle = 'rgba(7,8,12,.42)';
+    g.fillRect(Math.round(x - 124), ground - 4, 244, 9);
+    for (let i = 0; i < 16; i++) {
+      const dx = -118 + i * 15, bounce = Math.sin(sat(t / 0.62) * Math.PI) * (5 + i % 4 * 3);
+      const yy = ground - 7 - i % 3 * 2 - bounce;
+      g.save(); g.translate(Math.round(x + dx), Math.round(yy));
+      g.rotate((i % 3 - 1) * 0.18);
+      R(-7, -4, 14, 7, P.dark[0]); R(-5, -3, 10, 4, P.dark[2]);
+      R(-4, -3, 8, 1, P.iron[2]); R(-3, 2, 6, 2, P.black);
+      g.restore();
+    }
+    // 侧倒的炉筒与断轮轴保持沉重体量，驾驶舱所在的中央留出一道能爬出的缺口。
+    g.save(); g.translate(Math.round(x - 50), ground - 12); g.rotate(-0.14);
+    box(-29, -21, 58, 23, DARK); R(-26, -20, 51, 3, P.iron[2]);
+    for (let i = 0; i < 5; i++) { R(-20 + i * 9, -15, 3, 12, P.black); R(-19 + i * 9, -14, 1, 9, P.rust[1]); }
+    line(-31, -21, -22, -27, 3, P.iron[1]); line(-22, -27, 4, -23, 3, P.iron[2]);
+    g.restore();
+    disc(x + 57, ground - 16, 16, P.dark[0]); disc(x + 57, ground - 16, 12, P.iron[1]);
+    disc(x + 57, ground - 16, 8, P.dark[1]); disc(x + 57, ground - 16, 3, P.iron[3]);
+    line(x + 26, ground - 5, x + 57, ground - 16, 4, P.dark[0]);
+    line(x + 29, ground - 6, x + 57, ground - 16, 2, P.iron[2]);
+    for (let i = 0; i < 7; i++) {
+      const dx = [-78, -41, -8, 27, 62, 91, -102][i];
+      const drop = Math.max(0, 1 - t / (0.34 + i * 0.045));
+      g.save(); g.translate(Math.round(x + dx), Math.round(ground - 7 - drop * (22 + i * 4)));
+      g.rotate([-0.19, 0.24, -0.3, 0.12, -0.46, 0.32, 0.64][i] + drop * (i % 2 ? 0.8 : -0.8));
+      const w = 24 + i % 3 * 11, h = 10 + i % 2 * 8;
+      box(-w / 2, -h, w, h, i % 3 ? IRON : RUST);
+      line(-w / 2 + 4, -h + 4, w / 2 - 5, -4, 2, P.dark[0]);
+      rivet(-w / 2 + 3, -h + 2, P.iron[3]);
+      g.restore();
+    }
+    // 煤烟和暗红余烬随演出消退。位置固定，暂停或倒放截图不会改变碎片分布。
+    if (t < 4.3) {
+      g.globalAlpha = sat((4.3 - t) / 4.3) * 0.4;
+      for (let i = 0; i < 5; i++) {
+        const age = (t + i * 0.31) % 2.2;
+        disc(x - 68 + i * 33 + Math.sin(age + i) * 7, ground - 17 - age * 21, 8 + age * 6, P.steam[0]);
+      }
+      g.globalAlpha = 1;
+      R(x - 52, ground - 12, 4, 2, P.fire[0]); R(x + 55, ground - 8, 3, 2, P.fire[1]);
+    }
+
+    if (t >= 0.65 && t <= 9.8) {
+      const climb = smooth((t - 0.65) / 1.75), walk = sat((t - 4.15) / 5.2);
+      // 前后摇摆和短暂回落形成攀爬的用力感，走路保持低头、缓慢而沉重。
+      const effort = Math.sin(sat((t - 0.65) / 1.75) * Math.PI * 4) * (1 - climb);
+      const stride = walk > 0 && walk < 1 ? Math.sin((t - 4.15) * 8.5) : 0;
+      const px = x + 8 + (endX - x - 8) * walk;
+      const py = ground - 6 - 17 * climb + effort * 3 + Math.abs(stride) * 2;
+      const rise = smooth((t - 2.4) / 1.25), droop = smooth((t - 3.65) / 0.5);
+
+      // 白旗从地面拾起，举到最高点后略微垂下。旗布用窄像素条表现波纹，不依赖额外贴图。
+      if (t >= 2.4) {
+        g.save(); g.translate(Math.round(px + 20), Math.round(py + 6));
+        g.rotate((1 - rise) * 1.36 - rise * 0.08 + droop * 0.11 + stride * 0.025);
+        line(0, 6, 0, -80, 4, P.dark[0]); line(0, 5, 0, -80, 2, P.leather[2]);
+        for (let i = 0; i < 15; i++) {
+          const wave = Math.round(Math.sin(t * 4.2 - i * 0.4) * (i / 14) * 4);
+          const top = -79 + wave + Math.floor(i / 6);
+          R(2 + i * 3, top, 3, 27, i % 6 < 3 ? P.white : P.steam[2]);
+          R(2 + i * 3, top + 26, 3, 2, P.steam[1]);
+        }
+        R(-2, -82, 5, 3, P.iron[3]);
+        g.restore();
+      }
+
+      // 复用主角的体色、呆毛和围巾，表情从惊魂未定过渡到低落。缓存三种姿态，避免逐帧生成画布。
+      const pose = climb < 0.88 ? 'point' : 'idle', expr = climb < 0.7 ? 'shock' : 'sad';
+      const key = pose + expr;
+      if (!survivorFrames[key]) survivorFrames[key] = SA.Coal.draw(SA.Coal.CAST.find(ch => ch.id === 'me'), { size: 'scene', pose, expr, look: -1 });
+      g.save(); g.translate(Math.round(px), Math.round(py));
+      g.rotate((1 - climb) * 0.4 + droop * -0.17 + stride * 0.025);
+      g.scale(1.75 * (1 + (1 - climb) * 0.17), 1.75 * (0.56 + climb * 0.44));
+      g.drawImage(survivorFrames[key], -28, -34);
+      g.restore();
+      // 抓旗的手盖住杆身，攀爬时另一只手撑住废铁。
+      if (t >= 2.4) { disc(px + 20, py + 6, 5, P.dark[0]); disc(px + 19, py + 5, 3.2, P.iron[1]); }
+      else { disc(px - 22, ground - 10 - climb * 9, 5, P.dark[0]); R(px - 25, ground - 13 - climb * 9, 5, 2, P.iron[2]); }
+    }
+    g.restore();
+    ctx = old;
+  }
+
   return {
-    PADX, drawModule, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, outline, iconCanvas, moduleCanvas, text, decorate,
+    PADX, drawModule, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound,
     setMatPass: (fn) => { matPass = fn || null; cache.clear(); },
     useCtx: (c) => { ctx = c; }, R: (...a) => R(...a), disc: (...a) => disc(...a), line: (...a) => line(...a),
   };

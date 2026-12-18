@@ -115,3 +115,4 @@ SA.BUILD_VIS += '+trial-diesel-v15'; // 两场试驾以老柴油机的独立爆�
 SA.BUILD_VIS += '+trial-diesel-idle-v16'; // 两场试驾按履带等级区分点火声，短停不再反复启动。
 SA.BUILD_VIS += '+campaign-audio'; // 开发版主线按场地播放配乐、观众、钢板撞击与分档柴油机。
 SA.BUILD_VIS += '+pasture-entry-v1'; // 驶入竞技场、巨炮顶击、组装轮廓与乡野观众。
+SA.BUILD_VIS += '+queen-cinema-v2'; // 序战分镜、广播、巨炮慢镜和举旗退场。

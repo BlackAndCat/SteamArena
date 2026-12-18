@@ -1264,6 +1264,22 @@ body[data-yard] #screen { min-height: 0; }
 .dash-key .rl { position: absolute; left: -2px; right: -2px; bottom: -4px; height: 4px; background: #0b0e15; }
 .dash-key .rl i { display: block; height: 100%; width: 0; background: #d9a441; }
 .dash-key .rl i.ok { background: #6fcf6a; }
+/* 序幕保留仪表的排版尺寸，镜头结束时平稳交还操作；触屏的分栏仪表用 display:contents。 */
+.bt.bt-prologue { background: #050505; }
+.bt.bt-prologue .bt-clock { visibility: hidden; }
+.bt.bt-prologue :is(.bt-top,.bt-dash,.bt-rail,.dash-car,.dash-mid,.dash-note,.dash-keys,.dash-act,.bt-aimhome,.bt-stick,.bt-aimring,.bt-detail) { transition: opacity .42s; }
+.bt.bt-film :is(.bt-top,.bt-dash,.bt-rail,.dash-car,.dash-mid,.dash-note,.dash-keys,.dash-act,.bt-aimhome,.bt-stick,.bt-aimring,.bt-detail) { opacity: 0; visibility: hidden; pointer-events: none; }
+.bt.bt-prologue .bt-stage { transition: transform .6s ease; }
+.bt.bt-film.touchui .bt-canvas-wrap { overflow: visible; }
+.bt.bt-film .bt-stage { transform: translateY(var(--film-y)) scale(var(--film-scale)); }
+.bt.bt-prologue .dash-key:disabled { opacity: .46; }
+.bt.bt-prologue .dash-key .rl.opening-load { height: 9px; outline: 2px solid #ffe193; box-shadow: 0 0 12px #f3ac38; }
+.bt.bt-prologue .dash-key:has(.opening-load)::before { content: ''; position: absolute; bottom: 100%; left: 50%; margin-left: -8px; border: 8px solid transparent; border-top: 11px solid #fff5ba; filter: drop-shadow(0 2px 1px #130c01); animation: load-point .7s ease-in-out alternate infinite; }
+@keyframes load-point { to { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .bt.bt-prologue .bt-stage { transition: none; }
+  .bt.bt-prologue .dash-key:has(.opening-load)::before { animation: none; }
+}
 .dash-key:hover { filter: brightness(1.15); }
 .dash-key.on { border-image: var(--sk-brassDn) 4 fill / 8px repeat; color: #2a1a05; text-shadow: 1px 1px 0 #f5d77a; transform: translateY(2px); }
 .dash-key.off { border-image: var(--sk-flat) 4 fill / 8px repeat; color: #6f7a8e; text-shadow: none; }

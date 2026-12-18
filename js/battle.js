@@ -2,7 +2,7 @@
 // 视觉事件类型：part、text、particles、boom、ricochet、shatter、surrender-start、surrender。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2026-12-18-queen-opening-v1';
+SA.RULES_VERSION = '2026-12-18-queen-opening-v2';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -616,7 +616,13 @@ SA.Battle = (() => {
     const count = w.m.salvo || 1, gap = w.m.salvoGap || 0;
     effect(s, w.cell.id, 'fire', count);
     s.events.fire += count;
-    if (B.opening && s === B.p && w.cell.id === 'cannon_heavy') B.opening.heavyShots++;
+    if (B.opening && s === B.p && w.cell.id === 'cannon_heavy') {
+      const run = B.opening;
+      if (++run.heavyShots === 1) {
+        run.lesson = 'reload';
+        run.loader = w.key;
+      }
+    }
     const charged = focus >= 0.999;
     const muzzleShot = launch(s, w, barrel(s, w), 0);
     // 焰心沿画面中真实的出膛方向展开，不能提前用命中位置猜测方向。
@@ -668,7 +674,11 @@ SA.Battle = (() => {
       cell.bipedZones = { hip: Math.max(0, def.bipedHipHp), leg: Math.max(0, def.bipedLegHp), max: SA.V.maxHp(cell) };
       cell.hp = def.bipedHipHp + def.bipedLegHp;
       refresh(def);
-    } else cell.hp = Math.max(0, cell.hp - dmg);
+    } else {
+      // 序幕的女王号仍会挨打、冒烟，但不会掉件。正式挑战照常击破装甲与巨炮。
+      const reserve = B.opening && def === B.e ? 1 : 0;
+      cell.hp = Math.max(reserve, cell.hp - dmg);
+    }
     // 超时评分、结算统计和受击数字共用实际扣掉的耐久，避免巨炮超额伤害改变胜负。
     dmg = before - cell.hp;
     def.taken += dmg; if (att) att.dealt += dmg;
@@ -1385,7 +1395,10 @@ SA.Battle = (() => {
       cool: s.cool, dryCool: s.dryCool, waterSave: s.waterSave, capacity: s.heatCapacity,
     };
     const result = SA.Phys.thermalStep(s.heat, s.water, dt, s.thermalIdleInput);
-    s.heat = result.heat; s.water = result.water;
+    // 等玩家摸索操作时不消耗双方冷却资源，防止放下手机后还没开炮就烧毁锅炉。
+    if (!B.opening?.lesson || B.opening.lesson === 'reload') {
+      s.heat = result.heat; s.water = result.water;
+    }
     // 由实际耗水反推相同冷却量的无冷凝耗水；高温效率已包含在实际热循环中。
     const saved = (waterBeforeCooling - result.water) * Math.max(0, 1 / s.waterSave - 1);
     if (saved > 0) SA.V.each(s.v, cell => { if (alive(cell) && SA.mod(cell).waterSave) effect(s, cell.id, 'waterSaved', saved); });
@@ -2150,12 +2163,26 @@ SA.Battle = (() => {
     if (B?.watching && !B.done) finish();
   }
 
-  // 序战沿用实际行驶、装填与炮弹。女王先让玩家试射，随后以履带推车，贴墙后才锁定顶甲。
-  // 推挤阶段不触发连续活塞伤害，保证第一次失去战车是由巨炮的真实落弹造成。
+  // 序战按实际位移、指向、重炮离膛和装填结束逐步放行。没有限时，连续触控可一气完成。
   function openingDrive() {
     const { opening: run, e, p } = B;
-    if (p.dir) run.moved = true;
-    if (!run.push && (B.t >= 18 || (B.t >= 9 && run.heavyShots >= 2))) run.push = true;
+    if (run.lesson) {
+      p.sel = 'cannon_heavy';
+      if (run.lesson === 'move' && Math.abs(p.x - run.startX) >= 3) {
+        run.moved = true;
+        run.lesson = 'aim';
+      }
+      // 触屏允许手指落在轮廓附近再拖动，鼠标可以先瞄准再按。第一发仍用真实弹道。
+      if (run.lesson === 'aim' && B.aim) {
+        const [left, right] = span(e), [x, y] = B.aim;
+        if (x >= left - C && x <= right + C && y >= cellY(0, e) - C && y <= GROUND + C) run.lesson = 'fire';
+      }
+      if (run.lesson === 'reload' && p.timers[run.loader] <= 0) {
+        run.lesson = null;
+        run.push = true;
+      }
+      if (run.lesson !== 'fire') p.fireHeld = p.release = false;
+    }
     e.dir = run.push && !run.pinned ? -1 : 0;
     if (!run.pinned) return;
     // 已抵到路障。锁定期间不接受换向或松键补射，避免后坐力改变落点。
@@ -2184,12 +2211,15 @@ SA.Battle = (() => {
     e.vx = p.vx = 0;
     if (!run.pinned) {
       run.pinned = B.t;
+      run.wreckX = (span(p)[0] + span(p)[1]) / 2;
+      run.loadTime = 3.6;
+      emit('openingCue', { name: 'load' });
       B.shake = 6;
       SA.Dyn.kick(p.anim.body, -7);
     }
     const gun = e.weapons.find(w => w.cell.id === 'cannon_giant');
     const aim = aiAimPoint(e, p);
-    if (!aim || B.t - run.pinned < 1.25 || Math.abs(barrel(e, gun) - aimAngle(e, gun, ...aim).a) > 0.05) return;
+    if (!aim || B.t - run.pinned < run.loadTime || Math.abs(barrel(e, gun) - aimAngle(e, gun, ...aim).a) > 0.05) return;
     // 仅这一发使用攻城装药。仍由真实炮口、仰角、重力、占格与范围伤害决定破坏及脱落。
     const siege = { ...gun, m: { ...gun.m, dmg: gun.m.dmg * 2.8, splash: { r: 180, k: 1 } } };
     fire(e, p, siege, false, 1);
@@ -2359,7 +2389,7 @@ SA.Battle = (() => {
         B.draw = SA.Config.text("battle_2a9b09a1ef95", `${crippled(B.p) === crippled(B.e) ? crippled(B.p) : SA.Config.text("battle_43162559f8f3")}`);
         B.ending = T.ENDING_TIME;
       }
-      if (!B.draw && B.t >= K.BATTLE_TIME && !B.p.dead && !B.e.dead) {
+      if (!B.opening && !B.draw && B.t >= K.BATTLE_TIME && !B.p.dead && !B.e.dead) {
         // 超时按文档的 T.SCORE_DAMAGE_WEIGHT / T.SCORE_HP_WEIGHT 评分。
         const pScore = timeScore(B.p, B.e), eScore = timeScore(B.e, B.p);
         B.timeout = { p: pScore, e: eScore };
@@ -2368,7 +2398,10 @@ SA.Battle = (() => {
         else kill(B.p, SA.Config.text("battle_62b0dcd35067"));
       }
       if (B.p.dead || B.e.dead) B.ending = B.ending || T.ENDING_TIME;
-      if (B.ending && B.opening) B.ending = 2.5;
+      if (B.ending && B.opening) {
+        B.opening.impact = B.t;
+        B.ending = 9.8;   // 煤球从残骸爬出、举旗、走下场，最后一段与黑场交叠。
+      }
       else if (B.ending) watchTrial();
     } else {
       B.ending -= dt;
@@ -2408,7 +2441,7 @@ SA.Battle = (() => {
     setTactic(B.e, opts.tactic);
     B.e.boss = !!opts.boss;
     if (opts.openingDuel && trial) {
-      B.opening = { heavyShots: 0 };
+      B.opening = { heavyShots: 0, lesson: 'move', startX: B.p.x };
       B.e.sel = 'cannon_giant';
       B.e.hold = true;   // 禁止副驾驶抢先开火，巨炮只在锁定后发射一次。
       SA.V.each(B.p.v, (cell, r, c, layer) => {

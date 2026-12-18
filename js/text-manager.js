@@ -871,7 +871,8 @@ SA.StoryData = (() => {
 
   // 场景 ID 来自现有剧情、战役关卡及通用对战槽，避免读取任意对象属性路径。
   function list() {
-    const ids = ['opening', 'tutorial.intro', 'before.current', 'after.current'];
+    const ids = ['opening', 'tutorial.intro', 'before.current', 'after.current',
+      'prologue.host', 'prologue.desktop', 'prologue.touch'];
     (story().tutorial?.parts || []).forEach((_, i) => ids.push(`tutorial.parts.${i}`));
     (story().tutorial?.controls || []).forEach(c => ids.push(`tutorial.controls.${c.part}.desktop`, `tutorial.controls.${c.part}.touch`));
     (story().guideList || []).forEach(g => ids.push(`guide.${g.id}`));

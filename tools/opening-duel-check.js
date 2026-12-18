@@ -9,13 +9,100 @@ SA.Battle.start = SA.Battle.startState;
 const before = JSON.stringify(SA.S.d);
 const queen = JSON.stringify(SA.Camp.stage(5, 5).vehicle);
 
-// 主动抢攻、顶着女王前推、提前退到墙边、瞄准履带、切换副炮以及不操作都要能收尾。
+// 指向真实模块中心；每次推进后重新换算屏幕位置，避免镜头移动改变测试输入的落点。
+function aimPart(b, id = 'cannon_giant') {
+  let point;
+  SA.V.each(b.e.v, (cell, r, c, layer) => {
+    if (cell.id === id && cell.hp > 0) point = debug.cellCenter('e', r, c, layer);
+  });
+  assert(point, `缺少瞄准模块 ${id}`);
+  b.aimScreen = [(point[0] - b.cam.x) * b.cam.z, (point[1] - b.cam.y) * b.cam.z];
+}
+
+// 每一步由真实输入触发，等待有上限仅用于让测试失败，不代替游戏中的教学条件。
+function until(b, condition, seconds = 20, aiming = false) {
+  for (let i = 0; i < seconds * 60 && !condition(); i++) {
+    if (aiming) aimPart(b);
+    debug.step(1 / 60);
+  }
+  assert(condition(), `序战状态未推进：${b.opening.lesson || '处决'}，${b.t.toFixed(2)} 秒`);
+}
+
+function completeLesson(b) {
+  b.keys.right = true;
+  until(b, () => b.opening.lesson !== 'move', 3);
+  b.keys.right = false;
+  until(b, () => b.opening.lesson === 'fire', 3, true);
+  b.keys.fire = true;
+  until(b, () => b.opening.lesson === 'reload', 8, true);
+  b.keys.fire = false;
+  until(b, () => b.opening.push, 20);
+}
+
+// 挂机超过正式战斗时限也必须等待操作，教学中的女王不前进、不提前开炮。
+SA.CampUI.openingDuel();
+const lesson = debug.B, enemyX = lesson.e.x, initialWater = lesson.p.water;
+debug.step(SA.K.BATTLE_TIME + 5);
+assert.equal(lesson.opening.lesson, 'move');
+assert.equal(lesson.opening.push, undefined);
+assert.equal(lesson.e.x, enemyX);
+assert.equal(lesson.p.water, initialWater);
+assert(!lesson.done && !lesson.p.dead && !lesson.e.dead && !lesson.timeout);
+lesson.keys.fire = true;
+debug.step(2);
+assert.equal(lesson.p.events.fire, 0, '移动前不能越过教学直接开火');
+lesson.keys.fire = false;
+lesson.keys.right = true;
+until(lesson, () => lesson.opening.lesson === 'aim', 3);
+lesson.keys.right = false;
+debug.step(1);
+assert.equal(lesson.opening.lesson, 'aim');
+assert.equal(lesson.e.x, enemyX);
+until(lesson, () => lesson.opening.lesson === 'fire', 3, true);
+lesson.keys.fire = true;
+until(lesson, () => lesson.opening.lesson === 'reload', 8, true);
+lesson.keys.fire = false;
+assert.equal(lesson.opening.heavyShots, 1);
+assert(lesson.p.timers[lesson.opening.loader] > 0);
+debug.step(0.5);
+assert.equal(lesson.opening.lesson, 'reload');
+assert.equal(lesson.e.x, enemyX);
+assert(!lesson.opening.push);
+until(lesson, () => lesson.opening.push, 20);
+assert.equal(lesson.opening.lesson, null);
+until(lesson, () => !!lesson.opening.pinned, 45);
+assert(!lesson.opening.fired && !lesson.e.events.fire);
+debug.step(3.4);
+assert(!lesson.opening.fired, '女王抵墙后应完整装填再开火');
+until(lesson, () => !!lesson.opening.fired, 3);
+assert(lesson.opening.fired - lesson.opening.pinned >= 3.6);
+
+// 序幕中的装甲和巨炮会反馈实际受击，但保留最后耐久，长时间练习不会破坏固定处决。
+SA.CampUI.openingDuel();
+const protectedQueen = debug.B, protectedHits = [];
+protectedQueen.onEvent = (kind, data) => { if (kind === 'hit') protectedHits.push(data); };
+for (const id of ['plate', 'cannon_giant']) {
+  let found = false;
+  SA.V.each(protectedQueen.e.v, (cell, r, c, layer) => {
+    if (cell.id !== id) return;
+    found = true;
+    debug.damage('e', r, c, layer, cell.hp + 10000);
+    assert.equal(cell.hp, 1);
+  });
+  assert(found, `女王缺少 ${id}`);
+}
+assert(protectedHits.length >= 2 && protectedHits.every(hit => !hit.broken && hit.damage > 0));
+assert(protectedQueen.e.weapons.some(w => w.cell.id === 'cannon_giant'));
+assert(!protectedQueen.e.dead);
+
+// 完成教学后，放手、抢攻、顶住前推、提前退墙、瞄准履带和切换副炮都能收尾。
 for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks', 'mortar']) {
   SA.CampUI.openingDuel();
   const b = debug.B, hits = [], shots = [];
   SA.V.each(b.p.v, cell => assert.equal(cell.mt, cell.id === 'cannon_heavy' ? 5 : 2));
   assert.equal(b.p.sel, 'cannon_heavy');
   assert.equal(b.opts.scene, 'qual');
+  completeLesson(b);
   b.keys.right = action === 'advance';
   b.keys.left = action === 'reverse';
   b.keys.fire = action !== 'idle';
@@ -29,7 +116,7 @@ for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks', 'mortar']
     }
     if (kind === 'hit' && !d.attackerP) hits.push({ ...d, at });
   };
-  debug.step(45);
+  debug.step(60);
   assert(b.done && b.p.dead && !b.e.dead && !b.surrender, action);
   assert.deepEqual(shots, ['cannon_giant']);
   assert.equal(hits[0].source, 'projectile');
@@ -37,6 +124,8 @@ for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks', 'mortar']
   assert(hits[0].at > b.opening.fired + 1 && hits[0].broken);
   assert(hits.some(h => h.source === 'splash' && h.id === 'helmet' && h.broken));
   assert.equal(b.p.frontCol, -1, '不应留下仍能作战的车体');
+  assert(b.opening.fired - b.opening.pinned >= 3.6);
+  assert(b.t - b.opening.impact >= 9.8 - 1e-6, '退场演出不能在举旗前跳入车间');
   if (action === 'heavy') assert(b.opening.heavyShots >= 2 && b.p.events.hit > 0);
   assert.equal(JSON.stringify(SA.S.d), before);
 }
@@ -51,4 +140,20 @@ debug.step(3);
 assert(!b.surrender && b.e.weapons.length);
 debug.step(1.1);
 assert.equal(b.surrender, 'asked');
-console.log('序战六种操作、推挤到边、顶甲直击、解体、正式战役隔离和投降时机通过。');
+
+// 正式女王挑战的相同装甲与巨炮仍可击毁，序幕保护不能渗入战役。
+const finalStage = SA.Camp.stage(5, 5);
+const formalQueen = SA.Battle.startState({ mode: 'campaign', enemyVehicle: finalStage.vehicle, terrain: 'flat', statMultipliers: finalStage.statMultipliers });
+for (const id of ['plate', 'cannon_giant']) {
+  let found = false;
+  SA.V.each(formalQueen.e.v, (cell, r, c, layer) => {
+    if (cell.id !== id || cell.hp <= 0) return;
+    found = true;
+    debug.damage('e', r, c, layer, cell.hp + 10000);
+    assert.equal(cell.hp, 0);
+  });
+  assert(found, `正式女王缺少 ${id}`);
+}
+assert(!formalQueen.e.weapons.some(w => w.cell.id === 'cannon_giant'));
+assert.equal(JSON.stringify(SA.Camp.stage(5, 5).vehicle), queen);
+console.log('序战实操门槛、挂机等待、装填、六种操作、顶甲直击、退场时长和正式战役隔离通过。');

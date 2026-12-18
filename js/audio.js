@@ -151,7 +151,8 @@ SA.Audio = (() => {
   const KEY = 'sa-audio';
   const set = { master: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
-  let ctx = null, out = null, buses = null, yard = null, musicEQ = null;
+  let ctx = null, out = null, buses = null, yard = null, musicEQ = null, sceneGate = null;
+  const cinematicUsers = new Set();
   let mixUsers = 0;
   const musicVolumes = new Set();
   let ambientFilter = null, fieldFilter = null, duckUntil = 0, duckDepth = 0;
@@ -168,8 +169,10 @@ SA.Audio = (() => {
     // 压缩器在起音瞬间仍可能越过满幅。给多炮同时响和重采样后的峰值留约 3.6 dB 余量。
     const trim = ctx.createGain(); trim.gain.value = 0.66;
     out = ctx.createGain(); out.connect(comp); comp.connect(trim); trim.connect(ctx.destination);
-    buses = { sfx: ctx.createGain(), ui: ctx.createGain() };
-    for (const b of Object.values(buses)) b.connect(out);
+    buses = { sfx: ctx.createGain(), ui: ctx.createGain(), cinema: ctx.createGain() };
+    // 分镜仅控制战场声音。拟声广播和柔和耳鸣绕过这条渐变，但仍受音效、总音量和静音控制。
+    sceneGate = ctx.createGain(); sceneGate.connect(out);
+    buses.sfx.connect(sceneGate); buses.ui.connect(out); buses.cinema.connect(out);
     // 持续底噪与轻微的重复声仍受音效音量控制，但能单独留出重击后的空间。界面、装填不进这条总线。
     buses.ambient = ctx.createGain();
     ambientFilter = ctx.createBiquadFilter();
@@ -195,7 +198,7 @@ SA.Audio = (() => {
       return;
     }
     out.gain.value = set.mute ? 0 : set.master;
-    buses.sfx.gain.value = set.sfx; buses.ui.gain.value = set.ui;
+    buses.sfx.gain.value = buses.cinema.gain.value = set.sfx; buses.ui.gain.value = set.ui;
   }
   function settings(patch) {
     if (patch) {
@@ -219,8 +222,8 @@ SA.Audio = (() => {
       // 铜管、手风琴的旋律和钢板脆响集中在同一频段。只在音效一侧轻收中高频，保留低频炮声。
       musicEQ = c.createBiquadFilter();
       musicEQ.type = 'peaking'; musicEQ.frequency.value = 2200; musicEQ.Q.value = 0.85; musicEQ.gain.value = -2.7;
-      buses.sfx.disconnect(out);
-      buses.sfx.connect(musicEQ).connect(out);
+      buses.sfx.disconnect(sceneGate);
+      buses.sfx.connect(musicEQ).connect(sceneGate);
       buses.music = c.createGain();
       buses.music.connect(out);
     }
@@ -236,7 +239,7 @@ SA.Audio = (() => {
       delete buses.music;
       buses.sfx.disconnect(musicEQ);
       musicEQ.disconnect(); musicEQ = null;
-      buses.sfx.connect(out);
+      buses.sfx.connect(sceneGate);
     } };
   }
 
@@ -245,8 +248,9 @@ SA.Audio = (() => {
     if (!window.Audio) return null;
     const clip = new Audio(), request = new AbortController();
     const url = base + 'music/' + encodeURIComponent(name) + '.mp3';
-    let wanted = false, disposed = false, ready = false, pending = false, blocked = false, objectURL, mix;
-    const volume = () => { clip.volume = mix ? 1 : (set.mute ? 0 : Math.max(0, Math.min(1, set.master * 0.32))); };
+    let wanted = false, disposed = false, ready = false, pending = false, blocked = false, objectURL, mix, level = 1, envelope = null;
+    const levelAt = (now) => envelope ? envelope.from + (level - envelope.from) * Math.max(0, Math.min(1, (now - envelope.at) / envelope.seconds)) : level;
+    const volume = () => { clip.volume = mix ? 1 : (set.mute ? 0 : Math.max(0, Math.min(1, set.master * 0.32 * level))); };
     musicVolumes.add(volume);
     volume();
     function play() {
@@ -266,11 +270,24 @@ SA.Audio = (() => {
     }
     function resume() { if (!disposed) { wanted = true; play(); } }
     function pause() { wanted = false; clip.pause(); }
+    // 分镜音量独立于用户设置。延迟解码的配乐也从当前镜头要求的音量开始。
+    function setLevel(value, seconds = 0.2, delay = 0) {
+      // 同一渲染量子内连续设置时，AudioParam.value 仍可能是上次的值。保存包络才能保证黑场从零起音。
+      const now = ctx?.currentTime || 0, from = levelAt(now);
+      level = Math.max(0, Math.min(1, value));
+      envelope = seconds <= 0 && !delay ? null : { from, at: now + delay, seconds: Math.max(0.01, seconds) };
+      if (!mix) { volume(); return; }
+      const gain = mix.music;
+      gain.cancelScheduledValues(now); gain.setValueAtTime(0.32 * from, now);
+      if (seconds <= 0 && !delay) { gain.setValueAtTime(0.32 * level, now); return; }
+      gain.setValueAtTime(0.32 * from, now + delay);
+      gain.linearRampToValueAtTime(0.32 * level, now + delay + Math.max(0.01, seconds));
+    }
     // 主线结算很短，旋律在判胜时便开始退下，给最后一击和人群起声留出空间。
     // 如果胜负已定才收到曲目，不再从头插进一小截。
     function finish(seconds) {
       if (!mix) { pause(); return; }
-      mix.music.setTargetAtTime(0, ctx.currentTime, seconds / 4);
+      setLevel(0, seconds);
     }
     function gesture() { if (!disposed && wanted) { blocked = false; play(); } }
     function visibility() { if (document.hidden) clip.pause(); else play(); }
@@ -294,7 +311,15 @@ SA.Audio = (() => {
       // 前导静音只跳过一次，整曲播放完也从同一处重新开始。
       clip.currentTime = Math.min(start, Math.max(0, clip.duration - 0.01));
       mix = trialMix(clip);
-      if (mix) mix.music.value = 0.32;
+      if (mix) {
+        // 曲目可能在黑场淡入途中才完成下载。按同一音频时钟补上剩余斜坡，不能突然以目标音量起播。
+        const now = ctx.currentTime, current = levelAt(now);
+        mix.music.value = 0.32 * current;
+        if (envelope && now < envelope.at + envelope.seconds) {
+          mix.music.setValueAtTime(0.32 * current, Math.max(now, envelope.at));
+          mix.music.linearRampToValueAtTime(0.32 * level, envelope.at + envelope.seconds);
+        }
+      }
       volume(); ready = true; play();
     };
     clip.onended = () => { clip.currentTime = start; play(); };
@@ -315,7 +340,134 @@ SA.Audio = (() => {
         clip.src = objectURL;
       }).catch(() => { if (!disposed) dispose(); });
     } else clip.src = url;
-    return { resume, pause, finish, dispose };
+    return { resume, pause, finish, dispose, setLevel };
+  }
+
+  // 序幕合成声只由音频时钟调度，不依赖物理倍速。每个控制器持有自己的发声节点，暂停和离场可一次回收。
+  // 广播通过音高与元音共振峰组合成无语义发音，不使用真人语音或其他游戏的音轨。
+  function cinematic() {
+    const c = ensure(), groups = new Map();
+    let effectLevel = 1, effectEnvelope = null;
+    const effectAt = now => effectEnvelope ? effectEnvelope.from + (effectLevel - effectEnvelope.from) *
+      Math.max(0, Math.min(1, (now - effectEnvelope.at) / effectEnvelope.seconds)) : effectLevel;
+    function effects(value, seconds = 0.15, delay = 0) {
+      if (!c) return;
+      const gain = sceneGate.gain, now = c.currentTime, from = effectAt(now);
+      effectLevel = Math.max(0, Math.min(1, value));
+      effectEnvelope = seconds <= 0 && !delay ? null : { from, at: now + delay, seconds: Math.max(0.01, seconds) };
+      gain.cancelScheduledValues(now); gain.setValueAtTime(from, now);
+      if (!effectEnvelope) { gain.setValueAtTime(effectLevel, now); return; }
+      gain.setValueAtTime(from, now + delay);
+      gain.linearRampToValueAtTime(effectLevel, now + delay + effectEnvelope.seconds);
+    }
+    function stopGroup(name, seconds = 0.025) {
+      if (!c) return;
+      for (const voice of groups.get(name) || []) {
+        const now = c.currentTime;
+        voice.gain.gain.cancelScheduledValues(now);
+        voice.gain.gain.setTargetAtTime(0, now, Math.max(0.005, seconds / 4));
+        for (const source of voice.sources) { try { source.stop(now + seconds); } catch (e) { /* 已自然结束的声部无需再停。 */ } }
+      }
+      groups.delete(name);
+    }
+    function register(group, sources, nodes, gain, end) {
+      if (!groups.has(group)) groups.set(group, new Set());
+      const voice = { sources, gain };
+      groups.get(group).add(voice);
+      sources[0].onended = () => {
+        for (const node of nodes) node.disconnect();
+        groups.get(group)?.delete(voice);
+      };
+      for (const source of sources) source.stop(end);
+    }
+    function tone(group, delay, duration, frequency, finish, volume, type = 'sine', cutoff = 2000, rising = false) {
+      if (!c || c.state !== 'running' || set.mute) return;
+      const at = c.currentTime + delay, source = c.createOscillator(), gain = c.createGain(), filter = c.createBiquadFilter();
+      source.type = type; source.frequency.setValueAtTime(frequency, at);
+      source.frequency.exponentialRampToValueAtTime(finish, at + duration);
+      filter.type = 'lowpass'; filter.frequency.value = cutoff;
+      gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(volume * (rising ? 0.14 : 1), at + Math.min(0.12, duration / 4));
+      if (rising) gain.gain.linearRampToValueAtTime(volume, at + duration * 0.85);
+      else gain.gain.setValueAtTime(volume, at + duration * 0.65);
+      gain.gain.linearRampToValueAtTime(0, at + duration);
+      source.connect(filter).connect(gain).connect(buses.cinema); source.start(at);
+      register(group, [source], [source, filter, gain], gain, at + duration + 0.02);
+    }
+    function host() {
+      stopGroup('host');
+      if (!c || c.state !== 'running' || set.mute) return;
+      // 两句用不同的气口与节奏，邻接音节有黏连。末句抬高音区，拉长尾音并滚动收音，像激动地宣布开赛。
+      // 每项依次为起点、时长、起始音高、结束音高、起始元音、结束元音、重读力度。
+      const phrases = [
+        [0.07, 0.16, 142, 184, 0, 1, 0.82], [0.18, 0.25, 186, 154, 1, 2, 0.92],
+        [0.4, 0.1, 130, 151, 3, 0, 0.65], [0.48, 0.12, 169, 224, 2, 1, 0.85],
+        [0.65, 0.35, 202, 159, 0, 3, 1], [0.96, 0.13, 151, 186, 3, 2, 0.7],
+        [1.07, 0.12, 172, 208, 1, 0, 0.75], [1.18, 0.19, 193, 154, 2, 1, 0.84],
+        [1.42, 0.42, 186, 118, 0, 3, 1.02],
+        [2.21, 0.28, 210, 261, 3, 0, 0.96], [2.46, 0.11, 228, 196, 1, 2, 0.73],
+        [2.57, 0.15, 187, 244, 2, 3, 0.82], [2.7, 0.37, 245, 288, 0, 1, 1.05],
+        [3.16, 0.11, 208, 235, 3, 2, 0.68], [3.27, 0.12, 256, 212, 1, 0, 0.81],
+        [3.38, 0.18, 224, 277, 2, 1, 0.94], [3.6, 0.11, 250, 221, 3, 0, 0.76],
+        [3.78, 0.7, 284, 174, 0, 2, 1.08],
+      ], vowels = [[690, 1180], [330, 2110], [510, 1540], [290, 850]];
+      const breathBuffer = c.createBuffer(1, Math.ceil(c.sampleRate * 0.12), c.sampleRate), breathData = breathBuffer.getChannelData(0);
+      for (let i = 0; i < breathData.length; i++) breathData[i] = Math.random() * 2 - 1;
+      for (const [index, [begin, duration, pitch, endPitch, vowel, nextVowel, stress]] of phrases.entries()) {
+        const at = c.currentTime + begin;
+        const source = c.createOscillator(), gain = c.createGain(), high = c.createBiquadFilter();
+        source.type = 'sawtooth';
+        source.frequency.setValueAtTime(pitch * 0.94, at);
+        source.frequency.exponentialRampToValueAtTime(pitch * 1.06, at + duration * 0.24);
+        source.frequency.exponentialRampToValueAtTime(endPitch, at + duration);
+        high.type = 'highpass'; high.frequency.value = 200;
+        const filters = vowels[vowel].map((frequency, formant) => {
+          const filter = c.createBiquadFilter(); filter.type = 'bandpass'; filter.Q.value = formant ? 3.6 : 4.5;
+          filter.frequency.setValueAtTime(frequency, at);
+          filter.frequency.exponentialRampToValueAtTime(vowels[nextVowel][formant], at + duration * 0.8);
+          source.connect(filter).connect(high); return filter;
+        });
+        gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(0.18 * stress, at + 0.013);
+        if (index === 8 || index === 17) {
+          // 两处滚舌尾音，振幅逐拍收窄，避免用连续等距短音冒充整句讲话。
+          for (let t = 0.12; t < duration - 0.04; t += 0.052) {
+            gain.gain.linearRampToValueAtTime(0.085 * stress, at + t);
+            gain.gain.linearRampToValueAtTime(0.15 * stress, at + t + 0.022);
+          }
+        } else gain.gain.linearRampToValueAtTime(0.13 * stress, at + duration * 0.68);
+        gain.gain.linearRampToValueAtTime(0, at + duration);
+        high.connect(gain).connect(buses.cinema); source.start(at);
+        register('host', [source], [source, ...filters, high, gain], gain, at + duration + 0.02);
+        if ([0, 3, 6, 9, 12, 14, 17].includes(index)) {
+          // 摩擦辅音和送气只占很短的起音，经扩声器频段过滤后与元音黏在一起。
+          const breath = c.createBufferSource(), shape = c.createGain(), filter = c.createBiquadFilter();
+          breath.buffer = breathBuffer; filter.type = 'bandpass'; filter.frequency.value = index % 2 ? 1800 : 3300; filter.Q.value = 0.75;
+          shape.gain.setValueAtTime(0, at); shape.gain.linearRampToValueAtTime(0.032 * stress, at + 0.012);
+          shape.gain.exponentialRampToValueAtTime(0.0001, at + 0.082);
+          breath.connect(filter).connect(shape).connect(buses.cinema); breath.start(at);
+          register('host', [breath], [breath, filter, shape], shape, at + 0.1);
+        }
+      }
+    }
+    function load() {
+      stopGroup('load');
+      // 大车低频在耳机上形成压力，中低频钢铁谐波让手机也能听见卷扬振动。所有长音在闭锁前逐渐增强。
+      tone('load', 0, 3.6, 34, 48, 0.09, 'sine', 180, true);
+      tone('load', 0.05, 3.45, 67, 92, 0.08, 'triangle', 510, true);
+      tone('load', 0.12, 3.24, 109, 148, 0.09, 'triangle', 780, true);
+      tone('load', 0.35, 3.02, 183, 126, 0.07, 'triangle', 800, true);
+      tone('load', 0.48, 2.87, 327, 221, 0.035, 'sawtooth', 940, true);
+      tone('load', 2.99, 0.41, 96, 52, 0.12, 'sine', 320);
+    }
+    function ring() {
+      stopGroup('ring');
+      // 耳鸣以很低的电平持续，音高缓缓下移。主要压迫来自场景突然抽空，不靠刺耳峰值。
+      tone('ring', 0.15, 12, 2280, 1720, 0.014, 'sine', 4000);
+      tone('ring', 0.2, 11.8, 1830, 1510, 0.006, 'sine', 4000);
+    }
+    function stop() { for (const name of [...groups.keys()]) stopGroup(name); effects(1, 0.03); }
+    const controller = { effects, host, load, ring, stopGroup, stop, dispose() { stop(); cinematicUsers.delete(controller); } };
+    cinematicUsers.add(controller);
+    return controller;
   }
 
   // 战役与试听台共用这组相对音量。暂停配乐时保留同一份音效，方便原地对比。
@@ -510,7 +662,8 @@ SA.Audio = (() => {
     live.set(name, n + 1);
     voices.set(src, { g, priority, name, started: now });
     src.onended = () => { voices.delete(src); live.set(name, Math.max(0, (live.get(name) || 1) - 1)); };
-    src.start();
+    // 分镜的闭锁和看台跟声可提前排在音频时钟上。暂停会和普通一次声一起取消它们。
+    src.start(now + Math.max(0, o.delay || 0));
     recent.set(name, { t: now, x: o.x, g, max: Math.min(1.6, vol * 1.8) });
     return src;
   }
@@ -563,6 +716,7 @@ SA.Audio = (() => {
   }
   // 暂停和离场不能让上一场的余响、循环或压低包络串到下一场。菜单按钮仍在独立通道响。
   function stopEffects() {
+    for (const controller of cinematicUsers) controller.stop();
     if (!ctx) {
       for (const [clip, info] of voices) if (set.mute || BANK[info.name].bus !== 'ui') stopClip(clip);
       return;
@@ -580,5 +734,5 @@ SA.Audio = (() => {
       recent.delete(info.name);
     }
   }
-  return { BANK, file, base, play, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, campaignMusic, ctx: () => ctx };
+  return { BANK, file, base, play, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, campaignMusic, cinematic, ctx: () => ctx };
 })();

@@ -14,7 +14,53 @@ SA.S.d.vehicle = SA.V.fromCells('音频回归车', [
 context.setInterval = () => 1; context.clearInterval = () => {};
 for (const name of ['audio.js', 'battle-audio.js'])
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', name), 'utf8'), context, { filename: name });
+// 用最小音频宿主检查真实合成控制器。静音必须取消尚未开口的广播和未来耳鸣，不能等物理帧清理。
+{
+  const sources = [], gains = [];
+  const parameter = () => ({ value: 1, events: [],
+    // 保留上一渲染量子的 value，复现浏览器同帧连续设置零点和淡入时的旧值读取。
+    setValueAtTime(value, at) { this.events.push([value, at]); },
+    linearRampToValueAtTime(value, at) { this.events.push([value, at]); },
+    exponentialRampToValueAtTime(value, at) { this.events.push([value, at]); },
+    setTargetAtTime(value, at, seconds) { this.events.push([value, at, seconds]); },
+    cancelScheduledValues() { this.events.length = 0; } });
+  const node = () => ({ connect(target) { return target; }, disconnect() {} });
+  context.AudioContext = class {
+    constructor() { this.currentTime = 0; this.state = 'running'; this.sampleRate = 24000; this.destination = node(); }
+    createGain() { const gain = { ...node(), gain: parameter() }; gains.push(gain); return gain; }
+    createBiquadFilter() { return { ...node(), frequency: parameter(), Q: parameter(), gain: parameter() }; }
+    createDynamicsCompressor() { return Object.assign(node(), Object.fromEntries(['threshold', 'knee', 'ratio', 'attack', 'release'].map(key => [key, parameter()]))); }
+    createOscillator() {
+      const source = { ...node(), frequency: parameter(), start(at) { this.begin = at; }, stop(at) { this.end = at; } };
+      sources.push(source); return source;
+    }
+    createBuffer(channels, length) { return { getChannelData: () => new Float32Array(length) }; }
+    createBufferSource() { return this.createOscillator(); }
+  };
+  const sequence = SA.Audio.cinematic();
+  sequence.effects(0, 0); sequence.effects(1, 3.2, 0.45);
+  assert(gains.some(gain => gain.gain.events.some(([value, at]) => value === 0 && at === 0.45)), '黑场等待期间必须保持零音量，不能读回旧值一');
+  sequence.host(); sequence.load(); sequence.ring();
+  assert(sources.length >= 30);
+  assert(sources.some(source => source.begin > 3.5), '第二句广播应在第一句后排入音频时钟');
+  SA.Audio.settings({ mute: true });
+  assert(sources.every(source => source.end <= 0.1), '静音应取消所有已响和未来声部');
+  const count = sources.length;
+  sequence.host(); sequence.load(); sequence.ring();
+  assert.equal(sources.length, count, '静音期间不能重建合成声');
+  SA.Audio.settings({ mute: false }); sequence.ring();
+  assert.equal(sources.length, count + 2);
+  sequence.dispose();
+  assert(sources.every(source => source.end <= 0.1), '离场应取消耳鸣，不把它留给下一场');
+  assert(gains.some(gain => gain.gain.events.at(-1)?.[0] === 1), '离场应恢复场景总线');
+}
 const loaded = new Set(), heard = [], loops = new Map(), music = [];
+const cinemaCalls = [];
+SA.Audio.cinematic = () => {
+  const calls = []; cinemaCalls.push(calls);
+  return Object.fromEntries(['effects', 'host', 'load', 'ring', 'stopGroup', 'stop', 'dispose'].map(name =>
+    [name, (...args) => calls.push([name, ...args])]));
+};
 SA.Audio.load = (names = []) => { for (const name of names) loaded.add(name); };
 SA.Audio.ready = name => loaded.has(name);
 SA.Audio.play = (name, options) => { heard.push(name); return { name, options }; };
@@ -25,6 +71,7 @@ SA.Audio.campaignMusic = (name, start) => {
   const state = { name, start, playing: false, disposed: false };
   music.push(state);
   return { resume() { state.playing = true; }, pause() { state.playing = false; },
+    setLevel(value, seconds, delay) { state.level = [value, seconds, delay]; },
     finish(seconds) { state.ending = seconds; },
     dispose() { state.playing = false; state.disposed = true; } };
 };
@@ -99,8 +146,42 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   audio.event('fire', { p: false, id: 'cannon_giant', shell: true, x: b.e.pivX });
   assert(report.vol > 1 && !report.lp);
   assert.equal(music.at(-1).name, 'Grand Exhibition');
+  const calls = cinemaCalls.at(-1), before = state(b);
+  audio.cue('entry');
+  assert.equal(loops.get('bt-cinema-tread'), 'trial.yard.tread');
+  assert(calls.some(call => call[0] === 'effects' && call[1] === 0));
+  audio.cue('queen');
+  for (const name of ['trial.crowd.qual.rise', 'trial.crowd.qual.cheer', 'trial.crowd.qual.wave']) assert(heard.includes(name));
+  audio.cue('host'); assert(calls.some(call => call[0] === 'host'));
+  audio.cue('ready'); assert(!loops.has('bt-cinema-tread') && !loops.has('bt-cinema-crowd'));
+  audio.cue('load');
+  assert(calls.some(call => call[0] === 'load'));
+  assert(heard.includes('trial.feed') && heard.includes('trial.lock'));
+  audio.cue('blast'); assert(calls.some(call => call[0] === 'ring'));
+  audio.cue('impact'); assert(calls.some(call => call[0] === 'stopGroup' && call[1] === 'ring'));
+  audio.cue('exit'); assert.deepEqual(music.at(-1).level, [0, 1.2, 0]);
+  assert.equal(state(b), before, '分镜声音不能推进教学、装填或战斗时钟');
+  // 视图通过 stop/tick 暂停与继续。只接回弹道阶段的持续声，不能补一发炮口或旧机械采样。
+  b.opening.fired = 17; delete b.opening.impact;
+  audio.stop(); heard.length = 0;
+  const rings = calls.filter(call => call[0] === 'ring').length;
+  audio.tick(1 / 60);
+  assert.equal(calls.filter(call => call[0] === 'ring').length, rings + 1);
+  assert(!heard.includes('trial.blast'));
+  b.opening.fired = false; b.opening.pinned = 15;
+  audio.stop(); heard.length = 0;
+  const loading = calls.filter(call => call[0] === 'load').length;
+  audio.tick(1 / 60);
+  assert.equal(calls.filter(call => call[0] === 'load').length, loading + 1);
+  assert(!heard.some(name => ['trial.open', 'trial.feed', 'trial.seat', 'trial.lock'].includes(name)));
   SA.Audio.play = play;
+  audio.stop(); assert(calls.some(call => call[0] === 'stop'));
   audio.dispose();
+  assert(calls.some(call => call[0] === 'dispose') && !loops.size);
+  const disposedCount = calls.length, heardCount = heard.length;
+  audio.cue('entry'); audio.cue('host'); audio.cue('load');
+  assert.equal(calls.length, disposedCount); assert.equal(heard.length, heardCount);
+  assert.equal(loops.size, 0, '已销毁视图的迟到提示不能重新发声');
 }
 
 // 发行与其他玩法保留原通路，开发战役的配乐不会串入下一种模式。

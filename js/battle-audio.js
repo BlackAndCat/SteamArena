@@ -316,6 +316,10 @@ SA.BattleAudio = (() => {
     const b = B(), campaign = !SA.RELEASE && (b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
     const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene) } : b?.trial || {};
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
+    const cinema = b?.opts?.openingDuel ? SA.Audio?.cinematic?.() : null;
+    const cinemaSounds = ['trial.stand.crowd', 'trial.yard.tread', 'trial.crowd.qual.rise', 'trial.crowd.qual.cheer', 'trial.crowd.qual.wave',
+      'trial.open', 'trial.feed', 'trial.seat', 'trial.lock', 'trial.burst', 'impact.fall'];
+    const cinemaReady = b?.opts?.openingDuel && SA.Audio?.load(cinemaSounds);
     music?.resume();
     const field = sound.fieldAudio, yard = sound.yardAudio, stand = sound.standAudio;
     const contactAudio = sound.contactAudio, heavyAudio = sound.heavyAudio || sound.heavyView;
@@ -368,6 +372,60 @@ SA.BattleAudio = (() => {
       snd('trial.crowd.' + r.name, null, r.volume);
     }
     if (SA.Audio) SA.Audio.load();
+
+    // 序幕镜头由视图传入提示，音量包络与广播按真实音频秒数推进，不被炮弹慢动作拉长音高。
+    // 所有提示可在暂停后重新调用；正常战役没有这个控制器，也不会改变其混音。
+    function cue(name) {
+      if (!b?.opts?.openingDuel || !SA.Audio || st.disposed) return;
+      st.cinema = name;
+      const level = (value, seconds, delay = 0) => { cinema?.effects(value, seconds, delay); music?.setLevel?.(value, seconds, delay); };
+      const play = (sound, vol, x = 0.5, pitch = 1, delay = 0) => SA.Audio.play(sound, { vol, x, pitch, delay, priority: 2 });
+      if (name === 'entry') {
+        level(0, 0); level(1, 3.2, 0.45);
+        const entryLoops = () => {
+          if (st.cinema !== 'entry' || st.paused || st.disposed) return;
+          SA.Audio.loop('trial.stand.crowd', 'bt-cinema-crowd', { vol: 0.62, lp: 2800 });
+          SA.Audio.loop('trial.yard.tread', 'bt-cinema-tread', { vol: 0.8, rate: 0.61, x: 0.15, lp: 1500 });
+        };
+        entryLoops();
+        // 首次载入还在解码时，黑场中的履带可在录音就绪后进入。离场和跳镜头会取消这次补起。
+        Promise.resolve(cinemaReady).then(entryLoops);
+      } else if (name === 'queen') {
+        // 扩大两侧的人群层次和跟声，动态压缩器仍为炮声和全场峰值保留余量。
+        music?.setLevel?.(0.53, 0.45);
+        play('trial.crowd.qual.rise', 1.75, 0.08, 0.94);
+        play('trial.crowd.qual.cheer', 1.55, 0.91, 1.02, 0.23);
+        play('trial.crowd.qual.wave', 1.25, 0.46, 0.97, 0.75);
+        SA.Audio.loop('trial.stand.crowd', 'bt-cinema-crowd', { vol: 1.7, lp: 6200 });
+        SA.Audio.loop('trial.yard.tread', 'bt-cinema-tread', { vol: 1.05, rate: 0.58, x: 0.85, lp: 2100 });
+      } else if (name === 'host') {
+        SA.Audio.stop('bt-cinema-tread');
+        // 女王入场的长欢呼仍在响。广播时把现场与配乐压到拟声下方，两句的停顿才能清楚可辨。
+        cinema?.effects(0.06, 0.32); music?.setLevel?.(0.08, 0.32); cinema?.host();
+      } else if (name === 'ready') {
+        cinema?.stopGroup('host');
+        SA.Audio.stop('bt-cinema-crowd'); SA.Audio.stop('bt-cinema-tread');
+        level(1, 0.7);
+      } else if (name === 'load') {
+        cinema?.effects(0.52, 0.4); music?.setLevel?.(0.035, 0.35); cinema?.load();
+        play('trial.open', 0.85, 0.8, 0.71);
+        play('trial.feed', 1.05, 0.8, 0.66, 0.7);
+        play('trial.seat', 1.12, 0.8, 0.72, 2.35);
+        play('trial.lock', 1.2, 0.8, 0.71, 3.14);
+      } else if (name === 'blast') {
+        cinema?.stopGroup('load');
+        // 留出炮口爆音的前沿，再抽空整个战场；耳鸣单独走仍受用户音量控制的声部。
+        level(1, 0); level(0.025, 0.09, 0.065); cinema?.ring();
+      } else if (name === 'impact') {
+        cinema?.stopGroup('ring', 0.32);
+        cinema?.effects(1, 0.015); music?.setLevel?.(0.12, 0.12);
+        play('trial.burst', 1.08, 0.2, 0.86);
+        play('impact.fall', 0.9, 0.2, 0.7, 0.28);
+      } else if (name === 'exit') {
+        cinema?.stopGroup('host'); cinema?.stopGroup('ring', 0.3);
+        level(0, 1.2);
+      }
+    }
 
     // 视觉事件：只放声音，不拦截（battle-view 照常往下处理）
     function event(type, d) {
@@ -715,7 +773,15 @@ SA.BattleAudio = (() => {
     function tick(dt) {
       const b = B();
       if (!b || !b.p || !SA.Audio) return;
-      if (st.paused) { st.paused = false; music?.resume(); }
+      if (st.paused) {
+        st.paused = false; music?.resume();
+        // Esc 只暂停发声。恢复时按真实弹道阶段接回持续声，既不重放爆点，也不补播早已过去的送弹和闭锁。
+        if (b.opening?.fired && !b.opening.impact) {
+          cinema?.effects(0.025, 0.03); music?.setLevel?.(0.025, 0.03); cinema?.ring();
+        } else if (b.opening?.pinned && !b.opening.fired) {
+          cinema?.effects(0.52, 0.08); music?.setLevel?.(0.035, 0.08); cinema?.load();
+        }
+      }
       st.last = performance.now();
       for (const [key, s] of [['p', b.p], ['e', b.e]]) {
         if (yard) {
@@ -798,14 +864,16 @@ SA.BattleAudio = (() => {
     function silence() {
       st.paused = true;
       music?.pause();
+      cinema?.stop();
+      SA.Audio?.stop('bt-cinema-crowd'); SA.Audio?.stop('bt-cinema-tread');
       st.reaction = null;
       crowd?.clear();
       stop();
       SA.Audio?.stopEffects();
     }
     // 离场与暂时打开对话框分开处理，重试时不会再收到上一场配乐的异步回调。
-    function dispose() { silence(); music?.dispose(); }
-    return { event, observe: crowd?.observe, tick, stop: silence, dispose, vent, harpoon };
+    function dispose() { st.disposed = true; silence(); cinema?.dispose(); music?.dispose(); }
+    return { event, observe: crowd?.observe, tick, stop: silence, dispose, cue, vent, harpoon };
   }
 
   return { make, prepare, prepareCampaign };
