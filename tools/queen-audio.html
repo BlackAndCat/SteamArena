@@ -24,7 +24,7 @@
   body[data-phase="blast"] .lamp,body[data-phase="impact"] .lamp { background:#efb968; box-shadow:0 0 7px #e3a85880 }
   body[data-phase="ready"] .lamp { background:#98bfa5 }
   .console { display:flex; gap:15px; align-items:stretch }
-  .mixes { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; flex:1; min-width:0 }
+  .mixes { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:7px; flex:1; min-width:0 }
   .mix { padding:8px 11px; text-align:left; min-height:53px; display:flex; align-items:center; gap:10px }
   .mix .code { color:var(--gold); font:700 21px/1 monospace }
   .mix strong { display:block; white-space:nowrap; font-size:13px; font-weight:600 }
@@ -50,11 +50,12 @@
   kbd { display:inline-block; min-width:16px; margin:0 2px; padding:0 3px; border:1px solid #3a4851; border-bottom-width:2px; border-radius:2px; color:#bfb8a6; font:10px/15px monospace; text-align:center }
   @media(min-width:1600px) { .worktop { padding-left:32px; padding-right:32px } }
   @media(max-width:1000px) { .console { gap:9px } .mix { padding:7px; gap:7px } .mix .code { font-size:18px } .mix small { font-size:9px } .transport { padding-left:9px } h1 { font-size:16px } }
+  @media(min-width:741px) and (max-width:1100px) { .mixes { grid-template-columns:repeat(3,minmax(0,1fr)) } }
   @media(max-width:740px) {
     .worktop { padding:9px 10px } .masthead { margin-bottom:8px } .seal { width:27px; height:27px;font-size:17px } .identity { gap:9px } .subtitle { display:none }
     h1 { font-size:14px; letter-spacing:1px } .state { font-size:11px; max-width:43% }
     .console { display:grid; grid-template-columns:1fr auto; gap:8px } .mixes { grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px }
-    .mix { min-height:42px; gap:7px; padding:5px 7px } .mix strong { font-size:11px } .mix small { font-size:9px } .mix .code { font-size:17px }
+    .mix { min-height:42px; gap:4px; padding:5px } .mix strong { font-size:11px } .mix small { font-size:9px } .mix .code { font-size:15px }
     .transport { flex-direction:column; padding-left:8px } #replay,#stop { min-width:54px; flex:1; padding:4px 8px; font-size:12px }
     main { padding:0 } footer { padding:4px 10px; font-size:10px } .keys { display:none } .reference { gap:8px; font-size:11px } .privacy { margin-left:0 }
   }
@@ -71,7 +72,8 @@
       <button class="mix" data-mix="A" aria-pressed="true" disabled><span class="code">A</span><span><strong>低沉余震</strong><small>低频与柔和耳鸣</small></span></button>
       <button class="mix" data-mix="B" aria-pressed="false" disabled><span class="code">B</span><span><strong>闷响回声</strong><small>模糊声场与反射</small></span></button>
       <button class="mix" data-mix="C" aria-pressed="false" disabled><span class="code">C</span><span><strong>绵长耳鸣</strong><small>缓缓恢复听觉</small></span></button>
-      <button class="mix" data-mix="previous" aria-pressed="false" disabled><span class="code">↶</span><span><strong>上一版</strong><small>原有偏尖音色</small></span></button>
+      <button class="mix" data-mix="soft" aria-pressed="false" disabled><span class="code">4</span><span><strong>旧炮口</strong><small>A 的原出膛声</small></span></button>
+      <button class="mix" data-mix="previous" aria-pressed="false" disabled><span class="code">↶</span><span><strong>早期尖声</strong><small>更早耳鸣对照</small></span></button>
       <button class="mix" data-mix="reference" aria-pressed="false" disabled><span class="code">◎</span><span><strong>本地参考</strong><small>同步比较原声</small></span></button>
     </nav>
     <div class="transport"><button id="replay" disabled>▶ 重播</button><button id="stop" disabled>■ 停止</button></div>
@@ -83,7 +85,7 @@
   </div>
 </header>
 <main><iframe id="trial" src="../?feel=queen" title="巨炮同场试听画面" allow="autoplay" tabindex="-1"></iframe></main>
-<footer><output id="message" aria-live="polite">准备完成后，选择版本开始试听</output><span class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切换版本　<kbd>空格</kbd> 重播</span></footer>
+<footer><output id="message" aria-live="polite">准备完成后，选择版本开始试听</output><span class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切换耳鸣　<kbd>4</kbd> 旧炮口　<kbd>空格</kbd> 重播</span></footer>
 <script>
   // 开发试听工具仅持有本次选取的 File，不创建缓存或修改游戏存档。
   const frame = document.querySelector('#trial'), buttons = [...document.querySelectorAll('[data-mix]')];
@@ -152,7 +154,8 @@
   document.addEventListener('keydown', event => {
     if (!api || event.repeat || event.ctrlKey || event.metaKey || event.altKey || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
     if (event.code === 'Space') { event.preventDefault(); start(); }
-    else if (/^[123]$/.test(event.key)) { event.preventDefault(); choose(['A','B','C'][Number(event.key) - 1]); }
+    // 1 和 4 复用 A 的耳鸣，只比较巨炮出膛瞬间；更早的尖声版仍可单独点选。
+    else if (/^[1234]$/.test(event.key)) { event.preventDefault(); choose(['A','B','C','soft'][Number(event.key) - 1]); }
   });
   // 画面和音频 API 可稍晚于 iframe 的 load 就绪，准备期间不自动播放。
   let waitForAPI;
@@ -169,7 +172,7 @@
       buttons.forEach(button => button.disabled = false);
       replay.disabled = false;
       state('ready', '就绪 · 等待试听');
-      message.textContent = '选择 A、B、C 或上一版，直接听同一发巨炮';
+      message.textContent = '按 1 和 4 对比新旧炮口，A、B、C 可切换耳鸣';
     }, 100);
   });
   window.addEventListener('pagehide', () => { clearInterval(waitForAPI); generation++; api?.stop(); });

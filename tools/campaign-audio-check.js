@@ -71,9 +71,12 @@ for (const name of ['audio.js', 'battle-audio.js'])
   assert(sources.every(source => source.end <= 5.1), '离场应取消耳鸣，不把它留给下一场');
   assert(gains.some(gain => gain.gain.events.at(-1)?.[0] === 1), '离场应恢复场景总线');
   // 新版只有一层或零层轻单音。旧版双高音只允许在开发试听时出现。
-  for (const [mix, tones, center] of [['A', 1, 1130], ['B', 0, 760], ['C', 1, 1560], ['previous', 2, null]]) {
+  for (const [mix, tones, center] of [['A', 1, 1130], ['B', 0, 760], ['C', 1, 1560], ['soft', 1, 1130], ['previous', 2, null]]) {
     const control = SA.Audio.cinematic(mix), start = sources.length, first = filters.length;
     control.ring();
+    // A 和旧炮口共用后段耳鸣，区别是新版给近场爆裂留出约两百毫秒的全频声。
+    const openUntil = mix === 'soft' || mix === 'previous' ? 0.105 : 0.205;
+    assert.deepEqual(ear.frequency.events[1], [12000, 5 + openUntil]);
     const ringing = sources.slice(start).filter(s => !s.buffer);
     assert.equal(ringing.length, tones);
     if (center) {
@@ -224,7 +227,9 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   audio.cue('load', 4);
   assert.deepEqual(heardOptions.slice(beforeSeek).map(s => s.name), ['trial.lock', 'steam.hiss'], '试听从闭锁前开始，不能补播先前的吊装');
   audio.cue('blast'); assert(calls.some(call => call[0] === 'ring'));
-  const fieldLevel = calls.findLast(call => call[0] === 'effects')[1];
+  const [, fieldLevel, fadeTime, holdTime] = calls.findLast(call => call[0] === 'effects');
+  assert.equal(holdTime, 0.2, '现场声音不能过早吞掉炮口');
+  assert.equal(fadeTime, 0.06, '近声过后迅速转入听觉受震');
   assert(fieldLevel > 0.2 && fieldLevel < 0.6, '耳鸣时仍应听见压低的现场和炮声尾音');
   assert(heardOptions.some(s => s.name === 'cannon.fire' && s.options.space && s.options.delay > 0.1));
   assert(heardOptions.some(s => s.name === 'trial.crowd.qual.wave' && s.options.lp && s.options.delay > 0.4));

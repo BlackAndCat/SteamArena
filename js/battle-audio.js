@@ -438,7 +438,11 @@ SA.BattleAudio = (() => {
         cinema?.stopGroup('load');
         // 配乐退到远处。现场保留炮声、引擎与看台的层次，频带按受震的听觉曲线收窄。
         music?.setLevel?.(previous ? 0.025 : 0.012, 0.08);
-        cinema?.effects(1, 0); cinema?.effects(muffled, previous ? 0.21 : 0.14, 0.12); cinema?.ring();
+        // 给炮口前沿留足时间，再快速收进耳鸣。新旧 A 在开炮后 0.26 秒回到同一现场音量。
+        cinema?.effects(1, 0);
+        if (previous || mix === 'soft') cinema?.effects(muffled, previous ? 0.21 : 0.14, 0.12);
+        else cinema?.effects(muffled, 0.06, 0.20);
+        cinema?.ring();
         // 对面看台的低沉反射晚于近场爆点。人群跟声再晚半拍，两者都在受震的听觉滤波内。
         cinemaPlay('cannon.fire', { v: 1, vol: echo ? 0.8 : 0.43, pitch: 0.62, lp: 1250, delay: echo ? 0.39 : 0.24,
           x: 0.24, space: echo ? 1.32 : 0.8, stand: true, priority: 2 }, name);

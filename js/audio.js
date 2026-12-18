@@ -149,9 +149,10 @@ SA.Audio = (() => {
   const file = (name, i) => `${name.replace(/\./g, '-')}-${i}.wav`;
   const base = (() => { try { return new URL('../audio/', document.currentScript.src).href; } catch (e) { return 'audio/'; } })();
   const KEY = 'sa-audio';
+  const OUTPUT_TRIM = 0.66;
   const set = { master: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
-  let ctx = null, out = null, buses = null, yard = null, musicEQ = null, sceneGate = null;
+  let ctx = null, out = null, buses = null, yard = null, musicEQ = null, sceneGate = null, trim = null;
   const cinematicUsers = new Set();
   let mixUsers = 0;
   const musicVolumes = new Set();
@@ -167,7 +168,7 @@ SA.Audio = (() => {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
     // 压缩器在起音瞬间仍可能越过满幅。给多炮同时响和重采样后的峰值留约 3.6 dB 余量。
-    const trim = ctx.createGain(); trim.gain.value = 0.66;
+    trim = ctx.createGain(); trim.gain.value = OUTPUT_TRIM;
     out = ctx.createGain(); out.connect(comp); comp.connect(trim); trim.connect(ctx.destination);
     buses = { sfx: ctx.createGain(), ui: ctx.createGain(), cinema: ctx.createGain() };
     // 分镜仅控制战场声音。拟声广播和柔和耳鸣绕过这条渐变，但仍受音效、总音量和静音控制。
@@ -353,6 +354,8 @@ SA.Audio = (() => {
     const c = ensure(), groups = new Map();
     // 开发试听台复用同一条序战声音链。正式序战只用 A，上一版仅用来判断刺耳感和落点响度。
     const previous = mix === 'previous', echo = mix === 'B', long = mix === 'C';
+    // 两个对照档保留各自的旧炮口；其余版本只在出膛后约四分之一秒内改变近声。
+    const sharpBlast = !previous && mix !== 'soft';
     let effectLevel = 1, effectEnvelope = null;
     let blastAt = null, heardFor = 0;
     const effectAt = now => effectEnvelope ? effectEnvelope.from + (effectLevel - effectEnvelope.from) *
@@ -373,6 +376,10 @@ SA.Audio = (() => {
         // 命中或暂停时解除听觉滤波。暂停恢复按已经听过的秒数续播，不能把慢镜里的物理秒当音频秒。
         const now = c.currentTime, hz = hearingFilter.frequency;
         heardFor = now - blastAt; blastAt = null;
+        if (sharpBlast) {
+          trim.gain.cancelScheduledValues(now);
+          trim.gain.setValueAtTime(OUTPUT_TRIM, now);
+        }
         hz.cancelScheduledValues(now);
         if (!previous && seconds > 0.1) {
           // 落点先听到低沉的车体冲击，再逐渐听清金属和碎片，避免一帧内全频齐响。
@@ -521,7 +528,8 @@ SA.Audio = (() => {
       const curve = previous ? [[0.31, 460], [2.6, 690], [5.1, 1280], [6.55, 3000]] :
         [[0.27, echo ? 520 : 310], [2.6, echo ? 770 : 480], [5.1, long ? 640 : 890], [6.55, long ? 980 : 1350]];
       // 暂停可能落在任意两点之间。按指数斜坡求出当时频率，从这里接回剩余曲线。
-      let from = 0.105, frequency = c.sampleRate / 2;
+      const openUntil = sharpBlast ? 0.205 : 0.105;
+      let from = openUntil, frequency = c.sampleRate / 2;
       for (const [at, cutoff] of curve) {
         if (at > age) {
           if (age > from) frequency *= (cutoff / frequency) ** ((age - from) / (at - from));
@@ -530,8 +538,27 @@ SA.Audio = (() => {
         from = at; frequency = cutoff;
       }
       hz.setValueAtTime(frequency, now);
-      if (age < 0.105) hz.setValueAtTime(frequency, blastAt + 0.105);
+      if (age < openUntil) hz.setValueAtTime(frequency, blastAt + openUntil);
       for (const [at, cutoff] of curve) if (at > age) hz.exponentialRampToValueAtTime(cutoff, blastAt + at);
+      // 原重炮负责低频，另取炮声里短促的爆裂部分。只在击发时触发，暂停恢复不补第二次。
+      const crack = sharpBlast && !resume && buffers.get('cannon.fire#2');
+      if (crack) {
+        // 只在出膛时借用一部分输出余量，保留近声力度。压缩器和玩家的音量设置始终生效。
+        trim.gain.setValueAtTime(OUTPUT_TRIM, now);
+        trim.gain.linearRampToValueAtTime(0.87, now + 0.012);
+        trim.gain.setValueAtTime(0.87, now + 0.20);
+        trim.gain.linearRampToValueAtTime(OUTPUT_TRIM, now + 0.26);
+        const source = c.createBufferSource(), cut = c.createBiquadFilter(), gain = c.createGain();
+        source.buffer = crack;
+        cut.type = 'highpass'; cut.frequency.value = 450; cut.Q.value = 0;
+        gain.gain.setValueAtTime(2.4, now);
+        gain.gain.setValueAtTime(2.4, now + 0.115);
+        gain.gain.linearRampToValueAtTime(0, now + 0.26);
+        source.connect(cut).connect(gain).connect(buses.sfx);
+        reflect(gain, 1.7, true);
+        source.start(now);
+        register('ring', [source], [source, cut, gain], gain, now + 0.26);
+      }
       // 近场主炮保留原速起爆。单独拉长已有的滚雷录音，和看台反射一起通过同一层听觉滤波。
       const rumble = buffers.get('boom.big#0'), rate = previous ? 0.51 : echo ? 0.65 : 0.47;
       if (rumble && age * rate < rumble.duration) {
