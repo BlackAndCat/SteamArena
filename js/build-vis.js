@@ -113,3 +113,4 @@ SA.BUILD_VIS += '+trial-music-v2'; // 试听时缩短连射尾音、收轻场地
 SA.BUILD_VIS += '+trial-steam-tracks-v14'; // 两场试驾的蓄汽、活塞做功与钢履带过轮声。
 SA.BUILD_VIS += '+trial-diesel-v15'; // 两场试驾以老柴油机的独立爆燃声表现起步和加速。
 SA.BUILD_VIS += '+trial-diesel-idle-v16'; // 两场试驾按履带等级区分点火声，短停不再反复启动。
+SA.BUILD_VIS += '+campaign-audio'; // 开发版主线按场地播放配乐、观众、钢板撞击与分档柴油机。

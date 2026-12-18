@@ -125,6 +125,7 @@
     win.addEventListener('pagehide', e => {
       clip.pause();
       if (!e.persisted) {
+        mix?.dispose();
         request.abort();
         win.URL.revokeObjectURL(clip.src);
       }

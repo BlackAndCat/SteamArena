@@ -45,8 +45,8 @@ SA.Audio = (() => {
     'impact.punch': { n: 2, vol: 0.78, pitch: 0.06, limit: 3 },
     'impact.tear': { n: 2, vol: 0.82, pitch: 0.045, limit: 2 },
     'impact.fall': { n: 2, vol: 0.48, pitch: 0.09, limit: 3 },
-    // 第二场才预载的实录混音。重炮近声先压下场地和敌车，自己的起爆和衰减留在音效总线上。
-    'trial.blast': { n: 2, vol: 1.16, pitch: 0.025, limit: 1, bus: 'sfx' },
+    // 战役双方都可能装重炮。保留两个声部，避免远车未散的炮声吞掉玩家下一发。
+    'trial.blast': { n: 2, vol: 1.16, pitch: 0.025, limit: 2, bus: 'sfx' },
     'trial.burst': { n: 2, vol: 0.91, pitch: 0.045, limit: 1, bus: 'sfx' },
     'trial.split': { n: 2, vol: 0.63, pitch: 0.05, limit: 2, bus: 'sfx' },
     'trial.slew': { n: 1, vol: 0.19, pitch: 0, limit: 1 },
@@ -151,7 +151,9 @@ SA.Audio = (() => {
   const KEY = 'sa-audio';
   const set = { master: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
-  let ctx = null, out = null, buses = null, yard = null;
+  let ctx = null, out = null, buses = null, yard = null, musicEQ = null;
+  let mixUsers = 0;
+  const musicVolumes = new Set();
   let ambientFilter = null, fieldFilter = null, duckUntil = 0, duckDepth = 0;
   const voices = new Map();
   const buffers = new Map(), loading = new Map(), live = new Map(), lastVar = new Map(), recent = new Map(), loops = new Map();
@@ -187,6 +189,7 @@ SA.Audio = (() => {
     return set.mute ? 0 : Math.max(0, Math.min(1, info.vol * set.master * bus * 0.42));
   }
   function apply() {
+    for (const volume of musicVolumes) volume();
     if (!ctx) {
       for (const [clip, info] of voices) clip.volume = clipVolume(info);
       return;
@@ -204,25 +207,118 @@ SA.Audio = (() => {
     return { ...set };
   }
 
-  // 仅由开发试听页接入一条媒体流。共用总音量、静音和限幅，不把整首 MP3 解码进短音效缓存。
-  // 配乐不跟着重击、合锁反复起伏。试听页调音只动当前页面的增益，不写入玩家的音量偏好。
+  // 战役与试听台共用媒体混音。每场只持有自己的连接，最后一个使用者离开时恢复原音效路由。
+  // 配乐不跟着重击、合锁反复起伏，也不把整首 MP3 解码进短音效缓存。
   function trialMix(clip) {
     const c = ensure();
-    if (!c) return null;
+    if (!c || !c.createMediaElementSource) return null;
+    // 先确认浏览器接受媒体连接，再动音效路由；失败时原生媒体仍可直接播放。
+    let source;
+    try { source = c.createMediaElementSource(clip); } catch (e) { return null; }
     if (!buses.music) {
       // 铜管、手风琴的旋律和钢板脆响集中在同一频段。只在音效一侧轻收中高频，保留低频炮声。
-      const eq = c.createBiquadFilter();
-      eq.type = 'peaking'; eq.frequency.value = 2200; eq.Q.value = 0.85; eq.gain.value = -2.7;
+      musicEQ = c.createBiquadFilter();
+      musicEQ.type = 'peaking'; musicEQ.frequency.value = 2200; musicEQ.Q.value = 0.85; musicEQ.gain.value = -2.7;
       buses.sfx.disconnect(out);
-      buses.sfx.connect(eq).connect(out);
+      buses.sfx.connect(musicEQ).connect(out);
       buses.music = c.createGain();
       buses.music.connect(out);
     }
-    c.createMediaElementSource(clip).connect(buses.music);
-    return { music: buses.music.gain, sfx: buses.sfx.gain };
+    source.connect(buses.music);
+    mixUsers++;
+    let released = false;
+    return { music: buses.music.gain, sfx: buses.sfx.gain, dispose() {
+      if (released) return;
+      released = true;
+      source.disconnect();
+      if (--mixUsers) return;
+      buses.music.disconnect();
+      delete buses.music;
+      buses.sfx.disconnect(musicEQ);
+      musicEQ.disconnect(); musicEQ = null;
+      buses.sfx.connect(out);
+    } };
   }
 
-  // 仅试听台使用这组相对音量。暂停配乐时保留同一份音效，方便原地对比。
+  // 一场战役持有一个配乐控制器。预取不阻塞开战，暂停留住播放头，离场撤销载入和所有媒体连接。
+  function campaignMusic(name, start = 0) {
+    if (!window.Audio) return null;
+    const clip = new Audio(), request = new AbortController();
+    const url = base + 'music/' + encodeURIComponent(name) + '.mp3';
+    let wanted = false, disposed = false, ready = false, pending = false, blocked = false, objectURL, mix;
+    const volume = () => { clip.volume = mix ? 1 : (set.mute ? 0 : Math.max(0, Math.min(1, set.master * 0.32))); };
+    musicVolumes.add(volume);
+    volume();
+    function play() {
+      if (disposed || !wanted || !ready || pending || blocked || document.hidden || !clip.paused) return;
+      pending = true;
+      let result, interrupted = false;
+      try { result = clip.play(); } catch (e) { pending = false; blocked = e.name !== 'AbortError'; return; }
+      Promise.resolve(result).catch(error => {
+        interrupted = error.name === 'AbortError';
+        blocked = !interrupted;
+      }).finally(() => {
+        pending = false;
+        if (disposed || !wanted || document.hidden) clip.pause();
+        // 暂停会中止尚未完成的 play；快速继续时旧请求结束后再续播，不等待额外手势。
+        else if (interrupted) play();
+      });
+    }
+    function resume() { if (!disposed) { wanted = true; play(); } }
+    function pause() { wanted = false; clip.pause(); }
+    // 主线结算很短，旋律在判胜时便开始退下，给最后一击和人群起声留出空间。
+    // 如果胜负已定才收到曲目，不再从头插进一小截。
+    function finish(seconds) {
+      if (!mix) { pause(); return; }
+      mix.music.setTargetAtTime(0, ctx.currentTime, seconds / 4);
+    }
+    function gesture() { if (!disposed && wanted) { blocked = false; play(); } }
+    function visibility() { if (document.hidden) clip.pause(); else play(); }
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      pause(); request.abort();
+      clip.onloadedmetadata = clip.onended = clip.onerror = null;
+      clip.removeAttribute('src'); clip.load();
+      if (objectURL) URL.revokeObjectURL(objectURL);
+      mix?.dispose(); musicVolumes.delete(volume);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pointerdown', gesture, true);
+      window.removeEventListener('keydown', gesture, true);
+      window.removeEventListener('pagehide', dispose);
+    }
+    clip.preload = 'auto';
+    clip.onloadedmetadata = () => {
+      if (disposed) return;
+      clip.onloadedmetadata = null;
+      // 前导静音只跳过一次，整曲播放完也从同一处重新开始。
+      clip.currentTime = Math.min(start, Math.max(0, clip.duration - 0.01));
+      mix = trialMix(clip);
+      if (mix) mix.music.value = 0.32;
+      volume(); ready = true; play();
+    };
+    clip.onended = () => { clip.currentTime = start; play(); };
+    clip.onerror = dispose;
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('pointerdown', gesture, true);
+    window.addEventListener('keydown', gesture, true);
+    window.addEventListener('pagehide', dispose);
+    // 本地服务器不提供 HTTP 分段读取；Web Audio 先取当前一首压缩文件，再用媒体元素流式播放。
+    // 原生媒体退化沿用 HTTP 地址，兼容不接受 blob 音频地址的嵌入式 WebKit。
+    if (window.AudioContext || window.webkitAudioContext) {
+      fetch(url, { signal: request.signal }).then(response => {
+        if (!response.ok) throw new Error(response.status);
+        return response.blob();
+      }).then(data => {
+        if (disposed) return;
+        objectURL = URL.createObjectURL(data);
+        clip.src = objectURL;
+      }).catch(() => { if (!disposed) dispose(); });
+    } else clip.src = url;
+    return { resume, pause, finish, dispose };
+  }
+
+  // 战役与试听台共用这组相对音量。暂停配乐时保留同一份音效，方便原地对比。
   // 近炮保留冲击，撞甲和二次破口依次让位，装填与合锁从持续机械声里突出来。
   const PREVIEW_GAIN = {
     'trial.field.fire.mg': 0.56, 'trial.steel.bullet': 0.39,
@@ -331,9 +427,9 @@ SA.Audio = (() => {
     const c = ensure();
     if (c ? c.state !== 'running' : !window.Audio) return null;
     const now = c ? c.currentTime : performance.now() / 1000;
-    // 同侧多门齐射仍合成一声。试驾双方同时开火时保留左右两处起音，避免远车吞掉本车的近声。
+    // 同侧多门齐射仍合成一声。双方同时开火时保留左右两处起音。
     const r = recent.get(name);
-    if (r && now - r.t < 0.03 && !(/^trial\.(field|yard|stand|steel|track)\./.test(name) && Math.abs(r.x - o.x) > 0.2)) {
+    if (r && now - r.t < 0.03 && !(/^trial\.(blast$|field\.|yard\.|stand\.|steel\.|track\.)/.test(name) && Math.abs(r.x - o.x) > 0.2)) {
       if (r.g) r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max);
       return null;
     }
@@ -484,5 +580,5 @@ SA.Audio = (() => {
       recent.delete(info.name);
     }
   }
-  return { BANK, file, base, play, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, ctx: () => ctx };
+  return { BANK, file, base, play, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, campaignMusic, ctx: () => ctx };
 })();

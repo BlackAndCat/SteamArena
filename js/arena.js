@@ -84,6 +84,9 @@ SA.Arena = (() => {
     const pickKey = st.pick[st.mode];
     const cur = list.find(x => x.key === pickKey) || list.find(x => x.next) || list.find(x => !x.lock) || list[0] || null;
     if (cur) st.pick[st.mode] = cur.key;
+    // 只预载已选场次的交火声，真正进场后才开启配乐。
+    if (!SA.RELEASE && st.mode === 'camp' && cur)
+      SA.BattleAudio?.prepareCampaign?.(D.vehicle, cur.v, SA.Scenes.pick({ mode: 'campaign', storyKey: cur.key }));
     const s = SA.V.stats(D.vehicle);
     root.append(
       h('section', { class: 'ar-chalk' }, board(list, cur)),

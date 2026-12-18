@@ -427,7 +427,7 @@ SA.BattleView.create = function createBattleView(api) {
     const energy = mu / 3 * (d.speed / 60) ** 2;
     const broken = feel.contact.some(h => h.broken);
     const force = d.soft ? 0 : 1 - Math.exp(-0.59 * energy ** 0.75 - (broken ? 0.24 : 0));
-    showContact(d.x);
+    if (B.trial?.steelImpact) showContact(d.x);
     return { ...d, force, low: d.y >= groundAt(d.x) - C * 2, broken };
   }
 
@@ -449,7 +449,11 @@ SA.BattleView.create = function createBattleView(api) {
       else vpart('fold', data.x, data.y, 0, 0, data.ram ? 0.42 : 0.26, steel);
       for (let i = 0; i < 6; i++) vpart('glance', data.x, data.y, dir * vr(48, 161), vr(-106, 66), vr(0.14, 0.31));
     }
-    if (BA) BA.event(type, data);   // 只放声音，不拦截
+    if (BA) {
+      // 主线只把碰撞强度交给声音，不合并飘字，也不触发试驾镜头。
+      const ram = type === 'ram' && !data.punch && !SA.RELEASE && B.opts.mode === 'campaign';
+      BA.event(type, ram ? collisionCue(data) : data);
+    }
     if (type === 'fire' || type === 'hit' || type === 'break' || type === 'impact' || type === 'ram' || type === 'final') battleFx(type, data);
     if (RV && RV.event(type, data)) return;
     // 弹丸按逐件实扣合计，保留不足半点的余量。此类命中的逐格整数通知不再重复绘制。
@@ -3276,7 +3280,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 正常结算、作者工具跳页和未结束就再次入场走同一条清理路径。
   function teardown() {
     hud.sizeWatch?.disconnect();
-    if (BA) { BA.stop(); BA = null; }
+    if (BA) { BA.dispose(); BA = null; }
     if (typeof window === 'undefined') return;
     window.removeEventListener('blur', clearInput);
     window.removeEventListener('resize', fit);
@@ -3300,7 +3304,7 @@ SA.BattleView.create = function createBattleView(api) {
     BD = SA.Scenes.pick(opts);
     RV = isRoute() && SA.RouteView ? SA.RouteView.make({ getB: () => B, groundAt, frontEdge, GROUND, W, H }) : null;
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];
-    BA = SA.BattleAudio && SA.Audio ? SA.BattleAudio.make({ getB: () => B }) : null;
+    BA = SA.BattleAudio && SA.Audio ? SA.BattleAudio.make({ getB: () => B, scene: BD }) : null;
 
     const screen = document.querySelector('#screen');
     screen.innerHTML = '';

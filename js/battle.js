@@ -509,7 +509,8 @@ SA.Battle = (() => {
     }
     if (c >= K.COLS) return;
     const r = Math.floor((y - cellY(0, def)) / C), o = def.occ[r]?.[c];
-    if (o && !alive(o.cell) && sh.dmg >= 40) {
+    // 主线只量净空供观众反应。扫除旧架仍限于试驾，不能改变正式弹道上的占格。
+    if (B.trial?.arenaShow && o && !alive(o.cell) && sh.dmg >= 40) {
       flatten(def, r, c, false);
       sh.cutFrame = true;
     }
@@ -757,9 +758,10 @@ SA.Battle = (() => {
     imp.armor = 'bounce';
     if (att) att.events.ricochet++;
     const [x, y] = modCenter(def, imp.layer, imp.r, imp.c);
-    // 试驾的跳弹先于实扣和落点通知，随事件带上弹源，避免靠上一次开火猜测交错射击的枪炮。
+    // 跳弹先于实扣和落点通知，随事件带上弹源，避免靠上一次开火猜测交错射击的枪炮。
     emit('ricochet', { x: x, y: y, back: att && att.x < def.x ? -1 : 1,
-      ...(B.trial?.contactAudio ? { w: imp.sourceId, p: att === B.p, source: imp.source } : {}) });
+      ...(B.trial?.contactAudio || (!SA.RELEASE && !B.headless && B.opts.mode === 'campaign')
+        ? { w: imp.sourceId, p: att === B.p, source: imp.source } : {}) });
     return dmg * T.RICOCHET_DAMAGE;
   }
 
@@ -2192,7 +2194,7 @@ SA.Battle = (() => {
         const res = advance(sh, sh.to, dt / n);
         if (sh.range && Math.hypot(sh.x - sh.originX, sh.y - sh.originY) > sh.range) { sh.done = true; continue; }
         if (!res) {
-          if (B.trial?.arenaShow && sh.big) passHull(sh);
+          if (sh.big && (B.trial?.arenaShow || (!SA.RELEASE && !B.headless && B.opts.mode === 'campaign'))) passHull(sh);
           continue;
         }
         sh.done = true;
