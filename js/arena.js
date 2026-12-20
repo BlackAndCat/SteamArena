@@ -70,12 +70,16 @@ SA.Arena = (() => {
   const giftName = (r) => (r.key && SA.uniqueByKey(r.key)?.name) || M[r.id]?.name || r.id;
   const giftText = (e) => giftsOf(e).map(r => `${giftName(r)} ×${r.count || 1}`).join(' · ');
   const challengeMode = () => st.mode === 'camp' || st.mode === 'side';
+  // 桌面挑战页统一采用精简目录与预览，教学锁定由 Guide 另外控制。
+  const desktopChallenge = () => challengeMode() && typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+  const label = (key, fallback, ...args) => typeof SA.Config.get('ui').messages[key] === 'string' ? SA.Config.text(key, ...args) : fallback;
   // ---------- 页面（界面重建 v3）：左黑板赛程 · 中对决海报 · 右对手档案 + 下注凭单 + 调速杆 ----------
   function render(foldKey) {
     if (!root || !root.isConnected) return;
     const D = d(), UI = SA.PX.ui;
     root.innerHTML = '';
     root.classList.toggle('challenge-board', challengeMode());
+    root.classList.toggle('challenge-desktop', desktopChallenge());
     root.classList.toggle('author-preview', !SA.RELEASE);
     if (st.mode === 'route') { renderRoute(); return; }
     if (st.pick.tour == null) st.pick.tour = D.round;
@@ -120,20 +124,25 @@ SA.Arena = (() => {
     const D = d(), UI = SA.PX.ui, X = SA.PX;
     const tabs = tabsEl();
     const line = (e) => {
-      const name = st.mode === 'camp' ? SA.Config.text('arena_challenge_number', e.number, e.name) : st.mode === 'side' ? SA.Config.text('arena_side_row', e.index + 1, e.name) : e.title.replace(/^第 \d+ 轮 · /, '');
+      const simple = desktopChallenge();
+      const name = simple ? e.name : st.mode === 'camp' ? SA.Config.text('arena_challenge_number', e.number, e.name) : st.mode === 'side' ? SA.Config.text('arena_side_row', e.index + 1, e.name) : e.title.replace(/^第 \d+ 轮 · /, '');
       const done = e.replay || (e.tag && e.tag[0] === 'ok'), next = e.next || (e.tag && e.tag[0] === 'next');
       const w = Math.round(([...name].length * 18 + 8) / 2);
-      return h('button', { class: `ch-row ${challengeMode() ? 'challenge-row' : ''} ${cur && cur.key === e.key ? 'on' : ''} ${e.lock && !done ? 'lock' : ''}`, 'data-page-key': `arena:${st.mode}:${e.key}`, onclick: () => { st.pick[st.mode] = e.key; render(); } },
-        h('span', { class: 'ck' }, done ? '✓' : ''),
+      return h('button', { class: `ch-row ${challengeMode() ? 'challenge-row' : ''} ${simple && done ? 'completed' : ''} ${cur && cur.key === e.key ? 'on' : ''} ${e.lock && !done ? 'lock' : ''}`, 'data-page-key': `arena:${st.mode}:${e.key}`, onclick: () => { st.pick[st.mode] = e.key; render(); } },
+        h('span', { class: 'ck' }, simple ? e.number || e.index + 1 : done ? '✓' : ''),
         h('span', { class: 'nm' }, name, done && !challengeMode() ? UI.img(X.chalkLine(w), 2, 'position:absolute;left:-4px;top:11px') : null,
           next && !challengeMode() ? UI.img(X.ellipse(w + 10, 17, SA.PAL.fire[3], 0.06), 2, 'position:absolute;left:-14px;top:-4px') : null),
+        simple ? h('span', { class: 'challenge-check', 'aria-hidden': 'true' }, done ? '✓' : '') : null,
         challengeMode() ? h('span', { class: 'challenge-detail' },
           giftsOf(e).length ? h('span', { class: 'challenge-gifts' }, SA.Config.text('arena_first_win', giftText(e))) : null) : null,
         !challengeMode() ? h('span', { class: 'who' }, e.boss || (e.tag && e.tag[1] === 'Boss') ? 'Boss' : (e.pilot || '').split(' ').pop()) : null,
         !challengeMode() && rewardsOf(e).filter(x => !x.claimed).length ? h('span', { class: 'uq', title: SA.Config.text("arena_c99992c3e6ed") }, '★') : null);
     };
     let rows;
-    if (st.mode === 'camp') {
+    if (desktopChallenge() && st.mode === 'camp') {
+      // 规则接口只返回已胜与当前可打的场次，不添加未来章数和关卡总数。
+      rows = list.map(line);
+    } else if (st.mode === 'camp') {
       const byCh = new Map();
       for (const e of list) { const ci = +String(e.key).split(',')[0]; if (!byCh.has(ci)) byCh.set(ci, []); byCh.get(ci).push(e); }
       if (!st.openCh || st.openFor !== SA.Camp.chIndex()) { st.openCh = new Set([SA.Camp.chIndex()]); st.openFor = SA.Camp.chIndex(); }
@@ -164,7 +173,7 @@ SA.Arena = (() => {
     // 列表底下不再写规则说明（重打不奖不罚写在海报上）；街头赛留「换一批对手」
     const foot = st.mode === 'street' ? h('button', { class: 'ch-tab', onclick: () => { SA.Street.offers(true); render(); } }, SA.Config.text("arena_b111553da074")) : null;
     // 黑板左下角钉一块朝左的木路牌：直接回车间改车（和右下角的出战拉杆左右对着）
-    return [tabs, st.mode === 'camp' && SA.Camp.done() ? h('div', { class: 'challenge-complete', role: 'status' }, SA.Config.text('arena_challenge_complete')) : null, h('div', { class: 'ch-list' }, rows), foot, garageSign()];
+    return [desktopChallenge() ? h('div', { class: 'ar-challenge-title' }, label('arena_challenge_title', SA.Config.text('arena_7ae0219da3ae'))) : null, tabs, st.mode === 'camp' && SA.Camp.done() ? h('div', { class: 'challenge-complete', role: 'status' }, SA.Config.text('arena_challenge_complete')) : null, h('div', { class: 'ch-list ar-challenge-list' }, rows), foot, garageSign()];
   }
   const garageSign = () => (SA.Camp.has('garage') ? h('div', { class: 'ar-garage' },
     SA.PX.ui.sign(SA.Config.text('home_98d39d5eed3f'), -1, 72, { onclick: () => SA.nav('garage'), title: SA.Config.text('arena_back_garage'), seed: 11 })) : null);
@@ -308,40 +317,53 @@ SA.Arena = (() => {
     c.classList.add('ar-car'); return c;
   };
   // 挑战海报把双方真实的装配直接摆在对决位，保留朝向、材料和特殊底盘外观。
-  function contender(v, flip, rating) {
+  function contender(v, flip, rating, hidden = false) {
     const X = SA.PX, art = X.trim(SA.SPR.renderVehicle(v, { key: 'arena-poster', t: 0, heat: 0.45, water: 0.8 }));
     const image = X.ui.img(art, art.width <= 80 && art.height <= 88 ? 2 : 1, flip ? 'transform:scaleX(-1)' : '');
-    return h('div', { class: 'challenge-car' }, h('div', { class: 'machine' }, image),
-      h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text('arena_b9905636ed01')), X.ui.num(rating)));
+    return h('div', { class: `challenge-car${hidden ? ' concealed' : ''}` }, h('div', { class: 'machine' }, image),
+      desktopChallenge() ? null : h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text('arena_b9905636ed01')), X.ui.num(rating)));
+  }
+
+  // 金币沿用黄铜像素盘，金额仍来自同一场比赛的规则奖励。
+  function prizeCoin() {
+    const X = SA.PX, k = X.C(13, 13), g = k.g;
+    g.fillStyle = '#4b3516'; g.beginPath(); g.arc(6, 6, 6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#d9a441'; g.beginPath(); g.arc(6, 6, 5, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#ffdf91'; g.strokeRect(3.5, 3.5, 5, 5);
+    return X.ui.img(k.c, 2);
   }
 
   function poster(e, s) {
     const D = d(), UI = SA.PX.ui, X = SA.PX;
     if (!e) return h('p', {}, SA.Config.text("arena_7bd3bb3555fd"));
+    const simple = desktopChallenge();
     const total = SA.CAMPAIGN.slice(0, SA.Camp.chapterCount()).reduce((sum, ch) => sum + ch.stages.length, 0);
-    const where = st.mode === 'camp' ? `${String(e.number).padStart(2, '0')} / ${total}`
+    // 乡野起步战在正式挑战前，海报从钉子号的 01 开始编号。左列仍按实际出场顺序排列。
+    const id = String(st.mode === 'camp' ? e.number - 1 : e.index + 1).padStart(2, '0');
+    const where = simple ? label('arena_challenge_id', id, id) : st.mode === 'camp' ? `${String(e.number).padStart(2, '0')} / ${total}`
       : st.mode === 'side' ? SA.Config.text('arena_side_where', SA.Side.find(e.key)?.line.name || '', e.index + 1) : st.mode === 'tour' ? SA.Config.text("arena_c177769a100d", `${Number(e.key) + 1}`) : SA.Config.text("arena_dc638f0b9759");
     const out = [
-      h('div', { class: 'ar-kick' }, where),
+      h('div', { class: 'ar-kick ar-challenge-id' }, where),
       challengeMode() ? h('div', { class: 'ar-title challenge-title' }, e.name) : e.boss || (e.tag && e.tag[1] === 'Boss')
         ? h('div', { class: 'ar-title boss' }, UI.img(X.brush(SA.Config.text("arena_c56a1dfb49ec"), 34, X.RED, X.INK, 5), 2), UI.stamp('Boss', 'position:absolute;right:6px;top:10px'))
         : h('div', { class: 'ar-title' }, UI.img(X.brush(e.v?.name || e.name, 22, X.INK, '#b59c6c', 3), 2)),
-      challengeMode() ? h('div', { class: 'challenge-versus' },
+      challengeMode() ? h('div', { class: 'challenge-versus ar-opponent-preview' },
         contender(D.vehicle, false, s.rating),
-        UI.loop(h('span', { class: 'dui' }, SA.Config.text('arena_74570c72706a')), 42, 38, 7),
-        contender(e.v, true, e.rating)) : h('div', { class: 'ar-vs' },
+        simple ? h('span', { class: 'challenge-vs', 'aria-label': 'VS' }, 'VS') : UI.loop(h('span', { class: 'dui' }, SA.Config.text('arena_74570c72706a')), 42, 38, 7),
+        contender(e.v, true, e.rating, simple && !e.replay)) : h('div', { class: 'ar-vs' },
         h('div', { class: 'who' }, oval(SA.Config.text("arena_a0c7716669b5")), h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text("arena_b9905636ed01")), UI.num(s.rating))),
         h('div', { class: 'mid' }, UI.loop(h('span', { class: 'dui' }, SA.Config.text("arena_74570c72706a")), 42, 38, 7)),
         h('div', { class: 'who' }, oval(e.pilot), h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text("arena_b9905636ed01")), UI.num(e.rating)))),
       challengeMode() ? null : h('div', { class: 'ar-cars' }, engraved(D.vehicle, false), engraved(e.v, true)),
       challengeMode() ? h('div', { class: 'challenge-info' },
-        e.v?.name && e.v.name !== e.name ? h('div', {}, h('b', {}, SA.Config.text('arena_challenge_vehicle')), ' ', e.v.name) : null,
-        e.blurb ? h('div', {}, h('b', {}, SA.Config.text('arena_challenge_tactics')), ' ', e.blurb) : null,
+        !simple && e.v?.name && e.v.name !== e.name ? h('div', {}, h('b', {}, SA.Config.text('arena_challenge_vehicle')), ' ', e.v.name) : null,
+        !simple && e.blurb ? h('div', {}, h('b', {}, SA.Config.text('arena_challenge_tactics')), ' ', e.blurb) : null,
         h('div', { class: 'challenge-reward-head' }, SA.Config.text(e.replay ? 'arena_first_win_claimed' : 'arena_first_win_title')),
         h('div', { class: 'challenge-reward-list' }, giftsOf(e).map(r => h('div', { class: 'challenge-reward' },
           SA.SPR.moduleCanvas(r.id, 0.5, r.mt || 1, SA.uniqueByKey(r.key)?.look), h('span', {}, `${giftName(r)} ×${r.count || 1}`))))) : null,
       challengeMode() && !e.replay && !e.prize ? null : h('div', { class: 'ar-prize' }, e.replay ? UI.hand(SA.Config.text('arena_replay_short'), 14, 'white-space:normal')
-        : e.prize ? [SA.Config.text("arena_f7bb3f29fe85"), UI.underline(UI.num(money(e.prize)), 30, 4), SA.Config.text("arena_dc4c740e190f")] : SA.Config.text("arena_aa2838275625")),
+        : e.prize ? [SA.Config.text("arena_f7bb3f29fe85"), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4), simple ? null : SA.Config.text("arena_dc4c740e190f")] : SA.Config.text("arena_aa2838275625")),
+      simple ? h('div', { class: 'ar-preview-story', 'data-page-key': `arena-story:${st.mode}:${e.key}` }, SA.Guide?.stepText?.(`arena.preview.${st.mode}.${e.key}`) || SA.Guide?.stepText?.('arena.preview') || '') : null,
     ];
     return out;
   }
@@ -357,8 +379,14 @@ SA.Arena = (() => {
     if (hurt.length) out.push(h('div', { class: 'ar-note' }, UI.hand(SA.Config.text("arena_05a52db1749a", `${hurt.length}`), 16),
       UI.btn(SA.Config.text("arena_218d949df8a3", `${money(cost)}`), { sm: true, title: SA.Config.text("arena_414fbcf0218b", `${SA.UI.repairBrief(hurt)}`), onclick: () =>
         SA.UI.pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, lines: [SA.UI.repairList(hurt)], onPaid: () => { SA.S.repairCells(hurt); SA.UI.toast(SA.Config.text("arena_77de03b04937")); render(); } }) })));
-    const warns = s.warnings.filter(w => !/损毁/.test(w));
-    if (warns.length) out.push(h('div', { class: 'ar-note px-small' }, warns.join('；')));
+    if (desktopChallenge()) {
+      if (s.canDeploy && s.demand > s.supply) out.push(h('div', { class: 'ar-note ar-power-warning', role: 'status' },
+        h('span', { class: 'ar-warning-mark', 'aria-hidden': 'true' }, '!'),
+        h('span', {}, SA.Config.text('vehicle_5be9817aa75b', Math.round(s.power * 100)))));
+    } else {
+      const warns = s.warnings.filter(w => !/损毁/.test(w));
+      if (warns.length) out.push(h('div', { class: 'ar-note px-small' }, warns.join('；')));
+    }
     return out;
   }
 

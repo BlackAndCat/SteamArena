@@ -401,6 +401,10 @@ SA.BattleView.create = function createBattleView(api) {
   function emit(type, data = {}) {
     sync();
     if (!B || B.headless) return;
+    if (type === 'lessonComplete') {
+      SA.Story?.mark?.('guide:battle.pc_' + data.kind);
+      return;
+    }
     SA.Guide?.battleEvent?.(type, data, B, hud);
     if (type === 'openingCue' && data.name === 'load') {
       clearInput();
@@ -2162,7 +2166,9 @@ SA.BattleView.create = function createBattleView(api) {
     // 填充用沿弹道方向的渐变：准星法平面之前是正常浓度，之后 FAN_TAIL 像素内淡到 0
     const pl = ctx.plane, gr = g.createLinearGradient(pl.x, pl.y, pl.x + pl.dx * FAN_TAIL, pl.y + pl.dy * FAN_TAIL);
     gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(244,247,238,0)');
-    g.save(); g.globalAlpha *= 0.16; g.fillStyle = gr; g.beginPath();
+    // 教学只提高当前真实弹道扇区的亮度，边界仍由同一散布与碰撞计算得到。
+    const teaching = B.opening?.spreadLesson || B.pcLesson?.kind === 'cannon';
+    g.save(); g.globalAlpha *= teaching ? 0.32 + 0.12 * Math.sin(performance.now() / 170) : 0.16; g.fillStyle = gr; g.beginPath();
     const triangle = (a, b, c) => {
       const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
       if (Math.abs(cross) < 0.001) return;
@@ -2226,7 +2232,7 @@ SA.BattleView.create = function createBattleView(api) {
     info.slewing = Math.abs(want.a - cur) > 1;
     info.windup = p.fireHeld && p.heldT < w.m.windup;
     const pr = predict(p, B.e, w, cur, side);
-    const col = P.white;
+    const col = B.opening?.spreadLesson || B.pcLesson?.kind === 'cannon' ? P.brass[3] : P.white;
     const big = w.m.proj === 'shell';
     SA.SPR.useCtx(g);
     const sp = spreadDeg(p, B.e, w);
@@ -2237,7 +2243,8 @@ SA.BattleView.create = function createBattleView(api) {
     else B.fanSp += (sp - B.fanSp) * Math.min(1, dtv * (sp > B.fanSp ? 20 : 4));
     B.fanW = w.key;
     if (sp > 0) {
-      drawFan(p, w, cur, side, B.fanSp, col);
+      if (!B.opening?.spreadLesson && !(B.pcLesson?.kind === 'cannon' && B.pcLesson.stage !== 'fired'))
+        drawFan(p, w, cur, side, B.fanSp, col);
       if (aimT) {
         let n = 0;
         for (const q of QS) if (sameCell(predict(p, B.e, w, cur, side, q * sp).hit, aimT)) n++;
@@ -2944,6 +2951,9 @@ SA.BattleView.create = function createBattleView(api) {
       I.entry = { p: p.cx - 24 - W / 2 / 2.26 - p.x1 - 14, e: e.cx - 35 + W / 2 / z - e.x0 + 16 };
       I.dx = { ...I.entry }; I.spd = { p: 0, e: 0 };
       I.hostLines = prologueLines('host');
+      if (I.hostLines.length >= 4) I.reel.cues.push([2.55, 'host-left']);
+      if (I.hostLines.length >= 3) I.reel.cues.push([7.65, 'host-right']);
+      I.reel.cues.sort((a, b) => a[0] - b[0]);
       hud.lessons = prologueLines(touchUI ? 'touch' : 'desktop');
       hud.root.classList.add('bt-film');
       cv.style.filter = 'brightness(0)';
@@ -3496,29 +3506,75 @@ SA.BattleView.create = function createBattleView(api) {
     dg.fillStyle = 'rgba(5,9,15,.68)'; dg.fill('evenodd');
     dg.restore();
   }
-  function operationMouse(ready, rapid) {
-    const down = !!B.keys.fire, sp = pointerSprite('mouse'), scale = Math.min(4, 2.7 * legible());
+  // 短提示跟随真实鼠标坐标，留出准星与指针的空隙，并在画布边缘向内折返。
+  function pointerLesson(id, fallback, point = B.aimScreen) {
+    const text = SA.Guide?.stepText?.(id) || fallback;
+    if (!text) return;
+    const fs = Math.min(25, 18 * legible()), [px, py] = point || [W * 0.65, H * 0.45];
     dg.save(); dg.setTransform(DPX, 0, 0, DPX, 0, 0);
-    const x = W / 2 - sp.cv.width * scale / 2, y = 76;
-    dg.fillStyle = '#0c121b'; dg.fillRect(x - 20, y - 15, sp.cv.width * scale + 40, sp.cv.height * scale + 30);
-    dg.drawImage(sp.cv, x, y, sp.cv.width * scale, sp.cv.height * scale);
-    // 鼠标左键随真实按压变亮，准备完毕后变绿并给出向上的松手箭头。
-    dg.fillStyle = ready ? '#8ce6a5' : down ? '#f5d77a' : '#7d8999';
-    dg.fillRect(x + 2 * scale, y + 2 * scale, 4 * scale, 6 * scale);
-    if (ready) {
-      dg.fillRect(x + 13 * scale, y + 6 * scale, 2 * scale, 8 * scale);
-      dg.beginPath(); dg.moveTo(x + 10 * scale, y + 8 * scale); dg.lineTo(x + 14 * scale, y + 3 * scale); dg.lineTo(x + 18 * scale, y + 8 * scale); dg.fill();
+    dg.font = `900 ${fs}px "Microsoft YaHei", sans-serif`;
+    const half = (dg.measureText(text).width + fs) / 2;
+    const mouse = point === B.aimScreen;
+    const left = half + (mouse ? 26 : 0);
+    const x = clamp(px + left + half + 30 < W - 12 ? px + left + 30 : px - half - 30, left + 12, W - half - 12);
+    const y = clamp(py - 42, 28, H - 28);
+    dg.globalAlpha = feel.reduced ? 1 : 0.74 + 0.26 * Math.sin(performance.now() / 170);
+    brassTag(text, x, y, fs);
+    // 鼠标左键亮起表示按住，按键上抬表示松开。炮口与座舱的目标说明不带按键。
+    if (mouse) {
+      const mx = Math.round(x - half - 24), my = Math.round(y - 14);
+      dg.fillStyle = P.black; dg.fillRect(mx, my, 21, 29);
+      dg.fillStyle = P.white; dg.fillRect(mx + 2, my + 14, 17, 13); dg.fillRect(mx + 12, my + 2, 7, 10);
+      dg.fillStyle = P.brass[3]; dg.fillRect(mx + 2, my + (id === 'battle.pc_release' ? -5 : 2), 8, 10);
     }
-    const text = SA.Guide?.stepText?.(rapid ? 'battle.pc_mg_hold' : ready ? 'battle.pc_release' : 'battle.pc_aim')
-      || SA.Config.text(ready ? 'battle_view_demo_release' : 'battle_view_demo_hold');
-    brassTag(text, W / 2, y + sp.cv.height * scale + 38, Math.min(28, 19 * legible()));
     dg.restore();
   }
-  // 首场机枪实弹教学与重炮分开，按住打出首发就收起遮罩，不代发、不修改战果。
+  function operationMouse(ready, rapid) {
+    pointerLesson(rapid ? 'battle.pc_mg_hold' : ready ? 'battle.pc_release' : 'battle.pc_aim',
+      SA.Config.text(ready ? 'battle_view_demo_release' : 'battle_view_demo_hold'));
+  }
+  // 用真实炮口与现有散布扇区讲解范围，不另画一个与武器精度不符的示意锥。
+  function spreadLesson(explain = true) {
+    const w = B.p.weapons.find(w => w.cell.id === B.p.sel && !w.blocked);
+    if (!w || !B.aim) return;
+    // 扇区放在暗幕之上，并沿正式预览的实时炮口角、侧挂目标和散布计算。
+    const target = targetAt(B.e, ...B.aim), previous = g;
+    dg.save();
+    dg.setTransform(B.cam.z * DPX, 0, 0, B.cam.z * DPX, -B.cam.x * B.cam.z * DPX, -B.cam.y * B.cam.z * DPX);
+    g = dg;
+    drawFan(B.p, w, barrel(B.p, w), target?.layer === 'side', spreadDeg(B.p, B.e, w), P.brass[3]);
+    g = previous; dg.restore();
+    const point = toScreen(...muzzle(B.p, w));
+    dg.save(); dg.setTransform(DPX, 0, 0, DPX, 0, 0);
+    const radius = feel.reduced ? 18 : 18 + 5 * Math.sin(performance.now() / 170);
+    dg.strokeStyle = '#ffe392'; dg.lineWidth = 3;
+    dg.beginPath(); dg.arc(point[0], point[1], radius, 0, Math.PI * 2); dg.stroke(); dg.restore();
+    if (explain) pointerLesson('battle.pc_spread', '', [point[0], point[1] - 28]);
+  }
+  // 机枪连射后指出驾驶舱，小炮蓄稳后提示自动击发。遮罩不代发，也不修改战果。
   function gunControls() {
-    if (!hud.simple || B.p.dead || B.ending) return;
+    if (!B.pcLesson || B.p.dead || B.ending) return;
+    const lesson = B.pcLesson;
     operationShade([B.p, B.e]);
-    operationMouse(false, true);
+    if (lesson.kind === 'mg') {
+      if (lesson.stage === 'hold') operationMouse(false, true);
+      else if (lesson.stage === 'sustain') pointerLesson('battle.pc_mg_sustain', SA.Config.text('battle_view_demo_hold'));
+      else {
+        // 逐件找仍存活的敌方座舱，指示随车辆与镜头移动。
+        let target;
+        SA.V.each(B.e.v, (cell, r, c, layer) => { if (!target && cell.hp > 0 && SA.isCockpit(cell.id)) target = modCenter(B.e, layer, r, c); });
+        if (target) {
+          const point = toScreen(...target);
+          dg.save(); dg.setTransform(DPX, 0, 0, DPX, 0, 0); dg.strokeStyle = '#ffe392'; dg.lineWidth = 3;
+          dg.beginPath(); dg.arc(point[0], point[1], feel.reduced ? 24 : 24 + Math.sin(performance.now() / 170) * 4, 0, Math.PI * 2); dg.stroke(); dg.restore();
+          pointerLesson('battle.pc_cockpit', '', point);
+        }
+      }
+    } else {
+      pointerLesson(lesson.stage === 'aim' ? 'battle.pc_cannon_aim' : 'battle.pc_cannon_auto',
+        SA.Config.text('battle_view_demo_hold'));
+      if (lesson.stage !== 'fired') spreadLesson(false);
+    }
   }
   // 操作示意复用两端现有按键、手套和准星。只演示当前步骤，不替玩家发送输入。
   function openingControls() {
@@ -3537,6 +3593,7 @@ SA.BattleView.create = function createBattleView(api) {
         dg.save(); ctlDraw({ clock: B.t, ctlT: age }, part, B.cam.z * DPX); dg.restore();
       } else if (part !== 'reload') {
         operationMouse(B.p.focus >= 0.999 && B.keys.fire, false);
+        if (run.spreadLesson) spreadLesson();
       }
       return;
     }
@@ -3551,12 +3608,12 @@ SA.BattleView.create = function createBattleView(api) {
     const I = B.intro;
     if (!I) {
       if (B.opening) openingControls();
-      else if (B.gunLesson) gunControls();
+      else if (B.pcLesson) gunControls();
       return;
     }
     if (I.reel) {
       letterbox(easeIO((I.reel.end - I.t) / 0.65));
-      const voiceStart = I.reel.cues[2][0], lines = I.hostLines || [];
+      const voiceStart = I.reel.cues.find(cue => cue[1] === 'host')[0], lines = I.hostLines || [];
       // 保留两句对准两段扩音器拟声的基线；若作者写入三至四句，前句顺应两车入场特写依次浮现。
       const slots = lines.length >= 4
         ? [[2.55, 5.45, lines[0], 0], [7.65, 11.15, lines[1], 0], [voiceStart, voiceStart + 2.2, lines[2], 0], [voiceStart + 2.2, voiceStart + 4.6, lines[3], 1]]
@@ -3773,8 +3830,17 @@ SA.BattleView.create = function createBattleView(api) {
     hud.simple = !!window.matchMedia?.('(pointer: fine)')?.matches && !!(B.opening || (opts.mode === 'campaign' && !opts.replay && (opts.storyKey || opts.stageKey) === '0,0'));
     if (B.opening) B.releaseOnly = hud.simple;
     // 旧档和试验车若没有可用的起步机枪，不能让对手等待不可能完成的教学。
-    B.gunLesson = hud.simple && !B.opening && B.p.groups.length === 1 &&
+    B.gunLesson = hud.simple && !B.opening && !SA.Guide?.seen?.('battle.pc_mg') && B.p.groups.length === 1 &&
       B.p.weapons.some(w => !w.blocked && w.cell.id === 'mg_s');
+    if (B.gunLesson) B.pcLesson = { kind: 'mg', stage: 'hold', age: 0 };
+    // 第二场只在新档的第一轮挑战介绍小炮，旧档与重打保留正常武器选择。
+    if (!touchUI && !B.opening && opts.mode === 'campaign' && !opts.replay &&
+      (opts.storyKey || opts.stageKey) === '0,1' && SA.S.d.opening && !SA.Guide?.seen?.('battle.pc_cannon') &&
+      B.p.weapons.some(w => !w.blocked && w.cell.id === 'cannon_s')) {
+      B.p.sel = 'cannon_s';
+      B.gunLesson = true;
+      B.pcLesson = { kind: 'cannon', stage: 'aim', age: 0 };
+    }
     hud.aimRing = null;
     hud.dash = hasPX ? dashboard() : null;
     const btRoot = h('div', { class: `bt${touchUI ? ' touchui' : ''}` }, wrap, hud.dash || '', hud.aimRing || '');

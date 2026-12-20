@@ -36,7 +36,12 @@ function completeLesson(b) {
   until(b, () => b.opening.lesson === 'fire' && b.p.focus >= 1, 8, true);
   b.keys.fire = false;
   until(b, () => b.opening.lesson === 'reload', 2, true);
-  until(b, () => b.opening.push, 20);
+  until(b, () => b.opening.lesson === 'aim', 20);
+  assert(b.opening.spreadLesson && !b.opening.push);
+  b.keys.fire = true;
+  until(b, () => b.p.focus >= 1, 8, true);
+  b.keys.fire = false;
+  until(b, () => b.opening.push, 2, true);
 }
 
 // 挂机超过正式战斗时限也必须等待操作，教学中的女王不前进、不提前开炮。
@@ -76,7 +81,20 @@ debug.step(0.5);
 assert.equal(lesson.opening.lesson, 'reload');
 assert.equal(lesson.e.x, enemyX);
 assert(!lesson.opening.push);
-until(lesson, () => lesson.opening.push, 20);
+until(lesson, () => lesson.opening.lesson === 'aim', 20);
+assert(lesson.opening.spreadLesson && !lesson.opening.push);
+const secondWaitX = lesson.e.x;
+debug.step(20);
+assert.equal(lesson.e.x, secondWaitX, '第二炮前女王必须继续等待');
+assert.equal(lesson.opening.heavyShots, 1);
+lesson.keys.fire = true;
+until(lesson, () => lesson.opening.lesson === 'fire' && lesson.p.focus >= 1, 8, true);
+debug.step(1);
+assert(!lesson.opening.push, '第二炮按住蓄稳时还不能放行女王');
+lesson.keys.fire = false;
+until(lesson, () => lesson.opening.push, 2, true);
+assert.equal(lesson.opening.heavyShots, 2);
+assert(!lesson.opening.spreadLesson);
 assert.equal(lesson.opening.lesson, null);
 until(lesson, () => !!lesson.opening.pinned, 45);
 assert(!lesson.opening.fired && !lesson.e.events.fire);
@@ -85,6 +103,18 @@ assert(!lesson.opening.fired, '女王抵墙后应完整装填再开火');
 until(lesson, () => !!lesson.opening.fired, 3);
 assert(lesson.opening.fired - lesson.opening.pinned >= 5);
 assert(lesson.opening.fired - lesson.opening.pinned < 5.05, '闭锁后应按时点火');
+
+// 触屏仍按原有按住蓄稳自动发射，首发装填结束就进入女王推进，不套用 PC 松手课。
+SA.CampUI.openingDuel();
+const touchLesson = debug.B;
+touchLesson.releaseOnly = false;
+touchLesson.keys.right = true;
+until(touchLesson, () => touchLesson.opening.lesson === 'aim', 3);
+touchLesson.keys.right = false;
+touchLesson.keys.fire = true;
+until(touchLesson, () => touchLesson.opening.lesson === 'reload', 8, true);
+until(touchLesson, () => touchLesson.opening.push, 20);
+assert.equal(touchLesson.opening.heavyShots, 1);
 
 // 序幕中的装甲和巨炮会反馈实际受击，但保留最后耐久，长时间练习不会破坏固定处决。
 SA.CampUI.openingDuel();
@@ -160,6 +190,36 @@ until(machineGun, () => !machineGun.gunLesson, 4, false);
 assert(machineGun.p.events.fire > 0, '机枪必须按住后亲手打出首发');
 machineGun.keys.fire = false;
 until(machineGun, () => machineGun.e.events.fire > 0 || machineGun.e.x !== waitingX, 5);
+
+// 首场机枪的持续射击与座舱说明按真实发数推进，提示结束前对手继续等候。
+const sustained = SA.Battle.startState({ mode: 'friendly', enemyVehicle: SA.Camp.stage(5, 5).vehicle, terrain: 'flat',
+  trial: { vehicle: SA.S.starterVehicle(), selected: 'mg_s', seed: 1864 } });
+sustained.gunLesson = true;
+sustained.pcLesson = { kind: 'mg', stage: 'hold', age: 0 };
+aimPart(sustained, 'cannon_giant');
+sustained.keys.fire = true;
+until(sustained, () => sustained.pcLesson?.stage === 'sustain', 4);
+assert.equal(sustained.e.events.fire, 0);
+until(sustained, () => sustained.pcLesson?.stage === 'cockpit', 5);
+assert(sustained.t >= 0.6 && sustained.e.events.fire === 0, '首发后战报应计时，对手仍等待座舱说明结束');
+until(sustained, () => !sustained.pcLesson, 4);
+assert(!sustained.gunLesson && sustained.p.events.fire >= 3);
+
+// 第二场小炮沿原周期蓄稳自动出膛，教学只观察真实输入，不额外插入停火或装填等待。
+const cannonVehicle = SA.S.starterVehicle();
+cannonVehicle.body[7][7] = SA.newCell('cannon_s');
+const cannonLesson = SA.Battle.startState({ mode: 'friendly', enemyVehicle: SA.Camp.stage(5, 5).vehicle, terrain: 'flat',
+  trial: { vehicle: cannonVehicle, selected: 'cannon_s', seed: 1864 } });
+cannonLesson.gunLesson = true;
+cannonLesson.pcLesson = { kind: 'cannon', stage: 'aim', age: 0 };
+cannonLesson.keys.fire = true;
+until(cannonLesson, () => cannonLesson.pcLesson.stage === 'auto', 8, true);
+assert.equal(cannonLesson.p.events.fire, 0);
+until(cannonLesson, () => cannonLesson.pcLesson.stage === 'fired', 8, true);
+assert(cannonLesson.p.events.fire > 0 && cannonLesson.e.events.fire === 0);
+assert(cannonLesson.keys.fire, '持续按住应沿正常武器周期自动射击');
+until(cannonLesson, () => !cannonLesson.pcLesson, 3);
+assert(!cannonLesson.gunLesson && cannonLesson.t >= 1.5, '小炮击发后的教学时间应计入战报');
 
 // 正式战役仍使用正常 AI 和战损。极低耐久但能反击的对手不能一秒举旗。
 const foe = SA.Camp.stage(0, 0);

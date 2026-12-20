@@ -1596,6 +1596,21 @@ body[data-yard] #screen { min-height: 0; }
 .challenge-reward { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
 .challenge-reward canvas { flex: none; max-width: 48px; height: auto !important; image-rendering: pixelated; }
 .challenge-reward span { overflow-wrap: anywhere; }
+/* 桌面挑战目录只呈现当前能选择的赛事，通关状态放在行尾，海报不显示内部评分。 */
+.challenge-desktop .ar-challenge-title { padding: 0 8px 12px; color: #e4e0d6; font: bold 23px/1.3 KaiTi, STKaiti, serif; }
+.challenge-desktop .challenge-row { grid-template-columns: 24px minmax(0, 1fr) 20px; padding: 12px 8px; }
+.challenge-desktop .challenge-row .ck { color: inherit; font: bold 18px/1.4 SimSun, serif; }
+.challenge-desktop .challenge-row.completed { color: #8caa98; opacity: .78; }
+.challenge-desktop .challenge-row.completed .challenge-gifts { color: #93a88e; }
+.challenge-desktop .challenge-check { color: #9ec8a6; font-size: 20px; }
+.challenge-desktop .challenge-detail { grid-column: 2; }
+.challenge-desktop .challenge-versus { grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1fr); margin: 20px 0; }
+.challenge-desktop .challenge-vs { color: #8e382c; font: 900 36px/1 Arial, sans-serif; }
+.challenge-desktop .challenge-car.concealed .machine canvas { filter: grayscale(1) brightness(.18) contrast(1.4) drop-shadow(0 3px 0 #40270c3d); }
+.challenge-desktop .ar-prize { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.challenge-desktop .ar-preview-story { min-height: 112px; margin-top: 18px; padding: 18px 8px 8px; border-top: 2px dashed #8a6a3a; text-align: left; font: 16px/1.8 SimSun, serif; }
+.challenge-desktop .ar-power-warning { flex-wrap: nowrap; border-color: #e1b053; background: #5c47262b; font-size: 14px; line-height: 1.6; text-align: left; }
+.challenge-desktop .ar-warning-mark { display: grid; place-items: center; flex: 0 0 28px; height: 28px; color: #241c0e; background: #e1b053; border: 2px solid #ffdf91; font: 900 23px/1 Arial, sans-serif; }
 /* 窄屏出战页铺满可用窗口，避免整个院子等比缩小时文字也缩成不可读。 */
 @media (max-width: 800px) {
   /* 窄屏去掉缩放后仍需独立叠放。否则黑板和顶栏会跨出舞台，盖住赛后弹窗并截走触摸。 */
@@ -1631,82 +1646,62 @@ body[data-yard] #screen { min-height: 0; }
 .bt.bt-onboarding .dash-keys { display: flex; justify-content: center; gap: 12px; }
 .bt.bt-onboarding .dash-key { min-width: 140px; }
 
-/* PC 战报独立覆盖赛程页面，表格、奖励图纸与出口按阅读顺序排列。 */
-#modal.battle-report {
-  background: #131a24;
-  padding: clamp(16px, 4vh, 48px);
-}
+/* PC 战报占满视口，统计与收入固定在上方，大幅蓝图使用剩余空间。 */
+#modal.battle-report { background: #101924; padding: 0; }
 #modal.battle-report > .panel.dialog {
-  width: min(900px, 100%);
-  max-height: calc(100dvh - 32px);
-  border-width: 4px;
+  width: 100%; height: 100dvh; max-width: none; max-height: 100dvh;
+  border-width: 4px; display: flex; flex-direction: column;
 }
-.battle-report .panel-head {
-  min-height: 68px;
-  justify-content: center;
-  border-bottom: 4px solid #4c3824;
-}
+.battle-report .panel-head { min-height: 64px; flex: none; justify-content: center; border-bottom: 4px solid #4c3824; }
 .battle-report .panel-head h2 { font-size: clamp(24px, 3vw, 36px); letter-spacing: .14em; }
-.battle-report .panel-body { padding: clamp(16px, 3vw, 32px); overflow-y: auto; }
-.battle-report .dialog-actions {
-  padding: 0 24px 24px;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 16px;
+.battle-report .panel-body {
+  flex: 1; min-height: 0; padding: clamp(12px, 2vw, 24px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 14px;
 }
-.battle-report .dialog-actions > .btn { min-width: 180px; min-height: 48px; }
-.report-stats { width: 100%; border-collapse: collapse; table-layout: fixed; color: #352513; }
-/* 读屏沿用完整本地化统计句，表内已逐列给出数据，视觉上不再重复。 */
+.battle-report .dialog-actions { flex: none; padding: 12px 24px 20px; justify-content: center; flex-wrap: wrap; gap: 16px; }
+.battle-report .dialog-actions > .btn { min-width: 220px; min-height: 48px; }
+.report-stats { flex: none; width: 100%; border-collapse: collapse; table-layout: fixed; color: #352513; }
 .report-stats caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.report-stats th {
-  padding: 10px 6px;
-  border: 2px solid #a88d58;
-  background: #ceaf6f;
-  font-size: 16px;
-  font-weight: normal;
+.report-stats th { padding: 8px 6px; border: 2px solid #a88d58; background: #ceaf6f; font-size: 16px; font-weight: normal; }
+.report-stats td { padding: 14px 6px; border: 2px solid #a88d58; text-align: center;
+  font-size: clamp(24px, 3.2vw, 38px); font-weight: bold; font-variant-numeric: tabular-nums; background: #f0dfb2; }
+.report-stats-sentence td { font-size: clamp(18px, 2.2vw, 30px); }
+.report-money { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 20px;
+  padding: 10px 24px; border: 2px solid #aa8a4e; background: #cfb474; color: #334e25; font-size: clamp(20px, 2.4vw, 28px); }
+.report-gifts { flex: 1; min-height: 240px; flex-wrap: wrap; align-content: stretch; gap: 16px; padding: 14px; margin: 0; }
+.report-gift { flex: 1 1 280px; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  min-width: 0; height: 100%; min-height: 0; box-sizing: border-box; padding: 8px 18px; border: 2px solid transparent; color: #f4dfac; background: transparent;
+  font: inherit; cursor: crosshair; touch-action: none; }
+.report-gift:hover, .report-gift:focus-visible { border-color: #d5bd7c; outline: none; background: #adcbea12; }
+.report-gift canvas { flex: 1; min-height: 0; width: min(100%, 1000px); height: 0; object-fit: contain; image-rendering: pixelated; }
+.report-gift.unrevealed { cursor: pointer; }
+/* 剪影下方亮起鼠标左键，提示第一次点击只揭晓实物。 */
+.report-gift.unrevealed .report-gift-status::before {
+  content: ''; display: inline-block; vertical-align: middle; margin-inline: 6px; width: 14px; height: 21px;
+  border: 2px solid #e3eff8; border-radius: 8px;
+  background: linear-gradient(#ffcf69, #ffcf69) left top / 6px 9px no-repeat,
+    linear-gradient(#e3eff8, #e3eff8) center 9px / 100% 2px no-repeat;
 }
-.report-stats td {
-  padding: 18px 6px;
-  border: 2px solid #a88d58;
-  text-align: center;
-  font-size: clamp(24px, 4vw, 42px);
-  font-weight: bold;
-  font-variant-numeric: tabular-nums;
-  background: #f0dfb2;
-}
-.report-money { text-align: center; margin: 20px 0 12px; color: #3c672c; font-size: 28px; }
-.report-gifts { flex-wrap: wrap; gap: 16px; padding: 16px; margin-top: 20px; }
-.report-gift {
-  flex: 1 1 160px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 0;
-  padding: 12px;
-  border: 2px solid transparent;
-  color: #f4dfac;
-  background: transparent;
-  font: inherit;
-  cursor: crosshair;
-}
-.report-gift:not(:disabled):hover, .report-gift:focus-visible { border-color: #d5bd7c; outline: none; background: #adcbea12; }
-.report-gift:disabled { opacity: 1; cursor: default; }
-.report-gift canvas { width: auto; height: clamp(100px, 20vh, 170px); max-width: 100%; object-fit: contain; image-rendering: pixelated; }
-.report-gift-name { margin-top: 8px; font-size: 17px; }
+.report-gift.revealed canvas { animation: report-reveal .4s steps(5); }
+@keyframes report-reveal { from { filter: brightness(2.4); opacity: .4; } to { filter: brightness(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .report-gift.revealed canvas { animation: none; } }
+.report-gift.unrevealed canvas { filter: drop-shadow(0 0 2px #85b4d6); }
+.report-gift-name { flex: none; margin-top: 6px; font-size: clamp(18px, 2vw, 25px); }
 .report-gift-name b { color: #fff2bf; }
+.report-gift-status { flex: none; min-height: 24px; margin-top: 6px; font-size: 15px; color: #c5d9e9; font-variant-numeric: tabular-nums; }
 .report-gift.result-loot { border-left: 2px solid #c4a055; }
-.battle-report .rp-sum { margin-top: 20px; }
-/* 手机与低矮横屏仍沿用现有结算逻辑，此处保护调整窗口大小后的战报可读性。 */
+.battle-report .rp-sum { flex: none; }
+/* 小窗口允许整张报告纵向滚动，奖励和退出按钮均可到达。 */
 @media (max-width: 600px), (max-height: 560px) {
-  #modal.battle-report { padding: 8px; }
-  #modal.battle-report > .panel.dialog { max-height: calc(100dvh - 16px); }
-  .battle-report .panel-head { min-height: 44px; }
-  .battle-report .panel-body { padding: 12px; }
-  .report-stats td { padding: 10px 4px; font-size: 26px; }
-  .report-gift canvas { height: 90px; }
-  .report-gifts { margin-top: 12px; padding: 8px; gap: 8px; }
-  .report-money { font-size: 24px; margin: 12px 0; }
-  .battle-report .dialog-actions { padding: 0 12px 12px; }
+  .battle-report .panel-head { min-height: 40px; }
+  .battle-report .panel-body { padding: 8px; gap: 8px; }
+  .report-stats td { padding: 8px 4px; font-size: 22px; }
+  .report-stats-sentence td { font-size: 15px; }
+  .report-gifts { min-height: 220px; padding: 6px; gap: 8px; }
+  .report-gift { min-height: 190px; }
+  .report-gift canvas { max-height: 210px; }
+  .report-money { font-size: 20px; padding: 8px 16px; }
+  .battle-report .dialog-actions { padding: 8px 12px; }
 }
 
 /* 新档桌面教学沿用黄铜边框与蓝图。提示跟着目标，交互范围由同一教学步骤控制。 */
@@ -1719,32 +1714,40 @@ body[data-yard] #screen { min-height: 0; }
 }
 .guide-focus > span { display: flex; gap: 7px; align-items: center; }
 .guide-focus canvas { max-height: 42px; image-rendering: pixelated; }
-.guide-focus .btn { pointer-events: auto; flex: none; }
+/* 箭头保持对准真实目标，即使说明框在屏幕边缘被夹紧也不偏移。 */
 .guide-focus::after {
-  content: ""; position: absolute; left: calc(50% - 7px); bottom: -16px;
-  border: 7px solid transparent; border-top-color: #e1b053;
+  content: ""; position: absolute; left: calc(var(--guide-aim, 50%) - 13px); bottom: -24px;
+  width: 22px; height: 21px; background: #ffcf5c;
+  clip-path: polygon(32% 0,68% 0,68% 45%,100% 45%,50% 100%,0 45%,32% 45%);
+  animation: guide-point .58s ease-in-out infinite alternate;
 }
-.guide-focus.below::after { top: -16px; bottom: auto; border-color: transparent transparent #e1b053; }
+.guide-focus.below::after { top: -24px; bottom: auto; rotate: 180deg; }
+@keyframes guide-point { to { transform: translateY(7px); background: #fff1ac; } }
+@media (prefers-reduced-motion: reduce) { .guide-focus::after { animation: none; } }
 [data-guide-pull] .px-thr-t.r { color: #ffe287; }
 .first-workshop .ed-sheet.blank { visibility: hidden; }
 .first-workshop .ed-help, .first-workshop .ed-tabs, .first-workshop .cat-head,
 .first-workshop .dock-ctx, .first-workshop .ed-dock:has(.ed-lever:empty) { display: none; }
 .first-workshop .ed-cat { grid-template-columns: minmax(0, 1fr); }
 .first-workshop .ed-panel { flex: 1; }
-.first-workshop .ed-dock { border: none; background: none; padding: 0; justify-content: center; }
-.first-workshop .ed-lever { border: 0; padding: 0; }
-.first-workshop .ed-tip {
+.desktop-workshop .ed-dock { border: none; background: none; padding: 0; justify-content: center; }
+.desktop-workshop .ed-lever { border: 0; padding: 0; }
+.desktop-workshop .ed-sheet .dock-ctx { flex-direction: column; align-items: stretch; height: auto; padding: 0; min-width: 0; }
+.desktop-workshop .ed-sheet .dock-ctx:empty, .desktop-workshop .dock-ctx .acts:empty { display: none; }
+.desktop-workshop .ed-sheet .dock-ctx .acts { justify-content: start; flex-wrap: wrap; margin-top: 8px; }
+.desktop-workshop .ed-tip {
   position: fixed; z-index: 71; transform: none; bottom: auto; white-space: nowrap;
   width: max-content; max-width: 90vw; pointer-events: none;
 }
-.first-workshop .first-name { display: flex; align-items: center; gap: 10px; --ink: #235126; --fill: #acd989; }
-.first-workshop .first-name.tight { --ink: #643709; --fill: #ffd66b; }
-.first-workshop .plate-name {
+.desktop-workshop .first-name { display: flex; align-items: center; gap: 10px; --ink: #235126; --fill: #acd989; }
+.desktop-workshop .first-name.tight { --ink: #643709; --fill: #ffd66b; }
+.desktop-workshop .first-name.invalid { --ink: #7f2719; --fill: #f3c8a0; }
+.desktop-workshop .plate-name {
   min-width: 0; border: 2px solid var(--ink); background: var(--fill); color: var(--ink);
   padding: 7px 10px; text-shadow: none;
 }
-.first-workshop .first-name i { width: 19px; height: 11px; flex: none; border: solid var(--ink); border-width: 0 0 5px 5px; transform: rotate(-45deg) translateY(-3px); }
-.first-workshop .first-detail { padding: 10px 4px; border-block: 2px solid #9c7f50; }
+.desktop-workshop .first-name i { width: 19px; height: 11px; flex: none; border: solid var(--ink); border-width: 0 0 5px 5px; transform: rotate(-45deg) translateY(-3px); }
+.desktop-workshop .first-detail { padding: 10px 4px; border-block: 2px solid #9c7f50; }
 .first-detail summary { cursor: pointer; font-weight: bold; font-size: 17px; margin-bottom: 8px; }
 .first-detail .ed-sheet-row { margin-bottom: 6px; }
 .first-detail .px-btn { display: block; margin-top: 12px; }

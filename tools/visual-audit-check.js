@@ -512,10 +512,12 @@ function guideLifecycle() {
   stats();
   assert.strictEqual(boxes.length, count, '旧顺序首胜水罐被属性回调误当成第三胜水罐');
   assert(!read.has('guide:garage.third_tank'), '旧顺序属性回调消费了第三胜提示已读');
-  // 首胜由蓝图展示奖励，后续结算仍需正常触发图纸说明，不能再把第三胜水罐当成首胜。
+  // 桌面战报自行展示奖励，保留其他界面的图纸说明与原首胜判定。
   SA.Guide.afterResult({ win: true, firstReport: true, received: [{ id: 'cannon_s' }] });
   assert.strictEqual(boxes.length, count, '桌面首胜又弹出了重复的奖励提示');
   assert(read.has('guide:result.first_cannon'), '桌面首胜未记住实际展示的小炮');
+  SA.Guide.afterResult({ win: true, reportOnly: true, hasArt: true, received: [{ id: 'plate' }] });
+  assert.strictEqual(boxes.length, count, '桌面第二胜战报叠加了旧图纸说明');
   SA.Guide.afterResult({ win: true, hasArt: true, received: [{ id: 'tank_s' }] });
   assert.strictEqual(boxes.at(-1)['data-guide-id'], 'result.plan', '后续胜利未显示图纸说明或误弹首胜水罐');
   SA.Guide.clear();
@@ -551,6 +553,10 @@ function guideLifecycle() {
   SA.Guide.battleTick(battle, { simple: true }, false);
   assert.strictEqual(boxes.length, start + 3, '机枪教学被旁白遮挡');
   battle.gunLesson = false;
+  battle.pcLesson = { kind: 'mg', stage: 'cockpit' };
+  SA.Guide.battleTick(battle, { simple: true }, false);
+  assert.strictEqual(boxes.length, start + 3, '座舱教学被普通旁白遮挡');
+  battle.pcLesson = null;
   SA.Guide.battleTick(battle, { simple: true }, false);
   assert.strictEqual(boxes.at(-1)['data-guide-id'], 'battle.rural_first', '桌面首发后丢失乡野旁白');
   SA.Guide.clear('dismiss');

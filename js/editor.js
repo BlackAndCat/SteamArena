@@ -1,5 +1,5 @@
 // 车间：改装台 + 商店 + 修理 + 蓝图库/分享码示例，全在这一页（主体层 / 侧挂层，像素 / 图纸视图）
-// 操作集中在底部操作栏：选模块 → 连续点格子放置；右键优先取消选择，空手时才拆下指针下的模块。
+// 桌面把部件详情放在左侧，触屏保留操作栏。右键优先取消选择，空手时才拆下指针下的模块。
 // 操作栏可切到「蓝图库」：保存 / 应用 / 导入 / 导出分享码，内置示例也能直接套用。
 // 车上的模块可以拖动（空格 = 移动，有模块 = 对调），拖出车外放回库存。
 // 改装台上允许悬空、乱放；只有出战时才要求所有模块都连到底盘（SA.V.issues）。
@@ -74,7 +74,8 @@ SA.Editor = (() => {
   // 序战的四件实物只有一套。用实际锚点恢复进度，刷新中途存档也不重复领取。
   const starterOrder = ['track', 'boiler_s', 'helmet', 'mg_s'];
   const fixedPart = cell => st.first && cell && starterOrder.includes(cell.id);
-  const learningCannon = () => st.first && !st.build && SA.S.invCount('cannon_s') && !SA.Guide.seen('garage.mount_cannon');
+  const lockedRemoval = cell => fixedPart(cell) || (st.first && cell?.id === 'cannon_s');
+  const learningCannon = () => st.first && !st.build && !st.armor && SA.S.invCount('cannon_s') && !SA.Guide.seen('garage.mount_cannon');
   // 蓝图库：功能开放了、而且到了第二章（战役序号 2）才显示
   const bpOpen = () => has('blueprints') && (SA.Camp.done() || SA.Camp.chIndex() >= 2);
   // 商店里能买的：商店已开放、战役已解锁这种模块（只卖黄铜，更好的材料在车上升级）
@@ -107,8 +108,11 @@ SA.Editor = (() => {
     Object.assign(st, { sel: null, pick: null, hover: null, press: null, drag: null, msg: null, zoom: 1, panX: 0, wheelAcc: 0, up: false, shift: false, flash: null });
     // 桌面新档按实际进度选择教程；工具、触屏、普通旧档继续使用自由装配。
     st.build = d().opening?.phase === 'build';
-    st.first = !stageWorkbench() && !!d().opening && d().camp.ch === 0 && d().camp.st <= 1 &&
-      matchMedia('(pointer: fine)').matches && !routeMode();
+    st.desktop = !stageWorkbench() && matchMedia('(pointer: fine)').matches;
+    const intro = st.desktop && !!d().opening && d().camp.ch === 0 && !routeMode();
+    st.armor = intro && armorTarget();
+    st.first = intro && (d().camp.st <= 1 || !!st.armor);
+    st.mouseX = st.mouseY = null;
     st.anchor = null;
     if (st.first) { st.dock = 'mods'; st.shop = false; st.cat = 'all'; st.layer = 'body'; }
     if (d().opening?.phase === 'build') {
@@ -144,7 +148,7 @@ SA.Editor = (() => {
     orderEl = h('div', { class: 'ed-dock' }, ctxEl, leverEl);
     mainEl = h('div', { class: 'ed-main' }, stage, orderEl);
     catalogEl = h('div', { class: 'ed-cat' }, dockEl, tabsEl);
-    editorEl = h('div', { class: 'ed' + (st.first ? ' first-workshop' : '') }, sheetEl, mainEl, catalogEl);
+    editorEl = h('div', { class: 'ed' + (st.desktop ? ' desktop-workshop' : '') + (st.first ? ' first-workshop' : '') }, sheetEl, mainEl, catalogEl);
     landscapePane = 'parts';
     paneButtons = ['stats', 'parts'].map((pane) => h('button', { class: 'btn small', type: 'button',
       'data-editor-pane': pane, onclick: () => setLandscapePane(pane) }, pane === 'stats' ? '性能' : '零件'));
@@ -182,8 +186,21 @@ SA.Editor = (() => {
     else if (!stageWorkbench() && SA.Guide && SA.Guide.garage) SA.Guide.garage();
   }
 
-  // 首次拼车允许履带沿地面自由选列，其余三件的虚影跟随履带一起平移。
-  // 旧档若已有与参考图不兼容的布局，回到自由装配，避免把不可用的车锁在教程内。
+  // 仅在换掉机枪后小炮仍能作战时引导替换。不同旧稿、缺件和已换装存档继续自由组装。
+  function armorTarget() {
+    if (d().camp.st !== 2 || SA.Guide.seen('garage.mount_plate') || !stockCell('plate')) return null;
+    const test = SA.V.clone(veh()), counts = SA.V.countIds(test);
+    if (!counts.cannon_s || !starterOrder.every(id => counts[id]) || !SA.V.stats(test).canDeploy) return null;
+    let target;
+    SA.V.each(test, (cell, r, c) => {
+      if (cell.id === 'mg_s' && cell.hp > 0 && !hurt(cell)) target = { r, c };
+    });
+    if (!target) return null;
+    test.body[target.r][target.c] = stockCell('plate');
+    return SA.S.openingReady(SA.V.stats(test)) ? target : null;
+  }
+
+  // 新档只认中央参考位；已在旧版装过履带的存档沿用原来那一列。
   function prepareStep() {
     const placed = {};
     SA.V.each(veh(), (cell, r, c) => { placed[cell.id] = { r, c }; });
@@ -201,8 +218,21 @@ SA.Editor = (() => {
       st.first = false;
       return;
     }
-    st.sel = pending || null;
+    // 完成当前零件说明之前不选下一件，也不画下一张虚影。
+    st.sel = null;
+    st.pending = pending;
     st.anchor = pending && { r: reference[pending].r, c: reference[pending].c + dx };
+  }
+
+  // 由蓝图实际变换反算屏幕矩形。指引落在零件本身，缩放或调整窗口后仍与虚影重合。
+  function partRect(id, pos) {
+    return () => {
+      const rc = cv.getBoundingClientRect(), f = SA.fp(id);
+      const x = (PADX + pos.c * C) * st.zoom + st.panX;
+      const y = pos.r * C * st.zoom + K.ROWS * C * (1 - st.zoom);
+      return new DOMRect(rc.left + x * rc.width / W, rc.top + y * rc.height / H,
+        f.w * C * st.zoom * rc.width / W, f.h * C * st.zoom * rc.height / H);
+    };
   }
 
   // 教程词条缺席时以实际零件、数值和操作图标示意，完整解释由文字配置提供。
@@ -213,23 +243,52 @@ SA.Editor = (() => {
     const name = plateEl.querySelector('.plate-name');
     const part = id => SA.SPR.moduleCanvas(id, 1, 1);
     const next = () => guideWorkshop();
-    if (landscapeQuery.matches) setLandscapePane(installed || name && st.build ? 'stats' : 'parts');
-    if (installed === 'track') {
-      focus('garage.chassis_load', stats, [part('track'), '  →  ', SA.Config.text('ui_5081ead9bbce'), ' ≤ ', SA.tons(st.stats.load)], next);
-    } else if (installed === 'boiler_s') {
-      focus('garage.drive', stats, [part('boiler_s'), '  →  ', SA.Config.text('editor_c9f16bb1e9d3'), '  →  ', SA.Config.text('arena_0e14d148b46b')], next);
-    } else if (installed === 'helmet') {
-      focus('garage.core', cv, [part('boiler_s'), '× → ', SA.Config.text('battle_view_alert_no_power'), part('helmet'), '× → ', SA.Config.text('ui_bd5cdcb6f4f6')], next);
-    } else if (st.build && st.sel) {
-      focus('garage.assemble', cv, [part(st.sel), M[st.sel].name, ' · ', starterOrder.indexOf(st.sel) + 1, '/4']);
-    } else if (st.build && name && !guide.seen('garage.name')) {
-      focus('garage.name', name, SA.Config.text('editor_9f9462db7694'), () => {
-        name.blur();
-        renderPlate();
-      });
+    const placed = id => {
+      let pos;
+      SA.V.each(veh(), (cell, r, c) => { if (cell.id === id) pos = { r, c }; });
+      return partRect(id, pos);
+    };
+    if (landscapeQuery.matches) setLandscapePane(st.build || installed ? 'stats' : 'parts');
+    if (st.build) {
+      // 按存档中的下一件和已读标记续接，被刷新打断不会提前选中后续部件。
+      const pending = st.pending;
+      if (pending === 'boiler_s' && !guide.seen('garage.chassis_load')) {
+        return focus('garage.chassis_load', stats, [part('track'), ' → ', SA.Config.text('ui_5081ead9bbce'), ' ≤ ', SA.tons(st.stats.load)], next);
+      }
+      if (pending === 'helmet') {
+        for (const [key, label, icon] of [['power', 'editor_c9f16bb1e9d3', 'boiler_s'], ['weight', 'ui_5081ead9bbce', 'track'], ['speed', 'arena_0e14d148b46b', 'track']]) {
+          if (!guide.seen('garage.' + key)) return focus('garage.' + key, stat(key), [part(icon), ' → ', SA.Config.text(label)], next);
+        }
+      }
+      if (pending === 'mg_s') {
+        if (!guide.seen('garage.boiler_loss')) return focus('garage.boiler_loss', cv, [part('boiler_s'), '× → ', SA.Config.text('battle_view_alert_no_power')], next, placed('boiler_s'));
+        if (!guide.seen('garage.cockpit_loss')) return focus('garage.cockpit_loss', cv, [part('helmet'), '× → ', SA.Config.text('ui_bd5cdcb6f4f6')], next, placed('helmet'));
+      }
+      if (pending) {
+        st.sel = pending;
+        renderInv();
+        const key = pending === 'track' ? 'garage.assemble' : pending === 'mg_s' ? 'garage.main_weapon' : 'garage.continue';
+        return focus(key, cv, [part(pending), M[pending].name, ' · ', starterOrder.indexOf(pending) + 1, '/4'], null, partRect(pending, st.anchor));
+      }
+      if (name && !guide.seen('garage.name')) {
+        return focus('garage.name', name, SA.Config.text('editor_9f9462db7694'), () => {
+          name.blur();
+          renderPlate();
+          next();
+        });
+      }
+      if (!guide.seen('garage.deploy')) focus('garage.deploy', leverEl.querySelector('button'), SA.Config.text('editor_b6a22acb6784'));
+    } else if (st.armor) {
+      if (!guide.seen('garage.defense')) return focus('garage.defense', cv, [part('plate'), M.plate.name], next);
+      if (st.stats.demand > st.stats.supply && !guide.seen('garage.armor_power')) {
+        if (landscapeQuery.matches) setLandscapePane('stats');
+        return focus('garage.armor_power', stat('power'), [part('mg_s'), ' → ', part('plate'), ' · ', SA.Config.text('editor_c9f16bb1e9d3')], next);
+      }
+      if (st.sel === 'plate') focus('garage.mount_plate', cv, [part('mg_s'), ' → ', part('plate')], null, partRect('plate', st.armor));
+      else focus('garage.pick_plate', invEl.querySelector('.mrow[data-page-key="inventory:plate"]'), M.plate.name);
     } else if (learningCannon()) {
       if (st.sel === 'cannon_s') focus('garage.mount_cannon', cv, [part('cannon_s'), M.cannon_s.name]);
-      else focus('garage.pick_cannon', invEl.querySelector('.mrow[data-page-key="inventory:cannon_s"]'), guide.stepText('garage.first_cannon') || M.cannon_s.name);
+      else focus('garage.pick_cannon', invEl.querySelector('.mrow[data-page-key="inventory:cannon_s"]'), M.cannon_s.name);
     } else if (installed === 'cannon_s' && st.stats.demand > st.stats.supply && st.stats.canDeploy && !guide.seen('garage.low_power')) {
       focus('garage.low_power', stat('power'), ['✓  ', SA.Config.text('vehicle_5be9817aa75b', Math.round(st.stats.power * 100))], next);
     }
@@ -344,7 +403,7 @@ SA.Editor = (() => {
   }
   function onWheel(e) {
     e.preventDefault();
-    if (st.first && st.build && st.sel) return;
+    if (st.first && (st.build || st.armor)) return;
     // 模块按压或拖动期间固定落点；deltaMode 换算后各设备的滚轮幅度一致。
     if (st.press || st.drag) return;
     const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cv.clientHeight : 1);
@@ -378,7 +437,7 @@ SA.Editor = (() => {
   // ---------- 指针：点击 / 拖动 ----------
   // 库存、商店、车上点选和拖动共用取消逻辑；模块尚未落下时不扣库存，也不拆走原件。
   function cancelSelection() {
-    if (st.first && (st.build && st.sel || learningCannon())) return;
+    if (st.first && (st.build && st.sel || learningCannon() || st.armor)) return;
     if (st.press) st.noClick = true;
     if (st.hover?.keyboard) st.hover = null;
     st.sel = null; st.pick = null; st.bp = null;
@@ -442,7 +501,7 @@ SA.Editor = (() => {
   }
 
   function onMove(e) {
-    if (st.first) { st.mouseX = e.clientX; st.mouseY = e.clientY; }
+    if (st.desktop) { st.mouseX = e.clientX; st.mouseY = e.clientY; }
     st.shift = e.shiftKey;
     const p = st.press;
     if (!p || p.pid !== e.pointerId) {
@@ -529,8 +588,16 @@ SA.Editor = (() => {
     st.stats = SA.V.stats(veh());
     if (st.first) {
       SA.Guide.clear(installed ? 'until' : 'clear');
-      // 从清单直接拖到车上也完成首次装炮，之后拆回库存不应再强制安装。
+      // 从清单直接拖到车上也算完成，不能再让同一个教程把人锁住。
       if (installed === 'cannon_s' && !SA.Guide.seen('garage.mount_cannon')) SA.Story.mark('guide:garage.mount_cannon');
+      if (st.armor && installed === 'plate') {
+        SA.Story.mark('guide:garage.mount_plate');
+        SA.Story.mark('guide:garage.plates');
+        st.pick = { layer: 'body', ...st.armor };
+        st.armor = st.sel = null;
+        st.first = false;
+        editorEl.classList.remove('first-workshop');
+      }
       if (st.build) prepareStep();
     }
     SA.S.save();
@@ -667,10 +734,12 @@ SA.Editor = (() => {
   function placeAt(key, hv) {
     const id = kid(key), mt = kmt(key);
     const v = veh(), layer = SA.V.layerOf(id), m = M[id];
-    const sp = SA.V.editorSpot(id, hv, v), { r, c } = sp;
-    // 点击、拖放和键盘都走同一入口。教程件不能通过换件被顶回库存。
-    if (st.first && (sp.hits.length || (st.build && (key !== st.sel || !atStep(id, r, c))))) return;
-    if (st.first && !SA.V.canPlace(v, id, r, c, stockCell(key)).ok) return;
+    const sp = workshopSpot(id, hv, v), { r, c } = sp;
+    // 同时校验指针所在格和锚点。底盘自动吸附到底线时，点同列的天空也不能落件。
+    if (st.first && st.build && (key !== st.sel || !overAnchor(hv, id))) return;
+    if (st.armor) {
+      if (!atStep(id, r, c) || sp.hits.length !== 1 || sp.hits[0].cell.id !== 'mg_s') return;
+    } else if (st.first && (sp.hits.length || !SA.V.canPlace(v, id, r, c, stockCell(key)).ok)) return;
     if (!SA.V.boxInRegion(v, r, c, sp.w, sp.h)) { say(SA.Config.text("vehicle_bd09be8e512a"), true); return; }
     if (st.layer !== layer) st.layer = layer;
     if (sp.hits.length > 1) { say(SA.Config.text("editor_3c28233de0ef"), true); return; }
@@ -706,7 +775,7 @@ SA.Editor = (() => {
   }
 
   function removeAt({ layer, r, c }) {
-    if (fixedPart(veh()[layer][r][c])) return;
+    if (lockedRemoval(veh()[layer][r][c])) return;
     const res = SA.S.removeVehicleCell(layer, r, c);
     if (!res.ok) { say(res.reason, true); return; }
     const scrap = res.scrap;
@@ -764,7 +833,7 @@ SA.Editor = (() => {
     st.pick = null; st.up = false;
     if (st.sel) st.layer = SA.V.layerOf(kid(key));
     renderAll();
-    if (learningCannon() && st.sel === 'cannon_s') guideWorkshop();
+    if ((learningCannon() && st.sel === 'cannon_s') || st.armor) guideWorkshop();
     const selId = st.sel && kid(st.sel);
     const sideNoHost = !!(selId && !stageWorkbench() && SA.V.layerOf(selId) === 'side' && fitHints(veh(), st.sel, stockCell(st.sel)).cover.size === 0);
     if (sideNoHost && SA.Guide && SA.Guide.garageEvent) {
@@ -798,18 +867,22 @@ SA.Editor = (() => {
     SA.V.each(veh(), (cell) => { if (cell.hp < SA.V.maxHp(cell)) out.push(cell); });
     return out;
   }
-  // 初装性能单仅随已装实物揭示。底盘决定承重上限，锅炉供能后才显示实际车速。
-  function firstPlate(nameIn, s, UI) {
+  // 桌面性能单贯穿所有关卡。仅首次组装逐步揭示属性、锁定部件和出战入口。
+  function desktopPlate(nameIn, s, UI) {
     const ready = st.build ? SA.S.openingReady(s) : s.canDeploy;
     const tight = s.boilers && s.demand > s.supply;
     leverEl.replaceChildren();
-    sheetEl.classList.toggle('blank', !s.chassis);
-    if (!s.chassis) return;
-    if (ready) {
-      plateEl.append(h('div', { class: 'first-name' + (tight ? ' tight' : '') }, nameIn, h('i', { 'aria-hidden': true })));
-      if ((!st.build || SA.Guide.seen('garage.name')) && !learningCannon()) {
-        leverEl.append(UI.btn(SA.Config.text('editor_b6a22acb6784'), { kind: 'pri', onclick: () => SA.nav('arena') }));
-      }
+    sheetEl.classList.toggle('blank', st.first && !s.chassis);
+    if (st.first && !s.chassis) return;
+    if (ready || !st.first) {
+      plateEl.append(h('div', { class: 'first-name' + (!ready ? ' invalid' : tight ? ' tight' : '') }, nameIn, ready ? h('i', { 'aria-hidden': true }) : null));
+    }
+    if (!st.first && !SA.Camp.inPasture()) leverEl.append(UI.btn(SA.Config.text('arena_702c1bd28416'), { sm: true, onclick: () => SA.nav('home') }));
+    if (!st.first || (ready && (!st.build || SA.Guide.seen('garage.name')) && !learningCannon() && !st.armor)) {
+      leverEl.append(UI.btn(SA.Config.text('editor_b6a22acb6784'), { kind: st.build && !ready ? 'off' : 'pri', onclick: () => {
+        if (st.first && st.build) SA.Guide.clear('until');
+        SA.nav('arena');
+      } }));
     }
     const stats = h('div', { class: 'px-stats' });
     const row = (k, label, val, pct) => {
@@ -819,20 +892,28 @@ SA.Editor = (() => {
       stats.append(meter);
     };
     row('power', 'editor_c9f16bb1e9d3', Math.round(s.demand) + '/' + Math.round(s.supply), s.supply ? s.demand / s.supply : 0);
-    row('weight', 'ui_5081ead9bbce', SA.tons(s.weight), s.weight / s.load);
+    row('weight', 'ui_5081ead9bbce', SA.tons(s.weight), s.load ? s.weight / s.load : 0);
     if (s.boilers) row('speed', 'arena_0e14d148b46b', SA.kmh(s.topSpeed), s.topSpeed / 100);
     plateEl.append(stats);
 
-    const item = st.pick && veh()[st.pick.layer][st.pick.r][st.pick.c];
-    if (!item) return;
+    if (!st.first) {
+      const hurtList = damagedCells();
+      if (hurtList.length) {
+        const cost = hurtList.reduce((a, x) => a + SA.S.repairCost(x), 0);
+        plateEl.append(UI.btn(SA.Config.text('editor_fc849e6f69c5', hurtList.length, money(cost)), { sm: true, onclick: () => repair(hurtList) }));
+      }
+      for (const p of s.problems) plateEl.append(h('div', { class: 'px-hand px-prob' }, p));
+    }
+    const item = st.pick ? veh()[st.pick.layer][st.pick.r][st.pick.c] : st.sel && !st.first && stockCell(st.sel);
+    if (!item) { if (!st.first) plateEl.append(ctxEl); return; }
     const m = SA.mod(item);
     const detail = (key, value) => h('div', { class: 'ed-sheet-row' }, SA.Config.text(key), h('b', {}, value));
     plateEl.append(h('details', { class: 'first-detail', open: true },
-      h('summary', {}, M[item.id].name),
+      h('summary', {}, SA.uniqueRule(item)?.name || M[item.id].name),
       m.dmg ? detail('editor_30e1196888bd', m.dmg) : null,
       detail('editor_5ad0c596f2dc', item.hp + '/' + SA.V.maxHp(item)),
       SA.Camp.matChip(item.mt || 1),
-      fixedPart(item) ? null : UI.btn(SA.Config.text('editor_675d2b7b9ed0'), { sm: true, onclick: () => removeAt(st.pick) })));
+      st.first ? null : ctxEl));
   }
 
   function renderPlate() {
@@ -843,7 +924,7 @@ SA.Editor = (() => {
     plateEl.innerHTML = '';
     const nameIn = h('input', { type: 'text', class: 'plate-name px-sk px-sk-brass', value: veh().name, maxLength: 20, 'aria-label': SA.Config.text("editor_9f9462db7694"),
       onchange: () => { SA.S.renameVehicle(st.first && !nameIn.value.trim() ? SA.RULES.initial.vehicleName : nameIn.value); nameIn.value = veh().name; } });
-    if (st.first) { firstPlate(nameIn, s, UI); return; }
+    if (st.desktop) { desktopPlate(nameIn, s, UI); return; }
     const hurtList = damagedCells();
     const cost = hurtList.reduce((a, x) => a + SA.S.repairCost(x), 0);
     // 拿着库存里的零件：算一遍装上以后的数，性能单上用棋盘点标出变化
@@ -886,16 +967,16 @@ SA.Editor = (() => {
     if (st.sel) {
       const key = st.sel, id = kid(key), mt = kmt(key), rule = SA.uniqueByKey(stockIdentity(key));
       const n = stockList().counts[key] || 0, canBuy = !rule && mt === SA.buyMt(id) && buyable(id);
-      ctxEl.append(thumb(id, mt, rule?.look),
+      if (!st.desktop || !n) ctxEl.append(thumb(id, mt, rule?.look),
         h('div', { class: 'info' },
           h('div', {}, h('b', {}, rule?.name || M[id].name), ' ', SA.UI.uniqueBadge(stockCell(key) || id), ' ', SA.Camp.matChip(mt), ' ', SA.UI.repairChip({ id, mt }), ' ',
             n ? h('span', { class: 'chip' }, SA.Config.text("editor_990f4dd8bc60", `${n}`)) : canBuy ? h('span', { class: 'chip buy' }, routeMode() ? SA.Config.text('route_craft_cost', SA.S.craftPrice(id)) : SA.Config.text("editor_9916d8c2dbd0", `${money(SA.buyPrice(id))}`)) : h('span', { class: 'chip no' }, SA.isUnique(id) ? SA.Config.text("editor_d0de8bf9232c") : SA.Config.text("editor_c7f346912802"))),
-          ''),
-        h('div', { class: 'acts' },
+          ''));
+      ctxEl.append(h('div', { class: 'acts' },
           canBuy ? h('button', { class: 'btn small', onclick: () => buyOne(id) }, buyLabel(id)) : null,
           // 商店尚未开放时无法买回底盘或首胜装备，避免新档误卖后无法自行恢复。
-          n ? h('button', { class: 'btn small', disabled: !has('shop'), onclick: () => sellOne(key) }, SA.Config.text("editor_822dd009ddaf", `${money(SA.cellValue({ id, mt }) * 0.5)}`)) : null,
-          h('button', { class: 'btn small', title: SA.Config.text("editor_a7ef6e62ce6f"), onclick: cancelSelection }, SA.Config.text("editor_2cd0f3be8738"))));
+          n && (!st.desktop || has('shop')) ? h('button', { class: 'btn small', disabled: !has('shop'), onclick: () => sellOne(key) }, SA.Config.text("editor_822dd009ddaf", `${money(SA.cellValue({ id, mt }) * 0.5)}`)) : null,
+          st.desktop ? null : h('button', { class: 'btn small', title: SA.Config.text("editor_a7ef6e62ce6f"), onclick: cancelSelection }, SA.Config.text("editor_2cd0f3be8738"))));
       return;
     }
     if (st.up) {
@@ -916,7 +997,7 @@ SA.Editor = (() => {
       const cost = fix.reduce((a, x) => a + SA.S.repairCost(x), 0);
       const lv = pk.lv || 0, upName = SA.upName(pk.id), refitInfo = SA.refitKind(pk.id) ? SA.refitInfo(pk) : null;
       // 升级材料不在这里：改成画布上方单独的「升级材质」按钮（见 setUp）
-      ctxEl.append(thumb(pk.id, pk.mt, pk.look),
+      if (!st.desktop) ctxEl.append(thumb(pk.id, pk.mt, pk.look),
         h('div', { class: 'info' },
           h('div', {}, h('b', {}, SA.uniqueRule(pk)?.name || m.name), ' ', SA.UI.uniqueBadge(pk), ' ', SA.Camp.matChip(pk.mt || 1), ' ', h('span', { class: 'chip' }, pk.hp <= 0 ? SA.Config.text("editor_226b03150244") : SA.Config.text("editor_16f931d2b61c", `${pk.hp}`, `${max}`)), ' ', SA.UI.repairChip(pk), ' ',
             has('upgrade') ? h('span', { class: `chip rank ${lv ? 'on' : ''}`, title: SA.Config.text("editor_7c2e257c34bf", `${upName}`, `${lv}`, `${SA.K.UP_MAX}`) }, `${upName} ${'▲'.repeat(lv)}${'△'.repeat(SA.K.UP_MAX - lv)}`) : null, ' ',
@@ -924,8 +1005,9 @@ SA.Editor = (() => {
           // 改造等级和代价在低高度窗口也必须可见，不能被通用 sub 样式隐藏。
           refitInfo ? h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`) : SA.isBipedOnly(pk) ? h('div', {}, '双足专属') : null,
           iss ? h('div', { class: 'sub err' }, iss.reason) : null,
-          ''),
-        h('div', { class: 'acts' },
+          ''));
+      if (st.desktop && refitInfo) ctxEl.append(h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`));
+      ctxEl.append(h('div', { class: 'acts' },
           has('upgrade') && pk.hp > 0 && lv < SA.K.UP_MAX ? h('button', { class: 'btn small', title: SA.Config.text("editor_d4928db19a49", `${Math.round(SA.upHp(pk.id) * 100)}`, `${SA.K.UP_KG}`), onclick: () => upgrade(pk) },
             SA.Config.text("editor_3159ee17bc6b", `${upName}`, `${lv + 1}`, `${money(SA.upCost(pk.id, lv + 1))}`)) : null,
           has('upgrade') && pk.hp > 0 && refitInfo && refitInfo.level < K.UP_MAX ? h('button', { class: 'btn small', disabled: !SA.V.bipedOf(v), title: SA.V.bipedOf(v) ? SA.refitInfo(pk, refitInfo.level + 1).text : '专项改造仅限双足，请先移到双足底盘上。', onclick: () => refit(pk) },
@@ -934,7 +1016,7 @@ SA.Editor = (() => {
           h('button', { class: 'btn small', title: 'Delete', onclick: () => (pk.hp <= 0 && SA.isUnique(pk)
             ? uniqueConfirm(SA.Config.text("editor_40e1a6f0b50f", `${m.name}`), SA.Config.text("editor_fcdf6aa92335"), SA.Config.text("editor_71d597d4119c"), () => removeAt(st.pick))
             : removeAt(st.pick)) }, pk.hp <= 0 ? SA.Config.text("editor_4bec8e3e7a2b", `${money(SA.cellValue({ id: pk.id, mt: pk.mt }) * 0.1)}`) : SA.Config.text("editor_675d2b7b9ed0")),
-          h('button', { class: 'btn small', title: SA.Config.text("editor_a7ef6e62ce6f"), onclick: cancelSelection }, SA.Config.text("editor_2cd0f3be8738"))));
+          st.desktop ? null : h('button', { class: 'btn small', title: SA.Config.text("editor_a7ef6e62ce6f"), onclick: cancelSelection }, SA.Config.text("editor_2cd0f3be8738"))));
       return;
     }
     st.pick = null;
@@ -1051,7 +1133,7 @@ SA.Editor = (() => {
         // 选中时不再展开对照表（2026-09-30 用户：只要悬浮纸条）
       }
     }
-    if (!shown && st.first) invEl.append(h('div', { class: 'empty' }, SA.Guide.stepText('garage.empty') || SA.Config.text('editor_934c41f01b3a')));
+    if (!shown && st.desktop) invEl.append(h('div', { class: 'empty' }, SA.Guide.stepText('garage.empty') || SA.Config.text('editor_934c41f01b3a')));
     else if (!shown) invEl.append(h('div', { class: 'empty' },
       h('b', {}, SA.Config.text("editor_934c41f01b3a")),
       h('span', { class: 'muted' }, has('shop') ? SA.Config.text("editor_8f7abe76989b") : SA.Config.text("editor_f7a79c7f5b47")),
@@ -1231,7 +1313,20 @@ SA.Editor = (() => {
   }
 
   // 变更车辆时会重建 stats。选中同一件期间复用锚点和覆盖格，呼吸动画不再每帧遍历全部摆法。
-  const atStep = (id, r, c) => !st.first || !st.build || id === 'track' || (r === st.anchor?.r && c === st.anchor.c);
+  const atStep = (id, r, c) => st.armor ? id === 'plate' && r === st.armor.r && c === st.armor.c
+    : !st.first || !st.build || (id === st.sel && r === st.anchor?.r && c === st.anchor.c);
+  // 虚影的每一格都能接收点击。普通自由拼装、移动仍按指针中心取锚点。
+  function overAnchor(hv, id) {
+    const a = st.anchor, f = SA.fp(id);
+    return a && hv.r >= a.r && hv.r < a.r + f.h && hv.c >= a.c && hv.c < a.c + f.w;
+  }
+  function workshopSpot(id, hv, v, from) {
+    if (st.first && st.build && overAnchor(hv, id)) {
+      const f = SA.fp(id);
+      hv = { fr: st.anchor.r + f.h / 2, fc: st.anchor.c + f.w / 2 };
+    }
+    return SA.V.editorSpot(id, hv, v, from);
+  }
   // 搬移时在副本中先腾空原位，再用实际移动规则核对候选，避免把原件算成遮挡。
   function fitHints(v, key, item, from = null) {
     const origin = from && `${from.layer}:${from.r},${from.c}`;
@@ -1239,6 +1334,7 @@ SA.Editor = (() => {
     const id = kid(key), f = SA.fp(id), cover = new Map(), blocked = new Set(), spots = [];
     const test = (from || SA.V.layerOf(id) === 'body') ? SA.V.clone(v) : null;
     if (from) test[from.layer][from.r][from.c] = null;
+    if (st.armor && id === 'plate') test.body[st.armor.r][st.armor.c] = null;
     if (M[id].layer === 'chassis') for (const o of SA.V.chassisClash(v, id, null)) test.body[o.r][o.c] = null;
     const part = item || SA.newCell(id, kmt(key));
     for (let r = 0; r <= K.ROWS - f.h; r++) for (let c = 0; c <= K.COLS - f.w; c++) {
@@ -1299,16 +1395,18 @@ SA.Editor = (() => {
     // 悬停按实际锚点判断，黄色候选先解释射界，不能被上一步安装成功的消息盖住。
     const from = movingPart(), held = from?.key || st.drag?.key || st.sel;
     if (hv && held) {
-      const id = kid(held), sp = SA.V.editorSpot(id, hv, v, from);
+      const id = kid(held), sp = workshopSpot(id, hv, v, from);
       const hints = fitHints(v, held, from ? v[from.layer][from.r][from.c] : stockCell(held), from);
       if (hints.blocked.has(sp.r * K.COLS + sp.c)) {
         return { text: SA.Guide?.stepText?.('garage.obstructed') || SA.Config.text('vehicle_7ff3b573c8ca', 1), err: true };
       }
-      if (st.first && !sp.hits.length && atStep(id, sp.r, sp.c) && SA.V.placeCheck(v, id, sp.r, sp.c).ok) {
+      if (st.desktop && atStep(id, sp.r, sp.c) && (!st.first || !st.build || overAnchor(hv, id)) &&
+        (st.armor || (!sp.hits.length && SA.V.placeCheck(v, id, sp.r, sp.c).ok))) {
         return { text: '＋ ' + M[id].name };
       }
     }
-    if (st.first) {
+    if (st.desktop && !st.up && st.drag?.kind !== 'whole') {
+      if (!st.first && st.msg?.err && now - st.msg.at < 2600) return st.msg;
       const o = upTarget(hv);
       return o && !st.sel ? { text: M[o.cell.id].name } : null;
     }
@@ -1514,7 +1612,7 @@ SA.Editor = (() => {
     g.scale(st.zoom, st.zoom);
     g.drawImage(blueprint(v), -MX, 0);
     // 初次组装用起步车轮廓提示零件用途，无文字、无自动安装。只在真实可放的空位画虚影。
-    // 已装有同类件即撤掉该虚影，允许玩家另选位置，避免将参考布局变成硬性要求。
+    // PC 只在该步的说明结束后展示唯一目标；触屏保留全部参考轮廓。
     if (d().opening?.phase === 'build' && !stageWorkbench()) {
       const installed = SA.V.countIds(v), reference = st.reference;
       SA.V.each(reference, (cell, r, c) => {
@@ -1582,7 +1680,7 @@ SA.Editor = (() => {
         }
       }
       if (hv) {
-        const sp = SA.V.editorSpot(id, hv, v, drag);
+        const sp = workshopSpot(id, hv, v, drag);
         const [x, y] = cellXY(sp.r, sp.c), w = sp.w * C, h = sp.h * C;
         const cur = sp.hits.length === 1 ? sp.hits[0] : null;
         const home = drag && drag.r === sp.r && drag.c === sp.c;
@@ -1591,7 +1689,7 @@ SA.Editor = (() => {
           tint(fromVeh(vc, bx, by, bw, bh), bx, by, bw, bh, RED, pulse(t, 0.3, 0.7, 1));
           cross(bx, by, bw, bh);
         } else if (!home) {
-          const bad = !atStep(id, sp.r, sp.c) || (st.first && sp.hits.length > 0) || !SA.V.boxInRegion(v, sp.r, sp.c, sp.w, sp.h) || sp.hits.length > 1
+          const bad = !atStep(id, sp.r, sp.c) || (st.first && st.build && !overAnchor(hv, id)) || (st.first && !st.armor && sp.hits.length > 0) || !SA.V.boxInRegion(v, sp.r, sp.c, sp.w, sp.h) || sp.hits.length > 1
             || (drag ? dropBad(drag, sp) : (cur ? hurt(cur.cell) : !SA.V.placeCheck(v, id, sp.r, sp.c, item).ok));
           for (const o of sp.hits) { const [bx, by, bw, bh] = boxOf(v, SA.V.layerOf(id), o.r, o.c); g.fillStyle = 'rgba(7,8,12,0.6)'; g.fillRect(bx, by, bw, bh); }
           g.globalAlpha = 0.8;
@@ -1640,7 +1738,7 @@ SA.Editor = (() => {
     const text = tip ? tip.text : '';
     if (tipEl._t !== text) { tipEl._t = text; tipEl.textContent = text; tipEl.hidden = !text; }
     tipEl.classList.toggle('err', !!(tip && tip.err));
-    if (st.first && text && st.mouseX != null) {
+    if (st.desktop && text && st.mouseX != null) {
       tipEl.style.left = Math.max(4, Math.min(st.mouseX + 18, innerWidth - tipEl.offsetWidth - 8)) + 'px';
       tipEl.style.top = Math.max(4, Math.min(st.mouseY + 22, innerHeight - tipEl.offsetHeight - 8)) + 'px';
     }
@@ -1653,5 +1751,5 @@ SA.Editor = (() => {
     frame = requestAnimationFrame(loop);
   }
 
-  return { open, refresh, focusInv, noteRewards };
+  return { open, refresh, focusInv, noteRewards, armorTarget };
 })();

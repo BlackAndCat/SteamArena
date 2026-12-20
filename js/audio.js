@@ -417,10 +417,10 @@ SA.Audio = (() => {
       source.connect(filter).connect(gain).connect(buses.cinema); source.start(at);
       register(group, [source], [source, filter, gain], gain, at + duration + 0.02);
     }
-    function host() {
+    function host(short = false) {
       stopGroup('host');
       if (!c || c.state !== 'running' || set.mute) return;
-      // 两句用不同的气口与节奏，邻接音节有黏连。末句抬高音区，拉长尾音并滚动收音，像激动地宣布开赛。
+      // 广播压低音高、共振尖峰和送气噪声，以柔和扩声承接字幕。入场短句只用第一段气口。
       // 每项依次为起点、时长、起始音高、结束音高、起始元音、结束元音、重读力度。
       const phrases = [
         [0.07, 0.16, 142, 184, 0, 1, 0.82], [0.18, 0.25, 186, 154, 1, 2, 0.92],
@@ -437,35 +437,30 @@ SA.Audio = (() => {
       const breathBuffer = c.createBuffer(1, Math.ceil(c.sampleRate * 0.12), c.sampleRate), breathData = breathBuffer.getChannelData(0);
       for (let i = 0; i < breathData.length; i++) breathData[i] = Math.random() * 2 - 1;
       for (const [index, [begin, duration, pitch, endPitch, vowel, nextVowel, stress]] of phrases.entries()) {
+        if (short && begin >= 2) break;
         const at = c.currentTime + begin;
         const source = c.createOscillator(), gain = c.createGain(), high = c.createBiquadFilter();
-        source.type = 'sawtooth';
-        source.frequency.setValueAtTime(pitch * 0.94, at);
-        source.frequency.exponentialRampToValueAtTime(pitch * 1.06, at + duration * 0.24);
-        source.frequency.exponentialRampToValueAtTime(endPitch, at + duration);
-        high.type = 'highpass'; high.frequency.value = 200;
+        source.type = 'triangle';
+        source.frequency.setValueAtTime(pitch * 0.8, at);
+        source.frequency.exponentialRampToValueAtTime(pitch * 0.84, at + duration * 0.24);
+        source.frequency.exponentialRampToValueAtTime(endPitch * 0.82, at + duration);
+        high.type = 'highpass'; high.frequency.value = 130;
         const filters = vowels[vowel].map((frequency, formant) => {
-          const filter = c.createBiquadFilter(); filter.type = 'bandpass'; filter.Q.value = formant ? 3.6 : 4.5;
-          filter.frequency.setValueAtTime(frequency, at);
-          filter.frequency.exponentialRampToValueAtTime(vowels[nextVowel][formant], at + duration * 0.8);
+          const filter = c.createBiquadFilter(); filter.type = 'bandpass'; filter.Q.value = formant ? 1.7 : 2;
+          filter.frequency.setValueAtTime(frequency * 0.85, at);
+          filter.frequency.exponentialRampToValueAtTime(vowels[nextVowel][formant] * 0.85, at + duration * 0.8);
           source.connect(filter).connect(high); return filter;
         });
-        gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(0.18 * stress, at + 0.013);
-        if (index === 8 || index === 17) {
-          // 两处滚舌尾音，振幅逐拍收窄，避免用连续等距短音冒充整句讲话。
-          for (let t = 0.12; t < duration - 0.04; t += 0.052) {
-            gain.gain.linearRampToValueAtTime(0.085 * stress, at + t);
-            gain.gain.linearRampToValueAtTime(0.15 * stress, at + t + 0.022);
-          }
-        } else gain.gain.linearRampToValueAtTime(0.13 * stress, at + duration * 0.68);
+        gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(0.11 * stress, at + 0.035);
+        gain.gain.linearRampToValueAtTime(0.075 * stress, at + duration * 0.68);
         gain.gain.linearRampToValueAtTime(0, at + duration);
         high.connect(gain).connect(buses.cinema); source.start(at);
         register('host', [source], [source, ...filters, high, gain], gain, at + duration + 0.02);
         if ([0, 3, 6, 9, 12, 14, 17].includes(index)) {
           // 摩擦辅音和送气只占很短的起音，经扩声器频段过滤后与元音黏在一起。
           const breath = c.createBufferSource(), shape = c.createGain(), filter = c.createBiquadFilter();
-          breath.buffer = breathBuffer; filter.type = 'bandpass'; filter.frequency.value = index % 2 ? 1800 : 3300; filter.Q.value = 0.75;
-          shape.gain.setValueAtTime(0, at); shape.gain.linearRampToValueAtTime(0.032 * stress, at + 0.012);
+          breath.buffer = breathBuffer; filter.type = 'bandpass'; filter.frequency.value = index % 2 ? 1300 : 1900; filter.Q.value = 0.6;
+          shape.gain.setValueAtTime(0, at); shape.gain.linearRampToValueAtTime(0.009 * stress, at + 0.02);
           shape.gain.exponentialRampToValueAtTime(0.0001, at + 0.082);
           breath.connect(filter).connect(shape).connect(buses.cinema); breath.start(at);
           register('host', [breath], [breath, filter, shape], shape, at + 0.1);

@@ -416,6 +416,9 @@ SA.BattleAudio = (() => {
         play('trial.crowd.qual.cheer', 1.35, 0.91, 1.02, 0.23);
         play('trial.crowd.qual.wave', 1.1, 0.46, 0.97, 0.75);
         SA.Audio.loop('trial.stand.crowd', 'bt-cinema-crowd', { vol: 1.3, lp: 4300 });
+      } else if (name === 'host-left' || name === 'host-right') {
+        // 入场介绍只补短广播，发动机、链板和人群仍沿各自的入场声轨继续。
+        cinema?.host(true);
       } else if (name === 'host') {
         // 女王入场的长欢呼仍在响。广播时把现场与配乐压到拟声下方，两句的停顿才能清楚可辨。
         cinema?.effects(0.06, 0.32); music?.setLevel?.(0.08, 0.32); cinema?.host();

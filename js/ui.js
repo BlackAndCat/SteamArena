@@ -374,52 +374,105 @@ SA.UI = (() => {
       vehiclePreview(res.playerVehicle, 1, 'damage'), h('i'), vehiclePreview(v, 1, 'saved'));
   }
 
-  // 战报图纸只演示已入库的实物。瞄准、后坐与炮口亮光均不调用战斗或音效规则。
+  // 图纸揭晓只使用实际入库实物。预览按部件的转速与装填周期运行，不写战斗或存档状态。
   function reportGift(item) {
-    const m = M[item.id], look = SA.uniqueByKey(item.key)?.look;
-    const card = h('button', { type: 'button', class: `report-gift ${item.salvage ? 'result-loot' : ''}`, 'aria-label': SA.uniqueByKey(item.key)?.name || m.name });
-    if (!m.dmg || !m.piv) {
-      card.append(rewardPicture(item));
-      card.disabled = true;
-    } else {
-      const small = item.id === 'cannon_s';
-      const cv = h('canvas', { class: 'px', width: small ? 82 : 112, height: small ? 56 : 88 });
-      const g = cv.getContext('2d'), pivot = { x: small ? 33 : 50, y: cv.height / 2 };
-      let angle = 0, firedAt = -Infinity, frame = null;
-      const draw = () => {
-        const elapsed = performance.now() - firedAt, recoil = Math.max(0, 1 - elapsed / 240);
-        g.clearRect(0, 0, cv.width, cv.height);
-        g.imageSmoothingEnabled = false;
-        SA.SPR.drawModule(g, item.id, pivot.x - m.piv[0], pivot.y - m.piv[1], { a: angle, recoil, mt: item.mt, look });
-        if (elapsed < 90) {
-          const a = -angle * Math.PI / 180, barrel = m.blen || 24;
-          g.save(); g.translate(pivot.x + Math.cos(a) * barrel, pivot.y + Math.sin(a) * barrel); g.rotate(a);
-          g.fillStyle = '#f3b348'; g.fillRect(0, -3, 13, 6);
-          g.fillStyle = '#fff2b5'; g.fillRect(0, -1, 17, 2); g.restore();
-        }
-      };
-      const animate = () => {
-        frame = null;
-        if (!cv.isConnected) return;
-        draw();
-        if (performance.now() - firedAt < 240) frame = requestAnimationFrame(animate);
-      };
-      card.addEventListener('pointermove', e => {
-        const rect = cv.getBoundingClientRect();
-        const x = (e.clientX - rect.left) / rect.width * cv.width - pivot.x;
-        const y = (e.clientY - rect.top) / rect.height * cv.height - pivot.y;
-        angle = Math.max(-65, Math.min(65, -Math.atan2(y, Math.max(1, x)) * 180 / Math.PI));
-        draw();
-      });
-      card.addEventListener('pointerleave', () => { angle = 0; draw(); });
-      card.addEventListener('click', () => {
-        firedAt = performance.now(); draw();
-        if (frame === null) frame = requestAnimationFrame(animate);
-      });
-      card.append(cv);
-      draw();
+    const m = SA.mod(item.id, item.mt), look = SA.uniqueByKey(item.key)?.look;
+    const name = SA.uniqueByKey(item.key)?.name || m.name;
+    const unknown = reportLabel('result_new_part', SA.Config.text('arena_first_win_title'));
+    const card = h('button', { type: 'button', class: `report-gift unrevealed ${item.salvage ? 'result-loot' : ''}`, 'aria-label': unknown });
+    const picture = rewardPicture(item), cv = h('canvas', { class: 'px', width: 420, height: 220 });
+    const label = h('span', { class: 'report-gift-name', 'aria-live': 'polite' }, unknown);
+    const status = h('span', { class: 'report-gift-status' }, reportLabel('result_reveal', ''));
+    const g = cv.getContext('2d'), pivot = { x: cv.width / 2, y: 100 };
+    const weapon = !!(m.dmg && m.piv), limits = m.elev || [-65, 65];
+    // 用炮架、炮管活动范围与枪口火光共同定比例，静止时将实物居中。底部留给装填条。
+    const barrel = m.blen || 24;
+    let scale;
+    if (weapon) {
+      const [px, py] = m.piv, reach = barrel + 8;
+      const up = Math.max(py, reach * Math.sin(limits[1] * Math.PI / 180) + 2);
+      const down = Math.max(m.h * SA.K.CELL - py, -reach * Math.sin(limits[0] * Math.PI / 180) + 2);
+      scale = Math.min(350 / Math.max(picture.width, px + reach), 174 / Math.max(picture.height, up + down));
+      const right = Math.max(m.w * SA.K.CELL - px, barrel * Math.cos((m.rest || 0) * Math.PI / 180));
+      pivot.x -= (right - px) * scale / 2;
+      pivot.y += (up - down) * scale / 2;
     }
-    card.append(h('span', { class: 'report-gift-name' }, SA.uniqueByKey(item.key)?.name || m.name, h('b', {}, ` ×${item.count || 1}`)));
+    let revealed = false, angle = m.rest || 0, target = angle, firedAt = -Infinity;
+    let previous = 0, frame = null, held = false, loaded = true;
+    const sounds = weapon ? [m.reload < 1 ? 'gun.shot' : item.id === 'cannon_s' || item.id === 'mortar_s' ? 'cannon.light' : 'cannon.fire', 'mechanism.feed', 'mechanism.lock'] : [];
+    SA.Audio?.load?.(['scrap.pickup', ...sounds]);
+    const draw = () => {
+      const elapsed = performance.now() - firedAt, recoil = Math.max(0, 1 - elapsed / 240);
+      g.clearRect(0, 0, cv.width, cv.height); g.imageSmoothingEnabled = false;
+      if (weapon) {
+        g.save(); g.translate(pivot.x, pivot.y); g.scale(scale, scale);
+        SA.SPR.drawModule(g, item.id, -m.piv[0], -m.piv[1], { a: angle, recoil, mt: item.mt, look });
+        if (revealed && elapsed < 90) {
+          const a = -angle * Math.PI / 180;
+          g.translate(Math.cos(a) * barrel, Math.sin(a) * barrel); g.rotate(a);
+          g.fillStyle = '#f3b348'; g.fillRect(0, -3, 6, 6);
+          g.fillStyle = '#fff2b5'; g.fillRect(0, -1, 8, 2);
+        }
+        g.restore();
+      } else {
+        const z = Math.min(250 / picture.width, 160 / picture.height);
+        g.drawImage(picture, (cv.width - picture.width * z) / 2, (cv.height - picture.height * z) / 2, picture.width * z, picture.height * z);
+      }
+      // 描边保留形状辨识，剪影状态不暴露材质和名称。
+      if (!revealed) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#080f1a'; g.fillRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'source-over'; }
+      if (revealed && weapon) {
+        const progress = Math.min(1, elapsed / (m.reload * 1000));
+        g.fillStyle = '#102135'; g.fillRect(80, 202, 260, 5);
+        g.fillStyle = progress >= 1 ? '#92d5a1' : '#e3bd68'; g.fillRect(80, 202, 260 * progress, 5);
+      }
+    };
+    const fire = () => {
+      const now = performance.now();
+      if (!revealed || !weapon || now - firedAt < m.reload * 1000) return;
+      firedAt = now; loaded = false;
+      SA.Audio?.play?.(sounds[0], { x: 0.5, vol: 0.65 });
+      SA.Audio?.play?.('mechanism.feed', { x: 0.5, vol: 0.45 });
+    };
+    const animate = now => {
+      frame = null;
+      if (!cv.isConnected || $('#modal').hidden) return;
+      const dt = previous ? Math.min(0.05, (now - previous) / 1000) : 0; previous = now;
+      angle += Math.max(-(m.slew || 0) * dt, Math.min((m.slew || 0) * dt, target - angle));
+      if (revealed && weapon) {
+        const remaining = Math.max(0, m.reload - (now - firedAt) / 1000);
+        if (!loaded && !remaining) { loaded = true; SA.Audio?.play?.('mechanism.lock', { x: 0.5, vol: 0.45 }); }
+        if (held) fire();
+        status.textContent = remaining ? SA.Config.text('editor_4c4721f23bca', remaining.toFixed(1)) : reportLabel('result_fire_ready', SA.Config.text('battle_view_fire'));
+      }
+      draw();
+      if (held || Math.abs(target - angle) > 0.01 || !loaded) frame = requestAnimationFrame(animate);
+    };
+    const wake = () => { if (frame === null) { previous = 0; frame = requestAnimationFrame(animate); } };
+    const release = () => { held = false; };
+    card.addEventListener('pointermove', e => {
+      if (!revealed || !weapon) return;
+      const rect = cv.getBoundingClientRect();
+      // 画布按 contain 等比缩放，宽屏两侧的留白不能压扁鼠标对应的仰角。
+      const ratio = Math.min(rect.width / cv.width, rect.height / cv.height);
+      const x = (e.clientX - rect.left - rect.width / 2) / ratio + cv.width / 2 - pivot.x;
+      const y = (e.clientY - rect.top - rect.height / 2) / ratio + cv.height / 2 - pivot.y;
+      target = Math.max(limits[0], Math.min(limits[1], -Math.atan2(y, Math.max(1, x)) * 180 / Math.PI)); wake();
+    });
+    card.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !revealed || !weapon) return;
+      held = true; card.setPointerCapture?.(e.pointerId); fire(); wake();
+    });
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) card.addEventListener(event, release);
+    card.addEventListener('pointerleave', () => { release(); target = m.rest || 0; wake(); });
+    card.addEventListener('click', e => {
+      if (!revealed) {
+        revealed = true; card.classList.remove('unrevealed'); card.classList.add('revealed'); card.setAttribute('aria-label', name);
+        label.replaceChildren(name, h('b', {}, ` ×${item.count || 1}`));
+        status.textContent = weapon ? reportLabel('result_fire_ready', SA.Config.text('battle_view_fire')) : '';
+        SA.Audio?.play?.('scrap.pickup', { x: 0.5, vol: 0.8 }); draw();
+      } else if (e.detail === 0) { fire(); wake(); }
+    });
+    card.append(cv, label, status); draw();
     return card;
   }
 
@@ -427,16 +480,18 @@ SA.UI = (() => {
   function reportLabel(key, fallback) {
     return typeof SA.Config.get('ui').messages[key] === 'string' ? SA.Config.text(key) : fallback;
   }
-  // 独立统计标签交给 Gemini 补充。现阶段保留完整既有统计句，并以箭头区分伤害流向。
+  // 有独立表头时逐列显示；缺席时把原统计完整句按其既有分隔符排成表格，保留原字句。
   function reportStats(res) {
     const dealt = Math.round(res.dealt), taken = Math.round(res.taken), time = Math.round(res.time);
-    return h('table', { class: 'report-stats' },
-      h('caption', {}, SA.Config.text('ui_0cf010dd881d', `${dealt}`, `${taken}`, `${time}`)),
-      h('thead', {}, h('tr', {},
-        h('th', { scope: 'col' }, reportLabel('result_stat_dealt', `↗ ${SA.Config.text('editor_30e1196888bd')}`)),
-        h('th', { scope: 'col' }, reportLabel('result_stat_taken', `↙ ${SA.Config.text('editor_30e1196888bd')}`)),
-        h('th', { scope: 'col' }, reportLabel('result_stat_time', '◷')))),
+    const sentence = SA.Config.text('ui_0cf010dd881d', `${dealt}`, `${taken}`, `${time}`);
+    const keys = ['result_stat_dealt', 'result_stat_taken', 'result_stat_time'];
+    const labels = keys.map(key => reportLabel(key, ''));
+    if (labels.every(Boolean)) return h('table', { class: 'report-stats' },
+      h('caption', {}, sentence),
+      h('thead', {}, h('tr', {}, labels.map(label => h('th', { scope: 'col' }, label)))),
       h('tbody', {}, h('tr', {}, h('td', {}, dealt), h('td', {}, taken), h('td', {}, SA.Config.text('ui_2120a43f4ebd', `${time}`)))));
+    const fields = sentence.split(/\s*·\s*/);
+    return h('table', { class: 'report-stats report-stats-sentence' }, h('tbody', {}, h('tr', {}, fields.map(field => h('td', {}, field)))));
   }
 
   // 战报使用实色背景，结束后由通用弹窗生命周期撤销样式，避免影响其他确认窗。
@@ -468,27 +523,28 @@ SA.UI = (() => {
       };
       return [
         SA.Camp.has('garage') ? { label: pcReport ? reportLabel('result_back_garage', SA.Config.text('ui_b9b89cadaed4')) : SA.Config.text('arena_back_garage'), primary: !!rewards, onClick: () => finish(() => SA.nav('garage')) } : null,
-        firstReport ? null :
+        reportOnly ? null :
         { label: SA.Config.text(label), primary: !rewards, focus: !rewards, onClick: () => finish(preview) },
       ].filter(Boolean);
     };
     // 过关提示（SA.Story）：记下打的是哪一场、结算前开放了哪些功能，结算弹窗之后由亲戚补一句
     const at = res.mode === 'campaign' && !res.replay ? SA.Camp.current() : null;
-    // 第一次乡野胜利必须回车间装新炮，按钮、Esc 与点遮罩关闭都走相同出口。
+    // 桌面战役胜利统一回车间。首胜还要衔接装炮教学，重打不发放实物。
     const firstReport = pcReport && !!res.win && !res.draw && at?.ci === 0 && at?.si === 0;
+    const reportOnly = pcReport && res.mode === 'campaign' && !!res.win && !res.draw;
     const feat0 = d.camp.feat.slice();
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
-    const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: firstReport ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
+    const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
     const { lines, pre: pending, money0, repairFree, received } = SA.S.settleBattle(res);
-    const pre = pending.filter(p => !firstReport || p.kind === 'salvage').map(p => p.kind === 'salvage'
+    const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
       ? (next) => SA.Camp.salvageDialog(p.survivors, next, received)
       : (next) => SA.Camp.unlockDialog(p.unlock, next));
     // K7 重打沿用战役 / 支线的战斗入口，但完全按友谊赛处理：不写战损，不推进进度，不发钱、声望或缴获。
     if (res.replay) {
       SA.nav('arena', null, true);
       if (pcReport) {
-        reportDialog(res, [reportStats(res)], challengeActions(next => { refresh(); inserted(next); }), SA.Config.text('ui_7c9691192f1b'), () => { refresh(); inserted(() => SA.Camp.introIfNew()); });
+        reportDialog(res, [reportStats(res)], challengeActions(next => { refresh(); inserted(next); }), reportOnly ? false : SA.Config.text('ui_7c9691192f1b'), () => { refresh(); inserted(() => reportOnly ? SA.nav('garage') : SA.Camp.introIfNew()); });
         return;
       }
       dialog(res.draw ? SA.Config.text("ui_ca6350e432ac") : res.win ? SA.Config.text("ui_8c5653c2e9ca") : SA.Config.text("ui_7841c5ca8f04"), [
@@ -515,18 +571,18 @@ SA.UI = (() => {
       const gain = d.money - money0, net = gain - cost;
       if (pcReport) {
         const finish = next => { refresh(); story(next); };
-        const dismiss = firstReport ? () => finish(() => SA.nav('garage')) : after;
+        const dismiss = reportOnly ? () => finish(() => SA.nav('garage')) : after;
         reportDialog(res, [
           reportStats(res),
-          gain ? h('div', { class: 'report-money' }, h('b', {}, `${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}`)) : null,
+          gain ? h('div', { class: 'report-money' }, h('span', {}, reportLabel('result_victory_income', SA.Config.text('arena_f7bb3f29fe85'))), h('b', {}, `${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}`)) : null,
           received?.length ? h('div', { class: 'result-plan report-gifts' }, received.map(reportGift)) : challenge ? resultArt(received, res, d.vehicle) : null,
-          !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
+          !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
           challenge && res.mode === 'campaign' && SA.Camp.done() ? h('div', { class: 'warn' }, SA.Config.text('arena_challenge_complete')) : null,
         ], [
-          !repairFree && hurt.length ? { label: freeRepair ? SA.Config.text('ui_cf2f1a6510a9') : SA.Config.text('arena_218d949df8a3', `${money(cost)}`), primary: true, onClick: () => freeRepair ? (fixAll(), dismiss()) : pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false, onPaid: () => { fixAll(); dismiss(); } }) } : null,
+          !reportOnly && !repairFree && hurt.length ? { label: freeRepair ? SA.Config.text('ui_cf2f1a6510a9') : SA.Config.text('arena_218d949df8a3', `${money(cost)}`), primary: true, onClick: () => freeRepair ? (fixAll(), dismiss()) : pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false, onPaid: () => { fixAll(); dismiss(); } }) } : null,
           !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text('ui_b9b89cadaed4'), onClick: () => finish(() => SA.nav('garage')) } : null,
           ...challengeActions(finish),
-        ].filter(Boolean), firstReport ? false : !repairFree && hurt.length ? SA.Config.text('ui_99845832ed7f') : SA.Config.text('ui_7c9691192f1b'), dismiss);
+        ].filter(Boolean), reportOnly ? false : !repairFree && hurt.length ? SA.Config.text('ui_99845832ed7f') : SA.Config.text('ui_7c9691192f1b'), dismiss);
       } else dialog(res.draw ? SA.Config.text("ui_53829b1ffb0b") : res.win ? SA.Config.text("ui_c328cf26a3fd") : SA.Config.text("ui_bd5cdcb6f4f6"), [
         h('p', { style: 'font-size:16px;margin-top:0' }, h('b', {}, res.reason)),
         h('p', { class: 'muted' }, SA.Config.text("ui_0cf010dd881d", `${Math.round(res.dealt)}`, `${Math.round(res.taken)}`, `${Math.round(res.time)}`)),
@@ -547,7 +603,7 @@ SA.UI = (() => {
         ...challengeActions(next => { refresh(); story(next); }),
       ].filter(Boolean), !repairFree && hurt.length ? SA.Config.text("ui_99845832ed7f") : SA.Config.text("ui_7c9691192f1b"), after);
       SA.Guide?.afterResult?.({
-        win: res.win, draw: res.draw, replay: res.replay, received, firstReport,
+        win: res.win, draw: res.draw, replay: res.replay, received, firstReport, reportOnly,
         hasArt: !!challenge && (received.length > 0 || !res.win),
         hasDamageArt: !!challenge && !res.win,
         hasGarage: SA.Camp.has('garage'),

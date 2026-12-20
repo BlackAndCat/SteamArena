@@ -617,12 +617,25 @@ SA.Battle = (() => {
     effect(s, w.cell.id, 'fire', count);
     s.events.fire += count;
     // 乡野第一场只等玩家亲手按住机枪打出首发，再让对手开始实战。
-    if (s === B.p && B.gunLesson) B.gunLesson = false;
+    if (s === B.p && B.gunLesson) {
+      if (B.pcLesson) {
+        if (B.pcLesson.kind === 'mg' && B.pcLesson.stage === 'hold') {
+          B.pcLesson.stage = 'sustain'; B.pcLesson.age = 0; B.pcLesson.first = s.events.fire;
+        } else if (B.pcLesson.kind === 'cannon' && B.pcLesson.stage !== 'fired' && w.cell.id === 'cannon_s') {
+          B.pcLesson.stage = 'fired'; B.pcLesson.age = 0;
+        }
+      } else B.gunLesson = false;
+    }
     if (B.opening && s === B.p && w.cell.id === 'cannon_heavy') {
       const run = B.opening;
       if (++run.heavyShots === 1) {
         run.lesson = 'reload';
         run.loader = w.key;
+      } else if (B.releaseOnly && run.heavyShots === 2) {
+        // 第二发必须真正离膛，先前的装填完成和鼠标抬起都不能提前放行女王。
+        run.spreadLesson = false;
+        run.lesson = null;
+        run.push = true;
       }
     }
     const charged = focus >= 0.999;
@@ -2182,8 +2195,13 @@ SA.Battle = (() => {
         if (x >= left - C && x <= right + C && y >= cellY(0, e) - C && y <= GROUND + C) run.lesson = 'fire';
       }
       if (run.lesson === 'reload' && p.timers[run.loader] <= 0) {
-        run.lesson = null;
-        run.push = true;
+        if (B.releaseOnly && run.heavyShots < 2) {
+          run.lesson = 'aim';
+          run.spreadLesson = true;
+        } else {
+          run.lesson = null;
+          run.push = true;
+        }
       }
       if (run.lesson !== 'fire') p.fireHeld = p.release = false;
     }
@@ -2253,8 +2271,23 @@ SA.Battle = (() => {
     const whiteFlag = B.surrender === 'raising' || B.surrender === 'asked';
     if (whiteFlag && !B.trial?.arenaShow) return;
     const beforeX = B.telemetry ? { p: B.p.x, e: B.e.x } : null;
-    // 机枪首发前不计入战报和超时裁决，留足阅读与寻找目标的时间。
-    if (!B.gunLesson) B.t += dt;
+    // 实弹课按实际发射推进，对手等到座舱或自动击发说明结束才行动。
+    if (B.pcLesson) {
+      const lesson = B.pcLesson;
+      const weapon = lesson.kind === 'cannon' ? 'cannon_s' : 'mg_s';
+      B.p.sel = weapon;
+      lesson.age += dt;
+      if (B.p.dead || B.e?.dead || B.ending || !B.p.weapons.some(w => w.cell.id === weapon && !w.blocked)) { B.pcLesson = null; B.gunLesson = false; }
+      else if (lesson.kind === 'mg') {
+        if (lesson.stage === 'sustain' && lesson.age >= 0.65 && B.p.events.fire - lesson.first >= 2) {
+          lesson.stage = 'cockpit'; lesson.age = 0;
+        } else if (lesson.stage === 'cockpit' && lesson.age >= 2.8) { B.pcLesson = null; B.gunLesson = false; emit('lessonComplete', { kind: lesson.kind }); }
+      } else if (lesson.stage === 'aim' && B.p.focus >= 0.96 && B.keys.fire) {
+        lesson.stage = 'auto'; lesson.age = 0;
+      } else if (lesson.stage === 'fired' && lesson.age >= 1.6) { B.pcLesson = null; B.gunLesson = false; emit('lessonComplete', { kind: lesson.kind }); }
+    }
+    // 首发前留足找目标的时间。出膛后即使说明还在显示，实战用时也应计入战报。
+    if (!B.gunLesson || B.p.events.fire > 0) B.t += dt;
     B.ramCd = Math.max(0, B.ramCd - dt);
     B.p.kickCooldown = Math.max(0, B.p.kickCooldown - dt);
     if (B.e) B.e.kickCooldown = Math.max(0, B.e.kickCooldown - dt);

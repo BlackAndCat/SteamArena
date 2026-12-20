@@ -41,15 +41,15 @@ SA.Guide = (() => {
     if (active && active.modal) clear('modal-close');
   }
 
-  // ---------- 柔和发光框（不压暗、不拦截输入） ----------
-  function spot(dim = false) {
+  // 普通提示框住元素；装车可按蓝图缩放后的实际零件范围聚焦。
+  function spot(dim = false, locate) {
     const el = h('div', { class: dim ? 'guide-spot dim' : 'guide-spot' });
     document.body.append(el);
     let target = null, raf = 0;
     const tick = () => {
       const t = $(target);
       if (t && t.isConnected && t.getClientRects().length) {
-        const r = t.getBoundingClientRect(), pad = 4;
+        const r = locate ? locate() : t.getBoundingClientRect(), pad = 4;
         // 卷出目录的物品仍有布局坐标。只框滚动区中实际可见的部分，不能把框画到旁边的蓝图或工单上。
         const side = t.closest?.('.ed-landscape-controls');
         const clip = (side || t.closest?.('.panel-list'))?.getBoundingClientRect();
@@ -405,38 +405,45 @@ SA.Guide = (() => {
       return (typeof row === 'string' ? row : row?.text)?.trim() || '';
     } catch { return ''; }
   }
-  function focusStep(id, target, fallback, next) {
+  function focusStep(id, target, fallback, next, locate) {
     clear();
     const el = $(target);
     if (!el?.isConnected) return;
-    const sp = spot(true), page = SA.current, events = new AbortController();
+    const sp = spot(true, locate), page = SA.current, events = new AbortController();
     const complete = () => {
       clear('until');
       next();
     };
     const box = h('div', { class: 'guide-focus', 'data-guide-id': id, role: 'status' },
-      h('span', {}, stepText(id) || fallback),
-      next ? h('button', { class: 'btn small primary', type: 'button', onclick: complete }, SA.Config.text('guide_hint_close')) : null);
+      h('span', {}, stepText(id) || fallback));
     document.body.append(box);
     if (id === 'arena.pull_right') el.dataset.guidePull = 'right';
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     sp.set(el);
     const place = () => {
       if (!el.isConnected || SA.current !== page) { clear('nav'); return; }
-      const r = el.getBoundingClientRect(), w = box.offsetWidth, b = box.offsetHeight;
-      const top = r.top >= b + 24 ? r.top - b - 14 : r.bottom + 14;
-      box.style.left = clamp((r.left + r.right - w) / 2, 10, innerWidth - w - 10) + 'px';
+      const r = locate ? locate() : el.getBoundingClientRect(), w = box.offsetWidth, b = box.offsetHeight;
+      const top = r.top >= b + 46 ? r.top - b - 36 : r.bottom + 36;
+      const mid = (r.left + r.right) / 2;
+      const left = clamp(mid - w / 2, 10, innerWidth - w - 10);
+      box.style.left = left + 'px';
+      box.style.setProperty('--guide-aim', clamp(mid - left, 12, w - 12) + 'px');
       box.style.top = clamp(top, 10, innerHeight - b - 10) + 'px';
       box.classList.toggle('below', top > r.top);
     };
+    // 只接受本步骤开始后的新点击，避免落件的 pointerup 紧接着产生 click 跳过说明。
+    let pressed = false;
     const guard = e => {
-      if (box.contains(e.target) || !document.querySelector('#modal')?.hidden || document.querySelector('.vn')) return;
+      if (!document.querySelector('#modal')?.hidden || document.querySelector('.vn')) return;
       if (e.type === 'keydown') {
         if (e.key === 'Enter' && next && !e.repeat && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); complete(); return; }
-        if (el.contains(e.target) && e.key !== 'Tab' && e.key !== 'Escape') return;
+        if ((!next || el.matches('input')) && el.contains(e.target) && e.key !== 'Tab' && e.key !== 'Escape') return;
       } else if (el.contains(e.target) && (!next || el.matches('input'))) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (!next) return;
+      if (e.type === 'pointerdown') pressed = e.button === 0;
+      if (e.type === 'click' && pressed) complete();
     };
     for (const type of ['pointerdown', 'click', 'contextmenu', 'wheel', 'keydown']) {
       window.addEventListener(type, guard, { capture: true, passive: false, signal: events.signal });
@@ -476,6 +483,11 @@ SA.Guide = (() => {
     if (SA.current !== 'arena') return;
     whenFree('arena', () => {
       if (!document.querySelector('.ar-go .px-thr')) return;
+      // 第二胜后刷新会先回到挑战页。仅在车间确认原机枪可以安全换成甲片时续接该步。
+      if (desktop() && SA.S.d.opening && SA.S.d.camp.ch === 0 && SA.Editor?.armorTarget?.()) {
+        SA.nav('garage');
+        return;
+      }
       // 新档从车间直接进第一场。首次面对第二场时，只能把可用的握柄往右拉。
       if (desktop() && SA.S.d.opening && SA.S.d.camp.ch === 0 && SA.S.d.camp.st <= 1) {
         const lever = document.querySelector('.ar-go .px-thr');
@@ -485,7 +497,11 @@ SA.Guide = (() => {
             SA.nav('garage');
             return;
           }
-          focusStep('arena.pull_right', lever, [SA.Config.text('arena_a7caf88fcaa9'), '  ⟶']);
+          const pull = () => focusStep('arena.pull_right', lever, [SA.Config.text('arena_a7caf88fcaa9'), '  ⟶']);
+          const preview = $('.ar-opponent-preview');
+          if (!seen('arena.opponent') && preview) {
+            focusStep('arena.opponent', preview, $('.ar-challenge-list .challenge-row.on .nm')?.textContent || SA.Config.text('arena_7ae0219da3ae'), pull);
+          } else pull();
         }
       } else if (!SA.Camp.has('garage')) {
         showHint('arena.start', { page: 'arena', target: '.ar-go .px-thr' });
@@ -500,7 +516,7 @@ SA.Guide = (() => {
     showHint('salvage.pick', { page: null, modal: true, replace: true });
   }
 
-  function afterResult({ win, draw, replay, received, hasArt, hasDamageArt, hasGarage, firstReport } = {}) {
+  function afterResult({ win, draw, replay, received, hasArt, hasDamageArt, hasGarage, firstReport, reportOnly } = {}) {
     if (replay) return;
     // 桌面首胜已用互动蓝图介绍实物。记下实际奖励，避免后续水罐被误认成首胜礼物。
     if (firstReport) {
@@ -508,6 +524,7 @@ SA.Guide = (() => {
       if (received?.some(item => item.id === 'tank_s')) mark('result.first_tank');
       return;
     }
+    if (reportOnly) return;
     const garageOpen = hasGarage != null ? !!hasGarage : !!SA.Camp.has('garage');
     const sawDamageArt = seen('result.defeat') || seen('result.defeat_art_nogarage');
     if (!win) {
@@ -653,6 +670,8 @@ SA.Guide = (() => {
         showThirdTank(true);
         return;
       }
+      // 桌面动力不足已在性能单即时标黄，换下机枪恢复供能后也不再弹旧的水冷合并说明。
+      if (desktop() && SA.S.d.opening) return;
       const s = info.stats;
       const lowPowerOk = s.canDeploy && s.demand > s.supply;
       const noWaterWithGun = s.canDeploy && s.tanks === 0 && (onCar('cannon_s') > 0 || SA.S.d.camp.st >= 1 || SA.S.d.camp.ch > 0);
@@ -676,7 +695,7 @@ SA.Guide = (() => {
 
   // ---------- 4. 战斗：按实时事件与状态触发单句不挡操作提示 ----------
   function canBattleHint(B) {
-    if (!B || B.done || B.ending || B.intro || B.headless || B.opening || SA.current !== 'battle') return false;
+    if (!B || B.done || B.ending || B.intro || B.headless || B.opening || B.pcLesson || SA.current !== 'battle') return false;
     if (B.opts && B.opts.mode === 'route') return false;
     const m = document.querySelector('#modal');
     if ((m && !m.hidden) || document.querySelector('.vn')) return false;
@@ -752,7 +771,7 @@ SA.Guide = (() => {
   }
 
   function battleEvent(type, data, B, hud) {
-    if (!B || B.headless || B.opening || SA.current !== 'battle' || (B.opts && B.opts.mode === 'route')) return;
+    if (!B || B.headless || B.opening || B.pcLesson || SA.current !== 'battle' || (B.opts && B.opts.mode === 'route')) return;
     if (desktop() && B.opts?.mode === 'campaign' && B.opts.stageKey === '0,0' && !B.opts.replay) return;
     // 白旗升旗或弹出确认窗时，自动避让电报和确认按钮显示白旗说明
     if ((type === 'surrender-start' || type === 'surrender') && !seen('battle.surrender')) {
