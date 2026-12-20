@@ -3810,6 +3810,7 @@ SA.BattleView.create = function createBattleView(api) {
       feel.peak = document.createElement('canvas');
     }
     BD = SA.Scenes.pick(opts);
+    SA.Scenes.beginAnimals?.();
     RV = isRoute() && SA.RouteView ? SA.RouteView.make({ getB: () => B, groundAt, frontEdge, GROUND, W, H }) : null;
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];
     const preview = !SA.RELEASE && opts.openingDuel && SA.queenPreview;

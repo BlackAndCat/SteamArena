@@ -76,6 +76,90 @@ SA.Scenes = (() => {
   // 起伏的山脊线：几组正弦叠加，保证在 TW 周期上首尾相接
   const ridge = (u, base, amps, seed) => amps.reduce((s, [a, k], i) => s + a * Math.sin((u / TW) * TAU * k + seed * (i + 1) * 1.7), base);
 
+  // ---------- 圆球动物的场景布置 ----------
+  // 每次开战只建立一次独立的视觉种子。动物不进入物理，也不消耗战斗随机数。
+  // 静态场景纹理继续复用；动物选择单独清空，重打同一关也能遇见不同的小家伙。
+  const CATS = SA.Animals?.cats || [];
+  const CLIMBERS = [...CATS, 'mouse', 'squirrel'];
+  const DOGS = SA.Animals?.dogs || [];
+  let animalSerial = 0, animalRandom;
+  const animalCast = new Map();
+  function beginAnimals(seed) {
+    const clock = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const n = seed == null ? (Math.floor(clock * 1000) ^ Math.imul(++animalSerial, 1103515245)) >>> 0 : seed >>> 0;
+    animalRandom = rng(n % 2147483646 + 1);
+    animalCast.clear();
+  }
+  function animal(key, pool, chance = 1) {
+    if (!animalRandom) beginAnimals();
+    if (!animalCast.has(key)) animalCast.set(key, animalRandom() < chance ? pool[Math.floor(animalRandom() * pool.length)] : null);
+    return animalCast.get(key);
+  }
+  function animalPaint(g, id, x, y, r, t, look) {
+    if (!id || !SA.Animals) return;
+    SA.Animals.paint(g, id, Math.round(x), Math.round(y), r, t, look);
+  }
+  // 扫描煤球头部中间的真实不透明像素，猫踩在帽沿或头顶，而不是凭固定身高悬空。
+  const animalHeadTop = new WeakMap();
+  function headTop(cv) {
+    if (!animalHeadTop.has(cv)) {
+      const w = cv.width, h = cv.height, a = cv.getContext('2d').getImageData(0, 0, w, h).data;
+      let top = h;
+      for (let y = 0; y < h && top === h; y++) for (let x = Math.floor(w / 2) - 2; x <= Math.floor(w / 2) + 2; x++) if (a[(y * w + x) * 4 + 3]) { top = y; break; }
+      animalHeadTop.set(cv, top);
+    }
+    return animalHeadTop.get(cv);
+  }
+  // 锚点随支撑物使用相同视差和纵向镜头偏移。猫、鼠、松鼠可以爬高，狗始终在平地。
+  function animalBack(id, S, g, vw, oy, camx, t) {
+    if (!SA.Animals) return;
+    // 大赛场的中景使用环形看台，地面动物跟随看台脚下的围板。
+    const per = S.mid?.width || TW;
+    const at = (key, pool, u, y, r = 6, chance = 1, par = 0.45) => {
+      const who = animal(id + ':' + key, pool, chance);
+      if (who) spots(u, camx * par, per, vw, 32, x => animalPaint(g, who, x, y - oy, r, t, x < vw / 2 ? 1 : -1));
+    };
+    if (id === 'rural') {
+      at('barn', CATS, 377, 437, 5, 0.85, 0.15);
+      at('fence', CLIMBERS, animal('rural:post', [289, 357, 561, 901]), 504, 6, 0.65);
+      at('dog', DOGS, animal('rural:path', [142, 676, 824, 985]), GE + 2, 7, 0.85);
+      at('hen', ['hen'], animal('rural:grass', [244, 422, 589]), GE, 6);
+      at('duck', ['duck', 'rabbit'], 1140, GE, 6, 0.8);
+    } else if (id === 'alley') {
+      const win = animal('alley:sill', S.sills);
+      if (win) at('window', CATS, win.x + win.w / 2, win.y + win.h, 6, 0.8);
+      const chim = animal('alley:pot', S.chims);
+      if (chim) at('chimney', ['soot', 'tortie', 'mouse'], chim[0], chim[1] + 1, 5, 0.65);
+      at('dog', DOGS, animal('alley:gap', [247, 713, 857, 1180]), GE + 1, 7, 0.7);
+      at('pigeon', ['pigeon'], 531, GE, 6);
+      at('mouse', ['mouse'], 1090, GE, 4, 0.65);
+    } else if (id === 'suburb') {
+      at('picnicDog', ['beagle', 'shiba'], S.picnic - 20, GE, 7, 0.85);
+      at('hedgehog', ['hedgehog'], 698, GE, 5);
+      at('boatRoof', CATS, 1568, 446, 5, 0.8);
+      at('bench', ['squirrel', 'calico'], 1320, 525, 5, 0.7);
+      at('rabbit', ['rabbit', 'duck'], 936, GE, 6, 0.75);
+    } else if (id === 'wild') {
+      at('fox', ['fox'], 560, GE, 7);
+      at('rabbit', ['rabbit'], 122, GE, 5, 0.8);
+      at('squirrel', ['squirrel'], 636, 430, 5, 0.8);
+      at('stonewall', CLIMBERS, 947, GE - 29, 5, 0.65);
+    } else if (id === 'waste') {
+      at('crow', ['crow'], 338, GE, 6);
+      at('scrapMouse', ['mouse'], 468, GE, 4, 0.85);
+      at('wall', ['soot', 'tortie'], S.sheet[0] - 40, S.sheet[1] - 6, 5, 0.7);
+      at('dog', ['sheepdog'], 1210, GE, 6, 0.25);
+    } else if (id === 'forge') {
+      at('barrel', ['soot', 'tortie', 'mouse'], 989, GE - SA.HomeScene.BASE + 252, 6, 0.8);
+      at('puppy', ['puppy', 'beagle'], S.anvil[0] + 65, GE + 9, 7, 0.8);
+      at('mouse', ['mouse'], S.houseX + 225, GE + 8, 4, 0.75);
+    } else {
+      // 大赛场人多物小，猫狗各只有极低几率。礼帽鸽球贴着看台最下方的围板走。
+      at('derby', ['derby'], 524, F0 - 1, 6, 0.7);
+      at('dog', DOGS, 860, F0 - 1, 6, 0.025);
+    }
+  }
+
   // ---------- 每帧的采样 ----------
   // 平铺层：tex 顶边在世界 y0，横向按 rot 偏移（rot = 镜头 x × 视差）
   function strip(g, tex, y0, rot, vw, oy) {
@@ -587,15 +671,21 @@ SA.Scenes = (() => {
       });
       strip(g, S.mid2, S.mid2Y, camx * 0.15, vw, oy);
       for (const u of [70, 1420]) spots(u, camx * 0.45, MW, vw, 110, x => g.drawImage(S.oak, Math.round(x - 100), Math.round(340 - oy)));
-      // 牧场动物留在木栏后。羊低头吃草，奶牛甩尾，固定数量防止变成密集人群。
-      for (const [u, cow] of [[620, false], [652, false], [700, false], [850, true], [1280, true]]) spots(u, camx * 0.3, MW, vw, 40, x => {
-        const y = 508 - oy, bob = Math.sin(t * 1.1 + u) > 0.65 ? 1 : 0, w = cow ? 29 : 18, h = cow ? 15 : 11;
-        R(g, x, y - h, w, h - 3, cow ? '#a49b7e' : '#c0b99a');
-        R(g, x + 2, y - 5, 3, 6, '#403c30'); R(g, x + w - 5, y - 5, 3, 6, '#403c30');
-        if (cow) { R(g, x + 5, y - h + 1, 8, 7, '#4b4a3a'); R(g, x + 18, y - h + 5, 7, 7, '#4b4a3a'); }
-        R(g, x + w - 1, y - h + 3 + bob, cow ? 9 : 6, cow ? 9 : 7, '#514b39'); R(g, x + w + 3, y - h + 5 + bob, 1, 1, '#ded6ae');
-        R(g, x - 2 - Math.round(Math.sin(t * 2 + u)), y - h + 2, 2, 8, '#514b39');
-      });
+      // 放牧的牛羊也使用同一圆球像素骨架，木栏在前方遮住脚边。
+      if (SA.Animals) {
+        for (const [u, cow] of [[620, false], [652, false], [700, false], [850, true], [1280, true]]) spots(u, camx * 0.3, MW, vw, 40, x => {
+          animalPaint(g, cow ? 'cow' : 'lamb', x, 508 - oy, cow ? 8 : 6, t, -1);
+        });
+      } else {
+        for (const [u, cow] of [[620, false], [652, false], [700, false], [850, true], [1280, true]]) spots(u, camx * 0.3, MW, vw, 40, x => {
+          const y = 508 - oy, bob = Math.sin(t * 1.1 + u) > 0.65 ? 1 : 0, w = cow ? 29 : 18, h = cow ? 15 : 11;
+          R(g, x, y - h, w, h - 3, cow ? '#a49b7e' : '#c0b99a');
+          R(g, x + 2, y - 5, 3, 6, '#403c30'); R(g, x + w - 5, y - 5, 3, 6, '#403c30');
+          if (cow) { R(g, x + 5, y - h + 1, 8, 7, '#4b4a3a'); R(g, x + 18, y - h + 5, 7, 7, '#4b4a3a'); }
+          R(g, x + w - 1, y - h + 3 + bob, cow ? 9 : 6, cow ? 9 : 7, '#514b39'); R(g, x + w + 3, y - h + 5 + bob, 1, 1, '#ded6ae');
+          R(g, x - 2 - Math.round(Math.sin(t * 2 + u)), y - h + 2, 2, 8, '#514b39');
+        });
+      }
       strip(g, S.mid, S.midY, camx * 0.45, vw, oy);
       // 三位邻人听到终场掌声后先后举手，落地后再回应一轮，不靠随机待机恰好撞上胜利。
       folk?.forEach((f, i) => spots(f.x, camx * 0.45, MW, vw, 35, x => {
@@ -604,6 +694,9 @@ SA.Scenes = (() => {
         const cheer = cheering || Math.sin(t * 0.45 + f.x) > 0.93;
         const hop = cheering ? Math.max(0, Math.sin(age * Math.PI * 4)) * 5 : cheer ? 1 : 0;
         g.drawImage(cheer ? f.cheer : f.idle, Math.round(x - 20), Math.round(GE - 32 - oy - hop));
+        if (SA.Animals && i === animal('rural:owner', [0, 1, 2])) {
+          animalPaint(g, animal('rural:head', CLIMBERS, 0.6), x, GE - 32 - oy - hop + headTop(cheer ? f.cheer : f.idle), 5, t, i ? -1 : 1);
+        }
       }));
     };
     S.front = (g, vw, vh, oy, camx) => nearLayer(g, S.near, vw, vh, camx);
@@ -1184,6 +1277,9 @@ SA.Scenes = (() => {
         if (x < -30) continue;
         const bob = Math.round(Math.max(0, Math.sin(t * 2.4 + ph)) * 2), top = Math.round(vh - hh - bob);
         g.drawImage(S.headImg[hat], Math.round(x) - 16, top - 10);
+        if (SA.Animals && u === animal('qual:owner', S.heads)[0]) {
+          animalPaint(g, animal('qual:head', ['soot', 'tux'], 0.025), x, top - 10 + headTop(S.headImg[hat]), 5, t, 1);
+        }
         if (Math.sin(t * 0.7 + ph * 3) > 0.93) { const up = Math.floor(t * 5) % 2; g.fillRect(Math.round(x + 9), top + 5 - up * 2, 2, 9); g.fillRect(Math.round(x + 8), top + 3 - up * 2, 4, 3); }
       }
       // 彩纸：几片慢慢飘落翻转
@@ -1346,6 +1442,7 @@ SA.Scenes = (() => {
         return tx;
       });
       S.mid = p.done(); S.midY = y0; S.wins = wins; S.lamps = lamps; S.chims = chims; S.laundry = laundry;
+      S.sills = wins.filter(w => !w.open);
     }
     // 围观的煤球：窗里探头的（开着的窗）、对面人行道上的人群、当铺门口的庄家和放贷的
     {
@@ -1420,7 +1517,12 @@ SA.Scenes = (() => {
       // 对面人行道上的人群：一起一伏，轮着欢呼
       for (const P1 of S.crowd) spots(P1.u, rot, MW, vw, 30, (x) => {
         const cheer = Math.sin(t * 0.7 + P1.ph * 3) > 0.6, bob = Math.round(Math.max(0, Math.sin(t * 2.4 + P1.ph)) * 2);
-        g.drawImage(sprite(P1.ch, cheer ? 'cheer' : (P1.ph > 4 ? 'point' : 'idle'), cheer ? 'happy' : 'normal', P1.look, `c${P1.u}`), Math.round(x - 20), Math.round(GE - 33 - bob - oy));
+        const viewer = sprite(P1.ch, cheer ? 'cheer' : (P1.ph > 4 ? 'point' : 'idle'), cheer ? 'happy' : 'normal', P1.look, `c${P1.u}`);
+        const top = Math.round(GE - 33 - bob - oy);
+        g.drawImage(viewer, Math.round(x - 20), top);
+        if (SA.Animals && P1 === animal('alley:owner', S.crowd)) {
+          animalPaint(g, animal('alley:head', ['mouse', 'siam', 'soot'], 0.65), x, top + headTop(viewer), 5, t, P1.look);
+        }
       });
       // 庄家（礼帽 + 单片眼镜，举着赌票吆喝）、放贷的（圆顶礼帽 + 八字胡，掏怀表）、两个下注的举着票
       for (const G1 of S.gang) spots(G1.u, rot, MW, vw, 30, (x) => {
@@ -1961,6 +2063,12 @@ SA.Scenes = (() => {
       return;
     }
     if (id !== 'alley') return;
+    // 两端最靠近跑道的板条箱都在路障图 x=176..205，右端镜像。只选一侧，避开挥手的观众。
+    if (SA.Animals) {
+      const left = animal('alley:side', [true, false]);
+      animalPaint(g, animal('alley:crate', CLIMBERS, 0.8), left ? bounds.left - 13 : bounds.right + 13,
+        (left ? gl : gr) - 62, 8, t, left ? 1 : -1);
+    }
     // 后巷：路障上站着两个看热闹的，一个挥手一个跳
     const S = get('alley');
     S.onBar = S.onBar || [0, 1, 2, 3].map(i => SA.Coal.draw(SA.Coal.crew(`barricade${i >> 1}`), { size: 'sprite', pose: i % 2 ? 'cheer' : 'wave', expr: i % 2 ? 'happy' : 'normal', look: i < 2 ? 1 : -1 }));
@@ -2455,15 +2563,22 @@ SA.Scenes = (() => {
     return built[key];
   }
   // 画背景（天空 → 中景）：画在世界画布的视口像素里；t = 秒（场景自己的时钟，不跟战斗暂停）
-  function back(id, g, vw, vh, oy, camx, t, opts) { get(id).back(g, vw, vh, oy, camx, t, opts); }
+  function back(id, g, vw, vh, oy, camx, t, opts) { const S = get(id); S.back(g, vw, vh, oy, camx, t, opts); animalBack(id, S, g, vw, oy, camx, t); }
   // 地面：世界坐标里平铺（调用前已经平移到镜头）
   function floor(id, g, cam) { const f = get(id).floor; for (let x = Math.floor((cam.x - 40) / TW) * TW; x < cam.x + cam.w + 40; x += TW) g.drawImage(f, x, F0); }
   // 近景：压在车前面，画在视口像素里（vh = 视口高，底边就是画面底边）
   // opt（目前只有废土用）：{ groundAt(x), refX } 让近景跟着起伏的地面走；{ near: false } 不画近景剪影
-  function front(id, g, vw, vh, oy, camx, t, opt) { get(id).front(g, vw, vh, oy, camx, t, opt); }
+  function front(id, g, vw, vh, oy, camx, t, opt) {
+    const S = get(id);
+    S.front(g, vw, vh, oy, camx, t, opt);
+    if (id === 'alley') {
+      const who = animal('alley:box', CATS, 0.75);
+      if (who) spots(1000, camx * 1.4, S.near.width, vw, 30, x => animalPaint(g, who, x, vh - 34, 7, t, x < vw / 2 ? 1 : -1));
+    }
+  }
 
   // 样机页挑色调用：废土的 A / B / C（游戏里不调用，默认 A）
   const looks = (id) => (id === 'waste' ? Object.entries(WASTE).map(([k, o]) => ({ id: k, name: o.name })) : []);
   function setLook(id, k) { if (id === 'waste' && WASTE[k]) wasteLook = k; }
-  return { pick, get, back, floor, front, fxBack, fxFront, barriers, fxOn: () => fxOn, fxLevel: () => fxLevel, setFx, looks, setLook, NAMES };
+  return { pick, get, back, floor, front, fxBack, fxFront, barriers, beginAnimals, fxOn: () => fxOn, fxLevel: () => fxLevel, setFx, looks, setLook, NAMES };
 })();

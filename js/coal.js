@@ -569,6 +569,8 @@ SA.Coal = (() => {
     return miniCache.get(key);
   }
 
-  return { TINT, SKIN, BODY, POSES, EXPR, EYESETS, IRIS, WIGS, WIGC, ACC, CAST, draw, SIZES, pilotOf, crew, mini, byName };
+  // 动物与车手共用像素栅格、球体光照、短手和双眼。动物不加入车手抽选池。
+  return { TINT, SKIN, BODY, POSES, EXPR, EYESETS, IRIS, WIGS, WIGC, ACC, CAST, draw, SIZES, pilotOf, crew, mini, byName,
+    pixels: { canvas, body, arm, eyes, level } };
 })();
 SA.CoalLab = SA.Coal;   // 样机页的旧名

@@ -88,6 +88,10 @@ SA.Editor = (() => {
 
   // 先维修、继续或连胜后才打开车间也能找到新件。仅在当前存档对象上暂记身份，不写入存档、不重复发货。
   const unviewed = new WeakMap();
+  // 猫窝只在进车间时换班。首次看到蓝图、回水管和齿轮，以后每次保留一位常客。
+  let workshopVisit = 0;
+  const residents = ['pipe', 'plan', 'gear'];
+  const visitors = SA.Animals?.workshopCats.filter(id => !residents.includes(id));
   function noteRewards(items) {
     const keys = unviewed.get(d()) || new Set();
     for (const gift of items) keys.add(stockKey({ id: gift.id, mt: gift.mt, unique: gift.key }));
@@ -105,6 +109,11 @@ SA.Editor = (() => {
     if (st.dock === 'bps' && !bpOpen()) st.dock = 'mods';
     if (stageWorkbench()) st.cat = 'all';
     SA.go('garage');
+    if (visitors && !stageWorkbench()) {
+      const turn = workshopVisit++;
+      let guest = (turn - 1) * 2;
+      st.cats = residents.map((id, i) => !turn || i === turn % residents.length ? id : visitors[guest++ % visitors.length]);
+    } else st.cats = null;
     const screen = document.querySelector('#screen');
     screen.innerHTML = '';
     Object.assign(st, { sel: null, pick: null, hover: null, press: null, drag: null, msg: null, zoom: 1, panX: 0, wheelAcc: 0, up: false, shift: false, flash: null });
@@ -1670,6 +1679,26 @@ SA.Editor = (() => {
     return x === 12 ? 'left' : 'right';
   }
 
+  // 猫窝只占文具附近空着的纸面。按实际像素范围逐格检查，手机上也要避开整排履带候选框。
+  const catSpots = [[35, 67], [W - 55, 110], [W - 37, H - 72]];
+  function drawCats(t, occupied, hints) {
+    if (!st.cats || st.drag?.kind === 'whole') return;
+    st.cats.forEach((id, i) => {
+      const [x, y] = catSpots[i];
+      // 半径 13 时连同道具的贴图为 65 × 52，按脚底锚点向上留 46 像素。
+      const left = Math.max(0, Math.floor((x - 33 - PADX) / C));
+      const right = Math.min(K.COLS - 1, Math.floor((x + 33 - PADX) / C));
+      for (let r = Math.floor((y - 46) / C); r <= Math.floor((y + 7) / C); r++) {
+        for (let c = left; c <= right; c++) {
+          if (occupied[r]?.[c] || hints?.cover.has(r * K.COLS + c) || (st.sel && st.hover?.r === r && st.hover.c === c)) return;
+        }
+      }
+      g.fillStyle = 'rgba(6,15,28,.35)';
+      g.fillRect(x - 16, y - 1, 33, 4);
+      SA.Animals.paint(g, id, x, y, 13, t, i ? -1 : 1);
+    });
+  }
+
   function draw(t) {
     const v = veh();
     g.clearRect(0, 0, W, H);
@@ -1681,6 +1710,13 @@ SA.Editor = (() => {
     g.translate(st.panX, K.ROWS * C * (1 - st.zoom));
     g.scale(st.zoom, st.zoom);
     g.drawImage(blueprint(v), -MX, 0);
+    const O = SA.V.occ(v, 'body');
+    const drag = movingPart();
+    const selKey = st.drag && st.drag.kind === 'whole' ? null : drag ? drag.key : st.sel;
+    const id = selKey && kid(selKey), selMt = selKey ? kmt(selKey) : 1;
+    const item = id && (drag ? v[drag.layer][drag.r][drag.c] : stockCell(selKey));
+    const hints = id && fitHints(v, selKey, item, drag);
+    drawCats(t, O, hints);
     // 初次组装用起步车轮廓提示零件用途，无文字、无自动安装。只在真实可放的空位画虚影。
     // PC 只在该步的说明结束后展示唯一目标；触屏保留全部参考轮廓。
     if (d().opening?.phase === 'build' && !stageWorkbench()) {
@@ -1710,10 +1746,8 @@ SA.Editor = (() => {
       g.globalAlpha = 0.75; g.strokeStyle = '#a1efaa'; g.lineWidth = 1;
       g.setLineDash([3, 3]); g.strokeRect(x + 1, y + 1, f.w * C - 2, f.h * C - 2); g.restore();
     }
-    const O = SA.V.occ(v, 'body');
     g.fillStyle = 'rgba(111,207,106,0.06)';
     for (let c = 0; c < K.COLS; c++) if (O[K.ROWS - 1][c]) g.fillRect(PADX + c * C, 0, C, K.ROWS * C);
-    const drag = movingPart();
     const opts = {
       key: 'editor', t, heat: 0.35, water: 1, showWrecks: true, showBlocked: true,
       blocked: st.stats.blocked, dimBody: st.layer === 'side', dimCell: drag && drag.layer === 'body' ? drag : null,
@@ -1738,12 +1772,9 @@ SA.Editor = (() => {
     }
 
     const hv = st.hover;
-    const selKey = st.drag && st.drag.kind === 'whole' ? null : drag ? drag.key : st.sel;
-    const id = selKey && kid(selKey), selMt = selKey ? kmt(selKey) : 1;
     if (id) {
-      const item = drag ? v[drag.layer][drag.r][drag.c] : stockCell(selKey);
       // 橙色仍然允许装车，但会挡住炮口。选中后就能看出差别，触屏不用先悬停。
-      const hints = fitHints(v, selKey, item, drag), caution = '#ffb849';
+      const caution = '#ffb849';
       if (hints) for (const [k, clear] of hints.cover) {
         const [x, y] = cellXY(Math.floor(k / K.COLS), k % K.COLS);
         fillCell(x, y, clear ? GREEN : caution, clear ? pulse(t, 0.25, 0.39, 1) : 0.16);
