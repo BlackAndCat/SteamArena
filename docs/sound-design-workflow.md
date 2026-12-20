@@ -243,7 +243,11 @@ ElevenLabs 的官方说明给出时长与循环控制，也建议把复杂事件
 
 [有声笑与听者情绪研究](https://pubmed.ncbi.nlm.nih.gov/11437310/)支持先试带旋律起伏的笑声。[共同发笑的跨文化听辨研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC4855576/)考察了听者如何从短笑判断两人是否熟识。[动画配音师 Marc Silk 的访谈](https://www.slinkyproductions.co.uk/backlight/01-voiceover-character-voices-with-voice-artist-marc-silk/)演示了按情境区分群体中不同角色的反应。上述资料用于设计试听，不能据此给“可爱”定一个音高，或替听者判定成品是否友善。
 
-**本机候选。** `tools/out/venue-cheers/rural4/index.html` 提供乡野③、④等响盲听。④把四条 CC0 录音分别剪辑、变调、安排方位，用 [Luckybastard 的元音](https://freesound.org/people/Luckybastard/sounds/252046/)做惊叹，[Rocotilos 的欢呼](https://freesound.org/people/Rocotilos/sounds/341488/)做应和，[geoken1222 的拟声](https://freesound.org/people/geoken1222/sounds/554809/)做叽喳插话，[IENBA 的轻笑](https://freesound.org/people/IENBA/sounds/652991/)穿插其间。街头示例只在第一次破件后插入短回应。分支适用范围已确认，④的听感待选，未替换游戏原声。
+**年龄感。** 用户听过④后觉得“太小孩了”，想要更像几个青少年结伴看热闹。保留憨厚、好奇和互相接话的感觉。先让一两个人能用饱满的嗓音把欢呼喊完，穿插有高低差的笑声，留一小句叽喳。等响回听时，若每个人都像在捏着嗓子说话，先减小各自的升调幅度，再检查笑句是否剪得太短。猫、狗、牛是可选的乡野环境声，单独开关试听，别让动物叫声代替人物反应或跟着人声带到街头。
+
+**④的本机对照。** `tools/out/venue-cheers/rural4/index.html` 提供乡野③、④等响盲听。④把四条 CC0 录音分别剪辑、变调、安排方位，用 [Luckybastard 的元音](https://freesound.org/people/Luckybastard/sounds/252046/)做惊叹，[Rocotilos 的欢呼](https://freesound.org/people/Rocotilos/sounds/341488/)做应和，[geoken1222 的拟声](https://freesound.org/people/geoken1222/sounds/554809/)做叽喳插话，[IENBA 的轻笑](https://freesound.org/people/IENBA/sounds/652991/)穿插其间。街头示例只在第一次破件后插入短回应。
+
+**⑤的本机试听。** `tools/out/venue-cheers/rural5/index.html` 保留四位看客，新增 [Sadiquecat 的欢呼](https://freesound.org/people/Sadiquecat/sounds/801291/)和[短笑](https://freesound.org/people/Sadiquecat/sounds/818916/)、[cchenail 的笑声](https://freesound.org/people/cchenail/sounds/611480/)。乡野另配 [JovianSounds 的犬吠](https://freesound.org/people/JovianSounds/sounds/502655/)、[Sadiquecat 的猫叫](https://freesound.org/people/Sadiquecat/sounds/814891/)和 [spurioustransients 的田野牛叫](https://freesound.org/people/spurioustransients/sounds/513565/)，均为 CC0。两种乡野混音共用同一条战斗和人声录音。⑤仍待试听确认，未替换游戏原声。
 
 ### 从一句模糊反馈开始
 
