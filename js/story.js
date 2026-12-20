@@ -554,17 +554,17 @@ SA.Story = (() => {
   // ---------- 流程 ----------
   // 台词一律经 SA.StoryData.get 读；SA.STORY 只是同一配置的结构化运行时视图。
   const lines = (id, fb) => { try { return SA.StoryData ? SA.StoryData.get(id) : fb; } catch (e) { return fb; } };
-  // 首次装上双人舱后，从车间去出战或回院子都先留在院子听完这段；在播时重复导航不能绕开。
+  // 首次装上双人舱后，在当前页面听完这段，随后继续前往挑战页。
   function enterPipStory(name) {
-    if (name !== 'home' && name !== 'arena') return false;
-    if (pipStoryActive) { if (SA.current !== 'home') SA.Home.open(); return true; }
+    if (name !== 'arena') return false;
+    if (pipStoryActive) return true;
     if (!pipInVehicle() || seen('pip_pair')) return false;
     const rows = lines('feat.pip_pair', SA.STORY.feat.pip_pair);
     if (!rows.length) { mark('pip_pair'); return false; }   // 作者清空了这段：不拦导航，照常去要去的页面
     pipStoryActive = true;
-    SA.Home.open();
     SA.Story.talk(rows, { cls: 'vn-hint', onDone: () => {
       mark('pip_pair'); pipStoryActive = false;
+      SA.nav(name);
     } });
     return true;
   }
@@ -612,5 +612,50 @@ SA.Story = (() => {
     talk(out, { onDone: next, cls: 'vn-hint' });
   }
 
-  return { title, begin, talk, previewOpening, tutorial, afterBattle, emblem, portrait, exprs, seen, mark, reset, isFresh, pipInVehicle, enterPipStory };
+  // 序战后的五幅无字漫画共用一张原画。按实际分隔线截取画面，保留每格的完整构图。
+  // 播完、跳过与图片加载失败走同一个完成出口，散件仍由序战结算统一发放。
+  function playOpeningComic(done) {
+    const panels = [[0, 349, 3000], [353, 664, 2800], [668, 994, 3400], [1015, 1337, 3600], [1342, 1680, 3200]];
+    const art = new Image();
+    const canvas = h('canvas', { width: 936, height: 349 });
+    const dots = h('div', { class: 'comic-progress', 'aria-hidden': true }, panels.map(() => h('i')));
+    const page = h('button', { class: 'opening-comic', 'aria-label': SA.Config.text('ui_7c9691192f1b') }, canvas, dots);
+    let index = -1, timer;
+    const finish = () => {
+      if (!page.isConnected) return;
+      clearTimeout(timer);
+      document.removeEventListener('keydown', onKey, true);
+      page.remove();
+      done();
+    };
+    const advance = () => {
+      clearTimeout(timer);
+      if (!page.isConnected || ++index === panels.length) return finish();
+      const [top, bottom, ms] = panels[index];
+      canvas.height = bottom - top;
+      canvas.getContext('2d').drawImage(art, 0, top, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+      dots.children[index].classList.add('lit');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
+      timer = setTimeout(advance, ms);
+    };
+    function onKey(e) {
+      if (!['Escape', 'Enter', ' '].includes(e.key)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (e.key === 'Escape') finish();
+      else if (index >= 0) advance();
+    }
+    document.body.append(page);
+    page.focus();
+    document.addEventListener('keydown', onKey, true);
+    // 图像加载超时也要放行，避免网络中断后触屏只能对着黑场等待。
+    timer = setTimeout(finish, 8000);
+    art.onload = () => { page.onclick = advance; advance(); };
+    art.onerror = finish;
+    art.src = 'img/opening-comic/road-home.png';
+  }
+
+  return { title, begin, talk, previewOpening, playOpeningComic, tutorial, afterBattle, emblem, portrait, exprs, seen, mark, reset, isFresh, pipInVehicle, enterPipStory };
 })();

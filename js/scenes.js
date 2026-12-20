@@ -575,7 +575,7 @@ SA.Scenes = (() => {
     S.near = nearTex(1520, 48, (p, r) => { for (let i = 0; i < 65; i++) { const x = r() * 1520, h = 4 + r() * 14; p.line(x, 48, x + 3, 48 - h, '#172015'); } }, ['#38432c', '#172015']);
     const folk = SA.Coal && [0, 1, 2].map(i => ({ x: [180, 720, 770][i], idle: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'idle', expr: 'normal', look: i ? -1 : 1 }),
       cheer: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'cheer', expr: 'happy', look: i ? -1 : 1 }) }));
-    S.back = (g, vw, vh, oy, camx, t) => {
+    S.back = (g, vw, vh, oy, camx, t, opts) => {
       paintSky(g, S, vw, vh, oy);
       g.globalAlpha = 0.025; blob(g, vw * 0.17, 296 - oy, 92, '#f3d69c'); g.globalAlpha = 0.035; blob(g, vw * 0.17, 296 - oy, 66, '#f3d69c'); g.globalAlpha = 0.05; blob(g, vw * 0.17, 296 - oy, 39, '#f3d69c'); g.globalAlpha = 1; blob(g, vw * 0.17, 296 - oy, 17, '#e4c990');
       clouds(g, S, vw, oy, camx, t); birds(g, vw, oy, t, 250, 55, '#536455');
@@ -597,7 +597,14 @@ SA.Scenes = (() => {
         R(g, x - 2 - Math.round(Math.sin(t * 2 + u)), y - h + 2, 2, 8, '#514b39');
       });
       strip(g, S.mid, S.midY, camx * 0.45, vw, oy);
-      for (const f of folk || []) spots(f.x, camx * 0.45, MW, vw, 35, x => { const cheer = Math.sin(t * 0.45 + f.x) > 0.93; g.drawImage(cheer ? f.cheer : f.idle, Math.round(x - 20), Math.round(GE - 32 - oy - (cheer ? 1 : 0))); });
+      // 三位邻人听到终场掌声后先后举手，落地后再回应一轮，不靠随机待机恰好撞上胜利。
+      folk?.forEach((f, i) => spots(f.x, camx * 0.45, MW, vw, 35, x => {
+        const age = (opts?.cheerAge ?? -1) - 0.25 - i * 0.23;
+        const cheering = age >= 0 && age < 3.8 && age % 2 < 1.5;
+        const cheer = cheering || Math.sin(t * 0.45 + f.x) > 0.93;
+        const hop = cheering ? Math.max(0, Math.sin(age * Math.PI * 4)) * 5 : cheer ? 1 : 0;
+        g.drawImage(cheer ? f.cheer : f.idle, Math.round(x - 20), Math.round(GE - 32 - oy - hop));
+      }));
     };
     S.front = (g, vw, vh, oy, camx) => nearLayer(g, S.near, vw, vh, camx);
     return S;

@@ -184,7 +184,8 @@ SA.BattleAudio = (() => {
         rest = clock + between(6, 10);
         queue.length = 0;
         queue.push({ name: bank + (win ? 'clap' : kind === 'cheer' ? 'call' : 'gasp'), at: clock + between(0.25, 0.65),
-          vol: win ? 0.29 : 0.35, x: Math.random() < 0.5 ? 0.24 : 0.77, priority: 1, lead: true });
+          vol: win ? 0.45 : 0.35, x: Math.random() < 0.5 ? 0.24 : 0.77, priority: 1, lead: true });
+        if (win) queue.push({ name: bank + 'call', at: clock + 1.1, vol: 0.4, x: 0.72, priority: 1 });
         return;
       }
       const priority = win ? 4 : (kind === 'cheer' ? 3 : kind === 'miss' ? 2 : 1) + (shock ? 0.25 : 0);
@@ -284,7 +285,7 @@ SA.BattleAudio = (() => {
         if (!b.draw && !!b.p.dead !== !!b.e.dead) {
           const finish = b.tips ? 1 : b.timeout ? 0 : force;
           const power = Math.min(1, 0.1 + finish * 0.68 + heat * 0.18 + peak * 0.12 + (b.tips ? 0.08 : 0));
-          // 主线判胜后很快结算，直接让喝彩起声，省去撞击抽气和递进反应的前奏。
+          // 正式胜利停留期间先听见近处叫好，再让掌声自然落下。
           if (!b.watching) { shock = 0; rally = null; }
           respond('cheer', power, true, surprise);
         } else queue.length = 0;

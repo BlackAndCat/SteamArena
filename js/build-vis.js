@@ -133,3 +133,4 @@ SA.BUILD_VIS += '+opening-copy-v3'; // 四段入场字幕、分步教学、战�
 SA.BUILD_VIS += '+queen-preload'; // 仅在序战定版加载女王炮口和车毁分轨。
 SA.BUILD_VIS += '+loadout-usage'; // 展览室按赛程、场数和件数查看现役部件，展开追溯具体对手。
 SA.BUILD_VIS += '+opponent-preview'; // 后台展览和统计沿用实战的同型底盘。
+SA.BUILD_VIS += '+comic-workshop-v4'; // 序战退场漫画、逐件装车与修理、白旗受降和居中战报。

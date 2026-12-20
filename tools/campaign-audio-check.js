@@ -175,6 +175,10 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   assert(heard.some(n => /^trial\.crowd\.alley\.(call|gasp|clap)$/.test(n)));
   assert(!heard.some(n => /roar|chant|whistle|rise/.test(n)));
   assert.equal(state(b), before);
+  // 乡野定局时应有可辨认的掌声和跟声，不让场内反应的冷却时间吞掉胜利反馈。
+  heard.length = 0; b.e.dead = true; b.ending = 5.5;
+  for (let i = 0; i < 120; i++) audio.tick(1 / 60);
+  assert.deepStrictEqual(heard.filter(n => n.startsWith('trial.crowd.')), ['trial.crowd.alley.clap', 'trial.crowd.alley.call']);
   audio.dispose();
 }
 

@@ -24,7 +24,6 @@ SA.CampUI = (() => {
       SA.UI.toast(SA.Config.text("camp_ui_758a9a07c654", `${name(x)}`));
       next();
     } })), false, next);
-    SA.Guide?.salvage?.();
   }
 
   // u.lines：额外的整句（比如支线开放），和解锁清单排在一起

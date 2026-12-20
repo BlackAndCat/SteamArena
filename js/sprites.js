@@ -3948,14 +3948,19 @@ SA.SPR = (() => {
   // 序战战败后的幸存者演出，只读实时时间，不修改车辆或剧情状态。
   // 世界坐标中的 x 是驾驶舱残骸中心，ground 是地面；人物按既有煤球造型绘制，不增加腿或嘴。
   const survivorFrames = {};
-  function openingSurvivor(g, x, ground, elapsed, endX) {
-    const t = Math.max(0, elapsed), sat = n => Math.max(0, Math.min(1, n));
+  function openingSurvivor(g, x, ground, elapsed, endX, delay = 0) {
+    const t = Math.max(0, elapsed - delay), talking = elapsed < delay, sat = n => Math.max(0, Math.min(1, n));
     const smooth = n => { n = sat(n); return n * n * (3 - 2 * n); };
     const old = ctx;
     ctx = g;
     g.save();
     g.imageSmoothingEnabled = false;
 
+    // 广播期间只让废墟里传来挣扎，人物等主持人讲完再钻出。
+    if (talking) {
+      const beat = Math.max(0, Math.sin(elapsed * 5.2)) ** 8;
+      g.translate(Math.round(Math.sin(elapsed * 21) * beat * 2), -Math.round(beat * 3));
+    }
     // 残骸分后排大件、中央钢板和前沿碎件，保留重炮车的宽度、炉筒和粗炮管轮廓。
     g.fillStyle = 'rgba(7,8,12,.42)';
     g.fillRect(Math.round(x - 180), ground - 5, 356, 16);

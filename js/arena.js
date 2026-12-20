@@ -282,7 +282,7 @@ SA.Arena = (() => {
       card,
       ...readiness(s),
       h('div', { class: 'ar-go' }, UI.throttle({ title: why || `${SA.Config.text('route_tab')} · ${r.name || r.id}`,
-        left: SA.Camp.has('garage') ? { label: SA.Config.text('arena_702c1bd28416'), go: () => SA.Home.closeBoard() } : null,
+        left: null,
         right: { label: SA.Config.text('route_go'), go, disabled: why } }),
         why ? h('div', { class: 'px-cap' }, why) : null),
     ];
@@ -337,13 +337,10 @@ SA.Arena = (() => {
     const D = d(), UI = SA.PX.ui, X = SA.PX;
     if (!e) return h('p', {}, SA.Config.text("arena_7bd3bb3555fd"));
     const simple = desktopChallenge();
-    const total = SA.CAMPAIGN.slice(0, SA.Camp.chapterCount()).reduce((sum, ch) => sum + ch.stages.length, 0);
-    // 乡野起步战在正式挑战前，海报从钉子号的 01 开始编号。左列仍按实际出场顺序排列。
-    const id = String(st.mode === 'camp' ? e.number - 1 : e.index + 1).padStart(2, '0');
-    const where = simple ? label('arena_challenge_id', id, id) : st.mode === 'camp' ? `${String(e.number).padStart(2, '0')} / ${total}`
+    const where = simple || st.mode === 'camp' ? null
       : st.mode === 'side' ? SA.Config.text('arena_side_where', SA.Side.find(e.key)?.line.name || '', e.index + 1) : st.mode === 'tour' ? SA.Config.text("arena_c177769a100d", `${Number(e.key) + 1}`) : SA.Config.text("arena_dc638f0b9759");
     const out = [
-      h('div', { class: 'ar-kick ar-challenge-id' }, where),
+      where ? h('div', { class: 'ar-kick ar-challenge-id' }, where) : null,
       challengeMode() ? h('div', { class: 'ar-title challenge-title' }, e.name) : e.boss || (e.tag && e.tag[1] === 'Boss')
         ? h('div', { class: 'ar-title boss' }, UI.img(X.brush(SA.Config.text("arena_c56a1dfb49ec"), 34, X.RED, X.INK, 5), 2), UI.stamp('Boss', 'position:absolute;right:6px;top:10px'))
         : h('div', { class: 'ar-title' }, UI.img(X.brush(e.v?.name || e.name, 22, X.INK, '#b59c6c', 3), 2)),
@@ -409,9 +406,9 @@ SA.Arena = (() => {
     return [
       betSlip(e),
       ...readiness(s),
-      // 拉杆在正中：往左扳到底回院子（车间解锁后才有院子可回），往右推到底出战
+      // 拉杆右推到底出战，左下路牌和 Esc 均回车间。
       h('div', { class: 'ar-go' }, UI.throttle({ title: why || `${label} · ${e.name}`,
-        left: SA.Camp.has('garage') && !SA.Camp.inPasture() ? { label: SA.Config.text("arena_702c1bd28416"), go: () => { SA.Guide?.leverUsed?.(); SA.Home.closeBoard(); } } : null,
+        left: null,
         right: { label: `${label} →`, go, disabled: why } }),
         why ? h('div', { class: 'px-cap' }, why) : null),
     ];

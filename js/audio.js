@@ -869,5 +869,21 @@ SA.Audio = (() => {
       recent.delete(info.name);
     }
   }
-  return { BANK, file, base, play, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, campaignMusic, cinematic, ctx: () => ctx };
+  // 揭晓零件时敲出四个短音，最后一音多留一点余响。与界面共用音量和静音开关。
+  function rewardChime() {
+    const c = ensure();
+    if (!c || set.mute) return;
+    const now = c.currentTime;
+    [784, 988, 1175, 1568].forEach((hz, i) => {
+      const at = now + i * 0.09, end = at + (i === 3 ? 0.48 : 0.22);
+      const tone = c.createOscillator(), gain = c.createGain();
+      tone.frequency.value = hz;
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(0.12, at + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, end);
+      tone.connect(gain).connect(buses.ui);
+      tone.start(at); tone.stop(end);
+    });
+  }
+  return { BANK, file, base, play, rewardChime, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, campaignMusic, cinematic, ctx: () => ctx };
 })();

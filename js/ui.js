@@ -65,7 +65,6 @@ SA.UI = (() => {
   function closeModal() {
     $('#modal').hidden = true;
     $('#modal').classList.remove('battle-report');
-    SA.Guide?.onModalClose?.();
     const f = modalOnClose; modalOnClose = null;
     if (f) f();
     refresh();
@@ -118,8 +117,7 @@ SA.UI = (() => {
   }
 
 
-  // ---------- 顶栏（界面重建 v3）：像素铁条，左边回院子 + 车间 / 出战，右边钱计数器 + 设置齿轮 ----------
-  // 函数名沿用 topbar()：各处改完数据都调用它刷新。车间、院子、银行都要战役解锁后才出现；院子和战斗里不显示（院子有自己的）
+  // 车间顶栏在库存、修理和余额变化后一起刷新。
   function topbar() {
     const d = S(), UI = SA.PX.ui;
     SA.PX.init();
@@ -130,10 +128,11 @@ SA.UI = (() => {
     const where = st || SA.Camp.pending() ? ch.name : SA.Config.text("ui_977e74339430", `${d.round + 1}`);
     const ingots = Object.entries(d.ingots || {}).filter(([, n]) => n > 0).map(([k, n]) => [k === 'aether' ? 'aether' : 'wootz', n]);
     const counter = UI.counter({ money: d.money, rep: d.rep, ingotList: ingots, onclick: has('bank') });
+    // 只圈出金额滚轮，星级和金属库存不属于余额。
+    (counter.firstElementChild || counter).setAttribute('data-guide-money', '');
     if (has('bank')) { counter.title = SA.Config.text("home_285c90f90398"); counter.addEventListener('click', openBank); }
     const gear = UI.btn(null, { title: SA.Config.text("home_df3d58c7d84b"), icon: UI.img(SA.PX.gear(6, 8, SA.PX.RAMP.brass, 0.1)), onclick: settings }); gear.style.padding = '0 2px';
-    // 导航（2026-09-30）：院子是中枢，出战也在院子里（拉下黑板）；顶栏只剩「在哪一章」、钱和设置，
-    // 车间里离开的路是改装台右下角的「← 回院子 / 出战 →」
+    // 顶栏只展示当前区域、资产和设置，出战由车间拉杆进入。
     bar.append(...[
       has('garage') ? UI.plate(SA.Config.text("home_98d39d5eed3f"), 'font-size:16px') : UI.plate(SA.Config.text("ui_726a56454720"), 'font-size:18px'),
       h('span', { class: 'top-where' }, where),
@@ -157,11 +156,11 @@ SA.UI = (() => {
   }
   // 操作一览：车间和战斗的键鼠操作，随时可查（车间「?」、设置、战斗暂停都能打开），代替散在各处的常驻操作说明
   function controls() {
-    const rows = (pre, n) => h('table', { class: 'controls-tb' }, Array.from({ length: n }, (_, i) =>
-      h('tr', {}, h('th', {}, SA.Config.text(`${pre}${i + 1}_k`)), h('td', {}, SA.Config.text(`${pre}${i + 1}_v`)))));
+    const rows = (pre, ids) => h('table', { class: 'controls-tb' }, ids.map(id =>
+      h('tr', {}, h('th', {}, SA.Config.text(`${pre}${id}_k`)), h('td', {}, SA.Config.text(`${pre}${id}_v`)))));
     openModal(SA.Config.text('controls_title'), h('div', { class: 'controls' },
-      h('h3', {}, SA.Config.text('controls_garage')), rows('controls_g', 6),
-      h('h3', {}, SA.Config.text('controls_battle')), rows('controls_b', 7)));
+      h('h3', {}, SA.Config.text('controls_garage')), rows('controls_g', [1, 2, 3, 4, 5, 6]),
+      h('h3', {}, SA.Config.text('controls_battle')), rows('controls_b', [1, 2, 3, 4, 6, 7])));
   }
   // 设置：发行包只显示玩家可用的选项；设计模式不能删除正式进度。
   function settings() {
@@ -385,6 +384,7 @@ SA.UI = (() => {
     const status = h('span', { class: 'report-gift-status' }, reportLabel('result_reveal', ''));
     const g = cv.getContext('2d'), pivot = { x: cv.width / 2, y: 100 };
     const weapon = !!(m.dmg && m.piv), limits = m.elev || [-65, 65];
+    const fireHint = reportLabel(matchMedia('(pointer: coarse)').matches ? 'result_fire_touch' : 'result_fire_ready', SA.Config.text('battle_view_fire'));
     // 用炮架、炮管活动范围与枪口火光共同定比例，静止时将实物居中。底部留给装填条。
     const barrel = m.blen || 24;
     let scale;
@@ -442,7 +442,7 @@ SA.UI = (() => {
         const remaining = Math.max(0, m.reload - (now - firedAt) / 1000);
         if (!loaded && !remaining) { loaded = true; SA.Audio?.play?.('mechanism.lock', { x: 0.5, vol: 0.45 }); }
         if (held) fire();
-        status.textContent = remaining ? SA.Config.text('editor_4c4721f23bca', remaining.toFixed(1)) : reportLabel('result_fire_ready', SA.Config.text('battle_view_fire'));
+        status.textContent = remaining ? SA.Config.text('editor_4c4721f23bca', remaining.toFixed(1)) : fireHint;
       }
       draw();
       if (held || Math.abs(target - angle) > 0.01 || !loaded) frame = requestAnimationFrame(animate);
@@ -468,8 +468,10 @@ SA.UI = (() => {
       if (!revealed) {
         revealed = true; card.classList.remove('unrevealed'); card.classList.add('revealed'); card.setAttribute('aria-label', name);
         label.replaceChildren(name, h('b', {}, ` ×${item.count || 1}`));
-        status.textContent = weapon ? reportLabel('result_fire_ready', SA.Config.text('battle_view_fire')) : '';
-        SA.Audio?.play?.('scrap.pickup', { x: 0.5, vol: 0.8 }); draw();
+        status.textContent = weapon ? fireHint : '';
+        SA.Audio?.play?.('scrap.pickup', { x: 0.5, vol: 0.45 });
+        SA.Audio?.rewardChime?.();
+        draw();
       } else if (e.detail === 0) { fire(); wake(); }
     });
     card.append(cv, label, status); draw();
@@ -505,7 +507,10 @@ SA.UI = (() => {
     // 出征（卷轴路线）不走竞技场结算：交给清点黑板（js/expedition-ui.js），入档由 SA.Route.settle 做
     if (res && res.mode === 'route' && SA.ExpeditionUI) { SA.ExpeditionUI.afterRoute(res); return; }
     const d = S();
-    const pcReport = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+    // 桌面全程用紧凑战报，触屏胜利也用同一张可滚动票面。其余设备保留通用结算。
+    const compactReport = typeof matchMedia === 'function' && (matchMedia('(pointer: fine)').matches ||
+      (matchMedia('(pointer: coarse)').matches && res.mode === 'campaign' && !!res.win && !res.draw));
+    const reportOnly = compactReport && res.mode === 'campaign' && !!res.win && !res.draw;
     // 结算完成后查下一场可挑战的对手。当前开放的额外场次已打完时回主线，避免无意重打。
     const challenge = res.mode === 'campaign' || res.mode === 'side';
     const challengeActions = finish => {
@@ -522,16 +527,15 @@ SA.UI = (() => {
         SA.Arena.select(key);
       };
       return [
-        SA.Camp.has('garage') ? { label: pcReport ? reportLabel('result_back_garage', SA.Config.text('ui_b9b89cadaed4')) : SA.Config.text('arena_back_garage'), primary: !!rewards, onClick: () => finish(() => SA.nav('garage')) } : null,
+        SA.Camp.has('garage') ? { label: compactReport ? reportLabel('result_back_garage', SA.Config.text('ui_b9b89cadaed4')) : SA.Config.text('arena_back_garage'), primary: !!rewards, onClick: () => finish(() => SA.nav('garage')) } : null,
         reportOnly ? null :
         { label: SA.Config.text(label), primary: !rewards, focus: !rewards, onClick: () => finish(preview) },
       ].filter(Boolean);
     };
     // 过关提示（SA.Story）：记下打的是哪一场、结算前开放了哪些功能，结算弹窗之后由亲戚补一句
     const at = res.mode === 'campaign' && !res.replay ? SA.Camp.current() : null;
-    // 桌面战役胜利统一回车间。首胜还要衔接装炮教学，重打不发放实物。
-    const firstReport = pcReport && !!res.win && !res.draw && at?.ci === 0 && at?.si === 0;
-    const reportOnly = pcReport && res.mode === 'campaign' && !!res.win && !res.draw;
+    // 战役胜利统一回车间。首胜还要衔接装炮教学，重打不发放实物。
+    const firstReport = reportOnly && at?.ci === 0 && at?.si === 0;
     const feat0 = d.camp.feat.slice();
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
@@ -543,7 +547,7 @@ SA.UI = (() => {
     // K7 重打沿用战役 / 支线的战斗入口，但完全按友谊赛处理：不写战损，不推进进度，不发钱、声望或缴获。
     if (res.replay) {
       SA.nav('arena', null, true);
-      if (pcReport) {
+      if (compactReport) {
         reportDialog(res, [reportStats(res)], challengeActions(next => { refresh(); inserted(next); }), reportOnly ? false : SA.Config.text('ui_7c9691192f1b'), () => { refresh(); inserted(() => reportOnly ? SA.nav('garage') : SA.Camp.introIfNew()); });
         return;
       }
@@ -569,7 +573,7 @@ SA.UI = (() => {
       // 结算后保留剧情提示；去车间或下一场由玩家按钮决定，不强制启动教学。
       const after = () => { refresh(); story(() => { SA.Camp.introIfNew(); }); };
       const gain = d.money - money0, net = gain - cost;
-      if (pcReport) {
+      if (compactReport) {
         const finish = next => { refresh(); story(next); };
         const dismiss = reportOnly ? () => finish(() => SA.nav('garage')) : after;
         reportDialog(res, [
@@ -602,12 +606,7 @@ SA.UI = (() => {
         !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text("ui_b9b89cadaed4"), onClick: () => { SA.nav('garage'); story(() => {}); } } : null,
         ...challengeActions(next => { refresh(); story(next); }),
       ].filter(Boolean), !repairFree && hurt.length ? SA.Config.text("ui_99845832ed7f") : SA.Config.text("ui_7c9691192f1b"), after);
-      SA.Guide?.afterResult?.({
-        win: res.win, draw: res.draw, replay: res.replay, received, firstReport, reportOnly,
-        hasArt: !!challenge && (received.length > 0 || !res.win),
-        hasDamageArt: !!challenge && !res.win,
-        hasGarage: SA.Camp.has('garage'),
-      });
+      SA.Guide?.afterResult?.({ firstReport, received });
     };
     const run = (i) => (i < pre.length ? pre[i](() => run(i + 1)) : summary());
     run(0);

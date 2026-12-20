@@ -10,9 +10,20 @@ function run() {
   S.load();
   const d = S.d;
   let opts, attempts = 0, sides = 0, repairs = 0, refits = 0;
+  const sold = new Set();
   // 拦下画面入口，保留正式列表选中的对手、场地、倍率、重打标志和奖励。
   Battle.start = o => { opts = o; };
-  function pay(cost) {
+  function pay(cost, needed = {}) {
+    // 银行关闭期间只出售本次装车不用、且以后能正常补购的旧库存，按正式卖价筹款。
+    if (cost > d.money && !Camp.has('bank')) for (const key of Object.keys(d.inv)) {
+      const { id, mt } = SA.parseKey(key);
+      if (needed[id] || !S.buyable(id) || SA.isUnique(id) || SA.isCockpit(id)) continue;
+      while (cost > d.money && S.invCount(id, mt) > 0) {
+        assert(S.sellStock(id, mt) > 0, `出售旧库存失败 ${key}`);
+        sold.add(id);
+      }
+      if (cost <= d.money) break;
+    }
     if (cost > d.money && Camp.has('bank')) S.borrow(cost - d.money);
     assert(d.money >= cost, `第 ${d.wins + 1} 场经费不足，余 ${d.money}，需 ${cost}，已欠 ${d.debt}`);
     S.payAmount(cost);
@@ -31,7 +42,7 @@ function run() {
     const plan = S.Blueprints.plan(V.layout(target));
     assert(!plan.blocked.length, plan.blocked.join('、'));
     for (const id in plan.buy) assert(S.buyable(id), `#${number} 未开放 ${id}`);
-    pay(plan.cost);
+    pay(plan.cost, plan.need);
     assert(S.Blueprints.applyPlan(plan));
     const upgrades = [];
     V.each(d.vehicle, (cell, r, c, layer) => {
@@ -110,8 +121,8 @@ function run() {
   assert.equal(sides, 13);
   assert.equal(Object.keys(d.uniqueClaims).length, 25);
   assert.equal(d.wins, 47);
-  for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id] && !SA.isParkedPart(id)) assert(Camp.owns(id, 1), '实战通关缺失 ' + id);
-  return { attempts, wins: d.wins, sides, refits, repairs, money: d.money, debt: d.debt };
+  for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id] && !SA.isParkedPart(id)) assert(Camp.owns(id, 1) || sold.has(id), '实战通关未获得过 ' + id);
+  return { attempts, wins: d.wins, sides, refits, repairs, sold: [...sold], money: d.money, debt: d.debt };
 }
 module.exports = { run };
 if (require.main === module) console.log(run());

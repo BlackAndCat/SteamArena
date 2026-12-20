@@ -76,6 +76,8 @@ SA.Phys = {
   kwToPs: kw => kw / 0.73549875,
   // 目标速度下预留 0.7 m/s² 起步牵引力；实战每帧再按 P=Fv 限制。
   driveKw: (kg, pxs) => kg * (0.7 + 9.81 * 0.025) * Math.max(0, pxs) * (1.5 / 48) / 0.8 / 1000,
+  // 轻载时减速较少，满载时保留六成车速；锅炉的富余动力不能抵消承重造成的速度代价。
+  loadSpeedFactor: (kg, load) => load > 0 ? 1 - 0.4 * Math.min(1, Math.max(0, kg / load)) ** 2 : 1,
   heatCapacity: kg => 8 * 4.18 + Math.max(0, kg) * 0.02 * 0.5, // 8 L 循环水及参与换热的 2% 金属（0.5 kJ/kg/K）
   heatMax: kg => (120 - 20) * SA.Phys.heatCapacity(kg),
   temp: (heat, cap) => 20 + heat / Math.max(1, cap),

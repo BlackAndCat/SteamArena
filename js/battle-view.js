@@ -396,7 +396,7 @@ SA.BattleView.create = function createBattleView(api) {
     for (let i = 0; i < SHARDS[cell.id]; i++) vpart('shard', x + vr(-10, 10), y + vr(-10, 10), vr(-170, 170), vr(-280, -80), vr(1.1, 1.8), cols[i % 3]);
     vpart('ping', x, y, 0, 0, 0.18);
   }
-  // 画面已经说过的不再冒字：侧炮连带掉落的「!」（有碎片）、「投降」（有白旗、电报和对话框）
+  // 侧炮掉落有碎片，投降有白旗和受降按钮，避免再叠一层冒字。
   const quietText = (str) => str === '!' || str === SA.Config.text('battle_08f61250ec4d');
   function emit(type, data = {}) {
     sync();
@@ -405,7 +405,6 @@ SA.BattleView.create = function createBattleView(api) {
       SA.Story?.mark?.('guide:battle.pc_' + data.kind);
       return;
     }
-    SA.Guide?.battleEvent?.(type, data, B, hud);
     if (type === 'openingCue' && data.name === 'load') {
       clearInput();
       B.aim = B.aimScreen = null;
@@ -521,7 +520,7 @@ SA.BattleView.create = function createBattleView(api) {
     else if (type === 'shatter') shatterFx(data.x, data.y, data.cell);
     else if (type === 'surrender-start') {
       if (B.trial?.arenaShow) trialAction(true);
-      else surrenderHint(true);
+      else { clearInput(); updateSurrenderAction(); }
     }
     else if (type === 'encounter') routeTelegram(SA.Config.text('route_encounter', data.name || ''));
     else if (type === 'route-end') {
@@ -548,22 +547,8 @@ SA.BattleView.create = function createBattleView(api) {
         if (!hud.action) trialAction(true);
         return;
       }
-      surrenderHint(false);
-      const e = B.e, why = data.why;
-      // 出征：没有声望和缴获选择，接受后对方弃车、残骸留在路边（js/route.js 退场时放一包零件）
-      if (isRoute()) {
-        SA.UI.dialog(SA.Config.text('battle_view_surrender_title', e.name), [
-          h('p', { style: 'margin-top:0' }, SA.Config.text('battle_view_surrender_reason', why)),
-          h('p', {}, SA.Config.text('route_surrender_accept')),
-          h('p', { class: 'muted' }, SA.Config.text('route_surrender_refuse')),
-        ], [{ label: SA.Config.text('battle_view_accept_button'), primary: true, onClick: () => api.acceptSurrender() }], SA.Config.text('battle_view_refuse_button'), () => api.refuseSurrender());
-        return;
-      }
-      SA.UI.dialog(SA.Config.text('battle_view_surrender_title', e.name), [
-        h('p', { style: 'margin-top:0' }, SA.Config.text('battle_view_surrender_reason', why)),
-        h('p', {}, h('b', {}, SA.Config.text('battle_view_accept_prefix')), SA.Config.text('battle_view_accept_detail'), h('b', {}, SA.Config.text('battle_view_reputation')), SA.Config.text('battle_view_period')),
-        h('p', { class: 'muted' }, SA.Config.text('battle_view_refuse_detail')),
-      ], [{ label: SA.Config.text('battle_view_accept_button'), primary: true, onClick: () => api.acceptSurrender() }], SA.Config.text('battle_view_refuse_button'), () => api.refuseSurrender());
+      // 白旗留在实景中，由右下角按钮接受；继续扣扳机即拒绝。
+      updateSurrenderAction();
     }
   }
   // ---------- 背景：按场次换场景（js/scenes.js）----------
@@ -571,7 +556,11 @@ SA.BattleView.create = function createBattleView(api) {
   // 近景（废料堆、长草、前排观众）压在车前面、画面最下沿，移动得比车还快。场景动效用自己的时钟，不跟战斗暂停
   let BD = null;
   const sceneT = () => performance.now() / 1000;
-  function drawBackdrop(vw, vh, oy) { SA.Scenes.back(BD, g, vw, vh, RV && RV.profile() ? RV.backOy(B.cam) : oy, B.cam.x, sceneT(), B.opts); }   // 起伏路线：远景竖直视差
+  function drawBackdrop(vw, vh, oy) {
+    // 判胜后把留场时间交给乡野围观者，按同一节拍回应掌声。场景缓存与开战参数不保存这场的结果。
+    const opts = BD === 'rural' && B.victoryFlag ? { ...B.opts, cheerAge: B.t - B.victoryFlag.at } : B.opts;
+    SA.Scenes.back(BD, g, vw, vh, RV && RV.profile() ? RV.backOy(B.cam) : oy, B.cam.x, sceneT(), opts);
+  }
   function drawFloor() { if (!(RV && RV.profile())) SA.Scenes.floor(BD, g, B.cam); if (B.bounds) SA.Scenes.barriers(BD, g, B.bounds, groundAt, sceneT()); if (isRoute()) drawDress(true); if (RV) RV.drawBack(g); }   // RV.drawBack：出发的院子、路边废墟   // 有场地边界时两头摆路障
 
   // ---------- 出征（卷轴路线，docs/expedition-plan.md）：B.opts.mode === 'route'，没有敌车时 B.e === null ----------
@@ -636,7 +625,9 @@ SA.BattleView.create = function createBattleView(api) {
 
   function drawNear(vw, vh, oy) {
     if (RV && RV.profile()) { const n = RV.nearArgs(B.cam); SA.Scenes.front(BD, g, vw, n.vh, RV.backOy(B.cam), B.cam.x, sceneT(), n.opt); return; }   // 近景跟着起伏的地面走
-    SA.Scenes.front(BD, g, vw, vh, oy, B.cam.x, sceneT());
+    // 前排站在地面。镜头追着高抛弹向上时，观众应落到画外，而非随视口底边升空。
+    const groundBottom = GROUND + 34 - oy;
+    SA.Scenes.front(BD, g, vw, Math.max(vh, groundBottom), oy, B.cam.x, sceneT());
   }
 
   // ---------- 绘制 ----------
@@ -1270,7 +1261,7 @@ SA.BattleView.create = function createBattleView(api) {
     // 废墟与幸存者在真实地面，置于尚未散去的钢片、烟尘后方。
     if (B.opening?.impact) {
       const { wreckX, impact } = B.opening;
-      SA.SPR.openingSurvivor(g, wreckX, groundAt(wreckX), B.t - impact, wreckX - 478);
+      SA.SPR.openingSurvivor(g, wreckX, groundAt(wreckX), B.t - impact, wreckX - 478, B.opening.outroDuration || 0);
     }
 
     // 第 3 层：炮弹、粒子、伤害数字（世界像素，透明底）
@@ -1546,7 +1537,7 @@ SA.BattleView.create = function createBattleView(api) {
       g.restore();
     }
     if (sur) {
-      if (B.watching || B.trial?.arenaShow) drawWhiteFlag(sur);
+      if (B.watching || B.trial?.arenaShow || sur.phase === 'victory' || B.ending) drawWhiteFlag(sur);
       else flagSpotlight(sur, ec, Z);
     }
     g = wc.getContext('2d');
@@ -1948,15 +1939,23 @@ SA.BattleView.create = function createBattleView(api) {
     drawVehicle(B.e, ec, null, Z);
     drawWhiteFlag(sur);
   }
-  // 升旗时画面上方钉一张电报：谁挂了白旗 + 可以点击跳过
-  function surrenderHint(on) {
-    if (hud.sur) { hud.sur.remove(); hud.sur = null; }
-    if (!on || !wrap) return;
-    hud.sur = h('div', { class: 'bt-sur px-sk px-sk-kraft px-drop' }, SA.PX && SA.PX.ui ? SA.PX.ui.img(SA.PX.pin(), 2, 'position:absolute;left:50%;top:-14px;margin-left:-8px') : '',
-      h('i', {}, SA.Config.text('battle_view_telegram')), h('b', {}, SA.Config.text('battle_view_surrender_banner', B.e.name)), h('span', {}, SA.Config.text('battle_view_skip_click')));
-    hud.stage.append(hud.sur);
+  // 实景举旗时复用右下角操作位，明确接受与继续射击都由玩家决定。
+  function updateSurrenderAction() {
+    if (!hud.dash || B.trial?.arenaShow || isRoute()) return;
+    const offer = B.surrender === 'raising' || B.surrender === 'asked';
+    // 升旗期间先收起撤退键，避免上一次点击误接白旗。拒绝时恢复原节点和原来的确认操作。
+    if (hud.retreat) hud.retreat.style.display = offer || B.surrender === 'accepted' || B.ending ? 'none' : '';
+    if (B.surrender === 'asked' && !hud.accept) {
+      hud.accept = PXI().btn(SA.Config.text('battle_view_accept_button'), { onclick: () => {
+        if (api.acceptSurrender()) updateSurrenderAction();
+      } });
+      if (hud.retreat) hud.retreat.after(hud.accept);
+      else hud.dash.append(hud.accept);
+    } else if (!offer && hud.accept) {
+      hud.accept.remove();
+      hud.accept = null;
+    }
   }
-
   // 真双足跳跃（docs/biped-plan.md §5.2）：车在空中时地上画一块影子（离地越高越小越淡）；起跳那一帧脚下喷汽、落地那一帧扬尘 + 小震屏。
   // 只是画面：粒子进 B.parts（vpart，不占战斗随机流），影子画在车下面
   const airWas = new WeakMap();
@@ -2167,7 +2166,7 @@ SA.BattleView.create = function createBattleView(api) {
     const pl = ctx.plane, gr = g.createLinearGradient(pl.x, pl.y, pl.x + pl.dx * FAN_TAIL, pl.y + pl.dy * FAN_TAIL);
     gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(244,247,238,0)');
     // 教学只提高当前真实弹道扇区的亮度，边界仍由同一散布与碰撞计算得到。
-    const teaching = B.opening?.spreadLesson || B.pcLesson?.kind === 'cannon';
+    const teaching = B.opening?.spreadLesson;
     g.save(); g.globalAlpha *= teaching ? 0.32 + 0.12 * Math.sin(performance.now() / 170) : 0.16; g.fillStyle = gr; g.beginPath();
     const triangle = (a, b, c) => {
       const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -2232,7 +2231,7 @@ SA.BattleView.create = function createBattleView(api) {
     info.slewing = Math.abs(want.a - cur) > 1;
     info.windup = p.fireHeld && p.heldT < w.m.windup;
     const pr = predict(p, B.e, w, cur, side);
-    const col = B.opening?.spreadLesson || B.pcLesson?.kind === 'cannon' ? P.brass[3] : P.white;
+    const col = B.opening?.spreadLesson ? P.brass[3] : P.white;
     const big = w.m.proj === 'shell';
     SA.SPR.useCtx(g);
     const sp = spreadDeg(p, B.e, w);
@@ -2243,7 +2242,7 @@ SA.BattleView.create = function createBattleView(api) {
     else B.fanSp += (sp - B.fanSp) * Math.min(1, dtv * (sp > B.fanSp ? 20 : 4));
     B.fanW = w.key;
     if (sp > 0) {
-      if (!B.opening?.spreadLesson && !(B.pcLesson?.kind === 'cannon' && B.pcLesson.stage !== 'fired'))
+      if (!B.opening?.spreadLesson)
         drawFan(p, w, cur, side, B.fanSp, col);
       if (aimT) {
         let n = 0;
@@ -2338,14 +2337,14 @@ SA.BattleView.create = function createBattleView(api) {
         hud.coalFig = fig(hud.coal, SA.Config.text('route_coal')), hud.cargoFig = fig(hud.cargo, SA.Config.text('route_cargo')),
         hud.metalFig = fig(hud.metal = pxCanvas(), SA.Config.text('route_metal')));   // 2026-10-09 用户定开过去就捡，原来的「慢行 / 停车」灯去掉
     }
-    // 出征的返航：拉汽笛，救援车把车拖回院子，货全带回（SA.Route.recall）；竞技场照旧是撤退
+    // 出征拉汽笛后，救援车把战车和货物带回车间。竞技场照旧是撤退。
     const recall = () => SA.UI.dialog(SA.Config.text('route_recall'), h('p', {}, SA.Config.text('route_recall_confirm')),
       [{ label: SA.Config.text('route_recall'), primary: true, onClick: () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } }], SA.Config.text('battle_view_continue'));
     hud.leave = route ? () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } : () => { endIntro(); api.retreat(); };
     const act = h('div', { class: 'dash-act' },
       h('div', { class: 'dash-vent' }, hud.vent),
       route ? PXI().btn(SA.Config.text('route_recall'), { title: SA.Config.text('route_recall_title'), icon: PXI().img(SA.RouteArt ? SA.RouteArt.whistle() : document.createElement('canvas'), 2), onclick: () => { if (!B.p.dead) recall(); } })
-        : PXI().btn(SA.Config.text('battle_view_retreat'), { title: SA.Config.text('battle_view_retreat_title'), onclick: () => { if (!B.p.dead) SA.UI.dialog(SA.Config.text('battle_view_retreat_title_short'), h('p', {}, SA.Config.text('battle_view_retreat_confirm')), [{ label: SA.Config.text('battle_view_retreat'), primary: true, onClick: () => { endIntro(); api.retreat(); } }], SA.Config.text('battle_view_continue')); } }),
+        : (hud.retreat = PXI().btn(SA.Config.text('battle_view_retreat'), { title: SA.Config.text('battle_view_retreat_title'), onclick: () => { if (!B.p.dead) SA.UI.dialog(SA.Config.text('battle_view_retreat_title_short'), h('p', {}, SA.Config.text('battle_view_retreat_confirm')), [{ label: SA.Config.text('battle_view_retreat'), primary: true, onClick: () => { endIntro(); api.retreat(); } }], SA.Config.text('battle_view_continue')); } })),
       !SA.RELEASE ? speedSlider() : null);
     // 手机：左栏 = 车况 + 左圈，右栏 = 泄压 / 撤退 + 武器键 + 右圈待命位，两栏各自从上往下排（css 的 .bt-rail）
     if (touchUI) {
@@ -2467,7 +2466,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (!B.watching) renderKeys();
     if (isRoute()) { updRoute(blink); return; }
     // 上方：计时鼓 + 场地
-    const left = Math.max(0, Math.ceil(K.BATTLE_TIME - B.t));
+    const left = Math.max(0, Math.ceil(K.BATTLE_TIME - (B.resultTime ?? B.t)));
     // 只在最后十五秒标出此刻按时间裁决会领先的一边。白旗与终结优先，时间到后保留最终指向。
     const lead = B.watching ? (B.draw ? '' : p.dead ? 'e' : 'p') : left <= 15 && B.e && (live || B.timeout) ? api.clockLead() : '';
     if (hud.top.dataset.lead !== lead) hud.top.dataset.lead = lead;
@@ -2559,6 +2558,10 @@ SA.BattleView.create = function createBattleView(api) {
   // 不把装填中点过的扳机排队到未来，也不把失焦、系统取消触控误当成主动松手。
   function trigger(source, down, cancel = false) {
     if (B.watching || B.done || B.opening?.pinned) return;
+    // 白旗阶段无弹窗。新一次主动按下扳机就是拒绝，原来按住的输入已在举旗时清空。
+    if (down && !cancel && !B.trial?.arenaShow && ['raising', 'asked'].includes(B.surrender)) {
+      api.skipSurrenderAnimation(); api.refuseSurrender(); updateSurrenderAction();
+    }
     const k = B.keys, was = k.fire;
     // 从未移动鼠标时也能用空格开第一发。沿用触控板的固定初始点，已有指向不覆盖，也不跟踪敌车。
     if (down && !B.aimScreen) B.aimScreen = [W * 0.72, H * 0.62];
@@ -2603,10 +2606,7 @@ SA.BattleView.create = function createBattleView(api) {
       else if (B.intro.mode === 'ambush' && e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code) && !e.target.closest?.('input, textarea, select, .sd')) { e.preventDefault(); ambushSkip(); }
       return;
     }
-    if (B.surrender === 'raising' && !B.trial?.arenaShow) {
-      if (e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code)) { e.preventDefault(); api.skipSurrenderAnimation(); }
-      return;
-    }
+    if (B.surrender === 'raising' && !B.trial?.arenaShow && !KEYMAP[e.code]) return;
     if (document.querySelector('#modal')?.hidden === false || B.p.dead || B.ending || B.opening?.pinned) return;
     if (e.code === 'KeyQ' && e.type === 'keydown' && !e.repeat) { if (hud.vent && !hud.vent.disabled && !B.p.dead) hud.vent.click(); return; }
     const k = KEYMAP[e.code];
@@ -2626,7 +2626,7 @@ SA.BattleView.create = function createBattleView(api) {
   // Esc 暂停：弹一块小铁牌（继续 / 撤退或返航 / 操作一览）。弹窗开着时战斗不推进（见 loop）。
   // 挂在 window 的捕获阶段并截住事件：全局的「Esc 关弹窗」在 document 上，不截的话刚弹出就被它关掉
   function onPauseKey(e) {
-    if (e.key !== 'Escape' || !B || B.done || B.watching || SA.current !== 'battle' || B.intro || (B.surrender && B.surrender !== 'refused' && !B.trial?.arenaShow) || B.p.dead) return;
+    if (e.key !== 'Escape' || !B || B.done || B.ending || B.watching || SA.current !== 'battle' || B.intro || (B.surrender && B.surrender !== 'refused' && !B.trial?.arenaShow) || B.p.dead) return;
     if (!document.querySelector('#modal').hidden) return;
     e.preventDefault(); e.stopPropagation();
     clearInput();
@@ -2775,7 +2775,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (e.target.closest('button, input, a, select, .vn')) return;   // 武器键、泄压、撤退、对话框照常点
       e.preventDefault();
       if (B.intro) { if (B.intro.mode === 'cine') endIntro(); else if (B.intro.vn && B.intro.vn.advance) B.intro.vn.advance(); else if (B.intro.mode === 'ambush') ambushSkip(); return; }
-      if (!B.trial?.arenaShow && B.surrender === 'raising') { api.skipSurrenderAnimation(); return; }
+
       if (aim) return;
       const abs = inCanvas(e);
       aim = { id: e.pointerId, abs, scope: e.target === hud.scope && !!hud.crop, x: e.clientX, y: e.clientY };
@@ -3208,7 +3208,8 @@ SA.BattleView.create = function createBattleView(api) {
   function siegeCamera(run) {
     const x = run.wreckX, t = B.t - run.pinned;
     if (run.impact) {
-      const age = B.t - run.impact;
+      const elapsed = B.t - run.impact, delay = run.outroDuration || 0;
+      const age = elapsed < 0.7 ? elapsed : 0.7 + Math.max(0, elapsed - 0.7 - delay);
       if (B.ending <= 1.2 && !feel.faded) { feel.faded = true; BA?.cue('exit'); }
       if (feel.reduced) camAt(x - 76, 1.62, GROUND + 74);
       else camAt(...keyCam([[0, x + 14, 1.93, 707], [0.7, x + 28, 1.76, 723],
@@ -3483,6 +3484,12 @@ SA.BattleView.create = function createBattleView(api) {
     const since = B.t - run.pinned;
     letterbox(easeIO(since / 0.8));
     if (run.impact) {
+      const age = B.t - run.impact, lines = run.outroLines || (run.outroLines = prologueLines('outro'));
+      if (!run.outroVoiced) { run.outroVoiced = true; BA?.cue('host'); }
+      if (age < 5.2) {
+        const phrase = age < 2.6 ? 0 : 1, from = phrase * 2.6;
+        openingCaption(lines[phrase], age - from, from + 2.6 - age, true, phrase);
+      }
       dg.fillStyle = `rgba(5,5,5,${1 - easeIO(B.ending / 1.2)})`;
       dg.fillRect(0, 0, W, H);
     } else if (run.fired && effectsOn()) {
@@ -3534,7 +3541,7 @@ SA.BattleView.create = function createBattleView(api) {
       SA.Config.text(ready ? 'battle_view_demo_release' : 'battle_view_demo_hold'));
   }
   // 用真实炮口与现有散布扇区讲解范围，不另画一个与武器精度不符的示意锥。
-  function spreadLesson(explain = true) {
+  function spreadLesson() {
     const w = B.p.weapons.find(w => w.cell.id === B.p.sel && !w.blocked);
     if (!w || !B.aim) return;
     // 扇区放在暗幕之上，并沿正式预览的实时炮口角、侧挂目标和散布计算。
@@ -3549,9 +3556,9 @@ SA.BattleView.create = function createBattleView(api) {
     const radius = feel.reduced ? 18 : 18 + 5 * Math.sin(performance.now() / 170);
     dg.strokeStyle = '#ffe392'; dg.lineWidth = 3;
     dg.beginPath(); dg.arc(point[0], point[1], radius, 0, Math.PI * 2); dg.stroke(); dg.restore();
-    if (explain) pointerLesson('battle.pc_spread', '', [point[0], point[1] - 28]);
+    pointerLesson('battle.pc_spread', '', [point[0], point[1] - 28]);
   }
-  // 机枪连射后指出驾驶舱，小炮蓄稳后提示自动击发。遮罩不代发，也不修改战果。
+  // 首场按住连射说明保留五秒，再指出敌方驾驶舱。遮罩不代发，也不修改战果。
   function gunControls() {
     if (!B.pcLesson || B.p.dead || B.ending) return;
     const lesson = B.pcLesson;
@@ -3570,11 +3577,6 @@ SA.BattleView.create = function createBattleView(api) {
           pointerLesson('battle.pc_cockpit', '', point);
         }
       }
-    } else {
-      // 先指出按哪个键，按下后再解释收拢散布，瞄稳时才提示自动击发。
-      const cue = lesson.stage !== 'aim' ? 'pc_cannon_auto' : B.keys.fire ? 'pc_cannon_aim' : 'pc_cannon_hold';
-      pointerLesson('battle.' + cue, SA.Config.text('battle_view_demo_hold'));
-      if (lesson.stage !== 'fired') spreadLesson(false);
     }
   }
   // 操作示意复用两端现有按键、手套和准星。只演示当前步骤，不替玩家发送输入。
@@ -3588,13 +3590,16 @@ SA.BattleView.create = function createBattleView(api) {
     if (hud.simple) {
       // 移动、装填沿用对应字幕。瞄准和松手跟随真实蓄力状态，避免叠加旧的开火指示。
       const caption = part === 'move' || part === 'reload';
-      operationShade(caption ? [B.p] : [B.p, B.e]);
+      if (run.heavyShots === 0) operationShade(caption ? [B.p] : [B.p, B.e]);
       if (caption) openingCaption(hud.lessons[part === 'move' ? 0 : 3], age, 1, false);
       if (part === 'move') {
         dg.save(); ctlDraw({ clock: B.t, ctlT: age }, part, B.cam.z * DPX); dg.restore();
       } else if (part !== 'reload') {
-        operationMouse(B.p.focus >= 0.999 && B.keys.fire, false);
-        if (run.spreadLesson) spreadLesson();
+        if (run.heavyShots === 0 && !run.spreadLesson) operationMouse(B.p.focus >= 0.999 && B.keys.fire, false);
+        if (run.spreadLesson) {
+          if (B.p.focus >= 0.999 && B.keys.fire) operationMouse(true, false);
+          else spreadLesson();
+        }
       }
       return;
     }
@@ -3840,14 +3845,6 @@ SA.BattleView.create = function createBattleView(api) {
     B.gunLesson = hud.simple && !B.opening && !SA.Guide?.seen?.('battle.pc_mg') && B.p.groups.length === 1 &&
       B.p.weapons.some(w => !w.blocked && w.cell.id === 'mg_s');
     if (B.gunLesson) B.pcLesson = { kind: 'mg', stage: 'hold', age: 0 };
-    // 第二场只在新档的第一轮挑战介绍小炮，旧档与重打保留正常武器选择。
-    if (!touchUI && !B.opening && opts.mode === 'campaign' && !opts.replay &&
-      (opts.storyKey || opts.stageKey) === '0,1' && SA.S.d.opening && !SA.Guide?.seen?.('battle.pc_cannon') &&
-      B.p.weapons.some(w => !w.blocked && w.cell.id === 'cannon_s')) {
-      B.p.sel = 'cannon_s';
-      B.gunLesson = true;
-      B.pcLesson = { kind: 'cannon', stage: 'aim', age: 0 };
-    }
     hud.aimRing = null;
     hud.dash = hasPX ? dashboard() : null;
     const btRoot = h('div', { class: `bt${touchUI ? ' touchui' : ''}` }, wrap, hud.dash || '', hud.aimRing || '');
@@ -3885,7 +3882,6 @@ SA.BattleView.create = function createBattleView(api) {
       if (touchUI || B.opening?.pinned) return;
       if (B.intro) { if (B.intro.mode === 'cine') endIntro(); else if (B.intro.vn && B.intro.vn.advance) B.intro.vn.advance(); else if (B.intro.mode === 'ambush') ambushSkip(); return; }
       if (B.watching && B.trial?.arenaShow) return;
-      if (!B.trial?.arenaShow && B.surrender === 'raising') { api.skipSurrenderAnimation(); return; }   // 旧版点击跳过升旗
       B.aimScreen = toNative(e);
       if (e.button !== 0) return;
       trigger('pointer', true);
@@ -4032,7 +4028,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (B.hudT > 0) return;
     B.hudT = 0.1;
     updDash();
-    SA.Guide?.battleTick?.(B, hud, touchUI);
+    updateSurrenderAction();
   }
 
   function fit() {
@@ -4073,7 +4069,7 @@ SA.BattleView.create = function createBattleView(api) {
     aimWorld: (x, y) => { sync(); const cam = B.cam; B.aimScreen = [(x - cam.x) * cam.z, (y - cam.y) * cam.z]; camera(0); },
     emit,
     presentResult: (data) => SA.UI.afterBattle(data),
-    // 退场黑幕保留至漫画播放完毕，接入前沿用相同的完成回调，不显示占位页。
+    // 退场黑幕保留至漫画播放完毕。跳过漫画和正常翻完共用同一结束回调。
     finishOpening() {
       const done = () => {
         // 重复回调不能重发散件。隐私模式可能只更新内存而写不进本地存档，仍应继续进入车间。

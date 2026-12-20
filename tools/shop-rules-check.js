@@ -73,7 +73,7 @@ function run() {
   // 通过正式前六场发奖路径检验开店时点；提升旧档解锁不能提前买后续赠品。
   SA.S.reset();
   for (let wins = 0; wins < 6; wins++) {
-    if (wins < 3) denied(SA, 'track');
+    if (wins < 4) denied(SA, 'track');
     else assert(SA.Camp.has('shop') && SA.S.buyable('track'));
     SA.Camp.win();
   }

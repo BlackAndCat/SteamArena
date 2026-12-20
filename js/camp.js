@@ -170,6 +170,8 @@ SA.Camp = (() => {
     }
     for (const id of SA.CAMPAIGN[Math.min(C.ch, chapterCount() - 1)]?.shopExtras || []) available.add(id);
     for (const id of available) if (reserved(id, C)) available.delete(id);
+    // 初次开店只提供早期可读的火炮、锅炉和两种水罐。机炮与大水箱留到后续章节。
+    if (!C.done && C.ch <= 1) { available.delete('mg'); available.delete('water'); }
     return available;
   }
 
@@ -196,6 +198,11 @@ SA.Camp = (() => {
       merged.rewardMoney = true;
       if (si === 1 && !merged.prize) merged.prize = 60;
     }
+    // 教学先装水罐和铲斗，第四胜才开放商店。仅调整解锁规则，不改用户手工车表。
+    if (ci === 0 && si === 2 && merged.unlock?.feat?.includes('shop'))
+      merged.unlock = { ...merged.unlock, feat: merged.unlock.feat.filter(f => f !== 'shop') };
+    if (ci === 1 && si === 0)
+      merged.unlock = { ...merged.unlock, feat: [...new Set([...(merged.unlock?.feat || []).filter(f => f !== 'bank'), 'shop'])] };
     return { ...merged, ci, si, chapter: ch };
   }
   const current = () => (done() ? null : stage());

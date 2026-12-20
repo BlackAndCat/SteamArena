@@ -426,141 +426,61 @@ function moduleTips() {
   }
   return count;
 }
-/** 用真实出战提示验证聚光框只保持一条刷新链，离开页面后不再读已移除的目标。 */
+/** 聚焦箭头只保持一条刷新链，切页后彻底清理。 */
 function guideFrames() {
-  const { SA, context } = runtime(), frames = new Map(), doc = context.document;
-  const lever = doc.createElement('div');
-  lever.getClientRects = () => [lever.getBoundingClientRect()];
-  doc.querySelector = sel => sel === '#modal' ? { hidden: true } : sel === '.vn' ? null : lever;
+  const { SA, context } = runtime(), frames = new Map(), doc = context.document, create = doc.createElement;
+  doc.createElement = tag => { const el = create(tag); el.style.setProperty = () => {}; return el; };
+  const anchor = doc.createElement('div');
+  anchor.getClientRects = () => [anchor.getBoundingClientRect()];
+  anchor.scrollIntoView = () => {};
+  anchor.matches = () => false;
+  anchor.dataset = {};
+  doc.querySelector = sel => sel === '#modal' ? { hidden: true } : sel === '.vn' ? null : anchor;
   let next = 0, check;
   context.requestAnimationFrame = fn => { frames.set(++next, fn); return next; };
   context.cancelAnimationFrame = id => frames.delete(id);
   context.setTimeout = fn => fn();
   context.setInterval = fn => { check = fn; return 1; };
   context.clearInterval = () => { check = null; };
-  SA.current = 'arena';
-  SA.Camp.has = () => true;
+  context.AbortController = class { constructor() { this.signal = {}; } abort() {} };
+  context.innerWidth = 1280; context.innerHeight = 720;
+  SA.current = 'garage';
   SA.Story = { seen: () => false, mark() {} };
-  SA.StoryData = { get: () => [SA.Config.text('guide_hint_close')] };
+  SA.StoryData = { get: () => [SA.Config.text('editor_c9f16bb1e9d3')] };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/tutorial.js'), 'utf8'), context);
-  SA.Guide.arena();
-  assert.strictEqual(frames.size, 1, '首次高亮重复申请了动画帧');
+  SA.Guide.focusStep('garage.power', anchor, '', () => {});
+  assert.strictEqual(frames.size, 1, '首次聚焦重复申请动画帧');
   const [tick] = frames.values();
   frames.clear(); tick();
-  SA.current = 'home'; check();
-  assert.strictEqual(frames.size, 0, '离开出战页后仍在刷新高亮');
-  assert.strictEqual(check, null, '离开出战页后仍在轮询提示');
+  SA.current = 'arena'; check();
+  assert.strictEqual(frames.size, 0, '离开车间后仍在刷新聚焦');
+  assert.strictEqual(check, null, '离开车间后仍在轮询提示');
   return true;
 }
-/** 车间连续回调复用同一提示，取消选件清掉提示但不消费已读；旧奖励顺序不误触发第三胜。 */
+/** 旧轻提示入口已移除，首胜实物标记继续用于读档和奖励流程。 */
 function guideLifecycle() {
-  const { SA, context } = runtime(), doc = context.document, create = doc.createElement;
-  const timers = new Map(), intervals = new Map(), frames = new Map(), boxes = [], read = new Set(['guide:garage.place']);
-  let now = 0, next = 0, oldOrder = false;
-  doc.createElement = tag => {
-    const el = create(tag);
-    el.setAttribute = (key, value) => { el[key] = value; };
-    el.remove = () => { el.isConnected = false; };
-    return el;
-  };
-  const anchor = doc.createElement('div');
-  anchor.getClientRects = () => [anchor.getBoundingClientRect()];
-  doc.querySelector = sel => sel === '#modal' ? { hidden: true } : sel === '.vn' ? null : anchor;
+  const { SA, context } = runtime(), doc = context.document, boxes = [], read = new Set();
   const append = doc.body.append.bind(doc.body);
-  doc.body.append = el => { if (el['data-guide-id']) boxes.push(el); append(el); };
-  context.performance.now = () => now;
-  context.setTimeout = (fn, ms) => { timers.set(++next, { fn, at: now + ms }); return next; };
-  context.clearTimeout = id => timers.delete(id);
-  context.setInterval = fn => { intervals.set(++next, fn); return next; };
-  context.clearInterval = id => intervals.delete(id);
-  context.requestAnimationFrame = fn => { frames.set(++next, fn); return next; };
-  context.cancelAnimationFrame = id => frames.delete(id);
-  SA.current = 'garage';
-  SA.S.reset(); SA.S.addInv('tank_s', 1, 1);
-  SA.Camp.has = () => true;
-  SA.Camp.stage = () => ({ challenge: { gift: { id: oldOrder ? 'tank_s' : 'cannon_s' } } });
+  doc.body.append = el => { boxes.push(el); append(el); };
   SA.Story = { seen: id => read.has(id), mark: id => read.add(id) };
-  // 只复用已有配置文案，避免 Gemini 尚未合入某条提示时让测试静默跳过。
-  SA.StoryData = { get: () => [SA.Config.text('guide_hint_close')] };
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/tutorial.js'), 'utf8'), context);
-  const stats = () => SA.Guide.garageEvent('stats', { stats: { canDeploy: true, tanks: 1, demand: 1, supply: 1 }, installed: 'tank_s' });
-  SA.Guide.garageEvent('select', { id: 'tank_s' });
-  const tank = boxes[0];
-  assert(tank && tank['data-guide-id'] === 'garage.third_tank', '第三胜水罐未显示用途提示');
-  SA.Guide.garageEvent('keyboard', { id: 'tank_s' });
-  SA.Guide.garageEvent('stats', { stats: { canDeploy: true, tanks: 1, demand: 2, supply: 1 }, installed: 'bucket' });
-  for (let i = 0; i < 3; i++) { now += 100; stats(); SA.Guide.garageEvent('select', { id: 'tank_s' }); }
-  assert.strictEqual(boxes.length, 1, '同一水罐提示在选件和属性回调间反复挂载');
-  assert(tank.isConnected && !read.has('guide:garage.third_tank'), '重复回调提前移除或标记水罐提示已读');
-  assert.strictEqual(frames.size, 1, '重复回调叠加聚光框刷新链');
-  // 到首次展示的阅读期限就应已读，连续回调不能重置计时。
-  now = 2200;
-  for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.fn(); }
-  assert(read.has('guide:garage.third_tank'), '连续回调重置了水罐提示的已读计时');
+  const tutorial = fs.readFileSync(path.join(__dirname, '../js/tutorial.js'), 'utf8');
+  const style = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  vm.runInContext(tutorial, context);
+  for (const key of ['garage', 'garageEvent', 'shop', 'salvage', 'battleTick', 'battleEvent', 'afterBattle', 'onModalClose']) {
+    assert.strictEqual(SA.Guide[key], undefined, '旧轻提示接口仍存在：' + key);
+  }
+  assert(!/showHint|guide-hint/.test(tutorial), '旧轻提示生成逻辑仍存在');
+  assert(!/\.guide-hint/.test(style), '旧轻提示样式仍存在');
+  SA.Guide.afterResult({ firstReport: true, received: [{ id: 'cannon_s' }] });
+  SA.Guide.afterResult({ firstReport: true, received: [{ id: 'tank_s' }] });
+  assert(read.has('guide:result.first_cannon') && read.has('guide:result.first_tank'), '首胜实物标记丢失');
+  read.clear();
+  SA.Guide.afterResult({ replay: true, firstReport: true, received: [{ id: 'cannon_s' }] });
+  SA.Guide.afterResult({ received: [{ id: 'tank_s' }] });
+  assert.strictEqual(read.size, 0, '重打或普通战报误写首胜标记');
+  assert.strictEqual(boxes.length, 0, '战后实物登记创建了旧轻提示');
   SA.Guide.clear();
-  let stale = false;
-  SA.Guide.garageEvent('side_no_host', { stale: () => stale });
-  const noHost = boxes.at(-1);
-  assert.strictEqual(noHost['data-guide-id'], 'garage.side_no_host', '无宿主提示未显示');
-  now += 200; stale = true;
-  for (const check of [...intervals.values()]) check();
-  assert(!noHost.isConnected, '选件失效后无宿主提示仍存在');
-  assert(!read.has('guide:garage.side_no_host'), '短时取消选件被误算为已读');
-  assert.strictEqual(intervals.size + timers.size + frames.size, 0, '无宿主提示退出后仍有计时或高亮任务');
-  oldOrder = true; read.delete('guide:garage.third_tank');
-  const count = boxes.length;
-  stats();
-  assert.strictEqual(boxes.length, count, '旧顺序首胜水罐被属性回调误当成第三胜水罐');
-  assert(!read.has('guide:garage.third_tank'), '旧顺序属性回调消费了第三胜提示已读');
-  // 桌面战报自行展示奖励，保留其他界面的图纸说明与原首胜判定。
-  SA.Guide.afterResult({ win: true, firstReport: true, received: [{ id: 'cannon_s' }] });
-  assert.strictEqual(boxes.length, count, '桌面首胜又弹出了重复的奖励提示');
-  assert(read.has('guide:result.first_cannon'), '桌面首胜未记住实际展示的小炮');
-  SA.Guide.afterResult({ win: true, reportOnly: true, hasArt: true, received: [{ id: 'plate' }] });
-  assert.strictEqual(boxes.length, count, '桌面第二胜战报叠加了旧图纸说明');
-  SA.Guide.afterResult({ win: true, hasArt: true, received: [{ id: 'tank_s' }] });
-  assert.strictEqual(boxes.at(-1)['data-guide-id'], 'result.plan', '后续胜利未显示图纸说明或误弹首胜水罐');
-  SA.Guide.clear();
-  SA.StoryData.get = () => [];
-  SA.Guide.garageEvent('keyboard', { id: 'plate' });
-  assert(!read.has('guide:garage.keyboard'), '未展示的空文案被误记为已读');
-
-  // 首场竖屏特写从第一帧就可以开启，不能在乡野旁白的短暂等待期抢占唯一提示位。
-  SA.current = 'battle';
-  const battle = { opts: { mode: 'campaign', stageKey: '0,0' }, p: { groups: [], weapons: [] }, t: 0.1 };
-  const hud = { scope: { classList: { contains: k => k === 'on' } } };
-  const hint = () => [SA.Config.text('guide_hint_close')];
-  SA.StoryData.get = hint;
-  const start = boxes.length;
-  SA.Guide.battleTick(battle, hud, true);
-  assert.strictEqual(boxes.length, start, '特写说明抢在乡野旁白之前');
-  battle.t = 0.4;
-  SA.Guide.battleTick(battle, hud, true);
-  assert.strictEqual(boxes.at(-1)['data-guide-id'], 'battle.rural_first', '首场未先显示乡野旁白');
-  SA.Guide.clear('dismiss'); now += 2000;
-  SA.Guide.battleTick(battle, hud, true);
-  assert.strictEqual(boxes.at(-1)['data-guide-id'], 'battle.scope', '关闭乡野旁白后未接续特写说明');
-  SA.Guide.clear('dismiss'); now += 2000;
-  read.delete('guide:battle.rural_first'); read.delete('guide:battle.scope');
-  SA.StoryData.get = id => id === 'guide.battle.rural_first' ? [] : hint();
-  SA.Guide.battleTick(battle, hud, true);
-  assert.strictEqual(boxes.length, start + 3, '空旁白阻断了特写说明');
-  assert.strictEqual(boxes.at(-1)['data-guide-id'], 'battle.scope');
-  SA.Guide.clear('dismiss'); now += 2000;
-  // 桌面必须先完成实弹教学，即使战斗计时已过门槛也不能叠加旁白。
-  SA.StoryData.get = hint;
-  battle.gunLesson = true;
-  SA.Guide.battleTick(battle, { simple: true }, false);
-  assert.strictEqual(boxes.length, start + 3, '机枪教学被旁白遮挡');
-  battle.gunLesson = false;
-  battle.pcLesson = { kind: 'mg', stage: 'cockpit' };
-  SA.Guide.battleTick(battle, { simple: true }, false);
-  assert.strictEqual(boxes.length, start + 3, '座舱教学被普通旁白遮挡');
-  battle.pcLesson = null;
-  SA.Guide.battleTick(battle, { simple: true }, false);
-  assert.strictEqual(boxes.at(-1)['data-guide-id'], 'battle.rural_first', '桌面首发后丢失乡野旁白');
-  SA.Guide.clear('dismiss');
-  return { repeatedCallbacks: true, originalReadDeadline: true, staleCancel: true, oldRewardOrder: true, ruralBeforeScope: true, ruralAfterFirstShot: true };
+  return { oldHintsRemoved: true, firstRewardRemembered: true };
 }
 function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };

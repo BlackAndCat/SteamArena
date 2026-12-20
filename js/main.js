@@ -1,4 +1,4 @@
-// 入口与页面切换：主页面 铁匠铺院子（home）+ 车间（garage）/ 出战（arena），外加战斗（battle）
+// 入口与页面切换。战役在车间、挑战赛与战场间切换，旧院子入口统一返回车间。
 window.SA = window.SA || {};
 
 // 文本管理使用独立 locale JSON，其他 HTML5 游戏只需把 game 改成自己的标识即可复用。
@@ -22,8 +22,9 @@ SA.go = (name) => {
 // 新档从车间组装直接进入乡野首战，旧档按原进度解锁。战后弹窗用 quiet 暂缓章节开场。
 SA.nav = (name, arg, quiet) => {
   document.querySelector('#modal').hidden = true;
-  if ((name === 'garage' || name === 'home') && !SA.Camp.has('garage')) name = 'arena';
-  if (SA.Camp.inPasture() && name === 'home') name = 'garage';
+  // 兼容旧入口，战役的整备和返回地点统一为车间。
+  if (name === 'home') name = 'garage';
+  if (name === 'garage' && !SA.Camp.has('garage')) name = 'arena';
   if (SA.S.d.opening?.phase === 'build' && name === 'arena') {
     if (SA.S.openingReady()) {
       SA.S.arenaEntries('camp').find(e => e.next).start();
@@ -33,7 +34,6 @@ SA.nav = (name, arg, quiet) => {
   }
   if (!SA.Camp.inPasture() && SA.Story.enterPipStory(name)) return;
   if (name === 'arena') SA.Arena.open(arg, quiet);
-  else if (name === 'home') SA.Home.open();
   else SA.Editor.open(arg);
 };
 
@@ -63,7 +63,7 @@ function initializeGame() {
   // 只有新档进入序战；中途读档按上次已经保存的阶段恢复。
   SA.Story.title(() => {
     if (SA.S.d.opening?.phase === 'duel') { SA.S.save(); SA.CampUI.openingDuel(); }
-    else if (SA.S.d.opening?.phase === 'build') SA.nav('garage');
+    else if (SA.S.d.opening?.phase === 'build' || SA.Editor.needsWorkshopLesson?.()) SA.nav('garage');
     else SA.Arena.open('camp', true);
   });
 }

@@ -93,7 +93,9 @@ function run() {
   }
   assert.strictEqual(SA.S.d.camp.ch, 1, '序章通关后没有进入下一章');
   assert.strictEqual(SA.S.d.camp.st, 0, '序章通关后跳过了下一章第一关');
-  assert(SA.Camp.has('shop') && SA.Camp.hasMod('mg_s'), '序章通关没有解锁商店与新模块');
+  assert(!SA.Camp.has('shop') && SA.Camp.hasMod('mg_s'), '第三胜提前开店或遗漏基础模块');
+  play(SA.S.arenaEntries('camp').find(row => row.next), 'win');
+  assert(SA.Camp.has('shop') && !SA.Camp.has('bank'), '第四胜未开放商店或提前开了银行');
   return { replayCases, firstWins: SA.CAMPAIGN[0].stages.length, lossAndDraw: 2 };
 }
 

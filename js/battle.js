@@ -111,8 +111,7 @@ SA.Battle = (() => {
     s.aimSpeed = K.AIM_SPEED + Math.max(aimSp, ax.aimSpeed);
     // 端部挂甲在动力倍率之后扣速；锅炉富余无法抵消这项罚速。
     const armorSpeedFactor = SA.V.armorSpeedFactor(s.v);
-    Object.assign(s, { accelK: avg(ak, 1), brakeK: avg(bk, 1), sway: avg(sw, 1) * ax.sway, spoolK: avg(spk, 1), armorSpeedFactor,
-      speedMul: (supply <= 0 ? 0 : demand ? Math.min(K.SPEED_BOOST, supply / demand) : 1) * armorSpeedFactor });
+    Object.assign(s, { accelK: avg(ak, 1), brakeK: avg(bk, 1), sway: avg(sw, 1) * ax.sway, spoolK: avg(spk, 1), armorSpeedFactor });
     s.chassisId = Object.keys(chIds).sort((a, b) => chIds[b] - chIds[a])[0] || 'track';
     let bipedCell = null;
     if (s.chassisId === 'biped') {
@@ -125,7 +124,9 @@ SA.Battle = (() => {
     const vehicleStats = SA.V.stats(s.v);
     s.bipedParts = SA.V.bipedParts(s.v);
     s.loadKg = vehicleStats.loadKg; s.dryLoadKg = vehicleStats.loadKg - vehicleStats.water; s.load = vehicleStats.load;
+    s.loadSpeedFactor = SA.Phys.loadSpeedFactor(s.dryLoadKg + s.water, s.load);
     s.speedBoost = vehicleStats.speedBoost;
+    s.speedMul = (supply <= 0 ? 0 : driveKw ? Math.min(s.speedBoost, Math.max(0, supply - equip) / driveKw) : 1) * armorSpeedFactor * s.loadSpeedFactor;
     s.balance = vehicleStats.balance || '无底盘';
     s.balanceTolerance = vehicleStats.balanceTolerance || 0;
     s.topHeavy = !!vehicleStats.topHeavy;
@@ -621,8 +622,6 @@ SA.Battle = (() => {
       if (B.pcLesson) {
         if (B.pcLesson.kind === 'mg' && B.pcLesson.stage === 'hold') {
           B.pcLesson.stage = 'sustain'; B.pcLesson.age = 0; B.pcLesson.first = s.events.fire;
-        } else if (B.pcLesson.kind === 'cannon' && B.pcLesson.stage !== 'fired' && w.cell.id === 'cannon_s') {
-          B.pcLesson.stage = 'fired'; B.pcLesson.age = 0;
         }
       } else B.gunLesson = false;
     }
@@ -630,6 +629,7 @@ SA.Battle = (() => {
       const run = B.opening;
       if (++run.heavyShots === 1) {
         run.lesson = 'reload';
+        run.spreadLesson = false;
         run.loader = w.key;
       } else if (B.releaseOnly && run.heavyShots === 2) {
         // 第二发必须真正离膛，先前的装填完成和鼠标抬起都不能提前放行女王。
@@ -1378,7 +1378,8 @@ SA.Battle = (() => {
     // 蓄压罐按秒充放：富余动力存入，短缺时按 STORE_RELEASE_PER_SEC 限制释放。
     // 每帧按剩水重算质量；锅炉供能不受冷却储水限制。
     s.mass = Math.max(T.MASS_MIN_TONS, (s.dryKg + s.water) / 1000);
-    if (s.chassisId === 'biped') s.loadKg = s.dryLoadKg + s.water;
+    s.loadKg = s.dryLoadKg + s.water;
+    s.loadSpeedFactor = SA.Phys.loadSpeedFactor(s.loadKg, s.load);
     s.driveKw = SA.Phys.driveKw(s.mass * 1000, s.speed);
     s.demand = s.equip + s.driveKw;
     const baseSupply = s.supply;
@@ -1400,7 +1401,7 @@ SA.Battle = (() => {
     s.power = availableSupply <= 0 ? 0 : s.demand ? Math.min(1, availableSupply / s.demand) : 1;
     s.driveAvailableKw = Math.max(0, availableSupply - s.equip);
     // 装甲罚速由 refresh 缓存；模块损毁会调用 refresh，下一帧即可解除已失去的端部装甲罚速。
-    s.speedMul = (s.driveKw ? Math.min(s.speedBoost || K.SPEED_BOOST, s.driveAvailableKw / s.driveKw) : 0) * s.armorSpeedFactor;
+    s.speedMul = (s.driveKw ? Math.min(s.speedBoost || K.SPEED_BOOST, s.driveAvailableKw / s.driveKw) : 0) * s.armorSpeedFactor * s.loadSpeedFactor;
     updateBiped(s, dt);
     drive(s, dt);
     const waterBeforeCooling = s.water;
@@ -2043,7 +2044,14 @@ SA.Battle = (() => {
   // 只读演出快照：驾驶员统一读 crewExpression，伸杆和升旗分别读两个进度。
   // 拒绝投降后返回 null，画面据此撤旗并恢复正常表情。
   function surrenderState() {
-    if (!B || !['raising', 'asked', 'accepted'].includes(B.surrender)) return null;
+    if (!B) return null;
+    if (B.victoryFlag && !['raising', 'asked', 'accepted'].includes(B.surrender)) {
+      const elapsed = Math.max(0, B.t - B.victoryFlag.at);
+      return { phase: 'victory', elapsed, poleProgress: clamp(elapsed / SURRENDER_POLE_TIME, 0, 1),
+        flagProgress: clamp((elapsed - SURRENDER_POLE_TIME) / (SURRENDER_DURATION - SURRENDER_POLE_TIME), 0, 1),
+        crewExpression: 'sad', anchor: { ...B.victoryFlag.anchor } };
+    }
+    if (!['raising', 'asked', 'accepted'].includes(B.surrender)) return null;
     const elapsed = B.surrenderElapsed;
     return { phase: B.surrender, name: B.e.name, why: B.surrenderWhy,
       duration: SURRENDER_DURATION, elapsed, poleProgress: clamp(elapsed / SURRENDER_POLE_TIME, 0, 1),
@@ -2108,7 +2116,7 @@ SA.Battle = (() => {
 
   // 画面层只发出操作请求；泄压、投降和撤退的状态变化统一留在规则层。
   function vent() {
-    if (!B || B.opening || B.gunLesson || B.watching || B.p.vented || B.p.dead) return false;
+    if (!B || B.opening || B.gunLesson || B.watching || B.ending || B.p.vented || B.p.dead) return false;
     if (!B.trial?.arenaShow && (B.surrender === 'raising' || B.surrender === 'asked')) return false;
     B.p.vented = true;
     B.p.ventCount++;
@@ -2121,7 +2129,7 @@ SA.Battle = (() => {
   }
 
   function retreat() {
-    if (!B || B.opening || B.watching || B.p.dead) return false;
+    if (!B || B.opening || B.watching || B.ending || B.p.dead) return false;
     if (!B.trial?.arenaShow && (B.surrender === 'raising' || B.surrender === 'asked')) return false;
     kill(B.p, SA.Config.text("battle_114d47b4788d"));
     if (B.trial) finish();   // 已主动确认撤退，不再要求多按一次才能离场。
@@ -2174,13 +2182,18 @@ SA.Battle = (() => {
       }
       B.ending = B.watchDuration = 5.5;
     }
+    stopForResult();
+    if (!B.trial.originalView) view?.watchTrial();
+  }
+
+  // 定局后不再结算命中，留场时也不能把正在飞的机枪曳光和开火动作定在半空。
+  function stopForResult() {
     B.shots.length = 0;
     B.aim = B.aimScreen = null;
     for (const s of [B.p, B.e]) {
       s.dir = s.vx = 0;
       s.moving = s.fireHeld = s.release = false;
     }
-    if (!B.trial.originalView) view?.watchTrial();
   }
 
   function leaveTrial() {
@@ -2196,6 +2209,10 @@ SA.Battle = (() => {
         run.moved = true;
         run.lesson = 'aim';
       }
+      // 首次按下瞄准即讲散布，后续装填和第二炮不重复盖住战场。
+      if (B.releaseOnly && !run.heavyShots && B.keys.fire && !run.spreadSeen) {
+        run.spreadLesson = run.spreadSeen = true;
+      }
       // 触屏允许手指落在轮廓附近再拖动，鼠标可以先瞄准再按。第一发仍用真实弹道。
       if (run.lesson === 'aim' && B.aim && (!B.releaseOnly || B.keys.fire)) {
         const [left, right] = span(e), [x, y] = B.aim;
@@ -2204,7 +2221,7 @@ SA.Battle = (() => {
       if (run.lesson === 'reload' && p.timers[run.loader] <= 0) {
         if (B.releaseOnly && run.heavyShots < 2) {
           run.lesson = 'aim';
-          run.spreadLesson = true;
+          run.spreadLesson = false;
         } else {
           run.lesson = null;
           run.push = true;
@@ -2262,13 +2279,21 @@ SA.Battle = (() => {
     if (B.opening && B.ending) {
       // 定局后只播放残骸、烟尘与余响，不弹试驾成绩，也不再计算空车的悬挂和碰撞。
       B.t += dt;
-      view?.tick(dt);
+      view?.tick?.(dt);
+      if ((B.ending -= dt) <= 0) finish();
+      return;
+    }
+    // 只有实际出战才留场看白旗。浏览器里的无画面模拟也加载了视图脚本，不能调用未初始化的镜头。
+    if (B.ending && !B.trial && !B.headless) {
+      B.t += dt;
+      B.p.anim.step(dt); B.e.anim.step(dt);
+      view?.tick?.(dt);
       if ((B.ending -= dt) <= 0) finish();
       return;
     }
     if (B.watching) {
       // 重炮规则对照也在胜负确定帧冻结在途伤害。它仍沿用旧画面的自动离场倒计时。
-      view?.tick(dt);
+      view?.tick?.(dt);
       if (B.trial.arenaShow) {
         B.ending -= dt / (B.trial.pace ?? 1);
         if (B.ending <= 0) finish();
@@ -2278,20 +2303,18 @@ SA.Battle = (() => {
     const whiteFlag = B.surrender === 'raising' || B.surrender === 'asked';
     if (whiteFlag && !B.trial?.arenaShow) return;
     const beforeX = B.telemetry ? { p: B.p.x, e: B.e.x } : null;
-    // 实弹课按实际发射推进，对手等到座舱或自动击发说明结束才行动。
+    // 首战机枪课从实弹发射时计时，对手等到座舱说明结束才行动。
     if (B.pcLesson) {
       const lesson = B.pcLesson;
-      const weapon = lesson.kind === 'cannon' ? 'cannon_s' : 'mg_s';
+      const weapon = 'mg_s';
       B.p.sel = weapon;
       lesson.age += dt;
       if (B.p.dead || B.e?.dead || B.ending || !B.p.weapons.some(w => w.cell.id === weapon && !w.blocked)) { B.pcLesson = null; B.gunLesson = false; }
       else if (lesson.kind === 'mg') {
-        if (lesson.stage === 'sustain' && lesson.age >= 0.65 && B.p.events.fire - lesson.first >= 2) {
+        if (lesson.stage === 'sustain' && lesson.age >= 5 && B.p.events.fire - lesson.first >= 2) {
           lesson.stage = 'cockpit'; lesson.age = 0;
         } else if (lesson.stage === 'cockpit' && lesson.age >= 2.8) { B.pcLesson = null; B.gunLesson = false; emit('lessonComplete', { kind: lesson.kind }); }
-      } else if (lesson.stage === 'aim' && B.p.focus >= 0.96 && B.keys.fire) {
-        lesson.stage = 'auto'; lesson.age = 0;
-      } else if (lesson.stage === 'fired' && lesson.age >= 1.6) { B.pcLesson = null; B.gunLesson = false; emit('lessonComplete', { kind: lesson.kind }); }
+      }
     }
     // 首发前留足找目标的时间。出膛后即使说明还在显示，实战用时也应计入战报。
     if (!B.gunLesson || B.p.events.fire > 0) B.t += dt;
@@ -2445,9 +2468,18 @@ SA.Battle = (() => {
       if (B.p.dead || B.e.dead) B.ending = B.ending || T.ENDING_TIME;
       if (B.ending && B.opening) {
         B.opening.impact = B.t;
-        B.ending = 11.2;   // 煤球拨开残骸钻出、举旗、走下场，最后一段与黑场交叠。
+        B.opening.outroDuration = 5.2;
+        B.ending = 16.4;   // 主持人说完两句，煤球才拨开残骸、举旗并低头离场。
       }
-      else if (B.ending) watchTrial();
+      else if (B.ending) {
+        if (!B.headless && !B.trial) stopForResult();
+        if (!B.headless && !B.trial && !B.p.dead && B.e.dead && !B.draw) {
+          B.resultTime = B.t;
+          B.victoryFlag = { at: B.t, anchor: surrenderAnchor(B.e) };
+          B.ending = 5.5;
+        }
+        watchTrial();
+      }
     } else {
       B.ending -= dt;
       if (B.ending <= 0 && !B.done) finish();
@@ -2542,7 +2574,7 @@ SA.Battle = (() => {
     });
     // 真人记录只保存一局的聚合指标，供 P8 校准代理 AI；不写逐帧数据，也不记录友谊赛以外的隐私信息。
     const humanId = recordHumanBattle({
-      terrain: B.opts.terrain || 'flat', outcome: draw ? 'draw' : win ? 'p' : 'e', time: B.t,
+      terrain: B.opts.terrain || 'flat', outcome: draw ? 'draw' : win ? 'p' : 'e', time: B.resultTime ?? B.t,
       events: B.p.events, metrics: B.metrics, maxHeat: B.p.maxHeat, heatMax: B.p.heatMax, minWater: B.p.minWater,
       pDealt: B.p.dealt, pTaken: B.p.taken,
     });
@@ -2550,7 +2582,7 @@ SA.Battle = (() => {
       // 结算规则和结果弹窗都读取顶层 replay；漏传会把重打胜利误当成当前关卡首次通关。
       mode: B.opts.mode, replay: !!B.opts.replay, opts: B.opts, win, draw, prize: B.opts.prize || 0, enemyName: B.e.name,
       reason: draw ? B.draw : win ? `「${B.e.name}」${B.e.reason}` : SA.Config.text("battle_31229846c96d", `${B.p.name}`, `${B.p.reason}`), surrendered: win && B.surrender === 'accepted',
-      playerVehicle: shiftVeh(B.p.v, -B.pShift), survivors, dealt: B.p.dealt, taken: B.p.taken, time: B.t, flawless: win && flawless,
+      playerVehicle: shiftVeh(B.p.v, -B.pShift), survivors, dealt: B.p.dealt, taken: B.p.taken, time: B.resultTime ?? B.t, flawless: win && flawless,
       humanId,   // 真人记录的 id：结算弹窗的一键评价按钮用它调 SA.HUMAN_BATTLES.feedback
     });
   }

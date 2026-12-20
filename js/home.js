@@ -27,11 +27,12 @@ SA.Home = (() => {
     const stage = h('div', { class: 'home-stage px-ui' }), root = h('div', { class: 'home' }, stage);
     screen.append(root);
     live = { stage, root };
-    if (o.board && SA.Camp.inPasture()) {
-      // 乡野收起铁匠铺入口，复用实战远景作赛程板底图，不启动院子人物或闲谈。
+    if (o.board) {
+      // 赛程板直接使用当前战区远景，不在黑板下方启动院子人物或闲谈。
+      const scene = SA.Scenes.pick({ mode: 'campaign', storyKey: `${d().camp.ch},${d().camp.st}` });
       const field = h('canvas', { width: W, height: H, class: 'px' }), g = field.getContext('2d');
-      SA.Scenes.back('rural', g, W, H, 0, 0, 0);
-      SA.Scenes.floor('rural', g, { x: 0, w: W });
+      SA.Scenes.back(scene, g, W, H, 0, 0, 0);
+      SA.Scenes.floor(scene, g, { x: 0, w: W });
       stage.append(field);
     } else build(stage, root, weather(wk));
     // 1280×720 的院子按窗口等比缩放，居中
@@ -51,30 +52,22 @@ SA.Home = (() => {
     return open(undefined, { ...o, board: true });
   }
   function showBoard(stage, o = {}) {
-    const UI = X.ui, canBack = SA.Camp.has('garage') && !SA.Camp.inPasture();
+    const UI = X.ui;
     for (const el of stage.querySelectorAll('.yard-dim, .yard-board')) el.remove();
     const inner = h('div', { class: 'yb-in' });
     const roller = (() => { const k = X.C(604, 12); X.box(k, 4, 2, 596, 8, X.RAMP.iron); k.r(5, 3, 594, 1, P.iron[3]);
       for (const x of [0, 596]) { X.box(k, x, 0, 8, 12, X.RAMP.brass); k.r(x + 2, 2, 4, 1, P.brass[3]); } return k.c; })();
-    const ring = (() => { const k = X.C(14, 22); k.r(6, 0, 2, 8, P.iron[1]); X.box(k, 1, 8, 12, 12, X.RAMP.brass); k.r(4, 11, 6, 6, '#00000000'); k.g.clearRect(4, 11, 6, 6); k.r(3, 10, 1, 8, P.brass[3]); return k.c; })();
     const brd = h('div', { class: `yard-board ${o.instant ? 'down' : ''}` },
       h('div', { class: 'yb-face px-sk px-sk-board' }, inner),
-      UI.img(roller, 2, 'position:absolute;left:0;top:-6px'),
-      canBack ? h('button', { class: 'yb-pull px-hot', title: SA.Config.text("home_499efc09e582"), onclick: closeBoard }, UI.img(ring, 2)) : null);
-    // 回院子：黑板右下拉杆往左扳（js/arena.js）、黑板下沿的拉环、Esc
+      UI.img(roller, 2, 'position:absolute;left:0;top:-6px'));
     stage.append(h('div', { class: 'yard-dim' }), brd);
     if (!o.instant) setTimeout(() => brd.classList.add('down'), 30);   // 先挂上去再下拉，过渡才会播放
     return inner;
   }
+  // 收起黑板与车间路牌使用同一个返回入口。
   function closeBoard() {
-    if (SA.Camp.inPasture()) { SA.nav('garage'); return; }
-    if (!live || !live.root.isConnected) { SA.nav('home'); return; }
-    const st = live.stage, brd = st.querySelector('.yard-board'), dim = st.querySelector('.yard-dim');
-    if (brd) brd.classList.remove('down');
-    if (dim) dim.classList.add('out');
-    setTimeout(() => { if (brd) brd.remove(); if (dim) dim.remove(); }, 450);
     if (SA.Arena.unmount) SA.Arena.unmount();
-    SA.go('home'); document.body.dataset.yard = '1';
+    SA.nav('garage');
   }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && SA.current === 'arena' && document.body.dataset.yard && document.querySelector('#modal').hidden && SA.Camp.has('garage')) closeBoard();

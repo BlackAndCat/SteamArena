@@ -52,15 +52,18 @@ function run() {
   assert(!SA.Camp.has('shop') && !SA.S.invCount('tank_s'));
   assert(!SA.Camp.claimSalvage({ id: 'tank_s', mt: 1 }), '刚到第三场就能提前捡到未领的赠品');
   const third = SA.Camp.win();
-  assert(SA.Camp.has('shop') && SA.S.buyable('cannon_s') && SA.S.buyable('tank_s'));
+  assert(!SA.Camp.has('shop') && !SA.S.buyable('cannon_s') && !SA.S.buyable('tank_s'), '第三胜仍提前开放商店');
   // 关卡和章节同时开店只通知一次。旧扩建和早已解锁的模块不再冒充本场奖励。
   assert.equal(third.unlocks.length, 1);
   const unlocked = third.unlocks[0].u;
   assert(!unlocked.grid);
-  assert.deepStrictEqual(Array.from(unlocked.feat), ['shop']);
+  assert.deepStrictEqual(Array.from(unlocked.feat), []);
   assert.deepStrictEqual(Array.from(unlocked.mods), ['bucket', 'tank_s', 'tank_tall']);
   assert.deepStrictEqual({ ...d.inv }, { plate: 2, bucket: 1, tank_s: 1 });
   const fourth = SA.Camp.win();
+  assert(SA.Camp.has('shop') && !SA.Camp.has('bank'), '第四胜未开店或提前开放银行');
+  for (const id of ['cannon_s', 'boiler', 'tank_s', 'tank_tall']) assert(SA.S.buyable(id), `首开商店缺少 ${id}`);
+  for (const id of ['mg', 'water']) assert(!SA.S.buyable(id), `首开商店提前出售 ${id}`);
   assert.deepStrictEqual(Array.from(fourth.unlocks[0].u.mods), ['mortar_s']);
   assert.equal(SA.S.invCount('armor'), 1, '已可购买的实物仍应免费入库');
   assert.equal(SA.S.invCount('tank_tall'), 1);
@@ -130,6 +133,9 @@ function run() {
   vm.runInContext(source('battle-view.js'), context, { filename: 'js/battle-view.js' });
   vm.runInContext(source('battle.js'), context, { filename: 'js/battle.js' });
   SA.S.reset();
+  // 与 sim.html 一样加载画面脚本但不创建实战场景，模拟结束不能访问镜头、白旗或观众。
+  const sim = SA.Battle.simulate({ p: SA.S.d.vehicle, e: SA.Camp.stage(0, 0).vehicle, seed: 41000 });
+  assert(sim && Number.isFinite(sim.t) && sim.winner, '未进入实战时，战役模拟无法独立完成');
   SA.S.arenaEntries('camp').find(e => e.next).start();
   const battle = SA.Battle.debug.B;
   battle.hudT = 100;
@@ -165,17 +171,20 @@ function run() {
   const shotsBefore = battle.p.events.fire;
   for (let i = 0; i < 160 && battle.p.events.fire === shotsBefore && !battle.done; i++) nextFrame();
   assert(battle.p.events.fire > shotsBefore, '第一关恢复后按开火键没有发射弹丸');
-  // 车间「?」打开操作一览（SA.UI.controls，2026-10-10 UI 精简替换了原来三条帮助）：车间 6 行、战斗 7 行，文字以正式 UI 配置为准。
+  // 车间「?」和战斗各六行。双足封存后不再列出其跳跃、下蹲操作。
   const editor = source('editor.js'), uiJs = source('ui.js');
   assert(/class: 'ed-help'[^\n]*SA\.UI\.controls\(\)/.test(editor), '车间「?」没有打开操作一览');
-  assert(/rows\('controls_g', 6\)/.test(uiJs) && /rows\('controls_b', 7\)/.test(uiJs), '操作一览行数不对');
+  const rows = group => JSON.parse(uiJs.match(new RegExp(`rows\\('controls_${group}', (\\[[^\\]]+\\])\\)`))[1]);
+  assert.deepStrictEqual(rows('g'), [1, 2, 3, 4, 5, 6]);
+  assert.deepStrictEqual(rows('b'), [1, 2, 3, 4, 6, 7]);
   const ui = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/ui.json'), 'utf8')).messages;
-  const helpLines = [...Array.from({ length: 6 }, (_, i) => `controls_g${i + 1}`), ...Array.from({ length: 7 }, (_, i) => `controls_b${i + 1}`)].map(key => {
+  const helpLines = ['g', 'b'].flatMap(group => rows(group).map(i => `controls_${group}${i}`)).map(key => {
     assert(typeof ui[`${key}_k`] === 'string' && typeof ui[`${key}_v`] === 'string', `操作一览缺少 ${key}`);
     return `${ui[`${key}_k`]} ${ui[`${key}_v`]}`;
   }).join('\n');
   assert(/左键/.test(helpLines) && /右键/.test(helpLines) && /按住左键稳住准星/.test(helpLines));
-  return { firstReward: beforeReplay, firstStageFired: true, helpItems: 13 };
+  assert(!/双足|双组|武器组/.test(helpLines));
+  return { firstReward: beforeReplay, firstStageFired: true, helpItems: 12 };
 }
 
 if (require.main === module) console.log(JSON.stringify(run()));

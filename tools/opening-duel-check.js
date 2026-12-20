@@ -37,7 +37,7 @@ function completeLesson(b) {
   b.keys.fire = false;
   until(b, () => b.opening.lesson === 'reload', 2, true);
   until(b, () => b.opening.lesson === 'aim', 20);
-  assert(b.opening.spreadLesson && !b.opening.push);
+  assert(!b.opening.spreadLesson && b.opening.spreadSeen && !b.opening.push);
   b.keys.fire = true;
   until(b, () => b.p.focus >= 1, 8, true);
   b.keys.fire = false;
@@ -70,6 +70,7 @@ lesson.keys.fire = true;
 until(lesson, () => lesson.opening.lesson === 'fire' && lesson.p.focus >= 1, 8, true);
 debug.step(1);
 assert.equal(lesson.p.events.fire, 0, 'PC 序战必须等待主动松手');
+assert(lesson.opening.spreadLesson && lesson.opening.spreadSeen, '首次瞄准就应说明散布');
 assert.equal(lesson.e.x, enemyX);
 assert.equal(SA.Battle.vent(), false, '序战没有紧急泄压操作');
 assert.equal(SA.Battle.retreat(), false, '序战没有撤退操作');
@@ -82,7 +83,7 @@ assert.equal(lesson.opening.lesson, 'reload');
 assert.equal(lesson.e.x, enemyX);
 assert(!lesson.opening.push);
 until(lesson, () => lesson.opening.lesson === 'aim', 20);
-assert(lesson.opening.spreadLesson && !lesson.opening.push);
+assert(!lesson.opening.spreadLesson && lesson.opening.spreadSeen && !lesson.opening.push, '第二次瞄准不重复散布说明');
 const secondWaitX = lesson.e.x;
 debug.step(20);
 assert.equal(lesson.e.x, secondWaitX, '第二炮前女王必须继续等待');
@@ -168,7 +169,7 @@ for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks']) {
   assert(hits.some(h => h.source === 'splash' && h.id === 'helmet' && h.broken));
   assert.equal(b.p.frontCol, -1, '不应留下仍能作战的车体');
   assert(b.opening.fired - b.opening.pinned >= 5);
-  assert(b.t - b.opening.impact >= 11.2 - 1e-6, '退场演出不能在举旗前跳入车间');
+  assert(b.t - b.opening.impact >= 16.4 - 1e-6, '退场演出不能在举旗前跳入车间');
   if (action === 'heavy') assert(b.opening.heavyShots >= 2 && b.p.events.hit > 0);
   assert.equal(JSON.stringify(SA.S.d), before);
 }
@@ -200,26 +201,23 @@ aimPart(sustained, 'cannon_giant');
 sustained.keys.fire = true;
 until(sustained, () => sustained.pcLesson?.stage === 'sustain', 4);
 assert.equal(sustained.e.events.fire, 0);
-until(sustained, () => sustained.pcLesson?.stage === 'cockpit', 5);
-assert(sustained.t >= 0.6 && sustained.e.events.fire === 0, '首发后战报应计时，对手仍等待座舱说明结束');
+debug.step(4.7);
+assert.equal(sustained.pcLesson?.stage, 'sustain', '机枪连射说明应保留约五秒');
+until(sustained, () => sustained.pcLesson?.stage === 'cockpit', 1);
+assert(sustained.t >= 5 && sustained.e.events.fire === 0, '首发后战报应计时，对手仍等待座舱说明结束');
 until(sustained, () => !sustained.pcLesson, 4);
 assert(!sustained.gunLesson && sustained.p.events.fire >= 3);
 
-// 第二场小炮沿原周期蓄稳自动出膛，教学只观察真实输入，不额外插入停火或装填等待。
+// 第二场小炮继续使用正常蓄稳自动发射，不再创建遮罩或冻结对手的专门操作课。
 const cannonVehicle = SA.S.starterVehicle();
 cannonVehicle.body[7][7] = SA.newCell('cannon_s');
 const cannonLesson = SA.Battle.startState({ mode: 'friendly', enemyVehicle: SA.Camp.stage(5, 5).vehicle, terrain: 'flat',
   trial: { vehicle: cannonVehicle, selected: 'cannon_s', seed: 1864 } });
-cannonLesson.gunLesson = true;
-cannonLesson.pcLesson = { kind: 'cannon', stage: 'aim', age: 0 };
+cannonLesson.p.sel = 'cannon_s';
+for (const w of cannonLesson.e.weapons) cannonLesson.e.timers[w.key] = 99;
 cannonLesson.keys.fire = true;
-until(cannonLesson, () => cannonLesson.pcLesson.stage === 'auto', 8, true);
-assert.equal(cannonLesson.p.events.fire, 0);
-until(cannonLesson, () => cannonLesson.pcLesson.stage === 'fired', 8, true);
-assert(cannonLesson.p.events.fire > 0 && cannonLesson.e.events.fire === 0);
-assert(cannonLesson.keys.fire, '持续按住应沿正常武器周期自动射击');
-until(cannonLesson, () => !cannonLesson.pcLesson, 3);
-assert(!cannonLesson.gunLesson && cannonLesson.t >= 1.5, '小炮击发后的教学时间应计入战报');
+until(cannonLesson, () => cannonLesson.p.events.fire > 0, 8, true);
+assert(cannonLesson.keys.fire && !cannonLesson.pcLesson && !cannonLesson.gunLesson);
 
 // 正式战役仍使用正常 AI 和战损。极低耐久但能反击的对手不能一秒举旗。
 const foe = SA.Camp.stage(0, 0);
@@ -246,4 +244,20 @@ for (const id of ['plate', 'cannon_giant']) {
 }
 assert(!formalQueen.e.weapons.some(w => w.cell.id === 'cannon_giant'));
 assert.equal(JSON.stringify(SA.Camp.stage(5, 5).vehicle), queen);
+// 普通正式胜利保留五秒半白旗，演出期间不再累计伤害，也不把这段时间记进战报。
+const victory = SA.Battle.startState({ mode: 'campaign', enemyVehicle: SA.Camp.stage(0, 0).vehicle, terrain: 'flat' });
+SA.V.each(victory.e.v, (cell, r, c, layer) => {
+  if (SA.isCockpit(cell.id) && cell.hp > 0) debug.damage('e', r, c, layer, cell.hp + 10000);
+});
+debug.step(1 / 60);
+assert(victory.victoryFlag && victory.ending >= 5.4 && !victory.done);
+assert(!victory.shots.length && !victory.aim && !victory.p.fireHeld, '胜利演出保留了在途炮弹或开火动作');
+assert(!SA.Battle.retreat() && !SA.Battle.vent(), '留场期间仍能撤退或泄压');
+const score = victory.p.dealt, decisionAt = victory.resultTime;
+debug.step(3);
+assert(!victory.done && SA.Battle.surrenderState().flagProgress === 1);
+assert.equal(victory.p.dealt, score);
+assert.equal(victory.resultTime, decisionAt);
+debug.step(3);
+assert(victory.done);
 console.log('序战实操门槛、挂机等待、装填、五种操作、顶甲直击、退场时长和正式战役隔离通过。');

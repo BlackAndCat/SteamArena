@@ -799,10 +799,11 @@ SA.V = (() => {
     s.drive = SA.Phys.driveKw(s.weight, s.speed);
     s.demand = Math.round((s.equip + s.drive) * 10) / 10;
     s.blocked = blockedList(v);
-    // 最高速度 = 底盘基础速度 × 动力比（锅炉富余时可以超速，最多 125%）
-    s.speedMul = s.demand ? Math.min(s.speedBoost, s.supply / s.demand) : (s.supply ? 1 : 0);
+    // 行驶先扣掉设备耗能。与实战共用行驶动力比，装填仍只取整车的供需比例。
+    s.speedMul = s.supply <= 0 ? 0 : s.drive ? Math.min(s.speedBoost, Math.max(0, s.supply - s.equip) / s.drive) : 1;
+    s.loadSpeedFactor = SA.Phys.loadSpeedFactor(s.loadKg, s.load);
     s.armorSpeedFactor = armorSpeedFactor(v);
-    s.topSpeed = s.speed * s.speedMul * s.armorSpeedFactor;
+    s.topSpeed = s.speed * s.speedMul * s.armorSpeedFactor * s.loadSpeedFactor;
     s.power = s.demand ? Math.min(1, s.supply / s.demand) : 1;
     const util = s.supply ? Math.min(1, s.demand / s.supply) : 0;
     const weapons = [];

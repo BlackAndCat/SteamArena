@@ -26,7 +26,7 @@ function availability(SA, number) {
   const mat = all.slice(0, number - 1).reduce((mt, x) => Math.max(mt, x.st.unlock?.mat || 1), 1);
   const shop = SA.Camp.shopMods(progress);
   for (const id of shop) {
-    if (number < 4 || SA.isCockpit(id) || SA.isUnique(id) || SA.minMt(id) > mat) shop.delete(id);
+    if (number < 5 || SA.isCockpit(id) || SA.isUnique(id) || SA.minMt(id) > mat) shop.delete(id);
   }
   const owned = new Map(), starter = SA.S.starterVehicle();
   SA.V.each(starter, cell => owned.set(cell.id, (owned.get(cell.id) || 0) + 1));
@@ -62,13 +62,19 @@ function reference(SA, number, variant = 0) {
     }
     idea = number === 1 ? '实际初始车' : variant ? '小炮前置' : '小炮后置';
     style = variant ? 'kite' : 'wander';
+  } else if (number === 4) {
+    // 第四场前仍只使用前三胜实物：两块甲片、水罐和铲斗，不向尚未开放的商店补货。
+    add(10, 7, 'track'); add(8, 7, 'boiler_s'); add(9, 8, 'helmet');
+    add(8, 8, 'plate'); add(7, 7, 'plate'); add(7, 8, 'tank_s');
+    add(8, 9, 'cannon_s'); add(10, 9, 'bucket');
+    idea = '水冷铲斗小炮'; style = variant ? 'kite' : 'wander';
   } else if (number <= 6) {
     // 两履带紧凑车：平射炮保持低车高，机炮车以露顶驾驶位换近距离射界。
     add(10, 6, 'track'); add(10, 8, 'track');
     add(8, 6, 'boiler_s'); add(8, 7, choose('tank_tall', 'water'));
     if (variant) {
-      add(8, 8, 'mg'); add(7, 7, 'helmet');
-      idea = '紧凑机炮突进'; style = 'rush';
+      add(8, 8, choose('mg', 'mg_s')); add(7, 7, 'helmet');
+      idea = '紧凑机枪突进'; style = 'rush';
     } else {
       add(8, 8, 'cannon_m'); add(9, 8, 'helmet'); add(9, 9, 'tank_s');
       idea = '低矮中炮拉距'; style = 'kite';
