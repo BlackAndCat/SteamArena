@@ -45,7 +45,7 @@ SA.BattleAudio = (() => {
 
   // 只给开发版主线选音色。保留战役自己的车辆、倍速和结算，不向规则层传入试驾配置。
   // 选关时先取双方实际装备的首发声，直接重试也走同一路径。已解码或正在下载的录音由音频引擎复用。
-  function prepareCampaign(vehicle, enemy, scene) {
+  function prepareCampaign(vehicle, enemy, scene, openingDuel = false) {
     const rural = scene === 'rural';
     const guns = new Set();
     for (const v of [vehicle, enemy]) SA.V.each(v, cell => {
@@ -54,7 +54,9 @@ SA.BattleAudio = (() => {
     });
     const sound = {
       fieldAudio: true, yardAudio: true, standAudio: !rural, steelImpact: true, contactAudio: true,
-      audienceScene: scene === 'qual' ? 'qual' : 'alley', sparseCrowd: rural, risingCrowd: !rural, dieselTracks: true, dieselIdle: true,
+      // 底声、擦弹和碰撞沿用原场地。破件与胜利单独按四个场地取录音，序战保留分镜自己的看台。
+      audienceScene: scene === 'qual' ? 'qual' : 'alley', risingCrowd: !rural, dieselTracks: true, dieselIdle: true,
+      venue: !openingDuel && ['rural', 'alley', 'suburb', 'qual'].includes(scene) ? scene : null,
       heavyAudio: guns.has('trial.blast'),
     };
     prepare(vehicle, sound, [...guns]);
@@ -73,7 +75,7 @@ SA.BattleAudio = (() => {
   }
 
   // 备战页先取已装车武器的录音，给直接跳过开场的第一发留出解码时间。其他音色照常在入场时加载。
-  function prepare(vehicle, { heavyView, heavyAudio = heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, contactAudio, risingCrowd, steamTracks, dieselTracks, dieselIdle } = {}, guns) {
+  function prepare(vehicle, { heavyView, heavyAudio = heavyView, fieldAudio, yardAudio, standAudio, steelImpact, arenaShow, audienceScene, venue, contactAudio, risingCrowd, steamTracks, dieselTracks, dieselIdle } = {}, guns) {
     if (!SA.Audio || !vehicle) return;
     const pack = steelImpact ? 'trial.steel.' : standAudio ? 'trial.stand.' : 'trial.yard.';
     // 跳过片头也能连贯听到第一发和落点。其余档位、破损和装填在后台并行准备。
@@ -89,17 +91,21 @@ SA.BattleAudio = (() => {
     else if (yardAudio) opening.push('trial.yard.space');
     // 直接开进敌车或第一炮就打穿，都能听到接触和拉断。长看台底声仍在后台载入。
     if (steelImpact) opening.push('trial.steel.tear', 'trial.steel.split', 'trial.steel.bump', 'trial.steel.ram');
+    // 第一发就可能破件或直接决胜。只预热当前场地，不把其他三场或乡野动物带入试驾。
+    if (venue) opening.push('trial.venue.' + venue + '.react', 'trial.venue.' + venue + '.win');
+    if (venue === 'rural') opening.push('trial.venue.rural.dog', 'trial.venue.rural.pasture');
     const first = fieldAudio && SA.Audio.load(opening);
     const sounds = new Set();
     // 旧对照不取新录音，第一场不加载重炮的专用声音。
     if (heavyAudio || fieldAudio) for (const name of Object.keys(SA.Audio.BANK)) {
       // 女王两条长录音只由序战分镜预载，普通重炮和旧试听档不需要下载。
-      if (name.startsWith('trial.queen.')) continue;
+      if (name.startsWith('trial.queen.') || name.startsWith('trial.venue.')) continue;
       if (name.startsWith('trial.track.') || name === 'trial.steel.bullet' || name === 'trial.steel.shell') continue;   // 新组已在开场优先取用
       if (contactAudio && (name.startsWith('trial.steel.hit.') || name === 'trial.steel.glance')) continue;
       if (!contactAudio && name.endsWith('.intake')) continue;
       if (!risingCrowd && name.endsWith('.rise')) continue;
       if (name.startsWith('trial.crowd.')) {
+        if (venue === 'rural') continue;
         // 分场的录音只取自己场内的。大看台复用原先的短反应，旧版含近哨的夺胜声留给 v10。
         if (/^trial\.crowd\.(alley|qual)\./.test(name)) {
           if (audienceScene && name.startsWith('trial.crowd.' + audienceScene + '.')) sounds.add(name);
@@ -123,8 +129,10 @@ SA.BattleAudio = (() => {
 
   // 观众只听本场的原始通知。贯穿和殉爆在同一拍结清，画面稍后再逐层播放，
   // 这里先把双方的实扣和破件合起来，免得一发炮弹触发三四轮叫好。随机数只用于听感。
-  function spectators(scene, contactAudio, risingCrowd, sparse) {
+  function spectators(scene, contactAudio, risingCrowd, venue) {
     const street = scene === 'alley', bank = 'trial.crowd.' + scene + '.';
+    const rural = venue === 'rural';
+    let barked = false;
     const between = (a, b) => a + Math.random() * (b - a);
     const queue = [], stopped = [{ n: 0 }, { n: 0 }];
     let clock = 0, rest = 0, rank = 0, jeerAt = 0, whistleAt = 0, ended = false;
@@ -177,15 +185,20 @@ SA.BattleAudio = (() => {
 
     // 一阵反应分成领头和跟声。街边可辨出单独的人，大看台则分区起伏，中心保留给炮声。
     function respond(kind, power, win, score = 0) {
-      // 乡野只有几位旁观者：一次单独叫好或几下掌声，留长空档，不接齐喊、口哨与跟声。
-      // 复用后巷的近人声录音，所有武器、钢板与发动机声音仍走原来的真实事件。
-      if (sparse) {
-        if (!win && (clock < rest || kind === 'boo' || kind === 'miss' || power < 0.24)) return;
-        rest = clock + between(6, 10);
+      // 成片自带接声和掌声。同一击只排一条，胜利优先于尚未响起的破件反应。
+      // 乡野只有四个看客，留较长空档，轻擦、起哄和落空都不触发整群笑声。
+      if (venue && (win || rural || broken || damage >= 90)) {
+        // 破件能接过擦弹或嘘声的空档，已起势的喝彩仍等这一轮结束，避免连射反复重播。
+        if (!win && clock < rest && rank >= 3) return;
+        if (!win && rural && !broken && (kind === 'boo' || kind === 'miss' || power < 0.24)) return;
+        rest = clock + (rural ? between(6, 10) : between(3, 4));
+        rank = 3.5;
+        rally = null;
         queue.length = 0;
-        queue.push({ name: bank + (win ? 'clap' : kind === 'cheer' ? 'call' : 'gasp'), at: clock + between(0.25, 0.65),
-          vol: win ? 0.45 : 0.35, x: Math.random() < 0.5 ? 0.24 : 0.77, priority: 1, lead: true });
-        if (win) queue.push({ name: bank + 'call', at: clock + 1.1, vol: 0.4, x: 0.72, priority: 1 });
+        queue.push({ name: 'trial.venue.' + venue + (win ? '.win' : '.react'),
+          at: clock + (win ? 0.13 : rural ? 0.247 : 0.157), priority: win ? 3 : 2 });
+        // 从动物分轨的相对时刻触发，不按开局秒数播放。短吠一场只响一次。
+        if (rural && !win && !barked) queue.push({ name: 'trial.venue.rural.dog', at: clock + 1.34, priority: 1 });
         return;
       }
       const priority = win ? 4 : (kind === 'cheer' ? 3 : kind === 'miss' ? 2 : 1) + (shock ? 0.25 : 0);
@@ -288,6 +301,9 @@ SA.BattleAudio = (() => {
           // 正式胜利停留期间先听见近处叫好，再让掌声自然落下。
           if (!b.watching) { shock = 0; rally = null; }
           respond('cheer', power, true, surprise);
+          // 只有玩家胜利的长留场容得下猫叫与远处牛声。短结算和序战不排入这段尾声。
+          if (rural && !b.p.dead && b.ending >= 5.4)
+            queue.push({ name: 'trial.venue.rural.pasture', at: clock + 2.848, priority: 1 });
         } else queue.length = 0;
       } else if (!ended) {
         if (shock) respond(shock >= 0.55 || broken || damage >= 58 ? 'cheer' : 'gasp', force, false, surprise);
@@ -305,6 +321,12 @@ SA.BattleAudio = (() => {
         const cue = queue[i];
         if (clock < cue.at) continue;
         queue.splice(i, 1);
+        if (cue.name.startsWith('trial.venue.')) {
+          // 左右站位、距离和动物收尾已在分轨内，不再次随机平移或低通。
+          if (cue.name === 'trial.venue.rural.dog') barked = true;
+          SA.Audio.play(cue.name, { priority: cue.priority, endIn: cue.name.endsWith('.win') ? b.ending : 0 });
+          continue;
+        }
         if (cue.name === bank + 'call') callUntil = clock + 1.9;
         SA.Audio.play(cue.name, { vol: cue.vol, x: cue.x, priority: cue.priority, endIn: ended ? b.ending : 0,
           lp: street ? between(4800, 8200) : between(3300, 5100) });
@@ -321,7 +343,7 @@ SA.BattleAudio = (() => {
   function make(o) {
     const B = o.getB, st = { sndT: {}, dist: { p: 0, e: 0 }, last: 0, on: false, dog: 0, reload: null, hot: false };
     const b = B(), campaign = !SA.RELEASE && (b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
-    const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene) } : b?.trial || {};
+    const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene, b.opts.openingDuel) } : b?.trial || {};
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
     const mix = (!SA.RELEASE && b?.opts?.openingDuel && b.opts.queenMix) || 'A';
     // 正常序战和定版回放使用贴耳版。保留旧试听台显式指定的各档，不影响其他重炮。
@@ -343,7 +365,7 @@ SA.BattleAudio = (() => {
     const diesel = sound.dieselTracks, idle = sound.dieselIdle;
     const pistonState = () => ({ vent: 0, stroke: 0, warm: 0, burst: 0 });
     const pistons = (diesel || sound.steamTracks) && { p: pistonState(), e: pistonState() };
-    const scene = sound.audienceScene, crowd = scene && spectators(scene, contactAudio, sound.risingCrowd, sound.sparseCrowd);
+    const scene = sound.audienceScene, crowd = scene && spectators(scene, contactAudio, sound.risingCrowd, sound.venue);
     const bed = scene === 'alley' ? 'trial.crowd.alley.bed' : 'trial.stand.crowd';
     const steel = sound.steelImpact, show = !crowd && sound.arenaShow;
     const contact = steel ? 'trial.steel.' : stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';

@@ -246,3 +246,30 @@
 |---|---|
 | `trial-queen-blast-0.wav`（8.90 秒） | Beta 6 A 耳机版。取 rubberduck 的 [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) 中 `cannon_02/03/05`、`shot_02`、`bang_05/06`，结合第五批 `trial-blast-0/1` 和第十二批 `trial-steel-bullet-2` 的短起音，分带、错时并生成短反射，接回 Beta 4 炮尾。持续耳压、高频、震荡和风压由项目用噪声、滤波、包络和场地响应制作。保留总线压缩前的半幅混音。 |
 | `trial-queen-wreck-0.wav`（4.99 秒） | Beta 5 击毁混音。复用本表的 `trial-steel-*`、`trial-field-*`、`trial-yard-*`、`trial-burst-*`、`trial-track-link-*` 和 `steam-hiss-*` 等，分层制作撞甲、撕裂、锅炉爆炸与泄压。落石取自 themightyglider 的 [Moving Boulder](https://opengameart.org/content/moving-boulder)（`boulder_drop_0`、`move_boulder_0`）和 [Breaking Rock](https://opengameart.org/content/breaking-rock)（`rock_break_0`），按大块到小块错开落地与回弹。 |
+
+### 第十八批 · 四场地欢呼与乡野动物
+
+十条成品均为 48 kHz 双声道 16 位 PCM。下列新增实录均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。其余实录的作者、来源和授权见第八、十、十一批。
+
+| 作者及来源 | 用途 |
+|---|---|
+| Luckybastard · [ooh aah.wav（252046）](https://freesound.org/people/Luckybastard/sounds/252046/) | 乡野的惊叹与应声、街边插话 |
+| Rocotilos · [Woo Hoo（341488）](https://freesound.org/people/Rocotilos/sounds/341488/) | 乡野第三位看客的短欢呼 |
+| geoken1222 · [Gibberish voice（554809）](https://freesound.org/people/geoken1222/sounds/554809/) | 乡野及街边的短叽喳声 |
+| IENBA · [Girl Giggle（652991）](https://freesound.org/people/IENBA/sounds/652991/) | 乡野与街边的轻笑 |
+| Sadiquecat · [Joyful - Wouhouh（801291）](https://freesound.org/people/Sadiquecat/sounds/801291/) | 乡野看客的欢呼 |
+| craigsmith · [小群拍手与欢呼（480738）](https://freesound.org/people/craigsmith/sounds/480738/) | 后巷、纺织厂及大赛场的掌声层，取无对白片段 |
+| JovianSounds · [Single Dog Bark (King Charles Spaniel)（502655）](https://freesound.org/people/JovianSounds/sounds/502655/) | 乡野篱笆边的一声短吠 |
+| Sadiquecat · [Adult female cat - Perran Meow 2（814891）](https://freesound.org/people/Sadiquecat/sounds/814891/) | 乡野左侧的猫叫 |
+| spurioustransients · [Cow moo #8（513565）](https://freesound.org/people/spurioustransients/sounds/513565/) | 乡野远处田地的牛叫 |
+
+| 成品 | 来源与加工 |
+|---|---|
+| `trial-venue-rural-react-0.wav`、`trial-venue-rural-win-0.wav` | 采用乡野第六版。反应声取 `252046`；胜利声取 `252046`、`801291`、`341488`、`554809`、`652991`。按四位看客的方位剪辑、变调、调整短句时长和接声，加入场外短反射。保留第五版反应声的前 0.522 秒、胜利声的前 0.741 秒，后续改为短欢呼、轻笑和应声。第五版的 `611480` 连笑与 `818916` 短笑未进入这两条成品。 |
+| `trial-venue-rural-dog-0.wav` | 从乡野第五版的独立动物轨裁出 `502655` 的短吠及其反射，保留原音高，滤去低频噪声并淡入淡出。 |
+| `trial-venue-rural-pasture-0.wav` | 从同一独立动物轨裁出 `814891` 的猫叫与 `513565` 的牛叫及其反射，保留两者先后间隔与远近关系，保留原音高。 |
+| `trial-venue-alley-react-0.wav`、`trial-venue-alley-win-0.wav` | 反应声采用第五版街边插话，先以第十一批 `346685`、`324892` 制作短反应与散拍，再接 `554809`、`252046`、`652991` 的小群体应答。胜利声采用已选的两侧接声方向，取 `346685`、`324892`、`480738` 和第十一批 `677411`，剪辑、轻微变速、左右错开并加短墙面反射。 |
+| `trial-venue-suburb-react-0.wav`、`trial-venue-suburb-win-0.wav` | 兰开夏纺织厂独立配音。反应声取第十一批 `480774`、`346685` 及 `480738`；胜利声取第十一批 `39972`、`346685`、`677411`、第十批 `528799` 及 `480738`。低声部齐喝、工友接声与掌声分层，加入厂房短反射。 |
+| `trial-venue-qual-react-0.wav`、`trial-venue-qual-win-0.wav` | 反应声取第八批 `829453`、第十一批 `324892` 和第十批 `829452`。胜利声采用已选 C 版，取第十一批 `346685`、`274510`、`324892`、第八批 `829453`、第十批 `528799` 及 `480738`，把前排独立呼喊与全场人浪错时分层，控制峰值并淡出。 |
+
+各场地的人声成品仅包含观众声及对应反射。乡野猫、狗、牛使用独立成品，由场地调度；大赛场不混入小群体卡通人声分支。没有加入参考库波形、试听片内的炮声或配乐。

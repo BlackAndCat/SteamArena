@@ -97,6 +97,18 @@ SA.Audio = (() => {
     'trial.stand.space': { n: 1, vol: 0 },
     'trial.stand.crowd': { n: 1, vol: 0.15, bus: 'sfx' },
     'trial.stand.cheer': { n: 2, vol: 0.41, pitch: 0.02, limit: 1, bus: 'sfx' },
+    // 这组战役分轨已经混好近远、左右和场地反射，沿用试听增益，不再乘旧看台多声部的衰减。
+    'trial.venue.rural.react': { n: 1, vol: 1.31, limit: 1, bus: 'sfx' },
+    'trial.venue.rural.win': { n: 1, vol: 1.45, limit: 1, bus: 'sfx' },
+    'trial.venue.alley.react': { n: 1, vol: 1.25, limit: 1, bus: 'sfx' },
+    'trial.venue.alley.win': { n: 1, vol: 1.61, limit: 1, bus: 'sfx' },
+    'trial.venue.suburb.react': { n: 1, vol: 1.33, limit: 1, bus: 'sfx' },
+    'trial.venue.suburb.win': { n: 1, vol: 1.69, limit: 1, bus: 'sfx' },
+    'trial.venue.qual.react': { n: 1, vol: 1.23, limit: 1, bus: 'sfx' },
+    'trial.venue.qual.win': { n: 1, vol: 1.8, limit: 1, bus: 'sfx' },
+    // 动物在试听时叠在最终输出上。回到音效总线后补偿默认音量，仍跟随玩家的设置。
+    'trial.venue.rural.dog': { n: 1, vol: 2.4, limit: 1, bus: 'sfx' },
+    'trial.venue.rural.pasture': { n: 1, vol: 2.2, limit: 1, bus: 'sfx' },
     // 新版试驾按战斗事件选择看台反应。远处礼炮走独立位置，不改变武器的近声与场地尾响。
     'trial.crowd.gasp': { n: 2, vol: 0.51, pitch: 0.035, limit: 1, bus: 'sfx' },
     'trial.crowd.miss': { n: 2, vol: 0.7, pitch: 0.022, limit: 1, bus: 'sfx' },
@@ -774,6 +786,13 @@ SA.Audio = (() => {
     if (lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5; node.connect(f); node = f; }
     node.connect(g); node = g;
     if (o.space && !sample) reflect(g, o.space, o.stand);
+    // 连破后立即分胜负时，上一声反应让位给完整胜利人声。只淡出已响的观众，不动炮尾和现场底声。
+    if (name.startsWith('trial.venue.') && name.endsWith('.win')) {
+      for (const old of voices.values()) {
+        if (old.name.endsWith('.react') || (old.name.startsWith('trial.crowd.') && old.name !== 'trial.crowd.salute'))
+          old.g.gain.setTargetAtTime(0, now, 0.07);
+      }
+    }
     // 新一片人群起声时，让已响的长欢呼稍退到后面。保留尾巴，不动炮声、礼炮和现场底声。
     if (name === 'trial.crowd.alley.rise' || name === 'trial.crowd.qual.rise') {
       for (const old of voices.values()) {

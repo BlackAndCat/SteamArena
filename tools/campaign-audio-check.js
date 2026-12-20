@@ -130,8 +130,13 @@ function start(scene, mode = 'campaign', release = false) {
 function state(b) {
   return JSON.stringify([b.t, b.speed, b.p.v, b.e.v, b.p.events, b.e.events, b.p.heat, b.p.water]);
 }
-for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass Alley'], ['qual', 'Iron Clash']]) {
+// 每场只加载自己的成片。旧锻造场仍走原先的多层反应，纺织厂与后巷只共用环境底声。
+const reactions = () => heard.filter(name => /^trial\.(crowd|venue)\./.test(name));
+for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass Alley'], ['suburb', 'Loom & Steam'], ['qual', 'Iron Clash']]) {
   const { b, audio } = start(scene), before = state(b), song = music.at(-1);
+  const bank = 'trial.venue.' + scene + '.';
+  assert.deepEqual([...loaded].filter(n => n.startsWith('trial.venue.')).sort(),
+    scene === 'forge' ? [] : [bank + 'react', bank + 'win']);
   assert.equal(b.trial, null); assert.equal(b.speed, 1);
   assert.equal(song?.name, track, '主线按场地选择已入库曲目');
   assert(!loaded.has('trial.queen.blast') && !loaded.has('trial.queen.wreck'), '普通重炮不应预载女王序战分轨');
@@ -147,7 +152,8 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   assert.equal(typeof audio.observe, 'function');
   audio.observe('hit', { p: false, id: 'mg_s', damage: 120, broken: true });
   for (let i = 0; i < 90; i++) audio.tick(1 / 60);
-  assert(heard.some(name => name.startsWith('trial.crowd.')), '有效破坏触发现场反应');
+  if (scene === 'forge') assert(reactions().length, '有效破坏触发现场反应');
+  else assert.deepEqual(reactions(), [bank + 'react'], '一次破坏不能叠上旧版叫好');
   assert.equal(loops.get('bt-crowd'), scene === 'qual' ? 'trial.stand.crowd' : 'trial.crowd.alley.bed');
   Object.assign(b.p, { dir: 1, spooling: true, driveAvailableKw: 60 });
   heard.length = 0; audio.tick(1 / 60);
@@ -158,27 +164,64 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   heard.length = 0; b.e.dead = true; b.ending = SA.K.BATTLE.ENDING_TIME;
   for (let i = 0; i < 30; i++) audio.tick(1 / 60);
   assert.equal(song.ending, b.ending);
-  assert(heard.some(name => name.startsWith('trial.crowd.')), '判胜后短收尾仍有喝彩');
+  if (scene === 'forge') assert(reactions().length, '判胜后短收尾仍有喝彩');
+  else assert.deepEqual(reactions(), [bank + 'win']);
   audio.dispose(); assert(song.disposed && !song.playing && !loops.size);
   assert.equal(b.trial, null); assert.equal(b.speed, 1);
   for (const name of loaded) for (let i = 0; i < SA.Audio.BANK[name].n; i++)
     assert(fs.existsSync(path.join(__dirname, '..', 'audio', SA.Audio.file(name, i))), name);
 }
-// 小型乡野场只留单声回应；主炮和车体碰撞仍与普通战役一样按事件发声。
+// 擦弹的惊呼还在排队时，破件应接管这一轮反应。连破只响一次，不得反复打断领喊。
+{
+  const { audio } = start('alley');
+  audio.observe('nearMiss', { clearance: 0 });
+  audio.tick(0.01);
+  for (let i = 0; i < 2; i++) {
+    audio.observe('hit', { damage: 42, broken: true, id: 'armor' });
+    for (let n = 0; n < 30; n++) audio.tick(1 / 60);
+  }
+  assert.deepEqual(reactions(), ['trial.venue.alley.react']);
+  audio.dispose();
+}
+// 乡野只有四人和独立动物轨。连续破件不能反复引发狗叫，判胜后再接猫叫、牛声。
 {
   const { b, audio } = start('rural'), before = state(b);
+  const bank = 'trial.venue.rural.';
+  assert.deepEqual([...loaded].filter(n => /^trial\.(crowd|venue)\./.test(n)).sort(),
+    ['dog', 'pasture', 'react', 'win'].map(k => bank + k));
+  for (const name of loaded) assert(fs.existsSync(path.join(__dirname, '..', 'audio', SA.Audio.file(name, 0))), name);
   audio.event('fire', { p: true, id: 'cannon_heavy', shell: true, x: b.p.pivX });
   assert(heard.includes('trial.blast'));
-  audio.observe('hit', { p: false, id: 'mg_s', damage: 150, broken: true });
-  for (let i = 0; i < 100; i++) audio.tick(1 / 60);
+  const hit = () => audio.observe('hit', { p: false, id: 'mg_s', damage: 150, broken: true });
+  const frames = n => { for (let i = 0; i < n; i++) audio.tick(1 / 60); };
+  hit(); hit(); frames(14);
+  assert.deepEqual(reactions(), []);
+  frames(2); hit(); frames(55);
+  assert.deepEqual(reactions(), [bank + 'react']);
+  frames(30);
+  assert.deepEqual(reactions(), [bank + 'react', bank + 'dog']);
   assert(!loops.has('bt-crowd'));
-  assert(heard.some(n => /^trial\.crowd\.alley\.(call|gasp|clap)$/.test(n)));
-  assert(!heard.some(n => /roar|chant|whistle|rise/.test(n)));
   assert.equal(state(b), before);
-  // 乡野定局时应有可辨认的掌声和跟声，不让场内反应的冷却时间吞掉胜利反馈。
+  frames(600); hit(); frames(100);
+  assert.deepEqual(reactions(), [bank + 'react', bank + 'dog', bank + 'react']);
   heard.length = 0; b.e.dead = true; b.ending = 5.5;
+  frames(120);
+  assert.deepEqual(reactions(), [bank + 'win']);
+  frames(180);
+  assert.deepEqual(reactions(), [bank + 'win', bank + 'pasture']);
+  audio.dispose();
+}
+// 如果紧接着定局或离场，取消尚未出声的破件反应与动物。平局不唱胜利声。
+for (const draw of [true, false]) {
+  const { b, audio } = start('rural');
+  audio.observe('hit', { damage: 180, broken: true, id: 'armor' });
+  audio.tick(0.04);
+  b.draw = draw; b.e.dead = true; b.ending = 5.5;
+  for (let i = 0; i < 100; i++) audio.tick(1 / 60);
+  assert.deepEqual(reactions(), draw ? [] : ['trial.venue.rural.win']);
+  audio.stop(); heard.length = 0;
   for (let i = 0; i < 120; i++) audio.tick(1 / 60);
-  assert.deepStrictEqual(heard.filter(n => n.startsWith('trial.crowd.')), ['trial.crowd.alley.clap', 'trial.crowd.alley.call']);
+  assert.deepEqual(reactions(), [], '暂停清场后不能补播动物或欢呼');
   audio.dispose();
 }
 
@@ -187,7 +230,9 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   SA.Battle.start = SA.Battle.startState;
   SA.CampUI.openingDuel();
   const b = SA.Battle.debug.B;
+  loaded.clear();
   const audio = SA.BattleAudio.make({ getB: () => b, scene: b.opts.scene });
+  assert(![...loaded].some(name => name.startsWith('trial.venue.')), '序战只加载分镜使用的看台');
   const play = SA.Audio.play;
   let report;
   SA.Audio.play = (name, options) => {

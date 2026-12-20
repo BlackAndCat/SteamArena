@@ -139,3 +139,4 @@ SA.BUILD_VIS += '+armory-v2'; // 第二轮按历史机械重绘，保留雷鼓�
 SA.BUILD_VIS += '+animal-balls-v1'; // 车间猫窝、场地动物和围观席上的小客人，共用煤球的像素绘制。
 SA.BUILD_VIS += '+aether-grade'; // 以太合金进阶共用原有精灵。
 SA.BUILD_VIS += '+armory-v3'; // 车载简化稿、滑轨后坐和五款水炮。
+SA.BUILD_VIS += '+venue-cheers-v1'; // 战役四场地的破件反应、胜利欢呼和乡野猫狗牛。
