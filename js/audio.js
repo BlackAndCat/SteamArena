@@ -1,5 +1,5 @@
 // 音效引擎（docs/feel-audio-plan.md §3）。候选配乐只由开发试听页接入。
-// 声音文件在 audio/（22.05 或 32 kHz 16 位 WAV，看台和场地响应为双声道），来源和授权见 audio/LICENSES.md。
+// 声音文件在 audio/（22.05、32 或 48 kHz 16 位 WAV，女王巨炮、看台和场地响应为双声道），来源和授权见 audio/LICENSES.md。
 // 机械动作和撞击由 tools/arena-foley.py、tools/heavy-foley.py 离线剪辑和混合。
 // 用法：SA.Audio.play('crush.wood', { x: 0～1 屏幕横向位置, vol, pitch })；第一次点击 / 按键之后才会出声（浏览器规定）。
 // 音量设置存在单独的 localStorage 键 sa-audio，不碰存档。
@@ -47,6 +47,9 @@ SA.Audio = (() => {
     'impact.fall': { n: 2, vol: 0.48, pitch: 0.09, limit: 3 },
     // 战役双方都可能装重炮。保留两个声部，避免远车未散的炮声吞掉玩家下一发。
     'trial.blast': { n: 2, vol: 1.16, pitch: 0.025, limit: 2, bus: 'sfx' },
+    // 序幕定版分轨送入原总线，出膛以半幅存储，补回 2 倍后沿用试听的 5 倍输入。撞毁独立对齐命中帧。
+    'trial.queen.blast': { n: 1, vol: 2 * 5, limit: 2, bus: 'cinema' },
+    'trial.queen.wreck': { n: 1, vol: 0.49 * 5, limit: 2, bus: 'cinema' },
     'trial.burst': { n: 2, vol: 0.91, pitch: 0.045, limit: 1, bus: 'sfx' },
     'trial.split': { n: 2, vol: 0.63, pitch: 0.05, limit: 2, bus: 'sfx' },
     'trial.slew': { n: 1, vol: 0.19, pitch: 0, limit: 1 },
@@ -352,7 +355,7 @@ SA.Audio = (() => {
   // 广播通过音高与元音共振峰组合成无语义发音，不使用真人语音或其他游戏的音轨。
   function cinematic(mix = 'A') {
     const c = ensure(), groups = new Map();
-    // 开发试听台复用同一条序战声音链。正式序战只用 A，上一版仅用来判断刺耳感和落点响度。
+    // 序幕定版与试听台共用环境总线。早期混音仍可用于比较或解码未完成时的回退。
     const previous = mix === 'previous', echo = mix === 'B', long = mix === 'C';
     // 两个对照档保留各自的旧炮口；其余版本只在出膛后约四分之一秒内改变近声。
     const sharpBlast = !previous && mix !== 'soft';
@@ -513,17 +516,20 @@ SA.Audio = (() => {
       if (!echo) tone('ring', Math.max(0, 0.19 - age), duration - Math.max(0.19, age),
         center * (1 - 0.09 * age / duration), center * 0.91, (long ? 0.0054 : 0.0036) * (1 - age / duration), 'sine', 2600);
     }
-    function ring(resume = false) {
+    function ring(resume = false, recorded = false) {
       stopGroup('ring');
       if (!c || c.state !== 'running' || set.mute) return;
       const now = c.currentTime, age = resume ? heardFor : 0, hz = hearingFilter.frequency;
       blastAt = now - age;
       // 放过炮口的脆响，再把外界压成隔着耳膜的闷声。弹丸下落时先听清人群中频，命中才放回全频。
       hz.cancelScheduledValues(now);
-      const curve = previous ? [[0.31, 460], [2.6, 690], [5.1, 1280], [6.55, 3000]] :
+      // 贴耳版的耳压、震荡和风压已经混入炮口。仅让看台和机械随 23% 高频耳鸣逐渐模糊再恢复。
+      const fieldHz = strength => c.sampleRate / 2 * (360 / c.sampleRate) ** (Math.log1p(10 * strength) / Math.log(11));
+      const curve = recorded ? [[1.38, fieldHz(0.23)], [4.1, fieldHz(0.23 * 0.78)], [6.5, fieldHz(0.23 * 0.32)], [8.9, fieldHz(0)]] :
+        previous ? [[0.31, 460], [2.6, 690], [5.1, 1280], [6.55, 3000]] :
         [[0.27, echo ? 520 : 310], [2.6, echo ? 770 : 480], [5.1, long ? 640 : 890], [6.55, long ? 980 : 1350]];
       // 暂停可能落在任意两点之间。按指数斜坡求出当时频率，从这里接回剩余曲线。
-      const openUntil = sharpBlast ? 0.205 : 0.105;
+      const openUntil = recorded ? 0.9 : sharpBlast ? 0.205 : 0.105;
       let from = openUntil, frequency = c.sampleRate / 2;
       for (const [at, cutoff] of curve) {
         if (at > age) {
@@ -535,6 +541,7 @@ SA.Audio = (() => {
       hz.setValueAtTime(frequency, now);
       if (age < openUntil) hz.setValueAtTime(frequency, blastAt + openUntil);
       for (const [at, cutoff] of curve) if (at > age) hz.exponentialRampToValueAtTime(cutoff, blastAt + at);
+      if (recorded) return;
       // 原重炮负责低频，另取炮声里短促的爆裂部分。只在击发时触发，暂停恢复不补第二次。
       const crack = sharpBlast && !resume && buffers.get('cannon.fire#2');
       if (crack) {
@@ -789,7 +796,7 @@ SA.Audio = (() => {
     voices.set(src, { g, priority, name, started: now });
     src.onended = () => { voices.delete(src); live.set(name, Math.max(0, (live.get(name) || 1) - 1)); };
     // 分镜的闭锁和看台跟声可提前排在音频时钟上。暂停会和普通一次声一起取消它们。
-    src.start(now + Math.max(0, o.delay || 0), sample ? o.offset || 0 : 0);
+    src.start(now + Math.max(0, o.delay || 0), o.offset || 0);
     if (o.stopIn > 0) src.stop(now + o.stopIn + 0.01);
     recent.set(name, { t: now, x: o.x, g, max: Math.min(1.6, vol * 1.8) });
     return src;

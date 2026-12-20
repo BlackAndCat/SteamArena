@@ -68,11 +68,11 @@
     <div class="state"><span class="lamp" aria-hidden="true"></span><output id="phase" aria-live="polite">正在准备场景</output></div>
   </div>
   <div class="console">
-    <nav class="mixes" aria-label="耳鸣试听版本">
-      <button class="mix" data-mix="A" aria-pressed="true" disabled><span class="code">A</span><span><strong>低沉余震</strong><small>低频与柔和耳鸣</small></span></button>
+    <nav class="mixes" aria-label="巨炮试听版本">
+      <button class="mix" data-mix="queen" aria-pressed="true" disabled><span class="code">A</span><span><strong>贴耳脆响</strong><small>序战定版 · 八秒耳鸣</small></span></button>
       <button class="mix" data-mix="B" aria-pressed="false" disabled><span class="code">B</span><span><strong>闷响回声</strong><small>模糊声场与反射</small></span></button>
       <button class="mix" data-mix="C" aria-pressed="false" disabled><span class="code">C</span><span><strong>绵长耳鸣</strong><small>缓缓恢复听觉</small></span></button>
-      <button class="mix" data-mix="soft" aria-pressed="false" disabled><span class="code">4</span><span><strong>旧炮口</strong><small>A 的原出膛声</small></span></button>
+      <button class="mix" data-mix="soft" aria-pressed="false" disabled><span class="code">4</span><span><strong>旧炮口</strong><small>早期低沉余震</small></span></button>
       <button class="mix" data-mix="previous" aria-pressed="false" disabled><span class="code">↶</span><span><strong>早期尖声</strong><small>更早耳鸣对照</small></span></button>
       <button class="mix" data-mix="reference" aria-pressed="false" disabled><span class="code">◎</span><span><strong>本地参考</strong><small>同步比较原声</small></span></button>
     </nav>
@@ -85,14 +85,14 @@
   </div>
 </header>
 <main><iframe id="trial" src="../?feel=queen" title="巨炮同场试听画面" allow="autoplay" tabindex="-1"></iframe></main>
-<footer><output id="message" aria-live="polite">准备完成后，选择版本开始试听</output><span class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切换耳鸣　<kbd>4</kbd> 旧炮口　<kbd>空格</kbd> 重播</span></footer>
+<footer><output id="message" aria-live="polite">准备完成后，选择版本开始试听</output><span class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切换混音　<kbd>4</kbd> 旧炮口　<kbd>空格</kbd> 重播</span></footer>
 <script>
   // 开发试听工具仅持有本次选取的 File，不创建缓存或修改游戏存档。
   const frame = document.querySelector('#trial'), buttons = [...document.querySelectorAll('[data-mix]')];
   const phase = document.querySelector('#phase'), message = document.querySelector('#message');
   const reference = document.querySelector('#reference'), fileInput = document.querySelector('#file');
   const offsetInput = document.querySelector('#offset'), replay = document.querySelector('#replay'), stop = document.querySelector('#stop');
-  let selected = 'A', referenceFile = null, api = null, generation = 0, pending = Promise.resolve();
+  let selected = 'queen', referenceFile = null, api = null, generation = 0, pending = Promise.resolve();
   const phaseNames = { ready:'即将击发', blast:'巨炮击发 · 听觉余震', impact:'炮弹命中 · 余声恢复', end:'试听结束' };
 
   function state(name, text) { document.body.dataset.phase = name; phase.textContent = text; }
@@ -154,8 +154,8 @@
   document.addEventListener('keydown', event => {
     if (!api || event.repeat || event.ctrlKey || event.metaKey || event.altKey || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
     if (event.code === 'Space') { event.preventDefault(); start(); }
-    // 1 和 4 复用 A 的耳鸣，只比较巨炮出膛瞬间；更早的尖声版仍可单独点选。
-    else if (/^[1234]$/.test(event.key)) { event.preventDefault(); choose(['A','B','C','soft'][Number(event.key) - 1]); }
+    // 第一档直接使用序战定版，第四档保留早期炮口与当时的听觉处理。
+    else if (/^[1234]$/.test(event.key)) { event.preventDefault(); choose(['queen','B','C','soft'][Number(event.key) - 1]); }
   });
   // 画面和音频 API 可稍晚于 iframe 的 load 就绪，准备期间不自动播放。
   let waitForAPI;
@@ -172,7 +172,7 @@
       buttons.forEach(button => button.disabled = false);
       replay.disabled = false;
       state('ready', '就绪 · 等待试听');
-      message.textContent = '按 1 和 4 对比新旧炮口，A、B、C 可切换耳鸣';
+      message.textContent = '按 1 听序战定版，按 4 听旧炮口，B、C 保留早期耳鸣对照';
     }, 100);
   });
   window.addEventListener('pagehide', () => { clearInterval(waitForAPI); generation++; api?.stop(); });

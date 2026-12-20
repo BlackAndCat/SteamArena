@@ -3760,6 +3760,12 @@ SA.BattleView.create = function createBattleView(api) {
         }
         if (!(offset >= 0 && offset < decoded.duration)) throw new Error('开炮起点超出录音时长');
       }
+      // 开发回放直接跳到闭锁，留出解码时间，避免把回退音误当成定版。
+      if (mix === 'queen') {
+        const tracks = ['trial.queen.blast', 'trial.queen.wreck'];
+        await SA.Audio.load(tracks);
+        if (!tracks.every(SA.Audio.ready)) throw new Error('定版炮声或车毁音轨未能加载，请重试');
+      }
       const opts = await prepared;
       if (ticket !== generation) return;
       start({ ...opts, queenMix: mix, previewCue(phase) {
@@ -3926,7 +3932,8 @@ SA.BattleView.create = function createBattleView(api) {
             feel.pause -= held;
             // 每帧仍处理输入、绘制仪表。只缩放试驾的战斗时间，音频保持原音高，开场和白旗沿用实时时钟。
             if (dt > held) step((dt - held) * (B.trial?.pace ?? 1) * shellPace());
-            if (preview && B.opening.impact && B.t - B.opening.impact >= 2.4) {
+            // 定版试听留到最后一粒碎石落地。正式序战的退场时刻由战斗本身决定。
+            if (preview && B.opening.impact && B.t - B.opening.impact >= (opts.queenMix === 'queen' ? 5.1 : 2.4)) {
               preview.stop(); opts.previewCue('end');
             }
             if (B.done && B.trial?.arenaShow) return;

@@ -311,12 +311,18 @@ SA.BattleAudio = (() => {
     return { observe, ram, step, clear: () => { queue.length = 0; rally = contact = null; closeShot = callUntil = 0; } };
   }
 
+  // 只替换女王终结一击已经录好的撞击与碎裂，保留看台、机械和配乐。
+  const QUEEN_REPLACED = new Set(['trial.steel.shell', 'trial.steel.tear', 'hit.thud', 'boom.big',
+    'trial.burst', 'impact.fall', 'trial.field.debris', 'trial.steel.split', 'trial.crush']);
+
   function make(o) {
     const B = o.getB, st = { sndT: {}, dist: { p: 0, e: 0 }, last: 0, on: false, dog: 0, reload: null, hot: false };
     const b = B(), campaign = !SA.RELEASE && (b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
     const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene) } : b?.trial || {};
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
     const mix = (!SA.RELEASE && b?.opts?.openingDuel && b.opts.queenMix) || 'A';
+    // 正常序战和定版回放使用贴耳版。保留旧试听台显式指定的各档，不影响其他重炮。
+    const queenMix = b?.opts?.openingDuel && (!b.opts.queenMix || mix === 'queen');
     const previous = mix === 'previous', echo = mix === 'B';
     const muffled = previous ? 0.36 : echo ? 0.34 : mix === 'C' ? 0.21 : 0.27;
     const cinema = b?.opts?.openingDuel ? SA.Audio?.cinematic?.(mix) : null;
@@ -324,6 +330,7 @@ SA.BattleAudio = (() => {
       'trial.crowd.qual.rise', 'trial.crowd.qual.cheer', 'trial.crowd.qual.wave',
       'mechanism.feed', 'mechanism.lock', 'chain', 'boom.big', 'cannon.fire',
       'trial.open', 'trial.feed', 'trial.seat', 'trial.lock', 'trial.haul', 'trial.press', 'steam.hiss', 'trial.burst', 'impact.fall'];
+    if (queenMix) cinemaSounds.push('trial.queen.blast', 'trial.queen.wreck');
     const cinemaReady = b?.opts?.openingDuel && SA.Audio?.load(cinemaSounds);
     music?.resume();
     const field = sound.fieldAudio, yard = sound.yardAudio, stand = sound.standAudio;
@@ -347,6 +354,8 @@ SA.BattleAudio = (() => {
     function snd(name, x, vol = 1, gap = 0, pitch, lp, v, tailOf) {
       if (muted()) return;
       if (gap) { const now = performance.now() / 1000; if (now - (st.sndT[name] ?? -Infinity) < gap) return; st.sndT[name] = now; }
+      // 终结炮击毁分轨已含钢板、锅炉、泄压和落石。同一帧各模块再报破坏时不叠放旧声。
+      if (st.queen && QUEEN_REPLACED.has(name)) return;
       const ambient = BACKGROUND.has(name);
       const important = IMPORTANT.has(name) || (name.startsWith('trial.') && !/^trial\.(field|yard|stand|steel)\./.test(name));
       const priority = ambient ? 0 : important ? 2 : 1;
@@ -445,23 +454,30 @@ SA.BattleAudio = (() => {
         cinema?.effects(1, 0);
         if (previous || mix === 'soft') cinema?.effects(muffled, previous ? 0.21 : 0.14, 0.12);
         else cinema?.effects(muffled, 0.06, 0.20);
-        cinema?.ring();
+        cinema?.ring(false, !!st.queen);
         // 对面看台的低沉反射晚于近场爆点。人群跟声再晚半拍，两者都在受震的听觉滤波内。
-        cinemaPlay('cannon.fire', { v: 1, vol: echo ? 0.8 : 0.43, pitch: 0.62, lp: 1250, delay: echo ? 0.39 : 0.24,
+        if (!st.queen) cinemaPlay('cannon.fire', { v: 1, vol: echo ? 0.8 : 0.43, pitch: 0.62, lp: 1250, delay: echo ? 0.39 : 0.24,
           x: 0.24, space: echo ? 1.32 : 0.8, stand: true, priority: 2 }, name);
         // 慢镜末段原本被听成炮弹尖啸的还有看台跟声。只留远处的闷响，在落点前收住。
         cinemaPlay('trial.crowd.qual.wave', { vol: previous ? 1.12 : echo ? 0.65 : 0.49, pitch: 0.8,
           lp: previous ? 1550 : 930, delay: 0.68, x: 0.54, endIn: previous ? 0 : 6.15 }, name);
       } else if (name === 'impact') {
-        cinema?.stopGroup('ring', 0.32);
+        if (!st.queen) cinema?.stopGroup('ring', 0.32);
         // 命中时真实撞甲、断件、破裂会同帧到来，一起限制起音，随后再让残骸声恢复。
         if (previous) cinema?.effects(1, 0.015);
         else { cinema?.effects(0.47, 0); cinema?.effects(1, 1.15, 0.32); }
         music?.setLevel?.(0.12, 0.12);
-        play('trial.burst', previous ? 1.08 : 0.72, 0.2, 0.86);
-        play('impact.fall', previous ? 0.9 : 0.52, 0.2, 0.7, 0.28);
+        if (st.queen) {
+          st.queen.hit = SA.Audio.ctx().currentTime;
+          SA.Audio.play('trial.queen.wreck', { priority: 3 });
+        } else {
+          play('trial.burst', previous ? 1.08 : 0.72, 0.2, 0.86);
+          play('impact.fall', previous ? 0.9 : 0.52, 0.2, 0.7, 0.28);
+        }
       } else if (name === 'exit') {
-        cinema?.stopGroup('host'); cinema?.stopGroup('ring', 0.3);
+        cinema?.stopGroup('host');
+        // 定版的听觉已经恢复，退场时不再套用早期命中的低通斜坡。
+        if (!st.queen) cinema?.stopGroup('ring', 0.3);
         level(0, 1.2);
       }
     }
@@ -472,6 +488,14 @@ SA.BattleAudio = (() => {
         case 'fire': {
           // 在近处保留第一声爆点和低频尾巴。刚进场若尚未解码完，仍能听到原本的开火声。
           const heavy = campaign ? GRADE[FIRE[d.id]] === 'heavy' : d.p && d.id === 'cannon_heavy' && heavyAudio;
+          // 在出膛当帧决定整套声音。任一素材未就绪就完整沿用原方案，不在弹道中途换声。
+          if (queenMix && !d.p && d.id === 'cannon_giant' && SA.Audio?.ctx?.() &&
+              SA.Audio.ready('trial.queen.blast') && SA.Audio.ready('trial.queen.wreck')) {
+            st.queen = { start: SA.Audio.ctx().currentTime };
+            SA.Audio.play('trial.queen.blast', { priority: 3 });
+            duck(0.96);
+            break;
+          }
           if (heavy && SA.Audio?.ready('trial.blast')) {
             // 女王序幕的巨炮是近场终结主声，保留低频与起音，不能套远处敌炮的衰减。
             const queen = b.opts.openingDuel && !d.p && d.id === 'cannon_giant';
@@ -847,9 +871,20 @@ SA.BattleAudio = (() => {
       if (!b || !b.p || !SA.Audio) return;
       if (st.paused) {
         st.paused = false; music?.resume();
-        // Esc 只暂停发声。恢复时按真实弹道阶段接回持续声，既不重放爆点，也不补播早已过去的送弹和闭锁。
+        // 暂停只挪动音频时钟的起点。按各轨已经播过的秒数接回，允许炮尾与车毁重叠。
+        if (st.queen) {
+          const q = st.queen, now = SA.Audio.ctx().currentTime, gap = now - q.pausedAt;
+          q.start += gap;
+          if (q.hit != null) q.hit += gap;
+          if (now - q.start < 8.9) {
+            SA.Audio.play('trial.queen.blast', { priority: 3, offset: now - q.start });
+            cinema?.ring(true, true);
+          }
+          if (q.hit != null && now - q.hit < 4.99) SA.Audio.play('trial.queen.wreck', { priority: 3, offset: now - q.hit });
+        }
         if (b.opening?.fired && !b.opening.impact) {
-          cinema?.effects(muffled, 0.03); music?.setLevel?.(previous ? 0.025 : 0.012, 0.03); cinema?.ring(true);
+          cinema?.effects(muffled, 0.03); music?.setLevel?.(previous ? 0.025 : 0.012, 0.03);
+          if (!st.queen) cinema?.ring(true);
         } else if (b.opening?.pinned && !b.opening.fired) {
           cinema?.effects(0.52, 0.08); music?.setLevel?.(0.035, 0.08); cinema?.load(Math.max(0, b.t - b.opening.pinned));
         }
@@ -934,6 +969,7 @@ SA.BattleAudio = (() => {
 
     // 正常击毁时只收发动机，最后一击仍有收尾时间。真正暂停或离场才淡出其余战场声音。
     function silence() {
+      if (!st.paused && st.queen) st.queen.pausedAt = SA.Audio.ctx().currentTime;
       st.paused = true;
       music?.pause();
       cinema?.stop();

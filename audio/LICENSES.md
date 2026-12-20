@@ -237,3 +237,12 @@
 ### 第十六批 · 两场试驾分档点火与怠速（2026-12-17）
 
 按第五批命令重制。复用第十五批的 `561724` 和 `436786` 柴油机实录，以及第五批的 `385192` 金属回敲，均为 CC0。低档 `trial-track-low-*` 和高档 `trial-track-high-*` 各 6 条，中档沿用 `trial-track-knock-*`。怠速 `trial-track-idle-0` 从 `561724` 的运转声截取低频和轻微的气门节拍。新增 13 条 32 kHz 单声道 16 位 PCM。
+
+### 第十七批 · 序战女王巨炮与击毁
+
+两条成品为 48 kHz 双声道 16 位 PCM。外部录音均为 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。参考库只用于听辨和测量，成品没有取用其中的波形。
+
+| 成品 | 来源与加工 |
+|---|---|
+| `trial-queen-blast-0.wav`（8.90 秒） | Beta 6 A 耳机版。取 rubberduck 的 [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) 中 `cannon_02/03/05`、`shot_02`、`bang_05/06`，结合第五批 `trial-blast-0/1` 和第十二批 `trial-steel-bullet-2` 的短起音，分带、错时并生成短反射，接回 Beta 4 炮尾。持续耳压、高频、震荡和风压由项目用噪声、滤波、包络和场地响应制作。保留总线压缩前的半幅混音。 |
+| `trial-queen-wreck-0.wav`（4.99 秒） | Beta 5 击毁混音。复用本表的 `trial-steel-*`、`trial-field-*`、`trial-yard-*`、`trial-burst-*`、`trial-track-link-*` 和 `steam-hiss-*` 等，分层制作撞甲、撕裂、锅炉爆炸与泄压。落石取自 themightyglider 的 [Moving Boulder](https://opengameart.org/content/moving-boulder)（`boulder_drop_0`、`move_boulder_0`）和 [Breaking Rock](https://opengameart.org/content/breaking-rock)（`rock_break_0`），按大块到小块错开落地与回弹。 |

@@ -70,7 +70,19 @@ for (const name of ['audio.js', 'battle-audio.js'])
   sequence.dispose();
   assert(sources.every(source => source.end <= 5.1), '离场应取消耳鸣，不把它留给下一场');
   assert(gains.some(gain => gain.gain.events.at(-1)?.[0] === 1), '离场应恢复场景总线');
-  // 新版只有一层或零层轻单音。旧版双高音只允许在开发试听时出现。
+  // 定版已录入耳压，控制器只收窄环境声。暂停两秒后接回剩余曲线，不加第二份合成声。
+  const close = SA.Audio.cinematic('queen'), beforeClose = sources.length;
+  close.ring(false, true);
+  assert.deepEqual(ear.frequency.events[1], [12000, 5.9]);
+  assert(ear.frequency.events[2][0] < 2000);
+  assert.deepEqual(ear.frequency.events.at(-1), [12000, 13.9]);
+  SA.Audio.ctx().currentTime = 7; close.stop();
+  SA.Audio.ctx().currentTime = 9; close.ring(true, true);
+  assert.deepEqual(ear.frequency.events.at(-1), [12000, 15.9]);
+  assert.equal(sources.length, beforeClose);
+  close.dispose();
+  // 复位测试时钟，逐一验证早期试听档的单音和低通仍然独立。
+  SA.Audio.ctx().currentTime = 5;
   for (const [mix, tones, center] of [['A', 1, 1130], ['B', 0, 760], ['C', 1, 1560], ['soft', 1, 1130], ['previous', 2, null]]) {
     const control = SA.Audio.cinematic(mix), start = sources.length, first = filters.length;
     control.ring();
@@ -165,7 +177,7 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   audio.dispose();
 }
 
-// 女王的终结炮沿用大型场馆音乐，炮口在近场，不套用普通远处敌炮的低通。
+// 缺少车毁分轨时整套回退。即使车毁随后解码，也沿用开火时选定的近场炮声和撞击。
 {
   SA.Battle.start = SA.Battle.startState;
   SA.CampUI.openingDuel();
@@ -177,7 +189,9 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
     if (name === 'trial.blast') report = options;
     return play(name, options);
   };
+  loaded.delete('trial.queen.wreck');
   audio.event('fire', { p: false, id: 'cannon_giant', shell: true, x: b.e.pivX });
+  loaded.add('trial.queen.wreck');
   assert(report.vol > 1 && !report.lp);
   assert.equal(music.at(-1).name, 'Grand Exhibition');
   const calls = cinemaCalls.at(-1), before = state(b);
@@ -261,6 +275,42 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   audio.cue('entry'); audio.cue('host'); audio.cue('load');
   assert.equal(calls.length, disposedCount); assert.equal(heard.length, heardCount);
   assert.equal(loops.size, 0, '已销毁视图的迟到提示不能重新发声');
+}
+
+// 正式序战不传试听档。炮口、听觉和车毁分别跟随真实击发、暂停与终结帧。
+{
+  loaded.clear(); heard.length = 0; heardOptions.length = 0;
+  SA.CampUI.openingDuel();
+  const b = SA.Battle.debug.B, ctx = SA.Audio.ctx();
+  const audio = SA.BattleAudio.make({ getB: () => b, scene: b.opts.scene });
+  const blast = 'trial.queen.blast', wreck = 'trial.queen.wreck', calls = cinemaCalls.at(-1);
+  for (const name of [blast, wreck]) {
+    assert(loaded.has(name) && fs.existsSync(path.join(__dirname, '..', 'audio', SA.Audio.file(name, 0))));
+    assert.equal(SA.Audio.BANK[name].bus, 'cinema');
+  }
+  ctx.currentTime = 10; b.opening.fired = 1;
+  audio.event('fire', { p: false, id: 'cannon_giant', shell: true, x: b.e.pivX });
+  audio.cue('blast');
+  assert.deepEqual(heard.filter(n => !n.startsWith('trial.crowd.')), [blast]);
+  assert.deepEqual(calls.find(c => c[0] === 'ring'), ['ring', false, true]);
+  ctx.currentTime = 12; audio.stop();
+  ctx.currentTime = 15; audio.tick(1 / 60);
+  assert.equal(heardOptions.findLast(s => s.name === blast).options.offset, 2);
+  assert.deepEqual(calls.findLast(c => c[0] === 'ring'), ['ring', true, true]);
+  assert(!heard.includes(wreck));
+  heard.length = 0; ctx.currentTime = 20; b.opening.impact = 2;
+  audio.event('impact', { p: false, w: 'cannon_giant', car: true, damage: 300, x: b.p.pivX });
+  audio.event('break', { p: true, id: 'armor', detached: false, x: b.p.pivX });
+  audio.event('final', { p: true, x: b.p.pivX });
+  audio.cue('impact');
+  assert.deepEqual(heard.filter(n => !n.startsWith('trial.crowd.')), [wreck]);
+  ctx.currentTime = 21; audio.stop();
+  ctx.currentTime = 25; audio.tick(1 / 60);
+  assert.equal(heardOptions.findLast(s => s.name === blast).options.offset, 8);
+  assert.equal(heardOptions.findLast(s => s.name === wreck).options.offset, 1);
+  ctx.currentTime = 30; audio.stop(); heard.length = 0; audio.tick(1 / 60);
+  assert(!heard.includes(blast) && !heard.includes(wreck), '播完的两条录音不能重新触发');
+  audio.dispose();
 }
 
 // 入场被立即跳过时没有车轮声；低速只发动力拍，不凭空累积行进链节。
