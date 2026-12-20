@@ -2,6 +2,8 @@
 SA.Foundry = (() => {
   const groups = {}, P = SA.PAL, I = P.iron.slice(0, 4), L = [I[0], I[2], I[3], P.iron[4]];
   const D = P.dark, B = P.brass, W = P.water, T = P.rust;
+  // 车木、皮带、发黑的轮箍沿用游戏皮革和烟灰色。材质替换只作用于可锻造件。
+  const O = [...P.leather, P.kraft[3]], K = [P.black, P.bg[0], P.bg[3], P.steam[0]];
   const TAU = 2 * Math.PI;
   // 所有边缘都在整数像素落笔。每幅画有独立的上下文，便于同一时间画各档材质及剪影。
   function pen(g) {
@@ -79,7 +81,42 @@ SA.Foundry = (() => {
       }
       disc(x,y,Math.max(1,d),I[0]);
     }
-    return {P,I,L,D,B,W,T,R,px,line,box,poly,disc,ball,ring,htube,vtube,rivet,gauge,gear,vents};
+    // 斜撑与连杆沿受力线画，按轴线方向把高光偏到上缘或左缘。
+    function beam(x,y,X,Y,w,c=I) {
+      line(x,y,X,Y,w,c[0]);
+      if(w<3) return;
+      line(x,y,X,Y,w-2,c[2]);
+      const d=Math.floor(w/2)-1, vertical=Math.abs(X-x)<Math.abs(Y-y);
+      const dx=vertical?d:0, dy=vertical?0:d;
+      line(x-dx,y-dy,X-dx,Y-dy,1,c[3]);
+    }
+    function stud(x,y,c=B) {
+      R(x-1,y-1,3,3,c[0]); R(x-1,y-1,2,2,c[2]); px(x-1,y-1,c[3]);
+    }
+    function planks(x,y,w,h,c=O) {
+      box(x,y,w,h,c);
+      for(let a=y+5;a<y+h-2;a+=5) {
+        R(x+1,a,w-2,1,c[1]); R(x+2,a+1,Math.floor(w*.55),1,c[3]);
+      }
+    }
+    // 轮圈按半径逐像素刻出明暗面，孔内完全透明。轮轴和轮辐都被轮箍收住。
+    function spoke(x,y,r,count,angle,c=O,band=3) {
+      x=Math.round(x);y=Math.round(y);
+      const end=r-band+1;
+      for(let i=0;i<count;i++) {
+        const a=angle+i*TAU/count, X=x-.5+end*Math.cos(a), Y=y-.5+end*Math.sin(a);
+        if(r>=13) beam(x-.5,y-.5,X,Y,3,c);
+        else line(x-.5,y-.5,X,Y,r>8?2:1,c[2]);
+      }
+      for(let j=-r;j<r;j++) for(let k=-r;k<r;k++) {
+        const d=Math.hypot(k+.5,j+.5);
+        if(d>r||d<r-band) continue;
+        const lit=k+j<-r*.4;
+        px(x+k,y+j,d>r-.85?K[0]:d<r-band+.8?c[0]:lit?c[3]:k+j>r*.6?c[1]:c[2]);
+      }
+      ball(x,y,r>11?4:3,c); disc(x,y,2,K[0]); R(x-1,y-1,2,2,B[2]);px(x-1,y-1,B[3]);
+    }
+    return {P,I,L,D,B,W,T,O,K,R,px,line,box,poly,disc,ball,ring,htube,vtube,rivet,gauge,gear,vents,beam,stud,planks,spoke};
   }
   return { groups, pen, add(id, variants) { groups[id] = variants; } };
 })();

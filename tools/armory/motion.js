@@ -1,14 +1,15 @@
-// 动力辅助件选稿。实体与白汽、烟幕分层，原生坐标保持整数像素。
+// 工厂飞轮。轮缘、辐条和偏心销同步，A 保留原来的四辐立轮，另留首轮原图在对照栏。
 (() => {
-  'use strict';
-  const TAU = Math.PI * 2;
-  const opening = s => Math.max(0, Math.sin(Math.PI * s.phase));
-  const pulse = s => Math.max(0, 1 - Math.abs(s.phase - 0.5) / 0.17);
-  const turn = (s, rate = 4) => Math.floor(s.t * rate) % 4 * Math.PI / 8;
-
-  // 飞轮留下真正的透空，轮缘承重，辐条只在对称关键帧转动。
-  function wheel(p, cx, cy, radius, a, count = 4, ramp = p.B) {
-    const { ring, line, disc } = p;
+  const turn=s=>Math.floor(s.phase*48)*Math.PI/12;
+  // 第一轮立轮曲柄的静息原图，沿用当时的四角安装耳和轮圈绘法。
+  function previous(p) {
+    const {box,line,disc,I,D,B,htube,rivet,ring}=p;
+    box(3,7,42,3,D);box(3,38,42,3,D);
+    box(0,3,5,9,D);box(0,36,5,9,D);box(43,3,5,9,I);box(43,36,5,9,I);
+    rivet(1,6);rivet(1,39);rivet(44,6);rivet(44,39);
+    box(4,39,40,7,I); box(5,3,8,8,D);
+    line(9,8,21,26,4,D[2]);line(40,8,28,28,4,D[2]);
+    const cx=25,cy=23,radius=19,ramp=B,a=0,count=4,TAU=2*Math.PI;
     ring(cx, cy, radius, ramp[0]);
     ring(cx, cy, radius - 1, ramp[2]);
     ring(cx, cy, radius - 2, ramp[2]);
@@ -27,332 +28,264 @@
       const t = Math.PI * (1.08 + i * 0.045);
       p.px(cx + Math.cos(t) * (radius - 1), cy + Math.sin(t) * (radius - 1), ramp[3]);
     }
+    line(33,23,35,40,3,I[0]);line(33,23,35,40,1,I[3]);
+    disc(33,23,2,B[2]);htube(21,39,19,6,I);box(9,39,10,6,D);
+    rivet(10,41);rivet(40,41);
   }
-
-  function mounts(p, w = 48, h = 48) {
-    const { box, I, D, rivet } = p;
-    // 短悬臂接到上下横梁，四角挂点与轮架构成连续受力路径。
-    box(3, 7, w - 6, 3, D); box(3, h - 10, w - 6, 3, D);
-    box(0, 3, 5, 9, D); box(0, h - 12, 5, 9, D);
-    box(w - 5, 3, 5, 9, I); box(w - 5, h - 12, 5, 9, I);
-    rivet(1, 6); rivet(1, h - 9); rivet(w - 4, 6); rivet(w - 4, h - 9);
+  function crank(p,x,y,r,a,X,Y) {
+    const u=x+Math.round(r*Math.cos(a)),v=y+Math.round(r*Math.sin(a));
+    p.beam(x,y,u,v,5,p.B);p.beam(u,v,X,Y,4,p.L);
+    p.stud(x,y,p.K);p.stud(u,v);p.stud(X,Y);
   }
-
-  function jet(p, s, ports, spread = 5) {
-    const q = pulse(s);
-    if (q <= 0) return;
-    const { line, R, P } = p;
-    for (const [x, y] of ports) {
-      for (let k = 0; k < 6; k++) {
-        const u = (s.t * 3 + k / 6) % 1;
-        const length = 7 + u * 21 * q;
-        const dy = (k % 3 - 1) * (1 + u * spread);
-        line(x + 1, y, x + length, y + dy, 1, P.steam[k % 2 ? 1 : 2]);
-        R(x + length, y + dy, 2 + Math.round(u * 3), 2, P.steam[2]);
+  SA.Foundry.add('flywheel',[
+    {name:'立轮曲柄',note:'四辐主轮敞开，偏心长杆往复牵动右侧立缸。',previous,draw(p,s) {
+      const a=turn(s),{K,I,L,B,box,spoke,htube,vtube,beam}=p;
+      // 早期立式机。把轴心左移，去掉背板和外框，用大面积轮孔区分实心的棘轮雷鼓。
+      box(30,41,17,6,I); beam(37,12,35,42,5,K);
+      // 以曲柄销和摇臂轴为圆心取两圆交点。长连杆不会随轮子转动忽长忽短。
+      const u=18+6*Math.cos(a),v=21+6*Math.sin(a), d=Math.hypot(u-37,v-12);
+      const theta=Math.atan2(v-12,u-37)+Math.acos((d*d+64-400)/(16*d));
+      const dx=8*Math.cos(theta),dy=8*Math.sin(theta);
+      beam(37-dx,12-dy,42,28,4,L);vtube(38,24,9,18,I);
+      htube(36,23,12,4,B);htube(36,37,12,4,K);
+      p.planks(2,41,34,6);beam(18,21,10,42,5,I);beam(18,21,26,42,5,I);
+      spoke(18,21,18,4,a,B,4);p.ring(18,21,17,I[2]);
+      beam(18,21,u,v,5,B);beam(u,v,37+dx,12+dy,4,L);
+      beam(37+dx,12+dy,37-dx,12-dy,4,I);
+      for(const pos of [[18,21],[u,v],[37,12],[37+dx,12+dy],[37-dx,12-dy]])p.stud(...pos);
+    }},
+    {name:'摇梁飞轮',note:'高柱托住铸铁摇梁，两端分接活塞和飞轮。',draw(p,s) {
+      const {K,I,L,B,O,vtube,htube,box,beam,poly,stud,spoke}=p;
+      const a=turn(s),d=Math.round(4*Math.sin(a));
+      // 梁式蒸汽机，支柱上下有承台，杠杆下保留大片空隙。
+      p.planks(1,41,46,6);vtube(16,8,7,34,I);box(13,37,13,6,I);
+      box(13,8,14,5,B);beam(19,36,28,41,4,K);
+      vtube(5,9-d,4,23+d,L);vtube(2,23,11,18,B);
+      htube(1,22,13,4,I);htube(1,36,13,4,I);
+      poly([[3,6-d],[18,2],[24,2],[39,6+d],[39,9+d],[20,8],[3,9-d]],I);
+      stud(20,5);stud(6,7-d);
+      spoke(34,29,13,6,a,O,3);crank(p,34,29,5,a,37,7+d);
+    }},
+    {name:'皮带传动轮',note:'长皮带斜跨两轴，带动高处的小线轴。',draw(p,s) {
+      const {I,O,B,K,L,box,beam,spoke,line,stud}=p,a=turn(s);
+      // 车间天轴，敞开的传动带两条边各有独立去程。
+      p.planks(2,41,45,6);beam(38,11,38,42,6,I);beam(38,15,24,41,4,K);
+      box(31,38,15,5,I);beam(15,31,10,41,6,I);
+      spoke(16,30,15,8,a,I,4);spoke(38,10,8,4,-2*a,B,3);
+      line(4,22,32,4,3,O[0]);line(4,21,32,3,1,O[3]);
+      line(25,41,45,14,3,O[0]);line(25,40,45,13,1,O[2]);
+      const t=(s.phase*4)%1;
+      stud(4+t*28,21-t*18,L);stud(38,10);
+    }},
+    {name:'卧缸机床',note:'卧式长缸推动十字头，横向连杆牵引小飞轮。',draw(p,s) {
+      const {I,L,B,O,K,htube,box,beam,spoke,stud}=p,a=turn(s);
+      // 科利斯式厂用蒸汽机取其水平缸、阀杆及曲柄。阀箱随行程切换。
+      p.planks(1,36,46,9);box(3,42,9,5,I);box(36,42,9,5,I);
+      beam(33,23,42,36,6,K);beam(33,23,22,37,6,I);spoke(33,22,14,6,a,I,4);
+      htube(1,18,16,16,O);box(2,16,4,20,I);box(13,16,5,20,I);
+      p.vtube(7,9,5,12,B);htube(5,9,9,4,K);box(1,33,20,5,I);
+      const h=17+Math.round(3*Math.cos(a));
+      htube(12,23,h-10,5,L);box(h,20,5,10,B);crank(p,33,22,5,a,h+2,25);
+      beam(4,14,14,13+Math.round(2*Math.sin(a)),3,B);stud(4,14);
+    }},
+    {name:'调速球轮机',note:'调速球随主轴甩开，叉杆提起节流套。',draw(p,s) {
+      const {O,B,I,L,K,box,vtube,beam,htube,ball,stud,spoke}=p,a=turn(s);
+      const d=Math.round(6*Math.sin(Math.PI*s.phase));
+      // 离心调速器与飞轮共轴联动，黑色配重球对称抬起。
+      p.planks(1,41,46,6);vtube(29,2,5,40,L);box(23,27,16,14,I);
+      htube(24,26,15,4,O);htube(24,37,15,4,B);
+      for(const i of [-1,1]) {
+        const x=31+i*(6+d),y=17-Math.round(d*.8);
+        beam(31,4,x,y,3,B);beam(31,22-d,x,y,3,I);ball(x,y,4,K);p.px(x-2,y-2,L[3]);
       }
+      box(27,20-d,9,5,B);ball(31,4,4,I);stud(31,4);
+      beam(14,30,12,42,6,K);spoke(14,30,13,5,a,O,3);crank(p,14,30,5,a,30,34);
+      p.gear(39,35,7,12,-a,B);stud(39,35);
+    }}
+  ]);
+})();
+
+// 蒸汽排放和舰用发烟方法的时代拟制。喷汽反冲仍为架空车用机关。
+// 每款先把供汽、阀杆、管道及安装脚接通，再绘制不参与材质替换的烟汽。
+(() => {
+  const opened = s => Math.max(0, 1 - Math.abs(s.phase - .5) / .28);
+  const turn = s => Math.round(opened(s) * 4) * Math.PI / 8;
+
+  // 白汽从实际管口喷出，短水雾保持中性色，喷流方向统一朝车前。
+  function jet(p,s,x,y,wide=1) {
+    const q=opened(s);
+    if(!q) return;
+    for(let i=0;i<9;i++) {
+      const u=(s.t*2.1+i/9)%1, xx=x+Math.round(4+u*23*q);
+      const yy=y+Math.round(Math.sin(i*2.3)*u*wide*3);
+      const c=p.P.steam[u<.28?2:u<.7?1:0];
+      p.R(xx,yy,2+Math.round(u*2),1+Math.round(u*2),c);
+    }
+    p.line(x,y,x+7*q,y,2,p.P.steam[2]);
+  }
+  // 烟流从暗灰浓芯逐步展开。上方轮廓保留团块，避免白汽与烟幕混同。
+  function plume(p,s,x,y,sway=0) {
+    if(!s.phase) return;
+    const q=Math.sin(Math.PI*s.phase);
+    for(let i=0;i<8;i++) {
+      const u=(s.t*.57+i/8)%1, r=2+Math.round(u*3*q);
+      const xx=x+Math.round(sway*u+Math.sin(i*1.7+u*5)*u*3);
+      const yy=y-Math.round(3+u*19*q),c=p.P.steam[u<.5?0:1];
+      p.R(xx-r+1,yy-r,2*r-2,2*r,c);
+      p.R(xx-r,yy-r+1,2*r,2*r-2,c);
+      if(u<.3) p.R(xx-1,yy-1,3,3,p.K[2]);
     }
   }
-
-  function smoke(p, s, ports, sway = 0) {
-    if (s.phase === 0) return;
-    const { R, P } = p;
-    const flow = opening(s);
-    for (const [x, y] of ports) for (let k = 0; k < 7; k++) {
-      const u = (s.t * 0.55 + k / 7) % 1;
-      const r = 2 + Math.round(u * 3 * flow);
-      const xx = x + Math.round(Math.sin(u * 8 + k) * (1 + u * 5) + sway * u);
-      const yy = y - Math.round(u * 16 * flow);
-      const color = P.steam[u < 0.25 ? 0 : u < 0.7 ? 1 : 2];
-      R(xx - r + 1, yy - r, r * 2 - 2, r * 2, color);
-      R(xx - r, yy - r + 1, r * 2, r * 2 - 2, color);
+  function feet(p,a,b,y=20) {
+    p.planks(1,y,46,4);
+    for(const x of [a,b]) {
+      p.box(x,y-4,6,6,p.I);
+      p.stud(x+2,y+1,p.K);
     }
   }
-
-  SA.Foundry.add('flywheel', [
-    {
-      name: '立轮曲柄',
-      note: '大轮缘围住四根粗辐条，偏心曲柄带动下置离合。',
-      draw(p, s) {
-        const { box, line, disc, I, D, B, htube, rivet } = p;
-        mounts(p);
-        box(4, 39, 40, 7, I); box(5, 3, 8, 8, D);
-        line(9, 8, 21, 26, 4, D[2]); line(40, 8, 28, 28, 4, D[2]);
-        wheel(p, 25, 23, 19, turn(s), 4);
-        const a = turn(s), x = 25 + Math.cos(a) * 8, y = 23 + Math.sin(a) * 8;
-        line(x, y, 35, 40, 3, I[0]); line(x, y, 35, 40, 1, I[3]);
-        disc(x, y, 2, B[2]); htube(21, 39, 19, 6, I); box(9, 39, 10, 6, D);
-        rivet(10, 41); rivet(40, 41);
+  function flange(p,x,y,h=8) {
+    p.box(x,y,4,h,p.I);
+    p.px(x+1,y+1,p.L[3]);p.px(x+1,y+h-2,p.K[0]);
+  }
+  // 制造方法取自铆接储汽筒、机车截止阀和十九世纪给水喷射器。
+  SA.Foundry.add('booster',[
+    {name:'铆罐角阀',note:'卧式汽罐由两道箍抱住，角阀抬杆向前放汽。',draw(p,s) {
+      const {I,L,B,K,O,poly,ball,box,htube,vtube,spoke,stud,R}=p;
+      feet(p,7,24);
+      // 锅炉壳的鼓腹、圆头和外箍，保留大铆接面而没有封闭机匣。
+      poly([[4,6],[8,3],[25,3],[29,7],[29,15],[25,19],[7,19],[3,15],[3,9]],I);
+      htube(6,5,20,13,L);box(9,3,3,17,K);box(23,3,3,17,I);
+      for(const x of [7,15,20]) {p.rivet(x,5);p.rivet(x,15);}
+      htube(28,9,16,7,B);flange(p,30,7,11);
+      vtube(35,5,5,9,B);vtube(36,2-Math.round(opened(s)),3,6,L);
+      spoke(37,4,4,4,turn(s),K,2);
+      box(43,8,5,9,I);R(46,10,2,5,K[0]);
+      p.gauge(17,10,4,.2+.6*opened(s));
+    },fx(p,s){jet(p,s,47,12);}},
+    {name:'配重排汽阀',note:'长柄压住锥阀，配重抬起时粗短弯嘴排汽。',draw(p,s) {
+      const {I,L,B,K,O,poly,ball,box,htube,vtube,beam,stud,R}=p;
+      feet(p,6,31);
+      // 安全阀的长杠杆、重锤和裸露阀杆，在实机大小仍能读出支点。
+      htube(2,13,34,7,I);flange(p,2,11,11);flange(p,29,11,11);
+      poly([[30,8],[34,5],[44,5],[47,8],[47,17],[41,17],[40,12],[34,12]],L);
+      R(44,8,4,6,K[0]);vtube(15,8,8,9,B);box(13,13,12,4,I);
+      const d=Math.round(3*opened(s));
+      beam(8,5,32,5-d,3,K);beam(18,6,18,11,3,L);
+      box(3,3,8,8,O);box(4,3,2,8,I);stud(18,5);stud(31,5-d);
+      R(21,17,6,1,L[3]);
+    },fx(p,s){jet(p,s,47,10,1.3);}},
+    {name:'包布弯管',note:'麻布保温管从低处拱起，横置阀轮开启排汽。',draw(p,s) {
+      const {I,L,B,K,O,poly,box,htube,vtube,beam,spoke,R,line}=p;
+      feet(p,4,32);
+      // 蒸汽主管外的浅色包布只包弯段，法兰与短出嘴仍是锻铁。
+      poly([[3,19],[3,8],[8,3],[27,3],[34,9],[34,17],[29,20],[24,16],[24,12],[21,9],[13,9],[10,12],[10,19]],O);
+      for(const x of [5,10,15,20,25,30]) line(x,5,x+4,9,1,p.P.steam[1]);
+      vtube(2,13,10,7,I);htube(27,10,20,8,I);
+      flange(p,29,8,12);flange(p,41,9,10);
+      box(44,10,4,8,L);R(46,12,2,4,K[0]);
+      vtube(35,7,4,7,B);spoke(37,6,5,4,turn(s),K,2);
+      p.stud(33,20,K);p.stud(6,21,K);
+    },fx(p,s){jet(p,s,47,14);}},
+    {name:'双筒汇汽架',note:'两只箍桶各供一路蒸汽，侧边三通阀汇成粗束。',draw(p,s) {
+      const {I,L,B,K,O,poly,box,htube,vtube,beam,spoke,stud,R}=p;
+      feet(p,6,27);
+      // 两个独立卧罐和环抱鞍座，外形取小型蒸汽机械的蓄汽筒。
+      for(const y of [3,12]) {
+        poly([[3,y+2],[7,y],[25,y],[28,y+2],[28,y+6],[25,y+8],[7,y+8],[3,y+6]],I);
+        htube(7,y+1,18,6,L);box(10,y,3,8,K);box(23,y,3,8,I);
+        htube(27,y+2,8,4,B);p.px(5,y+3,L[3]);
       }
-    },
-    {
-      name: '双层平衡轮',
-      note: '两只反向飞轮夹住传动轴，中央齿轮负责接合。',
-      draw(p, s) {
-        const { box, line, I, D, B, vtube, gear } = p;
-        mounts(p); box(3, 0, 8, 48, D); box(38, 0, 7, 48, D);
-        vtube(22, 3, 5, 42, I); line(10, 4, 39, 4, 3, I[2]); line(10, 44, 39, 44, 3, I[2]);
-        wheel(p, 24, 13, 12, turn(s), 4, B);
-        wheel(p, 24, 35, 12, -turn(s), 4, p.L);
-        gear(37, 24, 6, 8, turn(s), B); box(4, 19, 9, 10, I);
-        p.R(6, 21, 5, 6, D[0]); p.R(7, 21 + Math.round(opening(s) * 4), 3, 2, B[3]);
-      }
-    },
-    {
-      name: '桁架惯性轮',
-      note: '斜撑构成轻型承重框，六辐飞轮与外置小齿咬合。',
-      draw(p, s) {
-        const { box, line, I, D, gear, htube } = p;
-        mounts(p);
-        box(4, 1, 40, 5, I); box(4, 42, 40, 5, I);
-        line(6, 5, 42, 43, 3, D[2]); line(42, 5, 6, 43, 3, D[2]);
-        wheel(p, 22, 24, 18, turn(s), 6, p.L);
-        gear(39, 24, 7, 12, -turn(s), p.B);
-        htube(35, 31, 7, 11, I); box(5, 16, 5, 16, D);
-        p.rivet(6, 2); p.rivet(39, 43);
-      }
-    },
-    {
-      name: '半罩重轮',
-      note: '上半圈铆接护罩保护轮缘，下方开口露出粗辐轮。',
-      draw(p, s) {
-        const { poly, box, line, I, D, B, rivet, vents } = p;
-        mounts(p); box(4, 40, 40, 7, D);
-        wheel(p, 24, 25, 20, turn(s, 3), 4, B);
-        poly([[3, 20], [3, 9], [11, 1], [36, 1], [45, 10], [45, 20], [38, 20], [36, 11], [12, 11], [10, 20]], I);
-        line(3, 21, 12, 39, 3, I[2]); line(45, 21, 36, 39, 3, I[2]);
-        box(19, 22, 10, 7, I); box(19, 35, 10, 8, D);
-        rivet(10, 4); rivet(36, 4); vents(17, 3, 14, s.mt >= 4 ? 2 : 1);
-      }
-    },
-    {
-      name: '皮带复合轮',
-      note: '前后两轮通过双层皮带传力，侧置摇臂控制接合。',
-      draw(p, s) {
-        const { box, line, I, D, B, disc, rivet } = p;
-        mounts(p); box(2, 39, 44, 7, I); box(3, 2, 42, 4, D);
-        line(10, 11, 35, 11, 3, D[2]); line(10, 34, 35, 34, 3, D[2]);
-        line(9, 13, 35, 13, 1, B[1]); line(9, 33, 35, 33, 1, B[2]);
-        wheel(p, 15, 24, 14, turn(s), 4, B);
-        wheel(p, 36, 24, 10, turn(s), 4, p.L);
-        const y = 37 - Math.round(opening(s) * 5);
-        line(26, 42, 31, y, 3, I[0]); line(26, 42, 31, y, 1, I[3]);
-        disc(31, y, 2, B[2]); rivet(4, 41); rivet(42, 41);
-      }
-    }
+      vtube(32,5,6,13,B);htube(34,9,13,6,I);flange(p,39,7,10);
+      R(46,10,2,4,K[0]);beam(31,19,41,21,3,K);
+      spoke(35,11,4,4,turn(s),B,2);stud(29,21,K);
+    },fx(p,s){jet(p,s,47,12,1.6);}},
+    {name:'锥管注汽座',note:'细长锥管露在木枕上，阀柄转动后收束喷汽。',draw(p,s) {
+      const {I,L,B,K,O,poly,box,htube,vtube,beam,spoke,stud,R}=p;
+      // Giffard 给水喷射器只作为喷嘴、混合管和接管外形参考。
+      // 游戏用它朝外排汽，作用并未声称是原历史机器的车辆推进用途。
+      p.planks(1,18,46,6);box(7,14,6,7,I);box(32,15,5,6,I);
+      poly([[10,7],[16,5],[22,5],[28,9],[39,10],[46,12],[46,15],[37,17],[28,17],[20,19],[13,17],[10,13]],B);
+      htube(2,7,12,10,O);flange(p,3,5,14);flange(p,12,4,16);
+      R(20,8,7,1,L[3]);R(33,11,11,1,L[3]);R(44,12,4,4,K[0]);
+      vtube(20,1,5,7,I);box(18,0,9,3,B);
+      beam(23,4,30,3-Math.round(opened(s)*2),2,K);stud(23,3);
+      stud(8,20,K);stud(34,20,K);
+    },fx(p,s){jet(p,s,47,14,.65);}}
   ]);
 
-  SA.Foundry.add('booster', [
-    {
-      name: '主阀扩散器',
-      note: '横向阀体连接宽口扩散嘴，开启时阀杆向上抽起。',
-      draw(p, s) {
-        const { box, htube, vtube, poly, I, D, B, line, disc } = p;
-        box(0, 3, 5, 18, D); box(4, 17, 35, 6, I); htube(3, 8, 25, 9, I);
-        box(12, 5, 13, 15, I); vtube(17, 2 - Math.round(opening(s) * 2), 4, 8, B);
-        line(13, 2, 25, 2, 2, B[2]); disc(19, 2, 2, B[3]);
-        poly([[27, 8], [36, 8], [46, 3], [48, 3], [48, 21], [46, 21], [36, 17], [27, 17]], I);
-        // 后部供汽折管、方形阀盖和喷口拉杆，让开阀动作能从结构上读出。
-        htube(3, 3, 11, 4, B); vtube(8, 5, 4, 7, B);
-        box(13, 8, 11, 9, D); box(15, 9, 7, 6, I);
-        line(25, 5, 36, 8, 2, B[1]); line(25, 4, 36, 7, 1, B[3]);
-        for (const [x, y] of [[13, 6], [23, 6], [13, 17], [23, 17], [40, 6], [40, 16]]) p.rivet(x, y);
-        p.R(29, 10, 10, 2, I[3]); p.R(29, 15, 10, 2, I[1]);
-        p.R(44, 6, 4, 12, D[0]); p.R(44, 6, 1, 12, I[3]);
-      },
-      fx(p, s) { jet(p, s, [[48, 12]], 7); }
-    },
-    {
-      name: '双腔汽喷器',
-      note: '两根短汽筒共用供汽歧管，双喷口交替排放白汽。',
-      draw(p, s) {
-        const { box, htube, vtube, I, D, B, R } = p;
-        box(0, 2, 5, 20, D); vtube(8, 1, 6, 22, I);
-        for (const y of [3, 14]) {
-          htube(9, y, 29, 7, I); box(17, y - 1, 5, 9, B); box(36, y - 1, 11, 9, I);
-          R(43, y + 1, 4, 3, D[0]); R(37, y, 1, 5, I[3]);
-          // 四点法兰与背光套管表达两个独立汽腔。
-          R(23, y + 2, 11, 2, D[1]); R(23, y + 1, 11, 1, I[3]);
-          p.rivet(18, y); p.rivet(18, y + 5); p.rivet(38, y); p.rivet(38, y + 5);
-        }
-        box(23, 9, 8, 6, D); R(25, 10 + Math.round(opening(s) * 2), 4, 2, B[3]);
-        htube(3, 10, 10, 5, B); box(6, 1, 10, 3, I); box(6, 20, 10, 3, I);
-        p.line(13, 11, 23, 11, 1, B[3]); p.line(13, 13, 23, 13, 1, B[1]);
-      },
-      fx(p, s) { jet(p, s, [[47, s.phase < 0.5 ? 6 : 17]], 3); }
-    },
-    {
-      name: '回缩活塞喷阀',
-      note: '弹簧压住大汽缸，蓄压后活塞回缩并开启尾喷口。',
-      draw(p, s) {
-        const { box, htube, line, I, D, B, R } = p;
-        box(0, 1, 5, 22, D); box(3, 19, 39, 4, I);
-        const dx = Math.round(opening(s) * 5);
-        htube(6, 5, 25, 14, I); box(7, 3, 5, 18, B); box(25, 3, 7, 18, I);
-        htube(30, 10, 12 - dx, 5, p.L);
-        for (let x = 13; x < 25; x += 3) { line(x, 6, x + 2, 17, 1, D[0]); line(x + 1, 6, x + 3, 17, 1, I[3]); }
-        box(38 - dx, 6, 10, 13, I); R(43 - dx, 9, 5, 7, D[0]);
-        // 上方铜管绕开弹簧行程，压阀手柄随活塞缩回。
-        htube(4, 0, 30, 3, B); p.vtube(31, 1, 3, 8, B);
-        line(29, 5, 37 - dx, 3, 2, D[0]); line(29, 4, 37 - dx, 2, 1, B[3]);
-        p.rivet(8, 5); p.rivet(8, 17); p.rivet(27, 5); p.rivet(27, 17);
-        box(35 - dx, 9, 4, 7, B); R(39 - dx, 7, 7, 1, I[3]);
-      },
-      fx(p, s) { jet(p, s, [[48 - Math.round(opening(s) * 5), 12]], 4); }
-    },
-    {
-      name: '铆接风箱',
-      note: '剪式连杆挤压折叠汽箱，方形排气槽集中喷向前方。',
-      draw(p, s) {
-        const { box, poly, line, I, D, B, R } = p;
-        box(0, 2, 5, 20, D); box(4, 19, 40, 4, I);
-        const q = Math.round(opening(s) * 4);
-        poly([[6, 3], [28 - q, 3], [35 - q, 8], [35 - q, 17], [28 - q, 21], [6, 21]], I);
-        for (let x = 10; x < 28 - q; x += 4) {
-          line(x, 5, x + 2, 18, 2, D[0]); line(x + 1, 5, x + 3, 18, 1, B[1]);
-        }
-        line(7, 5, 28 - q, 18, 2, I[3]); line(7, 18, 28 - q, 5, 2, I[3]);
-        box(34 - q, 7, 14, 12, I); R(43 - q, 9, 4, 8, D[0]); R(43 - q, 10, 4, 1, B[3]);
-        p.htube(3, 0, 19, 3, B); p.vtube(19, 1, 3, 6, B);
-        // 连杆销与端板相连，折面只在暗部显露，保留风箱伸缩的主轮廓。
-        for (const [x, y] of [[7, 5], [7, 17], [26 - q, 6], [26 - q, 17]]) p.disc(x, y, 2, B[2]);
-        R(5, 4, 2, 16, I[3]); R(29 - q, 7, 2, 10, I[1]);
-        p.rivet(36 - q, 8); p.rivet(36 - q, 16); p.line(32 - q, 19, 38 - q, 19, 2, D[2]);
-      },
-      fx(p, s) { jet(p, s, [[48 - Math.round(opening(s) * 4), 13]], 5); }
-    },
-    {
-      name: '三通旋塞',
-      note: '中央旋塞分配上下两路蒸汽，转到横位时打开喷嘴。',
-      draw(p, s) {
-        const { box, htube, vtube, ball, line, I, D, B, R } = p;
-        box(0, 4, 5, 16, D); htube(3, 9, 15, 7, I);
-        ball(23, 12, 10, I); vtube(20, 0, 6, 7, B); vtube(20, 18, 6, 6, B);
-        const a = opening(s) * Math.PI / 2;
-        line(23 - Math.cos(a) * 7, 12 - Math.sin(a) * 7, 23 + Math.cos(a) * 7, 12 + Math.sin(a) * 7, 3, B[0]);
-        line(23 - Math.cos(a) * 6, 11 - Math.sin(a) * 6, 23 + Math.cos(a) * 6, 11 + Math.sin(a) * 6, 1, B[3]);
-        htube(31, 8, 13, 9, I); box(41, 5, 7, 15, I); R(45, 8, 3, 9, D[0]);
-        box(9, 6, 5, 13, B); p.rivet(10, 7); p.rivet(10, 16);
-        p.ring(23, 12, 7, B[1]); p.disc(23, 12, 3, D[0]); p.disc(22, 11, 2, B[3]);
-        p.rivet(17, 5); p.rivet(28, 5); p.rivet(17, 18); p.rivet(28, 18);
-        R(34, 10, 5, 2, I[3]); R(34, 15, 5, 1, I[1]);
-        // 一只下置短托脚承受喷阀反力，后部细管回接上方支路。
-        box(14, 20, 23, 4, D); htube(4, 2, 15, 3, B); vtube(16, 3, 3, 5, B);
-      },
-      fx(p, s) { jet(p, s, [[48, 12]], 5); }
-    }
-  ]);
-
-  SA.Foundry.add('smoke', [
-    {
-      name: '高烟囱发生炉',
-      note: '底部小室产生烟气，长烟囱顶部的铰接雨帽抬起。',
-      draw(p, s) {
-        const { box, vtube, line, I, D, B, R, vents } = p;
-        box(0, 18, 4, 8, D); box(0, 37, 4, 8, D);
-        box(3, 28, 18, 19, I); box(6, 31, 12, 12, D); vents(8, 33, 8, 2);
-        vtube(8, 6, 9, 24, I); box(6, 23, 13, 5, B); box(6, 5, 13, 4, I);
-        const up = Math.round(opening(s) * 2);
-        line(7, 4, 19, 4 - up, 3, D[0]); line(7, 3, 19, 3 - up, 1, I[3]);
-        R(5, 44, 14, 3, D[2]);
-        // 两处托箍接住悬挂耳，管身的纵向接缝一直通到发生室。
-        p.htube(2, 19, 8, 4, D); box(6, 17, 13, 4, I);
-        line(13, 9, 13, 22, 1, I[1]); line(10, 9, 10, 22, 1, I[3]);
-        p.vtube(3, 25, 3, 17, B); p.htube(4, 40, 13, 3, B);
-        box(17, 31, 4, 12, I); p.rivet(18, 32); p.rivet(18, 39);
-        R(10, 40, 5, 2, B[3]); p.rivet(5, 29); p.rivet(18, 29);
-      },
-      fx(p, s) { smoke(p, s, [[13, 3]], 2); }
-    },
-    {
-      name: '双管混烟罐',
-      note: '侧挂混烟罐连向两根高低烟管，阀杆带动交替排烟。',
-      draw(p, s) {
-        const { box, vtube, htube, I, D, B, R } = p;
-        box(0, 5, 4, 9, D); box(0, 35, 4, 9, D);
-        vtube(4, 5, 6, 21, I); vtube(15, 12, 6, 14, I);
-        box(3, 3, 8, 4, B); box(14, 10, 8, 4, B);
-        box(2, 25, 21, 21, I); htube(4, 27, 17, 6, B);
-        R(5, 35, 15, 7, D[0]); R(6, 36, 13, 4, I[2]);
-        const shift = Math.round(opening(s) * 5);
-        p.line(8 + shift, 33, 8 + shift, 44, 2, B[3]); box(5, 44, 15, 3, D);
-        // 两条铜色阀杆分别穿进左右烟管，柜门上的滑块表示交替配气。
-        vtube(3, 9, 3, 19, B); htube(5, 23, 16, 3, I);
-        box(13, 17, 10, 3, I); p.rivet(15, 17); p.rivet(20, 17);
-        p.line(8, 22, 8, 28, 1, D[0]); p.line(18, 20, 18, 28, 1, D[0]);
-        p.rivet(3, 29); p.rivet(19, 29); p.rivet(3, 42); p.rivet(19, 42);
-        R(6, 34, 13, 1, I[3]); R(6, 41, 13, 1, I[1]);
-        box(18, 35, 4, 7, B);
-      },
-      fx(p, s) { smoke(p, s, [[7, 2], [18, 9]], -2); }
-    },
-    {
-      name: '风扇抽烟器',
-      note: '开放桁架内的四叶抽烟轮转动，把发生室烟气抽出。',
-      draw(p, s) {
-        const { box, line, disc, ring, I, D, B, htube, vtube } = p;
-        box(0, 8, 4, 9, D); box(0, 35, 4, 9, D); box(3, 31, 19, 16, I);
-        box(4, 29, 17, 5, B); vtube(9, 22, 7, 10, I);
-        line(3, 7, 3, 29, 3, D[2]); line(22, 7, 22, 29, 3, D[2]);
-        htube(2, 4, 22, 5, I); ring(13, 17, 10, I[3]); ring(13, 17, 9, D[0]);
-        const a = turn(s, 6);
-        for (let k = 0; k < 4; k++) {
-          const t = a + k * Math.PI / 2;
-          line(13 + Math.cos(t) * 3, 17 + Math.sin(t) * 3, 13 + Math.cos(t) * 7, 17 + Math.sin(t) * 7, 4, B[2]);
-        }
-        disc(13, 17, 3, B[0]); disc(12, 16, 2, B[3]);
-        p.vents(7, 36, 10, s.mt >= 4 ? 3 : 2);
-        // 皮带接到发生室侧面的凸轮，轮与烟室有清楚的机械联系。
-        line(16, 20, 19, 34, 1, D[0]); line(20, 20, 22, 34, 1, B[2]);
-        p.gear(19, 34, 3, 8, -turn(s, 6), B);
-        box(3, 27, 6, 4, I); box(18, 27, 5, 4, I);
-        p.rivet(4, 5); p.rivet(20, 5); p.rivet(4, 43); p.rivet(18, 43);
-        p.htube(5, 0, 16, 4, I); p.R(8, 1, 10, 1, D[0]);
-      },
-      fx(p, s) { smoke(p, s, [[13, 3]], 4); }
-    },
-    {
-      name: '折返导烟塔',
-      note: '三段粗导管折返升高，烟气经过开阀后从顶端排出。',
-      draw(p, s) {
-        const { box, htube, vtube, line, disc, I, D, B } = p;
-        box(0, 9, 4, 9, D); box(0, 35, 4, 9, D);
-        box(3, 33, 20, 14, I); box(5, 36, 15, 8, D); p.vents(7, 37, 10, 2);
-        vtube(16, 22, 6, 13, I); htube(5, 21, 17, 6, I);
-        vtube(5, 10, 6, 16, I); htube(5, 8, 15, 6, I); vtube(14, 1, 6, 11, I);
-        for (const [x, y] of [[4, 19], [15, 27], [13, 6]]) box(x, y, 9, 3, B);
-        const a = opening(s) * Math.PI / 2;
-        disc(8, 16, 3, B[1]); line(8 - Math.cos(a) * 4, 16 - Math.sin(a) * 4, 8 + Math.cos(a) * 4, 16 + Math.sin(a) * 4, 1, B[3]);
-        htube(2, 12, 5, 4, D); vtube(2, 16, 3, 20, D);
-        // 外置驱动杆上下联动两只阀，管路转角使用法兰加厚。
-        vtube(1, 24, 3, 19, B); htube(3, 29, 15, 3, B);
-        box(13, 1, 9, 3, I); box(3, 9, 10, 4, I);
-        p.rivet(4, 10); p.rivet(10, 10); p.rivet(14, 2); p.rivet(20, 2);
-        p.rivet(4, 34); p.rivet(19, 34); p.rivet(19, 43);
-        p.R(5, 44, 13, 2, B[1]);
-      },
-      fx(p, s) { smoke(p, s, [[17, 0]], -3); }
-    },
-    {
-      name: '百叶烟柜',
-      note: '狭高发生柜上方分层百叶抬起，烟气沿导流帽向上。',
-      draw(p, s) {
-        const { box, poly, line, I, D, B, R } = p;
-        box(0, 6, 4, 9, D); box(0, 35, 4, 9, D);
-        box(3, 18, 20, 29, I); box(5, 29, 16, 15, D); R(8, 33, 10, 7, I[2]);
-        line(9, 34, 9, 39, 1, B[3]); line(16, 34, 16, 39, 1, B[1]);
-        box(5, 4, 16, 21, D);
-        const rise = Math.round(opening(s) * 3);
-        for (let y = 7; y < 23; y += 5) poly([[4, y], [21, y - rise], [21, y + 3 - rise], [4, y + 3]], I);
-        poly([[2, 3], [6, 0], [19, 0], [23, 3], [23, 5], [2, 5]], I);
-        box(7, 44, 12, 3, B);
-        // 百叶用右侧连杆同步抬升，柜体下方是带铰链的检修门。
-        p.vtube(21, 7, 3, 21, B); p.line(21, 24, 21, 35, 1, D[0]);
-        for (let y = 7; y < 23; y += 5) p.disc(21, y + 1 - rise, 1, B[3]);
-        box(6, 31, 13, 12, I); R(8, 33, 8, 7, D[1]);
-        box(5, 32, 3, 4, B); box(5, 39, 3, 4, B); p.line(16, 35, 16, 39, 2, B[3]);
-        p.rivet(4, 26); p.rivet(20, 26); p.rivet(4, 44); p.rivet(20, 44);
-      },
-      fx(p, s) { smoke(p, s, [[9, 0], [17, 0]], 1); }
-    }
+  function base(p,w=22) {
+    p.planks(1,42,w,6);
+    p.box(2,39,w-2,6,p.I);
+    p.stud(4,44,p.K);p.stud(w-2,44,p.K);
+  }
+  // 烟箱炉门按进气量轻开，叶片移位与浓烟同拍，不增加灯光效果。
+  function draft(p,s,x,y,w=10,h=10) {
+    p.box(x,y,w,h,p.K);
+    const d=Math.round(opened(s)*2);
+    p.R(x+2,y+2,w-4,h-4,p.K[1]);
+    for(let j=0;j<2;j++) p.R(x+2,y+2+j*3+d,w-4,1,p.I[2]);
+    p.stud(x+w-2,y+Math.floor(h/2),p.B);
+  }
+  SA.Foundry.add('smoke',[
+    {name:'斜船烟囱',note:'拉索拴住后倾船烟囱，底部调风门加浓烟流。',draw(p,s) {
+      const {I,L,B,K,O,poly,box,beam,vtube,line,R,stud}=p;
+      // 十九世纪轮船斜烟囱，铁箍和前后拉索同时接到承台。
+      base(p);box(5,31,16,12,I);
+      line(8,9,3,40,1,O[1]);line(15,13,22,40,1,K[3]);
+      poly([[4,4],[13,2],[21,31],[19,35],[12,35]],I);
+      poly([[6,4],[10,4],[18,31],[15,32]],K);
+      beam(5,11,15,8,3,B);beam(9,24,19,21,3,K);
+      poly([[2,3],[12,0],[15,4],[4,7]],K);
+      R(5,3,6,1,p.P.steam[0]);draft(p,s,8,33,11,9);
+      stud(3,40);stud(21,40);
+    },fx(p,s){plume(p,s,8,2,-3);}},
+    {name:'菱罩火星筒',note:'宽菱罩拦住火星，下方拉杆收窄进气口。',draw(p,s) {
+      const {I,L,B,K,O,poly,box,beam,vtube,line,R,stud}=p;
+      // 早期铁路机车的火星捕集罩，宽肩网罩与细腰烟管形成大剪影差。
+      base(p);box(5,32,14,10,I);vtube(8,18,8,18,I);
+      poly([[10,2],[14,2],[22,10],[20,16],[15,21],[8,21],[3,16],[1,10]],I);
+      poly([[9,5],[14,5],[19,11],[17,16],[7,16],[4,11]],K);
+      for(const y of [8,11,14]) R(5,y,14,1,I[2]);
+      for(const x of [8,13,17]) R(x,6,1,10,I[1]);
+      box(8,0,8,4,K);beam(7,21,17,21,3,B);
+      beam(18,24,19,35,2,B);stud(18,25+opened(s)*2);draft(p,s,7,33,10,8);
+    },fx(p,s){plume(p,s,12,1,1);}},
+    {name:'铸炉长烟管',note:'铸铁小炉托着细长烟管，炉门开合带动调风片。',draw(p,s) {
+      const {I,L,B,K,O,poly,box,beam,vtube,htube,R,stud}=p;
+      // 田野炊事炉和早期铸铁煤炉，四只短足、炉肩与折沿烟帽。
+      base(p);box(4,38,5,6,K);box(15,38,5,6,K);
+      poly([[5,23],[9,20],[17,20],[20,24],[20,38],[4,38],[4,27]],I);
+      vtube(10,6,6,17,K);vtube(11,5,4,18,I);
+      htube(8,5,10,3,B);htube(9,16,9,3,I);
+      const y=2-Math.round(opened(s));
+      beam(12,y+1,12,6,2,I);poly([[5,y+2],[9,y],[17,y],[20,y+2],[20,y+4],[5,y+4]],K);
+      draft(p,s,7,25,10,10);p.R(8,36,9,1,K[0]);
+      R(6,22,12,1,L[3]);stud(18,37);
+    },fx(p,s){plume(p,s,12,2);}},
+    {name:'机车矮烟箱',note:'铆接圆烟箱配短粗烟囱，外置摇柄开闭风门。',draw(p,s) {
+      const {I,L,B,K,O,poly,box,beam,vtube,htube,ball,R,stud,ring}=p;
+      // 蒸汽机车烟箱侧剖轮廓，圆形检修门和矮烟囱组成宽底低重心。
+      base(p);box(4,36,16,7,I);
+      poly([[3,23],[6,19],[17,19],[22,24],[22,34],[18,39],[6,39],[2,34]],I);
+      ball(12,29,10,I);ball(12,29,8,K);ring(12,29,7,I[2]);
+      beam(6,29,18,29,3,I);beam(12,23,12,35,3,I);stud(12,29,B);
+      vtube(8,8,9,15,I);htube(6,7,13,4,K);htube(5,4,15,4,I);
+      R(8,5,9,2,K[0]);box(8,16,10,4,B);
+      const d=Math.round(2*opened(s));beam(19,32,21,20-d,2,B);ball(21,20-d,2,K);
+      stud(5,36);stud(18,36);
+    },fx(p,s){plume(p,s,12,5,2);}},
+    {name:'油桶热烟塔',note:'铁箍油桶沿细管滴油，烟塔上方弯嘴排出浓烟。',draw(p,s) {
+      const {I,L,B,K,O,poly,box,beam,vtube,htube,R,stud}=p;
+      // 舰用热烟道喷油法的车用拟制。桶、滴油管和高烟箱保持可见。
+      base(p);box(3,38,18,5,I);
+      poly([[13,10],[17,7],[21,9],[23,14],[23,38],[13,38]],I);
+      box(14,16,9,3,K);box(14,31,9,3,I);draft(p,s,15,23,7,8);
+      vtube(16,5,6,10,K);htube(11,3,10,6,I);R(11,4,3,4,K[0]);
+      poly([[1,23],[4,21],[9,21],[12,24],[12,35],[9,38],[3,38],[1,35]],O);
+      box(1,25,11,3,I);box(1,33,11,3,K);
+      vtube(5,17,3,7,B);htube(6,17,10,3,B);vtube(13,18,3,9,B);
+      const d=Math.round(2*opened(s));beam(8,17,8+d,14,2,K);stud(8+d,14);
+      p.R(7,29,3,3,K[0]);p.R(7,29,2,1,L[3]);
+    },fx(p,s){plume(p,s,12,5,-2);}}
   ]);
 })();

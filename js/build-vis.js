@@ -135,3 +135,4 @@ SA.BUILD_VIS += '+loadout-usage'; // 展览室按赛程、场数和件数查看�
 SA.BUILD_VIS += '+opponent-preview'; // 后台展览和统计沿用实战的同型底盘。
 SA.BUILD_VIS += '+comic-workshop-v4'; // 序战退场漫画、逐件装车与修理、白旗受降和居中战报。
 SA.BUILD_VIS += '+armory-v1'; // 后台十件装备造型选稿，独立于正式模块库。
+SA.BUILD_VIS += '+armory-v2'; // 第二轮按历史机械重绘，保留雷鼓与立轮对照。

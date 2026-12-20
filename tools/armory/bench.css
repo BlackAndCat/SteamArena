@@ -21,6 +21,20 @@ nav .picked{background:#433720;border-color:#9d804b}
 .toolbar,.controls,.choose,.modalhead,.output,.heading,.label,.switch{display:flex;gap:10px;align-items:center}
 .toolbar{position:sticky;top:0;z-index:3;background:var(--bg);padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 #list{margin-left:auto;font-weight:bold;min-width:148px}
+/* 原型图录按设备就近展开。小图旁标出保留稿，旧轮机只用于对照。 */
+summary{cursor:pointer;color:var(--gold);width:fit-content}
+summary:hover,.reference a:hover{color:#ffdfa5;text-decoration:underline}
+#pair{margin-top:8px;font-size:13px}
+.pair-grid{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0}
+.pair-grid figure{flex:1 1 220px;padding:12px;background:var(--panel);border:1px solid var(--line)}
+.pair-grid canvas{width:144px;height:144px;margin:auto}
+.pair-grid figcaption{margin:7px auto 0;text-align:center;color:var(--ink)}
+.reference{margin:-5px 0 12px;font-size:13px}
+.reference summary{color:#d4b27d}
+.reference summary span{color:var(--muted);margin-left:12px}
+.reference div{padding:10px 14px;border-left:2px solid #957348;margin:7px 0 3px;background:#242423}
+.reference a{display:inline-block;margin:5px 16px 0 0;color:var(--gold);text-underline-offset:3px}
+.kept{background:#332715;color:#f7d592;padding:1px 5px;font-size:12px;white-space:nowrap;border:1px solid #816339;border-radius:2px}
 body>a[href^="lab.html"]{position:absolute!important}
 .switch{gap:0}
 .switch button{border-radius:0}
@@ -48,7 +62,7 @@ body[data-mode=mask] .preview{background-color:#d3c9b4;background-image:none;col
 body[data-mode=mask] .preview canvas{filter:brightness(0)}
 body[data-mode=gray] .preview canvas{filter:grayscale(1)}
 .info{padding:11px 13px 13px;display:flex;flex-direction:column;flex:1}
-.label{gap:9px}
+.label{gap:9px;flex-wrap:wrap}
 .letter{background:#413625;border:1px solid #7e633c;font-size:14px;line-height:21px;width:24px;text-align:center;border-radius:2px}
 .info p{margin:7px 0 13px;font-size:13px;line-height:1.6;text-wrap:pretty}
 .info button{margin-top:auto;width:100%;font-size:13px;padding:5px}

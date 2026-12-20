@@ -1,261 +1,296 @@
-// 防御与支撑的结构选稿。占格、支点和动作分开，供样机台检查剪影与装车关系。
+// 时代结构选稿。借用十九世纪炮架、铁甲舰和铁路器械的受力方式，尺寸为原生像素。
+// 模块属于游戏改编，注释中的原型只说明看得见的结构来源。
 (() => {
-  const clamp = x => Math.max(0, Math.min(1, x));
-  const deploy = s => clamp(Math.min(s.phase / 0.4, (1 - s.phase) / 0.25));
-  const hit = s => clamp(1 - Math.abs(s.phase - 0.52) / 0.17);
-  const pin = (p, x, y, r = 2) => { p.disc(x, y, r, p.B[0]); p.disc(x, y, r - 1, p.B[3]); };
-  const rod = (p, x1, y1, x2, y2, w = 4) => {
-    p.line(x1, y1, x2, y2, w + 2, p.D[0]);
-    p.line(x1, y1, x2, y2, w, p.L[2]);
-    p.line(x1 - 1, y1, x2 - 1, y2, 1, p.L[3]);
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const open = s => clamp(Math.min(s.phase / .38, (1 - s.phase) / .25));
+  const hit = s => clamp(1 - Math.abs(s.phase - .52) / .18);
+  const foot = (p,x,y,w) => {
+    p.planks(x,y,w,4); p.R(x,y+3,w,1,p.K[0]);
+    p.box(x+1,y-2,w-2,3,p.I);
   };
-  const shoe = (p, x, y, w) => {
-    p.poly([[x, y], [x + w - 3, y], [x + w, y + 3], [x + w, y + 4], [x, y + 4]], p.I);
-    p.R(x + 2, y + 3, w - 4, 1, p.D[0]);
+  // 地脚统一落在 y=95，收拢时底缘为45。侧边的固定耳与本体始终相接。
+  const heel = s => 42 + Math.round(50 * open(s));
+  const attach = (p,y=4,h=39) => {
+    p.box(1,y,5,h,p.I);
+    p.stud(3,y+3,p.I); p.stud(3,y+h-4,p.I);
   };
-  // 接缝上的两枚固定销是侧挂关系的锚点，镂空处保留后方装甲可见。
-  const mounts = (p, x, y, h = 38) => {
-    p.box(x, y, 5, h, p.D);
-    pin(p, x + 2, y + 4); pin(p, x + 2, y + h - 5);
+  const rope = (p,x,y,X,Y) => {
+    p.line(x,y,X,Y,2,p.O[0]); p.line(x,y,X,Y,1,p.O[3]);
   };
-  const spring = (p, x, y, w, h, count = 5) => {
-    p.R(x, y, w, 1, p.L[1]);
-    for (let i = 0; i < count; i++) {
-      const xx = x + i * w / count;
-      p.line(xx, y, xx + w / count / 2, y + h, 1, p.L[3]);
-      p.line(xx + w / count / 2, y + h, xx + w / count, y, 1, p.L[1]);
+  function coil(p,x,y,w,h,n=6) {
+    p.htube(x,y+Math.floor(h/2)-1,w,3,p.K);
+    for(let i=0;i<n;i++) {
+      const xx=x+i*w/n;
+      p.line(xx,y+h-1,xx+w/n*.5,y,2,p.K[0]);
+      p.line(xx+w/n*.5,y,xx+w/n,y+h-1,2,p.I[1]);
+      p.line(xx+w/n*.5,y,xx+w/n,y+h-2,1,p.L[3]);
     }
-  };
-  const steam = (p, s, x, y) => {
-    if (s.phase < 0.42 || s.phase > 0.69) return;
-    const u = (s.phase - 0.42) / 0.27;
-    for (let i = 0; i < 3; i++) p.disc(x + (i - 1) * (2 + u * 4), y - i * 3 - u * 6, 1 + u, p.P.steam[i % 2 + 1]);
-  };
-  const spark = (p, s, x, y, upward = true) => {
-    if (s.phase < 0.46 || s.phase > 0.62) return;
-    const u = (s.phase - 0.46) / 0.16, dy = upward ? -1 : 1;
-    p.line(x + 2 + u * 22, y - dy * 5, x, y, 1, p.P.steam[2]);
-    for (let i = 0; i < 4; i++) {
-      const q = u * (8 + i * 4);
-      p.line(x + 1 + q, y + dy * q * 0.65, x + 3 + q, y + dy * q * 0.65 - 2, 1, p.P.brass[i % 2 + 2]);
-    }
-  };
-
-  SA.Foundry.add('brace', [
-    {
-      name: '螺杆落地柱', note: '蜗轮带动粗螺杆伸出，方形撑靴压地锁止。',
-      draw(p, s) {
-        const e = deploy(s), y = 39 + 53 * e;
-        mounts(p, 2, 3, 40);
-        p.box(7, 5, 13, 28, p.I); p.vents(10, 9, 7, 2);
-        p.vtube(11, 25, 6, y - 21, p.L);
-        for (let z = 29; z < y - 2; z += 4) p.line(11, z + 1, 16, z - 1, 1, p.D[0]);
-        p.gear(13, 24, 7, 8, e * 5, p.B); pin(p, 13, 24);
-        p.box(9, y - 3, 10, 4, p.D); shoe(p, 4, y, 19);
-      },
-    },
-    {
-      name: '折肘撑靴', note: '上臂推开两段折肘，膝销越过死点承重。',
-      draw(p, s) {
-        const e = deploy(s), y = 39 + 53 * e, kx = 16 + e * 13, ky = 29 + e * 24;
-        mounts(p, 1, 3, 39); p.box(7, 5, 13, 12, p.I);
-        rod(p, 12, 15, kx, ky, 5); rod(p, kx, ky, 12, y, 5);
-        rod(p, 6, 21, kx - 2, ky - 3, 2);
-        p.vtube(6, 18, 5, 12, p.B); pin(p, 12, 15); pin(p, kx, ky, 3); pin(p, 12, y);
-        p.poly([[kx - 4, ky - 3], [kx + 4, ky - 3], [kx + 4, ky + 3], [kx - 2, ky + 5]], p.I);
-        shoe(p, 3, y, 20);
-      },
-    },
-    {
-      name: '剪架地锚', note: '中央丝杠撑开交叉连杆，宽脚板垂直落地。',
-      draw(p, s) {
-        const e = deploy(s), y = 39 + 53 * e, middle = 23 + e * 25;
-        p.box(2, 3, 20, 9, p.I); p.box(5, 13, 14, 6, p.D);
-        const x = 3 + e * 2, r = 21 - e * 2;
-        rod(p, x, 17, r, middle, 3); rod(p, r, 17, x, middle, 3);
-        rod(p, x, middle, r, y, 3); rod(p, r, middle, x, y, 3);
-        p.vtube(10, 8, 4, 12, p.L); p.gear(12, 10, 5, 8, e * 4, p.B);
-        pin(p, 12, (17 + middle) / 2); pin(p, 12, (middle + y) / 2);
-        pin(p, x, middle); pin(p, r, middle); shoe(p, 0, y, 24);
-      },
-    },
-    {
-      name: '卷链沉靴', note: '棘轮放下双链吊靴，套筒下沉后插销锁定。',
-      draw(p, s) {
-        const e = deploy(s), y = 39 + 53 * e;
-        p.poly([[3, 2], [19, 2], [23, 8], [23, 27], [17, 33], [4, 33]], p.I);
-        p.gear(13, 15, 9, 12, e * 4, p.B); p.disc(13, 15, 5, p.D[0]);
-        p.line(9, 14, 17, 14, 2, p.L[3]); p.line(13, 10, 13, 19, 2, p.L[2]);
-        for (const x of [5, 19]) for (let z = 29; z < y; z += 5) {
-          p.R(x, z, 3, 4, p.D[0]); p.R(x + 1, z + 1, 1, 2, p.B[2]);
-          p.R(x + 1, z + 3, 1, 2, p.L[2]);
-        }
-        p.vtube(9, 30, 7, y - 27, p.L); p.box(6, y - 4, 14, 5, p.I);
-        p.R(17, 30, 6, 3, p.B[2]); shoe(p, 0, y, 24);
-      },
-    },
-    {
-      name: '八字双撑', note: '双缸向两侧撑开斜腿，两块地靴共同落稳。',
-      draw(p, s) {
-        const e = deploy(s), y = 39 + 53 * e, dx = 3 + 12 * e;
-        p.box(5, 2, 14, 17, p.I); p.box(8, 5, 8, 8, p.B);
-        for (const side of [-1, 1]) {
-          const x = 12 + side * dx;
-          rod(p, 12 + side * 4, 16, x, y, 4);
-          const mx = 12 + side * (dx * 0.6), my = 29 + e * 25;
-          rod(p, 12, 23, mx, my, 3); pin(p, mx, my);
-          pin(p, 12 + side * 4, 16); shoe(p, x - 7, y, 14);
-        }
-        p.vtube(10, 17, 4, 17, p.B); p.box(7, 32, 10, 5, p.D);
-      },
-    },
-  ]);
-
-  // 先让小弹沿水平方向入射，触板后沿斜面离开。弹体和短尾迹与撞甲的压缩火花区分。
-  function deflect(p,s,x,y,up=true) {
-    if(s.phase<.35||s.phase>.7) return;
-    const before=s.phase<.48, dz=up?-1:1;
-    const t=before?(.48-s.phase)/.13:(s.phase-.48)/.22;
-    const X=x+Math.round(t*(before?22:14)), Y=y+(before?0:Math.round(t*24)*dz);
-    if(!before) spark(p,s,x,y,up);
-    p.line(X,Y,X+(before?6:-3),Y+(before?0:-5*dz),1,p.P.fire[2]);
-    p.R(X-1,Y-1,3,3,p.B[1]); p.R(X-1,Y-1,2,2,p.B[3]);
   }
-  SA.Foundry.add('slope', [
+  const sparks = (p,s,x,y) => {
+    if(s.phase<.47||s.phase>.65) return;
+    const q=(s.phase-.47)/.18;
+    for(let i=0;i<4;i++) {
+      const X=x+2+q*(9+i*3),Y=y+(i-1.5)*q*7;
+      p.line(X,Y,X+2,Y-1,1,p.P.steam[i%2+1]);
+    }
+  };
+  function deflect(p,s,x,y) {
+    if(s.phase<.32||s.phase>.71) return;
+    const before=s.phase<.49, q=before?( .49-s.phase)/.17:(s.phase-.49)/.22;
+    const X=x+Math.round(q*(before?21:15)),Y=y-(before?0:Math.round(q*21));
+    p.line(X,Y,X+(before?6:-4),Y+(before?0:5),1,p.P.steam[1]);
+    p.R(X-1,Y-1,3,2,p.K[0]);p.R(X-1,Y-1,2,1,p.B[3]);
+    if(!before) sparks(p,s,x,y);
+  }
+
+  SA.Foundry.add('brace',[
     {
-      name: '长楔盾板', note: '整块斜板跨在两根挂梁上，来弹沿坡面偏转。',
-      draw(p, s) {
-        const k = Math.round(hit(s)); mounts(p, 2, 4); rod(p, 7, 10, 26, 10); rod(p, 7, 37, 37, 37);
-        p.poly([[17 - k, 2], [25 - k, 2], [46 - k, 43], [46 - k, 47], [37 - k, 47]], p.L);
-        p.line(22 - k, 6, 40 - k, 41, 2, p.I[1]);
-        p.line(19 - k, 4, 39 - k, 43, 1, p.L[3]);
-        for (const [x, y] of [[23, 9], [31, 25], [39, 41]]) pin(p, x - k, y, 2);
-      }, fx(p, s) { deflect(p, s, 34, 24); },
+      // 原型取格里博瓦尔炮架的木制承重侧板和高低螺杆，改成竖直车侧千斤顶。
+      name:'木架螺旋顶',note:'两根包铁木柱夹住丝杆，手柄旋下宽厚木靴。',
+      draw(p,s) {
+        const {O,I,L,K,B}=p, y=heel(s), q=open(s);
+        attach(p,3,37);
+        p.planks(5,3,6,32);p.planks(17,3,6,32);
+        p.box(4,3,19,5,I);p.box(5,29,18,6,I);
+        p.vtube(12,8,4,y-7,L);
+        for(let z=9;z<y-1;z+=4) p.line(12,z+2,15,z,1,K[0]);
+        p.box(9,18,10,7,O);p.stud(13,21,I);
+        p.beam(14,21,20,18+Math.round(q*5),3,I);
+        p.box(19,15+Math.round(q*5),4,7,O);
+        p.box(10,y-5,8,6,I);foot(p,5,y,18);
+        for(const z of [8,28]) {p.box(5,z,6,3,K);p.box(17,z,6,3,K);}
+      }
     },
     {
-      name: '叠瓦偏弹甲', note: '三片独立斜瓦搭接，受击时各自轻摆卸力。',
-      draw(p, s) {
-        mounts(p, 2, 3, 41); p.vtube(10, 6, 4, 36, p.B);
-        for (let i = 0; i < 3; i++) {
-          const y = 2 + i * 14, k = Math.round(hit(s) * (i === 1 ? 2 : 1));
-          rod(p, 7, y + 7, 23 - k, y + 7, 3);
-          p.poly([[15 - k, y], [31 - k, y], [44 - k, y + 15], [30 - k, y + 17], [15 - k, y + 5]], p.I);
-          p.line(18 - k, y + 3, 31 - k, y + 3, 1, p.L[3]); pin(p, 19 - k, y + 6);
+      // 原型为十九世纪铁路起道机。粗齿条与棘爪承重，小轮只负责手摇减速。
+      name:'棘条起道机',note:'带齿铁柱逐格下移，外侧棘爪卡住抬起的车体。',
+      draw(p,s) {
+        const {I,L,K,O,B}=p,y=heel(s),q=open(s);
+        attach(p,3,35);p.poly([[6,4],[18,4],[23,10],[23,32],[17,37],[5,37]],I);
+        p.planks(7,9,7,19);p.box(6,7,9,4,K);p.box(6,26,9,5,K);
+        p.vtube(15,9,6,y-7,K);p.R(17,10,2,y-9,L[2]);
+        for(let z=12;z<y-2;z+=5) {p.R(15,z,5,2,L[3]);p.R(15,z+2,3,1,K[0]);}
+        p.spoke(12,22,8,4,q*2,I,2);p.stud(12,22);
+        p.beam(12,22,18,14+Math.round(q*5),3,O);p.box(17,12+Math.round(q*5),4,6,K);
+        p.poly([[20,29],[23,29],[22,36],[17,36]],L);p.stud(21,31,I);
+        p.box(12,y-5,11,6,I);foot(p,2,y,22);
+      }
+    },
+    {
+      // 原型为野战炮后拖脚和驻锄，保留楔形锄板、铁包木尾梁和牵引眼。
+      name:'炮尾驻锄',note:'包铁木拖脚向下放出，宽刃驻锄咬住地面。',
+      draw(p,s) {
+        const {O,I,L,K}=p,y=heel(s),q=open(s),x=14+Math.round(5*q);
+        attach(p,3,34);p.planks(5,4,16,12);p.box(5,4,16,3,I);
+        p.beam(12,12,x,y-8,9,O);p.beam(9,13,x-3,y-8,2,I);
+        for(let z=18;z<y-8;z+=14) p.box(9+Math.round((x-12)*(z-12)/(y-20)),z,8,3,I);
+        p.poly([[x-9,y-8],[x+3,y-7],[x+4,y+4],[x-12,y+4],[x-14,y+1]],I);
+        p.line(x-11,y+2,x+2,y+2,1,L[3]);p.stud(x-3,y-3,I);
+        p.spoke(12,12,5,4,0,K,2);
+        rope(p,5,19,x-5,y-8);p.stud(5,19,I);
+      }
+    },
+    {
+      // 原型为炮架折叠木撑与营地重木支架。膝部铁铰链承担折叠，木梁保留明显厚度。
+      name:'折膝木撑',note:'两段木撑在大铁铰处展开，铁箍脚垫压实地面。',
+      draw(p,s) {
+        const {O,I,L,K}=p,y=heel(s),q=open(s),kx=15+Math.round(q*14),ky=25+Math.round(q*28);
+        attach(p,3,35);p.planks(5,5,15,12);p.box(5,5,15,3,I);
+        p.beam(11,14,kx,ky,8,O);p.beam(kx,ky,12,y-1,8,O);
+        p.beam(9,14,kx-2,ky,2,I);p.beam(kx-2,ky,10,y-2,2,I);
+        p.box(kx-4,ky-5,9,10,I);p.stud(kx,ky,I);p.stud(11,14,I);
+        p.beam(5,23,kx,ky,3,K);p.box(7,y-5,11,7,I);foot(p,2,y,21);
+        p.R(kx-2,ky-3,2,6,L[3]);
+      }
+    },
+    {
+      // 原型为早期迫击炮的双脚与底板，采用手摇卷索收腿，改为可挂在车侧的炮垫。
+      name:'双脚炮垫',note:'手摇绳盘放开双脚，两只铁鞋向外张开承重。',
+      draw(p,s) {
+        const {O,I,L,K}=p,y=heel(s),q=open(s),dx=5+Math.round(q*12);
+        attach(p,3,34);p.planks(6,4,17,13);p.box(5,3,18,4,I);
+        for(const d of [-1,1]) {
+          const x=12+d*dx;
+          p.beam(12+d*4,14,x,y-1,5,O);p.beam(12+d*3,15,x,y-1,2,I);
+          p.box(x-3,y-6,6,8,I);foot(p,x-6,y,12);
         }
-      }, fx(p, s) { deflect(p, s, 39, 23); },
-    },
-    {
-      name: '折脊双坡盾', note: '中央突脊分开上下斜面，两端挂耳承担撞击。',
-      draw(p, s) {
-        const k = Math.round(hit(s)); mounts(p, 1, 4, 39);
-        rod(p, 6, 10, 20, 10); rod(p, 6, 38, 20, 38);
-        p.poly([[18 - k, 2], [27 - k, 2], [47 - k, 23], [44 - k, 27], [20 - k, 17]], p.L);
-        p.poly([[20 - k, 29], [44 - k, 21], [47 - k, 25], [27 - k, 47], [18 - k, 47]], p.I);
-        p.box(36 - k, 21, 11, 7, p.D); p.R(39 - k, 22, 6, 1, p.L[3]);
-        pin(p, 21 - k, 10); pin(p, 21 - k, 38);
-      }, fx(p, s) { deflect(p, s, 46, 23); },
-    },
-    {
-      name: '百叶甲扇', note: '四道厚百叶共同倾斜，连杆牵住每片后缘。',
-      draw(p, s) {
-        mounts(p, 2, 3, 42); p.vtube(11, 5, 4, 37, p.B);
-        for (let i = 0; i < 4; i++) {
-          const y = 3 + i * 10, k = Math.round(hit(s));
-          p.poly([[16, y], [35 - k, y], [46 - k, y + 9], [31 - k, y + 11], [16, y + 5]], p.L);
-          p.line(20, y + 3, 33 - k, y + 3, 1, p.I[1]);
-          pin(p, 17, y + 4);
-        }
-        rod(p, 13, 9, 13, 39, 2); p.box(6, 18, 11, 11, p.D); pin(p, 10, 23);
-      }, fx(p, s) { deflect(p, s, 41, 24); },
-    },
-    {
-      name: '阶梯折面甲', note: '错开的箱形折板压成梯面，背后桁架保持透空。',
-      draw(p, s) {
-        mounts(p, 1, 3, 41); rod(p, 6, 7, 27, 42, 3); rod(p, 6, 42, 28, 7, 3);
-        rod(p, 26, 42, 40, 42, 3); rod(p, 22, 7, 28, 7, 3);
-        const k = Math.round(hit(s));
-        p.poly([[16, 2], [26 - k, 2], [26 - k, 13], [34 - k, 13], [34 - k, 25], [41 - k, 25], [47 - k, 42], [47 - k, 47], [37 - k, 47], [22, 23]], p.I);
-        p.line(18, 4, 24 - k, 11, 1, p.L[3]); p.line(28 - k, 15, 33 - k, 23, 1, p.L[3]);
-        p.line(36 - k, 28, 43 - k, 42, 1, p.L[3]);
-        pin(p, 22, 9); pin(p, 30 - k, 21); pin(p, 40 - k, 38);
-      }, fx(p, s) { deflect(p, s, 37, 27); },
-    },
+        p.beam(12-dx,y-14,12+dx,y-14,3,K);
+        rope(p,12,13,12-dx,y-14);rope(p,12,13,12+dx,y-14);
+        p.spoke(15,15,7,4,q*2,O,2);p.stud(15,15,I);
+      }
+    }
   ]);
 
-  SA.Foundry.add('buffer', [
+  SA.Foundry.add('slope',[
     {
-      name: '双缸浮盾', note: '两根液压活塞退入导套，厚前盾缓慢回弹。',
-      draw(p, s) {
-        const k = Math.round(hit(s) * 9), x = 39 - k;
-        mounts(p, 1, 3, 42);
-        for (const y of [10, 34]) {
-          p.htube(5, y - 4, 18, 8, p.I); p.htube(18, y - 2, x - 15, 4, p.L);
-          p.box(6, y - 6, 5, 12, p.B); pin(p, x, y);
+      // 原型为1860年代弗吉尼亚号式斜炮廓，木质厚衬外覆铆接铁板。
+      name:'木衬斜炮廓',note:'厚木楔撑住整面斜铁甲，小炮眼藏在装甲折线上。',
+      draw(p,s) {
+        const {O,I,L,K}=p,k=Math.round(hit(s));
+        p.planks(3,29,40,15);p.poly([[5,7],[22,7],[43-k,41],[8,41]],O);
+        // 木衬剖面露出叠合板与贯穿的锻铁拉条。
+        for(let y=13;y<39;y+=6) {
+          const end=19+Math.round((y-7)*.6);
+          p.R(7,y,end-7,1,O[1]);p.R(9,y+1,6,1,O[3]);
         }
-        p.poly([[x, 2], [47 - k, 6], [47 - k, 41], [x, 47], [x - 2, 41], [x - 2, 8]], p.L);
-        p.R(x + 2, 10, 3, 28, p.I[1]); p.line(x + 1, 8, x + 1, 40, 1, p.L[3]);
-        p.line(13, 14, 13, 29, 2, p.B[2]); p.line(13, 29, 20, 29, 2, p.B[2]);
-        p.gauge(20, 25, 4, 0.2 + hit(s) * 0.75);
-      }, fx(p, s) { steam(p, s, 17, 5); spark(p, s, 46 - Math.round(hit(s) * 9), 22, false); },
+        p.beam(9,36,19,13,4,K);p.stud(18,15,I);p.stud(10,34,I);
+        p.poly([[18-k,3],[25-k,3],[46-k,39],[46-k,45],[39-k,45],[18-k,9]],I);
+        p.beam(20-k,6,42-k,41,3,L);
+        for(let i=0;i<5;i++) p.stud(23-k+i*4,11+i*6,I);
+        p.poly([[28-k,22],[33-k,22],[37-k,29],[31-k,29]],K);
+        p.line(29-k,23,33-k,23,1,L[3]);p.box(2,40,43,6,K);
+        p.box(2,8,6,35,I);p.stud(4,12,I);p.stud(4,37,I);
+      },fx(p,s){deflect(p,s,35,25);}
     },
     {
-      name: '板簧弓甲', note: '四条层叠钢簧向内弯曲，中央撞甲顺势后退。',
-      draw(p, s) {
-        const k = Math.round(hit(s) * 8), x = 40 - k;
-        mounts(p, 1, 3, 42);
-        for (let i = 0; i < 4; i++) {
-          const bx = 9 + i * 3, mid = 35 - k + i * 1;
-          p.line(bx, 6, mid, 23, 2, p.I[0]); p.line(mid, 23, bx, 42, 2, p.I[0]);
-          p.line(bx, 6, mid, 23, 1, i % 2 ? p.L[2] : p.L[3]);
-          p.line(mid, 23, bx, 42, 1, p.L[1]);
+      // 原型为早期铁甲舰的层叠船舷和贯穿铁箍，厚板侧缘能看到交错木料。
+      name:'铁箍舷墙',note:'船舷式厚木墙包上斜铁箍，交错端木承住来弹。',
+      draw(p,s) {
+        const {O,I,L,K}=p,k=Math.round(hit(s)),x=39-k;
+        p.poly([[5,4],[21,4],[x,39],[x,46],[5,46]],O);
+        for(let y=8;y<44;y+=6) {p.line(7,y,Math.min(x,21+(y-4)*.45),y,1,O[0]);p.stud(10,y+2,K);}
+        p.poly([[20-k,1],[27-k,1],[46-k,40],[46-k,47],[39-k,47],[20-k,8]],I);
+        for(const y of [9,27,40]) {
+          const xx=23-k+Math.round((y-5)*.46);
+          p.beam(5,y,xx,y,4,K);p.stud(xx,y,I);
         }
-        p.box(5, 4, 17, 5, p.B); p.box(5, 40, 17, 5, p.B);
-        p.poly([[x - 2, 11], [47 - k, 15], [47 - k, 33], [x - 2, 38], [x - 4, 31], [x - 4, 18]], p.L);
-        p.box(x - 7, 20, 10, 8, p.D); pin(p, x - 4, 24);
-      }, fx(p, s) { spark(p, s, 46 - Math.round(hit(s) * 8), 23, false); },
+        p.box(2,3,6,44,I);p.stud(4,6,I);p.stud(4,43,I);
+        p.beam(23-k,4,43-k,43,1,L);
+      },fx(p,s){deflect(p,s,35,25);}
     },
     {
-      name: '双簧门闩盾', note: '横向螺簧夹住滑杆，中央闩扣限制最大行程。',
-      draw(p, s) {
-        const k = Math.round(hit(s) * 9), x = 38 - k;
-        mounts(p, 1, 3, 41);
-        for (const y of [10, 34]) {
-          p.htube(7, y, x - 3, 4, p.D);
-          spring(p, 10, y - 4, x - 9, 11, 5);
-          p.box(6, y - 6, 5, 15, p.I); p.box(x - 1, y - 5, 4, 13, p.B);
+      // 原型为一战战壕盾和炮盾。观察缝与下部折边清楚表达厚钢板，支撑杆接到车甲。
+      name:'战壕视孔盾',note:'带窄视孔的钢盾向后倾，底部折边扣住木制撑座。',
+      draw(p,s) {
+        const {O,I,L,K}=p,k=Math.round(hit(s));
+        p.planks(2,35,37,11);p.box(2,40,39,6,K);
+        p.beam(5,37,24,13,5,O);p.beam(5,39,31,32,5,I);
+        p.poly([[24-k,2],[34-k,2],[46-k,36],[43-k,45],[36-k,45],[21-k,10]],I);
+        p.poly([[27-k,6],[32-k,6],[35-k,14],[29-k,14]],K);
+        p.line(28-k,7,32-k,7,1,L[3]);p.line(24-k,4,37-k,38,2,L[3]);
+        p.poly([[34-k,35],[44-k,35],[43-k,43],[36-k,43]],L);
+        p.stud(27-k,18,I);p.stud(32-k,31,I);p.stud(39-k,39,I);
+        p.box(2,11,5,31,I);p.stud(4,15,I);
+      },fx(p,s){deflect(p,s,38,26);}
+    },
+    {
+      // 原型取十九世纪临时铁道炮台的铁轨压条和木横枕，以粗重轨头组成斜向护面。
+      name:'铁轨枕木甲',note:'斜排旧铁轨压在横枕上，轨头和螺栓形成厚重护面。',
+      draw(p,s) {
+        const {O,I,L,K}=p,k=Math.round(hit(s));
+        p.planks(3,4,10,41);p.box(2,39,42,7,K);
+        p.beam(10,8,40,39,9,O);p.beam(10,31,34,31,8,O);
+        for(let i=0;i<4;i++) {
+          const x=12+i*6-k,y=3+i*4;
+          p.poly([[x,y],[x+5,y],[x+15,38+i*2],[x+13,43+i],[x+9,43+i]],K);
+          p.beam(x+2,y+2,x+12,40+i,3,I);
+          p.stud(x+6,20+i*4,I);
         }
-        p.poly([[x + 1, 3], [47 - k, 3], [47 - k, 45], [x + 1, 45], [x - 2, 38], [x - 2, 10]], p.I);
-        p.box(7, 20, x + 1, 8, p.D); p.R(9, 23, x - 7, 2, p.L[3]);
-        p.box(x - 1, 18, 7, 12, p.B); p.R(x + 3, 20, 1, 8, p.B[0]);
-        p.line(x + 3, 7, x + 3, 15, 1, p.L[3]); p.line(x + 3, 33, x + 3, 41, 1, p.L[3]);
-      }, fx(p, s) { spark(p, s, 46 - Math.round(hit(s) * 9), 24, false); },
+        p.box(2,5,5,37,I);p.stud(4,9,I);p.stud(4,36,I);
+      },fx(p,s){deflect(p,s,38,25);}
     },
     {
-      name: '剪架缓冲盾', note: '交叉支架压开滑块，底部阻尼筒吸收猛撞。',
-      draw(p, s) {
-        const k = Math.round(hit(s) * 9), x = 38 - k;
-        mounts(p, 1, 2, 44); p.box(7, 4, 5, 40, p.D);
-        rod(p, 10, 9, x, 37, 4); rod(p, 10, 38, x, 9, 4);
-        pin(p, (10 + x) / 2, 23, 3);
-        for (const y of [9, 37]) { p.box(6, y - 3, 9, 7, p.B); pin(p, x, y); }
-        p.htube(12, 39, x - 4, 7, p.I); p.htube(21, 41, x - 13, 3, p.L);
-        p.poly([[x, 2], [47 - k, 6], [47 - k, 42], [x, 47], [x - 2, 43], [x - 2, 7]], p.L);
-        p.box(x + 1, 17, 5, 15, p.I); p.R(x + 2, 19, 1, 11, p.L[3]);
-      }, fx(p, s) { steam(p, s, 18, 39); spark(p, s, 46 - Math.round(hit(s) * 9), 23, false); },
+      // 原型为军舰舷侧铰接炮门，厚木门与包铁边框通过长铰轴倾斜悬挂。
+      name:'铰门护甲帘',note:'包铁木门由顶铰轴斜吊，受击时门底向内轻摆。',
+      draw(p,s) {
+        const {O,I,L,K}=p,k=Math.round(hit(s)*2);
+        p.planks(2,3,10,43);p.box(2,3,7,43,I);p.beam(7,6,29,6,6,O);
+        p.poly([[23,3],[31,3],[45-k,41],[41-k,47],[34-k,47],[20,8]],O);
+        p.poly([[26,3],[31,3],[45-k,41],[41-k,47],[38-k,45]],I);
+        p.beam(23,6,39-k,43,3,I);
+        for(const y of [13,31]) {
+          const x=24+Math.round(y*.34)-k;
+          p.beam(x-7,y,x+4,y+2,4,K);p.stud(x,y,I);
+        }
+        p.htube(17,3,16,6,I);p.stud(22,6);p.stud(29,6);
+        rope(p,7,30,35-k,39);p.box(3,38,10,7,K);
+      },fx(p,s){deflect(p,s,37,27);}
+    }
+  ]);
+
+  SA.Foundry.add('buffer',[
+    {
+      // 原型为十九世纪铁路机车端梁、双缓冲头与螺旋挂钩，压簧直接外露。
+      name:'铁路双缓冲',note:'端梁伸出两只圆缓冲头，粗压簧收短后把撞头推回。',
+      draw(p,s) {
+        const {O,I,L,K}=p,k=Math.round(hit(s)*8),x=40-k;
+        p.planks(3,3,9,43);p.box(3,3,9,5,I);p.box(3,40,9,6,I);
+        for(const y of [12,34]) {
+          p.box(9,y-6,6,13,K);coil(p,15,y-5,x-17,10,5);
+          p.htube(11,y-1,x-9,4,L);p.box(x-2,y-7,7,15,I);
+          p.poly([[x+2,y-8],[x+7,y-6],[x+7,y+6],[x+2,y+8]],K);
+          p.R(x+4,y-4,2,8,L[2]);p.stud(10,y,I);
+        }
+        p.htube(10,21,14,5,K);p.beam(23,24,24,29,3,I);p.beam(24,29,29,26,3,I);
+        p.stud(7,7,I);p.stud(7,42,I);
+      },fx(p,s){sparks(p,s,46-Math.round(hit(s)*8),24);}
     },
     {
-      name: '配重摆甲', note: '前甲带动摆臂上抬配重，重块下落令盾复位。',
-      draw(p, s) {
-        const k = Math.round(hit(s) * 8), x = 39 - k, lift = Math.round(hit(s) * 10);
-        mounts(p, 1, 3, 42); p.gear(15, 13, 8, 8, -hit(s) * 0.6, p.B);
-        rod(p, 15, 13, x, 8 + k, 4); rod(p, 15, 13, 11, 32 - lift, 4);
-        p.poly([[4, 28 - lift], [17, 28 - lift], [22, 36 - lift], [19, 44 - lift], [2, 44 - lift]], p.D);
-        p.R(5, 32 - lift, 11, 3, p.I[2]); p.R(5, 38 - lift, 12, 2, p.I[1]);
-        pin(p, 15, 13, 3); pin(p, x, 9 + k);
-        rod(p, 12, 42, x, 39, 3);
-        p.poly([[x, 3 + k], [47 - k, 8 + k], [47 - k, 40], [x - 3, 46], [x - 3, 12]], p.I);
-        p.R(x + 1, 16 + k, 3, 20 - k, p.L[3]); pin(p, x, 38);
-      }, fx(p, s) { spark(p, s, 46 - Math.round(hit(s) * 8), 24, false); },
+      // 原型为马车和早期机车的层叠叶片簧，弯曲簧片通过夹箍接在厚木撞梁上。
+      name:'叶簧车首梁',note:'五层弓形板簧托住木撞梁，簧片弯曲让出缓冲行程。',
+      draw(p,s) {
+        const {O,I,L,K}=p,k=Math.round(hit(s)*8),x=37-k;
+        p.planks(3,4,8,40);p.box(2,4,9,5,I);p.box(2,39,9,6,I);
+        for(let i=0;i<5;i++) {
+          const a=9+i*2,b=x-i;
+          p.beam(a,8,b,24,2,I);p.beam(b,24,a,41,2,I);
+          p.line(a,8,b,24,1,i%2?L[3]:K[3]);p.line(b,24,a,41,1,i%2?I[3]:K[3]);
+        }
+        p.box(5,5,14,5,K);p.box(5,38,14,5,K);
+        p.planks(x-1,7,10,35);p.box(x-2,7,12,5,I);p.box(x-2,37,12,5,I);
+        p.box(x-3,20,12,9,K);p.stud(x+2,24,I);
+        p.stud(8,8,I);p.stud(8,40,I);
+      },fx(p,s){sparks(p,s,46-Math.round(hit(s)*8),25);}
     },
+    {
+      // 原型为铁路止挡的枕木斜撑和端梁，改成有导轨行程的车头短缓冲器。
+      name:'枕木止挡架',note:'双层木梁沿铁导轨后滑，短粗斜撑和钢箍承住撞击。',
+      draw(p,s) {
+        const {O,I,L,K}=p,k=Math.round(hit(s)*7),x=35-k;
+        p.box(2,39,44,7,I);p.box(2,4,6,41,I);
+        p.beam(7,40,x,11,9,O);p.beam(9,41,x+2,13,3,K);
+        p.planks(x-2,5,13,40);p.box(x-3,8,15,5,I);p.box(x-3,34,15,6,I);
+        p.beam(7,28,x,28,8,O);p.box(7,24,5,10,K);
+        p.htube(8,39,x-2,5,K);p.R(9,39,x-5,1,L[3]);
+        p.box(x+1,17,8,14,K);p.R(x+2,18,6,2,I[2]);
+        for(const y of [11,36])p.stud(x+3,y,I);
+        p.stud(6,42,I);p.stud(6,8,I);
+      },fx(p,s){sparks(p,s,46-Math.round(hit(s)*7),24);}
+    },
+    {
+      // 原型为舰船靠球、盘绳护舷和木护梁，软质缓冲物随撞击压扁，外罩铁框限位。
+      name:'盘绳护舷盾',note:'粗麻绳盘垫在铁木护梁前，受撞时盘绳压扁卸力。',
+      draw(p,s) {
+        const {O,I,L,K}=p,k=Math.round(hit(s)*5),x=35-k;
+        p.planks(3,4,9,41);p.box(2,5,11,5,I);p.box(2,39,11,6,I);
+        p.beam(9,11,x-2,11,5,I);p.beam(9,39,x-2,39,5,I);
+        p.planks(x-5,6,8,39);p.box(x-6,6,9,4,K);p.box(x-6,39,9,5,K);
+        p.poly([[x+1,8],[x+8,11],[x+11,20],[x+11,31],[x+7,42],[x+1,45],[x-2,37],[x-2,17]],O);
+        for(let y=13;y<40;y+=4) {
+          p.beam(x,y,x+8-Math.round(k/2),y,3,O);
+          p.line(x+1,y-1,x+7-Math.round(k/2),y-1,1,O[3]);
+        }
+        rope(p,x+3,9,x+3,43);rope(p,8,12,x+2,17);rope(p,8,38,x+2,35);
+        p.stud(7,8,I);p.stud(7,42,I);
+      },fx(p,s){sparks(p,s,45-Math.round(hit(s)*5),23);}
+    },
+    {
+      // 原型为一战十八磅炮的缓冲回程机构，保留厚铸耳、外露簧与帆布防尘套。
+      name:'炮床回程盾',note:'炮架式回程簧压入铸耳，帆布防尘套随前盾折收。',
+      draw(p,s) {
+        const {O,I,L,K}=p,k=Math.round(hit(s)*8),x=38-k;
+        p.box(2,3,8,42,I);p.planks(3,6,7,35);
+        p.htube(7,8,21,8,I);p.box(8,6,6,12,K);p.htube(23,10,x-18,4,L);
+        p.beam(8,37,x,37,5,I);coil(p,11,26,x-11,9,6);
+        for(let i=0;i<5;i++) {
+          const xx=11+i*(x-13)/5;
+          p.poly([[xx,19],[xx+3,18],[xx+5,25],[xx+2,25]],O);
+        }
+        p.beam(10,22,x-1,22,2,K);
+        p.poly([[x,4],[x+8,7],[x+8,40],[x+2,46],[x-3,42],[x-3,11]],I);
+        p.box(x-2,13,6,7,K);p.box(x-2,32,6,7,K);p.stud(x+1,16,I);p.stud(x+1,35,I);
+        p.line(x+5,10,x+5,38,1,L[3]);p.stud(5,7,I);p.stud(5,41,I);
+      },fx(p,s){sparks(p,s,45-Math.round(hit(s)*8),23);}
+    }
   ]);
 })();

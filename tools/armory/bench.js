@@ -2,13 +2,14 @@
 (() => {
   'use strict';
   const F=SA.Foundry, $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
-  const letters='ABCDE', key='sa.armory.design.v1';
+  // 重画后字母对应新的机械，第一期选择仍保留在原键中，避免错套到新版。
+  const letters='ABCDE', key='sa.armory.design.v2';
   const groups=[
     ['siege','蓄压破城炮',3,2,'重炮位','压力升足再开火。看炮尾、承力架和整根炮管的后坐。','cannon_heavy'],
     ['scatter','蒸汽霰弹炮',2,1,'前置炮位','贴近后一次打出一片弹丸。短身宽口，给火力留出扇面。','cannon_m'],
     ['mine','机械布雷器',2,2,'车尾','让追兵压上机械雷。看雷体能否越过车尾，避开履带。','rocket_rack'],
     ['water','高压水炮',2,1,'前置炮位','越过非装甲件，浇熄一座锅炉。装甲能挡水，水束没有推力。','steamjet'],
-    ['flywheel','飞轮储能器',2,2,'侧挂','平时存下转动惯量，在起步和急加速时释放。','gyroscope'],
+    ['flywheel','飞轮储能器',2,2,'侧挂','飞轮旋转储存动能，起步和急加速时释放。','gyroscope'],
     ['booster','反冲推进器',2,1,'前侧挂','朝前喷汽，借反冲迅速倒车，脱离贴身缠斗。','steamjet'],
     ['smoke','烟幕发生器',1,2,'侧挂','向上排出浓烟，短时遮蔽车身。烟道上方需要留空。','condenser'],
     ['brace','机械支撑脚',1,2,'侧挂','停车后放下撑靴，稳住重炮。切到装车看落点。','piston'],
@@ -16,7 +17,7 @@
     ['buffer','缓冲撞甲',2,2,'车头侧挂','正面受撞时压缩让位，吸收一部分冲击。复位前难挡第二撞。','bucket']
   ].map(([id,name,w,h,place,desc,old],i)=>({id,name,w:w*24,h:h*24,place,desc,old,no:String(i+1).padStart(2,'0'),variants:F.groups[id],aim:['siege','scatter','water'].includes(id)}));
   const cards=[], dialog=$('#inspect'), review=$('#review');
-  let selected={}, mode='paint', mt=1, playing=false, phase=0, last=0, detail, test='single', resume=false;
+  let selected={}, mode='paint', mt=3, playing=false, phase=0, last=0, detail, test='single', resume=false;
   try { selected=JSON.parse(localStorage.getItem(key))||{}; } catch { /* 拒绝本地存储时仍可在本页选稿。 */ }
   function canvas(w,h) {
     const cv=document.createElement('canvas');
@@ -44,7 +45,7 @@
   function frame(a,active=false) {
     const bounds={
       siege:[0,0,86,48],scatter:[0,0,55,24],
-      brace:[-13,0,54,96],mine:[-18,0,66,96],smoke:[0,-24,24,72],
+      brace:[-13,0,54,96],mine:[-24,0,72,96],smoke:[-4,-27,32,75],
       booster:[0,0,78,24],water:[0,-4,74,28],slope:[0,0,70,48],buffer:[0,0,70,48]
     };
     if(active && a.id==='siege') return [-3,-12,102,60];
@@ -57,7 +58,7 @@
     const g=cv.getContext('2d'), id=a.id, rear=id==='mine', gun=a.aim;
     g.clearRect(0,0,cv.width,cv.height);
     const mod=(k,x,y,o={})=>SA.SPR.drawModule(g,k,x,y,{mt:m,heat:.6,water:.8,...o});
-    const left=20, top=30;
+    const left=24, top=30;
     for(let i=0;i<3;i++) mod('track',left+48*i,top+48,{connL:i>0,connR:i<2,ri:i,rn:3,phase:0});
     const p=F.pen(g);
     p.box(left,top+43,144,5,p.D);
@@ -117,6 +118,7 @@
     for(const c of cards) showCard(c,true);
     $('#motion').textContent=playing?'Ⅱ 定格':'▷ 看动作';
     for(const b of all('[data-mode]')) b.setAttribute('aria-pressed',b.dataset.mode===mode);
+    if($('#pair').open) comparePair();
   }
   // 每件保留一个字母，再点同稿可取消。选稿单只记装备和字母，独立于玩家存档。
   function selection() {
@@ -141,15 +143,67 @@
     try { localStorage.setItem(key,JSON.stringify(selected)); } catch { /* 本机不允许存储时保留当前页的选择。 */ }
     selection();
   }
+  // 内部选稿图录。链接只供手动查阅，不远程加载素材，所有图像仍由本地像素代码绘制。
+  // 第一项是机构原型，第二项说明取舍，其余是可追溯的图录或史料。
+  const sources={
+    siege:['拿破仑炮架与一战重榴弹炮',
+      '长炮参考法国木辐轮炮架。厚床炮取德国伽马重榴弹炮的固定承座，吊弹款参考一战英军攻城炮的体量。蓄压与车载炮床是游戏改装。',
+      ['格里博瓦尔十二磅炮','Canon_de_12_Gribeauval'],['伽马重榴弹炮','42_cm_Gamma_howitzer'],['英军 9.2 英寸榴弹炮','BL_9.2-inch_howitzer']],
+    scatter:['卡隆舰炮、齐射枪与手摇排枪',
+      '卡隆炮提供短粗的铸铁身管与矮滑架。诺克枪把七根枪管束在一起，法国雷菲排枪以曲柄依次击发。这里借用三种不同构造，改作近距离蒸汽武器。',
+      ['卡隆炮图册','Category:Carronades'],['诺克七管枪','https://the-past.com/article/back-to-the-drawing-board-the-nock-volley-gun/'],['雷菲排枪','Mitrailleuse']],
+    mine:['1918 年北海布雷作业',
+      '当时的锚雷坐在带轮的钢制锚箱上，沿甲板轨道送到舰尾。锚车、尾门和缆鼓取自这套布放方法。改成车尾落雷，锚箱留在车上。',
+      ['美海军放雷示意图','File:NH_61113_North_Sea_Mine_Barrage,_Diagram_of_Launch.jpg'],['北海布雷照片','File:80-G-1025353_(32793631510).jpg'],['甲板轨道与锚箱','North_Sea_Mine_Barrage']],
+    water:['马拉蒸汽消防机与消防船水炮',
+      '立炉和木辐轮参考十九世纪的马拉蒸汽消防机。英国消防船 Fire Queen 原有三缸泵和两组水带卷盘，1900 年把其中一组换成水炮。浇熄对手锅炉是游戏设定。',
+      ['1882 年马拉消防机','File:1882_Horse-drawn_Shand,_Mason_%26_Co._steam_fire_engine_pic3.JPG'],['消防泵部件版画','File:Depictions_of_types_of_fire-engines_and_different_parts_ther_Wellcome_V0039401.jpg'],['消防船与水炮','Fireboat']],
+    flywheel:['十九世纪厂房传动与泵站摇梁',
+      '卧式蒸汽机用曲柄把活塞的往复运动变成连续转动。摇梁机把汽缸和飞轮分放在高柱两侧。立轮款去掉方框，露出四辐轮、偏心销与长连杆。',
+      ['1859 年科利斯式卧机','File:1859_Corliss_Steam_Engine_at_British_Engineerium,_Hove.JPG'],['克罗斯内斯泵站摇梁机','File:Alexandra_beam_engine_Crossness_Pumping_Station_London_England_01.jpg']],
+    booster:['蒸汽给水喷射器与机车阀组',
+      '蒸汽给水喷射器以蒸汽喷嘴、混合段和输送管向锅炉送水。这里借用管节、法兰和启闭阀的样子，向前放汽让车倒退属于架空用途。',
+      ['十九世纪吉法尔喷射器插图','https://en.wikipedia.org/wiki/File:Injector_Giffard-02.jpg'],['喷射器结构','Injector']],
+    smoke:['蒸汽舰烟囱与炉膛风门',
+      '蒸汽舰可借调节进风制造浓烟，也有把油喷入热烟道的办法。车载样机缩小了烟道，分别露出风门、火星捕集罩或供油桶。',
+      ['1916 年日德兰海战舰影','File:HMS_Warspite_and_HMS_Malaya_during_the_battle_of_Jutland.jpg'],['舰用发烟方法','Smoke_screen']],
+    brace:['火炮高低机与迫击炮座板',
+      '木架升降借用了拿破仑时期炮架上的螺杆。双脚与宽底板取自一战斯托克斯迫击炮，改成可沿车侧落下的支撑机构。',
+      ['格里博瓦尔炮架','Gribeauval_system'],['斯托克斯迫击炮图册','Category:3_inch_Stokes_Mortar']],
+    slope:['1862 年弗吉尼亚号铁甲舰',
+      '斜炮廓以厚木背衬托住铁板，外露的是斜面、炮眼和贯穿拉条。此处把舰体的一段改为可拆卸的车首附甲，偏弹只按游戏里的小口径来弹演示。',
+      ['斜炮廓结构','Casemate_ironclad'],['弗吉尼亚号','CSS_Virginia']],
+    buffer:['铁路缓冲头与野炮回程簧',
+      '铁路车辆把缓冲头装在车端，受撞时沿导杆压入。回程盾另取一战野炮的驻退复进机构，让滑杆、板簧或护舷垫显出受力行程。',
+      ['铁路车端缓冲器','Buffer_(rail_transport)'],['英军十八磅野炮','QF_18-pounder_gun'],['轨道止挡','Buffer_stop']]
+  };
+  function reference(id) {
+    const [title,note,...items]=sources[id], ref=document.createElement('details');
+    ref.className='reference';
+    ref.innerHTML='<summary>原型图录<span>'+title+'</span></summary><div><p>'+note+'</p></div>';
+    for(const [label,url] of items) {
+      const link=document.createElement('a');
+      link.href=url.startsWith('https://')?url:(url.includes(':')?'https://commons.wikimedia.org/wiki/':'https://en.wikipedia.org/wiki/')+url;
+      link.target='_blank';link.rel='noopener noreferrer';link.textContent=label+' ↗';
+      ref.querySelector('div').append(link);
+    }
+    return ref;
+  }
   function makeRow(a) {
     $('#index').insertAdjacentHTML('beforeend','<a href="#'+a.id+'"><span class="num">'+a.no+'</span>'+a.name+'</a>');
     const row=document.createElement('section');
     row.id=a.id;
     row.innerHTML='<div class="heading"><span class="num">'+a.no+'</span><h2>'+a.name+'</h2><p>'+a.desc+'</p><span class="dimensions">'+a.place+'　'+a.w+' × '+a.h+' px</span></div><div class="tiles"></div>';
+    row.querySelector('.tiles').before(reference(a.id));
     a.variants.forEach((v,n)=>{
       const card=document.createElement('article');
       card.innerHTML='<button class="preview grid" aria-label="放大'+a.name+letters[n]+'"></button><div class="info"><div class="label"><span class="letter">'+letters[n]+'</span><h3>'+v.name+'</h3></div><p>'+v.note+'</p><button></button></div>';
       const c={a,n,card,el:card.querySelector('.preview'),btn:card.querySelector('.info button'),img:sheet(a),car:canvas(226,130)};
+      if(v.kept||v.previous) {
+        const stamp=document.createElement('span');
+        stamp.className='kept';stamp.textContent=v.previous?'保留改绘':'保留原稿';
+        card.querySelector('.label').append(stamp);
+      }
       cards.push(c);
       c.el.onclick=()=>open(c);
       c.btn.onclick=()=>pick(c);
@@ -159,6 +213,7 @@
     $('#gallery').append(row);
   }
   for(let i=1;i<=6;i++) $('#metal').add(new Option('T'+i+' · '+SA.MATS[i].name,i));
+  $('#metal').value=mt;
   groups.forEach(makeRow);
   for(const b of all('[data-mode]')) b.onclick=()=>{
     mode=b.dataset.mode;
@@ -188,6 +243,21 @@
     const fig=document.createElement('figure'), caption=document.createElement('figcaption');
     caption.textContent=label; fig.append(cv,caption); el.append(fig);
   }
+  function comparePair() {
+    const row=$('.pair-grid'), mine=groups.find(a=>a.id==='mine'), wheel=groups.find(a=>a.id==='flywheel');
+    const old={...wheel,variants:[{draw:wheel.variants[0].previous}]};
+    row.replaceChildren();
+    figure(row,sample(mine,0,mt),'03A · 保留原稿　实心雷鼓和三枚雷体');
+    figure(row,sample(old,0,mt),'05A · 上一版　四角挂耳与外框');
+    figure(row,sample(wheel,0,mt),'05A · 本次改绘　开敞立轮与外置摇臂');
+  }
+  $('#pair').ontoggle=()=>{if($('#pair').open) comparePair();};
+  // 从已打开的选稿台跳到对照链接时，浏览器只更新锚点，不会重新加载页面。
+  function openPair() {
+    if(location.hash==='#pair') $('#pair').open=true;
+  }
+  window.addEventListener('hashchange',openPair);
+  openPair();
   function renderDetail(layout) {
     const {a,n,img,car,q}=detail;
     const deg=a.aim?Number($('#angle').value):0;
@@ -252,7 +322,7 @@
     const q=(t-start)%3000/3000, n=selected.water??0;
     tg.clearRect(0,0,288,100);
     // 试水台跟随已选喷嘴。各自的炮口高度不同，竖向对齐来水轨迹。
-    const y=31-[13,17,10,12,8][n], p=F.pen(tg);
+    const y=31-water.variants[n].bore, p=F.pen(tg);
     p.box(2,y+24,40,100-y-24,p.D);
     p.vents(10,y+30,23,4);
     tg.drawImage(paint(pump,water,n,mt,q),ox,oy,48,24,0,y,48,24);
