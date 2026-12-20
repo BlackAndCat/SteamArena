@@ -531,9 +531,7 @@ SA.Side = (() => {
   const ambushAt = () => null;
   const title = (line, i) => SA.Config.text('state_side_title', line.name, i + 1, line.episodes[i].name);
   function vehicle(ep) {
-    const v = SA.V.fromCells(ep.vehicleName || ep.name, ep.cells);
-    v.name = ep.vehicleName || ep.name;
-    return v;
+    return SA.StageCars.vehicle(ep, ep.vehicleName || ep.name);
   }
   // 额外挑战与主线独立结算，打赢以后再打按重打处理。
   function battleOpts(found) {

@@ -24,12 +24,31 @@ for (const line of SA.SIDE_LINES) line.episodes.forEach((ep, i) => {
 });
 SA.OPPONENTS.forEach((opponent, i) => vehicles.push({ group: 'tour', label: `锦标赛 ${i + 1} · ${opponent.name}`, vehicle: SA.S.opponent(i).vehicle }));
 
+// 让专属腿排在最后，验证统一规则看材料和型号，不能碰巧依靠第一节。普通导入仍允许玩家混装。
+const sampleLegs = [[0, 10, 2, 'quad', 2, 0], [0, 10, 6, 'quad', 3, 0],
+  [0, 10, 10, 'quad', 3, 0, { look: 'pedrail', unique: 'quad:pedrail' }]];
+const original = JSON.stringify(sampleLegs);
+const opponent = SA.StageCars.vehicle({ cells: sampleLegs });
+assert.equal(JSON.stringify(sampleLegs), original, '生成对手不得回写原始清单');
+assert.equal(cells(opponent).length, 3);
+for (const leg of cells(opponent)) {
+  assert.equal(leg.mt, 3);
+  assert.equal(leg.unique, 'quad:pedrail');
+  assert.equal(leg.look, 'pedrail');
+  assert.equal(leg.hp, SA.V.maxHp(leg), '换材后应以新材料的满耐久出场');
+}
+assert.equal(JSON.stringify(SA.StageCars.cellsOf(SA.V.fromCells('玩家车', sampleLegs))), original);
+
 // 每台车先按型号数件，再按型号累加一次场次；材质完全不参与型号键。
 let repeated = false;
 for (const { group, label, vehicle } of vehicles) {
   const stats = SA.V.stats(vehicle);
   assert.ok(stats.canDeploy, label + ' 无法部署，' + stats.problems.join('、'));
   assert.equal(stats.blocked.length, 0, label + ' 有炮口被遮挡');
+  // 同一辆对手车的整排底盘必须同型同材。四足专属腿共用 quad 编号，还要核对外观和唯一件身份。
+  const chassis = cells(vehicle).filter(cell => SA.MODULES[cell.id].layer === 'chassis');
+  const models = new Set(chassis.map(c => [c.id, c.mt || 1, c.look, c.unique].join('/')));
+  assert.equal(models.size, 1, label + ' 混用底盘：' + [...models].join('、'));
   const quantities = new Map();
   for (const cell of cells(vehicle)) if (expected.has(cell.id)) quantities.set(cell.id, (quantities.get(cell.id) || 0) + 1);
   for (const [id, quantity] of quantities) {

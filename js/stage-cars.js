@@ -49,7 +49,7 @@ SA.StageCars = (() => {
     });
     return cells;
   }
-  function vehicle(record, name) {
+  function readVehicle(record, name) {
     if (!record) return null;
     if (Array.isArray(record.cells) && typeof SA.V?.fromCells === 'function') return SA.V.fromCells(name || record.name || '手工关卡车', record.cells);
     if (record.code && typeof SA.V?.decode === 'function') {
@@ -59,6 +59,27 @@ SA.StageCars = (() => {
     }
     return null;
   }
+  // 只整理对手的出场副本。通用读车已处理底盘尺寸和履带、四足互斥，玩家蓝图与工作台原稿保留原样。
+  function opponent(record, name) {
+    const v = readVehicle(record, name);
+    const legs = [];
+    if (v) SA.V.each(v, cell => { if (SA.MODULES[cell.id].layer === 'chassis') legs.push(cell); });
+    if (legs.length < 2) return { vehicle: v };
+    // 沿用车上已有的最高档材料，避免统一后承重不足。同档优先保留专属腿，再按车身顺序取第一节。
+    const model = legs.sort((a, b) => (b.mt || 1) - (a.mt || 1) || Number(!!b.look) - Number(!!a.look))[0];
+    const mixed = legs.filter(c => (c.mt || 1) !== (model.mt || 1) || c.look !== model.look || c.unique !== model.unique);
+    if (!mixed.length) return { vehicle: v };
+    for (const cell of mixed) {
+      cell.mt = model.mt;
+      cell.look = model.look;
+      cell.unique = model.unique;
+      SA.fixIdentity(cell);
+      cell.hp = SA.V.maxHp(cell);
+    }
+    // 关卡模拟还会按清单重建车辆。旧分享码和旧评分只对应原稿，不能带进统一后的出场记录。
+    return { vehicle: v, cells: cellsOf(v), code: SA.V.encode(v), analysis: undefined };
+  }
+  const vehicle = (record, name) => opponent(record, name).vehicle;
   function merge(base, chapter, stage) {
     const record = get(chapter, stage);
     if (!record) throw new Error('缺少关卡配置：' + keyOf(chapter, stage));
@@ -94,7 +115,7 @@ SA.StageCars = (() => {
       delete out.unlock.note;
     }
     if (record.cells || record.code) for (const field of ['rows', 'sides', 'elite', 'subs']) delete out[field];
-    if (record.cells || record.code) out.vehicle = vehicle(record, record.vehicleName || record.name || out.name);
+    if (record.cells || record.code) Object.assign(out, opponent(record, record.vehicleName || record.name || out.name));
     out.source = record.source || (record.cells || record.code ? 'manual' : 'original');
     out.locked = record.locked !== false;
     out.stageCar = out.source === 'manual' ? record : null;

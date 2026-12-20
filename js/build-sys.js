@@ -107,3 +107,4 @@ SA.BUILD_SYS += '+pc-second-shot-v2'; // 桌面序战等第二发实弹，乡野
 SA.BUILD_SYS += '+park-biped'; // 封存双足旧车与专属件，按原场次换装履带和四足并更新首胜奖励。
 SA.BUILD_SYS += '+loadout-mix'; // 分散固定对手的常规武器，按用途调整动力、冷却和挂件组合。
 SA.BUILD_SYS += '+loadout-roles'; // 按接敌方式重配固定对手，差分机的同组侧炮按炮位接力。
+SA.BUILD_SYS += '+uniform-ai-chassis'; // 同车对手统一底盘材质和腿型，不改工作台原稿与玩家蓝图。

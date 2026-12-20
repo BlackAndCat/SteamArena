@@ -30,7 +30,7 @@ SA.LoadoutUsage = (() => {
       if (st?.vehicle) add('main', `主线 ${st.challenge?.number || st.stageRef} · ${st.name}`, st.vehicle);
     }));
     for (const line of SA.SIDE_LINES) line.episodes.forEach((ep, i) => {
-      if (!ep.unfinished && ep.cells?.length) add('side', `${line.name} ${i + 1} · ${ep.name}`, SA.V.fromCells(ep.name, ep.cells));
+      if (!ep.unfinished && ep.cells?.length) add('side', `${line.name} ${i + 1} · ${ep.name}`, SA.StageCars.vehicle(ep, ep.name));
     });
     const mt = Math.min(SA.MAT_MAX, SA.Config.get('rules').tournament.materialSeasonOffset + 1);
     SA.OPPONENTS.forEach((o, i) => add('tour', `锦标赛 ${i + 1} · ${o.name}`, SA.V.fromAscii(o.name, o.rows, o.sides, mt)));

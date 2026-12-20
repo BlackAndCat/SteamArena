@@ -988,7 +988,7 @@
     // 按 SA.Side 的场次和装车方式展示，跳过普通对手及未完工车辆。
     for (const line of SA.SIDE_LINES) line.episodes.forEach((ep, i) => {
       if (!ep.boss || ep.unfinished || !ep.cells?.length) return;
-      side.push({ id: ep.id, name: ep.name, where: `${line.name} · 第 ${i + 1} 场`, vehicle: SA.V.fromCells(ep.vehicleName || ep.name, ep.cells) });
+      side.push({ id: ep.id, name: ep.name, where: `${line.name} · 第 ${i + 1} 场`, vehicle: SA.StageCars.vehicle(ep, ep.vehicleName || ep.name) });
     });
 
     // 锦标赛末轮与序战同名但构筑不同。按 SA.S.opponent 的首赛季材质造车，不读取游戏存档。
