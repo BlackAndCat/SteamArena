@@ -143,6 +143,7 @@
     modules: { name: '模块属性', url: 'module-editor.html', old: true, desc: '改模块的文字与玩法属性，保存到模块数据' },
     'yard-legacy': { name: '院子聊天（旧版）', url: 'yard-chat-editor.html', old: true, desc: '旧版院子聊天工作台' },
     current: { name: '当前开发', url: 'current.html', desc: '正在开发、等你确认的东西' },
+    armory: { name: '装备造型选稿', url: 'armory.html', desc: '十件装备，各五稿。看剪影、实车与材质，挑选机械结构。' },
     candidates: { name: '模块造型 · 全部进度', url: 'module-candidates.html', desc: '全部模块的定稿、候选和占位' },
     spritesheet: { name: '精灵表', url: 'spritesheet.html', desc: '全部模块按材料排成表' },
     style: { name: '美术风格参考', url: 'style-guide.html', desc: '风格速查与全部模块的实物' },
@@ -167,6 +168,7 @@
     { group: '模块', items: [{ id: 'modules', name: '模块属性', path: 'open/modules', tag: 'old' }] },
     { group: '视觉', items: [
       { id: 'current', name: '当前开发', path: 'open/current' },
+      { id: 'armory', name: '装备造型选稿', path: 'open/armory', tag: 'new' },
       { id: 'candidates', name: '模块造型 · 全部进度', path: 'open/candidates' },
       { id: 'labs', name: '样机目录', path: 'labs', tag: 'new' },
       { id: 'spritesheet', name: '精灵表', path: 'open/spritesheet' },
@@ -968,7 +970,7 @@
       el('div.section-h', null, el('h2', { text: '其他工作台' }), el('span', { text: '标「旧版」的先嵌在后台里用，接下来逐个换成新界面' })),
       el('div.cards', null, ['config-editor', 'selftest', 'modules'].filter((id) => TOOLS[id]).map(toolCard)),
       el('div.section-h', null, el('h2', { text: '视觉' })),
-      el('div.cards', null, card('labs', '样机目录', `${SA.LABS?.ITEMS.length || 0} 个`, '全部视觉样机，按类别和状态筛选。', null), ['candidates', 'spritesheet', 'style'].map(toolCard)))));
+      el('div.cards', null, card('labs', '样机目录', `${SA.LABS?.ITEMS.length || 0} 个`, '全部视觉样机，按类别和状态筛选。', null), ['armory', 'candidates', 'spritesheet', 'style'].map(toolCard)))));
   };
 
   // ---------- Boss 展览室：只读取正式出场配置，不打开车间，也不依赖玩家解锁进度 ----------

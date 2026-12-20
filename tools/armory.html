@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>十件装备 · 造型选稿｜蒸汽竞技场</title>
+  <link rel="stylesheet" href="armory/bench.css">
+</head>
+<body>
+  <header>
+    <div class="eyebrow">蒸汽竞技场　/　机械工坊　　Ⅰ 期试制</div>
+    <h1>装备造型选稿<span>10 件 · 50 稿</span></h1>
+    <p>每行挑一款。点图放大，看机械动作、六档材质和装车效果。选择只记在本机，未接入正式战斗。</p>
+    <nav id="index" aria-label="跳转到装备"></nav>
+  </header>
+  <div class="toolbar">
+    <div id="views" class="switch" aria-label="对照模式">
+      <button data-mode="paint" aria-pressed="true">原画</button><button data-mode="mask">剪影</button><button data-mode="gray">灰度</button><button data-mode="true">1× 原寸</button><button data-mode="rig">装车</button>
+    </div>
+    <select id="metal" aria-label="材质"></select>
+    <button id="motion"></button>
+    <button id="list" class="gold">选稿单　0 / 10</button>
+  </div>
+  <main id="gallery"></main>
+  <template id="water-test">
+    <div class="test">
+      <div class="grid"><canvas width="288" height="100" aria-label="水炮命中和锅炉复燃演示"></canvas></div>
+      <div>
+        <h3>试水台 <small>作用示意，数值未定</small></h3>
+        <div class="switch"><button data-test="single" aria-pressed="true">单炉</button><button data-test="multi">双炉</button><button data-test="armor">前甲挡水</button></div>
+        <p id="effect"></p>
+        <div class="output">总动力 <div><i></i></div><strong></strong></div>
+      </div>
+    </div>
+  </template>
+  <dialog id="inspect">
+    <div class="modalhead"><h2></h2><button data-close aria-label="关闭">×</button></div>
+    <div class="inside">
+      <div class="exhibits">
+        <figure><figcaption>结构放大</figcaption><div class="grid" id="zoom"></div></figure>
+        <figure><figcaption>装车位置 · 车头朝右</figcaption><div class="grid" id="rig"></div></figure>
+      </div>
+      <div class="controls"><button id="run"></button><input id="scrub" type="range" min="0" max="100" aria-label="动作进度"><label>仰角 <input id="angle" type="range" min="0" max="18" value="0"><output>0°</output></label></div>
+      <p id="note"></p>
+      <div class="compare">
+        <div><h3>原寸对照 <small>每格 24 像素</small></h3><div class="strip" id="native"></div></div>
+        <div><h3>同一结构 · 六档材质</h3><div class="strip" id="metals"></div></div>
+      </div>
+      <div class="choose"><button id="prev">‹ 上一稿</button><button id="pick" class="gold"></button><button id="next">下一稿 ›</button></div>
+    </div>
+  </dialog>
+  <dialog id="review">
+    <div class="modalhead"><h2>我的选稿单</h2><button data-close aria-label="关闭">×</button></div>
+    <div class="inside">
+      <p>可以复制这份清单发回，也可以直接说编号和字母。未选的留待下一轮。</p>
+      <textarea aria-label="当前选择" readonly rows="11"></textarea>
+      <div class="choose"><button data-close>继续看稿</button><button id="copy" class="gold">复制清单</button></div>
+    </div>
+  </dialog>
+  <script src="../js/palette.js"></script><script src="../js/config.js"></script><script src="../js/modules.js"></script>
+  <script src="../js/module-art.js"></script><script src="../js/dynamics.js"></script><script src="../js/sprites.js"></script>
+  <script src="../js/legs.js"></script><script src="../js/coal.js"></script>
+  <script src="armory/pixel.js"></script><script src="armory/guns.js"></script><script src="armory/hydraulics.js"></script>
+  <script src="armory/motion.js"></script><script src="armory/guards.js"></script><script src="armory/quench.js"></script>
+  <script src="armory/bench.js"></script><script src="labs.js"></script>
+</body>
+</html>
