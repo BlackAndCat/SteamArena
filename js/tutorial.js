@@ -1,6 +1,6 @@
 // 轻量化按需教学引导：提示内容由 Gemini 维护，界面与事件由 Astra 维护。
 // · 全部台词从 config/text.json（及当前语言包）读取 story:guide.<id>；若作者清空某条文案则静默跳过，不卡流程。
-// · 同一时间最多只显示一条不挡操作的旁白提示条（.guide-hint）与柔和发光框（.guide-spot），随时可点「知道了」关闭。
+// · 普通旁白可关闭；桌面新档首次组装与出战由明确的点击或放置事件推进，聚焦当前目标。
 // · 使用几何避让定位与视口夹紧，确保不遮挡竖屏摇杆/瞄准圈、战场计时与名牌、白旗电报及车间导航/商店/选件按钮；
 //   战斗中的提示条文字区不拦截指针事件，仅关闭按钮可点。
 // · 已读进度沿用 SA.Story.seen / mark（键 guide:<id>），区分主动关闭/停留读完与短时被替换，不动玩家存档结构。
@@ -42,8 +42,8 @@ SA.Guide = (() => {
   }
 
   // ---------- 柔和发光框（不压暗、不拦截输入） ----------
-  function spot() {
-    const el = h('div', { class: 'guide-spot' });
+  function spot(dim = false) {
+    const el = h('div', { class: dim ? 'guide-spot dim' : 'guide-spot' });
     document.body.append(el);
     let target = null, raf = 0;
     const tick = () => {
@@ -384,6 +384,67 @@ SA.Guide = (() => {
     return true;
   }
 
+  // 桌面新档的操作课和普通旁白共用生命周期。遮罩只负责表现，捕获阶段同时挡住
+  // 背景点击、快捷键和键盘换焦；不拦截指针抬起，以便画布和拉杆正常释放捕获。
+  const desktop = () => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+  // 交接中的短提示还未列入旧剧情目录，直接按语言层的键读取；未配时保留图示。
+  function stepText(id) {
+    try {
+      const row = JSON.parse(SA.Text?.get('story:guide.' + id, '[]') || '[]')[0];
+      return (typeof row === 'string' ? row : row?.text)?.trim() || '';
+    } catch { return ''; }
+  }
+  function focusStep(id, target, fallback, next) {
+    clear();
+    const el = $(target);
+    if (!el?.isConnected) return;
+    const sp = spot(true), page = SA.current, events = new AbortController();
+    const complete = () => {
+      clear('until');
+      next();
+    };
+    const box = h('div', { class: 'guide-focus', 'data-guide-id': id, role: 'status' },
+      h('span', {}, stepText(id) || fallback),
+      next ? h('button', { class: 'btn small primary', type: 'button', onclick: complete }, SA.Config.text('guide_hint_close')) : null);
+    document.body.append(box);
+    if (id === 'arena.pull_right') el.dataset.guidePull = 'right';
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    sp.set(el);
+    const place = () => {
+      if (!el.isConnected || SA.current !== page) { clear('nav'); return; }
+      const r = el.getBoundingClientRect(), w = box.offsetWidth, b = box.offsetHeight;
+      const top = r.top >= b + 24 ? r.top - b - 14 : r.bottom + 14;
+      box.style.left = clamp((r.left + r.right - w) / 2, 10, innerWidth - w - 10) + 'px';
+      box.style.top = clamp(top, 10, innerHeight - b - 10) + 'px';
+      box.classList.toggle('below', top > r.top);
+    };
+    const guard = e => {
+      if (box.contains(e.target) || !document.querySelector('#modal')?.hidden || document.querySelector('.vn')) return;
+      if (e.type === 'keydown') {
+        if (e.key === 'Enter' && next && !e.repeat && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); complete(); return; }
+        if (el.contains(e.target) && e.key !== 'Tab' && e.key !== 'Escape') return;
+      } else if (el.contains(e.target) && (!next || el.matches('input'))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    for (const type of ['pointerdown', 'click', 'contextmenu', 'wheel', 'keydown']) {
+      window.addEventListener(type, guard, { capture: true, passive: false, signal: events.signal });
+    }
+    const timer = setInterval(place, 100);
+    active = { id, stop(reason) {
+      clearInterval(timer);
+      events.abort();
+      delete el.dataset.guidePull;
+      sp.close();
+      box.remove();
+      if (reason === 'until') {
+        mark(id);
+        if (id === 'arena.pull_right') mark('arena.lever');
+      }
+    } };
+    place();
+  }
+
   // ---------- 通用状态读取 ----------
   const onCar = (id) => {
     let n = 0;
@@ -397,14 +458,25 @@ SA.Guide = (() => {
   // ---------- 1. 挑战页：首战前单向拉杆 / 首胜后双向拉杆与车间 ----------
   // 实际拉到底才算完成操作。仅切去车间或点了不可用的出战杆仍保留未读。
   function leverUsed() {
-    if (active?.id === 'arena.start' || active?.id === 'arena.lever') clear('until');
+    if (active?.id === 'arena.start' || active?.id === 'arena.lever' || active?.id === 'arena.pull_right') clear('until');
   }
 
   function arena() {
     if (SA.current !== 'arena') return;
     whenFree('arena', () => {
       if (!document.querySelector('.ar-go .px-thr')) return;
-      if (!SA.Camp.has('garage')) {
+      // 新档从车间直接进第一场。首次面对第二场时，只能把可用的握柄往右拉。
+      if (desktop() && SA.S.d.opening && SA.S.d.camp.ch === 0 && SA.S.d.camp.st <= 1) {
+        const lever = document.querySelector('.ar-go .px-thr');
+        if (SA.S.d.camp.st === 1 && !seen('arena.pull_right') && !lever.querySelector('.r.off')) {
+          // 首胜入库后若中途刷新，从尚未完成的装炮继续，不能把人直接锁到第二场。
+          if (!seen('garage.mount_cannon') && inStock('cannon_s') && !onCar('cannon_s')) {
+            SA.nav('garage');
+            return;
+          }
+          focusStep('arena.pull_right', lever, [SA.Config.text('arena_a7caf88fcaa9'), '  ⟶']);
+        }
+      } else if (!SA.Camp.has('garage')) {
         showHint('arena.start', { page: 'arena', target: '.ar-go .px-thr' });
       } else if (!seen('arena.lever')) {
         showHint('arena.lever', { page: 'arena', target: '.ar-go .px-thr' });
@@ -417,8 +489,14 @@ SA.Guide = (() => {
     showHint('salvage.pick', { page: null, modal: true, replace: true });
   }
 
-  function afterResult({ win, draw, replay, received, hasArt, hasDamageArt, hasGarage } = {}) {
+  function afterResult({ win, draw, replay, received, hasArt, hasDamageArt, hasGarage, firstReport } = {}) {
     if (replay) return;
+    // 桌面首胜已用互动蓝图介绍实物。记下实际奖励，避免后续水罐被误认成首胜礼物。
+    if (firstReport) {
+      if (received?.some(item => item.id === 'cannon_s')) mark('result.first_cannon');
+      if (received?.some(item => item.id === 'tank_s')) mark('result.first_tank');
+      return;
+    }
     const garageOpen = hasGarage != null ? !!hasGarage : !!SA.Camp.has('garage');
     const sawDamageArt = seen('result.defeat') || seen('result.defeat_art_nogarage');
     if (!win) {
@@ -517,6 +595,7 @@ SA.Guide = (() => {
 
   function garageEvent(kind, info = {}) {
     if (SA.current !== 'garage' || !SA.Camp.has('garage')) return;
+    if (SA.S.d.opening && document.querySelector('.ed.first-workshop')) return;
     const m = document.querySelector('#modal');
     if (m && !m.hidden) return;
     // 首次散件组装阶段保留主目标提示，待四件拼齐后自动收起，不被选件说明提前顶掉
@@ -605,6 +684,7 @@ SA.Guide = (() => {
 
   function battleTick(B, hud, touchUI) {
     if (!canBattleHint(B) || !hud) return;
+    if (!touchUI && desktop() && B.opts?.mode === 'campaign' && B.opts.stageKey === '0,0' && !B.opts.replay) return;
     const p = B.p;
     if (!p || p.dead) return;
 
@@ -662,6 +742,7 @@ SA.Guide = (() => {
 
   function battleEvent(type, data, B, hud) {
     if (!B || B.headless || B.opening || SA.current !== 'battle' || (B.opts && B.opts.mode === 'route')) return;
+    if (desktop() && B.opts?.mode === 'campaign' && B.opts.stageKey === '0,0' && !B.opts.replay) return;
     // 白旗升旗或弹出确认窗时，自动避让电报和确认按钮显示白旗说明
     if ((type === 'surrender-start' || type === 'surrender') && !seen('battle.surrender')) {
       showHint('battle.surrender', { page: 'battle', modal: type === 'surrender', keepOnModal: true, compact: true, autoMs: 10000, replace: true });
@@ -676,5 +757,5 @@ SA.Guide = (() => {
   // 保留兼容旧接口：首胜后不再强制把玩家强行拉进车间，由结算按钮自主选择
   function afterBattle() { return false; }
 
-  return { arena, leverUsed, garage, garageEvent, shop, salvage, afterResult, battleTick, battleEvent, afterBattle, clear, onModalClose, seen };
+  return { arena, leverUsed, garage, garageEvent, shop, salvage, afterResult, battleTick, battleEvent, afterBattle, clear, onModalClose, seen, focusStep, stepText };
 })();

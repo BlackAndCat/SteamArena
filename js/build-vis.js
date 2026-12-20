@@ -122,3 +122,4 @@ SA.BUILD_VIS += '+queen-cinema-v5'; // 序战听觉余震三版对照、煤球�
 SA.BUILD_VIS += '+queen-cinema-v6'; // 巨炮近场爆裂起音，保留旧炮口同场对照。
 SA.BUILD_VIS += '+gemini-opening-copy-v1'; // 序战主持人四句字幕、双端极简教学、首次散件拼装与乡野首战引导。
 SA.BUILD_VIS += '+boss-gallery'; // 后台展览室按实际出场配置展示各模式的 Boss 整车与名称。
+SA.BUILD_VIS += '+pc-first-workshop-v1'; // 桌面入门战、逐件装车、战报蓝图和首次拉杆引导。

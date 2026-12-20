@@ -1109,15 +1109,25 @@ SA.Scenes = (() => {
       q.disc(x, cy, 10.5, C.near, 9.5); q.disc(x - 1, cy - 1, 8.5, '#171a22', 8);
       q.disc(x - 10, cy + 3, 2.7, C.near); q.disc(x + 10, cy + 3, 2.7, C.near);
       q.rect(x - 6, cy + 8, 4, 3, C.near); q.rect(x + 2, cy + 8, 4, 3, C.near);
-      q.rect(x - 5, cy - 2, 3, 4, '#a3a6a5'); q.rect(x + 1, cy - 2, 3, 4, '#a3a6a5');
-      q.put(x - 3, cy, '#343a46'); q.put(x + 3, cy, '#343a46');
+      // 镜头位于观众身后，背光面只留头顶轮廓和帽带，不画朝向镜头的眼睛。
       if (hat === 1) { q.rect(x - 5, cy - 14, 10, 6, C.near); q.rect(x - 8, cy - 9, 16, 2, C.near); }
       else if (hat === 2) { q.line(x + 1, cy - 9, x - 1, cy - 13, C.near, 2); q.line(x - 1, cy - 13, x + 4, cy - 12, C.near); }
       else if (hat === 3) { q.rect(x - 6, cy + 5, 12, 2, C.navy[1]); q.rect(x + 4, cy + 7, 3, 4, C.navy[1]); }
       for (let xx = 0; xx < 32; xx++) for (let y = 0; y < 36; y++) if (q.has(xx, y)) { if (xx < x && hash(xx, y) < 0.9) q.put(xx, y, C.rim[0]); break; }   // 头顶左半边一道天光
       return q.done();
     });
-    S.heads = []; { const r = rng(91); for (let x = 20; x < 1400;) { S.heads.push([x, 22 + r() * 4, Math.floor(r() * 5), r() * TAU]); x += 78 + r() * 70; } }
+    // 每簇有近有远、偶有遮叠，沿围绳留出不同宽度的空隙。局部种子不影响战斗。
+    S.heads = [];
+    const crowd = rng(91);
+    for (let x = 24; x < S.near.width - 30;) {
+      const count = 3 + Math.floor(crowd() * 9);
+      for (let j = 0; j < count && x < S.near.width - 16; j++) {
+        S.heads.push([x, 17 + crowd() * 13, Math.floor(crowd() * 5), crowd() * TAU]);
+        x += 11 + crowd() * 12;
+      }
+      x += 9 + crowd() ** 2 * 84;
+    }
+    S.heads.sort((a, b) => b[1] - a[1]);
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
       paintSky(g, S, vw, vh, oy);
@@ -1866,6 +1876,20 @@ SA.Scenes = (() => {
       p.rect(60, G - 54, 120, 50, iron[1]); p.rect(60, G - 54, 120, 5, iron[2]); p.rect(60, G - 9, 120, 5, iron[0]);   // 废锅炉壳横躺着
       for (let k = 66; k < 178; k += 9) { p.put(k, G - 50, '#6a5a52'); p.put(k, G - 12, iron[2]); }
       p.disc(60, G - 29, 6, iron[2], 25); wheel(36, G - 30, 28, iron[2]); crate(150, G - 96, 40, 42); barrel(186, 22, 38);
+    } else if (style === 'rural') {
+      // 乡野场边只用未上漆的粗木栏，横梁一直连到画外，不摆收费门、石柱或马灯。
+      for (const y of [G - 54, G - 25]) {
+        p.rect(0, y, W0, 6, wood[2]); p.rect(0, y, W0, 1, wood[3]);
+        for (let k = 0; k < W0; k += 17) p.rect(k, y + 3, 9, 1, wood[1]);
+      }
+      for (const px of [13, 109, 202]) {
+        const top = G - 69 + Math.round(hash(px, 3) * 9);
+        p.rect(px, top, 8, G - top, wood[1]); p.rect(px, top, 2, G - top, wood[3]);
+        p.line(px + 1, top - 1, px + 6, top + 1, wood[2], 2);
+        for (const y of [G - 52, G - 23]) p.put(px + 4, y, iron[0]);
+      }
+      p.line(22, G - 26, 109, G - 53, wood[1], 4);
+      p.line(118, G - 52, 201, G - 27, wood[1], 4);
     } else if (style === 'suburb') {   // 伦敦郊区：一道修剪过的山楂树篱，前面是关上的收费栅门（五道横杠、白漆压暗），门轴在石门墩上（墩顶一盏马灯、墩上钉着收费牌），门外两个草捆、一只奶桶
       const hedge = ['#1c2719', '#253322', '#30402a', '#3e5034'], paint = ['#6a695e', '#828074', '#979487'], stone = ['#3c3c36', '#4e4d45', '#605e54', '#706d61'];
       p.rect(0, G - 80, 186, 80, hedge[1]);
@@ -1912,9 +1936,13 @@ SA.Scenes = (() => {
   // g 已经平移到镜头（世界坐标）；groundAt(x) = 地面高度；t = 秒
   function barriers(id, g, bounds, groundAt, t) {
     if (!bounds) return;
-    const b = barricade(id === 'rural' ? 'suburb' : id), gl = Math.round(groundAt(Math.max(0, bounds.left))), gr = Math.round(groundAt(bounds.right));   // 乡野共用木栅门；出征路线右端越界时回平地
-    g.drawImage(b.left, Math.round(bounds.left - b.w + 6), gl - b.h + 2);
-    g.drawImage(b.right, Math.round(bounds.right - 6), gr - b.h + 2);
+    const b = barricade(id), gl = Math.round(groundAt(Math.max(0, bounds.left))), gr = Math.round(groundAt(bounds.right));   // 出征路线右端越界时回平地
+    // 乡野木栏向两侧继续铺出最远镜头的可见范围，边缘不再突然截断。
+    const sections = id === 'rural' ? 12 : 1;
+    for (let i = 0; i < sections; i++) {
+      g.drawImage(b.left, Math.round(bounds.left - b.w + 6 - i * (b.w - 2)), gl - b.h + 2);
+      g.drawImage(b.right, Math.round(bounds.right - 6 + i * (b.w - 2)), gr - b.h + 2);
+    }
     if (!SA.Coal) return;
     if (id === 'suburb') {
       // 伦敦郊区：两个孩子各坐在一头的栅门顶杠上，一个挥帽子，一个时不时站起来欢呼（顶杠在路障图里 y 92，图贴在 gl − 148）
@@ -2109,15 +2137,24 @@ SA.Scenes = (() => {
     }],
     heads: [820, 220, (x, col, r) => {
       x.fillStyle = col;
-      // 虚焦观众同样采用一个圆身和极短的手，不再生成真人的头、肩与躯干。
-      for (let i = 0; i < 5; i++) {
-        const cx = 70 + i * 170 + (r() - 0.5) * 24, cy = 173 + r() * 16, rr = 36 + r() * 7;
-        x.beginPath(); x.ellipse(cx, cy, rr, rr * 0.91, 0, 0, TAU); x.fill();
-        for (const side of [-1, 1]) { x.beginPath(); x.ellipse(cx + side * rr, cy + 12, 8, 7, 0, 0, TAU); x.fill(); }
-        if (i === 1) { x.fillRect(cx - rr * 0.55, cy - rr * 1.3, rr * 1.1, rr * 0.55); x.fillRect(cx - rr * 0.8, cy - rr * 0.8, rr * 1.6, 7); }
-        else if (i === 3) { x.lineWidth = 5; x.beginPath(); x.moveTo(cx, cy - rr * 0.8); x.lineTo(cx - 8, cy - rr * 1.2); x.lineTo(cx + 9, cy - rr * 1.15); x.strokeStyle = col; x.stroke(); }
-        // 回头的一双眼只保留低亮反光，辨识煤球而不抢走主角。
-        if (i % 2 === 0) { x.fillStyle = '#42454d'; x.fillRect(cx - 13, cy - 4, 7, 11); x.fillRect(cx + 2, cy - 4, 7, 11); x.fillStyle = col; }
+      // 前排看客背向镜头，三小群有疏有密，不画眼睛或正脸。
+      // 群内相互遮挡，身量、帽子和站位都用固定种子变化，避免等距排队。
+      let index = 0;
+      for (const center of [112, 372, 675]) {
+        const count = 2 + Math.floor(r() * 3), spacing = 38 + r() * 12;
+        for (let j = 0; j < count; j++, index++) {
+          const cx = center + (j - (count - 1) / 2) * spacing + (r() - 0.5) * 14;
+          const cy = 176 + r() * 25, rr = 27 + r() * 15;
+          x.fillStyle = col;
+          x.beginPath(); x.ellipse(cx, cy, rr, rr * (0.9 + r() * 0.12), (r() - 0.5) * 0.2, 0, TAU); x.fill();
+          for (const side of [-1, 1]) { x.beginPath(); x.ellipse(cx + side * rr * 0.88, cy + 12, 7, 6, 0, 0, TAU); x.fill(); }
+          if (index % 4 === 1) {
+            x.fillRect(cx - rr * 0.5, cy - rr * 1.35, rr, rr * 0.55);
+            x.fillRect(cx - rr * 0.8, cy - rr * 0.86, rr * 1.6, 6);
+          } else if (index % 3 === 0) {
+            x.beginPath(); x.ellipse(cx + 2, cy - rr * 0.8, rr * 0.7, rr * 0.27, -0.15, Math.PI, TAU); x.fill();
+          }
+        }
       }
     }],
     bunting: [1100, 230, (x, col, r) => {

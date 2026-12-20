@@ -174,6 +174,15 @@ function arenaLever() {
   const two = make(true);
   two.lv.dispatch('pointerdown'); two.lv.dispatch('pointerup'); two.finish();
   assert.strictEqual(starts, 2, '双向拉杆轻点不应代选方向');
+  // 教学遮罩期间，轻点和快捷键都不能跳过亲手拉到底的步骤。
+  const lesson = make(false);
+  lesson.box.dataset.guidePull = 'right';
+  lesson.lv.dispatch('pointerdown'); lesson.lv.dispatch('pointerup'); lesson.finish();
+  lesson.box.pull('r'); lesson.finish();
+  assert.strictEqual(starts, 2, '首次拉杆教学允许自动出战');
+  lesson.lv.dispatch('pointerdown'); lesson.lv.dispatch('pointermove', { clientX: 60 });
+  lesson.lv.dispatch('pointerup', { clientX: 60 }); lesson.finish();
+  assert.strictEqual(starts, 3, '首次拉杆教学未在右端放行');
   return true;
 }
 
@@ -503,6 +512,13 @@ function guideLifecycle() {
   stats();
   assert.strictEqual(boxes.length, count, '旧顺序首胜水罐被属性回调误当成第三胜水罐');
   assert(!read.has('guide:garage.third_tank'), '旧顺序属性回调消费了第三胜提示已读');
+  // 首胜由蓝图展示奖励，后续结算仍需正常触发图纸说明，不能再把第三胜水罐当成首胜。
+  SA.Guide.afterResult({ win: true, firstReport: true, received: [{ id: 'cannon_s' }] });
+  assert.strictEqual(boxes.length, count, '桌面首胜又弹出了重复的奖励提示');
+  assert(read.has('guide:result.first_cannon'), '桌面首胜未记住实际展示的小炮');
+  SA.Guide.afterResult({ win: true, hasArt: true, received: [{ id: 'tank_s' }] });
+  assert.strictEqual(boxes.at(-1)['data-guide-id'], 'result.plan', '后续胜利未显示图纸说明或误弹首胜水罐');
+  SA.Guide.clear();
   SA.StoryData.get = () => [];
   SA.Guide.garageEvent('keyboard', { id: 'plate' });
   assert(!read.has('guide:garage.keyboard'), '未展示的空文案被误记为已读');

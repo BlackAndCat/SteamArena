@@ -25,17 +25,17 @@ function until(b, condition, seconds = 20, aiming = false) {
     if (aiming) aimPart(b);
     debug.step(1 / 60);
   }
-  assert(condition(), `序战状态未推进：${b.opening.lesson || '处决'}，${b.t.toFixed(2)} 秒`);
+  assert(condition(), `序战状态未推进：${b.opening?.lesson || '处决'}，${b.t.toFixed(2)} 秒`);
 }
 
 function completeLesson(b) {
   b.keys.right = true;
   until(b, () => b.opening.lesson !== 'move', 3);
   b.keys.right = false;
-  until(b, () => b.opening.lesson === 'fire', 3, true);
   b.keys.fire = true;
-  until(b, () => b.opening.lesson === 'reload', 8, true);
+  until(b, () => b.opening.lesson === 'fire' && b.p.focus >= 1, 8, true);
   b.keys.fire = false;
+  until(b, () => b.opening.lesson === 'reload', 2, true);
   until(b, () => b.opening.push, 20);
 }
 
@@ -58,10 +58,18 @@ lesson.keys.right = false;
 debug.step(1);
 assert.equal(lesson.opening.lesson, 'aim');
 assert.equal(lesson.e.x, enemyX);
-until(lesson, () => lesson.opening.lesson === 'fire', 3, true);
+// 鼠标仅移到目标上时不越过按住步骤，收圈完成也不会自动击发。
+aimPart(lesson); debug.step(0.5);
+assert.equal(lesson.opening.lesson, 'aim');
 lesson.keys.fire = true;
-until(lesson, () => lesson.opening.lesson === 'reload', 8, true);
+until(lesson, () => lesson.opening.lesson === 'fire' && lesson.p.focus >= 1, 8, true);
+debug.step(1);
+assert.equal(lesson.p.events.fire, 0, 'PC 序战必须等待主动松手');
+assert.equal(lesson.e.x, enemyX);
+assert.equal(SA.Battle.vent(), false, '序战没有紧急泄压操作');
+assert.equal(SA.Battle.retreat(), false, '序战没有撤退操作');
 lesson.keys.fire = false;
+until(lesson, () => lesson.opening.lesson === 'reload', 2, true);
 assert.equal(lesson.opening.heavyShots, 1);
 assert(lesson.p.timers[lesson.opening.loader] > 0);
 debug.step(0.5);
@@ -96,8 +104,8 @@ assert(protectedHits.length >= 2 && protectedHits.every(hit => !hit.broken && hi
 assert(protectedQueen.e.weapons.some(w => w.cell.id === 'cannon_giant'));
 assert(!protectedQueen.e.dead);
 
-// 完成教学后，放手、抢攻、顶住前推、提前退墙、瞄准履带和切换副炮都能收尾。
-for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks', 'mortar']) {
+// 完成教学后，放手、抢攻、顶住前推、提前退墙和瞄准履带都能收尾。
+for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks']) {
   SA.CampUI.openingDuel();
   const b = debug.B, hits = [], shots = [];
   SA.V.each(b.p.v, cell => assert.equal(cell.mt, cell.id === 'cannon_heavy' ? 5 : 2));
@@ -107,7 +115,7 @@ for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks', 'mortar']
   b.keys.right = action === 'advance';
   b.keys.left = action === 'reverse';
   b.keys.fire = action !== 'idle';
-  if (action === 'mortar') b.p.sel = 'mortar_s';
+  assert(!b.p.weapons.some(w => w.cell.id === 'mortar_s'), '序战旧副炮位已替换为铁皮');
   b.aimScreen = [886, action === 'tracks' ? 665 : 500];
   b.onEvent = (kind, d, at) => {
     if (kind === 'fire' && !d.p) {
@@ -117,7 +125,11 @@ for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks', 'mortar']
     }
     if (kind === 'hit' && !d.attackerP) hits.push({ ...d, at });
   };
-  debug.step(60);
+  // 后续抢攻沿用松手击发，持续按住不会变成自动开炮。
+  for (let i = 0; i < 60 * 60 && !b.done; i++) {
+    if (action === 'heavy') b.keys.fire = i % 240 < 180;
+    debug.step(1 / 60);
+  }
   assert(b.done && b.p.dead && !b.e.dead && !b.surrender, action);
   assert.deepEqual(shots, ['cannon_giant']);
   assert.equal(hits[0].source, 'projectile');
@@ -131,6 +143,23 @@ for (const action of ['idle', 'advance', 'reverse', 'heavy', 'tracks', 'mortar']
   assert.equal(JSON.stringify(SA.S.d), before);
 }
 assert.equal(JSON.stringify(SA.Camp.stage(5, 5).vehicle), queen);
+
+// 首场机枪教学等待真实首发。教学旗标由 PC 画面入口设置，取消后恢复正常 AI。
+const firstStage = SA.Camp.stage(0, 0);
+const machineGun = SA.Battle.startState({ mode: 'friendly', enemyVehicle: firstStage.vehicle, terrain: 'flat',
+  trial: { vehicle: SA.S.starterVehicle(), selected: 'mg_s', seed: 1864 } });
+machineGun.gunLesson = true;
+const waitingX = machineGun.e.x;
+debug.step(8);
+assert.equal(machineGun.t, 0, '首次机枪教学等待不计入战斗时间');
+assert.equal(machineGun.e.events.fire, 0);
+assert.equal(machineGun.e.x, waitingX);
+aimPart(machineGun, 'helmet');
+machineGun.keys.fire = true;
+until(machineGun, () => !machineGun.gunLesson, 4, false);
+assert(machineGun.p.events.fire > 0, '机枪必须按住后亲手打出首发');
+machineGun.keys.fire = false;
+until(machineGun, () => machineGun.e.events.fire > 0 || machineGun.e.x !== waitingX, 5);
 
 // 正式战役仍使用正常 AI 和战损。极低耐久但能反击的对手不能一秒举旗。
 const foe = SA.Camp.stage(0, 0);
@@ -157,4 +186,4 @@ for (const id of ['plate', 'cannon_giant']) {
 }
 assert(!formalQueen.e.weapons.some(w => w.cell.id === 'cannon_giant'));
 assert.equal(JSON.stringify(SA.Camp.stage(5, 5).vehicle), queen);
-console.log('序战实操门槛、挂机等待、装填、六种操作、顶甲直击、退场时长和正式战役隔离通过。');
+console.log('序战实操门槛、挂机等待、装填、五种操作、顶甲直击、退场时长和正式战役隔离通过。');

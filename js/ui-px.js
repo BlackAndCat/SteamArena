@@ -594,6 +594,8 @@ SA.PX.ui = (() => {
     // 自动扳到底：约 0.18 秒走完，到头再执行（不能走时只提示原因）
     let pulling = false;
     const pull = (dir) => {
+      // 初次拉杆课要求实际往右拖到底，回车和两端标签不能代替这次操作。
+      if (box.dataset?.guidePull) { nudge(); return; }
       const act = dir === 'l' ? o.left : o.right;
       if (!act || pulling || drag) return;
       if (act.disabled) { if (SA.UI && SA.UI.toast) SA.UI.toast(act.disabled); nudge(); return; }

@@ -2317,6 +2317,13 @@ SA.BattleView.create = function createBattleView(api) {
       h('div', { class: 'dash-hull' },
         h('div', { class: 'dash-hp' }, h('span', {}, SA.Config.text('battle_view_armor')), hud.hpNum), hud.plates,
         h('div', { class: 'dash-lamps' }, hud.lampBox = LAMPS.map((_, i) => h('div', { class: 'dash-lamp' }, hud.lamps[i], hud.lampLabels[i])))));
+    // PC 入门战只显示武器，所有输入仍由同一套战斗规则接收。
+    if (hud.simple) {
+      hud.vent.disabled = true;
+      // 首场保留暂停菜单的正常离场回调，序战由规则层拒绝撤退。
+      hud.leave = () => { endIntro(); api.retreat(); };
+      return h('div', { class: 'bt-dash px-sk px-sk-iron' }, hud.keys);
+    }
     const route = isRoute();
     if (route) {
       hud.coal = pxCanvas(); hud.cargo = pxCanvas();
@@ -2412,6 +2419,7 @@ SA.BattleView.create = function createBattleView(api) {
   }
   function updDash() {
     if (!hud.dash) return;
+    if (hud.simple) { renderKeys(); return; }
     const p = B.p, X = SA.PX, blink = Math.floor(performance.now() / 300) % 2 === 0;
     const heat = p.heat / p.heatMax, hot = heat > T.HEAT_ALERT;
     hud.vent.classList.toggle('urgent', hot && !p.vented && !p.dead);
@@ -2516,7 +2524,7 @@ SA.BattleView.create = function createBattleView(api) {
       hud.bars = {};
       for (let i = 0; i < 10; i++) {
         const id = p.groups[i];
-        if (!id) { hud.keys.append(h('span', { class: 'dash-key empty' })); continue; }
+        if (!id) { if (!hud.simple) hud.keys.append(h('span', { class: 'dash-key empty' })); continue; }
         const n = p.weapons.filter(w => w.cell.id === id).length, isCo = co.includes(id), sel = p.sel === id;
         const bar = h('i');
         hud.bars[id] = bar;
@@ -2616,7 +2624,7 @@ SA.BattleView.create = function createBattleView(api) {
     e.preventDefault(); e.stopPropagation();
     clearInput();
     SA.UI.dialog(SA.Config.text('battle_view_paused'), [], [
-      { label: SA.Config.text(isRoute() ? 'route_recall' : 'battle_view_retreat'), onClick: () => { if (hud.leave) hud.leave(); } },
+      ...(!B.opening ? [{ label: SA.Config.text(isRoute() ? 'route_recall' : 'battle_view_retreat'), onClick: () => { if (hud.leave) hud.leave(); } }] : []),
       { label: SA.Config.text('controls_title'), onClick: () => SA.UI.controls() },
     ], SA.Config.text('battle_view_continue'));
   }
@@ -3475,6 +3483,42 @@ SA.BattleView.create = function createBattleView(api) {
       dg.fillRect(0, 46, W, H - 92);
     }
   }
+  // 入门聚焦层只覆盖绘图，不截获画布输入。镂空以当前相机和车辆包围盒为准。
+  function operationShade(sides) {
+    dg.save();
+    dg.setTransform(DPX, 0, 0, DPX, 0, 0);
+    dg.beginPath(); dg.rect(0, 0, W, H);
+    for (const side of sides) {
+      const box = sideBox(side), [x0, y0] = toScreen(box.x0, box.y0), [x1, y1] = toScreen(box.x1, box.y1);
+      dg.rect(Math.round(x0 - 26), Math.round(y0 - 26), Math.round(x1 - x0 + 52), Math.round(y1 - y0 + 52));
+    }
+    dg.fillStyle = 'rgba(5,9,15,.68)'; dg.fill('evenodd');
+    dg.restore();
+  }
+  function operationMouse(ready, rapid) {
+    const down = !!B.keys.fire, sp = pointerSprite('mouse'), scale = Math.min(4, 2.7 * legible());
+    dg.save(); dg.setTransform(DPX, 0, 0, DPX, 0, 0);
+    const x = W / 2 - sp.cv.width * scale / 2, y = 76;
+    dg.fillStyle = '#0c121b'; dg.fillRect(x - 20, y - 15, sp.cv.width * scale + 40, sp.cv.height * scale + 30);
+    dg.drawImage(sp.cv, x, y, sp.cv.width * scale, sp.cv.height * scale);
+    // 鼠标左键随真实按压变亮，准备完毕后变绿并给出向上的松手箭头。
+    dg.fillStyle = ready ? '#8ce6a5' : down ? '#f5d77a' : '#7d8999';
+    dg.fillRect(x + 2 * scale, y + 2 * scale, 4 * scale, 6 * scale);
+    if (ready) {
+      dg.fillRect(x + 13 * scale, y + 6 * scale, 2 * scale, 8 * scale);
+      dg.beginPath(); dg.moveTo(x + 10 * scale, y + 8 * scale); dg.lineTo(x + 14 * scale, y + 3 * scale); dg.lineTo(x + 18 * scale, y + 8 * scale); dg.fill();
+    }
+    const text = SA.Guide?.stepText?.(rapid ? 'battle.pc_mg_hold' : ready ? 'battle.pc_release' : 'battle.pc_aim')
+      || SA.Config.text(ready ? 'battle_view_demo_release' : 'battle_view_demo_hold');
+    brassTag(text, W / 2, y + sp.cv.height * scale + 38, Math.min(28, 19 * legible()));
+    dg.restore();
+  }
+  // 首场机枪实弹教学与重炮分开，按住打出首发就收起遮罩，不代发、不修改战果。
+  function gunControls() {
+    if (!hud.simple || B.p.dead || B.ending) return;
+    operationShade([B.p, B.e]);
+    operationMouse(false, true);
+  }
   // 操作示意复用两端现有按键、手套和准星。只演示当前步骤，不替玩家发送输入。
   function openingControls() {
     const run = B.opening;
@@ -3483,6 +3527,16 @@ SA.BattleView.create = function createBattleView(api) {
     if (hud.cue !== part) { hud.cue = part; hud.cueAt = B.t; tutGlow(part === 'aim' ? 'fire' : part); }
     if (!part || B.p.dead) return;
     const age = B.t - hud.cueAt;
+    if (hud.simple) {
+      // PC 聚焦当前目标，只用鼠标动作和就绪颜色传达时机，不再播放自动击发的循环示范。
+      operationShade(part === 'move' ? [B.p] : part === 'reload' ? [B.p] : [B.p, B.e]);
+      if (part === 'move') {
+        dg.save(); ctlDraw({ clock: B.t, ctlT: age }, part, B.cam.z * DPX); dg.restore();
+      } else if (part !== 'reload') {
+        operationMouse(B.p.focus >= 0.999 && B.keys.fire, false);
+      }
+      return;
+    }
     openingCaption(hud.lessons[['move', 'aim', 'fire', 'reload'].indexOf(part)], age, 1, false);
     if (part === 'reload' || (part === 'fire' && B.keys.fire)) return;
     dg.save();
@@ -3494,6 +3548,7 @@ SA.BattleView.create = function createBattleView(api) {
     const I = B.intro;
     if (!I) {
       if (B.opening) openingControls();
+      else if (B.gunLesson) gunControls();
       return;
     }
     if (I.reel) {
@@ -3712,11 +3767,17 @@ SA.BattleView.create = function createBattleView(api) {
     hud.stage = h('div', { class: 'bt-stage' }, cv, hud.top);
     wrap = h('div', { class: 'bt-canvas-wrap' }, hud.stage);
     touchUI = hasPX && isTouchUI();
+    hud.simple = !!window.matchMedia?.('(pointer: fine)')?.matches && !!(B.opening || (opts.mode === 'campaign' && !opts.replay && (opts.storyKey || opts.stageKey) === '0,0'));
+    if (B.opening) B.releaseOnly = hud.simple;
+    // 旧档和试验车若没有可用的起步机枪，不能让对手等待不可能完成的教学。
+    B.gunLesson = hud.simple && !B.opening && B.p.groups.length === 1 &&
+      B.p.weapons.some(w => !w.blocked && w.cell.id === 'mg_s');
     hud.aimRing = null;
     hud.dash = hasPX ? dashboard() : null;
     const btRoot = h('div', { class: `bt${touchUI ? ' touchui' : ''}` }, wrap, hud.dash || '', hud.aimRing || '');
     hud.root = btRoot;
     if (B.opening) btRoot.classList.add('bt-prologue');
+    if (hud.simple) { btRoot.classList.add('bt-onboarding'); hud.top.hidden = true; }
     if (touchUI && window.ResizeObserver) {
       const c = hud.scope = h('canvas', { class: 'bt-scope' });
       btRoot.append(h('div', { class: 'bt-detail' }, c));

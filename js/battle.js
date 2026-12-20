@@ -616,6 +616,8 @@ SA.Battle = (() => {
     const count = w.m.salvo || 1, gap = w.m.salvoGap || 0;
     effect(s, w.cell.id, 'fire', count);
     s.events.fire += count;
+    // 乡野第一场只等玩家亲手按住机枪打出首发，再让对手开始实战。
+    if (s === B.p && B.gunLesson) B.gunLesson = false;
     if (B.opening && s === B.p && w.cell.id === 'cannon_heavy') {
       const run = B.opening;
       if (++run.heavyShots === 1) {
@@ -1396,7 +1398,7 @@ SA.Battle = (() => {
     };
     const result = SA.Phys.thermalStep(s.heat, s.water, dt, s.thermalIdleInput);
     // 等玩家摸索操作时不消耗双方冷却资源，防止放下手机后还没开炮就烧毁锅炉。
-    if (!B.opening?.lesson || B.opening.lesson === 'reload') {
+    if (!B.gunLesson && (!B.opening?.lesson || B.opening.lesson === 'reload')) {
       s.heat = result.heat; s.water = result.water;
     }
     // 由实际耗水反推相同冷却量的无冷凝耗水；高温效率已包含在实际热循环中。
@@ -1408,7 +1410,9 @@ SA.Battle = (() => {
     markTelemetry(s);
     if (s.heat >= s.heatMax) { kill(s, SA.Config.text("battle_39f68a635696")); return; }
     const aimPt = isHuman(s) ? B.aim : o ? aiAimPoint(s, o) : null;
-    const aiming = s.fireHeld && aimPt && s.power > 0 && !s.hold && (!o || !o.dead);
+    // 机枪入门提示尚未完成时，对手主炮和副驾驶都等玩家首发，避免教学中受袭。
+    const teachingWait = B.gunLesson && s === B.e;
+    const aiming = s.fireHeld && aimPt && s.power > 0 && !s.hold && !teachingWait && (!o || !o.dead);
     // 玩家松开按键的这一帧也算开火（提前松手 = 用当前稳定度打出去）
     const firing = aiming || (isHuman(s) && s.release && aimPt && s.power > 0 && (!o || !o.dead));
     const at = firing && o ? targetAt(o, aimPt[0], aimPt[1]) : null;
@@ -1427,13 +1431,13 @@ SA.Battle = (() => {
     // 扳机延迟（AI 用）：按住开火后要等一小会儿才打出第一发；换武器组重新计时
     if (s.sel !== s.lastSel) { s.lastSel = s.sel; s.heldT = 0; s.focus = 0; }
     s.heldT = aiming ? s.heldT + dt : 0;
-    // 玩家：稳定度蓄满（绿光）自动开火，或者松手立刻开火
+    // 玩家通常蓄满自动开火；PC 序战改为松手发射，让瞄准与击发分成两步。
     // 快枪（机枪）：按住装好就打，不用等蓄满；稳定度照样影响散布，每发后坐会把它震掉一些
-    const ready = (w) => (isHuman(s) ? s.focus >= 1 || s.release || w.m.reload < K.FAST_RELOAD : s.heldT >= w.m.windup);
+    const ready = (w) => (isHuman(s) ? (!B.releaseOnly && s.focus >= 1) || s.release || w.m.reload < K.FAST_RELOAD : s.heldT >= w.m.windup);
     // 多出来的驾驶员：每人接管一组「当前没在手操」的武器，自己挑目标开火（枪法比玩家差）
     const crew = SA.V.crewPlan(s.weapons, s.drivers, s.sel);
     s.coGroups = crew.autoGroups;
-    const coPt = s.attackPhase !== 'regroup' && s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead ? copilotAim(s, o, dt) : null;
+    const coPt = !teachingWait && s.attackPhase !== 'regroup' && s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead ? copilotAim(s, o, dt) : null;
     const coAt = coPt && o ? targetAt(o, coPt[0], coPt[1]) : null;
     // 先每门分配一名驾驶员，再用富余人员辅助；同门最多加速 50%，保留多炮并行。
     const waiting = s.weapons.filter(w => s.timers[w.key] > 0);
@@ -2084,7 +2088,7 @@ SA.Battle = (() => {
 
   // 画面层只发出操作请求；泄压、投降和撤退的状态变化统一留在规则层。
   function vent() {
-    if (!B || B.watching || B.p.vented || B.p.dead) return false;
+    if (!B || B.opening || B.gunLesson || B.watching || B.p.vented || B.p.dead) return false;
     if (!B.trial?.arenaShow && (B.surrender === 'raising' || B.surrender === 'asked')) return false;
     B.p.vented = true;
     B.p.ventCount++;
@@ -2097,7 +2101,7 @@ SA.Battle = (() => {
   }
 
   function retreat() {
-    if (!B || B.watching || B.p.dead) return false;
+    if (!B || B.opening || B.watching || B.p.dead) return false;
     if (!B.trial?.arenaShow && (B.surrender === 'raising' || B.surrender === 'asked')) return false;
     kill(B.p, SA.Config.text("battle_114d47b4788d"));
     if (B.trial) finish();   // 已主动确认撤退，不再要求多按一次才能离场。
@@ -2173,7 +2177,7 @@ SA.Battle = (() => {
         run.lesson = 'aim';
       }
       // 触屏允许手指落在轮廓附近再拖动，鼠标可以先瞄准再按。第一发仍用真实弹道。
-      if (run.lesson === 'aim' && B.aim) {
+      if (run.lesson === 'aim' && B.aim && (!B.releaseOnly || B.keys.fire)) {
         const [left, right] = span(e), [x, y] = B.aim;
         if (x >= left - C && x <= right + C && y >= cellY(0, e) - C && y <= GROUND + C) run.lesson = 'fire';
       }
@@ -2249,7 +2253,8 @@ SA.Battle = (() => {
     const whiteFlag = B.surrender === 'raising' || B.surrender === 'asked';
     if (whiteFlag && !B.trial?.arenaShow) return;
     const beforeX = B.telemetry ? { p: B.p.x, e: B.e.x } : null;
-    B.t += dt;
+    // 机枪首发前不计入战报和超时裁决，留足阅读与寻找目标的时间。
+    if (!B.gunLesson) B.t += dt;
     B.ramCd = Math.max(0, B.ramCd - dt);
     B.p.kickCooldown = Math.max(0, B.p.kickCooldown - dt);
     if (B.e) B.e.kickCooldown = Math.max(0, B.e.kickCooldown - dt);
@@ -2265,7 +2270,7 @@ SA.Battle = (() => {
       B.p.crouchHeld = !!B.keys.crouch; B.p.jumpHeld = !!B.keys.jump;
     }
     if (B.opening) openingDrive();
-    else if (B.e && !whiteFlag) ai(B.e, B.p, dt);
+    else if (B.e && !whiteFlag && !B.gunLesson) ai(B.e, B.p, dt);
     // 两端先共同算出本帧收绳目标，避免先更新的一方占据时序优势。
     B.p.tetherPullVx = 0;
     if (B.e) { B.e.tetherPullVx = 0; updateTether(B.p, B.e, dt); updateTether(B.e, B.p, dt); }
@@ -2442,10 +2447,12 @@ SA.Battle = (() => {
     B.e.boss = !!opts.boss;
     if (opts.openingDuel && trial) {
       B.opening = { heavyShots: 0, lesson: 'move', startX: B.p.x };
+      // 画面层按实际输入设备放行触屏原操作，规则回归默认走 PC 松手发射。
+      B.releaseOnly = true;
       B.e.sel = 'cannon_giant';
       B.e.hold = true;   // 禁止副驾驶抢先开火，巨炮只在锁定后发射一次。
       SA.V.each(B.p.v, (cell, r, c, layer) => {
-        if (cell.id === 'plate') B.opening.roof = { layer, r, c };
+        if (cell.id === 'plate' && !B.opening.roof) B.opening.roof = { layer, r, c };
       });
     }
     return B;

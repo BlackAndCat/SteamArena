@@ -178,13 +178,14 @@ SA.CampUI = (() => {
     const heavy = round === 2;
     const parts = heavy ? [
       [8, 4, 'water'], [8, 6, 'boiler'], [8, 8, 'boiler_s'], [8, 9, 'cannon_heavy'],
-      [7, 6, 'helmet'], [7, 7, 'plate'], [7, 8, 'mortar_s'],
+      [7, 6, 'helmet'], [7, 7, 'plate'], [7, 8, opening ? 'plate' : 'mortar_s'],
     ] : [
       [8, 4, 'boiler'], [8, 6, 'water'], [8, 8, 'armor'], [8, 9, 'tank_tall'], [8, 10, 'boiler_s'],
       [7, 8, 'helmet'], [7, 9, 'plate'], [7, 10, 'cannon_m'], [8, 11, 'cannon_s'], [9, 11, 'mg_s'],
     ];
     for (const c of [4, 6, 8, 10]) parts.push([10, c, 'track']);
-    // 序战只借用试驾布局。保留五档主炮，二档锅炉能边开炮边行驶，车体仍经不起巨炮。
+    // 序战保留五档主炮，旧副炮位换成铁皮，第一段操作只需认识一门武器。
+    // 二档锅炉能边开炮边行驶，车体仍经不起巨炮。
     const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(part =>
       [0, ...part, opening && part[2] !== 'cannon_heavy' ? 2 : heavy ? 5 : 3]));
     // 直达试驾跳过出战黑板，仍让本车开火声优先于其余战场录音开始解码。

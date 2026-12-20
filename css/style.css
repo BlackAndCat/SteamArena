@@ -1622,3 +1622,127 @@ body[data-yard] #screen { min-height: 0; }
   body[data-screen="arena"] .ar-title canvas { max-width: 100%; height: auto !important; }
   body[data-screen="arena"] .ar-go { margin-top: 6px; }
 }
+
+/* PC 入门战仅保留实际装有武器的按键，常规战斗和触屏布局沿用原样式。 */
+.bt.bt-onboarding .bt-top { display: none; }
+.bt.bt-onboarding .bt-dash { justify-content: center; padding: 10px 20px; }
+.bt.bt-onboarding .dash-keys { display: flex; justify-content: center; gap: 12px; }
+.bt.bt-onboarding .dash-key { min-width: 140px; }
+
+/* PC 战报独立覆盖赛程页面，表格、奖励图纸与出口按阅读顺序排列。 */
+#modal.battle-report {
+  background: #131a24;
+  padding: clamp(16px, 4vh, 48px);
+}
+#modal.battle-report > .panel.dialog {
+  width: min(900px, 100%);
+  max-height: calc(100dvh - 32px);
+  border-width: 4px;
+}
+.battle-report .panel-head {
+  min-height: 68px;
+  justify-content: center;
+  border-bottom: 4px solid #4c3824;
+}
+.battle-report .panel-head h2 { font-size: clamp(24px, 3vw, 36px); letter-spacing: .14em; }
+.battle-report .panel-body { padding: clamp(16px, 3vw, 32px); overflow-y: auto; }
+.battle-report .dialog-actions {
+  padding: 0 24px 24px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.battle-report .dialog-actions > .btn { min-width: 180px; min-height: 48px; }
+.report-stats { width: 100%; border-collapse: collapse; table-layout: fixed; color: #352513; }
+/* 读屏沿用完整本地化统计句，表内已逐列给出数据，视觉上不再重复。 */
+.report-stats caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.report-stats th {
+  padding: 10px 6px;
+  border: 2px solid #a88d58;
+  background: #ceaf6f;
+  font-size: 16px;
+  font-weight: normal;
+}
+.report-stats td {
+  padding: 18px 6px;
+  border: 2px solid #a88d58;
+  text-align: center;
+  font-size: clamp(24px, 4vw, 42px);
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  background: #f0dfb2;
+}
+.report-money { text-align: center; margin: 20px 0 12px; color: #3c672c; font-size: 28px; }
+.report-gifts { flex-wrap: wrap; gap: 16px; padding: 16px; margin-top: 20px; }
+.report-gift {
+  flex: 1 1 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 12px;
+  border: 2px solid transparent;
+  color: #f4dfac;
+  background: transparent;
+  font: inherit;
+  cursor: crosshair;
+}
+.report-gift:not(:disabled):hover, .report-gift:focus-visible { border-color: #d5bd7c; outline: none; background: #adcbea12; }
+.report-gift:disabled { opacity: 1; cursor: default; }
+.report-gift canvas { width: auto; height: clamp(100px, 20vh, 170px); max-width: 100%; object-fit: contain; image-rendering: pixelated; }
+.report-gift-name { margin-top: 8px; font-size: 17px; }
+.report-gift-name b { color: #fff2bf; }
+.report-gift.result-loot { border-left: 2px solid #c4a055; }
+.battle-report .rp-sum { margin-top: 20px; }
+/* 手机与低矮横屏仍沿用现有结算逻辑，此处保护调整窗口大小后的战报可读性。 */
+@media (max-width: 600px), (max-height: 560px) {
+  #modal.battle-report { padding: 8px; }
+  #modal.battle-report > .panel.dialog { max-height: calc(100dvh - 16px); }
+  .battle-report .panel-head { min-height: 44px; }
+  .battle-report .panel-body { padding: 12px; }
+  .report-stats td { padding: 10px 4px; font-size: 26px; }
+  .report-gift canvas { height: 90px; }
+  .report-gifts { margin-top: 12px; padding: 8px; gap: 8px; }
+  .report-money { font-size: 24px; margin: 12px 0; }
+  .battle-report .dialog-actions { padding: 0 12px 12px; }
+}
+
+/* 新档桌面教学沿用黄铜边框与蓝图。提示跟着目标，交互范围由同一教学步骤控制。 */
+.guide-focus {
+  position: fixed; z-index: 73; display: flex; align-items: center; gap: 14px;
+  width: max-content; max-width: min(600px, calc(100vw - 24px)); padding: 9px 15px;
+  background: #151f2f; color: #ffdf91; border: 2px solid #e1b053;
+  outline: 3px solid #090e16; box-shadow: 4px 5px 0 #0007;
+  font: bold 17px/1.5 SimSun, serif; pointer-events: none;
+}
+.guide-focus > span { display: flex; gap: 7px; align-items: center; }
+.guide-focus canvas { max-height: 42px; image-rendering: pixelated; }
+.guide-focus .btn { pointer-events: auto; flex: none; }
+.guide-focus::after {
+  content: ""; position: absolute; left: calc(50% - 7px); bottom: -16px;
+  border: 7px solid transparent; border-top-color: #e1b053;
+}
+.guide-focus.below::after { top: -16px; bottom: auto; border-color: transparent transparent #e1b053; }
+[data-guide-pull] .px-thr-t.r { color: #ffe287; }
+.first-workshop .ed-sheet.blank { visibility: hidden; }
+.first-workshop .ed-help, .first-workshop .ed-tabs, .first-workshop .cat-head,
+.first-workshop .dock-ctx, .first-workshop .ed-dock:has(.ed-lever:empty) { display: none; }
+.first-workshop .ed-cat { grid-template-columns: minmax(0, 1fr); }
+.first-workshop .ed-panel { flex: 1; }
+.first-workshop .ed-dock { border: none; background: none; padding: 0; justify-content: center; }
+.first-workshop .ed-lever { border: 0; padding: 0; }
+.first-workshop .ed-tip {
+  position: fixed; z-index: 71; transform: none; bottom: auto; white-space: nowrap;
+  width: max-content; max-width: 90vw; pointer-events: none;
+}
+.first-workshop .first-name { display: flex; align-items: center; gap: 10px; --ink: #235126; --fill: #acd989; }
+.first-workshop .first-name.tight { --ink: #643709; --fill: #ffd66b; }
+.first-workshop .plate-name {
+  min-width: 0; border: 2px solid var(--ink); background: var(--fill); color: var(--ink);
+  padding: 7px 10px; text-shadow: none;
+}
+.first-workshop .first-name i { width: 19px; height: 11px; flex: none; border: solid var(--ink); border-width: 0 0 5px 5px; transform: rotate(-45deg) translateY(-3px); }
+.first-workshop .first-detail { padding: 10px 4px; border-block: 2px solid #9c7f50; }
+.first-detail summary { cursor: pointer; font-weight: bold; font-size: 17px; margin-bottom: 8px; }
+.first-detail .ed-sheet-row { margin-bottom: 6px; }
+.first-detail .px-btn { display: block; margin-top: 12px; }

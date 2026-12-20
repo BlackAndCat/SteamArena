@@ -102,3 +102,4 @@ SA.BUILD_SYS += '+campaign-audio-events'; // 开发版主线向声音层通知�
 SA.BUILD_SYS += '+queen-opening-v1'; // 女王号序战、散件起步、乡野首胜与投降等待。
 SA.BUILD_SYS += '+queen-lesson-v2'; // 实操教学完成才推进，贴边装填，保留举旗退场时间。
 SA.BUILD_SYS += '+queen-load-v3'; // 巨炮五秒装填、幸存者钻出与退场时长。
+SA.BUILD_SYS += '+pc-first-shot-v1'; // 桌面序战松手发射，乡野首战等待机枪首发。
