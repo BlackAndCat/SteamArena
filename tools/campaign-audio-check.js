@@ -134,6 +134,7 @@ for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass All
   const { b, audio } = start(scene), before = state(b), song = music.at(-1);
   assert.equal(b.trial, null); assert.equal(b.speed, 1);
   assert.equal(song?.name, track, '主线按场地选择已入库曲目');
+  assert(!loaded.has('trial.queen.blast') && !loaded.has('trial.queen.wreck'), '普通重炮不应预载女王序战分轨');
   for (const [id, cue] of [['mg_s', 'trial.field.fire.mg'], ['cannon_s', 'trial.field.fire.light'], ['cannon_m', 'trial.field.fire.medium'], ['cannon_heavy', 'trial.blast']]) {
     audio.event('fire', { p: true, id, shell: id !== 'mg_s', x: b.p.pivX });
     audio.event('impact', { p: true, w: id, car: true, damage: 24, x: b.e.pivX });

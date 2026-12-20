@@ -93,6 +93,8 @@ SA.BattleAudio = (() => {
     const sounds = new Set();
     // 旧对照不取新录音，第一场不加载重炮的专用声音。
     if (heavyAudio || fieldAudio) for (const name of Object.keys(SA.Audio.BANK)) {
+      // 女王两条长录音只由序战分镜预载，普通重炮和旧试听档不需要下载。
+      if (name.startsWith('trial.queen.')) continue;
       if (name.startsWith('trial.track.') || name === 'trial.steel.bullet' || name === 'trial.steel.shell') continue;   // 新组已在开场优先取用
       if (contactAudio && (name.startsWith('trial.steel.hit.') || name === 'trial.steel.glance')) continue;
       if (!contactAudio && name.endsWith('.intake')) continue;

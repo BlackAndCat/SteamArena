@@ -130,3 +130,4 @@ SA.BUILD_VIS += '+pc-blueprint-v2'; // 跟随瞄准、逐格装车、战报揭�
 SA.BUILD_VIS += '+boss-refits'; // 展览室按原站位集中展示换装战车，正式与试装分开标记。
 SA.BUILD_VIS += '+queen-close-blast'; // 序战女王巨炮采用贴耳脆响，独立对齐命中与残骸落地。
 SA.BUILD_VIS += '+opening-copy-v3'; // 四段入场字幕、分步教学、战报与挑战海报中英文。
+SA.BUILD_VIS += '+queen-preload'; // 仅在序战定版加载女王炮口和车毁分轨。
