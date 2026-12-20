@@ -264,14 +264,16 @@ SA.buyMt = (id) => SA.minMt(id);
 SA.buyPrice = (id) => SA.cellValue({ id, mt: SA.buyMt(id) });
 SA.matOf = (cell) => SA.MATS[(cell && cell.mt) || 1];
 SA.matUpCost = (id, toMt) => Math.round(SA.MODULES[id].price * SA.MATS[toMt].cost);
-// 模块总价值：原价 + 材料升级 + 改装件（修理、回收、卖出都按它算）
-SA.cellValue = (cell) => {
+// 制造成本只含基价、逐档材料和改装件。维修按这部分的实际战损收费。
+SA.buildCost = (cell) => {
   let v = SA.MODULES[cell.id].price;
   for (let t = 2; t <= (cell.mt || 1); t++) v += SA.matUpCost(cell.id, t);
   for (let k = 1; k <= (cell.lv || 0); k++) v += SA.upCost(cell.id, k);
   for (let k = 1; k <= SA.refitLevel(cell); k++) v += SA.upCost(cell.id, k);
   return v;
 };
+// 各型武器按用途和开放时机设置固定溢价。整件买卖、蓝图补购与估值只计一次，升材不再乘上溢价。
+SA.cellValue = (cell) => SA.buildCost(cell) + (moduleConfig.weaponPremium[cell.id] || 0);
 // 护甲：每发炮弹先减掉固定伤害（最少保留 25%）
 SA.armorCut = (m, dmg) => (m.armor ? Math.max(dmg * 0.25, dmg - m.armor) : dmg);
 // 库存键：黄铜直接用 id，其余是 id@材料

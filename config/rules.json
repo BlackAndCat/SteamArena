@@ -6,7 +6,7 @@
   },
   "economy": {
     "stageRate": [1, 1, 1, 0.42, 0.35, 0.32],
-    "promotionRate": [1.5, 1.5, 1, 0.8, 0.8, 1],
+    "promotionRate": [1.5, 2, 1, 0.8, 0.8, 1],
     "loanCap": 1500,
     "loanStep": 100,
     "quickBorrow": 300,

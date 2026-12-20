@@ -620,7 +620,7 @@ SA.UI = (() => {
     const rate = SA.repairRate(id), i = RP_TIERS.findIndex(([x]) => rate <= x + 1e-9);
     return { n: i + 1, name: RP_TIERS[i][1], rate };
   }
-  const repairFull = (cell) => Math.max(1, Math.ceil(SA.cellValue(cell) * SA.repairRate(cell.id)));
+  const repairFull = (cell) => Math.max(1, Math.ceil(SA.buildCost(cell) * SA.repairRate(cell.id)));
   // 四格小扳手刻度：亮几格 = 第几档
   function repairPips(id, label) {
     const t = repairTier(id);
@@ -629,7 +629,7 @@ SA.UI = (() => {
   }
   function repairChip(cell) {
     const t = repairTier(cell.id);
-    return h('span', { class: `chip rp-chip rp-${t.n}`, title: SA.Config.text("ui_2a06cb87199b", `${t.name}`, `${money(SA.cellValue(cell))}`, `${Math.round(t.rate * 100)}`) },
+    return h('span', { class: `chip rp-chip rp-${t.n}`, title: SA.Config.text("ui_2a06cb87199b", `${t.name}`, `${money(SA.buildCost(cell))}`, `${Math.round(t.rate * 100)}`) },
       SA.Config.text("ui_93a9d219e6a7", `${money(repairFull(cell))}`, `${t.name}`));
   }
   // 修理清单：按花费从高到低，最贵的几件单独列出，条的长短 = 占总修理费的比例

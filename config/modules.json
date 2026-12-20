@@ -715,7 +715,7 @@
       "h": 2,
       "minMt": 4,
       "lowAlt": "cannon",
-      "price": 450,
+      "price": 300,
       "hp": 260,
       "power": 60,
       "kg": 900,
@@ -2140,6 +2140,23 @@
       "bipedClass": "standard"
     }
   ],
+  "weaponPremium": {
+    "mg_s": 30,
+    "mg_heavy": 95,
+    "mg": 160,
+    "mg2": 240,
+    "cannon_s": 60,
+    "mortar_s": 105,
+    "cannon_m": 120,
+    "side_cannon": 180,
+    "mortar": 260,
+    "cannon": 510,
+    "cannon_heavy": 300,
+    "steamjet": 400,
+    "harpoon": 725,
+    "flamer": 459,
+    "rocket_rack": 940
+  },
   "MATS": [
     null,
     {
@@ -2655,7 +2672,7 @@
         "h": 2,
         "minMt": 4,
         "lowAlt": "cannon",
-        "price": 450,
+        "price": 300,
         "hp": 260,
         "power": 60,
         "kg": 900,

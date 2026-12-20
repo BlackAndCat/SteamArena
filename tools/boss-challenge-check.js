@@ -54,6 +54,14 @@ function run() {
   assert.equal(SA.Side.anyOpen(), false);
   const names = new Set(), primary = new Set(), acquired = new Set();
   const promotions = [6, 10, 16, 22, 28, 34];
+  // 比较实际店价。直射炮从熟铁起售，升至镀镍仍应比同材质重炮便宜。
+  const prices = { mg_s: 75, mg_heavy: 180, mg: 260, mg2: 420, cannon_s: 135, mortar_s: 175,
+    cannon_m: 240, side_cannon: 330, mortar: 450, cannon: 780, cannon_heavy: 1500 };
+  for (const [id, price] of Object.entries(prices)) assert.equal(SA.buyPrice(id), price, '武器实购价：' + id);
+  assert.deepEqual([2, 3, 4].map(mt => SA.cellValue({ id: 'cannon', mt })), [780, 960, 1230]);
+  const wreck = SA.newCell('cannon', 4);
+  wreck.hp = 0;
+  assert.equal(SA.S.repairCost(wreck), Math.ceil(720 * SA.repairRate('cannon')), '维修不得重复收取武器溢价');
   SA.V.each(SA.S.d.vehicle, cell => acquired.add(cell.id));
   const stock = () => JSON.stringify([SA.S.d.inv, SA.S.d.stockCells, SA.S.d.uniqueClaims]);
   const counts = () => Object.fromEntries(Object.keys(SA.MODULES).map(id => [id, SA.S.invCount(id)]));
@@ -135,7 +143,7 @@ function run() {
     assert(Number.isFinite(entry.prize) && entry.prize > 0);
     if (entry.number <= 16) assert(!SA.S.buyable('cannon_heavy'), '公爵战前提前开放重炮');
     if (next > prev) {
-      assert.equal(entry.prize, [330, 690, 1450, 1640, 2120, 3250][next - 2], '晋级战实发奖金');
+      assert.equal(entry.prize, [330, 920, 1450, 1640, 2120, 3250][next - 2], '晋级战实发奖金');
       const sample = SA.newCell('plate', prev);
       const material = SA.MATS[next], ingots = SA.S.d.ingots;
       SA.S.d.ingots = { wootz: 2, aether: 2 };
@@ -198,11 +206,9 @@ function run() {
     if (i + 1 === 16) {
       // 可在公爵战后攒钱提前购入，也可等运煤列车的首胜保底，二者不冲突。
       assert(SA.S.buyable('cannon_heavy'));
-      assert.equal(SA.buyPrice('cannon_heavy'), 1800);
-      assert.equal(SA.buyPrice('mg_s'), 45);
       const cash = SA.S.d.money;
       assert(SA.S.buy('cannon_heavy'));
-      assert.equal(SA.S.d.money, cash - 1800);
+      assert.equal(SA.S.d.money, cash - prices.cannon_heavy);
       assert.equal(SA.S.invCount('cannon_heavy', 4), 1);
       SA.S.save();
     }

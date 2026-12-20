@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { loadGame } = require('./game-runtime');
 const { reference } = require('./fixed-balance');
 
-function run(seed = 20261214, mainOnly = false) {
+function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
   const { SA } = loadGame();
   const { S, V, Battle, Camp } = SA;
   S.load();
@@ -13,7 +13,7 @@ function run(seed = 20261214, mainOnly = false) {
   const d = S.d;
   assert.equal(d.money, 0);
   const promotions = [];
-  let opts, attempts = 0, sides = 0, repairs = 0, refits = 0, borrowed = 0;
+  let opts, heavyPurchase, attempts = 0, sides = 0, repairs = 0, refits = 0, borrowed = 0;
   const sold = new Set();
   // 拦下画面入口，保留正式列表选中的对手、场地、倍率、重打标志和奖励。
   Battle.start = o => { opts = o; };
@@ -39,6 +39,11 @@ function run(seed = 20261214, mainOnly = false) {
   // 用真实库存组装；可购件按店价补足，每次升材均支付费用并扣除对应稀有锭。
   function assemble(number, variant) {
     const target = reference(SA, number, variant);
+    // 提前购买的重炮从下一场起换上履带车的直射炮位。仍经蓝图核对库存、占格和承重。
+    if (heavyPurchase && number > heavyPurchase.number && number <= 20 && !variant) {
+      assert.equal(target.body[8][10].id, 'cannon');
+      target.body[8][10] = SA.newCell('cannon_heavy', 4);
+    }
     // 同期双直射车在持久战中会先耗尽冷却。拿到装填机后试一次以顶甲换水、主炮加装填机的改装。
     // 只改连续挑战里的装车计划，固定平衡对照的原车不变。库存、宿主、材料与花费仍交给正常流程核对。
     if (!variant && number >= 8 && number <= 10) {
@@ -75,8 +80,8 @@ function run(seed = 20261214, mainOnly = false) {
     assert(opts && !opts.replay);
     const observed = new Set();
     for (let i = 0; i < 15; i++) {
-      // 连续三次不胜，回车间换另一套同期实装车。仍付购买和升级费用，沿用本关种子序列和总共十五次机会。
-      if (i === 3) {
+      // 常规对照只在三败后换一次。购炮路线允许每三败在重炮和四足车之间再换装，仍付改装费且总共只试十五次。
+      if (i === 3 || (heavyPurchase && i > 3 && i % 3 === 0)) {
         build = assemble(number, 1 - build.variant);
         refits++;
       }
@@ -118,11 +123,18 @@ function run(seed = 20261214, mainOnly = false) {
     const entry = S.arenaEntries('camp').find(x => x.next);
     assert.equal(entry.number, number);
     const before = attempts, tier = Camp.maxMat();
-    let build = fight(entry, number, assemble(number, number < 4 ? 0 : 1));
+    const useHeavy = heavyPurchase && number <= 20;
+    let build = fight(entry, number, assemble(number, number < 4 || useHeavy ? 0 : 1));
     // 记录每次晋级后可用于下一次改装的实际现金，已扣除本次换车、升材、修复和还款。
     assert(Number.isFinite(d.money) && d.money >= 0, '现金异常：' + number);
     if (Camp.maxMat() > tier) promotions.push({ number, prize: entry.prize, cash: d.money, attempts: attempts - before });
     assert.equal(Camp.done(), number === 34);
+    // --buy-heavy 按现金实付，不为购买借款或变卖。继续打到通关，检查提前买炮后还能否负担改车和维修。
+    if (buyHeavy && !heavyPurchase && number < 20 && S.buyable('cannon_heavy') && d.money >= SA.buyPrice('cannon_heavy')) {
+      const before = d.money;
+      assert(S.buy('cannon_heavy'));
+      heavyPurchase = { number, before, paid: before - d.money, after: d.money };
+    }
     // 单跑主线，用来确认经济不依赖可选挑战的奖励或缴获。
     if (mainOnly) continue;
     // 同一进度新开的额外场依次打完，保证全程不靠后续解锁回头碾压。
@@ -134,11 +146,12 @@ function run(seed = 20261214, mainOnly = false) {
   assert.equal(sides, mainOnly ? 0 : 13);
   if (!mainOnly) assert.equal(Object.keys(d.uniqueClaims).length, 25);
   assert.equal(d.wins, 34 + sides);
+  if (buyHeavy) assert(heavyPurchase, '第 20 场首胜赠送前始终买不起重炮');
   for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id] && !SA.isParkedPart(id)) assert(Camp.owns(id, 1) || sold.has(id), '实战通关未获得过 ' + id);
-  return { seed, promotions, attempts, wins: d.wins, sides, refits, repairs, sold: [...sold], money: d.money, borrowed, debt: d.debt };
+  return { seed, promotions, heavyPurchase, attempts, wins: d.wins, sides, refits, repairs, sold: [...sold], money: d.money, borrowed, debt: d.debt };
 }
 module.exports = { run };
 if (require.main === module) {
-  const args = process.argv.slice(2), seed = args.find(x => x !== '--main-only');
-  console.log(run(seed === undefined ? undefined : Number(seed), args.includes('--main-only')));
+  const args = process.argv.slice(2), seed = args.find(x => !x.startsWith('--'));
+  console.log(run(seed === undefined ? undefined : Number(seed), args.includes('--main-only'), args.includes('--buy-heavy')));
 }
