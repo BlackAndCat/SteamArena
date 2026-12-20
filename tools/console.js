@@ -154,6 +154,7 @@
     { group: '战役', items: [
       { id: 'map', name: '战役地图', path: 'map', tag: 'new' },
       { id: 'stage', name: '关卡', path: 'stage', tag: 'new' },
+      { id: 'bosses', name: 'Boss 展览室', path: 'bosses', tag: 'new' },
       { id: 'ai-designs', name: 'AI设计候选', url: 'ai-designs.html', tag: 'new' },
       { id: 'config-editor', name: '正式配置', path: 'open/config-editor', tag: 'new' },
       { id: 'selftest', name: '数值自测', path: 'open/selftest', tag: 'old' },
@@ -957,6 +958,7 @@
         SA.CAMPAIGN_MAP ? card('map', '战役地图', `${SA.CAMPAIGN_MAP.chapters.reduce((n, ch) => n + ch.stages.length, 0)} + ${SA.CAMPAIGN_MAP.sides.reduce((n, s) => n + s.episodes.length, 0)} 关`,
           '主线和三条支线画成一张图：悬浮看关名、车的剪影和奖励，点一下进工作台或剧情。', `设计稿 v${SA.CAMPAIGN_MAP.version} · 游戏里 ${stages.length} 关`) : null,
         card('stage', '关卡', `${stages.length} 关`, '一关一个工作区：拼装关卡车、改文字和奖励、测强度、写剧情和闲聊。', `${manual} 辆手工关卡车`),
+        card('bosses', 'Boss 展览室', null, '查看序战、主线、额外挑战和锦标赛的整车外形。点图放大。'),
         el('a.card', { href: 'ai-designs.html', target: '_blank', rel: 'noopener' },
           el('h3', { text: 'AI设计候选' }), el('p', { text: '第二～五章 · 120台候选 · 送工作台改装' })),
         card('story', '剧情', `${scenes.length} 幕`, '开场、教程、每关战前战后、功能开放。改完看对话框预览。', `${edited} 幕改过`),
@@ -967,6 +969,76 @@
       el('div.cards', null, ['config-editor', 'selftest', 'modules'].filter((id) => TOOLS[id]).map(toolCard)),
       el('div.section-h', null, el('h2', { text: '视觉' })),
       el('div.cards', null, card('labs', '样机目录', `${SA.LABS?.ITEMS.length || 0} 个`, '全部视觉样机，按类别和状态筛选。', null), ['candidates', 'spritesheet', 'style'].map(toolCard)))));
+  };
+
+  // ---------- Boss 展览室：只读取正式出场配置，不打开车间，也不依赖玩家解锁进度 ----------
+  function bossExhibits() {
+    const main = [], side = [];
+    // camp-ui.js 的序战借用第 5 章末关。放在最前面并标出两次出场，不重复收录同一台车。
+    SA.CAMPAIGN.forEach((chapter, ci) => chapter.stages.forEach((stage, si) => {
+      if (stage.unfinished) return;
+      const st = stageData(ci, si);
+      const opening = st.stageRef === '5:5';
+      if (!opening && !st.boss) return;
+      const where = st.challenge ? `主线第 ${st.challenge.number} 场` : `主线 ${st.code}`;
+      const item = { name: st.name, vehicle: st.vehicle, where: opening ? `序战 · ${where}` : where };
+      if (opening) main.unshift(item); else main.push(item);
+    }));
+
+    // 按 SA.Side 的场次和装车方式展示，跳过普通对手及未完工车辆。
+    for (const line of SA.SIDE_LINES) line.episodes.forEach((ep, i) => {
+      if (!ep.boss || ep.unfinished || !ep.cells?.length) return;
+      side.push({ name: ep.name, where: `${line.name} · 第 ${i + 1} 场`, vehicle: SA.V.fromCells(ep.vehicleName || ep.name, ep.cells) });
+    });
+
+    // 锦标赛末轮与序战同名但构筑不同。按 SA.S.opponent 的首赛季材质造车，不读取游戏存档。
+    const final = SA.OPPONENTS.at(-1);
+    const mt = Math.min(SA.MAT_MAX, SA.Config.get('rules').tournament.materialSeasonOffset + 1);
+    const tour = [{ name: final.name, where: '锦标赛 · 第 1 赛季', vehicle: SA.V.fromAscii(final.name, final.rows, final.sides, mt) }];
+    return { main, side, tour };
+  }
+
+  VIEWS.bosses = ([filter], m) => {
+    setTitle('Boss 展览室');
+    const { main, side, tour } = bossExhibits();
+    const groups = [['', '全部', [...main, ...side, ...tour]], ['main', '主线', main], ['side', '额外挑战', side], ['tour', '锦标赛', tour]];
+    const [active, , items] = groups.find(([key]) => key === filter) || groups[0];
+    const tabs = el('nav.boss-tabs', { 'aria-label': '出场类别' }, groups.map(([key, label, list]) =>
+      el('a.btn', { href: key ? `#/bosses/${key}` : '#/bosses', class: key === active ? 'primary' : '', 'aria-current': key === active ? 'page' : null },
+        label, el('span.mono', { text: list.length }))));
+
+    // 挑战名和车辆铭牌可能不同，保留两者供对照。缩略图和大图共用同一份清晰的原图。
+    const caption = ({ name, vehicle, where }) => el('span.boss-caption', null,
+      el('span', null, el('b', { text: name }), vehicle.name && vehicle.name !== name ? el('small', { text: `车名 · ${vehicle.name}` }) : null),
+      el('span.boss-where', { text: where }));
+    const pictures = items.map(item => vehicleImage(item.vehicle));
+    const large = el('canvas'), label = el('div.grow', { id: 'boss-label', 'aria-live': 'polite' });
+    let current = 0;
+    // 只切换大图，保留列表位置和按钮焦点。原生对话框负责 Esc、焦点限制与关闭后归还焦点。
+    function show(index) {
+      current = (index + items.length) % items.length;
+      const src = pictures[current];
+      large.width = src.width; large.height = src.height;
+      large.getContext('2d').drawImage(src, 0, 0);
+      label.replaceChildren(caption(items[current]));
+      if (!dialog.open) dialog.showModal();
+    }
+    const dialog = el('dialog.boss-detail', { 'aria-labelledby': 'boss-label', on: {
+      click: e => { if (e.target === dialog) dialog.close(); },
+      keydown: e => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        show(current + (e.key === 'ArrowLeft' ? -1 : 1));
+      },
+    } }, el('div.boss-art', null, large),
+    el('div.boss-controls', null, label,
+      items.length > 1 ? [miniBtn('left', '上一台', () => show(current - 1)), miniBtn('right', '下一台', () => show(current + 1))] : null,
+      miniBtn('x', '关闭', () => dialog.close())));
+    m.append(el('div.view.boss-gallery', { 'data-keep-scroll': true },
+      el('header', null, el('div.row', null, el('h1', { text: 'Boss 展览室' }), el('small', { text: '点图放大 · ← → 切换' })), tabs),
+      el('div.boss-grid', null, items.map((item, i) =>
+        el('button.boss-card', { type: 'button', title: '点击放大', 'aria-haspopup': 'dialog', on: { click: () => show(i) } },
+          el('span.boss-art', null, pictures[i]), caption(item)))), dialog));
   };
 
   // ---------- 战役地图：设计稿（tools/campaign-map.js）的主线和支线画成一张图 ----------
@@ -994,13 +1066,16 @@
     out.getContext('2d').drawImage(src, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
     return out;
   }
-  // 车的样子：和车间预览一样整台画一遍（锅炉温着、水半满），裁掉空边
+  // 地图和展览室共用车间静态姿态。整车画布会被下一次绘制复用，裁掉空边时也为每台车保留独立副本。
+  function vehicleImage(v) {
+    return trimCanvas(SA.SPR.renderVehicle(v, { key: 'console-map', t: 0, heat: 0.45, water: 0.8 }));
+  }
   function carImage(key) {
     if (silCache.has(key)) return silCache.get(key);
     let out = null;
     try {
       const [ci, si] = key.split(',').map(Number), v = stageData(ci, si)?.vehicle;
-      if (v) out = trimCanvas(SA.SPR.renderVehicle(v, { key: 'console-map', t: 0, heat: 0.45, water: 0.8 }));
+      if (v) out = vehicleImage(v);
     } catch (e) { out = null; }
     silCache.set(key, out);
     return out;
@@ -2325,7 +2400,7 @@
         applyStageCars(fresh.records, true);
         for (const [key, d] of stageDrafts) if (!d.dirtyCar && !d.dirtyFields) stageDrafts.delete(key);
         palItems = null;
-        if (!saving && ['stage', 'map'].includes(parse().view)) route(true);
+        if (!saving && ['stage', 'map', 'bosses'].includes(parse().view)) route(true);
       } catch (error) { console.error('后台关卡配置刷新失败', error); }
     };
   } catch (e) { /* 不支持频道的浏览器只在本页更新 */ }
