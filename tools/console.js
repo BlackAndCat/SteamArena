@@ -1014,12 +1014,61 @@
     return { main, side, tour, refits };
   }
 
+  /** 固定对手的装机频率只读页：统计口径由共用报告负责，页面仅筛选、排序和展开来源。 */
+  function bossUsage() {
+    const report = SA.LoadoutUsage.report(stageData);
+    let kind = 'weapon', ascending = false;
+    const summary = el('div.boss-usage-extremes', { 'aria-live': 'polite' });
+    const body = el('tbody');
+    const table = el('table', null,
+      el('caption', { text: '固定对手武器与部件使用频率' }),
+      el('thead', null, el('tr', null, ['武器 / 部件', '场次占比', '主线', '额外挑战', '锦标赛', '装机件数'].map(text => el('th', { scope: 'col', text })))), body);
+    const category = el('select', { 'aria-label': '部件类别', on: { change: e => { kind = e.target.value; render(); } } },
+      [['weapon', '武器（含撞击）'], ['ordinary', '常规武器'], ['part', '其余部件'], ['all', '全部']].map(([value, text]) => el('option', { value, text })));
+    const order = el('select', { 'aria-label': '出场次数排序', on: { change: e => { ascending = e.target.value === 'asc'; render(); } } },
+      el('option', { value: 'desc', text: '出场最多在前' }), el('option', { value: 'asc', text: '出场最少在前' }));
+
+    // 最高和最低都包含并列项目、零出场项目，随类别筛选同步更新，不受排序方向影响。
+    function render() {
+      const rows = report.rows.filter(row => kind === 'ordinary' ? row.weapon && !row.exclusive : kind === 'all' || row.weapon === (kind === 'weapon'))
+        .sort((a, b) => (ascending ? a.count - b.count : b.count - a.count) || Number(b.weapon) - Number(a.weapon) || a.name.localeCompare(b.name, 'zh-CN'));
+      const extreme = (label, count) => el('div', null, el('small', { text: label }),
+        el('strong', { text: `${count} / ${report.total} 场` }),
+        el('span', { text: rows.filter(row => row.count === count).map(row => row.name).join('、') }));
+      summary.replaceChildren(...(rows.length ? [extreme('出场最高', Math.max(...rows.map(row => row.count))),
+        extreme('出场最低', Math.min(...rows.map(row => row.count)))] : [el('p', { text: '当前类别暂无部件。' })]));
+      body.replaceChildren(...rows.flatMap(row => {
+        const locations = el('tr.boss-usage-locations', { hidden: true }, el('td', { colspan: 6 },
+          row.where.length ? el('ul', null, row.where.map(text => el('li', { text }))) : el('span', { text: '尚未出现在固定对手上。' })));
+        const pic = trimCanvas(SA.SPR.moduleCanvas(row.id, SA.minMt(row.id), 1));
+        pic.setAttribute('aria-hidden', 'true');
+        const toggle = el('button.boss-usage-name', { type: 'button', 'aria-expanded': 'false', on: { click: () => {
+          locations.hidden = !locations.hidden;
+          toggle.setAttribute('aria-expanded', String(!locations.hidden));
+        } } }, icon('chev'), pic, el('b', { text: row.name }), row.exclusive ? el('span.chip.boss', { text: '专属' }) : null);
+        const rate = el('div.boss-usage-rate', null, el('b.mono', { text: `${row.rate.toFixed(1)}%` }),
+          el('small', { text: `${row.count} / ${report.total} 场` }),
+          el('span.boss-usage-bar', { 'aria-hidden': 'true' }, el('i', { style: `width:${row.rate}%` })));
+        return [el('tr', null, el('th', { scope: 'row' }, toggle), el('td', null, rate),
+          ...[row.main, row.side, row.tour, row.pieces].map((text, i) => el('td.mono', { text, 'data-label': ['主线', '额外', '锦标赛', '件数'][i] }))), locations];
+      }));
+    }
+    render();
+    return el('section.boss-usage', { 'aria-label': '全程使用统计' },
+      el('div.boss-usage-intro', null, el('h2', { text: '全程使用统计' }),
+        el('p', { text: `共 ${report.total} 场固定对手 · 主线 ${report.main} · 额外挑战 ${report.side} · 锦标赛 ${report.tour}` }),
+        el('p.muted', { text: '同车装两门同型炮，计 1 场、2 件。不同材质合并。序战复用末关，随机车与试装不计入。场次占比只统计装车情况。' })),
+      el('div.boss-usage-toolbar', null, el('label.field', null, '查看类别', category), el('label.field', null, '排序', order),
+        el('span.muted', { text: '点部件名称展开具体车辆' })), summary,
+      el('div.boss-usage-table', { tabindex: 0, role: 'region', 'aria-label': '使用频率表，窄屏可横向滚动' }, table));
+  }
+
   VIEWS.bosses = ([filter], m) => {
     setTitle('Boss 展览室');
     const { main, side, tour, refits } = bossExhibits();
     const all = [...main, ...side, ...tour];
     const groups = [['', '全部', all], ['refits', '换装战车', refits], ['main', '主线', main], ['side', '额外挑战', side], ['tour', '锦标赛', tour],
-      ['fits', '试装对照', all.filter(item => SA.BOSS_FITTINGS[item.id])]];
+      ['fits', '试装对照', all.filter(item => SA.BOSS_FITTINGS[item.id])], ['usage', '使用统计', []]];
     const [active, , list] = groups.find(([key]) => key === filter) || groups[0];
     // 仅在对照页展开为两幅，名单计数仍按车辆计算。放大后左右键也按现役、试装的顺序切换。
     const compare = active === 'fits';
@@ -1029,7 +1078,12 @@
     ]) : list;
     const tabs = el('nav.boss-tabs', { 'aria-label': '出场类别' }, groups.map(([key, label, list]) =>
       el('a.btn', { href: key ? `#/bosses/${key}` : '#/bosses', class: key === active ? 'primary' : '', 'aria-current': key === active ? 'page' : null },
-        label, el('span.mono', { text: list.length }))));
+        label, key === 'usage' ? null : el('span.mono', { text: list.length }))));
+    if (active === 'usage') {
+      m.append(el('div.view.boss-gallery', { 'data-keep-scroll': true },
+        el('header', null, el('h1', { text: 'Boss 展览室' }), tabs), bossUsage()));
+      return;
+    }
 
     // 挑战名和车辆铭牌可能不同，保留两者供对照。缩略图和大图共用同一份清晰的原图。
     const caption = ({ name, vehicle, where, version }) => el('span.boss-caption', null,

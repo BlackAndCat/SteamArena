@@ -196,6 +196,54 @@ button.card { text-align: left; cursor: pointer; font: inherit; }
   .boss-detail .boss-art { height: min(70vw, 55dvh); padding: 12px 8px 16px; }
 }
 
+/* 使用统计限定在展览室内；窄屏保留表格列对齐，通过局部横向滚动查看。 */
+.boss-usage { padding: clamp(12px, 2vw, 22px); border: 2px solid var(--brass-lo); background: var(--paper); box-shadow: var(--hard); }
+.boss-usage h2 { margin: 0 0 6px; font-size: 21px; }
+.boss-usage p { margin: 5px 0; }
+.boss-usage-intro .muted { max-width: 960px; font-size: 12px; }
+.boss-usage-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 10px 16px; margin: 18px 0 12px; }
+.boss-usage-toolbar label { min-width: 160px; }
+.boss-usage-toolbar > span { padding-bottom: 4px; font-size: 12px; }
+.boss-usage-extremes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.boss-usage-extremes > div { display: grid; align-content: start; gap: 3px; padding: 10px 14px; border-left: 3px solid var(--brass-lo); background: var(--paper-hi); }
+.boss-usage-extremes small { color: var(--ink-3); }
+.boss-usage-extremes strong { font: bold 21px var(--song); }
+.boss-usage-extremes span { overflow-wrap: anywhere; font-size: 12px; }
+.boss-usage-table { overflow-x: auto; }
+.boss-usage table { width: 100%; min-width: 660px; border-collapse: collapse; text-align: left; }
+.boss-usage caption { padding: 0 0 8px; text-align: left; font-size: 12px; color: var(--ink-3); }
+.boss-usage th, .boss-usage td { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.boss-usage thead { background: var(--paper-3); font-size: 12px; white-space: nowrap; }
+.boss-usage tbody th { width: 34%; font-weight: normal; }
+.boss-usage tbody tr:not(.boss-usage-locations):hover { background: var(--paper-hi); }
+.boss-usage-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.boss-usage-name svg { width: 13px; height: 13px; flex: none; transform: rotate(-90deg); }
+.boss-usage-name[aria-expanded="true"] svg { transform: none; }
+.boss-usage-name canvas { width: 40px; height: 32px; object-fit: contain; image-rendering: pixelated; margin: 0 4px; }
+.boss-usage-rate { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 3px 8px; min-width: 130px; }
+.boss-usage-rate small { color: var(--ink-3); font-size: 11px; text-align: right; white-space: nowrap; }
+.boss-usage-bar { grid-column: 1 / -1; height: 5px; background: var(--paper-3); }
+.boss-usage-bar i { display: block; height: 100%; background: var(--brass-lo); }
+.boss-usage-locations td { padding: 10px 22px; background: var(--paper-hi); font-size: 12px; color: var(--ink-2); }
+.boss-usage-locations ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 5px 24px; margin: 0; padding-left: 16px; }
+@media (max-width: 520px) {
+  .boss-usage-extremes > div { padding: 8px; }
+  .boss-usage-extremes strong { font-size: 16px; }
+  .boss-usage-toolbar label { flex: 1; min-width: 130px; }
+  /* 手机上把分赛程数字排在第二行，名称和占比始终在同一视口内。 */
+  .boss-usage table, .boss-usage tbody { display: block; min-width: 0; }
+  .boss-usage caption, .boss-usage thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .boss-usage tbody tr:not(.boss-usage-locations) { display: grid; grid-template-columns: repeat(4, 1fr); padding: 7px 0; border-top: 1px solid var(--line); }
+  .boss-usage tbody th, .boss-usage tbody td { border: 0; width: auto; padding: 4px 2px; }
+  .boss-usage tbody th, .boss-usage tbody td:nth-child(2) { grid-column: span 2; }
+  .boss-usage-name { gap: 4px; font-size: 12px; }
+  .boss-usage-name canvas { width: 26px; height: 24px; margin: 0; }
+  .boss-usage-rate { min-width: 0; gap: 2px; }
+  .boss-usage td[data-label] { font-size: 12px; }
+  .boss-usage td[data-label]::before { content: attr(data-label); margin-right: 4px; color: var(--ink-3); }
+  .boss-usage-locations:not([hidden]), .boss-usage-locations td { display: block; }
+}
+
 /* ---------- 关卡工作区 ---------- */
 .ws { display: grid; grid-template-columns: 248px minmax(0, 1fr) 280px; height: 100%; min-height: 0; }
 .ws.wide { grid-template-columns: 248px minmax(0, 1fr); }

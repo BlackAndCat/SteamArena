@@ -16,6 +16,8 @@
 
 ### Boss 造型与底盘换装 · 2026-12-20
 
+[使用统计](http://localhost:5173/tools/console.html#/bosses/usage)按 53 个固定对手计场次，同型号合并材质，另列实际件数。常规武器从每型 0～18 场调整为 5～8 场。保留女王巨炮和寡妇撞头各一次。以 `6ab94fe` 的规则、两种同期参考车各两个固定种子对照，调整后 117 个车型与武器组合均有实扣记录。复查重点为新档连续通关的重试次数和重装铲车的接敌时间。
+
 [换装战车](http://localhost:5173/tools/console.html#/bosses/refits)集中看 12 个正式站位和铁甲圣堂试装。[试装对照](http://localhost:5173/tools/console.html#/bosses/fits)保留 15 组现役和试装，[全部 24 台](http://localhost:5173/tools/console.html#/bosses)仍按正式出场配置展示。名号和站位保持不变，命名要求见[第 2 节](early-game-plan.md#tutorials)。
 
 | 出场 | 试装方向与下一步 |
