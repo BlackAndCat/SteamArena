@@ -1477,7 +1477,8 @@ SA.Battle = (() => {
       s.elev[w.key] = B.trial?.heavyRules && isP(s) && w.cell.id === 'cannon_heavy'
         ? heavyTurn(s, w, cur, want, dt)
         : cur + clamp(want - cur, -w.m.slew * dt, w.m.slew * dt);
-      if (s.timers[w.key] > 0) continue;
+      // 差分机的同型侧炮都能转向和装填，只有本拍轮到的炮位能扣扳机。
+      if (s.timers[w.key] > 0 || (s.relayGun && s.relayGun !== w.key)) continue;
       if (mine) {
         if (firing && ready(w) && indirectReady(s, w, aimPt, dt)) { fire(s, o, w, side); s.timers[w.key] = s.reloadTotals[w.key] = w.m.reload * again; s.kick = w.m.reload < K.FAST_RELOAD ? K.FOCUS_KICK_FAST : K.FOCUS_KICK; }
         else s.timers[w.key] = 0;
@@ -1709,11 +1710,17 @@ SA.Battle = (() => {
       // 差分机逐组接力，普通齐射车只在一轮射击后让位。不能跳过装填。
       const relay = tactic === 'engine', beat = now % (relay ? 6.4 : 4.8);
       const rest = s.hold || beat > (relay ? 4.8 : 3.2);
-      if (relay && s.groups.length) s.sel = s.groups[Math.min(2, Math.floor(beat / 1.6)) % s.groups.length];
+      if (relay && s.groups.length) {
+        const step = Math.min(2, Math.floor(beat / 1.6));
+        s.sel = s.groups[step % s.groups.length];
+        // 同型炮共用一个武器组。按存活炮位轮转，炮座被拆后余下的炮仍按原节拍接力。
+        const guns = s.weapons.filter(w => !w.blocked && w.cell.id === s.sel);
+        s.relayGun = s.groups.length === 1 && guns.length ? guns[step % guns.length].key : null;
+      }
       phase(s, rest ? 'regroup' : 'volley');
       s.dir = gap > 510 ? fwd : rest && gap < 380 ? -fwd : 0;
       s.fireHeld = !!s.target && !rest;
-      // 零号样车的重炮需要停稳，蓄势被打断后仍能靠副炮掩护。
+      // 零号样车只靠重炮，未停稳时留给对手靠近的机会。
       if (s.style === 'hesitant' && s.groups.includes('cannon_heavy')) {
         s.sel = 'cannon_heavy';
         s.fireHeld = s.fireHeld && Math.abs(s.vx) < 20;

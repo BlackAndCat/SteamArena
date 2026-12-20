@@ -59,7 +59,7 @@
         "........",
         "...K....",
         "...OC...",
-        "..WOAAc.",
+        "..WOAA..",
         ".Q.Q.U.."
       ],
       "sides": []
@@ -74,7 +74,7 @@
         "........",
         "........",
         "....K...",
-        "...OHM..",
+        "...OHA..",
         "..WOAAC.",
         "..TTTTT."
       ],
@@ -109,10 +109,10 @@
       "blurb": "重装甲堆到了第五层，顶上架着高抛火炮，车头还有蒸汽撞锤。",
       "rows": [
         "........",
-        "....KG..",
+        "....KP..",
         "..WOHH..",
         "..WOHHC.",
-        ".WOOHAb.",
+        ".WOOHAA.",
         ".TTTTTTY"
       ],
       "sides": []
@@ -1256,17 +1256,14 @@
           "blurb": "熟铁车体，双层钢甲。",
           "cells": [
             [0, 6, 4, "mortar", 2, 0],
-            [1, 6, 7, "rangefinder", 2, 0],
+            [1, 6, 7, "periscope", 2, 0],
             [0, 6, 7, "armor", 3, 0],
             [0, 6, 6, "cockpit_pair", 2, 0],
-            [0, 8, 4, "boiler_s", 2, 0],
+            [0, 8, 4, "boiler", 2, 0],
             [0, 8, 6, "tank_tall", 2, 0],
             [0, 8, 7, "armor_heavy", 3, 0],
-            [0, 8, 5, "boiler_s", 2, 0],
             [0, 10, 4, "track", 2, 0],
-            [0, 10, 6, "track", 2, 0],
-            [0, 6, 8, "cannon_s", 2, 0],
-            [0, 7, 8, "plate", 2, 0]
+            [0, 10, 6, "track", 2, 0]
           ],
           "tactic": "siege",
           "statMultipliers": {
@@ -1302,17 +1299,14 @@
           "uniqueLoot": [],
           "blurb": "裙甲护住下盘，短撤后用铲斗冲撞。",
           "cells": [
-            [0, 6, 5, "pressure_chamber", 3, 0],
+            [0, 6, 5, "tank_tall", 3, 0],
             [0, 6, 6, "cockpit", 3, 0],
             [0, 6, 8, "armor_heavy", 3, 0],
             [0, 7, 10, "plate", 3, 0],
             [0, 7, 11, "plate", 3, 0],
-            [0, 8, 2, "boiler_s", 3, 0],
-            [0, 8, 3, "boiler_s", 3, 0],
-            [0, 8, 4, "boiler_s", 3, 0],
-            [0, 8, 5, "boiler_s", 3, 0],
-            [0, 8, 6, "pressure_chamber", 3, 0],
-            [0, 8, 7, "pressure_tank", 3, 0],
+            [0, 8, 2, "boiler", 3, 0],
+            [0, 8, 4, "boiler", 3, 0],
+            [0, 8, 6, "boiler", 3, 0],
             [0, 8, 8, "armor_heavy", 3, 0],
             [0, 8, 10, "armor_heavy", 3, 0],
             [0, 10, 2, "track", 3, 0],
@@ -1357,18 +1351,18 @@
           "cells": [
             [0, 6, 5, "mortar", 3, 0],
             [0, 6, 7, "mortar", 3, 0],
-            [0, 6, 11, "tank_tall", 3, 0],
             [0, 7, 9, "mortar_s", 3, 0],
-            [0, 8, 5, "boiler_s", 3, 0],
-            [0, 8, 7, "water", 3, 0],
-            [0, 8, 9, "cockpit", 3, 0],
-            [0, 8, 11, "boiler_s", 3, 0],
-            [0, 10, 5, "quad", 3, 0, {"look": "gren", "unique": "quad:gren"}],
-            [0, 10, 9, "quad", 3, 0, {"look": "gren", "unique": "quad:gren"}],
+            [0, 7, 10, "mortar_s", 3, 0],
+            [0, 7, 11, "plate", 3, 0],
+            [0, 8, 4, "cockpit", 3, 0],
+            [0, 8, 10, "armor_heavy", 3, 0],
+            [0, 10, 4, "quad", 3, 0, {"look": "gren", "unique": "quad:gren"}],
+            [0, 10, 8, "quad", 3, 0, {"look": "gren", "unique": "quad:gren"}],
+            [0, 7, 4, "tank_s", 3, 0],
+            [0, 8, 6, "boiler", 3, 0],
             [1, 6, 5, "autoloader", 3, 0],
-            [0, 6, 12, "boiler_s", 3, 0],
-            [0, 8, 6, "boiler_s", 3, 0],
-            [0, 8, 12, "condenser", 3, 0]
+            [0, 8, 8, "boiler_s", 3, 0],
+            [0, 8, 9, "tank_tall", 3, 0]
           ]
         },
         {
@@ -1399,14 +1393,14 @@
           "uniqueLoot": [],
           "blurb": "撞角与近距火力协同，退开一段后再冲锋。",
           "cells": [
-            [0, 6, 5, "cockpit_pair", 4, 0],
+            [0, 6, 5, "plate", 4, 0],
             [0, 6, 6, "tank_tall", 4, 0],
             [0, 7, 7, "flamer", 4, 0],
             [0, 8, 5, "boiler", 4, 0],
             [0, 8, 7, "armor_heavy", 4, 0],
             [0, 8, 9, "spike", 4, 0],
             [0, 10, 5, "quad", 5, 0, {"look": "centaur", "unique": "quad:centaur"}],
-            [1, 8, 7, "periscope", 4, 0]
+            [0, 7, 5, "helmet", 4, 0]
           ],
           "statMultipliers": {
             "hp": 1.25,
@@ -1443,14 +1437,14 @@
           "cells": [
             [0, 4, 7, "cannon_heavy", 5, 0],
             [0, 6, 7, "tank_tall", 5, 0],
-            [0, 6, 8, "pressure_tank", 5, 0],
+            [0, 6, 8, "armor", 5, 0],
             [0, 6, 9, "armor", 5, 0],
             [0, 6, 10, "cannon_heavy", 5, 0],
             [0, 7, 1, "water_l", 5, 0],
             [0, 7, 4, "boiler_l", 5, 0],
             [0, 8, 7, "cockpit", 5, 0],
-            [0, 8, 9, "pressure_chamber", 5, 0],
-            [0, 8, 10, "boiler", 5, 0],
+            [0, 8, 9, "armor", 5, 0],
+            [0, 8, 10, "water", 5, 0],
             [0, 8, 12, "armor", 5, 0],
             [1, 8, 12, "radiator", 5, 0],
             [0, 10, 1, "quad", 6, 0, {"look": "bigben", "unique": "quad:bigben"}],
@@ -1502,7 +1496,7 @@
             [0, 8, 7, "boiler_s", 2, 0],
             [0, 8, 8, "tank_tall", 2, 0],
             [0, 10, 6, "quad", 2, 0],
-            [1, 6, 7, "periscope", 2, 0]
+            [1, 6, 7, "gyroscope", 2, 0]
           ],
           "statMultipliers": {
             "hp": 1.3,
@@ -1542,15 +1536,14 @@
             [0, 6, 8, "spike", 3, 0],
             [0, 7, 5, "plate", 3, 0],
             [0, 8, 4, "tank_tall", 3, 0],
-            [0, 8, 6, "boiler_s", 3, 0],
+            [0, 8, 6, "boiler", 3, 0],
             [0, 8, 8, "steamjet", 3, 0],
             [0, 9, 8, "steamjet", 3, 0],
             [0, 10, 4, "track", 3, 0],
             [0, 10, 6, "track", 3, 0],
             [0, 10, 8, "track", 3, 0],
             [0, 10, 10, "spike", 3, 0],
-            [0, 8, 5, "condenser", 3, 0],
-            [0, 8, 7, "boiler_s", 3, 0]
+            [0, 8, 5, "condenser", 3, 0]
           ],
           "statMultipliers": {
             "hp": 1.25,
@@ -1592,9 +1585,9 @@
             [0, 8, 4, "boiler", 4, 0],
             [0, 8, 6, "water", 4, 0],
             [0, 8, 8, "armor_heavy", 4, 0],
-            [1, 8, 8, "gyroscope", 4, 0],
             [0, 10, 2, "quad", 4, 0, {"look": "mantis", "unique": "quad:mantis"}],
-            [0, 10, 6, "quad", 4, 0, {"unique": "quad:mantis", "look": "mantis"}]
+            [0, 10, 6, "quad", 4, 0, {"unique": "quad:mantis", "look": "mantis"}],
+            [1, 6, 5, "radiator", 4, 0]
           ],
           "statMultipliers": {
             "hp": 1.2,
@@ -1679,20 +1672,26 @@
           "uniqueLoot": [],
           "blurb": "装甲前胸挡住直射，以重炮反击敌方装填空档。",
           "cells": [
-            [0, 4, 7, "cannon_heavy", 4, 0],
-            [0, 6, 7, "plate", 4, 0],
-            [0, 6, 8, "plate", 4, 0],
+            [0, 4, 6, "cockpit", 4, 0],
+            [0, 4, 8, "cannon_heavy", 4, 0],
+            [0, 6, 4, "boiler", 4, 0],
+            [0, 6, 6, "water", 4, 0],
+            [0, 6, 8, "armor", 4, 0],
             [0, 6, 9, "armor", 4, 0],
-            [1, 6, 9, "periscope", 4, 0],
-            [0, 6, 10, "mg_heavy", 4, 0],
-            [0, 7, 3, "boiler_l", 4, 0],
-            [0, 7, 6, "water_l", 4, 0],
-            [0, 8, 9, "cockpit", 4, 0],
-            [0, 8, 11, "armor_heavy", 4, 0],
-            [0, 8, 13, "armor", 4, 0],
+            [0, 6, 10, "cannon_heavy", 4, 0],
+            [0, 8, 2, "boiler", 4, 0],
+            [0, 8, 6, "boiler", 4, 0],
+            [0, 8, 8, "pressure_chamber", 4, 0],
+            [0, 8, 9, "pressure_chamber", 4, 0],
+            [0, 8, 11, "armor", 4, 0],
+            [0, 8, 12, "armor_heavy", 4, 0],
+            [1, 8, 12, "side_cannon", 4, 0],
             [0, 10, 2, "quad", 4, 0, {"look": "knight", "unique": "quad:knight"}],
             [0, 10, 6, "quad", 4, 0, {"look": "knight", "unique": "quad:knight"}],
-            [0, 10, 10, "quad", 4, 0, {"look": "knight", "unique": "quad:knight"}]
+            [0, 10, 10, "quad", 4, 0, {"look": "knight", "unique": "quad:knight"}],
+            [0, 8, 4, "tank_tall", 4, 0],
+            [0, 8, 5, "condenser", 4, 0],
+            [0, 8, 10, "pressure_chamber", 4, 0]
           ],
           "statMultipliers": {
             "hp": 1.2,
@@ -1727,7 +1726,7 @@
           "uniqueLoot": [],
           "blurb": "晶枝腿支撑双臂，重炮与盾交替争取射击时间。",
           "cells": [
-            [0, 4, 7, "rocket_rack", 6, 0],
+            [0, 4, 7, "mortar", 6, 0],
             [0, 5, 5, "condenser", 6, 0],
             [0, 5, 10, "condenser", 6, 0],
             [0, 6, 6, "armor", 6, 0],
@@ -1790,8 +1789,6 @@
             [0, 4, 7, "cannon_heavy", 4, 0],
             [0, 6, 7, "tank_tall", 4, 0],
             [0, 6, 8, "boiler_s", 4, 0],
-            [0, 6, 10, "condenser", 4, 0],
-            [0, 6, 12, "mg", 4, 0],
             [0, 8, 5, "boiler", 4, 0],
             [0, 8, 7, "water", 4, 0],
             [0, 8, 9, "cockpit", 4, 0],
@@ -1799,8 +1796,8 @@
             [0, 10, 5, "quad", 4, 0],
             [0, 10, 9, "quad", 4, 0],
             [1, 4, 7, "autoloader", 4, 0],
-            [0, 6, 9, "pressure_tank", 4, 0],
-            [0, 6, 11, "tank_tall", 4, 0]
+            [0, 6, 9, "armor_heavy", 4, 0],
+            [0, 6, 11, "mg", 4, 0]
           ]
         },
         {
@@ -1841,7 +1838,6 @@
             [0, 6, 3, "boiler_s", 5, 0],
             [0, 6, 4, "rocket_rack", 5, 0],
             [0, 6, 8, "armor", 5, 0],
-            [1, 6, 8, "rangefinder", 5, 0],
             [0, 7, 9, "harpoon", 5, 0]
           ],
           "statMultipliers": {
@@ -2980,24 +2976,26 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 6, 5, "water", 3, 0],
-        [0, 6, 7, "armor_heavy", 3, 0],
-        [1, 6, 7, "gyroscope", 3, 0],
-        [0, 6, 9, "harpoon", 3, 0],
+        [0, 4, 7, "cockpit_pair", 1, 0],
+        [0, 4, 8, "armor", 1, 0],
+        [1, 4, 8, "boss_lens", 5, 0],
+        [0, 6, 4, "pressure_chamber", 1, 0],
+        [0, 6, 5, "water", 1, 0],
+        [0, 4, 9, "harpoon", 3, 0],
+        [0, 5, 9, "steamjet", 3, 0],
+        [0, 6, 9, "steamjet", 3, 0],
         [0, 7, 9, "steamjet", 3, 0],
-        [0, 8, 4, "armor", 3, 0],
-        [1, 8, 4, "radiator", 3, 0],
-        [0, 8, 5, "boiler", 3, 0],
-        [0, 8, 7, "cockpit_pair", 3, 0],
-        [0, 8, 8, "pressure_chamber", 3, 0],
-        [0, 8, 9, "armor_heavy", 3, 0],
-        [1, 8, 10, "boss_lens", 5, 0],
-        [0, 10, 4, "track", 3, 0],
-        [0, 10, 6, "track", 3, 0],
-        [0, 10, 8, "track", 3, 0],
-        [0, 10, 10, "track", 3, 0],
-        [0, 10, 12, "piston", 3, 0],
-        [1, 6, 8, "periscope", 3, 0]
+        [0, 8, 4, "boiler", 3, 0],
+        [0, 8, 8, "water", 3, 0],
+        [0, 8, 10, "armor", 1, 0],
+        [0, 8, 11, "piston", 3, 0],
+        [0, 10, 4, "track", 1, 0],
+        [0, 10, 6, "track", 1, 0],
+        [0, 10, 8, "track", 1, 0],
+        [0, 10, 10, "track", 1, 0],
+        [0, 4, 6, "armor", 1, 0],
+        [0, 6, 7, "armor_heavy", 3, 0],
+        [0, 8, 6, "boiler", 3, 0]
       ],
       "statMultipliers": {
         "hp": 1.1,
@@ -3013,21 +3011,18 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 6, 5, "boiler_s", 3, 0],
         [0, 6, 6, "cockpit_pair", 3, 0],
-        [0, 6, 7, "tank_s", 3, 0],
-        [0, 7, 7, "steamjet", 3, 0],
-        [0, 8, 5, "water", 3, 0],
-        [0, 8, 7, "boiler_s", 3, 0],
+        [0, 6, 7, "pressure_tank", 3, 0],
         [0, 8, 9, "armor", 3, 0],
         [0, 8, 10, "piston", 3, 0],
         [0, 10, 4, "track", 3, 0],
         [0, 10, 6, "track", 3, 0],
         [0, 10, 8, "track", 3, 0],
         [0, 10, 10, "piston", 3, 0],
-        [0, 6, 8, "mg_s", 3, 0],
+        [0, 6, 8, "armor", 3, 0],
         [0, 8, 8, "boiler_s", 3, 0],
-        [1, 8, 9, "radiator", 3, 0]
+        [0, 8, 4, "boiler", 3, 0],
+        [0, 8, 6, "water", 3, 0]
       ],
       "unlock": {
         "mat": 4
@@ -3047,18 +3042,17 @@
       "victoryRepairFree": false,
       "cells": [
         [0, 5, 7, "plate", 3, 0],
-        [0, 6, 6, "armor_heavy", 3, 0],
-        [0, 6, 8, "armor_heavy", 3, 0],
-        [1, 6, 6, "side_cannon", 3, 0],
-        [1, 6, 8, "side_cannon", 3, 0],
+        [0, 6, 6, "cockpit_pair", 3, 0],
+        [0, 6, 8, "mg_heavy", 3, 0],
         [0, 8, 6, "boiler", 3, 0],
-        [0, 8, 8, "cockpit_pair", 3, 0],
-        [0, 8, 9, "pressure_chamber", 3, 0],
+        [0, 8, 8, "boiler_s", 3, 0],
+        [0, 8, 9, "mg2", 3, 0],
         [0, 10, 3, "quad", 3, 0],
         [0, 10, 7, "quad", 3, 0],
         [1, 5, 7, "periscope", 3, 0],
-        [0, 6, 10, "mg_heavy", 3, 0],
-        [0, 8, 5, "tank_tall", 3, 0]
+        [0, 6, 5, "tank_tall", 3, 0],
+        [0, 6, 7, "armor", 3, 0],
+        [0, 8, 4, "water", 3, 0]
       ],
       "statMultipliers": {
         "hp": 1.18,
@@ -3074,20 +3068,18 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 6, 3, "boiler_s", 3, 0],
-        [0, 6, 4, "rocket_rack", 3, 0],
-        [0, 6, 6, "rocket_rack", 3, 0],
+        [0, 6, 3, "rocket_rack", 3, 0],
         [0, 6, 8, "armor", 3, 0],
-        [1, 6, 8, "radiator", 3, 0],
-        [0, 6, 9, "mg_heavy", 3, 0],
-        [0, 8, 4, "tank_tall", 3, 0],
-        [0, 8, 6, "boiler_s", 3, 0],
-        [0, 8, 8, "cockpit_pair", 3, 0],
+        [0, 8, 4, "condenser", 3, 0],
+        [0, 8, 8, "pressure_chamber", 3, 0],
         [0, 8, 9, "armor_heavy", 3, 0],
-        [0, 8, 5, "pressure_chamber", 3, 0],
+        [0, 8, 5, "boiler", 3, 0],
         [0, 8, 7, "boiler_s", 3, 0],
         [0, 10, 3, "quad", 3, 0],
-        [0, 10, 7, "quad", 3, 0]
+        [0, 10, 7, "quad", 3, 0],
+        [0, 6, 5, "rocket_rack", 3, 0],
+        [0, 6, 7, "cockpit_pair", 3, 0],
+        [0, 8, 3, "tank_tall", 3, 0]
       ],
       "statMultipliers": {
         "hp": 1.28,
@@ -3103,11 +3095,9 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 5, 5, "rocket_rack", 3, 0],
-        [0, 5, 7, "mg2", 3, 0],
         [0, 7, 2, "water_l", 3, 0],
         [0, 7, 5, "boiler_l", 3, 0],
-        [0, 7, 8, "tank_s", 3, 0],
+        [0, 7, 8, "plate", 3, 0],
         [0, 7, 9, "cannon_heavy", 4, 0],
         [0, 8, 8, "cockpit_pair", 3, 0],
         [0, 9, 9, "plate", 3, 0],
@@ -3116,7 +3106,7 @@
         [0, 10, 1, "quad", 3, 0],
         [0, 10, 5, "quad", 3, 0],
         [0, 10, 9, "quad", 3, 0],
-        [1, 9, 10, "gyroscope", 3, 0]
+        [1, 7, 9, "autoloader", 3, 0]
       ],
       "statMultipliers": {
         "hp": 1.28,
@@ -3133,18 +3123,18 @@
       "victoryRepairFree": false,
       "cells": [
         [0, 6, 6, "cockpit_pair", 4, 0],
-        [0, 6, 7, "pressure_chamber", 4, 0],
+        [0, 6, 7, "armor", 4, 0],
         [0, 6, 8, "flamer", 4, 0],
-        [0, 7, 8, "steamjet", 3, 0],
-        [0, 8, 6, "boiler_s", 4, 0],
-        [0, 8, 8, "armor_heavy", 4, 0],
-        [0, 8, 10, "spike", 4, 0],
+        [0, 7, 8, "flamer", 4, 0],
+        [0, 8, 6, "boiler", 4, 0],
+        [0, 8, 8, "boiler_s", 4, 0],
         [0, 10, 4, "track", 4, 0],
         [0, 10, 6, "track", 4, 0],
         [0, 10, 8, "track", 4, 0],
         [0, 10, 10, "track", 4, 0],
-        [0, 7, 3, "water_l", 4, 0],
-        [0, 8, 7, "boiler_s", 4, 0]
+        [0, 8, 4, "water", 4, 0],
+        [0, 8, 9, "armor_heavy", 4, 0],
+        [1, 8, 9, "radiator", 4, 0]
       ],
       "statMultipliers": {
         "hp": 1.28,
@@ -3167,7 +3157,6 @@
         [0, 6, 7, "boss_core", 5, 0],
         [0, 6, 8, "armor_heavy", 4, 0],
         [0, 6, 10, "cannon", 4, 0],
-        [1, 6, 8, "gyroscope", 4, 0],
         [0, 7, 7, "pressure_tank", 4, 0],
         [0, 8, 4, "armor", 4, 0],
         [1, 8, 4, "radiator", 4, 0],
@@ -3180,8 +3169,7 @@
         [0, 10, 7, "track", 4, 0],
         [0, 10, 9, "track", 4, 0],
         [0, 10, 11, "track", 4, 0],
-        [0, 10, 13, "piston", 4, 0],
-        [1, 6, 9, "rangefinder", 4, 0]
+        [0, 10, 13, "piston", 4, 0]
       ],
       "unlock": {
         "mat": 5
@@ -3203,21 +3191,24 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 4, 7, "mg2", 4, 0],
-        [0, 5, 3, "rocket_rack", 4, 0],
-        [0, 6, 5, "tank_s", 4, 0],
-        [0, 6, 6, "plate", 4, 0],
+        [0, 10, 2, "track", 4, 0],
+        [0, 10, 4, "track", 4, 0],
+        [0, 10, 6, "track", 4, 0],
+        [0, 10, 8, "track", 4, 0],
+        [0, 10, 10, "track", 4, 0],
+        [0, 3, 7, "plate", 4, 0],
+        [0, 3, 8, "cannon_s", 4, 0],
+        [0, 4, 6, "tank_tall", 4, 0],
+        [0, 4, 7, "armor", 4, 0],
+        [0, 4, 8, "mg_heavy", 4, 0],
+        [0, 6, 5, "armor", 4, 0],
+        [0, 6, 6, "armor_heavy", 4, 0],
         [1, 6, 6, "rangefinder", 4, 0],
-        [0, 6, 7, "armor_heavy", 4, 0],
-        [0, 6, 9, "mg_heavy", 4, 0],
-        [0, 7, 1, "water_l", 4, 0],
-        [0, 7, 4, "boiler_l", 4, 0],
+        [0, 6, 8, "mg", 4, 0],
+        [0, 7, 2, "boiler_l", 4, 0],
+        [0, 8, 5, "water", 4, 0],
         [0, 8, 7, "cockpit", 4, 0],
-        [0, 8, 9, "cannon", 4, 0],
-        [0, 10, 3, "track", 4, 0],
-        [0, 10, 5, "track", 4, 0],
-        [0, 10, 7, "track", 4, 0],
-        [0, 10, 9, "track", 4, 0]
+        [0, 8, 9, "cannon", 4, 0]
       ],
       "drop": {
         "wootz": 1
@@ -3238,13 +3229,13 @@
       "cells": [
         [0, 6, 6, "armor", 4, 0],
         [0, 6, 7, "cockpit_pair", 4, 0],
-        [0, 6, 8, "pressure_tank", 4, 0],
+        [0, 6, 8, "armor", 4, 0],
         [0, 6, 9, "armor", 4, 0],
         [0, 7, 5, "plate", 4, 0],
         [0, 7, 10, "plate", 4, 0],
         [0, 8, 3, "armor_heavy", 4, 0],
         [0, 8, 5, "water", 4, 0],
-        [0, 8, 7, "boiler_s", 4, 0],
+        [0, 8, 7, "boiler", 4, 0],
         [0, 8, 9, "armor_heavy", 4, 0],
         [0, 8, 11, "armor", 4, 0],
         [1, 8, 3, "side_cannon", 4, 0],
@@ -3254,8 +3245,7 @@
         [0, 10, 7, "track", 4, 0],
         [0, 10, 9, "track", 4, 0],
         [0, 10, 11, "track", 4, 0],
-        [1, 6, 9, "periscope", 4, 0],
-        [0, 8, 8, "boiler_s", 4, 0]
+        [1, 6, 9, "periscope", 4, 0]
       ],
       "drop": {
         "wootz": 1
@@ -3274,14 +3264,12 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 8, 6, "boiler_s", 2, 0],
-        [0, 7, 7, "tank_tall", 2, 0],
+        [0, 8, 6, "boiler", 2, 0],
         [0, 8, 8, "helmet", 2, 0],
-        [0, 8, 9, "mg_s", 2, 0],
-        [0, 9, 7, "plate", 2, 0],
-        [0, 9, 8, "plate", 2, 2],
-        [0, 9, 9, "plate", 2, 2],
-        [0, 10, 6, "quad", 2, 0]
+        [0, 8, 9, "mg_heavy", 2, 0],
+        [0, 9, 8, "tank_s", 2, 0],
+        [0, 10, 6, "quad", 2, 0],
+        [0, 7, 8, "plate", 2, 2]
       ],
       "drop": {
         "wootz": 2
@@ -3306,14 +3294,14 @@
         [1, 6, 7, "autoloader", 4, 0],
         [0, 7, 3, "boiler_l", 4, 0],
         [0, 8, 6, "water", 4, 0],
-        [0, 8, 8, "pressure_chamber", 4, 0],
+        [0, 8, 8, "armor", 4, 0],
         [0, 8, 9, "armor_heavy", 4, 0],
         [0, 10, 3, "track", 4, 0],
         [0, 10, 5, "track", 4, 0],
         [0, 10, 7, "track", 4, 0],
         [0, 10, 9, "track", 4, 0],
         [1, 5, 6, "gyroscope", 4, 0],
-        [0, 8, 11, "mg_heavy", 4, 0]
+        [1, 8, 9, "rangefinder", 4, 0]
       ],
       "drop": {
         "wootz": 1
@@ -3340,15 +3328,15 @@
         [0, 7, 6, "boiler_l", 4, 0],
         [0, 7, 9, "armor", 4, 0],
         [1, 7, 9, "radiator", 4, 0],
-        [0, 7, 10, "tank_s", 4, 0],
-        [0, 7, 11, "cannon_s", 4, 0],
+        [0, 7, 10, "plate", 4, 0],
+        [0, 7, 11, "plate", 4, 0],
         [0, 8, 10, "cockpit_pair", 4, 0],
         [0, 8, 11, "armor", 4, 0],
-        [1, 8, 11, "rangefinder", 4, 0],
         [0, 8, 12, "armor_heavy", 4, 0],
         [0, 10, 2, "quad", 4, 0],
         [0, 10, 6, "quad", 4, 0],
-        [0, 10, 10, "quad", 4, 0]
+        [0, 10, 10, "quad", 4, 0],
+        [1, 7, 10, "periscope", 4, 0]
       ],
       "drop": {
         "wootz": 1
@@ -3367,25 +3355,38 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 4, 6, "pressure_chamber", 4, 0],
-        [0, 4, 7, "pressure_tank", 4, 0],
-        [0, 4, 8, "mg2", 4, 0],
+        [0, 5, 4, "plate", 3, 0],
+        [0, 5, 5, "plate", 3, 0],
+        [0, 5, 6, "plate", 3, 0],
+        [0, 5, 7, "plate", 3, 0],
+        [0, 5, 8, "plate", 3, 0],
+        [0, 5, 9, "plate", 3, 0],
+        [0, 5, 10, "plate", 3, 0],
+        [0, 5, 11, "plate", 3, 0],
+        [0, 6, 3, "armor", 4, 0],
+        [0, 6, 12, "armor", 4, 0],
+        [0, 6, 4, "tank_tall", 4, 0],
+        [0, 6, 5, "condenser", 1, 0],
+        [0, 6, 6, "boiler_s", 4, 0],
         [0, 6, 7, "cockpit", 4, 0],
-        [0, 6, 9, "armor_heavy", 4, 0],
-        [1, 6, 9, "gyroscope", 4, 0],
-        [1, 6, 10, "rangefinder", 4, 0],
-        [0, 6, 11, "cannon", 4, 0],
-        [1, 6, 11, "autoloader", 4, 0],
-        [0, 7, 1, "water_l", 4, 0],
-        [0, 7, 4, "boiler_l", 4, 0],
-        [0, 8, 7, "condenser", 4, 0],
-        [0, 8, 8, "condenser", 4, 0],
-        [0, 8, 9, "condenser", 4, 0],
-        [0, 8, 10, "condenser", 4, 0],
-        [0, 8, 11, "mg", 4, 0],
-        [0, 10, 1, "quad", 4, 0],
-        [0, 10, 5, "quad", 4, 0],
-        [0, 10, 9, "quad", 4, 0]
+        [0, 6, 9, "boiler_s", 4, 0],
+        [0, 6, 10, "condenser", 1, 0],
+        [0, 6, 11, "tank_tall", 4, 0],
+        [0, 8, 2, "armor_heavy", 4, 0],
+        [0, 8, 4, "boiler", 4, 0],
+        [0, 8, 6, "armor_heavy", 4, 0],
+        [0, 8, 8, "water", 4, 0],
+        [0, 8, 10, "armor_heavy", 4, 0],
+        [0, 8, 12, "armor", 4, 0],
+        [1, 8, 2, "side_cannon", 4, 0],
+        [1, 8, 6, "side_cannon", 4, 0],
+        [1, 8, 10, "side_cannon", 4, 0],
+        [0, 10, 2, "quad", 6, 0, {"look": "bigben", "unique": "quad:bigben"}],
+        [0, 10, 6, "quad", 6, 0, {"look": "bigben", "unique": "quad:bigben"}],
+        [0, 10, 10, "quad", 6, 0, {"look": "bigben", "unique": "quad:bigben"}],
+        [1, 5, 5, "gyroscope", 1, 0],
+        [1, 5, 10, "gyroscope", 1, 0],
+        [1, 5, 7, "rangefinder", 1, 0]
       ],
       "unlock": {
         "mat": 6
@@ -3406,18 +3407,18 @@
       "cells": [
         [0, 4, 6, "cockpit_pair", 5, 0],
         [0, 4, 7, "armor", 5, 0],
-        [1, 4, 7, "periscope", 5, 0],
-        [0, 6, 5, "boiler", 5, 0],
-        [0, 6, 7, "pressure_chamber", 5, 0],
+        [0, 6, 5, "boiler_s", 5, 0],
+        [0, 6, 7, "armor", 5, 0],
         [0, 6, 8, "harpoon", 5, 0],
-        [0, 7, 8, "flamer", 5, 0],
+        [0, 7, 8, "steamjet", 3, 0],
         [0, 8, 3, "water", 5, 0],
         [0, 8, 5, "boiler", 5, 0],
-        [0, 8, 7, "tank_tall", 5, 0],
+        [0, 8, 7, "armor", 5, 0],
         [0, 8, 8, "armor_heavy", 5, 0],
         [0, 8, 10, "spike", 5, 0],
         [0, 10, 2, "quad", 5, 0, {"look": "centaur", "unique": "quad:centaur"}],
-        [0, 10, 6, "quad", 5, 0, {"look": "centaur", "unique": "quad:centaur"}]
+        [0, 10, 6, "quad", 5, 0, {"look": "centaur", "unique": "quad:centaur"}],
+        [0, 6, 6, "tank_tall", 5, 0]
       ],
       "drop": {
         "wootz": 1,
@@ -3446,7 +3447,6 @@
         [0, 8, 6, "boiler", 5, 0],
         [0, 8, 8, "cockpit_pair", 5, 0],
         [0, 8, 9, "armor_heavy", 5, 0],
-        [1, 8, 9, "gyroscope", 5, 0],
         [0, 10, 3, "quad", 6, 0, {"unique": "quad:dragon", "look": "dragon"}],
         [0, 10, 7, "quad", 6, 0, {"look": "dragon", "unique": "quad:dragon"}],
         [0, 6, 4, "boiler_s", 5, 0]
@@ -3470,7 +3470,7 @@
       "victoryRepairFree": false,
       "cells": [
         [0, 6, 7, "cockpit_pair", 5, 0],
-        [0, 6, 8, "pressure_tank", 5, 0],
+        [0, 6, 8, "armor", 5, 0],
         [0, 7, 6, "plate", 5, 0],
         [0, 7, 9, "plate", 5, 0],
         [0, 8, 4, "armor_heavy", 5, 0],
@@ -3481,8 +3481,7 @@
         [1, 8, 10, "side_cannon", 5, 0],
         [0, 10, 4, "quad", 4, 0, {"look": "mantis", "unique": "quad:mantis"}],
         [0, 10, 8, "quad", 4, 0, {"look": "mantis", "unique": "quad:mantis"}],
-        [1, 7, 6, "gyroscope", 5, 0],
-        [1, 7, 9, "periscope", 5, 0]
+        [1, 7, 6, "gyroscope", 5, 0]
       ],
       "drop": {
         "wootz": 2,
@@ -3502,20 +3501,25 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 5, 5, "mortar", 5, 0],
-        [0, 5, 7, "mortar", 5, 0],
-        [0, 7, 3, "water_l", 5, 0],
-        [0, 7, 6, "boiler_l", 5, 0],
-        [0, 7, 9, "armor", 5, 0],
-        [0, 7, 10, "cannon_heavy", 5, 0],
-        [0, 8, 2, "cockpit_pair", 5, 0],
-        [0, 9, 9, "plate", 5, 0],
-        [0, 9, 10, "plate", 5, 0],
-        [0, 9, 11, "plate", 5, 0],
-        [0, 9, 12, "plate", 5, 0],
-        [0, 10, 2, "quad", 5, 0],
-        [0, 10, 6, "quad", 5, 0],
-        [0, 10, 10, "quad", 5, 0],
+        [0, 4, 5, "mortar", 5, 0],
+        [0, 5, 7, "plate", 5, 0],
+        [0, 6, 5, "plate", 5, 0],
+        [0, 6, 6, "plate", 5, 0],
+        [0, 6, 3, "mortar", 5, 0],
+        [0, 6, 7, "plate", 5, 0],
+        [0, 6, 8, "armor_heavy", 5, 0],
+        [1, 6, 8, "side_cannon", 5, 0],
+        [0, 7, 5, "boiler_l", 5, 0],
+        [0, 8, 3, "water", 5, 0],
+        [0, 8, 9, "cockpit_pair", 5, 0],
+        [0, 10, 2, "quad", 4, 0, {"look": "mantis", "unique": "quad:mantis"}],
+        [0, 10, 6, "quad", 4, 0, {"look": "mantis", "unique": "quad:mantis"}],
+        [0, 10, 10, "quad", 4, 0, {"look": "mantis", "unique": "quad:mantis"}],
+        [0, 8, 8, "tank_tall", 5, 0],
+        [0, 4, 8, "armor", 5, 0],
+        [0, 6, 10, "armor", 3, 0],
+        [0, 8, 10, "armor", 3, 0],
+        [0, 8, 11, "armor", 3, 0],
         [0, 10, 14, "boss_ram", 5, 0]
       ],
       "drop": {
@@ -3538,7 +3542,6 @@
       "cells": [
         [0, 5, 6, "rocket_rack", 5, 0],
         [0, 5, 8, "rocket_rack", 5, 0],
-        [0, 6, 4, "pressure_chamber", 5, 0],
         [0, 6, 10, "armor", 5, 0],
         [0, 7, 6, "plate", 5, 0],
         [0, 7, 7, "plate", 5, 0],
@@ -3546,7 +3549,7 @@
         [0, 7, 9, "plate", 5, 0],
         [0, 8, 3, "armor", 5, 0],
         [0, 8, 4, "water", 5, 0],
-        [0, 8, 6, "boiler_s", 5, 0],
+        [0, 8, 6, "boiler", 5, 0],
         [0, 8, 8, "boiler_s", 5, 0],
         [0, 8, 10, "cockpit", 5, 0],
         [0, 8, 12, "armor", 5, 0],
@@ -3555,11 +3558,8 @@
         [0, 10, 7, "track", 5, 0],
         [0, 10, 9, "track", 5, 0],
         [0, 10, 11, "track", 5, 0],
-        [0, 6, 5, "pressure_tank", 5, 0],
-        [0, 6, 11, "mg_s", 5, 0],
-        [0, 7, 11, "cannon_s", 5, 0],
-        [0, 8, 7, "boiler_s", 5, 0],
-        [0, 8, 9, "boiler_s", 5, 0]
+        [0, 6, 5, "armor", 5, 0],
+        [0, 8, 9, "tank_tall", 5, 0]
       ],
       "drop": {
         "wootz": 1,

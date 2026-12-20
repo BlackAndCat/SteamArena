@@ -15,6 +15,24 @@ function run() {
   const sides = SA.SIDE_LINES.flatMap(line => line.episodes);
   assert.equal(stages.length, 34);
   assert.equal(sides.length, 13);
+  // 冲锋车的接敌手段只靠撞角和喷火，避免为凑出场次数再次混入瞄准挂件。
+  const centaur = SA.V.stats(SA.Side.vehicle(sides.find(ep => ep.id === 'martha.4'))).byId;
+  assert.equal(centaur.quad, 1);
+  assert.deepEqual(Object.keys(centaur).filter(id => SA.isWeapon(id) || SA.isRam(id)).sort(), ['flamer', 'spike']);
+  for (const id of ['periscope', 'rangefinder', 'gyroscope']) assert(!centaur[id], '半人马冲锋车不需要 ' + id);
+
+  // 用正式差分机打第一轮，核对三个实际炮口的发射时刻，单看阶段切换无法发现同组齐射。
+  const engine = stages.find(st => st.challenge.tactic === 'engine');
+  const shots = [];
+  SA.Battle.simulate({ p: stages.at(-1).vehicle, e: engine.vehicle, pStyle: 'turtle', pAim: 0.5,
+    eStyle: engine.style, eAim: engine.aim, eBoss: engine.boss, eTactic: engine.challenge.tactic, terrain: engine.terrain, seed: 21,
+    onEvent(type, data, t) {
+      if (type === 'fire' && !data.p && t < 6.4) shots.push({ t, id: data.id, x: data.x });
+    } });
+  assert.deepEqual(shots.map(s => s.id), ['side_cannon', 'side_cannon', 'side_cannon']);
+  assert.deepEqual(shots.map(s => Math.floor(s.t / 1.6)), [0, 1, 2], '差分机应逐拍发射，第四拍换位');
+  assert(shots[0].x > shots[1].x && shots[1].x > shots[2].x, '差分机应从车尾到车头轮射');
+
   // 车辆可出战仍可能有多格零件相互覆盖。按原始坐标逐层检查所有占用格，避免装车时丢件。
   for (const car of [...stages, ...sides]) {
     assert(!SA.V.hasParkedParts(car.vehicle || SA.Side.vehicle(car)), car.name + ' 仍使用封存部件');
