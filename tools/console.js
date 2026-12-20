@@ -981,14 +981,14 @@
       const opening = st.stageRef === '5:5';
       if (!opening && !st.boss) return;
       const where = st.challenge ? `主线第 ${st.challenge.number} 场` : `主线 ${st.code}`;
-      const item = { name: st.name, vehicle: st.vehicle, where: opening ? `序战 · ${where}` : where };
+      const item = { id: st.stageRef, name: st.name, vehicle: st.vehicle, where: opening ? `序战 · ${where}` : where };
       if (opening) main.unshift(item); else main.push(item);
     }));
 
     // 按 SA.Side 的场次和装车方式展示，跳过普通对手及未完工车辆。
     for (const line of SA.SIDE_LINES) line.episodes.forEach((ep, i) => {
       if (!ep.boss || ep.unfinished || !ep.cells?.length) return;
-      side.push({ name: ep.name, where: `${line.name} · 第 ${i + 1} 场`, vehicle: SA.V.fromCells(ep.vehicleName || ep.name, ep.cells) });
+      side.push({ id: ep.id, name: ep.name, where: `${line.name} · 第 ${i + 1} 场`, vehicle: SA.V.fromCells(ep.vehicleName || ep.name, ep.cells) });
     });
 
     // 锦标赛末轮与序战同名但构筑不同。按 SA.S.opponent 的首赛季材质造车，不读取游戏存档。
@@ -1001,17 +1001,36 @@
   VIEWS.bosses = ([filter], m) => {
     setTitle('Boss 展览室');
     const { main, side, tour } = bossExhibits();
-    const groups = [['', '全部', [...main, ...side, ...tour]], ['main', '主线', main], ['side', '额外挑战', side], ['tour', '锦标赛', tour]];
-    const [active, , items] = groups.find(([key]) => key === filter) || groups[0];
+    const all = [...main, ...side, ...tour];
+    const groups = [['', '全部', all], ['main', '主线', main], ['side', '额外挑战', side], ['tour', '锦标赛', tour],
+      ['fits', '试装对照', all.filter(item => SA.BOSS_FITTINGS[item.id])]];
+    const [active, , list] = groups.find(([key]) => key === filter) || groups[0];
+    // 仅在对照页展开为两幅，名单计数仍按车辆计算。放大后左右键也按现役、试装的顺序切换。
+    const compare = active === 'fits';
+    const items = compare ? list.flatMap(item => [
+      { ...item, version: '现役' },
+      { ...item, version: '试装', vehicle: SA.V.fromCells(item.vehicle.name, SA.BOSS_FITTINGS[item.id]) },
+    ]) : list;
     const tabs = el('nav.boss-tabs', { 'aria-label': '出场类别' }, groups.map(([key, label, list]) =>
       el('a.btn', { href: key ? `#/bosses/${key}` : '#/bosses', class: key === active ? 'primary' : '', 'aria-current': key === active ? 'page' : null },
         label, el('span.mono', { text: list.length }))));
 
     // 挑战名和车辆铭牌可能不同，保留两者供对照。缩略图和大图共用同一份清晰的原图。
-    const caption = ({ name, vehicle, where }) => el('span.boss-caption', null,
-      el('span', null, el('b', { text: name }), vehicle.name && vehicle.name !== name ? el('small', { text: `车名 · ${vehicle.name}` }) : null),
+    const caption = ({ name, vehicle, where, version }) => el('span.boss-caption', null,
+      el('span', null, version ? el('span.chip', { class: version === '试装' ? 'boss' : '', text: version }) : null,
+        el('b', { text: name }), vehicle.name && vehicle.name !== name ? el('small', { text: `车名 · ${vehicle.name}` }) : null),
       el('span.boss-where', { text: where }));
     const pictures = items.map(item => vehicleImage(item.vehicle));
+    // 每一对使用相同画幅和接地线，防止自动放大掩盖了减重、加高或底盘长度的变化。
+    if (compare) for (let i = 0; i < pictures.length; i += 2) {
+      const a = pictures[i], b = pictures[i + 1];
+      const width = Math.max(a.width, b.width), height = Math.max(a.height, b.height);
+      for (const j of [i, i + 1]) {
+        const src = pictures[j], cv = el('canvas', { width, height });
+        cv.getContext('2d').drawImage(src, Math.floor((width - src.width) / 2), height - src.height);
+        pictures[j] = cv;
+      }
+    }
     const large = el('canvas'), label = el('div.grow', { id: 'boss-label', 'aria-live': 'polite' });
     let current = 0;
     // 只切换大图，保留列表位置和按钮焦点。原生对话框负责 Esc、焦点限制与关闭后归还焦点。
@@ -1034,11 +1053,12 @@
     el('div.boss-controls', null, label,
       items.length > 1 ? [miniBtn('left', '上一台', () => show(current - 1)), miniBtn('right', '下一台', () => show(current + 1))] : null,
       miniBtn('x', '关闭', () => dialog.close())));
+    const cards = items.map((item, i) => el('button.boss-card', { type: 'button', title: '点击放大', 'aria-haspopup': 'dialog', on: { click: () => show(i) } },
+      el('span.boss-art', null, pictures[i]), caption(item)));
     m.append(el('div.view.boss-gallery', { 'data-keep-scroll': true },
       el('header', null, el('div.row', null, el('h1', { text: 'Boss 展览室' }), el('small', { text: '点图放大 · ← → 切换' })), tabs),
-      el('div.boss-grid', null, items.map((item, i) =>
-        el('button.boss-card', { type: 'button', title: '点击放大', 'aria-haspopup': 'dialog', on: { click: () => show(i) } },
-          el('span.boss-art', null, pictures[i]), caption(item)))), dialog));
+      compare ? el('div.boss-pairs', null, list.map((_, i) => el('div.boss-pair', null, cards[2 * i], cards[2 * i + 1])))
+        : el('div.boss-grid', null, cards), dialog));
   };
 
   // ---------- 战役地图：设计稿（tools/campaign-map.js）的主线和支线画成一张图 ----------
