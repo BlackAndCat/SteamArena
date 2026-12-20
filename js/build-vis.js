@@ -124,3 +124,4 @@ SA.BUILD_VIS += '+gemini-opening-copy-v1'; // 序战主持人四句字幕、双�
 SA.BUILD_VIS += '+boss-gallery'; // 后台展览室按实际出场配置展示各模式的 Boss 整车与名称。
 SA.BUILD_VIS += '+pc-first-workshop-v1'; // 桌面入门战、逐件装车、战报蓝图和首次拉杆引导。
 SA.BUILD_VIS += '+boss-fittings'; // 展览室现役与试装按同一比例、同一接地线对照。
+SA.BUILD_VIS += '+opening-guides-v2'; // 序战字幕、乡野旁白顺序与竖屏装车提示避让。

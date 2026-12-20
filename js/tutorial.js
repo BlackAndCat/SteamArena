@@ -98,18 +98,29 @@ SA.Guide = (() => {
 
   function positionBox(box, opts) {
     const vp = viewport(), pad = 6;
-    const { page, modal, target } = opts;
+    const { id, page, modal, target } = opts;
 
     // 1. 先按容器决定合理宽度，再测量真实高度
     let anchorLeft = pad, anchorRight = vp.w - pad, maxW = Math.min(640, vp.w - pad * 2);
     if (page === 'garage' && !modal) {
       const st = rectOf('.ed-stage');
       const sheet = rectOf('.ed-sheet');
-      // 竖屏工单和库存挤在蓝图两侧。用上方性能单暂放说明，既不吞落点，也不因关闭而挪动车体。
+      // 竖屏说明借用性能单，关闭时不改变蓝图大小和零件落点。
       if (sheet && st && sheet.bottom <= st.top && sheet.height > 0) {
         box.style.width = `${sheet.width}px`;
         box.style.left = `${sheet.left}px`;
-        box.style.top = `${sheet.top}px`;
+        let top = sheet.top;
+        const name = id === 'garage.build' && rectOf('.ed-sheet .plate-name');
+        if (name && name.bottom > sheet.top) {
+          // 首次装车保留车名输入框。短屏性能单只够一行，借用顶部计数器，避开设置按钮。
+          top = name.bottom + pad;
+          if (top + box.offsetHeight > sheet.bottom) {
+            const gear = rectOf('#side > :last-child');
+            if (gear) box.style.width = `${gear.left - sheet.left - pad}px`;
+            top = pad;
+          }
+        }
+        box.style.top = `${top}px`;
         return;
       }
       if (st && st.width >= 200) {
@@ -335,7 +346,7 @@ SA.Guide = (() => {
     const shownAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     let iv = 0, tm = 0, readTm = 0, closed = false;
     const now = () => ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
-    const place = () => positionBox(box, { page, modal, target });
+    const place = () => positionBox(box, { id, page, modal, target });
 
     // 停留满 MIN_READ_MS 即落盘已读，这样即使后续切页或刷新也不再重复打扰
     readTm = setTimeout(() => { if (!closed) mark(id); }, MIN_READ_MS);
@@ -683,16 +694,16 @@ SA.Guide = (() => {
   }
 
   function battleTick(B, hud, touchUI) {
-    if (!canBattleHint(B) || !hud) return;
-    if (!touchUI && desktop() && B.opts?.mode === 'campaign' && B.opts.stageKey === '0,0' && !B.opts.replay) return;
+    if (!canBattleHint(B) || !hud || B.gunLesson) return;
     const p = B.p;
     if (!p || p.dead) return;
 
-    // 0) 乡野第一场开局：用一句不挡操作的轻旁白承接大竞技场到乡野围观的反差
-    if (B.opts?.mode === 'campaign' && B.opts?.stageKey === '0,0' && !B.opts?.replay && !B.opening && B.t > 0.35 && !seen('battle.rural_first')) {
-      showBattleHint('battle.rural_first');
-      return;
+    // 为乡野首场旁白保留开局的提示位。缺少文案时不记已读，直接放行特写说明。
+    if (B.opts?.mode === 'campaign' && (B.opts.storyKey || B.opts.stageKey) === '0,0' && !B.opts.replay && !seen('battle.rural_first')) {
+      if (B.t <= 0.35 || showBattleHint('battle.rural_first')) return;
     }
+    // 桌面首发后只补乡野旁白，不提示极简仪表已隐藏的功能。
+    if (hud.simple) return;
 
     // 1) 触屏竖屏首次出现瞄准特写窗
     if (touchUI && hud.scope && hud.scope.classList.contains('on') && !seen('battle.scope')) {

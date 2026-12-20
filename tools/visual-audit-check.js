@@ -522,7 +522,39 @@ function guideLifecycle() {
   SA.StoryData.get = () => [];
   SA.Guide.garageEvent('keyboard', { id: 'plate' });
   assert(!read.has('guide:garage.keyboard'), '未展示的空文案被误记为已读');
-  return { repeatedCallbacks: true, originalReadDeadline: true, staleCancel: true, oldRewardOrder: true };
+
+  // 首场竖屏特写从第一帧就可以开启，不能在乡野旁白的短暂等待期抢占唯一提示位。
+  SA.current = 'battle';
+  const battle = { opts: { mode: 'campaign', stageKey: '0,0' }, p: { groups: [], weapons: [] }, t: 0.1 };
+  const hud = { scope: { classList: { contains: k => k === 'on' } } };
+  const hint = () => [SA.Config.text('guide_hint_close')];
+  SA.StoryData.get = hint;
+  const start = boxes.length;
+  SA.Guide.battleTick(battle, hud, true);
+  assert.strictEqual(boxes.length, start, '特写说明抢在乡野旁白之前');
+  battle.t = 0.4;
+  SA.Guide.battleTick(battle, hud, true);
+  assert.strictEqual(boxes.at(-1)['data-guide-id'], 'battle.rural_first', '首场未先显示乡野旁白');
+  SA.Guide.clear('dismiss'); now += 2000;
+  SA.Guide.battleTick(battle, hud, true);
+  assert.strictEqual(boxes.at(-1)['data-guide-id'], 'battle.scope', '关闭乡野旁白后未接续特写说明');
+  SA.Guide.clear('dismiss'); now += 2000;
+  read.delete('guide:battle.rural_first'); read.delete('guide:battle.scope');
+  SA.StoryData.get = id => id === 'guide.battle.rural_first' ? [] : hint();
+  SA.Guide.battleTick(battle, hud, true);
+  assert.strictEqual(boxes.length, start + 3, '空旁白阻断了特写说明');
+  assert.strictEqual(boxes.at(-1)['data-guide-id'], 'battle.scope');
+  SA.Guide.clear('dismiss'); now += 2000;
+  // 桌面必须先完成实弹教学，即使战斗计时已过门槛也不能叠加旁白。
+  SA.StoryData.get = hint;
+  battle.gunLesson = true;
+  SA.Guide.battleTick(battle, { simple: true }, false);
+  assert.strictEqual(boxes.length, start + 3, '机枪教学被旁白遮挡');
+  battle.gunLesson = false;
+  SA.Guide.battleTick(battle, { simple: true }, false);
+  assert.strictEqual(boxes.at(-1)['data-guide-id'], 'battle.rural_first', '桌面首发后丢失乡野旁白');
+  SA.Guide.clear('dismiss');
+  return { repeatedCallbacks: true, originalReadDeadline: true, staleCancel: true, oldRewardOrder: true, ruralBeforeScope: true, ruralAfterFirstShot: true };
 }
 function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };

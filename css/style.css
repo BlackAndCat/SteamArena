@@ -1484,6 +1484,8 @@ body[data-yard] #screen { min-height: 0; }
   .ed-cat .mrow .nm { font-size: 14px; }
   /* 说明覆盖性能单时只滚动正文，关闭键固定，长译文也不会伸入蓝图。 */
   .guide-hint.in-garage .guide-hint-in { max-height: var(--ed-summary); align-items: stretch; pointer-events: auto; }
+  /* 首次装车在矮屏借用顶栏，长译文在提示内滚动，留出车名输入区域。 */
+  .guide-hint.in-garage[data-guide-id="garage.build"] .guide-hint-in { max-height: 64px; }
   .guide-hint.in-garage .guide-hint-in span { overflow-y: auto; }
   .guide-hint.in-garage .guide-hint-x { align-self: center; min-height: 32px; }
   body:has(#sa-text-manager) .ed-tabs { margin-bottom: 22px; }

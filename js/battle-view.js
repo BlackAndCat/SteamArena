@@ -3419,7 +3419,8 @@ SA.BattleView.create = function createBattleView(api) {
     dg.font = `bold ${size}px "Microsoft YaHei", sans-serif`;
     const pitch = Math.round(size * 1.14);
     const width = line ? Math.min(970, dg.measureText(line).width) : pitch * 10;
-    const center = W / 2 + (broadcast ? 34 : 0), y = 645 + Math.round((1 - fade) * 10);
+    // 桌面操作字幕放在鼠标图示所在的上方空区，给下方的履带和移动箭头留出位置。
+    const center = W / 2 + (broadcast ? 34 : 0), y = (hud.simple && !broadcast ? 120 : 645) + Math.round((1 - fade) * 10);
     dg.translate(center - width / 2, y);
     dg.fillStyle = 'rgba(9,13,20,.88)';
     dg.fillRect(broadcast ? -88 : -20, -32, width + (broadcast ? 108 : 40), 64);
@@ -3528,8 +3529,10 @@ SA.BattleView.create = function createBattleView(api) {
     if (!part || B.p.dead) return;
     const age = B.t - hud.cueAt;
     if (hud.simple) {
-      // PC 聚焦当前目标，只用鼠标动作和就绪颜色传达时机，不再播放自动击发的循环示范。
-      operationShade(part === 'move' ? [B.p] : part === 'reload' ? [B.p] : [B.p, B.e]);
+      // 移动、装填沿用对应字幕。瞄准和松手跟随真实蓄力状态，避免叠加旧的开火指示。
+      const caption = part === 'move' || part === 'reload';
+      operationShade(caption ? [B.p] : [B.p, B.e]);
+      if (caption) openingCaption(hud.lessons[part === 'move' ? 0 : 3], age, 1, false);
       if (part === 'move') {
         dg.save(); ctlDraw({ clock: B.t, ctlT: age }, part, B.cam.z * DPX); dg.restore();
       } else if (part !== 'reload') {
