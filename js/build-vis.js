@@ -125,3 +125,4 @@ SA.BUILD_VIS += '+boss-gallery'; // 后台展览室按实际出场配置展示�
 SA.BUILD_VIS += '+pc-first-workshop-v1'; // 桌面入门战、逐件装车、战报蓝图和首次拉杆引导。
 SA.BUILD_VIS += '+boss-fittings'; // 展览室现役与试装按同一比例、同一接地线对照。
 SA.BUILD_VIS += '+opening-guides-v2'; // 序战字幕、乡野旁白顺序与竖屏装车提示避让。
+SA.BUILD_VIS += '+boss-fittings-v2'; // 第二轮只改十二台试装车，现役名单与关卡保持原样。
