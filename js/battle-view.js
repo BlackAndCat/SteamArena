@@ -3571,8 +3571,9 @@ SA.BattleView.create = function createBattleView(api) {
         }
       }
     } else {
-      pointerLesson(lesson.stage === 'aim' ? 'battle.pc_cannon_aim' : 'battle.pc_cannon_auto',
-        SA.Config.text('battle_view_demo_hold'));
+      // 先指出按哪个键，按下后再解释收拢散布，瞄稳时才提示自动击发。
+      const cue = lesson.stage !== 'aim' ? 'pc_cannon_auto' : B.keys.fire ? 'pc_cannon_aim' : 'pc_cannon_hold';
+      pointerLesson('battle.' + cue, SA.Config.text('battle_view_demo_hold'));
       if (lesson.stage !== 'fired') spreadLesson(false);
     }
   }

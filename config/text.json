@@ -30,9 +30,41 @@
     "home:tip:rel": "",
     "home:tip:tom": "",
     "home:tip:tim": "",
-    "story:prologue.host": "[{\"text\":\"帽子扶稳咯——卫冕霸主，维多利亚女王号！\"},{\"text\":\"新人扛着重炮呢——给女王听个响，开赛！\"}]",
-    "story:prologue.desktop": "[{\"text\":\"按住 A / D 或 ← / → 移动\"},{\"text\":\"移动鼠标，瞄准女王号\"},{\"text\":\"按住左键或空格，轰出第一炮！\"},{\"text\":\"重炮装填中——看准星沙漏或下方重炮进度条\"}]",
+    "story:prologue.host": "[{\"text\":\"左侧入场的，是今天的挑战者！\"},{\"text\":\"右侧缓缓驶来的，是卫冕冠军——维多利亚女王号！\"},{\"text\":\"这是今天锦标选拔赛的第一场！\"},{\"text\":\"会杀出一匹黑马，还是女王再赢一局？\"}]",
+    "story:prologue.desktop": "[{\"text\":\"按住 A / D 或 ← / → 移动\"},{\"text\":\"按住左键瞄准女王号\"},{\"text\":\"松开左键开炮\"},{\"text\":\"正在装填\"}]",
     "story:prologue.touch": "[{\"text\":\"拖动左摇杆移动\"},{\"text\":\"另一指按住女王号拖动瞄准\"},{\"text\":\"按住女王号不松，轰出第一炮！\"},{\"text\":\"重炮装填中——看准星沙漏或下方进度条\"}]",
+    "story:guide.battle.pc_aim": "[{\"text\":\"按住左键\"}]",
+    "story:guide.battle.pc_release": "[{\"text\":\"松开左键开炮\"}]",
+    "story:guide.battle.pc_spread": "[{\"text\":\"扇形显示炮弹的散布范围。\"}]",
+    "story:guide.garage.assemble": "[{\"text\":\"拼装战车\"}]",
+    "story:guide.garage.chassis_load": "[{\"text\":\"履带底盘撑起整辆车，决定它能承载多重。\"}]",
+    "story:guide.garage.continue": "[{\"text\":\"继续安装\"}]",
+    "story:guide.garage.power": "[{\"text\":\"动力要足，战车才能开得动。\"}]",
+    "story:guide.garage.weight": "[{\"text\":\"每装一个部件，战车就会更重。\"}]",
+    "story:guide.garage.speed": "[{\"text\":\"战车越重，速度上限越低。\"}]",
+    "story:guide.garage.boiler_loss": "[{\"text\":\"锅炉被打坏，战车就会失去动力。\"}]",
+    "story:guide.garage.cockpit_loss": "[{\"text\":\"驾驶舱被打坏，你就输了。\"}]",
+    "story:guide.garage.main_weapon": "[{\"text\":\"装上车载机枪，这是你的主武器。\"}]",
+    "story:guide.garage.name": "[{\"text\":\"给战车起个名字吧，也可以保留原名。\"}]",
+    "story:guide.garage.deploy": "[{\"text\":\"绿勾亮了，点击出战！\"}]",
+    "story:guide.garage.empty": "[{\"text\":\"空空如也\"}]",
+    "story:guide.battle.pc_mg_hold": "[{\"text\":\"按住左键开火\"}]",
+    "story:guide.battle.pc_mg_sustain": "[{\"text\":\"按住左键，机枪就会连续开火。\"}]",
+    "story:guide.battle.pc_cockpit": "[{\"text\":\"打坏对方的驾驶舱就赢了！\"}]",
+    "story:guide.garage.pick_cannon": "[{\"text\":\"点击黄铜小炮\"}]",
+    "story:guide.garage.mount_cannon": "[{\"text\":\"选个绿框，装上小炮。\"}]",
+    "story:guide.garage.obstructed": "[{\"text\":\"这里会挡住射界，导致武器无法开火。\"}]",
+    "story:guide.garage.low_power": "[{\"text\":\"动力不足，车速降至 {{0}}%，仍可出战。\"}]",
+    "story:guide.arena.opponent": "[{\"text\":\"下一位对手是{{0}}。打赢它，拿到两块甲片。\"}]",
+    "story:guide.arena.pull_right": "[{\"text\":\"把拉杆向右拉到底，出战！\"}]",
+    "story:guide.arena.preview.camp.0,1": "[{\"text\":\"你攒了好几年才造出的战车，女王一炮就把它轰成了废铁。可你没打算收手。如今，小车赢了首战，又添了门新炮。\"}]",
+    "story:guide.battle.pc_cannon_hold": "[{\"text\":\"按住左键\"}]",
+    "story:guide.battle.pc_cannon_aim": "[{\"text\":\"长按瞄准，打得更准。\"}]",
+    "story:guide.battle.pc_cannon_auto": "[{\"text\":\"不用松手，瞄稳后会自动开炮。\"}]",
+    "story:guide.garage.defense": "[{\"text\":\"该给战车添点防护了。\"}]",
+    "story:guide.garage.armor_power": "[{\"text\":\"动力不够时，可以拆下武器来减轻负担。\"}]",
+    "story:guide.garage.pick_plate": "[{\"text\":\"点击甲片\"}]",
+    "story:guide.garage.mount_plate": "[{\"text\":\"把甲片装到机枪的位置，机枪会放回库存。\"}]",
     "story:guide.garage.build": "[{\"text\":\"手头只剩一条锈履带和三件破零件——照着轮廓拼起来，别挡住机枪，这就是你的第一辆小车。\"}]",
     "story:guide.garage.place": "[{\"text\":\"点绿格装上；右键取消选中，拖已装件可挪位或拆回库存。\"}]",
     "story:guide.garage.keyboard": "[{\"text\":\"方向键切空位，回车装上，Esc 取消。\"}]",
@@ -45,7 +77,7 @@
     "story:guide.result.defeat_art_nogarage": "[{\"text\":\"败局不带回战损，直接重试即可。\"}]",
     "story:guide.result.defeat_early": "[{\"text\":\"败局不带回战损，直接再试一场。\"}]",
     "story:guide.result.defeat_nodamage_garage": "[{\"text\":\"败局不带回战损，可直接重试或回车间调整布局。\"}]",
-    "story:guide.garage.first_cannon": "[{\"text\":\"点库存里的「黄铜小炮」装上小车——比起机枪，这一炮打得重多了。\"}]",
+    "story:guide.garage.first_cannon": "[{\"text\":\"点击黄铜小炮，装到战车上。\"}]",
     "story:guide.garage.first_tank": "[{\"text\":\"点库存里的「小水罐」装上车，锅炉升温后会自动用水降温。\"}]",
     "story:guide.garage.power_water": "[{\"text\":\"动力略紧仍能出战，只是车速和装填略慢一点；眼下还没水罐，自然散热也能撑一阵。\"}]",
     "story:guide.garage.plates": "[{\"text\":\"新到两块甲片，护在驾驶舱或锅炉前挡炮；别挡住自家炮口。\"}]",
@@ -134,6 +166,134 @@
       }
     ],
     "guides": [
+      {
+        "id": "battle.pc_aim",
+        "label": "重炮瞄准"
+      },
+      {
+        "id": "battle.pc_release",
+        "label": "重炮击发"
+      },
+      {
+        "id": "battle.pc_spread",
+        "label": "炮口散布"
+      },
+      {
+        "id": "garage.assemble",
+        "label": "首车组装"
+      },
+      {
+        "id": "garage.chassis_load",
+        "label": "底盘承重"
+      },
+      {
+        "id": "garage.continue",
+        "label": "继续安装"
+      },
+      {
+        "id": "garage.power",
+        "label": "动力"
+      },
+      {
+        "id": "garage.weight",
+        "label": "重量"
+      },
+      {
+        "id": "garage.speed",
+        "label": "速度上限"
+      },
+      {
+        "id": "garage.boiler_loss",
+        "label": "锅炉损毁"
+      },
+      {
+        "id": "garage.cockpit_loss",
+        "label": "驾驶舱损毁"
+      },
+      {
+        "id": "garage.main_weapon",
+        "label": "装上主武器"
+      },
+      {
+        "id": "garage.name",
+        "label": "首车命名"
+      },
+      {
+        "id": "garage.deploy",
+        "label": "首车出战"
+      },
+      {
+        "id": "garage.empty",
+        "label": "空库存"
+      },
+      {
+        "id": "battle.pc_mg_hold",
+        "label": "机枪开火"
+      },
+      {
+        "id": "battle.pc_mg_sustain",
+        "label": "机枪连射"
+      },
+      {
+        "id": "battle.pc_cockpit",
+        "label": "敌方驾驶舱"
+      },
+      {
+        "id": "garage.pick_cannon",
+        "label": "选择小炮"
+      },
+      {
+        "id": "garage.mount_cannon",
+        "label": "安装小炮"
+      },
+      {
+        "id": "garage.obstructed",
+        "label": "射界受阻"
+      },
+      {
+        "id": "garage.low_power",
+        "label": "轻微动力不足"
+      },
+      {
+        "id": "arena.opponent",
+        "label": "钉子号登场"
+      },
+      {
+        "id": "arena.pull_right",
+        "label": "拉杆出战"
+      },
+      {
+        "id": "arena.preview.camp.0,1",
+        "label": "钉子号战前故事"
+      },
+      {
+        "id": "battle.pc_cannon_hold",
+        "label": "小炮起手"
+      },
+      {
+        "id": "battle.pc_cannon_aim",
+        "label": "小炮瞄准"
+      },
+      {
+        "id": "battle.pc_cannon_auto",
+        "label": "小炮自动击发"
+      },
+      {
+        "id": "garage.defense",
+        "label": "加装防御"
+      },
+      {
+        "id": "garage.armor_power",
+        "label": "减轻动力负担"
+      },
+      {
+        "id": "garage.pick_plate",
+        "label": "选择甲片"
+      },
+      {
+        "id": "garage.mount_plate",
+        "label": "甲片换下机枪"
+      },
       {
         "id": "garage.build",
         "label": "首次组装四件散件"

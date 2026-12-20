@@ -476,7 +476,7 @@ SA.UI = (() => {
     return card;
   }
 
-  // Gemini 可补齐这些界面键；缺少新文案时沿用原有完整字段或无字图形。
+  // 旧版语言包缺少独立标签时沿用原有完整字段或无字图形。
   function reportLabel(key, fallback) {
     return typeof SA.Config.get('ui').messages[key] === 'string' ? SA.Config.text(key) : fallback;
   }

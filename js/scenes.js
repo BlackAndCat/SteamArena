@@ -12,7 +12,7 @@ SA.Scenes = (() => {
   const SKY0 = -640;   // 天空纹理顶端的世界 y（镜头拉到最远时顶上还是天）
   const NAMES = { forge: SA.Config.text("scenes_7b027a6f1bfd"), alley: SA.Config.text("scenes_40ce848ef910"), suburb: SA.Config.text("scenes_5e2b07c4d91a"), wild: SA.Config.text("scenes_9d0944117539"), qual: SA.Config.text("scenes_4681f19cf96d"), waste: SA.Config.text("scenes_waste") };
 
-  // 乡野复用现有野地显示名，名称与章节正文由 Gemini 维护。
+  // 乡野复用现有野地显示名。
   NAMES.rural = NAMES.wild;
   // 正式前三场从乡野起步；序幕女王战保留大型竞技场。显式场景仍供试驾与工具覆盖。
   function pick(opts = {}) {

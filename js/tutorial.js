@@ -1,4 +1,4 @@
-// 轻量化按需教学引导：提示内容由 Gemini 维护，界面与事件由 Astra 维护。
+// 按实际进度显示教学提示，文字从当前语言配置读取。
 // · 全部台词从 config/text.json（及当前语言包）读取 story:guide.<id>；若作者清空某条文案则静默跳过，不卡流程。
 // · 普通旁白可关闭；桌面新档首次组装与出战由明确的点击或放置事件推进，聚焦当前目标。
 // · 使用几何避让定位与视口夹紧，确保不遮挡竖屏摇杆/瞄准圈、战场计时与名牌、白旗电报及车间导航/商店/选件按钮；
@@ -398,14 +398,11 @@ SA.Guide = (() => {
   // 桌面新档的操作课和普通旁白共用生命周期。遮罩只负责表现，捕获阶段同时挡住
   // 背景点击、快捷键和键盘换焦；不拦截指针抬起，以便画布和拉杆正常释放捕获。
   const desktop = () => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
-  // 交接中的短提示还未列入旧剧情目录，直接按语言层的键读取；未配时保留图示。
-  function stepText(id) {
-    try {
-      const row = JSON.parse(SA.Text?.get('story:guide.' + id, '[]') || '[]')[0];
-      return (typeof row === 'string' ? row : row?.text)?.trim() || '';
-    } catch { return ''; }
+  // 短句和普通教学共用剧情目录。替换实时数值与名称时保留编辑器里的原模板。
+  function stepText(id, ...args) {
+    return firstText(id).replace(/\{\{(\d+)\}\}/g, (_, index) => args[+index] ?? '');
   }
-  function focusStep(id, target, fallback, next, locate) {
+  function focusStep(id, target, fallback, next, locate, ...args) {
     clear();
     const el = $(target);
     if (!el?.isConnected) return;
@@ -415,7 +412,7 @@ SA.Guide = (() => {
       next();
     };
     const box = h('div', { class: 'guide-focus', 'data-guide-id': id, role: 'status' },
-      h('span', {}, stepText(id) || fallback));
+      h('span', {}, stepText(id, ...args) || fallback));
     document.body.append(box);
     if (id === 'arena.pull_right') el.dataset.guidePull = 'right';
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -423,7 +420,7 @@ SA.Guide = (() => {
     const place = () => {
       if (!el.isConnected || SA.current !== page) { clear('nav'); return; }
       const r = locate ? locate() : el.getBoundingClientRect(), w = box.offsetWidth, b = box.offsetHeight;
-      const top = r.top >= b + 46 ? r.top - b - 36 : r.bottom + 36;
+      const top = r.top >= b + 46 || r.top > innerHeight - r.bottom ? r.top - b - 36 : r.bottom + 36;
       const mid = (r.left + r.right) / 2;
       const left = clamp(mid - w / 2, 10, innerWidth - w - 10);
       box.style.left = left + 'px';
@@ -498,9 +495,11 @@ SA.Guide = (() => {
             return;
           }
           const pull = () => focusStep('arena.pull_right', lever, [SA.Config.text('arena_a7caf88fcaa9'), '  ⟶']);
-          const preview = $('.ar-opponent-preview');
+          // 介绍对手时一起照亮下方的战前故事，读完后才把焦点移到拉杆。
+          const preview = $('.ar-opponent-preview')?.closest('.ar-poster');
           if (!seen('arena.opponent') && preview) {
-            focusStep('arena.opponent', preview, $('.ar-challenge-list .challenge-row.on .nm')?.textContent || SA.Config.text('arena_7ae0219da3ae'), pull);
+            const name = $('.ar-challenge-list .challenge-row.on .nm')?.textContent || SA.Config.text('arena_7ae0219da3ae');
+            focusStep('arena.opponent', preview, name, pull, null, name);
           } else pull();
         }
       } else if (!SA.Camp.has('garage')) {
@@ -751,7 +750,7 @@ SA.Guide = (() => {
     }
     // 5) 首次使用慢装/需蓄稳炮或多组武器切换
     const hasSlowOrMulti = p.groups.length > 1 || p.weapons.some(w => !w.blocked && (SA.MODULES[w.cell.id]?.reload || 0) >= 1);
-    if (hasSlowOrMulti && B.t > 0.25 && !seen('battle.slow_gun')) {
+    if (hasSlowOrMulti && B.t > 0.25 && !seen('battle.slow_gun') && (touchUI || !seen('battle.pc_cannon'))) {
       showBattleHint('battle.slow_gun', { target: '.dash-keys' });
       return;
     }

@@ -18,6 +18,33 @@ for (const [key, value] of Object.entries(chinese.messages)) {
   else assert.ok(!/[\u3400-\u9fff]/u.test(english.messages[key]), `英文残留中文：${key}`);
 }
 
+// 实际演出按序号取四句，分步教学每次只显示首句。检查原始语言包，避免英文缺项时回退中文却误判通过。
+const sourceText = load('text');
+const openingGuides = [
+  'battle.pc_aim', 'battle.pc_release', 'battle.pc_spread', 'battle.pc_mg_hold', 'battle.pc_mg_sustain',
+  'battle.pc_cockpit', 'battle.pc_cannon_hold', 'battle.pc_cannon_aim', 'battle.pc_cannon_auto',
+  'garage.assemble', 'garage.chassis_load', 'garage.continue', 'garage.power', 'garage.weight', 'garage.speed',
+  'garage.boiler_loss', 'garage.cockpit_loss', 'garage.main_weapon', 'garage.name', 'garage.deploy', 'garage.empty',
+  'garage.pick_cannon', 'garage.mount_cannon', 'garage.obstructed', 'garage.low_power',
+  'arena.opponent', 'arena.pull_right', 'arena.preview.camp.0,1',
+  'garage.defense', 'garage.armor_power', 'garage.pick_plate', 'garage.mount_plate',
+];
+for (const data of [sourceText, english.text]) {
+  for (const id of openingGuides) {
+    assert.equal(data.storyMeta.guides.filter(g => g.id === id).length, 1, `教学目录缺项或重复：${id}`);
+  }
+  for (const id of ['prologue.host', 'prologue.desktop', ...openingGuides.map(k => 'guide.' + k)]) {
+    const rows = JSON.parse(data.values['story:' + id] || '[]');
+    assert.equal(rows.length, id.startsWith('prologue.') ? 4 : 1, `字幕或提示条数不符：${id}`);
+    for (const { text } of rows) {
+      assert.ok(text.trim(), `缺少教学正文：${id}`);
+      if (data === english.text) assert.ok(!/[\u3400-\u9fff]/u.test(text), `英文教学残留中文：${id}`);
+      const params = ['guide.arena.opponent', 'guide.garage.low_power'].includes(id) ? ['{{0}}'] : [];
+      assert.deepEqual(placeholders(text), params, `教学参数不符：${id}`);
+    }
+  }
+}
+
 function start({ href = 'https://example.test/', stored, blocked = false, documents = {} } = {}) {
   const fixtures = Object.fromEntries(['i18n', 'lang-en', 'ui', 'text', 'modules', 'content', 'rules', 'stage-cars'].map(name => [name, load(name)]));
   Object.assign(fixtures, documents);

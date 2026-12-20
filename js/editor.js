@@ -290,7 +290,8 @@ SA.Editor = (() => {
       if (st.sel === 'cannon_s') focus('garage.mount_cannon', cv, [part('cannon_s'), M.cannon_s.name]);
       else focus('garage.pick_cannon', invEl.querySelector('.mrow[data-page-key="inventory:cannon_s"]'), M.cannon_s.name);
     } else if (installed === 'cannon_s' && st.stats.demand > st.stats.supply && st.stats.canDeploy && !guide.seen('garage.low_power')) {
-      focus('garage.low_power', stat('power'), ['✓  ', SA.Config.text('vehicle_5be9817aa75b', Math.round(st.stats.power * 100))], next);
+      const percent = Math.round(st.stats.power * 100);
+      focus('garage.low_power', stat('power'), ['✓  ', SA.Config.text('vehicle_5be9817aa75b', percent)], next, null, percent);
     }
   }
   // 参数与零件共用侧栏槽位，完整内容由侧栏纵向滚动；切换不会重新创建编辑器。
