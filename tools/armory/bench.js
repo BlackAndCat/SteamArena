@@ -2,8 +2,10 @@
 (() => {
   'use strict';
   const F=SA.Foundry, $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
-  // 重画后字母对应新的机械，第一期选择仍保留在原键中，避免错套到新版。
-  const letters='ABCDE', key='sa.armory.design.v2';
+  // 前两轮的选择留在原键中。第三轮九件按制作人口述锁定，只保存新一批水炮的选择。
+  const archive=new URLSearchParams(location.search).get('round')==='2'||location.hash==='#pair';
+  const fixed={siege:2,scatter:1,mine:3,flywheel:2,booster:3,smoke:1,brace:2,slope:1,buffer:0};
+  const letters='ABCDE', key='sa.armory.design.'+(archive?'v2':'v3');
   const groups=[
     ['siege','蓄压破城炮',3,2,'重炮位','压力升足再开火。看炮尾、承力架和整根炮管的后坐。','cannon_heavy'],
     ['scatter','蒸汽霰弹炮',2,1,'前置炮位','贴近后一次打出一片弹丸。短身宽口，给火力留出扇面。','cannon_m'],
@@ -19,6 +21,24 @@
   const cards=[], dialog=$('#inspect'), review=$('#review');
   let selected={}, mode='paint', mt=3, playing=false, phase=0, last=0, detail, test='single', resume=false;
   try { selected=JSON.parse(localStorage.getItem(key))||{}; } catch { /* 拒绝本地存储时仍可在本页选稿。 */ }
+  if(archive) {
+    $('.round').href='armory.html';
+    $('.round').textContent='回到车载简化稿 →';
+    $('#to-water').hidden=true;
+  } else {
+    Object.assign(selected,fixed);
+    for(const a of groups) {
+      a.fixed=a.id!=='water';
+      // 保持原本的字母索引，01C、02B 等在大图、原寸和清单上保持一致。
+      a.variants=a.fixed?{[fixed[a.id]]:F.fitted[a.id]}:F.fitted.water;
+    }
+    $('.eyebrow').textContent='蒸汽竞技场　/　机械工坊　　Ⅲ 期试制';
+    $('h1').innerHTML='车载简化稿<span>9 件已选 · 水炮待选</span>';
+    $('header p').textContent='每格 24 像素。下方小图按原寸对照，点大图看动作和装车。选稿仅保存在本机。';
+    $('#pair').hidden=true;
+    $('#index').hidden=true;
+    $('#gallery').innerHTML='<section id="rack" class="tiles"></section>';
+  }
   function canvas(w,h) {
     const cv=document.createElement('canvas');
     cv.width=w; cv.height=h;
@@ -76,8 +96,12 @@
       p.box(left+95,top+43,74,5,p.I);
     } else if(gun) {
       mod('plate',x,top+24); mod('plate',x+24,top+24);
+      // 甲片原画顶端空两行，枪座下加跨甲片的承力梁，避免实机尺寸出现透底缝。
+      if(!archive) p.box(x+2,top+24,44,4,p.I);
     } else if(!rear) {
       mod('armor_heavy',x,top);
+      // 侧装器件压在平整的深色座板上，轮辐与细管不叠在背后的铆钉和亮边上。
+      if(!archive && id!=='slope' && id!=='buffer') p.box(x+1,top+1,46,46,p.D);
       if(id==='brace'||id==='smoke') x+=12;
       if(id==='booster') y+=12;
       if(id==='slope'||id==='buffer') x+=22;
@@ -126,18 +150,24 @@
     for(const a of groups) {
       const set=Number.isInteger(selected[a.id]);
       if(set) count++;
-      $('nav a[href="#'+a.id+'"]').classList.toggle('picked',set);
+      if(archive) $('nav a[href="#'+a.id+'"]').classList.toggle('picked',set);
     }
     for(const {a,n,btn,card} of cards) {
+      if(a.fixed) continue;
       const yes=selected[a.id]===n;
       card.classList.toggle('picked',yes);
       btn.textContent=yes?'✓ 已选 · 取消':'选 '+letters[n];
       btn.setAttribute('aria-pressed',yes);
     }
     $('#list').textContent='选稿单　'+count+' / 10';
-    if(detail) $('#pick').textContent=selected[detail.a.id]===detail.n?'✓ 已选 · 取消':'选 '+letters[detail.n];
+    if(!archive) $('h1 span').textContent=selected.water==null?'9 件已选 · 水炮待选':'10 件已选 · 水炮 '+letters[selected.water];
+    if(detail) {
+      $('#pick').hidden=!!detail.a.fixed;
+      $('#pick').textContent=selected[detail.a.id]===detail.n?'✓ 已选 · 取消':'选 '+letters[detail.n];
+    }
   }
   function pick({a,n}) {
+    if(a.fixed) return;
     if(selected[a.id]===n) delete selected[a.id];
     else selected[a.id]=n;
     try { localStorage.setItem(key,JSON.stringify(selected)); } catch { /* 本机不允许存储时保留当前页的选择。 */ }
@@ -189,26 +219,40 @@
     }
     return ref;
   }
+  // 九件中选稿集中陈列。即便在放大模式，卡片底部也保留两轮原寸，不把放大图误作实机效果。
+  function makeCard(a,n,holder) {
+    const v=a.variants[n], card=document.createElement('article'), badge=(a.fixed?a.no:'')+letters[n];
+    const label=a.fixed?a.name:v.name;
+    card.innerHTML='<button class="preview grid" aria-label="放大'+a.name+letters[n]+'"></button><div class="info"><div class="label"><span class="letter">'+badge+'</span><h3>'+label+'</h3></div></div>';
+    const info=card.querySelector('.info');
+    if(a.fixed) {
+      card.id=a.id;
+      info.querySelector('.label').insertAdjacentHTML('beforeend','<small>'+v.name+'</small>');
+      info.insertAdjacentHTML('beforeend','<div class="originals"><span>上轮</span><span>→</span><span>本轮</span></div>');
+    } else {
+      info.insertAdjacentHTML('beforeend','<p>'+v.note+'</p><button></button>');
+    }
+    const c={a,n,card,el:card.querySelector('.preview'),btn:info.querySelector('button'),img:sheet(a),car:canvas(226,130)};
+    if(v.kept||v.previous) {
+      const stamp=document.createElement('span');
+      stamp.className='kept';stamp.textContent=v.previous?'保留改绘':'保留原稿';
+      card.querySelector('.label').append(stamp);
+    }
+    cards.push(c);
+    c.el.onclick=()=>open(c);
+    if(c.btn) c.btn.onclick=()=>pick(c);
+    holder.append(card);
+  }
   function makeRow(a) {
-    $('#index').insertAdjacentHTML('beforeend','<a href="#'+a.id+'"><span class="num">'+a.no+'</span>'+a.name+'</a>');
+    if(a.fixed) return makeCard(a,fixed[a.id],$('#rack'));
+    if(archive) $('#index').insertAdjacentHTML('beforeend','<a href="#'+a.id+'"><span class="num">'+a.no+'</span>'+a.name+'</a>');
     const row=document.createElement('section');
     row.id=a.id;
     row.innerHTML='<div class="heading"><span class="num">'+a.no+'</span><h2>'+a.name+'</h2><p>'+a.desc+'</p><span class="dimensions">'+a.place+'　'+a.w+' × '+a.h+' px</span></div><div class="tiles"></div>';
-    row.querySelector('.tiles').before(reference(a.id));
-    a.variants.forEach((v,n)=>{
-      const card=document.createElement('article');
-      card.innerHTML='<button class="preview grid" aria-label="放大'+a.name+letters[n]+'"></button><div class="info"><div class="label"><span class="letter">'+letters[n]+'</span><h3>'+v.name+'</h3></div><p>'+v.note+'</p><button></button></div>';
-      const c={a,n,card,el:card.querySelector('.preview'),btn:card.querySelector('.info button'),img:sheet(a),car:canvas(226,130)};
-      if(v.kept||v.previous) {
-        const stamp=document.createElement('span');
-        stamp.className='kept';stamp.textContent=v.previous?'保留改绘':'保留原稿';
-        card.querySelector('.label').append(stamp);
-      }
-      cards.push(c);
-      c.el.onclick=()=>open(c);
-      c.btn.onclick=()=>pick(c);
-      row.querySelector('.tiles').append(card);
-    });
+    const holder=row.querySelector('.tiles');
+    if(archive) holder.before(reference(a.id));
+    else row.querySelector('h2').textContent='高压水炮 · 新五稿';
+    a.variants.forEach((v,n)=>makeCard(a,n,holder));
     if(a.id==='water') row.append($('#water-test').content.cloneNode(true));
     $('#gallery').append(row);
   }
@@ -220,7 +264,16 @@
     if(mode==='mask'||mode==='true') { playing=false;phase=0; }
     redraw();
   };
-  $('#metal').onchange=e=>{mt=Number(e.target.value);redraw();};
+  function compareNative() {
+    for(const {a,n,card} of cards) if(a.fixed) {
+      const strip=card.querySelector('.originals');
+      strip.querySelectorAll('canvas').forEach(cv=>cv.remove());
+      strip.firstChild.after(sample({...a,variants:F.groups[a.id]},n,mt));
+      strip.lastChild.before(sample(a,n,mt));
+    }
+  }
+  compareNative();
+  $('#metal').onchange=e=>{mt=Number(e.target.value);compareNative();redraw();};
   $('#motion').onclick=()=>{playing=!playing;redraw();};
   $('#list').onclick=()=>{
     const notes=groups.map(a=>{
@@ -254,7 +307,7 @@
   $('#pair').ontoggle=()=>{if($('#pair').open) comparePair();};
   // 从已打开的选稿台跳到对照链接时，浏览器只更新锚点，不会重新加载页面。
   function openPair() {
-    if(location.hash==='#pair') $('#pair').open=true;
+    if(archive&&location.hash==='#pair') $('#pair').open=true;
   }
   window.addEventListener('hashchange',openPair);
   openPair();
@@ -278,6 +331,7 @@
     $('#zoom').replaceChildren(detail.img);
     $('#rig').replaceChildren(detail.car);
     $('#native').replaceChildren(); $('#metals').replaceChildren();
+    if(a.fixed) figure($('#native'),sample({...a,variants:F.groups[a.id]},n,mt),'上轮');
     figure($('#native'),sample(a,n,mt),'本稿');
     figure($('#native'),SA.SPR.moduleCanvas(a.old,1,mt),SA.MODULES[a.old].name);
     for(let i=1;i<=6;i++) figure($('#metals'),sample(a,n,i),'T'+i+' '+SA.MATS[i].name);
@@ -286,7 +340,12 @@
     if(!dialog.open) dialog.showModal();
     renderDetail(true);selection();
   }
-  function step(d) { open(cards.find(c=>c.a===detail.a&&c.n===(detail.n+d+5)%5)); }
+  // 九件车载稿之间顺序翻看，水炮和旧版保持在同一品类内翻稿。
+  function step(d) {
+    const row=cards.filter(c=>detail.a.fixed?c.a.fixed:c.a===detail.a);
+    const i=row.findIndex(c=>c.a===detail.a&&c.n===detail.n);
+    open(row[(i+d+row.length)%row.length]);
+  }
   $('#prev').onclick=()=>step(-1);
   $('#next').onclick=()=>step(1);
   $('#pick').onclick=()=>pick(detail);
@@ -339,7 +398,8 @@
   cards.forEach(c=>watcher.observe(c.el));watcher.observe(trial);
   function tick(t) {
     requestAnimationFrame(tick);
-    if(t-last<60) return;
+    // 详情中的十二像素后坐仅持续约四分之一秒，增加采样帧数，避免车轮跳过中间位置。
+    if(t-last<(detail?30:60)) return;
     const step=Math.min(.05,(t-last)/3000);
     last=t;
     if(review.open) return;
@@ -355,4 +415,6 @@
   }
   window.addEventListener('resize',()=>{redraw();if(detail)renderDetail(true);});
   selection(); redraw(); scene(test); drawTest(start); requestAnimationFrame(tick);
+  // 直接打开破城炮的动作样机，关闭弹窗即可回到九件总览。
+  if(!archive&&location.hash==='#siege') open(cards.find(c=>c.a.id==='siege'));
 })();

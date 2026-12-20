@@ -4,6 +4,9 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Microsoft YaHei","PingFang SC",sans-serif}
 header,main,.toolbar{width:min(1540px,96%);margin:auto}
 header{padding:30px 0 12px}
+.round,#to-water{color:var(--gold);text-underline-offset:4px;font-size:13px}
+.round{float:right;margin-top:30px}
+nav[hidden]{display:none}
 .eyebrow,.num,small,.letter,figcaption,.dimensions{font:600 12px/1.6 Consolas,"Microsoft YaHei",monospace;letter-spacing:.6px}
 .eyebrow,.num,.letter{color:var(--gold)}
 h1,h2,h3,p,figure{margin:0}
@@ -94,6 +97,18 @@ output{display:inline-block;width:28px}
 .strip{display:flex;justify-content:space-evenly;gap:5px;background:#1b1e20;min-height:105px;padding:8px;flex-wrap:wrap}
 .strip figure{display:flex;align-items:center;justify-content:end;flex-direction:column}
 .strip figcaption{margin:7px 0 0;letter-spacing:0}
+/* 三列车载稿。原寸对照永远以 1:1 像素绘制，不随上方缩放或动作变化。 */
+#rack{grid-template-columns:repeat(3,minmax(0,1fr));padding:17px 0 24px}
+#rack .preview{height:174px}
+#rack .letter{width:auto;padding:0 7px}
+#rack .label small{margin-left:auto;letter-spacing:0}
+#rack .info{padding:10px 14px}
+.originals{display:flex;align-items:center;justify-content:center;gap:15px;color:var(--muted);font-size:12px;margin-top:8px;height:58px;background:#191d20;border-radius:3px}
+.originals span:nth-child(3){color:#8f7954}
+.originals span:last-child{color:var(--gold)}
+@media(max-width:1100px){#rack{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){#rack{grid-template-columns:1fr}.originals{gap:9px}.round{float:none;display:block;margin:12px 0 0}#rack .label h3{font-size:15px}#rack .preview{height:164px}}
+@media(max-width:590px){#to-water{font-size:12px}#to-water span{display:none}#to-water:not([hidden])~#list{min-width:0;margin-left:auto;font-size:12px}#metal{max-width:25vw}#rack .info{padding:8px}.originals{gap:6px}}
 .choose{justify-content:center;margin-top:18px}
 #review{width:min(520px,95vw)}
 textarea{width:100%;resize:vertical;margin-top:14px;background:var(--bg);color:var(--ink);padding:12px;font:inherit;border:1px solid #615340}

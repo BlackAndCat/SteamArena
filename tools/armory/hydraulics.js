@@ -224,4 +224,92 @@
       branch(p,s,this.pivot,this.bore);
     }}
   ]);
+
+  // 03D 只画两层托轨、舷门和四枚雷。先让底层前雷滚出整段舷门，再离轨下落。
+  F.fitted.mine={
+    name:'双层舷门',note:'四枚雷分两层排放。下层舷门放平，单雷越过车尾落地。',
+    draw(p,s) {
+      const {I,L,D,B,box,ball,beam,R}=p;
+      const gate=part(s.phase,.17,.38)-part(s.phase,.72,.91);
+      const roll=part(s.phase,.35,.55), fall=part(s.phase,.55,.8);
+      box(40,4,7,43,I); box(3,18,42,5,I); box(2,41,45,7,I);
+      // 炉黑雷壳只留一道弧光，黄铜集中在顶部触帽。
+      function charge(x,y) {
+        R(x-2,y-10,4,4,D[0]); R(x-1,y-10,2,2,B[2]);
+        for(const d of [-1,1]) beam(x+4*d,y-4,x+6*d,y-6,3,I);
+        ball(x,y,8,D); p.line(x-5,y-2,x-2,y-5,2,L[2]);
+        R(x-7,y,14,2,I[2]);
+      }
+      charge(12,10); charge(31,10); charge(31,33);
+      beam(4,42,4-12*Math.sin(gate*1.65),42-12*Math.cos(gate*1.65),4,I);
+      p.disc(4,42,3,D[0]); p.disc(4,42,1.5,L[2]);
+      if(s.phase<.95) charge(13-Math.round(29*roll),33+Math.round(55*fall*fall));
+    }
+  };
+
+  // 04 消防船水龙的三种枪口。长锥、短喷筒和束口直管都收在 x=47，
+  // 枪口轴线与试水台、喷流共用同一对耳轴坐标，车体以下供水机构留在车内。
+  function monitor(p,s,v,kind) {
+    const {I,L,B,D,W,poly,line,disc}=p, x=v.pivot,y=v.bore,len=47-x;
+    const c=Math.cos(s.angle),h=Math.sin(s.angle);
+    const at=(d,r=0)=>[Math.round(x+d*c+r*h),Math.round(y-d*h+r*c)];
+    const wide=kind===1?4:2, metal=kind===0?B:L;
+    poly([at(0,-4),at(6,-4),at(len-5,-wide),at(len,-wide),at(len,wide),at(len-5,wide),at(6,4),at(0,4)],metal);
+    line(...at(4,-3),...at(len-3,1-wide),1,metal[3]);
+    p.beam(...at(len-4,-wide),...at(len-4,wide-1),3,kind===0?I:B);
+    line(...at(len-1,-wide+1),...at(len-1,wide-1),2,D[0]);
+    line(...at(len-1),...at(len),1,W[3]);
+    disc(x,y,4,D[0]); disc(x,y,3,I[3]); disc(x,y,2,D[2]);
+  }
+  // 水窗随出水而降低，浅色水线即使在最低水位仍可见。
+  function glass(p,s,x,y,w,h) {
+    const cut=Math.round(press(s)*(h-3));
+    p.R(x-1,y-1,w+2,h+2,p.D[0]); p.R(x,y,w,h,p.W[0]);
+    p.R(x,y+cut,w,h-cut,p.W[2]); p.R(x,y+cut,w,1,p.W[3]);
+  }
+  F.fitted.water=[
+    {name:'鹅颈水龙',note:'从车内接水，粗弯管托起长铜枪。',pivot:18,bore:6,fx:jet,draw(p,s) {
+      const {I,L,D,poly,box}=p;
+      box(5,19,25,5,I);
+      // 弯头的内孔留空，不用管夹和铆钉标注水路。
+      poly([[11,20],[11,17],[5,13],[5,7],[10,2],[19,2],[19,10],[13,10],[20,15],[20,20]],I);
+      p.line(8,7,11,4,2,L[3]); box(9,17,14,4,D);
+      monitor(p,s,this,0); p.disc(18,6,2,p.W[2]);
+    }},
+    {name:'卧罐短喷炮',note:'卧式蓄水罐贴着车顶，低位短喷筒直接接罐。',pivot:29,bore:11,fx:jet,draw(p,s) {
+      const {I,L,D,box,poly}=p;
+      box(4,19,27,5,D);
+      poly([[1,8],[6,3],[23,3],[30,8],[30,16],[25,21],[6,21],[1,16]],I);
+      box(9,1,10,4,L);glass(p,s,7,8,14,8);
+      // 两道端箍收住卧罐，水窗留出罐顶的空气层。
+      p.vtube(4,5,3,14,D);p.vtube(21,4,4,16,D);p.R(8,8,12,1,D[1]);
+      monitor(p,s,this,1);
+    }},
+    {name:'气室柱泵',note:'立式气室平稳供水，细长水枪从罐腰引出。',pivot:19,bore:13,fx:jet,draw(p,s) {
+      const {I,L,D,box,ball,vtube}=p;
+      ball(11,9,9,L); vtube(2,8,18,13,I);
+      box(1,19,22,5,D);box(2,7,18,4,I);glass(p,s,7,11,6,7);
+      monitor(p,s,this,2);
+    }},
+    {name:'卷盘水枪',note:'供水软管绕成一只大环，枪座与卷盘并排固定。',pivot:26,bore:6,fx:jet,draw(p,s) {
+      const {I,L,D,disc,beam,box}=p;
+      box(3,20,31,4,I);beam(25,20,26,7,7,I);
+      p.htube(11,2,17,7,I);
+      disc(11,12,11,D[0]);disc(11,12,9,I[3]);disc(11,12,7,D[1]);
+      disc(11,12,5,p.W[1]);disc(11,12,3,D[0]);
+      const a=press(s)*1.7;beam(11,12,11+5*Math.cos(a),12+5*Math.sin(a),3,L);
+      monitor(p,s,this,0);
+    }},
+    {name:'双柱压水机',note:'两根柱塞交替压水，水流经底管进入前喷筒。',pivot:30,bore:13,fx:jet,draw(p,s) {
+      const {I,L,D,beam,box,vtube}=p;
+      box(1,18,33,6,I); vtube(26,11,8,10,D);
+      const d=Math.round(3*Math.sin(tau*s.phase*5)*press(s));
+      for(const sign of [-1,1]) {
+        const x=13+sign*7; vtube(x-2,5+d*sign,4,10-d*sign,L);
+        box(x-5,10,10,11,I);glass(p,s,x-2,13,4,5);
+      }
+      beam(4,5-d,22,5+d,4,I);p.disc(13,5,3,D[0]);p.disc(13,5,1.5,L[3]);
+      monitor(p,s,this,1);
+    }}
+  ];
 })();

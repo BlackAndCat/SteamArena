@@ -118,5 +118,6 @@ SA.Foundry = (() => {
     }
     return {P,I,L,D,B,W,T,O,K,R,px,line,box,poly,disc,ball,ring,htube,vtube,rivet,gauge,gear,vents,beam,stud,planks,spoke};
   }
-  return { groups, pen, add(id, variants) { groups[id] = variants; } };
+  // 车载简化稿单独登记，第二轮的整套图和原有选稿记录仍可对照。
+  return { groups, fitted:{}, pen, add(id, variants) { groups[id] = variants; } };
 })();

@@ -60,9 +60,9 @@
   function pin(p,x,y,r=4) {p.ball(x,y,r,p.I);p.disc(x,y,Math.max(1,r-2),p.K[0]);p.stud(x,y,p.B);}
   function rope(p,pts,c=p.O) {for(let i=1;i<pts.length;i++){p.line(...pts[i-1],...pts[i],2,c[0]);p.line(pts[i-1][0],pts[i-1][1]-1,pts[i][0],pts[i][1]-1,1,c[3]);}}
   function bolts(p,points,c=p.K) {for(const [x,y] of points)p.stud(x,y,c);}
-  function flash(p,s,cx,cy,end,spread=0,bore=cy) {
+  function flash(p,s,cx,cy,end,spread=0,bore=cy,k=state(s).kick) {
     const z=state(s);if(z.shot<0)return;
-    const a=aim(p,s,cx,cy), k=z.kick, w=7+Math.round(12*z.shot);
+    const a=aim(p,s,cx,cy), w=7+Math.round(12*z.shot);
     a.poly([[end-k,bore-2],[end+w-k,bore-3-spread],[end+w-3-k,bore],[end+w-k,bore+3+spread],[end-k,bore+2]],p.P.fire);
     a.line(end-k,bore,end+w-5-k,bore,2,p.P.fire[3]);
     for(let i=0;i<3;i++)p.disc(cx-9+i*5-z.shot*2,cy-9-z.shot*(8+i*3),1+z.shot*2,p.P.steam[i%2+1]);
@@ -244,4 +244,68 @@
       },fx(p,s){scatterFx(p,s,32,9,55,[6,9,12]);}
     }
   ]);
+
+  // 车载 01C。轮轴、炮耳和厚炮床共用一个水平位移。炮管俯仰不改变轮轨接触点。
+  // 三秒为一轮。击发后先快速退至止挡，短停，再缓慢复进。轮缘滚距等于炮床行程。
+  function travel(q) {
+    const back=clamp((q-.48)/.08), forward=clamp((q-.60)/.31);
+    return -Math.round(12*(back*(2-back)-forward*forward*(3-2*forward)));
+  }
+  F.fitted.siege={
+    name:'厚床攻城炮',note:'滑轨钉在车梁上。开火时大轮带着炮床后坐，稍停后滚回原位。',
+    draw(p,s) {
+      const {I,L,D,B,box,poly,R,disc,spoke}=p, x=travel(s.phase), a=aim(p,s,42+x,17);
+      // 不随炮床移动的工字轨与末端止挡。
+      box(1,42,70,6,I); R(3,43,66,1,L[3]); R(3,45,66,2,D[1]);
+      box(1,36,6,11,I); box(65,39,6,8,I);
+      poly([[20+x,41],[23+x,27],[39+x,17],[56+x,22],[59+x,38],[48+x,41]],D);
+      box(18+x,36,26,6,I);
+      // 厚尾膛和短炮口靠大块明暗区分，只留一道加固箍。
+      a.poly([[14+x,7],[19+x,4],[39+x,4],[65+x,8],[74+x,8],[74+x,26],[65+x,26],[38+x,30],[19+x,30],[14+x,26]],I);
+      a.poly([[15+x,19],[71+x,19],[71+x,25],[37+x,29],[19+x,29],[15+x,25]],I[1]);
+      a.line(21+x,7,37+x,7,2,L[3]); a.line(37+x,7,68+x,11,2,I[3]);
+      a.rect(18+x,3,6,28,D); a.rect(19+x,4,2,23,I[3]);
+      a.rect(36+x,2,7,30,L); a.rect(66+x,6,8,22,I); a.rect(72+x,9,4,16,D[0]);
+      // 低位承力臂随轮轴走，轴盖是唯一常亮的黄铜色。
+      p.beam(42+x,23,53+x,32,8,D);
+      disc(53+x,32,10,D[1]); spoke(53+x,32,10,4,x/10,L,3);
+      disc(53+x,32,3,D[0]); disc(53+x,32,2,B[2]);
+      // 充压刻度完全收在尾膛暗面内。
+      a.rect(26+x,22,9,4,D[1]);
+      if(s.phase<.48) a.rect(27+x,23,Math.round(7*clamp(s.phase/.44)),2,B[2]);
+    },
+    fx(p,s) {
+      const x=travel(s.phase);
+      // 旧炮的炮管在耳轴内滑动，这台的炮管和耳轴固连，火光跟着整个炮床。
+      flash(p,s,42+x,17,76+x,1,17,0);
+    }
+  };
+
+  // 车载 02B。侧视只露出蜂窝管束的三层，后膛由固定在甲板上的短叉座承托。
+  F.fitted.scatter={
+    name:'七管束齐射',note:'撤掉木枪托，管束共用一副铸钢叉座。开火时底座固定，七道弹迹同时散开。',
+    draw(p,s) {
+      const {I,L,D,B}=p, a=aim(p,s,22,10), x=-state(s).kick;
+      p.box(5,20,32,4,I);
+      p.poly([[9,20],[15,9],[25,9],[32,20]],D);
+      a.poly([[6+x,6],[11+x,3],[24+x,3],[27+x,6],[27+x,15],[11+x,17],[6+x,14]],I);
+      a.rect(9+x,5,4,10,D);
+      for(const y of [3,8,13]) {
+        a.rect(23+x,y,31,5,I); a.rect(24+x,y+1,27,1,L[3]); a.rect(51+x,y+1,3,3,D[0]);
+      }
+      for(const u of [25,42]) a.rect(u+x,2,4,17,D);
+      p.poly([[13,21],[16,10],[19,7],[23,7],[28,21]],I);
+      p.disc(21,12,4,D[0]); p.disc(21,12,2,B[2]);
+    },
+    fx(p,s) {
+      const z=state(s);
+      if(z.shot<0) return;
+      const a=aim(p,s,22,10), len=Math.round(8+17*z.shot);
+      for(let i=-3;i<=3;i++) {
+        const y=10+Math.round(i/3)*5, end=10+i*(2+len*.07);
+        a.line(54-z.kick,y,54+len,end,1,p.P.steam[1]);
+        a.rect(54+len,end,2,1,p.B[3]);
+      }
+    }
+  };
 })();
