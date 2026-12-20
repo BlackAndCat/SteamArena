@@ -995,14 +995,30 @@
     const final = SA.OPPONENTS.at(-1);
     const mt = Math.min(SA.MAT_MAX, SA.Config.get('rules').tournament.materialSeasonOffset + 1);
     const tour = [{ name: final.name, where: '锦标赛 · 第 1 赛季', vehicle: SA.V.fromAscii(final.name, final.rows, final.sides, mt) }];
-    return { main, side, tour };
+    // 换装页只引用正式出场车，保留原名与来源；唯一未转正式的铁甲圣堂另取试装配置。
+    const refitMain = ['2:1', '3:4', '4:1', '4:2', '5:0', '5:2', '5:4'];
+    const refitSide = ['garden.1', 'garden.2', 'garden.4', 'garden.6'];
+    const opponent = SA.OPPONENTS[3];
+    const refits = [
+      ...refitMain.map(id => {
+        const st = stageData(...id.split(':').map(Number));
+        return { id, name: st.name, vehicle: st.vehicle, where: st.challenge ? `主线第 ${st.challenge.number} 场` : `主线 ${st.code}` };
+      }),
+      ...side.filter(item => refitSide.includes(item.id)),
+      { name: opponent.name, where: '锦标赛 · 第 4 位 · 第 1 赛季', vehicle: SA.V.fromAscii(opponent.name, opponent.rows, opponent.sides, mt) },
+    ].map(item => ({ ...item, version: '正式' }));
+    const fitting = main.find(item => item.id === '3:5');
+    if (fitting && SA.BOSS_FITTINGS[fitting.id]) refits.push({
+      ...fitting, version: '试装', vehicle: SA.V.fromCells(fitting.vehicle.name, SA.BOSS_FITTINGS[fitting.id]),
+    });
+    return { main, side, tour, refits };
   }
 
   VIEWS.bosses = ([filter], m) => {
     setTitle('Boss 展览室');
-    const { main, side, tour } = bossExhibits();
+    const { main, side, tour, refits } = bossExhibits();
     const all = [...main, ...side, ...tour];
-    const groups = [['', '全部', all], ['main', '主线', main], ['side', '额外挑战', side], ['tour', '锦标赛', tour],
+    const groups = [['', '全部', all], ['refits', '换装战车', refits], ['main', '主线', main], ['side', '额外挑战', side], ['tour', '锦标赛', tour],
       ['fits', '试装对照', all.filter(item => SA.BOSS_FITTINGS[item.id])]];
     const [active, , list] = groups.find(([key]) => key === filter) || groups[0];
     // 仅在对照页展开为两幅，名单计数仍按车辆计算。放大后左右键也按现役、试装的顺序切换。

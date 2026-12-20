@@ -17,6 +17,9 @@ function run() {
   assert.equal(sides.length, 13);
   // 车辆可出战仍可能有多格零件相互覆盖。按原始坐标逐层检查所有占用格，避免装车时丢件。
   for (const car of [...stages, ...sides]) {
+    assert(!SA.V.hasParkedParts(car.vehicle || SA.Side.vehicle(car)), car.name + ' 仍使用封存部件');
+    assert(!car.rewardItems.some(SA.isParkedPart), car.name + ' 仍发放封存部件');
+    assert(!car.unlock?.mods?.some(SA.isParkedPart), car.name + ' 仍解锁封存部件');
     const occupied = new Map();
     for (const [layer, r, c, id] of car.cells) {
       const { w, h } = SA.fp(id);
@@ -122,7 +125,7 @@ function run() {
       assert.equal(SA.Camp.salvageOptions([{ id: future.id, mt: 5 }]).length, 0);
       assert.equal(SA.Camp.claimSalvage({ id: future.id, mt: 1 }), false);
     }
-    // 不能借普通四足或双足已解锁的机会，提前拿走主线或额外挑战保留的型号。
+    // 不能借普通件已解锁的机会，提前拿走主线或额外挑战保留的型号。
     const futureItems = [...stages.slice(i), ...sides.filter(ep => !SA.Side.won(ep.id))].flatMap(x => x.rewardItems);
     for (const item of futureItems.filter(x => x.key && x.key !== x.id)) {
       const cell = { id: item.id, mt: item.mt, unique: item.key };
@@ -167,15 +170,15 @@ function run() {
   assert.equal(names.size, 34);
   assert.equal(primary.size, 34);
   assert(sides.every(ep => SA.Side.won(ep.id)), '额外挑战未全部开放完成');
-  const active = Object.keys(SA.MODULES).filter(id => id !== 'copilot');
-  assert.equal(active.length, 55);
+  const active = Object.keys(SA.MODULES).filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id));
+  assert.equal(active.length, 45);
   assert.deepEqual([...acquired].sort(), active.sort(), '全通关后仍缺模块种类');
   // 主线单独通关也能领齐全部基础模块，额外挑战只补专属型号。
   const mainModules = new Set(stages.flatMap(st => st.rewardItems.map(item => item.id)));
   SA.V.each(SA.S.starterVehicle(), cell => mainModules.add(cell.id));
   assert.deepEqual([...mainModules].sort(), active.sort());
-  assert.equal(Object.keys(SA.S.d.uniqueClaims).length, 23);
-  assert.equal(SA.S.d.stockCells.filter(cell => SA.uniqueRule(cell)).length, 23);
+  assert.equal(Object.keys(SA.S.d.uniqueClaims).length, 25);
+  assert.equal(SA.S.d.stockCells.filter(cell => SA.uniqueRule(cell)).length, 25);
   assert(SA.Camp.done() && !SA.Camp.pending() && SA.Camp.has('season'));
   assert(SA.S.arenaEntries('camp').every(e => e.replay));
   assert(SA.S.arenaEntries('tour').some(e => e.next || !e.lock));
@@ -184,16 +187,16 @@ function run() {
   const completed = JSON.parse(JSON.stringify(SA.S.d));
   // 同种同材质可以同时有普通件和多个唯一件。先装后到的型号，再换回第一件，不能因合并计数取错。
   const v = SA.V.fromCells('同材质换装', []);
-  SA.S.addInv('biped', 1, 4);
-  for (const key of ['biped:panto', 'biped:mail', null]) {
-    const cur = SA.V.at(v, 'body', 8, 7);
-    SA.S.installStock(v, 'biped', 8, 7, 4, 'body', cur, [], key);
-    const part = v.body[8][7];
-    assert(part && part.id === 'biped');
+  SA.S.addInv('quad', 1, 4);
+  for (const key of ['quad:knight', 'quad:mantis', null]) {
+    const cur = SA.V.at(v, 'body', 10, 6);
+    SA.S.installStock(v, 'quad', 10, 6, 4, 'body', cur, [], key);
+    const part = v.body[10][6];
+    assert(part && part.id === 'quad');
     assert.equal(SA.uniqueRule(part)?.key || null, key);
     assert.equal(part.look, SA.uniqueByKey(key)?.look);
   }
-  assert.equal(SA.S.stockOptions('biped', 4).filter(x => SA.uniqueRule(x)).length, 2);
+  assert.equal(SA.S.stockOptions('quad', 4).filter(x => SA.uniqueRule(x)).length, 2);
   SA.S.restartGame();
   assert.equal(memory.get('steam_arena_save_v2'), legacy);
   assert.equal(memory.get('steam_arena_blueprints_v1'), library);
@@ -224,7 +227,7 @@ function run() {
   memory.set('steam_arena_save_v3', JSON.stringify(completed));
   SA.S.load(); SA.Camp.backfill();
   assert(SA.Camp.done());
-  return { main: 34, side: 13, modules: active.length, unique: 23, migration: true, rewardOnce: true };
+  return { main: 34, side: 13, modules: active.length, unique: 25, migration: true, rewardOnce: true };
 }
 
 module.exports = { run };

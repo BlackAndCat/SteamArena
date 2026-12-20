@@ -995,7 +995,7 @@ SA.Editor = (() => {
       const iss = issueAt(layer, r, c);
       const fix = [pk, layer === 'body' && v.side[r][c]].filter(x => x && x.hp < SA.V.maxHp(x));
       const cost = fix.reduce((a, x) => a + SA.S.repairCost(x), 0);
-      const lv = pk.lv || 0, upName = SA.upName(pk.id), refitInfo = SA.refitKind(pk.id) ? SA.refitInfo(pk) : null;
+      const lv = pk.lv || 0, upName = SA.upName(pk.id), refitInfo = SA.Camp.isDesignMode() && SA.refitKind(pk.id) ? SA.refitInfo(pk) : null;
       // 升级材料不在这里：改成画布上方单独的「升级材质」按钮（见 setUp）
       if (!st.desktop) ctxEl.append(thumb(pk.id, pk.mt, pk.look),
         h('div', { class: 'info' },

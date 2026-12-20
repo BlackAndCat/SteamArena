@@ -51,8 +51,7 @@
     "narrowRange": 2,
     "chassisPool": [
       "track",
-      "quad",
-      "biped"
+      "quad"
     ],
     "structurePool": [
       "armor",

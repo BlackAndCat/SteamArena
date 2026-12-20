@@ -15,7 +15,14 @@ SA.StageCars = (() => {
   // 前十五台来自作者工作台。后续固定构筑单独登记，工作台以后保存的新车仍然优先。
   const fixed = SA.BOSS_CARS || {};
   const targetKeys = () => [...new Set([...(data.targets || []), ...Object.keys(fixed)])];
-  const get = (chapter, stage) => data.records?.[keyOf(chapter, stage)] || fixed[keyOf(chapter, stage)] || null;
+  function get(chapter, stage) {
+    const key = keyOf(chapter, stage), record = data.records?.[key] || fixed[key] || null;
+    // 走锭机的双足原稿属于作者。只在读到封存构筑时替换运行副本，工作台以后保存的新车自然优先。
+    const cells = SA.CAMPAIGN[chapter]?.stages?.[stage]?.challenge?.replacementCells;
+    if (!cells || !record?.cells?.some(([, , , id, , , attrs]) => SA.isParkedPart({ id, ...attrs }))) return record;
+    const { code, analysis, ...active } = record;
+    return { ...active, cells, unlock: { ...record.unlock, mods: record.unlock.mods.filter(id => !SA.isParkedPart(id)) } };
+  }
   const isLocked = (chapter, stage) => !!get(chapter, stage)?.locked;
   // 规则指纹只来自后台版本，不把用户的手工数据算进去。
   const ruleFingerprint = () => String(SA.RULES_VERSION || SA.BUILD_SYS || 'rules-unknown');

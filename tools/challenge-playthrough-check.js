@@ -108,9 +108,9 @@ function run() {
     }
   }
   assert.equal(sides, 13);
-  assert.equal(Object.keys(d.uniqueClaims).length, 23);
+  assert.equal(Object.keys(d.uniqueClaims).length, 25);
   assert.equal(d.wins, 47);
-  for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id]) assert(Camp.owns(id, 1), '实战通关缺失 ' + id);
+  for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id] && !SA.isParkedPart(id)) assert(Camp.owns(id, 1), '实战通关缺失 ' + id);
   return { attempts, wins: d.wins, sides, refits, repairs, money: d.money, debt: d.debt };
 }
 module.exports = { run };

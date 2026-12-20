@@ -40,15 +40,62 @@ SA.S = (() => {
     d.ingots = d.ingots || {};
     d.uniqueClaims = d.uniqueClaims || {};
     d.stockCells = d.stockCells || [];
+    const parked = prepareBipedArchive();
     const oldArmor = !d.vehicle.av;         // 铁装甲 2×2 → 1×2 之前的存档：车上的由 migrate 拆成两块，库存里的数量翻倍
     d.vehicle = SA.V.migrate(d.vehicle);   // 旧格式换算成子格，同时解除旧车的小网格限位
     d.camp.grid = SA.V.fullGrid();         // 新旧存档均开放完整车间，旧扩建进度不限制可用空间
     if (oldArmor) for (const k in d.inv || {}) if (SA.parseKey(k).id === 'armor') d.inv[k] *= 2;
     fixModules(d);
     // 放不下的旧加压舱保留材料、耐久和改装后入库；清空待退清单，刷新不重复补偿。
-    for (const cell of d.vehicle.migrationStock || []) addInv(cell.id, 1, cell.mt || 1, cell);
+    if (!parked?.vehicle) for (const cell of d.vehicle.migrationStock || []) addInv(cell.id, 1, cell.mt || 1, cell);
     delete d.vehicle.migrationStock;
+    if (parked) finishBipedArchive(parked);
     return d;
+  }
+  // 正式档先保留未经格式修正的原件，再做一次迁移；普通档不创建封存副本。
+  // 实例库存同时占用 inv 聚合数量，骑士改造通用件只扣对应实例，不封存同款普通件。
+  function prepareBipedArchive() {
+    if (d.bipedArchive || SA.Camp?.isDesignMode?.()) return null;
+    const vehicle = SA.V.hasParkedParts(d.vehicle);
+    const stockCells = d.stockCells.filter(SA.isParkedPart);
+    const inv = {};
+    for (const key in d.inv || {}) if (SA.isParkedPart(SA.parseKey(key).id)) inv[key] = d.inv[key];
+    for (const cell of stockCells) {
+      if (SA.isParkedPart(cell.id)) continue;
+      const key = SA.invKey(cell.id, cell.mt || 1);
+      inv[key] = (inv[key] || 0) + 1;
+    }
+    const mods = (d.camp.mods || []).filter(SA.isParkedPart);
+    if (!vehicle && !stockCells.length && !Object.keys(inv).length && !mods.length) return null;
+    const copy = value => JSON.parse(JSON.stringify(value));
+    d.bipedArchive = copy({ version: 1, vehicle: vehicle ? d.vehicle : null, inv, stockCells, mods, uniqueClaims: d.uniqueClaims });
+    return { vehicle, uniqueClaims: copy(d.uniqueClaims) };
+  }
+
+  // 封存不卖件、不维修、不退升级款；通用件按完整实例返库，起步履带车只补一次。
+  // 与封存副本一起写入同一正式存档，写入失败也不会先覆盖浏览器里的旧资产。
+  function finishBipedArchive(parked) {
+    const stock = [];
+    for (const cell of d.stockCells) {
+      if (!SA.isParkedPart(cell)) { stock.push(cell); continue; }
+      const key = SA.invKey(cell.id, cell.mt || 1);
+      if (d.inv[key] > 0 && --d.inv[key] <= 0) delete d.inv[key];
+    }
+    d.stockCells = stock;
+    for (const key in d.inv) if (SA.isParkedPart(SA.parseKey(key).id)) delete d.inv[key];
+    d.camp.mods = d.camp.mods.filter(id => !SA.isParkedPart(id));
+    if (parked.vehicle) {
+      // 从原始锚点返库，避免旧双足布局正规化时移出顶行的通用件被遗漏。
+      const original = d.bipedArchive.vehicle;
+      const cells = [...['body', 'side'].flatMap(layer => (original[layer] || []).flat()).filter(Boolean), ...(original.migrationStock || [])];
+      for (const cell of cells) if (!SA.isParkedPart(cell))
+        addInv(cell.id, !original.av && cell.id === 'armor' ? 2 : 1, cell.mt || 1, cell);
+      const name = d.vehicle.name;
+      d.vehicle = starterVehicle();
+      d.vehicle.name = name;
+    }
+    Object.assign(d.uniqueClaims, parked.uniqueClaims);
+    save();
   }
   // 模块表改动后的旧存档修正：副驾驶 → 联合驾驶舱；低于最低材料的（黄铜直射火炮）补到最低材料；开局的新模块补进商店
   function fixModules(s) {
@@ -64,7 +111,7 @@ SA.S = (() => {
     for (const k in s.inv) { const f = SA.fixKey(k); inv[f] = (inv[f] || 0) + s.inv[k]; }
     s.inv = inv;
     // 清掉旧实现把普通模块库存误算成唯一件的账本条目；旧支线记录只供存档兼容。
-    for (const key of Object.keys(s.uniqueClaims)) if (!SA.uniqueByKey(key)) delete s.uniqueClaims[key];
+    for (const key of Object.keys(s.uniqueClaims)) if (!SA.uniqueByKey(key) && !s.bipedArchive?.uniqueClaims?.[key]) delete s.uniqueClaims[key];
     for (const cell of s.stockCells) {
       const oldKey = SA.fixKey(SA.invKey(cell.id, cell.mt || 1));
       SA.fixCell(cell);
@@ -270,8 +317,9 @@ SA.S = (() => {
   function rename(i, name) { const list = mine(); if (list[i]) { list[i].name = name; store(list); } }
 
   // 应用蓝图要花多少钱：优先复用车上的模块（受损的先用上，保留原耐久），再用库存，最后补买
-  // 保留件不可通过旧蓝图补购；正常复用车上和库存的已得部件。
-  const blockedPurchase = id => SA.Camp.reserved(id) ||
+  // 保留件不可通过旧蓝图补购；封存件连已持有实例也不能重新应用。
+  const parkedPart = cell => !SA.Camp?.isDesignMode?.() && SA.isParkedPart(cell);
+  const blockedPurchase = id => parkedPart(id) || SA.Camp.reserved(id) ||
     ((SA.isCockpit(id) || ['steamjet', 'flamer'].includes(id)) && !SA.S.buyable(id));
   function plan(bp) {
     const target = SA.V.fromLayout(d().vehicle.name, bp);
@@ -298,7 +346,8 @@ SA.S = (() => {
       stock[key] = [];
       for (let mt = SA.MAT_MAX; mt >= 1; mt--) stock[key].push(...stockOptions(id, mt).filter(x => identity(x) === key));
       const miss = Math.max(0, need[key] - (pool[key] || []).length - stock[key].length);
-      if (miss && SA.isUnique(cell)) blocked.push(SA.Config.text("state_d1bd62c1d982", `${SA.uniqueRule(cell).name || M[id].name}`));
+      if (parkedPart(cell)) blocked.push(SA.Config.text("state_6514d6c49044", `${M[id].name}`));
+      else if (miss && SA.isUnique(cell)) blocked.push(SA.Config.text("state_d1bd62c1d982", `${SA.uniqueRule(cell).name || M[id].name}`));
       else if (miss && blockedPurchase(id)) blocked.push(SA.Config.text("state_6514d6c49044", `${M[id].name}`));
       else if (miss) { buy[id] = (buy[id] || 0) + miss; buyCost += miss * SA.buyPrice(id); }
     }
@@ -309,7 +358,7 @@ SA.S = (() => {
 
   // 付款确认后按原计划组装，库存、回收款与车辆变更统一在逻辑层处理。
   function applyPlan(p) {
-      if (p.blocked.length || Object.keys(p.buy).some(blockedPurchase)) return false;
+      if (p.blocked.length || p.requests.some(x => parkedPart(x.cell)) || Object.keys(p.buy).some(blockedPurchase)) return false;
       for (const id in p.buy) SA.S.addInv(id, p.buy[id], SA.buyMt(id));
       for (const { cell, r, c, layer, stock } of p.requests) {
         const key = p.identity(cell), reuse = p.pool[key] && p.pool[key].shift();
@@ -627,7 +676,7 @@ SA.S = (() => {
     if (cur) check[layer][cur.r][cur.c] = null;
     for (const o of clash) check.body[o.r][o.c] = null;
     const candidate = stockOptions(id, mt).find(x => uniqueKey === undefined || (SA.uniqueRule(x)?.key || null) === uniqueKey);
-    if (!candidate || !SA.V.canPut(check, id, r, c, candidate).ok) return 0;
+    if (!candidate || (!SA.Camp?.isDesignMode?.() && SA.isParkedPart(candidate)) || !SA.V.canPut(check, id, r, c, candidate).ok) return 0;
     const item = takeStock(id, mt, uniqueKey);
     if (!item) return 0;
     const old = cur && cur.cell;
@@ -641,7 +690,7 @@ SA.S = (() => {
   // 编辑器操作：付款在原确认入口扣除，其余模块变更在此执行。
   // 商店只卖本进度已解锁或当前章节作者指定的有效模块；所有驾驶舱只靠初始装备和缴获获得。
   const shopEligible = (id) => typeof id === 'string' && Object.hasOwn(SA.MODULES, id) && !Object.hasOwn(SA.RETIRED, id)
-    && !SA.isCockpit(id) && SA.Camp.has('shop') && SA.Camp.shopMods().has(id)
+    && (SA.Camp?.isDesignMode?.() || !SA.isParkedPart(id)) && !SA.isCockpit(id) && SA.Camp.has('shop') && SA.Camp.shopMods().has(id)
     && !SA.isUnique(id) && SA.minMt(id) <= SA.Camp.maxMat();
   const buyable = shopEligible;
   // 原界面在检查车间钱包时仍会查询玩法；新档只有常规经济。
@@ -667,6 +716,7 @@ SA.S = (() => {
   }
   // 专项改造沿用菜单付款职责；只允许适用实例逐级提升，耐久补差与普通改装一致。
   function refitCell(cell, level) {
+    if (!SA.Camp?.isDesignMode?.()) return false;
     if (!cell || !SA.refitKind(cell.id) || !Number.isInteger(level) || level !== SA.refitLevel(cell) + 1 || level > SA.K.UP_MAX) return false;
     let installed = false;
     SA.V.each(d.vehicle, x => { if (x === cell) installed = true; });

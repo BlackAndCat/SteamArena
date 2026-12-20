@@ -107,6 +107,8 @@ SA.Camp = (() => {
   // 用奖励身份保留首胜件。普通底盘解锁后仍可购买，后续关卡的专属型号不能提前缴获。
   function reserved(key, C = c()) {
     if (isDesignMode()) return false;
+    // 旧专属腿沿用 biped:外观 的账本键，不能因玩家已经通关而重新开放。
+    if (SA.isParkedPart(key) || key.startsWith('biped:')) return true;
     if (key.includes(':') && SA.SIDE_LINES.some(line => line.episodes.some(ep =>
       !C.side?.won?.[ep.id] && ep.rewardItems?.some(item => item.key === key)))) return true;
     return !C.done && SA.CAMPAIGN.some((ch, ci) => ci >= C.ch && ci < chapterCount() &&
@@ -210,7 +212,7 @@ SA.Camp = (() => {
     if (!u) return;
     const C = c();
     for (const f of u.feat || []) if (!C.feat.includes(f)) C.feat.push(f);
-    for (const id of u.mods || []) if (!C.mods.includes(id)) C.mods.push(id);
+    for (const id of u.mods || []) if (!SA.isParkedPart(id) && !C.mods.includes(id)) C.mods.push(id);
     if (u.mat) C.mat = Math.max(C.mat, u.mat);
     // 旧扩建奖励不再缩小已开放的车间；奖励原始数据和其他解锁保持不变。
     C.grid = grid();
@@ -253,6 +255,7 @@ SA.Camp = (() => {
   function giveItems(items, lines, primary) {
     const received = [];
     for (const item of items || []) {
+      if (SA.isParkedPart(item)) continue;
       // 配置指定的专属件正是在此处发放。普通额外赠品仍不能占用后续主奖励。
       if (!item.key && item.id !== primary && reserved(item.id)) continue;
       const rule = SA.uniqueByKey(item.key || item.id);
@@ -319,6 +322,7 @@ SA.Camp = (() => {
   // 生成结算弹窗之前先排除尚未开放的种类。当前关卡的专属外观仍可作为额外缴获。
   function eligibleSalvage(survivors, giftId) {
     return survivors.filter(x => {
+      if (SA.isParkedPart(x)) return false;
       if (x.id === giftId) return !!x.unique || !!SA.uniqueRule(x);
       return !reserved(x.id);
     });
@@ -348,7 +352,7 @@ SA.Camp = (() => {
 
   // 缴获选择的唯一件检查与入库集中在规则层，失败时不重复发放。
   function claimSalvage(x, received) {
-    if (reserved(x.id)) return false;
+    if (SA.isParkedPart(x) || reserved(x.id)) return false;
     const unique = x.unique && typeof x.unique === 'object' ? SA.rewardRule(x.unique) : SA.uniqueRule(x);
     if (unique && (reserved(unique.key) || !SA.S.claimUnique(unique.key, unique.mt, unique.source || 'salvage'))) return false;
     const cell = SA.newCell(x.id, unique ? unique.mt : x.mt);

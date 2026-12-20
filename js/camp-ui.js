@@ -97,7 +97,7 @@ SA.CampUI = (() => {
   const STYLES = () => [['', SA.Config.text("camp_ui_2c2210ed86d7")], ['roam', SA.Config.text("camp_ui_ddb2fe50fb4b")],
     ...SA.AI_STYLES.filter(item => item.id !== 'wander').map(item => [item.id, `${item.name} · ${['初级', '中级', '高级'][item.tier - 1]}${item.training ? ' · 教学' : ''}`])];
   // 某个来源的对手列表：{ key, name, make() → { v, aim, style, terrain, boss } }
-  function foeList(src) {
+  function sourceFoes(src) {
     if (src === 'camp') return SA.CAMPAIGN.flatMap((ch, ci) => ch.stages.flatMap((o, si) => o.unfinished ? [] : [{ key: `${ci},${si}`, name: `${ch.name.split(' · ')[0]} · ${o.name}${o.boss ? '【Boss】' : ''}`,
       make: () => ({ v: stage(ci, si).vehicle, aim: o.aim, style: o.style, terrain: o.terrain, boss: o.boss, statMultipliers: stage(ci, si).statMultipliers }) }]));
     if (src === 'tour') return SA.OPPONENTS.map((o, i) => ({ key: String(i), name: SA.Config.text("state_f98b29d88349", `${i + 1}`, `${o.name}`),
@@ -113,6 +113,11 @@ SA.CampUI = (() => {
         make: () => ({ v: p.cells ? SA.V.fromCells(p.name, p.cells) : SA.V.decode(p.code), aim: 0.8, style: p.style && p.style !== 'wander' ? p.style : null, terrain: p.terrain }) }));
     }
     return [{ key: 'rand', name: SA.Config.text("camp_ui_52f8d5a7fc8e"), make: () => { let v = null; for (let k = 0; k < SA.RULES.street.trialAttempts && !v; k++) v = SA.Street.build(SA.Config.text("camp_ui_77d99f34e0ae"), Math.random() < SA.RULES.street.trialBigChance); return { v, aim: SA.RULES.street.trialAim }; } }];
+  }
+  // 只检查可能来自旧存档的试驾选项，保留蓝图及进化缓存。正式关卡已有现役编排，街头车按需随机生成。
+  function foeList(src) {
+    const list = sourceFoes(src);
+    return ['mine', 'cloud', 'evolve'].includes(src) ? list.filter(f => !SA.V.hasParkedParts(f.make().v)) : list;
   }
   // src：直接打开某个对手来源（进化报告页跳过来时用 'evolve'，并选中最新的那台）
   function sandbox(src) {

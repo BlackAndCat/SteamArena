@@ -2,6 +2,11 @@
 window.SA = window.SA || {};
 const contentConfig = SA.Config.get('content');
 for (const [key, value] of Object.entries(contentConfig)) if (key !== 'ORDERS' && key !== 'PROLOGUE_PLATE_STAGE') SA[key] = value;
+// 换装关卡的纪念件沿用该车的现役模块和材料。只登记这件实物的身份，普通同类件仍可照常买卖。
+SA.CHALLENGE_TROPHIES = new Map([
+  ...SA.CAMPAIGN.flatMap(ch => ch.stages.map(st => st.challenge?.gift)),
+  ...SA.SIDE_LINES.flatMap(line => line.episodes.flatMap(ep => ep.rewardItems)),
+].filter(item => item?.key?.startsWith('trophy:')).map(item => [item.key, { ...item, once: true, source: 'challenge' }]));
 // 旧存档迁移使用的甲片关在 stage-cars.js 根据同一条最终记录建立。
 SA.PROLOGUE_PLATE_STAGE = null;
 // JSON 条件只描述数据来源和比较方式；订单的公开 req 接口仍返回函数。

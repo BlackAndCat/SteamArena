@@ -86,10 +86,10 @@ SA.Street = (() => {
       if (!best || diff < best.diff) best = { diff, v, mt, rating: s.rating };
       if (diff < goal * R.earlyStopErrorRatio) break;
     }
-    if (!best) {   // 兜底：最朴素的小双足
+    if (!best) {   // 兜底使用履带，封存底盘不再参与街头赛。
       const fallbackCockpit = unlocked('cockpit', SA.Camp.maxMat()) ? 'K' : 'k';
       const fallbackWeapon = unlocked('cannon', SA.Camp.maxMat()) ? 'C' : 'M';
-      const fallbackChassis = unlocked('biped', SA.Camp.maxMat()) ? 'B' : 'T';
+      const fallbackChassis = 'T';
       const fallbackRows = R.fallbackRows.map(row => row.replaceAll('{weapon}', fallbackWeapon).replaceAll('{chassis}', fallbackChassis));
       // 兜底蓝图中的每个字母都来自当前解锁池；材料不足时 fromAscii 会按 lowAlt 换成合法小炮。
       fallbackRows[3] = fallbackRows[3].replace('K', fallbackCockpit);
@@ -112,7 +112,8 @@ SA.Street = (() => {
     SA.STREET_TIERS.forEach((tier, ti) => {
       const o = st.offers[ti];
       const base = baseFor(ti);
-      if (force || !o || Math.abs(o.base - base) > base * R.reofferRatingChange) {
+      // 旧存档只重建含封存部件的邀约，其他对手和既有换车条件保持原样。
+      if (force || !o || SA.V.hasParkedParts(vehicleOf(o)) || Math.abs(o.base - base) > base * R.reofferRatingChange) {
         st.offers[ti] = makeOffer(ti, st.offers.filter((x, j) => x && j !== ti).map(x => x.pilot));
       }
     });

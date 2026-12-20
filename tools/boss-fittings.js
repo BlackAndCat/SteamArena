@@ -33,15 +33,11 @@ SA.BOSS_FITTINGS = {
     [0,6,3,'rocket_rack',3,0], [0,6,5,'rocket_rack',3,0], [0,6,7,'cockpit_pair',3,0], [0,6,8,'armor',3,0],
     [0,8,3,'water',3,0], [0,8,5,'boiler',3,0], [0,8,7,'boiler_s',3,0], [0,8,8,'armor',3,0], [0,8,9,'armor_heavy',3,0], [0,10,3,'quad',3,0], [0,10,7,'quad',3,0],
   ],
-  // 圣堂的双肩与头盔分层，前臂持炮，后臂持盾。压力核心收进盾后的胸腔，两片腰甲直接接上圣堂腿。
+  // 铁甲圣堂在履带上竖起阶梯高盾，主炮紧贴盾尖，车长从主炮后的窄缝观察。
   '3:5': [
-    [0,4,7,'mech_helm',4,0], [0,5,6,'boiler_s',4,0,{refit: 2}], [0,5,7,'plate',4,0], [0,6,7,'boss_core',5,0], [0,5,8,'tank_tall',4,0],
-    [0,7,7,'plate',4,0], [0,7,8,'plate',4,0], [1,5,8,'knight_cannon',4,0], [1,5,6,'knight_shield',4,0], [0,8,7,'biped',6,0,{look: 'templar',unique: 'biped:templar'}],
-  ],
-  // 野兔整机采用熟铁，只给甲盔加两级附甲。背炉和水罐做原位改造，保持轻腿、单枪与两格宽的躯干。
-  '4:2': [
-    [0,5,7,'mech_helm',2,2], [0,6,7,'boiler_s',2,0,{refit: 3}], [0,6,8,'tank_tall',2,0,{refit: 2}], [1,6,8,'knight_gun',2,0],
-    [0,8,7,'biped',2,0,{look: 'stilt',unique: 'biped:stilt'}], [1,8,7,'leg_booster',2,0], [1,11,7,'leg_spring',2,0],
+    [0,6,5,'armor',4,0], [0,6,6,'pressure_chamber',4,0], [0,6,7,'armor',4,0], [0,4,8,'cannon_heavy',4,0], [0,6,11,'armor',4,0], [0,6,8,'armor_heavy',4,0], [0,6,10,'armor',4,0], [0,4,7,'cockpit_pair',4,0], [0,4,6,'armor',4,0],
+    [0,8,3,'water',4,0], [0,8,5,'boiler',4,0], [0,8,7,'boiler_s',4,0], [0,8,8,'armor_heavy',4,0], [0,8,10,'armor_heavy',4,0], [0,8,12,'armor',4,0],
+    [0,10,3,'track',4,0], [0,10,5,'track',4,0], [0,10,7,'track',4,0], [0,10,9,'track',4,0], [0,10,11,'track',4,0],
   ],
   // 八列轮组加薄钢顶盖，两端加压舱换成竖钢板。三座侧炮仍分别固定在各自的重装甲上。
   '4:5': [
@@ -53,11 +49,6 @@ SA.BOSS_FITTINGS = {
     [0,6,2,'armor',3,0], [0,6,3,'tank_tall',4,0], [0,6,12,'tank_tall',4,0], [0,6,13,'armor',3,0],
     [0,8,2,'armor_heavy',4,0], [0,8,4,'boiler_s',4,0], [0,8,5,'cockpit_pair',4,0], [0,8,6,'armor_heavy',4,0], [0,8,8,'boiler_s',4,0], [0,8,9,'boiler_s',4,0], [0,8,10,'armor_heavy',4,0], [0,8,12,'boiler_s',4,0], [0,8,13,'armor',4,0],
     [1,8,2,'side_cannon',4,0], [1,8,6,'side_cannon',4,0], [1,8,10,'side_cannon',4,0], [0,10,2,'quad',6,0,{look: 'bigben',unique: 'quad:bigben'}], [0,10,6,'quad',6,0,{look: 'bigben',unique: 'quad:bigben'}], [0,10,10,'quad',6,0,{look: 'bigben',unique: 'quad:bigben'}],
-  ],
-  // 撤下一整层加压舱和水罐，头盔、背炉和剑臂同步降低两格。原位改造单个水罐，保持窄腰与跑刃。
-  '5:2': [
-    [0,5,7,'mech_helm',5,0], [0,6,7,'boiler_s',5,0,{refit: 2}], [0,6,8,'tank_tall',5,0,{refit: 3}], [1,6,8,'knight_sword',5,0],
-    [0,8,7,'biped',3,0,{look: 'blade',unique: 'biped:blade'}], [1,8,7,'leg_booster',5,0], [1,11,7,'leg_spring',5,0],
   ],
   // 保留复仇型错层高抛与螳螂足，在前盾中段加挂一门侧炮，补足平射。
   '5:3': [
@@ -83,26 +74,11 @@ SA.BOSS_FITTINGS = {
     [0,6,5,'cockpit_pair',4,0], [0,6,6,'tank_tall',4,0], [0,7,7,'flamer',4,0],
     [0,8,5,'boiler',4,0], [0,8,7,'armor_heavy',4,0], [0,8,9,'spike',4,0], [0,10,5,'quad',5,0,{look: 'centaur',unique: 'quad:centaur'}],
   ],
-  // 高跷巡机保留轻腿和单炮，加装腿部增压，取消腕枪，头盔抬高。
-  'garden.1': [
-    [0,4,7,'mech_helm',2,0], [0,5,7,'boiler_s',2,0,{refit: 1}], [0,5,8,'tank_tall',2,0], [0,7,7,'plate',2,0], [0,7,8,'cannon_s',2,0],
-    [0,8,7,'biped',2,0,{look: 'stilt',unique: 'biped:stilt'}], [1,8,7,'leg_booster',2,0], [1,11,7,'leg_spring',2,0],
-  ],
-  // 修枝机以剑为主，背炉供汽，竖罐供水，短蒸汽管朝工作面。不再挂腕枪。
-  'garden.2': [
-    [0,4,7,'mech_helm',3,0], [0,5,7,'boiler_s',3,0,{refit: 3}], [0,5,8,'tank_tall',3,0,{refit: 1}], [0,7,7,'steamjet',3,0],
-    [1,5,8,'knight_sword',3,0], [0,8,7,'biped',3,0,{look: 'blade',unique: 'biped:blade',refit: 1}], [1,11,7,'leg_spring',3,0],
-  ],
   // 螳臂捕虫机只把两节底盘统一为螳螂腿。高膝动作和关节形状另做，便于区分两次变化。
   'garden.3': [
     [0,6,5,'armor',4,0], [0,6,6,'cockpit_pair',4,0], [0,6,7,'harpoon',4,0], [0,7,7,'flamer',4,0],
     [0,8,4,'boiler',4,0], [0,8,6,'water',4,0], [0,8,8,'armor_heavy',4,0], [1,8,8,'side_cannon',4,0],
     [0,10,2,'quad',4,0,{look: 'mantis',unique: 'quad:mantis'}], [0,10,6,'quad',4,0,{look: 'mantis',unique: 'quad:mantis'}],
-  ],
-  // 平行绘图机改作单炮守卫，炮下是前甲，头盔与背炉错开。
-  'garden.4': [
-    [0,4,7,'mech_helm',4,0], [0,5,6,'boiler_s',4,0,{refit: 2}], [0,5,7,'tank_tall',4,0], [0,5,8,'cannon',4,0],
-    [0,7,6,'plate',4,0], [0,7,7,'plate',4,0], [0,7,8,'plate',4,0], [0,7,9,'plate',4,0], [0,8,7,'biped',4,0,{look: 'panto',unique: 'biped:panto'}], [1,11,7,'leg_spring',4,0],
   ],
   // 保留前底层重甲并在原位挂一门侧炮。上层炮座改用两块竖甲减重，仍然填实两门重炮下方。
   'garden.5': [

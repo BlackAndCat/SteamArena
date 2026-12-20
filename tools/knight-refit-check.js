@@ -6,6 +6,9 @@ const { loadGame, createDuelCache } = require('./evolve');
 function run() {
   const { SA } = loadGame();
   SA.S.load();
+  // 现役车间不再提供骑士改造。保留原数值、装拆和实战用例，在隔离的设计车间检验封存部件。
+  assert(!SA.S.refitCell(SA.newCell('boiler_s', 3), 1));
+  SA.Camp.dev.designMode();
   const scaled = (n, level, rate, integer = false) => Math.round(n * (1 + level * rate) * (integer ? 1 : 10)) / (integer ? 1 : 10);
   const biped = () => {
     const v = SA.V.create('专项改造检查');

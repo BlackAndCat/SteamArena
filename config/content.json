@@ -93,13 +93,22 @@
       "blurb": "摇摇晃晃的双足底盘极难命中，还会顶着撞角全速冲过来。",
       "rows": [
         "........",
-        "....C...",
-        "...KM...",
-        "..OWAAX.",
-        "..WOAM..",
-        "..B....."
+        "........",
+        "........",
+        "...K....",
+        "..HOWH..",
+        "..Q.Q..."
       ],
-      "sides": []
+      "sides": [
+        [
+          4,
+          2
+        ],
+        [
+          4,
+          5
+        ]
+      ]
     },
     {
       "name": "铁甲圣堂",
@@ -1558,8 +1567,8 @@
           "rewardMoney": false,
           "rewardItems": [
             {
-              "id": "biped",
-              "key": "biped:stilt",
+              "id": "cannon_s",
+              "key": "trophy:garden.1",
               "count": 1,
               "mt": 2
             }
@@ -1567,14 +1576,13 @@
           "uniqueLoot": [],
           "blurb": "轻型高跷配小炮，以跳跃和下蹲寻找射击窗口。",
           "cells": [
-            [0, 5, 7, "mech_helm", 2, 0],
-            [0, 6, 6, "tank_tall", 2, 0],
-            [0, 6, 7, "boiler_s", 2, 0],
-            [0, 6, 8, "cannon_s", 2, 0],
-            [1, 6, 6, "knight_gun", 2, 0],
-            [0, 7, 8, "plate", 2, 0],
-            [0, 8, 7, "biped", 2, 0, {"unique": "biped:stilt", "look": "stilt"}],
-            [1, 11, 7, "leg_spring", 2, 0]
+            [0, 5, 7, "helmet", 2, 0],
+            [0, 5, 8, "cannon_s", 2, 0],
+            [0, 6, 7, "armor", 2, 0],
+            [0, 6, 8, "armor", 2, 0],
+            [0, 8, 7, "boiler_s", 2, 0],
+            [0, 8, 8, "tank_tall", 2, 0],
+            [0, 10, 6, "quad", 2, 0]
           ],
           "statMultipliers": {
             "hp": 1.3,
@@ -1594,14 +1602,14 @@
           "vehicleName": "板簧修枝机",
           "aim": 0.8,
           "style": "rush",
-          "tactic": "duelist",
+          "tactic": "charge",
           "boss": true,
           "prize": 0,
           "rewardMoney": false,
           "rewardItems": [
             {
-              "id": "biped",
-              "key": "biped:blade",
+              "id": "spike",
+              "key": "trophy:garden.2",
               "count": 1,
               "mt": 3
             }
@@ -1609,17 +1617,18 @@
           "uniqueLoot": [],
           "blurb": "剑臂贴身修剪，腕枪在机动中压制。",
           "cells": [
-            [0, 5, 7, "mech_helm", 3, 0],
-            [0, 6, 5, "plate", 3, 0],
-            [0, 6, 6, "tank_tall", 3, 0],
-            [0, 6, 7, "boiler_s", 3, 0],
-            [0, 6, 8, "tank_tall", 3, 0],
-            [0, 6, 9, "plate", 3, 0],
-            [0, 7, 9, "tank_s", 3, 0],
-            [0, 8, 7, "biped", 3, 0, {"look": "blade", "unique": "biped:blade", "refit": 1}],
-            [1, 6, 5, "knight_gun", 3, 0],
-            [1, 6, 8, "knight_sword", 3, 0],
-            [1, 11, 7, "leg_spring", 2, 0]
+            [0, 6, 6, "cockpit_pair", 3, 0],
+            [0, 6, 7, "armor", 3, 0],
+            [0, 6, 8, "spike", 3, 0],
+            [0, 7, 5, "plate", 3, 0],
+            [0, 8, 4, "water", 3, 0],
+            [0, 8, 6, "boiler", 3, 0],
+            [0, 8, 8, "steamjet", 3, 0],
+            [0, 9, 8, "steamjet", 3, 0],
+            [0, 10, 4, "track", 3, 0],
+            [0, 10, 6, "track", 3, 0],
+            [0, 10, 8, "track", 3, 0],
+            [0, 10, 10, "spike", 3, 0]
           ],
           "statMultipliers": {
             "hp": 1.25,
@@ -1683,14 +1692,14 @@
           "vehicleName": "平行绘图机",
           "aim": 0.8,
           "style": "sniper",
-          "tactic": "duelist",
+          "tactic": "salvo",
           "boss": true,
           "prize": 0,
           "rewardMoney": false,
           "rewardItems": [
             {
-              "id": "biped",
-              "key": "biped:panto",
+              "id": "rangefinder",
+              "key": "trophy:garden.4",
               "count": 1,
               "mt": 4
             }
@@ -1698,15 +1707,20 @@
           "uniqueLoot": [],
           "blurb": "平行腿稳住炮臂，蹲伏瞄准后跳离弹道。",
           "cells": [
-            [0, 5, 7, "mech_helm", 4, 0],
-            [0, 6, 5, "tank_tall", 4, 0],
-            [0, 6, 6, "boiler", 4, 0],
-            [0, 6, 8, "pressure_tank", 4, 0],
-            [0, 6, 9, "armor", 4, 0],
-            [1, 6, 5, "knight_cannon", 4, 0],
-            [1, 6, 8, "knight_cannon", 4, 0],
-            [0, 8, 7, "biped", 4, 0, {"unique": "biped:panto", "look": "panto"}],
-            [1, 11, 7, "leg_spring", 4, 0]
+            [0, 6, 5, "cockpit_pair", 4, 0],
+            [0, 6, 6, "armor", 4, 0],
+            [0, 6, 7, "pressure_chamber", 4, 0],
+            [0, 6, 8, "cannon_m", 4, 0],
+            [0, 7, 8, "cannon_m", 4, 0],
+            [1, 6, 6, "rangefinder", 4, 0],
+            [0, 8, 4, "water", 4, 0],
+            [0, 8, 6, "boiler", 4, 0],
+            [0, 8, 8, "armor_heavy", 4, 0],
+            [0, 8, 10, "armor", 4, 0],
+            [0, 10, 4, "track", 4, 0],
+            [0, 10, 6, "track", 4, 0],
+            [0, 10, 8, "track", 4, 0],
+            [0, 10, 10, "track", 4, 0]
           ],
           "statMultipliers": {
             "hp": 1.35,
@@ -1772,14 +1786,14 @@
           "vehicleName": "晶枝机",
           "aim": 0.8,
           "style": "veteran",
-          "tactic": "duelist",
+          "tactic": "siege",
           "boss": true,
           "prize": 0,
           "rewardMoney": false,
           "rewardItems": [
             {
-              "id": "biped",
-              "key": "biped:crystal",
+              "id": "condenser",
+              "key": "trophy:garden.6",
               "count": 1,
               "mt": 6
             }
@@ -1787,15 +1801,27 @@
           "uniqueLoot": [],
           "blurb": "晶枝腿支撑双臂，重炮与盾交替争取射击时间。",
           "cells": [
-            [0, 5, 7, "mech_helm", 5, 0],
-            [0, 6, 5, "water", 5, 0],
-            [0, 6, 7, "boiler", 5, 0],
-            [0, 6, 9, "mg2", 5, 0],
-            [1, 6, 5, "knight_shield", 5, 0],
-            [1, 6, 8, "knight_cannon", 5, 0],
-            [0, 8, 7, "biped", 6, 0, {"unique": "biped:crystal", "look": "crystal"}],
-            [1, 8, 7, "leg_booster", 5, 0],
-            [1, 11, 7, "leg_spring", 5, 0]
+            [0, 4, 7, "mortar", 6, 0],
+            [0, 5, 5, "condenser", 6, 0],
+            [0, 5, 10, "condenser", 6, 0],
+            [0, 6, 6, "armor", 6, 0],
+            [0, 6, 7, "cockpit_pair", 6, 0],
+            [0, 6, 8, "pressure_chamber", 6, 0],
+            [0, 6, 9, "armor", 6, 0],
+            [0, 6, 4, "mortar_s", 6, 0],
+            [0, 6, 11, "mortar_s", 6, 0],
+            [0, 7, 4, "plate", 6, 0],
+            [0, 7, 5, "plate", 6, 0],
+            [0, 7, 10, "plate", 6, 0],
+            [0, 7, 11, "plate", 6, 0],
+            [0, 8, 4, "armor", 6, 0],
+            [0, 8, 5, "water", 6, 0],
+            [0, 8, 7, "boiler", 6, 0],
+            [0, 8, 9, "boiler_s", 6, 0],
+            [0, 8, 10, "tank_tall", 6, 0],
+            [0, 8, 11, "armor", 6, 0],
+            [0, 10, 4, "quad", 6, 0, {"look": "dragon", "unique": "quad:dragon"}],
+            [0, 10, 8, "quad", 6, 0, {"look": "dragon", "unique": "quad:dragon"}]
           ],
           "statMultipliers": {
             "hp": 1.4,
@@ -1922,12 +1948,21 @@
       "rows": [
         "........",
         "........",
-        "....M...",
-        "...KAM..",
-        "..WOOAM.",
-        "..B....."
+        "........",
+        "...K....",
+        "..HOWOH.",
+        "..TTTTT."
       ],
-      "sides": []
+      "sides": [
+        [
+          4,
+          2
+        ],
+        [
+          4,
+          6
+        ]
+      ]
     },
     {
       "author": "伦敦雾",
@@ -2004,9 +2039,9 @@
         "........",
         "........",
         "........",
-        "...KM...",
-        "...OAX..",
-        "...B...."
+        "........",
+        "..WOKL..",
+        "..Q.Q.X."
       ]
     }
   ],
@@ -2386,23 +2421,36 @@
             "name": "走锭机",
             "blurb": "双足机动，臼炮抛射",
             "gift": {
-              "id": "biped",
+              "id": "radiator",
               "count": 1,
               "mt": 1
             },
             "extras": [
               {
-                "id": "leg_spring",
+                "id": "mortar_s",
                 "count": 1,
                 "mt": 2
               },
               {
-                "id": "radiator",
+                "id": "armor",
                 "count": 1,
-                "mt": 1
+                "mt": 2
               }
             ],
-            "tactic": "duelist",
+            "tactic": "siege",
+            "replacementCells": [
+              [0, 7, 5, "mortar_s", 2, 0],
+              [0, 7, 10, "mortar_s", 2, 0],
+              [0, 8, 5, "armor", 2, 0],
+              [1, 8, 5, "radiator", 2, 0],
+              [0, 8, 6, "boiler", 2, 0],
+              [0, 8, 8, "cockpit_pair", 2, 0],
+              [0, 8, 9, "tank_tall", 1, 0],
+              [0, 8, 10, "armor", 2, 0],
+              [0, 10, 5, "track", 2, 0],
+              [0, 10, 7, "track", 2, 0],
+              [0, 10, 9, "track", 2, 0]
+            ],
             "balance": {
               "damage": 1.35,
               "hp": 1.26
@@ -2535,8 +2583,7 @@
             "tactic": "salvo",
             "extras": [
               {
-                "id": "biped",
-                "key": "biped:skirt",
+                "id": "armor_heavy",
                 "count": 1,
                 "mt": 3
               }
@@ -2589,11 +2636,10 @@
               "count": 1,
               "mt": 4
             },
-            "tactic": "duelist",
+            "tactic": "pursuit",
             "extras": [
               {
-                "id": "biped",
-                "key": "biped:mail",
+                "id": "armor",
                 "count": 1,
                 "mt": 4
               }
@@ -2614,7 +2660,7 @@
             "tactic": "cathedral",
             "extras": [
               {
-                "id": "mech_helm",
+                "id": "pressure_tank",
                 "count": 1,
                 "mt": 4
               }
@@ -2653,7 +2699,8 @@
             "name": "铁龟",
             "blurb": "盾臂掩护侧炮，远处蹲守，近处回击",
             "gift": {
-              "id": "knight_shield",
+              "id": "armor_heavy",
+              "key": "trophy:4:1",
               "count": 1,
               "mt": 4
             },
@@ -2667,16 +2714,17 @@
             "name": "野兔",
             "blurb": "起跳拉开距离，鱼叉命中后追射",
             "gift": {
-              "id": "leg_booster",
+              "id": "mg_s",
+              "key": "trophy:4:2",
               "count": 1,
-              "mt": 4
+              "mt": 2
             },
             "tactic": "duelist",
             "extras": [
               {
-                "id": "knight_gun",
+                "id": "quad",
                 "count": 1,
-                "mt": 4
+                "mt": 2
               }
             ]
           }
@@ -2702,9 +2750,10 @@
             "name": "攻城臼炮",
             "blurb": "远处双炮轮射，装填时主动拉开距离",
             "gift": {
-              "id": "knight_cannon",
+              "id": "mortar",
+              "key": "trophy:4:4",
               "count": 1,
-              "mt": 4
+              "mt": 5
             },
             "tactic": "siege"
           }
@@ -2716,7 +2765,8 @@
             "name": "差分机",
             "blurb": "三段轮射，热量升高后停火换位",
             "gift": {
-              "id": "knight_hammer",
+              "id": "autoloader",
+              "key": "trophy:4:5",
               "count": 1,
               "mt": 5
             },
@@ -2741,15 +2791,15 @@
             "name": "草原蒸汽人",
             "blurb": "鱼叉命中后踏步追击，松绳后退让",
             "gift": {
-              "id": "knight_fist",
+              "id": "harpoon",
+              "key": "trophy:5:0",
               "count": 1,
               "mt": 5
             },
             "tactic": "hook",
             "extras": [
               {
-                "id": "biped",
-                "key": "biped:steamman",
+                "id": "piston",
                 "count": 1,
                 "mt": 5
               }
@@ -2778,17 +2828,17 @@
             "name": "双足舞者",
             "blurb": "跳过低弹，落地接剑臂冲刺",
             "gift": {
-              "id": "knight_sword",
+              "id": "side_cannon",
+              "key": "trophy:5:2",
               "count": 1,
               "mt": 5
             },
             "tactic": "duelist",
             "extras": [
               {
-                "id": "biped",
-                "key": "biped:templar",
+                "id": "pressure_tank",
                 "count": 1,
-                "mt": 6
+                "mt": 5
               }
             ]
           }
@@ -2815,12 +2865,12 @@
             "name": "寿辰前夜",
             "blurb": "轻型双足连续跳射，储水有限",
             "gift": {
-              "id": "biped",
-              "key": "biped:bellows",
+              "id": "rocket_rack",
+              "key": "trophy:5:4",
               "count": 1,
               "mt": 5
             },
-            "tactic": "duelist"
+            "tactic": "siege"
           }
         },
         {
@@ -3146,19 +3196,18 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 3, 7, "mortar", 4, 0],
-        [0, 5, 7, "mech_helm", 4, 0],
-        [0, 6, 5, "tank_tall", 4, 0],
-        [0, 6, 6, "boiler", 4, 0],
-        [0, 6, 8, "pressure_tank", 4, 0],
-        [0, 6, 9, "flamer", 4, 0],
-        [1, 6, 5, "knight_shield", 4, 0],
-        [1, 6, 8, "knight_fist", 4, 0],
-        [0, 7, 9, "plate", 4, 0],
-        [0, 8, 7, "biped", 4, 0, {"unique": "biped:mail", "look": "mail"}],
-        [1, 8, 7, "leg_booster", 4, 0],
-        [1, 11, 7, "leg_spring", 4, 0],
-        [0, 6, 4, "cockpit_pair", 4, 0]
+        [0, 6, 6, "cockpit_pair", 4, 0],
+        [0, 6, 7, "armor", 4, 0],
+        [0, 6, 8, "flamer", 4, 0],
+        [0, 7, 8, "flamer", 4, 0],
+        [0, 8, 4, "water", 4, 0],
+        [0, 8, 6, "boiler", 4, 0],
+        [0, 8, 8, "armor_heavy", 4, 0],
+        [0, 8, 10, "armor", 4, 0],
+        [0, 10, 4, "track", 4, 0],
+        [0, 10, 6, "track", 4, 0],
+        [0, 10, 8, "track", 4, 0],
+        [0, 10, 10, "track", 4, 0]
       ],
       "statMultipliers": {
         "hp": 1.28,
@@ -3247,15 +3296,24 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 5, 7, "mech_helm", 4, 0],
-        [0, 6, 5, "water", 4, 0],
-        [0, 6, 7, "boiler", 4, 0],
-        [0, 6, 9, "armor_heavy", 4, 0],
-        [1, 6, 9, "side_cannon", 4, 0],
-        [1, 6, 5, "knight_shield", 4, 0],
-        [1, 6, 7, "knight_cannon", 4, 0],
-        [0, 8, 7, "biped", 4, 0, {"unique": "biped:mail", "look": "mail"}],
-        [0, 6, 4, "cockpit_pair", 4, 0]
+        [0, 6, 6, "armor", 4, 0],
+        [0, 6, 7, "cockpit_pair", 4, 0],
+        [0, 6, 8, "armor", 4, 0],
+        [0, 6, 9, "armor", 4, 0],
+        [0, 7, 5, "plate", 4, 0],
+        [0, 7, 10, "plate", 4, 0],
+        [0, 8, 3, "armor_heavy", 4, 0],
+        [0, 8, 5, "water", 4, 0],
+        [0, 8, 7, "boiler", 4, 0],
+        [0, 8, 9, "armor_heavy", 4, 0],
+        [0, 8, 11, "armor", 4, 0],
+        [1, 8, 3, "side_cannon", 4, 0],
+        [1, 8, 9, "side_cannon", 4, 0],
+        [0, 10, 3, "track", 4, 0],
+        [0, 10, 5, "track", 4, 0],
+        [0, 10, 7, "track", 4, 0],
+        [0, 10, 9, "track", 4, 0],
+        [0, 10, 11, "track", 4, 0]
       ],
       "drop": {
         "wootz": 1
@@ -3274,17 +3332,14 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 5, 7, "mech_helm", 4, 0],
-        [0, 6, 5, "tank_tall", 4, 0],
-        [0, 6, 6, "boiler", 4, 0],
-        [0, 6, 8, "harpoon", 4, 0],
-        [1, 6, 5, "knight_gun", 4, 0],
-        [1, 6, 8, "knight_gun", 4, 0],
-        [0, 7, 8, "plate", 4, 0],
-        [0, 8, 7, "biped", 4, 0],
-        [1, 8, 7, "leg_booster", 4, 0],
-        [1, 11, 7, "leg_spring", 4, 0],
-        [0, 4, 9, "cockpit_pair", 4, 0]
+        [0, 8, 6, "boiler_s", 2, 0],
+        [0, 7, 7, "tank_tall", 2, 0],
+        [0, 8, 8, "helmet", 2, 0],
+        [0, 8, 9, "mg_s", 2, 0],
+        [0, 9, 7, "plate", 2, 0],
+        [0, 9, 8, "plate", 2, 2],
+        [0, 9, 9, "plate", 2, 2],
+        [0, 10, 6, "quad", 2, 0]
       ],
       "drop": {
         "wootz": 2
@@ -3400,17 +3455,20 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 5, 7, "mech_helm", 5, 0],
-        [0, 5, 9, "mortar_s", 5, 0],
-        [0, 6, 5, "water", 5, 0],
-        [0, 6, 7, "boiler", 5, 0],
-        [0, 6, 9, "harpoon", 5, 0],
-        [1, 6, 5, "knight_gun", 5, 0],
-        [1, 6, 8, "knight_fist", 5, 0],
-        [0, 7, 9, "plate", 5, 0],
-        [0, 8, 7, "biped", 5, 0, {"unique": "biped:steamman", "look": "steamman"}],
-        [1, 8, 7, "leg_booster", 5, 0],
-        [0, 6, 4, "cockpit_pair", 5, 0]
+        [0, 4, 6, "cockpit_pair", 5, 0],
+        [0, 4, 7, "armor", 5, 0],
+        [1, 4, 7, "periscope", 5, 0],
+        [0, 6, 5, "boiler", 5, 0],
+        [0, 6, 7, "pressure_chamber", 5, 0],
+        [0, 6, 8, "harpoon", 5, 0],
+        [0, 7, 8, "flamer", 5, 0],
+        [0, 8, 3, "water", 5, 0],
+        [0, 8, 5, "boiler", 5, 0],
+        [0, 8, 7, "tank_tall", 5, 0],
+        [0, 8, 8, "armor_heavy", 5, 0],
+        [0, 8, 10, "piston", 5, 0],
+        [0, 10, 2, "quad", 5, 0, {"look": "centaur", "unique": "quad:centaur"}],
+        [0, 10, 6, "quad", 5, 0, {"look": "centaur", "unique": "quad:centaur"}]
       ],
       "drop": {
         "wootz": 1,
@@ -3462,15 +3520,18 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 5, 7, "mech_helm", 5, 0],
-        [0, 6, 5, "water", 5, 0],
-        [0, 6, 7, "boiler", 5, 0],
-        [0, 6, 9, "mg2", 5, 0],
-        [1, 6, 5, "knight_shield", 5, 0],
-        [1, 6, 8, "knight_sword", 5, 0],
-        [0, 8, 7, "biped", 6, 0, {"unique": "biped:templar", "look": "templar"}],
-        [1, 8, 7, "leg_booster", 5, 0],
-        [1, 11, 7, "leg_spring", 5, 0]
+        [0, 6, 7, "cockpit_pair", 5, 0],
+        [0, 6, 8, "pressure_tank", 5, 0],
+        [0, 7, 6, "plate", 5, 0],
+        [0, 7, 9, "plate", 5, 0],
+        [0, 8, 4, "armor_heavy", 5, 0],
+        [0, 8, 6, "boiler", 5, 0],
+        [0, 8, 8, "water", 5, 0],
+        [0, 8, 10, "armor_heavy", 5, 0],
+        [1, 8, 4, "side_cannon", 5, 0],
+        [1, 8, 10, "side_cannon", 5, 0],
+        [0, 10, 4, "quad", 4, 0, {"look": "mantis", "unique": "quad:mantis"}],
+        [0, 10, 8, "quad", 4, 0, {"look": "mantis", "unique": "quad:mantis"}]
       ],
       "drop": {
         "wootz": 2,
@@ -3524,16 +3585,26 @@
       "rewardMoney": true,
       "victoryRepairFree": true,
       "cells": [
-        [0, 5, 7, "mech_helm", 4, 0],
-        [0, 6, 5, "tank_tall", 4, 0],
-        [0, 6, 6, "boiler", 4, 0],
-        [0, 6, 8, "mg2", 4, 0],
-        [1, 6, 5, "knight_gun", 4, 0],
-        [1, 6, 8, "knight_cannon", 4, 0],
-        [0, 8, 7, "biped", 5, 0, {"unique": "biped:bellows", "look": "bellows"}],
-        [1, 8, 7, "leg_booster", 4, 0],
-        [1, 11, 7, "leg_spring", 4, 0],
-        [0, 4, 6, "cockpit_pair", 5, 0]
+        [0, 5, 6, "rocket_rack", 5, 0],
+        [0, 5, 8, "rocket_rack", 5, 0],
+        [0, 6, 4, "mortar", 5, 0],
+        [0, 6, 10, "mortar", 5, 0],
+        [0, 7, 6, "plate", 5, 0],
+        [0, 7, 7, "plate", 5, 0],
+        [0, 7, 8, "plate", 5, 0],
+        [0, 7, 9, "plate", 5, 0],
+        [0, 8, 3, "armor", 5, 0],
+        [0, 8, 4, "water", 5, 0],
+        [0, 8, 6, "boiler", 5, 0],
+        [0, 8, 8, "boiler", 5, 0],
+        [0, 8, 10, "cockpit_pair", 5, 0],
+        [0, 8, 11, "armor", 5, 0],
+        [0, 8, 12, "armor", 5, 0],
+        [0, 10, 3, "track", 5, 0],
+        [0, 10, 5, "track", 5, 0],
+        [0, 10, 7, "track", 5, 0],
+        [0, 10, 9, "track", 5, 0],
+        [0, 10, 11, "track", 5, 0]
       ],
       "drop": {
         "wootz": 1,

@@ -124,6 +124,11 @@ SA.refitLevel = (cell) => SA.refitKind(cell?.id) && Number.isFinite(cell.refit)
   ? Math.max(0, Math.min(SA.K.UP_MAX, Math.floor(cell.refit))) : 0;
 SA.isBipedOnly = (cell) => !!(SA.MODULES[cell?.id]?.knight || cell?.id === 'mech_helm'
   || (SA.refitKind(cell?.id) === 'knight' && SA.refitLevel(cell) > 0));
+// 封存保留原编号和外观，旧车仍可解码。普通锅炉、水箱和冷却件只封存做过骑士改造的实例。
+SA.isParkedPart = (part) => {
+  const cell = typeof part === 'string' ? { id: part } : part;
+  return cell?.id === 'biped' || !!SA.MODULES[cell?.id]?.legPart || SA.isBipedOnly(cell);
+};
 SA.refitSpeed = (cell) => cell?.id === 'biped' ? 1 - SA.refitLevel(cell) * 0.05 : 1;
 // 同一说明用于改装按钮和确认框，百分比为相对未改造实例的累计加成。
 SA.refitInfo = (cell, level = SA.refitLevel(cell)) => {
@@ -141,13 +146,13 @@ SA.coolRate = (cool, heat, cap = 50) => SA.Phys.waterCoolingPower(cool, heat, ca
 SA.isRam = (id) => SA.MODULES[id].layer === 'ram';
 
 // 唯一腿部外观：材料取造型原档，每种独立缴获一次。半人马同材料的速度、动力、重量均与普通四足一致。
-// chapter 为战役数组序号（0=序章）；双足变体从第三章起的场外精英获得，四足从第一章起逐档开放。
+// chapter 为战役数组序号（0=序章）。双足变体只供旧档、蓝图和实验室识别。
 
 // 只有模块自身声明 unique 才封禁整类购买。普通观察镜 / 重装甲的支线奖励仅给那一件实例标身份。
 SA.uniqueByKey = (key) => {
   const m = SA.MODULES[key];
   if (m && m.unique) return { id: key, key, mt: 5, once: true, source: 'salvage', ...(m.unique === true ? {} : m.unique) };
-  return SA.LEG_VARIANTS.find(x => x.key === key)
+  return SA.CHALLENGE_TROPHIES?.get(key) || SA.LEG_VARIANTS.find(x => x.key === key)
     || (SA.SIDE_ENCOUNTERS || []).map(x => x.reward).find(x => x && x.key === key && x.unique) || null;
 };
 SA.uniqueRule = (x) => {
