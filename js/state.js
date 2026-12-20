@@ -319,7 +319,7 @@ SA.S = (() => {
   // 应用蓝图要花多少钱：优先复用车上的模块（受损的先用上，保留原耐久），再用库存，最后补买
   // 保留件不可通过旧蓝图补购；封存件连已持有实例也不能重新应用。
   const parkedPart = cell => !SA.Camp?.isDesignMode?.() && SA.isParkedPart(cell);
-  const blockedPurchase = id => parkedPart(id) || SA.Camp.reserved(id) ||
+  const blockedPurchase = id => parkedPart(id) || SA.Camp.reserved(id) || SA.minMt(id) > SA.Camp.maxMat() ||
     ((SA.isCockpit(id) || ['steamjet', 'flamer'].includes(id)) && !SA.S.buyable(id));
   function plan(bp) {
     const target = SA.V.fromLayout(d().vehicle.name, bp);
@@ -656,17 +656,18 @@ SA.S = (() => {
     return back;
   }
 
-  // 材料升级：黄铜 → 熟铁 → 钢 → 镀镍（花钱，随战役解锁）→ 乌兹钢 / 以太合金（还要消耗锭 / 结晶）
+  // 晋级解锁材料。乌兹钢还要消耗钢锭，以太合金及其进阶每档另消耗一颗结晶。
   function matUpInfo(cell) {
     if (SA.isUnique(cell)) return { max: true, why: SA.Config.text("state_8c15ed80eb61") };
     const to = (cell.mt || 1) + 1;
     if (to > SA.maxMt(cell.id)) return { max: true, why: cell.id === 'steamjet' ? SA.Config.text("state_bf1e5125711d") : '' };
     const mat = SA.MATS[to], cost = SA.matUpCost(cell.id, to);
+    // 通关许可和稀有锭必须同时满足，提前得到材料也不能跳过晋级对手。
+    if (to > SA.Camp.maxMat()) return { to, mat, cost, ok: false, why: SA.Config.text("state_e66b1f675beb", `${mat.name}`) };
     if (mat.ingot) {
       const n = d.ingots[mat.ingot] || 0;
       return { to, mat, cost, ok: n > 0, why: n > 0 ? '' : SA.Config.text("state_6f8536e8e182", `${SA.INGOTS[mat.ingot].name}`) };
     }
-    if (to > SA.Camp.maxMat()) return { to, mat, cost, ok: false, why: SA.Config.text("state_e66b1f675beb", `${mat.name}`) };
     return { to, mat, cost, ok: true };
   }
 

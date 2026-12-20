@@ -193,8 +193,8 @@ SA.Camp = (() => {
     if (!merged.vehicle) merged.vehicle = SA.V.fromAscii(merged.name, merged.rows, merged.sides || [], merged.mt || 1, merged.elite || [], merged.subs || []);
     merged.vehicle.lim = grid();
     // 散件零金币新档靠乡野的首两胜获得第一笔现金；原第二场奖金为零，补为与首场相同的 60。
-    // 奖励物品仍交给原有合并和领取账本，旧档不改变其原经济规则。
-    if (d()?.opening && ci === 0 && si < 2) {
+    // 不读取玩家存档的数值工具按新档验算；已有旧档仍沿用原来的前两场发钱开关。
+    if ((!d() || d().opening) && ci === 0 && si < 2) {
       merged.rewardMoney = true;
       if (si === 1 && !merged.prize) merged.prize = 60;
     }
@@ -203,6 +203,26 @@ SA.Camp = (() => {
       merged.unlock = { ...merged.unlock, feat: merged.unlock.feat.filter(f => f !== 'shop') };
     if (ci === 1 && si === 0)
       merged.unlock = { ...merged.unlock, feat: [...new Set([...(merged.unlock?.feat || []).filter(f => f !== 'bank'), 'shop'])] };
+    // 晋级车在战役副本上升材，设计台始终读作者原稿。精英和普通关不再沿用旧的材料解锁点。
+    const tier = challenge?.promotion;
+    if (merged.unlock?.mat) delete merged.unlock.mat;
+    if (tier) {
+      merged.unlock.mat = tier;
+      if (tier === 2) merged.unlock.feat.push('upgrade');
+      if (!isDesignMode()) {
+        SA.V.each(merged.vehicle, cell => {
+          cell.id = SA.materialId(cell.id, tier);
+          cell.mt = tier;
+          cell.hp = SA.V.maxHp(cell);
+        });
+        merged.cells = SA.StageCars.cellsOf(merged.vehicle);
+      }
+    }
+    // 保留作者的原始奖金与禁发设置；中后期普通场只补足一部分改装费，主要收入留给晋级赛。
+    if (merged.rewardMoney) {
+      const rate = tier ? SA.RULES.economy.promotionRate[tier - 2] : SA.RULES.economy.stageRate[ci];
+      merged.prize = Math.round(merged.prize * rate / 5) * 5;
+    }
     return { ...merged, ci, si, chapter: ch };
   }
   const current = () => (done() ? null : stage());
@@ -338,6 +358,8 @@ SA.Camp = (() => {
     const seen = new Set(), pool = [];
     for (const x of eligibleSalvage(survivors)) {
       const unique = x.unique && typeof x.unique === 'object' ? SA.rewardRule({ ...x.unique, id: x.id }) : SA.uniqueRule(x);
+      // 晋级首胜结算已经开放新材料，其他场次的幸存件仍受当前材料许可限制。
+      if ((unique?.mt || x.mt || 1) > maxMat()) continue;
       if (unique && unique.once !== false) {
         if (reserved(unique.key) || SA.S.hasUnique(unique.key)) continue;
         const key = `unique:${unique.key}`;
@@ -361,6 +383,7 @@ SA.Camp = (() => {
   function claimSalvage(x, received) {
     if (SA.isParkedPart(x) || reserved(x.id)) return false;
     const unique = x.unique && typeof x.unique === 'object' ? SA.rewardRule(x.unique) : SA.uniqueRule(x);
+    if ((unique?.mt || x.mt || 1) > maxMat()) return false;
     if (unique && (reserved(unique.key) || !SA.S.claimUnique(unique.key, unique.mt, unique.source || 'salvage'))) return false;
     const cell = SA.newCell(x.id, unique ? unique.mt : x.mt);
     if (unique) { cell.unique = unique.key; if (unique.look) cell.look = unique.look; }

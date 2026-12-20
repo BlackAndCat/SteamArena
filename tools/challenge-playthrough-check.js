@@ -4,12 +4,16 @@ const assert = require('node:assert/strict');
 const { loadGame } = require('./game-runtime');
 const { reference } = require('./fixed-balance');
 
-function run() {
+function run(seed = 20261214, mainOnly = false) {
   const { SA } = loadGame();
   const { S, V, Battle, Camp } = SA;
   S.load();
+  // 序战车在退场时拆散，正式首战从四件库存和零金币开始，不能沿用演示车的启动资金。
+  assert(S.finishOpeningDuel());
   const d = S.d;
-  let opts, attempts = 0, sides = 0, repairs = 0, refits = 0;
+  assert.equal(d.money, 0);
+  const promotions = [];
+  let opts, attempts = 0, sides = 0, repairs = 0, refits = 0, borrowed = 0;
   const sold = new Set();
   // 拦下画面入口，保留正式列表选中的对手、场地、倍率、重打标志和奖励。
   Battle.start = o => { opts = o; };
@@ -24,7 +28,10 @@ function run() {
       }
       if (cost <= d.money) break;
     }
-    if (cost > d.money && Camp.has('bank')) S.borrow(cost - d.money);
+    if (cost > d.money && Camp.has('bank')) {
+      const gap = cost - d.money;
+      if (S.borrow(gap)) borrowed += gap;
+    }
     assert(d.money >= cost, `第 ${d.wins + 1} 场经费不足，余 ${d.money}，需 ${cost}，已欠 ${d.debt}`);
     S.payAmount(cost);
   }
@@ -76,7 +83,7 @@ function run() {
       const result = Battle.simulate({ p: d.vehicle, e: opts.enemyVehicle,
         pStyle: build.style, pAim: 0.8, eStyle: opts.style, eAim: opts.aim, eBoss: opts.boss, eTactic: opts.tactic,
         eStatMultipliers: opts.statMultipliers, terrain: opts.terrain, bounds: opts.bounds,
-        seed: 20261214 + number * 1000 + i, returnVehicle: true });
+        seed: seed + number * 1000 + i, returnVehicle: true });
       attempts++;
       for (const [key, count] of Object.entries(result.events.e)) if (count) observed.add(key);
       const win = result.winner === 'p', draw = result.winner === 'draw';
@@ -110,19 +117,28 @@ function run() {
   for (let number = 1; number <= 34; number++) {
     const entry = S.arenaEntries('camp').find(x => x.next);
     assert.equal(entry.number, number);
+    const before = attempts, tier = Camp.maxMat();
     let build = fight(entry, number, assemble(number, number < 4 ? 0 : 1));
+    // 记录每次晋级后可用于下一次改装的实际现金，已扣除本次换车、升材、修复和还款。
+    assert(Number.isFinite(d.money) && d.money >= 0, '现金异常：' + number);
+    if (Camp.maxMat() > tier) promotions.push({ number, prize: entry.prize, cash: d.money, attempts: attempts - before });
     assert.equal(Camp.done(), number === 34);
+    // 单跑主线，用来确认经济不依赖可选挑战的奖励或缴获。
+    if (mainOnly) continue;
     // 同一进度新开的额外场依次打完，保证全程不靠后续解锁回头碾压。
     for (let extra; (extra = S.arenaEntries('side').find(x => x.next));) {
       build = fight(extra, number, build);
       sides++;
     }
   }
-  assert.equal(sides, 13);
-  assert.equal(Object.keys(d.uniqueClaims).length, 25);
-  assert.equal(d.wins, 47);
+  assert.equal(sides, mainOnly ? 0 : 13);
+  if (!mainOnly) assert.equal(Object.keys(d.uniqueClaims).length, 25);
+  assert.equal(d.wins, 34 + sides);
   for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id] && !SA.isParkedPart(id)) assert(Camp.owns(id, 1) || sold.has(id), '实战通关未获得过 ' + id);
-  return { attempts, wins: d.wins, sides, refits, repairs, sold: [...sold], money: d.money, debt: d.debt };
+  return { seed, promotions, attempts, wins: d.wins, sides, refits, repairs, sold: [...sold], money: d.money, borrowed, debt: d.debt };
 }
 module.exports = { run };
-if (require.main === module) console.log(run());
+if (require.main === module) {
+  const args = process.argv.slice(2), seed = args.find(x => x !== '--main-only');
+  console.log(run(seed === undefined ? undefined : Number(seed), args.includes('--main-only')));
+}

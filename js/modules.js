@@ -12,7 +12,9 @@ SA.K = moduleConfig.K;
 SA.MODULES = moduleConfig.MODULES;
 SA.MODULE_ORDER = moduleConfig.MODULE_ORDER;
 SA.LEG_VARIANTS = moduleConfig.LEG_VARIANTS;
-SA.MATS = moduleConfig.MATS;
+// 第六次晋级沿用以太合金的本地化名称、外观和结晶。只追加数值档，不改变旧库存的材料编号。
+const aether = moduleConfig.MATS[6];
+SA.MATS = [...moduleConfig.MATS, { ...aether, ...moduleConfig.aetherUpgrade, name: aether.name + ' +1' }];
 SA.MAT_MAX = SA.MATS.length - 1;
 SA.INGOTS = moduleConfig.INGOTS;
 // AI 性格的唯一目录：等级按当前四构筑固定种子换边胜率分层，后续扩充样本须复核；training 不参与正式生成。
@@ -180,7 +182,7 @@ SA.fixIdentity = (cell) => {
 };
 
 // ---------- 材料：模块品质 = 材料 ----------
-// 1~4 用钱在车间升级（随战役解锁）；5 史诗、6 传奇还要消耗特定的锭 / 结晶，只能靠委托、缴获和 Boss 掉落获得
+// 每次晋级开放下一档。第 5 档额外消耗乌兹钢锭，第 6、7 档各消耗一颗以太结晶。
 // mul：耐久、伤害、动力、水、冷却、撞击、活塞、承重、护甲、鱼叉强度一起放大；产热和重量不变，所以好材料更「省」
 // cost：从上一级升到这一级的费用 = 模块原价 × cost；tint / a / lite / dark：换色（'color' 混合保留原图明暗，再提亮 / 压暗）
 // 持续伤害率和单发伤害同样随材料放大；产热和射速仍沿用模块原值。
@@ -242,7 +244,9 @@ SA.fixCell = (cell) => {
   const refit = SA.refitLevel(cell);
   if (refit) cell.refit = refit; else delete cell.refit;
   const unique = SA.fixIdentity(cell);
-  const id = SA.materialId(SA.liveId(cell.id), cell.mt || 1), mt = unique ? unique.mt : Math.max(cell.mt || 1, SA.minMt(id));
+  const id = SA.materialId(SA.liveId(cell.id), cell.mt || 1);
+  // 公爵棱镜改成战胜公爵后开放的第四档，旧档已经拿到的第五档实物保留。
+  const mt = unique ? (id === 'boss_lens' && cell.mt === 5 ? 5 : unique.mt) : Math.max(cell.mt || 1, SA.minMt(id));
   if (id === cell.id && mt === (cell.mt || 1)) return cell;
   const before = cell.max || Math.round(SA.mod(cell).hp * (1 + SA.upHp(cell.id) * (cell.lv || 0)));
   const ratio = Math.max(0, Math.min(1, cell.hp / before));

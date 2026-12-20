@@ -137,3 +137,4 @@ SA.BUILD_VIS += '+comic-workshop-v4'; // 序战退场漫画、逐件装车与修
 SA.BUILD_VIS += '+armory-v1'; // 后台十件装备造型选稿，独立于正式模块库。
 SA.BUILD_VIS += '+armory-v2'; // 第二轮按历史机械重绘，保留雷鼓与立轮对照。
 SA.BUILD_VIS += '+animal-balls-v1'; // 车间猫窝、场地动物和围观席上的小客人，共用煤球的像素绘制。
+SA.BUILD_VIS += '+aether-grade'; // 以太合金进阶共用原有精灵。

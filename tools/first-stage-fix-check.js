@@ -70,9 +70,11 @@ function run() {
   const fifth = SA.Camp.win();
   assert.deepStrictEqual(Array.from(fifth.unlocks[0].u.mods), ['cockpit_pair']);
   assert.equal(SA.S.invCount('cannon_m'), 1);
-  assert(SA.Camp.claimSalvage({ id: 'mg_s', mt: 2 }, fifth.received));
+  // 第五胜尚未击败熟铁晋级车。即使持有高档锭，结算与车间也不能提前取得熟铁件。
+  assert(!SA.Camp.claimSalvage({ id: 'mg_s', mt: 2 }, fifth.received));
+  assert(SA.Camp.claimSalvage({ id: 'mg_s', mt: 1 }, fifth.received));
   assert.deepStrictEqual(Array.from(fifth.received, x => x.id), ['cockpit_pair', 'cannon_m', 'mg_s']);
-  assert.equal(fifth.received.at(-1).mt, 2);
+  assert.equal(fifth.received.at(-1).mt, 1);
   assert.equal(fifth.received.at(-1).salvage, true);
 
   // 旧版本已经拿过水罐，即使卖出或装车也按当时的承诺在第三场补小炮。

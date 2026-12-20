@@ -125,19 +125,6 @@
     }
   };
 
-  // 只累计在当前关卡开始前已经发放的模块；关卡自己的 unlock 要等赢下本关后才生效。
-  const availableMods = (ci, si = 0) => {
-    const got = new Set(SA.CAMP_START.mods || []);
-    SA.CAMPAIGN.forEach((ch, c) => {
-      if (c > ci) return;
-      ch.stages.forEach((stage, s) => {
-        if (c < ci || (c === ci && s < si)) for (const id of stage.unlock?.mods || []) got.add(id);
-      });
-      if (c < ci) for (const id of ch.unlock?.mods || []) got.add(id);
-    });
-    return got;
-  };
-
   // ---------- 调度：分帧跑，页面不卡 ----------
   let running = false;
   function runJobs(jobs, onDone) {
@@ -163,7 +150,7 @@
   // a 对 b 打 n 局，结果累加到 acc
   function duel(acc, a, b) {
     return () => {
-      const r = SA.Battle.simulate({ p: a.v, e: b.v, pStatMultipliers: a.statMultipliers, eStatMultipliers: b.statMultipliers, pAim: a.aim, eAim: b.aim, pStyle: a.style, eStyle: b.style, pTactic: a.tactic, eTactic: b.tactic, seed: 41000 + acc.n, eBoss: b.boss, terrain: b.terrain || a.terrain || $('#ter').value || 'flat', bounds: b.bounds });
+      const r = SA.Battle.simulate({ p: a.v, e: b.v, pStatMultipliers: a.statMultipliers, eStatMultipliers: b.statMultipliers, pAim: a.aim, eAim: b.aim, pStyle: a.style, eStyle: b.style, pTactic: a.tactic, eTactic: b.tactic, seed: 41000 + acc.n, pBoss: a.boss, eBoss: b.boss, terrain: b.terrain || a.terrain || $('#ter').value || 'flat', bounds: b.bounds });
       acc.n++; acc.t += r.t;
       if (r.winner === 'p') acc.w++; else if (r.winner === 'draw') acc.d++;
       const who = r.winner === 'p' ? '对方' : r.winner === 'e' ? '我方' : '平手';
@@ -257,8 +244,10 @@
     const k = $('#pool').value;
     const list = [];
     if (k === 'ref' || k === 'mix') REF.forEach(r => list.push({ name: r.name, v: refVeh(r), style: r.style }));
-    if (k === 'boss' || k === 'mix') SA.CAMPAIGN.forEach(ch => ch.stages.filter(o => !o.unfinished && o.boss).forEach(o => list.push({ name: o.name, v: o.vehicle || SA.V.fromAscii(o.name, o.rows, o.sides || [], o.mt || 1, o.elite || [], o.subs || []), style: o.style })));
-    if (k === 'all') SA.CAMPAIGN.forEach(ch => ch.stages.filter(o => !o.unfinished).forEach(o => list.push({ name: o.name, v: o.vehicle || SA.V.fromAscii(o.name, o.rows, o.sides || [], o.mt || 1, o.elite || [], o.subs || []), style: o.style })));
+    if (['boss', 'mix', 'all'].includes(k)) for (const { st } of SA.FixedBalance.stages(SA)) {
+      if (st && (k === 'all' || st.boss)) list.push({ name: st.name, v: st.vehicle, style: st.style,
+        boss: st.boss, tactic: st.challenge?.tactic, statMultipliers: st.statMultipliers });
+    }
     if (k === 'bp') SA.OFFICIAL_BLUEPRINTS.forEach(b => list.push({ name: b.name, v: SA.V.fromAscii(b.name, b.rows, b.sides || []) }));
     const mine = myCar();
     if ($('#mine').checked && mine) list.unshift({ name: `我的车 · ${mine.name}`, v: mine });
@@ -342,19 +331,20 @@
 
   // ---------- 4. 构筑淘汰模拟 ----------
   // 用参考车的合法骨架生成少量候选，只改变武器、材料和预算；每一轮只保留胜率靠前者。
-  function buildCandidates(ci, budget) {
+  function buildCandidates(ci, budget, access) {
     const base = REF[ci] || REF[REF.length - 1];
     // 每章至少尝试一次已解锁的武器；没有对应大格时替换第一处武器位，避免新模块永远不进入测试池。
     const weapon = ['C', 'M', 'P', 'L', 'R', 'G', 'J', 'F'];
     const weaponName = { C: '直射炮', M: '机炮', P: '高抛炮', L: '小炮', R: '重炮', G: '抛射架', J: '鱼叉', F: '喷火器' };
     const weaponId = { C: 'cannon', M: 'mg', P: 'mortar', L: 'cannon_s', R: 'cannon_heavy', G: 'rocket_rack', J: 'harpoon', F: 'flamer' };
-    const available = availableMods(ci, 0);
+    const available = new Set([...access.owned.keys(), ...access.shop]);
     const out = [];
     // 预算只约束相对本章基准车的新增投入；基准车本体视为已经拥有，不能把整车总价再扣一遍。
     const baseVehicle = refVeh({ ...base, mt: 1, _solo: ci > 0 && ci < 5 });
     const baseValue = SA.V.stats(baseVehicle).value;
     const extras = ['condenser', 'radiator', 'pressure_chamber', 'tank_tall'];
-    for (let mt = 1; mt <= Math.min(4, ci + 1); mt++) for (const w of weapon) {
+    // 整车批量升材只算非稀有档。需要逐件消耗钢锭、结晶的改装由连续通关检查按库存实付。
+    for (let mt = 1; mt <= Math.min(4, access.mat); mt++) for (const w of weapon) {
       if (!available.has(weaponId[w]) || mt < SA.minMt(weaponId[w])) continue;
       const rows = base.rows.map(row => row.replace(/[CMPLRGJF]/, w));
       const v = refVeh({ ...base, rows, mt, _solo: ci > 0 && ci < 5 });
@@ -412,51 +402,55 @@
   // 保守经济轨迹：从真实开局资金开始，每场先结算 prize，再最多购买一件当前已解锁且买得起的新模块。
   // 这不是玩家 AI，而是用来检查“新答案出现后 2～3 场内是否能买到”的节奏上限。
   function economyPlan() {
-    let cash = 300, stageNo = 0, lastBuy = 0;
-    const available = new Set(SA.CAMP_START.mods || []), owned = new Set(SA.CAMP_START.mods || []), rows = [];
-    SA.CAMPAIGN.forEach((ch) => ch.stages.forEach((stage, si) => {
-      if (stage.unfinished) return;
-      stageNo++;
-      cash += stage.prize || 0;
-      for (const id of stage.unlock?.mods || []) available.add(id);
-      if (si === ch.stages.length - 1) for (const id of ch.unlock?.mods || []) available.add(id);
-      const choices = [...available].filter(id => !owned.has(id) && SA.MODULES[id]).sort((a, b) => SA.buyPrice(a) - SA.buyPrice(b));
+    let cash = 0, lastBuy = 0;
+    const purchased = new Set(), rows = [];
+    for (const { number: stageNo, st: stage, si, chapter: ch } of SA.FixedBalance.stages(SA)) {
+      if (!stage) continue;
+      const prize = stage.rewardMoney ? stage.prize : 0;
+      cash += prize;
+      // 本场首胜到账后才开放新货，已赠送的装备不再计作首次购买。
+      const { shop, owned } = SA.FixedBalance.availability(SA, stageNo + 1);
+      const choices = [...shop].filter(id => !owned.has(id) && !purchased.has(id)).sort((a, b) => SA.buyPrice(a) - SA.buyPrice(b));
       const id = choices.find(x => cash >= SA.buyPrice(x));
       let bought = '—', gap = '—';
-      if (id) { const price = SA.buyPrice(id); cash -= price; owned.add(id); bought = `${M[id].name} £${price}`; gap = stageNo - lastBuy; lastBuy = stageNo; }
-      rows.push({ stageNo, name: stage.name, prize: stage.prize || 0, cash, unlocks: [...(stage.unlock?.mods || []), ...(si === ch.stages.length - 1 ? (ch.unlock?.mods || []) : [])], bought, gap });
-    }));
+      if (id) { const price = SA.buyPrice(id); cash -= price; purchased.add(id); bought = `${M[id].name} £${price}`; gap = stageNo - lastBuy; lastBuy = stageNo; }
+      rows.push({ stageNo, name: stage.name, prize, cash, unlocks: [...(stage.unlock?.mods || []), ...(si === ch.stages.length - 1 ? (ch.unlock?.mods || []) : [])], bought, gap });
+    }
     return rows;
   }
   function buildSim() {
     const { n, aim } = opt();
     const jobs = [], chapters = [];
     // 以开局资金作为现金轨迹起点；之后严格累加关卡 prize，避免用与内容表脱节的固定奖励。
-    let funds = 300;
+    let funds = 0;
+    const all = SA.FixedBalance.stages(SA);
     SA.CAMPAIGN.forEach((ch, ci) => {
       const budget = funds;
-      const pool = buildCandidates(ci, budget);
+      const stages = all.filter(x => x.ci === ci && x.st);
+      if (!stages.length) return;
+      const pool = buildCandidates(ci, budget, SA.FixedBalance.availability(SA, stages[0].number));
       const rows = pool.map(c => ({ c, acc: blank() }));
-      ch.stages.filter(stage => !stage.unfinished).forEach(stage => rows.forEach(row => {
-        const e = { v: stage.vehicle || SA.V.fromAscii(stage.name, stage.rows, stage.sides || [], stage.mt || 1, stage.elite || [], stage.subs || []), statMultipliers: stage.statMultipliers, aim: stage.aim, style: stage.style, boss: stage.boss, terrain: $('#ter').value || stage.terrain || 'flat', bounds: ch.bounds };
+      // 初选与复赛共用战役副本，晋级车的材质、战术和整车倍率都来自正式出战配置。
+      const enemies = stages.map(({ st }) => ({ v: st.vehicle, statMultipliers: st.statMultipliers, aim: st.aim,
+        style: st.style, tactic: st.challenge?.tactic, boss: st.boss, terrain: $('#ter').value || st.terrain || 'flat', bounds: st.bounds || ch.bounds }));
+      enemies.forEach(e => rows.forEach(row => {
         for (let k = 0; k < n; k++) jobs.push(duel(row.acc, { v: row.c.v, aim, style: row.c.style }, e));
       }));
-      chapters.push({ ch, ci, budget, rows });
-      funds += ch.stages.reduce((sum, stage) => sum + (stage.prize || 0), 0);
+      chapters.push({ ch, ci, budget, rows, enemies });
+      funds += stages.reduce((sum, { st }) => sum + (st.rewardMoney ? st.prize : 0), 0);
     });
     runJobs(jobs, () => {
       out.innerHTML = '';
       const blocks = [];
       const improvedJobs = [], improved = [];
-      chapters.forEach(({ ch, budget, rows, ci }) => {
+      chapters.forEach(({ ch, budget, rows, ci, enemies }) => {
         rows.sort((a, b) => (b.acc.w / Math.max(1, b.acc.n)) - (a.acc.w / Math.max(1, a.acc.n)));
         const keep = rows.slice(0, 3);
         const next = keep.map(r => {
           const top = Object.entries(r.acc.reasons).filter(x => x[0].startsWith('我方：')).sort((a, b) => b[1] - a[1])[0];
           const c = improveCandidate(r.c, top ? top[0] : '', ci); const row = { c, acc: blank() }; improved.push({ ch, budget, row, before: r }); return row;
         });
-        ch.stages.filter(stage => !stage.unfinished).forEach(stage => next.forEach(row => {
-          const e = { v: stage.vehicle || SA.V.fromAscii(stage.name, stage.rows, stage.sides || [], stage.mt || 1, stage.elite || [], stage.subs || []), statMultipliers: stage.statMultipliers, aim: stage.aim, style: stage.style, boss: stage.boss, terrain: $('#ter').value || stage.terrain || 'flat', bounds: ch.bounds };
+        enemies.forEach(e => next.forEach(row => {
           for (let k = 0; k < n; k++) improvedJobs.push(duel(row.acc, { v: row.c.v, aim, style: row.c.style }, e));
         }));
       });
@@ -477,7 +471,7 @@
       });
       const sampleHint = n < 50 ? `当前每组仅 ${n} 局，胜率误差较大；建议调到 50 局以上再作节奏判断。` : `每组 ${n} 局，可用于初步节奏判断。`;
       const economy = economyPlan();
-      out.append(h('h2', {}, '构筑淘汰模拟'), h('p', { class: 'muted' }, `资金从开局 £300 开始，严格累加关卡 prize；${sampleHint}失败原因来自战斗模拟，便于定位烧干、被击毁、超时和平局等问题。`), ...blocks,
+      out.append(h('h2', {}, '构筑淘汰模拟'), h('p', { class: 'muted' }, `资金从开局 £0 开始，严格累加关卡 prize；${sampleHint}失败原因来自战斗模拟，便于定位烧干、被击毁、超时和平局等问题。`), ...blocks,
         h('h2', {}, '经济节奏轨迹'),
         h('p', { class: 'muted' }, '按每场奖金结算后最多购买一件新模块，不计修理、贷款、街头赛和缴获；“距离上次购买”超过 3 场就标红，表示主线奖励需要调整。'),
         h('table', {}, h('tr', {}, ['场次', '关卡', '奖金', '结算后现金', '本场解锁', '模拟购买', '距离上次购买'].map(t => h('th', {}, t))), economy.map(x => h('tr', {},

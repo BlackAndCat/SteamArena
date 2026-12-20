@@ -64,6 +64,8 @@ SA.Street = (() => {
   // 评分上限随战役放大：材料越好，同一档比赛的车也越强
   const cap = (ti) => Math.round(SA.STREET_TIERS[ti].cap * (SA.Camp.done() ? R.completedCapMultiplier : R.capMultipliers[SA.Camp.chIndex()] || 1) / R.capStep) * R.capStep;
   const baseFor = (ti) => Math.min(myRating(), cap(ti));
+  // 维修按整件累计投入收费，后期涨幅快于车辆评分。每晋级一档增加每点评分的奖金。
+  const prizeFor = rating => Math.round(rating * (R.prizeRatingFactor + (SA.Camp.maxMat() - 1) * R.prizePerMaterial) / R.prizeStep) * R.prizeStep;
   // 街头小车的材料：已解锁的最好材料，或者低一级
   const withMat = (v, mt) => { SA.V.each(v, (cell) => { if (mt > 1) { cell.mt = mt; cell.hp = SA.mod(cell).hp; } SA.fixCell(cell); }); return v; };
   const vehicleOf = (o) => withMat(SA.V.fromLayout(o.name, o.layout), o.mt || 1);
@@ -100,7 +102,7 @@ SA.Street = (() => {
     const [pilot, name] = pick(pool.length ? pool : SA.STREET_PILOTS);
     return {
       tier: ti, pilot, name, base, rating: best.rating, aim: +rnd(R.aimMinimum, R.aimMaximum).toFixed(2),
-      prize: Math.round(best.rating * R.prizeRatingFactor / R.prizeStep) * R.prizeStep,   // 奖金只看对手强弱
+      prize: prizeFor(best.rating),
       layout: SA.V.layout(best.v), mt: best.mt,
       terrain: Math.random() < R.flatTerrainChance ? 'flat' : pick(SA.TERRAIN_ORDER),   // 街头赛场地随缘
     };
@@ -115,7 +117,7 @@ SA.Street = (() => {
       // 旧存档只重建含封存部件的邀约，其他对手和既有换车条件保持原样。
       if (force || !o || SA.V.hasParkedParts(vehicleOf(o)) || Math.abs(o.base - base) > base * R.reofferRatingChange) {
         st.offers[ti] = makeOffer(ti, st.offers.filter((x, j) => x && j !== ti).map(x => x.pilot));
-      }
+      } else o.prize = prizeFor(o.rating);  // 不更换旧邀约的对手，只更新晋级后的报价。
     });
     SA.S.save();
     return st.offers;

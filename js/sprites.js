@@ -3345,7 +3345,8 @@ SA.SPR = (() => {
       if (o.mech === 'pauldron' && o.moving) q.sw = Math.round(-Math.sin(o.gait || 0));                  // 下面两片随步伐晃
     }
     if (o.up) q.up = Math.min(3, o.up);   // 改装等级 → 挂件
-    if (o.mt > 1) q.mt = o.mt;
+    // 以太合金进阶仍使用第六套造型，避免索引不存在的锅炉、炮塔和履带图层。
+    if (o.mt > 1) q.mt = Math.min(6, o.mt);
     return q;
   }
   // ---------- 材料（2026-09-27 定稿，T1 黄铜到 T6 以太，色值在 palette.js 的 SA.PAL.mat，样机 tools/material-lab.html）----------

@@ -53,6 +53,7 @@ function run() {
   assert.equal(SA.Camp.has('garage'), false);
   assert.equal(SA.Side.anyOpen(), false);
   const names = new Set(), primary = new Set(), acquired = new Set();
+  const promotions = [6, 10, 16, 22, 28, 34];
   SA.V.each(SA.S.d.vehicle, cell => acquired.add(cell.id));
   const stock = () => JSON.stringify([SA.S.d.inv, SA.S.d.stockCells, SA.S.d.uniqueClaims]);
   const counts = () => Object.fromEntries(Object.keys(SA.MODULES).map(id => [id, SA.S.invCount(id)]));
@@ -76,6 +77,7 @@ function run() {
   function verifyGifts(items, before) {
     const increments = {};
     for (const gift of items) {
+      assert(gift.mt <= SA.Camp.maxMat(), '首胜提前发放未解锁材料：' + gift.id);
       acquired.add(gift.id);
       increments[gift.id] = (increments[gift.id] || 0) + gift.count;
       const rule = SA.uniqueByKey(gift.key || gift.id);
@@ -85,6 +87,7 @@ function run() {
         assert.equal(cells.length, 1, '唯一件实例缺失或重复：' + rule.key);
         assert.equal(cells[0].id, rule.id);
         assert.equal(cells[0].mt, rule.mt);
+        assert(cells[0].mt <= SA.Camp.maxMat(), '唯一件绕过材料解锁：' + rule.key);
         if (rule.look) assert.equal(cells[0].look, rule.look);
       }
     }
@@ -125,6 +128,23 @@ function run() {
 
   for (const [i, st] of stages.entries()) {
     const entry = SA.S.arenaEntries('camp').find(e => e.next);
+    // 按实际出战校验，不用配置自己的 promotion 反推预期。普通精英不进阶，提前获得锭也不能越级。
+    const prev = 1 + promotions.filter(n => n <= i).length;
+    const next = prev + Number(promotions.includes(i + 1));
+    assert.equal(SA.Camp.maxMat(), prev);
+    assert(Number.isFinite(entry.prize) && entry.prize > 0);
+    if (entry.number <= 16) assert(!SA.S.buyable('cannon_heavy'), '公爵战前提前开放重炮');
+    if (next > prev) {
+      assert.equal(entry.prize, [330, 690, 1450, 1640, 2120, 3250][next - 2], '晋级战实发奖金');
+      const sample = SA.newCell('plate', prev);
+      const material = SA.MATS[next], ingots = SA.S.d.ingots;
+      SA.S.d.ingots = { wootz: 2, aether: 2 };
+      assert(!SA.S.matUpInfo(sample).ok && !SA.S.upgradeMaterial(sample, { to: next }));
+      assert(!SA.Camp.claimSalvage({ id: 'track', mt: next }));
+      assert.deepEqual([...SA.Camp.salvageOptions([{ id: 'track', mt: next }])], []);
+      SA.S.d.ingots = ingots;
+      assert.equal(material.mul > SA.MATS[prev].mul, true);
+    }
     assert(entry && !entry.replay && entry.blurb && entry.name);
     assert.equal(entry.number, i + 1);
     assert.equal(SA.Camp.current().stageRef, st.stageRef);
@@ -161,22 +181,39 @@ function run() {
     }
     entry.start();
     assert.equal(opts.stageKey, entry.key);
+    if (next > prev) SA.V.each(opts.enemyVehicle, cell => assert.equal(cell.mt, next, '晋级车材料：' + entry.number));
     assert.equal(opts.enemyName, entry.name);
     const before = counts(), untouched = stock();
     for (const draw of [false, true]) {
       SA.S.settleBattle(result(false, { draw }));
       assert.equal(stock(), untouched, '主线失败或平局发出奖励');
       assert.equal(SA.Camp.current().stageRef, st.stageRef);
+      assert.equal(SA.Camp.maxMat(), prev, '失败或平局提前解锁');
     }
     // 所有首胜均不给幸存件，证明固定赠品完整发放不依赖战场缴获。
     const win = result(true);
     SA.S.settleBattle(win);
+    assert.equal(SA.Camp.maxMat(), next, '材料进度：' + entry.number);
+    if (next > prev) assert(SA.S.matUpInfo(SA.newCell('plate', prev)).ok, '晋级后仍不能升材');
+    if (i + 1 === 16) {
+      // 可在公爵战后攒钱提前购入，也可等运煤列车的首胜保底，二者不冲突。
+      assert(SA.S.buyable('cannon_heavy'));
+      assert.equal(SA.buyPrice('cannon_heavy'), 1800);
+      assert.equal(SA.buyPrice('mg_s'), 45);
+      const cash = SA.S.d.money;
+      assert(SA.S.buy('cannon_heavy'));
+      assert.equal(SA.S.d.money, cash - 1800);
+      assert.equal(SA.S.invCount('cannon_heavy', 4), 1);
+      SA.S.save();
+    }
+    if (i + 1 === 20) assert.equal(SA.S.invCount('cannon_heavy', 4), 2, '已提前购买仍须发放首胜重炮');
     verifyGifts(st.rewardItems, before);
     assert(SA.Camp.has('garage'));
     assert.equal(SA.Camp.done(), i === stages.length - 1, '主线提前或未按期通关');
     const rewarded = stock();
     SA.S.settleBattle(win);
     SA.S.load(); SA.Camp.backfill();
+    assert.equal(SA.Camp.maxMat(), next, '读档后的晋级档位不一致');
     assert.equal(stock(), rewarded, '主线重复回调或读档多发');
     const replay = SA.S.arenaEntries('camp').find(e => e.key === entry.key);
     assert(replay.replay);

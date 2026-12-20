@@ -133,7 +133,7 @@ function checkProgressAndShop(SA) {
   for (let wins = 0; wins <= 26; wins++) {
     for (const id of NEW_IDS) {
       assert.strictEqual(SA.Camp.hasMod(id), wins >= firstWin[id], `${id} 第${wins}胜的解锁时点错误`);
-      assert.strictEqual(SA.S.buyable(id), wins >= Math.max(3, firstWin[id]), `${id} 第${wins}胜的售卖时点错误`);
+      assert.strictEqual(SA.S.buyable(id), wins >= Math.max(4, firstWin[id]), `${id} 第${wins}胜的售卖时点错误`);
     }
     if (wins < 26) SA.Camp.win();
   }

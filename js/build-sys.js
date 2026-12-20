@@ -109,3 +109,4 @@ SA.BUILD_SYS += '+loadout-mix'; // 分散固定对手的常规武器，按用途
 SA.BUILD_SYS += '+loadout-roles'; // 按接敌方式重配固定对手，差分机的同组侧炮按炮位接力。
 SA.BUILD_SYS += '+uniform-ai-chassis'; // 同车对手统一底盘材质和腿型，不改工作台原稿与玩家蓝图。
 SA.BUILD_SYS += '+load-speed-shop'; // 载重和供能分开限速，第四胜开放商店，升旗期间保留战场。
+SA.BUILD_SYS += '+promotion-economy'; // 六次晋级逐档开放材料，统一战斗时限、武器价格和关卡奖金。

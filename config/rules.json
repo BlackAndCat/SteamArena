@@ -5,6 +5,8 @@
     "news": "第一辆战车已经就绪。请选择首位 Boss 开始挑战。"
   },
   "economy": {
+    "stageRate": [1, 1, 1, 0.42, 0.35, 0.32],
+    "promotionRate": [1.5, 1.5, 1, 0.8, 0.8, 1],
     "loanCap": 1500,
     "loanStep": 100,
     "quickBorrow": 300,
@@ -98,7 +100,8 @@
     "earlyStopErrorRatio": 0.03,
     "aimMinimum": 0.55,
     "aimMaximum": 0.75,
-    "prizeRatingFactor": 0.4,
+    "prizeRatingFactor": 0.55,
+    "prizePerMaterial": 0.1,
     "prizeStep": 5,
     "flatTerrainChance": 0.5,
     "reofferRatingChange": 0.15,

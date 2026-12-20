@@ -224,9 +224,10 @@ SA.CampUI = (() => {
       // 独立对局只取女王号的整车副本，不走正式挑战的解锁、奖励、损伤及重试入口。
       const queen = stage(5, 5);
       trial.pace = 1;
+      // 序战巨炮按额定威力收尾。冠军赛为可战胜而下调的伤害倍率不能让序战留下完整车体。
       SA.Battle.start({ mode: 'friendly', openingDuel: true, trial, boss: true, scene: 'qual',
         terrain: 'flat', bounds: queen.chapter.bounds, enemyVehicle: queen.vehicle,
-        enemyName: queen.name, statMultipliers: queen.statMultipliers });
+        enemyName: queen.name, statMultipliers: { ...queen.statMultipliers, damage: 1 } });
     };
     // 直接跳过片头也能听见第一炮和第一次接触。单条解码失败仍可开场。
     // 原生媒体可能需点按解锁，保持原入口；无画面的规则回归同样同步启动。
