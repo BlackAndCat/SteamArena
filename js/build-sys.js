@@ -125,3 +125,4 @@ SA.BUILD_SYS += '+jet-return'; // 喷射车过热短撤，水冷恢复后重新�
 SA.BUILD_SYS += '+steel-round'; // 钢材阶段的烟囱、公爵和棉花包首胜实物。
 SA.BUILD_SYS += '+crew-groups'; // 按可用武器型号统计出战分工，区分炮组和装填人数。
 SA.BUILD_SYS += '+crew-heat'; // 副驾驶暂停高温击发，手操和装填不受影响。
+SA.BUILD_SYS += '+clock-score'; // 有画面的战斗也把超时裁决的原始分数交给战报。

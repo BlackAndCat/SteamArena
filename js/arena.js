@@ -149,10 +149,11 @@ SA.Arena = (() => {
       const round = st.mode === 'camp' && e.rank > 3 ? SA.Config.text('league_round_' + e.rank) : e.line ? SA.Side.find(e.key).line.name : '';
       const name = challengeMode() ? [round, e.name].filter(Boolean).join(' · ') : e.title.replace(/^第 \d+ 轮 · /, '');
       const done = e.replay || (e.tag && e.tag[0] === 'ok'), next = e.next || (e.tag && e.tag[0] === 'next');
-      const number = st.mode === 'camp' && e.rank <= 3 ? '' : e.rank || e.index + 1;
+      // 分类序号会和「64 强」混在一起，跳过邀请也会造成断号。左边只标当前选择，已胜勾留在行尾。
+      const marker = simple ? (cur?.key === e.key ? '→' : '') : (done ? '✓' : '');
       const w = Math.round(([...name].length * 18 + 8) / 2);
       return h('button', { class: `ch-row ${challengeMode() ? 'challenge-row' : ''} ${simple && done ? 'completed' : ''} ${cur && cur.key === e.key ? 'on' : ''} ${e.lock && !done ? 'lock' : ''}`, 'data-page-key': `arena:${st.mode}:${e.key}`, onclick: () => { st.pick[st.mode] = e.key; render(); } },
-        h('span', { class: 'ck' }, simple ? number : done ? '✓' : ''),
+        h('span', { class: 'ck' }, marker),
         h('span', { class: 'nm' }, name, done && !challengeMode() ? UI.img(X.chalkLine(w), 2, 'position:absolute;left:-4px;top:11px') : null,
           next && !challengeMode() ? UI.img(X.ellipse(w + 10, 17, SA.PAL.fire[3], 0.06), 2, 'position:absolute;left:-14px;top:-4px') : null),
         simple ? h('span', { class: 'challenge-check', 'aria-hidden': 'true' }, done ? '✓' : '') : null,

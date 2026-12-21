@@ -522,17 +522,23 @@ SA.UI = (() => {
     return typeof SA.Config.get('ui').messages[key] === 'string' ? SA.Config.text(key) : fallback;
   }
   // 有独立表头时逐列显示；缺席时把原统计完整句按其既有分隔符排成表格，保留原字句。
-  function reportStats(res) {
+  function reportStats(res, compact) {
     const dealt = Math.round(res.dealt), taken = Math.round(res.taken), time = Math.round(res.time);
     const sentence = SA.Config.text('ui_0cf010dd881d', `${dealt}`, `${taken}`, `${time}`);
+    // 裁决看的是两车各自的耐久比例。只在到时的战报显示原始分数，权重与战斗共用配置。
+    const rules = SA.K.BATTLE;
+    const score = res.timeout ? h('span', { class: 'report-clock' },
+      h('b', {}, SA.Config.text('result_clock_score', (res.timeout.p * 100).toFixed(1), (res.timeout.e * 100).toFixed(1))),
+      SA.Config.text('result_clock_rule', rules.SCORE_DAMAGE_WEIGHT * 100, rules.SCORE_HP_WEIGHT * 100)) : null;
+    if (!compact) return h('p', { class: 'muted' }, sentence, score);
     const keys = ['result_stat_dealt', 'result_stat_taken', 'result_stat_time'];
     const labels = keys.map(key => reportLabel(key, ''));
-    if (labels.every(Boolean)) return h('table', { class: 'report-stats' },
+    if (labels.every(Boolean)) return [h('table', { class: 'report-stats' },
       h('caption', {}, sentence),
       h('thead', {}, h('tr', {}, labels.map(label => h('th', { scope: 'col' }, label)))),
-      h('tbody', {}, h('tr', {}, h('td', {}, dealt), h('td', {}, taken), h('td', {}, SA.Config.text('ui_2120a43f4ebd', `${time}`)))));
+      h('tbody', {}, h('tr', {}, h('td', {}, dealt), h('td', {}, taken), h('td', {}, SA.Config.text('ui_2120a43f4ebd', `${time}`))))), score];
     const fields = sentence.split(/\s*·\s*/);
-    return h('table', { class: 'report-stats report-stats-sentence' }, h('tbody', {}, h('tr', {}, fields.map(field => h('td', {}, field)))));
+    return [h('table', { class: 'report-stats report-stats-sentence' }, h('tbody', {}, h('tr', {}, fields.map(field => h('td', {}, field))))), score];
   }
 
   // 战报使用实色背景，结束后由通用弹窗生命周期撤销样式，避免影响其他确认窗。
@@ -557,13 +563,20 @@ SA.UI = (() => {
     const played = match ? SA.Camp.stage(+match[1], +match[2]) : null;
     const group = played ? SA.Camp.category(played.challenge.number) : res.mode === 'side' ? SA.Camp.sideCategory(res.opts?.sideId) : null;
     const finalWin = group === 'camp' && played.challenge.number === SA.RULES.league.camp.at(-1) && res.win && !res.replay;
+    // 关闭战报会露出已打开的赛程。补打或重赛时仍定位到本场，不跳到该组另一份邀请。
+    const playedKey = res.opts?.sideId || res.opts?.stageKey || res.opts?.storyKey;
+    const backToBoard = () => {
+      if (challenge && (!res.win || res.replay)) SA.Arena.select(playedKey);
+      SA.Camp.introIfNew();
+    };
+    const dismissLabel = hasRepair => reportOnly ? false :
+      SA.Config.text(challenge ? 'ui_challenge_fixtures' : hasRepair ? 'ui_99845832ed7f' : 'ui_7c9691192f1b');
     const challengeActions = finish => {
       if (!challenge) return [];
       const retry = !res.win || res.replay;
       // 实物在结算时已经登记待查看。首胜后突出改车入口，仍由玩家自己选择去向和安装位置。
       const rewards = !retry && received?.length ? received : null;
       const mode = retry ? group : destination;
-      const playedKey = res.opts?.sideId || res.opts?.stageKey || res.opts?.storyKey;
       const label = retry ? 'ui_challenge_retry' : mode === 'tour' ? 'league_enter_tour'
         : mode === 'camp' && group !== 'camp' ? 'ui_challenge_main' : 'ui_challenge_next';
       const preview = () => {
@@ -628,16 +641,16 @@ SA.UI = (() => {
       SA.nav('arena', group, true);
       if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
       if (compactReport) {
-        reportDialog(res, [reportStats(res), ...(!res.win ? [outcome()] : lines.map(line => h('div', { class: 'report-money' }, line)))], challengeActions(next => { refresh(); inserted(next); }), reportOnly ? false : SA.Config.text('ui_7c9691192f1b'), () => { refresh(); inserted(() => reportOnly ? SA.nav('garage') : SA.Camp.introIfNew()); });
+        reportDialog(res, [reportStats(res, true), ...(!res.win ? [outcome()] : lines.map(line => h('div', { class: 'report-money' }, line)))], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); });
         return;
       }
       dialog(res.draw ? SA.Config.text("ui_ca6350e432ac") : res.win ? SA.Config.text("ui_8c5653c2e9ca") : SA.Config.text("ui_7841c5ca8f04"), [
         h('p', { style: 'font-size:16px;margin-top:0' }, h('b', {}, res.reason)),
-        h('p', { class: 'muted' }, SA.Config.text("ui_0cf010dd881d", `${Math.round(res.dealt)}`, `${Math.round(res.taken)}`, `${Math.round(res.time)}`)),
+        reportStats(res, false),
         ...lines.map(line => h('div', { class: 'warn' }, line)),
         repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         feedbackRow(res.humanId),
-      ], challengeActions(next => { refresh(); inserted(next); }), SA.Config.text("ui_7c9691192f1b"), () => { refresh(); inserted(() => SA.Camp.introIfNew()); });
+      ], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(backToBoard); });
       return;
     }
     SA.nav('arena', destination, true);
@@ -657,13 +670,13 @@ SA.UI = (() => {
         SA.Config.text(res.mode === 'side' || (challenge && !res.win) ? 'result_prior_repair' : 'arena_218d949df8a3', money(cost));
       const fixAll = () => { SA.S.repairCells(hurt); toast(freeRepair ? SA.Config.text("ui_54a224778a07", `${hurt.length}`) : SA.Config.text("ui_6da34172caea", `${hurt.length}`, `${money(cost)}`)); };
       // 结算后保留剧情提示；去车间或下一场由玩家按钮决定，不强制启动教学。
-      const after = () => { refresh(); story(() => { SA.Camp.introIfNew(); }); };
+      const after = () => { refresh(); story(backToBoard); };
       const gain = d.money - money0, net = gain - cost;
       if (compactReport) {
         const finish = next => { refresh(); story(next); };
         const dismiss = reportOnly ? () => finish(() => SA.nav('garage')) : after;
         reportDialog(res, [
-          reportStats(res),
+          reportStats(res, true),
           !res.win ? outcome() : gain ? h('div', { class: 'report-money' }, h('span', {}, reportLabel('result_victory_income', SA.Config.text('arena_f7bb3f29fe85'))), h('b', {}, `${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}`)) : null,
           reportOnly && repairFree && !res.opts?.repairFree ? h('div', { class: 'report-repair' }, SA.Config.text('ui_repair_free_done')) : null,
           // 只报价，实际修复仍由玩家在车间或出战板确认。免修和无损时不占用票面。
@@ -676,10 +689,10 @@ SA.UI = (() => {
           !reportOnly && !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || res.win, onClick: () => freeRepair ? (fixAll(), dismiss()) : pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false, onPaid: () => { fixAll(); dismiss(); } }) } : null,
           !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text('ui_b9b89cadaed4'), onClick: () => finish(() => SA.nav('garage')) } : null,
           ...challengeActions(finish),
-        ].filter(Boolean), reportOnly ? false : !repairFree && hurt.length ? SA.Config.text('ui_99845832ed7f') : SA.Config.text('ui_7c9691192f1b'), dismiss);
+        ].filter(Boolean), dismissLabel(!repairFree && hurt.length), dismiss);
       } else dialog(res.draw ? SA.Config.text("ui_53829b1ffb0b") : res.win ? SA.Config.text("ui_c328cf26a3fd") : SA.Config.text("ui_bd5cdcb6f4f6"), [
         h('p', { style: 'font-size:16px;margin-top:0' }, h('b', {}, res.reason)),
-        h('p', { class: 'muted' }, SA.Config.text("ui_0cf010dd881d", `${Math.round(res.dealt)}`, `${Math.round(res.taken)}`, `${Math.round(res.time)}`)),
+        reportStats(res, false),
         raceNotice(),
         lines.map(l => h('div', { class: 'warn', style: 'border-left-color:var(--brass2)' }, l)),
         repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
@@ -695,7 +708,7 @@ SA.UI = (() => {
         !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || res.win, onClick: () => freeRepair ? (fixAll(), after()) : pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, onPaid: () => { fixAll(); after(); } }) } : null,
         !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text("ui_b9b89cadaed4"), onClick: () => { SA.nav('garage'); story(() => {}); } } : null,
         ...challengeActions(next => { refresh(); story(next); }),
-      ].filter(Boolean), !repairFree && hurt.length ? SA.Config.text("ui_99845832ed7f") : SA.Config.text("ui_7c9691192f1b"), after);
+      ].filter(Boolean), dismissLabel(!repairFree && hurt.length), after);
       SA.Guide?.afterResult?.({ firstReport, received });
     };
     const run = (i) => (i < pre.length ? pre[i](() => run(i + 1)) : summary());

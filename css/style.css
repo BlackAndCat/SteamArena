@@ -1675,6 +1675,10 @@ body[data-yard] #screen { min-height: 0; }
 .report-stats td { padding: 10px 6px; border: 2px solid #a88d58; text-align: center;
   font-size: clamp(22px, 3.2vw, 28px); font-weight: bold; font-variant-numeric: tabular-nums; background: #f0dfb2; }
 .report-stats-sentence td { font-size: clamp(18px, 2.2vw, 30px); }
+/* 停表时才追加裁决栏。分数单独成行，窄屏可折行显示计算依据。 */
+.report-clock { display: block; flex: none; text-align: center; font-size: 15px; line-height: 1.45; }
+.report-clock b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.battle-report .report-clock b { color: #743812; }
 .report-money { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 20px;
   padding: 8px 18px; border: 2px solid #aa8a4e; background: #cfb474; color: #334e25; font-size: 21px; }
 .report-money b { white-space: nowrap; }

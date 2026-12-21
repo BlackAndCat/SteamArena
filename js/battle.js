@@ -2864,6 +2864,8 @@ SA.Battle = (() => {
       mode: B.opts.mode, replay: !!B.opts.replay, opts: B.opts, win, draw, prize: B.opts.prize || 0, enemyName: B.e.name,
       reason: draw ? B.draw : win ? `「${B.e.name}」${B.e.reason}` : SA.Config.text("battle_31229846c96d", `${B.p.name}`, `${B.p.reason}`), surrendered: win && B.surrender === 'accepted',
       playerVehicle: shiftVeh(B.p.v, -B.pShift), survivors, dealt: B.p.dealt, taken: B.p.taken, time: B.resultTime ?? B.t, flawless: win && flawless,
+      // 传给战报的分数以停表时为准，终局举旗和战后维修均不再参与计分。
+      timeout: B.timeout || null,
       humanId,   // 真人记录的 id：结算弹窗的一键评价按钮用它调 SA.HUMAN_BATTLES.feedback
     });
   }

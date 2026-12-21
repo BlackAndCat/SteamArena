@@ -62,7 +62,8 @@ function runtime(chooseSalvage = false) {
     entry.start();
     const battle = SA.Battle.debug.B;
     SA.V.each(battle.p.v, cell => { cell.hp = Math.max(1, cell.hp - 2); });
-    if (outcome === 'draw') { battle.draw = '测试平手'; battle.ending = SA.K.BATTLE.ENDING_TIME; }
+    if (typeof outcome === 'function') outcome(battle);
+    else if (outcome === 'draw') { battle.draw = '测试平手'; battle.ending = SA.K.BATTLE.ENDING_TIME; }
     else if (outcome === 'retreat') battleApi.retreat();
     else battleApi.kill(outcome === 'win' ? battle.e : battle.p, '测试判负');
     for (let i = 0; i < 600 && !battle.done; i++) {
@@ -79,6 +80,33 @@ function runtime(chooseSalvage = false) {
   return { SA, context, play, modal, toast, button };
 }
 
+// 让对局真正走到裁决帧，核对正式战报与停表时的原始分数。两车总耐久不同，不能用伤害数直接比较。
+function checkClockReport() {
+  for (const compact of [true, false]) for (const expected of ['win', 'loss', 'draw', 'replay']) {
+    const { SA, context, play, modal, button } = runtime();
+    context.matchMedia = query => ({ matches: compact && query === '(pointer: fine)' });
+    SA.S.reset();
+    for (let i = 0; i < 3; i++) SA.Camp.win();
+    const entry = SA.S.arenaEntries('camp').find(row => expected === 'replay' ? row.replay : row.next);
+    const res = play(entry, battle => {
+      SA.V.each(battle.p.v, cell => { cell.hp = SA.V.maxHp(cell); });
+      battle.p.dealt = battle.e.startHp * (expected === 'loss' ? 0.2 : expected === 'draw' ? 0.405 : 0.6);
+      battle.e.dealt = battle.p.startHp * 0.4;
+      battle.t = SA.K.BATTLE_TIME - 1 / 120;
+    });
+    const score = SA.Battle.debug.B.timeout;
+    assert(score && res.timeout === score, '战报未沿用裁决帧的分数');
+    assert.strictEqual(res.draw, expected === 'draw', '微小分差仍应判平');
+    assert.strictEqual(res.win, expected === 'win' || expected === 'replay');
+    SA.UI.afterBattle(res);
+    const caption = SA.Config.text('result_clock_score', (score.p * 100).toFixed(1), (score.e * 100).toFixed(1));
+    assert(modal.textContent.includes(caption), '战报未按我方、对手顺序显示双方的裁决得分');
+    assert(modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '战报缺少实际计分依据');
+    if (!res.win) assert(button(SA.Config.text('ui_challenge_fixtures')), '失利或打平后未标明返回赛程');
+    if (compact && res.win) assert(!button(SA.Config.text('ui_challenge_fixtures')), '胜利后多出了返回赛程按钮');
+  }
+}
+
 // 同一辆带旧伤的车退出、战败或打平，战报应解释本场结算，不能把原有维修单算成新增战损。
 function checkRetryReport() {
   const { SA, context, play, modal, button } = runtime();
@@ -91,6 +119,7 @@ function checkRetryReport() {
   for (const outcome of ['loss', 'draw', 'retreat']) {
     const res = play(entry, outcome);
     SA.UI.afterBattle(res);
+    assert(!res.timeout && !modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '未到时限却展示了裁决');
     assert(modal.textContent.includes(res.reason), '战报缺少本场结束原因');
     assert(modal.textContent.includes(SA.Config.text('ui_challenge_retry_condition')), '战报未交代重试保留车况');
     assert(button(SA.Config.text('result_prior_repair', '').trim()), '战报没有区分旧伤和本场战损');
@@ -135,6 +164,7 @@ function checkSalvageChoice() {
 }
 
 function run() {
+  checkClockReport();
   checkSalvageChoice();
   checkRetryReport();
   const { SA, play, modal, toast, button } = runtime();
@@ -279,6 +309,11 @@ function run() {
   // 先赢首份商业合同才会出现第一场精英赛。
   for (const kind of ['commercial', 'elite', 'side', 'extra']) {
     const next = SA.S.arenaEntries(kind).find(e => e.next);
+    SA.UI.afterBattle(play(next, 'loss'));
+    button(SA.Config.text('ui_challenge_fixtures')).events.click();
+    assert.strictEqual(tab, kind, '返回赛程时切换了分组');
+    assert.strictEqual(selected, next.key, '返回赛程时丢失本场对手');
+    selected = null;
     SA.UI.afterBattle(play(next, 'loss'));
     button(SA.Config.text('arena_back_garage')).events.click();
     assert.strictEqual(selected, next.key, '进车间后丢失刚才选择的对手');

@@ -155,3 +155,4 @@ SA.BUILD_VIS += '+retreat-confirm'; // 暂停和仪表共用可取消的撤退�
 SA.BUILD_VIS += '+gift-count'; // 首胜黑板分开写主奖件数与其他部件的种类数。
 SA.BUILD_VIS += '+crew-sheet'; // 海选后的车间性能单显示驾驶人数和可同时操控的炮组。
 SA.BUILD_VIS += '+crew-lamp'; // 武器按键上的副驾驶灯跟随高温警报切换颜色。
+SA.BUILD_VIS += '+fixture-report'; // 超时展示双方得分，战报明确返回赛程的去向。
