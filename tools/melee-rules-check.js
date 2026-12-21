@@ -128,7 +128,9 @@ function fastImpact(rt) {
   api.step(1 / 60);
   assert.strictEqual(B.p.events.ram, 1, '高速撞击与持续推压重复结算');
   assert(B.ramCd > 0, '高速撞击未启用共用冷却');
-  const direct = targetHp - locate(SA, B.e, 'armor', true).cell.hp;
+  // 两车在同一帧互撞。敌装甲掉血还包含它撞到铲斗的自损，只有我方实伤才是铲斗反震的基数。
+  const direct = B.p.dealt, loss = targetHp - locate(SA, B.e, 'armor', true).cell.hp;
+  assert(direct > 0 && Math.abs(loss - direct - B.e.dealt * SA.K.RAM_SELF) < 1e-8, '敌装甲损失与直接命中、车体反震不符');
   const recoil = hp - ownRam.hp - B.e.dealt;
   assert(recoil >= direct * SA.K.RAM_MELEE_SELF_MIN - 1e-8 && recoil <= direct * SA.K.RAM_MELEE_SELF_MAX + 1e-8, `高速撞击反震未按实际命中损失计算：${JSON.stringify({ recoil, direct, incoming: B.e.dealt })}`);
   return B.p.events.ram;

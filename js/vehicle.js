@@ -927,7 +927,10 @@ SA.V = (() => {
     }
     if (s.demand > s.supply && s.boilers) s.warnings.push(SA.Config.text("vehicle_5be9817aa75b", `${Math.round(s.power * 100)}`));
     if (s.blocked.length) s.warnings.push(SA.Config.text("vehicle_7ff3b573c8ca", `${s.blocked.length}`));
-    if (!s.weapons) s.warnings.push(SA.Config.text("vehicle_36768053c9a3"));
+    // 铲斗冲撞、倒车布雷和平衡双足的踢击都不占炮组。只在能开动的车上计作攻击手段，不虚增射击输出。
+    const driveAttack = !s.thrown && s.topSpeed > 0 && (s.rams || s.byId.mine_layer ||
+      (s.byId.biped && s.balance === '平衡' && s.legs === '正常'));
+    if (!s.weapons && !driveAttack) s.warnings.push(SA.Config.text("vehicle_36768053c9a3"));
     if (!options?.deferHeat && s.overheat < 60) s.warnings.push(SA.Config.text("vehicle_b0c86f179335", `${Math.round(s.overheat)}`));
     const brokenOther = s.broken - deadTracks;
     if (brokenOther > 0) s.warnings.push(SA.Config.text("vehicle_a34380ad5380", `${brokenOther}`));

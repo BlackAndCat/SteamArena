@@ -2531,7 +2531,9 @@ SA.BattleView.create = function createBattleView(api) {
       ? SA.Config.text('ui_armory_quench', Math.ceil(Math.min(...s.cold.map(cell => cell.quench))))
       : api.availablePower(s) > 0 ? SA.Config.text('battle_view_power_stored', Math.ceil(s.store)) : SA.Config.text('battle_view_alert_no_power')]);
     if (s.thrown) out.push(['track', SA.Config.text('battle_view_alert_track')]);
-    if (!s.weapons.some(w => !w.blocked)) out.push(['gun', SA.Config.text('battle_view_alert_no_weapon')]);
+    // 纯撞击、踢击和布雷车本就没有火炮。原本带炮的车仍要报告全毁或被挡，方便判断为什么停火。
+    if (!s.weapons.some(w => !w.blocked) && (s.armed || (!api.canMelee(s) && !api.canLayMines(s))))
+      out.push(['gun', SA.Config.text('battle_view_alert_no_weapon')]);
     return out;
   }
   // 仪表台五盏灯：0 灭 / 1 常亮（有问题，留意）/ 2 闪（危险）；悬停灯看原因。
@@ -2610,10 +2612,13 @@ SA.BattleView.create = function createBattleView(api) {
     const noRanged = (!p.cold.length && api.availablePower(p) <= 0) || !p.weapons.some(w => !w.blocked);
     const driveOnly = live && noRanged && api.canDrive(p);
     hud.ramOnly = driveOnly && api.canMelee(p);
+    const mineOnly = driveOnly && !hud.ramOnly && api.canLayMines(p);
     hud.root.classList.toggle('drive-only', !!driveOnly);
     hud.root.classList.toggle('ram-only', !!hud.ramOnly);
-    // 失炮且没有专用撞击件时仍能推车、闪避或等对方过热。保留油门，同时亮出可选的撤退入口。
-    hud.root.classList.toggle('stranded', live && noRanged && !hud.ramOnly);
+    hud.root.classList.toggle('mine-only', !!mineOnly);
+    // 撤退提示按判平时的失能规则判断，等锅炉复燃、还能倒车布雷或贴身敲击时不催退。
+    // 只剩普通驾驶时仍能闪避或等待，不自动撤退。
+    hud.root.classList.toggle('stranded', !!(live && B.e && noRanged && api.helpless(p)));
     LAMPS.forEach(([id, nm, col], i) => {
       const [lv, why] = lamps[id], lit = lv === 1 || (lv === 2 && blink);
       paint(hud.lamps[i], `${lit}`, () => X.lamp(lit, col));

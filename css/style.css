@@ -1350,6 +1350,7 @@ body[data-yard] #screen { min-height: 0; }
 .bt.drive-only:not(.touchui) .bt-fire { display: none; }
 .bt.drive-only .bt-move .btn { min-width: 64px; min-height: 42px; }
 .bt.ram-only .bt-stick, .bt.ram-only .bt-move .btn:last-child,
+.bt.mine-only .bt-stick, .bt.mine-only .bt-move .btn:first-child,
 .bt.stranded .dash-act > .px-btn { outline: 2px solid #ffdb7b; outline-offset: 2px; }
 /* 教程讲到这一步时，对应的真按钮一闪一闪（黄铜描边，按步跳，不渐变） */
 .tut-glow { animation: tut-glow .8s steps(2) infinite; }

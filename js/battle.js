@@ -1996,6 +1996,17 @@ SA.Battle = (() => {
     if (current?.m.quenchTime && s.timers[current.key] > 0 && s.groups.length > 1) s.retarget = 0;
     const style = normalizeAiStyle(s.style);
     if (s.chassisId === 'biped') { s.crouchHeld = false; s.jumpHeld = false; }
+    // 只剩布雷器时，按原炮组射程停车会整场无事可做。先贴近，再用半个装填周期倒车引对手追入雷区。
+    // 这里仅给电脑下驾驶指令。开闸、实际倒车速度、投放与冷却仍由车上机关逐件判断。
+    if (!s.weapons.some(w => !w.blocked) && !canMelee(s) && canLayMines(s)) {
+      const fwd = isP(s) ? 1 : -1, gap = fwd * (frontEdge(o) - frontEdge(s));
+      const back = s.gear.some(({ cell, m }) => m.mineDamage &&
+        (B.t - cell.dropAt < m.mineCooldown / 2 || (gap < 2 * C && !(cell.nextMine > B.t))));
+      s.dir = back ? -fwd : fwd;
+      s.fireHeld = false;
+      if (B.aiStats) B.aiStats[isP(s) ? 'p' : 'e'][back ? 'retreat' : 'advance'] += dt;
+      return;
+    }
     const tAlive = s.target && alive(o.v[s.target.layer]?.[s.target.r]?.[s.target.c]);
     if (!tAlive || s.retarget <= 0) {
       const precise = ['sniper', 'assassin', 'disruptor'].includes(style);
@@ -2712,15 +2723,15 @@ SA.Battle = (() => {
       surrender(dt);
       const offered = B.surrender === 'raising' || B.surrender === 'asked';
       if (offered && !B.trial?.arenaShow) return;
-      // 敌方开局带炮，炮全毁、水用尽且没有近战时判负。真人失炮后仍能驾驶或等对手过热。
+      // 开局带炮的电脑失炮、缺水后，仍能近战或倒车布雷就继续作战。真人始终保留驾驶权。
       const e = B.e;
-      if (!offered && !e.dead && !B.p.dead && e.armed && !e.weapons.length && e.water <= 0 && !canMelee(e)) {
+      if (!offered && !e.dead && !B.p.dead && e.armed && !e.weapons.length && e.water <= 0 && !canMelee(e) && !canLayMines(e)) {
         if (B.trial?.arenaShow && B.heavyOffer?.at === B.t) B.heavyFinish = B.heavyOffer;
         kill(e, SA.Config.text("battle_605a242d802d"));
       }
       // 自测时两边都是 AI，这条规则对称生效
       const p = B.p;
-      if (p.isAI && !p.dead && !e.dead && p.armed && !p.weapons.length && p.water <= 0 && !canMelee(p)) kill(p, SA.Config.text("battle_605a242d802d"));
+      if (p.isAI && !p.dead && !e.dead && p.armed && !p.weapons.length && p.water <= 0 && !canMelee(p) && !canLayMines(p)) kill(p, SA.Config.text("battle_605a242d802d"));
       // 快速平手：双方彻底失能，既无可用火炮也不能以有动力近战继续攻击，且无飞行中的炮弹。
       // 持续 T.DRAW_HOLD_TIME 秒后判平；有动力的近战车仍可撤步再撞。
       const both = !B.p.dead && !B.e.dead && helpless(B.p) && helpless(B.e) && !B.shots.length;
@@ -2963,7 +2974,7 @@ SA.Battle = (() => {
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, cellAt,
     muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState,
-    availablePower, canDrive, canMelee, clockLead, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
+    availablePower, canDrive, canMelee, canLayMines, helpless, clockLead, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
   return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };

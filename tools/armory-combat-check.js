@@ -115,6 +115,41 @@ function run() {
     assert.deepEqual([plate.hp, host.hp], hp, '轻弹穿过斜甲损伤了甲体或承载甲');
     return { bounced: b.p.events.ricochet, hostIntact: true };
   }
+  /** 先验证整车提示，再从真实武器损毁进入布雷战。两边的电脑都不能在仍可倒车布雷时判负。 */
+  function driveWeapons() {
+    const empty = SA.Config.text('vehicle_36768053c9a3');
+    const v = chassis('仅靠驾驶攻击');
+    put(v, 'boiler', 8, 8); put(v, 'helmet', 7, 8);
+    assert(SA.V.stats(v).warnings.includes(empty), '无攻击件的履带车漏报了无武器');
+    const ram = SA.V.clone(v);
+    put(ram, 'bucket', 10, 12);
+    const legs = SA.V.create('双足踢击'), r = SA.V.chassisRow('biped');
+    put(legs, 'biped', r, 6); put(legs, 'boiler', r - 2, 6); put(legs, 'helmet', r - 3, 6);
+    put(v, 'mine_layer', 8, 4);
+    for (const car of [ram, legs, v]) {
+      const s = SA.V.stats(car);
+      assert(s.canDeploy && s.topSpeed > 0 && !s.warnings.includes(empty), `${car.name} 能靠驾驶攻击却被提示无武器`);
+      assert.equal(s.gunGroups, 0, '驾驶攻击不应占用炮组');
+    }
+    put(v, 'mg_s', 7, 9);
+    for (const side of ['e', 'p']) {
+      SA.S.d.vehicle = side === 'p' ? v : targetCar();
+      const b = debug.startSeeded({ mode: 'friendly', enemyVehicle: side === 'e' ? v : targetCar(),
+        style: 'sniper', terrain: 'flat', boss: true }, 7129);
+      b.headless = true;
+      const s = b[side], other = side === 'p' ? b.e : b.p;
+      s.isAI = true; s.style = 'sniper';
+      for (const w of other.weapons) other.timers[w.key] = 1000;
+      const gun = s.weapons[0];
+      debug.damage(side, gun.r, gun.c, gun.layer, 10000);
+      assert(s.armed && !s.weapons.length && !s.water, '未进入失炮、无水的布雷情形');
+      tick();
+      assert(!s.dead && !b.ending, `${side} 仍能布雷却被提前判负`);
+      for (let i = 0; i < 600 && !b.mines.length && !b.ending; i++) tick();
+      assert(b.mines.some(mine => mine.from === s), `${side} 失炮后仍在原处等待，未主动布雷`);
+    }
+    return { ram: true, kick: true, mines: true };
+  }
   function mines() {
     const v = chassis('后退布雷车');
     put(v, 'mine_layer', 8, 4); put(v, 'boiler', 8, 8); put(v, 'helmet', 7, 8);
@@ -288,7 +323,7 @@ function run() {
     assert(cover.impactAt > firstAt && third < second * 0.8, '复位后下一撞未重新缓冲');
     return { first, unready: second, reset: third };
   }
-  return { water: [water(false, false), water(true, false), water(false, true)], scatter: scatter(), slope: slope(), mines: mines(), siege: siege(),
+  return { water: [water(false, false), water(true, false), water(false, true)], scatter: scatter(), slope: slope(), driveWeapons: driveWeapons(), mines: mines(), siege: siege(),
     flywheel: flywheel(), reverseJet: reverseJet(), smoke: smoke(), stabilizer: stabilizer(), buffer: buffer() };
 }
 module.exports = { run };
