@@ -1326,6 +1326,7 @@ SA.BattleView.create = function createBattleView(api) {
     const pc = SA.SPR.renderVehicle(B.p.v, opts(B.p, 'bp', { motion: motionOf(B.p), ...(sur?.side === 'p' ? { crewExpr: sur.crewExpression } : null), ...introCar(B.p) }));
     const held = feel.breach?.layers[feel.breach.index];
     const ec = B.e ? SA.SPR.renderVehicle(held ? held.v : B.e.v, opts(B.e, 'be', { motion: motionOf(B.e),
+      hideCrew: tomLeaving(sur),
       dimSide: !!(B.trial?.arenaShow && aimT && B.e.occS[aimT.hitR]?.[aimT.hitC]),
       ...(held ? { occ: held.occ } : null), ...(sur && sur.side !== 'p' ? { crewExpr: sur.crewExpression } : null), ...introCar(B.e) })) : null;
     dg.setTransform(Z, 0, 0, Z, (shx - cam.x) * Z, (shy - cam.y) * Z);
@@ -1614,6 +1615,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (sur) {
       if (B.watching || B.trial?.arenaShow || sur.phase === 'victory' || B.ending) drawWhiteFlag(sur);
       else flagSpotlight(sur, ec, Z);
+      if (tomLeaving(sur)) drawTomExit(sur);
     }
     g = wc.getContext('2d');
     dg.setTransform(DPX, 0, 0, DPX, 0, 0);   // 屏幕空间（W × H）
@@ -1973,6 +1975,39 @@ SA.BattleView.create = function createBattleView(api) {
   // 规则层给出锚点（残存模块最高顶边中点，世界坐标）和两段进度；画面只读不写。
   // 旗杆 2px 暗铁 + 黄铜杆头，底下一块卡座；白旗朝车尾方向飘（敌车车尾在右），逐列正弦起伏，暗列做褶皱
   const easeOut = (k) => 1 - (1 - k) * (1 - k);
+  // 海选第三场的老汤姆随敌方白旗离车。锅炉过热、驾驶舱击毁和主动投降走同一演出。
+  function tomLeaving(sur) {
+    return !!sur && sur.side !== 'p' && B.opts.mode === 'campaign' && (B.opts.storyKey || B.opts.stageKey) === '0,2';
+  }
+  function drawTomExit(sur) {
+    // 投降时战斗时钟会冻结，用白旗出现后的墙钟驱动画面，不额外延长结算或改变判定。
+    const now = performance.now() / 1000;
+    if (!feel.tomExit) {
+      let seat;
+      SA.V.each(B.e.v, (cell, r, c, layer) => {
+        if (!seat && SA.isCockpit(cell.id)) seat = modCenter(B.e, layer, r, c);
+      });
+      const [x, y] = seat || [sur.anchor.x, sur.anchor.y];
+      const dir = B.cam.x + W / B.cam.z - x > 160 ? 1 : -1;
+      const tom = SA.Coal.CAST.find(ch => ch.id === 'tom');
+      const pose = (pose, expr) => SA.Coal.draw(tom, { size: 'scene', pose, expr, look: dir });
+      feel.tomExit = { x, y, dir, at: now, jump: pose('cheer', 'shock'), run: pose('hold', 'shock'), rest: pose('idle', 'sad') };
+    }
+    const exit = feel.tomExit, t = now - exit.at;
+    const jump = clamp(t / 0.62, 0, 1), run = clamp((t - 0.62) / 1.3, 0, 1);
+    const x = clamp(exit.x + exit.dir * (jump * 67 + run * 136), B.cam.x + 22, B.cam.x + W / B.cam.z - 22);
+    const ground = groundAt(x), stride = Math.abs(Math.sin(run * Math.PI * 7));
+    const y = exit.y + (ground - 13 - exit.y) * jump - 4 * jump * (1 - jump) * 58 - 5 * stride;
+    const frame = jump < 1 ? exit.jump : run < 1 ? exit.run : exit.rest;
+    g.save();
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.fillRect(Math.round(x) - 11, Math.round(ground) - 3, 22, 3);
+    g.translate(Math.round(x), Math.round(y));
+    g.rotate(exit.dir * (jump < 1 ? 0.22 : stride * 0.18));
+    g.drawImage(frame, -28, -34);
+    g.restore();
+  }
+
   function drawWhiteFlag(sur) {
     const a = sur.anchor;
     if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return;
@@ -3104,13 +3139,11 @@ SA.BattleView.create = function createBattleView(api) {
       reelStep(I, 0);
       return;
     }
-    // 喊话只跟随真正开战的入场镜头；重试也重新展示同一位对手原有的话。
-    if (opts.mode === 'campaign' || opts.mode === 'side') I.rival = SA.Camp.rival(opts.stageKey || opts.sideId);
     // 正式挑战保留开战动画，教学仅供专门的预览入口使用，不阻断玩家开火。
     const tut = !B.opening && opts.mode !== 'campaign' && SA.Story && SA.Story.tutorial(opts, touchUI ? 'touch' : 'desktop');
     if (!tut) {
       I.from = { cx: camCx(), z: B.cam.z, bot: camBottom() };
-      // 减少动态时从全景接徽章；正常重试仍走完整入场，并重播现有声音与喊话。
+      // 减少动态时从全景接徽章；正常重试仍走完整入场并播放入场音乐。
       if (feel.reduced) {
         I.short = true;
         I.t = I.fromT = CINE.drop;
@@ -3816,15 +3849,6 @@ SA.BattleView.create = function createBattleView(api) {
     dg.imageSmoothingEnabled = false;
     const sh = B.shake && effectsOn() ? [vr(-B.shake, B.shake), vr(-B.shake, B.shake)] : [0, 0];
     const fadeK = 1 - easeIO((t - CINE.fade) / (CINE.end - CINE.fade - 0.1));
-    // 底部黑边保留既有喊话，正常开战和重试都显示一次，不在出战页提前展示。
-    if (I.rival?.quote && t < CINE.fade) {
-      dg.save();
-      dg.textAlign = 'center'; dg.textBaseline = 'middle';
-      dg.font = 'bold 23px "Microsoft YaHei", sans-serif';
-      dg.fillStyle = P.brass[3];
-      dg.fillText(`${I.rival.name}   “${I.rival.quote}”`, W / 2, H - 22, W - 400);
-      dg.restore();
-    }
     // 徽记：从天上掉下来，落地压扁一下再弹回；开火时往下一挫
     if (t >= CINE.drop) {
       const cy = H * 0.34, s = EMS, size = 64 * s;

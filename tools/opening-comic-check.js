@@ -47,6 +47,15 @@ function run() {
   start(); pictures[2].onerror(); assert.equal(complete, 3);
   start(); [...timers.values()].at(-1).fn(); assert.equal(complete, 4);
   assert.equal(keys.size, 0);
+  // 两倍高清原稿必须仍然逐格对齐，特别是第三、四格之间的宽分隔线。
+  start();
+  Object.assign(pictures[4], { naturalWidth: 1872, naturalHeight: 3360 });
+  pictures[4].onload();
+  for (const [y, height] of [[0, 698], [706, 622], [1336, 652], [2030, 644], [2684, 676]]) {
+    assert.deepEqual(drawing.at(-1).slice(1), [0, y, 1872, height, 0, 0, 1872, height]);
+    key('Enter');
+  }
+  assert.equal(complete, 5);
 }
 run();
 console.log('五格漫画手动翻页、按住防抖、跳过与图片失败出口通过');

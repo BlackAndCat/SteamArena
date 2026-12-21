@@ -101,6 +101,35 @@ for (const name of ['audio.js', 'battle-audio.js'])
     control.dispose();
   }
 }
+// 首次点击立即请求媒体播放。元数据未到时也要保留这次原生手势，不能等整首下载。
+{
+  const clips = [], fetchAudio = context.fetch;
+  let fetched = false;
+  context.fetch = () => { fetched = true; return new Promise(() => {}); };
+  context.Audio = class {
+    constructor() { this.paused = true; this.duration = 80; clips.push(this); }
+    play() { this.plays = (this.plays || 0) + 1; this.paused = false; }
+    pause() { this.paused = true; }
+    load() {}
+    removeAttribute() { this.src = ''; }
+  };
+  SA.Audio.preloadOpeningMusic();
+  const prefetched = clips.at(-1);
+  const song = SA.Audio.campaignMusic('Grand Exhibition', 0.8), clip = clips.at(-1);
+  assert.equal(clip, prefetched, '开始游戏复用标题阶段预取的媒体元素');
+  assert(clip.src.endsWith('music/Grand%20Exhibition.mp3'));
+  song.resume();
+  assert.equal(clip.plays, 1, '元数据到达前先发起播放，保留开始按钮手势');
+  assert(!fetched, '媒体首段不应被整曲 blob 下载阻塞');
+  assert(clip.volume >= 0.79, '原生媒体输出应清楚可闻');
+  clip.onloadedmetadata();
+  assert.equal(clip.currentTime, 0.8, '保留既定的前导静音跳过');
+  SA.Audio.settings({ mute: true }); assert.equal(clip.volume, 0);
+  SA.Audio.settings({ mute: false, master: 0.5 }); assert.equal(clip.volume, 0.4);
+  SA.Audio.settings({ master: 1 });
+  song.dispose(); assert(clip.paused && !clip.src);
+  context.fetch = fetchAudio; delete context.Audio;
+}
 const loaded = new Set(), heard = [], heardOptions = [], loops = new Map(), music = [];
 const cinemaCalls = [];
 SA.Audio.cinematic = () => {
@@ -308,11 +337,11 @@ for (const draw of [true, false]) {
   audio.cue('entry');
   assert(!loops.has('bt-cinema-tread'), '入场不能用与车速无关的单调履带循环');
   assert(calls.some(call => call[0] === 'effects' && call[1] === 0));
-  assert.deepEqual(music.at(-1).level, [0.43, 3.2, 0.45], '首车配乐要在传动声下方渐起');
+  assert.deepEqual(music.at(-1).level, [0.72, 1.8, 0.12], '首车配乐应在入场初段清楚渐起');
   const intro = b.intro;
   audio.stop(); b.intro = { t: 2 }; audio.entryTick(1 / 60, { p: 0, e: 0 });
-  assert.equal(music.at(-1).level[0], 0.43);
-  assert(Math.abs(music.at(-1).level[1] - 1.65) < 0.001, '暂停恢复应补完剩余渐强，不能卡在中途音量');
+  assert.equal(music.at(-1).level[0], 0.72);
+  assert(Math.abs(music.at(-1).level[1] - 0.01) < 0.001, '暂停恢复应补完剩余渐强，不能卡在中途音量');
   b.intro = intro;
   heard.length = 0;
   loaded.delete('trial.track.low');

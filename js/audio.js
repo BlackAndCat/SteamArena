@@ -170,13 +170,23 @@ SA.Audio = (() => {
   const file = (name, i) => name.startsWith('cue.') ? `music/cue-${name.slice(4)}.wav` : `${name.replace(/\./g, '-')}-${i}.wav`;
   const base = (() => { try { return new URL('../audio/', document.currentScript.src).href; } catch (e) { return 'audio/'; } })();
   const KEY = 'sa-audio';
-  const OUTPUT_TRIM = 0.66;
+  // 总输出保留约 1 dB 峰值余量，避免音乐与广播被过低的全局衰减掩盖。
+  const OUTPUT_TRIM = 0.9;
+  const MUSIC_LEVEL = 0.8;
   const set = { master: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
   let ctx = null, out = null, buses = null, yard = null, musicEQ = null, sceneGate = null, trim = null;
   const cinematicUsers = new Set();
   let mixUsers = 0;
   const musicVolumes = new Set();
+  let openingMusic = null;
+  // 标题停留时只预取序战这一首。正式开始复用同一个媒体元素，避免重复下载。
+  function preloadOpeningMusic() {
+    if (openingMusic || !window.Audio) return;
+    openingMusic = new Audio();
+    openingMusic.preload = 'auto';
+    openingMusic.src = base + 'music/Grand%20Exhibition.mp3';
+  }
   let ambientFilter = null, fieldFilter = null, hearingFilter = null, duckUntil = 0, duckDepth = 0;
   const voices = new Map();
   const buffers = new Map(), loading = new Map(), live = new Map(), lastVar = new Map(), recent = new Map(), loops = new Map();
@@ -188,7 +198,7 @@ SA.Audio = (() => {
     ctx = new AC();
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
-    // 压缩器在起音瞬间仍可能越过满幅。给多炮同时响和重采样后的峰值留约 3.6 dB 余量。
+    // 压缩器在起音瞬间仍可能越过满幅。给多炮同时响和重采样后的峰值留约 1 dB 余量。
     trim = ctx.createGain(); trim.gain.value = OUTPUT_TRIM;
     out = ctx.createGain(); out.connect(comp); comp.connect(trim); trim.connect(ctx.destination);
     // 短曲和长曲一样受总音量与静音控制。短曲绕过长曲的淡出、震耳低通和战场混响。
@@ -217,7 +227,7 @@ SA.Audio = (() => {
   function clipVolume(info) {
     const route = BANK[info.name].bus;
     const bus = route === 'score' ? 1 : route === 'ui' ? set.ui : set.sfx;
-    return set.mute ? 0 : Math.max(0, Math.min(1, info.vol * set.master * bus * 0.42));
+    return set.mute ? 0 : Math.max(0, Math.min(1, info.vol * set.master * bus * 0.65));
   }
   function apply() {
     for (const volume of musicVolumes) volume();
@@ -287,15 +297,16 @@ SA.Audio = (() => {
   // 一场战役持有一个配乐控制器。预取不阻塞开战，暂停留住播放头，离场撤销载入和所有媒体连接。
   function campaignMusic(name, start = 0) {
     if (!window.Audio) return null;
-    const clip = new Audio(), request = new AbortController();
+    const clip = name === 'Grand Exhibition' && openingMusic ? openingMusic : new Audio();
+    if (clip === openingMusic) openingMusic = null;
     const url = base + 'music/' + encodeURIComponent(name) + '.mp3';
-    let wanted = false, disposed = false, ready = false, pending = false, blocked = false, objectURL, mix, level = 1, envelope = null;
+    let wanted = false, disposed = false, pending = false, blocked = false, mix, level = 1, envelope = null;
     const levelAt = (now) => envelope ? envelope.from + (level - envelope.from) * Math.max(0, Math.min(1, (now - envelope.at) / envelope.seconds)) : level;
-    const volume = () => { clip.volume = mix ? 1 : (set.mute ? 0 : Math.max(0, Math.min(1, set.master * 0.42 * level))); };
+    const volume = () => { clip.volume = mix ? 1 : (set.mute ? 0 : Math.max(0, Math.min(1, set.master * MUSIC_LEVEL * level))); };
     musicVolumes.add(volume);
     volume();
     function play() {
-      if (disposed || !wanted || !ready || pending || blocked || document.hidden || !clip.paused) return;
+      if (disposed || !wanted || pending || blocked || document.hidden || !clip.paused) return;
       pending = true;
       let result, interrupted = false;
       try { result = clip.play(); } catch (e) { pending = false; blocked = e.name !== 'AbortError'; return; }
@@ -319,10 +330,10 @@ SA.Audio = (() => {
       envelope = seconds <= 0 && !delay ? null : { from, at: now + delay, seconds: Math.max(0.01, seconds) };
       if (!mix) { volume(); return; }
       const gain = mix.music;
-      gain.cancelScheduledValues(now); gain.setValueAtTime(0.42 * from, now);
-      if (seconds <= 0 && !delay) { gain.setValueAtTime(0.42 * level, now); return; }
-      gain.setValueAtTime(0.42 * from, now + delay);
-      gain.linearRampToValueAtTime(0.42 * level, now + delay + Math.max(0.01, seconds));
+      gain.cancelScheduledValues(now); gain.setValueAtTime(MUSIC_LEVEL * from, now);
+      if (seconds <= 0 && !delay) { gain.setValueAtTime(MUSIC_LEVEL * level, now); return; }
+      gain.setValueAtTime(MUSIC_LEVEL * from, now + delay);
+      gain.linearRampToValueAtTime(MUSIC_LEVEL * level, now + delay + Math.max(0.01, seconds));
     }
     // 主线结算很短，旋律在判胜时便开始退下，给最后一击和人群起声留出空间。
     // 如果胜负已定才收到曲目，不再从头插进一小截。
@@ -335,10 +346,9 @@ SA.Audio = (() => {
     function dispose() {
       if (disposed) return;
       disposed = true;
-      pause(); request.abort();
+      pause();
       clip.onloadedmetadata = clip.onended = clip.onerror = null;
       clip.removeAttribute('src'); clip.load();
-      if (objectURL) URL.revokeObjectURL(objectURL);
       mix?.dispose(); musicVolumes.delete(volume);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pointerdown', gesture, true);
@@ -346,22 +356,16 @@ SA.Audio = (() => {
       window.removeEventListener('pagehide', dispose);
     }
     clip.preload = 'auto';
+    // 在开始按钮的原生手势里先接好媒体与音频总线。播放请求可等待首段数据，
+    // 不再等待整首 MP3 下载为 blob，避免新档错过入场音乐和额外的自动播放拦截。
+    mix = trialMix(clip);
+    if (mix) mix.music.value = MUSIC_LEVEL * level;
     clip.onloadedmetadata = () => {
       if (disposed) return;
       clip.onloadedmetadata = null;
       // 前导静音只跳过一次，整曲播放完也从同一处重新开始。
       clip.currentTime = Math.min(start, Math.max(0, clip.duration - 0.01));
-      mix = trialMix(clip);
-      if (mix) {
-        // 曲目可能在黑场淡入途中才完成下载。按同一音频时钟补上剩余斜坡，不能突然以目标音量起播。
-        const now = ctx.currentTime, current = levelAt(now);
-        mix.music.value = 0.42 * current;
-        if (envelope && now < envelope.at + envelope.seconds) {
-          mix.music.setValueAtTime(0.42 * current, Math.max(now, envelope.at));
-          mix.music.linearRampToValueAtTime(0.42 * level, envelope.at + envelope.seconds);
-        }
-      }
-      volume(); ready = true; play();
+      volume(); play();
     };
     clip.onended = () => { clip.currentTime = start; play(); };
     clip.onerror = dispose;
@@ -369,18 +373,10 @@ SA.Audio = (() => {
     window.addEventListener('pointerdown', gesture, true);
     window.addEventListener('keydown', gesture, true);
     window.addEventListener('pagehide', dispose);
-    // 本地服务器不提供 HTTP 分段读取；Web Audio 先取当前一首压缩文件，再用媒体元素流式播放。
-    // 原生媒体退化沿用 HTTP 地址，兼容不接受 blob 音频地址的嵌入式 WebKit。
-    if (window.AudioContext || window.webkitAudioContext) {
-      fetch(url, { signal: request.signal }).then(response => {
-        if (!response.ok) throw new Error(response.status);
-        return response.blob();
-      }).then(data => {
-        if (disposed) return;
-        objectURL = URL.createObjectURL(data);
-        clip.src = objectURL;
-      }).catch(() => { if (!disposed) dispose(); });
-    } else clip.src = url;
+    // 浏览器按需读取压缩音频。普通 HTTP 响应同样可播放，无需等待完整文件。
+    if (!clip.src) clip.src = url;
+    // 预取可能在标题阶段就拿到了元数据，补做一次前导静音定位。
+    if (clip.readyState >= 1) clip.onloadedmetadata();
     return { resume, pause, finish, dispose, setLevel };
   }
 
@@ -926,5 +922,5 @@ SA.Audio = (() => {
       tone.start(at); tone.stop(end);
     });
   }
-  return { BANK, file, base, play, rewardChime, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
+  return { BANK, file, base, play, rewardChime, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();

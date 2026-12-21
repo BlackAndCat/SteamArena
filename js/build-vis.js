@@ -145,3 +145,4 @@ SA.BUILD_VIS += '+crown-arena'; // 三场海选、赛程板、入场喊话与车
 SA.BUILD_VIS += '+title-new-game'; // 标题页分开继续游戏与确认开新档。
 SA.BUILD_VIS += '+battle-cues'; // 开战号令、普通与首领胜利短曲、战报落款及判胜后的战场退音。
 SA.BUILD_VIS += '+playtest-dec21'; // 教学与车间交易、赛前减字、手动漫画、远景视差和人声混音。
+SA.BUILD_VIS += '+entry-heat'; // 开场配乐、分层视差、车手退场和高清漫画裁切。

@@ -177,11 +177,19 @@ SA.UI = (() => {
     ].filter(Boolean));
   }
 
+  // 车间显示冷车热量和整车热容量。只有温控教学会传入演示值，离开后仍以冷车为准。
+  function heatMeter(s, heat = 0, seconds = null) {
+    const max = Math.round(s.heatMax), value = Math.min(max, Math.round(heat));
+    const bar = SA.PX.ui.meter({ k: 'heat', name: SA.Config.text('editor_heat'), val: value + '/' + max, pct: value / max }, { w: 50 });
+    const forecast = seconds != null ? SA.Config.text('ui_2120a43f4ebd', seconds)
+      : Number.isFinite(s.overheat) ? SA.Config.text('ui_43b4be7f8c73', Math.round(s.overheat)) : SA.Config.text('ui_e7c64cf199f7');
+    return h('div', { 'data-stat': 'heat', 'data-heat': value + '/' + max }, bar, h('div', { class: 'heat-forecast' }, forecast));
+  }
+
   // ---------- 像素性能单（界面重建 v3）：齿条表 + 问题；preview = 装上手里零件以后的 stats（棋盘点显示变化）----------
   function pxStats(s, v, preview, showReload) {
     const severe = s.boilers && s.demand >= s.supply * 1.5;
     const UI = SA.PX.ui, P = SA.PAL;
-    const heatOf = (x) => Math.min(1, (x.heatGen + SA.K.IDLE_HEAT) / Math.max(0.1, SA.K.DISSIPATE + x.cool + (x.dryCool || 0)));
     const effW = (x) => (x.waterSave < 1 ? x.water / x.waterSave : x.water);
     const wScale = Math.max(250, effW(s), preview ? effW(preview) : 0);
     const rows = (x) => [
@@ -190,16 +198,17 @@ SA.UI = (() => {
       { k: 'weight', name: SA.Config.text("ui_5081ead9bbce"), pct: x.weight / Math.max(x.load, x.weight, 1e-6), val: SA.tons(x.weight), bad: x.weight > x.load, note: SA.Config.text("ui_2304a7fe5bed", `${SA.tons(x.weight)}`, `${SA.tons(x.dryWeight)}`, `${SA.tons(x.load)}`, `${SA.ramMul(x.weight).toFixed(2)}`) },
       { k: 'speed', name: SA.Config.text("arena_0e14d148b46b"), pct: x.topSpeed / 100, val: SA.kmh(x.topSpeed), note: SA.Config.text("ui_bdad79e35b3e", `${SA.kmh(x.topSpeed)}`, `${SA.kmh(x.speed)}`, `${Math.round((x.speedMul || 0) * 100)}`, `${(x.brake || 0).toFixed(2)}`, `${(x.sway || 0).toFixed(2)}`) },
       ...(showReload ? [{ k: 'reload', name: SA.Config.text('editor_reload'), pct: x.power, val: Math.round(x.power * 100) + '%', note: SA.Guide?.stepText?.('garage.reload') || SA.Config.text('editor_reload') }] : []),
-      { k: 'heat', name: SA.Config.text("ui_941ba5f9ea73"), pct: heatOf(x), val: `${Math.round(heatOf(x) * 100)}%`, bad: heatOf(x) >= 1, note: SA.Config.text("ui_0388ca91105f", `${SA.Phys.fmtKw(x.heatGen + SA.K.IDLE_HEAT)}`, `${SA.Phys.fmtKw(x.cool)}`, `${x.dryCool ? SA.Config.text("ui_b8e0c575c812", `${SA.Phys.fmtKw(x.dryCool)}`) : ''}`, `${x.overheat === Infinity ? SA.Config.text("ui_e7c64cf199f7") : SA.Config.text("ui_43b4be7f8c73", `${Math.round(x.overheat)}`)}`) },
+      { k: 'heat' },
       { k: 'water', name: SA.Config.text("battle_327b54d04f71"), pct: effW(x) / wScale, val: SA.Phys.fmtWater(x.water), note: SA.Config.text("ui_c6dd24aef1cf", `${x.tanks}`, `${SA.Phys.fmtWater(x.water)}`, `${x.waterSave < 1 ? SA.Config.text("ui_079442820900", `${f1(x.waterSave)}`) : ''}`) },
     ];
     const now = rows(s), nxt = preview ? rows(preview) : null;
     const lim = { power: s.supply / Math.max(s.supply, s.demand, 1e-6), weight: s.load / Math.max(s.load, s.weight, 1e-6) };
     return h('div', { class: 'px-stats' },
       now.map((g, i) => {
+        if (g.k === 'heat') return heatMeter(s);
         const d2 = nxt ? nxt[i].pct - g.pct : 0;
-        // 轻微降速和能持续一段时间的热量预警用琥珀色，避免首件刚装好就与禁止出战混淆。
-        const caution = g.bad && s.canDeploy && ((g.k === 'power' && s.power >= 0.9) || (g.k === 'heat' && s.overheat >= 20));
+        // 轻微降速用琥珀色，避免首件刚装好就与禁止出战混淆。
+        const caution = g.bad && s.canDeploy && g.k === 'power' && s.power >= 0.9;
         const stopped = severe && ['power', 'speed', 'reload'].includes(g.k);
         const el = UI.meter({ ...g, bad: g.bad || stopped, caution, pct: Math.min(1, g.pct), delta: Math.abs(d2) > 0.004 ? d2 : 0 }, { w: 50, lim: lim[g.k] });
         if (stopped) el.classList.add('power-severe');
@@ -759,6 +768,6 @@ SA.UI = (() => {
     return row;
   }
 
-  return { toast, openModal, closeModal, dialog, pay, topbar, settings, controls, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  return { toast, openModal, closeModal, dialog, pay, topbar, settings, controls, heatMeter, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow };
 })();

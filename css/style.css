@@ -1770,5 +1770,6 @@ body[data-yard] #screen { min-height: 0; }
 
 /* 交易只随右侧当前选件出现，过载警示随车况解除。 */
 .inventory-trade { display: flex; justify-content: flex-end; gap: 6px; padding: 0 8px 8px; }
+.heat-forecast { margin-top: 3px; text-align: right; font: 12px/1.4 "Microsoft YaHei", sans-serif; font-variant-numeric: tabular-nums; }
 .power-severe { color: #b8391b; outline: 2px solid #b8391b; outline-offset: 2px; }
  .power-stop-note { display: block; grid-column: 1 / -1; font: 12px/1.4 "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }

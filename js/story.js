@@ -537,6 +537,12 @@ SA.Story = (() => {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
+    // 新档和旧档重开共用同一预备流程。标题先绘制，空闲时才生成序战看台，点击无需等待预取。
+    function prepareOpening() {
+      SA.Audio?.preloadOpeningMusic?.();
+      window.requestIdleCallback?.(() => { if (!left) SA.Scenes.get('qual'); });
+    }
+    if (fresh) prepareOpening();
     // 标题层高于常规弹窗。原生模态框将焦点留在确认与取消之间，Esc 关闭时不写档。
     function confirmNewGame() {
       const error = h('p', { class: 'warn bad', role: 'alert', hidden: true }, SA.Config.text('ui_200b105318dc'));
@@ -556,6 +562,7 @@ SA.Story = (() => {
       prompt.onclose = () => prompt.remove();
       root.append(prompt);
       prompt.showModal();
+      prepareOpening();
     }
     const onKey = (e) => {
       if (document.querySelector('.sd, .vn, .title-confirm[open]') || (e.target !== go && e.target.tagName === 'BUTTON')) return;
@@ -659,8 +666,9 @@ SA.Story = (() => {
     const advance = () => {
       clearTimeout(timer);
       if (!page.isConnected || ++index === panels.length) return finish();
-      const [top, bottom] = panels[index];
-      // 按原图像素逐格裁切，不缩小后再放大，也不叠淡入造成短暂模糊。
+      // 分格坐标按原稿高度记录。换入等比例的高清修复图时直接裁切其原生像素。
+      const scale = (art.naturalHeight || 1680) / 1680;
+      const [top, bottom] = panels[index].map(y => Math.round(y * scale));
       canvas.width = art.naturalWidth || 936;
       canvas.height = bottom - top;
       const context = canvas.getContext('2d');

@@ -510,7 +510,10 @@ function qualifierLessons() {
   assert(!elements.some(el => Object.hasOwn(el, 'data-guide-free-refit')), '旧备战建议仍在显示');
   SA.S.d.vehicle = reference(SA, 4, 0);
   SA.Editor.open();
-  assert.equal(focused.at(-1), 'garage.heat', '装好水罐后读档应继续温控');
+  assert.equal(focused.at(-1), 'garage.tank_water', '装好水罐后先停在水罐上');
+  learned.add('garage.tank_water');
+  SA.Editor.open();
+  assert.equal(focused.at(-1), 'garage.heat', '确认水罐说明后读档应继续温控');
   learned.add('garage.heat');
   SA.Editor.open();
   assert.equal(focused.at(-1), 'garage.melee');

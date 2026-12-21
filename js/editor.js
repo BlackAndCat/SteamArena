@@ -285,6 +285,27 @@ SA.Editor = (() => {
     };
   }
 
+  // 用与整车预测相同的半秒热循环快放一次，水量随冷却消耗。只更新示范行，不改变车辆。
+  function previewHeat(target) {
+    if (!target?.isConnected || !Number.isFinite(st.stats.overheat) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let input;
+    const s = SA.V.stats(veh(), { captureThermalInput: p => { input = p; } });
+    const start = performance.now(), steps = Math.round(s.overheat * 2);
+    let sample = { heat: 0, water: input.water }, step = 0;
+    function advance(now) {
+      if (!target.isConnected || SA.current !== 'garage') return;
+      const end = Math.min(steps, Math.floor(Math.max(0, now - start) / 2800 * steps));
+      if (end > step) {
+        for (; step < end; step++) sample = SA.Phys.thermalStep(sample.heat, sample.water, 0.5, input);
+        const frame = SA.UI.heatMeter(s, sample.heat, end < steps ? Math.round(end / 2) : null);
+        target.dataset.heat = frame.dataset.heat;
+        target.replaceChildren(...frame.children);
+      }
+      if (end < steps) requestAnimationFrame(advance);
+    }
+    requestAnimationFrame(advance);
+  }
+
   // 教程词条缺席时以实际零件、数值和操作图标示意，完整解释由文字配置提供。
   function guideWorkshop(installed) {
     const guide = SA.Guide, focus = guide.focusStep;
@@ -333,6 +354,9 @@ SA.Editor = (() => {
     } else if (st.reward) {
       const step = st.reward, tank = step.id === 'tank_s';
       if (step.installed) {
+        // 先把说明停在刚装好的实物上，确认后才移向热量条。读档不重复已确认的一步。
+        if (tank && !guide.seen('garage.tank_water')) return focus('garage.tank_water', cv, M[step.id].name, next, placed(step.id));
+        if (tank) previewHeat(stat('heat'));
         focus(tank ? 'garage.heat' : 'garage.melee', tank ? stat('heat') : cv, M[step.id].name, () => {
           st.reward = rewardTarget();
           if (!st.reward) finishWorkshopLesson();
@@ -964,8 +988,7 @@ SA.Editor = (() => {
     if (s.boilers) row('speed', 'arena_0e14d148b46b', SA.kmh(s.topSpeed), s.topSpeed / 100);
     if (showReload(s)) row('reload', 'editor_reload', Math.round(s.power * 100) + '%', s.power);
     if (!d().opening || lessonStage() >= 3 || s.tanks) {
-      const heatShare = Math.min(1, (s.heatGen + K.IDLE_HEAT) / Math.max(0.1, K.DISSIPATE + s.cool + (s.dryCool || 0)));
-      row('heat', 'editor_heat', Math.round(heatShare * 100) + '%', heatShare);
+      stats.append(SA.UI.heatMeter(s));
     }
     plateEl.append(stats);
 

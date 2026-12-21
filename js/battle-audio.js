@@ -475,7 +475,7 @@ SA.BattleAudio = (() => {
         st.entry = true;
         level(0, 0);
         // 第一辆试验车先让点火、链板和传动进入近景，配乐在它们下面渐起。
-        cinema?.effects(1, 3.2, 0.45); music?.setLevel?.(0.43, 3.2, 0.45);
+        cinema?.effects(1, 3.2, 0.45); music?.setLevel?.(0.72, 1.8, 0.12);
         const entryLoops = () => {
           if (st.cinema !== 'entry' || st.paused || st.disposed) return;
           SA.Audio.loop('trial.stand.crowd', 'bt-cinema-crowd', { vol: 0.62, lp: 2800 });
@@ -485,7 +485,7 @@ SA.BattleAudio = (() => {
         Promise.resolve(cinemaReady).then(entryLoops);
       } else if (name === 'queen') {
         // 扩大两侧的人群层次和跟声，动态压缩器仍为炮声和全场峰值保留余量。
-        music?.setLevel?.(0.53, 0.45);
+        music?.setLevel?.(0.8, 0.45);
         play('trial.crowd.qual.rise', 1.6, 0.08, 0.94);
         play('trial.crowd.qual.cheer', 1.35, 0.91, 1.02, 0.23);
         play('trial.crowd.qual.wave', 1.1, 0.46, 0.97, 0.75);
@@ -910,12 +910,12 @@ SA.BattleAudio = (() => {
         const time = b.intro?.t || 0;
         if (st.cinema === 'host') { cinema?.effects(0.045, 0.08); music?.setLevel?.(0.055, 0.08); }
         else {
-          const fade = Math.max(0, Math.min(1, (time - 0.45) / 3.2));
+          const fade = Math.max(0, Math.min(1, (time - 0.12) / 1.8));
           cinema?.effects(fade, 0); cinema?.effects(1, Math.max(0.01, 3.65 - time));
-          if (st.cinema === 'queen') music?.setLevel?.(0.53, 0.08);
+          if (st.cinema === 'queen') music?.setLevel?.(0.8, 0.08);
           else {
-            music?.setLevel?.(fade * 0.43, 0);
-            music?.setLevel?.(0.43, Math.max(0.01, 3.65 - time));
+            music?.setLevel?.(fade * 0.72, 0);
+            music?.setLevel?.(0.72, Math.max(0.01, 1.92 - time));
           }
         }
       }

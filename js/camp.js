@@ -92,15 +92,6 @@ SA.Camp = (() => {
   const league = SA.RULES.league;
   const category = n => ['camp', 'commercial', 'elite', 'extra'].find(mode => league[mode].includes(n));
   const sideCategory = id => league.side.includes(id) ? 'side' : 'extra';
-  // 入场喊话按原坐标读取，重试也沿用同一位车手。赛前页面不展示草稿。
-  function rival(key) {
-    if (!key) return null;
-    const [ci, si] = key.split(',').map(Number);
-    const number = SA.CAMPAIGN[ci]?.stages[si]?.challenge.number;
-    const prefix = number ? 'rival:camp:' + number : 'rival:side:' + key;
-    const words = SA.Config.get('text').values;
-    return { name: words[prefix + ':name'], quote: words[prefix + ':quote'], note: words[prefix + ':note'] };
-  }
   const passed = (ci, si, C) => C.done || ci < C.ch || (ci === C.ch && si < C.st);
   function beaten(ci, si, C = c()) {
     const n = SA.CAMPAIGN[ci].stages[si].challenge.number;
@@ -594,7 +585,7 @@ SA.Camp = (() => {
     resetVehicle: () => SA.S.replaceWithStarter(),
   };
 
-  return { category, sideCategory, rival, crownWins, beaten, available, inPasture, migrateStageIndex, migrateEvolutionReport, backfill, owns, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
+  return { category, sideCategory, crownWins, beaten, available, inPasture, migrateStageIndex, migrateEvolutionReport, backfill, owns, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
 })();
 // 额外挑战只在指定主线首胜后开放。玩家自行选择是否参加，支线只记录首胜。
 SA.Side = (() => {

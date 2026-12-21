@@ -2711,7 +2711,7 @@ SA.Battle = (() => {
       else if (B.ending) {
         if (!B.headless && !B.trial) stopForResult();
         if (!B.headless && !B.trial && !B.draw) {
-          // 普通胜败使用车顶白旗，不再生成离车人物。战报时间锁定在定局帧。
+          // 普通胜败使用车顶白旗。战报时间锁定在定局帧，车手离车动作仅由画面层处理。
           B.resultTime = B.t;
           if (!B.p.dead && B.e.dead) {
             B.victoryFlag = { at: B.t, anchor: surrenderAnchor(B.e) };
