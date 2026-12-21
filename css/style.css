@@ -709,7 +709,10 @@ textarea.code-out { font-family: Consolas, "Courier New", monospace; font-size: 
 .title-name { margin: 0; font-size: clamp(40px, 8vw, 68px); font-weight: 900; letter-spacing: .18em; padding-left: .18em; color: var(--brass3);
   text-shadow: 0 4px 0 var(--brass1), 0 8px 0 var(--brass0), 6px 12px 0 rgba(7, 8, 12, .8); }
 .title-sub { font-size: 13px; font-weight: 900; letter-spacing: .6em; padding-left: .6em; color: var(--brass2); text-shadow: 2px 2px 0 var(--dark0); margin-bottom: 14px; white-space: pre; }
-.title-go { font-size: 20px; padding: 12px 44px; letter-spacing: .2em; clip-path: var(--px-corner-s); }
+.title-actions { display: flex; justify-content: center; gap: 12px; }
+.title-actions .btn { min-width: 108px; min-height: 42px; clip-path: var(--px-corner-s); }
+.title-confirm { width: min(440px, 94vw); padding: 0; }
+.title-confirm::backdrop { background: rgba(7, 8, 12, .72); }
 .title-go:focus-visible { outline: none; background: var(--brass3); }
 .title-save { font-size: 12px; color: var(--muted); text-shadow: 1px 1px 0 var(--dark0); }
 /* 横屏模式入口（js/orient.js）：只给手机，竖着拿时才显示；横过来了就不需要 */

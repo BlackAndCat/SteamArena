@@ -486,12 +486,15 @@ SA.Story = (() => {
   function title(onStart) {
     const bg = h('canvas', { class: 'px title-bg', width: SW, height: SH });
     const em = h('canvas', { class: 'px title-emblem', width: 64, height: 64 });
-    const fresh = isFresh();
+    // 序战本身随时可以从头开始。已进车间或没有序战标记的旧档都保留独立的继续入口。
+    const fresh = SA.S.d.opening?.phase === 'duel';
     const C0 = SA.S.d.camp, ch = SA.CAMPAIGN[Math.min(C0.ch, SA.CAMPAIGN.length - 1)];
     // 越过发行章节的旧档只显示当前发行范围的通关状态。
     const savePlace = SA.RELEASE ? (SA.Camp.done() ? '战役已通关' : SA.CAMPAIGN[SA.Camp.chIndex()].name)
       : (C0.done ? '战役已通关' : ch.name);
-    const go = h('button', { class: 'btn primary title-go', type: 'button' }, '开始游戏');
+    const go = h('button', { class: 'btn primary title-go', type: 'button' }, fresh ? '开始游戏' : SA.Config.text('title_continue'));
+    const restart = !fresh && !SA.Camp.isDesignMode()
+      ? h('button', { class: 'btn title-new', type: 'button', 'data-page-key': 'title-new', onclick: confirmNewGame }, SA.Config.text('title_new_game')) : null;
     const edit = !SA.RELEASE ? h('button', { class: 'btn small', type: 'button', 'data-story-action': '1' }, '编排开场剧情') : null;
     // 手机竖着拿时才出现（css .title-land）：浏览器不肯转屏也能横着玩，见 js/orient.js；放在最后，不挪动作者文本按位置记的 key
     const land = SA.Orient && SA.Orient.touch() && !SA.Orient.on()
@@ -503,7 +506,7 @@ SA.Story = (() => {
       h('div', { class: 'title-card' }, em,
         h('h1', { class: 'title-name' }, '蒸汽竞技场'),
         h('div', { class: 'title-sub' }, 'STEAM  ARENA'),
-        go, edit,
+        h('div', { class: 'title-actions' }, go, restart), edit,
         h('div', { class: 'title-save' }, fresh ? '新的存档' : `继续存档 · ${savePlace}`), land, route));
     document.body.append(root);
     const g = bg.getContext('2d'), eg = em.getContext('2d');
@@ -532,7 +535,30 @@ SA.Story = (() => {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    const onKey = (e) => { if (e.target === edit || document.querySelector('.sd, .vn')) return; if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { e.preventDefault(); e.stopImmediatePropagation(); start(); } };
+    // 标题层高于常规弹窗。原生模态框将焦点留在确认与取消之间，Esc 关闭时不写档。
+    function confirmNewGame() {
+      const error = h('p', { class: 'warn bad', role: 'alert', hidden: true }, SA.Config.text('ui_200b105318dc'));
+      const prompt = h('dialog', { class: 'panel dialog title-confirm', 'aria-labelledby': 'title-confirm-heading' },
+        h('div', { class: 'panel-head' }, h('h2', { id: 'title-confirm-heading' }, SA.Config.text('ui_3cc5117ceee4'))),
+        h('div', { class: 'panel-body' }, h('p', {}, SA.Config.text('ui_e043c6a05108')),
+          h('p', { class: 'muted' }, SA.Config.text('ui_e3f2b2f425d5')), error),
+        h('div', { class: 'dialog-actions' },
+          h('button', { class: 'btn', autofocus: true, onclick: () => prompt.close() }, SA.Config.text('editor_2cd0f3be8738')),
+          h('button', { class: 'btn danger', onclick: () => {
+            // 仅在正式档落盘成功后清剧情。标题还没进入战场，可直接沿用开始按钮的序战分流。
+            if (!SA.S.restartGame()) { error.hidden = false; return; }
+            reset();
+            prompt.close();
+            start();
+          } }, SA.Config.text('ui_0d031bc74539'))));
+      prompt.onclose = () => prompt.remove();
+      root.append(prompt);
+      prompt.showModal();
+    }
+    const onKey = (e) => {
+      if (document.querySelector('.sd, .vn, .title-confirm[open]') || (e.target !== go && e.target.tagName === 'BUTTON')) return;
+      if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { e.preventDefault(); e.stopImmediatePropagation(); start(); }
+    };
     window.addEventListener('keydown', onKey, true);
     function start(alt) {
       if (left) return;

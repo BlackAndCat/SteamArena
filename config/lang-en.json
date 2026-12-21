@@ -740,6 +740,8 @@
     "orient_exit": "Exit Landscape Mode",
     "orient_flip": "Flip Landscape Direction",
     "orient_title_enter": "Play in Landscape",
+    "title_continue": "Continue",
+    "title_new_game": "New Game",
     "page_title": "Steam Arena",
     "route_again": "Another Expedition",
     "route_back": "Back to workshop",
