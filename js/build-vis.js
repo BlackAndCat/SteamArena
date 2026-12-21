@@ -156,3 +156,4 @@ SA.BUILD_VIS += '+gift-count'; // 首胜黑板分开写主奖件数与其他部�
 SA.BUILD_VIS += '+crew-sheet'; // 海选后的车间性能单显示驾驶人数和可同时操控的炮组。
 SA.BUILD_VIS += '+crew-lamp'; // 武器按键上的副驾驶灯跟随高温警报切换颜色。
 SA.BUILD_VIS += '+fixture-report'; // 超时展示双方得分，战报明确返回赛程的去向。
+SA.BUILD_VIS += '+season-round'; // 锦标赛按赛季和轮次标明目标，战报可直接重试本轮。

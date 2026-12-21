@@ -540,8 +540,8 @@ SA.S = (() => {
       return { lines, pre, money0, repairFree, repaired };
     }
     if (res.mode !== 'friendly') d.battles++;
-    // 主线失利保留出战前车况，允许直接重试或改装。胜利仍按作者的修理规则结算。
-    const retry = res.mode === 'campaign' && !res.win;
+    // 主线与锦标赛判负、平局和撤退都保留出战前车况。原有旧伤照旧，胜利仍带回战损。
+    const retry = (res.mode === 'campaign' || res.mode === 'tournament') && !res.win;
     if (res.mode !== 'friendly' && !retry) {
       // 损伤带回车间
       SA.V.each(d.vehicle, (cell, r, c, layer) => {
@@ -572,12 +572,13 @@ SA.S = (() => {
       const camp = res.mode === 'campaign';
       // 只有能下注的冠军赛和锦标赛结算票据。临时改打可选赛时保留原注单。
       const allowBet = !camp || SA.Camp.category(stage.challenge.number) === 'camp';
-      if (d.debt && !retry) { const add = Math.ceil(d.debt * ECON.interestRate); d.debt += add; lines.push(SA.Config.text("state_36815345bf25", `${formatMoney(add)}`)); }
+      // 锦标赛只免去重试的新战损，旧档未还的贷款仍逐场计息。
+      if (d.debt && (!camp || !retry)) { const add = Math.ceil(d.debt * ECON.interestRate); d.debt += add; lines.push(SA.Config.text("state_36815345bf25", `${formatMoney(add)}`)); }
       // 关卡关闭金币时，平局也不发最低 5 金币的出场费；赌注仍按原规则退回。
       const earlyOpening = camp && !!d.opening && stage.challenge.number <= 3;
       // 零金币新档的海选奖金和出线改装费都只发一次，平局重试不得从补贴中提取出场费。
       const rewardMoney = (!camp || res.opts?.rewardMoney) && (!earlyOpening || res.win);
-      if (retry && !repairFree) lines.push(SA.Config.text('ui_challenge_retry_condition'));
+      if (retry && !repairFree) lines.push(SA.Config.text(camp ? 'ui_challenge_retry_condition' : 'league_tour_condition'));
       if (res.draw) {
         if (rewardMoney) {
           const fee = drawFee(res.prize);

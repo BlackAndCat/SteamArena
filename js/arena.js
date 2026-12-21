@@ -90,6 +90,7 @@ SA.Arena = (() => {
     const D = d(), UI = SA.PX.ui;
     root.innerHTML = '';
     root.classList.toggle('challenge-board', challengeMode());
+    root.classList.toggle('tour-board', st.mode === 'tour');
     root.classList.toggle('challenge-desktop', desktopChallenge());
     root.classList.toggle('author-preview', !SA.RELEASE);
     st.workshopRace = null;
@@ -121,7 +122,7 @@ SA.Arena = (() => {
     // 只移动赛程列表本身，切到末关时不会把整个黑板或拉杆一并卷出屏幕。
     focusRow();
   }
-  window.addEventListener('resize', () => { if (root && challengeMode()) focusRow(); });
+  window.addEventListener('resize', () => { if (root && (challengeMode() || st.mode === 'tour')) focusRow(); });
   function focusRow() {
     // 窄屏横滑选择后，重新绘制也要保留选中页签的位置。
     const tab = root.querySelector('.ch-tabs .on');
@@ -129,7 +130,7 @@ SA.Arena = (() => {
       const box = tab.parentNode;
       box.scrollLeft = tab.offsetLeft - box.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2;
     }
-    const row = root.querySelector('.challenge-row.on');
+    const row = root.querySelector('.ch-row.on');
     if (row) {
       const box = row.parentNode;
       box.scrollTop = row.offsetTop - box.offsetTop - (box.clientHeight - row.offsetHeight) / 2;
@@ -139,7 +140,7 @@ SA.Arena = (() => {
   // ---------- 左：黑板（打过的划掉，要打的圈起来，选中的框起来；底下粉笔画场地）----------
   function tabsEl() {
     const D = d(), ms = modes();
-    return ms.length > 1 ? h('div', { class: 'ch-tabs' }, ms.map(([k, n]) => h('button', { class: `ch-tab ${st.mode === k ? 'on' : ''}`, onclick: () => { st.mode = k; saveMode(); selectPlayMode(k); render(); } }, SA.Config.text(n), k === 'tour' ? ` · ${D.round + 1}` : ''))) : null;
+    return ms.length > 1 ? h('div', { class: 'ch-tabs' }, ms.map(([k, n]) => h('button', { class: `ch-tab ${st.mode === k ? 'on' : ''}`, onclick: () => { st.mode = k; saveMode(); selectPlayMode(k); render(); } }, SA.Config.text(n), k === 'tour' ? ` · ${D.round + 1}/${SA.OPPONENTS.length}` : ''))) : null;
   }
   function board(list, cur) {
     const UI = SA.PX.ui, X = SA.PX;
@@ -147,7 +148,8 @@ SA.Arena = (() => {
     const line = (e) => {
       const simple = desktopChallenge();
       const round = st.mode === 'camp' && e.rank > 3 ? SA.Config.text('league_round_' + e.rank) : e.line ? SA.Side.find(e.key).line.name : '';
-      const name = challengeMode() ? [round, e.name].filter(Boolean).join(' · ') : e.title.replace(/^第 \d+ 轮 · /, '');
+      // 锦标赛轮次已在页签和海报显示，直接使用车名，避免英文轮次挤出名单。
+      const name = challengeMode() ? [round, e.name].filter(Boolean).join(' · ') : st.mode === 'tour' ? e.name : e.title;
       const done = e.replay || (e.tag && e.tag[0] === 'ok'), next = e.next || (e.tag && e.tag[0] === 'next');
       // 分类序号会和「64 强」混在一起，跳过邀请也会造成断号。左边只标当前选择，已胜勾留在行尾。
       const marker = simple ? (cur?.key === e.key ? '→' : '') : (done ? '✓' : '');
@@ -337,8 +339,13 @@ SA.Arena = (() => {
     const qualifying = st.mode === 'camp' && e.rank <= 3;
     const where = st.mode === 'camp' ? SA.Config.text('league_round_' + e.rank)
       : e.line ? SA.Config.text('arena_side_where', SA.Side.find(e.key).line.name, e.index + 1)
-      : st.mode === 'tour' ? SA.Config.text('arena_c177769a100d', Number(e.key) + 1)
+      : st.mode === 'tour' ? SA.Config.text('arena_c177769a100d', SA.UI.tourRound(e.key))
       : SA.Config.text(MODES.find(([key]) => key === st.mode)[1]);
+    // 街头赛、支线和商业复赛没有声望奖励。常规首胜保留原有说明，决赛预告固定冠军奖。
+    const tour = st.mode === 'tour';
+    const extra = tour && e.key === SA.OPPONENTS.length - 1
+      ? SA.Config.text('league_tour_prize', SA.INGOTS.aether.name, SA.RULES.tournament.championAether)
+      : tour || (!simple && e.number && !e.replay) ? SA.Config.text('arena_dc4c740e190f') : null;
     const out = [
       where ? h('div', { class: 'ar-kick ar-challenge-id' + (qualifying ? ' ar-qualifier' : '') }, where) : null,
       challengeMode() ? h('div', { class: 'ar-title challenge-title' }, e.name) : e.boss || (e.tag && e.tag[1] === 'Boss')
@@ -358,7 +365,8 @@ SA.Arena = (() => {
         h('div', { class: 'challenge-reward-list' }, giftsOf(e).map(r => h('div', { class: 'challenge-reward' },
           SA.SPR.moduleCanvas(r.id, 0.5, r.mt || 1, SA.uniqueByKey(r.key)?.look), h('span', {}, `${giftName(r)} ×${r.count || 1}`))))) : null,
       challengeMode() && !e.replay && !e.prize ? null : h('div', { class: 'ar-prize' }, e.replay && !e.prize ? UI.hand(SA.Config.text('arena_replay_short'), 14, 'white-space:normal')
-        : e.prize ? [SA.Config.text(e.replay ? 'league_renew' : 'arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4), simple ? null : SA.Config.text("arena_dc4c740e190f")] : SA.Config.text("arena_aa2838275625")),
+        : e.prize ? [SA.Config.text(e.replay ? 'league_renew' : 'arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4),
+          extra ? h('div', { class: 'ar-prize-note' }, extra) : null] : SA.Config.text("arena_aa2838275625")),
     ];
     return out;
   }

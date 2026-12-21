@@ -141,6 +141,43 @@ function checkRetryReport() {
   SA.V.each(SA.S.d.vehicle, cell => assert.strictEqual(cell.hp, SA.V.maxHp(cell), '胜利免修未保存'));
 }
 
+// 第一轮的键是数字 0。锦标赛判负、平局与撤退均保留赛前旧伤，重试必须从当前轮重新开票。
+function checkTourReport() {
+  for (const pointer of ['fine', 'coarse']) {
+    const { SA, context, play, modal, button } = runtime();
+    context.matchMedia = query => ({ matches: query === `(pointer: ${pointer})` });
+    SA.S.reset();
+    for (let i = 0; i < SA.RULES.league.camp.length; i++) SA.Camp.win();
+    SA.V.each(SA.S.d.vehicle, cell => { cell.hp -= 1; });
+    const before = JSON.stringify(SA.S.d.vehicle);
+    for (const outcome of ['loss', 'draw', 'retreat']) {
+      const res = play(SA.S.arenaEntries('tour')[0], outcome);
+      SA.UI.afterBattle(res);
+      assert.strictEqual(JSON.stringify(SA.S.d.vehicle), before, '锦标赛失利写回了新战损');
+      assert(modal.textContent.includes(SA.Config.text('league_tour_condition')), '锦标赛战报没交代赛前车况');
+      assert(!modal.textContent.includes(SA.Config.text('ui_challenge_retry_condition')), '锦标赛错误承诺了免息');
+      assert(button(SA.Config.text('result_prior_repair', '').trim()), '锦标赛维修没有区分旧伤');
+      assert(button(SA.Config.text('ui_challenge_fixtures')), '锦标赛失利后不能回到赛程');
+      const retry = button(SA.Config.text('league_tour_retry'));
+      assert(retry, '锦标赛失利后不能直接重试');
+      retry.events.click();
+      const opts = SA.Battle.debug.B.opts;
+      assert.strictEqual(opts.mode, 'tournament');
+      assert.strictEqual(opts.season, 1);
+      assert.strictEqual(opts.round, 0);
+      assert.strictEqual(opts.contract, res.opts.contract + 1, '重试沿用了上一场的结算凭据');
+      SA.S.load();
+      assert.strictEqual(JSON.stringify(SA.S.d.vehicle), before, '读档后赛前车况丢失');
+    }
+    // 只保护失利。获胜仍带回本轮损伤并展示下一位已揭晓的对手。
+    SA.UI.afterBattle(play(SA.S.arenaEntries('tour')[0], 'win'));
+    assert.strictEqual(SA.S.d.round, 1);
+    assert.notStrictEqual(JSON.stringify(SA.S.d.vehicle), before);
+    assert(modal.textContent.includes(SA.S.opponent().name));
+    assert(!button(SA.Config.text('league_tour_retry')), '已经晋级仍可重试已胜轮');
+  }
+}
+
 // 不能只测 claimSalvage 的返回值。走真实手选弹窗，检查战利品带进结算图纸且刷新不丢。
 function checkSalvageChoice() {
   const { SA, play, modal, button } = runtime(true);
@@ -168,6 +205,7 @@ function run() {
   checkClockReport();
   checkSalvageChoice();
   checkRetryReport();
+  checkTourReport();
   const { SA, play, modal, toast, button } = runtime();
   SA.S.reset(); // 无序战标记的原存档沿用作者奖金开关。
   // 结算提示采用当前语言配置，改短文案后仍需同时验证提示非空、车辆修满和实际扣款。

@@ -1557,7 +1557,16 @@ body[data-yard] #screen { min-height: 0; }
 
 /* 挑战目录与海报共用现有粉笔、旧纸材质；长名称和多件首胜奖励自然换行。 */
 .challenge-board .ar-chalk, .challenge-board .ar-mid, .challenge-board .ar-side { min-width: 0; }
-.challenge-board .ch-list { min-height: 0; overflow: auto; scrollbar-width: thin; }
+:is(.challenge-board, .tour-board) .ch-list { min-height: 0; overflow: auto; scrollbar-width: thin; }
+/* 锦标赛沿用头像和铜版车图。笔刷生成的英文名字可能比海报宽，粉笔圈也要按实际行宽缩放。 */
+.tour-board .ar-title canvas { max-width: 100%; height: auto !important; }
+.tour-board .ar-kick { letter-spacing: .08em; }
+.tour-board .ar-prize { letter-spacing: 0; line-height: 1.3; text-wrap: balance; }
+.ar-prize-note { margin-top: 4px; color: #78391d; font-size: 14px; }
+.tour-board .ar-notes:empty { display: none; }
+.tour-board .ch-row { flex-wrap: wrap; gap: 2px 8px; }
+.tour-board .ch-row .nm canvas { width: calc(100% + 14px) !important; left: -7px !important; }
+.tour-board .ch-row .who { font-size: 13px; }
 /* 赛事增至七个页签，桌面换行，窄屏单独横滑，留出选车位置。 */
 .ch-tabs .ch-tab { white-space: nowrap; }
 [data-guide-free-refit] { color: #60401c; margin: 6px 0; font-size: 14px; }
@@ -1611,11 +1620,11 @@ body[data-yard] #screen { min-height: 0; }
   body[data-screen="arena"] .yard-board { left: 0; top: 50px; width: 100%; height: calc(100% - 50px); }
   body[data-screen="arena"] .yb-in { grid-template-columns: minmax(0, 1fr); overflow: auto; padding: 8px; gap: 12px; }
   body[data-screen="arena"] .ar-chalk { max-height: 240px; flex: none; }
-  body[data-screen="arena"] .challenge-board { grid-template-rows: clamp(120px, 20vh, 170px) auto auto; align-content: start; gap: 8px; }
-  .challenge-board .ar-chalk { position: relative; padding: 0 2px; }
-  .challenge-board .ar-garage { position: absolute; top: 0; right: 3px; padding: 0; transform: scale(.65); transform-origin: top right; }
+  body[data-screen="arena"] :is(.challenge-board, .tour-board) { grid-template-rows: clamp(120px, 20vh, 170px) auto auto; align-content: start; gap: 8px; }
+  :is(.challenge-board, .tour-board) .ar-chalk { position: relative; padding: 0 2px; }
+  :is(.challenge-board, .tour-board) .ar-garage { position: absolute; top: 0; right: 3px; padding: 0; transform: scale(.65); transform-origin: top right; }
   body[data-screen="arena"] .ch-tabs { flex-wrap: nowrap; overflow-x: auto; flex: none; min-height: 32px; margin-bottom: 0; scrollbar-width: thin; }
-  .challenge-board .ch-tabs { margin-right: 102px; gap: 10px; }
+  :is(.challenge-board, .tour-board) .ch-tabs { margin-right: 102px; gap: 10px; }
   .challenge-desktop .ar-challenge-title { display: none; }
   .challenge-board .challenge-row { padding: 4px; }
   .challenge-board .challenge-detail { display: none; }
@@ -1626,14 +1635,38 @@ body[data-yard] #screen { min-height: 0; }
   .challenge-title { font-size: 21px; }
   .challenge-info { padding-top: 3px; }
   .challenge-reward canvas { max-width: 36px; }
-  .challenge-board .ar-go { order: -1; margin: 0; }
-  .challenge-board .ar-side { gap: 6px; }
+  :is(.challenge-board, .tour-board) .ar-go { order: -1; margin: 0; }
+  :is(.challenge-board, .tour-board) .ar-side { gap: 6px; }
+  /* 头像、评分和两车在最窄的竖屏上也必须完整，赛程和拉杆各有独立位置。 */
+  .tour-board .ar-vs { zoom: .7; gap: 6px; }
+  .tour-board .ar-cars .ar-car { max-height: clamp(64px, 12vh, 112px); object-fit: contain; }
+  .tour-board .ar-kick { margin-top: 2px; letter-spacing: 0; }
+  .tour-board .ar-prize { font-size: 14px; }
+  .tour-board .px-thr-t.l:empty { display: none; }
   .challenge-board .challenge-complete { font-size: 13px; padding: 0; }
   body[data-screen="arena"] .ar-mid { min-height: auto; overflow: visible; padding-top: 0; }
   body[data-screen="arena"] .ar-side { overflow: visible; }
   body[data-screen="arena"] .ar-poster { overflow: hidden; }
   body[data-screen="arena"] .ar-title canvas { max-width: 100%; height: auto !important; }
   body[data-screen="arena"] .ar-go { margin-top: 6px; }
+}
+
+/* 短竖屏保留双方战车和分值，把头像占用的高度留给出战杆。 */
+@media (max-width: 800px) and (max-height: 700px) {
+  .tour-board .ar-oval { display: none; }
+}
+@media (max-width: 800px) and (max-height: 600px) {
+  body[data-screen="arena"] .tour-board { grid-template-rows: 100px auto auto; }
+  .tour-board .ar-vs { display: none; }
+}
+/* 小屏横放后，左列看当前赛程和出战杆，右列看对手与奖金，不必纵向翻过整张海报。 */
+@media (min-width: 520px) and (max-width: 800px) and (max-height: 550px) {
+  body[data-screen="arena"] .tour-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: clamp(82px, 29vh, 136px) auto;
+  }
+  .tour-board .ar-mid { grid-column: 2; grid-row: 1 / 3; align-self: start; }
+  .tour-board .ch-tab { font-size: 14px; }
 }
 
 /* PC 入门战仅保留实际装有武器的按键，常规战斗和触屏布局沿用原样式。 */

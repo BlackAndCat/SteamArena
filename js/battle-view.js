@@ -2462,6 +2462,7 @@ SA.BattleView.create = function createBattleView(api) {
     clearInput();
     const message = [h('p', {}, SA.Config.text('battle_view_retreat_confirm'))];
     if (B.opts.mode === 'campaign' || B.opts.mode === 'side') message.push(h('p', {}, SA.Config.text('ui_challenge_retry_condition')));
+    if (B.opts.mode === 'tournament') message.push(h('p', {}, SA.Config.text('league_tour_condition')));
     SA.UI.dialog(SA.Config.text('battle_view_retreat_title_short'), message,
       [{ label: SA.Config.text('battle_view_retreat'), primary: true, onClick: () => { endIntro(); api.retreat(); } }], SA.Config.text('battle_view_continue'));
   }
