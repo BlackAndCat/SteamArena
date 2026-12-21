@@ -1329,7 +1329,7 @@ body[data-yard] #screen { min-height: 0; }
    操作是手游式的两个半透明圆圈（js/battle-view.js 的 touchPads / bindTouch）：左圈开车，右圈跟着手指瞄准、按住开火。
    横屏：画面占中间，左栏 = 锅炉 / 水 / 装甲 + 左圈（左手），右栏 = 泄压 / 撤退 + 武器键 + 右圈待命位（右手），画面下面是纸条。
    竖屏：画面占满宽，下面依次是车况、纸条、泄压 / 撤退、武器键，最下面左圈、右圈待命位。
-   警报灯在横屏手机上收起来：同样的警报纸条上会用红字写出来。
+   横屏把位置留给摇杆，收起警报灯，保留锅炉、水位和装甲仪表。
    整块战斗界面 touch-action: none：双指、双击都不会让浏览器缩放或滚动页面。 */
 .bt.touchui { display: grid; gap: 6px; box-sizing: border-box; height: 100vh; height: 100dvh; width: 100%;
   padding: 4px max(6px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
@@ -1349,8 +1349,10 @@ body[data-yard] #screen { min-height: 0; }
 .bt.touchui .dash-note[data-k="alert"] { font-size: 14px; }
 .bt.touchui .dash-keys { grid-area: keys; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; min-height: 0; padding: 2px; position: relative; z-index: 1; flex: 1; }
 .bt.touchui .dash-key.empty { display: none; }
-.bt.touchui .dash-act { grid-area: act; flex: none; gap: 4px; align-content: start; }
-.bt.touchui .dash-act .px-btn { min-height: 34px; font-size: 14px; padding: 1px 4px; }
+.bt.touchui .dash-act { grid-area: act; flex: none; gap: 4px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+/* 横屏右栏宽度固定。长译名允许在按钮内折行，不能把撤退键一起挤出屏幕。 */
+.bt.touchui .dash-vent, .bt.touchui .dash-act .px-btn { min-width: 0; max-width: 100%; }
+.bt.touchui .dash-act .px-btn { min-height: 38px; font-size: 14px; padding: 1px 4px; white-space: normal; line-height: 1.1; letter-spacing: 0; }
 .bt.touchui .dash-act .px-cap, .bt.touchui .bt-speed { display: none; }
 /* 左圈：底座半透明，摇杆头跟着手指左右走；推着时亮一点 */
 .bt-stick { grid-area: move; flex: none; margin-top: auto; align-self: center; justify-self: center; position: relative; width: 108px; height: 108px; opacity: .7; }
@@ -1364,7 +1366,7 @@ body[data-yard] #screen { min-height: 0; }
 /* 右圈待命位：没按时右圈停在这里提示右手放哪；整块不吃事件，按下去由战斗界面接管 */
 .bt-aimhome { grid-area: aim; flex: none; align-self: center; justify-self: center; display: grid; justify-items: center; gap: 2px; pointer-events: none; }
 .bt-aimhome i { width: 92px; height: 92px; }
-.bt-aimhome span { font: bold 12px SimSun, serif; color: #8a8577; white-space: nowrap; }
+.bt-aimhome span { font: bold 12px SimSun, serif; color: #8a8577; text-align: center; }
 @media (orientation: landscape) { .bt.touchui .bt-aimhome span { display: none; } }   /* 横屏右栏太窄，只在竖屏写字 */
 .bt-aimring { position: fixed; left: 0; top: 0; z-index: 20; margin: -46px 0 0 -46px; pointer-events: none; opacity: .3; }
 .bt-aimring canvas { image-rendering: pixelated; display: block; border: 0; }
@@ -1396,9 +1398,13 @@ body[data-yard] #screen { min-height: 0; }
   .bt.touchui { gap: 3px; }
   .bt.touchui .bt-top { left: 4px; right: 4px; }
   .bt.touchui .bt-plate { padding-inline: 1px; letter-spacing: 0; }
-  .bt.touchui .dash-car { column-gap: 6px; }
+  .bt.touchui .dash-car { column-gap: 6px; zoom: .92; }
   .bt.touchui .dash-lamps { gap: 2px; }
   .bt.touchui .dash-note { padding: 2px 4px; }
+}
+/* 矮屏将锅炉与水位并排，给左摇杆留足完整的按压范围。 */
+@media (orientation: landscape) and (max-height: 400px) {
+  .bt.touchui .dash-car { zoom: .8; column-gap: 4px; }
 }
 @media (orientation: portrait) and (max-height: 610px) {
   .bt.touchui .dash-car { zoom: .84; }

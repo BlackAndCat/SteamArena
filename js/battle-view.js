@@ -1637,7 +1637,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 准星半径 = 瞄准度（0→100% 从 24 收到 9）；实际散布缩多少由车的缩圈幅度决定，扇区会如实反映
   const reticleR = (focus) => Math.round(24 - 15 * focus);
   // 现在打不了（停火降温 / 没动力 / 没有能开火的武器）：准星变成红齿轮——眼睛盯着准星也知道，原因看仪表台
-  const cantFire = (p) => p.hold || p.supply <= 0 || !p.weapons.some(w => !w.blocked);
+  const cantFire = (p) => p.hold || api.availablePower(p) <= 0 || !p.weapons.some(w => !w.blocked);
   function reticle(x, y, aimT) {
     const p = B.p;
     const group = p.weapons.filter(w => w.cell.id === p.sel && !w.blocked);
@@ -2456,6 +2456,15 @@ SA.BattleView.create = function createBattleView(api) {
     const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0);
   }
   const LAMPS = [['heat', SA.Config.text('battle_view_lamp_heat'), P.fire[2]], ['water', SA.Config.text('battle_view_lamp_water'), '#46c2c9'], ['power', SA.Config.text('battle_view_lamp_power'), P.fire[2]], ['track', SA.Config.text('battle_view_lamp_track'), P.fire[2]], ['gun', SA.Config.text('battle_view_lamp_weapon'), P.fire[2]]];
+  // 暂停菜单和仪表使用同一个撤退确认。取消时不能把打开弹窗前按住的方向或扳机带回比赛。
+  function confirmRetreat() {
+    if (B.p.dead || B.opening || B.ending) return;
+    clearInput();
+    const message = [h('p', {}, SA.Config.text('battle_view_retreat_confirm'))];
+    if (B.opts.mode === 'campaign' || B.opts.mode === 'side') message.push(h('p', {}, SA.Config.text('ui_challenge_retry_condition')));
+    SA.UI.dialog(SA.Config.text('battle_view_retreat_title_short'), message,
+      [{ label: SA.Config.text('battle_view_retreat'), primary: true, onClick: () => { endIntro(); api.retreat(); } }], SA.Config.text('battle_view_continue'));
+  }
   function dashboard() {
     const fig = (c, label, cls = '') => h('div', { class: `dash-fig ${cls}` }, c, label ? h('span', {}, label) : null);
     hud.gauge = pxCanvas(); hud.tube = pxCanvas(); hud.hpNum = pxCanvas(); hud.plates = pxCanvas();
@@ -2474,7 +2483,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (hud.simple) {
       hud.vent.disabled = true;
       // 首场保留暂停菜单的正常离场回调，序战由规则层拒绝撤退。
-      hud.leave = () => { endIntro(); api.retreat(); };
+      hud.leave = confirmRetreat;
       return h('div', { class: 'bt-dash px-sk px-sk-iron' }, hud.keys);
     }
     const route = isRoute();
@@ -2487,11 +2496,11 @@ SA.BattleView.create = function createBattleView(api) {
     // 出征拉汽笛后，救援车把战车和货物带回车间。竞技场照旧是撤退。
     const recall = () => SA.UI.dialog(SA.Config.text('route_recall'), h('p', {}, SA.Config.text('route_recall_confirm')),
       [{ label: SA.Config.text('route_recall'), primary: true, onClick: () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } }], SA.Config.text('battle_view_continue'));
-    hud.leave = route ? () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } : () => { endIntro(); api.retreat(); };
+    hud.leave = route ? () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } : confirmRetreat;
     const act = h('div', { class: 'dash-act' },
       h('div', { class: 'dash-vent' }, hud.vent),
       route ? PXI().btn(SA.Config.text('route_recall'), { title: SA.Config.text('route_recall_title'), icon: PXI().img(SA.RouteArt ? SA.RouteArt.whistle() : document.createElement('canvas'), 2), onclick: () => { if (!B.p.dead) recall(); } })
-        : (hud.retreat = PXI().btn(SA.Config.text('battle_view_retreat'), { title: SA.Config.text('battle_view_retreat_title'), onclick: () => { if (!B.p.dead) SA.UI.dialog(SA.Config.text('battle_view_retreat_title_short'), h('p', {}, SA.Config.text('battle_view_retreat_confirm')), [{ label: SA.Config.text('battle_view_retreat'), primary: true, onClick: () => { endIntro(); api.retreat(); } }], SA.Config.text('battle_view_continue')); } })),
+        : (hud.retreat = PXI().btn(SA.Config.text('battle_view_retreat'), { title: SA.Config.text('battle_view_retreat_title'), onclick: confirmRetreat })),
       !SA.RELEASE ? speedSlider() : null);
     // 手机：左栏 = 车况 + 左圈，右栏 = 泄压 / 撤退 + 武器键 + 右圈待命位，两栏各自从上往下排（css 的 .bt-rail）
     if (touchUI) {
@@ -2516,7 +2525,10 @@ SA.BattleView.create = function createBattleView(api) {
     if (s.hold) out.push(['heat', SA.Config.text('battle_view_alert_cooling')]);
     if (s.waterMax && s.water <= 0) out.push(['water', SA.Config.text('battle_view_alert_no_water')]);
     else if (s.waterMax && s.water / s.waterMax < T.WATER_LOW_RATIO) out.push(['water', SA.Config.text('battle_view_alert_low_water')]);
-    if (s.supply <= 0) out.push(['power', SA.Config.text('battle_view_alert_no_power')]);
+    // 锅炉暂熄会复燃，全毁后蓄压罐还可短暂供汽。故障灯与准星都按本帧可用动力提示。
+    if (s.supply <= 0) out.push(['power', s.cold.length
+      ? SA.Config.text('ui_armory_quench', Math.ceil(Math.min(...s.cold.map(cell => cell.quench))))
+      : api.availablePower(s) > 0 ? SA.Config.text('battle_view_power_stored', Math.ceil(s.store)) : SA.Config.text('battle_view_alert_no_power')]);
     if (s.thrown) out.push(['track', SA.Config.text('battle_view_alert_track')]);
     if (!s.weapons.some(w => !w.blocked)) out.push(['gun', SA.Config.text('battle_view_alert_no_weapon')]);
     return out;
@@ -2594,7 +2606,7 @@ SA.BattleView.create = function createBattleView(api) {
     // 拒绝白旗后仍会保留 refused 标记，此时已经恢复驾驶和射击。
     const live = !p.dead && !B.ending && (!B.surrender || B.surrender === 'refused' || B.trial?.arenaShow) && !isRoute();
     // 纯近战开局、全组被挡和最后一组被毁都靠驾驶。装填、泄压和冷却只是暂时停火。
-    const noRanged = p.supply <= 0 || !p.weapons.some(w => !w.blocked);
+    const noRanged = (!p.cold.length && api.availablePower(p) <= 0) || !p.weapons.some(w => !w.blocked);
     const driveOnly = live && noRanged && api.canDrive(p);
     hud.ramOnly = driveOnly && api.canMelee(p);
     hud.root.classList.toggle('drive-only', !!driveOnly);

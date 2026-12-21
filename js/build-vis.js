@@ -150,3 +150,5 @@ SA.BUILD_VIS += '+race-guide'; // 继续存档、车间、战报和出战页共�
 SA.BUILD_VIS += '+race-receipt'; // 战报分开列出未付修理费、首胜赠品和已经亲手选中的缴获。
 SA.BUILD_VIS += '+race-invite'; // 切组与继续存档优先定位本轮邀请，补打旧赛后保留手选对手。
 SA.BUILD_VIS += '+repair-access'; // 维修和蓝图库并排，战报标明原因与旧伤报价。
+SA.BUILD_VIS += '+reserve-power'; // 准星、动力灯和驾驶按钮区分暂时熄火、蓄汽供能与彻底断供。
+SA.BUILD_VIS += '+retreat-confirm'; // 暂停和仪表共用可取消的撤退确认，窄屏保留可点的操纵区。

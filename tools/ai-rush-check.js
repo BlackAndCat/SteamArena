@@ -153,9 +153,104 @@ function noAttackDraw(rt) {
   return { t: B.t, hold: rt.SA.K.BATTLE.DRAW_HOLD_TIME };
 }
 
+/** 同款合法车入场后再打掉锅炉。保留实际重量、传动和蓄压，不直接覆盖车速或武器状态。 */
+function tailScene(rt, kind) {
+  const { SA } = rt;
+  const cells = [[10, 4, 'track'], [10, 6, 'track'], [10, 8, 'track'], [8, 4, 'boiler_s'],
+    [9, 5, 'helmet'], [8, 5, 'plate'], [8, 6, 'pressure_tank'], [8, 7, 'armor'], [8, 8, 'tank_tall']];
+  if (kind === 'mg_s') cells.push([8, 9, kind]);
+  else cells.push([8, 9, 'armor'], [10, 10, kind]);
+  if (kind === 'piston') cells.push([6, 6, 'armor_heavy'], [6, 4, 'boiler_s']);
+  const v = SA.V.fromCells('尾局检查车', cells.map(([r, c, id]) => [0, r, c, id, 1, 0]));
+  assert(SA.V.stats(v).canDeploy, '尾局检查车不能正常参赛');
+  SA.S.d.vehicle = v;
+  const B = SA.Battle.debug.startSeeded({ mode: 'friendly', terrain: 'flat', enemyVehicle: v, boss: true, style: 'rush' }, 90021);
+  B.headless = true;
+  for (const side of ['p', 'e']) {
+    if (kind !== 'piston') B[side].store = 500;
+    // 开战会对齐车头，按对齐后的真实格子命中锅炉。
+    SA.V.each(B[side].v, (cell, r, c, layer) => {
+      if (cell.id === 'boiler_s' && r === (kind === 'piston' ? 6 : 8)) SA.Battle.debug.damage(side, r, c, layer, 100000);
+    });
+  }
+  return B;
+}
+
+/** 两边都只剩撞锤。远处缺能瘫痪要快判平，贴着对手仍能出锤时不能抢判。 */
+function stalledRams(rt) {
+  const B = tailScene(rt, 'piston');
+  rt.api.step(1 / 60);
+  for (const s of [B.p, B.e]) assert(s.supply > s.equip && !s.speedMul && s.rams, '未复现动力过载停驶');
+  rt.SA.Battle.debug.step(2);
+  assert(B.draw && !B.timeout, '双方都开不动的撞锤车隔空等到超时');
+  const near = tailScene(rt, 'piston');
+  const { r, c } = near.p.pistons[0];
+  const shift = rt.api.modBox(near.p, r, c, 'piston').x1 - rt.api.modBox(near.e, r, c, 'piston').x0;
+  near.e.x += shift; near.e.pivX += shift;
+  // 让撞锤回程跨过快判时间，再确认实际打出了第一锤。
+  near.p.punchT[`${r},${c}`] = near.e.punchT[`${r},${c}`] = 2;
+  rt.SA.Battle.debug.step(2.2);
+  assert(!near.draw && near.p.dealt + near.e.dealt > 0, '贴身撞锤尚能出击却提前判平');
+  return { drawTime: B.t, damage: near.p.dealt + near.e.dealt };
+}
+
+/** 锅炉全毁后，已有蓄汽仍可供炮或驱动。耗尽后才开始计算双方彻底失能的时间。 */
+function reserve(rt) {
+  for (const kind of ['bucket', 'mg_s']) {
+    const B = tailScene(rt, kind);
+    B.keys.right = true;
+    rt.SA.Battle.debug.step(2);
+    for (const s of [B.p, B.e]) assert(!s.supply && s.store > 0 && s.store < 500, '未使用蓄压罐释放的动力');
+    assert(!B.draw && !B.ending, '双方还有蓄汽就判平');
+    if (kind === 'mg_s') assert(B.e.events.fire > 0, '蓄汽未能驱动火炮');
+    else assert(B.p.vx > 0 && B.e.vx < 0, '蓄汽未能驱动冲锋');
+    B.p.store = B.e.store = 0;
+    rt.SA.Battle.debug.step(4);
+    assert(B.draw && !B.timeout, '蓄汽耗尽后没有判定失能');
+  }
+  return true;
+}
+
+/** 两车失炮时，最后一发还在空中的高抛弹必须先落地和结算伤害，再开始计平手时间。 */
+function lastShot(rt) {
+  const { SA, api } = rt;
+  const cells = [[10, 3, 'track'], [10, 5, 'track'], [10, 7, 'track'], [10, 9, 'track'], [8, 3, 'boiler'],
+    [8, 5, 'plate'], [9, 5, 'helmet'], [8, 6, 'tank_tall'], [8, 7, 'mortar'], [8, 9, 'armor_heavy']];
+  const v = SA.V.fromCells('末发检查车', cells.map(([r, c, id]) => [0, r, c, id, 1, 0]));
+  assert(SA.V.stats(v).canDeploy, '末发检查车不能正常参赛');
+  SA.S.d.vehicle = v;
+  const B = SA.Battle.debug.startSeeded({ mode: 'friendly', terrain: 'flat', enemyVehicle: v, boss: true, style: 'sniper' }, 5589);
+  B.headless = true;
+  for (let i = 0; i < 300 && !B.shots.length; i++) api.step(1 / 60);
+  assert.strictEqual(B.shots.length, 1, '未发出高抛弹');
+  for (const side of ['p', 'e']) {
+    const { r, c } = B[side].weapons[0];
+    SA.Battle.debug.damage(side, r, c, 'body', 100000);
+  }
+  SA.Battle.debug.step(SA.K.BATTLE.DRAW_HOLD_TIME + 0.1);
+  assert(B.shots.length && !B.draw && !B.drawT, '高抛弹还在飞行就开始判平');
+  SA.Battle.debug.step(5);
+  assert(B.e.dealt > 0 && B.draw && !B.timeout, '末发没有命中后正常判平');
+  return B.e.dealt;
+}
+
+/** 水炮暂熄锅炉的时间比快判窗口长。存活的机枪要等到复燃后继续开火。 */
+function relight(rt) {
+  const B = scene(rt, 'e', true);
+  for (const side of ['p', 'e']) {
+    B[side].v.body[8][4].quench = rt.SA.mod('water_cannon', 4).quenchTime;
+    rt.SA.Battle.debug.damage(side, 8, 14, 'body', 100000);
+  }
+  rt.SA.Battle.debug.step(rt.SA.K.BATTLE.DRAW_HOLD_TIME + 0.1);
+  assert(!B.e.supply && B.e.cold.length && !B.draw && !B.ending, '锅炉只是暂熄却提前结束');
+  rt.SA.Battle.debug.step(3);
+  assert(B.e.supply && !B.e.cold.length && B.e.events.fire, '复燃后未能继续射击');
+  return B.e.events.fire;
+}
+
 function run() {
   const rt = runtime();
-  return { left: { approach: approach(rt, 'p'), repeat: repeat(rt, 'p'), mixed: mixed(rt, 'p'), losesGun: losesGun(rt, 'p') }, right: { approach: approach(rt, 'e'), repeat: repeat(rt, 'e'), mixed: mixed(rt, 'e'), losesGun: losesGun(rt, 'e') }, otherStyles: otherStyles(rt), noAttackDraw: noAttackDraw(rt) };
+  return { left: { approach: approach(rt, 'p'), repeat: repeat(rt, 'p'), mixed: mixed(rt, 'p'), losesGun: losesGun(rt, 'p') }, right: { approach: approach(rt, 'e'), repeat: repeat(rt, 'e'), mixed: mixed(rt, 'e'), losesGun: losesGun(rt, 'e') }, otherStyles: otherStyles(rt), noAttackDraw: noAttackDraw(rt), stalledRams: stalledRams(rt), reserve: reserve(rt), lastShot: lastShot(rt), relight: relight(rt) };
 }
 
 module.exports = { run };

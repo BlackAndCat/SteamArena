@@ -153,13 +153,47 @@ function heat(rt) {
     assert.strictEqual(B.shots.length, shots, '恢复门限试算产生炮弹');
     B.e.water = 0; B.e.thermalIdleInput = { ...B.e.thermalIdleInput, heatKw: 155, dryCool: 0 }; B.e.heatResumeAt = 0;
     forces.ai(B.e, B.p, 1 / 60);
+    assert(B.e.hold && B.e.heatResumeLow === SA.K.BATTLE.AI_HEAT_LOW, '停炉时错误套用了缺水复火线');
+    // 轴功率为零时热循环不会计入锅炉余热。恢复供汽后再验证停火仍升温的情况。
+    B.e.thermalIdleInput.shaftKw = 100; B.e.heatResumeAt = 0;
+    const high = SA.K.BATTLE.AI_HEAT_HIGH * B.e.heatMax;
+    assert(SA.Phys.thermalStep(high, 0, 1 / 60, B.e.thermalIdleInput).heat > high, '缺水夹具没有持续升温');
+    forces.ai(B.e, B.p, 1 / 60);
     assert(B.e.hold && B.e.heatResumeLow === SA.K.BATTLE.AI_HEAT_LOW, '缺水后平衡高于停火线却强行恢复射击');
     return { firstHold, fireAtHold, totalFire: B.e.events.fire, seconds: B.t, resumeLow, maxResumeLow, recovered };
   } finally { SA.K.BATTLE_TIME = oldTime; }
 }
+/** 码头齐射失去机枪和小锅炉后还剩可用火炮。水尽但仍可降温时，不能把半场耗在等恢复线上。 */
+function drySalvo(rt) {
+  const { SA, api } = rt, stage = evolve.stageFor(SA, 1, 6);
+  SA.S.d.vehicle = SA.S.starterVehicle();
+  const B = SA.Battle.debug.startSeeded({ mode: 'campaign', stageKey: '1,6', enemyVehicle: stage.vehicle,
+    aim: stage.aim, style: stage.style, terrain: stage.terrain, boss: stage.boss, tactic: stage.challenge.tactic,
+    statMultipliers: stage.statMultipliers }, 183946);
+  B.headless = true;
+  SA.V.each(B.e.v, (cell, r, c, layer) => {
+    if (cell.id === 'mg2' || cell.id === 'boiler_s') SA.Battle.debug.damage('e', r, c, layer, 100000);
+  });
+  const high = SA.K.BATTLE.AI_HEAT_HIGH;
+  B.e.water = 0;
+  B.e.heat = B.e.heatMax * (high + 0.001);
+  api.step(1 / 60);
+  assert(B.e.hold && B.e.weapons.some(w => !w.blocked), '缺水夹具未以可用火炮进入停火状态');
+  for (let i = 0; i < 12 * 60 && !B.e.events.fire; i++) api.step(1 / 60);
+  assert(B.e.events.fire, '码头齐射缺水后仍能降温，却连续十二秒没有复火');
+  assert(B.e.heatResumeLow < high && B.e.water === 0, '缺水复火绕过了停火线或补了冷却水');
+  const firstFire = B.t, resumeLow = B.e.heatResumeLow;
+  // 此车自然散热的平衡点约为 51%。单独设置可达的 60% 复火线，缺水时也应按它执行。
+  B.e.aiProfile = { heatHoldHigh: 75, heatHoldLow: 60 };
+  B.e.heat = B.e.heatMax * 0.76; B.e.heatResumeAt = 0;
+  api.step(1 / 60);
+  assert(B.e.hold && B.e.heatResumeLow === 0.6, '缺水恢复策略覆盖了专用温控');
+  return { firstFire, resumeLow };
+}
+
 function run() {
   const rt = runtime(), only = process.argv.find(x => x.startsWith('--case='))?.slice(7);
-  const tests = { selection, jets, tension, heat }, out = {};
+  const tests = { selection, jets, tension, heat, drySalvo }, out = {};
   for (const [name, test] of Object.entries(tests)) if (!only || only === name) out[name] = test(rt);
   return out;
 }

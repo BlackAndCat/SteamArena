@@ -164,7 +164,14 @@ function materials(SA) {
   } finally {
     if (earlyExtras === undefined) delete earlyChapter.shopExtras; else earlyChapter.shopExtras = earlyExtras;
   }
-  for (let wins = 0; wins < 21; wins++) SA.Camp.win();
+  // 冠军赛从黄铜公爵直接推进到铁甲圣堂。喷火器属于两场之间的精英赛，须按开放顺序实际领取。
+  for (const number of [1, 2, 3, 6, 10, 16, 17, 18, 19, 20, 21]) {
+    const entry = SA.S.arenaEntries(SA.Camp.category(number)).find(e => e.number === number && e.next);
+    assert(entry, `未开放第 ${number} 场`);
+    assert(!SA.S.buyable('flamer') && !SA.S.invCount('flamer'), '首胜圣堂侍从前已获得喷火器');
+    const [ci, si] = entry.key.split(',').map(Number);
+    SA.Camp.win(SA.Camp.stage(ci, si));
+  }
   assert(SA.Camp.hasMod('flamer') && SA.S.invCount('flamer') === 1);
   SA.S.takeStock('flamer', 4); // 材料夹具从没有可复用喷火器的库存开始。
   // 本章作者白名单提供合法售卖资格；材料门槛仍独立决定喷火器何时可买。

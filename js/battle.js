@@ -786,12 +786,17 @@ SA.Battle = (() => {
     return dmg;
   }
 
-  // 受击刷新后重算可用驱动，避免沿用碰撞前的动力缓存；本帧蓄压放能仍算可移动。
-  const canDrive = (s) => {
-    if (s.speed <= 0 || s.armorSpeedFactor <= 0) return false;
-    if (!s.supply && s.cold.length) return false;
+  // 受击后按幸存动力源重算，保留本帧已经释放的蓄汽。锅炉全被水炮暂熄时与实际供汽规则一致。
+  const availablePower = s => {
+    if (!s.supply && s.cold.length) return 0;
     const stored = s.storeMax > 0 ? Math.min(T.STORE_RELEASE_PER_SEC, Math.max(0, s.store || 0) / Math.max(1e-6, s.driveDt || 1 / 60) + (s.driveRelease || 0)) : 0;
-    return s.supply + stored > s.equip;
+    return s.supply + stored;
+  };
+  // 动力有余量仍可能因整车超出供能上限而停驶，使用与逐帧驾驶相同的重量和限速公式。
+  const canDrive = (s, water = s.water) => {
+    if (s.speed <= 0 || s.armorSpeedFactor <= 0) return false;
+    const supply = availablePower(s);
+    return supply > s.equip && SA.V.powerFactors(s.equip + SA.Phys.driveKw(s.dryKg + water, s.speed), supply).speed > 0;
   };
   // 近战打中残骸或已毁腿/髋时，把一次攻击预算按距撞点远近分给存活部件。
   function meleeDamage(def, att, imp, amount) {
@@ -1960,6 +1965,13 @@ SA.Battle = (() => {
         // 为渐近平衡留下约 1℃ 的恢复余量；平衡已接近停火线时继续安全保持，避免抖动开火。
         s.heatResumeLow = Math.min(heatHigh - 0.01, hi + 0.01);
       }
+      // 缺水后自然散热很慢，等到常规恢复线可能耗掉半场。默认 AI 以停火线附近约五秒的降温量为一次间隔。
+      // 保留至少 1℃ 的回差。停炉、停火仍会升温或已有专用温控设置时沿用原判定。
+      if (!s.water && s.thermalIdleInput.shaftKw > 0 && !Number.isFinite(profile.heatHoldLow) && !Number.isFinite(profile.heatHoldHigh)) {
+        const edge = (heatHigh - 0.01) * s.heatMax;
+        const drop = edge - SA.Phys.thermalStep(edge, 0, dt, s.thermalIdleInput).heat;
+        if (drop > 0) s.heatResumeLow = Math.max(s.heatResumeLow, heatHigh - Math.max(0.01, 5 * drop / dt / s.heatMax));
+      }
     }
     if (s.heat / s.heatMax < (s.hold ? s.heatResumeLow ?? heatLow : heatLow)) { s.hold = false; s.heatResumeAt = 0; }
     s.retarget -= dt;
@@ -2195,16 +2207,26 @@ SA.Battle = (() => {
     }
   }
 
-  // 倒车布雷不占炮组，驱动仍在的布雷车不能按空手车提前判负。
-  const canLayMines = s => s.speed > 0 && s.gear.some(g => g.m.mineDamage) && (canDrive(s) || s.cold.length > 0);
-  // 失去战斗力：没有动力（锅炉全毁），或者没有能开火的武器。返回原因，否则为 null
+  // 水量减少会减轻车重，暂熄的锅炉也会复燃。按冷却水耗尽时的最低重量判断还能否恢复行驶。
+  const canResumeDrive = s => s.speed > 0 && (s.cold.length > 0 || canDrive(s, 0));
+  // 布雷机构需要锅炉供汽并能倒车，不占用炮组。
+  const canLayMines = s => s.gear.some(g => g.m.mineDamage) && (s.supply > 0 || s.cold.length > 0) && canResumeDrive(s);
+  // 蓄汽尚能开炮或锅炉只是暂时熄火，都不能认定永久断供。
   function crippled(s) {
-    if (s.supply <= 0 && !s.cold.length) return SA.Config.text("battle_e35b14a75262");
+    if (availablePower(s) <= 0 && !s.cold.length) return SA.Config.text("battle_e35b14a75262");
     if (!s.weapons.some(w => !w.blocked) && !canLayMines(s)) return SA.Config.text("battle_3992a84f4604");
     return null;
   }
-  // 彻底没法打：开不了火，也撞不了人（有撞击件、有动力、能开动就还算能打）
-  const helpless = (s) => !!crippled(s) && !(canMelee(s) && (s.supply > 0 || s.cold.length));
+  // 远处瘫痪的撞击车无法主动接敌。对方也能冲撞时仍可能再次接触，不能在它撤步蓄力时举旗。
+  function helpless(s) {
+    if (!crippled(s)) return false;
+    if (!canMelee(s)) return true;
+    if (canResumeDrive(s) || B.p.tether || B.e.tether || B.p.vx - B.e.vx > T.RAM_SPEED_THRESHOLD) return false;
+    const other = isP(s) ? B.e : B.p;
+    if (canMelee(other) && canResumeDrive(other) && availablePower(s) > 0) return false;
+    // 贴身的撞锤和双足踢击不需要底盘再次起步。
+    return !(B.contact && (s.pistons.length || s.chassisId === 'biped') && (availablePower(s) > 0 || s.cold.length));
+  }
 
   // 彻底失能保留短等待；还能作战时给反击机会。新版试驾只让举旗方停火。
   // 只有对手会投降（玩家没了武器还能等对手烧干）；无画面模拟里视为玩家接受投降
@@ -2926,7 +2948,7 @@ SA.Battle = (() => {
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, cellAt,
     muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState,
-    canDrive, canMelee, clockLead, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
+    availablePower, canDrive, canMelee, clockLead, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
   return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };

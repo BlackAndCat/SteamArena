@@ -33,7 +33,10 @@ function runtime() {
     });
     if (outcome === 'draw') { B.draw = '回归夹具平手'; B.ending = SA.K.BATTLE.ENDING_TIME; }
     else api.kill(outcome === 'win' ? B.e : B.p, '回归夹具判负');
-    for (let i = 0; i < 600 && !B.done; i++) api.step(1 / 60);
+    for (let i = 0; i < 600 && !B.done; i++) {
+      api.step(1 / 60);
+      if (B.victoryFlag) api.skipResult(); // 无画面环境也要确认胜旗，才能进入正式结算。
+    }
     assert(result, '战斗没有生成正式结算结果');
     return { result, settlement: SA.S.settleBattle(result) };
   }
@@ -151,11 +154,22 @@ function checkIdentityLifecycle(SA, play) {
   const variants = SA.LEG_VARIANTS.filter(x => x.id === 'quad' && x.mt === 3);
   assert(variants.length >= 2, '需要两种同材质四足变体');
   assert(!SA.Camp.claimReward({ ...variants[0], unique: true }), '未通关时提前领取四足外观');
-  for (let i = 0; i < 14; i++) SA.Camp.win();
-  assert.strictEqual(copies(SA, 'quad:pedrail').length, 1, '第14胜没有发放步行履带');
+  // 步行履带归「棉花包」首胜。直冲冠军赛会跳过这轮可选赛，按实际邀请逐场结算。
+  for (const number of [1, 2, 3, 6, 10, 11, 12, 13, 14]) {
+    const entry = SA.S.arenaEntries(SA.Camp.category(number)).find(e => e.number === number && e.next);
+    assert(entry, `未开放第 ${number} 场`);
+    assert.strictEqual(copies(SA, 'quad:pedrail').length, 0, '首胜棉花包前已领到步行履带');
+    play(entry, 'win');
+    if (number === 10) {
+      // 先核对并取出码头齐射的三节普通四足，后面单独检查只剩唯一件时的出售保护。
+      assert.strictEqual(SA.S.stockOptions('quad', 3).length, 3, '码头齐射未发齐三节钢四足');
+      for (let i = 0; i < 3; i++) assert(!SA.S.takeStock('quad', 3).unique, '普通四足误带唯一身份');
+    }
+  }
+  assert.strictEqual(copies(SA, 'quad:pedrail').length, 1, '首胜棉花包没有发放步行履带');
   assert(!SA.Camp.claimReward({ ...variants[0], unique: true }), '未完成对应支线就能领取掷弹兵');
   for (const id of ['martha.1', 'martha.2', 'martha.3']) {
-    const entry = SA.S.arenaEntries('side').find(e => e.key === id);
+    const entry = SA.S.arenaEntries(SA.Camp.sideCategory(id)).find(e => e.key === id);
     assert(entry && !entry.lock, `${id} 前置完成后未开放`);
     play(entry, 'win');
   }
@@ -163,7 +177,7 @@ function checkIdentityLifecycle(SA, play) {
     assert.strictEqual(copies(SA, x.key).length, 1, `${x.key} 正式首胜没有入库`);
     assert(!SA.Camp.claimReward({ ...x, unique: true }), `${x.key} 可以重复领取`);
   }
-  const replay = SA.S.arenaEntries('side').find(e => e.key === 'martha.3');
+  const replay = SA.S.arenaEntries(SA.Camp.sideCategory('martha.3')).find(e => e.key === 'martha.3');
   play(replay, 'win');
   assert.strictEqual(copies(SA, 'quad:gren').length, 1, '重打支线重复发放唯一件');
   const [a, b] = variants;

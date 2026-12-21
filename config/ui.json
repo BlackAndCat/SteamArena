@@ -91,6 +91,7 @@
     "battle_view_alert_no_water": "没水了",
     "battle_view_alert_low_water": "水快没了",
     "battle_view_alert_no_power": "失去动力",
+    "battle_view_power_stored": "锅炉已毁，蓄压罐还剩 {{0}} 千焦",
     "battle_view_alert_track": "履带掉链，动不了",
     "battle_view_alert_no_weapon": "没有能开火的武器",
     "battle_view_disabled": "车瘫了",
