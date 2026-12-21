@@ -1573,13 +1573,16 @@ SA.BattleView.create = function createBattleView(api) {
     g = dg;
     fxLabels();
     if (RV) RV.drawLabels(g);
-    // 只能近战的车在车头还有空间且尚未踩油门时标出方向。
-    if (hud.ramOnly && (!sur || B.trial?.arenaShow) && !B.p.dir && B.e && frontEdge(B.e) - frontEdge(B.p) > 90) {
-      const x = Math.round(frontEdge(B.p) + 12), y = Math.round(groundAt(x) - C);
+    // 顶住后在车尾标出退路，拉开后再指向敌车。已经朝提示方向开时收起箭头。
+    const driveDir = hud.ramBack ? -1 : 1;
+    if (hud.ramOnly && (!sur || B.trial?.arenaShow) && B.e && B.p.dir !== driveDir &&
+        (hud.ramBack || frontEdge(B.e) - frontEdge(B.p) >= 90)) {
+      const edge = hud.ramBack ? cellX(B.p, B.p.minCol) : frontEdge(B.p);
+      const x = Math.round(edge + driveDir * 12), y = Math.round(groundAt(x) - C);
       g.save();
       for (let i = 0; i < 2; i++) {
-        const dx = x + i * 12;
-        g.beginPath(); g.moveTo(dx, y - 7); g.lineTo(dx + 7, y); g.lineTo(dx, y + 7);
+        const dx = x + driveDir * i * 12;
+        g.beginPath(); g.moveTo(dx, y - 7); g.lineTo(dx + driveDir * 7, y); g.lineTo(dx, y + 7);
         g.lineWidth = 6; g.strokeStyle = P.black; g.stroke();
         g.lineWidth = 3; g.strokeStyle = P.brass[3]; g.stroke();
       }
@@ -2622,9 +2625,15 @@ SA.BattleView.create = function createBattleView(api) {
     const noRanged = (!p.cold.length && api.availablePower(p) <= 0) || !p.weapons.some(w => !w.blocked);
     const driveOnly = live && noRanged && api.canDrive(p);
     hud.ramOnly = driveOnly && api.canMelee(p);
+    // 铲斗和撞角持续顶住只算一次。等自然反弹结束仍未脱离，才提示倒车蓄速。
+    // 撞锤、骑士臂和双足可以贴身连续攻击；退到场边也不再催退。
+    hud.ramBack = hud.ramOnly && B.e && p.rams > 0 && !p.pistons.length && p.chassisId !== 'biped' &&
+      (hud.ramBack || (B.ramContact && B.ramCd <= 0)) && frontEdge(B.e) - frontEdge(p) < 90 &&
+      (!B.bounds || cellX(p, p.minCol) - B.bounds.left > 32);
     const mineOnly = driveOnly && !hud.ramOnly && api.canLayMines(p);
     hud.root.classList.toggle('drive-only', !!driveOnly);
     hud.root.classList.toggle('ram-only', !!hud.ramOnly);
+    hud.root.classList.toggle('ram-back', !!hud.ramBack);
     hud.root.classList.toggle('mine-only', !!mineOnly);
     // 撤退提示按判平时的失能规则判断，等锅炉复燃、还能倒车布雷或贴身敲击时不催退。
     // 只剩普通驾驶时仍能闪避或等待，不自动撤退。

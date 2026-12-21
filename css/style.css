@@ -1348,8 +1348,11 @@ body[data-yard] #screen { min-height: 0; }
   align-self: center; display: flex; width: auto; flex: none;
 }
 .bt.drive-only:not(.touchui) .bt-fire { display: none; }
+/* 失去远程火力时，右圈不再招呼玩家开火。保留占位，避免左手摇杆突然挪动。 */
+.bt:is(.drive-only,.stranded) :is(.bt-aimhome,.bt-aimring) { visibility: hidden; }
 .bt.drive-only .bt-move .btn { min-width: 64px; min-height: 42px; }
-.bt.ram-only .bt-stick, .bt.ram-only .bt-move .btn:last-child,
+.bt.ram-only .bt-stick, .bt.ram-only:not(.ram-back) .bt-move .btn:last-child,
+.bt.ram-back .bt-move .btn:first-child,
 .bt.mine-only .bt-stick, .bt.mine-only .bt-move .btn:first-child,
 .bt.stranded .dash-act > .px-btn { outline: 2px solid #ffdb7b; outline-offset: 2px; }
 /* 教程讲到这一步时，对应的真按钮一闪一闪（黄铜描边，按步跳，不渐变） */

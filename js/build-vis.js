@@ -162,3 +162,4 @@ SA.BUILD_VIS += '+load-preview'; // 升材和耐久改装在付款前提示整�
 SA.BUILD_VIS += '+salvage-cards'; // 领取按钮、同款材质与参数随实物显示，允许明确跳过缴获。
 SA.BUILD_VIS += '+mine-drive'; // 无炮但能布雷时点亮后退操作，纯驾驶攻击开局不再误亮火炮故障灯。
 SA.BUILD_VIS += '+queen-fuse'; // 决赛巨炮随蓄势点亮炮架和炮口，低特效同样可见。
+SA.BUILD_VIS += '+ram-retry'; // 只剩冲撞时，按接触和冲刺距离切换车尾与车头方向提示。
