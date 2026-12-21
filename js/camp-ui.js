@@ -7,24 +7,45 @@ SA.CampUI = (() => {
   const d = () => SA.S.d;
   const { salvageOptions, unlockLines, chIndex, stage, dev } = SA.Camp;
 
+  // 只比较车上同款普通件的最低材质。耐久改装和唯一件有各自的价值，领取只入库，不替玩家换装。
+  function mountedMaterial(x) {
+    if (x.unique) return null;
+    let low = Infinity, high = 0;
+    SA.V.each(d().vehicle, cell => {
+      if (cell.id !== x.id || SA.isUnique(cell)) return;
+      low = Math.min(low, cell.mt || 1);
+      high = Math.max(high, cell.mt || 1);
+    });
+    if (!high) return null;
+    return h('div', { class: x.mt > low ? 'salvage-higher' : 'muted' },
+      SA.Config.text(low === high ? 'salvage_current' : 'salvage_mounted', SA.MATS[low].name));
+  }
+
   function salvageDialog(survivors, next, received, onReport = false) {
-    const opts = salvageOptions(survivors);
+    const opts = salvageOptions(survivors).sort((a, b) => !!b.unique - !!a.unique);
     if (!opts.length) { next(); return; }
-    const name = (x) => (x.mt > 1 ? `${SA.MATS[x.mt].name}${M[x.id].name}` : M[x.id].name);
-    SA.UI.dialog(SA.Config.text("camp_ui_5cbdfd1def9d"), [
-      // 唯一件单独一张金边卡片排在最前：只能在这里拿到，而且每个存档只有一次
-      h('div', { class: 'salvage' }, opts.slice().sort((a, b) => !!b.unique - !!a.unique).map(x => h('div', { class: `dlg-item ${x.unique ? 'uniq-card' : ''}` }, SA.SPR.moduleCanvas(x.id, 1, x.mt),
-        h('div', {}, x.unique ? h('span', { class: 'chip uniq big' }, SA.Config.text("camp_ui_b98b7fd2b55b")) : null, x.unique ? ' ' : null, h('b', {}, name(x)), ' ', matChip(x.mt),
-          h('div', { class: 'muted' }, SA.UI.statLine(x.id, x.mt)),
-          x.unique ? h('div', { class: 'uniq-note' }, SA.Config.text("camp_ui_a42c41f45f38")) : null)))),
-    ],opts.map(x => ({ label: SA.Config.text("camp_ui_88cd706e4c17", `${x.unique ? '★ ' : ''}`, `${name(x)}`), primary: x.mt >= 5 || !!x.unique, onClick: () => {
-      if (!SA.Camp.claimSalvage(x, received)) { SA.UI.toast(SA.Config.text("camp_ui_b4532df81ba6", `${name(x)}`)); next(); return; }
-      // 对话框关闭时只保存了选择前的状态。领取后立即落盘，后续解锁窗口期间刷新也保留这件缴获。
-      SA.S.save();
-      // 紧凑战报直接列出刚选中的实物，避免成功提示遮住回车间按钮。
-      if (!onReport) SA.UI.toast(SA.Config.text("camp_ui_758a9a07c654", `${name(x)}`));
-      next();
-    } })), false, next);
+    const list = h('div', { class: 'salvage' });
+    const actions = opts.map(x => {
+      const part = x.unique?.name || M[x.id].name;
+      const name = x.mt > 1 ? SA.Config.text('module_material_name', SA.MATS[x.mt].name, part) : part;
+      // 文本管理器按实物身份识别卡片，避免随机排序后沿用上次位于第一格的装备参数。
+      const card = h('div', { class: `dlg-item ${x.unique ? 'uniq-card' : ''}`, 'data-page-key': `salvage:${x.unique?.key || x.id}:${x.mt}` },
+        SA.SPR.moduleCanvas(x.id, 1, x.mt, x.look),
+        h('div', { class: 'salvage-info' }, h('b', {}, part), ' ', matChip(x.mt), mountedMaterial(x),
+          x.unique ? h('div', { class: 'uniq-note' }, SA.Config.text("camp_ui_b98b7fd2b55b"), ' · ', SA.Config.text("camp_ui_a42c41f45f38")) : null),
+        h('details', {}, h('summary', {}, SA.Config.text('salvage_stats')), SA.UI.statLine(x.id, x.mt)));
+      list.append(card);
+      // 领取键与实物共用一张卡。按钮保留完整的读屏名称，窄屏无需重复一遍长材料名。
+      const label = h('span', {}, SA.Config.text('camp_ui_88cd706e4c17'), h('span', { class: 'salvage-target' }, ' ', name));
+      return { slot: card, label, primary: x.mt >= 5 || !!x.unique, onClick: () => {
+        if (!SA.Camp.claimSalvage(x, received)) { SA.UI.toast(SA.Config.text("camp_ui_b4532df81ba6", name)); next(); return; }
+        // 领取后立即落盘，后续解锁窗口期间刷新也保留这件缴获。
+        SA.S.save();
+        if (!onReport) SA.UI.toast(SA.Config.text("camp_ui_758a9a07c654", name));
+        next();
+      } };
+    });
+    SA.UI.dialog(SA.Config.text("camp_ui_5cbdfd1def9d"), list, actions, SA.Config.text('salvage_skip'), next);
   }
 
   // u.lines：额外的整句（比如支线开放），和解锁清单排在一起

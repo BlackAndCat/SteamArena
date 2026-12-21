@@ -78,10 +78,16 @@ SA.UI = (() => {
     m.innerHTML = '';
     const btns = actions.map(a => h('button', { class: `btn ${a.primary ? 'primary' : ''}`, onclick: () => { modalOnClose = null; closeModal(); a.onClick(); } }, a.label));
     if (cancelLabel !== false || !btns.length) btns.push(h('button', { class: 'btn', onclick: closeModal }, actions.length ? cancelLabel : SA.Config.text("ui_de32e20193ad")));
+    // 缴获键跟随各自的零件卡滚动，跳过仍在底栏。所有按钮共用原来的焦点和关闭流程。
+    const footer = btns.filter((btn, i) => {
+      const slot = actions[i]?.slot;
+      if (slot) slot.append(btn);
+      return !slot;
+    });
     m.append(h('div', { class: 'panel dialog' },
       h('div', { class: 'panel-head' }, h('h2', {}, title)),
       h('div', { class: 'panel-body' }, body),
-      h('div', { class: 'dialog-actions' }, btns)));
+      h('div', { class: 'dialog-actions' }, footer)));
     m.hidden = false;
     modalOnClose = onDismiss;
     // 结算的重试键可能排在车间之后。仅按明确指定的操作移交焦点，购买等确认窗保持原顺序。

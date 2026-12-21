@@ -199,11 +199,62 @@ function checkSalvageChoice() {
   assert(canvas.every(el => el.crop[0] === -1 && el.crop[1] === 0), '实物透明边裁剪不正确');
   SA.S.load();
   assert.deepStrictEqual({ ...SA.S.d.inv }, { cannon_s: 1, armor: 1 }, '手选后立即刷新丢件或多发');
+
+  // 明确跳过只放弃额外缴获，已经入库的首胜赠品和对应战报都要保留。
+  SA.S.reset();
+  const skipped = play(SA.S.arenaEntries('camp').find(row => row.next), 'win');
+  skipped.survivors = result.survivors;
+  SA.UI.afterBattle(skipped);
+  button(SA.Config.text('salvage_skip')).events.click();
+  canvas.length = 0;
+  visit(modal);
+  assert.equal(canvas.length, 1, '跳过后战报只显示固定赠品');
+  SA.S.load();
+  assert.deepStrictEqual({ ...SA.S.d.inv }, { cannon_s: 1 }, '跳过缴获不应吞掉赠品或自动领取');
+}
+
+// 同一种炮的两个材质可以同时入选。逐张核对参数、车上最低材质和实际领取目标，不依赖随机顺序。
+function checkSalvageCards() {
+  const { SA, modal, button } = runtime(true);
+  SA.S.reset();
+  for (let i = 0; i < SA.RULES.league.camp.length; i++) SA.Camp.win();
+  const d = SA.S.d, gifts = [], items = [{ id: 'mortar', mt: 5 }, { id: 'mortar', mt: 6 }, { id: 'side_cannon', mt: 6 }];
+  d.vehicle = require('./fixed-balance').reference(SA, 34, 1);
+  d.vehicle.body[6][8] = SA.newCell('mortar', 3);
+  assert(SA.V.stats(d.vehicle).canDeploy);
+  let steps = 0;
+  const show = () => SA.Camp.salvageDialog(items, () => steps++, gifts, true);
+  const descendants = el => [el, ...(el.children || []).flatMap(descendants)];
+  const before = JSON.stringify([d.inv, d.ingots, d.money, d.vehicle]);
+  show();
+  const cards = descendants(modal).filter(el => el.className?.includes('dlg-item'));
+  assert.equal(cards.length, 3);
+  for (const item of items) {
+    const name = SA.Config.text('module_material_name', SA.MATS[item.mt].name, SA.MODULES[item.id].name);
+    const card = cards.find(el => el.textContent.includes(SA.UI.statLine(item.id, item.mt)));
+    assert(card && descendants(card).some(el => el.tag === 'button' && el.textContent.includes(name)), '卡片和领取按钮必须对应同一件实物');
+    if (item.id === 'mortar') assert(card.textContent.includes(SA.Config.text('salvage_mounted', SA.MATS[3].name)));
+  }
+  const skip = button(SA.Config.text('salvage_skip'));
+  assert(skip, '缴获缺少可见的跳过入口');
+  skip.events.click();
+  assert.equal(steps, 1);
+  assert.equal(gifts.length, 0);
+  assert.equal(JSON.stringify([d.inv, d.ingots, d.money, d.vehicle]), before);
+  show();
+  const target = SA.Config.text('module_material_name', SA.MATS[6].name, SA.MODULES.mortar.name);
+  const key = SA.invKey('mortar', 6), count = d.inv[key] || 0;
+  button(target).events.click();
+  assert.equal(steps, 2);
+  assert.deepStrictEqual(gifts.map(x => [x.id, x.mt, x.count]), [['mortar', 6, 1]]);
+  SA.S.load();
+  assert.equal(SA.S.d.inv[key], count + 1);
 }
 
 function run() {
   checkClockReport();
   checkSalvageChoice();
+  checkSalvageCards();
   checkRetryReport();
   checkTourReport();
   const { SA, play, modal, toast, button } = runtime();
