@@ -114,8 +114,6 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
   }
 
   function fight(entry, number, build) {
-    entry.start();
-    assert(opts && !opts.replay);
     const observed = new Set();
     for (let i = 0; i < 15; i++) {
       // 全收集对照三败后换一次。直冲和购炮路线每三败可再换装，照常付费，共试十五次。
@@ -123,6 +121,10 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
         build = assemble(number, 1 - build.variant);
         refits++;
       }
+      // 每次重试都是独立出战。不能沿用上一局的参数，否则会按重复战报拦截结算。
+      opts = null;
+      entry.start();
+      assert(opts && !opts.replay && opts.contract === d.battles, entry.name + ' 未取得本局出战信息');
       const match = { p: V.clone(d.vehicle), e: opts.enemyVehicle,
         pStyle: build.style, pAim: 0.8, eStyle: opts.style, eAim: opts.aim, eBoss: opts.boss, eTactic: opts.tactic,
         eStatMultipliers: opts.statMultipliers, terrain: opts.terrain, bounds: opts.bounds,

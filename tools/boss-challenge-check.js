@@ -79,6 +79,13 @@ function run() {
   SA.Battle.start = o => { opts = o; };
   const result = (win, extra = {}) => ({ mode: opts.mode, opts, win, replay: !!opts.replay,
     enemyName: opts.enemyName, prize: opts.prize, playerVehicle: SA.V.clone(SA.S.d.vehicle), survivors: [], ...extra });
+  // 战报关闭、重绘和读档都不能再处理同一次出战。比较整份存档，才能同时发现战损、利息和战绩重记。
+  function rejectDuplicate(res) {
+    const before = JSON.stringify(SA.S.d);
+    const retry = SA.S.settleBattle(res);
+    assert(JSON.stringify(SA.S.d) === before, res.mode + ' 重复结算改动了存档');
+    assert.equal(retry.lines.length + retry.pre.length, 0, '过期结算仍可领取奖励');
+  }
   // 未开放、非法编号和越关结算不能写入新档。
   const initial = JSON.stringify(SA.S.d);
   for (const key of [undefined, 'x', '3,0', '0,1']) {
@@ -124,9 +131,12 @@ function run() {
     }
     const untouched = stock();
     for (const draw of [false, true]) {
-      SA.S.settleBattle(result(false, { draw }));
+      const loss = result(false, { draw });
+      SA.S.settleBattle(loss);
+      rejectDuplicate(loss);
       assert.equal(stock(), untouched, '失败或平局发出物品');
       assert.equal(location(), beforeLocation, '失败或平局推进冠军');
+      entry.start();
     }
     const win = result(true);
     SA.S.settleBattle(win);
@@ -240,13 +250,50 @@ function run() {
   assert(SA.S.arenaEntries('camp').every(e => e.replay));
   // 每轮只能挑战当轮对手，先前打开的列表不能重复启动比赛。换季重新从第一位揭晓。
   const firstTour = SA.S.arenaEntries('tour')[0];
+  // 留有贷款或下注的老存档也只能结算一份。第一次失败输掉赌注，重试平局退还赌注并发出场费。
+  const wallet = SA.S.d.money, played = SA.S.d.battles, lost = SA.S.d.losses;
+  SA.S.d.debt = 100;
+  for (const draw of [false, true]) {
+    SA.S.placeBet(40, 2);
+    firstTour.start();
+    const attempt = result(false, { draw });
+    SA.S.settleBattle(attempt);
+    assert.equal(SA.S.d.round, 0);
+    assert.equal(SA.S.d.bet, null);
+    assert.equal(SA.S.d.losses, lost + 1);
+    assert.equal(SA.S.d.battles, played + (draw ? 2 : 1));
+    assert.equal(SA.S.d.money, wallet - 40 + (draw ? 30 : 0));
+    assert.equal(SA.S.d.debt, draw ? 121 : 110);
+    rejectDuplicate(attempt);
+  }
+  SA.S.d.debt = 0;
+  const champion = SA.S.d.champion, aether = SA.S.d.ingots.aether || 0;
+  let openingWin;
   for (let i = 0; i < SA.OPPONENTS.length; i++) {
     const rows = SA.S.arenaEntries('tour');
     assert.equal(rows.length, i + 1);
     assert.deepEqual(Array.from(rows.filter(e => !e.lock), e => e.key), [i]);
     rows[i].start();
     assert.equal(opts.mode, 'tournament');
-    SA.S.settleBattle(result(true));
+    const victory = result(true), startMoney = SA.S.d.money;
+    if (i === 0) openingWin = victory;
+    SA.S.settleBattle(victory);
+    const final = i === SA.OPPONENTS.length - 1;
+    assert.equal(SA.S.d.money, startMoney + rows[i].prize, '锦标赛奖金与赛前报价不同');
+    assert.equal(SA.S.d.round, final ? 0 : i + 1);
+    assert.equal(SA.S.d.season, final ? 2 : 1);
+    assert.equal(SA.S.d.champion, champion + Number(final));
+    assert.equal(SA.S.d.ingots.aether || 0, aether + Number(final));
+    rejectDuplicate(victory);
+    if (final) {
+      SA.S.load();
+      assert.equal(SA.S.d.season, 2);
+      assert.equal(SA.S.d.round, 0);
+      assert.equal(SA.S.d.champion, champion + 1);
+      assert.equal(SA.S.d.ingots.aether, aether + 1);
+      rejectDuplicate(victory);
+      rejectDuplicate(openingWin);
+    }
     opts = null;
     rows[i].start();
     assert.equal(opts, null, '上一轮仍能开赛');
@@ -254,6 +301,15 @@ function run() {
   assert.equal(SA.S.arenaEntries('tour').length, 1);
   firstTour.start();
   assert.equal(opts, null, '上一赛季的首轮仍能开赛');
+  // 保留同一个场次号，单独验证赛季与对手的约束，避免前两项被流水号校验掩盖。
+  SA.S.arenaEntries('tour')[0].start();
+  for (const invalid of [{ season: 1 }, { round: 1 }, { contract: undefined }])
+    rejectDuplicate(result(true, { opts: { ...opts, ...invalid } }));
+  const street = SA.S.arenaEntries('street')[0];
+  street.start();
+  const outing = result(true);
+  SA.S.settleBattle(outing);
+  rejectDuplicate(outing);
   assert(SA.S.sellStock('tank_s', 1) > 0);
   assert(SA.S.buy('tank_s'), '已通关赠品不能补购');
   const completed = JSON.parse(JSON.stringify(SA.S.d));

@@ -442,7 +442,7 @@ SA.S = (() => {
               save();
             }
             const latest = SA.Camp.stage(ci, si);
-            // 保留原作者坐标给战场、剧情和旧存档。商业复赛另带当局序号，防止同一战报重复付款。
+            // 保留原作者坐标给战场、剧情和旧存档。每次真正开战才取序号，重试同一场也会换新凭据。
             SA.Battle.start({ mode: 'campaign', stageKey: key, storyKey: key, replay, contract: D.battles, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, bounds: chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: stagePrize(latest, replay), rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
           } });
       }));
@@ -462,7 +462,7 @@ SA.S = (() => {
         title: SA.Config.text("state_f98b29d88349", `${i + 1}`, `${op.name}`), lock: i < D.round ? SA.Config.text("state_5c9b23250da9") : null,
         start: () => {
           if (D !== d || D.season !== season || D.round !== i) return;
-          SA.Battle.start({ mode: 'tournament', enemyVehicle: op.vehicle, enemyName: op.name, aim: op.aim, terrain, boss: i === SA.OPPONENTS.length - 1, hpMul: op.hpMul, prize: op.prize });
+          SA.Battle.start({ mode: 'tournament', season, round: i, contract: D.battles, enemyVehicle: op.vehicle, enemyName: op.name, aim: op.aim, terrain, boss: i === SA.OPPONENTS.length - 1, hpMul: op.hpMul, prize: op.prize });
         } };
     });
     if (mode === 'street') {
@@ -472,7 +472,7 @@ SA.S = (() => {
         const v = SA.Street.vehicleOf(o), cap = SA.Street.cap(i);
         return { key: i, name: o.name, pilot: o.pilot, blurb: SA.Config.text("state_72c6ba1f6c5b"), v, rating: o.rating, prize: o.prize, terrain: o.terrain || 'flat',
           tag: ['', SA.Config.text("state_2b94bb840fd2", `${cap}`)], title: `${tier.name} · ${o.name}`, lock: me > cap ? SA.Config.text("state_4ef28d7ca4c7", `${me}`, `${cap}`) : null,
-          start: () => SA.Battle.start({ mode: 'street', streetTier: i, enemyVehicle: v, enemyName: o.name, aim: o.aim, terrain: o.terrain, hpMul: 1, prize: o.prize }) };
+          start: () => SA.Battle.start({ mode: 'street', streetTier: i, contract: D.battles, enemyVehicle: v, enemyName: o.name, aim: o.aim, terrain: o.terrain, hpMul: 1, prize: o.prize }) };
       });
     }
     return [];
@@ -499,6 +499,11 @@ SA.S = (() => {
     const lines = [], pre = [], money0 = d.money;
     // 序战结尾由独立演出回调调用 finishOpeningDuel，任何重复的通用结算都不能写入正式资产或战绩。
     if (res.opts?.openingDuel) return { lines, pre, money0 };
+    // 败局、平局都可能留在原位，不能仅凭对手判断是否已结算。先核对开战序号，再记战损、出场费和利息。
+    if (res.opts?.contract != null && res.opts.contract !== d.battles) return { lines, pre, money0 };
+    // 锦标赛每季使用同一份名单，旧赛季末轮的回调不能替下一季打掉首轮。
+    if (res.mode === 'tournament' && (res.replay || !SA.Camp.has('season') || res.opts?.season !== d.season ||
+        res.opts.round !== d.round || res.opts.contract !== d.battles)) return { lines, pre, money0 };
     let received = [];
     // 只有回车间入口的胜利战报随结算领取免修。独立维修按钮仍可手动领取，复赛不再领取首胜待遇。
     const repairFree = res.mode === 'campaign' && (res.opts?.repairFree === true ||

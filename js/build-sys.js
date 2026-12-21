@@ -126,3 +126,4 @@ SA.BUILD_SYS += '+steel-round'; // 钢材阶段的烟囱、公爵和棉花包首
 SA.BUILD_SYS += '+crew-groups'; // 按可用武器型号统计出战分工，区分炮组和装填人数。
 SA.BUILD_SYS += '+crew-heat'; // 副驾驶暂停高温击发，手操和装填不受影响。
 SA.BUILD_SYS += '+clock-score'; // 有画面的战斗也把超时裁决的原始分数交给战报。
+SA.BUILD_SYS += '+round-ticket'; // 结算核对本次出战，跨季或重复回调不再越轮、计息和发钱。

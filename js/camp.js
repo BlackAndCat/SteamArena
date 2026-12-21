@@ -666,7 +666,7 @@ SA.Side = (() => {
   function battleOpts(found) {
     const { line, ep } = found, done = won(ep.id);
     const ch = SA.CAMPAIGN[parse(ep.open?.after)[0]];
-    return { mode: 'side', sideId: ep.id, sideLine: line.id, replay: done, tactic: ep.tactic, statMultipliers: ep.statMultipliers,
+    return { mode: 'side', sideId: ep.id, sideLine: line.id, replay: done, contract: SA.S.d.battles, tactic: ep.tactic, statMultipliers: ep.statMultipliers,
       enemyVehicle: vehicle(ep), enemyName: ep.vehicleName || ep.name, aim: ep.aim, style: ep.style, terrain: ep.terrain || 'flat',
       bounds: ep.bounds || ch?.bounds || null, scene: ep.scene || null, boss: !!ep.boss, hpMul: 1,
       prize: done || !ep.rewardMoney ? 0 : (ep.prize || 0), rewardMoney: !!ep.rewardMoney, uniqueLoot: done ? [] : (ep.uniqueLoot || []) };

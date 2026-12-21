@@ -113,10 +113,11 @@ function checkRetryReport() {
   context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
   SA.S.reset();
   for (let i = 0; i < 3; i++) SA.Camp.win();
-  const entry = SA.S.arenaEntries('camp').find(row => row.next);
   SA.V.each(SA.S.d.vehicle, cell => { cell.hp -= 1; });
   const before = JSON.stringify(SA.S.d.vehicle);
   for (const outcome of ['loss', 'draw', 'retreat']) {
+    // 每局结束后会重新读档，和重开赛程一样使用新档上的出战入口。
+    const entry = SA.S.arenaEntries('camp').find(row => row.next);
     const res = play(entry, outcome);
     SA.UI.afterBattle(res);
     assert(!res.timeout && !modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '未到时限却展示了裁决');

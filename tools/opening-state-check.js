@@ -56,9 +56,12 @@ assert.equal(opts.rewardMoney, true);
 function result(extra = {}) {
   return { mode: 'campaign', opts, enemyName: opts.enemyName, prize: opts.prize, playerVehicle: SA.V.clone(SA.S.d.vehicle), survivors: [], ...extra };
 }
+// 败、平、胜是三次独立出战。每次重试从赛程入口取得新的场次号，只有重复回调才复用旧结果。
 SA.S.settleBattle(result({ win: false }));
+SA.S.arenaEntries('camp').find(x => x.next).start();
 SA.S.settleBattle(result({ win: false, draw: true }));
 assert.equal(SA.S.d.money, 0);
+SA.S.arenaEntries('camp').find(x => x.next).start();
 const first = result({ win: true }), firstPrize = opts.prize;
 assert(firstPrize > 0);
 SA.S.settleBattle(first);
@@ -79,9 +82,12 @@ assert.equal(SA.S.d.money, firstPrize + secondPrize);
 assert.equal(SA.S.invCount('cannon_s'), 1);
 assert.equal(SA.S.d.opening.phase, 'complete');
 // 真实零金币开局的第三胜才发出线补贴。重试不能提款，首胜到手可直接买齐第一轮改装。
-SA.S.arenaEntries('camp').find(x => x.next).start();
-for (let i = 0; i < 2; i++) SA.S.settleBattle(result({ win: false, draw: true }));
+for (let i = 0; i < 2; i++) {
+  SA.S.arenaEntries('camp').find(x => x.next).start();
+  SA.S.settleBattle(result({ win: false, draw: true }));
+}
 assert.equal(SA.S.d.money, firstPrize + secondPrize);
+SA.S.arenaEntries('camp').find(x => x.next).start();
 const qualified = result({ win: true });
 SA.S.settleBattle(qualified);
 assert.equal(SA.S.d.money, 450);
