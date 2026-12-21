@@ -143,3 +143,4 @@ SA.BUILD_VIS += '+venue-cheers-v1'; // 战役四场地的破件反应、胜利�
 SA.BUILD_VIS += '+armory-art-live'; // 十件实装造型、滑轨后坐、喷水与场地机关。
 SA.BUILD_VIS += '+crown-arena'; // 三场海选、赛程板、入场喊话与车手退场。
 SA.BUILD_VIS += '+title-new-game'; // 标题页分开继续游戏与确认开新档。
+SA.BUILD_VIS += '+battle-cues'; // 开战号令、普通与首领胜利短曲、战报落款及判胜后的战场退音。

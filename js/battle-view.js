@@ -3300,7 +3300,7 @@ SA.BattleView.create = function createBattleView(api) {
       cv.style.filter = '';
       BA?.cue('ready');
       B.aim = B.aimScreen = null;
-    }
+    } else if (!I.shook.land) BA?.signal(true);
     tutGlow(null);
     B.intro = null;
     B.keys.left = B.keys.right = B.keys.fire = B.keys.jump = B.keys.crouch = false;
@@ -3412,6 +3412,7 @@ SA.BattleView.create = function createBattleView(api) {
     camAt(cx, z, bot);
     const once = (k, fn) => { if (!I.shook[k]) { I.shook[k] = true; fn(); } };
     if (t >= CINE.land) once('land', () => {
+      BA?.signal(false);
       B.shake = Math.max(B.shake, 6);
       for (let i = 0; i < 14; i++) I.puffs.push({ x: W / 2 + vr(-110, 110), y: H * 0.34 + 110, vx: vr(-160, 160), vy: vr(-60, 10), life: vr(0.4, 0.8), max: 0.8, r: vr(6, 12), col: P.bg[5] });
     });
@@ -4157,6 +4158,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 沿用现成的胜负与重试控件。切场重建试驾状态，不让战损和按住的输入带到下一场。
   function presentTrial(win, draw) {
     const { round, version } = B.trial;
+    if (win && !draw) SA.BattleAudio?.report?.(B.opts);
     const actions = [{ label: SA.Config.text('ui_challenge_retry'), onClick: () => SA.Battle.start(B.opts) }];
     if (round === 1) actions.push({ label: SA.Config.text('ui_challenge_next'), primary: true, onClick: () => {
       const url = new URL(location.href);

@@ -121,10 +121,10 @@ SA.Audio.campaignMusic = (name, start) => {
     finish(seconds) { state.ending = seconds; },
     dispose() { state.playing = false; state.disposed = true; } };
 };
-function start(scene, mode = 'campaign', release = false) {
+function start(scene, mode = 'campaign', release = false, boss = false) {
   loaded.clear(); heard.length = 0; loops.clear(); SA.RELEASE = release;
   const stage = SA.Camp.stage(0, 0);
-  const b = SA.Battle.startState({ mode, stageKey: '0,0', storyKey: '0,0', enemyVehicle: stage.vehicle, enemyName: stage.name });
+  const b = SA.Battle.startState({ mode, boss, stageKey: '0,0', storyKey: '0,0', enemyVehicle: stage.vehicle, enemyName: stage.name });
   return { b, audio: SA.BattleAudio.make({ getB: () => b, scene }) };
 }
 function state(b) {
@@ -132,6 +132,56 @@ function state(b) {
 }
 // 每场只加载自己的成片。旧锻造场仍走原先的多层反应，纺织厂与后巷只共用环境底声。
 const reactions = () => heard.filter(name => /^trial\.(crowd|venue)\./.test(name));
+// 短曲不可借用整曲的循环播放，也不能因跳过徽章、暂停或保留胜利画面而重复起音。
+const cues = () => heard.filter(name => name.startsWith('cue.'));
+for (const boss of [false, true]) {
+  const { b, audio } = start('qual', 'campaign', false, boss);
+  const entry = boss ? 'cue.muster' : 'cue.call', win = boss ? 'cue.crown' : 'cue.victory';
+  assert.deepEqual([...loaded].filter(n => n.startsWith('cue.')), [entry, win, 'cue.ledger']);
+  for (const name of [entry, win, 'cue.ledger']) {
+    const file = fs.readFileSync(path.join(__dirname, '..', 'audio', SA.Audio.file(name, 0)));
+    assert.equal(file.toString('ascii', 8, 12), 'WAVE');
+    assert.deepEqual([file.readUInt16LE(22), file.readUInt32LE(24), file.readUInt16LE(34)], [2, 48000, 24]);
+  }
+  const song = music.at(-1), before = state(b);
+  audio.signal(boss); audio.signal(!boss);
+  assert.deepEqual(cues(), [entry]);
+  assert(song.level[0] < 0.3);
+  for (let i = 0; i < 60; i++) audio.tick(1 / 60);
+  assert.equal(song.level[0], 1);
+  assert.equal(state(b), before);
+  b.e.dead = true; b.ending = 5.5;
+  if (boss) b.surrender = 'accepted';
+  for (let i = 0; i < 30; i++) audio.tick(1 / 60);
+  assert.deepEqual(cues(), [entry], '最后一击先于胜利乐句');
+  assert(song.ending <= 0.56);
+  for (let i = 0; i < 210; i++) audio.tick(1 / 60);
+  audio.stop(); audio.tick(1 / 60); audio.dispose();
+  assert.deepEqual(cues(), [entry, win]);
+  SA.BattleAudio.report(b.opts);
+  assert.deepEqual(cues(), [entry, win, 'cue.ledger']);
+}
+for (const result of ['draw', 'loss', 'skip']) {
+  const { b, audio } = start('rural');
+  b.ending = 5.5; b.draw = result === 'draw';
+  b.p.dead = result === 'loss'; b.e.dead = result === 'skip';
+  for (let i = 0; i < (result === 'skip' ? 6 : 100); i++) audio.tick(1 / 60);
+  audio.dispose();
+  assert.deepEqual(cues(), [], '平局、失利和提前离场都不能补响凯旋');
+}
+// 直接跳过徽章时，刚解码完的乐句可以接上。开火后或错过时机则留给炮声。
+for (const scenario of ['ready', 'fired', 'late']) {
+  const { b, audio } = start('rural');
+  loaded.delete('cue.call');
+  audio.signal(true);
+  assert.deepEqual(cues(), []);
+  if (scenario === 'fired') b.p.events.fire = 1;
+  audio.tick(scenario === 'late' ? 0.3 : 0.05);
+  loaded.add('cue.call');
+  audio.tick(0.02);
+  assert.deepEqual(cues(), scenario === 'ready' ? ['cue.call'] : []);
+  audio.dispose();
+}
 for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass Alley'], ['suburb', 'Loom & Steam'], ['qual', 'Iron Clash']]) {
   const { b, audio } = start(scene), before = state(b), song = music.at(-1);
   const bank = 'trial.venue.' + scene + '.';

@@ -4,6 +4,10 @@
 
 2026-12-17，用户提供用 Google Lyria 生成的 9 首 MP3，明确同意随项目入库供跨设备试听。2026-12-18，用户同意将配乐接入开发版主线闯关，发行包仍不含这些 MP3。`music/` 保留原始音频，Clockwork Workshop 与 Iron Clash 采用延长版。下列 WAV 素材的许可不适用于这些配乐。
 
+## 战斗短曲
+
+`music/cue-call.wav`（开战号令）、`cue-muster.wav`（低弦备战）、`cue-victory.wav`（齐奏报捷）、`cue-crown.wav`（双句凯旋）和 `cue-ledger.wav`（结算落款）均为本项目编排的 48 kHz、24 位立体声短曲。乐器单音来自 Versilian Studios / Sam Gossner 与 Simon Dalzell 的 [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE)，采样按 [CC0 1.0](https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE) 提供。
+
 ## 音效录音
 
 前三批 WAV 由 `tools/audio-prep.js` 和 `node tools/audio-export.mjs` 解码、混成单声道、剪辑并重采样到 22.05 kHz。第一批全是 **CC0**，第二、三批有 **Mixkit**，授权见下。第四至第六批为 32 kHz 的分层混音，独立制作方法和逐项来源见对应小节。

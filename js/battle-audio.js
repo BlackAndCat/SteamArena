@@ -65,6 +65,22 @@ SA.BattleAudio = (() => {
     return sound;
   }
 
+  // 正式对战按关卡的首领标记选曲。独立试驾的两场分别试听普通版和首领版；
+  // 内嵌的音效对照台、历史试驾及女王序战有各自的声音编排，不叠加这组短曲。
+  function battleCues(opts) {
+    if (!opts || SA.RELEASE || opts.openingDuel) return null;
+    const demo = opts.trial?.round && !opts.trial.version && window.self === window.top;
+    if (!demo && !['campaign', 'side', 'tournament', 'street'].includes(opts.mode)) return null;
+    return opts.boss || (demo && opts.trial.round === 2)
+      ? { entry: 'cue.muster', win: 'cue.crown' }
+      : { entry: 'cue.call', win: 'cue.victory' };
+  }
+
+  // 战场声在战报打开前已清场。结算只随胜利面板响一次，与点击奖励时的四声提示分开。
+  function report(opts) {
+    if (battleCues(opts)) SA.Audio?.play('cue.ledger');
+  }
+
   // 关卡键与重打共用，不依赖可编辑的角色名。没有专曲的场次沿用场地主题，跳过录音的前导静音。
   function campaignTrack(opts, scene) {
     if (opts.openingDuel) return ['Grand Exhibition'];
@@ -348,6 +364,8 @@ SA.BattleAudio = (() => {
     const equipment = new WeakMap();
     let lastMines = new Set();
     const b = B(), campaign = !SA.RELEASE && (b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
+    const cues = battleCues(b?.opts);
+    if (cues) SA.Audio.load([cues.entry, cues.win, 'cue.ledger']);
     const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene, b.opts.openingDuel) } : b?.trial || {};
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
     const mix = (!SA.RELEASE && b?.opts?.openingDuel && b.opts.queenMix) || 'A';
@@ -427,6 +445,23 @@ SA.BattleAudio = (() => {
         SA.Audio.play(name, { ...options, delay: Math.max(0, (options.delay || 0) - elapsed),
           stopIn: options.stopIn ? Math.max(0.01, options.stopIn - elapsed) : 0 });
       });
+    }
+
+    // 徽章落地后还有约 1.3 秒才接管车辆。手动跳过时减轻号令，避免盖住立即打出的第一炮。
+    function signal(skipped) {
+      if (!cues || st.signaled || st.disposed) return;
+      st.signaled = true;
+      st.signalVol = skipped ? 0.68 : 1;
+      st.waitForSignal = 0.22;
+      playSignal();
+    }
+    // 点击跳过也可能是浏览器第一次解锁声音。只等很短的解码时间，开火后绝不追播号令。
+    function playSignal() {
+      if (!SA.Audio.ready(cues.entry) || SA.Audio.ctx()?.state === 'suspended') return;
+      st.waitForSignal = 0;
+      if (!SA.Audio.play(cues.entry, { vol: st.signalVol })) return;
+      music?.setLevel(0.18, 0.12);
+      st.lift = 0.84;
     }
 
     // 序幕镜头由视图传入提示，音量包络与广播按真实音频秒数推进，不被炮弹慢动作拉长音高。
@@ -956,8 +991,25 @@ SA.BattleAudio = (() => {
         }
       }
       // 致命伤先于判胜帧到达。保留这一拍的实扣到下一次留场更新，双方获胜都使用同一次终结力度。
-      const ending = b.watching || (campaign && b.ending > 0);
-      if (music && ending && !st.ending) { st.ending = true; music.finish(b.ending); }
+      const ending = b.watching || ((campaign || cues) && b.ending > 0);
+      if (st.waitForSignal > 0) {
+        st.waitForSignal -= dt;
+        if (ending || b.p.events.fire) st.waitForSignal = 0;
+        else if (st.waitForSignal > 0) playSignal();
+      }
+      if (!ending && st.lift > 0 && (st.lift -= dt) <= 0) music?.setLevel(1, 0.7);
+      if (ending && !st.ending) {
+        st.ending = true;
+        // 留出最后一炮。只有玩家胜利的长留场播放凯旋，接受投降和判分取胜也走同一处。
+        st.won = cues && !b.draw && b.e.dead && !b.p.dead && b.ending >= 5 && SA.Audio.ready(cues.win);
+        music?.finish(st.won ? 0.52 : b.ending);
+        if (st.won) {
+          SA.Audio.victoryMix(true);
+          st.winAfter = 0.56;
+        }
+      }
+      // 使用留场的实时时钟，暂停不会推进，提前进战报也不会留下延时回调。
+      if (st.winAfter > 0 && (st.winAfter -= dt / pace) <= 0) SA.Audio.play(cues.win);
       if (crowd && !ending && (b.p.dead || b.e.dead)) return;
       // 留场保留存活车辆的怠速、观众和已有余音。胜负已定，不再触发新一轮供弹或过热提示。
       const p = ending && b.p.dead ? b.e : b.p;
@@ -1014,6 +1066,7 @@ SA.BattleAudio = (() => {
     function silence() {
       if (!st.paused && st.queen) st.queen.pausedAt = SA.Audio.ctx().currentTime;
       st.paused = true;
+      st.waitForSignal = 0;
       music?.pause();
       cinema?.stop();
       SA.Audio?.stop('bt-cinema-crowd');
@@ -1023,9 +1076,12 @@ SA.BattleAudio = (() => {
       SA.Audio?.stopEffects();
     }
     // 离场与暂时打开对话框分开处理，重试时不会再收到上一场配乐的异步回调。
-    function dispose() { st.disposed = true; silence(); cinema?.dispose(); music?.dispose(); }
-    return { event, observe: crowd?.observe, tick, entryTick, stop: silence, dispose, cue, vent, harpoon };
+    function dispose() {
+      st.disposed = true; silence(); cinema?.dispose(); music?.dispose();
+      if (st.won) SA.Audio.victoryMix(false);
+    }
+    return { event, observe: crowd?.observe, tick, entryTick, stop: silence, dispose, signal, cue, vent, harpoon };
   }
 
-  return { make, prepare, prepareCampaign };
+  return { make, prepare, prepareCampaign, report };
 })();

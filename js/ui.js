@@ -562,6 +562,7 @@ SA.UI = (() => {
     // 重打不再发放实物。商业复赛的战报只显示实际收到的合同奖金。
     if (res.replay) {
       SA.nav('arena', group, true);
+      if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
       if (compactReport) {
         reportDialog(res, [reportStats(res), ...lines.map(line => h('div', { class: 'report-money' }, line))], challengeActions(next => { refresh(); inserted(next); }), reportOnly ? false : SA.Config.text('ui_7c9691192f1b'), () => { refresh(); inserted(() => reportOnly ? SA.nav('garage') : SA.Camp.introIfNew()); });
         return;
@@ -578,6 +579,8 @@ SA.UI = (() => {
     SA.nav('arena', group, true);
     // 受损就直接给出修理入口，不让玩家自己找
     const summary = () => {
+      // 缴获选择可能先于战报出现，等玩家选完再奏结算短句。
+      if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
       // 手选缴获确认后才知道完整清单。先修车、关闭结算窗也保留下一次车间的高亮。
       if (challenge && res.win && received?.length) SA.Editor?.noteRewards(received);
       const hurt = [];

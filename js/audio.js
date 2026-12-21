@@ -1,5 +1,5 @@
-// 音效引擎（docs/feel-audio-plan.md §3）。候选配乐只由开发试听页接入。
-// 声音文件在 audio/（22.05、32 或 48 kHz 16 位 WAV，女王巨炮、看台和场地响应为双声道），来源和授权见 audio/LICENSES.md。
+// 音效与战斗配乐引擎（docs/feel-audio-plan.md §3）。
+// 音效在 audio/，整曲 MP3 和 48 kHz、24 位立体声短曲在 audio/music/，来源和授权见 audio/LICENSES.md。
 // 机械动作和撞击由 tools/arena-foley.py、tools/heavy-foley.py 离线剪辑和混合。
 // 用法：SA.Audio.play('crush.wood', { x: 0～1 屏幕横向位置, vol, pitch })；第一次点击 / 按键之后才会出声（浏览器规定）。
 // 音量设置存在单独的 localStorage 键 sa-audio，不碰存档。
@@ -156,12 +156,18 @@ SA.Audio = (() => {
     'trial.steel.tear': { n: 2, vol: 1.03, pitch: 0.036, limit: 2, bus: 'sfx' },
     'trial.steel.bump': { n: 2, vol: 0.9, pitch: 0.025, limit: 2 },
     'trial.steel.ram': { n: 2, vol: 1.58, pitch: 0.024, limit: 2, bus: 'sfx' },
+    // 管弦短曲使用试听版的原速和相对音量。只预载本场所需乐句，避免移动端同时解码两套。
+    'cue.call': { n: 1, vol: 0.59, limit: 1, bus: 'score' },
+    'cue.muster': { n: 1, vol: 0.59, limit: 1, bus: 'score' },
+    'cue.victory': { n: 1, vol: 0.49, limit: 1, bus: 'score' },
+    'cue.crown': { n: 1, vol: 0.49, limit: 1, bus: 'score' },
+    'cue.ledger': { n: 1, vol: 0.49, limit: 1, bus: 'score' },
     'ui.click': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.switch': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.confirm': { n: 1, vol: 0.55, pitch: 0, limit: 1, bus: 'ui' },
     'ui.error': { n: 1, vol: 0.5, pitch: 0, limit: 1, bus: 'ui' },
   };
-  const file = (name, i) => `${name.replace(/\./g, '-')}-${i}.wav`;
+  const file = (name, i) => name.startsWith('cue.') ? `music/cue-${name.slice(4)}.wav` : `${name.replace(/\./g, '-')}-${i}.wav`;
   const base = (() => { try { return new URL('../audio/', document.currentScript.src).href; } catch (e) { return 'audio/'; } })();
   const KEY = 'sa-audio';
   const OUTPUT_TRIM = 0.66;
@@ -185,8 +191,9 @@ SA.Audio = (() => {
     // 压缩器在起音瞬间仍可能越过满幅。给多炮同时响和重采样后的峰值留约 3.6 dB 余量。
     trim = ctx.createGain(); trim.gain.value = OUTPUT_TRIM;
     out = ctx.createGain(); out.connect(comp); comp.connect(trim); trim.connect(ctx.destination);
-    buses = { sfx: ctx.createGain(), ui: ctx.createGain(), cinema: ctx.createGain() };
-    // 分镜仅控制战场声音。拟声广播和柔和耳鸣绕过这条渐变，但仍受音效、总音量和静音控制。
+    // 短曲和长曲一样受总音量与静音控制。短曲绕过长曲的淡出、震耳低通和战场混响。
+    buses = { sfx: ctx.createGain(), ui: ctx.createGain(), cinema: ctx.createGain(), score: out };
+    // 分镜和判胜只控制战场声音。广播与耳鸣另受音效音量控制。
     sceneGate = ctx.createGain();
     // 受震后的听觉变化要同时覆盖看台、引擎、炮声以及场馆反射。平时截止点在奈奎斯特频率，完整通带。
     hearingFilter = ctx.createBiquadFilter();
@@ -208,7 +215,8 @@ SA.Audio = (() => {
   }
   // 部分嵌入式 WebKit 只有原生媒体播放。没有压缩器时保留更多混音余量。
   function clipVolume(info) {
-    const bus = BANK[info.name].bus === 'ui' ? set.ui : set.sfx;
+    const route = BANK[info.name].bus;
+    const bus = route === 'score' ? 1 : route === 'ui' ? set.ui : set.sfx;
     return set.mute ? 0 : Math.max(0, Math.min(1, info.vol * set.master * bus * 0.42));
   }
   function apply() {
@@ -228,6 +236,18 @@ SA.Audio = (() => {
       if (patch.mute) stopEffects();
     }
     return { ...set };
+  }
+
+  // 保留最后一炮的起音，随后把人群、履带及已有的场地反射一起收低，给胜利乐句留出空间。
+  // 战斗结束或提前跳过时撤回本场调度，不能让下一场的炮声沿用结尾音量。
+  function victoryMix(active) {
+    if (!sceneGate) return;
+    const gain = sceneGate.gain, now = ctx.currentTime;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    if (!active) { gain.setTargetAtTime(1, now, 0.035); return; }
+    gain.setTargetAtTime(0.266, now + 0.32, 0.2);
+    gain.setTargetAtTime(0.2, now + 1.45, 0.55);
   }
 
   // 战役与试听台共用媒体混音。每场只持有自己的连接，最后一个使用者离开时恢复原音效路由。
@@ -680,7 +700,7 @@ SA.Audio = (() => {
     return p;
   }
   // 默认只预载常规战斗与界面，试驾样本按场景另取。同名变体优先使用已经解码的录音。
-  function load(names = Object.keys(BANK).filter(name => !name.startsWith('trial.'))) {
+  function load(names = Object.keys(BANK).filter(name => !name.startsWith('trial.') && BANK[name].bus !== 'score')) {
     return Promise.all(names.flatMap(n => BANK[n] ? Array.from({ length: BANK[n].n }, (_, i) => fetchBuf(n, i)) : []));
   }
 
@@ -727,7 +747,8 @@ SA.Audio = (() => {
     if (n >= (b.limit || 4)) return null;
     // 同场试听固定录音、音高和循环切入点，让改动前后共用同一发近场炮声。
     const audition = !SA.RELEASE && !!SA.queenPreview;
-    let v = o.v ?? (audition ? 0 : Math.floor(Math.random() * b.n));
+    const score = b.bus === 'score';
+    let v = o.v ?? (audition || score ? 0 : Math.floor(Math.random() * b.n));
     if (!audition && o.v == null && b.n > 1 && v === lastVar.get(name)) v = (v + 1) % b.n;   // 不连着放同一个变体
     // 试听工具选择的本地录音只借本次播放的声部和音量设置，不覆盖缓存中的正式录音。
     const sample = !SA.RELEASE && c && o.sample;
@@ -744,7 +765,7 @@ SA.Audio = (() => {
     if (!c && voices.has(buf)) return null;
     lastVar.set(name, v);
     // 同时最多保留 18 条一次声。重击、装填与界面确认可换掉低优先级声，循环单独管理。
-    const priority = b.bus === 'ui' ? 3 : o.priority ?? 1;
+    const priority = b.bus === 'ui' || score ? 3 : o.priority ?? 1;
     if (voices.size >= (c ? 18 : 6)) {
       let victim = null, lowest = priority;
       for (const [old, info] of voices) if (info.priority < lowest) { lowest = info.priority; victim = old; }
@@ -768,7 +789,7 @@ SA.Audio = (() => {
       return buf;
     }
     const src = c.createBufferSource(); src.buffer = buf;
-    src.playbackRate.value = sample ? 1 : (o.pitch || 1) * (audition ? 1 : 1 + (Math.random() * 2 - 1) * (b.pitch || 0));
+    src.playbackRate.value = sample || score ? 1 : (o.pitch || 1) * (audition ? 1 : 1 + (Math.random() * 2 - 1) * (b.pitch || 0));
     const g = c.createGain(); g.gain.value = vol;
     // 巨炮装填的机械录音必须在闭锁后的停顿前收尽，连降调后被拉长的尾巴也不能跨过这一拍。
     if (o.stopIn > 0) {
@@ -904,5 +925,5 @@ SA.Audio = (() => {
       tone.start(at); tone.stop(end);
     });
   }
-  return { BANK, file, base, play, rewardChime, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, campaignMusic, cinematic, ctx: () => ctx };
+  return { BANK, file, base, play, rewardChime, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();
