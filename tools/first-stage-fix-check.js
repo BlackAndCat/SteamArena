@@ -111,12 +111,17 @@ function run() {
   assert(SA.Camp.claimSalvage({ id: 'mg_s', mt: 1 }, third.received));
   assert.equal(third.received.at(-1).mt, 1);
   assert.equal(third.received.at(-1).salvage, true);
+  // 64 强首胜保留两种火炮，重甲开售，改装补贴等于当场购买一块重甲的价格。
+  for (const id of ['armor_heavy', 'autoloader', 'side_cannon']) {
+    assert(!SA.Camp.claimSalvage({ id, mt: 1 }), id + ' 在 64 强前提前缴获');
+  }
+  assert.equal(SA.Camp.current().prize, 770 + SA.buyPrice('armor_heavy'));
   const fourth = SA.Camp.win();
   assert.equal(SA.Camp.maxMat(), 2);
   assert(SA.Camp.has('shop') && !SA.Camp.has('bank'));
-  assert.deepStrictEqual(Array.from(fourth.received, x => x.id), ['mortar', 'armor_heavy', 'cannon']);
+  assert.deepStrictEqual(Array.from(fourth.received, x => [x.id, x.mt]), [['mortar', 1], ['cannon', 2]]);
   assert(SA.Camp.has('street') && !SA.Camp.has('blueprints'));
-  for (const id of ['autoloader', 'side_cannon']) assert(SA.S.buyable(id) && !SA.S.invCount(id), id + ' 只开放选购');
+  for (const id of ['armor_heavy', 'autoloader', 'side_cannon']) assert(SA.S.buyable(id) && !SA.S.invCount(id), id + ' 只开放选购');
   assert.equal(SA.S.invCount('cannon', 2), 1);
   assert.equal(SA.S.invCount('cockpit_pair'), 0, '未挑战双管哨兵就获得了联合驾驶舱');
   const fifth = SA.Camp.win();

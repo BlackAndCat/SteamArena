@@ -97,6 +97,17 @@ for (const id of ['track', 'cannon_m', 'tank_tall']) assert(SA.S.buy(id), '出�
 assert.equal(SA.S.d.money, 22);
 assert.equal(SA.S.invCount('bucket'), 1);
 assert.equal(SA.S.invCount('cannon_s'), 1);
+// 海选改装只余 22 镑时仍可直冲。首胜后若选购重甲，库存和余款应与原来的实物奖励一致。
+assert(!SA.S.buyable('armor_heavy'));
+SA.S.arenaEntries('camp').find(x => x.next).start();
+const widow = result({ win: true });
+SA.S.settleBattle(widow);
+assert.equal(SA.S.invCount('armor_heavy'), 0);
+assert(SA.S.buy('armor_heavy'));
+SA.S.settleBattle(widow);
+SA.S.save(); SA.S.load(); SA.Camp.backfill();
+assert.equal(SA.S.d.money, 22 + 770);
+assert.equal(SA.S.invCount('armor_heavy'), 1);
 assert.equal(SA.S.restartGame(), true);
 assert.equal(SA.S.d.opening.phase, 'duel');
 console.log(JSON.stringify({ openingState: true, assembly: true, firstPrize, secondPrize, replaySafe: true, legacySafe: true }));

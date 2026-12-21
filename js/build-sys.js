@@ -132,3 +132,4 @@ SA.BUILD_SYS += '+season-retry'; // 锦标赛失利保留赛前车况，旧债�
 SA.BUILD_SYS += '+season-roster'; // 六轮对手与奖金逐步提高，材料封顶后只再增加两季耐久。
 SA.BUILD_SYS += '+load-excess'; // 满水载重超限时提供实际超重公斤数。
 SA.BUILD_SYS += '+drive-weapons'; // 车间和战斗按实际撞击、踢击与布雷能力判断失能，电脑失炮后仍能倒车布雷。
+SA.BUILD_SYS += '+widow-refit'; // 煤灰寡妇首胜发两门炮，重甲改为同期上架，按店价发放改装费。

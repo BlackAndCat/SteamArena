@@ -2194,13 +2194,6 @@
               "count": 1,
               "mt": 1
             },
-            "extras": [
-              {
-                "id": "armor_heavy",
-                "count": 1,
-                "mt": 1
-              }
-            ],
             "tactic": "siege",
             "balance": {
               "hp": 0.59,

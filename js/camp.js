@@ -156,7 +156,10 @@ SA.Camp = (() => {
         if (beaten(ci, si, C)) return false;
         const { gift, extras } = challengeFor(st, C);
         // 晋级补给也有自己的首胜门槛。普通底盘改由晋级送出后，不能再依赖后续专属型号替它挡住提前购买和缴获。
-        if (league.kits[st.challenge.number]?.items.some(item => item.id === key)) return true;
+        const kit = league.kits[st.challenge.number];
+        if (kit?.items.some(item => item.id === key)) return true;
+        // 上架前不从早期对手身上提前捡到。保留可选赛已解锁的同款和作者本章指定的货架。
+        if (kit?.shop?.includes(key) && !C.mods?.includes(key) && !SA.CAMPAIGN[C.ch]?.shopExtras?.includes(key)) return true;
         // 未解锁前不从幸存车重复捡到序章赠品。发奖时先解锁再入库，也尊重作者另设的提前赠送。
         return (gift.key || gift.id) === key || extras?.some(item =>
           item.key === key || ((ci === 0 || armoryIds.has(key)) && item.id === key && !C.mods?.includes(key)));
@@ -273,8 +276,8 @@ SA.Camp = (() => {
     if (merged.rewardMoney) {
       const rate = tier ? SA.RULES.economy.promotionRate[tier - 2] : SA.RULES.economy.stageRate[ci];
       merged.prize = Math.round(merged.prize * rate / 5) * 5;
-      // 零金币开局的海选奖金补足第一轮自主改装。保留旧档的启动资金与工作台禁发开关。
-      if (kit?.refitBonus && (!d() || d().opening)) merged.prize += kit.refitBonus;
+      // 只有零金币开局需要海选补贴。64 强改装费替代原有重甲，尚未首胜的旧档也能原价买回。
+      if (kit?.refitBonus && (ci > 0 || !d() || d().opening)) merged.prize += kit.refitBonus;
     }
     return { ...merged, ci, si, chapter: ch };
   }

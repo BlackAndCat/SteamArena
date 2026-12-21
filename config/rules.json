@@ -13,7 +13,7 @@
     "commercialRate": 0.65,
     "kits": {
       "3": { "feat": ["shop"], "refitBonus": 130, "items": [] },
-      "6": { "feat": ["street"], "shop": ["autoloader", "side_cannon"], "items": [
+      "6": { "feat": ["street"], "refitBonus": 95, "shop": ["armor_heavy", "autoloader", "side_cannon"], "items": [
         { "id": "cannon", "mt": 2, "count": 1 }
       ] },
       "10": { "feat": ["blueprints"], "shop": ["condenser", "radiator"], "items": [
