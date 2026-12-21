@@ -144,6 +144,29 @@ function otherStyles(rt) {
   return true;
 }
 
+/** 向四足决斗车实际发射高抛弹，检查反应结束后，普通走位不会覆盖已决定的横移。 */
+function duelistDodge({ SA }) {
+  const st = SA.Camp.stage(5, 2), debug = SA.Battle.debug;
+  SA.S.d.vehicle = SA.Camp.stage(1, 2).vehicle;
+  const B = debug.startSeeded({ mode: 'friendly', enemyVehicle: st.vehicle, terrain: st.terrain, boss: st.boss,
+    style: st.style, tactic: st.challenge.tactic, aim: st.aim, statMultipliers: st.statMultipliers }, 42);
+  B.headless = true;
+  B.keys.fire = true;
+  let target, frames = 0;
+  SA.V.each(B.e.v, (cell, r, c, layer) => { if (SA.isCockpit(cell.id)) target = [r, c, layer]; });
+  for (let i = 0; i < 360 && !B.ending && !B.done; i++) {
+    const [x, y] = debug.cellCenter('e', ...target);
+    B.aimScreen = [(x - B.cam.x) * B.cam.z, (y - B.cam.y) * B.cam.z];
+    debug.step(1 / 60);
+    if (B.t < B.e.evadeUntil && B.e.evadeDir && !B.e.evadePose) {
+      assert.strictEqual(B.e.dir, B.e.evadeDir, '四足车已选定的规避方向被普通走位覆盖');
+      frames++;
+    }
+  }
+  assert(B.p.events.fire && frames > 10, '高抛弹未触发持续横移');
+  return frames;
+}
+
 /** 有动力但双方都没有炮和近战件时，仍使用默认门限快速判平，不能无限拖战。 */
 function noAttackDraw(rt) {
   const B = scene(rt, 'p');
@@ -250,7 +273,7 @@ function relight(rt) {
 
 function run() {
   const rt = runtime();
-  return { left: { approach: approach(rt, 'p'), repeat: repeat(rt, 'p'), mixed: mixed(rt, 'p'), losesGun: losesGun(rt, 'p') }, right: { approach: approach(rt, 'e'), repeat: repeat(rt, 'e'), mixed: mixed(rt, 'e'), losesGun: losesGun(rt, 'e') }, otherStyles: otherStyles(rt), noAttackDraw: noAttackDraw(rt), stalledRams: stalledRams(rt), reserve: reserve(rt), lastShot: lastShot(rt), relight: relight(rt) };
+  return { left: { approach: approach(rt, 'p'), repeat: repeat(rt, 'p'), mixed: mixed(rt, 'p'), losesGun: losesGun(rt, 'p') }, right: { approach: approach(rt, 'e'), repeat: repeat(rt, 'e'), mixed: mixed(rt, 'e'), losesGun: losesGun(rt, 'e') }, otherStyles: otherStyles(rt), noAttackDraw: noAttackDraw(rt), stalledRams: stalledRams(rt), reserve: reserve(rt), lastShot: lastShot(rt), relight: relight(rt), duelistDodge: duelistDodge(rt) };
 }
 
 module.exports = { run };

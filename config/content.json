@@ -2072,6 +2072,10 @@
               "id": "plate",
               "count": 2,
               "mt": 1
+            },
+            "balance": {
+              "hp": 0.94,
+              "damage": 0.75
             }
           }
         },
@@ -2550,7 +2554,7 @@
           "challenge": {
             "number": 19,
             "name": "火柴",
-            "blurb": "抛射架交替覆盖，装填时退往坡后",
+            "blurb": "两座抛射架齐射，装填时后撤",
             "gift": {
               "id": "rocket_rack",
               "count": 1,
@@ -2683,21 +2687,14 @@
           "challenge": {
             "number": 25,
             "name": "野兔",
-            "blurb": "起跳拉开距离，鱼叉命中后追射",
+            "blurb": "四足闪避来弹，双联机枪追射",
             "gift": {
               "id": "mg_s",
               "key": "trophy:4:2",
               "count": 1,
-              "mt": 2
+              "mt": 4
             },
-            "tactic": "duelist",
-            "extras": [
-              {
-                "id": "quad",
-                "count": 1,
-                "mt": 2
-              }
-            ]
+            "tactic": "duelist"
           }
         },
         {
@@ -2798,7 +2795,7 @@
           "challenge": {
             "number": 31,
             "name": "双足舞者",
-            "blurb": "跳过低弹，落地接剑臂冲刺",
+            "blurb": "横移躲开炮弹，两门侧炮还击",
             "gift": {
               "id": "side_cannon",
               "key": "trophy:5:2",
@@ -3117,18 +3114,19 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 6, 3, "rocket_rack", 3, 0],
-        [0, 6, 8, "armor", 3, 0],
+        [0, 10, 3, "quad", 4, 0],
+        [0, 10, 7, "quad", 4, 0],
+        [0, 8, 3, "tank_tall", 3, 0],
         [0, 8, 4, "condenser", 3, 0],
+        [0, 8, 5, "cockpit_pair", 3, 0],
+        [0, 8, 6, "boiler", 3, 0],
         [0, 8, 8, "pressure_chamber", 3, 0],
         [0, 8, 9, "armor_heavy", 3, 0],
-        [0, 8, 5, "boiler", 3, 0],
-        [0, 8, 7, "boiler_s", 3, 0],
-        [0, 10, 3, "quad", 3, 0],
-        [0, 10, 7, "quad", 3, 0],
+        [0, 6, 7, "armor", 3, 0],
+        [0, 6, 8, "boiler_s", 3, 0],
+        [0, 6, 3, "rocket_rack", 3, 0],
         [0, 6, 5, "rocket_rack", 3, 0],
-        [0, 6, 7, "cockpit_pair", 3, 0],
-        [0, 8, 3, "tank_tall", 3, 0]
+        [1, 8, 9, "reverse_jet", 3, 0]
       ],
       "statMultipliers": {
         "hp": 1.28,
@@ -3313,19 +3311,24 @@
       "rewardMoney": true,
       "victoryRepairFree": false,
       "cells": [
-        [0, 8, 6, "boiler", 2, 0],
-        [0, 8, 8, "helmet", 2, 0],
-        [0, 8, 9, "mg_heavy", 2, 0],
-        [0, 9, 8, "tank_s", 2, 0],
-        [0, 10, 6, "quad", 2, 0],
-        [0, 7, 8, "plate", 2, 2]
+        [0, 10, 3, "quad", 4, 0],
+        [0, 10, 7, "quad", 4, 0],
+        [0, 8, 3, "boiler", 4, 0],
+        [0, 8, 5, "cockpit_pair", 4, 0],
+        [0, 8, 6, "water", 4, 0],
+        [0, 8, 8, "armor_heavy", 4, 0],
+        [0, 6, 8, "mg2", 4, 0],
+        [1, 6, 8, "autoloader", 4, 0],
+        [0, 8, 10, "mg_s", 4, 0],
+        [0, 9, 10, "tank_s", 4, 0],
+        [1, 8, 8, "reverse_jet", 4, 0]
       ],
       "drop": {
         "wootz": 2
       },
       "statMultipliers": {
-        "hp": 1.25,
-        "damage": 1.2
+        "hp": 1.08,
+        "damage": 1.1
       }
     },
     "4:3": {

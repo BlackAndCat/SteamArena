@@ -55,6 +55,27 @@ function run() {
     return [...SA.V.crewPlan(guns, 1, null).groups];
   };
   assert.deepStrictEqual(weaponKeys(d.vehicle), ['mg_s', 'cannon_s']);
+  // 海选第二场先认键位，2.4 秒后才切换首胜小炮。曾在第 17 秒丢掉两炮，随后空等了一分钟。
+  const st = SA.Camp.current(), debug = SA.Battle.debug;
+  SA.go = () => {};
+  const duel = debug.startSeeded({ mode: 'campaign', enemyVehicle: st.vehicle, aim: st.aim, style: st.style,
+    terrain: st.terrain, bounds: st.chapter.bounds, statMultipliers: st.statMultipliers }, 442587);
+  duel.headless = true;
+  let target, lostAt, cannonFired = false;
+  duel.onEvent = (type, data) => {
+    if (type === 'fire' && data.p && data.id === 'cannon_s') cannonFired = true;
+  };
+  SA.V.each(duel.e.v, (cell, r, c, layer) => { if (SA.isCockpit(cell.id)) target = [r, c, layer]; });
+  for (let i = 0; i < 600 && !duel.ending && !duel.done; i++) {
+    if (i === 16) { duel.p.sel = 'cannon_s'; duel.keys.fire = true; }
+    const [x, y] = debug.cellCenter('e', ...target);
+    duel.aimScreen = [(x - duel.cam.x) * duel.cam.z, (y - duel.cam.y) * duel.cam.z];
+    debug.step(0.15);
+    if (!duel.p.weapons.length) lostAt ??= duel.t;
+  }
+  assert(cannonFired && duel.e.events.fire, '未用首胜小炮和钉子号真实交火');
+  assert(lostAt == null || duel.t - lostAt < 40, '海选第二场失去两炮后长时间无从还击');
+  assert(duel.t < 90 && !duel.timeout, '海选第二场有效瞄准仍拖到超时');
   let mg;
   SA.V.each(d.vehicle, (cell, r, c, layer) => { if (cell.id === 'mg_s') mg = [layer, r, c]; });
   assert(SA.S.removeVehicleCell(...mg).ok);

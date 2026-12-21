@@ -146,6 +146,26 @@ function checkStockMaterialMigration(SA, context) {
   assert(cell && cell.mt === 5, '纠正材料后的唯一件无法取出');
   assert.strictEqual(SA.S.invCount('quad'), 0, '唯一件取出后还有残留或非法数量');
   assert.strictEqual(SA.S.d.stockCells.length, 0, '唯一件取出后实例仍在库存');
+
+  // 野兔的旧奖品与普通熟铁机枪可能共用一个库存键。升档只移动带奖品身份的这一件。
+  const key = 'trophy:4:2', gun = { ...SA.newCell('mg_s', 2), unique: key };
+  SA.S.d.inv = { 'mg_s@2': 2 };
+  SA.S.d.stockCells = [gun];
+  SA.S.save(); SA.S.load(); SA.S.save(); SA.S.load();
+  assert.deepStrictEqual(plain(SA.S.d.inv), { 'mg_s@2': 1, 'mg_s@4': 1 });
+  assert(SA.S.sellStock('mg_s', 4, key) > 0);
+  SA.S.save(); SA.S.load(); SA.Camp.backfill();
+  assert.strictEqual(copies(SA, key).length, 0, '卖过的野兔机枪被重新补发');
+  assert(!SA.S.claimUnique(key, 4), '卖掉后丢失了唯一领取记录');
+
+  // 已装在车上的旧件只换材料，受损比例沿用存档，不能靠读档修好。
+  SA.S.reset();
+  const hp = Math.floor(gun.hp / 2);
+  SA.V.each(SA.S.d.vehicle, cell => { if (cell.id === gun.id) Object.assign(cell, gun, { hp }); });
+  SA.S.save(); SA.S.load(); SA.S.save(); SA.S.load();
+  let mounted;
+  SA.V.each(SA.S.d.vehicle, cell => { if (cell.unique === key) mounted = cell; });
+  assert(mounted && mounted.mt === 4 && mounted.hp === Math.round(SA.mod('mg_s', 4).hp * hp / gun.hp));
 }
 
 /** 同材质变体按 key 取件，安装拆回与分享蓝图继续保留身份。 */

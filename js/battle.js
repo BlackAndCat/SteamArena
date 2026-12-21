@@ -1912,7 +1912,8 @@ SA.Battle = (() => {
       if (s.airDuration || s.jumpCharge || (gap < 420 && canJump(s))) {
         phase(s, 'leap'); s.jumpHeld = true; s.crouchHeld = false;
         s.dir = melee || gap > 300 ? fwd : -fwd;
-      } else if (!s.evadePose || now >= s.evadeUntil) {
+      } else if (now >= (s.evadeUntil || 0)) {
+        // 四足横移只有方向，没有蹲跳姿势。规避时间结束后才能交回普通走位。
         phase(s, 'footwork'); s.dir = melee || gap > 365 ? fwd : gap < 200 ? -fwd : 0;
       }
     } else if (tactic === 'guard') {
