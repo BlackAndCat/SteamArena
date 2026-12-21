@@ -330,6 +330,8 @@ function run() {
     assert.equal(SA.S.d.ingots.wootz, 2, '旧档迁移重发锭');
     assert.equal(SA.S.d.ingots.aether, 1, '旧档迁移重发结晶');
     assert.equal(SA.S.invCount('cannon_m'), 0, '迁移不能补发已取消赠送或已经售出的中炮');
+    // 线性赛制在棉花包送过普通四足。只向已过码头、尚未领过该底盘的档补发晋级套件。
+    assert.equal(SA.S.invCount('quad'), nextNumber > 10 && nextNumber <= 14 ? 3 : 0, '旧档普通四足补发时点：' + nextNumber);
     // 同时缺少两份领取记录时，只按原进度补旧赛制中已经击败的车，不提前补开放但没打的比赛。
     for (const [n, id] of [[6, 'scatter_gun'], [10, 'mine_layer'], [14, 'water_cannon'], [18, 'flywheel'], [22, 'siege_cannon']])
       assert.equal(SA.S.invCount(id), Number(n < nextNumber), '旧档新装备补发时点：' + id);

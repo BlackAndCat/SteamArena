@@ -152,3 +152,4 @@ SA.BUILD_VIS += '+race-invite'; // 切组与继续存档优先定位本轮邀请
 SA.BUILD_VIS += '+repair-access'; // 维修和蓝图库并排，战报标明原因与旧伤报价。
 SA.BUILD_VIS += '+reserve-power'; // 准星、动力灯和驾驶按钮区分暂时熄火、蓄汽供能与彻底断供。
 SA.BUILD_VIS += '+retreat-confirm'; // 暂停和仪表共用可取消的撤退确认，窄屏保留可点的操纵区。
+SA.BUILD_VIS += '+gift-count'; // 首胜黑板分开写主奖件数与其他部件的种类数。

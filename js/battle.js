@@ -1891,13 +1891,16 @@ SA.Battle = (() => {
       if (now < s.rushAt) s.dir = 0;
       else { phase(s, 'rushIn'); s.dir = fwd; }
     } else if (tactic === 'hook') {
-      // 只对真实连接作反应。脱钩后让开一个身位，鱼叉被拆后交回原性格控制。
+      // 只对真实连接作反应。脱钩后先让开一个身位，鱼叉被拆后仍按原性格接敌。
       if (s.tether) { phase(s, 'reelIn'); s.dir = fwd; s.releaseAt = now + 1.25; }
       else if (now < s.releaseAt) { phase(s, 'unhook'); s.dir = -fwd; }
       else if (s.groups.includes('harpoon')) {
         phase(s, 'castHook');
         s.dir = gap > 380 ? fwd : gap < 140 ? -fwd : 0;
-      }
+      } else if (B.contact && s.speed > 0 && (canMelee(s) || s.weapons.some(isHeatJet)) && now - (s.lastMainFireAt || 0) > 1.5) {
+        // 长底盘可能先挡住车身，令撞锤够不着、喷口也压不低。短撤后靠真实相对速度重新撞击。
+        phase(s, 'unhook'); s.dir = -fwd; s.releaseAt = now + 1.8;
+      } else if (!s.groups.length && canMelee(s)) s.dir = fwd;   // 只剩撞击件时不再退守炮战距离。
     } else if (tactic === 'duelist') {
       const melee = s.pistons.length > 0;
       // 有近战臂的双足起跳切入，远程型用反跳拉开距离。失去蹬缸后仍可正常行走。
@@ -1915,7 +1918,8 @@ SA.Battle = (() => {
     } else if (tactic === 'pursuit') {
       const jet = s.weapons.find(w => !w.blocked && isHeatJet(w));
       if (!jet) return;
-      if (s.hold) { phase(s, 'ventBack'); s.dir = -fwd; }
+      // 过热时先退出喷射范围，留一段回冲距离。持续倒车会把双方拉出射程，缺水时甚至退到终场。
+      if (s.hold) { phase(s, 'ventBack'); s.dir = gap < jet.m.range * 2 ? -fwd : 0; }
       else if (heatJetReach(s, jet, aiAimPoint(s, o))) {
         phase(s, 'jetClose'); s.sel = jet.cell.id; s.dir = gap > 80 ? fwd : 0;
       } else { phase(s, 'pursue'); s.dir = fwd; }
@@ -1965,9 +1969,12 @@ SA.Battle = (() => {
         // 为渐近平衡留下约 1℃ 的恢复余量；平衡已接近停火线时继续安全保持，避免抖动开火。
         s.heatResumeLow = Math.min(heatHigh - 0.01, hi + 0.01);
       }
+      const defaultHeat = !Number.isFinite(profile.heatHoldLow) && !Number.isFinite(profile.heatHoldHigh);
+      // 喷射车挨近后才有威力。水冷还在时降到温控区间中点就回冲，给接近目标的路程留出散热时间。
+      if (defaultHeat && s.water > 0 && s.tactic === 'pursuit') s.heatResumeLow = Math.max(s.heatResumeLow, (heatLow + heatHigh) / 2);
       // 缺水后自然散热很慢，等到常规恢复线可能耗掉半场。默认 AI 以停火线附近约五秒的降温量为一次间隔。
       // 保留至少 1℃ 的回差。停炉、停火仍会升温或已有专用温控设置时沿用原判定。
-      if (!s.water && s.thermalIdleInput.shaftKw > 0 && !Number.isFinite(profile.heatHoldLow) && !Number.isFinite(profile.heatHoldHigh)) {
+      if (defaultHeat && !s.water && s.thermalIdleInput.shaftKw > 0) {
         const edge = (heatHigh - 0.01) * s.heatMax;
         const drop = edge - SA.Phys.thermalStep(edge, 0, dt, s.thermalIdleInput).heat;
         if (drop > 0) s.heatResumeLow = Math.max(s.heatResumeLow, heatHigh - Math.max(0.01, 5 * drop / dt / s.heatMax));

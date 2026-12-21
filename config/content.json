@@ -2349,8 +2349,8 @@
             ],
             "tactic": "pursuit",
             "balance": {
-              "damage": 1.13,
-              "hp": 1.12
+              "damage": 0.95,
+              "hp": 1.04
             }
           }
         },
@@ -2430,16 +2430,11 @@
             "blurb": "四足重载，四炮并列",
             "gift": {
               "id": "quad",
+              "key": "quad:pedrail",
               "count": 1,
-              "mt": 1
+              "mt": 3
             },
             "extras": [
-              {
-                "id": "quad",
-                "key": "quad:pedrail",
-                "count": 1,
-                "mt": 3
-              },
               {
                 "id": "water_cannon",
                 "count": 1,
@@ -3051,9 +3046,9 @@
         [0, 8, 6, "boiler", 3, 0]
       ],
       "statMultipliers": {
-        "hp": 0.85,
-        "damage": 2.45,
-        "speed": 1.65
+        "hp": 0.64,
+        "damage": 1.95,
+        "speed": 1.5
       }
     },
     "3:0": {

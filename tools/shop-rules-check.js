@@ -65,7 +65,8 @@ function run() {
   C.ch = 1;
   denied(SA, 'flamer');
   denied(SA, 'periscope');
-  SA.CAMPAIGN[1].shopExtras = ['quad'];
+  SA.CAMPAIGN[1].shopExtras = ['quad', 'cannon'];
+  denied(SA, 'cannon'); // 直射炮与普通四足都按各自晋级补给的进度开放。
   denied(SA, 'quad'); // 普通四足在第二次晋级时开放，白名单不得提前出售。
   assert(SA.uniqueRule('quad') === null && SA.LEG_VARIANTS.some(x => x.id === 'quad'));
   if (previous0 === undefined) delete SA.CAMPAIGN[0].shopExtras; else SA.CAMPAIGN[0].shopExtras = previous0;

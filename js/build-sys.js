@@ -121,3 +121,5 @@ SA.BUILD_SYS += '+dock-tuning'; // 码头晋级前的商业赛、精英赛与多
 SA.BUILD_SYS += '+claim-repair'; // 没有维修按钮的战役胜利战报随结算领取关卡免修。
 SA.BUILD_SYS += '+dry-cooling'; // 默认对手冷却水用尽后按自然散热速度调整复火间隔。
 SA.BUILD_SYS += '+late-drive'; // 双方失能时保留蓄汽反击、贴身撞锤和可恢复的驱动。
+SA.BUILD_SYS += '+jet-return'; // 喷射车过热短撤，水冷恢复后重新接敌。
+SA.BUILD_SYS += '+steel-round'; // 钢材阶段的烟囱、公爵和棉花包首胜实物。

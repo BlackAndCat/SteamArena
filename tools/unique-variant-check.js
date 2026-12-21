@@ -159,6 +159,10 @@ function checkIdentityLifecycle(SA, play) {
     const entry = SA.S.arenaEntries(SA.Camp.category(number)).find(e => e.number === number && e.next);
     assert(entry, `未开放第 ${number} 场`);
     assert.strictEqual(copies(SA, 'quad:pedrail').length, 0, '首胜棉花包前已领到步行履带');
+    if (number === 14) {
+      assert.strictEqual(entry.gift.key, 'quad:pedrail', '棉花包首胜预告没有突出步行履带');
+      assert.deepStrictEqual(Array.from(entry.gifts, x => x.key || x.id), ['quad:pedrail', 'water_cannon']);
+    }
     play(entry, 'win');
     if (number === 10) {
       // 先核对并取出码头齐射的三节普通四足，后面单独检查只剩唯一件时的出售保护。
@@ -167,6 +171,7 @@ function checkIdentityLifecycle(SA, play) {
     }
   }
   assert.strictEqual(copies(SA, 'quad:pedrail').length, 1, '首胜棉花包没有发放步行履带');
+  assert.strictEqual(SA.S.stockOptions('quad', 1).length, 0, '已经拿到钢四足后又发了一节黄铜四足');
   assert(!SA.Camp.claimReward({ ...variants[0], unique: true }), '未完成对应支线就能领取掷弹兵');
   for (const id of ['martha.1', 'martha.2', 'martha.3']) {
     const entry = SA.S.arenaEntries(SA.Camp.sideCategory(id)).find(e => e.key === id);

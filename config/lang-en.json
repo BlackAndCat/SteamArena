@@ -1119,6 +1119,7 @@
     "arena_challenge_title": "Challenges",
     "arena_challenge_number": "Challenge {{0}} · {{1}}",
     "arena_first_win": "First win: {{0}}",
+    "arena_first_win_more": "First win: {{0}} + {{1}} more",
     "arena_first_win_title": "First-win rewards",
     "arena_first_win_claimed": "First-win rewards (claimed)",
     "arena_challenge_vehicle": "Vehicle",

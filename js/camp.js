@@ -155,6 +155,8 @@ SA.Camp = (() => {
       ch.stages.some((st, si) => {
         if (beaten(ci, si, C)) return false;
         const { gift, extras } = challengeFor(st, C);
+        // 晋级补给也有自己的首胜门槛。普通底盘改由晋级送出后，不能再依赖后续专属型号替它挡住提前购买和缴获。
+        if (league.kits[st.challenge.number]?.items.some(item => item.id === key)) return true;
         // 未解锁前不从幸存车重复捡到序章赠品。发奖时先解锁再入库，也尊重作者另设的提前赠送。
         return (gift.key || gift.id) === key || extras?.some(item =>
           item.key === key || ((ci === 0 || armoryIds.has(key)) && item.id === key && !C.mods?.includes(key)));
@@ -314,8 +316,9 @@ SA.Camp = (() => {
         if (!passed(ci, si, C)) return;
         if (!league.camp.includes(st.challenge.number)) C.rivals[st.challenge.number] = 1;
         for (const item of st.rewardItems || []) if (!item.key) issued.add(item.id);
-        // 旧线性路线的大铁壶赠过熟铁直射炮。本轮移入晋级补给，售出也算领过。
+        // 旧线性路线在大铁壶送直射炮、在棉花包送普通四足。改到晋级补给后，售出也算领过。
         if (st.challenge.number === 7) issued.add('cannon');
+        if (st.challenge.number === 14) issued.add('quad');
       }));
       skipOptional(C);
     }

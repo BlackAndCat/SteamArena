@@ -76,6 +76,11 @@ SA.Arena = (() => {
   // 首胜物品直接使用规则层返回的完整数组，保留唯一件名称和数量，不遗漏同关多件奖励。
   const giftsOf = (e) => e.gifts || (e.gift ? [e.gift] : []);
   const giftName = (r) => (r.key && SA.uniqueByKey(r.key)?.name) || M[r.id]?.name || r.id;
+  // 黑板只预告主奖。同款件数用乘号，其他品种另计，避免把“还有两种”读成又送两件主奖。
+  function giftPreview(items) {
+    const first = items[0], name = giftName(first) + (first.count > 1 ? ' ×' + first.count : '');
+    return items.length > 1 ? SA.Config.text('arena_first_win_more', name, items.length - 1) : SA.Config.text('arena_first_win', name);
+  }
   const challengeMode = () => ['camp', 'elite', 'commercial', 'side', 'extra'].includes(st.mode);
   // 桌面挑战页统一采用精简目录与预览，教学锁定由 Guide 另外控制。
   const desktopChallenge = () => challengeMode() && typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
@@ -153,8 +158,7 @@ SA.Arena = (() => {
         simple ? h('span', { class: 'challenge-check', 'aria-hidden': 'true' }, done ? '✓' : '') : null,
         challengeMode() ? h('span', { class: 'challenge-detail' },
           e.prize ? h('span', { class: 'challenge-gifts' }, money(e.prize), st.mode === 'commercial' ? ' · ' + SA.Config.text('league_contract') : '') : null,
-          !done && giftsOf(e).length ? h('span', {}, SA.Config.text('arena_first_win', giftName(giftsOf(e)[0])),
-            giftsOf(e).length > 1 ? ' +' + (giftsOf(e).length - 1) : '') : null) : null,
+          !done && giftsOf(e).length ? h('span', {}, giftPreview(giftsOf(e))) : null) : null,
         !challengeMode() ? h('span', { class: 'who' }, e.boss || (e.tag && e.tag[1] === 'Boss') ? 'Boss' : (e.pilot || '').split(' ').pop()) : null,
         !challengeMode() && rewardsOf(e).filter(x => !x.claimed).length ? h('span', { class: 'uq', title: SA.Config.text("arena_c99992c3e6ed") }, '★') : null);
     };

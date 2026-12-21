@@ -85,6 +85,37 @@ function jets(rt) {
   return result;
 }
 
+/** 喷射车过热后应退开火线，不应把整个散热过程都花在倒车，远离双方武器的有效距离。 */
+function pursuit(rt) {
+  const { SA, api } = rt;
+  const stage = evolve.stageFor(SA, 2, 0);
+  SA.S.d.vehicle = SA.S.starterVehicle();
+  const B = SA.Battle.debug.startSeeded({ mode: 'campaign', stageKey: '2,0', enemyVehicle: stage.vehicle,
+    aim: stage.aim, style: stage.style, terrain: stage.terrain, boss: stage.boss, tactic: stage.challenge.tactic,
+    statMultipliers: stage.statMultipliers }, 332091);
+  B.headless = true;
+  for (let i = 0; i < 15 * 60 && !B.e.events.jetClose; i++) api.step(1 / 60);
+  assert(B.e.events.jetClose && !B.ending, '烟囱未能先进入喷射距离');
+  // 先故意使用较低的复火线，确保本次长停火足以观察完整的后退和制动。
+  B.e.aiProfile = { heatHoldLow: 45 };
+  B.e.heat = B.e.heatMax * 0.76;
+  api.step(1 / 60);
+  assert(B.e.hold && B.e.dir > 0, '过热时未主动脱离近战');
+  const start = B.e.x;
+  SA.Battle.debug.step(6);
+  assert(B.e.hold && !B.e.dir && B.e.x > start && B.e.x < B.e.homeX, '烟囱在停火期间一直退到场地边界');
+  const distance = B.e.x - start;
+  // 撤销专用温控，自然降到正常喷射车下一轮可以出击的温度。
+  B.e.aiProfile = null;
+  B.e.heatResumeAt = 0;
+  api.step(1 / 60);
+  assert(!B.e.hold && B.e.dir < 0, '有水且已充分降温，喷射车仍在长时间等待');
+  const fired = B.e.events.fire;
+  SA.Battle.debug.step(5);
+  assert(B.e.events.fire > fired, '回冲时没有恢复开火');
+  return { distance, shots: B.e.events.fire - fired };
+}
+
 /** 约束两端位置模拟绳索拉住；自由驾驶仍走正式动力和加速度，不能把静止当作无拉力。 */
 function tension(rt) {
   const { SA, api, forces } = rt;
@@ -191,9 +222,45 @@ function drySalvo(rt) {
   return { firstFire, resumeLow };
 }
 
+/** 鱼叉车只剩低位喷口时，碰上长底盘仍须拉开距离再次冲击，不能在边界一直顶住。 */
+function hookBreak(rt) {
+  const { SA, api } = rt, stage = evolve.stageFor(SA, 2, 5);
+  const v = SA.V.create('长底盘四足');
+  for (const [r, c, id] of [[8, 3, 'boiler'], [8, 5, 'plate'], [8, 6, 'water'], [9, 5, 'helmet'],
+    [10, 3, 'quad'], [10, 7, 'quad'], [10, 11, 'quad']]) v.body[r][c] = SA.newCell(id, 3);
+  SA.S.d.vehicle = v;
+  const enemyVehicle = SA.V.clone(stage.vehicle);
+  // 鱼叉和两门高位喷火器已拆，余下的喷口压不到凸出的底盘，撞锤也够不到上层。
+  SA.V.each(enemyVehicle, (cell, r, c, layer) => {
+    if (cell.id === 'harpoon' || cell.id === 'flamer' && r < 7) enemyVehicle[layer][r][c] = null;
+  });
+  const B = SA.Battle.debug.startSeeded({ mode: 'campaign', stageKey: '2,5', enemyVehicle, terrain: stage.terrain,
+    bounds: stage.chapter.bounds, style: stage.style, tactic: stage.challenge.tactic, boss: true,
+    aim: stage.aim, statMultipliers: stage.statMultipliers }, 153248);
+  B.headless = true;
+  for (let i = 0; i < 10 * 60 && !B.contact; i++) api.step(1 / 60);
+  assert(B.contact && B.contactRowsE.every(r => r >= 10) && B.e.pistons.length, '未复现仅底盘接触的错位撞锤');
+  const first = B.e.dealt;
+  let separated = false;
+  for (let i = 0; i < 12 * 60 && !B.ending; i++) {
+    api.step(1 / 60);
+    if (!B.contact && B.e.dir > 0) separated = true;
+    if (separated && B.contact && B.e.dealt > first) break;
+  }
+  assert(separated && B.contact && B.e.dealt > first, '失去鱼叉后顶住底盘，没有撤步再撞');
+  assert.strictEqual(B.e.events.fire, 0, '错位接敌时喷口越过了真实射界');
+  // 回冲后若连最后的喷口也被拆，反击型驾驶员依然要继续接近，不能停在远处等失炮的玩家开火。
+  const second = B.e.dealt, jet = B.e.weapons[0];
+  SA.Battle.debug.damage('e', jet.r, jet.c, jet.layer, 100000);
+  assert(!B.e.groups.length && B.e.pistons.length, '没有形成仅剩撞锤的局面');
+  SA.Battle.debug.step(7);
+  assert(B.e.dealt > second, '只剩撞锤时没有再次接敌');
+  return { first, second, melee: B.e.dealt };
+}
+
 function run() {
   const rt = runtime(), only = process.argv.find(x => x.startsWith('--case='))?.slice(7);
-  const tests = { selection, jets, tension, heat, drySalvo }, out = {};
+  const tests = { selection, jets, pursuit, hookBreak, tension, heat, drySalvo }, out = {};
   for (const [name, test] of Object.entries(tests)) if (!only || only === name) out[name] = test(rt);
   return out;
 }

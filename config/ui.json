@@ -1118,6 +1118,7 @@
     "arena_challenge_title": "挑战赛",
     "arena_challenge_number": "第 {{0}} 场 · {{1}}",
     "arena_first_win": "首胜：{{0}}",
+    "arena_first_win_more": "首胜：{{0}}，另 {{1}} 种",
     "arena_first_win_title": "首胜奖励",
     "arena_first_win_claimed": "首胜奖励（已领取）",
     "arena_challenge_vehicle": "车辆",
