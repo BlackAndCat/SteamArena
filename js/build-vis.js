@@ -140,3 +140,4 @@ SA.BUILD_VIS += '+animal-balls-v1'; // 车间猫窝、场地动物和围观席�
 SA.BUILD_VIS += '+aether-grade'; // 以太合金进阶共用原有精灵。
 SA.BUILD_VIS += '+armory-v3'; // 车载简化稿、滑轨后坐和五款水炮。
 SA.BUILD_VIS += '+venue-cheers-v1'; // 战役四场地的破件反应、胜利欢呼和乡野猫狗牛。
+SA.BUILD_VIS += '+armory-art-live'; // 十件实装造型、滑轨后坐、喷水与场地机关。

@@ -35,6 +35,8 @@ SA.BattleView.create = function createBattleView(api) {
     cannon_s:     { travel: 10, curve: 1.9, flare: 18, kick: 0.6 },
     cannon_m:     { travel: 12, curve: 1.1, flare: 30, kick: 1.8 },
     cannon_heavy: { travel: 10, curve: 0.8, flare: 53, kick: 3.8 },
+    siege_cannon: { travel: 12, curve: 1, flare: 56, kick: 3.8 },
+    scatter_gun:  { travel: 4, curve: 1, flare: 21, kick: 0.9 },
     mortar_s:     { travel: 10, curve: 1.4, flare: 21, kick: 0.8 },
   };
   // 一门一个进度，切组后保留正在装填的机械位置。没有分配到驾驶员时，进度和滑块一起停住。
@@ -900,6 +902,71 @@ SA.BattleView.create = function createBattleView(api) {
     g.globalAlpha = 1;
   }
 
+  // 十件车载装备的外部表现直接读取规则状态。水束和地雷即使关闭烟火也保留，便于判断命中与通行。
+  function equipmentWorld(t) {
+    SA.SPR.useCtx(g);
+    const line = SA.SPR.line;
+    for (const m of B.mines || []) {
+      if (m.life <= 0) continue;
+      const x = Math.round(m.x), y = Math.round(m.y);
+      g.fillStyle = P.dark[0]; jetDisc(x, y, 8);
+      g.fillStyle = P.iron[2]; jetDisc(x - 1, y - 1, 6);
+      g.fillStyle = P.dark[1]; jetDisc(x, y + 1, 5);
+      line(x - 5, y, x + 5, y, 2, P.iron[3]);
+      for (const d of [-1, 1]) line(x + d * 4, y - 4, x + d * 6, y - 6, 2, P.iron[3]);
+      g.fillStyle = P.brass[2]; g.fillRect(x - 1, y - 9, 2, 2);
+    }
+    for (const j of B.streams || []) {
+      if (j.life <= 0) continue;
+      const alpha = Math.min(1, j.life / 0.1);
+      g.globalAlpha = alpha;
+      line(j.x, j.y, j.tx, j.ty, 3, P.water[1]);
+      line(j.x, j.y - 1, j.tx, j.ty - 1, 1, P.water[3]);
+      const a = Math.atan2(j.ty - j.y, j.tx - j.x), nx = -Math.sin(a), ny = Math.cos(a);
+      for (let i = -2; i <= 2; i++) {
+        const d = (Math.floor(t * 23) + i * 7) % 11;
+        g.fillStyle = P.water[i & 1 ? 2 : 3];
+        g.fillRect(Math.round(j.tx + nx * i * 4 - Math.cos(a) * d), Math.round(j.ty + ny * i * 4 - Math.sin(a) * d), 2, 2);
+      }
+    }
+    g.globalAlpha = 1;
+    for (const s of [B.p, B.e].filter(Boolean)) {
+      // 模块局部坐标先镜像再随悬挂倾斜，烟口与水汽不会在斜坡或敌车上脱离零件。
+      const at = (r, c, x, y) => toWorld(s, isP(s) ? cellX(s, c) + x : cellX(s, c) + C - x, cellY(r, s) + y);
+      SA.V.each(s.v, (cell, r, c) => {
+        if (!alive(cell)) return;
+        if (cell.id === 'reverse_jet' && cell.workPhase >= 0.35 && cell.workPhase <= 0.65 && effectsOn()) {
+          const a = at(r, c, 47, 12), b = at(r, c, 78, 12), dir = isP(s) ? 1 : -1;
+          line(...a, ...b, 4, P.steam[1]); line(...a, b[0] - dir * 5, b[1] - 1, 2, P.steam[2]);
+          for (let i = 0; i < 5; i++) {
+            const d = (t * 28 + i * 5) % 26, pos = at(r, c, 49 + d, 12 + Math.sin(i * 3 + t * 12) * d * 0.11);
+            g.fillStyle = P.steam[2]; jetDisc(...pos, 1 + d / 12);
+          }
+        }
+        if (cell.id === 'smoke_stack' && s.screen > 0) {
+          const origin = at(r, c, 12, 1), strong = Math.min(1, s.screen);
+          // 烟幕只在这个存活烟筒上出现。低特效保留几团淡烟，标明仍有效的遮蔽状态。
+          for (let i = 0; i < (effectsOn() ? 15 : 4); i++) {
+            const u = ((t * 0.28 + i / 15) % 1), drift = (isP(s) ? -1 : 1) * u * 62;
+            g.globalAlpha = (1 - u) * strong * 0.45;
+            g.fillStyle = i % 2 ? P.steam[0] : P.dark[2];
+            jetDisc(origin[0] + drift + Math.sin(i * 3) * u * 17, origin[1] - u * 91, 6 + u * 20);
+          }
+          g.globalAlpha = 1;
+        }
+        if (cell.quench > 0 && effectsOn()) {
+          const f = SA.fp(cell.id), pos = at(r, c, f.w * C / 2, f.h * C / 2);
+          for (let i = 0; i < 5; i++) {
+            const u = (t * 0.65 + i / 5) % 1;
+            g.globalAlpha = (1 - u) * 0.67; g.fillStyle = P.steam[2];
+            jetDisc(pos[0] + Math.sin(i * 2 + u) * 9, pos[1] - u * 31, 2 + u * 5);
+          }
+          g.globalAlpha = 1;
+        }
+      });
+    }
+  }
+
   // 把强光限制在爆点附近，低亮度的外圈只照亮邻近的金属和地面。
   function hotLight(x, y, radius, strength) {
     g.globalAlpha = strength;
@@ -1281,9 +1348,10 @@ SA.BattleView.create = function createBattleView(api) {
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);
     steamJets(t);
+    equipmentWorld(t);
     const report = feel.report, steel = B.trial?.steelImpact && effectsOn();
     for (const sh of B.shots) {
-      if (sh.weapon && sh.weapon.proj === 'steam') continue;   // 蒸汽喷射器不画「子弹」，由 steamJets 画成一道连续的蒸汽锥
+      if (sh.weapon && (sh.weapon.proj === 'steam' || sh.weapon.proj === 'water')) continue;   // 连续流体由实际喷流路径绘制。
       if (isHarpoon(sh)) continue;                             // 鱼叉弹由 harpoons 画成抓钩 + 铁链
       if (!steel && B.opening && sh.weaponCell.id === 'cannon_giant') {
         // 低特效下保留同一颗巨弹，仅省略曳光和热浪。
@@ -1999,6 +2067,20 @@ SA.BattleView.create = function createBattleView(api) {
     g.translate(w, 0);
     g.rotate(clamp(w * 0.012, -0.06, 0.06));        // 往后坐时车头微微抬起
     blit(isP(s) ? 'p' : 'e', cvs, -lp, -py, n);
+    // 被浇熄的独立炉膛覆为湿煤色，炉门边框与栅条仍清楚，另一座锅炉保持原火色。
+    SA.V.each(s.v, (cell, r, c) => {
+      if (!alive(cell) || !(cell.quench > 0) || !M[cell.id].supply) return;
+      const f = SA.fp(cell.id), x = PADX + c * C - lp, y = r * C - py;
+      const left = Math.round(f.w * C * 0.23), right = Math.round(f.w * C * 0.77);
+      const top = Math.round(f.h * C * 0.38), bottom = Math.round(f.h * C * 0.82);
+      g.fillStyle = P.dark[1];
+      for (let yy = top; yy < bottom; yy++) for (let xx = left; xx < right; xx++) {
+        if ((xx - left) % 5 === 0 || (yy - top) % 11 === 0) continue;
+        g.fillRect(x + xx, y + yy, 1, 1);
+      }
+      g.fillStyle = P.water[2];
+      for (let i = 0; i < 3; i++) g.fillRect(x + left + i * Math.max(2, Math.floor((right - left) / 3)), y + bottom + 1, 1, 2);
+    });
     if (B.opening && s === B.e && !B.opening.fired) {
       const gun = s.weapons.find(w => w.cell.id === 'cannon_giant');
       const age = B.opening.pinned ? B.t - B.opening.pinned : 0;
@@ -2227,14 +2309,20 @@ SA.BattleView.create = function createBattleView(api) {
     if (!w) { info.blocked = p.weapons.some(x => x.cell.id === p.sel); return; }
     const want = aimAngle(p, w, B.aim[0], B.aim[1]), cur = barrel(p, w);
     info.reach = want.reach || (!w.m.indirect && w.m.g < 1);
+    // 喷射器和霰弹有硬射程。无下坠的水束也必须按实际炮口距离给出超距提示。
+    if (w.m.range) {
+      const [x, y] = muzzle(p, w, want.a);
+      info.reach = want.reach && Math.hypot(B.aim[0] - x, B.aim[1] - y) <= w.m.range;
+    }
     info.over = want.over;
     info.slewing = Math.abs(want.a - cur) > 1;
-    info.windup = p.fireHeld && p.heldT < w.m.windup;
+    info.windup = !!w.cell.prime || (p.fireHeld && p.heldT < w.m.windup);
     const pr = predict(p, B.e, w, cur, side);
-    const col = B.opening?.spreadLesson ? P.brass[3] : P.white;
+    const col = w.m.proj === 'water' ? P.water[3] : B.opening?.spreadLesson ? P.brass[3] : P.white;
     const big = w.m.proj === 'shell';
     SA.SPR.useCtx(g);
-    const sp = spreadDeg(p, B.e, w);
+    // 水枪沿同一水路命中锅炉。霰弹扇面包含七管固定张角，再叠加瞄准散布。
+    const sp = w.m.proj === 'water' ? 0 : spreadDeg(p, B.e, w) + (w.m.fan || 0);
     // 扇区宽度：散布变大时很快跟上（约 0.1 秒），变小时慢慢收；都是连续变化，不会一帧跳宽
     const now = B.t, dtv = Math.min(0.1, now - (B.fanT || now));
     B.fanT = now;
@@ -2394,7 +2482,7 @@ SA.BattleView.create = function createBattleView(api) {
     SA.V.each(s.v, (cell) => {
       const m = M[cell.id];
       if (m.layer === 'chassis') { const mx = SA.V.maxHp(cell); chHp += Math.max(0, cell.hp); chMax += mx; worst = Math.min(worst, Math.max(0, cell.hp) / Math.max(1, mx)); }
-      else if (m.dmg && cell.hp <= 0) gunDead++;
+      else if (SA.isGun(cell.id) && cell.hp <= 0) gunDead++;
     });
     if (chMax && s.speed <= 0) set('track', 2, SA.Config.text('battle_view_lamp_chassis_stuck'));
     else if (chMax && worst < LAMP_WARN.part) set('track', 1, SA.Config.text('battle_view_lamp_chassis_warn', pct(chHp / chMax)));
@@ -2511,12 +2599,18 @@ SA.BattleView.create = function createBattleView(api) {
   // 武器键：仪表台上固定 10 个位置（数字键 1–9、0），装了的武器组才有键，没装的位置空着；
   // 名字写在键上（不另外占地方），键底一条装填条，选中的键按下去（黄铜），整组打不了是暗铁
   const keyOf = (i) => (i === 9 ? '0' : String(i + 1));
+  // 蓄压与装填共用这条进度。开始充压后立即撤掉“已就绪”，实际发射后再接回装填周期。
+  function weaponReadyFrac(p, w) {
+    if (w.cell.prime && w.m.chargeTime) return clamp(w.cell.prime.elapsed / w.m.chargeTime, 0, 0.99);
+    return SA.Battle.reloadProgress(p, w);
+  }
   function groupReload(p, id) {
     let next = 0;
     for (const w of p.weapons) {
       if (w.cell.id !== id || w.blocked) continue;
-      if ((p.timers[w.key] || 0) <= 0) return 1;
-      next = Math.max(next, SA.Battle.reloadProgress(p, w));
+      const f = weaponReadyFrac(p, w);
+      if (f >= 1) return 1;
+      next = Math.max(next, f);
     }
     return next;
   }
@@ -2920,7 +3014,7 @@ SA.BattleView.create = function createBattleView(api) {
     track: (id) => id === 'track' || !!M[id].load,
     boiler: (id) => !!M[id].supply,
     mg: (id) => /^mg/.test(id) && !!M[id].dmg,
-    weapon: (id) => !!M[id].dmg,
+    weapon: (id) => SA.isGun(id),
   };
   function findPart(s, part) {
     for (const test of [PART_TEST[part], part === 'mg' ? PART_TEST.weapon : null]) {

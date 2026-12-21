@@ -264,7 +264,12 @@ SA.UI = (() => {
     if (m.supply) parts.push(SA.Config.text("ui_e00fabb109dd", `${SA.Phys.fmtPower(m.supply)}`, `${SA.Phys.fmtKw(m.supply)}`), SA.Config.text("ui_5b7c85e16107", `${SA.Phys.fmtKw(m.heatRate)}`));
     if (m.load) parts.push(SA.Config.text("editor_ecdf2eb87dc1", `${SA.tons(m.load)}`), SA.Config.text("ui_fdd2cea6a21d", `${SA.kmh(m.speed)}`), SA.Config.text("ui_ccbdfb7e3fae", `${m.accel}`), SA.Config.text("ui_9285d5f1bd99", `${m.brake}`), SA.Config.text("ui_2a5c23686ee1", `${m.sway}`));
     parts.push(SA.Config.text("ui_db0892bbc48e", `${SA.tons(SA.weightOf({ id }))}`));
-    if (m.dmg) parts.push(SA.Config.text("editor_0effa98e724c", `${m.dmg}`), SA.Config.text("editor_4c4721f23bca", `${m.reload}`), m.indirect ? (m.spread ? SA.Config.text("ui_62edfc3b1a32", `${m.spread}`, `${m.elev[0]}`, `${m.elev[1]}`) : SA.Config.text("ui_76ec43f019a0")) : SA.Config.text("ui_456e52ca73eb", `${m.spread}`, `${m.elev[0]}`, `${m.elev[1]}`), m.heatPerSec ? SA.Config.text("editor_9795e140f483", `${SA.Phys.fmtKw(m.heat)}`) : SA.Config.text("ui_cfa8e0a5b2cf", `${SA.Phys.fmtHeat(m.heat)}`));
+    // 七管显示每粒伤害与弹数，零伤害水炮仍展示真实装填、射界和耗热。
+    if (m.dmg) parts.push(m.pellets ? SA.Config.text('ui_armory_pellets', m.dmg, m.pellets) : SA.Config.text("editor_0effa98e724c", `${m.dmg}`));
+    if (m.mineDamage) parts.push(SA.Config.text('ui_armory_mine', m.mineDamage, m.mineCooldown));
+    if (m.quenchTime) parts.push(SA.Config.text('ui_armory_quench', m.quenchTime));
+    if (m.chargeTime) parts.push(SA.Config.text('ui_armory_charge', m.chargeTime));
+    if (m.dmg || m.quenchTime) parts.push(SA.Config.text("editor_4c4721f23bca", `${m.reload}`), m.indirect ? (m.spread ? SA.Config.text("ui_62edfc3b1a32", `${m.spread}`, `${m.elev[0]}`, `${m.elev[1]}`) : SA.Config.text("ui_76ec43f019a0")) : SA.Config.text("ui_456e52ca73eb", `${m.spread}`, `${m.elev[0]}`, `${m.elev[1]}`), m.heatPerSec ? SA.Config.text("editor_9795e140f483", `${SA.Phys.fmtKw(m.heat)}`) : SA.Config.text("ui_cfa8e0a5b2cf", `${SA.Phys.fmtHeat(m.heat)}`));
     if (m.penetration) parts.push(m.penetration >= 99 ? SA.Config.text("editor_d06576d004d2") : SA.Config.text("ui_25b82177bb7f", `${m.penetration}`, `${m.ricochet ? SA.Config.text("ui_4079b6a3cda8", `${Math.round(m.ricochet * 100)}`) : ''}`));
     if (m.tether) parts.push(SA.Config.text("ui_ae38d4203b57", `${m.tether}`));
     if (m.store) parts.push(SA.Config.text("editor_397947920edb", `${SA.Phys.fmtHeat(m.store)}`));
@@ -383,35 +388,39 @@ SA.UI = (() => {
     const label = h('span', { class: 'report-gift-name', 'aria-live': 'polite' }, unknown);
     const status = h('span', { class: 'report-gift-status' }, reportLabel('result_reveal', ''));
     const g = cv.getContext('2d'), pivot = { x: cv.width / 2, y: 100 };
-    const weapon = !!(m.dmg && m.piv), limits = m.elev || [-65, 65];
+    const weapon = !!((m.dmg || m.quenchTime) && m.piv), limits = m.elev || [-65, 65];
     const fireHint = reportLabel(matchMedia('(pointer: coarse)').matches ? 'result_fire_touch' : 'result_fire_ready', SA.Config.text('battle_view_fire'));
     // 用炮架、炮管活动范围与枪口火光共同定比例，静止时将实物居中。底部留给装填条。
     const barrel = m.blen || 24;
     let scale;
     if (weapon) {
+      // 旧炮省略的宽高按默认两格读取，避免同批奖励中的旧炮在缩放时得到 NaN。
+      const size = SA.fp(item.id);
       const [px, py] = m.piv, reach = barrel + 8;
       const up = Math.max(py, reach * Math.sin(limits[1] * Math.PI / 180) + 2);
-      const down = Math.max(m.h * SA.K.CELL - py, -reach * Math.sin(limits[0] * Math.PI / 180) + 2);
+      const down = Math.max(size.h * SA.K.CELL - py, -reach * Math.sin(limits[0] * Math.PI / 180) + 2);
       scale = Math.min(350 / Math.max(picture.width, px + reach), 174 / Math.max(picture.height, up + down));
-      const right = Math.max(m.w * SA.K.CELL - px, barrel * Math.cos((m.rest || 0) * Math.PI / 180));
+      const right = Math.max(size.w * SA.K.CELL - px, barrel * Math.cos((m.rest || 0) * Math.PI / 180));
       pivot.x -= (right - px) * scale / 2;
       pivot.y += (up - down) * scale / 2;
     }
     let revealed = false, angle = m.rest || 0, target = angle, firedAt = -Infinity;
     let previous = 0, frame = null, held = false, loaded = true;
-    const sounds = weapon ? [m.reload < 1 ? 'gun.shot' : item.id === 'cannon_s' || item.id === 'mortar_s' ? 'cannon.light' : 'cannon.fire', 'mechanism.feed', 'mechanism.lock'] : [];
+    const sounds = weapon ? [m.quenchTime ? 'steam.hiss' : m.reload < 1 ? 'gun.shot' : item.id === 'cannon_s' || item.id === 'mortar_s' ? 'cannon.light' : 'cannon.fire', 'mechanism.feed', 'mechanism.lock'] : [];
     SA.Audio?.load?.(['scrap.pickup', ...sounds]);
     const draw = () => {
       const elapsed = performance.now() - firedAt, recoil = Math.max(0, 1 - elapsed / 240);
       g.clearRect(0, 0, cv.width, cv.height); g.imageSmoothingEnabled = false;
       if (weapon) {
         g.save(); g.translate(pivot.x, pivot.y); g.scale(scale, scale);
-        SA.SPR.drawModule(g, item.id, -m.piv[0], -m.piv[1], { a: angle, recoil, mt: item.mt, look });
+        // 试射也让炮床沿轨后坐、泵杆回程。超出工作周期后恢复静态造型。
+        const phase = m.quenchTime ? 0.35 + elapsed / 1000 : 0.48 + elapsed / 3000;
+        SA.SPR.drawModule(g, item.id, -m.piv[0], -m.piv[1], { a: angle, recoil, mt: item.mt, look, workPhase: phase < 0.92 ? phase : 0 });
         if (revealed && elapsed < 90) {
           const a = -angle * Math.PI / 180;
           g.translate(Math.cos(a) * barrel, Math.sin(a) * barrel); g.rotate(a);
-          g.fillStyle = '#f3b348'; g.fillRect(0, -3, 6, 6);
-          g.fillStyle = '#fff2b5'; g.fillRect(0, -1, 8, 2);
+          g.fillStyle = m.quenchTime ? P.water[1] : '#f3b348'; g.fillRect(0, -3, m.quenchTime ? 22 : 6, 6);
+          g.fillStyle = m.quenchTime ? P.water[3] : '#fff2b5'; g.fillRect(0, -1, m.quenchTime ? 25 : 8, 2);
         }
         g.restore();
       } else {
@@ -654,9 +663,9 @@ SA.UI = (() => {
   // ---------- 新属性（V4）：储能、省水、不耗水散热、牵引、穿深 / 装甲厚度 ----------
   const f1 = (x) => (Math.round(x * 10) / 10).toString();
   // 弹开概率（和战斗里同一个公式，SA.Battle.ricochetChance）
-  const bounce = (armor, w) => (SA.Battle && SA.Battle.ricochetChance ? SA.Battle.ricochetChance(armor, w) : 0);
-  const ARMOR_REF = ['plate', 'armor', 'bucket', 'armor_heavy'];
-  const PEN_REF = ['mg', 'side_cannon', 'cannon_s', 'cannon_m', 'rocket_rack', 'mortar', 'cannon', 'cannon_heavy', 'cannon_giant'];
+  const bounce = (armor, w, id) => (SA.Battle && SA.Battle.ricochetChance ? SA.Battle.ricochetChance(armor, w, id) : 0);
+  const ARMOR_REF = ['plate', 'armor', 'bucket', 'armor_heavy', 'slope_armor', 'buffer_armor'];
+  const PEN_REF = ['mg', 'side_cannon', 'cannon_s', 'cannon_m', 'rocket_rack', 'mortar', 'cannon', 'cannon_heavy', 'cannon_giant', 'siege_cannon', 'scatter_gun'];
   function bounceCell(ch) {
     const k = ch <= 0 ? 0 : ch < 0.3 ? 1 : ch < 0.55 ? 2 : 3;
     return h('td', { class: `pen pen-${k}`, title: ch <= 0 ? SA.Config.text("ui_a95b5b403044") : SA.Config.text("ui_a666a150add1", `${Math.round(ch * 100)}`) },
@@ -671,13 +680,13 @@ SA.UI = (() => {
       return h('div', { class: 'pen-wrap' },
         h('div', { class: 'pen-cap' }, SA.Config.text("ui_da9309ffd798", `${m.penetration}`, `${m.ricochet ? SA.Config.text("ui_b7d5880e54ca", `${Math.round(m.ricochet * 100)}`) : ''}`)),
         h('table', { class: 'pen-tab' }, head, ARMOR_REF.map(a => h('tr', {}, h('th', {}, SA.MODULES[a].name),
-          mats.map((mt, i) => bounceCell(bounce(SA.mod(a, i + 1).armor, m)))))));
+          mats.map((mt, i) => bounceCell(bounce(SA.mod(a, i + 1).armor, m, a)))))));
     }
     if (m.armor) {
       return h('div', { class: 'pen-wrap' },
         h('div', { class: 'pen-cap' }, SA.Config.text("ui_3945240b5d26", `${mats.map((mt, i) => f1(SA.mod(id, i + 1).armor)).join(' / ')}`)),
         h('table', { class: 'pen-tab' }, head, PEN_REF.map(w => h('tr', {}, h('th', {}, `${SA.MODULES[w].name} ${SA.MODULES[w].penetration}`),
-          mats.map((mt, i) => bounceCell(bounce(SA.mod(id, i + 1).armor, SA.MODULES[w])))))));
+          mats.map((mt, i) => bounceCell(bounce(SA.mod(id, i + 1).armor, SA.MODULES[w], id)))))));
     }
     return null;
   }

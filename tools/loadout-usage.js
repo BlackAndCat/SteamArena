@@ -3,7 +3,8 @@ SA.LoadoutUsage = (() => {
   // 后台读取关卡工作台的合并结果，离线检查传入正式战役入口。两端都从库表起算，以便保留零出场的模块。
   function report(stageData) {
     const rows = SA.MODULE_ORDER.filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id)).map(id => ({
-      id, name: SA.MODULES[id].name, weapon: !!(SA.isWeapon(id) || SA.isRam(id)),
+      // 布雷器自动投放，不进入手操炮组，但在武器利用率中仍算一类。
+      id, name: SA.MODULES[id].name, weapon: !!(SA.isWeapon(id) || SA.isRam(id) || SA.MODULES[id].mineDamage),
       exclusive: !!SA.MODULES[id].unique, main: 0, side: 0, tour: 0, count: 0, pieces: 0, where: [],
     }));
     const byId = new Map(rows.map(row => [row.id, row]));

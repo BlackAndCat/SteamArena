@@ -232,7 +232,7 @@ function run() {
   assert.equal(primary.size, 34);
   assert(sides.every(ep => SA.Side.won(ep.id)), '额外挑战未全部开放完成');
   const active = Object.keys(SA.MODULES).filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id));
-  assert.equal(active.length, 45);
+  assert.equal(active.length, 55);
   assert.deepEqual([...acquired].sort(), active.sort(), '全通关后仍缺模块种类');
   // 主线单独通关也能领齐全部基础模块，额外挑战只补专属型号。
   const mainModules = new Set(stages.flatMap(st => st.rewardItems.map(item => item.id)));

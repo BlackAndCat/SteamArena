@@ -95,7 +95,11 @@
   // 只用于检查新模块确实进入数值链路，不替代战斗模拟中的实际命中统计。
   const mechanismValue = (m) => {
     let x = 0;
-    if (m.salvo > 1) x += (m.salvo - 1) * (m.dmg || 0) / Math.max(0.1, m.reload || 1);
+    const shots = m.pellets || m.salvo || 1;
+    if (shots > 1) x += (shots - 1) * (m.dmg || 0) / Math.max(0.1, m.reload || 1);
+    // 熄火按单炉最长停机占比，地雷按连续布放上限。两者都不计作直射伤害。
+    if (m.quenchTime) x += m.quenchTime / m.reload;
+    if (m.mineDamage) x += m.mineDamage / m.mineCooldown;
     if (m.indirect) x += 1;
     if (m.reload && m.reload < SA.K.FAST_RELOAD) x += (SA.K.FAST_RELOAD - m.reload) * 2;
     if (m.splash) x += (m.dmg || 0) * m.splash.k * Math.PI * m.splash.r * m.splash.r / (SA.K.CELL * SA.K.CELL) * 0.08 / Math.max(0.1, m.reload || 1);
@@ -305,7 +309,7 @@
     const mt = +$('#mat').value;
     const rows = SA.MODULE_ORDER.filter(id => !SA.MODULES[id].retired && (!['steamjet', 'flamer'].includes(id) || (SA.minMt(id) <= mt && mt <= SA.maxMt(id)))).map(id => {
       const m = SA.mod(id, mt), price = SA.cellValue({ id, mt }), t = SA.weightOf({ id }) / 1000;
-      const dps = m.dmg ? (m.dmg * Math.max(0.4, 0.95 - m.spread * 0.03)) / m.reload : 0;
+      const dps = m.dmg ? (m.dmg * (m.pellets || 1) * Math.max(0.4, 0.95 - m.spread * 0.03)) / (m.reload + (m.chargeTime || 0)) : 0;
       return { id, m, price, t, dps, effect: mechanismValue(m), v: {
         dpsP: dps ? dps / price * 100 : null, hpP: m.hp / price, hpT: m.hp / t, dpsW: dps && m.power ? dps / m.power : null, dpsT: dps ? dps / t : null,
       } };

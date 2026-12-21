@@ -28,8 +28,8 @@ SA.LABS = {
     { name: '火炮家族', items: ['cannon-s', 'cannon-hi', 'gun-family'] },
   ],
   ITEMS: [
-    { id: 'armory', group: 'module', url: 'armory.html', name: '装备造型选稿', ver: 'v3', date: '2026-12-20', status: 'explore',
-      desc: '九件中选装备的车载简化稿与原寸对照，另有五款水炮待选。可查看滑轨后坐、装车和逐炉熄火。', docs: ['docs/visual-rules.md §7'] },
+    { id: 'armory', group: 'module', url: 'armory.html', name: '车载装备展台', ver: 'v4', date: '2026-12-20', status: 'shipped',
+      desc: '十件正式装备的原寸、装车和机构动作。高压水炮采用 E 双柱压水机，保留历轮试稿与原型图录。', docs: ['docs/visual-rules.md §7'] },
     { id: 'candidates', group: 'top', url: 'module-candidates.html', name: '模块造型 · 全部进度', ver: 'v4', date: '2026-09-28', status: 'live',
       desc: '全部 46 个模块一个画廊，按计划表分档、一个模块一行：已完成的盖「已通过」印章看定稿；有候选的并排放候选（金框 = 已选，含竖式锅炉 A / B / C）；游戏里还没有 / 没候选的只占一窄行。默认只看 T1，可切六档；想法、1×、剪影、仰角收在「细节」里', docs: ['docs/art-plan.md', 'docs/board-opus.md'] },
     { id: 'current', group: 'top', url: 'current.html', name: '当前开发 · 出征 v2', ver: 'v2', date: '2026-10-06', status: 'explore',

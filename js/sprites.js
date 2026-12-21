@@ -3253,13 +3253,21 @@ SA.SPR = (() => {
     },
   };
 
+  // 已选车载装备直接以原生子格绘制。共享资源只画机构，弹火、烟幕和世界雷由战斗表现层绘制。
+  for (const [id, art] of Object.entries(SA.EquipmentArt.variants)) DRAW[id] = (x, y, q) => {
+    ctx.save(); ctx.translate(x, y);
+    const phase = (q.wk || 0) / 100;
+    art.draw(SA.EquipmentArt.pen(ctx), { phase, t: phase * 3, angle: (q.a || 0) * Math.PI / 180, mt: q.mt || 1, world: true });
+    ctx.restore();
+  };
+
   // ---------- 缓存：量化参数 → 离屏精灵 ----------
   const cache = new Map();
   const TOP = 16;
   const BOT = 14;   // 精灵底下留的空：悬挂伸长时轮子 / 脚落到格子下面也画得下
   const LEFT = 16;  // 精灵左边留的空：蜘蛛腿往后张的脚伸到格子外面也画得下
   // 四足整件的腿张得很开（脚离机身 ±步幅 + 伸出量），膝盖也高过机身：画布四周多留边
-  const PAD = { quad: { l: 56, t: 44, r: 64 }, biped: { l: 48, t: 24, r: 56 }, boiler_s: { l: 16, t: 40, r: 32 } };   // 竖式锅炉：背在双足背上时烟囱和烟冒出格子 36px   // 四足：温室的高膝会冒出顶板约 30px
+  const PAD = { quad: { l: 56, t: 44, r: 64 }, biped: { l: 48, t: 24, r: 56 }, boiler_s: { l: 16, t: 40, r: 32 }, stabilizer: { l: 16, t: 16, r: 32, b: 50 }, mine_layer: { l: 28, t: 16, r: 32 } };   // 驻锄向下两格，舷门向车尾一格，均留足行程避免裁掉活动件。
   const padOf = (id) => PAD[id] || { l: LEFT, t: TOP, r: 32 };
   const angQ = (a, rest) => Math.round((a == null ? rest : a) / 2) * 2;   // 仰角按 2° 一档缓存
   // 悬挂偏移按整像素缓存；没有偏移就不写进键里（和原来的缓存一致）
@@ -3277,6 +3285,11 @@ SA.SPR = (() => {
   const pistonCharge = (pu) => (pu > 0.6 ? 0 : 1 - pu / 0.6);
   function quant(id, o) {
     const q = {};
+    // 正式工作相位来自战斗实例。图标与车间未传相位时保持收拢，不按墙钟循环开火。
+    if (SA.EquipmentArt.variants[id]) {
+      q.wk = Math.round(Math.max(0, Math.min(1, o.workPhase || 0)) * 100);
+      q.a = angQ(o.a, 0);
+    }
     switch (id) {
       case 'boiler': case 'boiler_s': { const fl = Math.floor((o.t || 0) * 8 + (o.seed || 0)) % 4; q.fr = fl; q.lv = Math.max(1, Math.min(3, Math.floor(1 + (o.heat || 0) * 2.2 + (fl % 2) * 0.6))); break; }
       case 'boss_core': case 'boss_lens': q.fr = Math.floor((o.t || 0) * 8) % 8; break;
@@ -3480,7 +3493,7 @@ SA.SPR = (() => {
       if (cache.size > 800) cache.clear();
       cv = document.createElement('canvas');
       const pd = padOf(id);
-      cv.width = f.w * S + pd.r + pd.l; cv.height = f.h * S + pd.t + BOT;
+      cv.width = f.w * S + pd.r + pd.l; cv.height = f.h * S + pd.t + (pd.b || BOT);
       cv.ox = pd.l; cv.oy = pd.t;
       ctx = cv.getContext('2d');
       DRAW[id](pd.l, pd.t, q);
@@ -3679,6 +3692,7 @@ SA.SPR = (() => {
           if (r > 0) for (let k = c; k < c + w; k++) { const a = O[r - 1][k]; if (a && !SA.isRam(a.cell.id)) above = a.cell; }
           return {
             t, heat: o.heat || 0, water: o.water, moving: o.moving, seed: r * 3 + c, bd, mt: cell.mt, up: cell.lv || 0, look: ['quad', 'biped'].includes(cell.id) ? cell.look : undefined,
+            workPhase: cell.workPhase || 0, quench: cell.quench || 0,   // 战斗状态只用于机构动作及熄火表现。
             gnd: o.gnd && m.layer === 'chassis' ? o.gnd[`${r},${c}`] || [0, 0] : null,   // 悬挂：每格两个接地点各自上下（像素，正 = 往下伸）
             gL: o.gnd && same(c - w) && o.gnd[`${r},${c - w}`] ? o.gnd[`${r},${c - w}`][1] : 0,   // 左右相邻同类底盘靠近本格的那个接地点（履带连成一条）
             gR: o.gnd && same(c + w) && o.gnd[`${r},${c + w}`] ? o.gnd[`${r},${c + w}`][0] : 0,

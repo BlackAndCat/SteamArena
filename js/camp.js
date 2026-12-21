@@ -249,6 +249,9 @@ SA.Camp = (() => {
   // 读档时补发：已经打过的关卡 / 章节，按现在的数据重新发一遍解锁（以后新加的解锁内容老存档也能拿到；锭不重复发）
   function backfill() {
     const C = c();
+    // 只迁移这批新增实物。售出、装车、拆毁都不能重置领取记录，后续首胜照常走关卡奖励。
+    const armory = !C.armoryGranted && new Set(['scatter_gun', 'slope_armor', 'mine_layer', 'buffer_armor',
+      'water_cannon', 'reverse_jet', 'flywheel', 'smoke_stack', 'siege_cannon', 'stabilizer']);
     // 已经打完十五关的旧挑战档继续面对第十六关。只补这次新增的赠品，售出的原奖励不会重发。
     const expand = !C.roster;
     if (expand) C.roster = 2;   // 旧十五关档按原来的赠品表回填，不能把已售的水罐再次送回。
@@ -260,11 +263,13 @@ SA.Camp = (() => {
         const s = stage(ci, si) || raw;
         applyUnlock(s.unlock, true);
         if (expand) giveItems(s.challenge.extras, []);
+        else if (armory) giveItems(s.challenge.extras?.filter(item => armory.has(item.id)), []);
       });
       if (C.done || ci < C.ch) applyUnlock(ch.unlock, true);
     });
-    if (expand) {
-      if (C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
+    if (expand || armory) {
+      if (expand && C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
+      C.armoryGranted = true;
       SA.S.save();
     }
   }

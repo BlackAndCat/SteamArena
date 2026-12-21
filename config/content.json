@@ -2195,6 +2195,16 @@
                 "id": "side_cannon",
                 "count": 1,
                 "mt": 1
+              },
+              {
+                "id": "scatter_gun",
+                "count": 1,
+                "mt": 1
+              },
+              {
+                "id": "slope_armor",
+                "count": 1,
+                "mt": 1
               }
             ],
             "tactic": "siege",
@@ -2290,6 +2300,16 @@
             "extras": [
               {
                 "id": "mg",
+                "count": 1,
+                "mt": 1
+              },
+              {
+                "id": "mine_layer",
+                "count": 1,
+                "mt": 1
+              },
+              {
+                "id": "buffer_armor",
                 "count": 1,
                 "mt": 1
               }
@@ -2425,6 +2445,16 @@
                 "key": "quad:pedrail",
                 "count": 1,
                 "mt": 3
+              },
+              {
+                "id": "water_cannon",
+                "count": 1,
+                "mt": 3
+              },
+              {
+                "id": "reverse_jet",
+                "count": 1,
+                "mt": 3
               }
             ],
             "tactic": "salvo",
@@ -2513,6 +2543,16 @@
                 "id": "armor_heavy",
                 "count": 1,
                 "mt": 3
+              },
+              {
+                "id": "flywheel",
+                "count": 1,
+                "mt": 3
+              },
+              {
+                "id": "smoke_stack",
+                "count": 1,
+                "mt": 3
               }
             ]
           }
@@ -2589,6 +2629,16 @@
             "extras": [
               {
                 "id": "pressure_tank",
+                "count": 1,
+                "mt": 4
+              },
+              {
+                "id": "siege_cannon",
+                "count": 1,
+                "mt": 4
+              },
+              {
+                "id": "stabilizer",
                 "count": 1,
                 "mt": 4
               }

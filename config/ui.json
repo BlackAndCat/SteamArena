@@ -1097,6 +1097,14 @@
     "ui_challenge_retry_condition": "本场不计战损和利息。",
     "editor_reload": "装填",
     "editor_heat": "热量",
-    "editor_repair_all": "修理全部"
+    "editor_repair_all": "修理全部",
+    "ui_armory_pellets": "伤害 {{0}} × {{1}}",
+    "ui_armory_mine": "地雷伤害 {{0}} · 布雷间隔 {{1}} 秒",
+    "ui_armory_quench": "熄火 {{0}} 秒",
+    "ui_armory_quench_label": "熄火时长",
+    "ui_armory_charge": "蓄压 {{0}} 秒",
+    "vehicle_armory_mine_tail": "布雷器要放在车尾，左下方留出落雷通道",
+    "vehicle_armory_stabilizer_low": "机械支撑脚要挂在紧贴底盘上方的装甲上",
+    "vehicle_armory_buffer_front": "缓冲撞甲要挂在车头，前方需要留空"
   }
 }

@@ -11,11 +11,13 @@ SA.BattleAudio = (() => {
     cannon_s: 'cannon.light', mortar_s: 'cannon.light', harpoon: 'cannon.small', rocket_rack: 'cannon.small',
     cannon_m: 'cannon.fire', cannon: 'cannon.fire', side_cannon: 'cannon.fire', knight_cannon: 'cannon.fire',
     cannon_heavy: 'cannon.heavy', cannon_giant: 'cannon.heavy', mortar: 'cannon.fire',
+    siege_cannon: 'cannon.heavy', scatter_gun: 'cannon.small', water_cannon: 'steam.hiss',
     flamer: 'steam.hiss', steamjet: 'steam.hiss',
   };
   // 音高：越大的炮越低沉，小机枪清脆一点
   const PITCH = { mg_s: 1.05, mg2: 1.04, mg_heavy: 0.92, knight_gun: 1.05, cannon_s: 1.04, mortar_s: 0.92, harpoon: 1.2, rocket_rack: 1.35,
-    side_cannon: 1.05, cannon_heavy: 1, cannon_giant: 0.84, mortar: 0.9, flamer: 0.55, steamjet: 1.1 };
+    side_cannon: 1.05, cannon_heavy: 1, cannon_giant: 0.84, mortar: 0.9, flamer: 0.55, steamjet: 1.1,
+    siege_cannon: 0.94, scatter_gun: 1.14, water_cannon: 1.22 };
   // 按现有开火分组决定音色，双方同档用相同的录音。远近和遮蔽在实际播放时判断。
   const GRADE = { 'gun.shot': 'mg', 'gun.heavy': 'mg', 'cannon.light': 'light', 'cannon.fire': 'medium', 'cannon.heavy': 'heavy' };
   // 命中只分枪弹、炮弹两组。各档发射声继续独立，落在同一块钢板上时只改变分量和回弹速度。
@@ -40,7 +42,7 @@ SA.BattleAudio = (() => {
     'trial.steel.glance': 0.13, 'trial.steel.split': 0.11, 'trial.steel.tear': 0.13, 'trial.steel.ram': 0.37, 'trial.steel.bump': 0.11,
     'trial.yard.split': 0.18, 'trial.yard.tear': 0.22, 'trial.yard.glance': 0.19, 'trial.burst': 0.37, 'boom.big': 0.3,
   };
-  const GAP = { flamer: 0.2, steamjet: 0.2 };   // 连续喷射：至少隔这么久才再响一次
+  const GAP = { flamer: 0.2, steamjet: 0.2, water_cannon: 0.3 };   // 连续喷射：至少隔这么久才再响一次
   const TRACK_STEP = 44, LEG_STEP = 46;           // 履带每走多少 px 咔哒一下；腿每走多少 px 落一脚
 
   // 只给开发版主线选音色。保留战役自己的车辆、倍速和结算，不向规则层传入试驾配置。
@@ -342,6 +344,9 @@ SA.BattleAudio = (() => {
 
   function make(o) {
     const B = o.getB, st = { sndT: {}, dist: { p: 0, e: 0 }, last: 0, on: false, dog: 0, reload: null, hot: false };
+    // 同一个部件只在动作开始时响一次。表只属于当前声音实例，不写入战斗副本。
+    const equipment = new WeakMap();
+    let lastMines = new Set();
     const b = B(), campaign = !SA.RELEASE && (b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
     const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene, b.opts.openingDuel) } : b?.trial || {};
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
@@ -894,6 +899,19 @@ SA.BattleAudio = (() => {
     function tick(dt) {
       const b = B();
       if (!b || !b.p || !SA.Audio) return;
+      if (!b.done && !b.watching) {
+        for (const s of [b.p, b.e].filter(Boolean)) SA.V.each(s.v, cell => {
+          if (!SA.V.alive(cell)) return;
+          const q = cell.workPhase || 0;
+          const active = cell.id === 'reverse_jet' ? q >= 0.35 && q <= 0.65
+            : cell.id === 'smoke_stack' ? s.screen > 0 : cell.quench > 0;
+          if (active && !equipment.get(cell)) snd('steam.hiss', s.pivX, cell.quench > 0 ? 0.38 : 0.48, 0.12, cell.quench > 0 ? 1.3 : 0.84, 4200);
+          equipment.set(cell, active);
+        });
+        const mines = new Set(b.mines || []);
+        for (const mine of mines) if (!lastMines.has(mine)) snd('mechanism.lock', mine.x, 0.48, 0.1, 0.8, 3800);
+        lastMines = mines;
+      }
       if (st.paused) {
         st.paused = false; music?.resume();
         // 暂停只挪动音频时钟的起点。按各轨已经播过的秒数接回，允许炮尾与车毁重叠。

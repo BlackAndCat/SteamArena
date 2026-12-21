@@ -54,7 +54,9 @@ applyDescTemplates(SA.MODULE_DEFAULTS);
 SA.repairRate = (id) => SA.MODULES[id].repairRate || 0.05;
 
 
-SA.isWeapon = (id) => !!(SA.MODULES[id].dmg || (SA.MODULES[id].knight && SA.MODULES[id].punch));
+// 水炮没有直接伤害，仍需驾驶员、射界、瞄准、装填和选组。布雷器则由倒车机构联动。
+SA.isGun = id => !!SA.MODULES[id].dmg || SA.MODULES[id].proj === 'water';
+SA.isWeapon = id => SA.isGun(id) || !!(SA.MODULES[id].knight && SA.MODULES[id].punch);
 // 占格：w×h 个子格（默认 2×2）
 SA.fp = (id) => { const m = SA.MODULES[id]; return { w: m.w || 2, h: m.h || 2 }; };
 SA.isCockpit = (id) => !!SA.MODULES[id].cockpit;
@@ -186,7 +188,7 @@ SA.fixIdentity = (cell) => {
 // mul：耐久、伤害、动力、水、冷却、撞击、活塞、承重、护甲、鱼叉强度一起放大；产热和重量不变，所以好材料更「省」
 // cost：从上一级升到这一级的费用 = 模块原价 × cost；tint / a / lite / dark：换色（'color' 混合保留原图明暗，再提亮 / 压暗）
 // 持续伤害率和单发伤害同样随材料放大；产热和射速仍沿用模块原值。
-const MAT_SCALED = ['hp', 'dmg', 'dmgPerSec', 'supply', 'water', 'cool', 'ram', 'punch', 'load', 'armor', 'tetherStrength'];
+const MAT_SCALED = ['hp', 'dmg', 'mineDamage', 'dmgPerSec', 'supply', 'water', 'cool', 'ram', 'punch', 'load', 'armor', 'tetherStrength'];
 const modCache = new Map();
 // 某一格模块按材料放大后的定义：SA.mod(cell) 或 SA.mod(id, mt)
 SA.mod = (x, mt) => {

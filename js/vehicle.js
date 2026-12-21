@@ -7,7 +7,8 @@ SA.V = (() => {
   const K = SA.K, M = SA.MODULES;
   // 武器组次序决定默认手操组及其余驾驶员的接管顺序，战斗和纸面预计统一使用。
   const GROUP_ORDER = ['cannon', 'cannon_m', 'mortar', 'mortar_s', 'mg', 'mg2', 'side_cannon',
-    'cannon_s', 'cannon_heavy', 'cannon_giant', 'rocket_rack', 'harpoon', 'flamer', 'steamjet', 'mg_s', 'mg_heavy', 'knight_cannon', 'knight_gun'];
+    'cannon_s', 'cannon_heavy', 'cannon_giant', 'rocket_rack', 'harpoon', 'flamer', 'steamjet', 'mg_s', 'mg_heavy', 'knight_cannon', 'knight_gun',
+    'siege_cannon', 'scatter_gun', 'water_cannon'];
   const grid = () => Array.from({ length: K.ROWS }, () => Array(K.COLS).fill(null));
   // 全部车间统一开放物理底图：返回独立的大格尺寸对象，不扩充底层子格数组。
   const fullGrid = () => ({ cols: K.COLS / 2, rows: K.ROWS / 2 });
@@ -338,6 +339,13 @@ SA.V = (() => {
     return mul;
   }
 
+  // 舷门要有车尾落雷通道，驻锄的伸缩行程只够从底盘上方一层落到地上。
+  function workingSpace(O, id, r, c, floor) {
+    if (id === 'mine_layer' && O.slice(r + 1).some(row => row.slice(0, c).some(Boolean))) return SA.Config.text('vehicle_armory_mine_tail');
+    if (id === 'stabilizer' && r + fp(id).h !== floor) return SA.Config.text('vehicle_armory_stabilizer_low');
+    if (id === 'buffer_armor' && anyAhead(O, r, c, fp(id).w, fp(id).h)) return SA.Config.text('vehicle_armory_buffer_front');
+  }
+
   // 严格摆放：这个位置是否合规（能连上、不悬空）
   function canPlace(v, id, r, c, cell = null) {
     const m = M[id], { w, h } = fp(id);
@@ -347,6 +355,8 @@ SA.V = (() => {
     if (bipedOnly(id, cell) && !bipedOf(v)) return no(KNIGHT_ONLY);
     if (clearanceBlocked(v, id, r, c, layerOf(id))) return no(CLEARANCE);
     const O = occ(v, 'body'), cells = box(r, c, w, h);
+    const obstruction = workingSpace(O, id, r, c, floorRow(v));
+    if (obstruction) return no(obstruction);
     if (m.layer === 'side') {
       if (r + h > floorRow(v) && !legMount(v, id, r, c) && !bipedWaist(v, r, c, w, h) && !knightHip(v, id, r, h)) return no(SA.Config.text("vehicle_790b7c4b3a97"));
       const S = occ(v, 'side');
@@ -576,6 +586,8 @@ SA.V = (() => {
         const m = M[cell.id], { w, h } = fp(cell.id);
         if (bipedOnly(cell.id, cell) && !isBiped) flag('body', r, c, KNIGHT_ONLY);
         if (m.layer === 'side') flag('body', r, c, '侧挂件必须放在侧挂层');
+        const obstruction = workingSpace(O, cell.id, r, c, floor);
+        if (obstruction) flag('body', r, c, obstruction);
         if (clearanceBlocked(v, cell.id, r, c, 'body', { layer: 'body', r, c })) flag('body', r, c, CLEARANCE);
         if (!boxInRegion(v, r, c, w, h)) flag('body', r, c, LOCKED);
         else if (m.layer === 'chassis') {
@@ -607,6 +619,8 @@ SA.V = (() => {
         const cell = v.side[r][c];
         if (!cell) continue;
         const { w, h } = fp(cell.id), host = sideHost(v, cell.id, r, c, O);
+        const obstruction = workingSpace(O, cell.id, r, c, floor);
+        if (obstruction) flag('side', r, c, obstruction);
         if (bipedOnly(cell.id, cell) && !isBiped) flag('side', r, c, KNIGHT_ONLY);
         if (sideConflicts.has(key(r, c))) flag('side', r, c, SA.Config.text("vehicle_3ef702ab6894"));
         if (armAboveHelm(v, cell.id, r, hb)) flag('side', r, c, '骑士手臂要装在机甲头盔下面（肩膀在胸口），不能盖住头盔或和头盔并排');
@@ -807,7 +821,7 @@ SA.V = (() => {
     s.power = s.demand ? Math.min(1, s.supply / s.demand) : 1;
     const util = s.supply ? Math.min(1, s.demand / s.supply) : 0;
     const weapons = [];
-    each(v, (cell, r, c, layer) => { if (alive(cell) && SA.mod(cell).dmg) weapons.push({ cell, r, c, layer }); });
+    each(v, (cell, r, c, layer) => { if (alive(cell) && SA.isGun(cell.id)) weapons.push({ cell, r, c, layer }); });
     // 纸面持续产出与战斗共用逐门并行、富余人员辅助的口径；单门装填速率最多 1.5 倍。
     const crew = crewPlan(weapons, s.drivers, null);
     const crewRate = weapons.length ? (Math.min(crew.loaders, weapons.length)
@@ -815,14 +829,14 @@ SA.V = (() => {
     let weaponHeat = 0;
     each(v, (cell, r, c, layer) => {
       const m = SA.modForVehicle(cell, v);
-      if (!alive(cell) || (!m.dmg && !(m.knight && m.punch))) return;
+      if (!alive(cell) || !SA.isWeapon(cell.id)) return;
       s.weapons++;
       // 近战不占射击装填组，纸面伤害沿用独立活塞冷却，避免不存在 reload 的除法。
       if (m.punch) { s.dps += m.punch / m.punchCd * s.power; weaponHeat += (m.heat || 0) / m.punchCd * s.power; return; }
       if (layer === 'body' && s.blocked.some(b => b.r === r && b.c === c)) return;
       // 与战斗共用辅助件汇总倍率，纸面输出不再重复应用装弹、散布和晃动收益。
-      const reload = m.reload * weaponReloadMul(v, r, c, layer);
-      const salvo = m.salvo || 1;
+      const reload = m.reload * weaponReloadMul(v, r, c, layer) + (m.chargeTime || 0);
+      const salvo = m.pellets || m.salvo || 1;
       const shotDps = m.dmgPerSec ? m.dmgPerSec * salvo : m.dmg * salvo / reload;
       const ownHeatRate = m.heatPerSec ? m.heat * m.reload / reload : m.heat / reload;
       const splash = m.splash ? (m.splash.k * Math.PI * m.splash.r * m.splash.r / (K.CELL * K.CELL)) : 0;

@@ -2,9 +2,10 @@
 (() => {
   'use strict';
   const F=SA.Foundry, $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
-  // 前两轮的选择留在原键中。第三轮九件按制作人口述锁定，只保存新一批水炮的选择。
-  const archive=new URLSearchParams(location.search).get('round')==='2'||location.hash==='#pair';
-  const fixed={siege:2,scatter:1,mine:3,flywheel:2,booster:3,smoke:1,brace:2,slope:1,buffer:0};
+  // 两轮试稿各用旧键。正式陈列固定十件，不能被本机曾选过的其他水炮覆盖。
+  const round=new URLSearchParams(location.search).get('round');
+  const archive=round==='2'||location.hash==='#pair', live=!archive&&round!=='3';
+  const fixed={siege:2,scatter:1,mine:3,water:4,flywheel:2,booster:3,smoke:1,brace:2,slope:1,buffer:0};
   const letters='ABCDE', key='sa.armory.design.'+(archive?'v2':'v3');
   const groups=[
     ['siege','蓄压破城炮',3,2,'重炮位','压力升足再开火。看炮尾、承力架和整根炮管的后坐。','cannon_heavy'],
@@ -23,14 +24,14 @@
   try { selected=JSON.parse(localStorage.getItem(key))||{}; } catch { /* 拒绝本地存储时仍可在本页选稿。 */ }
   if(archive) {
     $('.round').href='armory.html';
-    $('.round').textContent='回到车载简化稿 →';
+    $('.round').textContent='回到正式装备 →';
     $('#to-water').hidden=true;
   } else {
-    Object.assign(selected,fixed);
     for(const a of groups) {
-      a.fixed=a.id!=='water';
+      a.fixed=live||a.id!=='water';
+      if(a.fixed) selected[a.id]=fixed[a.id];
       // 保持原本的字母索引，01C、02B 等在大图、原寸和清单上保持一致。
-      a.variants=a.fixed?{[fixed[a.id]]:F.fitted[a.id]}:F.fitted.water;
+      a.variants=a.id==='water'?F.fitted.water:{[fixed[a.id]]:F.fitted[a.id]};
     }
     $('.eyebrow').textContent='蒸汽竞技场　/　机械工坊　　Ⅲ 期试制';
     $('h1').innerHTML='车载简化稿<span>9 件已选 · 水炮待选</span>';
@@ -38,6 +39,15 @@
     $('#pair').hidden=true;
     $('#index').hidden=true;
     $('#gallery').innerHTML='<section id="rack" class="tiles"></section>';
+    if(live) {
+      $('.eyebrow').textContent='蒸汽竞技场　/　机械工坊';
+      $('h1').innerHTML='车载装备<span>10 件已实装 · 水炮 E</span>';
+      $('header p').textContent='每格 24 像素。点开查看原寸、装车与机构动作。';
+      $('.round').insertAdjacentHTML('beforebegin','<a class="round" href="armory.html?round=3">　水炮五稿 ↗</a>');
+      $('#to-water').href='#pump-test'; $('#to-water').textContent='试水台 ↓';
+      $('#review h2').textContent='正式装备清单';
+      $('#review p').textContent='编号与字母对应最终采用的车载造型。';
+    }
   }
   function canvas(w,h) {
     const cv=document.createElement('canvas');
@@ -159,8 +169,8 @@
       btn.textContent=yes?'✓ 已选 · 取消':'选 '+letters[n];
       btn.setAttribute('aria-pressed',yes);
     }
-    $('#list').textContent='选稿单　'+count+' / 10';
-    if(!archive) $('h1 span').textContent=selected.water==null?'9 件已选 · 水炮待选':'10 件已选 · 水炮 '+letters[selected.water];
+    $('#list').textContent=(live?'实装清单　':'选稿单　')+count+' / 10';
+    if(!archive&&!live) $('h1 span').textContent=selected.water==null?'9 件已选 · 水炮待选':'10 件已选 · 水炮 '+letters[selected.water];
     if(detail) {
       $('#pick').hidden=!!detail.a.fixed;
       $('#pick').textContent=selected[detail.a.id]===detail.n?'✓ 已选 · 取消':'选 '+letters[detail.n];
@@ -219,7 +229,7 @@
     }
     return ref;
   }
-  // 九件中选稿集中陈列。即便在放大模式，卡片底部也保留两轮原寸，不把放大图误作实机效果。
+  // 中选稿集中陈列。即便在放大模式，卡片底部也保留两轮原寸。
   function makeCard(a,n,holder) {
     const v=a.variants[n], card=document.createElement('article'), badge=(a.fixed?a.no:'')+letters[n];
     const label=a.fixed?a.name:v.name;
@@ -259,6 +269,11 @@
   for(let i=1;i<=6;i++) $('#metal').add(new Option('T'+i+' · '+SA.MATS[i].name,i));
   $('#metal').value=mt;
   groups.forEach(makeRow);
+  if(live) {
+    $('#rack').append($('#water-test').content.cloneNode(true));
+    $('.test').id='pump-test';
+    $('.test small').textContent='原理演示 · 实战熄火 2.5 秒';
+  }
   for(const b of all('[data-mode]')) b.onclick=()=>{
     mode=b.dataset.mode;
     if(mode==='mask'||mode==='true') { playing=false;phase=0; }
@@ -340,7 +355,7 @@
     if(!dialog.open) dialog.showModal();
     renderDetail(true);selection();
   }
-  // 九件车载稿之间顺序翻看，水炮和旧版保持在同一品类内翻稿。
+  // 正式装备依序翻看，历史选稿在同一品类内翻稿。
   function step(d) {
     const row=cards.filter(c=>detail.a.fixed?c.a.fixed:c.a===detail.a);
     const i=row.findIndex(c=>c.a===detail.a&&c.n===detail.n);
@@ -415,6 +430,6 @@
   }
   window.addEventListener('resize',()=>{redraw();if(detail)renderDetail(true);});
   selection(); redraw(); scene(test); drawTest(start); requestAnimationFrame(tick);
-  // 直接打开破城炮的动作样机，关闭弹窗即可回到九件总览。
+  // 直接打开破城炮的动作样机，关闭弹窗即可回到总览。
   if(!archive&&location.hash==='#siege') open(cards.find(c=>c.a.id==='siege'));
 })();

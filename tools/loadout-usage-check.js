@@ -60,10 +60,10 @@ for (const { group, label, vehicle } of vehicles) {
   }
 }
 assert.ok(repeated, '实车样本应包含同车同型多件，覆盖场次去重');
-assert.equal(eligible.length, 45, '当前正式目录应为 45 项');
+assert.equal(eligible.length, 55, '当前正式目录应为 55 项');
 assert.equal(report.rows.length, eligible.length, '保留完整目录，不能只列已出场型号');
 assert.equal(new Set(report.rows.map(row => row.id)).size, eligible.length, '型号不能重复或按材质拆行');
-assert.equal(report.rows.filter(row => row.weapon).length, 20, '武器应包含撞击类');
+assert.equal(report.rows.filter(row => row.weapon).length, 24, '武器应包含撞击类、布雷器和水炮');
 assert.equal(report.total, 53, '当前固定对手应为 53 场，序战不重复计入');
 for (const [group, count] of Object.entries({ main: 34, side: 13, tour: 6 })) {
   assert.equal(vehicles.filter(item => item.group === group).length, count, `${group} 实车场数`);
@@ -73,7 +73,7 @@ for (const row of report.rows) {
   const want = expected.get(row.id);
   assert.ok(want, `${row.id} 不得属于封存、退役或目录外型号`);
   assert.equal(row.name, SA.MODULES[row.id].name, `${row.id} 名称`);
-  assert.equal(row.weapon, !!(SA.isWeapon(row.id) || SA.isRam(row.id)), `${row.id} 武器分类`);
+  assert.equal(row.weapon, !!(SA.isWeapon(row.id) || SA.isRam(row.id) || row.id === 'mine_layer'), `${row.id} 武器分类`);
   assert.equal(row.exclusive, !!SA.MODULES[row.id].unique, `${row.id} 专属标记`);
   for (const key of ['main', 'side', 'tour', 'pieces']) assert.equal(row[key], want[key], `${row.id} ${key}`);
   const count = want.main + want.side + want.tour;
@@ -112,4 +112,4 @@ assert.ok(zero, '未出场型号仍应保留');
 for (const key of ['main', 'side', 'tour', 'count', 'pieces', 'rate']) assert.equal(zero[key], 0, `零出场 ${key}`);
 assert.equal(zero.where.length, 0, '零出场无车辆来源');
 assert.equal(zeroReport.total, report.total, '空白车仍占固定对手场次');
-console.log('使用统计回归通过：45 项、20 种武器、53 场，实车场次、件数、来源与零行一致。');
+console.log('使用统计回归通过：55 项、24 种武器、53 场，实车场次、件数、来源与零行一致。');

@@ -981,7 +981,8 @@ SA.Editor = (() => {
     const detail = (key, value) => h('div', { class: 'ed-sheet-row' }, SA.Config.text(key), h('b', {}, value));
     plateEl.append(h('details', { class: 'first-detail', open: true },
       h('summary', {}, SA.uniqueRule(item)?.name || M[item.id].name),
-      m.dmg ? detail('editor_30e1196888bd', m.dmg) : null,
+      m.dmg || m.mineDamage ? detail('editor_30e1196888bd', m.pellets ? `${m.dmg} × ${m.pellets}` : m.dmg || m.mineDamage) : null,
+      m.quenchTime ? detail('ui_armory_quench_label', `${m.quenchTime} s`) : null,
       detail('editor_5ad0c596f2dc', item.hp + '/' + SA.V.maxHp(item)),
       SA.Camp.matChip(item.mt || 1),
       st.first ? null : ctxEl));
