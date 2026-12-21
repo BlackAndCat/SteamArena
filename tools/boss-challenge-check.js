@@ -160,19 +160,23 @@ function run() {
   }
 
   function clearOptional() {
-    for (const kind of ['elite', 'commercial', 'extra', 'side']) {
-      for (let entry; (entry = SA.S.arenaEntries(kind).find(e => !e.replay && !e.lock));) {
-        const stage = stages.find(st => stageKey(st) === String(entry.key));
-        const side = stage ? null : SA.Side.find(entry.key)?.ep;
-        assert(stage || side, '未知可选场：' + entry.key);
-        if (stage) {
-          assert.equal(SA.Camp.category(stage.challenge.number), kind);
-          if (!SA.Camp.done()) assert(stage.challenge.number < SA.Camp.current().challenge.number, '可选赛提前开放');
-          optional.add(stage.challenge.number);
-        }
-        const beforeLocation = clearEntry(entry, stage, side, kind === 'commercial');
-        assert.equal(location(), beforeLocation, '可选赛推进冠军：' + entry.key);
+    // 新对手可能在另一组。每次首胜后重新查开放列表，不能提前缓存整批对手。
+    const groups = ['commercial', 'elite', 'extra', 'side'];
+    for (;;) {
+      const open = groups.flatMap(kind => SA.S.arenaEntries(kind).filter(e => !e.replay && !e.lock));
+      if (!open.length) break;
+      assert(open.filter(e => e.number).length <= 1, '同一次晋级不应揭晓整组可选对手');
+      const entry = open[0], kind = entry.mode;
+      const stage = stages.find(st => stageKey(st) === String(entry.key));
+      const side = stage ? null : SA.Side.find(entry.key)?.ep;
+      assert(stage || side, '未知可选场：' + entry.key);
+      if (stage) {
+        assert.equal(SA.Camp.category(stage.challenge.number), kind);
+        if (!SA.Camp.done()) assert(stage.challenge.number < SA.Camp.current().challenge.number, '可选赛提前开放');
+        optional.add(stage.challenge.number);
       }
+      const beforeLocation = clearEntry(entry, stage, side, kind === 'commercial');
+      assert.equal(location(), beforeLocation, '可选赛推进冠军：' + entry.key);
     }
   }
 
@@ -182,6 +186,7 @@ function run() {
     assert.equal(entry.key, stageKey(st));
     assert.equal(SA.Camp.current().challenge.number, number);
     assert.equal(SA.Camp.crownWins(), index);
+    assert.equal(SA.S.arenaEntries('tour').length, 0, '夺冠之前不应提前揭晓赛季对手');
     assert.deepEqual([...SA.S.arenaEntries('camp')].map(e => e.key), crown.slice(0, index + 1).map(n => stageKey(byNumber.get(n))));
     const prev = 1 + promotions.filter(n => n < number).length, next = prev + Number(promotions.includes(number));
     assert.equal(SA.Camp.maxMat(), prev);
@@ -202,9 +207,11 @@ function run() {
     assert.equal(SA.Camp.done(), number === 34);
     if (next > prev) assert(SA.S.matUpInfo(SA.newCell('plate', prev)).ok, '晋级后仍不能升材');
     if (number === 3) {
-      assert(SA.Camp.has('shop') && SA.Camp.has('street'), '三场海选后应开店和街赛');
-      for (const id of ['bucket', 'tank_s', 'tank_tall']) assert(SA.Camp.owns(id, 1), '海选后缺配件：' + id);
-      for (const id of ['cannon_m', 'cockpit_pair']) assert(!SA.Camp.owns(id, 1), '海选提前赠送了 ' + id);
+      assert(SA.Camp.has('shop') && !SA.Camp.has('street'), '三场海选后先开店和商业赛');
+      for (const id of ['bucket', 'tank_s']) assert(SA.Camp.owns(id, 1), '海选后缺配件：' + id);
+      for (const id of ['tank_tall', 'cannon_m', 'cockpit_pair']) assert(!SA.Camp.owns(id, 1), '海选提前赠送了 ' + id);
+      assert.deepEqual(Array.from(SA.S.arenaEntries('commercial'), e => e.number), [4]);
+      assert.equal(SA.S.arenaEntries('elite').length, 0);
     }
     if (number === 16) {
       assert(SA.S.buyable('cannon_heavy'));
@@ -231,7 +238,22 @@ function run() {
   assert.equal(SA.S.d.stockCells.filter(cell => SA.uniqueRule(cell)).length, 25);
   assert(SA.Camp.done() && !SA.Camp.pending() && SA.Camp.has('season'));
   assert(SA.S.arenaEntries('camp').every(e => e.replay));
-  assert(SA.S.arenaEntries('tour').some(e => e.next || !e.lock));
+  // 每轮只能挑战当轮对手，先前打开的列表不能重复启动比赛。换季重新从第一位揭晓。
+  const firstTour = SA.S.arenaEntries('tour')[0];
+  for (let i = 0; i < SA.OPPONENTS.length; i++) {
+    const rows = SA.S.arenaEntries('tour');
+    assert.equal(rows.length, i + 1);
+    assert.deepEqual(Array.from(rows.filter(e => !e.lock), e => e.key), [i]);
+    rows[i].start();
+    assert.equal(opts.mode, 'tournament');
+    SA.S.settleBattle(result(true));
+    opts = null;
+    rows[i].start();
+    assert.equal(opts, null, '上一轮仍能开赛');
+  }
+  assert.equal(SA.S.arenaEntries('tour').length, 1);
+  firstTour.start();
+  assert.equal(opts, null, '上一赛季的首轮仍能开赛');
   assert(SA.S.sellStock('tank_s', 1) > 0);
   assert(SA.S.buy('tank_s'), '已通关赠品不能补购');
   const completed = JSON.parse(JSON.stringify(SA.S.d));
@@ -254,12 +276,45 @@ function run() {
   assert.equal(Object.keys(SA.S.d.inv).length, 0);
   const freshSave = JSON.parse(JSON.stringify(SA.S.d));
 
+  // 原九场赛制已通过寡妇的存档曾经看到第 4、5、7、8、9 场。保留这些对手和已售
+  // 配件的购买权。下一批仍按新节奏开放，移到后面的旧赠品不能再预告或发第二次。
+  const prior = JSON.parse(JSON.stringify(freshSave));
+  const dock = byNumber.get(10);
+  Object.assign(prior.camp, { ch: dock.ci, st: dock.si, mat: 2, rivals: { 4: 1 }, armoryGranted: true });
+  delete prior.camp.openThrough;
+  prior.opening.phase = 'complete';
+  prior.money = 391;
+  memory.set('steam_arena_save_v3', JSON.stringify(prior));
+  SA.S.load(); SA.Camp.backfill();
+  const priorStock = stock();
+  for (const n of [4, 5, 7, 8, 9]) {
+    const row = SA.S.arenaEntries(SA.Camp.category(n)).find(e => e.number === n);
+    assert(row && row.replay === (n === 4), '旧赛程或可选胜场丢失：' + n);
+  }
+  for (const id of ['scatter_gun', 'slope_armor']) {
+    assert.equal(SA.S.invCount(id), 0, '旧档补发已售配件：' + id);
+    assert(SA.S.buyable(id), '旧档已售配件不能重购：' + id);
+  }
+  const former = SA.S.arenaEntries('commercial').find(e => e.number === 9);
+  assert(!former.gifts.some(item => item.id === 'scatter_gun'), '旧档再次预告散射炮');
+  SA.S.load(); SA.Camp.backfill();
+  assert.equal(stock(), priorStock);
+  assert.equal(SA.S.d.money, 391);
+  SA.S.arenaEntries('commercial').find(e => e.number === 9).start();
+  SA.S.settleBattle(result(true));
+  assert.equal(SA.S.d.camp.rivals[9], 1);
+  assert.equal(SA.S.invCount('scatter_gun'), 0, '旧档再次领取已售散射炮');
+  SA.Camp.win();
+  assert(SA.S.arenaEntries('commercial').some(e => e.number === 11 && e.next));
+  assert(!SA.S.arenaEntries('elite').some(e => e.number === 12), '旧档迁移后提前看到未来整组比赛');
+
   // 线性旧档保留已胜可选赛及资产。迁移只能跳过尚未打的可选节点，不能把它们标成获胜。
   for (const nextNumber of byNumber.keys()) {
     const old = JSON.parse(JSON.stringify(freshSave)), nextStage = byNumber.get(nextNumber);
     Object.assign(old.camp, { ch: nextStage.ci, st: nextStage.si, done: false, mat: 1,
       feat: ['garage', 'shop', 'season'], roster: 3 });
     delete old.camp.rivals;
+    delete old.camp.openThrough;
     delete old.camp.armoryGranted;
     old.money = 321; old.ingots = { wootz: 2, aether: 1 };
     // 模拟已出售的原固定赠品。库存为空也不能让迁移重复补发。

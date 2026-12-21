@@ -125,7 +125,6 @@
   },
   "removedElements": [
     "main::global::div#app/aside#side/span.px-sk.px-sk-brass:n1",
-    "main::global::div#app/aside#side/span.top-where:n2",
     "main::screen:arena::div#app/main#screen/div.arena.px-ui:n1/section.ar-board.px-sk:n1/div.ch-field:n3/div.ch-t:n1",
     "main::screen:arena::div#app/main#screen/div.arena.px-ui:n1/section.ar-board.px-sk:n1/div.ch-foot:n2",
     "main::screen:arena::div#app/main#screen/div.arena.px-ui:n1/section.ar-board.px-sk:n1/div.ch-list:n1/button:key:arena%3Acamp%3A0%2C0/span.who:n3",

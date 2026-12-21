@@ -227,13 +227,16 @@ function run() {
   // 冠军通关后再挑战未打过的精英，战报仍须跳回原组，不能再提示夺冠。
   SA.S.reset();
   while (!SA.Camp.done()) SA.Camp.win();
-  let tab;
+  let tab, selected;
   SA.nav = (_, mode) => { tab = mode; };
-  SA.Arena = { select: () => assert.fail('重试不应返回赛程板选车') };
-  for (const kind of ['elite', 'commercial', 'side', 'extra']) {
+  SA.Arena = { select: key => { selected = key; } };
+  // 先赢首份商业合同才会出现第一场精英赛。
+  for (const kind of ['commercial', 'elite', 'side', 'extra']) {
     const next = SA.S.arenaEntries(kind).find(e => e.next);
+    selected = null;
     SA.UI.afterBattle(play(next, 'loss'));
     button(SA.Config.text('ui_challenge_retry')).events.click();
+    assert.strictEqual(selected, null, '重试不应返回赛程板选车');
     assert.strictEqual(tab, kind, '失败后没有回到本场分组');
     const retry = SA.Battle.debug.B;
     assert.strictEqual(retry.opts.sideId || retry.opts.stageKey, next.key, '重试选错对手');
@@ -242,6 +245,10 @@ function run() {
     assert(!modal.textContent.includes(SA.Config.text('arena_challenge_complete')), '可选赛误报夺冠');
     assert.strictEqual(SA.Camp.crownWins(), 9);
     if (kind === 'commercial') {
+      const elite = SA.S.arenaEntries('elite').find(e => e.number === 5);
+      assert.strictEqual(tab, 'elite', '商业赛首胜没有指向接续的精英赛');
+      assert.strictEqual(selected, elite.key, '可选赛选错对手');
+      assert(modal.textContent.includes(elite.name), '战报未告知下一位可选对手');
       const repeat = SA.S.arenaEntries(kind).find(row => row.key === next.key);
       SA.UI.afterBattle(play(repeat, 'win'));
       assert(modal.textContent.includes('£' + repeat.prize), '商业赛战报遗漏实发奖金');

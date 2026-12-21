@@ -98,7 +98,17 @@ function run() {
   assert.strictEqual(SA.S.d.camp.st, 2, '海选通关后没有直达煤灰寡妇');
   assert.equal(SA.Camp.current().challenge.number, 6);
   assert.equal(SA.Camp.crownWins(), 3);
-  assert(SA.Camp.has('shop') && SA.Camp.has('street') && SA.Camp.hasMod('mg_s'), '第三胜未开店、商业赛或遗漏基础模块');
+  assert(SA.Camp.has('shop') && !SA.Camp.has('street') && SA.Camp.hasMod('mg_s'), '第三胜没有分开商店和街头赛');
+  const commercial = () => SA.S.arenaEntries('commercial').find(e => e.number === 4);
+  assert(commercial() && !commercial().replay);
+  assert.equal(SA.S.arenaEntries('elite').length, 0, '商业首胜前提前看到了精英赛');
+  const gated = snapshot(SA);
+  SA.S.settleBattle({ mode: 'campaign', win: true, opts: { stageKey: '1,1' } });
+  assert.deepStrictEqual(snapshot(SA), gated, '未开放的精英赛可以越关结算');
+  play(commercial(), 'loss');
+  assert.equal(SA.S.arenaEntries('elite').length, 0, '落败不应该推进可选赛');
+  play(commercial(), 'win');
+  assert(SA.Camp.has('street') && SA.S.arenaEntries('elite').some(e => e.number === 5));
   play(SA.S.arenaEntries('camp').find(row => row.next), 'win');
   assert(SA.Camp.has('shop') && !SA.Camp.has('bank'), '首场晋级后商店丢失或提前开了银行');
   // 同一固定车变成可选挑战后，首胜和重打仍必须保留原结算意义。
@@ -123,9 +133,7 @@ function run() {
     replayCases++;
   }
   // 商业复赛按报价挣钱，每局只付一次，仍不能重发首胜赠品或推进冠军线。
-  const commercial = () => SA.S.arenaEntries('commercial').find(e => e.number === 4);
-  assert(commercial() && !commercial().replay);
-  play(commercial(), 'win');
+  assert(commercial().replay);
   for (const outcome of ['win', 'loss', 'draw']) {
     const entry = commercial(), before = snapshot(SA);
     assert(entry.replay && entry.prize > 0);

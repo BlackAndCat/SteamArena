@@ -117,6 +117,16 @@ SA.UI = (() => {
   }
 
 
+  // 标题、车间和战报共用主赛程目标。可选赛不改晋级游标，夺冠后改看本季当前轮。
+  function raceGoal() {
+    const stage = SA.Camp.current();
+    if (stage) return { mode: 'camp', round: SA.Config.text('league_round_' + (SA.Camp.crownWins() + 1)), name: stage.name };
+    if (SA.Camp.done() && SA.Camp.has('season')) {
+      const i = S().round;
+      return { mode: 'tour', round: SA.Config.text('ui_977e74339430', i + 1), name: SA.OPPONENTS[i].name };
+    }
+    return { mode: 'camp', round: SA.CAMPAIGN[SA.Camp.chIndex()].name, name: '' };
+  }
   // 车间顶栏在库存、修理和余额变化后一起刷新。
   function topbar() {
     const d = S(), UI = SA.PX.ui;
@@ -124,17 +134,16 @@ SA.UI = (() => {
     const bar = $('#side');
     bar.innerHTML = '';
     const cur = SA.current, has = SA.Camp.has;
-    const st = SA.Camp.current(), ch = SA.CAMPAIGN[SA.Camp.chIndex()];
-    const where = st ? SA.Config.text('league_round_' + (SA.Camp.crownWins() + 1)) : SA.Camp.pending() ? ch.name : SA.Config.text("ui_977e74339430", `${d.round + 1}`);
+    const goal = cur === 'garage' && !SA.S.isRouteMode() ? SA.Arena?.workshopRace || raceGoal() : null;
     // 车间和出战页只展示现金，不把声望和材料混进余额。
     const counter = UI.counter({ money: d.money, onclick: has('bank') });
     (counter.firstElementChild || counter).setAttribute('data-guide-money', '');
     if (has('bank')) { counter.title = SA.Config.text("home_285c90f90398"); counter.addEventListener('click', openBank); }
     const gear = UI.btn(null, { title: SA.Config.text("home_df3d58c7d84b"), icon: UI.img(SA.PX.gear(6, 8, SA.PX.RAMP.brass, 0.1)), onclick: settings }); gear.style.padding = '0 2px';
-    // 顶栏只展示当前区域、资产和设置，出战由车间拉杆进入。
+    // 只在车间标明下一轮，保留原位置，避免移动按节点顺序登记的余额和设置。
     bar.append(...[
       has('garage') ? UI.plate(SA.Config.text("home_98d39d5eed3f"), 'font-size:16px') : UI.plate(SA.Config.text("ui_726a56454720"), 'font-size:18px'),
-      h('span', { class: 'top-where' }, where),
+      h('span', { class: 'top-where' }, goal ? [goal.round, goal.name ? h('span', {}, ' · ', goal.name) : null] : null),
       h('span', { class: 'top-gap' }),
       counter,
       d.debt ? UI.tag([h('span', {}, SA.Config.text("home_ffb37d8b01c4")), UI.num(money(d.debt), SA.PX.RED)]) : null,
@@ -533,7 +542,7 @@ SA.UI = (() => {
     const compactReport = typeof matchMedia === 'function' && (matchMedia('(pointer: fine)').matches ||
       (matchMedia('(pointer: coarse)').matches && res.mode === 'campaign' && !!res.win && !res.draw));
     const reportOnly = compactReport && res.mode === 'campaign' && !!res.win && !res.draw;
-    // 结算完成后查下一场可挑战的对手。当前开放的额外场次已打完时回主线，避免无意重打。
+    // 结算后按实际开放的比赛衔接下一场，失败和复赛始终保留原入口。
     const challenge = res.mode === 'campaign' || res.mode === 'side';
     // 战报绑定本场真实来源，避免把精英战失利、额外挑战或商业复赛导向下一位冠军对手。
     const match = res.mode === 'campaign' && /^(\d+),(\d+)$/.exec(res.opts?.stageKey || '');
@@ -545,9 +554,9 @@ SA.UI = (() => {
       const retry = !res.win || res.replay;
       // 实物在结算时已经登记待查看。首胜后突出改车入口，仍由玩家自己选择去向和安装位置。
       const rewards = !retry && received?.length ? received : null;
-      const back = !retry && group !== 'camp' && !SA.S.arenaEntries(group).some(e => e.next);
-      const mode = back ? 'camp' : group;
-      const label = retry ? 'ui_challenge_retry' : back ? 'ui_challenge_main' : SA.Camp.done() && mode === 'camp' ? 'ui_challenge_replay' : 'ui_challenge_next';
+      const mode = retry ? group : destination;
+      const label = retry ? 'ui_challenge_retry' : mode === 'tour' ? 'league_enter_tour'
+        : mode === 'camp' && group !== 'camp' ? 'ui_challenge_main' : 'ui_challenge_next';
       const preview = () => {
         const entries = SA.S.arenaEntries(mode);
         if (retry) {
@@ -557,24 +566,44 @@ SA.UI = (() => {
           if (same) { same.start(); return; }
         }
         SA.nav('arena', mode, true);
-        SA.Arena.select(entries.find(e => e.next)?.key);
+        SA.Arena.select(follow?.key ?? entries.find(e => e.next)?.key);
       };
       return [
-        SA.Camp.has('garage') ? { label: compactReport ? reportLabel('result_back_garage', SA.Config.text('ui_b9b89cadaed4')) : SA.Config.text('arena_back_garage'), primary: !!rewards, onClick: () => finish(() => SA.nav('garage')) } : null,
-        reportOnly ? null :
-        { label: SA.Config.text(label), primary: !rewards, focus: !rewards, onClick: () => finish(preview) },
+        SA.Camp.has('garage') ? { label: compactReport ? reportLabel('result_back_garage', SA.Config.text('ui_b9b89cadaed4')) : SA.Config.text('arena_back_garage'), primary: !finalWin && !!rewards, onClick: () => finish(() => SA.nav('garage')) } : null,
+        reportOnly && !finalWin ? null :
+        { label: SA.Config.text(label), primary: finalWin || !rewards, focus: finalWin || !rewards, onClick: () => finish(preview) },
       ].filter(Boolean);
     };
     // 过关提示（SA.Story）：记下打的是哪一场、结算前开放了哪些功能，结算弹窗之后由亲戚补一句
     const at = !res.replay ? played : null;
-    // 战役胜利统一回车间。首胜还要衔接装炮教学，重打不发放实物。
+    // 海选首胜从车间衔接装炮教学，夺冠才额外提供锦标赛直达入口。
     const firstReport = reportOnly && at?.ci === 0 && at?.si === 0;
     const feat0 = d.camp.feat.slice();
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
     const { lines, pre: pending, money0, repairFree, received } = SA.S.settleBattle(res);
-    const nextStage = at && res.win && group === 'camp' ? SA.Camp.current() : null;
+    const victory = res.win && !res.draw && !res.replay;
+    const goal = victory && (challenge || res.mode === 'tournament') ? raceGoal() : null;
+    // 只介绍刚打完这场所衔接的一位可选对手。直接晋级不需要先清空这些比赛。
+    const nextNumber = at && victory ? at.challenge.number + 1 : null;
+    const optional = nextNumber && SA.Camp.category(nextNumber);
+    const invite = optional && optional !== 'camp' && SA.S.arenaEntries(optional).find(e => e.next && e.number === nextNumber);
+    // 主线默认继续晋级。主动打可选赛后跟到下一位，打完一组再回当前主赛程。
+    const nextSide = victory && res.mode === 'side' && SA.S.arenaEntries(group).find(e => e.next && e.line === SA.Side.find(res.opts.sideId)?.line.id);
+    const follow = group !== 'camp' && (invite || nextSide);
+    const destination = follow ? follow.mode : goal?.mode || group;
+    function raceNotice() {
+      if (!goal?.name) return null;
+      const qualified = at?.challenge.number === 3;
+      const note = finalWin ? SA.Config.text('arena_challenge_complete') : qualified ? SA.Config.text('editor_free_refit')
+        : res.mode === 'tournament' && d.round === 0 && compactReport ? SA.Config.text('state_22bb495c0f1e', d.season - 1, SA.INGOTS.aether.name) : null;
+      const other = invite || nextSide;
+      return h('div', { class: 'report-next' },
+        SA.Config.text(qualified ? 'league_qualified' : follow ? 'league_goal' : 'league_next', goal.round, goal.name),
+        note ? h('div', {}, note) : null,
+        other ? h('div', {}, SA.Config.text(follow ? 'league_next' : 'league_optional', SA.Config.text(other.mode === 'side' ? 'arena_side_tab' : 'league_' + other.mode), other.name)) : null);
+    }
     const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
       ? (next) => SA.Camp.salvageDialog(p.survivors, next, received)
       : (next) => SA.Camp.unlockDialog(p.unlock, next));
@@ -595,7 +624,8 @@ SA.UI = (() => {
       ], challengeActions(next => { refresh(); inserted(next); }), SA.Config.text("ui_7c9691192f1b"), () => { refresh(); inserted(() => SA.Camp.introIfNew()); });
       return;
     }
-    SA.nav('arena', group, true);
+    SA.nav('arena', destination, true);
+    if (follow) SA.Arena.select(follow.key);
     // 受损就直接给出修理入口，不让玩家自己找
     const summary = () => {
       // 缴获选择可能先于战报出现，等玩家选完再奏结算短句。
@@ -618,9 +648,7 @@ SA.UI = (() => {
           reportStats(res),
           gain ? h('div', { class: 'report-money' }, h('span', {}, reportLabel('result_victory_income', SA.Config.text('arena_f7bb3f29fe85'))), h('b', {}, `${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}`)) : null,
           at?.challenge.promotion && res.win ? h('div', { class: 'warn' }, SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name)) : null,
-          finalWin ? h('div', { class: 'warn' }, SA.Config.text('arena_challenge_complete'))
-            : nextStage ? h('div', { class: 'report-next' },
-              SA.Config.text('league_next', SA.Config.text('league_round_' + (SA.Camp.crownWins() + 1)), nextStage.name)) : null,
+          raceNotice(),
           received?.length ? h('div', { class: 'result-plan report-gifts' }, received.map(reportGift)) : challenge ? resultArt(received, res, d.vehicle) : null,
           !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
         ], [
@@ -631,7 +659,7 @@ SA.UI = (() => {
       } else dialog(res.draw ? SA.Config.text("ui_53829b1ffb0b") : res.win ? SA.Config.text("ui_c328cf26a3fd") : SA.Config.text("ui_bd5cdcb6f4f6"), [
         h('p', { style: 'font-size:16px;margin-top:0' }, h('b', {}, res.reason)),
         h('p', { class: 'muted' }, SA.Config.text("ui_0cf010dd881d", `${Math.round(res.dealt)}`, `${Math.round(res.taken)}`, `${Math.round(res.time)}`)),
-        finalWin ? h('div', { class: 'warn' }, SA.Config.text('arena_challenge_complete')) : null,
+        raceNotice(),
         lines.map(l => h('div', { class: 'warn', style: 'border-left-color:var(--brass2)' }, l)),
         repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         !repairFree && hurt.length ? h('div', { class: 'rp-sum' },
@@ -768,6 +796,6 @@ SA.UI = (() => {
     return row;
   }
 
-  return { toast, openModal, closeModal, dialog, pay, topbar, settings, controls, heatMeter, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  return { toast, openModal, closeModal, dialog, pay, raceGoal, topbar, settings, controls, heatMeter, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow };
 })();

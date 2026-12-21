@@ -490,10 +490,8 @@ SA.Story = (() => {
     const em = h('canvas', { class: 'px title-emblem', width: 64, height: 64 });
     // 序战本身随时可以从头开始。已进车间或没有序战标记的旧档都保留独立的继续入口。
     const fresh = SA.S.d.opening?.phase === 'duel';
-    const C0 = SA.S.d.camp, ch = SA.CAMPAIGN[Math.min(C0.ch, SA.CAMPAIGN.length - 1)];
-    // 越过发行章节的旧档只显示当前发行范围的通关状态。
-    const savePlace = SA.RELEASE ? (SA.Camp.done() ? '战役已通关' : SA.CAMPAIGN[SA.Camp.chIndex()].name)
-      : (C0.done ? '战役已通关' : ch.name);
+    // 继续入口按实际可打的轮次标记存档，不再显示作者编排车辆用的章节编号。
+    const goal = SA.UI.raceGoal(), savePlace = [goal.round, goal.name].filter(Boolean).join(' · ');
     const go = h('button', { class: 'btn primary title-go', type: 'button' }, fresh ? '开始游戏' : SA.Config.text('title_continue'));
     const restart = !fresh && !SA.Camp.isDesignMode()
       ? h('button', { class: 'btn title-new', type: 'button', 'data-page-key': 'title-new', onclick: confirmNewGame }, SA.Config.text('title_new_game')) : null;

@@ -21,7 +21,7 @@ SA.S = (() => {
       uniqueClaims: {}, stockCells: [],
       bet: null,
       // 战役进度：ch 章、st 关；feat 已开放的功能、mods 商店里能买的模块、mat 能升级到的材料、grid 改装台大小
-      camp: { ch: 0, st: 0, intro: -1, done: false, roster: 3, armoryGranted: true, rivals: {}, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
+      camp: { ch: 0, st: 0, intro: -1, done: false, roster: 3, armoryGranted: true, rivals: {}, openThrough: 0, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
       orders: [], ordersDone: [],
       wins: 0, losses: 0, battles: 0, champion: 0,
       news: SA.RULES.initial.news,
@@ -451,14 +451,19 @@ SA.S = (() => {
       }
       return list;
     }
-    if (mode === 'tour') return SA.OPPONENTS.map((o, i) => {
+    // 赛季名单逐轮揭晓。已完成的轮次仍可回看，新赛季重新从首轮开始。
+    if (mode === 'tour' && SA.Camp.has('season')) return SA.OPPONENTS.slice(0, D.round + 1).map((o, i) => {
       const op = SA.S.opponent(i);
+      const season = D.season;
       const bv = SA.V.battleCopy(op.vehicle, op.hpMul, true);
       const terrain = SA.TERRAIN_ORDER[i % SA.TERRAIN_ORDER.length];   // 终局锦标赛：六轮六种场地
       return { key: i, name: op.name, pilot: op.pilot, blurb: op.blurb, v: bv, raw: op.vehicle, hpMul: op.hpMul, rating: SA.V.stats(bv).rating, prize: op.prize, terrain,
-        tag: i < D.round ? ['ok', SA.Config.text("state_730671f5a683")] : i === D.round ? ['next', SA.Config.text("state_6439bf33ade5")] : ['no', SA.Config.text("state_1fbfe75a20c3", `${i + 1}`)],
-        title: SA.Config.text("state_f98b29d88349", `${i + 1}`, `${op.name}`), lock: i !== D.round ? (i < D.round ? SA.Config.text("state_5c9b23250da9") : SA.Config.text("state_fa78a106f818", `${D.round + 1}`)) : null,
-        start: () => SA.Battle.start({ mode: 'tournament', enemyVehicle: op.vehicle, enemyName: op.name, aim: op.aim, terrain, boss: i === SA.OPPONENTS.length - 1, hpMul: op.hpMul, prize: op.prize }) };
+        tag: i < D.round ? ['ok', SA.Config.text("state_730671f5a683")] : ['next', SA.Config.text("state_6439bf33ade5")],
+        title: SA.Config.text("state_f98b29d88349", `${i + 1}`, `${op.name}`), lock: i < D.round ? SA.Config.text("state_5c9b23250da9") : null,
+        start: () => {
+          if (D !== d || D.season !== season || D.round !== i) return;
+          SA.Battle.start({ mode: 'tournament', enemyVehicle: op.vehicle, enemyName: op.name, aim: op.aim, terrain, boss: i === SA.OPPONENTS.length - 1, hpMul: op.hpMul, prize: op.prize });
+        } };
     });
     if (mode === 'street') {
       const me = SA.V.stats(D.vehicle).rating;
@@ -562,8 +567,8 @@ SA.S = (() => {
       const allowBet = !camp || SA.Camp.category(stage.challenge.number) === 'camp';
       if (d.debt && !retry) { const add = Math.ceil(d.debt * ECON.interestRate); d.debt += add; lines.push(SA.Config.text("state_36815345bf25", `${formatMoney(add)}`)); }
       // 关卡关闭金币时，平局也不发最低 5 金币的出场费；赌注仍按原规则退回。
-      const earlyOpening = camp && !!d.opening && /^0,[01]$/.test(res.opts?.stageKey || '');
-      // 从零开始的前两场只在首胜发作者原奖金，平局和失败不产生可重复领取的出场费。
+      const earlyOpening = camp && !!d.opening && stage.challenge.number <= 3;
+      // 零金币新档的海选奖金和出线改装费都只发一次，平局重试不得从补贴中提取出场费。
       const rewardMoney = (!camp || res.opts?.rewardMoney) && (!earlyOpening || res.win);
       if (retry && !repairFree) lines.push(SA.Config.text('ui_challenge_retry_condition'));
       if (res.draw) {

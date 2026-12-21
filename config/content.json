@@ -2139,11 +2139,6 @@
                 "id": "tank_tall",
                 "count": 1,
                 "mt": 1
-              },
-              {
-                "id": "armor",
-                "count": 1,
-                "mt": 1
               }
             ]
           }
@@ -2190,21 +2185,6 @@
                 "id": "armor_heavy",
                 "count": 1,
                 "mt": 1
-              },
-              {
-                "id": "side_cannon",
-                "count": 1,
-                "mt": 1
-              },
-              {
-                "id": "scatter_gun",
-                "count": 1,
-                "mt": 1
-              },
-              {
-                "id": "slope_armor",
-                "count": 1,
-                "mt": 1
               }
             ],
             "tactic": "siege",
@@ -2227,9 +2207,9 @@
             },
             "extras": [
               {
-                "id": "cannon",
+                "id": "side_cannon",
                 "count": 1,
-                "mt": 2
+                "mt": 1
               }
             ],
             "feat": [
@@ -2280,6 +2260,11 @@
                 "id": "pressure_tank",
                 "count": 1,
                 "mt": 1
+              },
+              {
+                "id": "scatter_gun",
+                "count": 1,
+                "mt": 1
               }
             ],
             "tactic": "charge"
@@ -2297,23 +2282,6 @@
               "count": 1,
               "mt": 1
             },
-            "extras": [
-              {
-                "id": "mg",
-                "count": 1,
-                "mt": 1
-              },
-              {
-                "id": "mine_layer",
-                "count": 1,
-                "mt": 1
-              },
-              {
-                "id": "buffer_armor",
-                "count": 1,
-                "mt": 1
-              }
-            ],
             "feat": [
               "friendly"
             ],
@@ -2351,6 +2319,11 @@
                 "id": "periscope",
                 "count": 1,
                 "mt": 1
+              },
+              {
+                "id": "mg",
+                "count": 1,
+                "mt": 1
               }
             ],
             "tactic": "pursuit",
@@ -2373,9 +2346,9 @@
             },
             "extras": [
               {
-                "id": "mortar_s",
+                "id": "slope_armor",
                 "count": 1,
-                "mt": 2
+                "mt": 1
               },
               {
                 "id": "armor",
@@ -2450,11 +2423,6 @@
                 "id": "water_cannon",
                 "count": 1,
                 "mt": 3
-              },
-              {
-                "id": "reverse_jet",
-                "count": 1,
-                "mt": 3
               }
             ],
             "tactic": "salvo",
@@ -2475,6 +2443,13 @@
               "count": 1,
               "mt": 1
             },
+            "extras": [
+              {
+                "id": "mine_layer",
+                "count": 1,
+                "mt": 1
+              }
+            ],
             "tactic": "siege"
           }
         },
@@ -2523,6 +2498,13 @@
               "count": 1,
               "mt": 3
             },
+            "extras": [
+              {
+                "id": "buffer_armor",
+                "count": 1,
+                "mt": 1
+              }
+            ],
             "tactic": "charge"
           }
         },
@@ -2539,16 +2521,6 @@
             },
             "tactic": "salvo",
             "extras": [
-              {
-                "id": "armor_heavy",
-                "count": 1,
-                "mt": 3
-              },
-              {
-                "id": "flywheel",
-                "count": 1,
-                "mt": 3
-              },
               {
                 "id": "smoke_stack",
                 "count": 1,
@@ -2568,6 +2540,13 @@
               "count": 1,
               "mt": 3
             },
+            "extras": [
+              {
+                "id": "reverse_jet",
+                "count": 1,
+                "mt": 3
+              }
+            ],
             "tactic": "siege"
           }
         },
@@ -2606,9 +2585,9 @@
             "tactic": "pursuit",
             "extras": [
               {
-                "id": "armor",
+                "id": "flywheel",
                 "count": 1,
-                "mt": 4
+                "mt": 3
               }
             ]
           }
@@ -2629,17 +2608,7 @@
             "tactic": "cathedral",
             "extras": [
               {
-                "id": "pressure_tank",
-                "count": 1,
-                "mt": 4
-              },
-              {
                 "id": "siege_cannon",
-                "count": 1,
-                "mt": 4
-              },
-              {
-                "id": "stabilizer",
                 "count": 1,
                 "mt": 4
               }
@@ -2668,6 +2637,13 @@
               "count": 1,
               "mt": 4
             },
+            "extras": [
+              {
+                "id": "stabilizer",
+                "count": 1,
+                "mt": 4
+              }
+            ],
             "tactic": "salvo"
           }
         },

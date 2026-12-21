@@ -90,6 +90,12 @@ SA.Camp = (() => {
   const c = () => d().camp;
   // 原坐标始终指向作者的车和剧情。冠军赛以游标推进，其余首胜各有记录，跳过不等于打赢。
   const league = SA.RULES.league;
+  // 旧版每四场成对发放的十件装备。只用于迁移既得权益，新档跟随各自的首胜配置。
+  const formerArmory = {
+    6: ['scatter_gun', 'slope_armor'], 10: ['mine_layer', 'buffer_armor'], 14: ['water_cannon', 'reverse_jet'],
+    18: ['flywheel', 'smoke_stack'], 22: ['siege_cannon', 'stabilizer'],
+  };
+  const armoryIds = new Set(Object.values(formerArmory).flat());
   const category = n => ['camp', 'commercial', 'elite', 'extra'].find(mode => league[mode].includes(n));
   const sideCategory = id => league.side.includes(id) ? 'side' : 'extra';
   const passed = (ci, si, C) => C.done || ci < C.ch || (ci === C.ch && si < C.st);
@@ -99,7 +105,11 @@ SA.Camp = (() => {
     return !C.rivals || league.camp.includes(n) ? passed(ci, si, C) : !!C.rivals[n];
   }
   function available(ci, si, C = c()) {
-    return passed(ci, si, C) || (ci === C.ch && si === C.st && !C.done);
+    if (!passed(ci, si, C)) return ci === C.ch && si === C.st && !C.done;
+    const n = SA.CAMPAIGN[ci].stages[si].challenge.number;
+    // 每次晋级另开一小组可选赛。组内先见第一位，首胜后才见下一位；
+    // 不参加也可以继续打冠军赛。旧档已经见过的对手和已胜场始终保留。
+    return beaten(ci, si, C) || n <= C.openThrough || league.camp.includes(n - 1) || !!C.rivals[n - 1];
   }
   function crownWins(C = c()) {
     if (C.done) return league.camp.length;
@@ -107,7 +117,7 @@ SA.Camp = (() => {
     const next = stages?.[C.st]?.challenge.number ?? (stages?.at(-1)?.challenge.number + 1);
     return league.camp.filter(n => n < next).length;
   }
-  // 移到同一批已开放赛事中的下一场冠军赛，不代领沿途可选场的实物、奖金和锭。
+  // 冠军游标只标识下一轮，不代领沿途可选场的实物、奖金和锭。
   function skipOptional(C) {
     while (!C.done) {
       const ch = SA.CAMPAIGN[C.ch], st = ch?.stages[C.st];
@@ -138,15 +148,16 @@ SA.Camp = (() => {
     if (SA.isParkedPart(key) || key.startsWith('biped:')) return true;
     if (key.includes(':') && SA.SIDE_LINES.some(line => line.episodes.some(ep =>
       !C.side?.won?.[ep.id] && ep.rewardItems?.some(item => item.key === key)))) return true;
-    // 冠军赛已发的标准件可以正常补购，未获胜的可选场仍保留它自己的专属型号。
-    if (league.camp.slice(0, crownWins(C)).some(n => league.kits[n]?.items.some(item => item.id === key))) return false;
+    // 直冲路线可以付费选购必要配件。对应可选赛仍送实物，专属型号仍由原赛保留。
+    if (league.camp.slice(0, crownWins(C)).some(n => league.kits[n]?.items.some(item => item.id === key)
+      || league.kits[n]?.shop?.includes(key))) return false;
     return SA.CAMPAIGN.some((ch, ci) => ci < chapterCount() &&
       ch.stages.some((st, si) => {
         if (beaten(ci, si, C)) return false;
         const { gift, extras } = challengeFor(st, C);
         // 未解锁前不从幸存车重复捡到序章赠品。发奖时先解锁再入库，也尊重作者另设的提前赠送。
         return (gift.key || gift.id) === key || extras?.some(item =>
-          item.key === key || (ci === 0 && item.id === key && !C.mods?.includes(key)));
+          item.key === key || ((ci === 0 || armoryIds.has(key)) && item.id === key && !C.mods?.includes(key)));
       }));
   }
   const maxMat = () => c().mat;
@@ -186,7 +197,7 @@ SA.Camp = (() => {
   // 已通关关卡、已完成章节与本章作者白名单可售；背包和一般解锁仍照常使用 C.mods。
   // 数值自测可传入关卡坐标，直接查目录，不必读取或临时修改玩家存档。
   function shopMods(C = c()) {
-    const available = new Set(SA.CAMP_START.mods);
+    const available = new Set([...SA.CAMP_START.mods, ...(C.legacyParts || [])]);
     for (let ci = 0; ci < chapterCount(); ci++) {
       const chapter = SA.CAMPAIGN[ci];
       if (C.done || ci < C.ch || ci === C.ch) for (let si = 0; si < chapter.stages.length; si++) {
@@ -194,7 +205,9 @@ SA.Camp = (() => {
         const raw = chapter.stages[si], plan = challengeFor(raw, C);
         const unlocked = plan === raw.challenge ? raw.unlock : SA.StageCars.merge({ ...raw, challenge: plan }, ci, si).unlock;
         for (const id of unlocked?.mods || []) available.add(id);
-        for (const item of league.kits[plan.number]?.items || []) available.add(item.id);
+        const kit = league.kits[plan.number];
+        for (const item of kit?.items || []) available.add(item.id);
+        for (const id of kit?.shop || []) available.add(id);
       }
       if (C.done || ci < C.ch) for (const id of chapter.unlock?.mods || []) available.add(id);
     }
@@ -232,9 +245,12 @@ SA.Camp = (() => {
     const kit = league.kits[challenge.number];
     if (kit) {
       merged.rewardItems.push(...kit.items.filter(item => !merged.rewardItems.some(x => !x.key && x.id === item.id)));
-      merged.unlock.mods = [...new Set([...merged.unlock.mods, ...kit.items.map(x => x.id)])];
+      merged.unlock.mods = [...new Set([...merged.unlock.mods, ...kit.items.map(x => x.id), ...(kit.shop || [])])];
       merged.unlock.feat = [...new Set([...merged.unlock.feat, ...(kit.feat || [])])];
     }
+    // 旧档在原关卡已经领过的限次赠品，即使卖掉也不在新位置再发或预告。
+    const legacy = d()?.camp.legacyParts;
+    if (legacy?.length && !beaten(ci, si)) merged.rewardItems = merged.rewardItems.filter(item => !armoryIds.has(item.id) || !legacy.includes(item.id));
     if (challenge.number === 4) merged.unlock.feat = merged.unlock.feat.filter(f => f !== 'bank');
     // 晋级车在战役副本上升材，设计台始终读作者原稿。精英和普通关不再沿用旧的材料解锁点。
     const tier = challenge?.promotion;
@@ -255,6 +271,8 @@ SA.Camp = (() => {
     if (merged.rewardMoney) {
       const rate = tier ? SA.RULES.economy.promotionRate[tier - 2] : SA.RULES.economy.stageRate[ci];
       merged.prize = Math.round(merged.prize * rate / 5) * 5;
+      // 零金币开局的海选奖金补足第一轮自主改装。保留旧档的启动资金与工作台禁发开关。
+      if (kit?.refitBonus && (!d() || d().opening)) merged.prize += kit.refitBonus;
     }
     return { ...merged, ci, si, chapter: ch };
   }
@@ -282,9 +300,7 @@ SA.Camp = (() => {
   // 读档时补发：已经打过的关卡 / 章节，按现在的数据重新发一遍解锁（以后新加的解锁内容老存档也能拿到；锭不重复发）
   function backfill() {
     const C = c();
-    // 只迁移这批新增实物。售出、装车、拆毁都不能重置领取记录，后续首胜照常走关卡奖励。
-    const armory = !C.armoryGranted && new Set(['scatter_gun', 'slope_armor', 'mine_layer', 'buffer_armor',
-      'water_cannon', 'reverse_jet', 'flywheel', 'smoke_stack', 'siege_cannon', 'stabilizer']);
+    const armory = !C.armoryGranted;
     // 已经打完十五关的旧挑战档继续面对第十六关。只补这次新增的赠品，售出的原奖励不会重发。
     const expand = !C.roster;
     if (expand) C.roster = 2;   // 旧十五关档按原来的赠品表回填，不能把已售的水罐再次送回。
@@ -298,8 +314,28 @@ SA.Camp = (() => {
         if (!passed(ci, si, C)) return;
         if (!league.camp.includes(st.challenge.number)) C.rivals[st.challenge.number] = 1;
         for (const item of st.rewardItems || []) if (!item.key) issued.add(item.id);
+        // 旧线性路线的大铁壶赠过熟铁直射炮。本轮移入晋级补给，售出也算领过。
+        if (st.challenge.number === 7) issued.add('cannon');
       }));
       skipOptional(C);
+    }
+    // 批量开放赛程的旧存档，保留更新前已经可打的全部可选赛。后续晋级才开始逐场揭晓。
+    const oldSchedule = C.openThrough == null;
+    if (oldSchedule) C.openThrough = C.done ? league.camp.at(-1) : (current()?.challenge.number || 1) - 1;
+    if (oldSchedule || armory) {
+      // 只依据当时的胜场保留货架，不能用当前库存推断是否领过，也不把旧的开发者解锁当作首胜。
+      C.legacyParts = [];
+      for (const [ci, ch] of SA.CAMPAIGN.entries()) for (const [si, raw] of ch.stages.entries()) {
+        const n = raw.challenge.number;
+        if (!formerArmory[n] || !beaten(ci, si, C)) continue;
+        C.legacyParts.push(...formerArmory[n]);
+        if (n === 22) C.legacyParts.push('pressure_tank');
+      }
+      applyUnlock({ mods: C.legacyParts }, true);
+      if (armory) {
+        const parts = SA.CAMPAIGN.flatMap(ch => ch.stages.flatMap(st => st.challenge.extras || []));
+        giveItems(parts.filter(item => armoryIds.has(item.id) && C.legacyParts.includes(item.id)), []);
+      }
     }
     SA.CAMPAIGN.slice(0, chapterCount()).forEach((ch, ci) => {
       ch.stages.forEach((raw, si) => {
@@ -307,12 +343,11 @@ SA.Camp = (() => {
         const s = stage(ci, si) || raw;
         applyUnlock(s.unlock, true);
         if (migrate) giveItems(league.kits[s.challenge.number]?.items.filter(item => !issued.has(item.id)), []);
-        if (expand) giveItems(s.challenge.extras, []);
-        else if (armory) giveItems(s.challenge.extras?.filter(item => armory.has(item.id)), []);
+        if (expand) giveItems(s.challenge.extras?.filter(item => !armoryIds.has(item.id)), []);
       });
       if (C.done || ci < C.ch) applyUnlock(ch.unlock, true);
     });
-    if (migrate || expand || armory) {
+    if (migrate || expand || armory || oldSchedule) {
       if (expand && C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
       C.armoryGranted = true;
       SA.S.save();
@@ -592,11 +627,13 @@ SA.Side = (() => {
   const lines = () => SA.SIDE_LINES || [];
   const rec = () => { const C = SA.S.d.camp; C.side ||= { won: {} }; return C.side; };
   const parse = (key) => String(key || '').split(',').map(Number);
-  // 支线按赛程开放。原条件落在可选对手时，只要求已到达该批比赛，不强制先打可选赛。
+  // 打过指定对手就收到邀请。直接晋级的车手在这一轮结束时也会收到，
+  // 不会刚进新赛区就同时看到本轮所有支线，也不用为了支线回头补赛。
   function beaten(key) {
     const [ci, si] = parse(key), C = SA.S.d.camp;
-    if (!Number.isInteger(ci) || !Number.isInteger(si)) return false;
-    return SA.Camp.done() || ci < C.ch || (ci === C.ch && si < C.st);
+    const n = SA.CAMPAIGN[ci]?.stages[si]?.challenge.number;
+    if (!n) return false;
+    return SA.Camp.beaten(ci, si) || n <= C.openThrough || n < SA.RULES.league.camp[SA.Camp.crownWins() - 1];
   }
   function find(id) {
     for (const line of lines()) {
@@ -637,7 +674,7 @@ SA.Side = (() => {
   }
   function start(id) {
     const f = find(id);
-    if (!f) return false;
+    if (!f || !canStart({ sideId: id })) return false;
     return SA.Battle.start(battleOpts(f));
   }
   // 出战黑板「支线」页签：能打的关（和战役列表同一种条目）

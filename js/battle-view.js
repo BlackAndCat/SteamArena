@@ -522,7 +522,7 @@ SA.BattleView.create = function createBattleView(api) {
     else if (type === 'shatter') shatterFx(data.x, data.y, data.cell);
     else if (type === 'result-start') {
       clearInput();
-      hud.switchLesson?.remove(); hud.switchLesson = null; tutGlow(null);
+      clearWeaponLesson();
       updateSurrenderAction();
     }
     else if (type === 'surrender-start') {
@@ -2065,10 +2065,7 @@ SA.BattleView.create = function createBattleView(api) {
     const offer = ['raising', 'asked'].includes(B.surrender), victory = !!B.victoryFlag;
     // 接受牌替代计时器和两侧车名，窄屏不叠字。切枪教学不能盖住胜负动画。
     if (hud.top) hud.top.style.display = offer || victory ? 'none' : '';
-    if ((offer || B.ending) && hud.switchLesson) {
-      hud.switchLesson.remove(); hud.switchLesson = null;
-      tutGlow(null);
-    }
+    if ((offer || B.ending) && hud.switchLesson) clearWeaponLesson();
     if (hud.retreat) hud.retreat.style.display = offer || B.ending ? 'none' : '';
     if ((offer || victory) && !B.done) {
       if (!hud.accept) {
@@ -2682,6 +2679,8 @@ SA.BattleView.create = function createBattleView(api) {
     const off = (id) => stop || !p.weapons.some(w => w.cell.id === id && !w.blocked);
     const sig = p.groups.map(id => `${id}:${off(id) ? 0 : 1}`).join(',') + '|' + p.sel + '|' + co.join(',');
     if (hud.keySig !== sig) {
+      // 炮位被击毁或自动接管后，原来的按键可能已经换号。撤回提示，不把损毁算作学会切换。
+      if (hud.switchLesson && (p.sel !== hud.switchFrom || p.groups[hud.switchIndex] !== hud.switchTo || off(hud.switchTo))) clearWeaponLesson();
       hud.keySig = sig;
       hud.keys.innerHTML = '';
       hud.bars = {};
@@ -2710,24 +2709,36 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
-  // 第二场起只在实际拥有两组武器时提示。玩家亲手切到另一组才记为完成，不靠倒计时放行。
+  function clearWeaponLesson() {
+    hud.switchLesson?.remove();
+    hud.switchLesson = null;
+    hud.bars?.[hud.switchTo]?.closest('button')?.classList.remove('tut-glow');
+    tutGlow(null);
+  }
+  // 武器按实际装车顺序编号。第二场只指向另一组可用武器，不能假定新炮永远是数字 2。
   function beginWeaponLesson() {
     if (B.opening || B.trial || B.opts.mode !== 'campaign' || (B.opts.storyKey || B.opts.stageKey) !== '0,1' ||
         B.p.groups.length < 2 || SA.Guide?.seen?.('battle.weapon_switch')) return;
-    hud.switchFrom = B.p.sel;
+    const p = B.p;
+    const index = p.groups.slice(0, 10).findIndex(id => id !== p.sel && p.weapons.some(w => w.cell.id === id && !w.blocked));
+    if (index < 0) return;
+    hud.switchFrom = p.sel;
+    hud.switchIndex = index;
+    hud.switchTo = p.groups[index];
+    const name = M[hud.switchTo].name;
     hud.switchLesson = h('span', { class: 'bt-plate px-sk px-sk-iron', role: 'status',
       style: 'position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;max-width:90%;text-align:center;pointer-events:none' },
-      SA.Config.text(touchUI ? 'battle_switch_touch' : 'battle_switch_keys'));
+      touchUI ? SA.Config.text('battle_switch_touch', name) : SA.Config.text('battle_switch_keys', keyOf(index), name));
     hud.stage.append(hud.switchLesson);
-    tutGlow('weapon');
+    renderKeys();
+    hud.bars[hud.switchTo]?.closest('button')?.classList.add('tut-glow');
   }
   function selectWeapon(id) {
     if (!id || B.done || B.ending || B.surrender === 'raising' || B.surrender === 'asked' || !B.p.groups.includes(id)) return;
     B.p.sel = id;
     if (hud.switchLesson && id !== hud.switchFrom) {
       SA.Story?.mark?.('guide:battle.weapon_switch');
-      hud.switchLesson.remove(); hud.switchLesson = null;
-      tutGlow(null);
+      clearWeaponLesson();
     }
   }
   // ---------- 流程 ----------

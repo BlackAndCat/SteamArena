@@ -73,16 +73,16 @@ function run() {
   assert(!SA.Camp.has('shop') && !SA.S.invCount('tank_s'));
   assert(!SA.Camp.claimSalvage({ id: 'tank_s', mt: 1 }), '刚到第三场就能提前捡到未领的赠品');
   const third = SA.Camp.win();
-  assert(SA.Camp.has('shop') && SA.Camp.has('street') && !SA.Camp.has('bank'), '第三胜没有开放自主备战入口');
+  assert(SA.Camp.has('shop') && !SA.Camp.has('street') && !SA.Camp.has('bank'), '第三胜应先开放商店，保留商业赛赚钱入口');
   assert.equal(SA.Camp.current().challenge.number, 6, '海选结束后未直达首场晋级');
   assert.equal(SA.Camp.crownWins(), 3);
   // 海选补给跟原首胜合并，仅通知一次，不把已开放模块冒充新权限。
   assert.equal(third.unlocks.length, 1);
   const unlocked = third.unlocks[0].u;
   assert(!unlocked.grid);
-  assert.deepStrictEqual(Array.from(unlocked.feat), ['shop', 'street']);
+  assert.deepStrictEqual(Array.from(unlocked.feat), ['shop']);
   assert.deepStrictEqual(Array.from(unlocked.mods), ['bucket', 'tank_s', 'tank_tall']);
-  assert.deepStrictEqual({ ...d.inv }, { plate: 2, bucket: 1, tank_s: 1, tank_tall: 1 });
+  assert.deepStrictEqual({ ...d.inv }, { plate: 2, bucket: 1, tank_s: 1 });
   for (const id of ['cannon_s', 'boiler', 'tank_s', 'tank_tall', 'cannon_m']) assert(SA.S.buyable(id), `首开商店缺少 ${id}`);
   for (const id of ['mg', 'water', 'cockpit_pair']) assert(!SA.S.buyable(id), `首开商店提前出售 ${id}`);
   // 尚未击败熟铁晋级车，即使持有高档锭也不能提前缴获熟铁件。
@@ -93,14 +93,17 @@ function run() {
   const fourth = SA.Camp.win();
   assert.equal(SA.Camp.maxMat(), 2);
   assert(SA.Camp.has('shop') && !SA.Camp.has('bank'));
-  assert.deepStrictEqual(Array.from(fourth.received, x => x.id), ['mortar', 'armor_heavy', 'side_cannon', 'scatter_gun', 'slope_armor', 'boiler', 'autoloader', 'cannon']);
+  assert.deepStrictEqual(Array.from(fourth.received, x => x.id), ['mortar', 'armor_heavy', 'cannon']);
+  assert(SA.Camp.has('street') && !SA.Camp.has('blueprints'));
+  for (const id of ['autoloader', 'side_cannon']) assert(SA.S.buyable(id) && !SA.S.invCount(id), id + ' 只开放选购');
   assert.equal(SA.S.invCount('cannon', 2), 1);
   assert.equal(SA.S.invCount('cockpit_pair'), 0, '未挑战双管哨兵就获得了联合驾驶舱');
   const fifth = SA.Camp.win();
   assert.equal(SA.Camp.maxMat(), 3);
   assert.equal(SA.S.invCount('quad'), 3, '第二次晋级缺少四足补给');
-  assert.equal(SA.S.invCount('water'), 1);
-  assert(fifth.received.some(x => x.id === 'mg2') && fifth.received.some(x => x.id === 'mg'));
+  assert.deepStrictEqual(Array.from(fifth.received, x => x.id), ['mg2', 'quad']);
+  assert(SA.Camp.has('blueprints'));
+  for (const id of ['water', 'mg', 'radiator', 'condenser']) assert(SA.S.buyable(id) && !SA.S.invCount(id), id + ' 只开放选购');
 
   // 旧版本已经拿过水罐，即使卖出或装车也按当时的承诺在第三场补小炮。
   SA.S.reset();
@@ -110,7 +113,7 @@ function run() {
   assert.equal(SA.Camp.stage(0, 0).rewardItems[0].id, 'tank_s');
   assert.equal(SA.Camp.stage(0, 2).rewardItems[1].id, 'cannon_s');
   SA.Camp.win(); SA.Camp.win(); SA.S.save(); SA.S.load(); SA.Camp.backfill();
-  assert.deepStrictEqual({ ...SA.S.d.inv }, { tank_s: 1, plate: 2, bucket: 1, cannon_s: 1, tank_tall: 1 });
+  assert.deepStrictEqual({ ...SA.S.d.inv }, { tank_s: 1, plate: 2, bucket: 1, cannon_s: 1 });
 
   // 只按进度迁移。领过并装上的水罐已经不在仓库里，不能据此重发，第三胜仍能拿到小炮。
   SA.S.reset();

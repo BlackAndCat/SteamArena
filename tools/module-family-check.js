@@ -137,8 +137,8 @@ function checkLayoutAndStats(SA) {
 function checkProgressAndShop(SA) {
   const d = SA.S.reset();
   const firstWin = { mg_s: 0, boiler_s: 0, mg_heavy: 18, water_l: 20, boiler_l: 26,
-    scatter_gun: 6, slope_armor: 6, mine_layer: 10, buffer_armor: 10, water_cannon: 14,
-    reverse_jet: 14, flywheel: 18, smoke_stack: 18, siege_cannon: 22, stabilizer: 22 };
+    scatter_gun: 9, slope_armor: 12, mine_layer: 15, buffer_armor: 17, water_cannon: 14,
+    reverse_jet: 19, flywheel: 21, smoke_stack: 18, siege_cannon: 22, stabilizer: 23 };
   // 按原车次序从各分组逐场领取。每次检查全部装备，旧编号不再等同于冠军胜场。
   let opts;
   SA.Battle.start = value => { opts = value; };
@@ -155,6 +155,9 @@ function checkProgressAndShop(SA) {
     for (const id of [...NEW_IDS, ...ARMORY_IDS]) {
       assert.strictEqual(SA.Camp.hasMod(id), n >= firstWin[id], `${id} 原第${n}场的解锁时点错误`);
       assert.strictEqual(SA.S.buyable(id), n >= Math.max(3, firstWin[id]), `${id} 原第${n}场的售卖时点错误`);
+      if (ARMORY_IDS.includes(id) && n < firstWin[id]) {
+        assert(!SA.Camp.claimSalvage({ id, mt: 1 }), `${id} 第${n}场提前缴获`);
+      }
       if (firstWin[id]) assert.strictEqual(SA.S.invCount(id), Number(n >= firstWin[id]), `${id} 原第${n}场的实物数量错误`);
     }
   }
@@ -165,7 +168,7 @@ function checkProgressAndShop(SA) {
   SA.Camp.backfill();
   assert.strictEqual(JSON.stringify(d.inv), inventory, '补解锁重复发放首胜实物');
   for (const id of [...NEW_IDS, ...ARMORY_IDS]) assert(SA.Camp.hasMod(id) && SA.S.buyable(id), `${id} 通关存档未补解锁`);
-  // 重建已过第 22 场的上一版本存档，移除十件新增实物。迁移只补新件，原有库存保持不变。
+  // 重建已过第 26 场的上一版本存档，移除十件新增实物。迁移只补新件，原有库存保持不变。
   delete d.camp.armoryGranted;
   for (const key of Object.keys(d.inv)) if (ARMORY_IDS.includes(SA.parseKey(key).id)) delete d.inv[key];
   SA.Camp.backfill();

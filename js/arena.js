@@ -42,7 +42,9 @@ SA.Arena = (() => {
     // 当前玩法保留到车间、返院和重载，普通战役页签恢复金币经济。
     selectPlayMode(st.mode);
     SA.BattleAudio?.prepare?.(d().vehicle);
-    st.pick = {};   // 每次进来都默认选中当前这一场
+    // 结算、继续存档等显式切换时重新定位。单纯回车间整备则保留选中的对手，
+    // 避免刚接到新比赛，回来却被同组更早的未胜场次替换。
+    if (mode || SA.current !== 'garage') st.pick = {};
     root = SA.Home.board({ instant: !!quiet });   // 院子里拉下黑板，返回黑板上的内容容器
     // 标题淡出期间旧按钮仍在文档里。只释放已退出的焦点，避免吞掉黑板上的第一次回车。
     if (document.activeElement?.matches?.('.title.out .title-go')) document.activeElement.blur();
@@ -85,6 +87,7 @@ SA.Arena = (() => {
     root.classList.toggle('challenge-board', challengeMode());
     root.classList.toggle('challenge-desktop', desktopChallenge());
     root.classList.toggle('author-preview', !SA.RELEASE);
+    st.workshopRace = null;
     if (st.mode === 'route') { renderRoute(); return; }
     if (st.pick.tour == null) st.pick.tour = D.round;
     if (st.pick.camp == null) st.pick.camp = `${SA.Camp.chIndex()},${Math.min(D.camp.st, SA.CAMPAIGN[SA.Camp.chIndex()].stages.length - 1)}`;
@@ -92,6 +95,10 @@ SA.Arena = (() => {
     const pickKey = st.pick[st.mode];
     const cur = list.find(x => x.key === pickKey) || list.find(x => x.next) || list.find(x => !x.lock) || list[0] || null;
     if (cur) st.pick[st.mode] = cur.key;
+    // 可选赛、手选重赛和街头赛也要如实显示目的地。车间无需为此重建出战名单。
+    if (cur && st.mode !== 'tour' && (st.mode !== 'camp' || cur.replay)) {
+      st.workshopRace = { round: SA.Config.text(MODES.find(([key]) => key === st.mode)[1]), name: cur.name };
+    }
     // 只预载已选场次的交火声，真正进场后才开启配乐。
     if (!SA.RELEASE && cur?.number)
       SA.BattleAudio?.prepareCampaign?.(D.vehicle, cur.v, SA.Scenes.pick({ mode: 'campaign', storyKey: cur.key }));
@@ -317,12 +324,14 @@ SA.Arena = (() => {
     const D = d(), UI = SA.PX.ui, X = SA.PX;
     if (!e) return h('p', {}, SA.Config.text("arena_7bd3bb3555fd"));
     const simple = desktopChallenge();
-    const where = st.mode === 'camp' ? (e.rank <= 3 ? '' : SA.Config.text('league_round_' + e.rank))
+    // 桌面黑板已有统一的海选标题。触屏把赛名放在海报上，两端均不显示海选序号。
+    const qualifying = st.mode === 'camp' && e.rank <= 3;
+    const where = st.mode === 'camp' ? SA.Config.text('league_round_' + e.rank)
       : e.line ? SA.Config.text('arena_side_where', SA.Side.find(e.key).line.name, e.index + 1)
       : st.mode === 'tour' ? SA.Config.text('arena_c177769a100d', Number(e.key) + 1)
       : SA.Config.text(MODES.find(([key]) => key === st.mode)[1]);
     const out = [
-      where ? h('div', { class: 'ar-kick ar-challenge-id' }, where) : null,
+      where ? h('div', { class: 'ar-kick ar-challenge-id' + (qualifying ? ' ar-qualifier' : '') }, where) : null,
       challengeMode() ? h('div', { class: 'ar-title challenge-title' }, e.name) : e.boss || (e.tag && e.tag[1] === 'Boss')
         ? h('div', { class: 'ar-title boss' }, UI.img(X.brush(SA.Config.text("arena_c56a1dfb49ec"), 34, X.RED, X.INK, 5), 2), UI.stamp('Boss', 'position:absolute;right:6px;top:10px'))
         : h('div', { class: 'ar-title' }, UI.img(X.brush(e.v?.name || e.name, 22, X.INK, '#b59c6c', 3), 2)),
@@ -415,7 +424,7 @@ SA.Arena = (() => {
             : !max ? h('div', { class: 'px-small' }, SA.Config.text("arena_bcc74c52d3fc")) : null], 'flex:1;padding:0 6px', 'px-drop'));
   }
 
-  // 战后重试仅恢复选中项，仍由玩家使用原出战拉杆确认。
+  // 战报只定位到匹配的对手，不代替玩家推动出战拉杆。
   function select(key) { if (key != null) { st.pick[st.mode] = key; render(); } }
-  return { open, render, unmount, select };
+  return { open, render, unmount, select, get workshopRace() { return st.workshopRace; } };
 })();

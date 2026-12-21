@@ -960,6 +960,8 @@ html, body { background: var(--px-desk, none) 0 0 / 256px 64px, #2e1b0f; }
   background: var(--px-desk) 0 0 / 256px 64px, #22150c; border: 0; box-shadow: inset 0 -4px 0 #120a05, 0 4px 0 rgba(7, 8, 12, .45); }
 body[data-screen=home] #side, body[data-screen=battle] #side { display: none; }
 #side .top-where { color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; font: bold 14px SimSun, serif; }
+#side .top-where:empty { display: none; }
+#side .top-where span { color: #eac585; }
 #side .top-gap { flex: 1; }
 #side .top-nav { display: inline-flex; gap: 6px; }
 body[data-screen=garage] #app, body[data-screen=arena] #app { height: 100vh; height: 100dvh; }
@@ -1127,6 +1129,10 @@ body[data-yard] #screen { min-height: 0; }
 .ar-garage { margin-top: auto; padding-top: 10px; flex: none; }
 .ar-garage .px-hot { cursor: pointer; }
 .ar-garage .px-hot:hover { filter: brightness(1.12); }
+/* 英文路牌的纸条按汉字宽度生成。把纸条收回木牌内，避免遮住可横滑的赛事页签。 */
+:lang(en) .ar-garage .px-hot > div { width: 98px !important; }
+:lang(en) .ar-garage .px-hot > div canvas { width: 100% !important; }
+:lang(en) .ar-garage .px-sign-t { font-size: 16px; letter-spacing: 0; }
 .ar-mid .ar-vs { margin: 2px 0; }
 .ar-mid .ar-cars { margin: 0; min-height: 0; }
 .ar-mid .ar-prize { margin: 4px auto 0; padding-top: 4px; }
@@ -1483,7 +1489,7 @@ body[data-yard] #screen { min-height: 0; }
 @media (orientation: landscape) and (max-width: 1100px) {
   body[data-screen=garage] #side { flex-wrap: nowrap; gap: 6px; padding: 2px 6px; overflow-x: auto; }
   body[data-screen=garage] #side > * { flex-shrink: 0; }
-  body[data-screen=garage] #side .top-where { white-space: nowrap; }
+  body[data-screen=garage] #side .top-where { flex-shrink: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ed { grid-template-columns: minmax(0, 1fr) clamp(210px, 30vw, 240px);
     grid-template-rows: minmax(0, 1fr); gap: 6px; padding: 6px; overflow: hidden; }
   .ed-landscape-controls { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scroll-padding-bottom: 62px;
@@ -1575,6 +1581,9 @@ body[data-yard] #screen { min-height: 0; }
 .challenge-reward span { overflow-wrap: anywhere; }
 /* 桌面挑战目录只呈现当前能选择的赛事，通关状态放在行尾，海报不显示内部评分。 */
 .challenge-desktop .ar-challenge-title { padding: 0 8px 12px; color: #e4e0d6; font: bold 23px/1.3 KaiTi, STKaiti, serif; }
+@media (min-width: 801px) {
+  .challenge-desktop .ar-qualifier { display: none; }
+}
 .challenge-desktop .challenge-row { grid-template-columns: 24px minmax(0, 1fr) 20px; padding: 12px 8px; }
 .challenge-desktop .challenge-row .ck { color: inherit; font: bold 18px/1.4 SimSun, serif; }
 .challenge-desktop .challenge-row.completed { color: #8caa98; opacity: .78; }
@@ -1599,7 +1608,7 @@ body[data-yard] #screen { min-height: 0; }
   .challenge-board .ar-chalk { position: relative; padding: 0 2px; }
   .challenge-board .ar-garage { position: absolute; top: 0; right: 3px; padding: 0; transform: scale(.65); transform-origin: top right; }
   body[data-screen="arena"] .ch-tabs { flex-wrap: nowrap; overflow-x: auto; flex: none; min-height: 32px; margin-bottom: 0; scrollbar-width: thin; }
-  .challenge-board .ch-tabs { margin-right: 102px; }
+  .challenge-board .ch-tabs { margin-right: 102px; gap: 10px; }
   .challenge-desktop .ar-challenge-title { display: none; }
   .challenge-board .challenge-row { padding: 4px; }
   .challenge-board .challenge-detail { display: none; }
@@ -1661,7 +1670,9 @@ body[data-yard] #screen { min-height: 0; }
 .report-stats-sentence td { font-size: clamp(18px, 2.2vw, 30px); }
 .report-money { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 20px;
   padding: 8px 18px; border: 2px solid #aa8a4e; background: #cfb474; color: #334e25; font-size: 21px; }
-.report-next { text-align: center; color: #743812; font-weight: bold; }
+.report-money b { white-space: nowrap; }
+.report-next { flex: none; text-align: center; color: #743812; font-weight: bold; line-height: 1.45; }
+.report-next > div { margin-top: 4px; color: #48351b; font-size: 15px; font-weight: normal; }
 /* 冠军赛成套补给在桌面按三列展示，保留每个部件独立揭晓和试射。 */
 @media (min-width: 601px) and (min-height: 561px) {
   .report-gifts:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1712,6 +1723,14 @@ body[data-yard] #screen { min-height: 0; }
   .report-money { font-size: 20px; padding: 8px 16px; }
   .battle-report .dialog-actions { padding: 8px 12px; }
   .battle-report .dialog-actions > .btn { min-width: 0; min-height: 44px; flex: 1 1 auto; }
+}
+/* 窄屏英语战报要给轮次、首胜物品和操作留出高度，长时间单位不能越过表格边。 */
+@media (max-width: 420px) {
+  :lang(en) .report-stats th { font-size: 13px; padding: 5px 2px; line-height: 1.25; }
+  :lang(en) .report-stats td { font-size: 16px; padding: 5px 2px; line-height: 1.25; }
+  :lang(en) .report-money { font-size: 16px; padding: 5px 8px; gap: 8px; }
+  :lang(en) .report-next { line-height: 1.25; }
+  :lang(en) .report-next > div { font-size: 14px; }
 }
 
 /* 新档桌面教学沿用黄铜边框与蓝图。提示跟着目标，交互范围由同一教学步骤控制。 */

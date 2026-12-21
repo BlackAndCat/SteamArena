@@ -64,7 +64,7 @@ function initializeGame() {
   SA.Story.title(() => {
     if (SA.S.d.opening?.phase === 'duel') { SA.S.save(); SA.CampUI.openingDuel(); }
     else if (SA.S.d.opening?.phase === 'build' || SA.Editor.needsWorkshopLesson?.()) SA.nav('garage');
-    else SA.Arena.open('camp', true);
+    else SA.Arena.open(SA.UI.raceGoal().mode, true);
   });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', initializeGame, { once: true });

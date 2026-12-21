@@ -66,7 +66,7 @@ function run() {
   denied(SA, 'flamer');
   denied(SA, 'periscope');
   SA.CAMPAIGN[1].shopExtras = ['quad'];
-  denied(SA, 'quad'); // 普通四足也是第14胜保留件，白名单不得提前出售。
+  denied(SA, 'quad'); // 普通四足在第二次晋级时开放，白名单不得提前出售。
   assert(SA.uniqueRule('quad') === null && SA.LEG_VARIANTS.some(x => x.id === 'quad'));
   if (previous0 === undefined) delete SA.CAMPAIGN[0].shopExtras; else SA.CAMPAIGN[0].shopExtras = previous0;
   if (previous1 === undefined) delete SA.CAMPAIGN[1].shopExtras; else SA.CAMPAIGN[1].shopExtras = previous1;
@@ -77,7 +77,7 @@ function run() {
     denied(SA, 'track');
     SA.Camp.win();
   }
-  assert(SA.Camp.has('shop') && SA.Camp.has('street') && SA.S.buyable('track'));
+  assert(SA.Camp.has('shop') && !SA.Camp.has('street') && SA.S.buyable('track'));
   assert(SA.S.buyable('cannon_s') && SA.S.buyable('tank_s') && SA.S.buyable('tank_tall') && SA.S.buyable('cannon_m'));
   denied(SA, 'mortar_s'); // 选打的小臼炮未包含在海选补给中。
   assert.strictEqual(SA.S.invCount('cannon_s'), 1, '首胜实物应只发一件');
@@ -87,10 +87,18 @@ function run() {
   while (SA.Camp.current().challenge.number <= 10) {
     denied(SA, 'quad');
     SA.Camp.win();
+    assert(SA.Camp.has('street'), '跳过商业赛的玩家在晋级后仍须能进入街头赛');
   }
   assert(SA.S.buyable('quad') && SA.S.invCount('quad') === 3, '第二次晋级补给未开放普通四足');
   let opts;
   SA.Battle.start = value => { opts = value; };
+  // 同一组逐场开放。沿途可选赛不能跳过，也不应再次发普通四足。
+  for (const n of [11, 12, 13]) {
+    const row = SA.S.arenaEntries(SA.Camp.category(n)).find(e => e.number === n);
+    assert(row?.next && !SA.S.arenaEntries(SA.Camp.category(14)).some(e => e.number === 14));
+    SA.Camp.win(SA.Camp.stage(...row.key.split(',').map(Number)));
+    assert.strictEqual(SA.S.invCount('quad'), 3);
+  }
   const entry = SA.S.arenaEntries(SA.Camp.category(14)).find(e => e.number === 14);
   assert(entry && !entry.lock && !entry.replay, '四足缺少可选首胜入口');
   const progress = SA.Camp.crownWins(), stock = SA.S.invCount('quad');
