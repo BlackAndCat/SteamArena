@@ -482,7 +482,48 @@ function guideLifecycle() {
   SA.Guide.clear();
   return { oldHintsRemoved: true, firstRewardRemembered: true };
 }
-function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
+/** 第三胜后的提示只提供备战建议，读档和选打比赛都不能把车间重新锁进教学。 */
+function qualifierLessons() {
+  const { SA, context, elements, doc } = workshopRuntime();
+  // 现有无画面宿主默认走触屏，这里补上桌面性能单替换子节点的 DOM 操作。
+  const create = doc.createElement;
+  doc.createElement = tag => {
+    const el = create(tag);
+    el.replaceChildren = (...children) => { el.children.length = 0; el.append(...children); };
+    el.querySelector = () => null;
+    return el;
+  };
+  const { reference } = require('./fixed-balance');
+  const focused = [], learned = new Set();
+  SA.Guide = { seen: id => learned.has(id), stepText: () => '', clear() {}, focusStep: id => focused.push(id) };
+  SA.S.d.opening = { phase: 'complete' };
+  SA.S.d.camp.feat.push('shop');
+  context.matchMedia = media => ({ matches: media === '(pointer: fine)', addEventListener() {}, removeEventListener() {} });
+  // 留下旧章节坐标，验证新版接口而非坐标和总胜场决定教学阶段。
+  SA.S.d.camp.ch = 0; SA.S.d.camp.st = 2;
+  SA.Camp.crownWins = () => 3;
+  SA.S.d.vehicle = reference(SA, 2, 0);
+  SA.S.addInv('plate', 2, 1); SA.S.addInv('tank_s', 1, 1); SA.S.addInv('bucket', 1, 1);
+  assert.equal(SA.Editor.needsWorkshopLesson(), false);
+  SA.Editor.open();
+  assert.equal(focused.length, 0, '第三胜后不应捕获点击或锁定部件');
+  assert(elements.some(el => Object.hasOwn(el, 'data-guide-free-refit')), '缺少自由备战建议');
+  // 第二胜继续教实际装甲操作，读过甲片课后再回来不会重复。
+  SA.Camp.crownWins = () => 2;
+  assert(SA.Editor.needsWorkshopLesson());
+  SA.Editor.open();
+  assert.equal(focused.at(-1), 'garage.defense');
+  learned.add('garage.mount_plate_second');
+  assert.equal(SA.Editor.needsWorkshopLesson(), false);
+  // 触屏也能看到自由备战建议，教程结束后的车间不会因设备切换重新锁定。
+  context.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  SA.Camp.crownWins = () => 3;
+  const before = focused.length;
+  SA.Editor.open();
+  assert.equal(focused.length, before);
+  return { armorResumes: true, thirdWinFree: true, touchFree: true, crownProgress: true };
+}
+function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), qualifierLessons: qualifierLessons(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }

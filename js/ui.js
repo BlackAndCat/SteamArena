@@ -125,7 +125,7 @@ SA.UI = (() => {
     bar.innerHTML = '';
     const cur = SA.current, has = SA.Camp.has;
     const st = SA.Camp.current(), ch = SA.CAMPAIGN[SA.Camp.chIndex()];
-    const where = st || SA.Camp.pending() ? ch.name : SA.Config.text("ui_977e74339430", `${d.round + 1}`);
+    const where = st ? SA.Config.text('league_round_' + (SA.Camp.crownWins() + 1)) : SA.Camp.pending() ? ch.name : SA.Config.text("ui_977e74339430", `${d.round + 1}`);
     const ingots = Object.entries(d.ingots || {}).filter(([, n]) => n > 0).map(([k, n]) => [k === 'aether' ? 'aether' : 'wootz', n]);
     const counter = UI.counter({ money: d.money, rep: d.rep, ingotList: ingots, onclick: has('bank') });
     // 只圈出金额滚轮，星级和金属库存不属于余额。
@@ -522,13 +522,18 @@ SA.UI = (() => {
     const reportOnly = compactReport && res.mode === 'campaign' && !!res.win && !res.draw;
     // 结算完成后查下一场可挑战的对手。当前开放的额外场次已打完时回主线，避免无意重打。
     const challenge = res.mode === 'campaign' || res.mode === 'side';
+    // 战报绑定本场真实来源，避免把精英战失利、额外挑战或商业复赛导向下一位冠军对手。
+    const match = res.mode === 'campaign' && /^(\d+),(\d+)$/.exec(res.opts?.stageKey || '');
+    const played = match ? SA.Camp.stage(+match[1], +match[2]) : null;
+    const group = played ? SA.Camp.category(played.challenge.number) : res.mode === 'side' ? SA.Camp.sideCategory(res.opts?.sideId) : null;
+    const finalWin = group === 'camp' && played.challenge.number === SA.RULES.league.camp.at(-1) && res.win && !res.replay;
     const challengeActions = finish => {
       if (!challenge) return [];
       const retry = !res.win || res.replay;
       // 实物在结算时已经登记待查看。首胜后突出改车入口，仍由玩家自己选择去向和安装位置。
       const rewards = !retry && received?.length ? received : null;
-      const back = !retry && res.mode === 'side' && !SA.S.arenaEntries('side').some(e => e.next);
-      const mode = !back && res.mode === 'side' ? 'side' : 'camp';
+      const back = !retry && group !== 'camp' && !SA.S.arenaEntries(group).some(e => e.next);
+      const mode = back ? 'camp' : group;
       const label = retry ? 'ui_challenge_retry' : back ? 'ui_challenge_main' : SA.Camp.done() && mode === 'camp' ? 'ui_challenge_replay' : 'ui_challenge_next';
       const preview = () => {
         SA.nav('arena', mode, true);
@@ -542,7 +547,7 @@ SA.UI = (() => {
       ].filter(Boolean);
     };
     // 过关提示（SA.Story）：记下打的是哪一场、结算前开放了哪些功能，结算弹窗之后由亲戚补一句
-    const at = res.mode === 'campaign' && !res.replay ? SA.Camp.current() : null;
+    const at = !res.replay ? played : null;
     // 战役胜利统一回车间。首胜还要衔接装炮教学，重打不发放实物。
     const firstReport = reportOnly && at?.ci === 0 && at?.si === 0;
     const feat0 = d.camp.feat.slice();
@@ -550,25 +555,27 @@ SA.UI = (() => {
     const inserted = (next) => (SA.StoryDev ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
     const { lines, pre: pending, money0, repairFree, received } = SA.S.settleBattle(res);
+    const nextStage = at && res.win && group === 'camp' ? SA.Camp.current() : null;
     const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
       ? (next) => SA.Camp.salvageDialog(p.survivors, next, received)
       : (next) => SA.Camp.unlockDialog(p.unlock, next));
-    // K7 重打沿用战役 / 支线的战斗入口，但完全按友谊赛处理：不写战损，不推进进度，不发钱、声望或缴获。
+    // 重打不再发放实物。商业复赛的战报只显示实际收到的合同奖金。
     if (res.replay) {
-      SA.nav('arena', null, true);
+      SA.nav('arena', group, true);
       if (compactReport) {
-        reportDialog(res, [reportStats(res)], challengeActions(next => { refresh(); inserted(next); }), reportOnly ? false : SA.Config.text('ui_7c9691192f1b'), () => { refresh(); inserted(() => reportOnly ? SA.nav('garage') : SA.Camp.introIfNew()); });
+        reportDialog(res, [reportStats(res), ...lines.map(line => h('div', { class: 'report-money' }, line))], challengeActions(next => { refresh(); inserted(next); }), reportOnly ? false : SA.Config.text('ui_7c9691192f1b'), () => { refresh(); inserted(() => reportOnly ? SA.nav('garage') : SA.Camp.introIfNew()); });
         return;
       }
       dialog(res.draw ? SA.Config.text("ui_ca6350e432ac") : res.win ? SA.Config.text("ui_8c5653c2e9ca") : SA.Config.text("ui_7841c5ca8f04"), [
         h('p', { style: 'font-size:16px;margin-top:0' }, h('b', {}, res.reason)),
         h('p', { class: 'muted' }, SA.Config.text("ui_0cf010dd881d", `${Math.round(res.dealt)}`, `${Math.round(res.taken)}`, `${Math.round(res.time)}`)),
+        ...lines.map(line => h('div', { class: 'warn' }, line)),
         repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         feedbackRow(res.humanId),
       ], challengeActions(next => { refresh(); inserted(next); }), SA.Config.text("ui_7c9691192f1b"), () => { refresh(); inserted(() => SA.Camp.introIfNew()); });
       return;
     }
-    SA.nav('arena', null, true);
+    SA.nav('arena', group, true);
     // 受损就直接给出修理入口，不让玩家自己找
     const summary = () => {
       // 手选缴获确认后才知道完整清单。先修车、关闭结算窗也保留下一次车间的高亮。
@@ -588,9 +595,12 @@ SA.UI = (() => {
         reportDialog(res, [
           reportStats(res),
           gain ? h('div', { class: 'report-money' }, h('span', {}, reportLabel('result_victory_income', SA.Config.text('arena_f7bb3f29fe85'))), h('b', {}, `${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}`)) : null,
+          at?.challenge.promotion && res.win ? h('div', { class: 'warn' }, SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name)) : null,
+          finalWin ? h('div', { class: 'warn' }, SA.Config.text('arena_challenge_complete'))
+            : nextStage ? h('div', { class: 'report-next' },
+              SA.Config.text('league_next', SA.Config.text('league_round_' + (SA.Camp.crownWins() + 1)), nextStage.name)) : null,
           received?.length ? h('div', { class: 'result-plan report-gifts' }, received.map(reportGift)) : challenge ? resultArt(received, res, d.vehicle) : null,
           !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
-          challenge && res.mode === 'campaign' && SA.Camp.done() ? h('div', { class: 'warn' }, SA.Config.text('arena_challenge_complete')) : null,
         ], [
           !reportOnly && !repairFree && hurt.length ? { label: freeRepair ? SA.Config.text('ui_cf2f1a6510a9') : SA.Config.text('arena_218d949df8a3', `${money(cost)}`), primary: true, onClick: () => freeRepair ? (fixAll(), dismiss()) : pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false, onPaid: () => { fixAll(); dismiss(); } }) } : null,
           !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text('ui_b9b89cadaed4'), onClick: () => finish(() => SA.nav('garage')) } : null,
@@ -599,7 +609,7 @@ SA.UI = (() => {
       } else dialog(res.draw ? SA.Config.text("ui_53829b1ffb0b") : res.win ? SA.Config.text("ui_c328cf26a3fd") : SA.Config.text("ui_bd5cdcb6f4f6"), [
         h('p', { style: 'font-size:16px;margin-top:0' }, h('b', {}, res.reason)),
         h('p', { class: 'muted' }, SA.Config.text("ui_0cf010dd881d", `${Math.round(res.dealt)}`, `${Math.round(res.taken)}`, `${Math.round(res.time)}`)),
-        challenge && res.mode === 'campaign' && SA.Camp.done() ? h('div', { class: 'warn' }, SA.Config.text('arena_challenge_complete')) : null,
+        finalWin ? h('div', { class: 'warn' }, SA.Config.text('arena_challenge_complete')) : null,
         lines.map(l => h('div', { class: 'warn', style: 'border-left-color:var(--brass2)' }, l)),
         repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         !repairFree && hurt.length ? h('div', { class: 'rp-sum' },

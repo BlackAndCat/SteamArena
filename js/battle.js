@@ -2416,6 +2416,13 @@ SA.Battle = (() => {
     if (B?.watching && !B.done) finish();
   }
 
+  // 正式战斗的结果已在定局帧锁定。仅跳过已有留场，序战和试驾继续使用各自的退场入口。
+  function skipResult() {
+    if (!B || B.done || !B.ending || B.opening || B.trial || B.headless) return false;
+    finish();
+    return true;
+  }
+
   // 序战按实际位移、指向、重炮离膛和装填结束逐步放行。没有限时，连续触控可一气完成。
   function openingDrive() {
     const { opening: run, e, p } = B;
@@ -2693,6 +2700,16 @@ SA.Battle = (() => {
         if (!B.headless && !B.trial && !B.p.dead && B.e.dead && !B.draw) {
           B.resultTime = B.t;
           B.victoryFlag = { at: B.t, anchor: surrenderAnchor(B.e) };
+          // 退场只读座舱原位置，破损座舱同样保留坐标。表现不抽随机数，也不改变战斗与领奖时序。
+          if (B.opts.mode === 'campaign' || B.opts.mode === 'side') {
+            const cabins = [];
+            SA.V.each(B.e.v, (cell, r, c, layer) => {
+              if (!SA.isCockpit(cell.id)) return;
+              const [x, y] = modCenter(B.e, layer, r, c);
+              for (let i = 0; i < SA.driversOf(cell.id) && cabins.length < 3; i++) cabins.push({ x, y });
+            });
+            B.opponentExit = { at: B.t, accepted: B.surrender === 'accepted', cabins };
+          }
           B.ending = 5.5;
         }
         watchTrial();
@@ -2896,8 +2913,8 @@ SA.Battle = (() => {
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, cellAt,
     muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState,
-    canDrive, canMelee, clockLead, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial,
+    canDrive, canMelee, clockLead, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
-  return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation };
+  return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };
 })();

@@ -2618,6 +2618,7 @@
           "challenge": {
             "number": 22,
             "promotion": 5,
+            "balance": { "hp": 0.9, "damage": 0.82 },
             "name": "铁甲圣堂",
             "blurb": "高抛压制，核心被拆或承伤后撞锤反冲",
             "gift": {

@@ -30,6 +30,9 @@ function run() {
   assert.strictEqual(SA.S.invCount('plate'), before + plateReward, '读档补解锁重复发放甲片');
   SA.Camp.win();
   assert.strictEqual(SA.S.d.camp.ch, 1);
+  assert.strictEqual(SA.S.d.camp.st, 2, '第三场海选后应直达首场晋级');
+  assert.strictEqual(SA.Camp.current().challenge.number, 6);
+  assert.strictEqual(SA.Camp.crownWins(), 3);
 
   const bucket = evolve.minimalVehicle(SA, evolve.stageSpec(SA, 0, 2), 'bucket');
   const oldSpec = { chapter: 0, stage: 1, rewardModule: 'bucket' };
@@ -64,7 +67,15 @@ function run() {
     const authored = SA.STAGE_CARS.records[key], fixed = SA.BOSS_CARS[key];
     assert(authored || fixed, '关卡缺少最终车辆记录：' + key);
     if (authored) assert.strictEqual(authored.id, key);
-    assert.strictEqual(SA.StageCars.get(chapter, stage), authored || fixed, '作者记录优先级错误：' + key);
+    const actual = SA.StageCars.get(chapter, stage);
+    const replacement = SA.CAMPAIGN[chapter].stages[stage].challenge?.replacementCells;
+    if (authored && replacement && authored.cells?.some(([, , , id, , , attrs]) => SA.isParkedPart({ id, ...attrs }))) {
+      // 封存双足只换运行副本，作者原稿和可继续编辑的稳定身份仍须保留。
+      assert.notStrictEqual(actual, authored);
+      assert.deepStrictEqual(actual.cells, replacement);
+      assert.equal(actual.id, authored.id);
+      assert(authored.cells.some(([, , , id, , , attrs]) => SA.isParkedPart({ id, ...attrs })));
+    } else assert.strictEqual(actual, authored || fixed, '作者记录优先级错误：' + key);
     return SA.V.stats(SA.Camp.stage(chapter, stage).vehicle).canDeploy;
   }));
   return { stages: 3, rewardOnce: true, budget: SA.V.stats(vehicle).value, reportMigration: true, favoriteMigration: true, configComplete: true };

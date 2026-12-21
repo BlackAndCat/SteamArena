@@ -19,6 +19,7 @@ function run() {
   SA.S.reset();
   SA.S.d.money = 100000;
   const C = SA.S.d.camp;
+  delete C.rivals; // 本段专测没有独立胜场表的线性旧档坐标兼容。
 
   denied(SA, 'track'); // 商店开张前，起始模块也不能购买。
   C.feat.push('shop');
@@ -70,22 +71,36 @@ function run() {
   if (previous0 === undefined) delete SA.CAMPAIGN[0].shopExtras; else SA.CAMPAIGN[0].shopExtras = previous0;
   if (previous1 === undefined) delete SA.CAMPAIGN[1].shopExtras; else SA.CAMPAIGN[1].shopExtras = previous1;
 
-  // 通过正式前六场发奖路径检验开店时点；提升旧档解锁不能提前买后续赠品。
+  // 三场海选后开店，后期模块仍由各自可选首胜解锁。
   SA.S.reset();
-  for (let wins = 0; wins < 6; wins++) {
-    if (wins < 4) denied(SA, 'track');
-    else assert(SA.Camp.has('shop') && SA.S.buyable('track'));
+  for (let wins = 0; wins < 3; wins++) {
+    denied(SA, 'track');
     SA.Camp.win();
   }
-  assert(SA.S.buyable('cannon_s') && SA.S.buyable('tank_s') && SA.S.buyable('mortar_s'));
+  assert(SA.Camp.has('shop') && SA.Camp.has('street') && SA.S.buyable('track'));
+  assert(SA.S.buyable('cannon_s') && SA.S.buyable('tank_s') && SA.S.buyable('tank_tall') && SA.S.buyable('cannon_m'));
+  denied(SA, 'mortar_s'); // 选打的小臼炮未包含在海选补给中。
   assert.strictEqual(SA.S.invCount('cannon_s'), 1, '首胜实物应只发一件');
   assert.strictEqual(SA.S.invCount('tank_s'), 1, '第三场实物应只发一件');
   const current = SA.S.d.camp;
   SA.S.d.money = 100000;
-  for (let wins = 6; wins < 14; wins++) {
+  while (SA.Camp.current().challenge.number <= 10) {
     denied(SA, 'quad');
     SA.Camp.win();
   }
+  assert(SA.S.buyable('quad') && SA.S.invCount('quad') === 3, '第二次晋级补给未开放普通四足');
+  let opts;
+  SA.Battle.start = value => { opts = value; };
+  const entry = SA.S.arenaEntries(SA.Camp.category(14)).find(e => e.number === 14);
+  assert(entry && !entry.lock && !entry.replay, '四足缺少可选首胜入口');
+  const progress = SA.Camp.crownWins(), stock = SA.S.invCount('quad');
+  const [ci, si] = entry.key.split(',').map(Number);
+  const quantity = SA.Camp.stage(ci, si).rewardItems.filter(item => item.id === 'quad').reduce((n, item) => n + item.count, 0);
+  entry.start();
+  SA.S.settleBattle({ mode: opts.mode, opts, win: true, prize: opts.prize, enemyName: opts.enemyName,
+    playerVehicle: SA.V.clone(SA.S.d.vehicle), survivors: [] });
+  assert.equal(SA.Camp.crownWins(), progress, '可选首胜推进冠军线');
+  assert.equal(SA.S.invCount('quad'), stock + quantity, '已有补给件仍须发放本场固定赠品');
   assert(SA.S.buyable('quad') && SA.S.buy('quad'), '四足解锁后普通底盘不可购买');
   denied(SA, 'quad:pedrail');
 

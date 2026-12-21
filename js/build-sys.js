@@ -112,3 +112,4 @@ SA.BUILD_SYS += '+load-speed-shop'; // 载重和供能分开限速，第四胜�
 SA.BUILD_SYS += '+promotion-economy'; // 六次晋级逐档开放材料，统一战斗时限、武器价格和关卡奖金。
 SA.BUILD_SYS += '+weapon-pricing'; // 武器分档定价，固定溢价不计入材料和维修成本。
 SA.BUILD_SYS += '+armory-live'; // 十件车载装备、商店分批开放和独立锅炉熄火。
+SA.BUILD_SYS += '+crown-nine'; // 冠军赛、独立可选胜场、商业复赛和旧进度迁移。

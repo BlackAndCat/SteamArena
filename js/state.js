@@ -21,7 +21,7 @@ SA.S = (() => {
       uniqueClaims: {}, stockCells: [],
       bet: null,
       // 战役进度：ch 章、st 关；feat 已开放的功能、mods 商店里能买的模块、mat 能升级到的材料、grid 改装台大小
-      camp: { ch: 0, st: 0, intro: -1, done: false, roster: 3, armoryGranted: true, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
+      camp: { ch: 0, st: 0, intro: -1, done: false, roster: 3, armoryGranted: true, rivals: {}, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
       orders: [], ordersDone: [],
       wins: 0, losses: 0, battles: 0, champion: 0,
       news: SA.RULES.initial.news,
@@ -415,35 +415,42 @@ SA.S = (() => {
     return { all, save, overwrite, del, rename, mine, official, plan, applyPlan, importCode, share };
   })();
 
+  // 商业赛可以再签合同，复赛只发约定奖金。其他类别重打不再获取收益。
+  function stagePrize(stage, replay) {
+    if (!stage.rewardMoney) return 0;
+    if (!replay) return stage.prize;
+    return SA.Camp.category(stage.challenge.number) === 'commercial'
+      ? Math.round(stage.prize * SA.RULES.league.commercialRate / 5) * 5 : 0;
+  }
+
   function arenaEntries(mode) {
     const D = d;
-    if (mode === 'camp') {
-      const C = D.camp, over = SA.Camp.done();
-      return SA.CAMPAIGN.slice(0, SA.Camp.chapterCount()).flatMap((chapter, chapterIndex) => chapter.stages.flatMap((o, i) => {
-        if (o.unfinished) return [];
-        const beaten = over || chapterIndex < C.ch || (chapterIndex === C.ch && i < C.st);
-        const next = !over && chapterIndex === C.ch && i === C.st;
-        if (!beaten && !next) return [];
-        const stage = SA.Camp.stage(chapterIndex, i);
-        const replay = beaten, number = stage.challenge.number;
-        const title = SA.Config.text("state_535d83469241", String(number).padStart(2, '0'), stage.name);
-        return [{ key: `${chapterIndex},${i}`, number, gift: stage.rewardItems[0], gifts: stage.rewardItems, name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize: replay || !stage.rewardMoney ? 0 : stage.prize, boss: stage.boss, terrain: stage.terrain || 'flat', bounds: stage.chapter.bounds, replay, next,
+    if (['camp', 'elite', 'commercial', 'extra', 'side'].includes(mode)) {
+      const list = [];
+      if (mode !== 'side') SA.CAMPAIGN.slice(0, SA.Camp.chapterCount()).forEach((chapter, ci) => chapter.stages.forEach((o, si) => {
+        if (o.unfinished || SA.Camp.category(o.challenge.number) !== mode || !SA.Camp.available(ci, si)) return;
+        const stage = SA.Camp.stage(ci, si), number = stage.challenge.number, key = `${ci},${si}`;
+        const replay = SA.Camp.beaten(ci, si), rank = SA.RULES.league[mode].indexOf(number) + 1;
+        const title = SA.Config.text("state_535d83469241", String(rank).padStart(2, '0'), stage.name);
+        list.push({ key, mode, number, rank, promotion: stage.challenge.promotion, gift: stage.rewardItems[0], gifts: stage.rewardItems, name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize: stagePrize(stage, replay), boss: stage.boss, terrain: stage.terrain || 'flat', bounds: chapter.bounds, replay, next: !replay,
           tag: [replay ? 'ok' : 'next', 'Boss'], title, lock: null,
-          // 确认出战时重新读取手工车辆，关卡身份与重打标记固定。
           start: () => {
-            // 散件初次组装完成后再进入正式战役。未达出战条件时继续留在车间，允许自由拆装恢复。
+            if (!SA.Camp.available(ci, si) || replay !== SA.Camp.beaten(ci, si)) return;
             if (D.opening?.phase === 'build') {
               if (!openingReady()) return;
               D.opening.phase = 'complete';
               save();
             }
-            const latest = SA.Camp.stage(chapterIndex, i);
-            // 结算只用 stageKey。原场景选择仍读 storyKey，保留同值别名以免改变竞技场布景。
-            SA.Battle.start({ mode: 'campaign', stageKey: `${chapterIndex},${i}`, storyKey: `${chapterIndex},${i}`, replay, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, bounds: latest.chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: replay || !latest.rewardMoney ? 0 : latest.prize, rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
-          } }];
+            const latest = SA.Camp.stage(ci, si);
+            // 保留原作者坐标给战场、剧情和旧存档。商业复赛另带当局序号，防止同一战报重复付款。
+            SA.Battle.start({ mode: 'campaign', stageKey: key, storyKey: key, replay, contract: D.battles, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, bounds: chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: stagePrize(latest, replay), rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
+          } });
       }));
+      if (mode === 'side' || mode === 'extra') for (const e of SA.Side.entries()) {
+        if (SA.Camp.sideCategory(e.key) === mode) list.push({ ...e, mode });
+      }
+      return list;
     }
-    if (mode === 'side') return SA.Side ? SA.Side.entries() : [];
     if (mode === 'tour') return SA.OPPONENTS.map((o, i) => {
       const op = SA.S.opponent(i);
       const bv = SA.V.battleCopy(op.vehicle, op.hpMul, true);
@@ -498,15 +505,23 @@ SA.S = (() => {
     // 支线（SA.Side）单独结算；旧链接或脚本传入已取消的遭遇战（没有支线编号）时，不结算战损、奖励或旧档进度。
     if (res.mode === 'side') return settleSide(res, { lines, pre, money0 });
     // 正式与开发入口都要求关卡编号。重复回调、越关及伪装成重打的结果不能改动进度或奖励。
+    let stage;
     if (res.mode === 'campaign') {
       const key = /^(\d+),(\d+)$/.exec(String(res.opts?.stageKey || ''));
-      const C = d.camp;
-      const valid = key && SA.Camp.stage(Number(key[1]), Number(key[2]));
-      const past = key && (SA.Camp.done() || +key[1] < C.ch || (+key[1] === C.ch && +key[2] < C.st));
-      if (!valid || (res.replay ? !past : SA.Camp.done() || +key[1] !== C.ch || +key[2] !== C.st))
+      stage = key && SA.Camp.stage(+key[1], +key[2]);
+      if (!stage || !SA.Camp.available(stage.ci, stage.si) || !!res.replay !== SA.Camp.beaten(stage.ci, stage.si))
         return { lines, pre, money0 };
     }
     if (res.replay) {
+      if (stage && SA.Camp.category(stage.challenge.number) === 'commercial') {
+        if (res.opts.contract !== d.battles) return { lines, pre, money0 };
+        d.battles++;
+        if (res.win) {
+          const pay = stagePrize(stage, true);
+          d.money += pay;
+          lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(pay)));
+        }
+      }
       const repaired = repairFree ? repairCurrentVehicle() : 0;
       d.news = res.win ? SA.Config.text("state_418ea32bb605", `${d.vehicle.name}`, `${res.enemyName}`) : SA.Config.text("state_fff0caf5f77d", `${d.vehicle.name}`, `${res.enemyName}`);
       save();
@@ -543,6 +558,8 @@ SA.S = (() => {
       SA.Street.consume(res.opts.streetTier);
     } else if (res.mode === 'campaign' || res.mode === 'tournament') {
       const camp = res.mode === 'campaign';
+      // 只有能下注的冠军赛和锦标赛结算票据。临时改打可选赛时保留原注单。
+      const allowBet = !camp || SA.Camp.category(stage.challenge.number) === 'camp';
       if (d.debt && !retry) { const add = Math.ceil(d.debt * ECON.interestRate); d.debt += add; lines.push(SA.Config.text("state_36815345bf25", `${formatMoney(add)}`)); }
       // 关卡关闭金币时，平局也不发最低 5 金币的出场费；赌注仍按原规则退回。
       const earlyOpening = camp && !!d.opening && /^0,[01]$/.test(res.opts?.stageKey || '');
@@ -555,7 +572,7 @@ SA.S = (() => {
           d.money += fee;
           lines.push(SA.Config.text("state_a6ac8369e030", `${formatMoney(fee)}`));
         } else lines.push(SA.Config.text("state_d9a135d78404"));
-        if (d.bet) { d.money += d.bet.amount; lines.push(SA.Config.text("state_eff3661cdc95", `${formatMoney(d.bet.amount)}`)); }
+        if (allowBet && d.bet) { d.money += d.bet.amount; lines.push(SA.Config.text("state_eff3661cdc95", `${formatMoney(d.bet.amount)}`)); }
         d.news = SA.Config.text("state_dbdf2560827e", `${d.vehicle.name}`, `${res.enemyName}`);
       } else if (res.win) {
         const sideBefore = camp && SA.Side ? SA.Side.openIds() : null;
@@ -565,11 +582,11 @@ SA.S = (() => {
         d.rep += rep;
         if (rewardMoney) lines.push(SA.Config.text("state_290a6c1d1bac", `${formatMoney(res.prize)}`));
         lines.push(SA.Config.text("state_7b32c1800380", `${rep}`, `${[res.flawless ? SA.Config.text("state_d0f66ceb762f") : '', res.surrendered ? SA.Config.text("state_8494a30bb010") : ''].filter(Boolean).map(x => `（${x}）`).join('')}`));
-        if (d.bet) { const pay = Math.round(d.bet.amount * d.bet.odds); d.money += pay; lines.push(SA.Config.text("state_38a6f36039cc", `${formatMoney(pay)}`)); }
+        if (allowBet && d.bet) { const pay = Math.round(d.bet.amount * d.bet.odds); d.money += pay; lines.push(SA.Config.text("state_38a6f36039cc", `${formatMoney(pay)}`)); }
         // 先按获胜前的进度筛掉普通赠品和以后各关的保留件，再推进进度。
         // 窗口稍后会重新生成选项，因此只把本场允许领取的幸存件传给它。
-        const survivors = SA.Camp.eligibleSalvage(res.survivors || [], camp ? SA.Camp.current()?.challenge.gift.id : null);
-        const r = camp ? SA.Camp.win() : null;
+        const survivors = SA.Camp.eligibleSalvage(res.survivors || [], stage?.challenge.gift.id);
+        const r = camp ? SA.Camp.win(stage) : null;
         if (SA.Camp.salvageOptions(survivors).length) pre.push({ kind: 'salvage', survivors });
         else if (!camp) lines.push(SA.Config.text("state_af3d68d7645f"));
         if (camp) {
@@ -579,9 +596,10 @@ SA.S = (() => {
           // 主线推进后新开放的支线关
           if (sideBefore) for (const f of SA.Side.newlyOpen(sideBefore)) pre.push({ kind: 'unlock', unlock: { title: SA.Config.text('state_side_open_title'), u: { lines: [SA.Config.text('state_side_episode_open', f.line.name, f.i + 1)] } } });
           const st = SA.Camp.current();
-          d.news = SA.Camp.done() ? SA.Config.text("state_dacfe49efade", d.vehicle.name)
+          d.news = !allowBet ? SA.Config.text('league_optional_win', d.vehicle.name, res.enemyName)
+            : SA.Camp.done() ? SA.Config.text("state_dacfe49efade", d.vehicle.name)
             : !st ? SA.Config.text("state_campaign_pending", `${d.vehicle.name}`, `${res.enemyName}`)
-            : SA.Config.text("state_affd2276d447", `${d.vehicle.name}`, `${res.enemyName}`, String(st.challenge.number).padStart(2, '0'), st.name);
+            : SA.Config.text("state_affd2276d447", `${d.vehicle.name}`, `${res.enemyName}`, String(SA.Camp.crownWins() + 1).padStart(2, '0'), st.name);
         } else {
           d.round++;
           if (d.round >= SA.OPPONENTS.length) {
@@ -595,10 +613,10 @@ SA.S = (() => {
         }
       } else {
         d.losses++;
-        if (d.bet) lines.push(SA.Config.text("state_606dd2cb5e39", `${formatMoney(d.bet.amount)}`));
+        if (allowBet && d.bet) lines.push(SA.Config.text("state_606dd2cb5e39", `${formatMoney(d.bet.amount)}`));
         d.news = SA.Config.text("state_5a7f94983b30", `${d.vehicle.name}`, `${res.enemyName}`, `${SA.Camp.has('garage') ? SA.Config.text("state_92ef37250041") : SA.Config.text("state_94a8c6ec0f16")}`);
       }
-      d.bet = null;
+      if (allowBet) d.bet = null;
     } else {
       lines.push(SA.Config.text("state_19588cbff97b"));
     }

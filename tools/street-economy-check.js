@@ -17,6 +17,10 @@ function run() {
   Battle.start = o => { opts = o; };
   for (const number of [5, 7, 11, 17, 23, 29]) {
     while (Camp.current().challenge.number < number) Camp.win();
+    // 原序号仍用于选择可备出的参考车；实际进度只经过对应的冠军赛，不隐含赢过沿途选打场。
+    const expectedCrownWins = [3, 4, 5, 6, 7, 8][[5, 7, 11, 17, 23, 29].indexOf(number)];
+    assert.equal(Camp.crownWins(), expectedCrownWins);
+    assert(Camp.has('street'), '海选结束后未开放街头赚钱入口');
     const cars = [reference(SA, number, 0), reference(SA, number, 1)];
     let wins = 0, total = 0, repairs = 0, wonNet = 0;
     for (let i = 0; i < samples; i++) {

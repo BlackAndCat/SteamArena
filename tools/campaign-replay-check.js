@@ -47,7 +47,7 @@ function snapshot(SA) {
 
 function run() {
   const { SA, play } = runtime();
-  const total = SA.CAMPAIGN.reduce((n, chapter) => n + chapter.stages.length, 0);
+  const total = 9; // 三场海选和六次晋级，原关卡坐标保留作稳定身份。
   let replayCases = 0;
   for (const scenario of [
     { name: '刚通过第一关', completed: 1 },
@@ -92,10 +92,51 @@ function run() {
     assert(SA.S.arenaEntries('camp')[i].replay, '刚通关的关卡没有变成可重打');
   }
   assert.strictEqual(SA.S.d.camp.ch, 1, '序章通关后没有进入下一章');
-  assert.strictEqual(SA.S.d.camp.st, 0, '序章通关后跳过了下一章第一关');
-  assert(!SA.Camp.has('shop') && SA.Camp.hasMod('mg_s'), '第三胜提前开店或遗漏基础模块');
+  assert.strictEqual(SA.S.d.camp.st, 2, '海选通关后没有直达煤灰寡妇');
+  assert.equal(SA.Camp.current().challenge.number, 6);
+  assert.equal(SA.Camp.crownWins(), 3);
+  assert(SA.Camp.has('shop') && SA.Camp.has('street') && SA.Camp.hasMod('mg_s'), '第三胜未开店、商业赛或遗漏基础模块');
   play(SA.S.arenaEntries('camp').find(row => row.next), 'win');
-  assert(SA.Camp.has('shop') && !SA.Camp.has('bank'), '第四胜未开放商店或提前开了银行');
+  assert(SA.Camp.has('shop') && !SA.Camp.has('bank'), '首场晋级后商店丢失或提前开了银行');
+  // 同一固定车变成可选挑战后，首胜和重打仍必须保留原结算意义。
+  const category = SA.Camp.category(5);
+  let optional = SA.S.arenaEntries(category).find(e => e.number === 5);
+  assert(optional && !optional.replay && !optional.lock);
+  const crownBefore = SA.Camp.crownWins();
+  SA.S.d.bet = { amount: 10, odds: 2 };
+  const optionalMoney = SA.S.d.money;
+  play(optional, 'win');
+  assert.equal(SA.S.d.bet?.amount, 10, '可选赛不能消耗冠军赛的注单');
+  assert.equal(SA.S.d.money, optionalMoney + optional.prize, '可选赛不得结算其他场次的押注');
+  assert.equal(SA.Camp.crownWins(), crownBefore, '可选首胜推进冠军线');
+  const saved = snapshot(SA);
+  for (const outcome of ['win', 'loss', 'draw']) for (let repeat = 0; repeat < 3; repeat++) {
+    optional = SA.S.arenaEntries(category).find(e => e.number === 5);
+    assert(optional.replay && !optional.lock);
+    const { result, settlement } = play(optional, outcome);
+    assert.equal(result.replay, true);
+    assert.deepStrictEqual(snapshot(SA), saved, '可选重打改变资产、战损或进度');
+    assert.equal(settlement.pre.length, 0, '可选重打发放首胜奖励');
+    replayCases++;
+  }
+  // 商业复赛按报价挣钱，每局只付一次，仍不能重发首胜赠品或推进冠军线。
+  const commercial = () => SA.S.arenaEntries('commercial').find(e => e.number === 4);
+  assert(commercial() && !commercial().replay);
+  play(commercial(), 'win');
+  for (const outcome of ['win', 'loss', 'draw']) {
+    const entry = commercial(), before = snapshot(SA);
+    assert(entry.replay && entry.prize > 0);
+    const { result, settlement } = play(entry, outcome);
+    const expected = JSON.parse(JSON.stringify(before));
+    expected.battles++;
+    if (outcome === 'win') expected.money += entry.prize;
+    assert.deepStrictEqual(snapshot(SA), expected, '商业复赛只应结算本局报价和出战次数');
+    assert.equal(settlement.pre.length, 0);
+    const paid = snapshot(SA);
+    SA.S.settleBattle(result);
+    assert.deepStrictEqual(snapshot(SA), paid, '同一商业战报重复付款');
+    replayCases++;
+  }
   return { replayCases, firstWins: SA.CAMPAIGN[0].stages.length, lossAndDraw: 2 };
 }
 

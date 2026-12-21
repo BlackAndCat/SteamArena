@@ -19,19 +19,22 @@ function stages(SA) {
 }
 
 // 用测试关卡的进度读取正式目录，驾驶舱和唯一件只计算初始车及已通关的固定赠品。
-function availability(SA, number) {
+function availability(SA, number, crownOnly = false) {
   const all = stages(SA), item = all[number - 1];
   const location = item || all[all.length - 1];
   const progress = { ch: location.ci, st: item ? location.si : location.si + 1, done: !item };
+  // 只测冠军路线时，可选赛一场未打，不凭游标自动领装备或开商店权限。
+  if (crownOnly) progress.rivals = {};
   const mat = all.slice(0, number - 1).reduce((mt, x) => Math.max(mt, x.st.unlock?.mat || 1), 1);
   const shop = SA.Camp.shopMods(progress);
   for (const id of shop) {
-    if (number < 5 || SA.isCockpit(id) || SA.isUnique(id) || SA.minMt(id) > mat) shop.delete(id);
+    if (number < 4 || SA.isCockpit(id) || SA.isUnique(id) || SA.minMt(id) > mat) shop.delete(id);
   }
   const owned = new Map(), starter = SA.S.starterVehicle();
   SA.V.each(starter, cell => owned.set(cell.id, (owned.get(cell.id) || 0) + 1));
   for (const entry of all) {
     if (entry.number >= number) break;
+    if (crownOnly && SA.Camp.category(entry.number) !== 'camp') continue;
     const gifts = entry.st.rewardItems;
     for (const gift of gifts) owned.set(gift.id, (owned.get(gift.id) || 0) + (gift.count || 1));
   }
@@ -41,9 +44,9 @@ function availability(SA, number) {
 
 // 每种底盘、供汽、储水、驾驶舱和武器位置均手工指定；没有随机选件或强度搜索。
 // 早期只重新布置实际原车及已领赠品，商店开放后才增加可购买的普通模块。
-function reference(SA, number, variant = 0) {
+function reference(SA, number, variant = 0, crownOnly = false) {
   if (!Number.isInteger(number) || number < 1 || ![0, 1].includes(variant)) throw new Error('关号须为正整数，变体须为0或1');
-  const access = availability(SA, number), cells = [];
+  const access = availability(SA, number, crownOnly), cells = [];
   // 商店开放新材质后，常规车仍保留旧车身，重装车代表主动改装后的上限。
   const material = number < 8 ? 1 : number < 15 ? 2 : number < (variant ? 20 : 24) ? 3 : 4;
   const add = (r, c, id, layer = 0, mt = material) => cells.push([layer, r, c, id, mt, 0]);
@@ -63,7 +66,7 @@ function reference(SA, number, variant = 0) {
     idea = number === 1 ? '实际初始车' : variant ? '小炮前置' : '小炮后置';
     style = variant ? 'kite' : 'wander';
   } else if (number === 4) {
-    // 第四场前仍只使用前三胜实物：两块甲片、水罐和铲斗，不向尚未开放的商店补货。
+    // 首场商业赛只使用前三胜实物，两块甲片、水罐和铲斗，不额外花钱。
     add(10, 7, 'track'); add(8, 7, 'boiler_s'); add(9, 8, 'helmet');
     add(8, 8, 'plate'); add(7, 7, 'plate'); add(7, 8, 'tank_s');
     add(8, 9, 'cannon_s'); add(10, 9, 'bucket');
@@ -178,16 +181,25 @@ function duel(SA, player, enemy, options = {}) {
 // 额外挑战仅借开放后的进度备车，不领取挑战奖励，不使用其唯一件。
 function run(SA, options = {}) {
   const all = stages(SA), results = [], selected = options.numbers && new Set(options.numbers);
-  const targets = options.extraOnly ? [] : all.filter(x => x.st && (!selected || selected.has(x.number))).map(x => ({ ...x, kind: '主线', id: `#${x.number}`, enemy: x.st.vehicle }));
+  const kinds = { camp: '冠军', elite: '精英', commercial: '商业', extra: '额外', side: '主题' };
+  const targets = [];
+  for (const x of all) {
+    if (!x.st || (selected && !selected.has(x.number))) continue;
+    const mode = SA.Camp.category(x.number);
+    if ((options.mainOnly && mode !== 'camp') || (options.extraOnly && mode !== 'extra')) continue;
+    targets.push({ ...x, kind: kinds[mode], id: `#${x.number}`, enemy: x.st.vehicle });
+  }
   if (!options.mainOnly) for (const line of SA.SIDE_LINES || []) for (const ep of line.episodes || []) {
     const [ci, si] = ep.open.after.split(',').map(Number), after = all.find(x => x.ci === ci && x.si === si);
     if (!after) throw new Error(`额外挑战${ep.id}开放坐标不存在`);
     if (selected && !selected.has(after.number)) continue;
-    targets.push({ kind: '额外', id: ep.id, number: after.number + 1, after: after.number, st: ep, enemy: SA.Side.vehicle(ep), chapter: all.find(x => x.number === after.number + 1)?.chapter || after.chapter });
+    const mode = SA.Camp.sideCategory(ep.id);
+    if (options.extraOnly && mode !== 'extra') continue;
+    targets.push({ kind: kinds[mode], id: ep.id, number: after.number + 1, after: after.number, st: ep, enemy: SA.Side.vehicle(ep), chapter: all.find(x => x.number === after.number + 1)?.chapter || after.chapter });
   }
   for (const target of targets) for (const variant of [0, 1]) {
-    const extraSeed = target.kind === '额外' ? [...target.id].reduce((n, char) => (Math.imul(n, 31) + char.charCodeAt(0)) >>> 0, 500000) : 0;
-    const player = reference(SA, target.number, variant), seed = ((options.seed ?? 20261214) + target.number * 1000 + variant * 100 + extraSeed) >>> 0;
+    const extraSeed = target.after ? [...target.id].reduce((n, char) => (Math.imul(n, 31) + char.charCodeAt(0)) >>> 0, 500000) : 0;
+    const player = reference(SA, target.number, variant, options.mainOnly), seed = ((options.seed ?? 20261214) + target.number * 1000 + variant * 100 + extraSeed) >>> 0;
     const result = duel(SA, player, target.enemy, { samples: options.samples ?? 2, seed, stage: target.st, bounds: target.st.bounds || target.chapter.bounds });
     const row = { kind: target.kind, id: target.id, number: target.number, after: target.after, name: target.st.name, variant, player: player.name, playerStyle: player.arenaStyle, ...result };
     results.push(row);

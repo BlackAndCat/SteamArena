@@ -1319,6 +1319,7 @@ SA.BattleView.create = function createBattleView(api) {
     const pc = SA.SPR.renderVehicle(B.p.v, opts(B.p, 'bp', { motion: motionOf(B.p), ...introCar(B.p) }));
     const held = feel.breach?.layers[feel.breach.index];
     const ec = B.e ? SA.SPR.renderVehicle(held ? held.v : B.e.v, opts(B.e, 'be', { motion: motionOf(B.e),
+      hideCrew: !!B.opponentExit && B.t - B.opponentExit.at >= 0.16,
       dimSide: !!(B.trial?.arenaShow && aimT && B.e.occS[aimT.hitR]?.[aimT.hitC]),
       ...(held ? { occ: held.occ } : null), ...(sur ? { crewExpr: sur.crewExpression } : null), ...introCar(B.e) })) : null;
     dg.setTransform(Z, 0, 0, Z, (shx - cam.x) * Z, (shy - cam.y) * Z);
@@ -1608,6 +1609,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (B.watching || B.trial?.arenaShow || sur.phase === 'victory' || B.ending) drawWhiteFlag(sur);
       else flagSpotlight(sur, ec, Z);
     }
+    drawOpponentExit();
     g = wc.getContext('2d');
     dg.setTransform(DPX, 0, 0, DPX, 0, 0);   // 屏幕空间（W × H）
     // 过热：屏幕四周红光呼吸，余光就能看到
@@ -1966,6 +1968,47 @@ SA.BattleView.create = function createBattleView(api) {
   // 规则层给出锚点（残存模块最高顶边中点，世界坐标）和两段进度；画面只读不写。
   // 旗杆 2px 暗铁 + 黄铜杆头，底下一块卡座；白旗朝车尾方向飘（敌车车尾在右），逐列正弦起伏，暗列做褶皱
   const easeOut = (k) => 1 - (1 - k) * (1 - k);
+  // 使用真实座舱位置和赛后时钟。驾驶员先翻出座舱、落地，再向可见赛场边撤离，不进入碰撞或计分。
+  function drawOpponentExit() {
+    const exit = B.opponentExit;
+    if (!exit || !SA.Coal || !feel) return;
+    g = dg;
+    const age = B.t - exit.at, left = B.cam.x + 24, right = B.cam.x + W / B.cam.z - 24;
+    feel.exitFrames ||= new Map();
+    exit.cabins.forEach((cab, i) => {
+      const t = age - 0.16 - i * 0.18;
+      if (t < 0) return;
+      const startX = cab.x + i * 7, dir = right - startX > 85 ? 1 : -1;
+      const landingX = clamp(startX + dir * (34 + i * 9), left, right);
+      const climb = easeOut(clamp(t / 0.8, 0, 1)), run = clamp((t - 0.8) / 3.9, 0, 1);
+      const endX = clamp(landingX + dir * (135 + i * 22), left, right);
+      const x = startX + (landingX - startX) * climb + (endX - landingX) * run;
+      const ground = groundAt(x), stride = run > 0 && run < 1 ? Math.sin(t * 19 + i) : 0;
+      const y = cab.y + (ground - 15 - cab.y) * climb - Math.sin(climb * Math.PI) * 22 - Math.abs(stride) * 3;
+      const pose = exit.accepted ? 'wave' : stride > 0 ? 'point' : 'idle', key = `${i}:${pose}:${dir}`;
+      if (!feel.exitFrames.has(key)) {
+        const driver = i === 0 ? SA.Coal.pilotOf(B.e.v) : SA.Coal.crew(`${B.e.name}-${i}`);
+        feel.exitFrames.set(key, SA.Coal.draw(driver, { size: 'scene', pose, expr: exit.accepted ? 'sad' : 'shock', look: dir }));
+      }
+      const frame = feel.exitFrames.get(key);
+      g.save();
+      g.globalAlpha = 0.35; g.fillStyle = P.black;
+      g.fillRect(Math.round(x - 9), Math.round(ground - 2), 18, 3);
+      g.globalAlpha = 1;
+      // 人物置于烟火与白旗前方，像素按整点落地，小尺寸下仍能读出离车的动作。
+      g.drawImage(frame, Math.round(x - frame.width / 2), Math.round(y - frame.height / 2));
+      if (exit.accepted && i === 0) {
+        const fx = Math.round(x + dir * 11), fy = Math.round(y - 31);
+        g.fillStyle = P.black; g.fillRect(fx, fy, 2, 32);
+        for (let j = 0; j < 16; j++) {
+          const wave = Math.round(Math.sin(t * 9 - j * 0.45) * j / 9);
+          g.fillStyle = j % 5 ? P.white : P.iron[4];
+          g.fillRect(fx + 2 + j, fy + wave, 1, 10);
+        }
+      }
+      g.restore();
+    });
+  }
   function drawWhiteFlag(sur) {
     const a = sur.anchor;
     if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return;
@@ -2700,6 +2743,9 @@ SA.BattleView.create = function createBattleView(api) {
       else if (B.intro.mode === 'ambush' && e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code) && !e.target.closest?.('input, textarea, select, .sd')) { e.preventDefault(); ambushSkip(); }
       return;
     }
+    if (B.ending && !B.opening && !B.trial && e.type === 'keydown' && !e.repeat && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code)) {
+      e.preventDefault(); api.skipResult(); return;
+    }
     if (B.surrender === 'raising' && !B.trial?.arenaShow && !KEYMAP[e.code]) return;
     if (document.querySelector('#modal')?.hidden === false || B.p.dead || B.ending || B.opening?.pinned) return;
     if (e.code === 'KeyQ' && e.type === 'keydown' && !e.repeat) { if (hud.vent && !hud.vent.disabled && !B.p.dead) hud.vent.click(); return; }
@@ -3054,6 +3100,8 @@ SA.BattleView.create = function createBattleView(api) {
       reelStep(I, 0);
       return;
     }
+    // 车手在原有入场镜头中喊话。首场直接从组装进入也可看见，不另加等待或确认。
+    if (opts.mode === 'campaign' || opts.mode === 'side') I.rival = SA.Camp.rival(opts.stageKey || opts.sideId);
     // 正式挑战保留开战动画，教学仅供专门的预览入口使用，不阻断玩家开火。
     const tut = !B.opening && opts.mode !== 'campaign' && SA.Story && SA.Story.tutorial(opts, touchUI ? 'touch' : 'desktop');
     if (!tut) {
@@ -3763,6 +3811,15 @@ SA.BattleView.create = function createBattleView(api) {
     dg.imageSmoothingEnabled = false;
     const sh = B.shake && effectsOn() ? [vr(-B.shake, B.shake), vr(-B.shake, B.shake)] : [0, 0];
     const fadeK = 1 - easeIO((t - CINE.fade) / (CINE.end - CINE.fade - 0.1));
+    // 底部黑边避开上方两块车名牌与计时器，右端给原有跳过提示留下空间。
+    if (I.rival?.quote && !I.short && t < CINE.fade) {
+      dg.save();
+      dg.textAlign = 'center'; dg.textBaseline = 'middle';
+      dg.font = 'bold 23px "Microsoft YaHei", sans-serif';
+      dg.fillStyle = P.brass[3];
+      dg.fillText(`${I.rival.name}   “${I.rival.quote}”`, W / 2, H - 22, W - 400);
+      dg.restore();
+    }
     // 徽记：从天上掉下来，落地压扁一下再弹回；开火时往下一挫
     if (t >= CINE.drop) {
       const cy = H * 0.34, s = EMS, size = 64 * s;
@@ -3974,6 +4031,7 @@ SA.BattleView.create = function createBattleView(api) {
     cv.addEventListener('pointerleave', (e) => { if (touchUI) return; if (e.pointerType === 'mouse' && !B.keys.tap) B.aimScreen = null; trigger('pointer', false, true); });
     cv.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (B.ending && !B.opening && !B.trial && e.button === 0) { api.skipResult(); return; }
       if (touchUI || B.opening?.pinned) return;
       if (B.intro) { if (B.intro.mode === 'cine') endIntro(); else if (B.intro.vn && B.intro.vn.advance) B.intro.vn.advance(); else if (B.intro.mode === 'ambush') ambushSkip(); return; }
       if (B.watching && B.trial?.arenaShow) return;

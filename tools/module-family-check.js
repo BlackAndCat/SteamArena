@@ -139,15 +139,26 @@ function checkProgressAndShop(SA) {
   const firstWin = { mg_s: 0, boiler_s: 0, mg_heavy: 18, water_l: 20, boiler_l: 26,
     scatter_gun: 6, slope_armor: 6, mine_layer: 10, buffer_armor: 10, water_cannon: 14,
     reverse_jet: 14, flywheel: 18, smoke_stack: 18, siege_cannon: 22, stabilizer: 22 };
-  for (let wins = 0; wins <= 26; wins++) {
-    for (const id of [...NEW_IDS, ...ARMORY_IDS]) {
-      assert.strictEqual(SA.Camp.hasMod(id), wins >= firstWin[id], `${id} 第${wins}胜的解锁时点错误`);
-      assert.strictEqual(SA.S.buyable(id), wins >= Math.max(4, firstWin[id]), `${id} 第${wins}胜的售卖时点错误`);
-      if (ARMORY_IDS.includes(id)) assert.strictEqual(SA.S.invCount(id), Number(wins >= firstWin[id]), `${id} 第${wins}胜的实物数量错误`);
+  // 按原车次序从各分组逐场领取。每次检查全部装备，旧编号不再等同于冠军胜场。
+  let opts;
+  SA.Battle.start = value => { opts = value; };
+  for (let n = 0; n <= 26; n++) {
+    if (n > 0) {
+      const category = SA.Camp.category(n), progress = SA.Camp.crownWins();
+      const entry = SA.S.arenaEntries(category).find(e => e.number === n);
+      assert(entry && !entry.replay && !entry.lock, `原第${n}场没有开放`);
+      entry.start();
+      SA.S.settleBattle({ mode: opts.mode, opts, win: true, prize: opts.prize, enemyName: opts.enemyName,
+        playerVehicle: SA.V.clone(d.vehicle), survivors: [] });
+      assert.equal(SA.Camp.crownWins(), progress + Number(category === 'camp'), '可选首胜不得推进冠军线');
     }
-    if (wins < 26) SA.Camp.win();
+    for (const id of [...NEW_IDS, ...ARMORY_IDS]) {
+      assert.strictEqual(SA.Camp.hasMod(id), n >= firstWin[id], `${id} 原第${n}场的解锁时点错误`);
+      assert.strictEqual(SA.S.buyable(id), n >= Math.max(3, firstWin[id]), `${id} 原第${n}场的售卖时点错误`);
+      if (firstWin[id]) assert.strictEqual(SA.S.invCount(id), Number(n >= firstWin[id]), `${id} 原第${n}场的实物数量错误`);
+    }
   }
-  // 已通关的旧档补回解锁，但不会把已售出的实物再发一遍。
+  // 已首胜的旧档补回起步及可选模块权限，但不会把实物再发一遍。
   const inventory = JSON.stringify(d.inv);
   d.camp.mods = d.camp.mods.filter(id => ![...NEW_IDS, ...ARMORY_IDS].includes(id));
   SA.Camp.backfill();

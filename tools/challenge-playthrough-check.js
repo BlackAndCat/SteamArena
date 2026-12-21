@@ -13,7 +13,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
   const d = S.d;
   assert.equal(d.money, 0);
   const promotions = [];
-  let opts, heavyPurchase, attempts = 0, sides = 0, repairs = 0, refits = 0, borrowed = 0;
+  let opts, heavyPurchase, attempts = 0, sides = 0, repairs = 0, refits = 0, borrowed = 0, probes = 0;
   const sold = new Set();
   // 拦下画面入口，保留正式列表选中的对手、场地、倍率、重打标志和奖励。
   Battle.start = o => { opts = o; };
@@ -22,7 +22,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
     if (cost > d.money && !Camp.has('bank')) for (const key of Object.keys(d.inv)) {
       const { id, mt } = SA.parseKey(key);
       if (needed[id] || !S.buyable(id) || SA.isUnique(id) || SA.isCockpit(id)) continue;
-      while (cost > d.money && S.invCount(id, mt) > 0) {
+      while (cost > d.money && d.inv[key] > 0) {
         assert(S.sellStock(id, mt) > 0, `出售旧库存失败 ${key}`);
         sold.add(id);
       }
@@ -38,7 +38,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
 
   // 用真实库存组装；可购件按店价补足，每次升材均支付费用并扣除对应稀有锭。
   function assemble(number, variant) {
-    const target = reference(SA, number, variant);
+    const target = reference(SA, number, variant, mainOnly);
     // 提前购买的重炮从下一场起换上履带车的直射炮位。仍经蓝图核对库存、占格和承重。
     if (heavyPurchase && number > heavyPurchase.number && number <= 20 && !variant) {
       assert.equal(target.body[8][10].id, 'cannon');
@@ -51,6 +51,16 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       target.body[6][5] = SA.newCell('tank_tall', 2);
       target.side[8][7] = SA.newCell('autoloader', 2);
     }
+    // 直冲冠军时保留直射炮，攒够全款再换重炮，不能假定去过赠送重炮的运煤列车。
+    if (mainOnly && !variant && number >= 21 && !heavyPurchase) {
+      const gun = target.body[8][10];
+      target.body[8][10] = SA.newCell('cannon', gun.mt);
+    }
+    // 直冲重炮路线沿用码头赛赢来的三组钢四足，节省五条新履带的补购与升材费用。
+    if (mainOnly && heavyPurchase && !variant && number >= 22) {
+      target.body[10].fill(null);
+      for (const c of [3, 7, 11]) target.body[10][c] = SA.newCell('quad', 4);
+    }
     const plan = S.Blueprints.plan(V.layout(target));
     assert(!plan.blocked.length, plan.blocked.join('、'));
     for (const id in plan.buy) assert(S.buyable(id), `#${number} 未开放 ${id}`);
@@ -61,8 +71,15 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       const desired = target[layer][r][c].mt || 1;
       if ((cell.mt || 1) < desired) upgrades.push({ cell, desired });
     });
-    // 先保证四足承重，再用余额升级火力和防护。
-    const priority = ({ cell }) => SA.MODULES[cell.id].layer === 'chassis' ? 2 : Number(SA.isWeapon(cell.id));
+    // 直冲时四足已经够载重，先保住驾驶舱和迎弹面，再升火力。全收集路线仍先补底盘。
+    const priority = ({ cell }) => {
+      if (mainOnly && number >= 16 && number < 28) {
+        if (SA.isCockpit(cell.id) || cell.id === 'armor_heavy') return 3;
+        return SA.isWeapon(cell.id) ? 2 : Number(cell.id === 'boiler');
+      }
+      if (mainOnly && heavyPurchase && !variant && number >= 28 && (SA.isCockpit(cell.id) || cell.id === 'cannon_heavy')) return 3;
+      return SA.MODULES[cell.id].layer === 'chassis' ? 2 : Number(SA.isWeapon(cell.id));
+    };
     upgrades.sort((a, b) => priority(b) - priority(a));
     for (const { cell, desired } of upgrades) while ((cell.mt || 1) < desired) {
       const next = S.matUpInfo(cell);
@@ -80,15 +97,16 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
     assert(opts && !opts.replay);
     const observed = new Set();
     for (let i = 0; i < 15; i++) {
-      // 常规对照只在三败后换一次。购炮路线允许每三败在重炮和四足车之间再换装，仍付改装费且总共只试十五次。
-      if (i === 3 || (heavyPurchase && i > 3 && i % 3 === 0)) {
+      // 全收集对照三败后换一次。直冲和购炮路线每三败可再换装，照常付费，共试十五次。
+      if (i === 3 || ((heavyPurchase || mainOnly) && i > 3 && i % 3 === 0)) {
         build = assemble(number, 1 - build.variant);
         refits++;
       }
-      const result = Battle.simulate({ p: d.vehicle, e: opts.enemyVehicle,
+      const match = { p: V.clone(d.vehicle), e: opts.enemyVehicle,
         pStyle: build.style, pAim: 0.8, eStyle: opts.style, eAim: opts.aim, eBoss: opts.boss, eTactic: opts.tactic,
         eStatMultipliers: opts.statMultipliers, terrain: opts.terrain, bounds: opts.bounds,
-        seed: seed + number * 1000 + i, returnVehicle: true });
+        seed: seed + number * 1000 + i, returnVehicle: true };
+      const result = Battle.simulate(match);
       attempts++;
       for (const [key, count] of Object.entries(result.events.e)) if (count) observed.add(key);
       const win = result.winner === 'p', draw = result.winner === 'draw';
@@ -113,42 +131,55 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
         guard: ['brace'], duelist: V.stats(opts.enemyVehicle).byId.leg_spring ? ['jump', 'land'] : ['footwork'],
         cathedral: ['bombard', 'secondPhase', 'rushIn'], queen: ['windup', 'reload', 'secondPhase', 'rushIn'],
       };
-      for (const action of required[opts.tactic] || []) assert(observed.has(action), entry.name + ' 未触发 ' + action);
+      // 重炮可能直接击毁驾驶舱，阶段车没机会变招。另用同一套出战车取样验证，不结算、不改变通关统计。
+      const actions = required[opts.tactic] || [];
+      for (let j = 1; j <= 4 && actions.some(action => !observed.has(action)); j++) {
+        const replay = Battle.simulate({ ...match, seed: match.seed + 100 * j });
+        probes++;
+        for (const [key, count] of Object.entries(replay.events.e)) if (count) observed.add(key);
+      }
+      for (const action of actions) assert(observed.has(action), entry.name + ' 未触发 ' + action);
       return build;
     }
     assert.fail(entry.name + ' 连续尝试未能通过');
   }
 
   for (let number = 1; number <= 34; number++) {
-    const entry = S.arenaEntries('camp').find(x => x.next);
+    const mode = Camp.category(number);
+    if (mainOnly && mode !== 'camp') continue;
+    const entry = S.arenaEntries(mode).find(x => x.next && x.number === number);
     assert.equal(entry.number, number);
     const before = attempts, tier = Camp.maxMat();
-    const useHeavy = heavyPurchase && number <= 20;
-    let build = fight(entry, number, assemble(number, number < 4 || useHeavy ? 0 : 1));
+    const useHeavy = heavyPurchase && (number <= 20 || mainOnly);
+    let build = fight(entry, number, assemble(number, number < 4 || useHeavy || (mainOnly && number === 10) ? 0 : 1));
     // 记录每次晋级后可用于下一次改装的实际现金，已扣除本次换车、升材、修复和还款。
     assert(Number.isFinite(d.money) && d.money >= 0, '现金异常：' + number);
     if (Camp.maxMat() > tier) promotions.push({ number, prize: entry.prize, cash: d.money, attempts: attempts - before });
     assert.equal(Camp.done(), number === 34);
     // --buy-heavy 按现金实付，不为购买借款或变卖。继续打到通关，检查提前买炮后还能否负担改车和维修。
-    if (buyHeavy && !heavyPurchase && number < 20 && S.buyable('cannon_heavy') && d.money >= SA.buyPrice('cannon_heavy')) {
+    if (buyHeavy && !heavyPurchase && (number < 20 || (mainOnly && number < 34)) && S.buyable('cannon_heavy') && d.money >= SA.buyPrice('cannon_heavy')) {
       const before = d.money;
       assert(S.buy('cannon_heavy'));
       heavyPurchase = { number, before, paid: before - d.money, after: d.money };
     }
     // 单跑主线，用来确认经济不依赖可选挑战的奖励或缴获。
     if (mainOnly) continue;
-    // 同一进度新开的额外场依次打完，保证全程不靠后续解锁回头碾压。
-    for (let extra; (extra = S.arenaEntries('side').find(x => x.next));) {
+    // 整条路线按原车战力顺序验收。支线可以提前挑，但本次到达作者指定的推荐对手后再上场。
+    const recommended = e => {
+      const [ci, si] = SA.Side.find(e.key).ep.open.after.split(',').map(Number);
+      return SA.CAMPAIGN[ci].stages[si].challenge.number <= number;
+    };
+    for (let extra; (extra = SA.Side.entries().find(x => x.next && recommended(x)));) {
       build = fight(extra, number, build);
       sides++;
     }
   }
   assert.equal(sides, mainOnly ? 0 : 13);
   if (!mainOnly) assert.equal(Object.keys(d.uniqueClaims).length, 25);
-  assert.equal(d.wins, 34 + sides);
+  assert.equal(d.wins, mainOnly ? 9 : 34 + sides);
   if (buyHeavy) assert(heavyPurchase, '第 20 场首胜赠送前始终买不起重炮');
-  for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id] && !SA.isParkedPart(id)) assert(Camp.owns(id, 1) || sold.has(id), '实战通关未获得过 ' + id);
-  return { seed, promotions, heavyPurchase, attempts, wins: d.wins, sides, refits, repairs, sold: [...sold], money: d.money, borrowed, debt: d.debt };
+  if (!mainOnly) for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id] && !SA.isParkedPart(id)) assert(Camp.owns(id, 1) || sold.has(id), '实战通关未获得过 ' + id);
+  return { seed, promotions, heavyPurchase, attempts, probes, wins: d.wins, sides, refits, repairs, sold: [...sold], money: d.money, borrowed, debt: d.debt };
 }
 module.exports = { run };
 if (require.main === module) {

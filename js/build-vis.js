@@ -141,3 +141,4 @@ SA.BUILD_VIS += '+aether-grade'; // 以太合金进阶共用原有精灵。
 SA.BUILD_VIS += '+armory-v3'; // 车载简化稿、滑轨后坐和五款水炮。
 SA.BUILD_VIS += '+venue-cheers-v1'; // 战役四场地的破件反应、胜利欢呼和乡野猫狗牛。
 SA.BUILD_VIS += '+armory-art-live'; // 十件实装造型、滑轨后坐、喷水与场地机关。
+SA.BUILD_VIS += '+crown-arena'; // 三场海选、赛程板、入场喊话与车手退场。

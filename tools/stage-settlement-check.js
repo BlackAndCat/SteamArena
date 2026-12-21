@@ -79,10 +79,11 @@ function checkSalvageChoice() {
   const { SA, play, modal, button } = runtime(true);
   SA.S.reset();
   const result = play(SA.S.arenaEntries('camp').find(row => row.next), 'win');
-  result.survivors = [{ id: 'mg_s', mt: 2 }, { id: 'tank_s', mt: 1 }];
+  // 黄铜海选不能捡熟铁件。只允许普通新装甲，水罐留给第三场，熟铁机枪留到晋级后。
+  result.survivors = [{ id: 'armor', mt: 1 }, { id: 'mg_s', mt: 2 }, { id: 'tank_s', mt: 1 }];
   SA.UI.afterBattle(result);
-  const choose = button(SA.MODULES.mg_s.name);
-  assert(choose && !button(SA.MODULES.tank_s.name), '手选列表未按当前奖励过滤');
+  const choose = button(SA.MODULES.armor.name);
+  assert(choose && !button(SA.MODULES.mg_s.name) && !button(SA.MODULES.tank_s.name), '手选列表未按当前奖励过滤');
   choose.events.click();
   const canvas = [];
   function visit(el) {
@@ -93,12 +94,13 @@ function checkSalvageChoice() {
   assert.equal(canvas.length, 2, '结算图纸应包含首胜赠品与选中的缴获');
   assert(canvas.every(el => el.crop[0] === -1 && el.crop[1] === 0), '实物透明边裁剪不正确');
   SA.S.load();
-  assert.deepStrictEqual({ ...SA.S.d.inv }, { cannon_s: 1, 'mg_s@2': 1 }, '手选后立即刷新丢件或多发');
+  assert.deepStrictEqual({ ...SA.S.d.inv }, { cannon_s: 1, armor: 1 }, '手选后立即刷新丢件或多发');
 }
 
 function run() {
   checkSalvageChoice();
   const { SA, play, modal, toast, button } = runtime();
+  SA.S.reset(); // 无序战标记的原存档沿用作者奖金开关。
   // 结算提示采用当前语言配置，改短文案后仍需同时验证提示非空、车辆修满和实际扣款。
   const repaired = SA.Config.text('ui_repair_free_done');
   assert(repaired && repaired !== 'ui_repair_free_done', '缺少免修提示');
@@ -219,6 +221,27 @@ function run() {
   assert.strictEqual(SA.S.d.money, money, '重打发放了奖金');
   assert(!button('全部修理'), '重打留下战损');
   record.repairFree = true;
+  // 冠军通关后再挑战未打过的精英，战报仍须跳回原组，不能再提示夺冠。
+  SA.S.reset();
+  while (!SA.Camp.done()) SA.Camp.win();
+  let tab, picked;
+  SA.nav = (_, mode) => { tab = mode; };
+  SA.Arena = { select: key => { picked = key; } };
+  for (const kind of ['elite', 'commercial', 'side', 'extra']) {
+    const next = SA.S.arenaEntries(kind).find(e => e.next);
+    SA.UI.afterBattle(play(next, 'loss'));
+    button(SA.Config.text('ui_challenge_retry')).events.click();
+    assert.strictEqual(tab, kind, '失败后没有回到本场分组');
+    assert.strictEqual(picked, next.key, '重试选错对手');
+    SA.UI.afterBattle(play(next, 'win'));
+    assert(!modal.textContent.includes(SA.Config.text('arena_challenge_complete')), '可选赛误报夺冠');
+    assert.strictEqual(SA.Camp.crownWins(), 9);
+    if (kind === 'commercial') {
+      const repeat = SA.S.arenaEntries(kind).find(row => row.key === next.key);
+      SA.UI.afterBattle(play(repeat, 'win'));
+      assert(modal.textContent.includes('£' + repeat.prize), '商业赛战报遗漏实发奖金');
+    }
+  }
   return { prologue: 3, fullRepairOutcomes: 12, freeReplay: true, draw: true, freeRepair: true, paidRepair: true, loss: true, replay: true };
 }
 

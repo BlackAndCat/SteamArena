@@ -3768,7 +3768,8 @@ SA.SPR = (() => {
           drawModule(g, cell.id, x, y, { ...mo, part: 'shell' });
           g.save(); g.globalAlpha = 0.35; drawModule(g, cell.id, x, y, { ...mo, part: 'legs' }); g.restore(); ctx = g;
         } else { if (cell.id === 'rocket_rack') Object.assign(mo, rocketLive(cell, mo)); drawModule(g, cell.id, x, y, mo); }
-        if (SA.isCockpit(cell.id)) cockpitCrew(g, cell.id, x, y, mo, veh, o);
+        // 退场驾驶员已独立绘制在战场里，原座舱不再重复显示同一批人。
+        if (SA.isCockpit(cell.id) && !o.hideCrew) cockpitCrew(g, cell.id, x, y, mo, veh, o);
         if (cell.id === 'boiler_l') bigStoker(g, x, y, mo);
         weaponFx(g, cell.id, x, y, mo);
         if (cell.id !== 'quad' && cell.id !== 'biped') scaled(g, x, y, cell.id, (xx, yy) => damage(xx, yy, cell.hp / (cell.max || SA.mod(cell).hp), r * 8 + c));   // 四足的格子大半是腿间空地，裂纹会画在空中
