@@ -1548,9 +1548,7 @@ body[data-yard] #screen { min-height: 0; }
 /* 赛事增至七个页签，桌面换行，窄屏单独横滑，留出选车位置。 */
 .ch-tabs .ch-tab { white-space: nowrap; }
 [data-guide-free-refit] { color: #60401c; margin: 6px 0; font-size: 14px; }
-.ar-rival { font: 16px/1.55 KaiTi, STKaiti, serif; overflow-wrap: anywhere; }
-.ar-rival b, .ar-material { color: #802e22; font-weight: bold; }
-.ar-tactics { font-size: 15px; line-height: 1.45; }
+.ar-material { color: #802e22; font-weight: bold; }
 .challenge-board .ar-note { color: #edcf91; }
 .challenge-board.author-preview .ar-go { margin: auto 0; }
 .challenge-row.on { color: #fff1b0; background: #fce7a509; }
@@ -1586,7 +1584,6 @@ body[data-yard] #screen { min-height: 0; }
 .challenge-desktop .challenge-versus { grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1fr); margin: 6px 0; }
 .challenge-desktop .challenge-vs { color: #8e382c; font: 900 36px/1 Arial, sans-serif; }
 .challenge-desktop .ar-prize { display: flex; align-items: center; justify-content: center; gap: 9px; }
-.challenge-board .ar-preview-story { margin-top: 8px; padding: 8px; border-top: 2px dashed #8a6a3a; text-align: left; font: 16px/1.8 SimSun, serif; }
 .challenge-desktop .ar-power-warning { flex-wrap: nowrap; border-color: #e1b053; background: #5c47262b; font-size: 14px; line-height: 1.6; text-align: left; }
 .challenge-desktop .ar-warning-mark { display: grid; place-items: center; flex: 0 0 28px; height: 28px; color: #241c0e; background: #e1b053; border: 2px solid #ffdf91; font: 900 23px/1 Arial, sans-serif; }
 /* 窄屏出战页铺满可用窗口，避免整个院子等比缩小时文字也缩成不可读。 */
@@ -1770,3 +1767,8 @@ body[data-yard] #screen { min-height: 0; }
 .ed-repair-button b { color: #dbad43; }
 .ed-repair-button:disabled { opacity: .45; cursor: default; filter: grayscale(1); }
 .ed-repair-icon { font-size: 20px; }
+
+/* 交易只随右侧当前选件出现，过载警示随车况解除。 */
+.inventory-trade { display: flex; justify-content: flex-end; gap: 6px; padding: 0 8px 8px; }
+.power-severe { color: #b8391b; outline: 2px solid #b8391b; outline-offset: 2px; }
+ .power-stop-note { display: block; grid-column: 1 / -1; font: 12px/1.4 "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }

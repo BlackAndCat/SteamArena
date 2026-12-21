@@ -144,3 +144,4 @@ SA.BUILD_VIS += '+armory-art-live'; // 十件实装造型、滑轨后坐、喷�
 SA.BUILD_VIS += '+crown-arena'; // 三场海选、赛程板、入场喊话与车手退场。
 SA.BUILD_VIS += '+title-new-game'; // 标题页分开继续游戏与确认开新档。
 SA.BUILD_VIS += '+battle-cues'; // 开战号令、普通与首领胜利短曲、战报落款及判胜后的战场退音。
+SA.BUILD_VIS += '+playtest-dec21'; // 教学与车间交易、赛前减字、手动漫画、远景视差和人声混音。

@@ -113,3 +113,4 @@ SA.BUILD_SYS += '+promotion-economy'; // 六次晋级逐档开放材料，统一
 SA.BUILD_SYS += '+weapon-pricing'; // 武器分档定价，固定溢价不计入材料和维修成本。
 SA.BUILD_SYS += '+armory-live'; // 十件车载装备、商店分批开放和独立锅炉熄火。
 SA.BUILD_SYS += '+crown-nine'; // 冠军赛、独立可选胜场、商业复赛和旧进度迁移。
+SA.BUILD_SYS += '+playtest-dec21'; // 海选实物、超额动力与装填、按装车顺序分配武器键、白旗结算。

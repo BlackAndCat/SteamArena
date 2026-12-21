@@ -126,9 +126,8 @@ SA.UI = (() => {
     const cur = SA.current, has = SA.Camp.has;
     const st = SA.Camp.current(), ch = SA.CAMPAIGN[SA.Camp.chIndex()];
     const where = st ? SA.Config.text('league_round_' + (SA.Camp.crownWins() + 1)) : SA.Camp.pending() ? ch.name : SA.Config.text("ui_977e74339430", `${d.round + 1}`);
-    const ingots = Object.entries(d.ingots || {}).filter(([, n]) => n > 0).map(([k, n]) => [k === 'aether' ? 'aether' : 'wootz', n]);
-    const counter = UI.counter({ money: d.money, rep: d.rep, ingotList: ingots, onclick: has('bank') });
-    // 只圈出金额滚轮，星级和金属库存不属于余额。
+    // 车间和出战页只展示现金，不把声望和材料混进余额。
+    const counter = UI.counter({ money: d.money, onclick: has('bank') });
     (counter.firstElementChild || counter).setAttribute('data-guide-money', '');
     if (has('bank')) { counter.title = SA.Config.text("home_285c90f90398"); counter.addEventListener('click', openBank); }
     const gear = UI.btn(null, { title: SA.Config.text("home_df3d58c7d84b"), icon: UI.img(SA.PX.gear(6, 8, SA.PX.RAMP.brass, 0.1)), onclick: settings }); gear.style.padding = '0 2px';
@@ -179,7 +178,8 @@ SA.UI = (() => {
   }
 
   // ---------- 像素性能单（界面重建 v3）：齿条表 + 问题；preview = 装上手里零件以后的 stats（棋盘点显示变化）----------
-  function pxStats(s, v, preview) {
+  function pxStats(s, v, preview, showReload) {
+    const severe = s.boilers && s.demand >= s.supply * 1.5;
     const UI = SA.PX.ui, P = SA.PAL;
     const heatOf = (x) => Math.min(1, (x.heatGen + SA.K.IDLE_HEAT) / Math.max(0.1, SA.K.DISSIPATE + x.cool + (x.dryCool || 0)));
     const effW = (x) => (x.waterSave < 1 ? x.water / x.waterSave : x.water);
@@ -189,6 +189,7 @@ SA.UI = (() => {
         note: SA.Config.text("ui_dd2ba6832fa3", `${SA.Phys.fmtKw(x.demand)}`, `${SA.Phys.fmtKw(x.equip)}`, `${SA.Phys.fmtKw(x.drive)}`, `${SA.Phys.fmtPower(x.supply)}`) },
       { k: 'weight', name: SA.Config.text("ui_5081ead9bbce"), pct: x.weight / Math.max(x.load, x.weight, 1e-6), val: SA.tons(x.weight), bad: x.weight > x.load, note: SA.Config.text("ui_2304a7fe5bed", `${SA.tons(x.weight)}`, `${SA.tons(x.dryWeight)}`, `${SA.tons(x.load)}`, `${SA.ramMul(x.weight).toFixed(2)}`) },
       { k: 'speed', name: SA.Config.text("arena_0e14d148b46b"), pct: x.topSpeed / 100, val: SA.kmh(x.topSpeed), note: SA.Config.text("ui_bdad79e35b3e", `${SA.kmh(x.topSpeed)}`, `${SA.kmh(x.speed)}`, `${Math.round((x.speedMul || 0) * 100)}`, `${(x.brake || 0).toFixed(2)}`, `${(x.sway || 0).toFixed(2)}`) },
+      ...(showReload ? [{ k: 'reload', name: SA.Config.text('editor_reload'), pct: x.power, val: Math.round(x.power * 100) + '%', note: SA.Guide?.stepText?.('garage.reload') || SA.Config.text('editor_reload') }] : []),
       { k: 'heat', name: SA.Config.text("ui_941ba5f9ea73"), pct: heatOf(x), val: `${Math.round(heatOf(x) * 100)}%`, bad: heatOf(x) >= 1, note: SA.Config.text("ui_0388ca91105f", `${SA.Phys.fmtKw(x.heatGen + SA.K.IDLE_HEAT)}`, `${SA.Phys.fmtKw(x.cool)}`, `${x.dryCool ? SA.Config.text("ui_b8e0c575c812", `${SA.Phys.fmtKw(x.dryCool)}`) : ''}`, `${x.overheat === Infinity ? SA.Config.text("ui_e7c64cf199f7") : SA.Config.text("ui_43b4be7f8c73", `${Math.round(x.overheat)}`)}`) },
       { k: 'water', name: SA.Config.text("battle_327b54d04f71"), pct: effW(x) / wScale, val: SA.Phys.fmtWater(x.water), note: SA.Config.text("ui_c6dd24aef1cf", `${x.tanks}`, `${SA.Phys.fmtWater(x.water)}`, `${x.waterSave < 1 ? SA.Config.text("ui_079442820900", `${f1(x.waterSave)}`) : ''}`) },
     ];
@@ -199,7 +200,10 @@ SA.UI = (() => {
         const d2 = nxt ? nxt[i].pct - g.pct : 0;
         // 轻微降速和能持续一段时间的热量预警用琥珀色，避免首件刚装好就与禁止出战混淆。
         const caution = g.bad && s.canDeploy && ((g.k === 'power' && s.power >= 0.9) || (g.k === 'heat' && s.overheat >= 20));
-        const el = UI.meter({ ...g, caution, pct: Math.min(1, g.pct), delta: Math.abs(d2) > 0.004 ? d2 : 0 }, { w: 50, lim: lim[g.k] });
+        const stopped = severe && ['power', 'speed', 'reload'].includes(g.k);
+        const el = UI.meter({ ...g, bad: g.bad || stopped, caution, pct: Math.min(1, g.pct), delta: Math.abs(d2) > 0.004 ? d2 : 0 }, { w: 50, lim: lim[g.k] });
+        if (stopped) el.classList.add('power-severe');
+        if (severe && g.k === 'speed') el.append(h('span', { class: 'power-stop-note' }, SA.Config.text('editor_no_speed')));
         if (el.dataset) el.dataset.stat = g.k;   // 车间教程按这个指着讲（js/tutorial.js）
         return UI.tip(el, () => [h('div', { class: 'tp-nm' }, g.name, ' ', h('span', { class: 'tp-val' }, g.val)),
           h('div', { class: 'tp-ks' }, g.note.split(' · ').map(t => h('div', {}, t)))]);
@@ -536,9 +540,15 @@ SA.UI = (() => {
       const mode = back ? 'camp' : group;
       const label = retry ? 'ui_challenge_retry' : back ? 'ui_challenge_main' : SA.Camp.done() && mode === 'camp' ? 'ui_challenge_replay' : 'ui_challenge_next';
       const preview = () => {
+        const entries = SA.S.arenaEntries(mode);
+        if (retry) {
+          // 重新取出原场次的正式入口，带上最新战斗序号，商业复赛不会沿用上一次的结算凭据。
+          const key = res.opts?.sideId || res.opts?.stageKey || res.opts?.storyKey;
+          const same = entries.find(e => e.key === key);
+          if (same) { same.start(); return; }
+        }
         SA.nav('arena', mode, true);
-        const key = retry ? res.opts?.sideId || res.opts?.stageKey || res.opts?.storyKey : SA.S.arenaEntries(mode).find(e => e.next)?.key;
-        SA.Arena.select(key);
+        SA.Arena.select(entries.find(e => e.next)?.key);
       };
       return [
         SA.Camp.has('garage') ? { label: compactReport ? reportLabel('result_back_garage', SA.Config.text('ui_b9b89cadaed4')) : SA.Config.text('arena_back_garage'), primary: !!rewards, onClick: () => finish(() => SA.nav('garage')) } : null,

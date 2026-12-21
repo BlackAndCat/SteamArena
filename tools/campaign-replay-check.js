@@ -31,7 +31,10 @@ function runtime() {
     SA.V.each(B.p.v, cell => { cell.hp = Math.max(1, cell.hp - 1); });
     if (outcome === 'draw') { B.draw = '回归夹具平手'; B.ending = SA.K.BATTLE.ENDING_TIME; }
     else api.kill(outcome === 'win' ? B.e : B.p, '回归夹具判负');
-    for (let i = 0; i < 600 && !B.done; i++) api.step(1 / 60);
+    for (let i = 0; i < 600 && !B.done; i++) {
+      api.step(1 / 60);
+      if (B.awaitingResult) api.skipResult();
+    }
     assert(result, '战斗结束未生成正式结算结果');
     return { result, settlement: SA.S.settleBattle(result) };
   }

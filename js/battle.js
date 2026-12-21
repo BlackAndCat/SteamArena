@@ -1583,8 +1583,12 @@ SA.Battle = (() => {
     const util = availableSupply ? Math.min(1, s.demand / availableSupply) : 0;
     s.power = availableSupply <= 0 ? 0 : s.demand ? Math.min(1, availableSupply / s.demand) : 1;
     s.driveAvailableKw = Math.max(0, availableSupply - s.equip);
-    // 装甲罚速由 refresh 缓存；模块损毁会调用 refresh，下一帧即可解除已失去的端部装甲罚速。
-    s.speedMul = (s.driveKw ? Math.min(s.speedBoost || K.SPEED_BOOST, s.driveAvailableKw / s.driveKw) : 0) * s.armorSpeedFactor * s.loadSpeedFactor;
+    // 行走与装填共用全车供需惩罚。动力比仍供射击资格和仪表读取，装填另用非线性倍率。
+    const powerFactors = SA.V.powerFactors(s.demand, availableSupply);
+    s.reloadPower = powerFactors.reload;
+    // 原来的行驶供能与加速器上限保留，再取缺能限速的较小值，避免重复乘上同一惩罚。
+    const driveFactor = s.driveKw ? Math.min(s.speedBoost || K.SPEED_BOOST, s.driveAvailableKw / s.driveKw) : 0;
+    s.speedMul = Math.min(driveFactor, powerFactors.speed) * s.armorSpeedFactor * s.loadSpeedFactor;
     updateBiped(s, dt);
     machinery(s, dt);
     drive(s, dt);
@@ -1648,10 +1652,10 @@ SA.Battle = (() => {
         else if (progress === best && random() < 1 / ++ties) chosen = j;
       }
       const [w] = waiting.splice(chosen, 1);
-      s.timers[w.key] -= dt * s.power;
+      s.timers[w.key] -= dt * s.reloadPower;
       loading.push(w);
     }
-    for (let i = 0; i < Math.min(crew.loaders - loading.length, loading.length); i++) s.timers[loading[i].key] -= dt * s.power * crew.assistRate;
+    for (let i = 0; i < Math.min(crew.loaders - loading.length, loading.length); i++) s.timers[loading[i].key] -= dt * s.reloadPower * crew.assistRate;
     const again = rnd(T.SALVO_FACTOR_MIN, T.SALVO_FACTOR_MAX);
     for (const w of s.weapons) {
       if (w.blocked) continue;
@@ -1684,6 +1688,7 @@ SA.Battle = (() => {
       if (w.cell.prime) {
         const prime = w.cell.prime;
         if (s.hold || teachingWait || o?.dead || !s.power) continue;
+        // 破城炮发射前的蓄压与装填是两个阶段，蓄压沿用供能比例。
         prime.elapsed += dt * s.power;
         w.cell.workPhase = 0.46 * Math.min(1, prime.elapsed / w.m.chargeTime);
         if (prime.elapsed + 1e-9 < w.m.chargeTime) continue;
@@ -2254,22 +2259,25 @@ SA.Battle = (() => {
       const [x, y] = toWorld(s, x0 + f.w * C / 2, cellY(r, s));
       if (!top || y < top.y) top = { x, y, layer, r, c, id: cell.id };
     });
-    return top;
+    // 全车被摧毁时仍能在残骸上举旗，避免没有存活模块导致败局白旗消失。
+    return top || { x: s.x + VW / 2, y: groundAt(s.x + VW / 2) - 22 };
   }
 
   // 只读演出快照：驾驶员统一读 crewExpression，伸杆和升旗分别读两个进度。
   // 拒绝投降后返回 null，画面据此撤旗并恢复正常表情。
   function surrenderState() {
     if (!B) return null;
-    if (B.victoryFlag && !['raising', 'asked', 'accepted'].includes(B.surrender)) {
-      const elapsed = Math.max(0, B.t - B.victoryFlag.at);
-      return { phase: 'victory', elapsed, poleProgress: clamp(elapsed / SURRENDER_POLE_TIME, 0, 1),
+    const resultFlag = B.defeatFlag || B.victoryFlag;
+    if (resultFlag && (B.defeatFlag || !['raising', 'asked', 'accepted'].includes(B.surrender))) {
+      const elapsed = Math.max(0, B.t - resultFlag.at);
+      return { phase: B.defeatFlag ? 'defeat' : 'victory', side: B.defeatFlag ? 'p' : 'e', elapsed,
+        poleProgress: clamp(elapsed / SURRENDER_POLE_TIME, 0, 1),
         flagProgress: clamp((elapsed - SURRENDER_POLE_TIME) / (SURRENDER_DURATION - SURRENDER_POLE_TIME), 0, 1),
-        crewExpression: 'sad', anchor: { ...B.victoryFlag.anchor } };
+        crewExpression: 'sad', anchor: { ...resultFlag.anchor } };
     }
     if (!['raising', 'asked', 'accepted'].includes(B.surrender)) return null;
     const elapsed = B.surrenderElapsed;
-    return { phase: B.surrender, name: B.e.name, why: B.surrenderWhy,
+    return { phase: B.surrender, side: 'e', name: B.e.name, why: B.surrenderWhy,
       duration: SURRENDER_DURATION, elapsed, poleProgress: clamp(elapsed / SURRENDER_POLE_TIME, 0, 1),
       flagProgress: clamp((elapsed - SURRENDER_POLE_TIME) / (SURRENDER_DURATION - SURRENDER_POLE_TIME), 0, 1),
       canConfirm: B.surrender === 'asked' || (B.trial?.arenaShow && B.surrender === 'raising'),
@@ -2361,6 +2369,8 @@ SA.Battle = (() => {
     kill(B.e, why + SA.Config.text("battle_c7ce70ac076e"));
     emit('text', { str: SA.Config.text("battle_08f61250ec4d"), x: B.e.x + VW / 2, y: VY + 40, col: P.white, life: 0.9 });
     watchTrial();
+    // 正式比赛已经演过升旗，接受后直接结算，不再重复播放一轮胜利留场。
+    if (!B.trial && !B.headless && ['campaign', 'side', 'street', 'tournament'].includes(B.opts.mode)) { B.resultTime = B.t; stopForResult(); finish(); }
     return true;
   }
 
@@ -2406,6 +2416,7 @@ SA.Battle = (() => {
   function stopForResult() {
     B.shots.length = 0;
     B.aim = B.aimScreen = null;
+    for (const key of Object.keys(B.keys)) B.keys[key] = false;
     for (const s of [B.p, B.e]) {
       s.dir = s.vx = 0;
       s.moving = s.fireHeld = s.release = false;
@@ -2511,7 +2522,9 @@ SA.Battle = (() => {
       B.t += dt;
       B.p.anim.step(dt); B.e.anim.step(dt);
       view?.tick?.(dt);
-      if ((B.ending -= dt) <= 0) finish();
+      // 真人胜利等主动接受。先走完既有留场时钟供音乐收尾，再保持最小正值等待输入。
+      if (B.awaitingResult) B.ending = Math.max(0.001, B.ending - dt);
+      else if ((B.ending -= dt) <= 0) finish();
       return;
     }
     if (B.watching) {
@@ -2697,20 +2710,19 @@ SA.Battle = (() => {
       }
       else if (B.ending) {
         if (!B.headless && !B.trial) stopForResult();
-        if (!B.headless && !B.trial && !B.p.dead && B.e.dead && !B.draw) {
+        if (!B.headless && !B.trial && !B.draw) {
+          // 普通胜败使用车顶白旗，不再生成离车人物。战报时间锁定在定局帧。
           B.resultTime = B.t;
-          B.victoryFlag = { at: B.t, anchor: surrenderAnchor(B.e) };
-          // 退场只读座舱原位置，破损座舱同样保留坐标。表现不抽随机数，也不改变战斗与领奖时序。
-          if (B.opts.mode === 'campaign' || B.opts.mode === 'side') {
-            const cabins = [];
-            SA.V.each(B.e.v, (cell, r, c, layer) => {
-              if (!SA.isCockpit(cell.id)) return;
-              const [x, y] = modCenter(B.e, layer, r, c);
-              for (let i = 0; i < SA.driversOf(cell.id) && cabins.length < 3; i++) cabins.push({ x, y });
-            });
-            B.opponentExit = { at: B.t, accepted: B.surrender === 'accepted', cabins };
+          if (!B.p.dead && B.e.dead) {
+            B.victoryFlag = { at: B.t, anchor: surrenderAnchor(B.e) };
+            B.awaitingResult = ['campaign', 'side', 'street', 'tournament'].includes(B.opts.mode);
+            B.ending = 5.5;
+          } else if (B.p.dead && !B.e.dead && ['campaign', 'side', 'street', 'tournament'].includes(B.opts.mode)) {
+            B.defeatFlag = { at: B.t, anchor: surrenderAnchor(B.p) };
+            B.ending = 3;
+            emit('defeat', { reason: B.p.reason });
           }
-          B.ending = 5.5;
+          emit('result-start');
         }
         watchTrial();
       }
@@ -2779,6 +2791,7 @@ SA.Battle = (() => {
   }
 
   function finish() {
+    if (!B || B.done) return;
     B.done = true;
     if (B.headless) {
       B.result = { winner: B.draw ? 'draw' : B.e.dead && !B.p.dead ? 'p' : B.p.dead && !B.e.dead ? 'e' : 'draw',

@@ -404,6 +404,8 @@ SA.Story = (() => {
       i = k; const L = lines[k];
       full = L.text; shown = 0; lt = 0;
       const who = speaker(L);
+      // 头像换到下一位说话人时轻响一次，旁白和打字过程不重复发声。
+      if (who) SA.Audio?.play?.('ui.click', { vol: 0.14 });
       root.dataset.who = who || 'narr';
       if (duo && who && who !== leftWho) rightWho = who;
       root.dataset.side = !who ? 'narr' : !duo || who === leftWho ? 'l' : 'r';
@@ -638,10 +640,10 @@ SA.Story = (() => {
     talk(out, { onDone: next, cls: 'vn-hint' });
   }
 
-  // 序战后的五幅无字漫画共用一张原画。按实际分隔线截取画面，保留每格的完整构图。
+  // 序战后的五幅无字漫画共用一张原画，手动逐格翻页。按实际分隔线截取完整构图。
   // 播完、跳过与图片加载失败走同一个完成出口，散件仍由序战结算统一发放。
   function playOpeningComic(done) {
-    const panels = [[0, 349, 3000], [353, 664, 2800], [668, 994, 3400], [1015, 1337, 3600], [1342, 1680, 3200]];
+    const panels = [[0, 349], [353, 664], [668, 994], [1015, 1337], [1342, 1680]];
     const art = new Image();
     const canvas = h('canvas', { width: 936, height: 349 });
     const dots = h('div', { class: 'comic-progress', 'aria-hidden': true }, panels.map(() => h('i')));
@@ -657,13 +659,16 @@ SA.Story = (() => {
     const advance = () => {
       clearTimeout(timer);
       if (!page.isConnected || ++index === panels.length) return finish();
-      const [top, bottom, ms] = panels[index];
+      const [top, bottom] = panels[index];
+      // 按原图像素逐格裁切，不缩小后再放大，也不叠淡入造成短暂模糊。
+      canvas.width = art.naturalWidth || 936;
       canvas.height = bottom - top;
-      canvas.getContext('2d').drawImage(art, 0, top, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+      const context = canvas.getContext('2d');
+      context.imageSmoothingEnabled = false;
+      context.drawImage(art, 0, top, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+      SA.Audio?.play?.('ui.click', { vol: 0.3 });
       dots.children[index].classList.add('lit');
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-        canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
-      timer = setTimeout(advance, ms);
+      // 每一格等待单次点击或按键，松开再按才能继续。
     };
     function onKey(e) {
       if (!['Escape', 'Enter', ' '].includes(e.key)) return;

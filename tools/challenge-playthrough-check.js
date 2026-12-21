@@ -61,6 +61,27 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       target.body[10].fill(null);
       for (const c of [3, 7, 11]) target.body[10][c] = SA.newCell('quad', 4);
     }
+    // 单人驾驶舱集中装填一门主炮，不带无法同时操控的副武器。
+    if (mainOnly && number >= 15 && number < 22 && variant) {
+      target.body[6][8] = null;
+      target.body[6][10] = null;
+      target.side[6][6] = SA.newCell('autoloader', 3);
+      target.arenaStyle = 'kite';
+    }
+    // 公爵首胜已经领取四人联合驾驶舱，铁甲圣堂前主动换上，才带回多组武器。
+    if (mainOnly && number >= 22 && number < 24) {
+      target.body[8][7] = SA.newCell('tank_tall', 4);
+      target.body[6][3] = SA.newCell('cockpit', 4);
+    }
+    if (mainOnly && number === 10) {
+      const low = V.fromCells('单人低矮炮车', [
+        [0,10,3,'track',2,0], [0,10,5,'track',2,0], [0,10,7,'track',2,0], [0,10,9,'track',2,0],
+        [0,8,3,'tank_tall',2,0], [0,9,4,'helmet',2,0], [0,8,4,'plate',2,0],
+        [0,8,5,'boiler',2,0], [0,8,7,'tank_tall',2,0], [0,8,8,'tank_tall',2,0], [0,8,9,'cannon',2,0], [1,8,9,'autoloader',2,0],
+      ]);
+      target.body = low.body; target.side = low.side;
+      target.arenaStyle = variant ? 'rush' : 'kite';
+    }
     const plan = S.Blueprints.plan(V.layout(target));
     assert(!plan.blocked.length, plan.blocked.join('、'));
     for (const id in plan.buy) assert(S.buyable(id), `#${number} 未开放 ${id}`);

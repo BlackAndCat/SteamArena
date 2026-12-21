@@ -63,7 +63,10 @@ function runtime(chooseSalvage = false) {
     if (outcome === 'draw') { battle.draw = '测试平手'; battle.ending = SA.K.BATTLE.ENDING_TIME; }
     else if (outcome === 'retreat') battleApi.retreat();
     else battleApi.kill(outcome === 'win' ? battle.e : battle.p, '测试判负');
-    for (let i = 0; i < 600 && !battle.done; i++) battleApi.step(1 / 60);
+    for (let i = 0; i < 600 && !battle.done; i++) {
+      battleApi.step(1 / 60);
+      if (battle.victoryFlag) battleApi.skipResult();
+    }
     assert(result, '战斗没有产生结果');
     return result;
   }
@@ -224,15 +227,17 @@ function run() {
   // 冠军通关后再挑战未打过的精英，战报仍须跳回原组，不能再提示夺冠。
   SA.S.reset();
   while (!SA.Camp.done()) SA.Camp.win();
-  let tab, picked;
+  let tab;
   SA.nav = (_, mode) => { tab = mode; };
-  SA.Arena = { select: key => { picked = key; } };
+  SA.Arena = { select: () => assert.fail('重试不应返回赛程板选车') };
   for (const kind of ['elite', 'commercial', 'side', 'extra']) {
     const next = SA.S.arenaEntries(kind).find(e => e.next);
     SA.UI.afterBattle(play(next, 'loss'));
     button(SA.Config.text('ui_challenge_retry')).events.click();
     assert.strictEqual(tab, kind, '失败后没有回到本场分组');
-    assert.strictEqual(picked, next.key, '重试选错对手');
+    const retry = SA.Battle.debug.B;
+    assert.strictEqual(retry.opts.sideId || retry.opts.stageKey, next.key, '重试选错对手');
+    assert(!retry.done && !retry.ending, '重试未直接开启新战斗');
     SA.UI.afterBattle(play(next, 'win'));
     assert(!modal.textContent.includes(SA.Config.text('arena_challenge_complete')), '可选赛误报夺冠');
     assert.strictEqual(SA.Camp.crownWins(), 9);

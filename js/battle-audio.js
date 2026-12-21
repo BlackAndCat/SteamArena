@@ -495,7 +495,7 @@ SA.BattleAudio = (() => {
         cinema?.host(true);
       } else if (name === 'host') {
         // 女王入场的长欢呼仍在响。广播时把现场与配乐压到拟声下方，两句的停顿才能清楚可辨。
-        cinema?.effects(0.06, 0.32); music?.setLevel?.(0.08, 0.32); cinema?.host();
+        cinema?.effects(0.045, 0.18); music?.setLevel?.(0.055, 0.18); cinema?.host();
       } else if (name === 'ready') {
         st.entry = false;
         cinema?.stopGroup('host');
@@ -550,6 +550,9 @@ SA.BattleAudio = (() => {
     // 视觉事件：只放声音，不拦截（battle-view 照常往下处理）
     function event(type, d) {
       switch (type) {
+        case 'defeat':
+          if (!st.defeat) { st.defeat = true; SA.Audio?.play('ui.error', { vol: 1.15, pitch: 0.72 }); }
+          break;
         case 'fire': {
           // 在近处保留第一声爆点和低频尾巴。刚进场若尚未解码完，仍能听到原本的开火声。
           const heavy = campaign ? GRADE[FIRE[d.id]] === 'heavy' : d.p && d.id === 'cannon_heavy' && heavyAudio;
@@ -905,7 +908,7 @@ SA.BattleAudio = (() => {
       if (st.paused) {
         st.paused = false; music?.resume();
         const time = b.intro?.t || 0;
-        if (st.cinema === 'host') { cinema?.effects(0.06, 0.08); music?.setLevel?.(0.08, 0.08); }
+        if (st.cinema === 'host') { cinema?.effects(0.045, 0.08); music?.setLevel?.(0.055, 0.08); }
         else {
           const fade = Math.max(0, Math.min(1, (time - 0.45) / 3.2));
           cinema?.effects(fade, 0); cinema?.effects(1, Math.max(0.01, 3.65 - time));

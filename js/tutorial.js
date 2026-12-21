@@ -155,7 +155,7 @@ SA.Guide = (() => {
   const invCount = (id) => (SA.S?.invCount ? SA.S.invCount(id) : 0);
   const inStock = (id) => invCount(id) > 0;
 
-  // 挑战页从介绍对手接到亲手拉杆出战；刷新时先续接未完成的车间步骤。
+  // 挑战页只教亲手拉杆出战；刷新时先续接未完成的车间步骤。
   // 实际拉到底才算完成操作。仅切去车间或点了不可用的出战杆仍保留未读。
   function leverUsed() {
     if (active?.id === 'arena.pull_right') clear('until');
@@ -179,13 +179,7 @@ SA.Guide = (() => {
             SA.nav('garage');
             return;
           }
-          const pull = () => focusStep('arena.pull_right', lever, [SA.Config.text('arena_a7caf88fcaa9'), '  ⟶']);
-          // 介绍对手时一起照亮下方的战前故事，读完后才把焦点移到拉杆。
-          const preview = $('.ar-opponent-preview')?.closest('.ar-poster');
-          if (!seen('arena.opponent') && preview) {
-            const name = $('.ar-challenge-list .challenge-row.on .nm')?.textContent || SA.Config.text('arena_7ae0219da3ae');
-            focusStep('arena.opponent', preview, name, pull, null, name);
-          } else pull();
+          focusStep('arena.pull_right', lever, [SA.Config.text('arena_a7caf88fcaa9'), '  ⟶']);
         }
       }
     });

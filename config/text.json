@@ -204,7 +204,8 @@
     "story:guide.garage.pick_plate": "[{\"text\":\"点击甲片\"}]",
     "story:guide.garage.mount_plate": "[{\"text\":\"使用甲片替代机枪。\"}]",
     "story:guide.garage.low_speed": "[{\"text\":\"这会影响速度。\"}]",
-    "story:guide.garage.reload": "[{\"text\":\"也会影响装填速率。\"}]",
+    "story:guide.garage.reload": "[{\"text\":\"动力不足也会影响装填速度。\"}]",
+    "story:guide.garage.severe_power": "[{\"text\":\"现在你的动力严重不足，请拆下一些部件。\"}]",
     "story:guide.garage.mount_plate_second": "[{\"text\":\"装上第二块甲片。\"}]",
     "story:guide.garage.pick_tank": "[{\"text\":\"选择小水罐。\"}]",
     "story:guide.garage.mount_tank": "[{\"text\":\"装上小水罐。\"}]",
@@ -402,6 +403,10 @@
       {
         "id": "garage.reload",
         "label": "装填速率"
+      },
+      {
+        "id": "garage.severe_power",
+        "label": "动力严重不足"
       },
       {
         "id": "garage.mount_plate_second",

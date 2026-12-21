@@ -25,6 +25,7 @@ function availability(SA, number, crownOnly = false) {
   const progress = { ch: location.ci, st: item ? location.si : location.si + 1, done: !item };
   // 只测冠军路线时，可选赛一场未打，不凭游标自动领装备或开商店权限。
   if (crownOnly) progress.rivals = {};
+  progress.mods = SA.CAMP_START.mods;
   const mat = all.slice(0, number - 1).reduce((mt, x) => Math.max(mt, x.st.unlock?.mat || 1), 1);
   const shop = SA.Camp.shopMods(progress);
   for (const id of shop) {
@@ -83,9 +84,9 @@ function reference(SA, number, variant = 0, crownOnly = false) {
       idea = '低矮中炮拉距'; style = 'kite';
     }
   } else if (number <= 10) {
-    // 七至十关让已领取的双人舱同时操纵两门炮。侧炮型将驾驶位藏在厚甲后，专克冲撞。
+    // 只有挑战过双管哨兵的路线才有双人舱，直冲路线继续使用起步驾驶舱。
     for (const c of [3, 5, 7]) add(10, c, 'track');
-    add(8, 3, 'boiler'); add(8, 5, 'tank_tall'); add(8, 6, 'cockpit_pair');
+    add(8, 3, 'boiler'); add(8, 5, 'tank_tall'); add(8, 6, choose('cockpit_pair', 'helmet'));
     if (variant) {
       add(8, 7, 'armor_heavy'); add(8, 7, 'side_cannon', 1);
       add(6, 5, 'mortar'); add(6, 4, 'boiler_s');
@@ -101,14 +102,14 @@ function reference(SA, number, variant = 0, crownOnly = false) {
     const heavy = number >= 21 && !variant, wide = number >= 24 && (variant || number >= 28);
     if (number >= 15 && variant) for (const c of [3, 7, 11]) add(10, c, 'quad');
     else for (const c of [3, 5, 7, 9, 11]) add(10, c, 'track');
-    add(8, 3, 'water'); add(8, 5, 'boiler'); add(8, 7, wide ? 'tank_tall' : 'cockpit_pair');
+    add(8, 3, 'water'); add(8, 5, 'boiler'); add(8, 7, wide ? 'tank_tall' : choose('cockpit_pair', 'helmet'));
     add(8, 8, 'boiler');
     add(8, 10, variant ? 'armor_heavy' : heavy ? 'cannon_heavy' : 'cannon', 0, heavy ? 4 : material);
     add(6, 5, 'tank_tall');
     if (variant) {
       add(8, 10, 'side_cannon', 1); add(6, 6, 'mortar'); add(6, 8, 'mortar');
       add(6, 10, 'mg2');
-      if (!wide) add(7, 4, 'helmet');
+      if (!wide && access.allowed('cockpit_pair')) add(7, 4, 'helmet');
       idea = '双臼炮重甲突进'; style = 'rush';
     } else {
       add(6, 10, 'mg2'); add(6, 6, 'armor_heavy');

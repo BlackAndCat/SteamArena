@@ -92,7 +92,7 @@ SA.Camp = (() => {
   const league = SA.RULES.league;
   const category = n => ['camp', 'commercial', 'elite', 'extra'].find(mode => league[mode].includes(n));
   const sideCategory = id => league.side.includes(id) ? 'side' : 'extra';
-  // 赛程板和入场字幕共用原坐标。即使玩家从车间直接开打，也会遇到同一位车手。
+  // 入场喊话按原坐标读取，重试也沿用同一位车手。赛前页面不展示草稿。
   function rival(key) {
     if (!key) return null;
     const [ci, si] = key.split(',').map(Number);

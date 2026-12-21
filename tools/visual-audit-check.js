@@ -482,7 +482,7 @@ function guideLifecycle() {
   SA.Guide.clear();
   return { oldHintsRemoved: true, firstRewardRemembered: true };
 }
-/** 第三胜后的提示只提供备战建议，读档和选打比赛都不能把车间重新锁进教学。 */
+/** 用实际装车和已读状态验证第三胜水冷课的续接，以及甲片首装后的自由改车。 */
 function qualifierLessons() {
   const { SA, context, elements, doc } = workshopRuntime();
   // 现有无画面宿主默认走触屏，这里补上桌面性能单替换子节点的 DOM 操作。
@@ -504,24 +504,31 @@ function qualifierLessons() {
   SA.Camp.crownWins = () => 3;
   SA.S.d.vehicle = reference(SA, 2, 0);
   SA.S.addInv('plate', 2, 1); SA.S.addInv('tank_s', 1, 1); SA.S.addInv('bucket', 1, 1);
-  assert.equal(SA.Editor.needsWorkshopLesson(), false);
+  assert(SA.Editor.needsWorkshopLesson());
   SA.Editor.open();
-  assert.equal(focused.length, 0, '第三胜后不应捕获点击或锁定部件');
-  assert(elements.some(el => Object.hasOwn(el, 'data-guide-free-refit')), '缺少自由备战建议');
-  // 第二胜继续教实际装甲操作，读过甲片课后再回来不会重复。
+  assert.equal(focused.at(-1), 'garage.pick_tank', '第三胜先选小水罐');
+  assert(!elements.some(el => Object.hasOwn(el, 'data-guide-free-refit')), '旧备战建议仍在显示');
+  SA.S.d.vehicle = reference(SA, 4, 0);
+  SA.Editor.open();
+  assert.equal(focused.at(-1), 'garage.heat', '装好水罐后读档应继续温控');
+  learned.add('garage.heat');
+  SA.Editor.open();
+  assert.equal(focused.at(-1), 'garage.melee');
+  learned.add('garage.melee');
+  assert(!SA.Editor.needsWorkshopLesson());
   SA.Camp.crownWins = () => 2;
+  SA.S.d.vehicle = reference(SA, 2, 0);
   assert(SA.Editor.needsWorkshopLesson());
   SA.Editor.open();
   assert.equal(focused.at(-1), 'garage.defense');
-  learned.add('garage.mount_plate_second');
-  assert.equal(SA.Editor.needsWorkshopLesson(), false);
-  // 触屏也能看到自由备战建议，教程结束后的车间不会因设备切换重新锁定。
+  learned.add('garage.mount_plate');
+  assert.equal(SA.Editor.needsWorkshopLesson(), false, '第一块装好后不再强制第二片');
   context.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   SA.Camp.crownWins = () => 3;
   const before = focused.length;
   SA.Editor.open();
   assert.equal(focused.length, before);
-  return { armorResumes: true, thirdWinFree: true, touchFree: true, crownProgress: true };
+  return { armorFreeAfterFirst: true, coolingResumes: true, touchFree: true, crownProgress: true };
 }
 function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), qualifierLessons: qualifierLessons(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };

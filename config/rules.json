@@ -13,9 +13,7 @@
     "commercialRate": 0.65,
     "kits": {
       "3": { "feat": ["shop", "street"], "items": [
-        { "id": "tank_tall", "mt": 1, "count": 1 },
-        { "id": "cockpit_pair", "mt": 1, "count": 1 },
-        { "id": "cannon_m", "mt": 1, "count": 1 }
+        { "id": "tank_tall", "mt": 1, "count": 1 }
       ] },
       "6": { "feat": ["blueprints"], "items": [
         { "id": "boiler", "mt": 1, "count": 1 },

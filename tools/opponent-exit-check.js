@@ -1,4 +1,4 @@
-/* 正式胜利的驾驶员退场使用被击毁座舱的位置；不增加留场时长，不参与战斗随机数或存档奖励。 */
+/* 普通胜败只用车顶白旗。胜利等主动确认，战败有短留场，序战与规则模拟保留独立流程。 */
 'use strict';
 const assert = require('node:assert/strict');
 const { loadGame } = require('./game-runtime');
@@ -8,45 +8,72 @@ SA.go = () => {};
 const before = JSON.stringify(SA.S.d);
 const stage = SA.Camp.stage(0, 0), debug = SA.Battle.debug;
 const opts = mode => ({ mode, stageKey: '0,0', enemyVehicle: stage.vehicle, enemyName: stage.name, terrain: 'flat' });
+const defeat = side => {
+  SA.V.each(debug.B[side].v, (cell, r, c, layer) => {
+    if (SA.isCockpit(cell.id)) debug.damage(side, r, c, layer, cell.hp + 10000);
+  });
+  debug.step(1 / 60);
+};
 
-// 击毁驾驶舱后，依然能从残存的零件记录找出驾驶员离车点。首次定局才生成快照。
-for (const mode of ['campaign', 'side']) {
+// 所有普通赛事击毁座舱后都留在白旗实景，长按残留被清空，等待时间不算入战报。
+for (const mode of ['campaign', 'side', 'street', 'tournament']) {
   SA.Battle.startState(opts(mode));
   const b = debug.B;
-  SA.V.each(b.e.v, (cell, r, c, layer) => {
-    if (SA.isCockpit(cell.id)) debug.damage('e', r, c, layer, cell.hp + 10000);
-  });
+  b.keys.left = b.keys.fire = b.keys.pointer = true;
+  defeat('e');
   assert(b.e.dead && !b.p.dead);
-  debug.step(1 / 60);
-  assert(b.opponentExit && b.opponentExit.cabins.length > 0, mode + ' 缺少驾驶员离车点');
-  assert(b.opponentExit.cabins.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)));
-  assert.equal(b.opponentExit.accepted, false);
-  assert.equal(b.ending, 5.5, '退场不能增加原留场时间');
-  const snapshot = b.opponentExit;
-  debug.step(0.5);
-  assert.equal(b.opponentExit, snapshot);
+  assert.equal(b.opponentExit, undefined, '普通比赛不能再生成离车逃跑人物');
+  assert(b.victoryFlag && Number.isFinite(b.victoryFlag.anchor.x) && Number.isFinite(b.victoryFlag.anchor.y));
+  assert.equal(b.awaitingResult, true);
+  assert.equal(b.ending, 5.5);
+  assert(Object.values(b.keys).every(value => value === false), '定局清除所有旧按键');
+  const resultTime = b.resultTime;
+  for (let i = 0; i < 660; i++) debug.step(1 / 60);
+  assert.equal(b.done, false, '普通胜利必须等主动确认');
+  assert.equal(b.resultTime, resultTime, '白旗等待不能增加战报用时');
+  assert.equal(SA.Battle.surrenderState().phase, 'victory');
+  assert.equal(SA.Battle.retreat(), false, '定局后不允许撤退');
+  assert(SA.Battle.skipResult());
+  assert(b.done);
+  assert.equal(SA.Battle.skipResult(), false, '重复输入不能二次结算');
 }
 
-// 接受投降使用同一胜利留场，快照携带白旗状态。玩家仍可在原定时间之前主动跳过。
+// 普通败局先从己方残骸升旗，三秒后结算，也可主动跳过。
+SA.Battle.startState(opts('campaign'));
+defeat('p');
+const lost = debug.B, lostAt = lost.resultTime;
+assert(lost.defeatFlag && !lost.done);
+assert.equal(lost.ending, 3);
+assert.equal(SA.Battle.surrenderState().phase, 'defeat');
+assert.equal(SA.Battle.surrenderState().side, 'p');
+debug.step(0.4);
+assert.equal(lost.resultTime, lostAt);
+assert.equal(lost.done, false);
+for (let i = 0; i < 180 && !lost.done; i++) debug.step(1 / 60);
+assert(lost.done);
+
+// 接受主动投降时已经演过升旗，立即结算，不让玩家再接受一遍。
 SA.Battle.startState(opts('campaign'));
 const surrendered = debug.B;
 surrendered.surrender = 'asked';
 surrendered.surrenderElapsed = 1;
 assert(SA.Battle.acceptSurrender());
-debug.step(1 / 60);
-assert(surrendered.opponentExit.accepted);
-assert.equal(surrendered.ending, 5.5);
-assert(SA.Battle.skipResult());
 assert(surrendered.done);
-assert.equal(SA.Battle.skipResult(), false);
+assert.equal(SA.Battle.acceptSurrender(), false, '已结算的投降不可再处理');
+assert.equal(surrendered.opponentExit, undefined);
 
-// 友谊赛、试驾和无画面规则模拟没有正式退场快照，也不能借新入口写入奖励。
+// 友谊赛、试驾和无画面模拟不等待确认，不借白旗写入奖励或消耗规则随机数。
 SA.Battle.startState(opts('friendly'));
 assert.equal(SA.Battle.skipResult(), false);
+defeat('e');
+assert.equal(debug.B.awaitingResult, false);
+for (let i = 0; i < 360 && !debug.B.done; i++) debug.step(1 / 60);
+assert(debug.B.done);
 const sample = SA.Battle.simulate({ p: stage.vehicle, e: stage.vehicle, seed: 1864, pAim: 0.8, eAim: 0.8, terrain: 'flat' });
 assert(Number.isFinite(sample.t));
 assert.equal(debug.B.opponentExit, undefined);
+assert.equal(debug.B.awaitingResult, false, '模拟结束后恢复原来的友谊赛状态');
 const repeated = SA.Battle.simulate({ p: stage.vehicle, e: stage.vehicle, seed: 1864, pAim: 0.8, eAim: 0.8, terrain: 'flat' });
-assert.deepEqual(sample, repeated, '退场不能改变同种子规则模拟的结果');
+assert.deepEqual(sample, repeated, '白旗不能改变同种子规则模拟的结果');
 assert.equal(JSON.stringify(SA.S.d), before);
-console.log('正式战役和支线座舱离车点、接受投降白旗、5.5 秒留场、主动跳过及模拟隔离通过。');
+console.log('普通胜利主动确认、败局己方白旗、投降一次结算、取消逃跑及模拟隔离通过。');

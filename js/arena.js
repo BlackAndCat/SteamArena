@@ -130,12 +130,13 @@ SA.Arena = (() => {
     const tabs = tabsEl();
     const line = (e) => {
       const simple = desktopChallenge();
-      const round = st.mode === 'camp' ? SA.Config.text('league_round_' + e.rank) : e.line ? SA.Side.find(e.key).line.name : '';
+      const round = st.mode === 'camp' && e.rank > 3 ? SA.Config.text('league_round_' + e.rank) : e.line ? SA.Side.find(e.key).line.name : '';
       const name = challengeMode() ? [round, e.name].filter(Boolean).join(' · ') : e.title.replace(/^第 \d+ 轮 · /, '');
       const done = e.replay || (e.tag && e.tag[0] === 'ok'), next = e.next || (e.tag && e.tag[0] === 'next');
+      const number = st.mode === 'camp' && e.rank <= 3 ? '' : e.rank || e.index + 1;
       const w = Math.round(([...name].length * 18 + 8) / 2);
       return h('button', { class: `ch-row ${challengeMode() ? 'challenge-row' : ''} ${simple && done ? 'completed' : ''} ${cur && cur.key === e.key ? 'on' : ''} ${e.lock && !done ? 'lock' : ''}`, 'data-page-key': `arena:${st.mode}:${e.key}`, onclick: () => { st.pick[st.mode] = e.key; render(); } },
-        h('span', { class: 'ck' }, simple ? e.rank || e.index + 1 : done ? '✓' : ''),
+        h('span', { class: 'ck' }, simple ? number : done ? '✓' : ''),
         h('span', { class: 'nm' }, name, done && !challengeMode() ? UI.img(X.chalkLine(w), 2, 'position:absolute;left:-4px;top:11px') : null,
           next && !challengeMode() ? UI.img(X.ellipse(w + 10, 17, SA.PAL.fire[3], 0.06), 2, 'position:absolute;left:-14px;top:-4px') : null),
         simple ? h('span', { class: 'challenge-check', 'aria-hidden': 'true' }, done ? '✓' : '') : null,
@@ -150,7 +151,9 @@ SA.Arena = (() => {
     const rows = list.map(line);
     const foot = st.mode === 'street' ? h('button', { class: 'ch-tab', onclick: () => { SA.Street.offers(true); render(); } }, SA.Config.text("arena_b111553da074")) : null;
     // 黑板左下角钉一块朝左的木路牌：直接回车间改车（和右下角的出战拉杆左右对着）
-    return [desktopChallenge() ? h('div', { class: 'ar-challenge-title' }, SA.Config.text('league_progress', SA.Camp.crownWins())) : null, tabs, st.mode === 'camp' && SA.Camp.done() ? h('div', { class: 'challenge-complete', role: 'status' }, SA.Config.text('arena_challenge_complete')) : null, h('div', { class: 'ch-list ar-challenge-list' }, rows), foot, garageSign()];
+    // 海选只显示统一赛名。轮次从晋级赛开始区分，其他分组各用自己的标题。
+    const heading = st.mode === 'camp' && cur?.rank <= 3 ? 'league_round_1' : MODES.find(([k]) => k === st.mode)[1];
+    return [desktopChallenge() ? h('div', { class: 'ar-challenge-title' }, SA.Config.text(heading)) : null, tabs, st.mode === 'camp' && SA.Camp.done() ? h('div', { class: 'challenge-complete', role: 'status' }, SA.Config.text('arena_challenge_complete')) : null, h('div', { class: 'ch-list ar-challenge-list' }, rows), foot, garageSign()];
   }
   const garageSign = () => (SA.Camp.has('garage') ? h('div', { class: 'ar-garage' },
     SA.PX.ui.sign(SA.Config.text('home_98d39d5eed3f'), -1, 72, { onclick: () => SA.nav('garage'), title: SA.Config.text('arena_back_garage'), seed: 11 })) : null);
@@ -314,19 +317,15 @@ SA.Arena = (() => {
     const D = d(), UI = SA.PX.ui, X = SA.PX;
     if (!e) return h('p', {}, SA.Config.text("arena_7bd3bb3555fd"));
     const simple = desktopChallenge();
-    const where = st.mode === 'camp' ? SA.Config.text('league_round_' + e.rank)
+    const where = st.mode === 'camp' ? (e.rank <= 3 ? '' : SA.Config.text('league_round_' + e.rank))
       : e.line ? SA.Config.text('arena_side_where', SA.Side.find(e.key).line.name, e.index + 1)
       : st.mode === 'tour' ? SA.Config.text('arena_c177769a100d', Number(e.key) + 1)
       : SA.Config.text(MODES.find(([key]) => key === st.mode)[1]);
-    // 台词按原车编号读取。改名或重新分组后，车手和战术提示仍跟着同一辆车。
-    const rival = challengeMode() ? SA.Camp.rival(e.key) : null;
-    const lesson = st.mode === 'camp' && !e.replay && SA.Guide?.stepText?.('arena.preview.camp.' + e.key);
     const out = [
       where ? h('div', { class: 'ar-kick ar-challenge-id' }, where) : null,
       challengeMode() ? h('div', { class: 'ar-title challenge-title' }, e.name) : e.boss || (e.tag && e.tag[1] === 'Boss')
         ? h('div', { class: 'ar-title boss' }, UI.img(X.brush(SA.Config.text("arena_c56a1dfb49ec"), 34, X.RED, X.INK, 5), 2), UI.stamp('Boss', 'position:absolute;right:6px;top:10px'))
         : h('div', { class: 'ar-title' }, UI.img(X.brush(e.v?.name || e.name, 22, X.INK, '#b59c6c', 3), 2)),
-      challengeMode() ? h('div', { class: 'ar-rival' }, h('b', {}, rival.name), ' “', rival.quote, '”') : null,
       challengeMode() ? h('div', { class: 'challenge-versus ar-opponent-preview' },
         contender(D.vehicle, false, s.rating),
         simple ? h('span', { class: 'challenge-vs', 'aria-label': 'VS' }, 'VS') : UI.loop(h('span', { class: 'dui' }, SA.Config.text('arena_74570c72706a')), 42, 38, 7),
@@ -336,14 +335,12 @@ SA.Arena = (() => {
         h('div', { class: 'who' }, oval(e.pilot), h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text("arena_b9905636ed01")), UI.num(e.rating)))),
       challengeMode() ? null : h('div', { class: 'ar-cars' }, engraved(D.vehicle, false), engraved(e.v, true)),
       challengeMode() ? h('div', { class: 'challenge-info' },
-        h('div', { class: 'ar-tactics' }, rival.note),
         e.promotion && !e.replay ? h('div', { class: 'ar-material' }, SA.Config.text('league_material', SA.MATS[e.promotion].name)) : null,
         h('div', { class: 'challenge-reward-head' }, SA.Config.text(e.replay ? 'arena_first_win_claimed' : 'arena_first_win_title')),
         h('div', { class: 'challenge-reward-list' }, giftsOf(e).map(r => h('div', { class: 'challenge-reward' },
           SA.SPR.moduleCanvas(r.id, 0.5, r.mt || 1, SA.uniqueByKey(r.key)?.look), h('span', {}, `${giftName(r)} ×${r.count || 1}`))))) : null,
       challengeMode() && !e.replay && !e.prize ? null : h('div', { class: 'ar-prize' }, e.replay && !e.prize ? UI.hand(SA.Config.text('arena_replay_short'), 14, 'white-space:normal')
         : e.prize ? [SA.Config.text(e.replay ? 'league_renew' : 'arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4), simple ? null : SA.Config.text("arena_dc4c740e190f")] : SA.Config.text("arena_aa2838275625")),
-      lesson ? h('div', { class: 'ar-preview-story', 'data-page-key': `arena-story:${st.mode}:${e.key}` }, lesson) : null,
     ];
     return out;
   }

@@ -702,7 +702,7 @@ SA.S = (() => {
       let scrap = 0;
       if (old) { v[layer][cur.r][cur.c] = null; scrap = stashCell(old); }
       for (const o of clash) { v.body[o.r][o.c] = null; scrap += stashCell(o.cell); }
-      v[layer][r][c] = item;
+    SA.V.mount(v, item, r, c);
     return scrap;
   }
 

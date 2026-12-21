@@ -222,13 +222,13 @@ SA.Scenes = (() => {
   // 云按时间往右飘（每朵速度不同），也带一点点视差；宽度按视口循环
   function clouds(g, S, vw, oy, camx, t) {
     for (const c of S.clouds) {
-      const span = vw + c.img.width * 2, x = ((c.x + t * c.v - camx * c.par) % span + span) % span - c.img.width;
+      const span = vw + c.img.width * 2, x = ((c.x + t * c.v * 0.2 - camx * c.par * 0.15) % span + span) % span - c.img.width;
       g.drawImage(c.img, Math.round(x), Math.round(c.y - oy));
     }
   }
   // 一群鸟（剪影的小 v，翅膀两帧），每 period 秒飞过一次
   function birds(g, vw, oy, t, y0, period, col, dir = 1) {
-    const ph = (t % period) / period, x0 = dir > 0 ? -60 + ph * (vw + 160) : vw + 60 - ph * (vw + 160);
+    const ph = (t * 0.3 % period) / period, x0 = dir > 0 ? -60 + ph * (vw + 160) : vw + 60 - ph * (vw + 160);
     if (ph > 0.9) return;
     g.fillStyle = col;
     for (let i = 0; i < 6; i++) {
@@ -324,11 +324,16 @@ SA.Scenes = (() => {
     const IN = HS.indoor(wk), homeCache = {};
     const homeCoal = (name, pose, expr, look) => { const k = `${name}|${pose}|${expr}|${look}`; return homeCache[k] || (homeCache[k] = HS.lift(SA.Coal.draw(SA.Coal.byName[name], { size: 'scene', pose, expr, look }), wk)); };
     S.back = (g, vw, vh, oy, camx, tt, opts) => {
-      paintSky(g, S, vw, vh, oy);
-      if (t.stars) for (let i = 0; i < 40; i++) { const x = Math.round(hash(i, 1) * vw), y = Math.round(-300 + hash(i, 2) * (DY + 150 + 300) - oy); if (Math.sin(tt * (1 + hash(i, 3) * 2) + i) > -0.4) R(g, x, y, 1, 1, i % 3 ? '#6a7498' : '#e8ecf8'); }
-      if (t.orb) { const [ox, oyy, r, col, ring] = t.orb, x = Math.round(ox < 320 ? vw * 0.12 : vw * 0.86), y = Math.round(oyy + DY - oy); if (ring) blob(g, x, y, r + 3, ring); blob(g, x, y, r, col); }
-      clouds(g, S, vw, oy, camx, tt);
-      if (wk === 'sun') birds(g, vw, oy, tt, DY + 40, 38, t.iron[2]);
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      g.save();
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      g.scale(1 / skyZoom, 1 / skyZoom);
+      paintSky(g, S, skyW, skyH, skyY);
+      if (t.stars) for (let i = 0; i < 40; i++) { const x = Math.round(hash(i, 1) * skyW), y = Math.round(-300 + hash(i, 2) * (DY + 150 + 300) - skyY); if (Math.sin(tt * (1 + hash(i, 3) * 2) + i) > -0.4) R(g, x, y, 1, 1, i % 3 ? '#6a7498' : '#e8ecf8'); }
+      if (t.orb) { const [ox, oyy, r, col, ring] = t.orb, x = Math.round(ox < 320 ? skyW * 0.12 : skyW * 0.86), y = Math.round(oyy + DY - skyY); if (ring) blob(g, x, y, r + 3, ring); blob(g, x, y, r, col); }
+      clouds(g, S, skyW, skyY, camx, tt);
+      if (wk === 'sun') birds(g, skyW, skyY, tt, DY + 40, 38, t.iron[2]);
+      g.restore();
       strip(g, S.far, S.farY, camx * 0.05, vw, oy);
       for (const [u, y] of S.farChim) spots(u, camx * 0.05, TW, vw, 60, (x) => smoke(g, x, y - oy, tt, u, [t.smoke, t.smoke], 0.6, 50, 20));
       strip(g, S.mid, S.midY, camx * 0.45, vw, oy);
@@ -520,9 +525,13 @@ SA.Scenes = (() => {
     });
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
-      paintSky(g, S, vw, vh, oy);
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      g.save();
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      g.scale(1 / skyZoom, 1 / skyZoom);
+      paintSky(g, S, skyW, skyH, skyY);
       // 云后的淡太阳
-      const sx = Math.round(vw * 0.72), sy = Math.round(318 - oy);
+      const sx = Math.round(skyW * 0.72), sy = Math.round(318 - skyY);
       g.globalAlpha = 0.1; blob(g, sx, sy, 70, '#9a8e66'); blob(g, sx, sy, 44, '#9a8e66'); g.globalAlpha = 1; blob(g, sx, sy, 18, '#b0a070');
       // 从云缝里斜着漏下来的几道光，慢慢变强变弱
       for (let i = 0; i < 4; i++) {
@@ -531,8 +540,9 @@ SA.Scenes = (() => {
         for (let y = -150; y < 180; y += 2) { const k = (y + 150) / 330, l = x0 + (-170 + i * 30) * k, r = x0 + 26 + (-146 + i * 30) * k; g.fillRect(Math.round(l), sy + y, Math.round(r - l), 2); }   // 按 2px 一行画，不做抗锯齿的斜边
       }
       g.globalAlpha = 1;
-      clouds(g, S, vw, oy, camx, t);
-      birds(g, vw, oy, t + 11, 170, 46, '#23282a', -1);
+      clouds(g, S, skyW, skyY, camx, t);
+      birds(g, skyW, skyY, t + 11, 170, 46, '#23282a', -1);
+      g.restore();
       strip(g, S.far, S.farY, camx * 0.04, vw, oy);
       const rF = camx * 0.04;
       // 风车叶片：四片十字，一直在转
@@ -660,9 +670,14 @@ SA.Scenes = (() => {
     const folk = SA.Coal && [0, 1, 2].map(i => ({ x: [180, 720, 770][i], idle: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'idle', expr: 'normal', look: i ? -1 : 1 }),
       cheer: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'cheer', expr: 'happy', look: i ? -1 : 1 }) }));
     S.back = (g, vw, vh, oy, camx, t, opts) => {
-      paintSky(g, S, vw, vh, oy);
-      g.globalAlpha = 0.025; blob(g, vw * 0.17, 296 - oy, 92, '#f3d69c'); g.globalAlpha = 0.035; blob(g, vw * 0.17, 296 - oy, 66, '#f3d69c'); g.globalAlpha = 0.05; blob(g, vw * 0.17, 296 - oy, 39, '#f3d69c'); g.globalAlpha = 1; blob(g, vw * 0.17, 296 - oy, 17, '#e4c990');
-      clouds(g, S, vw, oy, camx, t); birds(g, vw, oy, t, 250, 55, '#536455');
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      g.save();
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      g.scale(1 / skyZoom, 1 / skyZoom);
+      paintSky(g, S, skyW, skyH, skyY);
+      g.globalAlpha = 0.025; blob(g, skyW * 0.17, 296 - skyY, 92, '#f3d69c'); g.globalAlpha = 0.035; blob(g, skyW * 0.17, 296 - skyY, 66, '#f3d69c'); g.globalAlpha = 0.05; blob(g, skyW * 0.17, 296 - skyY, 39, '#f3d69c'); g.globalAlpha = 1; blob(g, skyW * 0.17, 296 - skyY, 17, '#e4c990');
+      clouds(g, S, skyW, skyY, camx, t); birds(g, skyW, skyY, t, 250, 55, '#536455');
+      g.restore();
       strip(g, S.far, S.farY, camx * 0.04, vw, oy);
       spots(S.mill[0], camx * 0.04, TW, vw, 42, x => {
         const y = S.mill[1] - oy;
@@ -1013,12 +1028,17 @@ SA.Scenes = (() => {
       R(g, x - 1, y - 1, 3, 2, L.iron[1]);
     };
     S.back = (g, vw, vh, oy, camx, t) => {
-      paintSky(g, S, vw, vh, oy);
-      const [sc, hc, fx, fy, fr] = L.sun, sx = Math.round(vw * fx), sy = Math.round(fy - oy);
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      g.save();
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      g.scale(1 / skyZoom, 1 / skyZoom);
+      paintSky(g, S, skyW, skyH, skyY);
+      const [sc, hc, fx, fy, fr] = L.sun, sx = Math.round(skyW * fx), sy = Math.round(fy - skyY);
       g.globalAlpha = 0.1; blob(g, sx, sy, fr * 3.6, hc); blob(g, sx, sy, fr * 2.2, hc); g.globalAlpha = 1; blob(g, sx, sy, fr, sc);
-      clouds(g, S, vw, oy, camx, t);
-      birds(g, vw, oy, t + 5, 196, 38, L.crow, 1);
+      clouds(g, S, skyW, skyY, camx, t);
+      birds(g, skyW, skyY, t + 5, 196, 38, L.crow, 1);
       const rF = camx * 0.04;
+      g.restore();
       strip(g, S.far, S.farY, rF, vw, oy);
       spots(S.farSmoke[0], rF, TW, vw, 160, (x) => smoke(g, x, S.farSmoke[1] - oy, t * 0.7, 2, L.smoke, 1.3, 110, 80));
       const r2 = camx * 0.15;
@@ -1230,14 +1250,19 @@ SA.Scenes = (() => {
     S.heads.sort((a, b) => b[1] - a[1]);
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
-      paintSky(g, S, vw, vh, oy);
-      const sx = Math.round(vw * 0.18), sy = Math.round(120 - oy);
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      g.save();
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      g.scale(1 / skyZoom, 1 / skyZoom);
+      paintSky(g, S, skyW, skyH, skyY);
+      const sx = Math.round(skyW * 0.18), sy = Math.round(120 - skyY);
       g.globalAlpha = 0.12; blob(g, sx, sy, 60, '#9a9a88'); blob(g, sx, sy, 38, '#9a9a88'); g.globalAlpha = 1; blob(g, sx, sy, 17, '#b2ae98');
-      clouds(g, S, vw, oy, camx, t);
+      clouds(g, S, skyW, skyY, camx, t);
       // 飞艇：很慢地横穿天空；两只热气球上下飘
-      const span = vw + 300, ax = ((t * 9 - camx * 0.03) % span + span) % span - 150;
-      g.drawImage(S.airship, Math.round(ax), Math.round(150 - oy + Math.sin(t * 0.4) * 3));
-      for (let i = 0; i < 2; i++) { const bx = ((vw * (0.45 + i * 0.35) + t * (2 + i) - camx * 0.04) % (vw + 60) + vw + 60) % (vw + 60) - 30; g.drawImage(S.balloon, Math.round(bx), Math.round(230 + i * 60 - oy + Math.sin(t * 0.5 + i * 2) * 8)); }
+      const span = skyW + 300, ax = ((t * 1.2 - camx * 0.006) % span + span) % span - 150;
+      g.drawImage(S.airship, Math.round(ax), Math.round(150 - skyY + Math.sin(t * 0.4) * 3));
+      for (let i = 0; i < 2; i++) { const bx = ((skyW * (0.45 + i * 0.35) + t * (0.3 + i * 0.15) - camx * 0.006) % (skyW + 60) + skyW + 60) % (skyW + 60) - 30; g.drawImage(S.balloon, Math.round(bx), Math.round(230 + i * 60 - skyY + Math.sin(t * 0.18 + i * 2) * 3)); }
+      g.restore();
       strip(g, S.far, S.farY, camx * 0.05, vw, oy);
       // 钟楼上的分针在走
       spots(S.clock[0], camx * 0.05, TW, vw, 10, (x) => { const a = t * 0.2 - Math.PI / 2; R(g, x + Math.cos(a) * 5, S.clock[1] - oy + Math.sin(a) * 5, 1, 1, '#2c333b'); R(g, x + Math.cos(a) * 3, S.clock[1] - oy + Math.sin(a) * 3, 1, 1, '#2c333b'); });
@@ -1485,8 +1510,13 @@ SA.Scenes = (() => {
     const crowdCache = {};
     const sprite = (ch, pose, expr, look, key) => { const k = `${key}|${pose}|${expr}|${look}`; return crowdCache[k] || (crowdCache[k] = ch ? SA.Coal.draw(ch, { size: 'sprite', pose, expr, look }) : document.createElement('canvas')); };
     S.back = (g, vw, vh, oy, camx, t) => {
-      paintSky(g, S, vw, vh, oy);
-      clouds(g, S, vw, oy, camx, t);
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      g.save();
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      g.scale(1 / skyZoom, 1 / skyZoom);
+      paintSky(g, S, skyW, skyH, skyY);
+      clouds(g, S, skyW, skyY, camx, t);
+      g.restore();
       strip(g, S.far, S.farY, camx * 0.05, vw, oy);
       for (const [u, y] of S.farChim) spots(u, camx * 0.05, TW, vw, 60, (x) => smoke(g, x, y - oy, t, u, ['#2e2628', '#3a3032'], 0.7, 60, 26));
       strip(g, S.mid2, S.mid2Y, camx * 0.18, vw, oy);
@@ -1871,13 +1901,18 @@ SA.Scenes = (() => {
     const folk = (key, pose, expr, look) => { const k = `${key}|${pose}|${expr}|${look}`; return folkCache[k] || (SA.Coal ? (folkCache[k] = SA.Coal.draw(S.folk[key], { size: 'sprite', pose, expr, look })) : document.createElement('canvas')); };
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
-      paintSky(g, S, vw, vh, oy);
-      const sx = Math.round(vw * 0.16), sy = Math.round(110 - oy);   // 左上的太阳：暖白小圆 + 很淡的一圈光
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      g.save();
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      g.scale(1 / skyZoom, 1 / skyZoom);
+      paintSky(g, S, skyW, skyH, skyY);
+      const sx = Math.round(skyW * 0.16), sy = Math.round(110 - skyY);   // 左上的太阳：暖白小圆 + 很淡的一圈光
       g.globalAlpha = 0.07; blob(g, sx, sy, 56, '#d8cca0'); g.globalAlpha = 0.12; blob(g, sx, sy, 26, '#e0d4a8'); g.globalAlpha = 1; blob(g, sx, sy, 11, '#e4dab4'); blob(g, sx - 2, sy - 2, 6, '#ece4c4');
-      clouds(g, S, vw, oy, camx, t);
-      { const span = vw + 200, ax = ((vw * 0.7 + t * 5 - camx * 0.03) % span + span) % span - 100; g.drawImage(S.airship, Math.round(ax), Math.round(262 - oy + Math.sin(t * 0.3) * 2)); }
-      birds(g, vw, oy, t + 7, 240, 50, '#2c343a', 1);
+      clouds(g, S, skyW, skyY, camx, t);
+      { const span = skyW + 200, ax = ((skyW * 0.7 + t * 0.8 - camx * 0.006) % span + span) % span - 100; g.drawImage(S.airship, Math.round(ax), Math.round(262 - skyY + Math.sin(t * 0.3) * 2)); }
+      birds(g, skyW, skyY, t + 7, 240, 50, '#2c343a', 1);
       const rF = camx * 0.04, FW = S.far.width, [cD, , , cL] = C.city;
+      g.restore();
       strip(g, S.far, S.farY, rF, vw, oy);
       for (const [u, y] of S.farChim) spots(u, rF, FW, vw, 40, (x) => smoke(g, x, y - oy, t, u, ['#5c666a', '#677074'], 0.45, 36, 30));
       spots(S.clock[0], rF, FW, vw, 10, (x) => { const a = t * 0.2 - Math.PI / 2; R(g, x + Math.round(Math.cos(a) * 3), S.clock[1] - oy + Math.round(Math.sin(a) * 3), 1, 1, cD); });   // 钟楼的分针
@@ -2563,7 +2598,7 @@ SA.Scenes = (() => {
     return built[key];
   }
   // 画背景（天空 → 中景）：画在世界画布的视口像素里；t = 秒（场景自己的时钟，不跟战斗暂停）
-  function back(id, g, vw, vh, oy, camx, t, opts) { const S = get(id); S.back(g, vw, vh, oy, camx, t, opts); animalBack(id, S, g, vw, oy, camx, t); }
+  function back(id, g, vw, vh, oy, camx, t, opts) { const S = get(id); S.skyZoom = Math.max(0.1, Number(opts?.skyZoom) || 1); S.back(g, vw, vh, oy, camx, t, opts); animalBack(id, S, g, vw, oy, camx, t); }
   // 地面：世界坐标里平铺（调用前已经平移到镜头）
   function floor(id, g, cam) { const f = get(id).floor; for (let x = Math.floor((cam.x - 40) / TW) * TW; x < cam.x + cam.w + 40; x += TW) g.drawImage(f, x, F0); }
   // 近景：压在车前面，画在视口像素里（vh = 视口高，底边就是画面底边）

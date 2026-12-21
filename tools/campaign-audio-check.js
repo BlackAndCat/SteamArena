@@ -44,6 +44,7 @@ for (const name of ['audio.js', 'battle-audio.js'])
   sequence.effects(0, 0); sequence.effects(1, 3.2, 0.45);
   assert(gains.some(gain => gain.gain.events.some(([value, at]) => value === 0 && at === 0.45)), '黑场等待期间必须保持零音量，不能读回旧值一');
   sequence.host(); sequence.load(); sequence.ring();
+  assert(gains.some(gain => gain.gain.events.some(([value]) => value > 0.19 && value < 0.23)), '主持人主声应高于旧版广播的声量');
   // 开火起音放行，随后低通逐渐重开。不能再用几乎静音的增益来代替听觉受震。
   const ear = filters.find(f => f.frequency.events.some(([value, at]) => value === 310 && at === 0.27));
   assert(ear && ear.type === 'lowpass');
@@ -126,6 +127,15 @@ function start(scene, mode = 'campaign', release = false, boss = false) {
   const stage = SA.Camp.stage(0, 0);
   const b = SA.Battle.startState({ mode, boss, stageKey: '0,0', storyKey: '0,0', enemyVehicle: stage.vehicle, enemyName: stage.name });
   return { b, audio: SA.BattleAudio.make({ getB: () => b, scene }) };
+}
+// 普通败局只接一次表现事件，重复同步白旗不能重复播放，规则状态保持不变。
+{
+  const { b, audio } = start('rural');
+  const before = JSON.stringify([b.t, b.p.dead, b.e.dead]);
+  audio.event('defeat', {}); audio.event('defeat', {});
+  assert.equal(heard.filter(name => name === 'ui.error').length, 1);
+  assert.equal(JSON.stringify([b.t, b.p.dead, b.e.dead]), before);
+  audio.dispose();
 }
 function state(b) {
   return JSON.stringify([b.t, b.speed, b.p.v, b.e.v, b.p.events, b.e.events, b.p.heat, b.p.water]);

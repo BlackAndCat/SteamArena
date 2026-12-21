@@ -203,7 +203,8 @@ function run() {
     if (next > prev) assert(SA.S.matUpInfo(SA.newCell('plate', prev)).ok, '晋级后仍不能升材');
     if (number === 3) {
       assert(SA.Camp.has('shop') && SA.Camp.has('street'), '三场海选后应开店和街赛');
-      for (const id of ['cannon_m', 'cockpit_pair', 'tank_tall']) assert(SA.Camp.owns(id, 1), '海选后缺配件：' + id);
+      for (const id of ['bucket', 'tank_s', 'tank_tall']) assert(SA.Camp.owns(id, 1), '海选后缺配件：' + id);
+      for (const id of ['cannon_m', 'cockpit_pair']) assert(!SA.Camp.owns(id, 1), '海选提前赠送了 ' + id);
     }
     if (number === 16) {
       assert(SA.S.buyable('cannon_heavy'));
@@ -273,7 +274,7 @@ function run() {
     assert.equal(SA.S.d.money, 321, '旧档迁移改变金币');
     assert.equal(SA.S.d.ingots.wootz, 2, '旧档迁移重发锭');
     assert.equal(SA.S.d.ingots.aether, 1, '旧档迁移重发结晶');
-    assert.equal(SA.S.invCount('cannon_m'), nextNumber > 3 && nextNumber <= 5 ? 1 : 0, '迁移须区分尚未领取和已经售出的中炮');
+    assert.equal(SA.S.invCount('cannon_m'), 0, '迁移不能补发已取消赠送或已经售出的中炮');
     // 同时缺少两份领取记录时，只按原进度补旧赛制中已经击败的车，不提前补开放但没打的比赛。
     for (const [n, id] of [[6, 'scatter_gun'], [10, 'mine_layer'], [14, 'water_cannon'], [18, 'flywheel'], [22, 'siege_cannon']])
       assert.equal(SA.S.invCount(id), Number(n < nextNumber), '旧档新装备补发时点：' + id);

@@ -5,7 +5,7 @@ window.SA = window.SA || {};
 
 SA.V = (() => {
   const K = SA.K, M = SA.MODULES;
-  // 武器组次序决定默认手操组及其余驾驶员的接管顺序，战斗和纸面预计统一使用。
+  // 老存档、作者车及未记录安装顺序的蓝图沿用原组序。新装武器按装车先后排在其后。
   const GROUP_ORDER = ['cannon', 'cannon_m', 'mortar', 'mortar_s', 'mg', 'mg2', 'side_cannon',
     'cannon_s', 'cannon_heavy', 'cannon_giant', 'rocket_rack', 'harpoon', 'flamer', 'steamjet', 'mg_s', 'mg_heavy', 'knight_cannon', 'knight_gun',
     'siege_cannon', 'scatter_gun', 'water_cannon'];
@@ -391,9 +391,18 @@ SA.V = (() => {
     return { ok: true };
   }
 
+  // 只有实际装车才分配编号。挪位置沿用旧件，拆回库存再装才排到末尾。
+  function mount(v, cell, r, c) {
+    if (SA.isGun(cell.id)) {
+      let last = 0;
+      each(v, other => { last = Math.max(last, other.mountOrder || 0); });
+      cell.mountOrder = last + 1;
+    }
+    v[layerOf(cell.id)][r][c] = cell;
+  }
   function place(v, id, r, c, mt = SA.minMt(SA.liveId(id))) {
     const chk = canPlace(v, id, r, c);
-    if (chk.ok) v[layerOf(id)][r][c] = SA.newCell(id, mt);
+    if (chk.ok) mount(v, SA.newCell(id, mt), r, c);
     return chk;
   }
 
@@ -691,11 +700,26 @@ SA.V = (() => {
   // 武器组只决定瞄准和自动开火归属；驾驶员先逐门装填，富余人员辅助同门时最多提速 50%。
   function crewPlan(weapons, drivers, selected) {
     const groups = GROUP_ORDER.filter(id => weapons.some(w => w.cell.id === id));
+    // 同型号共享一个编号，以最早仍在车上的那门为准。拆光后重装就排到末尾。
+    if (groups.length > 1 && weapons.some(w => w.cell.mountOrder)) {
+      const first = new Map();
+      for (const { cell } of weapons) first.set(cell.id, Math.min(first.get(cell.id) ?? Infinity, cell.mountOrder || 0));
+      groups.sort((a, b) => first.get(a) - first.get(b));
+    }
     // 保留手动选组和键位顺序。首次接管或原组损毁时，优先选至少有一门能开火的组。
     const usable = id => weapons.some(w => w.cell.id === id && !w.blocked);
     const sel = groups.includes(selected) ? selected : groups.find(usable) || groups[0] || null;
     const autoGroups = groups.filter(id => id !== sel && usable(id)).slice(0, Math.max(0, drivers - 1));
     return { groups, selected: sel, autoGroups, loaders: Math.max(0, drivers), assistRate: 0.5 };
+  }
+
+  // 超额需求按锅炉实际供给计算。供能充足不封顶加速器，超出一半时停车、装填降至 5%。
+  // 锅炉全部停机时连最低装填也不能维持。车间和战斗共用这条曲线。
+  function powerFactors(demand, supply) {
+    if (supply <= 0) return { speed: 0, reload: 0 };
+    if (demand <= supply) return { speed: Infinity, reload: 1 };
+    const remaining = Math.max(0, 1 - 2 * (demand / supply - 1));
+    return { speed: remaining, reload: 0.05 + 0.95 * remaining };
   }
 
   function overheatTime(weaponKw, coolRate, water, dryCool, waterSave, capacity, shaftKw, heatKw, thermalInput = {}) {
@@ -813,12 +837,13 @@ SA.V = (() => {
     s.drive = SA.Phys.driveKw(s.weight, s.speed);
     s.demand = Math.round((s.equip + s.drive) * 10) / 10;
     s.blocked = blockedList(v);
-    // 行驶先扣掉设备耗能。与实战共用行驶动力比，装填仍只取整车的供需比例。
-    s.speedMul = s.supply <= 0 ? 0 : s.drive ? Math.min(s.speedBoost, Math.max(0, s.supply - s.equip) / s.drive) : 1;
+    // 保留设备优先和载重限制，超额供能的车速上限只取更低的那一项。
+    const power = powerFactors(s.demand, s.supply);
+    s.speedMul = Math.min(power.speed, s.drive ? Math.min(s.speedBoost, Math.max(0, s.supply - s.equip) / s.drive) : 1);
     s.loadSpeedFactor = SA.Phys.loadSpeedFactor(s.loadKg, s.load);
     s.armorSpeedFactor = armorSpeedFactor(v);
     s.topSpeed = s.speed * s.speedMul * s.armorSpeedFactor * s.loadSpeedFactor;
-    s.power = s.demand ? Math.min(1, s.supply / s.demand) : 1;
+    s.power = power.reload;
     const util = s.supply ? Math.min(1, s.demand / s.supply) : 0;
     const weapons = [];
     each(v, (cell, r, c, layer) => { if (alive(cell) && SA.isGun(cell.id)) weapons.push({ cell, r, c, layer }); });
@@ -917,6 +942,7 @@ SA.V = (() => {
       const hp = M[cell.id].knight === 'shield' && bipedOf(v)
         ? cell.hp / maxHp(cell) * max : Math.round(cell.hp * maxHp(cell, v) / maxHp(cell) * hpMul);
       b[layer][r][c] = { id: cell.id, mt: cell.mt || 1, lv: cell.lv || 0, hp: fullHp ? max : Math.min(max, hp), max };
+      if (cell.mountOrder) b[layer][r][c].mountOrder = cell.mountOrder;
       if (cell.refit) b[layer][r][c].refit = cell.refit;
       if (cell.look) b[layer][r][c].look = cell.look;
       if (cell.unique) b[layer][r][c].unique = cell.unique;
@@ -1126,5 +1152,5 @@ SA.V = (() => {
   }
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
-  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, canPut, remove, move, translate, issues, supportedCells, layout, fromLayout, fromCells, countIds, blockedList, crewPlan, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
+  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, layout, fromLayout, fromCells, countIds, blockedList, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
 })();

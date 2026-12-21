@@ -494,7 +494,7 @@ SA.PX.ui = (() => {
       img(rack(g.pct, { k: g.caution ? 'hp' : g.k, over: bad && !g.caution, d: g.delta, good, lim: o.lim, w: o.w })),
       h('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end' }, num(val, color, o.light ? P.dark[0] : undefined), g.delta ? num(g.delta > 0 ? '▲' : '▼', good ? P.gauge[1] : X.RED) : null));
   }
-  // 计数器：齿轮带着纸字轮（钱）+ 声望星 + 材料锭；o = { money, rep, ingots（乌兹钢锭数）或 ingotList [[wootz|aether, 数]], onclick }
+  // 现金计数器。明确传入声望或材料的旧面板才显示附加图标。
   function counter(o) {
     const s = String(Math.max(0, Math.round(o.money))).padStart(5, '0'), N = s.length + 1, W = 9 + N * 8 + 4, k = X.C(W, 15);
     X.box(k, 6, 0, W - 6, 15, X.RAMP.iron);
@@ -505,7 +505,7 @@ SA.PX.ui = (() => {
       k.g.drawImage(X.num(ch, i ? X.INK : X.RED), x + 1, 4);
     });
     k.g.drawImage(X.gear(6, 8, X.RAMP.brass, 0.2), 0, 1);
-    const stars = h('span', { style: 'display:flex;gap:2px' }, [0, 1, 2, 3, 4].map(i => img(X.star(i < o.rep))));
+    const stars = o.rep != null && h('span', { style: 'display:flex;gap:2px' }, [0, 1, 2, 3, 4].map(i => img(X.star(i < o.rep))));
     const list = o.ingotList || (o.ingots ? [['wootz', o.ingots]] : []);
     return sk('iron', [img(k.c), stars, list.map(([kind, n]) => h('span', { style: 'display:flex;gap:4px;align-items:center' }, img(X.ingot(kind)), num(`×${n}`, '#e4e0d6', P.dark[0])))],
       `display:inline-flex;gap:12px;align-items:center;padding:0 4px;${o.onclick ? 'cursor:pointer' : ''}`, 'px-drop');

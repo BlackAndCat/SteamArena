@@ -244,7 +244,7 @@ for (const id of ['plate', 'cannon_giant']) {
 }
 assert(!formalQueen.e.weapons.some(w => w.cell.id === 'cannon_giant'));
 assert.equal(JSON.stringify(SA.Camp.stage(5, 5).vehicle), queen);
-// 普通正式胜利保留五秒半白旗，演出期间不再累计伤害，也不把这段时间记进战报。
+// 普通正式胜利先演白旗，再等待主动接受，演出期间不累计伤害，也不把等待时间记进战报。
 const victory = SA.Battle.startState({ mode: 'campaign', enemyVehicle: SA.Camp.stage(0, 0).vehicle, terrain: 'flat' });
 SA.V.each(victory.e.v, (cell, r, c, layer) => {
   if (SA.isCockpit(cell.id) && cell.hp > 0) debug.damage('e', r, c, layer, cell.hp + 10000);
@@ -259,5 +259,7 @@ assert(!victory.done && SA.Battle.surrenderState().flagProgress === 1);
 assert.equal(victory.p.dealt, score);
 assert.equal(victory.resultTime, decisionAt);
 debug.step(3);
+assert(!victory.done, '普通胜利必须等主动确认');
+assert(SA.Battle.skipResult());
 assert(victory.done);
 console.log('序战实操门槛、挂机等待、装填、五种操作、顶甲直击、退场时长和正式战役隔离通过。');
