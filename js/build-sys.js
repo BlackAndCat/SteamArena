@@ -130,3 +130,4 @@ SA.BUILD_SYS += '+round-ticket'; // 结算核对本次出战，跨季或重复�
 SA.BUILD_SYS += '+qualifier-dodge'; // 海选留出换炮时间，火柴与野兔换装，四足完成横向规避。
 SA.BUILD_SYS += '+season-retry'; // 锦标赛失利保留赛前车况，旧债和押注仍逐场结算。
 SA.BUILD_SYS += '+season-roster'; // 六轮对手与奖金逐步提高，材料封顶后只再增加两季耐久。
+SA.BUILD_SYS += '+load-excess'; // 满水载重超限时提供实际超重公斤数。

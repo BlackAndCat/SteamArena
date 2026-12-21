@@ -222,6 +222,66 @@ function workshopKeys() {
   return true;
 }
 
+/** 用赛季中刚好满载的四足车触发实际升级入口。拦在付款步骤，预览不得消耗现金、材料或改动车况。 */
+function workshopLoad() {
+  const { SA, cv, doc, tick, elements, flushTimers } = workshopRuntime();
+  for (let i = 0; i < 9; i++) SA.Camp.win();
+  const d = SA.S.d;
+  d.vehicle = SA.V.fromCells('满载四足', [
+    [0,6,3,'cockpit',7,3], [0,6,5,'tank_tall',5], [0,6,6,'mortar',4,3], [0,6,8,'mortar',4,3], [0,6,10,'mg2',7,3],
+    [0,8,1,'condenser',5], [0,8,2,'armor',4], [0,8,3,'water',5], [0,8,5,'boiler',5], [0,8,7,'tank_tall',5],
+    [0,8,8,'boiler',5], [0,8,10,'armor_heavy',6,3], [0,10,3,'quad',4], [0,10,7,'quad',4], [0,10,11,'quad',4],
+    [1,6,10,'autoloader',4], [1,8,2,'radiator',4], [1,8,10,'side_cannon',5,2],
+  ]);
+  SA.Editor.refresh();
+  const v = d.vehicle, stats = () => SA.V.stats(v), snapshot = () => JSON.stringify([v, d.ingots, d.money]);
+  assert(stats().canDeploy && stats().loadKg === stats().load);
+  const m = tick(), press = (r, c, pointerType = 'mouse') => {
+    const pt = { pointerType, clientX: m[0] * (SA.SPR.PADX + (c + 0.5) * SA.K.CELL) + m[4], clientY: m[3] * (r + 0.5) * SA.K.CELL + m[5] };
+    cv.dispatch('pointerdown', pt); doc.dispatch('pointerup', pt); flushTimers();
+  };
+  let pay;
+  SA.UI.pay = request => { pay = request; };
+  const preview = (activate, excess) => {
+    const before = snapshot();
+    pay = null;
+    activate();
+    assert(pay && pay.confirm !== false, '超载升级未交给玩家确认');
+    assert(pay.lines.some(el => el?.children?.some(t => t.textContent === SA.Config.text('editor_up_overload', excess))), '未提前显示超重 ' + excess + ' kg');
+    assert.equal(snapshot(), before, '预览阶段变更了存档');
+  };
+  const mode = () => elements.findLast(e => e.title === SA.Config.text('editor_up_btn_title'));
+  mode().dispatch('click');
+  preview(() => press(8, 3), 45);
+  mode().dispatch('click');
+  press(8, 3);
+  preview(() => elements.findLast(e => e.title === SA.Config.text('editor_d4928db19a49', Math.round(SA.upHp('water') * 100), SA.K.UP_KG)).dispatch('click'), 120);
+
+  // 熟铁水罐原本可以直接扣款升钢。调整另外两只水罐后，装满水只超出 7.4 kg，两端吨数均显示 12.6。
+  v.body[6][5] = SA.newCell('tank_tall', 4);
+  v.body[8][7] = SA.newCell('tank_tall', 4);
+  v.body[8][3] = SA.newCell('water', 2);
+  mode().dispatch('click');
+  pay = null;
+  press(8, 3);
+  assert(pay && pay.confirm === false, '载重充足的普通升材不应额外询问');
+  const cost = pay.amount;
+  pay = null;
+  press(8, 3, 'touch');
+  assert(pay?.confirm && pay.amount === cost, '触屏没有悬停报价，付款前必须能查看同一价格');
+  SA.S.upgradeCell(v.body[8][5], 1);
+  assert(stats().canDeploy);
+  preview(() => press(8, 3), 7.4);
+  preview(() => mode().dispatch('click', { shiftKey: true }), 7.4);
+  pay.onPaid();
+  const over = stats();
+  assert(!over.canDeploy && over.problems[0].includes('7.4 kg'), '实装提示与付款前的预测不一致');
+  pay = null;
+  press(10, 3);
+  assert(pay && !pay.lines.some(el => el?.className === 'warn bad'), '提高底盘承重后仍误报超重');
+  return true;
+}
+
 /** 通过画布已绘制的矩阵定位实际模块，验证拖拽分流、锚点和规则状态。 */
 function workshopPanZoom() {
   const { SA, doc, cv, elements, tick, flushTimers } = workshopRuntime();
@@ -533,7 +593,7 @@ function qualifierLessons() {
   assert.equal(focused.length, before);
   return { armorFreeAfterFirst: true, coolingResumes: true, touchFree: true, crownProgress: true };
 }
-function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), qualifierLessons: qualifierLessons(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
+function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), qualifierLessons: qualifierLessons(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopLoad: workshopLoad(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }

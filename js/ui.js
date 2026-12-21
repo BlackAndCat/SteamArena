@@ -210,14 +210,15 @@ SA.UI = (() => {
     const rows = (x) => [
       { k: 'power', name: SA.Config.text("editor_c9f16bb1e9d3"), pct: x.demand / Math.max(x.supply, x.demand, 1e-6), val: `${Math.round(x.demand)}/${Math.round(x.supply)}`, bad: x.demand > x.supply,
         note: SA.Config.text("ui_dd2ba6832fa3", `${SA.Phys.fmtKw(x.demand)}`, `${SA.Phys.fmtKw(x.equip)}`, `${SA.Phys.fmtKw(x.drive)}`, `${SA.Phys.fmtPower(x.supply)}`) },
-      { k: 'weight', name: SA.Config.text("ui_5081ead9bbce"), pct: x.weight / Math.max(x.load, x.weight, 1e-6), val: SA.tons(x.weight), bad: x.weight > x.load, note: SA.Config.text("ui_2304a7fe5bed", `${SA.tons(x.weight)}`, `${SA.tons(x.dryWeight)}`, `${SA.tons(x.load)}`, `${SA.ramMul(x.weight).toFixed(2)}`) },
+      // 腿件豁免底盘承重。刻度和预览均读载重，详情中的车重和撞击仍按实际质量计算。
+      { k: 'weight', name: SA.Config.text('editor_load'), pct: x.loadKg / Math.max(x.load, x.loadKg, 1e-6), val: SA.tons(x.loadKg), bad: !!x.overloadKg, note: SA.Config.text("ui_2304a7fe5bed", `${SA.tons(x.weight)}`, `${SA.tons(x.dryWeight)}`, `${SA.tons(x.load)}`, `${SA.ramMul(x.weight).toFixed(2)}`) },
       { k: 'speed', name: SA.Config.text("arena_0e14d148b46b"), pct: x.topSpeed / 100, val: SA.kmh(x.topSpeed), note: SA.Config.text("ui_bdad79e35b3e", `${SA.kmh(x.topSpeed)}`, `${SA.kmh(x.speed)}`, `${Math.round((x.speedMul || 0) * 100)}`, `${(x.brake || 0).toFixed(2)}`, `${(x.sway || 0).toFixed(2)}`) },
       ...(showReload ? [{ k: 'reload', name: SA.Config.text('editor_reload'), pct: x.power, val: Math.round(x.power * 100) + '%', note: SA.Guide?.stepText?.('garage.reload') || SA.Config.text('editor_reload') }] : []),
       { k: 'heat' },
       { k: 'water', name: SA.Config.text("battle_327b54d04f71"), pct: effW(x) / wScale, val: SA.Phys.fmtWater(x.water), note: SA.Config.text("ui_c6dd24aef1cf", `${x.tanks}`, `${SA.Phys.fmtWater(x.water)}`, `${x.waterSave < 1 ? SA.Config.text("ui_079442820900", `${f1(x.waterSave)}`) : ''}`) },
     ];
     const now = rows(s), nxt = preview ? rows(preview) : null;
-    const lim = { power: s.supply / Math.max(s.supply, s.demand, 1e-6), weight: s.load / Math.max(s.load, s.weight, 1e-6) };
+    const lim = { power: s.supply / Math.max(s.supply, s.demand, 1e-6), weight: s.load / Math.max(s.load, s.loadKg, 1e-6) };
     return h('div', { class: 'px-stats' },
       now.map((g, i) => {
         if (g.k === 'heat') return heatMeter(s);

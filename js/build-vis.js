@@ -158,3 +158,4 @@ SA.BUILD_VIS += '+crew-lamp'; // 武器按键上的副驾驶灯跟随高温警�
 SA.BUILD_VIS += '+fixture-report'; // 超时展示双方得分，战报明确返回赛程的去向。
 SA.BUILD_VIS += '+season-round'; // 锦标赛按赛季和轮次标明目标，战报可直接重试本轮。
 SA.BUILD_VIS += '+season-preview'; // 锦标赛试驾按当季对手的耐久和驾驶风格预览出战。
+SA.BUILD_VIS += '+load-preview'; // 升材和耐久改装在付款前提示整车超重，窄屏工具条保留维修报价与升材入口。

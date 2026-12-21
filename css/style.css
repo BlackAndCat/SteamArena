@@ -1463,6 +1463,9 @@ body[data-yard] #screen { min-height: 0; }
   .ed-main { gap: 5px; }
   .ed-stage { padding: 5px; border-width: 6px; }
   .ed-stage:has(.ed-view:not(:empty)) { padding-top: 50px; }
+  /* 升材只点车上零件，暂收起目录给蓝图让位。退出升材就恢复原目录和滚动位置。 */
+  .ed:has(.ed-dock [data-page-key="upgrade-mode"]) { grid-template-rows: var(--ed-summary) minmax(0, 1fr); }
+  .ed:has(.ed-dock [data-page-key="upgrade-mode"]) .ed-cat { display: none; }
   .ed-view { top: 0; bottom: auto; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
   .ed-view > * { flex: none; }
   .ed-dock { flex-direction: column; align-items: stretch; gap: 2px; padding: 2px 4px; border-width: 5px; }
@@ -1855,6 +1858,18 @@ body[data-yard] #screen { min-height: 0; }
 .ed-repair-button b { color: #dbad43; }
 .ed-repair-button:disabled { opacity: .45; cursor: default; filter: grayscale(1); }
 .ed-repair-icon { font-size: 20px; }
+
+/* 最窄横屏侧栏只有 206px，四个操作共用一行。报价独占第二行，不挤走切层、蓝图和升材。 */
+.ed-view.compact-tools { justify-content: center; gap: 2px; }
+.ed-stage > .ed-view.compact-tools { width: 100%; }
+.compact-tools > * { flex: 1 1 80px; min-width: 44px; max-width: 96px; }
+.compact-tools .btn { display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; padding: 0; height: 44px; border-width: 4px; border-image-width: 5px;
+  font: 600 12px/1.1 Arial, "Microsoft YaHei", sans-serif; letter-spacing: 0; }
+.compact-tools .ed-repair-all { min-width: 54px; }
+.compact-tools .ed-repair-button { width: 100%; gap: 3px; }
+.compact-tools .ed-layer span { font: bold 18px/1 Arial, sans-serif; }
+.compact-tools .bp-btn:last-child { min-width: 58px; }
 
 /* 交易只随右侧当前选件出现，过载警示随车况解除。 */
 .inventory-trade { display: flex; justify-content: flex-end; gap: 6px; padding: 0 8px 8px; }

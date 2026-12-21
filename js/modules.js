@@ -116,7 +116,7 @@ SA.Phys = {
 // 撞击伤害倍率：跟车重成正比（6 t 为 ×1），0.5 ~ 3 倍
 SA.ramMul = (kg) => Math.max(0.5, Math.min(3, kg / 6000));
 // 改装：武器加炮盾，底盘加裙板，撞击件加厚撞面，其余加附加装甲
-SA.upName = (id) => (SA.isWeapon(id) ? '炮盾' : SA.MODULES[id].layer === 'chassis' ? '加固裙板' : SA.MODULES[id].layer === 'ram' ? '加厚撞面' : '附加装甲');
+SA.upName = (id) => SA.Config.text(SA.isWeapon(id) ? 'editor_refit_gun' : SA.MODULES[id].layer === 'chassis' ? 'editor_refit_skirt' : SA.MODULES[id].layer === 'ram' ? 'editor_refit_ram' : 'editor_refit_armor');
 SA.upHp = (id) => (SA.isWeapon(id) ? 0.3 : 0.25);   // 每级耐久 +%
 SA.upCost = (id, lv) => Math.round(SA.MODULES[id].price * SA.K.UP_COST * lv);
 // 专项改造：基础骑士件恒为双足专属，通用动力／冷却件完成骑士改造后才限制底盘。
@@ -185,7 +185,7 @@ SA.fixIdentity = (cell) => {
 
 // ---------- 材料：模块品质 = 材料 ----------
 // 每次晋级开放下一档。第 5 档额外消耗乌兹钢锭，第 6、7 档各消耗一颗以太结晶。
-// mul：耐久、伤害、动力、水、冷却、撞击、活塞、承重、护甲、鱼叉强度一起放大；产热和重量不变，所以好材料更「省」
+// mul 同步放大耐久、伤害、动力、水、冷却、撞击、活塞、承重、护甲和鱼叉强度。零件干重不变，扩容后的满水载重增加。
 // cost：从上一级升到这一级的费用 = 模块原价 × cost；tint / a / lite / dark：换色（'color' 混合保留原图明暗，再提亮 / 压暗）
 // 持续伤害率和单发伤害同样随材料放大；产热和射速仍沿用模块原值。
 const MAT_SCALED = ['hp', 'dmg', 'mineDamage', 'dmgPerSec', 'supply', 'water', 'cool', 'ram', 'punch', 'load', 'armor', 'tetherStrength'];
