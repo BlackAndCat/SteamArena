@@ -555,7 +555,8 @@ function qualifierLessons() {
   };
   const { reference } = require('./fixed-balance');
   const focused = [], learned = new Set();
-  SA.Guide = { seen: id => learned.has(id), stepText: () => '', clear() {}, focusStep: id => focused.push(id) };
+  SA.Guide = { seen: id => learned.has(id), stepText: id => id === 'garage.shop' ? '开店提示' : '', clear() {}, focusStep: id => focused.push(id) };
+  SA.Story = { mark: key => learned.add(key.replace(/^guide:/, '')) };
   SA.S.d.opening = { phase: 'complete' };
   SA.S.d.camp.feat.push('shop');
   context.matchMedia = media => ({ matches: media === '(pointer: fine)', addEventListener() {}, removeEventListener() {} });
@@ -567,6 +568,7 @@ function qualifierLessons() {
   assert(SA.Editor.needsWorkshopLesson());
   SA.Editor.open();
   assert.equal(focused.at(-1), 'garage.pick_tank', '第三胜先选小水罐');
+  assert(!elements.some(el => el.className === 'panel-row shop-invite'), '水罐教学期间不应抢先提示商店');
   assert(!elements.some(el => Object.hasOwn(el, 'data-guide-free-refit')), '旧备战建议仍在显示');
   SA.S.d.vehicle = reference(SA, 4, 0);
   SA.Editor.open();
@@ -591,7 +593,24 @@ function qualifierLessons() {
   const before = focused.length;
   SA.Editor.open();
   assert.equal(focused.length, before);
-  return { armorFreeAfterFirst: true, coolingResumes: true, touchFree: true, crownProgress: true };
+  // 开店不夺取操作权、不收费。选中待购件再关闭时，清单和开关必须一起退出商店状态。
+  const toggle = () => elements.findLast(el => el.type === 'checkbox');
+  const switched = () => elements.findLast(el => el.className?.startsWith('switch '));
+  const money = SA.S.d.money;
+  assert(elements.some(el => el.className === 'panel-row shop-invite') && !learned.has('garage.shop'));
+  toggle().checked = true; toggle().dispatch('change');
+  assert(learned.has('garage.shop') && switched().className.includes(' on'));
+  const sale = elements.findLast(el => el.className?.includes('mrow') && el.className.includes('unowned'));
+  assert(sale, '开店后未列出可购买件');
+  sale.dispatch('click');
+  const selected = elements.findLast(el => el['data-page-key'] === sale['data-page-key']);
+  assert(selected.className.includes(' sel'), '未进入待购买件的选择状态');
+  const count = elements.length;
+  toggle().checked = false; toggle().dispatch('change');
+  assert(!switched().className.includes(' on'), '已关店但开关仍亮起');
+  assert(!elements.slice(count).some(el => el['data-page-key'] === sale['data-page-key']), '关店后未购件仍留在库存中');
+  assert.equal(SA.S.d.money, money, '浏览和取消选件不应付钱');
+  return { armorFreeAfterFirst: true, coolingResumes: true, touchFree: true, crownProgress: true, shop: true };
 }
 function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), qualifierLessons: qualifierLessons(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopLoad: workshopLoad(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };

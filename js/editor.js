@@ -1171,6 +1171,22 @@ SA.Editor = (() => {
   }
 
   // ---------- 右侧面板：页签 + 「商店」开关 / 蓝图筛选 ----------
+  // 海选出线后先让玩家装完水罐和铲斗。到 32 强前后仍没逛过店才在原开关旁提醒，不拦出战。
+  function shopHint() {
+    if (st.first || st.shop || !d().opening || stageWorkbench() || routeMode() || !has('shop')) return '';
+    const wins = lessonStage();
+    return (wins === 3 || wins === 4) && !SA.Guide.seen('garage.shop') ? SA.Guide.stepText('garage.shop') : '';
+  }
+  // 空仓按钮和开关共用入口。只在主动开店后记住已读，关店取消待购买件时也要同步开关外观。
+  function setShop(open) {
+    const focused = toolsEl.querySelector('.switch input:focus-visible');
+    if (open && shopHint()) SA.Story.mark('guide:garage.shop');
+    st.shop = open;
+    renderTools();
+    if (!open && st.sel && !stockCell(st.sel)) cancelSelection();
+    else renderInv();
+    if (focused) toolsEl.querySelector('.switch input')?.focus({ preventScroll: true });
+  }
   function renderTools() {
     toolsEl.innerHTML = '';
     const title = (t, extra) => h('div', { class: 'panel-title' }, h('b', {}, t), extra);
@@ -1182,17 +1198,12 @@ SA.Editor = (() => {
           h('button', { class: 'btn small', onclick: importDialog }, SA.Config.text("editor_e3eeaa364bd3"))));
       return;
     }
-    const owned = Object.values(d().inv).reduce((a, n) => a + n, 0);
+    const owned = Object.values(d().inv).reduce((a, n) => a + n, 0), hint = shopHint();
     toolsEl.append(title(SA.Config.text("editor_7d9c9bca7baf"), h('span', { class: 'muted' }, SA.Config.text("editor_a96bcf971039", `${owned}`))),
-      has('shop') && !st.first ? h('div', { class: 'panel-row' },
-        routeMode() ? h('span', { class: 'muted' }, SA.Config.text('route_craft_wallet', d().route.materials || 0)) : h('span'),
-        h('label', { class: `switch ${st.shop ? 'on' : ''}`, title: SA.Config.text("editor_66a163f614e7") },
-          h('input', { type: 'checkbox', checked: st.shop, onchange: (e) => {
-            st.shop = e.target.checked;
-            // 关闭商店后，逗留在光标上的未购买模板不能继续扣款。已有库存照常连放。
-            if (!st.shop && st.sel && !stockCell(st.sel)) cancelSelection();
-            else { renderTools(); renderInv(); }
-          } }),
+      has('shop') && !st.first ? h('div', { class: hint ? 'panel-row shop-invite' : 'panel-row' },
+        routeMode() ? h('span', { class: 'muted' }, SA.Config.text('route_craft_wallet', d().route.materials || 0)) : h('span', {}, hint),
+        h('label', { class: `switch ${st.shop ? 'on' : ''}`, title: (hint ? hint + ' ' : '') + SA.Config.text("editor_66a163f614e7") },
+          h('input', { type: 'checkbox', checked: st.shop, onchange: e => setShop(e.target.checked) }),
           h('span', { class: 'knob' }), SA.Config.text("editor_61f96c6aac6a"))) : '');
 
   }
@@ -1291,7 +1302,7 @@ SA.Editor = (() => {
     else if (!shown) invEl.append(h('div', { class: 'empty' },
       h('b', {}, SA.Config.text("editor_934c41f01b3a")),
       h('span', { class: 'muted' }, has('shop') && !st.first ? SA.Config.text("editor_8f7abe76989b") : SA.Config.text("editor_f7a79c7f5b47")),
-      has('shop') && !st.first ? h('button', { class: 'btn primary', onclick: () => { st.shop = true; renderTools(); renderInv(); } }, SA.Config.text("editor_e3e0b1d93238")) : null));
+      has('shop') && !st.first ? h('button', { class: 'btn primary', onclick: () => setShop(true) }, SA.Config.text("editor_e3e0b1d93238")) : null));
     invEl.scrollTop = keep;
   }
 
