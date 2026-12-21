@@ -722,7 +722,11 @@ SA.S = (() => {
   const setPlayMode = mode => mode === 'campaign';
   function payAmount(amount) { d.money -= amount; save(); }
   function repay(n) { const x = Math.min(n, d.debt); d.debt -= x; d.money -= x; }
-  function repairCells(cells) { for (const c of cells) c.hp = SA.V.maxHp(c); }
+  // 出战板修好后只在原页重绘。扣款时存下的仍是伤车，必须把整批修复后的耐久一并保存。
+  function repairCells(cells) {
+    for (const c of cells) c.hp = SA.V.maxHp(c);
+    if (cells.length) save();
+  }
   function upgradeMaterial(cell, u) {
     // 执行时重读规则，拒绝过期提示或直接调用绕过蒸汽 T3 上限；不额外扣除界面已经支付的费用。
     const current = matUpInfo(cell);

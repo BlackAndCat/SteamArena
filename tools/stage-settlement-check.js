@@ -210,6 +210,17 @@ function run() {
   button('全部修理 £').events.click();
   assert.strictEqual(SA.S.d.money, money + originalPrize - paidCost, '收费修理扣款不符');
   SA.V.each(SA.S.d.vehicle, cell => assert.strictEqual(cell.hp, SA.V.maxHp(cell), '收费修理未修复损伤'));
+  // 出战板按“扣款、修好、原页重绘”的顺序处理，不经过战报的跳转保存。
+  // 修好后立即刷新，报废件也要满血，不能只记住扣款却保留原损伤。
+  const damaged = [];
+  SA.V.each(SA.S.d.vehicle, cell => { cell.hp = 0; damaged.push(cell); });
+  const balance = SA.S.d.money, cost = damaged.reduce((sum, cell) => sum + SA.S.repairCost(cell), 0);
+  assert(cost > 0 && cost <= balance);
+  SA.S.payAmount(cost);
+  SA.S.repairCells(damaged);
+  SA.S.load();
+  assert.strictEqual(SA.S.d.money, balance - cost, '读档后维修款有误');
+  SA.V.each(SA.S.d.vehicle, cell => assert.strictEqual(SA.S.repairCost(cell), 0, '读档后同一损伤需要再次付费'));
 
   // 败北不享受免费修理；重打不结算奖金或战损。
   SA.S.reset();

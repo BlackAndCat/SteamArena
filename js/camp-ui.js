@@ -7,7 +7,7 @@ SA.CampUI = (() => {
   const d = () => SA.S.d;
   const { salvageOptions, unlockLines, chIndex, stage, dev } = SA.Camp;
 
-  function salvageDialog(survivors, next, received) {
+  function salvageDialog(survivors, next, received, onReport = false) {
     const opts = salvageOptions(survivors);
     if (!opts.length) { next(); return; }
     const name = (x) => (x.mt > 1 ? `${SA.MATS[x.mt].name}${M[x.id].name}` : M[x.id].name);
@@ -21,7 +21,8 @@ SA.CampUI = (() => {
       if (!SA.Camp.claimSalvage(x, received)) { SA.UI.toast(SA.Config.text("camp_ui_b4532df81ba6", `${name(x)}`)); next(); return; }
       // 对话框关闭时只保存了选择前的状态。领取后立即落盘，后续解锁窗口期间刷新也保留这件缴获。
       SA.S.save();
-      SA.UI.toast(SA.Config.text("camp_ui_758a9a07c654", `${name(x)}`));
+      // 紧凑战报直接列出刚选中的实物，避免成功提示遮住回车间按钮。
+      if (!onReport) SA.UI.toast(SA.Config.text("camp_ui_758a9a07c654", `${name(x)}`));
       next();
     } })), false, next);
   }

@@ -2093,7 +2093,12 @@
                 "mt": 1
               }
             ],
-            "tactic": "charge"
+            "tactic": "charge",
+            "balance": {
+              "hp": 1.14,
+              "speed": 1.12,
+              "damage": 1.15
+            }
           }
         }
       ],
@@ -2140,7 +2145,11 @@
                 "count": 1,
                 "mt": 1
               }
-            ]
+            ],
+            "balance": {
+              "hp": 0.84,
+              "damage": 0.84
+            }
           }
         },
         {
@@ -2164,7 +2173,7 @@
             "tactic": "salvo",
             "balance": {
               "damage": 1.32,
-              "hp": 1.22
+              "hp": 1.26
             }
           }
         },
@@ -2189,7 +2198,7 @@
             ],
             "tactic": "siege",
             "balance": {
-              "hp": 0.76,
+              "hp": 0.59,
               "damage": 0.65
             }
           }

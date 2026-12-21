@@ -147,3 +147,4 @@ SA.BUILD_VIS += '+battle-cues'; // 开战号令、普通与首领胜利短曲、
 SA.BUILD_VIS += '+playtest-dec21'; // 教学与车间交易、赛前减字、手动漫画、远景视差和人声混音。
 SA.BUILD_VIS += '+entry-heat'; // 开场配乐、分层视差、车手退场和高清漫画裁切。
 SA.BUILD_VIS += '+race-guide'; // 继续存档、车间、战报和出战页共用实际晋级轮次与下一场入口。
+SA.BUILD_VIS += '+race-receipt'; // 战报分开列出未付修理费、首胜赠品和已经亲手选中的缴获。

@@ -1107,6 +1107,8 @@
     "result_stat_taken": "Damage taken",
     "result_stat_time": "Time",
     "result_victory_income": "Victory earnings",
+    "result_repair_quote": "Workshop repairs cost {{0}}. No charge yet.",
+    "result_salvaged": "Salvaged · {{0}}",
     "result_new_part": "New part acquired",
     "result_reveal": "Click to reveal",
     "result_fire_ready": "Hold left click to test-fire",

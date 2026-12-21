@@ -404,6 +404,8 @@ SA.UI = (() => {
   function reportGift(item) {
     const m = SA.mod(item.id, item.mt), look = SA.uniqueByKey(item.key)?.look;
     const name = SA.uniqueByKey(item.key)?.name || m.name;
+    // 缴获在“拿走”时已经由玩家确认。金线下直接列明实物和材质，保留武器试射，不再要求揭晓一次。
+    const title = item.salvage ? SA.Config.text('result_salvaged', item.mt > 1 ? `${SA.MATS[item.mt].name} · ${name}` : name) : name;
     const unknown = reportLabel('result_new_part', SA.Config.text('arena_first_win_title'));
     const card = h('button', { type: 'button', class: `report-gift unrevealed ${item.salvage ? 'result-loot' : ''}`, 'aria-label': unknown });
     const picture = rewardPicture(item), cv = h('canvas', { class: 'px', width: 420, height: 220 });
@@ -495,17 +497,23 @@ SA.UI = (() => {
     });
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) card.addEventListener(event, release);
     card.addEventListener('pointerleave', () => { release(); target = m.rest || 0; wake(); });
-    card.addEventListener('click', e => {
-      if (!revealed) {
-        revealed = true; card.classList.remove('unrevealed'); card.classList.add('revealed'); card.setAttribute('aria-label', name);
-        label.replaceChildren(name, h('b', {}, ` ×${item.count || 1}`));
-        status.textContent = weapon ? fireHint : '';
+    const reveal = () => {
+      revealed = true; card.classList.remove('unrevealed'); card.classList.add('revealed'); card.setAttribute('aria-label', title);
+      label.replaceChildren(title, h('b', {}, ` ×${item.count || 1}`));
+      status.textContent = weapon ? fireHint : '';
+      if (!item.salvage) {
         SA.Audio?.play?.('scrap.pickup', { x: 0.5, vol: 0.45 });
         SA.Audio?.rewardChime?.();
-        draw();
-      } else if (e.detail === 0) { fire(); wake(); }
+      }
+      draw();
+    };
+    card.addEventListener('click', e => {
+      if (!revealed) reveal();
+      else if (e.detail === 0) { fire(); wake(); }
     });
-    card.append(cv, label, status); draw();
+    card.append(cv, label, status);
+    if (item.salvage) reveal();
+    else draw();
     return card;
   }
 
@@ -605,7 +613,7 @@ SA.UI = (() => {
         other ? h('div', {}, SA.Config.text(follow ? 'league_next' : 'league_optional', SA.Config.text(other.mode === 'side' ? 'arena_side_tab' : 'league_' + other.mode), other.name)) : null);
     }
     const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
-      ? (next) => SA.Camp.salvageDialog(p.survivors, next, received)
+      ? (next) => SA.Camp.salvageDialog(p.survivors, next, received, compactReport)
       : (next) => SA.Camp.unlockDialog(p.unlock, next));
     // 重打不再发放实物。商业复赛的战报只显示实际收到的合同奖金。
     if (res.replay) {
@@ -647,6 +655,8 @@ SA.UI = (() => {
         reportDialog(res, [
           reportStats(res),
           gain ? h('div', { class: 'report-money' }, h('span', {}, reportLabel('result_victory_income', SA.Config.text('arena_f7bb3f29fe85'))), h('b', {}, `${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}`)) : null,
+          // 只报价，实际修复仍由玩家在车间或出战板确认。免修和无损时不占用票面。
+          reportOnly && cost ? h('div', { class: 'report-repair' }, SA.Config.text('result_repair_quote', money(cost))) : null,
           at?.challenge.promotion && res.win ? h('div', { class: 'warn' }, SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name)) : null,
           raceNotice(),
           received?.length ? h('div', { class: 'result-plan report-gifts' }, received.map(reportGift)) : challenge ? resultArt(received, res, d.vehicle) : null,

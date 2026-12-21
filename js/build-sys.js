@@ -116,3 +116,4 @@ SA.BUILD_SYS += '+crown-nine'; // 冠军赛、独立可选胜场、商业复赛�
 SA.BUILD_SYS += '+playtest-dec21'; // 海选实物、超额动力与装填、按装车顺序分配武器键、白旗结算。
 SA.BUILD_SYS += '+entry-heat'; // 车间水冷教学和按实际热负荷预演。
 SA.BUILD_SYS += '+league-pace'; // 海选整备金、晋级实物与商店分流，可选对手和赛季名单随胜场揭晓。
+SA.BUILD_SYS += '+qualifier-tuning'; // 海选冲撞、首组可选对手、高抛炮供能与赛前维修存档。

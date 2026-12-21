@@ -1106,6 +1106,8 @@
     "result_stat_taken": "承受伤害",
     "result_stat_time": "用时",
     "result_victory_income": "胜利收入",
+    "result_repair_quote": "车间修理需 {{0}}，尚未扣款",
+    "result_salvaged": "缴获 · {{0}}",
     "result_new_part": "获得新部件",
     "result_reveal": "点击揭晓",
     "result_fire_ready": "按住左键试射",
