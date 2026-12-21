@@ -26,7 +26,7 @@ SA.Editor = (() => {
   // 关卡车工作台共用编辑器，但其分类选择不写入普通游戏车间的偏好。
   const stageWorkbench = () => !!document.querySelector('#assembly-screen > #screen');
   function saveCat() { if (stageWorkbench()) return; try { localStorage.setItem('steam_arena_cat_v1', st.cat || ''); } catch (e) { /* ignore */ } }
-  let cv, g, stage, tipEl, viewEl, ctxEl, toolsEl, invEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, repairEl = null;
+  let cv, g, stage, tipEl, viewEl, ctxEl, toolsEl, invEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null;
   // 横屏只搬动既有节点，保留按钮、拖拽事件与选件状态；方向监听在模块初始化时仅注册一次。
   const landscapeQuery = matchMedia('(orientation: landscape) and (max-width: 1100px)');
   let editorEl, mainEl, catalogEl, orderEl, landscapeEl, paneSlotEl, landscapeExitEl, paneButtons, landscapePane = 'parts';
@@ -149,8 +149,7 @@ SA.Editor = (() => {
     sheetEl = h('aside', { class: 'ed-sheet px-sk px-sk-iron px-drop' }, SA.PX.ui.img(SA.PX.bigClip(34), 2, 'position:absolute;left:50%;top:-6px;margin-left:-34px;z-index:2'), plateEl);
     viewEl = h('div', { class: 'ed-view' });
     leverEl = h('div', { class: 'ed-lever' });
-    repairEl = h('div', { class: 'ed-repair-all' });
-    stage = h('div', { class: 'ed-stage' }, cv, viewEl, repairEl, tipEl,
+    stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl,
       h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?'));
     // 中间：画布 + 下方操作栏；右边：模块清单 / 蓝图库（拖出车外的模块丢到这里就回库存）
     ctxEl = h('div', { class: 'dock-ctx' });
@@ -1032,12 +1031,13 @@ SA.Editor = (() => {
       ...(s.canDeploy ? [] : [h('div', { class: 'px-hand px-prob ed-exit-warn', title: s.problems.join('\n') }, SA.Config.text("editor_c196582c3cc5", `${s.problems.length}`))]));
   }
 
-  // 画布右上角：看哪一层 + 蓝图库开关（右侧面板在模块清单和蓝图库之间切换）
+  // 蓝图上方共用一条工具栏，维修放在起始位置，窄屏横向滚动时也能先看到报价。
   function setDock(k) { st.dock = k; st.sel = null; st.pick = null; st.bp = null; st.up = false; renderAll(); }
   function renderView() {
     viewEl.innerHTML = '';
     const setLayer = (k) => { st.layer = k; st.pick = null; if (st.sel && SA.V.layerOf(kid(st.sel)) !== k) st.sel = null; renderAll(); };
     viewEl.append(...[
+      repairButton(),
       has('side') ? SA.PX.ui.toggle(SA.Config.text("editor_9155623ce3b0"), SA.Config.text("editor_edc7ed624d70"), st.layer === 'side', () => setLayer(st.layer === 'side' ? 'body' : 'side')) : null,
       bpOpen() ? h('button', { class: `btn small bp-btn ${st.dock === 'bps' ? 'on' : ''}`, title: SA.Config.text("editor_3dff92be0c24"),
         onclick: () => setDock(st.dock === 'bps' ? 'mods' : 'bps') }, SA.SPR.iconCanvas('scroll', st.dock === 'bps' ? '#e4e0d6' : '#f5d77a', 2), SA.Config.text("editor_3b2ceb32df23")) : null,
@@ -1236,13 +1236,12 @@ SA.Editor = (() => {
   }
 
   function renderDock() { renderPlate(); renderCtx(); renderInv(); }
-  function renderAll() { if (st.up && !upOpen()) st.up = false; renderPlate(); renderView(); renderCtx(); renderTools(); renderInv(); renderRepair(); }
-  // 修理入口固定在蓝图上方中央。满血也保留按钮，使价格和不可用状态始终明确。
-  function renderRepair() {
-    repairEl.innerHTML = '';
-    if (stageWorkbench() || !has('shop')) return;
+  function renderAll() { if (st.up && !upOpen()) st.up = false; renderPlate(); renderView(); renderCtx(); renderTools(); renderInv(); }
+  // 满耐久也保留维修按钮，未开放商店时则不给工具栏留空位。
+  function repairButton() {
+    if (stageWorkbench() || !has('shop')) return null;
     const cells = damagedCells(), cost = cells.reduce((sum, cell) => sum + SA.S.repairCost(cell), 0);
-    repairEl.append(h('button', { class: 'btn ed-repair-button', disabled: !cells.length || d().money < cost, onclick: () => repair(cells) },
+    return h('div', { class: 'ed-repair-all' }, h('button', { class: 'btn small ed-repair-button', disabled: !cells.length || d().money < cost, onclick: () => repair(cells) },
       h('span', { class: 'ed-repair-icon', 'aria-hidden': true }, '⚒'), SA.Config.text('editor_repair_all'), h('b', { class: 'gold' }, money(cost))));
   }
 

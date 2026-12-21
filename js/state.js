@@ -495,12 +495,14 @@ SA.S = (() => {
 
   // 战斗结算只更新存档并返回原提示；缴获与解锁弹窗由视觉层按顺序呈现。
   const drawFee = (prize) => Math.max(ECON.drawFeeMinimum, Math.round(prize * ECON.drawFeeRate / ECON.drawFeeStep) * ECON.drawFeeStep);
-  function settleBattle(res) {
+  function settleBattle(res, { claimVictoryRepair = false } = {}) {
     const lines = [], pre = [], money0 = d.money;
     // 序战结尾由独立演出回调调用 finishOpeningDuel，任何重复的通用结算都不能写入正式资产或战绩。
     if (res.opts?.openingDuel) return { lines, pre, money0 };
     let received = [];
-    const repairFree = res.mode === 'campaign' && res.opts?.repairFree === true;
+    // 只有回车间入口的胜利战报随结算领取免修。独立维修按钮仍可手动领取，复赛不再领取首胜待遇。
+    const repairFree = res.mode === 'campaign' && (res.opts?.repairFree === true ||
+      (claimVictoryRepair && res.win && !res.draw && !res.replay && res.opts?.victoryRepairFree === true));
     // 教学关的全结果免修只处理当前参赛车；重打虽不记战损，原有旧伤也一并免修。
     const repairCurrentVehicle = () => {
       let count = 0;

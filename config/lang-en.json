@@ -1108,6 +1108,7 @@
     "result_stat_time": "Time",
     "result_victory_income": "Victory earnings",
     "result_repair_quote": "Workshop repairs cost {{0}}. No charge yet.",
+    "result_prior_repair": "Repair prior damage {{0}}",
     "result_salvaged": "Salvaged · {{0}}",
     "result_new_part": "New part acquired",
     "result_reveal": "Click to reveal",

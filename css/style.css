@@ -1672,6 +1672,7 @@ body[data-yard] #screen { min-height: 0; }
   padding: 8px 18px; border: 2px solid #aa8a4e; background: #cfb474; color: #334e25; font-size: 21px; }
 .report-money b { white-space: nowrap; }
 .report-repair { flex: none; color: #78380f; font-size: 15px; text-align: right; }
+.report-outcome { flex: none; text-align: center; font-size: 16px; line-height: 1.5; }
 .report-next { flex: none; text-align: center; color: #743812; font-weight: bold; line-height: 1.45; }
 .report-next > div { margin-top: 4px; color: #48351b; font-size: 15px; font-weight: normal; }
 /* 三件首胜赠品在桌面并排。常见笔记本高度下，给修理报价、晋级提示和下方收据留足空间。 */
@@ -1721,6 +1722,9 @@ body[data-yard] #screen { min-height: 0; }
   .report-gifts:has(> :nth-child(3)) .report-gift-status { font-size: 14px; line-height: 1.2; }
 }
 .battle-report .rp-sum { flex: none; }
+/* 旧伤明细保留在战损对照图之后，压低图纸高度，让失败原因和本次重试代价先出现在同屏。 */
+.battle-report .panel-body:has(.report-outcome) { gap: 8px; padding-block: 10px; }
+.battle-report .report-outcome ~ .result-repair canvas { height: clamp(64px, 11vh, 94px); }
 /* 触屏省去鼠标图标。多件奖励在窄屏并排，长清单仍可纵向滚动。 */
 @media (pointer: coarse) {
   .report-gift.unrevealed .report-gift-status::before { display: none; }
@@ -1739,10 +1743,14 @@ body[data-yard] #screen { min-height: 0; }
   .report-gift canvas { max-height: 126px; }
   .report-money { font-size: 20px; padding: 8px 16px; }
   .battle-report .dialog-actions { padding: 8px 12px; }
-  .battle-report .dialog-actions > .btn { min-width: 0; min-height: 44px; flex: 1 1 auto; }
+  .battle-report .dialog-actions > .btn { min-width: 0; min-height: 44px; flex: 1 1 auto; white-space: normal; line-height: 1.25; }
 }
 /* 窄屏英语战报要给轮次、首胜物品和操作留出高度，长时间单位不能越过表格边。 */
 @media (max-width: 420px) {
+  /* 小票面省去费率刻度，优先保留受损件名、损伤程度和实际价格。 */
+  .battle-report .rp-row:not(.more, .total) { grid-template-columns: 34px minmax(0, 1fr) auto auto; gap: 4px; }
+  .battle-report .rp-row .rp { display: none; }
+  .battle-report .rp-row .lost { color: #78380f; }
   :lang(en) .report-stats th { font-size: 13px; padding: 5px 2px; line-height: 1.25; }
   :lang(en) .report-stats td { font-size: 16px; padding: 5px 2px; line-height: 1.25; }
   :lang(en) .report-money { font-size: 16px; padding: 5px 8px; gap: 8px; }
@@ -1798,7 +1806,7 @@ body[data-yard] #screen { min-height: 0; }
 .first-detail .ed-sheet-row { margin-bottom: 6px; }
 .first-detail .px-btn { display: block; margin-top: 12px; }
 
-.ed-repair-all { position: absolute; z-index: 4; top: 12px; left: 50%; transform: translateX(-50%); }
+.ed-repair-all { flex: none; }
 .ed-repair-button { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .ed-repair-button b { color: #dbad43; }
 .ed-repair-button:disabled { opacity: .45; cursor: default; filter: grayscale(1); }

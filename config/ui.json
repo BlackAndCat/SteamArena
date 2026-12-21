@@ -1107,6 +1107,7 @@
     "result_stat_time": "用时",
     "result_victory_income": "胜利收入",
     "result_repair_quote": "车间修理需 {{0}}，尚未扣款",
+    "result_prior_repair": "修复旧伤 {{0}}",
     "result_salvaged": "缴获 · {{0}}",
     "result_new_part": "获得新部件",
     "result_reveal": "点击揭晓",

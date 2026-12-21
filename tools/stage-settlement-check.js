@@ -28,7 +28,8 @@ function runtime(chooseSalvage = false) {
     // 结算图纸会读取实物缩略图的透明边界。给一枚有左右透明边的像素，便于验证真实裁剪和绘制。
     getContext() {
       return { getImageData: () => ({ data: [0, 0, 0, 0, 60, 40, 20, 255, 0, 0, 0, 0] }),
-        drawImage: (image, x, y) => { this.crop = [x, y]; }, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} };
+        drawImage: (image, x, y) => { this.crop = [x, y]; }, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+        save() {}, restore() {}, translate() {}, scale() {} };
     }
     focus() {}
     remove() {}
@@ -43,6 +44,7 @@ function runtime(chooseSalvage = false) {
   context.document.querySelector = selector => selector === '#modal' ? modal : selector === '#toast' ? toast : new Element();
   context.document.body = new Element('body');
   SA.SPR.moduleCanvas = () => Object.assign(new Element('canvas'), { width: 3, height: 1 });
+  SA.SPR.drawModule = () => {};
   SA.SPR.renderVehicle = () => new Element('canvas');
   SA.PX = { init() {}, gear: () => new Element(), RAMP: { brass: [] }, ui: {
     btn: () => new Element('button'), counter: () => new Element(), plate: () => new Element(), tag: () => new Element(),
@@ -74,7 +76,39 @@ function runtime(chooseSalvage = false) {
     const visit = item => item instanceof Element && (item.tag === 'button' && item.textContent.includes(label) ? item : item.children.map(visit).find(Boolean));
     return visit(modal);
   }
-  return { SA, play, modal, toast, button };
+  return { SA, context, play, modal, toast, button };
+}
+
+// 同一辆带旧伤的车退出、战败或打平，战报应解释本场结算，不能把原有维修单算成新增战损。
+function checkRetryReport() {
+  const { SA, context, play, modal, button } = runtime();
+  context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
+  SA.S.reset();
+  for (let i = 0; i < 3; i++) SA.Camp.win();
+  const entry = SA.S.arenaEntries('camp').find(row => row.next);
+  SA.V.each(SA.S.d.vehicle, cell => { cell.hp -= 1; });
+  const before = JSON.stringify(SA.S.d.vehicle);
+  for (const outcome of ['loss', 'draw', 'retreat']) {
+    const res = play(entry, outcome);
+    SA.UI.afterBattle(res);
+    assert(modal.textContent.includes(res.reason), '战报缺少本场结束原因');
+    assert(modal.textContent.includes(SA.Config.text('ui_challenge_retry_condition')), '战报未交代重试保留车况');
+    assert(button(SA.Config.text('result_prior_repair', '').trim()), '战报没有区分旧伤和本场战损');
+    assert(!modal.textContent.includes(SA.Config.text('result_victory_income')), '平局出场费误写为胜利收入');
+    SA.S.load();
+    assert.strictEqual(JSON.stringify(SA.S.d.vehicle), before, '重试前车况发生了变化');
+  }
+  // 寿辰前夜只在首次获胜时免修。紧凑战报没有维修按钮，关闭或刷新前应已完成修复。
+  while (SA.Camp.crownWins() < 8) SA.Camp.win();
+  for (let i = 0; i < 4; i++) SA.Camp.win(SA.Camp.stage(5, i));
+  const eve = SA.S.arenaEntries('extra').find(row => row.number === 33);
+  const money = SA.S.d.money;
+  SA.UI.afterBattle(play(eve, 'win'));
+  assert(modal.textContent.includes(SA.Config.text('ui_repair_free_done')), '战报未说明胜利免修已兑现');
+  assert(!button(SA.Config.text('ui_cf2f1a6510a9')), '免修已自动兑现又出现手动维修按钮');
+  SA.S.load();
+  assert.strictEqual(SA.S.d.money, money + eve.prize, '胜局免修扣了维修费');
+  SA.V.each(SA.S.d.vehicle, cell => assert.strictEqual(cell.hp, SA.V.maxHp(cell), '胜利免修未保存'));
 }
 
 // 不能只测 claimSalvage 的返回值。走真实手选弹窗，检查战利品带进结算图纸且刷新不丢。
@@ -102,6 +136,7 @@ function checkSalvageChoice() {
 
 function run() {
   checkSalvageChoice();
+  checkRetryReport();
   const { SA, play, modal, toast, button } = runtime();
   SA.S.reset(); // 无序战标记的原存档沿用作者奖金开关。
   // 结算提示采用当前语言配置，改短文案后仍需同时验证提示非空、车辆修满和实际扣款。
@@ -244,6 +279,9 @@ function run() {
   // 先赢首份商业合同才会出现第一场精英赛。
   for (const kind of ['commercial', 'elite', 'side', 'extra']) {
     const next = SA.S.arenaEntries(kind).find(e => e.next);
+    SA.UI.afterBattle(play(next, 'loss'));
+    button(SA.Config.text('arena_back_garage')).events.click();
+    assert.strictEqual(selected, next.key, '进车间后丢失刚才选择的对手');
     selected = null;
     SA.UI.afterBattle(play(next, 'loss'));
     button(SA.Config.text('ui_challenge_retry')).events.click();

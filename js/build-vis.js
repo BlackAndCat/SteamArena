@@ -148,3 +148,5 @@ SA.BUILD_VIS += '+playtest-dec21'; // 教学与车间交易、赛前减字、手
 SA.BUILD_VIS += '+entry-heat'; // 开场配乐、分层视差、车手退场和高清漫画裁切。
 SA.BUILD_VIS += '+race-guide'; // 继续存档、车间、战报和出战页共用实际晋级轮次与下一场入口。
 SA.BUILD_VIS += '+race-receipt'; // 战报分开列出未付修理费、首胜赠品和已经亲手选中的缴获。
+SA.BUILD_VIS += '+race-invite'; // 切组与继续存档优先定位本轮邀请，补打旧赛后保留手选对手。
+SA.BUILD_VIS += '+repair-access'; // 维修和蓝图库并排，战报标明原因与旧伤报价。

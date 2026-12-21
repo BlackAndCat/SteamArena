@@ -93,7 +93,11 @@ SA.Arena = (() => {
     if (st.pick.camp == null) st.pick.camp = `${SA.Camp.chIndex()},${Math.min(D.camp.st, SA.CAMPAIGN[SA.Camp.chIndex()].stages.length - 1)}`;
     const list = SA.S.arenaEntries(st.mode);
     const pickKey = st.pick[st.mode];
-    const cur = list.find(x => x.key === pickKey) || list.find(x => x.next) || list.find(x => !x.lock) || list[0] || null;
+    // 手选优先。首次打开分组时先找本轮已开放的邀请，直冲晋级或读档后仍与战报一致。
+    // 早先跳过的赛程保留原次序；本轮已经打完，就从最早漏掉的对手补起。
+    const lastWin = SA.RULES.league.camp[SA.Camp.crownWins() - 1] || 0;
+    const cur = list.find(x => x.key === pickKey) || list.find(x => x.next && x.number > lastWin)
+      || list.find(x => x.next) || list.find(x => !x.lock) || list[0] || null;
     if (cur) st.pick[st.mode] = cur.key;
     // 可选赛、手选重赛和街头赛也要如实显示目的地。车间无需为此重建出战名单。
     if (cur && st.mode !== 'tour' && (st.mode !== 'camp' || cur.replay)) {
