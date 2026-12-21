@@ -649,6 +649,8 @@ SA.Battle = (() => {
     if (!B.headless && view) view.emit(type, data);
   }
 
+  // 喷射器按这一小段喷射时间折算产热，普通炮和整轮齐射只计一次。
+  const shotHeat = w => w.m.heatPerSec ? w.m.heat * w.m.reload : w.m.heat;
   function fire(s, o, w, side, focus = s.focus) {
     // 鱼叉已牵引时保持绳索，直到绳索断开才允许再次发射。
     if (w.cell.id === 'harpoon' && s.tether) return;
@@ -695,7 +697,7 @@ SA.Battle = (() => {
     if (w.m.quenchTime) {
       const { hit, end } = traceWater(s, o, w, barrel(s,w), jit);
       B.streams.push({ x: muzzleShot.x, y: muzzleShot.y, tx: end[0], ty: end[1], life: 0.32, from: s });
-      s.heat += w.m.heat;
+      s.heat += shotHeat(w);
       const furnace = hit && o.v[hit.layer][hit.r][hit.c];
       if (furnace && isFurnace(furnace.id)) {
         furnace.quench = w.m.quenchTime;
@@ -711,8 +713,7 @@ SA.Battle = (() => {
       const tick = w.m.reload < 1 && w.m.heatPerSec ? w.m.reload : 1;
       B.shots.push({ ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: w.m.range || 0, side, from: s, to: o, weapon: w.m, weaponCell: w.cell, focusAtFire: charged, dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg), heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0), big: w.m.proj === 'shell' });
     }
-    // 连续喷射的 heat 是自身每秒产热，普通武器的 heat 是每轮（齐射也只算一轮）。
-    s.heat += w.m.heatPerSec ? w.m.heat * w.m.reload : w.m.heat;
+    s.heat += shotHeat(w);
     // 制退与反作用：炮管后坐（动态模块）、车身被往后推、整车晃一下；越重的车越稳
     const dir = isP(s) ? 1 : -1, up = w.m.arc === 'high';
     s.anim.gun(w.key, w.m);
@@ -1683,6 +1684,10 @@ SA.Battle = (() => {
       if (s.timers[w.key] > 0 || (s.relayGun && s.relayGun !== w.key)) continue;
       s.timers[w.key] = 0;
       let manual = mine, sideShot = mine ? side : coAt?.layer === 'side';
+      // 真人车的副驾驶在高温警报时停火，降温后自行恢复。逐门核算同帧产热，不能一轮齐射烧停整车。
+      // 只暂停自动击发和自动蓄压，手操炮仍可冒险发射，既有蓄压保留最初扣动扳机的人。
+      if (isHuman(s) && !(w.cell.prime?.manual ?? mine) &&
+          (s.heat > s.heatMax * T.HEAT_ALERT || s.heat + shotHeat(w) >= s.heatMax)) continue;
       if (!w.cell.prime) {
         const trigger = mine ? firing && (ready(w) || (isHuman(s) && w.m.chargeTime && !B.releaseOnly))
           : co && pt && Math.abs(want - cur) < T.AIM_TURN_THRESHOLD && (!w.m.range || heatJetReach(s, w, pt));

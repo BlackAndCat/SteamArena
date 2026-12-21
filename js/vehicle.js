@@ -847,8 +847,12 @@ SA.V = (() => {
     const util = s.supply ? Math.min(1, s.demand / s.supply) : 0;
     const weapons = [];
     each(v, (cell, r, c, layer) => { if (alive(cell) && SA.isGun(cell.id)) weapons.push({ cell, r, c, layer }); });
+    // 车间按出战时的可用炮组显示驾驶分工。被挡的炮仍可装填，但不占用手操或副驾驶炮组。
+    const clear = s.blocked.length ? weapons.filter(w => w.layer !== 'body' || !s.blocked.some(b => b.r === w.r && b.c === w.c)) : weapons;
+    const crew = crewPlan(clear, s.drivers, null);
+    s.gunGroups = crew.groups.length;
+    s.crewedGroups = s.drivers && crew.selected ? 1 + crew.autoGroups.length : 0;
     // 纸面持续产出与战斗共用逐门并行、富余人员辅助的口径；单门装填速率最多 1.5 倍。
-    const crew = crewPlan(weapons, s.drivers, null);
     const crewRate = weapons.length ? (Math.min(crew.loaders, weapons.length)
       + crew.assistRate * Math.min(Math.max(0, crew.loaders - weapons.length), weapons.length)) / weapons.length : 0;
     let weaponHeat = 0;

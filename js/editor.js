@@ -163,10 +163,10 @@ SA.Editor = (() => {
     editorEl = h('div', { class: 'ed' + (st.desktop ? ' desktop-workshop' : '') + (st.first ? ' first-workshop' : '') }, sheetEl, mainEl, catalogEl);
     landscapePane = 'parts';
     paneButtons = ['stats', 'parts'].map((pane) => h('button', { class: 'btn small', type: 'button',
-      'data-editor-pane': pane, onclick: () => setLandscapePane(pane) }, pane === 'stats' ? '性能' : '零件'));
+      'data-editor-pane': pane, onclick: () => setLandscapePane(pane) }, SA.Config.text(pane === 'stats' ? 'editor_pane_stats' : 'editor_pane_parts')));
     paneSlotEl = h('div', { class: 'ed-landscape-slot' });
     landscapeExitEl = h('div', { class: 'ed-dock ed-landscape-exit' });
-    landscapeEl = h('aside', { class: 'ed-landscape-controls' }, h('nav', { class: 'ed-landscape-panes', 'aria-label': '车间侧栏' }, ...paneButtons), paneSlotEl, landscapeExitEl);
+    landscapeEl = h('aside', { class: 'ed-landscape-controls' }, h('nav', { class: 'ed-landscape-panes', 'aria-label': SA.Config.text('editor_panes') }, ...paneButtons), paneSlotEl, landscapeExitEl);
     screen.append(editorEl);
 
     cv.addEventListener('pointerdown', onCanvasDown);
@@ -956,6 +956,15 @@ SA.Editor = (() => {
   const showReload = s => !d().opening || lessonStage() >= 2 || SA.Guide.seen('garage.reload') ||
     !!SA.V.countIds(veh()).cannon_s || (s.boilers && s.demand >= s.supply * 1.5);
 
+  // 海选后首次装上多组炮或多人舱时再显示分工。只统计当前车，不把手里尚未装上的零件算进去。
+  function crewRow(s) {
+    if (stageWorkbench() || st.first || lessonStage() < 3 || !s.gunGroups || (s.drivers <= 1 && s.gunGroups === 1)) return null;
+    const row = h('div', { class: 'ed-sheet-row', 'data-stat': 'crew' },
+      h('span', {}, SA.Config.text('editor_drivers', s.drivers)),
+      h('b', {}, SA.Config.text('editor_gun_groups', s.crewedGroups, s.gunGroups)));
+    return SA.PX.ui.tip(row, () => [h('div', { class: 'tp-ks' }, SA.Config.text('editor_gun_groups_note'))]);
+  }
+
   // 桌面性能单贯穿所有关卡。仅首次组装逐步揭示属性、锁定部件和出战入口。
   function desktopPlate(nameIn, s, UI) {
     const ready = st.build ? SA.S.openingReady(s) : s.canDeploy;
@@ -990,6 +999,8 @@ SA.Editor = (() => {
       stats.append(SA.UI.heatMeter(s));
     }
     plateEl.append(stats);
+    const crew = crewRow(s);
+    if (crew) plateEl.append(crew);
 
     if (!st.first) {
       for (const p of s.problems) plateEl.append(h('div', { class: 'px-hand px-prob' }, p));
@@ -1023,7 +1034,8 @@ SA.Editor = (() => {
       nameIn,
       diagnosis?.summary,
       h('div', { class: 'ed-sheet-row' }, h('span', {}, SA.Config.text("editor_9566c6f70a0d"), UI.num(s.rating)), s.problems.length ? UI.hand(SA.Config.text("editor_1e9ad60f3353", `${s.problems.length}`), 15) : h('span', { class: 'px-small' }, SA.Config.text("editor_4163fd6a7d4d"))),
-      SA.UI.pxStats(diagnosis?.displayStats || s, sheetVehicle, preview, showReload(s))].filter(Boolean));
+      SA.UI.pxStats(diagnosis?.displayStats || s, sheetVehicle, preview, showReload(s)),
+      crewRow(s)].filter(Boolean));
     // 触屏的出战按钮放在工单右端，首车装齐前禁用。
     leverEl.innerHTML = '';
     const assembling = d().opening?.phase === 'build';

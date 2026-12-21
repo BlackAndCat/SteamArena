@@ -153,3 +153,5 @@ SA.BUILD_VIS += '+repair-access'; // 维修和蓝图库并排，战报标明原�
 SA.BUILD_VIS += '+reserve-power'; // 准星、动力灯和驾驶按钮区分暂时熄火、蓄汽供能与彻底断供。
 SA.BUILD_VIS += '+retreat-confirm'; // 暂停和仪表共用可取消的撤退确认，窄屏保留可点的操纵区。
 SA.BUILD_VIS += '+gift-count'; // 首胜黑板分开写主奖件数与其他部件的种类数。
+SA.BUILD_VIS += '+crew-sheet'; // 海选后的车间性能单显示驾驶人数和可同时操控的炮组。
+SA.BUILD_VIS += '+crew-lamp'; // 武器按键上的副驾驶灯跟随高温警报切换颜色。

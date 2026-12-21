@@ -2611,7 +2611,7 @@ SA.BattleView.create = function createBattleView(api) {
     hud.ramOnly = driveOnly && api.canMelee(p);
     hud.root.classList.toggle('drive-only', !!driveOnly);
     hud.root.classList.toggle('ram-only', !!hud.ramOnly);
-    // 纯驾驶也能闪避和等对方过热，但不能造成主动伤害。保留油门，同时亮出可选的撤退入口。
+    // 失炮且没有专用撞击件时仍能推车、闪避或等对方过热。保留油门，同时亮出可选的撤退入口。
     hud.root.classList.toggle('stranded', live && noRanged && !hud.ramOnly);
     LAMPS.forEach(([id, nm, col], i) => {
       const [lv, why] = lamps[id], lit = lv === 1 || (lv === 2 && blink);
@@ -2688,6 +2688,8 @@ SA.BattleView.create = function createBattleView(api) {
   }
   function renderKeys() {
     const p = B.p, co = p.coGroups || [], stop = cantFire(p);
+    // 青色副驾驶灯在高温停火时转为橙色，保留原按钮和切组操作。
+    hud.keys.classList.toggle('co-hot', !p.isAI && p.heat > p.heatMax * T.HEAT_ALERT);
     const off = (id) => stop || !p.weapons.some(w => w.cell.id === id && !w.blocked);
     const sig = p.groups.map(id => `${id}:${off(id) ? 0 : 1}`).join(',') + '|' + p.sel + '|' + co.join(',');
     if (hud.keySig !== sig) {

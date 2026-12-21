@@ -199,6 +199,20 @@ near(four.salvoDps / four.power, 1.5 * one.salvoDps / one.power);
 near(four.heatDps / four.power, 1.5 * one.heatDps / one.power);
 for (const s of [one, two, four]) near(s.heatGen - s.boilerHeat, s.heatDps);
 const mixStats = SA.V.stats(mixed);
+// 车间预报按能开火的型号分组。同型多门共用手操组，驾驶员决定能同时接管的组数。
+const groupCounts = v => {
+  const s = SA.V.stats(v);
+  return [s.drivers, s.crewedGroups, s.gunGroups];
+};
+assert.deepStrictEqual(groupCounts(vehicle(1, ['mortar_s', 'mg'])), [1, 1, 2]);
+assert.deepStrictEqual(groupCounts(mixed), [2, 2, 2]);
+assert.deepStrictEqual(groupCounts(vehicle(4, ['mortar_s', 'mortar_s'])), [4, 1, 1]);
+const sideGun = vehicle(2, ['mortar_s', 'armor_heavy', 'piston']);
+assert(SA.V.canPut(sideGun, 'side_cannon', 5, 6, 'side').fit, '侧炮没有合法的装甲挂点');
+sideGun.side[5][6] = SA.newCell('side_cannon', 3);
+assert.deepStrictEqual(groupCounts(sideGun), [2, 2, 2], '侧炮应独立成组，撞锤不分配驾驶员');
+sideGun.side[5][6].hp = 0;
+assert.deepStrictEqual(groupCounts(sideGun), [2, 1, 1], '损毁的侧炮仍占用炮组');
 const mortar = SA.mod('mortar_s', 6), mg = SA.mod('mg', 6);
 near(mixStats.salvoDps / mixStats.power, mortar.dmg / mortar.reload + mg.dmg / mg.reload);
 near(mixStats.heatDps / mixStats.power, mortar.heat / mortar.reload + mg.heat / mg.reload);
@@ -218,6 +232,7 @@ assert(!SA.V.canPlace(bottom, 'mortar_s', 7, 4).ok);
 bottom.body[7][4] = SA.newCell('mortar_s', 6);
 assert(SA.V.issues(bottom).some(x => x.r === 7 && x.c === 4));
 assert(SA.V.blockedList(bottom).some(x => x.r === 7 && x.c === 4));
+assert.deepStrictEqual(groupCounts(bottom), [1, 0, 0], '被挡的高抛炮仍计入可用炮组');
 SA.S.reset(); SA.S.d.vehicle = bottom;
 SA.Battle.startState({ mode: 'friendly', enemyVehicle: vehicle(1, []), terrain: 'flat', boss: true });
 state = SA.Battle.debug.B;
@@ -232,6 +247,57 @@ SA.V.each(state.p.v, (cell, r, c, layer) => { if (layer === 'body' && cell.id ==
 assert(blocker);
 SA.Battle.debug.damage('p', blocker.r, blocker.c, 'body', 10000);
 assert(!state.p.weapons.find(w => w.cell.id === 'mortar_s').blocked, '挡物损毁后炮口未恢复');
+
+// 真人不扣扳机时，低温自动组照常射击。热量进入警戒区只停副驾驶，手操、换组和装填仍然可用。
+const hotPair = vehicle(2, ['mortar_s', 'mg']);
+SA.S.reset(); SA.S.d.vehicle = hotPair;
+const coBattle = SA.Battle.debug.startSeeded({ mode: 'friendly', enemyVehicle: vehicle(1, ['mg']), terrain: 'flat', boss: true }, 61037);
+coBattle.headless = true;
+const driver = coBattle.p, autoGun = driver.weapons.find(w => w.cell.id === 'mg');
+driver.sel = 'mortar_s';
+driver.water = 0;
+driver.heat = driver.heatMax * 0.92;
+driver.timers[autoGun.key] = driver.reloadTotals[autoGun.key] = 0.1;
+SA.Battle.debug.step(0.65);
+assert(driver.heat > driver.heatMax * SA.K.BATTLE.HEAT_ALERT, '温控夹具提前降温');
+assert.strictEqual(driver.events.fire, 0, '真人松手时副驾驶仍在高温区开火');
+assert.strictEqual(driver.timers[autoGun.key], 0, '高温暂停误停了副驾驶装填');
+driver.sel = 'mg'; coBattle.aim = [660, 340]; coBattle.keys.tap = true;
+SA.Battle.debug.step(1 / 60);
+assert.strictEqual(driver.effects.mg.fire, 1, '副驾驶停火时手动换组未能开火');
+assert.strictEqual(driver.effects.mortar_s?.fire || 0, 0, '切换后新接管的炮组没有停火');
+driver.heat = driver.heatMax * 0.78; driver.sel = 'mortar_s';
+SA.Battle.vent();
+assert(driver.vented && driver.heat < driver.heatMax * SA.K.BATTLE.HEAT_ALERT, '手动泄压没有解除高温警报');
+SA.Battle.debug.step(1);
+assert(driver.effects.mg.fire > 1, '降温后没有恢复自动射击');
+
+// 蓄压炮按原扳机归属暂停。切换武器组不能把副驾驶刚开始的蓄压变成玩家主动冒险开火。
+SA.S.d.vehicle = vehicle(2, ['mortar_s', 'siege_cannon']);
+const charged = SA.Battle.debug.startSeeded({ mode: 'friendly', enemyVehicle: vehicle(1, ['mg']), terrain: 'flat', boss: true }, 61038);
+charged.headless = true;
+const siege = charged.p.weapons.find(w => w.cell.id === 'siege_cannon');
+charged.p.sel = 'mortar_s';
+for (let i = 0; i < 60 && !siege.cell.prime; i++) SA.Battle.debug.step(1 / 60);
+assert(siege.cell.prime && !siege.cell.prime.manual, '副驾驶未开始自动蓄压');
+const elapsed = siege.cell.prime.elapsed;
+charged.p.sel = 'siege_cannon'; charged.p.heat = charged.p.heatMax * 0.95;
+SA.Battle.debug.step(0.3);
+assert.strictEqual(siege.cell.prime.elapsed, elapsed, '换组重置或推进了高温下的自动蓄压');
+charged.p.heat = charged.p.heatMax * 0.4;
+SA.Battle.debug.step(1);
+assert(charged.p.effects.siege_cannon.fire > 0, '安全降温后蓄压炮没有完成原有击发');
+
+// 玩家亲手发起的蓄压即便中途换组，也不能由副驾驶替玩家取消冒险。
+charged.p.sel = 'siege_cannon'; charged.p.heat = charged.p.heatMax * 0.85;
+charged.p.timers[siege.key] = 0;
+charged.aim = [660, 340]; charged.keys.tap = true;
+SA.Battle.debug.step(1 / 60);
+assert(siege.cell.prime?.manual, '高温时无法手操蓄压');
+charged.p.sel = 'mortar_s';
+const fired = charged.p.effects.siege_cannon.fire;
+SA.Battle.debug.step(1);
+assert(charged.p.effects.siege_cannon.fire > fired, '玩家发起的蓄压被副驾驶中止');
 
 // 当前值、出厂值及纸面统计使用同一组热量和储水数据。
 for (const [id, mod] of Object.entries(SA.MODULES)) {
