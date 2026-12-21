@@ -993,7 +993,7 @@
       side.push({ id: ep.id, name: ep.name, where: `${line.name} · 第 ${i + 1} 场`, vehicle: SA.StageCars.vehicle(ep, ep.vehicleName || ep.name) });
     });
 
-    // 锦标赛末轮与序战同名但构筑不同。按 SA.S.opponent 的首赛季材质造车，不读取游戏存档。
+    // 锦标赛末轮单独取名和装车。按 SA.S.opponent 的首赛季材质造车，不读取游戏存档。
     const final = SA.OPPONENTS.at(-1);
     const mt = Math.min(SA.MAT_MAX, SA.Config.get('rules').tournament.materialSeasonOffset + 1);
     const tour = [{ name: final.name, where: '锦标赛 · 第 1 赛季', vehicle: SA.V.fromAscii(final.name, final.rows, final.sides, mt) }];

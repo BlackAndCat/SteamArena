@@ -101,7 +101,7 @@ SA.CampUI = (() => {
     if (src === 'camp') return SA.CAMPAIGN.flatMap((ch, ci) => ch.stages.flatMap((o, si) => o.unfinished ? [] : [{ key: `${ci},${si}`, name: `${ch.name.split(' · ')[0]} · ${o.name}${o.boss ? '【Boss】' : ''}`,
       make: () => ({ v: stage(ci, si).vehicle, aim: o.aim, style: o.style, terrain: o.terrain, boss: o.boss, statMultipliers: stage(ci, si).statMultipliers }) }]));
     if (src === 'tour') return SA.OPPONENTS.map((o, i) => ({ key: String(i), name: SA.Config.text("state_f98b29d88349", `${i + 1}`, `${o.name}`),
-      make: () => { const op = SA.S.opponent(i); return { v: op.vehicle, aim: op.aim, terrain: SA.TERRAIN_ORDER[i % SA.TERRAIN_ORDER.length], boss: i === SA.OPPONENTS.length - 1 }; } }));
+      make: () => { const op = SA.S.opponent(i); return { v: op.vehicle, aim: op.aim, style: op.style, hpMul: op.hpMul, terrain: SA.TERRAIN_ORDER[i % SA.TERRAIN_ORDER.length], boss: i === SA.OPPONENTS.length - 1 }; } }));
     if (src === 'bp') return SA.OFFICIAL_BLUEPRINTS.map((b, i) => ({ key: String(i), name: b.name, make: () => ({ v: SA.V.fromAscii(b.name, b.rows, b.sides || []), aim: 0.8 }) }));
     if (src === 'mine') return SA.Blueprints.mine().map((b, i) => ({ key: String(i), name: b.name, make: () => ({ v: SA.V.fromLayout(b.name, b), aim: 0.8 }) }));
     if (src === 'cloud') return SA.S.Cloud.list().map((e, i) => ({ key: String(i), name: `${e.name} · ${e.author}`, make: () => ({ v: SA.V.decode(e.code), aim: 0.85 }) }));
@@ -131,7 +131,8 @@ SA.CampUI = (() => {
       const f = list().find(x => x.key === SB.foe);
       const r = f && f.make();
       if (!r || !r.v) return null;
-      if (+SB.mt) SA.Camp.prepareTrialVehicle(r.v, +SB.mt);   // 统一换材料
+      // 保持原样时练习当前赛季的实际对手。手选材料时只看所选档位，不叠加赛季额外耐久。
+      if (+SB.mt) { SA.Camp.prepareTrialVehicle(r.v, +SB.mt); r.hpMul = 1; }
       return { ...r, name: f.name.replace(/^.* · /, '').replace('【Boss】', ''), terrain: SB.terrain || r.terrain || 'flat',
         style: SB.style ? (SB.style === 'roam' ? null : SB.style) : r.style, aim: SB.aim ? +SB.aim : r.aim };
     }
@@ -150,7 +151,7 @@ SA.CampUI = (() => {
         field(SA.Config.text("camp_ui_b4566d6d030d"), sel(STYLES(), SB.style, (v) => { SB.style = v; })),
         field(SA.Config.text("camp_ui_f787b4997419"), sel([['', SA.Config.text("camp_ui_2c2210ed86d7")], ...[0.3, 0.5, 0.65, 0.8, 0.9, 1].map(a => [a, SA.Config.text("camp_ui_c8ae3a7850bc", `${a}`)])], SB.aim, (v) => { SB.aim = v; }))));
       if (!foe) { body.append(h('p', { class: 'muted' }, SA.Config.text("camp_ui_d44831886e06"))); return; }
-      const t = SA.TERRAINS[foe.terrain], st = SA.V.stats(foe.v), me = SA.V.stats(d().vehicle);
+      const t = SA.TERRAINS[foe.terrain], st = SA.V.stats(foe.hpMul > 1 ? SA.V.battleCopy(foe.v, foe.hpMul, true) : foe.v), me = SA.V.stats(d().vehicle);
       body.append(h('div', { class: 'sb-preview' },
         h('div', { class: 'vs-pic' }, (() => { const cv = SA.UI.vehiclePreview(foe.v, 2); cv.style.transform = 'scaleX(-1)'; return cv; })()),
         h('div', { class: 'sb-info' },
@@ -162,7 +163,7 @@ SA.CampUI = (() => {
         h('div', { class: 'dialog-actions', style: 'padding:10px 0 0;justify-content:flex-start' },
           h('button', { class: 'btn primary', disabled: !me.canDeploy, onclick: () => {
             SA.UI.closeModal();
-            SA.Battle.start({ mode: 'friendly', enemyVehicle: foe.v, enemyName: foe.name, aim: foe.aim, style: foe.style, terrain: foe.terrain, boss: foe.boss, statMultipliers: foe.statMultipliers, hpMul: 1, scene: SB.scene || undefined, bounds: SB.bounds ? { left: 0, right: 1280 } : undefined });
+            SA.Battle.start({ mode: 'friendly', enemyVehicle: foe.v, enemyName: foe.name, aim: foe.aim, style: foe.style, terrain: foe.terrain, boss: foe.boss, statMultipliers: foe.statMultipliers, hpMul: foe.hpMul || 1, scene: SB.scene || undefined, bounds: SB.bounds ? { left: 0, right: 1280 } : undefined });
           } }, SA.Config.text("camp_ui_308605e6e972")),
           SB.src === 'street' ? h('button', { class: 'btn', onclick: () => draw() }, SA.Config.text("camp_ui_2f07427ad654")) : null));
     }

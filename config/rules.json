@@ -44,8 +44,9 @@
   },
   "tournament": {
     "materialSeasonOffset": 3,
-    "extraHpAfterSeason": 3,
-    "extraHpPerSeason": 0.2,
+    "extraHpAfterSeason": 4,
+    "extraHpPerSeason": 0.1,
+    "lastGrowthSeason": 6,
     "prizeBaseMultiplier": 2,
     "prizePerSeason": 0.6,
     "oddsMinimum": 1.15,
@@ -152,7 +153,7 @@
   },
   "_notes": {
     "economy": "钱的单位是英镑；比例以 1 为 100%。",
-    "tournament": "赛季从 1 开始；赔率与奖金倍率保持当前运行算法。",
+    "tournament": "第 1 至 4 季每季提升一档材料，第 5、6 季各提高 10% 耐久。此后耐久和奖金保持第 6 季水平，夺冠仍可进入下一季。",
     "street": "概率与比例以 1 为 100%；模块池中重复的 ID 表示更高抽取权重；aim 为 0～1 的命中参数。",
     "battle": "镜头缩放无单位，投降动画时长单位为秒。"
   }

@@ -248,6 +248,39 @@ function run() {
   assert.equal(SA.S.d.stockCells.filter(cell => SA.uniqueRule(cell)).length, 25);
   assert(SA.Camp.done() && !SA.Camp.pending() && SA.Camp.has('season'));
   assert(SA.S.arenaEntries('camp').every(e => e.replay));
+  // 直冲冠军后的六轮按强度排开。前四季只换材料，之后加两次耐久，远期旧档不能无限堆血或涨价。
+  const firstPrizes = [360, 500, 760, 900, 1300, 1600];
+  assert.equal(SA.OPPONENTS.length, firstPrizes.length);
+  for (const [season, mt, hpMul] of [[1, 4, 1], [2, 5, 1], [3, 6, 1], [4, 7, 1], [5, 7, 1.1], [6, 7, 1.2], [60, 7, 1.2]]) {
+    SA.S.d.season = season;
+    let previous = 0;
+    for (let i = 0; i < firstPrizes.length; i++) {
+      SA.S.d.round = i;
+      const op = SA.S.opponent(), entry = SA.S.arenaEntries('tour')[i];
+      const stats = SA.V.stats(entry.v);
+      assert(stats.canDeploy && stats.weapons && !stats.blocked.length && !SA.V.hasParkedParts(entry.v), op.name + ' 在第 ' + season + ' 季无法正常开火');
+      assert.equal(op.mt, mt);
+      assert.equal(op.hpMul, hpMul);
+      assert.equal(entry.prize, Math.round(firstPrizes[i] * (1 + 0.3 * Math.min(5, season - 1))));
+      assert(entry.rating > previous, op.name + ' 的强度低于上轮');
+      previous = entry.rating;
+      entry.start();
+      assert.equal(opts.hpMul, hpMul);
+      assert.equal(opts.style, op.style);
+      assert.equal(SA.V.stats(SA.V.battleCopy(opts.enemyVehicle, opts.hpMul, true)).rating, entry.rating);
+      // 舞者保留名号，使用双节四足。末两轮的装车和名号要与战役对手区分开。
+      if (i === 3) {
+        assert.equal(opts.style, 'rush', '舞者应主动用撞角逼近');
+        assert.equal(stats.byId.quad, 2);
+        assert.equal(stats.byId.mg2, 2);
+        assert.equal(stats.byId.spike, 1);
+      }
+      if (i === 4) assert.equal(stats.byId.rocket_rack, 1);
+      if (i === 5) assert.notEqual(op.name, stages.at(-1).name);
+    }
+  }
+  SA.S.d.season = 1;
+  SA.S.d.round = 0;
   // 每轮只能挑战当轮对手，先前打开的列表不能重复启动比赛。换季重新从第一位揭晓。
   const firstTour = SA.S.arenaEntries('tour')[0];
   // 留有贷款或下注的老存档也只能结算一份。第一次失败输掉赌注，重试平局退还赌注并发出场费。
@@ -262,7 +295,8 @@ function run() {
     assert.equal(SA.S.d.bet, null);
     assert.equal(SA.S.d.losses, lost + 1);
     assert.equal(SA.S.d.battles, played + (draw ? 2 : 1));
-    assert.equal(SA.S.d.money, wallet - 40 + (draw ? 30 : 0));
+    // 首轮奖金 £360 的一成按 £5 取整，另退本轮下注的本金。
+    assert.equal(SA.S.d.money, wallet - 40 + (draw ? 35 : 0));
     assert.equal(SA.S.d.debt, draw ? 121 : 110);
     rejectDuplicate(attempt);
   }

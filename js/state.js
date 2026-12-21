@@ -258,12 +258,13 @@ SA.S = (() => {
     return lost <= 0 ? 0 : Math.max(1, Math.ceil(lost * SA.buildCost(cell) * SA.repairRate(cell.id)));
   }
 
-  // 终局锦标赛（通关战役后开放）：第 1 赛季对手是镀镍，之后每季升一级材料，封顶以太合金后再加耐久
+  // 前四季从镀镍升到以太合金 +1。再用两季小幅增加耐久，之后奖金和难度一起封顶，真实赛季照常推进。
   function opponent(i = d.round) {
     const o = SA.OPPONENTS[i];
-    const mt = Math.min(SA.MAT_MAX, TOUR.materialSeasonOffset + d.season);
-    const mul = 1 + Math.max(0, d.season - TOUR.extraHpAfterSeason) * TOUR.extraHpPerSeason;
-    return { ...o, index: i, hpMul: mul, mt, prize: Math.round(o.prize * (TOUR.prizeBaseMultiplier + (d.season - 1) * TOUR.prizePerSeason)), vehicle: SA.V.fromAscii(o.name, o.rows, o.sides, mt) };
+    const season = Math.min(d.season, TOUR.lastGrowthSeason);
+    const mt = Math.min(SA.MAT_MAX, TOUR.materialSeasonOffset + season);
+    const mul = 1 + Math.max(0, season - TOUR.extraHpAfterSeason) * TOUR.extraHpPerSeason;
+    return { ...o, index: i, hpMul: mul, mt, prize: Math.round(o.prize * (TOUR.prizeBaseMultiplier + (season - 1) * TOUR.prizePerSeason)), vehicle: SA.V.fromAscii(o.name, o.rows, o.sides, mt) };
   }
 
   // 赔率：对手评分 / 我方评分
@@ -462,7 +463,7 @@ SA.S = (() => {
         title: SA.Config.text("state_f98b29d88349", `${i + 1}`, `${op.name}`), lock: i < D.round ? SA.Config.text("state_5c9b23250da9") : null,
         start: () => {
           if (D !== d || D.season !== season || D.round !== i) return;
-          SA.Battle.start({ mode: 'tournament', season, round: i, contract: D.battles, enemyVehicle: op.vehicle, enemyName: op.name, aim: op.aim, terrain, boss: i === SA.OPPONENTS.length - 1, hpMul: op.hpMul, prize: op.prize });
+          SA.Battle.start({ mode: 'tournament', season, round: i, contract: D.battles, enemyVehicle: op.vehicle, enemyName: op.name, aim: op.aim, style: op.style, terrain, boss: i === SA.OPPONENTS.length - 1, hpMul: op.hpMul, prize: op.prize });
         } };
     });
     if (mode === 'street') {
