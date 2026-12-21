@@ -41,15 +41,25 @@ SA.BattleView.create = function createBattleView(api) {
   };
   // 一门一个进度，切组后保留正在装填的机械位置。没有分配到驾驶员时，进度和滑块一起停住。
   function motionOf(s) {
-    // 装弹是序战的必要动作。关闭震屏和烟火时照常呈现吊架与弹体，其他武器仍遵守原有特效开关。
+    // 吊弹和决赛巨炮的蓄势都传达战斗状态，关掉震屏、烟火时仍保留。只给对手的这门炮传入灯档。
     const fx = !B.trial?.originalView && effectsOn();
-    if (!fx && !(B.opening && s === B.e)) return null;
+    const queen = s === B.e && s.tactic === 'queen' && !B.opening && !B.trial?.originalView &&
+      !B.intro && !B.ending && !s.hold && s.power > 0;
+    if (!fx && !(B.opening && s === B.e) && !queen) return null;
     const motion = {};
     for (const w of s.weapons) {
       if (B.opening && s === B.e && w.cell.id === 'cannon_giant') {
         // 巨炮的齿轮在抬弹与压紧时分别转动。弹体在整车层绘制，超出四格的吊架不会被模块裁掉。
         const t = B.opening.pinned ? Math.min(4.8, B.t - B.opening.pinned) : 0;
         motion[w.key] = { load: Math.floor(t * 9 + Math.max(0, t - 3.68) * 12) & 3 };
+      } else if (queen && w.cell === s.phasePart && !w.blocked) {
+        // 主控阶段先蓄势再扣扳机。突围后巨炮可交副驾驶，按本炮剩余装填量亮灯，不借用冲锋计时。
+        const left = s.timers[w.key] || 0, windup = w.m.windup;
+        if (s.events.secondPhase) {
+          if (left <= windup) motion[w.key] = { fuse: left > windup / 2 ? 1 : left > windup / 4 ? 2 : 3 };
+        } else if (s.warnAt && left <= 0) {
+          motion[w.key] = { fuse: B.t < s.warnAt ? 1 : s.heldT < windup / 2 ? 2 : 3 };
+        }
       }
       if (!fx) continue;
       const profile = STROKE[w.cell.id];

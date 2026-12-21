@@ -1540,6 +1540,8 @@ SA.SPR = (() => {
       if (e > 0.86) c = G_IVORY[0];
       else if (e > Ri * Ri) c = uu > 0 ? (v < 0 ? G_IVORY[3] : G_IVORY[2]) : G_IVORY[1];
       else if (e > Ri * Ri * 0.8) c = G_IVORY[0];
+      // 药室从暗红升到白热。沿炮口原有的椭圆与后坐位置着色，装填和开火后恢复黑膛。
+      else if (o.fuse) c = e > 0.19 ? P.fire[o.fuse] : o.fuse === 3 ? P.white : P.fire[o.fuse + 1];
       else c = uu > Rs * 0.15 ? P.black : P.dark[1];
       px1(px0, py0, c);
     }
@@ -1797,6 +1799,12 @@ SA.SPR = (() => {
   function giantOver(x, y, o) {
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, 96, 96); ctx.clip();
     giantMuzzle(x, y, o);
+    // 炮架两侧的警示灯自下向上依次点亮。亮灯数量与颜色同时变化，缩到手机宽度也能识别蓄势。
+    if (o.fuse) for (const dx of [1, 87]) for (let i = 0; i < o.fuse; i++) {
+      const ax = x + dx, ay = y + 28 - i * 9;
+      R(ax, ay, 8, 8, P.black); R(ax + 1, ay + 1, 6, 6, P.fire[1]);
+      R(ax + 1, ay + 1, 6, 4, P.fire[3]); R(ax + 2, ay + 1, 4, 2, P.white);
+    }
     for (let i = 0; i < 12; i++) PART.rivet(x + 8 + i * 7, y + 79, RIVET_TIER.steel);                                            // 上弦一排大铆钉
     for (const bx of [2, 7, 11, 83, 87, 92]) { R(x + bx, y + 92, 3, 3, P.dark[0]); px1(x + bx + 1, y + 92, P.iron[4]); px1(x + bx + 1, y + 93, P.dark[3]); }   // 地脚板大螺栓
     for (let i = 0; i < 6; i++) { const bx = x + 14 + i * 13; R(bx, y + 93, 2, 2, P.dark[0]); px1(bx, y + 93, P.iron[4]); }        // 下弦地脚螺栓
@@ -1805,7 +1813,7 @@ SA.SPR = (() => {
     R(ex + 2, ey + 2, 8, 3, '#1c1a1f'); R(ex + 3, ey + 3, 6, 1, P.brass[1]);
     ctx.restore();
   }
-  const giantO = (q) => ({ a: q.a, k: (q.k || 0) / 8, load: q.load });
+  const giantO = (q) => ({ a: q.a, k: (q.k || 0) / 8, load: q.load, fuse: q.fuse });
 
   // 材质处理之后才画的「身份件」：DRAW 画铁件，OVER 画颜色固定的零件
   // ---------- 大型锅炉 boiler_l / 大水箱 water_l（3×3，2026-09-29 定稿 v4：巨大炉口 + 火光剪影 + 煤山 + 司炉站台；拼装水柜 + 大舷窗）----------
