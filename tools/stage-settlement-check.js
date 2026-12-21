@@ -23,6 +23,7 @@ function runtime(chooseSalvage = false) {
   class Element {
     constructor(tag = 'div') { this.tag = tag; this.children = []; this.events = {}; this.style = {}; this.classList = { add() {}, remove() {} }; }
     append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
     addEventListener(type, fn) { this.events[type] = fn; }
     setAttribute() {}
     // 结算图纸会读取实物缩略图的透明边界。给一枚有左右透明边的像素，便于验证真实裁剪和绘制。
@@ -102,6 +103,12 @@ function checkClockReport() {
     const caption = SA.Config.text('result_clock_score', (score.p * 100).toFixed(1), (score.e * 100).toFixed(1));
     assert(modal.textContent.includes(caption), '战报未按我方、对手顺序显示双方的裁决得分');
     assert(modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '战报缺少实际计分依据');
+    if (compact && expected === 'win') {
+      // 64 强首胜只留一张主图纸。另一门炮必须开票即列明材质与数量，不能混在手选缴获里。
+      const title = SA.Config.text('module_material_name', SA.MATS[2].name, SA.MODULES.cannon.name);
+      assert.strictEqual(modal.textContent.split(SA.Config.text('result_reveal')).length - 1, 1, '战报应只揭晓主赠品');
+      assert(button(title + ' ×1') && !button(SA.Config.text('result_salvaged', title)), '首胜附赠炮未作为独立实物列出');
+    }
     if (!res.win) assert(button(SA.Config.text('ui_challenge_fixtures')), '失利或打平后未标明返回赛程');
     if (compact && res.win) assert(!button(SA.Config.text('ui_challenge_fixtures')), '胜利后多出了返回赛程按钮');
   }

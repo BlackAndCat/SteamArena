@@ -414,13 +414,15 @@ SA.UI = (() => {
   }
 
   // 图纸揭晓只使用实际入库实物。预览按部件的转速与装填周期运行，不写战斗或存档状态。
-  function reportGift(item) {
+  function reportGift(item, extra) {
     const m = SA.mod(item.id, item.mt), look = SA.uniqueByKey(item.key)?.look;
     const name = SA.uniqueByKey(item.key)?.name || m.name;
-    // 缴获在“拿走”时已经由玩家确认。金线下直接列明实物和材质，保留武器试射，不再要求揭晓一次。
-    const title = item.salvage ? SA.Config.text('result_salvaged', item.mt > 1 ? `${SA.MATS[item.mt].name} · ${name}` : name) : name;
+    // 附赠品与手选缴获直接列明实物，只有后者标作缴获。两种明细都保留武器试射。
+    const listed = item.salvage || extra;
+    const title = item.salvage ? SA.Config.text('result_salvaged', item.mt > 1 ? `${SA.MATS[item.mt].name} · ${name}` : name)
+      : extra ? SA.Config.text('module_material_name', SA.MATS[item.mt].name, name) : name;
     const unknown = reportLabel('result_new_part', SA.Config.text('arena_first_win_title'));
-    const card = h('button', { type: 'button', class: `report-gift unrevealed ${item.salvage ? 'result-loot' : ''}`, 'aria-label': unknown });
+    const card = h('button', { type: 'button', class: `report-gift unrevealed ${listed ? 'report-line' : ''} ${item.salvage ? 'result-loot' : ''}`, 'aria-label': unknown });
     const picture = rewardPicture(item), cv = h('canvas', { class: 'px', width: 420, height: 220 });
     const label = h('span', { class: 'report-gift-name', 'aria-live': 'polite' }, unknown);
     const status = h('span', { class: 'report-gift-status' }, reportLabel('result_reveal', ''));
@@ -514,7 +516,7 @@ SA.UI = (() => {
       revealed = true; card.classList.remove('unrevealed'); card.classList.add('revealed'); card.setAttribute('aria-label', title);
       label.replaceChildren(title, h('b', {}, ` ×${item.count || 1}`));
       status.textContent = weapon ? fireHint : '';
-      if (!item.salvage) {
+      if (!listed) {
         SA.Audio?.play?.('scrap.pickup', { x: 0.5, vol: 0.45 });
         SA.Audio?.rewardChime?.();
       }
@@ -525,7 +527,7 @@ SA.UI = (() => {
       else if (e.detail === 0) { fire(); wake(); }
     });
     card.append(cv, label, status);
-    if (item.salvage) reveal();
+    if (listed) reveal();
     else draw();
     return card;
   }
@@ -698,7 +700,9 @@ SA.UI = (() => {
           reportOnly && cost ? h('div', { class: 'report-repair' }, SA.Config.text('result_repair_quote', money(cost))) : null,
           at?.challenge.promotion && res.win ? h('div', { class: 'warn' }, SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name)) : null,
           raceNotice(),
-          received?.length ? h('div', { class: 'result-plan report-gifts' }, received.map(reportGift)) : challenge ? resultArt(received, res, d.vehicle) : null,
+          // 海选保留装车教学用的图纸。出线后每场只揭晓第一件，其他实物在下方直接列出。
+          received?.length ? h('div', { class: 'result-plan report-gifts', style: `--report-lines:${received.length - 1}` }, received.map((item, i) =>
+            reportGift(item, reportOnly && at?.ci > 0 && i > 0))) : challenge ? resultArt(received, res, d.vehicle) : null,
           !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
         ], [
           !reportOnly && !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), dismiss()) : pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false, onPaid: () => { fixAll(); dismiss(); } }) } : null,

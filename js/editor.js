@@ -96,8 +96,9 @@ SA.Editor = (() => {
   const residents = ['pipe', 'plan', 'gear'];
   const visitors = SA.Animals?.workshopCats.filter(id => !residents.includes(id));
   function noteRewards(items) {
-    const keys = unviewed.get(d()) || new Set();
-    for (const gift of items) keys.add(stockKey({ id: gift.id, mt: gift.mt, unique: gift.key }));
+    // 连胜后再进车间，最新一场主赠品排在最前，早先未看过的实物仍保留高亮。
+    const keys = new Set(items.map(gift => stockKey({ id: gift.id, mt: gift.mt, unique: gift.key })));
+    for (const key of unviewed.get(d()) || []) keys.add(key);
     unviewed.set(d(), keys);
   }
   function open(dock) {
@@ -190,12 +191,19 @@ SA.Editor = (() => {
     ro.observe(stage);
     renderAll();
     syncLandscape();
-    if (st.rewards) {
-      const first = invEl.querySelector('.mrow.earned');
-      first?.scrollIntoView({ block: 'nearest' });
-      if (document.querySelector('#modal')?.hidden) first?.focus({ preventScroll: true });
-    }
-    frame = requestAnimationFrame(() => { fit(); loop(); });
+    frame = requestAnimationFrame(() => {
+      fit();
+      // Esc 或点背景关闭战报会再次刷新清单。等首帧布局完成才定位实物，避免聚焦已被移除的旧行。
+      if (st.rewards && document.querySelector('#modal')?.hidden) {
+        // 海选优先教学所指的部件。自由改装按战报顺序定位主赠品，不替玩家拿起或安装。
+        const key = st.first ? st.reward?.id || (st.armor ? 'plate' : 'cannon_s') : st.rewards.values().next().value;
+        const rows = invEl.querySelectorAll('.mrow');
+        const first = Array.from(rows).find(row => row.dataset.pageKey === 'inventory:' + key) || invEl.querySelector('.mrow.earned');
+        first?.scrollIntoView({ block: 'nearest' });
+        first?.focus({ preventScroll: true });
+      }
+      loop();
+    });
     // 新档由装车步骤接管引导；其余进度按库存和解锁显示旁白。后台拼装台不触发。
     if (!guideSeverePower() && st.first) guideWorkshop();
   }
