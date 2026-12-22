@@ -167,7 +167,7 @@ SA.Scenes = (() => {
   // ---------- 每帧的采样 ----------
   // 平铺层：tex 顶边在世界 y0，横向按 rot 偏移（rot = 镜头 x × 视差）
   function strip(g, tex, y0, rot, vw, oy, bottom) {
-    const per = tex.width, u = ((Math.round(rot) % per) + per) % per, y = Math.round(y0 - oy);
+    const per = tex.width, u = ((rot % per) + per) % per, y = y0 - oy;
     for (let x = -u; x < vw; x += per) {
       g.drawImage(tex, x, y);
       // 远层不再跟地面等量纵移，用纹理最底行延展土地，避免广角或低机位漏出天空。
@@ -175,29 +175,34 @@ SA.Scenes = (() => {
     }
   }
   // 所有布景共用深度投影：屏幕坐标是固定景物与真实世界投影按深度混合。
-  // 深度为零时不随镜头，一时与车辆相同；平移和缩放一起衰减，附属动效也在同一层内画。
+  // 用不透明路面贴图的上沿作锚点。以车轮落地线为基准会漏算两条线之间的草坡，
+  // 近镜放大草坡时就会盖住观众。天空、气球与远山保留独立视差。
+  // 这样推近车辆时，围栏、看台和观众不会因围绕世界原点缩放而沉到车前。
   function depthLayer(g, S, vw, oy, camx, depth, draw) {
     const z = S.skyZoom || 1, lz = 1 + (z - 1) * depth, screenW = vw * z;
     const lw = screenW / lz, lx = camx * z * depth / lz;
-    const ly = oy * z * depth / lz, bottom = (S.viewHeight || H / z) * z / lz;
+    const grounded = depth >= 0.07;
+    const ly = grounded ? (oy * z - F0 * (z - lz)) / lz : oy * z * depth / lz;
+    const bottom = (S.viewHeight || H / z) * z / lz;
     g.save(); g.scale(lz / z, lz / z);
     draw(lw, ly, lx, bottom);
     g.restore();
   }
   // 纹理坐标 u 在平铺层上落在屏幕哪几列（可能有两三份）
   function spots(u, rot, per, vw, pad, fn) {
-    const r = ((Math.round(rot) % per) + per) % per;
+    const r = ((rot % per) + per) % per;
     for (let x = u - r - per; x < vw + pad; x += per) if (x > -pad) fn(x);
   }
   // 圆筒层（预选赛看台）：屏幕中间 1:1，越往两边越压缩，像绕着圆形场地转。tex 是两圈宽（采样跨接缝时不用拆）
   function drum(g, tex, y0, rot, vw, oy, bottom) {
-    const K0 = 0.82, R = (vw / 2) / K0, per = tex.width / 2, th = tex.height, STEP = 4, y = Math.round(y0 - oy);
+    const K0 = 0.82, R = (vw / 2) / K0, per = tex.width / 2, th = tex.height, STEP = 4, y = y0 - oy;
     const tx = (sx) => rot + Math.asin(Math.max(-1, Math.min(1, (sx - vw / 2) / (vw / 2))) * K0) * R;
     let t0 = tx(0);
     for (let sx = 0; sx < vw; sx += STEP) {
       const t1 = tx(sx + STEP), u = ((t0 % per) + per) % per;
-      g.drawImage(tex, Math.floor(u), 0, Math.max(1, Math.round(t1 - t0)), th, sx, y, STEP, th);
-      if (bottom > y + th) g.drawImage(tex, Math.floor(u), th - 1, Math.max(1, Math.round(t1 - t0)), 1, sx, y + th, STEP, Math.ceil(bottom - y - th));
+      // 采样带两端共用连续的纹理坐标，追弹推拉时不会整列跳到相邻的观众上。
+      g.drawImage(tex, u, 0, t1 - t0, th, sx, y, STEP, th);
+      if (bottom > y + th) g.drawImage(tex, u, th - 1, t1 - t0, 1, sx, y + th, STEP, Math.ceil(bottom - y - th));
       t0 = t1;
     }
   }
@@ -696,7 +701,17 @@ SA.Scenes = (() => {
       for (let i = 0; i < 75; i++) p.rect(r() * TW, Y(620 + r() * 26), 2, 1, C.dirt[4]);
       for (let i = 0; i < 45; i++) { const x = r() * TW, y = Y(614 + r() * 33); p.rect(x, y, 3, 2, '#8c8168'); p.rect(x, y, 2, 1, '#b0a185'); }
     });
-    S.near = nearTex(1520, 48, (p, r) => { for (let i = 0; i < 65; i++) { const x = r() * 1520, h = 4 + r() * 14; p.line(x, 48, x + 3, 48 - h, '#172015'); } }, ['#38432c', '#172015']);
+    // 路边只站几位观众和一只竖耳小猫；把剪影底部放到画外，留下高低错开的头顶。
+    S.near = nearTex(1520, 38, p => {
+      for (const x of [140, 171, 543, 895, 1195, 1230]) {
+        const y = x === 171 ? 39 : 42;
+        p.disc(x, y, 19, '#121820'); p.disc(x - 2, y, 17, '#222527');
+        if (x === 543 || x === 1195) {
+          p.line(x - 12, 31, x - 11, 20, '#161920', 5);
+          p.line(x + 11, 20, x + 12, 31, '#161920', 5);
+        }
+      }
+    }, ['#38432c', '#172015']);
     const folk = SA.Coal && [0, 1, 2].map(i => ({ x: [180, 720, 770][i], idle: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'idle', expr: 'normal', look: i ? -1 : 1 }),
       cheer: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'cheer', expr: 'happy', look: i ? -1 : 1 }) }));
     S.back = (g, vw, vh, oy, camx, t, opts) => {
@@ -754,7 +769,10 @@ SA.Scenes = (() => {
         }));
       });
     };
-    S.front = (g, vw, vh, oy, camx) => nearLayer(g, S.near, vw, vh, camx);
+    S.front = (g, vw, vh, oy, camx) => {
+      g.filter = 'blur(2px)';
+      nearLayer(g, S.near, vw, vh + 6, camx);
+    };
     return S;
   }
 
@@ -1350,6 +1368,9 @@ SA.Scenes = (() => {
       g.save(); g.translate(vw, 0); g.scale(-1, 1); g.fillRect(0, 0, ew, bot); g.restore();
     };
     S.front = (g, vw, vh, oy, camx, t) => {
+      // 让观众的头顶刚探出下边缘，保留半虚的轮廓；彩纸仍可在场内飘落。
+      const edge = 16 / (S.skyZoom || 1);
+      g.save(); g.beginPath(); g.rect(0, vh - edge, vw, edge); g.clip(); g.filter = 'blur(3px)';
       const per = S.near.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
       // 围绳：立柱之间下垂的粗绳
       for (let x0 = 60 - rot - per; x0 < vw + per; x0 += 280) if (x0 < vw + 10 && x0 + 284 > -10) g.drawImage(S.rope, x0, vh - 22);
@@ -1358,13 +1379,14 @@ SA.Scenes = (() => {
       g.fillStyle = C.near;
       for (const [u, hh, hat, ph] of S.heads) for (let x = u - rot - per; x < vw + 30; x += per) {
         if (x < -30) continue;
-        const bob = Math.round(Math.max(0, Math.sin(t * 2.4 + ph)) * 2), top = Math.round(vh - hh - bob);
+        const bob = Math.round(Math.max(0, Math.sin(t * 2.4 + ph)) * 2), top = Math.round(vh - (hh * 0.55 + bob) / (S.skyZoom || 1));
         g.drawImage(S.headImg[hat], Math.round(x) - 16, top - 10);
         if (SA.Animals && u === animal('qual:owner', S.heads)[0]) {
           animalPaint(g, animal('qual:head', ['soot', 'tux'], 0.025), x, top - 10 + headTop(S.headImg[hat]), 5, t, 1);
         }
         if (Math.sin(t * 0.7 + ph * 3) > 0.93) { const up = Math.floor(t * 5) % 2; g.fillRect(Math.round(x + 9), top + 5 - up * 2, 2, 9); g.fillRect(Math.round(x + 8), top + 3 - up * 2, 4, 3); }
       }
+      g.restore();
       // 彩纸：几片慢慢飘落翻转
       const cols = [C.red[2], C.cream[2], C.navy[2], '#6e6a3a'];
       for (let i = 0; i < 12; i++) {
@@ -2549,7 +2571,11 @@ SA.Scenes = (() => {
       st.fade[i] = cur + (tgt - cur) * Math.min(1, dt * 7);
       g.globalAlpha = (o.a || 0.94) * st.fade[i];
       const sway = o.sway ? Math.sin(c.t * 0.8 + i * 1.7) * o.sway * h * 0.35 : 0;   // 风吹：整个轻轻左右挪
+      // 乡野和大赛场的前排只露画框下沿，独立于追弹与近镜的地面位置。
+      g.save();
+      if ((id === 'rural' || id === 'qual') && o.kind === 'heads') { g.beginPath(); g.rect(0, H2 - 10 * (c.dpx || 1), W2, 10 * (c.dpx || 1)); g.clip(); }
       g.drawImage(img, Math.round(x + sway), Math.round(y));
+      g.restore();
     });
     g.globalAlpha = 1;
     // 飘浮物
@@ -2593,7 +2619,7 @@ SA.Scenes = (() => {
       banks: [{ y: 450, h: 65, a: 0.12, col: '#c4c8b1', par: 0.1, v: 2, seed: 71 }],
       motes: { kind: 'dust', col: '#e1d9b5', n: 10, bokeh: 2, drift: 7, size: 1 },
       vig: 0.28, grain: 0.025, shadow: 0.4, nearCol: '#172015',
-      near: [],   // 小车交战时镜头很近，保留地面矮草，避免前景遮住机枪弹道。
+      near: [{ kind: 'heads', u: 650, dy: 18, s: 0.3, blur: 6, a: 0.55 }],   // 只在画框下沿露出少量模糊后脑勺。
       lights: c => [{ x: c.vw * 0.17, y: 296 - c.oy, r: 250, col: '#ffe6b3', a: 0.2 }],
     };
     if (id === 'forge') {
@@ -2674,13 +2700,18 @@ SA.Scenes = (() => {
   function back(id, g, vw, vh, oy, camx, t, opts) { const S = get(id); S.skyZoom = Math.max(0.1, Number(opts?.skyZoom) || 1); S.viewHeight = vh; S.back(g, vw, vh, oy, camx, t, opts); animalBack(id, S, g, vw, oy, camx, t); }
   // 地面：世界坐标里平铺（调用前已经平移到镜头）
   function floor(id, g, cam) { const f = get(id).floor; for (let x = Math.floor((cam.x - 40) / TW) * TW; x < cam.x + cam.w + 40; x += TW) g.drawImage(f, x, F0); }
-  // 近景：压在车前面，画在视口像素里（vh = 视口高，底边就是画面底边）
+  // 近景：压在车前面，画在视口像素里（vh = 视口高，底边就是画面底边）。
   // opt（目前只有废土用）：{ groundAt(x), refX } 让近景跟着起伏的地面走；{ near: false } 不画近景剪影
   function front(id, g, vw, vh, oy, camx, t, opt) {
     const S = get(id);
-    // 近景站在真实地面，不以屏幕下沿为锚；起伏路线沿用其逐列地面采样。
-    if (!opt?.groundAt) vh = GROUND + 34 - oy;
+    // 前排属于镜头边缘，不随地面被推到车身旁；起伏路线继续沿用逐列地面采样。
+    g.save();
+    if (id === 'rural') {
+      const z = S.skyZoom || 1, edge = 16 / z;
+      g.beginPath(); g.rect(0, vh - edge, vw, edge); g.clip();
+    }
     S.front(g, vw, vh, oy, camx, t, opt);
+    g.restore();
     if (id === 'alley') {
       const who = animal('alley:box', CATS, 0.75);
       if (who) spots(1000, camx * 1.4, S.near.width, vw, 30, x => animalPaint(g, who, x, vh - 34, 7, t, x < vw / 2 ? 1 : -1));

@@ -8,11 +8,11 @@ SA.Arena = (() => {
   const d = () => SA.S.d;
   const money = (n) => SA.UI.money(n);
   // 可选组只在至少有一场可打时出现。检查坐标即可，不为绘制页签反复构造几十辆车。
-  const MODES = [['camp', 'arena_7ae0219da3ae'], ['commercial', 'league_commercial'], ['qualifier', 'league_qualifier'], ['elite', 'league_elite'],
+  const MODES = [['commercial', 'league_commercial'], ['qualifier', 'league_qualifier'], ['camp', 'arena_7ae0219da3ae'], ['elite', 'league_elite'],
     ['side', 'arena_side_tab'], ['extra', 'league_extra'], ['street', 'arena_dc638f0b9759', 'street'],
     ['tour', 'arena_d152ba4020fe', 'season'], ['route', 'route_tab', 'route']];
   function modes() {
-    if (SA.Camp.crownWins() < 3) return [MODES[0]];
+    if (SA.Camp.crownWins() < 3) return [MODES.find(([id]) => id === 'camp')];
     // 教程结束先只开三张赛页，后面的玩法按首胜权限陆续加入。
     if (!SA.Camp.qualified()) return MODES.slice(0, 3);
     const open = new Set(['camp', 'commercial']);
@@ -103,7 +103,13 @@ SA.Arena = (() => {
     root.classList.toggle('tour-board', st.mode === 'tour');
     root.classList.toggle('challenge-desktop', desktopChallenge());
     root.classList.toggle('author-preview', !SA.RELEASE);
-    root.classList.toggle('league-board', SA.Camp.crownWins() >= 3);
+    // 页签装在木框外侧，独立于内部的名单和窄屏滚动区。出征页也共用同一条侧栏。
+    const frame = root.closest('.yard-board'), tabs = tabsEl();
+    frame.querySelector('.ch-tabs')?.remove();
+    frame.classList.toggle('has-league', !!tabs);
+    root.classList.toggle('league-board', !!tabs);
+    root.classList.toggle('commercial-board', st.mode === 'commercial');
+    if (tabs) frame.append(tabs);
     if (st.mode === 'route') { renderRoute(); return; }
     if (st.pick.tour == null) st.pick.tour = D.round;
     if (st.pick.camp == null) st.pick.camp = `${SA.Camp.chIndex()},${Math.min(D.camp.st, SA.CAMPAIGN[SA.Camp.chIndex()].stages.length - 1)}`;
@@ -131,8 +137,9 @@ SA.Arena = (() => {
   window.addEventListener('resize', () => { if (root && (challengeMode() || st.mode === 'tour')) focusRow(); });
   function focusRow() {
     // 仅滚动侧栏本身，保持当前比赛页签可见。
-    const tab = root.querySelector('.ch-tabs .on');
-    if (tab) tab.parentNode.scrollTop = tab.offsetTop - tab.parentNode.offsetTop - 8;
+    const tab = root.closest('.yard-board').querySelector('.ch-tabs .on');
+    if (tab && tab.offsetTop + tab.offsetHeight > tab.parentNode.clientHeight)
+      tab.parentNode.scrollTop = tab.offsetTop + tab.offsetHeight - tab.parentNode.clientHeight;
     const row = root.querySelector('.ch-row.on');
     if (row) {
       const box = row.parentNode;
@@ -141,16 +148,20 @@ SA.Arena = (() => {
   }
 
   // ---------- 左：黑板（打过的划掉，要打的圈起来，选中的框起来；底下粉笔画场地）----------
-  // 铜盔上嵌王冠，商赛复用票面上的金币。图标逐像素绘制，不依赖系统表情字库。
-  function crownHelmet() {
-    const X = SA.PX, k = X.C(18, 20);
-    const colors = { '#': '#392816', g: '#edb544', y: '#fff09b', a: '#8d5a2b', s: '#b2b6af', w: '#fff9d6' };
-    ['........yy........','...y....gg....y...','...yg..gyyg..gy...','...gggggggggggg...','....yggggggggy....',
-      '....aaaaaaaaaa....','.....########.....','....#wwsssgss#....','...#wwsssggsss#...','..#wsssssggssss#..',
-      '..#ssssssggssss#..','.agggggggggggggga.','..##############..','..#sss#..gg..#s#..',
-      '..#sss#..gg..#s#..','..#sss#..gg..#s#..','...#ss#..aa..#s#..','...#ss#......#s#..','....#s#......##...','.....##...........']
-      .forEach((line, y) => [...line].forEach((c, x) => { if (colors[c]) k.p(x, y, colors[c]); }));
-    return X.ui.img(k.c, 2);
+  // 图标逐点落在整数网格。金冠保留三枚冠珠，压印币的深色轮廓在选中签上也能辨认。
+  function badge(rows) {
+    const x = SA.PX, sprite = x.C(rows[0].length, rows.length);
+    const ink = { '#': '#48270f', o: '#9b5619', g: '#eda527', l: '#ffd956', w: '#fff5b8', r: '#ae3022' };
+    rows.forEach((line, y) => [...line].forEach((key, i) => { if (ink[key]) sprite.p(i, y, ink[key]); }));
+    return x.ui.img(sprite.c, 2);
+  }
+  function crown() {
+    return badge([
+      '.........##.........', '........#wl#........', '........#gg#........', '.##.....#ll#.....##.',
+      '#wl#...#lwgl#...#wl#', '#gg##..#lggg#..##gg#', '.#wll##wggggg##llg#.', '.#glwwwggllgggllgo#.',
+      '..#glggglrrlggggo#..', '..#glggglrrlggggo#..', '..#olggggllgggggo#..', '...#oooooooooooo#...',
+      '...#wwlllllllllg#...', '...#lggggggggggo#...', '...##############...'
+    ]);
   }
   function tabsEl() {
     const D = d(), ms = modes();
@@ -158,12 +169,11 @@ SA.Arena = (() => {
     return h('div', { class: 'ch-tabs' }, ms.map(([k, n]) => h('button', {
       class: `ch-tab tab-${k} ${st.mode === k ? 'on' : ''}`, 'aria-pressed': String(st.mode === k),
       onclick: () => { st.mode = k; saveMode(); selectPlayMode(k); render(); },
-    }, k === 'camp' ? crownHelmet() : k === 'commercial' ? prizeCoin() : null,
+    }, k === 'camp' ? crown() : k === 'commercial' ? prizeCoin() : null,
     h('span', {}, SA.Config.text(n), k === 'tour' ? ` · ${D.round + 1}/${SA.OPPONENTS.length}` : ''))));
   }
   function board(list, cur) {
     const UI = SA.PX.ui, X = SA.PX;
-    const tabs = tabsEl();
     const line = (e) => {
       const simple = desktopChallenge();
       const round = st.mode === 'camp' && e.rank > 3 ? SA.Config.text('league_round_' + e.rank) : e.line ? SA.Side.find(e.key).line.name : '';
@@ -185,12 +195,20 @@ SA.Arena = (() => {
         !challengeMode() && rewardsOf(e).filter(x => !x.claimed).length ? h('span', { class: 'uq', title: SA.Config.text("arena_c99992c3e6ed") }, '★') : null);
     };
     // 原章节仅用于定位作者车，冠军赛按轮次排列，支线按系列名区分。
-    const rows = list.flatMap((e, i) => st.mode === 'commercial' && e.rank !== list[i - 1]?.rank
-      ? [h('div', { class: 'league-tier' }, SA.Config.text('league_tier_' + e.rank)), line(e)] : [line(e)]);
+    const rows = st.mode !== 'commercial' ? list.map(line) : list.map(e => {
+      const selected = e.key === cur.key;
+      const art = X.trim(SA.SPR.renderVehicle(e.v, { key: 'offer-' + e.rank, t: 0, heat: 0.45, water: 0.8 }));
+      return h('button', { class: 'ch-row offer-row' + (selected ? ' on' : ''),
+        'aria-pressed': String(selected), 'data-page-key': 'arena:commercial:' + e.rank,
+        onclick: () => { st.pick.commercial = e.key; render(); } },
+        h('span', { class: 'offer-tier' }, SA.Config.text('league_tier_' + e.rank), h('span', {}, e.name)),
+        h('span', { class: 'offer-car' }, UI.img(art, 1)),
+        h('span', { class: 'offer-pay' }, prizeCoin(), money(e.prize)));
+    });
     const foot = st.mode === 'street' ? h('button', { class: 'ch-tab', onclick: () => { SA.Street.offers(true); render(); } }, SA.Config.text("arena_b111553da074")) : null;
     // 黑板左下角钉一块朝左的木路牌：直接回车间改车（和右下角的出战拉杆左右对着）
     const heading = st.mode === 'camp' && cur?.rank <= 3 ? 'league_round_1' : MODES.find(([k]) => k === st.mode)[1];
-    return [tabs, !tabs && desktopChallenge() ? h('div', { class: 'ar-challenge-title' }, SA.Config.text(heading)) : null,
+    return [!root.classList.contains('league-board') && desktopChallenge() ? h('div', { class: 'ar-challenge-title' }, SA.Config.text(heading)) : null,
       st.mode === 'camp' && SA.Camp.done() ? h('div', { class: 'challenge-complete', role: 'status' }, SA.Config.text('arena_challenge_complete')) : null,
       h('div', { class: 'ch-list ar-challenge-list' }, rows), foot, garageSign()];
   }
@@ -222,7 +240,7 @@ SA.Arena = (() => {
         h('span', { class: 'nm' }, name, !done ? UI.img(X.ellipse(w + 10, 17, SA.PAL.fire[3], 0.06), 2, 'position:absolute;left:-14px;top:-4px') : null),
         h('span', { class: 'who' }, SA.Route.best && SA.Route.best(r.id) ? `${meters(SA.Route.best(r.id))} m` : ''));   // 这条路线走到过的最远处
     });
-    return [tabsEl(), h('div', { class: 'ch-list' }, rows), garageSign()];
+    return [h('div', { class: 'ch-list' }, rows), garageSign()];
   }
   // 路线剖面（海报上用墨线画，原生像素、放大 2 倍）：地面线、土坡鼓包、泥地点点、木箱方块、路障叉、遭遇红圈、难民小人、遗迹齿轮、终点小旗
   function routeSketch(r, W = 236) {
@@ -343,13 +361,13 @@ SA.Arena = (() => {
       desktopChallenge() ? null : h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text('arena_b9905636ed01')), X.ui.num(rating)));
   }
 
-  // 金币沿用黄铜像素盘，金额仍来自同一场比赛的规则奖励。
   function prizeCoin() {
-    const X = SA.PX, k = X.C(13, 13), g = k.g;
-    g.fillStyle = '#4b3516'; g.beginPath(); g.arc(6, 6, 6, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#d9a441'; g.beginPath(); g.arc(6, 6, 5, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#ffdf91'; g.strokeRect(3.5, 3.5, 5, 5);
-    return X.ui.img(k.c, 2);
+    return badge([
+      '.....######.....','...##wwllgg##...','..#wlgggggggo#..','.#wlgooooggggo#.',
+      '.#lgoglllogggo#.','#wgoglooologggo#','#lgoglggggogggo#','#lgoolllloggggo#',
+      '#lggglggggogggo#','#lgoglggggogggo#','#lggolllllogggo#','.#lggggggggggo#.',
+      '.#gllgggggggoo#.','..#oggllllgoo#..','...##oooooo##...','.....######.....'
+    ]);
   }
 
   function poster(e, s) {
@@ -420,7 +438,7 @@ SA.Arena = (() => {
     if (!e) return [];
     // 对手档案整张去掉（2026-10-10 用户：评分、底盘、速度都删；Boss 海报上有印章）
     const why = e.lock || (!s.canDeploy ? SA.Config.text("arena_ea58e9813630") : null);
-    const label = challengeMode() ? (e.replay ? SA.Config.text("arena_c0db7b4d07f1") : SA.Config.text("arena_a7caf88fcaa9")) : st.mode === 'tour' ? SA.Config.text("arena_a7caf88fcaa9") : SA.Config.text("arena_38c6f68eba39");
+    const label = challengeMode() ? (e.replay && st.mode !== 'commercial' ? SA.Config.text("arena_c0db7b4d07f1") : SA.Config.text("arena_a7caf88fcaa9")) : st.mode === 'tour' ? SA.Config.text("arena_a7caf88fcaa9") : SA.Config.text("arena_38c6f68eba39");
     const go = () => {
       if (why) { SA.UI.toast(why); return; }
       SA.Guide?.leverUsed?.();

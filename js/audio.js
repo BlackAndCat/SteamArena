@@ -166,6 +166,8 @@ SA.Audio = (() => {
     'ui.switch': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.confirm': { n: 1, vol: 0.55, pitch: 0, limit: 1, bus: 'ui' },
     'ui.error': { n: 1, vol: 0.5, pitch: 0, limit: 1, bus: 'ui' },
+    // 合成猫叫不下载录音，只借用现有音效总线与离场声部清理。
+    'workshop.meow': { n: 0, vol: 0.12, limit: 1, bus: 'sfx' },
   };
   const file = (name, i) => name.startsWith('cue.') ? `music/cue-${name.slice(4)}.wav` : `${name.replace(/\./g, '-')}-${i}.wav`;
   const base = (() => { try { return new URL('../audio/', document.currentScript.src).href; } catch (e) { return 'audio/'; } })();
@@ -922,5 +924,24 @@ SA.Audio = (() => {
       tone.start(at); tone.stop(end);
     });
   }
-  return { BANK, file, base, play, rewardChime, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
+  // 点击猫时发一声短促的滑音；经过总音量、音效音量和静音通路，连续点击不叠声。
+  function meow() {
+    if (set.mute || !set.master || !set.sfx) return;
+    const c = ensure(), name = 'workshop.meow';
+    if (!c || c.state !== 'running' || [...voices.values()].some(v => v.name === name)) return;
+    const now = c.currentTime, tone = c.createOscillator(), filter = c.createBiquadFilter(), g = c.createGain();
+    tone.type = 'sawtooth';
+    tone.frequency.setValueAtTime(640, now);
+    tone.frequency.exponentialRampToValueAtTime(940, now + 0.075);
+    tone.frequency.exponentialRampToValueAtTime(420, now + 0.28);
+    filter.type = 'bandpass'; filter.frequency.value = 1450; filter.Q.value = 1.8;
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(0.12, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.31);
+    tone.connect(filter).connect(g).connect(buses.sfx);
+    voices.set(tone, { name, g, priority: 1, started: now });
+    tone.onended = () => { voices.delete(tone); tone.disconnect(); filter.disconnect(); g.disconnect(); };
+    tone.start(now); tone.stop(now + 0.32);
+  }
+  return { BANK, file, base, play, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();

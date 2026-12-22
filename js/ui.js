@@ -298,6 +298,8 @@ SA.UI = (() => {
         const caution = g.bad && s.canDeploy && g.k === 'power' && s.power >= 0.9;
         const stopped = severe && ['power', 'speed', 'reload'].includes(g.k);
         const el = UI.meter({ ...g, bad: g.bad || stopped, caution, pct: Math.min(1, g.pct), delta: Math.abs(d2) > 0.004 ? d2 : 0 }, { w: 50, lim: lim[g.k] });
+        // 普通文字覆盖在条内，速度等单位不受像素字库限制。
+        el.children[2].textContent = g.val + (Math.abs(d2) > 0.004 ? (d2 > 0 ? ' ▲' : ' ▼') : '');
         if (stopped) el.classList.add('power-severe');
         if (severe && g.k === 'speed') el.append(h('span', { class: 'power-stop-note' }, SA.Config.text('editor_no_speed')));
         if (el.dataset) el.dataset.stat = g.k;   // 车间教程按这个指着讲（js/tutorial.js）
@@ -321,34 +323,35 @@ SA.UI = (() => {
     // 全车最大穿深 / 最厚装甲（v 可选：给了才算；穿深对照表在选中武器时的清单里）
     let pen = 0, thick = 0;
     if (v) SA.V.each(v, (cell) => { if (cell.hp <= 0) return; const m = SA.mod(cell); if (m.penetration < 99) pen = Math.max(pen, m.penetration || 0); thick = Math.max(thick, m.armor || 0); });
+    const value = text => h('span', { class: 'bar-value' }, text);
     return h('div', { class: 'bars' },
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("editor_c9f16bb1e9d3")),
-        h('div', { class: 'bar power' }, h('i', { style: `width:${pct(s.demand, pmax)}` }),
+        h('div', { class: 'bar power' }, value(Math.round(s.demand) + '/' + Math.round(s.supply)), h('i', { style: `width:${pct(s.demand, pmax)}` }),
           h('span', { class: 'mark', style: `left:${pct(s.supply, pmax)}`, title: SA.Config.text("ui_837baeae286f") }))),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_78d2b317ecf0", `${SA.Phys.fmtKw(s.demand)}`, `${SA.Phys.fmtKw(s.equip)}`, `${SA.Phys.fmtKw(s.drive)}`, `${SA.Phys.fmtPower(s.supply)}`, `${SA.Phys.fmtKw(s.supply)}`),
         s.store ? h('span', { class: SA.Config.text("ui_a29e2c245294") }, SA.Config.text("ui_25c6ce346308", `${SA.Phys.fmtHeat(s.store)}`, `${SA.Phys.fmtKw(SA.K.BATTLE.STORE_RELEASE_PER_SEC)}`)) : null),
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("ui_5081ead9bbce")),
-        h('div', { class: `bar weight ${s.weight > s.load ? 'over' : ''}` }, h('i', { style: `width:${pct(s.weight, wmax)}` }),
+        h('div', { class: `bar weight ${s.weight > s.load ? 'over' : ''}` }, value(SA.tons(s.weight)), h('i', { style: `width:${pct(s.weight, wmax)}` }),
           h('span', { class: 'cap', style: `left:calc(${pct(s.load, wmax)} - 2px)`, title: SA.Config.text("ui_ef556a1de8c2") }))),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_8abf9c618f0b", `${SA.tons(s.weight)}`, `${SA.tons(s.dryWeight)}`, `${SA.tons(s.load)}`, `${SA.ramMul(s.weight).toFixed(2)}`)),
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("arena_0e14d148b46b")),
-        h('div', { class: 'bar speed' }, h('i', { style: `width:${pct(s.topSpeed, 100)}` }),
+        h('div', { class: 'bar speed' }, value(SA.kmh(s.topSpeed)), h('i', { style: `width:${pct(s.topSpeed, 100)}` }),
           h('span', { class: 'mark', style: `left:${pct(s.speed, 100)}`, title: SA.Config.text("ui_efde08aac68b") }))),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_65abfa74630c", `${SA.kmh(s.topSpeed)}`, `${SA.kmh(s.speed)}`, `${Math.round((s.speedMul || 0) * 100)}`, `${Math.round(SA.K.SPEED_BOOST * 100)}`, `${(s.brake || 0).toFixed(2)}`, `${(s.sway || 0).toFixed(2)}`)),
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("ui_04ea5112801b")),
-        h('div', { class: 'bar aim' }, h('i', { style: `width:${pct(s.aimShrink, SA.K.AIM_SHRINK_MAX)}` }))),
+        h('div', { class: 'bar aim' }, value(Math.round(s.aimShrink * 100) + '%'), h('i', { style: `width:${pct(s.aimShrink, SA.K.AIM_SHRINK_MAX)}` }))),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_3b5463a80b95", `${Math.round(s.aimShrink * 100)}`, `${s.aimSpeed.toFixed(2)}`, `${(SA.MODULES.cannon.aimT / s.aimSpeed).toFixed(1)}`)),
       h('div', { class: 'bar-row', title: oh }, h('span', { class: 'name' }, SA.Config.text("ui_941ba5f9ea73")),
-        h('div', { class: 'bar heat' }, h('i', { style: `width:${pct(heatShare, 1)}` }))),
+        h('div', { class: 'bar heat' }, value(SA.Phys.fmtHeat(s.heatCapacity)), h('i', { style: `width:${pct(heatShare, 1)}` }))),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_8081499a3def", `${s.heatCapacity.toFixed(1)}`, `${SA.Phys.fmtKw(s.heatGen + SA.K.IDLE_HEAT)}`, `${SA.Phys.fmtKw(s.cool)}`),
         s.dryCool ? h('span', { class: SA.Config.text("ui_08b2f31aa1ca") }, SA.Config.text("ui_b8e0c575c812", `${SA.Phys.fmtKw(s.dryCool)}`)) : null),
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("battle_327b54d04f71")),
-        h('div', { class: 'bar water' }, h('i', { style: `width:${pct(s.water, wScale)}` }),
+        h('div', { class: 'bar water' }, value(SA.Phys.fmtWater(s.water)), h('i', { style: `width:${pct(s.water, wScale)}` }),
           effWater > s.water ? h('b', { class: 'eff', style: `left:${pct(s.water, wScale)};width:${pct(effWater - s.water, wScale)}`, title: SA.Config.text("ui_9dc2ccc6ba98") }) : null)),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_625ee25f58d5", `${s.tanks}`, `${SA.Phys.fmtWater(s.water)}`),
         s.waterSave < 1 ? h('span', { class: SA.Config.text("ui_72db466848ad") }, SA.Config.text("ui_971b4ea550ce", `${f1(s.waterSave)}`, `${SA.Phys.fmtWater(effWater)}`)) : null),
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("editor_5ad0c596f2dc")),
-        h('div', { class: 'bar hp' }, h('i', { style: `width:${pct(s.hp, Math.max(s.maxHp, 1))}` }))),
+        h('div', { class: 'bar hp' }, value(s.hp + '/' + s.maxHp), h('i', { style: `width:${pct(s.hp, Math.max(s.maxHp, 1))}` }))),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_0b18f5d932b8", `${s.hp}`, `${s.maxHp}`, `${s.dps.toFixed(1)}`, `${s.rating}`),
         pen ? SA.Config.text("ui_07808fb055a4", `${f1(pen)}`) : '', thick ? SA.Config.text("ui_b00550fdd016", `${f1(thick)}`) : '',
         s.tether ? h('span', { class: SA.Config.text("ui_ce25ea0e33e7") }, SA.Config.text("ui_f2871d82062d")) : null),
@@ -622,14 +625,27 @@ SA.UI = (() => {
     return [h('table', { class: 'report-stats report-stats-sentence' }, h('tbody', {}, h('tr', {}, fields.map(field => h('td', {}, field))))), score];
   }
 
-  // 战报使用实色背景，结束后由通用弹窗生命周期撤销样式，避免影响其他确认窗。
-  function reportDialog(res, body, actions, cancelLabel, onDismiss) {
+  // 战报独享本场现场快照。画布放在弹窗内部，关闭或跳页隐藏弹窗时立即清理。
+  function reportDialog(res, body, actions, cancelLabel, onDismiss, battlefield) {
     dialog(res.draw ? SA.Config.text('ui_53829b1ffb0b') : res.win ? SA.Config.text('ui_c328cf26a3fd') : SA.Config.text('ui_bd5cdcb6f4f6'), body, actions, cancelLabel, onDismiss);
-    $('#modal').classList.add('battle-report');
+    const modal = $('#modal');
+    modal.classList.add('battle-report');
+    if (battlefield) {
+      battlefield.className = 'report-battlefield';
+      battlefield.setAttribute('aria-hidden', 'true');
+      modal.prepend(battlefield);
+      // SA.nav 直接隐藏弹窗；同时监听隐藏与内容替换，覆盖重试、领奖、Esc 和跳页。
+      const watch = new MutationObserver(() => {
+        if (!modal.hidden && modal.contains(battlefield)) return;
+        battlefield.remove();
+        watch.disconnect();
+      });
+      watch.observe(modal, { attributes: true, attributeFilter: ['hidden'], childList: true });
+    }
   }
 
   // ---------- 战后结算 ----------
-  function afterBattle(res) {
+  function afterBattle(res, battlefield = null) {
     // 出征（卷轴路线）不走竞技场结算：交给清点黑板（js/expedition-ui.js），入档由 SA.Route.settle 做
     if (res && res.mode === 'route' && SA.ExpeditionUI) { SA.ExpeditionUI.afterRoute(res); return; }
     const d = S();
@@ -637,7 +653,8 @@ SA.UI = (() => {
     const tour = res.mode === 'tournament';
     const compactReport = typeof matchMedia === 'function' && (matchMedia('(pointer: fine)').matches ||
       (matchMedia('(pointer: coarse)').matches && (res.mode === 'campaign' || tour)));
-    const reportOnly = compactReport && res.mode === 'campaign' && !!res.win && !res.draw;
+    // 商业赛每次开战都换车，胜负都要能回到该档看到新车与报价。
+    const reportOnly = compactReport && res.mode === 'campaign' && !!res.win && !res.draw && !res.opts?.commercial;
     // 结算后按实际开放的比赛衔接下一场，失败和复赛始终保留原入口。
     const challenge = res.mode === 'campaign' || res.mode === 'side' || tour;
     // 战报绑定本场真实来源，避免把精英战失利、额外挑战或商业复赛导向下一位冠军对手。
@@ -664,7 +681,7 @@ SA.UI = (() => {
       const preview = () => {
         const entries = SA.S.arenaEntries(mode);
         if (retry) {
-          // 重新取出原场次的正式入口，带上最新战斗序号，商业复赛不会沿用上一次的结算凭据。
+          // 重新取出原场次的正式入口，带上最新战斗序号。
           const same = entries.find(e => e.key === playedKey);
           if (same) { same.start(); return; }
         }
@@ -676,7 +693,7 @@ SA.UI = (() => {
       return [
         SA.Camp.has('garage') ? { label: compactReport ? reportLabel('result_back_garage', SA.Config.text('ui_b9b89cadaed4')) : SA.Config.text('arena_back_garage'), primary: tour ? res.win : !finalWin && !!rewards, focus: tour && res.win, onClick: () => finish(workshop) } : null,
         // 锦标赛获胜后，返回赛程已指向下一轮。只有失利时才给出本轮重试。
-        (tour && !retry) || (reportOnly && !finalWin) ? null :
+        group === 'commercial' || (tour && !retry) || (reportOnly && !finalWin) ? null :
         { label: SA.Config.text(label), primary: finalWin || !rewards, focus: finalWin || !rewards, onClick: () => finish(preview) },
       ].filter(Boolean);
     };
@@ -716,7 +733,7 @@ SA.UI = (() => {
       SA.nav('arena', group, true);
       if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
       if (compactReport) {
-        reportDialog(res, [reportStats(res, true), ...(!res.win ? [outcome()] : lines.map(line => h('div', { class: 'report-money' }, line)))], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); });
+        reportDialog(res, [reportStats(res, true), ...(!res.win ? [outcome()] : lines.map(line => h('div', { class: 'report-money' }, line)))], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
         return;
       }
       dialog(res.draw ? SA.Config.text("ui_ca6350e432ac") : res.win ? SA.Config.text("ui_8c5653c2e9ca") : SA.Config.text("ui_7841c5ca8f04"), [
@@ -766,7 +783,7 @@ SA.UI = (() => {
           !reportOnly && !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), dismiss()) : pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false, onPaid: () => { fixAll(); dismiss(); } }) } : null,
           !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text('ui_b9b89cadaed4'), onClick: () => finish(() => SA.nav('garage')) } : null,
           ...challengeActions(finish),
-        ].filter(Boolean), dismissLabel(!repairFree && hurt.length), dismiss);
+        ].filter(Boolean), dismissLabel(!repairFree && hurt.length), dismiss, battlefield);
       } else dialog(res.draw ? SA.Config.text("ui_53829b1ffb0b") : res.win ? SA.Config.text("ui_c328cf26a3fd") : SA.Config.text("ui_bd5cdcb6f4f6"), [
         h('p', { style: 'font-size:16px;margin-top:0' }, h('b', {}, res.reason)),
         reportStats(res, false),

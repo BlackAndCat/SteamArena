@@ -407,24 +407,33 @@ function run() {
   SA.Arena = { select: key => { selected = key; } };
   // 商业赛与其他挑战独立，失利和重试留在原分组。
   for (const kind of ['commercial', 'elite', 'side', 'extra']) {
-    const next = SA.S.arenaEntries(kind).find(e => kind === 'commercial' || e.next);
-    SA.UI.afterBattle(play(next, 'loss'));
+    const current = () => SA.S.arenaEntries(kind).find(e => kind === 'commercial' || e.next);
+    const next = current();
+    SA.UI.afterBattle(play(current(), 'loss'));
     button(SA.Config.text('ui_challenge_fixtures')).events.click();
     assert.strictEqual(tab, kind, '返回赛程时切换了分组');
     assert.strictEqual(selected, next.key, '返回赛程时丢失本场对手');
     selected = null;
-    SA.UI.afterBattle(play(next, 'loss'));
+    SA.UI.afterBattle(play(current(), 'loss'));
     button(SA.Config.text('arena_back_garage')).events.click();
     assert.strictEqual(selected, next.key, '进车间后丢失刚才选择的对手');
     selected = null;
-    SA.UI.afterBattle(play(next, 'loss'));
-    button(SA.Config.text('ui_challenge_retry')).events.click();
-    assert.strictEqual(selected, null, '重试不应返回赛程板选车');
-    assert.strictEqual(tab, kind, '失败后没有回到本场分组');
-    const retry = SA.Battle.debug.B;
-    assert.strictEqual(retry.opts.sideId || retry.opts.stageKey, next.key, '重试选错对手');
-    assert(!retry.done && !retry.ending, '重试未直接开启新战斗');
-    SA.UI.afterBattle(play(next, 'win'));
+    const prior = current();
+    SA.UI.afterBattle(play(prior, 'loss'));
+    if (kind === 'commercial') {
+      assert(!modal.textContent.includes(SA.Config.text('ui_challenge_retry')), '不能以重试名义启动另一台车');
+      button(SA.Config.text('ui_challenge_fixtures')).events.click();
+      assert.strictEqual(selected, prior.key);
+      assert.notEqual(current().name, prior.name, '商赛应在原档显示下一位对手');
+    } else {
+      button(SA.Config.text('ui_challenge_retry')).events.click();
+      assert.strictEqual(selected, null, '重试不应返回赛程板选车');
+      assert.strictEqual(tab, kind, '失败后没有回到本场分组');
+      const retry = SA.Battle.debug.B;
+      assert.strictEqual(retry.opts.sideId || retry.opts.stageKey, next.key, '重试选错对手');
+      assert(!retry.done && !retry.ending, '重试未直接开启新战斗');
+    }
+    SA.UI.afterBattle(play(current(), 'win'));
     assert(!modal.textContent.includes(SA.Config.text('arena_challenge_complete')), '可选赛误报夺冠');
     assert.strictEqual(SA.Camp.crownWins(), 9);
     if (kind === 'commercial') {

@@ -577,9 +577,9 @@ function qualifierLessons() {
   SA.Editor.open();
   assert.equal(focused.at(-1), 'garage.heat', '确认水罐说明后读档应继续温控');
   learned.add('garage.heat');
+  const heatCount = focused.length;
   SA.Editor.open();
-  assert.equal(focused.at(-1), 'garage.melee');
-  learned.add('garage.melee');
+  assert.equal(focused.length, heatCount, '热量讲解后不应启动铲斗或近战教学');
   assert(!SA.Editor.needsWorkshopLesson());
   SA.Camp.crownWins = () => 2;
   SA.S.d.vehicle = reference(SA, 2, 0);

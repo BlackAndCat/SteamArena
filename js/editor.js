@@ -94,6 +94,7 @@ SA.Editor = (() => {
   const unviewed = new WeakMap();
   // 猫窝只在进车间时换班。首次看到蓝图、回水管和齿轮，以后每次保留一位常客。
   let workshopVisit = 0;
+  let workshopCats = null;
   const residents = ['pipe', 'plan', 'gear'];
   const visitors = SA.Animals?.workshopCats.filter(id => !residents.includes(id));
   function noteRewards(items) {
@@ -103,6 +104,7 @@ SA.Editor = (() => {
     unviewed.set(d(), keys);
   }
   function open(dock) {
+    workshopCats?.dispose(); workshopCats = null;
     // 重开车间先取消上一帧（包括首次 fit 回调），始终只保留一条绘制循环。
     if (frame !== null) cancelAnimationFrame(frame);
     // 从胜利结算进入时切回实有库存。上次逛过的商店、蓝图库或分类不能遮住本场所获。
@@ -173,6 +175,9 @@ SA.Editor = (() => {
     landscapeExitEl = h('div', { class: 'ed-dock ed-landscape-exit' });
     landscapeEl = h('aside', { class: 'ed-landscape-controls' }, h('nav', { class: 'ed-landscape-panes', 'aria-label': SA.Config.text('editor_panes') }, ...paneButtons), paneSlotEl, landscapeExitEl);
     screen.append(editorEl);
+    if (st.cats) workshopCats = SA.WorkshopCats?.create(editorEl, st.cats, () =>
+      st.first || !!st.sel || !!st.pick || !!st.press || !!st.drag || st.up ||
+      !!document.querySelector('.guide-focus') || !document.querySelector('#modal')?.hidden);
 
     cv.addEventListener('pointerdown', onCanvasDown);
     cv.addEventListener('pointermove', onMove);
@@ -209,7 +214,7 @@ SA.Editor = (() => {
     if (!guideSeverePower() && st.first) guideWorkshop();
   }
 
-  // 奖励教学落点走正式放置校验；铲斗课允许车辆保留玩家自由装水罐后的待调整状态。
+  // 甲片教学落点走正式放置校验，不改玩家原有的其他装车位置。
   function tutorialSlot(id, replace) {
     const item = stockCell(id);
     if (!item) return null;
@@ -229,7 +234,7 @@ SA.Editor = (() => {
       if (replace) test.body[pos.r][pos.c] = null;
       if (!SA.V.canPlace(test, id, pos.r, pos.c, item).ok) continue;
       test[layer][pos.r][pos.c] = item;
-      if (id === 'bucket' || SA.S.openingReady(SA.V.stats(test))) return pos;
+      if (SA.S.openingReady(SA.V.stats(test))) return pos;
     }
     return null;
   }
@@ -240,7 +245,7 @@ SA.Editor = (() => {
     if (counts.plate || !counts.cannon_s || !counts.mg_s) return null;
     return tutorialSlot('plate', 'mg_s');
   }
-  // 第三胜按原顺序接回水罐、热量和铲斗。读档以真实装车结果和已读标记续接。
+  // 第三胜只讲水罐和热量。旧档已读热量即可结束，不再等待铲斗或近战标记。
   function rewardTarget() {
     if (lessonStage() !== 3) return null;
     const counts = SA.V.countIds(veh());
@@ -248,11 +253,6 @@ SA.Editor = (() => {
       if (counts.tank_s) return { id: 'tank_s', installed: true };
       // 小水罐沿用自由安装校验，不再要求参考锚点，也不依赖参考位能否让整车出战。
       if (SA.S.invCount('tank_s')) return { id: 'tank_s', free: true };
-    }
-    if (!SA.Guide.seen('garage.melee')) {
-      if (counts.bucket) return { id: 'bucket', installed: true };
-      const pos = tutorialSlot('bucket');
-      if (pos) return { id: 'bucket', ...pos };
     }
     return null;
   }
@@ -364,20 +364,16 @@ SA.Editor = (() => {
       if (st.sel === 'plate') focus('garage.mount_plate', cv, [part('plate')], null, partRect('plate', st.armor));
       else focus('garage.pick_plate', invEl.querySelector('.mrow[data-page-key="inventory:plate"]'), M.plate.name);
     } else if (st.reward) {
-      const step = st.reward, tank = step.id === 'tank_s';
+      const step = st.reward;
       if (step.installed) {
-        // 先把说明停在刚装好的实物上，确认后才移向热量条。读档不重复已确认的一步。
-        if (tank && !guide.seen('garage.tank_water')) return focus('garage.tank_water', cv, M[step.id].name, next, placed(step.id));
-        if (tank) previewHeat(stat('heat'));
-        focus(tank ? 'garage.heat' : 'garage.melee', tank ? stat('heat') : cv, M[step.id].name, () => {
-          st.reward = rewardTarget();
-          if (!st.reward) finishWorkshopLesson();
-          else { renderAll(); guideWorkshop(); }
-        }, tank ? null : placed(step.id));
+        // 读档只续接未确认的水量和热量说明，热量确认后直接恢复自由车间。
+        if (!guide.seen('garage.tank_water')) return focus('garage.tank_water', cv, M.tank_s.name, next, placed('tank_s'));
+        previewHeat(stat('heat'));
+        focus('garage.heat', stat('heat'), M.tank_s.name, finishWorkshopLesson);
       } else if (st.sel === step.id) {
-        focus(tank ? 'garage.mount_tank' : 'garage.mount_bucket', cv, M[step.id].name, null, step.free ? null : partRect(step.id, step));
+        focus('garage.mount_tank', cv, M.tank_s.name);
       } else {
-        focus(tank ? 'garage.pick_tank' : 'garage.pick_bucket', invEl.querySelector(`.mrow[data-page-key="inventory:${step.id}"]`), M[step.id].name);
+        focus('garage.pick_tank', invEl.querySelector('.mrow[data-page-key="inventory:tank_s"]'), M.tank_s.name);
       }
     } else if (learningCannon()) {
       if (st.sel === 'cannon_s') focus('garage.mount_cannon', cv, [part('cannon_s'), M.cannon_s.name]);
@@ -1017,6 +1013,8 @@ SA.Editor = (() => {
     const row = (k, label, val, pct) => {
       const meter = UI.meter({ k, name: SA.Config.text(label), val, pct: Math.min(1, pct),
         bad: k === 'weight' ? !!s.overloadKg : severe && ['power', 'speed', 'reload'].includes(k), caution: k === 'power' && tight }, { w: 50 });
+      // 条内普通文字保留单位，用描边保证在彩色条面上也能读清。
+      meter.children[2].textContent = val;
       meter.dataset.stat = k;
       meter.classList.toggle('power-severe', !!severe && ['power', 'speed', 'reload'].includes(k));
       if (severe && k === 'speed') meter.append(h('span', { class: 'power-stop-note' }, SA.Config.text('editor_no_speed')));
@@ -1184,7 +1182,7 @@ SA.Editor = (() => {
   }
 
   // ---------- 右侧面板：页签 + 「商店」开关 / 个人蓝图 ----------
-  // 教程赛后先让玩家装完水罐和铲斗。到 32 强前后仍没逛过店才在原开关旁提醒，不拦出战。
+  // 教程赛后先让玩家装完水罐并看热量。到 32 强前后仍没逛过店才在原开关旁提醒，不拦出战。
   function shopHint() {
     if (st.first || st.shop || !d().opening || stageWorkbench() || routeMode() || !has('shop')) return '';
     const wins = lessonStage();
@@ -1804,24 +1802,22 @@ SA.Editor = (() => {
     return x === 12 ? 'left' : 'right';
   }
 
-  // 猫窝只占文具附近空着的纸面。按实际像素范围逐格检查，手机上也要避开整排履带候选框。
-  const catSpots = [[35, 67], [W - 55, 110], [W - 37, H - 72]];
+  // 猫只在空纸面行走。完整贴图同时避开主体、侧挂和安装候选，命中点使用同一蓝图变换。
   function drawCats(t, occupied, hints) {
-    if (!st.cats || st.drag?.kind === 'whole') return;
-    st.cats.forEach((id, i) => {
-      const [x, y] = catSpots[i];
+    if (!workshopCats) return;
+    const side = SA.V.occ(veh(), 'side'), rc = cv.getBoundingClientRect();
+    workshopCats.blueprint(g, t, W, H, (x, y) => {
       // 半径 13 时连同道具的贴图为 65 × 52，按脚底锚点向上留 46 像素。
       const left = Math.max(0, Math.floor((x - 33 - PADX) / C));
       const right = Math.min(K.COLS - 1, Math.floor((x + 33 - PADX) / C));
       for (let r = Math.floor((y - 46) / C); r <= Math.floor((y + 7) / C); r++) {
         for (let c = left; c <= right; c++) {
-          if (occupied[r]?.[c] || hints?.cover.has(r * K.COLS + c) || (st.sel && st.hover?.r === r && st.hover.c === c)) return;
+          if (occupied[r]?.[c] || side[r]?.[c] || hints?.cover.has(r * K.COLS + c) || (st.sel && st.hover?.r === r && st.hover.c === c)) return false;
         }
       }
-      g.fillStyle = 'rgba(6,15,28,.35)';
-      g.fillRect(x - 16, y - 1, 33, 4);
-      SA.Animals.paint(g, id, x, y, 13, t, i ? -1 : 1);
-    });
+      return true;
+    }, (x, y) => [rc.left + (st.panX + x * st.zoom) * rc.width / W,
+      rc.top + (K.ROWS * C * (1 - st.zoom) + y * st.zoom) * rc.height / H]);
   }
 
   function draw(t) {
@@ -1983,8 +1979,19 @@ SA.Editor = (() => {
 
   function loop() {
     frame = null;
-    if (SA.current !== 'garage') return;
-    draw(performance.now() / 1000);
+    if (SA.current !== 'garage' || !editorEl?.isConnected) { workshopCats?.dispose(); workshopCats = null; return; }
+    const t = performance.now() / 1000;
+    draw(t);
+    if (workshopCats) {
+      let cockpit = null;
+      SA.V.each(veh(), (cell, r, c) => {
+        if (!SA.isCockpit(cell.id) || cockpit) return;
+        const rect = cv.getBoundingClientRect(), [x, y] = cellXY(r, c);
+        cockpit = [rect.left + (st.panX + (x + C / 2) * st.zoom) * rect.width / W,
+          rect.top + (K.ROWS * C * (1 - st.zoom) + (y + C / 2) * st.zoom) * rect.height / H];
+      });
+      workshopCats.frame(t, cockpit);
+    }
     frame = requestAnimationFrame(loop);
   }
 

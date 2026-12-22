@@ -106,7 +106,10 @@ SA.Guide = (() => {
     const place = () => {
       if (!el.isConnected || SA.current !== page) { clear('nav'); return; }
       const r = locate ? locate() : el.getBoundingClientRect(), w = box.offsetWidth, b = box.offsetHeight;
-      const top = r.top >= b + 46 || r.top > innerHeight - r.bottom ? r.top - b - 36 : r.bottom + 36;
+      // 防护说明展示在整幅蓝图中央，仍由同一定位循环响应窗口变化。
+      const centered = id === 'garage.defense';
+      const top = centered ? (r.top + r.bottom - b) / 2
+        : r.top >= b + 46 || r.top > innerHeight - r.bottom ? r.top - b - 36 : r.bottom + 36;
       const mid = (r.left + r.right) / 2;
       const left = clamp(mid - w / 2, 10, innerWidth - w - 10);
       box.style.left = left + 'px';

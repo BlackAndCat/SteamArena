@@ -38,14 +38,14 @@ function frame(name, z = 1, camx = 0, oy = 0, time = 0) {
   const colors = new Proxy({}, { get: () => ['#111', '#222', '#333', '#444', '#555'] });
   const weather = { iron: ['#111', '#222', '#333'], smoke: '#555' };
   const ctx = { S, g, SA: { Animals: {}, HomeScene: { BASE: 276 }, Config: { text: () => '' } },
-    CATS: ['cat'], DOGS: ['dog'], CLIMBERS: ['mouse'], animal: (key, pool) => pool[0],
+    CATS: ['cat'], DOGS: ['dog'], CLIMBERS: ['mouse'], headTop: () => 4, animal: (key, pool) => pool[0],
     animalPaint(g, who, x, y) { g.drawImage(texture('animal:' + who, 1, 1), x, y); },
     H: 720, GROUND: 648, HZ: 408, F0: 552, GE: 538, TW: 1248,
     MW: 2496, DY: 0, TAU: Math.PI * 2, C: colors, P: { fire: ['#111', '#222', '#333', '#444'] },
     L: { sun: ['#111', '#222', 0.5, 250, 20], smoke: [], grass: [], gnd: [] },
     paintSky(g, S, vw, vh, oy) { g.drawImage(texture('sky', 1, 1), 200, 200 - oy); },
     blob() {}, clouds() {}, birds() {}, R: (g, ...args) => g.fillRect(...args.slice(0, 4)), hash: () => 0.5,
-    folk: name === 'Rural' ? [] : () => texture('folk', 40, 40),
+    folk: name === 'Rural' ? [{ x: 720, idle: texture('viewer', 40, 40), cheer: texture('viewer', 40, 40) }] : () => texture('folk', 40, 40),
     homeCoal: () => texture('home'), tom: () => texture('tom'), uncle: () => texture('uncle'),
     sprite: () => texture('crowd'), t: weather, wk: 'sun', SH: '#111', IN: null,
     smoke: marker('smoke'), sails: marker('sails'), sheet: marker('sheet'),
@@ -73,8 +73,8 @@ for (const scene of scenes) {
     return { id, dx: Math.min(shift, 1248 - shift), dy: Math.abs(a.y - b.y), scale: c.scale };
   });
   for (let i = 0; i < motion.length; i++) {
-    assert(motion[i].dy > 0 && motion[i].dy < 300, scene + ' 仍按整量跟随垂直镜头');
-    if (i) assert(motion[i].dx > motion[i - 1].dx && motion[i].dy > motion[i - 1].dy && motion[i].scale > motion[i - 1].scale, scene + ' 景深顺序错误');
+    assert(motion[i].dy > 0 && motion[i].dy <= 301, scene + ' 垂直投影超出镜头移动');
+    if (i) assert(motion[i].dx > motion[i - 1].dx && motion[i].dy >= motion[i - 1].dy - 1 && motion[i].scale > motion[i - 1].scale, scene + ' 景深顺序错误');
   }
   const support = scene === 'Rural' ? 'tents' : scene === 'Qual' ? 'stands' : 'mid';
   const dy = id => get(still, id).y - get(pan, id).y;
@@ -112,13 +112,42 @@ for (const [scene, id, host] of [['Forge', 'smoke', 'city'], ['Wild', 'smoke', '
   assert(Math.abs(dy(id) - dy(host)) <= 1, scene + ':' + id + ' 脱离所属层');
 }
 
-// 正式近景入口忽略视口底边，始终锚定地面；起伏路线保留调用方传入的逐列地面高度。
+// 车辆保持同一屏幕高度时，地面层始终在车后上方；追弹微小移动只允许亚像素级连续变化。
+for (const scene of scenes) {
+  const host = scene === 'Qual' ? 'stands' : 'mid';
+  for (const z of [0.4, 1, 2.4]) {
+    const oy = 648 - 560 / z;
+    const rows = frame(scene, z, 350, oy);
+    assert(get(rows, host).y < 560, scene + ' 近镜后排下沉到车辆前面');
+    if (scene === 'Rural') {
+      const floor = (552 - oy) * z;
+      for (const id of ['viewer', 'animal:lamb']) assert(get(rows, id).bottom <= floor, id + ' 被草坡盖住');
+    }
+    const next = frame(scene, z + 0.0001, 350.001, oy + 0.001);
+    for (const id of ['city', host]) {
+      assert(Math.abs(get(rows, id).y - get(next, id).y) < 1.1, scene + ':' + id + ' 追弹时背景跳动');
+      assert(Math.abs(get(rows, id).scale - get(next, id).scale) < 0.001, scene + ':' + id + ' 追弹时缩放跳变');
+    }
+  }
+}
+
+// 前排锚定画框边缘，乡野和序战最多只露十六个像素；起伏路线保留自己的高度。
 const frontStart = src.indexOf('  function front(id, g,'), frontEnd = src.indexOf('\n  // 样机页', frontStart);
-let nearBottom;
-const frontContext = { GROUND: 648, get: () => ({ front(g, vw, vh) { nearBottom = vh; } }) };
+let nearBottom, clip;
+const frontContext = { get: () => ({ skyZoom: 2, front(g, vw, vh) { nearBottom = vh; } }) };
 vm.runInNewContext(src.slice(frontStart, frontEnd) + '\nthis.paint = front;', frontContext);
-frontContext.paint('rural', {}, 1280, 720, 300, 0, 0);
-assert.equal(nearBottom, 382);
-frontContext.paint('waste', {}, 1280, 800, 300, 0, 0, { groundAt() {} });
+const frontG = { save() {}, restore() {}, beginPath() {}, rect(...args) { clip = args; }, clip() {}, drawImage() {} };
+frontContext.paint('rural', frontG, 640, 360, 300, 0, 0);
+assert.equal(nearBottom, 360);
+assert.equal(clip[3] * 2, 16);
+const qualStart = src.indexOf('    S.front =', src.indexOf('function buildQual'));
+const qualEnd = src.indexOf('    return S;', qualStart);
+const qualContext = { S: { skyZoom: 2, near: { width: 1248 }, heads: [] }, C: { near: '#111', red: [], cream: [], navy: [] },
+  nearLayer() {}, R() {}, SA: {} };
+vm.runInNewContext(src.slice(qualStart, qualEnd), qualContext);
+qualContext.S.front(frontG, 640, 360, 300, 0, 0);
+assert.equal(clip[3] * 2, 16);
+assert.equal(frontG.filter, 'blur(3px)');
+frontContext.paint('waste', frontG, 1280, 800, 300, 0, 0, { groundAt() {} });
 assert.equal(nearBottom, 800);
-console.log('全场景水平/垂直/缩放景深、锚点同步、土地延展、气球遮挡和近景地面锚定通过');
+console.log('全场景景深、地面锚点、追弹连续性、气球遮挡及前排边缘限制通过');

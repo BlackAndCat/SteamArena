@@ -78,12 +78,12 @@ function selling() {
   return true;
 }
 
-/** 第三胜枚举合法空位，再走正式指针入口逐一安装，水罐课后仍能续到热量和铲斗。 */
+/** 第三胜枚举合法空位，再走正式指针入口逐一安装，水罐课后续到热量即结束，旧档不再等待铲斗。 */
 function cooling() {
   const { SA, doc, elements, context, frames, flushTimers } = workshopRuntime();
   const { reference } = require('./fixed-balance');
-  const learned = new Set(), focused = [];
-  SA.Guide = { seen: id => learned.has(id), stepText: () => '', clear() {}, focusStep: id => focused.push(id) };
+  const learned = new Set(), focused = [], callbacks = new Map();
+  SA.Guide = { seen: id => learned.has(id), stepText: () => '', clear() {}, focusStep: (id, target, fallback, next) => { focused.push(id); callbacks.set(id, next); } };
   SA.Story = { mark: key => learned.add(key.replace(/^guide:/, '')) };
   context.matchMedia = media => ({ matches: media === '(pointer: fine)', addEventListener() {}, removeEventListener() {} });
   const originalCreate = doc.createElement;
@@ -117,7 +117,18 @@ function cooling() {
     SA.V.each(d.vehicle, (cell, r, c) => { if (cell.id === 'tank_s') landed.add(r + ',' + c); });
     assert.strictEqual(focused.at(-1), 'garage.tank_water');
     learned.add('garage.tank_water'); SA.Editor.open(); assert.strictEqual(focused.at(-1), 'garage.heat');
-    learned.add('garage.heat'); SA.Editor.open(); assert.strictEqual(focused.at(-1), 'garage.pick_bucket');
+    // 同一车间确认热量就应结束，不必刷新，也不要求安装三胜赠送的铲斗。
+    callbacks.get('garage.heat')();
+    assert.strictEqual(SA.S.invCount('bucket'), 1, '教学结束改变铲斗实物');
+    learned.add('garage.heat');
+    const before = focused.length;
+    SA.Editor.open();
+    assert.strictEqual(focused.length, before, '已读热量的旧档仍被奖励教学拦住');
+    assert(!focused.some(id => /bucket|melee/.test(id)), '仍触发铲斗或近战教学');
+    // 旧档已看热量但水罐后来拆回库存，也必须保持自由车间。
+    d.vehicle = SA.V.clone(vehicle); SA.S.addInv('tank_s', 1, 1);
+    SA.Editor.open();
+    assert.strictEqual(focused.length, before, '旧档拆下水罐后重新锁进教学');
   }
   assert.strictEqual(landed.size, legal.length, '自由安装仍吸附到参考位置');
   return { legal: legal.length, installedPositions: landed.size };
@@ -140,6 +151,13 @@ function performance() {
   heat.dispatch('blur'); doc.activeElement = null;
   heat.dispatch('click', { pointerType: 'touch' }); assert.strictEqual(popup.hidden, false);
   heat.dispatch('click', { pointerType: 'touch' }); assert.strictEqual(popup.hidden, true);
+  // 整张性能单使用可见文本保留单位，非像素性能表也应逐条提供条内读数。
+  const stats = SA.UI.pxStats(s, SA.S.d.vehicle, null, true);
+  const power = stats.children.find(el => el.dataset?.stat === 'power');
+  assert(power && power.children[2].textContent.includes('/'), '动力条缺少条内数值');
+  const bars = SA.UI.statBars(s, SA.S.d.vehicle);
+  const rows = bars.children.filter(el => el.className === 'bar-row');
+  assert(rows.length >= 7 && rows.every(row => row.children[1].children[0].className === 'bar-value'), '性能条未全部提供条内数值');
   const reload = SA.UI.reloadTip(doc.createElement('div'), { ...s, power: 0.5 }, SA.S.d.vehicle);
   reload.dispatch('focus');
   const details = reload.children.at(-1);
