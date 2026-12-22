@@ -1750,6 +1750,10 @@ html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bo
 
 /* 商赛同时比较三档实车与报价，右边的海报和启动杆始终对应同一张赛票。 */
 .commercial-board .ch-list { gap: 10px; }
+/* 免息、旧伤条件紧跟报价。横屏留在同一行，竖屏换行时不挤出票面。 */
+.commercial-board .ar-prize-note { font-size: 15px; letter-spacing: 0; line-height: 1.25; text-wrap: balance; }
+.commercial-board:lang(en) .ar-prize-note { font: bold 14px/1.25 Arial, sans-serif; }
+.commercial-board.challenge-desktop .ar-prize { flex-wrap: wrap; row-gap: 2px; }
 .offer-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px 95px; gap: 5px; padding: 12px; min-height: 111px;
   border-color: transparent; border-bottom-color: #e8e3d23b; }
 .offer-row.on { border-color: #f5e5b8; background: #eaca7c10; color: #ffdf94; }
@@ -2029,6 +2033,11 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .report-money b { white-space: nowrap; }
 .report-repair { flex: none; color: #78380f; font-size: 15px; text-align: right; }
 .report-outcome { flex: none; text-align: center; font-size: 16px; line-height: 1.5; }
+/* 胜因与收到的英镑并排。这里的账单和下方蓝图都属于刚结束的这一场。 */
+.commercial-bill { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px;
+  flex-wrap: wrap; padding: 4px 12px; background: #cfb474; border: 2px solid #aa8a4e; text-align: left; }
+.commercial-bill > div { color: #284719; font-size: 19px; font-weight: bold; white-space: nowrap; }
+.commercial-bill + div { margin-top: 3px; font-size: 14px; }
 .report-next { flex: none; text-align: center; color: #743812; font-weight: bold; line-height: 1.45; }
 .report-next > div { margin-top: 4px; color: #48351b; font-size: 15px; font-weight: normal; }
 /* 多件实物缩短票面留白，给修理报价、晋级提示和下方收据留足空间。 */
@@ -2111,6 +2120,19 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .battle-report .with-losses:has(.loss-tabs) .loss-cars canvas { height: clamp(80px, 26vh, 112px); }
   .battle-report .with-losses:has(.loss-tabs) .loss-recap { min-width: 0; font-size: 13px; }
   .battle-report .with-losses:has(.loss-tabs) .loss-line { min-height: calc(3.9em + 6px); gap: 3px 8px; }
+}
+/* 手机横放时，正文只够放一排。左栏对照胜因和账单，右栏直接翻图，避免只露出半个页签。 */
+@media (min-width: 670px) and (max-height: 510px) {
+  #modal.battle-report:has(.loss-tabs) > .panel.dialog { width: min(980px, 100%); }
+  .battle-report .panel-body:has(.loss-tabs) { display: grid; grid-template-columns: 36% minmax(0, 1fr);
+    grid-template-rows: auto auto auto; align-content: start; }
+  .battle-report .panel-body:has(.loss-tabs) > .with-losses { grid-column: 2; grid-row: 1 / 4; margin: 0; align-content: center; }
+  .battle-report:has(.loss-tabs) .rp-sum { grid-column: 1 / -1; }
+  .battle-report:has(.loss-tabs) .report-stats th { font-size: 13px; padding: 3px; line-height: 1.15; }
+  .battle-report:has(.loss-tabs) .report-stats td { font-size: 17px; padding: 4px 2px; }
+  .battle-report:has(.loss-tabs) :is(.report-outcome,.commercial-bill > div) { font-size: 14px; line-height: 1.25; }
+  .battle-report:lang(en):has(.loss-tabs) :is(.report-stats,.report-outcome) { font-family: Arial, sans-serif; }
+  .battle-report:lang(en):has(.loss-tabs) .report-stats td { font-size: 15px; line-height: 1.2; }
 }
 /* 触屏省去鼠标图标。多件奖励在窄屏并排，长清单仍可纵向滚动。 */
 @media (pointer: coarse) {

@@ -186,3 +186,4 @@ SA.BUILD_VIS += '+damage-map'; // 从战损图翻到敌车，按实际交战方�
 SA.BUILD_VIS += '+shop-preview'; // 蓝图试摆标出实际落点，清单就地对照装填与车速。
 SA.BUILD_VIS += '+bastion-sight'; // 圣堂测距刻度随炮口计时收拢，受击时回弹冒汽。
 SA.BUILD_VIS += '+heat-sight'; // 高温时准星侧面显示温度计，桌面锅炉表提示可用的泄压键。
+SA.BUILD_VIS += '+commercial-recap'; // 商赛海报标明旧伤规则，胜局也能翻看双方的战损图。

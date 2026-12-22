@@ -470,9 +470,61 @@ function checkDamageReport() {
   assert.equal(JSON.stringify(SA.S.d.vehicle), prior);
 }
 
+// 商业赛可以带着旧伤试车。胜局先看对手实伤，再对照我车掉件与出战前车况。
+// 选择签位与命中均经正式入口，防止通过传入伪战报掩盖胜局没有逐件数据的问题。
+function checkCommercialReport() {
+  const { SA, context, play, modal, button } = runtime();
+  context.matchMedia = q => ({ matches: q === '(pointer: fine)' });
+  SA.S.load();
+  assert(SA.S.skipTutorial());
+  SA.S.d.vehicle.body[7][8].hp = 9;
+  const prior = JSON.stringify(SA.S.d.vehicle);
+  SA.S.arenaEntries('commercial');
+  SA.S.d.commercial[0] = { slot: 6, recent: [], pool: [], offset: 0, fraction: 0 };
+  const res = play(SA.S.arenaEntries('commercial')[0], (b, api) => {
+    // 短管的驾驶舱只靠下一格水罐托住。让它先挨一发非致命弹，实际击穿的是支点。
+    const hit = (r, dmg) => {
+      const [x, y] = api.modCenter(b.e, 'body', r, 7 + b.eShift);
+      b.shots.push({ x, y, vx: 0, vy: 0, g: 0, delay: 0, from: b.p, to: b.e, side: false,
+        weapon: {}, weaponCell: { id: 'cannon_s' }, dmg, big: false });
+      api.step(1 / 60);
+    };
+    hit(7, 8);
+    SA.Battle.debug.damage('p', 7, 8 + b.pShift, 'body', 10000);
+    hit(8, 200);
+  });
+  assert(res.win && res.dealtParts.length && res.losses.length);
+  assert(res.reason.includes(SA.Config.text('battle_cockpit_fell')));
+  const [tank, cab] = res.dealtParts;
+  assert.equal(tank.fallen.length, 1);
+  assert(cab.detached && cab.support.r === tank.r && cab.support.c === tank.c);
+  assert(cab.damage < cab.max, '驾驶舱脱落时剩余的耐久不计入伤害');
+  assert(Math.abs(res.dealtParts.reduce((sum, part) => sum + part.damage, 0) - res.dealt) < 1e-6);
+  const next = JSON.stringify(SA.S.d.commercial);
+  SA.UI.afterBattle(res);
+  const find = (n, cls) => n.className === cls ? n : n.children?.map(c => find(c, cls)).find(Boolean);
+  assert(modal.textContent.includes(res.enemyName) && modal.textContent.includes(res.reason));
+  assert(modal.textContent.includes(SA.Config.text('ui_challenge_retry_condition')));
+  assert(modal.textContent.includes('£' + res.prize));
+  const [own, enemy] = find(modal, 'loss-tabs').children;
+  assert.equal(enemy['aria-pressed'], 'true');
+  assert(modal.textContent.includes(SA.Config.text('loss_chain', 1)));
+  const enemyPhoto = find(modal, 'loss-cars').children[0];
+  assert.equal(enemyPhoto.dashes, 2, '未直接击毁的连带驾驶舱应该画虚线');
+  const recap = find(modal, 'result-plan result-repair with-losses').children.at(-1);
+  find(recap, 'loss-steps').children[3].events.click();
+  assert(recap.textContent.includes(SA.Config.text('loss_support', SA.MODULES.tank_s.name)));
+  own.events.click();
+  assert.equal(find(modal, 'loss-cars').children.length, 3);
+  assert.equal(JSON.stringify(SA.S.d.vehicle), prior);
+  assert.equal(JSON.stringify(SA.S.d.commercial), next);
+  assert(!button(SA.Config.text('ui_challenge_retry')));
+}
+
 function run() {
   checkLossReport();
   checkDamageReport();
+  checkCommercialReport();
   checkLeagueReport();
   checkClockReport();
   checkSalvageChoice();

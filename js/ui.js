@@ -442,7 +442,8 @@ SA.UI = (() => {
       }
       // 同组支点用红框，连带脱落件用青色虚线。关联框略内收，侧挂与宿主共格时也能看到。
       // 两幅图纸都按模块的实占范围定位，最后画当前选中的金框。
-      if (selected) for (const part of report === 'dealt' ? [selected] : [...related, selected]) {
+      if (report === 'dealt') related = selected?.support ? [selected.support] : selected?.fallen || [];
+      if (selected) for (const part of [...related, selected]) {
         const { r, c, layer } = part, cell = v[layer][r][c];
         if (!cell) continue;
         const f = SA.fp(cell.id), x = SA.SPR.PADX + c * C - sx, y = r * C - sy;
@@ -510,11 +511,11 @@ SA.UI = (() => {
     return cv;
   }
 
-  // 只有真入库的部件才铺在蓝图上。败平局并排展示本场受损位置和带回车间的状态，不把战斗伤害写回存档。
+  // 只有真入库的部件才铺在蓝图上。败平和商业赛可对比本局车况与实际带回车间的状态。
   function resultArt(received, res, v) {
     if (received?.length) return h('div', { class: 'result-plan result-gifts' }, received.map(item =>
       h('div', { class: item.salvage ? 'result-loot' : '' }, rewardPicture(item), item.count === 2 ? rewardPicture(item) : null)));
-    if (res.win || !res.playerVehicle || (!(res.taken > 0) && !res.dealtParts?.length)) return null;
+    if ((res.win && !res.opts?.commercial) || !res.playerVehicle || (!(res.taken > 0) && !res.dealtParts?.length)) return null;
     const scale = res.losses?.length || res.dealtParts?.length ? 3 : 1;
     const damaged = vehiclePreview(res.playerVehicle, scale, 'damage'), saved = vehiclePreview(v, scale, 'saved');
     const cars = [damaged, h('i'), saved];
@@ -542,7 +543,8 @@ SA.UI = (() => {
         { type: 'button', onclick: () => show(key === 'loss_dealt') }, SA.Config.text(key)));
     } else tabs.append(h('b', {}, SA.Config.text('loss_dealt')));
     plan.replaceChildren(tabs, photos, ...(own ? [own] : []), dealt);
-    show(!(res.taken > 0));
+    // 商业赛获胜时先看新配装打中了什么，失利时仍优先定位我车最早的损失。
+    show(res.win || !(res.taken > 0));
     return plan;
   }
 
@@ -574,18 +576,24 @@ SA.UI = (() => {
   // 直接点受过伤的模块也可查阅。同一位置的侧挂与主体分两次点选，不合并耐久。
   function damageReport(res, enemy) {
     const parts = res.dealtParts, v = res.opts.enemyVehicle, text = SA.Config.text.bind(SA.Config);
+    const partName = ({ layer, r, c }) => {
+      const cell = v[layer][r][c];
+      return SA.uniqueRule(cell)?.name || M[cell.id].name;
+    };
     let current;
     const steps = partSteps(parts.length, true, (line, i) => {
-      const part = parts[i], cell = v[part.layer][part.r][part.c];
+      const part = parts[i], name = partName(part);
       current = i;
-      const name = SA.uniqueRule(cell)?.name || M[cell.id].name;
       const damage = text('loss_part_damage', part.damage < 0.05 ? '<0.1' : f1(part.damage));
-      const state = part.detached ? text('loss_detached_spoken') : part.hp <= 0 ? text('loss_destroyed')
+      const state = part.support ? text('loss_support', partName(part.support))
+        : part.detached ? text('loss_detached_spoken') : part.hp <= 0 ? text('loss_destroyed')
         : text('loss_part_hp', Math.max(1, Math.round(part.hp)), part.max);
+      const chain = part.fallen?.length ? text('loss_chain', part.fallen.length) : '';
       line.replaceChildren(h('b', {}, name), h('span', { class: 'loss-index' }, damage),
         h('span', { class: part.detached ? 'lost' : part.hp <= 0 ? 'broken' : '' }, state));
+      if (chain) line.append(h('span', { class: 'lost' }, chain));
       enemy._draw(0, part, parts);
-      return [i + 1 + ' / ' + parts.length, name, damage, state].join(' · ');
+      return [i + 1 + ' / ' + parts.length, name, damage, state, chain].filter(Boolean).join(' · ');
     });
     enemy.addEventListener('click', event => {
       const [r, c] = enemy._gridAt(event);
@@ -883,12 +891,15 @@ SA.UI = (() => {
     const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
     const { lines, pre: pending, money0, repairFree, received } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
-    // 败局与平局沿用结算返回的出场费、战损和利息说明。图纸对照只展示车况，无法说明重试代价。
-    const outcome = () => h('div', { class: 'report-outcome' },
-      res.reason ? h('b', {}, res.reason) : null,
-      ...lines.map(line => h('div', {}, line)),
-      repairFree ? h('div', {}, SA.Config.text('ui_repair_free_done')) :
-        res.replay && challenge ? h('div', {}, SA.Config.text('ui_challenge_retry_condition')) : null);
+    // 把判定和实际账单放在同一处。商业赛即使挨打更多也可能胜出，不能让玩家靠伤害总数猜原因。
+    const outcome = () => {
+      const paid = group === 'commercial' && res.win && !res.draw;
+      return h('div', { class: 'report-outcome' },
+        h('div', { class: paid ? 'commercial-bill' : '' }, res.reason ? h('b', {}, res.reason) : null,
+          ...lines.map(line => h('div', {}, line))),
+        repairFree ? h('div', {}, SA.Config.text('ui_repair_free_done')) :
+          res.replay && challenge ? h('div', {}, SA.Config.text('ui_challenge_retry_condition')) : null);
+    };
     const victory = res.win && !res.draw && !res.replay;
     const goal = victory && challenge ? raceGoal() : null;
     // 只介绍刚打完这场所衔接的一位可选对手。直接晋级不需要先清空这些比赛。
@@ -909,12 +920,15 @@ SA.UI = (() => {
     const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
       ? (next) => SA.Camp.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced))
       : (next) => SA.Camp.unlockDialog(p.unlock, next));
-    // 重打不再发放实物。商业复赛的战报只显示实际收到的合同奖金。
+    // 重打不再发放实物。商业赛每次轮换对手，胜局也展示胜因和试车结果。
     if (res.replay) {
       SA.nav('arena', group, true);
       if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
       if (compactReport) {
-        reportDialog(res, [reportStats(res, true), ...(!res.win ? [outcome(), resultArt(null, res, d.vehicle)] : lines.map(line => h('div', { class: 'report-money' }, line)))], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
+        const details = !res.win || group === 'commercial'
+          ? [outcome(), resultArt(null, res, d.vehicle)]
+          : lines.map(line => h('div', { class: 'report-money' }, line));
+        reportDialog(res, [reportStats(res, true), ...details], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
         return;
       }
       dialog(res.draw ? SA.Config.text("ui_ca6350e432ac") : res.win ? SA.Config.text("ui_8c5653c2e9ca") : SA.Config.text("ui_7841c5ca8f04"), [
@@ -923,7 +937,8 @@ SA.UI = (() => {
         ...lines.map(line => h('div', { class: 'warn' }, line)),
         repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         feedbackRow(res.humanId),
-        !res.win ? resultArt(null, res, d.vehicle) : null,
+        group === 'commercial' ? h('div', { class: 'muted' }, SA.Config.text('ui_challenge_retry_condition')) : null,
+        resultArt(null, res, d.vehicle),
       ], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(backToBoard); });
       return;
     }

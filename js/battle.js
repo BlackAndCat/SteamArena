@@ -171,7 +171,7 @@ SA.Battle = (() => {
     SA.V.each(s.v, (cell, r, c, layer) => { if ((layer === 'body' || M[cell.id].knight === 'melee') && alive(cell) && (M[cell.id].type === 'piston' || cell.id === 'piston' || M[cell.id].special === 'hydraulic-bite')) s.pistons.push({ cell, r, c, layer }); });
     if (!s.gear.some(g => g.cell.id === 'smoke_stack')) s.screen = 0;
     if (!s.gear.some(g => g.cell.id === 'stabilizer')) s.braced = false;
-    if (!cock) kill(s, SA.Config.text("battle_d45a8a5771ea"));
+    if (!cock) kill(s, SA.Config.text(s.lastCockpitFell ? 'battle_cockpit_fell' : 'battle_d45a8a5771ea'));
     if (B.onEvent && (s === B.p || s === B.e)) reportSystems(s);
   }
 
@@ -946,24 +946,34 @@ SA.Battle = (() => {
 
   // 主体直毁与失去支承的部件共用位置信息。事件不持有模块引用，后续连锁刷新也不会篡改记录。
   function breakEvent(def, layer, r, c, detached, strike = 0, sourceId = null, parent) {
+    // 最后一个驾驶舱随支点掉落和直接被打穿是两种败因。多驾驶舱只看最后一次实际损失。
+    if (SA.isCockpit(def.v[layer][r][c].id)) def.lastCockpitFell = detached;
     if (B.headless && !B.onEvent) return;
     const cell = def.v[layer][r][c], [x, y] = modCenter(def, layer, r, c);
     // 只在正式对局保留本车的损失顺序。战场向前对齐过车身，战报必须还原到车间列号。
     // 脱落仅记录丢失支撑的事实，不把引发断裂的炮弹写成每个脱落件的直接伤害来源。
-    let index;
+    let link;
     if (def === B.p && !B.headless && !B.trial && !B.opening) {
-      index = B.losses.length;
+      link = B.losses.length;
       const loss = { t: B.t, layer, r, c: c - B.pShift, detached, sourceId };
       if (parent != null) loss.parent = parent;
       B.losses.push(loss);
     }
-    // 已经挨过炮的部件也可能随后失去支撑。只标明结局，不把脱落时清零的余量算作伤害。
-    if (detached && def === B.e) {
-      const hit = B.dealtParts?.get(cell);
-      if (hit) hit.detached = true;
+    // 对手按实伤排序，不能用数组序号回指。断点记录挂在受击件上，互相关联只拷贝坐标。
+    // 没挨过炮的脱落件仅画在支点旁边，不往伤害表里塞一笔零伤或虚报剩余耐久。
+    if (def === B.e && B.dealtParts) {
+      const hit = B.dealtParts.get(cell);
+      if (!detached) link = hit;
+      else {
+        if (parent) (parent.fallen ||= []).push({ layer, r, c: c - B.eShift, detached: true });
+        if (hit) {
+          hit.detached = true;
+          if (parent) hit.support = { layer: parent.layer, r: parent.r, c: parent.c };
+        }
+      }
     }
     emit('break', { p: isP(def), layer, r, c, x, y, id: cell.id, mt: cell.mt || 1, detached, strike, vx: def.vx });
-    return index;
+    return link;
   }
 
   // 只摘下刚失去最后一条承力路径的部件。结算仍按原装车位置维修，战斗占格中则不能留下隐形撞墙。
@@ -1007,7 +1017,7 @@ SA.Battle = (() => {
     const wkey = `${imp.r},${imp.c},b`;
     const loaded = !owner || owner.timers[wkey] == null || owner.timers[wkey] <= 0;
     if (m.explode && (cell.id !== 'pressure_tank' || pressurized) && (cell.id !== 'rocket_rack' || loaded)) {
-      // 爆炸可能递归打掉另一根支柱。只为本车战报记下此刻已断开的活件，不能让内层爆炸冒领。
+      // 爆炸可能递归打掉另一根支柱。记下此刻已断开的活件，不能让内层爆炸冒领。
       // 仍按原顺序结算爆炸实伤；随后被直接炸毁的部件不会进入脱落分支。
       if (parent != null && imp.layer === 'body') {
         const linked = SA.V.supportedCells(def.v, def.occ);
@@ -3038,10 +3048,10 @@ SA.Battle = (() => {
     if (view) view.presentResult({
       // 结算规则和结果弹窗都读取顶层 replay；漏传会把重打胜利误当成当前关卡首次通关。
       mode: B.opts.mode, replay: !!B.opts.replay, opts: B.opts, win, draw, prize: B.opts.prize || 0, enemyName: B.e.name,
-      reason: draw ? B.draw : win ? `「${B.e.name}」${B.e.reason}` : SA.Config.text("battle_31229846c96d", `${B.p.name}`, `${B.p.reason}`), surrendered: win && B.surrender === 'accepted',
+      reason: draw ? B.draw : win ? SA.Config.text('battle_opponent_result', B.e.name, B.e.reason) : SA.Config.text("battle_31229846c96d", `${B.p.name}`, `${B.p.reason}`), surrendered: win && B.surrender === 'accepted',
       playerVehicle: shiftVeh(B.p.v, -B.pShift), losses: B.losses, survivors, dealt: B.p.dealt, taken: B.p.taken, time: B.resultTime ?? B.t, flawless: win && flawless,
-      // 只有失利、平局和撤退的当场图纸使用这份数据，不进入存档与历史统计。上限包含关卡强化。
-      dealtParts: !win && B.dealtParts?.size ? Array.from(B.dealtParts, ([cell, part]) =>
+      // 商业试车胜利后也能查实伤，其他首胜的票面仍留给奖品。这份图纸不写入存档。
+      dealtParts: (!win || B.opts.commercial) && B.dealtParts?.size ? Array.from(B.dealtParts, ([cell, part]) =>
         ({ ...part, hp: cell.hp, max: SA.V.maxHp(cell) })).sort((a, b) => b.damage - a.damage) : [],
       // 传给战报的分数以停表时为准，终局举旗和战后维修均不再参与计分。
       timeout: B.timeout || null,

@@ -153,3 +153,4 @@ SA.BUILD_SYS += '+boiler-units'; // 锅炉说明按材质实算动力，公制�
 SA.BUILD_SYS += '+dealt-parts'; // 实战按敌方实物分别累计我方造成的耐久损失，不计掉件余量。
 SA.BUILD_SYS += '+shop-placement'; // 试摆和实际装车共用换件检查，确认购买后才允许借款并扣钱。
 SA.BUILD_SYS += '+bastion-range'; // 八强独立重炮测距，炮身在同一轮内只能受扰一次。
+SA.BUILD_SYS += '+commercial-hits'; // 商业赛胜局保留逐件实伤供本场查看，不写入存档。

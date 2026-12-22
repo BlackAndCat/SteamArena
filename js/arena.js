@@ -421,6 +421,7 @@ SA.Arena = (() => {
     const tour = st.mode === 'tour';
     const extra = tour && e.key === SA.OPPONENTS.length - 1
       ? SA.Config.text('league_tour_prize', SA.INGOTS.aether.name, SA.RULES.tournament.championAether)
+      : st.mode === 'commercial' ? SA.Config.text('league_commercial_terms')
       : tour || (!simple && e.number && !e.replay) ? SA.Config.text('arena_dc4c740e190f') : null;
     const out = [
       where ? h('div', { class: 'ar-kick ar-challenge-id' }, where) : null,
