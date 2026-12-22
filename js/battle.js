@@ -164,6 +164,8 @@ SA.Battle = (() => {
       s.weapons.push({ cell, r, c, layer, m: reloadMul === 1 && ax.spread === 1 ? m : { ...m, reload: m.reload * reloadMul, spread: m.spread * ax.spread, ...(m.spreadMin != null ? { spreadMin: m.spreadMin * ax.spread } : {}) }, key: `${r},${c},${layer === 'side' ? 's' : 'b'}`,
         blocked: layer === 'body' && blocked.some(b => b.r === r && b.c === c) });
     });
+    // 巨炮被拆或失去射界，原来的瞄点也要一起撤下。已经出膛的弹丸独立飞行。
+    if (s.royalAim && !s.weapons.some(w => w.cell === s.phasePart && !w.blocked)) s.royalAim = null;
     const crew = SA.V.crewPlan(s.weapons, cop, s.sel);
     s.groups = crew.groups;
     s.sel = crew.selected;
@@ -772,6 +774,12 @@ SA.Battle = (() => {
       effect(def, 'smoke_stack', 'fire');
     }
     def.taken += dmg; if (att) att.dealt += dmg;
+    // 决赛的舱前甲被击穿或舱内实损达到四分之一，女王号就要突围。
+    // 取受击装甲背后的真实占格，拆别处的装甲不算破防，也不依赖工作台里的固定坐标。
+    if (def.tactic === 'queen' && !B.opening && !def.events.secondPhase && dmg > 0) {
+      const guard = imp.layer === 'body' && M[cell.id].armor && M[def.occ[imp.r][imp.c - 1]?.cell.id]?.cockpit;
+      if ((guard && cell.hp <= 0) || (SA.isCockpit(cell.id) && cell.hp <= SA.V.maxHp(cell, def.v) * 0.75)) def.breached = true;
+    }
     // 逐件战报与总分共用扣甲、剩余耐久封顶后的数值。实物作键，同格的侧挂和主体分别累计。
     // 连射只占一项，不保存逐帧弹道。不属于我方输出的反震、自爆和无伤水束均不记入。
     if (B.dealtParts && dmg > 0 && att === B.p && def === B.e) {
@@ -1725,7 +1733,9 @@ SA.Battle = (() => {
       const mine = w.cell.id === s.sel, co = !mine && s.coGroups.includes(w.cell.id);
       // 副驾驶用独立的锅炉目标，不改变同一名副驾驶接管的其他炮组瞄点。
       const waterCo = co && coPt && w.m.quenchTime && !(s.timers[w.key] > 0) ? priorityTarget(s, o, 'disruptor', w) : null;
-      const pt = waterCo ? (waterCo.score ? modCenter(o, waterCo.target.layer, waterCo.target.r, waterCo.target.c) : null) : co ? coPt : aimPt;
+      const royal = s.tactic === 'queen' && w.cell === s.phasePart && !B.opening;
+      const pt = royal && s.royalAim ? s.royalAim.point
+        : waterCo ? (waterCo.score ? modCenter(o, waterCo.target.layer, waterCo.target.r, waterCo.target.c) : null) : co ? coPt : aimPt;
       // 击发后的轮架退回再复位，装填期间也要推进。泵的回程更短。
       if (w.cell.firedAt != null) {
         const age = B.t - w.cell.firedAt;
@@ -1733,10 +1743,20 @@ SA.Battle = (() => {
         if (w.cell.workPhase >= 0.92) { w.cell.workPhase = 0; delete w.cell.firedAt; }
       }
       // 炮管以有限角速度转向瞄准点
-      const cur = barrel(s, w), want = pt ? aimAngle(s, w, pt[0], pt[1]).a : cur;
+      const cur = barrel(s, w), aim = pt && aimAngle(s, w, pt[0], pt[1]), want = aim ? aim.a : cur;
       s.elev[w.key] = B.trial?.heavyRules && isP(s) && w.cell.id === 'cannon_heavy'
         ? heavyTurn(s, w, cur, want, dt)
         : cur + clamp(want - cur, -w.m.slew * dt, w.m.slew * dt);
+      // 女王号只锁巨炮这一门。换驾驶员照常转炮，断供、无人操炮或目标越出射界就撤掉预告。
+      // 固定的是世界坐标。玩家开走以后仍向原处开火，其他四门炮各自正常选点、装填。
+      if (royal) {
+        if (!(mine ? aiming : co && coPt) || s.timers[w.key] > 0 || !aim?.reach || aim.over || aim.behind) {
+          s.royalAim = null;
+          continue;
+        }
+        s.royalAim ??= { point: pt, fireAt: B.t + 1.15 };
+        if (B.t + 1e-9 < s.royalAim.fireAt) continue;
+      }
       // 公爵的鱼叉只能在预告结束后由主驾驶发射。副驾驶仍能操纵喷火器，不能抢先抛钩。
       const winch = s.tactic === 'winch' && w.cell.id === 'harpoon';
       if (winch && (!mine || !s.hookAim || B.t < s.hookAim.fireAt)) continue;
@@ -1748,6 +1768,7 @@ SA.Battle = (() => {
       if (s.timers[w.key] > 0 || (s.relayGun && s.relayGun !== w.key)) continue;
       s.timers[w.key] = 0;
       let manual = mine, sideShot = mine ? side : coAt?.layer === 'side';
+      if (royal) sideShot = targetAt(o, ...pt)?.layer === 'side';
       // 真人车的副驾驶在高温警报时停火，降温后自行恢复。逐门核算同帧产热，不能一轮齐射烧停整车。
       // 只暂停自动击发和自动蓄压，手操炮仍可冒险发射，既有蓄压保留最初扣动扳机的人。
       if (isHuman(s) && !(w.cell.prime?.manual ?? mine) &&
@@ -1770,6 +1791,7 @@ SA.Battle = (() => {
         delete w.cell.prime;
       }
       fire(s, o, w, sideShot, manual ? s.focus : T.COPILOT_FOCUS);
+      if (royal) s.royalAim = null;
       if (s.heavyAim) s.heavyAim = null;
       if (winch) { s.hookAim = null; s.hookReady = B.t + 2.65; }
       s.timers[w.key] = s.reloadTotals[w.key] = w.m.reload * (manual ? again : rnd(T.COPILOT_RELOAD_FACTOR_MIN, T.COPILOT_RELOAD_FACTOR_MAX));
@@ -1928,7 +1950,7 @@ SA.Battle = (() => {
     const now = B.t;
     if (tactic === 'queen' || tactic === 'cathedral') {
       // 关键件被拆时立即突围。厚车底盘占据大量总耐久，累计承伤达到四分之一也会触发一次。
-      if (!s.events.secondPhase && ((s.phasePart && !alive(s.phasePart)) || s.taken >= s.startHp * 0.25)) {
+      if (!s.events.secondPhase && (s.breached || (s.phasePart && !alive(s.phasePart)) || s.taken >= s.startHp * 0.25)) {
         s.events.secondPhase = 1;
         s.statMultipliers.speed *= tactic === 'queen' ? 1.45 : 1.2;
         s.retarget = 0;
@@ -1945,7 +1967,8 @@ SA.Battle = (() => {
         s.dir = gap < 240 ? -fwd : gap > 560 ? fwd : 0;
         if (cooling) { phase(s, 'reload'); s.warnAt = 0; s.fireHeld = false; }
         else {
-          if (!s.warnAt) { phase(s, 'windup', '!'); s.warnAt = now + 0.8; }
+          // 先用 0.45 秒转向，再锁定 1.15 秒，保留原先最快 1.6 秒的首发节奏。
+          if (!s.warnAt) { phase(s, 'windup', '!'); s.warnAt = now + 0.45; }
           s.fireHeld = !!s.target && now >= s.warnAt;
         }
         return;

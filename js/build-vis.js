@@ -189,3 +189,4 @@ SA.BUILD_VIS += '+heat-sight'; // 高温时准星侧面显示温度计，桌面�
 SA.BUILD_VIS += '+commercial-recap'; // 商赛海报标明旧伤规则，胜局也能翻看双方的战损图。
 SA.BUILD_VIS += '+hit-parts'; // 实战命中叉跟随实际受伤的部件，零件下沿短暂显示实扣刻度。
 SA.BUILD_VIS += '+commercial-offer'; // 选中签的额外现金条件与基础奖金分开呈现。
+SA.BUILD_VIS += '+queen-shadow'; // 巨炮保险灯与锁定同步，虚线弹影出膛后改为实线。

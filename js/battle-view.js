@@ -53,12 +53,10 @@ SA.BattleView.create = function createBattleView(api) {
         const t = B.opening.pinned ? Math.min(4.8, B.t - B.opening.pinned) : 0;
         motion[w.key] = { load: Math.floor(t * 9 + Math.max(0, t - 3.68) * 12) & 3 };
       } else if (queen && w.cell === s.phasePart && !w.blocked) {
-        // 主控阶段先蓄势再扣扳机。突围后巨炮可交副驾驶，按本炮剩余装填量亮灯，不借用冲锋计时。
-        const left = s.timers[w.key] || 0, windup = w.m.windup;
-        if (s.events.secondPhase) {
-          if (left <= windup) motion[w.key] = { fuse: left > windup / 2 ? 1 : left > windup / 4 ? 2 : 3 };
-        } else if (s.warnAt && left <= 0) {
-          motion[w.key] = { fuse: B.t < s.warnAt ? 1 : s.heldT < windup / 2 ? 2 : 3 };
+        // 突围后即使换到副驾驶，三盏灯也只跟本轮真实瞄点走，断供时不会空亮。
+        if (s.royalAim) {
+          const left = s.royalAim.fireAt - B.t;
+          motion[w.key] = { fuse: left > 0.75 ? 1 : left > 0.35 ? 2 : 3 };
         }
       }
       if (!fx) continue;
@@ -1608,7 +1606,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (B.e.volleyAim) drawBroadside(B.e);
       if (B.e.hookAim) drawWinch(B.e);
       if (B.e.heavyAim) drawBastion(B.e);
-      if (B.e.tactic === 'widow') drawLobShadow();
+      if (B.e.tactic === 'widow' || (B.e.tactic === 'queen' && !B.opening && !B.trial?.originalView)) drawLobShadow();
     }
     // 顶住后在车尾标出退路，拉开后再指向敌车。已经朝提示方向开时收起箭头。
     const driveDir = hud.ramBack ? -1 : 1;
@@ -1717,25 +1715,39 @@ SA.BattleView.create = function createBattleView(api) {
     if (tag.hidden) tag.hidden = false;
   }
 
-  // 寡妇的炮弹常会飞出镜头。用实弹散布后的抛物线，标出下落时穿过车顶高度到路面的一小段。
-  // 货箱场地是平地。这里只投影弹道，既不追踪玩家的横坐标，也不预判实际会打中哪一件。
+  // 寡妇和女王的高抛弹会飞出镜头。只标出落弹穿过车顶高度到路面的一段，不预判会砸中哪件。
+  // 决赛只画巨炮，避免两门小臼炮挤掉主预告。锁定时从目标角和真实炮轴投影，出膛后只读实弹。
   function drawLobShadow() {
-    for (const sh of B.shots) {
-      if (sh.from !== B.e || sh.delay > 0 || sh.done || !sh.weapon?.indirect || !(sh.g > 0)) continue;
+    const e = B.e, queen = e.tactic === 'queen';
+    if (!B.shots.length && !e.royalAim) return;
+    const shots = B.shots.filter(sh => sh.from === e && sh.delay <= 0 && !sh.done &&
+      sh.weapon?.indirect && sh.g > 0 && (!queen || sh.weaponCell === e.phasePart));
+    if (queen && e.royalAim && !e.dead && !B.p.dead) {
+      const gun = e.weapons.find(w => w.cell === e.phasePart && !w.blocked);
+      if (gun) {
+        const aim = aimAngle(e, gun, ...e.royalAim.point);
+        if (aim.reach && !aim.over && !aim.behind) shots.push({ ...launch(e, gun, aim.a, 0), preview: true });
+      }
+    }
+    for (const sh of shots) {
+      // 手机上只加粗箭头和弹影的笔画，不扩大判定，也不挪动弹道。
+      const scale = queen ? Math.min(1.85, legible()) : 1;
       const roof = sideBox(B.p).y0;
       const fall = y => (Math.sqrt(Math.max(0, sh.vy * sh.vy + 2 * sh.g * (y - sh.y))) - sh.vy) / sh.g;
       const left = fall(GROUND), top = fall(roof - 14);
       const x0 = Math.round(sh.x + sh.vx * left), x1 = Math.round(sh.x + sh.vx * Math.max(0, fall(roof)));
       const lo = Math.min(x0, x1) - 7, hi = Math.max(x0, x1) + 7;
-      const urgent = left < 0.75, color = urgent ? '#ff7143' : '#ffc05a';
+      const urgent = left < 0.75, color = urgent ? '#ff7143' : sh.preview ? '#ffe594' : '#ffc05a';
       // 路面投下椭圆形弹影，车顶以上只画下落那一段。光点沿真实曲线落向弹影，
       // 炮弹追上光点就逐段收掉，避免两支孤立箭头看起来像车身的状态标记。
       g.save();
+      if (sh.preview) g.setLineDash([8 * scale, 4 * scale]);
       g.beginPath();
-      g.ellipse((lo + hi) / 2, GROUND + 6, (hi - lo) / 2, 5, 0, 0, Math.PI * 2);
+      g.ellipse((lo + hi) / 2, GROUND + 6, (hi - lo) / 2, queen ? 8 : 5, 0, 0, Math.PI * 2);
       g.fillStyle = urgent ? '#dc461577' : '#d8842655'; g.fill();
-      g.lineWidth = 5; g.strokeStyle = '#301810'; g.stroke();
-      g.lineWidth = 2; g.strokeStyle = color; g.stroke();
+      g.lineWidth = 5 * scale; g.strokeStyle = '#301810'; g.stroke();
+      g.lineWidth = 2 * scale; g.strokeStyle = color; g.stroke();
+      if (sh.preview) g.setLineDash([]);
       if (top > 0) {
         const limit = Math.min(top, 0.48, top + sh.vy / sh.g);
         // 预告点沿线缓移，避免按实弹速度跳格。关闭特效时只留下静态点列。
@@ -1748,6 +1760,7 @@ SA.BattleView.create = function createBattleView(api) {
         }
         g.translate(sh.x + sh.vx * top, roof - 14);
         g.rotate(Math.atan2(-sh.vx, sh.vy + sh.g * top));
+        if (queen) g.scale(1.55 * scale, 1.55 * scale);
         g.beginPath();
         g.moveTo(-8, -10); g.lineTo(0, 0); g.lineTo(8, -10); g.lineTo(0, -7); g.closePath();
         g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#301810'; g.stroke();
