@@ -247,6 +247,49 @@ function flamer(rt) {
   return rows;
 }
 
+/** 64 强的实弹必须越过货箱。用相同首发验证在来弹出膛后才按方向键也能驶离落区。 */
+function widow(rt) {
+  const { SA } = rt, stage = SA.Camp.stage(1, 2);
+  assert.equal(stage.challenge.number, 6);
+  assert.equal(stage.challenge.tactic, 'widow');
+  const v = SA.V.create('海选轻车');
+  for (const [r, c, id] of [[5, 8, 'mg_s'], [6, 7, 'tank_tall'], [6, 8, 'tank_s'], [7, 8, 'cannon_s'],
+    [8, 7, 'boiler_s'], [8, 8, 'plate'], [9, 8, 'helmet'], [10, 7, 'track']]) v.body[r][c] = SA.newCell(id, 1);
+  assert(SA.V.stats(v).canDeploy);
+  SA.S.d.vehicle = v;
+  function attempt(drive) {
+    const b = SA.Battle.debug.startSeeded({ mode: 'campaign', stageKey: '1,2', enemyVehicle: stage.vehicle,
+      terrain: stage.terrain, style: stage.style, aim: stage.aim, boss: true, tactic: stage.challenge.tactic,
+      statMultipliers: stage.statMultipliers }, 77321);
+    const step = t => { while (b.t < t && !b.done) rt.api().step(1 / 60); };
+    const start = b.e.x;
+    step(2.1);
+    assert(!b.e.events.fire, '炮管还没抬稳就开火');
+    step(2.85);
+    const shot = b.shots.find(sh => sh.from === b.e);
+    assert(shot?.weapon.indirect && b.ter.crates.length === 2);
+    const launch = [shot.x, shot.y, shot.vx, shot.vy];
+    b.keys.right = drive;
+    step(3.6);
+    assert(shot.x < b.ter.crates[0].x0 && shot.y < b.ter.crates[0].y0, '必须从箱顶越过');
+    step(4.5); b.keys.right = false;
+    step(5);
+    const hits = b.e.events.highHit;
+    assert.equal(b.e.events.fire, 1);
+    step(9);
+    const near = b.e.x;
+    assert(near < start - SA.K.CELL * 2 && b.e.attackPhase === 'bombard');
+    step(15);
+    assert(b.e.events.fire === 2 && b.e.x > near + SA.K.CELL * 2, '下一轮装填时应重新拉开');
+    return { launch, hits };
+  }
+  const stay = attempt(false), dodge = attempt(true);
+  assert.deepStrictEqual(stay.launch, dodge.launch);
+  assert.equal(stay.hits, 1);
+  assert.equal(dodge.hits, 0);
+  return { stay: stay.hits, dodge: dodge.hits };
+}
+
 /** 32 强先锁点再开火，主炮与副驾驶都不能边瞄边追。第二轮必须重新测距。 */
 function broadside(rt) {
   const { SA } = rt, stage = SA.Camp.stage(1, 6);
@@ -306,7 +349,7 @@ function lossChains(rt) {
 
 /** 汇总各项真实战斗断言，供命令行和 evolve-check 调用。 */
 function run(section) {
-  const cases = { biped, accounting, timeout, auxiliaries, flamer, broadside, lossChains };
+  const cases = { biped, accounting, timeout, auxiliaries, flamer, widow, broadside, lossChains };
   if (section) return cases[section](runtime());
   return Object.fromEntries(Object.entries(cases).map(([name, check]) => [name, check(runtime())]));
 }

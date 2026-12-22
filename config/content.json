@@ -2372,16 +2372,17 @@
             "number": 6,
             "promotion": 2,
             "name": "煤灰寡妇",
-            "blurb": "装甲掩护，远距离高抛",
+            "blurb": "木箱挡路，她能把炮弹高高抛过箱顶。开炮后，她会边装填边挪位。",
             "gift": {
               "id": "mortar",
               "count": 1,
               "mt": 1
             },
-            "tactic": "siege",
+            "tactic": "widow",
             "balance": {
               "hp": 0.59,
-              "damage": 0.65
+              "damage": 1,
+              "speed": 1.1
             }
           }
         },

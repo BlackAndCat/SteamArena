@@ -1716,6 +1716,8 @@ SA.Battle = (() => {
       // 公爵的鱼叉只能在预告结束后由主驾驶发射。副驾驶仍能操纵喷火器，不能抢先抛钩。
       const winch = s.tactic === 'winch' && w.cell.id === 'harpoon';
       if (winch && (!mine || !s.hookAim || B.t < s.hookAim.fireAt)) continue;
+      // 寡妇先让炮管抬稳。颠簸时最多等一轮瞄准，仍须满足转速、射界和装填条件。
+      if (s.tactic === 'widow' && w.m.indirect && (B.t < 2.1 || (s.focus < 0.85 && s.heldT < 3.25))) continue;
       // 差分机的同型侧炮都能转向和装填，只有本拍轮到的炮位能扣扳机。
       if (s.timers[w.key] > 0 || (s.relayGun && s.relayGun !== w.key)) continue;
       s.timers[w.key] = 0;
@@ -2001,6 +2003,26 @@ SA.Battle = (() => {
       else if (heatJetReach(s, jet, aiAimPoint(s, o))) {
         phase(s, 'jetClose'); s.sel = jet.cell.id; s.dir = gap > 80 ? fwd : 0;
       } else { phase(s, 'pursue'); s.dir = fwd; }
+    } else if (tactic === 'widow') {
+      const lob = s.weapons.find(w => !w.blocked && w.m.indirect);
+      if (!lob) return;
+      const wait = s.timers[lob.key] || 0, reload = wait > 1.05;
+      phase(s, reload ? 'relocate' : 'bombard');
+      s.sel = lob.cell.id;
+      // 每次出膛只选一次挪位方向。离得远就迫近，贴身先拉开，正常距离前后交替。
+      // 余下一段装填时停稳，给玩家追瞄车顶的机会。
+      if (reload && s.lastLob !== s.events.fire) {
+        s.lastLob = s.events.fire;
+        s.lobDir = gap > 365 ? fwd : gap < 245 ? -fwd : s.lastLob % 2 ? fwd : -fwd;
+      }
+      const move = reload && (s.lobDir === fwd ? gap > 210 : gap < 480);
+      s.dir = gap < 125 ? -fwd : gap > 540 ? fwd : move ? s.lobDir : 0;
+      // 隔一发尝试拆火力，沿用普通炮手的散布和射界，不穿透顶甲选中藏在下面的炮座。
+      if (s.events.fire % 2 && wait <= 0.7 && s.lobAim !== s.events.fire) {
+        s.lobAim = s.events.fire;
+        const pick = priorityTarget(s, o, 'sniper', lob);
+        if (pick.target) { s.target = pick.target; s.retarget = 1.5; }
+      }
     } else if (tactic === 'siege') {
       const lob = s.weapons.find(w => !w.blocked && w.m.indirect);
       if (!lob) return;

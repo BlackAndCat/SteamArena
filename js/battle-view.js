@@ -1583,6 +1583,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (B.e && !B.ending && !B.intro && !sur) {
       if (B.e.volleyAim) drawBroadside(B.e);
       if (B.e.hookAim) drawWinch(B.e);
+      if (B.e.tactic === 'widow') drawLobShadow();
     }
     // 顶住后在车尾标出退路，拉开后再指向敌车。已经朝提示方向开时收起箭头。
     const driveDir = hud.ramBack ? -1 : 1;
@@ -1651,6 +1652,46 @@ SA.BattleView.create = function createBattleView(api) {
         gr.addColorStop(0, `rgba(255,40,30,${a})`); gr.addColorStop(1, 'rgba(255,40,30,0)');
         dg.fillStyle = gr; dg.fillRect(rx, ry, rw, rh);
       }
+    }
+  }
+
+  // 寡妇的炮弹常会飞出镜头。用实弹散布后的抛物线，标出下落时穿过车顶高度到路面的一小段。
+  // 货箱场地是平地。这里只投影弹道，既不追踪玩家的横坐标，也不预判实际会打中哪一件。
+  function drawLobShadow() {
+    for (const sh of B.shots) {
+      if (sh.from !== B.e || sh.delay > 0 || sh.done || !sh.weapon?.indirect || !(sh.g > 0)) continue;
+      const roof = sideBox(B.p).y0;
+      const fall = y => (Math.sqrt(Math.max(0, sh.vy * sh.vy + 2 * sh.g * (y - sh.y))) - sh.vy) / sh.g;
+      const left = fall(GROUND), top = fall(roof - 14);
+      const x0 = Math.round(sh.x + sh.vx * left), x1 = Math.round(sh.x + sh.vx * Math.max(0, fall(roof)));
+      const lo = Math.min(x0, x1) - 7, hi = Math.max(x0, x1) + 7;
+      const urgent = left < 0.75, color = urgent ? '#ff7143' : '#ffc05a';
+      // 路面投下椭圆形弹影，车顶以上只画下落那一段。光点沿真实曲线落向弹影，
+      // 炮弹追上光点就逐段收掉，避免两支孤立箭头看起来像车身的状态标记。
+      g.save();
+      g.beginPath();
+      g.ellipse((lo + hi) / 2, GROUND + 6, (hi - lo) / 2, 5, 0, 0, Math.PI * 2);
+      g.fillStyle = urgent ? '#dc461577' : '#d8842655'; g.fill();
+      g.lineWidth = 5; g.strokeStyle = '#301810'; g.stroke();
+      g.lineWidth = 2; g.strokeStyle = color; g.stroke();
+      if (top > 0) {
+        const limit = Math.min(top, 0.48, top + sh.vy / sh.g);
+        // 预告点沿线缓移，避免按实弹速度跳格。关闭特效时只留下静态点列。
+        const offset = effectsOn() ? (B.t * 0.18) % 0.045 : 0;
+        for (let d = 0.045 - offset; d < limit; d += 0.045) {
+          const dt = top - d, x = Math.round(sh.x + sh.vx * dt);
+          const y = Math.round(sh.y + sh.vy * dt + sh.g * dt * dt / 2);
+          g.fillStyle = '#301810'; g.fillRect(x - 3, y - 3, 6, 6);
+          g.fillStyle = color; g.fillRect(x - 2, y - 2, 4, 4);
+        }
+        g.translate(sh.x + sh.vx * top, roof - 14);
+        g.rotate(Math.atan2(-sh.vx, sh.vy + sh.g * top));
+        g.beginPath();
+        g.moveTo(-8, -10); g.lineTo(0, 0); g.lineTo(8, -10); g.lineTo(0, -7); g.closePath();
+        g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#301810'; g.stroke();
+        g.fillStyle = color; g.fill();
+      }
+      g.restore();
     }
   }
 
