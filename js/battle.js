@@ -1629,8 +1629,10 @@ SA.Battle = (() => {
     if (s.heat >= s.heatMax) { kill(s, SA.Config.text("battle_39f68a635696")); return; }
     const aimPt = isHuman(s) ? B.aim : o ? aiAimPoint(s, o) : null;
     // 机枪入门提示尚未完成时，对手主炮和副驾驶都等玩家首发，避免教学中受袭。
-    const teachingWait = B.gunLesson && s === B.e;
-    const aiming = s.fireHeld && aimPt && s.power > 0 && !s.hold && !teachingWait && (!o || !o.dead);
+    // 高级商业赛的重火力车先展开、找射角。只延后对手第一次扣扳机，
+    // 期间可以驾驶、瞄准和被拆炮，炮弹出膛后的威力及后续装填周期不变。
+    const waitForFire = s === B.e && (B.gunLesson || B.t < (B.opts.openingAim || 0));
+    const aiming = s.fireHeld && aimPt && s.power > 0 && !s.hold && !waitForFire && (!o || !o.dead);
     // 玩家松开按键的这一帧也算开火（提前松手 = 用当前稳定度打出去）
     const firing = aiming || (isHuman(s) && s.release && aimPt && s.power > 0 && (!o || !o.dead));
     const at = firing && o ? targetAt(o, aimPt[0], aimPt[1]) : null;
@@ -1655,7 +1657,7 @@ SA.Battle = (() => {
     // 多出来的驾驶员：每人接管一组「当前没在手操」的武器，自己挑目标开火（枪法比玩家差）
     const crew = SA.V.crewPlan(s.weapons, s.drivers, s.sel);
     s.coGroups = crew.autoGroups;
-    const coPt = !teachingWait && s.attackPhase !== 'regroup' && s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead ? copilotAim(s, o, dt) : null;
+    const coPt = !waitForFire && s.attackPhase !== 'regroup' && s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead ? copilotAim(s, o, dt) : null;
     const coAt = coPt && o ? targetAt(o, coPt[0], coPt[1]) : null;
     // 先每门分配一名驾驶员，再用富余人员辅助；同门最多加速 50%，保留多炮并行。
     const waiting = s.weapons.filter(w => s.timers[w.key] > 0);
@@ -1707,7 +1709,7 @@ SA.Battle = (() => {
       }
       if (w.cell.prime) {
         const prime = w.cell.prime;
-        if (s.hold || teachingWait || o?.dead || !s.power) continue;
+        if (s.hold || waitForFire || o?.dead || !s.power) continue;
         // 破城炮发射前的蓄压与装填是两个阶段，蓄压沿用供能比例。
         prime.elapsed += dt * s.power;
         w.cell.workPhase = 0.46 * Math.min(1, prime.elapsed / w.m.chargeTime);
@@ -2945,7 +2947,7 @@ SA.Battle = (() => {
     const previousRandom = random;
     random = o && o.seed != null ? seededRandom(o.seed) : Math.random;
     const pS = frontShift(o.p), eS = frontShift(o.e);
-    B = { headless: true, mirror: !!o.mirror, opts: { mode: 'sim' }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(o.terrain), t: 0, shots: [], mines: [], streams: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+    B = { headless: true, mirror: !!o.mirror, opts: { mode: 'sim', openingAim: o.openingAim }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(o.terrain), t: 0, shots: [], mines: [], streams: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
       telemetry: o.telemetry ? { p: { distance: 0, speedIntegral: 0 }, e: { distance: 0, speedIntegral: 0 }, seconds: 0 } : null,
       metrics: { distanceSum: 0, samples: 0, nearTime: 0, farTime: 0, noEngageTime: 0 },
       // 可选行为计数仅累加确定性状态，不抽随机数，也不改变战斗结算。

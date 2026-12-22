@@ -49,7 +49,7 @@ function run() {
   let game = host(), { SA } = game;
   assert.equal(SA.S.arenaEntries('commercial').length, 0, '前三场前商业赛应锁定');
   advance(SA, 3);
-  const rules = SA.RULES.league.commercial;
+  const rules = SA.RULES.league.commercial, carsPerTier = 12;
   const originalRules = json(rules), originalStages = json(SA.STAGE_CARS);
   const sourceStages = () => json(rules.flatMap(rule => rule.stages.map(number => {
     for (const [ci, chapter] of SA.CAMPAIGN.entries()) {
@@ -62,7 +62,11 @@ function run() {
   assert.equal(SA.S.d.commercial, undefined, '旧存档夹具不应预置商业赛签位');
   assert.equal(SA.S.arenaEntries('commercial').length, 3);
   SA.S.d.commercial.forEach((draw, tier) => {
-    assert.equal(rules[tier].stages.length + rules[tier].cars.length, 8, '每档应有八辆车');
+    const rule = rules[tier];
+    assert.equal(rule.stages.length + rule.cars.length, carsPerTier, '商业赛轮换池不完整');
+    assert.equal(rule.prizes.length, carsPerTier, '有签位没有对应奖金');
+    assert(rule.prizes.every(n => Number.isInteger(n) && n > 0), '每一张在售赛票都要有明确奖金');
+    assert(rule.cars.every(car => car.b.every(([, , id]) => !SA.isParkedPart(id))), '商业赛不能装封存部件');
     assert(draw.slot >= rules[tier].stages.length, '首次必须展示新车');
   });
   const first = json(SA.S.d.commercial);
@@ -100,11 +104,11 @@ function run() {
   settle(SA, pending, true);
   assert.equal(json(SA.S.d), settled, '刷新前战报重复发奖');
 
-  // 固定种子连续跨过多轮，检查每轮抽尽八辆、最近四辆不重复和其他档签位不变。
+  // 固定种子连续跨过多轮，检查每轮抽尽全部车型、最近四辆不重复和其他档签位不变。
   let matches = 0;
   for (let tier = 0; tier < 3; tier++) {
     const history = tier === 2 ? [pending.slot] : [];
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < carsPerTier * 4; i++) {
       const d = SA.S.d, state = protectedState(d), before = json(d.commercial);
       const draws = d.commercial.map(json), offer = SA.S.arenaEntries('commercial')[tier];
       const slot = d.commercial[tier].slot;
@@ -131,14 +135,14 @@ function run() {
       assert.equal(json(d), paid, '重复或陈旧战报二次结算');
       matches++;
     }
-    for (let offset = 0; offset + 8 <= history.length; offset += 8)
-      assert.equal(new Set(history.slice(offset, offset + 8)).size, 8, `档 ${tier} 第 ${offset / 8 + 1} 轮未抽尽八辆`);
+    for (let offset = 0; offset + carsPerTier <= history.length; offset += carsPerTier)
+      assert.equal(new Set(history.slice(offset, offset + carsPerTier)).size, carsPerTier, `档 ${tier} 第 ${offset / carsPerTier + 1} 轮未抽尽车辆`);
   }
 
   // 无有效票据、签位/档次/开战序号不符的战报必须完全无效。
   const opts = start(SA, 0), d = SA.S.d;
   for (const forged of [
-    { ...opts, slot: (opts.slot + 1) % 8 }, { ...opts, stageKey: 'commercial:1' },
+    { ...opts, slot: (opts.slot + 1) % carsPerTier }, { ...opts, stageKey: 'commercial:1' },
     { ...opts, contract: opts.contract + 1 }, { ...opts, replay: false }, { ...opts, commercial: false },
   ]) {
     const before = json(d);
@@ -150,24 +154,43 @@ function run() {
   settle(SA, { ...opts, contract: d.battles }, true);
   assert.equal(json(d), noTicket, '无有效票据仍能领奖');
 
-  // 用混材实车的最高材料配对，与已解锁材料、库存和赛季分离；每档每辆覆盖材料 1–7。
+  // 旧版每档只有八辆。沿用当前签及剩余池，抽完后才补入新车，不能借更新重抽。
+  d.commercial[0] = { slot: 7, recent: [6, 5, 4, 3], pool: [2], offset: 0.5, fraction: 0.2 };
+  const old = start(SA, 0);
+  assert.equal(old.slot, 7);
+  assert.equal(old.prize, 25);
+  settle(SA, old, true);
+  assert.equal(d.commercial[0].slot, 2);
+  settle(SA, start(SA, 0));
+  assert.equal(d.commercial[0].pool.length, carsPerTier - 1);
+
+  // 刚换上一门高级炮，整车仍是黄铜，初级商赛和海选不能整车越级。换掉多数后才跟进。
+  const pieces = [];
+  SA.V.each(d.vehicle, cell => pieces.push(cell));
+  pieces[0].mt = 3;
+  const qualifiers = SA.S.arenaEntries('qualifier');
+  for (const entry of [SA.S.arenaEntries('commercial')[0], ...qualifiers])
+    SA.V.each(entry.v, cell => assert.equal(cell.mt, 1, '一件高阶零件抬升了整台对手的材料'));
+
+  // 材料配对只看实车，不看库存、已解锁材料和赛季。每档每辆覆盖材料 1–7。
   let vehicles = 0;
   d.camp.mat = 7; d.season = 99;
   for (let mt = 1; mt <= 7; mt++) {
     let firstCell = true;
     SA.V.each(d.vehicle, cell => {
-      cell.mt = firstCell ? mt : 1; firstCell = false;
+      cell.mt = firstCell ? 1 : mt; firstCell = false;
       cell.id = SA.materialId(cell.id, cell.mt); cell.hp = SA.V.maxHp(cell);
     });
     for (let tier = 0; tier < 3; tier++) {
       const seen = new Set();
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < carsPerTier * 2; i++) {
         const slot = d.commercial[tier].slot, opts = start(SA, tier), v = opts.enemyVehicle;
         const cells = [], chassis = [];
         SA.V.each(v, cell => { cells.push(cell); if (SA.MODULES[cell.id].layer === 'chassis') chassis.push(cell); });
         const label = `档 ${tier + 1} 车 ${slot} 材料 ${mt}`;
         const stats = SA.V.stats(v);
         assert(stats.canDeploy, `${label} 不可部署：${json(stats.problems)} / ${json(stats.issues)}`);
+        assert(!cells.some(SA.isParkedPart), `${label} 引入封存部件`);
         assert(cells.every(cell => cell.mt >= mt && cell.mt <= Math.min(7, mt + (tier ? 1 : 0))), `${label} 材料配对错误`);
         assert(cells.every(cell => cell.id === SA.materialId(cell.id, cell.mt)), `${label} 材料型号不符`);
         assert.equal(new Set(chassis.map(cell => cell.mt)).size, 1, `${label} 底盘混材`);
@@ -181,13 +204,53 @@ function run() {
         settle(SA, opts);
         seen.add(slot); vehicles++;
       }
-      assert.equal(seen.size, 8, `档 ${tier} 材料 ${mt} 未覆盖八辆车`);
+      assert.equal(seen.size, carsPerTier, `档 ${tier} 材料 ${mt} 未覆盖全部车型`);
     }
   }
+  // 高档的重炮与多炮组实战首发窗口。用原型车对准同一位置按住开火，每 0.2 秒检查一次，
+  // 确认玩家能先打出一发、对手随即正常反击；单独拖慢主炮会漏掉副驾驶。
+  const duel = host().SA;
+  duel.S.skipTutorial();
+  duel.S.arenaEntries('commercial');
+  for (const slot of [1, 8, 10]) {
+    duel.S.d.commercial[2] = { slot, recent: [], pool: [], offset: 0.1, fraction: 0.5 };
+    const fight = start(duel, 2);
+    const debug = duel.Battle.debug, b = debug.startSeeded(fight, 100003);
+    for (let i = 0; i < 30 && !b.done; i++) {
+      b.aimScreen = [900, 450];
+      b.keys.fire = i >= 2;
+      debug.step(0.2);
+      if (i < 10) assert.equal(b.e.events.fire, 0, '高档对手未展开就开火');
+    }
+    assert(b.p.events.fire > 0, '原型车未能完成首发');
+    assert(b.e.events.fire > 0, '高档对手未在首次瞄准后开火');
+  }
+
+  // 晋级抬高三档报价，重打不叠加收益。旧存档开赛时没有记录晋级数，沿用原价。
+  const later = host().SA;
+  advance(later, 3);
+  for (let rank = 0; rank <= 6; rank++) {
+    advance(later, rank + 3);
+    const offers = later.S.arenaEntries('commercial');
+    for (const [tier, offer] of offers.entries()) {
+      const match = start(later, tier), base = rules[tier].prizes[match.slot];
+      const expected = Math.round(base * (1 + 0.3 * rank) / 5) * 5;
+      assert.equal(offer.prize, expected, '商赛报价没有跟随冠军赛晋级');
+      assert.equal(match.prize, expected, '开战报价与票面不一致');
+      const balance = later.S.d.money;
+      settle(later, { ...match, prize: 1, promotions: 999 }, true);
+      assert.equal(later.S.d.money, balance + expected, '实发金额应取开赛时的档位和晋级进度');
+    }
+  }
+  const legacy = start(later, 1), money = later.S.d.money;
+  delete later.S.d.commercialTicket.promotions;
+  settle(later, legacy, true);
+  assert.equal(later.S.d.money, money + rules[1].prizes[legacy.slot], '跨版本旧票按原价结算');
+
   assert.equal(json(rules), originalRules, '商业赛配置被篡改');
   assert.equal(json(SA.STAGE_CARS), originalStages, '用户关卡原始车被篡改');
   assert.equal(sourceStages(), originalSourceStages, '主线原关卡被商赛改装污染');
-  return { matches, vehicles, tiers: 3, carsPerTier: 8, materials: '1–7' };
+  return { matches, vehicles, tiers: 3, carsPerTier, materials: '1–7' };
 }
 
 if (require.main === module) console.log('商业赛回归通过：' + json(run()));

@@ -487,7 +487,7 @@ SA.S = (() => {
   }
 
   // 每档一张在售赛票。轮换顺序、改装部位随档保存，换页和刷新都不能重抽。
-  // 先从五台新车中亮相，随后和原有三台轮换。每轮抽尽，跨轮也避开最近四台。
+  // 首签只从专属车型中抽，随后和旧对手轮换。每轮抽尽，跨轮也避开最近四台。
   function commercialDraw(tier, previous) {
     const rule = SA.RULES.league.commercial[tier], stock = rule.stages.length + rule.cars.length;
     const recent = previous ? [previous.slot, ...previous.recent].slice(0, 4) : [];
@@ -497,6 +497,15 @@ SA.S = (() => {
     pool.splice(pool.indexOf(slot), 1);
     // 数量和起始位置独立抽签。战斗中不用这份随机源。
     return { slot, pool, recent, offset: Math.random(), fraction: Math.random() };
+  }
+
+  // 半数以上的在车零件升级，对手的基础材料才跟进。偶数件平分时取低档，
+  // 让刚换上的高级炮真正提供优势；库存、商店进度和未装车的奖品不参与配对。
+  function raceMaterial() {
+    const grades = [];
+    SA.V.each(d.vehicle, cell => grades.push(cell.mt || 1));
+    grades.sort((a, b) => a - b);
+    return grades[Math.floor((grades.length - 1) / 2)] || 1;
   }
 
   // 关卡车只取装配副本，不带原关卡的剧情、首胜或解锁。自制车使用车间同一套子格坐标。
@@ -513,9 +522,8 @@ SA.S = (() => {
       const spec = rule.cars[draw.slot - rule.stages.length], name = SA.Config.text(spec.name);
       car = { name, vehicle: SA.V.fromLayout(name, { g: 2, a: 2, b: spec.b }), aim: spec.aim, style: spec.style };
     }
-    // 按实际装车材料的最高档配对。底盘整组同材，防止多节履带出现混材断链。
-    let base = 1;
-    SA.V.each(d.vehicle, cell => { base = Math.max(base, cell.mt || 1); });
+    // 中高级签仅在实车基准上提升部分零件。底盘整组同材，防止多节履带混材断链。
+    const base = raceMaterial();
     const parts = [], chassis = [];
     SA.V.each(car.vehicle, cell => (SA.MODULES[cell.id].layer === 'chassis' ? chassis : parts).push(cell));
     const total = parts.length + chassis.length, first = Math.floor(draw.offset * parts.length);
@@ -537,6 +545,14 @@ SA.S = (() => {
     return car;
   }
 
+  // 每次正式晋级提高基础出场奖金，按五镑取整。只记开赛时的晋级数，
+  // 结算不采信战报传来的价格；旧存档中尚未结清的票据仍按原价支付。
+  function commercialPrize(tier, slot, promotions = 0) {
+    const league = SA.RULES.league;
+    const base = league.commercial[tier].prizes[slot];
+    return Math.round(base * (1 + promotions * league.commercialPromotionRate) / 5) * 5;
+  }
+
   // 只在当次正式开赛时消耗签位。重试、撤退、断线后仍从同档下一辆车开始。
   function commercialEntries() {
     if (SA.Camp.crownWins() < 3) return [];
@@ -545,19 +561,20 @@ SA.S = (() => {
       D.commercial = rules.map((_, tier) => commercialDraw(tier));
       save();
     }
-    return rules.map((rule, tier) => {
+    const promotions = SA.Camp.crownWins() - 3;
+    return rules.map((_, tier) => {
       const draw = D.commercial[tier], car = commercialCar(tier, draw);
-      const key = 'commercial:' + tier, prize = rule.prizes[draw.slot], id = commercialId(tier, draw.slot);
+      const key = 'commercial:' + tier, prize = commercialPrize(tier, draw.slot, promotions), id = commercialId(tier, draw.slot);
       return { key, mode: 'commercial', rank: tier + 1, met: metRival(id), name: car.name, v: car.vehicle,
         rating: SA.V.stats(car.vehicle).rating, prize, gifts: [], replay: true,
         start: () => {
-          if (d !== D || D.commercial[tier] !== draw || SA.Camp.crownWins() < 3) return;
+          if (d !== D || D.commercial[tier] !== draw || SA.Camp.crownWins() !== promotions + 3) return;
           const foe = commercialCar(tier, draw);
-          const ticket = { tier, slot: draw.slot, contract: D.battles };
+          const ticket = { tier, slot: draw.slot, promotions, contract: D.battles };
           D.commercialTicket = ticket;
           const started = startRival(id, { mode: 'campaign', stageKey: key, scene: ['rural', 'alley', 'suburb'][tier],
             replay: true, commercial: true, slot: draw.slot, contract: D.battles, enemyName: foe.name,
-            enemyVehicle: foe.vehicle, aim: foe.aim, style: foe.style, tactic: foe.tactic,
+            enemyVehicle: foe.vehicle, aim: foe.aim, style: foe.style, tactic: foe.tactic, openingAim: rules[tier].openingAim,
             terrain: 'flat', bounds: SA.CAMPAIGN[tier].bounds, statMultipliers: foe.statMultipliers,
             hpMul: 1, prize, rewardMoney: true });
           if (started === false) { delete D.commercialTicket; return; }
@@ -581,8 +598,7 @@ SA.S = (() => {
       if (si < 0) continue;
       const stage = SA.Camp.stage(ci, si);
       const v = SA.V.clone(stage.vehicle);
-      let material = 1;
-      SA.V.each(d.vehicle, cell => { material = Math.max(material, cell.mt || 1); });
+      const material = raceMaterial();
       SA.V.each(v, cell => {
         cell.mt = Math.min(material, cell.mt || 1);
         cell.id = SA.materialId(cell.id, cell.mt);
@@ -753,7 +769,7 @@ SA.S = (() => {
       if (res.opts?.commercial) {
         const ticket = commercialTicket(res.opts);
         if (!res.replay || !ticket) return { lines, pre, money0 };
-        const prize = SA.RULES.league.commercial[ticket.tier].prizes[ticket.slot];
+        const prize = commercialPrize(ticket.tier, ticket.slot, ticket.promotions);
         delete d.commercialTicket;
         d.battles++;
         if (res.win && !res.draw) {

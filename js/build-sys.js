@@ -138,3 +138,4 @@ SA.BUILD_SYS += '+league-draw'; // 独立教程、海选抽签和商业奖金，
 SA.BUILD_SYS += '+commercial-rotation'; // 商业赛三档独立轮换、逐部件材料配对，质量差只削减轻车近战。
 SA.BUILD_SYS += '+rival-encounters'; // 记录交手车型、投降确认键及战后快进。
 SA.BUILD_SYS += '+tutorial-skip'; // 可从新档或教学中途补齐剩余奖励并开放海选。
+SA.BUILD_SYS += '+commercial-field'; // 三档各十二个签位，以在车材料配对，高级赛保留首发窗口，商业奖金随晋级提高。
