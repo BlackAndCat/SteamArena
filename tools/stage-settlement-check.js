@@ -25,12 +25,13 @@ function runtime(chooseSalvage = false) {
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
     addEventListener(type, fn) { this.events[type] = fn; }
-    setAttribute() {}
+    setAttribute(key, value) { this[key] = value; }
     // 结算图纸会读取实物缩略图的透明边界。给一枚有左右透明边的像素，便于验证真实裁剪和绘制。
     getContext() {
       return { getImageData: () => ({ data: [0, 0, 0, 0, 60, 40, 20, 255, 0, 0, 0, 0] }),
         drawImage: (image, x, y) => { this.crop = [x, y]; }, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
-        strokeRect: (x, y, w, h) => { this.frame = [x, y, w, h]; },
+        setLineDash: pattern => { this.dashes = pattern.length; },
+        strokeRect: (x, y, w, h) => { this.frame = [x, y, w, h]; (this.frames ??= []).push(this.frame); },
         save() {}, restore() {}, translate() {}, scale() {} };
     }
     focus() {}
@@ -337,15 +338,23 @@ function checkLossReport() {
   const [prev, range, index, next] = find(modal, 'loss-steps').children;
   assert(prev.disabled && !next.disabled && line.textContent.includes(SA.MODULES.cannon_s.name));
   assert(line.textContent.includes(SA.Config.text('loss_cause', SA.MODULES.cannon_m.name)));
+  const chain = SA.Config.text('loss_chain', 1), support = SA.Config.text('loss_support', SA.MODULES.cannon_s.name);
+  assert(line.textContent.includes(chain) && range['aria-valuetext'].includes(chain));
+  assert(cars[0].dashes && cars[2].dashes, '连带脱落的水罐需在两张图纸上同时标出');
+  assert.deepStrictEqual(cars[0].frames, cars[2].frames);
+  assert.equal(cars[0].frames.length, 4, '关联框与选中框各画描边、色线一次');
   const frame = cars[0].frame;
   next.events.click();
   assert(line.textContent.includes(SA.MODULES.tank_s.name) && line.textContent.includes(SA.Config.text('loss_detached')));
   assert(!line.textContent.includes(SA.MODULES.cannon_m.name));
+  assert(line.textContent.includes(support) && range['aria-valuetext'].includes(support));
   assert.equal(cars[0].frame[1], frame[1] - SA.K.CELL);
   assert.deepStrictEqual(cars[0].frame, cars[2].frame);
   range.events.input({ target: { value: '3' } });
   assert(next.disabled && !prev.disabled && index.textContent === '3 / 3');
   assert(line.textContent.includes(SA.MODULES.helmet.name));
+  assert(!line.textContent.includes(chain) && !range['aria-valuetext'].includes(support));
+  assert.equal(cars[0].frames.length, 10, '无关的驾驶舱只有选中框');
   prev.events.click();
   assert.equal(index.textContent, '2 / 3');
   assert.strictEqual(JSON.stringify(SA.S.d.vehicle), prior);

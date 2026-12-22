@@ -1274,7 +1274,15 @@ body[data-yard] #screen { min-height: 0; }
 .bt-plate { padding: 0 6px; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; font: bold 15px SimSun, serif; letter-spacing: .08em; white-space: nowrap; }
 .bt-clock { display: grid; justify-items: center; gap: 2px; }
 .bt-clock span { font: bold 12px SimSun, serif; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; letter-spacing: .1em; }
-/* 最后十五秒的计分指向。平手只亮钟框，换边时名牌和计时鼓不挪动。 */
+/* 计时鼓两侧只在需要判断分差时亮分，分数换位数也不推动时钟。 */
+.bt-clock .bt-score { display: none; }
+.bt-clock.scoring { grid-template-columns: 54px auto 54px; align-items: center; }
+.bt-clock.scoring > span { grid-column: 1 / -1; }
+.bt-clock.scoring .bt-score { display: block; font: bold 16px/24px monospace; color: #fff4d5; background: #19202bee; text-align: center; width: 100%; box-shadow: inset 0 0 0 2px #0b0e15; }
+.bt-top[data-lead="p"] .bt-score.home, .bt-top[data-lead="e"] .bt-score.away { color: #291b10; background: #f5c360; }
+.bt-clock.scoring.decided { background: #151821ed; border: 2px solid #d29d48; padding-block: 6px; }
+.bt-clock.scoring.decided > span { color: #ffe2a3; }
+/* 平手只亮钟框，换边时名牌和计时鼓不挪动。 */
 .bt-top[data-lead]:not([data-lead=""]) .bt-clock { position: relative; padding-inline: 10px; gap: 4px; }
 .bt-top[data-lead]:not([data-lead=""]) .bt-clock canvas { box-shadow: 0 0 0 2px #d29d48, 0 0 0 4px #291d16; }
 .bt-top[data-lead="p"] .bt-plate:first-child, .bt-top[data-lead="e"] .bt-plate:last-child {
@@ -1480,6 +1488,16 @@ body[data-yard] #screen { min-height: 0; }
 .bt-aimring.on { opacity: .75; }
 .bt.touchui .bt-plate { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bt.touchui .bt-clock { flex: none; margin-inline: 3px; }
+/* 窄竖屏把位置留给车名和分数；名牌与得分已同时标金，不再挤入两侧箭头。 */
+@media (max-width: 410px) {
+  .bt.touchui .bt-top { left: 4px; right: 4px; }
+  .bt.touchui .bt-top .bt-clock.scoring { grid-template-columns: 43px auto 43px; padding-inline: 3px; }
+  .bt.touchui .bt-clock.scoring .bt-score { font-size: 13px; }
+  .bt.touchui .bt-clock.scoring span { letter-spacing: 0; }
+  .bt.touchui .bt-top .bt-clock.scoring::before, .bt.touchui .bt-top .bt-clock.scoring::after { display: none; }
+  .bt.touchui .bt-plate { padding-inline: 1px; letter-spacing: 0; }
+  .bt.touchui .bt-plate:last-child { flex-shrink: .4; }
+}
 .bt-detail { display: none; }
 @media (orientation: portrait) {
   .bt.touchui { height: auto; min-height: 100vh; min-height: 100dvh; align-content: start;

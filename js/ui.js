@@ -401,7 +401,7 @@ SA.UI = (() => {
     const W = (c1 - c0 + 1) * C + 16 + 20, H = SA.K.ROWS * C - sy + 12;
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
-    const draw = (t, selected) => {
+    const draw = (t, selected, related = []) => {
       // 战损对照共用图纸底色，车身单独透明绘制，方便对照同一格的前后状态。
       if (report) g.clearRect(0, 0, W, H);
       else {
@@ -425,13 +425,20 @@ SA.UI = (() => {
         g.lineWidth = 6; g.strokeStyle = P.black; g.stroke();
         g.lineWidth = 3; g.strokeStyle = '#ff8251'; g.stroke();
       });
-      // 末帧与带回车间的图纸同时框选，按主体或侧挂的实占范围定位，不能只按格心找最近的部件。
-      if (selected) {
-        const { r, c, layer } = selected, cell = v[layer][r][c];
-        if (!cell) return;
+      // 同组支点用红框，连带脱落件用青色虚线。关联框略内收，侧挂与宿主共格时也能看到。
+      // 两幅图纸都按模块的实占范围定位，最后画当前选中的金框。
+      if (selected) for (const part of [...related, selected]) {
+        const { r, c, layer } = part, cell = v[layer][r][c];
+        if (!cell) continue;
         const f = SA.fp(cell.id), x = SA.SPR.PADX + c * C - sx, y = r * C - sy;
-        g.lineWidth = 7; g.strokeStyle = P.black; g.strokeRect(x, y, f.w * C, f.h * C);
-        g.lineWidth = 4; g.strokeStyle = '#ffde66'; g.strokeRect(x, y, f.w * C, f.h * C);
+        const active = part === selected, inset = active ? 0 : 5;
+        const box = [x + inset, y + inset, f.w * C - 2 * inset, f.h * C - 2 * inset];
+        g.save();
+        if (!active && part.detached) g.setLineDash([9, 5]);
+        g.lineWidth = 7; g.strokeStyle = P.black; g.strokeRect(...box);
+        g.lineWidth = 4; g.strokeStyle = active ? '#ffde66' : part.detached ? '#93dbfb' : '#ff9776';
+        g.strokeRect(...box);
+        g.restore();
       }
     };
     draw(0);
@@ -505,23 +512,31 @@ SA.UI = (() => {
     const prev = step(-1, 'loss_previous', '‹'), next = step(1, 'loss_next', '›');
     const range = h('input', { type: 'range', min: 1, max: total, step: 1, 'aria-label': text('loss_timeline'),
       oninput: e => select(+e.target.value - 1) });
+    function partName({ layer, r, c }) {
+      const cell = res.playerVehicle[layer][r][c];
+      return SA.uniqueRule(cell)?.name || M[cell.id].name;
+    }
     function select(i) {
       index = i;
-      const event = res.losses[i], { layer, r, c, detached, sourceId, t } = event;
-      const cell = res.playerVehicle[layer][r][c], name = SA.uniqueRule(cell)?.name || M[cell.id].name;
-      const status = text(detached ? 'loss_detached' : 'loss_destroyed');
+      const event = res.losses[i], { detached, sourceId, t, parent } = event, name = partName(event);
+      // 只关联战斗层明确记录的断点。即便两次命中在同一帧，也不能凭时间或弹种合并。
+      const group = parent ?? i;
+      const related = res.losses.filter((loss, j) => j !== i && (j === group || loss.parent === group));
+      const chain = !detached && related.length ? text('loss_chain', related.length) : '';
+      const status = parent != null ? text('loss_support', partName(res.losses[parent])) : text(detached ? 'loss_detached' : 'loss_destroyed');
       const cause = M[sourceId] ? text('loss_cause', M[sourceId].name) : '';
       const time = text('ui_2120a43f4ebd', t.toFixed(1));
-      const label = text('loss_entry_spoken', i + 1, total, time, name, detached ? text('loss_detached_spoken') : status);
+      const label = text('loss_entry_spoken', i + 1, total, time, name, detached && parent == null ? text('loss_detached_spoken') : status);
       line.replaceChildren(h('time', {}, time), h('b', {}, name), h('span', { class: detached ? 'lost' : 'broken' }, status));
       if (cause) line.append(h('span', { class: 'loss-cause' }, cause));
+      if (chain) line.append(h('span', { class: 'lost' }, chain));
       number.textContent = (i + 1) + ' / ' + total;
       prev.disabled = i === 0;
       next.disabled = i === total - 1;
       range.value = i + 1;
-      range.setAttribute('aria-valuetext', label + (cause ? ' ' + cause : ''));
-      damaged._draw(0, event);
-      saved._draw(0, event);
+      range.setAttribute('aria-valuetext', [label, cause, chain].filter(Boolean).join(' '));
+      damaged._draw(0, event, related);
+      saved._draw(0, event, related);
     }
     select(0);
     return h('div', { class: 'loss-recap' }, line, total > 1 ?

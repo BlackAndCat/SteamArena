@@ -938,20 +938,25 @@ SA.Battle = (() => {
   }
 
   // 主体直毁与失去支承的部件共用位置信息。事件不持有模块引用，后续连锁刷新也不会篡改记录。
-  function breakEvent(def, layer, r, c, detached, strike = 0, sourceId = null) {
+  function breakEvent(def, layer, r, c, detached, strike = 0, sourceId = null, parent) {
     if (B.headless && !B.onEvent) return;
     const cell = def.v[layer][r][c], [x, y] = modCenter(def, layer, r, c);
     // 只在正式对局保留本车的损失顺序。战场向前对齐过车身，战报必须还原到车间列号。
     // 脱落仅记录丢失支撑的事实，不把引发断裂的炮弹写成每个脱落件的直接伤害来源。
+    let index;
     if (def === B.p && !B.headless && !B.trial && !B.opening) {
-      B.losses.push({ t: B.t, layer, r, c: c - B.pShift, detached, sourceId });
+      index = B.losses.length;
+      const loss = { t: B.t, layer, r, c: c - B.pShift, detached, sourceId };
+      if (parent != null) loss.parent = parent;
+      B.losses.push(loss);
     }
     emit('break', { p: isP(def), layer, r, c, x, y, id: cell.id, mt: cell.mt || 1, detached, strike, vx: def.vx });
+    return index;
   }
 
   // 只摘下刚失去最后一条承力路径的部件。结算仍按原装车位置维修，战斗占格中则不能留下隐形撞墙。
   // 脱落不计第二份伤害，也不会把尚未受击的罐子和弹架当作被直接打爆。
-  function detachUnsupported(def, strike) {
+  function detachUnsupported(def, strike, parent) {
     const next = SA.V.supportedCells(def.v, def.occ);
     let detached = false;
     SA.V.each(def.v, (cell, r, c, layer) => {
@@ -960,7 +965,7 @@ SA.Battle = (() => {
       cell.hp = 0;
       // 试驾侧挂与宿主一起失效，不计额外伤害、掉件或观众反应，也不单独飞出去。
       const mounted = B.trial?.arenaShow && layer === 'side';
-      if (!mounted) breakEvent(def, layer, r, c, true, strike);
+      if (!mounted) breakEvent(def, layer, r, c, true, strike, null, def.lostSupport?.get(cell) ?? parent);
       if (layer === 'side' && !mounted) {
         const [x, y] = modCenter(def, layer, r, c);
         emit('text', { str: '!', x: x, y: y - 40, col: P.fire[3] });
@@ -976,7 +981,7 @@ SA.Battle = (() => {
     const cell = def.v[imp.layer][imp.r][imp.c];
     cell.hp = 0;
     if (att) att.events.destroyed++;
-    breakEvent(def, imp.layer, imp.r, imp.c, false, imp.strike, imp.sourceId);
+    const parent = breakEvent(def, imp.layer, imp.r, imp.c, false, imp.strike, imp.sourceId);
     const [x, y] = modCenter(def, imp.layer, imp.r, imp.c);
     emit('boom', { x: x, y: y });
     emit('shatter', { x: x, y: y, cell: cell });
@@ -990,6 +995,15 @@ SA.Battle = (() => {
     const wkey = `${imp.r},${imp.c},b`;
     const loaded = !owner || owner.timers[wkey] == null || owner.timers[wkey] <= 0;
     if (m.explode && (cell.id !== 'pressure_tank' || pressurized) && (cell.id !== 'rocket_rack' || loaded)) {
+      // 爆炸可能递归打掉另一根支柱。只为本车战报记下此刻已断开的活件，不能让内层爆炸冒领。
+      // 仍按原顺序结算爆炸实伤；随后被直接炸毁的部件不会进入脱落分支。
+      if (parent != null && imp.layer === 'body') {
+        const linked = SA.V.supportedCells(def.v, def.occ);
+        def.lostSupport ??= new WeakMap();
+        for (const part of def.supported) {
+          if (alive(part) && !linked.has(part) && !def.lostSupport.has(part)) def.lostSupport.set(part, parent);
+        }
+      }
       emit('boom', { x: x, y: y, n: 30 });
       // 波及外圈紧贴的每个模块（各炸一次）
       const hit = new Set();
@@ -1002,7 +1016,7 @@ SA.Battle = (() => {
       }
     }
     // 只把失去支撑的原因带给观察器。锅炉爆炸等独立伤害仍无弹丸编号，不能合并为原炮的第二笔输出。
-    if (imp.layer === 'body') detachUnsupported(def, imp.strike);
+    if (imp.layer === 'body') detachUnsupported(def, imp.strike, parent);
     refresh(def);
   }
 
@@ -2336,8 +2350,12 @@ SA.Battle = (() => {
   };
   // 倒计时提示、追击判断与最终裁决共用计分，避免对不同总耐久的双方直接比较伤害数字。
   const timeScore = (s, other) => s.dealt / Math.max(1, other.startHp) * T.SCORE_DAMAGE_WEIGHT + hpFrac(s) * T.SCORE_HP_WEIGHT;
-  function clockLead() {
-    const diff = B.timeout ? B.timeout.p - B.timeout.e : timeScore(B.p, B.e) - timeScore(B.e, B.p);
+  // 比分牌与战报读取同一对原始分数。平手区按未舍入的分差判断，终场后不再重新估分。
+  function clockScores() {
+    return B.timeout || { p: timeScore(B.p, B.e), e: timeScore(B.e, B.p) };
+  }
+  function clockLead(scores = clockScores()) {
+    const diff = scores.p - scores.e;
     return Math.abs(diff) < T.SCORE_TIE_EPSILON ? 'tie' : diff > 0 ? 'p' : 'e';
   }
   // 对手想不想投降：返回理由，否则 null。耐久阈值和比较倍数由 T.SURRENDER_* 统一控制。
@@ -2812,10 +2830,10 @@ SA.Battle = (() => {
       }
       if (!B.opening && !B.draw && B.t >= K.BATTLE_TIME && !B.p.dead && !B.e.dead) {
         // 超时按文档的 T.SCORE_DAMAGE_WEIGHT / T.SCORE_HP_WEIGHT 评分。
-        const pScore = timeScore(B.p, B.e), eScore = timeScore(B.e, B.p);
-        B.timeout = { p: pScore, e: eScore };
-        if (Math.abs(pScore - eScore) < T.SCORE_TIE_EPSILON) { B.draw = SA.Config.text("battle_b4c1399f333d"); B.ending = T.ENDING_TIME; }
-        else if (pScore > eScore) kill(B.e, SA.Config.text("battle_62b0dcd35067"));
+        B.timeout = clockScores();
+        const lead = clockLead();
+        if (lead === 'tie') { B.draw = SA.Config.text("battle_b4c1399f333d"); B.ending = T.ENDING_TIME; }
+        else if (lead === 'p') kill(B.e, SA.Config.text("battle_62b0dcd35067"));
         else kill(B.p, SA.Config.text("battle_62b0dcd35067"));
       }
       if (B.p.dead || B.e.dead) B.ending = B.ending || T.ENDING_TIME;
@@ -2826,10 +2844,13 @@ SA.Battle = (() => {
       }
       else if (B.ending) {
         if (!B.headless && !B.trial) stopForResult();
-        if (!B.headless && !B.trial && !B.draw) {
-          // 普通胜败使用车顶白旗。战报时间锁定在定局帧，车手离车动作仅由画面层处理。
+        if (!B.headless && !B.trial && (!B.draw || B.timeout)) {
+          // 计时到点只停表展示比分。普通胜败仍用车顶白旗，车手离车动作由画面层处理。
           B.resultTime = B.t;
-          if (!B.p.dead && B.e.dead) {
+          if (B.timeout) {
+            B.ending = 2.6;
+            if (B.p.dead) emit('defeat', { reason: B.p.reason });
+          } else if (!B.p.dead && B.e.dead) {
             B.victoryFlag = { at: B.t, anchor: surrenderAnchor(B.e) };
             B.ending = 5.5;
           } else if (B.p.dead && !B.e.dead && ['campaign', 'side', 'street', 'tournament'].includes(B.opts.mode)) {
@@ -3052,7 +3073,7 @@ SA.Battle = (() => {
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, cellAt,
     muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState,
-    availablePower, canDrive, canMelee, canLayMines, helpless, clockLead, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
+    availablePower, canDrive, canMelee, canLayMines, helpless, clockScores, clockLead, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
   return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };

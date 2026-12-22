@@ -76,7 +76,8 @@ const probe = vm.createContext({
   } } },
   touchUI: true, isRoute: () => false, renderKeys() {},
   api: { availablePower: p => p.supply, canDrive: p => p.speed > 0, canMelee: p => p.melee,
-    canLayMines: p => p.mine, helpless: p => !p.mine && !p.melee, clockLead: () => 'e' },
+    canLayMines: p => p.mine, helpless: p => !p.mine && !p.melee,
+    clockScores: () => ({ p: .3, e: .6 }), clockLead: scores => scores.p < scores.e ? 'e' : 'p' },
 });
 vm.runInContext(section('  function updDash()', '  function updRoute('), probe);
 const drive = patch => { Object.assign(probe.B.p, patch); probe.updDash(); return probe.hud.lossLead; };
@@ -107,7 +108,8 @@ const keys = vm.createContext({
   SA: context.SA, M: { mg_s: {}, cannon_s: {} }, T: {}, keyOf: i => i + 1, cantFire: () => false,
   touchUI: false, groupReload: () => 1,
 });
-vm.runInContext(section('  function renderKeys()', '  function clearWeaponLesson()'), keys);
+vm.runInContext(section('  const pointsLabel =', '  function showScores(') +
+  section('  function renderKeys()', '  function clearWeaponLesson()'), keys);
 for (const update of [{}, { lossLead: '', immobile: false }]) {
   Object.assign(keys.hud, update);
   rendered.length = 0;

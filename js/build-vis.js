@@ -178,3 +178,4 @@ SA.BUILD_VIS += '+posted-prize'; // 海选和晋级战报直接展示海报上�
 SA.BUILD_VIS += '+entry-hold'; // 正常入场短点跳片，持续按住可直接瞄准开火。
 SA.BUILD_VIS += '+gun-locator'; // 车间性能单可逐门定位被挡的炮和挡件。
 SA.BUILD_VIS += '+duke-barbs'; // 公爵抛钩前以收拢的倒刺标明瞄点与出手时机。
+SA.BUILD_VIS += '+decision-loss-chain'; // 计时鼓两侧亮分，战报图纸同时标明断点和连带损失。

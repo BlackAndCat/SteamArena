@@ -151,6 +151,8 @@ function timeout(rt) {
   const edge = probe.e.startHp * limits.SCORE_TIE_EPSILON / limits.SCORE_DAMAGE_WEIGHT;
   probe.p.dealt = edge * 0.99;
   assert.equal(rt.api().clockLead(), 'tie');
+  const tied = rt.api().clockScores();
+  assert(tied.p > tied.e && rt.api().clockLead(tied) === 'tie', '分数略高但还在平手区时不能亮领先牌');
   probe.p.dealt = edge * 1.01;
   assert.equal(rt.api().clockLead(), 'p');
   probe.e.dealt = edge * 3;
@@ -170,6 +172,17 @@ function timeout(rt) {
   rt.api().step(1 / 60);
   assert(B.timeout && B.timeout.e > B.timeout.p && B.p.dead, '超额伤害逆转超时裁定');
   assert.equal(rt.api().clockLead(), 'e', '停表后应当沿用实际裁决');
+  assert(!B.defeatFlag && !rt.api().surrenderState(), '裁决落败不应举起投降旗');
+  // 反向验证靠分数胜出。停表读数和战报必须一致，展示期间不产生新的战损。
+  const win = start(rt, car(SA), car(SA));
+  win.p.dealt = edge * 3;
+  const shown = rt.api().clockScores();
+  win.t = SA.K.BATTLE_TIME - 1 / 120;
+  rt.api().step(1 / 60);
+  assert(win.timeout && !win.victoryFlag && !rt.api().surrenderState(), '裁决获胜不应被演成敌人举旗');
+  assert.deepStrictEqual(shown, win.timeout);
+  rt.api().step(0.4);
+  assert.deepStrictEqual(rt.api().clockScores(), shown, '停表后双方裁决分数仍在变化');
   return { playerDealt: B.p.dealt, enemyDealt: B.e.dealt, score: B.timeout };
 }
 
@@ -265,9 +278,35 @@ function broadside(rt) {
   return { shots: count, distance: B.p.x - x };
 }
 
+/** 同一帧内，大锅炉爆炸引爆小锅炉，另一次命中又拆掉独立炮架。三处掉件应各自追溯到最后的支点。 */
+function lossChains(rt) {
+  const { SA } = rt, player = car(SA, { weapon: null });
+  player.body[8][6] = SA.newCell('boiler_s', 1);
+  player.body[7][6] = SA.newCell('plate', 6);
+  player.body[7][8] = SA.newCell('plate', 6);
+  player.body[6][8] = SA.newCell('mg_s', 1);
+  assert(SA.V.stats(player).canDeploy);
+  const b = start(rt, player, car(SA)), { damage } = SA.Battle.debug;
+  b.p.v.body[8][6 + b.pShift].hp = 1;
+  damage('p', 8, 4 + b.pShift, 'body', 10000);
+  damage('p', 7, 8 + b.pShift, 'body', 10000);
+  const losses = b.losses;
+  const at = (r, c) => losses.find(e => e.r === r && e.c === c);
+  assert.equal(new Set(losses.map(e => e.t)).size, 1);
+  assert.equal(losses.length, 6);
+  assert.strictEqual(at(8, 6).sourceId, 'boiler');
+  assert(!at(8, 6).detached && at(8, 6).parent == null, '爆炸实伤击毁不能记作脱落');
+  for (const [r, c] of [[7, 4], [7, 6], [6, 8]]) {
+    const loss = at(r, c);
+    assert(loss.detached && !loss.sourceId);
+    assert.strictEqual(losses[loss.parent], at(r + 1, c), '不能凭时间或遍历顺序归组');
+  }
+  return { total: losses.length, chains: losses.filter(e => e.parent != null).length };
+}
+
 /** 汇总各项真实战斗断言，供命令行和 evolve-check 调用。 */
 function run(section) {
-  const cases = { biped, accounting, timeout, auxiliaries, flamer, broadside };
+  const cases = { biped, accounting, timeout, auxiliaries, flamer, broadside, lossChains };
   if (section) return cases[section](runtime());
   return Object.fromEntries(Object.entries(cases).map(([name, check]) => [name, check(runtime())]));
 }

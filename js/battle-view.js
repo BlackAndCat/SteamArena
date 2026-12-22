@@ -2684,6 +2684,23 @@ SA.BattleView.create = function createBattleView(api) {
     if (pi && M[p.sel].indirect) return ['info', M[p.sel].spread ? SA.Config.text('battle_view_indirect_spread') : SA.Config.text('battle_view_indirect_exact')];
     return ['info', ''];
   }
+  const pointsLabel = side => SA.Config.text(side === 'p' ? 'battle_points_ahead' : side === 'e' ? 'battle_points_behind' : 'battle_points_tied');
+  // 双方分数分列在计时鼓两边，方向和车辆一致。失炮后底部已有领先提示，钟下仍保留场地名。
+  function showScores(scores, lead) {
+    hud.clock.classList.toggle('scoring', !!scores);
+    hud.clock.classList.toggle('decided', !!scores && !!B.timeout);
+    const caption = scores && !hud.lossLead ? pointsLabel(lead) : hud.where;
+    if (hud.place.textContent !== caption) hud.place.textContent = caption;
+    if (!scores) {
+      if (hud.clock.hasAttribute('aria-label')) hud.clock.removeAttribute('aria-label');
+      return;
+    }
+    const a = (scores.p * 100).toFixed(1), b = (scores.e * 100).toFixed(1);
+    if (hud.homeScore.textContent !== a || hud.awayScore.textContent !== b || !hud.clock.hasAttribute('aria-label')) {
+      hud.homeScore.textContent = a; hud.awayScore.textContent = b;
+      hud.clock.setAttribute('aria-label', SA.Config.text('battle_points_scores', a, b));
+    }
+  }
   function updDash() {
     if (!hud.dash) return;
     const p = B.p;
@@ -2709,7 +2726,8 @@ SA.BattleView.create = function createBattleView(api) {
     const stranded = live && B.e && noRanged && api.helpless(p);
     hud.root.classList.toggle('stranded', !!stranded);
     // 炮位空出来后，在原处显示此刻的时间裁决。纯近战、布雷、暂时熄火和试驾仍沿用各自的操作。
-    hud.lossLead = stranded && p.armed && !B.trial && !p.cold.length ? api.clockLead() : '';
+    const earlyScores = stranded && p.armed && !B.trial && !p.cold.length ? api.clockScores() : null;
+    hud.lossLead = earlyScores ? api.clockLead(earlyScores) : '';
     hud.immobile = !!hud.lossLead && !driveOnly;
     if (driveOnly && !touchUI && hud.move) {
       hud.move.firstElementChild.classList.toggle('on', !!B.keys.left);
@@ -2746,9 +2764,12 @@ SA.BattleView.create = function createBattleView(api) {
     if (isRoute()) { updRoute(blink); return; }
     // 上方：计时鼓 + 场地
     const left = Math.max(0, Math.ceil(K.BATTLE_TIME - (B.resultTime ?? B.t)));
-    // 常规交火只在最后十五秒预告裁决。失炮后提前亮出同一指向，白旗与终结仍然优先。
-    const lead = hud.lossLead || (B.watching ? (B.draw ? '' : p.dead ? 'e' : 'p') : left <= 15 && B.e && (live || B.timeout) ? api.clockLead() : '');
+    // 正式交火到最后半分钟才亮分。失去全部进攻手段时提前显示，开发试驾保留原有计时指向。
+    const scores = earlyScores || (!B.trial && B.e && (B.timeout || (live && left <= 30)) ? api.clockScores() : null);
+    const lead = scores ? hud.lossLead || api.clockLead(scores) : B.watching ? (B.draw ? '' : p.dead ? 'e' : 'p')
+      : B.trial && left <= 15 && B.e && (live || B.timeout) ? api.clockLead() : '';
     if (hud.top.dataset.lead !== lead) hud.top.dataset.lead = lead;
+    showScores(scores, lead);
     paint(hud.drum, `${left}`, () => X.drum(String(left).padStart(2, '0')));
   }
   // 出征：路程条（遭遇、难民、遗迹、终点）+ 煤表 + 货位 + 慢行 / 停车灯；R2 的字段还没有时对应的件不显示
@@ -2818,10 +2839,9 @@ SA.BattleView.create = function createBattleView(api) {
       hud.keys.innerHTML = '';
       hud.bars = {};
       if (hud.lossLead) {
-        const points = hud.lossLead === 'p' ? 'battle_points_ahead' : hud.lossLead === 'e' ? 'battle_points_behind' : 'battle_points_tied';
         hud.keys.append(h('div', { class: 'dash-loss', role: 'status', 'data-lead': hud.lossLead },
           h('b', {}, SA.Config.text(p.weapons.some(w => !w.blocked) ? 'battle_view_alert_no_power' : 'battle_guns_unavailable')),
-          hud.immobile ? h('b', {}, SA.Config.text('battle_immobile')) : null, h('span', {}, SA.Config.text(points))));
+          hud.immobile ? h('b', {}, SA.Config.text('battle_immobile')) : null, h('span', {}, pointsLabel(hud.lossLead))));
       }
       for (let i = 0; i < 10; i++) {
         const id = p.groups[i];
@@ -4345,14 +4365,16 @@ SA.BattleView.create = function createBattleView(api) {
     const hasPX = !!(SA.PX && SA.PX.ui);
     if (hasPX) SA.PX.init();
     hud.drum = pxCanvas();
-    const where = `${B.opts.mode === 'side' ? SA.Config.text('battle_view_outside_prefix') : B.opts.replay ? SA.Config.text('battle_view_replay_prefix') : ''}${B.ter.def.name}`;
+    hud.where = `${B.opts.mode === 'side' ? SA.Config.text('battle_view_outside_prefix') : B.opts.replay ? SA.Config.text('battle_view_replay_prefix') : ''}${B.ter.def.name}`;
     // 上方压在画面上：左右两块铁名牌（只有名字）+ 正中计时鼓
     const route = isRoute(), rdef = route ? routeDef() : null;
     hud.strip = route ? pxCanvas() : null;
     hud.top = h('div', { class: B.trial?.arenaShow ? 'bt-top bt-trial-top' : 'bt-top' },
       h('span', { class: 'bt-plate px-sk px-sk-iron' }, SA.Config.text('battle_view_player_name', B.p.name)),
       route ? h('div', { class: 'bt-clock bt-route', 'data-page-key': 'route-strip' }, hud.strip, h('span', {}, (rdef && rdef.name) || ''))
-        : h('div', { class: 'bt-clock' }, hud.drum, h('span', {}, where)),
+        : hud.clock = h('div', { class: 'bt-clock', role: 'group' },
+          hud.homeScore = h('b', { class: 'bt-score home' }), hud.drum, hud.awayScore = h('b', { class: 'bt-score away' }),
+          hud.place = h('span', {}, hud.where)),
       hud.foePlate = h('span', { class: 'bt-plate px-sk px-sk-iron' }, B.e ? B.e.name : ''));
     if (!B.e) hud.foePlate.style.visibility = 'hidden';
     hud.stage = h('div', { class: 'bt-stage' }, cv, hud.top);
