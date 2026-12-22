@@ -1635,7 +1635,7 @@ SA.Battle = (() => {
     // 码头齐射锁住的是开火前量到的坐标。玩家开走后，主炮和副驾驶都不能追着车修正这一轮。
     const aimPt = isHuman(s) ? B.aim : o ? (s.volleyAim?.main || aiAimPoint(s, o)) : null;
     // 机枪入门提示尚未完成时，对手主炮和副驾驶都等玩家首发，避免教学中受袭。
-    // 高级商业赛的重火力车先展开、找射角。只延后对手第一次扣扳机，
+    // 商业赛的重火力车先展开、找射角。只延后对手第一次扣扳机，
     // 期间可以驾驶、瞄准和被拆炮，炮弹出膛后的威力及后续装填周期不变。
     const waitForFire = s === B.e && (B.gunLesson || B.t < (B.opts.openingAim || 0));
     const aiming = s.fireHeld && aimPt && s.power > 0 && !s.hold && !waitForFire && (!o || !o.dead);

@@ -464,6 +464,10 @@ SA.S = (() => {
     const rule = SA.RULES.league.commercial[tier];
     return rule.stages[slot] || rule.cars[slot - rule.stages.length].name;
   }
+  // 显影可以追溯全部战绩，避重只看最近已出过场的商赛车，不把海报上的待战签算进去。
+  function recentCommercial(id) {
+    return d.commercial?.some((draw, tier) => draw.recent.some(i => commercialId(tier, i) === id));
+  }
   function metRival(id) {
     if (d.encounters?.[id]) return true;
     // 快进前三场只发放通关权益。没真正交手的教程车在商业赛中仍显示剪影。
@@ -471,7 +475,7 @@ SA.S = (() => {
     // 旧档只采信可证明已出场的记录，当前未打的签和仅解锁的关卡都不算。
     const q = d.camp.qualifiers;
     if (q?.draws.slice(0, q.wins).includes(id)) return true;
-    if (d.commercial?.some((draw, tier) => draw.recent.some(i => commercialId(tier, i) === id))) return true;
+    if (recentCommercial(id)) return true;
     return typeof id === 'number' && SA.CAMPAIGN.some((chapter, ci) =>
       chapter.stages.some((stage, si) => stage.challenge.number === id && SA.Camp.beaten(ci, si)));
   }
@@ -493,7 +497,13 @@ SA.S = (() => {
     const recent = previous ? [previous.slot, ...previous.recent].slice(0, 4) : [];
     const pool = previous?.pool.length ? previous.pool.slice() : Array.from({ length: stock }, (_, i) => i);
     const options = pool.filter(i => previous ? !recent.includes(i) : i >= rule.stages.length);
-    const slot = options[Math.floor(Math.random() * options.length)];
+    // 海选期间，新开的商业赛票尽量绕开正要打或刚打完的签。旧票仍有效，
+    // 本轮只剩相同号码时正常发出，保证十二辆都能出场。
+    const draws = d.camp.qualifiers?.draws;
+    const live = draws?.length && SA.Camp.crownWins() === 3 ? draws[draws.length - 1] : null;
+    const other = options.filter(i => commercialId(tier, i) !== live);
+    const choices = other.length ? other : options;
+    const slot = choices[Math.floor(Math.random() * choices.length)];
     pool.splice(pool.indexOf(slot), 1);
     // 数量和起始位置独立抽签。战斗中不用这份随机源。
     return { slot, pool, recent, offset: Math.random(), fraction: Math.random() };
@@ -509,19 +519,23 @@ SA.S = (() => {
   }
 
   // 关卡车只取装配副本，不带原关卡的剧情、首胜或解锁。自制车使用车间同一套子格坐标。
-  function commercialCar(tier, draw) {
-    const rule = SA.RULES.league.commercial[tier], number = rule.stages[draw.slot];
-    let car;
-    if (number) {
-      const ci = SA.CAMPAIGN.findIndex(ch => ch.stages.some(s => s.challenge.number === number));
-      const si = SA.CAMPAIGN[ci].stages.findIndex(s => s.challenge.number === number);
+  function rivalCar(id, spec) {
+    if (typeof id === 'number') {
+      const ci = SA.CAMPAIGN.findIndex(ch => ch.stages.some(s => s.challenge.number === id));
+      const si = SA.CAMPAIGN[ci].stages.findIndex(s => s.challenge.number === id);
       const stage = SA.Camp.stage(ci, si);
-      car = { name: stage.name, vehicle: SA.V.clone(stage.vehicle), aim: stage.aim, style: stage.style,
-        tactic: stage.challenge.tactic, statMultipliers: stage.statMultipliers };
-    } else {
-      const spec = rule.cars[draw.slot - rule.stages.length], name = SA.Config.text(spec.name);
-      car = { name, vehicle: SA.V.fromLayout(name, { g: 2, a: 2, b: spec.b }), aim: spec.aim, style: spec.style };
+      return { name: stage.name, vehicle: SA.V.clone(stage.vehicle), aim: stage.aim, style: stage.style,
+        tactic: stage.challenge.tactic, statMultipliers: stage.statMultipliers,
+        pilot: stage.pilot, bounds: stage.chapter.bounds, terrain: stage.terrain };
     }
+    const name = SA.Config.text(id);
+    return { name, vehicle: SA.V.fromLayout(name, { g: 2, a: 2, b: spec.b }), aim: spec.aim, style: spec.style,
+      tactic: spec.tactic, openingAim: spec.openingAim, terrain: 'flat', bounds: SA.CAMPAIGN[1].bounds };
+  }
+
+  function commercialCar(tier, draw) {
+    const rule = SA.RULES.league.commercial[tier], id = commercialId(tier, draw.slot);
+    const car = rivalCar(id, rule.cars[draw.slot - rule.stages.length]);
     // 中高级签仅在实车基准上提升部分零件。底盘整组同材，防止多节履带混材断链。
     const base = raceMaterial();
     const parts = [], chassis = [];
@@ -538,7 +552,7 @@ SA.S = (() => {
       cell.hp = SA.V.maxHp(cell);
     });
     // 熟铁四足承载不了棉花包的双大水箱。商赛轻量版只保留车体内的一个，原关卡不变。
-    if (number === 14 && base === 1) {
+    if (id === 14 && base === 1) {
       const roof = car.vehicle.body.find(row => row.some(cell => cell?.id === 'water'));
       if (roof) roof[roof.findIndex(cell => cell?.id === 'water')] = null;
     }
@@ -574,7 +588,8 @@ SA.S = (() => {
           D.commercialTicket = ticket;
           const started = startRival(id, { mode: 'campaign', stageKey: key, scene: ['rural', 'alley', 'suburb'][tier],
             replay: true, commercial: true, slot: draw.slot, contract: D.battles, enemyName: foe.name,
-            enemyVehicle: foe.vehicle, aim: foe.aim, style: foe.style, tactic: foe.tactic, openingAim: rules[tier].openingAim,
+            enemyVehicle: foe.vehicle, aim: foe.aim, style: foe.style, tactic: foe.tactic,
+            openingAim: foe.openingAim ?? rules[tier].openingAim,
             terrain: 'flat', bounds: SA.CAMPAIGN[tier].bounds, statMultipliers: foe.statMultipliers,
             hpMul: 1, prize, rewardMoney: true });
           if (started === false) { delete D.commercialTicket; return; }
@@ -591,23 +606,21 @@ SA.S = (() => {
       && opts.stageKey === 'commercial:' + ticket.tier && opts.slot === ticket.slot ? ticket : null;
   }
 
-  // 抽签只记对手编号。失败、换页和读档保留签位，材料与耐久依照出战时的实车重算。
+  // 数字签继续指向旧关卡，字符串签指向独立的海选车。存档只记签号，
+  // 失败、换页和读档不会重抽，材料与耐久依出战时的实车重算。
   function qualifierStage(draw) {
-    for (const [ci, ch] of SA.CAMPAIGN.entries()) {
-      const si = ch.stages.findIndex(s => s.challenge.number === draw);
-      if (si < 0) continue;
-      const stage = SA.Camp.stage(ci, si);
-      const v = SA.V.clone(stage.vehicle);
-      const material = raceMaterial();
-      SA.V.each(v, cell => {
-        cell.mt = Math.min(material, cell.mt || 1);
-        cell.id = SA.materialId(cell.id, cell.mt);
-        cell.hp = SA.V.maxHp(cell);
-      });
-      // 海选用自己的耐久和伤害，原车在正式精英赛仍沿用作者的数值。
-      const statMultipliers = { ...stage.statMultipliers, ...SA.RULES.league.qualifierBalance[draw] };
-      return { ...stage, vehicle: v, rating: SA.V.stats(v).rating, statMultipliers };
-    }
+    const league = SA.RULES.league;
+    const car = rivalCar(draw, league.qualifierCars[draw]);
+    const material = raceMaterial();
+    SA.V.each(car.vehicle, cell => {
+      cell.mt = Math.min(material, cell.mt || 1);
+      cell.id = SA.materialId(cell.id, cell.mt);
+      cell.hp = SA.V.maxHp(cell);
+    });
+    // 只在海选覆盖耐久和伤害，正式精英赛沿用原车数值。
+    car.statMultipliers = { ...car.statMultipliers, ...league.qualifierBalance[draw] };
+    car.rating = SA.V.stats(car.vehicle).rating;
+    return car;
   }
 
   function qualifierEntries() {
@@ -618,11 +631,16 @@ SA.S = (() => {
     if (!q.draws[round]) {
       // 先按战力选相近的构型，再在候选中抽签。轻车不越级抽重车，三场不重复。
       const target = Math.max(100, SA.V.stats(D.vehicle).rating) * (1.05 + round * 0.12);
-      const pool = rule.pool.filter(n => !q.draws.includes(n)).map(n => qualifierStage(n))
+      const pool = rule.pool.filter(id => !q.draws.includes(id))
+        .map(id => ({ id, rating: qualifierStage(id).rating }))
         .sort((a, b) => Math.abs(a.rating - target) - Math.abs(b.rating - target));
-      const near = pool.filter(s => s.rating <= target * 1.12);
-      const choices = near.length ? near : pool.slice(0, 1);
-      q.draws.push(choices[Math.floor(Math.random() * choices.length)].challenge.number);
+      // 拿到第二门炮后，第三轮允许稍重的装甲车入池。只在同档内避开近期商赛车，
+      // 避重不能把原型车推到超出战力上限的对手面前，也不改动已经公布的签。
+      const near = pool.filter(car => car.rating <= target * (round === 2 ? 1.16 : 1.12));
+      const fresh = near.filter(car => !recentCommercial(car.id) &&
+        !D.commercial?.some((offer, tier) => commercialId(tier, offer.slot) === car.id));
+      const choices = fresh.length ? fresh : near.length ? near : pool.slice(0, 1);
+      q.draws.push(choices[Math.floor(Math.random() * choices.length)].id);
       save();
     }
     const draw = q.draws[round], stage = qualifierStage(draw);
@@ -634,7 +652,7 @@ SA.S = (() => {
         const foe = qualifierStage(draw);
         startRival(draw, { mode: 'campaign', stageKey: key, qualifier: draw, contract: D.battles,
           enemyVehicle: foe.vehicle, enemyName: foe.name, aim: Math.min(foe.aim, 0.52 + round * 0.1),
-          style: foe.style, tactic: foe.challenge.tactic, terrain: foe.terrain, bounds: foe.chapter.bounds,
+          style: foe.style, tactic: foe.tactic, terrain: foe.terrain, bounds: foe.bounds,
           statMultipliers: foe.statMultipliers, hpMul: 1, prize: rule.prize, rewardMoney: true, repairFree: true });
       } }];
   }

@@ -529,11 +529,13 @@ SA.UI = (() => {
   }
 
   // 图纸揭晓只使用实际入库实物。预览按部件的转速与装填周期运行，不写战斗或存档状态。
-  function reportGift(item, extra) {
+  function reportGift(item, extra, announced) {
     const m = SA.mod(item.id, item.mt), look = SA.uniqueByKey(item.key)?.look;
     const name = SA.uniqueByKey(item.key)?.name || m.name;
     // 附赠品与手选缴获直接列明实物，只有后者标作缴获。两种明细都保留武器试射。
     const listed = item.salvage || extra;
+    // 赛前逐件公布过的实物到账时直接展示，保留大图和试射。
+    const visible = listed || item.known || announced;
     const title = item.salvage ? SA.Config.text('result_salvaged', item.mt > 1 ? `${SA.MATS[item.mt].name} · ${name}` : name)
       : extra ? SA.Config.text('module_material_name', SA.MATS[item.mt].name, name) : name;
     const unknown = reportLabel('result_new_part', SA.Config.text('arena_first_win_title'));
@@ -631,7 +633,7 @@ SA.UI = (() => {
       revealed = true; card.classList.remove('unrevealed'); card.classList.add('revealed'); card.setAttribute('aria-label', title);
       label.replaceChildren(title, h('b', {}, ` ×${item.count || 1}`));
       status.textContent = weapon ? fireHint : '';
-      if (!listed && !item.known) {
+      if (!visible) {
         SA.Audio?.play?.('scrap.pickup', { x: 0.5, vol: 0.45 });
         SA.Audio?.rewardChime?.();
       }
@@ -642,7 +644,7 @@ SA.UI = (() => {
       else if (e.detail === 0) { fire(); wake(); }
     });
     card.append(cv, label, status);
-    if (listed || item.known) reveal();
+    if (visible) reveal();
     else draw();
     return card;
   }
@@ -848,6 +850,8 @@ SA.UI = (() => {
         const dismiss = garageOnly ? () => finish(() => SA.nav('garage')) : after;
         // 以实际结算前后的冠军胜场差判断授章。已胜重打、失利、海选借车都不重复领奖。
         const promoted = victory && group === 'camp' && crownsBefore >= 3 && SA.Camp.crownWins() === crownsBefore + 1;
+        const announced = item => group === 'qualifier' || (at?.ci > 0 && at.rewardItems.some(gift =>
+          gift.id === item.id && gift.key === item.key && gift.mt === item.mt));
         const promotion = at?.challenge.promotion && res.win
           ? SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name) : null;
         reportDialog(res, [
@@ -860,9 +864,9 @@ SA.UI = (() => {
           reportOnly && cost ? h('div', { class: 'report-repair' }, SA.Config.text('result_repair_quote', money(cost))) : null,
           !promoted && promotion ? h('div', { class: 'warn' }, promotion) : null,
           trophy ? h('div', { class: 'report-next' }, trophy) : null,
-          // 教程保留装车用的图纸。此后主赛只揭晓第一件，其他实物列在下方。
+          // 教程保留装车图纸。正式赛按海报清单核对实物，主奖用大图，附赠和缴获列在下方。
           received?.length ? h('div', { class: 'result-plan report-gifts', style: `--report-lines:${received.length - 1}` }, received.map((item, i) =>
-            reportGift(item, reportOnly && at?.ci > 0 && i > 0))) : challenge ? resultArt(received, res, d.vehicle) : null,
+            reportGift(item, reportOnly && at?.ci > 0 && i > 0, announced(item)))) : challenge ? resultArt(received, res, d.vehicle) : null,
           !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
         ], [
           !reportOnly && !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), dismiss()) : pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false, onPaid: () => { fixAll(); dismiss(); } }) } : null,

@@ -45,7 +45,72 @@ function protectedState(d) {
   return json(copy);
 }
 
+// 先在中档商业赛遇到两台旧车。海选应给同强度的新面孔，不能为避重而越级。
+// 已经公开的签则要跨模式、跨读档保留；两种签号都用实战入口验票。
+function checkQualifierDraws() {
+  const game = host(), { SA, memory } = game, { S, V } = SA;
+  S.skipTutorial();
+  S.arenaEntries('commercial');
+  S.d.commercial[1] = { slot: 1, recent: [], pool: [0], offset: 0, fraction: 0 };
+  settle(SA, start(SA, 1));
+  settle(SA, start(SA, 1));
+  const offer = S.arenaEntries('qualifier')[0];
+  const id = S.d.camp.qualifiers.draws[0];
+  assert.equal(id, 'qualifier_car_2', '刚打完的商业赛对手挤掉了新车');
+  assert(!offer.met && offer.rating <= 118, '首场新车提前显影或越级');
+  let opts;
+  SA.Battle.start = match => { opts = match; return true; };
+  offer.start();
+  assert.equal(opts.qualifier, id);
+  settle(SA, opts);
+  const restarted = host(memory).SA;
+  const saved = restarted.S.arenaEntries('qualifier')[0];
+  assert(saved.met && saved.name === offer.name, '海选败场丢失专属车签或交手记录');
+  assert.equal(json(V.layout(saved.v)), json(V.layout(offer.v)));
+  const before = json(S.d);
+  settle(SA, { ...opts, qualifier: 4, contract: S.d.battles }, true);
+  assert.equal(json(S.d), before, '外观不同的签不能替代真实对手领奖');
+  S.arenaEntries('qualifier')[0].start();
+  settle(SA, opts, true);
+  assert.equal(S.d.camp.qualifiers.wins, 1);
+
+  // 旧版已抽出的数字签，即使刚交过手也不擅自更换。
+  S.d.camp.qualifiers = { wins: 0, draws: [5] };
+  S.save();
+  const oldGame = host(memory), legacy = oldGame.SA;
+  const shown = legacy.S.arenaEntries('qualifier')[0];
+  assert(shown.met);
+  assert.equal(legacy.S.d.camp.qualifiers.draws[0], 5);
+  legacy.Battle.start = match => { opts = match; return true; };
+  shown.start();
+  assert.equal(opts.qualifier, 5);
+  assert.equal(opts.tactic, 'salvo');
+
+  // 海选签已定时，新开商赛票优先发另一辆。只剩最后一张时仍须抽完本轮，不能吞票。
+  oldGame.context.Math.random = () => 0;
+  legacy.S.d.commercial[1] = { slot: 4, recent: [], pool: [1, 6], offset: 0, fraction: 0 };
+  settle(legacy, start(legacy, 1));
+  assert.equal(legacy.S.d.commercial[1].slot, 6, '海选对手紧接着又开在商赛新票上');
+  settle(legacy, start(legacy, 1));
+  assert.equal(legacy.S.d.commercial[1].slot, 1, '商赛剩余的最后一张签不能被吞掉');
+  assert.equal(legacy.S.d.camp.qualifiers.draws[0], 5);
+
+  // 专属车按子格原样装入，不能漏掉重叠、装错层或被遮挡的部件。
+  for (const [key, spec] of Object.entries(SA.RULES.league.qualifierCars)) {
+    S.d.camp.qualifiers = { wins: 0, draws: [key] };
+    const entry = S.arenaEntries('qualifier')[0];
+    const stats = V.stats(entry.v);
+    assert(stats.canDeploy && !stats.blocked.length && !V.issues(entry.v).length, key);
+    assert.equal(V.layout(entry.v).b.length, spec.b.length);
+    assert(spec.b.every(([, , part]) => V.layerOf(part) === 'body' && !SA.isParkedPart(part)));
+    assert(SA.RULES.league.qualifiers.some(round => round.pool.includes(key)));
+    entry.start();
+    assert.equal(opts.tactic, spec.tactic);
+  }
+}
+
 function run() {
+  checkQualifierDraws();
   let game = host(), { SA } = game;
   assert.equal(SA.S.arenaEntries('commercial').length, 0, '前三场前商业赛应锁定');
   advance(SA, 3);
@@ -207,23 +272,23 @@ function run() {
       assert.equal(seen.size, carsPerTier, `档 ${tier} 材料 ${mt} 未覆盖全部车型`);
     }
   }
-  // 高档的重炮与多炮组实战首发窗口。用原型车对准同一位置按住开火，每 0.2 秒检查一次，
+  // 扳手与高档重炮的实战首发窗口。用原型车对准同一位置按住开火，每 0.2 秒检查一次，
   // 确认玩家能先打出一发、对手随即正常反击；单独拖慢主炮会漏掉副驾驶。
   const duel = host().SA;
   duel.S.skipTutorial();
   duel.S.arenaEntries('commercial');
-  for (const slot of [1, 8, 10]) {
-    duel.S.d.commercial[2] = { slot, recent: [], pool: [], offset: 0.1, fraction: 0.5 };
-    const fight = start(duel, 2);
+  for (const [tier, slot] of [[1, 3], [2, 1], [2, 8], [2, 10]]) {
+    duel.S.d.commercial[tier] = { slot, recent: [], pool: [], offset: 0.1, fraction: 0.5 };
+    const fight = start(duel, tier);
     const debug = duel.Battle.debug, b = debug.startSeeded(fight, 100003);
     for (let i = 0; i < 30 && !b.done; i++) {
       b.aimScreen = [900, 450];
       b.keys.fire = i >= 2;
       debug.step(0.2);
-      if (i < 10) assert.equal(b.e.events.fire, 0, '高档对手未展开就开火');
+      if (i < 10) assert.equal(b.e.events.fire, 0, '对手未展开就开火');
     }
     assert(b.p.events.fire > 0, '原型车未能完成首发');
-    assert(b.e.events.fire > 0, '高档对手未在首次瞄准后开火');
+    assert(b.e.events.fire > 0, '对手未在首次瞄准后开火');
   }
 
   // 晋级抬高三档报价，重打不叠加收益。旧存档开赛时没有记录晋级数，沿用原价。

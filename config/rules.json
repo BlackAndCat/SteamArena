@@ -20,21 +20,21 @@
         { "name": "league_car_19", "style": "rush", "aim": 0.39, "b": [[8,6,"boiler_s"],[8,7,"helmet"],[9,7,"scatter_gun"],[10,6,"track"]] }
       ] },
       { "stages": [4, 5, 7], "prizes": [40, 50, 65, 60, 50, 55, 50, 45, 65, 50, 75, 65], "cars": [
-        { "name": "league_car_6", "style": "kite", "aim": 0.56, "b": [[7,7,"tank_s"],[7,8,"cannon_m"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"mg_s"],[9,9,"mg_s"],[10,6,"track"],[10,8,"track"]] },
+        { "name": "league_car_6", "style": "burst", "aim": 0.56, "openingAim": 2.1, "b": [[7,7,"tank_s"],[7,8,"cannon_m"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"mg_s"],[9,9,"mg_s"],[10,6,"track"],[10,8,"track"]] },
         { "name": "league_car_7", "style": "turtle", "aim": 0.56, "b": [[7,7,"mortar_s"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"armor"],[10,6,"track"],[10,8,"track"]] },
         { "name": "league_car_8", "style": "rush", "aim": 0.65, "b": [[7,7,"tank_s"],[7,8,"plate"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"armor"],[10,6,"track"],[10,8,"track"],[10,10,"piston"]] },
         { "name": "league_car_9", "style": "counter", "aim": 0.58, "b": [[7,7,"plate"],[7,8,"helmet"],[8,6,"boiler"],[8,8,"tank_s"],[8,9,"mg_heavy"],[9,8,"plate"],[10,6,"track"],[10,8,"track"]] },
         { "name": "league_car_10", "style": "rush", "aim": 0.59, "b": [[7,7,"helmet"],[7,8,"plate"],[8,6,"boiler"],[8,8,"steamjet"],[9,8,"tank_s"],[9,9,"tank_s"],[10,6,"track"],[10,8,"track"]] },
-        { "name": "league_car_20", "style": "rush", "aim": 0.55, "b": [[7,7,"tank_s"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"harpoon"],[9,9,"scatter_gun"],[10,6,"track"],[10,8,"track"]] },
-        { "name": "league_car_21", "style": "sniper", "aim": 0.6, "b": [[7,7,"cannon_m"],[8,7,"boiler"],[8,9,"helmet"],[9,9,"plate"],[10,6,"quad"]] },
+        { "name": "league_car_20", "style": "rush", "aim": 0.55, "b": [[7,7,"tank_s"],[8,6,"boiler"],[8,8,"helmet"],[8,9,"harpoon"],[9,9,"scatter_gun"],[10,6,"track"],[10,8,"track"]] },
+        { "name": "league_car_21", "style": "sniper", "aim": 0.6, "b": [[9,9,"cannon_m"],[8,7,"boiler"],[7,8,"helmet"],[8,9,"plate"],[10,6,"quad"]] },
         { "name": "league_car_22", "style": "turtle", "aim": 0.68, "b": [[6,6,"rocket_rack"],[7,8,"cannon_m"],[8,5,"boiler_s"],[8,6,"boiler"],[8,8,"cockpit_pair"],[9,9,"tank_s"],[10,6,"track"],[10,8,"track"]] },
-        { "name": "league_car_23", "style": "counter", "aim": 0.64, "b": [[7,7,"tank_s"],[7,8,"cannon_m"],[8,5,"mine_layer"],[8,7,"boiler"],[8,9,"cockpit_pair"],[8,10,"armor"],[10,6,"track"],[10,8,"track"]] }
+        { "name": "league_car_23", "style": "counter", "aim": 0.64, "b": [[7,7,"tank_s"],[7,8,"cannon_s"],[8,5,"mine_layer"],[8,7,"boiler"],[9,9,"helmet"],[8,9,"plate"],[10,6,"track"],[10,8,"track"]] }
       ] },
       { "stages": [11, 14, 17], "openingAim": 2.1, "prizes": [110, 175, 145, 115, 110, 145, 160, 135, 155, 130, 165, 175], "cars": [
         { "name": "league_car_11", "style": "turtle", "aim": 0.64, "b": [[7,7,"plate"],[7,8,"mortar_s"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"mg_heavy"],[10,6,"track"],[10,8,"track"]] },
         { "name": "league_car_12", "style": "rush", "aim": 0.62, "b": [[7,7,"helmet"],[7,8,"plate"],[8,6,"boiler"],[8,8,"tank_tall"],[8,9,"cannon_s"],[9,9,"plate"],[10,6,"track"],[10,8,"track"],[10,10,"spike"]] },
         { "name": "league_car_13", "style": "rush", "aim": 0.78, "b": [[7,8,"plate"],[7,9,"harpoon"],[8,6,"boiler_s"],[8,7,"boiler"],[8,9,"cockpit_pair"],[8,10,"armor"],[8,11,"piston"],[10,6,"track"],[10,8,"track"],[10,10,"track"],[10,12,"piston"]] },
-        { "name": "league_car_14", "style": "counter", "aim": 0.77, "b": [[7,7,"plate"],[7,8,"mortar_s"],[7,10,"cannon_m"],[8,6,"boiler"],[8,8,"cockpit"],[8,9,"boiler_s"],[8,10,"mg_heavy"],[10,6,"track"],[10,8,"track"],[10,10,"track"]] },
+        { "name": "league_car_14", "style": "counter", "aim": 0.77, "b": [[6,7,"tank_tall"],[7,8,"mortar_s"],[7,10,"cannon_m"],[8,6,"boiler"],[8,8,"cockpit"],[8,9,"boiler_s"],[8,10,"tank_tall"],[10,6,"track"],[10,8,"track"],[10,10,"track"]] },
         { "name": "league_car_15", "style": "kite", "aim": 0.8, "b": [[7,7,"plate"],[7,8,"tank_s"],[7,10,"cannon_m"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"armor"],[8,10,"mg_heavy"],[10,6,"track"],[10,8,"track"],[10,10,"track"]] },
         { "name": "league_car_24", "style": "sniper", "aim": 0.69, "b": [[7,5,"boiler_l"],[7,8,"cockpit_pair"],[8,9,"siege_cannon"],[9,8,"tank_s"],[10,6,"track"],[10,8,"track"],[10,10,"track"]] },
         { "name": "league_car_25", "style": "rush", "aim": 0.65, "b": [[7,7,"cannon_s"],[8,5,"tank_tall"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"steamjet"],[9,9,"tank_s"],[10,4,"track"],[10,6,"track"],[10,8,"track"]] },
@@ -42,17 +42,27 @@
         { "name": "league_car_27", "style": "disruptor", "aim": 0.75, "b": [[6,7,"cannon_m"],[7,7,"cannon_m"],[8,4,"boiler"],[8,6,"boiler_s"],[8,7,"cockpit"],[8,9,"water_cannon"],[9,9,"tank_s"],[10,4,"track"],[10,6,"track"],[10,8,"track"]] }
       ] }
     ],
+    "qualifierCars": {
+      "qualifier_car_1": { "style": "rush", "aim": 0.48, "b": [[8,6,"helmet"],[8,7,"boiler_s"],[9,6,"tank_s"],[9,8,"plate"],[9,9,"scatter_gun"],[10,6,"track"],[10,8,"track"]] },
+      "qualifier_car_2": { "style": "evade", "aim": 0.58, "b": [[7,9,"mg_s"],[8,7,"boiler_s"],[8,9,"armor"],[9,6,"tank_s"],[9,8,"helmet"],[10,6,"track"],[10,8,"track"]] },
+      "qualifier_car_3": { "style": "rush", "aim": 0.58, "tactic": "hook", "b": [[8,7,"boiler"],[8,9,"harpoon"],[9,6,"helmet"],[8,6,"tank_s"],[9,9,"steamjet"],[10,6,"track"],[10,8,"track"]] },
+      "qualifier_car_4": { "style": "evade", "aim": 0.54, "b": [[7,7,"cannon_s"],[8,6,"tank_s"],[8,7,"helmet"],[9,6,"plate"],[8,8,"boiler_s"],[10,6,"track"],[10,8,"track"]] }
+    },
     "qualifiers": [
-      { "pool": [4, 5], "gift": "tank_tall", "prize": 55 },
-      { "pool": [4, 5, 7, 8], "gift": "cannon_s", "prize": 65 },
-      { "pool": [4, 5, 7, 8, 9], "gift": "boiler", "prize": 80 }
+      { "pool": [4, 5, "qualifier_car_2"], "gift": "tank_tall", "prize": 55 },
+      { "pool": [4, 7, 8, "qualifier_car_1", "qualifier_car_4"], "gift": "cannon_s", "prize": 65 },
+      { "pool": [7, 8, 9, "qualifier_car_1", "qualifier_car_3"], "gift": "boiler", "prize": 80 }
     ],
     "qualifierBalance": {
       "4": { "hp": 0.9, "damage": 0.95 },
       "5": { "hp": 1.15, "damage": 1.15 },
       "7": { "hp": 0.65, "damage": 0.4 },
       "8": { "hp": 0.7, "damage": 0.6 },
-      "9": { "hp": 0.6, "damage": 0.48 }
+      "9": { "hp": 0.6, "damage": 0.48 },
+      "qualifier_car_1": { "damage": 0.93 },
+      "qualifier_car_2": { "hp": 1.08, "damage": 1.12 },
+      "qualifier_car_3": { "hp": 0.9, "damage": 0.76 },
+      "qualifier_car_4": { "damage": 0.9 }
     },
     "elite": [4, 5, 7, 8, 9, 11, 12, 13, 14, 15, 17, 19, 20, 21, 23, 24, 27, 29, 30, 32],
     "extra": [18, 25, 26, 31, 33],

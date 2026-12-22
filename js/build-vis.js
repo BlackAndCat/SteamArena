@@ -174,3 +174,4 @@ SA.BUILD_VIS += '+league-medals'; // 海选票逐胜盖印，晋级章随战报�
 SA.BUILD_VIS += '+loss-recap'; // 败局在两幅蓝图上同步回看损失位置与时间。
 SA.BUILD_VIS += '+gear-details'; // 缴获和蓝图预览显示用途与挂点，钱数不再被齿轮遮挡。
 SA.BUILD_VIS += '+volley-cue'; // 预告被齐射锁定的位置，在失去火炮时提前显示裁决形势和操作。
+SA.BUILD_VIS += '+posted-prize'; // 海选和晋级战报直接展示海报上已经列明的实物。
