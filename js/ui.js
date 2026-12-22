@@ -518,9 +518,10 @@ SA.UI = (() => {
     if ((res.win && !res.opts?.commercial) || !res.playerVehicle || (!(res.taken > 0) && !res.dealtParts?.length)) return null;
     const scale = res.losses?.length || res.dealtParts?.length ? 3 : 1;
     const damaged = vehiclePreview(res.playerVehicle, scale, 'damage'), saved = vehiclePreview(v, scale, 'saved');
-    const cars = [damaged, h('i'), saved];
-    if (!res.losses?.length && !res.dealtParts?.length) return h('div', { class: 'result-plan result-repair' }, cars);
+    // 左边是终场快照，右边可能已免除本场战损或保留旧伤。图注随车辆一起切换。
+    const cars = [damaged, h('i'), saved, h('span', {}, SA.Config.text('loss_battle')), h('span', {}, SA.Config.text('loss_garage'))];
     const photos = h('div', { class: 'loss-cars' }, cars);
+    if (!res.losses?.length && !res.dealtParts?.length) return h('div', { class: 'result-plan result-repair' }, photos);
     const own = res.losses?.length ? lossTimeline(res, damaged, saved) : null;
     const plan = h('div', { class: 'result-plan result-repair with-losses' }, photos, own);
     if (!res.dealtParts?.length) return plan;
@@ -606,13 +607,31 @@ SA.UI = (() => {
     return steps.el;
   }
 
-  // 默认指出最早失去的部件。同一帧的连锁损失沿用实际顺序和时间，不虚构间隔或来源。
+  // 只列出实测的水量、泄压和触顶时机。缺水和过热可能相隔很久，也可能有水仍停摆。
+  function heatRecord(stop) {
+    const text = SA.Config.text.bind(SA.Config), { at, water, emptyAt, ventAt } = stop;
+    const reserve = water > 0 ? text('heat_left', water < 0.1 ? '<0.1' : f1(water))
+      : emptyAt === 0 ? text('heat_no_water') : text('heat_dry', emptyAt.toFixed(1));
+    const events = [
+      [emptyAt ?? at, 'water', reserve],
+      [at, 'heat', text('heat_full', at.toFixed(1))],
+      [ventAt ?? at, 'vent', ventAt == null ? text('heat_vent_unused') : text('heat_vent_used', ventAt.toFixed(1), SA.Phys.fmtHeat(stop.ventHeat))],
+    ];
+    if (water > 0 && stop.waterCooled > 0) events.push([at, 'water', text('heat_cooling', SA.Phys.fmtHeat(stop.waterCooled))]);
+    return h('div', { class: 'report-heat' }, events.sort((a, b) => a[0] - b[0]).map(([, kind, label]) =>
+      h('span', { class: kind }, label)));
+  }
+
+  // 默认指出最早失去的部件。缺水后停摆时，先翻到断水前最后损失的储水件，保留前后时间与断架关系。
   function lossTimeline(res, damaged, saved) {
     const total = res.losses.length, text = SA.Config.text.bind(SA.Config);
     function partName({ layer, r, c }) {
       const cell = res.playerVehicle[layer][r][c];
       return SA.uniqueRule(cell)?.name || M[cell.id].name;
     }
+    const dry = res.heatStop?.emptyAt;
+    const tank = dry > 0 ? res.losses.findLastIndex(a =>
+      a.t <= dry && M[res.playerVehicle[a.layer][a.r][a.c].id].water > 0) : -1;
     return partSteps(total, false, (line, i) => {
       const event = res.losses[i], { detached, sourceId, t, parent } = event, name = partName(event);
       // 只关联战斗层明确记录的断点。即便两次命中在同一帧，也不能凭时间或弹种合并。
@@ -629,7 +648,7 @@ SA.UI = (() => {
       damaged._draw(0, event, related);
       saved._draw(0, event, related);
       return [label, cause, chain].filter(Boolean).join(' ');
-    }).el;
+    }, Math.max(0, tank)).el;
   }
 
   // 图纸揭晓只使用实际入库实物。预览按部件的转速与装填周期运行，不写战斗或存档状态。
@@ -759,7 +778,8 @@ SA.UI = (() => {
   }
   // 有独立表头时逐列显示；缺席时把原统计完整句按其既有分隔符排成表格，保留原字句。
   function reportStats(res, compact) {
-    const dealt = Math.round(res.dealt), taken = Math.round(res.taken), time = Math.round(res.time);
+    // 停摆记录精确到十分之一秒，表头也用同样的精度，避免读成终场之后才过热。
+    const dealt = Math.round(res.dealt), taken = Math.round(res.taken), time = res.heatStop ? res.time.toFixed(1) : Math.round(res.time);
     const sentence = SA.Config.text('ui_0cf010dd881d', `${dealt}`, `${taken}`, `${time}`);
     // 裁决看的是两车各自的耐久比例。只在到时的战报显示原始分数，权重与战斗共用配置。
     const rules = SA.K.BATTLE;
@@ -897,10 +917,14 @@ SA.UI = (() => {
       return h('div', { class: 'report-outcome' },
         h('div', { class: paid ? 'commercial-bill' : '' }, res.reason ? h('b', {}, res.reason) : null,
           ...lines.map(line => h('div', {}, line))),
+        res.heatStop ? heatRecord(res.heatStop) : null,
         repairFree ? h('div', {}, SA.Config.text('ui_repair_free_done')) :
           res.replay && challenge ? h('div', {}, SA.Config.text('ui_challenge_retry_condition')) : null);
     };
     const victory = res.win && !res.draw && !res.replay;
+    // 接受白旗时沿用裁判记录的真实理由。教程保留图纸节奏，商业赛已经在账单中写过。
+    const flag = challenge && res.surrendered && group !== 'commercial' && (!played || played.challenge.number > 3)
+      ? h('div', { class: 'report-flag' }, res.reason) : null;
     const goal = victory && challenge ? raceGoal() : null;
     // 只介绍刚打完这场所衔接的一位可选对手。直接晋级不需要先清空这些比赛。
     const nextNumber = at && victory ? at.challenge.number + 1 : null;
@@ -928,7 +952,7 @@ SA.UI = (() => {
         const details = !res.win || group === 'commercial'
           ? [outcome(), resultArt(null, res, d.vehicle, bonusIndex)]
           : lines.map(line => h('div', { class: 'report-money' }, line));
-        reportDialog(res, [reportStats(res, true), ...details], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
+        reportDialog(res, [reportStats(res, true), flag, ...details], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
         return;
       }
       dialog(res.draw ? SA.Config.text("ui_ca6350e432ac") : res.win ? SA.Config.text("ui_8c5653c2e9ca") : SA.Config.text("ui_7841c5ca8f04"), [
@@ -972,6 +996,7 @@ SA.UI = (() => {
           promoted ? award(at, crownsBefore + 1, promotion) : null,
           victory && group === 'qualifier' ? qualifierPass() : null,
           reportStats(res, true),
+          flag,
           !res.win ? outcome() : gain ? h('div', { class: 'report-money' }, h('span', {}, reportLabel('result_victory_income', SA.Config.text('arena_f7bb3f29fe85'))), h('b', {}, `${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}`)) : null,
           reportOnly && repairFree && !res.opts?.repairFree ? h('div', { class: 'report-repair' }, SA.Config.text('ui_repair_free_done')) : null,
           // 只报价，实际修复仍由玩家在车间或出战板确认。免修和无损时不占用票面。

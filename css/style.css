@@ -980,6 +980,14 @@ html, body { background: var(--px-desk, none) 0 0 / 256px 64px, #2e1b0f; }
 /* 战损顺序放在两幅图纸下方。滑杆按事件逐格移动，精确时间由本场时钟给出。 */
 .result-repair.with-losses { flex-direction: column; gap: 7px; padding-block: 10px; }
 .loss-cars { display: flex; justify-content: center; align-items: center; gap: 18px; width: 100%; }
+/* 我车两张图按列对齐图注，敌车仍是一整块可点击的画布。 */
+.loss-cars:has(> i) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto; justify-items: center; row-gap: 4px;
+  color: #d7e9f5; font: 13px/1.2 "Microsoft YaHei", sans-serif;
+}
+.loss-cars:has(> i) canvas { width: 100%; }
+.loss-cars span:last-child { grid-column: 3; }
 /* 敌车图纸沿用交战时朝向。页签只在有对敌实伤时出现，切换时保留各自的位置。 */
 .loss-cars canvas:only-child { transform: scaleX(-1); cursor: crosshair; }
 .loss-tabs { display: flex; color: #ffe7a9; font-size: 15px; line-height: 1.3; }
@@ -2081,6 +2089,11 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .report-money b { white-space: nowrap; }
 .report-repair { flex: none; color: #78380f; font-size: 15px; text-align: right; }
 .report-outcome { flex: none; text-align: center; font-size: 16px; line-height: 1.5; }
+/* 锅炉停摆才在判定下方印运行记录，手机横屏随左侧票栏换行。 */
+.report-heat { display: flex; flex-wrap: wrap; gap: 3px 12px; justify-content: center; padding-top: 4px; font-size: 14px; }
+.report-heat .water { color: #174560; }
+.report-heat .heat { color: #82260d; font-weight: bold; }
+.report-flag { flex: none; text-align: center; font-size: 15px; line-height: 1.3; }
 /* 胜因与收到的英镑并排。这里的账单和下方蓝图都属于刚结束的这一场。 */
 .commercial-bill { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px;
   flex-wrap: wrap; padding: 4px 12px; background: #cfb474; border: 2px solid #aa8a4e; text-align: left; }
@@ -2150,13 +2163,14 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 /* 桌面用票面余量放大损失位置。需要展示旧伤时先让出明细的空间，窄屏保留独立滚动。 */
 @media (min-width: 761px) and (min-height: 560px) and (pointer: fine) {
   .battle-report .with-losses { flex: 1 0 auto; gap: 12px; margin-top: 0; }
-  .battle-report .loss-cars { flex: 1 0 98px; min-height: 98px; gap: 28px; }
-  .battle-report .report-outcome ~ .result-repair .loss-cars canvas { width: 42%; height: 100%; min-height: 0; }
+  .battle-report .loss-cars { flex: 1 0 144px; min-height: 144px; gap: 5px 28px; }
+  .battle-report .report-outcome ~ .result-repair .loss-cars canvas { width: 100%; height: 100%; min-height: 0; }
   .battle-report .report-outcome ~ .result-repair .loss-cars canvas:only-child { width: 85%; }
   .battle-report .loss-recap { font-size: 17px; }
 }
 /* 竖屏留足点选车身的面积，给长驾驶舱名留行，换件时不把滑杆挤出图纸。 */
 @media (max-width: 600px) and (orientation: portrait) {
+  .battle-report:has(.report-heat) .with-losses { margin-top: 0; padding-block: 6px; gap: 4px; }
   .battle-report .report-outcome ~ .result-repair .loss-cars canvas:only-child { height: clamp(110px, 19vh, 165px); max-width: 100%; }
   .loss-cars:has(canvas:only-child) ~ .loss-recap .loss-line { min-height: calc(3.9em + 6px); }
 }
@@ -2170,17 +2184,27 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .battle-report .with-losses:has(.loss-tabs) .loss-line { min-height: calc(3.9em + 6px); gap: 3px 8px; }
 }
 /* 手机横放时，正文只够放一排。左栏对照胜因和账单，右栏直接翻图，避免只露出半个页签。 */
-@media (min-width: 670px) and (max-height: 510px) {
+@media (min-width: 640px) and (max-height: 510px) {
   #modal.battle-report:has(.loss-tabs) > .panel.dialog { width: min(980px, 100%); }
   .battle-report .panel-body:has(.loss-tabs) { display: grid; grid-template-columns: 36% minmax(0, 1fr);
     grid-template-rows: auto auto auto; align-content: start; }
-  .battle-report .panel-body:has(.loss-tabs) > .with-losses { grid-column: 2; grid-row: 1 / 4; margin: 0; align-content: center; }
+  .battle-report .panel-body:has(.loss-tabs) > .with-losses { grid-column: 2; grid-row: 1 / 4; margin: 0; align-content: start; }
   .battle-report:has(.loss-tabs) .rp-sum { grid-column: 1 / -1; }
   .battle-report:has(.loss-tabs) .report-stats th { font-size: 13px; padding: 3px; line-height: 1.15; }
   .battle-report:has(.loss-tabs) .report-stats td { font-size: 17px; padding: 4px 2px; }
   .battle-report:has(.loss-tabs) :is(.report-outcome,.commercial-bill > div) { font-size: 14px; line-height: 1.25; }
   .battle-report:lang(en):has(.loss-tabs) :is(.report-stats,.report-outcome) { font-family: Arial, sans-serif; }
   .battle-report:lang(en):has(.loss-tabs) .report-stats td { font-size: 15px; line-height: 1.2; }
+  .battle-report:has(.loss-tabs) .dialog-actions > .btn { flex: 1 1 0; padding-inline: 4px; font-size: 14px; }
+  .battle-report:has(.loss-tabs) .loss-cars span { font-size: 12px; text-align: center; }
+  .battle-report:has(.loss-tabs) .report-heat { font-size: 13px; }
+}
+/* 英文战报在小横屏有四个操作时，各占一列。缩短行距，避免第一屏只见胜负看不见记录。 */
+@media (min-width: 640px) and (max-width: 760px) and (max-height: 510px) {
+  .battle-report:lang(en):has(.loss-tabs) .dialog-actions > .btn { font: bold 14px/1.15 Arial, sans-serif; }
+  .battle-report:lang(en) .panel-body:has(.loss-tabs) { gap: 4px 8px; padding-block: 4px; }
+  .battle-report:lang(en):has(.loss-tabs) .report-outcome { font-size: 13px; line-height: 1.15; }
+  .battle-report:lang(en):has(.loss-tabs) .report-stats td { font-size: 13px; padding: 2px 1px; }
 }
 /* 触屏省去鼠标图标。多件奖励在窄屏并排，长清单仍可纵向滚动。 */
 @media (pointer: coarse) {

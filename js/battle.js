@@ -58,6 +58,8 @@ SA.Battle = (() => {
     refresh(s);
     settle(s, 1);
     s.water = s.waterMax;
+    s.waterCooled = 0;
+    if (!s.water) s.firstWaterEmptyAt = 0;
     refresh(s); // 开局按满水质量计算驱动需求与碰撞质量。
     // 开战时每门存活武器都已装满，首次发射后才记录各自的完整装填周期。
     for (const w of s.weapons) s.timers[w.key] = 0;
@@ -152,6 +154,8 @@ SA.Battle = (() => {
       if (s.bipedHipDead) s.sway *= T.BIPED_HIP_SWAY;
       if (s.topHeavy) s.sway *= T.TOP_HEAVY_SWAY;
     }
+    // 最后一只盛水部件被击毁或脱落时，水量当场清零。不能把这笔损失记到下一次散热。
+    if (s.water > 0 && !waterMax) s.firstWaterEmptyAt = B.t;
     s.water = Math.min(s.water, waterMax);
     if (!Number.isFinite(s.store) || s.store > storeMax) s.store = 0;
     const blocked = SA.V.blockedList(s.v);
@@ -1669,6 +1673,8 @@ SA.Battle = (() => {
     // 等玩家摸索操作时不消耗双方冷却资源，防止放下手机后还没开炮就烧毁锅炉。
     if (!B.gunLesson && (!B.opening?.lesson || B.opening.lesson === 'reload')) {
       s.heat = result.heat; s.water = result.water;
+      // 只累计热循环实际带走的能量，打掉水罐时溢出的水并没有降温。
+      s.waterCooled += result.cooled;
     }
     // 由实际耗水反推相同冷却量的无冷凝耗水；高温效率已包含在实际热循环中。
     const saved = (waterBeforeCooling - result.water) * Math.max(0, 1 / s.waterSave - 1);
@@ -1677,7 +1683,14 @@ SA.Battle = (() => {
     s.maxHeat = Math.max(s.maxHeat, s.heat);
     s.minWater = Math.min(s.minWater, s.water);
     markTelemetry(s);
-    if (s.heat >= s.heatMax) { kill(s, SA.Config.text("battle_39f68a635696")); return; }
+    if (s.heat >= s.heatMax) {
+      // 只在热循环确实判负时截取现场，不靠本地化死因猜测，也不把终场残骸的水量算进去。
+      if (s === B.p && !B.headless && !B.trial && !B.opening) {
+        B.heatStop = { at: B.t, water: s.water, emptyAt: s.firstWaterEmptyAt, waterCooled: s.waterCooled,
+          ventAt: s.ventAt, ventHeat: s.ventHeat };
+      }
+      kill(s, SA.Config.text("battle_39f68a635696")); return;
+    }
     // 已经预告的攻击锁定当时的世界坐标。对手开走后，不能再追着车修正这一轮。
     const aimPt = isHuman(s) ? B.aim : o ? (s.heavyAim?.point || s.hookAim?.point || s.volleyAim?.main || aiAimPoint(s, o)) : null;
     // 机枪入门提示尚未完成时，对手主炮和副驾驶都等玩家首发，避免教学中受袭。
@@ -2576,6 +2589,8 @@ SA.Battle = (() => {
     if (!B || B.opening || B.gunLesson || B.watching || B.ending || B.p.vented || B.p.dead) return false;
     if (!B.trial?.arenaShow && (B.surrender === 'raising' || B.surrender === 'asked')) return false;
     B.p.vented = true;
+    B.p.ventAt = B.t;
+    B.p.ventHeat = Math.min(B.p.heat, T.VENT_HEAT);
     B.p.ventCount++;
     B.p.heat = Math.max(0, B.p.heat - T.VENT_HEAT);
     for (let i = 0; i < 30; i++) emit('part', {
@@ -3080,6 +3095,7 @@ SA.Battle = (() => {
         ({ ...part, hp: cell.hp, max: SA.V.maxHp(cell) })).sort((a, b) => b.damage - a.damage) : [],
       // 传给战报的分数以停表时为准，终局举旗和战后维修均不再参与计分。
       timeout: B.timeout || null,
+      heatStop: B.heatStop,
       humanId,   // 真人记录的 id：结算弹窗的一键评价按钮用它调 SA.HUMAN_BATTLES.feedback
     });
   }

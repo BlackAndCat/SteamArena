@@ -521,14 +521,47 @@ function checkCommercialReport() {
   steps.children[0].events.click();
   assert(recap.textContent.includes(SA.Config.text('loss_support', SA.MODULES.tank_s.name)));
   own.events.click();
-  assert.equal(find(modal, 'loss-cars').children.length, 3);
+  const photos = find(modal, 'loss-cars').children;
+  assert.equal(photos.length, 5, '两张图、方向箭头与两条车况图注应一起恢复');
+  assert.equal(photos[3].textContent, SA.Config.text('loss_battle'));
+  assert.equal(photos[4].textContent, SA.Config.text('loss_garage'));
+  enemy.events.click();
+  assert.equal(find(modal, 'loss-cars').children.length, 1, '对手图纸不能带着车间图注');
   assert.equal(JSON.stringify(SA.S.d.vehicle), prior);
   assert.equal(JSON.stringify(SA.S.d.commercial), next);
   assert(!button(SA.Config.text('ui_challenge_retry')));
 }
 
+// 小炮断架带走最后一只水罐。先看到脱落水罐，回翻一格仍能查到断点。
+function checkHeatReport() {
+  const { SA, context, play, modal } = runtime();
+  context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
+  SA.S.load();
+  SA.S.skipTutorial();
+  const result = play(SA.S.arenaEntries('qualifier')[0], (b, api) => {
+    b.t = 3;
+    SA.Battle.debug.damage('p', 7, 8 + b.pShift, 'body', 10000);
+    b.t = 4;
+    b.p.heat = 50;
+    assert(api.vent());
+    b.t = 6;
+    b.p.heat = b.p.heatMax * 1.05;
+  });
+  SA.UI.afterBattle(result);
+  const t = SA.Config.text.bind(SA.Config);
+  const find = (item, cls) => item.className === cls ? item : item.children?.map(child => find(child, cls)).find(Boolean);
+  const trace = find(modal, 'report-heat');
+  assert.equal(trace.textContent, t('heat_dry', '3.0') + t('heat_vent_used', '4.0', SA.Phys.fmtHeat(50)) + t('heat_full', '6.0'));
+  assert.equal(find(modal, 'loss-index').textContent, '2 / 2');
+  const line = find(modal, 'loss-line');
+  assert(line.textContent.includes(SA.MODULES.tank_s.name) && line.textContent.includes(t('loss_support', SA.MODULES.cannon_s.name)));
+  find(modal, 'loss-steps').children[0].events.click();
+  assert(line.textContent.includes(SA.MODULES.cannon_s.name) && line.textContent.includes(t('loss_chain', 1)));
+}
+
 function run() {
   checkLossReport();
+  checkHeatReport();
   checkDamageReport();
   checkCommercialReport();
   checkLeagueReport();

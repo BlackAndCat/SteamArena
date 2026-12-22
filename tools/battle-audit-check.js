@@ -440,9 +440,61 @@ function lossChains(rt) {
   return { total: losses.length, chains: losses.filter(e => e.parent != null).length };
 }
 
+/** 热满、零水和失罐是不同事件。用受控热输入触发正式判负与结算，不从本地化死因倒推。 */
+function heatReport(rt) {
+  const { SA } = rt, { step } = rt.api(), dt = 1 / 60;
+  function shutdown(b) {
+    b.p.heat = b.p.heatMax * 1.1;
+    step(dt);
+    assert(b.p.dead && b.defeatFlag);
+    assert(SA.Battle.skipResult());
+    const res = rt.result();
+    assert.equal(res.heatStop.at, b.p.failureAt);
+    assert.equal(res.heatStop.at, res.time);
+    return res.heatStop;
+  }
+  // 水箱被毁前已泄压。记录的是实际操作时间，第二次无效输入不能改写它。
+  const first = start(rt, car(SA), car(SA));
+  step(dt);
+  const ventAt = first.t;
+  first.p.heat = 12;
+  assert(SA.Battle.vent());
+  step(dt);
+  assert(!SA.Battle.vent());
+  const emptyAt = first.t;
+  SA.Battle.debug.damage('p', 8, 8 + first.pShift, 'body', 10000);
+  assert.equal(first.p.water, 0);
+  step(dt);
+  const log = shutdown(first);
+  assert.equal(log.ventAt, ventAt);
+  assert.equal(log.ventHeat, 12, '泄压不能多算当时不存在的热量');
+  assert.equal(log.waterCooled, 0, '被击毁的冷水箱没有散热');
+  assert.equal(log.emptyAt, emptyAt);
+  assert.equal(log.emptyAt, rt.result().losses[0].t);
+  assert(log.emptyAt < log.at && log.water === 0);
+
+  // 没带水箱与满水过热分别检验，不能把有水的停摆显示成缺水。
+  const dry = car(SA);
+  dry.body[8][8] = null;
+  const noTank = shutdown(start(rt, dry, car(SA)));
+  assert.equal(noTank.emptyAt, 0);
+  assert.equal(noTank.ventAt, null);
+  const wet = shutdown(start(rt, car(SA), car(SA)));
+  assert(wet.water > 0 && wet.emptyAt == null && wet.waterCooled > 0);
+
+  // 水少但因撤退判负，不附上热满记录。
+  const retreat = start(rt, dry, car(SA));
+  step(dt);
+  assert(SA.Battle.retreat());
+  step(dt);
+  if (!retreat.done) SA.Battle.skipResult();
+  assert(retreat.done && !rt.result().heatStop);
+  return { ventAt, emptyAt, shutdownAt: log.at };
+}
+
 /** 汇总各项真实战斗断言，供命令行和 evolve-check 调用。 */
 function run(section) {
-  const cases = { biped, accounting, reportLayers, timeout, auxiliaries, flamer, widow, broadside, bastion, lossChains };
+  const cases = { biped, accounting, reportLayers, timeout, auxiliaries, flamer, widow, broadside, bastion, lossChains, heatReport };
   if (section) return cases[section](runtime());
   return Object.fromEntries(Object.entries(cases).map(([name, check]) => [name, check(runtime())]));
 }

@@ -191,3 +191,4 @@ SA.BUILD_VIS += '+hit-parts'; // 实战命中叉跟随实际受伤的部件，�
 SA.BUILD_VIS += '+commercial-offer'; // 选中签的额外现金条件与基础奖金分开呈现。
 SA.BUILD_VIS += '+queen-shadow'; // 巨炮保险灯与锁定同步，虚线弹影出膛后改为实线。
 SA.BUILD_VIS += '+support-outline'; // 蓝图按需描出支点损毁会牵连的零件，选件操作留在可视区。
+SA.BUILD_VIS += '+heat-receipt'; // 停摆后核对水量与泄压记录，正式赛接受白旗后保留投降理由。
