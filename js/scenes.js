@@ -1,5 +1,5 @@
 // 战斗场景：畜牧乡野（前三场）、铁匠铺后院（历史样机）、后巷（第一章）、伦敦郊区（第二章）、野地（竞技场外遭遇战）、预选赛（其余竞技场比赛）。
-// 每个场景从远到近绘制天空、远景、中远景、中景、地面与近景。序战和乡野用统一深度投影，其他场地保留原视差。
+// 每个场景从远到近绘制天空、远景、中远景、中景、地面与近景，全部使用相同的深度投影。
 // 规则同 docs/art-style.md：硬像素、左上光、渐变用 4×4 Bayer 抖动；背景只用中低明度、低饱和，只有炉火、灯这类发光物可以亮。
 // 纹理一次画好（按场景缓存），每帧只做平铺 / 圆筒采样，再叠一点程序化的小动效（烟、火星、风车、火车、人群、草）。
 // 世界坐标：地平线 HZ = 408，中景底 GE = 538，地面纹理从 F0 = 552 开始，车在 GROUND = 648。画在 battle-view 的「视口像素」里（左上角 = 镜头角）。
@@ -118,12 +118,10 @@ SA.Scenes = (() => {
     const at = (key, pool, u, y, r = 6, chance = 1, par = 0.45) => {
       const who = animal(id + ':' + key, pool, chance);
       if (!who) return;
-      if (id === 'rural' || id === 'qual') {
-        const depth = par === 0.15 ? 0.07 : 0.22;
-        depthLayer(g, S, vw, oy, camx, depth, (lw, ly, lx) => {
-          spots(u, lx, per, lw, 32, x => animalPaint(g, who, x, y - ly, r, t, x < lw / 2 ? 1 : -1));
-        });
-      } else spots(u, camx * par, per, vw, 32, x => animalPaint(g, who, x, y - oy, r, t, x < vw / 2 ? 1 : -1));
+      const depth = id === 'rural' || id === 'qual' ? (par === 0.15 ? 0.07 : 0.22) : par;
+      depthLayer(g, S, vw, oy, camx, depth, (lw, ly, lx) => {
+        spots(u, lx, per, lw, 32, x => animalPaint(g, who, x, y - ly, r, t, x < lw / 2 ? 1 : -1));
+      });
     };
     if (id === 'rural') {
       at('barn', CATS, 377, 437, 5, 0.85, 0.15);
@@ -168,18 +166,22 @@ SA.Scenes = (() => {
 
   // ---------- 每帧的采样 ----------
   // 平铺层：tex 顶边在世界 y0，横向按 rot 偏移（rot = 镜头 x × 视差）
-  function strip(g, tex, y0, rot, vw, oy) {
+  function strip(g, tex, y0, rot, vw, oy, bottom) {
     const per = tex.width, u = ((Math.round(rot) % per) + per) % per, y = Math.round(y0 - oy);
-    for (let x = -u; x < vw; x += per) g.drawImage(tex, x, y);
+    for (let x = -u; x < vw; x += per) {
+      g.drawImage(tex, x, y);
+      // 远层不再跟地面等量纵移，用纹理最底行延展土地，避免广角或低机位漏出天空。
+      if (bottom > y + tex.height) g.drawImage(tex, 0, tex.height - 1, per, 1, x, y + tex.height, per, Math.ceil(bottom - y - tex.height));
+    }
   }
-  // 早期赛场的布景共用深度投影。镜头平移、抬升和缩放按同一深度衰减，
-  // 以地面接缝为纵向锚点；动物与支撑它的栏杆、谷仓也必须调用同一投影。
+  // 所有布景共用深度投影：屏幕坐标是固定景物与真实世界投影按深度混合。
+  // 深度为零时不随镜头，一时与车辆相同；平移和缩放一起衰减，附属动效也在同一层内画。
   function depthLayer(g, S, vw, oy, camx, depth, draw) {
     const z = S.skyZoom || 1, lz = 1 + (z - 1) * depth, screenW = vw * z;
     const lw = screenW / lz, lx = camx * z * depth / lz;
-    const ly = (F0 * (lz - z) + oy * z) / lz;
+    const ly = oy * z * depth / lz, bottom = (S.viewHeight || H / z) * z / lz;
     g.save(); g.scale(lz / z, lz / z);
-    draw(lw, ly, lx);
+    draw(lw, ly, lx, bottom);
     g.restore();
   }
   // 纹理坐标 u 在平铺层上落在屏幕哪几列（可能有两三份）
@@ -188,13 +190,14 @@ SA.Scenes = (() => {
     for (let x = u - r - per; x < vw + pad; x += per) if (x > -pad) fn(x);
   }
   // 圆筒层（预选赛看台）：屏幕中间 1:1，越往两边越压缩，像绕着圆形场地转。tex 是两圈宽（采样跨接缝时不用拆）
-  function drum(g, tex, y0, rot, vw, oy) {
+  function drum(g, tex, y0, rot, vw, oy, bottom) {
     const K0 = 0.82, R = (vw / 2) / K0, per = tex.width / 2, th = tex.height, STEP = 4, y = Math.round(y0 - oy);
     const tx = (sx) => rot + Math.asin(Math.max(-1, Math.min(1, (sx - vw / 2) / (vw / 2))) * K0) * R;
     let t0 = tx(0);
     for (let sx = 0; sx < vw; sx += STEP) {
       const t1 = tx(sx + STEP), u = ((t0 % per) + per) % per;
       g.drawImage(tex, Math.floor(u), 0, Math.max(1, Math.round(t1 - t0)), th, sx, y, STEP, th);
+      if (bottom > y + th) g.drawImage(tex, Math.floor(u), th - 1, Math.max(1, Math.round(t1 - t0)), 1, sx, y + th, STEP, Math.ceil(bottom - y - th));
       t0 = t1;
     }
   }
@@ -235,11 +238,12 @@ SA.Scenes = (() => {
     for (let x = 0; x < w; x++) for (let y = Math.floor(h * 0.72); y < h; y++) if (p.has(x, y) && y > h * 0.8) p.put(x, y, bayer(x, y) < 0.5 ? 0 : cols[0]);
     return p.done();
   }
-  // 云按时间往右飘（每朵速度不同），也带一点点视差；宽度按视口循环
+  // 云按固定天空周期飘动，周期不取视口宽度，缩放和横竖屏切换不会重排云的位置。
   function clouds(g, S, vw, oy, camx, t) {
     for (const c of S.clouds) {
-      const span = vw + c.img.width * 2, x = ((c.x + t * c.v * 0.2 - camx * c.par * 0.15) % span + span) % span - c.img.width;
-      g.drawImage(c.img, Math.round(x), Math.round(c.y - oy));
+      spots(c.x + t * c.v * 0.2, camx * c.par * 0.15, TW * 2, vw, c.img.width, x => {
+        g.drawImage(c.img, Math.round(x), Math.round(c.y - oy));
+      });
     }
   }
   // 一群鸟（剪影的小 v，翅膀两帧），每 period 秒飞过一次
@@ -340,9 +344,9 @@ SA.Scenes = (() => {
     const IN = HS.indoor(wk), homeCache = {};
     const homeCoal = (name, pose, expr, look) => { const k = `${name}|${pose}|${expr}|${look}`; return homeCache[k] || (homeCache[k] = HS.lift(SA.Coal.draw(SA.Coal.byName[name], { size: 'scene', pose, expr, look }), wk)); };
     S.back = (g, vw, vh, oy, camx, tt, opts) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留 0.8% 视差。
       g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
       g.scale(1 / skyZoom, 1 / skyZoom);
       paintSky(g, S, skyW, skyH, skyY);
       if (t.stars) for (let i = 0; i < 40; i++) { const x = Math.round(hash(i, 1) * skyW), y = Math.round(-300 + hash(i, 2) * (DY + 150 + 300) - skyY); if (Math.sin(tt * (1 + hash(i, 3) * 2) + i) > -0.4) R(g, x, y, 1, 1, i % 3 ? '#6a7498' : '#e8ecf8'); }
@@ -350,39 +354,43 @@ SA.Scenes = (() => {
       clouds(g, S, skyW, skyY, camx, tt);
       if (wk === 'sun') birds(g, skyW, skyY, tt, DY + 40, 38, t.iron[2]);
       g.restore();
-      strip(g, S.far, S.farY, camx * 0.05, vw, oy);
-      for (const [u, y] of S.farChim) spots(u, camx * 0.05, TW, vw, 60, (x) => smoke(g, x, y - oy, tt, u, [t.smoke, t.smoke], 0.6, 50, 20));
-      strip(g, S.mid, S.midY, camx * 0.45, vw, oy);
-      const rot = camx * 0.45, MW = S.mid.width, strike = (tt % 0.9) / 0.9;
-      // 炉口的火（和主页面同一种画法）
-      spots(S.hearth[0], rot, MW, vw, 120, (x) => {
-        const [, hy, hw, hh] = S.hearth, y = hy - oy, f = Math.floor(tt * 10);
-        for (let i = 0; i < hw; i++) { const h1 = 4 + Math.floor(hash(i, f) * 6 + Math.sin(i * 0.7 + tt * 5) * 1.5); for (let k = 0; k < Math.min(hh, h1); k++) R(g, x + i, y + hh - 1 - k, 1, 1, k < 2 ? '#b8391b' : k < h1 - 2 ? '#ef7a21' : '#ffd166'); }
-        R(g, x, y + hh - 2, hw, 2, '#ffd166');
+      depthLayer(g, S, vw, oy, camx, 0.05, (vw, oy, lx, bottom) => {
+        strip(g, S.far, S.farY, lx, vw, oy, bottom);
+        for (const [u, y] of S.farChim) spots(u, lx, TW, vw, 60, (x) => smoke(g, x, y - oy, tt, u, [t.smoke, t.smoke], 0.6, 50, 20));
       });
-      spots(S.chimney[0], rot, MW, vw, 120, (x) => smoke(g, x, S.chimney[1] - oy, tt, 3, [t.smoke, t.smoke], 1.2, t.rain ? 40 : 90, t.rain ? 60 : 40));
-      if (S.lamp) spots(S.lamp[0], rot, MW, vw, 40, (x) => { R(g, x + 2, S.lamp[1] + 2 - oy, 3, 4 + (Math.sin(tt * 11) > 0 ? 1 : 0), '#fff1b8'); g.globalAlpha = 0.1; blob(g, x + 3, S.lamp[1] + 4 - oy, 22, '#ffc060'); g.globalAlpha = 1; });
-      // 老汤姆打铁 + 远房亲戚（和老汤姆对打的那一关，他在对面车里，这里只剩亲戚）；脚下平涂影子
-      const tomHere = !(opts && opts.storyKey === '0,2');
-      if (IN) spots(S.houseX, rot, MW, vw, 460, (x) => {
-        const oy2 = DY - oy, relAt = IN.rel;
-        HS.inside(g, wk, { forge: tomHere ? homeCoal(SA.Config.text("home_8a44e806c998"), strike < 0.55 ? 'cheer' : 'point', 'normal', 1) : null, window: relAt === 'window' ? homeCoal(SA.Config.text("home_d095d42ab435"), 'idle', 'sleepy', 1) : null }, tt, x, oy2);
-        if (tomHere && strike > 0.55 && strike < 0.8) { const [ax, ay] = HS.SPOT.anvil; for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.4, k = (strike - 0.55) / 0.25, d = 2 + k * (8 + (i % 3) * 4); R(g, x + ax + 8 + Math.cos(a) * d, oy2 + ay - 4 + Math.sin(a) * d + k * k * 5, 1, 1, k < 0.5 ? P.fire[3] : P.fire[2]); } }
-        if (relAt === 'step') { const cheer = !tomHere && Math.floor(tt / 1.6) % 3 === 0; g.drawImage(homeCoal(SA.Config.text("home_d095d42ab435"), cheer ? 'cheer' : Math.floor(tt / 5) % 4 === 3 ? 'salute' : 'idle', cheer ? 'happy' : 'normal', 1), Math.round(x + HS.SPOT.step.x - 28), Math.round(oy2 + HS.SPOT.step.feet - 46)); }
-        if (relAt === 'window') for (let i = 0; i < 3; i++) { const f = (tt * 0.4 + i / 3) % 1; g.globalAlpha = 1 - f; R(g, x + HS.L.window[2] + 3 + f * 10 + i, oy2 + HS.L.window[1] + 4 - f * 16 - i * 4, 3 + i, 1, '#e4e0d6'); } g.globalAlpha = 1;   // 窗边飘出的 z
-      });
-      if (!IN) spots(S.anvil[0], rot, MW, vw, 80, (x) => {
-        const ay = S.anvil[1] - oy, foot = ay + 17 - 34;
-        g.fillStyle = SH;
-        if (tomHere) g.fillRect(Math.round(x - 36), Math.round(ay + 15), 26, 2);
-        g.fillRect(Math.round(x + 12), Math.round(ay + 15), 26, 2);
-        if (tomHere) {
-          const up = strike < 0.55;
-          g.drawImage(tom(up ? 'cheer' : 'hold'), x - 42, foot + (up ? 0 : 1));
-          if (strike > 0.55 && strike < 0.8) for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.33, k = (strike - 0.55) / 0.25, d = 3 + k * (10 + (i % 3) * 5); R(g, x + Math.cos(a) * d, ay + Math.sin(a) * d + k * k * 6, 1, 1, k < 0.5 ? P.fire[3] : P.fire[2]); }
-        }
-        const cheer = !tomHere && Math.floor(tt / 1.6) % 3 === 0, bob = Math.floor(tt * 2) % 2;
-        g.drawImage(uncle(cheer ? 'cheer' : Math.floor(tt / 5) % 4 === 3 ? 'salute' : 'idle', cheer ? 'happy' : 'normal'), x + 6, foot - bob);
+      depthLayer(g, S, vw, oy, camx, 0.45, (vw, oy, lx, bottom) => {
+        strip(g, S.mid, S.midY, lx, vw, oy, bottom);
+        const rot = lx, MW = S.mid.width, strike = (tt % 0.9) / 0.9;
+        // 炉口的火（和主页面同一种画法）
+        spots(S.hearth[0], rot, MW, vw, 120, (x) => {
+          const [, hy, hw, hh] = S.hearth, y = hy - oy, f = Math.floor(tt * 10);
+          for (let i = 0; i < hw; i++) { const h1 = 4 + Math.floor(hash(i, f) * 6 + Math.sin(i * 0.7 + tt * 5) * 1.5); for (let k = 0; k < Math.min(hh, h1); k++) R(g, x + i, y + hh - 1 - k, 1, 1, k < 2 ? '#b8391b' : k < h1 - 2 ? '#ef7a21' : '#ffd166'); }
+          R(g, x, y + hh - 2, hw, 2, '#ffd166');
+        });
+        spots(S.chimney[0], rot, MW, vw, 120, (x) => smoke(g, x, S.chimney[1] - oy, tt, 3, [t.smoke, t.smoke], 1.2, t.rain ? 40 : 90, t.rain ? 60 : 40));
+        if (S.lamp) spots(S.lamp[0], rot, MW, vw, 40, (x) => { R(g, x + 2, S.lamp[1] + 2 - oy, 3, 4 + (Math.sin(tt * 11) > 0 ? 1 : 0), '#fff1b8'); g.globalAlpha = 0.1; blob(g, x + 3, S.lamp[1] + 4 - oy, 22, '#ffc060'); g.globalAlpha = 1; });
+        // 老汤姆打铁 + 远房亲戚（和老汤姆对打的那一关，他在对面车里，这里只剩亲戚）；脚下平涂影子
+        const tomHere = !(opts && opts.storyKey === '0,2');
+        if (IN) spots(S.houseX, rot, MW, vw, 460, (x) => {
+          const oy2 = DY - oy, relAt = IN.rel;
+          HS.inside(g, wk, { forge: tomHere ? homeCoal(SA.Config.text("home_8a44e806c998"), strike < 0.55 ? 'cheer' : 'point', 'normal', 1) : null, window: relAt === 'window' ? homeCoal(SA.Config.text("home_d095d42ab435"), 'idle', 'sleepy', 1) : null }, tt, x, oy2);
+          if (tomHere && strike > 0.55 && strike < 0.8) { const [ax, ay] = HS.SPOT.anvil; for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.4, k = (strike - 0.55) / 0.25, d = 2 + k * (8 + (i % 3) * 4); R(g, x + ax + 8 + Math.cos(a) * d, oy2 + ay - 4 + Math.sin(a) * d + k * k * 5, 1, 1, k < 0.5 ? P.fire[3] : P.fire[2]); } }
+          if (relAt === 'step') { const cheer = !tomHere && Math.floor(tt / 1.6) % 3 === 0; g.drawImage(homeCoal(SA.Config.text("home_d095d42ab435"), cheer ? 'cheer' : Math.floor(tt / 5) % 4 === 3 ? 'salute' : 'idle', cheer ? 'happy' : 'normal', 1), Math.round(x + HS.SPOT.step.x - 28), Math.round(oy2 + HS.SPOT.step.feet - 46)); }
+          if (relAt === 'window') for (let i = 0; i < 3; i++) { const f = (tt * 0.4 + i / 3) % 1; g.globalAlpha = 1 - f; R(g, x + HS.L.window[2] + 3 + f * 10 + i, oy2 + HS.L.window[1] + 4 - f * 16 - i * 4, 3 + i, 1, '#e4e0d6'); } g.globalAlpha = 1;   // 窗边飘出的 z
+        });
+        if (!IN) spots(S.anvil[0], rot, MW, vw, 80, (x) => {
+          const ay = S.anvil[1] - oy, foot = ay + 17 - 34;
+          g.fillStyle = SH;
+          if (tomHere) g.fillRect(Math.round(x - 36), Math.round(ay + 15), 26, 2);
+          g.fillRect(Math.round(x + 12), Math.round(ay + 15), 26, 2);
+          if (tomHere) {
+            const up = strike < 0.55;
+            g.drawImage(tom(up ? 'cheer' : 'hold'), x - 42, foot + (up ? 0 : 1));
+            if (strike > 0.55 && strike < 0.8) for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.33, k = (strike - 0.55) / 0.25, d = 3 + k * (10 + (i % 3) * 5); R(g, x + Math.cos(a) * d, ay + Math.sin(a) * d + k * k * 6, 1, 1, k < 0.5 ? P.fire[3] : P.fire[2]); }
+          }
+          const cheer = !tomHere && Math.floor(tt / 1.6) % 3 === 0, bob = Math.floor(tt * 2) % 2;
+          g.drawImage(uncle(cheer ? 'cheer' : Math.floor(tt / 5) % 4 === 3 ? 'salute' : 'idle', cheer ? 'happy' : 'normal'), x + 6, foot - bob);
+        });
       });
       // 雾：几条横雾慢慢飘（不跟镜头，像空气）
       if (t.fog) [[DY + 96, 14, 0.18, 4], [DY + 138, 18, 0.18, -3], [DY + 182, 14, 0.2, 5], [DY + 226, 20, 0.24, -4], [DY + 262, 16, 0.28, 3]].forEach(([y, hh, a, sp], i) => {
@@ -541,9 +549,9 @@ SA.Scenes = (() => {
     });
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留 0.8% 视差。
       g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
       g.scale(1 / skyZoom, 1 / skyZoom);
       paintSky(g, S, skyW, skyH, skyY);
       // 云后的淡太阳
@@ -559,35 +567,41 @@ SA.Scenes = (() => {
       clouds(g, S, skyW, skyY, camx, t);
       birds(g, skyW, skyY, t + 11, 170, 46, '#23282a', -1);
       g.restore();
-      strip(g, S.far, S.farY, camx * 0.04, vw, oy);
-      const rF = camx * 0.04;
-      // 风车叶片：四片十字，一直在转
-      spots(S.mill[0], rF, TW, vw, 40, (x) => {
-        const y = S.mill[1] - oy, a = t * 0.9;
-        for (let k = 0; k < 4; k++) { const b = a + k * Math.PI / 2; for (let d = 2; d < 24; d++) { const px = x + Math.cos(b) * d, py = y + Math.sin(b) * d; R(g, px, py, 1, 1, C.hill2D); if (d > 8) R(g, px - Math.sin(b) * 2, py + Math.cos(b) * 2, 1, 1, C.hill2D); } }
-        R(g, x - 1, y - 1, 3, 3, C.hill2D);
+      depthLayer(g, S, vw, oy, camx, 0.04, (vw, oy, lx, bottom) => {
+        strip(g, S.far, S.farY, lx, vw, oy, bottom);
+        const rF = lx;
+        // 风车叶片：四片十字，一直在转
+        spots(S.mill[0], rF, TW, vw, 40, (x) => {
+          const y = S.mill[1] - oy, a = t * 0.9;
+          for (let k = 0; k < 4; k++) { const b = a + k * Math.PI / 2; for (let d = 2; d < 24; d++) { const px = x + Math.cos(b) * d, py = y + Math.sin(b) * d; R(g, px, py, 1, 1, C.hill2D); if (d > 8) R(g, px - Math.sin(b) * 2, py + Math.cos(b) * 2, 1, 1, C.hill2D); } }
+          R(g, x - 1, y - 1, 3, 3, C.hill2D);
+        });
+        // 高架桥上的火车：每 40 秒开过一趟（车头 + 煤水车 + 四节车厢），后面拖一串白烟
+        const [v0, v1, vy] = S.viaduct, span = v1 - v0 + 200, pos = (t * 28) % (span * 2.2) - 100;
+        if (pos < span) spots(v0 + pos, rF, TW, vw, 200, (x) => {
+          const y = vy - oy;
+          for (let k = 0; k < 6; k++) { const cx = x - k * 17; if (cx < 0 && cx < -20) continue; R(g, cx - 14, y - 9, k ? 15 : 14, k ? 8 : 9, C.hill2D); if (k === 0) { R(g, cx - 4, y - 14, 3, 5, C.hill2D); R(g, cx - 14, y - 12, 5, 3, C.hill2D); } }
+          for (let i = 0; i < 8; i++) { const f = i / 8, px = x - 2 - i * 9 - ((t * 20) % 9), py = y - 16 - f * 10 - Math.sin(i + t) * 1.5; g.globalAlpha = 0.55 * (1 - f); blob(g, px, py, 3 + f * 5, '#6e706a'); }
+          g.globalAlpha = 1;
+        });
       });
-      // 高架桥上的火车：每 40 秒开过一趟（车头 + 煤水车 + 四节车厢），后面拖一串白烟
-      const [v0, v1, vy] = S.viaduct, span = v1 - v0 + 200, pos = (t * 28) % (span * 2.2) - 100;
-      if (pos < span) spots(v0 + pos, rF, TW, vw, 200, (x) => {
-        const y = vy - oy;
-        for (let k = 0; k < 6; k++) { const cx = x - k * 17; if (cx < 0 && cx < -20) continue; R(g, cx - 14, y - 9, k ? 15 : 14, k ? 8 : 9, C.hill2D); if (k === 0) { R(g, cx - 4, y - 14, 3, 5, C.hill2D); R(g, cx - 14, y - 12, 5, 3, C.hill2D); } }
-        for (let i = 0; i < 8; i++) { const f = i / 8, px = x - 2 - i * 9 - ((t * 20) % 9), py = y - 16 - f * 10 - Math.sin(i + t) * 1.5; g.globalAlpha = 0.55 * (1 - f); blob(g, px, py, 3 + f * 5, '#6e706a'); }
-        g.globalAlpha = 1;
+      depthLayer(g, S, vw, oy, camx, 0.15, (vw, oy, lx, bottom) => {
+        strip(g, S.mid2, S.mid2Y, lx, vw, oy, bottom);
+        spots(S.cottage[0], lx, TW, vw, 60, (x) => smoke(g, x, S.cottage[1] - oy, t, 5, ['#4a5050', '#5c6260'], 0.7, 60, 40));
+        spots(S.cottage[2], lx, TW, vw, 10, (x) => { if (Math.sin(t * 0.7) > -0.8) R(g, x, S.cottage[3] - oy, 6, 6, '#a07a40'); });
       });
-      strip(g, S.mid2, S.mid2Y, camx * 0.15, vw, oy);
-      spots(S.cottage[0], camx * 0.15, TW, vw, 60, (x) => smoke(g, x, S.cottage[1] - oy, t, 5, ['#4a5050', '#5c6260'], 0.7, 60, 40));
-      spots(S.cottage[2], camx * 0.15, TW, vw, 10, (x) => { if (Math.sin(t * 0.7) > -0.8) R(g, x, S.cottage[3] - oy, 6, 6, '#a07a40'); });
-      strip(g, S.mid, S.midY, camx * 0.45, vw, oy);
-      const rM = camx * 0.45, sway = Math.sin(t * 0.8) * 1.5;
-      // 电报线：两根杆之间下垂的弧，随风轻轻晃（6 帧预先画好）
-      const wire = S.wires[Math.floor((Math.sin(t * 0.8) + 1) / 2 * 5.99)];
-      for (const a of S.poles) spots(a, rM, TW, vw, 330, (x) => g.drawImage(wire, x, 356 - oy));
-      // 墙头的草丛随风摆
-      g.fillStyle = C.field[3];
-      for (const [u, hh] of S.tufts) spots(u, rM, TW, vw, 10, (x) => { const s = Math.round(Math.sin(t * 2 + u) * 1.2 + sway * 0.5); g.fillRect(x + s, GE - 30 - hh - oy, 1, hh); g.fillRect(x + s + 2, GE - 29 - hh - oy, 1, hh - 1); });
-      // 山楂树冠飘几片叶子
-      spots(S.tree[0], rM, TW, vw, 200, (x) => { for (let i = 0; i < 4; i++) { const f = (t * 0.2 + i / 4) % 1; R(g, x + f * 160 + Math.sin(f * 12 + i) * 6, S.tree[1] - oy + f * 110 + i * 5, 2, 1, i % 2 ? C.gorse[1] : '#4a4a30'); } });
+      depthLayer(g, S, vw, oy, camx, 0.45, (vw, oy, lx, bottom) => {
+        strip(g, S.mid, S.midY, lx, vw, oy, bottom);
+        const rM = lx, sway = Math.sin(t * 0.8) * 1.5;
+        // 电报线：两根杆之间下垂的弧，随风轻轻晃（6 帧预先画好）
+        const wire = S.wires[Math.floor((Math.sin(t * 0.8) + 1) / 2 * 5.99)];
+        for (const a of S.poles) spots(a, rM, TW, vw, 330, (x) => g.drawImage(wire, x, 356 - oy));
+        // 墙头的草丛随风摆
+        g.fillStyle = C.field[3];
+        for (const [u, hh] of S.tufts) spots(u, rM, TW, vw, 10, (x) => { const s = Math.round(Math.sin(t * 2 + u) * 1.2 + sway * 0.5); g.fillRect(x + s, GE - 30 - hh - oy, 1, hh); g.fillRect(x + s + 2, GE - 29 - hh - oy, 1, hh - 1); });
+        // 山楂树冠飘几片叶子
+        spots(S.tree[0], rM, TW, vw, 200, (x) => { for (let i = 0; i < 4; i++) { const f = (t * 0.2 + i / 4) % 1; R(g, x + f * 160 + Math.sin(f * 12 + i) * 6, S.tree[1] - oy + f * 110 + i * 5, 2, 1, i % 2 ? C.gorse[1] : '#4a4a30'); } });
+      });
     };
     S.front = (g, vw, vh, oy, camx, t) => {
       nearLayer(g, S.near, vw, vh, camx);
@@ -694,19 +708,16 @@ SA.Scenes = (() => {
       g.globalAlpha = 0.025; blob(g, skyW * 0.17, 296 - skyY, 92, '#f3d69c'); g.globalAlpha = 0.035; blob(g, skyW * 0.17, 296 - skyY, 66, '#f3d69c'); g.globalAlpha = 0.05; blob(g, skyW * 0.17, 296 - skyY, 39, '#f3d69c'); g.globalAlpha = 1; blob(g, skyW * 0.17, 296 - skyY, 17, '#e4c990');
       clouds(g, S, skyW, skyY, camx, t); birds(g, skyW, skyY, t, 250, 55, '#536455');
       g.restore();
-      depthLayer(g, S, vw, oy, camx, 0.025, (lw, ly, lx) => {
-        strip(g, S.far, S.farY, lx, lw, ly);
+      depthLayer(g, S, vw, oy, camx, 0.025, (lw, ly, lx, bottom) => {
+        strip(g, S.far, S.farY, lx, lw, ly, bottom);
         spots(S.mill[0], lx, TW, lw, 42, x => {
           const y = S.mill[1] - ly;
           for (let k = 0; k < 4; k++) { const a = t * 0.42 + k * TAU / 4; for (let d = 3; d < 39; d++) { R(g, x + Math.cos(a) * d, y + Math.sin(a) * d, 2, 2, '#465044'); if (d > 14) R(g, x + Math.cos(a) * d - Math.sin(a) * 5, y + Math.sin(a) * d + Math.cos(a) * 5, 3, 2, '#88907a'); } }
           R(g, x - 2, y - 2, 5, 5, '#343d33');
         });
       });
-      depthLayer(g, S, vw, oy, camx, 0.07, (lw, ly, lx) => {
-        strip(g, S.mid2, S.mid2Y, lx, lw, ly);
-      });
-      depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx) => {
-        for (const u of [70, 1420]) spots(u, lx, MW, lw, 110, x => g.drawImage(S.oak, Math.round(x - 100), Math.round(340 - ly)));
+      depthLayer(g, S, vw, oy, camx, 0.07, (lw, ly, lx, bottom) => {
+        strip(g, S.mid2, S.mid2Y, lx, lw, ly, bottom);
       });
       depthLayer(g, S, vw, oy, camx, 0.14, (lw, ly, lx) => {
         // 放牧的牛羊也使用同一圆球像素骨架，木栏在前方遮住脚边。
@@ -726,7 +737,10 @@ SA.Scenes = (() => {
         }
       });
       depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx) => {
-        strip(g, S.mid, S.midY, lx, lw, ly);
+        for (const u of [70, 1420]) spots(u, lx, MW, lw, 110, x => g.drawImage(S.oak, Math.round(x - 100), Math.round(340 - ly)));
+      });
+      depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx, bottom) => {
+        strip(g, S.mid, S.midY, lx, lw, ly, bottom);
         // 三位邻人听到终场掌声后先后举手，落地后再回应一轮，不靠随机待机恰好撞上胜利。
         folk?.forEach((f, i) => spots(f.x, lx, MW, lw, 35, x => {
           const age = (opts?.cheerAge ?? -1) - 0.25 - i * 0.23;
@@ -1054,34 +1068,40 @@ SA.Scenes = (() => {
       R(g, x - 1, y - 1, 3, 2, L.iron[1]);
     };
     S.back = (g, vw, vh, oy, camx, t) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留 0.8% 视差。
       g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
       g.scale(1 / skyZoom, 1 / skyZoom);
       paintSky(g, S, skyW, skyH, skyY);
       const [sc, hc, fx, fy, fr] = L.sun, sx = Math.round(skyW * fx), sy = Math.round(fy - skyY);
       g.globalAlpha = 0.1; blob(g, sx, sy, fr * 3.6, hc); blob(g, sx, sy, fr * 2.2, hc); g.globalAlpha = 1; blob(g, sx, sy, fr, sc);
       clouds(g, S, skyW, skyY, camx, t);
       birds(g, skyW, skyY, t + 5, 196, 38, L.crow, 1);
-      const rF = camx * 0.04;
       g.restore();
-      strip(g, S.far, S.farY, rF, vw, oy);
-      spots(S.farSmoke[0], rF, TW, vw, 160, (x) => smoke(g, x, S.farSmoke[1] - oy, t * 0.7, 2, L.smoke, 1.3, 110, 80));
-      const r2 = camx * 0.15;
-      strip(g, S.mid2, S.mid2Y, r2, vw, oy);
-      spots(S.mill[0], r2, TW, vw, 40, (x) => sails(g, x, S.mill[1] - oy, t));
-      const rM = camx * 0.45, MW = S.mid.width;
-      strip(g, S.mid, S.midY, rM, vw, oy);
-      // 中景底下一直铺到画面底：起伏路线的镜头上下走、背景只跟一点，谷底时中景底边会浮到路面上方，下面接着是荒地（不能露天）
-      const yb = S.midY + S.mid.height - oy;
-      if (yb < vh) {
-        R(g, 0, yb, vw, vh - yb, L.grass[1]);
-        const yd = yb + 36;
-        if (yd < vh) { R(g, 0, yd + 1, vw, vh - yd - 1, L.gnd[1]); g.fillStyle = L.gnd[1]; for (let x = 0; x < vw; x += 2) g.fillRect(x, yd, 1, 1); }   // 远一点的荒草地 → 近处的煤渣地，交界一行抖动
-      }
-      spots(S.sheet[0], rM, MW, vw, 30, (x) => sheet(g, x, S.sheet[1] - oy, t));
-      g.fillStyle = L.grass[3];
-      for (const [u, hh] of S.tufts) spots(u, rM, MW, vw, 10, (x) => { const s = Math.round(Math.sin(t * 2.2 + u) * 1.3 + Math.sin(t * 0.9) * 0.8); g.fillRect(x + s, GE - 1 - hh - oy, 1, hh); g.fillRect(x + s + 2, GE - hh - oy, 1, hh - 1); });
+      depthLayer(g, S, vw, oy, camx, 0.04, (vw, oy, lx, bottom) => {
+        const rF = lx;
+        strip(g, S.far, S.farY, rF, vw, oy, bottom);
+        spots(S.farSmoke[0], rF, TW, vw, 160, (x) => smoke(g, x, S.farSmoke[1] - oy, t * 0.7, 2, L.smoke, 1.3, 110, 80));
+      });
+      depthLayer(g, S, vw, oy, camx, 0.15, (vw, oy, lx, bottom) => {
+        const r2 = lx;
+        strip(g, S.mid2, S.mid2Y, r2, vw, oy, bottom);
+        spots(S.mill[0], r2, TW, vw, 40, (x) => sails(g, x, S.mill[1] - oy, t));
+      });
+      depthLayer(g, S, vw, oy, camx, 0.45, (vw, oy, lx, bottom) => {
+        const rM = lx, MW = S.mid.width;
+        strip(g, S.mid, S.midY, rM, vw, oy, bottom);
+        // 中景底下一直铺到画面底：起伏路线的镜头上下走、背景只跟一点，谷底时中景底边会浮到路面上方，下面接着是荒地（不能露天）
+        const yb = S.midY + S.mid.height - oy;
+        if (yb < bottom) {
+          R(g, 0, yb, vw, bottom - yb, L.grass[1]);
+          const yd = yb + 36;
+          if (yd < bottom) { R(g, 0, yd + 1, vw, bottom - yd - 1, L.gnd[1]); g.fillStyle = L.gnd[1]; for (let x = 0; x < vw; x += 2) g.fillRect(x, yd, 1, 1); }   // 远一点的荒草地 → 近处的煤渣地，交界一行抖动
+        }
+        spots(S.sheet[0], rM, MW, vw, 30, (x) => sheet(g, x, S.sheet[1] - oy, t));
+        g.fillStyle = L.grass[3];
+        for (const [u, hh] of S.tufts) spots(u, rM, MW, vw, 10, (x) => { const s = Math.round(Math.sin(t * 2.2 + u) * 1.3 + Math.sin(t * 0.9) * 0.8); g.fillRect(x + s, GE - 1 - hh - oy, 1, hh); g.fillRect(x + s + 2, GE - hh - oy, 1, hh - 1); });
+      });
     };
     // opt.groundAt = 起伏路线的地面高度：近景跟着地面走（见 nearFollow）；opt.near === false = 不画近景剪影（只留飘的灰）
     S.front = (g, vw, vh, oy, camx, t, opt) => {
@@ -1284,18 +1304,24 @@ SA.Scenes = (() => {
       const sx = Math.round(skyW * 0.18), sy = Math.round(120 - skyY);
       g.globalAlpha = 0.12; blob(g, sx, sy, 60, '#9a9a88'); blob(g, sx, sy, 38, '#9a9a88'); g.globalAlpha = 1; blob(g, sx, sy, 17, '#b2ae98');
       clouds(g, S, skyW, skyY, camx, t);
-      // 飞艇：很慢地横穿天空；两只热气球上下飘
-      const span = skyW + 300, ax = ((t * 0.35 - camx * 0.002) % span + span) % span - 150;
-      g.drawImage(S.airship, Math.round(ax), Math.round(150 - skyY + Math.sin(t * 0.08) * 1));
-      for (let i = 0; i < 2; i++) { const bx = ((skyW * (0.45 + i * 0.35) + t * (0.08 + i * 0.04) - camx * 0.002) % (skyW + 60) + skyW + 60) % (skyW + 60) - 30; g.drawImage(S.balloon, Math.round(bx), Math.round(230 + i * 60 - skyY + Math.sin(t * 0.045 + i * 2) * 1)); }
       g.restore();
-      depthLayer(g, S, vw, oy, camx, 0.025, (lw, ly, lx) => {
-        strip(g, S.far, S.farY, lx, lw, ly);
+      // 飞艇在远城上空，气球位于远城前、游乐场后。三轴共用深度投影，固定世界位置，
+      // 不再按屏幕百分比摆放；追弹、拉近车辆时会产生相应视差，不像贴在镜头上的装饰。
+      depthLayer(g, S, vw, oy, camx, 0.018, (lw, ly, lx) => {
+        spots(180 + t * 0.35, lx, TW * 2, lw, 150, x => g.drawImage(S.airship, Math.round(x), Math.round(150 - ly + Math.sin(t * 0.08))));
+      });
+      depthLayer(g, S, vw, oy, camx, 0.025, (lw, ly, lx, bottom) => {
+        strip(g, S.far, S.farY, lx, lw, ly, bottom);
         // 钟楼上的分针在走
         spots(S.clock[0], lx, TW, lw, 10, (x) => { const a = t * 0.2 - Math.PI / 2; R(g, x + Math.cos(a) * 5, S.clock[1] - ly + Math.sin(a) * 5, 1, 1, '#2c333b'); R(g, x + Math.cos(a) * 3, S.clock[1] - ly + Math.sin(a) * 3, 1, 1, '#2c333b'); });
       });
-      depthLayer(g, S, vw, oy, camx, 0.07, (lw, ly, lx) => {
-        strip(g, S.mid2, S.mid2Y, lx, lw, ly);
+      depthLayer(g, S, vw, oy, camx, 0.05, (lw, ly, lx) => {
+        for (let i = 0; i < 2; i++) spots(550 + i * 450 + t * (0.08 + i * 0.04), lx, TW * 2, lw, 40, x => {
+          g.drawImage(S.balloon, Math.round(x), Math.round(230 + i * 60 - ly + Math.sin(t * 0.045 + i * 2)));
+        });
+      });
+      depthLayer(g, S, vw, oy, camx, 0.07, (lw, ly, lx, bottom) => {
+        strip(g, S.mid2, S.mid2Y, lx, lw, ly, bottom);
         const r2 = lx;
         // 摩天轮：轮圈 + 8 根辐条 + 8 个吊厢（吊厢不跟着转，始终朝下）
         spots(S.ferris[0], r2, TW, lw, 50, (x) => {
@@ -1313,8 +1339,8 @@ SA.Scenes = (() => {
       // 帐篷顶的小旗
       for (const [u, y] of S.pennants) spots(u, r2, TW, lw, 12, (x) => { for (let k = 0; k < 7; k++) R(g, x + k, y - ly + Math.round(Math.sin(t * 6 - k * 0.7) * (k / 7) * 1.5), 1, Math.max(1, 4 - Math.floor(k / 2)), C.red[2]); });
       });
-      depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx) => {
-        drum(g, S.stands[Math.floor(t * 3.5) % 4], S.standsY, lx, lw, ly);
+      depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx, bottom) => {
+        drum(g, S.stands[Math.floor(t * 3.5) % 4], S.standsY, lx, lw, ly, bottom);
       });
       // 圆筒两边压暗，显出场地是一圈
       // 只压两边各 20%（中间 60% 不画，省掉一整屏的半透明混合）
@@ -1542,59 +1568,65 @@ SA.Scenes = (() => {
     const crowdCache = {};
     const sprite = (ch, pose, expr, look, key) => { const k = `${key}|${pose}|${expr}|${look}`; return crowdCache[k] || (crowdCache[k] = ch ? SA.Coal.draw(ch, { size: 'sprite', pose, expr, look }) : document.createElement('canvas')); };
     S.back = (g, vw, vh, oy, camx, t) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留 0.8% 视差。
       g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
       g.scale(1 / skyZoom, 1 / skyZoom);
       paintSky(g, S, skyW, skyH, skyY);
       clouds(g, S, skyW, skyY, camx, t);
       g.restore();
-      strip(g, S.far, S.farY, camx * 0.05, vw, oy);
-      for (const [u, y] of S.farChim) spots(u, camx * 0.05, TW, vw, 60, (x) => smoke(g, x, y - oy, t, u, ['#2e2628', '#3a3032'], 0.7, 60, 26));
-      strip(g, S.mid2, S.mid2Y, camx * 0.18, vw, oy);
-      strip(g, S.mid, S.midY, camx * 0.45, vw, oy);
-      const rot = camx * 0.45, MW = S.mid.width;
-      for (const [u, y] of S.chims) spots(u, rot, MW, vw, 80, (x) => smoke(g, x, y - oy, t, u, ['#2a2224', '#3e3436'], 1, 80, 34));
-      // 路灯火苗
-      for (const [u, y] of S.lamps) spots(u, rot, MW, vw, 20, (x) => { R(g, x - 2, y - oy, 5, 6 + (Math.sin(t * 11 + u) > 0 ? 1 : 0), '#f4cc7a'); R(g, x - 1, y + 1 - oy, 3, 3, '#fff0c0'); });
-      // 晾衣绳：衣服随风晃
-      for (const [u, y, len] of S.laundry) spots(u, rot, MW, vw, len + 10, (x) => {
-        g.fillStyle = '#2a2420';
-        for (let k = 0; k <= len; k += 2) g.fillRect(Math.round(x + k), Math.round(y - oy + Math.sin(k / len * Math.PI) * 8), 2, 1);
-        for (let k = 10, i = 0; k < len - 10; k += 18, i++) { const sw = Math.round(Math.sin(t * 2 + i + u) * 1.5), cy = y - oy + Math.sin(k / len * Math.PI) * 8; R(g, x + k + sw, cy + 1, 8, 9 + (i % 3) * 3, ['#5a524a', '#3a4450', '#5a3a3a', '#6a6250'][i % 4]); }
+      depthLayer(g, S, vw, oy, camx, 0.05, (vw, oy, lx, bottom) => {
+        strip(g, S.far, S.farY, lx, vw, oy, bottom);
+        for (const [u, y] of S.farChim) spots(u, lx, TW, vw, 60, (x) => smoke(g, x, y - oy, t, u, ['#2e2628', '#3a3032'], 0.7, 60, 26));
       });
-      // 当铺门口挂的三只铜球，轻轻晃
-      for (const [u, y] of S.pawn || []) spots(u, rot, MW, vw, 20, (x) => {
-        const a = Math.sin(t * 1.4) * 1.5;
-        for (const [dx, dy] of [[-8, 6], [8, 6], [0, 14]]) { g.fillStyle = '#1a1612'; g.fillRect(Math.round(x + dx + a * 0.5), y - oy, 1, dy); blob(g, x + dx + a, y - oy + dy + 3, 4, '#b88a3a'); R(g, x + dx + a - 2, y - oy + dy + 1, 2, 2, '#e8c070'); }
+      depthLayer(g, S, vw, oy, camx, 0.18, (vw, oy, lx, bottom) => {
+        strip(g, S.mid2, S.mid2Y, lx, vw, oy, bottom);
       });
-      for (const [u, y] of S.pubSign || []) spots(u, rot, MW, vw, 20, (x) => { const a = Math.round(Math.sin(t * 1.1 + u) * 1.2); R(g, x - 9 + a, y - oy + 2, 18, 14, '#1e3426'); R(g, x - 9 + a, y - oy + 2, 18, 1, '#b88a3a'); R(g, x - 5 + a, y - oy + 7, 10, 4, '#b88a3a'); });
-      // 窗里探头的：裁在开着的那半扇窗里，身子随着比赛一起一伏，偶尔挥手
-      for (const W0 of S.watch) spots(W0.w.x, rot, MW, vw, 30, (x) => {
-        const w = W0.w, cheer = Math.sin(t * 0.9 + W0.ph) > 0.7, bob = Math.round(Math.max(0, Math.sin(t * 2.2 + W0.ph)) * 2);
-        g.save(); g.beginPath(); g.rect(x + 2, w.y + 17 - oy, w.w - 4, w.h - 19); g.clip();
-        g.drawImage(sprite(W0.ch, cheer ? 'cheer' : 'idle', cheer ? 'happy' : 'normal', W0.look, `w${w.x}`), Math.round(x + w.w / 2 - 20), Math.round(w.y + w.h - 30 - bob - oy));
-        g.restore();
-      });
-      // 对面人行道上的人群：一起一伏，轮着欢呼
-      for (const P1 of S.crowd) spots(P1.u, rot, MW, vw, 30, (x) => {
-        const cheer = Math.sin(t * 0.7 + P1.ph * 3) > 0.6, bob = Math.round(Math.max(0, Math.sin(t * 2.4 + P1.ph)) * 2);
-        const viewer = sprite(P1.ch, cheer ? 'cheer' : (P1.ph > 4 ? 'point' : 'idle'), cheer ? 'happy' : 'normal', P1.look, `c${P1.u}`);
-        const top = Math.round(GE - 33 - bob - oy);
-        g.drawImage(viewer, Math.round(x - 20), top);
-        if (SA.Animals && P1 === animal('alley:owner', S.crowd)) {
-          animalPaint(g, animal('alley:head', ['mouse', 'siam', 'soot'], 0.65), x, top + headTop(viewer), 5, t, P1.look);
-        }
-      });
-      // 庄家（礼帽 + 单片眼镜，举着赌票吆喝）、放贷的（圆顶礼帽 + 八字胡，掏怀表）、两个下注的举着票
-      for (const G1 of S.gang) spots(G1.u, rot, MW, vw, 30, (x) => {
-        const beat = Math.floor(t * 1.6 + (G1.ph || 0)) % 4;
-        const pose = G1.role === 'bookie' ? (beat < 2 ? 'wave' : 'point') : G1.role === 'shark' ? 'hold' : (beat === 1 ? 'cheer' : 'idle');
-        const y = Math.round(GE - 33 - oy - (G1.role === 'punter' && beat === 1 ? 2 : 0));
-        g.drawImage(sprite(G1.ch, pose, G1.role === 'shark' ? 'normal' : beat === 1 ? 'happy' : 'normal', G1.look, `g${G1.u}`), Math.round(x - 20), y);
-        if (G1.role === 'bookie' && beat < 2) R(g, x + 6, y + 6, 4, 5, '#e8e0c8');   // 举着的赌票
-        if (G1.role === 'punter' && beat === 1) R(g, x - 12, y + 4, 4, 5, '#e8e0c8');
-        if (G1.role === 'bookie') { const f = (t * 0.8) % 1; if (f < 0.4) R(g, x + 24 + f * 30, y + 14 - Math.sin(f / 0.4 * Math.PI) * 10, 2, 2, '#e8c070'); }   // 抛给放贷的一枚硬币
+      depthLayer(g, S, vw, oy, camx, 0.45, (vw, oy, lx, bottom) => {
+        strip(g, S.mid, S.midY, lx, vw, oy, bottom);
+        const rot = lx, MW = S.mid.width;
+        for (const [u, y] of S.chims) spots(u, rot, MW, vw, 80, (x) => smoke(g, x, y - oy, t, u, ['#2a2224', '#3e3436'], 1, 80, 34));
+        // 路灯火苗
+        for (const [u, y] of S.lamps) spots(u, rot, MW, vw, 20, (x) => { R(g, x - 2, y - oy, 5, 6 + (Math.sin(t * 11 + u) > 0 ? 1 : 0), '#f4cc7a'); R(g, x - 1, y + 1 - oy, 3, 3, '#fff0c0'); });
+        // 晾衣绳：衣服随风晃
+        for (const [u, y, len] of S.laundry) spots(u, rot, MW, vw, len + 10, (x) => {
+          g.fillStyle = '#2a2420';
+          for (let k = 0; k <= len; k += 2) g.fillRect(Math.round(x + k), Math.round(y - oy + Math.sin(k / len * Math.PI) * 8), 2, 1);
+          for (let k = 10, i = 0; k < len - 10; k += 18, i++) { const sw = Math.round(Math.sin(t * 2 + i + u) * 1.5), cy = y - oy + Math.sin(k / len * Math.PI) * 8; R(g, x + k + sw, cy + 1, 8, 9 + (i % 3) * 3, ['#5a524a', '#3a4450', '#5a3a3a', '#6a6250'][i % 4]); }
+        });
+        // 当铺门口挂的三只铜球，轻轻晃
+        for (const [u, y] of S.pawn || []) spots(u, rot, MW, vw, 20, (x) => {
+          const a = Math.sin(t * 1.4) * 1.5;
+          for (const [dx, dy] of [[-8, 6], [8, 6], [0, 14]]) { g.fillStyle = '#1a1612'; g.fillRect(Math.round(x + dx + a * 0.5), y - oy, 1, dy); blob(g, x + dx + a, y - oy + dy + 3, 4, '#b88a3a'); R(g, x + dx + a - 2, y - oy + dy + 1, 2, 2, '#e8c070'); }
+        });
+        for (const [u, y] of S.pubSign || []) spots(u, rot, MW, vw, 20, (x) => { const a = Math.round(Math.sin(t * 1.1 + u) * 1.2); R(g, x - 9 + a, y - oy + 2, 18, 14, '#1e3426'); R(g, x - 9 + a, y - oy + 2, 18, 1, '#b88a3a'); R(g, x - 5 + a, y - oy + 7, 10, 4, '#b88a3a'); });
+        // 窗里探头的：裁在开着的那半扇窗里，身子随着比赛一起一伏，偶尔挥手
+        for (const W0 of S.watch) spots(W0.w.x, rot, MW, vw, 30, (x) => {
+          const w = W0.w, cheer = Math.sin(t * 0.9 + W0.ph) > 0.7, bob = Math.round(Math.max(0, Math.sin(t * 2.2 + W0.ph)) * 2);
+          g.save(); g.beginPath(); g.rect(x + 2, w.y + 17 - oy, w.w - 4, w.h - 19); g.clip();
+          g.drawImage(sprite(W0.ch, cheer ? 'cheer' : 'idle', cheer ? 'happy' : 'normal', W0.look, `w${w.x}`), Math.round(x + w.w / 2 - 20), Math.round(w.y + w.h - 30 - bob - oy));
+          g.restore();
+        });
+        // 对面人行道上的人群：一起一伏，轮着欢呼
+        for (const P1 of S.crowd) spots(P1.u, rot, MW, vw, 30, (x) => {
+          const cheer = Math.sin(t * 0.7 + P1.ph * 3) > 0.6, bob = Math.round(Math.max(0, Math.sin(t * 2.4 + P1.ph)) * 2);
+          const viewer = sprite(P1.ch, cheer ? 'cheer' : (P1.ph > 4 ? 'point' : 'idle'), cheer ? 'happy' : 'normal', P1.look, `c${P1.u}`);
+          const top = Math.round(GE - 33 - bob - oy);
+          g.drawImage(viewer, Math.round(x - 20), top);
+          if (SA.Animals && P1 === animal('alley:owner', S.crowd)) {
+            animalPaint(g, animal('alley:head', ['mouse', 'siam', 'soot'], 0.65), x, top + headTop(viewer), 5, t, P1.look);
+          }
+        });
+        // 庄家（礼帽 + 单片眼镜，举着赌票吆喝）、放贷的（圆顶礼帽 + 八字胡，掏怀表）、两个下注的举着票
+        for (const G1 of S.gang) spots(G1.u, rot, MW, vw, 30, (x) => {
+          const beat = Math.floor(t * 1.6 + (G1.ph || 0)) % 4;
+          const pose = G1.role === 'bookie' ? (beat < 2 ? 'wave' : 'point') : G1.role === 'shark' ? 'hold' : (beat === 1 ? 'cheer' : 'idle');
+          const y = Math.round(GE - 33 - oy - (G1.role === 'punter' && beat === 1 ? 2 : 0));
+          g.drawImage(sprite(G1.ch, pose, G1.role === 'shark' ? 'normal' : beat === 1 ? 'happy' : 'normal', G1.look, `g${G1.u}`), Math.round(x - 20), y);
+          if (G1.role === 'bookie' && beat < 2) R(g, x + 6, y + 6, 4, 5, '#e8e0c8');   // 举着的赌票
+          if (G1.role === 'punter' && beat === 1) R(g, x - 12, y + 4, 4, 5, '#e8e0c8');
+          if (G1.role === 'bookie') { const f = (t * 0.8) % 1; if (f < 0.4) R(g, x + 24 + f * 30, y + 14 - Math.sin(f / 0.4 * Math.PI) * 10, 2, 2, '#e8c070'); }   // 抛给放贷的一枚硬币
+        });
       });
     };
     S.front = (g, vw, vh, oy, camx, t) => {
@@ -1933,86 +1965,95 @@ SA.Scenes = (() => {
     const folk = (key, pose, expr, look) => { const k = `${key}|${pose}|${expr}|${look}`; return folkCache[k] || (SA.Coal ? (folkCache[k] = SA.Coal.draw(S.folk[key], { size: 'sprite', pose, expr, look })) : document.createElement('canvas')); };
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留原来的 8% 视差。
+      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留 0.8% 视差。
       g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.08;
+      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
       g.scale(1 / skyZoom, 1 / skyZoom);
       paintSky(g, S, skyW, skyH, skyY);
       const sx = Math.round(skyW * 0.16), sy = Math.round(110 - skyY);   // 左上的太阳：暖白小圆 + 很淡的一圈光
       g.globalAlpha = 0.07; blob(g, sx, sy, 56, '#d8cca0'); g.globalAlpha = 0.12; blob(g, sx, sy, 26, '#e0d4a8'); g.globalAlpha = 1; blob(g, sx, sy, 11, '#e4dab4'); blob(g, sx - 2, sy - 2, 6, '#ece4c4');
       clouds(g, S, skyW, skyY, camx, t);
-      { const span = skyW + 200, ax = ((skyW * 0.7 + t * 0.8 - camx * 0.006) % span + span) % span - 100; g.drawImage(S.airship, Math.round(ax), Math.round(262 - skyY + Math.sin(t * 0.3) * 2)); }
       birds(g, skyW, skyY, t + 7, 240, 50, '#2c343a', 1);
-      const rF = camx * 0.04, FW = S.far.width, [cD, , , cL] = C.city;
       g.restore();
-      strip(g, S.far, S.farY, rF, vw, oy);
-      for (const [u, y] of S.farChim) spots(u, rF, FW, vw, 40, (x) => smoke(g, x, y - oy, t, u, ['#5c666a', '#677074'], 0.45, 36, 30));
-      spots(S.clock[0], rF, FW, vw, 10, (x) => { const a = t * 0.2 - Math.PI / 2; R(g, x + Math.round(Math.cos(a) * 3), S.clock[1] - oy + Math.round(Math.sin(a) * 3), 1, 1, cD); });   // 钟楼的分针
-      spots(S.flag[0], rF, FW, vw, 10, (x) => { for (let k = 0; k < 6; k++) R(g, x + k, S.flag[1] - oy + Math.round(Math.sin(t * 5 - k * 0.8) * (k / 6) * 1.2), 1, 3, k % 3 ? '#5e4a4c' : '#4a5066'); });
-      // 水晶宫玻璃上慢慢滑过一道反光
-      { const [a, b, gy, gh] = S.glass, f = (t * 0.07) % 1; if (f < 0.6) spots(a + (b - a) * (f / 0.6), rF, FW, vw, 4, (x) => { g.globalAlpha = Math.sin(f / 0.6 * Math.PI) * 0.8; R(g, x, gy - oy, 2, gh, cL); R(g, x + 3, gy - oy, 1, gh, cL); g.globalAlpha = 1; }); }
-      const r2 = camx * 0.12, W2 = S.mid2.width, wl = S.WL - oy;
-      strip(g, S.mid2, S.mid2Y, r2, vw, oy);
-      for (const [u, y] of S.villaChim) spots(u, r2, W2, vw, 30, (x) => smoke(g, x, y - oy, t, u, ['#4a5452', '#56605e'], 0.35, 30, 24));
-      // 河面波光：一段段亮线，轮流闪
-      for (let i = 0; i < 70; i++) spots(Math.floor(hash(i, 61) * W2), r2, W2, vw, 8, (x) => { if (Math.sin(t * (1.2 + hash(i, 62)) + i * 2.3) > 0.55) R(g, x, wl + 16 + Math.floor(hash(i, 63) * 18), 2 + Math.floor(hash(i, 64) * 4), 1, i % 4 ? C.water[3] : C.water[4]); });
-      // 驳船往右慢慢漂，蒸汽艇往左开（后面拖两道尾浪、冒烟），两只天鹅
-      const boat = (u, img, dx, dy, fn) => spots(u, r2, W2, vw, img.width + 40, (x) => { const bob = Math.round(Math.sin(t * 1.3 + u) * 0.6); if (fn) fn(x, bob); g.drawImage(img, Math.round(x - dx), Math.round(wl + dy - img.height + bob)); g.globalAlpha = 0.35; R(g, x - dx + 4, wl + dy + 1 + bob, img.width - 10, 1, '#1a2024'); R(g, x - dx + 8, wl + dy + 3 + bob, img.width - 18, 1, '#1a2024'); g.globalAlpha = 1; });
-      for (const k of [0, 0.5]) boat(((t * 3.5 + k * (W2 + 300)) % (W2 + 300)) - 150, S.barge, 36, 14, (x, bob) => { g.globalAlpha = 0.3; for (let i = 0; i < 4; i++) R(g, x - 6 + (i % 2) * 2, wl + 16 + i * 2 + bob, 20 - i * 3, 1, C.sail[2]); g.globalAlpha = 1; });   // 帆的倒影
-      boat(W2 + 150 - ((t * 11) % (W2 + 300)), S.launch, 17, 19, (x, bob) => {
-        g.globalAlpha = 0.5; for (let i = 1; i < 6; i++) { R(g, x + 14 + i * 7, wl + 18 + i + bob, 5, 1, C.water[4]); R(g, x + 14 + i * 7, wl + 20 - Math.floor(i / 2) + bob, 4, 1, C.water[3]); } g.globalAlpha = 1;
-        smoke(g, x - 7, wl + 19 - 15 + bob, t, 4, ['#5a6266', '#6a7276'], 0.4, 24, 30);
+      depthLayer(g, S, vw, oy, camx, 0.025, (lw, ly, lx) => {
+        spots(820 + t * 0.8, lx, TW * 2, lw, 150, x => g.drawImage(S.airship, Math.round(x), Math.round(262 - ly + Math.sin(t * 0.3) * 2)));
       });
-      for (const [k, ph] of [[0, 0], [1, 2.1]]) spots(((t * 1.6 + 400 + k * 14) % W2), r2, W2, vw, 12, (x) => {
-        const y = wl + 24 + k * 2, nod = Math.sin(t * 0.8 + ph) > 0.7 ? 1 : 0;
-        R(g, x, y - 2, 6, 2, '#8c8c84'); R(g, x + 1, y - 3, 4, 1, '#a2a29a'); R(g, x + 5, y - 6 + nod, 1, 4, '#9a9a92'); R(g, x + 5, y - 7 + nod, 2, 1, '#9a9a92'); R(g, x + 7, y - 7 + nod, 1, 1, '#6a4a2a');
-        g.globalAlpha = 0.3; R(g, x, y + 1, 6, 1, '#a2a29a'); g.globalAlpha = 1;
+      depthLayer(g, S, vw, oy, camx, 0.04, (vw, oy, lx, bottom) => {
+        const rF = lx, FW = S.far.width, [cD, , , cL] = C.city;
+        strip(g, S.far, S.farY, rF, vw, oy, bottom);
+        for (const [u, y] of S.farChim) spots(u, rF, FW, vw, 40, (x) => smoke(g, x, y - oy, t, u, ['#5c666a', '#677074'], 0.45, 36, 30));
+        spots(S.clock[0], rF, FW, vw, 10, (x) => { const a = t * 0.2 - Math.PI / 2; R(g, x + Math.round(Math.cos(a) * 3), S.clock[1] - oy + Math.round(Math.sin(a) * 3), 1, 1, cD); });   // 钟楼的分针
+        spots(S.flag[0], rF, FW, vw, 10, (x) => { for (let k = 0; k < 6; k++) R(g, x + k, S.flag[1] - oy + Math.round(Math.sin(t * 5 - k * 0.8) * (k / 6) * 1.2), 1, 3, k % 3 ? '#5e4a4c' : '#4a5066'); });
+        // 水晶宫玻璃上慢慢滑过一道反光
+        { const [a, b, gy, gh] = S.glass, f = (t * 0.07) % 1; if (f < 0.6) spots(a + (b - a) * (f / 0.6), rF, FW, vw, 4, (x) => { g.globalAlpha = Math.sin(f / 0.6 * Math.PI) * 0.8; R(g, x, gy - oy, 2, gh, cL); R(g, x + 3, gy - oy, 1, gh, cL); g.globalAlpha = 1; }); }
       });
-      strip(g, S.mid, S.midY, camx * 0.45, vw, oy);
-      const rM = camx * 0.45, MW = S.mid.width, wf = S.willowF[Math.floor((Math.sin(t * 0.7) + 1) / 2 * 5.99)];
-      for (const [u, by] of S.willows) spots(u, rM, MW, vw, 160, (x) => { g.fillStyle = C.grass[0]; g.fillRect(Math.round(x - 30), by - oy - 1, 90, 2); g.drawImage(wf, Math.round(x - 80), Math.round(by - oy - wf.height + 1)); });
-      // 船屋屋脊上的小旗
-      spots(S.boatFlag[0], rM, MW, vw, 12, (x) => { for (let k = 0; k < 9; k++) R(g, x + k, S.boatFlag[1] - oy + Math.round(Math.sin(t * 4 - k * 0.7) * (k / 9) * 1.5), 1, Math.max(1, 5 - Math.floor(k / 2)), '#6a3a32'); });
-      const look = (x) => (x < vw / 2 ? 1 : -1);   // 背景里的人都朝画面中间（打架的地方）看
-      // 野餐的一对：女士撑着阳伞，先生时不时指着这边
-      spots(S.picnic, rM, MW, vw, 80, (x) => {
-        const beat = Math.floor(t / 2.2) % 5, foot = GE - 2 - oy;
-        g.drawImage(folk('lady', beat === 3 ? 'cheer' : 'hold', beat === 3 ? 'happy' : 'normal', look(x)), Math.round(x - 6), Math.round(foot - 33));
-        const px2 = x + 21, py2 = foot - 38 + (beat === 3 ? -2 : 0);   // 阳伞：女士右手撑着，伞面粉白相间、下沿一道暗边
-        R(g, px2, py2, 1, 32, '#3a2e26');
-        for (let k = -12; k <= 12; k++) { const hh = Math.round(Math.sqrt(144 - k * k) * 0.55); R(g, px2 + k, py2 - hh, 1, hh + 1, Math.floor((k + 12) / 4) % 2 ? '#94867a' : '#8a6460'); }
-        R(g, px2 - 12, py2 + 1, 25, 1, '#5a4440'); R(g, px2, py2 - 9, 1, 2, '#3a2e26');
-        g.drawImage(folk('gent', beat === 1 || beat === 2 ? 'point' : 'idle', 'normal', look(x)), Math.round(x + 18), Math.round(foot - 33));
-      });
-      // 钓鱼的：坐在栈桥头，竿子伸向河面，浮漂一上一下；偶尔回头看一眼
-      spots(S.jetty[0] + 56, rM, MW, vw, 80, (x) => {
-        const foot = S.jetty[1] - oy, turn = Math.sin(t * 0.25) > 0.75, bob = Math.round(Math.max(0, Math.sin(t * 2.6)) * 1.5);
-        g.drawImage(folk('angler', 'hold', 'normal', turn ? look(x) : -1), Math.round(x - 20), Math.round(foot - 33));
-        g.fillStyle = C.wood[2]; for (let k = 0; k <= 26; k++) g.fillRect(Math.round(x - 10 - k), Math.round(foot - 14 - k * 0.9), 1, 1);
-        g.fillStyle = '#8a9090'; for (let y = Math.round(foot - 38); y < wl + 14 + bob; y += 2) g.fillRect(Math.round(x - 37), y, 1, 1);
-        R(g, x - 38, wl + 13 + bob, 3, 2, '#8a3a2a'); R(g, x - 38, wl + 13 + bob, 3, 1, '#c8c0b0');
-      });
-      // 拴在栈桥边的小划艇，里面的孩子跟着水一起一伏，看到精彩处站起来欢呼
-      spots(S.jetty[0] - 34, rM, MW, vw, 60, (x) => {
-        const bob = Math.round(Math.sin(t * 1.4) * 1), y = wl + 26 + bob, cheer = Math.sin(t * 0.6 + 1) > 0.6;
-        g.drawImage(folk('kid', cheer ? 'cheer' : 'idle', cheer ? 'happy' : 'normal', look(x)), Math.round(x - 6), Math.round(y - 30 - (cheer ? 2 : 0)));
-        R(g, x - 12, y - 4, 30, 4, C.wood[2]); R(g, x - 12, y - 4, 30, 1, C.wood[3]); R(g, x - 10, y, 26, 2, C.wood[1]); R(g, x - 14, y - 5, 3, 3, C.wood[2]); R(g, x + 17, y - 5, 2, 2, C.wood[2]);
-        g.fillStyle = '#4a4034'; for (let k = 0; k < 14; k++) g.fillRect(Math.round(x + 18 + k), Math.round(y - 5 - Math.sin(k / 14 * Math.PI) * -2 - k * 0.3), 1, 1);   // 缆绳
-        g.globalAlpha = 0.3; R(g, x - 10, y + 2, 26, 1, '#1a2024'); g.globalAlpha = 1;
-      });
-      // 骑高轮自行车的绅士：沿纤道来回溜达，路过时抬帽致意
-      {
-        const L = 1000, s = (t * 15) % (2 * L), dir = s < L ? 1 : -1, u = 170 + (s < L ? s : 2 * L - s);
-        spots(u, rM, MW, vw, 60, (x) => {
-          const yb = 527 - oy, wf2 = S.wheel[Math.floor(((s / 11) % (TAU / 6)) / (TAU / 6) * 8) % 8];
-          g.drawImage(wf2, Math.round(x - 12), Math.round(yb - 24));
-          g.fillStyle = '#1a1c1e'; for (let k = -3; k <= 3; k++) for (let j = -3; j <= 3; j++) if (Math.abs(Math.hypot(k, j) - 2.6) < 0.7) g.fillRect(Math.round(x - dir * 17 + k), Math.round(yb - 3 + j), 1, 1);   // 小轮
-          for (let k = 0; k <= 16; k++) { const tt = k / 16; g.fillRect(Math.round(x - dir * 2 - dir * 15 * tt), Math.round(yb - 22 + 19 * tt * tt), 1, 1); }   // 车架
-          g.fillRect(Math.round(x + dir * 2 - 2), Math.round(yb - 25), 5, 1);
-          const doff = Math.sin(t * 0.9) > 0.8 && Math.abs(x - vw / 2) < vw * 0.4;
-          g.drawImage(folk('rider', doff ? 'salute' : 'hold', 'normal', dir), Math.round(x - 20 - dir * 2), Math.round(yb - 24 - 31));
+      depthLayer(g, S, vw, oy, camx, 0.12, (vw, oy, lx, bottom) => {
+        const r2 = lx, W2 = S.mid2.width, wl = S.WL - oy;
+        strip(g, S.mid2, S.mid2Y, r2, vw, oy, bottom);
+        for (const [u, y] of S.villaChim) spots(u, r2, W2, vw, 30, (x) => smoke(g, x, y - oy, t, u, ['#4a5452', '#56605e'], 0.35, 30, 24));
+        // 河面波光：一段段亮线，轮流闪
+        for (let i = 0; i < 70; i++) spots(Math.floor(hash(i, 61) * W2), r2, W2, vw, 8, (x) => { if (Math.sin(t * (1.2 + hash(i, 62)) + i * 2.3) > 0.55) R(g, x, wl + 16 + Math.floor(hash(i, 63) * 18), 2 + Math.floor(hash(i, 64) * 4), 1, i % 4 ? C.water[3] : C.water[4]); });
+        // 驳船往右慢慢漂，蒸汽艇往左开（后面拖两道尾浪、冒烟），两只天鹅
+        const boat = (u, img, dx, dy, fn) => spots(u, r2, W2, vw, img.width + 40, (x) => { const bob = Math.round(Math.sin(t * 1.3 + u) * 0.6); if (fn) fn(x, bob); g.drawImage(img, Math.round(x - dx), Math.round(wl + dy - img.height + bob)); g.globalAlpha = 0.35; R(g, x - dx + 4, wl + dy + 1 + bob, img.width - 10, 1, '#1a2024'); R(g, x - dx + 8, wl + dy + 3 + bob, img.width - 18, 1, '#1a2024'); g.globalAlpha = 1; });
+        for (const k of [0, 0.5]) boat(((t * 3.5 + k * (W2 + 300)) % (W2 + 300)) - 150, S.barge, 36, 14, (x, bob) => { g.globalAlpha = 0.3; for (let i = 0; i < 4; i++) R(g, x - 6 + (i % 2) * 2, wl + 16 + i * 2 + bob, 20 - i * 3, 1, C.sail[2]); g.globalAlpha = 1; });   // 帆的倒影
+        boat(W2 + 150 - ((t * 11) % (W2 + 300)), S.launch, 17, 19, (x, bob) => {
+          g.globalAlpha = 0.5; for (let i = 1; i < 6; i++) { R(g, x + 14 + i * 7, wl + 18 + i + bob, 5, 1, C.water[4]); R(g, x + 14 + i * 7, wl + 20 - Math.floor(i / 2) + bob, 4, 1, C.water[3]); } g.globalAlpha = 1;
+          smoke(g, x - 7, wl + 19 - 15 + bob, t, 4, ['#5a6266', '#6a7276'], 0.4, 24, 30);
         });
-      }
+        for (const [k, ph] of [[0, 0], [1, 2.1]]) spots(((t * 1.6 + 400 + k * 14) % W2), r2, W2, vw, 12, (x) => {
+          const y = wl + 24 + k * 2, nod = Math.sin(t * 0.8 + ph) > 0.7 ? 1 : 0;
+          R(g, x, y - 2, 6, 2, '#8c8c84'); R(g, x + 1, y - 3, 4, 1, '#a2a29a'); R(g, x + 5, y - 6 + nod, 1, 4, '#9a9a92'); R(g, x + 5, y - 7 + nod, 2, 1, '#9a9a92'); R(g, x + 7, y - 7 + nod, 1, 1, '#6a4a2a');
+          g.globalAlpha = 0.3; R(g, x, y + 1, 6, 1, '#a2a29a'); g.globalAlpha = 1;
+        });
+      });
+      depthLayer(g, S, vw, oy, camx, 0.45, (vw, oy, lx, bottom) => {
+        const wl = S.WL - oy;
+        strip(g, S.mid, S.midY, lx, vw, oy, bottom);
+        const rM = lx, MW = S.mid.width, wf = S.willowF[Math.floor((Math.sin(t * 0.7) + 1) / 2 * 5.99)];
+        for (const [u, by] of S.willows) spots(u, rM, MW, vw, 160, (x) => { g.fillStyle = C.grass[0]; g.fillRect(Math.round(x - 30), by - oy - 1, 90, 2); g.drawImage(wf, Math.round(x - 80), Math.round(by - oy - wf.height + 1)); });
+        // 船屋屋脊上的小旗
+        spots(S.boatFlag[0], rM, MW, vw, 12, (x) => { for (let k = 0; k < 9; k++) R(g, x + k, S.boatFlag[1] - oy + Math.round(Math.sin(t * 4 - k * 0.7) * (k / 9) * 1.5), 1, Math.max(1, 5 - Math.floor(k / 2)), '#6a3a32'); });
+        const look = (x) => (x < vw / 2 ? 1 : -1);   // 背景里的人都朝画面中间（打架的地方）看
+        // 野餐的一对：女士撑着阳伞，先生时不时指着这边
+        spots(S.picnic, rM, MW, vw, 80, (x) => {
+          const beat = Math.floor(t / 2.2) % 5, foot = GE - 2 - oy;
+          g.drawImage(folk('lady', beat === 3 ? 'cheer' : 'hold', beat === 3 ? 'happy' : 'normal', look(x)), Math.round(x - 6), Math.round(foot - 33));
+          const px2 = x + 21, py2 = foot - 38 + (beat === 3 ? -2 : 0);   // 阳伞：女士右手撑着，伞面粉白相间、下沿一道暗边
+          R(g, px2, py2, 1, 32, '#3a2e26');
+          for (let k = -12; k <= 12; k++) { const hh = Math.round(Math.sqrt(144 - k * k) * 0.55); R(g, px2 + k, py2 - hh, 1, hh + 1, Math.floor((k + 12) / 4) % 2 ? '#94867a' : '#8a6460'); }
+          R(g, px2 - 12, py2 + 1, 25, 1, '#5a4440'); R(g, px2, py2 - 9, 1, 2, '#3a2e26');
+          g.drawImage(folk('gent', beat === 1 || beat === 2 ? 'point' : 'idle', 'normal', look(x)), Math.round(x + 18), Math.round(foot - 33));
+        });
+        // 钓鱼的：坐在栈桥头，竿子伸向河面，浮漂一上一下；偶尔回头看一眼
+        spots(S.jetty[0] + 56, rM, MW, vw, 80, (x) => {
+          const foot = S.jetty[1] - oy, turn = Math.sin(t * 0.25) > 0.75, bob = Math.round(Math.max(0, Math.sin(t * 2.6)) * 1.5);
+          g.drawImage(folk('angler', 'hold', 'normal', turn ? look(x) : -1), Math.round(x - 20), Math.round(foot - 33));
+          g.fillStyle = C.wood[2]; for (let k = 0; k <= 26; k++) g.fillRect(Math.round(x - 10 - k), Math.round(foot - 14 - k * 0.9), 1, 1);
+          g.fillStyle = '#8a9090'; for (let y = Math.round(foot - 38); y < wl + 14 + bob; y += 2) g.fillRect(Math.round(x - 37), y, 1, 1);
+          R(g, x - 38, wl + 13 + bob, 3, 2, '#8a3a2a'); R(g, x - 38, wl + 13 + bob, 3, 1, '#c8c0b0');
+        });
+        // 拴在栈桥边的小划艇，里面的孩子跟着水一起一伏，看到精彩处站起来欢呼
+        spots(S.jetty[0] - 34, rM, MW, vw, 60, (x) => {
+          const bob = Math.round(Math.sin(t * 1.4) * 1), y = wl + 26 + bob, cheer = Math.sin(t * 0.6 + 1) > 0.6;
+          g.drawImage(folk('kid', cheer ? 'cheer' : 'idle', cheer ? 'happy' : 'normal', look(x)), Math.round(x - 6), Math.round(y - 30 - (cheer ? 2 : 0)));
+          R(g, x - 12, y - 4, 30, 4, C.wood[2]); R(g, x - 12, y - 4, 30, 1, C.wood[3]); R(g, x - 10, y, 26, 2, C.wood[1]); R(g, x - 14, y - 5, 3, 3, C.wood[2]); R(g, x + 17, y - 5, 2, 2, C.wood[2]);
+          g.fillStyle = '#4a4034'; for (let k = 0; k < 14; k++) g.fillRect(Math.round(x + 18 + k), Math.round(y - 5 - Math.sin(k / 14 * Math.PI) * -2 - k * 0.3), 1, 1);   // 缆绳
+          g.globalAlpha = 0.3; R(g, x - 10, y + 2, 26, 1, '#1a2024'); g.globalAlpha = 1;
+        });
+        // 骑高轮自行车的绅士：沿纤道来回溜达，路过时抬帽致意
+        {
+          const L = 1000, s = (t * 15) % (2 * L), dir = s < L ? 1 : -1, u = 170 + (s < L ? s : 2 * L - s);
+          spots(u, rM, MW, vw, 60, (x) => {
+            const yb = 527 - oy, wf2 = S.wheel[Math.floor(((s / 11) % (TAU / 6)) / (TAU / 6) * 8) % 8];
+            g.drawImage(wf2, Math.round(x - 12), Math.round(yb - 24));
+            g.fillStyle = '#1a1c1e'; for (let k = -3; k <= 3; k++) for (let j = -3; j <= 3; j++) if (Math.abs(Math.hypot(k, j) - 2.6) < 0.7) g.fillRect(Math.round(x - dir * 17 + k), Math.round(yb - 3 + j), 1, 1);   // 小轮
+            for (let k = 0; k <= 16; k++) { const tt = k / 16; g.fillRect(Math.round(x - dir * 2 - dir * 15 * tt), Math.round(yb - 22 + 19 * tt * tt), 1, 1); }   // 车架
+            g.fillRect(Math.round(x + dir * 2 - 2), Math.round(yb - 25), 5, 1);
+            const doff = Math.sin(t * 0.9) > 0.8 && Math.abs(x - vw / 2) < vw * 0.4;
+            g.drawImage(folk('rider', doff ? 'salute' : 'hold', 'normal', dir), Math.round(x - 20 - dir * 2), Math.round(yb - 24 - 31));
+          });
+        }
+      });
     };
     S.front = (g, vw, vh, oy, camx, t) => {
       nearLayer(g, S.near, vw, vh, camx);
@@ -2630,13 +2671,15 @@ SA.Scenes = (() => {
     return built[key];
   }
   // 画背景（天空 → 中景）：画在世界画布的视口像素里；t = 秒（场景自己的时钟，不跟战斗暂停）
-  function back(id, g, vw, vh, oy, camx, t, opts) { const S = get(id); S.skyZoom = Math.max(0.1, Number(opts?.skyZoom) || 1); S.back(g, vw, vh, oy, camx, t, opts); animalBack(id, S, g, vw, oy, camx, t); }
+  function back(id, g, vw, vh, oy, camx, t, opts) { const S = get(id); S.skyZoom = Math.max(0.1, Number(opts?.skyZoom) || 1); S.viewHeight = vh; S.back(g, vw, vh, oy, camx, t, opts); animalBack(id, S, g, vw, oy, camx, t); }
   // 地面：世界坐标里平铺（调用前已经平移到镜头）
   function floor(id, g, cam) { const f = get(id).floor; for (let x = Math.floor((cam.x - 40) / TW) * TW; x < cam.x + cam.w + 40; x += TW) g.drawImage(f, x, F0); }
   // 近景：压在车前面，画在视口像素里（vh = 视口高，底边就是画面底边）
   // opt（目前只有废土用）：{ groundAt(x), refX } 让近景跟着起伏的地面走；{ near: false } 不画近景剪影
   function front(id, g, vw, vh, oy, camx, t, opt) {
     const S = get(id);
+    // 近景站在真实地面，不以屏幕下沿为锚；起伏路线沿用其逐列地面采样。
+    if (!opt?.groundAt) vh = GROUND + 34 - oy;
     S.front(g, vw, vh, oy, camx, t, opt);
     if (id === 'alley') {
       const who = animal('alley:box', CATS, 0.75);

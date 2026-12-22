@@ -645,53 +645,78 @@ SA.Story = (() => {
     talk(out, { onDone: next, cls: 'vn-hint' });
   }
 
-  // 序战后的五幅无字漫画共用一张原画，手动逐格翻页。按实际分隔线截取完整构图。
-  // 播完、跳过与图片加载失败走同一个完成出口，散件仍由序战结算统一发放。
+  // 五幅无字漫画各用一张高清宽图，保留旧整页原画作单格加载失败的兜底。
+  // 仅单击或松开新按键翻格；播完、跳过与加载超时共用完成出口，不重复发放散件。
   function playOpeningComic(done) {
     const panels = [[0, 349], [353, 664], [668, 994], [1015, 1337], [1342, 1680]];
     const art = new Image();
+    const images = panels.map(() => ({ art: new Image(), state: 'loading' }));
     const canvas = h('canvas', { width: 936, height: 349 });
     const dots = h('div', { class: 'comic-progress', 'aria-hidden': true }, panels.map(() => h('i')));
     const page = h('button', { class: 'opening-comic', 'aria-label': SA.Config.text('ui_7c9691192f1b') }, canvas, dots);
-    let index = -1, timer;
+    let index = 0, timer, drawn = -1, held = null, fallback = 'loading';
     const finish = () => {
       if (!page.isConnected) return;
       clearTimeout(timer);
       document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keyup', onKey, true);
       page.remove();
       done();
     };
-    const advance = () => {
+    // 等待当前格时预加载其余四格。某一张损坏只回落这一格，仍保留后续高清图。
+    const show = () => {
       clearTimeout(timer);
-      if (!page.isConnected || ++index === panels.length) return finish();
-      // 分格坐标按原稿高度记录。换入等比例的高清修复图时直接裁切其原生像素。
+      if (!page.isConnected || drawn === index) return;
+      const image = images[index], useFallback = image.state === 'failed';
+      if (image.state === 'loading' || (useFallback && fallback === 'loading')) {
+        timer = setTimeout(() => {
+          image.state = 'failed';
+          if (fallback === 'ready') show();
+          else finish();
+        }, 8000);
+        return;
+      }
+      if (useFallback && fallback === 'failed') return finish();
+      const picture = useFallback ? art : image.art;
       const scale = (art.naturalHeight || 1680) / 1680;
-      const [top, bottom] = panels[index].map(y => Math.round(y * scale));
-      canvas.width = art.naturalWidth || 936;
+      const [top, bottom] = useFallback ? panels[index].map(y => Math.round(y * scale)) : [0, picture.naturalHeight];
+      canvas.width = picture.naturalWidth;
       canvas.height = bottom - top;
       const context = canvas.getContext('2d');
       context.imageSmoothingEnabled = false;
-      context.drawImage(art, 0, top, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+      context.drawImage(picture, 0, top, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+      drawn = index;
       SA.Audio?.play?.('ui.click', { vol: 0.3 });
       dots.children[index].classList.add('lit');
-      // 每一格等待单次点击或按键，松开再按才能继续。
+    };
+    const advance = () => {
+      if (!page.isConnected || drawn !== index) return;
+      held = null;
+      if (++index === panels.length) finish();
+      else show();
     };
     function onKey(e) {
       if (!['Escape', 'Enter', ' '].includes(e.key)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (e.repeat) return;
-      if (e.key === 'Escape') finish();
-      else if (index >= 0) advance();
+      if (e.key === 'Escape') { if (e.type === 'keydown' && !e.repeat) finish(); return; }
+      if (e.type === 'keydown') { if (!e.repeat && drawn === index) held = e.key; }
+      else if (held === e.key) { held = null; advance(); }
     }
     document.body.append(page);
     page.focus();
     document.addEventListener('keydown', onKey, true);
-    // 图像加载超时也要放行，避免网络中断后触屏只能对着黑场等待。
-    timer = setTimeout(finish, 8000);
-    art.onload = () => { page.onclick = advance; advance(); };
-    art.onerror = finish;
+    document.addEventListener('keyup', onKey, true);
+    page.onclick = e => { if (e.detail === 1) advance(); };   // 双击的第二下、键盘合成点击都不多翻格。
+    art.onload = () => { fallback = 'ready'; if (images[index]?.state === 'failed') show(); };
+    art.onerror = () => { fallback = 'failed'; if (images[index]?.state === 'failed') show(); };
     art.src = 'img/opening-comic/road-home.png';
+    images.forEach((image, i) => {
+      image.art.onload = () => { if (image.state === 'loading') image.state = 'ready'; if (i === index) show(); };
+      image.art.onerror = () => { image.state = 'failed'; if (i === index) show(); };
+      image.art.src = `img/opening-comic/road-home-panel-${i + 1}-hd.png`;
+    });
+    show();
   }
 
   return { title, begin, talk, previewOpening, playOpeningComic, tutorial, afterBattle, emblem, portrait, exprs, seen, mark, reset, isFresh, pipInVehicle, enterPipStory };

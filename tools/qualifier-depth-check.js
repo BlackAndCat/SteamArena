@@ -1,61 +1,124 @@
-// 直接执行正式竞技场背景函数，记录画布变换后的实际屏幕坐标。
-// 本检查只替代像素纹理，不复制背景的视差公式，不写玩家存档。
+// 执行各场景正式背景函数和共享采样函数，记录经过画布变换的实际坐标。
+// 仅替代纹理和人物素材；检验全场景视差、附属锚点、补地与前后顺序，不写存档。
 'use strict';
-const fs = require('fs'), vm = require('vm'), assert = require('assert');
-const src = fs.readFileSync(require('path').join(__dirname, '../js/scenes.js'), 'utf8');
-const start = src.indexOf('    S.back =', src.indexOf('function buildQual'));
-const end = src.indexOf('    S.front =', start);
-function frame(z, camx, oy, t, rural = false) {
+const fs = require('fs'), vm = require('vm'), assert = require('assert'), path = require('path');
+const src = fs.readFileSync(path.join(__dirname, '../js/scenes.js'), 'utf8');
+const helpers = src.slice(src.indexOf('  function strip('), src.indexOf('  const R ='));
+const texture = (id, width = 1248, height = 72) => ({ id, width, height });
+function frame(name, z = 1, camx = 0, oy = 0, time = 0) {
   const log = [], stack = [], g = {
     zoom: z, save() { stack.push(this.zoom); }, restore() { this.zoom = stack.pop(); },
-    scale(x) { this.zoom *= x; }, translate() {}, fillRect() {},
+    scale(x) { this.zoom *= x; }, translate() {},
+    fillRect(...values) { assert(values.every(Number.isFinite), name + ' 附属动效出现无效坐标'); },
+    beginPath() {}, rect() {}, clip() {},
     createLinearGradient() { return { addColorStop() {} }; },
-    drawImage(img, x, y) { log.push({ id: img, x: x * this.zoom, y: y * this.zoom, scale: this.zoom }); },
+    drawImage(img, ...args) {
+      const [x, y, w, h] = args.length === 8 ? args.slice(4) : args;
+      assert(Number.isFinite(x) && Number.isFinite(y), `${name} 出现无效绘制坐标`);
+      log.push({ id: img.id, x: x * this.zoom, y: y * this.zoom, scale: this.zoom,
+        bottom: (y + (h ?? img.height)) * this.zoom, sourceX: args.length === 8 ? args[0] : null,
+        extended: args.length === 8 && args[3] === 1 });
+    },
   };
-  const S = { skyZoom: z, airship: 'airship', balloon: 'balloon', far: 'city', farY: 350,
-    mid2: 'tents', mid2Y: 400, stands: Array(4).fill('stands'), standsY: 480, clock: [0, 350], ferris: [0, 400], pennants: [], mill: [0, 350], oak: 'oak' };
-  const ctx = { S, SA: {}, folk: [], MW: 2496, HZ: 408, F0: 552, TW: 1248, birds() {}, TAU: Math.PI * 2,
-    C: { wood: [], red: [], cream: [] }, paintSky() {}, blob() {}, clouds() {}, R() {}, spots() {},
-    strip(g, tex, y, rot, width, oy) { g.drawImage(tex, 500 - rot, y - oy); },
-    drum(g, tex, y, rot, width, oy) { g.drawImage(tex, 500 - rot, y - oy); } };
-  const helperStart = src.indexOf('  function depthLayer('), helperEnd = src.indexOf('  // 纹理坐标 u', helperStart);
-  const localStart = rural ? src.indexOf('    S.back =', src.indexOf('function buildRural')) : start;
-  const localEnd = src.indexOf('    S.front =', localStart);
-  vm.runInNewContext(src.slice(helperStart, helperEnd) + src.slice(localStart, localEnd), ctx);
-  S.back(g, 1280 / z, 720 / z, oy, camx, t);
-  assert.equal(stack.length, 0, '背景画完未恢复变换');
+  const S = { skyZoom: z, viewHeight: 720 / z,
+    far: texture('city', 1248, 202), farY: 350, mid2: texture('tents', 1248, 152), mid2Y: 400,
+    mid: texture('mid'), midY: 480, stands: Array(4).fill(texture('stands', 2496, 72)), standsY: 480,
+    airship: texture('airship', 120, 40), balloon: texture('balloon', 24, 34), clock: [300, 350],
+    ferris: [300, 400], pennants: [], mill: [200, 350], oak: texture('oak', 200, 190),
+    farChim: [[220, 330]], chimney: [200, 390], hearth: [200, 490, 10, 20], houseX: 400,
+    anvil: [350, 510], lamp: [600, 500], farSmoke: [300, 340], cottage: [400, 420, 430, 430],
+    tree: [600, 490], tufts: [], poles: [500], wires: Array(6).fill(texture('wire', 320, 70)), viaduct: [10, 800, 400],
+    sheet: [500, 500], chims: [[500, 440]], lamps: [], laundry: [], pawn: [], pubSign: [],
+    watch: [], crowd: [], gang: [], sills: [{ x: 300, y: 420, w: 20, h: 30 }], flag: [550, 340], glass: [200, 400, 350, 30], WL: 430,
+    villaChim: [[400, 420]], barge: texture('barge', 70, 40), launch: texture('launch', 40, 25),
+    willowF: Array(6).fill(texture('willow', 160, 160)), willows: [[400, 520]], boatFlag: [700, 440],
+    picnic: 500, jetty: [600, 490], wheel: Array(8).fill(texture('wheel', 24, 24)),
+  };
+  const marker = id => (g, x, y) => g.drawImage(texture(id, 1, 1), x, y);
+  const colors = new Proxy({}, { get: () => ['#111', '#222', '#333', '#444', '#555'] });
+  const weather = { iron: ['#111', '#222', '#333'], smoke: '#555' };
+  const ctx = { S, g, SA: { Animals: {}, HomeScene: { BASE: 276 }, Config: { text: () => '' } },
+    CATS: ['cat'], DOGS: ['dog'], CLIMBERS: ['mouse'], animal: (key, pool) => pool[0],
+    animalPaint(g, who, x, y) { g.drawImage(texture('animal:' + who, 1, 1), x, y); },
+    H: 720, GROUND: 648, HZ: 408, F0: 552, GE: 538, TW: 1248,
+    MW: 2496, DY: 0, TAU: Math.PI * 2, C: colors, P: { fire: ['#111', '#222', '#333', '#444'] },
+    L: { sun: ['#111', '#222', 0.5, 250, 20], smoke: [], grass: [], gnd: [] },
+    paintSky(g, S, vw, vh, oy) { g.drawImage(texture('sky', 1, 1), 200, 200 - oy); },
+    blob() {}, clouds() {}, birds() {}, R: (g, ...args) => g.fillRect(...args.slice(0, 4)), hash: () => 0.5,
+    folk: name === 'Rural' ? [] : () => texture('folk', 40, 40),
+    homeCoal: () => texture('home'), tom: () => texture('tom'), uncle: () => texture('uncle'),
+    sprite: () => texture('crowd'), t: weather, wk: 'sun', SH: '#111', IN: null,
+    smoke: marker('smoke'), sails: marker('sails'), sheet: marker('sheet'),
+  };
+  const start = src.indexOf('    S.back =', src.indexOf('function build' + name));
+  const end = src.indexOf('    S.front =', start);
+  vm.runInNewContext(helpers + src.slice(start, end), ctx);
+  S.back(g, 1280 / z, 720 / z, oy, camx, time);
+  const animalStart = src.indexOf('  function animalBack('), animalEnd = src.indexOf('  // ---------- 每帧的采样', animalStart);
+  vm.runInNewContext(src.slice(animalStart, animalEnd) + `\nanimalBack('${name.toLowerCase()}', S, g, 1280 / S.skyZoom, ${oy}, ${camx}, ${time});`, ctx);
+  assert.equal(stack.length, 0, name + ' 未恢复画布变换');
   return log;
 }
-const get = (rows, id) => rows.find(x => x.id === id);
-const still = frame(1, 0, 0, 0), pan = frame(1, 400, 300, 0), zoom = frame(2, 0, 0, 0), later = frame(1, 0, 0, 10);
-const motion = ['city', 'tents', 'stands'].map(id => {
- const a = get(still, id), b = get(pan, id), c = get(zoom, id);
- return { id, dx: Math.abs(a.x - b.x), dy: Math.abs(a.y - b.y), scale: c.scale };
-});
-assert(motion[0].dx < motion[1].dx && motion[1].dx < motion[2].dx && motion[2].dx < 100);
-assert(motion.every(x => x.dy === 300), '布景与地面纵移应保持接缝');
-assert(motion[0].scale < motion[1].scale && motion[1].scale < motion[2].scale && motion[2].scale < 1.3);
+const get = (rows, id) => { const row = rows.find(x => x.id === id && !x.extended); assert(row, '缺少绘制：' + id); return row; };
+const scenes = ['Qual', 'Rural', 'Forge', 'Wild', 'Waste', 'Alley', 'Suburb'];
+for (const scene of scenes) {
+  const still = frame(scene), pan = frame(scene, 1, 400, 300), zoom = frame(scene, 2);
+  assert(Math.abs(get(still, 'sky').y - get(pan, 'sky').y - 2.4) < 1e-8, scene + ' 天空垂直跟随过强');
+  assert.equal(get(zoom, 'sky').scale, 1, scene + ' 天空跟随镜头放大');
+  const ids = scene === 'Qual' ? ['city', 'tents', 'stands'] : scene === 'Forge' ? ['city', 'mid'] : ['city', 'tents', 'mid'];
+  const motion = ids.map(id => {
+    const a = get(still, id), b = get(pan, id), c = get(zoom, id);
+    // 圆筒在固定屏幕竖条内采样，横移反映在纹理采样列，不能误用竖条的屏幕 x。
+    const shift = id === 'stands' ? Math.abs(a.sourceX - b.sourceX) : Math.abs(a.x - b.x);
+    return { id, dx: Math.min(shift, 1248 - shift), dy: Math.abs(a.y - b.y), scale: c.scale };
+  });
+  for (let i = 0; i < motion.length; i++) {
+    assert(motion[i].dy > 0 && motion[i].dy < 300, scene + ' 仍按整量跟随垂直镜头');
+    if (i) assert(motion[i].dx > motion[i - 1].dx && motion[i].dy > motion[i - 1].dy && motion[i].scale > motion[i - 1].scale, scene + ' 景深顺序错误');
+  }
+  const support = scene === 'Rural' ? 'tents' : scene === 'Qual' ? 'stands' : 'mid';
+  const dy = id => get(still, id).y - get(pan, id).y;
+  const animal = { Qual: 'derby', Rural: 'cat', Forge: 'soot', Wild: 'fox', Waste: 'crow', Alley: 'cat', Suburb: 'beagle' }[scene];
+  assert(Math.abs(dy('animal:' + animal) - dy(support)) <= 1, scene + ' 动物脱离所在建筑层');
+  // 广角、近镜和高空追弹：每个静态层向下延展，必须覆盖视口可见土地的接缝。
+  for (const z of [0.4, 1, 2.4]) for (const oy of [-300, 0, 424]) {
+    const rows = frame(scene, z, 0, oy);
+    for (const id of ids) {
+      const first = get(rows, id), ground = (552 - oy) * z;
+      if (first.bottom < Math.min(ground, 720)) {
+        assert(rows.some(row => row.id === id && row.extended && row.bottom >= Math.min(ground, 720)), scene + ':' + id + ' 底部漏天');
+      }
+    }
+  }
+  console.log(scene, JSON.stringify(motion));
+}
+
+// 气球位于远城前、游乐场后，缩放与平移顺序一致，十秒内不会急速漂移。
+const still = frame('Qual'), later = frame('Qual', 1, 0, 0, 10), zoom = frame('Qual', 2);
+const order = ['airship', 'city', 'balloon', 'tents', 'stands'];
+for (let i = 1; i < order.length; i++) {
+  assert(zoom.findIndex(row => row.id === order[i - 1]) < zoom.findIndex(row => row.id === order[i]), '实际遮挡顺序错误');
+  assert(get(zoom, order[i - 1]).scale < get(zoom, order[i]).scale, '天空和建筑深度顺序错误');
+}
 for (const id of ['airship', 'balloon']) {
- const a = get(still, id), b = get(later, id), c = get(zoom, id);
- assert(Math.abs(a.x - b.x) <= 4, `${id} 自身漂移过快`);
- assert(Math.abs(a.y - b.y) <= 1, `${id} 上下浮动过快`);
- assert.equal(c.scale, 1, `${id} 随追炮镜头放大`);
+  assert(Math.abs(get(still, id).x - get(later, id).x) <= 4, id + ' 自身漂移过快');
+  assert(Math.abs(get(still, id).y - get(later, id).y) <= 1, id + ' 上下浮动过快');
 }
-console.log('竞技场远近层、追炮纵移/缩放与十秒天空漂移通过', motion);
 
-const ruralStill = frame(1, 0, 0, 0, true), ruralPan = frame(1, 400, 300, 0, true), ruralZoom = frame(2, 0, 0, 0, true);
-for (const id of ['city', 'tents']) {
- const a = get(ruralStill, id), b = get(ruralPan, id), c = get(ruralZoom, id);
- assert(Math.abs(a.x - b.x) < 30); assert.equal(Math.abs(a.y - b.y), 300); assert(c.scale < 1.1);
+// 烟囱烟、风车与铁皮的移动和所属建筑层相同，避免只改静态层造成悬空。
+for (const [scene, id, host] of [['Forge', 'smoke', 'city'], ['Wild', 'smoke', 'tents'], ['Waste', 'sails', 'tents'], ['Waste', 'sheet', 'mid'], ['Alley', 'smoke', 'city']]) {
+  const a = frame(scene), b = frame(scene, 1, 0, 200);
+  const dy = id => get(a, id).y - get(b, id).y;
+  assert(Math.abs(dy(id) - dy(host)) <= 1, scene + ':' + id + ' 脱离所属层');
 }
-console.log('乡野远山与谷仓使用相同的远近投影通过');
 
-// 地面接缝必须在任意镜头位置连续，极近和极广镜头都不能把布景推到地底。
-for (const z of [0.4, 1, 2.4]) for (const oy of [-300, 0, 424]) {
- const rows = frame(z, 0, oy, 0);
- for (const [id, y0] of [['city', 350], ['tents', 400], ['stands', 480]]) {
-  const row = get(rows, id), bottom = row.y + (552-y0)*row.scale;
-  assert(Math.abs(bottom - (552-oy)*z) < 1e-8, id+' 与地面接缝错位');
- }
-}
-console.log('极近、广角及追炮高度下的地面接缝连续通过');
+// 正式近景入口忽略视口底边，始终锚定地面；起伏路线保留调用方传入的逐列地面高度。
+const frontStart = src.indexOf('  function front(id, g,'), frontEnd = src.indexOf('\n  // 样机页', frontStart);
+let nearBottom;
+const frontContext = { GROUND: 648, get: () => ({ front(g, vw, vh) { nearBottom = vh; } }) };
+vm.runInNewContext(src.slice(frontStart, frontEnd) + '\nthis.paint = front;', frontContext);
+frontContext.paint('rural', {}, 1280, 720, 300, 0, 0);
+assert.equal(nearBottom, 382);
+frontContext.paint('waste', {}, 1280, 800, 300, 0, 0, { groundAt() {} });
+assert.equal(nearBottom, 800);
+console.log('全场景水平/垂直/缩放景深、锚点同步、土地延展、气球遮挡和近景地面锚定通过');
