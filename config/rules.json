@@ -7,9 +7,27 @@
   "league": {
     "camp": [1, 2, 3, 6, 10, 16, 22, 28, 34],
     "commercial": [
-      { "wins": 3, "stages": [1, 2, 3], "prizes": [15, 20, 25] },
-      { "wins": 4, "stages": [4, 5, 7], "prizes": [40, 50, 65] },
-      { "wins": 6, "stages": [11, 14, 17], "prizes": [110, 145, 175] }
+      { "stages": [1, 2, 3], "prizes": [15, 20, 25, 20, 15, 20, 25, 25], "cars": [
+        { "name": "league_car_1", "style": "rush", "aim": 0.4, "b": [[8,6,"boiler_s"],[8,7,"helmet"],[9,7,"plate"],[10,6,"track"],[10,8,"spike"]] },
+        { "name": "league_car_2", "style": "turtle", "aim": 0.37, "b": [[7,7,"plate"],[8,6,"boiler_s"],[8,7,"helmet"],[9,7,"mg_s"],[10,6,"track"]] },
+        { "name": "league_car_3", "style": "kite", "aim": 0.57, "b": [[8,6,"boiler_s"],[8,7,"helmet"],[8,8,"mg_heavy"],[9,7,"tank_s"],[10,6,"track"],[10,8,"track"]] },
+        { "name": "league_car_4", "style": "turtle", "aim": 0.55, "b": [[7,7,"helmet"],[8,6,"boiler_s"],[8,7,"tank_s"],[9,7,"cannon_s"],[10,6,"track"]] },
+        { "name": "league_car_5", "style": "rush", "aim": 0.58, "b": [[7,7,"helmet"],[7,8,"mg_s"],[8,6,"boiler_s"],[8,7,"tank_s"],[8,8,"cannon_s"],[9,7,"plate"],[10,6,"track"],[10,8,"bucket"]] }
+      ] },
+      { "stages": [4, 5, 7], "prizes": [40, 50, 65, 60, 50, 55, 50, 45], "cars": [
+        { "name": "league_car_6", "style": "kite", "aim": 0.56, "b": [[7,7,"tank_s"],[7,8,"cannon_m"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"mg_s"],[9,9,"mg_s"],[10,6,"track"],[10,8,"track"]] },
+        { "name": "league_car_7", "style": "turtle", "aim": 0.56, "b": [[7,7,"mortar_s"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"armor"],[10,6,"track"],[10,8,"track"]] },
+        { "name": "league_car_8", "style": "rush", "aim": 0.65, "b": [[7,7,"tank_s"],[7,8,"plate"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"armor"],[10,6,"track"],[10,8,"track"],[10,10,"piston"]] },
+        { "name": "league_car_9", "style": "counter", "aim": 0.58, "b": [[7,7,"plate"],[7,8,"helmet"],[8,6,"boiler"],[8,8,"tank_s"],[8,9,"mg_heavy"],[9,8,"plate"],[10,6,"track"],[10,8,"track"]] },
+        { "name": "league_car_10", "style": "rush", "aim": 0.59, "b": [[7,7,"helmet"],[7,8,"plate"],[8,6,"boiler"],[8,8,"steamjet"],[9,8,"tank_s"],[9,9,"tank_s"],[10,6,"track"],[10,8,"track"]] }
+      ] },
+      { "stages": [11, 14, 17], "prizes": [110, 175, 145, 115, 110, 145, 160, 135], "cars": [
+        { "name": "league_car_11", "style": "turtle", "aim": 0.64, "b": [[7,7,"plate"],[7,8,"mortar_s"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"mg_heavy"],[10,6,"track"],[10,8,"track"]] },
+        { "name": "league_car_12", "style": "rush", "aim": 0.62, "b": [[7,7,"helmet"],[7,8,"plate"],[8,6,"boiler"],[8,8,"tank_tall"],[8,9,"cannon_s"],[9,9,"plate"],[10,6,"track"],[10,8,"track"],[10,10,"spike"]] },
+        { "name": "league_car_13", "style": "rush", "aim": 0.78, "b": [[7,8,"plate"],[7,9,"harpoon"],[8,6,"boiler_s"],[8,7,"boiler"],[8,9,"cockpit_pair"],[8,10,"armor"],[8,11,"piston"],[10,6,"track"],[10,8,"track"],[10,10,"track"],[10,12,"piston"]] },
+        { "name": "league_car_14", "style": "counter", "aim": 0.77, "b": [[7,7,"plate"],[7,8,"mortar_s"],[7,10,"cannon_m"],[8,6,"boiler"],[8,8,"cockpit"],[8,9,"boiler_s"],[8,10,"mg_heavy"],[10,6,"track"],[10,8,"track"],[10,10,"track"]] },
+        { "name": "league_car_15", "style": "kite", "aim": 0.8, "b": [[7,7,"plate"],[7,8,"tank_s"],[7,10,"cannon_m"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"armor"],[8,10,"mg_heavy"],[10,6,"track"],[10,8,"track"],[10,10,"track"]] }
+      ] }
     ],
     "qualifiers": [
       { "pool": [4, 5], "gift": "tank_s", "prize": 55 },

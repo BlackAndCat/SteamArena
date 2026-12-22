@@ -156,7 +156,7 @@ function run() {
     }
     const kind = stage ? (stage.challenge.number <= 3 && SA.Camp.crownWins() >= 3 ? 'commercial' : SA.Camp.category(stage.challenge.number)) :
       (SA.S.arenaEntries('side').some(e => e.key === entry.key) ? 'side' : 'extra');
-    const replay = SA.S.arenaEntries(kind).find(e => e.key === entry.key);
+    const replay = SA.S.arenaEntries(kind).find(e => kind === 'commercial' ? e.rank === 1 : e.key === entry.key);
     assert(replay && replay.replay, '首胜后未成为重打：' + entry.key);
     replay.start();
     const replayMoney = SA.S.d.money, replayLocation = location(), replayWin = result(true);
@@ -195,9 +195,10 @@ function run() {
 
   // 商业赛从独立合同付钱。胜负、平局和重复战报都不能改变原车首胜、物品或解锁。
   function clearCommercial() {
-    for (const entry of SA.S.arenaEntries('commercial')) {
-      assert(entry.replay && !entry.gifts.length && !entry.gift);
+    for (const { rank } of SA.S.arenaEntries('commercial')) {
       for (const outcome of ['loss', 'draw', 'win']) {
+        const entry = SA.S.arenaEntries('commercial')[rank - 1];
+        assert(entry.replay && !entry.gifts.length && !entry.gift);
         const before = JSON.stringify([SA.S.d.camp, SA.S.d.inv, SA.S.d.stockCells, SA.S.d.uniqueClaims, SA.S.d.wins]);
         const cash = SA.S.d.money, battles = SA.S.d.battles;
         entry.start();
@@ -275,7 +276,7 @@ function run() {
       assert(SA.Camp.has('shop') && !SA.Camp.has('street'), '三场教程后先开店和商业赛');
       for (const id of ['bucket', 'tank_s']) assert(SA.Camp.owns(id, 1), '教程后缺配件：' + id);
       for (const id of ['tank_tall', 'cannon_m', 'cockpit_pair']) assert(!SA.Camp.owns(id, 1), '教程提前赠送了 ' + id);
-      assert.deepEqual(Array.from(SA.S.arenaEntries('commercial'), e => e.number), [1, 2, 3]);
+      assert.deepEqual(Array.from(SA.S.arenaEntries('commercial'), e => e.rank), [1, 2, 3]);
       assert.equal(SA.S.arenaEntries('camp')[0].number, 6);
       assert(SA.S.arenaEntries('camp')[0].lock);
       opts = null; SA.S.arenaEntries('camp')[0].start();

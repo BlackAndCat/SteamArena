@@ -731,9 +731,14 @@ SA.Battle = (() => {
     }
   }
 
+  // 车身正撞、冲角、腿踢和撞锤共用实时质量比。轻车撞两倍重的车只传递一半，
+  // 差距再大仍保留四分之一；等重或重车主动进攻不额外增伤。
+  const meleeTransfer = (att, def) => clamp(att.mass / def.mass, 0.25, 1);
+
   function damage(def, att, imp, dmg, broken = null) {
     // 输出倍率只在实际受击入口应用一次；分摊仍按原预算分份，返回实际扣血供反震记账。
     dmg *= att ? att.statMultipliers.damage : 1;
+    if (imp.source === 'melee' && att) dmg *= meleeTransfer(att, def);
     if (!(dmg > 0)) return 0;
     const cell = def.v[imp.layer][imp.r][imp.c];
     if (!alive(cell)) return 0;
@@ -1243,7 +1248,7 @@ SA.Battle = (() => {
             const hitRow = a === p ? target.re : target.r;
             const kick = M.biped.kick || { ram: 12, knock: 0.35, cooldown: 0.7 };
             damage(d, a, { layer: 'body', r: hit.r, c: hit.c, hitR: hitRow, hitC: hit.c, zone: hitRow >= bipedLegStart(d) ? 'leg' : 'hip', source: 'melee', sourceId: 'biped' }, kick.ram * SA.ramMul(a.mass * 1000));
-            if (kick.knock) shove(a, d, kick.knock * T.BIPED_KICK_SHOVE);
+            if (kick.knock) meleeShove(a, d, kick.knock * T.BIPED_KICK_SHOVE);
             a.events.kick++; a.kickCooldown = kick.cooldown;
           }
         }
@@ -1311,8 +1316,8 @@ SA.Battle = (() => {
       p.vx = vcm - T.RAM_RESTITUTION * (vp - vcm);
       e.vx = vcm - T.RAM_RESTITUTION * (ve - vcm);
       // 铲斗 / 撞角的额外击退：两车之间的一对冲量，谁重谁的速度变化小
-      if (knockE) shove(p, e, knockE * T.BIPED_KICK_SHOVE * f);
-      if (knockP) shove(e, p, knockP * T.BIPED_KICK_SHOVE * f);
+      if (knockE) meleeShove(p, e, knockE * T.BIPED_KICK_SHOVE * f);
+      if (knockP) meleeShove(e, p, knockP * T.BIPED_KICK_SHOVE * f);
     } else if (closing > 0) {
       if (newImpact && closing > 6) emit('ram', { x: cx, y: cellY(rows[0].r, p) + HALF, speed: closing, ma: p.mass, mb: e.mass, kinds: [], soft: true, p: true });   // 只通知画面：轻轻碰上
       // 顶牛：按质量合成速度
@@ -1323,6 +1328,11 @@ SA.Battle = (() => {
     const ov = -gap;
     p.x -= ov * e.mass / (p.mass + e.mass);
     e.x += ov * p.mass / (p.mass + e.mass);
+  }
+
+  // 近战附加击退在封顶后再折减，双方向仍是一对冲量。炮弹击退保持原值。
+  function meleeShove(a, t, dv) {
+    shove(a, t, Math.min(dv, K.KNOCK_MAX) * meleeTransfer(a, t));
   }
 
   // a 把 t 往前推：动量守恒的一对冲量。dv 是两车一样重时各自的速度变化；
@@ -1409,7 +1419,7 @@ SA.Battle = (() => {
       s.punch[key] = 1;
       s.heat += pm.heat;
       meleeDamage(o, s, { layer: 'body', r: tgt.r, c: dc, hitR: tr, source: 'melee', sourceId: pc.cell.id }, SA.armorCut(SA.mod(tgt.cell), pm.punch));
-      shove(s, o, pm.punchKnock || T.PISTON_SHOVE);   // 撞锤的推力同样是一对冲量：推重车时自己被弹开得更多
+      meleeShove(s, o, pm.punchKnock || T.PISTON_SHOVE);   // 撞锤的推力同样是一对冲量：推重车时自己被弹开得更多
       const x = frontEdge(s), y = cellY(row, s) + HALF;
       for (let i = 0; i < 10; i++) emit('part', { type: 'steam', x: x, y: y, vx: fxRnd(-90, 90), vy: fxRnd(-120, -15), life: fxRnd(0.4, 0.8), col: undefined });
       B.shake = Math.max(B.shake, 4);
@@ -2828,7 +2838,9 @@ SA.Battle = (() => {
     if (opts?.mode === 'side' && !SA.Side?.canStart(opts)) return false;
     // 资格赛不借用原关卡编号。正式入口与结算都校验签位，冠军预览不能绕过海选。
     if (opts?.mode === 'campaign' && !opts.openingDuel) {
-      if (opts.qualifier) {
+      if (opts.commercial) {
+        if (!SA.S.commercialTicket(opts)) return false;
+      } else if (opts.qualifier) {
         const q = SA.S.d.camp.qualifiers;
         if (!q || SA.Camp.crownWins() !== 3 || SA.Camp.qualified() || opts.contract !== SA.S.d.battles ||
             opts.stageKey !== 'qualifier:' + q.wins || q.draws[q.wins] !== opts.qualifier) return false;

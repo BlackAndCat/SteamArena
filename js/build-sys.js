@@ -135,3 +135,4 @@ SA.BUILD_SYS += '+drive-weapons'; // 车间和战斗按实际撞击、踢击与�
 SA.BUILD_SYS += '+widow-refit'; // 煤灰寡妇首胜发两门炮，重甲改为同期上架，按店价发放改装费。
 SA.BUILD_SYS += '+personal-plans'; // 移除内置测试图，车间只保存和读取玩家自己的蓝图。
 SA.BUILD_SYS += '+league-draw'; // 独立教程、海选抽签和商业奖金，实装展览室车辆，保护最后一件必需部件。
+SA.BUILD_SYS += '+commercial-rotation'; // 商业赛三档独立轮换、逐部件材料配对，质量差只削减轻车近战。

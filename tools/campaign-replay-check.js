@@ -48,6 +48,8 @@ function runtime() {
 function snapshot(SA) {
   const saved = JSON.parse(JSON.stringify(SA.S.d));
   delete saved.news;
+  // 商业赛轮换记录单独检查，不属于首胜进度或资产。
+  delete saved.commercial;
   return saved;
 }
 
@@ -103,7 +105,7 @@ function run() {
   assert.equal(SA.Camp.crownWins(), 3);
   assert(SA.Camp.has('shop') && !SA.Camp.has('street') && SA.Camp.hasMod('mg_s'), '第三胜没有分开商店和街头赛');
   const commercial = () => SA.S.arenaEntries('commercial')[2];
-  assert.deepStrictEqual(Array.from(SA.S.arenaEntries('commercial'), e => [e.number, e.prize]), [[1, 15], [2, 20], [3, 25]]);
+  assert.deepStrictEqual(Array.from(SA.S.arenaEntries('commercial'), e => e.rank), [1, 2, 3]);
   assert.equal(SA.S.arenaEntries('elite').length, 0, '教程后不应同时列出全部比赛');
   const gated = snapshot(SA);
   const preview = SA.S.arenaEntries('camp')[0];

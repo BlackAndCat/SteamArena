@@ -14,12 +14,12 @@ function runtime() {
   let api;
   SA.BattleView = { create(value) { api = value; return null; } };
   const source = process.argv.includes('--baseline') ? execFileSync('git', ['show', 'HEAD:js/battle.js'], { encoding: 'utf8' }) : fs.readFileSync(path.join(__dirname, '../js/battle.js'), 'utf8');
-  const testSource = source.replace('  // 弹开概率：', '  window.__testRecoil = recoilDamage;\n  // 弹开概率：');
+  const testSource = source.replace('  // 弹开概率：', '  window.__testRecoil = recoilDamage; window.__massTest = { damage, meleeShove, shove };\n  // 弹开概率：');
   assert.notStrictEqual(testSource, source, '反震测试入口失效');
   vm.runInContext(testSource, context);
   SA.go = () => {};
   SA.S.reset();
-  return { SA, api, recoil: context.__testRecoil };
+  return { SA, api, recoil: context.__testRecoil, massTest: context.__massTest };
 }
 
 /** 前端撞击件对准敌方可毁的前端装甲，后排另有近、远模块用于分摊。 */
@@ -260,9 +260,29 @@ function noRemoteKick(rt) {
   return B.p.events.kick;
 }
 
+/** 固定入射伤害和部件，只改变交手双方的实时质量；远程和同重基准均不应受影响。 */
+function massResistance(rt) {
+  const { SA, massTest } = rt;
+  const hit = (ratio, source) => {
+    const B = scene(rt), armor = locate(SA, B.e, 'armor');
+    B.p.mass = 4; B.e.mass = 4 * ratio;
+    const loss = massTest.damage(B.e, B.p, { layer: 'body', r: armor.r, c: armor.c, source }, 40);
+    (source === 'melee' ? massTest.meleeShove : massTest.shove)(B.p, B.e, 10);
+    return [loss, B.e.vx];
+  };
+  for (const ratio of [0.5, 1, 1.5, 2, 5]) {
+    const [damage, kick] = hit(ratio, 'melee'), [ranged, normal] = hit(ratio, 'shell');
+    const k = Math.max(0.25, Math.min(1, 1 / ratio));
+    assert.equal(ranged, 40);
+    assert(Math.abs(normal - 20 / (1 + ratio)) < 1e-6);
+    assert(Math.abs(damage - 40 * k) < 1e-6 && Math.abs(kick - normal * k) < 1e-6);
+  }
+  return true;
+}
+
 function run() {
   const rt = runtime();
-  return { intact: intact(rt), wreck: wreck(rt), gates: gates(rt), fastImpact: fastImpact(rt), recoilRouting: recoilRouting(rt), mirrored: mirrored(rt), bipedZone: bipedZone(rt), piston: piston(rt), noRemoteKick: noRemoteKick(rt) };
+  return { massResistance: massResistance(rt), intact: intact(rt), wreck: wreck(rt), gates: gates(rt), fastImpact: fastImpact(rt), recoilRouting: recoilRouting(rt), mirrored: mirrored(rt), bipedZone: bipedZone(rt), piston: piston(rt), noRemoteKick: noRemoteKick(rt) };
 }
 
 module.exports = { run };
