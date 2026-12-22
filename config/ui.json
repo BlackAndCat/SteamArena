@@ -804,6 +804,7 @@
     "editor_9916d8c2dbd0": "库存 0 · 仅可试摆",
     "editor_preview": "试摆 {{0}} · {{1}}",
     "editor_no_charge": "松手不扣钱",
+    "editor_support_loss": "此件损毁，虚线框内模块可能脱落",
     "editor_preview_reload": "装填率 {{0}}% → {{1}}%",
     "editor_preview_speed": "车速 {{0}} → {{1}} km/h",
     "editor_buy_fit": "买并安装 {{0}}",

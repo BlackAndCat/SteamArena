@@ -190,3 +190,4 @@ SA.BUILD_VIS += '+commercial-recap'; // 商赛海报标明旧伤规则，胜局�
 SA.BUILD_VIS += '+hit-parts'; // 实战命中叉跟随实际受伤的部件，零件下沿短暂显示实扣刻度。
 SA.BUILD_VIS += '+commercial-offer'; // 选中签的额外现金条件与基础奖金分开呈现。
 SA.BUILD_VIS += '+queen-shadow'; // 巨炮保险灯与锁定同步，虚线弹影出膛后改为实线。
+SA.BUILD_VIS += '+support-outline'; // 蓝图按需描出支点损毁会牵连的零件，选件操作留在可视区。

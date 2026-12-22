@@ -131,6 +131,7 @@ SA.Editor = (() => {
     st.armor = intro && armorTarget();
     st.reward = intro && rewardTarget();
     st.first = intro && (lessonStage() <= 1 || !!st.armor || !!st.reward);
+    st.inspectSupports = !stageWorkbench() && !routeMode() && lessonStage() >= 3;
     st.mouseX = st.mouseY = null;
     st.anchor = null;
     if (st.first) { st.dock = 'mods'; st.shop = false; st.cat = 'all'; st.layer = 'body'; }
@@ -701,6 +702,8 @@ SA.Editor = (() => {
     st.pick = same ? null : { layer: src.layer, r: src.r, c: src.c };
     st.sel = null;
     renderDock();
+    // 超载告警或窄窗换行会把选件操作挤到纸页下方。只滚动左侧工单，蓝图不跟着跳。
+    if (st.desktop && st.pick && !st.first) sheetEl.scrollTop = sheetEl.scrollHeight - sheetEl.clientHeight;
   }
 
   function changed(installed) {
@@ -1404,8 +1407,8 @@ SA.Editor = (() => {
           : n || !soldHere ? h('span', { class: 'cnt' }, h('b', {}, `×${n}`), h('small', {}, SA.Config.text("editor_780c5fd5b105")))
           : h('span', { class: 'cnt buy' }, h('b', {}, partPrice(id)), h('small', {}, routeMode() ? SA.Config.text('route_craft_verb') : SA.Config.text("editor_cc6f86bd41a6"))));
         if (n && !shop && (st.rewards?.has(key) || d().opening?.phase === 'build')) row.classList.add('earned');
-        // 触屏松手后清单会滚到报价。此时浏览器合成的悬停常落回原货架，不能用旧纸条挡住两个购买键。
-        if (!st.first && (st.desktop || !st.offer)) SA.PX.ui.tip(row, () => modTip(id, mt, cell));
+        // 触屏松手会重排清单。蓝图选件和报价期间，不让落回原货架的悬停纸条挡住图纸和操作键。
+        if (!st.first && (st.desktop || (!st.offer && !st.pick))) SA.PX.ui.tip(row, () => modTip(id, mt, cell));
         if ((st.first && st.build) || (!n && !soldHere)) row.disabled = true;
         row.addEventListener('pointerdown', (e) => { if (e.button === 0) beginPress(e, { kind: 'inv', id, key }); });
         row.addEventListener('pointermove', onMove);
@@ -1981,6 +1984,25 @@ SA.Editor = (() => {
     }, project);
   }
 
+  // 桌面停在主体件上，触屏点中它时，才在蓝图上试断这个支点。
+  // 选件后移向别处就让位给搬移预览。车况快照改变时，即使仍在原格也要重算。
+  let supportMemo;
+  function supportPreview(O, t) {
+    const pick = st.pick;
+    const show = st.inspectSupports && !st.first && !st.up && !st.press && !st.sel && !st.offer && !pick?.gun;
+    const at = show && (st.desktop ? st.layer === 'body' && st.hover && O[st.hover.r][st.hover.c] : pick);
+    if (!at || (pick && (pick.layer !== 'body' || pick.r !== at.r || pick.c !== at.c))) {
+      supportMemo = null;
+      return null;
+    }
+    const cell = veh().body[at.r][at.c];
+    if (!SA.V.alive(cell)) return null;
+    if (supportMemo?.cell !== cell || supportMemo.stats !== st.stats) supportMemo = { cell, stats: st.stats, since: t };
+    if (!pick && t - supportMemo.since < 0.32) return null;
+    supportMemo.falls ??= SA.V.supportLosses(veh(), at.r, at.c);
+    return supportMemo.falls.length ? supportMemo.falls : null;
+  }
+
   function draw(t) {
     const v = veh();
     g.clearRect(0, 0, W, H);
@@ -2141,15 +2163,32 @@ SA.Editor = (() => {
       }
     }
 
+    // 虚线与战报的脱落轮廓对应。侧挂向内缩一格像素，与同位的主体分开。
+    const falls = supportPreview(O, t);
+    if (falls) {
+      g.save();
+      for (const a of falls) {
+        const [x, y, w, h] = boxOf(v, a.layer, a.r, a.c), pad = a.layer === 'side' ? 3 : 1;
+        g.setLineDash([]); g.lineWidth = 2; g.strokeStyle = '#291f1b';
+        g.strokeRect(x + pad, y + pad, w - pad * 2, h - pad * 2);
+        g.setLineDash([5, 3]); g.strokeStyle = '#ffdc76';
+        g.strokeRect(x + pad, y + pad, w - pad * 2, h - pad * 2);
+      }
+      g.restore();
+    }
     g.restore();
     const lens = magnifyDrop(hv);
     tipEl.classList.toggle('lens-left', lens === 'left');
     tipEl.classList.toggle('lens-right', lens === 'right');
     const tip = tipText();
-    const text = tip ? tip.text : '';
+    const describe = !!falls && !tip?.err;
+    const text = describe ? (st.desktop && tip ? tip.text + ' · ' : '') + SA.Config.text('editor_support_loss') : tip?.text || '';
     if (tipEl._t !== text) { tipEl._t = text; tipEl.textContent = text; tipEl.hidden = !text; }
     tipEl.classList.toggle('err', !!(tip && tip.err));
-    if (st.desktop && text && st.mouseX != null) {
+    tipEl.classList.toggle('support-tip', describe);
+    if (describe && st.desktop) {
+      tipEl.style.left = tipEl.style.top = '';
+    } else if (st.desktop && text && st.mouseX != null) {
       tipEl.style.left = Math.max(4, Math.min(st.mouseX + 18, innerWidth - tipEl.offsetWidth - 8)) + 'px';
       tipEl.style.top = Math.max(4, Math.min(st.mouseY + 22, innerHeight - tipEl.offsetHeight - 8)) + 'px';
     }

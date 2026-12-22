@@ -156,3 +156,4 @@ SA.BUILD_SYS += '+bastion-range'; // 八强独立重炮测距，炮身在同一�
 SA.BUILD_SYS += '+commercial-hits'; // 商业赛胜局保留逐件实伤供本场查看，不写入存档。
 SA.BUILD_SYS += '+commercial-bonus'; // 两台商业赛专用轻装车，按赛票与逐件实扣核发额外奖金。
 SA.BUILD_SYS += '+queen-breakout'; // 决赛舱前破防后前压，巨炮预告完成才向锁定的地点开火。
+SA.BUILD_SYS += '+support-check'; // 从参战副本计算单件失去承力后的脱落范围。

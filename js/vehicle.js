@@ -565,6 +565,20 @@ SA.V = (() => {
     return supported;
   }
 
+  // 在参战副本上试断一个主体支点。保留被毁件的占格，和战斗里的断带残架一致。
+  // 只比较前后承力关系，不推算爆炸波及，也不把原本就悬空或已损毁的零件算进去。
+  function supportLosses(v, r, c) {
+    const sample = battleCopy(v), root = sample.body[r][c];
+    if (!alive(root)) return [];
+    const O = occ(sample), before = supportedCells(sample, O);
+    root.hp = 0;
+    const after = supportedCells(sample, O), losses = [];
+    each(sample, (cell, r, c, layer) => {
+      if (alive(cell) && before.has(cell) && !after.has(cell)) losses.push({ layer, r, c });
+    });
+    return losses;
+  }
+
   // 出战检查：逐个模块找出悬空（没有一路连到底盘）或摆放不合规的。
   // 连通规则：从底盘出发，四周紧贴的主体模块都算连上（可以侧挂、可以悬挑）；撞击件不传导支撑
   function issues(v) {
@@ -1177,5 +1191,5 @@ SA.V = (() => {
   }
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
-  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, layout, fromLayout, fromCells, countIds, blockedList, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
+  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, countIds, blockedList, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
 })();

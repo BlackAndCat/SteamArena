@@ -692,6 +692,7 @@
     "editor_9916d8c2dbd0": "0 in stock · Preview only",
     "editor_preview": "Preview {{0}} · {{1}}",
     "editor_no_charge": "No charge on drop",
+    "editor_support_loss": "If this breaks, outlined parts may fall off.",
     "editor_preview_reload": "Reload rate {{0}}% → {{1}}%",
     "editor_preview_speed": "Speed {{0}} → {{1}} km/h",
     "editor_buy_fit": "Buy & install {{0}}",

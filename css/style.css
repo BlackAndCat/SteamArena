@@ -1694,8 +1694,9 @@ body[data-yard] #screen { min-height: 0; }
   .ed-dock .dock-ctx { flex: none; min-height: 0; max-height: none; overflow: visible; padding: 2px; gap: 4px; flex-wrap: wrap; }
   .ed-dock .dock-ctx .info { min-width: 0; flex-basis: 100%; font-size: 12px; overflow-wrap: anywhere; }
   .ed-dock .dock-ctx .thumb { max-width: 48px; max-height: 36px; object-fit: contain; }
-  .ed-dock .dock-ctx .acts { flex-wrap: wrap; justify-content: flex-start; flex: none; }
-  .ed-dock .dock-ctx .acts .btn { flex: none; white-space: nowrap; min-height: 32px; }
+  /* 工单位于窄侧栏。长升级费用可以换行，拆下和维修键不能挤出屏幕。 */
+  .ed-dock .dock-ctx .acts { flex-wrap: wrap; justify-content: flex-start; flex: 0 0 100%; min-width: 0; }
+  .ed-dock .dock-ctx .acts .btn { flex: none; max-width: 100%; white-space: normal; min-height: 32px; }
   .ed-cat { flex-direction: column-reverse; min-height: 0; gap: 2px; }
   .ed-cat .ed-panel { flex: none; min-height: 0; max-height: none; border-width: 6px; }
   /* 分类横向滑动，目录随侧栏纵向滚动；复位旧手机多列模板，保证最末分类也可达。 */
@@ -2251,6 +2252,15 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .desktop-workshop .ed-tip {
   position: fixed; z-index: 71; transform: none; bottom: auto; white-space: pre;
   width: max-content; max-width: 90vw; pointer-events: none;
+}
+/* 支点纸条贴在图框边上，给虚线圈出的零件让路。竖屏上方工具条下还留一行。 */
+.ed .ed-tip.support-tip {
+  position: absolute; z-index: 71; inset: auto auto 5px 50%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - 12px); white-space: normal;
+  border-width: 6px; border-image-width: 6px;
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .ed .ed-tip.support-tip { top: 48px; bottom: auto; font-size: 12px; }
 }
 .desktop-workshop .first-name { display: flex; align-items: center; gap: 10px; --ink: #235126; --fill: #acd989; }
 .desktop-workshop .first-name.tight { --ink: #643709; --fill: #ffd66b; }
