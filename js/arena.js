@@ -42,6 +42,8 @@ SA.Arena = (() => {
     const welcome = SA.Camp.crownWins() === 3 && !SA.Camp.qualified() && !d().camp.leagueIntro;
     if (welcome) st.mode = 'commercial';
     else if (mode) st.mode = mode;
+    // 跳过教程后第一次从车间出战定位到首签。抽签后照常保留玩家自己选择的页签。
+    else if (d().opening?.skipped && !d().camp.qualifiers && SA.Camp.crownWins() === 3) st.mode = 'qualifier';
     else if (SA.S.isRouteMode()) st.mode = 'route';
     if (!modes().some(([k]) => k === st.mode)) st.mode = 'camp';
     // 当前玩法保留到车间、返院和重载，普通战役页签恢复金币经济。

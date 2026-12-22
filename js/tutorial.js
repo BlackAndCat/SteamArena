@@ -7,7 +7,8 @@ window.SA = window.SA || {};
 SA.Guide = (() => {
   const h = SA.h;
   const key = (id) => `guide:${id}`;
-  const seen = (id) => SA.Story.seen(key(id));
+  // 整套跳过跟随本次游戏存档，重开后仍可从头学习，不污染逐条已读记录。
+  const seen = (id) => !!SA.S.d?.opening?.skipped || SA.Story.seen(key(id));
   const mark = (id) => SA.Story.mark(key(id));
   const $ = (sel) => (typeof sel === 'function' ? sel() : typeof sel === 'string' ? document.querySelector(sel) : (sel || null));
 
@@ -90,6 +91,7 @@ SA.Guide = (() => {
   }
   function focusStep(id, target, fallback, next, locate, ...args) {
     clear();
+    if (SA.S.d?.opening?.skipped) return;
     const el = $(target);
     if (!el?.isConnected) return;
     const sp = spot(true, locate), page = SA.current, events = new AbortController();

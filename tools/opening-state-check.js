@@ -10,6 +10,7 @@ SA.S.reset();
 SA.S.d.money = 17; SA.S.save(); SA.S.load();
 assert.equal(SA.S.d.money, 17);
 assert.equal(SA.S.d.opening, undefined);
+assert.equal(SA.S.skipTutorial(), false, '没有序战标记的旧档不能被改写');
 assert.equal(SA.S.finishOpeningDuel(), false);
 assert.equal(SA.Camp.stage(0, 0).rewardMoney, false);
 memory.clear(); SA.S.load();
@@ -81,7 +82,7 @@ SA.S.save(); SA.S.load(); SA.Camp.backfill();
 assert.equal(SA.S.d.money, firstPrize + secondPrize);
 assert.equal(SA.S.invCount('cannon_s'), 1);
 assert.equal(SA.S.d.opening.phase, 'complete');
-// 真实零金币开局的第三胜才发出线补贴。重试不能提款，首胜到手可直接买齐第一轮改装。
+// 教程赛只发三笔首胜奖金，重试不能提款。
 for (let i = 0; i < 2; i++) {
   SA.S.arenaEntries('camp').find(x => x.next).start();
   SA.S.settleBattle(result({ win: false, draw: true }));
@@ -90,15 +91,30 @@ assert.equal(SA.S.d.money, firstPrize + secondPrize);
 SA.S.arenaEntries('camp').find(x => x.next).start();
 const qualified = result({ win: true });
 SA.S.settleBattle(qualified);
-assert.equal(SA.S.d.money, 450);
+assert.equal(SA.S.d.money, 200);
 SA.S.settleBattle(qualified);
-assert.equal(SA.S.d.money, 450);
-for (const id of ['track', 'cannon_m', 'tank_tall']) assert(SA.S.buy(id), '出线改装买不到 ' + id);
-assert.equal(SA.S.d.money, 22);
+assert.equal(SA.S.d.money, 200);
 assert.equal(SA.S.invCount('bucket'), 1);
 assert.equal(SA.S.invCount('cannon_s'), 1);
-// 海选改装只余 22 镑时仍可直冲。首胜后若选购重甲，库存和余款应与原来的实物奖励一致。
+// 正常通关和快进必须带来完全相同的装车加库存总数、商店权限和海选资格。
+function assets() {
+  const { vehicle, inv, money, camp } = SA.S.d, parts = { ...inv };
+  SA.V.each(vehicle, cell => { parts[cell.id] = (parts[cell.id] || 0) + 1; });
+  return { parts, money, feat: [...camp.feat], mods: [...camp.mods], ch: camp.ch, st: camp.st, mat: camp.mat };
+}
+const earned = assets();
+assert.deepStrictEqual(earned.parts, { mg_s: 1, boiler_s: 1, track: 1, helmet: 1, cannon_s: 1, tank_s: 1, plate: 2, bucket: 1 });
+// 海选结束前不能挑战寡妇或购买重甲。三场海选只发各自首胜奖，不代领冠军赛奖。
 assert(!SA.S.buyable('armor_heavy'));
+for (let round = 0; round < 3; round++) {
+  assert(SA.S.arenaEntries('camp')[0].lock);
+  SA.S.arenaEntries('qualifier')[0].start();
+  assert.equal(opts.stageKey, 'qualifier:' + round);
+  SA.S.settleBattle(result({ win: true }));
+}
+assert.equal(SA.S.d.money, 400);
+for (const id of ['track', 'tank_tall']) assert(SA.S.buy(id), '出线改装买不到 ' + id);
+const balance = SA.S.d.money;
 SA.S.arenaEntries('camp').find(x => x.next).start();
 const widow = result({ win: true });
 SA.S.settleBattle(widow);
@@ -106,8 +122,46 @@ assert.equal(SA.S.invCount('armor_heavy'), 0);
 assert(SA.S.buy('armor_heavy'));
 SA.S.settleBattle(widow);
 SA.S.save(); SA.S.load(); SA.Camp.backfill();
-assert.equal(SA.S.d.money, 22 + 770);
+assert.equal(SA.S.d.money, balance + widow.prize - SA.buyPrice('armor_heavy'));
 assert.equal(SA.S.invCount('armor_heavy'), 1);
+assert.equal(SA.S.skipTutorial(), false, '正式比赛后不能重新领取教程奖励');
+
+// 从新档、组装中和打过一场、两场时分别跳过。读档后不能重复领取，也不能伪造比赛记录。
+for (const step of [-1, 0, 1, 2]) {
+  assert(SA.S.restartGame());
+  if (step >= 0) {
+    SA.S.finishOpeningDuel();
+    for (const { cell, r, c, layer } of parts.slice(0, step ? 4 : 2))
+      SA.S.installStock(SA.S.d.vehicle, cell.id, r, c, 1, layer, null, [], null);
+    SA.S.d.vehicle.name = '快进回归';
+  }
+  for (let i = 0; i < step; i++) {
+    SA.S.arenaEntries('camp').find(x => x.next).start();
+    SA.S.settleBattle(result({ win: true }));
+  }
+  assert(SA.S.skipTutorial());
+  SA.S.load(); SA.Camp.backfill();
+  assert.deepStrictEqual(assets(), earned);
+  if (step >= 0) assert.equal(SA.S.d.vehicle.name, '快进回归');
+  assert.equal(SA.S.d.wins, Math.max(0, step));
+  assert.equal(SA.S.d.battles, Math.max(0, step));
+  assert(SA.S.d.opening.skipped && SA.S.openingReady());
+  assert.deepStrictEqual({ ...SA.S.d.inv }, { mg_s: 1, plate: 1, bucket: 1 });
+  assert.equal(SA.UI.raceGoal().mode, 'qualifier');
+  assert.equal(SA.S.arenaEntries('qualifier')[0].key, 'qualifier:0');
+  assert.equal(SA.S.arenaEntries('commercial').length, 3);
+  assert(SA.S.arenaEntries('camp')[0].lock);
+  assert.equal(SA.S.skipTutorial(), false);
+  assert.deepStrictEqual(assets(), earned);
+}
+// 写入失败保留原存档和内存里的原车，下一次仍可正常开始。
+assert(SA.S.restartGame());
+const original = SA.S.d, setItem = context.localStorage.setItem;
+context.localStorage.setItem = () => { throw Error('存储已满'); };
+assert.equal(SA.S.skipTutorial(), false);
+assert.strictEqual(SA.S.d, original);
+context.localStorage.setItem = setItem;
 assert.equal(SA.S.restartGame(), true);
 assert.equal(SA.S.d.opening.phase, 'duel');
+assert(SA.S.canSkipTutorial() && !SA.S.d.opening.skipped);
 console.log(JSON.stringify({ openingState: true, assembly: true, firstPrize, secondPrize, replaySafe: true, legacySafe: true }));

@@ -493,6 +493,12 @@ SA.Story = (() => {
     // 继续入口按实际可打的轮次标记存档，不再显示作者编排车辆用的章节编号。
     const goal = SA.UI.raceGoal(), savePlace = [goal.round, goal.name].filter(Boolean).join(' · ');
     const go = h('button', { class: 'btn primary title-go', type: 'button' }, fresh ? '开始游戏' : SA.Config.text('title_continue'));
+    // 跳过是独立选择。默认焦点和回车仍走正常开始或继续，写档失败时留在标题。
+    const skip = SA.S.canSkipTutorial() ? h('button', { class: 'btn title-skip', type: 'button', 'data-page-key': 'title-skip', onclick: () => {
+      if (left) return;
+      if (SA.S.skipTutorial()) start(() => SA.nav('garage'));
+      else root.querySelector('.title-save').textContent = SA.Config.text('ui_200b105318dc');
+    } }, SA.Config.text('title_skip_tutorial')) : null;
     const restart = !fresh && !SA.Camp.isDesignMode()
       ? h('button', { class: 'btn title-new', type: 'button', 'data-page-key': 'title-new', onclick: confirmNewGame }, SA.Config.text('title_new_game')) : null;
     const edit = !SA.RELEASE ? h('button', { class: 'btn small', type: 'button', 'data-story-action': '1' }, '编排开场剧情') : null;
@@ -506,7 +512,7 @@ SA.Story = (() => {
       h('div', { class: 'title-card' }, em,
         h('h1', { class: 'title-name' }, '蒸汽竞技场'),
         h('div', { class: 'title-sub' }, 'STEAM  ARENA'),
-        h('div', { class: 'title-actions' }, go, restart), edit,
+        h('div', { class: 'title-actions' }, go, skip, restart), edit,
         h('div', { class: 'title-save' }, fresh ? '新的存档' : `继续存档 · ${savePlace}`), land, route));
     document.body.append(root);
     const g = bg.getContext('2d'), eg = em.getContext('2d');
@@ -551,11 +557,8 @@ SA.Story = (() => {
         h('div', { class: 'dialog-actions' },
           h('button', { class: 'btn', autofocus: true, onclick: () => prompt.close() }, SA.Config.text('editor_2cd0f3be8738')),
           h('button', { class: 'btn danger', onclick: () => {
-            // 仅在正式档落盘成功后清剧情。标题还没进入战场，可直接沿用开始按钮的序战分流。
-            if (!SA.S.restartGame()) { error.hidden = false; return; }
-            reset();
-            prompt.close();
-            start();
+            // 重开后同样回到新档标题，保留正常开始和跳过教程两个选择。
+            if (!SA.restartGame()) error.hidden = false;
           } }, SA.Config.text('ui_0d031bc74539'))));
       prompt.onclose = () => prompt.remove();
       root.append(prompt);
@@ -623,7 +626,7 @@ SA.Story = (() => {
   }
   // 战斗教程台词：只在第一关第一次开打时有；返回 null 就不演。dev = 'desktop' | 'touch'，决定操作教学用哪一套
   function tutorial(opts, dev = 'desktop') {
-    if (seen('tutorial') || opts.mode !== 'campaign' || opts.replay) return null;
+    if (SA.S.d?.opening?.skipped || seen('tutorial') || opts.mode !== 'campaign' || opts.replay) return null;
     const st = SA.Camp.current();
     if (!st || st.ci !== 0 || st.si !== 0) return null;
     // 每句还原成 { who, text }：老格式的纯字符串是远房亲戚说的；对象里没写 who 的就是旁白（编辑器里选的「旁白」）

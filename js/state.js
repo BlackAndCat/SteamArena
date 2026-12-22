@@ -165,6 +165,57 @@ SA.S = (() => {
     return save();
   }
 
+  // 只给还在前三场或尚未看完第三胜车间教学的新流程存档提供入口。
+  function canSkipTutorial() {
+    return !!d.opening && !d.opening.skipped && !SA.Camp.isDesignMode() &&
+      (SA.Camp.inPasture() || (SA.Camp.crownWins() === 3 && !d.camp.leagueIntro));
+  }
+
+  // 取用这辆车和库存里的实物，按教学中的参考位置装好炮、甲片和水罐。
+  // 中途读档若玩家已自行改过布局，保留原车，剩余奖励照常入库。
+  function fitTutorialCar() {
+    const layout = SA.V.layout(starterVehicle()).b;
+    const gun = layout.find(part => part[2] === 'mg_s');
+    const [r, c] = gun;
+    gun[2] = 'plate';
+    layout.push([r - 1, c, 'cannon_s'], [r - 2, c, 'tank_s']);
+    const current = SA.V.layout(d.vehicle);
+    if (current.s.length || current.b.some(([y, x, id]) =>
+      !(id === 'mg_s' && y === r && x === c) && !layout.some(([row, col, part]) => y === row && x === col && id === part))) return;
+    if (layout.some(([y, x, id]) => d.vehicle.body[y][x]?.id !== id && !d.inv[SA.invKey(id, 1)])) return;
+    const v = SA.V.create(d.vehicle.name);
+    const mg = d.vehicle.body[r][c];
+    if (mg?.id === 'mg_s') addInv(mg.id, 1, mg.mt, mg);
+    for (const [y, x, id] of layout) {
+      const old = d.vehicle.body[y][x];
+      SA.V.mount(v, old?.id === id ? old : takeStock(id, 1), y, x);
+    }
+    d.vehicle = v;
+    SA.Camp.syncLim();
+  }
+
+  // 跳过只补未领的首胜奖金、实物和权限，不伪造战报、战绩或声望。
+  // 用存档副本一次写入，避免保存失败后重试再次领钱。
+  function skipTutorial() {
+    if (!canSkipTutorial()) return false;
+    const previous = d;
+    d = JSON.parse(JSON.stringify(previous));
+    // 序战前的四件仍在车上，初始余额与正常进入组装时一样归零。
+    if (d.opening.phase === 'duel') d.money = 0;
+    for (let i = SA.Camp.crownWins(); i < 3; i++) {
+      const stage = SA.Camp.current();
+      SA.Camp.win(stage);
+      if (stage.rewardMoney) d.money += stage.prize;
+    }
+    fitTutorialCar();
+    d.opening = { phase: 'complete', skipped: true };
+    d.camp.leagueIntro = true;
+    d.news = SA.Config.text('league_qualifier_round', 1);
+    if (save()) return true;
+    d = previous;
+    return false;
+  }
+
   // 普通战役可以裸车冲撞。第一次组装要求有能开火的武器，避免漏装或挡住唯一的机枪。
   function openingReady(stats = SA.V.stats(d.vehicle)) {
     return stats.canDeploy && stats.weapons > 0 && !stats.blocked.length;
@@ -415,6 +466,8 @@ SA.S = (() => {
   }
   function metRival(id) {
     if (d.encounters?.[id]) return true;
+    // 快进前三场只发放通关权益。没真正交手的教程车在商业赛中仍显示剪影。
+    if (d.opening?.skipped && [1, 2, 3].includes(id)) return false;
     // 旧档只采信可证明已出场的记录，当前未打的签和仅解锁的关卡都不算。
     const q = d.camp.qualifiers;
     if (q?.draws.slice(0, q.wins).includes(id)) return true;
@@ -995,5 +1048,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { load, save, restartGame, finishOpeningDuel, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell };
+  return { load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell };
 })();
