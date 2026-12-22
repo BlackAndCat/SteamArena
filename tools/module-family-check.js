@@ -144,6 +144,8 @@ function checkProgressAndShop(SA) {
   SA.Battle.start = value => { opts = value; };
   for (let n = 0; n <= 26; n++) {
     if (n > 0) {
+      // 三场教程之后先从正式入口通过海选，其奖励不占用原车编号，也不增加冠军胜场。
+      if (n === 4) require('./qualifier-fixture').qualify(SA);
       const category = SA.Camp.category(n), progress = SA.Camp.crownWins();
       const entry = SA.S.arenaEntries(category).find(e => e.number === n);
       assert(entry && !entry.replay && !entry.lock, `原第${n}场没有开放`);

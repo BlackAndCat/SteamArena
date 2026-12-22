@@ -1048,7 +1048,7 @@ SA.Editor = (() => {
       if (severe && k === 'speed') meter.append(h('span', { class: 'power-stop-note' }, SA.Config.text('editor_no_speed')));
       stats.append(k === 'reload' ? SA.UI.reloadTip(meter, s, veh()) : meter);
     };
-    if (s.boilers || !st.build) row('power', 'editor_c9f16bb1e9d3', Math.round(s.demand) + '/' + Math.round(s.supply), s.supply ? s.demand / s.supply : 0);
+    if (s.boilers || !st.build) row('power', 'editor_c9f16bb1e9d3', SA.UI.powerReading(s), s.supply ? s.demand / s.supply : 0);
     // 双足腿件有质量，但不占底盘承重。载重条与出战校验都按满水载重计算。
     row('weight', 'editor_load', SA.tons(s.loadKg), s.load ? s.loadKg / s.load : 0);
     if (s.boilers) row('speed', 'arena_0e14d148b46b', SA.kmh(s.topSpeed), s.topSpeed / 100);

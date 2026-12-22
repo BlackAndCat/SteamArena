@@ -8,34 +8,61 @@ SA.CampUI = (() => {
   const { salvageOptions, unlockLines, chIndex, stage, dev } = SA.Camp;
 
   // 只比较车上同款普通件的最低材质。耐久改装和唯一件有各自的价值，领取只入库，不替玩家换装。
-  function mountedMaterial(x) {
-    if (x.unique) return null;
-    let low = Infinity, high = 0;
-    SA.V.each(d().vehicle, cell => {
+  function mountedComparison(x) {
+    if (x.unique) return {};
+    const v = d().vehicle;
+    let low = Infinity, high = 0, slot;
+    SA.V.each(v, (cell, r, c, layer) => {
       if (cell.id !== x.id || SA.isUnique(cell)) return;
-      low = Math.min(low, cell.mt || 1);
-      high = Math.max(high, cell.mt || 1);
+      const mt = cell.mt || 1;
+      if (mt < low) slot = null;
+      low = Math.min(low, mt);
+      high = Math.max(high, mt);
+      // 同档有多件时优先比较完好的普通件。报废或专项改造的部件不能假定可原位替换。
+      if (mt !== low || !SA.V.alive(cell) || cell.refit) return;
+      const hurt = cell.hp < SA.V.maxHp(cell);
+      if (!slot || (slot.hurt && !hurt)) slot = { r, c, layer, hurt };
     });
-    if (!high) return null;
-    return h('div', { class: x.mt > low ? 'salvage-higher' : 'muted' },
+    if (!high) return {};
+    const material = h('div', { class: x.mt > low ? 'salvage-higher' : 'muted' },
       SA.Config.text(low === high ? 'salvage_current' : 'salvage_mounted', SA.MATS[low].name));
+    if (!slot || !M[x.id].supply || x.mt <= low) return { material };
+    // 同款锅炉只置换一个锚点，保留其它锅炉、载荷、武器及旧伤。装填率沿用车间的整车计算。
+    const copy = SA.V.clone(v), { layer, r, c, hurt } = slot, part = SA.newCell(x.id, x.mt);
+    copy[layer][r][c] = null;
+    if (!SA.V.canPut(copy, x.id, r, c, part).fit) return { material };
+    copy[layer][r][c] = part;
+    const rate = car => Math.round(SA.V.stats(car).power * 100) + '%';
+    const before = rate(v), after = rate(copy);
+    return { material, swap: before === after ? null : h('div', { class: 'salvage-higher' },
+      SA.Config.text(hurt ? 'salvage_repair_swap' : 'salvage_swap', before, after)) };
   }
 
-  function salvageDialog(survivors, next, received, onReport = false) {
+  function salvageDialog(survivors, next, received, onReport = false, claimed = []) {
     const opts = salvageOptions(survivors).sort((a, b) => !!b.unique - !!a.unique);
     if (!opts.length) { next(); return; }
     const list = h('div', { class: 'salvage' });
+    // 绿色回执没有领取键，也不占三个候选位。跳过缴获只会放弃下方的额外一件。
+    if (claimed.length) list.append(h('div', { class: 'salvage-claimed' },
+      h('b', {}, '✓ ', SA.Config.text('arena_first_win_claimed')),
+      ...claimed.map(item => {
+        const rule = SA.uniqueByKey(item.key);
+        const name = SA.Config.text('module_material_name', SA.MATS[item.mt].name, rule?.name || M[item.id].name);
+        return h('span', {}, SA.SPR.moduleCanvas(item.id, 0.5, item.mt, rule?.look), name + ' ×' + item.count);
+      })));
     const actions = opts.map(x => {
       const part = x.unique?.name || M[x.id].name;
       const name = x.mt > 1 ? SA.Config.text('module_material_name', SA.MATS[x.mt].name, part) : part;
       // 辅助件的效果无法从耐久和重量看出。展开时与车间共用模块说明及对应尺寸的挂点。
       const mount = SA.V.mountHint(x.id);
+      const { material, swap } = mountedComparison(x);
       // 文本管理器按实物身份识别卡片，避免随机排序后沿用上次位于第一格的装备参数。
       const card = h('div', { class: `dlg-item ${x.unique ? 'uniq-card' : ''}`, 'data-page-key': `salvage:${x.unique?.key || x.id}:${x.mt}` },
         SA.SPR.moduleCanvas(x.id, 1, x.mt, x.look),
-        h('div', { class: 'salvage-info' }, h('b', {}, part), ' ', matChip(x.mt), mountedMaterial(x),
+        h('div', { class: 'salvage-info' }, h('b', {}, part), ' ', matChip(x.mt), material,
           x.unique ? h('div', { class: 'uniq-note' }, SA.Config.text("camp_ui_b98b7fd2b55b"), ' · ', SA.Config.text("camp_ui_a42c41f45f38")) : null),
         h('details', {}, h('summary', {}, SA.Config.text('salvage_stats')),
+          swap,
           M[x.id].desc ? h('div', { class: 'salvage-purpose' }, M[x.id].desc) : null,
           mount ? h('div', { class: 'salvage-mount' }, mount) : null,
           SA.UI.statLine(x.id, x.mt)));
@@ -50,7 +77,8 @@ SA.CampUI = (() => {
         next();
       } };
     });
-    SA.UI.dialog(SA.Config.text("camp_ui_5cbdfd1def9d"), list, actions, SA.Config.text('salvage_skip'), next);
+    const title = claimed.length ? SA.Config.text('salvage_bonus', 1) : SA.Config.text("camp_ui_5cbdfd1def9d");
+    SA.UI.dialog(title, list, actions, SA.Config.text('salvage_skip'), next);
   }
 
   // u.lines：额外的整句（比如支线开放），和解锁清单排在一起

@@ -149,3 +149,4 @@ SA.BUILD_SYS += '+gun-clearance'; // 射界判定带回实际存活的遮挡部�
 SA.BUILD_SYS += '+duke-winch'; // 公爵固定抛钩瞄点，近身锤撞和喷火后退开重整。
 SA.BUILD_SYS += '+decision-loss-chain'; // 计时裁决停表，战损保留每个脱落件最后失去的支点。
 SA.BUILD_SYS += '+widow-relocate'; // 煤灰寡妇越箱抛射，利用装填换位，隔次试探炮位。
+SA.BUILD_SYS += '+boiler-units'; // 锅炉说明按材质实算动力，公制马力单位跟随语言。

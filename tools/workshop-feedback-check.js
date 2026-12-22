@@ -152,11 +152,13 @@ function performance() {
   heat.dispatch('click', { pointerType: 'touch' }); assert.strictEqual(popup.hidden, false);
   heat.dispatch('click', { pointerType: 'touch' }); assert.strictEqual(popup.hidden, true);
   // 整张性能单使用可见文本保留单位，非像素性能表也应逐条提供条内读数。
-  const stats = SA.UI.pxStats(s, SA.S.d.vehicle, null, true);
+  const demand = { ...s, demand: 30.1, supply: 30 };
+  const stats = SA.UI.pxStats(demand, SA.S.d.vehicle, null, true);
   const power = stats.children.find(el => el.dataset?.stat === 'power');
-  assert(power && power.children[2].textContent.includes('/'), '动力条缺少条内数值');
-  const bars = SA.UI.statBars(s, SA.S.d.vehicle);
+  assert.equal(power.children[2].textContent, '30.1/30 kW', '动力轻微超额被取整隐藏');
+  const bars = SA.UI.statBars(demand, SA.S.d.vehicle);
   const rows = bars.children.filter(el => el.className === 'bar-row');
+  assert.equal(rows[0].children[1].children[0].children[0].textContent, '30.1/30 kW');
   assert(rows.length >= 7 && rows.every(row => row.children[1].children[0].className === 'bar-value'), '性能条未全部提供条内数值');
   const reload = SA.UI.reloadTip(doc.createElement('div'), { ...s, power: 0.5 }, SA.S.d.vehicle);
   reload.dispatch('focus');

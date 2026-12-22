@@ -199,6 +199,7 @@ function checkSalvageChoice() {
   // 黄铜教程不能捡熟铁件。只允许普通新装甲，水罐留给第三场，熟铁机枪留到晋级后。
   result.survivors = [{ id: 'armor', mt: 1 }, { id: 'mg_s', mt: 2 }, { id: 'tank_s', mt: 1 }];
   SA.UI.afterBattle(result);
+  assert(!modal.textContent.includes(SA.MODULES.cannon_s.name), '教程未揭晓的赠品提前出现在缴获中');
   const choose = button(SA.MODULES.armor.name);
   assert(choose && !button(SA.MODULES.mg_s.name) && !button(SA.MODULES.tank_s.name), '手选列表未按当前奖励过滤');
   choose.events.click();
@@ -224,6 +225,44 @@ function checkSalvageChoice() {
   assert.equal(canvas.length, 1, '跳过后战报只显示固定赠品');
   SA.S.load();
   assert.deepStrictEqual({ ...SA.S.d.inv }, { cannon_s: 1 }, '跳过缴获不应吞掉赠品或自动领取');
+}
+
+// 海选后的原型车多装一挺机枪和一个高罐。复现寡妇首胜时同时收到两门炮、还可挑一台熟铁锅炉。
+function checkSalvageReceipt() {
+  const { SA, context, play, modal, button } = runtime(true);
+  const { S, V, Config } = SA;
+  context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
+  S.load();
+  assert(S.skipTutorial());
+  require('./qualifier-fixture').qualify(SA);
+  const v = S.d.vehicle;
+  V.mount(v, S.takeStock('mg_s', 1), 5, 8);
+  V.mount(v, S.takeStock('tank_tall', 1), 6, 7);
+  assert.equal(V.stats(v).demand, 32.9);
+  const entry = S.arenaEntries('camp').find(row => row.next);
+  const result = play(entry, 'win');
+  result.survivors = [{ id: 'boiler_s', mt: 2 }];
+  SA.UI.afterBattle(result);
+  assert(modal.textContent.includes(Config.text('arena_first_win_claimed')));
+  for (const x of entry.gifts) {
+    const name = Config.text('module_material_name', SA.MATS[x.mt].name, SA.MODULES[x.id].name) + ' ×' + x.count;
+    assert(modal.textContent.includes(name) && !button(name), '已领赠品被遗漏或误列为候选');
+  }
+  const material = SA.invKey('boiler_s', 2), before = JSON.stringify([S.d.vehicle, S.d.money, S.d.ingots]);
+  assert(modal.textContent.includes(Config.text('salvage_repair_swap', '82%', '100%')), '受损的旧锅炉没有标明换装条件和实际装填收益');
+  button(Config.text('salvage_skip')).events.click();
+  assert(button(SA.MODULES.mortar.name + ' ×1'), '跳过额外缴获影响了赠品战报');
+  S.load();
+  assert.equal(JSON.stringify([S.d.vehicle, S.d.money, S.d.ingots]), before, '展开、跳过或读档改变了实车或余额');
+  assert.equal(S.d.inv[material] || 0, 0);
+  for (const x of entry.gifts) assert.equal(S.d.inv[SA.invKey(x.id, x.mt)], x.count, '首胜赠品数量错误');
+  const boiler = S.d.vehicle.body[8][7], show = () => SA.Camp.salvageDialog(result.survivors, () => {}, [], true);
+  boiler.hp = V.maxHp(boiler);
+  show();
+  assert(modal.textContent.includes(Config.text('salvage_swap', '82%', '100%')), '同款完好锅炉应直接比较');
+  boiler.hp = 0;
+  show();
+  assert(!modal.textContent.includes('→'), '报废件不能作为在役锅炉比较');
 }
 
 // 同一种炮的两个材质可以同时入选。逐张核对参数、车上最低材质和实际领取目标，不依赖随机顺序。
@@ -377,6 +416,7 @@ function run() {
   checkLeagueReport();
   checkClockReport();
   checkSalvageChoice();
+  checkSalvageReceipt();
   checkSalvageCards();
   checkRetryReport();
   checkTourReport();

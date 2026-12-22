@@ -497,6 +497,10 @@ body[data-screen=garage]:has(.bp-switch) #toast { top: 8px; bottom: auto; width:
 /* 每件实物自带领取键。先比较材质和车上同款，需要时展开完整参数。 */
 #modal > .panel.dialog:has(.salvage) { width: min(580px, 100%); }
 .salvage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.salvage-claimed { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 12px; padding: 4px 6px;
+  background: #5486511a; border-bottom: 1px dashed #627147; color: #244f32; font: 13px/1.3 "Microsoft YaHei", sans-serif; }
+.salvage-claimed span { display: flex; gap: 4px; align-items: center; }
+.salvage-claimed canvas { width: 30px; height: 24px; object-fit: contain; image-rendering: pixelated; }
 .salvage .dlg-item { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 2px 8px;
   margin: 0; padding: 6px; font: 13px/1.35 "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }
 .salvage .dlg-item > canvas { grid-row: 1 / 3; width: auto; max-width: 100%; max-height: 64px; object-fit: contain; justify-self: center; }
@@ -513,7 +517,11 @@ body[data-screen=garage]:has(.bp-switch) #toast { top: 8px; bottom: auto; width:
 @media (max-width: 480px) {
   #modal .dialog:has(.salvage) .panel-head h2 { font-size: 15px; letter-spacing: 1px; }
   .salvage .dlg-item { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 2px 5px; padding: 4px; font-size: 12px; }
-  .salvage .dlg-item > .btn { padding: 0 2px; font-size: 13px; }
+  /* 长说明展开后跨整行，领取键始终对齐实物名，避免英文窄屏被压成一列单词。 */
+  .salvage .dlg-item > canvas { grid-row: 1; }
+  .salvage .dlg-item > .btn { grid-row: 1; padding: 0 2px; font-size: 13px; }
+  .salvage details { grid-column: 1 / -1; }
+  .salvage summary { margin-left: 41px; }
   #modal .panel-body:has(.salvage) { padding: 0; border-width: 7px; }
 }
 /* 短横屏把属性入口移到领取键左边，未展开时三件都能看见。 */

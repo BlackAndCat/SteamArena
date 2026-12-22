@@ -272,6 +272,9 @@ SA.UI = (() => {
     });
   }
 
+  // 动力条两端使用相同的轴功率单位，小数与整车计算一致，避免轻微超额时两端看起来相等。
+  const powerReading = s => f1(s.demand) + '/' + f1(s.supply) + ' kW';
+
   // ---------- 像素性能单（界面重建 v3）：齿条表 + 问题；preview = 装上手里零件以后的 stats（棋盘点显示变化）----------
   function pxStats(s, v, preview, showReload) {
     const severe = s.boilers && s.demand >= s.supply * 1.5;
@@ -279,7 +282,7 @@ SA.UI = (() => {
     const effW = (x) => (x.waterSave < 1 ? x.water / x.waterSave : x.water);
     const wScale = Math.max(250, effW(s), preview ? effW(preview) : 0);
     const rows = (x) => [
-      { k: 'power', name: SA.Config.text("editor_c9f16bb1e9d3"), pct: x.demand / Math.max(x.supply, x.demand, 1e-6), val: `${Math.round(x.demand)}/${Math.round(x.supply)}`, bad: x.demand > x.supply,
+      { k: 'power', name: SA.Config.text("editor_c9f16bb1e9d3"), pct: x.demand / Math.max(x.supply, x.demand, 1e-6), val: powerReading(x), bad: x.demand > x.supply,
         note: SA.Config.text("ui_dd2ba6832fa3", `${SA.Phys.fmtKw(x.demand)}`, `${SA.Phys.fmtKw(x.equip)}`, `${SA.Phys.fmtKw(x.drive)}`, `${SA.Phys.fmtPower(x.supply)}`) },
       // 腿件豁免底盘承重。刻度和预览均读载重，详情中的车重和撞击仍按实际质量计算。
       { k: 'weight', name: SA.Config.text('editor_load'), pct: x.loadKg / Math.max(x.load, x.loadKg, 1e-6), val: SA.tons(x.loadKg), bad: !!x.overloadKg, note: SA.Config.text("ui_2304a7fe5bed", `${SA.tons(x.weight)}`, `${SA.tons(x.dryWeight)}`, `${SA.tons(x.load)}`, `${SA.ramMul(x.weight).toFixed(2)}`) },
@@ -326,7 +329,7 @@ SA.UI = (() => {
     const value = text => h('span', { class: 'bar-value' }, text);
     return h('div', { class: 'bars' },
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("editor_c9f16bb1e9d3")),
-        h('div', { class: 'bar power' }, value(Math.round(s.demand) + '/' + Math.round(s.supply)), h('i', { style: `width:${pct(s.demand, pmax)}` }),
+        h('div', { class: 'bar power' }, value(powerReading(s)), h('i', { style: `width:${pct(s.demand, pmax)}` }),
           h('span', { class: 'mark', style: `left:${pct(s.supply, pmax)}`, title: SA.Config.text("ui_837baeae286f") }))),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_78d2b317ecf0", `${SA.Phys.fmtKw(s.demand)}`, `${SA.Phys.fmtKw(s.equip)}`, `${SA.Phys.fmtKw(s.drive)}`, `${SA.Phys.fmtPower(s.supply)}`, `${SA.Phys.fmtKw(s.supply)}`),
         s.store ? h('span', { class: SA.Config.text("ui_a29e2c245294") }, SA.Config.text("ui_25c6ce346308", `${SA.Phys.fmtHeat(s.store)}`, `${SA.Phys.fmtKw(SA.K.BATTLE.STORE_RELEASE_PER_SEC)}`)) : null),
@@ -821,8 +824,12 @@ SA.UI = (() => {
     // 战报只结算本场。最终夺冠和赛季冠军仍保留对应结果，不再预告下一位对手。
     const trophy = finalWin ? SA.Config.text('arena_challenge_complete')
       : victory && tour && d.round === 0 && compactReport ? SA.Config.text('state_22bb495c0f1e', d.season - 1, SA.INGOTS.aether.name) : null;
+    // 缴获和战报核对同一份赛前海报。只提前列出已公示且实际到账的固定奖，保留教程图纸的揭晓。
+    const posted = at?.ci > 0 ? at.rewardItems : res.mode === 'side' ? SA.Side.find(res.opts.sideId)?.ep.rewardItems : null;
+    const announced = item => !item.salvage && (group === 'qualifier' || posted?.some(gift =>
+      gift.id === item.id && gift.key === item.key && gift.mt === item.mt));
     const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
-      ? (next) => SA.Camp.salvageDialog(p.survivors, next, received, compactReport)
+      ? (next) => SA.Camp.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced))
       : (next) => SA.Camp.unlockDialog(p.unlock, next));
     // 重打不再发放实物。商业复赛的战报只显示实际收到的合同奖金。
     if (res.replay) {
@@ -865,8 +872,6 @@ SA.UI = (() => {
         const dismiss = garageOnly ? () => finish(() => SA.nav('garage')) : after;
         // 以实际结算前后的冠军胜场差判断授章。已胜重打、失利、海选借车都不重复领奖。
         const promoted = victory && group === 'camp' && crownsBefore >= 3 && SA.Camp.crownWins() === crownsBefore + 1;
-        const announced = item => group === 'qualifier' || (at?.ci > 0 && at.rewardItems.some(gift =>
-          gift.id === item.id && gift.key === item.key && gift.mt === item.mt));
         const promotion = at?.challenge.promotion && res.win
           ? SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name) : null;
         reportDialog(res, [
@@ -1028,6 +1033,6 @@ SA.UI = (() => {
     return row;
   }
 
-  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, qualifierPass, medal, topbar, settings, controls, heatMeter, reloadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, qualifierPass, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow };
 })();
