@@ -7,12 +7,22 @@ const helpers = src.slice(src.indexOf('  function strip('), src.indexOf('  const
 const texture = (id, width = 1248, height = 72) => ({ id, width, height });
 function frame(name, z = 1, camx = 0, oy = 0, time = 0) {
   const log = [], stack = [], g = {
-    zoom: z, save() { stack.push(this.zoom); }, restore() { this.zoom = stack.pop(); },
+    zoom: z, tx: 0, ty: 0,
+    save() { stack.push([this.zoom, this.tx, this.ty]); },
+    restore() { [this.zoom, this.tx, this.ty] = stack.pop(); },
     scale(x) { this.zoom *= x; }, rotate() {},
     translate(x, y) {
+      this.tx += x * this.zoom; this.ty += y * this.zoom;
       if (name === 'Rural') log.push({ id: 'hub', x: x * this.zoom, y: y * this.zoom, scale: this.zoom });
     },
-    fillRect(...values) { assert(values.every(Number.isFinite), name + ' 附属动效出现无效坐标'); },
+    fillRect(x, y, w, h) {
+      assert([x, y, w, h].every(Number.isFinite), name + ' 附属动效出现无效坐标');
+      // 取轮毂中心与小旗第一列，检验动效本身相对静态底座、旗杆的位置。
+      if (name === 'Qual' && ((w === 5 && h === 5) || (w === 1 && h === 4))) {
+        const d = w === 5 ? 2 : 0;
+        log.push({ id: d ? 'wheelHub' : 'pennant', x: this.tx + (x + d) * this.zoom, y: this.ty + (y + d) * this.zoom });
+      }
+    },
     beginPath() {}, rect() {}, clip() {},
     createLinearGradient() { return { addColorStop() {} }; },
     drawImage(img, ...args) {
@@ -26,9 +36,9 @@ function frame(name, z = 1, camx = 0, oy = 0, time = 0) {
   const S = { skyZoom: z, viewHeight: 720 / z,
     horizon: texture('horizon', 2496, 340), bank: texture('bank', 2496, 436), sail: texture('sail', 18, 92), stacks: [[77, 31]],
     far: texture('city', 1248, 202), farY: 350, mid2: texture('tents', 1248, 152), mid2Y: 400,
-    mid: texture('mid'), midY: 480, stands: Array(4).fill(texture('stands', 2496, 72)), standsY: 480,
+    mid: texture('mid'), midY: 480, stands: Array(4).fill(texture('stands', 2496, 222)), standsY: 330,
     airship: texture('airship', 120, 40), balloon: texture('balloon', 24, 34), clock: [300, 350],
-    ferris: [300, 400], pennants: [], mill: [850, 284], oak: texture('oak', 200, 190),
+    ferris: [360, 318], pennants: [[181, 302], [561, 320], [1041, 294]], mill: [850, 284], oak: texture('oak', 200, 190),
     farChim: [[220, 330]], chimney: [200, 390], hearth: [200, 490, 10, 20], houseX: 400,
     anvil: [350, 510], lamp: [600, 500], farSmoke: [300, 340], cottage: [400, 420, 430, 430],
     tree: [600, 490], tufts: [], poles: [500], wires: Array(6).fill(texture('wire', 320, 70)), viaduct: [10, 800, 400],
@@ -38,6 +48,7 @@ function frame(name, z = 1, camx = 0, oy = 0, time = 0) {
     willowF: Array(6).fill(texture('willow', 160, 160)), willows: [[400, 520]], boatFlag: [700, 440],
     picnic: 500, jetty: [600, 490], wheel: Array(8).fill(texture('wheel', 24, 24)),
   };
+  if (name === 'Qual') { S.mid2 = texture('tents', 1248, 312); S.mid2Y = 240; }
   const marker = id => (g, x, y) => g.drawImage(texture(id, 1, 1), x, y);
   const colors = new Proxy({}, { get: () => ['#111', '#222', '#333', '#444', '#555'] });
   const weather = { iron: ['#111', '#222', '#333'], smoke: '#555' };
@@ -107,6 +118,25 @@ for (let i = 1; i < order.length; i++) {
 for (const id of ['airship', 'balloon']) {
   assert(Math.abs(get(still, id).x - get(later, id).x) <= 4, id + ' 自身漂移过快');
   assert(Math.abs(get(still, id).y - get(later, id).y) <= 1, id + ' 上下浮动过快');
+}
+
+// 游乐场比看台远。横移四百、追弹上抬三百与原地推近两倍时，分别限制三种跟随量。
+const park = get(still, 'tents'), pan = frame('Qual', 1, 400), high = frame('Qual', 1, 0, -300);
+assert(park.x - get(pan, 'tents').x <= 20, '游乐场横向跟车过快');
+assert(get(high, 'tents').y - park.y <= 150, '游乐场仰拍时仍然跟着地面整幅移动');
+assert(park.y - get(frame('Qual', 1, 0, 300), 'tents').y <= 245, '游乐场俯拍时跟随过强');
+assert(get(zoom, 'tents').scale <= 1.05, '游乐场随近镜放大过多');
+const rail = frame('Qual', 1, 0, -500);
+assert(get(rail, 'bank').y + 231 < get(rail, 'tents').y + 160, '高空追弹时游乐场遮住了近岸铁路');
+for (const z of [0.4, 1, 1.65, 2.4]) for (const delta of [0, 0.001, 0.43, 1]) {
+  const rows = frame('Qual', z, 640 - 640 / z + 370 + delta, 648 - 560 / z + delta, 0.7 + delta);
+  const layer = get(rows, 'tents');
+  for (const [id, u, v] of [['wheelHub', 360, 318], ['pennant', 181, 302]]) {
+    const anchor = get(rows, id);
+    const dx = (anchor.x - layer.x) / layer.scale - u;
+    assert(Math.abs(dx - Math.round(dx / 1248) * 1248) < 1e-6, id + ' 横向脱离底座或旗杆');
+    assert(Math.abs((anchor.y - layer.y) / layer.scale - (v - 240)) < 1e-6, id + ' 纵向脱离底座或旗杆');
+  }
 }
 
 // 烟囱烟、风车与铁皮的移动和所属建筑层相同，避免只改静态层造成悬空。

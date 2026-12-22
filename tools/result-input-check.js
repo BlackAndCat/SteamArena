@@ -49,7 +49,7 @@ now = 780; click(); assert.equal(skips, 1, '快速连续点击不能快进退场
 context.B.ending = null; click(); assert.equal(skips, 1, '交战中点击调用结算');
 
 // 复用现有跳下与奔跑轨迹，分别读取前三场的实际车手。座舱已毁时走白旗残骸锚点。
-const pilots = [], positions = [];
+const pilots = [], positions = [], expressions = [];
 // 从正式关卡车查造型，不能把车号和车体名不同的老汤姆画成随机路人。
 const game = require('./game-runtime').loadGame();
 game.SA.S.load();
@@ -59,13 +59,13 @@ for (const [i, id] of ['timmy', 'timmy', 'tom'].entries()) {
   assert.equal(game.SA.Coal.pilotOf(stage.vehicle).id, id, '教程车手和作者指定不符');
 }
 Object.assign(context, {
-  g: { save() {}, restore() {}, fillRect() {}, translate(x, y) { positions.push([x, y]); }, rotate() {}, drawImage() {} },
+  g: { save() {}, restore() {}, fillRect() {}, translate(x, y) { positions.push([x, y]); }, rotate() {}, drawImage(frame) { expressions.push(frame.expr); } },
   clamp: (n, a, b) => Math.max(a, Math.min(b, n)), groundAt: () => 720,
   modCenter: () => [700, 570],
 });
 context.SA.V = { each: (v, fn) => { if (v.seat) fn({ id: 'cockpit' }, 0, 0, 'body'); } };
 context.SA.isCockpit = id => id === 'cockpit';
-context.SA.Coal = { pilotOf: v => v.pilot, draw: pilot => { pilots.push(pilot); return {}; } };
+context.SA.Coal = { pilotOf: v => v.pilot, draw: (pilot, pose) => { pilots.push(pilot); return pose; } };
 vm.runInContext(section('  function opponentLeaving(', '  function drawWhiteFlag('), context);
 for (let i = 0; i < 3; i++) {
   context.B.opts.stageKey = '0,' + i;
@@ -76,6 +76,7 @@ for (let i = 0; i < 3; i++) {
   assert(context.opponentLeaving(sur), '前两场车手仍未离车');
   now = 0; context.drawOpponentExit(sur);
   now = 1200; context.drawOpponentExit(sur);
+  assert.deepEqual(expressions.slice(-2), ['panic', 'sad'], '跳下时应睁大眼睛，落地奔跑时已变成悲伤');
   assert.equal(pilots.length, (i + 1) * 3, '重复生成离车人物或姿态');
   assert.notDeepEqual(positions.at(-1), positions.at(-2), '离车人物没有移动');
   assert(pilots.slice(-3).every(pilot => pilot === 'pilot-' + i), '车手身份错误');
@@ -83,4 +84,30 @@ for (let i = 0; i < 3; i++) {
 context.B.opts.stageKey = '0,3';
 assert(!context.opponentLeaving({ side: 'e' }), '离车范围扩展到本轮未指定赛事');
 assert(!context.opponentLeaving({ side: 'p' }));
+
+// 序战快进复用正式的输入分流，检查字幕空档、长按重复、略过的声音与末句放行。
+let ended = 0;
+context.endIntro = () => { ended++; context.B.intro = null; };
+context.reelStep = intro => { intro.t = intro.clock; };
+vm.runInContext(section('  function advanceIntro()', '  function endIntro()'), context);
+const intro = context.B.intro = { mode: 'cine', t: 0, shook: {}, reel: {
+  captions: [[2, 4, '甲'], [6, 8, '乙'], [9, 11, '丙']], cues: [[1, 'entry'], [2, 'host-left'], [5, 'queen'], [6, 'host-right']],
+} };
+context.advanceIntro();
+assert.equal(intro.t, 2);
+assert(intro.shook.entry && !intro.shook['host-left']);
+key('Space', { repeat: true });
+assert.equal(intro.t, 2);
+key('Enter');
+assert.equal(intro.t, 6);
+assert(intro.shook.queen && !intro.shook['host-right']);
+intro.t = 8.5;
+context.advanceIntro();
+assert.equal(intro.t, 9);
+assert.equal(ended, 0);
+context.advanceIntro();
+assert.equal(ended, 1);
+context.B.intro = { mode: 'cine' };
+context.advanceIntro();
+assert.equal(ended, 2, '普通比赛仍应保留一键略过入场');
 console.log(JSON.stringify({ confirmKeys: true, keycaps: true, freshDoubleClick: true, firstThreePilots: true, missingCockpit: true }));

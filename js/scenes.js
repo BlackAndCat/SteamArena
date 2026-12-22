@@ -657,7 +657,6 @@ SA.Scenes = (() => {
         p.rect(mx - w, y, 2 * w, 1, '#738080');
         p.rect(mx - w, y, w * 1.47, 1, '#adae94');
         p.rect(mx - w + 2, y, w * 0.68, 1, '#c5c2a2');
-        if (i % 6 === 0) p.rect(mx - w + 5 + Math.floor(hash(i, 1) * w), y, 6, 1, '#989d88');
       }
       for (let i = -22; i <= 22; i++) {
         const top = Math.floor(18 * Math.sqrt(1 - (i / 22) ** 2));
@@ -666,19 +665,18 @@ SA.Scenes = (() => {
       p.rect(mx - 23, hub + 9, 46, 3, '#51595a');
       for (const i of [24, 50, 85]) {
         p.rect(mx - 7, hub + i, 6, 9, '#566162');
-        p.rect(mx - 7, hub + i + 4, 6, 1, '#a4a48a');
-        p.rect(mx - 8, hub + i + 9, 8, 2, '#d1c7a3');
+        p.rect(mx - 8, hub + i + 9, 8, 2, '#b9b69a');
       }
       p.rect(mx - 2, base - 18, 11, 17, '#545f5e');
       p.rect(mx - 32, hub + 72, 64, 4, '#515d5f');
       p.rect(mx - 32, hub + 62, 64, 2, '#626964');
-      for (let i = -30; i <= 30; i += 6) p.rect(mx + i, hub + 63, 1, 10, '#606461');
+      for (let i = -30; i <= 30; i += 10) p.rect(mx + i, hub + 63, 2, 10, '#606461');
       for (const sign of [-1, 1]) p.line(mx + sign * 30, hub + 75, mx + sign * 22, hub + 84, '#535d59', 2);
       // 四片帆共用木骨帆布纹理，转轴与塔身共用投影，镜头推进时不改变叶片长度。
       const sail = Pix(18, 92);
       sail.rect(2, 0, 14, 66, '#747970'); sail.rect(3, 2, 12, 61, '#d2cbae');
-      for (let y = 3; y < 66; y += 7) sail.rect(2, y, 14, 1, '#a19e84');
-      sail.rect(2, 0, 3, 92, '#545d5c'); sail.rect(2, 0, 1, 87, '#8c8774');
+      for (let y = 11; y < 66; y += 13) sail.rect(2, y, 14, 2, '#aea98f');
+      sail.rect(2, 0, 3, 92, '#545d5c');
       sail.line(15, 64, 4, 80, '#656d65', 2);
       S.sail = sail.done();
       S.mill = [mx, hub + y0]; S.far = p.done(); S.farY = y0;
@@ -693,18 +691,49 @@ SA.Scenes = (() => {
       // 红砖谷仓：石基、深色瓦顶、双开木门和斜撑，让畜牧场在远镜头中仍可辨认。
       const bx = 315, by = 112;
       p.rect(bx, by - 58, 124, 58, '#62483a'); p.rect(bx, by - 58, 3, 58, '#81634a');
-      for (let y = by - 55; y < by; y += 6) for (let x = bx + 4; x < bx + 120; x += 12) p.rect(x + (y % 12 ? 5 : 0), y, 10, 1, '#725342');
-      for (let x = -8; x < 133; x++) { const h = Math.max(0, 27 - Math.abs(x - 62) * 0.4); p.rect(bx + x, by - 58 - h, 1, h + 3, x < 62 ? '#39413d' : '#303733'); }
+      // 檐下压一道阴影，砖缝逐行错开。用少量明暗砖块打散平涂的墙面。
+      p.rect(bx + 114, by - 55, 10, 55, '#503d34');
+      for (let i = 0; i < 8; i++) for (let x = bx + 4 + i % 2 * 6; x < bx + 104; x += 12) {
+        const y = by - 50 + i * 6;
+        p.rect(x, y, 10, 2, hash(x, y) < 0.35 ? '#543e34' : '#795743');
+      }
+      p.rect(bx, by - 55, 124, 4, '#48392e');
+      for (let x = -8; x < 133; x++) {
+        const h = Math.round(Math.max(0, 27 - Math.abs(x - 62) * 0.4));
+        p.rect(bx + x, by - 58 - h, 1, h + 3, x < 62 ? '#39413d' : '#303733');
+        for (let k = 3; k < h; k += 5) if ((x + 9 + k) % 12 < 8) p.put(bx + x, by - 58 - k, x < 62 ? '#505649' : '#41493f');
+      }
       p.rect(bx + 45, by - 36, 36, 36, C.wood[0]); p.rect(bx + 47, by - 34, 32, 34, C.wood[1]);
+      for (let x = bx + 50; x < bx + 79; x += 4) p.rect(x, by - 34, 1, 34, '#51412f');
       p.line(bx + 48, by - 32, bx + 77, by - 2, C.wood[2], 2); p.line(bx + 77, by - 32, bx + 48, by - 2, C.wood[2], 2);
       p.rect(bx + 62, by - 34, 2, 34, C.wood[0]); p.rect(bx + 58, by - 59, 10, 8, '#272c26'); p.rect(bx - 2, by, 128, 4, '#4b4c3b');
-      for (const x of [bx + 12, bx + 98]) { p.rect(x, by - 38, 14, 15, '#343f33'); p.rect(x, by - 38, 14, 2, '#a28b66'); p.rect(x + 6, by - 36, 2, 13, '#8a7554'); }
+      for (const x of [bx + 12, bx + 98]) {
+        p.rect(x, by - 38, 14, 15, '#343f33'); p.rect(x + 2, by - 35, 10, 5, '#686751');
+        p.rect(x, by - 38, 14, 2, '#a28b66'); p.rect(x + 6, by - 36, 2, 13, '#8a7554');
+        p.rect(x, by - 30, 14, 1, '#8a7554'); p.rect(x - 1, by - 23, 16, 2, '#967653');
+      }
       for (let x = bx - 8; x < bx + 134; x += 8) p.rect(x, by - 59 - Math.max(0, 27 - Math.abs(x - bx - 62) * 0.4), 5, 1, '#6a7060');
       // 低矮树篱、成排草捆和浅色石农舍。
       for (const x of [210, 475, 655, 1090, 1600, 1880, 2250]) { p.disc(x, 101, 24, '#344a32', 13); p.disc(x - 9, 98, 15, '#42573a', 10); }
       for (const x of [485, 518, 551]) { p.disc(x, 94, 16, '#8e774c', 13); p.disc(x - 2, 92, 12, '#b09a65', 10); p.disc(x - 2, 92, 6, '#877347', 5); p.rect(x - 15, 99, 30, 3, '#746441'); }
-      p.rect(1050, 71, 64, 42, '#7c7b65'); for (let x = -6; x < 71; x++) { const h = Math.max(0, 18 - Math.abs(x - 32) * 0.5); p.rect(1050 + x, 71 - h, 1, h + 2, '#414b44'); }
-      p.rect(1098, 48, 5, 18, '#50584a'); p.rect(1061, 86, 10, 10, '#363e35'); p.rect(1084, 90, 14, 23, '#493f30');
+      // 农舍与谷仓共用左上方的光线，保留石墙转角、瓦檐、窗台和烟囱的受光边。
+      p.rect(1050, 71, 64, 42, '#7c7b65'); p.rect(1103, 71, 11, 42, '#606352');
+      p.rect(1050, 73, 64, 4, '#555846');
+      for (let y = 78; y < 111; y += 6) {
+        p.rect(1050, y, y % 12 ? 7 : 4, 4, '#999278');
+        p.rect(1059 + hash(y, 1) * 36, y + 1, 6, 2, '#696c57');
+      }
+      for (let x = -6; x < 71; x++) {
+        const h = Math.round(Math.max(0, 18 - Math.abs(x - 32) * 0.5));
+        p.rect(1050 + x, 71 - h, 1, h + 2, x < 32 ? '#475046' : '#38423b');
+        p.put(1050 + x, 71 - h, '#707664');
+      }
+      p.rect(1098, 48, 5, 18, '#50584a'); p.rect(1098, 48, 2, 15, '#89816a');
+      p.rect(1096, 47, 9, 3, '#3d483e'); p.rect(1096, 46, 9, 1, '#938b70');
+      p.rect(1061, 86, 11, 11, '#363e35'); p.rect(1062, 87, 9, 4, '#a99768');
+      p.rect(1066, 86, 1, 11, '#545543'); p.rect(1059, 97, 15, 2, '#afa080');
+      p.rect(1084, 90, 14, 23, '#493f30'); p.rect(1086, 92, 10, 20, '#65533d');
+      p.rect(1082, 88, 18, 2, '#afa080'); p.rect(1087, 98, 2, 2, '#ad905d');
       S.mid2 = p.done(); S.mid2Y = y0;
     }
     // 近侧围栏与安全的草地，避免装饰盖住车体与炮弹。
@@ -1283,39 +1312,51 @@ SA.Scenes = (() => {
     p.vgrad(0, width, [[318, '#85767a'], [341, '#62717c'], [386, '#4f6070'], [566, '#414653']]);
     for (let i = 0; i < 2700; i++) {
       const x = Math.floor(r() * width), y = 318 + Math.floor(r() * 83);
-      p.rect(x, y, 2 + r() * 12, 1, x % 130 < 16 ? '#c39775' : r() < 0.45 ? '#887e7b' : '#556070');
+      // 远岸的水纹短密，近处的反光拉成长条。
+      p.rect(x, y, 2 + r() * (5 + (y - 318) / 5), 1, x % 130 < 16 ? '#c39775' : r() < 0.45 ? '#887e7b' : '#556070');
     }
-    // 塔桥。钢缆下弯到引桥，双塔的桥洞中透出后方街区。
+    // 塔桥斜跨河湾。左端接远岸，右端落在伸入河道的码头，桥面、悬索和塔基共用透视落差。
+    const drop = x => Math.round((x - 1016) / 26);
+    for (const [x, dir, span] of [[816, -1, 42], [1216, 1, 76]]) {
+      const deck = 304 + drop(x), foot = deck + 26;
+      for (let i = 0; i < span; i++) {
+        const a = x + i * dir, top = Math.round(deck + (312 - deck) * i / span);
+        const water = Math.round(foot + (318 - foot) * i / span);
+        p.rect(a, top, 1, water - top, shade);
+        p.rect(a, top, 1, 2, stone); p.put(a, top, sun);
+        if (i % 13 < 2) p.rect(a, top + 3, 1, water - top - 3, ink);
+        p.rect(a, water - 3, 1, 3, ink);
+      }
+      p.rect(x - 9, deck - 6, 18, 32, shade); p.rect(x - 9, deck - 6, 5, 32, stone);
+      p.rect(x - 11, deck - 7, 22, 3, ink); p.rect(x - 11, deck - 7, 22, 1, sun);
+      p.rect(x - 11, foot - 4, 22, 4, ink);
+    }
     for (let x = 816; x <= 1216; x++) {
-      const k = Math.max(0, Math.abs(x - 1016) - 60) / 140;
-      const y = Math.round(228 + (1 - (1 - k) ** 2) * 70);
+      const dy = drop(x), k = Math.max(0, Math.abs(x - 1016) - 60) / 140;
+      const y = dy + Math.round(228 + (1 - (1 - k) ** 2) * 70);
       if (k > 0) {
         p.rect(x, y, 1, 5, roof); p.put(x, y, '#80aca8');
-        if (x % 9 === 0) p.rect(x, y, 2, 307 - y, roof);
-      } else if (x % 8 === 0) p.line(x, 226, x + 8, 235, ink);
-    }
-    for (const y of [223, 235, 304]) {
-      const w = y === 304 ? 414 : 118;
-      p.rect(1016 - w / 2, y, w, 6, ink); p.rect(1016 - w / 2, y, w, 2, '#7a9b97');
+        if (x % 9 === 0) p.rect(x, y, 2, 307 + dy - y, roof);
+      } else if (x % 8 === 0) p.line(x, 226 + dy, x + 8, 235 + drop(x + 8), ink);
+      for (const h of [223, 235, 304]) {
+        if (k > 0 && h < 304) continue;
+        p.rect(x, h + dy, 1, 6, ink); p.rect(x, h + dy, 1, 2, '#7a9b97');
+      }
     }
     for (const x of [956, 1076]) {
-      facade(x - 15, 215, 31, 67); spire(x, 215, 15, 27);
+      const dy = drop(x);
+      facade(x - 15, 215 + dy, 31, 67); spire(x, 215 + dy, 15, 27);
       for (const dx of [-15, 15]) {
-        facade(x + dx - 5, 207, 11, 119); spire(x + dx, 207, 6, 19);
-        p.rect(x + dx - 7, 271, 14, 4, sun);
+        facade(x + dx - 5, 207 + dy, 11, 119); spire(x + dx, 207 + dy, 6, 19);
+        p.rect(x + dx - 7, 271 + dy, 14, 4, sun);
       }
-      p.rect(x - 22, 321, 44, 7, ink); p.rect(x - 22, 320, 44, 2, stone);
-      for (let j = 0; j < 10; j++) p.rect(x - 10 + j, 282, 20 - j * 2, 10 - j, shade);
+      // 两段石砌台阶压到水线，桥墩倒影随波纹逐渐变窄、断开。
+      p.rect(x - 22, 320 + dy, 44, 8, shade); p.rect(x - 22, 320 + dy, 44, 2, stone);
+      p.rect(x - 25, 326 + dy, 50, 4, ink); p.rect(x - 25, 326 + dy, 50, 1, stone);
+      for (let j = 0; j < 7; j++) p.rect(x - 23 + j * 2 + hash(x, j) * 7, 330 + dy + j * 2, 42 - j * 5, 1, j < 3 ? '#4c4e5e' : '#626271');
+      for (let j = 0; j < 10; j++) p.rect(x - 10 + j, 282 + dy, 20 - j * 2, 10 - j, shade);
     }
-    // 伦敦桥的拱跨和窄船，追弹时才从看台背后显露。
-    for (let i = 0; i < 5; i++) {
-      const x = 313 + i * 53;
-      for (let j = -26; j <= 26; j++) {
-        const h = Math.round(30 - 23 * Math.sqrt(1 - (j / 26) ** 2));
-        p.rect(x + j, 302, 1, h, shade); p.put(x + j, 301 + h, ink);
-      }
-      p.rect(x - 26, 302, 53, 2, sun); p.rect(x - 26, 296, 2, 6, ink);
-    }
+    // 圣保罗与议会之间留出完整的石堤和水面，近处窄船从桥墩前方驶过。
     for (const [x, y, w, mast] of [[136, 339, 31, 24], [574, 357, 55, 39], [819, 334, 39, 0], [1150, 346, 67, 19]]) {
       p.rect(x, y, w, 4, ink); p.rect(x + 5, y + 4, w - 9, 2, ink);
       p.rect(x + 6, y - 6, w / 2, 6, shade); p.rect(x + 7, y - 7, w / 2, 1, sun);
@@ -1552,34 +1593,43 @@ SA.Scenes = (() => {
       depthLayer(g, S, vw, oy, camx, 0.025, (lw, ly, lx, bottom) => {
         strip(g, S.far, S.farY, lx, lw, ly, bottom);
       });
-      depthLayer(g, S, vw, oy, camx, 0.044, (lw, ly, lx, bottom) => {
+      depthLayer(g, S, vw, oy, camx, 0.034, (lw, ly, lx, bottom) => {
         strip(g, S.bank, 342, lx, lw, ly, bottom);
         for (const [u, y] of S.stacks) spots(u, lx, S.bank.width, lw, 72, x =>
           smoke(g, x, 342 + y - ly, t * 0.54, u, ['#887b7a', '#564e56'], 1.1, 44, 52));
       });
-      depthLayer(g, S, vw, oy, camx, 0.05, (lw, ly, lx) => {
+      depthLayer(g, S, vw, oy, camx, 0.039, (lw, ly, lx) => {
         for (let i = 0; i < 2; i++) spots(540 + i * 348 + t * (0.08 + i * 0.04), lx, TW * 2, lw, 40, x => {
           g.drawImage(S.balloon, x, 183 - i * 29 - ly + Math.sin(t * 0.045 + i * 2));
         });
       });
-      depthLayer(g, S, vw, oy, camx, 0.07, (lw, ly, lx, bottom) => {
+      depthLayer(g, S, vw, oy, camx, 0.044, (lw, ly, lx, bottom) => {
+        // 游乐场在近岸与看台之间。把赛道后沿换到本层坐标，只跟随两者高差的四成，
+        // 避免落入 0.07 起的整幅地面跟随，同时让仰拍时的街区和铁路能从棚顶后露出来。
+        const trackY = (F0 - oy) * lw / vw;
+        ly += (F0 - ly - trackY) * 0.4;
         strip(g, S.mid2, S.mid2Y, lx, lw, ly, bottom);
-        const r2 = lx;
-        // 摩天轮：轮圈 + 8 根辐条 + 8 个吊厢（吊厢不跟着转，始终朝下）
-        spots(S.ferris[0], r2, TW, lw, 50, (x) => {
-          const y = S.ferris[1] - ly, a = t * 0.25, RR = 44;
+        // 在底座轴心处对齐局部像素，十个吊厢只绕轴公转。镜头的亚像素位移与底图共用。
+        spots(S.ferris[0], lx, TW, lw, 50, x => {
+          const a = t * 0.25, RR = 44;
+          g.save(); g.translate(x, S.ferris[1] - ly);
           g.fillStyle = C.wood[2];
-          for (let k = 0; k < 140; k++) { const b = k / 140 * TAU; g.fillRect(Math.round(x + Math.cos(b) * RR), Math.round(y + Math.sin(b) * RR), 1, 1); }
+          for (let k = 0; k < 140; k++) { const b = k / 140 * TAU; g.fillRect(Math.round(Math.cos(b) * RR), Math.round(Math.sin(b) * RR), 1, 1); }
           for (let k = 0; k < 10; k++) {
             const b = a + k * TAU / 10;
-            for (let d = 2; d < RR; d += 2) g.fillRect(Math.round(x + Math.cos(b) * d), Math.round(y + Math.sin(b) * d), 1, 1);
-            const cx = Math.round(x + Math.cos(b) * RR), cy = Math.round(y + Math.sin(b) * RR);
+            for (let d = 2; d < RR; d += 2) g.fillRect(Math.round(Math.cos(b) * d), Math.round(Math.sin(b) * d), 1, 1);
+            const cx = Math.round(Math.cos(b) * RR), cy = Math.round(Math.sin(b) * RR);
             R(g, cx - 3, cy + 1, 7, 5, k % 2 ? C.red[2] : C.cream[2]); R(g, cx - 3, cy + 1, 7, 1, C.wood[1]);
           }
-          R(g, x - 2, y - 2, 5, 5, C.wood[3]);
-      });
-      // 帐篷顶的小旗
-      for (const [u, y] of S.pennants) spots(u, r2, TW, lw, 12, (x) => { for (let k = 0; k < 7; k++) R(g, x + k, y - ly + Math.round(Math.sin(t * 6 - k * 0.7) * (k / 7) * 1.5), 1, Math.max(1, 4 - Math.floor(k / 2)), C.red[2]); });
+          R(g, -2, -2, 5, 5, C.wood[3]);
+          g.restore();
+        });
+        // 旗根始终接在帐篷顶的旗杆上，只有离杆的旗面随风起伏。
+        for (const [u, y] of S.pennants) spots(u, lx, TW, lw, 12, x => {
+          g.save(); g.translate(x, y - ly);
+          for (let k = 0; k < 7; k++) R(g, k, Math.round(Math.sin(t * 6 - k * 0.7) * (k / 7) * 1.5), 1, Math.max(1, 4 - Math.floor(k / 2)), C.red[2]);
+          g.restore();
+        });
       });
       depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx, bottom) => {
         drum(g, S.stands[Math.floor(t * 3.5) % 4], S.standsY, lx, lw, ly, bottom);

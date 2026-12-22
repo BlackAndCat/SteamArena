@@ -2011,7 +2011,7 @@ SA.BattleView.create = function createBattleView(api) {
       const dir = B.cam.x + W / B.cam.z - x > 160 ? 1 : -1;
       const pilot = SA.Coal.pilotOf(B.e.v);
       const pose = (pose, expr) => SA.Coal.draw(pilot, { size: 'scene', pose, expr, look: dir });
-      feel.opponentExit = { x, y, dir, at: now, jump: pose('cheer', 'shock'), run: pose('hold', 'shock'), rest: pose('idle', 'sad') };
+      feel.opponentExit = { x, y, dir, at: now, jump: pose('cheer', 'panic'), run: pose('hold', 'sad'), rest: pose('idle', 'sad') };
     }
     const exit = feel.opponentExit, t = now - exit.at;
     const jump = clamp(t / 0.62, 0, 1), run = clamp((t - 0.62) / 1.3, 0, 1);
@@ -2875,7 +2875,10 @@ SA.BattleView.create = function createBattleView(api) {
     // 驶入时按方向键立即接管，同一次按下直接驱动车辆。空格仍只跳过，不会误射。
     if (B.intro?.mode === 'cine' && e.type === 'keydown' && ['left', 'right'].includes(KEYMAP[e.code])) endIntro();
     if (B.intro) {
-      if (B.intro.mode === 'cine' && e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code)) { e.preventDefault(); endIntro(); }
+      if (B.intro.mode === 'cine' && e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code)) {
+        e.preventDefault();
+        if (!e.repeat) advanceIntro();
+      }
       // 拦路过场：只在没有对话框、也不在编辑器里打字时跳过开车这一段
       else if (B.intro.mode === 'ambush' && e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code) && !e.target.closest?.('input, textarea, select, .sd')) { e.preventDefault(); ambushSkip(); }
       return;
@@ -3068,8 +3071,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
       if (e.target.closest('button, input, a, select, .vn')) return;   // 武器键、泄压、撤退、对话框照常点
       e.preventDefault();
-      if (B.intro) { if (B.intro.mode === 'cine') endIntro(); else if (B.intro.vn && B.intro.vn.advance) B.intro.vn.advance(); else if (B.intro.mode === 'ambush') ambushSkip(); return; }
-
+      if (B.intro) { advanceIntro(); return; }
       if (aim) return;
       const abs = inCanvas(e);
       aim = { id: e.pointerId, abs, scope: e.target === hud.scope && !!hud.crop, x: e.clientX, y: e.clientY };
@@ -3239,13 +3241,17 @@ SA.BattleView.create = function createBattleView(api) {
         camera: [[0, p.cx - 24, 2.26, 743], [5.05, p.cx + 36, 2.06, 749],
           [6.95, e.cx - 35, z, 721], [11.5, e.cx + 6, z + 0.08, 716],
           [14.5, home, I.home.z, GROUND + 90], [16.45, home, I.home.z, GROUND + 60]],
-        cues: [[0, 'entry'], [6.45, 'queen'], [11.55, 'host']], end: 16.45,
+        cues: [[0, 'entry'], [6.45, 'queen']], end: 16.45,
       };
       I.entry = { p: p.cx - 24 - W / 2 / 2.26 - p.x1 - 14, e: e.cx - 35 + W / 2 / z - e.x0 + 16 };
       I.dx = { ...I.entry }; I.spd = { p: 0, e: 0 };
-      I.hostLines = prologueLines('host');
-      if (I.hostLines.length >= 4) I.reel.cues.push([2.55, 'host-left']);
-      if (I.hostLines.length >= 3) I.reel.cues.push([7.65, 'host-right']);
+      // 播放和逐句快进共用同一张时间表。前两句随两车入场，末两句对齐扩音器的两段拟声。
+      const lines = prologueLines('host');
+      const slots = [[2.55, 5.45, 'host-left'], [7.65, 11.15, 'host-right'], [11.55, 13.75, 'host'], [13.75, 16.15, null, 1]];
+      I.reel.captions = slots.slice(-Math.max(2, lines.length)).map(([from, to, cue, phrase = 0], i) => {
+        if (cue) I.reel.cues.push([from, cue]);
+        return [from, to, lines[i], phrase];
+      });
       I.reel.cues.sort((a, b) => a[0] - b[0]);
       hud.lessons = prologueLines(touchUI ? 'touch' : 'desktop');
       hud.root.classList.add('bt-film');
@@ -3426,7 +3432,8 @@ SA.BattleView.create = function createBattleView(api) {
         ratio = feel.reduced ? 0 : 1 - f * (1 + f - f * f);
       }
       const dx = I.entry[k] * ratio;
-      const speed = Math.abs(I.dx[k] - dx) / Math.max(dt, 0.001);
+      // 跳到下一句时直接定位车轮，不把跨过的距离当成一帧车速。
+      const speed = dt > 0 ? Math.abs(I.dx[k] - dx) / dt : 0;
       I.dx[k] = dx;
       I.spd[k] = speed;
       s.anim.step(dt);
@@ -3438,6 +3445,20 @@ SA.BattleView.create = function createBattleView(api) {
         vpart('dust', x, groundAt(x) - 4, (k === 'p' ? -1 : 1) * vr(16, 46), -vr(15, 40), 0.52);
       }
     }
+  }
+
+  // 序战一次输入最多推进一句，最后一句结束才交还驾驶。普通驶入仍然可一键略过。
+  function advanceIntro() {
+    const I = B.intro;
+    if (I.vn) { I.vn.advance(); return; }
+    if (I.mode === 'ambush') { ambushSkip(); return; }
+    if (I.mode !== 'cine') return;
+    const next = I.reel?.captions.find(([from, , line]) => from > I.t && line);
+    if (!next) { endIntro(); return; }
+    I.clock = next[0];
+    // 略过的入场音效不叠放，目标句自己的声音仍由分镜时钟触发。
+    for (const [at, name] of I.reel.cues) if (at < I.clock) I.shook[name] = true;
+    reelStep(I, 0);
   }
 
   function endIntro() {
@@ -3472,7 +3493,7 @@ SA.BattleView.create = function createBattleView(api) {
     try { return SA.StoryData.get('prologue.' + channel).map(line => line.text); }
     catch { return []; }
   }
-  // 跨过分镜提示点才发一次声音。跳过时直接结束，不补放尚未演出的声音。
+  // 跨过分镜提示点才发一次声音。快进时只触发目标句，不补放已略过的声音。
   function reelStep(I, dt) {
     const { camera, cues, end } = I.reel, t = I.t = I.clock;
     for (const [at, name] of cues) if (t >= at && !I.shook[name]) {
@@ -3913,15 +3934,8 @@ SA.BattleView.create = function createBattleView(api) {
     }
     if (I.reel) {
       letterbox(easeIO((I.reel.end - I.t) / 0.65));
-      const voiceStart = I.reel.cues.find(cue => cue[1] === 'host')[0], lines = I.hostLines || [];
-      // 保留两句对准两段扩音器拟声的基线；若作者写入三至四句，前句顺应两车入场特写依次浮现。
-      const slots = lines.length >= 4
-        ? [[2.55, 5.45, lines[0], 0], [7.65, 11.15, lines[1], 0], [voiceStart, voiceStart + 2.2, lines[2], 0], [voiceStart + 2.2, voiceStart + 4.6, lines[3], 1]]
-        : lines.length === 3
-          ? [[7.65, 11.15, lines[0], 0], [voiceStart, voiceStart + 2.2, lines[1], 0], [voiceStart + 2.2, voiceStart + 4.6, lines[2], 1]]
-          : [[voiceStart, voiceStart + 2.2, lines[0], 0], [voiceStart + 2.2, voiceStart + 4.6, lines[1], 1]];
-      for (const [from, to, text, phrase] of slots) {
-        if (I.t >= from && I.t <= to) {
+      for (const [from, to, text, phrase] of I.reel.captions) {
+        if (I.t >= from && I.t < to) {
           openingCaption(text, I.t - from, to - I.t, true, phrase);
           break;
         }
@@ -4282,7 +4296,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (touchUI || B.opening?.pinned) return;
       // 触屏由父容器统一处理，同一次触碰不能被画布和父容器各计一次。
       if (skipResultClick(e)) return;
-      if (B.intro) { if (B.intro.mode === 'cine') endIntro(); else if (B.intro.vn && B.intro.vn.advance) B.intro.vn.advance(); else if (B.intro.mode === 'ambush') ambushSkip(); return; }
+      if (B.intro) { advanceIntro(); return; }
       if (B.watching && B.trial?.arenaShow) return;
       B.aimScreen = toNative(e);
       if (e.button !== 0) return;

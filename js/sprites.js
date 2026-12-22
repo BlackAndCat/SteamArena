@@ -4090,7 +4090,7 @@ SA.SPR = (() => {
       }
 
       // 复用主角的体色、呆毛和围巾，表情从惊魂未定过渡到低落。缓存三种姿态，避免逐帧生成画布。
-      const pose = climb < 0.88 ? 'point' : 'idle', expr = climb < 0.7 ? 'shock' : 'sad';
+      const pose = climb < 0.88 ? 'point' : 'idle', expr = climb < 0.7 ? 'panic' : 'sad';
       const key = pose + expr;
       if (!survivorFrames[key]) survivorFrames[key] = SA.Coal.draw(SA.Coal.CAST.find(ch => ch.id === 'me'), { size: 'scene', pose, expr, look: -1 });
       g.save();

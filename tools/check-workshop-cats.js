@@ -5,18 +5,18 @@ const vm = require('node:vm');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../js/workshop-cats.js'), 'utf8');
 
-function fixture(reduced = false) {
+function fixture(reduced = false, seed = 7) {
   let time = 0, blocked = false, sounds = 0, paints = [], shakes = 0, cancels = 0, removed = false;
-  let seed = 7;
   const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const listeners = new Map(), ink = { clearRect() {}, fillRect() {} };
   const canvas = { width: 0, height: 0, style: {}, getContext: () => ink, setAttribute() {}, remove: () => { removed = true; } };
   const node = (left, top) => ({ isConnected: true, getClientRects: () => [1],
     getBoundingClientRect: () => ({ left, right: left + 80, top, bottom: top + 30 }),
     animate: () => { shakes++; return { cancel: () => { cancels++; } }; } });
-  const name = node(60, 80), meter = node(60, 180), deploy = node(650, 500), shop = node(1000, 90);
+  const name = node(60, 80), meter = node(60, 180), deploy = node(650, 500), shop = node(1000, 90), panel = node(920, 70);
+  panel.getBoundingClientRect = () => ({ left: 920, right: 1190, top: 70, bottom: 700 });
   const blueprint = { width: 400, getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }) };
-  const selectors = { '.plate-name': name, '.px-stats [data-stat]': meter, '.ed-lever button': deploy, '.ed-cat .switch': shop, '.ed-stage canvas': blueprint };
+  const selectors = { '.plate-name': name, '.px-stats [data-stat]': meter, '.ed-lever button': deploy, '.ed-cat .switch': shop, '.ed-panel': panel, '.ed-stage canvas': blueprint };
   const root = { append() {}, querySelector: s => selectors[s] || null,
     addEventListener: (type, fn) => listeners.set(type, fn), removeEventListener: type => listeners.delete(type) };
   const context = { window: {}, document: { createElement: () => canvas, hidden: false },
@@ -50,7 +50,7 @@ const regions = new Set();
 for (let i = 4; i <= 2200; i++) {
   const next = f.tick(i * 0.05);
   assert.equal(next.length, 3, '额外访客使猫超过三只');
-  assert.ok(next.every(cat => cat.r === 13), '面板和纸面猫大小不同');
+  assert.ok(next.every(cat => cat.r === 39), '面板和纸面猫大小不同');
   for (const cat of next) {
     regions.add(cat.x < 400 ? 'leftOrPaper' : cat.x > 900 ? 'right' : 'bottom');
   }
@@ -61,6 +61,18 @@ f.cats.dispose();
 assert.equal(f.listeners.size, 0);
 assert.equal(f.state().removed, true);
 assert.ok(f.state().cancels > 0);
+
+// 每次重新进入按不同种子采样静止落点，不把路过的高度算成清单停留点。
+const panelHeights = new Set();
+for (let i = 1; i <= 24; i++) {
+  const sample = fixture(true, i);
+  for (const cat of sample.tick(0)) {
+    assert.ok(cat.y >= 140, '猫的头顶超出视口');
+    if (cat.x > 970 && cat.x < 1130) panelHeights.add(cat.y);
+  }
+  sample.cats.dispose();
+}
+assert.equal(panelHeights.size, 3, '清单猫应能停在面板的上、中、下三处');
 
 // 减少动效时姿态与坐标保持静止，不启动摇钮动画。
 const quiet = fixture(true), initial = quiet.tick(0);

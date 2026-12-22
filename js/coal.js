@@ -178,13 +178,20 @@ SA.Coal = (() => {
     const box = (u, v, rx, ry, col, test) => c.E(u, v, rx * K, ry * K, col, (nx, ny, x, y) => sq(nx * K, ny * K) && (!test || test(nx * K, ny * K, x, y)));
     const t = Math.max(1.2, c.R * 0.1) / c.R;   // 线条粗细（眨眼、笑眼）
     for (const [u, v, rx0, ry0] of EYESETS[n]) {
-      const big = expr === 'shock' ? 1.1 : expr === 'surprise' ? 1.12 : 1, rx = rx0 * big, ry = ry0 * big;
+      // 离车瞬间的眼白在小尺寸下也要分得开。纵向多撑开几行，把瞳孔收在眼心。
+      const panic = expr === 'panic';
+      const big = panic ? (n === 1 ? 1.42 : 1.2) : expr === 'shock' ? 1.1 : expr === 'surprise' ? 1.12 : 1;
+      const rx = rx0 * big, ry = ry0 * (panic ? 1.5 : big);
       if (expr === 'blink') { c.Rt(u - rx, v + ry * 0.2, u + rx, v + ry * 0.2 + t, INK); continue; }
       if (expr === 'happy') {   // 倒 U：白色粗线
         c.E(u, v + ry * 0.5, rx, ry * 0.9, C.white, (nx, ny) => ny < 0 && nx * nx + ny * ny > (1 - t / Math.min(rx, ry) * 2.2) ** 2);
         continue;
       }
       box(u, v, rx, ry, C.white);
+      if (panic) {
+        c.E(u, v, rx * 0.23, ry * 0.21, INK);
+        continue;
+      }
       if (expr === 'shock') {   // 瞪大眼睛：小瞳孔，位置由 pv = [-1..1, -1..1] 决定（看向哪里 / 发抖）
         const pr = 0.4, pw = pv || [look, 0.2];
         c.E(u + rx * (1 - pr) * pw[0], v + ry * (1 - pr) * pw[1], rx * pr, ry * pr, pc);

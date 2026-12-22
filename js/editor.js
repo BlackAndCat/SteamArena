@@ -26,7 +26,7 @@ SA.Editor = (() => {
   // 关卡车工作台共用编辑器，但其分类选择不写入普通游戏车间的偏好。
   const stageWorkbench = () => !!document.querySelector('#assembly-screen > #screen');
   function saveCat() { if (stageWorkbench()) return; try { localStorage.setItem('steam_arena_cat_v1', st.cat || ''); } catch (e) { /* ignore */ } }
-  let cv, g, stage, tipEl, viewEl, ctxEl, toolsEl, invEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null;
+  let cv, g, stage, tipEl, viewEl, ctxEl, toolsEl, invEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
   // 横屏只搬动既有节点，保留按钮、拖拽事件与选件状态；方向监听在模块初始化时仅注册一次。
   const landscapeQuery = matchMedia('(orientation: landscape) and (max-width: 1100px)');
   const compactQuery = matchMedia('(max-width: 1100px)');
@@ -156,6 +156,9 @@ SA.Editor = (() => {
     sheetEl = h('aside', { class: 'ed-sheet px-sk px-sk-iron px-drop' }, SA.PX.ui.img(SA.PX.bigClip(34), 2, 'position:absolute;left:50%;top:-6px;margin-left:-34px;z-index:2'), plateEl);
     viewEl = h('div', { class: 'ed-view' });
     leverEl = h('div', { class: 'ed-lever' });
+    // 维修与出战共用底部出口区，维修独立于拉杆，保留教程和键盘的出战定位。
+    repairEl = h('div', { class: 'ed-repair-slot' });
+    exitsEl = h('div', { class: 'ed-exits' }, repairEl, leverEl);
     stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl,
       h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?'));
     // 中间：画布 + 下方操作栏；右边：模块清单 / 蓝图库（拖出车外的模块丢到这里就回库存）
@@ -164,7 +167,7 @@ SA.Editor = (() => {
     invEl = h('div', { class: 'panel-list' });
     dockEl = h('aside', { class: 'ed-panel' }, toolsEl, invEl);
     tabsEl = h('nav', { class: 'ed-tabs' });
-    orderEl = h('div', { class: 'ed-dock' }, ctxEl, leverEl);
+    orderEl = h('div', { class: 'ed-dock' }, ctxEl, exitsEl);
     mainEl = h('div', { class: 'ed-main' }, stage, orderEl);
     catalogEl = h('div', { class: 'ed-cat' }, dockEl, tabsEl);
     editorEl = h('div', { class: 'ed' + (st.desktop ? ' desktop-workshop' : '') + (st.first ? ' first-workshop' : '') }, sheetEl, mainEl, catalogEl);
@@ -426,12 +429,12 @@ SA.Editor = (() => {
       landscapeEl.insertBefore(orderEl, paneSlotEl);
       paneSlotEl.append(sheetEl, catalogEl);
       // 只固定出口，长工单与目录继续正常滚动，避免选件信息遮住可用零件。
-      landscapeExitEl.append(leverEl);
+      landscapeExitEl.append(exitsEl);
     } else {
       editorEl.prepend(sheetEl);
       editorEl.append(catalogEl);
       mainEl.append(orderEl);
-      orderEl.append(leverEl);
+      orderEl.append(exitsEl);
       stage.insertBefore(viewEl, tipEl);
       landscapeEl.remove();
     }
@@ -1055,6 +1058,9 @@ SA.Editor = (() => {
 
   function renderPlate() {
     // 关卡工具页可提供只读进化范围诊断；画布、摆放与普通玩家性能单仍使用原车。
+    repairEl.innerHTML = '';
+    const repairAll = repairButton(compactQuery.matches);
+    if (repairAll) repairEl.append(repairAll);
     const diagnosis = SA.WorkbenchDiagnostics?.(veh());
     sheetDiagnosis = diagnosis || null;
     const s = diagnosis?.stats || st.stats, sheetVehicle = diagnosis?.vehicle || veh(), UI = SA.PX.ui;
@@ -1106,7 +1112,6 @@ SA.Editor = (() => {
     const compact = !stageWorkbench() && (compactQuery.matches || (bpOpen() && narrowTools.matches));
     viewEl.classList.toggle('compact-tools', compact);
     viewEl.append(...[
-      repairButton(compact),
       has('side') ? layerButton(compact) : null,
       bpOpen() ? h('button', { class: 'btn small bp-btn bp-save', title: SA.Config.text('editor_e19b8383bcef'),
         onclick: saveBlueprint }, h('span', { 'aria-hidden': true }, '＋'),
@@ -1323,7 +1328,7 @@ SA.Editor = (() => {
 
   function renderDock() { renderPlate(); renderCtx(); renderInv(); }
   function renderAll() { if (st.up && !upOpen()) st.up = false; renderPlate(); renderView(); renderCtx(); renderTools(); renderInv(); }
-  // 满耐久也保留维修按钮，未开放商店时则不给工具栏留空位。
+  // 满耐久也保留底部维修按钮，未开放商店时不占出口位置。
   function repairButton(compact) {
     if (stageWorkbench() || !has('shop')) return null;
     const cells = damagedCells(), cost = cells.reduce((sum, cell) => sum + SA.S.repairCost(cell), 0);
@@ -1826,10 +1831,10 @@ SA.Editor = (() => {
       rc.top + K.ROWS * C * (1 - st.zoom) * rc.height / H + y * sy];
     workshopCats.blueprint(W, H, (x, y) => {
       const [px, py] = project(x, y);
-      if (px < rc.left + 24 || px > rc.right - 24 || py < rc.top + 38 || py > rc.bottom - 6) return false;
-      const left = Math.max(0, Math.floor((x - 22 / sx - PADX) / C));
-      const right = Math.min(K.COLS - 1, Math.floor((x + 22 / sx - PADX) / C));
-      for (let r = Math.floor((y - 38 / sy) / C); r <= Math.floor((y + 4 / sy) / C); r++) {
+      if (px < rc.left + 72 || px > rc.right - 72 || py < rc.top + 114 || py > rc.bottom - 18) return false;
+      const left = Math.max(0, Math.floor((x - 66 / sx - PADX) / C));
+      const right = Math.min(K.COLS - 1, Math.floor((x + 66 / sx - PADX) / C));
+      for (let r = Math.floor((y - 114 / sy) / C); r <= Math.floor((y + 12 / sy) / C); r++) {
         for (let c = left; c <= right; c++) {
           if (occupied[r]?.[c] || side[r]?.[c]) return false;
         }

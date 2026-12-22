@@ -169,3 +169,4 @@ SA.BUILD_VIS += '+quick-plans'; // 车间直接保存布局，在个人蓝图列
 SA.BUILD_VIS += '+league-pages'; // 高清漫画、分层景深、蒸汽门退场、比赛侧页签与车间性能详情。
 SA.BUILD_VIS += '+ringside'; // 战场分层取景、保留战后现场、暂停换炮、车间性能条和猫、外侧赛事页签。
 SA.BUILD_VIS += '+thames'; // 伦敦河岸全景、远丘风车、车间群猫、对手剪影和教程赛离车。
+SA.BUILD_VIS += '+riverside'; // 序战逐句推进、河岸视差、乡野建筑、离车表情与车间猫和维修布局。

@@ -739,7 +739,7 @@ textarea.code-out { font-family: Consolas, "Courier New", monospace; font-size: 
 .title-name { margin: 0; font-size: clamp(40px, 8vw, 68px); font-weight: 900; letter-spacing: .18em; padding-left: .18em; color: var(--brass3);
   text-shadow: 0 4px 0 var(--brass1), 0 8px 0 var(--brass0), 6px 12px 0 rgba(7, 8, 12, .8); }
 .title-sub { font-size: 13px; font-weight: 900; letter-spacing: .6em; padding-left: .6em; color: var(--brass2); text-shadow: 2px 2px 0 var(--dark0); margin-bottom: 14px; white-space: pre; }
-.title-actions { display: flex; justify-content: center; gap: 12px; }
+.title-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .title-actions .btn { min-width: 108px; min-height: 42px; clip-path: var(--px-corner-s); }
 .title-confirm { width: min(440px, 94vw); padding: 0; }
 .title-confirm::backdrop { background: rgba(7, 8, 12, .72); }
@@ -1984,21 +1984,22 @@ html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bo
 .first-detail .ed-sheet-row { margin-bottom: 6px; }
 .first-detail .px-btn { display: block; margin-top: 12px; }
 
+/* 底部维修放在出战左侧，独立容器不改变拉杆的按钮选择器。 */
+.ed-exits { display: flex; flex: none; align-items: center; gap: 10px; min-width: 0; }
+.ed-repair-slot:empty { display: none; }
 .ed-repair-all { flex: none; }
 .ed-repair-button { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .ed-repair-button b { color: #dbad43; }
 .ed-repair-button:disabled { opacity: .45; cursor: default; filter: grayscale(1); }
 .ed-repair-icon { font-size: 20px; }
 
-/* 维修报价独占第二行，保存与换装并列，工具栏在蓝图解锁后也不覆盖车身。 */
+/* 保存与换装并列，工具栏在蓝图解锁后也不覆盖车身。 */
 .ed-view.compact-tools { justify-content: center; gap: 2px; }
 .ed-stage > .ed-view.compact-tools { width: 100%; }
 .compact-tools > * { flex: 1 1 80px; min-width: 44px; max-width: 96px; }
 .compact-tools .btn { display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 1px; padding: 0; height: 44px; border-width: 4px; border-image-width: 5px;
   font: 600 12px/1.1 Arial, "Microsoft YaHei", sans-serif; letter-spacing: 0; }
-.compact-tools .ed-repair-all { min-width: 54px; }
-.compact-tools .ed-repair-button { width: 100%; gap: 3px; }
 .compact-tools .ed-layer span { font: bold 18px/1 Arial, sans-serif; }
 .compact-tools .bp-btn:last-child { min-width: 58px; }
 .ed-view.compact-tools:has(.bp-switch) { flex-wrap: nowrap; }
@@ -2028,3 +2029,10 @@ html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bo
 .performance-tip[popover] { position: fixed; inset: auto; margin: 0; max-width: min(320px, 94vw); }
 .power-severe { color: #b8391b; outline: 2px solid #b8391b; outline-offset: 2px; }
  .power-stop-note { display: block; grid-column: 1 / -1; font: 12px/1.4 "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }
+
+/* 窄屏两个操作仍紧邻并排，维修名称和报价可在自己的按钮内折行。 */
+@media (max-width: 1100px) {
+  .ed-exits { flex: 1; justify-content: flex-end; gap: 4px; }
+  .ed-exits .ed-lever { display: flex; flex-wrap: wrap; justify-content: center; }
+  .ed-exits .ed-repair-button { min-height: 36px; padding: 2px 4px; gap: 3px; flex-wrap: wrap; justify-content: center; font-size: 12px; }
+}
