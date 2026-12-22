@@ -274,14 +274,6 @@ SA.S = (() => {
     return Math.max(TOUR.oddsMinimum, Math.min(TOUR.oddsMaximum, +(TOUR.oddsBase + (them / Math.max(1, me)) * TOUR.oddsRatingFactor).toFixed(2)));
   }
 
-  // 分享码示例：只读内置数据，不写本地“云端”存储；玩家车辆通过蓝图库导入 / 导出分享码。
-  const Cloud = {
-    list() {
-      const presets = SA.CLOUD_PRESETS.map(p => ({ author: p.author, name: p.name, code: SA.V.encode(SA.V.fromAscii(p.name, p.rows, p.sides)) }));
-      return presets;
-    },
-  };
-
   // 提示金额的格式与原界面一致，结算规则不依赖 DOM。
   const formatMoney = (n) => `£${Math.round(n).toLocaleString()}`;
 
@@ -292,7 +284,6 @@ SA.S = (() => {
   const d = () => SA.S.d;
   const money = formatMoney;
 
-  const official = () => SA.OFFICIAL_BLUEPRINTS.map(b => ({ official: true, name: b.name, desc: b.desc, ...SA.V.layout(SA.V.fromAscii(b.name, b.rows, b.sides || [])) }));
   function mine() {
     try {
       const list = JSON.parse(localStorage.getItem(KEY));
@@ -302,20 +293,30 @@ SA.S = (() => {
         .map(bp => ({ ...bp, ms: (Array.isArray(bp.ms) ? bp.ms : []).filter(SA.V.validStockCell) }));
     } catch (e) { return []; }
   }
-  function store(list) { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { /* 隐私模式 */ } }
+  // 本机拒绝写入或空间不足时，车间保留原列表，不能把失败的写入提示为已保存。
+  function store(list) {
+    try { localStorage.setItem(KEY, JSON.stringify(list)); return true; }
+    catch (e) { return false; }
+  }
 
+  // 快存只新增，不覆盖。同一车名下删掉旧方案后，跳过仍由其他蓝图占用的编号。
   function save(name) {
     const list = mine();
+    if (!name) {
+      let n = list.length + 1;
+      do { name = SA.Config.text('editor_37c6dc463bb6', d().vehicle.name, n++); }
+      while (list.some(bp => bp.name === name));
+    }
     list.unshift({ name, ...SA.V.layout(d().vehicle), at: Date.now() });
-    store(list);
+    return store(list) ? name : null;
   }
   function overwrite(i) {
     const list = mine();
     Object.assign(list[i], SA.V.layout(d().vehicle), { at: Date.now() });
-    store(list);
+    return store(list);
   }
-  function del(i) { const list = mine(); list.splice(i, 1); store(list); }
-  function rename(i, name) { const list = mine(); if (list[i]) { list[i].name = name; store(list); } }
+  function del(i) { const list = mine(); list.splice(i, 1); return store(list); }
+  function rename(i, name) { const list = mine(); if (!list[i]) return false; list[i].name = name; return store(list); }
 
   // 应用蓝图要花多少钱：优先复用车上的模块（受损的先用上，保留原耐久），再用库存，最后补买
   // 保留件不可通过旧蓝图补购；封存件连已持有实例也不能重新应用。
@@ -352,9 +353,13 @@ SA.S = (() => {
       else if (miss && blockedPurchase(id)) blocked.push(SA.Config.text("state_6514d6c49044", `${M[id].name}`));
       else if (miss) { buy[id] = (buy[id] || 0) + miss; buyCost += miss * SA.buyPrice(id); }
     }
-    // 用不上的受损模块要修好才能放回库存
-    for (const id in pool) for (const cell of pool[id].slice(need[id] || 0)) if (cell.hp < SA.V.maxHp(cell)) fixCost += SA.S.repairCost(cell);
-    return { target, requests, identity, need, pool, stock, buy, buyCost, fixCost, scrap, blocked, cost: buyCost + fixCost };
+    // 退库要修复受损件，未复用的升级按原规则折价。即使不扣款，也要在拆掉升级前让玩家确认。
+    let upgradeRefund = 0;
+    for (const id in pool) for (const cell of pool[id].slice(need[id] || 0)) {
+      if (cell.hp < SA.V.maxHp(cell)) fixCost += SA.S.repairCost(cell);
+      for (let k = 1; k <= (cell.lv || 0); k++) upgradeRefund += Math.round(SA.upCost(cell.id, k) * ECON.upgradeRefundRate);
+    }
+    return { target, requests, identity, need, pool, stock, buy, buyCost, fixCost, scrap, upgradeRefund, blocked, cost: buyCost + fixCost };
   }
 
   // 付款确认后按原计划组装，库存、回收款与车辆变更统一在逻辑层处理。
@@ -376,25 +381,12 @@ SA.S = (() => {
         if (cell.look) restored.look = cell.look;
         if (cell.refit) { restored.refit = cell.refit; restored.hp = SA.V.maxHp(restored); }
         SA.S.addInv(cell.id, 1, cell.mt || 1, SA.isUnique(cell) || cell.refit ? restored : null);
-        for (let k = 1; k <= (cell.lv || 0); k++) d().money += Math.round(SA.upCost(cell.id, k) * ECON.upgradeRefundRate);
       }
-      d().money += p.scrap;
+      d().money += p.scrap + p.upgradeRefund;
       d().vehicle = p.target;
       SA.Camp.syncLim();
       SA.S.save();
       return true;
-  }
-
-  // 统一列表：我的 → 官方 → 内置分享码示例（示例也能当蓝图直接应用）
-  function all() {
-    const out = [];
-    mine().forEach((b, i) => out.push({ ...b, kind: 'mine', index: i, key: `m${b.at}` }));
-    official().forEach((b, i) => out.push({ ...b, kind: 'official', key: `o${i}` }));
-    SA.S.Cloud.list().forEach((e, i) => {
-      const v = SA.V.decode(e.code);
-      if (v) out.push({ name: e.name, author: e.author, code: e.code, kind: 'cloud', key: `c${i}${e.name}`, ...SA.V.layout(v) });
-    });
-    return out;
   }
 
   // 导入分享码：存成自己的蓝图
@@ -403,8 +395,7 @@ SA.S = (() => {
     if (!v) return null;
     const list = mine();
     list.unshift({ name: v.name, ...SA.V.layout(v), at: Date.now() });
-    store(list);
-    return v;
+    return store(list) ? v : false;
   }
 
   // 分享：只生成分享码，不写任何云端或本地上传记录。
@@ -413,7 +404,7 @@ SA.S = (() => {
     return SA.V.encode(v);
   }
 
-    return { all, save, overwrite, del, rename, mine, official, plan, applyPlan, importCode, share };
+    return { save, overwrite, del, rename, mine, plan, applyPlan, importCode, share };
   })();
 
   // 商业赛可以再签合同，复赛只发约定奖金。其他类别重打不再获取收益。
@@ -779,5 +770,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { load, save, restartGame, finishOpeningDuel, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Cloud, Blueprints, arenaEntries, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStock, installStock, removeVehicleCell };
+  return { load, save, restartGame, finishOpeningDuel, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Blueprints, arenaEntries, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStock, installStock, removeVehicleCell };
 })();

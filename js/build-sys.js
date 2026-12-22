@@ -133,3 +133,4 @@ SA.BUILD_SYS += '+season-roster'; // 六轮对手与奖金逐步提高，材料�
 SA.BUILD_SYS += '+load-excess'; // 满水载重超限时提供实际超重公斤数。
 SA.BUILD_SYS += '+drive-weapons'; // 车间和战斗按实际撞击、踢击与布雷能力判断失能，电脑失炮后仍能倒车布雷。
 SA.BUILD_SYS += '+widow-refit'; // 煤灰寡妇首胜发两门炮，重甲改为同期上架，按店价发放改装费。
+SA.BUILD_SYS += '+personal-plans'; // 移除内置测试图，车间只保存和读取玩家自己的蓝图。

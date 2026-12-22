@@ -21,7 +21,7 @@ for (const id of SA.MODULE_ORDER) {
   const d = document.createElement('div'); d.className = 'it'; d.append(cv, SA.MODULES[id].name); S.append(d);
 }
 const G = document.getElementById('g');
-for (const [name, rows, sides] of [[SA.OPPONENTS[5].name, SA.OPPONENTS[5].rows, SA.OPPONENTS[5].sides], ['夜行者', SA.CLOUD_PRESETS[2].rows, SA.CLOUD_PRESETS[2].sides]]) {
+for (const { name, rows, sides } of [SA.OPPONENTS[5], SA.OPPONENTS[2]]) {
   const v = SA.V.fromAscii(name, rows, sides);
   const src = SA.SPR.renderVehicle(v, { key: name, heat: .5, water: .6, blocked: SA.V.blockedList(v) });
   const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height; cv.className = 'px';

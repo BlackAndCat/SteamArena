@@ -1,6 +1,6 @@
-// 车间：改装台 + 商店 + 修理 + 蓝图库/分享码示例，全在这一页（主体层 / 侧挂层，像素 / 图纸视图）
+// 车间：改装台、商店、修理和个人蓝图，全在这一页（主体层 / 侧挂层，像素 / 图纸视图）。
 // 桌面把部件详情放在左侧，触屏保留操作栏。右键优先取消选择，空手时才拆下指针下的模块。
-// 操作栏可切到「蓝图库」：保存 / 应用 / 导入 / 导出分享码，内置示例也能直接套用。
+// 工具栏可直接保存布局或切换到个人蓝图，支持导入与导出分享码。
 // 车上的模块可以拖动（空格 = 移动，有模块 = 对调），拖出车外放回库存。
 // 改装台上允许悬空、乱放；只有出战时才要求所有模块都连到底盘（SA.V.issues）。
 window.SA = window.SA || {};
@@ -15,9 +15,9 @@ SA.Editor = (() => {
   // 蓝图纸比画布左右各宽 MX，平移（拖动 / 缩放锚点 / 打开时让车居中）始终夹在纸的范围里，永远看不到纸外面。
   const ZOOMS = [1, 2, 3], MX = 5 * C;
   // sel：准备连续放置的库存 / 商店键（id 或 id@材料，见 SA.invKey）；pick：车上选中的格子 { layer, r, c }
-  // dock：底部操作栏显示「模块」还是「蓝图库」；bp：蓝图库里选中的蓝图 key；bpFilter：蓝图来源筛选
+  // dock：底部操作栏显示「模块」还是「蓝图库」；bp：展开管理操作的个人蓝图序号
   const st = { layer: 'body', sel: null, pick: null, hover: null, stats: null, tab: 'all', plateOpen: null, press: null, drag: null, msg: null, noClick: false,
-    dock: 'mods', bp: null, bpFilter: 'all', shop: false, cat: loadCat(), zoom: 1, panX: 0,
+    dock: 'mods', bp: null, shop: false, cat: loadCat(), zoom: 1, panX: 0,
     // up：升级材质模式（点模块逐件升级）；shift：Shift 是否按着（模式里预览全部升级）；flash：刚升级的模块闪一下金光
     up: false, shift: false, flash: null };
   // 商店分组的折叠状态记在本机
@@ -30,10 +30,11 @@ SA.Editor = (() => {
   // 横屏只搬动既有节点，保留按钮、拖拽事件与选件状态；方向监听在模块初始化时仅注册一次。
   const landscapeQuery = matchMedia('(orientation: landscape) and (max-width: 1100px)');
   const compactQuery = matchMedia('(max-width: 1100px)');
+  const narrowTools = matchMedia('(max-width: 1580px)');
   let editorEl, mainEl, catalogEl, orderEl, landscapeEl, paneSlotEl, landscapeExitEl, paneButtons, landscapePane = 'parts';
   landscapeQuery.addEventListener('change', syncLandscape);
   // 竖屏窗口也能跨过窄屏断点，此时只切换工具条，不重置所选零件和图层。
-  compactQuery.addEventListener('change', () => { if (viewEl?.isConnected) renderView(); });
+  for (const query of [compactQuery, narrowTools]) query.addEventListener('change', () => { if (viewEl?.isConnected) renderView(); });
   // 工具页工单共用本轮性能单诊断，避免重复计算；普通车间始终为 null。
   let sheetDiagnosis = null;
 
@@ -81,7 +82,7 @@ SA.Editor = (() => {
   const fixedPart = cell => st.first && cell && starterOrder.includes(cell.id);
   const lockedRemoval = cell => fixedPart(cell) || (st.first && cell?.id === 'cannon_s');
   const learningCannon = () => st.first && !st.build && !st.armor && !st.reward && SA.S.invCount('cannon_s') && !SA.Guide.seen('garage.mount_cannon');
-  // 首次晋级即开放蓝图，不再等原章节的最后一关。
+  // 快存和换装共用战役的蓝图解锁条件。
   const bpOpen = () => has('blueprints');
   // 商店里能买的：商店已开放、战役已解锁这种模块（只卖黄铜，更好的材料在车上升级）
   const buyable = (id) => SA.S.buyable(id);
@@ -1089,17 +1090,29 @@ SA.Editor = (() => {
     return h('button', { class: `btn small ed-layer ${side ? 'on' : ''}`, title, 'aria-label': title, 'aria-pressed': String(side), onclick: change },
       h('span', { 'aria-hidden': true }, '⇄'), SA.Config.text(side ? 'editor_layer_side' : 'editor_layer_body'));
   }
-  // 已开放的操作共用一行，维修报价与升材入口始终可见。
-  function setDock(k) { st.dock = k; st.sel = null; st.pick = null; st.bp = null; st.up = false; renderAll(); }
+  // 横屏若在看性能单，打开蓝图也要把清单切到眼前。切换目录后从第一行开始。
+  function setDock(k) {
+    st.dock = k; st.sel = st.pick = st.bp = null; st.up = false;
+    if (landscapeQuery.matches) setLandscapePane('parts');
+    renderAll(); invEl.scrollTop = 0;
+    if (landscapeQuery.matches && k === 'bps') invEl.firstElementChild?.scrollIntoView({ block: 'nearest' });
+  }
   function renderView() {
     viewEl.innerHTML = '';
-    const compact = compactQuery.matches && !stageWorkbench();
+    const compact = !stageWorkbench() && (compactQuery.matches || (bpOpen() && narrowTools.matches));
     viewEl.classList.toggle('compact-tools', compact);
     viewEl.append(...[
       repairButton(compact),
       has('side') ? layerButton(compact) : null,
-      bpOpen() ? h('button', { class: `btn small bp-btn ${st.dock === 'bps' ? 'on' : ''}`, title: SA.Config.text("editor_3dff92be0c24"),
-        onclick: () => setDock(st.dock === 'bps' ? 'mods' : 'bps') }, SA.SPR.iconCanvas('scroll', st.dock === 'bps' ? '#e4e0d6' : '#f5d77a', 2), SA.Config.text(compact ? 'editor_plans_short' : 'editor_3b2ceb32df23')) : null,
+      bpOpen() ? h('button', { class: 'btn small bp-btn bp-save', title: SA.Config.text('editor_e19b8383bcef'),
+        onclick: saveBlueprint }, h('span', { 'aria-hidden': true }, '＋'),
+        SA.Config.text(compactQuery.matches ? 'editor_bp_save_short' : 'editor_12e06b04ad77')) : null,
+      bpOpen() ? h('button', { class: `btn small bp-btn bp-switch ${st.dock === 'bps' ? 'on' : ''}`,
+        title: SA.Config.text(st.dock === 'bps' ? 'editor_7cd3fb74211c' : 'editor_3dff92be0c24'),
+        'aria-pressed': String(st.dock === 'bps'), onclick: () => setDock(st.dock === 'bps' ? 'mods' : 'bps') },
+        SA.SPR.iconCanvas('scroll', st.dock === 'bps' ? '#e4e0d6' : '#f5d77a', 2),
+        SA.Config.text(st.dock === 'bps' ? (compact ? 'editor_bp_back' : 'editor_7cd3fb74211c') :
+          (compactQuery.matches ? 'editor_plans_short' : 'editor_bp_switch'))) : null,
       upOpen() ? h('button', { class: `btn small bp-btn ${st.up ? 'on' : ''}`, title: SA.Config.text('editor_up_btn_title'),
         onclick: (e) => (e.shiftKey ? upAll() : setUp(!st.up)) }, SA.SPR.iconCanvas('upmat', st.up ? '#e4e0d6' : '#f5d77a', 2), SA.Config.text(compact ? 'editor_upgrade_short' : 'editor_up_btn')) : null].filter(Boolean));
   }
@@ -1163,14 +1176,13 @@ SA.Editor = (() => {
       return;
     }
     st.pick = null;
-    if (st.dock === 'bps') { bpCtx(); return; }
     // 什么都没选：底栏留空（问题列在性能单和出战旁）；关卡车工作台另显示进化资格摘要
     if (sheetDiagnosis) ctxEl.append(h('div', { class: 'info' },
       // 资格摘要是关键状态，不能使用横屏低高度时会被全局样式隐藏的 sub 类。
       h('div', { class: `garage-deploy-summary ${sheetDiagnosis.grid && sheetDiagnosis.stats.canDeploy ? '' : 'err'}`, 'data-page-key': 'evolution-deploy-summary' }, sheetDiagnosis.compactText)));
   }
 
-  // ---------- 右侧面板：页签 + 「商店」开关 / 蓝图筛选 ----------
+  // ---------- 右侧面板：页签 + 「商店」开关 / 个人蓝图 ----------
   // 海选出线后先让玩家装完水罐和铲斗。到 32 强前后仍没逛过店才在原开关旁提醒，不拦出战。
   function shopHint() {
     if (st.first || st.shop || !d().opening || stageWorkbench() || routeMode() || !has('shop')) return '';
@@ -1191,11 +1203,10 @@ SA.Editor = (() => {
     toolsEl.innerHTML = '';
     const title = (t, extra) => h('div', { class: 'panel-title' }, h('b', {}, t), extra);
     if (st.dock === 'bps') {
-      toolsEl.append(title(SA.Config.text("editor_3b2ceb32df23"), h('button', { class: 'btn small', onclick: () => setDock('mods') }, SA.Config.text("editor_7cd3fb74211c"))),
-        h('div', { class: 'panel-row' },
-          h('div', { class: 'inv-tabs' }, [['all', SA.Config.text("editor_5c55a67935af")], ['mine', SA.Config.text("editor_7f1d9dd04cd1")], ['official', SA.Config.text("editor_e73e38c1f65d")], ['cloud', SA.Config.text("camp_ui_564d439aeaf1")]].map(([k, n]) =>
-            h('button', { class: `tab ${st.bpFilter === k ? 'on' : ''}`, onclick: () => { st.bpFilter = k; renderTools(); renderInv(); } }, n))),
-          h('button', { class: 'btn small', onclick: importDialog }, SA.Config.text("editor_e3eeaa364bd3"))));
+      toolsEl.append(title(SA.Config.text('camp_ui_77209467c816'), h('div', { class: 'bp-codes' },
+        h('button', { class: 'btn small', title: SA.Config.text('editor_0ff3efae1125'),
+          onclick: () => shareDialog(veh().name, SA.V.encode(veh()), veh()) }, SA.Config.text('editor_bp_share')),
+        h('button', { class: 'btn small', title: SA.Config.text('editor_e3eeaa364bd3'), onclick: importDialog }, SA.Config.text('editor_bp_import')))));
       return;
     }
     const owned = Object.values(d().inv).reduce((a, n) => a + n, 0), hint = shopHint();
@@ -1316,69 +1327,81 @@ SA.Editor = (() => {
       compact ? null : h('span', { class: 'ed-repair-icon', 'aria-hidden': true }, '⚒'), SA.Config.text(compact ? 'editor_repair_short' : 'editor_repair_all'), h('b', { class: 'gold' }, money(cost))));
   }
 
-  // ---------- 蓝图库 · 分享码示例（底部操作栏的第二个页签）----------
-  const KIND = { mine: SA.Config.text("editor_7f1d9dd04cd1"), official: SA.Config.text("editor_e73e38c1f65d"), cloud: SA.Config.text("camp_ui_564d439aeaf1") };
-  function bpList() { return SA.Blueprints.all().filter(b => st.bpFilter === 'all' || b.kind === st.bpFilter); }
-  function bpPic(bp, scale) {
-    const cvs = SA.UI.vehiclePreview(SA.V.fromLayout(bp.name, bp), scale);
-    cvs.classList.add('bp-pic');
-    return cvs;
+  // ---------- 个人蓝图：保存当前布局，点每张图旁的换装键直接使用 ----------
+  // 新图永远排第一。只在看图时刷新清单，在装车时快存不打断选件、缩放或商店操作。
+  function saveBlueprint() {
+    const name = SA.Blueprints.save();
+    if (!name) { SA.UI.toast(SA.Config.text('editor_bp_failed')); return; }
+    SA.UI.toast(SA.Config.text('editor_3ba65d126dd6', name));
+    if (st.dock === 'bps') { st.bp = null; renderInv(); invEl.scrollTop = 0; }
+  }
+
+  // 只有确认装车成功才回零件清单，取消付款或被锁定时保留所浏览的蓝图。
+  function equipBlueprint(bp) {
+    SA.Blueprints.apply(bp, () => {
+      st.dock = 'mods'; st.sel = st.pick = st.bp = null; st.up = false;
+      centerView();
+      changed();
+    });
   }
 
   function renderBps() {
-    const nextName = SA.Config.text("editor_37c6dc463bb6", `${veh().name}`, `${SA.Blueprints.mine().length + 1}`);
-    invEl.append(h('button', { class: 'bprow add', title: SA.Config.text("editor_e19b8383bcef"), onclick: () => {
-      SA.Blueprints.save(nextName);
-      st.bpFilter = st.bpFilter === 'official' || st.bpFilter === 'cloud' ? 'all' : st.bpFilter;
-      st.bp = SA.Blueprints.all().find(b => b.kind === 'mine').key;
-      say(SA.Config.text("editor_3ba65d126dd6", `${nextName}`));
-      renderAll();
-    } }, h('span', { class: 'plus' }, '＋'), h('span', { class: 'mid' }, h('span', { class: 'nm' }, SA.Config.text("editor_12e06b04ad77")), h('span', { class: 'muted' }, SA.Config.text("editor_07311a3407e6")))),
-      h('button', { class: 'bprow add share', title: SA.Config.text("editor_0ff3efae1125"), onclick: () => shareDialog(veh().name, SA.V.encode(veh()), veh()) },
-        h('span', { class: 'plus' }, '⇪'), h('span', { class: 'mid' }, h('span', { class: 'nm' }, SA.Config.text("editor_fbaa0a9cf861")), h('span', { class: 'muted' }, SA.Config.text("editor_079f31d7043f")))));
-    for (const bp of bpList()) {
-      const p = SA.Blueprints.plan(bp);
-      invEl.append(h('button', { class: `bprow ${st.bp === bp.key ? 'sel' : ''}`, 'data-page-key': `blueprint:${bp.key}`, title: bp.desc || bp.name,
-        onclick: () => { st.bp = st.bp === bp.key ? null : bp.key; renderDock(); } },
-      bpPic(bp, 1),
-      h('span', { class: 'mid' },
-        h('span', { class: 'nm' }, bp.name),
-        h('span', { class: 'ks' }, h('span', { class: `kind-${bp.kind}` }, bp.kind === 'cloud' ? SA.Config.text("editor_79e71075e1d8", `${bp.author}`) : KIND[bp.kind]),
-          h('span', { class: p.cost ? 'gold' : '' }, p.cost ? SA.Config.text("editor_7bb3a181404c", `${money(p.cost)}`) : SA.Config.text("editor_f76c83a5a0ec"))))));
-    }
+    const list = SA.Blueprints.mine();
+    if (!list.length) invEl.append(h('div', { class: 'empty' }, SA.Config.text('editor_bp_empty')));
+    list.forEach((bp, i) => {
+      const p = SA.Blueprints.plan(bp), open = st.bp === i;
+      const pic = SA.UI.vehiclePreview(p.target, 1);
+      pic.classList.add('bp-pic');
+      // 缺少不能补买的零件时不报半截价格。点按钮仍能看到具体原因。
+      const quote = p.blocked.length ? SA.Config.text('blueprints_257e2665f40c') :
+        p.cost ? SA.Config.text('editor_7bb3a181404c', money(p.cost)) : SA.Config.text('editor_f76c83a5a0ec');
+      const row = h('div', { class: 'bp-item', 'data-page-key': `blueprint:m${bp.at || i}` },
+        h('button', { class: 'bprow' + (open ? ' sel' : ''), title: bp.name, 'aria-expanded': String(open),
+          onclick: () => {
+            st.bp = open ? null : i; renderInv();
+            invEl.children[i].querySelector('.bprow').focus({ preventScroll: true });
+            if (!open) invEl.querySelector('.bp-actions').scrollIntoView({ block: 'nearest' });
+          } },
+        pic, h('span', { class: 'mid' },
+          h('span', { class: 'nm' }, bp.name),
+          h('span', { class: 'ks' }, h('span', {}, quote)),
+          h('span', { class: 'bp-edit' }, SA.Config.text('editor_bp_manage'), open ? ' ▴' : ' ▾'))),
+        h('button', { class: 'btn small bp-apply' + (p.blocked.length ? '' : ' primary'),
+          onclick: () => equipBlueprint(bp) }, SA.Config.text(p.blocked.length ? 'editor_bp_reason' : 'editor_bp_equip')));
+      if (open) row.append(blueprintActions(bp, i, p.target));
+      invEl.append(row);
+    });
   }
 
-  function bpCtx() {
-    const bp = st.bp && SA.Blueprints.all().find(b => b.key === st.bp);
-    if (!bp) {
-      ctxEl.append(h('div', { class: 'info' },
-        h('div', {}, h('b', {}, SA.Config.text("editor_22587af6e64e"))),
-        h('div', { class: 'sub' }, SA.Config.text("editor_462759cb84ca"))));
-      return;
-    }
-    const v = SA.V.fromLayout(bp.name, bp), s = SA.V.stats(v), p = SA.Blueprints.plan(bp);
-    const done = () => { st.bp = null; st.stats = SA.V.stats(veh()); changed(); };
-    const nameIn = bp.kind === 'mine' ? h('input', { type: 'text', class: 'bp-name', value: bp.name, maxLength: 20, 'aria-label': SA.Config.text("editor_ef2f63edef4d"),
-      onchange: () => { SA.Blueprints.rename(bp.index, nameIn.value.trim() || bp.name); renderInv(); } }) : h('b', {}, bp.name);
+  // 管理操作就放在所选图下方，横屏和触屏无需切到性能页才能改名或删除。
+  function blueprintActions(bp, i, preview) {
+    const stats = SA.V.stats(preview);
+    const nameIn = h('input', { type: 'text', class: 'bp-name', value: bp.name, maxLength: 20,
+      'aria-label': SA.Config.text('editor_ef2f63edef4d'), onchange: () => {
+        const name = nameIn.value.trim() || bp.name;
+        if (!SA.Blueprints.rename(i, name)) SA.UI.toast(SA.Config.text('editor_bp_failed'));
+        else bp.name = name;
+        nameIn.value = bp.name;
+        // 失焦时可能正在按换装或分享。只更新标题，保留接下来要接收点击的按钮。
+        const row = nameIn.closest('.bp-item').querySelector('.bprow');
+        row.title = row.querySelector('.nm').textContent = bp.name;
+      } });
     let armed = false;
-    const del = bp.kind === 'mine' ? h('button', { class: 'btn small', onclick: () => {
-      if (!armed) { armed = true; del.textContent = SA.Config.text("editor_7e18d0731e35"); del.classList.add('danger'); return; }
-      SA.Blueprints.del(bp.index); st.bp = null; say(SA.Config.text("editor_07d3f0d376eb")); renderAll();
-    } }, SA.Config.text("editor_2f9daa828907")) : null;
-    ctxEl.append(bpPic(bp, 0.5),
-      h('div', { class: 'info' },
-        h('div', {}, nameIn, ' ', h('span', { class: `chip kind-${bp.kind}` }, bp.kind === 'cloud' ? SA.Config.text("editor_1c162cda7bb1", `${bp.author}`) : KIND[bp.kind]), ' ', h('span', { class: 'chip' }, SA.Config.text("camp_ui_3c474f64f788", `${s.rating}`))),
-        h('div', { class: `sub ${s.canDeploy ? '' : 'err'}` }, bp.desc || (s.canDeploy ? SA.Config.text("editor_6b20e6e9e66d") : s.problems[0]))),
-      h('div', { class: 'acts' },
-        h('button', { class: 'btn small primary', onclick: () => SA.Blueprints.apply(bp, done) }, p.cost ? SA.Config.text("editor_81f0629a24bb", `${money(p.cost)}`) : SA.Config.text("editor_63c73c4730f4")),
-        bp.kind === 'mine' ? h('button', { class: 'btn small', title: SA.Config.text("editor_ad1607048874"), onclick: () => { SA.Blueprints.overwrite(bp.index); say(SA.Config.text("editor_140365d0c5e6")); renderAll(); } }, SA.Config.text("editor_4ce4c98eb27e")) : null,
-        bp.kind !== 'official' ? h('button', { class: 'btn small', title: SA.Config.text("editor_f363270466c3"), onclick: () => shareDialog(bp.name, bp.kind === 'mine' ? SA.Blueprints.share(bp) : bp.code, v) }, SA.Config.text("editor_3323a4368524")) : null,
-        bp.kind === 'cloud' ? h('button', { class: 'btn small', title: SA.Config.text("editor_6e6f807b3adb"), onclick: () => {
-          const nv = SA.Blueprints.importCode(bp.code);
-          if (!nv) { say(SA.Config.text("editor_c4beb34ea10a"), true); return; }
-          st.bpFilter = 'mine'; st.bp = SA.Blueprints.all()[0].key; say(SA.Config.text("editor_bbb3a5e76906", `${nv.name}`)); renderAll();
-        } }, SA.Config.text("editor_7262472ef8e1")) : null,
-        del));
+    const del = h('button', { class: 'btn small', onclick: () => {
+      if (!armed) { armed = true; del.textContent = SA.Config.text('editor_7e18d0731e35'); del.classList.add('danger'); return; }
+      if (!SA.Blueprints.del(i)) { SA.UI.toast(SA.Config.text('editor_bp_failed')); return; }
+      st.bp = null; SA.UI.toast(SA.Config.text('editor_07d3f0d376eb')); renderInv();
+    } }, SA.Config.text('editor_2f9daa828907'));
+    return h('div', { class: 'bp-actions' },
+      h('span', { class: 'bp-rating' }, SA.Config.text('camp_ui_3c474f64f788', stats.rating),
+        stats.problems.length ? ' · ' + stats.problems[0] : ''), nameIn,
+      h('button', { class: 'btn small', title: SA.Config.text('editor_ad1607048874'), onclick: () => {
+        if (!SA.Blueprints.overwrite(i)) { SA.UI.toast(SA.Config.text('editor_bp_failed')); return; }
+        SA.UI.toast(SA.Config.text('editor_140365d0c5e6')); renderInv();
+      } }, SA.Config.text('editor_4ce4c98eb27e')),
+      h('button', { class: 'btn small', title: SA.Config.text('editor_f363270466c3'),
+        onclick: () => shareDialog(bp.name, SA.Blueprints.share(bp), SA.V.fromLayout(bp.name, bp)) }, SA.Config.text('editor_3323a4368524')),
+      del);
   }
 
   // 分享码是纯字符串：不上传、不经过服务器。导入时边粘贴边预览，读不出来就说清楚
@@ -1401,9 +1424,9 @@ SA.Editor = (() => {
     SA.UI.dialog(SA.Config.text("editor_e3eeaa364bd3"), [h('p', { class: 'muted', style: 'margin-top:0' }, SA.Config.text("editor_b25a49f5defe")), box, pv],
       [{ label: SA.Config.text("editor_97af1a02123c"), primary: true, onClick: () => {
         const nv = SA.Blueprints.importCode(box.value);
-        if (!nv) { SA.UI.toast(SA.Config.text("editor_0f5bae508180")); return; }
-        st.dock = 'bps'; st.bpFilter = 'mine'; st.bp = SA.Blueprints.all()[0].key;
-        say(SA.Config.text("editor_46fea2a5ba83", `${nv.name}`)); renderAll();
+        if (!nv) { SA.UI.toast(SA.Config.text(nv === false ? 'editor_bp_failed' : 'editor_0f5bae508180')); return; }
+        st.bp = null;
+        SA.UI.toast(SA.Config.text('editor_46fea2a5ba83', nv.name)); renderInv(); invEl.scrollTop = 0;
       } }]);
     setTimeout(() => box.focus(), 0);
   }

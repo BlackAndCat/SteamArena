@@ -8,6 +8,40 @@ function run() {
   const { SA, context } = loadGame(), memory = new Map();
   context.localStorage = { getItem: key => memory.get(key) || null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) };
   SA.S.reset();
+  // 空库不夹带测试车。新建方案只记布局，改车后再存一张不能覆盖旧图或改变现有资产。
+  const plans = SA.S.Blueprints;
+  assert(!SA.OFFICIAL_BLUEPRINTS && !SA.CLOUD_PRESETS && !SA.S.Cloud, '仍加载内置测试蓝图');
+  assert.strictEqual(plans.mine().length, 0);
+  const initial = JSON.stringify(SA.S.d);
+  const first = plans.save();
+  assert(first && plans.mine()[0].name === first);
+  assert.strictEqual(JSON.stringify(SA.S.d), initial);
+  SA.S.d.vehicle.body[7][7] = SA.newCell('plate');
+  const second = plans.save();
+  assert(second && first !== second);
+  SA.S.reset();
+  const pair = plans.mine();
+  assert.strictEqual(pair.length, 2);
+  assert.strictEqual(pair[0].name, second);
+  assert.strictEqual(pair[1].name, first);
+  assert.notStrictEqual(JSON.stringify(pair[0].b), JSON.stringify(pair[1].b));
+  // 库存够用时反复切换不重复发件或扣款，删除旧图后默认命名仍不与保留的图冲突。
+  SA.S.addInv('plate', 1, 1);
+  const cash = SA.S.d.money;
+  for (const bp of pair) {
+    const plan = plans.plan(bp);
+    assert(!plan.blocked.length && !plan.cost && plans.applyPlan(plan));
+    assert.strictEqual(JSON.stringify(SA.V.layout(SA.S.d.vehicle).b), JSON.stringify(bp.b));
+  }
+  assert.strictEqual(SA.S.d.money, cash);
+  assert.strictEqual(SA.S.invCount('plate'), 1);
+  plans.del(1);
+  assert.notStrictEqual(plans.save(), second);
+  const setItem = context.localStorage.setItem;
+  context.localStorage.setItem = () => { throw new Error('模拟蓝图库存储已满'); };
+  assert(!plans.save(), '保存失败却返回了新图名');
+  context.localStorage.setItem = setItem;
+  assert.strictEqual(plans.mine().length, 2);
   const encode = data => 'SA2.' + Buffer.from(JSON.stringify(data)).toString('base64');
   const good = SA.V.encode(SA.S.starterVehicle());
   const payload = JSON.parse(Buffer.from(good.slice(4), 'base64').toString());
@@ -20,7 +54,7 @@ function run() {
     { ...payload, b: [[0, SA.K.COLS, 0]] },
     { ...payload, s: [payload.b[0]] },
     ...['missing', '__proto__', 'constructor'].map(id => ({ ...payload, ms: [{ ...stock, id }] })),
-    ...[0, 7, 1.5, '2'].map(mt => ({ ...payload, ms: [{ ...stock, mt }] })),
+    ...[0, SA.MAT_MAX + 1, 1.5, '2'].map(mt => ({ ...payload, ms: [{ ...stock, mt }] })),
     ...[-1, 4, 0.5].map(lv => ({ ...payload, ms: [{ ...stock, lv }] })),
     { ...payload, ms: [{ ...stock, hp: -1 }] }, { ...payload, ms: [null] },
     { ...payload, ms: [{ ...stock, hp: 1e9 }] },
@@ -28,6 +62,7 @@ function run() {
     { ...payload, ms: [{ ...stock, max: 1 }] }];
   // 规范快照与旧喷射器仍可迁移，含改装的残血比例不能因校验丢失。
   const stockMax = SA.V.maxHp(stock);
+  assert(SA.V.decode(encode({ ...payload, ms: [{ ...stock, mt: SA.MAT_MAX }] })), '最高材料的分享码应能导入');
   const normalStock = SA.V.decode(encode({ ...payload, ms: [{ ...stock, max: stockMax }] }));
   assert(normalStock && normalStock.migrationStock[0].hp === stock.hp);
   for (const [id, mt] of [['flamer', 1], ['steamjet', 6], ['copilot', 1]]) {

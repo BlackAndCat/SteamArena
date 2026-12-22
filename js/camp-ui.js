@@ -111,9 +111,9 @@ SA.CampUI = (() => {
   }
 
   // ---------- 试驾场：任选场地和对手 ----------
-  // 对手来源：战役各关 / 终局锦标赛 / 官方蓝图 / 我的蓝图 / 分享码示例 / 随机街头车；可以改材料、AI 性格、枪法。
+  // 对手来源：战役各关 / 终局锦标赛 / 我的蓝图 / 随机街头车；可以改材料、AI 性格、枪法。
   const SB = { src: 'camp', foe: '1,0', terrain: '', mt: 0, style: '', aim: '', scene: '', bounds: '' };   // 记住上一次的选择
-  const SRC = [['camp', SA.Config.text("camp_ui_aef74652a522")], ['tour', SA.Config.text("camp_ui_481666d112b2")], ['bp', SA.Config.text("camp_ui_09cf3953e6fb")], ['mine', SA.Config.text("camp_ui_77209467c816")], ['cloud', SA.Config.text("camp_ui_564d439aeaf1")], ['evolve', SA.Config.text("camp_ui_82481210220a")], ['street', SA.Config.text("camp_ui_61da76cd5798")]];
+  const SRC = [['camp', SA.Config.text("camp_ui_aef74652a522")], ['tour', SA.Config.text("camp_ui_481666d112b2")], ['mine', SA.Config.text("camp_ui_77209467c816")], ['evolve', SA.Config.text("camp_ui_82481210220a")], ['street', SA.Config.text("camp_ui_61da76cd5798")]];
   // 试驾选择框在打开时读取战斗规则目录；空值沿用对手性格，roam 仍表示默认游走。
   const STYLES = () => [['', SA.Config.text("camp_ui_2c2210ed86d7")], ['roam', SA.Config.text("camp_ui_ddb2fe50fb4b")],
     ...SA.AI_STYLES.filter(item => item.id !== 'wander').map(item => [item.id, `${item.name} · ${['初级', '中级', '高级'][item.tier - 1]}${item.training ? ' · 教学' : ''}`])];
@@ -123,9 +123,7 @@ SA.CampUI = (() => {
       make: () => ({ v: stage(ci, si).vehicle, aim: o.aim, style: o.style, terrain: o.terrain, boss: o.boss, statMultipliers: stage(ci, si).statMultipliers }) }]));
     if (src === 'tour') return SA.OPPONENTS.map((o, i) => ({ key: String(i), name: SA.Config.text("state_f98b29d88349", `${i + 1}`, `${o.name}`),
       make: () => { const op = SA.S.opponent(i); return { v: op.vehicle, aim: op.aim, style: op.style, hpMul: op.hpMul, terrain: SA.TERRAIN_ORDER[i % SA.TERRAIN_ORDER.length], boss: i === SA.OPPONENTS.length - 1 }; } }));
-    if (src === 'bp') return SA.OFFICIAL_BLUEPRINTS.map((b, i) => ({ key: String(i), name: b.name, make: () => ({ v: SA.V.fromAscii(b.name, b.rows, b.sides || []), aim: 0.8 }) }));
     if (src === 'mine') return SA.Blueprints.mine().map((b, i) => ({ key: String(i), name: b.name, make: () => ({ v: SA.V.fromLayout(b.name, b), aim: 0.8 }) }));
-    if (src === 'cloud') return SA.S.Cloud.list().map((e, i) => ({ key: String(i), name: `${e.name} · ${e.author}`, make: () => ({ v: SA.V.decode(e.code), aim: 0.85 }) }));
     // 进化报告页（tools/evolve.html）点"去试驾场和它打一场"时存进来的车，最新的在前
     if (src === 'evolve') {
       let picks = [];
@@ -138,7 +136,7 @@ SA.CampUI = (() => {
   // 只检查可能来自旧存档的试驾选项，保留蓝图及进化缓存。正式关卡已有现役编排，街头车按需随机生成。
   function foeList(src) {
     const list = sourceFoes(src);
-    return ['mine', 'cloud', 'evolve'].includes(src) ? list.filter(f => !SA.V.hasParkedParts(f.make().v)) : list;
+    return ['mine', 'evolve'].includes(src) ? list.filter(f => !SA.V.hasParkedParts(f.make().v)) : list;
   }
   // src：直接打开某个对手来源（进化报告页跳过来时用 'evolve'，并选中最新的那台）
   function sandbox(src) {

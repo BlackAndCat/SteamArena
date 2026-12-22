@@ -169,13 +169,11 @@ function removedModeCheck() {
 
 function shareGarageCheck() {
   const { SA } = evolve.loadGame();
-  if (typeof SA.S.Cloud.upload !== 'undefined') throw new Error('分享码车库仍保留上传到云端模拟');
-  const examples = SA.S.Cloud.list();
-  if (!examples.length || examples.some(entry => !SA.V.decode(entry.code))) throw new Error('内置分享码示例无法解码');
+  if (SA.S.Cloud || SA.S.Blueprints.mine().length) throw new Error('新档蓝图库应为空');
   const vehicle = SA.S.starterVehicle();
   const code = SA.V.encode(vehicle), decoded = SA.V.decode(code);
   if (!decoded || SA.V.encode(decoded) !== code) throw new Error('分享码导出 / 导入往返失败');
-  return { examples: examples.length, roundTrip: true };
+  return { emptyLibrary: true, roundTrip: true };
 }
 
 function lockedStageCheck() {

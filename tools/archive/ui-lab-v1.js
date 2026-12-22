@@ -40,7 +40,7 @@ SA.UILAB = (() => {
     c.className = `px ${cls}`;
     return c;
   }
-  // 样例车：玩家 = 一号原型机（履带炮车再加点东西）；对手 = 第一章 Boss 煤灰寡妇（关卡车记录，没有就用四足蓝图）
+  // 玩家用一号原型机，对手优先用煤灰寡妇的关卡车，缺少记录时改用同名锦标赛车。
   const VEH = {};
   function vehicle(key) {
     if (VEH[key]) return VEH[key];
@@ -50,9 +50,9 @@ SA.UILAB = (() => {
       else if (key === 'foe') {
         const rec = SA.STAGE_CARS && SA.STAGE_CARS.records && (SA.STAGE_CARS.records['1:2'] || SA.STAGE_CARS.records['1:1']);
         v = rec ? SA.V.fromCells('煤灰寡妇', rec.cells) : null;
-      } else if (key.startsWith('bp')) { const b = SA.OFFICIAL_BLUEPRINTS[+key.slice(2)]; v = SA.V.fromAscii(b.name, b.rows, b.sides || [], 1); }
+      }
     } catch (e) { console.warn('ui-lab vehicle', key, e); }
-    if (!v) { const b = SA.OFFICIAL_BLUEPRINTS[2]; v = SA.V.fromAscii(b.name, b.rows, [], 2); }
+    if (!v) { const b = SA.OPPONENTS[1]; v = SA.V.fromAscii(b.name, b.rows, b.sides, 4); }
     return (VEH[key] = v);
   }
   const CAR = {};

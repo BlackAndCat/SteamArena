@@ -112,8 +112,11 @@ function run() {
   assert(active.every(o => !SA.V.hasParkedParts(SA.Street.vehicleOf(o))));
   // 同一名号可在不同赛程出场。逐个从实际入口构造，检查新模板和锦标赛换装车。
   for (const [i] of SA.OPPONENTS.entries()) assert(!SA.V.hasParkedParts(SA.S.opponent(i).vehicle));
-  const official = SA.S.Blueprints.official()[3], shared = SA.S.Cloud.list()[1];
-  for (const v of [SA.S.opponent(3).vehicle, SA.V.fromLayout(official.name, official), SA.V.decode(shared.code)]) {
+  // 自存和分享码导入走玩家实际使用的两条路径，不依赖预置车辆。
+  SA.S.Blueprints.save('封存后自存');
+  const shared = SA.S.Blueprints.importCode(SA.V.encode(SA.S.opponent(2).vehicle));
+  const saved = SA.S.Blueprints.mine()[1];
+  for (const v of [SA.S.opponent(3).vehicle, SA.V.fromLayout(saved.name, saved), shared]) {
     const stats = SA.V.stats(v);
     assert(stats.canDeploy && !stats.blocked.length && !SA.V.hasParkedParts(v), v.name);
   }

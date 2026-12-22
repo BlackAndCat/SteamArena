@@ -1,7 +1,7 @@
 /*
  * 拆分前后战斗行为基准。
  *
- * 该工具只调用游戏实际的 SA.V.fromAscii 与 SA.Battle.simulate，不复制战斗规则。
+ * 从首季锦标赛和战役读取实际车辆，调用 SA.Battle.simulate，不复制战斗规则。
  * 每条记录保留 winner、t、reason 和 events，作为视觉/逻辑拆分后的逐局回归输入。
  *
  * 用法：
@@ -12,7 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { loadGame } = require('./evolve');
+const { loadGame, stageFor } = require('./evolve');
 
 const ROOT = path.resolve(__dirname, '..');
 const DEFAULT_FILE = path.join(__dirname, 'out', 'split-baseline.json');
@@ -21,16 +21,6 @@ const SEEDS = [101, 202, 303, 404];
 const LEGACY_EVENT_KEYS = ['fire', 'hit', 'ricochet', 'chargedHit', 'ram', 'kick', 'knock', 'terrainBlock', 'highHit', 'downhillRam', 'destroyed', 'maxHeat', 'minWater'];
 function legacyEvents(events) {
   return Object.fromEntries(['p', 'e'].map(side => [side, Object.fromEntries(LEGACY_EVENT_KEYS.filter(key => events?.[side]?.[key] !== undefined).map(key => [key, events[side][key]]))]));
-}
-
-// 这四台官方车分别覆盖履带、铲斗、四足和双足构型；每关按种子轮换玩家车。
-function vehicles(SA) {
-  return (SA.OFFICIAL_BLUEPRINTS || []).map((blueprint) => ({
-    name: blueprint.name,
-    vehicle: SA.V.fromAscii(blueprint.name, blueprint.rows, blueprint.sides || [], blueprint.mt || 1,
-      blueprint.elite || [], blueprint.subs || []),
-    style: blueprint.style || 'wander',
-  }));
 }
 
 function stable(value) {
@@ -43,26 +33,25 @@ function stable(value) {
 
 function makeBaseline() {
   const SA = loadGame().SA;
-  const players = vehicles(SA);
-  if (players.length < 4) throw new Error(`官方蓝图不足 4 台，实际为 ${players.length} 台`);
+  // 隔离新档中的前四台锦标赛车覆盖履带、四足、铲斗和侧挂。战役对手可能只有工作台记录。
+  SA.S.load();
+  const players = [0, 1, 2, 3].map(i => SA.S.opponent(i));
   const rows = [];
   let stageIndex = 0;
   for (let chapter = 0; chapter < SA.CAMPAIGN.length; chapter++) {
     const campaign = SA.CAMPAIGN[chapter];
     for (let stage = 0; stage < campaign.stages.length; stage++, stageIndex++) {
-      const entry = campaign.stages[stage];
-      const enemy = SA.V.fromAscii(entry.name, entry.rows, entry.sides || [], entry.mt || 1,
-        entry.elite || [], entry.subs || []);
+      const entry = stageFor(SA, chapter, stage);
       for (let playerType = 0; playerType < players.length; playerType++) {
         const player = players[playerType];
         for (let seedIndex = 0; seedIndex < SEEDS.length; seedIndex++) {
           const seed = SEEDS[seedIndex] + stageIndex * 10000 + playerType * 100 + seedIndex;
           const result = SA.Battle.simulate({
             p: player.vehicle,
-            e: enemy,
+            e: entry.vehicle,
             pAim: 0.8,
             eAim: Number.isFinite(entry.aim) ? entry.aim : 0.8,
-            pStyle: player.style,
+            pStyle: player.style || 'wander',
             eStyle: entry.style || 'wander',
             eBoss: !!entry.boss,
             terrain: entry.terrain || 'flat',

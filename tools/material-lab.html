@@ -138,7 +138,7 @@
     return c;
   }
   function carCanvas(bp, mt) {
-    const v = SA.V.fromAscii(bp.name, bp.rows, [], mt), src = SA.SPR.renderVehicle(v, { key: 'ml', heat: 0.5, water: 0.6 });
+    const v = SA.V.fromAscii(bp.name, bp.rows, bp.sides, mt), src = SA.SPR.renderVehicle(v, { key: 'ml', heat: 0.5, water: 0.6 });
     const d = src.getContext('2d').getImageData(0, 0, src.width, src.height).data;
     let x0 = src.width, y0 = src.height, x1 = 0, y1 = 0;
     for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) if (d[(y * src.width + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -149,8 +149,8 @@
   }
   const usePass = (on) => SA.SPR.setMatPass(on ? L.pass : null);
   const withCand = (cand, fn) => { L.setOverride(cand); usePass(true); const r = fn(); L.setOverride(null); usePass(false); return r; };
-  const BPS = SA.OFFICIAL_BLUEPRINTS.filter((_, i) => i !== 1);
-  const preview = (cand, mt) => withCand(cand, () => [show(carCanvas(BPS[0], mt), 2), show(modCanvas('armor', mt), 2), show(modCanvas('cannon', mt), 2), show(modCanvas('boiler', mt), 2)]);
+  const cars = SA.OPPONENTS.slice(0, 3);
+  const preview = (cand, mt) => withCand(cand, () => [show(carCanvas(cars[0], mt), 2), show(modCanvas('armor', mt), 2), show(modCanvas('cannon', mt), 2), show(modCanvas('boiler', mt), 2)]);
   const swatch = (c) => el('span', { className: 'sw' }, ...c.swatch.map(h => { const i = el('i'); i.style.background = h; return i; }));
   const pair = (cand) => withCand(cand, () => [show(modCanvas('armor', 3), 2), show(modCanvas('cannon', 3), 2)]);
 
@@ -226,9 +226,9 @@
   function renderCars() {
     $('progCap').textContent = pickText();
     const T = $('cars'); T.replaceChildren(head());
-    for (const bp of BPS) for (const on of passes()) {
+    for (const bp of cars) for (const on of passes()) {
       usePass(on);
-      T.append(el('tr', {}, el('th', { className: 'rh' }, bp.name.split(' · ')[1]), ...MTS.map(mt => el('td', {}, show(carCanvas(bp, mt), 2)))));
+      T.append(el('tr', {}, el('th', { className: 'rh' }, bp.name), ...MTS.map(mt => el('td', {}, show(carCanvas(bp, mt), 2)))));
     }
     usePass(false);
   }

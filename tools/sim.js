@@ -252,7 +252,6 @@
       if (st && (k === 'all' || st.boss)) list.push({ name: st.name, v: st.vehicle, style: st.style,
         boss: st.boss, tactic: st.challenge?.tactic, statMultipliers: st.statMultipliers });
     }
-    if (k === 'bp') SA.OFFICIAL_BLUEPRINTS.forEach(b => list.push({ name: b.name, v: SA.V.fromAscii(b.name, b.rows, b.sides || []) }));
     const mine = myCar();
     if ($('#mine').checked && mine) list.unshift({ name: `我的车 · ${mine.name}`, v: mine });
     return list;

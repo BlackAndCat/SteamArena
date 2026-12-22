@@ -267,11 +267,6 @@ body[data-screen=garage] #screen { min-height: 0; }
 .ed-help { position: absolute; left: 8px; bottom: 8px; z-index: 6; width: 34px; height: 34px; cursor: pointer; font: 900 18px/1 inherit; color: #2a1a05;
   background: var(--brass2); border: 2px solid var(--brass0); box-shadow: inset 2px 2px 0 var(--brass3), inset -2px -2px 0 var(--brass1), 2px 2px 0 rgba(7, 8, 12, .6); }
 .ed-help:hover { background: var(--brass3); }
-.kind-official { color: var(--brass3); }
-.kind-cloud { color: var(--glass2); }
-.kind-mine { color: var(--gauge2); }
-.dock-ctx .bp-pic { width: 96px; height: 48px; object-fit: contain; background: var(--bg1); border: 1px solid var(--dark0); flex: none; }
-.dock-ctx .bp-name { width: 180px; padding: 2px 6px; display: inline-block; }
 .help { font-size: 13px; line-height: 1.6; }
 .help p { margin: 0 0 6px; }
 .help-h { margin: 14px 0 6px; font-size: 13px; color: var(--brass2); letter-spacing: 1px; }
@@ -424,14 +419,20 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 2px; fon
   background: var(--iron1); border: 2px solid var(--dark0); box-shadow: inset 2px 2px 0 var(--iron2); }
 .bprow:hover { background: var(--iron2); }
 .bprow.sel { background: var(--iron2); box-shadow: inset 0 0 0 2px var(--brass3); }
-.bprow .bp-pic { width: 120px; height: 60px; object-fit: contain; background: var(--bg1); border: 1px solid var(--dark0); }
+.bprow .bp-pic { width: 96px; height: 60px; object-fit: contain; background: var(--bg1); border: 1px solid var(--dark0); }
 .bprow .mid { display: grid; gap: 4px; min-width: 0; }
-.bprow .nm { font-weight: 900; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bprow .nm { font-weight: 900; font-size: 14px; overflow-wrap: anywhere; }
 .bprow .ks { display: flex; flex-wrap: wrap; gap: 3px; }
-.bprow .ks .gold { color: var(--brass3); }
-.bprow.add { grid-template-columns: 48px minmax(0, 1fr); border-style: dashed; border-color: var(--brass1); background: var(--dark2); }
-.bprow.add .plus { font-size: 30px; color: var(--brass3); text-align: center; line-height: 1; }
-.bprow.add .muted { font-size: 11px; }
+.bp-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding-bottom: 5px; border-bottom: 2px dotted #b59c6c; }
+.bp-edit { color: #754423; font-size: 12px; }
+.bp-actions, .bp-codes { display: flex; gap: 4px; flex-wrap: wrap; }
+.bp-actions { grid-column: 1 / -1; }
+.bp-rating { font-size: 12px; color: #5b4a37; }
+.bp-actions .bp-name { flex: 1 0 100%; min-width: 0; padding: 4px 6px; }
+.bp-actions .btn { flex: auto; }
+.bp-item .bprow:focus-visible { outline: 2px solid #b8391b; outline-offset: -2px; }
+/* 竖屏底部全是蓝图操作，保存反馈移到车间上方，避免遮住换装和删除。 */
+body[data-screen=garage]:has(.bp-switch) #toast { top: 8px; bottom: auto; width: max-content; }
 @media (max-width: 1100px) {
   .ed { grid-template-columns: minmax(0, 1fr) 300px; }
   .mrow .pic canvas { width: 64px !important; height: 41px !important; }
@@ -705,8 +706,6 @@ body.sa-text-editing [data-sa-text-editable]:hover { outline-color: var(--brass3
 .code-pv.bad b { color: var(--fire2); }
 textarea.code-out { font-family: Consolas, "Courier New", monospace; font-size: 12px; word-break: break-all; }
 .code-act { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; }
-.bprow.add.share { border-color: var(--iron3); }
-.bprow.add.share .plus { color: var(--glass2); font-size: 26px; }
 
 /* ---------- 手机适配（2026-09-27 夜间检查）---------- */
 /* 对阵卡片的标签行不换行时，375 宽下把整张卡、整个出战页撑到 500 多像素宽（页面能横向拖动）：允许换行，右边那张靠右排 */
@@ -1049,10 +1048,10 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
 .panel-list .empty .muted { color: #5b4a37; }
 .inv-tabs .tab { background: none; border: 2px solid #b59c6c; color: #5b4a37; border-radius: 0; }
 .inv-tabs .tab.on { background: #c09560; color: #2a1a05; border-color: #4a3a28; }
-.bprow { background: none; border: 0; border-bottom: 2px dotted #b59c6c; color: #2a1a05; }
+.bprow { background: none; border: 0; color: #2a1a05; }
 .bprow:hover, .bprow.sel { background: rgba(181, 156, 108, .3); box-shadow: inset 0 0 0 2px #b8391b; }
 .bprow .bp-pic { background: #18406e; border: 2px solid #0c2340; }
-.bprow .ks span { background: none; border: 1px solid #b59c6c; color: #5b4a37; }
+.bprow .ks span { background: none; border: 1px solid #b59c6c; color: #5b4a37; white-space: normal; }
 .switch { color: #5b4a37; } .switch.on { color: #9a3a14; }
 /* 商店刚开放时在清单原位标出入口，保留灰色拨杆表示当前仍在看库存。 */
 .shop-invite > span { flex: 1; min-width: 0; color: #75320e; font-size: 14px; line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; }
@@ -1913,7 +1912,7 @@ body[data-yard] #screen { min-height: 0; }
 .ed-repair-button:disabled { opacity: .45; cursor: default; filter: grayscale(1); }
 .ed-repair-icon { font-size: 20px; }
 
-/* 最窄横屏侧栏只有 206px，四个操作共用一行。报价独占第二行，不挤走切层、蓝图和升材。 */
+/* 维修报价独占第二行，保存与换装并列，工具栏在蓝图解锁后也不覆盖车身。 */
 .ed-view.compact-tools { justify-content: center; gap: 2px; }
 .ed-stage > .ed-view.compact-tools { width: 100%; }
 .compact-tools > * { flex: 1 1 80px; min-width: 44px; max-width: 96px; }
@@ -1924,6 +1923,22 @@ body[data-yard] #screen { min-height: 0; }
 .compact-tools .ed-repair-button { width: 100%; gap: 3px; }
 .compact-tools .ed-layer span { font: bold 18px/1 Arial, sans-serif; }
 .compact-tools .bp-btn:last-child { min-width: 58px; }
+.ed-view.compact-tools:has(.bp-switch) { flex-wrap: nowrap; }
+.bp-save > span { color: #f5d77a; font: bold 18px/1 Arial, sans-serif; }
+@media (max-width: 1100px) {
+  .bp-item .btn, .bp-codes .btn { letter-spacing: 0; font: 600 12px/1.1 Arial, "Microsoft YaHei", sans-serif; padding: 2px 4px; border-width: 4px; border-image-width: 5px; }
+  .bp-item .bp-apply { min-width: 44px; min-height: 44px; }
+  .bp-item .bprow { gap: 4px; padding: 3px; }
+  .bp-item .bp-pic { width: 74px; height: 46px; }
+  .panel-title:has(.bp-codes) { flex-wrap: wrap; gap: 4px; }
+}
+/* 横屏最窄只有 206px，两枚蓝图键独占第二排，保留原有切层和维修的点击面积。 */
+@media (orientation: landscape) and (max-width: 1100px) {
+  .ed-view.compact-tools:has(.bp-switch) { flex-wrap: wrap; }
+  .compact-tools:has(.bp-switch) > :not(.bp-save, .bp-switch) { flex-basis: 30%; }
+  .compact-tools .bp-save, .compact-tools .bp-switch { order: 1; flex: 1 0 46%; max-width: none; flex-direction: row; gap: 4px; }
+  .ed-cat .bp-item .nm { font-size: 12px; }
+}
 
 /* 交易只随右侧当前选件出现，过载警示随车况解除。 */
 .inventory-trade { display: flex; justify-content: flex-end; gap: 6px; padding: 0 8px 8px; }

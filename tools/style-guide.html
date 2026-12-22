@@ -342,8 +342,8 @@
     R(0, GROUND, W, H - GROUND, P.bg[2]); R(0, GROUND, W, 1, P.bg[4]);
     for (let i = 0; i < W; i += 48) R(i, GROUND + 14, 30, 4, P.bg[1]);
   }
-  const SCENE_CARS = SA.OFFICIAL_BLUEPRINTS.filter((_, i) => i !== 1).map((b, i) => {
-    const v = SA.V.fromAscii(b.name, b.rows, [], [1, 3, 5][i] || 1);
+  const SCENE_CARS = SA.OPPONENTS.slice(0, 3).map((b, i) => {
+    const v = SA.V.fromAscii(b.name, b.rows, b.sides, [1, 3, 5][i]);
     return crop(SA.SPR.renderVehicle(v, { key: 'sg' + i, heat: 0.55, water: 0.6, blocked: SA.V.blockedList(v) }));
   });
   const sceneRaw = canvas(W, H);

@@ -4,7 +4,7 @@ const assert = require('assert');
 const vm = require('vm');
 const evolve = require('./evolve');
 
-/** 覆盖全部章节、地形和四种蓝图；比较完整战斗摘要，包括伤害、事件和模块效果。 */
+/** 用四台锦标赛车覆盖全部章节和地形，比较伤害、事件和模块效果在内的完整战斗摘要。 */
 function run(full = false) {
   const old = evolve.loadGame({ contextify: true }), current = evolve.loadGame();
   const oldSA = old.SA, SA = current.SA;
@@ -12,6 +12,8 @@ function run(full = false) {
   assert(vm.runInContext('window === globalThis && SA === window.SA', current.context), '浏览器全局别名不一致');
   assert.strictEqual(evolve.ruleFingerprint(SA), evolve.ruleFingerprint(oldSA), '运行环境不能修改规则指纹');
   const rows = [];
+  oldSA.S.load(); SA.S.load();
+  const cars = [0, 1, 2, 3];
   let vehicleChecks = 0;
   for (let chapter = 0; chapter < SA.CAMPAIGN.length; chapter++) {
     for (let stage = 0; stage < SA.CAMPAIGN[chapter].stages.length; stage++) {
@@ -19,10 +21,10 @@ function run(full = false) {
       const a = evolve.stageFor(oldSA, chapter, stage), b = evolve.stageFor(SA, chapter, stage);
       assert.strictEqual(JSON.stringify(oldSA.V.stats(a.vehicle)), JSON.stringify(SA.V.stats(b.vehicle)), '车辆统计发生变化');
       vehicleChecks++;
-      const players = full ? SA.OFFICIAL_BLUEPRINTS : [SA.OFFICIAL_BLUEPRINTS[(chapter + stage) % SA.OFFICIAL_BLUEPRINTS.length]];
-      for (const player of players) {
-        const make = api => api.V.fromAscii(player.name, player.rows, player.sides || [], player.mt || 1, player.elite || [], player.subs || []);
-        rows.push({ oldPlayer: make(oldSA), player: make(SA), oldEnemy: a.vehicle, enemy: b.vehicle,
+      const players = full ? cars : [cars[(chapter + stage) % cars.length]];
+      for (const index of players) {
+        const player = SA.S.opponent(index);
+        rows.push({ oldPlayer: oldSA.S.opponent(index).vehicle, player: player.vehicle, oldEnemy: a.vehicle, enemy: b.vehicle,
           options: { seed: 20260929 + rows.length * 101, terrain: b.terrain || 'flat', pStyle: player.style || 'wander', eStyle: b.style || 'wander', eBoss: !!b.boss } });
       }
     }
