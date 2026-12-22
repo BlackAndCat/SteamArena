@@ -312,6 +312,17 @@ SA.V = (() => {
   // 紧贴在模块正后方（左边一列）的模块
   const behind = (O, r, c, h) => { const out = []; if (c > 0) for (let i = 0; i < h; i++) { const o = O[r + i][c - 1]; if (o && !out.includes(o)) out.push(o); } return out; };
 
+  // 挂点说明和实际摆放共用同一份装甲名单。按部件宽高过滤，避免让玩家拿四片小甲拼凑侧炮位置。
+  const sideArmor = ['plate', 'armor', 'armor_heavy'];
+  function mountHint(id, error = false) {
+    const m = M[id];
+    if (m.layer !== 'side' || m.knight || m.legPart) return null;
+    if (id === 'autoloader') return SA.Config.text('mount_loader');
+    const f = fp(id);
+    const names = sideArmor.filter(key => fp(key).w >= f.w && fp(key).h >= f.h).map(key => M[key].name);
+    return SA.Config.text(error ? 'mount_single_plate' : 'mount_support', names.join(' / '));
+  }
+
   // 侧挂必须完整落在同一主体模块上；常规挂件只认实体装甲，装弹机只认足够大的兼容武器。
   function sideHost(v, id, r, c, O = occ(v, 'body')) {
     if (M[id].legPart) return legMount(v, id, r, c);
@@ -321,7 +332,7 @@ SA.V = (() => {
     if (!host || refs.some(o => !o || o.r !== host.r || o.c !== host.c)) return null;
     const hf = fp(host.cell.id), hm = M[host.cell.id];
     if (r < host.r || c < host.c || r + f.h > host.r + hf.h || c + f.w > host.c + hf.w) return null;
-    if (id !== 'autoloader') return ['plate', 'armor', 'armor_heavy'].includes(host.cell.id) ? host : null;
+    if (id !== 'autoloader') return sideArmor.includes(host.cell.id) ? host : null;
     if (hm.layer !== 'body' || !hm.dmg || hf.w * hf.h < 2) return null;
     if (['rocket_rack', 'steamjet', 'flamer'].includes(host.cell.id)
       || /rocket|steam|flame/.test(`${hm.proj || ''} ${hm.special || ''}`)) return null;
@@ -362,7 +373,7 @@ SA.V = (() => {
       const S = occ(v, 'side');
       if (cells.some(([rr, cc]) => S[rr][cc])) return no(SA.Config.text("vehicle_3ef702ab6894"));
       if (armAboveHelm(v, id, r)) return no('骑士手臂要装在机甲头盔下面（肩膀在胸口），不能盖住头盔或和头盔并排');
-      if (!sideHost(v, id, r, c, O)) return no(id === 'autoloader' ? '装弹机只能挂在至少 1×2 的火炮上，不能挂火箭、蒸汽、喷火或近战武器' : '侧挂必须完整挂在同一块足够大的装甲上');
+      if (!sideHost(v, id, r, c, O)) return no(mountHint(id, true) || '侧挂必须完整挂在同一块足够大的装甲上');
       return { ok: true };
     }
     if (cells.some(([rr, cc]) => O[rr][cc])) return no(SA.Config.text("vehicle_45f9e24da252"));
@@ -637,7 +648,7 @@ SA.V = (() => {
         if (clearanceBlocked(v, cell.id, r, c, 'side', { layer: 'side', r, c })) flag('side', r, c, CLEARANCE);
         if (!boxInRegion(v, r, c, w, h)) flag('side', r, c, LOCKED);
         else if (r + h > floor && !legMount(v, cell.id, r, c) && !(isBiped && bipedWaist(v, r, c, w, h)) && !knightHip(v, cell.id, r, h)) flag('side', r, c, SA.Config.text("vehicle_790b7c4b3a97"));
-        else if (!host) flag('side', r, c, cell.id === 'autoloader' ? '装弹机只能挂在至少 1×2 的火炮上，不能挂火箭、蒸汽、喷火或近战武器' : '侧挂必须完整挂在同一块足够大的装甲上');
+        else if (!host) flag('side', r, c, mountHint(cell.id, true) || '侧挂必须完整挂在同一块足够大的装甲上');
         else if (!(M[cell.id].knight ? knightHosts(v, cell.id, r, c, O).some(x => ok.has(key(x.r, x.c))) : ok.has(key(host.r, host.c)))) flag('side', r, c, SA.Config.text("vehicle_bc6fe015ba42"));
       }
     return out;
@@ -1161,5 +1172,5 @@ SA.V = (() => {
   }
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
-  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, layout, fromLayout, fromCells, countIds, blockedList, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
+  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, layout, fromLayout, fromCells, countIds, blockedList, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
 })();

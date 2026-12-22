@@ -38,6 +38,7 @@
     "league_car_26": "织机",
     "league_car_27": "消防泵",
     "league_qualifier": "海选赛",
+    "league_repair_to_fight": "修好即可出战",
     "league_qualifier_lock": "海选赛 {{0}} / 3 胜",
     "league_qualifier_round": "海选赛 {{0}} / 3",
     "league_tier_1": "初级商业赛",
@@ -1212,6 +1213,9 @@
     "ui_armory_quench_label": "熄火时长",
     "ui_armory_charge": "蓄压 {{0}} 秒",
     "vehicle_armory_mine_tail": "布雷器要放在车尾，左下方留出落雷通道",
+    "mount_support": "挂点 · {{0}}",
+    "mount_single_plate": "须完全装在同一块装甲上（{{0}}）",
+    "mount_loader": "装弹机须完全装在同一门占至少 2 格的主体火炮上。火箭、蒸汽、喷火和近战武器不适用。",
     "vehicle_armory_stabilizer_low": "机械支撑脚要挂在紧贴底盘上方的装甲上",
     "vehicle_armory_buffer_front": "缓冲撞甲要挂在车头，前方需要留空"
   }

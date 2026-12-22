@@ -32,6 +32,22 @@ function run() {
   check(iron, 'radiator', 4, 4, true);
   const boiler = vehicle(); boiler.body[4][4] = cell('boiler');
   check(boiler, 'gyroscope', 4, 4, false);
+  // 挂点提示必须能直接拿去选件。两格横向的推进器不能装在两格竖向的铁装甲上。
+  const hint = keys => SA.Config.text('mount_support', keys.map(id => SA.MODULES[id].name).join(' / '));
+  assert.strictEqual(SA.V.mountHint('boss_lens'), hint(['plate', 'armor', 'armor_heavy']));
+  assert.strictEqual(SA.V.mountHint('rangefinder'), SA.V.mountHint('boss_lens'));
+  assert.strictEqual(SA.V.mountHint('radiator'), hint(['armor', 'armor_heavy']));
+  for (const id of ['side_cannon', 'reverse_jet']) assert.strictEqual(SA.V.mountHint(id), hint(['armor_heavy']));
+  assert.strictEqual(SA.V.mountHint('cannon'), null);
+  assert.strictEqual(SA.V.mountHint('autoloader'), SA.Config.text('mount_loader'));
+  for (const id of ['boss_lens', 'autoloader', 'side_cannon']) {
+    const invalid = SA.V.canPlace(boiler, id, 4, 4);
+    assert(!invalid.ok);
+    assert.strictEqual(invalid.reason, SA.V.mountHint(id, true));
+    boiler.side[4][4] = cell(id);
+    assert.strictEqual(SA.V.issues(boiler).find(x => x.layer === 'side').reason, invalid.reason);
+    boiler.side[4][4] = null;
+  }
 
   // 横向、纵向大炮均可挂装弹机；小炮、火箭、蒸汽、喷火、近战都不合格。
   for (const id of ['cannon_m', 'mg_heavy']) {

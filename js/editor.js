@@ -1235,10 +1235,11 @@ SA.Editor = (() => {
   }
   // 悬浮纸条：名字（最大）→ 材质 → 各项属性 → 修理难度 → 空一行 → 说明（以后有背景故事就接在后面）
   function modTip(id, mt, cell) {
-    const m = M[id];
+    const m = M[id], mount = SA.V.mountHint(id);
     return [h('div', { class: 'tp-nm' }, SA.uniqueRule(cell)?.name || fullName(id, mt)),
       h('div', { class: 'tp-mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id), ' ', h('span', { class: 'px-small' }, SA.CAT[m.cat] ? catName(m.cat) : '')),
       h('div', { class: 'tp-ks' }, SA.UI.statLine(id, mt).split(' · ').map(t => h('div', {}, t)), h('div', {}, SA.UI.repairPips(id, SA.Config.text("editor_30c4e0bfdca6")))),
+      mount ? h('div', { class: 'tp-note' }, mount) : null,
       h('div', { class: 'tp-note' }, h('b', {}, SA.Config.text("editor_4262c45dc797")), h('br'), m.desc || '—'),
       m.lore ? h('div', { class: 'tp-note' }, h('b', {}, SA.Config.text("editor_f4b669c55756")), h('br'), m.lore) : null];
   }
@@ -1608,6 +1609,11 @@ SA.Editor = (() => {
     const from = movingPart(), held = from?.key || st.drag?.key || st.sel;
     if (hv && held) {
       const id = kid(held), sp = workshopSpot(id, hv, v, from);
+      // 桌面通常只显示可放位置的名称。侧挂压到水罐等错误宿主时，在鼠标下直接指出所需挂点。
+      if (st.desktop && M[id].layer === 'side' && !sp.hits.length && !SA.V.sideHost(v, id, sp.r, sp.c)) {
+        const mount = SA.V.mountHint(id);
+        if (mount) return { text: mount, err: true };
+      }
       const hints = fitHints(v, held, from ? v[from.layer][from.r][from.c] : stockCell(held), from);
       if (hints.blocked.has(sp.r * K.COLS + sp.c)) {
         return { text: SA.Guide?.stepText?.('garage.obstructed') || SA.Config.text('vehicle_7ff3b573c8ca', 1), err: true };

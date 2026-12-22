@@ -496,18 +496,23 @@ SA.PX.ui = (() => {
   }
   // 现金计数器。明确传入声望或材料的旧面板才显示附加图标。
   function counter(o) {
-    const s = String(Math.max(0, Math.round(o.money))).padStart(5, '0'), N = s.length + 1, W = 9 + N * 8 + 4, k = X.C(W, 15);
+    // 齿轮直径为 13 个美术像素，留出完整齿宽再排英镑符号。小额余额也按实际位数读数。
+    const s = String(Math.max(0, Math.round(o.money))), wheel = X.gear(6, 8, X.RAMP.brass, 0.2);
+    const left = wheel.width + 1, N = s.length + 1, W = left + N * 8 + 4, k = X.C(W, 15);
     X.box(k, 6, 0, W - 6, 15, X.RAMP.iron);
-    X.box(k, 9, 2, N * 8 + 1, 11, { o: P.dark[0], b: P.dark[0], l: P.dark[0], d: P.dark[0] });
+    X.box(k, left, 2, N * 8 + 1, 11, { o: P.dark[0], b: P.dark[0], l: P.dark[0], d: P.dark[0] });
     ['£', ...s].forEach((ch, i) => {
-      const x = 10 + i * 8, PR = X.RAMP.paper;
+      const x = left + 1 + i * 8, PR = X.RAMP.paper;
       for (let y = 3; y < 12; y++) k.r(x, y, 7, 1, y === 3 || y === 11 ? PR.d : y === 4 || y === 10 ? PR.a : PR.l);
       k.g.drawImage(X.num(ch, i ? X.INK : X.RED), x + 1, 4);
     });
-    k.g.drawImage(X.gear(6, 8, X.RAMP.brass, 0.2), 0, 1);
+    k.g.drawImage(wheel, 0, 1);
+    const balance = img(k.c);
+    balance.setAttribute('role', 'img');
+    balance.setAttribute('aria-label', '£' + s);
     const stars = o.rep != null && h('span', { style: 'display:flex;gap:2px' }, [0, 1, 2, 3, 4].map(i => img(X.star(i < o.rep))));
     const list = o.ingotList || (o.ingots ? [['wootz', o.ingots]] : []);
-    return sk('iron', [img(k.c), stars, list.map(([kind, n]) => h('span', { style: 'display:flex;gap:4px;align-items:center' }, img(X.ingot(kind)), num(`×${n}`, '#e4e0d6', P.dark[0])))],
+    return sk('iron', [balance, stars, list.map(([kind, n]) => h('span', { style: 'display:flex;gap:4px;align-items:center' }, img(X.ingot(kind)), num(`×${n}`, '#e4e0d6', P.dark[0])))],
       `display:inline-flex;gap:12px;align-items:center;padding:0 4px;${o.onclick ? 'cursor:pointer' : ''}`, 'px-drop');
   }
   // 换层旋钮：黄铜齿轮上一根指针，指向哪边就是哪边

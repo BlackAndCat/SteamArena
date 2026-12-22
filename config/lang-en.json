@@ -39,6 +39,7 @@
     "league_car_26": "Loom",
     "league_car_27": "Fire Pump",
     "league_qualifier": "Qualifiers",
+    "league_repair_to_fight": "Repair to fight",
     "league_qualifier_lock": "Qualifier wins {{0}} / 3",
     "league_qualifier_round": "Qualifier {{0}} / 3",
     "league_tier_1": "Junior league",
@@ -1213,6 +1214,9 @@
     "ui_armory_quench_label": "Boiler outage",
     "ui_armory_charge": "Pressure charge {{0}} s",
     "vehicle_armory_mine_tail": "Place the minelayer at the rear, leaving the lower rear path clear for falling mines.",
+    "mount_support": "Mount · {{0}}",
+    "mount_single_plate": "Must fit entirely on one piece of armor ({{0}})",
+    "mount_loader": "The loader must fit entirely on one main gun covering at least 2 cells. Rocket, steam, flame and melee weapons are incompatible.",
     "vehicle_armory_stabilizer_low": "Mount the stabilizer on armour directly above the chassis.",
     "vehicle_armory_buffer_front": "Mount the buffer armour at the front, keeping the space ahead clear."
   },

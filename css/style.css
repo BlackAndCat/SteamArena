@@ -506,6 +506,8 @@ body[data-screen=garage]:has(.bp-switch) #toast { top: 8px; bottom: auto; width:
 .salvage .salvage-higher { color: #275927; font-weight: bold; }
 .salvage .uniq-note { color: #783815; }
 .salvage details { grid-area: 2 / 2; }
+.salvage .salvage-purpose { margin-bottom: 4px; color: #483116; }
+.salvage .salvage-mount { margin-bottom: 4px; color: #245044; font-weight: bold; }
 .salvage summary { width: fit-content; padding: 3px 0; color: #6a4219; cursor: pointer; text-decoration: underline; }
 .salvage-target { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 @media (max-width: 480px) {

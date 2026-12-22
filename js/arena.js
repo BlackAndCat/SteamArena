@@ -447,13 +447,13 @@ SA.Arena = (() => {
     return out;
   }
   // 出战前要处理的：红笔手写 + 按钮
-  function readiness(s) {
+  function readiness(s, repairOnly = false) {
     const D = d(), UI = SA.PX.ui;
     const hurt = [];
     SA.V.each(D.vehicle, (cell) => { if (cell.hp < SA.V.maxHp(cell)) hurt.push(cell); });
     const cost = hurt.reduce((a, c) => a + SA.S.repairCost(c), 0);
     const out = [];
-    if (s.problems.length) out.push(h('div', { class: 'ar-note' }, UI.hand(SA.Config.text("arena_e8c028877d36", `${s.problems.join('；')}`), 16, 'white-space:normal'),
+    if (s.problems.length && !repairOnly) out.push(h('div', { class: 'ar-note' }, UI.hand(SA.Config.text("arena_e8c028877d36", `${s.problems.join('；')}`), 16, 'white-space:normal'),
       SA.Camp.has('garage') ? UI.btn(SA.Config.text("arena_9199b38df764"), { sm: true, onclick: () => SA.nav('garage') }) : null));
     if (hurt.length) out.push(h('div', { class: 'ar-note' }, UI.hand(SA.Config.text("arena_05a52db1749a", `${hurt.length}`), 16),
       UI.btn(SA.Config.text("arena_218d949df8a3", `${money(cost)}`), { sm: true, title: SA.Config.text("arena_414fbcf0218b", `${SA.UI.repairBrief(hurt)}`), onclick: () =>
@@ -474,7 +474,14 @@ SA.Arena = (() => {
     const D = d(), UI = SA.PX.ui, X = SA.PX;
     if (!e) return [];
     // 对手档案整张去掉（2026-10-10 用户：评分、底盘、速度都删；Boss 海报上有印章）
-    const why = e.lock || (!s.canDeploy ? SA.Config.text("arena_ea58e9813630") : null);
+    // 报废的底盘或驾驶舱仍在车上。只有修满副本就能正常参赛时，才把玩家留在本页修理。
+    let repairOnly = false;
+    if (!s.canDeploy && s.broken) {
+      const full = SA.V.clone(D.vehicle);
+      SA.V.each(full, cell => { cell.hp = SA.V.maxHp(cell); });
+      repairOnly = SA.V.stats(full).canDeploy;
+    }
+    const why = e.lock || (!s.canDeploy ? SA.Config.text(repairOnly ? 'league_repair_to_fight' : 'arena_ea58e9813630') : null);
     const label = challengeMode() ? (e.replay && st.mode !== 'commercial' ? SA.Config.text("arena_c0db7b4d07f1") : SA.Config.text("arena_a7caf88fcaa9")) : st.mode === 'tour' ? SA.Config.text("arena_a7caf88fcaa9") : SA.Config.text("arena_38c6f68eba39");
     const go = () => {
       if (why) { SA.UI.toast(why); return; }
@@ -488,7 +495,7 @@ SA.Arena = (() => {
     };
     return [
       betSlip(e),
-      ...readiness(s),
+      ...readiness(s, repairOnly),
       // 拉杆右推到底出战，左下路牌和 Esc 均回车间。
       h('div', { class: 'ar-go' }, UI.throttle({ title: why || `${label} · ${e.name}`,
         left: null,

@@ -28,12 +28,17 @@ SA.CampUI = (() => {
     const actions = opts.map(x => {
       const part = x.unique?.name || M[x.id].name;
       const name = x.mt > 1 ? SA.Config.text('module_material_name', SA.MATS[x.mt].name, part) : part;
+      // 辅助件的效果无法从耐久和重量看出。展开时与车间共用模块说明及对应尺寸的挂点。
+      const mount = SA.V.mountHint(x.id);
       // 文本管理器按实物身份识别卡片，避免随机排序后沿用上次位于第一格的装备参数。
       const card = h('div', { class: `dlg-item ${x.unique ? 'uniq-card' : ''}`, 'data-page-key': `salvage:${x.unique?.key || x.id}:${x.mt}` },
         SA.SPR.moduleCanvas(x.id, 1, x.mt, x.look),
         h('div', { class: 'salvage-info' }, h('b', {}, part), ' ', matChip(x.mt), mountedMaterial(x),
           x.unique ? h('div', { class: 'uniq-note' }, SA.Config.text("camp_ui_b98b7fd2b55b"), ' · ', SA.Config.text("camp_ui_a42c41f45f38")) : null),
-        h('details', {}, h('summary', {}, SA.Config.text('salvage_stats')), SA.UI.statLine(x.id, x.mt)));
+        h('details', {}, h('summary', {}, SA.Config.text('salvage_stats')),
+          M[x.id].desc ? h('div', { class: 'salvage-purpose' }, M[x.id].desc) : null,
+          mount ? h('div', { class: 'salvage-mount' }, mount) : null,
+          SA.UI.statLine(x.id, x.mt)));
       list.append(card);
       // 领取键与实物共用一张卡。按钮保留完整的读屏名称，窄屏无需重复一遍长材料名。
       const label = h('span', {}, SA.Config.text('camp_ui_88cd706e4c17'), h('span', { class: 'salvage-target' }, ' ', name));

@@ -244,6 +244,9 @@ function checkSalvageCards() {
     const name = SA.Config.text('module_material_name', SA.MATS[item.mt].name, SA.MODULES[item.id].name);
     const card = cards.find(el => el.textContent.includes(SA.UI.statLine(item.id, item.mt)));
     assert(card && descendants(card).some(el => el.tag === 'button' && el.textContent.includes(name)), '卡片和领取按钮必须对应同一件实物');
+    const detail = descendants(card).find(el => el.tag === 'details');
+    assert(detail.textContent.includes(SA.MODULES[item.id].desc), '展开缴获属性后应能判断部件用途');
+    if (item.id === 'side_cannon') assert(detail.textContent.includes(SA.V.mountHint(item.id)));
     if (item.id === 'mortar') assert(card.textContent.includes(SA.Config.text('salvage_mounted', SA.MATS[3].name)));
   }
   const skip = button(SA.Config.text('salvage_skip'));
