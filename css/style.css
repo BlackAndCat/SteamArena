@@ -1381,7 +1381,7 @@ body[data-yard] #screen { min-height: 0; }
 .bt-touch .btn { flex: 1; }
 /* 无法射击时，把方向键放在炮组和撤退之间。被挡的组仍显示，整行宽度和撤退位置保持不变。 */
 .bt.drive-only:not(.touchui) .dash-mid { min-width: 0; }
-.bt.drive-only:not(.touchui) .dash-keys { display: flex; }
+.bt.drive-only:not(.touchui) .dash-keys { display: flex; flex-wrap: wrap; }
 .bt.drive-only:not(.touchui) .dash-key { flex: 0 1 64px; }
 .bt.drive-only:not(.touchui) .dash-key.empty { display: none; }
 .bt.drive-only:not(.touchui) .dash-act { order: 1; }
@@ -1392,6 +1392,29 @@ body[data-yard] #screen { min-height: 0; }
 /* 失去远程火力时，右圈不再招呼玩家开火。保留占位，避免左手摇杆突然挪动。 */
 .bt:is(.drive-only,.stranded) :is(.bt-aimhome,.bt-aimring) { visibility: hidden; }
 .bt.drive-only .bt-move .btn { min-width: 64px; min-height: 42px; }
+/* 最后一门炮失效时沿用空出的炮位。读数跟裁决同步，不盖住车辆、摇杆和撤退按钮。 */
+.dash-loss { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  flex: 1; gap: 4px 12px; min-height: 46px; padding: 2px 8px; box-sizing: border-box;
+  background: #1b212e; box-shadow: inset 0 0 0 2px #11141e; font: bold 15px/1.3 SimSun, serif; color: #ffab78; }
+.dash-loss span { color: #ffdb7b; }
+.dash-loss[data-lead="p"] span { color: #9be49b; }
+.bt.stranded:not(.drive-only) .dash-key.empty { display: none; }
+.bt.stranded:not(.touchui) .dash-mid { min-width: min(136px, 100%); }
+.bt.touchui .dash-loss { gap: 4px; padding: 6px 4px; font-size: 13px; text-align: center; }
+.bt-move kbd { margin: 0 4px; padding: 1px 4px; background: #171c27; color: #ffdb7b; border: 1px solid #b58c48; font: bold 14px/1.2 monospace; }
+.bt-move .on kbd { background: #ffdb7b; color: #291b10; }
+/* 英文窄窗把键帽叠到方向文字上方，给判定和撤退留足空间。 */
+@media (max-width: 980px) {
+  .bt.drive-only:not(.touchui) .bt-move .btn { padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; white-space: nowrap; }
+  .bt.drive-only .bt-move kbd { order: -1; }
+}
+@media (max-width: 895px) {
+  .bt.drive-only:not(.touchui) .bt-move .btn { min-width: 44px; justify-content: center; font-size: 0; }
+  .bt.drive-only .bt-move .btn:first-child::after { content: '◀'; font-size: 12px; }
+  .bt.drive-only .bt-move .btn:last-child::after { content: '▶'; font-size: 12px; }
+}
+.bt.bt-onboarding:not(.stranded) .dash-act > .px-btn:first-child { display: none; }
+.bt.bt-onboarding.stranded .dash-keys { align-items: center; }
 .bt.ram-only .bt-stick, .bt.ram-only:not(.ram-back) .bt-move .btn:last-child,
 .bt.ram-back .bt-move .btn:first-child,
 .bt.mine-only .bt-stick, .bt.mine-only .bt-move .btn:first-child,

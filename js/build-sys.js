@@ -142,3 +142,4 @@ SA.BUILD_SYS += '+commercial-field'; // 三档各十二个签位，以在车材�
 SA.BUILD_SYS += '+qualifier-kit'; // 海选依次给水罐、同组小炮与锅炉，已熟悉的部件不必重复揭晓。
 SA.BUILD_SYS += '+module-losses'; // 正式对局按原车位置保留本场击毁和脱落的顺序，不写入存档。
 SA.BUILD_SYS += '+mount-fit'; // 侧挂说明和实际装配共用宿主判定，赛场区分报废与缺件。
+SA.BUILD_SYS += '+dock-broadside'; // 码头齐射独立锁定主副炮瞄点，收炮后再重新测距。

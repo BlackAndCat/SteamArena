@@ -67,4 +67,53 @@ assert(!context.hud.switchLesson, '触屏点击目标炮没有解除教学');
 context.B.opts.stageKey = '0,2';
 context.beginWeaponLesson();
 assert(!context.hud.switchLesson, '教学影响其他关卡');
+// 首场的精简仪表与常规仪表共用失炮判断。触摸摇杆没有桌面键帽，不能改写摇杆的子节点。
+const tags = new Set();
+const probe = vm.createContext({
+  B: { keys: {}, e: {}, p: { armed: true, cold: [], weapons: [], supply: 1, speed: 1 } },
+  hud: { dash: {}, simple: true, move: {}, root: { classList: {
+    toggle: (k, on) => { if (on) tags.add(k); else tags.delete(k); },
+  } } },
+  touchUI: true, isRoute: () => false, renderKeys() {},
+  api: { availablePower: p => p.supply, canDrive: p => p.speed > 0, canMelee: p => p.melee,
+    canLayMines: p => p.mine, helpless: p => !p.mine && !p.melee, clockLead: () => 'e' },
+});
+vm.runInContext(section('  function updDash()', '  function updRoute('), probe);
+const drive = patch => { Object.assign(probe.B.p, patch); probe.updDash(); return probe.hud.lossLead; };
+assert.equal(drive({}), 'e');
+assert(tags.has('drive-only') && tags.has('stranded') && !probe.hud.immobile);
+assert.equal(drive({ speed: 0 }), 'e');
+assert(probe.hud.immobile && !tags.has('drive-only'));
+assert.equal(drive({ speed: 1, mine: true }), '');
+assert(tags.has('mine-only') && !tags.has('stranded'));
+assert.equal(drive({ mine: false, melee: true }), '');
+assert(tags.has('ram-only'));
+assert.equal(drive({ melee: false, weapons: [{ blocked: false }], supply: 0, cold: [{}] }), '', '锅炉暂熄不能当成永久失炮');
+assert.equal(drive({ supply: 1, cold: [], hold: true }), '', '暂时停火不改写仪表');
+assert.equal(drive({ hold: false, weapons: [{ blocked: true }] }), 'e');
+for (const key of ['opening', 'ending', 'trial', 'watching', 'surrender']) {
+  probe.B[key] = true;
+  assert.equal(drive({}), '', key + ' 不该覆盖当前操作');
+  delete probe.B[key];
+}
+probe.B.surrender = 'refused';
+assert.equal(drive({}), 'e', '拒绝白旗后应能继续判断局面');
+// 第二场在仪表首次更新之前就可能显示教学。首次渲染和炮组重建后，目标炮位都要保持黄色外框。
+const rendered = [], classList = { toggle() {} };
+const keys = vm.createContext({
+  h: (tag, attrs, ...children) => ({ tag, attrs, children, style: {}, classList }),
+  B: { p: { groups: ['mg_s', 'cannon_s'], weapons: [{ cell: { id: 'mg_s' } }, { cell: { id: 'cannon_s' } }] } },
+  hud: { switchLesson: {}, switchIndex: 1, switchTo: 'cannon_s', keys: { classList, append: el => rendered.push(el) } },
+  SA: context.SA, M: { mg_s: {}, cannon_s: {} }, T: {}, keyOf: i => i + 1, cantFire: () => false,
+  touchUI: false, groupReload: () => 1,
+});
+vm.runInContext(section('  function renderKeys()', '  function clearWeaponLesson()'), keys);
+for (const update of [{}, { lossLead: '', immobile: false }]) {
+  Object.assign(keys.hud, update);
+  rendered.length = 0;
+  keys.renderKeys();
+  assert(!rendered[0].attrs.class.includes('tut-glow'));
+  assert(rendered[1].attrs.class.includes('tut-glow'));
+  assert.equal(rendered[1].children[0].children[0], 'R');
+}
 console.log(JSON.stringify({ dynamicGroup: true, freshR: true, heldFireBlocked: true, touchTarget: true, otherStage: true }));

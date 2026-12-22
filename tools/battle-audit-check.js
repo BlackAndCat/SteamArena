@@ -234,9 +234,40 @@ function flamer(rt) {
   return rows;
 }
 
+/** 32 强先锁点再开火，主炮与副驾驶都不能边瞄边追。第二轮必须重新测距。 */
+function broadside(rt) {
+  const { SA } = rt, stage = SA.Camp.stage(1, 6);
+  assert.equal(stage.challenge.number, 10);
+  assert.equal(stage.challenge.tactic, 'broadside');
+  SA.S.d.vehicle = car(SA);
+  const B = SA.Battle.debug.startSeeded({ mode: 'campaign', stageKey: '1,6', enemyVehicle: stage.vehicle,
+    terrain: stage.terrain, style: stage.style, aim: stage.aim, boss: true, tactic: stage.challenge.tactic,
+    statMultipliers: stage.statMultipliers }, 208594);
+  const step = t => { while (B.t < t && !B.done) rt.api().step(1 / 60); };
+  step(1.6);
+  assert(!B.e.volleyAim && !B.e.events.fire, '进场就偷开了第一轮');
+  step(1.8);
+  const lock = JSON.stringify(B.e.volleyAim), x = B.p.x;
+  assert(B.e.volleyAim?.co && B.e.volleyAim?.main && B.e.volleyAim.fireAt >= 2.8);
+  B.keys.right = true;
+  step(2.79);
+  assert(!B.e.events.fire, '副驾驶在齐射前抢跑');
+  step(4.6);
+  B.keys.right = false;
+  assert(B.p.x > x + 24 && B.e.events.fire > 0, '必须实际开走且对方确实开火');
+  assert.equal(JSON.stringify(B.e.volleyAim), lock, '锁定后仍在追踪玩家');
+  step(5);
+  assert(!B.e.volleyAim && B.e.attackPhase === 'regroup');
+  const count = B.e.events.fire;
+  step(6.9);
+  assert.equal(B.e.events.fire, count, '齐射间隙应能反击');
+  assert(B.e.volleyAim?.fireAt > 7.5 && JSON.stringify(B.e.volleyAim) !== lock);
+  return { shots: count, distance: B.p.x - x };
+}
+
 /** 汇总各项真实战斗断言，供命令行和 evolve-check 调用。 */
 function run(section) {
-  const cases = { biped, accounting, timeout, auxiliaries, flamer };
+  const cases = { biped, accounting, timeout, auxiliaries, flamer, broadside };
   if (section) return cases[section](runtime());
   return Object.fromEntries(Object.entries(cases).map(([name, check]) => [name, check(runtime())]));
 }

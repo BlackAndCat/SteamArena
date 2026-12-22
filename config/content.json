@@ -2488,7 +2488,7 @@
             "feat": [
               "friendly"
             ],
-            "tactic": "salvo",
+            "tactic": "broadside",
             "balance": {
               "damage": 0.42,
               "hp": 0.47

@@ -1632,7 +1632,8 @@ SA.Battle = (() => {
     s.minWater = Math.min(s.minWater, s.water);
     markTelemetry(s);
     if (s.heat >= s.heatMax) { kill(s, SA.Config.text("battle_39f68a635696")); return; }
-    const aimPt = isHuman(s) ? B.aim : o ? aiAimPoint(s, o) : null;
+    // 码头齐射锁住的是开火前量到的坐标。玩家开走后，主炮和副驾驶都不能追着车修正这一轮。
+    const aimPt = isHuman(s) ? B.aim : o ? (s.volleyAim?.main || aiAimPoint(s, o)) : null;
     // 机枪入门提示尚未完成时，对手主炮和副驾驶都等玩家首发，避免教学中受袭。
     // 高级商业赛的重火力车先展开、找射角。只延后对手第一次扣扳机，
     // 期间可以驾驶、瞄准和被拆炮，炮弹出膛后的威力及后续装填周期不变。
@@ -1662,7 +1663,8 @@ SA.Battle = (() => {
     // 多出来的驾驶员：每人接管一组「当前没在手操」的武器，自己挑目标开火（枪法比玩家差）
     const crew = SA.V.crewPlan(s.weapons, s.drivers, s.sel);
     s.coGroups = crew.autoGroups;
-    const coPt = !waitForFire && s.attackPhase !== 'regroup' && s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead ? copilotAim(s, o, dt) : null;
+    const coPt = !waitForFire && s.attackPhase !== 'regroup' && s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead
+      ? (s.volleyAim?.co || copilotAim(s, o, dt)) : null;
     const coAt = coPt && o ? targetAt(o, coPt[0], coPt[1]) : null;
     // 先每门分配一名驾驶员，再用富余人员辅助；同门最多加速 50%，保留多炮并行。
     const waiting = s.weapons.filter(w => s.timers[w.key] > 0);
@@ -1957,6 +1959,19 @@ SA.Battle = (() => {
       phase(s, reload ? 'relocate' : 'bombard');
       s.sel = lob.cell.id;
       s.dir = gap < 130 ? -fwd : gap > 480 ? fwd : reload && gap < 340 ? -fwd : 0;
+    } else if (tactic === 'broadside') {
+      // 码头齐射每轮先找射角，收炮的最后 1.1 秒锁定两个炮组的落点，再集中射击 2 秒。
+      // 当轮错过瞄准就等下一轮。炮管、装填、散布与受损都沿用正常规则，不能免费补射。
+      const beat = now % 4.8;
+      if (beat < 1.7 || s.hold || !s.groups.length || availablePower(s) <= 0) s.volleyAim = null;
+      else if (!s.volleyAim && beat < 2.8 && s.target) {
+        s.co.retarget = 0;
+        s.volleyAim = { main: aiAimPoint(s, o), co: copilotAim(s, o, 0), fireAt: now + 1.1 };
+      }
+      const rest = !s.volleyAim || now < s.volleyAim.fireAt;
+      phase(s, rest ? 'regroup' : 'volley');
+      s.dir = gap > 510 ? fwd : rest && gap < 380 ? -fwd : 0;
+      s.fireHeld = !!s.target && !rest;
     } else if (tactic === 'salvo' || tactic === 'engine') {
       // 差分机逐组接力，普通齐射车只在一轮射击后让位。不能跳过装填。
       const relay = tactic === 'engine', beat = now % (relay ? 6.4 : 4.8);

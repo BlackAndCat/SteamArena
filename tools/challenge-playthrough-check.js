@@ -157,7 +157,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       // 只认实际发生的动作。双足必须落地，鱼叉必须连绳，阶段车必须在变招后有冲刺。
       const required = {
         charge: ['windup', 'rushIn', 'stepBack'], hook: ['reelIn'], siege: ['bombard'],
-        salvo: ['volley', 'regroup'], engine: ['volley', 'regroup'], pursuit: ['jetClose'],
+        salvo: ['volley', 'regroup'], broadside: ['regroup', 'volley'], engine: ['volley', 'regroup'], pursuit: ['jetClose'],
         guard: ['brace'], duelist: V.stats(opts.enemyVehicle).byId.leg_spring ? ['jump', 'land'] : ['footwork'],
         cathedral: ['bombard', 'secondPhase', 'rushIn'], queen: ['windup', 'reload', 'secondPhase', 'rushIn'],
       };

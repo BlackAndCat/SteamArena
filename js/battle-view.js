@@ -1580,6 +1580,7 @@ SA.BattleView.create = function createBattleView(api) {
     g = dg;
     fxLabels();
     if (RV) RV.drawLabels(g);
+    if (B.e?.volleyAim && !B.ending && !B.intro && !sur) drawBroadside(B.e);
     // 顶住后在车尾标出退路，拉开后再指向敌车。已经朝提示方向开时收起箭头。
     const driveDir = hud.ramBack ? -1 : 1;
     if (hud.ramOnly && (!sur || B.trial?.arenaShow) && B.e && B.p.dir !== driveDir &&
@@ -1648,6 +1649,34 @@ SA.BattleView.create = function createBattleView(api) {
         dg.fillStyle = gr; dg.fillRect(rx, ry, rw, rh);
       }
     }
+  }
+
+  // 齐射的瞄准框钉在锁定时的世界坐标，驶离后框留在原地。只包住两组实际瞄点，
+  // 不画穿过车身的光线或额外文字。炮口的火星和收拢的框共用开火时刻，关闭特效也能读出。
+  function drawBroadside(s) {
+    const { main, co, fireAt } = s.volleyAim, left = fireAt - B.t;
+    if (left < -0.16 || !main || s.dead || B.p.dead) return;
+    const auto = s.coGroups?.length && co ? co : main;
+    const margin = 10 + Math.round(Math.max(0, left) * 15);
+    const x0 = Math.round(Math.min(main[0], auto[0])) - margin, x1 = Math.round(Math.max(main[0], auto[0])) + margin;
+    const y0 = Math.round(Math.min(main[1], auto[1])) - margin, y1 = Math.round(Math.max(main[1], auto[1])) + margin;
+    const hot = left < 0.35 ? '#ff7042' : '#ffbc55';
+    g.save();
+    g.beginPath();
+    for (const x of [x0, x1]) for (const y of [y0, y1]) {
+      g.moveTo(x + (x === x0 ? 8 : -8), y);
+      g.lineTo(x, y); g.lineTo(x, y + (y === y0 ? 8 : -8));
+    }
+    g.lineWidth = 5; g.strokeStyle = '#27120f'; g.stroke();
+    g.lineWidth = 2.5; g.strokeStyle = hot; g.stroke();
+    for (const w of s.weapons) {
+      if (w.blocked || s.timers[w.key] > 0 || (w.cell.id !== s.sel && !s.coGroups?.includes(w.cell.id))) continue;
+      const [x, y] = muzzle(s, w).map(Math.round), r = left < 0.35 ? 5 : 3;
+      g.fillStyle = '#681e15'; g.fillRect(x - r, y - 2, 2 * r, 4); g.fillRect(x - 2, y - r, 4, 2 * r);
+      g.fillStyle = hot; g.fillRect(x - r, y - 1, 2 * r, 2); g.fillRect(x - 1, y - r, 2, 2 * r);
+      g.fillStyle = '#fff5be'; g.fillRect(x - 1, y - 1, 2, 2);
+    }
+    g.restore();
   }
 
   // 准星：装填中 = 来回摆动的沙漏（外面一圈稳定度环，按住蓄力时跟着收紧）；装好了 = 黄铜齿轮。
@@ -2515,12 +2544,19 @@ SA.BattleView.create = function createBattleView(api) {
       h('div', { class: 'dash-hull' },
         h('div', { class: 'dash-hp' }, h('span', {}, SA.Config.text('battle_view_armor')), hud.hpNum), hud.plates,
         h('div', { class: 'dash-lamps' }, hud.lampBox = LAMPS.map((_, i) => h('div', { class: 'dash-lamp' }, hud.lamps[i], hud.lampLabels[i])))));
-    // PC 入门战只显示武器，所有输入仍由同一套战斗规则接收。
+    // 入门战和完整仪表复用真按钮。失炮后才在入门仪表中露出驾驶与撤退，序战始终隐藏。
+    const driveButtons = () => h('div', { class: 'bt-touch' },
+      hud.move = h('div', { class: 'bt-move' },
+        holdBtn([h('kbd', {}, 'A'), SA.Config.text('battle_view_backward')], 'left'),
+        holdBtn([SA.Config.text('battle_view_forward'), h('kbd', {}, 'D')], 'right')),
+      hud.fireBtn = holdBtn(SA.Config.text('battle_view_fire'), 'fire', 'bt-fire'));
+    const retreatButton = () => (hud.retreat = PXI().btn(SA.Config.text('battle_view_retreat'), { title: SA.Config.text('battle_view_retreat_title'), onclick: confirmRetreat }));
     if (hud.simple) {
       hud.vent.disabled = true;
       // 首场保留暂停菜单的正常离场回调，序战由规则层拒绝撤退。
       hud.leave = confirmRetreat;
-      return h('div', { class: 'bt-dash px-sk px-sk-iron' }, hud.keys);
+      return h('div', { class: 'bt-dash px-sk px-sk-iron' }, hud.keys, driveButtons(),
+        h('div', { class: 'dash-act' }, retreatButton()));
     }
     const route = isRoute();
     if (route) {
@@ -2536,7 +2572,7 @@ SA.BattleView.create = function createBattleView(api) {
     const act = h('div', { class: 'dash-act' },
       h('div', { class: 'dash-vent' }, hud.vent),
       route ? PXI().btn(SA.Config.text('route_recall'), { title: SA.Config.text('route_recall_title'), icon: PXI().img(SA.RouteArt ? SA.RouteArt.whistle() : document.createElement('canvas'), 2), onclick: () => { if (!B.p.dead) recall(); } })
-        : (hud.retreat = PXI().btn(SA.Config.text('battle_view_retreat'), { title: SA.Config.text('battle_view_retreat_title'), onclick: confirmRetreat })),
+        : retreatButton(),
       !SA.RELEASE ? speedSlider() : null);
     // 手机：左栏 = 车况 + 左圈，右栏 = 泄压 / 撤退 + 武器键 + 右圈待命位，两栏各自从上往下排（css 的 .bt-rail）
     if (touchUI) {
@@ -2548,10 +2584,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     return h('div', { class: 'bt-dash px-sk px-sk-iron' }, car, hud.routeBox || '',
       h('div', { class: 'dash-mid' }, hud.note, hud.keys),
-      act,
-      h('div', { class: 'bt-touch' },
-        hud.move = h('div', { class: 'bt-move' }, holdBtn(SA.Config.text('battle_view_backward'), 'left'), holdBtn(SA.Config.text('battle_view_forward'), 'right')),
-        hud.fireBtn = holdBtn(SA.Config.text('battle_view_fire'), 'fire', 'bt-fire')));
+      act, driveButtons());
   }
   // 你的车现在的警报（按紧急程度）：亮哪几盏灯 + 纸条上的红字
   function alertsOf(s) {
@@ -2623,26 +2656,10 @@ SA.BattleView.create = function createBattleView(api) {
   }
   function updDash() {
     if (!hud.dash) return;
-    if (hud.simple) { renderKeys(); return; }
-    const p = B.p, X = SA.PX, blink = Math.floor(performance.now() / 300) % 2 === 0;
-    const heat = p.heat / p.heatMax, hot = heat > T.HEAT_ALERT;
-    hud.vent.classList.toggle('urgent', hot && !p.vented && !p.dead);
-    paint(hud.gauge, `${Math.round(heat * 60)}|${hot && blink}`, () => X.gauge(22, heat, T.HEAT_ALERT, hot && blink));
-    hud.gaugeFig.classList.toggle('bad', hot);
-    hud.gaugeFig.title = SA.Config.text('battle_view_heat_title', SA.Phys.fmtTemp(SA.Phys.temp(p.heat, p.heatCapacity)), SA.Phys.fmtHeat(p.heat), SA.Phys.fmtHeat(p.heatMax));
-    const wf = p.waterMax ? p.water / p.waterMax : 0, low = p.waterMax > 0 && wf < T.WATER_LOW_RATIO;
-    paint(hud.tube, `${Math.round(wf * 40)}|${low && blink}`, () => X.tube(46, wf, P.water, low && blink));
-    hud.tubeFig.classList.toggle('bad', low);
-    hud.tubeFig.title = p.waterMax ? SA.Config.text('battle_view_water_title', SA.Phys.fmtWater(p.water), SA.Phys.fmtWater(p.waterMax)) : SA.Config.text('battle_view_no_tank');
-    let a = 0, m = 0;
-    SA.V.each(p.v, (cell) => { a += Math.max(0, cell.hp); m += SA.V.maxHp(cell); });
-    const hp = a / Math.max(1, m), pct = Math.round(hp * 100);
-    paint(hud.hpNum, `${pct}`, () => X.num(`${pct}%`, pct <= 25 ? '#ff8a5c' : '#e4e0d6', { shadow: P.dark[0] }));
-    paint(hud.plates, `${Math.ceil(hp * 10)}`, () => X.plates(Math.ceil(hp * 10 - 1e-6), 10));
-    const lamps = lampsOf(p);
+    const p = B.p;
     // 故障灯仍报告失去火力。按真实驱动能力区分还能主动接敌和只能等待的残车，不接管驾驶或强制结束。
     // 拒绝白旗后仍会保留 refused 标记，此时已经恢复驾驶和射击。
-    const live = !p.dead && !B.ending && (!B.surrender || B.surrender === 'refused' || B.trial?.arenaShow) && !isRoute();
+    const live = !B.opening && !B.watching && !p.dead && !B.ending && (!B.surrender || B.surrender === 'refused' || B.trial?.arenaShow) && !isRoute();
     // 纯近战开局、全组被挡和最后一组被毁都靠驾驶。装填、泄压和冷却只是暂时停火。
     const noRanged = (!p.cold.length && api.availablePower(p) <= 0) || !p.weapons.some(w => !w.blocked);
     const driveOnly = live && noRanged && api.canDrive(p);
@@ -2659,7 +2676,32 @@ SA.BattleView.create = function createBattleView(api) {
     hud.root.classList.toggle('mine-only', !!mineOnly);
     // 撤退提示按判平时的失能规则判断，等锅炉复燃、还能倒车布雷或贴身敲击时不催退。
     // 只剩普通驾驶时仍能闪避或等待，不自动撤退。
-    hud.root.classList.toggle('stranded', !!(live && B.e && noRanged && api.helpless(p)));
+    const stranded = live && B.e && noRanged && api.helpless(p);
+    hud.root.classList.toggle('stranded', !!stranded);
+    // 炮位空出来后，在原处显示此刻的时间裁决。纯近战、布雷、暂时熄火和试驾仍沿用各自的操作。
+    hud.lossLead = stranded && p.armed && !B.trial && !p.cold.length ? api.clockLead() : '';
+    hud.immobile = !!hud.lossLead && !driveOnly;
+    if (driveOnly && !touchUI && hud.move) {
+      hud.move.firstElementChild.classList.toggle('on', !!B.keys.left);
+      hud.move.lastElementChild.classList.toggle('on', !!B.keys.right);
+    }
+    if (hud.simple) { renderKeys(); return; }
+    const X = SA.PX, blink = Math.floor(performance.now() / 300) % 2 === 0;
+    const heat = p.heat / p.heatMax, hot = heat > T.HEAT_ALERT;
+    hud.vent.classList.toggle('urgent', hot && !p.vented && !p.dead);
+    paint(hud.gauge, `${Math.round(heat * 60)}|${hot && blink}`, () => X.gauge(22, heat, T.HEAT_ALERT, hot && blink));
+    hud.gaugeFig.classList.toggle('bad', hot);
+    hud.gaugeFig.title = SA.Config.text('battle_view_heat_title', SA.Phys.fmtTemp(SA.Phys.temp(p.heat, p.heatCapacity)), SA.Phys.fmtHeat(p.heat), SA.Phys.fmtHeat(p.heatMax));
+    const wf = p.waterMax ? p.water / p.waterMax : 0, low = p.waterMax > 0 && wf < T.WATER_LOW_RATIO;
+    paint(hud.tube, `${Math.round(wf * 40)}|${low && blink}`, () => X.tube(46, wf, P.water, low && blink));
+    hud.tubeFig.classList.toggle('bad', low);
+    hud.tubeFig.title = p.waterMax ? SA.Config.text('battle_view_water_title', SA.Phys.fmtWater(p.water), SA.Phys.fmtWater(p.waterMax)) : SA.Config.text('battle_view_no_tank');
+    let a = 0, m = 0;
+    SA.V.each(p.v, (cell) => { a += Math.max(0, cell.hp); m += SA.V.maxHp(cell); });
+    const hp = a / Math.max(1, m), pct = Math.round(hp * 100);
+    paint(hud.hpNum, `${pct}`, () => X.num(`${pct}%`, pct <= 25 ? '#ff8a5c' : '#e4e0d6', { shadow: P.dark[0] }));
+    paint(hud.plates, `${Math.ceil(hp * 10)}`, () => X.plates(Math.ceil(hp * 10 - 1e-6), 10));
+    const lamps = lampsOf(p);
     LAMPS.forEach(([id, nm, col], i) => {
       const [lv, why] = lamps[id], lit = lv === 1 || (lv === 2 && blink);
       paint(hud.lamps[i], `${lit}`, () => X.lamp(lit, col));
@@ -2674,8 +2716,8 @@ SA.BattleView.create = function createBattleView(api) {
     if (isRoute()) { updRoute(blink); return; }
     // 上方：计时鼓 + 场地
     const left = Math.max(0, Math.ceil(K.BATTLE_TIME - (B.resultTime ?? B.t)));
-    // 只在最后十五秒标出此刻按时间裁决会领先的一边。白旗与终结优先，时间到后保留最终指向。
-    const lead = B.watching ? (B.draw ? '' : p.dead ? 'e' : 'p') : left <= 15 && B.e && (live || B.timeout) ? api.clockLead() : '';
+    // 常规交火只在最后十五秒预告裁决。失炮后提前亮出同一指向，白旗与终结仍然优先。
+    const lead = hud.lossLead || (B.watching ? (B.draw ? '' : p.dead ? 'e' : 'p') : left <= 15 && B.e && (live || B.timeout) ? api.clockLead() : '');
     if (hud.top.dataset.lead !== lead) hud.top.dataset.lead = lead;
     paint(hud.drum, `${left}`, () => X.drum(String(left).padStart(2, '0')));
   }
@@ -2738,21 +2780,29 @@ SA.BattleView.create = function createBattleView(api) {
     // 青色副驾驶灯在高温停火时转为橙色，保留原按钮和切组操作。
     hud.keys.classList.toggle('co-hot', !p.isAI && p.heat > p.heatMax * T.HEAT_ALERT);
     const off = (id) => stop || !p.weapons.some(w => w.cell.id === id && !w.blocked);
-    const sig = p.groups.map(id => `${id}:${off(id) ? 0 : 1}`).join(',') + '|' + p.sel + '|' + co.join(',') + '|' + !!hud.switchLesson;
+    const sig = p.groups.map(id => `${id}:${off(id) ? 0 : 1}`).join(',') + '|' + p.sel + '|' + co.join(',') + '|' + !!hud.switchLesson + '|' + hud.lossLead + '|' + hud.immobile;
     if (hud.keySig !== sig) {
       // 炮位被击毁或自动接管后，原来的按键可能已经换号。撤回提示，不把损毁算作学会切换。
       if (hud.switchLesson && (p.groups[hud.switchIndex] !== hud.switchTo || off(hud.switchTo))) clearWeaponLesson();
       hud.keySig = sig;
       hud.keys.innerHTML = '';
       hud.bars = {};
+      if (hud.lossLead) {
+        const points = hud.lossLead === 'p' ? 'battle_points_ahead' : hud.lossLead === 'e' ? 'battle_points_behind' : 'battle_points_tied';
+        hud.keys.append(h('div', { class: 'dash-loss', role: 'status', 'data-lead': hud.lossLead },
+          h('b', {}, SA.Config.text(p.weapons.some(w => !w.blocked) ? 'battle_view_alert_no_power' : 'battle_guns_unavailable')),
+          hud.immobile ? h('b', {}, SA.Config.text('battle_immobile')) : null, h('span', {}, SA.Config.text(points))));
+      }
       for (let i = 0; i < 10; i++) {
         const id = p.groups[i];
         if (!id) { if (!hud.simple) hud.keys.append(h('span', { class: 'dash-key empty' })); continue; }
         const n = p.weapons.filter(w => w.cell.id === id).length, isCo = co.includes(id), sel = p.sel === id;
         const bar = h('i');
-        const hotkey = hud.switchLesson && id === hud.switchTo && !touchUI ? 'R' : keyOf(i);
+        // 仪表状态刷新会重建炮位。高亮和键帽一起根据当前教学生成，避免只在第一次创建时亮一下。
+        const teaching = hud.switchLesson && id === hud.switchTo;
+        const hotkey = teaching && !touchUI ? 'R' : keyOf(i);
         hud.bars[id] = bar;
-        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''}`, title: SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, isCo ? SA.Config.text('battle_view_copilot') : ''), onclick: () => { selectWeapon(id); } },
+        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${teaching ? 'tut-glow' : ''}`, title: SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, isCo ? SA.Config.text('battle_view_copilot') : ''), onclick: () => { selectWeapon(id); } },
           h('span', { 'aria-hidden': 'true', style: 'position:absolute;left:-3px;top:-3px;font:400 12px/1 Arial,sans-serif;text-shadow:none' }, hotkey),
           h('span', { class: 't' }, M[id].name), n > 1 ? h('span', { class: 'c' }, `×${n}`) : null,
           h('b', { class: 'rl' }, bar)));
@@ -2796,7 +2846,6 @@ SA.BattleView.create = function createBattleView(api) {
       touchUI ? SA.Config.text('battle_switch_touch', name) : SA.Config.text('battle_switch_keys', 'R', name));
     hud.stage.append(hud.switchLesson);
     renderKeys();
-    hud.bars[hud.switchTo]?.closest('button')?.classList.add('tut-glow');
   }
   function selectWeapon(id, lessonKey = false) {
     if (!id || B.done || B.ending || B.surrender === 'raising' || B.surrender === 'asked' || !B.p.groups.includes(id)) return;
@@ -4216,7 +4265,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (B) teardown();
     api.startState(opts);
     B = api.getState();
-    hud = { hadTank: B.p.waterMax > 0 };
+    hud = { hadTank: B.p.waterMax > 0, lossLead: '', immobile: false };
     feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, tail: 0, flashes: [], wrecks: [], contact: [],
       reduced: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
     // 开场时备好小纹理和峰值画布，出膛首帧不逐像素计算噪声。

@@ -173,3 +173,4 @@ SA.BUILD_VIS += '+riverside'; // 序战逐句推进、河岸视差、乡野建�
 SA.BUILD_VIS += '+league-medals'; // 海选票逐胜盖印，晋级章随战报授予，赛程可以回看已得勋章。
 SA.BUILD_VIS += '+loss-recap'; // 败局在两幅蓝图上同步回看损失位置与时间。
 SA.BUILD_VIS += '+gear-details'; // 缴获和蓝图预览显示用途与挂点，钱数不再被齿轮遮挡。
+SA.BUILD_VIS += '+volley-cue'; // 预告被齐射锁定的位置，在失去火炮时提前显示裁决形势和操作。
