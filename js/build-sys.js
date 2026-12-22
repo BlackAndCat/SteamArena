@@ -150,3 +150,4 @@ SA.BUILD_SYS += '+duke-winch'; // 公爵固定抛钩瞄点，近身锤撞和喷�
 SA.BUILD_SYS += '+decision-loss-chain'; // 计时裁决停表，战损保留每个脱落件最后失去的支点。
 SA.BUILD_SYS += '+widow-relocate'; // 煤灰寡妇越箱抛射，利用装填换位，隔次试探炮位。
 SA.BUILD_SYS += '+boiler-units'; // 锅炉说明按材质实算动力，公制马力单位跟随语言。
+SA.BUILD_SYS += '+dealt-parts'; // 实战按敌方实物分别累计我方造成的耐久损失，不计掉件余量。

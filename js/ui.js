@@ -428,9 +428,16 @@ SA.UI = (() => {
         g.lineWidth = 6; g.strokeStyle = P.black; g.stroke();
         g.lineWidth = 3; g.strokeStyle = '#ff8251'; g.stroke();
       });
+      // 对敌伤害页按开战时的外形辨认部件。只给确实扣过血的部件着色，颜色深浅表示各自损失的比例。
+      if (report === 'dealt') for (const part of related) {
+        const { r, c, layer } = part, f = SA.fp(v[layer][r][c].id);
+        const x = SA.SPR.PADX + c * C - sx, y = r * C - sy;
+        g.fillStyle = 'rgba(252, 98, 42, ' + (0.18 + 0.48 * part.damage / part.max) + ')';
+        g.fillRect(x + 1, y + 1, f.w * C - 2, f.h * C - 2);
+      }
       // 同组支点用红框，连带脱落件用青色虚线。关联框略内收，侧挂与宿主共格时也能看到。
       // 两幅图纸都按模块的实占范围定位，最后画当前选中的金框。
-      if (selected) for (const part of [...related, selected]) {
+      if (selected) for (const part of report === 'dealt' ? [selected] : [...related, selected]) {
         const { r, c, layer } = part, cell = v[layer][r][c];
         if (!cell) continue;
         const f = SA.fp(cell.id), x = SA.SPR.PADX + c * C - sx, y = r * C - sy;
@@ -447,6 +454,13 @@ SA.UI = (() => {
     draw(0);
     cv.style.maxWidth = `${W * scale}px`;
     cv._draw = draw;
+    // 敌车与战场朝向一致，水平方向翻转。扣掉 object-fit 留白再换回原始蓝图格。
+    if (report === 'dealt') cv._gridAt = event => {
+      const box = cv.getBoundingClientRect(), zoom = Math.min(box.width / W, box.height / H);
+      const x = (box.right - event.clientX - (box.width - W * zoom) / 2) / zoom;
+      const y = (event.clientY - box.top - (box.height - H * zoom) / 2) / zoom;
+      return [Math.floor((sy + y) / C), Math.floor((sx + x - SA.SPR.PADX) / C)];
+    };
     return cv;
   }
 
@@ -495,32 +509,98 @@ SA.UI = (() => {
   function resultArt(received, res, v) {
     if (received?.length) return h('div', { class: 'result-plan result-gifts' }, received.map(item =>
       h('div', { class: item.salvage ? 'result-loot' : '' }, rewardPicture(item), item.count === 2 ? rewardPicture(item) : null)));
-    if (res.win || !res.playerVehicle || !(res.taken > 0)) return null;
-    const scale = res.losses?.length ? 3 : 1;
+    if (res.win || !res.playerVehicle || (!(res.taken > 0) && !res.dealtParts?.length)) return null;
+    const scale = res.losses?.length || res.dealtParts?.length ? 3 : 1;
     const damaged = vehiclePreview(res.playerVehicle, scale, 'damage'), saved = vehiclePreview(v, scale, 'saved');
     const cars = [damaged, h('i'), saved];
-    if (!res.losses?.length) return h('div', { class: 'result-plan result-repair' }, cars);
-    return h('div', { class: 'result-plan result-repair with-losses' },
-      h('div', { class: 'loss-cars' }, cars), lossTimeline(res, damaged, saved));
+    if (!res.losses?.length && !res.dealtParts?.length) return h('div', { class: 'result-plan result-repair' }, cars);
+    const photos = h('div', { class: 'loss-cars' }, cars);
+    const own = res.losses?.length ? lossTimeline(res, damaged, saved) : null;
+    const plan = h('div', { class: 'result-plan result-repair with-losses' }, photos, own);
+    if (!res.dealtParts?.length) return plan;
+
+    // 保留两页各自的选中位置。玩家只打出伤害、自己毫发无损时，直接给出敌车图。
+    const enemy = vehiclePreview(res.opts.enemyVehicle, 3, 'dealt');
+    const dealt = damageReport(res, enemy);
+    const tabs = h('div', { class: 'loss-tabs' });
+    const show = target => {
+      if (tabs.children.length === 2) {
+        tabs.children[0].setAttribute('aria-pressed', String(!target));
+        tabs.children[1].setAttribute('aria-pressed', String(target));
+      }
+      photos.replaceChildren(...(target ? [enemy] : cars));
+      if (own) own.hidden = target;
+      dealt.hidden = !target;
+    };
+    if (res.taken > 0) {
+      for (const key of ['loss_own', 'loss_dealt']) tabs.append(h('button',
+        { type: 'button', onclick: () => show(key === 'loss_dealt') }, SA.Config.text(key)));
+    } else tabs.append(h('b', {}, SA.Config.text('loss_dealt')));
+    plan.replaceChildren(tabs, photos, ...(own ? [own] : []), dealt);
+    show(!(res.taken > 0));
+    return plan;
   }
 
-  // 默认指出最早失去的部件。拖动、点箭头或操作方向键都只重画这两张小图，不重放战斗或改动车库。
-  // 同一帧的连锁损失沿用实际事件顺序和同一时间，不虚构先后间隔或攻击来源。
-  function lossTimeline(res, damaged, saved) {
-    const total = res.losses.length, text = SA.Config.text.bind(SA.Config);
+  // 两页共用滑杆、方向键和读屏操作。页内自行决定排序和框选什么，不重放战斗或改动车库。
+  function partSteps(total, enemy, render) {
+    const text = SA.Config.text.bind(SA.Config);
     let index = 0;
     const line = h('div', { class: 'loss-line' }), number = h('span', { class: 'loss-index' });
     const step = (delta, key, glyph) => h('button', { type: 'button', title: text(key), 'aria-label': text(key),
       onclick: () => select(index + delta) }, glyph);
-    const prev = step(-1, 'loss_previous', '‹'), next = step(1, 'loss_next', '›');
-    const range = h('input', { type: 'range', min: 1, max: total, step: 1, 'aria-label': text('loss_timeline'),
+    const prev = step(-1, enemy ? 'loss_part_previous' : 'loss_previous', '‹');
+    const next = step(1, enemy ? 'loss_part_next' : 'loss_next', '›');
+    const range = h('input', { type: 'range', min: 1, max: total, step: 1, 'aria-label': text(enemy ? 'loss_by_damage' : 'loss_timeline'),
       oninput: e => select(+e.target.value - 1) });
+    function select(i) {
+      index = i;
+      number.textContent = (i + 1) + ' / ' + total;
+      prev.disabled = i === 0;
+      next.disabled = i === total - 1;
+      range.value = i + 1;
+      range.setAttribute('aria-valuetext', render(line, i));
+    }
+    select(0);
+    const el = h('div', { class: 'loss-recap' }, line, total > 1 ?
+      h('div', { class: 'loss-steps' }, prev, range, number, next) : null);
+    return { el, select };
+  }
+
+  // 直接点受过伤的模块也可查阅。同一位置的侧挂与主体分两次点选，不合并耐久。
+  function damageReport(res, enemy) {
+    const parts = res.dealtParts, v = res.opts.enemyVehicle, text = SA.Config.text.bind(SA.Config);
+    let current;
+    const steps = partSteps(parts.length, true, (line, i) => {
+      const part = parts[i], cell = v[part.layer][part.r][part.c];
+      current = i;
+      const name = SA.uniqueRule(cell)?.name || M[cell.id].name;
+      const damage = text('loss_part_damage', part.damage < 0.05 ? '<0.1' : f1(part.damage));
+      const state = part.detached ? text('loss_detached_spoken') : part.hp <= 0 ? text('loss_destroyed')
+        : text('loss_part_hp', Math.max(1, Math.round(part.hp)), part.max);
+      line.replaceChildren(h('b', {}, name), h('span', { class: 'loss-index' }, damage),
+        h('span', { class: part.detached ? 'lost' : part.hp <= 0 ? 'broken' : '' }, state));
+      enemy._draw(0, part, parts);
+      return [i + 1 + ' / ' + parts.length, name, damage, state].join(' · ');
+    });
+    enemy.addEventListener('click', event => {
+      const [r, c] = enemy._gridAt(event);
+      const i = parts.findIndex((p, index) => {
+        const f = SA.fp(v[p.layer][p.r][p.c].id);
+        return index !== current && p.r <= r && r < p.r + f.h && p.c <= c && c < p.c + f.w;
+      });
+      if (i >= 0) steps.select(i);
+    });
+    return steps.el;
+  }
+
+  // 默认指出最早失去的部件。同一帧的连锁损失沿用实际顺序和时间，不虚构间隔或来源。
+  function lossTimeline(res, damaged, saved) {
+    const total = res.losses.length, text = SA.Config.text.bind(SA.Config);
     function partName({ layer, r, c }) {
       const cell = res.playerVehicle[layer][r][c];
       return SA.uniqueRule(cell)?.name || M[cell.id].name;
     }
-    function select(i) {
-      index = i;
+    return partSteps(total, false, (line, i) => {
       const event = res.losses[i], { detached, sourceId, t, parent } = event, name = partName(event);
       // 只关联战斗层明确记录的断点。即便两次命中在同一帧，也不能凭时间或弹种合并。
       const group = parent ?? i;
@@ -533,17 +613,10 @@ SA.UI = (() => {
       line.replaceChildren(h('time', {}, time), h('b', {}, name), h('span', { class: detached ? 'lost' : 'broken' }, status));
       if (cause) line.append(h('span', { class: 'loss-cause' }, cause));
       if (chain) line.append(h('span', { class: 'lost' }, chain));
-      number.textContent = (i + 1) + ' / ' + total;
-      prev.disabled = i === 0;
-      next.disabled = i === total - 1;
-      range.value = i + 1;
-      range.setAttribute('aria-valuetext', [label, cause, chain].filter(Boolean).join(' '));
       damaged._draw(0, event, related);
       saved._draw(0, event, related);
-    }
-    select(0);
-    return h('div', { class: 'loss-recap' }, line, total > 1 ?
-      h('div', { class: 'loss-steps' }, prev, range, number, next) : null);
+      return [label, cause, chain].filter(Boolean).join(' ');
+    }).el;
   }
 
   // 图纸揭晓只使用实际入库实物。预览按部件的转速与装填周期运行，不写战斗或存档状态。
@@ -845,6 +918,7 @@ SA.UI = (() => {
         ...lines.map(line => h('div', { class: 'warn' }, line)),
         repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         feedbackRow(res.humanId),
+        !res.win ? resultArt(null, res, d.vehicle) : null,
       ], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(backToBoard); });
       return;
     }

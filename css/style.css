@@ -957,7 +957,7 @@ html, body { background: var(--px-desk, none) 0 0 / 256px 64px, #2e1b0f; }
 .panel-body .dev-tool b { color: #2a1a05; } .panel-body .dev-tool .muted { color: #7a6448; }
 .panel-body select, .panel-body input[type=text], .panel-body textarea { background: #efe4c6; color: #2a1a05; border: 2px solid #4a3a28; border-radius: 0; font: 14px SimSun, serif; }
 .dialog-actions { padding: 8px 0 0; background: none; }
-/* 赛后工单只展示这一局的实物或车况，不在上面增加按钮。横屏较矮时给结算选项留出位置。 */
+/* 赛后工单只展示这一局的实物或车况。横屏较矮时给结算选项留出位置。 */
 .result-plan {
   display: flex; align-items: center; justify-content: center; position: relative; gap: 14px; margin: 10px 0 0;
   padding: 12px 16px; border: 3px solid #192436; box-shadow: inset 0 0 0 2px #42617e;
@@ -980,6 +980,13 @@ html, body { background: var(--px-desk, none) 0 0 / 256px 64px, #2e1b0f; }
 /* 战损顺序放在两幅图纸下方。滑杆按事件逐格移动，精确时间由本场时钟给出。 */
 .result-repair.with-losses { flex-direction: column; gap: 7px; padding-block: 10px; }
 .loss-cars { display: flex; justify-content: center; align-items: center; gap: 18px; width: 100%; }
+/* 敌车图纸沿用交战时朝向。页签只在有对敌实伤时出现，切换时保留各自的位置。 */
+.loss-cars canvas:only-child { transform: scaleX(-1); cursor: crosshair; }
+.loss-tabs { display: flex; color: #ffe7a9; font-size: 15px; line-height: 1.3; }
+.loss-tabs button { background: #13283e; color: #e0eafa; border: 2px solid #6c8296; font: bold 15px/1.2 "Microsoft YaHei", sans-serif;
+  padding: 5px 14px; cursor: pointer; min-height: 34px; }
+.loss-tabs button[aria-pressed=true] { background: #efc36a; border-color: #ffe098; color: #352309; }
+.loss-tabs button:is(:hover,:focus-visible) { z-index: 1; outline: 2px solid #ffe398; }
 .loss-recap { width: min(100%, 460px); color: #fff0cd; line-height: 1.3; font-size: 15px; }
 .loss-line, .loss-steps { display: flex; justify-content: center; gap: 6px 12px; align-items: center; }
 .loss-line { flex-wrap: wrap; text-align: center; }
@@ -998,6 +1005,7 @@ html, body { background: var(--px-desk, none) 0 0 / 256px 64px, #2e1b0f; }
 .loss-steps button:enabled:is(:hover,:focus-visible) { background: #4b4a3c; outline: 2px solid #ffda79; }
 @media (max-width: 600px) {
   .loss-recap { font-size: 13px; }
+  .loss-tabs button { font-size: 13px; min-height: 40px; padding: 4px 8px; }
   .loss-line, .loss-steps { gap: 3px 8px; }
   .loss-steps button { width: 40px; height: 40px; }
 }
@@ -2084,7 +2092,22 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .battle-report .with-losses { flex: 1 0 auto; gap: 12px; margin-top: 0; }
   .battle-report .loss-cars { flex: 1 0 98px; min-height: 98px; gap: 28px; }
   .battle-report .report-outcome ~ .result-repair .loss-cars canvas { width: 42%; height: 100%; min-height: 0; }
+  .battle-report .report-outcome ~ .result-repair .loss-cars canvas:only-child { width: 85%; }
   .battle-report .loss-recap { font-size: 17px; }
+}
+/* 竖屏留足点选车身的面积，给长驾驶舱名留行，换件时不把滑杆挤出图纸。 */
+@media (max-width: 600px) and (orientation: portrait) {
+  .battle-report .report-outcome ~ .result-repair .loss-cars canvas:only-child { height: clamp(110px, 19vh, 165px); max-width: 100%; }
+  .loss-cars:has(canvas:only-child) ~ .loss-recap .loss-line { min-height: calc(3.9em + 6px); }
+}
+/* 手机横屏把明细并排放在图纸右边，避免上下翻动才够得着逐件切换键。 */
+@media (min-width: 500px) and (max-height: 510px) and (orientation: landscape) {
+  .battle-report .with-losses:has(.loss-tabs) { display: grid; grid-template-columns: 40% minmax(0, 1fr); padding: 6px 10px; gap: 5px 12px; }
+  .battle-report .loss-tabs { grid-column: 1 / -1; justify-content: center; }
+  .battle-report .with-losses:has(.loss-tabs) .loss-cars { gap: 6px; }
+  .battle-report .with-losses:has(.loss-tabs) .loss-cars canvas { height: clamp(80px, 26vh, 112px); }
+  .battle-report .with-losses:has(.loss-tabs) .loss-recap { min-width: 0; font-size: 13px; }
+  .battle-report .with-losses:has(.loss-tabs) .loss-line { min-height: calc(3.9em + 6px); gap: 3px 8px; }
 }
 /* 触屏省去鼠标图标。多件奖励在窄屏并排，长清单仍可纵向滚动。 */
 @media (pointer: coarse) {

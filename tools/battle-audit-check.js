@@ -61,13 +61,13 @@ function health(SA, vehicle) {
 }
 
 /** 在模块内部放入静止且穿甲确定的炮弹，下一帧由正式碰撞和伤害链结算。 */
-function hit(rt, B, from, to, r, c, damage, { y = 0, splash = null } = {}) {
-  const [x, cy] = rt.api().modCenter(to, 'body', r, c);
-  const before = to.v.body[r][c].hp, dealt = from.dealt, taken = to.taken;
-  B.shots.push({ x, y: cy + y, vx: 0, vy: 0, g: 0, delay: 0, from, to, side: false,
+function hit(rt, B, from, to, r, c, damage, { y = 0, splash = null, layer = 'body' } = {}) {
+  const [x, cy] = rt.api().modCenter(to, layer, r, c);
+  const cell = to.v[layer][r][c], before = cell.hp, dealt = from.dealt, taken = to.taken;
+  B.shots.push({ x, y: cy + y, vx: 0, vy: 0, g: 0, delay: 0, from, to, side: layer === 'side',
     weapon: splash ? { splash } : {}, weaponCell: { id: 'cannon' }, dmg: damage, big: false });
   rt.api().step(1 / 60);
-  return { before, after: to.v.body[r][c].hp, dealt: from.dealt - dealt, taken: to.taken - taken };
+  return { before, after: cell.hp, dealt: from.dealt - dealt, taken: to.taken - taken };
 }
 
 /** 双足残血及髋腿分区不得因初始化、刷新、战后结算而回升。 */
@@ -140,7 +140,40 @@ function accounting(rt) {
   assert(Math.abs(explosion.dealt - hits.reduce((sum, d) => sum + d.damage, 0)) < 1e-7, '爆炸实扣重复或漏记');
   assert(Math.abs(explosion.dealt + seatHp - seatDamage - (beforeBoom - health(SA, B.e.v))) < 1e-7, '脱落余量混入爆炸得分');
   assert.strictEqual(explosion.dealt, explosion.taken);
+  // 报告按受击模块归并同一格的多次实扣。用未平移的敌车蓝图定位，余量脱落不得当成炮击。
+  B.p.dead = true; B.p.reason = '检查结束'; B.ending = 0.001;
+  rt.api().step(1 / 60);
+  const report = rt.result(), parts = report.dealtParts;
+  assert(parts?.length && Math.abs(parts.reduce((sum, p) => sum + p.damage, 0) - report.dealt) < 1e-7);
+  assert(parts.every((p, i) => !i || parts[i - 1].damage >= p.damage), '敌件应按实际扣血降序排列');
+  const at = (r, c) => parts.find(p => p.r === r && p.c === c && p.layer === 'body');
+  assert.equal(at(8, 8).damage, 1, '残血超伤或第二次命中误入账');
+  assert(at(7, 4).detached && at(7, 4).damage > seatDamage && at(7, 4).damage < at(7, 4).max);
+  assert(!at(8, 4).detached && at(8, 4).hp === 0 && at(8, 4).damage > 1);
+  assert.strictEqual(report.opts.enemyVehicle.body[7][4].hp, SA.V.maxHp(enemy.body[7][4]), '战报改动了赛前蓝图');
   return { overkill: one.dealt, splash: splash.dealt, explosion: explosion.dealt };
+}
+
+/** 同格侧挂和炮身各记各的实扣与强化耐久。无攻击者的损伤只改变剩余值。 */
+function reportLayers(rt) {
+  const { SA } = rt, enemy = car(SA);
+  enemy.side[6][4] = SA.newCell('autoloader', 6);
+  assert(SA.V.stats(enemy).canDeploy);
+  SA.S.d.vehicle = car(SA);
+  for (const mode of ['tournament', 'side']) {
+    const B = SA.Battle.startState({ mode, replay: true, enemyVehicle: enemy, terrain: 'flat', hpMul: 1.3 });
+    const [r, c] = locate(SA, B.e, 'cannon');
+    const gun = hit(rt, B, B.p, B.e, r, c, 12);
+    const aid = hit(rt, B, B.p, B.e, r, c, 7, { layer: 'side' });
+    SA.Battle.debug.damage('e', r, c, 'body', 3);
+    B.draw = '检查结束'; B.ending = 0.001; rt.api().step(1 / 60);
+    const res = rt.result(), parts = res.dealtParts;
+    assert(res.draw && res.replay && parts.length === 2 && parts.every(p => p.r === 6 && p.c === 4));
+    assert(gun.before > SA.V.maxHp(enemy.body[6][4]) && aid.before > SA.V.maxHp(enemy.side[6][4]));
+    assert(parts[0].layer === 'body' && parts[0].damage === 12 && parts[0].max === gun.before && parts[0].hp === gun.after - 3);
+    assert(parts[1].layer === 'side' && parts[1].damage === 7 && parts[1].max === aid.before && parts[1].hp === aid.after);
+  }
+  return { layers: 2, damage: rt.result().dealt };
 }
 
 /** 双方满耐久相同且都存活时，一点实伤不能凭超额炮弹逆转百点实伤。 */
@@ -349,7 +382,7 @@ function lossChains(rt) {
 
 /** 汇总各项真实战斗断言，供命令行和 evolve-check 调用。 */
 function run(section) {
-  const cases = { biped, accounting, timeout, auxiliaries, flamer, widow, broadside, lossChains };
+  const cases = { biped, accounting, reportLayers, timeout, auxiliaries, flamer, widow, broadside, lossChains };
   if (section) return cases[section](runtime());
   return Object.fromEntries(Object.entries(cases).map(([name, check]) => [name, check(runtime())]));
 }

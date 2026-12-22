@@ -772,6 +772,13 @@ SA.Battle = (() => {
       effect(def, 'smoke_stack', 'fire');
     }
     def.taken += dmg; if (att) att.dealt += dmg;
+    // 逐件战报与总分共用扣甲、剩余耐久封顶后的数值。实物作键，同格的侧挂和主体分别累计。
+    // 连射只占一项，不保存逐帧弹道。不属于我方输出的反震、自爆和无伤水束均不记入。
+    if (B.dealtParts && dmg > 0 && att === B.p && def === B.e) {
+      const part = B.dealtParts.get(cell);
+      if (part) part.damage += dmg;
+      else B.dealtParts.set(cell, { layer: imp.layer, r: imp.r, c: imp.c - B.eShift, damage: dmg });
+    }
     const [x, y0] = modCenter(def, imp.layer, imp.r, imp.c), y = y0 - 6;
     // 只有实际扣掉的耐久才触发命中反馈；侧挂脱落单独通知，不伪造第二次命中。
     if (dmg > 0 && (!B.headless || B.onEvent)) emit('hit', {
@@ -949,6 +956,11 @@ SA.Battle = (() => {
       const loss = { t: B.t, layer, r, c: c - B.pShift, detached, sourceId };
       if (parent != null) loss.parent = parent;
       B.losses.push(loss);
+    }
+    // 已经挨过炮的部件也可能随后失去支撑。只标明结局，不把脱落时清零的余量算作伤害。
+    if (detached && def === B.e) {
+      const hit = B.dealtParts?.get(cell);
+      if (hit) hit.detached = true;
     }
     emit('break', { p: isP(def), layer, r, c, x, y, id: cell.id, mt: cell.mt || 1, detached, strike, vx: def.vx });
     return index;
@@ -2911,10 +2923,12 @@ SA.Battle = (() => {
     const pShift = frontShift(vehicle);
     const pv = shiftVeh(SA.V.battleCopy(vehicle, 1, opts.mode === 'friendly'), pShift);
     const enemyStats = SA.StageCars.statMultipliers(opts.statMultipliers);
-    const ev = shiftVeh(SA.V.battleCopy(opts.enemyVehicle, (opts.hpMul || 1) * enemyStats.hp, true), frontShift(opts.enemyVehicle));
-    B = { opts, pShift, losses: [], bounds: opts.bounds || null, ter: makeTerrain(opts.terrain), t: 0, shots: [], mines: [], streams: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+    const eShift = frontShift(opts.enemyVehicle);
+    const ev = shiftVeh(SA.V.battleCopy(opts.enemyVehicle, (opts.hpMul || 1) * enemyStats.hp, true), eShift);
+    B = { opts, pShift, eShift, losses: [], bounds: opts.bounds || null, ter: makeTerrain(opts.terrain), t: 0, shots: [], mines: [], streams: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
       speed: view ? view.gameSpeed() : 1, keys: { left: false, right: false, fire: false, crouch: false, jump: false }, cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null };
     B.trial = trial;
+    if (!trial && ['campaign', 'side', 'tournament'].includes(opts.mode)) B.dealtParts = new Map();
     B.p = makeSide(pv, vehicle.name, false, 1, W / 2 - 200 - PADX - K.COLS * C);
     if (trial) B.p.sel = trial.selected;
     B.e = makeSide(ev, opts.enemyName, true, opts.aim || 0.9, W / 2 + 200 - PADX, enemyStats);
@@ -2997,6 +3011,9 @@ SA.Battle = (() => {
       mode: B.opts.mode, replay: !!B.opts.replay, opts: B.opts, win, draw, prize: B.opts.prize || 0, enemyName: B.e.name,
       reason: draw ? B.draw : win ? `「${B.e.name}」${B.e.reason}` : SA.Config.text("battle_31229846c96d", `${B.p.name}`, `${B.p.reason}`), surrendered: win && B.surrender === 'accepted',
       playerVehicle: shiftVeh(B.p.v, -B.pShift), losses: B.losses, survivors, dealt: B.p.dealt, taken: B.p.taken, time: B.resultTime ?? B.t, flawless: win && flawless,
+      // 只有失利、平局和撤退的当场图纸使用这份数据，不进入存档与历史统计。上限包含关卡强化。
+      dealtParts: !win && B.dealtParts?.size ? Array.from(B.dealtParts, ([cell, part]) =>
+        ({ ...part, hp: cell.hp, max: SA.V.maxHp(cell) })).sort((a, b) => b.damage - a.damage) : [],
       // 传给战报的分数以停表时为准，终局举旗和战后维修均不再参与计分。
       timeout: B.timeout || null,
       humanId,   // 真人记录的 id：结算弹窗的一键评价按钮用它调 SA.HUMAN_BATTLES.feedback

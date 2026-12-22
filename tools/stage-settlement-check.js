@@ -65,7 +65,7 @@ function runtime(chooseSalvage = false) {
     entry.start();
     const battle = SA.Battle.debug.B;
     SA.V.each(battle.p.v, cell => { cell.hp = Math.max(1, cell.hp - 2); });
-    if (typeof outcome === 'function') outcome(battle);
+    if (typeof outcome === 'function') outcome(battle, battleApi);
     else if (outcome === 'draw') { battle.draw = '测试平手'; battle.ending = SA.K.BATTLE.ENDING_TIME; }
     else if (outcome === 'retreat') battleApi.retreat();
     else battleApi.kill(outcome === 'win' ? battle.e : battle.p, '测试判负');
@@ -411,8 +411,68 @@ function checkLossReport() {
   assert(!find(modal, 'report-medal'));
 }
 
+// 真实命中两件后撤退。从我方战损翻到敌车时应保留各自的框选与层次，合并同件多发。
+function checkDamageReport() {
+  const { SA, context, play, modal, button } = runtime();
+  context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
+  SA.S.load();
+  assert(SA.S.skipTutorial());
+  require('./qualifier-fixture').advance(SA, 6);
+  const entry = SA.S.arenaEntries('camp').find(row => row.next);
+  const prior = JSON.stringify(SA.S.d.vehicle);
+  const res = play(entry, (b, api) => {
+    // 按真实战斗坐标注入三颗静止弹，避免散布变化影响战报测试。
+    const targets = [];
+    SA.V.each(b.e.v, (cell, r, c, layer) => {
+      if (cell.hp > 40 && layer === 'body') targets.push({ r, c, layer });
+    });
+    for (const [i, dmg] of [[0, 8], [1, 16], [1, 11]]) {
+      const { r, c, layer } = targets[i], [x, y] = api.modCenter(b.e, layer, r, c);
+      b.shots.push({ x, y, vx: 0, vy: 0, g: 0, delay: 0, from: b.p, to: b.e, side: false,
+        weapon: {}, weaponCell: { id: 'cannon_s' }, dmg, big: false });
+    }
+    api.step(1 / 60);
+    SA.Battle.debug.damage('p', 7, 8 + b.pShift, 'body', 10000);
+    api.retreat();
+  });
+  assert.equal(res.dealtParts.length, 2);
+  assert(Math.abs(res.dealtParts[0].damage + res.dealtParts[1].damage - res.dealt) < 1e-6);
+  SA.UI.afterBattle(res);
+  const find = (item, cls) => item.className === cls ? item : item.children?.map(child => find(child, cls)).find(Boolean);
+  const [own, enemy] = find(modal, 'loss-tabs').children;
+  const entries = [];
+  function collect(node) {
+    if (node.className === 'loss-recap') entries.push(node);
+    else node.children?.forEach(collect);
+  }
+  collect(modal);
+  const visible = () => entries.find(e => !e.hidden);
+  assert(own['aria-pressed'] === 'true' && entries.length === 2);
+  find(visible(), 'loss-steps').children[3].events.click();
+  enemy.events.click();
+  assert(enemy['aria-pressed'] === 'true' && find(modal, 'loss-cars').children.length === 1);
+  const verify = i => {
+    const hit = res.dealtParts[i], cell = res.opts.enemyVehicle[hit.layer][hit.r][hit.c];
+    const name = SA.uniqueRule(cell)?.name || SA.MODULES[cell.id].name;
+    const line = find(visible(), 'loss-line'), slider = find(visible(), 'loss-steps').children[1];
+    assert(line.textContent.includes(name) && slider['aria-valuetext'].includes(name));
+    assert(line.textContent.includes(SA.Config.text('loss_part_hp', Math.round(hit.hp), hit.max)));
+    assert(line.textContent.includes(SA.Config.text('loss_part_damage', Math.round(hit.damage * 10) / 10)));
+  };
+  verify(0);
+  find(visible(), 'loss-steps').children[1].events.input({ target: { value: '2' } });
+  verify(1);
+  own.events.click();
+  assert.equal(find(visible(), 'loss-index').textContent, '2 / 2');
+  enemy.events.click();
+  verify(1);
+  assert(button(SA.Config.text('ui_challenge_retry')));
+  assert.equal(JSON.stringify(SA.S.d.vehicle), prior);
+}
+
 function run() {
   checkLossReport();
+  checkDamageReport();
   checkLeagueReport();
   checkClockReport();
   checkSalvageChoice();
