@@ -13,6 +13,9 @@ const { loadGame } = require('./evolve');
 /** 捕获正式战斗结果；胜负由现有战斗接口触发，不直接调用战役通关作为结算。 */
 function runtime() {
   const { SA, context } = loadGame();
+  // 用隔离内存存档验证海选抽签跨重载保留。
+  const memory = new Map();
+  context.localStorage = { getItem: k => memory.get(k) || null, setItem: (k, v) => memory.set(k, v) };
   let api, result;
   SA.BattleView = { create(value) {
     api = value;
@@ -50,7 +53,7 @@ function snapshot(SA) {
 
 function run() {
   const { SA, play } = runtime();
-  const total = 9; // 三场海选和六次晋级，原关卡坐标保留作稳定身份。
+  const total = 9; // 三场教程和六次晋级，原关卡坐标保留作稳定身份。
   let replayCases = 0;
   for (const scenario of [
     { name: '刚通过第一关', completed: 1 },
@@ -58,7 +61,7 @@ function run() {
     { name: '全部通关', completed: total },
   ]) {
     SA.S.reset();
-    for (let i = 0; i < scenario.completed; i++) SA.Camp.win();
+    require('./qualifier-fixture').advance(SA, scenario.completed);
     // 未还贷款和已下注也不能被重打计息、兑现或清空。
     SA.S.d.debt = 100;
     SA.S.d.bet = { amount: 10, odds: 2 };
@@ -92,25 +95,59 @@ function run() {
     assert.strictEqual(SA.S.d.money, before.money + entry.prize, '首次通关没有发放正常奖金');
     assert.strictEqual(SA.S.d.wins, before.wins + 1, '首次通关没有记录胜利');
     assert(settlement.pre.some(item => item.kind === 'unlock'), '首次通关没有发放解锁');
-    assert(SA.S.arenaEntries('camp')[i].replay, '刚通关的关卡没有变成可重打');
+    assert(SA.S.arenaEntries(i === 2 ? 'commercial' : 'camp')[i].replay, '刚通关的关卡没有变成可重打');
   }
   assert.strictEqual(SA.S.d.camp.ch, 1, '序章通关后没有进入下一章');
-  assert.strictEqual(SA.S.d.camp.st, 2, '海选通关后没有直达煤灰寡妇');
+  assert.strictEqual(SA.S.d.camp.st, 2, '教程通关后没有定位到煤灰寡妇预览');
   assert.equal(SA.Camp.current().challenge.number, 6);
   assert.equal(SA.Camp.crownWins(), 3);
   assert(SA.Camp.has('shop') && !SA.Camp.has('street') && SA.Camp.hasMod('mg_s'), '第三胜没有分开商店和街头赛');
-  const commercial = () => SA.S.arenaEntries('commercial').find(e => e.number === 4);
-  assert(commercial() && !commercial().replay);
-  assert.equal(SA.S.arenaEntries('elite').length, 0, '商业首胜前提前看到了精英赛');
+  const commercial = () => SA.S.arenaEntries('commercial')[2];
+  assert.deepStrictEqual(Array.from(SA.S.arenaEntries('commercial'), e => [e.number, e.prize]), [[1, 15], [2, 20], [3, 25]]);
+  assert.equal(SA.S.arenaEntries('elite').length, 0, '教程后不应同时列出全部比赛');
   const gated = snapshot(SA);
-  SA.S.settleBattle({ mode: 'campaign', win: true, opts: { stageKey: '1,1' } });
-  assert.deepStrictEqual(snapshot(SA), gated, '未开放的精英赛可以越关结算');
+  const preview = SA.S.arenaEntries('camp')[0];
+  assert(preview.lock && !preview.next && preview.number === 6);
+  preview.start();
+  assert.strictEqual(SA.Battle.start({ mode: 'campaign', stageKey: preview.key }), false);
+  for (const stageKey of ['1,1', preview.key]) SA.S.settleBattle({ mode: 'campaign', win: true, opts: { stageKey } });
+  assert.deepStrictEqual(snapshot(SA), gated, '未开放的冠军或精英赛可以越关结算');
   play(commercial(), 'loss');
-  assert.equal(SA.S.arenaEntries('elite').length, 0, '落败不应该推进可选赛');
   play(commercial(), 'win');
+  assert.equal(SA.S.arenaEntries('elite').length, 0, '商业赛不应推进可选赛');
+  assert(!SA.Camp.has('street'));
+  // 抽过的对手跨读档、战败和重试不变，三场各赢一次才可以推开冠军赛的门。
+  const drawn = new Set();
+  for (let i = 0; i < 3; i++) {
+    const entry = SA.S.arenaEntries('qualifier')[0];
+    assert(entry.next && entry.gifts.length === 1 && !drawn.has(entry.name));
+    drawn.add(entry.name);
+    SA.V.each(entry.v, cell => assert.equal(cell.mt || 1, 1));
+    const before = snapshot(SA);
+    play(entry, 'loss');
+    SA.S.load(); SA.Camp.backfill();
+    const same = SA.S.arenaEntries('qualifier')[0];
+    assert.equal(same.name, entry.name);
+    assert.equal(SA.S.d.money, before.money);
+    assert.deepStrictEqual(snapshot(SA).inv, before.inv);
+    assert(!SA.Camp.qualified());
+    const { result, settlement } = play(same, 'win');
+    assert.equal(SA.S.d.money, before.money + entry.prize);
+    assert.equal(settlement.received[0].id, entry.gift.id);
+    const paid = snapshot(SA);
+    SA.S.settleBattle(result);
+    assert.deepStrictEqual(snapshot(SA), paid);
+    assert.equal(SA.Camp.qualified(), i === 2);
+  }
+  assert(!SA.S.arenaEntries('qualifier').length && SA.S.arenaEntries('camp')[0].next);
+  play(SA.S.arenaEntries('elite').find(e => e.number === 4), 'win');
   assert(SA.Camp.has('street') && SA.S.arenaEntries('elite').some(e => e.number === 5));
   play(SA.S.arenaEntries('camp').find(row => row.next), 'win');
   assert(SA.Camp.has('shop') && !SA.Camp.has('bank'), '首场晋级后商店丢失或提前开了银行');
+  // 旧档已取得首轮晋级，自动保留资格，不会收到额外的海选礼物。
+  delete SA.S.d.camp.qualifiers;
+  SA.S.save(); SA.S.load(); SA.Camp.backfill();
+  assert(SA.Camp.qualified() && SA.S.arenaEntries('qualifier').length === 0);
   // 同一固定车变成可选挑战后，首胜和重打仍必须保留原结算意义。
   const category = SA.Camp.category(5);
   let optional = SA.S.arenaEntries(category).find(e => e.number === 5);

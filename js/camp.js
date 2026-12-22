@@ -96,7 +96,8 @@ SA.Camp = (() => {
     18: ['flywheel', 'smoke_stack'], 22: ['siege_cannon', 'stabilizer'],
   };
   const armoryIds = new Set(Object.values(formerArmory).flat());
-  const category = n => ['camp', 'commercial', 'elite', 'extra'].find(mode => league[mode].includes(n));
+  // 商业赛借用已有车辆，单独结算奖金，不占用这些车辆原有的首胜奖励。
+  const category = n => ['camp', 'elite', 'extra'].find(mode => league[mode].includes(n));
   const sideCategory = id => league.side.includes(id) ? 'side' : 'extra';
   const passed = (ci, si, C) => C.done || ci < C.ch || (ci === C.ch && si < C.st);
   function beaten(ci, si, C = c()) {
@@ -104,7 +105,10 @@ SA.Camp = (() => {
     // 无独立胜场表的线性旧档和数值工具按原编号展开。
     return !C.rivals || league.camp.includes(n) ? passed(ci, si, C) : !!C.rivals[n];
   }
+  // 老档已胜寡妇，视作完成海选。仅过教程的存档仍需三场，不补发旧档奖励。
+  const qualified = (C = c()) => crownWins(C) > 3 || C.qualifiers?.wins === league.qualifiers.length;
   function available(ci, si, C = c()) {
+    if (ci > 0 && !qualified(C) && !beaten(ci, si, C)) return false;
     if (!passed(ci, si, C)) return ci === C.ch && si === C.st && !C.done;
     const n = SA.CAMPAIGN[ci].stages[si].challenge.number;
     // 每次晋级另开一小组可选赛。组内先见第一位，首胜后才见下一位；
@@ -276,8 +280,9 @@ SA.Camp = (() => {
     if (merged.rewardMoney) {
       const rate = tier ? SA.RULES.economy.promotionRate[tier - 2] : SA.RULES.economy.stageRate[ci];
       merged.prize = Math.round(merged.prize * rate / 5) * 5;
-      // 只有零金币开局需要海选补贴。64 强改装费替代原有重甲，尚未首胜的旧档也能原价买回。
-      if (kit?.refitBonus && (ci > 0 || !d() || d().opening)) merged.prize += kit.refitBonus;
+      // 教程末场只有固定奖金。冠军赛的改装费在晋级当场发放。
+      if (kit?.prize != null) merged.prize = kit.prize;
+      if (kit?.refitBonus) merged.prize += kit.refitBonus;
     }
     return { ...merged, ci, si, chapter: ch };
   }
@@ -626,7 +631,7 @@ SA.Camp = (() => {
     resetVehicle: () => SA.S.replaceWithStarter(),
   };
 
-  return { category, sideCategory, crownWins, beaten, available, inPasture, migrateStageIndex, migrateEvolutionReport, backfill, owns, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
+  return { category, sideCategory, crownWins, qualified, beaten, available, inPasture, migrateStageIndex, migrateEvolutionReport, backfill, owns, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
 })();
 // 额外挑战只在指定主线首胜后开放。玩家自行选择是否参加，支线只记录首胜。
 SA.Side = (() => {

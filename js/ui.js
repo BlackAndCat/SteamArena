@@ -132,6 +132,10 @@ SA.UI = (() => {
   // 标题、车间和战报共用主赛程目标。可选赛不改晋级游标，夺冠后改看本季当前轮。
   function raceGoal() {
     const stage = SA.Camp.current();
+    if (SA.Camp.crownWins() === 3 && !SA.Camp.qualified()) {
+      if (!S().camp.leagueIntro) return { mode: 'commercial', round: SA.Config.text('league_commercial'), name: '' };
+      return { mode: 'qualifier', round: SA.Config.text('league_qualifier_round', (S().camp.qualifiers?.wins || 0) + 1), name: '' };
+    }
     if (stage) return { mode: 'camp', round: SA.Config.text('league_round_' + (SA.Camp.crownWins() + 1)), name: stage.name };
     if (SA.Camp.done() && SA.Camp.has('season')) {
       const i = S().round;
@@ -145,17 +149,16 @@ SA.UI = (() => {
     SA.PX.init();
     const bar = $('#side');
     bar.innerHTML = '';
-    const cur = SA.current, has = SA.Camp.has;
-    const goal = cur === 'garage' && !SA.S.isRouteMode() ? SA.Arena?.workshopRace || raceGoal() : null;
+    const has = SA.Camp.has;
     // 车间和出战页只展示现金，不把声望和材料混进余额。
     const counter = UI.counter({ money: d.money, onclick: has('bank') });
     (counter.firstElementChild || counter).setAttribute('data-guide-money', '');
     if (has('bank')) { counter.title = SA.Config.text("home_285c90f90398"); counter.addEventListener('click', openBank); }
     const gear = UI.btn(null, { title: SA.Config.text("home_df3d58c7d84b"), icon: UI.img(SA.PX.gear(6, 8, SA.PX.RAMP.brass, 0.1)), onclick: settings }); gear.style.padding = '0 2px';
-    // 只在车间标明下一轮，保留原位置，避免移动按节点顺序登记的余额和设置。
+    // 保持余额和设置的节点顺序，车间不再重复预告对手。
     bar.append(...[
       has('garage') ? UI.plate(SA.Config.text("home_98d39d5eed3f"), 'font-size:16px') : UI.plate(SA.Config.text("ui_726a56454720"), 'font-size:18px'),
-      h('span', { class: 'top-where' }, goal ? [goal.round, goal.name ? h('span', {}, ' · ', goal.name) : null] : null),
+      h('span', { class: 'top-where' }),
       h('span', { class: 'top-gap' }),
       counter,
       d.debt ? UI.tag([h('span', {}, SA.Config.text("home_ffb37d8b01c4")), UI.num(money(d.debt), SA.PX.RED)]) : null,
@@ -198,13 +201,75 @@ SA.UI = (() => {
     ].filter(Boolean));
   }
 
-  // 车间显示冷车热量和整车热容量。只有温控教学会传入演示值，离开后仍以冷车为准。
+  // 性能细节由鼠标悬浮、键盘焦点或触屏轻点展开，不占用常驻性能单。
+  function performanceTip(el, build) {
+    const panel = h('div', { class: 'performance-tip', role: 'tooltip', hidden: true });
+    let pinned = false;
+    const show = on => {
+      el.setAttribute('aria-expanded', String(on));
+      if (!on) {
+        if (panel.popover && panel.isConnected) panel.hidePopover();
+        panel.hidden = true;
+        return;
+      }
+      panel.hidden = false;
+      panel.innerHTML = '';
+      panel.append(...build());
+      // 窄屏性能单允许独立滚动，详情放在浏览器顶层，避免底部的热量和装填行裁掉提示。
+      if (panel.showPopover && panel.isConnected) {
+        panel.popover = 'manual';
+        if (!panel.matches(':popover-open')) panel.showPopover();
+        const box = el.getBoundingClientRect();
+        panel.style.left = Math.max(6, Math.min(box.left, innerWidth - panel.offsetWidth - 6)) + 'px';
+        panel.style.top = Math.max(6, box.bottom + panel.offsetHeight < innerHeight - 6
+          ? box.bottom : box.top - panel.offsetHeight) + 'px';
+      }
+    };
+    el.classList.add('performance-detail'); el.tabIndex = 0;
+    el.setAttribute('role', 'button'); el.setAttribute('aria-expanded', 'false');
+    el.append(panel);
+    el.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') show(true); });
+    el.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !pinned && document.activeElement !== el) show(false); });
+    el.addEventListener('focus', () => show(true));
+    el.addEventListener('blur', () => { pinned = false; show(false); });
+    el.addEventListener('click', () => { pinned = !pinned; show(pinned); });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { pinned = false; show(false); }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pinned = !pinned; show(pinned); }
+    });
+    return el;
+  }
+  // 热模拟中的能量单位为 kJ；性能条换算为 J，不能仅给原数值追加单位。
   function heatMeter(s, heat = 0, seconds = null) {
     const max = Math.round(s.heatMax), value = Math.min(max, Math.round(heat));
-    const bar = SA.PX.ui.meter({ k: 'heat', name: SA.Config.text('editor_heat'), val: value + '/' + max, pct: value / max }, { w: 50 });
+    const joules = energy => Math.round(energy * 1000).toLocaleString();
+    const bar = SA.PX.ui.meter({ k: 'heat', name: SA.Config.text('editor_heat'), val: joules(heat) + '/' + joules(s.heatMax) + ' J', pct: value / max }, { w: 50 });
+    // 像素数字字库没有 J；能量用普通文本保留完整单位，也避免窄屏被长画布撑开。
+    bar.children[2].textContent = joules(Math.max(0, Math.min(heat, s.heatMax))) + ' / ' + joules(s.heatMax) + ' J';
     const forecast = seconds != null ? SA.Config.text('ui_2120a43f4ebd', seconds)
       : Number.isFinite(s.overheat) ? SA.Config.text('ui_43b4be7f8c73', Math.round(s.overheat)) : SA.Config.text('ui_e7c64cf199f7');
-    return h('div', { 'data-stat': 'heat', 'data-heat': value + '/' + max }, bar, h('div', { class: 'heat-forecast' }, forecast));
+    return performanceTip(h('div', { 'data-stat': 'heat', 'data-heat': value + '/' + max }, bar),
+      () => [h('div', { class: 'tp-ks' }, forecast)]);
+  }
+  // 展示动力导致的装填变化；保留实车装弹机倍率，不把额外驾驶员协助或瞄准蓄力误算成动力效果。
+  function reloadTip(el, s, v) {
+    // 提示纸条放在条外，保留性能条针对末尾数值 span 的窄屏排版规则。
+    return performanceTip(h('div', { 'data-stat': 'reload' }, el), () => {
+      const lines = [h('div', { class: 'tp-ks' }, SA.Config.text('editor_reload_rate', Math.round(s.power * 100)))];
+      SA.V.each(v, (cell, r, c, layer) => {
+        if (!SA.V.alive(cell) || !SA.isGun(cell.id)) return;
+        const m = SA.modForVehicle(cell, v);
+        if (!(m.reload > 0)) return;
+        const base = m.reload * SA.V.weaponReloadMul(v, r, c, layer);
+        const seconds = n => n.toFixed(2).replace(/\.?0+$/, '');
+        const name = SA.uniqueRule(cell)?.name || m.name;
+        const actual = s.power > 0 ? seconds(base / s.power) : '∞';
+        const timing = actual === seconds(base) ? SA.Config.text('editor_reload_normal', name, actual)
+          : SA.Config.text('editor_reload_weapon', name, seconds(base), actual);
+        lines.push(h('div', { class: 'tp-ks' }, timing));
+      });
+      return lines;
+    });
   }
 
   // ---------- 像素性能单（界面重建 v3）：齿条表 + 问题；preview = 装上手里零件以后的 stats（棋盘点显示变化）----------
@@ -236,6 +301,7 @@ SA.UI = (() => {
         if (stopped) el.classList.add('power-severe');
         if (severe && g.k === 'speed') el.append(h('span', { class: 'power-stop-note' }, SA.Config.text('editor_no_speed')));
         if (el.dataset) el.dataset.stat = g.k;   // 车间教程按这个指着讲（js/tutorial.js）
+        if (g.k === 'reload') return reloadTip(el, s, v);
         return UI.tip(el, () => [h('div', { class: 'tp-nm' }, g.name, ' ', h('span', { class: 'tp-val' }, g.val)),
           h('div', { class: 'tp-ks' }, g.note.split(' · ').map(t => h('div', {}, t)))]);
       }),
@@ -272,10 +338,10 @@ SA.UI = (() => {
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("ui_04ea5112801b")),
         h('div', { class: 'bar aim' }, h('i', { style: `width:${pct(s.aimShrink, SA.K.AIM_SHRINK_MAX)}` }))),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_3b5463a80b95", `${Math.round(s.aimShrink * 100)}`, `${s.aimSpeed.toFixed(2)}`, `${(SA.MODULES.cannon.aimT / s.aimSpeed).toFixed(1)}`)),
-      h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("ui_941ba5f9ea73")),
+      h('div', { class: 'bar-row', title: oh }, h('span', { class: 'name' }, SA.Config.text("ui_941ba5f9ea73")),
         h('div', { class: 'bar heat' }, h('i', { style: `width:${pct(heatShare, 1)}` }))),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_8081499a3def", `${s.heatCapacity.toFixed(1)}`, `${SA.Phys.fmtKw(s.heatGen + SA.K.IDLE_HEAT)}`, `${SA.Phys.fmtKw(s.cool)}`),
-        s.dryCool ? h('span', { class: SA.Config.text("ui_08b2f31aa1ca") }, SA.Config.text("ui_b8e0c575c812", `${SA.Phys.fmtKw(s.dryCool)}`)) : null, ` · ${oh}`),
+        s.dryCool ? h('span', { class: SA.Config.text("ui_08b2f31aa1ca") }, SA.Config.text("ui_b8e0c575c812", `${SA.Phys.fmtKw(s.dryCool)}`)) : null),
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("battle_327b54d04f71")),
         h('div', { class: 'bar water' }, h('i', { style: `width:${pct(s.water, wScale)}` }),
           effWater > s.water ? h('b', { class: 'eff', style: `left:${pct(s.water, wScale)};width:${pct(effWater - s.water, wScale)}`, title: SA.Config.text("ui_9dc2ccc6ba98") }) : null)),
@@ -577,7 +643,7 @@ SA.UI = (() => {
     // 战报绑定本场真实来源，避免把精英战失利、额外挑战或商业复赛导向下一位冠军对手。
     const match = res.mode === 'campaign' && /^(\d+),(\d+)$/.exec(res.opts?.stageKey || '');
     const played = match ? SA.Camp.stage(+match[1], +match[2]) : null;
-    const group = tour ? 'tour' : played ? SA.Camp.category(played.challenge.number) : res.mode === 'side' ? SA.Camp.sideCategory(res.opts?.sideId) : null;
+    const group = res.opts?.qualifier ? 'qualifier' : res.opts?.commercial ? 'commercial' : tour ? 'tour' : played ? SA.Camp.category(played.challenge.number) : res.mode === 'side' ? SA.Camp.sideCategory(res.opts?.sideId) : null;
     const finalWin = group === 'camp' && played.challenge.number === SA.RULES.league.camp.at(-1) && res.win && !res.replay;
     // 关闭战报会露出已打开的赛程。补打或重赛时仍定位到本场，不跳到该组另一份邀请。
     const playedKey = tour ? res.opts.round : res.opts?.sideId || res.opts?.stageKey || res.opts?.storyKey;
@@ -616,11 +682,11 @@ SA.UI = (() => {
     };
     // 过关提示（SA.Story）：记下打的是哪一场、结算前开放了哪些功能，结算弹窗之后由亲戚补一句
     const at = !res.replay ? played : null;
-    // 海选首胜从车间衔接装炮教学，夺冠才额外提供锦标赛直达入口。
+    // 教程首胜从车间衔接装炮教学，夺冠才额外提供锦标赛直达入口。
     const firstReport = reportOnly && at?.ci === 0 && at?.si === 0;
     const feat0 = d.camp.feat.slice();
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
-    const inserted = (next) => (SA.StoryDev ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
+    const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
     const { lines, pre: pending, money0, repairFree, received } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
     // 败局与平局沿用结算返回的出场费、战损和利息说明。图纸对照只展示车况，无法说明重试代价。
@@ -639,17 +705,9 @@ SA.UI = (() => {
     const nextSide = victory && res.mode === 'side' && SA.S.arenaEntries(group).find(e => e.next && e.line === SA.Side.find(res.opts.sideId)?.line.id);
     const follow = group !== 'camp' && (invite || nextSide);
     const destination = follow ? follow.mode : goal?.mode || group;
-    function raceNotice() {
-      if (!goal?.name) return null;
-      const qualified = at?.challenge.number === 3;
-      const note = finalWin ? SA.Config.text('arena_challenge_complete') : qualified ? SA.Config.text('editor_free_refit')
-        : tour && d.round === 0 && compactReport ? SA.Config.text('state_22bb495c0f1e', d.season - 1, SA.INGOTS.aether.name) : null;
-      const other = invite || nextSide;
-      return h('div', { class: 'report-next' },
-        SA.Config.text(qualified ? 'league_qualified' : follow ? 'league_goal' : 'league_next', goal.round, goal.name),
-        note ? h('div', {}, note) : null,
-        other ? h('div', {}, SA.Config.text(follow ? 'league_next' : 'league_optional', SA.Config.text(other.mode === 'side' ? 'arena_side_tab' : 'league_' + other.mode), other.name)) : null);
-    }
+    // 战报只结算本场。最终夺冠和赛季冠军仍保留对应结果，不再预告下一位对手。
+    const trophy = finalWin ? SA.Config.text('arena_challenge_complete')
+      : victory && tour && d.round === 0 && compactReport ? SA.Config.text('state_22bb495c0f1e', d.season - 1, SA.INGOTS.aether.name) : null;
     const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
       ? (next) => SA.Camp.salvageDialog(p.survivors, next, received, compactReport)
       : (next) => SA.Camp.unlockDialog(p.unlock, next));
@@ -699,8 +757,8 @@ SA.UI = (() => {
           // 只报价，实际修复仍由玩家在车间或出战板确认。免修和无损时不占用票面。
           reportOnly && cost ? h('div', { class: 'report-repair' }, SA.Config.text('result_repair_quote', money(cost))) : null,
           at?.challenge.promotion && res.win ? h('div', { class: 'warn' }, SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name)) : null,
-          raceNotice(),
-          // 海选保留装车教学用的图纸。出线后每场只揭晓第一件，其他实物在下方直接列出。
+          trophy ? h('div', { class: 'report-next' }, trophy) : null,
+          // 教程保留装车用的图纸。此后主赛只揭晓第一件，其他实物列在下方。
           received?.length ? h('div', { class: 'result-plan report-gifts', style: `--report-lines:${received.length - 1}` }, received.map((item, i) =>
             reportGift(item, reportOnly && at?.ci > 0 && i > 0))) : challenge ? resultArt(received, res, d.vehicle) : null,
           !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
@@ -712,7 +770,7 @@ SA.UI = (() => {
       } else dialog(res.draw ? SA.Config.text("ui_53829b1ffb0b") : res.win ? SA.Config.text("ui_c328cf26a3fd") : SA.Config.text("ui_bd5cdcb6f4f6"), [
         h('p', { style: 'font-size:16px;margin-top:0' }, h('b', {}, res.reason)),
         reportStats(res, false),
-        raceNotice(),
+        trophy ? h('div', { class: 'report-next' }, trophy) : null,
         lines.map(l => h('div', { class: 'warn', style: 'border-left-color:var(--brass2)' }, l)),
         repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         !repairFree && hurt.length ? h('div', { class: 'rp-sum' },
@@ -849,6 +907,6 @@ SA.UI = (() => {
     return row;
   }
 
-  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, topbar, settings, controls, heatMeter, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, topbar, settings, controls, heatMeter, reloadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow };
 })();

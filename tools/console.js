@@ -997,8 +997,8 @@
     const final = SA.OPPONENTS.at(-1);
     const mt = Math.min(SA.MAT_MAX, SA.Config.get('rules').tournament.materialSeasonOffset + 1);
     const tour = [{ name: final.name, where: '锦标赛 · 第 1 赛季', vehicle: SA.V.fromAscii(final.name, final.rows, final.sides, mt) }];
-    // 换装页只引用正式出场车，保留原名与来源；唯一未转正式的铁甲圣堂另取试装配置。
-    const refitMain = ['2:1', '3:4', '4:1', '4:2', '5:0', '5:2', '5:4'];
+    // 换装页只引用正式出场车，铁甲圣堂的新盾墙重炮也从同一正式入口读取。
+    const refitMain = ['2:1', '3:4', '3:5', '4:1', '4:2', '5:0', '5:2', '5:4'];
     const refitSide = ['garden.1', 'garden.2', 'garden.4', 'garden.6'];
     const opponent = SA.OPPONENTS[3];
     const refits = [
@@ -1009,10 +1009,6 @@
       ...side.filter(item => refitSide.includes(item.id)),
       { name: opponent.name, where: '锦标赛 · 第 4 位 · 第 1 赛季', vehicle: SA.V.fromAscii(opponent.name, opponent.rows, opponent.sides, mt) },
     ].map(item => ({ ...item, version: '正式' }));
-    const fitting = main.find(item => item.id === '3:5');
-    if (fitting && SA.BOSS_FITTINGS[fitting.id]) refits.push({
-      ...fitting, version: '试装', vehicle: SA.V.fromCells(fitting.vehicle.name, SA.BOSS_FITTINGS[fitting.id]),
-    });
     return { main, side, tour, refits };
   }
 

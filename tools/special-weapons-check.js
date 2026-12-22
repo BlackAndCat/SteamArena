@@ -166,6 +166,7 @@ function materials(SA) {
   }
   // 冠军赛从黄铜公爵直接推进到铁甲圣堂。喷火器属于两场之间的精英赛，须按开放顺序实际领取。
   for (const number of [1, 2, 3, 6, 10, 16, 17, 18, 19, 20, 21]) {
+    if (number === 6) require('./qualifier-fixture').qualify(SA);
     const entry = SA.S.arenaEntries(SA.Camp.category(number)).find(e => e.number === number && e.next);
     assert(entry, `未开放第 ${number} 场`);
     assert(!SA.S.buyable('flamer') && !SA.S.invCount('flamer'), '首胜圣堂侍从前已获得喷火器');

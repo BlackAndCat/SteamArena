@@ -64,8 +64,8 @@ SA.Street = (() => {
   // 评分上限随战役放大：材料越好，同一档比赛的车也越强
   const cap = (ti) => Math.round(SA.STREET_TIERS[ti].cap * (SA.Camp.done() ? R.completedCapMultiplier : R.capMultipliers[SA.Camp.chIndex()] || 1) / R.capStep) * R.capStep;
   const baseFor = (ti) => Math.min(myRating(), cap(ti));
-  // 维修按整件累计投入收费，后期涨幅快于车辆评分。每晋级一档增加每点评分的奖金。
-  const prizeFor = rating => Math.round(rating * (R.prizeRatingFactor + (SA.Camp.maxMat() - 1) * R.prizePerMaterial) / R.prizeStep) * R.prizeStep;
+  // 材料依次从黄铜到以太合金 +1。以太车的维修费增长快于评分，最后两档单独提高报价。
+  const prizeFor = rating => Math.round(rating * R.prizeRatingFactors[SA.Camp.maxMat() - 1] / R.prizeStep) * R.prizeStep;
   // 街头小车的材料：已解锁的最好材料，或者低一级
   const withMat = (v, mt) => { SA.V.each(v, (cell) => { if (mt > 1) { cell.mt = mt; cell.hp = SA.mod(cell).hp; } SA.fixCell(cell); }); return v; };
   const vehicleOf = (o) => withMat(SA.V.fromLayout(o.name, o.layout), o.mt || 1);

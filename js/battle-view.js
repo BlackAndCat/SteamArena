@@ -1988,7 +1988,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 规则层给出锚点（残存模块最高顶边中点，世界坐标）和两段进度；画面只读不写。
   // 旗杆 2px 暗铁 + 黄铜杆头，底下一块卡座；白旗朝车尾方向飘（敌车车尾在右），逐列正弦起伏，暗列做褶皱
   const easeOut = (k) => 1 - (1 - k) * (1 - k);
-  // 海选第三场的老汤姆随敌方白旗离车。锅炉过热、驾驶舱击毁和主动投降走同一演出。
+  // 教程第三场的老汤姆随敌方白旗离车。锅炉过热、驾驶舱击毁和主动投降走同一演出。
   function tomLeaving(sur) {
     return !!sur && sur.side !== 'p' && B.opts.mode === 'campaign' && (B.opts.storyKey || B.opts.stageKey) === '0,2';
   }
@@ -2064,10 +2064,10 @@ SA.BattleView.create = function createBattleView(api) {
     drawVehicle(B.e, ec, null, Z);
     drawWhiteFlag(sur);
   }
-  // 普通比赛只接受一次新的主动输入，长按的重复事件和 pointerup 都不会自动结束白旗。
+  // 主动投降仍需确认；胜负已定后完整播放退场，任何战斗输入都不能跳过。
   function acceptBattleResult() {
     if (!B || B.done || B.opening || B.trial || B.headless) return false;
-    if (B.ending) return api.skipResult();
+    if (B.ending) return false;
     if (!['raising', 'asked'].includes(B.surrender)) return false;
     api.skipSurrenderAnimation();
     return api.acceptSurrender();
@@ -2075,12 +2075,12 @@ SA.BattleView.create = function createBattleView(api) {
   // 白旗与胜利留场一直复用右下角操作位。提示在顶部中央静止显示，不使用闪烁或悬停代接受。
   function updateSurrenderAction() {
     if (!hud.dash || B.trial || B.opening || isRoute()) return;
-    const offer = ['raising', 'asked'].includes(B.surrender), victory = !!B.victoryFlag;
+    const offer = !B.ending && ['raising', 'asked'].includes(B.surrender), victory = !!B.victoryFlag;
     // 接受牌替代计时器和两侧车名，窄屏不叠字。切枪教学不能盖住胜负动画。
     if (hud.top) hud.top.style.display = offer || victory ? 'none' : '';
     if ((offer || B.ending) && hud.switchLesson) clearWeaponLesson();
     if (hud.retreat) hud.retreat.style.display = offer || B.ending ? 'none' : '';
-    if ((offer || victory) && !B.done) {
+    if (offer && !B.done) {
       if (!hud.accept) {
         hud.accept = PXI().btn(SA.Config.text('battle_view_accept_button'), { onclick: acceptBattleResult });
         if (hud.retreat) hud.retreat.after(hud.accept);
@@ -2719,7 +2719,7 @@ SA.BattleView.create = function createBattleView(api) {
     const sig = p.groups.map(id => `${id}:${off(id) ? 0 : 1}`).join(',') + '|' + p.sel + '|' + co.join(',');
     if (hud.keySig !== sig) {
       // 炮位被击毁或自动接管后，原来的按键可能已经换号。撤回提示，不把损毁算作学会切换。
-      if (hud.switchLesson && (p.sel !== hud.switchFrom || p.groups[hud.switchIndex] !== hud.switchTo || off(hud.switchTo))) clearWeaponLesson();
+      if (hud.switchLesson && (p.groups[hud.switchIndex] !== hud.switchTo || off(hud.switchTo))) clearWeaponLesson();
       hud.keySig = sig;
       hud.keys.innerHTML = '';
       hud.bars = {};
@@ -2756,12 +2756,11 @@ SA.BattleView.create = function createBattleView(api) {
   }
   // 武器按实际装车顺序编号。第二场只指向另一组可用武器，不能假定新炮永远是数字 2。
   function beginWeaponLesson() {
-    if (B.opening || B.trial || B.opts.mode !== 'campaign' || (B.opts.storyKey || B.opts.stageKey) !== '0,1' ||
+    if (B.opening || B.trial || B.opts.replay || B.opts.mode !== 'campaign' || (B.opts.storyKey || B.opts.stageKey) !== '0,1' ||
         B.p.groups.length < 2 || SA.Guide?.seen?.('battle.weapon_switch')) return;
     const p = B.p;
     const index = p.groups.slice(0, 10).findIndex(id => id !== p.sel && p.weapons.some(w => w.cell.id === id && !w.blocked));
     if (index < 0) return;
-    hud.switchFrom = p.sel;
     hud.switchIndex = index;
     hud.switchTo = p.groups[index];
     const name = M[hud.switchTo].name;
@@ -2775,8 +2774,11 @@ SA.BattleView.create = function createBattleView(api) {
   function selectWeapon(id) {
     if (!id || B.done || B.ending || B.surrender === 'raising' || B.surrender === 'asked' || !B.p.groups.includes(id)) return;
     B.p.sel = id;
-    if (hud.switchLesson && id !== hud.switchFrom) {
+    if (hud.switchLesson && id === hud.switchTo) {
       SA.Story?.mark?.('guide:battle.weapon_switch');
+      // 切组这一刻收回旧组的扳机，必须松开后重新按下才能向新组传递开火。
+      hud.switchFireHeld = { pointer: !!B.keys.pointer, space: !!B.keys.space };
+      clearInput();
       clearWeaponLesson();
     }
   }
@@ -2785,6 +2787,11 @@ SA.BattleView.create = function createBattleView(api) {
   // 不把装填中点过的扳机排队到未来，也不把失焦、系统取消触控误当成主动松手。
   function trigger(source, down, cancel = false) {
     if (B.watching || B.done || B.opening?.pinned) return;
+    if (hud.switchFireHeld?.[source]) {
+      if (!down) hud.switchFireHeld[source] = false;
+      return;
+    }
+    if (B.ending) return;
     // 新一次按下才接受白旗。举旗之前按住的扳机已经清空，松手不会误接投降。
     if (down && !cancel && acceptBattleResult()) return;
     const k = B.keys, was = k.fire;
@@ -3971,6 +3978,84 @@ SA.BattleView.create = function createBattleView(api) {
     window.removeEventListener('keydown', onPauseKey, true);
   }
 
+  // 战场留场结束后，用独立低分辨率画布合上两扇铁门。闭合时才创建正式战报，
+  // 再向两侧打开；该画布不依赖已经停止的战斗循环，也不重新执行任何结算规则。
+  let resultDoor = null;
+  function presentResult(data) {
+    if (resultDoor) return;
+    const door = document.createElement('canvas'), ctx = door.getContext('2d');
+    door.setAttribute('aria-hidden', 'true');
+    door.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:2147483647;image-rendering:pixelated;touch-action:none;pointer-events:auto';
+    document.body.append(door);
+    resultDoor = door;
+    const held = new Set();
+    let active = true, shown = false, start = null, drainingClick = false;
+    const events = ['keydown', 'keyup', 'pointerdown', 'pointerup', 'pointercancel', 'click', 'dblclick', 'contextmenu', 'wheel'];
+    const release = () => {
+      if (active || held.size || drainingClick) return;
+      for (const type of events) window.removeEventListener(type, block, true);
+    };
+    // 动画中按住的键必须先松开；不能在门打开的同一按压里领取奖励或关闭战报。
+    const block = e => {
+      const id = e.type.startsWith('key') ? e.code : `pointer:${e.pointerId}`;
+      if (!active && !held.has(id) && !(drainingClick && e.type === 'click')) return;
+      if (e.type === 'keydown' || e.type === 'pointerdown') held.add(id);
+      if (e.type === 'keyup' || e.type === 'pointerup' || e.type === 'pointercancel') held.delete(id);
+      if (e.type === 'pointerup') {
+        // 抬手后浏览器还可能合成 click，保留短暂捕获，避免这一次点击落在奖励上。
+        drainingClick = true;
+        setTimeout(() => { drainingClick = false; release(); }, 350);
+      }
+      e.preventDefault(); e.stopImmediatePropagation();
+      release();
+    };
+    for (const type of events) window.addEventListener(type, block, { capture: true, passive: false });
+    const rect = (x, y, w, hh, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(hh)); };
+    // 齿轮用整像素齿块和分层轮毂，门板保留铆钉、斜撑和铜质蒸汽管的像素轮廓。
+    const gear = (x, y, r, angle) => {
+      ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(angle);
+      for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); rect(r - 3, -3, 7, 6, '#997746'); }
+      for (const [rr, col] of [[r, '#151b21'], [r - 3, '#b49458'], [r - 7, '#3e484c'], [5, '#c3a769'], [2, '#1a2025']]) {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.fill();
+      }
+      for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); rect(7, -2, r - 16, 4, '#a18550'); }
+      ctx.restore();
+    };
+    const frame = now => {
+      if (start === null) start = now;
+      const age = (now - start) / 1000, close = 1.35, hold = 0.32, open = 1.45;
+      const k = age < close ? easeIO(age / close) : age < close + hold ? 1 : 1 - easeIO((age - close - hold) / open);
+      const w = Math.max(320, Math.round(window.innerWidth / 3)), hh = Math.max(180, Math.round(window.innerHeight / 3));
+      if (door.width !== w || door.height !== hh) { door.width = w; door.height = hh; }
+      ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, w, hh);
+      const half = Math.ceil(w / 2) + 1;
+      for (const side of [-1, 1]) {
+        const x = side < 0 ? Math.round(-half * (1 - k)) : Math.round(w - half * k);
+        ctx.save(); ctx.translate(x, 0);
+        rect(0, 0, half, hh, '#10171d'); rect(4, 0, half - 8, hh, '#343d43');
+        for (let y = 10; y < hh; y += 42) {
+          rect(9, y, half - 18, 32, '#263037'); rect(11, y + 2, half - 22, 2, '#4c575c');
+          for (const xx of [14, half - 17]) { rect(xx, y + 6, 3, 3, '#ae8b51'); rect(xx, y + 24, 3, 3, '#ae8b51'); }
+        }
+        const seam = side < 0 ? half - 8 : 3;
+        rect(seam, 0, 5, hh, '#9c7b46'); rect(seam + 1, 0, 1, hh, '#d0b16e');
+        rect(half * 0.45, 0, 7, hh, '#171f25'); rect(half * 0.45 + 2, 0, 2, hh, '#8d7349');
+        for (let y = 32; y < hh + 30; y += 86) gear(half * 0.46, y, 23, age * side * 1.2);
+        // 两侧靠拢时喷出短促的浅灰像素蒸汽；闭门时底板始终完全不透明。
+        if (age < close + hold) for (let i = 0; i < 8; i++) {
+          const phase = (age * 0.9 + i * 0.17) % 1, size = 3 + phase * 10;
+          ctx.globalAlpha = (1 - phase) * 0.42;
+          rect(seam + side * phase * 15 - size / 2, hh * (i / 8) - phase * 24, size, size, '#c1c8c5');
+        }
+        ctx.restore();
+      }
+      if (!shown && age >= close) { shown = true; SA.UI.afterBattle(data); }
+      if (age < close + hold + open) requestAnimationFrame(frame);
+      else { active = false; door.remove(); resultDoor = null; release(); }
+    };
+    requestAnimationFrame(frame);
+  }
+
   // 开发试听台独享一个游戏帧。只解码用户主动选的本地录音，切换时停止上一轮和未完成的异步任务。
   if (!SA.RELEASE) SA.BattleView.queenAudition = () => {
     let generation = 0, localFile, decoded;
@@ -4301,7 +4386,7 @@ SA.BattleView.create = function createBattleView(api) {
     gameSpeed,
     aimWorld: (x, y) => { sync(); const cam = B.cam; B.aimScreen = [(x - cam.x) * cam.z, (y - cam.y) * cam.z]; camera(0); },
     emit,
-    presentResult: (data) => SA.UI.afterBattle(data),
+    presentResult,
     // 退场黑幕保留至漫画播放完毕。跳过漫画和正常翻完共用同一结束回调。
     finishOpening() {
       const done = () => {

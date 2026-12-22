@@ -32,6 +32,11 @@ SA.nav = (name, arg, quiet) => {
     }
     name = 'garage';
   }
+  // 教程期间从车间直接赴下一场。战报下方的静默重绘和重新整备都不能自动开战。
+  if (name === 'arena' && !quiet && SA.current === 'garage' && SA.Camp.inPasture() && SA.V.stats(SA.S.d.vehicle).canDeploy) {
+    const next = SA.S.arenaEntries('camp').find(e => e.next);
+    if (next) { SA.StoryDev.before({ key: next.key, replay: false }, () => next.start()); return; }
+  }
   if (!SA.Camp.inPasture() && SA.Story.enterPipStory(name)) return;
   if (name === 'arena') SA.Arena.open(arg, quiet);
   else SA.Editor.open(arg);
@@ -64,7 +69,7 @@ function initializeGame() {
   SA.Story.title(() => {
     if (SA.S.d.opening?.phase === 'duel') { SA.S.save(); SA.CampUI.openingDuel(); }
     else if (SA.S.d.opening?.phase === 'build' || SA.Editor.needsWorkshopLesson?.()) SA.nav('garage');
-    else SA.Arena.open(SA.UI.raceGoal().mode, true);
+    else SA.Arena.open(SA.UI.raceGoal().mode, false);
   });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', initializeGame, { once: true });

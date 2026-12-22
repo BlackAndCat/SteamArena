@@ -236,10 +236,11 @@ SA.S = (() => {
 
   // 银行：主线胜利或参加锦标赛时，未还清的债务按规则计息。
   const LOAN_CAP = ECON.loanCap;
-  const loanRoom = () => Math.max(0, LOAN_CAP - d.debt);
+  // 未开放银行时没有可借额度；旧档缺失债务按零处理。
+  const loanRoom = () => SA.Camp.has('bank') ? Math.max(0, LOAN_CAP - (d.debt || 0)) : 0;
   function borrow(n) {
-    if (n <= 0 || n > loanRoom()) return false;
-    d.debt += n; d.money += n;
+    if (!Number.isFinite(n) || n <= 0 || n > loanRoom()) return false;
+    d.debt = (d.debt || 0) + n; d.money += n;
     return true;
   }
   // 买下 n 个模块进库存
@@ -407,27 +408,101 @@ SA.S = (() => {
     return { save, overwrite, del, rename, mine, plan, applyPlan, importCode, share };
   })();
 
-  // 商业赛可以再签合同，复赛只发约定奖金。其他类别重打不再获取收益。
-  function stagePrize(stage, replay) {
-    if (!stage.rewardMoney) return 0;
-    if (!replay) return stage.prize;
-    return SA.Camp.category(stage.challenge.number) === 'commercial'
-      ? Math.round(stage.prize * SA.RULES.league.commercialRate / 5) * 5 : 0;
+  // 商赛只借用车辆与场地。同一辆车在精英赛的首胜、奖励和上架条件独立保留。
+  function commercialOffer(n) {
+    const tiers = SA.RULES.league.commercial;
+    const tier = tiers.findIndex(t => SA.Camp.crownWins() >= t.wins && t.stages.includes(n));
+    if (tier < 0) return null;
+    return { tier, prize: tiers[tier].prizes[tiers[tier].stages.indexOf(n)] };
+  }
+
+  // 抽签只记对手编号。失败、换页和读档保留签位，材料与耐久依照出战时的实车重算。
+  function qualifierStage(draw) {
+    for (const [ci, ch] of SA.CAMPAIGN.entries()) {
+      const si = ch.stages.findIndex(s => s.challenge.number === draw);
+      if (si < 0) continue;
+      const stage = SA.Camp.stage(ci, si);
+      const v = SA.V.clone(stage.vehicle);
+      let material = 1;
+      SA.V.each(d.vehicle, cell => { material = Math.max(material, cell.mt || 1); });
+      SA.V.each(v, cell => {
+        cell.mt = Math.min(material, cell.mt || 1);
+        cell.id = SA.materialId(cell.id, cell.mt);
+        cell.hp = SA.V.maxHp(cell);
+      });
+      // 海选用自己的耐久和伤害，原车在正式精英赛仍沿用作者的数值。
+      const statMultipliers = { ...stage.statMultipliers, ...SA.RULES.league.qualifierBalance[draw] };
+      return { ...stage, vehicle: v, rating: SA.V.stats(v).rating, statMultipliers };
+    }
+  }
+
+  function qualifierEntries() {
+    const D = d, C = D.camp;
+    if (SA.Camp.crownWins() !== 3 || SA.Camp.qualified()) return [];
+    const q = C.qualifiers ||= { wins: 0, draws: [] };
+    const round = q.wins, rule = SA.RULES.league.qualifiers[round];
+    if (!q.draws[round]) {
+      // 先按战力选相近的构型，再在候选中抽签。轻车不越级抽重车，三场不重复。
+      const target = Math.max(100, SA.V.stats(D.vehicle).rating) * (1.05 + round * 0.12);
+      const pool = rule.pool.filter(n => !q.draws.includes(n)).map(n => qualifierStage(n))
+        .sort((a, b) => Math.abs(a.rating - target) - Math.abs(b.rating - target));
+      const near = pool.filter(s => s.rating <= target * 1.12);
+      const choices = near.length ? near : pool.slice(0, 1);
+      q.draws.push(choices[Math.floor(Math.random() * choices.length)].challenge.number);
+      save();
+    }
+    const draw = q.draws[round], stage = qualifierStage(draw);
+    const key = 'qualifier:' + round, gift = { id: rule.gift, count: 1, mt: 1 };
+    return [{ mode: 'qualifier', key, rank: round + 1, next: true, name: stage.name, pilot: stage.pilot,
+      v: stage.vehicle, rating: stage.rating, prize: rule.prize, gift, gifts: [gift],
+      start: () => {
+        if (D !== d || q.wins !== round || SA.Camp.crownWins() !== 3 || SA.Camp.qualified()) return;
+        const foe = qualifierStage(draw);
+        SA.Battle.start({ mode: 'campaign', stageKey: key, qualifier: draw, contract: D.battles,
+          enemyVehicle: foe.vehicle, enemyName: foe.name, aim: Math.min(foe.aim, 0.52 + round * 0.1),
+          style: foe.style, tactic: foe.challenge.tactic, terrain: foe.terrain, bounds: foe.chapter.bounds,
+          statMultipliers: foe.statMultipliers, hpMul: 1, prize: rule.prize, rewardMoney: true, repairFree: true });
+      } }];
+  }
+
+  // 用实际签位、场次和战斗序号验票，奖金和物品只从规则读取，绝不调用被借用关卡的首胜结算。
+  function settleQualifier(res, out) {
+    const q = d.camp.qualifiers, opts = res.opts;
+    if (!q || res.replay || opts.contract !== d.battles || SA.Camp.crownWins() !== 3 || SA.Camp.qualified()
+      || opts.stageKey !== 'qualifier:' + q.wins || opts.qualifier !== q.draws[q.wins]) return out;
+    d.battles++;
+    if (res.win && !res.draw) {
+      const rule = SA.RULES.league.qualifiers[q.wins++];
+      d.wins++;
+      d.money += rule.prize;
+      out.lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(rule.prize)));
+      out.received = SA.Camp.giveItems([{ id: rule.gift, count: 1, mt: 1 }], out.lines);
+    } else if (!res.draw) d.losses++;
+    save();
+    return out;
   }
 
   function arenaEntries(mode) {
     const D = d;
+    if (mode === 'qualifier') return qualifierEntries();
     if (['camp', 'elite', 'commercial', 'extra', 'side'].includes(mode)) {
       const list = [];
       if (mode !== 'side') SA.CAMPAIGN.slice(0, SA.Camp.chapterCount()).forEach((chapter, ci) => chapter.stages.forEach((o, si) => {
-        if (o.unfinished || SA.Camp.category(o.challenge.number) !== mode || !SA.Camp.available(ci, si)) return;
-        const stage = SA.Camp.stage(ci, si), number = stage.challenge.number, key = `${ci},${si}`;
-        const replay = SA.Camp.beaten(ci, si), rank = SA.RULES.league[mode].indexOf(number) + 1;
+        if (o.unfinished) return;
+        const number = o.challenge.number, key = `${ci},${si}`;
+        const offer = mode === 'commercial' && commercialOffer(number);
+        // 教程完成后，三位旧对手只在初级商业赛中出现。寡妇可以看车，不能抢跑。
+        const preview = mode === 'camp' && number === 6 && SA.Camp.crownWins() === 3 && !SA.Camp.qualified();
+        if (!offer && (SA.Camp.category(number) !== mode || (!preview && !SA.Camp.available(ci, si)))) return;
+        if (mode === 'camp' && number <= 3 && SA.Camp.crownWins() >= 3) return;
+        const stage = SA.Camp.stage(ci, si), replay = !!offer || SA.Camp.beaten(ci, si);
+        const rank = offer ? offer.tier + 1 : SA.RULES.league[mode].indexOf(number) + 1;
+        const gifts = offer ? [] : stage.rewardItems, prize = offer ? offer.prize : !replay && stage.rewardMoney ? stage.prize : 0;
         const title = SA.Config.text("state_535d83469241", String(rank).padStart(2, '0'), stage.name);
-        list.push({ key, mode, number, rank, promotion: stage.challenge.promotion, gift: stage.rewardItems[0], gifts: stage.rewardItems, name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize: stagePrize(stage, replay), boss: stage.boss, terrain: stage.terrain || 'flat', bounds: chapter.bounds, replay, next: !replay,
-          tag: [replay ? 'ok' : 'next', 'Boss'], title, lock: null,
+        list.push({ key, mode, number, rank, promotion: stage.challenge.promotion, gift: gifts[0], gifts, name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize, boss: stage.boss, terrain: stage.terrain || 'flat', bounds: chapter.bounds, replay, next: !replay && !preview,
+          tag: [replay ? 'ok' : 'next', 'Boss'], title, lock: preview ? SA.Config.text('league_qualifier_lock', D.camp.qualifiers?.wins || 0) : null,
           start: () => {
-            if (!SA.Camp.available(ci, si) || replay !== SA.Camp.beaten(ci, si)) return;
+            if (D !== d || preview || (offer ? !commercialOffer(number) : !SA.Camp.available(ci, si) || replay !== SA.Camp.beaten(ci, si))) return;
             if (D.opening?.phase === 'build') {
               if (!openingReady()) return;
               D.opening.phase = 'complete';
@@ -435,7 +510,7 @@ SA.S = (() => {
             }
             const latest = SA.Camp.stage(ci, si);
             // 保留原作者坐标给战场、剧情和旧存档。每次真正开战才取序号，重试同一场也会换新凭据。
-            SA.Battle.start({ mode: 'campaign', stageKey: key, storyKey: key, replay, contract: D.battles, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, bounds: chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: stagePrize(latest, replay), rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
+            SA.Battle.start({ mode: 'campaign', stageKey: key, storyKey: key, replay, contract: D.battles, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, bounds: chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: offer ? offer.prize : !replay && latest.rewardMoney ? latest.prize : 0, commercial: !!offer, rewardMoney: !!offer || latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
           } });
       }));
       if (mode === 'side' || mode === 'extra') for (const e of SA.Side.entries()) {
@@ -511,21 +586,25 @@ SA.S = (() => {
     // 正式与开发入口都要求关卡编号。重复回调、越关及伪装成重打的结果不能改动进度或奖励。
     let stage;
     if (res.mode === 'campaign') {
+      if (res.opts?.qualifier) return settleQualifier(res, { lines, pre, money0 });
       const key = /^(\d+),(\d+)$/.exec(String(res.opts?.stageKey || ''));
       stage = key && SA.Camp.stage(+key[1], +key[2]);
-      if (!stage || !SA.Camp.available(stage.ci, stage.si) || !!res.replay !== SA.Camp.beaten(stage.ci, stage.si))
+      if (!stage) return { lines, pre, money0 };
+      if (res.opts.commercial) {
+        const offer = commercialOffer(stage.challenge.number);
+        if (!res.replay || !offer || res.opts.contract !== d.battles) return { lines, pre, money0 };
+        d.battles++;
+        if (res.win && !res.draw) {
+          d.money += offer.prize;
+          lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(offer.prize)));
+        }
+        save();
+        return { lines, pre, money0 };
+      }
+      if (!SA.Camp.available(stage.ci, stage.si) || !!res.replay !== SA.Camp.beaten(stage.ci, stage.si))
         return { lines, pre, money0 };
     }
     if (res.replay) {
-      if (stage && SA.Camp.category(stage.challenge.number) === 'commercial') {
-        if (res.opts.contract !== d.battles) return { lines, pre, money0 };
-        d.battles++;
-        if (res.win) {
-          const pay = stagePrize(stage, true);
-          d.money += pay;
-          lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(pay)));
-        }
-      }
       const repaired = repairFree ? repairCurrentVehicle() : 0;
       d.news = res.win ? SA.Config.text("state_418ea32bb605", `${d.vehicle.name}`, `${res.enemyName}`) : SA.Config.text("state_fff0caf5f77d", `${d.vehicle.name}`, `${res.enemyName}`);
       save();
@@ -568,7 +647,7 @@ SA.S = (() => {
       if (d.debt && (!camp || !retry)) { const add = Math.ceil(d.debt * ECON.interestRate); d.debt += add; lines.push(SA.Config.text("state_36815345bf25", `${formatMoney(add)}`)); }
       // 关卡关闭金币时，平局也不发最低 5 金币的出场费；赌注仍按原规则退回。
       const earlyOpening = camp && !!d.opening && stage.challenge.number <= 3;
-      // 零金币新档的海选奖金和出线改装费都只发一次，平局重试不得从补贴中提取出场费。
+      // 教程赛奖金只发一次，平局重试不得提取出场费。
       const rewardMoney = (!camp || res.opts?.rewardMoney) && (!earlyOpening || res.win);
       if (retry && !repairFree) lines.push(SA.Config.text(camp ? 'ui_challenge_retry_condition' : 'league_tour_condition'));
       if (res.draw) {
@@ -604,7 +683,7 @@ SA.S = (() => {
           d.news = !allowBet ? SA.Config.text('league_optional_win', d.vehicle.name, res.enemyName)
             : SA.Camp.done() ? SA.Config.text("state_dacfe49efade", d.vehicle.name)
             : !st ? SA.Config.text("state_campaign_pending", `${d.vehicle.name}`, `${res.enemyName}`)
-            : SA.Config.text("state_affd2276d447", `${d.vehicle.name}`, `${res.enemyName}`, String(SA.Camp.crownWins() + 1).padStart(2, '0'), st.name);
+            : SA.Config.text("state_affd2276d447", d.vehicle.name, res.enemyName);
         } else {
           d.round++;
           if (d.round >= SA.OPPONENTS.length) {
@@ -755,13 +834,47 @@ SA.S = (() => {
     return true;
   }
   function renameVehicle(name) { d.vehicle.name = name.trim() || SA.Config.text("state_3a7baff38a97"); save(); }
+  // 按功能类别统计车上和库存的可用实物。损坏但尚有耐久的零件仍可维修，封存件不能充当替代件。
+  function sellStockInfo(id, mt, uniqueKey) {
+    const cell = stockOptions(id, mt).find(x => (SA.uniqueRule(x)?.key || null) === (uniqueKey || null));
+    if (!cell) return { ok: false, value: 0 };
+    const value = Math.round(SA.cellValue(cell) * ECON.sellRate);
+    const category = item => {
+      const m = SA.MODULES[item.id];
+      return m?.supply ? 'boiler' : m?.cockpit ? 'cockpit' : m?.layer === 'chassis' ? 'chassis' : '';
+    };
+    const usable = item => !!SA.MODULES[item.id] && !SA.RETIRED[item.id] && !SA.isParkedPart(item)
+      && (item.hp == null || item.hp > 0);
+    const kind = category(cell);
+    if (kind && usable(cell)) {
+      let count = 0;
+      const add = item => { if (usable(item) && category(item) === kind) count++; };
+      SA.V.each(d.vehicle, add);
+      for (const key in d.inv) {
+        const p = SA.parseKey(key);
+        if (SA.MODULES[p.id]) stockOptions(p.id, p.mt).forEach(add);
+      }
+      if (count <= 1) {
+        if (kind !== 'chassis') return { ok: false, value, reason: 'editor_sell_required', kind };
+        // 购件补款按贷款步长向上取整，不能把不足一个实际借款步长的剩余额度计入购买力。
+        const affordable = Object.keys(SA.MODULES).some(replacement => {
+          if (SA.MODULES[replacement].layer !== 'chassis' || !buyable(replacement)) return false;
+          const short = Math.max(0, SA.buyPrice(replacement) - d.money - value);
+          return Math.ceil(short / ECON.loanStep) * ECON.loanStep <= loanRoom();
+        });
+        if (!affordable) return { ok: false, value, reason: 'editor_sell_chassis', kind };
+      }
+    }
+    return { ok: true, value, cell };
+  }
   function sellStock(id, mt, uniqueKey) {
     // 旧库存行未展示唯一身份；未明确指定 key 时只出售普通件，避免合并行误卖不可再次领取的奖励。
+    const info = sellStockInfo(id, mt, uniqueKey);
+    if (!info.ok) return 0;
     const cell = takeStock(id, mt, uniqueKey === undefined ? null : uniqueKey);
     if (!cell) return 0;
-    const x = Math.round(SA.cellValue(cell) * ECON.sellRate);
-    d.money += x;
-    return x;
+    d.money += info.value;
+    return info.value;
   }
   function removeVehicleCell(layer, r, c) {
     const res = SA.V.remove(d.vehicle, layer, r, c);
@@ -770,5 +883,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { load, save, restartGame, finishOpeningDuel, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Blueprints, arenaEntries, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStock, installStock, removeVehicleCell };
+  return { load, save, restartGame, finishOpeningDuel, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Blueprints, arenaEntries, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell };
 })();

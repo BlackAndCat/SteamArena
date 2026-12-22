@@ -931,7 +931,7 @@ SA.V = (() => {
     const driveAttack = !s.thrown && s.topSpeed > 0 && (s.rams || s.byId.mine_layer ||
       (s.byId.biped && s.balance === '平衡' && s.legs === '正常'));
     if (!s.weapons && !driveAttack) s.warnings.push(SA.Config.text("vehicle_36768053c9a3"));
-    if (!options?.deferHeat && s.overheat < 60) s.warnings.push(SA.Config.text("vehicle_b0c86f179335", `${Math.round(s.overheat)}`));
+    // 满火力时长只在热量条的详情中显示，不在车间和出战页重复报警。
     const brokenOther = s.broken - deadTracks;
     if (brokenOther > 0) s.warnings.push(SA.Config.text("vehicle_a34380ad5380", `${brokenOther}`));
     s.canDeploy = s.problems.length === 0;

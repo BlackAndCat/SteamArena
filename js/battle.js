@@ -1884,7 +1884,11 @@ SA.Battle = (() => {
       }
     }
     if (tactic === 'charge') {
-      if (!canMelee(s)) { if (s.events.secondPhase) s.dir = gap > 170 ? fwd : 0; return; }
+      if (!canMelee(s)) {
+        // 女王新车没有撞锤，二阶段仍会前移突围；只有实际向前时记录这一动作。
+        if (s.events.secondPhase) { s.dir = gap > 170 ? fwd : 0; if (s.dir) phase(s, 'rushIn'); }
+        return;
+      }
       // 接触后先脱离，再停一下蓄力。受地形或边界阻挡时也能按时结束撤步。
       if (s.attackPhase === 'rushIn' && (B.contact || now >= s.rushEnd)) {
         phase(s, 'stepBack'); s.backEnd = now + 1.8;
@@ -2473,11 +2477,9 @@ SA.Battle = (() => {
     if (B?.watching && !B.done) finish();
   }
 
-  // 正式战斗的结果已在定局帧锁定。仅跳过已有留场，序战和试驾继续使用各自的退场入口。
+  // 正式比赛必须播完败车反应与白旗；保留旧接口，避免扳机或任意新键跳过退场。
   function skipResult() {
-    if (!B || B.done || !B.ending || B.opening || B.trial || B.headless) return false;
-    finish();
-    return true;
+    return false;
   }
 
   // 序战按实际位移、指向、重炮离膛和装填结束逐步放行。没有限时，连续触控可一气完成。
@@ -2568,9 +2570,8 @@ SA.Battle = (() => {
       B.t += dt;
       B.p.anim.step(dt); B.e.anim.step(dt);
       view?.tick?.(dt);
-      // 真人胜利等主动接受。先走完既有留场时钟供音乐收尾，再保持最小正值等待输入。
-      if (B.awaitingResult) B.ending = Math.max(0.001, B.ending - dt);
-      else if ((B.ending -= dt) <= 0) finish();
+      // 完整留场后自动交给画面层合门。实战用时已锁定，不计白旗与门动画。
+      if ((B.ending -= dt) <= 0) finish();
       return;
     }
     if (B.watching) {
@@ -2761,7 +2762,6 @@ SA.Battle = (() => {
           B.resultTime = B.t;
           if (!B.p.dead && B.e.dead) {
             B.victoryFlag = { at: B.t, anchor: surrenderAnchor(B.e) };
-            B.awaitingResult = ['campaign', 'side', 'street', 'tournament'].includes(B.opts.mode);
             B.ending = 5.5;
           } else if (B.p.dead && !B.e.dead && ['campaign', 'side', 'street', 'tournament'].includes(B.opts.mode)) {
             B.defeatFlag = { at: B.t, anchor: surrenderAnchor(B.p) };
@@ -2826,10 +2826,17 @@ SA.Battle = (() => {
     if (opts?.mode === 'route') return false; // 已退役的入口不得进入普通对战。
     // 额外挑战只允许手动选择已经开放的关卡，拒绝旧版自动遭遇请求。
     if (opts?.mode === 'side' && !SA.Side?.canStart(opts)) return false;
-    // 发行包在实际开战入口核对开放范围，旧页面不能启动后续章节。
-    if (SA.RELEASE && opts?.mode === 'campaign') {
-      const key = /^(\d+),(\d+)$/.exec(String(opts.stageKey || ''));
-      if (!key || !SA.Camp.stage(Number(key[1]), Number(key[2]))) return false;
+    // 资格赛不借用原关卡编号。正式入口与结算都校验签位，冠军预览不能绕过海选。
+    if (opts?.mode === 'campaign' && !opts.openingDuel) {
+      if (opts.qualifier) {
+        const q = SA.S.d.camp.qualifiers;
+        if (!q || SA.Camp.crownWins() !== 3 || SA.Camp.qualified() || opts.contract !== SA.S.d.battles ||
+            opts.stageKey !== 'qualifier:' + q.wins || q.draws[q.wins] !== opts.qualifier) return false;
+      } else {
+        const key = /^(\d+),(\d+)$/.exec(String(opts.stageKey || ''));
+        if (SA.RELEASE && (!key || !SA.Camp.stage(+key[1], +key[2]))) return false;
+        if (key && SA.CAMPAIGN[+key[1]]?.stages[+key[2]]?.challenge.number === 6 && !SA.Camp.qualified()) return false;
+      }
     }
     if (!view) throw new Error(SA.Config.text("battle_282b507870d1"));
     random = seededRandom(Math.random() * 4294967296);

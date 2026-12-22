@@ -24,7 +24,10 @@ function run() {
   // 用正式差分机打第一轮，核对三个实际炮口的发射时刻，单看阶段切换无法发现同组齐射。
   const engine = stages.find(st => st.challenge.tactic === 'engine');
   const shots = [];
-  SA.Battle.simulate({ p: stages.at(-1).vehicle, e: engine.vehicle, pStyle: 'turtle', pAim: 0.5,
+  // 新女王的副炮会在首轮内拆掉炮座；轮射专项用无武器陪练车，保持三座炮可供逐拍核对。
+  const target = SA.V.clone(stages.at(-1).vehicle);
+  SA.V.each(target, (cell, r, c, layer) => { if (SA.isWeapon(cell.id)) SA.V.remove(target, layer, r, c); });
+  SA.Battle.simulate({ p: target, e: engine.vehicle, pStyle: 'turtle', pAim: 0.5,
     eStyle: engine.style, eAim: engine.aim, eBoss: engine.boss, eTactic: engine.challenge.tactic, terrain: engine.terrain, seed: 21,
     onEvent(type, data, t) {
       if (type === 'fire' && !data.p && t < 6.4) shots.push({ t, id: data.id, x: data.x });
@@ -56,7 +59,7 @@ function run() {
   const byNumber = new Map(stages.map(st => [st.challenge.number, st]));
   assert.deepEqual(Object.fromEntries(['camp', 'elite', 'commercial', 'extra'].map(kind =>
     [kind, stages.filter(st => SA.Camp.category(st.challenge.number) === kind).length])),
-    { camp: 9, elite: 12, commercial: 8, extra: 5 });
+    { camp: 9, elite: 20, commercial: 0, extra: 5 });
   const campaignSides = sides.filter(ep => SA.Camp.sideCategory(ep.id) === 'side');
   assert.equal(campaignSides.filter(ep => ep.id.startsWith('garden.')).length, 4);
   assert.equal(campaignSides.filter(ep => ep.id.startsWith('deep.')).length, 1);
@@ -120,7 +123,7 @@ function run() {
   }
 
   // 首胜、失败、平局、重复回调、重打和读档均走正式入口。
-  function clearEntry(entry, stage, side, commercial = false) {
+  function clearEntry(entry, stage, side) {
     const beforeLocation = location(), before = counts(), claims = new Set(Object.keys(SA.S.d.uniqueClaims));
     entry.start();
     if (stage) assert.equal(opts.stageKey, entry.key);
@@ -151,7 +154,7 @@ function run() {
     } else {
       assert(SA.Side.won(side.id)); sideWon.add(side.id);
     }
-    const kind = stage ? SA.Camp.category(stage.challenge.number) :
+    const kind = stage ? (stage.challenge.number <= 3 && SA.Camp.crownWins() >= 3 ? 'commercial' : SA.Camp.category(stage.challenge.number)) :
       (SA.S.arenaEntries('side').some(e => e.key === entry.key) ? 'side' : 'extra');
     const replay = SA.S.arenaEntries(kind).find(e => e.key === entry.key);
     assert(replay && replay.replay, '首胜后未成为重打：' + entry.key);
@@ -160,7 +163,7 @@ function run() {
     SA.S.settleBattle(replayWin);
     assert.equal(stock(), rewarded, '重打多发物品');
     assert.equal(location(), replayLocation, '重打推进冠军');
-    assert.equal(SA.S.d.money - replayMoney, commercial ? Math.round(entry.prize * 0.65 / 5) * 5 : 0, '重打奖金：' + entry.key);
+    assert.equal(SA.S.d.money - replayMoney, opts.commercial ? replay.prize : 0, '重打奖金：' + entry.key);
     const onceMoney = SA.S.d.money;
     SA.S.settleBattle(replayWin);
     assert.equal(SA.S.d.money, onceMoney, '同一重打结算多发钱');
@@ -171,7 +174,7 @@ function run() {
 
   function clearOptional() {
     // 新对手可能在另一组。每次首胜后重新查开放列表，不能提前缓存整批对手。
-    const groups = ['commercial', 'elite', 'extra', 'side'];
+    const groups = ['elite', 'extra', 'side'];
     for (;;) {
       const open = groups.flatMap(kind => SA.S.arenaEntries(kind).filter(e => !e.replay && !e.lock));
       if (!open.length) break;
@@ -185,19 +188,71 @@ function run() {
         if (!SA.Camp.done()) assert(stage.challenge.number < SA.Camp.current().challenge.number, '可选赛提前开放');
         optional.add(stage.challenge.number);
       }
-      const beforeLocation = clearEntry(entry, stage, side, kind === 'commercial');
+      const beforeLocation = clearEntry(entry, stage, side);
       assert.equal(location(), beforeLocation, '可选赛推进冠军：' + entry.key);
     }
   }
 
+  // 商业赛从独立合同付钱。胜负、平局和重复战报都不能改变原车首胜、物品或解锁。
+  function clearCommercial() {
+    for (const entry of SA.S.arenaEntries('commercial')) {
+      assert(entry.replay && !entry.gifts.length && !entry.gift);
+      for (const outcome of ['loss', 'draw', 'win']) {
+        const before = JSON.stringify([SA.S.d.camp, SA.S.d.inv, SA.S.d.stockCells, SA.S.d.uniqueClaims, SA.S.d.wins]);
+        const cash = SA.S.d.money, battles = SA.S.d.battles;
+        entry.start();
+        assert(opts.commercial && opts.replay);
+        const report = result(outcome === 'win', { draw: outcome === 'draw' });
+        const settled = SA.S.settleBattle(report);
+        assert.equal(JSON.stringify([SA.S.d.camp, SA.S.d.inv, SA.S.d.stockCells, SA.S.d.uniqueClaims, SA.S.d.wins]), before);
+        assert.equal(SA.S.d.money, cash + (outcome === 'win' ? entry.prize : 0));
+        assert.equal(SA.S.d.battles, battles + 1);
+        assert.equal(settled.pre.length, 0);
+        rejectDuplicate(report);
+      }
+    }
+  }
+  function clearQualifiers() {
+    const before = location();
+    for (let round = 0; round < SA.RULES.league.qualifiers.length; round++) {
+      const entry = SA.S.arenaEntries('qualifier')[0], rule = SA.RULES.league.qualifiers[round];
+      assert.equal(entry.rank, round + 1);
+      const untouched = stock(), cash = SA.S.d.money;
+      for (const draw of [false, true]) {
+        entry.start();
+        const report = result(false, { draw });
+        SA.S.settleBattle(report); rejectDuplicate(report);
+        assert.equal(stock(), untouched);
+        assert.equal(SA.S.d.money, cash);
+        assert.equal(SA.S.d.camp.qualifiers.wins, round);
+      }
+      entry.start();
+      const count = SA.S.invCount(rule.gift), report = result(true);
+      const settled = SA.S.settleBattle(report);
+      assert.equal(SA.S.d.money, cash + rule.prize);
+      assert.equal(SA.S.invCount(rule.gift), count + 1);
+      assert.equal(settled.received.length, 1);
+      acquired.add(rule.gift);
+      assert.equal(SA.S.d.camp.qualifiers.wins, round + 1);
+      assert.equal(location(), before, '海选不能推进冠军游标');
+      rejectDuplicate(report);
+      const paid = stock(); SA.S.load(); SA.Camp.backfill();
+      assert.equal(stock(), paid, '海选奖励读档重复发放');
+    }
+    assert(SA.Camp.qualified());
+    assert.equal(new Set(SA.S.d.camp.qualifiers.draws).size, 3);
+    assert.equal(SA.S.arenaEntries('qualifier').length, 0);
+  }
+
   for (const [index, number] of crown.entries()) {
+    if (number === 6) { clearQualifiers(); clearOptional(); }
     const st = byNumber.get(number), entry = SA.S.arenaEntries('camp').find(e => e.next);
     assert(entry && !entry.replay && entry.name && entry.blurb);
     assert.equal(entry.key, stageKey(st));
     assert.equal(SA.Camp.current().challenge.number, number);
     assert.equal(SA.Camp.crownWins(), index);
     assert.equal(SA.S.arenaEntries('tour').length, 0, '夺冠之前不应提前揭晓赛季对手');
-    assert.deepEqual([...SA.S.arenaEntries('camp')].map(e => e.key), crown.slice(0, index + 1).map(n => stageKey(byNumber.get(n))));
+    assert.deepEqual([...SA.S.arenaEntries('camp')].map(e => e.key), crown.slice(number > 3 ? 3 : 0, index + 1).map(n => stageKey(byNumber.get(n))));
     const prev = 1 + promotions.filter(n => n < number).length, next = prev + Number(promotions.includes(number));
     assert.equal(SA.Camp.maxMat(), prev);
     if (number <= 16) assert(!SA.S.buyable('cannon_heavy'), '公爵战前提前卖重炮');
@@ -217,10 +272,15 @@ function run() {
     assert.equal(SA.Camp.done(), number === 34);
     if (next > prev) assert(SA.S.matUpInfo(SA.newCell('plate', prev)).ok, '晋级后仍不能升材');
     if (number === 3) {
-      assert(SA.Camp.has('shop') && !SA.Camp.has('street'), '三场海选后先开店和商业赛');
-      for (const id of ['bucket', 'tank_s']) assert(SA.Camp.owns(id, 1), '海选后缺配件：' + id);
-      for (const id of ['tank_tall', 'cannon_m', 'cockpit_pair']) assert(!SA.Camp.owns(id, 1), '海选提前赠送了 ' + id);
-      assert.deepEqual(Array.from(SA.S.arenaEntries('commercial'), e => e.number), [4]);
+      assert(SA.Camp.has('shop') && !SA.Camp.has('street'), '三场教程后先开店和商业赛');
+      for (const id of ['bucket', 'tank_s']) assert(SA.Camp.owns(id, 1), '教程后缺配件：' + id);
+      for (const id of ['tank_tall', 'cannon_m', 'cockpit_pair']) assert(!SA.Camp.owns(id, 1), '教程提前赠送了 ' + id);
+      assert.deepEqual(Array.from(SA.S.arenaEntries('commercial'), e => e.number), [1, 2, 3]);
+      assert.equal(SA.S.arenaEntries('camp')[0].number, 6);
+      assert(SA.S.arenaEntries('camp')[0].lock);
+      opts = null; SA.S.arenaEntries('camp')[0].start();
+      assert.equal(opts, null, '海选前冠军预览不能开赛');
+      clearCommercial();
       assert.equal(SA.S.arenaEntries('elite').length, 0);
     }
     if (number === 16) {
@@ -231,11 +291,13 @@ function run() {
       assert.equal(SA.S.invCount('cannon_heavy', 4), count + 1);
       SA.S.save();
     }
+    if (number > 3) clearCommercial();
     clearOptional();
   }
   assert.equal(visited.size, 34);
   assert.equal(optional.size, 25);
   assert.equal(sideWon.size, 13);
+  assert.equal(SA.S.d.wins, 34 + 13 + 3, '教程、原关卡、支线与独立海选的胜场应分别记入');
   assert(sides.every(ep => SA.Side.won(ep.id)), '额外挑战未全部完成');
   const active = Object.keys(SA.MODULES).filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id));
   assert.equal(active.length, 55);
@@ -385,17 +447,17 @@ function run() {
     assert.equal(SA.S.invCount(id), 0, '旧档补发已售配件：' + id);
     assert(SA.S.buyable(id), '旧档已售配件不能重购：' + id);
   }
-  const former = SA.S.arenaEntries('commercial').find(e => e.number === 9);
+  const former = SA.S.arenaEntries('elite').find(e => e.number === 9);
   assert(!former.gifts.some(item => item.id === 'scatter_gun'), '旧档再次预告散射炮');
   SA.S.load(); SA.Camp.backfill();
   assert.equal(stock(), priorStock);
   assert.equal(SA.S.d.money, 391);
-  SA.S.arenaEntries('commercial').find(e => e.number === 9).start();
+  SA.S.arenaEntries('elite').find(e => e.number === 9).start();
   SA.S.settleBattle(result(true));
   assert.equal(SA.S.d.camp.rivals[9], 1);
   assert.equal(SA.S.invCount('scatter_gun'), 0, '旧档再次领取已售散射炮');
   SA.Camp.win();
-  assert(SA.S.arenaEntries('commercial').some(e => e.number === 11 && e.next));
+  assert(SA.S.arenaEntries('elite').some(e => e.number === 11 && e.next));
   assert(!SA.S.arenaEntries('elite').some(e => e.number === 12), '旧档迁移后提前看到未来整组比赛');
 
   // 线性旧档保留已胜可选赛及资产。迁移只能跳过尚未打的可选节点，不能把它们标成获胜。
@@ -462,7 +524,7 @@ function run() {
   assert.equal(SA.Camp.crownWins(), 9);
   assert.equal(memory.get('steam_arena_save_v2'), legacy);
   assert.equal(memory.get('steam_arena_blueprints_v1'), library);
-  return { main: 34, crown: 9, optional: optional.size, side: sideWon.size, modules: active.length,
+  return { main: 34, crown: 9, qualifiers: 3, optional: optional.size, side: sideWon.size, modules: active.length,
     unique: 25, migration: true, rewardOnce: true, commercialReplay: true };
 }
 

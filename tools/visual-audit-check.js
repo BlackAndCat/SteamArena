@@ -225,7 +225,7 @@ function workshopKeys() {
 /** 用赛季中刚好满载的四足车触发实际升级入口。拦在付款步骤，预览不得消耗现金、材料或改动车况。 */
 function workshopLoad() {
   const { SA, cv, doc, tick, elements, flushTimers } = workshopRuntime();
-  for (let i = 0; i < 9; i++) SA.Camp.win();
+  require('./qualifier-fixture').advance(SA, 9);
   const d = SA.S.d;
   d.vehicle = SA.V.fromCells('满载四足', [
     [0,6,3,'cockpit',7,3], [0,6,5,'tank_tall',5], [0,6,6,'mortar',4,3], [0,6,8,'mortar',4,3], [0,6,10,'mg2',7,3],

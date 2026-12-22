@@ -5,7 +5,11 @@ const { loadGame } = require('./game-runtime');
 const { reference } = require('./fixed-balance');
 
 function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
-  const { SA } = loadGame();
+  const { SA, context } = loadGame();
+  // 海选抽签与战斗种子分别固定，便于在相同赛程下复查经费与难度。
+  let drawSeed = seed >>> 0;
+  context.Math = Object.create(Math);
+  context.Math.random = () => ((drawSeed = (Math.imul(drawSeed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const { S, V, Battle, Camp } = SA;
   S.load();
   // 序战车在退场时拆散，正式首战从四件库存和零金币开始，不能沿用演示车的启动资金。
@@ -13,7 +17,8 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
   const d = S.d;
   assert.equal(d.money, 0);
   const promotions = [];
-  let opts, heavyPurchase, attempts = 0, sides = 0, repairs = 0, refits = 0, borrowed = 0, probes = 0;
+  const qualifiers = [];
+  let opts, heavyPurchase, lastFight, attempts = 0, sides = 0, repairs = 0, refits = 0, borrowed = 0, probes = 0;
   const sold = new Set();
   // 拦下画面入口，保留正式列表选中的对手、场地、倍率、重打标志和奖励。
   Battle.start = o => { opts = o; };
@@ -130,6 +135,8 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
         eStatMultipliers: opts.statMultipliers, terrain: opts.terrain, bounds: opts.bounds,
         seed: seed + number * 1000 + i, returnVehicle: true };
       const result = Battle.simulate(match);
+      lastFight = { winner: result.winner, seconds: result.t, playerRating: V.stats(d.vehicle).rating,
+        enemyRating: V.stats(opts.enemyVehicle).rating, cash: d.money, dealt: result.pDealt, received: result.eDealt };
       attempts++;
       for (const [key, count] of Object.entries(result.events.e)) if (count) observed.add(key);
       const win = result.winner === 'p', draw = result.winner === 'draw';
@@ -155,19 +162,39 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
         cathedral: ['bombard', 'secondPhase', 'rushIn'], queen: ['windup', 'reload', 'secondPhase', 'rushIn'],
       };
       // 重炮可能直接击毁驾驶舱，阶段车没机会变招。另用同一套出战车取样验证，不结算、不改变通关统计。
+      // 女王最后一份样本采用较低瞄准精度，让真实弹道先打到护甲，核对累计承伤后的二阶段。
       const actions = required[opts.tactic] || [];
       for (let j = 1; j <= 4 && actions.some(action => !observed.has(action)); j++) {
-        const replay = Battle.simulate({ ...match, seed: match.seed + 100 * j });
+        const replay = Battle.simulate({ ...match, seed: match.seed + 100 * j,
+          ...(opts.tactic === 'queen' && j === 4 ? { pAim: 0.35 } : {}) });
         probes++;
         for (const [key, count] of Object.entries(replay.events.e)) if (count) observed.add(key);
       }
       for (const action of actions) assert(observed.has(action), entry.name + ' 未触发 ' + action);
       return build;
     }
-    assert.fail(entry.name + ' 连续尝试未能通过');
+    assert.fail(entry.name + ' 连续尝试未能通过 ' + JSON.stringify(lastFight));
   }
 
   for (let number = 1; number <= 34; number++) {
+    // 三场教程之后独立打完海选，不借用冠军首胜或可选挑战来替代晋级资格。
+    if (number === 4) {
+      assert.equal(Camp.crownWins(), 3);
+      for (let round = 0; round < SA.RULES.league.qualifiers.length; round++) {
+        const entry = S.arenaEntries('qualifier')[0], before = attempts, wins = d.wins;
+        assert(entry && entry.rank === round + 1);
+        const build = assemble(4, 0);
+        fight(entry, 4, build);
+        assert.equal(d.camp.qualifiers.wins, round + 1, '真实海选胜利未推进');
+        assert.equal(d.wins, wins + 1);
+        assert.equal(Camp.crownWins(), 3, '海选不能代领冠军首胜');
+        qualifiers.push({ round: round + 1, opponent: entry.name, rating: entry.rating, prize: entry.prize,
+          attempts: attempts - before, seconds: lastFight.seconds });
+      }
+      assert(Camp.qualified());
+      assert.equal(S.arenaEntries('qualifier').length, 0);
+      assert.equal(new Set(d.camp.qualifiers.draws).size, 3, '海选不应重复抽同一对手');
+    }
     const mode = Camp.category(number);
     if (mainOnly && mode !== 'camp') continue;
     const entry = S.arenaEntries(mode).find(x => x.next && x.number === number);
@@ -199,10 +226,10 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
   }
   assert.equal(sides, mainOnly ? 0 : 13);
   if (!mainOnly) assert.equal(Object.keys(d.uniqueClaims).length, 25);
-  assert.equal(d.wins, mainOnly ? 9 : 34 + sides);
+  assert.equal(d.wins, (mainOnly ? 9 : 34 + sides) + qualifiers.length);
   if (buyHeavy) assert(heavyPurchase, '第 20 场首胜赠送前始终买不起重炮');
   if (!mainOnly) for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id] && !SA.isParkedPart(id)) assert(Camp.owns(id, 1) || sold.has(id), '实战通关未获得过 ' + id);
-  return { seed, promotions, heavyPurchase, attempts, probes, wins: d.wins, sides, refits, repairs, sold: [...sold], money: d.money, borrowed, debt: d.debt };
+  return { seed, qualifiers, promotions, heavyPurchase, attempts, probes, wins: d.wins, sides, refits, repairs, sold: [...sold], money: d.money, borrowed, debt: d.debt };
 }
 module.exports = { run };
 if (require.main === module) {

@@ -116,6 +116,8 @@ function run() {
     assert(!SA.Camp.claimSalvage({ id, mt: 1 }), id + ' 在 64 强前提前缴获');
   }
   assert.equal(SA.Camp.current().prize, 770 + SA.buyPrice('armor_heavy'));
+  assert.equal(SA.Camp.win().received, undefined, '未通过海选不应发放晋级奖励');
+  require('./qualifier-fixture').qualify(SA);
   const fourth = SA.Camp.win();
   assert.equal(SA.Camp.maxMat(), 2);
   assert(SA.Camp.has('shop') && !SA.Camp.has('bank'));

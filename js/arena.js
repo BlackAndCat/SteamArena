@@ -8,11 +8,14 @@ SA.Arena = (() => {
   const d = () => SA.S.d;
   const money = (n) => SA.UI.money(n);
   // 可选组只在至少有一场可打时出现。检查坐标即可，不为绘制页签反复构造几十辆车。
-  const MODES = [['camp', 'arena_7ae0219da3ae'], ['elite', 'league_elite'], ['commercial', 'league_commercial'],
+  const MODES = [['camp', 'arena_7ae0219da3ae'], ['commercial', 'league_commercial'], ['qualifier', 'league_qualifier'], ['elite', 'league_elite'],
     ['side', 'arena_side_tab'], ['extra', 'league_extra'], ['street', 'arena_dc638f0b9759', 'street'],
     ['tour', 'arena_d152ba4020fe', 'season'], ['route', 'route_tab', 'route']];
   function modes() {
-    const open = new Set(['camp']);
+    if (SA.Camp.crownWins() < 3) return [MODES[0]];
+    // 教程结束先只开三张赛页，后面的玩法按首胜权限陆续加入。
+    if (!SA.Camp.qualified()) return MODES.slice(0, 3);
+    const open = new Set(['camp', 'commercial']);
     SA.CAMPAIGN.slice(0, SA.Camp.chapterCount()).forEach((ch, ci) => ch.stages.forEach((stage, si) => {
       if (!stage.unfinished && SA.Camp.available(ci, si)) open.add(SA.Camp.category(stage.challenge.number));
     }));
@@ -36,7 +39,9 @@ SA.Arena = (() => {
 
   // quiet：战后结算会接着弹窗，先不弹章节开场
   function open(mode, quiet) {
-    if (mode) st.mode = mode;
+    const welcome = SA.Camp.crownWins() === 3 && !SA.Camp.qualified() && !d().camp.leagueIntro;
+    if (welcome) st.mode = 'commercial';
+    else if (mode) st.mode = mode;
     else if (SA.S.isRouteMode()) st.mode = 'route';
     if (!modes().some(([k]) => k === st.mode)) st.mode = 'camp';
     // 当前玩法保留到车间、返院和重载，普通战役页签恢复金币经济。
@@ -49,13 +54,18 @@ SA.Arena = (() => {
     // 标题淡出期间旧按钮仍在文档里。只释放已退出的焦点，避免吞掉黑板上的第一次回车。
     if (document.activeElement?.matches?.('.title.out .title-go')) document.activeElement.blur();
     render();
-    if (!quiet) SA.Camp.introIfNew();
+    // 战报在黑板上方，等玩家真正打开比赛页再播，读档不重复。
+    if (welcome && !quiet) {
+      d().camp.leagueIntro = true;
+      SA.S.save();
+      SA.Story.talk([{ text: SA.Config.text('league_birthday') }], { cls: 'vn-hint' });
+    } else if (!quiet) SA.Camp.introIfNew();
     if (SA.Guide && SA.Guide.arena) SA.Guide.arena();
   }
   function unmount() { if (SA.Guide && SA.Guide.clear) SA.Guide.clear(); root = null; }
   // 回车 = 推杆出战（和点「出战 →」一样，杆自己推到底）
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.repeat || SA.current !== 'arena' || !root || !root.isConnected || !document.querySelector('#modal').hidden) return;
+    if (e.key !== 'Enter' || e.repeat || document.querySelector('.vn') || SA.current !== 'arena' || !root || !root.isConnected || !document.querySelector('#modal').hidden) return;
     if (e.target.closest && e.target.closest('input, textarea, select, button, .vn, #sa-text-manager')) return;
     const thr = root.querySelector('.ar-go .px-thr');
     if (thr && thr.pull) { e.preventDefault(); thr.pull('r'); }
@@ -81,7 +91,7 @@ SA.Arena = (() => {
     const first = items[0], name = giftName(first) + (first.count > 1 ? ' ×' + first.count : '');
     return items.length > 1 ? SA.Config.text('arena_first_win_more', name, items.length - 1) : SA.Config.text('arena_first_win', name);
   }
-  const challengeMode = () => ['camp', 'elite', 'commercial', 'side', 'extra'].includes(st.mode);
+  const challengeMode = () => ['camp', 'qualifier', 'elite', 'commercial', 'side', 'extra'].includes(st.mode);
   // 桌面挑战页统一采用精简目录与预览，教学锁定由 Guide 另外控制。
   const desktopChallenge = () => challengeMode() && typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
   // ---------- 页面（界面重建 v3）：左黑板赛程 · 中对决海报 · 右对手档案 + 下注凭单 + 调速杆 ----------
@@ -93,7 +103,7 @@ SA.Arena = (() => {
     root.classList.toggle('tour-board', st.mode === 'tour');
     root.classList.toggle('challenge-desktop', desktopChallenge());
     root.classList.toggle('author-preview', !SA.RELEASE);
-    st.workshopRace = null;
+    root.classList.toggle('league-board', SA.Camp.crownWins() >= 3);
     if (st.mode === 'route') { renderRoute(); return; }
     if (st.pick.tour == null) st.pick.tour = D.round;
     if (st.pick.camp == null) st.pick.camp = `${SA.Camp.chIndex()},${Math.min(D.camp.st, SA.CAMPAIGN[SA.Camp.chIndex()].stages.length - 1)}`;
@@ -105,10 +115,6 @@ SA.Arena = (() => {
     const cur = list.find(x => x.key === pickKey) || list.find(x => x.next && x.number > lastWin)
       || list.find(x => x.next) || list.find(x => !x.lock) || list[0] || null;
     if (cur) st.pick[st.mode] = cur.key;
-    // 可选赛、手选重赛和街头赛也要如实显示目的地。车间无需为此重建出战名单。
-    if (cur && st.mode !== 'tour' && (st.mode !== 'camp' || cur.replay)) {
-      st.workshopRace = { round: SA.Config.text(MODES.find(([key]) => key === st.mode)[1]), name: cur.name };
-    }
     // 只预载已选场次的交火声，真正进场后才开启配乐。
     if (!SA.RELEASE && cur?.number)
       SA.BattleAudio?.prepareCampaign?.(D.vehicle, cur.v, SA.Scenes.pick({ mode: 'campaign', storyKey: cur.key }));
@@ -124,12 +130,9 @@ SA.Arena = (() => {
   }
   window.addEventListener('resize', () => { if (root && (challengeMode() || st.mode === 'tour')) focusRow(); });
   function focusRow() {
-    // 窄屏横滑选择后，重新绘制也要保留选中页签的位置。
+    // 仅滚动侧栏本身，保持当前比赛页签可见。
     const tab = root.querySelector('.ch-tabs .on');
-    if (tab && tab.parentNode.scrollWidth > tab.parentNode.clientWidth) {
-      const box = tab.parentNode;
-      box.scrollLeft = tab.offsetLeft - box.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2;
-    }
+    if (tab) tab.parentNode.scrollTop = tab.offsetTop - tab.parentNode.offsetTop - 8;
     const row = root.querySelector('.ch-row.on');
     if (row) {
       const box = row.parentNode;
@@ -138,9 +141,25 @@ SA.Arena = (() => {
   }
 
   // ---------- 左：黑板（打过的划掉，要打的圈起来，选中的框起来；底下粉笔画场地）----------
+  // 铜盔上嵌王冠，商赛复用票面上的金币。图标逐像素绘制，不依赖系统表情字库。
+  function crownHelmet() {
+    const X = SA.PX, k = X.C(18, 20);
+    const colors = { '#': '#392816', g: '#edb544', y: '#fff09b', a: '#8d5a2b', s: '#b2b6af', w: '#fff9d6' };
+    ['........yy........','...y....gg....y...','...yg..gyyg..gy...','...gggggggggggg...','....yggggggggy....',
+      '....aaaaaaaaaa....','.....########.....','....#wwsssgss#....','...#wwsssggsss#...','..#wsssssggssss#..',
+      '..#ssssssggssss#..','.agggggggggggggga.','..##############..','..#sss#..gg..#s#..',
+      '..#sss#..gg..#s#..','..#sss#..gg..#s#..','...#ss#..aa..#s#..','...#ss#......#s#..','....#s#......##...','.....##...........']
+      .forEach((line, y) => [...line].forEach((c, x) => { if (colors[c]) k.p(x, y, colors[c]); }));
+    return X.ui.img(k.c, 2);
+  }
   function tabsEl() {
     const D = d(), ms = modes();
-    return ms.length > 1 ? h('div', { class: 'ch-tabs' }, ms.map(([k, n]) => h('button', { class: `ch-tab ${st.mode === k ? 'on' : ''}`, onclick: () => { st.mode = k; saveMode(); selectPlayMode(k); render(); } }, SA.Config.text(n), k === 'tour' ? ` · ${D.round + 1}/${SA.OPPONENTS.length}` : ''))) : null;
+    if (ms.length < 2) return null;
+    return h('div', { class: 'ch-tabs' }, ms.map(([k, n]) => h('button', {
+      class: `ch-tab tab-${k} ${st.mode === k ? 'on' : ''}`, 'aria-pressed': String(st.mode === k),
+      onclick: () => { st.mode = k; saveMode(); selectPlayMode(k); render(); },
+    }, k === 'camp' ? crownHelmet() : k === 'commercial' ? prizeCoin() : null,
+    h('span', {}, SA.Config.text(n), k === 'tour' ? ` · ${D.round + 1}/${SA.OPPONENTS.length}` : ''))));
   }
   function board(list, cur) {
     const UI = SA.PX.ui, X = SA.PX;
@@ -150,7 +169,7 @@ SA.Arena = (() => {
       const round = st.mode === 'camp' && e.rank > 3 ? SA.Config.text('league_round_' + e.rank) : e.line ? SA.Side.find(e.key).line.name : '';
       // 锦标赛轮次已在页签和海报显示，直接使用车名，避免英文轮次挤出名单。
       const name = challengeMode() ? [round, e.name].filter(Boolean).join(' · ') : st.mode === 'tour' ? e.name : e.title;
-      const done = e.replay || (e.tag && e.tag[0] === 'ok'), next = e.next || (e.tag && e.tag[0] === 'next');
+      const done = st.mode !== 'commercial' && (e.replay || (e.tag && e.tag[0] === 'ok')), next = e.next || (e.tag && e.tag[0] === 'next');
       // 分类序号会和「64 强」混在一起，跳过邀请也会造成断号。左边只标当前选择，已胜勾留在行尾。
       const marker = simple ? (cur?.key === e.key ? '→' : '') : (done ? '✓' : '');
       const w = Math.round(([...name].length * 18 + 8) / 2);
@@ -160,18 +179,20 @@ SA.Arena = (() => {
           next && !challengeMode() ? UI.img(X.ellipse(w + 10, 17, SA.PAL.fire[3], 0.06), 2, 'position:absolute;left:-14px;top:-4px') : null),
         simple ? h('span', { class: 'challenge-check', 'aria-hidden': 'true' }, done ? '✓' : '') : null,
         challengeMode() ? h('span', { class: 'challenge-detail' },
-          e.prize ? h('span', { class: 'challenge-gifts' }, money(e.prize), st.mode === 'commercial' ? ' · ' + SA.Config.text('league_contract') : '') : null,
+          e.prize ? h('span', { class: 'challenge-gifts' }, SA.Config.text('arena_f7bb3f29fe85'), money(e.prize)) : null,
           !done && giftsOf(e).length ? h('span', {}, giftPreview(giftsOf(e))) : null) : null,
         !challengeMode() ? h('span', { class: 'who' }, e.boss || (e.tag && e.tag[1] === 'Boss') ? 'Boss' : (e.pilot || '').split(' ').pop()) : null,
         !challengeMode() && rewardsOf(e).filter(x => !x.claimed).length ? h('span', { class: 'uq', title: SA.Config.text("arena_c99992c3e6ed") }, '★') : null);
     };
     // 原章节仅用于定位作者车，冠军赛按轮次排列，支线按系列名区分。
-    const rows = list.map(line);
+    const rows = list.flatMap((e, i) => st.mode === 'commercial' && e.rank !== list[i - 1]?.rank
+      ? [h('div', { class: 'league-tier' }, SA.Config.text('league_tier_' + e.rank)), line(e)] : [line(e)]);
     const foot = st.mode === 'street' ? h('button', { class: 'ch-tab', onclick: () => { SA.Street.offers(true); render(); } }, SA.Config.text("arena_b111553da074")) : null;
     // 黑板左下角钉一块朝左的木路牌：直接回车间改车（和右下角的出战拉杆左右对着）
-    // 海选只显示统一赛名。轮次从晋级赛开始区分，其他分组各用自己的标题。
     const heading = st.mode === 'camp' && cur?.rank <= 3 ? 'league_round_1' : MODES.find(([k]) => k === st.mode)[1];
-    return [desktopChallenge() ? h('div', { class: 'ar-challenge-title' }, SA.Config.text(heading)) : null, tabs, st.mode === 'camp' && SA.Camp.done() ? h('div', { class: 'challenge-complete', role: 'status' }, SA.Config.text('arena_challenge_complete')) : null, h('div', { class: 'ch-list ar-challenge-list' }, rows), foot, garageSign()];
+    return [tabs, !tabs && desktopChallenge() ? h('div', { class: 'ar-challenge-title' }, SA.Config.text(heading)) : null,
+      st.mode === 'camp' && SA.Camp.done() ? h('div', { class: 'challenge-complete', role: 'status' }, SA.Config.text('arena_challenge_complete')) : null,
+      h('div', { class: 'ch-list ar-challenge-list' }, rows), foot, garageSign()];
   }
   const garageSign = () => (SA.Camp.has('garage') ? h('div', { class: 'ar-garage' },
     SA.PX.ui.sign(SA.Config.text('home_98d39d5eed3f'), -1, 72, { onclick: () => SA.nav('garage'), title: SA.Config.text('arena_back_garage'), seed: 11 })) : null);
@@ -335,9 +356,9 @@ SA.Arena = (() => {
     const D = d(), UI = SA.PX.ui, X = SA.PX;
     if (!e) return h('p', {}, SA.Config.text("arena_7bd3bb3555fd"));
     const simple = desktopChallenge();
-    // 桌面黑板已有统一的海选标题。触屏把赛名放在海报上，两端均不显示海选序号。
-    const qualifying = st.mode === 'camp' && e.rank <= 3;
     const where = st.mode === 'camp' ? SA.Config.text('league_round_' + e.rank)
+      : st.mode === 'qualifier' ? SA.Config.text('league_qualifier_round', e.rank)
+      : st.mode === 'commercial' ? SA.Config.text('league_tier_' + e.rank)
       : e.line ? SA.Config.text('arena_side_where', SA.Side.find(e.key).line.name, e.index + 1)
       : st.mode === 'tour' ? SA.Config.text('arena_c177769a100d', SA.UI.tourRound(e.key))
       : SA.Config.text(MODES.find(([key]) => key === st.mode)[1]);
@@ -347,7 +368,7 @@ SA.Arena = (() => {
       ? SA.Config.text('league_tour_prize', SA.INGOTS.aether.name, SA.RULES.tournament.championAether)
       : tour || (!simple && e.number && !e.replay) ? SA.Config.text('arena_dc4c740e190f') : null;
     const out = [
-      where ? h('div', { class: 'ar-kick ar-challenge-id' + (qualifying ? ' ar-qualifier' : '') }, where) : null,
+      where ? h('div', { class: 'ar-kick ar-challenge-id' }, where) : null,
       challengeMode() ? h('div', { class: 'ar-title challenge-title' }, e.name) : e.boss || (e.tag && e.tag[1] === 'Boss')
         ? h('div', { class: 'ar-title boss' }, UI.img(X.brush(SA.Config.text("arena_c56a1dfb49ec"), 34, X.RED, X.INK, 5), 2), UI.stamp('Boss', 'position:absolute;right:6px;top:10px'))
         : h('div', { class: 'ar-title' }, UI.img(X.brush(e.v?.name || e.name, 22, X.INK, '#b59c6c', 3), 2)),
@@ -359,13 +380,13 @@ SA.Arena = (() => {
         h('div', { class: 'mid' }, UI.loop(h('span', { class: 'dui' }, SA.Config.text("arena_74570c72706a")), 42, 38, 7)),
         h('div', { class: 'who' }, oval(e.pilot), h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text("arena_b9905636ed01")), UI.num(e.rating)))),
       challengeMode() ? null : h('div', { class: 'ar-cars' }, engraved(D.vehicle, false), engraved(e.v, true)),
-      challengeMode() ? h('div', { class: 'challenge-info' },
+      challengeMode() && giftsOf(e).length ? h('div', { class: 'challenge-info' },
         e.promotion && !e.replay ? h('div', { class: 'ar-material' }, SA.Config.text('league_material', SA.MATS[e.promotion].name)) : null,
         h('div', { class: 'challenge-reward-head' }, SA.Config.text(e.replay ? 'arena_first_win_claimed' : 'arena_first_win_title')),
         h('div', { class: 'challenge-reward-list' }, giftsOf(e).map(r => h('div', { class: 'challenge-reward' },
           SA.SPR.moduleCanvas(r.id, 0.5, r.mt || 1, SA.uniqueByKey(r.key)?.look), h('span', {}, `${giftName(r)} ×${r.count || 1}`))))) : null,
-      challengeMode() && !e.replay && !e.prize ? null : h('div', { class: 'ar-prize' }, e.replay && !e.prize ? UI.hand(SA.Config.text('arena_replay_short'), 14, 'white-space:normal')
-        : e.prize ? [SA.Config.text(e.replay ? 'league_renew' : 'arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4),
+      challengeMode() && !e.prize ? null : h('div', { class: 'ar-prize' }, e.prize
+        ? [SA.Config.text('arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4),
           extra ? h('div', { class: 'ar-prize-note' }, extra) : null] : SA.Config.text("arena_aa2838275625")),
     ];
     return out;
@@ -407,6 +428,7 @@ SA.Arena = (() => {
       // 第一次开打某一主线关时，支线的人可能先在路上拦住你（SA.Side：过场 + 正式战斗，打完那一关照旧没过）
       const ambush = st.mode === 'camp' && !e.replay && SA.Side ? SA.Side.ambushAt(e.key) : null;
       if (ambush) { SA.Side.start(ambush.ep.id, true); return; }
+      if (st.mode === 'qualifier' || st.mode === 'commercial') { e.start(); return; }
       SA.StoryDev.before({ key: e.number ? e.key : 'current', replay: e.replay }, () => e.start());
     };
     return [
@@ -443,5 +465,5 @@ SA.Arena = (() => {
 
   // 战报只定位到匹配的对手，不代替玩家推动出战拉杆。
   function select(key) { if (key != null) { st.pick[st.mode] = key; render(); } }
-  return { open, render, unmount, select, get workshopRace() { return st.workshopRace; } };
+  return { open, render, unmount, select };
 })();

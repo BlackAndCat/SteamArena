@@ -16,7 +16,14 @@ SA.StageCars = (() => {
   const fixed = SA.BOSS_CARS || {};
   const targetKeys = () => [...new Set([...(data.targets || []), ...Object.keys(fixed)])];
   function get(chapter, stage) {
-    const key = keyOf(chapter, stage), record = data.records?.[key] || fixed[key] || null;
+    const key = keyOf(chapter, stage);
+    let record = data.records?.[key] || fixed[key] || null;
+    // 新构筑只替换本次确认的旧版本副本，保留作者原稿及其奖励。工作台再次保存后产生新时间戳，优先使用作者新车。
+    const fitting = SA.BOSS_FITTINGS?.[key], baseline = SA.BOSS_FITTING_BASELINES?.[key];
+    if (record && fitting && (baseline === null ? !data.records?.[key] : record.updatedAt === baseline)) {
+      const { code, analysis, ...preserved } = record;
+      record = { ...preserved, cells: fitting };
+    }
     // 走锭机的双足原稿属于作者。只在读到封存构筑时替换运行副本，工作台以后保存的新车自然优先。
     const cells = SA.CAMPAIGN[chapter]?.stages?.[stage]?.challenge?.replacementCells;
     if (!cells || !record?.cells?.some(([, , , id, , , attrs]) => SA.isParkedPart({ id, ...attrs }))) return record;

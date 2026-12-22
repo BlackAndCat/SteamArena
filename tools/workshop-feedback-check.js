@@ -1,0 +1,157 @@
+/* 车间反馈回归：独立内存存档，覆盖必需件出售、自由装水罐及性能提示输入。 */
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { loadGame } = require('./game-runtime');
+
+/** 重用既有无画面交互宿主，仅在本检查内导出宿主，不改生产接口或已有测试文件。 */
+function workshopRuntime() {
+  const file = path.join(__dirname, 'visual-audit-check.js');
+  const source = fs.readFileSync(file, 'utf8').replace('module.exports = { run };', 'module.exports = { workshopRuntime };');
+  const isolated = { exports: {} };
+  vm.runInThisContext('(function(require, module, __dirname) {\n' + source + '\n})', { filename: file })(require, isolated, __dirname);
+  return isolated.exports.workshopRuntime();
+}
+
+/** 同时核对返回值、现金和库存，拒绝出售不能只在界面上隐藏按钮。 */
+function selling() {
+  const { SA } = loadGame();
+  const fresh = () => {
+    SA.S.reset();
+    const d = SA.S.d;
+    d.vehicle = SA.V.create('出售检查'); d.inv = {}; d.stockCells = []; d.money = 0;
+    return d;
+  };
+  const denied = (id, mt = 1, unique) => {
+    const before = JSON.stringify({ inv: SA.S.d.inv, stock: SA.S.d.stockCells, money: SA.S.d.money });
+    assert.strictEqual(SA.S.sellStockInfo(id, mt, unique).ok, false, id + ' 错误放开出售');
+    assert.strictEqual(SA.S.sellStock(id, mt, unique), 0);
+    assert.strictEqual(JSON.stringify({ inv: SA.S.d.inv, stock: SA.S.d.stockCells, money: SA.S.d.money }), before, '拒售仍修改资产');
+  };
+  let d = fresh();
+  SA.S.addInv('boiler_s', 1, 1); denied('boiler_s');
+  SA.S.addInv('cockpit_pair', 1, 1); denied('cockpit_pair');
+  // 不同型号、材质和车上实物都按功能合并，不要求同 ID 才能充当替代件。
+  d.vehicle.body[0][0] = SA.newCell('boiler', 2);
+  assert(SA.S.sellStock('boiler_s', 1) > 0);
+  SA.S.addInv('cockpit', 1, 2);
+  assert(SA.S.sellStock('cockpit_pair', 1) > 0);
+  denied('cockpit', 2);
+  // 未报废的受损件可以修理；报废和封存的骑士改造件不能冒充替代锅炉。
+  d = fresh(); SA.S.addInv('boiler_s', 1, 1);
+  const broken = SA.newCell('boiler', 1); broken.hp = 0;
+  SA.S.addInv('boiler', 1, 1, broken); denied('boiler_s');
+  const parked = SA.newCell('boiler', 2); parked.refit = 1;
+  SA.S.addInv('boiler', 1, 2, parked); denied('boiler_s');
+  d.vehicle.body[0][0] = SA.newCell('boiler', 1); d.vehicle.body[0][0].hp = 1;
+  assert(SA.S.sellStock('boiler_s', 1) > 0);
+  // 无实例记录的旧库存仍视为完整实物；缺债务字段的旧档只能在银行开放后借款。
+  d = fresh(); d.inv[SA.invKey('boiler_s', 1)] = 2;
+  assert(SA.S.sellStock('boiler_s', 1) > 0); denied('boiler_s');
+  delete d.debt;
+  assert.strictEqual(SA.S.loanRoom(), 0); assert.strictEqual(SA.S.borrow(1), false);
+  d.camp.feat.push('bank'); assert.strictEqual(SA.S.loanRoom(), SA.S.LOAN_CAP);
+  assert(SA.S.borrow(1)); assert.strictEqual(d.debt, 1);
+  // 没开商店的旧档，即使现金充足也没有当前可购替代底盘。
+  d = fresh(); SA.S.addInv('track', 1, 1); d.money = 100000; denied('track');
+  d.money = 0; d.camp.feat.push('shop'); denied('track');
+  const price = SA.buyPrice('track'), sale = SA.S.sellStockInfo('track', 1).value;
+  d.money = price - sale - 1; denied('track');
+  d.money++; assert(SA.S.sellStock('track', 1) > 0, '包含售款刚好够买回时仍拒售');
+  d = fresh(); d.camp.feat.push('shop', 'bank'); SA.S.addInv('track', 1, 1);
+  const step = SA.RULES.economy.loanStep;
+  d.money = Math.max(0, price - sale - (step - 1)); d.debt = SA.S.LOAN_CAP - (step - 1);
+  denied('track');
+  d.debt = SA.S.LOAN_CAP - step;
+  assert(SA.S.sellStock('track', 1) > 0, '有效贷款能覆盖替代底盘时仍拒售');
+  d = fresh(); SA.S.addInv('track', 1, 1);
+  d.vehicle.body[0][0] = SA.newCell('biped', 1); denied('track');
+  d.vehicle.body[0][0] = SA.newCell('quad', 2);
+  assert(SA.S.sellStock('track', 1) > 0, '车上不同底盘未计入');
+  // 专属底盘身份精确售出，不能误取同材质普通底盘。
+  const variant = SA.LEG_VARIANTS.find(x => x.id === 'quad');
+  const unique = { ...SA.newCell('quad', variant.mt), unique: variant.key, look: variant.look };
+  SA.S.addInv('quad', 1, variant.mt, unique);
+  assert(SA.S.sellStock('quad', variant.mt, variant.key) > 0);
+  return true;
+}
+
+/** 第三胜枚举合法空位，再走正式指针入口逐一安装，水罐课后仍能续到热量和铲斗。 */
+function cooling() {
+  const { SA, doc, elements, context, frames, flushTimers } = workshopRuntime();
+  const { reference } = require('./fixed-balance');
+  const learned = new Set(), focused = [];
+  SA.Guide = { seen: id => learned.has(id), stepText: () => '', clear() {}, focusStep: id => focused.push(id) };
+  SA.Story = { mark: key => learned.add(key.replace(/^guide:/, '')) };
+  context.matchMedia = media => ({ matches: media === '(pointer: fine)', addEventListener() {}, removeEventListener() {} });
+  const originalCreate = doc.createElement;
+  doc.createElement = tag => {
+    const el = originalCreate(tag);
+    el.replaceChildren = (...children) => { el.children.length = 0; el.append(...children); };
+    el.querySelector = () => null;
+    return el;
+  };
+  SA.Camp.crownWins = () => 3;
+  const vehicle = reference(SA, 2, 0), legal = [];
+  for (let r = 0; r < SA.K.ROWS; r++) for (let c = 0; c < SA.K.COLS; c++)
+    if (SA.V.canPlace(vehicle, 'tank_s', r, c, SA.newCell('tank_s', 1)).ok) legal.push({ r, c });
+  assert(legal.length > 1, '没有可验证的多个合法水罐位置');
+  const landed = new Set();
+  for (let i = 0; i < legal.length; i++) {
+    const d = SA.S.d; d.vehicle = SA.V.clone(vehicle); d.opening = { phase: 'complete' };
+    d.inv = {}; d.stockCells = []; SA.S.addInv('tank_s', 1, 1); SA.S.addInv('bucket', 1, 1);
+    learned.clear(); SA.Editor.open();
+    const canvas = elements.filter(el => el.tagName === 'CANVAS' && el.dispatch && el._draws && el.width > 100).at(-1);
+    const row = elements.filter(el => el['data-page-key'] === 'inventory:tank_s').at(-1);
+    assert(row, '水罐库存未显示'); row.dispatch('click', { detail: 1 });
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: canvas.width, bottom: canvas.height, width: canvas.width, height: canvas.height });
+    const pending = [...frames]; frames.clear(); for (const [, frame] of pending) frame();
+    const matrix = canvas._draws.find(draw => draw.image?.width >= canvas.width && draw.image.height === canvas.height).matrix;
+    const f = SA.fp('tank_s'), pos = legal[i];
+    const xy = { clientX: matrix[0] * (SA.SPR.PADX + (pos.c + f.w / 2) * SA.K.CELL) + matrix[4],
+      clientY: matrix[3] * (pos.r + f.h / 2) * SA.K.CELL + matrix[5] };
+    canvas.dispatch('pointerdown', xy); doc.dispatch('pointerup', xy); flushTimers();
+    assert.strictEqual(SA.S.invCount('tank_s'), 0, '合法位置不能安装水罐：序号 ' + i);
+    SA.V.each(d.vehicle, (cell, r, c) => { if (cell.id === 'tank_s') landed.add(r + ',' + c); });
+    assert.strictEqual(focused.at(-1), 'garage.tank_water');
+    learned.add('garage.tank_water'); SA.Editor.open(); assert.strictEqual(focused.at(-1), 'garage.heat');
+    learned.add('garage.heat'); SA.Editor.open(); assert.strictEqual(focused.at(-1), 'garage.pick_bucket');
+  }
+  assert.strictEqual(landed.size, legal.length, '自由安装仍吸附到参考位置');
+  return { legal: legal.length, installedPositions: landed.size };
+}
+
+/** 热量换算与隐藏细节使用真实 UI，逐一模拟悬浮、焦点、键盘和触摸。 */
+function performance() {
+  const { SA, doc, context } = workshopRuntime();
+  // 旧宿主只记录独立节点；此处需要真实父子关系来检查提示面板。
+  context.Node = { [Symbol.hasInstance]: value => !!value?.tagName };
+  const s = SA.V.stats(SA.S.d.vehicle);
+  const heat = SA.UI.heatMeter({ ...s, heatMax: 1234.5, overheat: 20 }, 0.125);
+  assert.strictEqual(heat.children[0].children[2].textContent, '125 / 1,234,500 J');
+  const popup = heat.children.at(-1);
+  assert.strictEqual(popup.hidden, true, '热预测默认常驻');
+  heat.dispatch('pointerenter', { pointerType: 'mouse' }); assert.strictEqual(popup.hidden, false);
+  heat.dispatch('pointerleave', { pointerType: 'mouse' }); assert.strictEqual(popup.hidden, true);
+  doc.activeElement = heat; heat.dispatch('focus'); assert.strictEqual(popup.hidden, false);
+  heat.dispatch('keydown', { key: 'Escape' }); assert.strictEqual(popup.hidden, true);
+  heat.dispatch('blur'); doc.activeElement = null;
+  heat.dispatch('click', { pointerType: 'touch' }); assert.strictEqual(popup.hidden, false);
+  heat.dispatch('click', { pointerType: 'touch' }); assert.strictEqual(popup.hidden, true);
+  const reload = SA.UI.reloadTip(doc.createElement('div'), { ...s, power: 0.5 }, SA.S.d.vehicle);
+  reload.dispatch('focus');
+  const details = reload.children.at(-1);
+  assert.strictEqual(details.hidden, false);
+  assert(details.children.some(el => el.children.some(child => String(child.textContent).includes('50'))), '提示未包含动力装填速率');
+  assert(details.children.length > 1, '提示未列出受影响的武器');
+  return true;
+}
+
+function run() { return { selling: selling(), cooling: cooling(), performance: performance() }; }
+module.exports = { run };
+if (require.main === module) {
+  try { console.log(JSON.stringify(run(), null, 2)); }
+  catch (error) { console.error(error.stack || error.message); process.exitCode = 1; }
+}

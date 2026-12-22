@@ -1614,8 +1614,28 @@ body[data-yard] #screen { min-height: 0; }
 .tour-board .ch-row { flex-wrap: wrap; gap: 2px 8px; }
 .tour-board .ch-row .nm canvas { width: calc(100% + 14px) !important; left: -7px !important; }
 .tour-board .ch-row .who { font-size: 13px; }
-/* 赛事增至七个页签，桌面换行，窄屏单独横滑，留出选车位置。 */
-.ch-tabs .ch-tab { white-space: nowrap; }
+/* 比赛页签与名单各自纵向滚动，冠军赛铜盔的冠沿留出高光。 */
+.yb-in.league-board { grid-template-columns: 356px 452px minmax(0, 1fr); gap: 14px; }
+.league-board .ar-chalk { display: grid; grid-template-columns: 113px minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; gap: 0 9px; }
+.league-board .ch-tabs { grid-row: 1 / -1; display: flex; flex-direction: column; flex-wrap: nowrap;
+  align-items: end; overflow: auto; scrollbar-width: thin; gap: 6px; margin: 0; padding: 4px 0 0; }
+.league-board .ch-tab { text-align: center; overflow-wrap: anywhere; }
+.league-board .ch-tabs .ch-tab { width: 92%; min-height: 43px; padding: 4px 5px; box-sizing: border-box; flex: none;
+  display: flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; font: bold 16px/1.2 KaiTi, STKaiti, serif;
+  background: linear-gradient(90deg, #314444, #213534); border: 2px solid #96815a; border-right: 0; border-radius: 9px 0 0 9px;
+  color: #ede1bd; opacity: 1; box-shadow: inset 2px 2px #ffffff15, 0 3px #111b19; }
+.league-board .ch-tabs .tab-camp { width: 100%; min-height: 72px; font-size: 18px; color: #ffe297; border-color: #d79e40;
+  background: linear-gradient(110deg, #592612, #91491e 52%, #592612); text-shadow: 0 2px #32190e; }
+.league-board .ch-tabs .tab-camp canvas { filter: drop-shadow(0 0 5px #ffd056ad); }
+.league-board .ch-tabs .ch-tab.on { background: linear-gradient(90deg, #fff0bd, #dba34f); color: #38250e; width: 100%;
+  text-shadow: none; border-color: #fff0ad; box-shadow: inset 1px 2px #fff7dd, 0 2px #53330d; }
+.league-board .ch-tabs .ch-tab:is(:hover, :focus-visible) { filter: brightness(1.2); }
+.league-board .ch-list { grid-area: 2 / 2; min-height: 0; overflow: auto; scrollbar-width: thin; align-content: start; }
+.league-board .challenge-row.lock { opacity: .82; cursor: pointer; }
+.league-board .ar-go .px-cap { font-size: 15px; color: #ffe2a1; }
+.league-board .ar-garage { grid-area: 4 / 2; }
+.league-tier { padding: 8px 7px 3px; font-weight: bold; color: #f0d49b; border-bottom: 1px dashed #dfca924f; }
+html[lang^="en"] .league-board .ch-tabs .ch-tab { flex-direction: column; font: bold 14px/1.2 Georgia, serif; }
 [data-guide-free-refit] { color: #60401c; margin: 6px 0; font-size: 14px; }
 .ar-material { color: #802e22; font-weight: bold; }
 .challenge-board .ar-note { color: #edcf91; }
@@ -1644,10 +1664,9 @@ body[data-yard] #screen { min-height: 0; }
 .challenge-reward span { overflow-wrap: anywhere; }
 /* 桌面挑战目录只呈现当前能选择的赛事，通关状态放在行尾，海报不显示内部评分。 */
 .challenge-desktop .ar-challenge-title { padding: 0 8px 12px; color: #e4e0d6; font: bold 23px/1.3 KaiTi, STKaiti, serif; }
-@media (min-width: 801px) {
-  .challenge-desktop .ar-qualifier { display: none; }
-}
 .challenge-desktop .challenge-row { grid-template-columns: 24px minmax(0, 1fr) 20px; padding: 12px 8px; }
+.league-board.challenge-desktop .challenge-row { grid-template-columns: 16px minmax(0, 1fr) auto; gap: 3px 5px; padding: 10px 5px; }
+.league-board.challenge-desktop .challenge-detail { grid-column: 2 / -1; }
 .challenge-desktop .challenge-row .ck { color: inherit; font: bold 18px/1.4 SimSun, serif; }
 .challenge-desktop .challenge-row.completed { color: #8caa98; opacity: .78; }
 .challenge-desktop .challenge-row.completed .challenge-gifts { color: #93a88e; }
@@ -1670,8 +1689,19 @@ body[data-yard] #screen { min-height: 0; }
   body[data-screen="arena"] :is(.challenge-board, .tour-board) { grid-template-rows: clamp(120px, 20vh, 170px) auto auto; align-content: start; gap: 8px; }
   :is(.challenge-board, .tour-board) .ar-chalk { position: relative; padding: 0 2px; }
   :is(.challenge-board, .tour-board) .ar-garage { position: absolute; top: 0; right: 3px; padding: 0; transform: scale(.65); transform-origin: top right; }
-  body[data-screen="arena"] .ch-tabs { flex-wrap: nowrap; overflow-x: auto; flex: none; min-height: 32px; margin-bottom: 0; scrollbar-width: thin; }
-  :is(.challenge-board, .tour-board) .ch-tabs { margin-right: 102px; gap: 10px; }
+  body[data-screen="arena"] .league-board .ar-chalk { max-height: none; grid-template-columns: 88px minmax(0, 1fr); gap: 0 4px; }
+  body[data-screen="arena"] .league-board .ch-tabs { gap: 4px; padding: 0; }
+  body[data-screen="arena"] .league-board .ch-tabs .ch-tab { min-height: 34px; font-size: 13px; }
+  body[data-screen="arena"] .league-board .ch-tabs .tab-camp { min-height: 44px; }
+  html[lang^="en"] body[data-screen="arena"] .league-board .ar-chalk { grid-template-columns: 99px minmax(0, 1fr); }
+  html[lang^="en"] body[data-screen="arena"] .yb-in.league-board { grid-template-rows: clamp(142px, 22vh, 180px) auto auto; }
+  html[lang^="en"] body[data-screen="arena"] .league-board .ch-tabs .ch-tab { font-size: 12px; padding: 3px 2px; gap: 2px; }
+  html[lang^="en"] body[data-screen="arena"] .league-board .tab-commercial canvas { max-width: 15px; }
+  .league-board .ch-tabs canvas { max-width: 22px; height: auto !important; }
+  body[data-screen="arena"] .league-board .ar-garage { grid-area: auto; }
+  body[data-screen="arena"] .league-board .ar-chalk:has(.ar-garage) .ch-list { margin-top: 30px; }
+  body[data-screen="arena"] .league-board .challenge-complete { display: none; }
+  .league-tier { font-size: 14px; padding: 2px 4px; }
   .challenge-desktop .ar-challenge-title { display: none; }
   .challenge-board .challenge-row { padding: 4px; }
   .challenge-board .challenge-detail { display: none; }
@@ -1942,6 +1972,13 @@ body[data-yard] #screen { min-height: 0; }
 
 /* 交易只随右侧当前选件出现，过载警示随车况解除。 */
 .inventory-trade { display: flex; justify-content: flex-end; gap: 6px; padding: 0 8px 8px; }
-.heat-forecast { margin-top: 3px; text-align: right; font: 12px/1.4 "Microsoft YaHei", sans-serif; font-variant-numeric: tabular-nums; }
+/* 性能条只常驻简洁数值，详细热预测与装填数据由悬浮、焦点或轻点展开。 */
+.performance-detail { position: relative; cursor: help; }
+.performance-detail:focus-visible { outline: 1px solid #ffc93a; outline-offset: 2px; }
+.performance-tip { position: absolute; z-index: 30; top: 100%; right: 0; width: max-content; max-width: min(100%, 80vw); box-sizing: border-box; padding: 8px; background: #e9d5a5; color: #30261c; border: 1px solid #6b5033; box-shadow: 2px 3px 0 #0008; font: 12px/1.5 "Microsoft YaHei", sans-serif; text-align: left; pointer-events: none; overflow-wrap: anywhere; }
+.performance-tip[hidden] { display: none; }
+.performance-tip[popover] { position: fixed; inset: auto; margin: 0; max-width: min(320px, 94vw); }
+[data-stat="heat"] .px-row { grid-template-columns: 44px minmax(0, 1fr) !important; }
+[data-stat="heat"] .px-row > span:last-child { grid-column: 1 / -1; grid-row: 2; min-width: 0; font: 12px/1.3 monospace; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .power-severe { color: #b8391b; outline: 2px solid #b8391b; outline-offset: 2px; }
  .power-stop-note { display: block; grid-column: 1 / -1; font: 12px/1.4 "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }

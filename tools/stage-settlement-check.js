@@ -87,7 +87,8 @@ function checkClockReport() {
     const { SA, context, play, modal, button } = runtime();
     context.matchMedia = query => ({ matches: compact && query === '(pointer: fine)' });
     SA.S.reset();
-    for (let i = 0; i < 3; i++) SA.Camp.win();
+    require('./qualifier-fixture').advance(SA, expected === 'replay' ? 4 : 3);
+    if (expected !== 'replay') require('./qualifier-fixture').qualify(SA);
     const entry = SA.S.arenaEntries('camp').find(row => expected === 'replay' ? row.replay : row.next);
     const res = play(entry, battle => {
       SA.V.each(battle.p.v, cell => { cell.hp = SA.V.maxHp(cell); });
@@ -119,7 +120,8 @@ function checkRetryReport() {
   const { SA, context, play, modal, button } = runtime();
   context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
   SA.S.reset();
-  for (let i = 0; i < 3; i++) SA.Camp.win();
+  require('./qualifier-fixture').advance(SA, 3);
+  require('./qualifier-fixture').qualify(SA);
   SA.V.each(SA.S.d.vehicle, cell => { cell.hp -= 1; });
   const before = JSON.stringify(SA.S.d.vehicle);
   for (const outcome of ['loss', 'draw', 'retreat']) {
@@ -136,7 +138,7 @@ function checkRetryReport() {
     assert.strictEqual(JSON.stringify(SA.S.d.vehicle), before, '重试前车况发生了变化');
   }
   // 寿辰前夜只在首次获胜时免修。紧凑战报没有维修按钮，关闭或刷新前应已完成修复。
-  while (SA.Camp.crownWins() < 8) SA.Camp.win();
+  require('./qualifier-fixture').advance(SA, 8);
   for (let i = 0; i < 4; i++) SA.Camp.win(SA.Camp.stage(5, i));
   const eve = SA.S.arenaEntries('extra').find(row => row.number === 33);
   const money = SA.S.d.money;
@@ -154,7 +156,7 @@ function checkTourReport() {
     const { SA, context, play, modal, button } = runtime();
     context.matchMedia = query => ({ matches: query === `(pointer: ${pointer})` });
     SA.S.reset();
-    for (let i = 0; i < SA.RULES.league.camp.length; i++) SA.Camp.win();
+    require('./qualifier-fixture').advance(SA, SA.RULES.league.camp.length);
     SA.V.each(SA.S.d.vehicle, cell => { cell.hp -= 1; });
     const before = JSON.stringify(SA.S.d.vehicle);
     for (const outcome of ['loss', 'draw', 'retreat']) {
@@ -176,11 +178,11 @@ function checkTourReport() {
       SA.S.load();
       assert.strictEqual(JSON.stringify(SA.S.d.vehicle), before, '读档后赛前车况丢失');
     }
-    // 只保护失利。获胜仍带回本轮损伤并展示下一位已揭晓的对手。
+    // 只保护失利。获胜仍带回本轮损伤，战报不再预告下一位对手。
     SA.UI.afterBattle(play(SA.S.arenaEntries('tour')[0], 'win'));
     assert.strictEqual(SA.S.d.round, 1);
     assert.notStrictEqual(JSON.stringify(SA.S.d.vehicle), before);
-    assert(modal.textContent.includes(SA.S.opponent().name));
+    assert(!modal.textContent.includes(SA.S.opponent().name));
     assert(!button(SA.Config.text('league_tour_retry')), '已经晋级仍可重试已胜轮');
   }
 }
@@ -190,7 +192,7 @@ function checkSalvageChoice() {
   const { SA, play, modal, button } = runtime(true);
   SA.S.reset();
   const result = play(SA.S.arenaEntries('camp').find(row => row.next), 'win');
-  // 黄铜海选不能捡熟铁件。只允许普通新装甲，水罐留给第三场，熟铁机枪留到晋级后。
+  // 黄铜教程不能捡熟铁件。只允许普通新装甲，水罐留给第三场，熟铁机枪留到晋级后。
   result.survivors = [{ id: 'armor', mt: 1 }, { id: 'mg_s', mt: 2 }, { id: 'tank_s', mt: 1 }];
   SA.UI.afterBattle(result);
   const choose = button(SA.MODULES.armor.name);
@@ -224,7 +226,7 @@ function checkSalvageChoice() {
 function checkSalvageCards() {
   const { SA, modal, button } = runtime(true);
   SA.S.reset();
-  for (let i = 0; i < SA.RULES.league.camp.length; i++) SA.Camp.win();
+  require('./qualifier-fixture').advance(SA, SA.RULES.league.camp.length);
   const d = SA.S.d, gifts = [], items = [{ id: 'mortar', mt: 5 }, { id: 'mortar', mt: 6 }, { id: 'side_cannon', mt: 6 }];
   d.vehicle = require('./fixed-balance').reference(SA, 34, 1);
   d.vehicle.body[6][8] = SA.newCell('mortar', 3);
@@ -291,7 +293,7 @@ function run() {
     SA.UI.afterBattle(battleResult);
     SA.V.each(SA.S.d.vehicle, cell => assert.strictEqual(cell.hp, SA.V.maxHp(cell), `${index}:${outcome} 留下修理账单`));
     // 第三关开始发放奖金和平局出场费，免费维修不影响原有收入。
-    const gain = index !== 2 ? 0 : outcome === 'win' ? 200 : outcome === 'draw' ? 20 : 0;
+    const gain = index !== 2 ? 0 : outcome === 'win' ? 80 : outcome === 'draw' ? 10 : 0;
     assert.strictEqual(SA.S.d.money, moneyBefore + gain, `${index}:${outcome} 战后收入错误`);
     assert.strictEqual(JSON.stringify(SA.S.Blueprints.mine()), parked, `${index}:${outcome} 误修另一辆车`);
     assert(modal.textContent.includes(repaired), `${index}:${outcome} 未显示已免修`);
@@ -399,13 +401,13 @@ function run() {
   record.repairFree = true;
   // 冠军通关后再挑战未打过的精英，战报仍须跳回原组，不能再提示夺冠。
   SA.S.reset();
-  while (!SA.Camp.done()) SA.Camp.win();
+  require('./qualifier-fixture').advance(SA, SA.RULES.league.camp.length);
   let tab, selected;
   SA.nav = (_, mode) => { tab = mode; };
   SA.Arena = { select: key => { selected = key; } };
-  // 先赢首份商业合同才会出现第一场精英赛。
+  // 商业赛与其他挑战独立，失利和重试留在原分组。
   for (const kind of ['commercial', 'elite', 'side', 'extra']) {
-    const next = SA.S.arenaEntries(kind).find(e => e.next);
+    const next = SA.S.arenaEntries(kind).find(e => kind === 'commercial' || e.next);
     SA.UI.afterBattle(play(next, 'loss'));
     button(SA.Config.text('ui_challenge_fixtures')).events.click();
     assert.strictEqual(tab, kind, '返回赛程时切换了分组');
@@ -426,10 +428,8 @@ function run() {
     assert(!modal.textContent.includes(SA.Config.text('arena_challenge_complete')), '可选赛误报夺冠');
     assert.strictEqual(SA.Camp.crownWins(), 9);
     if (kind === 'commercial') {
-      const elite = SA.S.arenaEntries('elite').find(e => e.number === 5);
-      assert.strictEqual(tab, 'elite', '商业赛首胜没有指向接续的精英赛');
-      assert.strictEqual(selected, elite.key, '可选赛选错对手');
-      assert(modal.textContent.includes(elite.name), '战报未告知下一位可选对手');
+      assert.strictEqual(tab, 'commercial', '商赛胜利不应跳入精英赛');
+      assert(!modal.textContent.includes('下一场'));
       const repeat = SA.S.arenaEntries(kind).find(row => row.key === next.key);
       SA.UI.afterBattle(play(repeat, 'win'));
       assert(modal.textContent.includes('£' + repeat.prize), '商业赛战报遗漏实发奖金');

@@ -2,6 +2,10 @@
 window.SA = window.SA || {};
 const contentConfig = SA.Config.get('content');
 for (const [key, value] of Object.entries(contentConfig)) if (key !== 'ORDERS' && key !== 'PROLOGUE_PLATE_STAGE') SA[key] = value;
+// 展览室确认的新构筑共用正式内容表。支线没有作者关卡覆盖层，在运行副本换车，奖励和剧情仍取原场次。
+for (const line of SA.SIDE_LINES) for (const ep of line.episodes) {
+  if (SA.BOSS_FITTINGS[ep.id]) ep.cells = SA.BOSS_FITTINGS[ep.id];
+}
 // 换装关卡的纪念件沿用该车的现役模块和材料。只登记这件实物的身份，普通同类件仍可照常买卖。
 SA.CHALLENGE_TROPHIES = new Map([
   ...SA.CAMPAIGN.flatMap(ch => ch.stages.map(st => st.challenge?.gift)),

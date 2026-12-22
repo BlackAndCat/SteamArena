@@ -72,7 +72,7 @@ function run() {
   if (previous0 === undefined) delete SA.CAMPAIGN[0].shopExtras; else SA.CAMPAIGN[0].shopExtras = previous0;
   if (previous1 === undefined) delete SA.CAMPAIGN[1].shopExtras; else SA.CAMPAIGN[1].shopExtras = previous1;
 
-  // 三场海选后开店，后期模块仍由各自可选首胜解锁。
+  // 三场教程后开店，后期模块仍由各自可选首胜解锁。
   SA.S.reset();
   for (let wins = 0; wins < 3; wins++) {
     denied(SA, 'track');
@@ -83,6 +83,7 @@ function run() {
   denied(SA, 'mortar_s'); // 选打的小臼炮未包含在海选补给中。
   assert.strictEqual(SA.S.invCount('cannon_s'), 1, '首胜实物应只发一件');
   assert.strictEqual(SA.S.invCount('tank_s'), 1, '第三场实物应只发一件');
+  require('./qualifier-fixture').qualify(SA);
   const current = SA.S.d.camp;
   SA.S.d.money = 100000;
   while (SA.Camp.current().challenge.number <= 10) {
