@@ -1658,8 +1658,8 @@ SA.Battle = (() => {
     s.minWater = Math.min(s.minWater, s.water);
     markTelemetry(s);
     if (s.heat >= s.heatMax) { kill(s, SA.Config.text("battle_39f68a635696")); return; }
-    // 公爵抛钩与码头齐射都瞄准预告时的世界坐标。对手开走后，不能再追着车修正这一轮。
-    const aimPt = isHuman(s) ? B.aim : o ? (s.hookAim?.point || s.volleyAim?.main || aiAimPoint(s, o)) : null;
+    // 已经预告的攻击锁定当时的世界坐标。对手开走后，不能再追着车修正这一轮。
+    const aimPt = isHuman(s) ? B.aim : o ? (s.heavyAim?.point || s.hookAim?.point || s.volleyAim?.main || aiAimPoint(s, o)) : null;
     // 机枪入门提示尚未完成时，对手主炮和副驾驶都等玩家首发，避免教学中受袭。
     // 商业赛的重火力车先展开、找射角。只延后对手第一次扣扳机，
     // 期间可以驾驶、瞄准和被拆炮，炮弹出膛后的威力及后续装填周期不变。
@@ -1728,6 +1728,8 @@ SA.Battle = (() => {
       // 公爵的鱼叉只能在预告结束后由主驾驶发射。副驾驶仍能操纵喷火器，不能抢先抛钩。
       const winch = s.tactic === 'winch' && w.cell.id === 'harpoon';
       if (winch && (!mine || !s.hookAim || B.t < s.hookAim.fireAt)) continue;
+      // 圣堂在测距时照常转炮、收圈和装填。击发后才消耗这一次瞄准，不能被副驾驶提前触发。
+      if (s.tactic === 'bastion' && (!s.heavyAim || B.t < s.heavyAim.fireAt)) continue;
       // 寡妇先让炮管抬稳。颠簸时最多等一轮瞄准，仍须满足转速、射界和装填条件。
       if (s.tactic === 'widow' && w.m.indirect && (B.t < 2.1 || (s.focus < 0.85 && s.heldT < 3.25))) continue;
       // 差分机的同型侧炮都能转向和装填，只有本拍轮到的炮位能扣扳机。
@@ -1756,6 +1758,7 @@ SA.Battle = (() => {
         delete w.cell.prime;
       }
       fire(s, o, w, sideShot, manual ? s.focus : T.COPILOT_FOCUS);
+      if (s.heavyAim) s.heavyAim = null;
       if (winch) { s.hookAim = null; s.hookReady = B.t + 2.65; }
       s.timers[w.key] = s.reloadTotals[w.key] = w.m.reload * (manual ? again : rnd(T.COPILOT_RELOAD_FACTOR_MIN, T.COPILOT_RELOAD_FACTOR_MAX));
       if (manual) s.kick = w.m.reload < K.FAST_RELOAD ? K.FOCUS_KICK_FAST : K.FOCUS_KICK;
@@ -1892,6 +1895,8 @@ SA.Battle = (() => {
   }
   // 每场只记录当前控制器的状态。实战和无画面检验都通过同一套油门、瞄准、弹药和热量规则行动。
   function setTactic(s, tactic) {
+    // 测距只适用于独立重炮。工作台改成其他武装后，按原齐射规则分配各门炮。
+    if (tactic === 'bastion' && (s.weapons.length !== 1 || s.weapons[0].cell.id !== 'cannon_heavy')) tactic = 'salvo';
     s.tactic = tactic;
     if (tactic !== 'queen' && tactic !== 'cathedral') return;
     const part = tactic === 'queen' ? 'cannon_giant' : 'boss_core';
@@ -2055,6 +2060,30 @@ SA.Battle = (() => {
       phase(s, rest ? 'regroup' : 'volley');
       s.dir = gap > 510 ? fwd : rest && gap < 380 ? -fwd : 0;
       s.fireHeld = !!s.target && !rest;
+    } else if (tactic === 'bastion') {
+      // 圣堂只在装填前段调整距离，其余时间让双方都能架稳炮。装填计时仍由真实炮组与装填手推进。
+      const gun = s.weapons[0], left = gun && s.timers[gun.key] || 0;
+      s.fireHeld = false;
+      if (!gun || gun.blocked || s.hold || availablePower(s) <= 0 || now < 1.45 || left > 0.4) {
+        phase(s, 'reload');
+        s.heavyAim = null;
+        s.dir = left < 1.5 ? 0 : gap > 490 ? fwd : gap < 215 ? -fwd : 0;
+        return;
+      }
+      s.dir = 0;
+      s.sel = gun.cell.id;
+      if (!s.heavyAim && s.target) {
+        s.heavyAim = { point: aiAimPoint(s, o), fireAt: now + 1.55, hp: gun.cell.hp };
+        phase(s, 'windup');
+      }
+      // 瞄准期间累计炮身实扣。一次小炮直击或一串机枪能多抢近一秒，但不能让重炮一直哑火。
+      const lock = s.heavyAim;
+      if (lock && !lock.struck && lock.hp - gun.cell.hp >= 21) {
+        lock.struck = now;
+        lock.fireAt += 0.98;
+        phase(s, 'stagger');
+      }
+      s.fireHeld = !!lock;
     } else if (tactic === 'salvo' || tactic === 'engine') {
       // 差分机逐组接力，普通齐射车只在一轮射击后让位。不能跳过装填。
       const relay = tactic === 'engine', beat = now % (relay ? 6.4 : 4.8);

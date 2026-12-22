@@ -1591,6 +1591,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (B.e && !B.ending && !B.intro && !sur) {
       if (B.e.volleyAim) drawBroadside(B.e);
       if (B.e.hookAim) drawWinch(B.e);
+      if (B.e.heavyAim) drawBastion(B.e);
       if (B.e.tactic === 'widow') drawLobShadow();
     }
     // 顶住后在车尾标出退路，拉开后再指向敌车。已经朝提示方向开时收起箭头。
@@ -1758,6 +1759,41 @@ SA.BattleView.create = function createBattleView(api) {
       g.strokeStyle = hot; g.lineWidth = 2; g.stroke();
     }
     muzzleSpark(s, hook, hot, left);
+    g.restore();
+  }
+
+  // 圣堂的四片铜尺合向测距点，不画虚假的必中射线。炮身受击后刻度随真实延迟弹开，
+  // 炮口同时喷出一小股白汽。仍有橙色外缘，提醒玩家这一发只是推迟，并未取消。
+  function drawBastion(s) {
+    const gun = s.weapons[0];
+    if (!gun || gun.blocked || gun.cell.hp <= 0 || s.dead || B.p.dead) return;
+    const { point, fireAt, struck } = s.heavyAim, left = Math.max(0, fireAt - B.t);
+    const [x, y] = point.map(Math.round), r = 8 + Math.round(left * 12);
+    const steam = struck && B.t - struck < 0.48;
+    const hot = left < 0.4 ? '#ff6744' : '#ffc355';
+    g.save();
+    g.translate(x, y);
+    g.beginPath();
+    for (let i = 0; i < 4; i++) {
+      g.moveTo(r - 4, -8); g.lineTo(r, -4); g.lineTo(r, 4); g.lineTo(r - 4, 8);
+      g.moveTo(r, 0); g.lineTo(r + 5, 0);
+      g.rotate(Math.PI / 2);
+    }
+    g.lineJoin = 'round';
+    g.strokeStyle = '#311612'; g.lineWidth = 5; g.stroke();
+    g.strokeStyle = hot; g.lineWidth = 2.5; g.stroke();
+    if (steam) { g.strokeStyle = '#fff8df'; g.lineWidth = 1.5; g.stroke(); }
+    g.restore();
+    g.save();
+    if (steam) {
+      const [mx, my] = muzzle(s, gun), u = (B.t - struck) / 0.48;
+      g.globalAlpha = 1 - u;
+      for (let i = 0; i < 5; i++) {
+        const dx = Math.round(mx - u * (13 + i * 4)), dy = Math.round(my - u * (i % 2 ? 16 : 30) - 3);
+        g.fillStyle = '#635347'; g.fillRect(dx - 4, dy - 4, 9, 8);
+        g.fillStyle = '#fff8df'; g.fillRect(dx - 3, dy - 3, 7, 5);
+      }
+    } else muzzleSpark(s, gun, hot, left);
     g.restore();
   }
 

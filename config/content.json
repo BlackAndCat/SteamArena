@@ -2798,13 +2798,13 @@
             "promotion": 5,
             "balance": { "hp": 0.9, "damage": 0.82 },
             "name": "铁甲圣堂",
-            "blurb": "盾墙掩护重炮，装填时调整阵位。",
+            "blurb": "重炮瞄定后，炮身受重击会延迟开火。",
             "gift": {
               "id": "boss_core",
               "count": 1,
               "mt": 5
             },
-            "tactic": "salvo",
+            "tactic": "bastion",
             "extras": [
               {
                 "id": "siege_cannon",

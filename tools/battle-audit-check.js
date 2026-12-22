@@ -354,6 +354,65 @@ function broadside(rt) {
   return { shots: count, distance: B.p.x - x };
 }
 
+/** 八强战只在测距时受扰。用实际炮身承伤验证延迟、倒计时与拆炮，不能靠连射一直封住炮口。 */
+function bastion(rt) {
+  const { SA } = rt, stage = SA.Camp.stage(3, 5);
+  assert.equal(stage.challenge.number, 22);
+  assert.equal(stage.challenge.tactic, 'bastion');
+  SA.S.d.vehicle = car(SA);
+  const opts = { mode: 'campaign', stageKey: '3,5', enemyVehicle: stage.vehicle, terrain: stage.terrain,
+    style: stage.style, aim: stage.aim, boss: true, tactic: stage.challenge.tactic, statMultipliers: stage.statMultipliers };
+  const B = SA.Battle.debug.startSeeded(opts, 424298), { p, e } = B;
+  const step = t => { while (B.t < t && !B.done) rt.api().step(1 / 60); };
+  const [r, c] = locate(SA, e, 'cannon_heavy');
+  const strike = amount => hit(rt, B, p, e, r, c, amount);
+  step(1.4);
+  assert(!e.heavyAim && !e.events.fire, '八强重炮入场抢射');
+  step(1.7);
+  const lock = e.heavyAim, point = [...lock.point], due = lock.fireAt, x = p.x;
+  assert(due >= 2.9 && due < 3.2);
+  B.keys.right = true;
+  strike(12); step(1.9);
+  assert.equal(lock.fireAt, due, '轻微擦伤不应打断测距');
+  strike(14); step(2.1);
+  const held = lock.fireAt;
+  assert(lock.struck && held > due + 0.8 && held < due + 1.2);
+  strike(80); step(due + 0.5);
+  B.keys.right = false;
+  assert.equal(lock.fireAt, held);
+  assert(p.x > x + 24, '测距后实际行驶距离 ' + (p.x - x));
+  assert(!e.events.fire && e.heavyAim === lock, '开火时间被改写或锁点对象被替换');
+  assert.deepEqual([...lock.point], point, '移动后不能重新追瞄');
+  step(held + 0.1);
+  assert.equal(e.events.fire, 1);
+  assert.equal(e.events.stagger, 1);
+  assert(!e.heavyAim && e.attackPhase === 'reload');
+  step(held + 1.5);
+  assert.equal(e.events.fire, 1, '没有等到重炮装填就补了一发');
+  step(held + 3.45);
+  assert(e.heavyAim && e.heavyAim !== lock && !e.heavyAim.struck, '下一轮应重新测距');
+  strike(9999); step(held + 3.6);
+  assert(!e.heavyAim && e.events.fire === 1, '炮身被拆后还有警告或炮弹');
+  // 重开后不能沿用上一局的计时。瞄准末段遇到过热，应先停火，恢复后再完整测距。
+  const fresh = SA.Battle.debug.startSeeded(opts, 424298);
+  assert(!fresh.e.heavyAim && !fresh.e.events.stagger);
+  const advance = t => { while (fresh.t < t && !fresh.done) rt.api().step(1 / 60); };
+  advance(2.9);
+  assert(fresh.e.heavyAim && !fresh.e.events.fire);
+  fresh.e.heat = fresh.e.heatMax * 0.98;
+  advance(3.04);
+  assert(fresh.e.hold && !fresh.e.heavyAim && !fresh.e.events.fire);
+  fresh.e.heat = 0;
+  advance(4.5);
+  assert(!fresh.e.hold && fresh.e.heavyAim && !fresh.e.events.fire);
+  advance(4.8);
+  assert.equal(fresh.e.events.fire, 1, '冷却恢复后没有重新击发');
+  // 作者改用另一辆不带重炮的车时，保留原有齐射战术。
+  const alt = SA.Battle.debug.startSeeded({ ...opts, enemyVehicle: car(SA) }, 424298);
+  assert.equal(alt.e.tactic, 'salvo');
+  return { due, held, shots: e.events.fire };
+}
+
 /** 同一帧内，大锅炉爆炸引爆小锅炉，另一次命中又拆掉独立炮架。三处掉件应各自追溯到最后的支点。 */
 function lossChains(rt) {
   const { SA } = rt, player = car(SA, { weapon: null });
@@ -382,7 +441,7 @@ function lossChains(rt) {
 
 /** 汇总各项真实战斗断言，供命令行和 evolve-check 调用。 */
 function run(section) {
-  const cases = { biped, accounting, reportLayers, timeout, auxiliaries, flamer, widow, broadside, lossChains };
+  const cases = { biped, accounting, reportLayers, timeout, auxiliaries, flamer, widow, broadside, bastion, lossChains };
   if (section) return cases[section](runtime());
   return Object.fromEntries(Object.entries(cases).map(([name, check]) => [name, check(runtime())]));
 }

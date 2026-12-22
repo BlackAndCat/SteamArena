@@ -158,7 +158,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       const required = {
         charge: ['windup', 'rushIn', 'stepBack'], hook: ['reelIn'], winch: ['drawHook', 'reelIn', 'regroup'], siege: ['bombard'],
         salvo: ['volley', 'regroup'], broadside: ['regroup', 'volley'], engine: ['volley', 'regroup'], pursuit: ['jetClose'],
-        guard: ['brace'], duelist: V.stats(opts.enemyVehicle).byId.leg_spring ? ['jump', 'land'] : ['footwork'],
+        bastion: ['windup', 'fire', 'reload'], guard: ['brace'], duelist: V.stats(opts.enemyVehicle).byId.leg_spring ? ['jump', 'land'] : ['footwork'],
         cathedral: ['bombard', 'secondPhase', 'rushIn'], queen: ['windup', 'reload', 'secondPhase', 'rushIn'],
       };
       // 重炮可能直接击毁驾驶舱，阶段车没机会变招。另用同一套出战车取样验证，不结算、不改变通关统计。
