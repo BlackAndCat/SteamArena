@@ -171,3 +171,4 @@ SA.BUILD_VIS += '+ringside'; // 战场分层取景、保留战后现场、暂停
 SA.BUILD_VIS += '+thames'; // 伦敦河岸全景、远丘风车、车间群猫、对手剪影和教程赛离车。
 SA.BUILD_VIS += '+riverside'; // 序战逐句推进、河岸视差、乡野建筑、离车表情与车间猫和维修布局。
 SA.BUILD_VIS += '+league-medals'; // 海选票逐胜盖印，晋级章随战报授予，赛程可以回看已得勋章。
+SA.BUILD_VIS += '+loss-recap'; // 败局在两幅蓝图上同步回看损失位置与时间。

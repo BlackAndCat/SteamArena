@@ -30,6 +30,7 @@ function runtime(chooseSalvage = false) {
     getContext() {
       return { getImageData: () => ({ data: [0, 0, 0, 0, 60, 40, 20, 255, 0, 0, 0, 0] }),
         drawImage: (image, x, y) => { this.crop = [x, y]; }, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+        strokeRect: (x, y, w, h) => { this.frame = [x, y, w, h]; },
         save() {}, restore() {}, translate() {}, scale() {} };
     }
     focus() {}
@@ -303,7 +304,62 @@ function checkLeagueReport() {
   }
 }
 
+// 原车小炮上方有一个水罐。先击碎炮架上的小炮，水罐应在同一帧脱落，之后才是驾驶员离车。
+// 使用真实出战时的列偏移，防止战损时间轴把车间位置标到车头空白处。
+function checkLossReport() {
+  const { SA, context, play, modal } = runtime();
+  context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
+  SA.S.load();
+  SA.S.skipTutorial();
+  const prior = JSON.stringify(SA.S.d.vehicle), test = SA.Battle.debug;
+  const hit = b => {
+    assert(b.pShift > 0);
+    b.t = 4.25;
+    test.damage('p', 7, 8 + b.pShift, 'body', 10000);
+    b.t = 7.5;
+    test.damage('p', 9, 8 + b.pShift, 'body', 10000);
+  };
+  const result = play(SA.S.arenaEntries('qualifier')[0], hit);
+  assert(!result.win);
+  assert.deepStrictEqual(Array.from(result.losses, e => [e.t, e.r, e.c, e.detached, e.sourceId]), [
+    [4.25, 7, 8, false, null], [4.25, 6, 8, true, null], [7.5, 9, 8, false, null],
+  ]);
+  // 仅已知来源的直接破坏显示部件名，脱落不能冒领击毁来源。
+  result.losses[0].sourceId = 'cannon_m';
+  SA.UI.afterBattle(result);
+  const find = (item, cls) => item.className === cls ? item : item.children?.map(child => find(child, cls)).find(Boolean);
+  const line = find(modal, 'loss-line'), cars = find(modal, 'loss-cars').children;
+  const [prev, range, index, next] = find(modal, 'loss-steps').children;
+  assert(prev.disabled && !next.disabled && line.textContent.includes(SA.MODULES.cannon_s.name));
+  assert(line.textContent.includes(SA.Config.text('loss_cause', SA.MODULES.cannon_m.name)));
+  const frame = cars[0].frame;
+  next.events.click();
+  assert(line.textContent.includes(SA.MODULES.tank_s.name) && line.textContent.includes(SA.Config.text('loss_detached')));
+  assert(!line.textContent.includes(SA.MODULES.cannon_m.name));
+  assert.equal(cars[0].frame[1], frame[1] - SA.K.CELL);
+  assert.deepStrictEqual(cars[0].frame, cars[2].frame);
+  range.events.input({ target: { value: '3' } });
+  assert(next.disabled && !prev.disabled && index.textContent === '3 / 3');
+  assert(line.textContent.includes(SA.MODULES.helmet.name));
+  prev.events.click();
+  assert.equal(index.textContent, '2 / 3');
+  assert.strictEqual(JSON.stringify(SA.S.d.vehicle), prior);
+  const clean = play(SA.S.arenaEntries('qualifier')[0], 'retreat');
+  assert.equal(clean.losses.length, 0);
+  SA.UI.afterBattle(clean);
+  assert(!find(modal, 'loss-recap'));
+  // 冠军复赛采用简版战报。失败仍可回看损失，复赛不重复颁章。
+  require('./qualifier-fixture').advance(SA, 4);
+  const replay = SA.S.arenaEntries('camp').find(e => e.replay);
+  const lostAgain = play(replay, hit);
+  assert(lostAgain.replay && !lostAgain.win);
+  SA.UI.afterBattle(lostAgain);
+  assert(find(modal, 'loss-recap'));
+  assert(!find(modal, 'report-medal'));
+}
+
 function run() {
+  checkLossReport();
   checkLeagueReport();
   checkClockReport();
   checkSalvageChoice();

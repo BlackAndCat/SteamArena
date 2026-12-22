@@ -938,9 +938,14 @@ SA.Battle = (() => {
   }
 
   // 主体直毁与失去支承的部件共用位置信息。事件不持有模块引用，后续连锁刷新也不会篡改记录。
-  function breakEvent(def, layer, r, c, detached, strike = 0) {
+  function breakEvent(def, layer, r, c, detached, strike = 0, sourceId = null) {
     if (B.headless && !B.onEvent) return;
     const cell = def.v[layer][r][c], [x, y] = modCenter(def, layer, r, c);
+    // 只在正式对局保留本车的损失顺序。战场向前对齐过车身，战报必须还原到车间列号。
+    // 脱落仅记录丢失支撑的事实，不把引发断裂的炮弹写成每个脱落件的直接伤害来源。
+    if (def === B.p && !B.headless && !B.trial && !B.opening) {
+      B.losses.push({ t: B.t, layer, r, c: c - B.pShift, detached, sourceId });
+    }
     emit('break', { p: isP(def), layer, r, c, x, y, id: cell.id, mt: cell.mt || 1, detached, strike, vx: def.vx });
   }
 
@@ -971,7 +976,7 @@ SA.Battle = (() => {
     const cell = def.v[imp.layer][imp.r][imp.c];
     cell.hp = 0;
     if (att) att.events.destroyed++;
-    breakEvent(def, imp.layer, imp.r, imp.c, false, imp.strike);
+    breakEvent(def, imp.layer, imp.r, imp.c, false, imp.strike, imp.sourceId);
     const [x, y] = modCenter(def, imp.layer, imp.r, imp.c);
     emit('boom', { x: x, y: y });
     emit('shatter', { x: x, y: y, cell: cell });
@@ -2814,7 +2819,7 @@ SA.Battle = (() => {
     const pv = shiftVeh(SA.V.battleCopy(vehicle, 1, opts.mode === 'friendly'), pShift);
     const enemyStats = SA.StageCars.statMultipliers(opts.statMultipliers);
     const ev = shiftVeh(SA.V.battleCopy(opts.enemyVehicle, (opts.hpMul || 1) * enemyStats.hp, true), frontShift(opts.enemyVehicle));
-    B = { opts, pShift, bounds: opts.bounds || null, ter: makeTerrain(opts.terrain), t: 0, shots: [], mines: [], streams: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+    B = { opts, pShift, losses: [], bounds: opts.bounds || null, ter: makeTerrain(opts.terrain), t: 0, shots: [], mines: [], streams: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
       speed: view ? view.gameSpeed() : 1, keys: { left: false, right: false, fire: false, crouch: false, jump: false }, cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null };
     B.trial = trial;
     B.p = makeSide(pv, vehicle.name, false, 1, W / 2 - 200 - PADX - K.COLS * C);
@@ -2898,7 +2903,7 @@ SA.Battle = (() => {
       // 结算规则和结果弹窗都读取顶层 replay；漏传会把重打胜利误当成当前关卡首次通关。
       mode: B.opts.mode, replay: !!B.opts.replay, opts: B.opts, win, draw, prize: B.opts.prize || 0, enemyName: B.e.name,
       reason: draw ? B.draw : win ? `「${B.e.name}」${B.e.reason}` : SA.Config.text("battle_31229846c96d", `${B.p.name}`, `${B.p.reason}`), surrendered: win && B.surrender === 'accepted',
-      playerVehicle: shiftVeh(B.p.v, -B.pShift), survivors, dealt: B.p.dealt, taken: B.p.taken, time: B.resultTime ?? B.t, flawless: win && flawless,
+      playerVehicle: shiftVeh(B.p.v, -B.pShift), losses: B.losses, survivors, dealt: B.p.dealt, taken: B.p.taken, time: B.resultTime ?? B.t, flawless: win && flawless,
       // 传给战报的分数以停表时为准，终局举旗和战后维修均不再参与计分。
       timeout: B.timeout || null,
       humanId,   // 真人记录的 id：结算弹窗的一键评价按钮用它调 SA.HUMAN_BATTLES.feedback

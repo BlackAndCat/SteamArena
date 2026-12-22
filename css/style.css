@@ -967,6 +967,30 @@ html, body { background: var(--px-desk, none) 0 0 / 256px 64px, #2e1b0f; }
 .result-gifts canvas { min-width: 0; max-width: 100%; height: clamp(42px, 9vh, 70px); object-fit: contain; filter: drop-shadow(3px 4px #0a122671); }
 .result-repair canvas { min-width: 0; height: clamp(64px, 17vh, 130px); object-fit: contain; }
 .result-repair i { flex: none; width: 12px; height: 12px; border: solid #f5d77a; border-width: 4px 4px 0 0; transform: rotate(45deg); }
+/* 战损顺序放在两幅图纸下方。滑杆按事件逐格移动，精确时间由本场时钟给出。 */
+.result-repair.with-losses { flex-direction: column; gap: 7px; padding-block: 10px; }
+.loss-cars { display: flex; justify-content: center; align-items: center; gap: 18px; width: 100%; }
+.loss-recap { width: min(100%, 460px); color: #fff0cd; line-height: 1.3; font-size: 15px; }
+.loss-line, .loss-steps { display: flex; justify-content: center; gap: 6px 12px; align-items: center; }
+.loss-line { flex-wrap: wrap; text-align: center; }
+.loss-line time, .loss-index { font-variant-numeric: tabular-nums; color: #ffda79; white-space: nowrap; }
+.loss-line .broken { color: #ff9776; }
+.loss-line .lost { color: #93dbfb; }
+.loss-line .loss-cause { color: #d6e6ec; font-size: .88em; }
+.loss-steps { margin-top: 4px; }
+.loss-steps input { flex: 1; min-width: 0; cursor: pointer; margin: 0; height: 28px; accent-color: #edc668; }
+.loss-steps button {
+  flex: none; padding: 0; width: 36px; height: 32px; cursor: pointer; color: #ffde85;
+  border: 2px solid #987547; box-shadow: inset 0 2px #ffffff1f, 0 2px #0f1e32;
+  background: #2d3b49; font: bold 22px/1 Arial, sans-serif;
+}
+.loss-steps button:disabled { opacity: .4; cursor: default; }
+.loss-steps button:enabled:is(:hover,:focus-visible) { background: #4b4a3c; outline: 2px solid #ffda79; }
+@media (max-width: 600px) {
+  .loss-recap { font-size: 13px; }
+  .loss-line, .loss-steps { gap: 3px 8px; }
+  .loss-steps button { width: 40px; height: 40px; }
+}
 @media (max-height: 510px) {
   .result-plan { padding-block: 6px; margin-top: 4px; }
 }
@@ -1982,6 +2006,13 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 /* 旧伤明细保留在战损对照图之后，压低图纸高度，让失败原因和本次重试代价先出现在同屏。 */
 .battle-report .panel-body:has(.report-outcome) { gap: 8px; padding-block: 10px; }
 .battle-report .report-outcome ~ .result-repair canvas { height: clamp(64px, 11vh, 94px); }
+/* 桌面用票面余量放大损失位置。需要展示旧伤时先让出明细的空间，窄屏保留独立滚动。 */
+@media (min-width: 761px) and (min-height: 560px) and (pointer: fine) {
+  .battle-report .with-losses { flex: 1 0 auto; gap: 12px; margin-top: 0; }
+  .battle-report .loss-cars { flex: 1 0 98px; min-height: 98px; gap: 28px; }
+  .battle-report .report-outcome ~ .result-repair .loss-cars canvas { width: 42%; height: 100%; min-height: 0; }
+  .battle-report .loss-recap { font-size: 17px; }
+}
 /* 触屏省去鼠标图标。多件奖励在窄屏并排，长清单仍可纵向滚动。 */
 @media (pointer: coarse) {
   .report-gift.unrevealed .report-gift-status::before { display: none; }

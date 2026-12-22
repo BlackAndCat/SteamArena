@@ -401,7 +401,7 @@ SA.UI = (() => {
     const W = (c1 - c0 + 1) * C + 16 + 20, H = SA.K.ROWS * C - sy + 12;
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
-    const draw = (t) => {
+    const draw = (t, selected) => {
       // 战损对照共用图纸底色，车身单独透明绘制，方便对照同一格的前后状态。
       if (report) g.clearRect(0, 0, W, H);
       else {
@@ -425,6 +425,14 @@ SA.UI = (() => {
         g.lineWidth = 6; g.strokeStyle = P.black; g.stroke();
         g.lineWidth = 3; g.strokeStyle = '#ff8251'; g.stroke();
       });
+      // 末帧与带回车间的图纸同时框选，按主体或侧挂的实占范围定位，不能只按格心找最近的部件。
+      if (selected) {
+        const { r, c, layer } = selected, cell = v[layer][r][c];
+        if (!cell) return;
+        const f = SA.fp(cell.id), x = SA.SPR.PADX + c * C - sx, y = r * C - sy;
+        g.lineWidth = 7; g.strokeStyle = P.black; g.strokeRect(x, y, f.w * C, f.h * C);
+        g.lineWidth = 4; g.strokeStyle = '#ffde66'; g.strokeRect(x, y, f.w * C, f.h * C);
+      }
     };
     draw(0);
     cv.style.maxWidth = `${W * scale}px`;
@@ -478,8 +486,46 @@ SA.UI = (() => {
     if (received?.length) return h('div', { class: 'result-plan result-gifts' }, received.map(item =>
       h('div', { class: item.salvage ? 'result-loot' : '' }, rewardPicture(item), item.count === 2 ? rewardPicture(item) : null)));
     if (res.win || !res.playerVehicle || !(res.taken > 0)) return null;
-    return h('div', { class: 'result-plan result-repair' },
-      vehiclePreview(res.playerVehicle, 1, 'damage'), h('i'), vehiclePreview(v, 1, 'saved'));
+    const scale = res.losses?.length ? 3 : 1;
+    const damaged = vehiclePreview(res.playerVehicle, scale, 'damage'), saved = vehiclePreview(v, scale, 'saved');
+    const cars = [damaged, h('i'), saved];
+    if (!res.losses?.length) return h('div', { class: 'result-plan result-repair' }, cars);
+    return h('div', { class: 'result-plan result-repair with-losses' },
+      h('div', { class: 'loss-cars' }, cars), lossTimeline(res, damaged, saved));
+  }
+
+  // 默认指出最早失去的部件。拖动、点箭头或操作方向键都只重画这两张小图，不重放战斗或改动车库。
+  // 同一帧的连锁损失沿用实际事件顺序和同一时间，不虚构先后间隔或攻击来源。
+  function lossTimeline(res, damaged, saved) {
+    const total = res.losses.length, text = SA.Config.text.bind(SA.Config);
+    let index = 0;
+    const line = h('div', { class: 'loss-line' }), number = h('span', { class: 'loss-index' });
+    const step = (delta, key, glyph) => h('button', { type: 'button', title: text(key), 'aria-label': text(key),
+      onclick: () => select(index + delta) }, glyph);
+    const prev = step(-1, 'loss_previous', '‹'), next = step(1, 'loss_next', '›');
+    const range = h('input', { type: 'range', min: 1, max: total, step: 1, 'aria-label': text('loss_timeline'),
+      oninput: e => select(+e.target.value - 1) });
+    function select(i) {
+      index = i;
+      const event = res.losses[i], { layer, r, c, detached, sourceId, t } = event;
+      const cell = res.playerVehicle[layer][r][c], name = SA.uniqueRule(cell)?.name || M[cell.id].name;
+      const status = text(detached ? 'loss_detached' : 'loss_destroyed');
+      const cause = M[sourceId] ? text('loss_cause', M[sourceId].name) : '';
+      const time = text('ui_2120a43f4ebd', t.toFixed(1));
+      const label = text('loss_entry_spoken', i + 1, total, time, name, detached ? text('loss_detached_spoken') : status);
+      line.replaceChildren(h('time', {}, time), h('b', {}, name), h('span', { class: detached ? 'lost' : 'broken' }, status));
+      if (cause) line.append(h('span', { class: 'loss-cause' }, cause));
+      number.textContent = (i + 1) + ' / ' + total;
+      prev.disabled = i === 0;
+      next.disabled = i === total - 1;
+      range.value = i + 1;
+      range.setAttribute('aria-valuetext', label + (cause ? ' ' + cause : ''));
+      damaged._draw(0, event);
+      saved._draw(0, event);
+    }
+    select(0);
+    return h('div', { class: 'loss-recap' }, line, total > 1 ?
+      h('div', { class: 'loss-steps' }, prev, range, number, next) : null);
   }
 
   // 图纸揭晓只使用实际入库实物。预览按部件的转速与装填周期运行，不写战斗或存档状态。
@@ -766,7 +812,7 @@ SA.UI = (() => {
       SA.nav('arena', group, true);
       if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
       if (compactReport) {
-        reportDialog(res, [reportStats(res, true), ...(!res.win ? [outcome()] : lines.map(line => h('div', { class: 'report-money' }, line)))], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
+        reportDialog(res, [reportStats(res, true), ...(!res.win ? [outcome(), resultArt(null, res, d.vehicle)] : lines.map(line => h('div', { class: 'report-money' }, line)))], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
         return;
       }
       dialog(res.draw ? SA.Config.text("ui_ca6350e432ac") : res.win ? SA.Config.text("ui_8c5653c2e9ca") : SA.Config.text("ui_7841c5ca8f04"), [
