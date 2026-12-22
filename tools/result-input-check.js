@@ -110,4 +110,33 @@ assert.equal(ended, 1);
 context.B.intro = { mode: 'cine' };
 context.advanceIntro();
 assert.equal(ended, 2, '普通比赛仍应保留一键略过入场');
+// 普通入场的短点仅跳片，持续握住扳机才接管。按下和松开走与画布相同的分流。
+context.B.keys = {};
+context.B.surrender = null;
+const pressIn = (intro = { mode: 'cine' }) => {
+  context.B.intro = intro;
+  if (!context.skipEntryPointer({ button: 0 })) context.trigger('pointer', true);
+};
+pressIn();
+context.entryHoldStep(0.08);
+context.trigger('pointer', false);
+context.entryHoldStep(0.4);
+assert(!context.B.keys.fire && !context.B.keys.tap, '跳过入场的轻点误射');
+pressIn();
+context.entryHoldStep(0.1);
+assert(!context.B.keys.fire);
+context.entryHoldStep(0.2);
+assert(context.B.keys.fire && context.B.keys.pointer, '普通入场已结束，仍按住的扳机失效');
+context.trigger('pointer', false);
+assert(context.B.keys.tap && !context.B.keys.fire, '主动松开应照常结算');
+context.clearInput();
+for (const action of ['cancel', 'blur', 'lesson', 'film']) {
+  context.hud.switchLesson = action === 'lesson';
+  pressIn(action === 'film' ? { ...intro, t: 12 } : undefined);
+  if (action === 'cancel') context.trigger('pointer', false, true);
+  if (action === 'blur') context.clearInput({ type: 'blur' });
+  context.hud.switchLesson = false;
+  context.entryHoldStep(0.5);
+  assert(!context.B.keys.fire && !context.B.keys.tap, action + ' 后不能补开炮');
+}
 console.log(JSON.stringify({ confirmKeys: true, keycaps: true, freshDoubleClick: true, firstThreePilots: true, missingCockpit: true }));

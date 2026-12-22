@@ -1000,6 +1000,26 @@ SA.Editor = (() => {
     return SA.PX.ui.tip(row, () => [h('div', { class: 'tp-ks' }, SA.Config.text('editor_gun_groups_note'))]);
   }
 
+  // 有意用前甲护炮也可以参赛。点性能单逐门定位到真正挡住炮口的整件，只切换视图和选中状态。
+  function blockedRow(s) {
+    if (!s.blocked.length || st.first || lessonStage() < 3 || stageWorkbench()) return null;
+    const i = s.blocked.indexOf(st.pick?.gun), current = s.blocked[i];
+    const name = ({ r, c }) => M[veh().body[r][c].id].name;
+    const pair = gun => SA.Config.text('editor_blocked_pair', name(gun.by), name(gun));
+    const label = current ? pair(current) : SA.Config.text('editor_blocked_count', s.blocked.length);
+    return h('button', { class: 'ed-blocked', 'data-page-key': 'blocked-guns', title: SA.Config.text('editor_blocked_tip'),
+      onclick: e => {
+        const gun = s.blocked[(i + 1) % s.blocked.length];
+        st.layer = 'body'; st.up = false; st.sel = st.hover = null;
+        st.pick = { layer: 'body', ...gun.by, gun };
+        centerView();
+        renderAll();
+        // 横屏选件工单会把性能单推到下方，短时借用蓝图底边的现成提示。
+        if (landscapeQuery.matches) say(pair(gun), true);
+        if (e.detail === 0) plateEl.querySelector('.ed-blocked')?.focus({ preventScroll: true });
+      } }, label);
+  }
+
   // 桌面性能单贯穿所有关卡。仅首次组装逐步揭示属性、锁定部件和出战入口。
   function desktopPlate(nameIn, s, UI) {
     const ready = st.build ? SA.S.openingReady(s) : s.canDeploy;
@@ -1037,8 +1057,7 @@ SA.Editor = (() => {
       stats.append(SA.UI.heatMeter(s));
     }
     plateEl.append(stats);
-    const crew = crewRow(s);
-    if (crew) plateEl.append(crew);
+    plateEl.append(...[crewRow(s), blockedRow(s)].filter(Boolean));
 
     if (!st.first) {
       for (const p of s.problems) plateEl.append(h('div', { class: 'px-hand px-prob' }, p));
@@ -1071,11 +1090,14 @@ SA.Editor = (() => {
     // 拿着库存里的零件：算一遍装上以后的数，性能单上用棋盘点标出变化
     let preview = null;
     if (st.sel) { try { preview = SA.V.statsWith(sheetVehicle, kid(st.sel), kmt(st.sel)); } catch (e) { preview = null; } }
+    // 触屏性能单常常只露出表头，把定位入口放在车名下；普通告警里不再重复同一条。
+    const blocked = blockedRow(s);
+    const sheet = blocked ? { ...s, warnings: s.warnings.filter(w => w !== SA.Config.text('vehicle_7ff3b573c8ca', s.blocked.length)) } : s;
     plateEl.append(...[
-      nameIn,
+      nameIn, blocked,
       diagnosis?.summary,
       h('div', { class: 'ed-sheet-row' }, h('span', {}, SA.Config.text("editor_9566c6f70a0d"), UI.num(s.rating)), s.problems.length ? UI.hand(SA.Config.text("editor_1e9ad60f3353", `${s.problems.length}`), 15) : h('span', { class: 'px-small' }, SA.Config.text("editor_4163fd6a7d4d"))),
-      SA.UI.pxStats(diagnosis?.displayStats || s, sheetVehicle, preview, showReload(s)),
+      SA.UI.pxStats(diagnosis?.displayStats || sheet, sheetVehicle, preview, showReload(s)),
       crewRow(s)].filter(Boolean));
     // 触屏的出战按钮放在工单右端，首车装齐前禁用。
     leverEl.innerHTML = '';
@@ -1990,6 +2012,15 @@ SA.Editor = (() => {
     if (st.pick && !st.drag && v[st.pick.layer][st.pick.r][st.pick.c]) {
       const [x, y, w, h] = boxOf(v, st.pick.layer, st.pick.r, st.pick.c);
       tint(fromVeh(vc, x, y, w, h), x, y, w, h, GREEN, pulse(t, 0.25, 0.6));
+      // 挡件沿用选中的绿光，被挡的炮单独描橙框。重新装配后旧定位随统计快照一起失效。
+      const gun = st.pick.gun;
+      if (gun && st.stats.blocked.includes(gun)) {
+        const [gx, gy, gw, gh] = boxOf(v, 'body', gun.r, gun.c);
+        g.strokeStyle = '#a1efaa'; g.lineWidth = 2;
+        g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+        g.strokeStyle = '#ffb849';
+        g.strokeRect(gx + 1, gy + 1, gw - 2, gh - 2);
+      }
     }
 
     g.restore();

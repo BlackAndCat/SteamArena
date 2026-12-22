@@ -223,14 +223,15 @@ SA.V = (() => {
   const CLEARANCE = '抛射型火炮上方必须留空';
   // 高抛炮从炮顶垂直出膛；主体实体在其水平投影上方会挡住炮口，侧挂层不占炮口空间。
   // 候选件既可能是炮，也可能是后来加在炮顶的遮挡件；ignore 用于检查已放入的自身。
-  function clearanceBlocked(v, id, r, c, layer, ignore = null, liveOnly = false) {
-    if (layer !== 'body') return false;
+  function clearanceBlocker(v, id, r, c, layer, ignore = null, liveOnly = false) {
+    if (layer !== 'body') return null;
     const f = fp(id);
-    let blocked = false;
+    // 装配只判断有无冲突，车间也需要定位到遮挡部件的锚点。
+    let blocked = null;
     each(v, (other, or, oc, ol) => {
       if (blocked || ol !== 'body' || (liveOnly && !alive(other)) || (ignore && ignore.layer === ol && ignore.r === or && ignore.c === oc)) return;
       if (c >= oc + fp(other.id).w || oc >= c + f.w) return;
-      if ((M[id].arc === 'high' && or < r) || (M[other.id].arc === 'high' && r < or)) blocked = true;
+      if ((M[id].arc === 'high' && or < r) || (M[other.id].arc === 'high' && r < or)) blocked = { r: or, c: oc };
     });
     return blocked;
   }
@@ -364,7 +365,7 @@ SA.V = (() => {
     if (!fits(r, c, w, h)) return no(SA.Config.text("vehicle_7230b6f9f8a8"));
     if (!boxInRegion(v, r, c, w, h)) return no(LOCKED);
     if (bipedOnly(id, cell) && !bipedOf(v)) return no(KNIGHT_ONLY);
-    if (clearanceBlocked(v, id, r, c, layerOf(id))) return no(CLEARANCE);
+    if (clearanceBlocker(v, id, r, c, layerOf(id))) return no(CLEARANCE);
     const O = occ(v, 'body'), cells = box(r, c, w, h);
     const obstruction = workingSpace(O, id, r, c, floorRow(v));
     if (obstruction) return no(obstruction);
@@ -427,7 +428,7 @@ SA.V = (() => {
     const { w, h } = fp(id), layer = layerOf(id);
     if (!fits(r, c, w, h)) return { ok: false, reason: SA.Config.text("vehicle_7230b6f9f8a8") };
     if (!boxInRegion(v, r, c, w, h)) return { ok: false, reason: LOCKED };
-    if (clearanceBlocked(v, id, r, c, layer)) return { ok: false, reason: CLEARANCE };
+    if (clearanceBlocker(v, id, r, c, layer)) return { ok: false, reason: CLEARANCE };
     if (!free(v, layer, r, c, w, h)) return { ok: false, reason: layer === 'side' ? SA.Config.text("vehicle_3ef702ab6894") : SA.Config.text("vehicle_45f9e24da252") };
     // 自由摆放保留 ok/fit 语义，但实例骑士改造必须参与合规判定，不能只按基础 id 检查。
     const chk = canPlace(v, id, r, c, cell);
@@ -487,8 +488,8 @@ SA.V = (() => {
       v[layer][r][c] = it.cell;
       for (const x of it.riders) v.side[r + x.dr][c + x.dc] = x.cell;
     };
-    const blockedMove = (it, r, c) => clearanceBlocked(v, it.cell.id, r, c, layer, { layer, r, c })
-      || it.riders.some(x => clearanceBlocked(v, x.cell.id, r + x.dr, c + x.dc, 'side', { layer: 'side', r: r + x.dr, c: c + x.dc }));
+    const blockedMove = (it, r, c) => clearanceBlocker(v, it.cell.id, r, c, layer, { layer, r, c })
+      || it.riders.some(x => clearanceBlocker(v, x.cell.id, r + x.dr, c + x.dc, 'side', { layer: 'side', r: r + x.dr, c: c + x.dc }));
     const a = lift(r1, c1);
     const O = occ(v, layer);
     const hits = [];
@@ -608,7 +609,7 @@ SA.V = (() => {
         if (m.layer === 'side') flag('body', r, c, '侧挂件必须放在侧挂层');
         const obstruction = workingSpace(O, cell.id, r, c, floor);
         if (obstruction) flag('body', r, c, obstruction);
-        if (clearanceBlocked(v, cell.id, r, c, 'body', { layer: 'body', r, c })) flag('body', r, c, CLEARANCE);
+        if (clearanceBlocker(v, cell.id, r, c, 'body', { layer: 'body', r, c })) flag('body', r, c, CLEARANCE);
         if (!boxInRegion(v, r, c, w, h)) flag('body', r, c, LOCKED);
         else if (m.layer === 'chassis') {
           if (r !== chassisRow(cell.id)) flag('body', r, c, SA.Config.text("vehicle_3ad9ab98b50f", `${m.name}`));
@@ -645,7 +646,7 @@ SA.V = (() => {
         if (sideConflicts.has(key(r, c))) flag('side', r, c, SA.Config.text("vehicle_3ef702ab6894"));
         if (armAboveHelm(v, cell.id, r, hb)) flag('side', r, c, '骑士手臂要装在机甲头盔下面（肩膀在胸口），不能盖住头盔或和头盔并排');
         if (M[cell.id].layer !== 'side') flag('side', r, c, '主体件不能放在侧挂层');
-        if (clearanceBlocked(v, cell.id, r, c, 'side', { layer: 'side', r, c })) flag('side', r, c, CLEARANCE);
+        if (clearanceBlocker(v, cell.id, r, c, 'side', { layer: 'side', r, c })) flag('side', r, c, CLEARANCE);
         if (!boxInRegion(v, r, c, w, h)) flag('side', r, c, LOCKED);
         else if (r + h > floor && !legMount(v, cell.id, r, c) && !(isBiped && bipedWaist(v, r, c, w, h)) && !knightHip(v, cell.id, r, h)) flag('side', r, c, SA.Config.text("vehicle_790b7c4b3a97"));
         else if (!host) flag('side', r, c, mountHint(cell.id, true) || '侧挂必须完整挂在同一块足够大的装甲上');
@@ -694,16 +695,20 @@ SA.V = (() => {
         const cell = v.body[r][c];
         if (!alive(cell) || !SA.isWeapon(cell.id)) continue;
         if (M[cell.id].arc === 'high') {
-          if (clearanceBlocked(v, cell.id, r, c, 'body', { layer: 'body', r, c }, true)) out.push({ r, c });
+          const by = clearanceBlocker(v, cell.id, r, c, 'body', { layer: 'body', r, c }, true);
+          if (by) out.push({ r, c, by });
           continue;
         }
         if (M[cell.id].indirect) continue;
         const { w, h } = fp(cell.id);
-        let blocked = false;
-        for (let row = r; row < r + h && !blocked; row++)
-          for (let k = c + w; k < K.COLS; k++)
-            if (O[row][k] && alive(O[row][k].cell)) { blocked = true; break; }
-        if (blocked) out.push({ r, c });
+        // 从炮口逐列向前找，跨行的炮优先指向最近一件。只带坐标，避免把车辆引用放进统计结果。
+        let by = null;
+        for (let k = c + w; k < K.COLS && !by; k++)
+          for (let row = r; row < r + h; row++) {
+            const hit = O[row][k];
+            if (hit && alive(hit.cell)) { by = { r: hit.r, c: hit.c }; break; }
+          }
+        if (by) out.push({ r, c, by });
       }
     return out;
   }

@@ -1029,6 +1029,13 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
 .ed-sheet-paper { display: grid; gap: 8px; align-content: start; padding: 4px 6px; color: #2a1a05; font: 14px/1.5 SimSun, serif; min-height: 100%; }
 .ed-sheet-t { text-align: center; border-bottom: 2px solid #2a1a05; padding-bottom: 2px; }
 .ed-sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* 性能单上的朱印可点，只有确实被遮挡的武器才占这一行。 */
+.ed-sheet .ed-blocked { cursor: pointer; font: inherit; font-weight: bold; min-height: 34px; background: #efc888; border: 2px solid #94391d; color: #762d15; }
+.ed-sheet .ed-blocked::after { content: ' ↗'; }
+.ed-sheet .ed-blocked:is(:hover, :focus-visible) { background: #ffdf9f; outline: 2px solid #762d15; outline-offset: 1px; }
+@media (min-width: 1101px) {
+  .ed-sheet-paper:has(.ed-blocked), .ed-sheet-paper:has(.ed-blocked) .px-stats { gap: 8px; }
+}
 .ed-sheet .plate-name { width: 100%; box-sizing: border-box; background: none; color: #2a1a05; text-shadow: 1px 1px 0 #f5d77a; font: bold 16px SimSun, serif; letter-spacing: .12em; padding: 0 4px; outline: none; }
 .ed-main { display: flex; flex-direction: column; gap: 10px; min-height: 0; background: none; }
 .ed-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px; background: none; border: 12px solid transparent; border-image: var(--sk-iron) 6 fill / 12px repeat; image-rendering: pixelated; }

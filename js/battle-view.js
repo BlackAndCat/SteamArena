@@ -2864,6 +2864,11 @@ SA.BattleView.create = function createBattleView(api) {
   // 不把装填中点过的扳机排队到未来，也不把失焦、系统取消触控误当成主动松手。
   function trigger(source, down, cancel = false) {
     if (B.watching || B.done || B.opening?.pinned) return;
+    // 跳过驶入的这一按仍在判定长按。提前松手、触控取消或移出画布都只结束跳片。
+    if (source === 'pointer' && hud.entryHold) {
+      if (!down) hud.entryHold = 0;
+      return;
+    }
     if (hud.switchLesson) {
       hud.switchFireHeld[source] = down && !cancel;
       return;
@@ -2890,8 +2895,26 @@ SA.BattleView.create = function createBattleView(api) {
       if (cancel) B.p.fireHeld = B.p.release = false;
     }
   }
+  // 普通驶入可一击跳过。沿用原指针捕获和瞄准坐标，持续按下才从跳片转为开火。
+  // 序战分镜、对话、试驾和教学仍独占本次输入，空格也始终按原规则跳片。
+  function skipEntryPointer(e) {
+    if (!B.intro) return false;
+    const handover = e.button === 0 && B.intro.mode === 'cine' && !B.intro.reel && !B.intro.vn &&
+      !B.opening && !B.gunLesson && !B.trial && !B.watching;
+    advanceIntro();
+    if (!handover || B.intro || hud.switchLesson) return true;
+    hud.entryHold = 0.22;
+    return false;
+  }
+  // 与正常扳机共用战斗时钟。窗口失焦或暂停时清空等待，不把操作延迟到恢复后。
+  function entryHoldStep(dt) {
+    if (!hud.entryHold) return;
+    hud.entryHold = Math.max(0, hud.entryHold - dt);
+    if (!hud.entryHold) trigger('pointer', true);
+  }
   function clearInput(event) {
     if (!B) return;
+    hud.entryHold = 0;
     // 切窗可能收不到原来的键松开事件；入场教学主动清空驾驶输入时仍保留长按保护。
     if (event?.type === 'blur') hud.switchRHeld = false;
     for (const key of Object.keys(B.keys)) B.keys[key] = false;
@@ -3120,7 +3143,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
       if (e.target.closest('button, input, a, select, .vn')) return;   // 武器键、泄压、撤退、对话框照常点
       e.preventDefault();
-      if (B.intro) { advanceIntro(); return; }
+      if (skipEntryPointer(e)) return;
       if (aim) return;
       const abs = inCanvas(e);
       aim = { id: e.pointerId, abs, scope: e.target === hud.scope && !!hud.crop, x: e.clientX, y: e.clientY };
@@ -3170,6 +3193,7 @@ SA.BattleView.create = function createBattleView(api) {
 
   function tick(stepTime) {
     if (!B) return;
+    entryHoldStep(stepTime);
     if (B.watching) {
       feel.tail += stepTime;
       if (feel.show) showStep(stepTime / (B.trial.pace ?? 1));
@@ -4347,7 +4371,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (touchUI || B.opening?.pinned) return;
       // 触屏由父容器统一处理，同一次触碰不能被画布和父容器各计一次。
       if (skipResultClick(e)) return;
-      if (B.intro) { advanceIntro(); return; }
+      if (skipEntryPointer(e)) return;
       if (B.watching && B.trial?.arenaShow) return;
       B.aimScreen = toNative(e);
       if (e.button !== 0) return;
@@ -4356,6 +4380,7 @@ SA.BattleView.create = function createBattleView(api) {
     });
     cv.addEventListener('pointerup', e => { if (!touchUI && e.button === 0) trigger('pointer', false); });
     cv.addEventListener('pointercancel', () => { if (!touchUI) trigger('pointer', false, true); });
+    cv.addEventListener('lostpointercapture', () => { if (!touchUI && hud.entryHold) hud.entryHold = 0; });
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);

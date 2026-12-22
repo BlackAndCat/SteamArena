@@ -175,3 +175,5 @@ SA.BUILD_VIS += '+loss-recap'; // 败局在两幅蓝图上同步回看损失位�
 SA.BUILD_VIS += '+gear-details'; // 缴获和蓝图预览显示用途与挂点，钱数不再被齿轮遮挡。
 SA.BUILD_VIS += '+volley-cue'; // 预告被齐射锁定的位置，在失去火炮时提前显示裁决形势和操作。
 SA.BUILD_VIS += '+posted-prize'; // 海选和晋级战报直接展示海报上已经列明的实物。
+SA.BUILD_VIS += '+entry-hold'; // 正常入场短点跳片，持续按住可直接瞄准开火。
+SA.BUILD_VIS += '+gun-locator'; // 车间性能单可逐门定位被挡的炮和挡件。

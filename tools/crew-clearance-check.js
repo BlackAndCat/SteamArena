@@ -231,7 +231,18 @@ assert(!SA.V.canPut(bottom, 'mortar_s', 7, 4).ok);
 assert(!SA.V.canPlace(bottom, 'mortar_s', 7, 4).ok);
 bottom.body[7][4] = SA.newCell('mortar_s', 6);
 assert(SA.V.issues(bottom).some(x => x.r === 7 && x.c === 4));
-assert(SA.V.blockedList(bottom).some(x => x.r === 7 && x.c === 4));
+assert(SA.V.blockedList(bottom).some(x => x.r === 7 && x.c === 4 && x.by.r === 5 && x.by.c === 4),
+  '旧布局需要指出挡在抛射炮上方的整件装甲');
+// 两行炮的下半行先遇到近甲，上半行再遇到远甲。定位取最近实体的锚点，随战损更新。
+const crossing = vehicle(1, ['mg']);
+crossing.body[8][7] = SA.newCell('armor', 6);
+crossing.body[6][9] = SA.newCell('armor_heavy', 6);
+const obstruction = () => SA.V.blockedList(crossing).find(x => x.r === 7 && x.c === 4)?.by;
+assert(obstruction()?.r === 8 && obstruction().c === 7, '未优先指出近处遮挡');
+crossing.body[8][7].hp = 0;
+assert(obstruction()?.r === 6 && obstruction().c === 9, '穿过残骸后应定位到重甲锚点，而非相交的子格');
+crossing.body[6][9].hp = 0;
+assert(!obstruction(), '已损毁的甲片仍被当作遮挡物');
 assert.deepStrictEqual(groupCounts(bottom), [1, 0, 0], '被挡的高抛炮仍计入可用炮组');
 SA.S.reset(); SA.S.d.vehicle = bottom;
 SA.Battle.startState({ mode: 'friendly', enemyVehicle: vehicle(1, []), terrain: 'flat', boss: true });
