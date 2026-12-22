@@ -775,9 +775,11 @@ SA.Battle = (() => {
     // 逐件战报与总分共用扣甲、剩余耐久封顶后的数值。实物作键，同格的侧挂和主体分别累计。
     // 连射只占一项，不保存逐帧弹道。不属于我方输出的反震、自爆和无伤水束均不记入。
     if (B.dealtParts && dmg > 0 && att === B.p && def === B.e) {
-      const part = B.dealtParts.get(cell);
-      if (part) part.damage += dmg;
-      else B.dealtParts.set(cell, { layer: imp.layer, r: imp.r, c: imp.c - B.eShift, damage: dmg });
+      const part = B.dealtParts.get(cell) || { layer: imp.layer, r: imp.r, c: imp.c - B.eShift, damage: 0 };
+      part.damage += dmg;
+      // 击破彩头取决于最后一下实扣。先挨一炮再被断架带走或自行殉爆，不能算玩家拆掉了它。
+      if (cell.hp <= 0) part.destroyed = true;
+      B.dealtParts.set(cell, part);
     }
     const [x, y0] = modCenter(def, imp.layer, imp.r, imp.c), y = y0 - 6;
     // 只有实际扣掉的耐久才触发命中反馈；侧挂脱落单独通知，不伪造第二次命中。

@@ -212,7 +212,8 @@ SA.Arena = (() => {
         onclick: () => { st.pick.commercial = e.key; render(); } },
         h('span', { class: 'offer-tier' }, SA.Config.text('league_tier_' + e.rank), h('span', {}, e.name)),
         h('span', { class: 'offer-car' }, UI.img(art, 1)),
-        h('span', { class: 'offer-pay' }, prizeCoin(), money(e.prize)));
+        h('span', { class: 'offer-pay', 'aria-label': SA.Config.text('arena_f7bb3f29fe85') + money(e.prize) },
+          prizeCoin(), '+' + money(e.prize)));
     });
     const foot = st.mode === 'street' ? h('button', { class: 'ch-tab', onclick: () => { SA.Street.offers(true); render(); } }, SA.Config.text("arena_b111553da074")) : null;
     // 黑板左下角钉一块朝左的木路牌：直接回车间改车（和右下角的出战拉杆左右对着）
@@ -444,6 +445,10 @@ SA.Arena = (() => {
       challengeMode() && !e.prize ? null : h('div', { class: 'ar-prize' }, e.prize
         ? [SA.Config.text('arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4),
           extra ? h('div', { class: 'ar-prize-note' }, extra) : null] : SA.Config.text("arena_aa2838275625")),
+      // 只在选中签的海报上附一条彩头，不计入黑板上的基础奖金，也不提前揭开对手剪影。
+      st.mode === 'commercial' && e.goal ? h('div', { class: 'offer-goal' },
+        h('b', {}, SA.Config.text('league_bonus_pay', money(e.bonus))),
+        h('span', {}, SA.Config.text('league_goal_' + e.goal))) : null,
     ];
     return out;
   }

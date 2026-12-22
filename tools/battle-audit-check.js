@@ -150,6 +150,7 @@ function accounting(rt) {
   assert.equal(at(8, 8).damage, 1, '残血超伤或第二次命中误入账');
   assert(at(7, 4).detached && at(7, 4).damage > seatDamage && at(7, 4).damage < at(7, 4).max);
   assert(!at(8, 4).detached && at(8, 4).hp === 0 && at(8, 4).damage > 1);
+  assert(!at(7, 4).destroyed && at(8, 4).destroyed, '受伤后脱落不能领取亲手击破的彩头');
   assert.strictEqual(report.opts.enemyVehicle.body[7][4].hp, SA.V.maxHp(enemy.body[7][4]), '战报改动了赛前蓝图');
   return { overkill: one.dealt, splash: splash.dealt, explosion: explosion.dealt };
 }

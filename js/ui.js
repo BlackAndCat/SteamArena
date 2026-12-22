@@ -512,7 +512,7 @@ SA.UI = (() => {
   }
 
   // 只有真入库的部件才铺在蓝图上。败平和商业赛可对比本局车况与实际带回车间的状态。
-  function resultArt(received, res, v) {
+  function resultArt(received, res, v, bonusIndex) {
     if (received?.length) return h('div', { class: 'result-plan result-gifts' }, received.map(item =>
       h('div', { class: item.salvage ? 'result-loot' : '' }, rewardPicture(item), item.count === 2 ? rewardPicture(item) : null)));
     if ((res.win && !res.opts?.commercial) || !res.playerVehicle || (!(res.taken > 0) && !res.dealtParts?.length)) return null;
@@ -527,7 +527,7 @@ SA.UI = (() => {
 
     // 保留两页各自的选中位置。玩家只打出伤害、自己毫发无损时，直接给出敌车图。
     const enemy = vehiclePreview(res.opts.enemyVehicle, 3, 'dealt');
-    const dealt = damageReport(res, enemy);
+    const dealt = damageReport(res, enemy, bonusIndex);
     const tabs = h('div', { class: 'loss-tabs' });
     const show = target => {
       if (tabs.children.length === 2) {
@@ -549,7 +549,7 @@ SA.UI = (() => {
   }
 
   // 两页共用滑杆、方向键和读屏操作。页内自行决定排序和框选什么，不重放战斗或改动车库。
-  function partSteps(total, enemy, render) {
+  function partSteps(total, enemy, render, first = 0) {
     const text = SA.Config.text.bind(SA.Config);
     let index = 0;
     const line = h('div', { class: 'loss-line' }), number = h('span', { class: 'loss-index' });
@@ -567,14 +567,14 @@ SA.UI = (() => {
       range.value = i + 1;
       range.setAttribute('aria-valuetext', render(line, i));
     }
-    select(0);
+    select(first);
     const el = h('div', { class: 'loss-recap' }, line, total > 1 ?
       h('div', { class: 'loss-steps' }, prev, range, number, next) : null);
     return { el, select };
   }
 
   // 直接点受过伤的模块也可查阅。同一位置的侧挂与主体分两次点选，不合并耐久。
-  function damageReport(res, enemy) {
+  function damageReport(res, enemy, bonusIndex) {
     const parts = res.dealtParts, v = res.opts.enemyVehicle, text = SA.Config.text.bind(SA.Config);
     const partName = ({ layer, r, c }) => {
       const cell = v[layer][r][c];
@@ -594,7 +594,7 @@ SA.UI = (() => {
       if (chain) line.append(h('span', { class: 'lost' }, chain));
       enemy._draw(0, part, parts);
       return [i + 1 + ' / ' + parts.length, name, damage, state, chain].filter(Boolean).join(' · ');
-    });
+    }, bonusIndex);
     enemy.addEventListener('click', event => {
       const [r, c] = enemy._gridAt(event);
       const i = parts.findIndex((p, index) => {
@@ -890,7 +890,7 @@ SA.UI = (() => {
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
-    const { lines, pre: pending, money0, repairFree, received } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
+    const { lines, pre: pending, money0, repairFree, received, bonusIndex } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
     // 把判定和实际账单放在同一处。商业赛即使挨打更多也可能胜出，不能让玩家靠伤害总数猜原因。
     const outcome = () => {
       const paid = group === 'commercial' && res.win && !res.draw;
@@ -926,7 +926,7 @@ SA.UI = (() => {
       if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
       if (compactReport) {
         const details = !res.win || group === 'commercial'
-          ? [outcome(), resultArt(null, res, d.vehicle)]
+          ? [outcome(), resultArt(null, res, d.vehicle, bonusIndex)]
           : lines.map(line => h('div', { class: 'report-money' }, line));
         reportDialog(res, [reportStats(res, true), ...details], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
         return;
@@ -938,7 +938,7 @@ SA.UI = (() => {
         repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         feedbackRow(res.humanId),
         group === 'commercial' ? h('div', { class: 'muted' }, SA.Config.text('ui_challenge_retry_condition')) : null,
-        resultArt(null, res, d.vehicle),
+        resultArt(null, res, d.vehicle, bonusIndex),
       ], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(backToBoard); });
       return;
     }

@@ -489,13 +489,14 @@ function checkCommercialReport() {
         weapon: {}, weaponCell: { id: 'cannon_s' }, dmg, big: false });
       api.step(1 / 60);
     };
-    hit(7, 8);
+    hit(7, 30);
     SA.Battle.debug.damage('p', 7, 8 + b.pShift, 'body', 10000);
     hit(8, 200);
   });
   assert(res.win && res.dealtParts.length && res.losses.length);
   assert(res.reason.includes(SA.Config.text('battle_cockpit_fell')));
-  const [tank, cab] = res.dealtParts;
+  const [cab, tank] = res.dealtParts;
+  assert(cab.damage > tank.damage && !cab.destroyed && tank.destroyed);
   assert.equal(tank.fallen.length, 1);
   assert(cab.detached && cab.support.r === tank.r && cab.support.c === tank.c);
   assert(cab.damage < cab.max, '驾驶舱脱落时剩余的耐久不计入伤害');
@@ -506,13 +507,18 @@ function checkCommercialReport() {
   assert(modal.textContent.includes(res.enemyName) && modal.textContent.includes(res.reason));
   assert(modal.textContent.includes(SA.Config.text('ui_challenge_retry_condition')));
   assert(modal.textContent.includes('£' + res.prize));
+  assert(modal.textContent.includes(SA.Config.text('league_bonus_pay', '£10')));
   const [own, enemy] = find(modal, 'loss-tabs').children;
   assert.equal(enemy['aria-pressed'], 'true');
   assert(modal.textContent.includes(SA.Config.text('loss_chain', 1)));
   const enemyPhoto = find(modal, 'loss-cars').children[0];
   assert.equal(enemyPhoto.dashes, 2, '未直接击毁的连带驾驶舱应该画虚线');
   const recap = find(modal, 'result-plan result-repair with-losses').children.at(-1);
-  find(recap, 'loss-steps').children[3].events.click();
+  // 两件仍按伤害排序，打开时应直接选中拿彩头的水罐，向前一项才能看到驾驶舱。
+  const steps = find(recap, 'loss-steps');
+  assert.equal(steps.children[2].textContent, '2 / 2');
+  assert(recap.textContent.includes(SA.MODULES.tank_s.name));
+  steps.children[0].events.click();
   assert(recap.textContent.includes(SA.Config.text('loss_support', SA.MODULES.tank_s.name)));
   own.events.click();
   assert.equal(find(modal, 'loss-cars').children.length, 3);

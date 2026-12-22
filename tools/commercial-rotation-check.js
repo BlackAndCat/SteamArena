@@ -109,7 +109,48 @@ function checkQualifierDraws() {
   }
 }
 
+// 同一张票最多发一笔彩头。赛后账本对着开场坐标判，未击毁、不同层、输平及旧票都不给。
+function checkBonuses() {
+  const { SA } = host(), { S } = SA;
+  S.skipTutorial();
+  S.arenaEntries('commercial');
+  for (const [tier, rule] of SA.RULES.league.commercial.entries()) {
+    assert.equal(rule.goals.length, rule.prizes.length);
+    for (const [slot, goal] of rule.goals.entries()) {
+      assert(['gun', 'tank', 'intact'].includes(goal));
+      for (const test of ['met', 'miss', 'layer', 'legacy', 'loss', 'draw']) {
+        S.d.commercial[tier] = { slot, pool: [], recent: [], offset: .5, fraction: .5 };
+        const offer = S.arenaEntries('commercial')[tier], opts = start(SA, tier);
+        const ticket = S.d.commercialTicket, money = S.d.money, state = protectedState(S.d);
+        assert.equal(offer.goal, goal, '商业签缺少公示目标 ' + offer.name);
+        assert.equal(ticket.goal, goal);
+        assert.equal(offer.bonus, rule.bonus);
+        const dealtParts = [];
+        SA.V.each(opts.enemyVehicle, (cell, r, c, layer) => {
+          if (goal === 'gun' ? !SA.isGun(cell.id) : !['tank_s', 'tank_tall', 'water', 'water_l'].includes(cell.id)) return;
+          dealtParts.push({ layer: test === 'layer' ? 'side' : layer, r, c, hp: 0, damage: 3,
+            destroyed: test !== 'miss', detached: test === 'miss' });
+        });
+        if (goal !== 'intact') assert(dealtParts.length, '必须能在实车上找到目标');
+        if (test === 'legacy') { delete ticket.goal; delete ticket.targets; }
+        const report = { losses: test === 'miss' || test === 'layer' ? [{ detached: true }] : [], dealtParts };
+        const win = test !== 'loss' && test !== 'draw';
+        const result = settle(SA, { ...opts, bonus: 999999, goal: 'intact' }, win, test === 'draw', report);
+        const bonus = test === 'met' ? rule.bonus : 0;
+        assert.equal(result.bonus, bonus, [tier, slot, goal, test].join('/'));
+        assert.equal(S.d.money - money, win ? offer.prize + bonus : 0);
+        assert.equal(result.lines.length, win ? bonus ? 2 : 1 : 0);
+        assert.equal(protectedState(S.d), state);
+        const paid = S.d.money;
+        settle(SA, opts, true, false, report);
+        assert.equal(S.d.money, paid);
+      }
+    }
+  }
+}
+
 function run() {
+  checkBonuses();
   checkQualifierDraws();
   let game = host(), { SA } = game;
   assert.equal(SA.S.arenaEntries('commercial').length, 0, '前三场前商业赛应锁定');
@@ -255,6 +296,11 @@ function run() {
         const label = `档 ${tier + 1} 车 ${slot} 材料 ${mt}`;
         const stats = SA.V.stats(v);
         assert(stats.canDeploy, `${label} 不可部署：${json(stats.problems)} / ${json(stats.issues)}`);
+        const layout = rules[tier].layouts?.[rules[tier].stages[slot]];
+        if (layout) {
+          assert.equal(cells.length, layout.length, label + ' 轻装版漏件');
+          assert(!stats.blocked.length && !SA.V.issues(v).length, label + ' 轻装版有遮挡或装配问题');
+        }
         assert(!cells.some(SA.isParkedPart), `${label} 引入封存部件`);
         assert(cells.every(cell => cell.mt >= mt && cell.mt <= Math.min(7, mt + (tier ? 1 : 0))), `${label} 材料配对错误`);
         assert(cells.every(cell => cell.id === SA.materialId(cell.id, cell.mt)), `${label} 材料型号不符`);

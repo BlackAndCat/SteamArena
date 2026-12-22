@@ -536,6 +536,8 @@ SA.S = (() => {
   function commercialCar(tier, draw) {
     const rule = SA.RULES.league.commercial[tier], id = commercialId(tier, draw.slot);
     const car = rivalCar(id, rule.cars[draw.slot - rule.stages.length]);
+    // 烟囱和棉花包用商业赛轻装车出场。仍是原先的选手和战术，签号、交手记录与主线车均不变。
+    if (rule.layouts?.[id]) car.vehicle = SA.V.fromLayout(car.name, { g: 2, a: 2, b: rule.layouts[id] });
     // 中高级签仅在实车基准上提升部分零件。底盘整组同材，防止多节履带混材断链。
     const base = raceMaterial();
     const parts = [], chassis = [];
@@ -551,12 +553,29 @@ SA.S = (() => {
       cell.id = SA.materialId(cell.id, cell.mt);
       cell.hp = SA.V.maxHp(cell);
     });
-    // 熟铁四足承载不了棉花包的双大水箱。商赛轻量版只保留车体内的一个，原关卡不变。
-    if (id === 14 && base === 1) {
-      const roof = car.vehicle.body.find(row => row.some(cell => cell?.id === 'water'));
-      if (roof) roof[roof.findIndex(cell => cell?.id === 'water')] = null;
-    }
     return car;
+  }
+
+  // 每张签只有一个彩头。按实际上场的车记下目标格，不能用轮换后的对手或战报传来的名称替代。
+  // 储水的压力舱不算水罐。作者改车移除全部目标时，海报和开赛票据一起改为保护自己的零件。
+  function commercialGoal(rule, slot, vehicle) {
+    const goal = rule.goals[slot], targets = [];
+    if (goal !== 'intact') SA.V.each(vehicle, (cell, r, c, layer) => {
+      if (goal === 'gun' ? SA.isGun(cell.id) : ['tank_s', 'tank_tall', 'water', 'water_l'].includes(cell.id))
+        targets.push([layer, r, c]);
+    });
+    return { goal: targets.length ? goal : 'intact', targets };
+  }
+
+  // 战报的掉件只含本场击毁和脱落，不包括开赛前的旧伤。旧票没有目标，只结原有奖金。
+  function commercialBonus(ticket, res) {
+    if (!ticket.goal || !res.win || res.draw) return {};
+    const bonus = SA.RULES.league.commercial[ticket.tier].bonus;
+    if (ticket.goal === 'intact') return res.losses?.length === 0 ? { bonus } : {};
+    // 顺着实际伤害榜找获奖击破，直接把页码交给战报。连带脱落的零件不算击破。
+    const bonusIndex = res.dealtParts?.findIndex(part => part.destroyed && ticket.targets.some(([layer, r, c]) =>
+      part.layer === layer && part.r === r && part.c === c));
+    return bonusIndex >= 0 ? { bonus, bonusIndex } : {};
   }
 
   // 每次正式晋级提高基础出场奖金，按五镑取整。只记开赛时的晋级数，
@@ -576,15 +595,16 @@ SA.S = (() => {
       save();
     }
     const promotions = SA.Camp.crownWins() - 3;
-    return rules.map((_, tier) => {
+    return rules.map((rule, tier) => {
       const draw = D.commercial[tier], car = commercialCar(tier, draw);
       const key = 'commercial:' + tier, prize = commercialPrize(tier, draw.slot, promotions), id = commercialId(tier, draw.slot);
       return { key, mode: 'commercial', rank: tier + 1, met: metRival(id), name: car.name, v: car.vehicle,
+        goal: commercialGoal(rule, draw.slot, car.vehicle).goal, bonus: rule.bonus,
         rating: SA.V.stats(car.vehicle).rating, prize, gifts: [], replay: true,
         start: () => {
           if (d !== D || D.commercial[tier] !== draw || SA.Camp.crownWins() !== promotions + 3) return;
           const foe = commercialCar(tier, draw);
-          const ticket = { tier, slot: draw.slot, promotions, contract: D.battles };
+          const ticket = { tier, slot: draw.slot, promotions, contract: D.battles, ...commercialGoal(rule, draw.slot, foe.vehicle) };
           D.commercialTicket = ticket;
           const started = startRival(id, { mode: 'campaign', stageKey: key, scene: ['rural', 'alley', 'suburb'][tier],
             replay: true, commercial: true, slot: draw.slot, contract: D.battles, enemyName: foe.name,
@@ -788,14 +808,16 @@ SA.S = (() => {
         const ticket = commercialTicket(res.opts);
         if (!res.replay || !ticket) return { lines, pre, money0 };
         const prize = commercialPrize(ticket.tier, ticket.slot, ticket.promotions);
+        const { bonus = 0, bonusIndex } = commercialBonus(ticket, res);
         delete d.commercialTicket;
         d.battles++;
         if (res.win && !res.draw) {
-          d.money += prize;
+          d.money += prize + bonus;
           lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(prize)));
+          if (bonus) lines.push(SA.Config.text('league_bonus_pay', formatMoney(bonus)));
         }
         save();
-        return { lines, pre, money0 };
+        return { lines, pre, money0, bonus, bonusIndex };
       }
       const key = /^(\d+),(\d+)$/.exec(String(res.opts?.stageKey || ''));
       stage = key && SA.Camp.stage(+key[1], +key[2]);
