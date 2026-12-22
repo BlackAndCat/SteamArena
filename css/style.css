@@ -1360,6 +1360,8 @@ body[data-yard] #screen { min-height: 0; }
 .dash-fig { display: grid; justify-items: center; gap: 2px; }
 .dash-fig span, .dash-lamp span, .dash-hp span { font: bold 13px SimSun, serif; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; }
 .dash-fig.bad span { color: #ff8a5c; }
+.dash-fig .heat-key { height: 15px; white-space: nowrap; }
+.dash-fig .heat-key kbd { min-width: 16px; margin: 0 4px 0 0; padding: 0 2px; background: #ffe1a1; color: #341909; border: 1px solid #9f5827; box-shadow: 0 1px #100e12; font: bold 12px/12px monospace; text-shadow: none; }
 .dash-hull { display: grid; gap: 6px; align-content: end; }
 .dash-hp { display: flex; align-items: center; gap: 8px; }
 .dash-lamps { display: flex; gap: 8px; }

@@ -259,6 +259,8 @@
     "battle_view_tutorial_hint_touch": "Left stick to drive · Hold on the screen with your right hand to aim; fire automatically when the crosshair tightens, or release early to fire{{0}}",
     "battle_view_tutorial_rotate": "Turn your phone sideways first for a larger view: drive with your left hand and fire with your right.",
     "battle_view_vent": "Emergency vent",
+    "battle_view_vent_short": "Vent",
+    "battle_view_vent_key": "Press Q for an emergency vent that briefly cools the boiler. Once per battle.",
     "battle_view_vent_title": "Open the safety valve to greatly reduce heat. One use only",
     "battle_view_water": "Water",
     "battle_view_water_title": "Cooling water {{0}} / {{1}}",

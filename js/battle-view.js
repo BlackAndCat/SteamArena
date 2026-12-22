@@ -1633,6 +1633,9 @@ SA.BattleView.create = function createBattleView(api) {
       g.save(); g.translate(ax, ay); g.scale(size, size); g.translate(-ax, -ay);
       if (feel.breach) g.globalAlpha = 0.38;
       reticle(B.aim[0], B.aim[1], aimT);
+      if (hud.partTag && !B.watching && !B.ending && B.p.sel && B.p.heat > B.p.heatMax * T.HEAT_ALERT) {
+        drawHeatWarning(ax, ay);
+      }
       const mark = feel?.mark;
       if (mark && mark.until > t) {
         const k = Math.min(1, (mark.until - t) / 0.14), a = 7 + 4 * k, b = a + (mark.broken ? 9 : 5);
@@ -1912,6 +1915,41 @@ SA.BattleView.create = function createBattleView(api) {
     // 中心：十字小点
     g.fillStyle = P.black; g.fillRect(x - 3, y - 3, 7, 7);
     g.fillStyle = full ? hi : P.white; g.fillRect(x - 1, y - 1, 3, 3);
+  }
+
+  // 玩家盯着敌炮时也能看到升温。只显示热表的警戒段，水银柱越高，离锅炉爆炸越近。
+  // 靠近左边缘时换到右下方让开沙漏，触屏避开拇指圈。图形跟随屏幕，不随镜头放大。
+  function drawHeatWarning(ax, ay) {
+    const heat = B.p.heat / B.p.heatMax, danger = heat >= 0.9;
+    const fill = Math.round(14 * clamp((heat - T.HEAT_ALERT) / (1 - T.HEAT_ALERT), 0, 1));
+    const [x, y] = toScreen(ax, ay), unit = hud.heatUnit;
+    const gap = touchUI ? 60 * unit : Math.max(50, 38 * unit);
+    const flip = x < gap + 34 * unit;
+    // 盯住驾驶舱时，邻格往往就是下一门要拆的炮。把热表让到车头外，近景则限制离准星的距离。
+    const nose = (frontEdge(B.e) - B.cam.x) * B.cam.z;
+    const px = flip ? x + gap : clamp(nose - 22 * unit, Math.max(32 * unit, x - 160 * unit), x - gap);
+    const py = clamp(y + (flip ? 28 * unit : 0), 16 * unit, H - 16 * unit);
+    const hot = danger ? '#ff5c37' : '#ffa639';
+    g.save();
+    g.setTransform(unit * DPX, 0, 0, unit * DPX, Math.round(px * DPX), Math.round(py * DPX));
+    g.fillStyle = '#261312'; g.fillRect(-5, -13, 10, 21); g.fillRect(-7, 3, 14, 10);
+    g.fillStyle = '#ffedbf'; g.fillRect(-3, -11, 6, 18); g.fillRect(-5, 5, 10, 6);
+    g.fillStyle = '#492925'; g.fillRect(-2, -10, 4, 16);
+    g.fillStyle = hot; g.fillRect(-2, 4 - fill, 4, fill + 5); g.fillRect(-4, 6, 8, 4);
+    if (danger) {
+      g.fillStyle = '#261312'; g.fillRect(6, -12, 7, 15);
+      g.fillStyle = '#fff2b8'; g.fillRect(8, -10, 3, 6); g.fillRect(8, -2, 3, 3);
+    }
+    // 一次性阀门用掉后只保留温度计。即使热量仍高也不再暗示可以重复泄压。
+    if (hud.ventHint && !B.p.vented && !hud.vent.disabled) {
+      const keyX = flip ? 24 : -19;
+      g.fillStyle = '#261312'; g.fillRect(keyX - 10, -10, 20, 21);
+      g.fillStyle = '#af672a'; g.fillRect(keyX - 8, -8, 16, 17);
+      g.fillStyle = '#ffe1a1'; g.fillRect(keyX - 8, -8, 16, 15);
+      g.fillStyle = '#341909'; g.font = 'bold 14px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('Q', keyX, 0);
+    }
+    g.restore();
   }
 
   // 只显示实际能用的炮。准星和仪表共用同一算法，避免被堵住的一门让另一门看似已经就绪。
@@ -2701,6 +2739,12 @@ SA.BattleView.create = function createBattleView(api) {
       return h('div', { class: 'bt-dash px-sk px-sk-iron' }, hud.keys, driveButtons(),
         h('div', { class: 'dash-act' }, retreatButton()));
     }
+    // 桌面只在高温且能泄压时替换表下的短标签。复用原 Q 键，不改变触屏按钮或页面编辑器的隐藏设置。
+    if (!touchUI && !B.trial && !B.opening && !B.watching && !isRoute()) {
+      hud.boilerLabel = hud.gaugeFig.lastElementChild;
+      hud.ventHint = h('span', { class: 'heat-key', hidden: true }, h('kbd', {}, 'Q'), SA.Config.text('battle_view_vent_short'));
+      hud.gaugeFig.append(hud.ventHint);
+    }
     const route = isRoute();
     if (route) {
       hud.coal = pxCanvas(); hud.cargo = pxCanvas();
@@ -2852,7 +2896,16 @@ SA.BattleView.create = function createBattleView(api) {
     hud.vent.classList.toggle('urgent', hot && !p.vented && !p.dead);
     paint(hud.gauge, `${Math.round(heat * 60)}|${hot && blink}`, () => X.gauge(22, heat, T.HEAT_ALERT, hot && blink));
     hud.gaugeFig.classList.toggle('bad', hot);
-    hud.gaugeFig.title = SA.Config.text('battle_view_heat_title', SA.Phys.fmtTemp(SA.Phys.temp(p.heat, p.heatCapacity)), SA.Phys.fmtHeat(p.heat), SA.Phys.fmtHeat(p.heatMax));
+    let heatTitle = SA.Config.text('battle_view_heat_title', SA.Phys.fmtTemp(SA.Phys.temp(p.heat, p.heatCapacity)), SA.Phys.fmtHeat(p.heat), SA.Phys.fmtHeat(p.heatMax));
+    if (hud.ventHint) {
+      const ready = live && !B.intro && !p.vented && !hud.vent.disabled;
+      if (hud.boilerLabel.hidden !== (hot && ready)) {
+        hud.boilerLabel.hidden = hot && ready;
+        hud.ventHint.hidden = !hud.boilerLabel.hidden;
+      }
+      if (ready) heatTitle += '\n' + SA.Config.text('battle_view_vent_key');
+    }
+    if (hud.gaugeFig.title !== heatTitle) hud.gaugeFig.title = heatTitle;
     const wf = p.waterMax ? p.water / p.waterMax : 0, low = p.waterMax > 0 && wf < T.WATER_LOW_RATIO;
     paint(hud.tube, `${Math.round(wf * 40)}|${low && blink}`, () => X.tube(46, wf, P.water, low && blink));
     hud.tubeFig.classList.toggle('bad', low);
@@ -4710,6 +4763,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     let s = Math.min(aw / W, ah / H);
     const cw = Math.round(W * s), ch = Math.round(H * s);
+    hud.heatUnit = clamp(W / Math.max(1, cw), 1, 3.5);
     // 低像素密度竖屏也保留可放大的车体细节，避免从已经缩成几像素的格子里取样。
     const dpr = Math.max(window.devicePixelRatio || 1, touch && s > 0 && window.innerHeight > window.innerWidth ? 0.72 / s : 1);
     cv.style.width = `${cw}px`;

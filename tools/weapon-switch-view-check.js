@@ -150,4 +150,28 @@ Object.assign(focus.hud, { brokenPart: mount, brokenAt: 2.5 });
 assert.equal(hover(2.5, null, { phase: 'asked' }), '');
 Object.assign(focus.hud, { brokenPart: mount, brokenAt: 2 });
 assert.equal(hover(3.1, null), '');
-console.log(JSON.stringify({ dynamicGroup: true, freshR: true, heldFireBlocked: true, touchTarget: true, otherStage: true, inspectedPart: true }));
+// 高温时泄压只提示尚能用的那一次。记录实际绘制坐标，防止转到屏幕边缘时遮挡瞄点或跑出画布。
+let cueX, cueY, labels = [];
+const heat = vm.createContext({
+  B: { p: { heat: 96, heatMax: 100 }, e: {}, cam: { x: 0, z: 1 } },
+  hud: { vent: { disabled: false }, ventHint: {}, heatUnit: 1 }, T: { HEAT_ALERT: .75 },
+  H: 720, DPX: 1, touchUI: false, toScreen: (x, y) => [x, y], frontEdge: () => 800,
+  clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)),
+  g: { save() {}, restore() {}, fillRect() {}, fillText: str => labels.push(str),
+    setTransform(a, b, c, d, x, y) { cueX = x; cueY = y; } },
+});
+vm.runInContext(section('  function drawHeatWarning(', '  function reloadFrac('), heat);
+heat.drawHeatWarning(910, 390);
+assert.deepStrictEqual(labels, ['Q']);
+assert(cueX < 800 && cueX > 740 && cueY === 390, '热表挡住了车头的炮');
+labels = [];
+heat.B.p.vented = true;
+heat.drawHeatWarning(2, 719);
+assert(cueX > 35 && cueY < 708 && !labels.length, '边缘的温度计越界或泄压后仍催按 Q');
+heat.B.p.vented = false;
+heat.touchUI = true;
+heat.hud.ventHint = null;
+heat.hud.heatUnit = 3;
+heat.drawHeatWarning(930, 5);
+assert(cueX <= 750 && cueY >= 39 && !labels.length, '触屏提示与拇指重叠或出现键帽');
+console.log(JSON.stringify({ dynamicGroup: true, freshR: true, heldFireBlocked: true, touchTarget: true, otherStage: true, inspectedPart: true, heatCue: true }));
