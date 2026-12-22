@@ -187,3 +187,4 @@ SA.BUILD_VIS += '+shop-preview'; // 蓝图试摆标出实际落点，清单就�
 SA.BUILD_VIS += '+bastion-sight'; // 圣堂测距刻度随炮口计时收拢，受击时回弹冒汽。
 SA.BUILD_VIS += '+heat-sight'; // 高温时准星侧面显示温度计，桌面锅炉表提示可用的泄压键。
 SA.BUILD_VIS += '+commercial-recap'; // 商赛海报标明旧伤规则，胜局也能翻看双方的战损图。
+SA.BUILD_VIS += '+hit-parts'; // 实战命中叉跟随实际受伤的部件，零件下沿短暂显示实扣刻度。

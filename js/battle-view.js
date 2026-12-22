@@ -110,7 +110,27 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
-  // 冲击波、准星四角和命中高光都由实际受击事件驱动。机关枪无停顿，擦地、跳弹也不算击穿。
+  // 对战仪表开启时，命中反馈绑在实际扣血的实物上。侧挂与主体即使同格，也不能串用耐久。
+  // 受击事件在扣血后送达。同一件短促连射只留一段损失，超额伤害和连带脱落不重复计入。
+  function markHit(d) {
+    if (!d.attackerP || d.p || d.armor === 'bounce' || d.damage < 1) return;
+    const now = B.t + feel.tail;
+    if (hud.partTag) {
+      const cell = B.e.v[d.layer][d.r][d.c];
+      const hits = hud.hits ||= new Map(), prior = hits.get(cell);
+      const loss = d.damage + (prior && now - prior.at < 0.26 ? prior.loss : 0);
+      hits.set(cell, { r: d.r, c: d.c, at: now, loss, hp: cell.hp, max: SA.V.maxHp(cell),
+        broken: d.broken, through: d.armor === 'through' || d.source === 'through' });
+      return;
+    }
+    // 教学镜头和试驾仍用原准星节拍。同一发轻擦后件时不覆盖前件的击毁标记。
+    const same = d.strike && feel.mark?.strike === d.strike;
+    const broken = d.broken || (same && feel.mark.broken);
+    feel.mark = { strike: d.strike, until: now + (broken ? 0.24 : 0.14), broken,
+      through: d.armor === 'through' || d.source === 'through' || (same && feel.mark.through) };
+  }
+
+  // 冲击波、命中叉和受击高光都由实际受击事件驱动。机关枪无停顿，擦地、跳弹也不算击穿。
   function battleFx(type, d) {
     if (!feel) return;
     const dir = d.p ? -1 : 1;
@@ -158,13 +178,7 @@ SA.BattleView.create = function createBattleView(api) {
       vpart('muzzle', d.x - Math.cos(d.angle) * offset, d.y - Math.sin(d.angle) * offset, 0, 0,
         0.065 + shot.flare / 1000, { angle: d.angle, length: heavy ? 74 : shot.flare });
     } else if (type === 'hit') {
-      if (d.attackerP && d.armor !== 'bounce' && d.damage >= 1) {
-        // 一发打坏前件后可能只擦伤后件，后一次命中不能把本发的破坏标记覆盖成普通命中。
-        const same = d.strike && feel.mark?.strike === d.strike;
-        const broken = d.broken || (same && feel.mark.broken);
-        feel.mark = { strike: d.strike, until: B.t + feel.tail + (broken ? 0.24 : 0.14), broken,
-          through: d.armor === 'through' || d.source === 'through' || (same && feel.mark.through) };
-      }
+      markHit(d);
       // 同一发最多两次后续命中。账本本帧已经结清，只把相邻破口的短促声光分两拍呈现。
       if (B.trial?.heavyView && !feel.breach && d.attackerP && d.sourceId === 'cannon_heavy' && d.armor !== 'bounce') {
         if (d.source === 'projectile') feel.path = { last: d, pulses: [] };
@@ -1553,6 +1567,8 @@ SA.BattleView.create = function createBattleView(api) {
   function draw(worldOnly = false) {
     if (B.opening?.pinned) siegeCamera(B.opening);
     const t = B.t + feel.tail + (B.intro?.reel ? B.intro.clock : 0), cam = B.cam, Z = cam.z * DPX, sur = api.surrenderState();
+    // 升旗会停住战斗时钟，拒降恢复战斗时不能再闪上一轮的命中。
+    if (sur) hud.hits?.clear();
     const aimT = !B.opening?.pinned && B.aim && B.e && !B.e.dead ? targetAt(B.e, B.aim[0], B.aim[1]) : null;
     const shot = feel.report;
     let pulse = feel.jolt;
@@ -1637,16 +1653,7 @@ SA.BattleView.create = function createBattleView(api) {
         drawHeatWarning(ax, ay);
       }
       const mark = feel?.mark;
-      if (mark && mark.until > t) {
-        const k = Math.min(1, (mark.until - t) / 0.14), a = 7 + 4 * k, b = a + (mark.broken ? 9 : 5);
-        g.save(); g.translate(B.aim[0], B.aim[1]); g.globalAlpha *= k;
-        for (let i = 0; i < 4; i++) {
-          g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(a, a); g.lineTo(b, b);
-          g.lineWidth = 4; g.strokeStyle = P.black; g.stroke();
-          g.lineWidth = 2; g.strokeStyle = mark.broken ? '#ff9a54' : mark.through ? '#8be9f2' : P.white; g.stroke();
-        }
-        g.restore();
-      }
+      if (mark && mark.until > t) hitCross(mark, ax, ay, mark.until - t, 1);
       g.restore();
     }
     if (sur) {
@@ -1687,6 +1694,21 @@ SA.BattleView.create = function createBattleView(api) {
       hud.partName.textContent = SA.uniqueRule(cell)?.name || M[cell.id].name;
       hud.partHp.textContent = hp + '/' + SA.V.maxHp(cell);
       tag.classList.toggle('broken', !!broken);
+    }
+    // 飘字是一发的合计，准星指向的零件却可能毫发无损。只补一件真正受伤的邻件，
+    // 写它自己的实扣，不把飞散碎屑、敌车自爆或更换瞄点前的命中归给当前这一枪。
+    let other, loss = 0;
+    if (!broken && hud.hits?.size) for (const [part, hit] of hud.hits) {
+      if (part === cell || hit.broken || hit.at < hud.hoverAt || hit.loss <= loss) continue;
+      other = part; loss = hit.loss;
+    }
+    if (hud.hitPart !== other || hud.hitLoss !== loss) {
+      hud.hitPart = other; hud.hitLoss = loss;
+      hud.hitLabel.hidden = !other;
+      if (other) {
+        hud.hitName.textContent = SA.uniqueRule(other)?.name || M[other.id].name;
+        hud.hitAmount.textContent = '−' + Math.round(loss);
+      }
     }
     // 贴近履带下方的空地，避开上方伤害数字。按镜头坐标定位，无需逐帧读取页面布局。
     const center = (cellX(e, e.minCol) + C + frontEdge(e)) / 2;
@@ -2348,6 +2370,42 @@ SA.BattleView.create = function createBattleView(api) {
       B.shake = Math.max(B.shake || 0, 2.5);
     }
   }
+  // 四道短斜线只闪一次。实战缩到一格内，试驾与序战保持原准星尺寸。
+  function hitCross(mark, x, y, left, scale) {
+    const k = Math.min(1, left / 0.14), a = (7 + 4 * k) * scale, b = a + (mark.broken ? 9 : 5) * scale;
+    g.save(); g.translate(x, y); g.globalAlpha *= k;
+    for (let i = 0; i < 4; i++) {
+      g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(a, a); g.lineTo(b, b);
+      g.lineWidth = 4; g.strokeStyle = P.black; g.stroke();
+      g.lineWidth = 2; g.strokeStyle = mark.broken ? '#ff9a54' : mark.through ? '#8be9f2' : P.white; g.stroke();
+    }
+    g.restore();
+  }
+
+  // 直接沿用敌车的镜像、坡度、悬挂和后坐变换。短刻度贴在受击件内沿，亮段为剩余耐久，
+  // 橙段为刚扣除的部分。与上方整发合计数字分开，准星瞄准的另一件依旧读自己的耐久。
+  function drawHitParts(lp, py) {
+    const now = B.t + feel.tail;
+    for (const [cell, hit] of hud.hits) {
+      const age = now - hit.at, life = hit.broken ? 0.24 : 0.78;
+      if (age >= life || (!hit.broken && !alive(cell))) { hud.hits.delete(cell); continue; }
+      const f = SA.fp(cell.id), w = f.w * C, h = f.h * C;
+      const x = PADX + hit.c * C - lp + w / 2, y = hit.r * C - py;
+      const left = (hit.broken ? 0.24 : 0.14) - age;
+      if (left > 0) hitCross(hit, x, y + h / 2, left, 0.55);
+      if (hit.broken) continue;
+      const n = Math.min(w - 4, 42), edge = x + n / 2, bottom = y + h - 3;
+      const hp = Math.max(1, Math.round(n * hit.hp / hit.max));
+      const old = Math.min(n, Math.max(hp + 1, Math.round(n * (hit.hp + hit.loss) / hit.max)));
+      g.save();
+      g.globalAlpha *= Math.min(1, (life - age) / 0.17);
+      g.fillStyle = '#120e0e'; g.fillRect(edge - n - 1, bottom - 2, n + 2, 5);
+      g.fillStyle = '#ff8654'; g.fillRect(edge - old, bottom - 1, old, 3);
+      g.fillStyle = '#a2ecf0'; g.fillRect(edge - hp, bottom - 1, hp, 3);
+      g.restore();
+    }
+  }
+
   function drawVehicle(s, cvs, hl, Z) {
     // 炮管先退，车身在原阻尼弹簧上稍后达到峰值。按整车限幅，多门齐放也不累加镜头偏移。
     const w = B.trial?.originalView || !effectsOn() ? s.anim.body.x : clamp(s.anim.body.x * 1.45, -4.5, 4.5);
@@ -2400,6 +2458,7 @@ SA.BattleView.create = function createBattleView(api) {
       const f = SA.fp(s.v[hl.layer][hl.r][hl.c].id), lx = PADX + hl.c * C, ly = hl.r * C;
       highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py);   // 本地坐标：跟着车身晃动、倾斜、敌方镜像
     }
+    if (hud.hits?.size && s === B.e && !B.ending) drawHitParts(lp, py);
     g.restore();
   }
 
@@ -4559,7 +4618,9 @@ SA.BattleView.create = function createBattleView(api) {
     if (B.opening) btRoot.classList.add('bt-prologue');
     if (hud.simple) { btRoot.classList.add('bt-onboarding'); hud.top.hidden = true; }
     if (!B.opening && !B.trial && !route && !hud.simple && B.e) {
-      hud.partTag = h('div', { class: 'bt-part' }, hud.partName = h('b'), hud.partHp = h('span'));
+      hud.hitLabel = h('i', {}, hud.hitName = h('b'), hud.hitAmount = h('span'));
+      hud.hitLabel.hidden = true;
+      hud.partTag = h('div', { class: 'bt-part' }, hud.hitLabel, hud.partName = h('b'), hud.partHp = h('span'));
       hud.partTag.hidden = true;
       hud.stage.append(hud.partTag);
     }

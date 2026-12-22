@@ -123,7 +123,7 @@ const tag = { hidden: true, classList: { toggle: (k, on) => { tag[k] = on; } }, 
 const cannon = { id: 'cannon_s', hp: 14.1, max: 53 }, mount = { id: 'loader', hp: 21, max: 21 };
 const focus = vm.createContext({
   B: { p: {}, e: { v: { body: [[cannon]], side: [[mount]] } }, cam: { w: 1280, x: 0 } },
-  hud: { partTag: tag, partName: {}, partHp: {} }, C: 24, cellX: () => 870, frontEdge: () => 760,
+  hud: { partTag: tag, partName: {}, partHp: {}, hitLabel: {}, hitName: {}, hitAmount: {} }, C: 24, cellX: () => 870, frontEdge: () => 760,
   M: { ...context.M, loader: { name: '装弹机' } }, SA: { uniqueRule: () => null, V: { maxHp: c => c.max } },
 });
 vm.runInContext(section('  function showPart(', '  function drawLobShadow('), focus);
@@ -150,6 +150,50 @@ Object.assign(focus.hud, { brokenPart: mount, brokenAt: 2.5 });
 assert.equal(hover(2.5, null, { phase: 'asked' }), '');
 Object.assign(focus.hud, { brokenPart: mount, brokenAt: 2 });
 assert.equal(hover(3.1, null), '');
+// 鼠标指向车后部，真实扣血在车头。命中叉只能在受击格上，不能跟着准星飘走。
+// 镜像绘制以车体局部坐标为准，连击保留最近一串的起点；侧挂和主体分账。
+const plates = [], strokes = [];
+Object.assign(focus, { feel: { tail: 0 }, PADX: 12, alive: c => c.hp > 0,
+  g: { save() {}, restore() {}, fillRect(...rect) { plates.push(rect); } } });
+focus.SA.fp = () => ({ w: 1, h: 1 });
+vm.runInContext(section('  function markHit(', '  function battleFx(') +
+  section('  function drawHitParts(', '  function drawVehicle('), focus);
+focus.hitCross = (hit, x, y) => strokes.push([hit.hp, x, y]);
+focus.B.aim = [1010, 480];
+const hit = { layer: 'body', r: 0, c: 0, damage: 3, p: false, attackerP: true, broken: false };
+for (const bad of [{ p: true }, { attackerP: false }, { armor: 'bounce' }, { damage: 0 }]) focus.markHit({ ...hit, ...bad });
+assert(!focus.hud.hits);
+cannon.hp = 40;
+focus.markHit(hit);
+assert(!focus.feel.mark, '准星位置不应伪造命中');
+focus.drawHitParts(5, 7);
+assert.deepStrictEqual(strokes, [[40, 19, 5]]);
+assert(plates[1][2] > plates[2][2]);
+focus.B.t += 0.2;
+cannon.hp -= 3; mount.hp -= 2;
+focus.markHit(hit);
+focus.markHit({ ...hit, layer: 'side', damage: 2 });
+assert.equal(focus.hud.hits.get(cannon).loss, 6);
+assert.equal(focus.hud.hits.get(mount).loss, 2);
+assert.equal(focus.hud.hits.size, 2);
+// 准星继续读挂件，旁边只显示我方实际打在炮上的六点，其他来源扣掉的血不混进来。
+focus.hud.hovered = mount; focus.hud.hoverAt = 3;
+assert.equal(hover(3.32, 'side'), '装弹机 19/21');
+assert(!focus.hud.hitLabel.hidden);
+assert.equal(focus.hud.hitName.textContent, '小型火炮');
+assert.equal(focus.hud.hitAmount.textContent, '−6');
+hover(3.35, 'body');
+assert.equal(hover(3.6, 'body'), '小型火炮 37/53');
+assert(focus.hud.hitLabel.hidden, '换瞄点后不该把旧伤带给新目标');
+mount.hp = 0;
+focus.drawHitParts(5, 7);
+assert(!focus.hud.hits.has(mount), '支撑脱落后不能再画余量');
+focus.B.t += 0.8;
+focus.drawHitParts(5, 7);
+assert.equal(focus.hud.hits.size, 0);
+focus.hud.partTag = null;
+focus.markHit(hit);
+assert(focus.feel.mark, '原试驾和教学镜头保留准星节奏');
 // 高温时泄压只提示尚能用的那一次。记录实际绘制坐标，防止转到屏幕边缘时遮挡瞄点或跑出画布。
 let cueX, cueY, labels = [];
 const heat = vm.createContext({
