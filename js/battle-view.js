@@ -483,6 +483,13 @@ SA.BattleView.create = function createBattleView(api) {
       }
     }
     if (type === 'ovation') celebrate();
+    // 火花和伤害数字并不说明炸掉了什么。只记直接毁坏的敌件，同一次连锁优先保留准星指向的那件。
+    if (type === 'break' && !data.p && !data.detached && hud.partTag) {
+      const cell = B.e.v[data.layer][data.r][data.c];
+      if (hud.brokenAt !== B.t || cell === hud.hovered) {
+        hud.brokenPart = cell; hud.brokenAt = B.t;
+      }
+    }
     if (type === 'flatten' && effectsOn()) {
       const size = SA.fp(data.id), dir = data.p ? -1 : 1;
       const steel = { w: size.w * C, h: size.h * C, dir, loose: data.loose };
@@ -1574,6 +1581,7 @@ SA.BattleView.create = function createBattleView(api) {
 
     // 电影镜头只保留世界层，不能把战斗伤害数字、准星或弹道预览叠在人物脸上。
     if (worldOnly || B.intro?.reel || B.opening?.pinned) return;
+    if (hud.partTag) showPart(aimT, sur);
     // 叠加层：直接画在设备分辨率上（文字、细条、准星、弹道扇区都是矢量，不再被放大成糊块）
     dg.setTransform(Z, 0, 0, Z, -cam.x * Z, -cam.y * Z);
     dg.imageSmoothingEnabled = false;
@@ -1653,6 +1661,34 @@ SA.BattleView.create = function createBattleView(api) {
         dg.fillStyle = gr; dg.fillRect(rx, ry, rw, rh);
       }
     }
+  }
+
+  // 准星在同一部件上停留后，才在敌车下方露出实物名和耐久，不在整车上挂一排数值。
+  // 读战斗副本的上限，包含材质、关卡和赛季的修正。升旗期间战斗时钟暂停，接着用升旗用时收牌。
+  function showPart(aim, sur) {
+    const tag = hud.partTag, e = B.e;
+    const hover = aim && e.v[aim.layer][aim.r][aim.c];
+    if (hud.hovered !== hover) { hud.hovered = hover; hud.hoverAt = B.t; }
+    const raising = sur?.phase === 'raising' ? sur.elapsed : 0;
+    if (hud.brokenPart && (sur?.phase === 'asked' || B.t - hud.brokenAt + raising >= 0.95)) hud.brokenPart = null;
+    const broken = hud.brokenPart;
+    const cell = broken ? hud.brokenPart : !sur && B.t - hud.hoverAt >= 0.22 && hover;
+    if (!cell || B.intro || B.ending || B.p.dead || hud.switchLesson) {
+      if (!tag.hidden) tag.hidden = true;
+      return;
+    }
+    const hp = broken ? 0 : Math.max(1, Math.round(cell.hp));
+    if (hud.shownPart !== cell || hud.shownHp !== hp) {
+      hud.shownPart = cell; hud.shownHp = hp;
+      hud.partName.textContent = SA.uniqueRule(cell)?.name || M[cell.id].name;
+      hud.partHp.textContent = hp + '/' + SA.V.maxHp(cell);
+      tag.classList.toggle('broken', !!broken);
+    }
+    // 贴近履带下方的空地，避开上方伤害数字。按镜头坐标定位，无需逐帧读取页面布局。
+    const center = (cellX(e, e.minCol) + C + frontEdge(e)) / 2;
+    const x = Math.round((center - B.cam.x) * 1000 / B.cam.w);
+    if (x !== hud.partX) { hud.partX = x; tag.style.setProperty('--track-x', x / 10 + '%'); }
+    if (tag.hidden) tag.hidden = false;
   }
 
   // 寡妇的炮弹常会飞出镜头。用实弹散布后的抛物线，标出下落时穿过车顶高度到路面的一小段。
@@ -4433,6 +4469,11 @@ SA.BattleView.create = function createBattleView(api) {
     hud.root = btRoot;
     if (B.opening) btRoot.classList.add('bt-prologue');
     if (hud.simple) { btRoot.classList.add('bt-onboarding'); hud.top.hidden = true; }
+    if (!B.opening && !B.trial && !route && !hud.simple && B.e) {
+      hud.partTag = h('div', { class: 'bt-part' }, hud.partName = h('b'), hud.partHp = h('span'));
+      hud.partTag.hidden = true;
+      hud.stage.append(hud.partTag);
+    }
     if (touchUI && window.ResizeObserver) {
       const c = hud.scope = h('canvas', { class: 'bt-scope' });
       btRoot.append(h('div', { class: 'bt-detail' }, c));
@@ -4624,7 +4665,13 @@ SA.BattleView.create = function createBattleView(api) {
     // 手机布局：横屏时画面占中间一格（两边是仪表栏），竖屏时画面占满宽、控制件排在下面
     const touch = touchUI && wrap.parentElement && wrap.parentElement.classList.contains('touchui');
     if (touch && hud.aimRing && !hud.aimRing.classList.contains('on')) requestAnimationFrame(() => placeAimRing(null, null, false));
-    if (touch) { aw = wrap.clientWidth; ah = window.innerHeight > window.innerWidth ? aw * H / W : wrap.clientHeight; }
+    if (touch) {
+      aw = wrap.clientWidth;
+      // 极窄触屏的履带离画布底部不到一个字高，把读数移到画布下沿，靶位切换时不再挤动战场。
+      const strip = hud.partTag && aw < 560 ? 28 : 0;
+      hud.stage.style.paddingBottom = strip + 'px';
+      ah = window.innerHeight > window.innerWidth ? aw * H / W : wrap.clientHeight - strip;
+    }
     let s = Math.min(aw / W, ah / H);
     const cw = Math.round(W * s), ch = Math.round(H * s);
     // 低像素密度竖屏也保留可放大的车体细节，避免从已经缩成几像素的格子里取样。

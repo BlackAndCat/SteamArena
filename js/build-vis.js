@@ -180,3 +180,4 @@ SA.BUILD_VIS += '+gun-locator'; // 车间性能单可逐门定位被挡的炮和
 SA.BUILD_VIS += '+duke-barbs'; // 公爵抛钩前以收拢的倒刺标明瞄点与出手时机。
 SA.BUILD_VIS += '+decision-loss-chain'; // 计时鼓两侧亮分，战报图纸同时标明断点和连带损失。
 SA.BUILD_VIS += '+widow-shadow'; // 按来弹实际轨迹提示寡妇抛射的下落区间。
+SA.BUILD_VIS += '+aimed-part'; // 准星停稳时显示敌件实际耐久，击毁后短暂保留实物名。

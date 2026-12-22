@@ -118,4 +118,36 @@ for (const update of [{}, { lossLead: '', immobile: false }]) {
   assert(rendered[1].attrs.class.includes('tut-glow'));
   assert.equal(rendered[1].children[0].children[0], 'R');
 }
-console.log(JSON.stringify({ dynamicGroup: true, freshR: true, heldFireBlocked: true, touchTarget: true, otherStage: true }));
+// 同一格的侧挂、主体必须按实物识别。瞄准一掠而过不亮牌，显示战斗副本的实际耐久上限。
+const tag = { hidden: true, classList: { toggle: (k, on) => { tag[k] = on; } }, style: { setProperty() {} } };
+const cannon = { id: 'cannon_s', hp: 14.1, max: 53 }, mount = { id: 'loader', hp: 21, max: 21 };
+const focus = vm.createContext({
+  B: { p: {}, e: { v: { body: [[cannon]], side: [[mount]] } }, cam: { w: 1280, x: 0 } },
+  hud: { partTag: tag, partName: {}, partHp: {} }, C: 24, cellX: () => 870, frontEdge: () => 760,
+  M: { ...context.M, loader: { name: '装弹机' } }, SA: { uniqueRule: () => null, V: { maxHp: c => c.max } },
+});
+vm.runInContext(section('  function showPart(', '  function drawLobShadow('), focus);
+const hover = (t, layer, flag) => {
+  focus.B.t = t;
+  focus.showPart(layer && { layer, r: 0, c: 0 }, flag);
+  return tag.hidden ? '' : focus.hud.partName.textContent + ' ' + focus.hud.partHp.textContent;
+};
+assert.equal(hover(1, 'body'), '');
+assert.equal(hover(1.1, 'side'), '');
+assert.equal(hover(1.36, 'side'), '装弹机 21/21');
+assert.equal(hover(1.4, 'body'), '');
+assert.equal(hover(1.7, 'body'), '小型火炮 14/53');
+cannon.hp = 0.1;
+assert.equal(hover(1.8, 'body'), '小型火炮 1/53');
+assert.equal(hover(1.9, null), '');
+Object.assign(focus.hud, { brokenPart: mount, brokenAt: 2 });
+assert.equal(hover(2.4, null, { phase: 'raising', elapsed: 0.1 }), '装弹机 0/21');
+assert(tag.broken);
+// 升白旗时战斗停表，击毁牌仍按演出时间收回。拒降后也不再重现。
+assert.equal(hover(2.4, null, { phase: 'raising', elapsed: 0.6 }), '');
+assert.equal(hover(2.4, null), '');
+Object.assign(focus.hud, { brokenPart: mount, brokenAt: 2.5 });
+assert.equal(hover(2.5, null, { phase: 'asked' }), '');
+Object.assign(focus.hud, { brokenPart: mount, brokenAt: 2 });
+assert.equal(hover(3.1, null), '');
+console.log(JSON.stringify({ dynamicGroup: true, freshR: true, heldFireBlocked: true, touchTarget: true, otherStage: true, inspectedPart: true }));

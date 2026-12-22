@@ -1270,6 +1270,21 @@ body[data-yard] #screen { min-height: 0; }
    战场上不挂框：上方两块铁名牌 + 正中计时鼓压在画面上；车况、警报、武器、按钮在下面一条铁皮仪表台 */
 .bt { gap: 6px; padding-bottom: 8px; }
 .bt-stage { position: relative; line-height: 0; }
+/* 敌件读数只在准星停稳或击毁时出现，随敌车移动，限制在画布内且不拦截触摸。 */
+.bt-part {
+  position: absolute; bottom: 8px; left: clamp(min(126px, 40%), var(--track-x), max(100% - 126px, 60%));
+  transform: translateX(-50%); max-width: min(244px, 80%); width: max-content; pointer-events: none;
+  padding: 4px 9px; border: 2px solid #907247; box-shadow: 0 0 0 2px #110f13, inset 0 2px #414452;
+  font: bold 15px/1.25 SimSun, serif; background: #19202bee; color: #ffeac3; white-space: nowrap;
+}
+.bt-part:not([hidden]) { display: flex; gap: 9px; align-items: center; }
+.bt-part b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bt-part span { color: #ffdc7e; font: bold 15px/1 monospace; }
+.bt-part.broken { border-color: #bd6247; }
+.bt-part.broken span { color: #ff9976; }
+.bt-part.broken::before { content: '×'; font: bold 19px/12px monospace; color: #ff9065; }
+.bt.touchui .bt-part { bottom: 3px; padding: 2px 5px; font-size: 12px; gap: 5px; }
+.bt.touchui .bt-part span { font-size: 12px; }
 .bt-top { position: absolute; left: 10px; right: 10px; top: 8px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; line-height: 1.2; }
 .bt-plate { padding: 0 6px; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; font: bold 15px SimSun, serif; letter-spacing: .08em; white-space: nowrap; }
 .bt-clock { display: grid; justify-items: center; gap: 2px; }
