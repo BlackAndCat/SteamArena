@@ -134,6 +134,73 @@ function cooling() {
   return { legal: legal.length, installedPositions: landed.size };
 }
 
+/** 走真实商店行和蓝图指针。只把付款停在确认前，模拟玩家在贷款窗口停留和取消。 */
+function preview() {
+  const { SA, doc, elements, frames, flushTimers, context } = workshopRuntime();
+  const create = doc.createElement;
+  doc.createElement = tag => {
+    const el = create(tag);
+    el.querySelector = () => null;
+    return el;
+  };
+  context.Node = { [Symbol.hasInstance]: value => !!value?.tagName };
+  SA.Guide = { seen: () => true, clear() {}, stepText: () => '' };
+  SA.S.load();
+  assert(SA.S.skipTutorial());
+  const d = SA.S.d, v = d.vehicle, old = v.body[8][7];
+  v.body[6][7] = SA.newCell('tank_tall', 1);
+  assert(SA.V.stats(v).canDeploy);
+  let payment;
+  SA.UI.pay = data => { payment = data; };
+  SA.Editor.open();
+  const latest = key => elements.findLast(el => el['data-page-key'] === key);
+  const toggle = elements.findLast(el => el.type === 'checkbox');
+  toggle.checked = true; toggle.dispatch('change');
+  const cv = elements.findLast(el => el.tagName === 'CANVAS' && el._draws && el.width > 100);
+  cv.getBoundingClientRect = () => ({ left: 0, top: 0, right: cv.width, bottom: cv.height, width: cv.width, height: cv.height });
+  const pending = [...frames]; frames.clear(); for (const [, fn] of pending) fn();
+  const m = cv._draws.find(o => o.image?.width >= cv.width && o.image.height === cv.height).matrix;
+  const place = (r, c) => {
+    const xy = { clientX: m[0] * (SA.SPR.PADX + (c + 0.5) * SA.K.CELL) + m[4], clientY: m[3] * (r + 1) * SA.K.CELL + m[5] };
+    cv.dispatch('pointerdown', xy); doc.dispatch('pointerup', xy); flushTimers();
+  };
+  const assets = () => JSON.stringify([v, d.inv, d.stockCells, d.money, d.debt]);
+  const before = assets(), price = SA.buyPrice('boiler_s'), cash = d.money;
+  latest('inventory:boiler_s').dispatch('click');
+  place(8, 7);
+  assert.strictEqual(assets(), before, '无货试摆压住同款锅炉时误拆实物');
+  place(8, 6);
+  const first = latest('fit:boiler_s');
+  assert(first && !payment && assets() === before, '试摆不能自动付款或安装');
+  doc.dispatch('keydown', { key: 'Escape' });
+  first.dispatch('click');
+  assert(!payment && assets() === before, '取消后的旧报价不能生效');
+  latest('inventory:boiler_s').dispatch('click');
+  place(8, 6);
+  const second = latest('fit:boiler_s');
+  const tabs = elements.filter(el => el.className?.startsWith('ed-tab '));
+  // 末尾的冲撞分类不含锅炉。切走再回到全部，不能留下旧报价或旧落点。
+  tabs.at(-1).dispatch('click');
+  second.dispatch('click');
+  assert(!payment && assets() === before, '切换分类后仍能购买已消失的试摆件');
+  elements.findLast(el => el.title === SA.Config.text('editor_8cf2d1e66c01')).dispatch('click');
+  latest('inventory:boiler_s').dispatch('click');
+  place(6, 7); latest('fit:boiler_s').dispatch('click');
+  assert(payment?.amount === price && assets() === before);
+  // 等待确认时换下目标位置的物件。旧报价不得拆掉新件，也不能先借款再发现失败。
+  const tank = v.body[6][7]; v.body[6][7] = SA.newCell('tank_tall', 1);
+  assert.strictEqual(payment.beforePay(), false);
+  v.body[6][7] = tank;
+  SA.Editor.refresh();
+  assert(payment.beforePay() && assets() === before);
+  SA.S.payAmount(price); payment.onPaid();
+  assert(v.body[8][7] === old && v.body[6][7].id === 'boiler_s');
+  assert.strictEqual(d.money, cash - price);
+  assert.strictEqual(SA.S.invCount('boiler_s'), 0);
+  assert.strictEqual(SA.S.invCount('tank_tall'), 1);
+  return { price, remaining: d.money };
+}
+
 /** 热量换算与隐藏细节使用真实 UI，逐一模拟悬浮、焦点、键盘和触摸。 */
 function performance() {
   const { SA, doc, context } = workshopRuntime();
@@ -169,7 +236,7 @@ function performance() {
   return true;
 }
 
-function run() { return { selling: selling(), cooling: cooling(), performance: performance() }; }
+function run() { return { selling: selling(), cooling: cooling(), preview: preview(), performance: performance() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }

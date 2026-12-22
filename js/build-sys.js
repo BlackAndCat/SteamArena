@@ -151,3 +151,4 @@ SA.BUILD_SYS += '+decision-loss-chain'; // 计时裁决停表，战损保留每�
 SA.BUILD_SYS += '+widow-relocate'; // 煤灰寡妇越箱抛射，利用装填换位，隔次试探炮位。
 SA.BUILD_SYS += '+boiler-units'; // 锅炉说明按材质实算动力，公制马力单位跟随语言。
 SA.BUILD_SYS += '+dealt-parts'; // 实战按敌方实物分别累计我方造成的耐久损失，不计掉件余量。
+SA.BUILD_SYS += '+shop-placement'; // 试摆和实际装车共用换件检查，确认购买后才允许借款并扣钱。

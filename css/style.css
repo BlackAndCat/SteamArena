@@ -403,8 +403,8 @@ kbd { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 2px; fon
 .mrow .cnt small { font-size: 10px; color: var(--muted); }
 .mrow .cnt.buy b { font-size: 15px; color: var(--brass3); }
 .mrow.unowned { background: var(--dark2); box-shadow: inset 2px 2px 0 var(--dark3); }
-.mrow.unowned .pic canvas { opacity: .6; filter: grayscale(.5); }
-.mrow.unowned .nm { color: var(--iron4); }
+/* 货架上的商品已经解锁，和库存一样保留原色。区分两者用黄铜价签和库存枚数。 */
+.mrow.unowned:not(:has(.cnt.buy)) .pic canvas { opacity: .6; filter: grayscale(.5); }
 .mrow.cat-mobility { border-left-color: var(--gauge2); }
 .mrow.cat-firepower { border-left-color: var(--brass2); }
 .mrow.cat-ram { border-left-color: #a4553a; }
@@ -1045,6 +1045,7 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
 .ed-sheet-paper { display: grid; gap: 8px; align-content: start; padding: 4px 6px; color: #2a1a05; font: 14px/1.5 SimSun, serif; min-height: 100%; }
 .ed-sheet-t { text-align: center; border-bottom: 2px solid #2a1a05; padding-bottom: 2px; }
 .ed-sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ed-sheet-row[data-stat=crew] { flex-wrap: wrap; gap: 2px 6px; font: 13px/1.4 "Microsoft YaHei", sans-serif; text-wrap: balance; }
 /* 性能单上的朱印可点，只有确实被遮挡的武器才占这一行。 */
 .ed-sheet .ed-blocked { cursor: pointer; font: inherit; font-weight: bold; min-height: 34px; background: #efc888; border: 2px solid #94391d; color: #762d15; }
 .ed-sheet .ed-blocked::after { content: ' ↗'; }
@@ -1086,10 +1087,10 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
 .mrow .nm { color: #2a1a05; font-family: SimSun, serif; }
 .mrow .ks span { background: none; border: 1px solid #b59c6c; color: #5b4a37; font-family: SimSun, serif; }
 .mrow .cnt b { color: #b8391b; border: 2px solid #b8391b; padding: 0 4px; font: 700 16px Georgia, serif; }
-.mrow .cnt small, .mrow .cnt.buy small { color: #7a6448; }
+.mrow .cnt small, .mrow .cnt.buy small { color: #594127; }
 .mrow .cnt.buy b { color: #2a1a05; border: 0; padding: 2px 8px 2px 12px; background: #c09560; clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%); }
 .mrow.unowned { background: none; box-shadow: none; }
-.mrow.unowned .nm { color: #5b4a37; }
+.mrow.unowned:not(:has(.cnt.buy)) .nm { color: #5b4a37; }
 .mdetail { background: rgba(255, 250, 235, .45); color: #2a1a05; border-left-width: 4px; }
 .mdetail .muted, .pen-cap, .pen-note { color: #7a6448; }
 .shop-note { color: #9a3a14; border: 2px dashed #b59c6c; background: none; }
@@ -2175,8 +2176,9 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .desktop-workshop .ed-sheet .dock-ctx { flex-direction: column; align-items: stretch; height: auto; padding: 0; min-width: 0; }
 .desktop-workshop .ed-sheet .dock-ctx:empty, .desktop-workshop .dock-ctx .acts:empty { display: none; }
 .desktop-workshop .ed-sheet .dock-ctx .acts { justify-content: start; flex-wrap: wrap; margin-top: 8px; }
+.ed-tip { white-space: pre-line; }
 .desktop-workshop .ed-tip {
-  position: fixed; z-index: 71; transform: none; bottom: auto; white-space: nowrap;
+  position: fixed; z-index: 71; transform: none; bottom: auto; white-space: pre;
   width: max-content; max-width: 90vw; pointer-events: none;
 }
 .desktop-workshop .first-name { display: flex; align-items: center; gap: 10px; --ink: #235126; --fill: #acd989; }
@@ -2229,6 +2231,23 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 
 /* 交易只随右侧当前选件出现，过载警示随车况解除。 */
 .inventory-trade { display: flex; justify-content: flex-end; gap: 6px; padding: 0 8px 8px; }
+/* 松开试摆后，报价跟着选中的纸条。两次购买操作相互独立，窄屏允许分行。 */
+.inventory-trade.preview { flex-wrap: wrap; justify-content: center; padding: 4px 5px 8px; }
+.inventory-trade.preview .btn { min-width: 0; max-width: 100%; white-space: normal; height: auto; }
+.preview-delta { flex: 1 0 100%; text-align: center; white-space: pre-line; overflow-wrap: anywhere; font: bold 13px/1.5 "Microsoft YaHei", sans-serif; }
+.preview-warning { color: #a22e12; }
+/* 手机从零件图拖出可跨过竖向清单。名称与价格仍能像往常一样滑动翻页。 */
+@media (pointer: coarse) {
+  .ed-cat .mrow .pic { touch-action: none; }
+}
+@media (max-width: 1100px) {
+  .inventory-trade.preview { gap: 4px; padding: 2px 2px 5px; }
+  .inventory-trade.preview .btn { flex: 1 0 40%; min-height: 36px; padding-inline: 2px; font: bold 12px/1.2 "Microsoft YaHei", sans-serif; }
+  .preview-delta { font-size: 12px; line-height: 1.35; }
+}
+@media (orientation: portrait) and (max-height: 760px) {
+  .ed:has(.inventory-trade.preview) { grid-template-rows: var(--ed-summary) minmax(0, 1fr) 208px; }
+}
 /* 性能条只常驻简洁数值，详细热预测与装填数据由悬浮、焦点或轻点展开。 */
 .performance-detail { position: relative; cursor: help; }
 .performance-detail:focus-visible { outline: 1px solid #ffc93a; outline-offset: 2px; }

@@ -19,6 +19,11 @@ function run() {
   assert.strictEqual(boundedStages, 34);
   const row = SA.V.chassisRow('track');
   const near = (a, b) => Math.abs(a - b) < 1e-9;
+  // 挂甲也会增重。按当前载重和动力还原未计端甲的车速，不能直接拿挂甲后的总速除以裸车速度。
+  const armorSpeed = (v, factor) => {
+    const s = SA.V.stats(v);
+    return near(s.armorSpeedFactor, factor) && near(s.topSpeed, s.speed * s.speedMul * s.loadSpeedFactor * factor);
+  };
   const car = (chassis, boiler = 'boiler') => {
     const v = SA.V.create('端甲测试车');
     v.body[row][4] = SA.newCell(chassis, 1);
@@ -28,7 +33,7 @@ function run() {
   };
   for (const chassis of ['track', 'quad']) {
     const width = SA.fp(chassis).w;
-    const v = car(chassis), plain = SA.V.stats(v).topSpeed;
+    const v = car(chassis), plain = SA.V.stats(v);
     assert(SA.V.canPlace(v, 'plate', row, 3).ok, `${chassis} 后端甲片应可安装`);
     assert(SA.V.canPlace(v, 'armor', row, 4 + width).ok, `${chassis} 前端铁装甲应可安装`);
     assert(SA.V.canPlace(v, 'armor_heavy', row, 2).ok, `${chassis} 后端重装甲应可安装`);
@@ -43,15 +48,16 @@ function run() {
     assert(!SA.V.canPlace(gap, 'armor', row, 4 + width).ok, '底盘断链时不能借端甲填空');
     assert(SA.V.issues(gap).some(issue => issue.reason.includes('首尾相连')), '底盘断链仍须报错');
     v.body[row][3] = SA.newCell('plate', 1);
-    assert(near(SA.V.stats(v).topSpeed / plain, 0.7), '单侧挂甲应减速 30%');
+    assert(armorSpeed(v, 0.7), '单侧挂甲应减速 30%');
+    assert(SA.V.stats(v).loadSpeedFactor < plain.loadSpeedFactor, '新增端甲质量未计入载重减速');
     v.body[row + 1][3] = SA.newCell('plate', 1);
-    assert(near(SA.V.stats(v).topSpeed / plain, 0.7), '同侧多片不能重复扣速');
+    assert(armorSpeed(v, 0.7), '同侧多片不能重复扣速');
     v.body[row][4 + width] = SA.newCell('armor', 1);
     assert(!SA.V.issues(v).length, `${chassis} 两端挂甲应通过出战检查`);
-    assert(near(SA.V.stats(v).topSpeed / plain, 0.4), '双侧挂甲应减速 60%');
+    assert(armorSpeed(v, 0.4), '双侧挂甲应减速 60%');
     const front = v.body[row][4 + width];
     front.hp = 0;
-    assert(near(SA.V.stats(v).topSpeed / plain, 0.7), '毁掉一侧挂甲应解除该侧罚速');
+    assert(armorSpeed(v, 0.7), '毁掉一侧挂甲应解除该侧罚速');
     const roof = car(chassis);
     roof.body[row - 2][4 + width] = SA.newCell('armor', 1);
     assert(near(SA.V.stats(roof).armorSpeedFactor, 1), '常规顶部装甲不应减速');
@@ -67,11 +73,9 @@ function run() {
     const plain = SA.V.stats(v);
     assert(supply === 4 ? plain.speedMul < 1 : near(plain.speedMul, SA.K.SPEED_BOOST), '夹具应覆盖动力不足和富余');
     v.body[row][3] = SA.newCell('plate', 1);
-    let stats = SA.V.stats(v);
-    assert(near(stats.topSpeed / (stats.speed * stats.speedMul), 0.7), '端甲减速不应被动力倍率冲抵');
+    assert(armorSpeed(v, 0.7), '端甲减速不应被动力倍率冲抵');
     v.body[row][6] = SA.newCell('armor', 1);
-    stats = SA.V.stats(v);
-    assert(near(stats.topSpeed / (stats.speed * stats.speedMul), 0.4), '双端减速不应被动力倍率冲抵');
+    assert(armorSpeed(v, 0.4), '双端减速不应被动力倍率冲抵');
   }
   boilerMod.supply = boilerSupply;
   const battleCar = car('track');

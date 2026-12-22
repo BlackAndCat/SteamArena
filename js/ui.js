@@ -95,9 +95,14 @@ SA.UI = (() => {
   }
 
   // 付钱：钱够就（按需确认后）直接扣款；不够就问要不要向银行贷款补齐差额
-  function pay({ title, amount, lines = [], okLabel = SA.Config.text('ui_pay_confirm'), confirm = true, onPaid }) {
+  function pay({ title, amount, lines = [], okLabel = SA.Config.text('ui_pay_confirm'), confirm = true, beforePay, onPaid }) {
     const d = S();
-    const done = () => { SA.S.payAmount(amount); spendFloat(amount); topbar(); onPaid(); };
+    // 贷款确认可能比试摆晚很多。最后一次确认落点必须早于借钱和扣钱，避免交易中断后留下债务。
+    const done = (loan = 0) => {
+      if (beforePay && !beforePay()) return;
+      if (loan) SA.S.borrow(loan);
+      SA.S.payAmount(amount); spendFloat(amount); topbar(); onPaid();
+    };
     if (d.money >= amount) {
       if (!confirm) { done(); return; }
       dialog(title, [lines, h('p', {}, SA.Config.text("ui_3f0e5c97fad1"), h('b', { class: 'gold' }, money(amount)), SA.Config.text("ui_a0760d8f2f4c", `${money(d.money - amount)}`))],
@@ -119,7 +124,7 @@ SA.UI = (() => {
     dialog(SA.Config.text("ui_80d4c44d2226"), [lines,
       h('p', {}, SA.Config.text("ui_52a8748e9409", `${money(d.money)}`), h('b', { class: 'gold' }, money(short)), SA.Config.text("ui_b58ee0d02f5d")),
       h('p', { class: 'muted' }, SA.Config.text("ui_961ce2520103", `${money(loan)}`, `${money(d.debt)}`, `${money(d.debt + loan)}`, `${SA.RULES.economy.interestRate * 100}%`))],
-    [{ label: SA.Config.text("ui_1935f944ce05", `${money(loan)}`, `${okLabel}`), primary: true, onClick: () => { SA.S.borrow(loan); done(); } }]);
+    [{ label: SA.Config.text("ui_1935f944ce05", `${money(loan)}`, `${okLabel}`), primary: true, onClick: () => done(loan) }]);
   }
 
 

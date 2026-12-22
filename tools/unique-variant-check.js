@@ -176,6 +176,8 @@ function checkIdentityLifecycle(SA, play) {
   assert(!SA.Camp.claimReward({ ...variants[0], unique: true }), '未通关时提前领取四足外观');
   // 步行履带归「棉花包」首胜。直冲冠军赛会跳过这轮可选赛，按实际邀请逐场结算。
   for (const number of [1, 2, 3, 6, 10, 11, 12, 13, 14]) {
+    // 三场教程结束后，第六场仍是锁定预览。先领完三张海选票对应的实物，再核对四足首胜。
+    if (number === 6) require('./qualifier-fixture').qualify(SA);
     const entry = SA.S.arenaEntries(SA.Camp.category(number)).find(e => e.number === number && e.next);
     assert(entry, `未开放第 ${number} 场`);
     assert.strictEqual(copies(SA, 'quad:pedrail').length, 0, '首胜棉花包前已领到步行履带');

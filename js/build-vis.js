@@ -183,3 +183,4 @@ SA.BUILD_VIS += '+widow-shadow'; // 按来弹实际轨迹提示寡妇抛射的�
 SA.BUILD_VIS += '+aimed-part'; // 准星停稳时显示敌件实际耐久，击毁后短暂保留实物名。
 SA.BUILD_VIS += '+salvage-receipt'; // 缴获前核对首胜入库凭据，按实车预览同款供能件的装填变化。
 SA.BUILD_VIS += '+damage-map'; // 从战损图翻到敌车，按实际交战方向查阅每件受到的伤害。
+SA.BUILD_VIS += '+shop-preview'; // 蓝图试摆标出实际落点，清单就地对照装填与车速。
