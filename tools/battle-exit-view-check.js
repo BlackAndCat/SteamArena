@@ -7,7 +7,7 @@ const vm = require('vm');
 const { loadGame } = require('./evolve');
 const source = name => fs.readFileSync(path.join(__dirname, '../js', name), 'utf8');
 
-// 用真实规则副本锁定胜利，确认留场停表、不可跳过、自动完成且只结算一次。
+// 用真实规则副本锁定胜利，确认默认留场停表、自动完成且只结算一次。
 const { SA, context } = loadGame();
 let resultCount = 0, viewTicks = 0, result;
 SA.BattleView = { create: () => ({
@@ -23,7 +23,6 @@ battle.e.dead = true;
 debug.step(1 / 60);
 const stopped = battle.resultTime;
 assert(battle.ending > 5, '胜利留场没有完整开始');
-assert.strictEqual(SA.Battle.skipResult(), false, '旧跳过入口仍可跳过败车反应');
 debug.step(4);
 assert(!battle.done && !resultCount, '战报抢在完整留场前出现');
 assert(viewTicks > 150, '留场没有持续更新画面反应');
@@ -32,6 +31,15 @@ assert(battle.done && resultCount === 1, '留场后没有自动且仅一次生�
 assert.strictEqual(result.time, stopped, '战报把退场算入实战用时');
 debug.step(2);
 assert.strictEqual(resultCount, 1);
+const skipped = debug.startSeeded({ mode: 'campaign', enemyVehicle: stage.vehicle, terrain: stage.terrain }, 842);
+assert.strictEqual(SA.Battle.skipResult(), false, '交战中不能跳过判定');
+skipped.e.dead = true;
+debug.step(1 / 60);
+const skippedTime = skipped.resultTime;
+assert(SA.Battle.skipResult(), '定局后不能主动快进');
+assert(skipped.done && resultCount === 2);
+assert.strictEqual(result.time, skippedTime, '快进改变战报用时');
+assert.strictEqual(SA.Battle.skipResult(), false, '快进重复生成战报');
 
 // 真实视图工厂只调用退场接口。画布与事件宿主为最小替身，逐帧推进真实门动画。
 const listeners = new Map(), frames = [], canvases = [], timers = [];
@@ -80,4 +88,20 @@ for (const timer of timers) timer();
 assert(!input('keydown', { code: 'Enter' }), '松手后新操作仍被拦截');
 assert.strictEqual(reports, 1, '战报生成重复');
 assert([...listeners.values()].every(set => set.size === 0), '动画结束后残留全局事件监听');
+// 连续新点击可越过两段门动画，但同一按压与合成点击不能穿透到战报。
+view.presentResult({ win: true });
+advance(4000);
+assert(input('pointerdown', { pointerId: 8, button: 0 }));
+advance(4016);
+assert.strictEqual(reports, 2, '点击快进合门没有生成一次战报');
+assert(input('pointerup', { pointerId: 8, button: 0 }));
+assert(input('click'));
+assert(input('pointerdown', { pointerId: 8, button: 0 }));
+advance(4032);
+assert(canvases.at(-1).removed, '第二次新点击没有快进开门');
+assert(input('pointerup', { pointerId: 8, button: 0 }));
+assert(input('click'), '快进开门的点击穿透战报');
+for (const timer of timers) timer();
+assert.strictEqual(reports, 2);
+assert([...listeners.values()].every(set => set.size === 0));
 console.log(JSON.stringify({ victoryHold: true, stoppedTime: result.time, singleResult: resultCount, doorReports: reports, inputReleased: true }));

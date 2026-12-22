@@ -552,7 +552,9 @@ SA.Coal = (() => {
     if (SA.S && SA.S.d && SA.S.d.vehicle && (veh === SA.S.d.vehicle || name === SA.S.d.vehicle.name)) return byName[SA.Config.text("arena_a0c7716669b5")];
     const pools = [...(SA.CAMPAIGN || []).flatMap(ch => ch.stages), ...(SA.OPPONENTS || []), ...(SA.SIDE_ENCOUNTERS || []),
       ...(SA.SIDE_LINES || []).flatMap(line => line.episodes.map(ep => ({ name: ep.vehicleName || ep.name, pilot: ep.pilot })))];
-    const hit = pools.find(x => x && x.name === name);
+    // 出赛名和作者给车体起的名字可能不同，例如铁铲号的车体叫「汤姆的铲车」。
+    // 车内和跳车时都要找到同一名登记车手，不能在离车时临时生成路人。
+    const hit = pools.find(x => x && (x.name === name || (name && x.vehicleName === name)));
     return (hit && byName[hit.pilot]) || crew(name || 'x');
   }
   // 驾驶舱尺寸的画，按 [角色, 表情, 飞行帽] 缓存；st ≥ 2（史诗起）没戴帽子的车手换上飞行帽

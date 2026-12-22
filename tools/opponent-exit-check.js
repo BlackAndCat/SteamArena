@@ -1,4 +1,4 @@
-/* 普通胜败只用车顶白旗。胜利等主动确认，战败有短留场，序战与规则模拟保留独立流程。 */
+/* 普通胜败白旗留场，车手由画面层表现。自动完成和主动快进均只结算一次，规则模拟保持隔离。 */
 'use strict';
 const assert = require('node:assert/strict');
 const { loadGame } = require('./game-runtime');
@@ -22,14 +22,13 @@ for (const mode of ['campaign', 'side', 'street', 'tournament']) {
   b.keys.left = b.keys.fire = b.keys.pointer = true;
   defeat('e');
   assert(b.e.dead && !b.p.dead);
-  assert.equal(b.opponentExit, undefined, '普通比赛不能再生成离车逃跑人物');
+  assert.equal(b.opponentExit, undefined, '画面离车人物不能写入战斗规则');
   assert(b.victoryFlag && Number.isFinite(b.victoryFlag.anchor.x) && Number.isFinite(b.victoryFlag.anchor.y));
-  assert.equal(b.awaitingResult, true);
   assert.equal(b.ending, 5.5);
   assert(Object.values(b.keys).every(value => value === false), '定局清除所有旧按键');
   const resultTime = b.resultTime;
-  for (let i = 0; i < 660; i++) debug.step(1 / 60);
-  assert.equal(b.done, false, '普通胜利必须等主动确认');
+  for (let i = 0; i < 120; i++) debug.step(1 / 60);
+  assert.equal(b.done, false, '白旗留场提前结束');
   assert.equal(b.resultTime, resultTime, '白旗等待不能增加战报用时');
   assert.equal(SA.Battle.surrenderState().phase, 'victory');
   assert.equal(SA.Battle.retreat(), false, '定局后不允许撤退');
@@ -66,14 +65,13 @@ assert.equal(surrendered.opponentExit, undefined);
 SA.Battle.startState(opts('friendly'));
 assert.equal(SA.Battle.skipResult(), false);
 defeat('e');
-assert.equal(debug.B.awaitingResult, false);
 for (let i = 0; i < 360 && !debug.B.done; i++) debug.step(1 / 60);
 assert(debug.B.done);
 const sample = SA.Battle.simulate({ p: stage.vehicle, e: stage.vehicle, seed: 1864, pAim: 0.8, eAim: 0.8, terrain: 'flat' });
 assert(Number.isFinite(sample.t));
 assert.equal(debug.B.opponentExit, undefined);
-assert.equal(debug.B.awaitingResult, false, '模拟结束后恢复原来的友谊赛状态');
+assert.equal(debug.B.opts.mode, 'friendly', '模拟结束后恢复原来的友谊赛状态');
 const repeated = SA.Battle.simulate({ p: stage.vehicle, e: stage.vehicle, seed: 1864, pAim: 0.8, eAim: 0.8, terrain: 'flat' });
 assert.deepEqual(sample, repeated, '白旗不能改变同种子规则模拟的结果');
 assert.equal(JSON.stringify(SA.S.d), before);
-console.log('普通胜利主动确认、败局己方白旗、投降一次结算、取消逃跑及模拟隔离通过。');
+console.log('白旗留场快进、败局己方白旗、投降一次结算、离车表现与规则模拟隔离通过。');

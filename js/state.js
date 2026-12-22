@@ -408,6 +408,31 @@ SA.S = (() => {
     return { save, overwrite, del, rename, mine, plan, applyPlan, importCode, share };
   })();
 
+  // 按车型记交手，不依赖胜负、显示语言或本轮抽签的材料。关卡车在不同赛事共用编号。
+  function commercialId(tier, slot) {
+    const rule = SA.RULES.league.commercial[tier];
+    return rule.stages[slot] || rule.cars[slot - rule.stages.length].name;
+  }
+  function metRival(id) {
+    if (d.encounters?.[id]) return true;
+    // 旧档只采信可证明已出场的记录，当前未打的签和仅解锁的关卡都不算。
+    const q = d.camp.qualifiers;
+    if (q?.draws.slice(0, q.wins).includes(id)) return true;
+    if (d.commercial?.some((draw, tier) => draw.recent.some(i => commercialId(tier, i) === id))) return true;
+    return typeof id === 'number' && SA.CAMPAIGN.some((chapter, ci) =>
+      chapter.stages.some((stage, si) => stage.challenge.number === id && SA.Camp.beaten(ci, si)));
+  }
+  // 被拦下的开战不揭晓。商赛等轮换完毕再随新签一起写盘。
+  function startRival(id, opts) {
+    const started = SA.Battle.start(opts);
+    if (started === false) return false;
+    // 旧档已胜关卡可直接从胜场判定，重打时不另写一份记录。
+    if ((!opts.commercial && opts.replay) || d.encounters?.[id]) return started;
+    (d.encounters ||= {})[id] = true;
+    if (!opts.commercial) save();
+    return started;
+  }
+
   // 每档一张在售赛票。轮换顺序、改装部位随档保存，换页和刷新都不能重抽。
   // 先从五台新车中亮相，随后和原有三台轮换。每轮抽尽，跨轮也避开最近四台。
   function commercialDraw(tier, previous) {
@@ -469,15 +494,15 @@ SA.S = (() => {
     }
     return rules.map((rule, tier) => {
       const draw = D.commercial[tier], car = commercialCar(tier, draw);
-      const key = 'commercial:' + tier, prize = rule.prizes[draw.slot];
-      return { key, mode: 'commercial', rank: tier + 1, name: car.name, v: car.vehicle,
+      const key = 'commercial:' + tier, prize = rule.prizes[draw.slot], id = commercialId(tier, draw.slot);
+      return { key, mode: 'commercial', rank: tier + 1, met: metRival(id), name: car.name, v: car.vehicle,
         rating: SA.V.stats(car.vehicle).rating, prize, gifts: [], replay: true,
         start: () => {
           if (d !== D || D.commercial[tier] !== draw || SA.Camp.crownWins() < 3) return;
           const foe = commercialCar(tier, draw);
           const ticket = { tier, slot: draw.slot, contract: D.battles };
           D.commercialTicket = ticket;
-          const started = SA.Battle.start({ mode: 'campaign', stageKey: key, scene: ['rural', 'alley', 'suburb'][tier],
+          const started = startRival(id, { mode: 'campaign', stageKey: key, scene: ['rural', 'alley', 'suburb'][tier],
             replay: true, commercial: true, slot: draw.slot, contract: D.battles, enemyName: foe.name,
             enemyVehicle: foe.vehicle, aim: foe.aim, style: foe.style, tactic: foe.tactic,
             terrain: 'flat', bounds: SA.CAMPAIGN[tier].bounds, statMultipliers: foe.statMultipliers,
@@ -533,12 +558,12 @@ SA.S = (() => {
     }
     const draw = q.draws[round], stage = qualifierStage(draw);
     const key = 'qualifier:' + round, gift = { id: rule.gift, count: 1, mt: 1 };
-    return [{ mode: 'qualifier', key, rank: round + 1, next: true, name: stage.name, pilot: stage.pilot,
+    return [{ mode: 'qualifier', key, met: metRival(draw), rank: round + 1, next: true, name: stage.name, pilot: stage.pilot,
       v: stage.vehicle, rating: stage.rating, prize: rule.prize, gift, gifts: [gift],
       start: () => {
         if (D !== d || q.wins !== round || SA.Camp.crownWins() !== 3 || SA.Camp.qualified()) return;
         const foe = qualifierStage(draw);
-        SA.Battle.start({ mode: 'campaign', stageKey: key, qualifier: draw, contract: D.battles,
+        startRival(draw, { mode: 'campaign', stageKey: key, qualifier: draw, contract: D.battles,
           enemyVehicle: foe.vehicle, enemyName: foe.name, aim: Math.min(foe.aim, 0.52 + round * 0.1),
           style: foe.style, tactic: foe.challenge.tactic, terrain: foe.terrain, bounds: foe.chapter.bounds,
           statMultipliers: foe.statMultipliers, hpMul: 1, prize: rule.prize, rewardMoney: true, repairFree: true });
@@ -579,7 +604,7 @@ SA.S = (() => {
         const rank = SA.RULES.league[mode].indexOf(number) + 1;
         const gifts = stage.rewardItems, prize = !replay && stage.rewardMoney ? stage.prize : 0;
         const title = SA.Config.text("state_535d83469241", String(rank).padStart(2, '0'), stage.name);
-        list.push({ key, mode, number, rank, promotion: stage.challenge.promotion, gift: gifts[0], gifts, name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize, boss: stage.boss, terrain: stage.terrain || 'flat', bounds: chapter.bounds, replay, next: !replay && !preview,
+        list.push({ key, mode, number, met: replay || metRival(number), rank, promotion: stage.challenge.promotion, gift: gifts[0], gifts, name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize, boss: stage.boss, terrain: stage.terrain || 'flat', bounds: chapter.bounds, replay, next: !replay && !preview,
           tag: [replay ? 'ok' : 'next', 'Boss'], title, lock: preview ? SA.Config.text('league_qualifier_lock', D.camp.qualifiers?.wins || 0) : null,
           start: () => {
             if (D !== d || preview || !SA.Camp.available(ci, si) || replay !== SA.Camp.beaten(ci, si)) return;
@@ -590,11 +615,11 @@ SA.S = (() => {
             }
             const latest = SA.Camp.stage(ci, si);
             // 保留原作者坐标给战场、剧情和旧存档。每次真正开战才取序号，重试同一场也会换新凭据。
-            SA.Battle.start({ mode: 'campaign', stageKey: key, storyKey: key, replay, contract: D.battles, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, bounds: chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: !replay && latest.rewardMoney ? latest.prize : 0, rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
+            startRival(number, { mode: 'campaign', stageKey: key, storyKey: key, replay, contract: D.battles, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, bounds: chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: !replay && latest.rewardMoney ? latest.prize : 0, rewardMoney: latest.rewardMoney, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
           } });
       }));
       if (mode === 'side' || mode === 'extra') for (const e of SA.Side.entries()) {
-        if (SA.Camp.sideCategory(e.key) === mode) list.push({ ...e, mode });
+        if (SA.Camp.sideCategory(e.key) === mode) list.push({ ...e, mode, met: e.replay || metRival(e.key) });
       }
       return list;
     }
@@ -604,12 +629,12 @@ SA.S = (() => {
       const season = D.season;
       const bv = SA.V.battleCopy(op.vehicle, op.hpMul, true);
       const terrain = SA.TERRAIN_ORDER[i % SA.TERRAIN_ORDER.length];   // 终局锦标赛：六轮六种场地
-      return { key: i, name: op.name, pilot: op.pilot, blurb: op.blurb, v: bv, raw: op.vehicle, hpMul: op.hpMul, rating: SA.V.stats(bv).rating, prize: op.prize, terrain,
+      return { key: i, met: i < D.round || D.season > 1 || metRival('tour:' + i), name: op.name, pilot: op.pilot, blurb: op.blurb, v: bv, raw: op.vehicle, hpMul: op.hpMul, rating: SA.V.stats(bv).rating, prize: op.prize, terrain,
         tag: i < D.round ? ['ok', SA.Config.text("state_730671f5a683")] : ['next', SA.Config.text("state_6439bf33ade5")],
         title: SA.Config.text("state_f98b29d88349", `${i + 1}`, `${op.name}`), lock: i < D.round ? SA.Config.text("state_5c9b23250da9") : null,
         start: () => {
           if (D !== d || D.season !== season || D.round !== i) return;
-          SA.Battle.start({ mode: 'tournament', season, round: i, contract: D.battles, enemyVehicle: op.vehicle, enemyName: op.name, aim: op.aim, style: op.style, terrain, boss: i === SA.OPPONENTS.length - 1, hpMul: op.hpMul, prize: op.prize });
+          startRival('tour:' + i, { mode: 'tournament', season, round: i, contract: D.battles, enemyVehicle: op.vehicle, enemyName: op.name, aim: op.aim, style: op.style, terrain, boss: i === SA.OPPONENTS.length - 1, hpMul: op.hpMul, prize: op.prize });
         } };
     });
     if (mode === 'street') {
@@ -617,9 +642,14 @@ SA.S = (() => {
       return SA.Street.offers().map((o, i) => {
         const tier = SA.STREET_TIERS[i];
         const v = SA.Street.vehicleOf(o), cap = SA.Street.cap(i);
-        return { key: i, name: o.name, pilot: o.pilot, blurb: SA.Config.text("state_72c6ba1f6c5b"), v, rating: o.rating, prize: o.prize, terrain: o.terrain || 'flat',
+        return { key: i, met: !!o.met, name: o.name, pilot: o.pilot, blurb: SA.Config.text("state_72c6ba1f6c5b"), v, rating: o.rating, prize: o.prize, terrain: o.terrain || 'flat',
           tag: ['', SA.Config.text("state_2b94bb840fd2", `${cap}`)], title: `${tier.name} · ${o.name}`, lock: me > cap ? SA.Config.text("state_4ef28d7ca4c7", `${me}`, `${cap}`) : null,
-          start: () => SA.Battle.start({ mode: 'street', streetTier: i, contract: D.battles, enemyVehicle: v, enemyName: o.name, aim: o.aim, terrain: o.terrain, hpMul: 1, prize: o.prize }) };
+          start: () => {
+            if (SA.Battle.start({ mode: 'street', streetTier: i, contract: D.battles, enemyVehicle: v, enemyName: o.name, aim: o.aim, terrain: o.terrain, hpMul: 1, prize: o.prize }) === false) return;
+            // 街头赛随机生成，标记随这辆车的报价一同过期。
+            o.met = true;
+            save();
+          } };
       });
     }
     return [];
@@ -965,5 +995,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { load, save, restartGame, finishOpeningDuel, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Blueprints, arenaEntries, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell };
+  return { load, save, restartGame, finishOpeningDuel, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell };
 })();

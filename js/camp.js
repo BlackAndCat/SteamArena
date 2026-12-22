@@ -686,7 +686,7 @@ SA.Side = (() => {
   function start(id) {
     const f = find(id);
     if (!f || !canStart({ sideId: id })) return false;
-    return SA.Battle.start(battleOpts(f));
+    return SA.S.startRival(id, battleOpts(f));
   }
   // 出战黑板「支线」页签：能打的关（和战役列表同一种条目）
   function entries() {

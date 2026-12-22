@@ -1343,7 +1343,7 @@ SA.BattleView.create = function createBattleView(api) {
     const pc = SA.SPR.renderVehicle(B.p.v, opts(B.p, 'bp', { motion: motionOf(B.p), ...(sur?.side === 'p' ? { crewExpr: sur.crewExpression } : null), ...introCar(B.p) }));
     const held = feel.breach?.layers[feel.breach.index];
     const ec = B.e ? SA.SPR.renderVehicle(held ? held.v : B.e.v, opts(B.e, 'be', { motion: motionOf(B.e),
-      hideCrew: tomLeaving(sur),
+      hideCrew: opponentLeaving(sur),
       dimSide: !!(B.trial?.arenaShow && aimT && B.e.occS[aimT.hitR]?.[aimT.hitC]),
       ...(held ? { occ: held.occ } : null), ...(sur && sur.side !== 'p' ? { crewExpr: sur.crewExpression } : null), ...introCar(B.e) })) : null;
     dg.setTransform(Z, 0, 0, Z, (shx - cam.x) * Z, (shy - cam.y) * Z);
@@ -1635,7 +1635,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (sur) {
       if (B.watching || B.trial?.arenaShow || sur.phase === 'victory' || B.ending) drawWhiteFlag(sur);
       else flagSpotlight(sur, ec, Z);
-      if (tomLeaving(sur)) drawTomExit(sur);
+      if (opponentLeaving(sur)) drawOpponentExit(sur);
     }
     g = wc.getContext('2d');
     dg.setTransform(DPX, 0, 0, DPX, 0, 0);   // 屏幕空间（W × H）
@@ -1995,25 +1995,25 @@ SA.BattleView.create = function createBattleView(api) {
   // 规则层给出锚点（残存模块最高顶边中点，世界坐标）和两段进度；画面只读不写。
   // 旗杆 2px 暗铁 + 黄铜杆头，底下一块卡座；白旗朝车尾方向飘（敌车车尾在右），逐列正弦起伏，暗列做褶皱
   const easeOut = (k) => 1 - (1 - k) * (1 - k);
-  // 教程第三场的老汤姆随敌方白旗离车。锅炉过热、驾驶舱击毁和主动投降走同一演出。
-  function tomLeaving(sur) {
-    return !!sur && sur.side !== 'p' && B.opts.mode === 'campaign' && (B.opts.storyKey || B.opts.stageKey) === '0,2';
+  // 前三场的实际车手随敌方白旗离车；击毁座舱后仍从原座舱或残骸锚点跳下。
+  function opponentLeaving(sur) {
+    return !!sur && sur.side !== 'p' && B.opts.mode === 'campaign' && /^0,[012]$/.test(B.opts.storyKey || B.opts.stageKey);
   }
-  function drawTomExit(sur) {
+  function drawOpponentExit(sur) {
     // 投降时战斗时钟会冻结，用白旗出现后的墙钟驱动画面，不额外延长结算或改变判定。
     const now = performance.now() / 1000;
-    if (!feel.tomExit) {
+    if (!feel.opponentExit) {
       let seat;
       SA.V.each(B.e.v, (cell, r, c, layer) => {
         if (!seat && SA.isCockpit(cell.id)) seat = modCenter(B.e, layer, r, c);
       });
       const [x, y] = seat || [sur.anchor.x, sur.anchor.y];
       const dir = B.cam.x + W / B.cam.z - x > 160 ? 1 : -1;
-      const tom = SA.Coal.CAST.find(ch => ch.id === 'tom');
-      const pose = (pose, expr) => SA.Coal.draw(tom, { size: 'scene', pose, expr, look: dir });
-      feel.tomExit = { x, y, dir, at: now, jump: pose('cheer', 'shock'), run: pose('hold', 'shock'), rest: pose('idle', 'sad') };
+      const pilot = SA.Coal.pilotOf(B.e.v);
+      const pose = (pose, expr) => SA.Coal.draw(pilot, { size: 'scene', pose, expr, look: dir });
+      feel.opponentExit = { x, y, dir, at: now, jump: pose('cheer', 'shock'), run: pose('hold', 'shock'), rest: pose('idle', 'sad') };
     }
-    const exit = feel.tomExit, t = now - exit.at;
+    const exit = feel.opponentExit, t = now - exit.at;
     const jump = clamp(t / 0.62, 0, 1), run = clamp((t - 0.62) / 1.3, 0, 1);
     const x = clamp(exit.x + exit.dir * (jump * 67 + run * 136), B.cam.x + 22, B.cam.x + W / B.cam.z - 22);
     const ground = groundAt(x), stride = Math.abs(Math.sin(run * Math.PI * 7));
@@ -2071,13 +2071,22 @@ SA.BattleView.create = function createBattleView(api) {
     drawVehicle(B.e, ec, null, Z);
     drawWhiteFlag(sur);
   }
-  // 主动投降仍需确认；胜负已定后完整播放退场，任何战斗输入都不能跳过。
+  // 主动投降由明确的接受操作确认，留场快进另外处理。
   function acceptBattleResult() {
     if (!B || B.done || B.opening || B.trial || B.headless) return false;
     if (B.ending) return false;
     if (!['raising', 'asked'].includes(B.surrender)) return false;
     api.skipSurrenderAnimation();
     return api.acceptSurrender();
+  }
+  // 首次新点击只记录意图，短时间内再次点击才快进，避免收尾开火误跳退场。
+  function skipResultClick(e) {
+    if (!B?.ending || B.done || B.opening || B.trial || e.button !== 0) return false;
+    const now = performance.now(), previous = feel.resultClick;
+    feel.resultClick = now;
+    if (previous != null && now - previous <= 450) api.skipResult();
+    e.preventDefault();
+    return true;
   }
   // 白旗与胜利留场一直复用右下角操作位。提示在顶部中央静止显示，不使用闪烁或悬停代接受。
   function updateSurrenderAction() {
@@ -2095,7 +2104,13 @@ SA.BattleView.create = function createBattleView(api) {
       }
       if (!hud.acceptHint) {
         hud.acceptHint = h('span', { class: 'bt-plate px-sk px-sk-iron', role: 'status',
-          style: 'position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;max-width:90%;text-align:center;pointer-events:none' }, SA.Config.text('battle_accept_any'));
+          'aria-label': SA.Config.text('battle_view_accept_button'),
+          style: 'position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;max-width:90%;display:flex;align-items:center;gap:10px;pointer-events:none' },
+          h('span', { 'aria-hidden': 'true', style: 'color:#f5eee0;font-size:26px;text-shadow:1px 1px #151b21' }, '⚑'),
+          // 空格符在部分字体落到基线以下。直接画出横长的键帽和居中的凹槽，避免被下边框吃掉。
+          ...(!touchUI ? ['Enter', 'Space'].map(key => h('kbd', { 'aria-hidden': 'true', 'data-key': key,
+            style: 'display:inline-grid;place-items:center;height:34px;padding:0 10px;border:2px solid #bba47c;border-bottom-width:5px;border-radius:3px;background:#242c33;color:#fff4db;font:24px/1 monospace' },
+            key === 'Enter' ? '↵' : h('span', { style: 'width:42px;height:9px;border:3px solid currentColor;border-top:0' }))) : []));
         hud.stage.append(hud.acceptHint);
       }
     } else {
@@ -2809,8 +2824,13 @@ SA.BattleView.create = function createBattleView(api) {
       return;
     }
     if (B.ending) return;
-    // 新一次按下才接受白旗。举旗之前按住的扳机已经清空，松手不会误接投降。
-    if (down && !cancel && acceptBattleResult()) return;
+    // 空格由键盘入口确认白旗，鼠标扳机仍可用于拒绝投降。
+    if (down && !cancel && source === 'pointer' && !B.trial && ['raising', 'asked'].includes(B.surrender)) {
+      api.skipSurrenderAnimation();
+      api.refuseSurrender();
+      feel.opponentExit = null;
+      updateSurrenderAction();
+    }
     const k = B.keys, was = k.fire;
     // 从未移动鼠标时也能用空格开第一发。沿用触控板的固定初始点，已有指向不覆盖，也不跟踪敌车。
     if (down && !B.aimScreen) B.aimScreen = [W * 0.72, H * 0.62];
@@ -2860,11 +2880,11 @@ SA.BattleView.create = function createBattleView(api) {
       else if (B.intro.mode === 'ambush' && e.type === 'keydown' && /^(Space|Enter|NumpadEnter|Escape)$/.test(e.code) && !e.target.closest?.('input, textarea, select, .sd')) { e.preventDefault(); ambushSkip(); }
       return;
     }
-    if (e.type === 'keydown' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey &&
+    if (e.type === 'keydown' && /^(Enter|NumpadEnter|Space)$/.test(e.code) && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
         document.querySelector('#modal')?.hidden !== false && !e.target?.closest?.('input, textarea, select, .sd') && acceptBattleResult()) {
       e.preventDefault(); e.stopPropagation(); return;
     }
-    if (B.surrender === 'raising' && !B.trial?.arenaShow && !KEYMAP[e.code]) return;
+    if ((B.surrender === 'raising' || B.surrender === 'asked') && !B.trial?.arenaShow) return;
     if (document.querySelector('#modal')?.hidden === false || B.p.dead || B.ending || B.opening?.pinned) return;
     if (hud.switchLesson) {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -3037,7 +3057,7 @@ SA.BattleView.create = function createBattleView(api) {
     };
     root.addEventListener('pointerdown', (e) => {
       if (!B || B.done || B.opening?.pinned) return;
-      if (e.button === 0 && acceptBattleResult()) { e.preventDefault(); return; }
+      if (skipResultClick(e)) return;
       if (B.watching && B.trial?.arenaShow) return;
       if (hud.stick.contains(e.target)) {
         e.preventDefault();
@@ -4046,7 +4066,8 @@ SA.BattleView.create = function createBattleView(api) {
     document.body.append(door);
     resultDoor = door;
     const held = new Set();
-    let active = true, shown = false, start = null, drainingClick = false;
+    let active = true, shown = false, start = null, drainingClick = false, advanced = 0, elapsed = 0;
+    const close = 1.35, hold = 0.32, open = 1.45;
     const events = ['keydown', 'keyup', 'pointerdown', 'pointerup', 'pointercancel', 'click', 'dblclick', 'contextmenu', 'wheel'];
     const release = () => {
       if (active || held.size || drainingClick) return;
@@ -4056,6 +4077,12 @@ SA.BattleView.create = function createBattleView(api) {
     const block = e => {
       const id = e.type.startsWith('key') ? e.code : `pointer:${e.pointerId}`;
       if (!active && !held.has(id) && !(drainingClick && e.type === 'click')) return;
+      // 每次新点击完成当前门动画的一段。输入仍被捕获到抬手和合成点击结束。
+      if (active && e.type === 'pointerdown' && e.button === 0 && !held.has(id)) {
+        const target = elapsed < close ? close : close + hold + open;
+        advanced += Math.max(0, target - elapsed);
+        elapsed = target;
+      }
       if (e.type === 'keydown' || e.type === 'pointerdown') held.add(id);
       if (e.type === 'keyup' || e.type === 'pointerup' || e.type === 'pointercancel') held.delete(id);
       if (e.type === 'pointerup') {
@@ -4080,7 +4107,7 @@ SA.BattleView.create = function createBattleView(api) {
     };
     const frame = now => {
       if (start === null) start = now;
-      const age = (now - start) / 1000, close = 1.35, hold = 0.32, open = 1.45;
+      const age = elapsed = (now - start) / 1000 + advanced;
       const k = age < close ? easeIO(age / close) : age < close + hold ? 1 : 1 - easeIO((age - close - hold) / open);
       const w = Math.max(320, Math.round(window.innerWidth / 3)), hh = Math.max(180, Math.round(window.innerHeight / 3));
       if (door.width !== w || door.height !== hh) { door.width = w; door.height = hh; }
@@ -4252,8 +4279,9 @@ SA.BattleView.create = function createBattleView(api) {
     cv.addEventListener('pointerleave', (e) => { if (touchUI) return; if (e.pointerType === 'mouse' && !B.keys.tap) B.aimScreen = null; trigger('pointer', false, true); });
     cv.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (e.button === 0 && acceptBattleResult()) return;
       if (touchUI || B.opening?.pinned) return;
+      // 触屏由父容器统一处理，同一次触碰不能被画布和父容器各计一次。
+      if (skipResultClick(e)) return;
       if (B.intro) { if (B.intro.mode === 'cine') endIntro(); else if (B.intro.vn && B.intro.vn.advance) B.intro.vn.advance(); else if (B.intro.mode === 'ambush') ambushSkip(); return; }
       if (B.watching && B.trial?.arenaShow) return;
       B.aimScreen = toNative(e);

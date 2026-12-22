@@ -1,140 +1,146 @@
-// 车间猫只持有临时姿态与坐标；复用煤球贴图，不接触车辆、库存或页面操作。
+// 车间共用一组三只猫，统一用屏幕像素绘制，缩放蓝图不会改变猫的大小。
 window.SA = window.SA || {};
 SA.WorkshopCats = (() => {
-  // 每次进车间创建一组。绘制借用编辑器的循环，离场统一回收节点和局部监听。
   function create(root, ids, blocked) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const layer = document.createElement('canvas'), ink = layer.getContext('2d');
     layer.setAttribute('aria-hidden', 'true');
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:8;image-rendering:pixelated';
     root.append(layer);
-    const cats = ids.map(id => ({ id, x: 0, y: 0, next: 0, visible: false, react: 0 }));
-    const coats = SA.Animals.cats;
-    const visitor = { id: coats[Math.floor(Math.random() * coats.length)], x: 0, y: 0, next: 0, react: 0, visible: false };
-    let last = 0, rightIdle = performance.now() / 1000, nextLayout = 0, targets = [], target = null, shake = null, disposed = false;
-    // 不拦截事件：猫的命中只附加反馈，装配、按钮和输入仍按原流程处理。
+    const cats = ids.slice(0, 3).map(id => ({ id, x: 0, y: 0, next: 0, visible: false, react: 0, target: null }));
+    let last = 0, rightIdle = performance.now() / 1000, nextLayout = 0, targets = [], paper = null, shake = null, disposed = false;
+    // 猫只附加点击反馈，原来的装配、按钮和输入事件继续透传。
     function touch(e) {
       const now = performance.now() / 1000;
       if (e.target.closest('.ed-cat')) rightIdle = now;
       if (e.type !== 'pointerdown' || e.button !== 0 || blocked()) return;
-      let hit = visitor.visible && Math.abs(e.clientX - visitor.x) < 22 && e.clientY > visitor.y - 39 && e.clientY < visitor.y + 7;
-      if (hit) visitor.react = now + 0.65;
-      if (e.target === root.querySelector('.ed-stage canvas')) {
-        for (const cat of cats) if (cat.visible && Math.abs(e.clientX - cat.screenX) < 22 * cat.scaleX &&
-            Math.abs(e.clientY - cat.screenY + 16 * cat.scaleY) < 25 * cat.scaleY) {
-          cat.react = now + 0.65; hit = true;
-        }
-      }
-      if (hit) SA.Audio?.meow?.();
+      const hit = cats.find(cat => cat.visible && Math.abs(e.clientX - cat.x) < 26 && e.clientY > cat.y - 43 && e.clientY < cat.y + 8);
+      if (hit) { hit.react = now + 0.65; SA.Audio?.meow?.(); }
     }
     for (const type of ['pointerdown', 'input', 'wheel']) root.addEventListener(type, touch, { capture: true, passive: true });
 
-    // 蓝图猫只走可放下完整贴图的空纸面；碰到模块、安装候选或教学时立即让开。
-    function blueprint(g, t, width, height, safe, transform) {
-      const dt = Math.min(0.05, Math.max(0, t - last));
-      for (const cat of cats) {
-        cat.visible = false;
-        if (blocked()) continue;
-        if (t >= cat.next) {
-          cat.next = reduce.matches ? Infinity : t + 5 + Math.random() * 7;
-          for (let n = 0; n < 20; n++) {
-            const x = 34 + Math.random() * Math.max(1, width - 68), y = 50 + Math.random() * Math.max(1, height - 62);
-            if (!safe(x, y) || cats.some(other => other !== cat && Math.hypot(other.x - x, other.y - y) < 64)) continue;
-            cat.tx = x; cat.ty = y;
-            if (!cat.x || reduce.matches) { cat.x = x; cat.y = y; }
-            break;
-          }
-        }
-        if (!cat.x) continue;
-        const dx = (cat.tx ?? cat.x) - cat.x, dy = (cat.ty ?? cat.y) - cat.y, distance = Math.hypot(dx, dy);
-        const step = reduce.matches ? 0 : Math.min(1, dt * 24 / Math.max(1, distance));
-        // 改装占用原来的空地时立即换位，否则每帧都在被占位置试步，猫会一直消失。
-        if (!safe(cat.x, cat.y)) { cat.next = cat.x = 0; continue; }
-        if (safe(cat.x + dx * step, cat.y + dy * step)) { cat.x += dx * step; cat.y += dy * step; }
-        else cat.next = 0;
-        cat.visible = true;
-        const bounce = !reduce.matches && (distance > 2 || cat.react > t) ? Math.abs(Math.sin(t * 16)) * 3 : 0;
-        SA.Animals.paint(g, cat.id, cat.x, cat.y - bounce, 13, reduce.matches ? 0 : t, dx < 0 ? -1 : 1);
-        [cat.screenX, cat.screenY] = transform(cat.x, cat.y);
-        const [sx, sy] = transform(cat.x + 1, cat.y + 1);
-        cat.scaleX = Math.abs(sx - cat.screenX); cat.scaleY = Math.abs(sy - cat.screenY);
-      }
+    // 蓝图仅提供占用与投影，所有猫在同一个覆盖层绘制，拖动期间也保持可见。
+    function blueprint(width, height, safe, transform) { paper = { width, height, safe, transform }; }
+    function project(target) {
+      if (target.region !== 'paper') return target;
+      if (!paper || !paper.safe(target.px, target.py)) return null;
+      const [x, y] = paper.transform(target.px, target.py);
+      return x > 30 && x < innerWidth - 30 && y > 45 && y < innerHeight - 8 ? { ...target, x, y } : null;
     }
-
-    // 只在低频布局采样时读 DOM。停在控件外侧，爪子只是像素线，不会触发目标事件。
+    // 低频采样四个模块的停留点。面板共用数量限制，不额外创建访客猫。
     function layout(t) {
       nextLayout = t + 0.5;
       if (layer.width !== innerWidth) layer.width = innerWidth;
       if (layer.height !== innerHeight) layer.height = innerHeight;
       targets = [];
-      for (const [selector, kind] of [['.plate-name', 'name'], ['.px-stats [data-stat]', 'meter'], ['.ed-sheet .meter', 'meter'], ['.ed-lever button', 'deploy'], ['.ed-cat .switch', 'shop']]) {
+      for (const [selector, region, kind] of [['.plate-name', 'left', 'name'], ['.px-stats [data-stat]', 'left', 'meter'], ['.ed-sheet .meter', 'left', 'meter'], ['.ed-lever button', 'bottom', 'deploy'], ['.ed-cat .switch', 'right', 'shop'], ['.ed-panel', 'right', 'parts']]) {
         const el = root.querySelector(selector);
         if (!el || !el.getClientRects().length) continue;
-        const r = el.getBoundingClientRect();
-        if (r.top < 35 || r.bottom > innerHeight - 12) continue;
-        // 商店两边分别是首访提示和分类页签，猫坐在开关上沿，往下试探。
-        const above = kind === 'shop', x = above ? r.left + 18 : r.right + 28 < innerWidth ? r.right + 23 : r.left - 23;
-        if (x < 25 || x > innerWidth - 25) continue;
-        targets.push({ x, y: above ? r.top - 1 : r.bottom, kind, el, edge: x > r.right ? r.right : r.left });
+        const r = el.getBoundingClientRect(), above = kind === 'shop' || kind === 'parts';
+        const x = above ? r.left + 24 : Math.min(innerWidth - 35, r.right + 22);
+        const y = above ? Math.max(48, r.top - 1) : r.bottom;
+        if (x < 30 || x > innerWidth - 30 || y < 45 || y > innerHeight - 8) continue;
+        targets.push({ x, y, region, kind, el, edge: x > r.right ? r.right : r.left });
+      }
+      if (paper) for (let n = 0; n < 18; n++) {
+        const px = 38 + Math.random() * Math.max(1, paper.width - 76), py = 52 + Math.random() * Math.max(1, paper.height - 64);
+        const point = project({ region: 'paper', kind: 'paper', px, py });
+        if (point && !targets.some(other => other.region === 'paper' && Math.hypot(other.x - point.x, other.y - point.y) < 85)) targets.push(point);
+        if (targets.filter(other => other.region === 'paper').length === 3) break;
       }
     }
-    function clearShake() {
-      shake?.cancel(); shake = null;
+    function clearShake() { shake?.cancel(); shake = null; }
+    function choose(cat, t, fleeing = false) {
+      const occupied = region => cats.filter(other => other !== cat && other.target?.region === region).length;
+      let choices = targets.filter(point => occupied(point.region) < 2 && (!fleeing || point.region !== 'paper') &&
+        !cats.some(other => other !== cat && other.target && Math.hypot(other.target.x - point.x, other.target.y - point.y) < 75));
+      const fresh = choices.filter(point => point.region !== cat.target?.region);
+      if (fresh.length) choices = fresh;
+      const empty = choices.filter(point => occupied(point.region) === 0);
+      if (empty.length) choices = empty;
+      const shop = t - rightIdle > 22 && choices.find(point => point.kind === 'shop');
+      const point = shop || choices[Math.floor(Math.random() * choices.length)];
+      if (!point) return false;
+      cat.target = point; cat.next = reduce.matches ? Infinity : t + 22 + Math.random() * 22;
+      if (!cat.visible || reduce.matches) { cat.x = point.x; cat.y = point.y; }
+      if (fleeing && !reduce.matches) cat.run = { start: t, end: t + 1.5, x: cat.x, y: cat.y };
+      return true;
     }
-    // 接在编辑器帧末尾运行，不另开 RAF、定时器或全局监听。教学、弹窗和选件时完全隐藏。
+    // 在正式装配校验之后、扣库存和移动车辆之前调用，失败一次只驱赶猫，不修改资产。
+    function displace(rect) {
+      if (disposed || blocked()) return false;
+      const t = performance.now() / 1000;
+      // 跨区途中也按此刻的身体位置判断，不能拿远处的目标点挡零件；透明画布边缘不算身体。
+      const hit = cats.filter(cat => cat.visible && !cat.run &&
+        cat.x + 19 > rect.x && cat.x - 19 < rect.x + rect.width && cat.y > rect.y && cat.y - 33 < rect.y + rect.height);
+      for (const cat of hit) {
+        // 极窄屏缺少可见面板时，沿纸边离开当前落件区域。
+        if (!choose(cat, t, true)) {
+          cat.target = { x: rect.x > innerWidth / 2 ? 35 : innerWidth - 35, y: Math.min(innerHeight - 12, Math.max(48, rect.y)), region: 'bottom', kind: 'rest' };
+          cat.next = t + 30;
+          cat.run = { start: t, end: t + 1.5, x: cat.x, y: cat.y };
+        }
+      }
+      return hit.length > 0;
+    }
     function frame(t, cockpit) {
       if (disposed) return;
       const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
       ink.clearRect(0, 0, layer.width, layer.height);
-      visitor.visible = false;
-      if (blocked() || document.hidden) { clearShake(); target = null; return; }
+      if (blocked() || document.hidden) { for (const cat of cats) cat.visible = false; clearShake(); return; }
       if (t >= nextLayout) layout(t);
-      if (target && !target.el.isConnected) { clearShake(); target = null; }
-      if (t >= visitor.next || !target) {
-        clearShake();
-        const shop = t - rightIdle > 22 && targets.find(p => p.kind === 'shop');
-        const choices = targets.filter(p => p.kind !== 'shop' && p.el !== target?.el);
-        target = shop || choices[Math.floor(Math.random() * choices.length)] || targets[0];
-        visitor.next = reduce.matches ? Infinity : t + 8 + Math.random() * 5;
-        if (target && (!visitor.x || reduce.matches)) { visitor.x = target.x; visitor.y = target.y; }
-      }
-      if (!target) return;
-      // 布局变化时更新锚点，禁止猫停在旧控件坐标上。
-      const fresh = targets.find(p => p.el === target.el);
-      if (!fresh) { clearShake(); target = null; return; }
-      target = fresh;
-      const dx = target.x - visitor.x, dy = target.y - visitor.y, distance = Math.hypot(dx, dy);
-      const step = reduce.matches ? 1 : Math.min(1, dt * 100 / Math.max(1, distance));
-      visitor.x += dx * step; visitor.y += dy * step;
-      const arrived = distance < 4, acting = arrived && !reduce.matches;
-      if (acting && target.kind === 'shop' && !shake && t - rightIdle > 22) {
-        shake = target.el.animate?.([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-3deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(0deg)' }], { duration: 540, iterations: 2 });
-        rightIdle = t;
-      }
-      if (reduce.matches) clearShake();
-      const hop = !reduce.matches && (visitor.react > t || !arrived) ? Math.abs(Math.sin(t * 14)) * 3 : 0;
-      const direction = target.kind === 'shop' ? 1 : Math.sign(target.edge - visitor.x);
-      // 先看按钮，探到一半回头看驾驶舱，爪子仍朝着原来的按钮收回来。
-      const phase = t * 2.5;
-      const glance = acting && target.kind === 'deploy' && cockpit && Math.cos(phase) < 0;
-      const look = glance ? Math.sign(cockpit[0] - visitor.x) : direction;
-      SA.Animals.paint(ink, visitor.id, visitor.x, visitor.y - hop, 13, reduce.matches ? 0 : t, look || 1);
-      if (acting) {
-        const reach = Math.max(0, Math.sin(phase));
-        if (reach > 0) {
-          ink.fillStyle = '#e1bf94';
-          const down = target.kind === 'shop';
-          ink.fillRect(Math.round(visitor.x + direction * 8), Math.round(visitor.y - (down ? 6 : 11)),
-            down ? 5 : Math.round(direction * (5 + 11 * reach)), down ? Math.round(6 + 9 * reach) : 4);
+      for (const cat of cats) {
+        let point = cat.target;
+        if (point?.el) point = targets.find(target => target.el === point.el);
+        if (point?.region === 'paper') point = project(point);
+        // 平时轮流走动，避免几只猫同时横穿蓝图。被零件惊走时不必排队。
+        if (!point || (t >= cat.next && !cats.some(other => other !== cat && other.walking))) {
+          choose(cat, t); point = cat.target && project(cat.target);
         }
+        if (!point) { cat.visible = false; continue; }
+        cat.target = point;
+        const dx = point.x - cat.x, dy = point.y - cat.y, distance = Math.hypot(dx, dy);
+        if (cat.run) {
+          const progress = Math.min(1, Math.max(0, (t - cat.run.start) / (cat.run.end - cat.run.start)));
+          cat.x = cat.run.x + (point.x - cat.run.x) * progress;
+          cat.y = cat.run.y + (point.y - cat.run.y) * progress;
+          if (progress === 1) cat.run = null;
+        } else {
+          const step = reduce.matches ? 1 : Math.min(1, dt * 110 / Math.max(1, distance));
+          cat.x += dx * step; cat.y += dy * step;
+        }
+        const arrived = distance < 4, acting = arrived && !reduce.matches;
+        if (acting && point.kind === 'shop' && !shake && t - rightIdle > 22) {
+          shake = point.el.animate?.([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-3deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(0deg)' }], { duration: 540, iterations: 2 });
+          rightIdle = t;
+        }
+        if (reduce.matches) clearShake();
+        cat.walking = !arrived;
+        const moving = cat.walking || cat.react > t;
+        const hop = !reduce.matches && moving ? Math.abs(Math.sin(t * (cat.run ? 25 : 14))) * 3 : 0;
+        const phase = t * 2.5, direction = point.kind === 'shop' ? 1 : Math.sign((point.edge ?? point.x) - cat.x) || 1;
+        const glance = acting && point.kind === 'deploy' && cockpit && Math.cos(phase) < 0;
+        const look = glance ? Math.sign(cockpit[0] - cat.x) : direction;
+        // 静止时冻结姿态，只有走动、点击和偶尔探爪使用动画。
+        const curious = acting && Math.sin(t * 0.28 + cats.indexOf(cat)) > 0.9;
+        SA.Animals.paint(ink, cat.id, cat.x, cat.y - hop, 13, !reduce.matches && (moving || curious) ? t : 0, look || 1);
+        if (curious && point.kind !== 'paper') {
+          const reach = Math.max(0, Math.sin(phase));
+          if (reach > 0) {
+            ink.fillStyle = '#e1bf94';
+            const down = point.kind === 'shop';
+            ink.fillRect(Math.round(cat.x + direction * 8), Math.round(cat.y - (down ? 6 : 11)),
+              down ? 5 : Math.round(direction * (5 + 11 * reach)), down ? Math.round(6 + 9 * reach) : 4);
+          }
+        }
+        cat.visible = true;
       }
-      visitor.visible = true;
     }
     function dispose() {
       disposed = true; clearShake(); layer.remove();
       for (const type of ['pointerdown', 'input', 'wheel']) root.removeEventListener(type, touch, true);
     }
-    return { blueprint, frame, dispose };
+    return { blueprint, frame, displace, dispose };
   }
   return { create };
 })();

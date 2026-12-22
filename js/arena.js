@@ -197,7 +197,7 @@ SA.Arena = (() => {
     // 原章节仅用于定位作者车，冠军赛按轮次排列，支线按系列名区分。
     const rows = st.mode !== 'commercial' ? list.map(line) : list.map(e => {
       const selected = e.key === cur.key;
-      const art = X.trim(SA.SPR.renderVehicle(e.v, { key: 'offer-' + e.rank, t: 0, heat: 0.45, water: 0.8 }));
+      const art = carArt(e.v, e.met, 'offer-' + e.rank);
       return h('button', { class: 'ch-row offer-row' + (selected ? ' on' : ''),
         'aria-pressed': String(selected), 'data-page-key': 'arena:commercial:' + e.rank,
         onclick: () => { st.pick.commercial = e.key; render(); } },
@@ -343,19 +343,30 @@ SA.Arena = (() => {
     const ch = SA.Coal.byName[name] || SA.Coal.crew(name || 'x');
     return h('div', { class: 'ar-oval' }, UI.img(k.c), h('div', { class: 'face' }, UI.img(SA.Coal.draw(ch, { size: 'sprite', look: name === '你' ? 1 : -1 }))));
   };
-  const engraved = (v, flip) => {
+  // 赛单和海报共用同一张轮廓。只给副本的不透明像素上墨，保留炮管、履带与镂空。
+  function carArt(v, met, key = 'arena-poster') {
+    const X = SA.PX, src = X.trim(SA.SPR.renderVehicle(v, { key, t: 0, heat: 0.45, water: 0.8 }));
+    if (met) return src;
+    const ink = X.C(src.width, src.height);
+    ink.g.drawImage(src, 0, 0);
+    ink.g.globalCompositeOperation = 'source-in';
+    ink.g.fillStyle = key === 'arena-poster' ? '#27232a' : '#928c82';
+    ink.g.fillRect(0, 0, src.width, src.height);
+    return ink.c;
+  }
+  const engraved = (v, flip, met = true) => {
     const X = SA.PX;
-    let src = X.trim(SA.SPR.renderVehicle(v, { key: 'arena-poster', t: 0, heat: 0.45, water: 0.8 }));
+    let src = carArt(v, met);
     if (src.width > 160 || src.height > 76) {   // 大车缩成一半（整数倍、最近邻，像素不糊），海报才放得下
       const k = document.createElement('canvas'); k.width = Math.ceil(src.width / 2); k.height = Math.ceil(src.height / 2);
       const g = k.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(src, 0, 0, k.width, k.height); src = k;
     }
-    const c = X.ui.img(X.engrave(src, [42, 26, 5], [184, 57, 27]), 1, flip ? 'transform:scaleX(-1)' : '');
+    const c = X.ui.img(met ? X.engrave(src, [42, 26, 5], [184, 57, 27]) : src, 1, flip ? 'transform:scaleX(-1)' : '');
     c.classList.add('ar-car'); return c;
   };
-  // 挑战海报把双方真实的装配直接摆在对决位，保留朝向、材料和特殊底盘外观。
-  function contender(v, flip, rating) {
-    const X = SA.PX, art = X.trim(SA.SPR.renderVehicle(v, { key: 'arena-poster', t: 0, heat: 0.45, water: 0.8 }));
+  // 己车与已交手的对手保留材料和特殊底盘外观。
+  function contender(v, flip, rating, met = true) {
+    const X = SA.PX, art = carArt(v, met);
     const image = X.ui.img(art, art.width <= 80 && art.height <= 88 ? 2 : 1, flip ? 'transform:scaleX(-1)' : '');
     return h('div', { class: 'challenge-car' }, h('div', { class: 'machine' }, image),
       desktopChallenge() ? null : h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text('arena_b9905636ed01')), X.ui.num(rating)));
@@ -393,11 +404,11 @@ SA.Arena = (() => {
       challengeMode() ? h('div', { class: 'challenge-versus ar-opponent-preview' },
         contender(D.vehicle, false, s.rating),
         simple ? h('span', { class: 'challenge-vs', 'aria-label': 'VS' }, 'VS') : UI.loop(h('span', { class: 'dui' }, SA.Config.text('arena_74570c72706a')), 42, 38, 7),
-        contender(e.v, true, e.rating)) : h('div', { class: 'ar-vs' },
+        contender(e.v, true, e.rating, e.met)) : h('div', { class: 'ar-vs' },
         h('div', { class: 'who' }, oval(SA.Config.text("arena_a0c7716669b5")), h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text("arena_b9905636ed01")), UI.num(s.rating))),
         h('div', { class: 'mid' }, UI.loop(h('span', { class: 'dui' }, SA.Config.text("arena_74570c72706a")), 42, 38, 7)),
         h('div', { class: 'who' }, oval(e.pilot), h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text("arena_b9905636ed01")), UI.num(e.rating)))),
-      challengeMode() ? null : h('div', { class: 'ar-cars' }, engraved(D.vehicle, false), engraved(e.v, true)),
+      challengeMode() ? null : h('div', { class: 'ar-cars' }, engraved(D.vehicle, false), engraved(e.v, true, e.met)),
       challengeMode() && giftsOf(e).length ? h('div', { class: 'challenge-info' },
         e.promotion && !e.replay ? h('div', { class: 'ar-material' }, SA.Config.text('league_material', SA.MATS[e.promotion].name)) : null,
         h('div', { class: 'challenge-reward-head' }, SA.Config.text(e.replay ? 'arena_first_win_claimed' : 'arena_first_win_title')),

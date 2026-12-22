@@ -129,7 +129,6 @@
     "battle_view_tutorial_hint": "A / D 移动 · 鼠标瞄准 · 按住左键稳住准星，松手开火{{0}}",
     "battle_switch_keys": "按 {{0}} 切换到{{1}}。",
     "battle_switch_touch": "点「{{0}}」切换武器。",
-    "battle_accept_any": "按任意键接受投降",
     "battle_view_weapon_keys": " · 数字键换武器",
     "battle_view_tutorial_hint_touch": "左圈开车 · 右手按住画面瞄准，准星收紧后自动开火，提前抬手也会打{{0}}",
     "battle_view_weapon_keys_touch": " · 点武器键换武器",

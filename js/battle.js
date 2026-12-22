@@ -2487,9 +2487,11 @@ SA.Battle = (() => {
     if (B?.watching && !B.done) finish();
   }
 
-  // 正式比赛必须播完败车反应与白旗；保留旧接口，避免扳机或任意新键跳过退场。
+  // 画面层只在胜负已定后的新操作中请求快进；规则层仍只结算一次。
   function skipResult() {
-    return false;
+    if (!B || B.done || !B.ending || B.opening || B.trial || B.headless) return false;
+    finish();
+    return true;
   }
 
   // 序战按实际位移、指向、重炮离膛和装填结束逐步放行。没有限时，连续触控可一气完成。

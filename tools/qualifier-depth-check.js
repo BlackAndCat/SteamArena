@@ -8,7 +8,10 @@ const texture = (id, width = 1248, height = 72) => ({ id, width, height });
 function frame(name, z = 1, camx = 0, oy = 0, time = 0) {
   const log = [], stack = [], g = {
     zoom: z, save() { stack.push(this.zoom); }, restore() { this.zoom = stack.pop(); },
-    scale(x) { this.zoom *= x; }, translate() {},
+    scale(x) { this.zoom *= x; }, rotate() {},
+    translate(x, y) {
+      if (name === 'Rural') log.push({ id: 'hub', x: x * this.zoom, y: y * this.zoom, scale: this.zoom });
+    },
     fillRect(...values) { assert(values.every(Number.isFinite), name + ' 附属动效出现无效坐标'); },
     beginPath() {}, rect() {}, clip() {},
     createLinearGradient() { return { addColorStop() {} }; },
@@ -21,10 +24,11 @@ function frame(name, z = 1, camx = 0, oy = 0, time = 0) {
     },
   };
   const S = { skyZoom: z, viewHeight: 720 / z,
+    horizon: texture('horizon', 2496, 340), bank: texture('bank', 2496, 436), sail: texture('sail', 18, 92), stacks: [[77, 31]],
     far: texture('city', 1248, 202), farY: 350, mid2: texture('tents', 1248, 152), mid2Y: 400,
     mid: texture('mid'), midY: 480, stands: Array(4).fill(texture('stands', 2496, 72)), standsY: 480,
     airship: texture('airship', 120, 40), balloon: texture('balloon', 24, 34), clock: [300, 350],
-    ferris: [300, 400], pennants: [], mill: [200, 350], oak: texture('oak', 200, 190),
+    ferris: [300, 400], pennants: [], mill: [850, 284], oak: texture('oak', 200, 190),
     farChim: [[220, 330]], chimney: [200, 390], hearth: [200, 490, 10, 20], houseX: 400,
     anvil: [350, 510], lamp: [600, 500], farSmoke: [300, 340], cottage: [400, 420, 430, 430],
     tree: [600, 490], tufts: [], poles: [500], wires: Array(6).fill(texture('wire', 320, 70)), viaduct: [10, 800, 400],
@@ -95,7 +99,7 @@ for (const scene of scenes) {
 
 // 气球位于远城前、游乐场后，缩放与平移顺序一致，十秒内不会急速漂移。
 const still = frame('Qual'), later = frame('Qual', 1, 0, 0, 10), zoom = frame('Qual', 2);
-const order = ['airship', 'city', 'balloon', 'tents', 'stands'];
+const order = ['horizon', 'airship', 'city', 'bank', 'balloon', 'tents', 'stands'];
 for (let i = 1; i < order.length; i++) {
   assert(zoom.findIndex(row => row.id === order[i - 1]) < zoom.findIndex(row => row.id === order[i]), '实际遮挡顺序错误');
   assert(get(zoom, order[i - 1]).scale < get(zoom, order[i]).scale, '天空和建筑深度顺序错误');
@@ -129,6 +133,16 @@ for (const scene of scenes) {
       assert(Math.abs(get(rows, id).scale - get(next, id).scale) < 0.001, scene + ':' + id + ' 追弹时缩放跳变');
     }
   }
+}
+
+// 固定镜头中心推近时，风车几乎不横移，叶片上沿不出画，轮毂不沉到中景草坡下。
+for (const z of [1, 1.6, 2, 2.4]) {
+  const rows = frame('Rural', z, 640 - 640 / z, 648 - 560 / z);
+  const hub = get(rows, 'hub'), slope = get(rows, 'tents');
+  assert(Math.abs(hub.x - 850) < 9, '原地推镜拖动了远丘风车');
+  assert(hub.y > 92 * hub.scale && hub.y < slope.y + 35 * slope.scale, '近镜遮住风车');
+  const bank = get(frame('Qual', z, 640 - 640 / z, -100), 'bank');
+  assert(bank.y < 450 && bank.bottom >= 720, '高空追弹时缺少近岸街区');
 }
 
 // 前排锚定画框边缘，乡野和序战最多只露十六个像素；起伏路线保留自己的高度。

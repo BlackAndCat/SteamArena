@@ -176,7 +176,7 @@ SA.Editor = (() => {
     landscapeEl = h('aside', { class: 'ed-landscape-controls' }, h('nav', { class: 'ed-landscape-panes', 'aria-label': SA.Config.text('editor_panes') }, ...paneButtons), paneSlotEl, landscapeExitEl);
     screen.append(editorEl);
     if (st.cats) workshopCats = SA.WorkshopCats?.create(editorEl, st.cats, () =>
-      st.first || !!st.sel || !!st.pick || !!st.press || !!st.drag || st.up ||
+      st.first || st.up ||
       !!document.querySelector('.guide-focus') || !document.querySelector('#modal')?.hidden);
 
     cv.addEventListener('pointerdown', onCanvasDown);
@@ -878,6 +878,7 @@ SA.Editor = (() => {
     for (const o of clash) test.body[o.r][o.c] = null;
     const chk = SA.V.canPut(test, id, r, c, stockCell(key));
     if (!chk.ok) { say(chk.reason, true); return; }
+    if (stockCell(key) && catBlocksDrop(id, r, c)) return;
     test[layer][r][c] = stockCell(key) || SA.newCell(id, mt);
     withStock(key, () => {
       const old = cur && cur.cell;
@@ -913,6 +914,10 @@ SA.Editor = (() => {
     const sp = SA.V.editorSpot(cell.id, hv, v, from);
     if (sp.r === from.r && sp.c === from.c) return;
     if (st.first && (sp.hits.length || dropBad(from, sp))) return;
+    // 先在副本上检验，猫挡住时不移动车上实物，也不产生交换或库存变化。
+    const check = SA.V.move(SA.V.clone(v), from.layer, from.r, from.c, sp.r, sp.c);
+    if (!check.ok) { if (check.reason) say(check.reason, true); return; }
+    if (catBlocksDrop(cell.id, sp.r, sp.c)) return;
     const res = SA.V.move(v, from.layer, from.r, from.c, sp.r, sp.c);
     if (!res.ok) { if (res.reason) say(res.reason, true); return; }
     const other = res.swapped && v[from.layer][from.r][from.c];
@@ -1802,22 +1807,35 @@ SA.Editor = (() => {
     return x === 12 ? 'left' : 'right';
   }
 
-  // 猫只在空纸面行走。完整贴图同时避开主体、侧挂和安装候选，命中点使用同一蓝图变换。
-  function drawCats(t, occupied, hints) {
+  // 落件和猫使用同一屏幕投影。驱赶在正式校验通过后执行，首次失败保留手中模块。
+  function catBlocksDrop(id, r, c) {
+    if (!workshopCats) return false;
+    const rc = cv.getBoundingClientRect(), [x, y] = cellXY(r, c), f = SA.fp(id);
+    return workshopCats.displace({ x: rc.left + (st.panX + x * st.zoom) * rc.width / W,
+      y: rc.top + (K.ROWS * C * (1 - st.zoom) + y * st.zoom) * rc.height / H,
+      width: f.w * C * st.zoom * rc.width / W, height: f.h * C * st.zoom * rc.height / H });
+  }
+
+  // 猫避开现有实物，选中模板和落件预览不会提前把猫隐藏或赶走。
+  function drawCats(occupied) {
     if (!workshopCats) return;
     const side = SA.V.occ(veh(), 'side'), rc = cv.getBoundingClientRect();
-    workshopCats.blueprint(g, t, W, H, (x, y) => {
-      // 半径 13 时连同道具的贴图为 65 × 52，按脚底锚点向上留 46 像素。
-      const left = Math.max(0, Math.floor((x - 33 - PADX) / C));
-      const right = Math.min(K.COLS - 1, Math.floor((x + 33 - PADX) / C));
-      for (let r = Math.floor((y - 46) / C); r <= Math.floor((y + 7) / C); r++) {
+    // 停留点和避让区都从屏幕像素换算到同一张蓝图上，放大后纸面猫不能跑进侧栏。
+    const sx = st.zoom * rc.width / W, sy = st.zoom * rc.height / H;
+    const project = (x, y) => [rc.left + st.panX * rc.width / W + x * sx,
+      rc.top + K.ROWS * C * (1 - st.zoom) * rc.height / H + y * sy];
+    workshopCats.blueprint(W, H, (x, y) => {
+      const [px, py] = project(x, y);
+      if (px < rc.left + 24 || px > rc.right - 24 || py < rc.top + 38 || py > rc.bottom - 6) return false;
+      const left = Math.max(0, Math.floor((x - 22 / sx - PADX) / C));
+      const right = Math.min(K.COLS - 1, Math.floor((x + 22 / sx - PADX) / C));
+      for (let r = Math.floor((y - 38 / sy) / C); r <= Math.floor((y + 4 / sy) / C); r++) {
         for (let c = left; c <= right; c++) {
-          if (occupied[r]?.[c] || side[r]?.[c] || hints?.cover.has(r * K.COLS + c) || (st.sel && st.hover?.r === r && st.hover.c === c)) return false;
+          if (occupied[r]?.[c] || side[r]?.[c]) return false;
         }
       }
       return true;
-    }, (x, y) => [rc.left + (st.panX + x * st.zoom) * rc.width / W,
-      rc.top + (K.ROWS * C * (1 - st.zoom) + y * st.zoom) * rc.height / H]);
+    }, project);
   }
 
   function draw(t) {
@@ -1837,7 +1855,7 @@ SA.Editor = (() => {
     const id = selKey && kid(selKey), selMt = selKey ? kmt(selKey) : 1;
     const item = id && (drag ? v[drag.layer][drag.r][drag.c] : stockCell(selKey));
     const hints = id && fitHints(v, selKey, item, drag);
-    drawCats(t, O, hints);
+    drawCats(O);
     // 初次组装用起步车轮廓提示零件用途，无文字、无自动安装。只在真实可放的空位画虚影。
     // PC 只在该步的说明结束后展示唯一目标；触屏保留全部参考轮廓。
     if (st.sel && d().opening?.phase === 'build' && !stageWorkbench()) {

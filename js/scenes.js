@@ -174,15 +174,25 @@ SA.Scenes = (() => {
       if (bottom > y + tex.height) g.drawImage(tex, 0, tex.height - 1, per, 1, x, y + tex.height, per, Math.ceil(bottom - y - tex.height));
     }
   }
-  // 所有布景共用深度投影：屏幕坐标是固定景物与真实世界投影按深度混合。
-  // 用不透明路面贴图的上沿作锚点。以车轮落地线为基准会漏算两条线之间的草坡，
-  // 近镜放大草坡时就会盖住观众。天空、气球与远山保留独立视差。
-  // 这样推近车辆时，围栏、看台和观众不会因围绕世界原点缩放而沉到车前。
+  // 天空只在竖向跟随 0.8%。所有场地在同一屏幕坐标中画日月与云，随后恢复世界镜头。
+  function beginSky(g, S, vw, vh, oy) {
+    const z = S.skyZoom, skyW = vw * z, skyY = oy * z * 0.008;
+    g.save();
+    g.scale(1 / z, 1 / z);
+    paintSky(g, S, skyW, vh * z, skyY);
+    return { skyW, skyY };
+  }
+
+  // 以镜头中心计算横向视差。原先用左边界乘变焦倍率，原地推镜也会带着城市横移。
+  // 看台、田埂等落在赛道后沿 F0。远景独立于赛道升降，近镜地面抬高超过缓冲区后
+  // 才带起远处的山脊，保留风车和建筑的轮廓。仰拍时前几层自然下移，露出河面和屋顶。
   function depthLayer(g, S, vw, oy, camx, depth, draw) {
     const z = S.skyZoom || 1, lz = 1 + (z - 1) * depth, screenW = vw * z;
-    const lw = screenW / lz, lx = camx * z * depth / lz;
-    const grounded = depth >= 0.07;
-    const ly = grounded ? (oy * z - F0 * (z - lz)) / lz : oy * z * depth / lz;
+    const lw = screenW / lz;
+    const lx = (camx + vw / 2 - screenW / 2) * depth + (screenW - lw) / 2;
+    const rise = F0 - (F0 - oy) * z;
+    const lift = depth >= 0.07 ? rise : rise * depth + Math.max(0, rise - 52) * Math.min(0.74, depth * 30);
+    const ly = (lift + F0 * (lz - 1)) / lz;
     const bottom = (S.viewHeight || H / z) * z / lz;
     g.save(); g.scale(lz / z, lz / z);
     draw(lw, ly, lx, bottom);
@@ -349,11 +359,7 @@ SA.Scenes = (() => {
     const IN = HS.indoor(wk), homeCache = {};
     const homeCoal = (name, pose, expr, look) => { const k = `${name}|${pose}|${expr}|${look}`; return homeCache[k] || (homeCache[k] = HS.lift(SA.Coal.draw(SA.Coal.byName[name], { size: 'scene', pose, expr, look }), wk)); };
     S.back = (g, vw, vh, oy, camx, tt, opts) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留 0.8% 视差。
-      g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
-      g.scale(1 / skyZoom, 1 / skyZoom);
-      paintSky(g, S, skyW, skyH, skyY);
+      const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
       if (t.stars) for (let i = 0; i < 40; i++) { const x = Math.round(hash(i, 1) * skyW), y = Math.round(-300 + hash(i, 2) * (DY + 150 + 300) - skyY); if (Math.sin(tt * (1 + hash(i, 3) * 2) + i) > -0.4) R(g, x, y, 1, 1, i % 3 ? '#6a7498' : '#e8ecf8'); }
       if (t.orb) { const [ox, oyy, r, col, ring] = t.orb, x = Math.round(ox < 320 ? skyW * 0.12 : skyW * 0.86), y = Math.round(oyy + DY - skyY); if (ring) blob(g, x, y, r + 3, ring); blob(g, x, y, r, col); }
       clouds(g, S, skyW, skyY, camx, tt);
@@ -554,11 +560,7 @@ SA.Scenes = (() => {
     });
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留 0.8% 视差。
-      g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
-      g.scale(1 / skyZoom, 1 / skyZoom);
-      paintSky(g, S, skyW, skyH, skyY);
+      const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
       // 云后的淡太阳
       const sx = Math.round(skyW * 0.72), sy = Math.round(318 - skyY);
       g.globalAlpha = 0.1; blob(g, sx, sy, 70, '#9a8e66'); blob(g, sx, sy, 44, '#9a8e66'); g.globalAlpha = 1; blob(g, sx, sy, 18, '#b0a070');
@@ -632,9 +634,9 @@ SA.Scenes = (() => {
     S.clouds = [0, 1, 2, 3].map(i => ({ img: cloud([290, 162, 365, 225][i], [52, 29, 57, 34][i], ['#9aa9aa', '#bec4b7', '#ded9bd'], 91 + i), x: [15, 515, 880, 1350][i], y: [122, 222, 170, 91][i], v: 3 + i, par: 0.015 }));
     // 缓坡上分割田块，空气透视逐层加深；远处不堆城市建筑。
     {
-      const y0 = 320, p = Pix(TW, F0 - y0, true);
+      const y0 = 208, p = Pix(TW, F0 - y0, true);
       for (let x = 0; x < TW; x++) {
-        const a = Math.round(ridge(x, 65, [[19, 1], [9, 3]], 0.8)), b = Math.round(ridge(x, 112, [[16, 2], [7, 5]], 3));
+        const a = Math.round(ridge(x, 385 - y0, [[19, 1], [9, 3]], 0.8)), b = Math.round(ridge(x, 432 - y0, [[16, 2], [7, 5]], 3));
         for (let y = a; y < F0 - y0; y++) {
           const band = Math.floor((y - b + Math.sin(x / 130) * 8) / 19), hedge = (y - b + Math.round(Math.sin(x / 130) * 8)) % 19;
           p.put(x, y, y < b ? (y < a + 2 ? '#a2b09a' : y < a + 13 ? '#8fa18c' : '#849885') : y < b + 2 ? '#91a16e' : hedge < 2 && hedge >= 0 ? '#657d53' : ['#7e925e', '#8e9b64', '#738958'][((band % 3) + 3) % 3]);
@@ -642,13 +644,44 @@ SA.Scenes = (() => {
         if (x % 110 < 2) p.rect(x, b + 10, 2, F0 - y0 - b, '#647c53');
         if (x % 8 === 0) { const ty = a + 21 + Math.round(Math.sin(x / 90) * 4); p.disc(x, ty, 4 + hash(x, 8) * 3, '#7b927a', 3); }
       }
-      // 风车砖塔位于右侧山脊，四叶转动另画。
-      const mx = 682, mb = 116;
-      for (let k = 0; k < 58; k++) p.rect(mx - 8 - k / 7, mb - 58 + k, 16 + k * 2 / 7, 1, k % 7 === 0 ? '#55634e' : '#63715b');
-      p.rect(mx - 13, mb - 65, 26, 8, '#404b40'); p.rect(mx - 3, mb - 16, 6, 16, '#3c4a37');
-      for (const y of [mb - 44, mb - 28]) { p.rect(mx - 2, y, 4, 6, '#364334'); p.rect(mx - 3, y - 1, 6, 1, '#9a9c78'); }
-      for (let y = mb - 55; y < mb; y += 7) p.rect(mx - 8, y, 11, 1, '#7c8566');
-      S.mill = [mx, y0 + mb - 58]; S.far = p.done(); S.farY = y0;
+      // 磨坊独占右侧山头。塔脚埋进起伏的草坡，背光的屋檐和迎光的灰泥分面着色。
+      const mx = 850, base = 406 - y0, hub = base - 122;
+      for (let i = -164; i <= 164; i++) {
+        const y = base - 4 + Math.round(i * i / 890 + Math.sin(i / 26) * 2);
+        p.rect(mx + i, y, 1, 422 - y0 - y + Math.abs(i) / 5, '#788e6c');
+        p.rect(mx + i, y, 1, 2, '#9dad80');
+        if (i % 9 === 0) p.disc(mx + i, y + 1, 5 + hash(i, 3) * 4, '#708768', 3 + hash(i, 4) * 3);
+      }
+      for (let i = 0; i < 111; i++) {
+        const w = Math.round(15 + i / 9), y = hub + 10 + i;
+        p.rect(mx - w, y, 2 * w, 1, '#738080');
+        p.rect(mx - w, y, w * 1.47, 1, '#adae94');
+        p.rect(mx - w + 2, y, w * 0.68, 1, '#c5c2a2');
+        if (i % 6 === 0) p.rect(mx - w + 5 + Math.floor(hash(i, 1) * w), y, 6, 1, '#989d88');
+      }
+      for (let i = -22; i <= 22; i++) {
+        const top = Math.floor(18 * Math.sqrt(1 - (i / 22) ** 2));
+        p.rect(mx + i, hub + 9 - top, 1, top + 2, i < -5 ? '#79665a' : '#575859');
+      }
+      p.rect(mx - 23, hub + 9, 46, 3, '#51595a');
+      for (const i of [24, 50, 85]) {
+        p.rect(mx - 7, hub + i, 6, 9, '#566162');
+        p.rect(mx - 7, hub + i + 4, 6, 1, '#a4a48a');
+        p.rect(mx - 8, hub + i + 9, 8, 2, '#d1c7a3');
+      }
+      p.rect(mx - 2, base - 18, 11, 17, '#545f5e');
+      p.rect(mx - 32, hub + 72, 64, 4, '#515d5f');
+      p.rect(mx - 32, hub + 62, 64, 2, '#626964');
+      for (let i = -30; i <= 30; i += 6) p.rect(mx + i, hub + 63, 1, 10, '#606461');
+      for (const sign of [-1, 1]) p.line(mx + sign * 30, hub + 75, mx + sign * 22, hub + 84, '#535d59', 2);
+      // 四片帆共用木骨帆布纹理，转轴与塔身共用投影，镜头推进时不改变叶片长度。
+      const sail = Pix(18, 92);
+      sail.rect(2, 0, 14, 66, '#747970'); sail.rect(3, 2, 12, 61, '#d2cbae');
+      for (let y = 3; y < 66; y += 7) sail.rect(2, y, 14, 1, '#a19e84');
+      sail.rect(2, 0, 3, 92, '#545d5c'); sail.rect(2, 0, 1, 87, '#8c8774');
+      sail.line(15, 64, 4, 80, '#656d65', 2);
+      S.sail = sail.done();
+      S.mill = [mx, hub + y0]; S.far = p.done(); S.farY = y0;
     }
     {
       const y0 = 410, p = Pix(MW, F0 - y0, true);
@@ -715,20 +748,22 @@ SA.Scenes = (() => {
     const folk = SA.Coal && [0, 1, 2].map(i => ({ x: [180, 720, 770][i], idle: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'idle', expr: 'normal', look: i ? -1 : 1 }),
       cheer: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'cheer', expr: 'happy', look: i ? -1 : 1 }) }));
     S.back = (g, vw, vh, oy, camx, t, opts) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向仅保留 0.8% 视差。
-      g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
-      g.scale(1 / skyZoom, 1 / skyZoom);
-      paintSky(g, S, skyW, skyH, skyY);
+      const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
       g.globalAlpha = 0.025; blob(g, skyW * 0.17, 296 - skyY, 92, '#f3d69c'); g.globalAlpha = 0.035; blob(g, skyW * 0.17, 296 - skyY, 66, '#f3d69c'); g.globalAlpha = 0.05; blob(g, skyW * 0.17, 296 - skyY, 39, '#f3d69c'); g.globalAlpha = 1; blob(g, skyW * 0.17, 296 - skyY, 17, '#e4c990');
       clouds(g, S, skyW, skyY, camx, t); birds(g, skyW, skyY, t, 250, 55, '#536455');
       g.restore();
       depthLayer(g, S, vw, oy, camx, 0.025, (lw, ly, lx, bottom) => {
         strip(g, S.far, S.farY, lx, lw, ly, bottom);
-        spots(S.mill[0], lx, TW, lw, 42, x => {
-          const y = S.mill[1] - ly;
-          for (let k = 0; k < 4; k++) { const a = t * 0.42 + k * TAU / 4; for (let d = 3; d < 39; d++) { R(g, x + Math.cos(a) * d, y + Math.sin(a) * d, 2, 2, '#465044'); if (d > 14) R(g, x + Math.cos(a) * d - Math.sin(a) * 5, y + Math.sin(a) * d + Math.cos(a) * 5, 3, 2, '#88907a'); } }
-          R(g, x - 2, y - 2, 5, 5, '#343d33');
+        spots(S.mill[0], lx, TW, lw, 96, x => {
+          g.save();
+          g.translate(x, S.mill[1] - ly);
+          g.rotate(t * 0.22);
+          for (let i = 0; i < 4; i++) {
+            g.drawImage(S.sail, -3, -92);
+            g.rotate(TAU / 4);
+          }
+          blob(g, 0, 0, 6, '#4f5855'); blob(g, -1, -1, 3, '#a89b7b');
+          g.restore();
         });
       });
       depthLayer(g, S, vw, oy, camx, 0.07, (lw, ly, lx, bottom) => {
@@ -1086,11 +1121,7 @@ SA.Scenes = (() => {
       R(g, x - 1, y - 1, 3, 2, L.iron[1]);
     };
     S.back = (g, vw, vh, oy, camx, t) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留 0.8% 视差。
-      g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
-      g.scale(1 / skyZoom, 1 / skyZoom);
-      paintSky(g, S, skyW, skyH, skyY);
+      const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
       const [sc, hc, fx, fy, fr] = L.sun, sx = Math.round(skyW * fx), sy = Math.round(fy - skyY);
       g.globalAlpha = 0.1; blob(g, sx, sy, fr * 3.6, hc); blob(g, sx, sy, fr * 2.2, hc); g.globalAlpha = 1; blob(g, sx, sy, fr, sc);
       clouds(g, S, skyW, skyY, camx, t);
@@ -1139,22 +1170,228 @@ SA.Scenes = (() => {
   }
 
   // =====================================================================
-  // 预选赛：白天的临时赛场。远处伦敦天际线（钟楼、圆顶、吊车），天上飘着飞艇和两只热气球；
+  // 伦敦赛场面朝泰晤士河。把标志建筑压在同一段河湾，保留从西到东的次序。
+  // 三张底图只在首次进入时绘制。追弹镜头越过赛棚后，近岸屋脊和水道才完整露出。
+  function london(S) {
+    const width = TW * 2, river = 316, r = rng(1897);
+    const p = Pix(width, 566, true), ink = '#434453', roof = '#485565', copper = '#638486';
+    const stone = '#b18a69', sun = '#dcaf79', shade = '#755d59', glass = '#565060', lamp = '#f2c27d';
+    // 隔雾的北岸只分两层，尖塔、烟囱和缓坡打破连成一线的天际线。
+    const skyline = Pix(width, 340, true);
+    for (let row = 0; row < 2; row++) {
+      const wall = row ? '#847383' : '#ac8581', cap = row ? '#766b7c' : '#a37f81';
+      for (let x = 0; x < width;) {
+        const w = 10 + Math.floor(r() * 21), y = 231 + row * 23 + Math.floor(r() * 23 + 12 * Math.sin(x * TAU * 4 / width));
+        skyline.rect(x, y, w + 1, 340 - y, wall);
+        skyline.rect(x, y - 3, w + 1, 4, cap);
+        if (r() < 0.75) skyline.rect(x + 4, y - 15, 4, 14, wall);
+        if (r() < 0.105) {
+          skyline.rect(x + 1, y - 24, 9, 28, cap);
+          for (let k = 0; k < 30; k++) skyline.rect(x + k / 6, y - 24 - k, 11 - k / 3, 1, cap);
+        }
+        x += w;
+      }
+    }
+    S.horizon = skyline.done();
+    // 联排砖房。用连续檐线、侧墙、成组烟囱、阁楼窗和朝阳面区分街区。
+    function houses(q, base, dark, size = 1) {
+      const bricks = dark ? ['#624b4b', '#72544e', '#594955', '#776052'] : ['#976958', '#8b6460', '#ad805e', '#996958'];
+      const slate = dark ? '#333748' : roof, edge = dark ? '#896857' : '#c59670';
+      for (let x = 0; x < width;) {
+        const w = Math.floor((20 + r() * 26) * size);
+        const slope = dark ? Math.round(12 * Math.sin(x / 67 + base) + 7 * Math.cos(x / 27)) : 0;
+        const y = base + slope - Math.floor((25 + r() * 25) * size);
+        const h = Math.floor((6 + r() * 8) * size), end = dark ? base + 60 : base;
+        q.rect(x, y, w, end - y, bricks[Math.floor(r() * bricks.length)]);
+        q.rect(x + w - 7 * size, y, 7 * size, end - y, dark ? '#443944' : shade);
+        for (let k = 0; k < h; k++) q.rect(x - 1 + k / 2, y - k, w + 2 - k, 1, slate);
+        q.rect(x + h / 2 - 1, y - h, w - h + 2, 1, edge);
+        for (let k = 0; k < 2; k++) {
+          q.rect(x + 5 + k * 4, y - h - 8, 3, 12, slate);
+          q.rect(x + 4 + k * 4, y - h - 8, 5, 2, dark ? ink : shade);
+        }
+        q.rect(x, y, w, 2, edge);
+        for (let a = x + 3; a < x + w - 8 * size; a += Math.round(7 * size)) {
+          if (h > 8 && a % 3 === 0) { q.rect(a, y - 6, 5, 5, edge); q.rect(a + 1, y - 5, 3, 4, ink); }
+          for (let b = y + 5; b < end - 5; b += Math.round(10 * size)) {
+            q.rect(a, b, 3 * size, 6 * size, r() < 0.14 ? (dark ? '#d99b61' : '#e1ae70') : dark ? '#393441' : glass);
+            q.rect(a - 1, b + 6 * size, 3 * size + 2, 1, edge);
+          }
+        }
+        x += w;
+      }
+    }
+    houses(p, river, false);
+    // 阴面石柱与亮边重复成哥特窗棂，坡顶按朝向各画一个受光面。
+    function spire(x, y, w, h) {
+      for (let i = 0; i < h; i++) {
+        const a = Math.max(1, Math.round(w * (1 - i / h)));
+        p.rect(x - a, y - i, a * 2 + 1, 1, ink);
+        p.rect(x - a, y - i, a, 1, copper);
+      }
+      p.rect(x, y - h - 5, 1, 7, shade); p.put(x, y - h - 5, lamp);
+    }
+    function facade(x, y, w, h) {
+      p.rect(x, y, w, h, stone);
+      p.rect(x + w - 6, y, 6, h, shade);
+      p.rect(x, y, w, 2, sun); p.rect(x, y + 2, w, 2, shade);
+      for (let a = x + 2; a < x + w - 6; a += 6) {
+        p.rect(a - 1, y + 4, 1, h - 4, sun);
+        for (let b = y + 8; b < y + h - 5; b += 17) {
+          p.rect(a + 1, b, 3, Math.min(y + h - b, 12), glass);
+          p.rect(a + 2, b - 2, 1, 4, glass);
+          p.rect(a + 1, b + 4, 3, 1, stone);
+          if (r() < 0.28) p.rect(a + 1, b + 1, 2, 3, '#ecb778');
+        }
+      }
+    }
+    // 威斯敏斯特宫、维多利亚塔和伊丽莎白塔。钟面刻度、分针与屋顶的铜色亮边保留到单像素。
+    facade(76, 259, 216, 57);
+    for (let x = 80; x < 286; x += 12) { p.rect(x, 252, 3, 10, shade); spire(x + 1, 253, 2, 5); }
+    facade(84, 212, 33, 104); facade(79, 207, 43, 8);
+    for (const x of [82, 90, 110, 118]) spire(x, 208, 3, 10);
+    p.rect(99, 175, 1, 34, shade); p.rect(100, 176, 17, 8, '#a75448'); p.rect(100, 179, 17, 2, sun);
+    facade(183, 235, 19, 27); spire(192, 234, 10, 43);
+    const bx = 281, by = 178;
+    facade(bx - 15, by + 19, 32, river - by - 19);
+    for (const y of [204, 245, 285]) { p.rect(bx - 17, y, 36, 4, shade); p.rect(bx - 17, y, 36, 1, sun); }
+    facade(bx - 20, by - 20, 42, 42);
+    p.disc(bx - 2, by, 17, ink); p.disc(bx - 2, by, 15, sun); p.disc(bx - 2, by, 13, '#ffe2a1');
+    for (let i = 0; i < 12; i++) p.disc(bx - 2 + 11 * Math.sin(i * TAU / 12), by + 11 * Math.cos(i * TAU / 12), 1, shade);
+    p.line(bx - 2, by, bx - 8, by - 5, ink, 2); p.line(bx - 2, by, bx + 7, by - 6, ink, 2);
+    facade(bx - 15, by - 38, 32, 19); spire(bx, by - 38, 17, 47);
+    for (const i of [-18, 18]) { p.rect(bx + i - 2, by - 33, 5, 13, stone); spire(bx + i, by - 33, 4, 19); }
+    p.rect(bx - 9, by - 62, 19, 2, sun);
+    // 圣保罗大教堂。圆顶的弧肋收向灯笼亭，双层鼓座与两旁的小钟塔压住屋顶。
+    const cx = 685, cy = 225;
+    facade(cx - 81, 273, 162, 43);
+    for (const x of [cx - 65, cx + 66]) {
+      facade(x - 9, 242, 19, 36); p.disc(x, 241, 10, roof, 7); spire(x, 236, 4, 10);
+    }
+    facade(cx - 43, cy, 86, 53);
+    p.rect(cx - 45, cy + 29, 90, 5, shade); p.rect(cx - 45, cy + 28, 90, 2, sun);
+    p.disc(cx, cy, 40, (x, y, a, b) => y >= cy ? null : a < -0.56 ? '#82a099' : a < -0.16 ? copper : a < 0.5 ? roof : ink, 46);
+    for (let i = -3; i <= 3; i++) for (let j = 0; j < 46; j++) {
+      const dx = Math.round(i * 10 * Math.sqrt(1 - (j / 46) ** 2));
+      p.rect(cx + dx, cy - j, 1, 1, i <= 0 ? '#a6aea0' : '#647980');
+    }
+    p.rect(cx - 43, cy - 2, 86, 3, shade); p.rect(cx - 42, cy - 2, 83, 1, sun);
+    facade(cx - 8, cy - 64, 17, 20); p.disc(cx, cy - 65, 9, roof, 6);
+    p.rect(cx - 1, cy - 84, 2, 14, stone); p.rect(cx - 5, cy - 80, 10, 2, sun);
+    // 泰晤士河与沿岸石堤。河灯倒影、烟囱的暗影都按各自的横坐标散开。
+    p.rect(0, river - 4, width, 6, '#554955'); p.rect(0, river - 4, width, 1, sun);
+    p.vgrad(0, width, [[318, '#85767a'], [341, '#62717c'], [386, '#4f6070'], [566, '#414653']]);
+    for (let i = 0; i < 2700; i++) {
+      const x = Math.floor(r() * width), y = 318 + Math.floor(r() * 83);
+      p.rect(x, y, 2 + r() * 12, 1, x % 130 < 16 ? '#c39775' : r() < 0.45 ? '#887e7b' : '#556070');
+    }
+    // 塔桥。钢缆下弯到引桥，双塔的桥洞中透出后方街区。
+    for (let x = 816; x <= 1216; x++) {
+      const k = Math.max(0, Math.abs(x - 1016) - 60) / 140;
+      const y = Math.round(228 + (1 - (1 - k) ** 2) * 70);
+      if (k > 0) {
+        p.rect(x, y, 1, 5, roof); p.put(x, y, '#80aca8');
+        if (x % 9 === 0) p.rect(x, y, 2, 307 - y, roof);
+      } else if (x % 8 === 0) p.line(x, 226, x + 8, 235, ink);
+    }
+    for (const y of [223, 235, 304]) {
+      const w = y === 304 ? 414 : 118;
+      p.rect(1016 - w / 2, y, w, 6, ink); p.rect(1016 - w / 2, y, w, 2, '#7a9b97');
+    }
+    for (const x of [956, 1076]) {
+      facade(x - 15, 215, 31, 67); spire(x, 215, 15, 27);
+      for (const dx of [-15, 15]) {
+        facade(x + dx - 5, 207, 11, 119); spire(x + dx, 207, 6, 19);
+        p.rect(x + dx - 7, 271, 14, 4, sun);
+      }
+      p.rect(x - 22, 321, 44, 7, ink); p.rect(x - 22, 320, 44, 2, stone);
+      for (let j = 0; j < 10; j++) p.rect(x - 10 + j, 282, 20 - j * 2, 10 - j, shade);
+    }
+    // 伦敦桥的拱跨和窄船，追弹时才从看台背后显露。
+    for (let i = 0; i < 5; i++) {
+      const x = 313 + i * 53;
+      for (let j = -26; j <= 26; j++) {
+        const h = Math.round(30 - 23 * Math.sqrt(1 - (j / 26) ** 2));
+        p.rect(x + j, 302, 1, h, shade); p.put(x + j, 301 + h, ink);
+      }
+      p.rect(x - 26, 302, 53, 2, sun); p.rect(x - 26, 296, 2, 6, ink);
+    }
+    for (const [x, y, w, mast] of [[136, 339, 31, 24], [574, 357, 55, 39], [819, 334, 39, 0], [1150, 346, 67, 19]]) {
+      p.rect(x, y, w, 4, ink); p.rect(x + 5, y + 4, w - 9, 2, ink);
+      p.rect(x + 6, y - 6, w / 2, 6, shade); p.rect(x + 7, y - 7, w / 2, 1, sun);
+      p.rect(x + 11, y - 5, 6, 2, lamp);
+      if (mast) {
+        p.rect(x + w / 2, y - mast, 1, mast, ink);
+        p.line(x + w / 2, y - mast + 3, x + w - 3, y - 1, ink);
+        for (let k = 0; k < mast - 8; k++) p.rect(x + w / 2 - k * 0.52 - 1, y - mast + 2 + k, k * 0.52, 1, '#b49b87');
+      }
+    }
+    S.far = p.done(); S.farY = 0;
+    // 近岸有自己的视差，密集屋脊向下接到赛场所在的街道，仰拍时不会拉伸成条纹。
+    const bank = Pix(width, 436, true), steel = '#303442';
+    houses(bank, 92, true, 0.94);
+    // 岸边的吊杆与吊钩。深色钢架在水面上留下空隙，不遮住对岸地标。
+    for (const [x, h] of [[196, 40], [249, 61], [899, 53], [1200, 40]]) {
+      bank.rect(x, 74 - h, 5, h + 34, steel);
+      bank.line(x - 42, 80 - h, x + 18, 89 - h, steel, 3);
+      bank.line(x, 69 - h, x - 42, 79 - h, steel); bank.line(x, 69 - h, x + 18, 89 - h, steel);
+      bank.line(x, 109 - h, x - 29, 83 - h, steel, 2);
+      bank.rect(x - 41, 81 - h, 1, 19, steel); bank.rect(x - 42, 100 - h, 4, 3, steel);
+    }
+    houses(bank, 146, true, 1.18);
+    // 玻璃拱顶的火车站和运煤厂。重复的街屋被树冠、烟囱与站棚切成不同尺度的街区。
+    for (let i = -113; i <= 113; i++) {
+      const h = Math.round(62 * Math.sqrt(1 - (i / 113) ** 2));
+      bank.rect(510 + i, 144 - h, 1, h + 100, steel);
+      bank.rect(510 + i, 148 - h, 1, Math.max(0, h - 5), i % 11 ? (i < -29 ? '#728184' : '#505968') : steel);
+      bank.rect(510 + i, 144 - h, 1, 1, '#ba8a62');
+    }
+    for (const y of [104, 125, 140]) bank.rect(510 - (y - 48) * 1.2, y, (y - 48) * 2.4, 2, steel);
+    S.stacks = [[77, 31], [126, 61], [807, 47], [842, 72], [1120, 21]];
+    for (const [x, y] of S.stacks) {
+      for (let i = 0; i < 175; i++) {
+        const w = 5 + Math.floor(i / 42);
+        bank.rect(x - w, y + i, 2 * w, 1, '#4e3f48');
+        bank.rect(x - w, y + i, w - 1, 1, i % 15 < 2 ? '#805547' : '#986050');
+      }
+      bank.rect(x - 8, y, 16, 5, steel); bank.rect(x - 8, y, 16, 1, '#bb8252');
+    }
+    houses(bank, 216, true, 1.48);
+    for (const center of [178, 313, 635, 970, 1175]) for (let i = 0; i < 18; i++) {
+      const x = center + r() * 122 - 61, y = 186 + r() * 26 + Math.abs(x - center) / 3;
+      bank.disc(x, y, 15 + r() * 14, (a, b, u, v) => u + v < -0.75 ? '#585955' : v < 0 ? '#404b4a' : '#32383e');
+    }
+    // 让高架铁路斜穿画面。桥洞透出后排灯光，靠近镜头的屋脊逐级变大。
+    houses(bank, 291, true, 1.43);
+    for (let x = 0; x < width; x++) {
+      const u = (x % 96 - 48) / 40, y = 231 + Math.round(19 * Math.sin(x * TAU / width * 2));
+      const h = Math.abs(u) < 1 ? Math.round(55 - 41 * Math.sqrt(1 - u * u)) : 105;
+      bank.rect(x, y, 1, h, '#473a40'); bank.rect(x, y, 1, 7, steel);
+      bank.put(x, y, '#b48358'); bank.put(x, y + 8, '#936052');
+      bank.rect(x, y + h - 6, 1, 6, '#282933');
+      bank.put(x, y - 6, steel); if (x % 8 === 0) bank.rect(x, y - 6, 1, 6, steel);
+    }
+    houses(bank, 404, true, 2.04);
+    bank.rect(0, 410, width, 26, '#2d2931');
+    S.bank = bank.done();
+  }
+
+  // 预选赛：傍晚的临时赛场。远处伦敦河岸，天上飘着飞艇和两只热气球；
   // 中远景是游乐场（条纹帐篷、转着的摩天轮、螺旋滑梯塔）；中景是一圈木看台（人群起伏、挥帽子，顶上彩旗飘）；
   // 近景是前排观众的后脑勺和围绳，偶尔有彩纸飘过
   // =====================================================================
   function buildQual() {
     const S = { id: 'qual' };
     const C = {
-      sky: [[SKY0, '#2a3442'], [60, '#313d4c'], [190, '#3c4a5a'], [290, '#4a5968'], [360, '#586672'], [420, '#66727a'], [HZ + 160, '#66727a']],
-      city: '#4c5864', cityD: '#46525e', city2: '#3e4a56',
+      sky: [[SKY0, '#344765'], [44, '#405676'], [87, '#526885'], [122, '#686f8a'], [156, '#87788b'],
+        [180, '#a88288'], [204, '#c59080'], [230, '#dd9f79'], [260, '#edb780'], [HZ + 160, '#efc18c']],
       red: ['#3e2224', '#56302e', '#6e4038'], cream: ['#4e4a42', '#625c50', '#767062'], navy: ['#1e2632', '#2a3444', '#3a4658'], green: ['#23302a', '#2e3e34'],
       wood: ['#1e1814', '#2a221c', '#382e24', '#463a2c'], crowd: ['#1a1818', '#262222', '#302a28', '#3e3530', '#4a3f38'],
       gnd: ['#221e18', '#2e2820', '#3a3228', '#463d30', '#554a3a'], near: '#0d0d10', rim: ['#4a505a', '#22252c'],
     };
     S.skyTop = C.sky[0][1];
     S.sky = skyTex(C.sky);
-    S.clouds = [0, 1, 2].map(i => ({ img: cloud(180 + i * 60, 34 + i * 6, ['#4e5a68', '#5e6a76', '#7a8288'], 51 + i), x: i * 600, y: 60 + i * 60, v: 4 + i * 1.5, par: 0.02 }));
+    S.clouds = [0, 1, 2].map(i => ({ img: cloud(180 + i * 60, 34 + i * 6, ['#92788a', '#b48b8c', '#dca58b'], 51 + i), x: i * 528 + 52, y: 103 + i * 23, v: 4 + i * 1.5, par: 0.02 }));
     // 气球（条纹）和飞艇的小精灵
     S.balloon = (() => { const p = Pix(24, 34); p.disc(12, 11, 11, (x, y, a) => (Math.floor((a + 1) * 3) % 2 ? (a < -0.3 ? C.red[2] : C.red[1]) : (a < -0.3 ? C.cream[2] : C.cream[1])), 11); p.line(5, 19, 9, 27, '#1e1c1c'); p.line(19, 19, 15, 27, '#1e1c1c'); p.rect(8, 27, 8, 6, C.wood[2]); p.rect(8, 27, 8, 1, C.wood[3]); p.outline('#1c1a1e'); return p.done(); })();
     S.airship = (() => {
@@ -1167,21 +1404,7 @@ SA.Scenes = (() => {
       p.outline('#1c1e24');
       return p.done();
     })();
-    // 远景：伦敦天际线（钟楼、圆顶、吊车）
-    {
-      const y0 = 270, p = Pix(TW, F0 - y0, true), r = rng(13);
-      for (let x = 0; x < TW;) { const w = 20 + Math.floor(r() * 40), top = 120 + Math.floor(r() * 26); p.rect(x, top, w, F0 - y0 - top, r() < 0.5 ? C.city : C.cityD); if (r() < 0.4) p.rect(x + 4, top - 8, 4, 8, C.city); x += w; }
-      // 钟楼
-      const bx = 300; p.rect(bx, 30, 24, 130, C.city2); p.rect(bx - 2, 26, 28, 6, C.cityD); for (let k = 0; k < 22; k++) p.rect(bx + 12 - (22 - k) * 0.55, 4 + k, (22 - k) * 1.1 + 1, 1, C.city2);
-      p.disc(bx + 12, 44, 8, '#5a5e5a'); p.rect(bx + 12, 38, 1, 6, C.city2); p.rect(bx + 12, 44, 4, 1, C.city2);
-      S.clock = [bx + 12, y0 + 44];
-      // 圆顶（有点像圣保罗）
-      const dx = 760; p.disc(dx, 92, 34, C.city2, 30); p.rect(dx - 38, 92, 76, 70, C.city2); p.rect(dx - 3, 50, 6, 14, C.city2); p.rect(dx - 1, 44, 2, 6, C.city2);
-      for (let k = -30; k <= 30; k += 10) p.rect(dx + k, 96, 3, 30, C.cityD);
-      // 码头吊车
-      for (const cx of [1000, 1110]) { p.rect(cx, 60, 4, 100, C.cityD); p.line(cx - 40, 64, cx + 30, 60, C.cityD, 2); p.line(cx + 2, 40, cx - 36, 64, C.cityD); p.line(cx + 2, 40, cx + 28, 60, C.cityD); p.rect(cx - 38, 64, 1, 30, C.cityD); }
-      S.far = p.done(); S.farY = y0;
-    }
+    london(S);
     // 中远景：游乐场
     {
       const y0 = 240, p = Pix(TW, F0 - y0, true), r = rng(29), Y = (wy) => wy - y0, GL = 400;   // GL = 游乐场地面（被看台顶棚挡住，只露出上半截）
@@ -1314,28 +1537,29 @@ SA.Scenes = (() => {
     S.heads.sort((a, b) => b[1] - a[1]);
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向仅保留 0.8% 视差。
-      g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
-      g.scale(1 / skyZoom, 1 / skyZoom);
-      paintSky(g, S, skyW, skyH, skyY);
-      const sx = Math.round(skyW * 0.18), sy = Math.round(120 - skyY);
-      g.globalAlpha = 0.12; blob(g, sx, sy, 60, '#9a9a88'); blob(g, sx, sy, 38, '#9a9a88'); g.globalAlpha = 1; blob(g, sx, sy, 17, '#b2ae98');
+      const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
+      const sx = Math.round(skyW * 0.36), sy = Math.round(189 - skyY);
+      g.globalAlpha = 0.1; blob(g, sx, sy, 78, '#ffc887'); blob(g, sx, sy, 49, '#ffd596'); g.globalAlpha = 1; blob(g, sx, sy, 22, '#ffe0a3');
       clouds(g, S, skyW, skyY, camx, t);
       g.restore();
-      // 飞艇在远城上空，气球位于远城前、游乐场后。三轴共用深度投影，固定世界位置，
-      // 不再按屏幕百分比摆放；追弹、拉近车辆时会产生相应视差，不像贴在镜头上的装饰。
+      // 远岸、河面与近岸从远到近投影。气球只随微风漂移，始终在赛棚后方。
+      depthLayer(g, S, vw, oy, camx, 0.012, (lw, ly, lx) => {
+        strip(g, S.horizon, 0, lx, lw, ly);
+      });
       depthLayer(g, S, vw, oy, camx, 0.018, (lw, ly, lx) => {
-        spots(180 + t * 0.35, lx, TW * 2, lw, 150, x => g.drawImage(S.airship, Math.round(x), Math.round(150 - ly + Math.sin(t * 0.08))));
+        spots(360 + t * 0.35, lx, TW * 2, lw, 150, x => g.drawImage(S.airship, x, 97 - ly + Math.sin(t * 0.08)));
       });
       depthLayer(g, S, vw, oy, camx, 0.025, (lw, ly, lx, bottom) => {
         strip(g, S.far, S.farY, lx, lw, ly, bottom);
-        // 钟楼上的分针在走
-        spots(S.clock[0], lx, TW, lw, 10, (x) => { const a = t * 0.2 - Math.PI / 2; R(g, x + Math.cos(a) * 5, S.clock[1] - ly + Math.sin(a) * 5, 1, 1, '#2c333b'); R(g, x + Math.cos(a) * 3, S.clock[1] - ly + Math.sin(a) * 3, 1, 1, '#2c333b'); });
+      });
+      depthLayer(g, S, vw, oy, camx, 0.044, (lw, ly, lx, bottom) => {
+        strip(g, S.bank, 342, lx, lw, ly, bottom);
+        for (const [u, y] of S.stacks) spots(u, lx, S.bank.width, lw, 72, x =>
+          smoke(g, x, 342 + y - ly, t * 0.54, u, ['#887b7a', '#564e56'], 1.1, 44, 52));
       });
       depthLayer(g, S, vw, oy, camx, 0.05, (lw, ly, lx) => {
-        for (let i = 0; i < 2; i++) spots(550 + i * 450 + t * (0.08 + i * 0.04), lx, TW * 2, lw, 40, x => {
-          g.drawImage(S.balloon, Math.round(x), Math.round(230 + i * 60 - ly + Math.sin(t * 0.045 + i * 2)));
+        for (let i = 0; i < 2; i++) spots(540 + i * 348 + t * (0.08 + i * 0.04), lx, TW * 2, lw, 40, x => {
+          g.drawImage(S.balloon, x, 183 - i * 29 - ly + Math.sin(t * 0.045 + i * 2));
         });
       });
       depthLayer(g, S, vw, oy, camx, 0.07, (lw, ly, lx, bottom) => {
@@ -1590,11 +1814,7 @@ SA.Scenes = (() => {
     const crowdCache = {};
     const sprite = (ch, pose, expr, look, key) => { const k = `${key}|${pose}|${expr}|${look}`; return crowdCache[k] || (crowdCache[k] = ch ? SA.Coal.draw(ch, { size: 'sprite', pose, expr, look }) : document.createElement('canvas')); };
     S.back = (g, vw, vh, oy, camx, t) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留 0.8% 视差。
-      g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
-      g.scale(1 / skyZoom, 1 / skyZoom);
-      paintSky(g, S, skyW, skyH, skyY);
+      const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
       clouds(g, S, skyW, skyY, camx, t);
       g.restore();
       depthLayer(g, S, vw, oy, camx, 0.05, (vw, oy, lx, bottom) => {
@@ -1987,11 +2207,7 @@ SA.Scenes = (() => {
     const folk = (key, pose, expr, look) => { const k = `${key}|${pose}|${expr}|${look}`; return folkCache[k] || (SA.Coal ? (folkCache[k] = SA.Coal.draw(S.folk[key], { size: 'sprite', pose, expr, look })) : document.createElement('canvas')); };
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
-      // 天空属于远景，不随车身或弹道跟镜缩放；竖向只保留 0.8% 视差。
-      g.save();
-      const skyZoom = S.skyZoom || 1, skyW = vw * skyZoom, skyH = vh * skyZoom, skyY = oy * skyZoom * 0.008;
-      g.scale(1 / skyZoom, 1 / skyZoom);
-      paintSky(g, S, skyW, skyH, skyY);
+      const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
       const sx = Math.round(skyW * 0.16), sy = Math.round(110 - skyY);   // 左上的太阳：暖白小圆 + 很淡的一圈光
       g.globalAlpha = 0.07; blob(g, sx, sy, 56, '#d8cca0'); g.globalAlpha = 0.12; blob(g, sx, sy, 26, '#e0d4a8'); g.globalAlpha = 1; blob(g, sx, sy, 11, '#e4dab4'); blob(g, sx - 2, sy - 2, 6, '#ece4c4');
       clouds(g, S, skyW, skyY, camx, t);
@@ -2681,11 +2897,11 @@ SA.Scenes = (() => {
         return out;
       } };
     return {   // 预选赛：白天的薄尘、太阳泛光、看台上的镁光灯、前排观众和彩旗的超近景
-      grade: ['#e0ecff', 0.1, 'soft-light'], haze: ['#a8b4c0', 0.28], mist: { y: GROUND - 4, h: 50, a: 0.14, col: '#d8c8a8', par: 1.3, v: 10, seed: 31 }, dapple: 0,
+      grade: ['#f5c898', 0.08, 'soft-light'], haze: ['#d4a795', 0.12], mist: { y: GROUND - 4, h: 50, a: 0.14, col: '#d8c8a8', par: 1.3, v: 10, seed: 31 }, dapple: 0,
       flashes: 1.6, motes: { kind: 'dust', col: '#fff4d8', glow: 1, n: 20, bokeh: 3, drift: 6, size: 2 }, vig: 0.45, grain: 0.05, shadow: 0.45, nearCol: '#0b0b10',
       // 看客和彩旗都退至画框边缘，前景只留薄薄一层，中央交火画面与巨炮弹道完整露出。
       near: [{ kind: 'heads', u: 400, dy: 18, s: 0.55, blur: 5 }, { kind: 'bunting', u: 1300, top: 1, dy: 38, s: 0.55, sway: 0.01, a: 0.65 }, { kind: 'heads', u: 2300, dy: 22, s: 0.5, blur: 5 }, { kind: 'post', u: 3100, dy: 100, s: 0.48 }],
-      lights: (c) => [{ x: c.vw * 0.18, y: 120 - c.oy, r: 280, col: '#fff4d8', a: 0.42 }],
+      lights: (c) => [{ x: c.vw * 0.36, y: (189 - c.oy * S.skyZoom * 0.008) / S.skyZoom, r: 200 / S.skyZoom, col: '#ffcd85', a: 0.34 }],
     };
   }
 

@@ -116,7 +116,7 @@
     "story:guide.garage.pick_tank": "[{\"text\":\"选择小水罐。\"}]",
     "story:guide.garage.mount_tank": "[{\"text\":\"装上小水罐。\"}]",
     "story:guide.garage.tank_water": "[{\"text\":\"这些宝贵的水是用来降温的。\"}]",
-    "story:guide.garage.heat": "[{\"text\":\"热量达到上限，战车就会爆炸。\"}]",
+    "story:guide.garage.heat": "[{\"text\":\"如果战斗中热量达到上限，锅炉就会爆炸。\"}]",
     "story:guide.garage.pick_bucket": "[{\"text\":\"选择铲斗。\"}]",
     "story:guide.garage.mount_bucket": "[{\"text\":\"装上铲斗。\"}]",
     "story:guide.garage.melee": "[{\"text\":\"有时，战斗的结果取决于短兵相接的勇气。\"}]",

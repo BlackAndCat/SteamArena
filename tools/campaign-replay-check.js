@@ -130,6 +130,7 @@ function run() {
     SA.S.load(); SA.Camp.backfill();
     const same = SA.S.arenaEntries('qualifier')[0];
     assert.equal(same.name, entry.name);
+    assert(same.met, '海选败后重新读档仍把打过的对手画成剪影');
     assert.equal(SA.S.d.money, before.money);
     assert.deepStrictEqual(snapshot(SA).inv, before.inv);
     assert(!SA.Camp.qualified());
@@ -178,9 +179,13 @@ function run() {
     assert(entry.replay && entry.prize > 0);
     const { result, settlement } = play(entry, outcome);
     const expected = JSON.parse(JSON.stringify(before));
+    // 本场只揭晓签上的这一辆，不能顺带揭晓下一签或其他档。
+    const rule = SA.RULES.league.commercial[entry.rank - 1], slot = result.opts.slot;
+    const id = rule.stages[slot] || rule.cars[slot - rule.stages.length].name;
+    expected.encounters[id] = true;
     expected.battles++;
     if (outcome === 'win') expected.money += entry.prize;
-    assert.deepStrictEqual(snapshot(SA), expected, '商业复赛只应结算本局报价和出战次数');
+    assert.deepStrictEqual(snapshot(SA), expected, '商业复赛只应记本局对手、报价和出战次数');
     assert.equal(settlement.pre.length, 0);
     const paid = snapshot(SA);
     SA.S.settleBattle(result);

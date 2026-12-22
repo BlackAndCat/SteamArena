@@ -38,10 +38,10 @@ function settle(SA, opts, win = false, draw = false, extra = {}) {
     prize: opts.prize, enemyName: opts.enemyName, playerVehicle: SA.V.clone(SA.S.d.vehicle), ...extra });
 }
 
-// 商赛只允许奖金、参战次数和签位变化；主线、库存、伤势与所有其他存档字段保持不变。
+// 商赛只允许奖金、参战次数、交手记录和签位变化；主线、库存、伤势与所有其他存档字段保持不变。
 function protectedState(d) {
   const copy = JSON.parse(json(d));
-  for (const key of ['money', 'battles', 'commercial', 'commercialTicket']) delete copy[key];
+  for (const key of ['money', 'battles', 'commercial', 'commercialTicket', 'encounters']) delete copy[key];
   return json(copy);
 }
 
@@ -66,6 +66,8 @@ function run() {
     assert(draw.slot >= rules[tier].stages.length, '首次必须展示新车');
   });
   const first = json(SA.S.d.commercial);
+  assert(SA.S.arenaEntries('commercial').every(e => !e.met), '初次签出的新车应显示剪影');
+  assert(!SA.S.arenaEntries('camp')[0].met, '冠军预告不应泄露未交手的车');
   SA.S.arenaEntries('commercial');
   assert.equal(json(SA.S.d.commercial), first, '重新打开列表不能刷新签位');
   SA.S.save();
@@ -84,6 +86,7 @@ function run() {
   SA.Battle.start = battleStart;
   assert.equal(calls, 1);
   assert.equal(json(SA.S.d.commercial), first, '拒绝开战仍消耗签位');
+  assert(!SA.S.arenaEntries('commercial')[0].met, '拒绝开战仍显影');
   assert.equal(SA.S.d.commercialTicket, undefined);
 
   // 已消耗的签位与尚未结算的票据一起落盘；刷新不能退回旧对手或重复发奖。
@@ -105,6 +108,7 @@ function run() {
       const d = SA.S.d, state = protectedState(d), before = json(d.commercial);
       const draws = d.commercial.map(json), offer = SA.S.arenaEntries('commercial')[tier];
       const slot = d.commercial[tier].slot;
+      assert.equal(offer.met, history.includes(slot) || (tier === 0 && slot < 3), '已交手车辆、教程旧车与新车显影有误');
       assert(!history.slice(-4).includes(slot), `档 ${tier} 最近四辆重复：${history},${slot}`);
       history.push(slot);
       const opts = start(SA, tier);
