@@ -43,9 +43,9 @@
       ] }
     ],
     "qualifiers": [
-      { "pool": [4, 5], "gift": "tank_s", "prize": 55 },
+      { "pool": [4, 5], "gift": "tank_tall", "prize": 55 },
       { "pool": [4, 5, 7, 8], "gift": "cannon_s", "prize": 65 },
-      { "pool": [4, 5, 7, 8, 9], "gift": "plate", "prize": 80 }
+      { "pool": [4, 5, 7, 8, 9], "gift": "boiler", "prize": 80 }
     ],
     "qualifierBalance": {
       "4": { "hp": 0.9, "damage": 0.95 },

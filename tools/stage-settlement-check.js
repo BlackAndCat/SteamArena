@@ -111,7 +111,8 @@ function checkClockReport() {
       assert(button(title + ' ×1') && !button(SA.Config.text('result_salvaged', title)), '首胜附赠炮未作为独立实物列出');
     }
     if (!res.win) assert(button(SA.Config.text('ui_challenge_fixtures')), '失利或打平后未标明返回赛程');
-    if (compact && res.win) assert(!button(SA.Config.text('ui_challenge_fixtures')), '胜利后多出了返回赛程按钮');
+    if (compact && res.win) assert.equal(!!button(SA.Config.text('ui_challenge_fixtures')), !res.replay,
+      '正式首胜可直接看赛程，复赛保留原操作');
   }
 }
 
@@ -260,7 +261,50 @@ function checkSalvageCards() {
   assert.equal(SA.S.d.inv[key], count + 1);
 }
 
+// 从教程完成时的原型车出发。正式战报必须跟随实际胜场，复赛、失败和读档不会再颁章。
+function checkLeagueReport() {
+  const { SA, context, play, modal, button } = runtime();
+  context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
+  SA.S.load();
+  assert(SA.S.skipTutorial());
+  const find = (item, cls) => Number(!!item.className?.split(' ').includes(cls)) +
+    (item.children || []).reduce((n, child) => n + find(child, cls), 0);
+  const reveal = SA.Config.text('result_reveal'), fixtures = SA.Config.text('ui_challenge_fixtures');
+  const parts = ['tank_tall', 'cannon_s', 'boiler'];
+  for (const [i, id] of parts.entries()) {
+    const entry = SA.S.arenaEntries('qualifier')[0];
+    assert.equal(entry.gift.id, id);
+    SA.UI.afterBattle(play(entry, 'loss'));
+    assert.equal(find(modal, 'stamping'), 0);
+    assert.equal(SA.S.d.camp.qualifiers.wins, i);
+    SA.UI.afterBattle(play(SA.S.arenaEntries('qualifier')[0], 'win'));
+    assert.equal(find(modal, 'filled'), i + 1);
+    assert.equal(find(modal, 'stamping'), 1);
+    assert.equal(find(modal, 'qualified'), i === 2 ? 1 : 0);
+    assert.equal(find(modal, 'report-medal'), 0);
+    assert.equal(modal.textContent.includes(reveal), id !== 'cannon_s', '不重复遮住已经装车的零件');
+    if (id === 'cannon_s') assert(button(SA.MODULES[id].name + ' ×1'));
+    assert(button(fixtures) && button(SA.Config.text('result_back_garage')));
+    button(fixtures).events.click();
+  }
+  assert.equal(SA.S.d.money, 400);
+  for (let rank = 4; rank <= 9; rank++) {
+    const next = SA.S.arenaEntries('camp').find(row => row.next);
+    SA.UI.afterBattle(play(next, 'win'));
+    assert.equal(find(modal, 'report-medal'), 1);
+    assert(modal.textContent.includes(SA.Config.text('league_round_' + rank) + ' · ' + next.name));
+    assert.equal(SA.Camp.crownWins(), rank);
+    SA.S.load();
+    const replay = SA.S.arenaEntries('camp').find(row => row.key === next.key);
+    assert(replay.replay);
+    SA.UI.afterBattle(play(replay, 'win'));
+    assert.equal(find(modal, 'report-medal'), 0);
+    assert.equal(SA.Camp.crownWins(), rank);
+  }
+}
+
 function run() {
+  checkLeagueReport();
   checkClockReport();
   checkSalvageChoice();
   checkSalvageCards();

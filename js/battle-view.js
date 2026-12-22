@@ -4075,6 +4075,8 @@ SA.BattleView.create = function createBattleView(api) {
       finally { B.cam = camera; dg = display; }
     }
     const door = document.createElement('canvas'), ctx = door.getContext('2d');
+    // 战报在关门时已经生成，验印和授章要等门移开后再播放。跳过动画同样移除门。
+    door.className = 'result-door';
     door.setAttribute('aria-hidden', 'true');
     door.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:2147483647;image-rendering:pixelated;touch-action:none;pointer-events:auto';
     document.body.append(door);

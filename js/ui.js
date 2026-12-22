@@ -585,7 +585,7 @@ SA.UI = (() => {
       revealed = true; card.classList.remove('unrevealed'); card.classList.add('revealed'); card.setAttribute('aria-label', title);
       label.replaceChildren(title, h('b', {}, ` ×${item.count || 1}`));
       status.textContent = weapon ? fireHint : '';
-      if (!listed) {
+      if (!listed && !item.known) {
         SA.Audio?.play?.('scrap.pickup', { x: 0.5, vol: 0.45 });
         SA.Audio?.rewardChime?.();
       }
@@ -596,7 +596,7 @@ SA.UI = (() => {
       else if (e.detail === 0) { fire(); wake(); }
     });
     card.append(cv, label, status);
-    if (listed) reveal();
+    if (listed || item.known) reveal();
     else draw();
     return card;
   }
@@ -623,6 +623,37 @@ SA.UI = (() => {
       h('tbody', {}, h('tr', {}, h('td', {}, dealt), h('td', {}, taken), h('td', {}, SA.Config.text('ui_2120a43f4ebd', `${time}`))))), score];
     const fields = sentence.split(/\s*·\s*/);
     return [h('table', { class: 'report-stats report-stats-sentence' }, h('tbody', {}, h('tr', {}, fields.map(field => h('td', {}, field))))), score];
+  }
+
+  // 比赛页与海选战报共用一张票。只读已结算的胜场，不在展示时提前抽取下一位对手。
+  // 战报只给刚拿到的一格盖印。比赛页的票可点，未出线也能先看冠军赛的门槛。
+  function qualifierPass(onclick) {
+    const wins = S().camp.qualifiers?.wins || 0, rounds = SA.RULES.league.qualifiers;
+    const label = SA.Config.text('league_qualifier_lock', wins);
+    const goal = SA.Config.text('league_round_4');
+    return h(onclick ? 'button' : 'div', {
+      class: 'league-pass' + (wins === rounds.length ? ' qualified' : ''),
+      'aria-label': label + ' → ' + goal, type: onclick ? 'button' : null, onclick,
+    }, h('span', { class: 'pass-name' }, SA.Config.text('league_qualifier')),
+    h('span', { class: 'pass-stamps', 'aria-hidden': 'true' }, rounds.map((_, i) =>
+      h('span', { class: 'pass-punch' + (i < wins ? ' filled' : i === wins ? ' current' : '') +
+        (!onclick && i === wins - 1 ? ' stamping' : '') }, i < wins ? null : i + 1))),
+    h('span', { class: 'pass-goal' }, '→ ', goal));
+  }
+
+  // 章面按正式关卡编号取图，和赛程显示顺序、重赛次数无关。
+  function medal(number, earned) {
+    const icon = h('canvas', { class: 'league-medal px', width: 40, height: 40, 'aria-hidden': 'true' });
+    SA.Medals.draw(icon.getContext('2d'), number, earned);
+    return icon;
+  }
+
+  // 首次过关直接在战报上授章，名次和新材料随章出现，不增加领奖弹窗或等待时间。
+  function award(stage, rank, promotion) {
+    return h('div', { class: 'report-medal', role: 'status' },
+      medal(stage.challenge.number, true),
+      h('div', {}, h('b', {}, SA.Config.text('league_round_' + rank), ' · ', stage.name),
+        promotion ? h('div', {}, promotion) : null));
   }
 
   // 战报独享本场现场快照。画布放在弹窗内部，关闭或跳页隐藏弹窗时立即清理。
@@ -662,13 +693,15 @@ SA.UI = (() => {
     const played = match ? SA.Camp.stage(+match[1], +match[2]) : null;
     const group = res.opts?.qualifier ? 'qualifier' : res.opts?.commercial ? 'commercial' : tour ? 'tour' : played ? SA.Camp.category(played.challenge.number) : res.mode === 'side' ? SA.Camp.sideCategory(res.opts?.sideId) : null;
     const finalWin = group === 'camp' && played.challenge.number === SA.RULES.league.camp.at(-1) && res.win && !res.replay;
+    // 教程后续要回车间实装赠品。正式首胜可直接看赛程，夺冠沿用直达锦标赛的按钮。
+    const garageOnly = reportOnly && (played?.ci === 0 || finalWin || res.replay);
     // 关闭战报会露出已打开的赛程。补打或重赛时仍定位到本场，不跳到该组另一份邀请。
     const playedKey = tour ? res.opts.round : res.opts?.sideId || res.opts?.stageKey || res.opts?.storyKey;
     const backToBoard = () => {
       if (challenge && (!res.win || res.replay)) SA.Arena.select(playedKey);
       SA.Camp.introIfNew();
     };
-    const dismissLabel = hasRepair => reportOnly ? false :
+    const dismissLabel = hasRepair => garageOnly ? false :
       SA.Config.text(challenge ? 'ui_challenge_fixtures' : hasRepair ? 'ui_99845832ed7f' : 'ui_7c9691192f1b');
     const challengeActions = finish => {
       if (!challenge) return [];
@@ -701,7 +734,7 @@ SA.UI = (() => {
     const at = !res.replay ? played : null;
     // 教程首胜从车间衔接装炮教学，夺冠才额外提供锦标赛直达入口。
     const firstReport = reportOnly && at?.ci === 0 && at?.si === 0;
-    const feat0 = d.camp.feat.slice();
+    const feat0 = d.camp.feat.slice(), crownsBefore = SA.Camp.crownWins();
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
@@ -766,14 +799,20 @@ SA.UI = (() => {
       const gain = d.money - money0, net = gain - cost;
       if (compactReport) {
         const finish = next => { refresh(); story(next); };
-        const dismiss = reportOnly ? () => finish(() => SA.nav('garage')) : after;
+        const dismiss = garageOnly ? () => finish(() => SA.nav('garage')) : after;
+        // 以实际结算前后的冠军胜场差判断授章。已胜重打、失利、海选借车都不重复领奖。
+        const promoted = victory && group === 'camp' && crownsBefore >= 3 && SA.Camp.crownWins() === crownsBefore + 1;
+        const promotion = at?.challenge.promotion && res.win
+          ? SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name) : null;
         reportDialog(res, [
+          promoted ? award(at, crownsBefore + 1, promotion) : null,
+          victory && group === 'qualifier' ? qualifierPass() : null,
           reportStats(res, true),
           !res.win ? outcome() : gain ? h('div', { class: 'report-money' }, h('span', {}, reportLabel('result_victory_income', SA.Config.text('arena_f7bb3f29fe85'))), h('b', {}, `${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}`)) : null,
           reportOnly && repairFree && !res.opts?.repairFree ? h('div', { class: 'report-repair' }, SA.Config.text('ui_repair_free_done')) : null,
           // 只报价，实际修复仍由玩家在车间或出战板确认。免修和无损时不占用票面。
           reportOnly && cost ? h('div', { class: 'report-repair' }, SA.Config.text('result_repair_quote', money(cost))) : null,
-          at?.challenge.promotion && res.win ? h('div', { class: 'warn' }, SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name)) : null,
+          !promoted && promotion ? h('div', { class: 'warn' }, promotion) : null,
           trophy ? h('div', { class: 'report-next' }, trophy) : null,
           // 教程保留装车用的图纸。此后主赛只揭晓第一件，其他实物列在下方。
           received?.length ? h('div', { class: 'result-plan report-gifts', style: `--report-lines:${received.length - 1}` }, received.map((item, i) =>
@@ -924,6 +963,6 @@ SA.UI = (() => {
     return row;
   }
 
-  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, topbar, settings, controls, heatMeter, reloadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, qualifierPass, medal, topbar, settings, controls, heatMeter, reloadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow };
 })();

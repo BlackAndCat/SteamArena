@@ -131,7 +131,7 @@ SA.Arena = (() => {
       h('section', { class: 'ar-chalk' }, board(list, cur)),
       h('section', { class: 'ar-mid' },
         h('div', { class: 'ar-poster px-sk px-sk-paperOld px-drop' }, UI.img(SA.PX.pin(), 2, 'position:absolute;left:50%;top:-16px;margin-left:-8px;z-index:2'), poster(cur, s)),
-        h('div', { class: 'ar-notes' }, notes(cur))),
+        h('div', { class: 'ar-notes' }, leagueProgress(list), notes(cur))),
       h('section', { class: 'ar-side' }, side(cur, s)));
     // 只移动赛程列表本身，切到末关时不会把整个黑板或拉杆一并卷出屏幕。
     focusRow();
@@ -165,12 +165,19 @@ SA.Arena = (() => {
       '...#wwlllllllllg#...', '...#lggggggggggo#...', '...##############...'
     ]);
   }
+  // 从侧签、海选票和奖章返回同一张赛程表。选中对手即可，不在这里触发战斗。
+  function showPage(mode) {
+    st.mode = mode;
+    saveMode();
+    selectPlayMode(mode);
+    render();
+  }
   function tabsEl() {
     const D = d(), ms = modes();
     if (ms.length < 2) return null;
     return h('div', { class: 'ch-tabs' }, ms.map(([k, n]) => h('button', {
       class: `ch-tab tab-${k} ${st.mode === k ? 'on' : ''}`, 'aria-pressed': String(st.mode === k),
-      onclick: () => { st.mode = k; saveMode(); selectPlayMode(k); render(); },
+      onclick: () => showPage(k),
     }, k === 'camp' ? crown() : k === 'commercial' ? prizeCoin() : null,
     h('span', {}, SA.Config.text(n), k === 'tour' ? ` · ${D.round + 1}/${SA.OPPONENTS.length}` : ''))));
   }
@@ -326,6 +333,23 @@ SA.Arena = (() => {
         why ? h('div', { class: 'px-cap' }, why) : null),
     ];
   }
+  // 未出线时三张赛页共用海选票，提示资格门槛但不抢走商业赛的选择。
+  // 出线后只用实际胜场复原奖章，兼容旧存档；后续对手不露面，已获得的章能定位复赛。
+  function leagueProgress(list) {
+    if (SA.Camp.crownWins() < 3 || !['commercial', 'qualifier', 'camp'].includes(st.mode)) return null;
+    if (!SA.Camp.qualified()) return SA.UI.qualifierPass(() => showPage(st.mode === 'qualifier' ? 'camp' : 'qualifier'));
+    const entries = st.mode === 'camp' ? list : SA.S.arenaEntries('camp');
+    return h('div', { class: 'medal-rail' }, SA.RULES.league.camp.slice(3).map((number, i) => {
+      const entry = entries.find(e => e.number === number);
+      const label = SA.Config.text('league_round_' + (i + 4));
+      const title = entry ? label + ' · ' + entry.name : label;
+      return h('button', { type: 'button', class: 'medal-place' + (entry?.next ? ' current' : ''),
+        title, 'aria-label': title, disabled: !entry,
+        onclick: () => { st.pick.camp = entry.key; showPage('camp'); } },
+      SA.UI.medal(number, !!entry?.replay), h('span', {}, label));
+    }));
+  }
+
   // 便签（贴在海报下面）：能缴获的唯一件
   function notes(e) {
     if (!e || challengeMode()) return [];

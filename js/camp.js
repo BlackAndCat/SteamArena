@@ -382,6 +382,9 @@ SA.Camp = (() => {
       // 配置指定的专属件正是在此处发放。普通额外赠品仍不能占用后续主奖励。
       if (!item.key && item.id !== primary && reserved(item.id)) continue;
       const rule = SA.uniqueByKey(item.key || item.id);
+      // 入库前比较车上和仓库里的实物。已拥有同款同材或更高材料时直接亮明，
+      // 不往奖励配置或存档写展示状态，也不把专属外观误当成同型号的普通零件。
+      const known = !rule && owns(item.id, item.mt || 1);
       if (rule) {
         if (!SA.S.claimUnique(rule.key, rule.mt, 'challenge')) continue;
         const cell = { ...SA.newCell(rule.id, rule.mt), unique: rule.key };
@@ -389,7 +392,7 @@ SA.Camp = (() => {
         SA.S.addInv(rule.id, 1, rule.mt, cell);
       } else SA.S.addInv(item.id, item.count, item.mt);
       // 结算图和车间高亮只认成功入库的实物。未开放或已经领过的专属件不能出现在图上。
-      received.push(rule ? { id: rule.id, count: 1, mt: rule.mt, key: rule.key } : item);
+      received.push(rule ? { id: rule.id, count: 1, mt: rule.mt, key: rule.key } : known ? { ...item, known } : item);
       lines.push(SA.Config.text('camp_reward_item', rule?.name || M[item.id].name, item.count));
     }
     return received;
