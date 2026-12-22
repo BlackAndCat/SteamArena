@@ -146,3 +146,4 @@ SA.BUILD_SYS += '+dock-broadside'; // 码头齐射独立锁定主副炮瞄点，
 SA.BUILD_SYS += '+qualifier-draw'; // 海选专属车型和跨赛事避重，沿用已抽出的旧签。
 SA.BUILD_SYS += '+contract-fire'; // 扳手改用分段射击，其余四辆调整装配以减少近距离僵局。
 SA.BUILD_SYS += '+gun-clearance'; // 射界判定带回实际存活的遮挡部件位置。
+SA.BUILD_SYS += '+duke-winch'; // 公爵固定抛钩瞄点，近身锤撞和喷火后退开重整。

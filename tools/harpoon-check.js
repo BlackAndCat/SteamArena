@@ -188,6 +188,59 @@ function overload(SA, api) {
   return { strengths, safe, sampled, high, heavy, fine, short, long, stronger, material };
 }
 
+/** 只让公爵短停瞄准。主副驾驶共用提示时机，真实连上后再锤撞、停火后撤。 */
+function duke(SA, api) {
+  const stage = SA.Camp.stage(2, 5);
+  assert.strictEqual(stage.challenge.tactic, 'winch');
+  const start = seed => {
+    SA.S.d.vehicle = vehicle(SA);
+    const b = SA.Battle.debug.startSeeded({ mode: 'campaign', stageKey: '2,5', enemyVehicle: stage.vehicle,
+      terrain: stage.terrain, style: stage.style, aim: stage.aim, boss: true, tactic: stage.challenge.tactic,
+      statMultipliers: stage.statMultipliers }, seed);
+    b.headless = true;
+    return b;
+  };
+  // 固定步长推进实际弹道，超出上限即失败，避免预告或连接失效时无限等待。
+  const until = (b, condition, seconds) => {
+    for (let i = 0; i < 60 * seconds && !b.done && !condition(); i++) api.step(1 / 60);
+    assert(condition(), '未到预期阶段 ' + JSON.stringify([b.t, b.e.attackPhase, b.e.events, b.e.effects.harpoon]));
+  };
+  let b = start(27042), s = b.e;
+  until(b, () => !!s.hookAim, 6);
+  const lock = JSON.stringify(s.hookAim.point), fireAt = s.hookAim.fireAt, x = b.p.x;
+  assert(b.t >= 1.2 && fireAt - b.t > 1.3 && s.drivers > 1);
+  assert.strictEqual(s.effects.harpoon.fire, 0, '抛钩预告前副驾驶抢先开火');
+  b.keys.right = true;
+  until(b, () => b.t >= fireAt - 0.1, 2);
+  assert(b.p.x > x + 10 && s.hookAim && JSON.stringify(s.hookAim.point) === lock, '瞄点追着玩家移动');
+  assert.strictEqual(s.effects.harpoon.fire, 0, '抛钩提前');
+  until(b, () => s.effects.harpoon.fire > 0, 1);
+  assert(!s.hookAim && b.t >= fireAt, '出钩时间或收起提示错误');
+  until(b, () => !!s.tether, 2);
+  until(b, () => s.attackPhase === 'regroup', 9);
+  const count = s.events.fire, rest = b.t;
+  until(b, () => b.t >= rest + 2.5, 3);
+  assert(s.dir > 0 && s.events.fire === count, '公爵退开时主副驾驶必须停火');
+  // 刚连上就到绳索时限。脱钩后的撤步不能续期，鱼叉仍在时可以重新瞄准、发出第二钩。
+  b = start(27042); s = b.e;
+  until(b, () => !!s.tether, 8);
+  s.tether.time = 0;
+  until(b, () => !s.tether && s.attackPhase === 'unhook', 1);
+  const untilRelease = s.releaseAt;
+  until(b, () => !!s.hookAim, 12);
+  assert.strictEqual(s.releaseAt, untilRelease, '脱钩后反复延长撤步');
+  assert(b.t >= untilRelease && s.effects.harpoon.fire === 1, '撤步期间重发鱼叉');
+  until(b, () => s.effects.harpoon.fire === 2, 2);
+  // 先打掉鱼叉则不再显示瞄点，也不能由副手补出这一钩。
+  b = start(27042); s = b.e;
+  until(b, () => !!s.hookAim, 6);
+  const gun = s.weapons.find(w => w.cell.id === 'harpoon');
+  SA.Battle.debug.damage('e', gun.r, gun.c, 'body', 10000);
+  api.step(1 / 60);
+  assert(!s.hookAim && !s.effects.harpoon.fire && !s.tether, '拆掉鱼叉后仍在倒数');
+  return { fireAt, rest };
+}
+
 function run() {
   const { SA, context } = evolve.loadGame();
   // 捕获已有画面接口只读弹道，不新增生产调试接口或遥测。
@@ -200,7 +253,7 @@ function run() {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/battle.js'), 'utf8'), context);
   } finally { Math.random = previousRandom; }
   SA.go = () => {}; SA.S.reset();
-  return { ai: ai(SA, api), pull: pull(SA), overload: overload(SA, api) };
+  return { ai: ai(SA, api), pull: pull(SA), overload: overload(SA, api), duke: duke(SA, api) };
 }
 module.exports = { run };
 if (require.main === module) {

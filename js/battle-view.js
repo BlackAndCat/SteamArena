@@ -1580,7 +1580,10 @@ SA.BattleView.create = function createBattleView(api) {
     g = dg;
     fxLabels();
     if (RV) RV.drawLabels(g);
-    if (B.e?.volleyAim && !B.ending && !B.intro && !sur) drawBroadside(B.e);
+    if (B.e && !B.ending && !B.intro && !sur) {
+      if (B.e.volleyAim) drawBroadside(B.e);
+      if (B.e.hookAim) drawWinch(B.e);
+    }
     // 顶住后在车尾标出退路，拉开后再指向敌车。已经朝提示方向开时收起箭头。
     const driveDir = hud.ramBack ? -1 : 1;
     if (hud.ramOnly && (!sur || B.trial?.arenaShow) && B.e && B.p.dir !== driveDir &&
@@ -1651,6 +1654,36 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
+  // 用实际炮口的位置点亮火星，让玩家知道是车上哪一门武器要开火。
+  function muzzleSpark(s, w, hot, left) {
+    const [x, y] = muzzle(s, w).map(Math.round), r = left < 0.35 ? 5 : 3;
+    g.fillStyle = '#681e15'; g.fillRect(x - r, y - 2, 2 * r, 4); g.fillRect(x - 2, y - r, 4, 2 * r);
+    g.fillStyle = hot; g.fillRect(x - r, y - 1, 2 * r, 2); g.fillRect(x - 1, y - r, 2, 2 * r);
+    g.fillStyle = '#fff5be'; g.fillRect(x - 1, y - 1, 2, 2);
+  }
+
+  // 两枚带倒刺的钩头向锁定点收拢，中间留空，能看清自己哪一块部件正对着鱼叉。
+  function drawWinch(s) {
+    const hook = s.weapons.find(w => w.cell.id === 'harpoon' && !w.blocked && w.cell.hp > 0);
+    if (!hook || s.dead || B.p.dead) return;
+    const { point, fireAt } = s.hookAim, left = fireAt - B.t;
+    const hot = left < 0.35 ? '#ff7042' : '#ffbc55', gap = 6 + Math.round(Math.max(0, left) * 14);
+    const [x, y] = point.map(Math.round);
+    g.save();
+    for (const dir of [-1, 1]) {
+      const tip = x + dir * gap;
+      g.beginPath();
+      g.moveTo(tip + dir * 18, y); g.lineTo(tip, y);
+      g.lineTo(tip + dir * 10, y - 7); g.lineTo(tip + dir * 8, y);
+      g.lineTo(tip + dir * 10, y + 7); g.lineTo(tip, y);
+      g.lineJoin = 'round';
+      g.strokeStyle = '#27120f'; g.lineWidth = 5; g.stroke();
+      g.strokeStyle = hot; g.lineWidth = 2; g.stroke();
+    }
+    muzzleSpark(s, hook, hot, left);
+    g.restore();
+  }
+
   // 齐射的瞄准框钉在锁定时的世界坐标，驶离后框留在原地。只包住两组实际瞄点，
   // 不画穿过车身的光线或额外文字。炮口的火星和收拢的框共用开火时刻，关闭特效也能读出。
   function drawBroadside(s) {
@@ -1671,10 +1704,7 @@ SA.BattleView.create = function createBattleView(api) {
     g.lineWidth = 2.5; g.strokeStyle = hot; g.stroke();
     for (const w of s.weapons) {
       if (w.blocked || s.timers[w.key] > 0 || (w.cell.id !== s.sel && !s.coGroups?.includes(w.cell.id))) continue;
-      const [x, y] = muzzle(s, w).map(Math.round), r = left < 0.35 ? 5 : 3;
-      g.fillStyle = '#681e15'; g.fillRect(x - r, y - 2, 2 * r, 4); g.fillRect(x - 2, y - r, 4, 2 * r);
-      g.fillStyle = hot; g.fillRect(x - r, y - 1, 2 * r, 2); g.fillRect(x - 1, y - r, 2, 2 * r);
-      g.fillStyle = '#fff5be'; g.fillRect(x - 1, y - 1, 2, 2);
+      muzzleSpark(s, w, hot, left);
     }
     g.restore();
   }

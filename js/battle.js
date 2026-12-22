@@ -1632,8 +1632,8 @@ SA.Battle = (() => {
     s.minWater = Math.min(s.minWater, s.water);
     markTelemetry(s);
     if (s.heat >= s.heatMax) { kill(s, SA.Config.text("battle_39f68a635696")); return; }
-    // 码头齐射锁住的是开火前量到的坐标。玩家开走后，主炮和副驾驶都不能追着车修正这一轮。
-    const aimPt = isHuman(s) ? B.aim : o ? (s.volleyAim?.main || aiAimPoint(s, o)) : null;
+    // 公爵抛钩与码头齐射都瞄准预告时的世界坐标。对手开走后，不能再追着车修正这一轮。
+    const aimPt = isHuman(s) ? B.aim : o ? (s.hookAim?.point || s.volleyAim?.main || aiAimPoint(s, o)) : null;
     // 机枪入门提示尚未完成时，对手主炮和副驾驶都等玩家首发，避免教学中受袭。
     // 商业赛的重火力车先展开、找射角。只延后对手第一次扣扳机，
     // 期间可以驾驶、瞄准和被拆炮，炮弹出膛后的威力及后续装填周期不变。
@@ -1699,6 +1699,9 @@ SA.Battle = (() => {
       s.elev[w.key] = B.trial?.heavyRules && isP(s) && w.cell.id === 'cannon_heavy'
         ? heavyTurn(s, w, cur, want, dt)
         : cur + clamp(want - cur, -w.m.slew * dt, w.m.slew * dt);
+      // 公爵的鱼叉只能在预告结束后由主驾驶发射。副驾驶仍能操纵喷火器，不能抢先抛钩。
+      const winch = s.tactic === 'winch' && w.cell.id === 'harpoon';
+      if (winch && (!mine || !s.hookAim || B.t < s.hookAim.fireAt)) continue;
       // 差分机的同型侧炮都能转向和装填，只有本拍轮到的炮位能扣扳机。
       if (s.timers[w.key] > 0 || (s.relayGun && s.relayGun !== w.key)) continue;
       s.timers[w.key] = 0;
@@ -1725,6 +1728,7 @@ SA.Battle = (() => {
         delete w.cell.prime;
       }
       fire(s, o, w, sideShot, manual ? s.focus : T.COPILOT_FOCUS);
+      if (winch) { s.hookAim = null; s.hookReady = B.t + 2.65; }
       s.timers[w.key] = s.reloadTotals[w.key] = w.m.reload * (manual ? again : rnd(T.COPILOT_RELOAD_FACTOR_MIN, T.COPILOT_RELOAD_FACTOR_MAX));
       if (manual) s.kick = w.m.reload < K.FAST_RELOAD ? K.FOCUS_KICK_FAST : K.FOCUS_KICK;
     }
@@ -1918,6 +1922,37 @@ SA.Battle = (() => {
       }
       if (now < s.rushAt) s.dir = 0;
       else { phase(s, 'rushIn'); s.dir = fwd; }
+    } else if (tactic === 'winch') {
+      // 公爵先收绳贴身，留出一轮锤撞和喷火，然后两名驾驶员一起停火、倒车重整。
+      // 绳索仍按真实的质量、动力与断绳条件受力。被顶住也按时收手，不等车距拉开。
+      if (s.tether) s.releaseAt = now + 1.85;
+      if (now < s.withdrawUntil || (gap >= 145 && !B.contact)) s.pressUntil = 0;
+      else if (!s.pressUntil) s.pressUntil = now + 1.15;
+      else if (now >= s.pressUntil) { s.withdrawUntil = now + 2.65; s.pressUntil = 0; }
+      if (now < s.withdrawUntil) {
+        phase(s, 'regroup'); s.dir = -fwd; s.fireHeld = false; s.hookAim = null;
+        return;
+      }
+      const hook = s.weapons.find(w => w.cell.id === 'harpoon' && !w.blocked && alive(w.cell));
+      if (!hook || s.hold || s.tether || availablePower(s) <= 0) s.hookAim = null;
+      if (s.tether) { phase(s, 'reelIn'); s.dir = fwd; }
+      else if (now < s.releaseAt) { phase(s, 'unhook'); s.dir = -fwd; }
+      else if (!hook) {
+        // 鱼叉被拆以后交回正常驾驶。结束重整，确保尚存的副炮也能继续开火。
+        phase(s, 'pursue');
+        if (!s.groups.length && canMelee(s)) s.dir = fwd;
+      } else {
+        // 主驾驶已按射界选中鱼叉才开始预告。锁定后只转炮，不追踪目标，也不跳过装填。
+        if (!s.hookAim && s.sel === 'harpoon' && s.target && !s.hold && availablePower(s) > 0 &&
+            !(s.timers[hook.key] > 0) && now >= (s.hookReady || 1.2) && Math.abs(o.x - s.x) <= T.TETHER_MAX_DISTANCE) {
+          s.hookAim = { point: aiAimPoint(s, o), fireAt: now + 1.35 };
+        }
+        if (s.hookAim) {
+          phase(s, 'drawHook'); s.sel = 'harpoon'; s.dir = 0; s.fireHeld = true;
+        } else {
+          phase(s, 'castHook'); s.dir = gap > 380 ? fwd : gap < 140 ? -fwd : 0;
+        }
+      }
     } else if (tactic === 'hook') {
       // 只对真实连接作反应。脱钩后先让开一个身位，鱼叉被拆后仍按原性格接敌。
       if (s.tether) { phase(s, 'reelIn'); s.dir = fwd; s.releaseAt = now + 1.25; }

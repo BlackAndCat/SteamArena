@@ -2657,13 +2657,13 @@
             "number": 16,
             "promotion": 4,
             "name": "黄铜公爵",
-            "blurb": "鱼叉收绳后撞锤贴身，脱钩时后撤",
+            "blurb": "抛钩前亮出固定瞄点，拉近后锤撞喷火，再退开喘息",
             "gift": {
               "id": "piston",
               "count": 1,
               "mt": 3
             },
-            "tactic": "hook",
+            "tactic": "winch",
             "extras": [
               {
                 "id": "boss_lens",

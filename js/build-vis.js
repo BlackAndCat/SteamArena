@@ -177,3 +177,4 @@ SA.BUILD_VIS += '+volley-cue'; // 预告被齐射锁定的位置，在失去火�
 SA.BUILD_VIS += '+posted-prize'; // 海选和晋级战报直接展示海报上已经列明的实物。
 SA.BUILD_VIS += '+entry-hold'; // 正常入场短点跳片，持续按住可直接瞄准开火。
 SA.BUILD_VIS += '+gun-locator'; // 车间性能单可逐门定位被挡的炮和挡件。
+SA.BUILD_VIS += '+duke-barbs'; // 公爵抛钩前以收拢的倒刺标明瞄点与出手时机。
