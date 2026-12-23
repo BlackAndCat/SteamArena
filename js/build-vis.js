@@ -203,3 +203,4 @@ SA.BUILD_VIS += '+patrol-kit'; // 领奖与车间的实物读数沿用战斗中�
 SA.BUILD_VIS += '+catalog-tabs'; // 车间分类在清单旁收放，不滚走整张蓝图。
 SA.BUILD_VIS += '+aim-trace'; // 弹道由点线与扇区呈现，移除额外的逐帧命中率估算。
 SA.BUILD_VIS += '+open-refit'; // 铁铲号首胜后先自由改车，主动装上水罐才讲解水量与热量。
+SA.BUILD_VIS += '+commercial-retry'; // 商业赛失利时复用战报的重试按钮，不改变返回赛程的默认行为。

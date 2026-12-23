@@ -851,10 +851,19 @@ function run() {
     const prior = current();
     SA.UI.afterBattle(play(prior, 'loss'));
     if (kind === 'commercial') {
-      assert(!modal.textContent.includes(SA.Config.text('ui_challenge_retry')), '不能以重试名义启动另一台车');
+      const offered = current();
+      assert.notEqual(offered.name, prior.name, '商赛应在原档显示下一位对手');
+      button(SA.Config.text('ui_challenge_retry')).events.click();
+      const retry = SA.Battle.debug.B;
+      assert.strictEqual(retry.opts.enemyName, prior.name, '重试误开了轮换池的下一辆车');
+      assert(!retry.done && !retry.ending, '商业赛重试没有直接开战');
+      assert.strictEqual(current().name, offered.name, '重试消耗了赛程上的下一辆车');
+      // 已由按钮真正开战。沿用本局完成撤退，不能再派发下一张同车重试票。
+      SA.UI.afterBattle(play({ start() {} }, 'retreat'));
+      assert(!button(SA.Config.text('ui_challenge_retry')));
       button(SA.Config.text('ui_challenge_fixtures')).events.click();
       assert.strictEqual(selected, prior.key);
-      assert.notEqual(current().name, prior.name, '商赛应在原档显示下一位对手');
+      assert.strictEqual(current().name, offered.name);
     } else {
       button(SA.Config.text('ui_challenge_retry')).events.click();
       assert.strictEqual(selected, null, '重试不应返回赛程板选车');

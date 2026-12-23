@@ -914,7 +914,7 @@ SA.UI = (() => {
     const tour = res.mode === 'tournament';
     const compactReport = typeof matchMedia === 'function' && (matchMedia('(pointer: fine)').matches ||
       (matchMedia('(pointer: coarse)').matches && (res.mode === 'campaign' || tour)));
-    // 商业赛每次开战都换车，胜负都要能回到该档看到新车与报价。
+    // 商业赛的下一张签已在入场时排好，胜负都能回到该档看到新车与报价。
     const reportOnly = compactReport && res.mode === 'campaign' && !!res.win && !res.draw && !res.opts?.commercial;
     // 结算后按实际开放的比赛衔接下一场，失败和复赛始终保留原入口。
     const challenge = res.mode === 'campaign' || res.mode === 'side' || tour;
@@ -955,8 +955,9 @@ SA.UI = (() => {
       const workshop = () => { if (retry) SA.Arena.select(playedKey); SA.nav('garage'); };
       return [
         SA.Camp.has('garage') ? { label: compactReport ? reportLabel('result_back_garage', SA.Config.text('ui_b9b89cadaed4')) : SA.Config.text('arena_back_garage'), primary: tour ? res.win : !finalWin && !!rewards, focus: tour && res.win, onClick: () => finish(workshop) } : null,
-        // 锦标赛获胜后，返回赛程已指向下一轮。只有失利时才给出本轮重试。
-        group === 'commercial' || (tour && !retry) || (reportOnly && !finalWin) ? null :
+        // 商业赛同档的下张签已换车。仅主动点重试才续原签，不抢默认焦点。
+        group === 'commercial' ? retryCommercial && { label: SA.Config.text(label), onClick: () => finish(retryCommercial) } :
+        (tour && !retry) || (reportOnly && !finalWin) ? null :
         { label: SA.Config.text(label), primary: finalWin || !rewards, focus: finalWin || !rewards, onClick: () => finish(preview) },
       ].filter(Boolean);
     };
@@ -968,7 +969,7 @@ SA.UI = (() => {
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
-    const { lines, pre: pending, money0, repairFree, received, bonusIndex } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
+    const { lines, pre: pending, money0, repairFree, received, bonusIndex, retryCommercial } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
     // 把判定和实际账单放在同一处。商业赛即使挨打更多也可能胜出，不能让玩家靠伤害总数猜原因。
     const outcome = () => {
       const paid = group === 'commercial' && res.win && !res.draw;
