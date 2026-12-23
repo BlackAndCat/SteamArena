@@ -357,15 +357,25 @@ function run() {
       assert.equal(seen.size, carsPerTier, `档 ${tier} 材料 ${mt} 未覆盖全部车型`);
     }
   }
-  // 扳手与高档重炮的实战首发窗口。用原型车对准同一位置按住开火，每 0.2 秒检查一次，
+  // 扳手、礼炮与高档重炮的实战首发窗口。用原型车对准同一位置按住开火，每 0.2 秒检查一次，
   // 确认玩家能先打出一发、对手随即正常反击；单独拖慢主炮会漏掉副驾驶。
   const duel = host().SA;
   duel.S.skipTutorial();
   duel.S.arenaEntries('commercial');
-  for (const [tier, slot] of [[1, 3], [2, 1], [2, 8], [2, 10]]) {
+  for (const [tier, slot] of [[1, 3], [1, 10], [2, 1], [2, 8], [2, 10]]) {
     duel.S.d.commercial[tier] = { slot, recent: [], pool: [], offset: 0.1, fraction: 0.5 };
     const fight = start(duel, tier);
     const debug = duel.Battle.debug, b = debug.startSeeded(fight, 100003);
+    if (tier === 1 && slot === 10) {
+      // 礼炮前罐挨打会减少储水，后罐应能让它继续作战。用战场坐标找罐，避免依赖部署平移量。
+      const water = b.e.water;
+      duel.V.each(b.e.v, (cell, r, c, layer) => {
+        if (cell.id === 'tank_s') debug.damage('e', r, c, layer, cell.hp);
+      });
+      assert(b.e.water > 0 && b.e.water < water, '礼炮丢掉前罐后没有独立的备用水源');
+      assert.equal(duel.S.d.commercialTicket.goal, 'gun', '礼炮的彩头仍应针对武器');
+      assert.equal(fight.prize, 75, '礼炮的初期报价不应改变');
+    }
     for (let i = 0; i < 30 && !b.done; i++) {
       b.aimScreen = [900, 450];
       b.keys.fire = i >= 2;

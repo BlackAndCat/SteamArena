@@ -31,7 +31,7 @@
         { "name": "league_car_10", "style": "rush", "aim": 0.59, "b": [[7,7,"helmet"],[7,8,"plate"],[8,6,"boiler"],[8,8,"steamjet"],[9,8,"tank_s"],[9,9,"tank_s"],[10,6,"track"],[10,8,"track"]] },
         { "name": "league_car_20", "style": "rush", "aim": 0.55, "b": [[7,7,"tank_s"],[8,6,"boiler"],[8,8,"helmet"],[8,9,"harpoon"],[9,9,"scatter_gun"],[10,6,"track"],[10,8,"track"]] },
         { "name": "league_car_21", "style": "sniper", "aim": 0.6, "b": [[9,9,"cannon_m"],[8,7,"boiler"],[7,8,"helmet"],[8,9,"plate"],[10,6,"quad"]] },
-        { "name": "league_car_22", "style": "turtle", "aim": 0.68, "b": [[6,6,"rocket_rack"],[7,8,"cannon_m"],[8,5,"boiler_s"],[8,6,"boiler"],[8,8,"cockpit_pair"],[9,9,"tank_s"],[10,6,"track"],[10,8,"track"]] },
+        { "name": "league_car_22", "style": "turtle", "aim": 0.68, "openingAim": 2.1, "b": [[6,6,"rocket_rack"],[7,8,"cannon_s"],[8,5,"tank_tall"],[8,6,"boiler"],[8,8,"cockpit_pair"],[9,9,"tank_s"],[10,6,"track"],[10,8,"track"]] },
         { "name": "league_car_23", "style": "counter", "aim": 0.64, "b": [[7,7,"tank_s"],[7,8,"cannon_s"],[8,5,"mine_layer"],[8,7,"boiler"],[9,9,"helmet"],[8,9,"plate"],[10,6,"track"],[10,8,"track"]] }
       ] },
       { "stages": [11, 14, 17], "openingAim": 2.1, "prizes": [110, 175, 145, 115, 110, 145, 160, 135, 155, 130, 165, 175],

@@ -170,3 +170,4 @@ SA.BUILD_SYS += '+shot-cone'; // 主炮组偏弹遵守当次散布，测距棱�
 SA.BUILD_SYS += '+commercial-rematch'; // 商业赛失利后可用原签重试一次，下一张签照常轮换。
 SA.BUILD_SYS += '+layout-undo'; // 改装撤销同时还原两层布局、库存实物和拆件返款。
 SA.BUILD_SYS += '+guard-aim'; // 守位车仅在射界能影响驾驶时预测弹道，沿用原来的开火和回位规则。
+SA.BUILD_SYS += '+salute-water'; // 中档礼炮保留前罐，后部改装备用水罐，配小炮并在展开后开火。
