@@ -350,6 +350,21 @@ function run() {
       assert.equal(opts.hpMul, hpMul);
       assert.equal(opts.style, op.style);
       assert.equal(SA.V.stats(SA.V.battleCopy(opts.enemyVehicle, opts.hpMul, true)).rating, entry.rating);
+      // 第二季首车在土坡后要有机会打出第二轮高抛。按出膛事件计数，允许个别开局被抢先拆炮。
+      if (season === 2 && i === 0) {
+        const rival = SA.S.opponent(5).vehicle;
+        let returned = 0;
+        for (const seed of [1, 2, 3]) {
+          let lobbed = 0;
+          SA.Battle.simulate({ p: rival, e: op.vehicle, pStyle: 'kite', pAim: 0.8,
+            eStyle: op.style, eAim: op.aim, eTactic: op.tactic, terrain: op.terrain, seed,
+            onEvent(type, data, t) {
+              if (type === 'fire' && !data.p && data.id === 'mortar' && t < 8) lobbed++;
+            } });
+          if (lobbed >= 2) returned++;
+        }
+        assert(returned >= 2, '铜水壶在多数对局中来不及还击第二轮');
+      }
       // 舞者换车保留双节四足。末两轮的装车和名号要与战役对手区分开。
       if (i === 3) {
         assert.equal(opts.style, 'rush', '舞者应主动用撞角逼近');
