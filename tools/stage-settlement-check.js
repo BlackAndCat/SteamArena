@@ -470,6 +470,17 @@ function checkDamageReport() {
   assert.equal(find(visible(), 'loss-index').textContent, '2 / 2');
   enemy.events.click();
   verify(1);
+  // 第一次切换才绘制枪炮页。实伤榜第二项和我方复盘帧不能被它重置。
+  const guns = find(modal, 'loss-tabs').children[2];
+  assert(guns && guns.textContent === SA.Config.text('loss_guns'));
+  guns.events.click();
+  const first = res.enemyGuns[0];
+  const gunPage = find(modal, 'result-plan result-repair with-losses').children.at(-1);
+  assert(!gunPage.hidden && !visible());
+  assert(gunPage.textContent.includes(SA.Config.text('loss_part_hp', Math.round(first.hp), first.max)));
+  enemy.events.click();
+  assert(gunPage.hidden);
+  verify(1);
   assert(button(SA.Config.text('ui_challenge_retry')));
   assert.equal(JSON.stringify(SA.S.d.vehicle), prior);
 }
@@ -534,6 +545,14 @@ function checkCommercialReport() {
   assert.equal(JSON.stringify(SA.S.d.vehicle), prior);
   assert.equal(JSON.stringify(SA.S.d.commercial), next);
   assert(!button(SA.Config.text('ui_challenge_retry')));
+
+  // 对手自行过热，我车和敌车都没有受到直接命中。仍然能查看对手的炮，不能凭空生成伤害。
+  SA.S.d.commercial[0] = { slot: 6, recent: [], pool: [], offset: 0, fraction: 0 };
+  const stopped = play(SA.S.arenaEntries('commercial')[0], b => { b.e.heat = b.e.heatMax * 1.05; });
+  assert(stopped.win && !stopped.taken && !stopped.dealtParts.length && stopped.enemyGuns.length);
+  SA.UI.afterBattle(stopped);
+  assert.equal(find(modal, 'loss-tabs')?.textContent, SA.Config.text('loss_guns'));
+  assert(find(modal, 'loss-recap'));
 }
 
 // 小炮断架带走最后一只水罐。先看到脱落水罐，回翻一格仍能查到断点。

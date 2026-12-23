@@ -11,14 +11,15 @@ const inputFunctions = section('  function clearWeaponLesson()', '  // ---------
 const context = vm.createContext({
   assert, W: 1280, H: 720, touchUI: false, BA: null,
   M: { cannon_s: { name: '小型火炮' } },
-  SA: { current: 'battle', Config: { text: (...args) => args }, Story: { mark: () => context.marked++ } },
+  SA: { current: 'battle', Config: { text: (...args) => args, get: () => ({ messages: { battle_key_mg_s: '车载机枪' } }) }, Story: { mark: () => context.marked++ } },
   marked: 0, tutGlow() {}, acceptBattleResult: () => false,
   document: { querySelector: () => ({ hidden: true }) },
   h: () => ({ remove() {} }), renderKeys() {},
   B: { opts: { mode: 'campaign', stageKey: '0,1' }, keys: {},
     p: { groups: ['mg_s', 'mortar_s', 'cannon_s'], sel: 'mg_s',
       weapons: [{ cell: { id: 'cannon_s' } }] } },
-  hud: { bars: { cannon_s: { closest: () => ({ classList: { add() {}, remove() {} } }) } }, stage: { append() {} } },
+  hud: { weaponSlots: ['mg_s', 'mortar_s', 'cannon_s'],
+    bars: { cannon_s: { closest: () => ({ classList: { add() {}, remove() {} } }) } }, stage: { append() {} } },
 });
 vm.runInContext(inputFunctions, context);
 const key = (code, type = 'keydown', extra = {}) => context.onKey({
@@ -67,6 +68,26 @@ assert(!context.hud.switchLesson, '触屏点击目标炮没有解除教学');
 context.B.opts.stageKey = '0,2';
 context.beginWeaponLesson();
 assert(!context.hud.switchLesson, '教学影响其他关卡');
+// 第一组整组丢失后，第二、三组仍然响应原编号。失去同型最早装入的一门炮，
+// 即使可用组按剩余安装时间重新排序，数字键和 R 的循环顺序也不应跳位。
+const player = context.B.p;
+player.groups = ['cannon_s', 'mortar_s'];
+player.weapons = [{ cell: { id: 'cannon_s' } }, { cell: { id: 'mortar_s' } }];
+player.sel = 'mortar_s';
+key('Digit1');
+assert.equal(player.sel, 'mortar_s', '已毁的 1 号键误切到存活组');
+key('Digit3');
+assert.equal(player.sel, 'cannon_s', '整组损毁后数字键 3 失效');
+key('Numpad2');
+assert.equal(player.sel, 'mortar_s', '小键盘没有保留开场编号');
+player.groups.push('mg_s');
+player.weapons.push({ cell: { id: 'mg_s' } });
+key('KeyR');
+assert.equal(player.sel, 'cannon_s', 'R 没有沿开场显示顺序轮换');
+key('KeyR', 'keyup');
+player.weapons[1].blocked = true;
+key('Digit2');
+assert.equal(player.sel, 'cannon_s', '数字键误选被完全遮挡的组');
 // 首场的精简仪表与常规仪表共用失炮判断。触摸摇杆没有桌面键帽，不能改写摇杆的子节点。
 const tags = new Set();
 const probe = vm.createContext({
@@ -104,8 +125,8 @@ const rendered = [], classList = { toggle() {} };
 const keys = vm.createContext({
   h: (tag, attrs, ...children) => ({ tag, attrs, children, style: {}, classList }),
   B: { p: { groups: ['mg_s', 'cannon_s'], weapons: [{ cell: { id: 'mg_s' } }, { cell: { id: 'cannon_s' } }] } },
-  hud: { switchLesson: {}, switchIndex: 1, switchTo: 'cannon_s', keys: { classList, append: el => rendered.push(el) } },
-  SA: context.SA, M: { mg_s: {}, cannon_s: {} }, T: {}, keyOf: i => i + 1, cantFire: () => false,
+  hud: { weaponSlots: ['mg_s', 'cannon_s'], switchLesson: {}, switchIndex: 1, switchTo: 'cannon_s', keys: { classList, append: el => rendered.push(el) } },
+  SA: context.SA, M: { mg_s: { name: '车载机枪全名' }, cannon_s: context.M.cannon_s }, T: {}, keyOf: i => i + 1, cantFire: () => false,
   touchUI: false, groupReload: () => 1,
 });
 vm.runInContext(section('  const pointsLabel =', '  function showScores(') +
@@ -117,6 +138,26 @@ for (const update of [{}, { lossLead: '', immobile: false }]) {
   assert(!rendered[0].attrs.class.includes('tut-glow'));
   assert(rendered[1].attrs.class.includes('tut-glow'));
   assert.equal(rendered[1].children[0].children[0], 'R');
+}
+// 检查实际按钮及键帽，触屏不能把损毁键当成空位隐藏。同一组少一门也要刷新数量。
+keys.hud.switchLesson = null;
+keys.B.p.weapons.push({ cell: { id: 'mg_s' } });
+for (const n of [2, 1, 0]) {
+  const p = keys.B.p;
+  p.groups = n ? ['mg_s', 'cannon_s'] : ['cannon_s'];
+  p.weapons = p.weapons.filter(w => w.cell.id !== 'mg_s').concat(Array.from({ length: n }, () => ({ cell: { id: 'mg_s' } })));
+  keys.touchUI = !n;
+  rendered.length = 0;
+  keys.renderKeys();
+  assert.equal(rendered.length, 10);
+  assert.equal(rendered[0].tag, 'button');
+  assert.equal(rendered[0].children[1].children[0], '车载机枪');
+  assert(rendered[0].attrs.title.includes('车载机枪全名'));
+  assert.equal(rendered[1].children[1].children[0], '小型火炮');
+  assert.equal(!!rendered[0].attrs.disabled, !n);
+  assert.equal(!!rendered[0].children[2], n > 1);
+  assert.equal(rendered[1].children[0].children[0], 2);
+  if (!n) assert(rendered[0].attrs.class.includes('lost') && !rendered[0].attrs.class.includes('empty'));
 }
 // 同一格的侧挂、主体必须按实物识别。瞄准一掠而过不亮牌，显示战斗副本的实际耐久上限。
 const tag = { hidden: true, classList: { toggle: (k, on) => { tag[k] = on; } }, style: { setProperty() {} } };

@@ -159,3 +159,4 @@ SA.BUILD_SYS += '+queen-breakout'; // 决赛舱前破防后前压，巨炮预告
 SA.BUILD_SYS += '+support-check'; // 从参战副本计算单件失去承力后的脱落范围。
 SA.BUILD_SYS += '+heat-stop'; // 记录水量归零、泄压、过热停摆的实际时间与当时余水。
 SA.BUILD_SYS += '+workshop-units'; // 车间以匹、吨和热量点读数，旧车的武器强化仍保留。
+SA.BUILD_SYS += '+gun-report'; // 战报单列终场枪炮与断架原因，保留原实伤和缴获口径。

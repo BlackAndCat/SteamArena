@@ -193,3 +193,4 @@ SA.BUILD_VIS += '+queen-shadow'; // 巨炮保险灯与锁定同步，虚线弹�
 SA.BUILD_VIS += '+support-outline'; // 蓝图按需描出支点损毁会牵连的零件，选件操作留在可视区。
 SA.BUILD_VIS += '+heat-receipt'; // 停摆后核对水量与泄压记录，正式赛接受白旗后保留投降理由。
 SA.BUILD_VIS += '+garage-tools'; // 合并蓝图、升材光标、车间猫缩小，简化性能单，缴获页保留白旗理由。
+SA.BUILD_VIS += '+gun-slots'; // 炮组沿用开局编号，战后按剩余耐久查对手枪炮，切页清理悬浮说明。

@@ -976,10 +976,15 @@ SA.Battle = (() => {
     // 对手按实伤排序，不能用数组序号回指。断点记录挂在受击件上，互相关联只拷贝坐标。
     // 没挨过炮的脱落件仅画在支点旁边，不往伤害表里塞一笔零伤或虚报剩余耐久。
     if (def === B.e && B.dealtParts) {
-      const hit = B.dealtParts.get(cell);
+      let hit = B.dealtParts.get(cell);
       if (!detached) link = hit;
       else {
         if (parent) (parent.fallen ||= []).push({ layer, r, c: c - B.eShift, detached: true });
+        // 没挨过炮的枪也可能随支点脱落。单独保留原因，不让零实伤挤进伤害榜或计入彩头。
+        if (!hit && SA.isGun(cell.id)) {
+          hit = {};
+          (B.fallenGuns ||= new Map()).set(cell, hit);
+        }
         if (hit) {
           hit.detached = true;
           if (parent) hit.support = { layer: parent.layer, r: parent.r, c: parent.c };
@@ -3071,14 +3076,21 @@ SA.Battle = (() => {
     if (B.trial) { view?.presentTrial(win, draw); return; }
     let flawless = true;
     SA.V.each(B.p.v, (cell) => { if (SA.isCockpit(cell.id) && cell.hp < SA.V.maxHp(cell)) flawless = false; });
-    // 对手还完好的模块：战役胜利后可以挑一件缴获
-    const survivors = [];
+    // 缴获仍只看存活实物。复盘使用独立的终场读数，也能查没被玩家直接打伤的炮。
+    const survivors = [], enemyGuns = [];
+    const report = (!win || B.opts.commercial) && B.dealtParts;
     const uniqueLoot = Array.isArray(B.opts.uniqueLoot) ? B.opts.uniqueLoot : [];
-    SA.V.each(B.e.v, (cell) => {
+    SA.V.each(B.e.v, (cell, r, c, layer) => {
+      if (report && SA.isGun(cell.id)) {
+        const hit = report.get(cell) || B.fallenGuns?.get(cell);
+        enemyGuns.push({ layer, r, c: c - B.eShift, damage: 0, ...hit, hp: cell.hp, max: SA.V.maxHp(cell) });
+      }
       if (cell.hp <= 0) return;
       const unique = uniqueLoot.find(item => item.id === cell.id && (!cell.unique || (item.key || item.id) === cell.unique)) || SA.uniqueRule(cell);
       survivors.push({ id: cell.id, mt: cell.mt || 1, ...(cell.look ? { look: cell.look } : {}), ...(unique ? { unique: SA.rewardRule({ ...unique, id: cell.id }) } : {}) });
     });
+    // 先标出剩余耐久最低的在车枪炮，随后是已经失去的枪炮。并存的主体与侧挂分别保留。
+    enemyGuns.sort((a, b) => (a.hp <= 0) - (b.hp <= 0) || a.hp - b.hp);
     // 真人记录只保存一局的聚合指标，供 P8 校准代理 AI；不写逐帧数据，也不记录友谊赛以外的隐私信息。
     const humanId = recordHumanBattle({
       terrain: B.opts.terrain || 'flat', outcome: draw ? 'draw' : win ? 'p' : 'e', time: B.resultTime ?? B.t,
@@ -3091,7 +3103,8 @@ SA.Battle = (() => {
       reason: draw ? B.draw : win ? SA.Config.text('battle_opponent_result', B.e.name, B.e.reason) : SA.Config.text("battle_31229846c96d", `${B.p.name}`, `${B.p.reason}`), surrendered: win && B.surrender === 'accepted',
       playerVehicle: shiftVeh(B.p.v, -B.pShift), losses: B.losses, survivors, dealt: B.p.dealt, taken: B.p.taken, time: B.resultTime ?? B.t, flawless: win && flawless,
       // 商业试车胜利后也能查实伤，其他首胜的票面仍留给奖品。这份图纸不写入存档。
-      dealtParts: (!win || B.opts.commercial) && B.dealtParts?.size ? Array.from(B.dealtParts, ([cell, part]) =>
+      enemyGuns,
+      dealtParts: report?.size ? Array.from(report, ([cell, part]) =>
         ({ ...part, hp: cell.hp, max: SA.V.maxHp(cell) })).sort((a, b) => b.damage - a.damage) : [],
       // 传给战报的分数以停表时为准，终局举旗和战后维修均不再参与计分。
       timeout: B.timeout || null,

@@ -3069,10 +3069,11 @@ SA.BattleView.create = function createBattleView(api) {
     // 青色副驾驶灯在高温停火时转为橙色，保留原按钮和切组操作。
     hud.keys.classList.toggle('co-hot', !p.isAI && p.heat > p.heatMax * T.HEAT_ALERT);
     const off = (id) => stop || !p.weapons.some(w => w.cell.id === id && !w.blocked);
-    const sig = p.groups.map(id => `${id}:${off(id) ? 0 : 1}`).join(',') + '|' + p.sel + '|' + co.join(',') + '|' + !!hud.switchLesson + '|' + hud.lossLead + '|' + hud.immobile;
+    // 开战后同组只剩一门也要刷新数量。活动机关只决定亮灭和装填，不再决定键位。
+    const sig = p.weapons.map(w => w.cell.id + (w.blocked ? '!' : '')).join(',') + '|' + !!stop + '|' + p.sel + '|' + co.join(',') + '|' + !!hud.switchLesson + '|' + hud.lossLead + '|' + hud.immobile;
     if (hud.keySig !== sig) {
-      // 炮位被击毁或自动接管后，原来的按键可能已经换号。撤回提示，不把损毁算作学会切换。
-      if (hud.switchLesson && (p.groups[hud.switchIndex] !== hud.switchTo || off(hud.switchTo))) clearWeaponLesson();
+      // 教学目标无法开火时撤回提示，不能把损毁算作学会切换。
+      if (hud.switchLesson && off(hud.switchTo)) clearWeaponLesson();
       hud.keySig = sig;
       hud.keys.innerHTML = '';
       hud.bars = {};
@@ -3082,7 +3083,7 @@ SA.BattleView.create = function createBattleView(api) {
           hud.immobile ? h('b', {}, SA.Config.text('battle_immobile')) : null, h('span', {}, pointsLabel(hud.lossLead))));
       }
       for (let i = 0; i < 10; i++) {
-        const id = p.groups[i];
+        const id = hud.weaponSlots[i];
         if (!id) { if (!hud.simple) hud.keys.append(h('span', { class: 'dash-key empty' })); continue; }
         const n = p.weapons.filter(w => w.cell.id === id).length, isCo = co.includes(id), sel = p.sel === id;
         const bar = h('i');
@@ -3090,13 +3091,18 @@ SA.BattleView.create = function createBattleView(api) {
         const teaching = hud.switchLesson && id === hud.switchTo;
         const hotkey = teaching && !touchUI ? 'R' : keyOf(i);
         hud.bars[id] = bar;
-        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${teaching ? 'tut-glow' : ''}`, title: SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, isCo ? SA.Config.text('battle_view_copilot') : ''), onclick: () => { selectWeapon(id); } },
+        const title = n ? SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, isCo ? SA.Config.text('battle_view_copilot') : '')
+          : SA.Config.text('battle_slot_lost', hotkey, M[id].name);
+        // 只有窄键帽用简称，悬停和读屏都保留与车间一致的全名、门数和状态。
+        const label = SA.Config.get('ui').messages['battle_key_' + id] || M[id].name;
+        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${teaching ? 'tut-glow' : ''} ${n ? '' : 'lost'}`,
+          title, 'aria-label': title, disabled: !n, onclick: () => { selectWeapon(id); } },
           h('span', { 'aria-hidden': 'true', style: 'position:absolute;left:-3px;top:-3px;font:400 12px/1 Arial,sans-serif;text-shadow:none' }, hotkey),
-          h('span', { class: 't' }, M[id].name), n > 1 ? h('span', { class: 'c' }, `×${n}`) : null,
+          h('span', { class: 't' }, label), n > 1 ? h('span', { class: 'c' }, `×${n}`) : null,
           h('b', { class: 'rl' }, bar)));
       }
     }
-    for (const id of p.groups.slice(0, 10)) {
+    for (const id of hud.weaponSlots.slice(0, 10)) {
       const bar = hud.bars[id];
       if (!bar) continue;
       const f = groupReload(p, id);
@@ -3104,7 +3110,7 @@ SA.BattleView.create = function createBattleView(api) {
       bar.classList.toggle('ok', f >= 1);
       if (B.opening) {
         bar.parentElement.classList.toggle('opening-load', id === 'cannon_heavy' && B.opening.lesson === 'reload');
-        bar.closest('button').disabled = !!B.opening.lesson && id !== 'cannon_heavy';
+        bar.closest('button').disabled = !p.groups.includes(id) || (!!B.opening.lesson && id !== 'cannon_heavy');
       }
     }
   }
@@ -3120,14 +3126,14 @@ SA.BattleView.create = function createBattleView(api) {
     if (B.opening || B.trial || B.opts.replay || B.opts.mode !== 'campaign' || (B.opts.storyKey || B.opts.stageKey) !== '0,1' ||
         B.p.groups.length < 2 || SA.Guide?.seen?.('battle.weapon_switch')) return;
     const p = B.p;
-    const index = p.groups.slice(0, 10).findIndex(id => id === 'cannon_s' && p.weapons.some(w => w.cell.id === id && !w.blocked));
+    const index = hud.weaponSlots.slice(0, 10).findIndex(id => id === 'cannon_s' && p.weapons.some(w => w.cell.id === id && !w.blocked));
     if (index < 0) return;
     // 清空入场时的驾驶和扳机输入，教学放行后必须重新操作。
     hud.switchFireHeld = { pointer: !!B.keys.pointer, space: !!B.keys.space };
     clearInput();
     BA?.stop();
     hud.switchIndex = index;
-    hud.switchTo = p.groups[index];
+    hud.switchTo = hud.weaponSlots[index];
     const name = M[hud.switchTo].name;
     hud.switchLesson = h('span', { class: 'bt-plate px-sk px-sk-iron', role: 'status',
       style: 'position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;max-width:90%;text-align:center;pointer-events:none' },
@@ -3136,7 +3142,8 @@ SA.BattleView.create = function createBattleView(api) {
     renderKeys();
   }
   function selectWeapon(id, lessonKey = false) {
-    if (!id || B.done || B.ending || B.surrender === 'raising' || B.surrender === 'asked' || !B.p.groups.includes(id)) return;
+    if (!id || B.done || B.ending || B.surrender === 'raising' || B.surrender === 'asked' ||
+        !B.p.weapons.some(w => w.cell.id === id && !w.blocked)) return;
     if (hud.switchLesson && (id !== hud.switchTo || (!touchUI && !lessonKey))) return;
     B.p.sel = id;
     if (hud.switchLesson && id === hud.switchTo) {
@@ -3259,8 +3266,8 @@ SA.BattleView.create = function createBattleView(api) {
     // 学过的 R 在实战继续轮换可用武器；原有数字键仍可直达指定炮组。
     if (e.code === 'KeyR' && e.type === 'keydown' && !e.repeat && !rHeld && !B.opening?.lesson &&
         !e.altKey && !e.ctrlKey && !e.metaKey) {
-      const p = B.p, i = p.groups.indexOf(p.sel);
-      const next = [...p.groups.slice(i + 1), ...p.groups.slice(0, i)].find(id => p.weapons.some(w => w.cell.id === id && !w.blocked));
+      const p = B.p, slots = hud.weaponSlots, i = slots.indexOf(p.sel);
+      const next = [...slots.slice(i + 1), ...slots.slice(0, i)].find(id => p.weapons.some(w => w.cell.id === id && !w.blocked));
       if (next) selectWeapon(next);
       return;
     }
@@ -3274,7 +3281,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     const m = /^(Digit|Numpad)([0-9])$/.exec(e.code);
     if (m && e.type === 'keydown' && !B.opening?.lesson) {
-      const id = B.p.groups[m[2] === '0' ? 9 : +m[2] - 1];
+      const id = hud.weaponSlots[m[2] === '0' ? 9 : +m[2] - 1];
       if (id) selectWeapon(id);
     }
   }
@@ -4577,7 +4584,8 @@ SA.BattleView.create = function createBattleView(api) {
     if (B) teardown();
     api.startState(opts);
     B = api.getState();
-    hud = { hadTank: B.p.waterMax > 0, lossLead: '', immobile: false };
+    // 每场按车间装配顺序定一次键位。战损后保留空出的号，驾驶员分工仍按现存武器实时计算。
+    hud = { hadTank: B.p.waterMax > 0, lossLead: '', immobile: false, weaponSlots: B.p.groups.slice() };
     feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, tail: 0, flashes: [], wrecks: [], contact: [],
       reduced: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
     // 开场时备好小纹理和峰值画布，出膛首帧不逐像素计算噪声。

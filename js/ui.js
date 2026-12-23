@@ -418,6 +418,7 @@ SA.UI = (() => {
   }
 
   function vehiclePreview(v, scale = 4, report = null) {
+    const enemy = report === 'dealt' || report === 'guns';
     const cv = h('canvas', { class: 'px' });
     // 裁到载具包围盒，让车在预览里尽量大
     const C = SA.K.CELL;
@@ -454,15 +455,23 @@ SA.UI = (() => {
         g.lineWidth = 3; g.strokeStyle = '#ff8251'; g.stroke();
       });
       // 对敌伤害页按开战时的外形辨认部件。只给确实扣过血的部件着色，颜色深浅表示各自损失的比例。
-      if (report === 'dealt') for (const part of related) {
+      if (enemy) for (const part of related) {
         const { r, c, layer } = part, f = SA.fp(v[layer][r][c].id);
         const x = SA.SPR.PADX + c * C - sx, y = r * C - sy;
-        g.fillStyle = 'rgba(252, 98, 42, ' + (0.18 + 0.48 * part.damage / part.max) + ')';
-        g.fillRect(x + 1, y + 1, f.w * C - 2, f.h * C - 2);
+        if (report === 'guns') {
+          // 每门炮的余量直接标在原格，底部黑槽与当前选件金框留一圈间隔。
+          const width = f.w * C - 12, bottom = y + f.h * C - 10;
+          g.fillStyle = P.black; g.fillRect(x + 4, bottom - 2, width + 4, 8);
+          g.fillStyle = part.hp > part.max / 2 ? '#a1e5a1' : '#ffb65e';
+          if (part.hp > 0) g.fillRect(x + 6, bottom, Math.max(1, Math.round(width * part.hp / part.max)), 4);
+        } else {
+          g.fillStyle = 'rgba(252, 98, 42, ' + (0.18 + 0.48 * part.damage / part.max) + ')';
+          g.fillRect(x + 1, y + 1, f.w * C - 2, f.h * C - 2);
+        }
       }
       // 同组支点用红框，连带脱落件用青色虚线。关联框略内收，侧挂与宿主共格时也能看到。
       // 两幅图纸都按模块的实占范围定位，最后画当前选中的金框。
-      if (report === 'dealt') related = selected?.support ? [selected.support] : selected?.fallen || [];
+      if (enemy) related = selected?.support ? [selected.support] : selected?.fallen || [];
       if (selected) for (const part of [...related, selected]) {
         const { r, c, layer } = part, cell = v[layer][r][c];
         if (!cell) continue;
@@ -481,7 +490,7 @@ SA.UI = (() => {
     cv.style.maxWidth = `${W * scale}px`;
     cv._draw = draw;
     // 敌车与战场朝向一致，水平方向翻转。扣掉 object-fit 留白再换回原始蓝图格。
-    if (report === 'dealt') cv._gridAt = event => {
+    if (enemy) cv._gridAt = event => {
       const box = cv.getBoundingClientRect(), zoom = Math.min(box.width / W, box.height / H);
       const x = (box.right - event.clientX - (box.width - W * zoom) / 2) / zoom;
       const y = (event.clientY - box.top - (box.height - H * zoom) / 2) / zoom;
@@ -535,50 +544,65 @@ SA.UI = (() => {
   function resultArt(received, res, v, bonusIndex) {
     if (received?.length) return h('div', { class: 'result-plan result-gifts' }, received.map(item =>
       h('div', { class: item.salvage ? 'result-loot' : '' }, rewardPicture(item), item.count === 2 ? rewardPicture(item) : null)));
-    if ((res.win && !res.opts?.commercial) || !res.playerVehicle || (!(res.taken > 0) && !res.dealtParts?.length)) return null;
-    const scale = res.losses?.length || res.dealtParts?.length ? 3 : 1;
+    const hasGuns = !!res.enemyGuns?.length;
+    if ((res.win && !res.opts?.commercial) || !res.playerVehicle) return null;
+    // 没有交火就撤出的局保持简短。商业胜局即使只靠对手过热取胜，也可以核对枪炮。
+    if (!(res.taken > 0) && !res.dealtParts?.length && !(res.win && hasGuns)) return null;
+    const scale = res.losses?.length || res.dealtParts?.length || hasGuns ? 3 : 1;
     const damaged = vehiclePreview(res.playerVehicle, scale, 'damage'), saved = vehiclePreview(v, scale, 'saved');
     // 左边是终场快照，右边可能已免除本场战损或保留旧伤。图注随车辆一起切换。
     const cars = [damaged, h('i'), saved, h('span', {}, SA.Config.text('loss_battle')), h('span', {}, SA.Config.text('loss_garage'))];
     const photos = h('div', { class: 'loss-cars' }, cars);
-    if (!res.losses?.length && !res.dealtParts?.length) return h('div', { class: 'result-plan result-repair' }, photos);
+    if (!res.losses?.length && !res.dealtParts?.length && !hasGuns) return h('div', { class: 'result-plan result-repair' }, photos);
     const own = res.losses?.length ? lossTimeline(res, damaged, saved) : null;
     const plan = h('div', { class: 'result-plan result-repair with-losses' }, photos, own);
-    if (!res.dealtParts?.length) return plan;
+    if (!res.dealtParts?.length && !hasGuns) return plan;
 
-    // 保留两页各自的选中位置。玩家只打出伤害、自己毫发无损时，直接给出敌车图。
-    const enemy = vehiclePreview(res.opts.enemyVehicle, 3, 'dealt');
-    const dealt = damageReport(res, enemy, bonusIndex);
-    const tabs = h('div', { class: 'loss-tabs' });
-    const show = target => {
-      if (tabs.children.length === 2) {
-        tabs.children[0].setAttribute('aria-pressed', String(!target));
-        tabs.children[1].setAttribute('aria-pressed', String(target));
+    // 每页独立保留选中的部件。枪炮页只在第一次翻到时绘制，普通结算不用多画一辆车。
+    const tabs = h('div', { class: 'loss-tabs' }), pages = [];
+    if (res.taken > 0) pages.push({ key: 'loss_own', pictures: cars, recap: own });
+    if (res.dealtParts?.length) {
+      const enemy = vehiclePreview(res.opts.enemyVehicle, 3, 'dealt');
+      pages.push({ key: 'loss_dealt', pictures: [enemy], recap: damageReport(res, enemy, bonusIndex) });
+    }
+    if (hasGuns) pages.push({ key: 'loss_guns' });
+    function show(page) {
+      if (!page.pictures) {
+        const guns = vehiclePreview(res.opts.enemyVehicle, 3, 'guns');
+        page.pictures = [guns];
+        page.recap = damageReport(res, guns, 0, true);
+        plan.append(page.recap);
       }
-      photos.replaceChildren(...(target ? [enemy] : cars));
-      if (own) own.hidden = target;
-      dealt.hidden = !target;
-    };
-    if (res.taken > 0) {
-      for (const key of ['loss_own', 'loss_dealt']) tabs.append(h('button',
-        { type: 'button', onclick: () => show(key === 'loss_dealt') }, SA.Config.text(key)));
-    } else tabs.append(h('b', {}, SA.Config.text('loss_dealt')));
-    plan.replaceChildren(tabs, photos, ...(own ? [own] : []), dealt);
-    // 商业赛获胜时先看新配装打中了什么，失利时仍优先定位我车最早的损失。
-    show(res.win || !(res.taken > 0));
+      photos.replaceChildren(...page.pictures);
+      pages.forEach((p, i) => {
+        if (pages.length > 1) tabs.children[i].setAttribute('aria-pressed', String(p === page));
+        if (p.recap) p.recap.hidden = p !== page;
+      });
+    }
+    for (const page of pages) {
+      const label = SA.Config.text(page.key);
+      // 小屏有时刚好只露出页签。主动翻页才把图纸带入视口，弹窗初次出现仍从战果读起。
+      tabs.append(pages.length > 1 ? h('button', { type: 'button', onclick: () => {
+        show(page);
+        plan.scrollIntoView?.({ block: 'nearest' });
+      } }, label) : h('b', {}, label));
+    }
+    plan.replaceChildren(tabs, photos, ...pages.map(page => page.recap).filter(Boolean));
+    // 商业胜局先看实伤与彩头；败平优先显示本车的第一处损失。
+    show((res.win && pages.find(p => p.key === 'loss_dealt')) || pages[0]);
     return plan;
   }
 
-  // 两页共用滑杆、方向键和读屏操作。页内自行决定排序和框选什么，不重放战斗或改动车库。
-  function partSteps(total, enemy, render, first = 0) {
+  // 复盘各页共用滑杆、方向键和读屏操作，各自保留排序与框选，不写入存档。
+  function partSteps(total, kind, render, first = 0) {
     const text = SA.Config.text.bind(SA.Config);
     let index = 0;
     const line = h('div', { class: 'loss-line' }), number = h('span', { class: 'loss-index' });
     const step = (delta, key, glyph) => h('button', { type: 'button', title: text(key), 'aria-label': text(key),
       onclick: () => select(index + delta) }, glyph);
-    const prev = step(-1, enemy ? 'loss_part_previous' : 'loss_previous', '‹');
-    const next = step(1, enemy ? 'loss_part_next' : 'loss_next', '›');
-    const range = h('input', { type: 'range', min: 1, max: total, step: 1, 'aria-label': text(enemy ? 'loss_by_damage' : 'loss_timeline'),
+    const prev = step(-1, kind + '_previous', '‹');
+    const next = step(1, kind + '_next', '›');
+    const range = h('input', { type: 'range', min: 1, max: total, step: 1, 'aria-label': text(kind === 'loss_gun' ? 'loss_gun_order' : kind === 'loss_part' ? 'loss_by_damage' : 'loss_timeline'),
       oninput: e => select(+e.target.value - 1) });
     function select(i) {
       index = i;
@@ -594,27 +618,27 @@ SA.UI = (() => {
     return { el, select };
   }
 
-  // 直接点受过伤的模块也可查阅。同一位置的侧挂与主体分两次点选，不合并耐久。
-  function damageReport(res, enemy, bonusIndex) {
-    const parts = res.dealtParts, v = res.opts.enemyVehicle, text = SA.Config.text.bind(SA.Config);
+  // 点图查单件。枪炮页也包含未受伤的炮，同格的侧挂与主体分两次点选，不合并耐久。
+  function damageReport(res, enemy, bonusIndex, guns = false) {
+    const parts = guns ? res.enemyGuns : res.dealtParts, v = res.opts.enemyVehicle, text = SA.Config.text.bind(SA.Config);
     const partName = ({ layer, r, c }) => {
       const cell = v[layer][r][c];
       return SA.uniqueRule(cell)?.name || M[cell.id].name;
     };
     let current;
-    const steps = partSteps(parts.length, true, (line, i) => {
+    const steps = partSteps(parts.length, guns ? 'loss_gun' : 'loss_part', (line, i) => {
       const part = parts[i], name = partName(part);
       current = i;
-      const damage = text('loss_part_damage', part.damage < 0.05 ? '<0.1' : f1(part.damage));
+      const damage = part.damage ? text('loss_part_damage', part.damage < 0.05 ? '<0.1' : f1(part.damage)) : '';
       const state = part.support ? text('loss_support', partName(part.support))
         : part.detached ? text('loss_detached_spoken') : part.hp <= 0 ? text('loss_destroyed')
         : text('loss_part_hp', Math.max(1, Math.round(part.hp)), part.max);
       const chain = part.fallen?.length ? text('loss_chain', part.fallen.length) : '';
-      line.replaceChildren(h('b', {}, name), h('span', { class: 'loss-index' }, damage),
+      line.replaceChildren(h('b', {}, name), ...(damage ? [h('span', { class: 'loss-index' }, damage)] : []),
         h('span', { class: part.detached ? 'lost' : part.hp <= 0 ? 'broken' : '' }, state));
       if (chain) line.append(h('span', { class: 'lost' }, chain));
       enemy._draw(0, part, parts);
-      return [i + 1 + ' / ' + parts.length, name, damage, state, chain].filter(Boolean).join(' · ');
+      return [i + 1 + ' / ' + parts.length, name, damage || text('loss_gun_untouched'), state, chain].filter(Boolean).join(' · ');
     }, bonusIndex);
     enemy.addEventListener('click', event => {
       const [r, c] = enemy._gridAt(event);
@@ -652,7 +676,7 @@ SA.UI = (() => {
     const dry = res.heatStop?.emptyAt;
     const tank = dry > 0 ? res.losses.findLastIndex(a =>
       a.t <= dry && M[res.playerVehicle[a.layer][a.r][a.c].id].water > 0) : -1;
-    return partSteps(total, false, (line, i) => {
+    return partSteps(total, 'loss', (line, i) => {
       const event = res.losses[i], { detached, sourceId, t, parent } = event, name = partName(event);
       // 只关联战斗层明确记录的断点。即便两次命中在同一帧，也不能凭时间或弹种合并。
       const group = parent ?? i;

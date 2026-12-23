@@ -173,8 +173,33 @@ function reportLayers(rt) {
     assert(gun.before > SA.V.maxHp(enemy.body[6][4]) && aid.before > SA.V.maxHp(enemy.side[6][4]));
     assert(parts[0].layer === 'body' && parts[0].damage === 12 && parts[0].max === gun.before && parts[0].hp === gun.after - 3);
     assert(parts[1].layer === 'side' && parts[1].damage === 7 && parts[1].max === aid.before && parts[1].hp === aid.after);
+    assert.deepStrictEqual([...res.enemyGuns], [parts[0]], '同格的装弹机不能混入敌方枪炮页');
   }
   return { layers: 2, damage: rt.result().dealt };
+}
+
+/** 受损、完好与随支撑脱落的枪炮要能同时复盘，零实伤记录不能抬高伤害与奖励。 */
+function enemyGunReport(rt) {
+  const { SA } = rt, enemy = car(SA);
+  enemy.body[7][8] = SA.newCell('plate', 6);
+  enemy.body[6][8] = SA.newCell('mg_s', 1);
+  enemy.body[8][10] = SA.newCell('armor_heavy', 6);
+  enemy.side[8][10] = SA.newCell('side_cannon', 6);
+  assert(SA.V.stats(enemy).canDeploy);
+  const b = start(rt, car(SA), enemy);
+  const side = b.e.v.side[8][10 + b.eShift];
+  hit(rt, b, b.p, b.e, 8, 10 + b.eShift, side.hp - 11, { layer: 'side' });
+  hit(rt, b, b.p, b.e, 7, 8 + b.eShift, 10000);
+  b.draw = '检查结束'; b.ending = 0.001; rt.api().step(1 / 60);
+  const res = rt.result(), [wounded, full, lost] = res.enemyGuns;
+  assert.equal(res.enemyGuns.length, 3);
+  assert(wounded.hp === 11 && wounded.layer === 'side' && wounded.r === 8 && wounded.c === 10);
+  assert(full.hp === full.max && full.damage === 0 && full.r === 6 && full.c === 4);
+  assert(lost.detached && lost.hp === 0 && !lost.destroyed && lost.damage === 0);
+  assert(lost.support.r === 7 && lost.support.c === 8);
+  assert.equal(res.dealtParts.length, 2);
+  assert.equal(res.dealtParts.reduce((n, p) => n + p.damage, 0), res.dealt);
+  return { left: wounded.hp, intact: full.hp, detached: lost.detached };
 }
 
 /** 双方满耐久相同且都存活时，一点实伤不能凭超额炮弹逆转百点实伤。 */
@@ -494,7 +519,7 @@ function heatReport(rt) {
 
 /** 汇总各项真实战斗断言，供命令行和 evolve-check 调用。 */
 function run(section) {
-  const cases = { biped, accounting, reportLayers, timeout, auxiliaries, flamer, widow, broadside, bastion, lossChains, heatReport };
+  const cases = { biped, accounting, reportLayers, enemyGunReport, timeout, auxiliaries, flamer, widow, broadside, bastion, lossChains, heatReport };
   if (section) return cases[section](runtime());
   return Object.fromEntries(Object.entries(cases).map(([name, check]) => [name, check(runtime())]));
 }

@@ -13,6 +13,8 @@ SA.current = null;
 SA.go = (name) => {
   // 切页只回收提示。拉杆等明确达成的目标由各自的完成事件确认。
   SA.Guide?.clear?.('nav');
+  // 说明纸条挂在页面根部。切换场景可能直接移除旧按钮，收不到移出事件。
+  SA.PX.ui.tipHide();
   SA.current = name;
   delete document.body.dataset.yard;   // 院子（主页面 / 出战黑板）自己再标上
   SA.Camp.syncLim();

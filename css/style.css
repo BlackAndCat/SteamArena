@@ -1400,12 +1400,14 @@ body[data-yard] #screen { min-height: 0; }
 .dash-note[data-k="alert"] { color: #b8391b; font: bold 16px "Microsoft YaHei", sans-serif; }
 .dash-note[data-k="warn"] { color: #2a1a05; }
 .dash-note[data-k="tut"] { color: #2a1a05; }
-.dash-keys { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+/* 空编号不占下一行。窄窗按真实炮组数排版，留足两行字；阵亡组仍然保留原位。 */
+.dash-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 4px; }
 .dash-key { all: unset; box-sizing: border-box; position: relative; min-width: 0; min-height: 50px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   border: 8px solid transparent; border-image: var(--sk-ironBtn) 4 fill / 8px repeat; image-rendering: pixelated;
   font: bold 12px/1.1 SimSun, serif; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; }
 .dash-key .px-n { position: absolute; left: -4px; top: -4px; }
-.dash-key .t { max-width: 100%; max-height: 2.3em; overflow: hidden; padding-top: 5px; text-align: center; word-break: break-all; line-height: 1.1; }   /* 键窄时名字折成两行，不截字 */
+.dash-key .t { box-sizing: content-box; max-width: calc(100% + 6px); max-height: 2.3em; overflow: hidden; padding-top: 5px; text-align: center; text-wrap: balance; line-height: 1.1; }
+.dash-key .t:lang(en) { font: bold 11px/1.1 Arial, sans-serif; }
 .dash-key .c { position: absolute; right: -4px; top: -4px; font: bold 11px SimSun, serif; }
 .dash-key .rl { position: absolute; left: -2px; right: -2px; bottom: -4px; height: 4px; background: #0b0e15; }
 .dash-key .rl i { display: block; height: 100%; width: 0; background: #d9a441; }
@@ -1429,9 +1431,14 @@ body[data-yard] #screen { min-height: 0; }
 .dash-key:hover { filter: brightness(1.15); }
 .dash-key.on { border-image: var(--sk-brassDn) 4 fill / 8px repeat; color: #2a1a05; text-shadow: 1px 1px 0 #f5d77a; transform: translateY(2px); }
 .dash-key.off { border-image: var(--sk-flat) 4 fill / 8px repeat; color: #6f7a8e; text-shadow: none; }
+/* 整组失去时留住原键位。红色斜线和熄灭的装填槽区别于暂时挡住炮口或锅炉停机。 */
+.dash-key.lost { color: #959ba7; cursor: default; filter: none; }
+.dash-key.lost::after { content: ""; position: absolute; width: 80%; height: 2px; transform: rotate(-28deg);
+  background: #eb7658; box-shadow: 0 1px 0 #38180d; pointer-events: none; }
+.dash-key.lost .rl { visibility: hidden; }
 .dash-key.co::after { content: ''; position: absolute; right: 2px; bottom: 4px; width: 4px; height: 4px; background: #7fd8e4; box-shadow: 0 0 0 2px #0b0e15; }
 .dash-keys.co-hot .dash-key.co::after { background: #ff973d; }
-.dash-key.empty { cursor: default; border: 0; min-height: 50px; }
+.dash-key.empty { display: none; }
 .dash-act { flex: none; display: grid; gap: 4px; align-content: center; justify-items: stretch; }
 .dash-vent { display: flex; align-items: center; gap: 6px; }
 /* 泄压只有一次机会。尚可使用时跟随过热仪表亮边，用过后不再招引点击。 */
@@ -1448,7 +1455,6 @@ body[data-yard] #screen { min-height: 0; }
 .bt.drive-only:not(.touchui) .dash-mid { min-width: 0; }
 .bt.drive-only:not(.touchui) .dash-keys { display: flex; flex-wrap: wrap; }
 .bt.drive-only:not(.touchui) .dash-key { flex: 0 1 64px; }
-.bt.drive-only:not(.touchui) .dash-key.empty { display: none; }
 .bt.drive-only:not(.touchui) .dash-act { order: 1; }
 .bt.drive-only:not(.touchui) .bt-touch {
   align-self: center; display: flex; width: auto; flex: none;
@@ -1463,7 +1469,6 @@ body[data-yard] #screen { min-height: 0; }
   background: #1b212e; box-shadow: inset 0 0 0 2px #11141e; font: bold 15px/1.3 SimSun, serif; color: #ffab78; }
 .dash-loss span { color: #ffdb7b; }
 .dash-loss[data-lead="p"] span { color: #9be49b; }
-.bt.stranded:not(.drive-only) .dash-key.empty { display: none; }
 .bt.stranded:not(.touchui) .dash-mid { min-width: min(136px, 100%); }
 .bt.touchui .dash-loss { gap: 4px; padding: 6px 4px; font-size: 13px; text-align: center; }
 .bt-move kbd { margin: 0 4px; padding: 1px 4px; background: #171c27; color: #ffdb7b; border: 1px solid #b58c48; font: bold 14px/1.2 monospace; }
@@ -1513,7 +1518,6 @@ body[data-yard] #screen { min-height: 0; }
 .bt.touchui .dash-note:empty { visibility: hidden; }
 .bt.touchui .dash-note[data-k="alert"] { font-size: 14px; }
 .bt.touchui .dash-keys { grid-area: keys; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; min-height: 0; padding: 2px; position: relative; z-index: 1; flex: 1; }
-.bt.touchui .dash-key.empty { display: none; }
 .bt.touchui .dash-act { grid-area: act; flex: none; gap: 4px; align-content: start; grid-template-columns: minmax(0, 1fr); }
 /* 横屏右栏宽度固定。长译名允许在按钮内折行，不能把撤退键一起挤出屏幕。 */
 .bt.touchui .dash-vent, .bt.touchui .dash-act .px-btn { min-width: 0; max-width: 100%; }
