@@ -33,7 +33,7 @@ function run() {
       if (type === 'fire' && !data.p && t < 6.4) shots.push({ t, id: data.id, x: data.x });
     } });
   assert.deepEqual(shots.map(s => s.id), ['side_cannon', 'side_cannon', 'side_cannon']);
-  assert.deepEqual(shots.map(s => Math.floor(s.t / 1.6)), [0, 1, 2], '差分机应逐拍发射，第四拍换位');
+  assert.deepEqual(shots.map(s => Math.floor(s.t / 1.6)), [1, 2, 3], '差分机应先展开一拍，再逐拍发射');
   assert(shots[0].x > shots[1].x && shots[1].x > shots[2].x, '差分机应从车尾到车头轮射');
 
   // 车辆可出战仍可能有多格零件相互覆盖。按原始坐标逐层检查所有占用格，避免装车时丢件。

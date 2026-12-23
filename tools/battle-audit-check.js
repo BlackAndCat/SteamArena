@@ -505,6 +505,39 @@ function bastion(rt) {
   return { due, held, shots: e.events.fire };
 }
 
+/** 差分机按车尾、中段、车头的固定炮位接力。拆炮或拆炮架后，幸存炮不能代射空位的那一拍。 */
+function engine(rt) {
+  const { SA } = rt, stage = SA.Camp.stage(4, 5);
+  assert.equal(stage.challenge.tactic, 'engine');
+  // 留下足以承受三轮射击的车身，卸下副驾驶的火炮，避免陪练自行拆掉别的炮位。
+  const target = SA.V.clone(SA.Camp.stage(5, 5).vehicle);
+  SA.V.each(target, (cell, r, c, layer) => { if (SA.isWeapon(cell.id)) SA.V.remove(target, layer, r, c); });
+  SA.S.d.vehicle = target;
+  const b = SA.Battle.debug.startSeeded({ mode: 'campaign', stageKey: '4,5', enemyVehicle: stage.vehicle,
+    terrain: stage.terrain, style: stage.style, aim: stage.aim, boss: true, tactic: stage.challenge.tactic,
+    statMultipliers: stage.statMultipliers }, 21);
+  const shots = [], [rear, middle] = b.e.weapons;
+  b.onEvent = (type, data, t) => {
+    if (type === 'fire' && !data.p) shots.push(Math.floor(t / 1.6));
+  };
+  const advance = until => { while (b.t < until && !b.done && !b.ending) rt.api().step(1 / 60); };
+  advance(1.6);
+  assert.deepEqual(shots, [], '入场留一拍展开');
+  advance(3.3);
+  assert.deepEqual(shots, [1, 2], '车尾和中段两门炮应当依次击发');
+  hit(rt, b, b.p, b.e, middle.r, middle.c, 9999, { layer: 'side' });
+  assert.equal(b.e.weapons.length, 2);
+  advance(6.5);
+  assert.deepEqual(shots, [1, 2, 3], '已开火的中炮被拆后，车头炮不能提前抢射');
+  advance(13.1);
+  assert.deepEqual(shots, [1, 2, 3, 5, 7], '拆掉中炮后其余炮位不应补射');
+  hit(rt, b, b.p, b.e, rear.r, rear.c, 9999);
+  assert.equal(b.e.weapons.length, 1, '后炮应随其装甲底座脱落');
+  advance(19.6);
+  assert.deepEqual(shots, [1, 2, 3, 5, 7, 11], '只剩车头炮应等到第三拍');
+  return shots;
+}
+
 /** 同一帧内，大锅炉爆炸引爆小锅炉，另一次命中又拆掉独立炮架。三处掉件应各自追溯到最后的支点。 */
 function lossChains(rt) {
   const { SA } = rt, player = car(SA, { weapon: null });
@@ -585,7 +618,7 @@ function heatReport(rt) {
 
 /** 汇总各项真实战斗断言，供命令行和 evolve-check 调用。 */
 function run(section) {
-  const cases = { biped, accounting, reportLayers, enemyGunReport, timeout, auxiliaries, flamer, widow, broadside, bastion, lossChains, heatReport };
+  const cases = { biped, accounting, reportLayers, enemyGunReport, timeout, auxiliaries, flamer, widow, broadside, bastion, engine, lossChains, heatReport };
   if (section) return cases[section](runtime());
   return Object.fromEntries(Object.entries(cases).map(([name, check]) => [name, check(runtime())]));
 }

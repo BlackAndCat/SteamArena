@@ -1953,6 +1953,10 @@ SA.Battle = (() => {
     // 测距只适用于独立重炮。工作台改成其他武装后，按原齐射规则分配各门炮。
     if (tactic === 'bastion' && (s.weapons.length !== 1 || s.weapons[0].cell.id !== 'cannon_heavy')) tactic = 'salvo';
     s.tactic = tactic;
+    // 三座侧炮各占固定一拍。记开局炮位的键，受损重建武器列表时不让幸存炮顶替缺口。
+    if (tactic === 'engine' && s.weapons.length === 3 && s.weapons.every(w => w.cell.id === 'side_cannon')) {
+      s.relayOrder = s.weapons.map(w => w.key);
+    }
     if (tactic !== 'queen' && tactic !== 'cathedral') return;
     const part = tactic === 'queen' ? 'cannon_giant' : 'boss_core';
     SA.V.each(s.v, cell => { if (cell.id === part) s.phasePart = cell; });
@@ -2167,15 +2171,18 @@ SA.Battle = (() => {
       }
       s.fireHeld = !!lock;
     } else if (tactic === 'salvo' || tactic === 'engine') {
-      // 差分机逐组接力，普通齐射车只在一轮射击后让位。不能跳过装填。
-      const relay = tactic === 'engine', beat = now % (relay ? 6.4 : 4.8);
+      // 差分机从换位拍入场，让两车先展开。此后每轮依旧三拍轮射、一拍换位。
+      const relay = tactic === 'engine', beat = (now + (s.relayOrder ? 4.8 : 0)) % (relay ? 6.4 : 4.8);
       const rest = s.hold || beat > (relay ? 4.8 : 3.2);
       if (relay && s.groups.length) {
         const step = Math.min(2, Math.floor(beat / 1.6));
         s.sel = s.groups[step % s.groups.length];
-        // 同型炮共用一个武器组。按存活炮位轮转，炮座被拆后余下的炮仍按原节拍接力。
-        const guns = s.weapons.filter(w => !w.blocked && w.cell.id === s.sel);
-        s.relayGun = s.groups.length === 1 && guns.length ? guns[step % guns.length].key : null;
+        if (s.relayOrder) s.relayGun = s.relayOrder[step];
+        else {
+          // 工作台换成其它武装时，仍按可用炮组或同组炮位轮转。
+          const guns = s.weapons.filter(w => !w.blocked && w.cell.id === s.sel);
+          s.relayGun = s.groups.length === 1 && guns.length ? guns[step % guns.length].key : null;
+        }
       }
       phase(s, rest ? 'regroup' : 'volley');
       s.dir = gap > 510 ? fwd : rest && gap < 380 ? -fwd : 0;
