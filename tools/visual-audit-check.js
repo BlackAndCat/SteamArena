@@ -627,12 +627,19 @@ function qualifierLessons() {
   SA.Camp.crownWins = () => 3;
   SA.S.d.vehicle = reference(SA, 2, 0);
   SA.S.addInv('plate', 2, 1); SA.S.addInv('tank_s', 1, 1); SA.S.addInv('bucket', 1, 1);
-  assert(SA.Editor.needsWorkshopLesson());
+  assert(!SA.Editor.needsWorkshopLesson(), '只领到小水罐就锁住了车间');
   SA.Editor.open();
-  assert.equal(focused.at(-1), 'garage.pick_tank', '第三胜先选小水罐');
-  assert(!elements.some(el => el.className === 'panel-row shop-invite'), '水罐教学期间不应抢先提示商店');
+  assert.equal(focused.length, 0, '第三胜应先让玩家自行选件');
+  assert(!elements.some(el => el.className === 'panel-row shop-invite'), '刚领到奖励不应抢先提示商店');
   assert(!elements.some(el => Object.hasOwn(el, 'data-guide-free-refit')), '旧备战建议仍在显示');
+  // 自由拼装允许先把实物搁在空地上。没接到底盘时不能抢走正在调整位置的指针。
+  SA.S.d.vehicle.body[4][5] = SA.newCell('tank_s', 1);
+  assert(SA.V.issues(SA.S.d.vehicle).some(issue => issue.r === 4 && issue.c === 5));
+  assert(!SA.Editor.needsWorkshopLesson(), '悬空的水罐不应开始讲解');
+  SA.Editor.open();
+  assert.equal(focused.length, 0);
   SA.S.d.vehicle = reference(SA, 4, 0);
+  assert(SA.Editor.needsWorkshopLesson(), '已装水罐的旧档应续接未读内容');
   SA.Editor.open();
   assert.equal(focused.at(-1), 'garage.tank_water', '装好水罐后先停在水罐上');
   learned.add('garage.tank_water');

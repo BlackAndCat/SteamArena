@@ -1624,7 +1624,7 @@ SA.BattleView.create = function createBattleView(api) {
       g.restore();
     }
     B.previewInfo = null;
-    // 强光和贯穿期间把预览退到后面，保留准星、沙漏、输入与实时命中率。
+    // 强光和贯穿期间把预览退到后面，保留准星、沙漏与输入。
     if (B.aim && !B.p.dead && (B.e ? !B.e.dead : !!RV)) {
       g.save();
       if (effectsOn() && shot && B.p.sel === 'cannon_heavy') {
@@ -2460,13 +2460,6 @@ SA.BattleView.create = function createBattleView(api) {
     g.restore();
   }
 
-  // 命中率估算用的固定分位样本（与 gauss() 同分布），每帧结果稳定不闪
-  const QS = Array.from({ length: 15 }, (_, i) => {
-    const p = (i + 0.5) / 15;
-    return p < 0.5 ? Math.sqrt(2 * p) - 1 : 1 - Math.sqrt(2 * (1 - p));
-  });
-  const sameCell = (a, b) => a && b && a.layer === b.layer && a.r === b.r && a.c === b.c;
-
   // ---------- 散布扇区 ----------
   // 旧做法：17 条弹道各自按步长采样到「撞上的那一格」，相邻两条连成条带。对方一动，某条弹道擦过模块边缘就从
   // 前一块跳到后一块（或穿过缝隙飞到地上），整条条带跟着跳。新做法让扇区形状只随连续量变化：
@@ -2660,10 +2653,10 @@ SA.BattleView.create = function createBattleView(api) {
   }
 
   // 当前武器组的弹道预览：按炮管「当前」仰角画（炮管转动有延迟）。
-  // 中心点线与落点共用真实弹道；有散布的武器（含抛射架）另画扇区和命中率。
+  // 画出中心轨迹和散布，命中哪件留给实射反馈。
   function drawPreview(aimT) {
     const side = aimT && aimT.layer === 'side';
-    const info = { hit: null, reach: true, blocked: false };
+    const info = { reach: true, blocked: false };
     B.previewInfo = info;
     const p = B.p;
     const w = p.weapons.find(x => x.cell.id === p.sel && !x.blocked);
@@ -2682,24 +2675,17 @@ SA.BattleView.create = function createBattleView(api) {
     const col = w.m.proj === 'water' ? P.water[3] : B.opening?.spreadLesson ? P.brass[3] : P.white;
     const big = w.m.proj === 'shell';
     SA.SPR.useCtx(g);
-    // 水枪沿同一水路命中锅炉。霰弹扇面包含七管固定张角，再叠加瞄准散布。
-    const sp = w.m.proj === 'water' ? 0 : spreadDeg(p, B.e, w) + (w.m.fan || 0);
+    // 霰弹扇面包含七管固定张角，再叠加瞄准散布。
+    const sp = spreadDeg(p, B.e, w) + (w.m.fan || 0);
     // 扇区宽度：散布变大时很快跟上（约 0.1 秒），变小时慢慢收；都是连续变化，不会一帧跳宽
     const now = B.t, dtv = Math.min(0.1, now - (B.fanT || now));
     B.fanT = now;
     if (B.fanSp == null || B.fanW !== w.key) B.fanSp = sp;
     else B.fanSp += (sp - B.fanSp) * Math.min(1, dtv * (sp > B.fanSp ? 20 : 4));
     B.fanW = w.key;
-    if (sp > 0) {
-      if (!B.opening?.spreadLesson)
-        drawFan(p, w, cur, side, B.fanSp, col);
-      if (aimT) {
-        let n = 0;
-        for (const q of QS) if (sameCell(predict(p, B.e, w, cur, side, q * sp).hit, aimT)) n++;
-        const base = n / QS.length;
-        info.chance = Math.round(100 * base * (1 - (w.m.wild || 0) * 0.8));
-      }
-    }
+    // 水束只画中心路径，不能套用炮弹的遮挡扇区。有偏角时也不标精确落点。
+    if (sp > 0 && w.m.proj !== 'water' && !B.opening?.spreadLesson)
+      drawFan(p, w, cur, side, B.fanSp, col);
     pr.pts.forEach(([x, y], i) => {
       if (i % (big ? 2 : 3)) return;
       g.fillStyle = P.black; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, big ? 5 : 4, big ? 5 : 4);
@@ -2710,9 +2696,6 @@ SA.BattleView.create = function createBattleView(api) {
       SA.SPR.line(ex - 6, ey - 6, ex + 6, ey + 6, 4, P.black); SA.SPR.line(ex + 6, ey - 6, ex - 6, ey + 6, 4, P.black);
       SA.SPR.line(ex - 5, ey - 5, ex + 5, ey + 5, 2, col); SA.SPR.line(ex + 5, ey - 5, ex - 5, ey + 5, 2, col);
     }
-    if (pr.blocked) info.cover = pr.blocked;   // 弹道被货箱 / 土坡挡住
-    // 保留弹道本身，首碰位置不另画框。实际扣血和击毁仍由命中事件呈现。
-    info.hit = pr.hit;
   }
 
   // 已有教学镜头用的四角框，不参与普通战斗的弹道预览。
@@ -2875,24 +2858,18 @@ SA.BattleView.create = function createBattleView(api) {
     if (gunDead || blocked) set('gun', 1, SA.Config.text('battle_view_lamp_weapon_warn', gunDead, blocked));
     return L;
   }
-  // 纸条（UI 精简）：只报能马上处理的瞄准问题 > 命中率（序章的操作教学走剧情配置里作者写的旁白，纸条不再另写）。过热 / 缺水 / 动力 / 底盘 / 没武器由五盏灯报，不再重复；
-  // 「换高抛试试」「用 A / D 冲撞」这类教学腔只留在序章教程里
+  // 纸条只报武器本身的状态和射界限制。遮挡由轨迹表达，车况已有仪表，不再重复。
   function noteOf() {
     const p = B.p;
     if (B.watching) return ['info', ''];
     if (p.dead) return ['alert', p.reason || SA.Config.text('battle_view_disabled')];
     if (!p.sel) return ['info', ''];
-    const pi = B.previewInfo, aimT = B.aim && B.e ? targetAt(B.e, B.aim[0], B.aim[1]) : null;
+    const pi = B.previewInfo;
     const alt = '';
     if (pi && pi.blocked) return ['warn', SA.Config.text('battle_view_blocked')];
     if (pi && pi.over) return ['warn', pi.over === 'high' ? SA.Config.text('battle_view_too_high', M[p.sel].elev[1], alt) : SA.Config.text('battle_view_too_low')];
     if (pi && !pi.reach) return ['warn', SA.Config.text('battle_view_out_of_range')];
-    if (aimT && pi && pi.cover && !pi.hit) return ['warn', pi.cover === 'crate' ? SA.Config.text('battle_view_crate_short') : SA.Config.text('battle_view_hill_cover', '')];
     if (p.spooling) return ['warn', SA.Config.text('battle_view_spooling')];
-    if (!aimT) return ['info', ''];
-    // 打谁看模块高亮，稳没稳看准星；纸条只写命中率（高抛写是否保留散布）
-    if (pi && pi.chance != null) return ['info', SA.Config.text('battle_view_hit_chance', pi.chance)];
-    if (pi && M[p.sel].indirect) return ['info', M[p.sel].spread ? SA.Config.text('battle_view_indirect_spread') : SA.Config.text('battle_view_indirect_exact')];
     return ['info', ''];
   }
   const pointsLabel = side => SA.Config.text(side === 'p' ? 'battle_points_ahead' : side === 'e' ? 'battle_points_behind' : 'battle_points_tied');

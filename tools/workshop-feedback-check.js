@@ -99,21 +99,31 @@ function cooling() {
     if (SA.V.canPlace(vehicle, 'tank_s', r, c, SA.newCell('tank_s', 1)).ok) legal.push({ r, c });
   assert(legal.length > 1, '没有可验证的多个合法水罐位置');
   const landed = new Set();
-  for (let i = 0; i < legal.length; i++) {
+  // 选过水罐也能临时改装铲斗。两种选择都用实际的蓝图指针落件。
+  for (const { r, c, id = 'tank_s' } of [{ r: 9, c: 9, id: 'bucket' }, ...legal]) {
     const d = SA.S.d; d.vehicle = SA.V.clone(vehicle); d.opening = { phase: 'complete' };
     d.inv = {}; d.stockCells = []; SA.S.addInv('tank_s', 1, 1); SA.S.addInv('bucket', 1, 1);
-    learned.clear(); SA.Editor.open();
+    learned.clear(); focused.length = 0; SA.Editor.open();
+    assert(!focused.length, '领到水罐时不应限制先选铲斗或甲片');
     const canvas = elements.filter(el => el.tagName === 'CANVAS' && el.dispatch && el._draws && el.width > 100).at(-1);
     const row = elements.filter(el => el['data-page-key'] === 'inventory:tank_s').at(-1);
     assert(row, '水罐库存未显示'); row.dispatch('click', { detail: 1 });
+    assert(!focused.length, '尚未落件就锁住了选择或取消操作');
     canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: canvas.width, bottom: canvas.height, width: canvas.width, height: canvas.height });
     const pending = [...frames]; frames.clear(); for (const [, frame] of pending) frame();
     const matrix = canvas._draws.find(draw => draw.image?.width >= canvas.width && draw.image.height === canvas.height).matrix;
-    const f = SA.fp('tank_s'), pos = legal[i];
-    const xy = { clientX: matrix[0] * (SA.SPR.PADX + (pos.c + f.w / 2) * SA.K.CELL) + matrix[4],
-      clientY: matrix[3] * (pos.r + f.h / 2) * SA.K.CELL + matrix[5] };
+    if (id === 'bucket') elements.findLast(el => el['data-page-key'] === 'inventory:bucket').dispatch('click', { detail: 1 });
+    const f = SA.fp(id);
+    const xy = { clientX: matrix[0] * (SA.SPR.PADX + (c + f.w / 2) * SA.K.CELL) + matrix[4],
+      clientY: matrix[3] * (r + f.h / 2) * SA.K.CELL + matrix[5] };
     canvas.dispatch('pointerdown', xy); doc.dispatch('pointerup', xy); flushTimers();
-    assert.strictEqual(SA.S.invCount('tank_s'), 0, '合法位置不能安装水罐：序号 ' + i);
+    if (id === 'bucket') {
+      assert.strictEqual(d.vehicle.body[r][c]?.id, 'bucket', '改选铲斗后仍强制装水罐');
+      assert.strictEqual(SA.S.invCount('tank_s'), 1);
+      assert(SA.V.stats(d.vehicle).canDeploy && !focused.length, '先装铲斗后未保持自由改装');
+      continue;
+    }
+    assert.strictEqual(SA.S.invCount('tank_s'), 0, '合法位置不能安装水罐：' + r + ',' + c);
     SA.V.each(d.vehicle, (cell, r, c) => { if (cell.id === 'tank_s') landed.add(r + ',' + c); });
     assert.strictEqual(focused.at(-1), 'garage.tank_water');
     learned.add('garage.tank_water'); SA.Editor.open(); assert.strictEqual(focused.at(-1), 'garage.heat');

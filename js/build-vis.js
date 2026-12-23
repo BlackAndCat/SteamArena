@@ -201,3 +201,5 @@ SA.BUILD_VIS += '+season-cup'; // 大奖赛夺冠战报颁发金杯章，锦标�
 SA.BUILD_VIS += '+quiet-arena'; // 保留实际命中表现和奖品，战斗与赛事海报不预报战术结果。
 SA.BUILD_VIS += '+patrol-kit'; // 领奖与车间的实物读数沿用战斗中的专属炮机。
 SA.BUILD_VIS += '+catalog-tabs'; // 车间分类在清单旁收放，不滚走整张蓝图。
+SA.BUILD_VIS += '+aim-trace'; // 弹道由点线与扇区呈现，移除额外的逐帧命中率估算。
+SA.BUILD_VIS += '+open-refit'; // 铁铲号首胜后先自由改车，主动装上水罐才讲解水量与热量。

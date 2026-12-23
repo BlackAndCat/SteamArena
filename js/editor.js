@@ -81,7 +81,7 @@ SA.Editor = (() => {
   const starterOrder = ['track', 'boiler_s', 'helmet', 'mg_s'];
   const fixedPart = cell => st.first && cell && starterOrder.includes(cell.id);
   const lockedRemoval = cell => fixedPart(cell) || (st.first && cell?.id === 'cannon_s');
-  const learningCannon = () => st.first && !st.build && !st.armor && !st.reward && SA.S.invCount('cannon_s') && !SA.Guide.seen('garage.mount_cannon');
+  const learningCannon = () => st.first && !st.build && !st.armor && SA.S.invCount('cannon_s') && !SA.Guide.seen('garage.mount_cannon');
   // 快存和换装共用战役的蓝图解锁条件。
   const bpOpen = () => has('blueprints');
   // 商店里能买的：商店已开放、战役已解锁这种模块（只卖黄铜，更好的材料在车上升级）
@@ -129,8 +129,7 @@ SA.Editor = (() => {
     st.desktop = !stageWorkbench() && matchMedia('(pointer: fine)').matches;
     const intro = st.desktop && !!d().opening && lessonStage() <= 3 && !routeMode();
     st.armor = intro && armorTarget();
-    st.reward = intro && rewardTarget();
-    st.first = intro && (lessonStage() <= 1 || !!st.armor || !!st.reward);
+    st.first = intro && (lessonStage() <= 1 || !!st.armor);
     st.freeWorkshop = !stageWorkbench() && !routeMode() && lessonStage() >= 3;
     st.mouseX = st.mouseY = null;
     st.anchor = null;
@@ -212,7 +211,7 @@ SA.Editor = (() => {
       // Esc 或点背景关闭战报会再次刷新清单。等首帧布局完成才定位实物，避免聚焦已被移除的旧行。
       if (st.rewards && document.querySelector('#modal')?.hidden) {
         // 教程赛优先教学所指的部件。自由改装按战报顺序定位主赠品，不替玩家拿起或安装。
-        const key = st.first ? st.reward?.id || (st.armor ? 'plate' : 'cannon_s') : st.rewards.values().next().value;
+        const key = st.first ? (st.armor ? 'plate' : 'cannon_s') : st.rewards.values().next().value;
         const rows = invEl.querySelectorAll('.mrow');
         const first = Array.from(rows).find(row => row.dataset.pageKey === 'inventory:' + key) || invEl.querySelector('.mrow.earned');
         first?.scrollIntoView({ block: 'nearest' });
@@ -221,7 +220,7 @@ SA.Editor = (() => {
       loop();
     });
     // 新档由装车步骤接管引导；其余进度按库存和解锁显示旁白。后台拼装台不触发。
-    if (!guideSeverePower() && st.first) guideWorkshop();
+    if (!guideSeverePower()) guideWorkshop();
   }
 
   // 甲片教学落点走正式放置校验，不改玩家原有的其他装车位置。
@@ -255,19 +254,19 @@ SA.Editor = (() => {
     if (counts.plate || !counts.cannon_s || !counts.mg_s) return null;
     return tutorialSlot('plate', 'mg_s');
   }
-  // 第三胜只讲水罐和热量。旧档已读热量即可结束，不再等待铲斗或近战标记。
-  function rewardTarget() {
-    if (lessonStage() !== 3) return null;
-    const counts = SA.V.countIds(veh());
-    if (!SA.Guide.seen('garage.heat')) {
-      if (counts.tank_s) return { id: 'tank_s', installed: true };
-      // 小水罐沿用自由安装校验，不再要求参考锚点，也不依赖参考位能否让整车出战。
-      if (SA.S.invCount('tank_s')) return { id: 'tank_s', free: true };
-    }
-    return null;
+  // 第三胜后立即自由改车。只有车上已有小水罐时，才接续未看过的水量和热量说明。
+  function heatTarget(issues) {
+    if (lessonStage() !== 3 || SA.Guide.seen('garage.heat')) return null;
+    // 蓝图允许暂存悬空件。说明只指向已经接好、能供水的小水罐。
+    const v = veh(), faults = issues || SA.V.issues(v);
+    let target = null;
+    SA.V.each(v, (cell, r, c, layer) => {
+      if (cell.id === 'tank_s' && cell.hp > 0 && !faults.some(p => p.layer === layer && p.r === r && p.c === c)) target = { r, c };
+    });
+    return target;
   }
   function needsWorkshopLesson() {
-    return !!d().opening && matchMedia('(pointer: fine)').matches && !!(armorTarget() || rewardTarget());
+    return !!d().opening && matchMedia('(pointer: fine)').matches && !!(armorTarget() || heatTarget());
   }
 
   // 新档只认中央参考位；已在旧版装过履带的存档沿用原来那一列。
@@ -276,7 +275,7 @@ SA.Editor = (() => {
     SA.V.each(veh(), (cell, r, c) => { placed[cell.id] = { r, c }; });
     const pending = starterOrder.find(id => !placed[id]);
     if (!st.build) {
-      if (st.armor || st.reward) return;
+      if (st.armor) return;
       if (pending || !st.stats.canDeploy) st.first = false;
       return;
     }
@@ -330,6 +329,9 @@ SA.Editor = (() => {
 
   // 教程词条缺席时以实际零件、数值和操作图标示意，完整解释由文字配置提供。
   function guideWorkshop(installed) {
+    // 不把水罐讲解切回首车模式，保留玩家的清单分类、选件、缩放和车间布局。
+    const tank = st.desktop && st.freeWorkshop && d().opening && heatTarget(st.stats.issues);
+    if (!st.first && !tank) return;
     const guide = SA.Guide, focus = guide.focusStep;
     const stat = k => plateEl.querySelector(`[data-stat="${k}"]`);
     const stats = plateEl.querySelector('.px-stats');
@@ -341,7 +343,7 @@ SA.Editor = (() => {
       SA.V.each(veh(), (cell, r, c) => { if (cell.id === id) pos = { r, c }; });
       return partRect(id, pos);
     };
-    if (landscapeQuery.matches) setLandscapePane(st.build || installed ? 'stats' : 'parts');
+    if (landscapeQuery.matches) setLandscapePane(!st.first || st.build || installed ? 'stats' : 'parts');
     if (st.build) {
       // 按存档中的下一件和已读标记续接，被刷新打断不会提前选中后续部件。
       const pending = st.pending;
@@ -373,18 +375,10 @@ SA.Editor = (() => {
       if (!guide.seen('garage.defense')) return focus('garage.defense', cv, [part('plate'), M.plate.name], next);
       if (st.sel === 'plate') focus('garage.mount_plate', cv, [part('plate')], null, partRect('plate', st.armor));
       else focus('garage.pick_plate', invEl.querySelector('.mrow[data-page-key="inventory:plate"]'), M.plate.name);
-    } else if (st.reward) {
-      const step = st.reward;
-      if (step.installed) {
-        // 读档只续接未确认的水量和热量说明，热量确认后直接恢复自由车间。
-        if (!guide.seen('garage.tank_water')) return focus('garage.tank_water', cv, M.tank_s.name, next, placed('tank_s'));
-        previewHeat(stat('heat'));
-        focus('garage.heat', stat('heat'), M.tank_s.name, finishWorkshopLesson);
-      } else if (st.sel === step.id) {
-        focus('garage.mount_tank', cv, M.tank_s.name);
-      } else {
-        focus('garage.pick_tank', invEl.querySelector('.mrow[data-page-key="inventory:tank_s"]'), M.tank_s.name);
-      }
+    } else if (tank) {
+      if (!guide.seen('garage.tank_water')) return focus('garage.tank_water', cv, M.tank_s.name, next, partRect('tank_s', tank));
+      previewHeat(stat('heat'));
+      focus('garage.heat', stat('heat'), M.tank_s.name, renderAll);
     } else if (learningCannon()) {
       if (st.sel === 'cannon_s') focus('garage.mount_cannon', cv, [part('cannon_s'), M.cannon_s.name]);
       else focus('garage.pick_cannon', invEl.querySelector('.mrow[data-page-key="inventory:cannon_s"]'), M.cannon_s.name);
@@ -403,13 +397,11 @@ SA.Editor = (() => {
     if (landscapeQuery.matches) setLandscapePane('stats');
     target.scrollIntoView({ block: 'nearest' });
     SA.Story.mark('guide:garage.severe_power');
-    SA.Guide.focusStep('garage.severe_power', target, SA.Config.text('editor_c9f16bb1e9d3'), () => {
-      if (st.first) guideWorkshop();
-    });
+    SA.Guide.focusStep('garage.severe_power', target, SA.Config.text('editor_c9f16bb1e9d3'), () => guideWorkshop());
     return true;
   }
   function finishWorkshopLesson() {
-    st.armor = st.reward = st.sel = null;
+    st.armor = st.sel = null;
     st.first = false;
     editorEl.classList.remove('first-workshop');
     renderAll();
@@ -466,7 +458,7 @@ SA.Editor = (() => {
     st.stats = SA.V.stats(veh());
     renderAll();
     // 结算用 Esc 或点击空白关闭时会触发一次刷新，聚焦框要指向重建后的真实库存行。
-    if (!guideSeverePower() && st.first) guideWorkshop();
+    if (!guideSeverePower()) guideWorkshop();
   }
 
   function onKey(e) {
@@ -525,7 +517,7 @@ SA.Editor = (() => {
   }
   function onWheel(e) {
     e.preventDefault();
-    if (st.first && (st.build || st.armor || st.reward)) return;
+    if (st.first && (st.build || st.armor)) return;
     // 模块按压或拖动期间固定落点；deltaMode 换算后各设备的滚轮幅度一致。
     if (st.press || st.drag) return;
     const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cv.clientHeight : 1);
@@ -559,7 +551,7 @@ SA.Editor = (() => {
   // ---------- 指针：点击 / 拖动 ----------
   // 库存、商店、车上点选和拖动共用取消逻辑；模块尚未落下时不扣库存，也不拆走原件。
   function cancelSelection() {
-    if (st.first && (st.build && st.sel || learningCannon() || st.armor || st.reward)) return;
+    if (st.first && (st.build && st.sel || learningCannon() || st.armor)) return;
     if (st.press) st.noClick = true;
     if (st.hover?.keyboard) st.hover = null;
     st.sel = null; st.pick = null; st.bp = null;
@@ -733,13 +725,12 @@ SA.Editor = (() => {
         st.first = false;
         editorEl.classList.remove('first-workshop');
       }
-      if (st.reward && installed === st.reward.id) { st.reward = { id: installed, installed: true }; st.sel = null; }
       if (st.build) prepareStep();
     }
     SA.S.save();
     SA.UI.topbar();
     renderAll();
-    if (!guideSeverePower() && st.first) guideWorkshop(installed);
+    if (!guideSeverePower()) guideWorkshop(installed);
   }
 
   // 拆下来的模块：完好的连同材料回库存，报废的按总价值 10% 回收；改装件拆掉按一半折价回收
@@ -943,8 +934,7 @@ SA.Editor = (() => {
     if (st.first && st.build && (key !== st.sel || !overAnchor(hv, id))) return;
     if (st.armor) {
       if (!atStep(id, r, c) || sp.hits.length !== 1 || sp.hits[0].cell.id !== 'mg_s') return;
-    } else if (st.reward && (!atStep(id, r, c) || sp.hits.length)) return;
-    else if (st.first && (sp.hits.length || !SA.V.canPlace(v, id, r, c, item).ok)) return;
+    } else if (st.first && (sp.hits.length || !SA.V.canPlace(v, id, r, c, item).ok)) return;
     if (st.offer) { st.offer = null; renderInv(); }
     const plan = placement(key, sp, item);
     if (plan.error) {
@@ -1067,7 +1057,7 @@ SA.Editor = (() => {
     st.pick = null; st.up = false;
     if (st.sel) st.layer = SA.V.layerOf(kid(key));
     renderAll();
-    if ((learningCannon() && st.sel === 'cannon_s') || st.armor || st.reward) guideWorkshop();
+    if ((learningCannon() && st.sel === 'cannon_s') || st.armor) guideWorkshop();
     if (keyboard && st.sel && !st.shop && !stageWorkbench() && stockCell(key) && cycleFit(0)) {
       cv.tabIndex = -1;
       cv.focus({ preventScroll: true });
@@ -1135,7 +1125,7 @@ SA.Editor = (() => {
     if (ready || !st.first) {
       plateEl.append(h('div', { class: 'first-name' + (!ready ? ' invalid' : tight ? ' tight' : '') }, nameIn, ready ? h('i', { 'aria-hidden': true }) : null));
     }
-    if (!st.first || (ready && (!st.build || SA.Guide.seen('garage.name')) && !learningCannon() && !st.armor && !st.reward)) {
+    if (!st.first || (ready && (!st.build || SA.Guide.seen('garage.name')) && !learningCannon() && !st.armor)) {
       leverEl.append(UI.btn(SA.Config.text('editor_b6a22acb6784'), { kind: st.build && !ready ? 'off' : 'pri', onclick: () => {
         if (st.first && st.build) SA.Guide.clear('until');
         SA.nav('arena');
@@ -1323,16 +1313,17 @@ SA.Editor = (() => {
   }
 
   // ---------- 右侧面板：页签 + 「商店」开关 / 个人蓝图 ----------
-  // 教程赛后先让玩家装完水罐并看热量。到 32 强前后仍没逛过店才在原开关旁提醒，不拦出战。
+  // 第三胜可以直接逛店。桌面尚未看过热量时，商店开关旁不再同时招呼。
   function shopHint() {
     if (st.first || st.shop || !d().opening || stageWorkbench() || routeMode() || !has('shop')) return '';
     const wins = lessonStage();
+    if (wins === 3 && st.desktop && !SA.Guide.seen('garage.heat')) return '';
     return (wins === 3 || wins === 4) && !SA.Guide.seen('garage.shop') ? SA.Guide.stepText('garage.shop') : '';
   }
   // 空仓按钮和开关共用入口。只在主动开店后记住已读，关店取消待购买件时也要同步开关外观。
   function setShop(open) {
     const focused = toolsEl.querySelector('.switch input:focus-visible');
-    if (open && shopHint()) SA.Story.mark('guide:garage.shop');
+    if (open && d().opening && !stageWorkbench() && !routeMode() && !SA.Guide.seen('garage.shop')) SA.Story.mark('guide:garage.shop');
     st.shop = open;
     renderTools();
     if (!open && st.sel && !stockCell(st.sel)) cancelSelection();
@@ -1686,7 +1677,6 @@ SA.Editor = (() => {
 
   // 变更车辆时会重建 stats。选中同一件期间复用锚点和覆盖格，呼吸动画不再每帧遍历全部摆法。
   const atStep = (id, r, c) => st.armor ? id === 'plate' && r === st.armor.r && c === st.armor.c
-    : st.reward && !st.reward.installed ? id === st.reward.id && (st.reward.free || (r === st.reward.r && c === st.reward.c))
     : !st.first || !st.build || (id === st.sel && r === st.anchor?.r && c === st.anchor.c);
   // 虚影的每一格都能接收点击。普通自由拼装、移动仍按指针中心取锚点。
   function overAnchor(hv, id) {
@@ -1694,8 +1684,8 @@ SA.Editor = (() => {
     return a && hv.r >= a.r && hv.r < a.r + f.h && hv.c >= a.c && hv.c < a.c + f.w;
   }
   function workshopSpot(id, hv, v, from) {
-    const target = st.first && st.build ? st.anchor : st.reward && !st.reward.installed && !st.reward.free ? st.reward : st.armor;
-    if (target && id === (st.armor ? 'plate' : st.reward ? st.reward.id : st.sel)) {
+    const target = st.first && st.build ? st.anchor : st.armor;
+    if (target && id === (st.armor ? 'plate' : st.sel)) {
       const f = SA.fp(id);
       if (hv.r >= target.r && hv.r < target.r + f.h && hv.c >= target.c && hv.c < target.c + f.w)
         hv = { fr: target.r + f.h / 2, fc: target.c + f.w / 2 };
@@ -2090,13 +2080,11 @@ SA.Editor = (() => {
         g.restore();
       });
     }
-    // 正在摆放的教学奖励共用轮廓、箭头与真实落件锚点。
-    const lessonTarget = st.armor || (st.reward && !st.reward.installed && !st.reward.free ? st.reward : null);
-    const lessonPart = st.armor ? 'plate' : st.reward?.id;
-    if (lessonTarget && st.sel === lessonPart) {
-      const [x, y] = cellXY(lessonTarget.r, lessonTarget.c), f = SA.fp(lessonPart);
+    // 只有教学甲片指定替换位置，其余奖励沿用自由装车的落件预览。
+    if (st.armor && st.sel === 'plate') {
+      const [x, y] = cellXY(st.armor.r, st.armor.c), f = SA.fp('plate');
       g.save(); g.globalAlpha = pulse(t, 0.16, 0.3, 0.7);
-      SA.SPR.drawModule(g, lessonPart, x, y, { t, mt: 1, heat: 0, water: 1 });
+      SA.SPR.drawModule(g, 'plate', x, y, { t, mt: 1, heat: 0, water: 1 });
       g.globalAlpha = 0.75; g.strokeStyle = '#a1efaa'; g.lineWidth = 1;
       g.setLineDash([3, 3]); g.strokeRect(x + 1, y + 1, f.w * C - 2, f.h * C - 2); g.restore();
     }

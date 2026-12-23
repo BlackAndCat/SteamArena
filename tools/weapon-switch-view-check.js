@@ -201,10 +201,31 @@ assert.equal(hover(1.7, 'body'), '小型火炮 14/53');
 focus.B.p.sel = 'cannon_s';
 focus.B.aim = [1, 1];
 focus.targetAt = () => ({ layer: 'body', r: 0, c: 0 });
-focus.sameCell = (a, b) => a.layer === b.layer && a.r === b.r && a.c === b.c;
 focus.SA.Config = context.SA.Config;
 vm.runInContext(section('  function noteOf()', '  const pointsLabel ='), focus);
 assert.equal(focus.noteOf()[1], '', '不在开火前预告先打中哪件');
+// 不用附加概率或文字复述扇面和可见掩体。实际射程限制仍可由仪表读取。
+for (const preview of [{ chance: 0 }, { cover: 'crate' }, { cover: 'hill' }]) {
+  focus.B.previewInfo = { ...preview, reach: true };
+  assert.equal(focus.noteOf()[1], '', '瞄准时不代玩家解释弹道');
+}
+focus.B.previewInfo = { reach: false };
+assert.equal(focus.noteOf()[0], 'warn');
+// 瞄准车体也只计算一条中心轨迹。散布交给扇区，固定七管不得因棱镜收稳而合并成精确落点。
+const preview = vm.createContext({
+  B: { t: 1, aim: [100, 100], p: { sel: 'test' }, e: {} },
+  SA: { SPR: { useCtx() {}, line() { preview.cross++; } } }, g: { fillRect() {} }, P: { water: [] },
+  barrel: () => 0, aimAngle: () => ({ a: 0, reach: true }), spreadDeg: () => preview.spread,
+  predict() { preview.predictions++; return { pts: [[0, 0]], end: [100, 100] }; },
+  drawFan() { preview.fans++; },
+});
+vm.runInContext(section('  function drawPreview(', '  function cornerMark('), preview);
+for (const [proj, spread, fan, fans, cross] of [['shell', 6, 0, 1, 0], ['shell', 0, 0, 0, 4], ['bullet', 0, 11, 1, 0], ['water', 3, 0, 0, 0], ['water', 0, 0, 0, 4]]) {
+  Object.assign(preview, { spread, predictions: 0, fans: 0, cross: 0 });
+  preview.B.p.weapons = [{ cell: { id: 'test' }, m: { proj, fan } }];
+  preview.drawPreview({ layer: 'body', r: 0, c: 0 });
+  assert.deepStrictEqual([preview.predictions, preview.fans, preview.cross], [1, fans, cross]);
+}
 focus.B.previewInfo = null;
 cannon.hp = 0.1;
 assert.equal(hover(1.8, 'body'), '小型火炮 1/53');

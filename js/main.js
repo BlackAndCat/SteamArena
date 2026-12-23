@@ -69,8 +69,10 @@ function initializeGame() {
   if (!SA.RELEASE && location.hash === '#sandbox=evolve') { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }
   // 只有新档进入序战；中途读档按上次已经保存的阶段恢复。
   SA.Story.title(() => {
+    // 铁铲号领奖后尚未进过正式赛场，续玩仍从车间开始。打开赛程后不再因库存里有水罐而折返。
+    const firstRefit = SA.S.d.opening?.phase === 'complete' && SA.Camp.crownWins() === 3 && !SA.Camp.qualified() && !SA.S.d.camp.leagueIntro;
     if (SA.S.d.opening?.phase === 'duel') { SA.S.save(); SA.CampUI.openingDuel(); }
-    else if (SA.S.d.opening?.phase === 'build' || SA.Editor.needsWorkshopLesson?.()) SA.nav('garage');
+    else if (SA.S.d.opening?.phase === 'build' || firstRefit || SA.Editor.needsWorkshopLesson?.()) SA.nav('garage');
     else SA.Arena.open(SA.UI.raceGoal().mode, false);
   });
 }
