@@ -174,7 +174,9 @@ SA.Audio = (() => {
   const KEY = 'sa-audio';
   // 总输出保留约 1 dB 峰值余量，避免音乐与广播被过低的全局衰减掩盖。
   const OUTPUT_TRIM = 0.9;
-  const MUSIC_LEVEL = 0.8;
+  // 默认音效 0.70 × 1.30 = 0.91，配乐 0.60。只在混音时放大，读档和拖动滑杆都不会重复叠加。
+  const SFX_BOOST = 1.3;
+  const MUSIC_LEVEL = 0.6;
   const set = { master: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
   let ctx = null, out = null, buses = null, yard = null, musicEQ = null, sceneGate = null, trim = null;
@@ -228,7 +230,7 @@ SA.Audio = (() => {
   // 部分嵌入式 WebKit 只有原生媒体播放。没有压缩器时保留更多混音余量。
   function clipVolume(info) {
     const route = BANK[info.name].bus;
-    const bus = route === 'score' ? 1 : route === 'ui' ? set.ui : set.sfx;
+    const bus = route === 'score' ? 1 : route === 'ui' ? set.ui : set.sfx * SFX_BOOST;
     return set.mute ? 0 : Math.max(0, Math.min(1, info.vol * set.master * bus * 0.65));
   }
   function apply() {
@@ -238,7 +240,8 @@ SA.Audio = (() => {
       return;
     }
     out.gain.value = set.mute ? 0 : set.master;
-    buses.sfx.gain.value = buses.cinema.gain.value = set.sfx; buses.ui.gain.value = set.ui;
+    buses.sfx.gain.value = buses.cinema.gain.value = set.sfx * SFX_BOOST;
+    buses.ui.gain.value = set.ui;
   }
   function settings(patch) {
     if (patch) {
@@ -295,7 +298,7 @@ SA.Audio = (() => {
     } };
   }
 
-  // 配乐主声保留清楚的旋律，实际输出仍遵守玩家设置的总音量与静音。
+  // 配乐给开火与命中声留出空间，实际输出仍遵守玩家设置的总音量与静音。
   // 一场战役持有一个配乐控制器。预取不阻塞开战，暂停留住播放头，离场撤销载入和所有媒体连接。
   function campaignMusic(name, start = 0) {
     if (!window.Audio) return null;

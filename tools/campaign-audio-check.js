@@ -121,13 +121,23 @@ for (const name of ['audio.js', 'battle-audio.js'])
   song.resume();
   assert.equal(clip.plays, 1, '元数据到达前先发起播放，保留开始按钮手势');
   assert(!fetched, '媒体首段不应被整曲 blob 下载阻塞');
-  assert(clip.volume >= 0.79, '原生媒体输出应清楚可闻');
+  assert.equal(clip.volume, 0.6, '原生媒体配乐也应给战斗音效让出空间');
   clip.onloadedmetadata();
   assert.equal(clip.currentTime, 0.8, '保留既定的前导静音跳过');
   SA.Audio.settings({ mute: true }); assert.equal(clip.volume, 0);
-  SA.Audio.settings({ mute: false, master: 0.5 }); assert.equal(clip.volume, 0.4);
+  SA.Audio.settings({ mute: false, master: 0.5 }); assert.equal(clip.volume, 0.3);
   SA.Audio.settings({ master: 1 });
   song.dispose(); assert(clip.paused && !clip.src);
+  // 用与正式配乐相同的连接读取音效总线。重复应用设置不能累积增益，滑杆最高一段也要有效。
+  SA.Audio.ctx().createMediaElementSource = () => ({ connect() {}, disconnect() {} });
+  const mix = SA.Audio.trialMix(clip);
+  assert(Math.abs(mix.sfx.value - 0.91) < 1e-6);
+  for (const sfx of [0, 0.5, 0.5, 1, 0.7]) {
+    assert.equal(SA.Audio.settings({ sfx }).sfx, sfx);
+    assert(Math.abs(mix.sfx.value - sfx * 1.3) < 1e-6);
+  }
+  mix.dispose();
+  delete SA.Audio.ctx().createMediaElementSource;
   context.fetch = fetchAudio; delete context.Audio;
 }
 const loaded = new Set(), heard = [], heardOptions = [], loops = new Map(), music = [];
