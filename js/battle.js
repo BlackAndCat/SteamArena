@@ -2339,11 +2339,14 @@ SA.Battle = (() => {
       else if (gap < usefulRange - 70 && Math.abs(s.x - s.homeX) < 320 && (!B.bounds || (s.x > B.bounds.left + 70 && s.x + VW < B.bounds.right - 70))) s.dir = -fwd;
       else s.dir = 0;
     } else if (style === 'turtle') {
-      // 预测射线被地形或其他模块挡住时允许有限位移寻找射界。
-      const pt = main && aiAimPoint(s, o), a = pt && aimAngle(s, main, pt[0], pt[1]);
-      const hit = a && predict(s, o, main, a.a, s.target?.layer === 'side').hit;
-      if (main && (!a?.reach || a.over || !hit) && gap > 100) s.dir = fwd;
+      // 超过驻守范围就回位。近身或已在前进时，预测射线不会改变这一帧的行驶方向。
       if (Math.abs(s.x - s.homeX) > 110) s.dir = Math.sign(s.homeX - s.x);
+      else if (main && gap > 100 && s.dir !== fwd) {
+        // 只有选中的高抛炮才在前面算过射角，此时它也正是当前主炮。
+        const pt = aimPt || aiAimPoint(s, o);
+        const a = lob || (pt && aimAngle(s, main, pt[0], pt[1]));
+        if (!a?.reach || a.over || !predict(s, o, main, a.a, s.target?.layer === 'side').hit) s.dir = fwd;
+      }
     } else if (style === 'sniper' || style === 'assassin') {
       // 稳车使散布收紧，但两秒内仍必须寻找并抓住开火窗口。
       if (gap > usefulRange) s.dir = fwd;

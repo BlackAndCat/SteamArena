@@ -30,9 +30,10 @@ function fixture(chapter, stage, weapon) {
 }
 
 // 直接走真实战斗状态更新；夹具只控制开局车辆和少数触发条件。
-function state(style, player, enemy = player) {
+function state(style, player, enemy = player, seed) {
   SA.S.d.vehicle = player;
-  return SA.Battle.startState({ enemyVehicle: enemy, enemyName: '验收目标', style, terrain: 'flat' });
+  const opts = { enemyVehicle: enemy, enemyName: '验收目标', style, terrain: 'flat' };
+  return seed == null ? SA.Battle.startState(opts) : SA.Battle.debug.startSeeded(opts, seed);
 }
 function tick(n = 1) { SA.Battle.debug.step(n / 60); return SA.Battle.debug.B; }
 function targetId(side, target) { return target && side.v[target.layer]?.[target.r]?.[target.c]?.id; }
@@ -106,9 +107,20 @@ function behavior() {
     B.shots.length = 0; tick(35);
     assert(B.e.evadeUntil > B.t, '看到来弹后动作未保持');
   }
-  // 从真实火炮取出已发射弹道，复制到同位置的普通与规避车；寻找一条规避后实损下降的轨迹。
-  {
-    const launch = state('wander', direct);
+  // 守位车越过边界时先驶回原处，不能因炮口暂时没有射界就继续追击。
+  for (const sign of [-1, 1]) {
+    const B = state('turtle', direct, direct, 733);
+    B.e.homeX = B.e.x + sign * 160;
+    tick();
+    assert.equal(B.e.dir, sign, '守位车未朝原位行驶');
+    tick(120);
+    assert(Math.abs(B.e.x - B.e.homeX) <= 110, '守位车未驶回驻守范围');
+  }
+  // 从三场独立对战各取三发实弹。每对重放共用初始位置、速度和随机源，避免依赖特定一发的落点。
+  let basic = 0, evasive = 0, improved = 0;
+  for (const seed of [71329, 72338, 73347]) {
+    const duel = style => state(style, direct, direct, seed);
+    const launch = duel('wander');
     launch.p.isAI = true; launch.p.style = 'wander';
     launch.e.x += 220; launch.e.moveT = 100; launch.e.goalX = launch.e.x;
     const samples = [], seen = new Set();
@@ -119,21 +131,29 @@ function behavior() {
         samples.push({ shot: { ...sh }, px: launch.p.x, ex: launch.e.x, pv: launch.p.vx, ev: launch.e.vx });
       }
     }
-    assert.equal(samples.length, 3, '未取得固定的第三发真实炮弹');
+    assert.equal(samples.length, 3, '未取得三发真实炮弹');
     const replay = (style, sample, shift) => {
-      const B = state(style, direct);
+      const B = duel(style);
+      // 重放只有 100 帧。靶车可以驾驶，但不还击，避免另一发炮弹的后坐力或击毁干扰比较。
+      B.opts.openingAim = 2;
       B.p.x = sample.px; B.p.vx = sample.pv; B.e.x = sample.ex + shift; B.e.vx = sample.ev;
       B.e.moveT = 100; B.e.goalX = B.e.x;
       B.shots.push({ ...sample.shot, from: B.p, to: B.e, trail: [] });
       let dodged = false;
       for (let i = 0; i < 100 && !B.done; i++) { tick(); dodged ||= B.e.evadeUntil > B.t; }
+      assert.equal(B.e.events.fire, 0, '靶车不应在重放期间还击');
       return { damage: B.e.taken, dodged };
     };
-    // 固定第三发与+164px的位置：普通车确实受击，规避车刹停/换向后损伤应下降。
-    const plain = replay('wander', samples[2], 164), dodge = replay('evade', samples[2], 164);
-    assert(plain.damage > 0, '固定轨迹的普通车未受击');
-    assert(dodge.dodged && dodge.damage + 0.01 < plain.damage, `固定真实来弹规避无效：${plain.damage}→${dodge.damage}`);
+    // 车辆和弹道会调整。覆盖左右各五格，统计所有结果，包括规避后反而受击的样本。
+    let avoided = false;
+    for (const sample of samples) for (let i = -5; i <= 5; i++) {
+      const plain = replay('wander', sample, i * SA.K.CELL), dodge = replay('evade', sample, i * SA.K.CELL);
+      basic += plain.damage; evasive += dodge.damage;
+      if (dodge.dodged && dodge.damage < plain.damage) avoided = true;
+    }
+    if (avoided) improved++;
   }
+  assert(improved >= 2 && evasive + 0.01 < basic, `真实来弹规避无效：${improved}/3 场，${basic}→${evasive}`);
 
   // 对方装填时间即使改变也不等于观察到发射；真实发射时间戳才触发反击。
   {
