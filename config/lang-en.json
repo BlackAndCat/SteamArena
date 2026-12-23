@@ -1284,6 +1284,7 @@
     "damage_rate": "Damage {{0}}/s",
     "enemy_heat_rate": "Enemy heat gain {{0}}",
     "editor_plans": "Blueprints",
+    "editor_undo_layout": "Undo last layout change (Ctrl+Z)",
     "editor_weight": "Weight",
     "crew_tip": "Drivers ({{0}}). Each extra driver can operate another weapon group for you. Guns are grouped by type. All guns in a group fire together. Spare drivers help reload.",
     "unit_tonnes": "{{0}} t",
@@ -2131,7 +2132,6 @@
       "story:guide.garage.mount_plate": "[{\"text\":\"Replace the machine gun with an armor plate.\"}]",
       "story:guide.garage.low_speed": "[{\"text\":\"This reduces your speed.\"}]",
       "story:guide.garage.reload": "[{\"text\":\"Low power also slows reloading.\"}]",
-      "story:guide.garage.severe_power": "[{\"text\":\"Power is critically low. Remove some parts.\"}]",
       "story:guide.garage.mount_plate_second": "[{\"text\":\"Fit the second armor plate.\"}]",
       "story:guide.garage.pick_tank": "[{\"text\":\"Select the small water tank.\"}]",
       "story:guide.garage.mount_tank": "[{\"text\":\"Fit the small water tank.\"}]",
@@ -2329,10 +2329,6 @@
         {
           "id": "garage.reload",
           "label": "Reload rate"
-        },
-        {
-          "id": "garage.severe_power",
-          "label": "Critical power shortage"
         },
         {
           "id": "garage.mount_plate_second",

@@ -131,6 +131,8 @@ SA.Editor = (() => {
     st.armor = intro && armorTarget();
     st.first = intro && (lessonStage() <= 1 || !!st.armor);
     st.freeWorkshop = !stageWorkbench() && !routeMode() && lessonStage() >= 3;
+    st.history = st.freeWorkshop ? SA.S.workshopHistory() : null;
+    st.undoButton = null;
     st.mouseX = st.mouseY = null;
     st.anchor = null;
     if (st.first) { st.dock = 'mods'; st.shop = false; st.cat = 'all'; st.layer = 'body'; }
@@ -164,6 +166,12 @@ SA.Editor = (() => {
     exitsEl = h('div', { class: 'ed-exits' }, repairEl, leverEl);
     stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl, upCursor,
       h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?'));
+    if (st.history) {
+      const title = SA.Config.text('editor_undo_layout');
+      st.undoButton = h('button', { class: 'ed-help ed-undo', hidden: true, 'data-page-key': 'editor:undo',
+        title, 'aria-label': title, onclick: undoLayout }, '↶');
+      stage.append(st.undoButton);
+    }
     // 中间：画布 + 下方操作栏；右边：模块清单 / 蓝图库（拖出车外的模块丢到这里就回库存）
     ctxEl = h('div', { class: 'dock-ctx' });
     toolsEl = h('div', { class: 'panel-tools' });
@@ -220,7 +228,7 @@ SA.Editor = (() => {
       loop();
     });
     // 新档由装车步骤接管引导；其余进度按库存和解锁显示旁白。后台拼装台不触发。
-    if (!guideSeverePower()) guideWorkshop();
+    guideWorkshop();
   }
 
   // 甲片教学落点走正式放置校验，不改玩家原有的其他装车位置。
@@ -389,17 +397,6 @@ SA.Editor = (() => {
       finishWorkshopLesson();
     }
   }
-  function guideSeverePower() {
-    if (stageWorkbench() || routeMode() || !st.stats.boilers || !st.stats.demand || st.stats.demand < st.stats.supply * 1.5 || SA.Guide.seen('garage.severe_power')) return false;
-    const target = plateEl.querySelector('[data-stat="power"]');
-    if (!target) return false;
-    // 横屏的性能单与零件清单共用一栏，先露出动力行再定位提示。
-    if (landscapeQuery.matches) setLandscapePane('stats');
-    target.scrollIntoView({ block: 'nearest' });
-    SA.Story.mark('guide:garage.severe_power');
-    SA.Guide.focusStep('garage.severe_power', target, SA.Config.text('editor_c9f16bb1e9d3'), () => guideWorkshop());
-    return true;
-  }
   function finishWorkshopLesson() {
     st.armor = st.sel = null;
     st.first = false;
@@ -458,12 +455,19 @@ SA.Editor = (() => {
     st.stats = SA.V.stats(veh());
     renderAll();
     // 结算用 Esc 或点击空白关闭时会触发一次刷新，聚焦框要指向重建后的真实库存行。
-    if (!guideSeverePower()) guideWorkshop();
+    guideWorkshop();
   }
 
   function onKey(e) {
     if (SA.current !== 'garage' || !document.querySelector('#modal').hidden) return;
-    if (e.target.matches && e.target.matches('input, textarea, select')) return;
+    if (e.target.isContentEditable || (e.target.matches && e.target.matches('input, textarea, select'))) return;
+    if (st.history && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key?.toLowerCase() === 'z') {
+      // 页面管理工具和其他浮层有自己的焦点，不接管它们的编辑操作。
+      if (e.target !== document.body && !editorEl.contains(e.target)) return;
+      e.preventDefault();
+      if (!e.repeat) undoLayout();
+      return;
+    }
     // 选中库存后才由画布接键，避免抢走弹窗、库存按钮或商店确认的回车。
     if (e.target === cv && st.sel && !st.press && !st.shop && stockCell(st.sel)) {
       if (['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(e.key)) {
@@ -712,6 +716,15 @@ SA.Editor = (() => {
     }
   }
 
+  // 仅正式落件、拆卸和搬动记入历史。购买后再装车时，起点已经是付清且入库的实物。
+  const editLayout = action => st.history ? st.history.edit(action) : action();
+  function undoLayout() {
+    if (st.press || st.drag || !st.history?.undo()) return;
+    st.sel = st.pick = st.hover = st.offer = st.flash = st.msg = st.bp = null;
+    st.up = false;
+    changed();
+  }
+
   function changed(installed) {
     st.stats = SA.V.stats(veh());
     if (st.first) {
@@ -730,7 +743,7 @@ SA.Editor = (() => {
     SA.S.save();
     SA.UI.topbar();
     renderAll();
-    if (!guideSeverePower()) guideWorkshop(installed);
+    guideWorkshop(installed);
   }
 
   // 拆下来的模块：完好的连同材料回库存，报废的按总价值 10% 回收；改装件拆掉按一半折价回收
@@ -964,7 +977,7 @@ SA.Editor = (() => {
   function installPlacement({ key, v, r, c, cur, clash }) {
     const id = kid(key), mt = kmt(key), layer = SA.V.layerOf(id), m = M[id];
     const old = cur && cur.cell;
-    const scrap = SA.S.installStock(v, id, r, c, mt, layer, cur, clash, stockIdentity(key));
+    const scrap = editLayout(() => SA.S.installStock(v, id, r, c, mt, layer, cur, clash, stockIdentity(key)));
     // 用完同款库存就收起模板。停在刚装好的格上不会再预览拆除，也不会把下一次点击变成购买。
     st.sel = !stockIdentity(key) && stockCell(key) ? key : null;
     st.hover = null;   // 还有同款时保留连放，等指针移向下一格再显示预览。
@@ -979,7 +992,7 @@ SA.Editor = (() => {
 
   function removeAt({ layer, r, c }) {
     if (lockedRemoval(veh()[layer][r][c])) return;
-    const res = SA.S.removeVehicleCell(layer, r, c);
+    const res = editLayout(() => SA.S.removeVehicleCell(layer, r, c));
     if (!res.ok) { say(res.reason, true); return; }
     const scrap = res.scrap;
     say(SA.Config.text("editor_bf55ef095f4a", `${res.removed.map(x => M[x.id].name).join('、')}`, `${scrap ? SA.Config.text("editor_f3fc623aa03e", `${money(scrap)}`) : ''}`));
@@ -999,7 +1012,7 @@ SA.Editor = (() => {
     const check = SA.V.move(SA.V.clone(v), from.layer, from.r, from.c, sp.r, sp.c);
     if (!check.ok) { if (check.reason) say(check.reason, true); return; }
     if (catBlocksDrop(cell.id, sp.r, sp.c)) return;
-    const res = SA.V.move(v, from.layer, from.r, from.c, sp.r, sp.c);
+    const res = editLayout(() => SA.V.move(v, from.layer, from.r, from.c, sp.r, sp.c));
     if (!res.ok) { if (res.reason) say(res.reason, true); return; }
     const other = res.swapped && v[from.layer][from.r][from.c];
     say(other ? SA.Config.text("editor_dfd679d1cff6", `${M[cell.id].name}`, `${M[other.id].name}`) : SA.Config.text("editor_d0d9887d9d2f", `${where(sp.r, sp.c)}`));
@@ -1009,7 +1022,7 @@ SA.Editor = (() => {
 
   // 整车位移只改已装模块的锚点；失败或原地松开都不动库存、存档与选中状态。
   function moveWhole(dc) {
-    const res = SA.V.translate(veh(), dc);
+    const res = editLayout(() => SA.V.translate(veh(), dc));
     if (!res.ok) { if (res.reason) say(res.reason, true); return; }
     st.pick = null;
     say(SA.Config.text('editor_whole_move_done'));
@@ -1230,6 +1243,7 @@ SA.Editor = (() => {
   }
   function renderView() {
     viewEl.innerHTML = '';
+    if (st.history) st.undoButton.hidden = !st.history.available();
     const compact = !stageWorkbench() && (compactQuery.matches || (bpOpen() && narrowTools.matches));
     viewEl.classList.toggle('compact-tools', compact);
     viewEl.append(...[

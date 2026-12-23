@@ -208,7 +208,67 @@ function preview() {
   assert.strictEqual(d.money, cash - price);
   assert.strictEqual(SA.S.invCount('boiler_s'), 0);
   assert.strictEqual(SA.S.invCount('tank_tall'), 1);
+  // 一键买入并换装后，撤销只把新锅炉放回库存。货款不能退，原件也不能复制。
+  const undo = latest('editor:undo');
+  assert(undo && !undo.hidden);
+  undo.dispatch('click');
+  assert.strictEqual(v.body[6][7].id, 'tank_tall');
+  assert.strictEqual(SA.S.invCount('tank_tall'), 0);
+  assert.strictEqual(SA.S.invCount('boiler_s'), 1);
+  assert.strictEqual(d.money, cash - price);
+  assert(undo.hidden);
   return { price, remaining: d.money };
+}
+
+/** 复现寡妇战后拆掉两门小炮试装新炮。退回每一步都应保留实物、顺序和库存，不靠蓝图。 */
+function undoLayout() {
+  const { SA } = loadGame(), { S, V } = SA;
+  S.load(); S.skipTutorial();
+  const d = S.d;
+  d.vehicle = V.fromCells('试装', [
+    [0, 5, 8, 'cannon_s', 1], [0, 6, 7, 'tank_tall', 1], [0, 6, 8, 'tank_s', 1], [0, 7, 8, 'cannon_s', 1],
+    [0, 8, 7, 'boiler_s', 1], [0, 8, 8, 'plate', 1], [0, 8, 9, 'armor', 2], [0, 9, 8, 'helmet', 1], [0, 10, 7, 'track', 1],
+  ]);
+  d.inv = {}; d.stockCells = [];
+  S.addInv('cannon', 1, 2); S.addInv('boiler', 1, 1);
+  const v = d.vehicle, history = S.workshopHistory();
+  v.body[5][8].mountOrder = 2; v.body[7][8].mountOrder = 1;
+  const current = () => JSON.stringify([v, d.inv, d.stockCells, d.money]);
+  const before = current();
+  for (const r of [5, 7]) assert(history.edit(() => S.removeVehicleCell('body', r, 8)).ok);
+  history.edit(() => S.installStock(v, 'cannon', 4, 7, 2, 'body', null, []));
+  assert.strictEqual(V.stats(v).topSpeed, 0);
+  assert.strictEqual(V.stats(v).power, 0.05);
+  const stalled = current();
+  history.edit(() => S.installStock(v, 'boiler', 8, 6, 1, 'body', { r: 8, c: 7, cell: v.body[8][7] }, []));
+  assert(V.stats(v).canDeploy && V.stats(v).power === 1);
+  history.edit(() => V.translate(v, 0));
+  assert(history.undo() && current() === stalled, '无效操作多占一步或换锅炉未完整恢复');
+  for (let i = 0; i < 3; i++) assert(history.undo());
+  assert.strictEqual(current(), before);
+  assert(!history.undo());
+  // 报废件拆解会返款。撤销须收回同一笔钱，不能复制残值，也不能跨交易倒回钱包。
+  v.body[5][8].hp = 0;
+  const cash = d.money;
+  history.edit(() => S.removeVehicleCell('body', 5, 8));
+  assert(d.money > cash && history.undo());
+  assert.strictEqual(d.money, cash);
+  assert.strictEqual(v.body[5][8].hp, 0);
+  history.edit(() => S.removeVehicleCell('body', 5, 8));
+  S.payAmount(1);
+  const paid = current();
+  assert(!history.available() && !history.undo() && current() === paid, '付款后仍可回退旧的余额和库存');
+  assert(history.edit(() => V.translate(v, 1)).ok && history.undo());
+  assert.strictEqual(current(), paid);
+  assert(!history.undo());
+  // 主体与侧挂一起移动，撤销时保留专属件身份以及受损后的耐久。
+  v.side[8][8] = SA.newCell('boss_lens', 4);
+  v.side[8][8].hp -= 2;
+  const mounted = current();
+  assert(history.edit(() => V.translate(v, 1)).ok);
+  assert(v.side[8][9]?.id === 'boss_lens');
+  assert(history.undo() && current() === mounted);
+  return true;
 }
 
 /** 同一张蓝图再次换装时，前后的甲片、同型火炮和旧改装均应留在原格。 */
@@ -288,7 +348,7 @@ function performance() {
   return true;
 }
 
-function run() { return { selling: selling(), cooling: cooling(), preview: preview(), blueprintPositions: blueprintPositions(), performance: performance() }; }
+function run() { return { selling: selling(), cooling: cooling(), preview: preview(), undoLayout: undoLayout(), blueprintPositions: blueprintPositions(), performance: performance() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }

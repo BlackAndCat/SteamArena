@@ -1283,6 +1283,7 @@
     "damage_rate": "持续伤害 {{0}}/秒",
     "enemy_heat_rate": "敌方受热 {{0}}",
     "editor_plans": "蓝图",
+    "editor_undo_layout": "撤销上一步布置（Ctrl+Z）",
     "editor_weight": "重量",
     "crew_tip": "驾驶员共 {{0}} 人。每多一名驾驶员，就能替你操控另一组武器。枪炮按类型分组，同组一起开火。多余的驾驶员帮忙装填。",
     "unit_tonnes": "{{0}} 吨",

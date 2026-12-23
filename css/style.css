@@ -267,6 +267,8 @@ body[data-screen=garage] #screen { min-height: 0; }
 .ed-help { position: absolute; left: 8px; bottom: 8px; z-index: 6; width: 34px; height: 34px; cursor: pointer; font: 900 18px/1 inherit; color: #2a1a05;
   background: var(--brass2); border: 2px solid var(--brass0); box-shadow: inset 2px 2px 0 var(--brass3), inset -2px -2px 0 var(--brass1), 2px 2px 0 rgba(7, 8, 12, .6); }
 .ed-help:hover { background: var(--brass3); }
+/* 与帮助键并排，跟随触控端的实际按钮宽度，不挤占蓝图上沿的工具栏。 */
+.ed-help.ed-undo { transform: translateX(calc(100% + 6px)); padding: 0; font: bold 21px/1 sans-serif; }
 .help { font-size: 13px; line-height: 1.6; }
 .help p { margin: 0 0 6px; }
 .help-h { margin: 14px 0 6px; font-size: 13px; color: var(--brass2); letter-spacing: 1px; }
