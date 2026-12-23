@@ -65,12 +65,11 @@ SA.CampUI = (() => {
       SA.Config.text(hurt ? 'salvage_repair_swap' : 'salvage_swap', before, after)) };
   }
 
-  function salvageDialog(survivors, next, received, onReport = false, claimed = [], flag = null) {
+  function salvageDialog(survivors, next, received, onReport = false, claimed = [], heading = null) {
     const opts = salvageOptions(survivors).sort((a, b) => !!b.unique - !!a.unique);
-    if (!opts.length) { next(); return; }
-    const list = h('div', { class: 'salvage' });
-    // 选择额外缴获时还没见到战报。沿用战报上的同一条白旗判词，说明完整车体为何停战。
-    if (flag) list.append(flag);
+    if (!opts.length) { next(); return false; }
+    // 缴获可能是赛后第一屏。先让玩家看到本场奖章和白旗判词，再挑额外零件。
+    const list = h('div', { class: 'salvage' }, heading);
     // 绿色回执没有领取键，也不占三个候选位。跳过缴获只会放弃下方的额外一件。
     if (claimed.length) list.append(h('div', { class: 'salvage-claimed' },
       h('b', {}, '✓ ', SA.Config.text('arena_first_win_claimed')),
@@ -108,6 +107,7 @@ SA.CampUI = (() => {
     });
     const title = claimed.length ? SA.Config.text('salvage_bonus', 1) : SA.Config.text("camp_ui_5cbdfd1def9d");
     SA.UI.dialog(title, list, actions, SA.Config.text('salvage_skip'), next);
+    return true;
   }
 
   // u.lines：额外的整句（比如支线开放），和解锁清单排在一起

@@ -220,6 +220,10 @@ SA.Arena = (() => {
     const heading = st.mode === 'camp' && cur?.rank <= 3 ? 'league_round_1' : MODES.find(([k]) => k === st.mode)[1];
     return [!root.classList.contains('league-board') && desktopChallenge() ? h('div', { class: 'ar-challenge-title' }, SA.Config.text(heading)) : null,
       st.mode === 'camp' && SA.Camp.done() ? h('div', { class: 'challenge-complete', role: 'status' }, SA.Config.text('arena_challenge_complete')) : null,
+      // 从已有胜绩复原最近一季的杯章。回看旧签只换海报，不改变授章赛季或次数。
+      st.mode === 'tour' && d().champion > 0 ? h('div', { class: 'tour-titles' },
+        SA.UI.medal('tour', true), h('div', {}, h('b', {}, SA.Config.text('league_tour_champion', d().season - 1)),
+          h('span', {}, SA.Config.text('league_tour_titles', d().champion)))) : null,
       h('div', { class: 'ch-list ar-challenge-list' }, rows), foot, garageSign()];
   }
   const garageSign = () => (SA.Camp.has('garage') ? h('div', { class: 'ar-garage' },

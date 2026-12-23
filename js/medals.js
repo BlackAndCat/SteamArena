@@ -69,6 +69,16 @@ SA.Medals = (() => {
         'mhhrRrrrhh', 'omhRrrrhh', 'hmmrrrhh', 'hWhhWhh', 'hmmmmTt', 'hRRhTtt', 'hrohhtt', 'oohhho', '*hhhhh', 'ommmm',
       ],
     },
+    // 大奖赛。蓝绶带、八角金框和一只双耳金杯，杯腹镶红石，底座留两级台阶。
+    tour: {
+      rim: gold, silk: ['#192d63', '#3058a2', '#6db8dc'], enamel: '#182b4b',
+      shape: [8, 9, 10, 11, 12, 13, 14, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 14, 13, 12, 11, 10, 9, 8],
+      top: 15, relief: [
+        '*hhhhhh', 'h*mmmmm', 'o*hhhm', 'h*hhm*YGGG', 'h..om*YGGG', 'm..om*YGGY',
+        'h..gm*YGRr', 'm..gmhYGrR', 'oh..mhYGG', 'omhhmGGG', 'ommmGGG', 'ohmG',
+        'hm', 'h*Y', 'om', 'hm', '*hhh', 'h*YYYY', 'ommmmm', 'ggggggg',
+      ],
+    },
   };
 
   // 从绶带到浮雕逐层覆盖。字符只标记色阶，点号保留已画好的底层。

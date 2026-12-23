@@ -1753,6 +1753,15 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 .tour-board .ch-row { flex-wrap: wrap; gap: 2px 8px; }
 .tour-board .ch-row .nm canvas { width: calc(100% + 14px) !important; left: -7px !important; }
 .tour-board .ch-row .who { font-size: 13px; }
+/* 与冠军战报同一枚蓝绶带金杯。旧赛季的头衔留在名单上，不遮挡当前选手和出战杆。 */
+.tour-titles {
+  flex: none; display: flex; align-items: center; gap: 14px; padding: 6px 12px; margin-bottom: 12px;
+  color: #f3deb8; font-size: 15px; border-block: 2px solid #b28b4a;
+  background: linear-gradient(105deg, #101d28, #1c3648 52%, #101d28);
+}
+.tour-titles .league-medal { flex: none; width: 64px; height: 64px; }
+.tour-titles b { display: block; font-size: 21px; color: #ffdb88; }
+.tour-titles:lang(en) b { font: bold 18px/1.3 Georgia, serif; }
 /* 木框整体让出左侧空间，页签挂在框边，不随板内的长名单滚动。 */
 .yard-board.has-league { left: 147px; width: 1100px; }
 .has-league > canvas { width: 100% !important; }
@@ -1960,6 +1969,11 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .tour-board .ar-vs { zoom: .7; gap: 6px; }
   .tour-board .ar-cars .ar-car { max-height: clamp(64px, 12vh, 112px); object-fit: contain; }
   .tour-board .ar-kick { margin-top: 2px; letter-spacing: 0; }
+  .tour-titles { position: absolute; top: 0; left: 2px; height: 28px; max-width: calc(100% - 100px);
+    padding: 0; margin: 0; gap: 3px; text-wrap: balance; border: none; background: none;
+    font: bold 12px/1.1 Arial, sans-serif; color: #ffdb88; }
+  .tour-titles b { display: none; }
+  .tour-titles .league-medal { width: 26px; height: 26px; }
   .tour-board .ar-prize { font-size: 14px; }
   .tour-board .px-thr-t.l:empty, .league-board .px-thr-t.l:empty { display: none; }
   .league-board .ar-go .px-thr { max-width: 100%; }
@@ -2056,7 +2070,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 #modal.battle-report {
   padding: 12px; background: #090e1570; isolation: isolate;
 }
-.battle-report .report-battlefield {
+#modal > .report-battlefield {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
   image-rendering: pixelated; pointer-events: none; z-index: -1;
 }
@@ -2087,14 +2101,19 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 }
 .report-medal b { display: block; color: #ffda81; font: bold clamp(18px, 2.2vw, 25px)/1.35 KaiTi, STKaiti, serif; }
 .report-medal .league-medal { width: 96px; height: 96px; filter: drop-shadow(0 3px 2px #080e09); flex: none; }
+.report-cup { background: linear-gradient(98deg, #0e1922, #20405a 48%, #0e1922); }
+.report-cup > div { min-width: 0; max-width: 420px; }
+.report-cup details { font: 14px/1.45 "Microsoft YaHei", Arial, sans-serif; }
+.report-cup details > summary { width: fit-content; padding: 4px 0; margin: 0; color: #ace7fa; cursor: pointer; text-decoration: underline; }
+.report-cup details > div { padding-bottom: 6px; }
 .report-medal::after { content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(100%);
   background: linear-gradient(112deg, transparent 39%, #fff4c01a 40%, #ffefba47 49%, transparent 50%); }
 @media (prefers-reduced-motion: no-preference) {
-  .report-medal .league-medal { animation: medal-pin .65s cubic-bezier(.16,.84,.32,1.18) both; }
-  .report-medal::after { animation: medal-light 1.1s .55s both; }
+  .report-medal:not(.settled) .league-medal { animation: medal-pin .65s cubic-bezier(.16,.84,.32,1.18) both; }
+  .report-medal:not(.settled)::after { animation: medal-light 1.1s .55s both; }
   .pass-punch.stamping { animation: pass-stamp .42s .12s ease-out both; }
-  body:has(> .result-door) .battle-report :is(.pass-punch.stamping, .report-medal .league-medal),
-  body:has(> .result-door) .battle-report .report-medal::after { animation-play-state: paused; }
+  body:has(> .result-door) #modal :is(.pass-punch.stamping, .report-medal .league-medal),
+  body:has(> .result-door) #modal .report-medal::after { animation-play-state: paused; }
 }
 @keyframes medal-pin { from { transform: translateY(-110%) rotate(-14deg); } 75% { transform: translateY(3px) rotate(4deg); } }
 @keyframes medal-light { from { transform: translateX(-100%); } }
@@ -2102,6 +2121,20 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 @media (max-width: 760px), (max-height: 700px) {
   .report-medal { gap: 8px; font-size: 14px; }
   .report-medal .league-medal { width: 68px; height: 68px; }
+  .report-cup:lang(en) { font: 14px/1.4 Arial, sans-serif; }
+  .report-cup:lang(en) b { font: bold 18px/1.3 Georgia, serif; }
+  .report-cup details { font-size: 13px; }
+}
+/* 窄屏把结晶用途单独放在杯章下方，展开时不再将整段说明挤进半行。 */
+@media (max-width: 480px) {
+  .report-cup { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 0 8px; padding-inline: 7px; }
+  .report-cup > div { display: contents; }
+  .report-cup .league-medal { grid-area: 1 / 1 / 3 / 2; width: 64px; height: 64px; }
+  .report-cup b { grid-area: 1 / 2; align-self: end; }
+  .report-cup span { grid-area: 2 / 2; align-self: start; }
+  .report-cup details { grid-area: 3 / 1 / 4 / 3; margin-top: 3px; border-top: 1px solid #b9965470; }
+  .report-cup details > summary { margin-inline: auto; text-wrap: balance; }
+  .report-cup:lang(en) summary { font-size: 12px; }
 }
 .report-stats { flex: none; width: 100%; border-collapse: collapse; table-layout: fixed; color: #352513; }
 .report-stats caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

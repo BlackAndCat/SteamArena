@@ -857,7 +857,7 @@ SA.UI = (() => {
     h('span', { class: 'pass-goal' }, '→ ', goal));
   }
 
-  // 章面按正式关卡编号取图，和赛程显示顺序、重赛次数无关。
+  // 晋级章按关卡编号取图，大奖赛用独立杯章，和轮次数值、重赛次数无关。
   function medal(number, earned) {
     const icon = h('canvas', { class: 'league-medal px', width: 40, height: 40, 'aria-hidden': 'true' });
     SA.Medals.draw(icon.getContext('2d'), number, earned);
@@ -872,23 +872,39 @@ SA.UI = (() => {
         promotion ? h('div', {}, promotion) : null));
   }
 
-  // 战报独享本场现场快照。画布放在弹窗内部，关闭或跳页隐藏弹窗时立即清理。
+  // 结晶与车间按钮同名，想了解用途时才展开两档升材条件。读取当前材料名，避免换语言后与车间不符。
+  function tourCup(season, titles) {
+    const crystal = SA.INGOTS.aether.name;
+    const use = SA.Config.text('league_tour_crystal_use', SA.MATS[5].name, SA.MATS[6].name, SA.MATS[7].name, crystal);
+    return h('div', { class: 'report-medal report-cup', role: 'status' }, medal('tour', true),
+      h('div', {}, h('b', {}, SA.Config.text('league_tour_champion', season)),
+        h('span', {}, SA.Config.text('league_tour_titles', titles)),
+        h('details', {}, h('summary', { title: use }, crystal + ' ×' + SA.RULES.tournament.championAether,
+          ' · ', SA.Config.text('editor_up_btn')), h('div', {}, use))));
+  }
+
+  // 战报和先出现的缴获窗共用一张现场快照，不在领奖时提前露出下轮的海报。
   function reportDialog(res, body, actions, cancelLabel, onDismiss, battlefield) {
     dialog(res.draw ? SA.Config.text('ui_53829b1ffb0b') : res.win ? SA.Config.text('ui_c328cf26a3fd') : SA.Config.text('ui_bd5cdcb6f4f6'), body, actions, cancelLabel, onDismiss);
+    $('#modal').classList.add('battle-report');
+    reportField(battlefield);
+  }
+
+  function reportField(battlefield) {
+    if (!battlefield) return;
     const modal = $('#modal');
-    modal.classList.add('battle-report');
-    if (battlefield) {
-      battlefield.className = 'report-battlefield';
-      battlefield.setAttribute('aria-hidden', 'true');
-      modal.prepend(battlefield);
-      // SA.nav 直接隐藏弹窗；同时监听隐藏与内容替换，覆盖重试、领奖、Esc 和跳页。
-      const watch = new MutationObserver(() => {
-        if (!modal.hidden && modal.contains(battlefield)) return;
-        battlefield.remove();
-        watch.disconnect();
-      });
-      watch.observe(modal, { attributes: true, attributeFilter: ['hidden'], childList: true });
-    }
+    modal.prepend(battlefield);
+    // 缴获转战报会在同一帧重新挂入画布，此时保留原监听，不重复注册。
+    if (battlefield.className === 'report-battlefield') return;
+    battlefield.className = 'report-battlefield';
+    battlefield.setAttribute('aria-hidden', 'true');
+    const watch = new MutationObserver(() => {
+      if (!modal.hidden && modal.contains(battlefield)) return;
+      battlefield.remove();
+      battlefield.className = '';
+      watch.disconnect();
+    });
+    watch.observe(modal, { attributes: true, attributeFilter: ['hidden'], childList: true });
   }
 
   // ---------- 战后结算 ----------
@@ -950,7 +966,7 @@ SA.UI = (() => {
     const at = !res.replay ? played : null;
     // 教程首胜从车间衔接装炮教学，夺冠才额外提供锦标赛直达入口。
     const firstReport = reportOnly && at?.ci === 0 && at?.si === 0;
-    const feat0 = d.camp.feat.slice(), crownsBefore = SA.Camp.crownWins();
+    const feat0 = d.camp.feat.slice(), crownsBefore = SA.Camp.crownWins(), titlesBefore = d.champion;
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
@@ -978,16 +994,26 @@ SA.UI = (() => {
     const nextSide = victory && res.mode === 'side' && SA.S.arenaEntries(group).find(e => e.next && e.line === SA.Side.find(res.opts.sideId)?.line.id);
     const follow = group !== 'camp' && (invite || nextSide);
     const destination = follow ? follow.mode : goal?.mode || group;
-    // 战报只结算本场。最终夺冠和赛季冠军仍保留对应结果，不再预告下一位对手。
-    const trophy = finalWin ? SA.Config.text('arena_challenge_complete')
-      : victory && tour && d.round === 0 && compactReport ? SA.Config.text('state_22bb495c0f1e', d.season - 1, SA.INGOTS.aether.name) : null;
+    // 只认本次结算实际增加的冠军次数，不能在新赛季首轮凭上一季的过期回调重授杯章。
+    const tourWon = victory && tour && d.champion === titlesBefore + 1;
+    const promoted = victory && group === 'camp' && crownsBefore >= 3 && SA.Camp.crownWins() === crownsBefore + 1;
+    const promotion = at?.challenge.promotion && res.win
+      ? SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name) : null;
+    const ribbon = !compactReport ? null : promoted ? award(at, crownsBefore + 1, promotion) :
+      tourWon ? tourCup(res.opts.season, d.champion) : null;
+    const trophy = finalWin ? SA.Config.text('arena_challenge_complete') : null;
     // 缴获和战报核对同一份赛前海报。只提前列出已公示且实际到账的固定奖，保留教程图纸的揭晓。
     const posted = at?.ci > 0 ? at.rewardItems : res.mode === 'side' ? SA.Side.find(res.opts.sideId)?.ep.rewardItems : null;
     const announced = item => !item.salvage && (group === 'qualifier' || posted?.some(gift =>
       gift.id === item.id && gift.key === item.key && gift.mt === item.mt));
+    let presented = false;
     const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
-      ? (next) => SA.Camp.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced), flag)
-      : (next) => SA.Camp.unlockDialog(p.unlock, next));
+      ? (next) => {
+        const shown = SA.Camp.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced), [ribbon, flag]);
+        if (!shown || !compactReport) return;
+        reportField(battlefield);
+        if (ribbon) { presented = true; SA.BattleAudio?.report?.(res.opts); }
+      } : (next) => SA.Camp.unlockDialog(p.unlock, next));
     // 重打不再发放实物。商业赛每次轮换对手，胜局也展示胜因和试车结果。
     if (res.replay) {
       SA.nav('arena', group, true);
@@ -1014,8 +1040,9 @@ SA.UI = (() => {
     if (follow) SA.Arena.select(follow.key);
     // 受损就直接给出修理入口，不让玩家自己找
     const summary = () => {
-      // 缴获选择可能先于战报出现，等玩家选完再奏结算短句。
-      if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
+      // 若已在缴获窗授章，战报保留同一枚奖章，不重放音效和落章动画。
+      if (presented) ribbon.classList.add('settled');
+      else if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
       // 手选缴获确认后才知道完整清单。先修车、关闭结算窗也保留下一次车间的高亮。
       if (challenge && res.win && received?.length) SA.Editor?.noteRewards(received);
       const hurt = [];
@@ -1032,12 +1059,8 @@ SA.UI = (() => {
       if (compactReport) {
         const finish = next => { refresh(); story(next); };
         const dismiss = garageOnly ? () => finish(() => SA.nav('garage')) : after;
-        // 以实际结算前后的冠军胜场差判断授章。已胜重打、失利、海选借车都不重复领奖。
-        const promoted = victory && group === 'camp' && crownsBefore >= 3 && SA.Camp.crownWins() === crownsBefore + 1;
-        const promotion = at?.challenge.promotion && res.win
-          ? SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name) : null;
         reportDialog(res, [
-          promoted ? award(at, crownsBefore + 1, promotion) : null,
+          ribbon,
           victory && group === 'qualifier' ? qualifierPass() : null,
           reportStats(res, true),
           flag,

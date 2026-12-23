@@ -188,6 +188,58 @@ function checkTourReport() {
     assert.notStrictEqual(JSON.stringify(SA.S.d.vehicle), before);
     assert(!modal.textContent.includes(SA.S.opponent().name));
     assert(!button(SA.Config.text('league_tour_retry')), '已经晋级仍可重试已胜轮');
+    // 按有效首胜颁章。决赛失利、关账后再送达的同一战果不能借用下一季的轮次重复领奖。
+    const awarded = () => modal.textContent.includes(SA.Config.text('league_tour_champion', 1));
+    assert(!awarded());
+    SA.S.d.round = SA.OPPONENTS.length - 1;
+    SA.UI.afterBattle(play(SA.S.arenaEntries('tour').at(-1), 'loss'));
+    assert(!awarded());
+    const final = play(SA.S.arenaEntries('tour').at(-1), 'win');
+    const count = SA.S.d.ingots.aether || 0;
+    let music = 0;
+    SA.BattleAudio = { report() { music++; } };
+    SA.UI.afterBattle(final);
+    assert(awarded() && modal.textContent.includes(SA.Config.text('league_tour_titles', 1)));
+    assert.equal(music, 1, '没有缴获时也在颁章时奏响乐句');
+    const prize = SA.INGOTS.aether.name + ' ×' + SA.RULES.tournament.championAether;
+    assert.equal(modal.textContent.split(prize).length, 2, '冠军实物应与赛前报价相同，只显示一份');
+    SA.S.load();
+    assert.equal(SA.S.d.champion, 1);
+    assert.equal(SA.S.d.ingots.aether, count + SA.RULES.tournament.championAether);
+    SA.UI.afterBattle(final);
+    assert(!awarded() && SA.S.d.champion === 1);
+  }
+  // 带缴获的决赛先授章，领取或放弃额外零件后仍能看到同一份结果；白旗判词也不能被挤掉。
+  for (const take of [true, false]) {
+    const { SA, context, play, modal, button } = runtime(true);
+    context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
+    SA.S.reset();
+    require('./qualifier-fixture').advance(SA, SA.RULES.league.camp.length);
+    SA.S.d.round = SA.OPPONENTS.length - 1;
+    const final = play(SA.S.arenaEntries('tour').at(-1), 'win');
+    final.survivors = [{ id: 'mortar', mt: 5 }];
+    final.surrendered = true;
+    final.reason = '测试决赛白旗';
+    let music = 0;
+    SA.BattleAudio = { report() { music++; } };
+    SA.UI.afterBattle(final);
+    const name = SA.MODULES.mortar.name, title = SA.Config.text('league_tour_champion', 1);
+    const check = () => {
+      assert.equal(modal.textContent.split(title).length, 2, '每屏只显示一枚冠军杯章');
+      assert.equal(music, 1, '领取或放弃缴获后不再奏第二次乐句');
+      assert(modal.textContent.includes(SA.Config.text('editor_up_btn')));
+      assert(modal.textContent.includes(SA.MATS[5].name) && modal.textContent.includes(SA.MATS[6].name));
+      assert(modal.textContent.includes(final.reason));
+      assert.equal(SA.S.d.champion, 1);
+    };
+    const action = button(take ? name : SA.Config.text('salvage_skip'));
+    assert(action, '没有出现决赛缴获选择');
+    check();
+    assert(modal.textContent.indexOf(title) < modal.textContent.indexOf(name));
+    action.events.click();
+    check();
+    assert(button(SA.Config.text('ui_challenge_fixtures')));
+    assert.equal(SA.S.d.inv[SA.invKey('mortar', 5)] || 0, take ? 1 : 0);
   }
 }
 
@@ -244,7 +296,12 @@ function checkSalvageReceipt() {
   result.survivors = [{ id: 'boiler_s', mt: 2 }];
   result.surrendered = true;
   result.reason = Config.text('battle_opponent_result', entry.name, Config.text('battle_605a242d802d'));
+  let music = 0;
+  SA.BattleAudio = { report() { music++; } };
   SA.UI.afterBattle(result);
+  const rank = Config.text('league_round_4') + ' · ' + entry.name;
+  assert.equal(modal.textContent.split(rank).length, 2, '缴获首屏缺少首次晋级章');
+  assert.equal(music, 1);
   assert(modal.textContent.includes(result.reason), '选择缴获前未说明对方为何举旗');
   assert(modal.textContent.includes(Config.text('arena_first_win_claimed')));
   for (const x of entry.gifts) {
@@ -254,6 +311,8 @@ function checkSalvageReceipt() {
   const material = SA.invKey('boiler_s', 2), before = JSON.stringify([S.d.vehicle, S.d.money, S.d.ingots]);
   assert(modal.textContent.includes(Config.text('salvage_repair_swap', '82%', '100%')), '受损的旧锅炉没有标明换装条件和实际装填收益');
   button(Config.text('salvage_skip')).events.click();
+  assert.equal(modal.textContent.split(rank).length, 2, '转到战报应保留同一枚晋级章');
+  assert.equal(music, 1, '跳过缴获后重复播放了晋级音效');
   assert(modal.textContent.includes(result.reason), '跳过额外缴获后丢失白旗理由');
   assert(button(SA.MODULES.mortar.name + ' ×1'), '跳过额外缴获影响了赠品战报');
   S.load();
