@@ -651,8 +651,13 @@ SA.UI = (() => {
     return steps.el;
   }
 
-  // 只列出实测的水量、泄压和触顶时机。缺水和过热可能相隔很久，也可能有水仍停摆。
-  function heatRecord(stop) {
+  // 过热时用已有的判定原因收起水冷记录。没有战损图时也能点开，其他判定照常只显示原因。
+  function reportReason(res, standalone = false) {
+    // 比分已表明谁赢了。分数不同却判平时，保留裁判给出的原因。
+    if (res.timeout && !res.draw) return null;
+    const reason = res.reason ? h('b', {}, res.reason) : null;
+    const stop = res.heatStop;
+    if (!stop) return standalone ? h('p', { style: 'font-size:16px;margin-top:0' }, reason) : reason;
     const text = SA.Config.text.bind(SA.Config), { at, water, emptyAt, ventAt } = stop;
     const reserve = water > 0 ? text('heat_left', water < 0.1 ? '<0.1' : f1(water))
       : emptyAt === 0 ? text('heat_no_water') : text('heat_dry', emptyAt.toFixed(1));
@@ -662,8 +667,9 @@ SA.UI = (() => {
       [ventAt ?? at, 'vent', ventAt == null ? text('heat_vent_unused') : text('heat_vent_used', ventAt.toFixed(1), SA.Phys.fmtHeat(stop.ventHeat))],
     ];
     if (water > 0 && stop.waterCooled > 0) events.push([at, 'water', text('heat_cooling', SA.Phys.fmtHeat(stop.waterCooled))]);
-    return h('div', { class: 'report-heat' }, events.sort((a, b) => a[0] - b[0]).map(([, kind, label]) =>
-      h('span', { class: kind }, label)));
+    return h('details', { class: 'report-stop' }, h('summary', {}, reason),
+      h('div', { class: 'report-heat' }, events.sort((a, b) => a[0] - b[0]).map(([, kind, label]) =>
+        h('span', { class: kind }, label))));
   }
 
   // 默认指出最早失去的部件。缺水后停摆时，先翻到断水前最后损失的储水件，保留前后时间与断架关系。
@@ -828,10 +834,10 @@ SA.UI = (() => {
     const sentence = SA.Config.text('ui_0cf010dd881d', `${dealt}`, `${taken}`, `${time}`);
     // 裁决看的是两车各自的耐久比例。只在到时的战报显示原始分数，权重与战斗共用配置。
     const rules = SA.K.BATTLE;
-    const score = res.timeout ? h('span', { class: 'report-clock' },
-      h('b', {}, SA.Config.text('result_clock_score', (res.timeout.p * 100).toFixed(1), (res.timeout.e * 100).toFixed(1))),
+    const score = res.timeout ? h('details', { class: 'report-clock' },
+      h('summary', {}, h('b', {}, SA.Config.text('result_clock_score', (res.timeout.p * 100).toFixed(1), (res.timeout.e * 100).toFixed(1)))),
       SA.Config.text('result_clock_rule', rules.SCORE_DAMAGE_WEIGHT * 100, rules.SCORE_HP_WEIGHT * 100)) : null;
-    if (!compact) return h('p', { class: 'muted' }, sentence, score);
+    if (!compact) return h(score ? 'div' : 'p', { class: 'muted' }, sentence, score);
     const keys = ['result_stat_dealt', 'result_stat_taken', 'result_stat_time'];
     const labels = keys.map(key => reportLabel(key, ''));
     if (labels.every(Boolean)) return [h('table', { class: 'report-stats' },
@@ -974,9 +980,8 @@ SA.UI = (() => {
     const outcome = () => {
       const paid = group === 'commercial' && res.win && !res.draw;
       return h('div', { class: 'report-outcome' },
-        h('div', { class: paid ? 'commercial-bill' : '' }, res.reason ? h('b', {}, res.reason) : null,
+        h('div', { class: paid ? 'commercial-bill' : '' }, reportReason(res),
           ...lines.map(line => h('div', {}, line))),
-        res.heatStop ? heatRecord(res.heatStop) : null,
         repairFree ? h('div', {}, SA.Config.text('ui_repair_free_done')) :
           res.replay && challenge ? h('div', {}, SA.Config.text('ui_challenge_retry_condition')) : null);
     };
@@ -1025,7 +1030,7 @@ SA.UI = (() => {
         return;
       }
       dialog(res.draw ? SA.Config.text("ui_ca6350e432ac") : res.win ? SA.Config.text("ui_8c5653c2e9ca") : SA.Config.text("ui_7841c5ca8f04"), [
-        h('p', { style: 'font-size:16px;margin-top:0' }, h('b', {}, res.reason)),
+        reportReason(res, true),
         reportStats(res, false),
         ...lines.map(line => h('div', { class: 'warn' }, line)),
         repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
@@ -1079,7 +1084,7 @@ SA.UI = (() => {
           ...challengeActions(finish),
         ].filter(Boolean), dismissLabel(!repairFree && hurt.length), dismiss, battlefield);
       } else dialog(res.draw ? SA.Config.text("ui_53829b1ffb0b") : res.win ? SA.Config.text("ui_c328cf26a3fd") : SA.Config.text("ui_bd5cdcb6f4f6"), [
-        h('p', { style: 'font-size:16px;margin-top:0' }, h('b', {}, res.reason)),
+        reportReason(res, true),
         reportStats(res, false),
         trophy ? h('div', { class: 'report-next' }, trophy) : null,
         lines.map(l => h('div', { class: 'warn', style: 'border-left-color:var(--brass2)' }, l)),

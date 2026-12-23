@@ -2144,9 +2144,11 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .report-stats td { padding: 10px 6px; border: 2px solid #a88d58; text-align: center;
   font-size: clamp(22px, 3.2vw, 28px); font-weight: bold; font-variant-numeric: tabular-nums; background: #f0dfb2; }
 .report-stats-sentence td { font-size: clamp(18px, 2.2vw, 30px); }
-/* 停表时才追加裁决栏。分数单独成行，窄屏可折行显示计算依据。 */
+/* 首屏只看比分或判定原因。用原生折叠控件查看计算依据与停摆详情。 */
 .report-clock { display: block; flex: none; text-align: center; font-size: 15px; line-height: 1.45; }
-.report-clock b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.report-clock b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.report-clock summary, .report-stop summary { cursor: pointer; width: fit-content; max-width: 100%; margin-inline: auto; }
+.report-clock summary:focus-visible, .report-stop summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .battle-report .report-clock b { color: #743812; }
 /* 只在比分亮起后主动暂停才展开。左右沿用场上两车的顺序，小屏允许表头按词折行。 */
 #modal > .panel.dialog:has(.score-card) { width: min(520px, 100%); }
@@ -2167,10 +2169,10 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .report-money b { white-space: nowrap; }
 .report-repair { flex: none; color: #78380f; font-size: 15px; text-align: right; }
 .report-outcome { flex: none; text-align: center; font-size: 16px; line-height: 1.5; }
-/* 锅炉停摆才在判定下方印运行记录，手机横屏随左侧票栏换行。 */
+/* 展开后的运行记录在横屏左侧票栏内换行，普通深色对话框沿用原文字颜色。 */
 .report-heat { display: flex; flex-wrap: wrap; gap: 3px 12px; justify-content: center; padding-top: 4px; font-size: 14px; }
-.report-heat .water { color: #174560; }
-.report-heat .heat { color: #82260d; font-weight: bold; }
+.battle-report .report-heat .water { color: #174560; }
+.battle-report .report-heat .heat { color: #82260d; font-weight: bold; }
 .report-flag { flex: none; text-align: center; font-size: 15px; line-height: 1.3; }
 /* 胜因与收到的英镑并排。这里的账单和下方蓝图都属于刚结束的这一场。 */
 .commercial-bill { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px;
@@ -2248,7 +2250,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 }
 /* 竖屏留足点选车身的面积，给长驾驶舱名留行，换件时不把滑杆挤出图纸。 */
 @media (max-width: 600px) and (orientation: portrait) {
-  .battle-report:has(.report-heat) .with-losses { margin-top: 0; padding-block: 6px; gap: 4px; }
+  .battle-report:has(.report-stop[open]) .with-losses { margin-top: 0; padding-block: 6px; gap: 4px; }
   .battle-report .report-outcome ~ .result-repair .loss-cars canvas:only-child { height: clamp(110px, 19vh, 165px); max-width: 100%; }
   .loss-cars:has(canvas:only-child) ~ .loss-recap .loss-line { min-height: calc(3.9em + 6px); }
 }

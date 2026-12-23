@@ -83,6 +83,16 @@ function runtime(chooseSalvage = false) {
   return { SA, context, play, modal, toast, button };
 }
 
+// 战报首屏保留结果与比分。更多数据交给原生折叠控件，键盘和触屏可用同一处入口。
+function reportDetail(root, cls, title) {
+  const find = item => item.className === cls ? item : item.children?.map(find).find(Boolean);
+  const detail = find(root);
+  assert(detail?.tag === 'details' && !detail.open, cls + ' 不应在结算时直接展开');
+  assert.equal(detail.children[0].tag, 'summary');
+  assert.equal(detail.children[0].textContent, title);
+  return detail;
+}
+
 // 让对局真正走到裁决帧，核对正式战报与停表时的原始分数。两车总耐久不同，不能用伤害数直接比较。
 function checkClockReport() {
   for (const compact of [true, false]) for (const expected of ['win', 'loss', 'draw', 'replay']) {
@@ -104,6 +114,8 @@ function checkClockReport() {
     assert.strictEqual(res.win, expected === 'win' || expected === 'replay');
     SA.UI.afterBattle(res);
     const caption = SA.Config.text('result_clock_score', (score.p * 100).toFixed(1), (score.e * 100).toFixed(1));
+    reportDetail(modal, 'report-clock', caption);
+    assert.equal(modal.textContent.includes(res.reason), res.draw, '比分已给出胜负，只有接近判平时还需要判定原因');
     assert(modal.textContent.includes(caption), '战报未按我方、对手顺序显示双方的裁决得分');
     assert(modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '战报缺少实际计分依据');
     if (compact && expected === 'win') {
@@ -652,6 +664,7 @@ function checkCommercialReport() {
   const stopped = play(SA.S.arenaEntries('commercial')[0], b => { b.e.heat = b.e.heatMax * 1.05; });
   assert(stopped.win && !stopped.taken && !stopped.dealtParts.length && stopped.enemyGuns.length);
   SA.UI.afterBattle(stopped);
+  assert(!find(modal, 'report-stop'), '对手过热时不应展示我车的水冷记录');
   assert.equal(find(modal, 'loss-tabs')?.textContent, SA.Config.text('loss_guns'));
   assert(find(modal, 'loss-recap'));
 }
@@ -674,13 +687,20 @@ function checkHeatReport() {
   SA.UI.afterBattle(result);
   const t = SA.Config.text.bind(SA.Config);
   const find = (item, cls) => item.className === cls ? item : item.children?.map(child => find(child, cls)).find(Boolean);
-  const trace = find(modal, 'report-heat');
+  const trace = find(reportDetail(modal, 'report-stop', result.reason), 'report-heat');
   assert.equal(trace.textContent, t('heat_dry', '3.0') + t('heat_vent_used', '4.0', SA.Phys.fmtHeat(50)) + t('heat_full', '6.0'));
   assert.equal(find(modal, 'loss-index').textContent, '2 / 2');
   const line = find(modal, 'loss-line');
   assert(line.textContent.includes(SA.MODULES.tank_s.name) && line.textContent.includes(t('loss_support', SA.MODULES.cannon_s.name)));
   find(modal, 'loss-steps').children[0].events.click();
   assert(line.textContent.includes(SA.MODULES.cannon_s.name) && line.textContent.includes(t('loss_chain', 1)));
+
+  // 没有掉件时也可从过热原因查看剩水，不依赖战损图纸或标签。
+  const wet = play(SA.S.arenaEntries('qualifier')[0], b => { b.p.heat = b.p.heatMax * 1.05; });
+  assert(wet.heatStop.water > 0 && !wet.losses.length);
+  SA.UI.afterBattle(wet);
+  const data = find(reportDetail(modal, 'report-stop', wet.reason), 'report-heat');
+  assert(data.textContent.includes(t('heat_vent_unused')) && data.textContent.includes(t('heat_full', wet.heatStop.at.toFixed(1))));
 }
 
 function run() {
