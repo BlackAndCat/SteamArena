@@ -43,28 +43,32 @@ function run() {
   let number = 0;
   SA.CAMPAIGN_MAP.chapters.forEach((chapter, ci) => chapter.stages.forEach((stage, si) => {
     number++;
-    if (number === 7) {
-      // 旧第7关的生成材料上限不足以容纳当前奖励。仅确认原入口明确拒绝，不替它补配置。
-      const expected = /第 2 章第 4 关奖励模块 cannon 未解锁或最低材料超过上限/;
-      assert.throws(() => evolve.stageSpec(SA, ci, si), expected);
-      assert.throws(() => evolve.previewStageSpec(SA, ci, si), expected);
-      unconfigured++;
-    } else if (number > 15) {
+    if (number > 15) {
       // 后19关已有正式手工车，但旧进化器没有逐关规格。任何其它异常仍然使检查失败。
       const expected = new RegExp(`第 ${ci + 1} 章第 ${si + 1} 关缺少构筑规则`);
       assert.throws(() => evolve.stageSpec(SA, ci, si), expected);
       assert.throws(() => evolve.previewStageSpec(SA, ci, si), expected);
       unconfigured++; missingRules++;
     } else {
-      checkGrid(evolve.stageSpec(SA, ci, si).grid);
-      checkGrid(evolve.previewStageSpec(SA, ci, si).grid);
+      const actual = evolve.stageSpec(SA, ci, si), preview = evolve.previewStageSpec(SA, ci, si);
+      checkGrid(actual.grid); checkGrid(preview.grid);
+      assert.deepEqual(preview.requiredModules, actual.requiredModules);
+      assert(actual.requiredModules.every(id => actual.allowedModules.includes(id)), '首胜奖励必须符合该关材料上限');
       planned++;
     }
   }));
   assert.strictEqual(number, 34);
-  assert.strictEqual(planned, 14);
-  assert.strictEqual(unconfigured, 20);
+  assert.strictEqual(planned, 15);
+  assert.strictEqual(unconfigured, 19);
   assert.strictEqual(missingRules, 19);
+
+  // 第七关已能正常预演。在隔离数据中故意放入越级巨炮，仍须被正式和预演入口同时拒绝。
+  const invalid = { ...SA, StageCars: { ...SA.StageCars, merge(base, ci, si) {
+    const stage = SA.StageCars.merge(base, ci, si);
+    return ci === 1 && si === 3 ? { ...stage, rewardItems: [{ id: 'cannon_giant' }] } : stage;
+  } } };
+  for (const read of [evolve.stageSpec, evolve.previewStageSpec])
+    assert.throws(() => read(invalid, 1, 3), /第 2 章第 4 关奖励模块 cannon_giant 未解锁或最低材料超过上限/);
 
   // 整体移到旧限位之外仍保留原四件模块与连接，作为满格边缘的合法夹具。
   const cells = SA.StageCars.cellsOf(SA.S.starterVehicle()).map(cell => [cell[0], cell[1], cell[2] - 7, ...cell.slice(3)]);
@@ -99,7 +103,7 @@ function run() {
   assert(before.equals(fs.readFileSync(configFile)), '不能改写用户手工关卡数据');
   assert.equal(SA.K.COLS, 16); assert.equal(SA.K.ROWS, 12);
   return { grid: full, subgrid: [16, 12], stages, planned, unconfigured, missingRules,
-    legacyMaterialConflict: '1:3', oldSave: true,
+    excessMaterialRejected: true, oldSave: true,
     legacyReward: true, edgeLegal: true, physicalOverflowRejected: true, otherRulesPreserved: true };
 }
 
