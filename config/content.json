@@ -2020,7 +2020,7 @@
               "key": "trophy:garden.1",
               "name": "巡机轻炮",
               "desc": "俯角更大，装填更快，连射时升温更快。",
-              "gun": { "reload": 1, "heat": 250, "elev": [-22, 30], "slew": 50 },
+              "tuning": { "reload": 1, "heat": 250, "elev": [-22, 30], "slew": 50 },
               "count": 1,
               "mt": 2
             }
@@ -2067,12 +2067,15 @@
             {
               "id": "spike",
               "key": "trophy:garden.2",
+              "name": "板簧撞角",
+              "desc": "相比普通钢撞角，通常能将双方弹得更远，撞击伤害略低。",
+              "tuning": { "ram": 49, "knock": 1.8 },
               "count": 1,
               "mt": 3
             }
           ],
           "uniqueLoot": [],
-          "blurb": "剑臂贴身修剪，腕枪在机动中压制。",
+          "blurb": "履带车身前端装有上下两枚撞角，另配两个蒸汽喷口。",
           "cells": [
             [0, 6, 6, "cockpit_pair", 3, 0],
             [0, 6, 7, "armor", 3, 0],
@@ -2085,12 +2088,13 @@
             [0, 10, 4, "track", 3, 0],
             [0, 10, 6, "track", 3, 0],
             [0, 10, 8, "track", 3, 0],
-            [0, 10, 10, "spike", 3, 0],
+            [0, 10, 10, "spike", 3, 0, { "unique": "trophy:garden.2" }],
             [0, 8, 5, "condenser", 3, 0]
           ],
           "statMultipliers": {
             "hp": 1.25,
-            "damage": 1.25
+            "damage": 1.25,
+            "speed": 1.4
           }
         },
         {

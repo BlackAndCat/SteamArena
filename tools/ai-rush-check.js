@@ -167,6 +167,32 @@ function duelistDodge({ SA }) {
   return frames;
 }
 
+/** 花园第二场穿过泥地时，站住不动应吃到第一撞，及时退让能多出一轮开火时间。 */
+function prunerRush({ SA, api }) {
+  const impact = retreat => {
+    SA.S.d.vehicle = SA.Side.vehicle(SA.Side.find('garden.1').ep);
+    const opts = SA.Side.battleOpts(SA.Side.find('garden.2'));
+    const b = SA.Battle.debug.startSeeded(opts, 904132);
+    b.headless = true;
+    // 两枚撞角同时在车上，只有履带前的首胜实物带板簧。
+    const rams = [];
+    SA.V.each(b.e.v, cell => {
+      if (cell.id === 'spike') rams.push([cell.unique, SA.mod(cell).knock]);
+    });
+    assert.deepStrictEqual(rams, [[undefined, 1], ['trophy:garden.2', 1.8]]);
+    b.keys.left = retreat;
+    for (let i = 0; i < 600 && !b.e.events.ram; i++) {
+      api.step(1 / 60);
+      if (!retreat && !b.contact) assert(!b.e.events.stepBack, '修枝机第一轮冲锋还没碰到目标就收车');
+    }
+    assert(b.e.events.ram && b.e.events.windup && b.e.events.rushIn, '修枝机没有完成蓄势、冲锋和碰撞');
+    return b.t;
+  };
+  const stopped = impact(false), retreat = impact(true);
+  assert(stopped > 4 && stopped < 6 && retreat > stopped + 1.8, '修枝机没有给出有效的退让窗口');
+  return { stopped, retreat };
+}
+
 /** 有动力但双方都没有炮和近战件时，仍使用默认门限快速判平，不能无限拖战。 */
 function noAttackDraw(rt) {
   const B = scene(rt, 'p');
@@ -273,7 +299,7 @@ function relight(rt) {
 
 function run() {
   const rt = runtime();
-  return { left: { approach: approach(rt, 'p'), repeat: repeat(rt, 'p'), mixed: mixed(rt, 'p'), losesGun: losesGun(rt, 'p') }, right: { approach: approach(rt, 'e'), repeat: repeat(rt, 'e'), mixed: mixed(rt, 'e'), losesGun: losesGun(rt, 'e') }, otherStyles: otherStyles(rt), noAttackDraw: noAttackDraw(rt), stalledRams: stalledRams(rt), reserve: reserve(rt), lastShot: lastShot(rt), relight: relight(rt), duelistDodge: duelistDodge(rt) };
+  return { left: { approach: approach(rt, 'p'), repeat: repeat(rt, 'p'), mixed: mixed(rt, 'p'), losesGun: losesGun(rt, 'p') }, right: { approach: approach(rt, 'e'), repeat: repeat(rt, 'e'), mixed: mixed(rt, 'e'), losesGun: losesGun(rt, 'e') }, otherStyles: otherStyles(rt), noAttackDraw: noAttackDraw(rt), stalledRams: stalledRams(rt), reserve: reserve(rt), lastShot: lastShot(rt), relight: relight(rt), duelistDodge: duelistDodge(rt), prunerRush: prunerRush(rt) };
 }
 
 module.exports = { run };

@@ -215,8 +215,8 @@ SA.mod = (x, mt) => {
   // 唯一变体的明确承重按最终kg覆盖；克隆材料缓存，不能影响同档普通件或其它唯一腿。
   const unique = typeof x === 'object' ? SA.uniqueRule(x) : null;
   let out = unique?.load !== undefined ? { ...m, load: unique.load } : m;
-  // 巡机轻炮沿用同材小炮的弹丸、耐久和炮组。只给带原领取身份的实物换炮机，普通炮仍读共享缓存。
-  if (unique?.gun) out = { ...out, ...unique.gun, name: unique.name, desc: unique.desc };
+  // 专属件按固定材料给出最终参数，敌车与首胜实物共用。不得改写同材普通件的缓存。
+  if (unique?.tuning) out = { ...out, ...unique.tuning, name: unique.name, desc: unique.desc };
   const level = typeof x === 'object' ? SA.refitLevel(x) : 0;
   if (level) {
     out = { ...out };

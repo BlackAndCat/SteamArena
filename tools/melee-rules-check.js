@@ -43,7 +43,7 @@ function locate(SA, side, id, last = false) {
 
 /** 把两件前端模块置为刚好接触，不依赖测试专用的碰撞出口。 */
 function align(rt, B, target) {
-  const { SA, api } = rt, ram = locate(SA, B.p, 'bucket') || locate(SA, B.p, 'piston') || locate(SA, B.p, 'boss_ram');
+  const { SA, api } = rt, ram = locate(SA, B.p, 'bucket') || locate(SA, B.p, 'piston') || locate(SA, B.p, 'boss_ram') || locate(SA, B.p, 'spike');
   const other = locate(SA, B.e, target, true);
   assert(ram && other, '接触夹具的前端模块缺失');
   const p = api.modBox(B.p, ram.r, ram.c, ram.cell.id);
@@ -65,6 +65,27 @@ function scene(rt, { dead = false, target = 'armor', ram = 'bucket', disabled = 
   B.p.vx = B.e.vx = 0;
   B.keys.right = true;
   return B;
+}
+
+/** 同车同速更换钢撞角。板簧让双方分得更开，代价是较低的直接伤害。 */
+function springImpact(rt) {
+  const { SA, api } = rt, key = 'trophy:garden.2';
+  const strike = unique => {
+    const v = car(SA, 'spike');
+    v.body[8][14] = { ...SA.newCell('spike', 3), unique };
+    SA.S.d.vehicle = v;
+    const b = SA.Battle.debug.startSeeded({ mode: 'friendly', terrain: 'flat', enemyVehicle: car(SA, 'armor'), boss: true }, 7128);
+    b.headless = true;
+    align(rt, b, 'armor');
+    b.p.vx = 70;
+    api.step(1 / 60);
+    assert.strictEqual(b.p.events.ram, 1);
+    return { damage: b.e.taken, separation: b.e.vx - b.p.vx };
+  };
+  const plain = strike(), spring = strike(key);
+  assert(spring.separation > plain.separation && spring.damage < plain.damage, '板簧撞角的效果与普通撞角没有区别');
+  assert.deepStrictEqual(strike(), plain, '板簧影响了普通撞角');
+  return { plain, spring };
 }
 
 /** 残骸挡在前沿时，真实撞击只结算一次，且近模块承受多于远模块。 */
@@ -282,7 +303,7 @@ function massResistance(rt) {
 
 function run() {
   const rt = runtime();
-  return { massResistance: massResistance(rt), intact: intact(rt), wreck: wreck(rt), gates: gates(rt), fastImpact: fastImpact(rt), recoilRouting: recoilRouting(rt), mirrored: mirrored(rt), bipedZone: bipedZone(rt), piston: piston(rt), noRemoteKick: noRemoteKick(rt) };
+  return { massResistance: massResistance(rt), intact: intact(rt), wreck: wreck(rt), gates: gates(rt), fastImpact: fastImpact(rt), recoilRouting: recoilRouting(rt), mirrored: mirrored(rt), bipedZone: bipedZone(rt), piston: piston(rt), noRemoteKick: noRemoteKick(rt), springImpact: springImpact(rt) };
 }
 
 module.exports = { run };

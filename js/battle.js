@@ -1350,10 +1350,10 @@ SA.Battle = (() => {
       for (const [a, d] of [[p, e], [e, p]]) {
         for (const x of pairs) {
           const am = a === p ? x.pc : x.ec, dm = a === p ? x.ec : x.pc;
-          const ma = am.cell;
+          const ma = am.cell, m = SA.mod(ma);
           // 撞击伤害 ∝ 相对速度 × 自身车重；撞击面自己也吃一部分反作用
-          const dmg = (SA.mod(ma).ram || T.RAM_DEFAULT_DAMAGE) * Math.max(0, a === p ? damageV(a) - d.vx : d.vx - damageV(a)) / T.RAM_CLOSING_REFERENCE * SA.ramMul(a.mass * 1000);   // 车越重撞得越狠
-          if (SA.mod(ma).ram) a.events.ram++;
+          const dmg = (m.ram || T.RAM_DEFAULT_DAMAGE) * Math.max(0, a === p ? damageV(a) - d.vx : d.vx - damageV(a)) / T.RAM_CLOSING_REFERENCE * SA.ramMul(a.mass * 1000);   // 车越重撞得越狠
+          if (m.ram) a.events.ram++;
           const contact = SA.isRam(ma.id) && melee.find(q => q.a === a && q.am.cell === ma && q.g <= 0);
           const target = contact ? contact.dm : dm, hitR = contact ? contact.tr : (a === p ? x.re : x.r);
           const hit = { layer: 'body', r: target.r, c: target.c, hitR, source: 'melee', sourceId: ma.id };
@@ -1363,7 +1363,8 @@ SA.Battle = (() => {
             : damage(d, a, hit, incoming);
           const tethered = (a.tether && a.tether.target === d) || (d.tether && d.tether.target === a);
           recoilDamage(a, { layer: 'body', r: am.r, c: am.c, hitR: a === p ? x.r : x.re }, { ...am, layer: 'body' }, directLoss, tethered);
-          if (M[ma.id].knock) { if (a === p) knockE += M[ma.id].knock; else knockP += M[ma.id].knock; }
+          // 仅接触到的撞角参与反弹。板簧与普通撞角仍共用质量折减和冲量上限。
+          if (m.knock) { if (a === p) knockE += m.knock; else knockP += m.knock; }
         }
       }
       for (let i = 0; i < 16; i++) emit('part', { type: 'spark', x: cx, y: cellY(rows[0].r, p) + HALF + fxRnd(-30, 30), vx: fxRnd(-300, 300), vy: fxRnd(-300, 0), life: fxRnd(0.2, 0.4), col: undefined });
