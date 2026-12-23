@@ -385,8 +385,8 @@ SA.UI = (() => {
     );
   }
 
-  function statLine(id, mt = 1) {
-    const m = SA.mod(id, mt);
+  function statLine(id, mt = 1, cell) {
+    const m = SA.mod(cell || id, mt);
     const parts = [SA.Config.text("editor_ae508f51291d", `${m.hp}`)];
     if (m.armor) parts.push(SA.Config.text("ui_b9e763ad20da", `${f1(m.armor)}`));
     if (m.power) parts.push(SA.Config.text("editor_7e866effc5db", `${SA.Phys.fmtPower(m.power)}`));
@@ -697,8 +697,9 @@ SA.UI = (() => {
 
   // 图纸揭晓只使用实际入库实物。预览按部件的转速与装填周期运行，不写战斗或存档状态。
   function reportGift(item, extra, announced) {
-    const m = SA.mod(item.id, item.mt), look = SA.uniqueByKey(item.key)?.look;
-    const name = SA.uniqueByKey(item.key)?.name || m.name;
+    const rule = SA.uniqueByKey(item.key), look = rule?.look;
+    const m = SA.mod({ id: item.id, mt: item.mt, unique: item.key });
+    const name = rule?.name || m.name;
     // 附赠品与手选缴获直接列明实物，只有后者标作缴获。两种明细都保留武器试射。
     const listed = item.salvage || extra;
     // 赛前逐件公布过的实物到账时直接展示，保留大图和试射。

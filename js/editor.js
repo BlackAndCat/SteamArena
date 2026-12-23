@@ -1195,7 +1195,10 @@ SA.Editor = (() => {
     // 拿着库存里的零件：算一遍装上以后的数，性能单上用棋盘点标出变化
     let preview = null;
     if (st.offer?.stats === s && st.sel === st.offer.key) preview = st.offer.after;
-    else if (st.sel && stockCell(st.sel)) { try { preview = SA.V.statsWith(sheetVehicle, kid(st.sel), kmt(st.sel)); } catch (e) { preview = null; } }
+    else if (st.sel) {
+      const stock = stockCell(st.sel);
+      if (stock) { try { preview = SA.V.statsWith(sheetVehicle, stock.id, stock.mt, stock); } catch (e) { preview = null; } }
+    }
     // 触屏性能单常常只露出表头，把定位入口放在车名下；普通告警里不再重复同一条。
     const blocked = blockedRow(s);
     const sheet = blocked ? { ...s, warnings: s.warnings.filter(w => w !== SA.Config.text('vehicle_7ff3b573c8ca', s.blocked.length)) } : s;
@@ -1367,10 +1370,10 @@ SA.Editor = (() => {
   }
   // 悬浮纸条：名字（最大）→ 材质 → 各项属性 → 修理难度 → 空一行 → 说明（以后有背景故事就接在后面）
   function modTip(id, mt, cell) {
-    const m = M[id], mount = SA.V.mountHint(id);
+    const m = SA.mod(cell || id, mt), mount = SA.V.mountHint(id);
     return [h('div', { class: 'tp-nm' }, SA.uniqueRule(cell)?.name || fullName(id, mt)),
       h('div', { class: 'tp-mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id), ' ', h('span', { class: 'px-small' }, SA.CAT[m.cat] ? catName(m.cat) : '')),
-      h('div', { class: 'tp-ks' }, SA.UI.statLine(id, mt).split(' · ').map(t => h('div', {}, t)), h('div', {}, SA.UI.repairPips(id, SA.Config.text("editor_30c4e0bfdca6")))),
+      h('div', { class: 'tp-ks' }, SA.UI.statLine(id, mt, cell).split(' · ').map(t => h('div', {}, t)), h('div', {}, SA.UI.repairPips(id, SA.Config.text("editor_30c4e0bfdca6")))),
       mount ? h('div', { class: 'tp-note' }, mount) : null,
       h('div', { class: 'tp-note' }, h('b', {}, SA.Config.text("editor_4262c45dc797")), h('br'), m.desc || '—'),
       m.lore ? h('div', { class: 'tp-note' }, h('b', {}, SA.Config.text("editor_f4b669c55756")), h('br'), m.lore) : null];
@@ -1410,6 +1413,8 @@ SA.Editor = (() => {
         for (let mt = SA.MAT_MAX; mt >= 1; mt--) {
           const k = SA.invKey(id, mt);
           if (variants.has(k)) keys.push(...variants.get(k));
+          // 唯一件装上车后库存归零。选中它时临时列出车上这件，不借用同材普通件的纸条。
+          if (picked && !st.sel && activeKey.startsWith(k + '#') && !inv[activeKey]) keys.push(activeKey);
           if (inv[k] > 0 || activeKey === k || (mt === SA.buyMt(id) && shop && buyable(id))) keys.push(k);
         }
       }
@@ -1438,7 +1443,7 @@ SA.Editor = (() => {
         h('span', { class: 'px-h2' }, catName(cat)), h('span', { class: 'px-small' }, catCount(keys))));
       for (const key of keys) {
         shown++;
-        const id = kid(key), mt = kmt(key), m = M[id], n = inv[key] || 0, cell = stockCell(key);
+        const id = kid(key), mt = kmt(key), m = M[id], n = inv[key] || 0, cell = picked && !st.sel && key === activeKey ? picked : stockCell(key);
         // 选中车上实物时也会临时列出该行。驾驶舱、专属件及高阶材料没有对应商品，不挂虚构价签。
         const soldHere = activeKey === key ? !stockIdentity(key) && mt === SA.buyMt(id) && buyable(id) : !n && shop;
         // 清单只放大图、名字、材质和数量；属性、修理难度、说明都在悬浮纸条里（2026-09-30 用户：要清爽，名字最要紧）

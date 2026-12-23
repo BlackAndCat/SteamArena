@@ -2018,25 +2018,32 @@
             {
               "id": "cannon_s",
               "key": "trophy:garden.1",
+              "name": "巡机轻炮",
+              "desc": "俯角更大，装填更快，连射时升温更快。",
+              "gun": { "reload": 1, "heat": 250, "elev": [-22, 30], "slew": 50 },
               "count": 1,
               "mt": 2
             }
           ],
           "uniqueLoot": [],
-          "blurb": "轻型高跷配小型火炮，以跳跃和下蹲寻找射击窗口。",
+          "blurb": "四足底盘顶部的巡机轻炮比前置小型火炮装填更快。",
           "cells": [
-            [0, 5, 7, "helmet", 2, 0],
-            [0, 5, 8, "cannon_s", 2, 0],
-            [0, 6, 7, "armor", 2, 0],
-            [0, 6, 8, "armor", 2, 0],
-            [0, 8, 7, "boiler_s", 2, 0],
-            [0, 8, 8, "tank_tall", 2, 0],
-            [0, 10, 6, "quad", 2, 0],
-            [1, 6, 7, "gyroscope", 2, 0]
+            [0, 4, 7, "cannon_s", 2, 0, { "unique": "trophy:garden.1" }],
+            [0, 5, 7, "plate", 3, 0],
+            [0, 5, 8, "plate", 3, 0],
+            [0, 6, 7, "cockpit_pair", 3, 0],
+            [0, 6, 8, "armor", 3, 0],
+            [0, 6, 9, "cannon_s", 2, 0],
+            [0, 7, 9, "plate", 3, 0],
+            [0, 8, 7, "boiler_s", 3, 0],
+            [0, 8, 8, "tank_tall", 3, 0],
+            [0, 10, 6, "quad", 3, 0],
+            [1, 6, 8, "gyroscope", 3, 0]
           ],
           "statMultipliers": {
-            "hp": 1.3,
-            "damage": 1.15
+            "hp": 1.05,
+            "damage": 0.75,
+            "speed": 1.35
           }
         },
         {

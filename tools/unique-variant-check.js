@@ -168,6 +168,33 @@ function checkStockMaterialMigration(SA, context) {
   assert(mounted && mounted.mt === 4 && mounted.hp === Math.round(SA.mod('mg_s', 4).hp * hp / gun.hp));
 }
 
+/** 高跷巡机把两门同材小炮装在不同高度。车上的快炮、战后实物和旧蓝图共用同一个身份。 */
+function checkPatrolGun(SA, play) {
+  const key = 'trophy:garden.1', entry = () => SA.S.arenaEntries('side').find(e => e.key === 'garden.1');
+  const v = entry().v, stats = SA.V.stats(v), guns = [];
+  SA.V.each(v, (cell, r, c) => { if (cell.id === 'cannon_s') guns.push({ cell, r, c }); });
+  assert(stats.canDeploy && !stats.blocked.length && stats.power === 1, '高跷巡机不能正常出战');
+  assert.strictEqual(guns.length, 2, '拆掉一门炮后必须还能还击');
+  const [{ cell: high, r: top, c }, { cell: low, r: front }] = guns;
+  assert(top < front && high.unique === key && !low.unique && high.mt === low.mt);
+  const normal = SA.mod(low), special = SA.mod(high);
+  assert(special.reload < normal.reload && special.elev[0] < normal.elev[0]);
+  assert(special.heat / special.reload > normal.heat / normal.reload, '速射不能同时降低持续产热');
+  assert.strictEqual(special.dmg, normal.dmg);
+  assert.strictEqual(normal.reload, SA.MODULES.cannon_s.reload, '普通小炮被专属件污染');
+  assert.notStrictEqual(special.name, normal.name);
+  const copy = SA.V.decode(SA.V.encode(v));
+  assert.strictEqual(SA.mod(copy.body[top][c]).reload, special.reload);
+  // 首胜时故意打坏巡机轻炮，保底实物仍应可用。重打不能从幸存件再领一门。
+  const { settlement } = play(entry(), 'win', key);
+  assert.strictEqual(settlement.received.filter(x => x.key === key).length, 1);
+  const [gift] = copies(SA, key);
+  assert(gift && gift.mt === 2 && SA.S.matUpInfo(gift).max);
+  assert.strictEqual(SA.mod(gift).reload, special.reload);
+  const replay = play(entry(), 'win');
+  assert(!replay.settlement.pre.length && copies(SA, key).length === 1);
+}
+
 /** 同材质变体按 key 取件，安装拆回与分享蓝图继续保留身份。 */
 function checkIdentityLifecycle(SA, play) {
   SA.S.reset();
@@ -193,6 +220,7 @@ function checkIdentityLifecycle(SA, play) {
     }
   }
   assert.strictEqual(copies(SA, 'quad:pedrail').length, 1, '首胜棉花包没有发放步行履带');
+  checkPatrolGun(SA, play);
   assert.strictEqual(SA.S.stockOptions('quad', 1).length, 0, '已经拿到钢四足后又发了一节黄铜四足');
   assert(!SA.Camp.claimReward({ ...variants[0], unique: true }), '未完成对应支线就能领取掷弹兵');
   for (const id of ['martha.1', 'martha.2', 'martha.3']) {

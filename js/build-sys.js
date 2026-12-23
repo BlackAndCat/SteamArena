@@ -163,3 +163,4 @@ SA.BUILD_SYS += '+gun-report'; // 战报单列终场枪炮与断架原因，保�
 SA.BUILD_SYS += '+score-shares'; // 暂停查分与终场裁决共用直接伤害、剩余耐久的比例。
 SA.BUILD_SYS += '+tour-garages'; // 六位车手按赛季换车与场地，各款单独记录交手，独立重炮被拆后用撞角反击。
 SA.BUILD_SYS += '+tour-salvage'; // 胜局一次抽出幸存件，锦标赛兼顾现车升级与新火力。
+SA.BUILD_SYS += '+patrol-gun'; // 高跷巡机分层布炮，首胜实物和敌车共用独立的装填与俯角。

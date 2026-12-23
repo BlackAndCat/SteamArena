@@ -1177,14 +1177,15 @@ SA.V = (() => {
   }
 
 
-  function statsWith(v, id, mt = 1) {
+  function statsWith(v, id, mt = 1, stock) {
     const layer = SA.V.layerOf(id) === 'side' ? 'side' : 'body', f = SA.fp(id), o = SA.V.occ(v, layer);
     for (let r = 0; r + f.h <= SA.K.ROWS - 2; r++) for (let c = 0; c + f.w <= SA.K.COLS; c++) {
       let free = true;
       for (let i = 0; i < f.h && free; i++) for (let j = 0; j < f.w && free; j++) if (o[r + i][c + j]) free = false;
       if (!free) continue;
       const w = SA.V.clone(v);
-      w[layer][r][c] = SA.newCell(id, mt);
+      // 库存预览保留实物身份。商店仍按货架上的普通件估算。
+      w[layer][r][c] = stock ? { ...stock } : SA.newCell(id, mt);
       return SA.V.stats(w);
     }
     return null;
