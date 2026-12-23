@@ -270,7 +270,7 @@ function workshopLoad() {
     pay = null;
     activate();
     assert(pay && pay.confirm !== false, '超载升级未交给玩家确认');
-    assert(pay.lines.some(el => el?.children?.some(t => t.textContent === SA.Config.text('editor_up_overload', excess))), '未提前显示超重 ' + excess + ' kg');
+    assert(pay.lines.some(el => el?.children?.some(t => t.textContent === SA.Config.text('editor_up_overload', SA.tons(excess, 4)))), '未提前显示超重 ' + SA.tons(excess, 4));
     assert.equal(snapshot(), before, '预览阶段变更了存档');
   };
   const mode = () => elements.findLast(e => e.title === SA.Config.text('editor_up_btn_title'));
@@ -278,7 +278,8 @@ function workshopLoad() {
   preview(() => press(8, 3), 45);
   mode().dispatch('click');
   press(8, 3);
-  preview(() => elements.findLast(e => e.title === SA.Config.text('editor_d4928db19a49', Math.round(SA.upHp('water') * 100), SA.K.UP_KG)).dispatch('click'), 120);
+  const armorHint = id => SA.Config.text('editor_d4928db19a49', Math.round(SA.upHp(id) * 100), SA.tons(SA.K.UP_KG));
+  preview(() => elements.findLast(e => e.title === armorHint('water')).dispatch('click'), 120);
 
   // 熟铁水罐原本可以直接扣款升钢。调整另外两只水罐后，装满水只超出 7.4 kg，两端吨数均显示 12.6。
   v.body[6][5] = SA.newCell('tank_tall', 4);
@@ -298,10 +299,44 @@ function workshopLoad() {
   preview(() => mode().dispatch('click', { shiftKey: true }), 7.4);
   pay.onPaid();
   const over = stats();
-  assert(!over.canDeploy && over.problems[0].includes('7.4 kg'), '实装提示与付款前的预测不一致');
+  assert(!over.canDeploy && over.problems[0].includes('0.0074 吨'), '实装提示与付款前的预测不一致');
   pay = null;
   press(10, 3);
   assert(pay && !pay.lines.some(el => el?.className === 'warn bad'), '提高底盘承重后仍误报超重');
+  // 半决赛破城炮车。三块甲片重量相等，第 10 列托着外侧甲片，不能单独拆。
+  mode().dispatch('click');
+  const sample = SA.V.fromCells('裙板差额', [
+    [0,4,6,'cockpit',4], [0,6,6,'boiler_s'], [0,6,7,'tank_tall'], [0,6,8,'tank_s'],
+    [0,6,9,'plate'], [0,6,10,'plate',3], [0,7,8,'cannon_s'], [0,8,5,'boiler'],
+    [0,8,7,'boiler_s'], [0,8,8,'plate'], [0,8,9,'siege_cannon',4], [0,9,8,'helmet'],
+    [0,10,7,'track'], [0,10,9,'track'], [0,10,11,'bucket'],
+  ]);
+  Object.assign(v, sample);
+  SA.Editor.refresh();
+  assert.equal(stats().loadKg, 6883.3);
+  // 选中武器只保留材质升级。已有强化不得因读档或拒绝新强化而消失。
+  const start = elements.length;
+  press(8, 9, 'touch');
+  assert(!elements.slice(start).some(e => e.title === armorHint('siege_cannon') || e.dataset?.pageKey === 'test-fire'));
+  const veteran = { ...v.body[8][9], lv: 1 }, old = JSON.stringify(veteran);
+  assert.strictEqual(SA.S.upgradeCell(veteran, 2), false);
+  assert.strictEqual(JSON.stringify(veteran), old);
+  press(10, 7, 'touch');
+  const up = () => elements.findLast(e => e.title === armorHint('track')).dispatch('click');
+  preview(up, 3.3);
+  const options = () => elements.filter(e => e.className === 'trim-part').map(e => e.children[0].textContent);
+  const offered = options().slice(-2);
+  for (const [r, c] of [[6, 10], [8, 8]]) {
+    assert(offered.some(text => text.includes(SA.Config.text('editor_817a33140466', 12 - r, c + 1)) && text.includes('0.15 吨')));
+    const copy = SA.V.clone(v);
+    copy.body[10][7].lv = 1;
+    assert(SA.V.remove(copy, 'body', r, c).ok && SA.V.stats(copy).canDeploy);
+  }
+  const total = options().length;
+  v.body[6][10].hp -= 1;
+  preview(up, 3.3);
+  assert.equal(options().length, total + 1, '不能直接卸下的受损甲片仍被列入减重选择');
+  assert(cv.dispatch('touchend').defaultPrevented, '竖屏选件后的点击会落到新出现的操作键上');
   return true;
 }
 
@@ -503,7 +538,11 @@ function moduleTips() {
       assert(text && !/NaN|Infinity|undefined|\{\{\d/.test(text), id + ' 属性说明异常：' + text);
       const m = SA.mod(id, mt);
       if (m.water) assert(text.includes(SA.Phys.fmtWater(m.water)), id + ' 缺少储水量');
-      if (m.cool) assert(text.includes(SA.Phys.fmtKw(m.cool)), id + ' 缺少冷却功率');
+      if (m.cool) assert(text.includes(SA.Phys.fmtHeatRate(m.cool)), id + ' 缺少冷却速率');
+      if (m.supply) assert(text.includes(SA.Phys.fmtPower(m.supply)), id + ' 缺少锅炉供能');
+      if (m.heatToEnemy) assert(text.includes(SA.Config.text('enemy_heat_rate', SA.Phys.fmtHeatRate(m.heatToEnemy))));
+      if (m.dmgPerSec) assert(text.includes(SA.Config.text('damage_rate', m.dmgPerSec)));
+      assert(!/\b(?:kW|kJ|kg)\b/.test(text + ' ' + m.desc), id + ' 属性说明仍混入旧单位');
       count++;
     }
   }

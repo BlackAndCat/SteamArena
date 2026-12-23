@@ -14,12 +14,12 @@ function runtime() {
   let api, result;
   SA.BattleView = { create(value) {
     api = value;
-    return { start: opts => api.startState(opts), gameSpeed: () => 1, tick() {}, emit() {}, teardown() {}, presentResult(value) { result = value; } };
+    return { gameSpeed: () => 1, tick() {}, emit() {}, teardown() {}, presentResult(value) { result = value; } };
   } };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/battle.js'), 'utf8'), context);
   SA.go = () => {};
   SA.S.reset();
-  return { SA, memory, api: () => api, result: () => result };
+  return { SA, api: () => api, result: () => result };
 }
 
 /** 建造静止的有效车辆，测试格之间互不重叠。 */
@@ -492,110 +492,9 @@ function heatReport(rt) {
   return { ventAt, emptyAt, shutdownAt: log.at };
 }
 
-/** 沿实战相机瞄准指定模块，首轮离膛立刻移开，再等全部弹丸落地。 */
-function rangeShot(rt, b, id) {
-  const api = rt.api(), dt = 1 / 60;
-  api.camera(1);
-  const [x, y] = api.modCenter(b.e, 'body', ...locate(rt.SA, b.e, id));
-  b.aimScreen = [(x - b.cam.x) * b.cam.z, (y - b.cam.y) * b.cam.z];
-  for (let i = 0; i < 90; i++) api.step(dt);
-  b.keys.fire = true;
-  for (let i = 0; i < 180 && !b.p.events.fire; i++) api.step(dt);
-  b.aimScreen = b.aim = null; b.keys.fire = false;
-  for (let i = 0; i < 180 && b.shots.length; i++) api.step(dt);
-  const result = b.range.result;
-  assert(result && result.total === b.p.dealt);
-  return result;
-}
-
-/** 试射用开战副本。换瞄点、换组、复位和退出都不结算，也不揭晓下一轮的车。 */
-function testRange(rt) {
-  const { SA, memory } = rt, api = rt.api(), dt = 1 / 60;
-  let back = 0;
-  SA.nav = page => { assert.strictEqual(page, 'garage'); back++; };
-  const v = car(SA, { weapon: 'cannon_s' });
-  v.body[7][4].hp = 8;
-  v.body[5][4] = v.body[6][4];
-  v.body[6][4] = SA.newCell('plate', 3);
-  v.body[7][8] = SA.newCell('helmet', 3);
-  v.body[6][8] = SA.newCell('mg_s', 3);
-  SA.S.d.vehicle = v;
-  const snapshot = () => JSON.stringify([SA.S.d, [...memory]]);
-  const before = snapshot();
-  SA.Battle.testFire('mg_s');
-  const first = api.getState();
-  assert(first.range && !first.range.last && first.p.sel === 'mg_s');
-  assert.strictEqual(first.p.v.body[7][4 + first.pShift].hp, 8);
-  assert.deepStrictEqual(Array.from(SA.V.stats(first.opts.enemyVehicle).issues), []);
-  first.t = SA.K.BATTLE_TIME;
-  for (let i = 0; i < 300; i++) api.step(dt);
-  assert(!first.ending && !first.timeout && !first.surrender && !first.e.events.fire && !first.p.events.fire);
-  // 开炮就挪走准星，读数必须仍指向离膛时的驾驶舱；眼前的甲片会先截住直射弹。
-  const b = SA.Battle.debug.startSeeded(first.opts, 1);
-  const shot = rangeShot(rt, b, 'helmet');
-  assert.strictEqual(shot.aim.id, 'helmet');
-  assert.strictEqual(shot.hit.id, 'plate');
-  assert(shot.armor === 'bounce' && shot.loss > 0 && shot.total === b.p.dealt && shot.loss <= shot.total);
-  assert(!b.e.events.fire && !b.surrender && !b.ending);
-  b.p.sel = 'cannon_s';
-  api.resetRange();
-  const next = api.getState();
-  assert(next !== b && next.p.sel === 'cannon_s' && !next.keys.fire && !next.shots.length && !next.range.result);
-  api.kill(next.e, '试射结束');
-  api.step(dt);
-  assert(!next.done && !next.ending && !rt.result());
-  assert(api.leaveRange() && !api.leaveRange());
-  assert.strictEqual(back, 1);
-  assert.strictEqual(snapshot(), before);
-  // 正式出战后才复用上场对手和血量倍率。已结算的真实损失不能因试射再发生一次。
-  const enemy = car(SA, { weapon: 'mg' });
-  const real = SA.Battle.startState({ mode: 'campaign', stageKey: '0,0', enemyName: enemy.name, enemyVehicle: enemy, hpMul: 1.2 });
-  const max = health(SA, real.e.v);
-  SA.Battle.debug.damage('e', ...locate(SA, real.e, 'helmet'), 'body', 10000);
-  api.step(dt);
-  if (!real.done) SA.Battle.skipResult();
-  assert(real.done && rt.result().win);
-  const after = snapshot();
-  SA.Battle.testFire('mg_s');
-  const rival = api.getState();
-  assert(rival.range.last && rival.e.name === enemy.name && health(SA, rival.e.v) === max);
-  assert(SA.Battle.retreat());
-  assert.strictEqual(snapshot(), after);
-  SA.S.reset(); SA.S.d.vehicle = v;
-  SA.Battle.testFire('mg_s');
-  assert(!api.getState().range.last);
-  return { aim: shot.aim.id, hit: shot.hit.id, total: shot.total, back };
-}
-
-/** 近射程武器开局可打前甲，退到射程外则保留真实截断。散弹只报一颗直击，合计取全束。 */
-function rangeReach(rt) {
-  const { SA } = rt, api = rt.api();
-  const fire = (gun, far) => {
-    const v = car(SA, { weapon: gun });
-    v.body[6][12] = v.body[6][4]; v.body[6][4] = null;
-    v.body[8][12] = SA.newCell('armor', 2);
-    v.body[7][12] = SA.newCell('plate', 1);
-    assert(SA.V.stats(v).canDeploy);
-    SA.S.d.vehicle = v;
-    SA.Battle.testFire(gun);
-    const b = SA.Battle.debug.startSeeded(api.getState().opts, 1);
-    if (far) b.p.x -= 300;
-    return rangeShot(rt, b, 'armor');
-  };
-  const spray = fire('water_cannon'), burst = fire('scatter_gun'), jet = fire('flamer');
-  assert(spray.spray === 'range_spray' && !spray.total);
-  assert(burst.count === 7 && burst.hits > 1 && burst.total > burst.loss);
-  assert(jet.hit && jet.total > 0);
-  for (const gun of ['water_cannon', 'flamer']) {
-    const miss = fire(gun, true);
-    assert(!miss.hit && miss.limit && !miss.total);
-  }
-  return { spray: spray.hit.id, pellets: burst.hits, total: burst.total };
-}
-
 /** 汇总各项真实战斗断言，供命令行和 evolve-check 调用。 */
 function run(section) {
-  const cases = { biped, accounting, reportLayers, timeout, auxiliaries, flamer, widow, broadside, bastion, lossChains, heatReport, testRange, rangeReach };
+  const cases = { biped, accounting, reportLayers, timeout, auxiliaries, flamer, widow, broadside, bastion, lossChains, heatReport };
   if (section) return cases[section](runtime());
   return Object.fromEntries(Object.entries(cases).map(([name, check]) => [name, check(runtime())]));
 }

@@ -1,10 +1,11 @@
 // 车间共用一组三只猫，统一用屏幕像素绘制，缩放蓝图不会改变猫的大小。
 window.SA = window.SA || {};
 SA.WorkshopCats = (() => {
-  // 三倍屏幕尺寸统一用于绘制、点击和落件避让，蓝图缩放不参与计算。
-  const RADIUS = 39, BODY_X = 57, BODY_TOP = 99;
-  // 精灵从脚底往上占 3.5 倍半径，另留三像素给跑动中的起伏。
-  const MIN_Y = Math.ceil(RADIUS * 3.5) + 3;
+  // 车间猫统一缩小约 30%；尺寸、交互、停留间距和移动距离共用比例，蓝图缩放不参与计算。
+  const SCALE = 0.7, RADIUS = Math.round(39 * SCALE), BODY_X = 57 * SCALE, BODY_TOP = 99 * SCALE;
+  const SIDE = 78 * SCALE, FOOT = 24 * SCALE, HIT_TOP = 129 * SCALE, GAP = 225 * SCALE;
+  // 精灵从脚底往上占 3.5 倍半径，并给同比缩小的跑动起伏留出空间。
+  const MIN_Y = Math.ceil(RADIUS * 3.5 + 3 * SCALE);
   function create(root, ids, blocked) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const layer = document.createElement('canvas'), ink = layer.getContext('2d');
@@ -23,7 +24,7 @@ SA.WorkshopCats = (() => {
         readingUntil = now + 2.5;
       }
       if (e.type !== 'pointerdown' || e.button !== 0 || blocked()) return;
-      const hit = cats.find(cat => cat.visible && Math.abs(e.clientX - cat.x) < 78 && e.clientY > cat.y - 129 && e.clientY < cat.y + 24);
+      const hit = cats.find(cat => cat.visible && Math.abs(e.clientX - cat.x) < SIDE && e.clientY > cat.y - HIT_TOP && e.clientY < cat.y + FOOT);
       if (hit) { hit.react = now + 0.65; SA.Audio?.meow?.(); }
     }
     const events = ['pointerdown', 'pointermove', 'input', 'wheel'];
@@ -35,7 +36,7 @@ SA.WorkshopCats = (() => {
       if (target.region !== 'paper') return target;
       if (!paper || !paper.safe(target.px, target.py)) return null;
       const [x, y] = paper.transform(target.px, target.py);
-      return x > 78 && x < innerWidth - 78 && y >= MIN_Y && y < innerHeight - 24 ? { ...target, x, y } : null;
+      return x > SIDE && x < innerWidth - SIDE && y >= MIN_Y && y < innerHeight - FOOT ? { ...target, x, y } : null;
     }
     // 低频采样四个模块的停留点。面板共用数量限制，不额外创建访客猫。
     function layout(t) {
@@ -51,21 +52,21 @@ SA.WorkshopCats = (() => {
         const r = el.getBoundingClientRect();
         // 清单猫落在面板内部的不同高度，避免大猫整只藏到页面上方。
         const slots = kind === 'parts' ? [0, 1, 2] : [0];
-        const top = Math.max(MIN_Y, r.top + 120), bottom = Math.min(innerHeight - 24, r.bottom - 15, exit ? exit.top - 20 : Infinity);
+        const top = Math.max(MIN_Y, r.top + 120 * SCALE), bottom = Math.min(innerHeight - FOOT, r.bottom - 15 * SCALE, exit ? exit.top - 20 * SCALE : Infinity);
         for (const slot of slots) {
           if (kind === 'parts' && top > bottom) continue;
           const x = kind === 'parts' ? r.left + (r.right - r.left) * [0.32, 0.68, 0.5][slot]
-            : kind === 'shop' ? r.left - 70 : r.right + (kind === 'deploy' ? 78 : 60);
+            : kind === 'shop' ? r.left - 70 * SCALE : r.right + (kind === 'deploy' ? 78 : 60) * SCALE;
           const y = kind === 'parts' ? top + (bottom - top) * slot / 2
-            : Math.max(MIN_Y, Math.min(innerHeight - 24, r.bottom + (kind === 'shop' ? 94 : 0)));
-          if (x < 78 || x > innerWidth - 78 || (region === 'right' && exit && y > exit.top - 20)) continue;
+            : Math.max(MIN_Y, Math.min(innerHeight - FOOT, r.bottom + (kind === 'shop' ? 94 : 0) * SCALE));
+          if (x < SIDE || x > innerWidth - SIDE || (region === 'right' && exit && y > exit.top - 20 * SCALE)) continue;
           targets.push({ x, y, region, kind, el, slot, edge: x > r.right ? r.right : r.left });
         }
       }
       if (paper) for (let n = 0; n < 18; n++) {
         const px = 38 + Math.random() * Math.max(1, paper.width - 76), py = 52 + Math.random() * Math.max(1, paper.height - 64);
         const point = project({ region: 'paper', kind: 'paper', px, py });
-        if (point && !targets.some(other => other.region === 'paper' && Math.hypot(other.x - point.x, other.y - point.y) < 225)) targets.push(point);
+        if (point && !targets.some(other => other.region === 'paper' && Math.hypot(other.x - point.x, other.y - point.y) < GAP)) targets.push(point);
         if (targets.filter(other => other.region === 'paper').length === 3) break;
       }
     }
@@ -74,7 +75,7 @@ SA.WorkshopCats = (() => {
       const occupied = region => cats.filter(other => other !== cat && other.target?.region === region).length;
       let choices = targets.filter(point => occupied(point.region) < 2 && (!fleeing || point.region !== 'paper') &&
         (!avoid || point.x + BODY_X <= avoid.x || point.x - BODY_X >= avoid.x + avoid.width || point.y <= avoid.y || point.y - BODY_TOP >= avoid.y + avoid.height) &&
-        !cats.some(other => other !== cat && other.target && Math.hypot(other.target.x - point.x, other.target.y - point.y) < 225));
+        !cats.some(other => other !== cat && other.target && Math.hypot(other.target.x - point.x, other.target.y - point.y) < GAP));
       const fresh = choices.filter(point => point.region !== cat.target?.region);
       if (fresh.length) choices = fresh;
       const empty = choices.filter(point => occupied(point.region) === 0);
@@ -97,7 +98,7 @@ SA.WorkshopCats = (() => {
       for (const cat of hit) {
         // 极窄屏缺少可见面板时，沿纸边离开当前落件区域。
         if (!choose(cat, t, true, rect)) {
-          cat.target = { x: rect.x > innerWidth / 2 ? 78 : innerWidth - 78, y: Math.min(innerHeight - 24, Math.max(MIN_Y, rect.y)), region: 'bottom', kind: 'rest' };
+          cat.target = { x: rect.x > innerWidth / 2 ? SIDE : innerWidth - SIDE, y: Math.min(innerHeight - FOOT, Math.max(MIN_Y, rect.y)), region: 'bottom', kind: 'rest' };
           cat.next = t + 30;
           cat.run = { start: t, end: t + 1.5, x: cat.x, y: cat.y };
         }
@@ -128,10 +129,10 @@ SA.WorkshopCats = (() => {
           cat.y = cat.run.y + (point.y - cat.run.y) * progress;
           if (progress === 1) cat.run = null;
         } else {
-          const step = reduce.matches ? 1 : Math.min(1, dt * 110 / Math.max(1, distance));
+          const step = reduce.matches ? 1 : Math.min(1, dt * 110 * SCALE / Math.max(1, distance));
           cat.x += dx * step; cat.y += dy * step;
         }
-        const arrived = distance < 4, acting = arrived && !reduce.matches;
+        const arrived = distance < 4 * SCALE, acting = arrived && !reduce.matches;
         if (acting && point.kind === 'shop' && !shake && t - rightIdle > 22) {
           shake = point.el.animate?.([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-3deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(0deg)' }], { duration: 540, iterations: 2 });
           rightIdle = t;
@@ -139,7 +140,7 @@ SA.WorkshopCats = (() => {
         if (reduce.matches) clearShake();
         cat.walking = !arrived;
         const moving = cat.walking || cat.react > t;
-        const hop = !reduce.matches && moving ? Math.abs(Math.sin(t * (cat.run ? 25 : 14))) * 3 : 0;
+        const hop = !reduce.matches && moving ? Math.abs(Math.sin(t * (cat.run ? 25 : 14))) * 3 * SCALE : 0;
         const phase = t * 2.5, direction = point.kind === 'shop' ? 1 : Math.sign((point.edge ?? point.x) - cat.x) || 1;
         const glance = acting && point.kind === 'deploy' && cockpit && Math.cos(phase) < 0;
         const look = glance ? Math.sign(cockpit[0] - cat.x) : direction;
@@ -152,8 +153,8 @@ SA.WorkshopCats = (() => {
           if (reach > 0) {
             ink.fillStyle = '#e1bf94';
             const down = point.kind === 'shop';
-            ink.fillRect(Math.round(cat.x + direction * 24), Math.round(cat.y - (down ? 18 : 33)),
-              down ? 15 : Math.round(direction * (15 + 33 * reach)), down ? Math.round(18 + 27 * reach) : 12);
+            ink.fillRect(Math.round(cat.x + direction * 24 * SCALE), Math.round(cat.y - (down ? 18 : 33) * SCALE),
+              down ? 15 * SCALE : Math.round(direction * (15 + 33 * reach) * SCALE), down ? Math.round((18 + 27 * reach) * SCALE) : 12 * SCALE);
           }
         }
         ink.globalAlpha = 1;

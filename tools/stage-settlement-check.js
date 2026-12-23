@@ -242,7 +242,10 @@ function checkSalvageReceipt() {
   const entry = S.arenaEntries('camp').find(row => row.next);
   const result = play(entry, 'win');
   result.survivors = [{ id: 'boiler_s', mt: 2 }];
+  result.surrendered = true;
+  result.reason = Config.text('battle_opponent_result', entry.name, Config.text('battle_605a242d802d'));
   SA.UI.afterBattle(result);
+  assert(modal.textContent.includes(result.reason), '选择缴获前未说明对方为何举旗');
   assert(modal.textContent.includes(Config.text('arena_first_win_claimed')));
   for (const x of entry.gifts) {
     const name = Config.text('module_material_name', SA.MATS[x.mt].name, SA.MODULES[x.id].name) + ' ×' + x.count;
@@ -251,6 +254,7 @@ function checkSalvageReceipt() {
   const material = SA.invKey('boiler_s', 2), before = JSON.stringify([S.d.vehicle, S.d.money, S.d.ingots]);
   assert(modal.textContent.includes(Config.text('salvage_repair_swap', '82%', '100%')), '受损的旧锅炉没有标明换装条件和实际装填收益');
   button(Config.text('salvage_skip')).events.click();
+  assert(modal.textContent.includes(result.reason), '跳过额外缴获后丢失白旗理由');
   assert(button(SA.MODULES.mortar.name + ' ×1'), '跳过额外缴获影响了赠品战报');
   S.load();
   assert.equal(JSON.stringify([S.d.vehicle, S.d.money, S.d.ingots]), before, '展开、跳过或读档改变了实车或余额');

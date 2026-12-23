@@ -201,14 +201,44 @@ function preview() {
   return { price, remaining: d.money };
 }
 
+/** 同一张蓝图再次换装时，前后的甲片、同型火炮和旧改装均应留在原格。 */
+function blueprintPositions() {
+  const { SA } = loadGame();
+  const { S, V } = SA;
+  S.load(); S.skipTutorial();
+  const d = S.d;
+  d.vehicle = V.fromCells('原位换装', [
+    [0, 6, 6, 'plate', 1], [0, 6, 7, 'plate', 3], [0, 6, 8, 'plate', 2],
+    [0, 7, 6, 'cannon_s', 1], [0, 7, 8, 'cannon_s', 2, 1],
+  ]);
+  const v = d.vehicle, cash = d.money;
+  v.body[6][7].hp -= 3;
+  const matches = V.layout(v);
+  assert(S.Blueprints.applyPlan(S.Blueprints.plan(matches)));
+  for (const [r, c] of matches.b) assert.strictEqual(d.vehicle.body[r][c], v.body[r][c], '同图换装移动了原有实物');
+  // 减少一块甲片时仍按旧规则选材料最好的两块。先保留原位，不能让第一格提前取走第二格的件。
+  matches.b = matches.b.filter(([r, c]) => r !== 6 || c !== 8);
+  const plan = S.Blueprints.plan(matches);
+  assert.equal(plan.cost, 0);
+  assert(S.Blueprints.applyPlan(plan));
+  assert.strictEqual(d.vehicle.body[6][7], v.body[6][7]);
+  assert.strictEqual(d.vehicle.body[6][6], v.body[6][8]);
+  assert.equal(d.money, cash);
+  return true;
+}
+
 /** 热量换算与隐藏细节使用真实 UI，逐一模拟悬浮、焦点、键盘和触摸。 */
 function performance() {
   const { SA, doc, context } = workshopRuntime();
   // 旧宿主只记录独立节点；此处需要真实父子关系来检查提示面板。
   context.Node = { [Symbol.hasInstance]: value => !!value?.tagName };
   const s = SA.V.stats(SA.S.d.vehicle);
-  const heat = SA.UI.heatMeter({ ...s, heatMax: 1234.5, overheat: 20 }, 0.125);
-  assert.strictEqual(heat.children[0].children[2].textContent, '125 / 1,234,500 J');
+  const meterText = node => node.children[0].children[2].textContent;
+  const engine = { ...s, heatMax: 10144, overheat: 20 };
+  const heat = SA.UI.heatMeter(engine, 125);
+  assert.strictEqual(meterText(heat), '2 / 203 点');
+  assert.strictEqual(meterText(SA.UI.heatMeter(engine, 10143)), '202 / 203 点');
+  assert.strictEqual(meterText(SA.UI.heatMeter(engine, 10144)), '203 / 203 点');
   const popup = heat.children.at(-1);
   assert.strictEqual(popup.hidden, true, '热预测默认常驻');
   heat.dispatch('pointerenter', { pointerType: 'mouse' }); assert.strictEqual(popup.hidden, false);
@@ -222,10 +252,22 @@ function performance() {
   const demand = { ...s, demand: 30.1, supply: 30 };
   const stats = SA.UI.pxStats(demand, SA.S.d.vehicle, null, true);
   const power = stats.children.find(el => el.dataset?.stat === 'power');
-  assert.equal(power.children[2].textContent, '30.1/30 kW', '动力轻微超额被取整隐藏');
+  assert.equal(power.children[2].textContent, '40.9/40.8 匹', '动力轻微超额被取整隐藏');
+  assert.equal(SA.Phys.fmtPower(120), '163.2 匹');
+  // 平时以吨显示主条，查看详情时才列出四位小数的满水载重和余量。
+  const full = { ...s, load: 7000, loadKg: 6883.3, water: 83.3, overloadKg: 0 };
+  assert.equal(SA.UI.loadReading(full), '6.88/7 吨');
+  const meter = SA.UI.loadTip(doc.createElement('div'), full);
+  meter.dispatch('click', { pointerType: 'touch' });
+  const values = meter.children.at(-1).children.map(line => line.children[0].textContent);
+  assert(values.some(v => v.includes('6.8833 吨 / 7 吨')) && values.some(v => v.includes('0.0833 吨')));
+  assert(values.some(v => v.includes('0.1167 吨')));
+  const over = SA.UI.loadTip(doc.createElement('div'), { ...full, loadKg: 7003.3, overloadKg: 3.3 });
+  over.dispatch('focus');
+  assert(over.children.at(-1).children[1].children[0].textContent.includes('0.0033 吨'));
   const bars = SA.UI.statBars(demand, SA.S.d.vehicle);
   const rows = bars.children.filter(el => el.className === 'bar-row');
-  assert.equal(rows[0].children[1].children[0].children[0].textContent, '30.1/30 kW');
+  assert.equal(rows[0].children[1].children[0].children[0].textContent, '40.9/40.8 匹');
   assert(rows.length >= 7 && rows.every(row => row.children[1].children[0].className === 'bar-value'), '性能条未全部提供条内数值');
   const reload = SA.UI.reloadTip(doc.createElement('div'), { ...s, power: 0.5 }, SA.S.d.vehicle);
   reload.dispatch('focus');
@@ -236,7 +278,7 @@ function performance() {
   return true;
 }
 
-function run() { return { selling: selling(), cooling: cooling(), preview: preview(), performance: performance() }; }
+function run() { return { selling: selling(), cooling: cooling(), preview: preview(), blueprintPositions: blueprintPositions(), performance: performance() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }

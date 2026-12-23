@@ -26,7 +26,7 @@ SA.Editor = (() => {
   // 关卡车工作台共用编辑器，但其分类选择不写入普通游戏车间的偏好。
   const stageWorkbench = () => !!document.querySelector('#assembly-screen > #screen');
   function saveCat() { if (stageWorkbench()) return; try { localStorage.setItem('steam_arena_cat_v1', st.cat || ''); } catch (e) { /* ignore */ } }
-  let cv, g, stage, tipEl, viewEl, ctxEl, toolsEl, invEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
+  let cv, g, stage, tipEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
   // 横屏只搬动既有节点，保留按钮、拖拽事件与选件状态；方向监听在模块初始化时仅注册一次。
   const landscapeQuery = matchMedia('(orientation: landscape) and (max-width: 1100px)');
   const compactQuery = matchMedia('(max-width: 1100px)');
@@ -153,6 +153,9 @@ SA.Editor = (() => {
     cv = h('canvas', { class: 'px', width: W, height: H });
     g = cv.getContext('2d');
     tipEl = h('div', { class: 'ed-tip' });
+    // 固定热点始终对准落点，活动的黄铜箭头独立于蓝图平移、缩放。触屏沿用付款前报价。
+    upCursor = st.desktop ? h('span', { class: 'up-cursor', hidden: true, 'aria-hidden': true },
+      SA.SPR.iconCanvas('upmat', '#ffe898', 2)) : null;
     plateEl = h('div', { class: 'ed-sheet-paper px-sk px-sk-paper' });
     sheetEl = h('aside', { class: 'ed-sheet px-sk px-sk-iron px-drop' }, SA.PX.ui.img(SA.PX.bigClip(34), 2, 'position:absolute;left:50%;top:-6px;margin-left:-34px;z-index:2'), plateEl);
     viewEl = h('div', { class: 'ed-view' });
@@ -160,7 +163,7 @@ SA.Editor = (() => {
     // 维修与出战共用底部出口区，维修独立于拉杆，保留教程和键盘的出战定位。
     repairEl = h('div', { class: 'ed-repair-slot' });
     exitsEl = h('div', { class: 'ed-exits' }, repairEl, leverEl);
-    stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl,
+    stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl, upCursor,
       h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?'));
     // 中间：画布 + 下方操作栏；右边：模块清单 / 蓝图库（拖出车外的模块丢到这里就回库存）
     ctxEl = h('div', { class: 'dock-ctx' });
@@ -186,6 +189,9 @@ SA.Editor = (() => {
     cv.addEventListener('pointerdown', onCanvasDown);
     cv.addEventListener('pointermove', onMove);
     cv.addEventListener('pointercancel', cancelPress);
+    // 蓝图在 pointerup 已完成点选。窄竖屏的工单展开后会移到手指下方，
+    // 禁止浏览器再向新位置补发一次点击，避免碰到拆下或出战键。
+    cv.addEventListener('touchend', e => e.preventDefault(), { passive: false });
     cv.addEventListener('wheel', onWheel, { passive: false });
     // 换件后工单可能撑高，画布从静止的鼠标下方移走。此时仍保留方向键选中的格。
     cv.addEventListener('pointerleave', () => { if (!st.press && !st.hover?.keyboard) st.hover = null; });
@@ -619,7 +625,10 @@ SA.Editor = (() => {
   }
 
   function onMove(e) {
-    if (st.desktop) { st.mouseX = e.clientX; st.mouseY = e.clientY; }
+    if (st.desktop) {
+      st.mouseX = e.pointerType === 'touch' ? null : e.clientX;
+      st.mouseY = e.pointerType === 'touch' ? null : e.clientY;
+    }
     st.shift = e.shiftKey;
     const p = st.press;
     if (!p || p.pid !== e.pointerId) {
@@ -741,7 +750,8 @@ SA.Editor = (() => {
   const upOpen = () => SA.Camp.maxMat() > 1;
   function setUp(on) {
     st.up = !!on && upOpen();
-    if (st.up) { st.sel = null; st.pick = null; }
+    st.msg = null;
+    if (st.up) { st.sel = st.pick = null; }
     renderView(); renderDock();
   }
   // 指针下的模块：侧挂层优先看侧挂，其余先主体（和底部纸条同一规则）
@@ -780,17 +790,40 @@ SA.Editor = (() => {
       else cell.lv = (cell.lv || 0) + 1;
     }
     const { overloadKg } = SA.V.stats(v, { deferHeat: true });
-    return overloadKg ? h('p', { class: 'warn bad' }, SA.Config.text('editor_up_overload', overloadKg)) : null;
+    if (!overloadKg) return null;
+    const warning = h('p', { class: 'warn bad' }, SA.Config.text('editor_up_overload', SA.tons(overloadKg, 4)));
+    // 只在确定会超重的付款页试拆。每件分别从同一份升级后副本出发，不建议拆受损件、
+    // 会折价的强化件、当前升级目标、带侧挂的支点或会令其他模块悬空的装甲。
+    const choices = [];
+    SA.V.each(v, (cell, r, c, layer) => {
+      if (M[cell.id].cat !== 'structure' || !M[cell.id].armor || cell.lv || cell.hp <= 0 || SA.isUnique(cell) ||
+          list.some(o => o.layer === layer && o.r === r && o.c === c)) return;
+      const test = SA.V.clone(v), removed = SA.V.remove(test, layer, r, c);
+      if (!removed.ok || removed.removed.length !== 1 || !SA.V.stats(test, { deferHeat: true }).canDeploy) return;
+      choices.push({ name: M[cell.id].name, r, c, kg: SA.weightOf(cell) });
+    });
+    if (choices.length) {
+      warning.append(h('strong', { class: 'trim-title' }, SA.Config.text('load_parts')));
+      for (const { name, r, c, kg } of choices.sort((a, b) => a.kg - b.kg).slice(0, 2)) {
+        warning.append(h('span', { class: 'trim-part' }, `${name} · ${where(r, c)} · −${SA.tons(kg)}`));
+      }
+    }
+    return warning;
   }
   // 单件升级涉及稀有锭、超重或资金不足时，先展示新材料和属性变化。
   function upLines(cell, u) {
     // 只换材质，保留现有耐久等级和专项改造。满水增重只在确有扩容的零件上提示。
     const next = { ...cell, mt: u.to };
     const m0 = SA.modForVehicle(cell, veh()), m1 = SA.modForVehicle(next, veh());
-    const value = (m, part, key) => key === 'load' ? SA.tons(m.load) : key === 'hp' ? SA.V.maxHp(part, veh()) : m[key];
+    const value = (m, part, key) => {
+      if (key === 'load') return SA.tons(m.load);
+      if (key === 'supply') return SA.Phys.fmtPower(m.supply);
+      if (key === 'cool') return SA.Phys.fmtHeatRate(m.cool);
+      return key === 'hp' ? SA.V.maxHp(part, veh()) : m[key];
+    };
     const diff = [[SA.Config.text("editor_5ad0c596f2dc"), 'hp'], [SA.Config.text("editor_30e1196888bd"), 'dmg'], [SA.Config.text("editor_c9f16bb1e9d3"), 'supply'], [SA.Config.text("battle_327b54d04f71"), 'water'], [SA.Config.text("editor_6cac16b39789"), 'cool'], [SA.Config.text("editor_2a28bc59be31"), 'ram'], [SA.Config.text("editor_d1cffb2453cb"), 'punch'], [SA.Config.text("editor_6fd9e54a0016"), 'load'], [SA.Config.text("editor_c18d8f09cb26"), 'armor']]
       .filter(([, k]) => m0[k]).map(([n, k]) => `${n} ${value(m0, cell, k)} → ${value(m1, next, k)}`);
-    if (m1.water > m0.water) diff.push(SA.Config.text('editor_up_water_load', +(m1.water - m0.water).toFixed(1)));
+    if (m1.water > m0.water) diff.push(SA.Config.text('editor_up_water_load', SA.tons(m1.water - m0.water, 4)));
     return [h('div', { class: 'dlg-item' }, SA.SPR.moduleCanvas(cell.id, 1, u.to), h('div', {}, h('b', {}, M[cell.id].name), ' ', SA.Camp.matChip(u.to),
       h('div', { class: 'muted' }, diff.join(' · ')))),
       u.mat.ingot ? h('p', { class: 'muted' }, SA.Config.text("editor_285778663729", `${SA.INGOTS[u.mat.ingot].name}`, `${(d().ingots[u.mat.ingot] || 0) - 1}`)) : null,
@@ -827,11 +860,11 @@ SA.Editor = (() => {
       } });
   }
 
-  // 改装：炮盾 / 附加装甲，每级加耐久和重量
+  // 非武器改装每级增加耐久和重量。武器只开放材质升级，旧车已有等级保留。
   function upgrade(cell) {
     const lv = (cell.lv || 0) + 1, cost = SA.upCost(cell.id, lv), name = SA.upName(cell.id);
     SA.UI.pay({ title: SA.Config.text("editor_3dfbde750776", `${name}`), amount: cost, okLabel: SA.Config.text("editor_404bae5773c3", `${name}`),
-      lines: [upgradeLoadWarning([st.pick]), h('p', { style: 'margin-top:0' }, SA.Config.text("editor_2a7bbb092bcc", `${M[cell.id].name}`, `${lv}`, `${Math.round(SA.upHp(cell.id) * 100)}`, `${SA.K.UP_KG}`)),
+      lines: [upgradeLoadWarning([st.pick]), h('p', { style: 'margin-top:0' }, SA.Config.text("editor_2a7bbb092bcc", `${M[cell.id].name}`, `${lv}`, `${Math.round(SA.upHp(cell.id) * 100)}`, SA.tons(SA.K.UP_KG))),
         h('p', { class: 'muted' }, SA.Config.text("editor_ac9c5c11c338"))],
       onPaid: () => {
         SA.S.upgradeCell(cell, lv);
@@ -1063,13 +1096,12 @@ SA.Editor = (() => {
   const showReload = s => !d().opening || lessonStage() >= 2 || SA.Guide.seen('garage.reload') ||
     !!SA.V.countIds(veh()).cannon_s || (s.boilers && s.demand >= s.supply * 1.5);
 
-  // 教程赛后首次装上多组炮或多人舱时再显示分工。只统计当前车，不把手里尚未装上的零件算进去。
+  // 性能单只常驻驾驶员人数，分工规则留在悬停说明中。
   function crewRow(s) {
     if (stageWorkbench() || st.first || lessonStage() < 3 || !s.gunGroups || (s.drivers <= 1 && s.gunGroups === 1)) return null;
     const row = h('div', { class: 'ed-sheet-row', 'data-stat': 'crew' },
-      h('span', {}, SA.Config.text('editor_drivers', s.drivers)),
-      h('b', {}, SA.Config.text('editor_gun_groups', s.crewedGroups, s.gunGroups)));
-    return SA.PX.ui.tip(row, () => [h('div', { class: 'tp-ks' }, SA.Config.text('editor_gun_groups_note'))]);
+      h('span', {}, SA.Config.text('editor_drivers', s.drivers)));
+    return SA.PX.ui.tip(row, () => [h('div', { class: 'tp-ks' }, SA.Config.text('crew_tip', s.drivers))]);
   }
 
   // 有意用前甲护炮也可以参赛。点性能单逐门定位到真正挡住炮口的整件，只切换视图和选中状态。
@@ -1118,11 +1150,11 @@ SA.Editor = (() => {
       meter.dataset.stat = k;
       meter.classList.toggle('power-severe', !!severe && ['power', 'speed', 'reload'].includes(k));
       if (severe && k === 'speed') meter.append(h('span', { class: 'power-stop-note' }, SA.Config.text('editor_no_speed')));
-      stats.append(k === 'reload' ? SA.UI.reloadTip(meter, s, veh()) : meter);
+      stats.append(k === 'reload' ? SA.UI.reloadTip(meter, s, veh()) : k === 'weight' && !st.first ? SA.UI.loadTip(meter, s) : meter);
     };
     if (s.boilers || !st.build) row('power', 'editor_c9f16bb1e9d3', SA.UI.powerReading(s), s.supply ? s.demand / s.supply : 0);
     // 双足腿件有质量，但不占底盘承重。载重条与出战校验都按满水载重计算。
-    row('weight', 'editor_load', SA.tons(s.loadKg), s.load ? s.loadKg / s.load : 0);
+    row('weight', 'editor_load', st.first ? SA.tons(s.loadKg) : SA.UI.loadReading(s), s.load ? s.loadKg / s.load : 0);
     if (s.boilers) row('speed', 'arena_0e14d148b46b', SA.kmh(s.topSpeed), s.topSpeed / 100);
     if (showReload(s)) row('reload', 'editor_reload', Math.round(s.power * 100) + '%', s.power);
     if (!d().opening || lessonStage() >= 3 || s.tanks) {
@@ -1142,7 +1174,8 @@ SA.Editor = (() => {
       h('summary', {}, SA.uniqueRule(item)?.name || M[item.id].name),
       m.dmg || m.mineDamage ? detail('editor_30e1196888bd', m.pellets ? `${m.dmg} × ${m.pellets}` : m.dmg || m.mineDamage) : null,
       m.quenchTime ? detail('ui_armory_quench_label', `${m.quenchTime} s`) : null,
-      detail('editor_5ad0c596f2dc', item.hp + '/' + SA.V.maxHp(item)),
+      detail('editor_5ad0c596f2dc', hpReading(item) + '/' + SA.V.maxHp(item)),
+      st.first ? null : detail('editor_weight', SA.tons(SA.weightOf(item))),
       SA.Camp.matChip(item.mt || 1),
       st.first ? null : ctxEl));
   }
@@ -1177,7 +1210,7 @@ SA.Editor = (() => {
     const assembling = d().opening?.phase === 'build';
     leverEl.append(UI.btn(SA.Config.text("editor_b6a22acb6784"), { kind: assembling && !SA.S.openingReady(s) ? 'off' : 'pri', sm: true, title: SA.Config.text("editor_3bdaf5a7cc79"), onclick: () => SA.nav('arena') }),
       ...(s.canDeploy ? [] : [h('div', { class: 'px-hand px-prob ed-exit-warn', title: s.problems.join('\n') },
-        s.overloadKg ? SA.Config.text('editor_over_limit', s.overloadKg) : SA.Config.text("editor_c196582c3cc5", `${s.problems.length}`))]));
+        s.overloadKg ? SA.Config.text('editor_over_limit', SA.tons(s.overloadKg, 4)) : SA.Config.text("editor_c196582c3cc5", `${s.problems.length}`))]));
   }
 
   // 窄屏使用一个切层键，图标下写当前层，读屏与悬停时说明按下后切到哪一层。
@@ -1197,10 +1230,10 @@ SA.Editor = (() => {
   }
   // 横屏若在看性能单，打开蓝图也要把清单切到眼前。切换目录后从第一行开始。
   function setDock(k) {
-    st.dock = k; st.sel = st.pick = st.bp = null; st.up = false;
+    st.dock = k; st.sel = st.pick = st.bp = st.msg = null; st.up = false;
     if (landscapeQuery.matches) setLandscapePane('parts');
     renderAll(); invEl.scrollTop = 0;
-    if (landscapeQuery.matches && k === 'bps') invEl.firstElementChild?.scrollIntoView({ block: 'nearest' });
+    if (landscapeQuery.matches) landscapeEl.scrollTop = 0;
   }
   function renderView() {
     viewEl.innerHTML = '';
@@ -1208,20 +1241,19 @@ SA.Editor = (() => {
     viewEl.classList.toggle('compact-tools', compact);
     viewEl.append(...[
       has('side') ? layerButton(compact) : null,
-      bpOpen() ? h('button', { class: 'btn small bp-btn bp-save', title: SA.Config.text('editor_e19b8383bcef'),
-        onclick: saveBlueprint }, h('span', { 'aria-hidden': true }, '＋'),
-        SA.Config.text(compactQuery.matches ? 'editor_bp_save_short' : 'editor_12e06b04ad77')) : null,
       bpOpen() ? h('button', { class: `btn small bp-btn bp-switch ${st.dock === 'bps' ? 'on' : ''}`,
         title: SA.Config.text(st.dock === 'bps' ? 'editor_7cd3fb74211c' : 'editor_3dff92be0c24'),
         'aria-pressed': String(st.dock === 'bps'), onclick: () => setDock(st.dock === 'bps' ? 'mods' : 'bps') },
         SA.SPR.iconCanvas('scroll', st.dock === 'bps' ? '#e4e0d6' : '#f5d77a', 2),
-        SA.Config.text(st.dock === 'bps' ? (compact ? 'editor_bp_back' : 'editor_7cd3fb74211c') :
-          (compactQuery.matches ? 'editor_plans_short' : 'editor_bp_switch'))) : null,
-      upOpen() ? h('button', { class: `btn small bp-btn ${st.up ? 'on' : ''}`, title: SA.Config.text('editor_up_btn_title'),
-        onclick: (e) => (e.shiftKey ? upAll() : setUp(!st.up)) }, SA.SPR.iconCanvas('upmat', st.up ? '#e4e0d6' : '#f5d77a', 2), SA.Config.text(compact ? 'editor_upgrade_short' : 'editor_up_btn')) : null].filter(Boolean));
+        SA.Config.text('editor_plans')) : null,
+      upOpen() ? h('button', { class: `btn small bp-btn material-up ${st.up ? 'on' : ''}`, title: SA.Config.text('editor_up_btn_title'),
+        'aria-pressed': String(st.up), onclick: (e) => (e.shiftKey ? upAll() : setUp(!st.up)) },
+        SA.SPR.iconCanvas('upmat', st.up ? '#e4e0d6' : '#f5d77a', 2), SA.Config.text('editor_up_btn')) : null].filter(Boolean));
   }
 
   // ---------- 底部操作栏 ----------
+  // 选件展示模块自重。满水重量计入整车载重，受损件只在显示时对耐久取整。
+  const hpReading = cell => cell.hp > 0 ? Math.max(0.1, +cell.hp.toFixed(1)) : 0;
   function thumb(id, mt, look) { const cvs = SA.SPR.moduleCanvas(id, 0.75, mt, look); cvs.classList.add('thumb'); return cvs; }
 
   function renderCtx() {
@@ -1255,25 +1287,21 @@ SA.Editor = (() => {
       const iss = issueAt(layer, r, c);
       const fix = [pk, layer === 'body' && v.side[r][c]].filter(x => x && x.hp < SA.V.maxHp(x));
       const cost = fix.reduce((a, x) => a + SA.S.repairCost(x), 0);
-      const lv = pk.lv || 0, upName = SA.upName(pk.id), refitInfo = SA.Camp.isDesignMode() && SA.refitKind(pk.id) ? SA.refitInfo(pk) : null;
+      const canArmor = has('upgrade') && !SA.isWeapon(pk.id);
+      const lv = pk.lv || 0, upName = canArmor && SA.upName(pk.id), refitInfo = SA.Camp.isDesignMode() && SA.refitKind(pk.id) ? SA.refitInfo(pk) : null;
       // 升级材料不在这里：改成画布上方单独的「升级材质」按钮（见 setUp）
       if (!st.desktop) ctxEl.append(thumb(pk.id, pk.mt, pk.look),
         h('div', { class: 'info' },
-          h('div', {}, h('b', {}, SA.uniqueRule(pk)?.name || m.name), ' ', SA.UI.uniqueBadge(pk), ' ', SA.Camp.matChip(pk.mt || 1), ' ', h('span', { class: 'chip' }, pk.hp <= 0 ? SA.Config.text("editor_226b03150244") : SA.Config.text("editor_16f931d2b61c", `${Math.max(0.1, +pk.hp.toFixed(1))}`, `${max}`)), ' ', SA.UI.repairChip(pk), ' ',
-            has('upgrade') ? h('span', { class: `chip rank ${lv ? 'on' : ''}`, title: SA.Config.text("editor_7c2e257c34bf", `${upName}`, `${lv}`, `${SA.K.UP_MAX}`) }, `${upName} ${'▲'.repeat(lv)}${'△'.repeat(SA.K.UP_MAX - lv)}`) : null, ' ',
-            h('span', { class: 'muted' }, `${SA.tons(SA.weightOf(pk))} · ${where(r, c)}`)),
+          h('div', {}, h('b', {}, SA.uniqueRule(pk)?.name || m.name), ' ', SA.UI.uniqueBadge(pk), ' ', SA.Camp.matChip(pk.mt || 1), ' ', h('span', { class: 'chip' }, pk.hp <= 0 ? SA.Config.text("editor_226b03150244") : SA.Config.text("editor_16f931d2b61c", `${hpReading(pk)}`, `${max}`)), ' ', SA.UI.repairChip(pk), ' ',
+            canArmor ? h('span', { class: `chip rank ${lv ? 'on' : ''}`, title: SA.Config.text("editor_7c2e257c34bf", `${upName}`, `${lv}`, `${SA.K.UP_MAX}`) }, `${upName} ${'▲'.repeat(lv)}${'△'.repeat(SA.K.UP_MAX - lv)}`) : null, ' ',
+            h('span', { class: 'muted' }, `${SA.Config.text('ui_db0892bbc48e', SA.tons(SA.weightOf(pk)))} · ${where(r, c)}`)),
           // 改造等级和代价在低高度窗口也必须可见，不能被通用 sub 样式隐藏。
           refitInfo ? h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`) : SA.isBipedOnly(pk) ? h('div', {}, '双足专属') : null,
           iss ? h('div', { class: 'sub err' }, iss.reason) : null,
           ''));
       if (st.desktop && refitInfo) ctxEl.append(h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`));
-      // 只在普通车间点到装好的炮才给试射。被挡的炮不能借同组另一门炮冒充射通。
-      const canTest = st.freeWorkshop && st.stats.canDeploy && pk.hp > 0 && SA.isGun(pk.id) && !SA.isParkedPart(pk) &&
-        !(layer === 'body' && st.stats.blocked.some(b => b.r === r && b.c === c));
       ctxEl.append(h('div', { class: 'acts' },
-          canTest ? h('button', { class: 'btn small', 'data-page-key': 'test-fire', title: SA.Config.text('range_free'),
-            onclick: () => SA.Battle.testFire(pk.id) }, SA.Config.text('range_fire')) : null,
-          has('upgrade') && pk.hp > 0 && lv < SA.K.UP_MAX ? h('button', { class: 'btn small', title: SA.Config.text("editor_d4928db19a49", `${Math.round(SA.upHp(pk.id) * 100)}`, `${SA.K.UP_KG}`), onclick: () => upgrade(pk) },
+          canArmor && pk.hp > 0 && lv < SA.K.UP_MAX ? h('button', { class: 'btn small', title: SA.Config.text('editor_d4928db19a49', Math.round(SA.upHp(pk.id) * 100), SA.tons(SA.K.UP_KG)), onclick: () => upgrade(pk) },
             SA.Config.text("editor_3159ee17bc6b", `${upName}`, `${lv + 1}`, `${money(SA.upCost(pk.id, lv + 1))}`)) : null,
           has('upgrade') && pk.hp > 0 && refitInfo && refitInfo.level < K.UP_MAX ? h('button', { class: 'btn small', disabled: !SA.V.bipedOf(v), title: SA.V.bipedOf(v) ? SA.refitInfo(pk, refitInfo.level + 1).text : '专项改造仅限双足，请先移到双足底盘上。', onclick: () => refit(pk) },
             `${refitInfo.name} ${refitInfo.level + 1} · ${money(SA.upCost(pk.id, refitInfo.level + 1))}`) : null,
@@ -1315,7 +1343,11 @@ SA.Editor = (() => {
       toolsEl.append(title(SA.Config.text('camp_ui_77209467c816'), h('div', { class: 'bp-codes' },
         h('button', { class: 'btn small', title: SA.Config.text('editor_0ff3efae1125'),
           onclick: () => shareDialog(veh().name, SA.V.encode(veh()), veh()) }, SA.Config.text('editor_bp_share')),
-        h('button', { class: 'btn small', title: SA.Config.text('editor_e3eeaa364bd3'), onclick: importDialog }, SA.Config.text('editor_bp_import')))));
+        h('button', { class: 'btn small', title: SA.Config.text('editor_e3eeaa364bd3'), onclick: importDialog }, SA.Config.text('editor_bp_import')))),
+        h('div', { class: 'panel-row bp-actions' },
+          h('button', { class: 'btn small primary bp-save', title: SA.Config.text('editor_e19b8383bcef'), onclick: saveBlueprint },
+            h('span', { 'aria-hidden': true }, '＋'), SA.Config.text('editor_12e06b04ad77')),
+          h('button', { class: 'btn small', onclick: () => setDock('mods') }, SA.Config.text('editor_bp_back'))));
       return;
     }
     const owned = Object.values(d().inv).reduce((a, n) => a + n, 0), hint = shopHint();
@@ -1358,7 +1390,8 @@ SA.Editor = (() => {
     // 换选件、改车、切目录、关商店或取消时，原落点不能留到下一次购买。
     if (st.offer && (st.sel !== st.offer.key || st.offer.stats !== st.stats || st.dock !== 'mods' ||
         st.cat !== 'all' && st.cat !== M[kid(st.offer.key)].cat)) st.offer = null;
-    if (st.offer) SA.PX.ui.tipHide();
+    // 纸条挂在页面根部。清单被销毁时不一定触发移出事件，切换蓝图后不能留下上一件的说明。
+    SA.PX.ui.tipHide();
     const keep = invEl.scrollTop;
     invEl.innerHTML = '';
     if (st.dock === 'bps') { tabsEl.innerHTML = ''; renderBps(); invEl.scrollTop = keep; return; }
@@ -1418,7 +1451,7 @@ SA.Editor = (() => {
           : h('span', { class: 'cnt buy' }, h('b', {}, partPrice(id)), h('small', {}, routeMode() ? SA.Config.text('route_craft_verb') : SA.Config.text("editor_cc6f86bd41a6"))));
         if (n && !shop && (st.rewards?.has(key) || d().opening?.phase === 'build')) row.classList.add('earned');
         // 触屏松手会重排清单。蓝图选件和报价期间，不让落回原货架的悬停纸条挡住图纸和操作键。
-        if (!st.first && (st.desktop || (!st.offer && !st.pick))) SA.PX.ui.tip(row, () => modTip(id, mt, cell));
+        if (!st.first && (st.desktop || (!st.offer && !st.pick && !st.up))) SA.PX.ui.tip(row, () => modTip(id, mt, cell));
         if ((st.first && st.build) || (!n && !soldHere)) row.disabled = true;
         row.addEventListener('pointerdown', (e) => { if (e.button === 0) beginPress(e, { kind: 'inv', id, key }); });
         row.addEventListener('pointermove', onMove);
@@ -1462,12 +1495,12 @@ SA.Editor = (() => {
   }
 
   // ---------- 个人蓝图：保存当前布局，点每张图旁的换装键直接使用 ----------
-  // 新图永远排第一。只在看图时刷新清单，在装车时快存不打断选件、缩放或商店操作。
+  // 保存按钮放在蓝图目录内，保存后回到首行，立即可见新设计。
   function saveBlueprint() {
     const name = SA.Blueprints.save();
     if (!name) { SA.UI.toast(SA.Config.text('editor_bp_failed')); return; }
     SA.UI.toast(SA.Config.text('editor_3ba65d126dd6', name));
-    if (st.dock === 'bps') { st.bp = null; renderInv(); invEl.scrollTop = 0; }
+    st.bp = null; renderInv(); invEl.scrollTop = 0;
   }
 
   // 只有确认装车成功才回零件清单，取消付款或被锁定时保留所浏览的蓝图。
@@ -1779,7 +1812,8 @@ SA.Editor = (() => {
     }
     if (st.drag && st.drag.kind === 'cell' && !hv) return { text: SA.Config.text("editor_41244e613de2", `${M[st.drag.id].name}`) };
     if (hv && !SA.V.inRegion(v, hv.r, hv.c)) return { text: SA.Config.text("vehicle_bd09be8e512a"), err: true };
-    if (st.msg && now - st.msg.at < 2600) return st.msg;
+    // 连续升材时优先报下一件的价格，上一件的成功消息不能遮住新报价。
+    if (st.msg && now - st.msg.at < 2600 && !(st.up && hv)) return st.msg;
     if (st.up && st.shift && hv) {
       const p = upPlan();
       return p ? { text: SA.Config.text('editor_up_all_tip', `${p.list.length}`, p.from, p.to, money(p.cost)) } : { text: SA.Config.text('editor_up_none'), err: true };
@@ -2191,6 +2225,18 @@ SA.Editor = (() => {
     tipEl.classList.toggle('lens-left', lens === 'left');
     tipEl.classList.toggle('lens-right', lens === 'right');
     const tip = tipText();
+    // 指针在工具栏、弹窗或画布外时恢复系统光标。没有可升目标时不播放催促动画。
+    if (upCursor) {
+      const visible = st.up && st.mouseX != null && !st.drag && cv.matches(':hover') && document.querySelector('#modal').hidden;
+      if (upCursor.hidden === visible) {
+        upCursor.hidden = !visible;
+        cv.classList.toggle('upgrade-pointer', visible);
+      }
+      if (visible) {
+        upCursor.style.transform = `translate(${Math.round(st.mouseX)}px, ${Math.round(st.mouseY)}px)`;
+        upCursor.classList.toggle('ready', !tip?.err && (st.shift || !!upTarget(hv)));
+      }
+    }
     const describe = !!falls && !tip?.err;
     const text = describe ? (st.desktop && tip ? tip.text + ' · ' : '') + SA.Config.text('editor_support_loss') : tip?.text || '';
     if (tipEl._t !== text) { tipEl._t = text; tipEl.textContent = text; tipEl.hidden = !text; }

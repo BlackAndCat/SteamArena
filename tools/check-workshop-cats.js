@@ -45,12 +45,34 @@ f.listeners.get('pointerdown')({ type: 'pointerdown', button: 0, clientX: visito
 assert.equal(f.state().sounds, 1);
 assert.equal(prevented, false);
 
+// 单一停留点隔离命中测试，确认旧尺寸的透明外沿不再响应点击或阻挡落件。
+function singleCat() {
+  const sample = fixture(true), lookup = sample.root.querySelector;
+  sample.root.querySelector = selector => selector === '.plate-name' ? lookup(selector) : null;
+  const painted = sample.tick(0, () => false);
+  assert.equal(painted.length, 1);
+  return { sample, cat: painted[0] };
+}
+const probe = singleCat();
+for (const [x, y, expected] of [[54, -10, 1], [55, -10, 1], [0, -90, 2], [0, -91, 2], [0, 16, 3], [0, 17, 3]]) {
+  probe.sample.listeners.get('pointerdown')({ type: 'pointerdown', button: 0,
+    clientX: probe.cat.x + x, clientY: probe.cat.y + y, target: { closest: () => null } });
+  assert.equal(probe.sample.state().sounds, expected, '点击范围未随猫缩小');
+}
+probe.sample.cats.dispose();
+for (const [x, y, expected] of [[39, -20, true], [40, -20, false], [0, -69, true], [0, -70, false]]) {
+  const { sample, cat } = singleCat();
+  assert.equal(sample.cats.displace({ x: cat.x + x, y: cat.y + y, width: 0.2, height: 0.2 }), expected,
+    '落件身体范围未随猫缩小');
+  sample.cats.dispose();
+}
+
 // 长时间不碰右侧可触发摇钮；关闭车间必须取消动画、删除节点和所有局部监听。
 const regions = new Set();
 for (let i = 4; i <= 2200; i++) {
   const next = f.tick(i * 0.05);
   assert.equal(next.length, 3, '额外访客使猫超过三只');
-  assert.ok(next.every(cat => cat.r === 39), '面板和纸面猫大小不同');
+  assert.ok(next.every(cat => cat.r === 27), '面板和纸面猫大小不同');
   for (const cat of next) {
     regions.add(cat.x < 400 ? 'leftOrPaper' : cat.x > 900 ? 'right' : 'bottom');
   }
@@ -67,7 +89,7 @@ const panelHeights = new Set();
 for (let i = 1; i <= 24; i++) {
   const sample = fixture(true, i);
   for (const cat of sample.tick(0)) {
-    assert.ok(cat.y >= 140, '猫的头顶超出视口');
+    assert.ok(cat.y >= 97, '猫的头顶超出视口');
     if (cat.x > 970 && cat.x < 1130) panelHeights.add(cat.y);
   }
   sample.cats.dispose();

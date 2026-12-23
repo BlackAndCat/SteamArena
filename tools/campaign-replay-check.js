@@ -184,7 +184,11 @@ function run() {
     const id = rule.stages[slot] || rule.cars[slot - rule.stages.length].name;
     expected.encounters[id] = true;
     expected.battles++;
-    if (outcome === 'win') expected.money += entry.prize;
+    // 夹具判胜时没有实弹击毁敌方目标，己方只受损、不掉件。
+    // 因此只有抽到保全零件的签并获胜时，才应在基础奖金外支付票面彩头。
+    const bonus = outcome === 'win' && entry.goal === 'intact' ? entry.bonus : 0;
+    assert.strictEqual(settlement.bonus, bonus, '商业彩头与开赛目标不符');
+    if (outcome === 'win') expected.money += entry.prize + bonus;
     assert.deepStrictEqual(snapshot(SA), expected, '商业复赛只应记本局对手、报价和出战次数');
     assert.equal(settlement.pre.length, 0);
     const paid = snapshot(SA);

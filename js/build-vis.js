@@ -192,4 +192,4 @@ SA.BUILD_VIS += '+commercial-offer'; // 选中签的额外现金条件与基础�
 SA.BUILD_VIS += '+queen-shadow'; // 巨炮保险灯与锁定同步，虚线弹影出膛后改为实线。
 SA.BUILD_VIS += '+support-outline'; // 蓝图按需描出支点损毁会牵连的零件，选件操作留在可视区。
 SA.BUILD_VIS += '+heat-receipt'; // 停摆后核对水量与泄压记录，正式赛接受白旗后保留投降理由。
-SA.BUILD_VIS += '+test-range'; // 在已安装炮组试射，按开炮时的瞄点核对实扣与装甲。
+SA.BUILD_VIS += '+garage-tools'; // 合并蓝图、升材光标、车间猫缩小，简化性能单，缴获页保留白旗理由。

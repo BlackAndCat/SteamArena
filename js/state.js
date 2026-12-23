@@ -418,8 +418,19 @@ SA.S = (() => {
   function applyPlan(p) {
       if (p.blocked.length || p.requests.some(x => parkedPart(x.cell)) || Object.keys(p.buy).some(blockedPurchase)) return false;
       for (const id in p.buy) SA.S.addInv(id, p.buy[id], SA.buyMt(id));
-      for (const { cell, r, c, layer, stock } of p.requests) {
-        const key = p.identity(cell), reuse = p.pool[key] && p.pool[key].shift();
+      // 报价已经选好了要复用的实物。先给同一格的同款件留位，再用余下的补空位。
+      // 只在报价选中的前几件里找，不能改变退库、维修、改装折价或旧蓝图迁移的账单。
+      const remaining = { ...p.need };
+      for (const req of p.requests) {
+        if (req.stock) continue;
+        const key = p.identity(req.cell), pool = p.pool[key];
+        const i = pool?.indexOf(d().vehicle[req.layer][req.r][req.c]) ?? -1;
+        if (i < 0 || i >= remaining[key]) continue;
+        req.kept = pool.splice(i, 1)[0];
+        remaining[key]--;
+      }
+      for (const { cell, r, c, layer, stock, kept } of p.requests) {
+        const key = p.identity(cell), reuse = kept || p.pool[key]?.shift();
         const saved = !reuse && p.stock[key].shift();
         const item = reuse || takeStock(cell.id, saved ? saved.mt || 1 : SA.buyMt(cell.id), SA.uniqueRule(cell)?.key || null);
         if (stock) addInv(item.id, 1, item.mt || 1, item);
@@ -1038,6 +1049,8 @@ SA.S = (() => {
     return true;
   }
   function upgradeCell(cell, lv) {
+    // 普通强化不再给武器加炮盾，已有等级不变。材质升级走独立的 upgradeMaterial。
+    if (SA.isWeapon(cell.id)) return false;
     const before = SA.V.maxHp(cell);
     cell.lv = lv;
     if (cell.hp > 0) cell.hp += SA.V.maxHp(cell) - before;

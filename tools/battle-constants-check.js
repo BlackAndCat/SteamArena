@@ -50,7 +50,8 @@ function checkDescriptionsAndRicochet(SA) {
   const old = SA.K.BATTLE.STORE_RELEASE_PER_SEC;
   try {
     SA.K.BATTLE.STORE_RELEASE_PER_SEC = old + 7;
-    assert(tank.desc.includes(String(old + 7)) && core.desc.includes(String(old + 7)), '说明未随释放常量更新');
+    const power = SA.Phys.fmtPower(old + 7);
+    assert(tank.desc.includes(power) && core.desc.includes(power), '说明未随释放常量更新为公制马力');
   } finally {
     SA.K.BATTLE.STORE_RELEASE_PER_SEC = old;
   }

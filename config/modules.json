@@ -958,7 +958,7 @@
       "kg": 190,
       "q": 1,
       "repairRate": 0.1,
-      "descTemplate": "蓄压罐：动力富余时储存蒸汽能量，动力不足时最多补 {BATTLE.STORE_RELEASE_PER_SEC} kW，容量 1000 kJ；存量过半被毁会爆炸。"
+      "descTemplate": "储存多余的动力，动力不足时最多补充 {BATTLE.STORE_RELEASE_PER_SEC}。储量超过一半时被毁会爆炸。"
     },
     "pressure_chamber": {
       "name": "加压舱",
@@ -1145,7 +1145,7 @@
       "wild": 0.05,
       "rest": 0,
       "aimT": 0.7,
-      "desc": "T4～T6 喷火器：射程 170px、±10° 锥形持续喷火；向对手机组传热 300 kW、对命中模块造成持续伤害 4/秒，自身回路产热 150 kW。",
+      "desc": "近距离持续喷火，损伤命中的部件并加热敌车。喷火时自身也会升温。",
       "penetration": 99,
       "repairRate": 0.12,
       "vis": [
@@ -1197,7 +1197,7 @@
       "wild": 0.05,
       "rest": 0,
       "aimT": 0.1,
-      "desc": "T1～T3 蒸汽喷射器：射程 170px、±10° 蒸汽锥，额定轴功率 20 kW；连续喷射向对手传热 200 kW，自身产热 75 kW，储水仅用于冷却。钢材料为上限。",
+      "desc": "喷出的蒸汽能产生推力并加热敌车。储水只用于冷却。",
       "penetration": 99,
       "repairRate": 0.12,
       "vis": [
@@ -1231,7 +1231,7 @@
       "q": 2,
       "special": "pressure-buffer",
       "repairRate": 0.24,
-      "descTemplate": "铁甲圣堂的压力核心，能输出轴功率、蓄压、储水，还能给回路散热。蓄压最多释放 {BATTLE.STORE_RELEASE_PER_SEC} kW，回路余热 ×0.9。Boss 战利品。"
+      "descTemplate": "铁甲圣堂战利品。提供动力和冷却，能储水、储能。动力不足时最多补充 {BATTLE.STORE_RELEASE_PER_SEC}。回路余热减少 10%。"
     },
     "boss_lens": {
       "name": "公爵测距棱镜",
@@ -1317,7 +1317,7 @@
       "q": 1,
       "cool": 200,
       "kg": 300,
-      "desc": "机组回路比环境高 30°C 时额定水冷 200 kW；蒸发每 1 L 水约移走 2257 kJ 热量。",
+      "desc": "回路升温后自动供水，越热供水越快。温度过高时，同样多的水能带走的热量会逐渐减少。",
       "repairRate": 0.06,
       "vis": [
         1,
@@ -3155,7 +3155,7 @@
         "kg": 190,
         "q": 1,
         "repairRate": 0.1,
-        "descTemplate": "蓄压罐：动力富余时储存蒸汽能量，动力不足时最多补 {BATTLE.STORE_RELEASE_PER_SEC} kW，容量 1000 kJ；存量过半被毁会爆炸。"
+        "descTemplate": "储存多余的动力，动力不足时最多补充 {BATTLE.STORE_RELEASE_PER_SEC}。储量超过一半时被毁会爆炸。"
       },
       "pressure_chamber": {
         "name": "加压舱",
@@ -3342,7 +3342,7 @@
         "wild": 0.05,
         "rest": 0,
         "aimT": 0.7,
-        "desc": "T4～T6 喷火器：射程 170px、±10° 锥形持续喷火；向对手机组传热 300 kW、对命中模块造成持续伤害 4/秒，自身回路产热 150 kW。",
+        "desc": "近距离持续喷火，损伤命中的部件并加热敌车。喷火时自身也会升温。",
         "penetration": 99,
         "repairRate": 0.12,
         "vis": [
@@ -3394,7 +3394,7 @@
         "wild": 0.05,
         "rest": 0,
         "aimT": 0.1,
-        "desc": "T1～T3 蒸汽喷射器：射程 170px、±10° 蒸汽锥，额定轴功率 20 kW；连续喷射向对手传热 200 kW，自身产热 75 kW，储水仅用于冷却。钢材料为上限。",
+        "desc": "喷出的蒸汽能产生推力并加热敌车。储水只用于冷却。",
         "penetration": 99,
         "repairRate": 0.12,
         "vis": [
@@ -3428,7 +3428,7 @@
         "q": 2,
         "special": "pressure-buffer",
         "repairRate": 0.24,
-        "descTemplate": "铁甲圣堂的压力核心，能输出轴功率、蓄压、储水，还能给回路散热。蓄压最多释放 {BATTLE.STORE_RELEASE_PER_SEC} kW，回路余热 ×0.9。Boss 战利品。"
+        "descTemplate": "铁甲圣堂战利品。提供动力和冷却，能储水、储能。动力不足时最多补充 {BATTLE.STORE_RELEASE_PER_SEC}。回路余热减少 10%。"
       },
       "boss_lens": {
         "name": "公爵测距棱镜",
@@ -3514,7 +3514,7 @@
         "q": 1,
         "cool": 200,
         "kg": 300,
-        "desc": "机组回路比环境高 30°C 时额定水冷 200 kW；蒸发每 1 L 水约移走 2257 kJ 热量。",
+        "desc": "回路升温后自动供水，越热供水越快。温度过高时，同样多的水能带走的热量会逐渐减少。",
         "repairRate": 0.06,
         "vis": [
           1,

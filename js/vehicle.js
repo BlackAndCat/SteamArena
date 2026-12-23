@@ -935,7 +935,7 @@ SA.V = (() => {
     if (!s.boilers) s.problems.push(SA.Config.text("vehicle_fdab84d99c43"));
     // 出战先按原始载重判定，正差额最少显示 0.1 kg，避免两端同为 12.6 t 或舍入为零。
     s.overloadKg = s.chassis && s.loadKg > s.load ? Math.max(0.1, +(s.loadKg - s.load).toFixed(1)) : 0;
-    if (s.overloadKg) s.problems.push(SA.Config.text("vehicle_4fe380eb9d59", s.overloadKg, SA.tons(s.load)));
+    if (s.overloadKg) s.problems.push(SA.Config.text("vehicle_4fe380eb9d59", SA.tons(s.overloadKg, 4), SA.tons(s.load)));
     s.issues = issues(v);
     if (s.issues.length) s.problems.push(SA.Config.text("vehicle_ed6884f4d489", `${s.issues.length}`));
     // 履带是一个整体：有一段被毁就整条掉链，修好之前开不动

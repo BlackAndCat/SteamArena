@@ -38,10 +38,12 @@ SA.CampUI = (() => {
       SA.Config.text(hurt ? 'salvage_repair_swap' : 'salvage_swap', before, after)) };
   }
 
-  function salvageDialog(survivors, next, received, onReport = false, claimed = []) {
+  function salvageDialog(survivors, next, received, onReport = false, claimed = [], flag = null) {
     const opts = salvageOptions(survivors).sort((a, b) => !!b.unique - !!a.unique);
     if (!opts.length) { next(); return; }
     const list = h('div', { class: 'salvage' });
+    // 选择额外缴获时还没见到战报。沿用战报上的同一条白旗判词，说明完整车体为何停战。
+    if (flag) list.append(flag);
     // 绿色回执没有领取键，也不占三个候选位。跳过缴获只会放弃下方的额外一件。
     if (claimed.length) list.append(h('div', { class: 'salvage-claimed' },
       h('b', {}, '✓ ', SA.Config.text('arena_first_win_claimed')),

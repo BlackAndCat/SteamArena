@@ -948,6 +948,9 @@ html, body { background: var(--px-desk, none) 0 0 / 256px 64px, #2e1b0f; }
 .panel-body .gold, .panel-body b.gold { color: #9a3a14; }
 .panel-body .warn { background: none; border: 0; border-left: 3px solid #b8391b; color: #2a1a05; padding: 2px 8px; }
 .panel-body .warn.bad { color: #b8391b; font-weight: 700; }
+.warn .trim-title, .warn .trim-part { display: block; color: #47311c; line-height: 1.45; }
+.warn .trim-title { margin-top: 5px; }
+.warn .trim-part { font-weight: 400; }
 .panel-body .dlg-item, .panel-body .salvage .dlg-item { background: rgba(255, 250, 235, .35); border: 2px solid #b59c6c; color: #2a1a05; }
 .panel-body .chip { color: #2a1a05; border-color: #7a6448; background: rgba(255, 250, 235, .4); }
 .panel-body .chip.mat { color: #2a1a05; border-color: var(--mat); box-shadow: inset 4px 0 0 var(--mat); }
@@ -1316,18 +1319,6 @@ body[data-yard] #screen { min-height: 0; }
 .bt.touchui .bt-part { bottom: 3px; padding: 2px 5px; font-size: 12px; gap: 5px; }
 .bt.touchui .bt-part span { font-size: 12px; }
 .bt-top { position: absolute; left: 10px; right: 10px; top: 8px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; line-height: 1.2; }
-/* 靶场沿用战场上沿，只有两个按钮截获输入，穿过读数仍可直接瞄准。 */
-.bt-top.bt-range { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: start; }
-.bt-range button { pointer-events: auto; min-height: 36px; justify-self: start; }
-.bt-range button:last-child { justify-self: end; }
-.range-plate { display: grid; gap: 3px; padding: 4px 10px; color: #ddd6c3; line-height: 1.22; font-size: 14px; text-align: center; }
-.range-plate strong { color: #ffe49c; font-size: 16px; }
-.range-plate .through { color: #97e7dc; }
-.range-plate :is(.bounce,.stop) { color: #ffb18a; }
-.bt.touchui .bt-range { top: 3px; gap: 3px; grid-template-columns: minmax(62px, 1fr) minmax(0, 2.8fr) minmax(62px, 1fr); }
-.bt.touchui .bt-range button { min-width: 0; max-width: 100%; padding: 3px; line-height: 1.1; font-size: 12px; letter-spacing: 0; white-space: normal; }
-.bt.touchui .range-plate { justify-self: center; padding: 3px; gap: 1px; font-size: 11px; border-width: 5px; }
-.bt.touchui .range-plate strong { font-size: 11px; }
 .bt-plate { padding: 0 6px; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; font: bold 15px SimSun, serif; letter-spacing: .08em; white-space: nowrap; }
 .bt-clock { display: grid; justify-items: center; gap: 2px; }
 .bt-clock span { font: bold 12px SimSun, serif; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; letter-spacing: .1em; }
@@ -1656,7 +1647,7 @@ body[data-yard] #screen { min-height: 0; }
   .ed-dock .dock-ctx:empty { display: none; }
   .ed-dock .dock-ctx .info { min-width: 0; flex-basis: auto; font-size: 12px; }
   .ed-dock .dock-ctx .acts { gap: 3px; flex: 1 0 100%; }
-  /* 升级的英文费用较长。按按钮本身的宽度换行，别把文字铺到旁边的试射键上。 */
+  /* 改装的英文费用较长，按按钮宽度换行，避免遮住旁边的拆下键。 */
   .ed-dock .dock-ctx .acts .btn { flex: 1 1 auto; min-height: 34px; padding: 2px; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
   .ed-cat .ed-panel { border-width: 6px; }
   .ed-tabs { overflow-y: auto; padding-top: 4px; }
@@ -1696,7 +1687,7 @@ body[data-yard] #screen { min-height: 0; }
   .ed-sheet .plate-name { min-height: 30px; font-size: 14px; letter-spacing: 0; }
   .ed-sheet-row { flex-wrap: wrap; gap: 2px; }
   .ed-sheet .px-stats { gap: 8px; min-width: 0; }
-  /* 窄屏仍让数值与齿条共用第二行，J 等单位不拆行。 */
+  /* 窄屏仍让数值与齿条共用第二行，单位不拆行。 */
   .ed-sheet .px-row > .nm { font-size: 12px; letter-spacing: 0; }
   .ed-sheet .px-row > span:nth-child(3) { font-size: 12px; }
   .ed-main { min-width: 0; gap: 0; }
@@ -2321,7 +2312,20 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .ed-repair-button:disabled { opacity: .45; cursor: default; filter: grayscale(1); }
 .ed-repair-icon { font-size: 20px; }
 
-/* 保存与换装并列，工具栏在蓝图解锁后也不覆盖车身。 */
+/* 指针左上角是选件热点，只有旁边的升材徽记轻微上浮，避免动画改变落点。 */
+.ed-stage > canvas.upgrade-pointer { cursor: none; }
+.up-cursor { position: fixed; z-index: 72; top: 0; left: 0; pointer-events: none; }
+.up-cursor::before { content: ""; position: absolute; width: 10px; height: 13px; background: #fff3c2;
+  clip-path: polygon(0 0, 100% 70%, 47% 70%, 0 100%); }
+.up-cursor { filter: drop-shadow(1px 1px 0 #241808) drop-shadow(-1px -1px 0 #241808); }
+.up-cursor canvas { position: absolute; top: -15px; left: 9px; padding: 2px; background: #554532; border: 2px solid #b2945b; filter: grayscale(1); }
+.up-cursor.ready canvas { filter: none; background: #71401c; border-color: #e2b45d; animation: upgrade-rise .75s steps(3) infinite alternate; }
+@keyframes upgrade-rise { to { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .up-cursor.ready canvas { animation: none; }
+}
+
+/* 蓝图使用单个入口。保存、换装及导入操作收在同一个目录里。 */
 .ed-view.compact-tools { justify-content: center; gap: 2px; }
 .ed-stage > .ed-view.compact-tools { width: 100%; }
 .compact-tools > * { flex: 1 1 80px; min-width: 44px; max-width: 96px; }
@@ -2329,21 +2333,23 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   gap: 1px; padding: 0; height: 44px; border-width: 4px; border-image-width: 5px;
   font: 600 12px/1.1 Arial, "Microsoft YaHei", sans-serif; letter-spacing: 0; }
 .compact-tools .ed-layer span { font: bold 18px/1 Arial, sans-serif; }
-.compact-tools .bp-btn:last-child { min-width: 58px; }
+.compact-tools .material-up { min-width: 68px; max-width: 130px; white-space: normal; }
+.compact-tools .material-up canvas { flex-shrink: 0; }
 .ed-view.compact-tools:has(.bp-switch) { flex-wrap: nowrap; }
-.bp-save > span { color: #f5d77a; font: bold 18px/1 Arial, sans-serif; }
+.bp-save > span { font: bold 16px/1 Arial, sans-serif; }
+.panel-tools .bp-actions { flex-wrap: nowrap; }
+.panel-tools .bp-actions .btn { min-width: 0; padding: 3px 6px; white-space: normal; font-size: 13px; letter-spacing: 0; }
 @media (max-width: 1100px) {
-  .bp-item .btn, .bp-codes .btn { letter-spacing: 0; font: 600 12px/1.1 Arial, "Microsoft YaHei", sans-serif; padding: 2px 4px; border-width: 4px; border-image-width: 5px; }
+  .bp-item .btn, .bp-codes .btn, .panel-tools .bp-actions .btn { letter-spacing: 0; font: 600 12px/1.1 Arial, "Microsoft YaHei", sans-serif; padding: 2px 4px; border-width: 4px; border-image-width: 5px; }
   .bp-item .bp-apply { min-width: 44px; min-height: 44px; }
   .bp-item .bprow { gap: 4px; padding: 3px; }
   .bp-item .bp-pic { width: 74px; height: 46px; }
   .panel-title:has(.bp-codes) { flex-wrap: wrap; gap: 4px; }
 }
-/* 横屏最窄只有 206px，两枚蓝图键独占第二排，保留原有切层和维修的点击面积。 */
+/* 窄横屏三键仍在同一行，英文长名称独占按钮内的两行。 */
 @media (orientation: landscape) and (max-width: 1100px) {
-  .ed-view.compact-tools:has(.bp-switch) { flex-wrap: wrap; }
-  .compact-tools:has(.bp-switch) > :not(.bp-save, .bp-switch) { flex-basis: 30%; }
-  .compact-tools .bp-save, .compact-tools .bp-switch { order: 1; flex: 1 0 46%; max-width: none; flex-direction: row; gap: 4px; }
+  .compact-tools:has(.bp-switch) > * { flex-basis: 30%; max-width: none; }
+  .compact-tools .material-up { flex-grow: 1.5; }
   .ed-cat .bp-item .nm { font-size: 12px; }
 }
 

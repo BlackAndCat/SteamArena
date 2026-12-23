@@ -43,6 +43,8 @@ function applyDescTemplates(table) {
     Object.defineProperty(module, 'desc', { enumerable: true, configurable: true, get() {
       return template.replace(/\{([A-Z][A-Z0-9_.]*)\}/g, (_, path) => {
         const value = path.split('.').reduce((part, key) => part?.[key], SA.K);
+        // 释放上限在规则里仍为 kW，动态说明与性能单共用马力换算。
+        if (path === 'BATTLE.STORE_RELEASE_PER_SEC') return SA.Phys.fmtPower(value);
         return value === undefined ? '' : String(value);
       });
     } });
@@ -70,8 +72,9 @@ SA.maxMt = (id) => SA.MODULES[id].maxMt || SA.MAT_MAX;
 SA.materialId = (id, mt) => id === 'flamer' && mt < 4 ? 'steamjet' : id === 'steamjet' && mt > 3 ? 'flamer' : id;
 // 模块重量（kg）：基础重量（按面积折算）+ 自身重量 + 改装加重
 SA.weightOf = (cell) => { const f = SA.fp(cell.id); return SA.K.WEIGHT_BASE * f.w * f.h / 4 + (SA.MODULES[cell.id].kg || 0) + (cell.lv || 0) * SA.K.UP_KG; };
-const fmtT = (kg) => `${(kg / 1000).toFixed(kg < 10000 ? 2 : 1)} t`;
-SA.tons = fmtT;
+// 选件和主条按吨保留至多两位。付款前的微小差额可精确到 0.0001 吨，
+// 只改变读数，承重、碰撞和存档仍使用原始千克值。
+SA.tons = (kg, digits = 2) => SA.Config.text('unit_tonnes', +(kg / 1000).toFixed(digits));
 SA.kmh = (pxs) => `${(pxs * SA.K.KMH).toFixed(1)} km/h`;
 // 动力与牵引的统一量纲：锅炉标称轴功率 kW，显示为公制马力 PS；1 L 冷却储水约为 1 kg。
 SA.Phys = {
@@ -85,10 +88,14 @@ SA.Phys = {
   heatCapacity: kg => 8 * 4.18 + Math.max(0, kg) * 0.02 * 0.5, // 8 L 循环水及参与换热的 2% 金属（0.5 kJ/kg/K）
   heatMax: kg => (120 - 20) * SA.Phys.heatCapacity(kg),
   temp: (heat, cap) => 20 + heat / Math.max(1, cap),
-  fmtPower: kw => SA.Config.text('unit_horsepower', SA.Phys.kwToPs(kw).toFixed(1)),
-  fmtKw: kw => `${kw.toFixed(1)} kW`,
+  fmtPower: kw => SA.Config.text('unit_horsepower', +SA.Phys.kwToPs(kw).toFixed(1)),
+  // 蓄压罐储存的是机械能，一匹持续一秒对应 0.73549875 kJ。
+  fmtStore: kj => SA.Config.text('unit_stored_power', +SA.Phys.kwToPs(kj).toFixed(1)),
   fmtWater: l => `${l.toFixed(1)} L`,
-  fmtHeat: kj => `${kj.toFixed(0)} kJ`,
+  // 展示时每 50 kJ 折成一点。产热与冷却按同一比例换算，每发和每秒的小量保留两位。
+  heatPoints: kj => kj / 50,
+  fmtHeat: kj => SA.Config.text('unit_heat', +SA.Phys.heatPoints(kj).toFixed(2)),
+  fmtHeatRate: kw => SA.Config.text('unit_heat_rate', +SA.Phys.heatPoints(kw).toFixed(2)),
   fmtTemp: c => `${c.toFixed(0)} °C`,
   // 温控阀供水功率（kW）：默认 60 °C 开始、90 °C 全开；低温巡航交给干冷，流量倍率封顶 3。
   waterCoolingPower: (cool, heat, cap, flow = SA.K.WATER_FLOW, softLimit = SA.K.WATER_SOFT_LIMIT, coolFull = SA.K.COOL_FULL) => cool * Math.max(0, Math.min(3, flow))
@@ -115,8 +122,8 @@ SA.Phys = {
 };
 // 撞击伤害倍率：跟车重成正比（6 t 为 ×1），0.5 ~ 3 倍
 SA.ramMul = (kg) => Math.max(0.5, Math.min(3, kg / 6000));
-// 改装：武器加炮盾，底盘加裙板，撞击件加厚撞面，其余加附加装甲
-SA.upName = (id) => SA.Config.text(SA.isWeapon(id) ? 'editor_refit_gun' : SA.MODULES[id].layer === 'chassis' ? 'editor_refit_skirt' : SA.MODULES[id].layer === 'ram' ? 'editor_refit_ram' : 'editor_refit_armor');
+// 武器不再提供炮盾改装。旧车已有的强化等级仍计入耐久和重量。
+SA.upName = (id) => SA.isWeapon(id) ? '' : SA.Config.text(SA.MODULES[id].layer === 'chassis' ? 'editor_refit_skirt' : SA.MODULES[id].layer === 'ram' ? 'editor_refit_ram' : 'editor_refit_armor');
 SA.upHp = (id) => (SA.isWeapon(id) ? 0.3 : 0.25);   // 每级耐久 +%
 SA.upCost = (id, lv) => Math.round(SA.MODULES[id].price * SA.K.UP_COST * lv);
 // 专项改造：基础骑士件恒为双足专属，通用动力／冷却件完成骑士改造后才限制底盘。

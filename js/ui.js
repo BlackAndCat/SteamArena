@@ -244,13 +244,14 @@ SA.UI = (() => {
     });
     return el;
   }
-  // 热模拟中的能量单位为 kJ；性能条换算为 J，不能仅给原数值追加单位。
+  // 热量条只显示整数点。填充按实际能量连续变化，提前四舍五入不能让玩家误以为已经过热。
   function heatMeter(s, heat = 0, seconds = null) {
-    const max = Math.round(s.heatMax), value = Math.min(max, Math.round(heat));
-    const joules = energy => Math.round(energy * 1000).toLocaleString();
-    const bar = SA.PX.ui.meter({ k: 'heat', name: SA.Config.text('editor_heat'), val: joules(heat) + '/' + joules(s.heatMax) + ' J', pct: value / max }, { w: 50 });
-    // 像素数字字库没有 J；能量用普通文本保留完整单位，也避免窄屏被长画布撑开。
-    bar.children[2].textContent = joules(Math.max(0, Math.min(heat, s.heatMax))) + ' / ' + joules(s.heatMax) + ' J';
+    const max = Math.max(1, Math.round(SA.Phys.heatPoints(s.heatMax)));
+    const pct = Math.min(1, Math.max(0, heat / s.heatMax));
+    const value = pct === 1 ? max : Math.min(max - 1, Math.floor(SA.Phys.heatPoints(Math.max(0, heat))));
+    const val = SA.Config.text('unit_heat', value + ' / ' + max);
+    const bar = SA.PX.ui.meter({ k: 'heat', name: SA.Config.text('editor_heat'), val, pct }, { w: 50 });
+    bar.children[2].textContent = val;
     const forecast = seconds != null ? SA.Config.text('ui_2120a43f4ebd', seconds)
       : Number.isFinite(s.overheat) ? SA.Config.text('ui_43b4be7f8c73', Math.round(s.overheat)) : SA.Config.text('ui_e7c64cf199f7');
     return performanceTip(h('div', { 'data-stat': 'heat', 'data-heat': value + '/' + max }, bar),
@@ -277,8 +278,23 @@ SA.UI = (() => {
     });
   }
 
-  // 动力条两端使用相同的轴功率单位，小数与整车计算一致，避免轻微超额时两端看起来相等。
-  const powerReading = s => f1(s.demand) + '/' + f1(s.supply) + ' kW';
+  // 轴功率两端都转换为公制马力。整车质量及载重条只在末尾标一次单位。
+  const powerReading = s => SA.Config.text('unit_horsepower',
+    f1(SA.Phys.kwToPs(s.demand)) + '/' + f1(SA.Phys.kwToPs(s.supply)));
+  const loadReading = s => s.load ? +(s.loadKg / 1000).toFixed(2) + '/' + SA.tons(s.load) : SA.tons(s.loadKg);
+
+  // 与出战判定共用满水承重。开详情才列出水量和余量，键鼠与触屏沿用同一块提示纸。
+  function loadTip(el, s) {
+    return performanceTip(h('div', { 'data-stat': 'weight' }, el), () => {
+      const line = (key, ...args) => h('div', { class: 'tp-ks' }, SA.Config.text(key, ...args));
+      const lines = [line('load_full', SA.tons(s.loadKg, 4), SA.tons(s.load))];
+      if (s.load) lines.push(s.overloadKg ? line('editor_over_limit', SA.tons(s.overloadKg, 4)) : line('load_left', SA.tons(s.load - s.loadKg, 4)));
+      if (s.water) lines.push(line('load_water', SA.tons(s.water, 4)));
+      // 撞击使用整车质量，腿件虽不占底盘承重仍参与撞击；此处只报车重系数。
+      lines.push(line('ui_2304a7fe5bed', SA.tons(s.weight), SA.tons(s.dryWeight), SA.ramMul(s.weight).toFixed(2)));
+      return lines;
+    });
+  }
 
   // ---------- 像素性能单（界面重建 v3）：齿条表 + 问题；preview = 装上手里零件以后的 stats（棋盘点显示变化）----------
   function pxStats(s, v, preview, showReload) {
@@ -288,9 +304,9 @@ SA.UI = (() => {
     const wScale = Math.max(250, effW(s), preview ? effW(preview) : 0);
     const rows = (x) => [
       { k: 'power', name: SA.Config.text("editor_c9f16bb1e9d3"), pct: x.demand / Math.max(x.supply, x.demand, 1e-6), val: powerReading(x), bad: x.demand > x.supply,
-        note: SA.Config.text("ui_dd2ba6832fa3", `${SA.Phys.fmtKw(x.demand)}`, `${SA.Phys.fmtKw(x.equip)}`, `${SA.Phys.fmtKw(x.drive)}`, `${SA.Phys.fmtPower(x.supply)}`) },
+        note: SA.Config.text("ui_dd2ba6832fa3", `${SA.Phys.fmtPower(x.demand)}`, `${SA.Phys.fmtPower(x.equip)}`, `${SA.Phys.fmtPower(x.drive)}`, `${SA.Phys.fmtPower(x.supply)}`) },
       // 腿件豁免底盘承重。刻度和预览均读载重，详情中的车重和撞击仍按实际质量计算。
-      { k: 'weight', name: SA.Config.text('editor_load'), pct: x.loadKg / Math.max(x.load, x.loadKg, 1e-6), val: SA.tons(x.loadKg), bad: !!x.overloadKg, note: SA.Config.text("ui_2304a7fe5bed", `${SA.tons(x.weight)}`, `${SA.tons(x.dryWeight)}`, `${SA.tons(x.load)}`, `${SA.ramMul(x.weight).toFixed(2)}`) },
+      { k: 'weight', name: SA.Config.text('editor_load'), pct: x.loadKg / Math.max(x.load, x.loadKg, 1e-6), val: loadReading(x), bad: !!x.overloadKg },
       { k: 'speed', name: SA.Config.text("arena_0e14d148b46b"), pct: x.topSpeed / 100, val: SA.kmh(x.topSpeed), note: SA.Config.text("ui_bdad79e35b3e", `${SA.kmh(x.topSpeed)}`, `${SA.kmh(x.speed)}`, `${Math.round((x.speedMul || 0) * 100)}`, `${(x.brake || 0).toFixed(2)}`, `${(x.sway || 0).toFixed(2)}`) },
       ...(showReload ? [{ k: 'reload', name: SA.Config.text('editor_reload'), pct: x.power, val: Math.round(x.power * 100) + '%', note: SA.Guide?.stepText?.('garage.reload') || SA.Config.text('editor_reload') }] : []),
       { k: 'heat' },
@@ -312,6 +328,7 @@ SA.UI = (() => {
         if (severe && g.k === 'speed') el.append(h('span', { class: 'power-stop-note' }, SA.Config.text('editor_no_speed')));
         if (el.dataset) el.dataset.stat = g.k;   // 车间教程按这个指着讲（js/tutorial.js）
         if (g.k === 'reload') return reloadTip(el, s, v);
+        if (g.k === 'weight') return loadTip(el, s);
         return UI.tip(el, () => [h('div', { class: 'tp-nm' }, g.name, ' ', h('span', { class: 'tp-val' }, g.val)),
           h('div', { class: 'tp-ks' }, g.note.split(' · ').map(t => h('div', {}, t)))]);
       }),
@@ -336,8 +353,8 @@ SA.UI = (() => {
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("editor_c9f16bb1e9d3")),
         h('div', { class: 'bar power' }, value(powerReading(s)), h('i', { style: `width:${pct(s.demand, pmax)}` }),
           h('span', { class: 'mark', style: `left:${pct(s.supply, pmax)}`, title: SA.Config.text("ui_837baeae286f") }))),
-      h('div', { class: 'bar-note' }, SA.Config.text("ui_78d2b317ecf0", `${SA.Phys.fmtKw(s.demand)}`, `${SA.Phys.fmtKw(s.equip)}`, `${SA.Phys.fmtKw(s.drive)}`, `${SA.Phys.fmtPower(s.supply)}`, `${SA.Phys.fmtKw(s.supply)}`),
-        s.store ? h('span', { class: SA.Config.text("ui_a29e2c245294") }, SA.Config.text("ui_25c6ce346308", `${SA.Phys.fmtHeat(s.store)}`, `${SA.Phys.fmtKw(SA.K.BATTLE.STORE_RELEASE_PER_SEC)}`)) : null),
+      h('div', { class: 'bar-note' }, SA.Config.text("ui_78d2b317ecf0", `${SA.Phys.fmtPower(s.demand)}`, `${SA.Phys.fmtPower(s.equip)}`, `${SA.Phys.fmtPower(s.drive)}`, `${SA.Phys.fmtPower(s.supply)}`),
+        s.store ? h('span', { class: SA.Config.text("ui_a29e2c245294") }, SA.Config.text("ui_25c6ce346308", `${SA.Phys.fmtStore(s.store)}`, `${SA.Phys.fmtPower(SA.K.BATTLE.STORE_RELEASE_PER_SEC)}`)) : null),
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("ui_5081ead9bbce")),
         h('div', { class: `bar weight ${s.weight > s.load ? 'over' : ''}` }, value(SA.tons(s.weight)), h('i', { style: `width:${pct(s.weight, wmax)}` }),
           h('span', { class: 'cap', style: `left:calc(${pct(s.load, wmax)} - 2px)`, title: SA.Config.text("ui_ef556a1de8c2") }))),
@@ -350,9 +367,9 @@ SA.UI = (() => {
         h('div', { class: 'bar aim' }, value(Math.round(s.aimShrink * 100) + '%'), h('i', { style: `width:${pct(s.aimShrink, SA.K.AIM_SHRINK_MAX)}` }))),
       h('div', { class: 'bar-note' }, SA.Config.text("ui_3b5463a80b95", `${Math.round(s.aimShrink * 100)}`, `${s.aimSpeed.toFixed(2)}`, `${(SA.MODULES.cannon.aimT / s.aimSpeed).toFixed(1)}`)),
       h('div', { class: 'bar-row', title: oh }, h('span', { class: 'name' }, SA.Config.text("ui_941ba5f9ea73")),
-        h('div', { class: 'bar heat' }, value(SA.Phys.fmtHeat(s.heatCapacity)), h('i', { style: `width:${pct(heatShare, 1)}` }))),
-      h('div', { class: 'bar-note' }, SA.Config.text("ui_8081499a3def", `${s.heatCapacity.toFixed(1)}`, `${SA.Phys.fmtKw(s.heatGen + SA.K.IDLE_HEAT)}`, `${SA.Phys.fmtKw(s.cool)}`),
-        s.dryCool ? h('span', { class: SA.Config.text("ui_08b2f31aa1ca") }, SA.Config.text("ui_b8e0c575c812", `${SA.Phys.fmtKw(s.dryCool)}`)) : null),
+        h('div', { class: 'bar heat' }, value(SA.Phys.fmtHeat(s.heatMax)), h('i', { style: `width:${pct(heatShare, 1)}` }))),
+      h('div', { class: 'bar-note' }, SA.Config.text("ui_8081499a3def", `${SA.Phys.fmtHeat(s.heatMax)}`, `${SA.Phys.fmtHeatRate(s.heatGen + SA.K.IDLE_HEAT)}`, `${SA.Phys.fmtHeatRate(s.cool)}`),
+        s.dryCool ? h('span', { class: SA.Config.text("ui_08b2f31aa1ca") }, SA.Config.text("ui_b8e0c575c812", `${SA.Phys.fmtHeatRate(s.dryCool)}`)) : null),
       h('div', { class: 'bar-row' }, h('span', { class: 'name' }, SA.Config.text("battle_327b54d04f71")),
         h('div', { class: 'bar water' }, value(SA.Phys.fmtWater(s.water)), h('i', { style: `width:${pct(s.water, wScale)}` }),
           effWater > s.water ? h('b', { class: 'eff', style: `left:${pct(s.water, wScale)};width:${pct(effWater - s.water, wScale)}`, title: SA.Config.text("ui_9dc2ccc6ba98") }) : null)),
@@ -372,25 +389,28 @@ SA.UI = (() => {
     const m = SA.mod(id, mt);
     const parts = [SA.Config.text("editor_ae508f51291d", `${m.hp}`)];
     if (m.armor) parts.push(SA.Config.text("ui_b9e763ad20da", `${f1(m.armor)}`));
-    if (m.power) parts.push(SA.Config.text("editor_7e866effc5db", `${SA.Phys.fmtKw(m.power)}`));
-    if (m.supply) parts.push(SA.Config.text("ui_e00fabb109dd", `${SA.Phys.fmtPower(m.supply)}`, `${SA.Phys.fmtKw(m.supply)}`), SA.Config.text("ui_5b7c85e16107", `${SA.Phys.fmtKw(m.heatRate)}`));
+    if (m.power) parts.push(SA.Config.text("editor_7e866effc5db", `${SA.Phys.fmtPower(m.power)}`));
+    if (m.supply) parts.push(SA.Config.text("ui_e00fabb109dd", `${SA.Phys.fmtPower(m.supply)}`), SA.Config.text("ui_5b7c85e16107", `${SA.Phys.fmtHeatRate(m.heatRate)}`));
     if (m.load) parts.push(SA.Config.text("editor_ecdf2eb87dc1", `${SA.tons(m.load)}`), SA.Config.text("ui_fdd2cea6a21d", `${SA.kmh(m.speed)}`), SA.Config.text("ui_ccbdfb7e3fae", `${m.accel}`), SA.Config.text("ui_9285d5f1bd99", `${m.brake}`), SA.Config.text("ui_2a5c23686ee1", `${m.sway}`));
     parts.push(SA.Config.text("ui_db0892bbc48e", `${SA.tons(SA.weightOf({ id }))}`));
     // 七管显示每粒伤害与弹数，零伤害水炮仍展示真实装填、射界和耗热。
-    if (m.dmg) parts.push(m.pellets ? SA.Config.text('ui_armory_pellets', m.dmg, m.pellets) : SA.Config.text("editor_0effa98e724c", `${m.dmg}`));
+    // 连续喷射按当前材质的每秒伤害和传热读数展示，不能把一次短脉冲写成整秒伤害。
+    if (m.dmgPerSec) parts.push(SA.Config.text('damage_rate', m.dmgPerSec));
+    else if (m.dmg) parts.push(m.pellets ? SA.Config.text('ui_armory_pellets', m.dmg, m.pellets) : SA.Config.text("editor_0effa98e724c", `${m.dmg}`));
+    if (m.heatToEnemy) parts.push(SA.Config.text('enemy_heat_rate', SA.Phys.fmtHeatRate(m.heatToEnemy)));
     if (m.mineDamage) parts.push(SA.Config.text('ui_armory_mine', m.mineDamage, m.mineCooldown));
     if (m.quenchTime) parts.push(SA.Config.text('ui_armory_quench', m.quenchTime));
     if (m.chargeTime) parts.push(SA.Config.text('ui_armory_charge', m.chargeTime));
-    if (m.dmg || m.quenchTime) parts.push(SA.Config.text("editor_4c4721f23bca", `${m.reload}`), m.indirect ? (m.spread ? SA.Config.text("ui_62edfc3b1a32", `${m.spread}`, `${m.elev[0]}`, `${m.elev[1]}`) : SA.Config.text("ui_76ec43f019a0")) : SA.Config.text("ui_456e52ca73eb", `${m.spread}`, `${m.elev[0]}`, `${m.elev[1]}`), m.heatPerSec ? SA.Config.text("editor_9795e140f483", `${SA.Phys.fmtKw(m.heat)}`) : SA.Config.text("ui_cfa8e0a5b2cf", `${SA.Phys.fmtHeat(m.heat)}`));
+    if (m.dmg || m.quenchTime) parts.push(SA.Config.text("editor_4c4721f23bca", `${m.reload}`), m.indirect ? (m.spread ? SA.Config.text("ui_62edfc3b1a32", `${m.spread}`, `${m.elev[0]}`, `${m.elev[1]}`) : SA.Config.text("ui_76ec43f019a0")) : SA.Config.text("ui_456e52ca73eb", `${m.spread}`, `${m.elev[0]}`, `${m.elev[1]}`), m.heatPerSec ? SA.Config.text("editor_9795e140f483", `${SA.Phys.fmtHeatRate(m.heat)}`) : SA.Config.text("ui_cfa8e0a5b2cf", `${SA.Phys.fmtHeat(m.heat)}`));
     if (m.penetration) parts.push(m.penetration >= 99 ? SA.Config.text("editor_d06576d004d2") : SA.Config.text("ui_25b82177bb7f", `${m.penetration}`, `${m.ricochet ? SA.Config.text("ui_4079b6a3cda8", `${Math.round(m.ricochet * 100)}`) : ''}`));
     if (m.tether) parts.push(SA.Config.text("ui_ae38d4203b57", `${m.tether}`));
-    if (m.store) parts.push(SA.Config.text("editor_397947920edb", `${SA.Phys.fmtHeat(m.store)}`));
-    if (m.dryCool) parts.push(SA.Config.text("editor_6fd4db5f7540", `${SA.Phys.fmtKw(m.dryCool)}`));
+    if (m.store) parts.push(SA.Config.text("editor_397947920edb", `${SA.Phys.fmtStore(m.store)}`));
+    if (m.dryCool) parts.push(SA.Config.text("editor_6fd4db5f7540", `${SA.Phys.fmtHeatRate(m.dryCool)}`));
     if (m.waterSave) parts.push(SA.Config.text("ui_6553898b4a04", `${m.waterSave}`));
     if (m.ram) parts.push(SA.Config.text("ui_3e2b0d3da52f", `${m.ram}`));
     if (m.punch) parts.push(SA.Config.text("ui_82bcb5384a65", `${m.punch}`, `${m.punchCd}`));
     // 加压舱提供储水，但没有独立冷却功率。两个属性分别显示，避免悬停时格式化缺失的数值。
-    if (m.cool) parts.push(SA.Config.text("editor_c7661f3af3be", `${SA.Phys.fmtKw(m.cool)}`));
+    if (m.cool) parts.push(SA.Config.text("editor_c7661f3af3be", `${SA.Phys.fmtHeatRate(m.cool)}`));
     if (m.water) parts.push(SA.Config.text("editor_985f298991a8", `${SA.Phys.fmtWater(m.water)}`));
     if (m.evade) parts.push(SA.Config.text("ui_a7337f7d8462", `${Math.round(m.evade * 100)}`));
     if (m.acc && !m.dmg) parts.push(SA.Config.text("ui_4abc54d1f61c", `${Math.round(m.acc * 100)}`));
@@ -942,7 +962,7 @@ SA.UI = (() => {
     const announced = item => !item.salvage && (group === 'qualifier' || posted?.some(gift =>
       gift.id === item.id && gift.key === item.key && gift.mt === item.mt));
     const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
-      ? (next) => SA.Camp.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced))
+      ? (next) => SA.Camp.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced), flag)
       : (next) => SA.Camp.unlockDialog(p.unlock, next));
     // 重打不再发放实物。商业赛每次轮换对手，胜局也展示胜因和试车结果。
     if (res.replay) {
@@ -1111,18 +1131,18 @@ SA.UI = (() => {
   // 新属性模块的说明 + 装上后的变化（车间右侧选中行展开）
   function newAttrInfo(id, mt, v) {
     const m = SA.mod(id, mt), out = [];
-    if (m.store) out.push([SA.Config.text("ui_017f1d8e6c7b"), SA.Config.text("ui_ad45cf325b05", `${SA.Phys.fmtHeat(m.store)}`, `${SA.Phys.fmtKw(SA.K.BATTLE.STORE_RELEASE_PER_SEC)}`)]);
+    if (m.store) out.push([SA.Config.text("ui_017f1d8e6c7b"), SA.Config.text("ui_ad45cf325b05", `${SA.Phys.fmtStore(m.store)}`, `${SA.Phys.fmtPower(SA.K.BATTLE.STORE_RELEASE_PER_SEC)}`)]);
     if (m.waterSave) out.push([SA.Config.text("ui_78401a6c4264"), SA.Config.text("ui_cb6f445d1eda", `${m.waterSave}`, `${SA.K.WATER_SAVE_MIN}`)]);
-    if (m.dryCool) out.push([SA.Config.text("ui_6154cf8de0a5"), SA.Config.text("ui_7c55c2e5ac59", `${SA.Phys.fmtKw(m.dryCool)}`)]);
+    if (m.dryCool) out.push([SA.Config.text("ui_6154cf8de0a5"), SA.Config.text("ui_7c55c2e5ac59", `${SA.Phys.fmtHeatRate(m.dryCool)}`)]);
     if (m.tether) out.push([SA.Config.text("editor_c83dfc2b7d1f"), SA.Config.text("ui_235a3c43442d", `${m.tether}`, `${Math.round(SA.K.RAM_SELF * 100)}`, `${Math.round(SA.K.RAM_TETHER_SELF * 100)}`)]);
     if (!out.length) return null;
     const a = v && SA.V.stats(v), b = v && SA.V.statsWith(v, id, mt);
     const diff = [];
     if (a && b) {
       if ((m.store || m.waterSave || m.dryCool) && a.overheat !== b.overheat) diff.push(SA.Config.text("ui_5ad9feecc59e", `${secs(a.overheat)}`, `${secs(b.overheat)}`));
-      if (m.store) diff.push(SA.Config.text("ui_d95999a4b86c", `${SA.Phys.fmtHeat(a.store)}`, `${SA.Phys.fmtHeat(b.store)}`));
+      if (m.store) diff.push(SA.Config.text("ui_d95999a4b86c", `${SA.Phys.fmtStore(a.store)}`, `${SA.Phys.fmtStore(b.store)}`));
       if (m.waterSave) diff.push(SA.Config.text("ui_ae4b48a0af31", `${f1(a.waterSave)}`, `${f1(b.waterSave)}`));
-      if (m.dryCool) diff.push(SA.Config.text("ui_3bb44f1f99f9", `${SA.Phys.fmtKw(a.dryCool)}`, `${SA.Phys.fmtKw(b.dryCool)}`));
+      if (m.dryCool) diff.push(SA.Config.text("ui_3bb44f1f99f9", `${SA.Phys.fmtHeatRate(a.dryCool)}`, `${SA.Phys.fmtHeatRate(b.dryCool)}`));
       diff.push(SA.Config.text("ui_5160c44c2fd9", `${a.rating}`, `${b.rating}`), SA.Config.text("ui_df8e9f5e17c8", `${SA.tons(a.weight)}`, `${SA.tons(b.weight)}`));
     }
     return h('div', { class: 'na-wrap' },
@@ -1152,6 +1172,6 @@ SA.UI = (() => {
     return row;
   }
 
-  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, qualifierPass, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, qualifierPass, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow };
 })();

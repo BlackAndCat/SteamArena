@@ -12,8 +12,6 @@ SA.Battle = (() => {
   const alive = SA.V.alive;
   let B = null;
   let view = null;
-  // 靶车只取本次游玩中实际交手过的对手。不同进度互不借车，也不把敌方图纸写进存档。
-  const lastOpponent = new WeakMap();
   const CAMERA_ZMIN = SA.Config.get('rules').battle.cameraMinZoom;
   // 投降演出按真实秒数推进，不受战斗倍速影响；先伸杆，再升旗。
   const SURRENDER_DURATION = SA.Config.get('rules').battle.surrenderDurationSec,
@@ -702,19 +700,11 @@ SA.Battle = (() => {
       w.cell.firedAt = B.t;
       w.cell.workPhase = w.m.quenchTime ? 0.35 : 0.48;
     }
-    // 离膛后准星可能已经扫到别处。多管和连发共用一份记录，只取第一颗命中弹的直接实扣。
-    let sample;
-    if (B.range && s === B.p) {
-      const at = B.aim && targetAt(o, ...B.aim);
-      sample = { gun: w.cell, aim: at && o.v[at.layer][at.r][at.c], count, left: count, hits: 0, total: 0 };
-    }
     if (w.m.quenchTime) {
-      const { hit, end, blocked } = traceWater(s, o, w, barrel(s,w), jit);
+      const { hit, end } = traceWater(s, o, w, barrel(s,w), jit);
       B.streams.push({ x: muzzleShot.x, y: muzzleShot.y, tx: end[0], ty: end[1], life: 0.32, from: s });
       s.heat += shotHeat(w);
       const furnace = hit && o.v[hit.layer][hit.r][hit.c];
-      if (sample) B.range.result = { ...sample, hit: furnace, limit: !hit && !blocked,
-        spray: furnace && (isFurnace(furnace.id) ? 'range_quench' : 'range_spray') };
       if (furnace && isFurnace(furnace.id)) {
         furnace.quench = w.m.quenchTime;
         refresh(o);
@@ -728,7 +718,6 @@ SA.Battle = (() => {
       const sh = launch(s, w, barrel(s, w), offset);
       const tick = w.m.reload < 1 && w.m.heatPerSec ? w.m.reload : 1;
       B.shots.push({ ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: w.m.range || 0, side, from: s, to: o, weapon: w.m, weaponCell: w.cell, focusAtFire: charged, dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg), heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0), big: w.m.proj === 'shell' });
-      if (sample) B.shots[B.shots.length - 1].sample = sample;
     }
     s.heat += shotHeat(w);
     // 制退与反作用：炮管后坐（动态模块）、车身被往后推、整车晃一下；越重的车越稳
@@ -1732,8 +1721,7 @@ SA.Battle = (() => {
     const ready = (w) => (isHuman(s) ? (!B.releaseOnly && s.focus >= 1) || s.release || w.m.reload < K.FAST_RELOAD : s.heldT >= w.m.windup);
     // 多出来的驾驶员：每人接管一组「当前没在手操」的武器，自己挑目标开火（枪法比玩家差）
     const crew = SA.V.crewPlan(s.weapons, s.drivers, s.sel);
-    // 试射只听主驾的扳机，仍按原驾驶员分工计算装填，切组不会凭空多出装填手。
-    s.coGroups = B.range ? [] : crew.autoGroups;
+    s.coGroups = crew.autoGroups;
     const coPt = !waitForFire && s.attackPhase !== 'regroup' && s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead
       ? (s.volleyAim?.co || copilotAim(s, o, dt)) : null;
     const coAt = coPt && o ? targetAt(o, coPt[0], coPt[1]) : null;
@@ -2613,7 +2601,6 @@ SA.Battle = (() => {
   }
 
   function retreat() {
-    if (B?.range) return leaveRange();
     if (!B || B.opening || B.watching || B.ending || B.p.dead) return false;
     if (!B.trial?.arenaShow && (B.surrender === 'raising' || B.surrender === 'asked')) return false;
     kill(B.p, SA.Config.text("battle_114d47b4788d"));
@@ -2771,8 +2758,6 @@ SA.Battle = (() => {
   function step(dt) {
     // 原模式升旗时停表；新版试驾只在定局后冻结胜负，留场时钟按实秒走。
     if (!B || B.done) return;
-    // 靶场失能时留下断面和末发读数，允许玩家先看清，再自行复位或返回改装。
-    if (B.range && (B.p.dead || B.e.dead)) { view?.tick?.(dt); return; }
     if (B.opening && B.ending) {
       // 定局后只播放残骸、烟尘与余响，不弹试驾成绩，也不再计算空车的悬挂和碰撞。
       B.t += dt;
@@ -2831,7 +2816,7 @@ SA.Battle = (() => {
       B.p.crouchHeld = !!B.keys.crouch; B.p.jumpHeld = !!B.keys.jump;
     }
     if (B.opening) openingDrive();
-    else if (B.e && !B.range && !whiteFlag && !B.gunLesson) ai(B.e, B.p, dt);
+    else if (B.e && !whiteFlag && !B.gunLesson) ai(B.e, B.p, dt);
     // 两端先共同算出本帧收绳目标，避免先更新的一方占据时序优势。
     B.p.tetherPullVx = 0;
     if (B.e) { B.e.tetherPullVx = 0; updateTether(B.p, B.e, dt); updateTether(B.e, B.p, dt); }
@@ -2869,10 +2854,7 @@ SA.Battle = (() => {
       if (sh.delay > 0) { sh.delay -= dt; continue; }
       for (let i = 0; i < n && !sh.done; i++) {
         const res = advance(sh, sh.to, dt / n);
-        if (sh.range && Math.hypot(sh.x - sh.originX, sh.y - sh.originY) > sh.range) {
-          if (sh.sample) sh.sample.limit = true;
-          sh.done = true; continue;
-        }
+        if (sh.range && Math.hypot(sh.x - sh.originX, sh.y - sh.originY) > sh.range) { sh.done = true; continue; }
         if (!res) {
           if (sh.big && (B.trial?.arenaShow || (!SA.RELEASE && !B.headless && B.opts.mode === 'campaign'))) passHull(sh);
           continue;
@@ -2903,7 +2885,6 @@ SA.Battle = (() => {
           const broken = burst ? [] : null;
           const before = B.trial?.arenaShow && sh.from === B.p && !sh.to.dead && direct.sourceId === 'cannon_heavy'
             ? { dealt: B.p.dealt, destroyed: B.p.events.destroyed, quitting: !!quitReason(sh.to, B.p), helpless: helpless(sh.to) } : null;
-          const prior = sh.sample && sh.from.dealt;
           const loss = damage(sh.to, sh.from, direct, budget, broken);
           shellFollowThrough(sh, direct, budget, loss);
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: sh.from === B.p, car: true, w: sh.weaponCell.id,
@@ -2917,14 +2898,6 @@ SA.Battle = (() => {
             }
             if (broken) for (const part of broken) destroy(sh.to, sh.from, part);
           }
-          // 只取这一颗弹丸同步产生的实伤，另一门炮的同时命中及稍后的近战都不归入本组。
-          if (sh.sample) {
-            const sample = sh.sample;
-            if (!sample.hits) { sample.hit = tc; sample.loss = loss; sample.armor = direct.armor; }
-            sample.hits++;
-            sample.total += sh.from.dealt - prior;
-            B.range.result = sample;
-          }
           if (before) scoreShell(before, direct.strike);
           // 喷火 / 蒸汽喷射的升温效果与伤害分开结算：命中一次就给目标增加固定热量，
           // 热量在下一帧按正常锅炉规则检查，因此不会绕过已有的烧干判负流程。
@@ -2937,8 +2910,6 @@ SA.Battle = (() => {
           if (sh.big) B.shake = Math.max(B.shake, 3);
         }
       }
-      // 落地、超出射程、碰到地形都算落空。齐射尚有弹丸在途时不提前报空。
-      if (sh.done && sh.sample && --sh.sample.left === 0 && !sh.sample.hit) B.range.result = sh.sample;
       sh.trail = sh.trail || [];
       sh.trail.push([sh.x, sh.y]);
       if (sh.trail.length > 5) sh.trail.shift();
@@ -2949,7 +2920,6 @@ SA.Battle = (() => {
 
     if (!B.headless && view && view.tick) view.tick(dt);
 
-    if (B.range) return;   // 不投降、不判分、无倒计时，也不经过赛后结算。
     if (!B.ending) {
       surrender(dt);
       const offered = B.surrender === 'raising' || B.surrender === 'asked';
@@ -3023,35 +2993,6 @@ SA.Battle = (() => {
     return out;
   }
 
-  // 首次进场或重新读档时用独立的装甲靶。前方有一块甲、后方是水罐和驾驶员，
-  // 调整炮位能改变第一件受击零件，不借用尚未揭晓的赛程车辆。
-  function testFire(gun) {
-    const last = lastOpponent.get(SA.S.d);
-    const name = SA.Config.text('range_target'), mt = SA.Camp.maxMat();
-    const rig = last || {
-      enemyName: name,
-      enemyVehicle: SA.V.fromCells(name, [
-        [0, 10, 6, 'track', mt], [0, 10, 8, 'track', mt], [0, 8, 6, 'boiler_s', mt],
-        [0, 9, 7, 'helmet', mt], [0, 8, 7, 'tank_s', mt], [0, 8, 8, 'armor', mt], [0, 9, 9, 'plate', mt],
-      ]),
-    };
-    start({ ...rig, mode: 'friendly', rangeGun: gun, terrain: 'flat' });
-  }
-
-  function resetRange() {
-    if (!B?.range || B.done) return;
-    // 重建双方战斗副本，保留换到的炮组，不带入上一轮的按键、弹丸和蓄压。
-    start({ ...B.opts, rangeGun: B.p.sel || B.opts.rangeGun });
-  }
-
-  function leaveRange() {
-    if (!B?.range || B.done) return false;
-    B.done = true;
-    view?.teardown();
-    SA.nav('garage');
-    return true;
-  }
-
   function startState(opts) {
     SA.go('battle');
     // 序战和开发试驾都用独立车与种子。复制后再参战，重试不会继承损伤或污染车间。
@@ -3059,8 +3000,7 @@ SA.Battle = (() => {
     const vehicle = trial ? trial.vehicle : SA.S.d.vehicle;
     if (trial) random = seededRandom(trial.seed);
     const pShift = frontShift(vehicle);
-    const range = opts.mode === 'friendly' && !trial && opts.rangeGun;
-    const pv = shiftVeh(SA.V.battleCopy(vehicle, 1, opts.mode === 'friendly' && !range), pShift);
+    const pv = shiftVeh(SA.V.battleCopy(vehicle, 1, opts.mode === 'friendly'), pShift);
     const enemyStats = SA.StageCars.statMultipliers(opts.statMultipliers);
     const eShift = frontShift(opts.enemyVehicle);
     const ev = shiftVeh(SA.V.battleCopy(opts.enemyVehicle, (opts.hpMul || 1) * enemyStats.hp, true), eShift);
@@ -3068,19 +3008,12 @@ SA.Battle = (() => {
       speed: view ? view.gameSpeed() : 1, keys: { left: false, right: false, fire: false, crouch: false, jump: false }, cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null };
     B.trial = trial;
     if (!trial && ['campaign', 'side', 'tournament'].includes(opts.mode)) B.dealtParts = new Map();
-    // 散弹、水炮和喷射器从射程内开始，留出前后试车的距离。普通实战仍相隔 400 像素。
-    const halfGap = range && M[range].range ? Math.min(200, M[range].range * 0.3) : 200;
-    B.p = makeSide(pv, vehicle.name, false, 1, W / 2 - halfGap - PADX - K.COLS * C);
+    B.p = makeSide(pv, vehicle.name, false, 1, W / 2 - 200 - PADX - K.COLS * C);
     if (trial) B.p.sel = trial.selected;
-    B.e = makeSide(ev, opts.enemyName, true, opts.aim || 0.9, W / 2 + halfGap - PADX, enemyStats);
+    B.e = makeSide(ev, opts.enemyName, true, opts.aim || 0.9, W / 2 + 200 - PADX, enemyStats);
     B.e.style = normalizeAiStyle(opts.style);
     setTactic(B.e, opts.tactic);
     B.e.boss = !!opts.boss;
-    if (range) {
-      B.range = { last: !!lastOpponent.get(SA.S.d) };
-      B.p.sel = range;
-      B.e.hold = true;
-    }
     if (opts.openingDuel && trial) {
       B.opening = { heavyShots: 0, lesson: 'move', startX: B.p.x };
       // 画面层按实际输入设备放行触屏原操作，规则回归默认走 PC 松手发射。
@@ -3119,7 +3052,6 @@ SA.Battle = (() => {
 
   function finish() {
     if (!B || B.done) return;
-    if (B.range) return leaveRange();
     B.done = true;
     if (B.headless) {
       B.result = { winner: B.draw ? 'draw' : B.e.dead && !B.p.dead ? 'p' : B.p.dead && !B.e.dead ? 'e' : 'draw',
@@ -3137,11 +3069,6 @@ SA.Battle = (() => {
     // 试验车不进入常规结算和真人战绩，连旧存档的账本也保持原样。
     if (B.opening) { view?.finishOpening(); return; }
     if (B.trial) { view?.presentTrial(win, draw); return; }
-    if (B.dealtParts) {
-      // 上场打坏的只是战斗副本。保留开战图纸与实际倍率，便于回车间复核同一块装甲。
-      const { enemyName, enemyVehicle, statMultipliers, hpMul } = B.opts;
-      lastOpponent.set(SA.S.d, { enemyName, enemyVehicle, statMultipliers, hpMul });
-    }
     let flawless = true;
     SA.V.each(B.p.v, (cell) => { if (SA.isCockpit(cell.id) && cell.hp < SA.V.maxHp(cell)) flawless = false; });
     // 对手还完好的模块：战役胜利后可以挑一件缴获
@@ -3263,10 +3190,10 @@ SA.Battle = (() => {
   };
   if (SA.BattleView && SA.BattleView.create) view = SA.BattleView.create({
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
-    getState: () => B, startState, resetRange, leaveRange, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, cellAt,
+    getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, cellAt,
     muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState,
     availablePower, canDrive, canMelee, canLayMines, helpless, clockScores, clockLead, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
-  return { start, testFire, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };
+  return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };
 })();
