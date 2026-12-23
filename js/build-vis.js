@@ -196,3 +196,4 @@ SA.BUILD_VIS += '+garage-tools'; // 合并蓝图、升材光标、车间猫缩�
 SA.BUILD_VIS += '+gun-slots'; // 炮组沿用开局编号，战后按剩余耐久查对手枪炮，切页清理悬浮说明。
 SA.BUILD_VIS += '+score-card'; // 亮分后点计时鼓或按暂停，可以核对两车的裁决分项。
 SA.BUILD_VIS += '+tour-bills'; // 锦标赛海报、赛程和试驾场显示本季车辆与场地。
+SA.BUILD_VIS += '+salvage-delta'; // 缴获卡片比较车上单件数值，未装车时标明库存同款的最高材质。

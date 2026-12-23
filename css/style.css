@@ -508,6 +508,7 @@ body[data-screen=garage]:has(.bp-switch) #toast { top: 8px; bottom: auto; width:
 .salvage .salvage-info { grid-area: 1 / 2; }
 .salvage .chip.mat { display: inline-block; white-space: normal; }
 .salvage .salvage-higher { color: #275927; font-weight: bold; }
+.salvage .salvage-change { display: inline-block; margin-left: .65em; font-variant-numeric: tabular-nums; }
 .salvage .uniq-note { color: #783815; }
 .salvage details { grid-area: 2 / 2; }
 .salvage .salvage-purpose { margin-bottom: 4px; color: #483116; }
@@ -520,6 +521,7 @@ body[data-screen=garage]:has(.bp-switch) #toast { top: 8px; bottom: auto; width:
   /* 长说明展开后跨整行，领取键始终对齐实物名，避免英文窄屏被压成一列单词。 */
   .salvage .dlg-item > canvas { grid-row: 1; }
   .salvage .dlg-item > .btn { grid-row: 1; padding: 0 2px; font-size: 13px; }
+  .salvage .salvage-change { display: block; margin-left: 0; }
   .salvage details { grid-column: 1 / -1; }
   .salvage summary { margin-left: 41px; }
   #modal .panel-body:has(.salvage) { padding: 0; border-width: 7px; }

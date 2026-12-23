@@ -267,6 +267,44 @@ function checkSalvageReceipt() {
   boiler.hp = 0;
   show();
   assert(!modal.textContent.includes('→'), '报废件不能作为在役锅炉比较');
+  assert(modal.textContent.includes(Config.text('ui_d392529f3b02')));
+}
+
+// 锦标赛保留一件能改善现车的部件和一种新火力。候选不足时，同级备用炮仍然可以领取。
+function checkTourSalvage() {
+  const { SA, play, modal, button } = runtime(true);
+  const { S, V, Camp, Config } = SA;
+  S.reset();
+  require('./qualifier-fixture').advance(SA, SA.RULES.league.camp.length);
+  S.d.season = 2;
+  S.d.vehicle = V.fromAscii('四足检查车', SA.OPPONENTS[3].rows, [], 4);
+  const parts = ['water', 'armor_heavy', 'track', 'mortar', 'quad', 'quad', 'boiler'];
+  const items = parts.map(id => ({ id, mt: 5 }));
+  for (const id of ['water', 'armor_heavy', 'boiler']) S.addInv(id, 1, 6);
+  const before = JSON.stringify([S.d.inv, S.d.vehicle, items]);
+  for (let i = 0; i < parts.length; i++) {
+    const draw = Camp.salvageOptions(items.slice(i).concat(items.slice(0, i)), true);
+    assert.deepStrictEqual(Array.from(draw, x => x.id).sort(), ['mortar', 'quad', 'track']);
+  }
+  assert.strictEqual(JSON.stringify([S.d.inv, S.d.vehicle, items]), before);
+  const result = play(S.arenaEntries('tour')[0], 'win');
+  result.survivors = items;
+  SA.UI.afterBattle(result);
+  const name = id => Config.text('module_material_name', SA.MATS[5].name, SA.MODULES[id].name);
+  assert(button(name('quad')) && button(name('mortar')) && !button(name('water')));
+  const capacity = mt => SA.tons(SA.mod('quad', mt).load);
+  assert(modal.textContent.includes(Config.text('editor_ecdf2eb87dc1', capacity(4) + ' → ' + capacity(5))));
+  button(name('quad')).events.click();
+  const key = SA.invKey('quad', 5);
+  S.load();
+  assert.strictEqual(S.d.inv[key], 1);
+  Camp.salvageDialog([{ id: 'quad', mt: 5 }], () => {}, [], true);
+  assert(modal.textContent.includes(Config.text('salvage_stock', SA.MATS[5].name)), '仓库已有同材质备用件，不能只提示车上低档件');
+  S.addInv('mortar', 1, 5);
+  const spare = Camp.salvageOptions([{ id: 'mortar', mt: 4 }, { id: 'mortar', mt: 5 }], true);
+  assert.deepStrictEqual(Array.from(spare, x => x.mt), [5]);
+  Camp.salvageDialog(spare, () => {}, [], true);
+  assert(modal.textContent.includes(Config.text('salvage_stock', SA.MATS[5].name)));
 }
 
 // 同一种炮的两个材质可以同时入选。逐张核对参数、车上最低材质和实际领取目标，不依赖随机顺序。
@@ -292,7 +330,11 @@ function checkSalvageCards() {
     const detail = descendants(card).find(el => el.tag === 'details');
     assert(detail.textContent.includes(SA.MODULES[item.id].desc), '展开缴获属性后应能判断部件用途');
     if (item.id === 'side_cannon') assert(detail.textContent.includes(SA.V.mountHint(item.id)));
-    if (item.id === 'mortar') assert(card.textContent.includes(SA.Config.text('salvage_mounted', SA.MATS[3].name)));
+    if (item.id === 'mortar') {
+      assert(card.textContent.includes(SA.Config.text('salvage_mounted', SA.MATS[3].name)));
+      const damage = mt => SA.mod('mortar', mt).dmg;
+      assert(card.textContent.includes(SA.Config.text('editor_0effa98e724c', damage(3) + ' → ' + damage(item.mt))));
+    }
   }
   const skip = button(SA.Config.text('salvage_skip'));
   assert(skip, '缴获缺少可见的跳过入口');
@@ -591,6 +633,7 @@ function run() {
   checkClockReport();
   checkSalvageChoice();
   checkSalvageReceipt();
+  checkTourSalvage();
   checkSalvageCards();
   checkRetryReport();
   checkTourReport();

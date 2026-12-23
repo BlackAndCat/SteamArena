@@ -442,13 +442,15 @@ SA.Camp = (() => {
   }
 
   // ---------- 缴获：只在战役 / 终局锦标赛赢了之后，从对手还完好的模块里挑一件 ----------
-  // 候选只有两种：你还没有的（车上和库存里都没有这种模块，或者只有更差的材料），以及史诗 / 传奇的特殊件
-  // 史诗 / 传奇件排在前面，其余随机，最多 3 件，同款同材料不重复
+  // 只看实际库存，已卖出的旧战利品不算备用件。避免把另一件在用的炮当成备用炮。
+  function stockMaterial(id) {
+    for (let mt = SA.MAT_MAX; mt >= 1; mt--) if (d().inv[SA.invKey(id, mt)] > 0) return mt;
+    return 0;
+  }
   function owns(id, mt) {
     let yes = false;
-    SA.V.each(d().vehicle, (cell) => { if (cell.id === id && (cell.mt || 1) >= mt) yes = true; });
-    for (const k in d().inv) { const p = SA.parseKey(k); if (p.id === id && p.mt >= mt && d().inv[k] > 0) yes = true; }
-    return yes;
+    SA.V.each(d().vehicle, cell => { if (cell.id === id && (cell.mt || 1) >= mt) yes = true; });
+    return yes || stockMaterial(id) >= mt;
   }
   // 生成结算弹窗之前先排除尚未开放的种类。当前关卡的专属外观仍可作为额外缴获。
   function eligibleSalvage(survivors, giftId) {
@@ -458,7 +460,21 @@ SA.Camp = (() => {
       return !reserved(x.id);
     });
   }
-  function salvageOptions(survivors) {
+  // 锦标赛先留出在车同款升级和新火力，再考虑换底盘、已备齐的高阶零件。
+  function tourSalvage(pool) {
+    const mounted = new Map();
+    SA.V.each(d().vehicle, cell => {
+      if (!SA.isUnique(cell)) mounted.set(cell.id, Math.min(mounted.get(cell.id) || Infinity, cell.mt || 1));
+    });
+    const upgrades = pool.filter(x => mounted.get(x.id) < x.mt && stockMaterial(x.id) < x.mt);
+    const better = pool.filter(x => !owns(x.id, x.mt));
+    const arms = better.filter(x => SA.isWeapon(x.id) || SA.isRam(x.id));
+    const sameGear = better.filter(x => M[x.id].layer !== 'chassis' || mounted.has(x.id));
+    // 同一门炮可能同时满足两类条件，只占一格。剩余空位仍可放同款备用件。
+    return [...new Set([...pool.filter(x => x.unique), ...upgrades.slice(0, 1), ...arms.slice(0, 1),
+      ...upgrades, ...sameGear, ...better, ...pool])].slice(0, 3);
+  }
+  function salvageOptions(survivors, tour = false) {
     const seen = new Set(), pool = [];
     for (const x of eligibleSalvage(survivors)) {
       const unique = x.unique && typeof x.unique === 'object' ? SA.rewardRule({ ...x.unique, id: x.id }) : SA.uniqueRule(x);
@@ -476,7 +492,13 @@ SA.Camp = (() => {
       if (seen.has(k) || (x.mt < 5 && owns(x.id, x.mt))) continue;
       seen.add(k); pool.push(x);
     }
-    pool.sort(() => Math.random() - 0.5);
+    // 结算只抽一次。界面收到至多三件已选实物，复核领取资格时保留原顺序。
+    if (pool.length <= 3) return pool;
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    if (tour) return tourSalvage(pool);
     pool.sort((a, b) => (b.mt >= 5) - (a.mt >= 5));
     return pool.slice(0, 3);
   }
@@ -634,7 +656,7 @@ SA.Camp = (() => {
     resetVehicle: () => SA.S.replaceWithStarter(),
   };
 
-  return { category, sideCategory, crownWins, qualified, beaten, available, inPasture, migrateStageIndex, migrateEvolutionReport, backfill, owns, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
+  return { category, sideCategory, crownWins, qualified, beaten, available, inPasture, migrateStageIndex, migrateEvolutionReport, backfill, owns, stockMaterial, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
 })();
 // 额外挑战只在指定主线首胜后开放。玩家自行选择是否参加，支线只记录首胜。
 SA.Side = (() => {

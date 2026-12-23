@@ -908,10 +908,11 @@ SA.S = (() => {
         lines.push(SA.Config.text("state_7b32c1800380", `${rep}`, `${[res.flawless ? SA.Config.text("state_d0f66ceb762f") : '', res.surrendered ? SA.Config.text("state_8494a30bb010") : ''].filter(Boolean).map(x => `（${x}）`).join('')}`));
         if (allowBet && d.bet) { const pay = Math.round(d.bet.amount * d.bet.odds); d.money += pay; lines.push(SA.Config.text("state_38a6f36039cc", `${formatMoney(pay)}`)); }
         // 先按获胜前的进度筛掉普通赠品和以后各关的保留件，再推进进度。
-        // 窗口稍后会重新生成选项，因此只把本场允许领取的幸存件传给它。
+        // 只把已抽出的实物交给缴获窗口，避免刚分配的候选在展示时被重新抽取。
         const survivors = SA.Camp.eligibleSalvage(res.survivors || [], stage?.challenge.gift.id);
         const r = camp ? SA.Camp.win(stage) : null;
-        if (SA.Camp.salvageOptions(survivors).length) pre.push({ kind: 'salvage', survivors });
+        const loot = SA.Camp.salvageOptions(survivors, !camp);
+        if (loot.length) pre.push({ kind: 'salvage', survivors: loot });
         else if (!camp) lines.push(SA.Config.text("state_af3d68d7645f"));
         if (camp) {
           received = r.received || [];
@@ -970,7 +971,7 @@ SA.S = (() => {
       out.received = SA.Camp.giveItems(ep.rewardItems, lines);
       SA.S.addIngots(ep.drop);
       const loot = SA.Camp.salvageOptions(res.survivors || []);
-      if (loot.length) pre.push({ kind: 'salvage', survivors: res.survivors || [] });
+      if (loot.length) pre.push({ kind: 'salvage', survivors: loot });
       else lines.push(SA.Config.text('state_af3d68d7645f'));
       SA.Side.markWon(ep.id);
       d.news = SA.Config.text('state_side_win', me, foe);

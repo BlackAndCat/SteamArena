@@ -7,15 +7,35 @@ SA.CampUI = (() => {
   const d = () => SA.S.d;
   const { salvageOptions, unlockLines, chIndex, stage, dev } = SA.Camp;
 
+  // 每张卡只比一项与用途有关的单件数值。持续伤害按秒，霰弹按颗，耐久读满值而非战后残血。
+  function partChange(cell, x) {
+    const before = SA.mod(cell), after = SA.mod(x.id, x.mt);
+    const diff = (key, field, fmt = String, ...args) => {
+      const a = fmt(before[field]), b = fmt(after[field]);
+      return a === b ? null : SA.Config.text(key, a + ' → ' + b, ...args);
+    };
+    if (after.load) return diff('editor_ecdf2eb87dc1', 'load', SA.tons);
+    if (after.supply) return diff('salvage_power', 'supply', SA.Phys.fmtPower);
+    if (after.dmgPerSec) return diff('damage_rate', 'dmgPerSec');
+    if (after.dmg) return diff(after.pellets ? 'salvage_pellet' : 'editor_0effa98e724c', 'dmg');
+    if (after.mineDamage) return diff('ui_armory_mine', 'mineDamage', String, after.mineCooldown);
+    if (after.ram) return diff('ui_3e2b0d3da52f', 'ram');
+    if (after.water) return diff('editor_985f298991a8', 'water', SA.Phys.fmtWater);
+    if (after.cool) return diff('editor_c7661f3af3be', 'cool', SA.Phys.fmtHeatRate);
+    if (after.armor) return diff('ui_b9e763ad20da', 'armor');
+    const hp = SA.V.maxHp(cell);
+    return hp === after.hp ? null : SA.Config.text('salvage_max_hp', hp + ' → ' + after.hp);
+  }
+
   // 只比较车上同款普通件的最低材质。耐久改装和唯一件有各自的价值，领取只入库，不替玩家换装。
   function mountedComparison(x) {
     if (x.unique) return {};
     const v = d().vehicle;
-    let low = Infinity, high = 0, slot;
+    let low = Infinity, high = 0, slot, lowest;
     SA.V.each(v, (cell, r, c, layer) => {
       if (cell.id !== x.id || SA.isUnique(cell)) return;
       const mt = cell.mt || 1;
-      if (mt < low) slot = null;
+      if (mt < low) { slot = null; lowest = cell; }
       low = Math.min(low, mt);
       high = Math.max(high, mt);
       // 同档有多件时优先比较完好的普通件。报废或专项改造的部件不能假定可原位替换。
@@ -23,9 +43,16 @@ SA.CampUI = (() => {
       const hurt = cell.hp < SA.V.maxHp(cell);
       if (!slot || (slot.hurt && !hurt)) slot = { r, c, layer, hurt };
     });
-    if (!high) return {};
-    const material = h('div', { class: x.mt > low ? 'salvage-higher' : 'muted' },
-      SA.Config.text(low === high ? 'salvage_current' : 'salvage_mounted', SA.MATS[low].name));
+    // 仓库已有足够好的备用件时一并告知，不让车上的低材质误导玩家再拿一件。
+    const mt = SA.Camp.stockMaterial(x.id);
+    const stock = mt && (!high || (mt >= x.mt && mt > low))
+      ? h('div', { class: 'muted' }, SA.Config.text('salvage_stock', SA.MATS[mt].name)) : null;
+    if (!high) return { material: stock };
+    const change = slot && partChange(v[slot.layer][slot.r][slot.c], x);
+    const material = h('div', { class: x.mt > low && !stock ? 'salvage-higher' : 'muted' },
+      SA.Config.text(low === high ? 'salvage_current' : 'salvage_mounted', SA.MATS[low].name),
+      !slot && !SA.V.alive(lowest) ? ' · ' + SA.Config.text('ui_d392529f3b02') : null,
+      change ? h('span', { class: 'salvage-change' }, change) : null, stock);
     if (!slot || !M[x.id].supply || x.mt <= low) return { material };
     // 同款锅炉只置换一个锚点，保留其它锅炉、载荷、武器及旧伤。装填率沿用车间的整车计算。
     const copy = SA.V.clone(v), { layer, r, c, hurt } = slot, part = SA.newCell(x.id, x.mt);
