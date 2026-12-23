@@ -32,27 +32,60 @@ function vehicle(SA, id) {
   v.body[8][10] = SA.newCell('boiler', 6);
   v.body[8][12] = SA.newCell('armor', 6);
   v.body[7][2] = SA.newCell('helmet', 6);
-  v.body[id === 'rocket_rack' ? 6 : 7][id === 'harpoon' ? 12 : 4] = SA.newCell(id, 6);
+  v.body[8 - SA.fp(id).h][id === 'harpoon' ? 12 : 4] = SA.newCell(id, 6);
   assert(SA.V.stats(v).canDeploy, `${id} 夹具不能出战`);
   return v;
 }
 
 /** 冻结目标车，精确命中用棱镜消除随机散布；另行检查正常齐射散布仍存在。 */
-function start(SA, api, id) {
+function start(SA, api, id, seed = 930, prism = true) {
   const v = vehicle(SA, id);
+  if (prism) v.side[8][12] = SA.newCell('boss_lens', 4);
+  assert(SA.V.stats(v).canDeploy, `${id} 测距夹具不能出战`);
   SA.S.d.vehicle = v;
-  const B = SA.Battle.startState({ mode: 'friendly', enemyVehicle: v, terrain: 'flat', boss: true });
+  const B = SA.Battle.debug.startSeeded({ mode: 'friendly', enemyVehicle: v, terrain: 'flat', boss: true }, seed);
   B.headless = true;
   B.e.speed = 0;
   B.e.aiProfile = { heatHoldHigh: -1, heatHoldLow: -2 };
-  B.p.prism = true;
+  assert.strictEqual(B.p.prism, prism);
   if (id === 'harpoon') { B.e.x -= 180; B.e.pivX -= 180; }
   const w = B.p.weapons.find(x => x.cell.id === id), ew = B.e.weapons.find(x => x.cell.id === id);
-  w.m = { ...w.m, wild: 0 };   // 精确命中夹具只去掉随机偏弹，正式模块配置不变。
   const target = api.modCenter(B.e, 'body', ew.r, ew.c);
   B.aim = target; B.keys.fire = true; B.p.focus = 1;
   B.p.timers[w.key] = 0; B.p.elev[w.key] = w.m.elev[0];
   return { B, w, ew, target };
+}
+
+/** 用正式武器和合法挂载实射。扣除第一帧重力，还原每发相对炮口的偏角。 */
+function precision(SA, api) {
+  let shots = 0;
+  for (const [id, prism, held] of [['siege_cannon', true, true], ['scatter_gun', true, true], ['cannon_s', true, false], ['cannon_s', false, true]]) {
+    const angles = new Set();
+    for (let seed = 1; seed <= 32; seed++) {
+      const { B, w, target } = start(SA, api, id, seed, prism);
+      B.p.lastSel = B.p.sel;
+      B.p.elev[w.key] = api.aimAngle(B.p, w, ...target).a;
+      if (!held) { B.keys.fire = false; B.keys.tap = true; B.p.focus = 0.5; }
+      let angle, spread;
+      B.onEvent = (type, data) => {
+        if (type !== 'fire' || !data.p) return;
+        angle = data.angle;
+        spread = api.spreadDeg(B.p, B.e, w);
+      };
+      for (let i = 0; i < 90 && angle == null; i++) { B.aim = target; api.step(1 / 60); }
+      const group = B.shots.filter(sh => sh.from === B.p);
+      assert.strictEqual(group.length, w.m.pellets || 1, `${id} 未完整出膛`);
+      assert.strictEqual(spread === 0, prism && held, `${id} 测距状态与散布不符`);
+      for (const [i, sh] of group.entries()) {
+        const actual = (angle - Math.atan2(sh.vy - sh.g / 60, sh.vx)) * 180 / Math.PI;
+        const fan = w.m.pellets ? w.m.fan * (2 * i / (group.length - 1) - 1) : 0;
+        assert(Math.abs(actual - fan) <= spread + 1e-8, `${id} 种子 ${seed} 偏角 ${actual}，固定张角 ${fan}，允许散布 ${spread}`);
+        angles.add(actual.toFixed(4)); shots++;
+      }
+    }
+    if (!prism || !held) assert(angles.size > 1, `${id} 普通射击丢失散布`);
+  }
+  return shots;
 }
 
 /** 双朝向和坡地解析落点、首发转炮、四发延迟、高抛实伤与前方近点射界。 */
@@ -101,8 +134,7 @@ function rocket(SA, api) {
   }
   assert(first && B.p.events.highHit > 0 && B.p.dealt > 0, '抛射未落到敌车并造成伤害');
   // 保留正常齐射散布时，所有偏弹仍在抬起的射界内；超远目标的 AI 不得空射。
-  const scattered = start(SA, api, 'rocket_rack');
-  scattered.B.p.prism = false;
+  const scattered = start(SA, api, 'rocket_rack', 930, false);
   scattered.B.p.lastSel = scattered.B.p.sel;
   scattered.B.p.elev[scattered.w.key] = api.aimAngle(scattered.B.p, scattered.w, ...scattered.target).a;
   for (let i = 0; i < 120 && !scattered.B.p.events.fire; i++) { scattered.B.aim = scattered.target; scattered.B.p.focus = 1; api.step(1/60); }
@@ -241,7 +273,7 @@ function materials(SA) {
 
 function run() {
   const { SA, api } = runtime();
-  return { rocket: rocket(SA, api), tether: tether(SA, api), materials: materials(SA) };
+  return { precision: precision(SA, api), rocket: rocket(SA, api), tether: tether(SA, api), materials: materials(SA) };
 }
 module.exports = { run };
 if (require.main === module) {

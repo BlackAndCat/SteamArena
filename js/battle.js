@@ -657,7 +657,7 @@ SA.Battle = (() => {
 
   // 喷射器按这一小段喷射时间折算产热，普通炮和整轮齐射只计一次。
   const shotHeat = w => w.m.heatPerSec ? w.m.heat * w.m.reload : w.m.heat;
-  function fire(s, o, w, side, focus = s.focus) {
+  function fire(s, o, w, side, focus = s.focus, mainGroup = true) {
     // 鱼叉已牵引时保持绳索，直到绳索断开才允许再次发射。
     if (w.cell.id === 'harpoon' && s.tether) return;
     // 只观察已成功发射的最高威胁武器，即使它由副驾驶操控也可被对手看见。
@@ -667,7 +667,9 @@ SA.Battle = (() => {
     const spread = spreadDeg(s, o, w, focus);
     let jit = gauss() * spread;
     if (random() < (w.m.wild || 0)) jit += (random() < T.WILD_SIGN_CHANCE ? -1 : 1) * rnd(T.WILD_JITTER_MIN, T.WILD_JITTER_MAX) * w.m.spread; // 偏弹
-    if (w.m.indirect && w.m.spreadMin != null) jit = clamp(jit, -spread, spread);
+    // 双方主炮组的偏弹最多打到瞄准扇区边缘。副驾驶另算误差，仍遵守零散布和抛射炮的硬上限。
+    // 蓄压炮沿用扣扳机时的操作者，蓄压中切组不会改变精度。霰弹各根炮管的张角另算。
+    if (mainGroup || spread === 0 || (w.m.indirect && w.m.spreadMin != null)) jit = clamp(jit, -spread, spread);
     const count = w.m.pellets || w.m.salvo || 1, gap = w.m.salvoGap || 0;
     effect(s, w.cell.id, 'fire', count);
     s.events.fire += count;
@@ -1809,7 +1811,7 @@ SA.Battle = (() => {
         manual = prime.manual; sideShot = prime.sideShot;
         delete w.cell.prime;
       }
-      fire(s, o, w, sideShot, manual ? s.focus : T.COPILOT_FOCUS);
+      fire(s, o, w, sideShot, manual ? s.focus : T.COPILOT_FOCUS, manual);
       if (royal) s.royalAim = null;
       if (s.heavyAim) s.heavyAim = null;
       if (winch) { s.hookAim = null; s.hookReady = B.t + 2.65; }

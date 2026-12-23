@@ -166,3 +166,4 @@ SA.BUILD_SYS += '+tour-salvage'; // 胜局一次抽出幸存件，锦标赛兼�
 SA.BUILD_SYS += '+patrol-gun'; // 高跷巡机分层布炮，首胜实物和敌车共用独立的装填与俯角。
 SA.BUILD_SYS += '+spring-ram'; // 修枝机能够穿过泥地完成首冲，板簧撞角以较低直接伤害换取更强的弹开效果。
 SA.BUILD_SYS += '+kettle-deck'; // 铜水壶用原车的重甲隔开高抛炮和水箱，机炮留在下层。
+SA.BUILD_SYS += '+shot-cone'; // 主炮组偏弹遵守当次散布，测距棱镜完全收稳后沿炮口发射。
