@@ -2123,9 +2123,29 @@ SA.Battle = (() => {
       s.dir = gap > 510 ? fwd : rest && gap < 380 ? -fwd : 0;
       s.fireHeld = !!s.target && !rest;
     } else if (tactic === 'bastion') {
-      // 圣堂只在装填前段调整距离，其余时间让双方都能架稳炮。装填计时仍由真实炮组与装填手推进。
+      // 圣堂平时只在装填前段调整距离，其余时间让双方都能架稳炮。
       const gun = s.weapons[0], left = gun && s.timers[gun.key] || 0;
       s.fireHeld = false;
+      // 被顶到场边且炮口压不低时，先用履带把对方推开，再倒车拉出射距。两段都走正常驾驶，
+      // 不给额外推力。每次装填最多尝试一次，顶不动也按时收手，不打断已锁定的射击。
+      if (gun && !gun.blocked && !s.heavyAim && !s.hold && B.bounds && gap < 215 && canDrive(s)) {
+        const room = isP(s) ? span(s)[0] - B.bounds.left : B.bounds.right - span(s)[1];
+        if (gap < 3 * C && room < 3 * C && s.pressShot !== s.events.fire && s.target) {
+          const pt = aiAimPoint(s, o);
+          if (pt && aimAngle(s, gun, ...pt).over === 'low') {
+            s.pressUntil = now + 4.5;
+            s.pressShot = s.events.fire;
+          }
+        }
+        if (now < s.pressUntil && (room >= 215 || gap >= 3 * C)) s.pressUntil = now;
+        if (s.pressUntil && now < s.pressUntil + 1.8) {
+          phase(s, 'reload');
+          s.dir = now < s.pressUntil ? fwd : -fwd;
+          return;
+        }
+      }
+      // 失去行动能力、过热或对手离开时结束本次动作，恢复后不续推同一发。
+      s.pressUntil = 0;
       if (!gun || gun.blocked || s.hold || availablePower(s) <= 0 || now < 1.45 || left > 0.4) {
         phase(s, 'reload');
         s.heavyAim = null;

@@ -441,6 +441,46 @@ function bastion(rt) {
   assert(!fresh.e.hold && fresh.e.heavyAim && !fresh.e.events.fire);
   advance(4.8);
   assert.equal(fresh.e.events.fire, 1, '冷却恢复后没有重新击发');
+  // 复现圣堂被压在墙边，面前只剩低矮的履带与驾驶舱。车头分开后仍须重新测距，不能补发瞬发炮。
+  const vehicle = SA.S.d.vehicle;
+  const wreck = SA.V.create('残车');
+  wreck.body[10][7] = SA.newCell('track', 3);
+  wreck.body[9][8] = SA.newCell('helmet', 1);
+  SA.S.d.vehicle = wreck;
+  const { cellX, frontEdge, constants: { C } } = rt.api();
+  function startCorner() {
+    const b = SA.Battle.debug.startSeeded({ ...opts, terrain: 'flat' }, 927855);
+    b.bounds = { left: 0, right: cellX(b.e, b.e.minCol) + C };
+    b.p.x += frontEdge(b.e) - frontEdge(b.p);
+    return b;
+  }
+  const corner = startCorner();
+  const initial = corner.p.x;
+  let advanced = false, reversed = false, lockAt = 0, hitByShell = false;
+  corner.onEvent = (kind, data) => { if (kind === 'hit' && data.p && data.sourceId === 'cannon_heavy') hitByShell = true; };
+  for (let i = 0; i < 60 * 25 && !corner.done && !corner.ending; i++) {
+    rt.api().step(1 / 60);
+    const boss = corner.e;
+    if (corner.p.x < initial - C) advanced = true;
+    if (advanced && frontEdge(boss) - frontEdge(corner.p) > C) reversed = true;
+    if (boss.heavyAim && !lockAt) lockAt = corner.t;
+    if (boss.events.fire) {
+      assert(lockAt && corner.t - lockAt >= 1.5, '顶开后跳过了重炮测距');
+      if (hitByShell) break;
+    }
+  }
+  assert(advanced && reversed && hitByShell, '圣堂被卡在墙边，未推开残车、倒车并重新交战');
+  // 推进时过热，恢复后不能再借同一发装填继续顶车。仍需留出整段测距时间。
+  const stalled = startCorner();
+  for (let i = 0; i < 120 && !stalled.e.pressUntil; i++) rt.api().step(1 / 60);
+  assert(stalled.e.pressUntil > stalled.t && !stalled.e.heavyAim);
+  stalled.e.heat = stalled.e.heatMax * 0.98;
+  rt.api().step(1 / 60);
+  assert(stalled.e.hold && !stalled.e.pressUntil, '过热没有中断推车');
+  stalled.e.heat = 0;
+  while (stalled.t < 2 && !stalled.done) rt.api().step(1 / 60);
+  assert(!stalled.e.pressUntil && stalled.e.heavyAim && !stalled.e.events.fire, '冷却后重复推车或跳过测距');
+  SA.S.d.vehicle = vehicle;
   // 作者改用另一辆不带重炮的车时，保留原有齐射战术。
   const alt = SA.Battle.debug.startSeeded({ ...opts, enemyVehicle: car(SA) }, 424298);
   assert.equal(alt.e.tactic, 'salvo');
