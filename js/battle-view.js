@@ -2831,7 +2831,7 @@ SA.BattleView.create = function createBattleView(api) {
     const act = h('div', { class: 'dash-act' },
       h('div', { class: 'dash-vent' }, hud.vent),
       route ? PXI().btn(SA.Config.text('route_recall'), { title: SA.Config.text('route_recall_title'), icon: PXI().img(SA.RouteArt ? SA.RouteArt.whistle() : document.createElement('canvas'), 2), onclick: () => { if (!B.p.dead) recall(); } })
-        : retreatButton(),
+        : B.range ? null : retreatButton(),
       !SA.RELEASE ? speedSlider() : null);
     // 手机：左栏 = 车况 + 左圈，右栏 = 泄压 / 撤退 + 武器键 + 右圈待命位，两栏各自从上往下排（css 的 .bt-rail）
     if (touchUI) {
@@ -2930,6 +2930,37 @@ SA.BattleView.create = function createBattleView(api) {
       hud.clock.setAttribute('aria-label', SA.Config.text('battle_points_scores', a, b));
     }
   }
+  // 靶场上沿只记一发。第一行是开炮时瞄的位置，第二行只算撞上第一件时的实扣。
+  // 炮弹散布、跳弹余伤、装甲与溅射都已经由实战处理，这里不做第二套命中预测。
+  function rangeReadout() {
+    const result = B.range.result, stopped = B.p.dead ? 'range_wreck' : B.e.dead ? 'range_broken' : '';
+    if (hud.shot === result && hud.hits === result?.hits && hud.stopped === stopped) return;
+    hud.shot = result; hud.hits = result?.hits; hud.stopped = stopped;
+    const text = SA.Config.text, name = cell => SA.uniqueRule(cell)?.name || M[cell.id].name;
+    hud.resetRange.classList.toggle('primary', !!stopped);
+    hud.resetRange.textContent = text(stopped || 'range_reset');
+    if (!result) return;
+    const { gun, aim, hit, loss, armor, spray, total, hits, count } = result;
+    const from = [(!touchUI || !aim) && name(gun), aim && text('range_aimed', name(aim))].filter(Boolean);
+    const amount = n => n > 0 && n < 0.1 ? '<0.1' : +n.toFixed(1);
+    const direct = !hit ? text(result.limit ? 'range_limit' : 'range_miss') : spray ? text(spray, name(hit))
+      : text(touchUI ? 'range_first' : 'range_direct', name(hit), amount(loss));
+    // 首件不等于整炮。确有贯穿、溅射、连锁爆炸或多弹命中时，补一行与飘字对应的合计。
+    const sum = [];
+    if (count > 1) sum.push(text('range_burst', hits, count));
+    if (count > 1 || total - loss > 0.0001) sum.push(text('range_total', amount(total)));
+    const info = [];
+    if (armor && !['flame', 'steam'].includes(M[gun.id].proj)) {
+      const pen = SA.mod(gun).penetration, thickness = SA.mod(hit).armor;
+      if (touchUI) info.push(text('range_compare', pen, pen >= thickness ? '≥' : '<', +thickness.toFixed(2)));
+      else info.push(text('range_pen', pen), text('range_armor', +thickness.toFixed(2)));
+      if (armor === 'bounce' || !touchUI) info.push(text(armor === 'bounce' ? 'battle_view_ricochet' : armor === 'through' ? 'range_through' : 'range_stopped'));
+    }
+    hud.rangePlate.replaceChildren(h('span', {}, from.join(' · ')), h('strong', {}, direct),
+      ...(sum.length ? [h('span', {}, sum.join(' · '))] : []),
+      ...(info.length ? [h('span', { class: armor }, info.join(' · '))] : []));
+  }
+
   function updDash() {
     if (!hud.dash) return;
     const p = B.p;
@@ -2955,7 +2986,7 @@ SA.BattleView.create = function createBattleView(api) {
     const stranded = live && B.e && noRanged && api.helpless(p);
     hud.root.classList.toggle('stranded', !!stranded);
     // 炮位空出来后，在原处显示此刻的时间裁决。纯近战、布雷、暂时熄火和试驾仍沿用各自的操作。
-    const earlyScores = stranded && p.armed && !B.trial && !p.cold.length ? api.clockScores() : null;
+    const earlyScores = stranded && p.armed && !B.trial && !B.range && !p.cold.length ? api.clockScores() : null;
     hud.lossLead = earlyScores ? api.clockLead(earlyScores) : '';
     hud.immobile = !!hud.lossLead && !driveOnly;
     if (driveOnly && !touchUI && hud.move) {
@@ -2999,6 +3030,7 @@ SA.BattleView.create = function createBattleView(api) {
     const [kind, text] = noteOf();
     if (hud.note.dataset.k !== kind || hud.note.textContent !== text) { hud.note.dataset.k = kind; hud.note.textContent = text; }
     if (!B.watching) renderKeys();
+    if (B.range) { rangeReadout(); return; }
     if (isRoute()) { updRoute(blink); return; }
     // 上方：计时鼓 + 场地
     const left = Math.max(0, Math.ceil(K.BATTLE_TIME - (B.resultTime ?? B.t)));
@@ -3282,6 +3314,9 @@ SA.BattleView.create = function createBattleView(api) {
   // Esc 暂停：弹一块小铁牌（继续 / 撤退或返航 / 操作一览）。弹窗开着时战斗不推进（见 loop）。
   // 挂在 window 的捕获阶段并截住事件：全局的「Esc 关弹窗」在 document 上，不截的话刚弹出就被它关掉
   function onPauseKey(e) {
+    if (e.key === 'Escape' && B?.range && !B.done && SA.current === 'battle' && document.querySelector('#modal').hidden) {
+      e.preventDefault(); e.stopPropagation(); api.leaveRange(); return;
+    }
     if (e.key !== 'Escape' || !B || B.done || B.ending || B.watching || SA.current !== 'battle' || B.intro || (B.surrender && B.surrender !== 'refused' && !B.trial?.arenaShow) || B.p.dead) return;
     if (!document.querySelector('#modal').hidden) return;
     e.preventDefault(); e.stopPropagation();
@@ -4615,6 +4650,15 @@ SA.BattleView.create = function createBattleView(api) {
           hud.place = h('span', {}, hud.where)),
       hud.foePlate = h('span', { class: 'bt-plate px-sk px-sk-iron' }, B.e ? B.e.name : ''));
     if (!B.e) hud.foePlate.style.visibility = 'hidden';
+    if (B.range) {
+      // 读数沿用名牌位置。桌面和触屏始终可见同一对按钮，打坏任一辆车后也能重新开始。
+      hud.top.classList.add('bt-range');
+      hud.top.replaceChildren(
+        h('button', { class: 'btn small', onclick: api.leaveRange, title: 'Esc' }, SA.Config.text('range_back')),
+        hud.rangePlate = h('div', { class: 'range-plate px-sk px-sk-iron' },
+          h('strong', {}, B.range.last ? SA.Config.text('range_last', B.e.name) : B.e.name)),
+        hud.resetRange = h('button', { class: 'btn small', onclick: api.resetRange }, SA.Config.text('range_reset')));
+    }
     hud.stage = h('div', { class: 'bt-stage' }, cv, hud.top);
     wrap = h('div', { class: 'bt-canvas-wrap' }, hud.stage);
     touchUI = hasPX && isTouchUI();
@@ -4687,7 +4731,7 @@ SA.BattleView.create = function createBattleView(api) {
     fit();
     camera(1);
     if (preview) seekQueenShot(opts);
-    else beginIntro(opts);
+    else if (!B.range) beginIntro(opts);
     // 仪表数字和灯组画好后高度才完整。只标记变动，下一帧绘制前再量取。
     // fit 会改回被观察的仪表宽度，直接在尺寸通知内调用会造成 WebKit 布局回环。
     let fitPending = false;

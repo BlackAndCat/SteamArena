@@ -131,7 +131,7 @@ SA.Editor = (() => {
     st.armor = intro && armorTarget();
     st.reward = intro && rewardTarget();
     st.first = intro && (lessonStage() <= 1 || !!st.armor || !!st.reward);
-    st.inspectSupports = !stageWorkbench() && !routeMode() && lessonStage() >= 3;
+    st.freeWorkshop = !stageWorkbench() && !routeMode() && lessonStage() >= 3;
     st.mouseX = st.mouseY = null;
     st.anchor = null;
     if (st.first) { st.dock = 'mods'; st.shop = false; st.cat = 'all'; st.layer = 'body'; }
@@ -704,6 +704,11 @@ SA.Editor = (() => {
     renderDock();
     // 超载告警或窄窗换行会把选件操作挤到纸页下方。只滚动左侧工单，蓝图不跟着跳。
     if (st.desktop && st.pick && !st.first) sheetEl.scrollTop = sheetEl.scrollHeight - sheetEl.clientHeight;
+    // 横屏侧栏的全修和出战始终贴底，给它们让出高度，避免首次点击落到出战键上。
+    if (!st.desktop && st.pick && !st.first) {
+      if (landscapeQuery.matches) ctxEl.querySelector('.acts')?.scrollIntoView({ block: 'nearest' });
+      else ctxEl.scrollTop = ctxEl.scrollHeight - ctxEl.clientHeight;
+    }
   }
 
   function changed(installed) {
@@ -1254,7 +1259,7 @@ SA.Editor = (() => {
       // 升级材料不在这里：改成画布上方单独的「升级材质」按钮（见 setUp）
       if (!st.desktop) ctxEl.append(thumb(pk.id, pk.mt, pk.look),
         h('div', { class: 'info' },
-          h('div', {}, h('b', {}, SA.uniqueRule(pk)?.name || m.name), ' ', SA.UI.uniqueBadge(pk), ' ', SA.Camp.matChip(pk.mt || 1), ' ', h('span', { class: 'chip' }, pk.hp <= 0 ? SA.Config.text("editor_226b03150244") : SA.Config.text("editor_16f931d2b61c", `${pk.hp}`, `${max}`)), ' ', SA.UI.repairChip(pk), ' ',
+          h('div', {}, h('b', {}, SA.uniqueRule(pk)?.name || m.name), ' ', SA.UI.uniqueBadge(pk), ' ', SA.Camp.matChip(pk.mt || 1), ' ', h('span', { class: 'chip' }, pk.hp <= 0 ? SA.Config.text("editor_226b03150244") : SA.Config.text("editor_16f931d2b61c", `${Math.max(0.1, +pk.hp.toFixed(1))}`, `${max}`)), ' ', SA.UI.repairChip(pk), ' ',
             has('upgrade') ? h('span', { class: `chip rank ${lv ? 'on' : ''}`, title: SA.Config.text("editor_7c2e257c34bf", `${upName}`, `${lv}`, `${SA.K.UP_MAX}`) }, `${upName} ${'▲'.repeat(lv)}${'△'.repeat(SA.K.UP_MAX - lv)}`) : null, ' ',
             h('span', { class: 'muted' }, `${SA.tons(SA.weightOf(pk))} · ${where(r, c)}`)),
           // 改造等级和代价在低高度窗口也必须可见，不能被通用 sub 样式隐藏。
@@ -1262,7 +1267,12 @@ SA.Editor = (() => {
           iss ? h('div', { class: 'sub err' }, iss.reason) : null,
           ''));
       if (st.desktop && refitInfo) ctxEl.append(h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`));
+      // 只在普通车间点到装好的炮才给试射。被挡的炮不能借同组另一门炮冒充射通。
+      const canTest = st.freeWorkshop && st.stats.canDeploy && pk.hp > 0 && SA.isGun(pk.id) && !SA.isParkedPart(pk) &&
+        !(layer === 'body' && st.stats.blocked.some(b => b.r === r && b.c === c));
       ctxEl.append(h('div', { class: 'acts' },
+          canTest ? h('button', { class: 'btn small', 'data-page-key': 'test-fire', title: SA.Config.text('range_free'),
+            onclick: () => SA.Battle.testFire(pk.id) }, SA.Config.text('range_fire')) : null,
           has('upgrade') && pk.hp > 0 && lv < SA.K.UP_MAX ? h('button', { class: 'btn small', title: SA.Config.text("editor_d4928db19a49", `${Math.round(SA.upHp(pk.id) * 100)}`, `${SA.K.UP_KG}`), onclick: () => upgrade(pk) },
             SA.Config.text("editor_3159ee17bc6b", `${upName}`, `${lv + 1}`, `${money(SA.upCost(pk.id, lv + 1))}`)) : null,
           has('upgrade') && pk.hp > 0 && refitInfo && refitInfo.level < K.UP_MAX ? h('button', { class: 'btn small', disabled: !SA.V.bipedOf(v), title: SA.V.bipedOf(v) ? SA.refitInfo(pk, refitInfo.level + 1).text : '专项改造仅限双足，请先移到双足底盘上。', onclick: () => refit(pk) },
@@ -1989,7 +1999,7 @@ SA.Editor = (() => {
   let supportMemo;
   function supportPreview(O, t) {
     const pick = st.pick;
-    const show = st.inspectSupports && !st.first && !st.up && !st.press && !st.sel && !st.offer && !pick?.gun;
+    const show = st.freeWorkshop && !st.first && !st.up && !st.press && !st.sel && !st.offer && !pick?.gun;
     const at = show && (st.desktop ? st.layer === 'body' && st.hover && O[st.hover.r][st.hover.c] : pick);
     if (!at || (pick && (pick.layer !== 'body' || pick.r !== at.r || pick.c !== at.c))) {
       supportMemo = null;

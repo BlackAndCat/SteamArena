@@ -158,3 +158,4 @@ SA.BUILD_SYS += '+commercial-bonus'; // 两台商业赛专用轻装车，按赛�
 SA.BUILD_SYS += '+queen-breakout'; // 决赛舱前破防后前压，巨炮预告完成才向锁定的地点开火。
 SA.BUILD_SYS += '+support-check'; // 从参战副本计算单件失去承力后的脱落范围。
 SA.BUILD_SYS += '+heat-stop'; // 记录水量归零、泄压、过热停摆的实际时间与当时余水。
+SA.BUILD_SYS += '+test-fire'; // 实弹试射复用交手车与战斗副本，记录弹丸首击，不进入结算。
