@@ -271,6 +271,55 @@ function undoLayout() {
   return true;
 }
 
+/** 码头首胜后连续更换底盘。换下的履带不能把玩家要接装的第二组四足挤走。 */
+function chassisRows() {
+  const { SA, doc, elements, frames, flushTimers } = workshopRuntime();
+  SA.Guide = { seen: () => true, clear() {}, stepText: () => '' };
+  SA.S.load(); SA.S.skipTutorial();
+  SA.S.addInv('track', 1, 3); SA.S.addInv('quad', 3, 3);
+  SA.Editor.open();
+  const v = SA.S.d.vehicle;
+  const cv = elements.findLast(el => el.tagName === 'CANVAS' && el._draws && el.height >= SA.K.ROWS * SA.K.CELL);
+  cv.getBoundingClientRect = () => ({ left: 0, top: 0, right: cv.width, bottom: cv.height, width: cv.width, height: cv.height });
+  const pending = [...frames]; frames.clear(); for (const [, fn] of pending) fn();
+  const m = cv._draws.find(o => o.image?.width >= cv.width && o.image.height === cv.height).matrix;
+  const tab = name => {
+    const label = SA.Config.text('editor_cat_' + name);
+    const button = elements.findLast(el => el.className?.startsWith('ed-tab ') && el.title?.startsWith(label + ' · '));
+    const index = elements.length;
+    button.dispatch('click');
+    return elements.slice(index).filter(el => el['data-page-key']?.startsWith('inventory:'));
+  };
+  const drag = (row, center) => {
+    const xy = { clientX: m[0] * (SA.SPR.PADX + center * SA.K.CELL) + m[4], clientY: m[3] * 11 * SA.K.CELL + m[5] };
+    row.dispatch('pointerdown'); row.dispatch('pointermove', xy); doc.dispatch('pointerup', xy); flushTimers();
+  };
+  drag(tab('mobility')[0], 8);
+  assert.strictEqual(v.body[10][7].mt, 3);
+  drag(tab('mobility')[1], 8);
+  assert.strictEqual(v.body[10][6].id, 'quad');
+  tab('firepower');
+  const back = tab('mobility');
+  assert.strictEqual(back[1]['data-page-key'], 'inventory:quad@3', '退库的履带挤走了四足');
+  assert(!back.some(el => el.className.split(' ').includes('sel')), '切到火力后还在放置隐藏的四足');
+  drag(back[1], 12);
+  assert.strictEqual(SA.V.countIds(v).quad, 2);
+  assert.strictEqual(SA.S.invCount('quad', 3), 1);
+  assert(SA.V.stats(v).canDeploy, '第二组四足没有与原底盘相连');
+  elements.findLast(el => el['data-page-key'] === 'editor:undo').dispatch('click');
+  assert.strictEqual(SA.V.countIds(v).quad, 1);
+  assert.strictEqual(SA.S.invCount('quad', 3), 2);
+  // 从库存重复拖到同一格只结束拖动，不能拆掉唯一的支撑件或多记一步。
+  const assets = () => JSON.stringify([v, SA.S.d.inv, SA.S.d.stockCells, SA.S.d.money]);
+  const before = assets();
+  drag(tab('mobility')[1], 8);
+  assert(assets() === before, '同款重复拖入拆掉了车上的四足');
+  elements.findLast(el => el['data-page-key'] === 'editor:undo').dispatch('click');
+  assert.strictEqual(v.body[10][7].mt, 3, '无效拖动多消耗了一次撤销');
+  assert.strictEqual(SA.S.invCount('quad', 3), 3);
+  return true;
+}
+
 /** 同一张蓝图再次换装时，前后的甲片、同型火炮和旧改装均应留在原格。 */
 function blueprintPositions() {
   const { SA } = loadGame();
@@ -348,7 +397,7 @@ function performance() {
   return true;
 }
 
-function run() { return { selling: selling(), cooling: cooling(), preview: preview(), undoLayout: undoLayout(), blueprintPositions: blueprintPositions(), performance: performance() }; }
+function run() { return { selling: selling(), cooling: cooling(), preview: preview(), undoLayout: undoLayout(), chassisRows: chassisRows(), blueprintPositions: blueprintPositions(), performance: performance() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }

@@ -132,6 +132,7 @@ SA.Editor = (() => {
     st.first = intro && (lessonStage() <= 1 || !!st.armor);
     st.freeWorkshop = !stageWorkbench() && !routeMode() && lessonStage() >= 3;
     st.history = st.freeWorkshop ? SA.S.workshopHistory() : null;
+    st.chassisRows = [];
     st.undoButton = null;
     st.mouseX = st.mouseY = null;
     st.anchor = null;
@@ -663,7 +664,7 @@ SA.Editor = (() => {
     const target = cellAtXY(e.clientX, e.clientY);
     const inside = overCanvas(e.clientX, e.clientY);
     cancelPress();
-    if (src.kind === 'place') { if (target) placeAt(src.key, target); return; }
+    if (src.kind === 'place') { if (target) placeAt(src.key, target, !!drag); return; }
     if (src.kind === 'pan') {
       st.hover = target;
       if (drag) { st.noClick = true; setTimeout(() => { st.noClick = false; }, 0); }
@@ -676,7 +677,7 @@ SA.Editor = (() => {
     setTimeout(() => { st.noClick = false; }, 0);
     st.hover = target;
     if (src.kind === 'whole') { if (target) moveWhole(Math.round(target.fc - src.startFc)); return; }
-    if (src.kind === 'inv') { if (target) placeAt(src.key, target); return; }
+    if (src.kind === 'inv') { if (target) placeAt(src.key, target, true); return; }
     if (target) moveTo(src, target);
     else if (!inside) removeAt(src);
   }
@@ -940,7 +941,7 @@ SA.Editor = (() => {
   }
 
   // 画布松手只消耗实有库存。无库存时将试摆固定到该格，选择清单内的购买按钮才允许扣钱。
-  function placeAt(key, hv) {
+  function placeAt(key, hv, dragged = false) {
     const id = kid(key), v = veh(), layer = SA.V.layerOf(id), item = stockCell(key);
     const sp = workshopSpot(id, hv, v), { r, c } = sp;
     // 同时校验指针所在格和锚点。底盘自动吸附到底线时，点同列的天空也不能落件。
@@ -966,7 +967,12 @@ SA.Editor = (() => {
       invEl.querySelector('[data-module-trade]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       return;
     }
-    if (plan.same) { removeAt({ layer, r: plan.same.r, c: plan.same.c }); return; }
+    // 连放时点同款仍可拆卸。从库存拖到同款上只收起虚影，不能误拆整组底盘。
+    if (plan.same) {
+      if (dragged && st.freeWorkshop) st.hover = null;
+      else removeAt({ layer, r: plan.same.r, c: plan.same.c });
+      return;
+    }
     if (!catBlocksDrop(id, r, c)) installPlacement(plan);
   }
 
@@ -1390,7 +1396,7 @@ SA.Editor = (() => {
   function selectCategory(cat) {
     st.cat = cat;
     saveCat();
-    if (st.sel && cat !== 'all' && M[kid(st.sel)].cat !== cat && !stockCell(st.sel)) cancelSelection();
+    if (st.sel && cat !== 'all' && M[kid(st.sel)].cat !== cat && (st.freeWorkshop || !stockCell(st.sel))) cancelSelection();
     else renderInv();
     invEl.scrollTop = 0;
   }
@@ -1422,6 +1428,13 @@ SA.Editor = (() => {
           if (picked && !st.sel && activeKey.startsWith(k + '#') && !inv[activeKey]) keys.push(activeKey);
           if (inv[k] > 0 || activeKey === k || (mt === SA.buyMt(id) && shop && buyable(id))) keys.push(k);
         }
+      }
+      // 首次按车型与材质排。换下的底盘先补刚用空的行，再排到末尾，连续接装时不用追着清单找。
+      if (cat === 'mobility' && st.freeWorkshop && !shop) {
+        const old = st.chassisRows, added = keys.filter(k => inv[k] && !old.includes(k));
+        st.chassisRows = old.map(k => inv[k] ? k : added.shift()).filter(Boolean).concat(added);
+        // 点选车上的实物只临时列出，不占用退库的位置。
+        return st.chassisRows.concat(keys.filter(k => !inv[k]));
       }
       return keys;
     };
@@ -1797,6 +1810,7 @@ SA.Editor = (() => {
         const plan = hoverPlacement(hints, held, sp);
         const trial = plan.trial;
         const title = trial ? SA.Config.text('editor_preview', M[id].name, partPrice(id)) : '＋ ' + M[id].name;
+        if (plan.same && !trial && st.freeWorkshop && st.drag) return null;
         if (plan.same) return { text: trial ? SA.Config.text('editor_9916d8c2dbd0') : SA.Config.text('editor_57e9347b20fa', M[id].name) };
         const error = plan.error || (!plan.chk.fit && plan.chk.reason) || plan.warning;
         if (error) return { text: error, err: true };
@@ -2154,7 +2168,7 @@ SA.Editor = (() => {
         const home = drag && drag.r === sp.r && drag.c === sp.c;
         const plan = !drag && !st.first && !stageWorkbench() && (pinned || hoverPlacement(hints, selKey, sp));
         if (!drag && cur && stockKey(cur.cell) === selKey) {           // 同款：有库存时再点一次才拆下
-          if (item) {
+          if (item && !(st.freeWorkshop && st.drag)) {
             const [bx, by, bw, bh] = boxOf(v, SA.V.layerOf(id), cur.r, cur.c);
             tint(fromVeh(vc, bx, by, bw, bh), bx, by, bw, bh, RED, pulse(t, 0.3, 0.7, 1));
             cross(bx, by, bw, bh);
