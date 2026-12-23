@@ -45,6 +45,44 @@ function protectedState(d) {
   return json(copy);
 }
 
+// 赛程照常换签。仅在败局或平局的结算页，可以用原车、原彩头再试一次。
+function checkRematch() {
+  const { SA } = host(), { S } = SA;
+  S.skipTutorial();
+  for (const tier of [0, 1, 2]) {
+    const first = start(SA, tier), d = S.d, ticket = d.commercialTicket;
+    const state = protectedState(d), draws = json(d.commercial), cash = d.money;
+    const { retryCommercial } = settle(SA, first, false, tier === 1);
+    assert.equal(typeof retryCommercial, 'function', '商业赛失利后无法验证新打法');
+    assert.equal(settle(SA, first).retryCommercial, undefined, '重复结算发了第二次重试');
+    const before = json(d);
+    SA.Battle.start = () => false;
+    retryCommercial();
+    assert.equal(json(d), before, '拒绝重试仍占用赛票或消耗了下一签');
+    let replay, calls = 0;
+    SA.Battle.start = opts => { calls++; replay = opts; return true; };
+    retryCommercial(); retryCommercial();
+    assert.equal(calls, 1, '重复点击重开了两次战斗');
+    assert.equal(json(replay), json({ ...first, contract: first.contract + 1 }), '重试更换了对手、材料或战斗参数');
+    assert.equal(S.commercialTicket(first), null, '重试仍接收旧票');
+    assert.equal(json(S.commercialTicket(replay).targets), json(ticket.targets), '更换了彩头目标');
+    const result = settle(SA, replay, tier !== 1);
+    assert(!result.retryCommercial, '第二次失利或胜利后还可继续重试');
+    assert.equal(d.money - cash, tier === 1 ? 0 : first.prize + result.bonus);
+    settle(SA, first, true); settle(SA, replay, true); retryCommercial();
+    assert.equal(calls, 1);
+    assert.equal(d.money - cash, tier === 1 ? 0 : first.prize + result.bonus, '旧票重复发奖');
+    assert.equal(d.battles, first.contract + 2);
+    assert.equal(json(d.commercial), draws, '消耗或重抽了下一张签');
+    assert.equal(protectedState(d), state, '重试改变了车况、物品或进度');
+  }
+  // 刷新后只剩正常轮换。旧结算页的回调不能在新存档中发车。
+  const stale = settle(SA, start(SA, 1)).retryCommercial;
+  S.load();
+  SA.Battle.start = () => assert.fail('读档后旧战报仍能重试');
+  stale();
+}
+
 // 先在中档商业赛遇到两台旧车。海选应给同强度的新面孔，不能为避重而越级。
 // 已经公开的签则要跨模式、跨读档保留；两种签号都用实战入口验票。
 function checkQualifierDraws() {
@@ -151,6 +189,7 @@ function checkBonuses() {
 
 function run() {
   checkBonuses();
+  checkRematch();
   checkQualifierDraws();
   let game = host(), { SA } = game;
   assert.equal(SA.S.arenaEntries('commercial').length, 0, '前三场前商业赛应锁定');

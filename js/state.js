@@ -605,7 +605,7 @@ SA.S = (() => {
     return Math.round(base * (1 + promotions * league.commercialPromotionRate) / 5) * 5;
   }
 
-  // 只在当次正式开赛时消耗签位。重试、撤退、断线后仍从同档下一辆车开始。
+  // 只在正式开赛时消耗签位。无论胜负，回到赛程后都从同档下一辆车开始。
   function commercialEntries() {
     if (SA.Camp.crownWins() < 3) return [];
     const D = d, rules = SA.RULES.league.commercial;
@@ -643,6 +643,18 @@ SA.S = (() => {
     const ticket = d.commercialTicket;
     return ticket && opts.replay && opts.commercial && opts.contract === d.battles && ticket.contract === d.battles
       && opts.stageKey === 'commercial:' + ticket.tier && opts.slot === ticket.slot ? ticket : null;
+  }
+
+  // 只把重试交给本次结算页。战斗使用敌车副本，开场参数仍是赛前的完整构型和材质。
+  // 续一张独立赛票，沿用原签的奖金和彩头，不重抽也不消费已经排好的下一场。
+  function commercialRematch(ticket, opts) {
+    const owner = d;
+    return () => {
+      if (d !== owner || d.battles !== ticket.contract + 1 || d.commercialTicket) return;
+      d.commercialTicket = { ...ticket, contract: d.battles, rematch: true };
+      if (SA.Battle.start({ ...opts, contract: d.battles }) === false) { delete d.commercialTicket; return; }
+      save();
+    };
   }
 
   // 数字签继续指向旧关卡，字符串签指向独立的海选车。存档只记签号，
@@ -836,7 +848,8 @@ SA.S = (() => {
           if (bonus) lines.push(SA.Config.text('league_bonus_pay', formatMoney(bonus)));
         }
         save();
-        return { lines, pre, money0, bonus, bonusIndex };
+        const retryCommercial = !res.win && !ticket.rematch ? commercialRematch(ticket, res.opts) : null;
+        return { lines, pre, money0, bonus, bonusIndex, retryCommercial };
       }
       const key = /^(\d+),(\d+)$/.exec(String(res.opts?.stageKey || ''));
       stage = key && SA.Camp.stage(+key[1], +key[2]);
