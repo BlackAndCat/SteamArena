@@ -209,3 +209,4 @@ SA.BUILD_VIS += '+cat-perch'; // 连续装拆时猫留在原控件，切换屏�
 SA.BUILD_VIS += '+chassis-rows'; // 换下的底盘不挤走仍在库存的四足，切换到其他分类时收起连放。
 SA.BUILD_VIS += '+report-details'; // 战报保留停摆原因和裁决比分，点开才显示冷却记录或计分公式。
 SA.BUILD_VIS += '+prize-grid'; // 战利品并排展示，装填条只在实际试射后出现。
+SA.BUILD_VIS += '+quiet-reticle'; // 准星不再把所有侧挂件都写成侧炮，悬停只保留实物名和耐久。

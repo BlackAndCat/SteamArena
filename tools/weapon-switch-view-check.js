@@ -194,6 +194,17 @@ const hover = (t, layer, flag) => {
 assert.equal(hover(1, 'body'), '');
 assert.equal(hover(1.1, 'side'), '');
 assert.equal(hover(1.36, 'side'), '装弹机 21/21');
+// 悬停已显示真实名称与耐久。准星只画齿轮，不能把装弹机等侧挂件统称为侧炮。
+const captions = [];
+const sight = vm.createContext({
+  B: { p: { sel: 'mg2', focus: 0, weapons: [{ key: 'a', cell: { id: 'mg2' }, m: { reload: 0.2 } }],
+    anim: { feedOf: () => 0, flashOf: () => 0 } } },
+  SA: context.SA, P: {}, g: { fillText: text => captions.push(text) },
+  cantFire: () => false, reloadFrac: () => null, gearReticle() {},
+});
+vm.runInContext(section('  function reticle(', '  // 黄铜齿轮准星'), sight);
+sight.reticle(10, 20, { layer: 'side', r: 0, c: 0 });
+assert.deepEqual(captions, [], '侧挂目标旁仍重复绘制类别文字');
 assert.equal(hover(1.4, 'body'), '');
 // 弹道中心先穿过另一件时，不报出部件顺序。后面的实扣测试仍验证真实命中。
 focus.B.previewInfo = { hit: { layer: 'side', r: 0, c: 0 }, reach: true };

@@ -1646,7 +1646,7 @@ SA.BattleView.create = function createBattleView(api) {
       const [ax, ay] = B.aim, size = 1 / Math.max(1, cam.z * 0.93);
       g.save(); g.translate(ax, ay); g.scale(size, size); g.translate(-ax, -ay);
       if (feel.breach) g.globalAlpha = 0.38;
-      reticle(B.aim[0], B.aim[1], aimT);
+      reticle(B.aim[0], B.aim[1]);
       if (hud.partTag && !B.watching && !B.ending && B.p.sel && B.p.heat > B.p.heatMax * T.HEAT_ALERT) {
         drawHeatWarning(ax, ay);
       }
@@ -1853,12 +1853,12 @@ SA.BattleView.create = function createBattleView(api) {
   const reticleR = (focus) => Math.round(24 - 15 * focus);
   // 现在打不了（停火降温 / 没动力 / 没有能开火的武器）：准星变成红齿轮——眼睛盯着准星也知道，原因看仪表台
   const cantFire = (p) => p.hold || api.availablePower(p) <= 0 || !p.weapons.some(w => !w.blocked);
-  function reticle(x, y, aimT) {
+  function reticle(x, y) {
     const p = B.p;
     const group = p.weapons.filter(w => w.cell.id === p.sel && !w.blocked);
     const fast = group.length && group[0].m.reload < 1;
     const rl = reloadFrac(p);
-    if (cantFire(p) || !group.length) { gearReticle(x, y, 0, aimT, { fast: false, ticks: 0, flash: 0, rl: null, red: true }); return; }
+    if (cantFire(p) || !group.length) { gearReticle(x, y, 0, { fast: false, ticks: 0, flash: 0, rl: null, red: true }); return; }
     // 正在装填（慢炮）：沙漏，不管按没按住
     if (rl != null && !fast) {
       // 稳定度环：装填时按住也在蓄力，环跟着收紧；蓄满变绿
@@ -1893,15 +1893,12 @@ SA.BattleView.create = function createBattleView(api) {
     }
     let ticks = 0, flash = 0;
     for (const w of group) { ticks += p.anim.feedOf(w.key); flash = Math.max(flash, p.anim.flashOf(w.key)); }
-    gearReticle(x, y, p.focus, aimT, { fast, ticks, flash, rl });
-    if (aimT && aimT.layer === 'side') {   // 瞄的是侧挂层的侧炮：标一下
-      g.font = 'bold 13px sans-serif'; g.textAlign = 'left';
-      g.fillStyle = P.black; g.fillText(SA.Config.text('battle_view_side_cannon'), x + 29, y - 13); g.fillStyle = P.white; g.fillText(SA.Config.text('battle_view_side_cannon'), x + 28, y - 14);
-    }
+    // 准星只反映操炮状态。目标名称和耐久由悬停后的实物牌显示。
+    gearReticle(x, y, p.focus, { fast, ticks, flash, rl });
   }
 
   // 黄铜齿轮准星：按住蓄力时齿轮收紧、转动；蓄满（稳定度 100%）闪绿光
-  function gearReticle(x, y, focus, aimT, mg) {
+  function gearReticle(x, y, focus, mg) {
     const full = focus >= 1;
     const r = reticleR(focus);
     const rot = focus * Math.PI / 2 + (mg.fast ? mg.ticks * Math.PI / 4 + (B.p.fireHeld ? B.t * 9 : 0) : B.t * (full ? 2 : 0.3));   // 快枪按住时齿轮飞转
@@ -4055,7 +4052,7 @@ SA.BattleView.create = function createBattleView(api) {
       cornerMark(Math.round(tb.x0) - 2, Math.round(tb.y0) - 2, tb.x1 - tb.x0 + 4, tb.y1 - tb.y0 + 4);
       if (at) brassTag(M[at.id].name, tb.x0 - 8 * tutL(), gy - 14 * tutL(), 9 * tutL(), -1);   // 写在目标左边（两车中间是空地）
     }
-    gearReticle(px, py, focus, null, { fast: false, ticks: 0, flash: 0, rl: null });
+    gearReticle(px, py, focus, { fast: false, ticks: 0, flash: 0, rl: null });
     // 打出去的一下：命中点一颗白星芒 + 几粒火花
     if (shot >= 0 && shot < 0.5) {
       const k = shot / 0.5, L = Math.round(4 + 12 * Math.sin(Math.PI * Math.min(1, k * 1.6))), x = Math.round(gx), y = Math.round(gy);
