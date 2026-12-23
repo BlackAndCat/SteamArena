@@ -352,7 +352,46 @@
         "..WOHC..",
         "..TTTT.."
       ],
-      "sides": []
+      "sides": [],
+      "variants": [
+        {
+          "name": "铜水壶",
+          "blurb": "高抛炮旁就是水箱，装填时车子偶尔会挪个窝。",
+          "rows": [
+            "........",
+            "........",
+            "........",
+            "...WP...",
+            "..KOHM..",
+            "..TTTT.."
+          ],
+          "sides": [],
+          "style": "kite",
+          "tactic": "widow",
+          "terrain": "hills"
+        },
+        {
+          "name": "钉底靴",
+          "blurb": "履带一转，撞角打头阵，机炮和侧炮紧跟在后。",
+          "rows": [
+            "........",
+            "........",
+            "........",
+            "...WH...",
+            "..KOM...",
+            "..TTTTX."
+          ],
+          "sides": [
+            [
+              3,
+              4
+            ]
+          ],
+          "style": "rush",
+          "tactic": "charge",
+          "terrain": "mud"
+        }
+      ]
     },
     {
       "name": "煤灰寡妇",
@@ -363,12 +402,53 @@
       "rows": [
         "........",
         "........",
-        "...K....",
-        "...OC...",
-        "..WOHM..",
+        "........",
+        "..WOC...",
+        "..OKHM..",
         ".Q.Q.U.."
       ],
-      "sides": []
+      "sides": [],
+      "style": "evade",
+      "tactic": "duelist",
+      "variants": [
+        {
+          "name": "捕鲸船",
+          "blurb": "车顶的鱼叉瞄定一处，缆绳一收，蒸汽撞锤就近了。",
+          "rows": [
+            "........",
+            "........",
+            "........",
+            "...WJ...",
+            "..KOHM..",
+            "..TTTTY."
+          ],
+          "sides": [
+            [
+              4,
+              4
+            ]
+          ],
+          "style": "rush",
+          "tactic": "winch",
+          "terrain": "flat"
+        },
+        {
+          "name": "快步舞",
+          "blurb": "一门高抛，一门直射，四足前后几步便让过了来炮。",
+          "rows": [
+            "........",
+            "........",
+            "........",
+            "..WOP...",
+            "..OKHC..",
+            "..Q.Q.U."
+          ],
+          "sides": [],
+          "style": "evade",
+          "tactic": "duelist",
+          "terrain": "hills"
+        }
+      ]
     },
     {
       "name": "黄铜公爵",
@@ -379,8 +459,8 @@
       "rows": [
         "........",
         "........",
-        "....K...",
-        "...OHM..",
+        "....M...",
+        "..OKH...",
         "..WOHAC.",
         "..TTTTT."
       ],
@@ -393,6 +473,47 @@
           4,
           4
         ]
+      ],
+      "style": "counter",
+      "tactic": "broadside",
+      "variants": [
+        {
+          "name": "公爵礼炮",
+          "blurb": "那门重炮瞄得从容，车头的撞角倒是直来直去。",
+          "rows": [
+            "........",
+            "........",
+            "...WH...",
+            "..OKR...",
+            "..WOHA..",
+            ".TTTTTTX"
+          ],
+          "sides": [],
+          "style": "sniper",
+          "tactic": "bastion",
+          "terrain": "yard"
+        },
+        {
+          "name": "楼上楼下",
+          "blurb": "抛射架坐镇车顶，近处的事由机炮和侧炮照应。",
+          "rows": [
+            "........",
+            "........",
+            "....G...",
+            "..KOHM..",
+            "..WOWH..",
+            "..TTTTU."
+          ],
+          "sides": [
+            [
+              4,
+              5
+            ]
+          ],
+          "style": "kite",
+          "tactic": "siege",
+          "terrain": "mine"
+        }
       ]
     },
     {
@@ -410,7 +531,42 @@
         "..KWHb..",
         "..Q.Q.X."
       ],
-      "sides": []
+      "sides": [],
+      "tactic": "charge",
+      "variants": [
+        {
+          "name": "猎狐犬",
+          "blurb": "四足停上零点六秒，撞角便在机枪掩护下冲来。",
+          "rows": [
+            "........",
+            "........",
+            "........",
+            "...Wb...",
+            "..KOHb..",
+            "..Q.Q.X."
+          ],
+          "sides": [],
+          "style": "rush",
+          "tactic": "charge",
+          "terrain": "mine"
+        },
+        {
+          "name": "灰猎犬",
+          "blurb": "驾驶舱挪到重甲之后、锅炉之前，整车贴地冲来。",
+          "rows": [
+            "........",
+            "........",
+            "...b....",
+            "..WOb...",
+            "..OKH...",
+            "..Q.Q.X."
+          ],
+          "sides": [],
+          "style": "rush",
+          "tactic": "charge",
+          "terrain": "flat"
+        }
+      ]
     },
     {
       "name": "铁甲圣堂",
@@ -426,7 +582,46 @@
         ".WOOHAA.",
         ".TTTTTTY"
       ],
-      "sides": []
+      "sides": [],
+      "variants": [
+        {
+          "name": "晚祷钟",
+          "blurb": "车顶的高抛炮和抛射架并排，打的是泥地那一头。",
+          "rows": [
+            "........",
+            "...PG...",
+            "..OKHH..",
+            "..WOHHC.",
+            "..WWOA..",
+            "..TTTTT."
+          ],
+          "sides": [],
+          "style": "kite",
+          "tactic": "siege",
+          "terrain": "mud"
+        },
+        {
+          "name": "码头工",
+          "blurb": "货箱之间，鱼叉先把对手钩住，蒸汽撞锤随后就到。",
+          "rows": [
+            "........",
+            "..KWG...",
+            "..OOHC..",
+            "..WOHJ..",
+            ".WWHAAA.",
+            ".TTTTTTY"
+          ],
+          "sides": [
+            [
+              3,
+              4
+            ]
+          ],
+          "style": "rush",
+          "tactic": "winch",
+          "terrain": "crates"
+        }
+      ]
     },
     {
       "name": "黑铁要塞号",
@@ -451,6 +646,40 @@
           4,
           4
         ]
+      ],
+      "variants": [
+        {
+          "name": "皇家四重奏",
+          "blurb": "四种炮从上排到下，落点一敲定，齐射就开场。",
+          "rows": [
+            "........",
+            "...WP...",
+            "..OKHR..",
+            ".WOOHHM.",
+            "..WHHAC.",
+            ".TTTTTT."
+          ],
+          "sides": [],
+          "style": "veteran",
+          "tactic": "broadside",
+          "terrain": "crates"
+        },
+        {
+          "name": "贵宾席",
+          "blurb": "两门高抛炮之间，正好给爵士留了个露天座位。",
+          "rows": [
+            "........",
+            "..WPKP..",
+            ".WOHHHC.",
+            ".OOAOHM.",
+            ".WWHHR..",
+            ".TTTTTTU"
+          ],
+          "sides": [],
+          "style": "turtle",
+          "tactic": "widow",
+          "terrain": "yard"
+        }
       ]
     }
   ],

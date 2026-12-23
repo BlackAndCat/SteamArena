@@ -1966,6 +1966,12 @@ SA.Battle = (() => {
   function bossAction(s, o, gap, fwd) {
     let tactic = s.tactic;
     const now = B.t;
+    // 独立重炮被拆后，只剩撞角的车不再原地测距。清除旧锁点，先完整蓄力再发起冲撞。
+    if (tactic === 'bastion' && !s.weapons.length && canMelee(s)) {
+      s.heavyAim = null;
+      if (s.attackPhase === 'windup') s.attackPhase = null;
+      s.tactic = tactic = 'charge';
+    }
     if (tactic === 'queen' || tactic === 'cathedral') {
       // 关键件被拆时立即突围。厚车底盘占据大量总耐久，累计承伤达到四分之一也会触发一次。
       if (!s.events.secondPhase && (s.breached || (s.phasePart && !alive(s.phasePart)) || s.taken >= s.startHp * 0.25)) {

@@ -310,9 +310,17 @@ SA.S = (() => {
     return lost <= 0 ? 0 : Math.max(1, Math.ceil(lost * SA.buildCost(cell) * SA.repairRate(cell.id)));
   }
 
-  // 前四季从镀镍升到以太合金 +1。再用两季小幅增加耐久，之后奖金和难度一起封顶，真实赛季照常推进。
+  // 车手和签位固定，按实际赛季轮换座驾。只取名单时不拼装整辆车，重试与读档也不会换签。
+  function tourFoe(i = d.round) {
+    const { variants, ...base } = SA.OPPONENTS[i];
+    const slot = (d.season - 1) % (variants.length + 1);
+    return { ...base, terrain: SA.TERRAIN_ORDER[i], ...variants[slot - 1],
+      rival: 'tour:' + i + (slot ? ':' + slot : '') };
+  }
+
+  // 材料、耐久和奖金按原有赛季上限增长。到达上限后继续换车、换场地。
   function opponent(i = d.round) {
-    const o = SA.OPPONENTS[i];
+    const o = tourFoe(i);
     const season = Math.min(d.season, TOUR.lastGrowthSeason);
     const mt = Math.min(SA.MAT_MAX, TOUR.materialSeasonOffset + season);
     const mul = 1 + Math.max(0, season - TOUR.extraHpAfterSeason) * TOUR.extraHpPerSeason;
@@ -742,17 +750,17 @@ SA.S = (() => {
       return list;
     }
     // 赛季名单逐轮揭晓。已完成的轮次仍可回看，新赛季重新从首轮开始。
-    if (mode === 'tour' && SA.Camp.has('season')) return SA.OPPONENTS.slice(0, D.round + 1).map((o, i) => {
-      const op = SA.S.opponent(i);
+    if (mode === 'tour' && SA.Camp.has('season')) return SA.OPPONENTS.slice(0, D.round + 1).map((_, i) => {
+      const op = opponent(i);
       const season = D.season;
       const bv = SA.V.battleCopy(op.vehicle, op.hpMul, true);
-      const terrain = SA.TERRAIN_ORDER[i % SA.TERRAIN_ORDER.length];   // 终局锦标赛：六轮六种场地
-      return { key: i, met: i < D.round || D.season > 1 || metRival('tour:' + i), name: op.name, pilot: op.pilot, blurb: op.blurb, v: bv, raw: op.vehicle, hpMul: op.hpMul, rating: SA.V.stats(bv).rating, prize: op.prize, terrain,
+      // 首套车沿用旧档的交手记录，同一车手换了车仍先展示剪影。
+      return { key: i, met: i < D.round || metRival(op.rival), name: op.name, pilot: op.pilot, blurb: op.blurb, v: bv, raw: op.vehicle, hpMul: op.hpMul, rating: SA.V.stats(bv).rating, prize: op.prize, terrain: op.terrain,
         tag: i < D.round ? ['ok', SA.Config.text("state_730671f5a683")] : ['next', SA.Config.text("state_6439bf33ade5")],
         title: SA.Config.text("state_f98b29d88349", `${i + 1}`, `${op.name}`), lock: i < D.round ? SA.Config.text("state_5c9b23250da9") : null,
         start: () => {
           if (D !== d || D.season !== season || D.round !== i) return;
-          startRival('tour:' + i, { mode: 'tournament', season, round: i, contract: D.battles, enemyVehicle: op.vehicle, enemyName: op.name, aim: op.aim, style: op.style, terrain, boss: i === SA.OPPONENTS.length - 1, hpMul: op.hpMul, prize: op.prize });
+          startRival(op.rival, { mode: 'tournament', season, round: i, contract: D.battles, enemyVehicle: op.vehicle, enemyName: op.name, aim: op.aim, style: op.style, tactic: op.tactic, terrain: op.terrain, boss: i === SA.OPPONENTS.length - 1, hpMul: op.hpMul, prize: op.prize });
         } };
     });
     if (mode === 'street') {
@@ -796,7 +804,7 @@ SA.S = (() => {
     if (res.opts?.openingDuel) return { lines, pre, money0 };
     // 败局、平局都可能留在原位，不能仅凭对手判断是否已结算。先核对开战序号，再记战损、出场费和利息。
     if (res.opts?.contract != null && res.opts.contract !== d.battles) return { lines, pre, money0 };
-    // 锦标赛每季使用同一份名单，旧赛季末轮的回调不能替下一季打掉首轮。
+    // 锦标赛每季都从首轮开始，旧赛季的回调不能替下一季推进。
     if (res.mode === 'tournament' && (res.replay || !SA.Camp.has('season') || res.opts?.season !== d.season ||
         res.opts.round !== d.round || res.opts.contract !== d.battles)) return { lines, pre, money0 };
     let received = [];
@@ -1117,5 +1125,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, opponent, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell };
+  return { load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell };
 })();

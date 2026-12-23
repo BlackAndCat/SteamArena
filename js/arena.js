@@ -449,6 +449,9 @@ SA.Arena = (() => {
       st.mode === 'commercial' && e.goal ? h('div', { class: 'offer-goal' },
         h('b', {}, SA.Config.text('league_bonus_pay', money(e.bonus))),
         h('span', {}, SA.Config.text('league_goal_' + e.goal))) : null,
+      // 锦标赛只印入选车辆的一条机械线索，不另开情报窗，也不揭开初遇剪影。
+      tour ? h('div', { class: 'offer-goal tour-clue' },
+        h('b', {}, SA.TERRAINS[e.terrain].name), h('span', {}, e.blurb)) : null,
     ];
     return out;
   }

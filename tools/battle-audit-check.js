@@ -444,6 +444,24 @@ function bastion(rt) {
   // 作者改用另一辆不带重炮的车时，保留原有齐射战术。
   const alt = SA.Battle.debug.startSeeded({ ...opts, enemyVehicle: car(SA) }, 424298);
   assert.equal(alt.e.tactic, 'salvo');
+  // 第二季公爵保留撞角。重炮瞄准中被击毁时，不能把测距的蓄力误作冲撞已蓄满。
+  const prev = SA.S.d.season;
+  SA.S.d.season = 2;
+  const foe = SA.S.opponent(2);
+  SA.S.d.season = prev;
+  const duel = SA.Battle.debug.startSeeded({ mode: 'tournament', enemyVehicle: foe.vehicle,
+    terrain: foe.terrain, style: foe.style, aim: foe.aim, tactic: foe.tactic }, 424298);
+  const tick = t => { while (duel.t < t && !duel.done) rt.api().step(1 / 60); };
+  tick(1.8);
+  assert(duel.e.heavyAim && duel.e.attackPhase === 'windup');
+  const [row, col] = locate(SA, duel.e, 'cannon_heavy');
+  hit(rt, duel, duel.p, duel.e, row, col, 9999);
+  tick(2.3);
+  assert(!duel.e.heavyAim && !duel.e.weapons.length && duel.e.rams && !duel.e.dir);
+  tick(2.6);
+  assert(duel.e.events.rushIn && !duel.e.events.fire, '失炮后应先蓄力再追撞');
+  tick(9);
+  assert(duel.e.events.ram, '独立重炮被拆后仍能靠撞角接敌');
   return { due, held, shots: e.events.fire };
 }
 

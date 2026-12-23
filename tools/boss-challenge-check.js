@@ -311,11 +311,13 @@ function run() {
   assert.equal(SA.S.d.stockCells.filter(cell => SA.uniqueRule(cell)).length, 25);
   assert(SA.Camp.done() && !SA.Camp.pending() && SA.Camp.has('season'));
   assert(SA.S.arenaEntries('camp').every(e => e.replay));
-  // 直冲冠军后的六轮按强度排开。前四季只换材料，之后加两次耐久，远期旧档不能无限堆血或涨价。
+  // 六轮按强度排开，三套阵容循环。材料和奖金封顶后仍应按实际赛季换车。
   const firstPrizes = [360, 500, 760, 900, 1300, 1600];
   assert.equal(SA.OPPONENTS.length, firstPrizes.length);
-  for (const [season, mt, hpMul] of [[1, 4, 1], [2, 5, 1], [3, 6, 1], [4, 7, 1], [5, 7, 1.1], [6, 7, 1.2], [60, 7, 1.2]]) {
+  const lineups = [], names = new Set(), layouts = new Set();
+  for (const [season, mt, hpMul] of [[1, 4, 1], [2, 5, 1], [3, 6, 1], [4, 7, 1], [5, 7, 1.1], [6, 7, 1.2], [7, 7, 1.2], [60, 7, 1.2]]) {
     SA.S.d.season = season;
+    const lineup = [], grounds = new Set();
     let previous = 0;
     for (let i = 0; i < firstPrizes.length; i++) {
       SA.S.d.round = i;
@@ -327,11 +329,28 @@ function run() {
       assert.equal(entry.prize, Math.round(firstPrizes[i] * (1 + 0.3 * Math.min(5, season - 1))));
       assert(entry.rating > previous, op.name + ' 的强度低于上轮');
       previous = entry.rating;
+      assert(SA.TERRAINS[entry.terrain] && entry.blurb);
+      assert.equal(entry.pilot, SA.OPPONENTS[i].pilot);
+      assert.equal(entry.met, season > 3, '新座驾不能沿用车手上季的交手记录');
+      assert.equal(SA.S.tourFoe().name, entry.name);
+      assert.equal(SA.S.arenaEntries('tour')[i].name, entry.name);
+      grounds.add(entry.terrain);
+      lineup.push([entry.name, entry.terrain, op.tactic]);
+      if (season <= 3) {
+        names.add(entry.name);
+        layouts.add(JSON.stringify([op.rows, op.sides]));
+        for (const old of lineups) assert.notEqual(entry.terrain, old[i][1], '同一签位应当换场地');
+      }
       entry.start();
+      assert.equal(SA.S.arenaEntries('tour')[i].met, true);
+      assert.equal(opts.enemyName, entry.name);
+      assert.equal(opts.terrain, entry.terrain);
+      assert.equal(opts.tactic, op.tactic);
+      assert.deepEqual(opts.enemyVehicle, entry.raw);
       assert.equal(opts.hpMul, hpMul);
       assert.equal(opts.style, op.style);
       assert.equal(SA.V.stats(SA.V.battleCopy(opts.enemyVehicle, opts.hpMul, true)).rating, entry.rating);
-      // 舞者保留名号，使用双节四足。末两轮的装车和名号要与战役对手区分开。
+      // 舞者换车保留双节四足。末两轮的装车和名号要与战役对手区分开。
       if (i === 3) {
         assert.equal(opts.style, 'rush', '舞者应主动用撞角逼近');
         assert.equal(stats.byId.quad, 2);
@@ -341,7 +360,12 @@ function run() {
       if (i === 4) assert.equal(stats.byId.rocket_rack, 1);
       if (i === 5) assert.notEqual(op.name, stages.at(-1).name);
     }
+    assert.equal(grounds.size, firstPrizes.length);
+    if (season <= 3) lineups.push(lineup);
+    else assert.deepEqual(lineup, lineups[(season - 1) % 3]);
   }
+  assert.equal(names.size, 18);
+  assert.equal(layouts.size, 18);
   SA.S.d.season = 1;
   SA.S.d.round = 0;
   // 每轮只能挑战当轮对手，先前打开的列表不能重复启动比赛。换季重新从第一位揭晓。

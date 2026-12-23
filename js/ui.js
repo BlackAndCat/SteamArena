@@ -144,7 +144,7 @@ SA.UI = (() => {
     if (stage) return { mode: 'camp', round: SA.Config.text('league_round_' + (SA.Camp.crownWins() + 1)), name: stage.name };
     if (SA.Camp.done() && SA.Camp.has('season')) {
       const i = S().round;
-      return { mode: 'tour', round: SA.Config.text('ui_977e74339430', tourRound(i)), name: SA.OPPONENTS[i].name };
+      return { mode: 'tour', round: SA.Config.text('ui_977e74339430', tourRound(i)), name: SA.S.tourFoe(i).name };
     }
     return { mode: 'camp', round: SA.CAMPAIGN[SA.Camp.chIndex()].name, name: '' };
   }

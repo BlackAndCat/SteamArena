@@ -993,21 +993,22 @@
       side.push({ id: ep.id, name: ep.name, where: `${line.name} · 第 ${i + 1} 场`, vehicle: SA.StageCars.vehicle(ep, ep.vehicleName || ep.name) });
     });
 
-    // 锦标赛末轮单独取名和装车。按 SA.S.opponent 的首赛季材质造车，不读取游戏存档。
-    const final = SA.OPPONENTS.at(-1);
-    const mt = Math.min(SA.MAT_MAX, SA.Config.get('rules').tournament.materialSeasonOffset + 1);
-    const tour = [{ name: final.name, where: '锦标赛 · 第 1 赛季', vehicle: SA.V.fromAscii(final.name, final.rows, final.sides, mt) }];
+    // 每套锦标赛座驾按首次出场时的材质展示，不读取玩家的当前赛季。
+    const tourCars = (base, where) => [base, ...base.variants].map((car, i) => {
+      const mt = Math.min(SA.MAT_MAX, SA.Config.get('rules').tournament.materialSeasonOffset + i + 1);
+      return { name: car.name, where: `${where} · 第 ${i + 1} 赛季`, vehicle: SA.V.fromAscii(car.name, car.rows, car.sides, mt) };
+    });
+    const tour = tourCars(SA.OPPONENTS.at(-1), '锦标赛');
     // 换装页只引用正式出场车，铁甲圣堂的新盾墙重炮也从同一正式入口读取。
     const refitMain = ['2:1', '3:4', '3:5', '4:1', '4:2', '5:0', '5:2', '5:4'];
     const refitSide = ['garden.1', 'garden.2', 'garden.4', 'garden.6'];
-    const opponent = SA.OPPONENTS[3];
     const refits = [
       ...refitMain.map(id => {
         const st = stageData(...id.split(':').map(Number));
         return { id, name: st.name, vehicle: st.vehicle, where: st.challenge ? `主线第 ${st.challenge.number} 场` : `主线 ${st.code}` };
       }),
       ...side.filter(item => refitSide.includes(item.id)),
-      { name: opponent.name, where: '锦标赛 · 第 4 位 · 第 1 赛季', vehicle: SA.V.fromAscii(opponent.name, opponent.rows, opponent.sides, mt) },
+      ...tourCars(SA.OPPONENTS[3], '锦标赛 · 第 4 位'),
     ].map(item => ({ ...item, version: '正式' }));
     return { main, side, tour, refits };
   }
