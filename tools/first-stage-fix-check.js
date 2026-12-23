@@ -173,8 +173,12 @@ function run() {
   for (const id of ['helmet', 'track', 'boiler_s', 'mg_s']) assert(starterIds[id] > 0, `初始车缺少 ${id}`);
   // 真实画面层进入第一关，确认普通开战动画结束后能直接射击。
   const frames = [], canvases = [], keys = {}, makeElement = context.document.createElement;
+  // 实战循环会捕获错误继续画下一帧。在这个独立运行环境中让异常直接使检查失败。
+  context.console = { ...context.console, error(err) { throw err; } };
   context.document.createElement = tag => {
     const el = makeElement(tag);
+    // 鼠标悬停时，部件耐久条通过 CSS 变量随车移动。
+    el.style.setProperty = (name, value) => { el.style[name] = String(value); };
     el.clientWidth = 1296; el.offsetHeight = 140;
     el.listeners = {};
     el.addEventListener = (type, fn) => { el.listeners[type] = fn; };
