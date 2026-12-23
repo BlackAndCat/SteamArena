@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../js/workshop-cats.js'), 'utf8');
 
-function fixture(reduced = false, seed = 7) {
+function fixture(reduced = false, seed = 7, transform = (x, y) => [x, y]) {
   let time = 0, blocked = false, sounds = 0, paints = [], shakes = 0, cancels = 0, removed = false;
   const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const listeners = new Map(), ink = { clearRect() {}, fillRect() {} };
@@ -26,9 +26,54 @@ function fixture(reduced = false, seed = 7) {
   vm.runInNewContext(source, context);
   const cats = context.SA.WorkshopCats.create(root, ['pipe', 'plan', 'gear'], () => blocked);
   return { cats, root, shop, blueprint, listeners, context,
-    tick(t, safe = () => true) { time = t; paints = []; cats.blueprint(400, 300, safe, (x, y) => [x, y]); cats.frame(t, [500, 300]); return paints; },
+    tick(t, safe = () => true) { time = t; paints = []; cats.blueprint(400, 300, safe, transform); cats.frame(t, [500, 300]); return paints; },
     block(value) { blocked = value; }, state: () => ({ sounds, shakes, cancels, removed }) };
 }
+
+// 装拆会重建按钮与仪表。相同位置换了节点，不能触发猫迁往其他区域。
+const visited = new Set();
+for (const reduced of [false, true]) for (let seed = 1; seed <= 24; seed++) {
+  const sample = fixture(reduced, seed, (x, y) => [x + 280, y + 120]);
+  const lookup = sample.root.querySelector;
+  sample.root.querySelector = selector => {
+    const element = lookup(selector);
+    return element && { ...element };
+  };
+  const position = cats => cats.map(({ id, x, y }) => [id, x, y]);
+  const first = position(sample.tick(0));
+  assert.equal(first.length, 3);
+  const areas = first.map(([, x]) => x < 300 ? 'left' : x < 700 ? 'paper' : x < 900 ? 'bottom' : 'right');
+  for (const area of areas) visited.add(area);
+  assert.ok(new Set(areas).size >= 2, '三只猫挤在同一区域');
+  for (let step = 1; step <= 5; step++) {
+    assert.deepEqual(position(sample.tick(step * 0.6)), first, '重绘面板改变了猫的停留点');
+  }
+  // 距上次采样还不到半秒，也必须在新视口内落脚。
+  sample.context.innerWidth = 412; sample.context.innerHeight = 530;
+  const small = sample.tick(3.01);
+  assert.ok(small.length && small.every(cat => cat.x >= 54 && cat.x <= 358 && cat.y >= 97 && cat.y <= 514),
+    '缩窄后猫仍沿着旧屏幕坐标移动');
+  sample.context.innerWidth = 1200; sample.context.innerHeight = 800;
+  const restored = sample.tick(3.02);
+  assert.equal(restored.length, 3, '恢复桌面后缺少猫');
+  for (const cat of restored) assert.ok(restored.every(other => cat === other || Math.hypot(cat.x - other.x, cat.y - other.y) >= 157),
+    '重排时仍按旧坐标分配位置，两只猫挤在一起');
+  sample.cats.dispose();
+}
+assert.equal(visited.size, 4, '初始停留点没有覆盖属性、纸面、清单、出战四个区域');
+
+// 模块清单和出战键处于不同区域，窄屏时两个停留点也可能紧挨在一起。
+const packed = fixture(), lookupPacked = packed.root.querySelector;
+packed.root.querySelector = selector => ['.plate-name', '.ed-lever button', '.ed-cat .switch'].includes(selector) ? lookupPacked(selector) : null;
+assert.equal(packed.tick(0, () => false).length, 3);
+packed.root.querySelector = lookupPacked;
+packed.shop.getBoundingClientRect = () => ({ left: 834, right: 914, top: 435, bottom: 465 });
+packed.context.innerWidth = 1140;
+const reflowed = packed.tick(0.01, () => false);
+assert.equal(reflowed.length, 3);
+assert.ok(reflowed.every(cat => reflowed.every(other => cat === other || Math.hypot(cat.x - other.x, cat.y - other.y) >= 157)),
+  '面板重排后重叠的猫没有让开');
+packed.cats.dispose();
 
 // 四个区域共用三只猫。纸面被占后猫转往面板，数量和屏幕大小保持一致。
 const f = fixture();

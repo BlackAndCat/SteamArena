@@ -60,7 +60,7 @@ SA.WorkshopCats = (() => {
           const y = kind === 'parts' ? top + (bottom - top) * slot / 2
             : Math.max(MIN_Y, Math.min(innerHeight - FOOT, r.bottom + (kind === 'shop' ? 94 : 0) * SCALE));
           if (x < SIDE || x > innerWidth - SIDE || (region === 'right' && exit && y > exit.top - 20 * SCALE)) continue;
-          targets.push({ x, y, region, kind, el, slot, edge: x > r.right ? r.right : r.left });
+          targets.push({ x, y, region, kind, selector, el, slot, edge: x > r.right ? r.right : r.left });
         }
       }
       if (paper) for (let n = 0; n < 18; n++) {
@@ -71,11 +71,15 @@ SA.WorkshopCats = (() => {
       }
     }
     function clearShake() { shake?.cancel(); shake = null; }
+    // 选新位置和窗口重排都使用同一段间距，避免两只猫在相邻面板的边缘重叠。
+    function crowded(cat, point) {
+      return cats.some(other => other !== cat && other.target && Math.hypot(other.target.x - point.x, other.target.y - point.y) < GAP);
+    }
     function choose(cat, t, fleeing = false, avoid = null) {
       const occupied = region => cats.filter(other => other !== cat && other.target?.region === region).length;
       let choices = targets.filter(point => occupied(point.region) < 2 && (!fleeing || point.region !== 'paper') &&
         (!avoid || point.x + BODY_X <= avoid.x || point.x - BODY_X >= avoid.x + avoid.width || point.y <= avoid.y || point.y - BODY_TOP >= avoid.y + avoid.height) &&
-        !cats.some(other => other !== cat && other.target && Math.hypot(other.target.x - point.x, other.target.y - point.y) < GAP));
+        !crowded(cat, point));
       const fresh = choices.filter(point => point.region !== cat.target?.region);
       if (fresh.length) choices = fresh;
       const empty = choices.filter(point => occupied(point.region) === 0);
@@ -110,18 +114,30 @@ SA.WorkshopCats = (() => {
       const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
       ink.clearRect(0, 0, layer.width, layer.height);
       if (blocked() || document.hidden) { for (const cat of cats) cat.visible = false; clearShake(); return; }
-      if (t >= nextLayout) layout(t);
+      const resized = layer.width !== innerWidth || layer.height !== innerHeight;
+      if (resized || t >= nextLayout) {
+        layout(t);
+        // 装拆会重建面板节点。先按控件与槽位更新所有落点，避免选位置时混用新旧坐标。
+        for (const cat of cats) {
+          const old = cat.target;
+          if (old?.selector) cat.target = targets.find(point => point.selector === old.selector && point.slot === old.slot);
+          else if (resized && old) cat.target = old.region === 'paper' ? project(old) : null;
+          if (resized) cat.run = null;
+        }
+      }
       for (const cat of cats) {
         let point = cat.target;
-        if (point?.el) point = targets.find(target => target.el === point.el && target.slot === point.slot);
         if (point?.region === 'paper') point = project(point);
+        if (resized && point && crowded(cat, point)) point = null;
         // 平时轮流走动，避免几只猫同时横穿蓝图。被零件惊走时不必排队。
         if (!point || (t >= cat.next && !cats.some(other => other !== cat && other.walking))) {
           if (!choose(cat, t) && !point) cat.target = null;
           point = cat.target && project(cat.target);
         }
-        if (!point) { cat.visible = false; continue; }
+        if (!point) { cat.visible = false; cat.walking = false; continue; }
         cat.target = point;
+        // 视口重排时随面板落位，不能从旧屏幕外跑回来。蓝图拖动和日常走动仍按原速进行。
+        if (resized) { cat.x = point.x; cat.y = point.y; }
         const dx = point.x - cat.x, dy = point.y - cat.y, distance = Math.hypot(dx, dy);
         if (cat.run) {
           const progress = Math.min(1, Math.max(0, (t - cat.run.start) / (cat.run.end - cat.run.start)));

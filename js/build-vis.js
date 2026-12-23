@@ -205,3 +205,4 @@ SA.BUILD_VIS += '+aim-trace'; // 弹道由点线与扇区呈现，移除额外�
 SA.BUILD_VIS += '+open-refit'; // 铁铲号首胜后先自由改车，主动装上水罐才讲解水量与热量。
 SA.BUILD_VIS += '+commercial-retry'; // 商业赛失利时复用战报的重试按钮，不改变返回赛程的默认行为。
 SA.BUILD_VIS += '+undo-control'; // 自由改装可用画布角落的回退键或 Ctrl+Z 撤销布置。
+SA.BUILD_VIS += '+cat-perch'; // 连续装拆时猫留在原控件，切换屏幕尺寸时随面板重新落位。
