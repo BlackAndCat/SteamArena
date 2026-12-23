@@ -38,9 +38,53 @@ function settle(SA, opts, win = false, draw = false, extra = {}) {
     prize: opts.prize, enemyName: opts.enemyName, playerVehicle: SA.V.clone(SA.S.d.vehicle), ...extra });
 }
 
+// 中级商业赛和第一轮海选共用 4、5 号车。固定抽到第一项，验证有替代时避开海选对手，
+// 最后一签则必须发出，不能为了避重提前重置整轮。开赛后用独立存档验证刷新和错票结算。
+function checkTicket() {
+  const { SA, context, memory } = host();
+  advance(SA, 3);
+  SA.S.arenaEntries('commercial');
+  SA.S.d.camp.qualifiers = { wins: 0, draws: [4] };
+  const [live, other] = [4, 5].map(id => SA.RULES.league.commercial[1].stages.indexOf(id));
+  assert(live >= 0 && other >= 0);
+  Object.assign(SA.S.d.commercial[1], { pool: [live, other], recent: [] });
+  context.Math.random = () => 0;
+  SA.S.save();
+  const unstarted = host(new Map(memory)).SA;
+  const opts = start(SA, 1), pending = SA.S.d.commercialTicket;
+  assert.equal(SA.S.d.commercial[1].slot, other, '有其他候选时抽中当前海选对手');
+  const restored = host(memory).SA, d = restored.S.d;
+  assert.equal(json(d.commercialTicket), json(pending), '刷新丢失待结算的票据');
+
+  // 每次只改一项，错票不能消耗真票、改变余额、战绩或下一签。
+  function reject(game, changes, extra) {
+    const before = json(game.S.d);
+    settle(game, { ...opts, ...changes }, true, false, extra);
+    assert.equal(json(game.S.d), before, '无效战报被结算 ' + json({ changes, extra }));
+  }
+  reject(unstarted, {});
+  for (const changes of [{ stageKey: 'commercial:0' }, { stageKey: 'commercial' },
+    { slot: other }, { commercial: false }, { replay: false }, { contract: opts.contract + 1 },
+    { contract: undefined }]) reject(restored, changes);
+  reject(restored, {}, { replay: false });
+
+  // 结算金额来自正式开赛的票据；刷新后同一份战报只能兑现一次。
+  const cash = d.money, battles = d.battles;
+  const result = settle(restored, opts, true, false, { prize: 99999 });
+  assert.equal(result.basePrize, pending.prize);
+  assert.equal(d.money, cash + pending.prize + result.bonus);
+  assert.equal(d.battles, battles + 1);
+  assert.equal(d.commercialTicket, undefined);
+  reject(host(new Map(memory)).SA, {});
+  start(restored, 1);
+  assert.equal(d.commercial[1].slot, live, '仅剩海选对手时漏掉末签');
+  assert.equal(d.commercial[1].pool.length, 0);
+}
+
 // 轮换只消费正式出场的签，刷新与被拒开战保留原签；经济和奖励条件由共享专项测试覆盖。
 function run() {
   require('./race-economy-check').run();
+  checkTicket();
   const game = host(), { SA } = game;
   assert.equal(SA.S.arenaEntries('commercial').length, 0);
   advance(SA, 3);
@@ -64,7 +108,10 @@ function run() {
       assert(!recent.includes(old.slot), '四场内重复对手');
       recent.unshift(old.slot); recent.splice(4);
       if (i < 12) seen.add(old.slot);
+      const otherTiers = () => json(SA.S.d.commercial.filter((_, index) => index !== tier));
+      const untouched = otherTiers();
       const cash = SA.S.d.money, opts = start(SA, tier), current = json(SA.S.d.commercial);
+      assert.equal(otherTiers(), untouched, '开赛改动了其他档的签位或候选池');
       const result = settle(SA, opts);
       assert.equal(result.bonus, 0);
       assert.equal(SA.S.d.money, cash);
