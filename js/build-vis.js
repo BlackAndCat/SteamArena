@@ -200,3 +200,4 @@ SA.BUILD_VIS += '+salvage-delta'; // 缴获卡片比较车上单件数值，未�
 SA.BUILD_VIS += '+season-cup'; // 大奖赛夺冠战报颁发金杯章，锦标赛名单显示累计夺冠次数。
 SA.BUILD_VIS += '+quiet-arena'; // 保留实际命中表现和奖品，战斗与赛事海报不预报战术结果。
 SA.BUILD_VIS += '+patrol-kit'; // 领奖与车间的实物读数沿用战斗中的专属炮机。
+SA.BUILD_VIS += '+catalog-tabs'; // 车间分类在清单旁收放，不滚走整张蓝图。

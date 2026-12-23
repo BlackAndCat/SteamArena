@@ -1197,6 +1197,30 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
 .ed-tab:hover { filter: brightness(1.08) drop-shadow(3px 3px 0 rgba(7, 8, 12, .5)); }
 .ed-tab.on { margin-left: -8px; width: 48px; color: #2a1a05; box-shadow: inset 4px 0 0 var(--c); }
 .ed-tab.none { opacity: .45; cursor: default; }
+/* 后期库存最多八签。件数和色条并排，给选中签的左伸、右下角的页面管理留空。
+   极矮窗口只卷动页签，不让清单把蓝图和出战杆一起推出视口。 */
+@media (min-width: 1101px) {
+  .desktop-workshop .ed-tabs {
+    overflow: hidden auto; scrollbar-width: thin; gap: 3px;
+    margin: 0 -4px 18px -6px; padding: 6px 4px 4px 8px;
+  }
+  .desktop-workshop .ed-tab {
+    display: grid; grid-template-columns: auto auto; place-content: center; place-items: center;
+    gap: 3px 4px; flex: 1 0 auto; max-height: 90px; padding: 0; border-block-width: 6px;
+  }
+  .desktop-workshop .ed-tab .nm { grid-area: 1 / 1 / 2 / 3; white-space: nowrap; letter-spacing: .1em; }
+  .desktop-workshop .ed-tab:lang(en) .nm { letter-spacing: 0; font: bold 13px Georgia, serif; }
+  .desktop-workshop .ed-tab i { width: 8px; }
+  .desktop-workshop .mrow .mt { flex-wrap: wrap; }
+  .desktop-workshop .mrow .chip { white-space: normal; overflow-wrap: anywhere; }
+  .desktop-workshop .mrow .nm { overflow-wrap: anywhere; }
+  .desktop-workshop:lang(en) .mrow .nm { font-size: 15px; letter-spacing: 0; }
+}
+@media (min-width: 1101px) and (max-height: 695px) {
+  .desktop-workshop .ed-tabs { gap: 2px; }
+  .desktop-workshop .ed-tab { row-gap: 2px; border-block-width: 5px; }
+  .desktop-workshop .ed-tab:lang(en) .nm { font-size: 12px; }
+}
 .cat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 2px 4px 4px; border-bottom: 3px double #2a1a05; box-shadow: inset 6px 0 0 var(--c); padding-left: 12px; margin-bottom: 2px; }
 
 /* ---- 院子里的车：主角（呼吸的铜角框、悬停提示）---- */
