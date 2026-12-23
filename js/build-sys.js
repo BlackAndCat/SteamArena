@@ -160,3 +160,4 @@ SA.BUILD_SYS += '+support-check'; // 从参战副本计算单件失去承力后�
 SA.BUILD_SYS += '+heat-stop'; // 记录水量归零、泄压、过热停摆的实际时间与当时余水。
 SA.BUILD_SYS += '+workshop-units'; // 车间以匹、吨和热量点读数，旧车的武器强化仍保留。
 SA.BUILD_SYS += '+gun-report'; // 战报单列终场枪炮与断架原因，保留原实伤和缴获口径。
+SA.BUILD_SYS += '+score-shares'; // 暂停查分与终场裁决共用直接伤害、剩余耐久的比例。

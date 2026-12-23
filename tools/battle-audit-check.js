@@ -227,6 +227,14 @@ function timeout(rt) {
   assert(!B.p.dead && !B.e.dead, '超时夹具在计分前结束');
   assert.strictEqual(B.p.dealt, 1);
   assert.strictEqual(B.e.dealt, 100);
+  // 各项按本车和对手各自的最大耐久计算。头一发超额弹只有一点实伤，不能按面板伤害计分。
+  const breakdown = rt.api().clockBreakdown();
+  for (const [side, other] of [['p', 'e'], ['e', 'p']]) {
+    const { damage, remaining } = breakdown[side];
+    assert.equal(damage, B[side].dealt / B[other].startHp);
+    assert.equal(remaining, health(SA, B[side].v) / B[side].startHp);
+    assert.equal(rt.api().clockScores()[side], damage * limits.SCORE_DAMAGE_WEIGHT + remaining * limits.SCORE_HP_WEIGHT);
+  }
   B.t = SA.K.BATTLE_TIME - 1 / 120;
   rt.api().step(1 / 60);
   assert(B.timeout && B.timeout.e > B.timeout.p && B.p.dead, '超额伤害逆转超时裁定');

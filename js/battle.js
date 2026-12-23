@@ -2465,7 +2465,13 @@ SA.Battle = (() => {
     return a / Math.max(1, m);
   };
   // 倒计时提示、追击判断与最终裁决共用计分，避免对不同总耐久的双方直接比较伤害数字。
-  const timeScore = (s, other) => s.dealt / Math.max(1, other.startHp) * T.SCORE_DAMAGE_WEIGHT + hpFrac(s) * T.SCORE_HP_WEIGHT;
+  const damageFrac = (s, other) => s.dealt / Math.max(1, other.startHp);
+  const timeScore = (s, other) => damageFrac(s, other) * T.SCORE_DAMAGE_WEIGHT + hpFrac(s) * T.SCORE_HP_WEIGHT;
+  // 只在主动暂停时展开双方分项。与裁决、追击共用同一口径，不在逐帧判断里分配表格对象。
+  function clockBreakdown() {
+    const share = (s, other) => ({ damage: damageFrac(s, other), remaining: hpFrac(s) });
+    return { p: share(B.p, B.e), e: share(B.e, B.p) };
+  }
   // 比分牌与战报读取同一对原始分数。平手区按未舍入的分差判断，终场后不再重新估分。
   function clockScores() {
     return B.timeout || { p: timeScore(B.p, B.e), e: timeScore(B.e, B.p) };
@@ -3205,7 +3211,7 @@ SA.Battle = (() => {
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, cellAt,
     muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState,
-    availablePower, canDrive, canMelee, canLayMines, helpless, clockScores, clockLead, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
+    availablePower, canDrive, canMelee, canLayMines, helpless, clockScores, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
   return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };

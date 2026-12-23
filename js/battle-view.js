@@ -2918,6 +2918,8 @@ SA.BattleView.create = function createBattleView(api) {
   function showScores(scores, lead) {
     hud.clock.classList.toggle('scoring', !!scores);
     hud.clock.classList.toggle('decided', !!scores && !!B.timeout);
+    // 只有实时比分能打开计分单。入场、普通倒计时和终场仍让画布接收原来的操作。
+    hud.clock.disabled = !scores || !!B.timeout;
     const caption = scores && !hud.lossLead ? pointsLabel(lead) : hud.where;
     if (hud.place.textContent !== caption) hud.place.textContent = caption;
     if (!scores) {
@@ -2927,7 +2929,7 @@ SA.BattleView.create = function createBattleView(api) {
     const a = (scores.p * 100).toFixed(1), b = (scores.e * 100).toFixed(1);
     if (hud.homeScore.textContent !== a || hud.awayScore.textContent !== b || !hud.clock.hasAttribute('aria-label')) {
       hud.homeScore.textContent = a; hud.awayScore.textContent = b;
-      hud.clock.setAttribute('aria-label', SA.Config.text('battle_points_scores', a, b));
+      hud.clock.setAttribute('aria-label', SA.Config.text('score_title') + ' · ' + SA.Config.text('battle_points_scores', a, b));
     }
   }
   function updDash() {
@@ -3286,14 +3288,35 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
-  // Esc 暂停：弹一块小铁牌（继续 / 撤退或返航 / 操作一览）。弹窗开着时战斗不推进（见 loop）。
+  // 主动查分才展开比例。大字是各项得分，小字标出计算依据，总分直接取未舍入的裁决结果。
+  function scoreCard() {
+    const text = SA.Config.text.bind(SA.Config), scores = api.clockScores(), parts = api.clockBreakdown();
+    const row = (key, weight) => h('tr', {}, h('th', { scope: 'row' }, text('score_' + key)),
+      ['p', 'e'].map(side => {
+        const fraction = parts[side][key], percent = (fraction * 100).toFixed(1);
+        return h('td', {}, (fraction * weight).toFixed(1),
+          h('small', { 'aria-label': text('score_' + key + '_aria', percent, weight) }, percent + '% × ' + weight));
+      }));
+    return h('div', { class: 'score-card' },
+      h('table', {},
+        h('thead', {}, h('tr', {}, ['score_title', 'score_player', 'score_enemy'].map(key => h('th', { scope: 'col' }, text(key))))),
+        h('tbody', {}, row('damage', T.SCORE_DAMAGE_WEIGHT * 100), row('remaining', T.SCORE_HP_WEIGHT * 100)),
+        h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, text('score_total')),
+          ['p', 'e'].map(side => h('td', {}, (scores[side] * 100).toFixed(1)))))),
+      h('p', {}, text('score_hint')), h('p', {}, text('score_draw', T.SCORE_TIE_EPSILON * 100)));
+  }
+
+  // Esc 暂停和点比分牌共用一块小铁牌。弹窗开着时战斗不推进（见 loop）。
   // 挂在 window 的捕获阶段并截住事件：全局的「Esc 关弹窗」在 document 上，不截的话刚弹出就被它关掉
   function onPauseKey(e) {
-    if (e.key !== 'Escape' || !B || B.done || B.ending || B.watching || SA.current !== 'battle' || B.intro || (B.surrender && B.surrender !== 'refused' && !B.trial?.arenaShow) || B.p.dead) return;
+    if (e.key === 'Escape') pauseBattle(e);
+  }
+  function pauseBattle(e) {
+    if (!B || B.done || B.ending || B.watching || SA.current !== 'battle' || B.intro || (B.surrender && B.surrender !== 'refused' && !B.trial?.arenaShow) || B.p.dead) return;
     if (!document.querySelector('#modal').hidden) return;
     e.preventDefault(); e.stopPropagation();
     clearInput();
-    SA.UI.dialog(SA.Config.text('battle_view_paused'), [], [
+    SA.UI.dialog(SA.Config.text('battle_view_paused'), hud.clock && !hud.clock.disabled ? [scoreCard()] : [], [
       ...(!B.opening ? [{ label: SA.Config.text(isRoute() ? 'route_recall' : 'battle_view_retreat'), onClick: () => { if (hud.leave) hud.leave(); } }] : []),
       { label: SA.Config.text('controls_title'), onClick: () => SA.UI.controls() },
     ], SA.Config.text('battle_view_continue'));
@@ -4618,7 +4641,7 @@ SA.BattleView.create = function createBattleView(api) {
     hud.top = h('div', { class: B.trial?.arenaShow ? 'bt-top bt-trial-top' : 'bt-top' },
       h('span', { class: 'bt-plate px-sk px-sk-iron' }, SA.Config.text('battle_view_player_name', B.p.name)),
       route ? h('div', { class: 'bt-clock bt-route', 'data-page-key': 'route-strip' }, hud.strip, h('span', {}, (rdef && rdef.name) || ''))
-        : hud.clock = h('div', { class: 'bt-clock', role: 'group' },
+        : hud.clock = h('button', { class: 'bt-clock', type: 'button', disabled: true, title: SA.Config.text('score_title'), onclick: pauseBattle },
           hud.homeScore = h('b', { class: 'bt-score home' }), hud.drum, hud.awayScore = h('b', { class: 'bt-score away' }),
           hud.place = h('span', {}, hud.where)),
       hud.foePlate = h('span', { class: 'bt-plate px-sk px-sk-iron' }, B.e ? B.e.name : ''));

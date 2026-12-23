@@ -1320,6 +1320,9 @@ body[data-yard] #screen { min-height: 0; }
 .bt.touchui .bt-part span { font-size: 12px; }
 .bt-top { position: absolute; left: 10px; right: 10px; top: 8px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; line-height: 1.2; }
 .bt-plate { padding: 0 6px; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; font: bold 15px SimSun, serif; letter-spacing: .08em; white-space: nowrap; }
+button.bt-clock { appearance: none; border: 0; padding: 0; background: none; pointer-events: none; }
+button.bt-clock:enabled { pointer-events: auto; cursor: help; }
+button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b; outline-offset: 2px; }
 .bt-clock { display: grid; justify-items: center; gap: 2px; }
 .bt-clock span { font: bold 12px SimSun, serif; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; letter-spacing: .1em; }
 /* 计时鼓两侧只在需要判断分差时亮分，分数换位数也不推动时钟。 */
@@ -2092,6 +2095,20 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .report-clock { display: block; flex: none; text-align: center; font-size: 15px; line-height: 1.45; }
 .report-clock b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
 .battle-report .report-clock b { color: #743812; }
+/* 只在比分亮起后主动暂停才展开。左右沿用场上两车的顺序，小屏允许表头按词折行。 */
+#modal > .panel.dialog:has(.score-card) { width: min(520px, 100%); }
+.score-card { font: 15px/1.4 "Microsoft YaHei", Arial, sans-serif; }
+.score-card table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 10px; }
+.score-card :is(th, td) { border: 2px solid #ac905b; padding: 4px 2px; text-align: center; }
+.score-card :is(thead, tfoot) { background: #d5b674; }
+.score-card td { font: bold 18px/1.2 monospace; }
+.score-card small { display: block; color: #614524; font: 13px/1.35 Arial, sans-serif; }
+.score-card p:last-child { font-size: 13px; margin-bottom: 0; }
+@media (max-width: 400px), (max-height: 420px) {
+  .score-card, .score-card th { font-size: 13px; line-height: 1.3; }
+  .score-card :is(th, td) { padding-block: 2px; }
+  .score-card small { font-size: 12px; }
+}
 .report-money { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 20px;
   padding: 8px 18px; border: 2px solid #aa8a4e; background: #cfb474; color: #334e25; font-size: 21px; }
 .report-money b { white-space: nowrap; }

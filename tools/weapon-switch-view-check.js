@@ -159,6 +159,24 @@ for (const n of [2, 1, 0]) {
   assert.equal(rendered[1].children[0].children[0], 2);
   if (!n) assert(rendered[0].attrs.class.includes('lost') && !rendered[0].attrs.class.includes('empty'));
 }
+// 正式比赛亮分期间才可从计时鼓查分。时间到锁定的读数和开场倒计时不拦截战场输入。
+const clockAttrs = new Map();
+const scoring = vm.createContext({
+  SA: context.SA, B: {}, hud: { where: '泥地', place: {}, homeScore: {}, awayScore: {},
+    clock: { classList, setAttribute: (k, v) => clockAttrs.set(k, v),
+      hasAttribute: k => clockAttrs.has(k), removeAttribute: k => clockAttrs.delete(k) } },
+});
+vm.runInContext(section('  const pointsLabel =', '  function updDash()'), scoring);
+scoring.showScores(null, '');
+assert(scoring.hud.clock.disabled && !clockAttrs.size);
+const points = { p: .256, e: .631 };
+scoring.showScores(points, 'e');
+assert(!scoring.hud.clock.disabled && clockAttrs.has('aria-label'));
+assert.equal(scoring.hud.homeScore.textContent, '25.6');
+assert.equal(scoring.hud.awayScore.textContent, '63.1');
+scoring.B.timeout = points;
+scoring.showScores(points, 'e');
+assert(scoring.hud.clock.disabled);
 // 同一格的侧挂、主体必须按实物识别。瞄准一掠而过不亮牌，显示战斗副本的实际耐久上限。
 const tag = { hidden: true, classList: { toggle: (k, on) => { tag[k] = on; } }, style: { setProperty() {} } };
 const cannon = { id: 'cannon_s', hp: 14.1, max: 53 }, mount = { id: 'loader', hp: 21, max: 21 };
