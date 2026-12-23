@@ -211,3 +211,4 @@ SA.BUILD_VIS += '+report-details'; // 战报保留停摆原因和裁决比分，
 SA.BUILD_VIS += '+prize-grid'; // 战利品并排展示，装填条只在实际试射后出现。
 SA.BUILD_VIS += '+quiet-reticle'; // 准星不再把所有侧挂件都写成侧炮，悬停只保留实物名和耐久。
 SA.BUILD_VIS += '+quiet-repair'; // 赛程维修用扣款和车况变化反馈，开战画面不再残留成功提示。
+SA.BUILD_VIS += '+race-ledger'; // 赛程海报与收入明细、试装报价、残架刻度和开场配乐互斥。

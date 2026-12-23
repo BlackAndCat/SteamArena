@@ -288,6 +288,18 @@ assert(!focus.hud.hits.has(mount), '支撑脱落后不能再画余量');
 focus.B.t += 0.8;
 focus.drawHitParts(5, 7);
 assert.equal(focus.hud.hits.size, 0);
+// 我方铲斗在承受反震时只在己方车身显示剩余耐久，不能在敌车或准星上画第二次。
+const bucket = { id: 'bucket', hp: 182, max: 215 };
+focus.SA.isRam = id => id === 'bucket';
+focus.B.p.v = { body: [[bucket]] };
+plates.length = strokes.length = 0;
+focus.markHit({ ...hit, p: true, id: 'bucket', attackerP: null, source: 'recoil' });
+focus.drawHitParts(5, 7);
+assert.equal(plates.length, 0);
+focus.drawHitParts(5, 7, true);
+assert.equal(plates.length, 3);
+assert.equal(strokes.length, 0);
+focus.hud.hits.clear();
 focus.hud.partTag = null;
 focus.markHit(hit);
 assert(focus.feel.mark, '原试驾和教学镜头保留准星节奏');

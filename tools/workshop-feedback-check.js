@@ -145,21 +145,28 @@ function cooling() {
 }
 
 /** 走真实商店行和蓝图指针。只把付款停在确认前，模拟玩家在贷款窗口停留和取消。 */
-function preview() {
+function preview(desktop = false, overloaded = false) {
   const { SA, doc, elements, frames, flushTimers, context } = workshopRuntime();
   const create = doc.createElement;
   doc.createElement = tag => {
     const el = create(tag);
     el.querySelector = () => null;
+    el.replaceChildren = (...children) => { el.children.length = 0; el.append(...children); };
     return el;
   };
   context.Node = { [Symbol.hasInstance]: value => !!value?.tagName };
   SA.Guide = { seen: () => true, clear() {}, stepText: () => '' };
+  context.matchMedia = media => ({ matches: desktop && media === '(pointer: fine)', addEventListener() {}, removeEventListener() {} });
   SA.S.load();
   assert(SA.S.skipTutorial());
   const d = SA.S.d, v = d.vehicle, old = v.body[8][7];
   v.body[6][7] = SA.newCell('tank_tall', 1);
   assert(SA.V.stats(v).canDeploy);
+  if (overloaded) {
+    // 保留蓝图落点，仅用真实重装甲把原车置于超重状态。
+    for (let r = 0; r < 4; r++) for (let c = 0; c < SA.K.COLS - 1; c += 2) v.body[r][c] = SA.newCell('armor', 6);
+    assert(SA.V.stats(v).overloadKg > 0);
+  }
   let payment;
   SA.UI.pay = data => { payment = data; };
   SA.Editor.open();
@@ -178,46 +185,67 @@ function preview() {
   const before = assets(), price = SA.buyPrice('boiler_s'), cash = d.money;
   latest('inventory:boiler_s').dispatch('click');
   place(8, 7);
-  assert.strictEqual(assets(), before, '无货试摆压住同款锅炉时误拆实物');
+  assert.strictEqual(assets(), before, '同款试装误拆真实锅炉');
   place(8, 6);
-  const first = latest('fit:boiler_s');
-  assert(first && !payment && assets() === before, '试摆不能自动付款或安装');
+  assert(latest('fit:boiler_s') && !payment && assets() === before, '落件不能自动扣款或改写真实资产');
+  const quote = elements.findLast(el => el.className === 'ed-trial-quote');
+  assert(quote.children.length === 2 && quote.children.filter(el => el.tagName === 'BUTTON').length === 1, '落点报价包含价格与买下之外的选项');
+  // 试装件和已有实物都能继续搬移，回到原位后不产生额外库存。
+  const firstTop = quote.style.top;
+  place(8, 6); place(6, 6);
+  assert.notStrictEqual(elements.findLast(el => el.className === 'ed-trial-quote').style.top, firstTop, '试装件没有移动到新落点');
+  place(6, 6); place(8, 6);
+  place(6, 7); place(4, 7);
+  assert(!v.body[6][7] && v.body[4][7]?.id === 'tank_tall', '试装期间已有实物无法移动');
+  place(4, 7); place(6, 7);
+  assert.strictEqual(assets(), before, '调整试装件或实物时复制、丢失了资产');
+  // 已落下的试装件可拆、可撤销，任何一步都不能变出库存。
+  place(8, 6); doc.dispatch('keydown', { key: 'Delete' });
+  assert.strictEqual(SA.S.invCount('boiler_s'), 0);
+  latest('editor:undo').dispatch('click');
+  assert(latest('fit:boiler_s') && SA.S.invCount('boiler_s') === 0);
+  // Esc 只结束当前选件，切分类也保留已经摆好的试装件。
   doc.dispatch('keydown', { key: 'Escape' });
-  first.dispatch('click');
-  assert(!payment && assets() === before, '取消后的旧报价不能生效');
-  latest('inventory:boiler_s').dispatch('click');
-  place(8, 6);
-  const second = latest('fit:boiler_s');
   const tabs = elements.filter(el => el.className?.startsWith('ed-tab '));
-  // 末尾的冲撞分类不含锅炉。切走再回到全部，不能留下旧报价或旧落点。
   tabs.at(-1).dispatch('click');
-  second.dispatch('click');
-  assert(!payment && assets() === before, '切换分类后仍能购买已消失的试摆件');
   elements.findLast(el => el.title === SA.Config.text('editor_8cf2d1e66c01')).dispatch('click');
   latest('inventory:boiler_s').dispatch('click');
-  place(6, 7); latest('fit:boiler_s').dispatch('click');
-  assert(payment?.amount === price && assets() === before);
-  // 等待确认时换下目标位置的物件。旧报价不得拆掉新件，也不能先借款再发现失败。
-  const tank = v.body[6][7]; v.body[6][7] = SA.newCell('tank_tall', 1);
-  assert.strictEqual(payment.beforePay(), false);
-  v.body[6][7] = tank;
+  place(6, 7);
+  assert(latest('editor:buy-all') && assets() === before, '多件试装丢失或污染真实库存');
+  latest('editor:buy-all').dispatch('click');
+  assert(payment?.amount === price * 2 && payment.beforePay() && assets() === before);
+  // 拒绝借款不调用回调，刷新后整批试装及购买入口仍在。
   SA.Editor.refresh();
-  assert(payment.beforePay() && assets() === before);
-  SA.S.payAmount(price); payment.onPaid();
-  assert(v.body[8][7] === old && v.body[6][7].id === 'boiler_s');
-  assert.strictEqual(d.money, cash - price);
+  assert(latest('editor:buy-all') && payment.beforePay() && assets() === before);
+  const tank = v.body[6][7]; v.body[6][7] = SA.newCell('tank_tall', 2);
+  assert.strictEqual(payment.beforePay(), false, '真实资产变化后旧交易仍有效');
+  v.body[6][7] = tank;
+  assert(payment.beforePay());
+  SA.S.payAmount(price * 2); payment.onPaid();
+  assert(v.body[8][7].id === old.id && v.body[8][6].id === 'boiler_s' && v.body[6][7].id === 'boiler_s');
+  assert.strictEqual(d.money, cash - price * 2);
   assert.strictEqual(SA.S.invCount('boiler_s'), 0);
   assert.strictEqual(SA.S.invCount('tank_tall'), 1);
-  // 一键买入并换装后，撤销只把新锅炉放回库存。货款不能退，原件也不能复制。
-  const undo = latest('editor:undo');
-  assert(undo && !undo.hidden);
-  undo.dispatch('click');
-  assert.strictEqual(v.body[6][7].id, 'tank_tall');
-  assert.strictEqual(SA.S.invCount('tank_tall'), 0);
-  assert.strictEqual(SA.S.invCount('boiler_s'), 1);
-  assert.strictEqual(d.money, cash - price);
-  assert(undo.hidden);
-  return { price, remaining: d.money };
+  assert(!payment.beforePay(), '付款回调仍可重复购买同一清单');
+  assert(!JSON.stringify(d).includes('workshopTrial'), '试装标记进入真实存档');
+  if (overloaded) assert(SA.V.stats(v).overloadKg > 0 && !SA.V.stats(v).canDeploy, '购买误清除了超重限制');
+  assert(latest('editor:undo').hidden, '付款后仍能撤销购买款');
+  // 重开只恢复真实车辆，退出前的未付款试装不能被保存为实物。
+  latest('inventory:boiler_s').dispatch('click'); place(6, 6);
+  const paid = assets();
+  SA.Editor.open();
+  assert.strictEqual(assets(), paid);
+  assert(!v.body[6][6], '未购买件在重开后成为实物');
+  const draft = JSON.parse(JSON.stringify(d));
+  const count = SA.S.invCount('boiler_s');
+  draft.vehicle.body[6][6] = { ...SA.newCell('boiler_s', 1), workshopTrial: true };
+  SA.S.withWorkshopDraft(draft, () => {
+    assert(SA.S.removeVehicleCell('body', 6, 6).ok);
+    assert.strictEqual(SA.S.invCount('boiler_s'), count, '拆卸试装件复制库存');
+  });
+  assert.throws(() => SA.S.withWorkshopDraft(draft, () => { throw Error('检查恢复'); }));
+  assert.strictEqual(SA.S.d, d, '试装异常后没有恢复真实存档');
+  return { price, count: 2, remaining: d.money, cancelKeepsTrials: true, draftRestored: true };
 }
 
 /** 复现寡妇战后拆掉两门小炮试装新炮。退回每一步都应保留实物、顺序和库存，不靠蓝图。 */
@@ -397,7 +425,7 @@ function performance() {
   return true;
 }
 
-function run() { return { selling: selling(), cooling: cooling(), preview: preview(), undoLayout: undoLayout(), chassisRows: chassisRows(), blueprintPositions: blueprintPositions(), performance: performance() }; }
+function run() { return { selling: selling(), cooling: cooling(), preview: preview(), desktopPreview: preview(true), overweightPreview: preview(false, true), undoLayout: undoLayout(), chassisRows: chassisRows(), blueprintPositions: blueprintPositions(), performance: performance() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }

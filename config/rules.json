@@ -8,8 +8,7 @@
     "camp": [1, 2, 3, 6, 10, 16, 22, 28, 34],
     "commercialPromotionRate": 0.3,
     "commercial": [
-      { "stages": [1, 2, 3], "prizes": [15, 20, 25, 20, 15, 20, 25, 25, 20, 25, 30, 20],
-        "bonus": 10, "goals": ["gun", "gun", "tank", "intact", "gun", "tank", "tank", "tank", "gun", "intact", "gun", "intact"],
+      { "stages": [1, 2, 3], "prizes": [10, 10, 15, 10, 10, 10, 15, 15, 10, 15, 20, 10],
         "cars": [
         { "name": "league_car_1", "style": "rush", "aim": 0.4, "b": [[8,6,"boiler_s"],[8,7,"helmet"],[9,7,"plate"],[10,6,"track"],[10,8,"spike"]] },
         { "name": "league_car_2", "style": "turtle", "aim": 0.37, "b": [[7,7,"plate"],[8,6,"boiler_s"],[8,7,"helmet"],[9,7,"mg_s"],[10,6,"track"]] },
@@ -21,8 +20,7 @@
         { "name": "league_car_18", "style": "burst", "aim": 0.43, "b": [[7,6,"helmet"],[8,6,"boiler_s"],[8,7,"cannon_s"],[9,7,"cannon_s"],[10,6,"track"]] },
         { "name": "league_car_19", "style": "rush", "aim": 0.39, "b": [[8,6,"boiler_s"],[8,7,"helmet"],[9,7,"scatter_gun"],[10,6,"track"]] }
       ] },
-      { "stages": [4, 5, 7], "prizes": [40, 50, 65, 60, 50, 55, 50, 45, 65, 50, 75, 65],
-        "bonus": 20, "goals": ["tank", "intact", "tank", "tank", "gun", "tank", "gun", "gun", "intact", "gun", "gun", "tank"],
+      { "stages": [4, 5, 7], "prizes": [25, 30, 40, 35, 30, 35, 30, 30, 40, 30, 45, 40],
         "cars": [
         { "name": "league_car_6", "style": "burst", "aim": 0.56, "openingAim": 2.1, "b": [[7,7,"tank_s"],[7,8,"cannon_m"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"mg_s"],[9,9,"mg_s"],[10,6,"track"],[10,8,"track"]] },
         { "name": "league_car_7", "style": "turtle", "aim": 0.56, "b": [[7,7,"mortar_s"],[8,6,"boiler"],[8,8,"cockpit_pair"],[8,9,"armor"],[10,6,"track"],[10,8,"track"]] },
@@ -34,8 +32,7 @@
         { "name": "league_car_22", "style": "turtle", "aim": 0.68, "openingAim": 2.1, "b": [[6,6,"rocket_rack"],[7,8,"cannon_s"],[8,5,"tank_tall"],[8,6,"boiler"],[8,8,"cockpit_pair"],[9,9,"tank_s"],[10,6,"track"],[10,8,"track"]] },
         { "name": "league_car_23", "style": "counter", "aim": 0.64, "b": [[7,7,"tank_s"],[7,8,"cannon_s"],[8,5,"mine_layer"],[8,7,"boiler"],[9,9,"helmet"],[8,9,"plate"],[10,6,"track"],[10,8,"track"]] }
       ] },
-      { "stages": [11, 14, 17], "openingAim": 2.1, "prizes": [110, 175, 145, 115, 110, 145, 160, 135, 155, 130, 165, 175],
-        "bonus": 35, "goals": ["gun", "tank", "tank", "intact", "gun", "intact", "intact", "tank", "gun", "tank", "tank", "gun"],
+      { "stages": [11, 14, 17], "openingAim": 2.1, "prizes": [65, 105, 85, 70, 65, 85, 95, 80, 95, 80, 100, 105],
         "layouts": {
           "11": [[6,6,"boiler_s"],[6,7,"mortar"],[7,9,"steamjet"],[8,5,"boiler"],[8,7,"tank_tall"],[8,8,"cockpit_pair"],[8,9,"plate"],[9,9,"cannon_m"],[10,5,"track"],[10,7,"track"],[10,9,"track"]],
           "14": [[6,6,"mortar_s"],[6,7,"mortar_s"],[6,8,"tank_tall"],[6,9,"cannon_m"],[7,6,"plate"],[7,7,"plate"],[7,9,"cannon_m"],[8,4,"boiler"],[8,6,"boiler"],[8,8,"cockpit"],[8,10,"cannon_m"],[10,2,"quad",{"look":"pedrail","unique":"quad:pedrail"}],[10,6,"quad",{"look":"pedrail","unique":"quad:pedrail"}],[10,10,"quad",{"look":"pedrail","unique":"quad:pedrail"}]]
@@ -59,9 +56,9 @@
       "qualifier_car_4": { "style": "evade", "aim": 0.54, "b": [[7,7,"cannon_s"],[8,6,"tank_s"],[8,7,"helmet"],[9,6,"plate"],[8,8,"boiler_s"],[10,6,"track"],[10,8,"track"]] }
     },
     "qualifiers": [
-      { "pool": [4, 5, "qualifier_car_2"], "gift": "tank_tall", "prize": 55 },
-      { "pool": [4, 7, 8, "qualifier_car_1", "qualifier_car_4"], "gift": "cannon_s", "prize": 65 },
-      { "pool": [7, 8, 9, "qualifier_car_1", "qualifier_car_3"], "gift": "boiler", "prize": 80 }
+      { "pool": [4, 5, "qualifier_car_2"], "gift": "tank_tall", "prize": 35 },
+      { "pool": [4, 7, 8, "qualifier_car_1", "qualifier_car_4"], "gift": "cannon_s", "prize": 40 },
+      { "pool": [7, 8, 9, "qualifier_car_1", "qualifier_car_3"], "gift": "boiler", "prize": 50 }
     ],
     "qualifierBalance": {
       "4": { "hp": 0.9, "damage": 0.95 },
@@ -185,7 +182,7 @@
     "earlyStopErrorRatio": 0.03,
     "aimMinimum": 0.55,
     "aimMaximum": 0.75,
-    "prizeRatingFactors": [0.55, 0.65, 0.75, 0.85, 0.95, 1.25, 1.35],
+    "prizeRatingFactors": [0.55, 0.65, 0.75, 0.9, 1.2, 1.45, 1.55],
     "prizeStep": 5,
     "flatTerrainChance": 0.5,
     "reofferRatingChange": 0.15,

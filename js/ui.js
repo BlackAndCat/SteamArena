@@ -540,12 +540,12 @@ SA.UI = (() => {
     return cv;
   }
 
-  // 只有真入库的部件才铺在蓝图上。败平和商业赛可对比本局车况与实际带回车间的状态。
-  function resultArt(received, res, v, bonusIndex) {
+  // 只有真入库的部件才铺在蓝图上。败平、商业赛和海选回顾可对比本局车况与带回车间的状态。
+  function resultArt(received, res, v) {
     if (received?.length) return h('div', { class: 'result-plan result-gifts' }, received.map(item =>
       h('div', { class: item.salvage ? 'result-loot' : '' }, rewardPicture(item), item.count === 2 ? rewardPicture(item) : null)));
     const hasGuns = !!res.enemyGuns?.length;
-    if ((res.win && !res.opts?.commercial) || !res.playerVehicle) return null;
+    if ((res.win && !res.opts?.commercial && !res.opts?.qualifier) || !res.playerVehicle) return null;
     // 没有交火就撤出的局保持简短。商业胜局即使只靠对手过热取胜，也可以核对枪炮。
     if (!(res.taken > 0) && !res.dealtParts?.length && !(res.win && hasGuns)) return null;
     const scale = res.losses?.length || res.dealtParts?.length || hasGuns ? 3 : 1;
@@ -563,14 +563,14 @@ SA.UI = (() => {
     if (res.taken > 0) pages.push({ key: 'loss_own', pictures: cars, recap: own });
     if (res.dealtParts?.length) {
       const enemy = vehiclePreview(res.opts.enemyVehicle, 3, 'dealt');
-      pages.push({ key: 'loss_dealt', pictures: [enemy], recap: damageReport(res, enemy, bonusIndex) });
+      pages.push({ key: 'loss_dealt', pictures: [enemy], recap: damageReport(res, enemy) });
     }
     if (hasGuns) pages.push({ key: 'loss_guns' });
     function show(page) {
       if (!page.pictures) {
         const guns = vehiclePreview(res.opts.enemyVehicle, 3, 'guns');
         page.pictures = [guns];
-        page.recap = damageReport(res, guns, 0, true);
+        page.recap = damageReport(res, guns, true);
         plan.append(page.recap);
       }
       photos.replaceChildren(...page.pictures);
@@ -588,7 +588,7 @@ SA.UI = (() => {
       } }, label) : h('b', {}, label));
     }
     plan.replaceChildren(tabs, photos, ...pages.map(page => page.recap).filter(Boolean));
-    // 商业胜局先看实伤与彩头；败平优先显示本车的第一处损失。
+    // 商业胜局先看对敌实伤，败平优先显示本车的第一处损失。
     show((res.win && pages.find(p => p.key === 'loss_dealt')) || pages[0]);
     return plan;
   }
@@ -619,7 +619,7 @@ SA.UI = (() => {
   }
 
   // 点图查单件。枪炮页也包含未受伤的炮，同格的侧挂与主体分两次点选，不合并耐久。
-  function damageReport(res, enemy, bonusIndex, guns = false) {
+  function damageReport(res, enemy, guns = false) {
     const parts = guns ? res.enemyGuns : res.dealtParts, v = res.opts.enemyVehicle, text = SA.Config.text.bind(SA.Config);
     const partName = ({ layer, r, c }) => {
       const cell = v[layer][r][c];
@@ -639,7 +639,7 @@ SA.UI = (() => {
       if (chain) line.append(h('span', { class: 'lost' }, chain));
       enemy._draw(0, part, parts);
       return [i + 1 + ' / ' + parts.length, name, damage || text('loss_gun_untouched'), state, chain].filter(Boolean).join(' · ');
-    }, bonusIndex);
+    });
     enemy.addEventListener('click', event => {
       const [r, c] = enemy._gridAt(event);
       const i = parts.findIndex((p, index) => {
@@ -651,13 +651,10 @@ SA.UI = (() => {
     return steps.el;
   }
 
-  // 过热时用已有的判定原因收起水冷记录。没有战损图时也能点开，其他判定照常只显示原因。
-  function reportReason(res, standalone = false) {
-    // 比分已表明谁赢了。分数不同却判平时，保留裁判给出的原因。
-    if (res.timeout && !res.draw) return null;
-    const reason = res.reason ? h('b', {}, res.reason) : null;
+  // 只保留可展开的水冷记录，不在战报重复播报胜负原因。
+  function heatRecord(res) {
     const stop = res.heatStop;
-    if (!stop) return standalone ? h('p', { style: 'font-size:16px;margin-top:0' }, reason) : reason;
+    if (!stop) return null;
     const text = SA.Config.text.bind(SA.Config), { at, water, emptyAt, ventAt } = stop;
     const reserve = water > 0 ? text('heat_left', water < 0.1 ? '<0.1' : f1(water))
       : emptyAt === 0 ? text('heat_no_water') : text('heat_dry', emptyAt.toFixed(1));
@@ -667,7 +664,7 @@ SA.UI = (() => {
       [ventAt ?? at, 'vent', ventAt == null ? text('heat_vent_unused') : text('heat_vent_used', ventAt.toFixed(1), SA.Phys.fmtHeat(stop.ventHeat))],
     ];
     if (water > 0 && stop.waterCooled > 0) events.push([at, 'water', text('heat_cooling', SA.Phys.fmtHeat(stop.waterCooled))]);
-    return h('details', { class: 'report-stop' }, h('summary', {}, reason),
+    return h('details', { class: 'report-stop' }, h('summary', {}, text('battle_view_lamp_heat')),
       h('div', { class: 'report-heat' }, events.sort((a, b) => a[0] - b[0]).map(([, kind, label]) =>
         h('span', { class: kind }, label))));
   }
@@ -834,7 +831,7 @@ SA.UI = (() => {
     // 停摆记录精确到十分之一秒，表头也用同样的精度，避免读成终场之后才过热。
     const dealt = Math.round(res.dealt), taken = Math.round(res.taken), time = res.heatStop ? res.time.toFixed(1) : Math.round(res.time);
     const sentence = SA.Config.text('ui_0cf010dd881d', `${dealt}`, `${taken}`, `${time}`);
-    // 裁决看的是两车各自的耐久比例。只在到时的战报显示原始分数，权重与战斗共用配置。
+    // 停表时沿用裁判算好的伤害占比和剩余耐久得分，主动展开才能看到计分公式。
     const rules = SA.K.BATTLE;
     const score = res.timeout ? h('details', { class: 'report-clock' },
       h('summary', {}, h('b', {}, SA.Config.text('result_clock_score', (res.timeout.p * 100).toFixed(1), (res.timeout.e * 100).toFixed(1)))),
@@ -850,20 +847,14 @@ SA.UI = (() => {
     return [h('table', { class: 'report-stats report-stats-sentence' }, h('tbody', {}, h('tr', {}, fields.map(field => h('td', {}, field))))), score];
   }
 
-  // 比赛页与海选战报共用一张票。只读已结算的胜场，不在展示时提前抽取下一位对手。
-  // 战报只给刚拿到的一格盖印。比赛页的票可点，未出线也能先看冠军赛的门槛。
-  function qualifierPass(onclick) {
-    const wins = S().camp.qualifiers?.wins || 0, rounds = SA.RULES.league.qualifiers;
-    const label = SA.Config.text('league_qualifier_lock', wins);
-    const goal = SA.Config.text('league_round_4');
-    return h(onclick ? 'button' : 'div', {
-      class: 'league-pass' + (wins === rounds.length ? ' qualified' : ''),
-      'aria-label': label + ' → ' + goal, type: onclick ? 'button' : null, onclick,
-    }, h('span', { class: 'pass-name' }, SA.Config.text('league_qualifier')),
-    h('span', { class: 'pass-stamps', 'aria-hidden': 'true' }, rounds.map((_, i) =>
-      h('span', { class: 'pass-punch' + (i < wins ? ' filled' : i === wins ? ' current' : '') +
-        (!onclick && i === wins - 1 ? ' stamping' : '') }, i < wins ? null : i + 1))),
-    h('span', { class: 'pass-goal' }, '→ ', goal));
+  // 收入只取已结算的实发金额。即使输掉比赛，已完成的撞击目标也可能单独入账。
+  function leagueIncome(basePrize, bonus, replay) {
+    if (!basePrize && !bonus) return null;
+    const prize = SA.Config.text('state_290a6c1d1bac', money(basePrize));
+    if (replay) return h('div', { class: 'report-money' }, prize);
+    return h('div', { class: 'commercial-bill' }, h('div', {}, prize),
+      h('div', {}, SA.Config.text('league_bonus_pay', money(bonus))),
+      h('div', {}, SA.Config.text('ui_e009c148d189'), ' +', money(basePrize + bonus)));
   }
 
   // 晋级章按关卡编号取图，大奖赛用独立杯章，和轮次数值、重赛次数无关。
@@ -923,7 +914,7 @@ SA.UI = (() => {
     const compactReport = typeof matchMedia === 'function' && (matchMedia('(pointer: fine)').matches ||
       (matchMedia('(pointer: coarse)').matches && (res.mode === 'campaign' || tour)));
     // 商业赛的下一张签已在入场时排好，胜负都能回到该档看到新车与报价。
-    const reportOnly = compactReport && res.mode === 'campaign' && !!res.win && !res.draw && !res.opts?.commercial;
+    const reportOnly = compactReport && res.mode === 'campaign' && !!res.win && !res.draw && !res.opts?.commercial && !(res.opts?.qualifier && res.replay);
     // 结算后按实际开放的比赛衔接下一场，失败和复赛始终保留原入口。
     const challenge = res.mode === 'campaign' || res.mode === 'side' || tour;
     // 战报绑定本场真实来源，避免把精英战失利、额外挑战或商业复赛导向下一位冠军对手。
@@ -977,20 +968,21 @@ SA.UI = (() => {
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
-    const { lines, pre: pending, money0, repairFree, received, bonusIndex, retryCommercial } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
-    // 把判定和实际账单放在同一处。商业赛即使挨打更多也可能胜出，不能让玩家靠伤害总数猜原因。
-    const outcome = () => {
-      const paid = group === 'commercial' && res.win && !res.draw;
-      return h('div', { class: 'report-outcome' },
-        h('div', { class: paid ? 'commercial-bill' : '' }, reportReason(res),
-          ...lines.map(line => h('div', {}, line))),
-        repairFree ? h('div', {}, SA.Config.text('ui_repair_free_done')) :
-          res.replay && challenge ? h('div', {}, SA.Config.text('ui_challenge_retry_condition')) : null);
-    };
+    const { lines, pre: pending, money0, repairFree, received, basePrize, bonus, retryCommercial } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
+    // 海选与商业赛共用实收明细。海选回顾只有单笔奖金，既不重复发实物也不预告下一场。
+    const league = group === 'commercial' || group === 'qualifier';
+    const bill = league ? leagueIncome(basePrize, bonus, group === 'qualifier' && res.replay) : null;
+    // 海选首胜把票面留给刚拿到的实物，逐件实伤可单独展开。没有命中时不放空入口。
+    let damage = null;
+    if (group === 'qualifier' && received?.length && res.dealtParts?.length) {
+      const enemy = vehiclePreview(res.opts.enemyVehicle, 3, 'dealt');
+      damage = h('details', { class: 'report-damage' }, h('summary', {}, SA.Config.text('loss_dealt')),
+        h('div', { class: 'result-plan result-repair with-losses' }, h('div', { class: 'loss-cars' }, enemy), damageReport(res, enemy)));
+    }
+    const outcome = () => h('div', { class: 'report-outcome' }, heatRecord(res),
+      league ? bill : lines.map(line => h('div', {}, line)),
+      repairFree && !league ? h('div', {}, SA.Config.text('ui_repair_free_done')) : null);
     const victory = res.win && !res.draw && !res.replay;
-    // 接受白旗时沿用裁判记录的真实理由。教程保留图纸节奏，商业赛已经在账单中写过。
-    const flag = challenge && res.surrendered && group !== 'commercial' && (!played || played.challenge.number > 3)
-      ? h('div', { class: 'report-flag' }, res.reason) : null;
     const goal = victory && challenge ? raceGoal() : null;
     // 只介绍刚打完这场所衔接的一位可选对手。直接晋级不需要先清空这些比赛。
     const nextNumber = at && victory ? at.challenge.number + 1 : null;
@@ -1015,30 +1007,29 @@ SA.UI = (() => {
     let presented = false;
     const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
       ? (next) => {
-        const shown = SA.Camp.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced), [ribbon, flag]);
+        const shown = SA.Camp.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced), [ribbon]);
         if (!shown || !compactReport) return;
         reportField(battlefield);
         if (ribbon) { presented = true; SA.BattleAudio?.report?.(res.opts); }
       } : (next) => SA.Camp.unlockDialog(p.unlock, next));
-    // 重打不再发放实物。商业赛每次轮换对手，胜局也展示胜因和试车结果。
+    // 重打不再发放实物。商业赛每次轮换对手，胜负都可在明细下复盘伤害。
     if (res.replay) {
       SA.nav('arena', group, true);
       if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
       if (compactReport) {
-        const details = !res.win || group === 'commercial'
-          ? [outcome(), resultArt(null, res, d.vehicle, bonusIndex)]
+        const details = !res.win || league
+          ? [outcome(), resultArt(null, res, d.vehicle)]
           : lines.map(line => h('div', { class: 'report-money' }, line));
-        reportDialog(res, [reportStats(res, true), flag, ...details], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
+        reportDialog(res, [reportStats(res, true), ...details], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
         return;
       }
       dialog(res.draw ? SA.Config.text("ui_ca6350e432ac") : res.win ? SA.Config.text("ui_8c5653c2e9ca") : SA.Config.text("ui_7841c5ca8f04"), [
-        reportReason(res, true),
+        heatRecord(res),
         reportStats(res, false),
-        ...lines.map(line => h('div', { class: 'warn' }, line)),
-        repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
+        league ? bill : lines.map(line => h('div', { class: 'warn' }, line)),
+        repairFree && !league ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         feedbackRow(res.humanId),
-        group === 'commercial' ? h('div', { class: 'muted' }, SA.Config.text('ui_challenge_retry_condition')) : null,
-        resultArt(null, res, d.vehicle, bonusIndex),
+        resultArt(null, res, d.vehicle),
       ], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(backToBoard); });
       return;
     }
@@ -1067,10 +1058,8 @@ SA.UI = (() => {
         const dismiss = garageOnly ? () => finish(() => SA.nav('garage')) : after;
         reportDialog(res, [
           ribbon,
-          victory && group === 'qualifier' ? qualifierPass() : null,
           reportStats(res, true),
-          flag,
-          !res.win ? outcome() : gain ? h('div', { class: 'report-money' }, h('span', {}, reportLabel('result_victory_income', SA.Config.text('arena_f7bb3f29fe85'))), h('b', {}, `${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}`)) : null,
+          !res.win ? outcome() : league ? bill : gain ? h('div', { class: 'report-money' }, h('span', {}, reportLabel('result_victory_income', SA.Config.text('arena_f7bb3f29fe85'))), h('b', {}, `${gain > 0 ? '+' : '−'}${money(Math.abs(gain))}`)) : null,
           reportOnly && repairFree && !res.opts?.repairFree ? h('div', { class: 'report-repair' }, SA.Config.text('ui_repair_free_done')) : null,
           // 只报价，实际修复仍由玩家在车间或出战板确认。免修和无损时不占用票面。
           reportOnly && cost ? h('div', { class: 'report-repair' }, SA.Config.text('result_repair_quote', money(cost))) : null,
@@ -1079,6 +1068,7 @@ SA.UI = (() => {
           // 同场入库的实物在同一张图纸上并排展示。教程仍保留逐件揭晓。
           received?.length ? h('div', { class: 'result-plan report-gifts' }, received.map((item, i) =>
             reportGift(item, reportOnly && at?.ci > 0 && i > 0, announced(item)))) : challenge ? resultArt(received, res, d.vehicle) : null,
+          damage,
           !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
         ], [
           !reportOnly && !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), dismiss()) : pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false, onPaid: () => { fixAll(); dismiss(); } }) } : null,
@@ -1086,11 +1076,11 @@ SA.UI = (() => {
           ...challengeActions(finish),
         ].filter(Boolean), dismissLabel(!repairFree && hurt.length), dismiss, battlefield);
       } else dialog(res.draw ? SA.Config.text("ui_53829b1ffb0b") : res.win ? SA.Config.text("ui_c328cf26a3fd") : SA.Config.text("ui_bd5cdcb6f4f6"), [
-        reportReason(res, true),
+        heatRecord(res),
         reportStats(res, false),
         trophy ? h('div', { class: 'report-next' }, trophy) : null,
-        lines.map(l => h('div', { class: 'warn', style: 'border-left-color:var(--brass2)' }, l)),
-        repairFree ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
+        league ? bill : lines.map(l => h('div', { class: 'warn', style: 'border-left-color:var(--brass2)' }, l)),
+        repairFree && !league ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         !repairFree && hurt.length ? h('div', { class: 'rp-sum' },
           h('div', { class: 'rp-head' }, h('b', {}, SA.Config.text("ui_2837356f3ad9", `${freeRepair ? SA.Config.text("ui_b41b7071ad0a") : SA.Config.text("ui_18a30ed66d7a")}`, `${hurt.length}`)), freeRepair ? h('span', { class: 'muted' }, SA.Config.text("ui_19790ec76561")) : null),
           repairList(hurt, 5, freeRepair),
@@ -1099,6 +1089,7 @@ SA.UI = (() => {
         feedbackRow(res.humanId),
         // 页面配置以原有子节点序号为准，图纸放在最后，避免改变作者在各语言中指定的显示范围。
         challenge ? resultArt(received, res, d.vehicle) : null,
+        damage,
       ], [
         !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), after()) : pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, onPaid: () => { fixAll(); after(); } }) } : null,
         !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text("ui_b9b89cadaed4"), onClick: () => { SA.nav('garage'); story(() => {}); } } : null,
@@ -1225,6 +1216,6 @@ SA.UI = (() => {
     return row;
   }
 
-  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, qualifierPass, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow };
 })();

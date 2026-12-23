@@ -11,13 +11,13 @@ SA.BattleAudio = (() => {
     cannon_s: 'cannon.light', mortar_s: 'cannon.light', harpoon: 'cannon.small', rocket_rack: 'cannon.small',
     cannon_m: 'cannon.fire', cannon: 'cannon.fire', side_cannon: 'cannon.fire', knight_cannon: 'cannon.fire',
     cannon_heavy: 'cannon.heavy', cannon_giant: 'cannon.heavy', mortar: 'cannon.fire',
-    siege_cannon: 'cannon.heavy', scatter_gun: 'cannon.small', water_cannon: 'steam.hiss',
+    siege_cannon: 'cannon.heavy', scatter_gun: 'cannon.fire', water_cannon: 'steam.hiss',
     flamer: 'steam.hiss', steamjet: 'steam.hiss',
   };
   // 音高：越大的炮越低沉，小机枪清脆一点
   const PITCH = { mg_s: 1.05, mg2: 1.04, mg_heavy: 0.92, knight_gun: 1.05, cannon_s: 1.04, mortar_s: 0.92, harpoon: 1.2, rocket_rack: 1.35,
     side_cannon: 1.05, cannon_heavy: 1, cannon_giant: 0.84, mortar: 0.9, flamer: 0.55, steamjet: 1.1,
-    siege_cannon: 0.94, scatter_gun: 1.14, water_cannon: 1.22 };
+    siege_cannon: 0.94, scatter_gun: 0.87, water_cannon: 1.22 };
   // 按现有开火分组决定音色，双方同档用相同的录音。远近和遮蔽在实际播放时判断。
   const GRADE = { 'gun.shot': 'mg', 'gun.heavy': 'mg', 'cannon.light': 'light', 'cannon.fire': 'medium', 'cannon.heavy': 'heavy' };
   // 命中只分枪弹、炮弹两组。各档发射声继续独立，落在同一块钢板上时只改变分量和回弹速度。
@@ -51,6 +51,7 @@ SA.BattleAudio = (() => {
     const rural = scene === 'rural';
     const guns = new Set();
     for (const v of [vehicle, enemy]) SA.V.each(v, cell => {
+      if (cell.id === 'scatter_gun') guns.add('mechanism.lock');
       const grade = GRADE[FIRE[cell.id]];
       if (grade) guns.add(grade === 'heavy' ? 'trial.blast' : 'trial.field.fire.' + grade);
     });
@@ -365,9 +366,10 @@ SA.BattleAudio = (() => {
     let lastMines = new Set();
     const b = B(), campaign = !SA.RELEASE && (b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
     const cues = battleCues(b?.opts);
-    if (cues) SA.Audio.load([cues.entry, cues.win, 'cue.ledger']);
     const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene, b.opts.openingDuel) } : b?.trial || {};
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
+    // 整曲从入场就开始播放。只有没有整曲的场次才需要独立开场号令，避免两个节拍叠在一起。
+    if (cues) SA.Audio.load(music ? [cues.win, 'cue.ledger'] : [cues.entry, cues.win, 'cue.ledger']);
     const mix = (!SA.RELEASE && b?.opts?.openingDuel && b.opts.queenMix) || 'A';
     // 正常序战和定版回放使用贴耳版。保留旧试听台显式指定的各档，不影响其他重炮。
     const queenMix = b?.opts?.openingDuel && (!b.opts.queenMix || mix === 'queen');
@@ -449,7 +451,7 @@ SA.BattleAudio = (() => {
 
     // 徽章落地后还有约 1.3 秒才接管车辆。手动跳过时减轻号令，避免盖住立即打出的第一炮。
     function signal(skipped) {
-      if (!cues || st.signaled || st.disposed) return;
+      if (!cues || music || st.signaled || st.disposed) return;
       st.signaled = true;
       st.signalVol = skipped ? 0.68 : 1;
       st.waitForSignal = 0.22;
@@ -459,9 +461,7 @@ SA.BattleAudio = (() => {
     function playSignal() {
       if (!SA.Audio.ready(cues.entry) || SA.Audio.ctx()?.state === 'suspended') return;
       st.waitForSignal = 0;
-      if (!SA.Audio.play(cues.entry, { vol: st.signalVol })) return;
-      music?.setLevel(0.18, 0.12);
-      st.lift = 0.84;
+      SA.Audio.play(cues.entry, { vol: st.signalVol });
     }
 
     // 序幕镜头由视图传入提示，音量包络与广播按真实音频秒数推进，不被炮弹慢动作拉长音高。
@@ -577,7 +577,11 @@ SA.BattleAudio = (() => {
           const grade = field && GRADE[name];
           if (grade && grade !== 'heavy' && SA.Audio?.ready('trial.field.fire.' + grade)) {
             // 不随整场倍速拉低音高。远车保留起音方向，把高频和音量一起收远。
-            const shot = snd('trial.field.fire.' + grade, d.x, d.p ? 1 : 0.43, 0, d.p ? 1 : 0.94, d.p ? 0 : 3600);
+            // 霰弹共用一次低沉炮口声，随后只补一声短促的机构回响。七颗弹丸不重复叠放发射声。
+            const scatter = d.id === 'scatter_gun';
+            const shot = snd('trial.field.fire.' + grade, d.x, d.p ? 1 : 0.43, 0, (d.p ? 1 : 0.94) * (scatter ? PITCH[d.id] : 1), d.p ? 0 : 3600);
+            if (scatter && SA.Audio.ready('mechanism.lock')) SA.Audio.play('mechanism.lock',
+              { x: pan(d.x), vol: d.p ? 0.44 : 0.2, pitch: 1.16, delay: 0.075, lp: d.p ? 8000 : 3400 });
             if (stand && d.p && grade !== 'mg') reports.set(d.id, shot);
             if (grade === 'medium') duck(d.p ? 0.5 : 0.31);
             break;
@@ -1000,7 +1004,6 @@ SA.BattleAudio = (() => {
         if (ending || b.p.events.fire) st.waitForSignal = 0;
         else if (st.waitForSignal > 0) playSignal();
       }
-      if (!ending && st.lift > 0 && (st.lift -= dt) <= 0) music?.setLevel(1, 0.7);
       if (ending && !st.ending) {
         st.ending = true;
         // 留出最后一炮。只有玩家胜利的长留场播放凯旋，接受投降和判分取胜也走同一处。

@@ -41,6 +41,16 @@ assert.equal(refusals, 1, '鼠标重新开火不能拒绝投降');
 context.updateSurrenderAction();
 assert.deepEqual(nodes.filter(node => node.tag === 'kbd').map(node => node.props['data-key']), ['Enter', 'Space']);
 assert(!JSON.stringify(nodes).includes('battle_accept_any'), '仍展示任意键说明');
+// 拒绝白旗后继续炮战，不能再让空格抢走扳机。计时器复原，原按钮与回车仍可接受。
+context.B.surrender = 'refused';
+context.updateSurrenderAction();
+assert(context.hud.accept && !context.hud.acceptHint);
+context.trigger('pointer', false);
+key('Space');
+assert.equal(accepts, 2, '拒绝后按空格不应误收白旗');
+assert(context.B.keys.fire, '空格没有恢复射击');
+key('Enter');
+assert.equal(accepts, 3);
 context.B.ending = 5.5;
 const click = () => context.skipResultClick({ button: 0, preventDefault() {} });
 assert(click()); assert.equal(skips, 0, '第一次收尾点击误跳退场');

@@ -112,7 +112,7 @@ for (let round = 0; round < 3; round++) {
   assert.equal(opts.stageKey, 'qualifier:' + round);
   SA.S.settleBattle(result({ win: true }));
 }
-assert.equal(SA.S.d.money, 400);
+assert.equal(SA.S.d.money, 200 + SA.RULES.league.qualifiers.reduce((sum, rule) => sum + rule.prize, 0));
 for (const id of ['track', 'tank_tall']) assert(SA.S.buy(id), '出线改装买不到 ' + id);
 const balance = SA.S.d.money;
 SA.S.arenaEntries('camp').find(x => x.next).start();

@@ -145,7 +145,7 @@ function ai(SA, api) {
   for (const w of B.p.weapons) B.p.timers[w.key] = 0;
   const gun = B.p.weapons.find(w => w.cell.id === 'harpoon'), victim = B.e.weapons.find(w => w.cell.id === 'harpoon');
   const point = api.modCenter(B.e, 'body', victim.r, victim.c), aim = api.aimAngle(B.p, gun, ...point);
-  assert(aim.reach && !aim.over && !aim.behind && api.predict(B.p, B.e, gun, aim.a, false).hit, '超绳距负例没有可达弹道');
+  assert(aim.reach && !aim.over && !aim.behind && api.predict(B.p, B.e, gun, aim.a).hit, '超绳距负例没有可达弹道');
   SA.Battle.debug.step(1 / 60);
   assert.notStrictEqual(B.p.sel, 'harpoon', '超出绳索距离的鱼叉抢占主炮');
   return cases;

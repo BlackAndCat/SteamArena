@@ -124,7 +124,13 @@ function run() {
     const entry = SA.S.arenaEntries('qualifier')[0];
     assert(entry.next && entry.gifts.length === 1 && !drawn.has(entry.name));
     drawn.add(entry.name);
-    SA.V.each(entry.v, cell => assert.equal(cell.mt || 1, 1));
+    let firstGuns = 0;
+    SA.V.each(entry.v, cell => {
+      const upper = i === 0 ? (SA.isGun(cell.id) ? 2 : 1) : (SA.MODULES[cell.id].layer === 'chassis' ? 1 : 2);
+      assert((cell.mt || 1) >= 1 && (cell.mt || 1) <= upper, '海选材质越级');
+      if (i === 0 && cell.mt === 2) firstGuns++;
+    });
+    if (!i) assert.equal(firstGuns, 1, '首签应只有一门升材武器');
     const before = snapshot(SA);
     play(entry, 'loss');
     SA.S.load(); SA.Camp.backfill();
@@ -135,14 +141,15 @@ function run() {
     assert.deepStrictEqual(snapshot(SA).inv, before.inv);
     assert(!SA.Camp.qualified());
     const { result, settlement } = play(same, 'win');
-    assert.equal(SA.S.d.money, before.money + entry.prize);
+    assert.equal(SA.S.d.money, before.money + entry.prize + (settlement.bonus || 0));
     assert.equal(settlement.received[0].id, entry.gift.id);
     const paid = snapshot(SA);
     SA.S.settleBattle(result);
     assert.deepStrictEqual(snapshot(SA), paid);
     assert.equal(SA.Camp.qualified(), i === 2);
   }
-  assert(!SA.S.arenaEntries('qualifier').length && SA.S.arenaEntries('camp')[0].next);
+  assert.equal(SA.S.arenaEntries('qualifier').filter(entry => entry.replay).length, 3);
+  assert(SA.S.arenaEntries('camp')[0].next);
   play(SA.S.arenaEntries('elite').find(e => e.number === 4), 'win');
   assert(SA.Camp.has('street') && SA.S.arenaEntries('elite').some(e => e.number === 5));
   play(SA.S.arenaEntries('camp').find(row => row.next), 'win');
@@ -184,10 +191,12 @@ function run() {
     const id = rule.stages[slot] || rule.cars[slot - rule.stages.length].name;
     expected.encounters[id] = true;
     expected.battles++;
-    // 夹具判胜时没有实弹击毁敌方目标，己方只受损、不掉件。
-    // 因此只有抽到保全零件的签并获胜时，才应在基础奖金外支付票面彩头。
-    const bonus = outcome === 'win' && entry.goal === 'intact' ? entry.bonus : 0;
-    assert.strictEqual(settlement.bonus, bonus, '商业彩头与开赛目标不符');
+    // 直接判负夹具没有击破武器且用时极短，只有保留武器或速胜目标可以达成。
+    const bonus = outcome === 'win' && ['intactGun', 'quick'].includes(entry.goal) ? entry.bonus : 0;
+    expected.commercialRecord.since++;
+    if (outcome === 'win') { expected.commercialRecord.wins++; expected.commercialRecord.streak++; }
+    else expected.commercialRecord.streak = 0;
+    assert.strictEqual(settlement.bonus, bonus, '商业挑战奖金与开赛目标不符');
     if (outcome === 'win') expected.money += entry.prize + bonus;
     assert.deepStrictEqual(snapshot(SA), expected, '商业复赛只应记本局对手、报价和出战次数');
     assert.equal(settlement.pre.length, 0);

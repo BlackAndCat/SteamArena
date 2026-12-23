@@ -15,7 +15,9 @@ SA.Arena = (() => {
     if (SA.Camp.crownWins() < 3) return [MODES.find(([id]) => id === 'camp')];
     // 教程结束先只开三张赛页，后面的玩法按首胜权限陆续加入。
     if (!SA.Camp.qualified()) return MODES.slice(0, 3);
-    const open = new Set(['camp', 'commercial']);
+    // 出线后保留海选页，名单由已打赢的签组成，不再另开复赛入口。
+    const open = new Set(['camp', 'commercial']), qualifiers = d().camp.qualifiers;
+    if (qualifiers?.draws?.length || qualifiers?.history?.length) open.add('qualifier');
     SA.CAMPAIGN.slice(0, SA.Camp.chapterCount()).forEach((ch, ci) => ch.stages.forEach((stage, si) => {
       if (!stage.unfinished && SA.Camp.available(ci, si)) open.add(SA.Camp.category(stage.challenge.number));
     }));
@@ -165,7 +167,7 @@ SA.Arena = (() => {
       '...#wwlllllllllg#...', '...#lggggggggggo#...', '...##############...'
     ]);
   }
-  // 从侧签、海选票和奖章返回同一张赛程表。选中对手即可，不在这里触发战斗。
+  // 侧签和奖章都只切换赛程与选中的对手，不在这里触发战斗。
   function showPage(mode) {
     st.mode = mode;
     saveMode();
@@ -337,11 +339,9 @@ SA.Arena = (() => {
         why ? h('div', { class: 'px-cap' }, why) : null),
     ];
   }
-  // 未出线时三张赛页共用海选票，提示资格门槛但不抢走商业赛的选择。
-  // 出线后只用实际胜场复原奖章，兼容旧存档；后续对手不露面，已获得的章能定位复赛。
+  // 出线后按实际胜场复原奖章。海选页本身已有可回顾的名单，保留整张海报给选中的对手。
   function leagueProgress(list) {
-    if (SA.Camp.crownWins() < 3 || !['commercial', 'qualifier', 'camp'].includes(st.mode)) return null;
-    if (!SA.Camp.qualified()) return SA.UI.qualifierPass(() => showPage(st.mode === 'qualifier' ? 'camp' : 'qualifier'));
+    if (!SA.Camp.qualified() || !['commercial', 'camp'].includes(st.mode)) return null;
     const entries = st.mode === 'camp' ? list : SA.S.arenaEntries('camp');
     return h('div', { class: 'medal-rail' }, SA.RULES.league.camp.slice(3).map((number, i) => {
       const entry = entries.find(e => e.number === number);
@@ -416,7 +416,7 @@ SA.Arena = (() => {
     if (!e) return h('p', {}, SA.Config.text("arena_7bd3bb3555fd"));
     const simple = desktopChallenge();
     const where = st.mode === 'camp' ? SA.Config.text('league_round_' + e.rank)
-      : st.mode === 'qualifier' ? SA.Config.text('league_qualifier_round', e.rank)
+      : st.mode === 'qualifier' ? SA.Config.text('league_qualifier')
       : st.mode === 'commercial' ? SA.Config.text('league_tier_' + e.rank)
       : e.line ? SA.Config.text('arena_side_where', SA.Side.find(e.key).line.name, e.index + 1)
       : st.mode === 'tour' ? SA.Config.text('arena_c177769a100d', SA.UI.tourRound(e.key))
@@ -425,7 +425,6 @@ SA.Arena = (() => {
     const tour = st.mode === 'tour';
     const extra = tour && e.key === SA.OPPONENTS.length - 1
       ? SA.Config.text('league_tour_prize', SA.INGOTS.aether.name, SA.RULES.tournament.championAether)
-      : st.mode === 'commercial' ? SA.Config.text('league_commercial_terms')
       : tour || (!simple && e.number && !e.replay) ? SA.Config.text('arena_dc4c740e190f') : null;
     const out = [
       where ? h('div', { class: 'ar-kick ar-challenge-id' }, where, tour ? ' · ' + SA.TERRAINS[e.terrain].name : null) : null,
@@ -448,10 +447,10 @@ SA.Arena = (() => {
       challengeMode() && !e.prize ? null : h('div', { class: 'ar-prize' }, e.prize
         ? [SA.Config.text('arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4),
           extra ? h('div', { class: 'ar-prize-note' }, extra) : null] : SA.Config.text("arena_aa2838275625")),
-      // 只在选中签的海报上附一条彩头，不计入黑板上的基础奖金，也不提前揭开对手剪影。
-      st.mode === 'commercial' && e.goal ? h('div', { class: 'offer-goal' },
+      // 只预告当前签的额外奖励。目标门槛与金额来自同一签，不混入左栏的基础奖金。
+      e.goal && e.bonus ? h('div', { class: e.goalHard ? 'offer-goal hard' : 'offer-goal' },
         h('b', {}, SA.Config.text('league_bonus_pay', money(e.bonus))),
-        h('span', {}, SA.Config.text('league_goal_' + e.goal))) : null,
+        h('span', {}, SA.Config.text('league_goal_' + e.goal, e.goalValue))) : null,
     ];
     return out;
   }

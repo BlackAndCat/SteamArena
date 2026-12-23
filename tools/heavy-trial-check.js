@@ -140,8 +140,8 @@ for (const version of [undefined, 'v9']) {
   SA.V.each(e.v, (m, r, c, layer) => {
     if (layer !== 'side') { bodyHp += SA.V.maxHp(m); return; }
     const chosen = debug.targetAt('e', ...debug.cellCenter('e', r, c, layer));
-    assert.equal(chosen.layer, version ? 'side' : 'body');
-    if (!version) assert.equal(e.occ[r][c].cell, e.v.body[chosen.r][chosen.c]);
+    assert.equal(chosen.layer, 'body');
+    assert.equal(e.occ[r][c].cell, e.v.body[chosen.r][chosen.c]);
     mounts++;
   });
   assert.equal(mounts, 2);

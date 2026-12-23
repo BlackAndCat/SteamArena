@@ -193,13 +193,15 @@ function prunerRush({ SA, api }) {
   return { stopped, retreat };
 }
 
-/** 有动力但双方都没有炮和近战件时，仍使用默认门限快速判平，不能无限拖战。 */
+/** 双方都没了炮和撞角但还有动力，留一次车身冲撞的时间，再按实际比分决出胜负。 */
 function noAttackDraw(rt) {
   const B = scene(rt, 'p');
   for (const side of ['p', 'e']) rt.SA.Battle.debug.damage(side, 8, 14, 'body', 100000);
-  for (let i = 0; i < 180 && !B.draw; i++) rt.api.step(1 / 60);
-  assert(B.draw && B.t < rt.SA.K.BATTLE.DRAW_HOLD_TIME + 0.1, '双方彻底失去攻击能力后没有默认快速判平');
-  return { t: B.t, hold: rt.SA.K.BATTLE.DRAW_HOLD_TIME };
+  for (let i = 0; i < 180; i++) rt.api.step(1 / 60);
+  assert(!B.done && !B.ending && !B.timeout, '仍能驾驶时未留出最后冲撞的时间');
+  for (let i = 0; i < 320 && !B.timeout; i++) rt.api.step(1 / 60);
+  assert(B.draw && B.timeout.p === B.timeout.e && B.t >= 8 && B.t < 8.1, '双方无伤且车况对等时应在最后冲撞窗口结束后判平');
+  return { t: B.t, hold: 8 };
 }
 
 /** 同款合法车入场后再打掉锅炉。保留实际重量、传动和蓄压，不直接覆盖车速或武器状态。 */
@@ -231,7 +233,7 @@ function stalledRams(rt) {
   rt.api.step(1 / 60);
   for (const s of [B.p, B.e]) assert(s.supply > s.equip && !s.speedMul && s.rams, '未复现动力过载停驶');
   rt.SA.Battle.debug.step(2);
-  assert(B.draw && !B.timeout, '双方都开不动的撞锤车隔空等到超时');
+  assert(B.draw && B.timeout.p === B.timeout.e && B.t < 2.1, '双方都开不动的撞锤车没有及时裁决');
   const near = tailScene(rt, 'piston');
   const { r, c } = near.p.pistons[0];
   const shift = rt.api.modBox(near.p, r, c, 'piston').x1 - rt.api.modBox(near.e, r, c, 'piston').x0;
@@ -255,7 +257,9 @@ function reserve(rt) {
     else assert(B.p.vx > 0 && B.e.vx < 0, '蓄汽未能驱动冲锋');
     B.p.store = B.e.store = 0;
     rt.SA.Battle.debug.step(4);
-    assert(B.draw && !B.timeout, '蓄汽耗尽后没有判定失能');
+    assert(B.timeout && B.t < 6.1, '蓄汽耗尽后没有及时裁决');
+    if (kind === 'bucket') assert(B.draw && B.timeout.p === B.timeout.e);
+    else assert(B.p.dead && B.timeout.e > B.timeout.p, '机枪造成的实伤应当计入提前裁决');
   }
   return true;
 }
@@ -278,8 +282,8 @@ function lastShot(rt) {
   }
   SA.Battle.debug.step(SA.K.BATTLE.DRAW_HOLD_TIME + 0.1);
   assert(B.shots.length && !B.draw && !B.drawT, '高抛弹还在飞行就开始判平');
-  SA.Battle.debug.step(5);
-  assert(B.e.dealt > 0 && B.draw && !B.timeout, '末发没有命中后正常判平');
+  SA.Battle.debug.step(12);
+  assert(B.e.dealt > 0 && B.timeout.e > B.timeout.p && B.p.dead, '在途末发应先计实伤再按比分判胜');
   return B.e.dealt;
 }
 

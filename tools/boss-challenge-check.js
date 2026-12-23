@@ -198,6 +198,10 @@ function run() {
     for (const { rank } of SA.S.arenaEntries('commercial')) {
       for (const outcome of ['loss', 'draw', 'win']) {
         const entry = SA.S.arenaEntries('commercial')[rank - 1];
+        if (entry.lock) {
+          assert(SA.S.arenaEntries('commercial').every(offer => offer.lock), '商业暂停必须同时拦下所有档');
+          return;
+        }
         assert(entry.replay && !entry.gifts.length && !entry.gift);
         const before = JSON.stringify([SA.S.d.camp, SA.S.d.inv, SA.S.d.stockCells, SA.S.d.uniqueClaims, SA.S.d.wins]);
         const cash = SA.S.d.money, battles = SA.S.d.battles;
@@ -206,7 +210,7 @@ function run() {
         const report = result(outcome === 'win', { draw: outcome === 'draw' });
         const settled = SA.S.settleBattle(report);
         assert.equal(JSON.stringify([SA.S.d.camp, SA.S.d.inv, SA.S.d.stockCells, SA.S.d.uniqueClaims, SA.S.d.wins]), before);
-        assert.equal(SA.S.d.money, cash + (outcome === 'win' ? entry.prize : 0));
+        assert.equal(SA.S.d.money, cash + (outcome === 'win' ? entry.prize : 0) + (settled.bonus || 0));
         assert.equal(SA.S.d.battles, battles + 1);
         assert.equal(settled.pre.length, 0);
         rejectDuplicate(report);
@@ -230,7 +234,7 @@ function run() {
       entry.start();
       const count = SA.S.invCount(rule.gift), report = result(true);
       const settled = SA.S.settleBattle(report);
-      assert.equal(SA.S.d.money, cash + rule.prize);
+      assert.equal(SA.S.d.money, cash + rule.prize + (settled.bonus || 0));
       assert.equal(SA.S.invCount(rule.gift), count + 1);
       assert.equal(settled.received.length, 1);
       acquired.add(rule.gift);
@@ -242,7 +246,7 @@ function run() {
     }
     assert(SA.Camp.qualified());
     assert.equal(new Set(SA.S.d.camp.qualifiers.draws).size, 3);
-    assert.equal(SA.S.arenaEntries('qualifier').length, 0);
+    assert.equal(SA.S.arenaEntries('qualifier').filter(entry => entry.replay).length, 3);
   }
 
   for (const [index, number] of crown.entries()) {

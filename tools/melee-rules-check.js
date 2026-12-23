@@ -31,7 +31,9 @@ function car(SA, ram = 'bucket') {
   v.body[6][8] = SA.newCell('mg_s', 6);
   v.body[8][8] = SA.newCell('water', 6);
   v.body[8][12] = SA.newCell('armor', 6);
-  v.body[8][14] = SA.newCell(ram, 6);
+  // 旧夹具第 13 列是空格。传力按实物连接后必须补上支点，另用空格验证断路。
+  v.body[8][13] = SA.newCell('armor', 6);
+  v.body[8][14] = SA.newCell(ram, ram === 'piston' ? 1 : 6);
   return v;
 }
 
@@ -94,11 +96,16 @@ function wreck(rt) {
   const B = scene(rt, { dead: true, disabled: true });
   const near = locate(SA, B.e, 'armor').cell, far = locate(SA, B.e, 'boiler').cell;
   const hpN = near.hp, hpF = far.hp, taken = B.e.taken;
-  B.p.vx = 200;
+  const target = locate(SA, B.e, 'armor', true), frames = [];
+  B.onEvent = (type, d) => { if (type === 'frame') frames.push(d); };
+  B.p.vx = 25;
   api.step(1 / 60);
   const first = B.e.taken - taken;
   assert(B.p.events.ram === 1 && first > 0, '撞入残骸未结算真实撞击');
-  assert(hpN - near.hp > hpF - far.hp, '残骸撞点附近未承受更多伤害');
+  const adjacent = B.e.v.body[target.r][target.c - 1], firstRing = SA.V.maxHp(adjacent) - adjacent.hp;
+  assert(firstRing > 0 && hpN - near.hp <= firstRing * 0.2 && far.hp === hpF, '冲击必须沿支点快速衰减，两层以外无伤');
+  assert(frames.length === 1 && frames[0].hp > 0 && frames[0].hp < frames[0].max, '第一次轻撞必须保留部分残架');
+  assert(Math.abs(B.p.dealt - first) < 1e-7, '残架磨损不能重复计分');
   // 每帧恢复接触与高闭合速度，专门覆盖持续推压和数值分离抖动。
   for (let i = 0; i < 180; i++) { align(rt, B, 'armor'); B.p.vx = 30; B.e.vx = 0; api.step(1 / 60); }
   assert.strictEqual(B.p.events.ram, 1, '连续贴身重新结算撞击');
@@ -107,6 +114,9 @@ function wreck(rt) {
   B.e.x += 100; B.e.pivX += 100; B.p.vx = B.e.vx = 0; api.step(1 / 60);
   align(rt, B, 'armor'); B.p.vx = 200; api.step(1 / 60);
   assert.strictEqual(B.p.events.ram, 2, '脱离后的再次撞击没有伤害');
+  assert.equal(frames.length, 2);
+  assert.equal(frames[1].hp, 0);
+  assert(!B.e.occ[target.r][target.c], '已经撞毁的残架仍占据接触面');
   return { first, rounds: B.p.events.ram };
 }
 
@@ -151,7 +161,9 @@ function fastImpact(rt) {
   assert(B.ramCd > 0, '高速撞击未启用共用冷却');
   // 两车在同一帧互撞。敌装甲掉血还包含它撞到铲斗的自损，只有我方实伤才是铲斗反震的基数。
   const direct = B.p.dealt, loss = targetHp - locate(SA, B.e, 'armor', true).cell.hp;
-  assert(direct > 0 && Math.abs(loss - direct - B.e.dealt * SA.K.RAM_SELF) < 1e-8, '敌装甲损失与直接命中、车体反震不符');
+  const firstPart = loss - B.e.dealt * SA.K.RAM_SELF;
+  assert(direct > 0 && firstPart >= direct * 0.84 && firstPart < direct, '第一件应承担绝大多数伤害，邻件只能收到少量余波');
+  assert(Math.abs(B.e.taken - direct - B.e.dealt * SA.K.RAM_SELF) < 1e-8, '反震或邻件被重复记账');
   const recoil = hp - ownRam.hp - B.e.dealt;
   assert(recoil >= direct * SA.K.RAM_MELEE_SELF_MIN - 1e-8 && recoil <= direct * SA.K.RAM_MELEE_SELF_MAX + 1e-8, `高速撞击反震未按实际命中损失计算：${JSON.stringify({ recoil, direct, incoming: B.e.dealt })}`);
   return B.p.events.ram;
@@ -220,7 +232,7 @@ function bipedZone(rt) {
   api.step(1 / 60);
   assert(B.p.events.ram === 1 && B.e.bipedLegHp < before && B.e.bipedHipHp === hip, '撞击腿区却扣到髋区');
   const directLeg = before - B.e.bipedLegHp;
-  // 已毁腿仍留在接触前沿：分摊应落到存活髋区和其他模块，不能再写进零耐久腿区。
+  // 已毁腿仍留在接触前沿：余震应落到存活髋区，不能再写进零耐久腿区。
   B.e.bipedLegHp = 0; B.e.bipedLegDead = true;
   leg.cell.hp = B.e.bipedHipHp;
   leg.cell.bipedZones = { hip: B.e.bipedHipHp, leg: 0, max: SA.V.maxHp(leg.cell) };
@@ -230,7 +242,7 @@ function bipedZone(rt) {
   B.e.x -= 100; B.e.pivX -= 100; B.p.vx = 200;
   const hipLeft = B.e.bipedHipHp, boiler = locate(SA, B.e, 'boiler').cell, boilerHp = boiler.hp;
   api.step(1 / 60);
-  assert(B.e.bipedLegHp === 0 && B.e.bipedHipHp < hipLeft && boiler.hp < boilerHp, '毁腿后的分摊写入死腿或漏掉其他模块');
+  assert(B.e.bipedLegHp === 0 && B.e.bipedHipHp < hipLeft && boiler.hp === boilerHp, '毁腿后的冲击不能写入死腿或穿过空格打到锅炉');
   return { directLeg, dispersedHip: hipLeft - B.e.bipedHipHp };
 }
 

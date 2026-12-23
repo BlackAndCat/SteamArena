@@ -61,6 +61,14 @@ assert(surrendered.done);
 assert.equal(SA.Battle.acceptSurrender(), false, '已结算的投降不可再处理');
 assert.equal(surrendered.opponentExit, undefined);
 
+// 玩家已经开火拒绝后仍可收下原投降，同一对局只允许结算一次。
+SA.Battle.startState(opts('campaign'));
+const refused = debug.B;
+refused.surrender = 'asked'; refused.frozen = true;
+assert(SA.Battle.refuseSurrender() && !refused.frozen && !refused.done);
+assert(SA.Battle.acceptSurrender() && refused.done && refused.e.dead);
+assert(!SA.Battle.acceptSurrender());
+
 // 友谊赛、试驾和无画面模拟不等待确认，不借白旗写入奖励或消耗规则随机数。
 SA.Battle.startState(opts('friendly'));
 assert.equal(SA.Battle.skipResult(), false);

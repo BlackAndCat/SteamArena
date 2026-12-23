@@ -90,7 +90,8 @@ function behavior() {
     const B = state('sniper', sideVehicle);
     SA.V.each(B.p.v, (cell, r, c, layer) => { if (layer === 'body' && SA.MODULES[cell.id].dmg) cell.hp = 0; });
     tick();
-    assert.equal(B.e.target?.layer, 'side', '侧挂炮应按存活武器分类');
+    assert.equal(B.e.target?.layer, 'body', '侧挂武器不能让狙击手绕过正面弹道');
+    assert(B.p.v.body[B.e.target.r][B.e.target.c].hp > 0, '必须选择实存支点或阻挡件');
   }
 
   // 已飞出且朝向本车的近弹才应触发规避；延迟弹不提供预知信息。

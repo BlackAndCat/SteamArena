@@ -65,7 +65,7 @@ function check(center, sampleAngle, time, dir = 1) {
     fanTrace, fanPlane: () => ({ x: 0, y: 0, dx: 1, dy: 0 }) };
   vm.createContext(context);
   vm.runInContext(viewCode + '\nthis.drawFanForCheck = drawFan;', context);
-  context.drawFanForCheck({}, { key: 'mortar' }, center, false, mortar.spread, 'white');
+  context.drawFanForCheck({}, { key: 'mortar' }, center, mortar.spread, 'white');
 
   // 在内部弹道上及两侧各取一点；真实散布的轨迹周围必须被预览覆盖。
   const p = at(sampleAngle, time);

@@ -176,7 +176,7 @@ const cues = () => heard.filter(name => name.startsWith('cue.'));
 for (const boss of [false, true]) {
   const { b, audio } = start('qual', 'campaign', false, boss);
   const entry = boss ? 'cue.muster' : 'cue.call', win = boss ? 'cue.crown' : 'cue.victory';
-  assert.deepEqual([...loaded].filter(n => n.startsWith('cue.')), [entry, win, 'cue.ledger']);
+  assert.deepEqual([...loaded].filter(n => n.startsWith('cue.')), [win, 'cue.ledger']);
   for (const name of [entry, win, 'cue.ledger']) {
     const file = fs.readFileSync(path.join(__dirname, '..', 'audio', SA.Audio.file(name, 0)));
     assert.equal(file.toString('ascii', 8, 12), 'WAVE');
@@ -184,21 +184,21 @@ for (const boss of [false, true]) {
   }
   const song = music.at(-1), before = state(b);
   audio.signal(boss); audio.signal(!boss);
-  assert.deepEqual(cues(), [entry]);
-  assert(song.level[0] < 0.3);
+  assert.deepEqual(cues(), [], '整曲开始后不能再叠加入场短曲');
+  assert(song.playing);
   for (let i = 0; i < 60; i++) audio.tick(1 / 60);
-  assert.equal(song.level[0], 1);
+  assert.equal(song.level, undefined, '入场不能为无声的号令压低整曲');
   assert.equal(state(b), before);
   b.e.dead = true; b.ending = 5.5;
   if (boss) b.surrender = 'accepted';
   for (let i = 0; i < 30; i++) audio.tick(1 / 60);
-  assert.deepEqual(cues(), [entry], '最后一击先于胜利乐句');
+  assert.deepEqual(cues(), [], '最后一击先于胜利乐句');
   assert(song.ending <= 0.56);
   for (let i = 0; i < 210; i++) audio.tick(1 / 60);
   audio.stop(); audio.tick(1 / 60); audio.dispose();
-  assert.deepEqual(cues(), [entry, win]);
+  assert.deepEqual(cues(), [win]);
   SA.BattleAudio.report(b.opts);
-  assert.deepEqual(cues(), [entry, win, 'cue.ledger']);
+  assert.deepEqual(cues(), [win, 'cue.ledger']);
 }
 for (const result of ['draw', 'loss', 'skip']) {
   const { b, audio } = start('rural');
@@ -208,9 +208,18 @@ for (const result of ['draw', 'loss', 'skip']) {
   audio.dispose();
   assert.deepEqual(cues(), [], '平局、失利和提前离场都不能补响凯旋');
 }
-// 直接跳过徽章时，刚解码完的乐句可以接上。开火后或错过时机则留给炮声。
+// 霰弹只播一声炮响和一次机件回落。避免把七颗弹丸混成一串尖锐的机枪声。
+{
+  const { audio } = start('qual');
+  loaded.add('trial.field.fire.medium'); loaded.add('mechanism.lock');
+  audio.event('fire', { p: true, id: 'scatter_gun', x: 140 });
+  assert.deepEqual(heard, ['trial.field.fire.medium', 'mechanism.lock']);
+  assert(heardOptions.at(-2).options.pitch < 1 && heardOptions.at(-1).options.delay > 0);
+  audio.dispose();
+}
+// 只有没有完整配乐的比赛才补入场短曲。开火后或错过时机则留给炮声。
 for (const scenario of ['ready', 'fired', 'late']) {
-  const { b, audio } = start('rural');
+  const { b, audio } = start('rural', 'side');
   loaded.delete('cue.call');
   audio.signal(true);
   assert.deepEqual(cues(), []);

@@ -32,7 +32,7 @@ function checkShot(b) {
   wait(() => b.e.royalAim, 10);
   if (b.e.events.secondPhase) assert(b.e.coGroups.includes('cannon_giant'), '这轮应由副驾驶先锁定巨炮');
   const { point: [x, y], fireAt } = b.e.royalAim;
-  assert(fireAt - b.t > 1);
+  assert(Math.abs(fireAt - b.t - 1.45) < 0.02, '锁点后应给足 1.45 秒反应时间');
   wait(() => {
     if (shot(b)) return true;
     assert.equal(b.e.royalAim?.point[0], x);
@@ -45,7 +45,8 @@ function checkShot(b) {
   assert(t > 0 && Math.abs(sh.x + sh.vx * t - x) < 4);
 }
 
-const moving = start();
+// 同格侧挂不再增加随机瞄点。固定能在第二轮实际从副驾驶交接巨炮的对局。
+const moving = start(418);
 moving.keys.left = true;
 checkShot(moving);
 assert(moving.t >= 1.6 && moving.p.x < moving.p.homeX - 10);

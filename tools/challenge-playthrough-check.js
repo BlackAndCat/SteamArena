@@ -133,7 +133,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       const match = { p: V.clone(d.vehicle), e: opts.enemyVehicle,
         pStyle: build.style, pAim: 0.8, eStyle: opts.style, eAim: opts.aim, eBoss: opts.boss, eTactic: opts.tactic,
         eStatMultipliers: opts.statMultipliers, terrain: opts.terrain, bounds: opts.bounds,
-        seed: seed + number * 1000 + i, returnVehicle: true };
+        seed: seed + number * 1000 + i, returnVehicle: true, raceReport: opts.qualifier != null || opts.commercial === true };
       const result = Battle.simulate(match);
       lastFight = { winner: result.winner, seconds: result.t, playerRating: V.stats(d.vehicle).rating,
         enemyRating: V.stats(opts.enemyVehicle).rating, cash: d.money, dealt: result.pDealt, received: result.eDealt };
@@ -142,7 +142,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       const win = result.winner === 'p', draw = result.winner === 'draw';
       const before = d.debt;
       S.settleBattle({ mode: opts.mode, opts, enemyName: entry.name, prize: opts.prize, win, draw,
-        playerVehicle: result.playerVehicle, survivors: [] });
+        playerVehicle: result.playerVehicle, survivors: [], time: result.t, ram: result.ram, dealtParts: result.dealtParts });
       const hurt = [];
       V.each(d.vehicle, cell => { if (cell.hp < V.maxHp(cell)) hurt.push(cell); });
       const fee = win && opts.victoryRepairFree ? 0 : hurt.reduce((sum, cell) => sum + S.repairCost(cell), 0);
@@ -192,7 +192,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
           attempts: attempts - before, seconds: lastFight.seconds });
       }
       assert(Camp.qualified());
-      assert.equal(S.arenaEntries('qualifier').length, 0);
+      assert.equal(S.arenaEntries('qualifier').filter(entry => entry.replay).length, 3);
       assert.equal(new Set(d.camp.qualifiers.draws).size, 3, '海选不应重复抽同一对手');
     }
     const mode = Camp.category(number);

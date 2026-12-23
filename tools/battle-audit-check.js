@@ -150,12 +150,12 @@ function accounting(rt) {
   assert.equal(at(8, 8).damage, 1, '残血超伤或第二次命中误入账');
   assert(at(7, 4).detached && at(7, 4).damage > seatDamage && at(7, 4).damage < at(7, 4).max);
   assert(!at(8, 4).detached && at(8, 4).hp === 0 && at(8, 4).damage > 1);
-  assert(!at(7, 4).destroyed && at(8, 4).destroyed, '受伤后脱落不能领取亲手击破的彩头');
+  assert(!at(7, 4).destroyed && at(8, 4).destroyed, '受伤后脱落不能领取亲手击破的额外奖励');
   assert.strictEqual(report.opts.enemyVehicle.body[7][4].hp, SA.V.maxHp(enemy.body[7][4]), '战报改动了赛前蓝图');
   return { overkill: one.dealt, splash: splash.dealt, explosion: explosion.dealt };
 }
 
-/** 同格侧挂和炮身各记各的实扣与强化耐久。无攻击者的损伤只改变剩余值。 */
+/** 瞄准同格装弹机仍命中正面炮身。旧侧射标记不能绕过正面，反震等无攻击者的损伤只改变剩余值。 */
 function reportLayers(rt) {
   const { SA } = rt, enemy = car(SA);
   enemy.side[6][4] = SA.newCell('autoloader', 6);
@@ -169,13 +169,13 @@ function reportLayers(rt) {
     SA.Battle.debug.damage('e', r, c, 'body', 3);
     B.draw = '检查结束'; B.ending = 0.001; rt.api().step(1 / 60);
     const res = rt.result(), parts = res.dealtParts;
-    assert(res.draw && res.replay && parts.length === 2 && parts.every(p => p.r === 6 && p.c === 4));
+    assert(res.draw && res.replay && parts.length === 1 && parts[0].r === 6 && parts[0].c === 4);
     assert(gun.before > SA.V.maxHp(enemy.body[6][4]) && aid.before > SA.V.maxHp(enemy.side[6][4]));
-    assert(parts[0].layer === 'body' && parts[0].damage === 12 && parts[0].max === gun.before && parts[0].hp === gun.after - 3);
-    assert(parts[1].layer === 'side' && parts[1].damage === 7 && parts[1].max === aid.before && parts[1].hp === aid.after);
+    assert(parts[0].layer === 'body' && parts[0].damage === 19 && parts[0].max === gun.before && parts[0].hp === gun.after - 10);
+    assert.equal(aid.before, aid.after, '瞄侧挂不能穿入另一条弹道');
     assert.deepStrictEqual([...res.enemyGuns], [parts[0]], '同格的装弹机不能混入敌方枪炮页');
   }
-  return { layers: 2, damage: rt.result().dealt };
+  return { layers: 1, damage: rt.result().dealt };
 }
 
 /** 受损、完好与随支撑脱落的枪炮要能同时复盘，零实伤记录不能抬高伤害与奖励。 */
@@ -188,7 +188,8 @@ function enemyGunReport(rt) {
   assert(SA.V.stats(enemy).canDeploy);
   const b = start(rt, car(SA), enemy);
   const side = b.e.v.side[8][10 + b.eShift];
-  hit(rt, b, b.p, b.e, 8, 10 + b.eShift, side.hp - 11, { layer: 'side' });
+  // 侧挂可以被破片等间接损坏。用无归属伤害构造残炮，再从正面击掉另一个真实支点。
+  SA.Battle.debug.damage('e', 8, 10 + b.eShift, 'side', side.hp - 11);
   hit(rt, b, b.p, b.e, 7, 8 + b.eShift, 10000);
   b.draw = '检查结束'; b.ending = 0.001; rt.api().step(1 / 60);
   const res = rt.result(), [wounded, full, lost] = res.enemyGuns;
@@ -197,7 +198,7 @@ function enemyGunReport(rt) {
   assert(full.hp === full.max && full.damage === 0 && full.r === 6 && full.c === 4);
   assert(lost.detached && lost.hp === 0 && !lost.destroyed && lost.damage === 0);
   assert(lost.support.r === 7 && lost.support.c === 8);
-  assert.equal(res.dealtParts.length, 2);
+  assert.equal(res.dealtParts.length, 1);
   assert.equal(res.dealtParts.reduce((n, p) => n + p.damage, 0), res.dealt);
   return { left: wounded.hp, intact: full.hp, detached: lost.detached };
 }
@@ -207,16 +208,20 @@ function timeout(rt) {
   const { SA } = rt, player = car(SA), enemy = car(SA);
   // 提示要跟随实际优势换边。进入平手区时两边都不亮，也不能因读取而改动实伤。
   const probe = start(rt, car(SA), car(SA)), limits = SA.K.BATTLE;
-  const edge = probe.e.startHp * limits.SCORE_TIE_EPSILON / limits.SCORE_DAMAGE_WEIGHT;
-  probe.p.dealt = edge * 0.99;
+  assert.equal(rt.api().clockBreakdown().p.damage, 0.5);
+  const edge = 1000 * limits.SCORE_TIE_EPSILON / limits.SCORE_DAMAGE_WEIGHT;
+  const split = diff => { probe.p.dealt = (1000 + diff) / 2; probe.e.dealt = 1000 - probe.p.dealt; };
+  split(edge * 0.99);
   assert.equal(rt.api().clockLead(), 'tie');
   const tied = rt.api().clockScores();
   assert(tied.p > tied.e && rt.api().clockLead(tied) === 'tie', '分数略高但还在平手区时不能亮领先牌');
-  probe.p.dealt = edge * 1.01;
+  split(edge * 1.01);
   assert.equal(rt.api().clockLead(), 'p');
-  probe.e.dealt = edge * 3;
+  split(-edge * 1.01);
   assert.equal(rt.api().clockLead(), 'e');
-  assert.equal(probe.p.dealt, edge * 1.01);
+  assert.equal(probe.p.dealt, (1000 - edge * 1.01) / 2);
+  probe.p.dealt = 2052; probe.e.dealt = 825;
+  assert.equal(rt.api().clockLead(), 'p', '双方车况相同时实伤高的一方应领先');
   player.body[8][8].hp = 100;
   const B = start(rt, player, enemy);
   assert.strictEqual(B.p.startHp, B.e.startHp, '超时夹具双方最大耐久不等');
@@ -227,11 +232,11 @@ function timeout(rt) {
   assert(!B.p.dead && !B.e.dead, '超时夹具在计分前结束');
   assert.strictEqual(B.p.dealt, 1);
   assert.strictEqual(B.e.dealt, 100);
-  // 各项按本车和对手各自的最大耐久计算。头一发超额弹只有一点实伤，不能按面板伤害计分。
+  // 输出按双方总实伤分配，车况按本车的最大耐久计算。头一发超额弹只有一点实伤，不能按面板伤害计分。
   const breakdown = rt.api().clockBreakdown();
   for (const [side, other] of [['p', 'e'], ['e', 'p']]) {
     const { damage, remaining } = breakdown[side];
-    assert.equal(damage, B[side].dealt / B[other].startHp);
+    assert.equal(damage, B[side].dealt / (B[side].dealt + B[other].dealt));
     assert.equal(remaining, health(SA, B[side].v) / B[side].startHp);
     assert.equal(rt.api().clockScores()[side], damage * limits.SCORE_DAMAGE_WEIGHT + remaining * limits.SCORE_HP_WEIGHT);
   }
@@ -529,12 +534,14 @@ function engine(rt) {
   assert.equal(b.e.weapons.length, 2);
   advance(6.5);
   assert.deepEqual(shots, [1, 2, 3], '已开火的中炮被拆后，车头炮不能提前抢射');
-  advance(13.1);
-  assert.deepEqual(shots, [1, 2, 3, 5, 7], '拆掉中炮后其余炮位不应补射');
+  advance(11.1);
+  assert.deepEqual(shots, [1, 2, 3], '一轮结束后要让出完整的三拍反击时间');
+  advance(14.6);
+  assert.deepEqual(shots, [1, 2, 3, 7, 9], '拆掉中炮后其余炮位不应补射');
   hit(rt, b, b.p, b.e, rear.r, rear.c, 9999);
   assert.equal(b.e.weapons.length, 1, '后炮应随其装甲底座脱落');
-  advance(19.6);
-  assert.deepEqual(shots, [1, 2, 3, 5, 7, 11], '只剩车头炮应等到第三拍');
+  advance(24.3);
+  assert.deepEqual(shots, [1, 2, 3, 7, 9, 15], '只剩车头炮应等到第三拍');
   return shots;
 }
 

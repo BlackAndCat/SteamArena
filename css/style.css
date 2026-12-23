@@ -1478,15 +1478,6 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 @media (pointer: coarse) { .bt-touch { display: flex; } }
 .bt-move { display: flex; gap: 6px; flex: 2; }
 .bt-touch .btn { flex: 1; }
-/* 无法射击时，把方向键放在炮组和撤退之间。被挡的组仍显示，整行宽度和撤退位置保持不变。 */
-.bt.drive-only:not(.touchui) .dash-mid { min-width: 0; }
-.bt.drive-only:not(.touchui) .dash-keys { display: flex; flex-wrap: wrap; }
-.bt.drive-only:not(.touchui) .dash-key { flex: 0 1 64px; }
-.bt.drive-only:not(.touchui) .dash-act { order: 1; }
-.bt.drive-only:not(.touchui) .bt-touch {
-  align-self: center; display: flex; width: auto; flex: none;
-}
-.bt.drive-only:not(.touchui) .bt-fire { display: none; }
 /* 失去远程火力时，右圈不再招呼玩家开火。保留占位，避免左手摇杆突然挪动。 */
 .bt:is(.drive-only,.stranded) :is(.bt-aimhome,.bt-aimring) { visibility: hidden; }
 .bt.drive-only .bt-move .btn { min-width: 64px; min-height: 42px; }
@@ -1498,24 +1489,9 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 .dash-loss[data-lead="p"] span { color: #9be49b; }
 .bt.stranded:not(.touchui) .dash-mid { min-width: min(136px, 100%); }
 .bt.touchui .dash-loss { gap: 4px; padding: 6px 4px; font-size: 13px; text-align: center; }
-.bt-move kbd { margin: 0 4px; padding: 1px 4px; background: #171c27; color: #ffdb7b; border: 1px solid #b58c48; font: bold 14px/1.2 monospace; }
-.bt-move .on kbd { background: #ffdb7b; color: #291b10; }
-/* 英文窄窗把键帽叠到方向文字上方，给判定和撤退留足空间。 */
-@media (max-width: 980px) {
-  .bt.drive-only:not(.touchui) .bt-move .btn { padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; white-space: nowrap; }
-  .bt.drive-only .bt-move kbd { order: -1; }
-}
-@media (max-width: 895px) {
-  .bt.drive-only:not(.touchui) .bt-move .btn { min-width: 44px; justify-content: center; font-size: 0; }
-  .bt.drive-only .bt-move .btn:first-child::after { content: '◀'; font-size: 12px; }
-  .bt.drive-only .bt-move .btn:last-child::after { content: '▶'; font-size: 12px; }
-}
 .bt.bt-onboarding:not(.stranded) .dash-act > .px-btn:first-child { display: none; }
 .bt.bt-onboarding.stranded .dash-keys { align-items: center; }
-.bt.ram-only .bt-stick, .bt.ram-only:not(.ram-back) .bt-move .btn:last-child,
-.bt.ram-back .bt-move .btn:first-child,
-.bt.mine-only .bt-stick, .bt.mine-only .bt-move .btn:first-child,
-.bt.stranded .dash-act > .px-btn { outline: 2px solid #ffdb7b; outline-offset: 2px; }
+.bt .dash-act .disarmed { outline: 2px solid #ffdb7b; outline-offset: 2px; }
 /* 教程讲到这一步时，对应的真按钮一闪一闪（黄铜描边，按步跳，不渐变） */
 .tut-glow { animation: tut-glow .8s steps(2) infinite; }
 @keyframes tut-glow { 50% { box-shadow: 0 0 0 3px #0b0e15, 0 0 0 6px #f5d77a; } }
@@ -1810,13 +1786,10 @@ html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bo
 
 /* 商赛同时比较三档实车与报价，右边的海报和启动杆始终对应同一张赛票。 */
 .commercial-board .ch-list { gap: 10px; }
-/* 免息、旧伤条件紧跟报价。横屏留在同一行，竖屏换行时不挤出票面。 */
-.commercial-board .ar-prize-note { font-size: 15px; letter-spacing: 0; line-height: 1.25; text-wrap: balance; }
-.commercial-board:lang(en) .ar-prize-note { font: bold 14px/1.25 Arial, sans-serif; }
-.commercial-board.challenge-desktop .ar-prize { flex-wrap: wrap; row-gap: 2px; }
 .offer-goal { display: flex; align-items: center; justify-content: center; gap: 4px 10px; margin-top: 5px; padding-top: 5px;
   border-top: 1px dashed #876839; font: bold 16px/1.3 KaiTi, STKaiti, serif; color: #43301e; }
 .offer-goal b { flex: none; padding: 2px 6px; background: #365447; box-shadow: inset 0 0 0 1px #20322b; color: #ffe89e; }
+.offer-goal.hard b { background: #704528; box-shadow: inset 0 0 0 1px #492e1d; color: #ffe4a2; }
 .offer-goal span { text-wrap: balance; }
 .offer-goal:lang(en) { font: bold 15px/1.3 Arial, sans-serif; }
 .offer-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px minmax(95px, max-content); gap: 5px; padding: 12px; min-height: 111px;
@@ -1832,18 +1805,20 @@ html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bo
 @media (min-width: 801px) {
   .yb-in.commercial-board { grid-template-columns: 434px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 10px 36px; padding: 12px 27px 10px 15px; }
   .commercial-board .ar-chalk { grid-row: 1 / 3; padding-top: 10px; }
-  .commercial-board .ar-mid { justify-content: safe center; }
-  .commercial-board .ar-poster .machine { height: 186px; }
-  /* 六枚章比海选票更高。缩回海报的留白，让章架与拉杆同时完整可见。 */
-  .commercial-board .ar-mid:has(.medal-rail) .machine { height: 136px; }
-  .commercial-board:not(.challenge-desktop) .ar-mid:has(.medal-rail) .machine { height: 108px; }
-  .commercial-board .ar-poster .machine canvas { width: 96% !important; }
+  /* 先留出拉杆、章架与报价的实际高度，再用余量安放双方战车。长目标可换行，整车等比缩放。 */
+  .commercial-board .ar-mid { padding-bottom: 5px; }
+  .commercial-board .ar-mid .ar-poster { display: flex; flex-direction: column; flex: 1 1 0; overflow: visible; }
+  .commercial-board .ar-poster .challenge-versus { flex: 1 1 0; min-height: 0; align-items: stretch; }
+  .commercial-board .challenge-versus > :nth-child(2) { align-self: center; }
+  .commercial-board .challenge-car { display: flex; flex-direction: column; min-height: 0; }
+  .commercial-board .ar-poster .machine { flex: 1 1 0; min-height: 0; height: auto; }
+  .commercial-board .ar-poster .machine canvas { width: 96% !important; height: 100% !important; }
   .commercial-board .ar-side { flex-flow: row wrap; align-items: center; justify-content: center; max-height: 202px; }
   .commercial-board .ar-side .ar-note { flex: 1 1 190px; max-width: 260px; }
   .commercial-board .ar-go .px-thr-t.l:empty { display: none; }
   .commercial-board .ar-go { margin: 0; }
   .commercial-board .challenge-title { font-size: 32px; }
-  .commercial-board .ar-prize { font-size: 20px; }
+  .commercial-board .ar-prize { width: 100%; font-size: 20px; }
 }
 [data-guide-free-refit] { color: #60401c; margin: 6px 0; font-size: 14px; }
 .ar-material { color: #802e22; font-weight: bold; }
@@ -1858,28 +1833,6 @@ html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bo
 .challenge-board .ar-mid { overflow: auto; scrollbar-width: thin; }
 .challenge-board .ar-poster { flex: 0 0 auto; overflow: hidden; }
 .challenge-board .ar-notes:empty { display: none; }
-/* 三场共用一张验票联。号码只表示进度，不在对手揭晓前泄露阵容。 */
-.league-pass {
-  display: flex; align-items: center; justify-content: center; align-self: center; gap: 16px;
-  width: min(100%, 388px); min-width: 0; min-height: 54px; box-sizing: border-box;
-  flex: none; padding: 6px 14px; border: 3px double #9b8961; outline: 2px solid #22261c;
-  background: #ede0b8; color: #383422; box-shadow: 0 4px #17181099;
-  font: bold 18px/1.15 KaiTi, STKaiti, serif;
-}
-.ar-notes > .league-pass { margin: 1px auto 6px; cursor: pointer; }
-.ar-notes > .league-pass:is(:hover,:focus-visible) { outline-color: #ffda7c; background: #fff0c5; }
-.pass-stamps { display: flex; gap: 9px; }
-.pass-punch {
-  width: 30px; height: 30px; display: grid; place-items: center; box-sizing: border-box;
-  border-radius: 50%; border: 2px dashed #9a8d71; color: #796a4b; font: bold 17px/1 Georgia, serif;
-}
-.pass-punch.current { border-style: solid; border-color: #aa4629; color: #912e1c; background: #fff1c8; }
-.pass-punch.filled { border: 3px double #296150; background: #2970571a; color: #165640; transform: rotate(-13deg); }
-.pass-punch.filled::before { content: ''; width: 52%; height: 27%; border: solid currentColor; border-width: 0 0 3px 3px;
-  transform: translateY(-12%) rotate(-47deg); }
-.pass-punch.filled:nth-child(2) { transform: rotate(9deg); }
-.pass-goal { border-left: 2px dashed #a59673; padding: 8px 0 8px 14px; white-space: nowrap; }
-.qualified .pass-goal { color: #ffe188; background: #245244; padding-right: 10px; }
 /* 冠军赛章座与赛程同行，未亮相的场次只留下凹槽。 */
 .medal-rail { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 4px;
   border-block: 2px solid #957846; background: #172623; box-shadow: 0 3px #101611; }
@@ -1896,10 +1849,6 @@ html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bo
 .medal-place:enabled:is(:hover,:focus-visible) { background: #ffe6a020; outline: 1px solid #c39c57; }
 html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow-wrap: anywhere; }
 @media (max-width: 800px) {
-  .league-pass { min-height: 42px; gap: 7px; padding: 4px; font-size: 14px; }
-  .pass-goal { padding: 5px 0 5px 6px; }
-  .pass-stamps { gap: 4px; }
-  .pass-punch { width: 23px; height: 23px; font-size: 13px; }
   .medal-place { font-size: 11px; }
 }
 .challenge-versus { display: grid; grid-template-columns: minmax(0,1fr) 84px minmax(0,1fr); align-items: center; margin: 12px 0 14px; }
@@ -1950,7 +1899,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .has-league .ch-tabs canvas { max-width: 25px; height: auto !important; }
   body[data-screen="arena"] .league-board .ar-chalk { max-height: none; }
   body[data-screen="arena"] .league-board .challenge-complete { display: none; }
-  /* 三档签和所选彩头同屏。名字长时让行高随内容长，出战杆和修理单分用同一行。 */
+  /* 三档签和所选额外奖励同屏。名字长时让行高随内容长，出战杆和修理单分用同一行。 */
   body[data-screen="arena"] .yb-in.commercial-board { grid-template-rows: max-content auto auto; gap: 6px; }
   .commercial-board .ch-list { gap: 2px; }
   .offer-row { grid-template-columns: minmax(0,1fr) 26% auto; gap: 2px; padding: 2px 3px; box-sizing: border-box; min-height: 52px; }
@@ -1974,7 +1923,6 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .commercial-board:lang(en) .ar-side .ar-note { zoom: .84; }
   .commercial-board:lang(en) .ar-go .px-thr-t.r { max-width: 58px; font-family: Arial, sans-serif; }
   .commercial-board .ar-side .ar-go { order: 1; zoom: .78; }
-  .commercial-board .ar-prize-note, .commercial-board:lang(en) .ar-prize-note { font-size: 12px; }
   .challenge-desktop .ar-challenge-title { display: none; }
   .challenge-board .challenge-row { padding: 4px; }
   .challenge-board .challenge-detail { display: none; }
@@ -2016,10 +1964,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .commercial-board:lang(en) .medal-place { flex-direction: row; align-items: center; justify-content: center; font-size: 10px; }
   .commercial-board:lang(en) .medal-place .league-medal { width: 20px; }
 }
-/* 窄屏票根的出线轮次另占一行，避免挤掉盖印孔或把赛名拆成竖排。 */
 @media (max-width: 420px) {
-  .league-pass { display: grid; grid-template-columns: auto auto; gap: 4px 8px; }
-  .pass-goal { grid-column: 1 / -1; padding: 4px 0 0; border: 0; border-top: 1px dashed #a59673; text-align: center; }
   html[lang^="en"] .challenge-reward-list { grid-template-columns: 1fr; }
 }
 @media (max-width: 355px) {
@@ -2109,8 +2054,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 }
 .battle-report .dialog-actions { flex: none; padding: 12px 16px; justify-content: center; flex-wrap: wrap; gap: 10px; }
 .battle-report .dialog-actions > .btn { min-width: 220px; min-height: 48px; }
-/* 授章、验印与战报一起出现，读完即可离开，绝不锁输入。 */
-.battle-report .league-pass { margin-block: 2px 5px; }
+/* 授章与战报一起出现，读完即可离开，绝不锁输入。 */
 .report-medal {
   position: relative; isolation: isolate; flex: none; display: flex; justify-content: center;
   align-items: center; gap: 20px; padding: 3px 12px; overflow: hidden; text-align: left;
@@ -2125,13 +2069,11 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 @media (prefers-reduced-motion: no-preference) {
   .report-medal:not(.settled) .league-medal { animation: medal-pin .65s cubic-bezier(.16,.84,.32,1.18) both; }
   .report-medal:not(.settled)::after { animation: medal-light 1.1s .55s both; }
-  .pass-punch.stamping { animation: pass-stamp .42s .12s ease-out both; }
-  body:has(> .result-door) #modal :is(.pass-punch.stamping, .report-medal .league-medal),
+  body:has(> .result-door) #modal .report-medal .league-medal,
   body:has(> .result-door) #modal .report-medal::after { animation-play-state: paused; }
 }
 @keyframes medal-pin { from { transform: translateY(-110%) rotate(-14deg); } 75% { transform: translateY(3px) rotate(4deg); } }
 @keyframes medal-light { from { transform: translateX(-100%); } }
-@keyframes pass-stamp { from { opacity: 0; scale: 2.2; } 75% { opacity: 1; scale: .9; } }
 @media (max-width: 760px), (max-height: 700px) {
   .report-medal { gap: 8px; font-size: 14px; }
   .report-medal .league-medal { width: 68px; height: 68px; }
@@ -2144,11 +2086,12 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .report-stats td { padding: 10px 6px; border: 2px solid #a88d58; text-align: center;
   font-size: clamp(22px, 3.2vw, 28px); font-weight: bold; font-variant-numeric: tabular-nums; background: #f0dfb2; }
 .report-stats-sentence td { font-size: clamp(18px, 2.2vw, 30px); }
-/* 首屏只看比分或判定原因。用原生折叠控件查看计算依据与停摆详情。 */
+/* 用原生折叠控件查看裁决依据与停摆详情。 */
 .report-clock { display: block; flex: none; text-align: center; font-size: 15px; line-height: 1.45; }
 .report-clock b { font-size: 17px; font-variant-numeric: tabular-nums; }
-.report-clock summary, .report-stop summary { cursor: pointer; width: fit-content; max-width: 100%; margin-inline: auto; }
-.report-clock summary:focus-visible, .report-stop summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+:is(.report-clock, .report-stop, .report-damage) summary { cursor: pointer; width: fit-content; max-width: 100%; margin-inline: auto; }
+:is(.report-clock, .report-stop, .report-damage) summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.report-damage { flex: none; }
 .battle-report .report-clock b { color: #743812; }
 /* 只在比分亮起后主动暂停才展开。左右沿用场上两车的顺序，小屏允许表头按词折行。 */
 #modal > .panel.dialog:has(.score-card) { width: min(520px, 100%); }
@@ -2173,12 +2116,12 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .report-heat { display: flex; flex-wrap: wrap; gap: 3px 12px; justify-content: center; padding-top: 4px; font-size: 14px; }
 .battle-report .report-heat .water { color: #174560; }
 .battle-report .report-heat .heat { color: #82260d; font-weight: bold; }
-.report-flag { flex: none; text-align: center; font-size: 15px; line-height: 1.3; }
-/* 胜因与收到的英镑并排。这里的账单和下方蓝图都属于刚结束的这一场。 */
-.commercial-bill { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px;
-  flex-wrap: wrap; padding: 4px 12px; background: #cfb474; border: 2px solid #aa8a4e; text-align: left; }
-.commercial-bill > div { color: #284719; font-size: 19px; font-weight: bold; white-space: nowrap; }
-.commercial-bill + div { margin-top: 3px; font-size: 14px; }
+/* 同一行按奖金、额外奖励、合计读账，窄屏空间不足时整项换行。 */
+.report-outcome:empty { display: none; }
+.commercial-bill { flex: none; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 3px 10px; padding: 5px 12px; background: #ebd7a3; border: 2px solid #aa8a4e; color: #423118; }
+.commercial-bill > div { font-size: clamp(14px, 2vw, 18px); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.commercial-bill > div:last-child { margin-left: auto; font-weight: bold; color: #254a22; }
 .report-next { flex: none; text-align: center; color: #743812; font-weight: bold; line-height: 1.45; }
 .report-next > div { margin-top: 4px; color: #48351b; font-size: 15px; font-weight: normal; }
 /* 单件与多件共用票面间距，留足授章、修理报价和实物名称的位置。 */
@@ -2231,7 +2174,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .battle-report .report-gift canvas { height: 13vh; }
 }
 .battle-report .rp-sum { flex: none; }
-/* 旧伤明细保留在战损对照图之后，压低图纸高度，让失败原因和本次重试代价先出现在同屏。 */
+/* 旧伤明细保留在战损对照图之后，让本场收入和复盘出现在同屏。 */
 .battle-report .panel-body:has(.report-outcome) { gap: 8px; padding-block: 10px; }
 .battle-report .report-outcome ~ .result-repair canvas { height: clamp(64px, 11vh, 94px); }
 /* 桌面用票面余量放大损失位置。需要展示旧伤时先让出明细的空间，窄屏保留独立滚动。 */
@@ -2376,8 +2319,13 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 
 /* 底部维修放在出战左侧，独立容器不改变拉杆的按钮选择器。 */
 .ed-exits { display: flex; flex: none; align-items: center; gap: 10px; min-width: 0; }
+.ed-repair-slot { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ed-repair-slot:empty { display: none; }
 .ed-repair-all { flex: none; }
+/* 试装报价跟随蓝图落点；仅购买键可点击，避免透明区域吞掉拖放。 */
+.ed-trial-quote { position: absolute; z-index: 9; display: flex; align-items: center; gap: 8px; padding: 4px 6px; background: #172a3b; border: 1px solid #b38b42; max-width: calc(100% - 8px); }
+.ed-trial-quote .btn { min-height: 32px; white-space: nowrap; }
+.ed-buy-all { flex: none; }
 .ed-repair-button { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .ed-repair-button b { color: #dbad43; }
 .ed-repair-button:disabled { opacity: .45; cursor: default; filter: grayscale(1); }
@@ -2455,6 +2403,11 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 /* 窄屏两个操作仍紧邻并排，维修名称和报价可在自己的按钮内折行。 */
 @media (max-width: 1100px) {
   .ed-exits { flex: 1; justify-content: flex-end; gap: 4px; }
+  .ed-repair-slot { gap: 4px; }
+  .ed-buy-all { min-width: 0; min-height: 36px; padding: 2px 4px; white-space: normal; font-size: 12px; }
+  /* 试装故障仍在出战键上方可见，不挤占三项操作的横向点击空间。 */
+  .ed-exits:has(.ed-buy-all) .ed-lever { position: relative; inset: auto; }
+  .ed-exits:has(.ed-buy-all) .ed-exit-warn { position: absolute; bottom: 100%; right: 0; width: max-content; max-width: 80vw; }
   .ed-exits .ed-lever { display: flex; flex-wrap: wrap; justify-content: center; }
   .ed-exits .ed-repair-button { min-height: 36px; padding: 2px 4px; gap: 3px; flex-wrap: wrap; justify-content: center; font-size: 12px; }
 }

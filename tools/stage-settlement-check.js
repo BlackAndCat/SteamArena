@@ -73,7 +73,7 @@ function runtime(chooseSalvage = false) {
       battleApi.step(1 / 60);
       if (battle.victoryFlag) battleApi.skipResult();
     }
-    assert(result, '战斗没有产生结果');
+    assert(result, `战斗没有产生结果 ${entry.key} · ${outcome}`);
     return result;
   }
   function button(label) {
@@ -93,9 +93,9 @@ function reportDetail(root, cls, title) {
   return detail;
 }
 
-// 让对局真正走到裁决帧，核对正式战报与停表时的原始分数。两车总耐久不同，不能用伤害数直接比较。
+// 两车总耐久不同，伤害分仍按同一实伤总量分配。让对局走到裁决帧，再核对战报与原始分数。
 function checkClockReport() {
-  for (const compact of [true, false]) for (const expected of ['win', 'loss', 'draw', 'replay']) {
+  for (const compact of [true, false]) for (const expected of ['win', 'loss', 'draw', 'empty', 'replay']) {
     const { SA, context, play, modal, button } = runtime();
     context.matchMedia = query => ({ matches: compact && query === '(pointer: fine)' });
     SA.S.reset();
@@ -104,18 +104,20 @@ function checkClockReport() {
     const entry = SA.S.arenaEntries('camp').find(row => expected === 'replay' ? row.replay : row.next);
     const res = play(entry, battle => {
       SA.V.each(battle.p.v, cell => { cell.hp = SA.V.maxHp(cell); });
-      battle.p.dealt = battle.e.startHp * (expected === 'loss' ? 0.2 : expected === 'draw' ? 0.405 : 0.6);
-      battle.e.dealt = battle.p.startHp * 0.4;
+      battle.p.dealt = expected === 'empty' ? 0 : expected === 'loss' ? 20 : expected === 'draw' ? 40.5 : 60;
+      battle.e.dealt = expected === 'empty' ? 0 : 40;
       battle.t = SA.K.BATTLE_TIME - 1 / 120;
     });
     const score = SA.Battle.debug.B.timeout;
     assert(score && res.timeout === score, '战报未沿用裁决帧的分数');
-    assert.strictEqual(res.draw, expected === 'draw', '微小分差仍应判平');
+    const share = expected === 'empty' ? 0.5 : res.dealt / (res.dealt + 40);
+    assert(Math.abs(score.p - (0.4 + 0.6 * share)) < 1e-6, '伤害分应按双方实伤占比分配，空局平分');
+    assert.strictEqual(res.draw, expected === 'draw' || expected === 'empty', '微小分差和双方无伤的空局均应判平');
     assert.strictEqual(res.win, expected === 'win' || expected === 'replay');
     SA.UI.afterBattle(res);
     const caption = SA.Config.text('result_clock_score', (score.p * 100).toFixed(1), (score.e * 100).toFixed(1));
     reportDetail(modal, 'report-clock', caption);
-    assert.equal(modal.textContent.includes(res.reason), res.draw, '比分已给出胜负，只有接近判平时还需要判定原因');
+    assert(!modal.textContent.includes(res.reason), '比分之外又显示了胜负判词');
     assert(modal.textContent.includes(caption), '战报未按我方、对手顺序显示双方的裁决得分');
     assert(modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '战报缺少实际计分依据');
     if (compact && expected === 'win') {
@@ -132,7 +134,7 @@ function checkClockReport() {
   }
 }
 
-// 同一辆带旧伤的车退出、战败或打平，战报应解释本场结算，不能把原有维修单算成新增战损。
+// 同一辆带旧伤的车退出、战败或打平，只列实收和维修单，不能把旧伤算成新增战损。
 function checkRetryReport() {
   const { SA, context, play, modal, button } = runtime();
   context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
@@ -147,8 +149,8 @@ function checkRetryReport() {
     const res = play(entry, outcome);
     SA.UI.afterBattle(res);
     assert(!res.timeout && !modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '未到时限却展示了裁决');
-    assert(modal.textContent.includes(res.reason), '战报缺少本场结束原因');
-    assert(modal.textContent.includes(SA.Config.text('ui_challenge_retry_condition')), '战报未交代重试保留车况');
+    assert(!modal.textContent.includes(res.reason), '战报重复显示了本场结束原因');
+    assert(!modal.textContent.includes('不计战损和利息'), '战报仍显示重试说明');
     assert(button(SA.Config.text('result_prior_repair', '').trim()), '战报没有区分旧伤和本场战损');
     assert(!modal.textContent.includes(SA.Config.text('result_victory_income')), '平局出场费误写为胜利收入');
     SA.S.load();
@@ -181,7 +183,7 @@ function checkTourReport() {
       SA.UI.afterBattle(res);
       assert.strictEqual(JSON.stringify(SA.S.d.vehicle), before, '锦标赛失利写回了新战损');
       assert(modal.textContent.includes(SA.Config.text('league_tour_condition')), '锦标赛战报没交代赛前车况');
-      assert(!modal.textContent.includes(SA.Config.text('ui_challenge_retry_condition')), '锦标赛错误承诺了免息');
+      assert(!modal.textContent.includes('不计战损和利息'), '锦标赛错误承诺了免息');
       assert(button(SA.Config.text('result_prior_repair', '').trim()), '锦标赛维修没有区分旧伤');
       assert(button(SA.Config.text('ui_challenge_fixtures')), '锦标赛失利后不能回到赛程');
       const retry = button(SA.Config.text('league_tour_retry'));
@@ -222,7 +224,7 @@ function checkTourReport() {
     SA.UI.afterBattle(final);
     assert(!awarded() && SA.S.d.champion === 1);
   }
-  // 带缴获的决赛先授章，领取或放弃额外零件后仍能看到同一份结果；白旗判词也不能被挤掉。
+  // 带缴获的决赛先授章，领取或放弃额外零件后仍能看到同一份结果，不重复播报白旗判词。
   for (const take of [true, false]) {
     const { SA, context, play, modal, button } = runtime(true);
     context.matchMedia = query => ({ matches: query === '(pointer: fine)' });
@@ -242,7 +244,7 @@ function checkTourReport() {
       assert.equal(music, 1, '领取或放弃缴获后不再奏第二次乐句');
       assert(modal.textContent.includes(SA.INGOTS.aether.name + ' ×' + SA.RULES.tournament.championAether));
       assert(!modal.textContent.includes(SA.Config.text('editor_up_btn')), '颁章时只显示所得实物，不插入升材说明');
-      assert(modal.textContent.includes(final.reason));
+      assert(!modal.textContent.includes(final.reason));
       assert.equal(SA.S.d.champion, 1);
     };
     const action = button(take ? name : SA.Config.text('salvage_skip'));
@@ -315,7 +317,7 @@ function checkSalvageReceipt() {
   const rank = Config.text('league_round_4') + ' · ' + entry.name;
   assert.equal(modal.textContent.split(rank).length, 2, '缴获首屏缺少首次晋级章');
   assert.equal(music, 1);
-  assert(modal.textContent.includes(result.reason), '选择缴获前未说明对方为何举旗');
+  assert(!modal.textContent.includes(result.reason), '选择缴获前重复显示了白旗判词');
   assert(modal.textContent.includes(Config.text('arena_first_win_claimed')));
   for (const x of entry.gifts) {
     const name = Config.text('module_material_name', SA.MATS[x.mt].name, SA.MODULES[x.id].name) + ' ×' + x.count;
@@ -326,7 +328,7 @@ function checkSalvageReceipt() {
   button(Config.text('salvage_skip')).events.click();
   assert.equal(modal.textContent.split(rank).length, 2, '转到战报应保留同一枚晋级章');
   assert.equal(music, 1, '跳过缴获后重复播放了晋级音效');
-  assert(modal.textContent.includes(result.reason), '跳过额外缴获后丢失白旗理由');
+  assert(!modal.textContent.includes(result.reason), '跳过额外缴获后又显示了白旗判词');
   assert(button(SA.MODULES.mortar.name + ' ×1'), '跳过额外缴获影响了赠品战报');
   S.load();
   assert.equal(JSON.stringify([S.d.vehicle, S.d.money, S.d.ingots]), before, '展开、跳过或读档改变了实车或余额');
@@ -433,17 +435,39 @@ function checkLeagueReport() {
   const find = (item, cls) => Number(!!item.className?.split(' ').includes(cls)) +
     (item.children || []).reduce((n, child) => n + find(child, cls), 0);
   const reveal = SA.Config.text('result_reveal'), fixtures = SA.Config.text('ui_challenge_fixtures');
-  const parts = ['tank_tall', 'cannon_s', 'boiler'];
+  const parts = ['tank_tall', 'cannon_s', 'boiler'], prizes = [35, 40, 50];
+  assert.equal(SA.S.d.money, 200);
   for (const [i, id] of parts.entries()) {
     const entry = SA.S.arenaEntries('qualifier')[0];
     assert.equal(entry.gift.id, id);
+    assert.equal(entry.prize, prizes[i]);
+    const wallet = SA.S.d.money;
     SA.UI.afterBattle(play(entry, 'loss'));
-    assert.equal(find(modal, 'stamping'), 0);
+    assert.equal(find(modal, 'league-pass'), 0);
+    assert.equal(SA.S.d.money, wallet);
     assert.equal(SA.S.d.camp.qualifiers.wins, i);
-    SA.UI.afterBattle(play(SA.S.arenaEntries('qualifier')[0], 'win'));
-    assert.equal(find(modal, 'filled'), i + 1);
-    assert.equal(find(modal, 'stamping'), 1);
-    assert.equal(find(modal, 'qualified'), i === 2 ? 1 : 0);
+    // 让海选在没有额外收入的条件下完赛，固定核对三轮基础奖金与实物。
+    SA.S.d.camp.qualifiers.goals[i] = { goal: 'ramTrack', goalValue: 1, bonus: 20 };
+    const won = play(SA.S.arenaEntries('qualifier')[0], i ? 'win' : (b, api) => {
+      // 首场留一处可核对的实伤，另两场不命中，分别检查折叠入口和空记录。
+      let target;
+      SA.V.each(b.e.v, (cell, r, c, layer) => {
+        if (!target && layer === 'body' && cell.hp > 20) target = api.modCenter(b.e, layer, r, c);
+      });
+      b.shots.push({ x: target[0], y: target[1], vx: 0, vy: 0, g: 0, delay: 0, from: b.p, to: b.e,
+        weapon: {}, weaponCell: { id: 'cannon_s' }, dmg: 15, big: false });
+      api.step(1 / 60);
+      api.kill(b.e, '测试判负');
+    });
+    SA.UI.afterBattle(won);
+    if (!i) {
+      assert(won.dealt > 0);
+      reportDetail(modal, 'report-damage', SA.Config.text('loss_dealt'));
+    } else assert.equal(find(modal, 'report-damage'), 0);
+    assert.equal(find(modal, 'league-pass'), 0);
+    assert.equal(SA.S.d.camp.qualifiers.wins, i + 1);
+    assert.equal(SA.S.d.money, wallet + prizes[i]);
+    assert(modal.textContent.includes(SA.Config.text('ui_e009c148d189') + ' +£' + prizes[i]));
     assert.equal(find(modal, 'report-medal'), 0);
     assert(!modal.textContent.includes(reveal), '海选赛前已公布的奖品不必再次揭晓');
     const gift = button(SA.MODULES[id].name + ' ×1');
@@ -451,7 +475,20 @@ function checkLeagueReport() {
     assert(button(fixtures) && button(SA.Config.text('result_back_garage')));
     button(fixtures).events.click();
   }
-  assert.equal(SA.S.d.money, 400);
+  assert.equal(SA.S.d.money, 325);
+  // 出线后仍能回顾三名对手。胜场只给回顾奖金，败平和撤退不发钱，也不推进或再发物品。
+  const old = SA.S.arenaEntries('qualifier'), inventory = JSON.stringify(SA.S.d.inv);
+  assert.equal(old.length, 3);
+  assert(old.every(row => row.replay && row.prize === 10 && !row.goal));
+  for (const outcome of ['loss', 'draw', 'retreat', 'win']) {
+    SA.UI.afterBattle(play(SA.S.arenaEntries('qualifier')[1], outcome));
+    assert.equal(SA.S.d.money, outcome === 'win' ? 335 : 325);
+    assert.equal(modal.textContent.includes(SA.Config.text('state_290a6c1d1bac', '£10')), outcome === 'win');
+    assert.equal(find(modal, 'commercial-bill') + find(modal, 'report-gifts') + find(modal, 'league-pass'), 0);
+    assert.equal(SA.S.d.camp.qualifiers.wins, 3);
+    assert.equal(JSON.stringify(SA.S.d.inv), inventory);
+    assert(button(fixtures));
+  }
   for (let rank = 4; rank <= 9; rank++) {
     const next = SA.S.arenaEntries('camp').find(row => row.next);
     SA.UI.afterBattle(play(next, 'win'));
@@ -610,8 +647,11 @@ function checkCommercialReport() {
   SA.S.d.vehicle.body[7][8].hp = 9;
   const prior = JSON.stringify(SA.S.d.vehicle);
   SA.S.arenaEntries('commercial');
-  SA.S.d.commercial[0] = { slot: 6, recent: [], pool: [], offset: 0, fraction: 0 };
-  const res = play(SA.S.arenaEntries('commercial')[0], (b, api) => {
+  SA.S.d.commercial[0] = { slot: 6, recent: [], pool: [], offset: 0, fraction: 0, goalRoll: 0 };
+  const entry = SA.S.arenaEntries('commercial')[0], money = SA.S.d.money;
+  assert.equal(entry.goal, 'quick');
+  assert.equal(entry.bonus, 20);
+  const res = play(entry, (b, api) => {
     // 短管的驾驶舱只靠下一格水罐托住。让它先挨一发非致命弹，实际击穿的是支点。
     const hit = (r, dmg) => {
       const [x, y] = api.modCenter(b.e, 'body', r, 7 + b.eShift);
@@ -634,22 +674,30 @@ function checkCommercialReport() {
   const next = JSON.stringify(SA.S.d.commercial);
   SA.UI.afterBattle(res);
   const find = (n, cls) => n.className === cls ? n : n.children?.map(c => find(c, cls)).find(Boolean);
-  assert(modal.textContent.includes(res.enemyName) && modal.textContent.includes(res.reason));
-  assert(modal.textContent.includes(SA.Config.text('ui_challenge_retry_condition')));
-  assert(modal.textContent.includes('£' + res.prize));
-  assert(modal.textContent.includes(SA.Config.text('league_bonus_pay', '£10')));
+  assert(!modal.textContent.includes(res.reason) && !modal.textContent.includes('不计战损和利息'));
+  const checkBill = (base, bonus) => {
+    const bill = find(modal, 'commercial-bill');
+    assert.deepStrictEqual(bill.children.map(row => row.textContent), [
+      SA.Config.text('state_290a6c1d1bac', '£' + base), SA.Config.text('league_bonus_pay', '£' + bonus),
+      SA.Config.text('ui_e009c148d189') + ' +£' + (base + bonus),
+    ]);
+  };
+  assert.equal(res.prize, entry.prize);
+  checkBill(entry.prize, entry.bonus);
+  assert.equal(SA.S.d.money, money + entry.prize + entry.bonus);
   const [own, enemy] = find(modal, 'loss-tabs').children;
   assert.equal(enemy['aria-pressed'], 'true');
-  assert(modal.textContent.includes(SA.Config.text('loss_chain', 1)));
+  assert(modal.textContent.indexOf(SA.Config.text('ui_e009c148d189')) < modal.textContent.indexOf(SA.Config.text('loss_dealt')));
   const enemyPhoto = find(modal, 'loss-cars').children[0];
-  assert.equal(enemyPhoto.dashes, 2, '未直接击毁的连带驾驶舱应该画虚线');
   const recap = find(modal, 'result-plan result-repair with-losses').children.at(-1);
-  // 两件仍按伤害排序，打开时应直接选中拿彩头的水罐，向前一项才能看到驾驶舱。
+  // 时间挑战与命中部件无关，先选伤害最大的驾驶舱，再翻到水罐查连带脱落。
   const steps = find(recap, 'loss-steps');
-  assert.equal(steps.children[2].textContent, '2 / 2');
-  assert(recap.textContent.includes(SA.MODULES.tank_s.name));
-  steps.children[0].events.click();
+  assert.equal(steps.children[2].textContent, '1 / 2');
   assert(recap.textContent.includes(SA.Config.text('loss_support', SA.MODULES.tank_s.name)));
+  steps.children[3].events.click();
+  assert.equal(enemyPhoto.dashes, 2, '未直接击毁的连带驾驶舱应该画虚线');
+  assert(recap.textContent.includes(SA.MODULES.tank_s.name));
+  assert(recap.textContent.includes(SA.Config.text('loss_chain', 1)));
   own.events.click();
   const photos = find(modal, 'loss-cars').children;
   assert.equal(photos.length, 5, '两张图、方向箭头与两条车况图注应一起恢复');
@@ -669,6 +717,50 @@ function checkCommercialReport() {
   assert(!find(modal, 'report-stop'), '对手过热时不应展示我车的水冷记录');
   assert.equal(find(modal, 'loss-tabs')?.textContent, SA.Config.text('loss_guns'));
   assert(find(modal, 'loss-recap'));
+
+  // 同一签在纯枪车上抽到击毁武器。实际击毁重机枪后，战败照发额外奖励，主动撤退不发。
+  const offer = () => {
+    SA.S.d.commercial[0] = { slot: 5, recent: [], pool: [], offset: 0, fraction: 0, goalRoll: 0.2 };
+    return SA.S.arenaEntries('commercial')[0];
+  };
+  for (const retreat of [false, true]) {
+    const gun = offer(), before = SA.S.d.money;
+    assert.equal(gun.goal, 'gun');
+    const lost = play(gun, (b, api) => {
+      const [x, y] = api.modCenter(b.e, 'body', 8, 8 + b.eShift);
+      b.shots.push({ x, y, vx: 0, vy: 0, g: 0, delay: 0, from: b.p, to: b.e,
+        weapon: {}, weaponCell: { id: 'cannon_s' }, dmg: 200, big: false });
+      api.step(1 / 60);
+      if (retreat) assert(api.retreat());
+      else api.kill(b.p, '测试战败');
+    });
+    assert(!lost.win && !lost.draw && lost.retreated === retreat);
+    assert(lost.dealtParts.some(part => part.id === 'mg_heavy' && part.destroyed));
+    SA.UI.afterBattle(lost);
+    if (retreat) assert(!find(modal, 'commercial-bill'));
+    else checkBill(0, gun.bonus);
+    assert.equal(SA.S.d.money, before + (retreat ? 0 : gun.bonus));
+  }
+  // 从实际库存装上铲斗，同一抽签值才会给累计撞击目标。先用一次真实接触累积伤害，再核对奖励门槛。
+  assert(SA.V.canPut(SA.S.d.vehicle, 'bucket', 10, 9).ok);
+  SA.V.mount(SA.S.d.vehicle, SA.S.takeStock('bucket', 1), 10, 9);
+  for (const gap of [1, 0]) {
+    const ram = offer(), before = SA.S.d.money;
+    assert.equal(ram.goal, 'ramDamage');
+    SA.UI.afterBattle(play(ram, (b, api) => {
+      const move = api.modBox(b.p, 10, 9 + b.pShift, 'bucket').x1 - api.modBox(b.e, 10, 8 + b.eShift, 'track').x0;
+      b.e.x += move; b.e.pivX += move;
+      b.p.vx = 150;
+      api.step(1 / 60);
+      assert(b.ram.damage > 0 && b.ram.damage < ram.goalValue && b.p.events.ram === 1);
+      // 补足累计值，让两局分别差一点和恰好达标，避开速度换算产生的小数误差。
+      b.ram.damage = ram.goalValue - gap;
+      api.kill(b.p, '测试战败');
+    }));
+    if (gap) assert(!find(modal, 'commercial-bill'));
+    else checkBill(0, ram.bonus);
+    assert.equal(SA.S.d.money, before + (gap ? 0 : ram.bonus));
+  }
 }
 
 // 小炮断架带走最后一只水罐。先看到脱落水罐，回翻一格仍能查到断点。
@@ -689,7 +781,7 @@ function checkHeatReport() {
   SA.UI.afterBattle(result);
   const t = SA.Config.text.bind(SA.Config);
   const find = (item, cls) => item.className === cls ? item : item.children?.map(child => find(child, cls)).find(Boolean);
-  const trace = find(reportDetail(modal, 'report-stop', result.reason), 'report-heat');
+  const trace = find(reportDetail(modal, 'report-stop', t('battle_view_lamp_heat')), 'report-heat');
   assert.equal(trace.textContent, t('heat_dry', '3.0') + t('heat_vent_used', '4.0', SA.Phys.fmtHeat(50)) + t('heat_full', '6.0'));
   assert.equal(find(modal, 'loss-index').textContent, '2 / 2');
   const line = find(modal, 'loss-line');
@@ -701,7 +793,7 @@ function checkHeatReport() {
   const wet = play(SA.S.arenaEntries('qualifier')[0], b => { b.p.heat = b.p.heatMax * 1.05; });
   assert(wet.heatStop.water > 0 && !wet.losses.length);
   SA.UI.afterBattle(wet);
-  const data = find(reportDetail(modal, 'report-stop', wet.reason), 'report-heat');
+  const data = find(reportDetail(modal, 'report-stop', t('battle_view_lamp_heat')), 'report-heat');
   assert(data.textContent.includes(t('heat_vent_unused')) && data.textContent.includes(t('heat_full', wet.heatStop.at.toFixed(1))));
 }
 
