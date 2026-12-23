@@ -1027,6 +1027,31 @@ SA.S = (() => {
     return { to, mat, cost, ok: true };
   }
 
+  // 只在当次自由改装中保留最近 32 步。实物含专属身份、耐久、挂点和炮组顺序，
+  // 拆除报废件与改装件还会返款，所以两层布局、库存和当时余额必须一起恢复。
+  function workshopHistory() {
+    const owner = d, steps = [];
+    const snapshot = () => JSON.stringify([d.vehicle.body, d.vehicle.side, d.inv, d.stockCells, d.money]);
+    // 购买、出售、维修和升材不走 edit。实物或余额改变后，旧布置不能覆盖新交易。
+    const available = () => d === owner && steps.length > 1 && steps.at(-1) === snapshot();
+    function edit(action) {
+      const before = snapshot(), result = action(), after = snapshot();
+      if (after !== before) {
+        if (steps.at(-1) !== before) { steps.length = 0; steps.push(before); }
+        steps.push(after);
+        if (steps.length > 33) steps.shift();
+      }
+      return result;
+    }
+    function undo() {
+      if (!available()) return false;
+      steps.pop();
+      [d.vehicle.body, d.vehicle.side, d.inv, d.stockCells, d.money] = JSON.parse(steps.at(-1));
+      return true;
+    }
+    return { edit, available, undo };
+  }
+
   // 通过原摆放检查并付款后执行换件；回收和库存扣除保持原先顺序。
   function installStock(v, id, r, c, mt, layer, cur, clash, uniqueKey) {
     const check = SA.V.clone(v);
@@ -1139,5 +1164,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell };
+  return { load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory };
 })();

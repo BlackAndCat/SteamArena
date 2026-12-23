@@ -168,3 +168,4 @@ SA.BUILD_SYS += '+spring-ram'; // 修枝机能够穿过泥地完成首冲，板�
 SA.BUILD_SYS += '+kettle-deck'; // 铜水壶用原车的重甲隔开高抛炮和水箱，机炮留在下层。
 SA.BUILD_SYS += '+shot-cone'; // 主炮组偏弹遵守当次散布，测距棱镜完全收稳后沿炮口发射。
 SA.BUILD_SYS += '+commercial-rematch'; // 商业赛失利后可用原签重试一次，下一张签照常轮换。
+SA.BUILD_SYS += '+layout-undo'; // 改装撤销同时还原两层布局、库存实物和拆件返款。
