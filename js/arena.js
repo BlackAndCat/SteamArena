@@ -220,10 +220,9 @@ SA.Arena = (() => {
     const heading = st.mode === 'camp' && cur?.rank <= 3 ? 'league_round_1' : MODES.find(([k]) => k === st.mode)[1];
     return [!root.classList.contains('league-board') && desktopChallenge() ? h('div', { class: 'ar-challenge-title' }, SA.Config.text(heading)) : null,
       st.mode === 'camp' && SA.Camp.done() ? h('div', { class: 'challenge-complete', role: 'status' }, SA.Config.text('arena_challenge_complete')) : null,
-      // 从已有胜绩复原最近一季的杯章。回看旧签只换海报，不改变授章赛季或次数。
+      // 出战板只挂上季杯章，累计成绩留在夺冠战报。
       st.mode === 'tour' && d().champion > 0 ? h('div', { class: 'tour-titles' },
-        SA.UI.medal('tour', true), h('div', {}, h('b', {}, SA.Config.text('league_tour_champion', d().season - 1)),
-          h('span', {}, SA.Config.text('league_tour_titles', d().champion)))) : null,
+        SA.UI.medal('tour', true), h('b', {}, SA.Config.text('league_tour_champion', d().season - 1))) : null,
       h('div', { class: 'ch-list ar-challenge-list' }, rows), foot, garageSign()];
   }
   const garageSign = () => (SA.Camp.has('garage') ? h('div', { class: 'ar-garage' },
@@ -429,7 +428,7 @@ SA.Arena = (() => {
       : st.mode === 'commercial' ? SA.Config.text('league_commercial_terms')
       : tour || (!simple && e.number && !e.replay) ? SA.Config.text('arena_dc4c740e190f') : null;
     const out = [
-      where ? h('div', { class: 'ar-kick ar-challenge-id' }, where) : null,
+      where ? h('div', { class: 'ar-kick ar-challenge-id' }, where, tour ? ' · ' + SA.TERRAINS[e.terrain].name : null) : null,
       challengeMode() ? h('div', { class: 'ar-title challenge-title' }, e.name) : e.boss || (e.tag && e.tag[1] === 'Boss')
         ? h('div', { class: 'ar-title boss' }, UI.img(X.brush(SA.Config.text("arena_c56a1dfb49ec"), 34, X.RED, X.INK, 5), 2), UI.stamp('Boss', 'position:absolute;right:6px;top:10px'))
         : h('div', { class: 'ar-title' }, UI.img(X.brush(e.v?.name || e.name, 22, X.INK, '#b59c6c', 3), 2)),
@@ -453,9 +452,6 @@ SA.Arena = (() => {
       st.mode === 'commercial' && e.goal ? h('div', { class: 'offer-goal' },
         h('b', {}, SA.Config.text('league_bonus_pay', money(e.bonus))),
         h('span', {}, SA.Config.text('league_goal_' + e.goal))) : null,
-      // 锦标赛只印入选车辆的一条机械线索，不另开情报窗，也不揭开初遇剪影。
-      tour ? h('div', { class: 'offer-goal tour-clue' },
-        h('b', {}, SA.TERRAINS[e.terrain].name), h('span', {}, e.blurb)) : null,
     ];
     return out;
   }

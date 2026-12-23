@@ -227,8 +227,8 @@ function checkTourReport() {
     const check = () => {
       assert.equal(modal.textContent.split(title).length, 2, '每屏只显示一枚冠军杯章');
       assert.equal(music, 1, '领取或放弃缴获后不再奏第二次乐句');
-      assert(modal.textContent.includes(SA.Config.text('editor_up_btn')));
-      assert(modal.textContent.includes(SA.MATS[5].name) && modal.textContent.includes(SA.MATS[6].name));
+      assert(modal.textContent.includes(SA.INGOTS.aether.name + ' ×' + SA.RULES.tournament.championAether));
+      assert(!modal.textContent.includes(SA.Config.text('editor_up_btn')), '颁章时只显示所得实物，不插入升材说明');
       assert(modal.textContent.includes(final.reason));
       assert.equal(SA.S.d.champion, 1);
     };

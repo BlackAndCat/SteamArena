@@ -872,15 +872,12 @@ SA.UI = (() => {
         promotion ? h('div', {}, promotion) : null));
   }
 
-  // 结晶与车间按钮同名，想了解用途时才展开两档升材条件。读取当前材料名，避免换语言后与车间不符。
+  // 颁奖只报本季头衔、累计成绩和实物，升材条件留在车间。
   function tourCup(season, titles) {
-    const crystal = SA.INGOTS.aether.name;
-    const use = SA.Config.text('league_tour_crystal_use', SA.MATS[5].name, SA.MATS[6].name, SA.MATS[7].name, crystal);
     return h('div', { class: 'report-medal report-cup', role: 'status' }, medal('tour', true),
       h('div', {}, h('b', {}, SA.Config.text('league_tour_champion', season)),
-        h('span', {}, SA.Config.text('league_tour_titles', titles)),
-        h('details', {}, h('summary', { title: use }, crystal + ' ×' + SA.RULES.tournament.championAether,
-          ' · ', SA.Config.text('editor_up_btn')), h('div', {}, use))));
+        h('div', {}, SA.Config.text('league_tour_titles', titles)),
+        h('div', {}, SA.INGOTS.aether.name + ' ×' + SA.RULES.tournament.championAether)));
   }
 
   // 战报和先出现的缴获窗共用一张现场快照，不在领奖时提前露出下轮的海报。

@@ -182,7 +182,7 @@ const tag = { hidden: true, classList: { toggle: (k, on) => { tag[k] = on; } }, 
 const cannon = { id: 'cannon_s', hp: 14.1, max: 53 }, mount = { id: 'loader', hp: 21, max: 21 };
 const focus = vm.createContext({
   B: { p: {}, e: { v: { body: [[cannon]], side: [[mount]] } }, cam: { w: 1280, x: 0 } },
-  hud: { partTag: tag, partName: {}, partHp: {}, hitLabel: {}, hitName: {}, hitAmount: {} }, C: 24, cellX: () => 870, frontEdge: () => 760,
+  hud: { partTag: tag, partName: {}, partHp: {} }, C: 24, cellX: () => 870, frontEdge: () => 760,
   M: { ...context.M, loader: { name: '装弹机' } }, SA: { uniqueRule: () => null, V: { maxHp: c => c.max } },
 });
 vm.runInContext(section('  function showPart(', '  function drawLobShadow('), focus);
@@ -195,7 +195,17 @@ assert.equal(hover(1, 'body'), '');
 assert.equal(hover(1.1, 'side'), '');
 assert.equal(hover(1.36, 'side'), '装弹机 21/21');
 assert.equal(hover(1.4, 'body'), '');
+// 弹道中心先穿过另一件时，不报出部件顺序。后面的实扣测试仍验证真实命中。
+focus.B.previewInfo = { hit: { layer: 'side', r: 0, c: 0 }, reach: true };
 assert.equal(hover(1.7, 'body'), '小型火炮 14/53');
+focus.B.p.sel = 'cannon_s';
+focus.B.aim = [1, 1];
+focus.targetAt = () => ({ layer: 'body', r: 0, c: 0 });
+focus.sameCell = (a, b) => a.layer === b.layer && a.r === b.r && a.c === b.c;
+focus.SA.Config = context.SA.Config;
+vm.runInContext(section('  function noteOf()', '  const pointsLabel ='), focus);
+assert.equal(focus.noteOf()[1], '', '不在开火前预告先打中哪件');
+focus.B.previewInfo = null;
 cannon.hp = 0.1;
 assert.equal(hover(1.8, 'body'), '小型火炮 1/53');
 assert.equal(hover(1.9, null), '');
@@ -235,15 +245,11 @@ focus.markHit({ ...hit, layer: 'side', damage: 2 });
 assert.equal(focus.hud.hits.get(cannon).loss, 6);
 assert.equal(focus.hud.hits.get(mount).loss, 2);
 assert.equal(focus.hud.hits.size, 2);
-// 准星继续读挂件，旁边只显示我方实际打在炮上的六点，其他来源扣掉的血不混进来。
+// 车体显示各自所受的伤害，准星读数仍然只跟随玩家所选的部件。
 focus.hud.hovered = mount; focus.hud.hoverAt = 3;
 assert.equal(hover(3.32, 'side'), '装弹机 19/21');
-assert(!focus.hud.hitLabel.hidden);
-assert.equal(focus.hud.hitName.textContent, '小型火炮');
-assert.equal(focus.hud.hitAmount.textContent, '−6');
 hover(3.35, 'body');
 assert.equal(hover(3.6, 'body'), '小型火炮 37/53');
-assert(focus.hud.hitLabel.hidden, '换瞄点后不该把旧伤带给新目标');
 mount.hp = 0;
 focus.drawHitParts(5, 7);
 assert(!focus.hud.hits.has(mount), '支撑脱落后不能再画余量');

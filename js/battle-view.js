@@ -1693,21 +1693,6 @@ SA.BattleView.create = function createBattleView(api) {
       hud.partHp.textContent = hp + '/' + SA.V.maxHp(cell);
       tag.classList.toggle('broken', !!broken);
     }
-    // 飘字是一发的合计，准星指向的零件却可能毫发无损。只补一件真正受伤的邻件，
-    // 写它自己的实扣，不把飞散碎屑、敌车自爆或更换瞄点前的命中归给当前这一枪。
-    let other, loss = 0;
-    if (!broken && hud.hits?.size) for (const [part, hit] of hud.hits) {
-      if (part === cell || hit.broken || hit.at < hud.hoverAt || hit.loss <= loss) continue;
-      other = part; loss = hit.loss;
-    }
-    if (hud.hitPart !== other || hud.hitLoss !== loss) {
-      hud.hitPart = other; hud.hitLoss = loss;
-      hud.hitLabel.hidden = !other;
-      if (other) {
-        hud.hitName.textContent = SA.uniqueRule(other)?.name || M[other.id].name;
-        hud.hitAmount.textContent = '−' + Math.round(loss);
-      }
-    }
     // 贴近履带下方的空地，避开上方伤害数字。按镜头坐标定位，无需逐帧读取页面布局。
     const center = (cellX(e, e.minCol) + C + frontEdge(e)) / 2;
     const x = Math.round((center - B.cam.x) * 1000 / B.cam.w);
@@ -2726,13 +2711,11 @@ SA.BattleView.create = function createBattleView(api) {
       SA.SPR.line(ex - 5, ey - 5, ex + 5, ey + 5, 2, col); SA.SPR.line(ex + 5, ey - 5, ex - 5, ey + 5, 2, col);
     }
     if (pr.blocked) info.cover = pr.blocked;   // 弹道被货箱 / 土坡挡住
-    if (pr.hit) {
-      info.hit = pr.hit;
-      if (!feel.breach && !sameCell(pr.hit, aimT)) { const b = modBox(B.e, pr.hit.r, pr.hit.c, B.e.v[pr.hit.layer][pr.hit.r][pr.hit.c].id); cornerMark(Math.round(b.x0), Math.round(b.y0), b.x1 - b.x0, b.y1 - b.y0); }
-    }
+    // 保留弹道本身，首碰位置不另画框。实际扣血和击毁仍由命中事件呈现。
+    info.hit = pr.hit;
   }
 
-  // 「弹道中心会先打到这个模块」：四个橙色角框（黑边），轻轻呼吸
+  // 已有教学镜头用的四角框，不参与普通战斗的弹道预览。
   function cornerMark(x, y, w, h) {
     const n = Math.max(6, Math.round(Math.min(w, h) * 0.3)), a = 0.65 + 0.35 * Math.sin(B.t * 6);
     g.save();
@@ -2905,7 +2888,6 @@ SA.BattleView.create = function createBattleView(api) {
     if (pi && pi.over) return ['warn', pi.over === 'high' ? SA.Config.text('battle_view_too_high', M[p.sel].elev[1], alt) : SA.Config.text('battle_view_too_low')];
     if (pi && !pi.reach) return ['warn', SA.Config.text('battle_view_out_of_range')];
     if (aimT && pi && pi.cover && !pi.hit) return ['warn', pi.cover === 'crate' ? SA.Config.text('battle_view_crate_short') : SA.Config.text('battle_view_hill_cover', '')];
-    if (aimT && pi && pi.hit && !sameCell(pi.hit, aimT)) return ['warn', SA.Config.text('battle_view_hit_other_short', M[B.e.v[pi.hit.layer][pi.hit.r][pi.hit.c].id].name)];
     if (p.spooling) return ['warn', SA.Config.text('battle_view_spooling')];
     if (!aimT) return ['info', ''];
     // 打谁看模块高亮，稳没稳看准星；纸条只写命中率（高抛写是否保留散布）
@@ -4662,9 +4644,8 @@ SA.BattleView.create = function createBattleView(api) {
     if (B.opening) btRoot.classList.add('bt-prologue');
     if (hud.simple) { btRoot.classList.add('bt-onboarding'); hud.top.hidden = true; }
     if (!B.opening && !B.trial && !route && !hud.simple && B.e) {
-      hud.hitLabel = h('i', {}, hud.hitName = h('b'), hud.hitAmount = h('span'));
-      hud.hitLabel.hidden = true;
-      hud.partTag = h('div', { class: 'bt-part' }, hud.hitLabel, hud.partName = h('b'), hud.partHp = h('span'));
+      // 读数只跟随玩家查看的部件。命中旁边的零件时，保留车体上的受击、损伤与飘字。
+      hud.partTag = h('div', { class: 'bt-part' }, hud.partName = h('b'), hud.partHp = h('span'));
       hud.partTag.hidden = true;
       hud.stage.append(hud.partTag);
     }

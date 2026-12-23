@@ -198,3 +198,4 @@ SA.BUILD_VIS += '+score-card'; // 亮分后点计时鼓或按暂停，可以核�
 SA.BUILD_VIS += '+tour-bills'; // 锦标赛海报、赛程和试驾场显示本季车辆与场地。
 SA.BUILD_VIS += '+salvage-delta'; // 缴获卡片比较车上单件数值，未装车时标明库存同款的最高材质。
 SA.BUILD_VIS += '+season-cup'; // 大奖赛夺冠战报颁发金杯章，锦标赛名单显示累计夺冠次数。
+SA.BUILD_VIS += '+quiet-arena'; // 保留实际命中表现和奖品，战斗与赛事海报不预报战术结果。
