@@ -94,7 +94,7 @@ function endOfVolley(version) {
   const b = start(version), rounds = [], cheers = [];
   b.onEvent = (kind, d, t) => {
     if (kind === 'fire' && d.p) rounds.push(t);
-    if (kind === 'ovation') cheers.push(d.tips);
+    if (kind === 'ovation') cheers.push([d.broken, d.damage, d.tips]);
   };
   debug.step(1 / 60);
   for (let i = 1; i <= 960 && !b.ending; i++) {
@@ -104,7 +104,8 @@ function endOfVolley(version) {
   }
   assert.equal(rounds.length, 3);
   assert(b.e.dead && !b.p.dead && b.watching && !b.shots.length);
-  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13', 'v14', 'v15'].includes(version) ? [116] : []);
+  // 同时核对终结弹的击破数、实扣与彩头，避免仅对上总额却混入前两发的战果。
+  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13', 'v14', 'v15'].includes(version) ? [[5, 207, 121]] : []);
   const state = () => [b.t, b.p.dealt, b.e.dealt, b.p.taken, b.e.taken];
   const final = state();
   debug.step(0.8);
@@ -150,7 +151,8 @@ const { b: pierced, events: chain } = arenaShot(480);
 const flat = chain.filter(e => e.type === 'flatten' && !e.p);
 assert.equal(flat.length, 3);
 assert(flat.every(e => !pierced.e.occ[e.r][e.c] && pierced.e.v.body[e.r][e.c].hp === 0));
-assert.equal(pierced.p.dealt, 190);
+// 本场敌车按八成耐久出战，重装甲和两片薄甲分别承受 80、36、36。
+assert.equal(pierced.p.dealt, 80 + 36 + 36);
 assert.equal(pierced.p.events.destroyed, 3);
 assert.deepEqual(chain.filter(e => e.type === 'salvo').map(e => e.broken), [3]);
 assert(!chain.some(e => e.layer === 'side'));
@@ -160,7 +162,7 @@ const falling = chain.filter(e => e.type === 'flatten' && e.loose);
 assert.deepEqual(falling.map(e => e.id), ['tank_s']);
 assert(!pierced.e.occ[falling[0].r][falling[0].c] && pierced.e.dead);
 assert.equal(chain.filter(e => e.type === 'break' && !e.p && e.id === 'tank_s').length, 1);
-assert.equal(pierced.tips, 130);
+assert.equal(pierced.tips, 116); // 终结弹击破四件、实扣 230，不含脱落的空水罐。
 
 const { b: offer, events: flag } = arenaShot(547);
 const gun = flag.find(e => e.type === 'hit' && e.id === 'cannon_m' && e.attackerP);
@@ -174,39 +176,49 @@ assert(offer.t > offeredAt && offer.p.vx < 0 && !offer.frozen && !offer.e.fireHe
 assert.equal(offer.e.events.fire, shots);
 assert(SA.Battle.acceptSurrender() && !SA.Battle.acceptSurrender());
 assert.equal(offer.ending, 5.5);
-assert.equal(offer.tips, 81);
+assert.equal(offer.tips, 77); // 迫降弹击破一件、实扣 187。
 assert.deepEqual(flag.filter(e => e.type === 'ovation').map(e => e.strike), [gun.strike]);
 debug.step(4.9);
 assert(!offer.done && offer.ending < 0.1);
 debug.step(0.1);
 assert(offer.done);
 
-// 同一场对撞中，强冲击能压掉敌车残架，后一次不足两点的挤压只打坏机枪。接受普通投降没有终结奖。
-SA.CampUI.feelTrial(1);
-const ram = debug.B, crushed = [], blows = [];
-ram.onEvent = (type, d) => {
-  if (type === 'flatten') crushed.push(d);
-  if (type === 'hit' && d.broken && d.source === 'melee' && !d.p) blows.push(d);
-};
-ram.aimScreen = [987, 525];
-for (let i = 0; i < 800 && !ram.surrender; i++) {
-  ram.keys.right = (ram.t >= 0.03 && ram.t < 5.65) || (ram.t >= 7.25 && ram.t < 11.7);
-  ram.keys.left = ram.t >= 5.65 && ram.t < 7.25;
-  ram.keys.fire = ram.t >= 0.3 && ram.t < 5.26;
-  debug.step(1 / 60);
+// 敌方机枪按战役耐久加强后，先用两次冲撞和点射削弱它们。只改第三次倒车距离，
+// 同一门机枪余血不足两点，短冲仅打坏，长冲才压掉残架。判压毁看冲击，不能只看实扣。
+function ramFinish(restart) {
+  SA.CampUI.feelTrial(1);
+  const ram = debug.B, crushed = [], blows = [];
+  ram.onEvent = (type, d) => {
+    if (type === 'flatten') crushed.push(d);
+    if (type === 'hit' && d.broken && d.source === 'melee' && !d.p) blows.push(d);
+  };
+  ram.aimScreen = [987, 539];
+  for (let i = 0; i < 1000 && !ram.surrender; i++) {
+    ram.keys.right = (ram.t >= 0.03 && ram.t < 5.65) || (ram.t >= 7.25 && ram.t < 10.45) || ram.t >= restart;
+    ram.keys.left = ram.t >= 5.65 && !ram.keys.right;
+    ram.keys.fire = ram.t >= 0.3 && ram.t < 6.16;
+    debug.step(1 / 60);
+  }
+  return { ram, crushed, blows };
 }
-assert.equal(crushed.length, 1);
-assert(crushed[0].ram && !crushed[0].p && !ram.e.occ[crushed[0].r][crushed[0].c]);
-assert(blows[1].damage < 2 && ram.e.occ[blows[1].r][blows[1].c].cell.hp === 0);
-assert(SA.Battle.acceptSurrender() && !ram.tips);
+const tap = ramFinish(11.1), weak = tap.blows[0];
+assert.equal(tap.blows.length, 1);
+assert(weak.id === 'mg_s' && weak.damage < 2 && tap.ram.e.occ[weak.r][weak.c].cell.hp === 0);
+assert.equal(tap.crushed.length, 0);
+const hit = ramFinish(11.85);
+assert.equal(hit.blows.length, 2);
+assert(hit.blows.some(d => d.r === weak.r && d.c === weak.c && d.damage === weak.damage));
+assert.equal(hit.crushed.length, 2);
+assert(hit.crushed.every(d => d.ram && !d.p && !hit.ram.e.occ[d.r][d.c]));
+assert(SA.Battle.acceptSurrender() && !hit.ram.tips);
 
 // 机枪慢慢拆掉两门武器也可以赢，但不会因为累计伤害高就冒领重炮终结奖。
 SA.CampUI.feelTrial(1);
 const mg = debug.B, bounces = [];
 // 从实际对射收集跳弹。音效分派需要原弹武器、射手和来源，才能与溅射区分。
 mg.onEvent = (type, d) => { if (type === 'ricochet') bounces.push(d); };
-mg.aimScreen = [988, 540]; debug.step(0.3); mg.keys.fire = true;
-for (let i = 0; i < 1500 && !mg.surrender; i++) debug.step(1 / 60);
+mg.aimScreen = [988, 543]; debug.step(0.3); mg.keys.fire = true;
+for (let i = 0; i < 2100 && !mg.surrender; i++) debug.step(1 / 60);
 assert(mg.p.events.fire > 40 && mg.surrender === 'asked' && !mg.e.weapons.length);
 assert(bounces.some(d => d.w === 'mg_s' && typeof d.p === 'boolean' && d.source === 'projectile'));
 assert(SA.Battle.acceptSurrender() && !mg.tips);
@@ -219,7 +231,8 @@ for (const file of ['audio.js', 'battle-audio.js']) {
 const loaded = new Set(), heard = [], tails = [];
 SA.Audio.load = (names = []) => { for (const name of names) loaded.add(name); };
 SA.Audio.ready = name => loaded.has(name);
-SA.Audio.play = (name, o) => {
+// 留场胜利音直接播放，不传空间参数。
+SA.Audio.play = (name, o = {}) => {
   heard.push([name, o.space]);
   if (o.tailOf) tails.push(o.tailOf);
   return { name, level: o.vol };
@@ -515,7 +528,7 @@ for (const round of [1, 2]) {
 
 // 原车固定种子从开火跑到留场，直接用战斗事件总线喂给与画面相同的观众入口。
 // 不注入胜负：机枪耗掉武器后接受白旗、重炮一击逼降、静止挨打判负都应当有收场。
-for (const [round, y, cue] of [[1, 540, 'alley.cheer'], [2, 547, 'qual.wave'], [1, 0, 'alley.cheer']]) {
+for (const [round, y, cue] of [[1, 543, 'alley.cheer'], [2, 547, 'qual.wave'], [1, 0, 'alley.cheer']]) {
   const { b, audio } = standsAt(round);
   b.onEvent = audio.observe;
   b.aimScreen = [988, y];
@@ -527,7 +540,7 @@ for (const [round, y, cue] of [[1, 540, 'alley.cheer'], [2, 547, 'qual.wave'], [
     if (!b.watching) audio.tick(1 / 60);
   }
   assert(b.watching && (y ? b.e.dead && !b.p.dead : b.p.dead && b.timeout));
-  assert.equal(b.tips, round === 2 ? 81 : 0);
+  assert.equal(b.tips, round === 2 ? offer.tips : 0);
   heard.length = 0;
   audio.tick(0.25);
   assert.deepEqual(heardCrowd(), ['trial.crowd.' + cue]);

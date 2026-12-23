@@ -5,7 +5,9 @@ const { SA } = require('./game-runtime').loadGame();
 const debug = SA.Battle.debug;
 SA.S.load();
 SA.go = () => {};
-SA.Battle.start = SA.Battle.startState;
+// 本组只验承力路径。关卡的八成耐久会让头盔舱先被锅炉炸毁（36 < 40），
+// 因此只在支撑样本里用部件额定耐久，保留原车、殉爆、断带和清架规则。
+SA.Battle.start = opts => SA.Battle.startState({ ...opts, statMultipliers: { ...opts.statMultipliers, hp: 1 } });
 
 // 头盔舱坐在后履带上，还能经相邻锅炉连到前履带。锅炉殉爆后只剩下方支点。
 for (const mode of ['侧向支撑', '直接打空', '再次清架']) {
