@@ -119,11 +119,12 @@ function checkClockReport() {
     assert(modal.textContent.includes(caption), '战报未按我方、对手顺序显示双方的裁决得分');
     assert(modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '战报缺少实际计分依据');
     if (compact && expected === 'win') {
-      // 64 强海报已明示两门炮。保留可试射的主图和附赠品明细，不再设一次手动揭晓。
+      // 64 强海报已明示两门炮。两张实物图都能试射，不再设一次手动揭晓。
       const title = SA.Config.text('module_material_name', SA.MATS[2].name, SA.MODULES.cannon.name);
       assert(!modal.textContent.includes(SA.Config.text('result_reveal')), '海报已明示的两门炮不再遮住');
       assert(button(SA.MODULES.mortar.name + ' ×1'), '没有展示主赠品高抛炮');
       assert(button(title + ' ×1') && !button(SA.Config.text('result_salvaged', title)), '首胜附赠炮未作为独立实物列出');
+      assert(!button(title + ' ×1').disabled && !button(SA.MODULES.mortar.name + ' ×1').disabled, '领到的炮无法操作');
     }
     if (!res.win) assert(button(SA.Config.text('ui_challenge_fixtures')), '失利或打平后未标明返回赛程');
     if (compact && res.win) assert.equal(!!button(SA.Config.text('ui_challenge_fixtures')), !res.replay,
@@ -445,7 +446,8 @@ function checkLeagueReport() {
     assert.equal(find(modal, 'qualified'), i === 2 ? 1 : 0);
     assert.equal(find(modal, 'report-medal'), 0);
     assert(!modal.textContent.includes(reveal), '海选赛前已公布的奖品不必再次揭晓');
-    assert(button(SA.MODULES[id].name + ' ×1'));
+    const gift = button(SA.MODULES[id].name + ' ×1');
+    assert(gift && gift.disabled === !SA.isWeapon(id), '已揭晓的静态实物不应占据操作焦点');
     assert(button(fixtures) && button(SA.Config.text('result_back_garage')));
     button(fixtures).events.click();
   }

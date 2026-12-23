@@ -706,14 +706,14 @@ SA.UI = (() => {
     const rule = SA.uniqueByKey(item.key), look = rule?.look;
     const m = SA.mod({ id: item.id, mt: item.mt, unique: item.key });
     const name = rule?.name || m.name;
-    // 附赠品与手选缴获直接列明实物，只有后者标作缴获。两种明细都保留武器试射。
+    // 附赠品与手选缴获直接列明实物，只有后者标作缴获。武器都能在图纸上操作。
     const listed = item.salvage || extra;
     // 赛前逐件公布过的实物到账时直接展示，保留大图和试射。
     const visible = listed || item.known || announced;
     const title = item.salvage ? SA.Config.text('result_salvaged', item.mt > 1 ? `${SA.MATS[item.mt].name} · ${name}` : name)
       : extra ? SA.Config.text('module_material_name', SA.MATS[item.mt].name, name) : name;
     const unknown = reportLabel('result_new_part', SA.Config.text('arena_first_win_title'));
-    const card = h('button', { type: 'button', class: `report-gift unrevealed ${listed ? 'report-line' : ''} ${item.salvage ? 'result-loot' : ''}`, 'aria-label': unknown });
+    const card = h('button', { type: 'button', class: `report-gift unrevealed${item.salvage ? ' result-loot' : ''}`, 'aria-label': unknown });
     const picture = rewardPicture(item), cv = h('canvas', { class: 'px', width: 420, height: 220 });
     const label = h('span', { class: 'report-gift-name', 'aria-live': 'polite' }, unknown);
     const status = h('span', { class: 'report-gift-status' }, reportLabel('result_reveal', ''));
@@ -759,10 +759,10 @@ SA.UI = (() => {
       }
       // 描边保留形状辨识，剪影状态不暴露材质和名称。
       if (!revealed) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#080f1a'; g.fillRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'source-over'; }
-      if (revealed && weapon) {
+      if (revealed && weapon && !loaded) {
         const progress = Math.min(1, elapsed / (m.reload * 1000));
         g.fillStyle = '#102135'; g.fillRect(80, 202, 260, 5);
-        g.fillStyle = progress >= 1 ? '#92d5a1' : '#e3bd68'; g.fillRect(80, 202, 260 * progress, 5);
+        g.fillStyle = '#e3bd68'; g.fillRect(80, 202, 260 * progress, 5);
       }
     };
     const fire = () => {
@@ -805,6 +805,8 @@ SA.UI = (() => {
     card.addEventListener('pointerleave', () => { release(); target = m.rest || 0; wake(); });
     const reveal = () => {
       revealed = true; card.classList.remove('unrevealed'); card.classList.add('revealed'); card.setAttribute('aria-label', title);
+      // 实物揭晓后，只有仍可操作的武器留在键盘焦点顺序里。
+      card.disabled = !weapon;
       label.replaceChildren(title, h('b', {}, ` ×${item.count || 1}`));
       status.textContent = weapon ? fireHint : '';
       if (!visible) {
@@ -1074,8 +1076,8 @@ SA.UI = (() => {
           reportOnly && cost ? h('div', { class: 'report-repair' }, SA.Config.text('result_repair_quote', money(cost))) : null,
           !promoted && promotion ? h('div', { class: 'warn' }, promotion) : null,
           trophy ? h('div', { class: 'report-next' }, trophy) : null,
-          // 教程保留装车图纸。正式赛按海报清单核对实物，主奖用大图，附赠和缴获列在下方。
-          received?.length ? h('div', { class: 'result-plan report-gifts', style: `--report-lines:${received.length - 1}` }, received.map((item, i) =>
+          // 同场入库的实物在同一张图纸上并排展示。教程仍保留逐件揭晓。
+          received?.length ? h('div', { class: 'result-plan report-gifts' }, received.map((item, i) =>
             reportGift(item, reportOnly && at?.ci > 0 && i > 0, announced(item)))) : challenge ? resultArt(received, res, d.vehicle) : null,
           !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
         ], [
