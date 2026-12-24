@@ -641,7 +641,7 @@
     "editor_5cf43ce05f93": "There are no side guns here on the Side Mounts layer. Switch to the Body layer to select body modules.",
     "editor_61f96c6aac6a": "Shop",
     "editor_63c73c4730f4": "Apply",
-    "editor_66a163f614e7": "Also shows modules you do not own. Placing one on the vehicle purchases it.",
+    "editor_66a163f614e7": "Show modules missing from your inventory. You can try them on your vehicle for free.",
     "editor_675d2b7b9ed0": "Remove",
     "editor_68df3a1d02bf": "Install {{0}}{{1}}",
     "editor_6b7589029582": "Never mind",
