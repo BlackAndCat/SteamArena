@@ -2262,6 +2262,26 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .battle-report .dialog-actions { padding: 8px 12px; }
   .battle-report .dialog-actions > .btn { min-width: 0; min-height: 44px; flex: 1 1 auto; white-space: normal; line-height: 1.25; }
 }
+/* 横屏首胜把图纸放在战绩和收入旁边，剪影与揭晓按钮一起露出。展开的战损仍用整行。 */
+@media (min-width: 520px) and (max-height: 560px) and (orientation: landscape) {
+  #modal.battle-report:has(.report-gifts) > .panel.dialog { width: min(900px, 100%); }
+  .battle-report .panel-body:has(> .report-gifts) {
+    display: grid; grid-template-columns: 38% minmax(0, 1fr); align-content: start; gap: 6px 10px; padding-block: 5px; line-height: 1.2;
+  }
+  .battle-report:lang(en) .panel-body:has(> .report-gifts) { font-family: Arial, sans-serif; }
+  .battle-report .panel-body:has(> .report-gifts) > :is(.report-damage, .rp-sum) { grid-column: 1 / -1; }
+  .battle-report:has(.report-gifts) .report-stats th { padding: 3px 2px; font-size: 14px; }
+  .battle-report:has(.report-gifts) .report-stats td { padding: 6px 2px; font-size: 19px; }
+  .battle-report:has(.report-gifts) .report-money { gap: 6px; padding: 5px 10px; font-size: 16px; }
+  .battle-report .report-gifts { grid-column: 2; grid-row: 1 / span 2; padding: 4px; gap: 3px; }
+  .report-gifts:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .report-gifts > :nth-child(3):last-child { grid-column: auto; }
+  .report-gift { padding: 2px; justify-content: center; }
+  .report-gifts .report-gift canvas { height: clamp(48px, 100dvh - 256px, 110px); }
+  .report-gifts:has(> :nth-child(3)) canvas { height: auto; max-height: 84px; }
+  .report-gift-name { margin-top: 2px; font-size: 15px; }
+  .report-gift-status { margin-top: 2px; min-height: 18px; font-size: 13px; }
+}
 /* 窄屏英语战报要给轮次、首胜物品和操作留出高度，长时间单位不能越过表格边。 */
 @media (max-width: 420px) {
   /* 小票面省去费率刻度，优先保留受损件名、损伤程度和实际价格。 */
