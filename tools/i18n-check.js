@@ -114,6 +114,13 @@ async function check() {
   const SA = en.context.SA;
   assert.equal(en.context.document.documentElement.lang, 'en');
   assert.equal(en.context.document.title, english.messages.page_title);
+  // 工作台替换动态说明后，英文键也要从 descTemplate 切到 desc，不能回退成中文。
+  const parts = SA.Config.get('modules').MODULES;
+  for (const [id, part] of Object.entries(parts)) {
+    const field = Object.hasOwn(part, 'desc') ? 'desc' : 'descTemplate';
+    assert.ok(part[field]?.trim() && !/[\u3400-\u9fff]/u.test(part[field]), `缺少英文模块说明：${id}`);
+    assert.equal(part[field], english.configs.modules[`/MODULES/${id}/${field}`]);
+  }
   assert.equal(en.elements[0].children[0].children[0].src, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(manifest.locales[1].flag));
 
   // 展开只显示选项，点击当前项不会导航；显式选择其他国旗才改变语言。

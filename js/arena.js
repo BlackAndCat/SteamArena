@@ -30,31 +30,20 @@ SA.Arena = (() => {
   const saveMode = () => { try { localStorage.setItem('steam_arena_board_mode_v1', st.mode); } catch (e) { /* ignore */ } };
   const st = { mode: loadMode(), pick: {}, bet: null };
   let root = null;
-  // 按实验室选稿号轮换。只在选关停留时说一句，重绘、来回点选不刷台词。
-  const mutters = ['a12', 'a14', 'b08', 'a03', 'a07', 'b18', 'a01', 'a04', 'a05', 'a09', 'a13', 'a16', 'b03', 'b10'];
-  let mutterTimer, mutterIndex = 0, nextMutter = 0, spokeOn = null;
-  function idleDriver() {
-    const board = root, offers = st.mode === 'commercial' && window.matchMedia?.('(min-width: 801px)').matches;
-    const side = board.querySelector(offers ? '.ar-chalk' : '.ar-side');
-    if (!side || board === spokeOn || Date.now() < nextMutter) return;
-    mutterTimer = setTimeout(() => {
-      if (!side.isConnected || root !== board || document.hidden || SA.current !== 'arena' ||
-          document.querySelector('#modal:not([hidden]), .vn, .guide-focus, .guide-spot, .title')) return;
-      const face = SA.Coal.draw(SA.Coal.pilotOf(d().vehicle), { size: 'scene', look: 1 });
-      const line = SA.Config.text('arena_mutter_' + mutters[mutterIndex % mutters.length]);
-      const aside = h('div', { class: 'driver-mutter' }, face, h('span', { class: 'px-sk px-sk-paper' }, line));
-      side.append(aside);
-      const r = aside.getBoundingClientRect();
-      // 侧栏也可能放着修理报价、下注单或教学控件。无空位时这一轮就不说话。
-      if (r.bottom > innerHeight || r.top < 0 || [...side.children].some(el => {
-        const b = el.getBoundingClientRect();
-        return el !== aside && b.bottom > r.top && b.top < r.bottom;
-      })) { aside.remove(); return; }
-      spokeOn = board;
-      mutterIndex++;
-      nextMutter = Date.now() + 30000;
-      mutterTimer = setTimeout(() => aside.remove(), 5200);
-    }, 1450);
+  // 每次拉下黑板只抽一次。切换签位、修车和重绘都保留这句话。
+  let remaining = [], mutterKey;
+  function drawMutter() {
+    if (!remaining.length) remaining = Object.keys(SA.Config.get('ui').messages).filter(k => k.startsWith('arena_mutter_'));
+    // 新一轮的第一条也避开上一轮末尾。文案抽取不占用对战随机序列。
+    const choices = remaining.length > 1 ? remaining.filter(k => k !== mutterKey) : remaining;
+    const index = Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * choices.length);
+    mutterKey = choices[index];
+    remaining.splice(remaining.indexOf(mutterKey), 1);
+  }
+  function driverThought() {
+    const face = SA.Coal.draw(SA.Coal.pilotOf(d().vehicle), { size: 'scene', look: 1 });
+    return h('aside', { class: 'driver-mutter' }, face,
+      h('span', { class: 'px-sk px-sk-paper' }, SA.Config.text(mutterKey)));
   }
 
   // 用户选择的玩法影响车间钱包，只有切换时落盘，重绘和再次打开不重复保存。
@@ -81,6 +70,7 @@ SA.Arena = (() => {
     // 避免刚接到新比赛，回来却被同组更早的未胜场次替换。
     if (mode || SA.current !== 'garage') st.pick = {};
     root = SA.Home.board({ instant: !!quiet });   // 院子里拉下黑板，返回黑板上的内容容器
+    drawMutter();
     if (!quiet) SA.WarAudio?.ui('board', 1);
     // 标题淡出期间旧按钮仍在文档里。只释放已退出的焦点，避免吞掉黑板上的第一次回车。
     if (document.activeElement?.matches?.('.title.out .title-go')) document.activeElement.blur();
@@ -95,7 +85,6 @@ SA.Arena = (() => {
     if (SA.Guide && SA.Guide.arena) SA.Guide.arena();
   }
   function unmount() {
-    clearTimeout(mutterTimer); spokeOn = null;
     if (SA.Guide && SA.Guide.clear) SA.Guide.clear();
     root = null;
   }
@@ -133,7 +122,6 @@ SA.Arena = (() => {
   // ---------- 页面（界面重建 v3）：左黑板赛程 · 中对决海报 · 右对手档案 + 下注凭单 + 调速杆 ----------
   function render() {
     if (!root || !root.isConnected) return;
-    clearTimeout(mutterTimer);
     const D = d(), UI = SA.PX.ui;
     root.innerHTML = '';
     root.classList.toggle('challenge-board', challengeMode());
@@ -168,7 +156,7 @@ SA.Arena = (() => {
       root.append(garageSign(), h('section', { class: 'blind-draw' },
         h('strong', {}, cur.name), h('b', { 'aria-hidden': 'true' }, '?'),
         h('span', {}, SA.Config.text('league_friendly_rules'))),
-        h('section', { class: 'ar-side' }, side(cur, s)));
+        h('section', { class: 'ar-side' }, side(cur, s)), driverThought());
       focusRow();
       return;
     }
@@ -177,14 +165,12 @@ SA.Arena = (() => {
       h('section', { class: 'ar-mid' },
         h('div', { class: 'ar-poster px-sk px-sk-paperOld px-drop' }, UI.img(SA.PX.pin(), 2, 'position:absolute;left:50%;top:-16px;margin-left:-8px;z-index:2'), poster(cur, s)),
         h('div', { class: 'ar-notes' }, leagueProgress(list), notes(cur))),
-      h('section', { class: 'ar-side' }, side(cur, s)));
+      h('section', { class: 'ar-side' }, side(cur, s)), driverThought());
     // 只移动赛程列表本身，切到末关时不会把整个黑板或拉杆一并卷出屏幕。
     focusRow();
-    if (cur && !cur.lock && challengeMode()) idleDriver();
   }
   window.addEventListener('resize', () => {
     if (!root?.isConnected) return;
-    root.querySelector('.driver-mutter')?.remove();
     focusRow();
   });
   // 只提示被截住的那一端，选中对手、缩放窗口和直接滚动都使用当前的可见范围。

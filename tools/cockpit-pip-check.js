@@ -74,7 +74,7 @@ function storyHarness(storage = new Map()) {
   SA.S.load();
   SA.Camp.has = () => true;
   SA.Text = { init() {} };
-  SA.PX = { init() {} };
+  SA.PX = { init() {}, ui: { tipHide() {} } };
   SA.UI.topbar = () => {};
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/story.js'), 'utf8'), context);
   SA.Home = { open() { calls.home++; SA.go('home'); } };
@@ -99,7 +99,8 @@ function pipStoryCheck() {
   assert.strictEqual(calls.arena, 2, '装双人舱后不能直接出战');
   assert.strictEqual(calls.home, 0, '装双人舱后被强制送回院子');
   SA.nav('home');
-  assert.strictEqual(calls.home, 1);
+  assert.strictEqual(SA.current, 'garage', '旧院子入口应返回车间');
+  assert.strictEqual(calls.home, 0);
   assert.strictEqual(calls.talks.length, 0, '装配或返回院子触发对白');
   const reloaded = storyHarness(storage);
   assert.strictEqual(reloaded.SA.Story.pipInVehicle(), true);

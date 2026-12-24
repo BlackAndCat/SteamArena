@@ -232,3 +232,4 @@ SA.BUILD_VIS += '+arena-audio-default'; // 普通入口启用整套混音，战�
 SA.BUILD_VIS += '+four-views'; // 四向布景、海选散座、车间猫探爪与装拆、拉杆号令、终场连铃和单车战报。
 SA.BUILD_VIS += '+workshop-dec24'; // 窄屏仪表与操作、试装出战、战报简介、友谊赛和车间配乐。
 SA.BUILD_VIS += '+driver-bubbles-stamps';
+SA.BUILD_VIS += '+driver-thoughts'; // 出战黑板底部常驻驾驶员闲想。
