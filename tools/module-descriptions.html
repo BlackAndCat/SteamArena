@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>模块文案 · 蒸汽竞技场</title>
+  <style>
+    *{box-sizing:border-box}
+    :root{--ink:#21372f;--pine:#175748;--paper:#f4f1e9;--line:#d8d6cb;--muted:#647069;--warn:#9c411e}
+    body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "Microsoft YaHei UI",sans-serif}
+    button,input,select,textarea{font:inherit;color:inherit}
+    button,input,select{padding:7px 13px;border:1px solid #cacdc4;border-radius:7px;background:#fffefa}
+    button,select,summary{cursor:pointer}
+    button:hover,select:hover{border-color:var(--pine)}
+    button:disabled{opacity:.55;cursor:default}
+    :focus-visible{outline:3px solid #d19943;outline-offset:2px}
+    .primary{background:var(--pine);color:white;border-color:var(--pine)}
+    .wrap{max-width:1350px;margin:auto;padding:0 clamp(14px,4vw,48px)}
+    header{background:#183b33;color:#fffdf6;border-bottom:3px solid #b78849}
+    header .wrap,.row,nav .wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    header .wrap{padding-block:22px}
+    .brand{font-size:12px;letter-spacing:.16em;color:#edcca0}
+    h1,h2{margin:0;font-family:Georgia,"Songti SC","SimSun",serif}
+    h1{font-size:30px;letter-spacing:.08em}
+    h2{font-size:21px;line-height:1.4}
+    header p{margin:0;color:#d3e2da;font-size:14px}
+    .push{margin-left:auto}
+    header button{color:var(--ink);background:#f6e1b9;border-color:transparent}
+    header #export{background:transparent;color:white;border-color:#91aba0}
+    nav{position:sticky;top:0;z-index:1;background:#f4f1e9fa;border-bottom:1px solid var(--line)}
+    nav .wrap{padding-block:13px}
+    #search{width:clamp(180px,23vw,300px);max-width:100%}
+    #count,small,.meta,summary{font-size:13px;color:var(--muted)}
+    #sync{color:var(--pine);font-size:14px}
+    #sync.warn,.warn{color:var(--warn)}
+    #grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;margin:20px 0 64px}
+    article,dialog{background:#fffefa;border:1px solid var(--line);border-radius:10px;padding:18px;box-shadow:0 2px 5px #24342806}
+    article:focus-within{border-color:var(--pine);box-shadow:0 0 0 2px #17574816}
+    article{scroll-margin-top:130px}
+    .number{color:#946632;font:600 14px Georgia,serif;border-right:1px solid var(--line);padding-right:10px}
+    code{color:var(--muted);font:13px Consolas,monospace}
+    .label{font-size:12px;color:var(--pine);background:#e8f1ea;border-radius:5px;padding:2px 7px}
+    textarea{display:block;width:100%;min-height:132px;resize:vertical;margin:14px 0 10px;border:1px solid #d9d8ce;border-radius:6px;background:#fbfaf5;padding:11px 13px;line-height:1.85;font-size:16px;scroll-margin-top:140px}
+    textarea:focus{outline:none;border-color:var(--pine);background:white;box-shadow:0 0 0 2px #17574816}
+    textarea::placeholder{color:#87897f}
+    .state{color:var(--pine)}
+    .state.warn{color:var(--warn);font-weight:bold}
+    details{margin-top:7px}
+    .text{white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0}
+    .notice{margin:12px 0;background:#fff3db;border-left:3px solid #b37624;padding:12px}
+    .notice button{font-size:14px;padding:5px 10px}
+    #recovery{margin-top:16px}
+    dialog{width:min(680px,94vw);color:var(--ink)}
+    dialog::backdrop{background:#14282075}
+    dialog textarea{height:45vh}
+    @media(max-width:800px){
+      #grid{grid-template-columns:1fr}
+      nav .wrap{gap:7px;padding-block:9px}
+      #search{width:100%}
+      #sync{margin:0}
+      header .wrap{padding-block:14px}
+      header .push{margin-left:0;width:100%}
+      button,input,select{padding:6px 9px}
+      article{padding:14px;scroll-margin-top:180px}
+    }
+    @media(max-height:530px){nav{position:static}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div>
+        <div class="brand">蒸汽竞技场　/　编辑工作台</div>
+        <h1>模块文案</h1>
+        <p>点击说明即可编辑。停笔后自动写入 config/modules.json，游戏重新加载后生效。</p>
+      </div>
+      <div class="row push">
+        <button id="export" disabled>导出已修改</button>
+        <button id="save" title="Ctrl / ⌘ + S">立即保存</button>
+      </div>
+    </div>
+  </header>
+  <nav>
+    <div class="wrap">
+      <input type="search" id="search" aria-label="搜索模块" placeholder="搜索名称、编号或说明">
+      <select id="category" aria-label="模块分类"><option value="">全部分类</option></select>
+      <select id="filter" aria-label="编辑状态">
+        <option value="all">全部状态</option>
+        <option value="edited">与原文不同</option>
+        <option value="session">本次已改</option>
+        <option value="pending">待保存</option>
+      </select>
+      <span id="count"></span>
+      <span id="sync" class="push" role="status">正在读取后台…</span>
+    </div>
+  </nav>
+  <main class="wrap">
+    <section id="recovery" hidden>
+      <h2>发现旧稿</h2>
+      <p>以下内容尚未写入后台。请逐条核对，选用后会自动保存。</p>
+      <div id="drafts"></div>
+    </section>
+    <p id="empty" hidden>没有符合条件的模块。<button id="reset">清除筛选</button></p>
+    <section id="grid"></section>
+  </main>
+  <template id="card">
+    <article>
+      <div class="row"><span class="number"></span><h2></h2><code></code><span class="label push"></span></div>
+      <textarea class="desc" spellcheck="false" placeholder="点击填写模块说明"></textarea>
+      <div class="row meta"><span class="length"></span><span class="state push"></span></div>
+      <div class="notice conflict" hidden>
+        <strong>另一处也改了这条说明。后台当前内容：</strong>
+        <p class="text"></p>
+        <div class="row"><button class="remote">采用后台内容</button><button class="mine">保存我的版本</button></div>
+      </div>
+      <details><summary>查看原文</summary><p class="text"></p></details>
+    </article>
+  </template>
+  <dialog id="output">
+    <div class="row"><h2>导出已修改</h2><button id="close" class="push">关闭</button></div>
+    <p>包含所有与原文不同的说明，以及本次编辑过的说明。</p>
+    <textarea readonly aria-label="导出内容"></textarea>
+    <button class="primary" id="copy">复制导出内容</button>
+    <span id="copyStatus" role="status"></span>
+  </dialog>
+  <script src="module-descriptions.js"></script>
+</body>
+</html>

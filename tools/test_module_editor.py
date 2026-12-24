@@ -16,7 +16,7 @@ import serve
 class ModuleEditorSaveTest(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory(prefix='module-editor-test-')
-        self.path = os.path.join(self.folder.name, 'modules.js')
+        self.path = os.path.join(self.folder.name, 'modules.json')
         with open(serve.MODULES_FILE, 'rb') as source, open(self.path, 'wb') as target:
             target.write(source.read())
         self.original_path = serve.MODULES_FILE
@@ -50,25 +50,49 @@ class ModuleEditorSaveTest(unittest.TestCase):
             return stream.read()
 
     def test_sequential_save_preserves_other_module_and_original_source(self):
-        original = self.read()
-        self.assertEqual(200, self.request({'id': 'track', 'overrides': {'name': '测试履带', 'hp': 220, 'susp': {'up': 6}}})[0])
-        self.assertEqual(200, self.request({'id': 'boiler', 'overrides': {'desc': '测试锅炉'}})[0])
-        records, before, after = serve._module_json_block(self.read(), '// MODULE_EDITOR_OVERRIDES_START',
-                                                            '// MODULE_EDITOR_OVERRIDES_END', 'SA.MODULE_OVERRIDES')
-        self.assertEqual('测试履带', records['track']['name'])
-        self.assertEqual({'desc': '测试锅炉'}, records['boiler'])
-        _, original_before, original_after = serve._module_json_block(original, '// MODULE_EDITOR_OVERRIDES_START',
-                                                                       '// MODULE_EDITOR_OVERRIDES_END', 'SA.MODULE_OVERRIDES')
-        self.assertEqual((original_before, original_after), (before, after))
-        self.assertEqual(200, self.request({'id': 'track', 'overrides': {}})[0])
-        records, _, _ = serve._module_json_block(self.read(), '// MODULE_EDITOR_OVERRIDES_START',
-                                                  '// MODULE_EDITOR_OVERRIDES_END', 'SA.MODULE_OVERRIDES')
-        self.assertNotIn('track', records)
-        self.assertIn('boiler', records)
+        expected = json.loads(self.read())
+        self.assertEqual(200, self.request({'id': 'track', 'changes': {'name': '测试履带', 'hp': 220, 'susp': {'up': 6}}})[0])
+        self.assertEqual(200, self.request({'id': 'boiler', 'changes': {'desc': '测试锅炉'}})[0])
+        expected['MODULES']['track'].update(name='测试履带', hp=220)
+        expected['MODULES']['track']['susp']['up'] = 6
+        expected['MODULES']['boiler']['desc'] = '测试锅炉'
+        self.assertEqual(expected, json.loads(self.read()))
+
+    def test_description_conflict_and_retry(self):
+        port = self.server.server_port
+        connection = http.client.HTTPConnection('127.0.0.1', port)
+        connection.request('GET', '/__modules/descriptions')
+        rows = json.loads(connection.getresponse().read())['items']
+        connection.close()
+        items = {row['id']: row['desc'] for row in rows}
+        self.assertEqual(56, len(items))
+        self.assertFalse(any(key.startswith(('leg_', 'knight_')) or key in ('copilot', 'biped', 'mech_helm') for key in items))
+        payload = {'id': 'quad', 'expectedDesc': items['quad'], 'changes': {'desc': '  半句\n\n'}}
+        self.assertEqual(200, self.request(payload)[0])
+        self.assertEqual(200, self.request(payload)[0])
+        saved = self.read()
+        payload['changes']['desc'] = '另一个窗口'
+        status, data = self.request(payload)
+        self.assertEqual((409, '  半句\n\n'), (status, data['desc']))
+        self.assertEqual(saved, self.read())
+        payload['expectedDesc'] = data['desc']
+        self.assertEqual(200, self.request(payload)[0])
+        self.assertEqual('另一个窗口', json.loads(self.read())['MODULES']['quad']['desc'])
+
+    def test_template_round_trip(self):
+        template = json.loads(self.read())['MODULES']['condenser']['descTemplate']
+        updated = template + '\n新的一行'
+        payload = {'id': 'condenser', 'expectedDesc': template, 'changes': {'desc': updated}}
+        self.assertEqual(200, self.request(payload)[0])
+        saved = json.loads(self.read())['MODULES']['condenser']
+        self.assertEqual(updated, saved['descTemplate'])
+        self.assertNotIn('desc', saved)
+        self.assertEqual(200, self.request({'id': 'condenser', 'expectedDesc': updated, 'changes': {'desc': ''}})[0])
+        self.assertNotIn('descTemplate', json.loads(self.read())['MODULES']['condenser'])
 
     def test_text_and_field_constraints(self):
         original = self.read()
-        self.assertEqual(200, self.request({'id': 'track', 'overrides': {'name': '模块1', 'desc': 'HP 200\n比例 1/2'}})[0])
+        self.assertEqual(200, self.request({'id': 'track', 'changes': {'name': '模块1', 'desc': 'HP 200\n比例 1/2'}})[0])
         saved = self.read()
         self.assertNotEqual(original, saved)
         invalid = [
@@ -79,23 +103,25 @@ class ModuleEditorSaveTest(unittest.TestCase):
         ]
         for overrides in invalid:
             with self.subTest(overrides=overrides):
-                self.assertEqual(400, self.request({'id': 'track', 'overrides': overrides})[0])
+                self.assertEqual(400, self.request({'id': 'track', 'changes': overrides})[0])
                 self.assertEqual(saved, self.read())
-        self.assertEqual(400, self.request({'id': 'biped', 'overrides': {'kick': 12}})[0])
+        self.assertEqual(400, self.request({'id': 'biped', 'changes': {'kick': 12}})[0])
         self.assertEqual(saved, self.read())
 
     def test_invalid_input_leaves_file_untouched(self):
         original = self.read()
         bad = [
-            {'id': 'not_a_module', 'overrides': {'hp': 10}},
-            {'id': 'track', 'overrides': {'unknown': 1}},
-            {'id': 'track', 'overrides': {'vis': 'other'}},
-            {'id': 'track', 'overrides': {'hp': float('nan')}},
-            {'id': 'track', 'overrides': {'hp': float('inf')}},
-            {'id': 'track', 'overrides': {'w': 0}},
-            {'id': 'track', 'overrides': {'hp': '200'}},
-            {'id': 'track', 'overrides': {'__proto__': {'hp': 1}}},
-            {'id': 'track', 'overrides': {'susp': {'pts': [1, 2]}}},
+            {'id': 'not_a_module', 'changes': {'hp': 10}},
+            {'id': 'track', 'changes': {'unknown': 1}},
+            {'id': 'track', 'changes': {'vis': 'other'}},
+            {'id': 'track', 'changes': {'hp': float('nan')}},
+            {'id': 'track', 'changes': {'hp': float('inf')}},
+            {'id': 'track', 'changes': {'w': 0}},
+            {'id': 'track', 'changes': {'hp': '200'}},
+            {'id': 'track', 'changes': {'__proto__': {'hp': 1}}},
+            {'id': 'track', 'changes': {'susp': {'pts': [1, 2]}}},
+            {'id': 'track', 'expectedDesc': None, 'changes': {'desc': '测试'}},
+            {'id': 'track', 'expectedDesc': '', 'changes': {'hp': 10}},
         ]
         for payload in bad:
             with self.subTest(payload=payload):

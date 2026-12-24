@@ -140,6 +140,7 @@
   const TOOLS = {
     'config-editor': { name: '正式配置编辑', url: 'config-editor.html', desc: '直接读取并保存 config 目录里的正式 JSON' },
     selftest: { name: '数值自测', url: 'sim.html', old: true, desc: 'AI 对 AI 批量对打：战役检验、对战矩阵、模块性价比' },
+    descriptions: { name: '模块文案', url: 'module-descriptions.html', desc: '编辑模块说明，自动保存到模块配置' },
     modules: { name: '模块属性', url: 'module-editor.html', old: true, desc: '改模块的文字与玩法属性，保存到模块数据' },
     'yard-legacy': { name: '院子聊天（旧版）', url: 'yard-chat-editor.html', old: true, desc: '旧版院子聊天工作台' },
     current: { name: '当前开发', url: 'current.html', desc: '正在开发、等你确认的东西' },
@@ -165,7 +166,10 @@
       { id: 'chat', name: '院子闲聊', path: 'chat', tag: 'new' },
       { id: 'text', name: '页面文字', path: 'game/text' },
     ] },
-    { group: '模块', items: [{ id: 'modules', name: '模块属性', path: 'open/modules', tag: 'old' }] },
+    { group: '模块', items: [
+      { id: 'descriptions', name: '模块文案', path: 'open/descriptions', tag: 'new' },
+      { id: 'modules', name: '模块属性', path: 'open/modules', tag: 'old' },
+    ] },
     { group: '视觉', items: [
       { id: 'current', name: '当前开发', path: 'open/current' },
       { id: 'armory', name: '装备造型选稿', path: 'open/armory', tag: 'new' },
@@ -968,7 +972,7 @@
         cur ? card('open/current', '当前开发', null, cur.desc, `${cur.ver} · ${cur.date}`) : null,
         card('game', '游戏', null, '嵌着的游戏，加上一排调试按钮：全部解锁、加钱、跳章、清档、页面文字编辑、试驾场。', null)),
       el('div.section-h', null, el('h2', { text: '其他工作台' }), el('span', { text: '标「旧版」的先嵌在后台里用，接下来逐个换成新界面' })),
-      el('div.cards', null, ['config-editor', 'selftest', 'modules'].filter((id) => TOOLS[id]).map(toolCard)),
+      el('div.cards', null, ['config-editor', 'selftest', 'descriptions', 'modules'].filter((id) => TOOLS[id]).map(toolCard)),
       el('div.section-h', null, el('h2', { text: '视觉' })),
       el('div.cards', null, card('labs', '样机目录', `${SA.LABS?.ITEMS.length || 0} 个`, '全部视觉样机，按类别和状态筛选。', null), ['armory', 'candidates', 'spritesheet', 'style'].map(toolCard)))));
   };

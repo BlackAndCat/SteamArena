@@ -176,3 +176,4 @@ SA.BUILD_SYS += '+bastion-room'; // 圣堂被顶入场边死角时用真实履�
 SA.BUILD_SYS += '+engine-relay'; // 差分机先展开再轮射，侧炮或底座损毁后对应一拍空缺。
 SA.BUILD_SYS += '+race-contracts'; // 商业与海选赛票、整车试装交易、正面弹道和局部冲撞。
 SA.BUILD_SYS += '+showpiece'; // 友谊赛、镂空框架、分层近战、齐射滑退、掀车与倾覆判负。
+SA.BUILD_SYS += '+module-copy'; // 模块文案工作台与同条说明的并发保存检查。

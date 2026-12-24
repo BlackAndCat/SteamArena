@@ -33,6 +33,12 @@ SAFE_PART = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 MAX_BODY = 2 * 1024 * 1024
 
 
+class DescriptionConflict(ValueError):
+    def __init__(self, desc):
+        super().__init__('这条说明已在别处修改')
+        self.current = {'desc': desc}
+
+
 class StageBudgetConflict(ValueError):
     """预算比较失败时携带最新值，供编辑器刷新，避免旧页面覆盖新设置。"""
 
@@ -124,6 +130,24 @@ def _stage_data():
 def _json_file(path):
     with open(path, 'r', encoding='utf-8') as stream:
         return json.load(stream)
+
+
+def _description(module):
+    return module.get('desc', module.get('descTemplate', ''))
+
+
+def _module_descriptions():
+    data = _json_file(MODULES_FILE)
+    defaults = data['factory']['MODULES']
+    rows = []
+    for key in data['MODULE_ORDER']:
+        module = data['MODULES'][key]
+        if (module.get('retired') or module.get('knight') or key.startswith('leg_')
+                or key in ('biped', 'mech_helm')):
+            continue
+        rows.append({'id': key, 'name': module['name'], 'cat': module['cat'],
+                     'desc': _description(module), 'original': _description(defaults.get(key, {}))})
+    return {'items': rows}
 
 
 def _stage_catalog():
@@ -257,6 +281,9 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             if parsed.path == '/__modules/status':
                 self._json(200, {'ok': True})
                 return
+            if parsed.path == '/__modules/descriptions':
+                self._json(200, _module_descriptions())
+                return
             if parsed.path == '/__config/list':
                 if not self._allow_local_write(): return
                 self._json(200, {'names': sorted(name[:-5] for name in os.listdir(CONFIG_ROOT)
@@ -297,7 +324,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             elif endpoint == '/__config/save': result = self._save_config(payload)
             else: result = self._migrate(payload)
             self._json(200, {'ok': True, **result})
-        except StageBudgetConflict as error:
+        except (StageBudgetConflict, DescriptionConflict) as error:
             self._json(409, {'error': str(error), **error.current})
         except (OSError, UnicodeError, ValueError, KeyError, TypeError) as error:
             self._json(400 if isinstance(error, (ValueError, KeyError, TypeError, UnicodeError)) else 500,
@@ -353,6 +380,18 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                                                '// MODULE_EDITOR_SCHEMA_END', 'SA.MODULE_EDITOR_SCHEMA')
             _validate_module_overrides(schema['fields'], changes, module_id, set(data['MODULE_ORDER']))
             current = data['MODULES'][module_id]
+            # 文案工作台只提交一条说明，在同一把写锁内核对编辑前的原文。
+            if 'expectedDesc' in payload:
+                if set(changes) != {'desc'} or not isinstance(payload['expectedDesc'], str):
+                    raise ValueError('文案保存请求不合法')
+                if _description(current) == changes['desc']:
+                    return {'id': module_id, 'file': 'config/modules.json'}
+                if _description(current) != payload['expectedDesc']:
+                    raise DescriptionConflict(_description(current))
+                # 保留动态数值的绑定，避免把占位符作为普通说明显示给玩家。
+                if re.search(r'\{[A-Z][A-Z0-9_.]*\}', changes['desc']):
+                    changes = {'descTemplate': changes['desc']}
+                    current.pop('desc', None)
             _merge_fields(current, changes)
             if 'desc' in changes:
                 current.pop('descTemplate', None)
