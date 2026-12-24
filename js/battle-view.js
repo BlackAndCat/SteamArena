@@ -3009,7 +3009,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (!B.watching) renderKeys();
     if (isRoute()) { updRoute(blink); return; }
     // 上方：计时鼓 + 场地
-    const left = Math.max(0, Math.ceil(K.BATTLE_TIME - (B.resultTime ?? B.t)));
+    const left = Math.ceil(api.clockRemaining());
     // 正式交火到最后半分钟才亮分。失去全部进攻手段时提前显示，开发试驾保留原有计时指向。
     const scores = earlyScores || (!B.trial && B.e && (B.timeout || (live && left <= 30)) ? api.clockScores() : null);
     const lead = scores ? hud.lossLead || api.clockLead(scores) : B.watching ? (B.draw ? '' : p.dead ? 'e' : 'p')

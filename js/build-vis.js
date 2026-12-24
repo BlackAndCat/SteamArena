@@ -216,6 +216,7 @@ SA.BUILD_VIS += '+race-ledger'; // 赛程海报与收入明细、试装报价、
 SA.BUILD_VIS += '+combat-mix'; // 提高战斗音效，收低持续配乐，保留玩家音量设置。
 SA.BUILD_VIS += '+arena-corner'; // 方形场地转边、白鸽赛签、名单渐隐、车组装弹与翻车动作。
 SA.BUILD_VIS += '+workshop-fit'; // 重叠换件不中断蓝图绘制，首炮教学按可开火的位置选位。
+SA.BUILD_VIS += '+clock-remaining'; // 残车提前裁决时显示实际倒计时。
 SA.BUILD_VIS += '+war-audition'; // 本机战斗试听：按武器和受击模块选取短混音。
 SA.BUILD_VIS += '+war-queen-wreck'; // 女王炮尾与击毁分轨，玻璃铜罐、破坏、弹道和传动。
 SA.BUILD_VIS += '+war-venues'; // 巨炮爆压对照，界面、车间操作与四地观众和环境。

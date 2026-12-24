@@ -199,12 +199,24 @@ function prunerRush({ SA, api }) {
 
 /** 双方都没了炮和撞角但还有动力，留一次车身冲撞的时间，再按实际比分决出胜负。 */
 function noAttackDraw(rt) {
-  const B = scene(rt, 'p');
-  for (const side of ['p', 'e']) rt.SA.Battle.debug.damage(side, 8, 14, 'body', 100000);
+  const disarm = () => {
+    const B = scene(rt, 'p');
+    for (const side of ['p', 'e']) rt.SA.Battle.debug.damage(side, 8, 14, 'body', 100000);
+    return B;
+  };
+  const B = disarm();
   for (let i = 0; i < 180; i++) rt.api.step(1 / 60);
   assert(!B.done && !B.ending && !B.timeout, '仍能驾驶时未留出最后冲撞的时间');
+  assert(Math.abs(rt.api.clockRemaining() - 5) < 1e-6, '失去武器三秒后，计时鼓应只剩五秒冲撞时间');
   for (let i = 0; i < 320 && !B.timeout; i++) rt.api.step(1 / 60);
   assert(B.draw && B.timeout.p === B.timeout.e && B.t >= 8 && B.t < 8.1, '双方无伤且车况对等时应在最后冲撞窗口结束后判平');
+  assert.equal(rt.api.clockRemaining(), 0, '提前裁决后钟面应停在零');
+  const late = disarm();
+  late.t = rt.SA.K.BATTLE_TIME - 2;
+  rt.api.step(1 / 60);
+  assert.equal(Math.ceil(rt.api.clockRemaining()), 2, '最后一撞不能延长原来的比赛时间');
+  for (let i = 0; i < 121 && !late.timeout; i++) rt.api.step(1 / 60);
+  assert(late.timeout && rt.api.clockRemaining() === 0);
   return { t: B.t, hold: 8 };
 }
 
@@ -236,6 +248,7 @@ function stalledRams(rt) {
   const B = tailScene(rt, 'piston');
   rt.api.step(1 / 60);
   for (const s of [B.p, B.e]) assert(s.supply > s.equip && !s.speedMul && s.rams, '未复现动力过载停驶');
+  assert.equal(rt.api.clockRemaining(), rt.SA.K.BATTLE.DRAW_HOLD_TIME - B.drawT, '双方停驶应按短等待计时');
   rt.SA.Battle.debug.step(2);
   assert(B.draw && B.timeout.p === B.timeout.e && B.t < 2.1, '双方都开不动的撞锤车没有及时裁决');
   const near = tailScene(rt, 'piston');
@@ -286,6 +299,7 @@ function lastShot(rt) {
   }
   SA.Battle.debug.step(SA.K.BATTLE.DRAW_HOLD_TIME + 0.1);
   assert(B.shots.length && !B.draw && !B.drawT, '高抛弹还在飞行就开始判平');
+  assert.equal(api.clockRemaining(), SA.K.BATTLE_TIME - B.t, '在途炮弹尚未落地就开始提前倒数');
   SA.Battle.debug.step(12);
   assert(B.e.dealt > 0 && B.timeout.e > B.timeout.p && B.p.dead, '在途末发应先计实伤再按比分判胜');
   return B.e.dealt;

@@ -2771,6 +2771,16 @@ SA.Battle = (() => {
   function clockScores() {
     return B.timeout || { p: timeScore(B.p, B.e), e: timeScore(B.e, B.p) };
   }
+  // 计时鼓与裁决共用较早的截止时间。最后一发落地、双方失能后才开始算冲撞余时。
+  function clockRemaining() {
+    if (B.timeout) return 0;
+    let left = K.BATTLE_TIME - (B.resultTime ?? B.t);
+    if (B.drawT && !B.opening) {
+      const hold = canDrive(B.p) || canDrive(B.e) ? 8 : T.DRAW_HOLD_TIME;
+      left = Math.min(left, hold - B.drawT);
+    }
+    return Math.max(0, left);
+  }
   function clockLead(scores = clockScores()) {
     const diff = scores.p - scores.e;
     return Math.abs(diff) < T.SCORE_TIE_EPSILON ? 'tie' : diff > 0 ? 'p' : 'e';
@@ -3253,8 +3263,7 @@ SA.Battle = (() => {
       // 不能行动的双方只等待在途弹落地。分出高下时沿用同一块比分牌，不按阵营判负。
       const both = !B.p.dead && !B.e.dead && helpless(B.p) && helpless(B.e) && !B.shots.length;
       B.drawT = both ? (B.drawT || 0) + dt : 0;
-      const exhausted = both && B.drawT >= (canDrive(B.p) || canDrive(B.e) ? 8 : T.DRAW_HOLD_TIME);
-      if (!B.opening && !B.draw && (exhausted || B.t >= K.BATTLE_TIME) && !B.p.dead && !B.e.dead) {
+      if (!B.opening && !B.draw && !B.p.dead && !B.e.dead && clockRemaining() === 0) {
         // 双方失能与时间耗尽共用实时比分，最后一发也以实际扣血为准。
         B.timeout = clockScores();
         const lead = clockLead();
@@ -3539,7 +3548,7 @@ SA.Battle = (() => {
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, frontPart, cellAt,
     muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState,
-    availablePower, canDrive, offWheels, canMelee, canLayMines, helpless, clockScores, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
+    availablePower, canDrive, offWheels, canMelee, canLayMines, helpless, clockScores, clockRemaining, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
   return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };
