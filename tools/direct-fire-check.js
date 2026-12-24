@@ -22,6 +22,31 @@ assert.equal(blockedStats.problems.length, 0, '直射炮遮挡不应再作为结
 SA.go = () => {};
 SA.Battle.startState({ mode: 'friendly', sandboxVehicle: blockedVehicle, enemyVehicle: viper, enemyName: '遮挡回归' });
 assert.equal(SA.Battle.debug.B.p.weapons.filter(w => w.blocked).length, 1, '战斗初始化应把被遮挡的直射炮标为无法开火');
+
+// 双炮只露一门，留一名驾驶员验证备用机枪确实由玩家接管。
+const reserve = SA.V.clone(blockedVehicle);
+reserve.body[9][7] = SA.newCell('plate', 3);
+assert(SA.V.place(reserve, 'mg_s', 7, 3).ok && SA.V.stats(reserve).canDeploy);
+const debug = SA.Battle.debug;
+const duel = debug.startSeeded({ mode: 'friendly', sandboxVehicle: reserve, enemyVehicle: viper, terrain: 'flat' }, 122413);
+duel.headless = true;
+const p = duel.p;
+assert.equal(p.drivers, 1);
+assert.equal(p.sel, 'cannon_m', '同组仍有射界时应保留主炮');
+const clear = p.weapons.find(w => w.cell.id === 'cannon_m' && !w.blocked);
+debug.damage('p', clear.r, clear.c, clear.layer, 10000);
+assert.deepEqual([...p.groups], ['cannon_m', 'mg_s'], '被挡的炮组仍应保留原编号');
+assert.equal(p.sel, 'mg_s', '最后一门可射主炮被毁后仍选中了被挡住的炮');
+duel.aimScreen = [825, 555];
+debug.step(1 / 60);
+assert.equal(p.events.fire, 0, '切组不应自行扣下扳机');
+duel.keys.fire = true;
+debug.step(0.2);
+assert(p.effects.mg_s?.fire > 0, '扣下扳机后备用机枪没有开火');
+debug.damage('p', 9, 11 + duel.pShift, 'body', 10000);
+assert(p.weapons.some(w => w.cell.id === 'cannon_m' && !w.blocked), '甲片被毁后主炮没有恢复射界');
+assert.equal(p.sel, 'mg_s', '主炮恢复射界时抢走了玩家正在用的机枪');
+
 const legacy = SA.V.clone(viper);
 legacy.body[9][11] = SA.newCell('plate', 3);
 assert(SA.V.issues(legacy).some(issue => issue.r === 9 && issue.c === 11), '旧蓝图的非法前方模块应被标红');

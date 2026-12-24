@@ -785,9 +785,10 @@ SA.V = (() => {
       for (const { cell } of weapons) first.set(cell.id, Math.min(first.get(cell.id) ?? Infinity, cell.mountOrder || 0));
       groups.sort((a, b) => first.get(a) - first.get(b));
     }
-    // 保留手动选组和键位顺序。首次接管或原组损毁时，优先选至少有一门能开火的组。
+    // 同组最后一门可射炮被毁时，剩下的遮挡炮仍占原键位，扳机交给可用组。
     const usable = id => weapons.some(w => w.cell.id === id && !w.blocked);
-    const sel = groups.includes(selected) ? selected : groups.find(usable) || groups[0] || null;
+    let sel = groups.includes(selected) ? selected : groups[0] || null;
+    if (sel && !usable(sel)) sel = groups.find(usable) || sel;
     const autoGroups = groups.filter(id => id !== sel && usable(id)).slice(0, Math.max(0, drivers - 1));
     return { groups, selected: sel, autoGroups, loaders: Math.max(0, drivers), assistRate: 0.5 };
   }
