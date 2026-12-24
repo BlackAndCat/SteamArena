@@ -231,6 +231,40 @@ def interface(game: Path, a: Path, brass: Path) -> None:
          (lock, 0.146, 1, 0.33), (ring(364, 12), 0.15, 0.46, 0.38)], 0.54)
     make("ui-reward", [(lever, 0, 0.66, 0.29), (brass, 0.067, 0.71, 0.51),
          (coin, 0.103, 0.83, 0.58), (ring(776, 8), 0.146, 0.39, 0.6)], 0.77, decay=0.62)
+    cloth = a / "foley/construction/cloth_moves_02.wav"
+    scrape = a / "structure_building_sounds/victory_point_capture/metal_scrape_01.wav"
+    rivet = PACK_B / "sfx/destruction_buildings/sfx_construction_build_metal_rivets_play__1051139094.wav"
+    thunk = game / "track-thunk-0.wav"
+    # 纸面先掀再落，出战拉杆则有实心的止挡。用同一组小零件区分单件与整车的重量。
+    paper = resample(read_resampled(cloth), 69120)
+    make("ui-page", [(paper, 0, 1, .19), (paper[::-1], .045, .46, .21)], .26)
+    make("ui-board", [(chain, 0, .52, .19), (scrape, .012, .45, .31), (mallet, .24, 1, .25),
+                      (thunk, .25, .61, .35), (chain, .3, .25, .17)], .61, decay=.52)
+    make("ui-lever", [(lever, 0, .72, .27), (catch, .061, .47, .1), (lock, .144, 1, .27),
+                      (thunk, .15, .72, .34)], .5, decay=.53)
+    make("ui-save", [(paper, 0, .51, .22), (mallet, .103, 1, .22), (tick, .124, .66, .1)], .34)
+    make("ui-equip", [(chain, 0, .6, .21), (slide, .075, .65, .26), (thunk, .17, 1, .38),
+                      (rivet, .23, .59, .27), (lock, .328, .86, .33)], .68, decay=.66)
+    make("ui-upgrade", [(rivet, 0, .74, .2), (mallet, .132, .87, .29), (ring(392, 10), .14, .47, .29),
+                        (lock, .274, .87, .35), (ring(587, 6), .28, .56, .65)], .94, decay=.54)
+    make("ui-medal", [(brass, 0, .64, .22), (thunk, .035, .64, .27), (ring(523, 6), .041, .74, .68),
+                      (ring(784, 7), .079, .33, .6)], .75, decay=.43)
+
+    hiss = game / "steam-hiss-0.wav"
+    fire = a / "destruction/fire"
+    make("signal-focus", [(tick, 0, .72, .07), (catch, .034, 1, .1), (ring(925, 33), .036, .16, .11)], .16)
+    make("signal-dry", [(hiss, 0, .64, .15), (hiss, .184, .84, .19), (ring(188, 9), .293, .31, .4),
+                        (hiss, .31, .8, .47), (catch, .54, .7, .16)], .8, decay=.5)
+    make("signal-flag", [(slide, 0, .46, .31), (a / "foley/construction/flag_raised_01.wav", .03, .8, .83),
+                         (a / "foley/construction/flag_flaps_singles_01.wav", .31, 1, .71)], 1.05, decay=.62)
+    make("signal-bell", [(mallet, 0, .36, .12), (ring(392, 4), .002, .57, .69),
+                         (a / "ambiences/ambiences_ram/ambience_one_shots/amb_buoy_bell_01.wav", 0, 1, 1.65)], 1.68, decay=.89)
+    make("signal-brace", [(scrape, 0, .51, .19), (thunk, .077, .88, .26), (lock, .128, 1, .3)], .44)
+    wheel = read_resampled(game / "trial-slew-0.wav")
+    make("signal-wheel", [(catch, 0, .57, .13), (wheel, 0, .66, .37),
+                          (resample(wheel, 63500), .14, .88, .5), (hiss, .29, .36, .39)], .7)
+    make("signal-extinguish", [(fire / "flames_single/fire_small_flame_01.wav", 0, 1, .48),
+                               (hiss, .036, .62, .23), (catch, .097, .67, .16)], .5, decay=3)
 
 
 def venues(game: Path, a: Path) -> None:
@@ -265,27 +299,43 @@ def venues(game: Path, a: Path) -> None:
                     stereo[j] = round(0.73 * (stereo[j] + x * gain * ratio))
             write_pcm(OUT / f"voice-{scene}.{kind}-0.wav", stereo)
 
-        length, overlap = 8 * RATE, RATE
-        bed = [0.0] * (length + overlap)
-        for src, gain in [(base, 1), (far, level)]:
-            data = read_resampled(src, 9)
-            scale = gain / max(map(abs, data))
-            # 短底声自交叠，最后一秒再折回起点。左右各取不同的时间位置。
-            step = len(data) - overlap
-            if step < overlap:
-                raise ValueError(src)
-            for start in range(0, len(bed), step):
-                for i in range(min(len(data), len(bed)-start)):
-                    weight = min(1, (len(data)-1-i)/overlap, i/overlap if start else 1)
-                    bed[start+i] += data[i] * weight * scale
-        for i in range(overlap):
-            bed[i] += (bed[length+i]-bed[i]) * (1-i/overlap)
-        peak = max(map(abs, bed[:length]))
-        pcm = array("h")
-        for i in range(length):
-            for delay in (0, 13817):
-                pcm.append(round(20800 * (bed[i]*0.75 + bed[(i+delay) % length]*0.25) / peak))
-        write_pcm(OUT / f"amb-{scene}-0.wav", pcm)
+        ambience(scene, [(base, 1), (far, level)])
+    fire = a / "destruction/fire"
+    ambience("garage", [(fire / "gas_fires/fire_gas_sustained_dul_loop_01.wav", .64),
+                         (fire / "smoke/smoke_smouldering_loop_01.wav", .84), (motor, .23)])
+    ambience("yard", [(wind, .94), (crowd, .44), (street, .24)])
+
+
+def ambience(scene, layers):
+    length, overlap = 8 * RATE, RATE
+    bed = [0.0] * (length + overlap)
+    for src, gain in layers:
+        data = read_resampled(src, 9)
+        scale = gain / max(map(abs, data))
+        # 短底声自交叠，最后一秒再折回起点。左右各取不同的时间位置。
+        step = len(data) - overlap
+        if step < overlap:
+            raise ValueError(src)
+        for start in range(0, len(bed), step):
+            for i in range(min(len(data), len(bed)-start)):
+                weight = min(1, (len(data)-1-i)/overlap, i/overlap if start else 1)
+                bed[start+i] += data[i] * weight * scale
+    for i in range(overlap):
+        bed[i] += (bed[length+i]-bed[i]) * (1-i/overlap)
+    if scene == "garage":
+        strike = ring(338, 8)
+        hammer = read_resampled(PACK_A / "sfx/structure_building_sounds/building_wood_hammer/building_hammer_wood_01.wav")
+        peak = max(map(abs, hammer))
+        for at, volume in [(1.41, .27), (1.89, .18), (5.66, .21)]:
+            for i, v in enumerate(strike):
+                knock = hammer[i]/peak if i < len(hammer) else 0
+                bed[round(at*RATE)+i] += (v*.37 + knock) * volume
+    peak = max(map(abs, bed[:length]))
+    pcm = array("h")
+    for i in range(length):
+        for delay in (0, 13817):
+            pcm.append(round(20800 * (bed[i]*0.75 + bed[(i+delay) % length]*0.25) / peak))
+    write_pcm(OUT / f"amb-{scene}-0.wav", pcm)
 
 
 def main() -> None:

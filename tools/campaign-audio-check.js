@@ -22,7 +22,16 @@ for (const search of ['', '?warAudio=1', '?warAudio=1&queenShot=roll', '?warAudi
     assert(!Object.keys(listeners).length && !loaded.length && !pending.length);
     continue;
   }
-  assert(loaded.length === 14 && loaded.every(name => war.bank[name].bus === 'ui'));
+  assert(loaded.length === 21 && loaded.every(name => war.bank[name].bus === 'ui'));
+  const room = new Map();
+  host.SA.Audio.stop = key => room.delete(key);
+  host.SA.Audio.loop = (name, key) => room.set(key, name);
+  loaded.push('war.amb.garage', 'war.amb.yard');
+  for (const [page, name] of [['garage', 'war.amb.garage'], ['arena', 'war.amb.yard'], ['battle', undefined]]) {
+    host.SA.current = page;
+    war.room();
+    assert.equal(room.get('menu-amb'), name);
+  }
   const press = selector => listeners.click({ isTrusted: true, target: {
     closest: () => ({ matches: test => selector && test.includes(selector) }),
   } });
@@ -204,7 +213,8 @@ function start(scene, mode = 'campaign', release = false, boss = false) {
   const { b, audio } = start('rural');
   const before = JSON.stringify([b.t, b.p.dead, b.e.dead]);
   audio.event('defeat', {}); audio.event('defeat', {});
-  assert.equal(heard.filter(name => name === 'ui.error').length, 1);
+  assert.deepEqual(heard, ['cue.defeat']);
+  assert.equal(heardOptions.at(-1).options.delay, 0.34);
   assert.equal(JSON.stringify([b.t, b.p.dead, b.e.dead]), before);
   audio.dispose();
 }
@@ -215,15 +225,27 @@ function state(b) {
 const reactions = () => heard.filter(name => /^trial\.(crowd|venue)\./.test(name));
 // 短曲不可借用整曲的循环播放，也不能因跳过徽章、暂停或保留胜利画面而重复起音。
 const cues = () => heard.filter(name => name.startsWith('cue.'));
+const scores = Object.keys(SA.Audio.BANK).filter(n => n.startsWith('cue.'));
+assert.equal(scores.length, 12);
+for (const name of scores) {
+  const p = path.join(__dirname, '..', 'audio', SA.Audio.file(name, 0));
+  const fd = fs.openSync(p, 'r'), header = Buffer.alloc(44);
+  try { assert.equal(fs.readSync(fd, header), 44); } finally { fs.closeSync(fd); }
+  assert.equal(header.toString('ascii', 8, 12), 'WAVE');
+  assert.equal(header.toString('ascii', 36, 40), 'data');
+  assert.deepEqual([20, 22, 32, 34].map(i => header.readUInt16LE(i)), [1, 2, 6, 24]);
+  assert.equal(header.readUInt32LE(24), 48000);
+  const seconds = header.readUInt32LE(40) / (6 * 48000);
+  assert(seconds >= 1 && seconds <= 5);
+  assert.equal(fs.statSync(p).size, 44 + header.readUInt32LE(40));
+  if (name === 'cue.victory') assert.equal(require('node:crypto').createHash('sha256')
+    .update(fs.readFileSync(p)).digest('hex'), '8125a1a8a5a25838d4f3ff81e4272449f250de98c65314fe657f4b3361391dab');
+}
 for (const boss of [false, true]) {
   const { b, audio } = start('qual', 'campaign', false, boss);
   const entry = boss ? 'cue.muster' : 'cue.call', win = boss ? 'cue.crown' : 'cue.victory';
-  assert.deepEqual([...loaded].filter(n => n.startsWith('cue.')), [win, 'cue.ledger']);
-  for (const name of [entry, win, 'cue.ledger']) {
-    const file = fs.readFileSync(path.join(__dirname, '..', 'audio', SA.Audio.file(name, 0)));
-    assert.equal(file.toString('ascii', 8, 12), 'WAVE');
-    assert.deepEqual([file.readUInt16LE(22), file.readUInt32LE(24), file.readUInt16LE(34)], [2, 48000, 24]);
-  }
+  assert.deepEqual([...loaded].filter(n => n.startsWith('cue.')), [win, 'cue.ledger', 'cue.defeat', 'cue.draw']);
+  assert(!loaded.has(entry));
   const song = music.at(-1), before = state(b);
   audio.signal(boss); audio.signal(!boss);
   assert.deepEqual(cues(), [], '整曲开始后不能再叠加入场短曲');
@@ -249,6 +271,10 @@ for (const result of ['draw', 'loss', 'skip']) {
   for (let i = 0; i < (result === 'skip' ? 6 : 100); i++) audio.tick(1 / 60);
   audio.dispose();
   assert.deepEqual(cues(), [], '平局、失利和提前离场都不能补响凯旋');
+  if (result === 'draw') {
+    SA.BattleAudio.report(b.opts, 'draw');
+    assert.deepEqual(cues(), ['cue.draw']);
+  }
 }
 // 霰弹只播一声炮响和一次机件回落。避免把七颗弹丸混成一串尖锐的机枪声。
 {
@@ -530,7 +556,8 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
   assert(excluded.has('biped') && excluded.has('knight_sword') && !excluded.has('quad'));
   assert(!Object.keys(bank).some(n => /^war\.(drive\.(jump|land|biped)|ram\.(blade|hammer|fist))$/.test(n)));
   assert.equal(broken.quad, 'war.break.leg');
-  assert.equal(Object.values(bank).filter(s => s.bus === 'ui').length, 14);
+  assert.equal(Object.values(bank).filter(s => s.bus === 'ui').length, 21);
+  assert.equal(Object.keys(bank).filter(n => n.startsWith('war.signal.')).length, 7);
   assert.deepEqual(Object.keys(hit).sort(), ids.sort(), '每种模块都要有受击分组');
   assert.deepEqual(Object.keys(broken).sort(), ids.sort(), '每种模块都要有摧毁分组');
   assert.deepEqual(Object.keys(fire).sort(), ids.filter(id => SA.MODULES[id].cat === 'firepower').sort());
@@ -611,12 +638,42 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
   Object.assign(p, { airDuration: 0, driveAvailableKw: 0, dir: 1 });
   observe(field);
   assert.deepEqual(events, ['flight.heavy', 'flight.drop', 'power.boil', 'power.cool', 'power.stall']);
+  p.waterMax = 10;
+  observe(field);
+  events.length = 0;
+  Object.assign(p, { water: 0, braced: true, wheelBoost: 6 });
+  observe(field); observe(field);
+  assert.deepEqual(events, ['signal.brace', 'signal.wheel', 'signal.dry']);
+  p.water = 8; observe(field); p.water = p.waterMax = 0; observe(field);
+  assert.equal(events.length, 3, '水箱破裂不能补一声耗尽');
   loaded.delete(fire.cannon_heavy); loaded.delete(hit.water);
   heard.length = 0;
   audio.event('fire', { id: 'cannon_heavy', p: true, x: 100 });
   audio.event('impact', { id: 'water', car: true, w: 'cannon_heavy', p: true, x: 200 });
   assert.deepEqual(heard, ['trial.blast', 'trial.steel.shell']);
   audio.dispose();
+  {
+    const { b, audio } = start('suburb', 'side');
+    audio.tick(1/60);
+    assert.equal(loops.get('bt-crowd'), 'war.amb.suburb');
+    assert(![...loaded].some(n => n.startsWith('war.voice.')));
+    Object.assign(b.p, { sel: 'cannon_s', fireHeld: true, focus: 1 });
+    audio.event('fire', { id: 'cannon_s', p: true, x: 100 });
+    b.p.focus = 0.3; audio.tick(.01);
+    assert(heard.includes('war.signal.focus'), '满蓄自动击发后，帧末已经失去满蓄状态');
+    b.p.focus = 1; audio.tick(.01);
+    audio.event('surrender-start', {});
+    b.timeout = {}; audio.event('result-start', {});
+    audio.event('fire', { id: 'flamer', p: true, x: 100 });
+    b.t += .12; audio.tick(.12);
+    audio.event('fire', { id: 'flamer', p: true, x: 100 });
+    b.t += .12; audio.tick(.12);
+    assert(!heard.includes('war.signal.extinguish'));
+    b.t += .15; audio.tick(.15); audio.tick(.01);
+    assert.deepEqual(heard.filter(n => n.startsWith('war.signal.')),
+      ['war.signal.focus', 'war.signal.flag', 'war.signal.bell', 'war.signal.extinguish']);
+    audio.dispose();
+  }
   for (const scene of ['rural', 'alley', 'suburb', 'qual']) {
     const { b, audio } = start(scene);
     const bed = 'war.amb.' + scene, voice = 'war.voice.' + scene;

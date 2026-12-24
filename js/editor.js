@@ -165,6 +165,8 @@ SA.Editor = (() => {
     Object.assign(st, { sel: null, pick: null, hover: null, press: null, drag: null, msg: null, zoom: 1, panX: 0, wheelAcc: 0, up: false, shift: false, flash: null });
     // 桌面新档按实际进度选择教程；工具、触屏、普通旧档继续使用自由装配。
     st.build = d().opening?.phase === 'build';
+    if (st.build && !stageWorkbench()) SA.Audio?.load?.(['cue.built']);
+    if (SA.Camp.crownWins() === 3 && !d().camp.leagueIntro) SA.Audio?.load?.(['cue.league']);
     st.desktop = !stageWorkbench() && matchMedia('(pointer: fine)').matches;
     const intro = st.desktop && !!d().opening && lessonStage() <= 3 && !routeMode();
     st.armor = intro && armorTarget();
@@ -767,7 +769,12 @@ SA.Editor = (() => {
   }
 
   function changed(installed, previewOnly = false) {
+    const assembling = st.build && !previewOnly && !stageWorkbench() && !S.openingReady(st.stats);
     st.stats = SA.V.stats(veh());
+    if (assembling && S.openingReady(st.stats) && !SA.Story.seen('audio:built')) {
+      SA.Story.mark('audio:built');
+      SA.Audio?.menuCue?.('cue.built');
+    }
     if (st.first) {
       SA.Guide.clear(installed ? 'until' : 'clear');
       // 从清单直接拖到车上也算完成，不能再让同一个教程把人锁住。
@@ -884,6 +891,7 @@ SA.Editor = (() => {
       confirm: touch || !!u.mat.ingot || !!warning, lines: [warning, ...upLines(cell, u)],
       onPaid: () => {
         if (!S.upgradeMaterial(cell, u)) return;
+        SA.WarAudio?.ui('upgrade');
         upFlash([o]);
         say(SA.Config.text("editor_8e4ff009357b", `${M[cell.id].name}`, `${u.mat.name}`));
         changed();
@@ -900,6 +908,7 @@ SA.Editor = (() => {
         h('p', { class: 'muted' }, SA.Config.text('editor_up_all_note'))],
       onPaid: () => {
         const done = p.list.filter(x => S.upgradeMaterial(x.cell, x.u));
+        if (done.length) SA.WarAudio?.ui('upgrade');
         upFlash(done);
         say(SA.Config.text('editor_up_all_done', `${done.length}`, p.to));
         changed();
@@ -914,6 +923,7 @@ SA.Editor = (() => {
         h('p', { class: 'muted' }, SA.Config.text("editor_ac9c5c11c338"))],
       onPaid: () => {
         S.upgradeCell(cell, lv);
+        SA.WarAudio?.ui('upgrade');
         st.pick = null;
         say(SA.Config.text("editor_4ea9417c56d2", `${M[cell.id].name}`, `${name}`, `${'▲'.repeat(lv)}`));
         changed();
@@ -1579,6 +1589,7 @@ SA.Editor = (() => {
   function saveBlueprint() {
     const name = SA.Blueprints.save();
     if (!name) { SA.UI.toast(SA.Config.text('editor_bp_failed')); return; }
+    SA.WarAudio?.ui('save');
     SA.UI.toast(SA.Config.text('editor_3ba65d126dd6', name));
     st.bp = null; renderInv(); invEl.scrollTop = 0;
   }
@@ -1586,6 +1597,7 @@ SA.Editor = (() => {
   // 只有确认装车成功才回零件清单，取消付款或被锁定时保留所浏览的蓝图。
   function equipBlueprint(bp) {
     SA.Blueprints.apply(bp, () => {
+      SA.WarAudio?.ui('equip');
       st.draft = null; st.offer = null;
       st.dock = 'mods'; st.sel = st.pick = st.bp = null; st.up = false;
       centerView();
@@ -1645,6 +1657,7 @@ SA.Editor = (() => {
         stats.problems.length ? ' · ' + stats.problems[0] : ''), nameIn,
       h('button', { class: 'btn small', title: SA.Config.text('editor_ad1607048874'), onclick: () => {
         if (!SA.Blueprints.overwrite(i)) { SA.UI.toast(SA.Config.text('editor_bp_failed')); return; }
+        SA.WarAudio?.ui('save');
         SA.UI.toast(SA.Config.text('editor_140365d0c5e6')); renderInv();
       } }, SA.Config.text('editor_4ce4c98eb27e')),
       h('button', { class: 'btn small', title: SA.Config.text('editor_f363270466c3'),

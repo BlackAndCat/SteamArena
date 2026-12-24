@@ -223,3 +223,4 @@ SA.BUILD_VIS += '+war-audition'; // 本机战斗试听：按武器和受击模�
 SA.BUILD_VIS += '+war-queen-wreck'; // 女王炮尾与击毁分轨，玻璃铜罐、破坏、弹道和传动。
 SA.BUILD_VIS += '+war-venues'; // 巨炮爆压对照，界面、车间操作与四地观众和环境。
 SA.BUILD_VIS += '+queen-roll'; // 本机实战默认重低轰鸣，声音对照页增加五首短曲。
+SA.BUILD_VIS += '+arena-cues'; // 保留齐奏报捷，重写四曲，补齐七首短曲和十六组本机音效。

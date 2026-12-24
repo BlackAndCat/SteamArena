@@ -3153,6 +3153,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (!id || B.done || B.ending || B.surrender === 'raising' || B.surrender === 'asked' ||
         !B.p.weapons.some(w => w.cell.id === id && !w.blocked)) return;
     if (hud.switchLesson && (id !== hud.switchTo || (!touchUI && !lessonKey))) return;
+    if (B.p.sel !== id) SA.WarAudio?.ui('switch');
     B.p.sel = id;
     if (hud.switchLesson && id === hud.switchTo) {
       SA.Story?.mark?.('guide:battle.weapon_switch');
@@ -4831,7 +4832,9 @@ SA.BattleView.create = function createBattleView(api) {
   function presentTrial(win, draw) {
     const { round, version } = B.trial || {};
     const friendly = !!B.opts.friendlyId;
-    if (win && !draw) SA.BattleAudio?.report?.(B.opts);
+    if (draw) SA.BattleAudio?.report?.(B.opts, 'draw');
+    else if (win) SA.BattleAudio?.report?.(B.opts);
+    else if (friendly && !B.timeout) SA.BattleAudio?.report?.(B.opts, 'defeat');
     const actions = [{ label: SA.Config.text('ui_challenge_retry'), onClick: () => SA.Battle.start(B.opts) }];
     if (round === 1) actions.push({ label: SA.Config.text('ui_challenge_next'), primary: true, onClick: () => {
       const url = new URL(location.href);

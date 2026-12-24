@@ -56,6 +56,16 @@ SA.WarAudio = (() => {
       ['remove', '拆回库存', '拔销松链', 0.39], ['move', '挪动与交换', '滑动卡位', 0.37],
       ['pay', '付款', '铜币入匣', 0.43], ['sell', '出售', '零钱回落', 0.43],
       ['repair', '修理', '敲击与紧固', 0.47], ['reward', '奖励揭晓', '开匣 · 铜铃', 0.43],
+      ['board', '拉下黑板', '滑轨 · 木框落定', 0.37], ['lever', '推杆出战', '拨杆 · 止挡', 0.53],
+      ['save', '保存蓝图', '纸面压印', 0.39], ['equip', '整车换装', '吊链 · 车身落座', 0.5],
+      ['upgrade', '升级改装', '铆接 · 铜片共鸣', 0.43], ['medal', '奖章落座', '铜章与锁扣', 0.34],
+      ['page', '对白换人', '轻翻纸页', 0.17],
+    ]],
+    ['signal', '战斗动作与判决', [
+      ['focus', '准星收紧', '齿轮到位', 0.2], ['dry', '冷却水用尽', '空管抽气', 0.51],
+      ['flag', '升白旗', '伸杆 · 旗面展开', 0.48], ['bell', '终场铃', '计时裁决', 0.58],
+      ['brace', '稳定支架', '支脚落锁', 0.39], ['wheel', '飞轮释能', '传动加速', 0.32],
+      ['extinguish', '喷火结束', '熄火 · 关阀', 0.33],
     ]],
     ['voice', '观众人声', [
       ['rural.react', '乡野 · 破件', '几人笑声', 1.72], ['rural.win', '乡野 · 胜负', '笑闹与拍手', 1.88],
@@ -66,6 +76,7 @@ SA.WarAudio = (() => {
     ['amb', '场地环境', [
       ['rural', '乡野', '风过树叶 · 水岸', 0.053], ['alley', '后巷', '巷风 · 人群', 0.069],
       ['suburb', '纺织厂', '机器低鸣 · 远人声', 0.06], ['qual', '大赛场', '露天看台 · 远风', 0.082],
+      ['garage', '车间', '炉火 · 远处敲铁', 0.057], ['yard', '赛程院子', '树叶 · 街声', 0.061],
     ]],
     ['break', '模块摧毁', [
       ['plate', '甲片崩开', '薄钢 · 铆钉', 0.69, 'plate open_frame'],
@@ -135,6 +146,7 @@ SA.WarAudio = (() => {
   function bindUI() {
     if (!enabled) return;
     SA.Audio.load(Object.keys(bank).filter(name => name.startsWith('war.ui.')));
+    document.addEventListener('visibilitychange', room);
     document.addEventListener('click', e => {
       const button = e.target.closest?.('button,[role="button"]');
       if (!button || !e.isTrusted || button.matches(':disabled,[aria-disabled="true"]')) return;
@@ -145,6 +157,20 @@ SA.WarAudio = (() => {
     document.addEventListener('change', e => {
       if (e.isTrusted && e.target.matches('select,input[type="checkbox"],input[type="radio"]')) ui('switch');
     });
+  }
+  // 车间和赛程各有一条底声。异步解码完成后仍须处在原页；战斗的底声归战斗控制器管理。
+  let roomName;
+  function room() {
+    if (!enabled || !SA.Audio) return;
+    const name = !document.hidden && ({ garage: 'war.amb.garage', arena: 'war.amb.yard' })[SA.current];
+    if (name !== roomName) SA.Audio.stop('menu-amb');
+    roomName = name;
+    if (!name) return;
+    const start = () => {
+      if (roomName === name && SA.Audio.ready(name)) SA.Audio.loop(name, 'menu-amb', { lp: 5100 });
+    };
+    if (SA.Audio.ready(name)) start();
+    else SA.Audio.load([name]).then(start);
   }
   // 只读真实弹道与机械状态；暂停没有 tick，不用定时器预测命中、起跳或装填。
   function observeMotion(play) {
@@ -167,6 +193,10 @@ SA.WarAudio = (() => {
         const v = Math.abs(s.vx), x = s.pivX, heat = s.heat / s.heatMax;
         const prev = states.get(s) || {};
         const near = s === b.p ? 1 : 0.36;
+        if (s.braced && !prev.braced) play('signal.brace', x, near, 0.6);
+        if (s.wheelBoost > 0 && !prev.boost) play('signal.wheel', x, near, 0.8);
+        prev.braced = s.braced;
+        prev.boost = s.wheelBoost > 0;
         if (s.chassisId === 'track' && !s.thrown && s.speed > 0) {
           if (prev.v < 20 && v >= 20 && s.dir * s.vx > 0 && s.driveAvailableKw > 0)
             play('drive.load', x, near, 0.75);
@@ -177,6 +207,10 @@ SA.WarAudio = (() => {
           }
         }
         if (s === b.p) {
+          if (s.water <= 0 && prev.water > 0 && s.waterMax === prev.capacity && s.waterMax > 0)
+            play('signal.dry', x, 1, 2);
+          prev.water = s.water;
+          prev.capacity = s.waterMax;
           if (heat >= 0.62 && !prev.boiling && s.water > 0) {
             play('power.boil', x, 1, 2);
             prev.boiling = true;
@@ -194,5 +228,5 @@ SA.WarAudio = (() => {
       }
     };
   }
-  return { fire, hit, broken, ram, excluded, sections, bank, observeMotion, enabled, ui, bindUI };
+  return { fire, hit, broken, ram, excluded, sections, bank, observeMotion, enabled, ui, bindUI, room };
 })();

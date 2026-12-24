@@ -156,12 +156,6 @@ SA.Audio = (() => {
     'trial.steel.tear': { n: 2, vol: 1.03, pitch: 0.036, limit: 2, bus: 'sfx' },
     'trial.steel.bump': { n: 2, vol: 0.9, pitch: 0.025, limit: 2 },
     'trial.steel.ram': { n: 2, vol: 1.58, pitch: 0.024, limit: 2, bus: 'sfx' },
-    // 管弦短曲使用试听版的原速和相对音量。只预载本场所需乐句，避免移动端同时解码两套。
-    'cue.call': { n: 1, vol: 0.59, limit: 1, bus: 'score' },
-    'cue.muster': { n: 1, vol: 0.59, limit: 1, bus: 'score' },
-    'cue.victory': { n: 1, vol: 0.49, limit: 1, bus: 'score' },
-    'cue.crown': { n: 1, vol: 0.49, limit: 1, bus: 'score' },
-    'cue.ledger': { n: 1, vol: 0.49, limit: 1, bus: 'score' },
     'ui.click': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.switch': { n: 3, vol: 0.5, pitch: 0.04, limit: 2, bus: 'ui' },
     'ui.confirm': { n: 1, vol: 0.55, pitch: 0, limit: 1, bus: 'ui' },
@@ -169,6 +163,10 @@ SA.Audio = (() => {
     // 合成猫叫不下载录音，只借用现有音效总线与离场声部清理。
     'workshop.meow': { n: 0, vol: 0.12, limit: 1, bus: 'sfx' },
   };
+  for (const [id, vol] of Object.entries({
+    call: 0.59, muster: 0.59, victory: 0.49, crown: 0.49, ledger: 0.49, defeat: 0.51, draw: 0.5,
+    built: 0.48, league: 0.46, qualified: 0.48, rank: 0.49, champion: 0.5,
+  })) BANK['cue.' + id] = { n: 1, vol, limit: 1, bus: 'score' };
   if (SA.WarAudio?.enabled) Object.assign(BANK, SA.WarAudio.bank);
   const file = (name, i) => name.startsWith('cue.') ? `music/cue-${name.slice(4)}.wav`
     : `${BANK[name]?.path || name.replace(/\./g, '-')}-${i}.wav`;
@@ -202,6 +200,9 @@ SA.Audio = (() => {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
+    ctx.addEventListener?.('statechange', () => {
+      if (ctx.state === 'running') SA.WarAudio?.room?.();
+    });
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
     // 压缩器在起音瞬间仍可能越过满幅。给多炮同时响和重采样后的峰值留约 1 dB 余量。
@@ -251,6 +252,7 @@ SA.Audio = (() => {
       try { localStorage.setItem(KEY, JSON.stringify(set)); } catch (e) { /* 存不了就只在本次生效 */ }
       apply();
       if (patch.mute) stopEffects();
+      else if (patch.mute === false) SA.WarAudio?.room?.();
     }
     return { ...set };
   }
@@ -714,6 +716,29 @@ SA.Audio = (() => {
     return false;
   }
 
+  // 首次达成有时紧跟切页。只在本页短暂等待解码，静音、离页或有了更新的乐句就放弃。
+  let menuTicket = 0;
+  function menuCue(name) {
+    const ticket = ++menuTicket, page = SA.current, start = performance.now();
+    if (set.mute) return;
+    if (ready(name)) return play(name);
+    load([name]).then(() => {
+      if (ticket === menuTicket && page === SA.current && ready(name) && performance.now() - start < 450)
+        play(name);
+    });
+  }
+  function stopScore() {
+    menuTicket++;
+    for (const [src, info] of voices) {
+      if (BANK[info.name].bus !== 'score') continue;
+      if (!ctx) { stopClip(src); continue; }
+      info.g.gain.setTargetAtTime(0, ctx.currentTime, 0.024);
+      src.stop(ctx.currentTime + 0.12);
+      voices.delete(src);
+      recent.delete(info.name);
+    }
+  }
+
   // 同场只建一条立体声卷积通路。定位前取一份近声，让左右看台都能收到场边的一击。
   // 回声独立于短声声部和瞬时压低包络，停火或重击时也能自然散去，仍受音效音量控制。
   function reflect(source, level, stand) {
@@ -767,6 +792,7 @@ SA.Audio = (() => {
       if (!buf) return null;
     }
     if (!c && voices.has(buf)) return null;
+    if (score) stopScore();
     lastVar.set(name, v);
     // 同时最多保留 18 条一次声。重击、装填与界面确认可换掉低优先级声，循环单独管理。
     const priority = b.bus === 'ui' || score ? 3 : o.priority ?? 1;
@@ -895,6 +921,7 @@ SA.Audio = (() => {
   }
   // 暂停和离场不能让上一场的余响、循环或压低包络串到下一场。菜单按钮仍在独立通道响。
   function stopEffects() {
+    menuTicket++;
     for (const controller of cinematicUsers) controller.stop();
     if (!ctx) {
       for (const [clip, info] of voices) if (set.mute || BANK[info.name].bus !== 'ui') stopClip(clip);
@@ -948,5 +975,5 @@ SA.Audio = (() => {
     tone.onended = () => { voices.delete(tone); tone.disconnect(); filter.disconnect(); g.disconnect(); };
     tone.start(now); tone.stop(now + 0.32);
   }
-  return { BANK, file, base, play, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
+  return { BANK, file, base, play, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();

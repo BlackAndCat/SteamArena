@@ -16,6 +16,8 @@ SA.go = (name) => {
   // 说明纸条挂在页面根部。切换场景可能直接移除旧按钮，收不到移出事件。
   SA.PX.ui.tipHide();
   SA.current = name;
+  if (name === 'battle') SA.Audio?.stopScore?.();
+  SA.WarAudio?.room?.();
   delete document.body.dataset.yard;   // 院子（主页面 / 出战黑板）自己再标上
   SA.Camp.syncLim();
   document.body.dataset.screen = name;

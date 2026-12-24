@@ -4,13 +4,20 @@
   const $ = selector => document.querySelector(selector);
   const { bank, fire, hit, broken, ram } = SA.WarAudio;
   const cues = [
-    ['call', '开战号令', '普通开场'], ['muster', '低弦备战', '首领开场'],
-    ['victory', '齐奏报捷', '普通胜利'], ['crown', '双句凯旋', '首领胜利'],
-    ['ledger', '结算落款', '胜利战报'],
+    ['call', '开战号令', '重写 · 军鼓与小号'], ['muster', '低弦备战', '重写 · 首领登场'],
+    ['victory', '齐奏报捷', '保留原曲 · 普通胜利'], ['crown', '双句凯旋', '重写 · 首领胜利'],
+    ['ledger', '结算落款', '重写 · 拨弦与落印'],
+    ['defeat', '败下阵来', '战败 · 低铜管'], ['draw', '不分高下', '平局 · 木管问答'],
+    ['built', '第一辆车', '组装完成 · 拨弦与木管'], ['league', '赛程揭幕', '首次参赛 · 圆号'],
+    ['qualified', '冲出海选', '出线 · 小号应答'], ['rank', '授勋', '晋级 · 铜管与钟琴'],
+    ['champion', '捧杯时刻', '夺冠 · 全乐队'],
   ];
+  const originals = cues.slice(0, 5).filter(([id]) => id !== 'victory')
+    .map(([id, title]) => [id, title, '旧版 · 仅对照']);
   const sources = {
     ...bank,
     ...Object.fromEntries(cues.map(([id]) => ['cue.' + id, { music: `music/cue-${id}.wav`, n: 1 }])),
+    ...Object.fromEntries(originals.map(([id]) => ['old.' + id, { archive: `cues-b2cee9f/cue-${id}.wav`, n: 1 }])),
     'queen.beta5': { archive: 'steam-cannon-beta5/mix-01.wav', n: 1 },
     'queen.beta6': { archive: 'steam-cannon-beta6/mix-b.wav', n: 1 },
     'queen.wreck': { path: 'trial-queen-wreck', n: 1 },
@@ -30,7 +37,8 @@
       ['beta6', '第六版 B', '历史试听成片'],
       ['wreck', '独立击毁', '只含车毁'],
     ]],
-    ['cue', '短旋律 · 已有曲目', cues],
+    ['cue', '短旋律 · 竞技场乐队', cues],
+    ['old', '旧版短旋律 · 对照', originals],
     ...additional.filter(([id]) => ['ui', 'voice', 'amb'].includes(id)),
     ['weapons', '火炮与机枪', [
       ['mortar', '臼炮', '高抛 · 炮体与机簧'],
@@ -80,12 +88,13 @@
     const { path, archive, music } = sources[name];
     const response = await fetch(archive ? `out/${archive}` : '../audio/' + (music || `${path}-${i}.wav`));
     const shot = name === 'war.weapon.giant' || name === 'war.weapon.roll';
-    const bits = music ? 24 : 16, frameBytes = 2 * bits / 8;
-    const seconds = music ? 5 : shot || /^(queen\.|war\.(voice|amb)\.)/.test(name) ? 9 : 3;
+    const score = music || name.startsWith('old.');
+    const bits = score ? 24 : 16, frameBytes = 2 * bits / 8;
+    const seconds = score ? 5 : shot || /^(queen\.|war\.(voice|amb)\.)/.test(name) ? 9 : 3;
     const limit = 44 + 48000 * frameBytes * seconds;
     if (!response.ok || Number(response.headers.get('content-length')) > limit) throw Error(name);
     const bytes = await response.arrayBuffer(), h = new DataView(bytes);
-    // 五首短曲为 24 位，其他分轨为 16 位；先按格式和文件长度校验时长再解码。
+    // 新旧短曲为 24 位，其他分轨为 16 位；先按格式和文件长度校验时长再解码。
     if (bytes.byteLength < 44 + frameBytes || bytes.byteLength > limit || h.getUint32(0) !== 0x52494646 ||
         h.getUint32(8) !== 0x57415645 || h.getUint32(36) !== 0x64617461 || h.getUint16(20, true) !== 1 ||
         h.getUint16(22, true) !== 2 || h.getUint32(24, true) !== 48000 || h.getUint16(34, true) !== bits ||
@@ -261,7 +270,7 @@
       history.replaceState(null, '', '#' + ($('#filter').value || 'sounds'));
       stop(`已选择 ${selected().length} 项 · 连放仅播放当前类别`);
     };
-    for (const [id, label] of [['', '全部'], ['queen', '女王巨炮'], ['cue', '短旋律'], ['ui', '界面操作'], ['voice', '观众人声'], ['amb', '环境循环']]) {
+    for (const [id, label] of [['', '全部'], ['queen', '女王巨炮'], ['cue', '短旋律'], ['old', '旧版短曲'], ['signal', '战斗动作'], ['ui', '界面操作'], ['voice', '观众人声'], ['amb', '环境循环']]) {
       const button = document.createElement('button');
       button.textContent = label;
       button.dataset.id = id;
@@ -311,11 +320,12 @@
       try {
         clips.set(name, await Promise.all(Array.from({ length: n }, (_, i) => loadClip(name, i))));
       } catch (error) {
-        if (!archive) throw error;
-        const button = cards.get(name).button;
-        button.disabled = true;
-        button.querySelector('small').textContent = '缺少历史成片';
-        button.querySelector('kbd').hidden = true;
+        // 参考库限本地使用；缺少这些录音时，仓库内的短曲仍可独立试听。
+        for (const sample of samples.filter(s => s.name === name)) {
+          for (const control of sample.controls) control.disabled = true;
+          sample.button.querySelector('small').textContent = archive ? '缺少历史成片' : '素材未就绪';
+          sample.button.querySelector('kbd').hidden = true;
+        }
         return;
       }
       for (const sample of samples) if (sample.name === name) waveform(sample);

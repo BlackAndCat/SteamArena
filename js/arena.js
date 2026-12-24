@@ -55,12 +55,14 @@ SA.Arena = (() => {
     // 避免刚接到新比赛，回来却被同组更早的未胜场次替换。
     if (mode || SA.current !== 'garage') st.pick = {};
     root = SA.Home.board({ instant: !!quiet });   // 院子里拉下黑板，返回黑板上的内容容器
+    if (!quiet) SA.WarAudio?.ui('board', 1);
     // 标题淡出期间旧按钮仍在文档里。只释放已退出的焦点，避免吞掉黑板上的第一次回车。
     if (document.activeElement?.matches?.('.title.out .title-go')) document.activeElement.blur();
     render();
     // 战报在黑板上方，等玩家真正打开比赛页再播，读档不重复。
     if (welcome && !quiet) {
       d().camp.leagueIntro = true;
+      SA.Audio?.menuCue?.('cue.league');
       SA.S.save();
       SA.Story.talk([{ text: SA.Config.text('league_birthday') }], { cls: 'vn-hint' });
     } else if (!quiet) SA.Camp.introIfNew();
@@ -516,6 +518,7 @@ SA.Arena = (() => {
     const go = () => {
       if (why) { SA.UI.toast(why); return; }
       SA.Guide?.leverUsed?.();
+      SA.WarAudio?.ui('lever');
       document.querySelector('#modal').hidden = true;
       // 第一次开打某一主线关时，支线的人可能先在路上拦住你（SA.Side：过场 + 正式战斗，打完那一关照旧没过）
       const ambush = st.mode === 'camp' && !e.replay && SA.Side ? SA.Side.ambushAt(e.key) : null;
@@ -550,8 +553,8 @@ SA.Arena = (() => {
         h('div', { class: 'ar-st' }, SA.Config.text("arena_03d9ed2a2824")),
         h('div', {}, SA.Config.text("arena_57875902c2aa"), UI.num(`×${odds}`)),
         h('div', { class: 'ar-opts' }, opts.map(opt)),
-        D.bet ? h('div', { class: 'ar-bet' }, UI.hand(SA.Config.text("arena_4f2102ac02bc", `${money(D.bet.amount * D.bet.odds)}`), 15), UI.btn(SA.Config.text("arena_6b5819895525"), { sm: true, onclick: () => { SA.S.cancelBet(); SA.UI.topbar(); render(); } }))
-          : pick ? h('div', { class: 'ar-bet' }, UI.hand(SA.Config.text("arena_3744568f40c5", `${money(pick * odds)}`), 16), UI.btn(SA.Config.text("arena_f4fd8bf4a76a"), { sm: true, kind: 'pri', onclick: () => { SA.S.placeBet(pick, odds); st.bet = null; SA.UI.topbar(); SA.UI.toast(SA.Config.text("arena_efa9ac78224c", `${money(pick)}`)); render(); } }))
+        D.bet ? h('div', { class: 'ar-bet' }, UI.hand(SA.Config.text("arena_4f2102ac02bc", `${money(D.bet.amount * D.bet.odds)}`), 15), UI.btn(SA.Config.text("arena_6b5819895525"), { sm: true, onclick: () => { SA.S.cancelBet(); SA.WarAudio?.ui('sell'); SA.UI.topbar(); render(); } }))
+          : pick ? h('div', { class: 'ar-bet' }, UI.hand(SA.Config.text("arena_3744568f40c5", `${money(pick * odds)}`), 16), UI.btn(SA.Config.text("arena_f4fd8bf4a76a"), { sm: true, kind: 'pri', onclick: () => { SA.S.placeBet(pick, odds); SA.WarAudio?.ui('pay'); st.bet = null; SA.UI.topbar(); SA.UI.toast(SA.Config.text("arena_efa9ac78224c", `${money(pick)}`)); render(); } }))
             : !max ? h('div', { class: 'px-small' }, SA.Config.text("arena_bcc74c52d3fc")) : null], 'flex:1;padding:0 6px', 'px-drop'));
   }
 

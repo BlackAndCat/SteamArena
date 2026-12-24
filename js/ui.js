@@ -513,7 +513,12 @@ SA.UI = (() => {
   // ---------- 银行（点顶栏资金打开）----------
   function openBank() {
     const d = S();
-    const act = (label, ok, fn, primary) => h('button', { class: `btn ${primary ? 'primary' : ''}`, disabled: !ok, onclick: () => { fn(); SA.S.save(); topbar(); openBank(); } }, label);
+    const act = (label, ok, fn, primary) => h('button', { class: `btn ${primary ? 'primary' : ''}`, disabled: !ok, onclick: () => {
+      const before = d.money;
+      fn();
+      if (before !== d.money) SA.WarAudio?.ui(before < d.money ? 'sell' : 'pay');
+      SA.S.save(); topbar(); openBank();
+    } }, label);
     openModal(SA.Config.text("ui_4569315e5df3"), [
       h('p', { class: 'muted', style: 'margin-top:0' }, SA.Config.text('ui_bank_short', `${SA.RULES.economy.interestRate * 100}%`, `${money(SA.S.LOAN_CAP)}`)),
       h('div', { class: 'bank' },
@@ -976,6 +981,7 @@ SA.UI = (() => {
     // 教程首胜从车间衔接装炮教学，夺冠才额外提供锦标赛直达入口。
     const firstReport = reportOnly && at?.ci === 0 && at?.si === 0;
     const feat0 = d.camp.feat.slice(), crownsBefore = SA.Camp.crownWins(), titlesBefore = d.champion;
+    const qualifying = group === 'qualifier' && !SA.Camp.qualified();
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
@@ -1010,6 +1016,14 @@ SA.UI = (() => {
       ? SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name) : null;
     const ribbon = !compactReport ? null : promoted ? award(at, crownsBefore + 1, promotion) :
       tourWon ? tourCup(res.opts.season, d.champion) : null;
+    const cleared = qualifying && victory && SA.Camp.qualified();
+    const reportSound = () => {
+      if (res.draw) return SA.BattleAudio?.report?.(res.opts, 'draw');
+      if (!res.win) return;
+      if (ribbon) SA.WarAudio?.ui('medal');
+      SA.BattleAudio?.report?.(res.opts, tourWon || (promoted && finalWin) ? 'champion'
+        : cleared ? 'qualified' : promoted ? 'rank' : 'ledger');
+    };
     const trophy = finalWin ? SA.Config.text('arena_challenge_complete') : null;
     // 缴获和战报核对同一份赛前海报。只提前列出已公示且实际到账的固定奖，保留教程图纸的揭晓。
     const posted = at?.ci > 0 ? at.rewardItems : res.mode === 'side' ? SA.Side.find(res.opts.sideId)?.ep.rewardItems : null;
@@ -1021,12 +1035,12 @@ SA.UI = (() => {
         const shown = SA.Camp.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced), [ribbon]);
         if (!shown || !compactReport) return;
         reportField(battlefield);
-        if (ribbon) { presented = true; SA.BattleAudio?.report?.(res.opts); }
+        if (ribbon) { presented = true; reportSound(); }
       } : (next) => SA.Camp.unlockDialog(p.unlock, next));
     // 重打不再发放实物。商业赛每次轮换对手，胜负都可在明细下复盘伤害。
     if (res.replay) {
       SA.nav('arena', group, true);
-      if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
+      reportSound();
       if (compactReport) {
         const details = !res.win || league
           ? [outcome(), resultArt(null, res, d.vehicle)]
@@ -1050,7 +1064,7 @@ SA.UI = (() => {
     const summary = () => {
       // 若已在缴获窗授章，战报保留同一枚奖章，不重放音效和落章动画。
       if (presented) ribbon.classList.add('settled');
-      else if (res.win && !res.draw) SA.BattleAudio?.report?.(res.opts);
+      else reportSound();
       // 手选缴获确认后才知道完整清单。先修车、关闭结算窗也保留下一次车间的高亮。
       if (challenge && res.win && received?.length) SA.Editor?.noteRewards(received);
       const hurt = [];

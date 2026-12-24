@@ -55,7 +55,7 @@ SA.BattleAudio = (() => {
     });
     SA.Audio.load([...names]);
     const extra = ['war.ram.body'];
-    for (const name of Object.keys(war.bank)) if (/^war\.(flight|load|drive|power|wreck)\./.test(name)) extra.push(name);
+    for (const name of Object.keys(war.bank)) if (/^war\.(flight|load|drive|power|wreck|signal)\./.test(name)) extra.push(name);
     SA.Audio.load(extra);
     return war;
   }
@@ -92,15 +92,18 @@ SA.BattleAudio = (() => {
   function battleCues(opts) {
     if (!opts || SA.RELEASE || opts.openingDuel) return null;
     const demo = opts.trial?.round && !opts.trial.version && window.self === window.top;
-    if (!demo && !['campaign', 'side', 'tournament', 'street'].includes(opts.mode)) return null;
+    if (!demo && !opts.friendlyId && !['campaign', 'side', 'tournament', 'street'].includes(opts.mode)) return null;
     return opts.boss || (demo && opts.trial.round === 2)
       ? { entry: 'cue.muster', win: 'cue.crown' }
       : { entry: 'cue.call', win: 'cue.victory' };
   }
 
-  // 战场声在战报打开前已清场。结算只随胜利面板响一次，与点击奖励时的四声提示分开。
-  function report(opts) {
-    if (battleCues(opts)) SA.Audio?.play('cue.ledger');
+  // 赛后只选一首。平局可能只留场 1.28 秒，等战报展开再起奏。
+  function report(opts, result = 'ledger') {
+    if (!battleCues(opts)) return;
+    const name = 'cue.' + result;
+    if (SA.Audio?.ready(name)) SA.Audio.play(name);
+    else SA.Audio?.menuCue?.(name);
   }
 
   // 关卡键与重打共用，不依赖可编辑的角色名。没有专曲的场次沿用场地主题，跳过录音的前导静音。
@@ -399,9 +402,31 @@ SA.BattleAudio = (() => {
       return true;
     }
     const motion = war?.observeMotion(effect);
+    // 自动击发会在同一帧扣掉准星稳定度。出膛时和帧末都检查，按住同一组武器只报一次。
+    function focusLock() {
+      const p = b.p;
+      if (!p.fireHeld || st.focusGroup !== p.sel) {
+        st.focusGroup = p.sel;
+        st.locked = false;
+      }
+      if (!st.locked && p.fireHeld && p.focus >= 1 && !p.dead && !b.ending && !b.opening?.fired) {
+        st.locked = true;
+        effect('signal.focus', p.pivX, 1, 0.55);
+      }
+    }
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
     // 整曲从入场就开始播放。只有没有整曲的场次才需要独立开场号令，避免两个节拍叠在一起。
-    if (cues) SA.Audio.load(music ? [cues.win, 'cue.ledger'] : [cues.entry, cues.win, 'cue.ledger']);
+    if (cues) {
+      const names = [cues.win, 'cue.ledger', 'cue.defeat', 'cue.draw'];
+      if (!music) names.push(cues.entry);
+      if (!b.opts.replay) {
+        if (b.opts.qualifier) names.push('cue.qualified');
+        else if (b.opts.mode === 'tournament') names.push('cue.champion');
+        else if (campaign && !b.opts.commercial && !b.opts.stageKey?.startsWith('0,'))
+          names.push('cue.rank', 'cue.champion');
+      }
+      SA.Audio.load(names);
+    }
     const mix = (!SA.RELEASE && b?.opts?.openingDuel && b.opts.queenMix) || 'A';
     // 正常序战和定版回放使用贴耳版。保留旧试听台显式指定的各档，不影响其他重炮。
     const queenMix = b?.opts?.openingDuel && (!b.opts.queenMix || mix === 'queen');
@@ -423,7 +448,9 @@ SA.BattleAudio = (() => {
     const pistonState = () => ({ vent: 0, stroke: 0, warm: 0, burst: 0 });
     const pistons = (diesel || sound.steamTracks) && { p: pistonState(), e: pistonState() };
     const scene = sound.audienceScene, crowd = scene && spectators(scene, contactAudio, sound.risingCrowd, sound.venue, war);
-    const environment = war && sound.venue && 'war.amb.' + sound.venue;
+    const factory = war && b.opts.mode === 'side' && o.scene === 'suburb';
+    const environment = war && (factory ? 'war.amb.suburb' : sound.venue && 'war.amb.' + sound.venue);
+    if (factory) SA.Audio.load([environment]);
     const bed = scene === 'alley' ? 'trial.crowd.alley.bed' : 'trial.stand.crowd';
     const steel = sound.steelImpact, show = !crowd && sound.arenaShow;
     const contact = steel ? 'trial.steel.' : stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';
@@ -585,10 +612,27 @@ SA.BattleAudio = (() => {
     // 视觉事件：只放声音，不拦截（battle-view 照常往下处理）
     function event(type, d) {
       switch (type) {
+        case 'surrender-start':
+          if (!b.opening) effect('signal.flag', b.e.pivX, 1, 0.5);
+          break;
+        case 'result-start':
+          if (b.timeout) effect('signal.bell', null, 1, 1);
+          else if (b.defeatFlag || b.victoryFlag)
+            effect('signal.flag', (b.defeatFlag ? b.p : b.e).pivX, 0.9, 0.5);
+          break;
         case 'defeat':
-          if (!st.defeat) { st.defeat = true; SA.Audio?.play('ui.error', { vol: 1.15, pitch: 0.72 }); }
+          if (!st.defeat) {
+            st.defeat = true;
+            if (cues && SA.Audio.ready('cue.defeat')) SA.Audio.play('cue.defeat', { delay: 0.34 });
+            else SA.Audio?.play('ui.error', { vol: 1.15, pitch: 0.72 });
+          }
           break;
         case 'fire': {
+          if (war && d.p && d.id === b.p.sel) focusLock();
+          if (war && d.id === 'flamer') {
+            const side = d.p ? 'p' : 'e';
+            (st.flames ||= {})[side] = b.t;
+          }
           const queenShot = b.opts.openingDuel && !d.p && d.id === 'cannon_giant';
           // 缺车毁轨时回退到旧的炮声和程序耳鸣；其他试听档也不能再叠一条自带耳鸣的炮声。
           const splitQueen = queenShot && queenMix && SA.Audio?.ctx?.() && SA.Audio.ready('trial.queen.wreck');
@@ -1049,7 +1093,13 @@ SA.BattleAudio = (() => {
       const b = B();
       if (!b || !b.p || !SA.Audio) return;
       if (!b.done && !b.watching) {
+        if (war) focusLock();
         motion?.(b);
+        if (st.flames && !b.ending) for (const side of Object.keys(st.flames)) {
+          if (b.t - st.flames[side] < 0.24) continue;
+          delete st.flames[side];
+          if (!b[side].dead) effect('signal.extinguish', b[side].pivX, side === 'p' ? 1 : 0.55);
+        }
         for (const s of [b.p, b.e].filter(Boolean)) SA.V.each(s.v, cell => {
           if (!SA.V.alive(cell)) return;
           const q = cell.workPhase || 0;
@@ -1127,7 +1177,7 @@ SA.BattleAudio = (() => {
         st.ending = true;
         // 留出最后一炮。只有玩家胜利的长留场播放凯旋，接受投降和判分取胜也走同一处。
         st.won = cues && !b.draw && b.e.dead && !b.p.dead && b.ending >= 5 && SA.Audio.ready(cues.win);
-        music?.finish(st.won ? 0.52 : b.ending);
+        music?.finish(st.won || st.defeat ? 0.52 : b.ending);
         if (st.won) {
           SA.Audio.victoryMix(true);
           st.winAfter = 0.56;

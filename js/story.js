@@ -405,7 +405,9 @@ SA.Story = (() => {
       full = L.text; shown = 0; lt = 0;
       const who = speaker(L);
       // 头像换到下一位说话人时轻响一次，旁白和打字过程不重复发声。
-      if (who) SA.Audio?.play?.('ui.click', { vol: 0.14 });
+      if (who && SA.WarAudio?.enabled && SA.Audio?.ready('war.ui.page')) {
+        if (!k || speaker(lines[k - 1]) !== who) SA.WarAudio.ui('page', 1);
+      } else if (who) SA.Audio?.play?.('ui.click', { vol: 0.14 });
       root.dataset.who = who || 'narr';
       if (duo && who && who !== leftWho) rightWho = who;
       root.dataset.side = !who ? 'narr' : !duo || who === leftWho ? 'l' : 'r';
