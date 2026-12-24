@@ -1051,7 +1051,8 @@ SA.Editor = (() => {
     st.sel = !stockIdentity(key) && stockCell(key) ? key : null;
     st.hover = null;   // 还有同款时保留连放，等指针移向下一格再显示预览。
     st.pick = null;
-    const iss = SA.V.issues(v).find(x => x.layer === layer && x.r === r && x.c === c);
+    // 射界遮挡已有黄色斜线。只有结构故障才提示出战前要接好。
+    const iss = SA.V.issues(v).find(x => x.layer === layer && x.r === r && x.c === c && !isDirectFireIssue(x));
     if (!iss) upFlash([{ layer, r, c }]);
     const tail = iss ? SA.Config.text("editor_e44e4ef0bd8f", `${iss.reason}`) : '';
     if (!old && clash.length) say(SA.Config.text("editor_810554d54102", `${fullName(clash[0].cell.id, clash[0].cell.mt || 1)}`, `${clash.length > 1 ? ` ×${clash.length}` : ''}`, `${fullName(id, mt)}`, `${tail}`), !!iss);

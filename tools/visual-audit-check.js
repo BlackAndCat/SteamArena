@@ -255,7 +255,7 @@ function workshopHover() {
 
 /** 前排甲片可以继续安装。被遮挡的直射炮保留在车上，出战时单独失能。 */
 function workshopBlocked() {
-  const { SA, elements } = workshopRuntime();
+  const { SA, elements, cv, doc, tick } = workshopRuntime();
   const d = SA.S.d, v = d.vehicle;
   const button = () => elements.findLast(el => el['data-page-key'] === 'blocked-guns');
   for (const r of [3, 5]) {
@@ -269,6 +269,19 @@ function workshopBlocked() {
   assert(!button(), '解锁完整车间后又出现了挡炮告警');
   assert.strictEqual(SA.V.blockedList(v).length, 2);
   assert(v.body[3][8] && v.body[5][8] && v.body[5][6], '车间刷新不应拆除前甲或火炮');
+
+  // 把首胜小炮装在锅炉后面。预览要显示遮挡，装好后不能说还要连接车体。
+  d.vehicle = SA.S.starterVehicle();
+  SA.Editor.refresh();
+  const tip = elements.find(el => el.className === 'ed-tip');
+  elements.findLast(el => el['data-page-key'] === 'inventory:cannon_s').dispatch('click', { detail: 0 });
+  const press = key => doc.dispatch('keydown', { key, target: cv });
+  press('ArrowRight'); press('ArrowRight'); tick();
+  assert.strictEqual(tip.textContent, SA.Config.text('vehicle_armory_direct_front'));
+  press('Enter'); tick();
+  assert(SA.V.stats(d.vehicle).canDeploy && SA.V.blockedList(d.vehicle).length === 1);
+  assert.strictEqual(tip.textContent, SA.Config.text('editor_68df3a1d02bf', SA.MODULES.cannon_s.name, ''),
+    '将炮口遮挡误报成出战前必须修复的连接故障');
   return true;
 }
 
