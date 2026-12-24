@@ -73,8 +73,8 @@ function workshopRuntime() {
   const listen = target => {
     const handlers = new Map();
     target.addEventListener = (type, fn) => {
-      if (!handlers.has(type)) handlers.set(type, []);
-      handlers.get(type).push(fn);
+      if (!handlers.has(type)) handlers.set(type, new Set());
+      handlers.get(type).add(fn);
     };
     target.dispatch = (type, props = {}) => {
       const e = { type, button: 0, pointerId: 1, clientX: 0, clientY: 0, deltaY: 0,
@@ -219,6 +219,37 @@ function workshopKeys() {
   assert.strictEqual(SA.S.invCount('plate'), 0, '连放后库存不符');
   assert.strictEqual(SA.S.d.money, money, '库存用完后自动购买');
   assert(SA.V.stats(SA.S.d.vehicle).canDeploy, '推荐位装完甲片后不能出战');
+  return true;
+}
+
+/** 铲斗经过多件和受损件都不能中断绘制。移回车头后继续预览并只落一件。 */
+function workshopHover() {
+  const { SA, cv, doc, elements, tick } = workshopRuntime();
+  const { S, K, SPR } = SA, v = S.starterVehicle();
+  S.d.vehicle = v;
+  v.body[8][7].hp--;
+  S.addInv('bucket', 1, 1);
+  SA.Editor.refresh();
+  const m = tick(), tip = elements.find(el => el.className === 'ed-tip');
+  const hover = (r, c) => {
+    const pt = { clientX: m[0] * (SPR.PADX + (c + 1) * K.CELL) + m[4], clientY: m[3] * (r + 1) * K.CELL + m[5] };
+    cv.dispatch('pointermove', pt);
+    tick();
+    return pt;
+  };
+  const assets = () => JSON.stringify([v, S.d.inv, S.d.money]);
+  const before = assets();
+  elements.findLast(el => el['data-page-key'] === 'inventory:bucket').dispatch('click');
+  hover(8, 7);
+  assert.strictEqual(tip.textContent, SA.Config.text('editor_3c28233de0ef'));
+  hover(8, 6);
+  assert.strictEqual(tip.textContent, SA.Config.text('editor_3d2872b94543', SA.MODULES.boiler_s.name));
+  const valid = hover(10, 9);
+  assert.strictEqual(assets(), before, '移动虚影不应改车或扣库存');
+  cv.dispatch('pointerdown', valid); doc.dispatch('pointerup', valid);
+  tick();
+  assert.strictEqual(v.body[10][9]?.id, 'bucket');
+  assert.strictEqual(S.invCount('bucket'), 0);
   return true;
 }
 
@@ -600,8 +631,7 @@ function guideLifecycle() {
   SA.Guide.clear();
   return { oldHintsRemoved: true, firstRewardRemembered: true };
 }
-/** 用实际装车和已读状态验证第三胜水冷课的续接，以及甲片首装后的自由改车。 */
-function qualifierLessons() {
+function desktopLessons() {
   const { SA, context, elements, doc } = workshopRuntime();
   // 现有无画面宿主默认走触屏，这里补上桌面性能单替换子节点的 DOM 操作。
   const create = doc.createElement;
@@ -611,13 +641,50 @@ function qualifierLessons() {
     el.querySelector = () => null;
     return el;
   };
-  const { reference } = require('./fixed-balance');
   const focused = [], learned = new Set();
   SA.Guide = { seen: id => learned.has(id), stepText: id => id === 'garage.shop' ? '开店提示' : '', clear() {}, focusStep: id => focused.push(id) };
   SA.Story = { mark: key => learned.add(key.replace(/^guide:/, '')) };
   SA.S.d.opening = { phase: 'complete' };
   SA.S.d.camp.feat.push('shop');
   context.matchMedia = media => ({ matches: media === '(pointer: fine)', addEventListener() {}, removeEventListener() {} });
+  return { SA, context, elements, doc, learned, focused };
+}
+
+/** 首炮教学只循环能开火的空位。自由装配仍允许主动把炮放到锅炉后方。 */
+function firstCannon() {
+  const { SA, elements, doc, learned, focused } = desktopLessons();
+  const { S, V } = SA, d = S.d;
+  function mount(step) {
+    d.vehicle = S.starterVehicle();
+    learned.clear();
+    S.addInv('cannon_s', 1, 1);
+    SA.Editor.open();
+    elements.findLast(el => el['data-page-key'] === 'inventory:cannon_s').dispatch('click', { detail: 0 });
+    const target = elements.findLast(el => el.tagName === 'CANVAS' && el.width > 100 && el.tabIndex === -1);
+    const press = key => doc.dispatch('keydown', { key, target });
+    if (SA.Camp.crownWins() === 1) assert.strictEqual(focused.at(-1), 'garage.mount_cannon');
+    for (let i = 0; i < Math.abs(step); i++) press(step < 0 ? 'ArrowLeft' : 'ArrowRight');
+    press('Enter');
+    assert.strictEqual(S.invCount('cannon_s'), 0, `第 ${step} 步不能装炮`);
+  }
+  SA.Camp.crownWins = () => 1;
+  const positions = [[7, 7], [7, 8], [8, 9], [9, 9]];
+  for (const step of [0, 1, 2, 3, -1, 4]) {
+    mount(step);
+    const [r, c] = positions[(step + positions.length) % positions.length];
+    assert.strictEqual(d.vehicle.body[r][c]?.id, 'cannon_s', `首炮未落在可开火的位置 ${r},${c}`);
+    assert.strictEqual(V.blockedList(d.vehicle).length, 0);
+  }
+  SA.Camp.crownWins = () => 3;
+  mount(2);
+  assert.strictEqual(V.blockedList(d.vehicle).length, 1, '自由改装丢了黄色射界冲突位');
+  return positions.length;
+}
+
+/** 用实际装车和已读状态验证第三胜水冷课的续接，以及甲片首装后的自由改车。 */
+function qualifierLessons() {
+  const { SA, context, elements, learned, focused } = desktopLessons();
+  const { reference } = require('./fixed-balance');
   // 留下旧章节坐标，验证新版接口而非坐标和总胜场决定教学阶段。
   SA.S.d.camp.ch = 0; SA.S.d.camp.st = 2;
   SA.Camp.crownWins = () => 3;
@@ -677,7 +744,7 @@ function qualifierLessons() {
   assert.equal(SA.S.d.money, money, '浏览和取消选件不应付钱');
   return { armorFreeAfterFirst: true, coolingResumes: true, touchFree: true, crownProgress: true, shop: true };
 }
-function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), qualifierLessons: qualifierLessons(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopBlocked: workshopBlocked(), workshopLoad: workshopLoad(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
+function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), firstCannon: firstCannon(), qualifierLessons: qualifierLessons(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopHover: workshopHover(), workshopBlocked: workshopBlocked(), workshopLoad: workshopLoad(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }

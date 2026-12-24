@@ -1773,10 +1773,12 @@ SA.Editor = (() => {
     }
     return SA.V.editorSpot(id, hv, v, from);
   }
-  // 搬移时在副本中先腾空原位，再用实际移动规则核对候选，避免与原件重复占格。
+  // 教学领件和 placeAt 一样严格检查射界。自由改装和搬移允许带着黄色警示落件。
+  const freeFit = { allowFireConflict: true };
   function fitHints(v, key, from = null) {
     const origin = from && `${from.layer}:${from.r},${from.c}`;
-    if (st.fit?.stats === st.stats && st.fit.key === key && st.fit.origin === origin) return st.fit;
+    const options = st.first && !from ? null : freeFit;
+    if (st.fit?.stats === st.stats && st.fit.key === key && st.fit.origin === origin && st.fit.options === options) return st.fit;
     // 同一份车况和库存只查一次实例。空仓的商品也缓存空结果；真落件和付款始终重新取货。
     const item = from ? v[from.layer][from.r][from.c] : stockCell(key);
     const id = kid(key), f = SA.fp(id), cover = new Set(), warn = new Set(), spots = [];
@@ -1787,7 +1789,7 @@ SA.Editor = (() => {
     const part = item || SA.newCell(id, kmt(key));
     for (let r = 0; r <= K.ROWS - f.h; r++) for (let c = 0; c <= K.COLS - f.w; c++) {
       if (!atStep(id, r, c) || (from && r === from.r && c === from.c)) continue;
-      if (!SA.V.canPlace(test || v, id, r, c, part, { allowFireConflict: true }).ok) continue;
+      if (!SA.V.canPlace(test || v, id, r, c, part, options).ok) continue;
       if (from && dropBad(from, { r, c })) continue;
       const fire = SA.V.fireFrontClearance(test || v, id, r, c, part);
       const warning = fire?.kind === 'direct' || fire?.kind === 'indirect';
@@ -1799,7 +1801,7 @@ SA.Editor = (() => {
         if (warning) warn.add(cellKey);
       }
     }
-    return st.fit = { stats: st.stats, key, origin, item, cover, warn, spots };
+    return st.fit = { stats: st.stats, key, origin, options, item, cover, warn, spots };
   }
 
   // 拖动到某处后，搬过去的模块会不会悬空 / 放不下（按目标锚点缓存，避免每帧克隆）
@@ -1862,18 +1864,19 @@ SA.Editor = (() => {
       const hints = fitHints(v, held, from);
       if (!from && !st.first && !stageWorkbench()) {
         const plan = hoverPlacement(hints, held, sp);
+        // 压到多件或受损件时，换件检查已拒绝该位置，还没有炮口净空结果。
+        if (plan.error) return { text: plan.error, err: true };
         const trial = plan.trial;
         const title = trial ? SA.Config.text('editor_preview', M[id].name, partPrice(id)) : '＋ ' + M[id].name;
         if (plan.same && !trial && st.freeWorkshop && st.drag) return null;
         if (plan.same) return { text: trial ? SA.Config.text('editor_9916d8c2dbd0') : SA.Config.text('editor_57e9347b20fa', M[id].name) };
         const fireWarning = plan.chk.fireConflict ? plan.chk.fire.reason : plan.chk.fireWarning;
-        const error = plan.error || (!plan.chk.fit && !fireWarning && plan.chk.reason);
-        if (error) return { text: error, err: true };
+        if (!plan.chk.fit && !fireWarning) return { text: plan.chk.reason, err: true };
         if (fireWarning || plan.warning) return { text: fireWarning || plan.warning, warn: true };
         if (trial || plan.changes) return { text: [title, plan.changes, trial && SA.Config.text('editor_no_charge')].filter(Boolean).join('\n') };
       }
       if (st.desktop && atStep(id, sp.r, sp.c) && (!st.first || !st.build || overAnchor(hv, id)) &&
-        (st.armor || (!sp.hits.length && SA.V.placeCheck(v, id, sp.r, sp.c, null, { allowFireConflict: true }).ok))) {
+        (st.armor || (!sp.hits.length && SA.V.placeCheck(v, id, sp.r, sp.c, hints.item, hints.options).ok))) {
         return { text: '＋ ' + M[id].name };
       }
     }
@@ -2232,15 +2235,16 @@ SA.Editor = (() => {
         } else if (!home) {
           const drop = drag ? dropPreview(drag, sp) : null;
           const bad = plan ? !plan.after : !atStep(id, sp.r, sp.c) || (st.first && st.build && !overAnchor(hv, id)) || (st.first && !st.armor && sp.hits.length > 0) || !SA.V.boxInRegion(v, sp.r, sp.c, sp.w, sp.h) || sp.hits.length > 1
-            || (drag ? drop.bad : (cur ? hurt(cur.cell) : !SA.V.placeCheck(v, id, sp.r, sp.c, item, { allowFireConflict: true }).ok));
+            || (drag ? drop.bad : (cur ? hurt(cur.cell) : !SA.V.placeCheck(v, id, sp.r, sp.c, item, hints.options).ok));
           for (const o of sp.hits) { const [bx, by, bw, bh] = boxOf(v, SA.V.layerOf(id), o.r, o.c); g.fillStyle = 'rgba(7,8,12,0.6)'; g.fillRect(bx, by, bw, bh); }
           g.globalAlpha = pinned ? 0.58 : 0.8;
           SA.SPR.drawModule(g, id, x, y, { t, heat: 0.3, water: 1, mt: selMt, look: item?.look });
           if (SA.isCockpit(id)) SA.SPR.cockpitCrew(g, id, x, y, { t, mt: selMt, seed: 0 }, null, { pilot: SA.Config.text("arena_a0c7716669b5"), t });   // 驾驶舱：驾驶员 + 操纵件也画出来
           if (id === 'boiler_l') SA.SPR.bigStoker(g, x, y, { t, mt: selMt, seed: 0 });   // 大锅炉：司炉小工
           g.globalAlpha = 1;
-          tint(fromModule(id, t, selMt, item?.look), x, y, w, h, bad ? RED : (plan?.warning || drop?.fire) ? '#ffb849' : GREEN, pulse(t, 0.3, 0.6, 1), tintPad(id));
-          if (plan?.chk?.fire || drop?.fire) fireSlash(x, y, w, h, pulse(t, 0.65, 1, 1.1));
+          const fire = plan?.chk?.fire || drop?.fire || (st.first && !drag && !sp.hits.length && SA.V.fireFrontClearance(v, id, sp.r, sp.c, item));
+          tint(fromModule(id, t, selMt, item?.look), x, y, w, h, bad ? RED : (plan?.warning || fire) ? '#ffb849' : GREEN, pulse(t, 0.3, 0.6, 1), tintPad(id));
+          if (fire) fireSlash(x, y, w, h, pulse(t, 0.65, 1, 1.1));
           if (pinned) {
             g.save(); g.strokeStyle = GOLD; g.lineWidth = 2; g.setLineDash([6, 3]);
             g.strokeRect(x + 1, y + 1, w - 2, h - 2); g.restore();
