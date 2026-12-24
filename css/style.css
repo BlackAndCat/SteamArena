@@ -1693,17 +1693,18 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
   .ed-cat .panel-title b { font-size: 12px; }
 }
 
-/* 手机和平板横屏以蓝图为主：左列占满高度，工具、工单、性能/零件切换集中右列。
-   侧栏整体纵向滚动，目录不受工单高度挤压；退出横屏时由编辑器恢复原节点位置。 */
+/* 手机和平板横屏以蓝图为主：左列占满高度。右列的工具、工单和目录一起滚动，
+   维修和出战在滚动区外；退出横屏时由编辑器恢复原节点位置。 */
 @media (orientation: landscape) and (max-width: 1100px) {
   body[data-screen=garage] #side { flex-wrap: nowrap; gap: 6px; padding: 2px 6px; overflow-x: auto; }
   body[data-screen=garage] #side > * { flex-shrink: 0; }
   body[data-screen=garage] #side .top-where { flex-shrink: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ed { grid-template-columns: minmax(0, 1fr) clamp(210px, 30vw, 240px);
     grid-template-rows: minmax(0, 1fr); gap: 6px; padding: 6px; overflow: hidden; }
-  .ed-landscape-controls { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scroll-padding-bottom: 62px;
-    display: flex; flex-direction: column; gap: 6px; padding: 2px; }
-  .ed-landscape-controls > * { flex: none; min-width: 0; }
+  .ed-landscape-controls, .ed-landscape-scroll { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  .ed-landscape-controls { padding: 2px; }
+  .ed-landscape-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; }
+  .ed-landscape-scroll > * { flex: none; min-width: 0; }
   .ed-landscape-panes { display: flex; gap: 4px; }
   .ed-landscape-panes > button { flex: 1; min-height: 36px; }
   .ed-sheet { min-width: 0; max-height: none; overflow: visible; padding: 8px 0 0; border-width: 6px; }
@@ -1722,16 +1723,14 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
   .ed-tip { top: auto; bottom: 4px; border-width: 6px; font-size: 12px; }
   /* 工单放入可滚动侧栏：保留完整选件信息和操作，出口不再占用蓝图高度。 */
   .ed-dock { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 2px; border-width: 4px; }
-  /* 滚动长目录时只把出口贴在侧栏底部，沿用工单纸底遮住其后的内容。 */
-  .ed-landscape-exit { position: sticky; bottom: 0; z-index: 7; background: #decba1; }
-  .ed-landscape-controls > .ed-dock:has(> .dock-ctx:empty) { display: none; }
+  .ed-landscape-scroll > .ed-dock:has(> .dock-ctx:empty) { display: none; }
   body:has(#sa-text-manager) .ed-landscape-controls { margin-bottom: 22px; }
   .ed-landscape-exit .px-btn i.g { display: none; }
   .ed-dock .dock-ctx { flex: none; min-height: 0; max-height: none; overflow: visible; padding: 2px; gap: 4px; flex-wrap: wrap; }
   .ed-dock .dock-ctx .info { min-width: 0; flex-basis: 100%; font-size: 12px; overflow-wrap: anywhere; }
   .ed-dock .dock-ctx .thumb { max-width: 48px; max-height: 36px; object-fit: contain; }
   /* 工单位于窄侧栏。长升级费用可以换行，拆下和维修键不能挤出屏幕。 */
-  .ed-dock .dock-ctx .acts { flex-wrap: wrap; justify-content: flex-start; flex: 0 0 100%; min-width: 0; scroll-margin-bottom: 54px; }
+  .ed-dock .dock-ctx .acts { flex-wrap: wrap; justify-content: flex-start; flex: 0 0 100%; min-width: 0; }
   .ed-dock .dock-ctx .acts .btn { flex: none; max-width: 100%; white-space: normal; min-height: 32px; }
   .ed-cat { flex-direction: column-reverse; min-height: 0; gap: 2px; }
   .ed-cat .ed-panel { flex: none; min-height: 0; max-height: none; border-width: 6px; }
@@ -2425,6 +2424,14 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 
 /* 交易只随右侧当前选件出现，过载警示随车况解除。 */
 .inventory-trade { display: flex; justify-content: flex-end; gap: 6px; padding: 0 8px 8px; }
+/* 横屏转回竖屏后恢复清单原有的两行布局。 */
+.inventory-choice { display: contents; }
+@media (orientation: landscape) and (max-width: 1100px) {
+  .inventory-choice { display: flex; flex-direction: column; min-width: 0; background: rgba(181, 156, 108, .25); }
+  .inventory-choice.above { flex-direction: column-reverse; }
+  .inventory-choice .inventory-trade { gap: 4px; padding: 4px; }
+  .inventory-choice .btn { flex: 1; min-width: 0; padding-inline: 2px; white-space: normal; overflow-wrap: anywhere; }
+}
 /* 松开试摆后，报价跟着选中的纸条。两次购买操作相互独立，窄屏允许分行。 */
 .inventory-trade.preview { flex-wrap: wrap; justify-content: center; padding: 4px 5px 8px; }
 .inventory-trade.preview .btn { min-width: 0; max-width: 100%; white-space: normal; height: auto; }
@@ -2451,14 +2458,17 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .power-severe { color: #b8391b; outline: 2px solid #b8391b; outline-offset: 2px; }
  .power-stop-note { display: block; grid-column: 1 / -1; font: 12px/1.4 "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }
 
-/* 窄屏两个操作仍紧邻并排，维修名称和报价可在自己的按钮内折行。 */
+/* 窄屏每个操作独占一列，故障提示另占一行，避免批量购买把维修挤到出战键下方。 */
 @media (max-width: 1100px) {
   .ed-exits { flex: 1; justify-content: flex-end; gap: 4px; }
-  .ed-repair-slot { gap: 4px; }
-  .ed-buy-all { min-width: 0; min-height: 36px; padding: 2px 4px; white-space: normal; font-size: 12px; }
-  /* 试装故障仍在出战键上方可见，不挤占三项操作的横向点击空间。 */
-  .ed-exits:has(.ed-buy-all) .ed-lever { position: relative; inset: auto; }
-  .ed-exits:has(.ed-buy-all) .ed-exit-warn { position: absolute; bottom: 100%; right: 0; width: max-content; max-width: 80vw; }
   .ed-exits .ed-lever { display: flex; flex-wrap: wrap; justify-content: center; }
-  .ed-exits .ed-repair-button { min-height: 36px; padding: 2px 4px; gap: 3px; flex-wrap: wrap; justify-content: center; font-size: 12px; }
+  .ed-exits:has(.ed-repair-button) { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); align-items: stretch; }
+  .ed-exits:has(.ed-repair-button) :is(.ed-repair-slot, .ed-lever) { display: contents; }
+  .ed-exits .ed-repair-all { min-width: 0; }
+  .ed-exits .ed-repair-button { min-width: 0; width: 100%; height: 100%; min-height: 36px; padding: 2px 4px;
+    gap: 3px; flex-wrap: wrap; justify-content: center; white-space: normal; font-size: 12px; }
+  .ed-exits .ed-exit-warn { font-size: 12px; }
+  .ed-exits:has(.ed-buy-all) { grid-template-columns: repeat(3, minmax(0, max-content)); }
+  .ed-exits:has(.ed-buy-all) button { min-width: 0; min-height: 36px; padding-inline: 1px; gap: 2px;
+    font: bold 12px/1.15 "Microsoft YaHei", Arial, sans-serif; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; }
 }

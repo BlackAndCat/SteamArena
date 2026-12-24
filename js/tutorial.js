@@ -42,11 +42,9 @@ SA.Guide = (() => {
       if (t && t.isConnected && t.getClientRects().length) {
         const r = locate ? locate() : t.getBoundingClientRect(), pad = 4;
         // 卷出目录的物品仍有布局坐标。只框滚动区中实际可见的部分，不能把框画到旁边的蓝图或工单上。
-        const side = t.closest?.('.ed-landscape-controls');
-        const clip = (side || t.closest?.('.panel-list'))?.getBoundingClientRect();
+        const clip = (t.closest?.('.ed-landscape-scroll') || t.closest?.('.panel-list'))?.getBoundingClientRect();
         const top = clip ? Math.max(r.top, clip.top) : r.top;
-        const bottom = side ? Math.min(r.bottom, side.querySelector('.ed-landscape-exit').getBoundingClientRect().top)
-          : clip ? Math.min(r.bottom, clip.bottom) : r.bottom;
+        const bottom = clip ? Math.min(r.bottom, clip.bottom) : r.bottom;
         if (r.width > 0 && bottom > top) {
           el.style.cssText = `left:${Math.round(r.left - pad)}px;top:${Math.round(top - pad)}px;width:${Math.round(r.width + pad * 2)}px;height:${Math.round(bottom - top + pad * 2)}px`;
           el.hidden = false;

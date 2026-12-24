@@ -221,6 +221,7 @@ SA.BUILD_VIS += '+shop-preview-copy'; // 商店开关的中英文说明与试摆
 SA.BUILD_VIS += '+landscape-gifts'; // 矮横屏首胜战报同时显示战绩、奖励剪影与揭晓操作。
 SA.BUILD_VIS += '+qualifier-recap'; // 海选展开实伤时，敌车图纸和逐件翻页键一起入画。
 SA.BUILD_VIS += '+workshop-clearance'; // 射界受挡的落件保留黄线，去掉错误的连接故障提示。
+SA.BUILD_VIS += '+landscape-trade'; // 横屏选件时露出买卖键，维修与出战单独占一行。
 SA.BUILD_VIS += '+war-audition'; // 本机战斗试听：按武器和受击模块选取短混音。
 SA.BUILD_VIS += '+war-queen-wreck'; // 女王炮尾与击毁分轨，玻璃铜罐、破坏、弹道和传动。
 SA.BUILD_VIS += '+war-venues'; // 巨炮爆压对照，界面、车间操作与四地观众和环境。

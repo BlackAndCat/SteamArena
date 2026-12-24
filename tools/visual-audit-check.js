@@ -597,6 +597,11 @@ function guideFrames() {
   anchor.scrollIntoView = () => {};
   anchor.matches = () => false;
   anchor.dataset = {};
+  // 横屏首炮教学还没有出战键。高亮只跟随目录的实际滚动范围。
+  let rowTop = 185;
+  const scroll = { getBoundingClientRect: () => ({ top: 66, bottom: 220 }) };
+  anchor.closest = selector => selector === '.ed-landscape-scroll' ? scroll : null;
+  anchor.getBoundingClientRect = () => ({ left: 360, right: 554, width: 194, top: rowTop, bottom: rowTop + 50, height: 50 });
   doc.querySelector = sel => sel === '#modal' ? { hidden: true } : sel === '.vn' ? null : anchor;
   let next = 0, check;
   context.requestAnimationFrame = fn => { frames.set(++next, fn); return next; };
@@ -610,10 +615,14 @@ function guideFrames() {
   SA.Story = { seen: () => false, mark() {} };
   SA.StoryData = { get: () => [SA.Config.text('editor_c9f16bb1e9d3')] };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/tutorial.js'), 'utf8'), context);
-  SA.Guide.focusStep('garage.power', anchor, '', () => {});
+  SA.Guide.focusStep('garage.pick_cannon', anchor, '');
   assert.strictEqual(frames.size, 1, '首次聚焦重复申请动画帧');
+  const spot = doc.body.children.find(el => el.className === 'guide-spot dim');
+  assert(!spot.hidden && spot.style.cssText.includes('height:43px'), '库存高亮越过滚动区下边缘');
   const [tick] = frames.values();
+  rowTop = 225;
   frames.clear(); tick();
+  assert(spot.hidden, '已完全卷出目录的零件仍在高亮');
   SA.current = 'arena'; check();
   assert.strictEqual(frames.size, 0, '离开车间后仍在刷新聚焦');
   assert.strictEqual(check, null, '离开车间后仍在轮询提示');

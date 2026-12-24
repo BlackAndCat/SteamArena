@@ -17,7 +17,7 @@ SA.Editor = (() => {
   // sel：准备连续放置的库存 / 商店键（id 或 id@材料，见 SA.invKey）；pick：车上选中的格子 { layer, r, c }
   // dock：底部操作栏显示「模块」还是「蓝图库」；bp：展开管理操作的个人蓝图序号
   const st = { layer: 'body', sel: null, pick: null, hover: null, stats: null, tab: 'all', plateOpen: null, press: null, drag: null, msg: null, noClick: false,
-    dock: 'mods', bp: null, shop: false, cat: loadCat(), zoom: 1, panX: 0,
+    dock: 'mods', bp: null, shop: false, cat: loadCat(), tradeAbove: false, zoom: 1, panX: 0,
     // up：升级材质模式（点模块逐件升级）；shift：Shift 是否按着（模式里预览全部升级）；flash：刚升级的模块闪一下金光
     up: false, shift: false, flash: null };
   // 商店分组的折叠状态记在本机
@@ -31,7 +31,7 @@ SA.Editor = (() => {
   const landscapeQuery = matchMedia('(orientation: landscape) and (max-width: 1100px)');
   const compactQuery = matchMedia('(max-width: 1100px)');
   const narrowTools = matchMedia('(max-width: 1580px)');
-  let editorEl, mainEl, catalogEl, orderEl, landscapeEl, paneSlotEl, landscapeExitEl, paneButtons, landscapePane = 'parts';
+  let editorEl, mainEl, catalogEl, orderEl, landscapeEl, landscapeScrollEl, paneSlotEl, landscapeExitEl, paneButtons, landscapePane = 'parts';
   landscapeQuery.addEventListener('change', syncLandscape);
   // 竖屏窗口也能跨过窄屏断点，此时只切换工具条，不重置所选零件和图层。
   for (const query of [compactQuery, narrowTools]) query.addEventListener('change', () => { if (viewEl?.isConnected) renderView(); });
@@ -229,7 +229,9 @@ SA.Editor = (() => {
       'data-editor-pane': pane, onclick: () => setLandscapePane(pane) }, SA.Config.text(pane === 'stats' ? 'editor_pane_stats' : 'editor_pane_parts')));
     paneSlotEl = h('div', { class: 'ed-landscape-slot' });
     landscapeExitEl = h('div', { class: 'ed-dock ed-landscape-exit' });
-    landscapeEl = h('aside', { class: 'ed-landscape-controls' }, h('nav', { class: 'ed-landscape-panes', 'aria-label': SA.Config.text('editor_panes') }, ...paneButtons), paneSlotEl, landscapeExitEl);
+    landscapeScrollEl = h('div', { class: 'ed-landscape-scroll' },
+      h('nav', { class: 'ed-landscape-panes', 'aria-label': SA.Config.text('editor_panes') }, ...paneButtons), paneSlotEl);
+    landscapeEl = h('aside', { class: 'ed-landscape-controls' }, landscapeScrollEl, landscapeExitEl);
     screen.append(editorEl);
     if (st.cats) workshopCats = SA.WorkshopCats?.create(editorEl, st.cats, () =>
       st.first || st.up ||
@@ -446,27 +448,35 @@ SA.Editor = (() => {
     renderAll();
   }
 
-  // 参数与零件共用侧栏槽位，完整内容由侧栏纵向滚动；切换不会重新创建编辑器。
+  // 触屏选件的工单跟在该件和报价之后，避免展开时把别的货架或分类推到手指下。
+  function placeLandscapeOrder() {
+    if (!landscapeQuery.matches) return;
+    const choice = !st.desktop && landscapePane === 'parts' && st.sel && invEl.querySelector('.inventory-choice');
+    if (choice) choice.after(orderEl);
+    else if (orderEl.parentElement !== landscapeScrollEl) landscapeScrollEl.insertBefore(orderEl, paneSlotEl);
+  }
+  // 参数与零件共用侧栏，转屏或从性能页回来时仍能看到当前选件。
   function setLandscapePane(pane) {
     landscapePane = pane;
     const active = landscapeQuery.matches;
     sheetEl.classList.toggle('hidden', active && pane !== 'stats');
     catalogEl.classList.toggle('hidden', active && pane !== 'parts');
+    placeLandscapeOrder();
     paneButtons.forEach((button) => {
       const selected = button.dataset.editorPane === pane;
       button.classList.toggle('on', selected);
       button.setAttribute('aria-pressed', String(selected));
     });
+    if (active && pane === 'parts' && st.sel) revealTrade();
   }
   // 回到竖屏/桌面时恢复原来的三块区域与工具条位置，维持原布局和交互。
   function syncLandscape() {
     if (!editorEl || !editorEl.isConnected) return;
     if (landscapeQuery.matches) {
       editorEl.append(landscapeEl);
-      landscapeEl.prepend(viewEl);
-      landscapeEl.insertBefore(orderEl, paneSlotEl);
+      landscapeScrollEl.prepend(viewEl);
       paneSlotEl.append(sheetEl, catalogEl);
-      // 只固定出口，长工单与目录继续正常滚动，避免选件信息遮住可用零件。
+      // 维修和出战独占底行，目录滚动时不能透到按钮下面。
       landscapeExitEl.append(exitsEl);
     } else {
       editorEl.prepend(sheetEl);
@@ -1137,15 +1147,39 @@ SA.Editor = (() => {
       } });
   }
 
-  function selectInv(key, keyboard) {
+  // 点选时先保持原行的位置，转到横屏时也要露出整组按钮。
+  function revealTrade(before, tapY) {
+    const choice = invEl.querySelector('.inventory-choice');
+    if (!choice) return;
+    if (before) {
+      const view = landscapeScrollEl.getBoundingClientRect();
+      const box = choice.getBoundingClientRect(), height = box.height - before.height;
+      const below = view.bottom - before.bottom;
+      st.tradeAbove = below < height && before.top - view.top > below;
+      landscapeScrollEl.scrollTop += box.top - before.top + (st.tradeAbove ? height : 0);
+    }
+    choice.scrollIntoView({ block: 'nearest' });
+    // 短清单可能没有足够的滚动余量。若买卖键移到了原点击处，就把它们换到选件另一侧。
+    if (before) {
+      const box = choice.getBoundingClientRect();
+      if (tapY < box.bottom - before.height) st.tradeAbove = false;
+      else if (tapY >= box.top + before.height) st.tradeAbove = true;
+      choice.classList.toggle('above', st.tradeAbove);
+    }
+  }
+  function selectInv(key, event) {
     if (st.noClick) return;
     if (st.first && st.build) return;
+    const keyboard = event?.detail === 0;
+    const before = landscapeQuery.matches && !st.first && event?.currentTarget?.getBoundingClientRect();
+    st.tradeAbove = false;
     st.hover = null;
     st.sel = st.sel === key ? null : key;
     SA.WarAudio?.ui(st.sel ? 'pick' : 'click');
     st.pick = null; st.up = false;
     if (st.sel) st.layer = SA.V.layerOf(kid(key));
     renderAll();
+    if (before && st.sel) revealTrade(keyboard ? null : before, event.clientY);
     if ((learningCannon() && st.sel === 'cannon_s') || st.armor) guideWorkshop();
     if (keyboard && st.sel && !st.shop && !stageWorkbench() && stockCell(key) && cycleFit(0)) {
       cv.tabIndex = -1;
@@ -1321,7 +1355,7 @@ SA.Editor = (() => {
     st.dock = k; st.sel = st.pick = st.bp = st.msg = null; st.up = false;
     if (landscapeQuery.matches) setLandscapePane('parts');
     renderAll(); invEl.scrollTop = 0;
-    if (landscapeQuery.matches) landscapeEl.scrollTop = 0;
+    if (landscapeQuery.matches) landscapeScrollEl.scrollTop = 0;
   }
   function renderView() {
     viewEl.innerHTML = '';
@@ -1542,7 +1576,7 @@ SA.Editor = (() => {
         // 选中车上实物时也会临时列出该行。驾驶舱、专属件及高阶材料没有对应商品，不挂虚构价签。
         const soldHere = activeKey === key ? !stockIdentity(key) && mt === SA.buyMt(id) && buyable(id) : !n && shop;
         // 清单只放大图、名字、材质和数量；属性、修理难度、说明都在悬浮纸条里（2026-09-30 用户：要清爽，名字最要紧）
-        const row = h('button', { class: `mrow cat-${m.cat} ${activeKey === key ? 'sel' : ''} ${n ? '' : 'unowned'}`, 'data-page-key': `inventory:${key}`, onclick: e => selectInv(key, e?.detail === 0) },
+        const row = h('button', { class: `mrow cat-${m.cat} ${activeKey === key ? 'sel' : ''} ${n ? '' : 'unowned'}`, 'data-page-key': `inventory:${key}`, onclick: e => selectInv(key, e) },
         h('span', { class: 'pic' }, bigPic(id, mt, cell?.look)),
         h('span', { class: 'mid' },
           h('span', { class: 'nm' }, SA.uniqueRule(cell)?.name || m.name), h('span', { class: 'mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id))),
@@ -1556,13 +1590,19 @@ SA.Editor = (() => {
         row.addEventListener('pointerdown', (e) => { if (e.button === 0) beginPress(e, { kind: 'inv', id, key }); });
         row.addEventListener('pointermove', onMove);
         row.addEventListener('pointercancel', cancelPress);
-        invEl.append(row);
         // 选中模块才展示买卖；教学结束且商店开放后才能交易，按钮不进入拖动事件。
+        let trade = null;
         if (activeKey === key && has('shop') && !st.first) {
           const actions = h('div', { class: 'inventory-trade', 'data-module-trade': key },
             soldHere ? h('button', { class: 'btn small', onclick: () => buyOne(id) }, buyLabel(id)) : null,
             n ? h('button', { class: 'btn small', onclick: () => sellOne(key) }, SA.Config.text('editor_822dd009ddaf', money(S.sellStockInfo(id, mt, stockIdentity(key)).value))) : null);
-          if (actions.childElementCount) invEl.append(actions);
+          if (actions.childElementCount) trade = actions;
+        }
+        if (trade && st.sel) {
+          invEl.append(h('div', { class: `inventory-choice${st.tradeAbove ? ' above' : ''}` }, row, trade));
+        } else {
+          invEl.append(row);
+          if (trade) invEl.append(trade);
         }
         // 选中时不再展开对照表（2026-09-30 用户：只要悬浮纸条）
       }
@@ -1572,6 +1612,7 @@ SA.Editor = (() => {
       h('b', {}, SA.Config.text("editor_934c41f01b3a")),
       h('span', { class: 'muted' }, has('shop') && !st.first ? SA.Config.text("editor_8f7abe76989b") : SA.Config.text("editor_f7a79c7f5b47")),
       has('shop') && !st.first ? h('button', { class: 'btn primary', onclick: () => setShop(true) }, SA.Config.text("editor_e3e0b1d93238")) : null));
+    placeLandscapeOrder();
     invEl.scrollTop = keep;
   }
 
