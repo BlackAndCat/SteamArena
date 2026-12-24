@@ -480,7 +480,12 @@ SA.PX.ui = (() => {
     if (len) k.r(8 + len, 3, 1, 4, R4[0]);
     if (o.d) { const a = Math.round(Math.min(1, pct + Math.min(0, o.d)) * L), b = Math.round(Math.min(1, pct + Math.max(0, o.d)) * L), col = o.good === false ? P.fire[2] : P.gauge[2]; for (let x = a; x < b; x++) for (let y = 3; y < 7; y++) if ((x + y) % 2 === 0) k.p(8 + x, y, col); }
     if (o.lim != null) { const lx = 8 + Math.round(o.lim * L); k.r(lx, 0, 1, 11, P.fire[1]); k.p(lx - 1, 0, P.fire[1]); k.p(lx + 1, 0, P.fire[1]); }
-    k.g.drawImage(X.gear(5, 7, X.RAMP.brass, len * 0.35), 0, 0);
+    if (!o.split) k.g.drawImage(X.gear(5, 7, X.RAMP.brass, len * 0.35), 0, 0);
+    else {
+      const strip = X.C(W - 6, 11);
+      strip.g.drawImage(k.c, -6, 0);
+      return strip.c;
+    }
     return k.c;
   }
   // g = { k, name, val, pct, delta }；o = { w, lim, light }
@@ -490,8 +495,11 @@ SA.PX.ui = (() => {
     const good = !g.delta || (['weight', 'heat', 'power'].includes(g.k) ? g.delta < 0 : g.delta > 0);
     const color = g.caution ? '#925009' : bad ? X.RED : o.light ? '#e4e0d6' : X.INK;
     const val = String(g.val).replace(/\s/g, '');
+    // 齿轮保持正方形，只让后面的刻度条随可用宽度伸缩。
+    const strip = img(rack(g.pct, { k: g.caution ? 'hp' : g.k, over: bad && !g.caution, d: g.delta, good, lim: o.lim, w: o.w, split: true }));
+    const wheel = img(X.gear(5, 7, X.RAMP.brass, Math.round(Math.min(1, g.pct) * ((o.w || 70) - 10)) * 0.35));
     return h('div', { class: 'px-row', style: `grid-template-columns:44px ${(o.w || 70) * 2}px 1fr;${o.light ? 'color:#e4e0d6;text-shadow:2px 2px 0 #0b0e15' : ''}` }, h('span', { class: 'nm' }, g.name),
-      img(rack(g.pct, { k: g.caution ? 'hp' : g.k, over: bad && !g.caution, d: g.delta, good, lim: o.lim, w: o.w })),
+      h('span', { class: 'px-rack' }, strip, wheel),
       h('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end' }, num(val, color, o.light ? P.dark[0] : undefined), g.delta ? num(g.delta > 0 ? '▲' : '▼', good ? P.gauge[1] : X.RED) : null));
   }
   // 现金计数器。明确传入声望或材料的旧面板才显示附加图标。

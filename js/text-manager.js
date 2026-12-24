@@ -835,7 +835,7 @@ SA.Text = (() => {
     if (document.head) {
       // 首页在脚本下载前已设遮罩；沿用它，待本地和文件覆盖均应用后再显示。
       startupStyle = document.getElementById('sa-text-startup-hide') || document.createElement('style');
-      startupStyle.textContent = 'body{opacity:0!important}';
+      if (!startupStyle.textContent) startupStyle.textContent = 'body{opacity:0!important}';
       if (!startupStyle.isConnected) document.head.append(startupStyle);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });

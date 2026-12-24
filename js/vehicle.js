@@ -353,13 +353,11 @@ SA.V = (() => {
     if (id === 'buffer_armor' && anyAhead(O, r, c, fp(id).w, fp(id).h)) return SA.Config.text('vehicle_armory_buffer_front');
   }
 
-  // 炮口净空分成两档。直射炮前方有东西时不能落件，高抛炮允许落件但要用黄色斜杠提醒射界受限。
-  // 只检查主体层的炮族，机枪、特殊喷射武器和侧炮不占这条正面射界。
+  // 主体层所有低弹道武器共用正面射界。车间允许带警告落件，高抛只提示、直射失能。
   const fireGunKind = (id, cell = null) => {
     const live = cell?.id || id, m = M[live];
-    const cannonFamily = /^cannon(?:_|$)/.test(live) || ['siege_cannon', 'scatter_gun'].includes(live);
     if (!m || m.layer !== 'body' || !SA.isGun(live)) return null;
-    if (m.arc === 'low' && cannonFamily) return 'direct';
+    if (m.arc === 'low') return 'direct';
     if (m.arc === 'high' && m.indirect) return 'indirect';
     return null;
   };
@@ -369,7 +367,7 @@ SA.V = (() => {
     if (!m || !fits(r, c, f.w, f.h)) return null;
     const body = occ(v, 'body'), side = occ(v, 'side'), conflicts = [];
     const occupiedAhead = (row, start) => {
-      for (let cc = start; cc < K.COLS; cc++) if (body[row][cc] || side[row][cc]) return cc;
+      for (let cc = start; cc < K.COLS; cc++) if ([body[row][cc], side[row][cc]].some(o => o && alive(o.cell))) return cc;
       return -1;
     };
     const add = (kind, row, start, end, source) => conflicts.push({
@@ -380,7 +378,7 @@ SA.V = (() => {
     for (let rr = r; rr < r + f.h; rr++) for (let cc = c; cc < c + f.w; cc++)
       for (let gr = 0; gr < K.ROWS; gr++) for (let gc = 0; gc < K.COLS; gc++) {
         const gun = v.body[gr][gc], kind = gun && fireGunKind(gun.id, gun);
-        if (!kind) continue;
+        if (!kind || !alive(gun)) continue;
         const gf = fp(gun.id), barrelRow = gr + gf.h - 1;
         if (rr === barrelRow && cc >= gc + gf.w) add(kind, rr, gc + gf.w, cc, gun);
       }
@@ -390,7 +388,7 @@ SA.V = (() => {
       const barrelRow = r + f.h - 1, end = occupiedAhead(barrelRow, c + f.w);
       if (end >= 0) add(ownKind, barrelRow, c + f.w, end, { id, r, c });
     }
-    // 直射炮必须优先于高抛警告，确保硬限制不会被黄色提示绕过。
+    // 同一落点既挡直射也挡高抛时优先提示失能。
     return conflicts.find(x => x.kind === 'direct') || conflicts[0] || null;
   }
   function directFireFrontIssue(v, id, r, c, cell = null) {
@@ -802,6 +800,15 @@ SA.V = (() => {
     return { speed: remaining, reload: 0.05 + 0.95 * remaining };
   }
 
+  // 只在展开热量提示时计算单组持续射击，其他组停火，全部装填手可辅助本组。
+  function groupHeat(s) {
+    return Object.entries(s.groupRates || {}).map(([id, { rate, count }]) => {
+      const loaders = Math.min(count, s.drivers) + 0.5 * Math.min(count, Math.max(0, s.drivers - count));
+      const kw = rate * s.power * loaders / count;
+      return { id, time: overheatTime(kw, s.cool, s.water, s.dryCool, s.waterSave, s.heatCapacity,
+        Math.min(s.supply, s.demand), s.boilerHeat) };
+    });
+  }
   function overheatTime(weaponKw, coolRate, water, dryCool, waterSave, capacity, shaftKw, heatKw, thermalInput = {}) {
     thermalCounters.cpuForecastCalls++;
     let heat = 0;
@@ -926,7 +933,10 @@ SA.V = (() => {
     s.power = power.reload;
     const util = s.supply ? Math.min(1, s.demand / s.supply) : 0;
     const weapons = [];
-    each(v, (cell, r, c, layer) => { if (alive(cell) && SA.isGun(cell.id)) weapons.push({ cell, r, c, layer }); });
+    each(v, (cell, r, c, layer) => {
+      if (!alive(cell) || !SA.isGun(cell.id)) return;
+      if (!s.blocked.some(b => b.layer === layer && b.r === r && b.c === c)) weapons.push({ cell, r, c, layer });
+    });
     // 同型炮共享瞄点，前后排都计入可用火力。驾驶员数量决定同时操控的组数。
     const crew = crewPlan(weapons, s.drivers, null);
     s.gunGroups = crew.groups.length;
@@ -935,17 +945,22 @@ SA.V = (() => {
     const crewRate = weapons.length ? (Math.min(crew.loaders, weapons.length)
       + crew.assistRate * Math.min(Math.max(0, crew.loaders - weapons.length), weapons.length)) / weapons.length : 0;
     let weaponHeat = 0;
+    s.groupRates = {};
     each(v, (cell, r, c, layer) => {
       const m = SA.modForVehicle(cell, v);
       if (!alive(cell) || !SA.isWeapon(cell.id)) return;
       s.weapons++;
       // 近战不占射击装填组，纸面伤害沿用独立活塞冷却，避免不存在 reload 的除法。
       if (m.punch) { s.dps += m.punch / m.punchCd * s.power; weaponHeat += (m.heat || 0) / m.punchCd * s.power; return; }
+      if (s.blocked.some(b => b.layer === layer && b.r === r && b.c === c)) return;
       // 与战斗共用辅助件汇总倍率，纸面输出不再重复应用装弹、散布和晃动收益。
       const reload = m.reload * weaponReloadMul(v, r, c, layer) + (m.chargeTime || 0);
       const salvo = m.pellets || m.salvo || 1;
       const shotDps = m.dmgPerSec ? m.dmgPerSec * salvo : m.dmg * salvo / reload;
       const ownHeatRate = m.heatPerSec ? m.heat * m.reload / reload : m.heat / reload;
+      const group = s.groupRates[cell.id] ||= { rate: 0, count: 0 };
+      group.rate += ownHeatRate;
+      group.count++;
       const splash = m.splash ? (m.splash.k * Math.PI * m.splash.r * m.splash.r / (K.CELL * K.CELL)) : 0;
       s.dps += (shotDps * Math.max(0.4, 0.95 - (m.spread || 0) * ax.spread * 0.03 + s.acc)) * s.power * crewRate;
       s.salvoDps += shotDps * s.power * crewRate;
@@ -983,7 +998,7 @@ SA.V = (() => {
     if (!s.boilers) s.problems.push(SA.Config.text("vehicle_fdab84d99c43"));
     // 出战先按原始载重判定，正差额最少显示 0.1 kg，避免两端同为 12.6 t 或舍入为零。
     s.overloadKg = s.chassis && s.loadKg > s.load ? Math.max(0.1, +(s.loadKg - s.load).toFixed(1)) : 0;
-    if (s.overloadKg) s.problems.push(SA.Config.text("vehicle_4fe380eb9d59", SA.tons(s.overloadKg, 4), SA.tons(s.load)));
+    if (s.overloadKg) s.problems.push(SA.Config.text("vehicle_4fe380eb9d59", SA.loadMass(s.overloadKg), SA.tons(s.load)));
     s.issues = issues(v);
     const directReason = SA.Config.text('vehicle_armory_direct_front');
     const structuralIssues = s.issues.filter(issue => issue.reason !== directReason);
@@ -1252,5 +1267,5 @@ SA.V = (() => {
   }
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
-  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance };
+  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance };
 })();

@@ -191,8 +191,9 @@ function run() {
     const id = rule.stages[slot] || rule.cars[slot - rule.stages.length].name;
     expected.encounters[id] = true;
     expected.battles++;
-    // 直接判负夹具没有击破武器且用时极短，只有保留武器或速胜目标可以达成。
-    const bonus = outcome === 'win' && ['intactGun', 'quick'].includes(entry.goal) ? entry.bonus : 0;
+    // 直接判负夹具没有击破武器、无伤且用时极短。
+    const bonus = outcome === 'win' ? entry.goals.reduce((n, g) =>
+      n + (['intactGun', 'quick', 'unhurt'].includes(g.goal) ? g.bonus : 0), 0) : 0;
     expected.commercialRecord.since++;
     if (outcome === 'win') { expected.commercialRecord.wins++; expected.commercialRecord.streak++; }
     else expected.commercialRecord.streak = 0;

@@ -230,3 +230,4 @@ SA.BUILD_VIS += '+queen-roll'; // 本机实战默认重低轰鸣，声音对照�
 SA.BUILD_VIS += '+arena-cues'; // 保留齐奏报捷，重写四曲，补齐七首短曲和十六组本机音效。
 SA.BUILD_VIS += '+arena-audio-default'; // 普通入口启用整套混音，战役开场给号令留出空间。
 SA.BUILD_VIS += '+four-views'; // 四向布景、海选散座、车间猫探爪与装拆、拉杆号令、终场连铃和单车战报。
+SA.BUILD_VIS += '+workshop-dec24'; // 窄屏仪表与操作、试装出战、战报简介、友谊赛和车间配乐。

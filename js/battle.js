@@ -354,6 +354,38 @@ SA.Battle = (() => {
     return { arm: Math.max(1, x - rear), height: mean(1), inertia: Math.max(C * C, mean(2) - 2 * rear * x + rear * rear) };
   }
 
+  // 铲尖行程和履带附着力共同限制能做的功。按每公斤折算为重心能升高的像素，
+  // 与绕后支点翻过最高点所需的高度差比较。宽履带的同一行程只能转过更小的角度。
+  function scoopLimit(a, d, speed) {
+    const { arm, height, inertia } = moments(d), span = Math.max(C, d.frame.nose - d.frame.rear);
+    const g = SA.Phys.GRAVITY / SA.Phys.PX_M, ratio = a.mass / d.mass;
+    const angle = d.tip - (d === B?.p ? 1 : -1) * Math.atan(d.kw || 0);
+    const rise = angle >= Math.atan2(arm, height) ? 0 : Math.hypot(arm, height) - height * Math.cos(angle) - arm * Math.sin(angle);
+    const grip = Math.min(1.05, 0.48 * ratio);
+    const stroke = Math.min(32, 0.62 * span);
+    const work = grip * stroke + Math.min(0.45 * stroke, speed * speed / (2 * g) * ratio * 0.36);
+    // 低平车在越过支点之前就会从斜铲上滑下，余下推力消耗在履带打滑上。
+    const travel = Math.min(work, (arm * stroke / span) * 1.35);
+    return { omega: Math.sqrt(2 * g * travel / inertia), stable: rise > travel, grip, rise, travel };
+  }
+  // 商业签也按实车满水质量和同一铲程估算；没有低位铲口或对手前缘没有履带时不派此任务。
+  function canScoopOver(player, enemy) {
+    const support = v => {
+      const stats = SA.V.stats(v, { deferHeat: true });
+      const s = { v, water: stats.water, waterMax: stats.water, mass: stats.weight / 1000, tip: 0 };
+      s.frame = supportFrame(s);
+      const row = SA.V.occ(v, 'body')[K.ROWS - 1];
+      s.front = row.findLast(o => o && alive(o.cell));
+      return s;
+    };
+    const a = support(player), d = support(enemy);
+    if (a.front?.cell.id !== 'bucket' || a.front.r !== K.ROWS - 2 || d.front?.cell.id !== 'track' ||
+        a.mass < d.mass * T.SCOOP_MASS_RATIO) return false;
+    // 给阻尼、悬挂和推举时已消耗的功留出余量。
+    const { rise, travel } = scoopLimit(a, d, 0);
+    return rise < travel * 0.65;
+  }
+
   // 翻起后逐件投影矩形的四角，车尾悬挑、炮塔先着地时把支点抬高。姿态同时用于射击和反查命中。
   function placeTipped(s) {
     const dir = isP(s) ? 1 : -1, { rear, hull } = s.frame;
@@ -1444,12 +1476,11 @@ SA.Battle = (() => {
         a.scoop || rowFrontAny(d, track.r) !== track || !canDrive(a)) return;
     const moving = speed > T.RAM_SPEED_THRESHOLD;
     if (!moving && (a.dir !== dir || a.spooling || a.driveTargetVx * dir <= 0)) return;
-    const { rear, nose } = d.frame;
-    const thrust = moving ? speed : Math.min(105, a.speed * a.speedMul);
-    const lift = thrust * Math.min(3.6, (a.mass / d.mass - 1) * 3.6);
+    const limit = scoopLimit(a, d, moving ? speed : 0);
     // 铲臂只做一次行程，不重复结算接触伤害。油缸慢推比高速楔入需要更多时间。
     a.scoop = { blade: blade.cell, track: track.cell, age: 0, insert: moving ? 0.12 : 0.38,
-      moving, impulse: lift * (nose - rear) / moments(d).inertia, reach: 0, height: 0 };
+      moving, impulse: limit.omega, reach: 0, height: 0 };
+    if (limit.stable) B.scoopDrag = { a, d, blade: blade.cell, grip: limit.grip };
     a.events.scoop = (a.events.scoop || 0) + 1;
   }
 
@@ -1549,7 +1580,7 @@ SA.Battle = (() => {
     const cx = (rowEdge(p, rows[0].pc) + rowEdge(e, rows[0].ec)) / 2;
     const newImpact = !B.ramContact;
     // 允许贴住后再给油，等炉压上来才伸铲。每次接触只做一次有效行程，不重算碰撞伤害。
-    if (newImpact) B.scoopSpent = false;
+    if (newImpact) { B.scoopSpent = false; B.scoopDrag = null; }
     if (!B.scoopSpent && !p.scoop && !e.scoop) for (const x of rows) {
       if (x.g > 0 || x.r !== K.ROWS - 1 || x.re !== K.ROWS - 1) continue;
       catchTrack(p, e, x.pc, x.ec, closing);
@@ -1610,6 +1641,15 @@ SA.Battle = (() => {
       // 顶牛：按质量合成速度
       const v = (p.mass * p.vx + e.mass * e.vx) / (p.mass + e.mass);
       p.vx = v; e.vx = v;
+    }
+    // 抬不动的铲刃在履带下打滑。只制动向前的共同速度，后退或脱离接触立即放行。
+    if (B.scoopDrag) {
+      const { a, d, blade, grip } = B.scoopDrag, dir = isP(a) ? 1 : -1;
+      if (!alive(blade) || a.dir === -dir || !rows.some(x => (a === p ? x.pc : x.ec).cell === blade)) B.scoopDrag = null;
+      else if (B.scoopSpent && d.dir !== dir) {
+        const dv = Math.max(0, Math.min(dir * a.vx, dir * d.vx, dt * grip * SA.Phys.GRAVITY / SA.Phys.PX_M));
+        a.vx -= dir * dv; d.vx -= dir * dv;
+      }
     }
     // 分离，按质量分摊
     const ov = -gap;
@@ -3441,7 +3481,7 @@ SA.Battle = (() => {
       dealtParts: damageReport(report),
       // 传给战报的分数以停表时为准，终局举旗和战后维修均不再参与计分。
       timeout: B.timeout || null,
-      heatStop: B.heatStop, retreated: !!B.retreated, ram: B.ram,
+      heatStop: B.heatStop, retreated: !!B.retreated, ram: B.ram, toppled: !!B.e.events.tipped,
       humanId,   // 真人记录的 id：结算弹窗的一键评价按钮用它调 SA.HUMAN_BATTLES.feedback
     });
   }
@@ -3551,5 +3591,5 @@ SA.Battle = (() => {
     availablePower, canDrive, offWheels, canMelee, canLayMines, helpless, clockScores, clockRemaining, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
-  return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };
+  return { start, canScoopOver, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };
 })();

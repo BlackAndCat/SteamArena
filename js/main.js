@@ -2,13 +2,15 @@
 window.SA = window.SA || {};
 
 // 文本管理使用独立 locale JSON，其他 HTML5 游戏只需把 game 改成自己的标识即可复用。
-SA.Text.init({ game: 'steam-arena', locale: 'zh-CN', page: 'main' });
+SA.Text.init({ game: 'steam-arena', locale: 'zh-CN', page: 'main', toolbar: new URL(location.href).searchParams.has('editText') });
 
 // 版本标记：系统和视觉分别维护，控制台输入 SA.BUILD 可同时核对两条基线。
 SA.BUILD = [SA.BUILD_SYS, SA.BUILD_VIS].filter(Boolean).join(' / ');
 console.info(`蒸汽竞技场 build ${SA.BUILD}`);
 
 SA.current = null;
+// 车间旋律独立于本机环境声。战斗与车间共用音乐总线，进下一场前先撤下旧播放器。
+let workshopMusic = null;
 // 标记当前页面并刷新顶栏；页面自己负责渲染
 SA.go = (name) => {
   // 切页只回收提示。拉杆等明确达成的目标由各自的完成事件确认。
@@ -17,6 +19,16 @@ SA.go = (name) => {
   SA.PX.ui.tipHide();
   if (name === 'garage' && SA.current && SA.current !== name) SA.WarAudio?.ui('garage', 3);
   SA.current = name;
+  if (name === 'garage') {
+    if (!workshopMusic) {
+      workshopMusic = SA.Audio?.campaignMusic?.('Clockwork Workshop');
+      workshopMusic?.setLevel(0.55, 0);
+    }
+    workshopMusic?.resume();
+  } else if (workshopMusic) {
+    workshopMusic.dispose();
+    workshopMusic = null;
+  }
   if (name === 'battle') SA.Audio?.stopScore?.(true);
   SA.WarAudio?.room?.();
   delete document.body.dataset.yard;   // 院子（主页面 / 出战黑板）自己再标上

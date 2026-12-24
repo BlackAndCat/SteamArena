@@ -478,7 +478,7 @@ function checkLeagueReport() {
     assert.equal(find(modal, 'report-medal'), 0);
     assert(!modal.textContent.includes(reveal), '海选赛前已公布的奖品不必再次揭晓');
     const gift = button(SA.MODULES[id].name + ' ×1');
-    assert(gift && gift.disabled === !SA.isWeapon(id), '已揭晓的静态实物不应占据操作焦点');
+    assert(gift && !gift.disabled, '已揭晓的实物应能切换简介');
     assert(button(fixtures) && button(SA.Config.text('result_back_garage')));
     button(fixtures).events.click();
   }
@@ -655,8 +655,8 @@ function checkCommercialReport() {
   SA.S.arenaEntries('commercial');
   SA.S.d.commercial[0] = { slot: 6, recent: [], pool: [], offset: 0, fraction: 0, goalRoll: 0 };
   const entry = SA.S.arenaEntries('commercial')[0], money = SA.S.d.money;
-  assert.equal(entry.goal, 'quick');
-  assert.equal(entry.bonus, 20);
+  assert.equal(entry.goals[0].goal, 'quick');
+  assert.equal(entry.goals[0].bonus, 20);
   const res = play(entry, (b, api) => {
     // 短管的驾驶舱只靠下一格水罐托住。让它先挨一发非致命弹，实际击穿的是支点。
     const hit = (r, dmg) => {
@@ -683,14 +683,16 @@ function checkCommercialReport() {
   assert(!modal.textContent.includes(res.reason) && !modal.textContent.includes('不计战损和利息'));
   const checkBill = (base, bonus) => {
     const bill = find(modal, 'commercial-bill');
-    assert.deepStrictEqual(bill.children.map(row => row.textContent), [
+    const rows = bill.children.filter(row => row.className === 'earned-goal');
+    assert.equal(rows.reduce((n, row) => n + Number(row.textContent.split('£').pop()), 0), bonus);
+    assert.deepStrictEqual(bill.children.filter(row => row.className !== 'earned-goal').map(row => row.textContent), [
       SA.Config.text('state_290a6c1d1bac', '£' + base), SA.Config.text('league_bonus_pay', '£' + bonus),
       SA.Config.text('ui_e009c148d189') + ' +£' + (base + bonus),
     ]);
   };
   assert.equal(res.prize, entry.prize);
-  checkBill(entry.prize, entry.bonus);
-  assert.equal(SA.S.d.money, money + entry.prize + entry.bonus);
+  checkBill(entry.prize, entry.goals[0].bonus);
+  assert.equal(SA.S.d.money, money + entry.prize + entry.goals[0].bonus);
   const [own, enemy] = find(modal, 'loss-tabs').children;
   assert.equal(enemy['aria-pressed'], 'true');
   assert(modal.textContent.indexOf(SA.Config.text('ui_e009c148d189')) < modal.textContent.indexOf(SA.Config.text('loss_dealt')));
@@ -730,7 +732,7 @@ function checkCommercialReport() {
   };
   for (const retreat of [false, true]) {
     const gun = offer(), before = SA.S.d.money;
-    assert.equal(gun.goal, 'gun');
+    assert.equal(gun.goals[0].goal, 'gun');
     const lost = play(gun, (b, api) => {
       const [x, y] = api.modCenter(b.e, 'body', 8, 8 + b.eShift);
       b.shots.push({ x, y, vx: 0, vy: 0, g: 0, delay: 0, from: b.p, to: b.e,
@@ -743,16 +745,16 @@ function checkCommercialReport() {
     assert(lost.dealtParts.some(part => part.id === 'mg_heavy' && part.destroyed));
     SA.UI.afterBattle(lost);
     if (retreat) assert(!find(modal, 'commercial-bill'));
-    else checkBill(0, gun.bonus);
-    assert.equal(SA.S.d.money, before + (retreat ? 0 : gun.bonus));
+    else checkBill(0, gun.goals[0].bonus);
+    assert.equal(SA.S.d.money, before + (retreat ? 0 : gun.goals[0].bonus));
   }
   // 从实际库存装上铲斗，同一抽签值才会给累计撞击目标。先用一次真实接触累积伤害，再核对奖励门槛。
   assert(SA.V.canPut(SA.S.d.vehicle, 'bucket', 10, 9).ok);
   SA.V.mount(SA.S.d.vehicle, SA.S.takeStock('bucket', 1), 10, 9);
   for (const gap of [1, 0]) {
-    const ram = offer(), before = SA.S.d.money;
+    const entry = offer(), ram = entry.goals.find(g => g.goal === 'ramDamage'), before = SA.S.d.money;
     assert.equal(ram.goal, 'ramDamage');
-    SA.UI.afterBattle(play(ram, (b, api) => {
+    SA.UI.afterBattle(play(entry, (b, api) => {
       const move = api.modBox(b.p, 10, 9 + b.pShift, 'bucket').x1 - api.modBox(b.e, 10, 8 + b.eShift, 'track').x0;
       b.e.x += move; b.e.pivX += move;
       b.p.vx = 150;

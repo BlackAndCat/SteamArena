@@ -31,7 +31,9 @@ function run() {
   // 跳过教程后的原型机只有枪炮。抽到高难签也不应要求它用普通履带一次撞毁三件。
   for (let i = 0; i < 16; i++) {
     S.d.commercial[0].goalRoll = i / 16;
-    assert(!S.arenaEntries('commercial')[0].goal.startsWith('ram'));
+    const { goals } = S.arenaEntries('commercial')[0];
+    assert.equal(new Set(goals.map(g => g.goal)).size, 3);
+    assert(!goals.some(g => g.goal.startsWith('ram') || g.goal === 'topple'));
   }
   let vehicles = 0;
   for (let tier = 0; tier < 3; tier++) for (let slot = 0; slot < 12; slot++) {
@@ -43,6 +45,20 @@ function run() {
   }
   // 材料跟随不能把合法车变成超载车，全部七档材料和每个海选候选均用正式列表重建。
   const originalVehicle = V.clone(S.d.vehicle);
+  S.d.vehicle = V.showpiece(SA.RULES.friendly.rigs.find(r => r.id === 'bull'));
+  let offered = 0;
+  for (let slot = 0; slot < 12; slot++) {
+    for (const draw of S.d.commercial) draw.slot = slot;
+    for (const entry of S.arenaEntries('commercial')) {
+      assert.equal(new Set(entry.goals.map(g => g.goal)).size, 3);
+      assert(!entry.goals.some(g => g.goal === 'ramTrack'));
+      const topple = entry.goals.some(g => g.goal === 'topple');
+      assert.equal(topple, SA.Battle.canScoopOver(S.d.vehicle, entry.v));
+      if (topple) offered++;
+    }
+  }
+  assert(offered > 0 && offered < vehicles, '铲车应仅在部分对局获得掀翻目标');
+  S.d.vehicle = V.clone(originalVehicle);
   let materialVehicles = 0, qualifierCandidates = 0;
   for (let mt = 1; mt < SA.MATS.length; mt++) {
     V.each(S.d.vehicle, cell => { cell.mt = mt; cell.id = SA.materialId(cell.id, mt); cell.hp = V.maxHp(cell); });
@@ -63,7 +79,8 @@ function run() {
   S.d.vehicle = originalVehicle;
   S.d.camp.qualifiers = { wins: 0, draws: [] };
   // 票据覆盖全部目标的正反例；败局兑现后原签重试不能再领挑战奖金。
-  const goals = { gun: { win: false, dealtParts: [{ id: 'mg_s', destroyed: true }] },
+  const goals = { topple: { win: true, toppled: true }, unhurt: { win: true, taken: 0 }, damage: { dealt: 25 },
+    gun: { win: false, dealtParts: [{ id: 'mg_s', destroyed: true }] },
     intactGun: { win: true, dealtParts: [] }, quick: { win: true, time: 5 }, ramDamage: { ram: { damage: 1000 } },
     ramPeak: { ram: { peak: 1000 } }, ramTrack: { ram: { track: true } },
     ramParts: { ram: { broken: 5 } }, ramForced: { ram: { forced: true } } };
@@ -71,6 +88,7 @@ function run() {
     S.d.commercialRecord = undefined;
     S.d.money = 0;
     S.arenaEntries('commercial')[0].start();
+    delete S.d.commercialTicket.goals; // 旧签兼容
     Object.assign(S.d.commercialTicket, { goal, goalValue: goal === 'quick' ? 25 : 1, bonus: 35 });
     const before = S.d.money, out = settle(game, result);
     assert.equal(out.bonus, 35, goal);
@@ -83,9 +101,19 @@ function run() {
     }
     S.d.commercialRecord = undefined;
     S.arenaEntries('commercial')[0].start();
-    Object.assign(S.d.commercialTicket, { goal, goalValue: 1, bonus: 35 });
+    S.d.commercialTicket.goals = [{ goal, goalValue: 1, bonus: 35 }];
     assert.equal(settle(game, { ...result, retreated: true }).bonus, 0, goal + ' 撤退领奖');
   }
+  S.d.commercialRecord = undefined;
+  S.arenaEntries('commercial')[0].start();
+  S.d.commercialTicket.goals = [{ goal: 'ramDamage', goalValue: 25, bonus: 20 },
+    { goal: 'quick', goalValue: 50, bonus: 20 }, { goal: 'unhurt', bonus: 35 }];
+  const lost = settle(game, { ram: { damage: 25 } });
+  assert.equal(lost.bonus, 20);
+  lost.retryCommercial();
+  const retry = settle(game, { win: true, taken: 0, time: 45, ram: { damage: 25 } });
+  assert.equal(retry.bonus, 55);
+  assert.equal(retry.earned.length, 2);
   // 高现金锁存后降资产不会解除；新海选首胜解除且提供缓冲。
   S.d.commercialRecord = { wins: 10, streak: 3, since: 3, progress: 3 };
   S.d.money = 5000;

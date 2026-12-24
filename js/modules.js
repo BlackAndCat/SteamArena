@@ -72,9 +72,10 @@ SA.maxMt = (id) => SA.MODULES[id].maxMt || SA.MAT_MAX;
 SA.materialId = (id, mt) => id === 'flamer' && mt < 4 ? 'steamjet' : id === 'steamjet' && mt > 3 ? 'flamer' : id;
 // 模块重量（kg）：基础重量（按面积折算）+ 自身重量 + 改装加重
 SA.weightOf = (cell) => { const f = SA.fp(cell.id); return SA.K.WEIGHT_BASE * f.w * f.h / 4 + (SA.MODULES[cell.id].kg || 0) + (cell.lv || 0) * SA.K.UP_KG; };
-// 选件和主条按吨保留至多两位。付款前的微小差额可精确到 0.0001 吨，
-// 只改变读数，承重、碰撞和存档仍使用原始千克值。
+// 选件和主条按吨保留至多两位，承重、碰撞和存档仍使用原始千克值。
 SA.tons = (kg, digits = 2) => SA.Config.text('unit_tonnes', +(kg / 1000).toFixed(digits));
+// 小额余量用公斤，避免轻微超重显示成零吨。
+SA.loadMass = kg => Math.abs(kg) < 1000 ? SA.Config.text('unit_kilograms', +kg.toFixed(2)) : SA.tons(kg);
 SA.kmh = (pxs) => `${(pxs * SA.K.KMH).toFixed(1)} km/h`;
 // 动力与牵引的统一量纲：锅炉标称轴功率 kW，显示为公制马力 PS；1 L 冷却储水约为 1 kg。
 SA.Phys = {

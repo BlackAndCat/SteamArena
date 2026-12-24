@@ -40,11 +40,13 @@ V.each(S.d.vehicle, cell => { cell.hp = 0; });
 S.save();
 const original = JSON.stringify(S.d), saved = JSON.stringify([...memory]);
 const list = S.arenaEntries('friendly');
-assert.equal(list.length, rigs.length);
+assert.equal(list.length, 1);
+assert(!list[0].v && list[0].key === 'random');
 assert(list.every(e => e.prize === 0 && !e.gifts && !e.gift));
 let opts;
 SA.Battle.start = o => { opts = o; };
-list.find(e => e.key === 'fort').start();
+list[0].start();
+assert(rigs.some(spec => spec.id === opts.friendlyId));
 assert.equal(opts.frontGap, frontGap);
 assert(frontGap > 400 && bounds.right - bounds.left > 1280);
 for (const loser of ['p', 'e', 'both']) {
@@ -177,20 +179,29 @@ for (const mode of ['冲入', '镜像', '慢推', '履带断裂', '铲斗脱落'
     assert(a.scoop && !a.scoop.moving);
     b.keys.right = false;
   }
-  debug.step(3);
+  let peak = 0;
+  for (let i = 0; i < 180; i++) { frame(); peak = Math.max(peak, d.tip); }
   if (['轻车', '铲斗脱落', '中途松手', '断带'].includes(mode)) {
     assert(!d.tip && !d.events.tipped && !a.scoop, mode);
     if (mode === '轻车' || mode === '断带') assert(!a.events.scoop, mode);
   } else {
     assert.equal(a.events.scoop, 1, mode);
     assert.equal(a.events.ram, slow ? 0 : 1, mode);
-    // 贴地蛇的第二门炮为满足正前方留空而上移后，断带夹具可能只完成铲接而未在本步内翻车。
-    if (mode === '履带断裂' && !b.done) { assert(!d.events.tipped && !d.failureType); continue; }
-    assert.equal(b.result.winner, mirror ? 'e' : 'p', mode);
-    assert.equal(d.failureType, 'topple', mode);
+    assert(peak > 0 && peak < Math.PI / 12, `${mode} 抬头 ${peak}`);
+    assert(!d.events.tipped && !d.tip, mode);
+    if (mode === '冲入' || slow) assert(Math.abs(d.vx) < 1, '持续顶推稳固底盘应停止滑移');
     if (slow) assert.equal(d.taken, 0);
     if (mode === '履带断裂') assert.equal(d.v.body[10][14].hp, 0);
   }
+}
+
+assert(!SA.Battle.canScoopOver(car('bull'), car('viper')));
+assert(SA.Battle.canScoopOver(car('bull'), car('stilts')));
+for (const speed of [0, 92, 185]) {
+  const b = duel('bull', 'stilts');
+  b.p.x += 400; b.p.vx = speed; b.keys.right = true;
+  debug.step(5);
+  assert.equal(b.e.failureType, 'topple', `高脚车 ${speed}`);
 }
 
 // 只相差一公斤存水时也按接触当帧的整车质量裁定。重铲刚好跨过 1.35 倍门槛才可楔入。

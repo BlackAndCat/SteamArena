@@ -167,7 +167,7 @@ SA.Editor = (() => {
     st.build = d().opening?.phase === 'build';
     if (st.build && !stageWorkbench()) SA.Audio?.load?.(['cue.built']);
     if (SA.Camp.crownWins() === 3 && !d().camp.leagueIntro) SA.Audio?.load?.(['cue.league']);
-    st.desktop = !stageWorkbench() && matchMedia('(pointer: fine)').matches;
+    st.desktop = !stageWorkbench() && matchMedia('(pointer: fine)').matches && !compactQuery.matches;
     const intro = st.desktop && !!d().opening && lessonStage() <= 3 && !routeMode();
     st.armor = intro && armorTarget();
     st.first = intro && (lessonStage() <= 1 || !!st.armor);
@@ -856,7 +856,7 @@ SA.Editor = (() => {
     }
     const { overloadKg } = SA.V.stats(v, { deferHeat: true });
     if (!overloadKg) return null;
-    const warning = h('p', { class: 'warn bad' }, SA.Config.text('editor_up_overload', SA.tons(overloadKg, 4)));
+    const warning = h('p', { class: 'warn bad' }, SA.Config.text('editor_up_overload', SA.loadMass(overloadKg)));
     // 只在确定会超重的付款页试拆。每件分别从同一份升级后副本出发，不建议拆受损件、
     // 会折价的强化件、当前升级目标、带侧挂的支点或会令其他模块悬空的装甲。
     const choices = [];
@@ -888,7 +888,7 @@ SA.Editor = (() => {
     };
     const diff = [[SA.Config.text("editor_5ad0c596f2dc"), 'hp'], [SA.Config.text("editor_30e1196888bd"), 'dmg'], [SA.Config.text("editor_c9f16bb1e9d3"), 'supply'], [SA.Config.text("battle_327b54d04f71"), 'water'], [SA.Config.text("editor_6cac16b39789"), 'cool'], [SA.Config.text("editor_2a28bc59be31"), 'ram'], [SA.Config.text("editor_d1cffb2453cb"), 'punch'], [SA.Config.text("editor_6fd9e54a0016"), 'load'], [SA.Config.text("editor_c18d8f09cb26"), 'armor']]
       .filter(([, k]) => m0[k]).map(([n, k]) => `${n} ${value(m0, cell, k)} → ${value(m1, next, k)}`);
-    if (m1.water > m0.water) diff.push(SA.Config.text('editor_up_water_load', SA.tons(m1.water - m0.water, 4)));
+    if (m1.water > m0.water) diff.push(SA.Config.text('editor_up_water_load', SA.loadMass(m1.water - m0.water)));
     return [h('div', { class: 'dlg-item' }, SA.SPR.moduleCanvas(cell.id, 1, u.to), h('div', {}, h('b', {}, M[cell.id].name), ' ', SA.Camp.matChip(u.to),
       h('div', { class: 'muted' }, diff.join(' · ')))),
       u.mat.ingot ? h('p', { class: 'muted' }, SA.Config.text("editor_285778663729", `${SA.INGOTS[u.mat.ingot].name}`, `${(d().ingots[u.mat.ingot] || 0) - 1}`)) : null,
@@ -1144,10 +1144,31 @@ SA.Editor = (() => {
     pay({ title: fullName(id, SA.buyMt(id)), amount: SA.buyPrice(id), okLabel: SA.Config.text('editor_buy_one'), confirm: false,
       onPaid: () => { S.addInv(id, 1, SA.buyMt(id)); changed(); } });
   }
-  function buyTrials(list = trials()) {
+  const trialPrice = list => list.reduce((sum, item) => sum + SA.buyPrice(item.cell.id), 0);
+  function deploy() {
+    const pending = trials();
+    if (!pending.length) { SA.nav('arena'); return; }
+    const amount = trialPrice(pending), short = amount - rawState.d.money;
+    const text = SA.Config.text.bind(SA.Config);
+    const draft = st.draft, snapshot = JSON.stringify(draft);
+    const current = () => SA.current === 'garage' && st.draft === draft && JSON.stringify(draft) === snapshot;
+    SA.UI.dialog(text('editor_trial_title'), [
+      h('p', {}, text('editor_trial_total', pending.length, money(amount))),
+      short > 0 ? h('p', { class: 'warn' }, text('editor_trial_short', money(short))) : null,
+    ], [
+      { label: text(short > 0 ? 'editor_trial_finance' : 'editor_trial_buy', money(amount)), primary: true,
+        onClick: () => { if (current()) buyTrials(pending, () => SA.nav('arena')); } },
+      { label: text('editor_trial_discard'), onClick: () => {
+        if (!current()) return;
+        // 已付件和移动操作早已写入实车；只在明确放弃后离开本次试装副本。
+        SA.nav('arena');
+      } },
+    ], text('editor_trial_back'));
+  }
+  function buyTrials(list = trials(), after) {
     if (!list.length) return;
     const draft = st.draft, snapshot = JSON.stringify(draft), assets = realAssets();
-    const amount = list.reduce((sum, item) => sum + SA.buyPrice(item.cell.id), 0);
+    const amount = trialPrice(list);
     const valid = () => SA.current === 'garage' && st.draft === draft && JSON.stringify(draft) === snapshot && realAssets() === assets
       && list.every(({ cell, layer, r, c }) => veh()[layer][r][c] === cell && cell.workshopTrial && canPreview(stockKey(cell)));
     pay({ title: SA.Config.text(list.length > 1 ? 'editor_buy_all' : 'editor_buy_one'), amount,
@@ -1159,6 +1180,7 @@ SA.Editor = (() => {
         const history = S.workshopHistory();
         st.history = Object.fromEntries(Object.entries(history).map(([key, fn]) => [key, (...args) => rawState.withWorkshopDraft(st.draft, () => fn(...args))]));
         changed();
+        after?.();
       } });
   }
 
@@ -1246,7 +1268,7 @@ SA.Editor = (() => {
     if (!st.first || (ready && (!st.build || SA.Guide.seen('garage.name')) && !learningCannon() && !st.armor)) {
       leverEl.append(UI.btn(SA.Config.text('editor_b6a22acb6784'), { kind: st.build && !ready ? 'off' : 'pri', onclick: () => {
         if (st.first && st.build) SA.Guide.clear('until');
-        SA.nav('arena');
+        deploy();
       } }));
     }
     const stats = h('div', { class: 'px-stats' });
@@ -1286,7 +1308,8 @@ SA.Editor = (() => {
       detail('editor_5ad0c596f2dc', hpReading(item) + '/' + SA.V.maxHp(item)),
       st.first ? null : detail('editor_weight', SA.tons(SA.weightOf(item))),
       SA.Camp.matChip(item.mt || 1),
-      st.first ? null : ctxEl));
+      st.first ? null : ctxEl,
+      m.desc ? h('div', { class: 'part-description' }, m.desc) : null));
   }
 
   // 报价只含价格和黄色购买键，保持在最后选中或落下的试装件旁。
@@ -1319,7 +1342,7 @@ SA.Editor = (() => {
     const pending = trials();
     // 批量购买紧邻维修左侧，两项共用底部操作行。
     if (pending.length > 1) repairEl.append(h('button', { class: 'btn small primary ed-buy-all', 'data-page-key': 'editor:buy-all', onclick: () => buyTrials() },
-      SA.Config.text('editor_buy_all'), ' ', money(pending.reduce((sum, item) => sum + SA.buyPrice(item.cell.id), 0))));
+      SA.Config.text('editor_buy_all'), ' ', money(trialPrice(pending))));
     if (repairAll) repairEl.append(repairAll);
     renderTrialOffer(pending);
     const diagnosis = SA.WorkbenchDiagnostics?.(veh());
@@ -1345,9 +1368,9 @@ SA.Editor = (() => {
     // 触屏的出战按钮放在工单右端，首车装齐前禁用。
     leverEl.innerHTML = '';
     const assembling = d().opening?.phase === 'build';
-    leverEl.append(UI.btn(SA.Config.text("editor_b6a22acb6784"), { kind: assembling && !S.openingReady(s) ? 'off' : 'pri', sm: true, title: SA.Config.text("editor_3bdaf5a7cc79"), onclick: () => SA.nav('arena') }),
+    leverEl.append(UI.btn(SA.Config.text("editor_b6a22acb6784"), { kind: assembling && !S.openingReady(s) ? 'off' : 'pri', sm: true, title: SA.Config.text("editor_3bdaf5a7cc79"), onclick: deploy }),
       ...(s.canDeploy ? [] : [h('div', { class: 'px-hand px-prob ed-exit-warn', title: s.problems.join('\n') },
-        s.overloadKg ? SA.Config.text('editor_over_limit', SA.tons(s.overloadKg, 4)) : SA.Config.text("editor_c196582c3cc5", `${s.problems.length}`))]));
+        s.overloadKg ? SA.Config.text('editor_over_limit', SA.loadMass(s.overloadKg)) : SA.Config.text("editor_c196582c3cc5", `${s.problems.length}`))]));
   }
 
   // 窄屏使用一个切层键，图标下写当前层，读屏与悬停时说明按下后切到哪一层。
@@ -1394,6 +1417,9 @@ SA.Editor = (() => {
   const hpReading = cell => cell.hp > 0 ? Math.max(0.1, +cell.hp.toFixed(1)) : 0;
   function thumb(id, mt, look) { const cvs = SA.SPR.moduleCanvas(id, 0.75, mt, look); cvs.classList.add('thumb'); return cvs; }
 
+  const partNotes = id => M[id].desc ? h('details', { class: 'part-notes' },
+    h('summary', {}, SA.Config.text('editor_4262c45dc797')),
+    h('div', { class: 'part-description' }, M[id].desc)) : null;
   function renderCtx() {
     ctxEl.innerHTML = '';
     if (st.first) return;
@@ -1405,7 +1431,7 @@ SA.Editor = (() => {
         h('div', { class: 'info' },
           h('div', {}, h('b', {}, rule?.name || M[id].name), ' ', SA.UI.uniqueBadge(stockCell(key) || id), ' ', SA.Camp.matChip(mt), ' ', SA.UI.repairChip({ id, mt }), ' ',
             n ? h('span', { class: 'chip' }, SA.Config.text("editor_990f4dd8bc60", `${n}`)) : canBuy ? h('span', { class: 'chip buy' }, routeMode() ? SA.Config.text('route_craft_cost', S.craftPrice(id)) : SA.Config.text('editor_9916d8c2dbd0')) : h('span', { class: 'chip no' }, SA.isUnique(id) ? SA.Config.text("editor_d0de8bf9232c") : SA.Config.text("editor_c7f346912802"))),
-          ''));
+          partNotes(id)));
 
       return;
     }
@@ -1440,7 +1466,7 @@ SA.Editor = (() => {
           // 改造等级和代价在低高度窗口也必须可见，不能被通用 sub 样式隐藏。
           refitInfo ? h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`) : SA.isBipedOnly(pk) ? h('div', {}, '双足专属') : null,
           iss ? h('div', { class: 'sub err' }, iss.reason) : null,
-          ''));
+          partNotes(pk.id)));
       if (st.desktop && refitInfo) ctxEl.append(h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`));
       ctxEl.append(h('div', { class: 'acts' },
           canArmor && pk.hp > 0 && lv < SA.K.UP_MAX ? h('button', { class: 'btn small', 'data-sound': 'upgrade', title: SA.Config.text('editor_d4928db19a49', Math.round(SA.upHp(pk.id) * 100), SA.tons(SA.K.UP_KG)), onclick: () => upgrade(pk) },
@@ -1515,7 +1541,7 @@ SA.Editor = (() => {
       h('div', { class: 'tp-mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id), ' ', h('span', { class: 'px-small' }, SA.CAT[m.cat] ? catName(m.cat) : '')),
       h('div', { class: 'tp-ks' }, SA.UI.statLine(id, mt, cell).split(' · ').map(t => h('div', {}, t)), h('div', {}, SA.UI.repairPips(id, SA.Config.text("editor_30c4e0bfdca6")))),
       mount ? h('div', { class: 'tp-note' }, mount) : null,
-      h('div', { class: 'tp-note' }, h('b', {}, SA.Config.text("editor_4262c45dc797")), h('br'), m.desc || '—'),
+      h('div', { class: 'tp-note' }, h('b', {}, SA.Config.text("editor_4262c45dc797")), h('div', { class: 'part-description' }, m.desc || '—')),
       m.lore ? h('div', { class: 'tp-note' }, h('b', {}, SA.Config.text("editor_f4b669c55756")), h('br'), m.lore) : null];
   }
   const CAT_ORDER = ['mobility', 'control', 'energy', 'cooling', 'structure', 'firepower', 'ram'];
@@ -1637,6 +1663,8 @@ SA.Editor = (() => {
   function repairButton(compact) {
     if (stageWorkbench() || !has('shop')) return null;
     const cells = damagedCells(), cost = cells.reduce((sum, cell) => sum + S.repairCost(cell), 0);
+    if (!cells.length) return h('div', { class: 'ed-repair-all' },
+      h('button', { class: 'btn small ed-repair-button intact', disabled: true }, SA.Config.text('editor_repaired')));
     return h('div', { class: 'ed-repair-all' }, h('button', { class: 'btn small ed-repair-button', title: SA.Config.text('editor_repair_all'), disabled: !cells.length || d().money < cost, onclick: () => repair(cells) },
       compact ? null : h('span', { class: 'ed-repair-icon', 'aria-hidden': true }, '⚒'), SA.Config.text(compact ? 'editor_repair_short' : 'editor_repair_all'), h('b', { class: 'gold' }, money(cost))));
   }
@@ -2280,15 +2308,6 @@ SA.Editor = (() => {
       tint(fromVeh(vc, px, py, w, h), px, py, w, h, RED, pulse(t, 0.2, 0.65));
       SA.SPR.text(g, '!', px + w - 8, py + 5, RED, 2);
     }
-    // 已装模块也显示炮口净空斜杠，避免玩家只能在悬停时才看见冲突。
-    SA.V.each(v, (cell, r, c, layer) => {
-      if (layer !== 'body') return;
-      const fire = SA.V.fireFrontClearance(v, cell.id, r, c, cell);
-      if (!fire) return;
-      const [px, py, w, h] = boxOf(v, layer, r, c);
-      fireSlash(px, py, w, h, pulse(t, 0.55, 0.95, 1.2));
-    });
-
     const pinned = null;
     const hv = pinned ? pinned.hv : st.hover;
     if (id) {
@@ -2369,6 +2388,14 @@ SA.Editor = (() => {
       const [x, y, w, h] = boxOf(v, item.layer, item.r, item.c);
       g.strokeStyle = '#ffdc76'; g.lineWidth = 1;
       g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    }
+    // 与战斗共用被挡炮位。最后覆盖在选中、试装和落件闪光之上，付款后也不会被涂掉。
+    if (!moved) {
+      for (const { layer, r, c } of st.stats.blocked) fireSlash(...boxOf(v, layer, r, c), 0.97);
+      SA.V.each(v, (cell, r, c, layer) => {
+        if (layer === 'body' && M[cell.id].indirect && SA.V.fireFrontClearance(v, cell.id, r, c, cell)?.kind === 'indirect')
+          fireSlash(...boxOf(v, layer, r, c), 0.7);
+      });
     }
     const falls = supportPreview(O, t);
     if (falls) {

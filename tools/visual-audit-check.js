@@ -310,7 +310,7 @@ function workshopLoad() {
     pay = null;
     activate();
     assert(pay && pay.confirm !== false, '超载升级未交给玩家确认');
-    assert(pay.lines.some(el => el?.children?.some(t => t.textContent === SA.Config.text('editor_up_overload', SA.tons(excess, 4)))), '未提前显示超重 ' + SA.tons(excess, 4));
+    assert(pay.lines.some(el => el?.children?.some(t => t.textContent === SA.Config.text('editor_up_overload', SA.loadMass(excess)))), '未提前显示超重 ' + SA.loadMass(excess));
     assert.equal(snapshot(), before, '预览阶段变更了存档');
   };
   const mode = () => elements.findLast(e => e.title === SA.Config.text('editor_up_btn_title'));
@@ -339,7 +339,7 @@ function workshopLoad() {
   preview(() => mode().dispatch('click', { shiftKey: true }), 7.4);
   pay.onPaid();
   const over = stats();
-  assert(!over.canDeploy && over.problems[0].includes('0.0074 吨'), '实装提示与付款前的预测不一致');
+  assert(!over.canDeploy && over.problems[0].includes('7.4 公斤'), '实装提示与付款前的预测不一致');
   pay = null;
   press(10, 3);
   assert(pay && !pay.lines.some(el => el?.className === 'warn bad'), '提高底盘承重后仍误报超重');
@@ -694,7 +694,8 @@ function firstCannon() {
     assert.strictEqual(S.invCount('cannon_s'), 0, `第 ${step} 步不能装炮`);
   }
   SA.Camp.crownWins = () => 1;
-  const positions = [[7, 7], [7, 8], [8, 9], [9, 9]];
+  // 8,9 紧贴首车机枪的枪口，只在结束教学后的自由改装中开放。
+  const positions = [[7, 7], [7, 8], [9, 9]];
   for (const step of [0, 1, 2, 3, -1, 4]) {
     mount(step);
     const [r, c] = positions[(step + positions.length) % positions.length];

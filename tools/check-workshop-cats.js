@@ -22,7 +22,7 @@ function fixture(reduced = false, seed = 7, transform = (x, y) => [x, y]) {
     click: () => assert.fail('猫爪不能触发交易'), dispatchEvent: () => assert.fail('猫爪不能派发输入事件') });
   const bounds = shop.getBoundingClientRect;
   shop.getBoundingClientRect = () => ({ ...bounds(), width: 80, height: 30 });
-  const root = { append() {}, querySelector: s => selectors[s] || null, querySelectorAll: () => [shop],
+  const root = { append() {}, querySelector: s => selectors[s] || null, querySelectorAll: s => s === 'button,.switch' ? [shop] : [],
     addEventListener: (type, fn) => listeners.set(type, fn), removeEventListener: type => listeners.delete(type) };
   const context = { window: {}, document: { createElement: () => canvas, hidden: false, elementFromPoint: () => shop },
     matchMedia: () => ({ matches: reduced }), performance: { now: () => time * 1000 },
@@ -66,6 +66,10 @@ for (const reduced of [false, true]) for (let seed = 1; seed <= 24; seed++) {
   sample.cats.dispose();
 }
 assert.equal(visited.size, 4, '初始停留点没有覆盖属性、纸面、清单、出战四个区域');
+const reading = fixture(true);
+reading.root.querySelectorAll = () => [{ getClientRects: () => [1],
+  getBoundingClientRect: () => ({ left: 920, right: 1190, top: 70, bottom: 700 }) }];
+assert(reading.tick(0).every(cat => cat.x < 866), '猫停在了清单的文字区');
 
 // 模块清单和出战键处于不同区域，窄屏时两个停留点也可能紧挨在一起。
 const packed = fixture(), lookupPacked = packed.root.querySelector;

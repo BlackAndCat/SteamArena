@@ -1317,7 +1317,10 @@ body[data-yard] #screen { min-height: 0; }
 .ed-sheet .px-stats { grid-template-columns: minmax(0, 1fr); }
 .px-stats .px-row { grid-template-columns: minmax(0, 1fr) !important; gap: 3px; min-width: 0; }
 .px-stats .px-row > .nm { grid-column: 1; grid-row: 1; }
-.px-stats .px-row > canvas { grid-column: 1; grid-row: 2; width: 100% !important; height: 34px !important; max-width: 100%; }
+.px-rack { --wheel: 22px; display: block; position: relative; height: var(--wheel); min-width: 0; }
+.px-rack > canvas:first-child { position: absolute; right: 0; width: calc(100% - var(--wheel) / 2) !important; height: 100% !important; }
+.px-rack > canvas:last-child { position: absolute; left: 0; width: var(--wheel) !important; height: var(--wheel) !important; }
+.px-stats .px-rack { --wheel: 33px; grid-column: 1; grid-row: 2; }
 .px-stats .px-row > span:nth-child(3) { grid-column: 1; grid-row: 2; z-index: 1; justify-content: center !important;
   min-width: 0; padding: 0 3px; white-space: nowrap; color: #fff6dc; font: bold 14px/34px Arial, sans-serif;
   font-variant-numeric: tabular-nums; text-shadow: -1px -1px #151a21, 1px -1px #151a21, -1px 1px #151a21, 1px 1px #151a21, 0 2px #151a21; }
@@ -1645,11 +1648,20 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 }
 /* 竖屏明确分配性能单、蓝图与库存三行，避免选件后工单把短屏蓝图挤没。 */
 @media (orientation: portrait) and (max-width: 1100px) {
-  body[data-screen=garage] { --ed-summary: clamp(82px, 15dvh, 148px); }
+  body[data-screen=garage] { --ed-summary: clamp(178px, 24dvh, 214px); }
   body[data-screen=garage] #side { flex-wrap: nowrap; gap: 6px; padding: 2px 6px; overflow-x: auto; }
   .ed { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--ed-summary) minmax(0, 1fr) clamp(164px, 31dvh, 350px); gap: 6px; padding: 6px; }
-  .ed-sheet { padding-top: 6px; border-width: 6px; }
-  .ed-sheet-paper { gap: 5px; border-width: 6px; padding: 2px; }
+  .ed-sheet { padding-top: 6px; border-width: 6px; max-height: none; }
+  .ed-sheet-paper { gap: 3px; border-width: 6px; padding: 2px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .ed-sheet-paper > :not(.plate-name, .ed-sheet-row) { grid-column: 1 / -1; }
+  .ed-sheet-paper > .ed-sheet-row { font-size: 12px; gap: 3px; }
+  .ed-sheet-paper > .ed-sheet-row[data-stat] { grid-column: 1 / -1; justify-content: center; }
+  .ed-sheet .plate-name { min-height: 30px; font-size: 14px; letter-spacing: 0; }
+  .ed-sheet .px-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; }
+  .ed-sheet .px-row { gap: 0; }
+  .ed-sheet .px-row .nm { font: bold 12px/14px "Microsoft YaHei", sans-serif; letter-spacing: 0; }
+  .ed-sheet .px-rack { --wheel: 22px; }
+  .ed-sheet .px-row > span:nth-child(3) { font: bold 12px/22px Arial, sans-serif; padding-left: 18px; }
   .ed-main { gap: 5px; }
   .ed-stage { padding: 5px; border-width: 6px; }
   .ed-stage:has(.ed-view:not(:empty)) { padding-top: 50px; }
@@ -1678,7 +1690,7 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
   body:has(#sa-text-manager) .ed-tabs { margin-bottom: 22px; }
 }
 @media (orientation: portrait) and (max-height: 680px) {
-  body[data-screen=garage] { --ed-summary: 64px; }
+  body[data-screen=garage] { --ed-summary: 178px; }
   .ed { grid-template-rows: var(--ed-summary) minmax(0, 1fr) 136px; }
   .ed-cat .panel-tools { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
   .ed-cat .panel-title { flex-wrap: wrap; gap: 1px 4px; }
@@ -1694,7 +1706,9 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
   .ed { grid-template-columns: minmax(0, 1fr) clamp(210px, 30vw, 240px);
     grid-template-rows: minmax(0, 1fr); gap: 6px; padding: 6px; overflow: hidden; }
   .ed-landscape-controls, .ed-landscape-scroll { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-  .ed-landscape-controls { padding: 2px; }
+  .ed-landscape-controls { padding: 2px; overflow: hidden; }
+  .ed-landscape-exit { flex: none; position: relative; background: #37271c; border-top: 2px solid #100d0c; }
+  .ed-landscape-exit .ed-exit-warn { grid-column: 1 / -1; text-align: center; }
   .ed-landscape-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; }
   .ed-landscape-scroll > * { flex: none; min-width: 0; }
   .ed-landscape-panes { display: flex; gap: 4px; }
@@ -1703,7 +1717,9 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
   .ed-sheet-paper { min-width: 0; min-height: 100%; gap: 6px; padding: 2px; border-width: 6px; font-size: 12px; }
   .ed-sheet .plate-name { min-height: 30px; font-size: 14px; letter-spacing: 0; }
   .ed-sheet-row { flex-wrap: wrap; gap: 2px; }
-  .ed-sheet .px-stats { gap: 8px; min-width: 0; }
+  .ed-sheet .px-stats { gap: 4px; min-width: 0; }
+  .ed-sheet .px-row { grid-template-columns: auto minmax(0, 1fr) !important; gap: 4px; }
+  .ed-sheet .px-row .px-rack, .ed-sheet .px-row > span:nth-child(3) { grid-column: 2; grid-row: 1; --wheel: 24px; line-height: 24px; }
   /* 窄屏仍让数值与齿条共用第二行，单位不拆行。 */
   .ed-sheet .px-row > .nm { font-size: 12px; letter-spacing: 0; }
   .ed-sheet .px-row > span:nth-child(3) { font-size: 12px; }
@@ -1726,8 +1742,8 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
   .ed-dock .dock-ctx .acts .btn { flex: none; max-width: 100%; white-space: normal; min-height: 32px; }
   .ed-cat { flex-direction: column-reverse; min-height: 0; gap: 2px; }
   .ed-cat .ed-panel { flex: none; min-height: 0; max-height: none; border-width: 6px; }
-  /* 分类横向滑动，目录随侧栏纵向滚动；复位旧手机多列模板，保证最末分类也可达。 */
-  .ed-tabs { flex: none; flex-direction: row; min-width: 0; gap: 2px; padding: 0; margin: 0; overflow-x: auto; }
+  /* 分类不足一行时随目录换行，不让末尾类别藏到滚动区外。 */
+  .ed-tabs { flex: none; flex-flow: row wrap; min-width: 0; gap: 2px; padding: 0; margin: 0; overflow: visible; }
   .ed-tab, .ed-tab.on { flex: none; flex-direction: row; width: auto; min-height: 34px; margin: 0; gap: 3px; padding: 3px; border-width: 4px; }
   .ed-tab .nm { writing-mode: horizontal-tb; font-size: 12px; letter-spacing: 0; white-space: nowrap; }
   .ed-tab i { width: 6px; height: 6px; }
@@ -2133,19 +2149,21 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .commercial-bill { flex: none; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 3px 10px; padding: 5px 12px; background: #ebd7a3; border: 2px solid #aa8a4e; color: #423118; }
 .commercial-bill > div { font-size: clamp(14px, 2vw, 18px); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.commercial-bill > .earned-goal { flex-basis: 100%; font-size: 15px; white-space: normal; color: #35471a; }
 .commercial-bill > div:last-child { margin-left: auto; font-weight: bold; color: #254a22; }
 .report-next { flex: none; text-align: center; color: #743812; font-weight: bold; line-height: 1.45; }
 .report-next > div { margin-top: 4px; color: #48351b; font-size: 15px; font-weight: normal; }
 /* 单件与多件共用票面间距，留足授章、修理报价和实物名称的位置。 */
 @media (min-width: 601px) and (min-height: 561px) {
   .battle-report .panel-body:has(.report-gifts) { padding-block: 10px; gap: 7px; }
-  .report-gifts:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px; }
-  .report-gifts:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .report-gifts:has(> :nth-child(3)) canvas { height: clamp(80px, 15vh, 128px); }
-  .report-gifts:has(> :nth-child(3)) .report-gift-name { font-size: 16px; }
+  .report-gifts:has(> .report-gift:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px; }
+  .report-gifts:has(> .report-gift:nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .report-gifts:has(> .report-gift:nth-child(3)) canvas { height: clamp(80px, 15vh, 128px); }
+  .report-gifts:has(> .report-gift:nth-child(3)) .report-gift-name { font-size: 16px; }
 }
-.report-gifts { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+.report-gifts { flex: none; display: grid; grid-template-columns: minmax(0, 1fr);
   align-items: stretch; gap: 6px; padding: 12px; margin: 0; }
+.report-gifts:has(> button:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .report-gift { display: flex; flex-direction: column; align-items: center;
   min-width: 0; box-sizing: border-box; padding: 6px 4px; border: 2px solid transparent; color: #f4dfac; background: transparent;
   font: inherit; cursor: crosshair; touch-action: pan-y; }
@@ -2176,7 +2194,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .battle-report .panel-body:has(.report-gifts) { line-height: 1.2; }
   .battle-report:has(.report-gifts) .report-stats :is(th, td) { padding-block: 5px; }
   .battle-report:has(.report-gifts) .report-money { padding-block: 5px; }
-  .report-gifts:has(> :nth-child(3)) .report-gift-status { font-size: 14px; line-height: 1.2; }
+  .report-gifts:has(> .report-gift:nth-child(3)) .report-gift-status { font-size: 14px; line-height: 1.2; }
 }
 /* 较矮的桌面窗口先收窄纸边，避免领奖按钮遮住奖品名。 */
 @media (min-width: 601px) and (min-height: 561px) and (max-height: 700px) {
@@ -2247,11 +2265,10 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .report-stats td { padding: 8px 4px; font-size: 22px; }
   .report-stats-sentence td { font-size: 15px; }
   .report-gifts { padding: 6px; gap: 8px; }
-  .report-gifts:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .report-gifts > :nth-child(3):last-child { grid-column: 1 / -1; }
-  .report-gifts:has(> :nth-child(2)) canvas { height: 90px; }
-  .report-gifts:has(> :nth-child(5)) canvas { height: 54px; }
-  .report-gifts:has(> :nth-child(5)) .report-gift-name { font-size: 15px; }
+  .report-gifts > button:nth-child(3):last-of-type { grid-column: 1 / -1; }
+  .report-gifts:has(> button:nth-child(2)) canvas { height: 90px; }
+  .report-gifts:has(> button:nth-child(5)) canvas { height: 54px; }
+  .report-gifts:has(> button:nth-child(5)) .report-gift-name { font-size: 15px; }
   .report-gift canvas { max-height: 126px; }
   .report-money { font-size: 20px; padding: 8px 16px; }
   .battle-report .dialog-actions { padding: 8px 12px; }
@@ -2277,11 +2294,11 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .battle-report:has(.report-gifts) .report-stats td { padding: 6px 2px; font-size: 19px; }
   .battle-report:has(.report-gifts) .report-money { gap: 6px; padding: 5px 10px; font-size: 16px; }
   .battle-report .report-gifts { grid-column: 2; grid-row: 1 / span 2; padding: 4px; gap: 3px; }
-  .report-gifts:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .report-gifts > :nth-child(3):last-child { grid-column: auto; }
+  .report-gifts:has(> button:nth-child(3):last-of-type) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .report-gifts > button:nth-child(3):last-of-type { grid-column: auto; }
   .report-gift { padding: 2px; justify-content: center; }
   .report-gifts .report-gift canvas { height: clamp(48px, 100dvh - 256px, 110px); }
-  .report-gifts:has(> :nth-child(3)) canvas { height: auto; max-height: 84px; }
+  .report-gifts:has(> button:nth-child(3)) canvas { height: auto; max-height: 84px; }
   .report-gift-name { margin-top: 2px; font-size: 15px; }
   .report-gift-status { margin-top: 2px; min-height: 18px; font-size: 13px; }
 }
@@ -2462,4 +2479,55 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .ed-exits:has(.ed-buy-all) { grid-template-columns: repeat(3, minmax(0, max-content)); }
   .ed-exits:has(.ed-buy-all) button { min-width: 0; min-height: 36px; padding-inline: 1px; gap: 2px;
     font: bold 12px/1.15 "Microsoft YaHei", Arial, sans-serif; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* 车间、战报和缴获共用原稿的分段、引语与署名。 */
+.part-description, .salvage-purpose { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; text-align: left; }
+.part-notes { color: #321e0b; }
+.part-notes summary { cursor: pointer; font-weight: bold; }
+.ed-sheet, .ed-landscape-scroll, .ed-tabs { scrollbar-width: thin; scrollbar-color: #8b6737 #2a201b; }
+.ed-repair-button.intact:disabled { opacity: 1; color: #f1deb6; filter: none; text-shadow: 1px 1px #17191f; }
+.report-gifts .report-gift[aria-pressed=true] { border-color: #e3bd68; background: #adcbea18; }
+.report-gift.revealed:has(.report-gift-status:empty) { cursor: pointer; }
+.gift-page { grid-column: 1 / -1; padding: 10px 16px; background: #e8d4a8; color: #30200f; border: 2px solid #8f6937;
+  box-shadow: inset 0 0 0 2px #f4e3bd; font: 15px "Microsoft YaHei", sans-serif; }
+@media (prefers-reduced-motion: no-preference) {
+  .gift-page .part-description { animation: read-part .23s ease-out; }
+  @keyframes read-part { from { opacity: 0; transform: translateY(-6px); clip-path: inset(0 0 90%); } to { opacity: 1; transform: none; clip-path: inset(0); } }
+}
+.panel-body .terrain-note b, .panel-body .terrain-note .muted, .px-tip .rp em,
+.panel-body .controls h3, .controls .controls-tb th, .panel-body .friendly-result-rule,
+.panel-body .friendly-result-no-record, .panel-body .friendly-result-reason { color: #513515; }
+.panel-body .friendly-result-outcome, .panel-body .friendly-result-metrics > div { background: #263036; color: #fff1ce; }
+.panel-body .friendly-result-metrics small { color: #f0d8a3; }
+.challenge-board .ar-note.px-small { color: #ffdf99; text-shadow: none; }
+
+/* 友谊赛只显示抽签与开赛操作，不预留名单和车辆海报的位置。 */
+body[data-screen=arena] .friendly-board { display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; gap: 10px; }
+.friendly-board .blind-draw { display: grid; justify-items: center; gap: 14px; color: #ffe4a6; text-align: center; }
+.blind-draw strong { font: 900 44px SimSun, serif; letter-spacing: .12em; }
+.blind-draw b { font: 900 240px/1 Georgia, serif; color: #fff2ce; text-shadow: 4px 5px #9c692a, 8px 9px #101819; }
+.friendly-board .ar-side { flex: none; align-items: center; padding: 0; }
+.friendly-board .ar-garage { position: absolute; bottom: 14px; left: 14px; }
+/* 与院子取消 1280×720 舞台缩放的断点一致，横屏小窗口仍用左下角路牌。 */
+@media (max-width: 800px) {
+  .friendly-board .ar-garage { left: auto; bottom: auto; }
+  .friendly-board .ar-go { zoom: .8; }
+  .blind-draw strong { font-size: clamp(24px, 4vw, 44px); }
+  .blind-draw b { font-size: clamp(90px, 33vh, 260px); }
+}
+@media (max-width: 800px) and (max-height: 500px) {
+  body[data-screen=arena] .friendly-board { justify-content: safe center; padding-top: 36px; }
+  .friendly-board .blind-draw { gap: 5px; }
+  .blind-draw b { font-size: 90px; }
+}
+@media (orientation: portrait) {
+  .bt.touchui:not(.bt-film) .bt-stage { padding-top: 52px; }
+  .bt.touchui .bt-top { top: 1px; align-items: center; }
+  .bt.touchui .bt-plate { max-width: 38vw; }
+  .bt.touchui .dash-note:empty { display: none; }
+  .bt.touchui .dash-keys { justify-content: center; display: flex; flex-wrap: wrap; }
+  .bt.touchui .dash-key { width: 18%; }
+  .bt.touchui .dash-key.empty { display: none; }
+  .bt.touchui .bt-aimhome span { color: #d4c6a6; }
 }

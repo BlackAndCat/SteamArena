@@ -929,7 +929,7 @@
       "wild": 0.18,
       "rest": 0,
       "aimT": 1,
-      "desc": "挂在侧挂层，可藏在装甲后方，射击不被己方遮挡；但炮身晃动，弹道散布很大。",
+      "desc": "挂在车身侧面。炮架晃得厉害，炮弹散布很大。\n\n“打中靶子了吗？”\n“您指哪一个？我们打中了三个。”",
       "penetration": 3,
       "ricochet": 0.1,
       "repairRate": 0.14,
@@ -962,7 +962,7 @@
       "kg": 190,
       "q": 1,
       "repairRate": 0.1,
-      "descTemplate": "储存多余的动力，动力不足时最多补充 {BATTLE.STORE_RELEASE_PER_SEC}。储量超过一半时被毁会爆炸。"
+      "descTemplate": "储存多余的动力，动力不足时最多补充 {BATTLE.STORE_RELEASE_PER_SEC}。储量超过一半时被毁会爆炸。\n\n“找到压力表时，指针还指着一半。罐子仍在寻找中。”\n—— 试验场财物清单"
     },
     "pressure_chamber": {
       "name": "加压舱",
@@ -1008,7 +1008,7 @@
       "kg": 180,
       "q": 1,
       "repairRate": 0.08,
-      "descTemplate": "冷凝器：全车冷却耗水 ×0.7（多个按乘积叠加，最低 ×{WATER_SAVE_MIN}）；本身不储水。"
+      "descTemplate": "把蒸汽凝成水，送回冷却管路。每装一台，全车冷却耗水乘以 0.7，最低降至原来的 {WATER_SAVE_MIN} 倍。本身不储水。\n\n“每省下一桶水，我就能少爬一趟梯子。”\n—— 司炉工"
     },
     "rocket_rack": {
       "name": "抛射架",
@@ -1235,7 +1235,7 @@
       "q": 2,
       "special": "pressure-buffer",
       "repairRate": 0.24,
-      "descTemplate": "铁甲圣堂战利品。提供动力和冷却，能储水、储能。动力不足时最多补充 {BATTLE.STORE_RELEASE_PER_SEC}。回路余热减少 10%。"
+      "descTemplate": "铁甲圣堂战利品。提供动力和冷却，能储水、储能。动力不足时最多补充 {BATTLE.STORE_RELEASE_PER_SEC}。回路余热减少 10%。\n\n“第七日，机器安息了。我们拧了一天螺栓。”\n—— 圣堂检修日志"
     },
     "boss_lens": {
       "name": "公爵测距棱镜",
@@ -3141,7 +3141,7 @@
         "wild": 0.18,
         "rest": 0,
         "aimT": 1,
-        "desc": "挂在侧挂层，可藏在装甲后方，射击不被己方遮挡；但炮身晃动，弹道散布很大。",
+        "desc": "挂在车身侧面。炮架晃得厉害，炮弹散布很大。",
         "penetration": 3,
         "ricochet": 0.1,
         "repairRate": 0.14,
@@ -3220,7 +3220,7 @@
         "kg": 180,
         "q": 1,
         "repairRate": 0.08,
-        "descTemplate": "冷凝器：全车冷却耗水 ×0.7（多个按乘积叠加，最低 ×{WATER_SAVE_MIN}）；本身不储水。"
+        "descTemplate": "全车冷却耗水 ×0.7（多个按乘积叠加，最低 ×{WATER_SAVE_MIN}）；本身不储水。"
       },
       "rocket_rack": {
         "name": "抛射架",

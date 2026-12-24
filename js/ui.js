@@ -55,7 +55,7 @@ SA.UI = (() => {
   function openModal(title, body, onClose) {
     SA.WarAudio?.ui('open', 1);
     const m = $('#modal');
-    m.classList.remove('battle-report');
+    m.classList.remove('battle-report', 'friendly-report');
     m.innerHTML = '';
     const close = h('button', { class: 'btn small', onclick: closeModal }, SA.Config.text("ui_3fd47edce45b"));
     m.append(h('div', { class: 'panel' },
@@ -67,7 +67,7 @@ SA.UI = (() => {
   function closeModal() {
     if (!$('#modal').hidden) SA.WarAudio?.ui('close', 1);
     $('#modal').hidden = true;
-    $('#modal').classList.remove('battle-report');
+    $('#modal').classList.remove('battle-report', 'friendly-report');
     const f = modalOnClose; modalOnClose = null;
     if (f) f();
     refresh();
@@ -78,7 +78,7 @@ SA.UI = (() => {
   function dialog(title, body, actions = [], cancelLabel = SA.Config.text("editor_2cd0f3be8738"), onDismiss = null) {
     SA.WarAudio?.ui('open', 1);
     const m = $('#modal');
-    m.classList.remove('battle-report');
+    m.classList.remove('battle-report', 'friendly-report');
     m.innerHTML = '';
     const btns = actions.map(a => h('button', { class: `btn ${a.primary ? 'primary' : ''}`, onclick: () => {
       modalOnClose = null;
@@ -265,8 +265,12 @@ SA.UI = (() => {
     bar.children[2].textContent = val;
     const forecast = seconds != null ? SA.Config.text('ui_2120a43f4ebd', seconds)
       : Number.isFinite(s.overheat) ? SA.Config.text('ui_43b4be7f8c73', Math.round(s.overheat)) : SA.Config.text('ui_e7c64cf199f7');
-    return performanceTip(h('div', { 'data-stat': 'heat', 'data-heat': value + '/' + max }, bar),
-      () => [h('div', { class: 'tp-ks' }, forecast)]);
+    return performanceTip(h('div', { 'data-stat': 'heat', 'data-heat': value + '/' + max }, bar), () => [
+      h('div', { class: 'tp-ks' }, forecast),
+      ...SA.V.groupHeat(s).map(({ id, time }) => h('div', {},
+        Number.isFinite(time) ? SA.Config.text('editor_group_heat', M[id].name, Math.ceil(time))
+          : SA.Config.text('editor_group_cool', M[id].name))),
+    ]);
   }
   // 展示动力导致的装填变化；保留实车装弹机倍率，不把额外驾驶员协助或瞄准蓄力误算成动力效果。
   function reloadTip(el, s, v) {
@@ -298,9 +302,9 @@ SA.UI = (() => {
   function loadTip(el, s) {
     return performanceTip(h('div', { 'data-stat': 'weight' }, el), () => {
       const line = (key, ...args) => h('div', { class: 'tp-ks' }, SA.Config.text(key, ...args));
-      const lines = [line('load_full', SA.tons(s.loadKg, 4), SA.tons(s.load))];
-      if (s.load) lines.push(s.overloadKg ? line('editor_over_limit', SA.tons(s.overloadKg, 4)) : line('load_left', SA.tons(s.load - s.loadKg, 4)));
-      if (s.water) lines.push(line('load_water', SA.tons(s.water, 4)));
+      const lines = [line('load_full', SA.tons(s.loadKg), SA.tons(s.load))];
+      if (s.load) lines.push(s.overloadKg ? line('editor_over_limit', SA.loadMass(s.overloadKg)) : line('load_left', SA.loadMass(s.load - s.loadKg)));
+      if (s.water) lines.push(line('load_water', SA.loadMass(s.water)));
       // 撞击使用整车质量，腿件虽不占底盘承重仍参与撞击；此处只报车重系数。
       lines.push(line('ui_2304a7fe5bed', SA.tons(s.weight), SA.tons(s.dryWeight), SA.ramMul(s.weight).toFixed(2)));
       return lines;
@@ -713,7 +717,21 @@ SA.UI = (() => {
   }
 
   // 图纸揭晓只使用实际入库实物。预览按部件的转速与装填周期运行，不写战斗或存档状态。
-  function reportGift(item, extra, announced) {
+  function giftGallery(received, extra, announced) {
+    const page = h('div', { class: 'gift-page', hidden: true, 'aria-live': 'polite' });
+    let active;
+    const select = (card, desc, initial) => {
+      if ((initial && active) || card === active) return;
+      active?.setAttribute('aria-pressed', 'false');
+      active = card;
+      card.setAttribute('aria-pressed', 'true');
+      page.hidden = !desc;
+      page.replaceChildren(h('div', { class: 'part-description' }, desc));
+    };
+    const cards = received.map((item, i) => reportGift(item, extra && i > 0, announced(item), select));
+    return h('div', { class: 'result-plan report-gifts' }, cards, page);
+  }
+  function reportGift(item, extra, announced, select) {
     const rule = SA.uniqueByKey(item.key), look = rule?.look;
     const m = SA.mod({ id: item.id, mt: item.mt, unique: item.key });
     const name = rule?.name || m.name;
@@ -810,14 +828,15 @@ SA.UI = (() => {
     });
     card.addEventListener('pointerdown', e => {
       if (e.button !== 0 || !revealed || !weapon) return;
+      select(card, m.desc);
       held = true; card.setPointerCapture?.(e.pointerId); fire(); wake();
     });
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) card.addEventListener(event, release);
     card.addEventListener('pointerleave', () => { release(); target = m.rest || 0; wake(); });
     const reveal = () => {
       revealed = true; card.classList.remove('unrevealed'); card.classList.add('revealed'); card.setAttribute('aria-label', title);
-      // 实物揭晓后，只有仍可操作的武器留在键盘焦点顺序里。
-      card.disabled = !weapon;
+      card.setAttribute('aria-pressed', 'false');
+      select(card, m.desc, visible);
       label.replaceChildren(title, h('b', {}, ` ×${item.count || 1}`));
       status.textContent = weapon ? fireHint : '';
       if (!visible) {
@@ -829,7 +848,10 @@ SA.UI = (() => {
     };
     card.addEventListener('click', e => {
       if (!revealed) reveal();
-      else if (e.detail === 0) { fire(); wake(); }
+      else {
+        select(card, m.desc);
+        if (weapon && e.detail === 0) { fire(); wake(); }
+      }
     });
     card.append(cv, label, status);
     if (visible) reveal();
@@ -863,11 +885,12 @@ SA.UI = (() => {
   }
 
   // 收入只取已结算的实发金额。即使输掉比赛，已完成的撞击目标也可能单独入账。
-  function leagueIncome(basePrize, bonus, replay) {
+  function leagueIncome(basePrize, bonus, replay, earned) {
     if (!basePrize && !bonus) return null;
     const prize = SA.Config.text('state_290a6c1d1bac', money(basePrize));
     if (replay) return h('div', { class: 'report-money' }, prize);
     return h('div', { class: 'commercial-bill' }, h('div', {}, prize),
+      earned?.map(g => h('div', { class: 'earned-goal' }, SA.Config.text('league_goal_' + g.goal, g.goalValue), ' +', money(g.bonus))),
       h('div', {}, SA.Config.text('league_bonus_pay', money(bonus))),
       h('div', {}, SA.Config.text('ui_e009c148d189'), ' +', money(basePrize + bonus)));
   }
@@ -984,10 +1007,10 @@ SA.UI = (() => {
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
-    const { lines, pre: pending, money0, repairFree, received, basePrize, bonus, retryCommercial } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
+    const { lines, pre: pending, money0, repairFree, received, basePrize, bonus, earned, retryCommercial } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
     // 海选与商业赛共用实收明细。海选回顾只有单笔奖金，既不重复发实物也不预告下一场。
     const league = group === 'commercial' || group === 'qualifier';
-    const bill = league ? leagueIncome(basePrize, bonus, group === 'qualifier' && res.replay) : null;
+    const bill = league ? leagueIncome(basePrize, bonus, group === 'qualifier' && res.replay, earned) : null;
     // 海选首胜把票面留给刚拿到的实物，逐件实伤可单独展开。没有命中时不放空入口。
     let damage = null;
     if (group === 'qualifier' && received?.length && res.dealtParts?.length) {
@@ -1098,8 +1121,7 @@ SA.UI = (() => {
           !promoted && promotion ? h('div', { class: 'warn' }, promotion) : null,
           trophy ? h('div', { class: 'report-next' }, trophy) : null,
           // 同场入库的实物在同一张图纸上并排展示。教程仍保留逐件揭晓。
-          received?.length ? h('div', { class: 'result-plan report-gifts' }, received.map((item, i) =>
-            reportGift(item, reportOnly && at?.ci > 0 && i > 0, announced(item)))) : challenge ? resultArt(received, res) : null,
+          received?.length ? giftGallery(received, reportOnly && at?.ci > 0, announced) : challenge ? resultArt(received, res) : null,
           damage,
           !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
         ], [

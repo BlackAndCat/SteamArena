@@ -115,6 +115,7 @@ SA.Arena = (() => {
     frame.classList.toggle('has-league', !!tabs);
     root.classList.toggle('league-board', !!tabs);
     root.classList.toggle('commercial-board', st.mode === 'commercial');
+    root.classList.toggle('friendly-board', st.mode === 'friendly');
     if (tabs) frame.append(tabs);
     if (st.mode === 'route') { renderRoute(); focusRow(); return; }
     if (st.pick.tour == null) st.pick.tour = D.round;
@@ -132,6 +133,14 @@ SA.Arena = (() => {
       SA.BattleAudio?.prepareCampaign?.(D.vehicle, cur.v, SA.Scenes.pick({ mode: 'campaign', storyKey: cur.key }));
     else if (cur?.v) SA.BattleAudio?.prepareWar?.(cur.player || D.vehicle, cur.v);
     const s = SA.V.stats(cur?.player || D.vehicle);
+    if (st.mode === 'friendly' && cur) {
+      root.append(garageSign(), h('section', { class: 'blind-draw' },
+        h('strong', {}, cur.name), h('b', { 'aria-hidden': 'true' }, '?'),
+        h('span', {}, SA.Config.text('league_friendly_rules'))),
+        h('section', { class: 'ar-side' }, side(cur, s)));
+      focusRow();
+      return;
+    }
     root.append(
       h('section', { class: 'ar-chalk' }, board(list, cur)),
       h('section', { class: 'ar-mid' },
@@ -463,7 +472,6 @@ SA.Arena = (() => {
         h('div', { class: 'mid' }, UI.loop(h('span', { class: 'dui' }, SA.Config.text("arena_74570c72706a")), 42, 38, 7)),
         h('div', { class: 'who' }, oval(e.pilot), h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text("arena_b9905636ed01")), UI.num(e.rating)))),
       challengeMode() ? null : h('div', { class: 'ar-cars' }, engraved(D.vehicle, false), engraved(e.v, true, e.met)),
-      st.mode === 'friendly' ? h('div', { class: 'challenge-info friendly-info' }, SA.Config.text('league_friendly_rules')) : null,
       challengeMode() && giftsOf(e).length ? h('div', { class: 'challenge-info' },
         e.promotion && !e.replay ? h('div', { class: 'ar-material' }, SA.Config.text('league_material', SA.MATS[e.promotion].name)) : null,
         h('div', { class: 'challenge-reward-head' }, SA.Config.text(e.replay ? 'arena_first_win_claimed' : 'arena_first_win_title')),
@@ -473,9 +481,9 @@ SA.Arena = (() => {
         ? [SA.Config.text('arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4),
           extra ? h('div', { class: 'ar-prize-note' }, extra) : null] : SA.Config.text("arena_aa2838275625")),
       // 只预告当前签的额外奖励。目标门槛与金额来自同一签，不混入左栏的基础奖金。
-      e.goal && e.bonus ? h('div', { class: e.goalHard ? 'offer-goal hard' : 'offer-goal' },
-        h('b', {}, SA.Config.text('league_bonus_pay', money(e.bonus))),
-        h('span', {}, SA.Config.text('league_goal_' + e.goal, e.goalValue))) : null,
+      ...(e.goals || (e.goal && e.bonus ? [e] : [])).map(g => h('div', { class: g.goalHard ? 'offer-goal hard' : 'offer-goal' },
+        h('b', {}, SA.Config.text('league_bonus_pay', money(g.bonus))),
+        h('span', {}, SA.Config.text('league_goal_' + g.goal, g.goalValue)))),
     ];
     return out;
   }

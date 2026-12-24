@@ -64,17 +64,38 @@ assert(SA.S.skipTutorial());
 SA.Camp.backfill();
 const before = JSON.stringify(SA.S.d);
 const first = SA.S.arenaEntries('friendly');
-const second = SA.S.arenaEntries('friendly');
-assert(first.length === SA.RULES.friendly.rigs.length && first.length > 0, '友谊赛应列出全部奇观车');
-assert.equal(JSON.stringify(SA.S.d), before, '生成材料变体不能写回存档');
-assert(first.every((entry, index) => entry.rating === SA.V.stats(entry.v).rating
-  && SA.V.encode(entry.v) === SA.V.encode(second[index].v)), '列表与开战使用的临时车辆必须稳定一致');
+assert(first.length === 1 && !first[0].v && !first[0].rating, '友谊赛不应提前公布对手');
 let varied = false;
-for (const entry of first) {
-  const base = SA.V.showpiece(SA.RULES.friendly.rigs.find(spec => spec.id === entry.key));
-  SA.V.each(entry.v, (cell, r, c, layer) => {
+const rigs = SA.RULES.friendly.rigs;
+for (const [i, spec] of rigs.entries()) {
+  let opts;
+  SA.Battle.start = o => { opts = o; };
+  const rolls = [(i + 0.5) / rigs.length, 0.7];
+  context.Math = Object.create(Math);
+  context.Math.random = () => rolls.shift() ?? 0.6;
+  first[0].start();
+  assert.equal(opts.friendlyId, spec.id);
+  const base = SA.V.showpiece(spec);
+  assert(SA.V.stats(opts.enemyVehicle).canDeploy);
+  SA.V.each(opts.enemyVehicle, (cell, r, c, layer) => {
     if ((cell.mt || 1) !== (base[layer][r][c]?.mt || 1)) varied = true;
   });
 }
 assert(varied, '友谊赛奇观车应包含材料随机化');
-console.log(JSON.stringify({ directFront: true, workshopWarning: true, blocked: blockedStats.blocked.length, battleBlocked: true, upperStack: true, mortarFront: true, rigs: first.length, varied, stable: true }));
+assert.equal(JSON.stringify(SA.S.d), before, '生成材料变体不能写回存档');
+for (const id of ['mg_s', 'mg', 'mg2', 'mg_heavy']) {
+  const v = SA.V.clone(viper), f = SA.fp(id);
+  v.body[10 - f.h][8] = SA.newCell(id, 3);
+  const col = 8 + f.w;
+  assert.equal(SA.V.fireFrontClearance(v, 'plate', 9, col)?.kind, 'direct');
+  v.body[9][col] = SA.newCell('plate', 3);
+  const b = debug.startSeeded({ mode: 'friendly', sandboxVehicle: v, enemyVehicle: viper, terrain: 'flat' }, 122414);
+  const gun = () => b.p.weapons.find(w => w.cell.id === id);
+  assert(gun().blocked, id);
+  assert(!SA.V.groupHeat(SA.V.stats(v)).some(g => g.id === id));
+  debug.damage('p', 9, col + b.pShift, 'body', 10000);
+  assert(!gun().blocked, id);
+  const restored = SA.V.groupHeat(SA.V.stats(b.p.v)).find(g => g.id === id);
+  assert(restored && restored.time > 0, id + ' 恢复射界后缺少分组预测');
+}
+console.log(JSON.stringify({ directFront: true, machineGuns: 4, rigs: rigs.length, varied }));

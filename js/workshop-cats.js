@@ -13,14 +13,17 @@ SA.WorkshopCats = (() => {
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:8;image-rendering:pixelated';
     root.append(layer);
     const cats = ids.slice(0, 3).map(id => ({ id, x: 0, y: 0, next: 0, visible: false, react: 0, target: null }));
-    let readingUntil = 0;
+    let readingUntil = 0, protectedAreas = [];
+    const coversText = (x, y) => protectedAreas.some(r => x + SIDE > r.left && x - SIDE < r.right &&
+      y + FOOT > r.top && y - MIN_Y < r.bottom);
     let last = 0, nextPaw = performance.now() / 1000 + 3.5, nextLayout = 0, targets = [], paper = null, press = null, disposed = false;
     let visitor = null, lastButton = null;
     // 猫只附加点击反馈，原来的装配、按钮和输入事件继续透传。
     function touch(e) {
       const now = performance.now() / 1000;
+      if (e.type === 'scroll' || e.type === 'pointerdown' || e.type === 'wheel') nextLayout = 0;
       if (e.target.closest('.ed-cat')) {
-        // 清单上的大猫只在查看或滚动时淡下去，模块名称、售价与数量依然可读。
+        // 阅读清单时暂停探爪。
         readingUntil = now + 2.5;
       }
       if (e.type === 'pointerdown' || e.type === 'wheel') {
@@ -31,7 +34,7 @@ SA.WorkshopCats = (() => {
       const hit = cats.find(cat => cat.visible && Math.abs(e.clientX - cat.x) < SIDE && e.clientY > cat.y - HIT_TOP && e.clientY < cat.y + FOOT);
       if (hit) { hit.react = now + 0.65; SA.Audio?.meow?.(cats.indexOf(hit)); }
     }
-    const events = ['pointerdown', 'pointermove', 'input', 'wheel'];
+    const events = ['pointerdown', 'pointermove', 'input', 'wheel', 'scroll'];
     for (const type of events) root.addEventListener(type, touch, { capture: true, passive: true });
 
     // 蓝图仅提供占用与投影，所有猫在同一个覆盖层绘制，拖动期间也保持可见。
@@ -48,6 +51,11 @@ SA.WorkshopCats = (() => {
       if (layer.width !== innerWidth) layer.width = innerWidth;
       if (layer.height !== innerHeight) layer.height = innerHeight;
       targets = [];
+      // 按实际可见的文字和控件留空。面板下部空白仍可落脚，滚动或换页后重算。
+      protectedAreas = [...root.querySelectorAll('.panel-tools,.cat-head,.mrow,.ed-tabs,.ed-sheet-paper > *,.ed-exits button,.ed-exit-warn,.dock-ctx,.ed-landscape-panes,.ed-trial-quote,.ed-help')]
+        .filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect());
+      const header = document.querySelector?.('#side')?.getBoundingClientRect();
+      if (header) protectedAreas.push(header);
       // 手机横屏目录会滚到固定的出口下方，猫的脚不能跟着滚到维修键上。
       const exit = root.querySelector('.ed-landscape-exit')?.getBoundingClientRect();
       for (const [selector, region, kind] of [['.plate-name', 'left', 'name'], ['.px-stats [data-stat]', 'left', 'meter'], ['.ed-sheet .meter', 'left', 'meter'], ['.ed-lever button', 'bottom', 'deploy'], ['.ed-cat .switch', 'right', 'shop'], ['.ed-panel', 'right', 'parts']]) {
@@ -60,10 +68,10 @@ SA.WorkshopCats = (() => {
         for (const slot of slots) {
           if (kind === 'parts' && top > bottom) continue;
           const x = kind === 'parts' ? r.left + (r.right - r.left) * [0.32, 0.68, 0.5][slot]
-            : kind === 'shop' ? r.left - 70 * SCALE : r.right + (kind === 'deploy' ? 78 : 60) * SCALE;
+            : kind === 'shop' ? r.left - SIDE - 6 : r.right + SIDE + 6;
           const y = kind === 'parts' ? top + (bottom - top) * slot / 2
             : Math.max(MIN_Y, Math.min(innerHeight - FOOT, r.bottom + (kind === 'shop' ? 94 : 0) * SCALE));
-          if (x < SIDE || x > innerWidth - SIDE || (region === 'right' && exit && y > exit.top - 20 * SCALE)) continue;
+          if (x < SIDE || x > innerWidth - SIDE || coversText(x, y) || (region === 'right' && exit && y > exit.top - 20 * SCALE)) continue;
           targets.push({ x, y, region, kind, selector, el, slot, edge: x > r.right ? r.right : r.left });
         }
       }
@@ -92,8 +100,9 @@ SA.WorkshopCats = (() => {
         const r = el.getBoundingClientRect(), cy = (r.top + r.bottom) / 2;
         const dir = (r.left + r.right) / 2 > innerWidth / 2 ? 1 : -1;
         const tx = dir > 0 ? r.left + Math.min(14, r.width / 2) : r.right - Math.min(14, r.width / 2);
-        const x = tx - dir * 58, y = Math.min(innerHeight - FOOT, Math.max(MIN_Y, cy + 21));
-        if (x < SIDE || x > innerWidth - SIDE || Math.abs(y - cy - 21) > 36 || !el.contains(document.elementFromPoint(tx, cy))) continue;
+        const x = (dir > 0 ? r.left : r.right) - dir * (SIDE + 10);
+        const y = Math.min(innerHeight - FOOT, Math.max(MIN_Y, cy + 21));
+        if (x < SIDE || x > innerWidth - SIDE || Math.abs(y - cy - 21) > 36 || coversText(x, y) || !el.contains(document.elementFromPoint(tx, cy))) continue;
         const near = cats.filter(cat => cat.visible && !cat.run && !crowded(cat, { x, y }))
           .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
         if (!near) continue;
@@ -222,11 +231,11 @@ SA.WorkshopCats = (() => {
         const look = cat.walking ? Math.sign(dx) : glance ? Math.sign(cockpit[0] - cat.x) : direction;
         // 静止时冻结姿态，只有走动、点击和偶尔探爪使用动画。
         const curious = acting && Math.sin(t * 0.28 + cats.indexOf(cat)) > 0.9;
-        ink.globalAlpha = point.region === 'right' && t < readingUntil ? 0.2 : 1;
         const lean = direction * reach * 7;
+        // 经过文字时从面板后穿过，空白处始终按原色绘制，避免半透明水印。
+        if (coversText(cat.x + lean, cat.y - hop)) { cat.visible = false; continue; }
         SA.Animals.paint(ink, cat.id, cat.x + lean, cat.y - hop, RADIUS, !reduce.matches && (moving || curious || reach) ? t : 0, look || 1);
         if (reach) SA.Animals.paw(ink, cat.id, cat.x + lean, cat.y, point.tx, point.cy, reach);
-        ink.globalAlpha = 1;
         cat.visible = true;
       }
     }

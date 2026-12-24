@@ -19,7 +19,8 @@ SA.BattleView.create = function createBattleView(api) {
   let DPX = 1;
   // 触屏（手指为主的设备）：战斗换成手机布局（js 加 .touchui，css/style.css 排版），教程讲触屏操作
   let touchUI = false;
-  const isTouchUI = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  const isTouchUI = () => !!(window.matchMedia && (matchMedia('(pointer: coarse)').matches ||
+    matchMedia('(max-width: 600px), (max-width: 960px) and (max-height: 500px)').matches));
   const ZMIN = SA.Config.get('rules').battle.cameraMinZoom;
   const sync = () => { B = api.getState(); return B; };
   const part = (type, x, y, vx, vy, life, col) => emit('part', { type, x, y, vx, vy, life, col });
@@ -2401,14 +2402,16 @@ SA.BattleView.create = function createBattleView(api) {
       if (!offer) {
         hud.acceptHint?.remove(); hud.acceptHint = null;
       } else if (!hud.acceptHint) {
+        const refuseHint = SA.Config.text('battle_view_fire_refuses');
         hud.acceptHint = h('span', { class: 'bt-plate px-sk px-sk-iron', role: 'status',
-          'aria-label': SA.Config.text('battle_view_accept_button'),
+          'aria-label': `${SA.Config.text('battle_view_accept_button')} · ${refuseHint}`,
           style: 'position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;max-width:90%;display:flex;align-items:center;gap:10px;pointer-events:none' },
           h('span', { 'aria-hidden': 'true', style: 'color:#f5eee0;font-size:26px;text-shadow:1px 1px #151b21' }, '⚑'),
           // 空格符在部分字体落到基线以下。直接画出横长的键帽和居中的凹槽，避免被下边框吃掉。
           ...(!touchUI ? ['Enter', 'Space'].map(key => h('kbd', { 'aria-hidden': 'true', 'data-key': key,
             style: 'display:inline-grid;place-items:center;height:34px;padding:0 10px;border:2px solid #bba47c;border-bottom-width:5px;border-radius:3px;background:#242c33;color:#fff4db;font:24px/1 monospace' },
-            key === 'Enter' ? '↵' : h('span', { style: 'width:42px;height:9px;border:3px solid currentColor;border-top:0' }))) : []));
+            key === 'Enter' ? '↵' : h('span', { style: 'width:42px;height:9px;border:3px solid currentColor;border-top:0' }))) : []),
+          h('span', { style: 'font-size:13px;color:#ffe1a3;white-space:nowrap' }, refuseHint));
         hud.stage.append(hud.acceptHint);
       }
     } else {
@@ -3105,17 +3108,18 @@ SA.BattleView.create = function createBattleView(api) {
       for (let i = 0; i < 10; i++) {
         const id = hud.weaponSlots[i];
         if (!id) { if (!hud.simple) hud.keys.append(h('span', { class: 'dash-key empty' })); continue; }
-        const n = p.weapons.filter(w => w.cell.id === id).length, isCo = co.includes(id), sel = p.sel === id;
+        const group = p.weapons.filter(w => w.cell.id === id);
+        const n = group.filter(w => !w.blocked).length, isCo = co.includes(id), sel = p.sel === id;
         const bar = h('i');
         // 仪表状态刷新会重建炮位。高亮和键帽一起根据当前教学生成，避免只在第一次创建时亮一下。
         const teaching = hud.switchLesson && id === hud.switchTo;
         const hotkey = teaching && !touchUI ? 'R' : keyOf(i);
         hud.bars[id] = bar;
         const title = n ? SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, isCo ? SA.Config.text('battle_view_copilot') : '')
-          : SA.Config.text('battle_slot_lost', hotkey, M[id].name);
+          : group.length ? `${M[id].name} · ${SA.Config.text('battle_view_blocked')}` : SA.Config.text('battle_slot_lost', hotkey, M[id].name);
         // 只有窄键帽用简称，悬停和读屏都保留与车间一致的全名、门数和状态。
         const label = SA.Config.get('ui').messages['battle_key_' + id] || M[id].name;
-        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${teaching ? 'tut-glow' : ''} ${n ? '' : 'lost'}`,
+        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${teaching ? 'tut-glow' : ''} ${group.length ? '' : 'lost'}`,
           title, 'aria-label': title, disabled: !n, onclick: () => { selectWeapon(id); } },
           h('span', { 'aria-hidden': 'true', style: 'position:absolute;left:-3px;top:-3px;font:400 12px/1 Arial,sans-serif;text-shadow:none' }, hotkey),
           h('span', { class: 't' }, label), n > 1 ? h('span', { class: 'c' }, `×${n}`) : null,
@@ -4502,6 +4506,7 @@ SA.BattleView.create = function createBattleView(api) {
     // 动画中按住的键必须先松开；不能在门打开的同一按压里领取奖励或关闭战报。
     const block = e => {
       const id = e.type.startsWith('key') ? e.code : `pointer:${e.pointerId}`;
+      if (!active && e.type === 'pointerdown') drainingClick = false;
       if (!active && !held.has(id) && !(drainingClick && e.type === 'click')) return;
       // 每次新点击完成当前门动画的一段。输入仍被捕获到抬手和合成点击结束。
       if (active && e.type === 'pointerdown' && e.button === 0 && !held.has(id)) {
@@ -4511,6 +4516,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
       if (e.type === 'keydown' || e.type === 'pointerdown') held.add(id);
       if (e.type === 'keyup' || e.type === 'pointerup' || e.type === 'pointercancel') held.delete(id);
+      if (e.type === 'click') drainingClick = false;
       if (e.type === 'pointerup') {
         // 抬手后浏览器还可能合成 click，保留短暂捕获，避免这一次点击落在奖励上。
         drainingClick = true;
@@ -4560,6 +4566,8 @@ SA.BattleView.create = function createBattleView(api) {
         ctx.restore();
       }
       if (!shown && age >= close) { shown = true; SA.UI.afterBattle(data, battlefield); }
+      // 最后几像素只剩门边，战报已经可见。新操作放行，旧按压仍由捕获监听收尾。
+      if (active && shown && k < 0.06) { active = false; door.style.pointerEvents = 'none'; release(); }
       if (age < close + hold + open) requestAnimationFrame(frame);
       else { active = false; door.remove(); resultDoor = null; release(); }
     };
@@ -4668,7 +4676,7 @@ SA.BattleView.create = function createBattleView(api) {
     hud.stage = h('div', { class: 'bt-stage' }, cv, hud.top);
     wrap = h('div', { class: 'bt-canvas-wrap' }, hud.stage);
     touchUI = hasPX && isTouchUI();
-    hud.simple = !!window.matchMedia?.('(pointer: fine)')?.matches && !!(B.opening || (opts.mode === 'campaign' && !opts.replay && (opts.storyKey || opts.stageKey) === '0,0'));
+    hud.simple = !touchUI && !!window.matchMedia?.('(pointer: fine)')?.matches && !!(B.opening || (opts.mode === 'campaign' && !opts.replay && (opts.storyKey || opts.stageKey) === '0,0'));
     if (B.opening) B.releaseOnly = hud.simple;
     // 旧档和试验车若没有可用的起步机枪，不能让对手等待不可能完成的教学。
     B.gunLesson = hud.simple && !B.opening && !SA.Guide?.seen?.('battle.pc_mg') && B.p.groups.length === 1 &&
@@ -4846,7 +4854,9 @@ SA.BattleView.create = function createBattleView(api) {
     if (draw) SA.BattleAudio?.report?.(B.opts, 'draw');
     else if (win) SA.BattleAudio?.report?.(B.opts);
     else if (friendly && !B.timeout) SA.BattleAudio?.report?.(B.opts, 'defeat');
-    const actions = [{ label: SA.Config.text('ui_challenge_retry'), onClick: () => SA.Battle.start(B.opts) }];
+    const actions = [friendly
+      ? { label: SA.Config.text('friendly_draw_again'), onClick: () => SA.S.arenaEntries('friendly')[0]?.start() }
+      : { label: SA.Config.text('ui_challenge_retry'), onClick: () => SA.Battle.start(B.opts) }];
     if (round === 1) actions.push({ label: SA.Config.text('ui_challenge_next'), primary: true, onClick: () => {
       const url = new URL(location.href);
       url.searchParams.set('feel', version ? '2-' + version : '2');
@@ -4869,7 +4879,7 @@ SA.BattleView.create = function createBattleView(api) {
           h('div', {}, h('small', {}, SA.Config.text('battle_report_damage_dealt')), h('b', {}, Math.round(B.p.dealt))),
           h('div', {}, h('small', {}, SA.Config.text('battle_report_damage_taken')), h('b', {}, Math.round(B.p.taken))),
           h('div', {}, h('small', {}, SA.Config.text('battle_report_duration')), h('b', {}, `${Math.round(B.resultTime ?? B.t)} s`))),
-        h('p', { class: 'friendly-result-rule' }, SA.Config.text('league_friendly_rules')),
+        h('p', { class: 'friendly-result-rule' }, B.p.name, ' vs. ', B.e.name),
         h('p', { class: 'muted friendly-result-no-record' }, SA.Config.text('friendly_result_no_record')),
       ]
       : [h('p', {}, SA.Config.text('ui_0cf010dd881d', Math.round(B.p.dealt), Math.round(B.p.taken), Math.round(B.resultTime ?? B.t)))];
@@ -4883,8 +4893,7 @@ SA.BattleView.create = function createBattleView(api) {
     SA.UI.dialog(friendly ? SA.Config.text('friendly_result_title') : trialResult(win, draw), lines,
       actions, friendly ? SA.Config.text('ui_challenge_fixtures') : SA.Config.text('ui_3fd47edce45b'), () => {
         if (B.opts.friendlyId) {
-          SA.Arena.open('friendly', true);
-          return SA.Arena.select(B.opts.friendlyId);
+          return SA.Arena.open('friendly', true);
         }
         if (B.opts.sandboxVehicle) return SA.CampUI.sandbox();
         const url = new URL(location.href);

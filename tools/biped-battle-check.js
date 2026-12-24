@@ -16,7 +16,8 @@ function run() {
   function state(v = vehicle(), enemy = v, style = 'wander') {
     SA.S.d.vehicle = v;
     const B = SA.Battle.startState({ enemyVehicle: enemy, enemyName: '回归目标', terrain: 'flat', style });
-    B.ending = 999; return B;
+    // 只延后胜负判定。画面模式下进入结算会冻结输入，动作检查必须走无画面的物理步进。
+    B.headless = true; B.ending = 999; return B;
   }
   const tick = seconds => SA.Battle.debug.step(seconds);
   const anchor = (s, id) => { let out; SA.V.each(s.v, (cell, r, c, layer) => { if (cell.id === id) out = { cell, r, c, layer }; }); return out; };

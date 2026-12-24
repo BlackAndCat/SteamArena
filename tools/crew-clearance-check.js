@@ -234,14 +234,16 @@ const crossing = vehicle(1, ['mg']);
 crossing.body[8][7] = SA.newCell('armor', 6);
 crossing.body[6][9] = SA.newCell('armor_heavy', 6);
 for (const sample of [bottom, crossing]) {
-  assert.strictEqual(SA.V.blockedList(sample).length, 0);
+  const blocked = sample === crossing;
+  assert.strictEqual(SA.V.blockedList(sample).length, blocked ? 1 : 0);
   SA.S.reset(); SA.S.d.vehicle = sample;
   const duel = SA.Battle.debug.startSeeded({ mode: 'friendly', enemyVehicle: vehicle(1, ['mg']), terrain: 'flat', boss: true }, 913);
   duel.headless = true;
   duel.e.timers[duel.e.weapons[0].key] = 20; // 留下可交战的对手，隔离敌弹伤害。
   duel.aimScreen = [720, 570]; duel.keys.fire = true;
   SA.Battle.debug.step(4);
-  assert(duel.p.events.fire > 0, '装甲后面的炮没有发射');
+  if (blocked) assert.equal(duel.p.events.fire, 0, '被前方装甲挡住的机枪仍能射击');
+  else assert(duel.p.events.fire > 0, '上方有装甲时高抛炮没有发射');
   assert.strictEqual(duel.p.taken, 0, '自车挡板受到己方弹丸伤害');
 }
 

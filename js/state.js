@@ -645,27 +645,66 @@ SA.S = (() => {
     let hard = roll >= 0.5;
     const pool = ['quick'];
     if (guns) pool.push('gun', 'intactGun');
-    if (melee) pool.push('ramDamage', 'ramTrack', 'ramPeak', 'ramForced');
+    if (melee) pool.push('ramDamage', 'ramPeak', 'ramForced');
     if (melee && parts >= 3) pool.push('ramParts');
     const goal = pool[Math.min(pool.length - 1, Math.floor((roll * 2 % 1) * pool.length))];
     if (goal === 'intactGun' || goal === 'gun' && guns < 2) hard = false;
-    if (goal === 'ramTrack' || goal === 'ramForced') hard = true;
+    if (goal === 'ramForced') hard = true;
     const values = { quick: hard ? 25 : 50, gun: hard ? Math.min(2, guns) : 1, intactGun: 1,
-      ramDamage: Math.max(20, Math.round(hp * (hard ? 0.32 : 0.15))), ramTrack: 1,
+      ramDamage: Math.max(20, Math.round(hp * (hard ? 0.32 : 0.15))),
       ramPeak: Math.max(12, Math.round(hp * (hard ? 0.16 : 0.07))), ramForced: 1, ramParts: hard ? 3 : 2 };
     return { goal, goalHard: hard, goalValue: values[goal], bonus: Math.round((hard ? 35 : 20) * (1 + level * 0.5) / 5) * 5 };
   }
 
-  // 自主撤退不兑现挑战，败局中的有效表现可以兑现；重复回调由开赛序号统一挡住。
+  // 商业签同时提供三项。沿用签位的随机数，换回同一套车不会重抽。
+  function commercialGoals(vehicle, roll, level) {
+    const first = raceGoal(vehicle, roll, level), goals = [first];
+    if (first.goal === 'ramDamage') first.goalValue = 25;
+    const add = (goal, goalValue, goalHard = false) => {
+      if (goals.length >= 3 || goals.some(g => g.goal === goal)) return;
+      goals.push({ goal, goalValue, goalHard, bonus: Math.round((goalHard ? 35 : 20) * (1 + level * 0.5) / 5) * 5 });
+    };
+    let ram = false, bucket = false, guns = false;
+    SA.V.each(d.vehicle, (cell, r) => {
+      if (!SA.V.alive(cell)) return;
+      if (SA.isRam(cell.id) || cell.id === 'biped' || SA.MODULES[cell.id].knight === 'melee') ram = true;
+      if (cell.id === 'bucket' && r === SA.K.ROWS - 2) bucket = true;
+    });
+    SA.V.each(vehicle, (cell, r, c, layer) => { if (layer === 'body' && SA.isGun(cell.id)) guns = true; });
+    if (bucket && SA.Battle?.canScoopOver?.(d.vehicle, vehicle)) add('topple', 1, true);
+    if (ram && !first.goal.startsWith('ram')) add('ramDamage', 25);
+    add('unhurt', 1, true);
+    add('quick', 50);
+    if (guns && first.goal !== 'intactGun') add(roll < 0.25 ? 'gun' : 'intactGun', 1);
+    // 没有远程武器可击毁的对手，改看本场实伤。
+    add('damage', 25);
+    return goals;
+  }
+
+  // 旧签和海选仍用单项目标。主动撤退不兑现，原签重试只补发上次未达成的项目。
   function commercialBonus(ticket, res) {
-    if (!ticket.goal || ticket.claimed || res.retreated) return {};
+    if (ticket.claimed || res.retreated) return {};
     const win = res.win && !res.draw, ram = res.ram || {};
     const broken = (res.dealtParts || []).filter(part => part.destroyed && SA.isGun(part.id));
-    const v = ticket.goalValue || 1;
-    const passed = { gun: broken.length >= v, intactGun: win && Number.isFinite(res.time) && Array.isArray(res.dealtParts) && !broken.length,
-      quick: win && Number.isFinite(res.time) && res.time <= v, ramDamage: ram.damage >= v,
-      ramTrack: ram.track === true, ramPeak: ram.peak >= v, ramForced: ram.forced === true, ramParts: ram.broken >= v };
-    return passed[ticket.goal] ? { bonus: ticket.bonus || 0 } : {};
+    const earned = (ticket.goals || [ticket]).filter(g => {
+      if (g.claimed) return false;
+      const v = g.goalValue || 1;
+      switch (g.goal) {
+        case 'gun': return broken.length >= v;
+        case 'intactGun': return win && Number.isFinite(res.time) && Array.isArray(res.dealtParts) && !broken.length;
+        case 'quick': return win && Number.isFinite(res.time) && res.time <= v;
+        case 'unhurt': return win && res.taken === 0;
+        case 'topple': return win && res.toppled === true;
+        case 'damage': return res.dealt >= v;
+        case 'ramDamage': return ram.damage >= v;
+        case 'ramTrack': return ram.track === true; // 已签下的旧赛票
+        case 'ramPeak': return ram.peak >= v;
+        case 'ramForced': return ram.forced === true;
+        case 'ramParts': return ram.broken >= v;
+        default: return false;
+      }
+    });
+    return { earned, bonus: earned.reduce((sum, g) => sum + (g.bonus || 0), 0) };
   }
 
   // 暂拒按晋级节点锁存，花掉现金、拆低车评或故意输掉都不能解锁；通关后没有下一节点，恢复自由参赛。
@@ -701,14 +740,15 @@ SA.S = (() => {
     return rules.map((rule, tier) => {
       const draw = D.commercial[tier], car = commercialCar(tier, draw);
       const key = 'commercial:' + tier, prize = commercialPrize(tier, draw.slot, promotions), id = commercialId(tier, draw.slot);
-      return { key, mode: 'commercial', rank: tier + 1, met: metRival(id), name: car.name, v: car.vehicle,
-        ...raceGoal(car.vehicle, draw.goalRoll ?? (draw.goalRoll = Math.random()), tier + promotions),
+      const goals = commercialGoals(car.vehicle, draw.goalRoll ?? (draw.goalRoll = Math.random()), tier + promotions);
+      return { key, mode: 'commercial', rank: tier + 1, met: metRival(id), name: car.name, v: car.vehicle, goals,
         lock: closed ? SA.Config.text('league_commercial_closed') : null,
         rating: SA.V.stats(car.vehicle).rating, prize, gifts: [], replay: true,
         start: () => {
           if (d !== D || commercialClosed() || D.commercial[tier] !== draw || SA.Camp.crownWins() !== promotions + 3) return;
           const foe = commercialCar(tier, draw);
-          const ticket = { tier, slot: draw.slot, promotions, contract: D.battles, prize, ...raceGoal(foe.vehicle, draw.goalRoll, tier + promotions) };
+          const ticket = { tier, slot: draw.slot, promotions, contract: D.battles, prize,
+            goals: commercialGoals(foe.vehicle, draw.goalRoll, tier + promotions) };
           D.commercialTicket = ticket;
           const started = startRival(id, { mode: 'campaign', stageKey: key, scene: ['rural', 'alley', 'suburb'][tier],
             replay: true, commercial: true, slot: draw.slot, contract: D.battles, enemyName: foe.name,
@@ -872,17 +912,11 @@ SA.S = (() => {
     return out;
   }
 
-  // 友谊赛只在内存中给奇观车换一组确定性的材料。车型、模块数量和安装位置保持不变，
-  // 先把最低材料、原始材料和随机变体都纳入候选，再选与玩家评分最接近的一组。
-  // 变体由车型和玩家车辆名称、评分共同决定，刷新赛程不会让同一场对手无故跳档。
+  // 保留手工原车，也从接近玩家评分的合法材质变体里随机选车。所有变化只存在于本场副本。
   function friendlyVariant(spec, player) {
     const base = SA.V.showpiece(spec), target = SA.V.stats(player).rating;
-    let seed = 2166136261;
-    for (const ch of `${spec.id}|${player.name}|${target}`) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
-    const random = () => {
-      seed = Math.imul(seed ^ (seed >>> 13), 1274126177);
-      return ((seed >>> 0) / 4294967296);
-    };
+    if (Math.random() < 0.35) return base;
+    const random = Math.random;
     const build = mode => {
       const v = SA.V.clone(base); let changed = 0;
       SA.V.each(v, cell => {
@@ -898,32 +932,33 @@ SA.S = (() => {
         SA.fixCell(cell);
         cell.hp = SA.V.maxHp(cell);
       });
-      return { v, rating: SA.V.stats(v).rating, changed };
+      const stats = SA.V.stats(v);
+      return { v, rating: stats.rating, changed, valid: stats.canDeploy && !stats.blocked.length };
     };
-    const candidates = [build('min'), build('base'), build('max')];
-    for (let i = 0; i < 40; i++) candidates.push(build('random'));
+    const candidates = [build('min'), build('max')];
+    for (let i = 0; i < 10; i++) candidates.push(build('random'));
     candidates.sort((a, b) => Math.abs(a.rating - target) + a.changed * 0.02
       - (Math.abs(b.rating - target) + b.changed * 0.02));
-    return candidates[0].v;
+    const closest = candidates.filter(x => x.valid && x.changed).slice(0, 4);
+    return closest.length ? closest[Math.floor(random() * closest.length)].v : base;
   }
 
   function arenaEntries(mode) {
     const D = d;
     if (mode === 'qualifier') return qualifierEntries();
     if (mode === 'commercial') return commercialEntries();
-    // 友谊赛独立于战役、商业签和锦标赛。公开全部奇观车，双方均以临时满耐久车辆入场。
+    // 推杆后才抽车；页签、预加载和可访问名称都没有下一位对手的信息。
     if (mode === 'friendly') {
       if (SA.Camp.crownWins() < 3) return [];
       const player = SA.V.repairedCopy(D.vehicle), rules = SA.RULES.friendly;
-      return rules.rigs.map(spec => {
-        const v = friendlyVariant(spec, player);
-        return { mode, key: spec.id, name: v.name, v, player, met: true, rating: SA.V.stats(v).rating, prize: 0,
-          start: () => {
-            if (D !== d || !SA.V.stats(player).canDeploy) return false;
-            return SA.Battle.start({ mode, friendlyId: spec.id, sandboxVehicle: player, enemyVehicle: v,
-              enemyName: v.name, aim: 0.8, style: spec.style, terrain: 'flat', bounds: rules.bounds, frontGap: rules.frontGap });
-          } };
-      });
+      return [{ mode, key: 'random', name: SA.Config.text('league_friendly'), player, prize: 0,
+        start: () => {
+          if (D !== d || !SA.V.stats(player).canDeploy) return false;
+          const spec = rules.rigs[Math.floor(Math.random() * rules.rigs.length)];
+          const v = friendlyVariant(spec, player);
+          return SA.Battle.start({ mode, friendlyId: spec.id, sandboxVehicle: player, enemyVehicle: v,
+            enemyName: v.name, aim: 0.8, style: spec.style, terrain: 'flat', bounds: rules.bounds, frontGap: rules.frontGap });
+        } }];
     }
     if (['camp', 'elite', 'extra', 'side'].includes(mode)) {
       const list = [];
@@ -1035,12 +1070,12 @@ SA.S = (() => {
         const ticket = commercialTicket(res.opts);
         if (!res.replay || !ticket) return { lines, pre, money0 };
         const prize = ticket.prize ?? commercialPrize(ticket.tier, ticket.slot, ticket.promotions);
-        const { bonus = 0 } = commercialBonus(ticket, res);
+        const { bonus = 0, earned = [] } = commercialBonus(ticket, res);
         delete d.commercialTicket;
         d.battles++;
         const record = d.commercialRecord ||= { wins: 0, streak: 0, progress: SA.Camp.crownWins() + (d.camp.qualifiers?.wins || 0), since: 0 };
         record.since++;
-        if (bonus) ticket.claimed = true;
+        for (const goal of earned) goal.claimed = true;
         d.money += bonus;
         if (bonus) lines.push(SA.Config.text('league_bonus_pay', formatMoney(bonus)));
         if (res.win && !res.draw) {
@@ -1051,7 +1086,7 @@ SA.S = (() => {
         const closed = commercialClosed();
         save();
         const retryCommercial = !closed && !res.win && !ticket.rematch ? commercialRematch(ticket, res.opts) : null;
-        return { lines, pre, money0, basePrize: res.win && !res.draw ? prize : 0, bonus, retryCommercial, repairFree: true };
+        return { lines, pre, money0, basePrize: res.win && !res.draw ? prize : 0, bonus, earned, retryCommercial, repairFree: true };
       }
       const key = /^(\d+),(\d+)$/.exec(String(res.opts?.stageKey || ''));
       stage = key && SA.Camp.stage(+key[1], +key[2]);

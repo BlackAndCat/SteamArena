@@ -212,6 +212,25 @@ function preview(desktop = false, overloaded = false) {
   latest('inventory:boiler_s').dispatch('click');
   place(6, 7);
   assert(latest('editor:buy-all') && assets() === before, '多件试装丢失或污染真实库存');
+  let prompt, destination;
+  SA.UI.dialog = (title, body, actions, cancel) => { prompt = { title, body, actions, cancel }; };
+  SA.nav = page => { destination = page; };
+  const deploy = () => elements.findLast(el => el.className === 'ed-lever').children[0].dispatch('click');
+  deploy();
+  assert.equal(prompt.cancel, SA.Config.text('editor_trial_back'));
+  assert.equal(prompt.actions[0].label, SA.Config.text('editor_trial_buy', SA.UI.money(price * 2)));
+  assert(!payment && !destination && assets() === before, '打开确认框不能立即付款或离场');
+  // 返回车间后继续编辑，余额不足时转入原交易校验。
+  d.money = 1;
+  deploy();
+  assert.equal(prompt.actions[0].label, SA.Config.text('editor_trial_finance', SA.UI.money(price * 2)));
+  prompt.actions[0].onClick();
+  assert(payment?.amount === price * 2 && !destination);
+  d.money = cash;
+  deploy();
+  prompt.actions[1].onClick();
+  assert(destination === 'arena' && assets() === before, '放弃试装不能把临时零件写进实车');
+  destination = null;
   latest('editor:buy-all').dispatch('click');
   assert(payment?.amount === price * 2 && payment.beforePay() && assets() === before);
   // 拒绝借款不调用回调，刷新后整批试装及购买入口仍在。
@@ -221,7 +240,11 @@ function preview(desktop = false, overloaded = false) {
   assert.strictEqual(payment.beforePay(), false, '真实资产变化后旧交易仍有效');
   v.body[6][7] = tank;
   assert(payment.beforePay());
+  deploy();
+  prompt.actions[0].onClick();
+  assert(payment.beforePay() && !destination);
   SA.S.payAmount(price * 2); payment.onPaid();
+  assert.equal(destination, 'arena');
   assert(v.body[8][7].id === old.id && v.body[8][6].id === 'boiler_s' && v.body[6][7].id === 'boiler_s');
   assert.strictEqual(d.money, cash - price * 2);
   assert.strictEqual(SA.S.invCount('boiler_s'), 0);
@@ -441,11 +464,11 @@ function performance() {
   const meter = SA.UI.loadTip(doc.createElement('div'), full);
   meter.dispatch('click', { pointerType: 'touch' });
   const values = meter.children.at(-1).children.map(line => line.children[0].textContent);
-  assert(values.some(v => v.includes('6.8833 吨 / 7 吨')) && values.some(v => v.includes('0.0833 吨')));
-  assert(values.some(v => v.includes('0.1167 吨')));
+  assert(values.some(v => v.includes('6.88 吨 / 7 吨')) && values.some(v => v.includes('83.3 公斤')));
+  assert(values.some(v => v.includes('116.7 公斤')));
   const over = SA.UI.loadTip(doc.createElement('div'), { ...full, loadKg: 7003.3, overloadKg: 3.3 });
   over.dispatch('focus');
-  assert(over.children.at(-1).children[1].children[0].textContent.includes('0.0033 吨'));
+  assert(over.children.at(-1).children[1].children[0].textContent.includes('3.3 公斤'));
   const bars = SA.UI.statBars(demand, SA.S.d.vehicle);
   const rows = bars.children.filter(el => el.className === 'bar-row');
   assert.equal(rows[0].children[1].children[0].children[0].textContent, '40.9/40.8 匹');
