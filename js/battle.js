@@ -2,7 +2,7 @@
 // 视觉事件类型：part、text、particles、boom、ricochet、shatter、surrender-start、surrender。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2026-12-20-armory';
+SA.RULES_VERSION = '2026-12-24-recoil';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -50,6 +50,7 @@ SA.Battle = (() => {
       elev: {}, heldT: 0, lastSel: null, thrown: false, brakeT: 0, spool: 0, spoolDir: 0, chuffT: 0, rock: 0, spooling: false,
       focus: 0, jolt: 0, release: false, kick: 0, kickCooldown: 0, bipedLegHp: null, bipedHipHp: null, bipedLegDead: false, bipedHipDead: false, balance: '无底盘', gait: 0,
       crouch: 0, crouchHeld: false, jumpHeld: false, jumpLatch: false, jumpCharge: 0, jumpCooldown: 0, airHeight: 0, airTime: 0, airDuration: 0, tuck: 0, knightCooldown: 0,
+      tip: 0, tipV: 0, tipLift: 0, recoil: 0, kickMoment: 0, scoop: null, loadingCrew: 0,
       holdSeconds: 0, fireHeldSeconds: 0, ventCount: 0 };   // focus：瞄准稳定度 0~1（按住蓄力）；jolt：起步/刹车造成的颠簸
     s.homeX = x;
     s.statMultipliers = SA.StageCars.statMultipliers(multipliers);
@@ -159,7 +160,7 @@ SA.Battle = (() => {
     if (s.water > 0 && !waterMax) s.firstWaterEmptyAt = B.t;
     s.water = Math.min(s.water, waterMax);
     if (!Number.isFinite(s.store) || s.store > storeMax) s.store = 0;
-    const blocked = SA.V.blockedList(s.v);
+    s.frame = supportFrame(s);
     s.weapons = [];
     SA.V.each(s.v, (cell, r, c, layer) => {
       if (!alive(cell) || !SA.isGun(cell.id)) return;
@@ -167,7 +168,7 @@ SA.Battle = (() => {
       // 装弹机只加速其下方的武器；测距仪仍影响全车散布。
       const reloadMul = SA.V.weaponReloadMul(s.v, r, c, layer);
       s.weapons.push({ cell, r, c, layer, m: reloadMul === 1 && ax.spread === 1 ? m : { ...m, reload: m.reload * reloadMul, spread: m.spread * ax.spread, ...(m.spreadMin != null ? { spreadMin: m.spreadMin * ax.spread } : {}) }, key: `${r},${c},${layer === 'side' ? 's' : 'b'}`,
-        blocked: layer === 'body' && blocked.some(b => b.r === r && b.c === c) });
+        blocked: false });
     });
     // 巨炮被拆或失去射界，原来的瞄点也要一起撤下。已经出膛的弹丸独立飞行。
     if (s.royalAim && !s.weapons.some(w => w.cell === s.phasePart && !w.blocked)) s.royalAim = null;
@@ -194,6 +195,8 @@ SA.Battle = (() => {
     s.failureType = reason.includes(SA.Config.text("battle_fe1b451306a3")) || reason.includes(SA.Config.text("battle_9ffc666969e6")) ? 'overheat' : (reason.includes(SA.Config.text("battle_327b54d04f71")) ? 'dry' : null);
     s.fireHeldAtFailure = !!s.fireHeld; s.holdAtFailure = !!s.hold; s.ventAtFailure = !!s.vented;
     s.dir = 0; s.fireHeld = false;
+    // 翻车由着地冲击和尘土表现。直接判负，保留整车耐久，不额外喷汽或炸毁驾驶舱。
+    if (s.events.tipped) { s.failureType = 'topple'; s.vx = 0; return; }
     // 只为实际失能给出终结反馈；计分、认输和主动撤退没有发生额外爆炸。
     if (!B.timeout && B.surrender !== 'accepted' && (!s.cockpits || s.failureType))
       emit('final', { p: isP(s), x: s.pivX, y: pivY(s) - 2 * C,
@@ -231,15 +234,47 @@ SA.Battle = (() => {
   }
   const groundAt = (x) => (B?.ter && x >= 0 && x <= B.ter.len ? B.ter.ground[Math.round(x)] : GROUND);
   const crateAt = (x, y) => (B && B.ter ? B.ter.crates.findIndex(c => !c.dead && x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1) : -1);
-  // 整车在世界里的左右边缘
-  const span = (s) => (isP(s) ? [cellX(s, s.minCol), cellX(s, s.frontCol) + C] : [cellX(s, s.frontCol), cellX(s, s.minCol) + C]);
+  // 悬挂用未翻转的底盘，碰撞与场边用翻转后实际占用的范围。位移修正同步带走旋转支点。
+  const flatSpan = (s) => (isP(s) ? [cellX(s, s.minCol), cellX(s, s.frontCol) + C] : [cellX(s, s.frontCol), cellX(s, s.minCol) + C]);
+  const span = s => s.tippedSpan ? [s.x + s.tippedSpan[0], s.x + s.tippedSpan[1]] : flatSpan(s);
+  function shiftSide(s, dx) { s.x += dx; s.pivX += dx; }
   // 有场地边界时，按整车外沿限制中心位置。碰撞会再次推动车身，因此每帧碰撞后统一限位。
   function enforceBounds(s) {
     const bounds = B.bounds;
     if (!bounds || s.frontCol < 0) return;
     const [left, right] = span(s);
-    if (left < bounds.left) { s.x += bounds.left - left; if (s.vx < 0) s.vx = 0; }
-    else if (right > bounds.right) { s.x -= right - bounds.right; if (s.vx > 0) s.vx = 0; }
+    if (left < bounds.left) { shiftSide(s, bounds.left - left); if (s.vx < 0) s.vx = 0; }
+    else if (right > bounds.right) { shiftSide(s, bounds.right - right); if (s.vx > 0) s.vx = 0; }
+  }
+
+  // 正方形赛道沿行驶方向展开。车、飞弹、地雷、绳索和原地形都保留世界坐标，只把对手身后的
+  // 空路转到车尾。两端保留机动余地，避免每转一次就把交战距离放大一倍或把对手移走。
+  function arenaCorner(dt) {
+    const { p, e, cam, bounds } = B;
+    if (!bounds || !e || p.isAI || B.opening) return;
+    if (cam.turn) {
+      cam.turn.t = Math.min(1, cam.turn.t + dt / 1.05);
+      if (cam.turn.t === 1) {
+        cam.side = ((cam.side || 0) + 1) % 4;
+        cam.turn = null;
+      }
+      return;
+    }
+    // 主动按住倒车才过弯。冲撞、后坐、失驱、起跳或两个方向一起按均不能代替玩家输入。
+    const held = !B.ending && !p.dead && !e.dead && p.dir < 0 && canDrive(p) && !p.airDuration &&
+      !p.crouch && !p.jumpCharge && !offWheels(p) && span(p)[0] <= bounds.left + 0.5;
+    cam.hold = held ? (cam.hold || 0) + dt : 0;
+    if (cam.hold < 0.48) return;
+    const length = bounds.right - bounds.left;
+    // 优先把对手身后的空地转到车尾。即便对手一直驻守远端，每转一面也至少留出半屏退路。
+    const reach = W / CAMERA_ZMIN - 360;
+    const right = Math.min(bounds.right, span(e)[1] + 4 * C);
+    const left = clamp(right - reach, bounds.left - W, bounds.left - W / 2);
+    cam.hold = 0;
+    cam.turn = { t: 0, edge: bounds.left, length };
+    // 关卡边界可能被多场共用，改用本局的新对象。留在原处的路障在画面层随旧边退场。
+    B.bounds = { left, right };
+    p.events.corner = (p.events.corner || 0) + 1;
   }
   // 地形对速度的影响：泥地按底盘减速；上坡慢、下坡快（按车头车尾的高度差）
   function terrainK(s, dir) {
@@ -256,7 +291,7 @@ SA.Battle = (() => {
   // 车底放在各点的平均高度，但不让哪一点插进地里超过上收行程（宁可悬空）。被毁的底盘不参与；撞击件最多压进地面 6px。
   // 画面上整车绕车底中点旋转 atan(kw)，每个接地点的伸缩存进 s.gnd 交给 renderVehicle
   function settle(s, dt) {
-    const [L, R] = span(s), xc = (L + R) / 2;
+    const [L, R] = flatSpan(s), xc = (L + R) / 2;
     const cr = SA.V.chassisRowOf(s.v);   // 底盘锚点行：履带 / 四足在 CH，真双足 2×4 在 ROWS-4
     const pts = [], rigid = [], row = s.v.body[cr];
     const same = (k, id) => k >= 0 && k < K.COLS && row[k] && row[k].id === id;
@@ -289,10 +324,79 @@ SA.Battle = (() => {
     const cs = Math.cos(Math.atan(s.kw)), py = GROUND + s.yo;
     s.gnd = {};
     for (const p of pts) if (p.key) (s.gnd[p.key] = s.gnd[p.key] || [0, 0])[p.i] = clamp((p.r - py) * cs, -p.up, p.down);
+    if (s.tip) placeTipped(s);
+    else { s.tipLift = 0; s.tippedSpan = null; }
   }
-  // 车身倾斜：绕支点（车底中点）旋转 atan(kw)。「平放坐标」（cellX / cellY 算出来的）↔ 世界坐标
-  const tiltOf = (s) => Math.atan(s.kw || 0);
-  const poseOffset = (s) => s.chassisId === 'biped' ? 24 * s.crouch - s.airHeight : 0;
+  // 质量矩以最末段履带接地边为原点。钢架、装甲和侧挂件按实际自重计入，存水按各罐容量分摊。
+  // 只在装车或战损刷新时重建轮廓。水消耗时按剩余比例对一阶矩和转动惯量插值。
+  function supportFrame(s) {
+    const hull = [], dry = [0, 0, 0], water = [0, 0, 0];
+    let rear = K.COLS * C, nose = 0;
+    SA.V.each(s.v, (cell, r, c) => {
+      if (!alive(cell)) return;
+      const f = SA.fp(cell.id), x = c * C, h = (K.ROWS - r) * C, w = f.w * C, d = f.h * C;
+      const m = SA.modForVehicle(cell, s.v);
+      if (m.layer === 'chassis') { rear = Math.min(rear, x); nose = Math.max(nose, x + w); }
+      hull.push({ x, w, h, d });   // 外伸的侧挂也不能穿地或伸出边界。
+      const cx = x + w / 2, cy = h - d / 2, i = cx * cx + cy * cy + (w * w + d * d) / 12;
+      const kg = SA.weightOf(cell);
+      dry[0] += kg * cx; dry[1] += kg * cy; dry[2] += kg * i;
+      if (m.water) { water[0] += m.water * cx; water[1] += m.water * cy; water[2] += m.water * i; }
+    });
+    if (!nose) rear = s.minCol * C;
+    return { rear, nose, hull, dry, water };
+  }
+  function moments(s) {
+    const { rear, dry, water } = s.frame, fill = s.waterMax ? s.water / s.waterMax : 0;
+    const mean = k => (dry[k] + fill * water[k]) / (1000 * s.mass);
+    const x = mean(0);
+    return { arm: Math.max(1, x - rear), height: mean(1), inertia: Math.max(C * C, mean(2) - 2 * rear * x + rear * rear) };
+  }
+
+  // 翻起后逐件投影矩形的四角，车尾悬挑、炮塔先着地时把支点抬高。姿态同时用于射击和反查命中。
+  function placeTipped(s) {
+    const dir = isP(s) ? 1 : -1, { rear, hull } = s.frame;
+    s.pivX = dir > 0 ? s.x + PADX + rear : s.x + VW - PADX - rear;
+    const a = tiltOf(s), co = Math.cos(a), si = Math.sin(a), py = GROUND + s.yo;
+    let left = Infinity, right = -Infinity, lift = -Infinity;
+    for (const box of hull) {
+      for (let i = 0; i < 4; i++) {
+        const x = dir * (box.x - rear + (i & 1 ? box.w : 0)), y = (i & 2 ? box.d : 0) - box.h;
+        const wx = s.pivX + x * co - y * si;
+        left = Math.min(left, wx); right = Math.max(right, wx);
+        lift = Math.max(lift, py + x * si + y * co - groundAt(wx));
+      }
+    }
+    s.tippedSpan = hull.length ? [left - s.x, right - s.x] : null;
+    s.tipLift = hull.length ? lift : 0;
+  }
+
+  // 车头抬升为正。重心还在支点前方时重力帮它落回去，越过支点后重力反过来加速倒下。
+  // 短暂翘头仍能落回履带。完全侧倒时车轮失去接地能力，按失能判负，不再自动扶正。
+  function rockChassis(s, dt) {
+    if (!s.dead && (s.tip || s.tipV)) {
+      const { arm, height, inertia } = moments(s);
+      const gravity = SA.Phys.GRAVITY / SA.Phys.PX_M;
+      const angle = s.tip - (isP(s) ? 1 : -1) * Math.atan(s.kw || 0);
+      s.tipV += dt * gravity * (height * Math.sin(angle) - arm * Math.cos(angle)) / inertia;
+      s.tipV *= Math.exp(-0.38 * dt);
+      s.tip = Math.max(0, s.tip + s.tipV * dt);
+      if (!s.tip) s.tipV = 0;
+      if (s.tip >= Math.PI / 2) {
+        s.tip = Math.PI / 2; s.tipV = 0;
+        s.events.tipped = 1;
+        kill(s, SA.Config.text('battle_topple'));
+        B.shake = Math.max(B.shake, 7);
+        const x = isP(s) ? span(s)[0] : span(s)[1], y = groundAt(x);
+        emit('ram', { x, y, ma: s.mass, mb: s.mass, speed: 70, kinds: [], p: isP(s), topple: true });
+        if (!B.headless) for (let i = 0; i < 12; i++) emit('part', { type: 'dust', x, y, vx: fxRnd(-110, 110), vy: fxRnd(-70, -18), life: fxRnd(0.28, 0.6) });
+      }
+    }
+  }
+  const offWheels = s => s.tip > 0.45;
+  // 坡度与刚体翻转共同构成姿态；平放坐标和世界坐标的正反变换共用同一角度与支点。
+  const tiltOf = (s) => Math.atan(s.kw || 0) - (isP(s) ? 1 : -1) * s.tip;
+  const poseOffset = (s) => (s.chassisId === 'biped' ? 24 * s.crouch - s.airHeight : 0) - s.tipLift;
   const pivY = (s) => GROUND + (s.yo || 0) + poseOffset(s);
   function toWorld(s, x, y) {
     const a = tiltOf(s);
@@ -337,7 +441,8 @@ SA.Battle = (() => {
     if (!s || s.chassisId !== 'biped' || r < bipedLegStart(s)) return base;
     return base - (r - bipedLegStart(s)) * C * legCompression(s);
   };   // s.yo：车被地形抬高 / 压低的量（负 = 抬高）
-  const frontEdge = (s) => (isP(s) ? cellX(s, s.frontCol) + C : cellX(s, s.frontCol));
+  const frontEdge = (s) => s.tippedSpan ? span(s)[isP(s) ? 1 : 0] :
+    (isP(s) ? cellX(s, s.frontCol) + C : cellX(s, s.frontCol));
   // 模块在世界里的包围盒（敌方镜像：锚点列在世界里是最右边那一列）
   function modBox(s, r, c, id) {
     const f = SA.fp(id), x0 = isP(s) ? cellX(s, c) : cellX(s, c + f.w - 1);
@@ -365,9 +470,10 @@ SA.Battle = (() => {
     const c = isP(s) ? Math.floor((x - s.x - PADX) / C) : Math.floor((s.x + VW - PADX - x) / C);
     return r >= 0 && r < K.ROWS && c >= 0 && c < K.COLS ? { r, c } : null;
   }
-  // 子格上活着的模块 → { layer, r, c }（锚点）
+  // 射线查询只返回能吃弹的实物。镂空框架保留实体占格与支撑，直击、贯穿、预览和水束都从孔中穿过。
   function modAt(s, layer, r, c) {
     const o = (layer === 'side' ? s.occS : s.occ)[r][c];
+    if (o?.cell.id === 'open_frame') return null;
     if (o && o.cell.id === 'biped' && layer === 'body' && (r >= bipedLegStart(s) ? s.bipedLegDead : s.bipedHipDead)) return null;
     return o && alive(o.cell) ? { layer, r: o.r, c: o.c, hitR: r, hitC: c, zone: o.cell.id === 'biped' && layer === 'body' ? (r >= bipedLegStart(s) ? 'leg' : 'hip') : null } : null;
   }
@@ -571,10 +677,15 @@ SA.Battle = (() => {
 
   // 镜头状态同时服务于画面和炮弹出界判定；无画面模拟也必须更新它，保持战斗边界与实战一致。
   function camera(dt) {
-    const pr = cellX(B.p, B.p.minCol), er = B.e ? cellX(B.e, B.e.minCol) + C : frontEdge(B.p) + 360;
+    const cam = B.cam;
+    // 绕过场角时向外退半步，把即将出现的后方路面带入构图。全程由同一相机换算输入和弹道。
+    const arc = cam.turn ? Math.sin(Math.PI * cam.turn.t) ** 2 : 0;
+    const pr = span(B.p)[0] - 184 * arc, er = B.e ? span(B.e)[1] : frontEdge(B.p) + 360;
     const lob = B.p.weapons.some(w => w.cell.id === B.p.sel && w.m.indirect);
     // 直射交战拉近半个车身的留白，抛射仍给弹道留出纵深。拉远略快于推近，交错冲撞后不追着抖。
-    let tz = B.e ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), CAMERA_ZMIN, lob ? 1.25 : 1.92) : 1;
+    // 连续转边时对手可以留在原处。只给这种拉长的场地放开远景限制，确保双方始终同屏。
+    const minZoom = B.p.events.corner ? 0 : CAMERA_ZMIN;
+    let tz = B.e ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), minZoom, lob ? 1.25 : 1.92) : 1;
     // 巨炮接近竖直发射。提前按弹丸下个瞬间的高度拉远，能同时看清弹道顶点与场边残车。
     if (B.opening?.fired) {
       const shell = B.shots.find(sh => sh.from === B.e);
@@ -583,7 +694,8 @@ SA.Battle = (() => {
         tz = Math.min(tz, clamp(H / (GROUND + 164 - y), CAMERA_ZMIN, 1.92));
       }
     }
-    const cam = B.cam;
+    tz *= 1 - 0.1 * arc;
+    tz = Math.max(minZoom, tz);
     cam.z += (tz - cam.z) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * (tz < cam.z ? 4.8 : 2.6)));
     const sw = W / cam.z, sh = H / cam.z;
     const tx = (pr + er) / 2 - sw / 2;
@@ -724,7 +836,20 @@ SA.Battle = (() => {
     const dir = isP(s) ? 1 : -1, up = w.m.arc === 'high';
     s.anim.gun(w.key, w.m);
     const push = (w.m.kick || 0) / s.mass * (s.braced ? 0.25 : 1) * (crouchStable(s) ? 0.5 * s.bipedParts.crouchStability : 1);
-    s.vx -= dir * push * (up ? T.RECOIL_HIGH_SPEED_FACTOR : 1);
+    // 后坐沿炮轴反向作用。先按每门的力臂积累角冲量，所有同帧炮口都用击发前的姿态。
+    // 一束霰弹或一架排炮只取一次底座冲量；俯射更容易抬头，朝天打则主要把车压向地面。
+    const elevation = barrel(s, w) * Math.PI / 180;
+    const horizontal = push * (up ? T.RECOIL_HIGH_SPEED_FACTOR : Math.max(0, Math.cos(elevation)));
+    s.recoil += horizontal;
+    if (push && !B.opening && s.chassisId !== 'biped' && s.frame.nose && !offWheels(s)) {
+      const [px, py] = w.m.piv || [HALF, HALF];
+      const arm = (K.ROWS - w.r) * C - py, along = w.c * C + px - s.frame.rear;
+      const torque = arm * Math.cos(elevation) - along * Math.sin(elevation);
+      // 小炮的短促反冲优先被炮架和悬挂吸收。达到标准直射炮的冲量后，完整传给车体。
+      const transfer = Math.min(1, w.m.kick / M.cannon.kick);
+      // 朝上发射的前炮会压低车头，先让它抵消同一轮齐射中其他炮位的抬头力矩。
+      s.kickMoment += T.RECOIL_PITCH * transfer * push * torque;
+    }
     SA.Dyn.kick(s.anim.body, -push * (up ? T.RECOIL_ANIM_HIGH : T.RECOIL_ANIM_NORMAL));
     if (w.m.proj === 'shell') B.shake = Math.max(B.shake, T.SHELL_SHAKE_BASE + push / T.SHELL_SHAKE_PUSH_DIVISOR);
     if (B.headless) return;
@@ -835,7 +960,7 @@ SA.Battle = (() => {
   };
   // 动力有余量仍可能因整车超出供能上限而停驶，使用与逐帧驾驶相同的重量和限速公式。
   const canDrive = (s, water = s.water) => {
-    if (s.speed <= 0 || s.armorSpeedFactor <= 0) return false;
+    if (s.dead || offWheels(s) || s.speed <= 0 || s.armorSpeedFactor <= 0) return false;
     const supply = availablePower(s);
     return supply > s.equip && SA.V.powerFactors(s.equip + SA.Phys.driveKw(s.dryKg + water, s.speed), supply).speed > 0;
   };
@@ -1114,12 +1239,13 @@ SA.Battle = (() => {
 
   // 惯性：起步要憋气再加速，松开/反向要先制动滑行；越重越慢
   function drive(s, dt) {
+    rockChassis(s, dt);
     // 上帧车速包含收绳分量；先恢复自主驱动速度，避免高目标速度的限加速吞掉绳索抵抗。
     // 外部收绳独立推进后再合成实际车速，移动、碰撞、炮口和下一帧供能仍使用同一份 vx。
     // 收绳解除时把已有分量留在实际惯性里，由原 drive 自然制动/加速；不能在断绳帧直接扣掉它。
     const roadVx = s.vx, pull = s.tetherPullVx || 0, previousPull = pull ? s.appliedTetherVx || 0 : 0;
     s.vx -= previousPull;
-    let dir = s.dead || s.crouch > 0 || s.jumpCharge > 0 ? 0 : s.dir;
+    let dir = s.dead || offWheels(s) || s.crouch > 0 || s.jumpCharge > 0 ? 0 : s.dir;
     if (s.chassisId === 'biped' && (s.crouch > 0 || s.jumpCharge > 0)) s.vx = 0;
     s.spooling = false;
     // 换向时制动与蓄汽并行。即便低帧率下单帧刹过了零点，也一定先停稳，再用牵引力反向。
@@ -1308,9 +1434,55 @@ SA.Battle = (() => {
     effect(def, cover.id, 'hit');
     return amount * 0.35;
   }
+  // 低位铲刃在接触当帧卡入履带。先取接触前的质量和惯量，避免这一下撞断履带反而丢失冲量。
+  // 滑行冲入靠动量，慢速顶推则必须持续给油。没有质量优势、接触到撞角或已断的履带都只能平推。
+  function catchTrack(a, d, blade, track, closing) {
+    const dir = isP(a) ? 1 : -1, speed = Math.min(closing, a.vx * dir);
+    if (blade.cell.id !== 'bucket' || blade.r !== K.ROWS - 2 || track.cell.id !== 'track' ||
+        a.mass < d.mass * T.SCOOP_MASS_RATIO || a.dead || d.dead || a.tip > 0.05 || d.tip > 0.05 || a.dir === -dir ||
+        a.scoop || rowFrontAny(d, track.r) !== track || !canDrive(a)) return;
+    const moving = speed > T.RAM_SPEED_THRESHOLD;
+    if (!moving && (a.dir !== dir || a.spooling || a.driveTargetVx * dir <= 0)) return;
+    const { rear, nose } = d.frame;
+    const thrust = moving ? speed : Math.min(105, a.speed * a.speedMul);
+    const lift = thrust * Math.min(3.6, (a.mass / d.mass - 1) * 3.6);
+    // 铲臂只做一次行程，不重复结算接触伤害。油缸慢推比高速楔入需要更多时间。
+    a.scoop = { blade: blade.cell, track: track.cell, age: 0, insert: moving ? 0.12 : 0.38,
+      moving, impulse: lift * (nose - rear) / moments(d).inertia, reach: 0, height: 0 };
+    a.events.scoop = (a.events.scoop || 0) + 1;
+  }
+
+  // 先贴地伸铲，再在短行程内把速度转成对方绕尾端的角速度。脱离、断铲或中断慢推时立即卸力。
+  function liftTrack(a, d, dt) {
+    const q = a.scoop, dir = isP(a) ? 1 : -1;
+    const gap = span(B.e)[0] - span(B.p)[1];
+    if (a.dead || d.dead || !alive(q.blade) || gap > C || (!q.moving &&
+        (a.dir !== dir || !canDrive(a) || !alive(q.track)))) { a.scoop = null; return; }
+    const stroke = 0.115, t = (q.age += dt) - q.insert;
+    const advance = clamp(t / stroke, 0, 1) - clamp((t - dt) / stroke, 0, 1);
+    if (advance > 0) { d.tipV += q.impulse * advance; B.scoopSpent = true; }
+    const release = clamp((t - stroke) / 0.24, 0, 1);
+    q.reach = Math.min(1, q.age / q.insert) * (1 - release);
+    q.height = Math.min(32, Math.sin(d.tip) * (d.frame.nose - d.frame.rear)) * (1 - release);
+    if (release === 1) a.scoop = null;
+  }
   function collide(dt) {
     const p = B.p, e = B.e;
+    if (p.scoop) liftTrack(p, e, dt);
+    if (e.scoop) liftTrack(e, p, dt);
     if (p.frontCol < 0 || e.frontCol < 0) return;
+    // 明显翘起时不再按原先的水平行撞击空处。用旋转后的轮廓顶推，落地后才能再蓄下一撞。
+    if (p.tip > 0.18 || e.tip > 0.18) {
+      const overlap = span(p)[1] - span(e)[0], total = p.mass + e.mass;
+      B.contact = B.ramContact = overlap >= -T.CONTACT_GAP;
+      B.contactRows = []; B.contactRowsE = [];
+      p.grinding = e.grinding = false;
+      if (overlap > 0) {
+        shiftSide(p, -overlap * e.mass / total); shiftSide(e, overlap * p.mass / total);
+        if (p.vx > e.vx) p.vx = e.vx = (p.mass * p.vx + e.mass * e.vx) / total;
+      }
+      return;
+    }
     if (p.airDuration > 0 || e.airDuration > 0) {
       const [pl, pr] = span(p), [el, er] = span(e), overlap = pr - el;
       if (overlap > 0) { p.x -= overlap * e.mass / (p.mass + e.mass); e.x += overlap * p.mass / (p.mass + e.mass); }
@@ -1375,6 +1547,13 @@ SA.Battle = (() => {
     if (gap > 0) return;
     const cx = (rowEdge(p, rows[0].pc) + rowEdge(e, rows[0].ec)) / 2;
     const newImpact = !B.ramContact;
+    // 允许贴住后再给油，等炉压上来才伸铲。每次接触只做一次有效行程，不重算碰撞伤害。
+    if (newImpact) B.scoopSpent = false;
+    if (!B.scoopSpent && !p.scoop && !e.scoop) for (const x of rows) {
+      if (x.g > 0 || x.r !== K.ROWS - 1 || x.re !== K.ROWS - 1) continue;
+      catchTrack(p, e, x.pc, x.ec, closing);
+      catchTrack(e, p, x.ec, x.pc, closing);
+    }
     B.ramContact = true;
     if (newImpact && closing > T.RAM_SPEED_THRESHOLD && B.ramCd <= 0) {
       B.ramCd = T.RAM_COOLDOWN;
@@ -1404,7 +1583,11 @@ SA.Battle = (() => {
           const tethered = (a.tether && a.tether.target === d) || (d.tether && d.tether.target === a);
           recoilDamage(a, { layer: 'body', r: am.r, c: am.c, hitR: a === p ? x.r : x.re }, { ...am, layer: 'body' }, directLoss, tethered);
           // 仅接触到的撞角参与反弹。板簧与普通撞角仍共用质量折减和冲量上限。
-          if (m.knock && (!faces || faces[0] === x)) { if (a === p) knockE += m.knock; else knockP += m.knock; }
+          if (m.knock && (!faces || faces[0] === x)) {
+            if (a.scoop?.blade === ma) continue;
+            if (a === p) knockE += m.knock;
+            else knockP += m.knock;
+          }
         }
       }
       for (let i = 0; i < 16; i++) emit('part', { type: 'spark', x: cx, y: cellY(rows[0].r, p) + HALF + fxRnd(-30, 30), vx: fxRnd(-300, 300), vy: fxRnd(-300, 0), life: fxRnd(0.2, 0.4), col: undefined });
@@ -1414,8 +1597,10 @@ SA.Battle = (() => {
       // 一维碰撞：恢复系数由战斗常量控制，铲斗额外击退
       const mp = p.mass, me = e.mass, vp = p.vx, ve = e.vx;
       const vcm = (mp * vp + me * ve) / (mp + me);
-      p.vx = vcm - T.RAM_RESTITUTION * (vp - vcm);
-      e.vx = vcm - T.RAM_RESTITUTION * (ve - vcm);
+      // 楔住时先随车共速，反弹冲量已用于向上抬车，不能再把目标从铲刃上水平弹开。
+      const bounce = p.scoop || e.scoop ? 0 : T.RAM_RESTITUTION;
+      p.vx = vcm - bounce * (vp - vcm);
+      e.vx = vcm - bounce * (ve - vcm);
       // 铲斗 / 撞角的额外击退：两车之间的一对冲量，谁重谁的速度变化小
       if (knockE) meleeShove(p, e, knockE * T.BIPED_KICK_SHOVE * f);
       if (knockP) meleeShove(e, p, knockP * T.BIPED_KICK_SHOVE * f);
@@ -1427,8 +1612,8 @@ SA.Battle = (() => {
     }
     // 分离，按质量分摊
     const ov = -gap;
-    p.x -= ov * e.mass / (p.mass + e.mass);
-    e.x += ov * p.mass / (p.mass + e.mass);
+    shiftSide(p, -ov * e.mass / (p.mass + e.mass));
+    shiftSide(e, ov * p.mass / (p.mass + e.mass));
   }
 
   // 近战附加击退在封顶后再折减，双方向仍是一对冲量。炮弹击退保持原值。
@@ -1709,6 +1894,7 @@ SA.Battle = (() => {
     updateBiped(s, dt);
     machinery(s, dt);
     drive(s, dt);
+    if (s.dead) return;
     const waterBeforeCooling = s.water;
     s.thermalIdleInput = {
       shaftKw: Math.min(baseSupply, Math.max(0, s.demand - release) + chargeKw),
@@ -1742,10 +1928,10 @@ SA.Battle = (() => {
     // 机枪入门提示尚未完成时，对手主炮和副驾驶都等玩家首发，避免教学中受袭。
     // 商业赛的重火力车先展开、找射角。只延后对手第一次扣扳机，
     // 期间可以驾驶、瞄准和被拆炮，炮弹出膛后的威力及后续装填周期不变。
-    const waitForFire = s === B.e && (B.gunLesson || B.t < (B.opts.openingAim || 0));
+    const waitForFire = offWheels(s) || (s === B.e && (B.gunLesson || B.t < (B.opts.openingAim || 0)));
     const aiming = s.fireHeld && aimPt && s.power > 0 && !s.hold && !waitForFire && (!o || !o.dead);
     // 玩家松开按键的这一帧也算开火（提前松手 = 用当前稳定度打出去）
-    const firing = aiming || (isHuman(s) && s.release && aimPt && s.power > 0 && (!o || !o.dead));
+    const firing = aiming || (isHuman(s) && !waitForFire && s.release && aimPt && s.power > 0 && (!o || !o.dead));
     if (firing) {
       markTelemetry(s);
     }
@@ -1783,6 +1969,8 @@ SA.Battle = (() => {
       loading.push(w);
     }
     for (let i = 0; i < Math.min(crew.loaders - loading.length, loading.length); i++) s.timers[loading[i].key] -= dt * s.reloadPower * crew.assistRate;
+    // 画面只读取此帧在装弹或协助的实际人数，不干预驾驶员分配和装填计时。
+    s.loadingCrew = s.reloadPower > 0 ? Math.min(crew.loaders, loading.length * 2) : 0;
     const again = rnd(T.SALVO_FACTOR_MIN, T.SALVO_FACTOR_MAX);
     for (const w of s.weapons) {
       if (w.blocked) continue;
@@ -1852,6 +2040,21 @@ SA.Battle = (() => {
       s.timers[w.key] = s.reloadTotals[w.key] = w.m.reload * (manual ? again : rnd(T.COPILOT_RELOAD_FACTOR_MIN, T.COPILOT_RELOAD_FACTOR_MAX));
       if (manual) s.kick = w.m.reload < K.FAST_RELOAD ? K.FOCUS_KICK_FAST : K.FOCUS_KICK;
     }
+    // 同帧的角冲量合并后，先扣除压缩一次悬挂可吸收的能量。轮架已经离地时不能再次减震。
+    // 低炮台的小反冲只表现为炮架回弹，高炮台或多炮齐射则有余力抬起整台车。
+    if (s.kickMoment) {
+      const { inertia } = moments(s), omega = s.kickMoment / inertia;
+      const travel = M[s.chassisId]?.susp?.up || 0;
+      if (s.tip) s.tipV += omega;
+      else if (omega > 0) s.tipV += Math.sqrt(Math.max(0, omega * omega - 2 * SA.Phys.GRAVITY / SA.Phys.PX_M * travel / inertia));
+      s.kickMoment = 0;
+    }
+    // 同时击发只消耗一次地面附着余量。超出部分带动车架滑退，下一帧继续由正常刹车和地形收速。
+    if (s.recoil) {
+      const skid = Math.max(0, s.recoil - T.RECOIL_GRIP);
+      s.vx -= (isP(s) ? 1 : -1) * (s.recoil + skid * T.RECOIL_SLIDE);
+      s.recoil = 0;
+    }
     if (s.kick) { s.focus *= s.kick; s.kick = 0; }   // 后坐力把准星震开（快枪只震掉一点）
     s.release = false;
     if (B.headless) return;
@@ -1860,8 +2063,14 @@ SA.Battle = (() => {
       s.smokeT = 0.45 - Math.min(0.35, s.heat / 280);
       SA.V.each(s.v, (cell, r, c, layer) => {
         if (layer !== 'body' || !alive(cell)) return;
-        if (cell.id === 'boiler' && !cell.quench) emit('part', { type: 'steam', x: modBox(s, r, c, cell.id).x0 + (isP(s) ? 37 : 11), y: cellY(r, s), vx: fxRnd(-12, 12), vy: fxRnd(-66, -36), life: fxRnd(0.8, 1.4), col: undefined });
-        if (cell.hp / SA.V.maxHp(cell) < 0.34 && fxRnd(0, 1) < 0.5) emit('part', { type: 'smoke', x: modCenter(s, layer, r, c)[0], y: cellY(r, s) + 12, vx: fxRnd(-12, 12), vy: -42, life: 1.2, col: undefined });
+        if (cell.id === 'boiler' && !cell.quench) {
+          const [x, y] = toWorld(s, cellX(s, c) + (isP(s) ? 37 : C - 37), cellY(r, s));
+          emit('part', { type: 'steam', x, y, vx: fxRnd(-12, 12), vy: fxRnd(-66, -36), life: fxRnd(0.8, 1.4), col: undefined });
+        }
+        if (cell.hp / SA.V.maxHp(cell) < 0.34 && fxRnd(0, 1) < 0.5) {
+          const [x, y] = modCenter(s, layer, r, c);
+          emit('part', { type: 'smoke', x, y, vx: fxRnd(-12, 12), vy: -42, life: 1.2, col: undefined });
+        }
       });
     }
   }
@@ -1878,7 +2087,7 @@ SA.Battle = (() => {
     const cands = [];
     SA.V.each(o.v, (cell, r, c, layer) => {
       // 普通驾驶员只按车身挑瞄点。同格多装一个侧挂件不会让对方多抽一次这个位置。
-      if (!alive(cell) || layer === 'side') return;
+      if (!alive(cell) || layer === 'side' || cell.id === 'open_frame') return;
       const id = cell.id;
       const w = uniform ? 1 : M[id].dmg ? T.AI_TARGET_WEIGHTS.weapon : SA.isCockpit(id) ? T.AI_TARGET_WEIGHTS.cockpit : M[id].supply ? T.AI_TARGET_WEIGHTS.boiler : M[id].water ? T.AI_TARGET_WEIGHTS.water : M[id].layer === 'chassis' ? T.AI_TARGET_WEIGHTS.chassis : T.AI_TARGET_WEIGHTS.other;
       cands.push({ w, t: { layer, r, c } });
@@ -1906,7 +2115,7 @@ SA.Battle = (() => {
     const cands = [];
     let obstruction = null;
     SA.V.each(o.v, (cell, r, c, layer) => {
-      if (!alive(cell) || (B.trial?.arenaShow && layer === 'side')) return;
+      if (!alive(cell) || cell.id === 'open_frame' || (B.trial?.arenaShow && layer === 'side')) return;
       if (w?.m.quenchTime && (!isFurnace(cell.id) || cell.quench > 0)) return;
       const m = SA.mod(cell), weapon = !!m.dmg, cockpit = SA.isCockpit(cell.id), boiler = !!m.supply;
       if (layer === 'side') {
@@ -2013,9 +2222,9 @@ SA.Battle = (() => {
   function bossAction(s, o, gap, fwd) {
     let tactic = s.tactic;
     const now = B.t;
-    // 独立重炮被拆后，只剩撞角的车不再原地测距。清除旧锁点，先完整蓄力再发起冲撞。
-    if (tactic === 'bastion' && !s.weapons.length && canMelee(s)) {
-      s.heavyAim = null;
+    // 只剩近战件后，不再按测距或收绳节拍提前撤步。每次真正接触后才退开蓄力。
+    if ((tactic === 'bastion' || tactic === 'winch') && !s.weapons.length && canMelee(s)) {
+      s.heavyAim = s.hookAim = null;
       if (s.attackPhase === 'windup') s.attackPhase = null;
       s.tactic = tactic = 'charge';
     }
@@ -2868,6 +3077,8 @@ SA.Battle = (() => {
       return;
     }
     // 只有实际出战才留场看白旗。浏览器里的无画面模拟也加载了视图脚本，不能调用未初始化的镜头。
+    // 翻倒即定局。无画面回放同样冻结车和在途弹，避免在等待离场时把胜负打成平局。
+    if (B.ending && B.headless && (B.p.events.tipped || B.e.events.tipped)) { finish(); return; }
     if (B.ending && !B.trial && !B.headless) {
       B.t += dt;
       B.p.anim.step(dt); B.e.anim.step(dt);
@@ -2944,6 +3155,7 @@ SA.Battle = (() => {
       enforceBounds(B.e);
     }
     enforceBounds(B.p);
+    arenaCorner(dt);
     fieldGear(dt);
     // 进化评分只保存时间摘要，不保存逐帧录像；同一帧由双方共享一份距离统计。
     if (B.metrics && B.e) {
@@ -3049,6 +3261,8 @@ SA.Battle = (() => {
         else if (lead === 'p') kill(B.e, SA.Config.text("battle_62b0dcd35067"));
         else kill(B.p, SA.Config.text("battle_62b0dcd35067"));
       }
+      // 同一帧双双侧倒时，真人结算和无画面模拟一致按平局处理。
+      if (B.p.events.tipped && B.e.events.tipped) B.draw = SA.Config.text('battle_topple');
       if (B.p.dead || B.e.dead) B.ending = B.ending || T.ENDING_TIME;
       if (B.ending && B.opening) {
         B.opening.impact = B.t;
@@ -3097,7 +3311,7 @@ SA.Battle = (() => {
     SA.go('battle');
     // 序战和开发试驾都用独立车与种子。复制后再参战，重试不会继承损伤或污染车间。
     const trial = opts.mode === 'friendly' && (!SA.RELEASE || opts.openingDuel) ? opts.trial : null;
-    const vehicle = trial ? trial.vehicle : SA.S.d.vehicle;
+    const vehicle = trial?.vehicle || (opts.mode === 'friendly' && opts.sandboxVehicle) || SA.S.d.vehicle;
     if (trial) random = seededRandom(trial.seed);
     const pShift = frontShift(vehicle);
     const pv = shiftVeh(SA.V.battleCopy(vehicle, 1, opts.mode === 'friendly'), pShift);
@@ -3109,9 +3323,11 @@ SA.Battle = (() => {
     B.trial = trial;
     if (opts.commercial || opts.qualifier != null) B.ram = { damage: 0, peak: 0, broken: 0, track: false, forced: false };
     if (!trial && ['campaign', 'side', 'tournament'].includes(opts.mode)) B.dealtParts = new Map();
-    B.p = makeSide(pv, vehicle.name, false, 1, W / 2 - 200 - PADX - K.COLS * C);
+    // 奇观车需要额外的展开距离。两车以最前端为准对称后移，战役仍沿用原来的 400 像素。
+    const halfGap = (opts.frontGap ?? 400) / 2;
+    B.p = makeSide(pv, vehicle.name, false, 1, W / 2 - halfGap - PADX - K.COLS * C);
     if (trial) B.p.sel = trial.selected;
-    B.e = makeSide(ev, opts.enemyName, true, opts.aim || 0.9, W / 2 + 200 - PADX, enemyStats);
+    B.e = makeSide(ev, opts.enemyName, true, opts.aim || 0.9, W / 2 + halfGap - PADX, enemyStats);
     B.e.style = normalizeAiStyle(opts.style);
     setTactic(B.e, opts.tactic);
     B.e.boss = !!opts.boss;
@@ -3181,7 +3397,7 @@ SA.Battle = (() => {
     const win = !draw && !B.p.dead && B.e.dead;
     // 试验车不进入常规结算和真人战绩，连旧存档的账本也保持原样。
     if (B.opening) { view?.finishOpening(); return; }
-    if (B.trial) { view?.presentTrial(win, draw); return; }
+    if (B.trial || (B.opts.mode === 'friendly' && B.opts.sandboxVehicle)) { view?.presentTrial(win, draw); return; }
     let flawless = true;
     SA.V.each(B.p.v, (cell) => { if (SA.isCockpit(cell.id) && cell.hp < SA.V.maxHp(cell)) flawless = false; });
     // 缴获仍只看存活实物。复盘使用独立的终场读数，也能查没被玩家直接打伤的炮。
@@ -3276,11 +3492,12 @@ SA.Battle = (() => {
       }
       const profileAim = Number.isFinite(o.aiProfile?.aim) ? o.aiProfile.aim : null;
       // 双向对打时倍率随关卡车辆所在阵营传入；每场从原车建立副本，不叠乘上场数值。
+      const halfGap = (o.frontGap ?? 400) / 2;
       const pStats = SA.StageCars.statMultipliers(o.pStatMultipliers), eStats = SA.StageCars.statMultipliers(o.eStatMultipliers);
-      B.p = makeSide(shiftVeh(SA.V.battleCopy(o.p, pStats.hp, true), pS), 'A', true, profileAim ?? o.pAim ?? 0.8, W / 2 - 200 - PADX - K.COLS * C, pStats);
+      B.p = makeSide(shiftVeh(SA.V.battleCopy(o.p, pStats.hp, true), pS), 'A', true, profileAim ?? o.pAim ?? 0.8, W / 2 - halfGap - PADX - K.COLS * C, pStats);
       B.p.style = normalizeAiStyle(o.pStyle);
       B.p.aiProfile = o.aiProfile || null;
-      B.e = makeSide(shiftVeh(SA.V.battleCopy(o.e, eStats.hp, true), eS), 'B', true, profileAim ?? o.eAim ?? 0.8, W / 2 + 200 - PADX, eStats);
+      B.e = makeSide(shiftVeh(SA.V.battleCopy(o.e, eStats.hp, true), eS), 'B', true, profileAim ?? o.eAim ?? 0.8, W / 2 + halfGap - PADX, eStats);
       B.e.style = normalizeAiStyle(o.eStyle);
       B.e.aiProfile = o.aiProfile || null;
       B.e.boss = !!o.eBoss;
@@ -3321,7 +3538,7 @@ SA.Battle = (() => {
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, frontPart, cellAt,
     muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState,
-    availablePower, canDrive, canMelee, canLayMines, helpless, clockScores, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
+    availablePower, canDrive, offWheels, canMelee, canLayMines, helpless, clockScores, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
   return { start, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };

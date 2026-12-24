@@ -222,7 +222,7 @@ SA.Camp = (() => {
     }
     for (const id of SA.CAMPAIGN[Math.min(C.ch, chapterCount() - 1)]?.shopExtras || []) available.add(id);
     for (const id of available) if (reserved(id, C)) available.delete(id);
-    // 初次开店只提供早期可读的火炮、锅炉和两种水罐。机炮与大水箱留到后续章节。
+    // 初次开店保留早期补给和可叠放的框架。机炮与大水箱留到后续章节。
     if (!C.done && C.ch <= 1) { available.delete('mg'); available.delete('water'); }
     return available;
   }
@@ -311,6 +311,8 @@ SA.Camp = (() => {
   function backfill() {
     const C = c();
     const armory = !C.armoryGranted;
+    // 友谊赛开放时给两座框架。旧档按第三场胜场与解锁记录补齐，卖掉或装车后不会再发。
+    const frames = !C.mods.includes('open_frame') && crownWins(C) >= 3;
     // 已经打完十五关的旧挑战档继续面对第十六关。只补这次新增的赠品，售出的原奖励不会重发。
     const expand = !C.roster;
     if (expand) C.roster = 2;   // 旧十五关档按原来的赠品表回填，不能把已售的水罐再次送回。
@@ -319,6 +321,7 @@ SA.Camp = (() => {
     // 迁移前用旧游标复原胜场及原本已发的物品种类。卖掉、装车或用掉都算已发。
     const migrate = !C.rivals, issued = new Set();
     if (migrate) {
+      if (C.mods.includes('open_frame')) issued.add('open_frame');
       C.rivals = {};
       SA.CAMPAIGN.forEach((ch, ci) => ch.stages.forEach((st, si) => {
         if (!passed(ci, si, C)) return;
@@ -354,11 +357,12 @@ SA.Camp = (() => {
         const s = stage(ci, si) || raw;
         applyUnlock(s.unlock, true);
         if (migrate) giveItems(league.kits[s.challenge.number]?.items.filter(item => !issued.has(item.id)), []);
+        else if (frames && s.challenge.number === 3) giveItems(s.rewardItems.filter(item => item.id === 'open_frame'), []);
         if (expand) giveItems(s.challenge.extras?.filter(item => !armoryIds.has(item.id)), []);
       });
       if (C.done || ci < C.ch) applyUnlock(ch.unlock, true);
     });
-    if (migrate || expand || armory || oldSchedule) {
+    if (migrate || expand || armory || oldSchedule || frames) {
       if (expand && C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
       C.armoryGranted = true;
       SA.S.save();

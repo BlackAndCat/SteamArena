@@ -971,9 +971,7 @@ SA.Editor = (() => {
     if (after.drivers && after.gunGroups > before.gunGroups && after.gunGroups > after.crewedGroups)
       changes.push(SA.Config.text(st.desktop ? 'editor_switch_preview' : 'editor_switch_preview_touch'));
     // 仓库里的实物可以先放在半成品上慢慢调整。商店快捷安装只在挂点合规且不会新增故障时提供。
-    plan.warning = after.blocked.some(b => !before.blocked.some(o => o.r === b.r && o.c === b.c))
-      ? SA.Config.text('vehicle_7ff3b573c8ca', after.blocked.length)
-      : after.problems.find(p => !before.problems.includes(p));
+    plan.warning = after.problems.find(p => !before.problems.includes(p));
     plan.changes = changes.join('\n');
     plan.after = after;
     return plan;
@@ -1127,7 +1125,7 @@ SA.Editor = (() => {
     }
   }
 
-  // 键盘按行循环浏览无遮挡的空位，落件仍走指针共用的安装校验。不能用键盘误购或替换旧件。
+  // 键盘按行循环浏览可安装的空位，落件仍走指针共用的安装校验。不能用键盘误购或替换旧件。
   function cycleFit(step) {
     const { spots } = fitHints(veh(), st.sel);
     if (!spots.length) return false;
@@ -1155,26 +1153,6 @@ SA.Editor = (() => {
     const row = h('div', { class: 'ed-sheet-row', 'data-stat': 'crew' },
       h('span', {}, SA.Config.text('editor_drivers', s.drivers)));
     return SA.PX.ui.tip(row, () => [h('div', { class: 'tp-ks' }, SA.Config.text('crew_tip', s.drivers))]);
-  }
-
-  // 有意用前甲护炮也可以参赛。点性能单逐门定位到真正挡住炮口的整件，只切换视图和选中状态。
-  function blockedRow(s) {
-    if (!s.blocked.length || st.first || lessonStage() < 3 || stageWorkbench()) return null;
-    const i = s.blocked.indexOf(st.pick?.gun), current = s.blocked[i];
-    const name = ({ r, c }) => M[veh().body[r][c].id].name;
-    const pair = gun => SA.Config.text('editor_blocked_pair', name(gun.by), name(gun));
-    const label = current ? pair(current) : SA.Config.text('editor_blocked_count', s.blocked.length);
-    return h('button', { class: 'ed-blocked', 'data-page-key': 'blocked-guns', title: SA.Config.text('editor_blocked_tip'),
-      onclick: e => {
-        const gun = s.blocked[(i + 1) % s.blocked.length];
-        st.layer = 'body'; st.up = false; st.sel = st.hover = null;
-        st.pick = { layer: 'body', ...gun.by, gun };
-        centerView();
-        renderAll();
-        // 横屏选件工单会把性能单推到下方，短时借用蓝图底边的现成提示。
-        if (landscapeQuery.matches) say(pair(gun), true);
-        if (e.detail === 0) plateEl.querySelector('.ed-blocked')?.focus({ preventScroll: true });
-      } }, label);
   }
 
   // 桌面性能单贯穿所有关卡。仅首次组装逐步揭示属性、锁定部件和出战入口。
@@ -1214,7 +1192,8 @@ SA.Editor = (() => {
       stats.append(SA.UI.heatMeter(s));
     }
     plateEl.append(stats);
-    plateEl.append(...[crewRow(s), blockedRow(s)].filter(Boolean));
+    const crew = crewRow(s);
+    if (crew) plateEl.append(crew);
 
     if (!st.first) {
       for (const p of s.problems) plateEl.append(h('div', { class: 'px-hand px-prob' }, p));
@@ -1280,14 +1259,11 @@ SA.Editor = (() => {
       const stock = stockCell(st.sel);
       if (stock) { try { preview = SA.V.statsWith(sheetVehicle, stock.id, stock.mt, stock); } catch (e) { preview = null; } }
     }
-    // 触屏性能单常常只露出表头，把定位入口放在车名下；普通告警里不再重复同一条。
-    const blocked = blockedRow(s);
-    const sheet = blocked ? { ...s, warnings: s.warnings.filter(w => w !== SA.Config.text('vehicle_7ff3b573c8ca', s.blocked.length)) } : s;
     plateEl.append(...[
-      nameIn, blocked,
+      nameIn,
       diagnosis?.summary,
       h('div', { class: 'ed-sheet-row' }, h('span', {}, SA.Config.text("editor_9566c6f70a0d"), UI.num(s.rating)), s.problems.length ? UI.hand(SA.Config.text("editor_1e9ad60f3353", `${s.problems.length}`), 15) : h('span', { class: 'px-small' }, SA.Config.text("editor_4163fd6a7d4d"))),
-      SA.UI.pxStats(diagnosis?.displayStats || sheet, sheetVehicle, preview, showReload(s)),
+      SA.UI.pxStats(diagnosis?.displayStats || s, sheetVehicle, preview, showReload(s)),
       crewRow(s)].filter(Boolean));
     // 触屏的出战按钮放在工单右端，首车装齐前禁用。
     leverEl.innerHTML = '';
@@ -1762,11 +1738,6 @@ SA.Editor = (() => {
   const cellXY = (r, c) => [PADX + c * C, r * C];
   const boxOf = (v, layer, r, c) => { const cell = v[layer][r][c], f = SA.fp(cell ? cell.id : 'armor_heavy'); return [PADX + c * C, r * C, f.w * C, f.h * C]; };
 
-  // 只标出本次摆放新增的遮挡，已有的被挡炮口不能把整张蓝图都染成橙色。
-  function obscuresGun(test) {
-    return SA.V.blockedList(test).some(b => !st.stats.blocked.some(old => old.r === b.r && old.c === b.c));
-  }
-
   // 变更车辆时会重建 stats。选中同一件期间复用锚点和覆盖格，呼吸动画不再每帧遍历全部摆法。
   const atStep = (id, r, c) => st.armor ? id === 'plate' && r === st.armor.r && c === st.armor.c
     : !st.first || !st.build || (id === st.sel && r === st.anchor?.r && c === st.anchor.c);
@@ -1784,13 +1755,13 @@ SA.Editor = (() => {
     }
     return SA.V.editorSpot(id, hv, v, from);
   }
-  // 搬移时在副本中先腾空原位，再用实际移动规则核对候选，避免把原件算成遮挡。
+  // 搬移时在副本中先腾空原位，再用实际移动规则核对候选，避免与原件重复占格。
   function fitHints(v, key, from = null) {
     const origin = from && `${from.layer}:${from.r},${from.c}`;
     if (st.fit?.stats === st.stats && st.fit.key === key && st.fit.origin === origin) return st.fit;
     // 同一份车况和库存只查一次实例。空仓的商品也缓存空结果；真落件和付款始终重新取货。
     const item = from ? v[from.layer][from.r][from.c] : stockCell(key);
-    const id = kid(key), f = SA.fp(id), cover = new Map(), blocked = new Set(), spots = [];
+    const id = kid(key), f = SA.fp(id), cover = new Set(), spots = [];
     const test = (from || SA.V.layerOf(id) === 'body') ? SA.V.clone(v) : null;
     if (from) test[from.layer][from.r][from.c] = null;
     if (st.armor?.replace && id === 'plate') test.body[st.armor.r][st.armor.c] = null;
@@ -1799,23 +1770,12 @@ SA.Editor = (() => {
     for (let r = 0; r <= K.ROWS - f.h; r++) for (let c = 0; c <= K.COLS - f.w; c++) {
       if (!atStep(id, r, c) || (from && r === from.r && c === from.c)) continue;
       if (!SA.V.canPlace(test || v, id, r, c, part).ok) continue;
-      if (from) {
-        if (dropBad(from, { r, c })) continue;
-        if (dropMemo.blocked) blocked.add(r * K.COLS + c);
-      } else if (test) {
-        test.body[r][c] = part;
-        if (obscuresGun(test)) blocked.add(r * K.COLS + c);
-        test.body[r][c] = null;
-      }
-      const clear = !blocked.has(r * K.COLS + c);
-      if (clear && M[id].layer !== 'chassis') spots.push({ r, c, fr: r + f.h / 2, fc: c + f.w / 2, keyboard: true });
-      for (let i = 0; i < f.h; i++) for (let j = 0; j < f.w; j++) {
-        const k = (r + i) * K.COLS + c + j;
-        // 大件的候选位置可能交叠，覆盖格优先提示有用摆法，悬停时再以实际锚点为准。
-        cover.set(k, clear || !!cover.get(k));
-      }
+      if (from && dropBad(from, { r, c })) continue;
+      if (M[id].layer !== 'chassis') spots.push({ r, c, fr: r + f.h / 2, fc: c + f.w / 2, keyboard: true });
+      // 多种合法摆法可能覆盖同一格，提示只需绘制一次。
+      for (let i = 0; i < f.h; i++) for (let j = 0; j < f.w; j++) cover.add((r + i) * K.COLS + c + j);
     }
-    return st.fit = { stats: st.stats, key, origin, item, cover, blocked, spots };
+    return st.fit = { stats: st.stats, key, origin, item, cover, spots };
   }
 
   // 拖动到某处后，搬过去的模块会不会悬空 / 放不下（按目标锚点缓存，避免每帧克隆）
@@ -1825,7 +1785,7 @@ SA.Editor = (() => {
     if (dropMemo.key !== key || dropMemo.stats !== st.stats) {
       const v = SA.V.clone(veh());
       const res = SA.V.move(v, drag.layer, drag.r, drag.c, sp.r, sp.c);
-      dropMemo = { key, stats: st.stats, bad: !res.ok || SA.V.issues(v).some(x => x.r === sp.r && x.c === sp.c), blocked: res.ok && obscuresGun(v) };
+      dropMemo = { key, stats: st.stats, bad: !res.ok || SA.V.issues(v).some(x => x.r === sp.r && x.c === sp.c) };
     }
     return dropMemo.bad;
   }
@@ -1861,7 +1821,7 @@ SA.Editor = (() => {
   function tipText() {
     const v = veh(), hv = st.hover, now = performance.now();
 
-    // 悬停按实际锚点判断，黄色候选先解释射界，不能被上一步安装成功的消息盖住。
+    // 悬停按实际锚点判断安装与试装结果。
     const from = movingPart(), held = from?.key || st.drag?.key || st.sel;
     if (hv && held) {
       const id = kid(held), sp = workshopSpot(id, hv, v, from);
@@ -1880,9 +1840,6 @@ SA.Editor = (() => {
         const error = plan.error || (!plan.chk.fit && plan.chk.reason) || plan.warning;
         if (error) return { text: error, err: true };
         if (trial || plan.changes) return { text: [title, plan.changes, trial && SA.Config.text('editor_no_charge')].filter(Boolean).join('\n') };
-      }
-      if (hints.blocked.has(sp.r * K.COLS + sp.c)) {
-        return { text: SA.Guide?.stepText?.('garage.obstructed') || SA.Config.text('vehicle_7ff3b573c8ca', 1), err: true };
       }
       if (st.desktop && atStep(id, sp.r, sp.c) && (!st.first || !st.build || overAnchor(hv, id)) &&
         (st.armor || (!sp.hits.length && SA.V.placeCheck(v, id, sp.r, sp.c).ok))) {
@@ -2184,8 +2141,8 @@ SA.Editor = (() => {
     g.fillStyle = 'rgba(111,207,106,0.06)';
     for (let c = 0; c < K.COLS; c++) if (id && O[K.ROWS - 1][c]) g.fillRect(PADX + c * C, 0, C, K.ROWS * C);
     const opts = {
-      key: 'editor', t, heat: 0.35, water: 1, showWrecks: true, showBlocked: true,
-      blocked: st.stats.blocked, dimBody: st.layer === 'side', dimCell: drag && drag.layer === 'body' ? drag : null,
+      key: 'editor', t, heat: 0.35, water: 1, showWrecks: true,
+      dimBody: st.layer === 'side', dimCell: drag && drag.layer === 'body' ? drag : null,
       ghostLegs: !!(st.sel || drag),   // 正在摆放 / 拖动：四足的腿半透明，底盘两侧的格子看得清
     };
     const vc = SA.SPR.renderVehicle(v, opts), whole = wholePreview();
@@ -2209,21 +2166,14 @@ SA.Editor = (() => {
     const pinned = null;
     const hv = pinned ? pinned.hv : st.hover;
     if (id) {
-      // 橙色仍然允许装车，但会挡住炮口。选中后就能看出差别，触屏不用先悬停。
-      const caution = '#ffb849';
-      if (hints) for (const [k, clear] of hints.cover) {
+      // 绿色亮角标出全部合规的覆盖格，触屏无需悬停。
+      if (hints) for (const k of hints.cover) {
         const [x, y] = cellXY(Math.floor(k / K.COLS), k % K.COLS);
-        fillCell(x, y, clear ? GREEN : caution, clear ? pulse(t, 0.25, 0.39, 1) : 0.16);
-        if (clear) {
-          // 深蓝底上的半透明色容易和履带支撑列混在一起。亮角标出可放的格子，形状也与遮挡斜线区分。
-          g.fillStyle = '#a1efaa';
-          for (const dx of [2, C - 4]) for (const dy of [2, C - 4]) {
-            g.fillRect(x + dx, y + (dy === 2 ? dy : dy - 4), 2, 6);
-            g.fillRect(x + (dx === 2 ? dx : dx - 4), y + dy, 6, 2);
-          }
-        } else {
-          g.fillStyle = caution;
-          for (let i = 4; i < C - 4; i += 2) g.fillRect(x + i, y + C - i - 2, 2, 2);
+        fillCell(x, y, GREEN, pulse(t, 0.25, 0.39, 1));
+        g.fillStyle = '#a1efaa';
+        for (const dx of [2, C - 4]) for (const dy of [2, C - 4]) {
+          g.fillRect(x + dx, y + (dy === 2 ? dy : dy - 4), 2, 6);
+          g.fillRect(x + (dx === 2 ? dx : dx - 4), y + dy, 6, 2);
         }
       }
       if (hv) {
@@ -2247,8 +2197,7 @@ SA.Editor = (() => {
           if (SA.isCockpit(id)) SA.SPR.cockpitCrew(g, id, x, y, { t, mt: selMt, seed: 0 }, null, { pilot: SA.Config.text("arena_a0c7716669b5"), t });   // 驾驶舱：驾驶员 + 操纵件也画出来
           if (id === 'boiler_l') SA.SPR.bigStoker(g, x, y, { t, mt: selMt, seed: 0 });   // 大锅炉：司炉小工
           g.globalAlpha = 1;
-          const blocked = plan ? plan.warning : drag ? dropMemo.blocked : hints.blocked.has(sp.r * K.COLS + sp.c);
-          tint(fromModule(id, t, selMt, item?.look), x, y, w, h, bad ? RED : blocked ? caution : GREEN, pulse(t, 0.3, 0.6, 1), tintPad(id));
+          tint(fromModule(id, t, selMt, item?.look), x, y, w, h, bad ? RED : plan?.warning ? '#ffb849' : GREEN, pulse(t, 0.3, 0.6, 1), tintPad(id));
           if (pinned) {
             g.save(); g.strokeStyle = GOLD; g.lineWidth = 2; g.setLineDash([6, 3]);
             g.strokeRect(x + 1, y + 1, w - 2, h - 2); g.restore();
@@ -2282,15 +2231,6 @@ SA.Editor = (() => {
     if (st.pick && !st.drag && v[st.pick.layer][st.pick.r][st.pick.c]) {
       const [x, y, w, h] = boxOf(v, st.pick.layer, st.pick.r, st.pick.c);
       tint(fromVeh(vc, x, y, w, h), x, y, w, h, GREEN, pulse(t, 0.25, 0.6));
-      // 挡件沿用选中的绿光，被挡的炮单独描橙框。重新装配后旧定位随统计快照一起失效。
-      const gun = st.pick.gun;
-      if (gun && st.stats.blocked.includes(gun)) {
-        const [gx, gy, gw, gh] = boxOf(v, 'body', gun.r, gun.c);
-        g.strokeStyle = '#a1efaa'; g.lineWidth = 2;
-        g.strokeRect(x + 1, y + 1, w - 2, h - 2);
-        g.strokeStyle = '#ffb849';
-        g.strokeRect(gx + 1, gy + 1, gw - 2, gh - 2);
-      }
     }
 
     // 虚线与战报的脱落轮廓对应。侧挂向内缩一格像素，与同位的主体分开。

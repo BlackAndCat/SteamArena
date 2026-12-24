@@ -60,7 +60,7 @@ for (const { group, label, vehicle } of vehicles) {
   }
 }
 assert.ok(repeated, '实车样本应包含同车同型多件，覆盖场次去重');
-assert.equal(eligible.length, 55, '当前正式目录应为 55 项');
+assert.equal(eligible.length, 56, '当前正式目录应为 56 项');
 assert.equal(report.rows.length, eligible.length, '保留完整目录，不能只列已出场型号');
 assert.equal(new Set(report.rows.map(row => row.id)).size, eligible.length, '型号不能重复或按材质拆行');
 assert.equal(report.rows.filter(row => row.weapon).length, 24, '武器应包含撞击类、布雷器和水炮');
@@ -112,4 +112,4 @@ assert.ok(zero, '未出场型号仍应保留');
 for (const key of ['main', 'side', 'tour', 'count', 'pieces', 'rate']) assert.equal(zero[key], 0, `零出场 ${key}`);
 assert.equal(zero.where.length, 0, '零出场无车辆来源');
 assert.equal(zeroReport.total, report.total, '空白车仍占固定对手场次');
-console.log('使用统计回归通过：55 项、24 种武器、53 场，实车场次、件数、来源与零行一致。');
+console.log('使用统计回归通过：56 项、24 种武器、53 场，实车场次、件数、来源与零行一致。');

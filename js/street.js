@@ -14,7 +14,7 @@ SA.Street = (() => {
   const unlocked = (id, mt) => !!M[id] && SA.Camp.hasMod(id) && SA.minMt(id) <= mt && mt <= SA.maxMt(id);
   const pool = (ids, mt) => ids.filter(id => unlocked(id, mt));
 
-  // 随手拼一台小车：底盘 2~4 格，上面 1~3 层逐层变窄；直射武器只放在每行最前端，不会被己方挡住
+  // 随手拼一台小车：底盘 2~4 格，上面 1~3 层逐层变窄；直射武器优先放在车头。
   // 按大格（6 × 8）拼，最后换算成子格
   function build(name, big, mt = SA.Camp.maxMat()) {
     const bg = () => Array.from({ length: R.gridRows }, () => Array(R.gridCols).fill(null));

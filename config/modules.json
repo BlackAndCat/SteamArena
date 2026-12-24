@@ -87,6 +87,9 @@
       "WILD_JITTER_MIN": 1,
       "WILD_JITTER_MAX": 1.4,
       "RECOIL_HIGH_SPEED_FACTOR": 0.3,
+      "RECOIL_PITCH": 3.3,
+      "RECOIL_GRIP": 12,
+      "RECOIL_SLIDE": 3.6,
       "RECOIL_ANIM_HIGH": 2,
       "RECOIL_ANIM_NORMAL": 4,
       "SHELL_SHAKE_BASE": 1.5,
@@ -122,6 +125,7 @@
       "RAM_CLOSING_REFERENCE": 60,
       "RAM_DEFAULT_DAMAGE": 6,
       "RAM_RESTITUTION": 0.25,
+      "SCOOP_MASS_RATIO": 1.35,
       "WRECK_GRIND_SPEED_MAX": 16,
       "WRECK_GRIND_INTERVAL": 0.18,
       "WRECK_GRIND_RECOIL": 6,
@@ -595,7 +599,7 @@
       "wild": 0.12,
       "rest": 0,
       "aimT": 1.2,
-      "desc": "平射火炮，弹道低平。仰角只有 -8°~30°，太高太近的目标够不着；炮弹有散布，偶尔会打飞。同一行前方不能有己方模块。熟铁起才有。",
+      "desc": "平射火炮，弹道低平。仰角只有 -8°~30°，太高太近的目标够不着；炮弹有散布，偶尔会打飞。熟铁起才有。",
       "penetration": 7,
       "repairRate": 0.14,
       "vis": [
@@ -642,7 +646,7 @@
       "wild": 0.14,
       "rest": 0,
       "aimT": 1.1,
-      "desc": "横躺的 2×1 主力火炮，只占一行：前方同样不能有己方模块。比直射火炮轻、便宜，伤害低一些。",
+      "desc": "横躺的 2×1 主力火炮，只占一行。比直射火炮轻、便宜，伤害低一些。",
       "penetration": 5,
       "repairRate": 0.12,
       "vis": [
@@ -738,7 +742,7 @@
       "wild": 0.08,
       "rest": 0,
       "aimT": 1.8,
-      "desc": "镀镍材料起才可制造的超大口径火炮。伤害高、耗能高，横躺占三列两行，前方必须留出完整炮口通道。",
+      "desc": "镀镍材料起才可制造的超大口径火炮。伤害高、耗能高，横躺占三列两行。",
       "penetration": 11,
       "repairRate": 0.18,
       "vis": [
@@ -885,7 +889,7 @@
       "wild": 0.1,
       "rest": 0,
       "aimT": 0.4,
-      "desc": "高射速低伤害，专打没有护甲的锅炉、水箱、驾驶舱；打装甲只冒火星。前方同样不能有遮挡。",
+      "desc": "高射速低伤害，专打没有护甲的锅炉、水箱、驾驶舱；打装甲只冒火星。",
       "penetration": 3,
       "repairRate": 0.09,
       "piv": [
@@ -2108,6 +2112,20 @@
       "repairRate": 0.06,
       "desc": "一整块楔形铸甲。连续斜面可偏转轻型弹丸，厚实截面承受后续打击；侧挂在同一块足够大的车甲上。"
     },
+    "open_frame": {
+      "name": "镂空框架",
+      "cat": "structure",
+      "layer": "body",
+      "w": 2,
+      "h": 4,
+      "price": 25,
+      "hp": 60,
+      "power": 0,
+      "kg": 140,
+      "q": 1,
+      "repairRate": 0.05,
+      "desc": "可叠放，支撑上方模块。炮弹直接穿过框架。"
+    },
     "buffer_armor": {
       "name": "缓冲撞甲",
       "cat": "structure",
@@ -2190,7 +2208,8 @@
     "smoke_stack",
     "stabilizer",
     "slope_armor",
-    "buffer_armor"
+    "buffer_armor",
+    "open_frame"
   ],
   "LEG_VARIANTS": [
     {
@@ -2800,7 +2819,7 @@
         "wild": 0.12,
         "rest": 0,
         "aimT": 1.2,
-        "desc": "平射火炮，弹道低平。仰角只有 -8°~30°，太高太近的目标够不着；炮弹有散布，偶尔会打飞。同一行前方不能有己方模块。熟铁起才有。",
+        "desc": "平射火炮，弹道低平。仰角只有 -8°~30°，太高太近的目标够不着；炮弹有散布，偶尔会打飞。熟铁起才有。",
         "penetration": 7,
         "repairRate": 0.14,
         "vis": [
@@ -2847,7 +2866,7 @@
         "wild": 0.14,
         "rest": 0,
         "aimT": 1.1,
-        "desc": "横躺的 2×1 主力火炮，只占一行：前方同样不能有己方模块。比直射火炮轻、便宜，伤害低一些。",
+        "desc": "横躺的 2×1 主力火炮，只占一行。比直射火炮轻、便宜，伤害低一些。",
         "penetration": 5,
         "repairRate": 0.12,
         "vis": [
@@ -2943,7 +2962,7 @@
         "wild": 0.08,
         "rest": 0,
         "aimT": 1.8,
-        "desc": "镀镍材料起才可制造的超大口径火炮。伤害高、耗能高，横躺占三列两行，前方必须留出完整炮口通道。",
+        "desc": "镀镍材料起才可制造的超大口径火炮。伤害高、耗能高，横躺占三列两行。",
         "penetration": 11,
         "repairRate": 0.18,
         "vis": [
@@ -3082,7 +3101,7 @@
         "wild": 0.1,
         "rest": 0,
         "aimT": 0.4,
-        "desc": "高射速低伤害，专打没有护甲的锅炉、水箱、驾驶舱；打装甲只冒火星。前方同样不能有遮挡。",
+        "desc": "高射速低伤害，专打没有护甲的锅炉、水箱、驾驶舱；打装甲只冒火星。",
         "penetration": 3,
         "repairRate": 0.09,
         "piv": [
@@ -3632,7 +3651,7 @@
         "wild": 0,
         "rest": 55,
         "aimT": 1.1,
-        "desc": "占一个小格的间接火力；直射被挡时由 AI 自动切换。",
+        "desc": "占一个小格的间接火力。",
         "penetration": 4,
         "repairRate": 0.12,
         "piv": [
@@ -4300,6 +4319,20 @@
         "q": 2,
         "repairRate": 0.06,
         "desc": "一整块楔形铸甲。连续斜面可偏转轻型弹丸，厚实截面承受后续打击；侧挂在同一块足够大的车甲上。"
+      },
+      "open_frame": {
+        "name": "镂空框架",
+        "cat": "structure",
+        "layer": "body",
+        "w": 2,
+        "h": 4,
+        "price": 25,
+        "hp": 60,
+        "power": 0,
+        "kg": 140,
+        "q": 1,
+        "repairRate": 0.05,
+        "desc": "可叠放，支撑上方模块。炮弹直接穿过框架。"
       },
       "buffer_armor": {
         "name": "缓冲撞甲",

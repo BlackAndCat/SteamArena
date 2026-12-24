@@ -305,7 +305,7 @@ function run() {
   assert.equal(SA.S.d.wins, 34 + 13 + 3, '教程、原关卡、支线与独立海选的胜场应分别记入');
   assert(sides.every(ep => SA.Side.won(ep.id)), '额外挑战未全部完成');
   const active = Object.keys(SA.MODULES).filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id));
-  assert.equal(active.length, 55);
+  assert.equal(active.length, 56);
   assert.deepEqual([...acquired].sort(), active.sort(), '全通关后仍缺模块种类');
   // 打完原 34 台车可以领齐基础模块，不依赖另 13 场的专属型号。
   const mainModules = new Set(stages.flatMap(st => st.rewardItems.map(item => item.id)));

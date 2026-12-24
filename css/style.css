@@ -11,7 +11,9 @@
   --magenta: #ff2bd6;
   --text: #e4e0d6; --muted: #a8a39a;
 }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* 各面板保留滚轮、触摸和键盘滚动，隐藏系统自带的滚动槽和箭头。 */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
 html, body { margin: 0; height: 100%; background: var(--bg0); color: var(--text);
   font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif; font-size: 14px; }
 body { overflow-x: hidden; }
@@ -570,6 +572,8 @@ body[data-screen=garage]:has(.bp-switch) #toast { top: 8px; bottom: auto; width:
 .sb-field select { background: var(--dark1); color: var(--text); border: 1px solid var(--dark3); padding: 5px 6px; font: inherit; }
 .sb-preview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; align-items: start; }
 .sb-preview .vs-pic canvas { width: 100%; height: auto; }
+.sb-preview .sb-cars { container-type: size; min-width: 0; }
+.sb-preview .sb-cars canvas { min-width: 0; image-rendering: pixelated; }
 .sb-info { display: grid; gap: 6px; font-size: 13px; }
 @media (max-width: 640px) { .sb-preview { grid-template-columns: 1fr; } }
 
@@ -1061,13 +1065,6 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
 .ed-sheet-t { text-align: center; border-bottom: 2px solid #2a1a05; padding-bottom: 2px; }
 .ed-sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ed-sheet-row[data-stat=crew] { flex-wrap: wrap; gap: 2px 6px; font: 13px/1.4 "Microsoft YaHei", sans-serif; text-wrap: balance; }
-/* 性能单上的朱印可点，只有确实被遮挡的武器才占这一行。 */
-.ed-sheet .ed-blocked { cursor: pointer; font: inherit; font-weight: bold; min-height: 34px; background: #efc888; border: 2px solid #94391d; color: #762d15; }
-.ed-sheet .ed-blocked::after { content: ' ↗'; }
-.ed-sheet .ed-blocked:is(:hover, :focus-visible) { background: #ffdf9f; outline: 2px solid #762d15; outline-offset: 1px; }
-@media (min-width: 1101px) {
-  .ed-sheet-paper:has(.ed-blocked), .ed-sheet-paper:has(.ed-blocked) .px-stats { gap: 8px; }
-}
 .ed-sheet .plate-name { width: 100%; box-sizing: border-box; background: none; color: #2a1a05; text-shadow: 1px 1px 0 #f5d77a; font: bold 16px SimSun, serif; letter-spacing: .12em; padding: 0 4px; outline: none; }
 .ed-main { display: flex; flex-direction: column; gap: 10px; min-height: 0; background: none; }
 .ed-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px; background: none; border: 12px solid transparent; border-image: var(--sk-iron) 6 fill / 12px repeat; image-rendering: pixelated; }
@@ -1137,6 +1134,12 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
 .ch-tab { all: unset; cursor: pointer; font: 16px KaiTi, STKaiti, serif; color: #e8e3d2; opacity: .6; }
 .ch-tab.on { opacity: 1; border-bottom: 2px solid #e8e3d2; }
 .ch-list { display: grid; gap: 2px; }
+/* 粉笔名单和侧签只在仍可滚动的那一端淡出，到顶、到底都完整显示。 */
+:is(.ch-list, .ch-tabs):is(.more-above, .more-below) {
+  mask-image: linear-gradient(transparent, #000 var(--fade-top, 0px), #000 calc(100% - var(--fade-bottom, 0px)), transparent);
+}
+.more-above { --fade-top: 14px; }
+.more-below { --fade-bottom: 14px; }
 .ch-head { all: unset; cursor: pointer; display: block; font: 20px KaiTi, STKaiti, serif; margin-top: 6px; padding-bottom: 2px; border-bottom: 2px solid rgba(232, 227, 210, .4); color: #e8e3d2; }
 .ch-row { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 5px 4px; border: 2px dashed transparent; }
 .ch-row:hover { border-color: rgba(232, 227, 210, .35); }
@@ -1203,7 +1206,7 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
    极矮窗口只卷动页签，不让清单把蓝图和出战杆一起推出视口。 */
 @media (min-width: 1101px) {
   .desktop-workshop .ed-tabs {
-    overflow: hidden auto; scrollbar-width: thin; gap: 3px;
+    overflow: hidden auto; gap: 3px;
     margin: 0 -4px 18px -6px; padding: 6px 4px 4px 8px;
   }
   .desktop-workshop .ed-tab {
@@ -1252,7 +1255,7 @@ body[data-yard] #screen { min-height: 0; }
 .yb-pull { all: unset; position: absolute; left: 50%; bottom: -30px; margin-left: -14px; cursor: pointer; }
 .yb-pull:hover { filter: brightness(1.25); }
 .yb-in { height: 100%; display: grid; grid-template-columns: 290px 500px minmax(0, 1fr); gap: 22px; padding: 4px 6px; box-sizing: border-box; }
-.ar-chalk { overflow: auto; min-height: 0; display: flex; flex-direction: column; color: #e8e3d2; font: 18px/1.5 KaiTi, STKaiti, serif; text-shadow: 0 0 1px rgba(232, 227, 210, .6); padding: 2px 6px; scrollbar-width: thin; }
+.ar-chalk { overflow: auto; min-height: 0; display: flex; flex-direction: column; color: #e8e3d2; font: 18px/1.5 KaiTi, STKaiti, serif; text-shadow: 0 0 1px rgba(232, 227, 210, .6); padding: 2px 6px; }
 .ar-mid { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-top: 12px; }
 /* 黑板左下的「车间」路牌：和右下角的出战拉杆左右对着，点一下直接回车间 */
 .ar-garage { margin-top: auto; padding-top: 10px; flex: none; }
@@ -1741,7 +1744,7 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 
 /* 挑战目录与海报共用现有粉笔、旧纸材质；长名称和多件首胜奖励自然换行。 */
 .challenge-board .ar-chalk, .challenge-board .ar-mid, .challenge-board .ar-side { min-width: 0; }
-:is(.challenge-board, .tour-board) .ch-list { min-height: 0; overflow: auto; scrollbar-width: thin; }
+:is(.challenge-board, .tour-board) .ch-list { min-height: 0; overflow: auto; }
 /* 锦标赛沿用头像和铜版车图。笔刷生成的英文名字可能比海报宽，粉笔圈也要按实际行宽缩放。 */
 /* 海报不再预告打法。让轮次、双方和奖金分用纸面高度，窄屏仍按内容自然排布。 */
 .tour-board .ar-poster { display: flex; flex-direction: column; justify-content: space-evenly; }
@@ -1767,7 +1770,7 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 .has-league > canvas { width: 100% !important; }
 .yb-in.league-board { grid-template-columns: 260px 448px minmax(0, 1fr); gap: 14px; }
 .has-league .ch-tabs { position: absolute; right: calc(100% - 3px); top: 36px; bottom: 26px; width: 136px;
-  display: flex; flex-flow: column nowrap; align-items: end; overflow: auto; scrollbar-width: thin; gap: 10px; margin: 0; padding: 2px 0; }
+  display: flex; flex-flow: column nowrap; align-items: end; overflow: auto; gap: 10px; margin: 0; padding: 2px 0; }
 .has-league .ch-tabs .ch-tab { width: 92%; min-height: 58px; padding: 6px; box-sizing: border-box; flex: none;
   display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; font: bold 18px/1.2 KaiTi, STKaiti, serif;
   text-align: center; overflow-wrap: anywhere; background: linear-gradient(110deg, #3b5352, #203634);
@@ -1779,7 +1782,7 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 .has-league .ch-tabs .ch-tab.on { background: linear-gradient(100deg, #fff0bd, #dba34f); color: #38250e; width: 100%;
   text-shadow: none; border-color: #fff0ad; box-shadow: inset 2px 2px #fff7dd, inset 0 -4px #8b591839, 0 3px #53330d; }
 .has-league .ch-tabs .ch-tab:is(:hover, :focus-visible) { filter: brightness(1.2); }
-.league-board .ch-list { min-height: 0; overflow: auto; scrollbar-width: thin; align-content: start; }
+.league-board .ch-list { min-height: 0; overflow: auto; align-content: start; }
 .league-board .challenge-row.lock { opacity: .82; cursor: pointer; }
 .league-board .ar-go .px-cap { font-size: 15px; color: #ffe2a1; }
 html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bold 15px/1.2 Georgia, serif; }
@@ -1830,7 +1833,7 @@ html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bo
 .challenge-detail { grid-column: 2; display: grid; gap: 3px; font-size: 13px; line-height: 1.45; opacity: .9; overflow-wrap: anywhere; }
 .challenge-gifts { color: #ffd166; }
 .challenge-complete { color: #a6e3a0; padding: 8px 4px; font-size: 16px; }
-.challenge-board .ar-mid { overflow: auto; scrollbar-width: thin; }
+.challenge-board .ar-mid { overflow: auto; }
 .challenge-board .ar-poster { flex: 0 0 auto; overflow: hidden; }
 .challenge-board .ar-notes:empty { display: none; }
 /* 冠军赛章座与赛程同行，未亮相的场次只留下凹槽。 */
@@ -1859,6 +1862,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .challenge-title { font: bold 27px/1.35 KaiTi, STKaiti, serif; overflow-wrap: anywhere; }
 .challenge-info { text-align: left; border-top: 2px dashed #8a6a3a; padding: 7px 2px 2px; overflow-wrap: anywhere; }
 .challenge-info > div { margin-top: 4px; }
+.friendly-info { text-align: center; text-wrap: balance; color: #314630; font-weight: bold; }
 .challenge-reward-head { font-weight: bold; }
 .challenge-reward-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .challenge-reward { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
@@ -1949,7 +1953,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .league-board .ar-go .px-thr canvas { max-width: 100%; }
   .league-board .ar-garage { top: -4px !important; }
   html[lang^="en"] .has-league .ch-tabs .ch-tab span { font-family: Arial, sans-serif; font-size: 10px; letter-spacing: -.3px; white-space: nowrap; }
-  html[lang^="en"] .has-league .ch-tabs :is(.tab-tour, .tab-side) span { max-width: 100%; white-space: normal; text-wrap: balance; }
+  html[lang^="en"] .has-league .ch-tabs :is(.tab-tour, .tab-side, .tab-friendly) span { max-width: 100%; white-space: normal; text-wrap: balance; }
   .challenge-board .challenge-complete { font-size: 13px; padding: 0; }
   body[data-screen="arena"] .ar-mid { min-height: auto; overflow: visible; padding-top: 0; }
   body[data-screen="arena"] .ar-side { overflow: visible; }

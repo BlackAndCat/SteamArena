@@ -1,4 +1,4 @@
-/* 驾驶员逐门装填与高抛炮顶部净空的真实规则回归。 */
+/* 驾驶员逐门装填、前排装甲与炮顶共存的真实规则回归。 */
 'use strict';
 
 const assert = require('assert');
@@ -218,46 +218,32 @@ near(mixStats.salvoDps / mixStats.power, mortar.dmg / mortar.reload + mg.dmg / m
 near(mixStats.heatDps / mixStats.power, mortar.heat / mortar.reload + mg.heat / mg.reload);
 near(mixStats.heatGen - mixStats.boilerHeat, mixStats.heatDps);
 
-// 两种摆放顺序都要拒绝；直接写入的旧布局同时在出战和实战标为不可发射。
+// 挡板和武器按任意顺序安装、搬动都只检查占格与承托，不再要求清空整列或整行。
 const top = vehicle(1, ['mortar_s']);
-assert(!SA.V.canPut(top, 'armor', 5, 4).ok);
-assert(!SA.V.canPlace(top, 'armor', 5, 4).ok);
+assert(SA.V.canPut(top, 'armor', 5, 4).ok && SA.V.canPlace(top, 'armor', 5, 4).ok);
 top.body[5][8] = SA.newCell('armor', 6);
-assert(!SA.V.move(top, 'body', 5, 8, 5, 4).ok);
-assert(top.body[5][8]?.id === 'armor' && !top.body[5][4]);
+assert(SA.V.move(top, 'body', 5, 8, 5, 4).ok);
+assert(top.body[5][4]?.id === 'armor' && !top.body[5][8]);
 const bottom = vehicle(1, []);
 bottom.body[5][4] = SA.newCell('armor', 6);
-assert(!SA.V.canPut(bottom, 'mortar_s', 7, 4).ok);
-assert(!SA.V.canPlace(bottom, 'mortar_s', 7, 4).ok);
+assert(SA.V.canPut(bottom, 'mortar_s', 7, 4).ok && SA.V.canPlace(bottom, 'mortar_s', 7, 4).ok);
 bottom.body[7][4] = SA.newCell('mortar_s', 6);
-assert(SA.V.issues(bottom).some(x => x.r === 7 && x.c === 4));
-assert(SA.V.blockedList(bottom).some(x => x.r === 7 && x.c === 4 && x.by.r === 5 && x.by.c === 4),
-  '旧布局需要指出挡在抛射炮上方的整件装甲');
-// 两行炮的下半行先遇到近甲，上半行再遇到远甲。定位取最近实体的锚点，随战损更新。
+assert(!SA.V.canPut(bottom, 'plate', 7, 4).ok, '仍应拒绝与炮身重叠');
+assert.deepStrictEqual(groupCounts(bottom), [1, 1, 1]);
 const crossing = vehicle(1, ['mg']);
 crossing.body[8][7] = SA.newCell('armor', 6);
 crossing.body[6][9] = SA.newCell('armor_heavy', 6);
-const obstruction = () => SA.V.blockedList(crossing).find(x => x.r === 7 && x.c === 4)?.by;
-assert(obstruction()?.r === 8 && obstruction().c === 7, '未优先指出近处遮挡');
-crossing.body[8][7].hp = 0;
-assert(obstruction()?.r === 6 && obstruction().c === 9, '穿过残骸后应定位到重甲锚点，而非相交的子格');
-crossing.body[6][9].hp = 0;
-assert(!obstruction(), '已损毁的甲片仍被当作遮挡物');
-assert.deepStrictEqual(groupCounts(bottom), [1, 0, 0], '被挡的高抛炮仍计入可用炮组');
-SA.S.reset(); SA.S.d.vehicle = bottom;
-SA.Battle.startState({ mode: 'friendly', enemyVehicle: vehicle(1, []), terrain: 'flat', boss: true });
-state = SA.Battle.debug.B;
-state.headless = true;
-assert(state.p.weapons.find(w => w.cell.id === 'mortar_s').blocked, '旧车炮顶遮挡仍可开火');
-const blockedWeapon = state.p.weapons.find(w => w.cell.id === 'mortar_s');
-state.p.timers[blockedWeapon.key] = 10;
-SA.Battle.debug.step(1 / 60);
-assert(state.p.timers[blockedWeapon.key] < 10, '炮顶遮挡使空炮无法装填');
-let blocker;
-SA.V.each(state.p.v, (cell, r, c, layer) => { if (layer === 'body' && cell.id === 'armor' && r === 5) blocker = { r, c }; });
-assert(blocker);
-SA.Battle.debug.damage('p', blocker.r, blocker.c, 'body', 10000);
-assert(!state.p.weapons.find(w => w.cell.id === 'mortar_s').blocked, '挡物损毁后炮口未恢复');
+for (const sample of [bottom, crossing]) {
+  assert.strictEqual(SA.V.blockedList(sample).length, 0);
+  SA.S.reset(); SA.S.d.vehicle = sample;
+  const duel = SA.Battle.debug.startSeeded({ mode: 'friendly', enemyVehicle: vehicle(1, ['mg']), terrain: 'flat', boss: true }, 913);
+  duel.headless = true;
+  duel.e.timers[duel.e.weapons[0].key] = 20; // 留下可交战的对手，隔离敌弹伤害。
+  duel.aimScreen = [720, 570]; duel.keys.fire = true;
+  SA.Battle.debug.step(4);
+  assert(duel.p.events.fire > 0, '装甲后面的炮没有发射');
+  assert.strictEqual(duel.p.taken, 0, '自车挡板受到己方弹丸伤害');
+}
 
 // 真人不扣扳机时，低温自动组照常射击。热量进入警戒区只停副驾驶，手操、换组和装填仍然可用。
 const hotPair = vehicle(2, ['mortar_s', 'mg']);

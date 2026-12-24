@@ -173,14 +173,18 @@ SA.CampUI = (() => {
   }
 
   // ---------- 试驾场：任选场地和对手 ----------
-  // 对手来源：战役各关 / 终局锦标赛 / 我的蓝图 / 随机街头车；可以改材料、AI 性格、枪法。
-  const SB = { src: 'camp', foe: '1,0', terrain: '', mt: 0, style: '', aim: '', scene: '', bounds: '' };   // 记住上一次的选择
+  // 对手来源：战役各关 / 终局锦标赛 / 我的蓝图 / 随机街头车 / 奇观车；可以改材料、AI 性格、枪法。
+  const SB = { src: 'camp', foe: '1,0', player: '', terrain: '', mt: 0, style: '', aim: '', scene: '', bounds: '1' };   // 记住上一次的选择
   const SRC = [['camp', SA.Config.text("camp_ui_aef74652a522")], ['tour', SA.Config.text("camp_ui_481666d112b2")], ['mine', SA.Config.text("camp_ui_77209467c816")], ['evolve', SA.Config.text("camp_ui_82481210220a")], ['street', SA.Config.text("camp_ui_61da76cd5798")]];
+  SRC.push(['rigs', SA.Config.text('rig_source')]);
   // 试驾选择框在打开时读取战斗规则目录；空值沿用对手性格，roam 仍表示默认游走。
   const STYLES = () => [['', SA.Config.text("camp_ui_2c2210ed86d7")], ['roam', SA.Config.text("camp_ui_ddb2fe50fb4b")],
     ...SA.AI_STYLES.filter(item => item.id !== 'wander').map(item => [item.id, `${item.name} · ${['初级', '中级', '高级'][item.tier - 1]}${item.training ? ' · 教学' : ''}`])];
   // 某个来源的对手列表：{ key, name, make() → { v, aim, style, terrain, boss } }
   function sourceFoes(src) {
+    if (src === 'rigs') return SA.RULES.friendly.rigs.map(spec => ({
+      key: spec.id, name: SA.Config.text('rig_' + spec.id), make: () => ({ v: SA.V.showpiece(spec), aim: 0.8, style: spec.style }),
+    }));
     if (src === 'camp') return SA.CAMPAIGN.flatMap((ch, ci) => ch.stages.flatMap((o, si) => o.unfinished ? [] : [{ key: `${ci},${si}`, name: `${ch.name.split(' · ')[0]} · ${o.name}${o.boss ? '【Boss】' : ''}`,
       make: () => ({ v: stage(ci, si).vehicle, aim: o.aim, style: o.style, terrain: o.terrain, boss: o.boss, statMultipliers: stage(ci, si).statMultipliers }) }]));
     if (src === 'tour') return SA.OPPONENTS.map((_, i) => ({ key: String(i), name: SA.Config.text("state_f98b29d88349", `${i + 1}`, SA.S.tourFoe(i).name),
@@ -203,11 +207,13 @@ SA.CampUI = (() => {
   // src：直接打开某个对手来源（进化报告页跳过来时用 'evolve'，并选中最新的那台）
   function sandbox(src) {
     if (src && SRC.some(([k]) => k === src)) { SB.src = src; SB.foe = '0'; }
+    if (src === 'rigs') { SB.player = 'stilts'; SB.foe = 'bull'; }
+    const rigs = sourceFoes('rigs');
     const list = () => foeList(SB.src);
     if (!list().some(f => f.key === SB.foe)) SB.foe = (list()[0] || {}).key;
     const sel = (opts, cur, onchange) => h('select', { onchange: (e) => { onchange(e.target.value); draw(); } }, opts.map(([v, n]) => h('option', { value: v, selected: String(v) === String(cur) }, n)));
     const body = h('div', { class: 'sandbox' });
-    let foe = null;   // 当前预览的对手（开打时直接用它，随机街头车也是看到的这台）
+    let foe = null, starting = false;   // 当前预览的对手（开打时直接用它，随机街头车也是看到的这台）
     function build() {
       const f = list().find(x => x.key === SB.foe);
       const r = f && f.make();
@@ -221,8 +227,11 @@ SA.CampUI = (() => {
       if (!keepFoe) foe = build();
       body.innerHTML = '';
       const L = list();
+      const player = rigs.find(x => x.key === SB.player)?.make().v || SA.V.repairedCopy(d().vehicle);
+      const fieldRules = SB.player || SB.src === 'rigs' ? SA.RULES.friendly : null;
       const field = (label, el) => h('label', { class: 'sb-field' }, h('span', { class: 'muted' }, label), el);
       body.append(h('div', { class: 'sb-grid' },
+        field(SA.Config.text('rig_player'), sel([['', SA.Config.text('rig_workshop')], ...rigs.map(x => [x.key, x.name])], SB.player, v => { SB.player = v; })),
         field(SA.Config.text("camp_ui_11474bd8ffc9"), sel(SRC, SB.src, (v) => { SB.src = v; SB.foe = (foeList(v)[0] || {}).key; })),
         field(SA.Config.text("camp_ui_4ea064c4d27d"), L.length ? sel(L.map(f => [f.key, f.name]), SB.foe, (v) => { SB.foe = v; }) : h('span', { class: 'muted' }, SA.Config.text("camp_ui_a3fe69faec8c"))),
         field(SA.Config.text("camp_ui_e1d28b717f1e"), sel([['', SA.Config.text("camp_ui_2c2210ed86d7")], ...SA.TERRAIN_ORDER.map(k => [k, SA.TERRAINS[k].name])], SB.terrain, (v) => { SB.terrain = v; })),
@@ -232,9 +241,14 @@ SA.CampUI = (() => {
         field(SA.Config.text("camp_ui_b4566d6d030d"), sel(STYLES(), SB.style, (v) => { SB.style = v; })),
         field(SA.Config.text("camp_ui_f787b4997419"), sel([['', SA.Config.text("camp_ui_2c2210ed86d7")], ...[0.3, 0.5, 0.65, 0.8, 0.9, 1].map(a => [a, SA.Config.text("camp_ui_c8ae3a7850bc", `${a}`)])], SB.aim, (v) => { SB.aim = v; }))));
       if (!foe) { body.append(h('p', { class: 'muted' }, SA.Config.text("camp_ui_d44831886e06"))); return; }
-      const t = SA.TERRAINS[foe.terrain], st = SA.V.stats(foe.hpMul > 1 ? SA.V.battleCopy(foe.v, foe.hpMul, true) : foe.v), me = SA.V.stats(d().vehicle);
+      const t = SA.TERRAINS[foe.terrain], st = SA.V.stats(foe.hpMul > 1 ? SA.V.battleCopy(foe.v, foe.hpMul, true) : foe.v), me = SA.V.stats(player);
+      // 两台实车按相同的子格比例落在同一条地线上，换车时能直接比较车高和轴距。
+      const left = SA.UI.vehiclePreview(player, 1), right = SA.UI.vehiclePreview(foe.v, 1);
+      const scale = 100 / (left.width + right.width), maxHeight = Math.max(left.height, right.height);
+      for (const cv of [left, right]) cv.style.width = 'min(' + cv.width * scale + '%, ' + 100 * cv.width / maxHeight + 'cqh)';
+      right.style.transform = 'scaleX(-1)';
       body.append(h('div', { class: 'sb-preview' },
-        h('div', { class: 'vs-pic' }, (() => { const cv = SA.UI.vehiclePreview(foe.v, 2); cv.style.transform = 'scaleX(-1)'; return cv; })()),
+        h('div', { class: 'vs-pic sb-cars', style: 'background:' + SA.PAL.bg[2] }, left, right),
         h('div', { class: 'sb-info' },
           h('b', {}, foe.name, foe.boss ? ' 【Boss】' : ''),
           h('div', {}, h('span', { class: 'chip' }, SA.Config.text("camp_ui_3c474f64f788", `${st.rating}`)), ' ', h('span', { class: 'chip' }, SA.Config.text("camp_ui_fa293fb5cc44", `${me.rating}`)), ' ',
@@ -243,12 +257,17 @@ SA.CampUI = (() => {
           !me.canDeploy ? h('div', { class: 'warn bad' }, SA.Config.text("camp_ui_c972b6b78afa", `${me.problems[0]}`)) : null)),
         h('div', { class: 'dialog-actions', style: 'padding:10px 0 0;justify-content:flex-start' },
           h('button', { class: 'btn primary', disabled: !me.canDeploy, onclick: () => {
+            starting = true;
             SA.UI.closeModal();
-            SA.Battle.start({ mode: 'friendly', enemyVehicle: foe.v, enemyName: foe.name, aim: foe.aim, style: foe.style, tactic: SB.style ? undefined : foe.tactic, terrain: foe.terrain, boss: foe.boss, statMultipliers: foe.statMultipliers, hpMul: foe.hpMul || 1, scene: SB.scene || undefined, bounds: SB.bounds ? { left: 0, right: 1280 } : undefined });
+            SA.Battle.start({ mode: 'friendly', sandboxVehicle: player, enemyVehicle: foe.v, enemyName: foe.name, aim: foe.aim, style: foe.style, tactic: SB.style ? undefined : foe.tactic, terrain: foe.terrain, boss: foe.boss, statMultipliers: foe.statMultipliers, hpMul: foe.hpMul || 1, scene: SB.scene || undefined,
+              frontGap: fieldRules?.frontGap, bounds: SB.bounds ? fieldRules?.bounds || { left: 0, right: 1280 } : undefined });
           } }, SA.Config.text("camp_ui_308605e6e972")),
           SB.src === 'street' ? h('button', { class: 'btn', onclick: () => draw() }, SA.Config.text("camp_ui_2f07427ad654")) : null));
     }
-    SA.UI.openModal(SA.Config.text("camp_ui_fd7105d81b1c"), body);
+    SA.UI.openModal(SA.Config.text("camp_ui_fd7105d81b1c"), body, () => {
+      // 直达试驾或战后重选时，窗口背后没有可以恢复操作的游戏页面。
+      if (!starting && (!SA.current || SA.current === 'battle')) location.reload();
+    });
     draw();
   }
 

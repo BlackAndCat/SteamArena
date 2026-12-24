@@ -439,8 +439,7 @@ SA.UI = (() => {
         g.fillStyle = P.bg[3]; g.fillRect(0, H - 12, W, 12);
         g.fillStyle = P.bg[4]; g.fillRect(0, H - 12, W, 1);
       }
-      const st = SA.V.stats(v);
-      g.drawImage(SA.SPR.renderVehicle(v, { key: 'preview', t, heat: 0.3, water: 1, showWrecks: true, showBlocked: true, blocked: st.blocked }), -sx, -sy);
+      g.drawImage(SA.SPR.renderVehicle(v, { key: 'preview', t, heat: 0.3, water: 1, showWrecks: true }), -sx, -sy);
       // 画在已复制的预览上，不能把标记留在公用车身缓存里。红叉标报废位置，黄线只标重伤。
       if (report === 'damage') SA.V.each(v, (cell, r, c) => {
         if (cell.hp > SA.V.maxHp(cell) / 2) return;

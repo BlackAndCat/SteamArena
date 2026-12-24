@@ -2851,6 +2851,23 @@ SA.SPR = (() => {
       for (const ry of [6, 18, 28, 40]) for (const rx of [5, 16]) rivet(x + rx, y + ry);
       R(x + 10, y + 12, 4, 1, P.iron[2]); R(x + 8, y + 33, 3, 1, P.iron[2]);
     },
+    // 通高两层的钢桁架。交叉斜撑、铆钉和连接座之间保留透明像素，后方看台和穿行的炮弹可见。
+    open_frame(x, y) {
+      for (const base of [5, 49]) {
+        for (const [a, b] of [[6, 41], [41, 6]]) {
+          line(x + a, y + base, x + b, y + base + 40, 5, P.iron[0]);
+          line(x + a, y + base, x + b, y + base + 40, 3, P.iron[2]);
+          line(x + a, y + base - 1, x + b, y + base + 39, 1, P.iron[4]);
+        }
+        box(x + 19, y + base + 16, 10, 9, BRASS);
+        rivet(x + 24, y + base + 20, P.brass[3]);
+      }
+      for (const u of [3, 39]) box(x + u, y + 3, 6, 90, IRONL);
+      for (const v of [0, 45, 90]) {
+        box(x, y + v, 48, 6, IRONL);
+        for (const u of [5, 12, 35, 42]) rivet(x + u, y + v + 3, P.iron[3]);
+      }
+    },
     armor_heavy(x, y) {
       box(x + 3, y + 3, 42, 42, IRON);
       box(x + 8, y + 8, 32, 32, IRONL);
@@ -3590,18 +3607,11 @@ SA.SPR = (() => {
     R(x + 9, y + 9, 6, 3, P.dark[2]); R(x + 33, y + 36, 8, 4, P.dark[2]);
   }
 
-  function blockedMark(x, y) {
-    disc(x, y, 8, P.black);
-    disc(x, y, 7, P.white);
-    disc(x, y, 5, P.black);
-    line(x - 4, y + 3, x + 3, y - 4, 2, P.white);
-  }
-
   // ---------- 车体框架：把所有舱位连成一台机器 ----------
   // 按子格画：同一个模块内部不画缝，相邻两个模块之间打铆钉，露在外面的边描黑
   // skip(o)：这些模块不垫车体框架、靠自己的轮廓立着（机甲头盔、肩甲）
   function hull(O, cx, cy, skip = null) {
-    const solid = (o) => o && !SA.isRam(o.cell.id) && SA.MODULES[o.cell.id].layer !== 'chassis' && !(skip && skip(o));   // 双足的胯在车身行里，但不算车体框架
+    const solid = (o) => o && o.cell.id !== 'open_frame' && !SA.isRam(o.cell.id) && SA.MODULES[o.cell.id].layer !== 'chassis' && !(skip && skip(o));   // 双足的胯在车身行里，但不算车体框架
     const at = (r, c) => (r >= 0 && r < K.ROWS - 2 && c >= 0 && c < K.COLS ? O[r][c] : null);
     const body = (fn) => { for (let r = 0; r < K.ROWS - 2; r++) for (let c = 0; c < K.COLS; c++) if (solid(O[r][c])) fn(r, c, cx(c), cy(r), O[r][c]); };
     body((r, c, x, y) => R(x, y, S, S, P.iron[1]));
@@ -3643,8 +3653,6 @@ SA.SPR = (() => {
     ctx = g;
     g.clearRect(0, 0, cv.width, cv.height);
     const t = o.t || 0;
-    const blocked = o.blocked || [];
-    const isBlocked = (r, c) => blocked.some(b => b.r === r && b.c === c);
     const cx = (c) => PADX + c * S, cy = (r) => r * S;
     // 实战占格保留被打穿的框架，已经脱落的部件则整块留空。图鉴和车间仍按装车清单画。
     const O = o.occ || SA.V.occ(veh, 'body');
@@ -3743,7 +3751,9 @@ SA.SPR = (() => {
       if (cell.hp > 0) draw(); else dead(draw);
     });
     g.save(); g.translate(0, bd); hull(O, cx, cy, (o) => o.cell.id === 'mech_helm' || mechRoles[`${o.r},${o.c}`] === 'pauldron'); g.restore(); ctx = g;
-    // 主体层：底盘/撞击 → 其他 → 武器（炮管压在相邻格上，被挡时一眼可见）
+    // 装弹人手按存活舱位依次落座。换舱或战损后直接重排，不为画面另存一份人员状态。
+    let loadingCrew = o.loadingCrew || 0;
+    // 主体层：底盘/撞击 → 其他 → 武器（炮管画在相邻格上层）
     // 整件四足（pass 3）：甲壳和近侧腿压在整个车身前面（同 tools/chassis-lab.html），膝盖高过机身也不会被模块挡住
     // 撞击件（pass 4）画在四足的腿前面，装在车头的铲斗、撞角不会被腿挡住。
     // o.ghostLegs（改装台正在摆放 / 拖动模块时）：四足的腿画成半透明，看得清底盘两侧的格子
@@ -3776,12 +3786,30 @@ SA.SPR = (() => {
           drawModule(g, cell.id, x, y, { ...mo, part: 'shell' });
           g.save(); g.globalAlpha = 0.35; drawModule(g, cell.id, x, y, { ...mo, part: 'legs' }); g.restore(); ctx = g;
         } else { if (cell.id === 'rocket_rack') Object.assign(mo, rocketLive(cell, mo)); drawModule(g, cell.id, x, y, mo); }
+        // 铲臂从低位滑出，贴住履带底面后抬升。外伸部分在整车画布上画，避免被模块缓存裁去。
+        if (o.scoop?.blade === cell && o.scoop.reach > 0) {
+          const ex = x + 42 + Math.round(o.scoop.reach * 28), ey = y + 45 - Math.round(o.scoop.height);
+          ctx = g;
+          line(x + 7, y + 32, ex - 18, ey - 4, 6, P.iron[0]);
+          line(x + 7, y + 31, ex - 18, ey - 5, 3, P.iron[3]);
+          line(x + 8, y + 32, x + 22, y + 32 + (ey - y - 36) / 3, 5, P.brass[1]);
+          for (let u = 0; u < 24; u++) {
+            const h = 7 - Math.floor(u / 4), px = ex - 24 + u;
+            R(px, ey - h, 1, h + 1, P.iron[0]);
+            R(px, ey - h + 1, 1, h - 1, P.iron[2]);
+            R(px, ey - h, 1, 1, P.iron[4]);
+          }
+          rivet(ex - 20, ey - 4);
+        }
         // 退场驾驶员已独立绘制在战场里，原座舱不再重复显示同一批人。
-        if (SA.isCockpit(cell.id) && !o.hideCrew) cockpitCrew(g, cell.id, x, y, mo, veh, o);
+        if (SA.isCockpit(cell.id) && !o.hideCrew) {
+          mo.loading = Math.min(loadingCrew, SA.driversOf(cell.id));
+          loadingCrew -= mo.loading;
+          cockpitCrew(g, cell.id, x, y, mo, veh, o);
+        }
         if (cell.id === 'boiler_l') bigStoker(g, x, y, mo);
         weaponFx(g, cell.id, x, y, mo);
         if (cell.id !== 'quad' && cell.id !== 'biped') scaled(g, x, y, cell.id, (xx, yy) => damage(xx, yy, cell.hp / (cell.max || SA.mod(cell).hp), r * 8 + c));   // 四足的格子大半是腿间空地，裂纹会画在空中
-        if (o.showBlocked && isBlocked(r, c)) blockedMark(x + f.w * S + 12, y + f.h * S - 21);
       });
     }
     if (o.dimBody) { g.fillStyle = 'rgba(7,8,12,0.55)'; g.fillRect(0, 0, cv.width, cv.height); }
@@ -3831,7 +3859,15 @@ SA.SPR = (() => {
       for (const [sx, sy] of seats) {
         const ch = i === 0 ? main : SA.Coal.crew(`${veh && veh.name}-${i}`);
         const f = ((Math.floor((o.t || 0) * 1.5 + seed + i) % 4) + 4) % 4, bob = f === 1 || f === 2 ? 1 : 0;
-        g.drawImage(SA.Coal.mini(ch, { blink: !o.crewExpr && f === 3 && (seed + i) % 2 === 0, expr: o.crewExpr, st }), x + sx - 5, y + sy - 6 + (o.crewExpr === 'sad' ? 1 : bob));
+        // 每人错开半拍，俯身送弹时铜色弹托沿舱窗滑动，松手后回到原先的坐姿。
+        const busy = !o.crewExpr && i < mo.loading;
+        const push = busy ? Math.round(1.5 - 1.5 * Math.cos(13 * o.t + seed + i * 2.4)) : 0;
+        const lean = busy ? push - 1 : 0;
+        g.drawImage(SA.Coal.mini(ch, { blink: !busy && !o.crewExpr && f === 3 && (seed + i) % 2 === 0, expr: o.crewExpr, st }), x + sx - 5 + lean, y + sy - 6 + (busy ? push : o.crewExpr === 'sad' ? 1 : bob));
+        if (busy) {
+          g.fillStyle = P.brass[1]; g.fillRect(x + sx + lean, y + sy + 3, 5, 3);
+          g.fillStyle = P.brass[3]; g.fillRect(x + sx + lean + 1, y + sy + 3, 3, 1);
+        }
         i++;
       }
       g.restore();

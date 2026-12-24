@@ -42,18 +42,21 @@ function scene(rt, v) {
   return B;
 }
 
-/** 仍存活却被顶板挡住的高抛炮不能夺走可用机枪的主控位。 */
+/** 顶板下的高抛炮仍应进入备选。AI 可按距离和射角自行选炮。 */
 function selection(rt) {
   const { SA, api } = rt, v = car(SA, ['mortar_s', 'mg_s']);
   v.body[5][4] = SA.newCell('armor', 6);
   const B = scene(rt, v);
   SA.V.each(B.e.v, cell => { cell.hp *= 1e6; }); B.e.startHp *= 1e6;
-  assert(B.p.weapons.find(w => w.cell.id === 'mortar_s').blocked, '未使用真实炮顶遮挡夹具');
-  api.step(1 / 60);
-  assert.strictEqual(B.p.sel, 'mg_s', '被遮挡高抛兜底使可用主炮丢失');
+  assert(B.p.weapons.some(w => w.cell.id === 'mortar_s' && !w.blocked), '顶板误禁用高抛炮');
   for (let i = 0; i < 600 && !B.p.dead && !B.e.dead; i++) api.step(1 / 60);
-  assert(B.p.effects.mg_s?.fire > 3, '恢复选炮后未持续发射机枪');
-  return { selected: B.p.sel, shots: B.p.effects.mg_s.fire, seconds: B.t };
+  const shots = B.p.effects.mortar_s?.fire || 0;
+  assert(shots > 1, '高抛炮装在顶板下时未持续射击');
+  // 另起同底座的机枪对照，防止高抛炮独自开火掩盖机枪选组或连射故障。
+  const gun = scene(rt, car(SA));
+  for (let i = 0; i < 300 && !gun.ending; i++) api.step(1 / 60);
+  assert(gun.p.sel === 'mg_s' && gun.p.effects.mg_s?.fire > 1, '机枪未被选中或没有连续射击');
+  return { selected: B.p.sel, shots, machineGun: gun.p.effects.mg_s.fire, seconds: B.t };
 }
 
 /** 真实炮口距离远时不喷射，混合武装用余炮；只有喷射器时迫近并在近处恢复开火。 */
@@ -254,6 +257,7 @@ function hookBreak(rt) {
   SA.Battle.debug.damage('e', jet.r, jet.c, jet.layer, 100000);
   assert(!B.e.groups.length && B.e.pistons.length, '没有形成仅剩撞锤的局面');
   SA.Battle.debug.step(7);
+  assert(B.e.tactic === 'charge' && !B.e.hookAim, '只剩撞锤时仍沿用鱼叉瞄准或收绳节拍');
   assert(B.e.dealt > second, '只剩撞锤时没有再次接敌');
   return { first, second, melee: B.e.dealt };
 }

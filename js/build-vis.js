@@ -213,3 +213,4 @@ SA.BUILD_VIS += '+quiet-reticle'; // 准星不再把所有侧挂件都写成侧�
 SA.BUILD_VIS += '+quiet-repair'; // 赛程维修用扣款和车况变化反馈，开战画面不再残留成功提示。
 SA.BUILD_VIS += '+race-ledger'; // 赛程海报与收入明细、试装报价、残架刻度和开场配乐互斥。
 SA.BUILD_VIS += '+combat-mix'; // 提高战斗音效，收低持续配乐，保留玩家音量设置。
+SA.BUILD_VIS += '+arena-corner'; // 方形场地转边、白鸽赛签、名单渐隐、车组装弹与翻车动作。

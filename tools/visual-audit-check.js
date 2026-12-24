@@ -222,9 +222,9 @@ function workshopKeys() {
   return true;
 }
 
-/** 逐门定位只改变选中状态。用正常拆下按键确认第二次选中的是第二件挡物，炮和库存不能被提前改动。 */
+/** 前排甲片不妨碍后排开火。教学结束前后都不应提示玩家拆甲。 */
 function workshopBlocked() {
-  const { SA, doc, tick, elements } = workshopRuntime();
+  const { SA, elements } = workshopRuntime();
   const d = SA.S.d, v = d.vehicle;
   const button = () => elements.findLast(el => el['data-page-key'] === 'blocked-guns');
   for (const r of [3, 5]) {
@@ -235,13 +235,9 @@ function workshopBlocked() {
   assert(!button(), '前三场不应叠加额外装配提示');
   require('./qualifier-fixture').advance(SA, 3);
   SA.Editor.refresh();
-  const snapshot = () => JSON.stringify([v, d.inv, d.money]), before = snapshot();
-  button().dispatch('click'); tick();
-  button().dispatch('click'); tick();
-  assert.strictEqual(snapshot(), before, '查看挡件时误拆了部件或改变账目');
-  doc.dispatch('keydown', { key: 'Delete' });
-  assert(v.body[3][8] && !v.body[5][8] && v.body[5][6], '第二次定位没有选中第二块挡炮的甲片');
-  assert.strictEqual(SA.V.blockedList(v).length, 1);
+  assert(!button(), '解锁完整车间后又出现了挡炮告警');
+  assert.strictEqual(SA.V.blockedList(v).length, 0);
+  assert(v.body[3][8] && v.body[5][8] && v.body[5][6], '车间刷新不应拆除前甲或火炮');
   return true;
 }
 

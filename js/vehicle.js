@@ -1,6 +1,6 @@
 // 载具模型：子格网格、两层（主体/侧挂）、摆放规则、属性计算、分享码
 // 子格 24px，全车 16 列 × 12 行；模块只记在左上角那一格（锚点），占 SA.fp(id) = w×h 个子格。
-// 「占格表」occ() 把每个子格指向盖住它的模块，摆放、连通、遮挡、点选都查它
+// 「占格表」occ() 把每个子格指向盖住它的模块，摆放、连通、点选都查它
 window.SA = window.SA || {};
 
 SA.V = (() => {
@@ -220,21 +220,6 @@ SA.V = (() => {
 
   const isRamCell = (cell) => cell && SA.isRam(cell.id);
   const mountText = (m) => SA.Config.text("vehicle_00ad5972b1d4", `${m.name}`, `${m.mount.map(x => M[x].name).join('/')}`);
-  const CLEARANCE = '抛射型火炮上方必须留空';
-  // 高抛炮从炮顶垂直出膛；主体实体在其水平投影上方会挡住炮口，侧挂层不占炮口空间。
-  // 候选件既可能是炮，也可能是后来加在炮顶的遮挡件；ignore 用于检查已放入的自身。
-  function clearanceBlocker(v, id, r, c, layer, ignore = null, liveOnly = false) {
-    if (layer !== 'body') return null;
-    const f = fp(id);
-    // 装配只判断有无冲突，车间也需要定位到遮挡部件的锚点。
-    let blocked = null;
-    each(v, (other, or, oc, ol) => {
-      if (blocked || ol !== 'body' || (liveOnly && !alive(other)) || (ignore && ignore.layer === ol && ignore.r === or && ignore.c === oc)) return;
-      if (c >= oc + fp(other.id).w || oc >= c + f.w) return;
-      if ((M[id].arc === 'high' && or < r) || (M[other.id].arc === 'high' && r < or)) blocked = { r: or, c: oc };
-    });
-    return blocked;
-  }
   // 真双足：锚在第 ROWS-4 行的 2×4 整件；胯层 = 锚点那两行，腿区 = 下面两行（不能放任何模块）
   const bipedOf = (v) => chassisAnchors(v).find(x => x.cell.id === 'biped' && x.r === chassisRow('biped')) || null;
   // 近侧小腿位和胯位各一格；另一列留给骨架，不允许同类重复挂装。
@@ -306,12 +291,22 @@ SA.V = (() => {
     return 1 - sides.size * 0.3;
   }
   const inHipRows = (v, r, h) => { const a = bipedOf(v); return !!a && r >= a.r && r + h <= a.r + 2; };
-  // 这几行里，锚点左边有没有撞击件（撞击件前方不能再放东西）
+  // 撞击件不能替普通车体或底盘承重。可拆的外层撞角在专用挂点里另行校验。
   const ramBehind = (O, r, c, h) => { for (let i = 0; i < h; i++) for (let k = 0; k < c; k++) if (O[r + i][k] && isRamCell(O[r + i][k].cell)) return true; return false; };
   // 这几行里，模块右边还有没有东西（撞击件必须是最前端）
   const anyAhead = (O, r, c, w, h) => { for (let i = 0; i < h; i++) for (let k = c + w; k < K.COLS; k++) if (O[r + i][k]) return true; return false; };
   // 紧贴在模块正后方（左边一列）的模块
   const behind = (O, r, c, h) => { const out = []; if (c > 0) for (let i = 0; i < h; i++) { const o = O[r + i][c - 1]; if (o && !out.includes(o)) out.push(o); } return out; };
+
+  // 同高、整面贴合的钢角能套在另一段钢角或撞锤头上。装配、出战与战损都从车尾向前认支点。
+  const ramHost = (id, r, o) => M[id].mount.includes(o.cell.id) ||
+    (id === 'spike' && o.r === r && (o.cell.id === 'spike' || o.cell.id === 'piston'));
+  function ramObstructed(O, id, r, c, w, h) {
+    if (id === 'spike' || id === 'piston') {
+      while (O[r][c + w]?.cell.id === 'spike' && O[r][c + w].r === r) c += fp('spike').w;
+    }
+    return anyAhead(O, r, c, w, h);
+  }
 
   // 挂点说明和实际摆放共用同一份装甲名单。按部件宽高过滤，避免让玩家拿四片小甲拼凑侧炮位置。
   const sideArmor = ['plate', 'armor', 'armor_heavy'];
@@ -365,7 +360,6 @@ SA.V = (() => {
     if (!fits(r, c, w, h)) return no(SA.Config.text("vehicle_7230b6f9f8a8"));
     if (!boxInRegion(v, r, c, w, h)) return no(LOCKED);
     if (bipedOnly(id, cell) && !bipedOf(v)) return no(KNIGHT_ONLY);
-    if (clearanceBlocker(v, id, r, c, layerOf(id))) return no(CLEARANCE);
     const O = occ(v, 'body'), cells = box(r, c, w, h);
     const obstruction = workingSpace(O, id, r, c, floorRow(v));
     if (obstruction) return no(obstruction);
@@ -380,8 +374,8 @@ SA.V = (() => {
     if (cells.some(([rr, cc]) => O[rr][cc])) return no(SA.Config.text("vehicle_45f9e24da252"));
     if (m.layer === 'ram') {
       if (bipedOf(v) && !inHipRows(v, r, h)) return no(SA.Config.text("vehicle_4eee3911ae77"));
-      if (!behind(O, r, c, h).some(o => m.mount.includes(o.cell.id))) return no(mountText(m));
-      if (anyAhead(O, r, c, w, h)) return no(SA.Config.text("vehicle_1aaaf5795430"));
+      if (!behind(O, r, c, h).some(o => ramHost(id, r, o))) return no(mountText(m));
+      if (ramObstructed(O, id, r, c, w, h)) return no(SA.Config.text("vehicle_1aaaf5795430"));
       return { ok: true };
     }
     if (m.layer === 'chassis') {
@@ -428,7 +422,6 @@ SA.V = (() => {
     const { w, h } = fp(id), layer = layerOf(id);
     if (!fits(r, c, w, h)) return { ok: false, reason: SA.Config.text("vehicle_7230b6f9f8a8") };
     if (!boxInRegion(v, r, c, w, h)) return { ok: false, reason: LOCKED };
-    if (clearanceBlocker(v, id, r, c, layer)) return { ok: false, reason: CLEARANCE };
     if (!free(v, layer, r, c, w, h)) return { ok: false, reason: layer === 'side' ? SA.Config.text("vehicle_3ef702ab6894") : SA.Config.text("vehicle_45f9e24da252") };
     // 自由摆放保留 ok/fit 语义，但实例骑士改造必须参与合规判定，不能只按基础 id 检查。
     const chk = canPlace(v, id, r, c, cell);
@@ -488,18 +481,13 @@ SA.V = (() => {
       v[layer][r][c] = it.cell;
       for (const x of it.riders) v.side[r + x.dr][c + x.dc] = x.cell;
     };
-    const blockedMove = (it, r, c) => clearanceBlocker(v, it.cell.id, r, c, layer, { layer, r, c })
-      || it.riders.some(x => clearanceBlocker(v, x.cell.id, r + x.dr, c + x.dc, 'side', { layer: 'side', r: r + x.dr, c: c + x.dc }));
     const a = lift(r1, c1);
     const O = occ(v, layer);
     const hits = [];
     for (const [rr, cc] of box(r2, c2, w, h)) { const o = O[rr][cc]; if (o && !hits.includes(o)) hits.push(o); }
     if (!hits.length) {
       drop(a, r2, c2);
-      if (!blockedMove(a, r2, c2)) return { ok: true, swapped: false };
-      v[layer][r2][c2] = null; for (const x of a.riders) v.side[r2 + x.dr][c2 + x.dc] = null;
-      drop(a, r1, c1);
-      return { ok: false, reason: CLEARANCE };
+      return { ok: true, swapped: false };
     }
     if (hits.length > 1) { drop(a, r1, c1); return { ok: false, reason: SA.Config.text("vehicle_33e9896fda49") }; }
     const X = hits[0], xf = fp(X.cell.id);
@@ -509,8 +497,7 @@ SA.V = (() => {
       drop(a, r2, c2);
       if (free(v, layer, r1, c1, xf.w, xf.h)) {
         drop(b, r1, c1);
-        if (!blockedMove(a, r2, c2) && !blockedMove(b, r1, c1)) return { ok: true, swapped: true };
-        v[layer][r1][c1] = null; for (const x of b.riders) v.side[r1 + x.dr][c1 + x.dc] = null;
+        return { ok: true, swapped: true };
       }
       v[layer][r2][c2] = null; for (const x of a.riders) v.side[r2 + x.dr][c2 + x.dc] = null;
     }
@@ -560,7 +547,7 @@ SA.V = (() => {
       const m = M[cell.id];
       if (layer === 'side') {
         if (m.knight ? knightHosts(v, cell.id, r, c, O).some(attached) : attached(sideHost(v, cell.id, r, c, O))) supported.add(cell);
-      } else if (m.layer === 'ram' && behind(O, r, c, fp(cell.id).h).some(o => attached(o) && m.mount.includes(o.cell.id))) supported.add(cell);
+      } else if (m.layer === 'ram' && behind(O, r, c, fp(cell.id).h).some(o => attached(o) && ramHost(cell.id, r, o))) supported.add(cell);
     });
     return supported;
   }
@@ -623,14 +610,14 @@ SA.V = (() => {
         if (m.layer === 'side') flag('body', r, c, '侧挂件必须放在侧挂层');
         const obstruction = workingSpace(O, cell.id, r, c, floor);
         if (obstruction) flag('body', r, c, obstruction);
-        if (clearanceBlocker(v, cell.id, r, c, 'body', { layer: 'body', r, c })) flag('body', r, c, CLEARANCE);
         if (!boxInRegion(v, r, c, w, h)) flag('body', r, c, LOCKED);
         else if (m.layer === 'chassis') {
           if (r !== chassisRow(cell.id)) flag('body', r, c, SA.Config.text("vehicle_3ad9ab98b50f", `${m.name}`));
         } else if (m.layer === 'ram') {
           if (isBiped && !inHipRows(v, r, h)) flag('body', r, c, SA.Config.text("vehicle_4eee3911ae77"));
-          else if (!behind(O, r, c, h).some(o => m.mount.includes(o.cell.id) && ok.has(key(o.r, o.c)))) flag('body', r, c, mountText(m));
-          else if (anyAhead(O, r, c, w, h)) flag('body', r, c, SA.Config.text("vehicle_92097b2f55f0"));
+          else if (!behind(O, r, c, h).some(o => ramHost(cell.id, r, o) && ok.has(key(o.r, o.c)))) flag('body', r, c, mountText(m));
+          else if (ramObstructed(O, cell.id, r, c, w, h)) flag('body', r, c, SA.Config.text("vehicle_92097b2f55f0"));
+          else ok.add(key(r, c));
         } else if (r + h > floor && !(isBiped && bipedWaist(v, r, c, w, h)) && !endArmorSide(v, cell.id, r, c)) {
           flag('body', r, c, isBiped ? (r + h > floor + 2 ? SA.Config.text("vehicle_0789672892e8") : SA.Config.text("vehicle_277b96ce365a")) : SA.Config.text("vehicle_b4682b465b5e"));
         } else if (!ok.has(key(r, c))) {
@@ -660,7 +647,6 @@ SA.V = (() => {
         if (sideConflicts.has(key(r, c))) flag('side', r, c, SA.Config.text("vehicle_3ef702ab6894"));
         if (armAboveHelm(v, cell.id, r, hb)) flag('side', r, c, '骑士手臂要装在机甲头盔下面（肩膀在胸口），不能盖住头盔或和头盔并排');
         if (M[cell.id].layer !== 'side') flag('side', r, c, '主体件不能放在侧挂层');
-        if (clearanceBlocker(v, cell.id, r, c, 'side', { layer: 'side', r, c })) flag('side', r, c, CLEARANCE);
         if (!boxInRegion(v, r, c, w, h)) flag('side', r, c, LOCKED);
         else if (r + h > floor && !legMount(v, cell.id, r, c) && !(isBiped && bipedWaist(v, r, c, w, h)) && !knightHip(v, cell.id, r, h)) flag('side', r, c, SA.Config.text("vehicle_790b7c4b3a97"));
         else if (!host) flag('side', r, c, mountHint(cell.id, true) || '侧挂必须完整挂在同一块足够大的装甲上');
@@ -701,31 +687,8 @@ SA.V = (() => {
     return v;
   }
 
-  // 直射炮查前方同行遮挡；高抛炮查炮顶垂直投影，旧车的非法布局也不能射穿顶部。
-  function blockedList(v) {
-    const out = [], O = occ(v, 'body');
-    for (let r = 0; r < K.ROWS; r++)
-      for (let c = 0; c < K.COLS; c++) {
-        const cell = v.body[r][c];
-        if (!alive(cell) || !SA.isWeapon(cell.id)) continue;
-        if (M[cell.id].arc === 'high') {
-          const by = clearanceBlocker(v, cell.id, r, c, 'body', { layer: 'body', r, c }, true);
-          if (by) out.push({ r, c, by });
-          continue;
-        }
-        if (M[cell.id].indirect) continue;
-        const { w, h } = fp(cell.id);
-        // 从炮口逐列向前找，跨行的炮优先指向最近一件。只带坐标，避免把车辆引用放进统计结果。
-        let by = null;
-        for (let k = c + w; k < K.COLS && !by; k++)
-          for (let row = r; row < r + h; row++) {
-            const hit = O[row][k];
-            if (hit && alive(hit.cell)) { by = { r: hit.r, c: hit.c }; break; }
-          }
-        if (by) out.push({ r, c, by });
-      }
-    return out;
-  }
+  // 保留旧蓝图工具和载具报表的查询接口。炮弹只与对手和地形碰撞，己方模块不占射界。
+  function blockedList() { return []; }
 
   // 武器组只决定瞄准和自动开火归属；驾驶员先逐门装填，富余人员辅助同门时最多提速 50%。
   function crewPlan(weapons, drivers, selected) {
@@ -877,9 +840,8 @@ SA.V = (() => {
     const util = s.supply ? Math.min(1, s.demand / s.supply) : 0;
     const weapons = [];
     each(v, (cell, r, c, layer) => { if (alive(cell) && SA.isGun(cell.id)) weapons.push({ cell, r, c, layer }); });
-    // 车间按出战时的可用炮组显示驾驶分工。被挡的炮仍可装填，但不占用手操或副驾驶炮组。
-    const clear = s.blocked.length ? weapons.filter(w => w.layer !== 'body' || !s.blocked.some(b => b.r === w.r && b.c === w.c)) : weapons;
-    const crew = crewPlan(clear, s.drivers, null);
+    // 同型炮共享瞄点，前后排都计入可用火力。驾驶员数量决定同时操控的组数。
+    const crew = crewPlan(weapons, s.drivers, null);
     s.gunGroups = crew.groups.length;
     s.crewedGroups = s.drivers && crew.selected ? 1 + crew.autoGroups.length : 0;
     // 纸面持续产出与战斗共用逐门并行、富余人员辅助的口径；单门装填速率最多 1.5 倍。
@@ -892,7 +854,6 @@ SA.V = (() => {
       s.weapons++;
       // 近战不占射击装填组，纸面伤害沿用独立活塞冷却，避免不存在 reload 的除法。
       if (m.punch) { s.dps += m.punch / m.punchCd * s.power; weaponHeat += (m.heat || 0) / m.punchCd * s.power; return; }
-      if (layer === 'body' && s.blocked.some(b => b.r === r && b.c === c)) return;
       // 与战斗共用辅助件汇总倍率，纸面输出不再重复应用装弹、散布和晃动收益。
       const reload = m.reload * weaponReloadMul(v, r, c, layer) + (m.chargeTime || 0);
       const salvo = m.pellets || m.salvo || 1;
@@ -956,7 +917,6 @@ SA.V = (() => {
       if (s.topHeavy) s.warnings.push(SA.Config.text("vehicle_03c3bbe5dda8"));
     }
     if (s.demand > s.supply && s.boilers) s.warnings.push(SA.Config.text("vehicle_5be9817aa75b", `${Math.round(s.power * 100)}`));
-    if (s.blocked.length) s.warnings.push(SA.Config.text("vehicle_7ff3b573c8ca", `${s.blocked.length}`));
     // 铲斗冲撞、倒车布雷和平衡双足的踢击都不占炮组。只在能开动的车上计作攻击手段，不虚增射击输出。
     const driveAttack = !s.thrown && s.topSpeed > 0 && (s.rams || s.byId.mine_layer ||
       (s.byId.biped && s.balance === '平衡' && s.legs === '正常'));
@@ -1061,6 +1021,16 @@ SA.V = (() => {
       v[l ? 'side' : 'body'][r][c] = SA.fixCell(cell);
     }
     return migratePressure(migrateSide(normalizeChassis(v)), true);
+  }
+  // 友谊赛和试驾都只操作副本。保留车间里的改造、缺损和材料，连已报废件也只在副本中临时复原。
+  function repairedCopy(v) {
+    const full = clone(v);
+    each(full, cell => { cell.hp = maxHp(cell); });
+    return full;
+  }
+  // 每次选择时重建奇观车，试驾调材与战损不会写回车谱或下次出战。
+  function showpiece(spec) {
+    return fromCells(SA.Config.text('rig_' + spec.id), spec.b.map(part => [0, ...part, spec.mt]));
   }
   // 布局需要的模块数量 { id: n }
   function countIds(v) {
@@ -1192,5 +1162,5 @@ SA.V = (() => {
   }
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
-  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, countIds, blockedList, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
+  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
 })();

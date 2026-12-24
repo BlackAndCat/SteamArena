@@ -75,7 +75,9 @@
     "extra": [18, 25, 26, 31, 33],
     "side": ["garden.1", "garden.2", "garden.3", "garden.4", "deep.1"],
     "kits": {
-      "3": { "feat": ["shop"], "prize": 80, "items": [] },
+      "3": { "feat": ["shop"], "prize": 80, "items": [
+        { "id": "open_frame", "mt": 1, "count": 2 }
+      ] },
       "6": { "feat": ["street"], "refitBonus": 95, "shop": ["armor_heavy", "autoloader", "side_cannon"], "items": [
         { "id": "cannon", "mt": 2, "count": 1 }
       ] },
@@ -120,6 +122,106 @@
     "flawlessReputation": 2,
     "surrenderReputation": 1,
     "championAether": 1
+  },
+  "friendly": {
+    "frontGap": 720,
+    "bounds": { "left": -240, "right": 1520 },
+    "rigs": [
+      {
+        "id": "stilts", "mt": 4, "style": "sniper",
+        "b": [
+          [10,7,"track"],
+          [8,7,"boiler"],
+          [6,7,"water"],
+          [4,7,"cockpit_pair"], [4,8,"tank_tall"],
+          [2,7,"boiler_s"], [2,8,"armor"],
+          [0,6,"cannon_heavy"]
+        ]
+      },
+      {
+        "id": "viper", "mt": 2, "style": "kite",
+        "b": [
+          [10,3,"track"], [10,5,"track"], [10,7,"track"], [10,9,"track"], [10,11,"track"],
+          [8,3,"boiler_s"], [8,4,"tank_tall"], [8,5,"boiler_s"],
+          [9,6,"helmet"], [9,7,"helmet"], [9,8,"tank_s"], [9,9,"cannon_m"], [9,11,"cannon_m"]
+        ]
+      },
+      {
+        "id": "fist", "mt": 3, "style": "burst",
+        "b": [
+          [10,4,"track"], [10,6,"track"], [10,8,"track"], [10,10,"track"],
+          [8,4,"water"], [8,6,"boiler"], [8,8,"cockpit"], [8,10,"boiler"],
+          [6,4,"cannon"], [6,6,"cannon"], [6,8,"cannon"], [6,10,"cannon"]
+        ]
+      },
+      {
+        "id": "fort", "mt": 3, "style": "burst",
+        "b": [
+          [10,1,"track"], [10,3,"track"], [10,5,"track"], [10,7,"track"], [10,9,"track"], [10,11,"track"], [10,13,"track"],
+          [8,1,"water"], [8,3,"boiler"], [8,5,"cockpit"], [8,7,"boiler"], [8,9,"cockpit"], [8,11,"boiler"], [8,13,"water"],
+          [6,1,"cannon"], [6,3,"cannon_m"], [7,3,"cannon_m"], [6,5,"boiler"], [6,7,"cockpit_pair"], [6,8,"tank_tall"],
+          [6,9,"water"], [6,11,"cannon"], [6,13,"cannon"],
+          [4,4,"cannon"], [4,6,"mortar_s"], [5,6,"cannon_s"], [4,7,"armor_heavy"], [4,9,"mortar_s"], [5,9,"cannon_s"]
+        ]
+      },
+      {
+        "id": "fang", "mt": 3, "style": "rush",
+        "b": [
+          [10,1,"track"], [10,3,"track"], [10,5,"track"], [10,7,"track"], [10,9,"track"], [10,11,"spike"], [10,13,"spike"],
+          [8,1,"water"], [8,3,"boiler"], [8,5,"cockpit"], [8,7,"boiler"], [8,9,"armor_heavy"], [8,11,"piston"], [8,13,"spike"],
+          [6,3,"tank_tall"], [6,4,"armor"], [6,5,"armor_heavy"], [6,7,"armor_heavy"], [6,9,"piston"], [6,11,"spike"],
+          [4,5,"armor_heavy"], [4,7,"piston"]
+        ]
+      },
+      {
+        "id": "bull", "mt": 3, "style": "rush",
+        "b": [
+          [10,2,"track"], [10,4,"track"], [10,6,"track"], [10,8,"track"], [10,10,"track"], [10,12,"bucket"],
+          [8,2,"armor_heavy"], [8,4,"boiler"], [8,6,"water"], [8,8,"boiler"], [8,10,"armor_heavy"],
+          [6,2,"armor"], [6,3,"cockpit"], [6,5,"tank_tall"], [6,6,"armor_heavy"]
+        ]
+      },
+      {
+        "id": "barge", "mt": 3, "style": "burst",
+        "b": [
+          [10,4,"track"], [10,6,"track"], [10,8,"track"], [10,10,"track"],
+          [6,4,"open_frame"], [6,6,"open_frame"], [6,8,"open_frame"], [6,10,"open_frame"],
+          [4,4,"water"], [4,6,"boiler"], [4,8,"cockpit"], [4,10,"boiler"],
+          [3,4,"mortar_s"], [3,6,"mortar_s"], [3,8,"mortar_s"], [3,10,"mortar_s"]
+        ]
+      },
+      {
+        "id": "duet", "mt": 3, "style": "sniper",
+        "b": [
+          [10,3,"track"], [10,5,"track"], [10,7,"track"], [10,9,"track"], [10,11,"track"],
+          [6,3,"open_frame"], [6,5,"open_frame"],
+          [8,7,"cockpit"], [8,9,"boiler"], [8,11,"cannon"],
+          [6,7,"water"], [6,9,"boiler"], [6,11,"armor_heavy"],
+          [4,4,"cannon_heavy"]
+        ]
+      },
+      {
+        "id": "punch", "mt": 3, "style": "rush",
+        "b": [
+          [10,2,"track"], [10,4,"track"], [10,6,"track"], [10,8,"track"], [10,10,"track"],
+          [8,2,"water"], [8,4,"boiler"], [8,6,"cockpit"], [8,8,"armor_heavy"],
+          [6,10,"open_frame"],
+          [4,10,"armor_heavy"], [4,12,"piston"]
+        ]
+      },
+      {
+        "id": "nest", "mt": 3, "style": "kite",
+        "b": [
+          [10,3,"track"], [10,5,"track"], [10,7,"track"], [10,9,"track"], [10,11,"track"],
+          [8,3,"water"], [8,5,"boiler"],
+          [6,7,"open_frame"],
+          [8,9,"cannon"], [8,11,"cannon"],
+          [2,7,"open_frame"],
+          [0,7,"cockpit_pair"], [0,8,"armor"],
+          [6,5,"boiler_s"], [6,6,"tank_tall"]
+        ]
+      }
+    ]
   },
   "street": {
     "gridRows": 6,
@@ -217,6 +319,7 @@
     "economy": "钱的单位是英镑；比例以 1 为 100%。",
     "tournament": "第 1 至 4 季每季提升一档材料，第 5、6 季各提高 10% 耐久。此后耐久和奖金保持第 6 季水平，夺冠仍可进入下一季。",
     "street": "概率与比例以 1 为 100%；模块池中重复的 ID 表示更高抽取权重；aim 为 0～1 的命中参数。",
+    "friendly": "友谊赛与奇观车试驾共用车头间距和场地边界（像素）。每辆车按 [行, 列, 模块] 配置，材料统一用 mt。",
     "battle": "镜头缩放无单位，投降动画时长单位为秒。"
   }
 }

@@ -20,7 +20,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 触屏（手指为主的设备）：战斗换成手机布局（js 加 .touchui，css/style.css 排版），教程讲触屏操作
   let touchUI = false;
   const isTouchUI = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-  const ZMIN = 0.62;
+  const ZMIN = SA.Config.get('rules').battle.cameraMinZoom;
   const sync = () => { B = api.getState(); return B; };
   const part = (type, x, y, vx, vy, life, col) => emit('part', { type, x, y, vx, vy, life, col });
   const vr = (a, b) => a + Math.random() * (b - a);
@@ -607,15 +607,70 @@ SA.BattleView.create = function createBattleView(api) {
     const opts = { ...B.opts, skyZoom: B.cam.z };
     if (BD === 'rural' && B.victoryFlag) opts.cheerAge = B.t - B.victoryFlag.at;
     // 布景直接投影到屏幕像素。先缩到世界画布再放大会让追弹时的看台和细网纹反复丢行。
-    const z = B.cam.z * DPX;
+    const cam = B.cam, z = cam.z * DPX, now = sceneT(), side = cam.side || 0;
+    const paint = (ctx, face) => {
+      ctx.save();
+      ctx.setTransform(z, 0, 0, z, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.fillStyle = P.bg[3]; ctx.fillRect(0, 0, vw, vh);
+      SA.Scenes.back(BD, ctx, vw, vh, RV && RV.profile() ? RV.backOy(cam) : oy, cam.x - face * W * 0.78, now, opts);
+      ctx.restore();
+    };
+    if (!cam.turn) { paint(dg, side); return; }
+
+    // 两面看台分别取景，在凸角相接。只复用一张离屏画布，车辆、弹道与准星始终各画一次。
+    const panel = feel.corner ||= document.createElement('canvas'), w = dg.canvas.width, h = dg.canvas.height;
+    if (panel.width !== w || panel.height !== h) { panel.width = w; panel.height = h; }
+    const u = easeIO(cam.turn.t), a = Math.PI / 2 * u, bend = Math.sin(2 * a);
+    const seam = Math.round(w * Math.sin(a) / (Math.sin(a) + Math.cos(a)));
     dg.save();
-    dg.setTransform(z, 0, 0, z, 0, 0);
+    dg.setTransform(1, 0, 0, 1, 0, 0);
     dg.imageSmoothingEnabled = true;
-    dg.fillStyle = P.bg[3]; dg.fillRect(0, 0, vw, vh);
-    SA.Scenes.back(BD, dg, vw, vh, RV && RV.profile() ? RV.backOy(B.cam) : oy, B.cam.x, sceneT(), opts);
+    for (let next = 0; next <= 1; next++) {
+      const width = next ? seam : w - seam;
+      if (!width && !feel.reduced) continue;
+      paint(panel.getContext('2d'), (side + next) % 4);
+      if (feel.reduced) {
+        dg.globalAlpha = next ? u : 1;
+        dg.drawImage(panel, 0, 0);
+        continue;
+      }
+      // 透视除法让远侧窗格逐渐变窄。共用整像素列边界，细分条带间不透出旧画面。
+      const depth = 0.44 * (next ? Math.cos(a) : Math.sin(a));
+      const sample = t => w * t / (1 + depth * (1 - t));
+      const stride = Math.max(2, Math.round(4 * DPX));
+      for (let x = 0; x < width; x += stride) {
+        const end = Math.min(width, x + stride), x0 = sample(x / width), x1 = sample(end / width);
+        const k = 0.28 * bend * (1 - (x + end) / (2 * width));
+        dg.drawImage(panel, next ? w - x1 : x0, 0, x1 - x0, h, next ? seam - end : seam + x,
+          -h * 0.73 * k, end - x, h * (1 + k));
+      }
+      dg.fillStyle = next ? 'rgba(255,201,118,' + 0.08 * bend + ')' : 'rgba(22,18,28,' + 0.31 * bend + ')';
+      dg.fillRect(next ? 0 : seam, 0, width, h);
+    }
     dg.restore();
   }
-  function drawFloor() { if (!(RV && RV.profile())) SA.Scenes.floor(BD, g, B.cam); if (B.bounds) SA.Scenes.barriers(BD, g, B.bounds, groundAt, sceneT()); if (isRoute()) drawDress(true); if (RV) RV.drawBack(g); }   // RV.drawBack：出发的院子、路边废墟   // 有场地边界时两头摆路障
+  // 转角把旧路障带离路面。地面贴图不断开，原来这一边的坡、箱子和地雷也不会跟着布景滑动。
+  function drawFloor() {
+    if (!(RV && RV.profile())) SA.Scenes.floor(BD, g, B.cam);
+    const turn = B.cam.turn;
+    if (turn) {
+      const u = easeIO(turn.t);
+      g.save();
+      g.globalAlpha = Math.max(0, 1 - u * 2);
+      if (!feel.reduced) g.translate(-u * 260, u * 92);
+      SA.Scenes.barriers(BD, g, { left: turn.edge, right: turn.edge + turn.length }, groundAt, sceneT());
+      g.restore();
+    }
+    if (B.bounds) {
+      g.save();
+      if (turn) g.globalAlpha = Math.max(0, easeIO(turn.t) * 2 - 1);
+      SA.Scenes.barriers(BD, g, B.bounds, groundAt, sceneT());
+      g.restore();
+    }
+    if (isRoute()) drawDress(true);
+    if (RV) RV.drawBack(g);
+  }
 
   // ---------- 出征（卷轴路线，docs/expedition-plan.md）：B.opts.mode === 'route'，没有敌车时 B.e === null ----------
   // 规则状态（B.route、B.ter.props / pickups）归 battle.js / js/route.js；这里只画。物件、布景、界面件的画法在 js/route-art.js
@@ -714,10 +769,15 @@ SA.BattleView.create = function createBattleView(api) {
   // 先按整数倍 n 最近邻放大（每个像素严格 n×n），剩下不到 2 倍的零头用双线性补齐 —— 像素大小一致，只有边缘 1 个设备像素的过渡。
   // 镜头的亚像素位移在这一步平滑处理，车和背景一起移动，不会一顿一顿
   let upC = null;
-  function present(vw, vh, ox, oy) {
+  function present(vw, vh, ox, oy, fit) {
     const cam = B.cam, Z = cam.z * DPX, n = Math.max(1, Math.floor(Z + 0.001));
     dg.setTransform(1, 0, 0, 1, 0, 0);
     const dx = -(cam.x - ox) * Z, dy = -(cam.y - oy) * Z;
+    if (fit < 1) {
+      dg.imageSmoothingEnabled = true;
+      dg.drawImage(wc, 0, 0, vw * fit, vh * fit, dx, dy, vw * Z, vh * Z);
+      return;
+    }
     if (n === 1 && Math.abs(Z - 1) < 0.001) {   // 正好 1:1
       dg.imageSmoothingEnabled = false;
       dg.drawImage(wc, 0, 0, vw, vh, Math.round(dx), Math.round(dy), vw, vh);
@@ -1335,8 +1395,10 @@ SA.BattleView.create = function createBattleView(api) {
     g = wc.getContext('2d');
     // 世界画布只装镜头看得到的那一块：先平移到镜头左上角，背景之后在屏幕空间里画
     const ox = Math.floor(cam.x), oy = Math.floor(cam.y);
-    const vw = Math.min(wc.width, Math.ceil(cam.w) + 2), vh = Math.min(wc.height, Math.ceil(cam.h) + 2);
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    // 连续绕场后的超远景缩绘进同一张缓存，保持世界坐标和准星不变，也不随距离扩建画布。
+    const vw = Math.ceil(cam.w) + 2, vh = Math.ceil(cam.h) + 2;
+    const fit = Math.min(1, wc.width / vw, wc.height / vh);
+    g.setTransform(fit, 0, 0, fit, 0, 0);
     g.imageSmoothingEnabled = false;   // 车身倾斜旋转时用最近邻采样，保持像素块
     drawBackdrop(cam.w, cam.h, cam.y);
     g.clearRect(0, 0, vw, vh);
@@ -1356,7 +1418,7 @@ SA.BattleView.create = function createBattleView(api) {
     g.restore();
     g.restore();
     // 第 1 层：赛道和地形仍与车辆共用世界像素。
-    present(vw, vh, ox, oy);
+    present(vw, vh, ox, oy, fit);
     // 氛围（js/scenes.js，设备分辨率、平滑）：车后面一层雾、灯光、车底软影；车前面一层薄雾、调色、超近景虚化剪影、暗角
     const fxc = { W: cv.width, H: cv.height, Z: cam.z * DPX, dpx: DPX, zoom: cam.z, camx: cam.x, camy: cam.y, ox, oy, vw, vh, t: sceneT(), opts: B.opts, aim: B.aim,
       // 新版把镁光灯留给高光获胜时的连拍；原场次仍按场景自带的概率闪光。
@@ -1367,7 +1429,7 @@ SA.BattleView.create = function createBattleView(api) {
 
     // 第 2 层：车。车会跟着坡度连续倾斜，在世界像素里最近邻旋转会让像素行断成台阶、每帧还跳来跳去（撕裂 / 闪烁），
     // 所以车直接画在设备分辨率上：车身画布先整数倍最近邻放大，再带着旋转双线性画上去 —— 像素块大小一致，斜边平滑不抖
-    const opts = (s, key, extra) => ({ key, t, occ: B.trial?.originalView ? null : s.occ, heat: s.heat / s.heatMax, water: s.water / Math.max(1, s.waterMax), dyn: s.anim, elev: s.elev, punch: s.punch, tetherCell: harpoonOut(s), store: s.storeMax > 0 ? s.store / s.storeMax : 0, moving: s.moving, speed: Math.abs(s.vx), gnd: s.gnd, crouch: s.crouch || 0, air: (s.airDuration || 0) > 0, tuck: s.tuck || 0, ...extra });
+    const opts = (s, key, extra) => ({ key, t, loadingCrew: !B.ending && effectsOn() ? s.loadingCrew : 0, scoop: s.scoop, occ: B.trial?.originalView ? null : s.occ, heat: s.heat / s.heatMax, water: s.water / Math.max(1, s.waterMax), dyn: s.anim, elev: s.elev, punch: s.punch, tetherCell: harpoonOut(s), store: s.storeMax > 0 ? s.store / s.storeMax : 0, moving: s.moving, speed: Math.abs(s.vx), gnd: s.gnd, crouch: s.crouch || 0, air: (s.airDuration || 0) > 0, tuck: s.tuck || 0, ...extra });
     const pc = SA.SPR.renderVehicle(B.p.v, opts(B.p, 'bp', { motion: motionOf(B.p), ...(sur?.side === 'p' ? { crewExpr: sur.crewExpression } : null), ...introCar(B.p) }));
     const held = feel.breach?.layers[feel.breach.index];
     const ec = B.e ? SA.SPR.renderVehicle(held ? held.v : B.e.v, opts(B.e, 'be', { motion: motionOf(B.e),
@@ -1386,7 +1448,7 @@ SA.BattleView.create = function createBattleView(api) {
 
     // 第 3 层：炮弹、粒子、伤害数字（世界像素，透明底）
     g = wc.getContext('2d');
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.setTransform(fit, 0, 0, fit, 0, 0);
     g.clearRect(0, 0, vw, vh);
     g.save();
     g.translate(shx - ox, shy - oy);
@@ -1529,7 +1591,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (RV) RV.drawFx(g);
     g.restore();
     drawNear(vw, vh, oy);   // 近景压在车和炮弹前面
-    present(vw, vh, ox, oy);
+    present(vw, vh, ox, oy, fit);
     SA.Scenes.fxFront(BD, dg, fxc);   // HUD（准星、伤害数字、标签）画在它上面，不被调色和遮挡影响
     if (hud.scope) drawScope(!B.intro && !B.opening?.pinned && (!sur || B.trial?.arenaShow) && fxc.cars[1]);
     return ec;
@@ -1619,7 +1681,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     B.previewInfo = null;
     // 强光和贯穿期间把预览退到后面，保留准星、沙漏与输入。
-    if (B.aim && !B.p.dead && (B.e ? !B.e.dead : !!RV)) {
+    if (B.aim && !B.p.dead && !api.offWheels(B.p) && (B.e ? !B.e.dead : !!RV)) {
       g.save();
       if (effectsOn() && shot && B.p.sel === 'cannon_heavy') {
         g.globalAlpha = feel.breach ? 0.12 : clamp((t - shot.at - 0.14) / 0.32, 0, 1);
@@ -1846,7 +1908,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 准星半径 = 瞄准度（0→100% 从 24 收到 9）；实际散布缩多少由车的缩圈幅度决定，扇区会如实反映
   const reticleR = (focus) => Math.round(24 - 15 * focus);
   // 现在打不了（停火降温 / 没动力 / 没有能开火的武器）：准星变成红齿轮——眼睛盯着准星也知道，原因看仪表台
-  const cantFire = (p) => p.hold || api.availablePower(p) <= 0 || !p.weapons.some(w => !w.blocked);
+  const cantFire = (p) => p.hold || api.offWheels(p) || api.availablePower(p) <= 0 || !p.weapons.some(w => !w.blocked);
   function reticle(x, y) {
     const p = B.p;
     const group = p.weapons.filter(w => w.cell.id === p.sel && !w.blocked);
@@ -2401,15 +2463,15 @@ SA.BattleView.create = function createBattleView(api) {
   }
 
   function drawVehicle(s, cvs, hl, Z) {
-    // 炮管先退，车身在原阻尼弹簧上稍后达到峰值。按整车限幅，多门齐放也不累加镜头偏移。
+    // 炮管先退，车架只有很短的弹性余震。明显抬头后由物理支点接管，避免附加动画令车身穿地。
     const w = B.trial?.originalView || !effectsOn() ? s.anim.body.x : clamp(s.anim.body.x * 1.45, -4.5, 4.5);
     const py = K.ROWS * C;                          // 车身画布底边 = 车底
-    const lp = isP(s) ? s.pivX - s.x : s.x + VW - s.pivX;   // 支点（车底中点）在车身画布里的 x
+    const lp = isP(s) ? s.pivX - s.x : s.x + VW - s.pivX;   // 悬挂或翻转支点在车身画布里的 x
     const n = Math.max(1, Math.floor(Z + 0.001));
     g.save();
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
     g.translate(s.pivX + introDx(s), pivY(s) - s.rock * 2);      // 设备分辨率下不取整：爬坡时平滑移动（拦路过场里车在画面上平移 introDx）
-    g.rotate(tiltOf(s));                            // 跟着坡度倾斜（整车绕车底中点转）
+    g.rotate(tiltOf(s));
     if (!isP(s)) g.scale(-1, 1);
     // （撞击件往底盘残骸里挤时以前整车高频抖动；挤残骸已不扣血，2026-10-10 用户要求取消）
     // 车头受力后沿各自悬挂回摆，质量小的一侧行程大。只偏转画面，弹道和接触位置不动。
@@ -2421,7 +2483,7 @@ SA.BattleView.create = function createBattleView(api) {
       g.rotate(-0.004 * recoil);
     }
     g.translate(w, 0);
-    g.rotate(clamp(w * 0.012, -0.06, 0.06));        // 往后坐时车头微微抬起
+    if (!s.tip) g.rotate(clamp(w * 0.012, -0.06, 0.06));
     blit(isP(s) ? 'p' : 'e', cvs, -lp, -py, n);
     // 被浇熄的独立炉膛覆为湿煤色，炉门边框与栅条仍清楚，另一座锅炉保持原火色。
     SA.V.each(s.v, (cell, r, c) => {
@@ -4767,7 +4829,7 @@ SA.BattleView.create = function createBattleView(api) {
   }
   // 沿用现成的胜负与重试控件。切场重建试驾状态，不让战损和按住的输入带到下一场。
   function presentTrial(win, draw) {
-    const { round, version } = B.trial;
+    const { round, version } = B.trial || {};
     if (win && !draw) SA.BattleAudio?.report?.(B.opts);
     const actions = [{ label: SA.Config.text('ui_challenge_retry'), onClick: () => SA.Battle.start(B.opts) }];
     if (round === 1) actions.push({ label: SA.Config.text('ui_challenge_next'), primary: true, onClick: () => {
@@ -4777,11 +4839,19 @@ SA.BattleView.create = function createBattleView(api) {
       SA.CampUI.feelTrial(2, version);
     } });
     hud.action?.remove();
-    const lines = [h('p', {}, SA.Config.text('ui_0cf010dd881d', Math.round(B.p.dealt), Math.round(B.p.taken), Math.round(B.t)))];
+    const lines = [h('p', {}, SA.Config.text('ui_0cf010dd881d', Math.round(B.p.dealt), Math.round(B.p.taken), Math.round(B.resultTime ?? B.t)))];
+    // 同一局可能两台车同时倾覆，沿用正式战报的车名与原因格式分别列出。
+    for (const s of [B.p, B.e]) if (s.events.tipped)
+      lines.push(h('p', {}, SA.Config.text(s === B.p ? 'battle_31229846c96d' : 'battle_opponent_result', s.name, s.reason)));
     if (win && B.tips) lines.push(h('b', { class: 'bt-trial-tips' }, SA.Config.text('state_290a6c1d1bac', B.tips)),
       h('p', { class: 'muted' }, SA.Config.text('camp_ui_f95dcccbb04f')));
     SA.UI.dialog(trialResult(win, draw), lines,
       actions, SA.Config.text('ui_3fd47edce45b'), () => {
+        if (B.opts.friendlyId) {
+          SA.Arena.open('friendly', true);
+          return SA.Arena.select(B.opts.friendlyId);
+        }
+        if (B.opts.sandboxVehicle) return SA.CampUI.sandbox();
         const url = new URL(location.href);
         url.searchParams.delete('feel');
         location.replace(url);

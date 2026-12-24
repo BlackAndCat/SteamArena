@@ -102,9 +102,9 @@ function run() {
   const unlocked = third.unlocks[0].u;
   assert(!unlocked.grid);
   assert.deepStrictEqual(Array.from(unlocked.feat), ['shop']);
-  assert.deepStrictEqual(Array.from(unlocked.mods), ['bucket', 'tank_s', 'tank_tall']);
-  assert.deepStrictEqual({ ...d.inv }, { plate: 2, bucket: 1, tank_s: 1 });
-  for (const id of ['cannon_s', 'boiler', 'tank_s', 'tank_tall', 'cannon_m']) assert(SA.S.buyable(id), `首开商店缺少 ${id}`);
+  assert.deepStrictEqual(Array.from(unlocked.mods), ['bucket', 'tank_s', 'open_frame', 'tank_tall']);
+  assert.deepStrictEqual({ ...d.inv }, { plate: 2, bucket: 1, tank_s: 1, open_frame: 2 });
+  for (const id of ['cannon_s', 'boiler', 'tank_s', 'open_frame', 'tank_tall', 'cannon_m']) assert(SA.S.buyable(id), `首开商店缺少 ${id}`);
   for (const id of ['mg', 'water', 'cockpit_pair']) assert(!SA.S.buyable(id), `首开商店提前出售 ${id}`);
   // 尚未击败熟铁晋级车，即使持有高档锭也不能提前缴获熟铁件。
   assert(!SA.Camp.claimSalvage({ id: 'mg_s', mt: 2 }, third.received));
@@ -141,7 +141,7 @@ function run() {
   assert.equal(SA.Camp.stage(0, 0).rewardItems[0].id, 'tank_s');
   assert.equal(SA.Camp.stage(0, 2).rewardItems[1].id, 'cannon_s');
   SA.Camp.win(); SA.Camp.win(); SA.S.save(); SA.S.load(); SA.Camp.backfill();
-  assert.deepStrictEqual({ ...SA.S.d.inv }, { tank_s: 1, plate: 2, bucket: 1, cannon_s: 1 });
+  assert.deepStrictEqual({ ...SA.S.d.inv }, { tank_s: 1, plate: 2, bucket: 1, cannon_s: 1, open_frame: 2 });
 
   // 只按进度迁移。领过并装上的水罐已经不在仓库里，不能据此重发，第三胜仍能拿到小炮。
   SA.S.reset();

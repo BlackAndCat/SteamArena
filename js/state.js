@@ -862,6 +862,20 @@ SA.S = (() => {
     const D = d;
     if (mode === 'qualifier') return qualifierEntries();
     if (mode === 'commercial') return commercialEntries();
+    // 友谊赛独立于战役、商业签和锦标赛。公开全部奇观车，双方均以临时满耐久车辆入场。
+    if (mode === 'friendly') {
+      if (SA.Camp.crownWins() < 3) return [];
+      const player = SA.V.repairedCopy(D.vehicle), rules = SA.RULES.friendly;
+      return rules.rigs.map(spec => {
+        const v = SA.V.showpiece(spec);
+        return { mode, key: spec.id, name: v.name, v, player, met: true, rating: SA.V.stats(v).rating, prize: 0,
+          start: () => {
+            if (D !== d || !SA.V.stats(player).canDeploy) return false;
+            return SA.Battle.start({ mode, friendlyId: spec.id, sandboxVehicle: player, enemyVehicle: v,
+              enemyName: v.name, aim: 0.8, style: spec.style, terrain: 'flat', bounds: rules.bounds, frontGap: rules.frontGap });
+          } };
+      });
+    }
     if (['camp', 'elite', 'extra', 'side'].includes(mode)) {
       const list = [];
       if (mode !== 'side') SA.CAMPAIGN.slice(0, SA.Camp.chapterCount()).forEach((chapter, ci) => chapter.stages.forEach((o, si) => {
