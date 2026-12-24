@@ -222,7 +222,7 @@ function workshopKeys() {
   return true;
 }
 
-/** 前排甲片不妨碍后排开火。教学结束前后都不应提示玩家拆甲。 */
+/** 前排甲片可以继续安装。被遮挡的直射炮保留在车上，出战时单独失能。 */
 function workshopBlocked() {
   const { SA, elements } = workshopRuntime();
   const d = SA.S.d, v = d.vehicle;
@@ -236,7 +236,7 @@ function workshopBlocked() {
   require('./qualifier-fixture').advance(SA, 3);
   SA.Editor.refresh();
   assert(!button(), '解锁完整车间后又出现了挡炮告警');
-  assert.strictEqual(SA.V.blockedList(v).length, 0);
+  assert.strictEqual(SA.V.blockedList(v).length, 2);
   assert(v.body[3][8] && v.body[5][8] && v.body[5][6], '车间刷新不应拆除前甲或火炮');
   return true;
 }

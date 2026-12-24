@@ -126,6 +126,7 @@ SA.Editor = (() => {
   const matName = (mt) => SA.MATS[mt].name;
   const fullName = (id, mt) => (mt > 1 ? SA.Config.text('module_material_name', matName(mt), M[id].name) : M[id].name);
   const issueAt = (layer, r, c) => st.stats.issues.find(x => x.layer === layer && x.r === r && x.c === c);
+  const isDirectFireIssue = issue => issue?.reason === SA.Config.text('vehicle_armory_direct_front');
 
   // 先维修、继续或连胜后才打开车间也能找到新件。仅在当前存档对象上暂记身份，不写入存档、不重复发货。
   const unviewed = new WeakMap();
@@ -959,7 +960,7 @@ SA.Editor = (() => {
 
   // 仅在落点或整车变化时重算。试摆不求整场热量曲线，不改变库存，也不把替换件当成额外加装。
   function comparePlacement(plan) {
-    if (!plan.test || !plan.chk.fit) return plan;
+    if (!plan.test || (!plan.chk.fit && !plan.chk.fireConflict)) return plan;
     const before = st.stats, after = SA.V.stats(plan.test, { deferHeat: true });
     const rate = s => Math.round(s.power * 100), speed = s => (s.topSpeed * K.KMH).toFixed(1);
     const old = plan.cur || plan.clash[0], changes = [];
@@ -972,7 +973,8 @@ SA.Editor = (() => {
       changes.push(SA.Config.text(st.desktop ? 'editor_switch_preview' : 'editor_switch_preview_touch'));
     // 仓库里的实物可以先放在半成品上慢慢调整。商店快捷安装只在挂点合规且不会新增故障时提供。
     // 炮口净空警示优先保留。其它半成品问题仍沿用性能单新增问题提示。
-    plan.warning = plan.chk.fireWarning || after.problems.find(p => !before.problems.includes(p));
+    plan.warning = plan.chk.fireConflict ? plan.chk.fire.reason
+      : plan.chk.fireWarning || after.problems.find(p => !before.problems.includes(p));
     plan.changes = changes.join('\n');
     plan.after = after;
     return plan;
@@ -994,12 +996,12 @@ SA.Editor = (() => {
       if (plan.hurt) { st.pick = { layer, r: plan.hurt.r, c: plan.hurt.c }; st.sel = null; renderDock(); }
       return;
     }
-    // 直射炮的炮口净空是硬规则。车间允许先试摆半成品，但真正从库存落件前必须再次拒绝冲突位置。
-    if (item && !plan.chk.fit) { say(plan.chk.reason, true); return; }
+    // 直射炮冲突在车间保留为黄色警示，其它不合规位置仍不能从库存落件。
+    if (item && !plan.same && !plan.chk.fit && !plan.chk.fireConflict) { say(plan.chk.reason, true); return; }
     st.layer = layer;
     if (!item) {
       if (!canPreview(key)) { say(SA.Config.text('editor_c7f346912802'), true); return; }
-      if (plan.same || !plan.chk.fit) { say(plan.same ? SA.Config.text('editor_9916d8c2dbd0') : plan.chk.reason, true); return; }
+      if (plan.same || (!plan.chk.fit && !plan.chk.fireConflict)) { say(plan.same ? SA.Config.text('editor_9916d8c2dbd0') : plan.chk.reason, true); return; }
       if (catBlocksDrop(id, r, c)) return;
       beginDraft();
       const target = veh();
@@ -1062,10 +1064,10 @@ SA.Editor = (() => {
     if (sp.r === from.r && sp.c === from.c) return;
     if (st.first && (sp.hits.length || dropBad(from, sp))) return;
     // 先在副本上检验，猫挡住时不移动车上实物，也不产生交换或库存变化。
-    const check = SA.V.move(SA.V.clone(v), from.layer, from.r, from.c, sp.r, sp.c);
+    const check = SA.V.move(SA.V.clone(v), from.layer, from.r, from.c, sp.r, sp.c, { allowFireConflict: true });
     if (!check.ok) { if (check.reason) say(check.reason, true); return; }
     if (catBlocksDrop(cell.id, sp.r, sp.c)) return;
-    const res = editLayout(() => SA.V.move(v, from.layer, from.r, from.c, sp.r, sp.c));
+    const res = editLayout(() => SA.V.move(v, from.layer, from.r, from.c, sp.r, sp.c, { allowFireConflict: true }));
     if (!res.ok) { if (res.reason) say(res.reason, true); return; }
     const other = res.swapped && v[from.layer][from.r][from.c];
     say(other ? SA.Config.text("editor_dfd679d1cff6", `${M[cell.id].name}`, `${M[other.id].name}`) : SA.Config.text("editor_d0d9887d9d2f", `${where(sp.r, sp.c)}`));
@@ -1737,7 +1739,7 @@ SA.Editor = (() => {
     SA.SPR.line(x0, y0, x1, y1, 3, P.white);
     SA.SPR.line(x1, y0, x0, y1, 3, P.white);
   }
-  // 炮口前方有遮挡时画醒目的黄色斜杠。直射炮仍会被规则拒绝，高抛炮则保留这个射界提醒。
+  // 炮口前方有遮挡时画醒目的黄色斜杠。直射炮可以在车间保留这种半成品状态，出战时由战斗层使该炮失能。
   function fireSlash(x, y, w, h, alpha = 1) {
     g.save();
     g.globalAlpha = alpha;
@@ -1785,7 +1787,7 @@ SA.Editor = (() => {
     const part = item || SA.newCell(id, kmt(key));
     for (let r = 0; r <= K.ROWS - f.h; r++) for (let c = 0; c <= K.COLS - f.w; c++) {
       if (!atStep(id, r, c) || (from && r === from.r && c === from.c)) continue;
-      if (!SA.V.canPlace(test || v, id, r, c, part).ok) continue;
+      if (!SA.V.canPlace(test || v, id, r, c, part, { allowFireConflict: true }).ok) continue;
       if (from && dropBad(from, { r, c })) continue;
       if (M[id].layer !== 'chassis') spots.push({ r, c, fr: r + f.h / 2, fc: c + f.w / 2, keyboard: true });
       // 多种合法摆法可能覆盖同一格，提示只需绘制一次。
@@ -1795,15 +1797,20 @@ SA.Editor = (() => {
   }
 
   // 拖动到某处后，搬过去的模块会不会悬空 / 放不下（按目标锚点缓存，避免每帧克隆）
-  let dropMemo = { key: '', bad: false };
-  function dropBad(drag, sp) {
+  let dropMemo = { key: '', bad: false, fire: null };
+  function dropPreview(drag, sp) {
     const key = `${drag.layer}${drag.r},${drag.c}>${sp.r},${sp.c}`;
     if (dropMemo.key !== key || dropMemo.stats !== st.stats) {
       const v = SA.V.clone(veh());
-      const res = SA.V.move(v, drag.layer, drag.r, drag.c, sp.r, sp.c);
-      dropMemo = { key, stats: st.stats, bad: !res.ok || SA.V.issues(v).some(x => x.r === sp.r && x.c === sp.c) };
+      const res = SA.V.move(v, drag.layer, drag.r, drag.c, sp.r, sp.c, { allowFireConflict: true });
+      const moved = res.ok && v[drag.layer][sp.r][sp.c];
+      const fire = moved ? SA.V.fireFrontClearance(v, moved.id, sp.r, sp.c, moved) : null;
+      dropMemo = { key, stats: st.stats, bad: !res.ok || SA.V.issues(v).some(x => x.r === sp.r && x.c === sp.c && !isDirectFireIssue(x)), fire };
     }
-    return dropMemo.bad;
+    return dropMemo;
+  }
+  function dropBad(drag, sp) {
+    return dropPreview(drag, sp).bad;
   }
 
   // 拖动预览与松手使用同一整车规则；相同列位移复用结果，避免每帧克隆车辆。
@@ -1853,13 +1860,14 @@ SA.Editor = (() => {
         const title = trial ? SA.Config.text('editor_preview', M[id].name, partPrice(id)) : '＋ ' + M[id].name;
         if (plan.same && !trial && st.freeWorkshop && st.drag) return null;
         if (plan.same) return { text: trial ? SA.Config.text('editor_9916d8c2dbd0') : SA.Config.text('editor_57e9347b20fa', M[id].name) };
-        const error = plan.error || (!plan.chk.fit && plan.chk.reason);
-        if (error) return { text: error, err: true, warn: !!plan.chk.fire };
-        if (plan.chk.fireWarning || plan.warning) return { text: plan.chk.fireWarning || plan.warning, warn: true };
+        const fireWarning = plan.chk.fireConflict ? plan.chk.fire.reason : plan.chk.fireWarning;
+        const error = plan.error || (!plan.chk.fit && !fireWarning && plan.chk.reason);
+        if (error) return { text: error, err: true };
+        if (fireWarning || plan.warning) return { text: fireWarning || plan.warning, warn: true };
         if (trial || plan.changes) return { text: [title, plan.changes, trial && SA.Config.text('editor_no_charge')].filter(Boolean).join('\n') };
       }
       if (st.desktop && atStep(id, sp.r, sp.c) && (!st.first || !st.build || overAnchor(hv, id)) &&
-        (st.armor || (!sp.hits.length && SA.V.placeCheck(v, id, sp.r, sp.c).ok))) {
+        (st.armor || (!sp.hits.length && SA.V.placeCheck(v, id, sp.r, sp.c, null, { allowFireConflict: true }).ok))) {
         return { text: '＋ ' + M[id].name };
       }
     }
@@ -1903,7 +1911,7 @@ SA.Editor = (() => {
       if (cur && stockKey(cur) === key) return { text: SA.Config.text("editor_57e9347b20fa", `${M[id].name}`) };
       if (cur && hurt(cur)) return { text: SA.Config.text("editor_3d2872b94543", `${M[cur.id].name}`), err: true };
       if (cur) return { text: SA.Config.text("editor_43c7ad13af38", `${buy}`, `${M[cur.id].name}`, `${M[id].name}`) };
-      const chk = SA.V.placeCheck(v, id, sp.r, sp.c, stockCell(key)), clash = M[id].layer === 'chassis' ? SA.V.chassisClash(v, id, null) : [];
+      const chk = SA.V.placeCheck(v, id, sp.r, sp.c, stockCell(key), { allowFireConflict: true }), clash = M[id].layer === 'chassis' ? SA.V.chassisClash(v, id, null) : [];
       if (chk.ok && clash.length) return { text: SA.Config.text("editor_a5d71e9795eb", `${buy}`, `${M[clash[0].cell.id].name}`, `${M[id].name}`) };
       return chk.ok ? { text: SA.Config.text("editor_ce8ff20e77b5", `${buy}`, `${M[id].name}`, `${where(sp.r, sp.c)}`) } : { text: SA.Config.text("editor_13e430cf8e22", `${buy}`, `${M[id].name}`, `${chk.reason}`), err: true };
     }
@@ -1912,7 +1920,7 @@ SA.Editor = (() => {
     if (!o) return { text: SA.Config.text("editor_0fb95f36b58a", `${where(hv.r, hv.c)}`) };
     const cell = o.cell, m = M[cell.id], layer = o === so ? 'side' : 'body';
     const iss = issueAt(layer, o.r, o.c);
-    if (iss) return { text: `${m.name}：${iss.reason}`, err: true };
+    if (iss) return { text: `${m.name}：${iss.reason}`, err: !isDirectFireIssue(iss), warn: isDirectFireIssue(iss) };
     // 底部纸条只说三件事：名字 · 材质 · 耐久（其余属性看悬浮纸条和性能单）
     return { text: SA.Config.text("editor_5547c59f25d9", `${m.name}`, `${matName(cell.mt || 1)}`, `${Math.max(0, cell.hp)}`, `${SA.V.maxHp(cell)}`) };
   }
@@ -2137,7 +2145,7 @@ SA.Editor = (() => {
           if (cell.id !== st.sel) return;
           c = st.anchor.c;
         }
-        if (installed[cell.id] || !S.invCount(cell.id) || !SA.V.placeCheck(v, cell.id, r, c, cell).ok) return;
+        if (installed[cell.id] || !S.invCount(cell.id) || !SA.V.placeCheck(v, cell.id, r, c, cell, { allowFireConflict: true }).ok) return;
         const [x, y] = cellXY(r, c), f = SA.fp(cell.id);
         g.save();
         g.globalAlpha = pulse(t, 0.16, 0.3, 0.7);
@@ -2174,6 +2182,7 @@ SA.Editor = (() => {
 
     // 悬空 / 不合规：整个模块红色闪烁 + 感叹号
     for (const x of moved ? [] : st.stats.issues) {
+      if (isDirectFireIssue(x)) continue;
       if (!v[x.layer][x.r][x.c]) continue;
       const [px, py, w, h] = boxOf(v, x.layer, x.r, x.c);
       tint(fromVeh(vc, px, py, w, h), px, py, w, h, RED, pulse(t, 0.2, 0.65));
@@ -2214,16 +2223,17 @@ SA.Editor = (() => {
             cross(bx, by, bw, bh);
           }
         } else if (!home) {
+          const drop = drag ? dropPreview(drag, sp) : null;
           const bad = plan ? !plan.after : !atStep(id, sp.r, sp.c) || (st.first && st.build && !overAnchor(hv, id)) || (st.first && !st.armor && sp.hits.length > 0) || !SA.V.boxInRegion(v, sp.r, sp.c, sp.w, sp.h) || sp.hits.length > 1
-            || (drag ? dropBad(drag, sp) : (cur ? hurt(cur.cell) : !SA.V.placeCheck(v, id, sp.r, sp.c, item).ok));
+            || (drag ? drop.bad : (cur ? hurt(cur.cell) : !SA.V.placeCheck(v, id, sp.r, sp.c, item, { allowFireConflict: true }).ok));
           for (const o of sp.hits) { const [bx, by, bw, bh] = boxOf(v, SA.V.layerOf(id), o.r, o.c); g.fillStyle = 'rgba(7,8,12,0.6)'; g.fillRect(bx, by, bw, bh); }
           g.globalAlpha = pinned ? 0.58 : 0.8;
           SA.SPR.drawModule(g, id, x, y, { t, heat: 0.3, water: 1, mt: selMt, look: item?.look });
           if (SA.isCockpit(id)) SA.SPR.cockpitCrew(g, id, x, y, { t, mt: selMt, seed: 0 }, null, { pilot: SA.Config.text("arena_a0c7716669b5"), t });   // 驾驶舱：驾驶员 + 操纵件也画出来
           if (id === 'boiler_l') SA.SPR.bigStoker(g, x, y, { t, mt: selMt, seed: 0 });   // 大锅炉：司炉小工
           g.globalAlpha = 1;
-          tint(fromModule(id, t, selMt, item?.look), x, y, w, h, bad ? RED : plan?.warning ? '#ffb849' : GREEN, pulse(t, 0.3, 0.6, 1), tintPad(id));
-          if (plan?.chk?.fire) fireSlash(x, y, w, h, pulse(t, 0.65, 1, 1.1));
+          tint(fromModule(id, t, selMt, item?.look), x, y, w, h, bad ? RED : (plan?.warning || drop?.fire) ? '#ffb849' : GREEN, pulse(t, 0.3, 0.6, 1), tintPad(id));
+          if (plan?.chk?.fire || drop?.fire) fireSlash(x, y, w, h, pulse(t, 0.65, 1, 1.1));
           if (pinned) {
             g.save(); g.strokeStyle = GOLD; g.lineWidth = 2; g.setLineDash([6, 3]);
             g.strokeRect(x + 1, y + 1, w - 2, h - 2); g.restore();

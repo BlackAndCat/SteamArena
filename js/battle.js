@@ -162,13 +162,14 @@ SA.Battle = (() => {
     if (!Number.isFinite(s.store) || s.store > storeMax) s.store = 0;
     s.frame = supportFrame(s);
     s.weapons = [];
+    const blocked = new Set(SA.V.blockedList(s.v).map(x => `${x.layer}:${x.r},${x.c}`));
     SA.V.each(s.v, (cell, r, c, layer) => {
       if (!alive(cell) || !SA.isGun(cell.id)) return;
       const m = SA.modForVehicle(cell, s.v);
       // 装弹机只加速其下方的武器；测距仪仍影响全车散布。
       const reloadMul = SA.V.weaponReloadMul(s.v, r, c, layer);
       s.weapons.push({ cell, r, c, layer, m: reloadMul === 1 && ax.spread === 1 ? m : { ...m, reload: m.reload * reloadMul, spread: m.spread * ax.spread, ...(m.spreadMin != null ? { spreadMin: m.spreadMin * ax.spread } : {}) }, key: `${r},${c},${layer === 'side' ? 's' : 'b'}`,
-        blocked: false });
+        blocked: blocked.has(`${layer}:${r},${c}`) });
     });
     // 巨炮被拆或失去射界，原来的瞄点也要一起撤下。已经出膛的弹丸独立飞行。
     if (s.royalAim && !s.weapons.some(w => w.cell === s.phasePart && !w.blocked)) s.royalAim = null;

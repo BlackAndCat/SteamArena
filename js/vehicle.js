@@ -398,9 +398,24 @@ SA.V = (() => {
     return issue?.kind === 'direct' ? issue.reason : null;
   }
 
+  // 直射炮自身的炮管行前方有存活模块时，该炮在战斗中失去射击能力。
+  // 这里单独检查炮自身，不能复用 fireFrontClearance 的任意冲突结果，
+  // 否则会把“这块新装模块挡住另一门炮”误报成新模块是一门失能炮。
+  function directFireBlocked(v, id, r, c, cell = null) {
+    if (fireGunKind(id, cell) !== 'direct') return null;
+    const f = fp(id), row = r + f.h - 1, body = occ(v, 'body'), side = occ(v, 'side');
+    for (let cc = c + f.w; cc < K.COLS; cc++) {
+      const refs = [body[row][cc], side[row][cc]].filter(Boolean);
+      const blocker = refs.find(o => o.cell !== cell && alive(o.cell));
+      if (blocker) return { blocker, reason: SA.Config.text('vehicle_armory_direct_front') };
+    }
+    return null;
+  }
+
   // 严格摆放：这个位置是否合规（能连上、不悬空）
-  function canPlace(v, id, r, c, cell = null) {
+  function canPlace(v, id, r, c, cell = null, options = null) {
     const m = M[id], { w, h } = fp(id);
+    const allowFireConflict = !!options?.allowFireConflict;
     const no = (reason) => ({ ok: false, reason });
     if (!fits(r, c, w, h)) return no(SA.Config.text("vehicle_7230b6f9f8a8"));
     if (!boxInRegion(v, r, c, w, h)) return no(LOCKED);
@@ -409,7 +424,7 @@ SA.V = (() => {
     const obstruction = workingSpace(O, id, r, c, floorRow(v));
     if (obstruction) return no(obstruction);
     const directFront = directFireFrontIssue(v, id, r, c, cell);
-    if (directFront) return no(directFront);
+    if (directFront && !allowFireConflict) return no(directFront);
     if (m.layer === 'side') {
       if (r + h > floorRow(v) && !legMount(v, id, r, c) && !bipedWaist(v, r, c, w, h) && !knightHip(v, id, r, h)) return no(SA.Config.text("vehicle_790b7c4b3a97"));
       const S = occ(v, 'side');
@@ -471,9 +486,12 @@ SA.V = (() => {
     if (!boxInRegion(v, r, c, w, h)) return { ok: false, reason: LOCKED };
     if (!free(v, layer, r, c, w, h)) return { ok: false, reason: layer === 'side' ? SA.Config.text("vehicle_3ef702ab6894") : SA.Config.text("vehicle_45f9e24da252") };
     // 自由摆放保留 ok/fit 语义，但实例骑士改造必须参与合规判定，不能只按基础 id 检查。
-    const chk = canPlace(v, id, r, c, cell);
+    // 车间允许先装上会挡住直射炮的模块，严格规则仍由 canPlace() 默认执行。
+    const chk = canPlace(v, id, r, c, cell, { allowFireConflict: true });
     const fire = fireFrontClearance(v, id, r, c, cell);
-    return { ok: true, fit: chk.ok, reason: chk.reason, fire,
+    const directConflict = fire?.kind === 'direct';
+    return { ok: true, fit: chk.ok && !directConflict, reason: !chk.ok ? chk.reason : directConflict ? fire.reason : chk.reason, fire,
+      fireConflict: chk.ok && directConflict,
       fireWarning: fire?.kind === 'indirect' ? fire.reason : null };
   }
 
@@ -511,7 +529,8 @@ SA.V = (() => {
 
   // 移动：把锚点 (r1, c1) 的模块搬到锚点 (r2, c2)。目标位置正好压着另一个模块就对调（对方搬到原位，放得下才行）
   // 主体模块连同挂在它上面的侧炮一起搬
-  function move(v, layer, r1, c1, r2, c2) {
+  function move(v, layer, r1, c1, r2, c2, options = null) {
+    const allowFireConflict = !!options?.allowFireConflict;
     if (!inGrid(r1, c1) || !inGrid(r2, c2)) return { ok: false, reason: SA.Config.text("vehicle_7230b6f9f8a8") };
     if (r1 === r2 && c1 === c2) return { ok: false, reason: '' };
     const cell = v[layer][r1][c1];
@@ -538,7 +557,7 @@ SA.V = (() => {
       const sample = clone(v);
       sample[layer][r2][c2] = a.cell;
       const directFront = directFireFrontIssue(sample, a.cell.id, r2, c2, a.cell);
-      if (directFront) { drop(a, r1, c1); return { ok: false, reason: directFront }; }
+      if (directFront && !allowFireConflict) { drop(a, r1, c1); return { ok: false, reason: directFront }; }
       drop(a, r2, c2);
       return { ok: true, swapped: false };
     }
@@ -551,7 +570,7 @@ SA.V = (() => {
       sample[layer][r2][c2] = a.cell; sample[layer][r1][c1] = b.cell;
       const directFront = directFireFrontIssue(sample, a.cell.id, r2, c2, a.cell)
         || directFireFrontIssue(sample, b.cell.id, r1, c1, b.cell);
-      if (directFront) { drop(b, X.r, X.c); drop(a, r1, c1); return { ok: false, reason: directFront }; }
+      if (directFront && !allowFireConflict) { drop(b, X.r, X.c); drop(a, r1, c1); return { ok: false, reason: directFront }; }
       drop(a, r2, c2);
       if (free(v, layer, r1, c1, xf.w, xf.h)) {
         drop(b, r1, c1);
@@ -747,8 +766,15 @@ SA.V = (() => {
     return v;
   }
 
-  // 保留旧蓝图工具和载具报表的查询接口。炮弹只与对手和地形碰撞，己方模块不占射界。
-  function blockedList() { return []; }
+  // 保留旧蓝图工具和载具报表的查询接口。每门失能炮都保留坐标，供战斗层重建 weapon.blocked。
+  function blockedList(v) {
+    const out = [];
+    each(v, (cell, r, c, layer) => {
+      if (layer !== 'body' || !alive(cell) || !directFireBlocked(v, cell.id, r, c, cell)) return;
+      out.push({ id: cell.id, r, c, layer, reason: SA.Config.text('vehicle_armory_direct_front') });
+    });
+    return out;
+  }
 
   // 武器组只决定瞄准和自动开火归属；驾驶员先逐门装填，富余人员辅助同门时最多提速 50%。
   function crewPlan(weapons, drivers, selected) {
@@ -958,7 +984,9 @@ SA.V = (() => {
     s.overloadKg = s.chassis && s.loadKg > s.load ? Math.max(0.1, +(s.loadKg - s.load).toFixed(1)) : 0;
     if (s.overloadKg) s.problems.push(SA.Config.text("vehicle_4fe380eb9d59", SA.tons(s.overloadKg, 4), SA.tons(s.load)));
     s.issues = issues(v);
-    if (s.issues.length) s.problems.push(SA.Config.text("vehicle_ed6884f4d489", `${s.issues.length}`));
+    const directReason = SA.Config.text('vehicle_armory_direct_front');
+    const structuralIssues = s.issues.filter(issue => issue.reason !== directReason);
+    if (structuralIssues.length) s.problems.push(SA.Config.text("vehicle_ed6884f4d489", `${structuralIssues.length}`));
     // 履带是一个整体：有一段被毁就整条掉链，修好之前开不动
     const deadTracks = v.body[CH].filter(cell => cell && cell.id === 'track' && cell.hp <= 0).length;
     s.thrown = deadTracks > 0;
@@ -984,6 +1012,7 @@ SA.V = (() => {
     // 满火力时长只在热量条的详情中显示，不在车间和出战页重复报警。
     const brokenOther = s.broken - deadTracks;
     if (brokenOther > 0) s.warnings.push(SA.Config.text("vehicle_a34380ad5380", `${brokenOther}`));
+    if (s.blocked.length) s.warnings.push(SA.Config.text('vehicle_7ff3b573c8ca', `${s.blocked.length}`));
     s.canDeploy = s.problems.length === 0;
     return s;
   }
@@ -1190,11 +1219,11 @@ SA.V = (() => {
     return { r, c, w: f.w, h: f.h, hits };
   }
 
-  function placeCheck(v, id, r, c, cell = null) {
-    if (M[id].layer !== 'chassis') return SA.V.canPlace(v, id, r, c, cell);
+  function placeCheck(v, id, r, c, cell = null, options = null) {
+    if (M[id].layer !== 'chassis') return SA.V.canPlace(v, id, r, c, cell, options);
     const test = SA.V.clone(v);
     for (const o of chassisClash(v, id, null)) test.body[o.r][o.c] = null;
-    return SA.V.canPlace(test, id, r, c, cell);
+    return SA.V.canPlace(test, id, r, c, cell, options);
   }
   // 车上和新底盘冲突的底盘：不同种的全部；同种的整件底盘（chassisLimit 1）已有的那个。cur = 正好被替换的那个（不重复算）
   function chassisClash(v, id, cur) {
@@ -1222,5 +1251,5 @@ SA.V = (() => {
   }
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
-  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance };
+  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance };
 })();
