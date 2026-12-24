@@ -1779,7 +1779,7 @@ SA.Editor = (() => {
     if (st.fit?.stats === st.stats && st.fit.key === key && st.fit.origin === origin) return st.fit;
     // 同一份车况和库存只查一次实例。空仓的商品也缓存空结果；真落件和付款始终重新取货。
     const item = from ? v[from.layer][from.r][from.c] : stockCell(key);
-    const id = kid(key), f = SA.fp(id), cover = new Set(), spots = [];
+    const id = kid(key), f = SA.fp(id), cover = new Set(), warn = new Set(), spots = [];
     const test = (from || SA.V.layerOf(id) === 'body') ? SA.V.clone(v) : null;
     if (from) test[from.layer][from.r][from.c] = null;
     if (st.armor?.replace && id === 'plate') test.body[st.armor.r][st.armor.c] = null;
@@ -1789,11 +1789,17 @@ SA.Editor = (() => {
       if (!atStep(id, r, c) || (from && r === from.r && c === from.c)) continue;
       if (!SA.V.canPlace(test || v, id, r, c, part, { allowFireConflict: true }).ok) continue;
       if (from && dropBad(from, { r, c })) continue;
+      const fire = SA.V.fireFrontClearance(test || v, id, r, c, part);
+      const warning = fire?.kind === 'direct' || fire?.kind === 'indirect';
       if (M[id].layer !== 'chassis') spots.push({ r, c, fr: r + f.h / 2, fc: c + f.w / 2, keyboard: true });
       // 多种合法摆法可能覆盖同一格，提示只需绘制一次。
-      for (let i = 0; i < f.h; i++) for (let j = 0; j < f.w; j++) cover.add((r + i) * K.COLS + c + j);
+      for (let i = 0; i < f.h; i++) for (let j = 0; j < f.w; j++) {
+        const cellKey = (r + i) * K.COLS + c + j;
+        cover.add(cellKey);
+        if (warning) warn.add(cellKey);
+      }
     }
-    return st.fit = { stats: st.stats, key, origin, item, cover, spots };
+    return st.fit = { stats: st.stats, key, origin, item, cover, warn, spots };
   }
 
   // 拖动到某处后，搬过去的模块会不会悬空 / 放不下（按目标锚点缓存，避免每帧克隆）
@@ -2200,11 +2206,12 @@ SA.Editor = (() => {
     const pinned = null;
     const hv = pinned ? pinned.hv : st.hover;
     if (id) {
-      // 绿色亮角标出全部合规的覆盖格，触屏无需悬停。
+      // 亮角标出全部可放置的覆盖格。炮口冲突用黄色保留自由改装提示，普通位置使用绿色。
       if (hints) for (const k of hints.cover) {
         const [x, y] = cellXY(Math.floor(k / K.COLS), k % K.COLS);
-        fillCell(x, y, GREEN, pulse(t, 0.25, 0.39, 1));
-        g.fillStyle = '#a1efaa';
+        const warning = hints.warn?.has(k);
+        fillCell(x, y, warning ? '#b97824' : GREEN, pulse(t, 0.25, warning ? 0.55 : 0.39, 1));
+        g.fillStyle = warning ? '#ffd24a' : '#a1efaa';
         for (const dx of [2, C - 4]) for (const dy of [2, C - 4]) {
           g.fillRect(x + dx, y + (dy === 2 ? dy : dy - 4), 2, 6);
           g.fillRect(x + (dx === 2 ? dx : dx - 4), y + dy, 6, 2);
