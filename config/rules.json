@@ -143,7 +143,8 @@
         "b": [
           [10,3,"track"], [10,5,"track"], [10,7,"track"], [10,9,"track"], [10,11,"track"],
           [8,3,"boiler_s"], [8,4,"tank_tall"], [8,5,"boiler_s"],
-          [9,6,"helmet"], [9,7,"helmet"], [9,8,"tank_s"], [9,9,"cannon_m"], [9,11,"cannon_m"]
+          [9,6,"helmet"], [9,7,"helmet"], [9,8,"tank_s"],
+          [9,9,"cannon_m"], [8,10,"cannon_m"]
         ]
       },
       {
@@ -151,7 +152,7 @@
         "b": [
           [10,4,"track"], [10,6,"track"], [10,8,"track"], [10,10,"track"],
           [8,4,"water"], [8,6,"boiler"], [8,8,"cockpit"], [8,10,"boiler"],
-          [6,4,"cannon"], [6,6,"cannon"], [6,8,"cannon"], [6,10,"cannon"]
+          [6,4,"cannon"], [4,4,"cannon"], [2,4,"cannon"], [0,4,"cannon"]
         ]
       },
       {
@@ -159,9 +160,11 @@
         "b": [
           [10,1,"track"], [10,3,"track"], [10,5,"track"], [10,7,"track"], [10,9,"track"], [10,11,"track"], [10,13,"track"],
           [8,1,"water"], [8,3,"boiler"], [8,5,"cockpit"], [8,7,"boiler"], [8,9,"cockpit"], [8,11,"boiler"], [8,13,"water"],
-          [6,1,"cannon"], [6,3,"cannon_m"], [7,3,"cannon_m"], [6,5,"boiler"], [6,7,"cockpit_pair"], [6,8,"tank_tall"],
-          [6,9,"water"], [6,11,"cannon"], [6,13,"cannon"],
-          [4,4,"cannon"], [4,6,"mortar_s"], [5,6,"cannon_s"], [4,7,"armor_heavy"], [4,9,"mortar_s"], [5,9,"cannon_s"]
+          [6,5,"boiler"], [6,7,"cockpit_pair"], [6,8,"tank_tall"],
+          [6,9,"water"],
+          [4,6,"mortar_s"], [4,7,"armor_heavy"], [4,9,"mortar_s"],
+          [4,11,"cannon"], [6,12,"cannon"], [2,12,"cannon"], [0,14,"cannon"],
+          [4,13,"cannon_m"], [2,14,"cannon_m"], [6,14,"cannon_s"], [9,15,"cannon_s"]
         ]
       },
       {
@@ -215,7 +218,7 @@
           [10,3,"track"], [10,5,"track"], [10,7,"track"], [10,9,"track"], [10,11,"track"],
           [8,3,"water"], [8,5,"boiler"],
           [6,7,"open_frame"],
-          [8,9,"cannon"], [8,11,"cannon"],
+          [8,9,"cannon"], [7,11,"cannon"],
           [2,7,"open_frame"],
           [0,7,"cockpit_pair"], [0,8,"armor"],
           [6,5,"boiler_s"], [6,6,"tank_tall"]

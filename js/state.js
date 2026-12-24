@@ -858,6 +858,41 @@ SA.S = (() => {
     return out;
   }
 
+  // 友谊赛只在内存中给奇观车换一组确定性的材料。车型、模块数量和安装位置保持不变，
+  // 先把最低材料、原始材料和随机变体都纳入候选，再选与玩家评分最接近的一组。
+  // 变体由车型和玩家车辆名称、评分共同决定，刷新赛程不会让同一场对手无故跳档。
+  function friendlyVariant(spec, player) {
+    const base = SA.V.showpiece(spec), target = SA.V.stats(player).rating;
+    let seed = 2166136261;
+    for (const ch of `${spec.id}|${player.name}|${target}`) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+    const random = () => {
+      seed = Math.imul(seed ^ (seed >>> 13), 1274126177);
+      return ((seed >>> 0) / 4294967296);
+    };
+    const build = mode => {
+      const v = SA.V.clone(base); let changed = 0;
+      SA.V.each(v, cell => {
+        const min = SA.minMt(cell.id), max = SA.maxMt(cell.id), original = Math.max(min, Math.min(max, cell.mt || min));
+        let mt = original;
+        if (mode === 'min') mt = min;
+        else if (mode === 'max') mt = max;
+        else if (random() < 0.72) mt = Math.max(min, Math.min(max, original + Math.floor(random() * 3) - 1));
+        else mt = min + Math.floor(random() * (max - min + 1));
+        if (mt !== original) changed++;
+        cell.mt = mt;
+        cell.hp = SA.mod(cell).hp;
+        SA.fixCell(cell);
+        cell.hp = SA.V.maxHp(cell);
+      });
+      return { v, rating: SA.V.stats(v).rating, changed };
+    };
+    const candidates = [build('min'), build('base'), build('max')];
+    for (let i = 0; i < 40; i++) candidates.push(build('random'));
+    candidates.sort((a, b) => Math.abs(a.rating - target) + a.changed * 0.02
+      - (Math.abs(b.rating - target) + b.changed * 0.02));
+    return candidates[0].v;
+  }
+
   function arenaEntries(mode) {
     const D = d;
     if (mode === 'qualifier') return qualifierEntries();
@@ -867,7 +902,7 @@ SA.S = (() => {
       if (SA.Camp.crownWins() < 3) return [];
       const player = SA.V.repairedCopy(D.vehicle), rules = SA.RULES.friendly;
       return rules.rigs.map(spec => {
-        const v = SA.V.showpiece(spec);
+        const v = friendlyVariant(spec, player);
         return { mode, key: spec.id, name: v.name, v, player, met: true, rating: SA.V.stats(v).rating, prize: 0,
           start: () => {
             if (D !== d || !SA.V.stats(player).canDeploy) return false;

@@ -1289,6 +1289,14 @@
     "ui_challenge_replay": "重打挑战",
     "ui_challenge_main": "回到主线",
     "ui_challenge_next": "下一场",
+    "friendly_result_title": "友谊赛结算",
+    "friendly_result_outcome": "本场结果",
+    "friendly_result_reason": "结束原因",
+    "friendly_result_no_record": "本场为临时满耐久对战，不发奖励、不收维修费，也不留下战损。",
+    "friendly_result_none": "无额外终结原因",
+    "battle_report_damage_dealt": "造成伤害",
+    "battle_report_damage_taken": "承受伤害",
+    "battle_report_duration": "用时",
     "editor_no_speed": "已无法移动",
     "editor_sell_required": "至少保留一个{{0}}",
     "editor_sell_chassis": "出售后买不起替换底盘",
@@ -1328,6 +1336,7 @@
     "mount_single_plate": "须完全装在同一块装甲上（{{0}}）",
     "mount_loader": "装弹机须完全装在同一门占至少 2 格的主体火炮上。火箭、蒸汽、喷火和近战武器不适用。",
     "vehicle_armory_stabilizer_low": "机械支撑脚要挂在紧贴底盘上方的装甲上",
-    "vehicle_armory_buffer_front": "缓冲撞甲要挂在车头，前方需要留空"
+    "vehicle_armory_buffer_front": "缓冲撞甲要挂在车头，前方需要留空",
+    "vehicle_armory_direct_front": "直射火炮的炮管前方必须完全留空"
   }
 }

@@ -1289,6 +1289,14 @@
     "ui_challenge_fixtures": "Back to fixtures",
     "ui_challenge_replay": "Replay challenges",
     "ui_challenge_next": "Next challenge",
+    "friendly_result_title": "Friendly Match Results",
+    "friendly_result_outcome": "Match result",
+    "friendly_result_reason": "End reason",
+    "friendly_result_no_record": "Temporary full-durability match. No rewards, repair fees, or lasting damage.",
+    "friendly_result_none": "No additional end reason",
+    "battle_report_damage_dealt": "Damage dealt",
+    "battle_report_damage_taken": "Damage taken",
+    "battle_report_duration": "Duration",
     "ui_challenge_main": "Back to main challenges",
     "editor_no_speed": "Stalled",
     "editor_sell_required": "Keep at least one {{0}}",
@@ -1329,7 +1337,8 @@
     "mount_single_plate": "Must fit entirely on one piece of armor ({{0}})",
     "mount_loader": "The loader must fit entirely on one main gun covering at least 2 cells. Rocket, steam, flame and melee weapons are incompatible.",
     "vehicle_armory_stabilizer_low": "Mount the stabilizer on armour directly above the chassis.",
-    "vehicle_armory_buffer_front": "Mount the buffer armour at the front, keeping the space ahead clear."
+    "vehicle_armory_buffer_front": "Mount the buffer armour at the front, keeping the space ahead clear.",
+    "vehicle_armory_direct_front": "The space directly in front of a direct-fire gun barrel must be clear."
   },
   "configs": {
     "content": {

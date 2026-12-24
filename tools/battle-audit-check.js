@@ -180,7 +180,8 @@ function reportLayers(rt) {
 
 /** 受损、完好与随支撑脱落的枪炮要能同时复盘，零实伤记录不能抬高伤害与奖励。 */
 function enemyGunReport(rt) {
-  const { SA } = rt, enemy = car(SA);
+  const { SA } = rt, enemy = car(SA, { weapon: null });
+  enemy.body[6][4] = SA.newCell('mg_s', 6);
   enemy.body[7][8] = SA.newCell('plate', 6);
   enemy.body[6][8] = SA.newCell('mg_s', 1);
   enemy.body[8][10] = SA.newCell('armor_heavy', 6);

@@ -353,6 +353,40 @@ SA.V = (() => {
     if (id === 'buffer_armor' && anyAhead(O, r, c, fp(id).w, fp(id).h)) return SA.Config.text('vehicle_armory_buffer_front');
   }
 
+  // 直射火炮的炮管所在行必须保持车头方向畅通。只认主体层的炮族，
+  // 机枪、特殊喷射武器、高抛炮和侧炮不触发这条安装限制。
+  const directFireGun = (id, cell = null) => {
+    const live = cell?.id || id, m = M[live];
+    const cannonFamily = /^cannon(?:_|$)/.test(live) || ['siege_cannon', 'scatter_gun'].includes(live);
+    return !!m && m.layer === 'body' && cannonFamily && SA.isGun(live) && m.arc === 'low';
+  };
+  function directFireFrontIssue(v, id, r, c, cell = null) {
+    const m = M[id], f = fp(id);
+    if (!m || !fits(r, c, f.w, f.h)) return null;
+    const body = occ(v, 'body'), side = occ(v, 'side');
+    const occupiedAhead = (row, start) => {
+      for (let cc = start; cc < K.COLS; cc++) if (body[row][cc] || side[row][cc]) return true;
+      return false;
+    };
+    // 新装模块不能落进已有平射炮的炮管行前方。
+    for (let rr = r; rr < r + f.h; rr++) {
+      for (let cc = c; cc < c + f.w; cc++) {
+        for (let gr = 0; gr < K.ROWS; gr++) for (let gc = 0; gc < K.COLS; gc++) {
+          const gun = v.body[gr][gc];
+          if (!gun || !directFireGun(gun.id, gun)) continue;
+          const gf = fp(gun.id), barrelRow = gr + gf.h - 1;
+          if (rr === barrelRow && cc >= gc + gf.w) return SA.Config.text('vehicle_armory_direct_front');
+        }
+      }
+    }
+    // 新装平射炮自身的炮管行前方必须没有已经安装的模块。
+    if (directFireGun(id, cell)) {
+      const barrelRow = r + f.h - 1;
+      if (occupiedAhead(barrelRow, c + f.w)) return SA.Config.text('vehicle_armory_direct_front');
+    }
+    return null;
+  }
+
   // 严格摆放：这个位置是否合规（能连上、不悬空）
   function canPlace(v, id, r, c, cell = null) {
     const m = M[id], { w, h } = fp(id);
@@ -363,6 +397,8 @@ SA.V = (() => {
     const O = occ(v, 'body'), cells = box(r, c, w, h);
     const obstruction = workingSpace(O, id, r, c, floorRow(v));
     if (obstruction) return no(obstruction);
+    const directFront = directFireFrontIssue(v, id, r, c, cell);
+    if (directFront) return no(directFront);
     if (m.layer === 'side') {
       if (r + h > floorRow(v) && !legMount(v, id, r, c) && !bipedWaist(v, r, c, w, h) && !knightHip(v, id, r, h)) return no(SA.Config.text("vehicle_790b7c4b3a97"));
       const S = occ(v, 'side');
@@ -486,6 +522,10 @@ SA.V = (() => {
     const hits = [];
     for (const [rr, cc] of box(r2, c2, w, h)) { const o = O[rr][cc]; if (o && !hits.includes(o)) hits.push(o); }
     if (!hits.length) {
+      const sample = clone(v);
+      sample[layer][r2][c2] = a.cell;
+      const directFront = directFireFrontIssue(sample, a.cell.id, r2, c2, a.cell);
+      if (directFront) { drop(a, r1, c1); return { ok: false, reason: directFront }; }
       drop(a, r2, c2);
       return { ok: true, swapped: false };
     }
@@ -494,6 +534,11 @@ SA.V = (() => {
     const b = lift(X.r, X.c);
     // 先放搬过去的，再看对方能不能放回原位
     if (free(v, layer, r2, c2, w, h) && fits(r1, c1, xf.w, xf.h) && boxInRegion(v, r1, c1, xf.w, xf.h)) {
+      const sample = clone(v);
+      sample[layer][r2][c2] = a.cell; sample[layer][r1][c1] = b.cell;
+      const directFront = directFireFrontIssue(sample, a.cell.id, r2, c2, a.cell)
+        || directFireFrontIssue(sample, b.cell.id, r1, c1, b.cell);
+      if (directFront) { drop(b, X.r, X.c); drop(a, r1, c1); return { ok: false, reason: directFront }; }
       drop(a, r2, c2);
       if (free(v, layer, r1, c1, xf.w, xf.h)) {
         drop(b, r1, c1);
@@ -610,6 +655,8 @@ SA.V = (() => {
         if (m.layer === 'side') flag('body', r, c, '侧挂件必须放在侧挂层');
         const obstruction = workingSpace(O, cell.id, r, c, floor);
         if (obstruction) flag('body', r, c, obstruction);
+        const directFront = directFireFrontIssue(v, cell.id, r, c, cell);
+        if (directFront) flag('body', r, c, directFront);
         if (!boxInRegion(v, r, c, w, h)) flag('body', r, c, LOCKED);
         else if (m.layer === 'chassis') {
           if (r !== chassisRow(cell.id)) flag('body', r, c, SA.Config.text("vehicle_3ad9ab98b50f", `${m.name}`));

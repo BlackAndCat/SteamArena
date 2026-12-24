@@ -4830,6 +4830,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 沿用现成的胜负与重试控件。切场重建试驾状态，不让战损和按住的输入带到下一场。
   function presentTrial(win, draw) {
     const { round, version } = B.trial || {};
+    const friendly = !!B.opts.friendlyId;
     if (win && !draw) SA.BattleAudio?.report?.(B.opts);
     const actions = [{ label: SA.Config.text('ui_challenge_retry'), onClick: () => SA.Battle.start(B.opts) }];
     if (round === 1) actions.push({ label: SA.Config.text('ui_challenge_next'), primary: true, onClick: () => {
@@ -4839,14 +4840,34 @@ SA.BattleView.create = function createBattleView(api) {
       SA.CampUI.feelTrial(2, version);
     } });
     hud.action?.remove();
-    const lines = [h('p', {}, SA.Config.text('ui_0cf010dd881d', Math.round(B.p.dealt), Math.round(B.p.taken), Math.round(B.resultTime ?? B.t)))];
+    const reasons = [];
     // 同一局可能两台车同时倾覆，沿用正式战报的车名与原因格式分别列出。
-    for (const s of [B.p, B.e]) if (s.events.tipped)
-      lines.push(h('p', {}, SA.Config.text(s === B.p ? 'battle_31229846c96d' : 'battle_opponent_result', s.name, s.reason)));
-    if (win && B.tips) lines.push(h('b', { class: 'bt-trial-tips' }, SA.Config.text('state_290a6c1d1bac', B.tips)),
+    for (const s of [B.p, B.e]) {
+      const reason = s.events.tipped || s.dead ? s.reason : '';
+      if (reason) reasons.push({ side: s, reason });
+    }
+    const lines = friendly
+      ? [
+        h('div', { class: 'friendly-result-outcome', role: 'status' },
+          h('span', {}, SA.Config.text('friendly_result_outcome')),
+          h('b', {}, trialResult(win, draw))),
+        h('div', { class: 'friendly-result-metrics' },
+          h('div', {}, h('small', {}, SA.Config.text('battle_report_damage_dealt')), h('b', {}, Math.round(B.p.dealt))),
+          h('div', {}, h('small', {}, SA.Config.text('battle_report_damage_taken')), h('b', {}, Math.round(B.p.taken))),
+          h('div', {}, h('small', {}, SA.Config.text('battle_report_duration')), h('b', {}, `${Math.round(B.resultTime ?? B.t)} s`))),
+        h('p', { class: 'friendly-result-rule' }, SA.Config.text('league_friendly_rules')),
+        h('p', { class: 'muted friendly-result-no-record' }, SA.Config.text('friendly_result_no_record')),
+      ]
+      : [h('p', {}, SA.Config.text('ui_0cf010dd881d', Math.round(B.p.dealt), Math.round(B.p.taken), Math.round(B.resultTime ?? B.t)))];
+    for (const { side, reason } of reasons)
+      lines.push(h('p', { class: friendly ? 'friendly-result-reason' : '' }, friendly
+        ? h('span', {}, SA.Config.text('friendly_result_reason'), ' · ', side.name, '：', reason)
+        : SA.Config.text(side === B.p ? 'battle_31229846c96d' : 'battle_opponent_result', side.name, reason)));
+    if (!friendly && win && B.tips) lines.push(h('b', { class: 'bt-trial-tips' }, SA.Config.text('state_290a6c1d1bac', B.tips)),
       h('p', { class: 'muted' }, SA.Config.text('camp_ui_f95dcccbb04f')));
-    SA.UI.dialog(trialResult(win, draw), lines,
-      actions, SA.Config.text('ui_3fd47edce45b'), () => {
+    if (friendly && !reasons.length) lines.push(h('p', { class: 'friendly-result-reason muted' }, SA.Config.text('friendly_result_reason'), ' · ', SA.Config.text('friendly_result_none')));
+    SA.UI.dialog(friendly ? SA.Config.text('friendly_result_title') : trialResult(win, draw), lines,
+      actions, friendly ? SA.Config.text('ui_challenge_fixtures') : SA.Config.text('ui_3fd47edce45b'), () => {
         if (B.opts.friendlyId) {
           SA.Arena.open('friendly', true);
           return SA.Arena.select(B.opts.friendlyId);
@@ -4856,6 +4877,7 @@ SA.BattleView.create = function createBattleView(api) {
         url.searchParams.delete('feel');
         location.replace(url);
       });
+    if (friendly) document.querySelector('#modal')?.classList.add('friendly-report');
   }
 
   function hudTick(dt) {

@@ -191,6 +191,18 @@ body[data-screen=garage] #screen { min-height: 0; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding: 0 14px 14px; }
 .dlg-item { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 12px; }
 .gold { color: var(--brass3); }
+#modal.friendly-report > .panel.dialog { width: min(560px, 100%); border-color: var(--brass2); }
+.friendly-result-outcome { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 12px; margin: 0 0 12px;
+  background: linear-gradient(90deg, rgba(181, 135, 63, .2), rgba(42, 51, 54, .16)); border: 2px solid var(--brass1); }
+.friendly-result-outcome b { color: var(--brass3); font-size: 21px; }
+.friendly-result-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
+.friendly-result-metrics > div { display: grid; gap: 3px; padding: 8px 10px; background: rgba(17, 24, 28, .46); border: 1px solid var(--iron3); }
+.friendly-result-metrics small { color: var(--muted); }
+.friendly-result-metrics b { color: var(--text); font-size: 17px; }
+.friendly-result-rule { padding: 8px 10px; margin-bottom: 8px !important; color: var(--brass3); border-left: 3px solid var(--brass2); background: rgba(181, 135, 63, .12); }
+.friendly-result-no-record { padding: 8px 10px; border: 1px dashed var(--iron3); }
+.friendly-result-reason { padding: 6px 10px; border-top: 1px solid var(--iron3); }
+@media (max-width: 480px) { .friendly-result-metrics { grid-template-columns: 1fr; } }
 
 /* 黄铜性能铭牌：悬浮在改装界面左上角 */
 .brass-plate { position: absolute; top: 8px; left: 8px; z-index: 5; width: 300px; max-height: calc(100% - 16px); overflow: auto; color: #2a1a05;
