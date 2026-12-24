@@ -760,6 +760,7 @@ SA.Editor = (() => {
   const editLayout = action => st.history ? st.history.edit(action) : action();
   function undoLayout() {
     if (st.press || st.drag || !st.history?.undo()) return;
+    SA.WarAudio?.ui('remove');
     st.sel = st.pick = st.hover = st.offer = st.flash = st.msg = st.bp = null;
     st.up = false;
     changed();
@@ -992,12 +993,13 @@ SA.Editor = (() => {
 
     const plan = placement(key, sp, item);
     if (plan.error) {
+      SA.WarAudio?.ui('error');
       say(plan.error, true);
       if (plan.hurt) { st.pick = { layer, r: plan.hurt.r, c: plan.hurt.c }; st.sel = null; renderDock(); }
       return;
     }
     // 直射炮冲突在车间保留为黄色警示，其它不合规位置仍不能从库存落件。
-    if (item && !plan.same && !plan.chk.fit && !plan.chk.fireConflict) { say(plan.chk.reason, true); return; }
+    if (item && !plan.same && !plan.chk.fit && !plan.chk.fireConflict) { SA.WarAudio?.ui('error'); say(plan.chk.reason, true); return; }
     st.layer = layer;
     if (!item) {
       if (!canPreview(key)) { say(SA.Config.text('editor_c7f346912802'), true); return; }
@@ -1012,6 +1014,7 @@ SA.Editor = (() => {
         SA.V.mount(target, cell, r, c);
       });
       st.offer = { layer, r, c };
+      SA.WarAudio?.ui('move');
       st.sel = st.pick = st.hover = st.msg = null; st.up = false;
       changed(undefined, true);
       return;
@@ -1033,6 +1036,7 @@ SA.Editor = (() => {
     const id = kid(key), mt = kmt(key), layer = SA.V.layerOf(id), m = M[id];
     const old = cur && cur.cell;
     const scrap = editLayout(() => S.installStock(v, id, r, c, mt, layer, cur, clash, stockIdentity(key)));
+    SA.WarAudio?.ui('install');
     // 用完同款库存就收起模板。停在刚装好的格上不会再预览拆除，也不会把下一次点击变成购买。
     st.sel = !stockIdentity(key) && stockCell(key) ? key : null;
     st.hover = null;   // 还有同款时保留连放，等指针移向下一格再显示预览。
@@ -1049,6 +1053,7 @@ SA.Editor = (() => {
     if (lockedRemoval(veh()[layer][r][c])) return;
     const res = editLayout(() => S.removeVehicleCell(layer, r, c));
     if (!res.ok) { say(res.reason, true); return; }
+    SA.WarAudio?.ui('remove');
     const scrap = res.scrap;
     say(SA.Config.text("editor_bf55ef095f4a", `${res.removed.map(x => M[x.id].name).join('、')}`, `${scrap ? SA.Config.text("editor_f3fc623aa03e", `${money(scrap)}`) : ''}`));
     st.pick = null;
@@ -1070,6 +1075,7 @@ SA.Editor = (() => {
     const res = editLayout(() => SA.V.move(v, from.layer, from.r, from.c, sp.r, sp.c, { allowFireConflict: true }));
     if (!res.ok) { if (res.reason) say(res.reason, true); return; }
     const other = res.swapped && v[from.layer][from.r][from.c];
+    SA.WarAudio?.ui('move');
     say(other ? SA.Config.text("editor_dfd679d1cff6", `${M[cell.id].name}`, `${M[other.id].name}`) : SA.Config.text("editor_d0d9887d9d2f", `${where(sp.r, sp.c)}`));
     st.pick = null;   // 移动完成即取消选中
     changed();
@@ -1079,6 +1085,7 @@ SA.Editor = (() => {
   function moveWhole(dc) {
     const res = editLayout(() => SA.V.translate(veh(), dc));
     if (!res.ok) { if (res.reason) say(res.reason, true); return; }
+    SA.WarAudio?.ui('move');
     st.pick = null;
     say(SA.Config.text('editor_whole_move_done'));
     changed();
@@ -1087,7 +1094,11 @@ SA.Editor = (() => {
   function repair(cells) {
     const cost = cells.reduce((a, x) => a + S.repairCost(x), 0);
     pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, lines: [SA.UI.repairList(cells)],
-      onPaid: () => { S.repairCells(cells); st.pick = null; say(SA.Config.text("editor_d21ee9fa97e4", `${money(cost)}`)); changed(); } });
+      onPaid: () => {
+        S.repairCells(cells);
+        SA.WarAudio?.ui('repair');
+        st.pick = null; say(SA.Config.text("editor_d21ee9fa97e4", `${money(cost)}`)); changed();
+      } });
   }
 
   // 单买只入库；蓝图报价购买已摆好的试装件，整批交易使用同一个付款快照。
@@ -1120,6 +1131,7 @@ SA.Editor = (() => {
     if (st.first && st.build) return;
     st.hover = null;
     st.sel = st.sel === key ? null : key;
+    SA.WarAudio?.ui(st.sel ? 'pick' : 'click');
     st.pick = null; st.up = false;
     if (st.sel) st.layer = SA.V.layerOf(kid(key));
     renderAll();
@@ -1699,6 +1711,7 @@ SA.Editor = (() => {
       return;
     }
     const x = S.sellStock(id, mt, stockIdentity(key));
+    SA.WarAudio?.ui('sell');
     if (!stockCell(key)) st.sel = null;
     say(SA.Config.text("editor_3beffd1d7455", `${fullName(id, mt)}`, `${money(x)}`));
     changed();

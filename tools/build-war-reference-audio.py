@@ -31,7 +31,7 @@ def source(pack: Path, relative: str) -> Path:
 
 
 @lru_cache(maxsize=64)
-def read_resampled(path: Path) -> list[float]:
+def read_resampled(path: Path, seconds: int = 3) -> list[float]:
     """先核对文件头；只取短音源的前段，折成单声道后统一采样率。"""
     with wave.open(str(path), "rb") as handle:
         channels = handle.getnchannels()
@@ -43,7 +43,7 @@ def read_resampled(path: Path) -> list[float]:
             raise ValueError(f"只处理短于30秒的有效音频：{path} ({duration:.2f}s)")
         if sample_width != 2 or handle.getcomptype() != "NONE" or channels not in (1, 2):
             raise ValueError(f"只接受单声道或双声道16位 PCM WAV：{path}")
-        raw = handle.readframes(min(frames, 3 * rate))
+        raw = handle.readframes(min(frames, seconds * rate))
     samples = array("h")
     samples.frombytes(raw)
     if sys.byteorder != "little":
@@ -128,7 +128,7 @@ def write_stereo(path: Path, samples: list[float]) -> None:
 
 
 def queen_blast(sturmtiger: Path) -> None:
-    """保留原版左右声道和全部耳鸣。只在前 320 ms 混入同峰值的突击虎起音。"""
+    """两种独立炮口。起音、膛压和场地回波分时展开，0.9 秒后保留原双耳耳鸣。"""
     path = ROOT / "audio/trial-queen-blast-0.wav"
     with wave.open(str(path)) as handle:
         if (handle.getparams()[:3] != (2, 2, RATE) or handle.getcomptype() != "NONE"
@@ -137,13 +137,45 @@ def queen_blast(sturmtiger: Path) -> None:
         pcm = array("h", handle.readframes(handle.getnframes()))
     if sys.byteorder != "little":
         pcm.byteswap()
-    crack = fade(read_resampled(sturmtiger)[:round(0.32 * RATE)], 0.0005, 0.07)
-    scale = max(map(abs, pcm[:len(crack)*2])) / max(map(abs, crack))
-    for i, v in enumerate(crack):
-        weight = 0.05 * min(1, (len(crack) - i) / (0.12 * RATE))
-        for j in (2*i, 2*i+1):
-            pcm[j] = round(pcm[j] * (1 - weight) + v * scale * weight)
-    write_pcm(OUT / "weapon-giant-0.wav", pcm)
+    explosions = PACK_A / "sfx/explosions"
+    def attack(src, speed=1.0, cutoff=0):
+        data = read_resampled(src)
+        peak = max(map(abs, data))
+        lead = next(i for i, v in enumerate(data) if abs(v) > 0.12 * peak)
+        data = resample(data[max(0, lead-36):], round(RATE * speed))[:RATE]
+        if cutoff:
+            low, alpha = 0, 1 - math.exp(-math.tau * cutoff / RATE)
+            for i, v in enumerate(data):
+                low += (v - low) * alpha
+                data[i] = low
+        scale = 1 / max(map(abs, data))
+        return [x * scale for x in data]
+
+    gun = attack(sturmtiger)
+    snap = attack(explosions / "grenade/crack_explode_01.wav", 1.08)
+    blast = attack(explosions / "artillery/artillery_explosion_01.wav", 0.91)
+    pressure = attack(explosions / "bigbang01.wav", 0.78, 165)
+    body = attack(sturmtiger, 0.72, 530)
+    for name, layers, decay in [
+        ("giant", [(snap, 0, 1), (gun, 0.003, 1.22), (pressure, 0.011, 1.1),
+                   (blast, 0.023, 1.07), (body, 0.073, 0.74)], 1.45),
+        ("roll", [(gun, 0, 1), (blast, 0.007, 1.26), (body, 0.014, 1.25),
+                  (pressure, 0.031, 1.36), (snap, 0.064, 0.44)], 0.73),
+    ]:
+        out = pcm[:]
+        front = mix(layers, 0.9, decay)
+        for i, v in enumerate(front):
+            # 两侧墙面错开反射；只限制新增冲击的峰值，不对耳鸣做整体增益。
+            blend = min(1, (len(front) - 1 - i) / (RATE * 0.21))
+            # 序战压缩器前留余量，保住头几十毫秒，防止后续反射挤满总线。
+            ceiling = 0.45 + 0.28 * math.exp(-14 * i / RATE)
+            for ch, delay in enumerate((3947, 5479)):
+                j = 2*i + ch
+                echo = 0.39 * front[i-delay] if i >= delay else 0
+                old = pcm[j] / 32768
+                burst = ceiling * math.tanh(old * 1.02 + 1.84 * (v + echo))
+                out[j] = round(32768 * (old + blend * (burst - old)))
+        write_pcm(OUT / f"weapon-{name}-0.wav", out)
 
 
 def ring(frequency: float, decay: float) -> list[float]:
@@ -171,6 +203,89 @@ def make(name: str, layers: list[tuple[Path | list[float], float, float, float]]
     if decay is None:
         decay = 4.6 if name.startswith("hit-") else 1.25
     write_stereo(OUT / f"{name}-{variant}.wav", mix(rendered, seconds, decay))
+
+
+def interface(game: Path, a: Path, brass: Path) -> None:
+    """按钮、弹窗、实际交易和装车结果分别发声，短按不占用长余音。"""
+    tick = a / "foley/weapons/mg42/mg42_mech_click_lav_13.wav"
+    lever = a / "foley/_legacy/mg_reloads/pull_lever_01.wav"
+    catch = a / "foley/weapons/vickers/vickers_click_lav_01.wav"
+    mallet = a / "structure_building_sounds/building_wood_hammer/building_hammer_wood_01.wav"
+    lock, slide, chain = (game / f"{k}-0.wav" for k in ["mechanism-lock", "mechanism-feed", "chain"])
+    coin = game / "scrap-pickup-0.wav"
+    for i in range(3):
+        make("ui-click", [(tick, 0, 0.65, 0.05), (game / f"ui-click-{i}.wav", 0.008, 1, 0.08)],
+             0.095, variant=i, decay=5)
+    make("ui-switch", [(catch, 0, 1, 0.14), (tick, 0.047, 0.75, 0.05)], 0.15)
+    make("ui-confirm", [(catch, 0, 0.8, 0.12), (lock, 0.041, 0.68, 0.21), (ring(584, 16), 0.052, 0.24, 0.22)], 0.29)
+    make("ui-error", [(mallet, 0, 1, 0.13), (mallet, 0.089, 0.79, 0.16), (lever, 0, 0.38, 0.17)], 0.26)
+    make("ui-open", [(lever, 0, 0.65, 0.26), (slide, 0.012, 0.89, 0.22), (tick, 0.16, 0.47, 0.05)], 0.27)
+    make("ui-close", [(slide, 0, 0.52, 0.14), (mallet, 0.072, 1, 0.15)], 0.23)
+    make("ui-pick", [(tick, 0, 1, 0.05), (chain, 0.009, 0.67, 0.13)], 0.15)
+    make("ui-install", [(mallet, 0, 0.72, 0.23), (lock, 0.011, 1, 0.35), (catch, 0.094, 0.63, 0.17)], 0.38)
+    make("ui-remove", [(lever, 0, 1, 0.34), (chain, 0.068, 0.6, 0.2)], 0.35)
+    make("ui-move", [(slide, 0, 0.8, 0.18), (lock, 0.088, 0.72, 0.19)], 0.29)
+    make("ui-pay", [(brass, 0, 0.84, 0.29), (coin, 0.038, 0.73, 0.35), (mallet, 0.12, 0.49, 0.18)], 0.4)
+    make("ui-sell", [(catch, 0, 0.62, 0.19), (coin, 0.045, 0.86, 0.5), (brass, 0.143, 0.6, 0.4)], 0.56)
+    make("ui-repair", [(mallet, 0, 0.97, 0.22), (chain, 0.041, 0.41, 0.16),
+         (lock, 0.146, 1, 0.33), (ring(364, 12), 0.15, 0.46, 0.38)], 0.54)
+    make("ui-reward", [(lever, 0, 0.66, 0.29), (brass, 0.067, 0.71, 0.51),
+         (coin, 0.103, 0.83, 0.58), (ring(776, 8), 0.146, 0.39, 0.6)], 0.77, decay=0.62)
+
+
+def venues(game: Path, a: Path) -> None:
+    """保留各地观众的立体声站位，错开跟声。环境单独用交叉淡化做循环。"""
+    amb = a / "ambiences/ambiences_ram/ambience_one_shots"
+    wind = amb / "amb_wind_gusts/foliage/wind_oneshot_foliage_2.wav"
+    street = amb / "amb_wind_gusts/industrial/amb_industrial_oneshots_windgusts_howl_01.wav"
+    crowd = game / "trial-crowd-alley-bed-0.wav"
+    stands = game / "trial-stand-crowd-0.wav"
+    motor = game / "trial-track-idle-0.wav"
+    # 场地、破件跟声、胜利跟声、环境主体、远景、远景相对音量。
+    for scene, react, win, base, far, level in [
+        ("rural", "alley-laugh", "alley-clap", wind, amb / "water_lapping_01.wav", 0.24),
+        ("alley", "alley-gasp", "alley-call", crowd, street, 0.37),
+        ("suburb", "alley-intake", "qual-reply", motor, crowd, 0.44),
+        ("qual", "gasp", "qual-wave", stands, street, 0.21),
+    ]:
+        for kind, reply in [("react", react), ("win", win)]:
+            path = game / f"trial-venue-{scene}-{kind}-0.wav"
+            with wave.open(str(path)) as w:
+                if w.getparams()[:3] != (2, 2, RATE) or not 0 < w.getnframes() <= 5 * RATE:
+                    raise ValueError(path)
+                stereo = array("h", w.readframes(w.getnframes()))
+            if sys.byteorder != "little":
+                stereo.byteswap()
+            delay = round((0.48 if kind == "win" else 0.19) * RATE)
+            reply = fade(read_resampled(game / f"trial-crowd-{reply}-0.wav")[:len(stereo)//2-delay], 0.04, 0.38)
+            ratio = 0.32 * max(map(abs, stereo)) / max(map(abs, reply))
+            for i, x in enumerate(reply):
+                for ch, gain in enumerate((1, 0.48) if kind == "react" else (0.53, 1)):
+                    j = 2*(delay+i)+ch
+                    stereo[j] = round(0.73 * (stereo[j] + x * gain * ratio))
+            write_pcm(OUT / f"voice-{scene}.{kind}-0.wav", stereo)
+
+        length, overlap = 8 * RATE, RATE
+        bed = [0.0] * (length + overlap)
+        for src, gain in [(base, 1), (far, level)]:
+            data = read_resampled(src, 9)
+            scale = gain / max(map(abs, data))
+            # 短底声自交叠，最后一秒再折回起点。左右各取不同的时间位置。
+            step = len(data) - overlap
+            if step < overlap:
+                raise ValueError(src)
+            for start in range(0, len(bed), step):
+                for i in range(min(len(data), len(bed)-start)):
+                    weight = min(1, (len(data)-1-i)/overlap, i/overlap if start else 1)
+                    bed[start+i] += data[i] * weight * scale
+        for i in range(overlap):
+            bed[i] += (bed[length+i]-bed[i]) * (1-i/overlap)
+        peak = max(map(abs, bed[:length]))
+        pcm = array("h")
+        for i in range(length):
+            for delay in (0, 13817):
+                pcm.append(round(20800 * (bed[i]*0.75 + bed[(i+delay) % length]*0.25) / peak))
+        write_pcm(OUT / f"amb-{scene}-0.wav", pcm)
 
 
 def main() -> None:
@@ -314,9 +429,6 @@ def main() -> None:
         pair("ram-spike", 0.74, (punch, 0, 0.8, 0.43), (tear, 0.007, 1, 0.67), (medium, 0.07, 0.54, 0.57))
         pair("ram-hydraulic", 1.11, (large, 0, 0.98, 0.69), (punch, 0.04, 0.84, 0.43), (grind, 0.12, 0.5, 0.51), (steam, 0.16, 0.72, 0.89))
         pair("ram-piston", 0.82, (lock, 0, 0.6, 0.26), (punch, 0.012, 1, 0.42), (medium, 0.02, 0.69, 0.45), (hiss, 0.054, 0.76, 0.71))
-        pair("ram-blade", 0.61, (scrape, 0, 0.81, 0.51), (small, 0.009, 0.93, 0.59), (split, 0.025, 0.49, 0.27))
-        pair("ram-hammer", 0.94, (punch, 0, 1, 0.45), (large, 0.012, 0.9, 0.91), (spring_hit, 0.075, 0.64, 0.2))
-        pair("ram-fist", 0.46, (thud, 0, 0.98, 0.32), (medium, 0.01, 0.68, 0.41), (lock, 0.052, 0.39, 0.26), decay=3)
 
     # 单变体固定选择具体录音，独立于上面的变体数量与遍历顺序。
     rivets = parts / "sfx_construction_build_metal_rivets_play__227244992.wav"
@@ -339,10 +451,7 @@ def main() -> None:
     make("drive-track", [(spring_hit, 0, 0.86, 0.19), (chain, 0.02, 0.45, 0.17)], 0.21)
     make("drive-load", [(shift, 0, 0.9, 0.64), (suspension, 0.034, 0.61, 0.42)], 0.66)
     make("drive-brake", [(brake, 0, 0.67, 0.61), (suspension, 0.068, 0.72, 0.55)], 0.66)
-    make("drive-biped", [(thud, 0, 0.93, 0.31), (suspension, 0.014, 0.67, 0.34), (dirt, 0.04, 0.45, 0.3)], 0.38)
     make("drive-quad", [(spring_hit, 0, 0.87, 0.17), (rivets, 0.018, 0.48, 0.16), (spring_hit, 0.074, 0.58, 0.16)], 0.26)
-    make("drive-jump", [(spring, 0, 0.33, 0.37), (suspension, 0, 0.84, 0.47), (hiss, 0.033, 0.75, 0.36)], 0.49)
-    make("drive-land", [(thud, 0, 1, 0.32), (suspension, 0.022, 0.9, 0.63), (soil, 0.063, 0.42, 0.66)], 0.75)
     make("power-boil", [(water_body, 0, 0.7, 0.72), (steam, 0, 0.68, 0.91), (water_hit, 0.16, 0.28, 0.25)], 0.92)
     make("power-vent", [(lock, 0, 0.49, 0.24), (hiss, 0.012, 1, 0.76), (steam, 0.082, 0.74, 1.22)], 1.32, decay=0.67)
     make("power-cool", [(water_hit, 0, 0.62, 0.29), (splash, 0.02, 0.58, 0.43), (hiss, 0.05, 0.86, 0.62)], 0.68)
@@ -353,7 +462,9 @@ def main() -> None:
     make("wreck-fall", [(game / "impact-fall-0.wav", 0, 0.9, 0.86), (drop_metal, 0.016, 0.73, 0.97)], 1)
     make("wreck-debris", [(small, 0, 0.65, 0.53), (brass, 0.059, 0.72, 0.7), (rivets, 0.21, 0.51, 0.35)], 0.79)
     make("wreck-topple", [(large, 0, 0.9, 1.08), (blade, 0.06, 0.67, 0.94), (crash, 0.18, 0.62, 1.15)], 1.37)
-    print(f"已生成 {len(list(OUT.glob('*.wav')))} 条战争参考重建音效：{OUT}")
+    interface(game, a, brass)
+    venues(game, a)
+    print(f"已生成战斗、界面、人声与环境短音效：{OUT}")
 
 
 if __name__ == "__main__":

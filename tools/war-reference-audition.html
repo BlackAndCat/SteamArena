@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>蒸汽竞技场 · 炮火试听台</title>
+  <title>蒸汽竞技场 · 音效试听台</title>
   <link rel="icon" href="data:,">
   <style>
     :root{color-scheme:dark;--gold:#ffc471;--mint:#89d2c4;--muted:#c0b4a6;--line:#493f34}
-    *{box-sizing:border-box}
+    *{box-sizing:border-box}[hidden]{display:none!important}
     body{margin:0;color:#fff3dc;background:radial-gradient(ellipse at 0 0,#39271c,transparent 620px),#131415;font:15px/1.5 "Microsoft YaHei",sans-serif}
     main{max-width:1100px;padding:24px 18px 60px;margin:auto}
     header,nav,.controls,label,.sectionHead,.tabs{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
@@ -29,7 +29,10 @@
     #hits .card{background:linear-gradient(120deg,#222f2f,#1a2020)}
     #break,#wreck{--accent:#ff9778}#drive,#load,#power{--accent:#a6caff}
     #filter{margin-left:auto;max-width:100%}#compare{margin-top:10px}#compare button{font-size:13px;padding:5px 10px}
-    #compare .active,td .active{background:var(--gold);color:#291707}
+    #compare [aria-pressed=true],td .active{background:var(--gold);color:#291707}
+    #queen{--accent:#ff9873}#voice{--accent:#b9a8ff}#amb{--accent:#a6caff}#ui{--accent:var(--mint)}
+    #queen .card{background:linear-gradient(125deg,#412b21,#221d1b)}
+    #ui .card{background:linear-gradient(125deg,#1f3430,#1b201f)}
     #compare span{color:var(--muted);font-size:13px}
     .card.active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
     .card b,.card small{display:flex;align-items:center;justify-content:space-between;gap:5px}
@@ -47,8 +50,8 @@
 <body>
 <main>
   <header>
-    <div><h1>炮火试听台</h1><p>点击即切换，重复点击可重放。巨炮含耳鸣尾音，建议先用低音量。</p></div>
-    <a href="../?warAudio=1" target="_blank" rel="noopener">带这套声音进游戏 ↗</a>
+    <div><h1>蒸汽竞技场 · 音效试听台</h1><p>点按切换，Esc 停止。巨炮含强爆音和耳鸣，建议从低音量开始。</p></div>
+    <nav><a href="../?warAudio=1" target="_blank" rel="noopener">带 A 进游戏 ↗</a><a href="../?warAudio=1&amp;queenShot=roll" target="_blank" rel="noopener">带 B 进游戏 ↗</a></nav>
   </header>
   <div class="controls">
     <button id="all">顺序试听</button><button id="shuffle">随机连放</button><button id="stop">停止 · Esc</button>
@@ -60,7 +63,7 @@
   <nav class="tabs"><button id="sounds" aria-pressed="true">音效卡片</button><button id="names" aria-pressed="false">模块名称对照</button>
     <select id="filter" aria-label="按类别试听"><option value="">全部音效</option></select>
   </nav>
-  <nav id="compare" aria-label="重点试听"><span>快速对照</span></nav>
+  <nav id="compare" aria-label="重点试听"><span>快速筛选</span></nav>
   <div id="deck"></div>
   <section id="lookup" hidden>
     <div class="sectionHead"><h2>模块名称对照</h2><input id="query" type="search" placeholder="搜模块名、别名、ID 或音效" aria-label="搜索模块"></div>

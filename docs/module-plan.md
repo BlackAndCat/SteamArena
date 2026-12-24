@@ -1,6 +1,6 @@
 # 蒸汽竞技场 · 模块与外观计划书 v0.2
 
-当前名称、ID 和音效见[模块名称对照](http://localhost:5173/tools/war-reference-audition.html#names)。页面按 `config/modules.json` 的 `MODULE_ORDER` 展示 `MODULES[id].name`，改名后刷新即可查看。存档、蓝图和战斗事件始终使用 ID。下面的旧计划保留当时的叫法。
+当前试听范围内的名称、ID 和音效见[模块名称对照](http://localhost:5173/tools/war-reference-audition.html#names)。页面按 `config/modules.json` 的 `MODULE_ORDER` 展示 `MODULES[id].name`，改名后刷新即可查看。双足系列、机甲头盔和骑士臂不参加本机混音，四足保留。存档、蓝图和战斗事件始终使用 ID。下面的旧计划保留当时的叫法。
 
 | 常用叫法 | 模块 ID | 区分方法 |
 |---|---|---|

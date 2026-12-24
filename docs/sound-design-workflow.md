@@ -43,15 +43,19 @@
 
 ## 2. 用参考库建立听觉标尺
 
-### 本机炮火试听与模块对照
+### 本机音效试听与模块对照
 
 `tools/out/war-sfx-pack/` 的原录音与剪辑混音限本机对照，尚未核实再分发许可。生成脚本列出各层源文件和处理参数；混音输出 `audio/generated/war/` 由 Git 忽略。原有游戏入口保持原声。
 
-1. 本机具备两套参考库时，在项目根目录运行 `python tools/build-war-reference-audio.py`。脚本先核对每条 WAV 的格式、采样率、声道数和时长，拒绝达到 30 秒的文件。战争参考库只截取每条的前 3 秒以内。片段做起音对齐、声部分层、衰减、短时响度配平和立体声反射。
-2. 用 `python tools/serve.py` 开启本地预览。[炮火试听台](http://localhost:5173/tools/war-reference-audition.html)可单击、连放和按键切换。[模块名称对照](http://localhost:5173/tools/war-reference-audition.html#names)可按正式名称、口述别名和 ID 检索。
+1. 本机具备两套参考库时，在项目根目录运行 `python tools/build-war-reference-audio.py`。脚本先核对每条 WAV 的格式、采样率、声道数和时长，拒绝达到 30 秒的文件。战争参考库单次取样最长 3 秒，环境循环最长取 9 秒。片段做起音对齐、声部分层、衰减、短时响度配平和立体声反射。
+2. 用 `python tools/serve.py` 开启本地预览。[音效试听台](http://localhost:5173/tools/war-reference-audition.html)可单击、连放和按键切换。[模块名称对照](http://localhost:5173/tools/war-reference-audition.html#names)可按正式名称、口述别名和 ID 检索。本轮排除双足底盘、腿部附件、机甲头盔和骑士臂，保留四足。
 3. [进游戏对照](http://localhost:5173/?warAudio=1)只对本次页面生效。按双方实装模块预载；单条未就绪时用原声。机枪和机炮按每次真实开火选取变体。直击在 `impact` 按目标 ID 发声，即使装甲挡住且未扣血也能响；跳弹在 `ricochet` 发声，后续 `impact` 跳过。
 
-**女王巨炮**：使用第十七批的 8.90 秒开火轨，头 0.20 秒按原轨 95%、同峰值突击虎起音 5% 混合，随后 0.12 秒退回原轨，余下左右声道逐样本保留。序战沿用原电影总线电平，暂停后从相同时间点续接。4.99 秒车毁轨单独在女王终结时触发。试听页的“原版开火”“新版开火”“独立击毁”可以分开比较。
+**[女王巨炮](http://localhost:5173/tools/war-reference-audition.html#queen)**：上轮 95% 混合版的爆炸力度不足。A 用近场爆裂起音、突击虎炮口和错开的场地反射，[B](http://localhost:5173/?warAudio=1&queenShot=roll) 延长低频膛压。两者从 0.90 秒起沿用第十七批分轨的 8 秒双耳耳鸣，车毁另在实际终结时触发。试听台离线模拟默认序战增益和总线压缩，实战仍按玩家设置混音。可对照本机 `tools/out/steam-cannon-beta5/mix-01.wav`、`steam-cannon-beta6/mix-b.wav` 两条历史成片，缺失时灰显。尚待用户试听选择。
+
+**[界面和车间](http://localhost:5173/tools/war-reference-audition.html#ui)**：按钮、切换、确认、受阻、面板开合、库存选取、装拆、移位、付款、出售、修理和奖励各有独立短声。菜单使用界面音量，同一操作优先反馈实际结果。奖励保留原来的四声提示。
+
+**[人声](http://localhost:5173/tools/war-reference-audition.html#voice)和[环境](http://localhost:5173/tools/war-reference-audition.html#amb)**：乡野、后巷、纺织厂、大赛场分别重混观众的破件反应和胜负喝彩，沿用原触发和冷却。环境独立做成 8 秒交叉淡化循环，按场地只开一条，随战斗暂停和离场停止。试听时先勾单曲循环再点环境卡片可连续检查接缝。
 
 **破坏与运动**：小水罐用玻璃敲击和铜箍共振，水箱强调铜壁和水击。碎玻璃与泼水只用于直接打破储水件。失去支承只响散件，锅炉破壁和实际殉爆分别发声。按真实弹道、装填进度、冷却量和底盘运动触发机械短声。试听台可按类别连放，模块表可查到每件的受击和摧毁音效。
 

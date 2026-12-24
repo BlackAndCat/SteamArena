@@ -33,6 +33,7 @@ SA.UI = (() => {
   // 每笔实际支出各自上浮淡出；显示付款金额，避免借贷补款或回收收入影响本次花费的提示。
   function spendFloat(amount) {
     if (amount <= 0) return;
+    SA.WarAudio?.ui('pay');
     const el = h('div', { class: 'money-spend', 'aria-hidden': 'true' }, `−${money(amount)}`);
     document.body.append(el);
     // 给上浮留出 32px，靠近窗口边缘时也让金额完整留在画面内。
@@ -52,6 +53,7 @@ SA.UI = (() => {
   // ---------- 弹窗 ----------
   let modalOnClose = null;
   function openModal(title, body, onClose) {
+    SA.WarAudio?.ui('open', 1);
     const m = $('#modal');
     m.classList.remove('battle-report');
     m.innerHTML = '';
@@ -63,6 +65,7 @@ SA.UI = (() => {
     modalOnClose = onClose || null;
   }
   function closeModal() {
+    if (!$('#modal').hidden) SA.WarAudio?.ui('close', 1);
     $('#modal').hidden = true;
     $('#modal').classList.remove('battle-report');
     const f = modalOnClose; modalOnClose = null;
@@ -73,10 +76,16 @@ SA.UI = (() => {
   // 小确认框：actions = [{ label, primary, onClick }]，自动附带「取消」（cancelLabel = false 不带）
   // onDismiss：没点任何按钮就关掉（取消 / 点背景 / Esc）时调用，用来把一串战后弹窗接下去
   function dialog(title, body, actions = [], cancelLabel = SA.Config.text("editor_2cd0f3be8738"), onDismiss = null) {
+    SA.WarAudio?.ui('open', 1);
     const m = $('#modal');
     m.classList.remove('battle-report');
     m.innerHTML = '';
-    const btns = actions.map(a => h('button', { class: `btn ${a.primary ? 'primary' : ''}`, onclick: () => { modalOnClose = null; closeModal(); a.onClick(); } }, a.label));
+    const btns = actions.map(a => h('button', { class: `btn ${a.primary ? 'primary' : ''}`, onclick: () => {
+      modalOnClose = null;
+      closeModal();
+      if (a.primary) SA.WarAudio?.ui('confirm', 1);
+      a.onClick();
+    } }, a.label));
     if (cancelLabel !== false || !btns.length) btns.push(h('button', { class: 'btn', onclick: closeModal }, actions.length ? cancelLabel : SA.Config.text("ui_de32e20193ad")));
     // 缴获键跟随各自的零件卡滚动，跳过仍在底栏。所有按钮共用原来的焦点和关闭流程。
     const footer = btns.filter((btn, i) => {
@@ -113,10 +122,12 @@ SA.UI = (() => {
     const loan = Math.ceil(short / SA.RULES.economy.loanStep) * SA.RULES.economy.loanStep;
     const room = SA.S.loanRoom();
     if (!SA.Camp.has('bank')) {
+      SA.WarAudio?.ui('error');
       dialog(SA.Config.text("ui_80d4c44d2226"), [lines, h('p', {}, SA.Config.text("ui_9cbb5113eb59", `${money(short)}`)), h('p', { class: 'muted' }, SA.Config.text("ui_6ea3a743798b"))]);
       return;
     }
     if (loan > room) {
+      SA.WarAudio?.ui('error');
       dialog(SA.Config.text("ui_80d4c44d2226"), [lines, h('p', {}, SA.Config.text("ui_18635c16e28f", `${money(short)}`, `${money(room)}`, `${money(SA.S.LOAN_CAP)}`)),
         h('p', { class: 'muted' }, SA.Config.text("ui_7fab240fea6f"))]);
       return;
@@ -806,7 +817,8 @@ SA.UI = (() => {
       label.replaceChildren(title, h('b', {}, ` ×${item.count || 1}`));
       status.textContent = weapon ? fireHint : '';
       if (!visible) {
-        SA.Audio?.play?.('scrap.pickup', { x: 0.5, vol: 0.45 });
+        if (SA.WarAudio?.enabled && SA.Audio?.ready('war.ui.reward')) SA.WarAudio.ui('reward');
+        else SA.Audio?.play?.('scrap.pickup', { x: 0.5, vol: 0.45 });
         SA.Audio?.rewardChime?.();
       }
       draw();
@@ -1048,7 +1060,11 @@ SA.UI = (() => {
       const cost = freeRepair ? 0 : hurt.reduce((a, c) => a + SA.S.repairCost(c), 0);
       const repairLabel = freeRepair ? SA.Config.text('ui_cf2f1a6510a9') :
         SA.Config.text(res.mode === 'side' || (challenge && !res.win) ? 'result_prior_repair' : 'arena_218d949df8a3', money(cost));
-      const fixAll = () => { SA.S.repairCells(hurt); toast(freeRepair ? SA.Config.text("ui_54a224778a07", `${hurt.length}`) : SA.Config.text("ui_6da34172caea", `${hurt.length}`, `${money(cost)}`)); };
+      const fixAll = () => {
+        SA.S.repairCells(hurt);
+        SA.WarAudio?.ui('repair');
+        toast(freeRepair ? SA.Config.text("ui_54a224778a07", `${hurt.length}`) : SA.Config.text("ui_6da34172caea", `${hurt.length}`, `${money(cost)}`));
+      };
       // 结算后保留剧情提示；去车间或下一场由玩家按钮决定，不强制启动教学。
       const after = () => { refresh(); story(backToBoard); };
       const gain = d.money - money0, net = gain - cost;

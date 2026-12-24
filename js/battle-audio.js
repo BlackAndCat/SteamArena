@@ -79,6 +79,10 @@ SA.BattleAudio = (() => {
       venue: !openingDuel && ['rural', 'alley', 'suburb', 'qual'].includes(scene) ? scene : null,
       heavyAudio: guns.has('trial.blast'),
     };
+    if (sound.war && sound.venue) {
+      const v = sound.venue;
+      SA.Audio.load([`war.amb.${v}`, `war.voice.${v}.react`, `war.voice.${v}.win`]);
+    }
     prepare(vehicle, sound, [...guns]);
     return sound;
   }
@@ -165,7 +169,7 @@ SA.BattleAudio = (() => {
 
   // 观众只听本场的原始通知。贯穿和殉爆在同一拍结清，画面稍后再逐层播放，
   // 这里先把双方的实扣和破件合起来，免得一发炮弹触发三四轮叫好。随机数只用于听感。
-  function spectators(scene, contactAudio, risingCrowd, venue) {
+  function spectators(scene, contactAudio, risingCrowd, venue, war) {
     const street = scene === 'alley', bank = 'trial.crowd.' + scene + '.';
     const rural = venue === 'rural';
     let barked = false;
@@ -360,7 +364,9 @@ SA.BattleAudio = (() => {
         if (cue.name.startsWith('trial.venue.')) {
           // 左右站位、距离和动物收尾已在分轨内，不再次随机平移或低通。
           if (cue.name === 'trial.venue.rural.dog') barked = true;
-          SA.Audio.play(cue.name, { priority: cue.priority, endIn: cue.name.endsWith('.win') ? b.ending : 0 });
+          const local = war && cue.name.replace('trial.venue.', 'war.voice.');
+          const name = local && war.bank[local] && SA.Audio.ready(local) ? local : cue.name;
+          SA.Audio.play(name, { priority: cue.priority, endIn: cue.name.endsWith('.win') ? b.ending : 0 });
           continue;
         }
         if (cue.name === bank + 'call') callUntil = clock + 1.9;
@@ -416,7 +422,8 @@ SA.BattleAudio = (() => {
     const diesel = sound.dieselTracks, idle = sound.dieselIdle;
     const pistonState = () => ({ vent: 0, stroke: 0, warm: 0, burst: 0 });
     const pistons = (diesel || sound.steamTracks) && { p: pistonState(), e: pistonState() };
-    const scene = sound.audienceScene, crowd = scene && spectators(scene, contactAudio, sound.risingCrowd, sound.venue);
+    const scene = sound.audienceScene, crowd = scene && spectators(scene, contactAudio, sound.risingCrowd, sound.venue, war);
+    const environment = war && sound.venue && 'war.amb.' + sound.venue;
     const bed = scene === 'alley' ? 'trial.crowd.alley.bed' : 'trial.stand.crowd';
     const steel = sound.steelImpact, show = !crowd && sound.arenaShow;
     const contact = steel ? 'trial.steel.' : stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';
@@ -433,7 +440,7 @@ SA.BattleAudio = (() => {
       // 终结炮击毁分轨已含钢板、锅炉、泄压和落石。同一帧各模块再报破坏时不叠放旧声。
       if (st.queen && (QUEEN_REPLACED.has(name) || name.startsWith('war.'))) return;
       const ambient = BACKGROUND.has(name) || name.startsWith('war.drive.');
-      const important = IMPORTANT.has(name) || name === 'war.weapon.heavy' || name === 'war.weapon.giant'
+      const important = IMPORTANT.has(name) || name === 'war.weapon.heavy' || name === war?.fire.cannon_giant
         || name.startsWith('war.break.') || name.startsWith('war.wreck.')
         || (name.startsWith('trial.') && !/^trial\.(field|yard|stand|steel)\./.test(name));
       const priority = ambient ? 0 : important ? 2 : 1;
@@ -800,7 +807,7 @@ SA.BattleAudio = (() => {
     // 寡妇液压撞头 = 沉重的夯击 + 泄压；蒸汽撞锤 = 铁板一击 + 喷汽；骑士剑 = 一声脆、锤 = 低沉一夯、拳 / 盾 = 闷拳 + 铁板。特别重的一撞再垫一层重击
     function ram(d) {
       const ma = d.ma || 6, mb = d.mb || 6, mu = ma * mb / (ma + mb), avg = (ma + mb) / 2;
-      if (war) {
+      if (war && !d.kinds?.some(id => war.excluded.has(id))) {
         const name = d.topple ? 'war.wreck.topple' : (d.kinds || []).map(id => war.ram[id]).find(Boolean) || 'war.ram.body';
         if (local(name)) {
           const force = d.soft ? 0 : d.punch ? 0.8 : d.force ?? Math.min(1, Math.sqrt(mu / 3) * (d.speed || 0) / 80);
@@ -850,7 +857,7 @@ SA.BattleAudio = (() => {
       const prev = st.reload, same = next && prev?.key === next.key;
       const heavy = heavyAudio && GRADE[FIRE[next?.cell.id]] === 'heavy';
       const angle = next && (p.elev[next.key] ?? next.m.rest);
-      const cannon = next?.m.proj === 'shell' && !next.m.tether && next.cell.id !== 'rocket_rack';
+      const cannon = next?.m.proj === 'shell' && !next.m.tether && next.cell.id !== 'rocket_rack' && !war?.excluded.has(next.cell.id);
       if (war && same && cannon && dt > 0) {
         const turning = Math.abs(angle - prev.angle) / dt > 2.8;
         if (turning && !prev.turning) effect('load.slew', p.pivX, heavy ? 1 : 0.61, 0.48);
@@ -1086,7 +1093,7 @@ SA.BattleAudio = (() => {
           if (s?.chassisId === 'track') continue;
         }
         if (!s || s.dead) continue;
-        if (war && s.airDuration) continue;
+        if (war && s.chassisId === 'biped') continue;
         const v = Math.abs(s.vx || 0), mine = key === 'p', x = s.pivX;
         st.dist[key] += v * dt;
         // 敌车的履带 / 脚步只在离你近时响
@@ -1103,7 +1110,7 @@ SA.BattleAudio = (() => {
           if (st.dist[key] >= LEG_STEP) {
             st.dist[key] %= LEG_STEP;
             const k = mine ? 1 : 0.5;
-            if (far || effect('drive.' + s.chassisId, x, k, 0.07)) continue;
+            if (far || effect('drive.quad', x, k, 0.07)) continue;
             snd('track.thunk', x, 0.5 * k, 0, 0.68, 700);
             snd('track.clank', x, 0.1 * k, 0, 0.55, 900);
           }
@@ -1135,11 +1142,15 @@ SA.BattleAudio = (() => {
       // 看台是一整片远景，不跟车移动。大声响只让它短暂变暗，随后从同一段人群声中逐渐浮起。
       if (show) crowdStep(dt / pace);
       const buzz = crowd ? crowd.step(b, dt / pace, ending) : 0;
-      if (stand && SA.Audio.ready(bed)) {
+      const backdrop = local(environment) || (stand && local(bed));
+      if (backdrop) {
+        // 本机录音晚于原声就绪时，只换一次底声；同一场景始终只留一个循环。
+        if (st.bed && st.bed !== backdrop) SA.Audio.stop('bt-crowd');
+        st.bed = backdrop;
         crowdDip *= Math.exp(-dt / 0.32);
         const cutoff = scene === 'alley' ? 5500 : 4350;
         const fade = crowd && ending ? Math.min(1, b.ending / 0.74) : 1;
-        SA.Audio.loop(bed, 'bt-crowd', { vol: (1 - crowdDip) * (1 + buzz * 0.34) * fade, lp: cutoff + 980 * buzz - 4900 * crowdDip });
+        SA.Audio.loop(backdrop, 'bt-crowd', { vol: (1 - crowdDip) * (1 + buzz * 0.34) * fade, lp: cutoff + 980 * buzz - 4900 * crowdDip });
       }
       if (!ending) mechanism(p, dt);
       else if (heavyAudio) { SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul'); SA.Audio.stop('bt-press'); }
@@ -1171,7 +1182,7 @@ SA.BattleAudio = (() => {
       SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul'); SA.Audio.stop('bt-press');
       SA.Audio.stop('bt-eng-idle'); SA.Audio.stop('bt-eng-run'); SA.Audio.stop('bt-trk-roll');
       if (yard) { SA.Audio.stop('bt-trk-p'); SA.Audio.stop('bt-trk-e'); }
-      if (stand) { SA.Audio.stop('bt-crowd'); crowdDip = 0; reports.clear(); }
+      if (stand || st.bed) { SA.Audio.stop('bt-crowd'); st.bed = null; crowdDip = 0; reports.clear(); }
     }
     // 泄压按钮：一大股蒸汽
     const vent = () => {

@@ -3,16 +3,29 @@
 (() => {
   const $ = selector => document.querySelector(selector);
   const { bank, fire, hit, broken, ram } = SA.WarAudio;
-  const sources = { ...bank, 'queen.old': { path: 'trial-queen-blast', n: 1 }, 'queen.wreck': { path: 'trial-queen-wreck', n: 1 } };
+  const sources = {
+    ...bank,
+    'queen.beta5': { archive: 'steam-cannon-beta5/mix-01.wav', n: 1 },
+    'queen.beta6': { archive: 'steam-cannon-beta6/mix-b.wav', n: 1 },
+    'queen.wreck': { path: 'trial-queen-wreck', n: 1 },
+  };
   const status = $('#status');
   const samples = [], clips = new Map(), cards = new Map();
   const decoder = new OfflineAudioContext(2, 1, 48000);
   let context, master, active, timer, generation = 0, voices = [];
 
   // 连射用同一组单发变体按模块的基础装填间隔排入音频时钟。游戏只随实际发射触发。
+  const additional = SA.WarAudio.sections.map(([id, title, entries]) => [id, title, entries.map(entry => entry.slice(0, 3))]);
   const sections = [
+    ['queen', '女王巨炮 · 开火至耳鸣', [
+      ['giant', 'A · 近场爆压', '脆爆 · 短反射'],
+      ['roll', 'B · 重低轰鸣', '膛压 · 长回响'],
+      ['beta5', '第五版 01', '历史试听成片'],
+      ['beta6', '第六版 B', '历史试听成片'],
+      ['wreck', '独立击毁', '只含车毁'],
+    ]],
+    ...additional.filter(([id]) => ['ui', 'voice', 'amb'].includes(id)),
     ['weapons', '火炮与机枪', [
-      ['giant', '女王巨炮', '定版耳鸣 · 新起音'],
       ['mortar', '臼炮', '高抛 · 炮体与机簧'],
       ['heavy', '重炮', '88 mm'],
       ['medium', '中型火炮', '57 mm'],
@@ -35,23 +48,41 @@
       ['radiator', '散热片', '鳍片与冷凝器'], ['weapon', '武器外壳', '炮架与机构'],
       ['glass', '小水罐', '玻璃壁 · 铜箍'],
     ]],
-    ...SA.WarAudio.sections.map(([id, title, entries]) => [id, title, entries.map(entry => entry.slice(0, 3))]),
-    ['queen', '女王巨炮 · 原版分轨', [
-      ['old', '旧版开火', '原版 · 含耳鸣'], ['wreck', '女王击毁', '独立车毁分轨'],
-    ]],
+    ...additional.filter(([id]) => !['ui', 'voice', 'amb'].includes(id)),
   ];
 
-  async function loadClip(path, i) {
-    const response = await fetch(`../audio/${path}-${i}.wav`);
-    const limit = 44 + 192000 * (path.includes('queen-') || path.endsWith('weapon-giant') ? 9 : 3);
+  // 历史试听文件已经混过。新炮口离线经过序战默认增益和压缩，避免单放素材时丢掉耳压。
+  async function cinema(buffer) {
+    const ctx = new OfflineAudioContext(2, buffer.length, 48000);
+    const source = ctx.createBufferSource(), gain = ctx.createGain(), comp = ctx.createDynamicsCompressor();
+    source.buffer = buffer;
+    gain.gain.value = 10 * 0.7 * 1.3;
+    comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 8;
+    comp.attack.value = 0.003; comp.release.value = 0.2;
+    source.connect(gain).connect(comp).connect(ctx.destination);
+    source.start();
+    const clip = await ctx.startRendering();
+    const channels = [clip.getChannelData(0), clip.getChannelData(1)];
+    let peak = 1;
+    for (const data of channels) for (const v of data) peak = Math.max(peak, Math.abs(v));
+    for (const data of channels) for (let i = 0; i < data.length; i++) data[i] *= 0.9 / peak;
+    return clip;
+  }
+
+  async function loadClip(name, i) {
+    const { path, archive } = sources[name];
+    const response = await fetch(archive ? `out/${archive}` : `../audio/${path}-${i}.wav`);
+    const shot = name === 'war.weapon.giant' || name === 'war.weapon.roll';
+    const limit = 44 + 192000 * (shot || /^(queen\.|war\.(voice|amb)\.)/.test(name) ? 9 : 3);
     if (!response.ok || Number(response.headers.get('content-length')) > limit) throw Error(path);
     const bytes = await response.arrayBuffer(), h = new DataView(bytes);
-    // 解码前核对 44 字节 PCM 文件头。只有女王三条分轨允许超过 3 秒，硬上限 9 秒。
+    // 解码前核对 44 字节 PCM 文件头。只有女王分轨、人声和环境允许超过 3 秒，硬上限 9 秒。
     if (bytes.byteLength < 48 || bytes.byteLength > limit || h.getUint32(0) !== 0x52494646 ||
         h.getUint32(8) !== 0x57415645 || h.getUint32(36) !== 0x64617461 || h.getUint16(20, true) !== 1 ||
         h.getUint16(22, true) !== 2 || h.getUint32(24, true) !== 48000 || h.getUint16(34, true) !== 16 ||
         h.getUint32(40, true) !== bytes.byteLength - 44) throw Error(path);
-    return decoder.decodeAudioData(bytes);
+    const clip = await decoder.decodeAudioData(bytes);
+    return shot ? cinema(clip) : clip;
   }
 
   function stop(message = '已停止') {
@@ -84,9 +115,11 @@
       sample.controls.forEach(el => el.classList.add('active'));
       status.textContent = `正在播放 · ${sample.title}　${sample.note}`;
       const start = context.currentTime;
+      const seamless = sample.section === 'amb' && list.length === 1 && $('#loop').checked;
       for (let i = 0; i < sample.count; i++) {
         const voice = context.createBufferSource();
         voice.buffer = buffers[sample.variant++ % buffers.length];
+        voice.loop = seamless;
         voice.connect(master);
         voices.push(voice);
         if (i === sample.count - 1) voice.onended = () => {
@@ -133,7 +166,7 @@
       const group = [];
       for (const [key, label, note, burst, count = 1] of entries) {
         const kind = { hits: 'hit', weapons: 'weapon', special: 'weapon' }[id] || id;
-        const name = id === 'queen' ? 'queen.' + key : `war.${kind}.${key}`;
+        const name = id === 'queen' ? (sources['queen.' + key] ? 'queen.' : 'war.weapon.') + key : `war.${kind}.${key}`;
         const button = document.createElement('button');
         button.className = 'card';
         button.innerHTML = `<b>${label}<kbd></kbd></b>
@@ -146,11 +179,7 @@
         button.onclick = () => play([sample]);
         section.querySelector('.grid').append(button);
       }
-      section.querySelector('button').onclick = () => play(group);
-    }
-    for (const [name, title] of [['queen.old', '原版开火'], [fire.cannon_giant, '新版开火'], ['queen.wreck', '独立击毁'],
-      [hit.tank_s, '玻璃小水罐'], [hit.water, '铜制水箱'], [broken.water, '水罐破碎']]) {
-      $('#compare').append(link(cards.get(name), title));
+      section.querySelector('button').onclick = () => play(group.filter(s => !s.button.disabled));
     }
   }
 
@@ -174,7 +203,7 @@
     mine_layer: '布雷器', rocket_rack: '火箭架', radiator: '散热器', water_cannon: '水炮',
   };
   function lookup({ MODULES, MODULE_ORDER }) {
-    const rows = MODULE_ORDER.map(id => {
+    const rows = MODULE_ORDER.filter(id => !SA.WarAudio.excluded.has(id)).map(id => {
       const row = document.createElement('tr');
       const mod = MODULES[id];
       row.insertCell().textContent = mod.name;
@@ -203,7 +232,7 @@
     const config = await (await fetch('../config/modules.json', { cache: 'no-store' })).json();
     deck(config.MODULES);
     lookup(config);
-    const selected = () => samples.filter(s => !$('#filter').value || s.section === $('#filter').value);
+    const selected = () => samples.filter(s => !s.button.disabled && (!$('#filter').value || s.section === $('#filter').value));
     function shortcuts() {
       selected().forEach(({ button }, i) => {
         const key = button.querySelector('kbd');
@@ -211,13 +240,27 @@
         key.textContent = keys[i]?.toUpperCase() || '';
       });
     }
-    shortcuts();
-    $('#filter').onchange = () => {
-      const filter = $('#filter').value;
-      for (const section of $('#deck').children) section.hidden = !!filter && section.id !== filter;
+    function category(id) {
+      $('#filter').value = id;
+      for (const section of $('#deck').children) section.hidden = !!id && section.id !== id;
+      for (const b of document.querySelectorAll('#compare button')) b.setAttribute('aria-pressed', b.dataset.id === id);
       shortcuts();
+    }
+    $('#filter').onchange = () => {
+      category($('#filter').value);
+      history.replaceState(null, '', '#' + ($('#filter').value || 'sounds'));
       stop(`已选择 ${selected().length} 项 · 连放仅播放当前类别`);
     };
+    for (const [id, label] of [['', '全部'], ['queen', '女王巨炮'], ['ui', '界面操作'], ['voice', '观众人声'], ['amb', '环境循环']]) {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.dataset.id = id;
+      button.onclick = () => {
+        $('#filter').value = id;
+        $('#filter').onchange();
+      };
+      $('#compare').append(button);
+    }
     $('#all').onclick = () => play(selected());
     $('#shuffle').onclick = () => {
       const list = selected();
@@ -233,6 +276,9 @@
     };
     $('#gap').oninput = e => { $('#delay').value = `${(e.target.value / 1000).toFixed(2)} 秒`; };
     $('#stop').onclick = () => stop();
+    $('#loop').onchange = () => {
+      if (!$('#loop').checked) for (const voice of voices) voice.loop = false;
+    };
     window.addEventListener('pagehide', () => stop());
     window.addEventListener('keydown', e => {
       if (e.key === 'Escape') return stop();
@@ -244,16 +290,28 @@
       $('#deck').hidden = tab !== 'sounds';
       $('#lookup').hidden = tab !== 'names';
       $('#filter').hidden = tab === 'names';
+      $('#compare').hidden = tab === 'names';
       $('#sounds').setAttribute('aria-pressed', tab === 'sounds');
       $('#names').setAttribute('aria-pressed', tab === 'names');
-      history.replaceState(null, '', '#' + tab);
+      history.replaceState(null, '', '#' + (tab === 'names' ? tab : $('#filter').value || tab));
     };
+    category(sections.find(([id]) => location.hash === '#' + id)?.[0] || '');
     if (location.hash === '#names') $('#names').click();
-    await Promise.all(Object.entries(sources).map(async ([name, { path, n }]) => {
-      clips.set(name, await Promise.all(Array.from({ length: n }, (_, i) => loadClip(path, i))));
+    await Promise.all(Object.entries(sources).map(async ([name, { archive, n }]) => {
+      try {
+        clips.set(name, await Promise.all(Array.from({ length: n }, (_, i) => loadClip(name, i))));
+      } catch (error) {
+        if (!archive) throw error;
+        const button = cards.get(name).button;
+        button.disabled = true;
+        button.querySelector('small').textContent = '缺少历史成片';
+        button.querySelector('kbd').hidden = true;
+        return;
+      }
       for (const sample of samples) if (sample.name === name) waveform(sample);
     }));
-    if (!active) status.textContent = `${samples.length} 项试听 · ${[...clips.values()].flat().length} 条短音效已就绪 · 按卡片右上角的键可直接播放`;
+    shortcuts();
+    if (!active) status.textContent = `${samples.filter(s => !s.button.disabled).length} 项试听 · ${[...clips.values()].flat().length} 条短音效已就绪 · 按卡片右上角的键可直接播放`;
   }
   init().catch(error => {
     status.textContent = '本机素材加载不完整。请在项目根目录运行 python tools/build-war-reference-audio.py 后刷新。';

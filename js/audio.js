@@ -812,7 +812,7 @@ SA.Audio = (() => {
     node.connect(g); node = g;
     if (o.space && !sample) reflect(g, o.space, o.stand);
     // 连破后立即分胜负时，上一声反应让位给完整胜利人声。只淡出已响的观众，不动炮尾和现场底声。
-    if (name.startsWith('trial.venue.') && name.endsWith('.win')) {
+    if ((name.startsWith('trial.venue.') || name.startsWith('war.voice.')) && name.endsWith('.win')) {
       for (const old of voices.values()) {
         if (old.name.endsWith('.react') || (old.name.startsWith('trial.crowd.') && old.name !== 'trial.crowd.salute'))
           old.g.gain.setTargetAtTime(0, now, 0.07);
@@ -863,7 +863,7 @@ SA.Audio = (() => {
     if (pan) { pan.pan.value = o.x != null ? Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)) : 0; g.connect(pan); node = pan; }
     node.connect(buses[b.bus || 'ambient']);
     // 履带与看台从随机位置切入，避免两车同步刮擦或每次进场总听见相同的一段人群声。
-    const varyStart = name === 'trial.yard.tread' || name === 'trial.track.roll' || name === 'trial.track.idle' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed';
+    const varyStart = name.startsWith('war.amb.') || name === 'trial.yard.tread' || name === 'trial.track.roll' || name === 'trial.track.idle' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed';
     src.start(0, varyStart && (SA.RELEASE || !SA.queenPreview) ? Math.random() * buf.duration : 0);
     loops.set(key, { src, g, pan, lp, base });
   }

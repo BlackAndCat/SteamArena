@@ -46,6 +46,7 @@ SA.nav = (name, arg, quiet) => {
 
 // 异步引导可能在 DOM 就绪后载入入口；两种加载路径都只执行一次原初始化。
 function initializeGame() {
+  SA.WarAudio?.bindUI?.();
   SA.PX.init();   // 像素界面件的九宫格 / 齿轮 / 桌面纹理挂到 CSS 变量上
   // 开发试驾不补发旧档物品、不写进度。异形车入口只选内置装配，不从网址接收载具数据。
   const rigs = !SA.RELEASE && location.hash === '#sandbox=rigs';
