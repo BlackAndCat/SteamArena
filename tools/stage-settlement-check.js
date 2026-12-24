@@ -44,12 +44,14 @@ function runtime(chooseSalvage = false) {
   context.Node = Element;
   context.document.createElement = tag => new Element(tag);
   context.document.createTextNode = text => String(text);
-  context.document.querySelector = selector => selector === '#modal' ? modal : selector === '#toast' ? toast : new Element();
+  context.document.querySelector = selector => selector === '#modal' ? modal : selector === '#toast' ? toast :
+    selector === '#modal .panel-head' ? modal.children[0].children[0] : new Element();
   context.document.body = new Element('body');
   SA.SPR.moduleCanvas = () => Object.assign(new Element('canvas'), { width: 3, height: 1 });
   SA.SPR.drawModule = () => {};
   SA.SPR.renderVehicle = () => new Element('canvas');
   SA.PX = { init() {}, gear: () => new Element(), RAMP: { brass: [] }, ui: {
+    stamp: kids => SA.h('span', { class: 'px-stamp' }, kids),
     btn: () => new Element('button'), counter: () => new Element(), plate: () => new Element(), tag: () => new Element(),
     num: () => new Element(), img: () => new Element(),
   } };
@@ -460,6 +462,9 @@ function checkLeagueReport() {
       api.kill(b.e, '测试判负');
     });
     SA.UI.afterBattle(won);
+    assert.equal(won.moment, i ? null : 'clean');
+    assert.equal(find(modal, 'px-stamp'), i ? 0 : 1);
+    assert.equal(modal.textContent.includes(SA.Config.text('report_moment_clean')), !i);
     if (!i) {
       assert(won.dealt > 0);
       const damage = reportDetail(modal, 'report-damage', SA.Config.text('loss_dealt'));

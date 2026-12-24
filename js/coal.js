@@ -126,6 +126,7 @@ SA.Coal = (() => {
     salute: { name: SA.Config.text("coal_8a3639e900e1"), L: [-1.02, 0.35], R: [0.62, -0.72] },
     hold: { name: SA.Config.text("coal_bc82bed255a8"), L: [-0.95, 0.42], R: [0.92, 0.45] },
     cheer: { name: SA.Config.text("coal_97b01328de59"), L: [-1.0, -0.6], R: [1.0, -0.6] },
+    duck: { name: SA.Config.text('coal_duck'), L: [-0.74, -0.81], R: [0.74, -0.81] },
   };
   function arm(c, [u, v], sk, glove) {
     c.E(u, v, 0.26, 0.22, (nx, ny) => sk(v, ny < -0.35 ? 2 : 1));

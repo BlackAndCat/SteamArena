@@ -56,6 +56,7 @@ for (const loser of ['p', 'e', 'both']) {
   debug.step(7);
   assert(b.done);
   assert.equal(!!b.draw, loser === 'both');
+  assert.equal(b.moment, null, '没有后坐或铲举的倒车不盖章');
   assert.equal(JSON.stringify(S.d), original);
   assert.equal(JSON.stringify([...memory]), saved);
 }
@@ -77,6 +78,7 @@ function duel(player, enemy = 'viper', extra = {}) {
   assert.equal(b.p.events.fire, 1);
   assert.equal(b.result.winner, 'e');
   assert.equal(b.p.failureType, 'topple');
+  assert.equal(b.moment, 'recoil');
   assert.equal(b.p.tip, Math.PI / 2);
   assert.equal(b.p.taken, 0);
   assert.equal(b.p.vx, 0);
@@ -202,6 +204,7 @@ for (const speed of [0, 92, 185]) {
   b.p.x += 400; b.p.vx = speed; b.keys.right = true;
   debug.step(5);
   assert.equal(b.e.failureType, 'topple', `高脚车 ${speed}`);
+  assert.equal(b.moment, 'scoop');
 }
 
 // 只相差一公斤存水时也按接触当帧的整车质量裁定。重铲刚好跨过 1.35 倍门槛才可楔入。

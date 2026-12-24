@@ -1284,6 +1284,25 @@ body[data-yard] #screen { min-height: 0; }
 .ar-stick .nb { font-size: 12px; margin-top: 2px; }
 .ar-stick .nu { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-top: 2px; }
 .yb-in .ar-side { padding-top: 6px; gap: 12px; }
+.challenge-board .ar-side { position: relative; }
+@media (min-width: 801px) {
+  .commercial-board .ar-chalk { position: relative; }
+  .commercial-board .driver-mutter { bottom: 70px; font-size: 15px; }
+  .commercial-board .driver-mutter > span { margin-bottom: 6px; }
+}
+.driver-mutter { position: absolute; inset: auto 0 18px; display: flex; align-items: end; gap: 6px;
+  pointer-events: none; user-select: none; color: #321e09; font: bold 16px/1.45 SimSun, serif; }
+.driver-mutter > canvas { flex: none; image-rendering: pixelated; }
+.driver-mutter > span { position: relative; padding: 1px 5px; margin-bottom: 18px; }
+.driver-mutter > span::before { content: ""; position: absolute; left: -16px; bottom: 0; width: 10px; height: 8px;
+  background: #efd9a4; clip-path: polygon(0 75%, 40% 75%, 40% 40%, 70% 40%, 70% 0, 100% 0, 100% 100%, 0 100%); }
+@media (prefers-reduced-motion: no-preference) {
+  .driver-mutter { animation: mutter 5.2s steps(4) both; }
+  @keyframes mutter { 0%, 100% { opacity: 0; } 4%, 93% { opacity: 1; } }
+}
+@media (max-width: 800px) {
+  .driver-mutter { inset: 100% 0 auto; font-size: 14px; }
+}
 .ar-mid .ar-oval { width: 104px; height: 124px; }
 .ar-mid .ar-oval .face { left: 12px; top: 20px; }
 .ar-mid .ar-vs .who .nm { display: flex; align-items: baseline; gap: 2px; white-space: nowrap; }
@@ -2073,6 +2092,24 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 }
 .battle-report .panel-head { min-height: 56px; flex: none; justify-content: center; }
 .battle-report .panel-head h2 { font-size: clamp(23px, 3vw, 30px); letter-spacing: .14em; text-align: center; }
+:is(.battle-report, .friendly-report) .panel-head { position: relative; }
+.report-moment { position: absolute; right: 6px; top: 50%; transform: translateY(-50%) rotate(-6deg);
+  color: #912a17; background: #fff0bc; background-clip: padding-box; font: 900 17px/1.35 SimSun, serif;
+  letter-spacing: .05em; pointer-events: none; user-select: none; }
+.report-moment canvas { width: 22px; height: 22px; image-rendering: pixelated; }
+@media (prefers-reduced-motion: no-preference) {
+  .report-moment { animation: press-ink .24s .23s steps(4) backwards; }
+  @keyframes press-ink {
+    from { opacity: 0; transform: translateY(-65%) rotate(-10deg) scale(1.45); }
+    75% { opacity: 1; transform: translateY(-50%) rotate(-6deg) scale(.94); }
+  }
+}
+@media (max-width: 520px) {
+  .report-moment { right: 0; font-size: 13px; letter-spacing: 0; gap: 2px; }
+  .report-moment canvas { width: 16px; height: 16px; }
+  .battle-report .panel-head:has(.report-moment) h2 { text-align: left; padding-right: 96px; }
+  .friendly-report .panel-head:has(.report-moment) h2 { padding-right: 96px; }
+}
 .battle-report .panel-body {
   flex: 1 1 auto; min-height: 0; padding: 18px; overflow-y: auto;
   display: flex; flex-direction: column; gap: 12px;

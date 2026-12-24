@@ -29,6 +29,7 @@ function firstShot(version) {
   assert.equal(new Set(hits.map(h => [h.layer, h.r, h.c].join())).size, hits.length);
   assert.deepEqual(hits.filter(h => h.broken).map(h => [h.r, h.c]),
     broken.filter(d => d.strike === hits[0].strike).map(d => [d.r, d.c]));
+  assert.equal(!!b.pierced, hits.filter(h => h.broken).length >= 2, '同发实碎两件才记贯穿');
   assert(!b.e.dead && !b.ending, '第一发就越过了后续装填');
   return { fire, hits: hits.map(h => [h.id, h.damage, h.broken]) };
 }

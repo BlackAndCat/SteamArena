@@ -30,6 +30,32 @@ SA.Arena = (() => {
   const saveMode = () => { try { localStorage.setItem('steam_arena_board_mode_v1', st.mode); } catch (e) { /* ignore */ } };
   const st = { mode: loadMode(), pick: {}, bet: null };
   let root = null;
+  // 按实验室选稿号轮换。只在选关停留时说一句，重绘、来回点选不刷台词。
+  const mutters = ['a12', 'a14', 'b08', 'a03', 'a07', 'b18', 'a01', 'a04', 'a05', 'a09', 'a13', 'a16', 'b03', 'b10'];
+  let mutterTimer, mutterIndex = 0, nextMutter = 0, spokeOn = null;
+  function idleDriver() {
+    const board = root, offers = st.mode === 'commercial' && window.matchMedia?.('(min-width: 801px)').matches;
+    const side = board.querySelector(offers ? '.ar-chalk' : '.ar-side');
+    if (!side || board === spokeOn || Date.now() < nextMutter) return;
+    mutterTimer = setTimeout(() => {
+      if (!side.isConnected || root !== board || document.hidden || SA.current !== 'arena' ||
+          document.querySelector('#modal:not([hidden]), .vn, .guide-focus, .guide-spot, .title')) return;
+      const face = SA.Coal.draw(SA.Coal.pilotOf(d().vehicle), { size: 'scene', look: 1 });
+      const line = SA.Config.text('arena_mutter_' + mutters[mutterIndex % mutters.length]);
+      const aside = h('div', { class: 'driver-mutter' }, face, h('span', { class: 'px-sk px-sk-paper' }, line));
+      side.append(aside);
+      const r = aside.getBoundingClientRect();
+      // 侧栏也可能放着修理报价、下注单或教学控件。无空位时这一轮就不说话。
+      if (r.bottom > innerHeight || r.top < 0 || [...side.children].some(el => {
+        const b = el.getBoundingClientRect();
+        return el !== aside && b.bottom > r.top && b.top < r.bottom;
+      })) { aside.remove(); return; }
+      spokeOn = board;
+      mutterIndex++;
+      nextMutter = Date.now() + 30000;
+      mutterTimer = setTimeout(() => aside.remove(), 5200);
+    }, 1450);
+  }
 
   // 用户选择的玩法影响车间钱包，只有切换时落盘，重绘和再次打开不重复保存。
   function selectPlayMode(mode) {
@@ -68,7 +94,11 @@ SA.Arena = (() => {
     } else if (!quiet) SA.Camp.introIfNew();
     if (SA.Guide && SA.Guide.arena) SA.Guide.arena();
   }
-  function unmount() { if (SA.Guide && SA.Guide.clear) SA.Guide.clear(); root = null; }
+  function unmount() {
+    clearTimeout(mutterTimer); spokeOn = null;
+    if (SA.Guide && SA.Guide.clear) SA.Guide.clear();
+    root = null;
+  }
   // 回车 = 推杆出战（和点「出战 →」一样，杆自己推到底）
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.repeat || document.querySelector('.vn') || SA.current !== 'arena' || !root || !root.isConnected || !document.querySelector('#modal').hidden) return;
@@ -103,6 +133,7 @@ SA.Arena = (() => {
   // ---------- 页面（界面重建 v3）：左黑板赛程 · 中对决海报 · 右对手档案 + 下注凭单 + 调速杆 ----------
   function render() {
     if (!root || !root.isConnected) return;
+    clearTimeout(mutterTimer);
     const D = d(), UI = SA.PX.ui;
     root.innerHTML = '';
     root.classList.toggle('challenge-board', challengeMode());
@@ -149,8 +180,13 @@ SA.Arena = (() => {
       h('section', { class: 'ar-side' }, side(cur, s)));
     // 只移动赛程列表本身，切到末关时不会把整个黑板或拉杆一并卷出屏幕。
     focusRow();
+    if (cur && !cur.lock && challengeMode()) idleDriver();
   }
-  window.addEventListener('resize', () => { if (root?.isConnected) focusRow(); });
+  window.addEventListener('resize', () => {
+    if (!root?.isConnected) return;
+    root.querySelector('.driver-mutter')?.remove();
+    focusRow();
+  });
   // 只提示被截住的那一端，选中对手、缩放窗口和直接滚动都使用当前的可见范围。
   function fadeEdges(box) {
     box.classList.toggle('more-above', box.scrollTop > 1);

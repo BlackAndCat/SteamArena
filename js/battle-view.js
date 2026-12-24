@@ -1726,8 +1726,8 @@ SA.BattleView.create = function createBattleView(api) {
     if (sur) {
       if (B.watching || B.trial?.arenaShow || sur.phase === 'victory' || B.ending) drawWhiteFlag(sur);
       else flagSpotlight(sur, ec, Z);
-      if (opponentLeaving(sur)) drawOpponentExit(sur);
     }
+    if (opponentLeaving(sur)) drawOpponentExit(sur);
     g = wc.getContext('2d');
     dg.setTransform(DPX, 0, 0, DPX, 0, 0);   // 屏幕空间（W × H）
     // 过热：屏幕四周红光呼吸，余光就能看到
@@ -2291,37 +2291,60 @@ SA.BattleView.create = function createBattleView(api) {
   // 规则层给出锚点（残存模块最高顶边中点，世界坐标）和两段进度；画面只读不写。
   // 旗杆 2px 暗铁 + 黄铜杆头，底下一块卡座；白旗朝车尾方向飘（敌车车尾在右），逐列正弦起伏，暗列做褶皱
   const easeOut = (k) => 1 - (1 - k) * (1 - k);
-  // 前三场的实际车手随敌方白旗离车；击毁座舱后仍从原座舱或残骸锚点跳下。
+  // 前三场保留原来的白旗演出；各场最后一座驾驶舱被打爆时，从实际损毁点跳车。
+  const cabBurst = () => B.e?.dead && !B.e.cockpits && B.e.exitSeat && !B.opening && (!B.trial || B.opts.friendlyId);
   function opponentLeaving(sur) {
-    return !!sur && sur.side !== 'p' && B.opts.mode === 'campaign' && /^0,[012]$/.test(B.opts.storyKey || B.opts.stageKey);
+    return !!cabBurst() || (!!sur && sur.side !== 'p' && B.opts.mode === 'campaign' && /^0,[012]$/.test(B.opts.storyKey || B.opts.stageKey));
   }
+  let cryIndex = 0;
   function drawOpponentExit(sur) {
     // 投降时战斗时钟会冻结，用白旗出现后的墙钟驱动画面，不额外延长结算或改变判定。
     const now = performance.now() / 1000;
     if (!feel.opponentExit) {
-      let seat;
+      let seat = B.e.exitSeat;
       SA.V.each(B.e.v, (cell, r, c, layer) => {
         if (!seat && SA.isCockpit(cell.id)) seat = modCenter(B.e, layer, r, c);
       });
       const [x, y] = seat || [sur.anchor.x, sur.anchor.y];
       const dir = B.cam.x + W / B.cam.z - x > 160 ? 1 : -1;
       const pilot = SA.Coal.pilotOf(B.e.v);
-      const pose = (pose, expr) => SA.Coal.draw(pilot, { size: 'scene', pose, expr, look: dir });
-      feel.opponentExit = { x, y, dir, at: now, jump: pose('cheer', 'panic'), run: pose('hold', 'sad'), rest: pose('idle', 'sad') };
+      const cry = cabBurst() ? SA.Config.text('battle_escape_c' + (21 + cryIndex++ % 5)) : null;
+      const pose = (pose, expr) => SA.Coal.draw(pilot, { size: 'scene', pose, expr, look: dir, item: cry ? false : undefined });
+      feel.opponentExit = { x, y, dir, at: now, cry, jump: pose('cheer', 'panic'),
+        run: cry ? pose('duck', 'panic') : pose('hold', 'sad'), rest: pose('idle', 'sad') };
     }
     const exit = feel.opponentExit, t = now - exit.at;
     const jump = clamp(t / 0.62, 0, 1), run = clamp((t - 0.62) / 1.3, 0, 1);
-    const x = clamp(exit.x + exit.dir * (jump * 67 + run * 136), B.cam.x + 22, B.cam.x + W / B.cam.z - 22);
+    const size = exit.cry ? clamp(.7 * hud.heatUnit / B.cam.z, 1, 2.4) : 1;
+    const x = clamp(exit.x + exit.dir * (jump * 67 + run * 136), B.cam.x + 22 * size, B.cam.x + W / B.cam.z - 22 * size);
     const ground = groundAt(x), stride = Math.abs(Math.sin(run * Math.PI * 7));
-    const y = exit.y + (ground - 13 - exit.y) * jump - 4 * jump * (1 - jump) * 58 - 5 * stride;
+    const y = exit.y + (ground - 13 * size - exit.y) * jump - 4 * jump * (1 - jump) * 58 - 5 * stride;
     const frame = jump < 1 ? exit.jump : run < 1 ? exit.run : exit.rest;
     g.save();
     g.fillStyle = 'rgba(0,0,0,0.35)';
     g.fillRect(Math.round(x) - 11, Math.round(ground) - 3, 22, 3);
     g.translate(Math.round(x), Math.round(y));
+    g.scale(size, size);
     g.rotate(exit.dir * (jump < 1 ? 0.22 : stride * 0.18));
     g.drawImage(frame, -28, -34);
     g.restore();
+    if (exit.cry && t < 1.15) {
+      // 气泡跟着车手走；文字按屏幕缩放，尾尖留在头顶，贴边时只移动纸面。
+      const unit = Math.max(1, hud.heatUnit * .85) / B.cam.z;
+      g.save();
+      g.translate(x, Math.max(B.cam.y + 38 * unit, y - 27 * size - 6 * t * unit));
+      g.scale(unit, unit);
+      g.globalAlpha = clamp((1.15 - t) / .18, 0, 1);
+      g.font = 'bold 17px "Microsoft YaHei", sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      const w = Math.ceil(g.measureText(exit.cry).width / 2) + 10;
+      const cx = clamp(0, (B.cam.x - x) / unit + w + 4, (B.cam.x + W / B.cam.z - x) / unit - w - 4);
+      g.fillStyle = '#261909'; g.fillRect(cx - w, -35, w * 2, 29);
+      g.fillRect(-5, -7, 10, 5); g.fillRect(-3, -2, 6, 3);
+      g.fillStyle = '#fff2ce'; g.fillRect(cx - w + 2, -33, w * 2 - 4, 25); g.fillRect(-3, -8, 6, 4);
+      g.fillStyle = '#321a0e'; g.fillText(exit.cry, cx, -20);
+      g.restore();
+    }
   }
 
   function drawWhiteFlag(sur) {
@@ -4900,7 +4923,10 @@ SA.BattleView.create = function createBattleView(api) {
         url.searchParams.delete('feel');
         location.replace(url);
       });
-    if (friendly) document.querySelector('#modal')?.classList.add('friendly-report');
+    if (friendly) {
+      document.querySelector('#modal')?.classList.add('friendly-report');
+      SA.UI.stampMoment(B.moment);
+    }
   }
 
   function hudTick(dt) {

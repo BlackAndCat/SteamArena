@@ -414,7 +414,8 @@ SA.Battle = (() => {
       s.tipV += dt * gravity * (height * Math.sin(angle) - arm * Math.cos(angle)) / inertia;
       s.tipV *= Math.exp(-0.38 * dt);
       s.tip = Math.max(0, s.tip + s.tipV * dt);
-      if (!s.tip) s.tipV = 0;
+      // 落地后清掉这次抬头的来源。只用正向角冲量归因，不影响实际角速度。
+      if (!s.tip) s.tipV = s.scoopLift = s.recoilLift = 0;
       if (s.tip >= Math.PI / 2) {
         s.tip = Math.PI / 2; s.tipV = 0;
         s.events.tipped = 1;
@@ -1153,7 +1154,10 @@ SA.Battle = (() => {
   // 主体直毁与失去支承的部件共用位置信息。事件不持有模块引用，后续连锁刷新也不会篡改记录。
   function breakEvent(def, layer, r, c, detached, strike = 0, sourceId = null, parent) {
     // 最后一个驾驶舱随支点掉落和直接被打穿是两种败因。多驾驶舱只看最后一次实际损失。
-    if (SA.isCockpit(def.v[layer][r][c].id)) def.lastCockpitFell = detached;
+    if (SA.isCockpit(def.v[layer][r][c].id)) {
+      def.lastCockpitFell = detached;
+      if (def === B.e && !B.headless) def.exitSeat = detached ? null : modCenter(def, layer, r, c);
+    }
     if (B.headless && !B.onEvent) return;
     const cell = def.v[layer][r][c], [x, y] = modCenter(def, layer, r, c);
     // 只在正式对局保留本车的损失顺序。战场向前对齐过车身，战报必须还原到车间列号。
@@ -1214,6 +1218,8 @@ SA.Battle = (() => {
     const cell = def.v[imp.layer][imp.r][imp.c];
     cell.hp = 0;
     if (att) att.events.destroyed++;
+    // 贯穿只在同一弹丸打碎首件后发生。殉爆、溅射和支点脱落没有 through 来源。
+    if (att === B.p && def === B.e && imp.source === 'through') B.pierced = true;
     const parent = breakEvent(def, imp.layer, imp.r, imp.c, false, imp.strike, imp.sourceId);
     const [x, y] = modCenter(def, imp.layer, imp.r, imp.c);
     emit('boom', { x: x, y: y });
@@ -1492,7 +1498,11 @@ SA.Battle = (() => {
         (a.dir !== dir || !canDrive(a) || !alive(q.track)))) { a.scoop = null; return; }
     const stroke = 0.115, t = (q.age += dt) - q.insert;
     const advance = clamp(t / stroke, 0, 1) - clamp((t - dt) / stroke, 0, 1);
-    if (advance > 0) { d.tipV += q.impulse * advance; B.scoopSpent = true; }
+    if (advance > 0) {
+      d.tipV += q.impulse * advance;
+      d.scoopLift = (d.scoopLift || 0) + q.impulse * advance;
+      B.scoopSpent = true;
+    }
     const release = clamp((t - stroke) / 0.24, 0, 1);
     q.reach = Math.min(1, q.age / q.insert) * (1 - release);
     q.height = Math.min(32, Math.sin(d.tip) * (d.frame.nose - d.frame.rear)) * (1 - release);
@@ -2086,8 +2096,10 @@ SA.Battle = (() => {
     if (s.kickMoment) {
       const { inertia } = moments(s), omega = s.kickMoment / inertia;
       const travel = M[s.chassisId]?.susp?.up || 0;
+      const before = s.tipV;
       if (s.tip) s.tipV += omega;
       else if (omega > 0) s.tipV += Math.sqrt(Math.max(0, omega * omega - 2 * SA.Phys.GRAVITY / SA.Phys.PX_M * travel / inertia));
+      if (s.tipV > before) s.recoilLift = (s.recoilLift || 0) + (s.tipV - before);
       s.kickMoment = 0;
     }
     // 同时击发只消耗一次地面附着余量。超出部分带动车架滑退，下一帧继续由正常刹车和地形收速。
@@ -3429,9 +3441,21 @@ SA.Battle = (() => {
       ({ ...part, id: cell.id, hp: cell.hp, max: SA.V.maxHp(cell) })).sort((a, b) => b.damage - a.damage) : [];
   }
 
+  // 同场只记一件，先看翻车的主要推力，再看贯穿。无伤速胜按实战停表时间判定。
+  function reportMoment() {
+    const { p, e } = B;
+    if (B.retreated) return null;
+    if (p.events.tipped && p.recoilLift > (p.scoopLift || 0)) return 'recoil';
+    if (e.events.tipped && e.scoopLift > (e.recoilLift || 0)) return 'scoop';
+    if (B.pierced) return 'pierce';
+    if (!B.draw && !p.dead && e.dead && p.taken === 0 && p.dealt > 0 && (B.resultTime ?? B.t) <= 12) return 'clean';
+    return null;
+  }
+
   function finish() {
     if (!B || B.done) return;
     B.done = true;
+    B.moment = reportMoment();
     if (B.headless) {
       B.result = { winner: B.draw ? 'draw' : B.e.dead && !B.p.dead ? 'p' : B.p.dead && !B.e.dead ? 'e' : 'draw',
         t: B.t, reason: B.draw || (B.e.dead ? B.e.reason : B.p.reason), pDealt: B.p.dealt, eDealt: B.e.dealt,
@@ -3481,7 +3505,7 @@ SA.Battle = (() => {
       dealtParts: damageReport(report),
       // 传给战报的分数以停表时为准，终局举旗和战后维修均不再参与计分。
       timeout: B.timeout || null,
-      heatStop: B.heatStop, retreated: !!B.retreated, ram: B.ram, toppled: !!B.e.events.tipped,
+      heatStop: B.heatStop, retreated: !!B.retreated, ram: B.ram, toppled: !!B.e.events.tipped, moment: B.moment,
       humanId,   // 真人记录的 id：结算弹窗的一键评价按钮用它调 SA.HUMAN_BATTLES.feedback
     });
   }

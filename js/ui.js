@@ -918,10 +918,30 @@ SA.UI = (() => {
         h('div', {}, SA.INGOTS.aether.name + ' ×' + SA.RULES.tournament.championAether)));
   }
 
+  // 借用海报上的缺墨印边，每枚章只加一幅 11×11 的单色小版画。
+  const momentCuts = {
+    recoil: [0x008,0x00c,0x7fe,0x40c,0x408,0x000,0x1dc,0x3fe,0x1fc,0x070,0x078],
+    scoop:  [0x040,0x0e0,0x151,0x043,0x047,0x00e,0x01c,0x438,0x270,0x1e0,0x0c0],
+    pierce: [0x084,0x294,0x108,0x089,0x002,0x7fc,0x002,0x089,0x108,0x294,0x084],
+    clean:  [0x020,0x0f8,0x38e,0x206,0x20a,0x292,0x262,0x104,0x088,0x050,0x020],
+  };
+  function stampMoment(id) {
+    if (!id) return;
+    const icon = h('canvas', { width: 11, height: 11, 'aria-hidden': 'true' }), g = icon.getContext('2d');
+    g.fillStyle = '#912a17';
+    momentCuts[id].forEach((row, y) => {
+      for (let x = 0; x < 11; x++) if (row & (1 << (10 - x))) g.fillRect(x, y, 1, 1);
+    });
+    const stamp = SA.PX.ui.stamp([icon, SA.Config.text('report_moment_' + id)]);
+    stamp.classList.add('report-moment');
+    $('#modal .panel-head').append(stamp);
+  }
+
   // 战报和先出现的缴获窗共用一张现场快照，不在领奖时提前露出下轮的海报。
   function reportDialog(res, body, actions, cancelLabel, onDismiss, battlefield) {
     dialog(res.draw ? SA.Config.text('ui_53829b1ffb0b') : res.win ? SA.Config.text('ui_c328cf26a3fd') : SA.Config.text('ui_bd5cdcb6f4f6'), body, actions, cancelLabel, onDismiss);
     $('#modal').classList.add('battle-report');
+    stampMoment(res.moment);
     reportField(battlefield);
   }
 
@@ -1271,5 +1291,5 @@ SA.UI = (() => {
   }
 
   return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
-    repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow };
+    repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow, stampMoment };
 })();

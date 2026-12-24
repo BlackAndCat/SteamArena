@@ -59,7 +59,7 @@ now = 780; click(); assert.equal(skips, 1, '快速连续点击不能快进退场
 context.B.ending = null; click(); assert.equal(skips, 1, '交战中点击调用结算');
 
 // 复用现有跳下与奔跑轨迹，分别读取前三场的实际车手。座舱已毁时走白旗残骸锚点。
-const pilots = [], positions = [], expressions = [];
+const pilots = [], positions = [], expressions = [], cries = [];
 // 从正式关卡车查造型，不能把车号和车体名不同的老汤姆画成随机路人。
 const game = require('./game-runtime').loadGame();
 game.SA.S.load();
@@ -69,14 +69,15 @@ for (const [i, id] of ['timmy', 'timmy', 'tom'].entries()) {
   assert.equal(game.SA.Coal.pilotOf(stage.vehicle).id, id, '教程车手和作者指定不符');
 }
 Object.assign(context, {
-  g: { save() {}, restore() {}, fillRect() {}, translate(x, y) { positions.push([x, y]); }, rotate() {}, drawImage(frame) { expressions.push(frame.expr); } },
+  g: { save() {}, restore() {}, fillRect() {}, translate(x, y) { positions.push([x, y]); }, rotate() {}, scale() {},
+    measureText: () => ({ width: 75 }), fillText: text => cries.push(text), drawImage(frame) { expressions.push(frame.expr); } },
   clamp: (n, a, b) => Math.max(a, Math.min(b, n)), groundAt: () => 720,
   modCenter: () => [700, 570],
 });
 context.SA.V = { each: (v, fn) => { if (v.seat) fn({ id: 'cockpit' }, 0, 0, 'body'); } };
 context.SA.isCockpit = id => id === 'cockpit';
 context.SA.Coal = { pilotOf: v => v.pilot, draw: (pilot, pose) => { pilots.push(pilot); return pose; } };
-vm.runInContext(section('  function opponentLeaving(', '  function drawWhiteFlag('), context);
+vm.runInContext(section('  const cabBurst =', '  function drawWhiteFlag('), context);
 for (let i = 0; i < 3; i++) {
   context.B.opts.stageKey = '0,' + i;
   context.B.e = { v: { pilot: 'pilot-' + i, seat: i > 0 } };
@@ -92,8 +93,25 @@ for (let i = 0; i < 3; i++) {
   assert(pilots.slice(-3).every(pilot => pilot === 'pilot-' + i), '车手身份错误');
 }
 context.B.opts.stageKey = '0,3';
-assert(!context.opponentLeaving({ side: 'e' }), '离车范围扩展到本轮未指定赛事');
+assert(!context.opponentLeaving({ side: 'e' }), '普通举旗仍只在前三场离车');
 assert(!context.opponentLeaving({ side: 'p' }));
+assert.equal(cries.length, 0, '普通举旗不应惊呼');
+context.feel = {};
+context.hud.heatUnit = 1;
+context.B.cam.y = 0;
+const enemy = context.B.e;
+enemy.dead = true; enemy.cockpits = 0;
+assert(!context.opponentLeaving(null), '驾驶舱失去支撑脱落不算爆舱');
+enemy.exitSeat = [810, 480]; enemy.cockpits = 1;
+assert(!context.opponentLeaving(null), '另一座驾驶舱尚存');
+enemy.cockpits = 0;
+assert(context.opponentLeaving(null));
+now = 0; context.drawOpponentExit(null);
+assert.deepEqual(positions.at(-2), [810, 480], '应从最后被打爆的座舱跳出');
+now = 800; context.drawOpponentExit(null);
+assert.equal(context.feel.opponentExit.run.pose, 'duck');
+now = 1200; context.drawOpponentExit(null);
+assert.deepEqual(cries, ['battle_escape_c21', 'battle_escape_c21'], '同一次惊呼保持到奔跑，随后收起');
 
 // 序战快进复用正式的输入分流，检查字幕空档、长按重复、略过的声音与末句放行。
 let ended = 0;
