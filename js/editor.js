@@ -694,6 +694,7 @@ SA.Editor = (() => {
     }
     if (!st.drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_PX) {
       st.drag = p.src;
+      if (p.src.kind === 'cell' || p.src.kind === 'inv') SA.WarAudio?.ui('pick');
       if (p.src.kind !== 'whole') makeGhost(p.src.key);
     }
     if (st.drag) {
@@ -757,6 +758,7 @@ SA.Editor = (() => {
   function tapCell(src) {
     const same = st.pick && st.pick.layer === src.layer && st.pick.r === src.r && st.pick.c === src.c;
     st.pick = same ? null : { layer: src.layer, r: src.r, c: src.c };
+    SA.WarAudio?.ui(same ? 'click' : 'pick');
     st.sel = null;
     renderDock();
     // 超载告警或窄窗换行会把选件操作挤到纸页下方。只滚动左侧工单，蓝图不跟着跳。
@@ -772,7 +774,7 @@ SA.Editor = (() => {
   const editLayout = action => st.history ? st.history.edit(action) : action();
   function undoLayout() {
     if (st.press || st.drag || !st.history?.undo()) return;
-    SA.WarAudio?.ui('remove');
+    SA.WarAudio?.ui('remove', 3);
     st.sel = st.pick = st.hover = st.offer = st.flash = st.msg = st.bp = null;
     st.up = false;
     changed();
@@ -1087,7 +1089,7 @@ SA.Editor = (() => {
     if (lockedRemoval(veh()[layer][r][c])) return;
     const res = editLayout(() => S.removeVehicleCell(layer, r, c));
     if (!res.ok) { say(res.reason, true); return; }
-    SA.WarAudio?.ui('remove');
+    SA.WarAudio?.ui('remove', 3);
     const scrap = res.scrap;
     say(SA.Config.text("editor_bf55ef095f4a", `${res.removed.map(x => M[x.id].name).join('、')}`, `${scrap ? SA.Config.text("editor_f3fc623aa03e", `${money(scrap)}`) : ''}`));
     st.pick = null;
@@ -1419,7 +1421,7 @@ SA.Editor = (() => {
     }
     const pk = st.pick && v[st.pick.layer][st.pick.r][st.pick.c];
     if (pk?.workshopTrial) {
-      ctxEl.append(h('button', { class: 'btn small', onclick: () => removeAt(st.pick) }, SA.Config.text('editor_675d2b7b9ed0')));
+      ctxEl.append(h('button', { class: 'btn small', 'data-sound': 'remove', onclick: () => removeAt(st.pick) }, SA.Config.text('editor_675d2b7b9ed0')));
       return;
     }
     if (pk) {
@@ -1441,12 +1443,12 @@ SA.Editor = (() => {
           ''));
       if (st.desktop && refitInfo) ctxEl.append(h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`));
       ctxEl.append(h('div', { class: 'acts' },
-          canArmor && pk.hp > 0 && lv < SA.K.UP_MAX ? h('button', { class: 'btn small', title: SA.Config.text('editor_d4928db19a49', Math.round(SA.upHp(pk.id) * 100), SA.tons(SA.K.UP_KG)), onclick: () => upgrade(pk) },
+          canArmor && pk.hp > 0 && lv < SA.K.UP_MAX ? h('button', { class: 'btn small', 'data-sound': 'upgrade', title: SA.Config.text('editor_d4928db19a49', Math.round(SA.upHp(pk.id) * 100), SA.tons(SA.K.UP_KG)), onclick: () => upgrade(pk) },
             SA.Config.text("editor_3159ee17bc6b", `${upName}`, `${lv + 1}`, `${money(SA.upCost(pk.id, lv + 1))}`)) : null,
           has('upgrade') && pk.hp > 0 && refitInfo && refitInfo.level < K.UP_MAX ? h('button', { class: 'btn small', disabled: !SA.V.bipedOf(v), title: SA.V.bipedOf(v) ? SA.refitInfo(pk, refitInfo.level + 1).text : '专项改造仅限双足，请先移到双足底盘上。', onclick: () => refit(pk) },
             `${refitInfo.name} ${refitInfo.level + 1} · ${money(SA.upCost(pk.id, refitInfo.level + 1))}`) : null,
-          !st.desktop && fix.length ? h('button', { class: 'btn small', title: SA.UI.repairBrief(fix), onclick: () => repair(fix) }, SA.Config.text("editor_229d6a641972", `${money(cost)}`)) : null,
-          h('button', { class: 'btn small', title: 'Delete', onclick: () => (pk.hp <= 0 && SA.isUnique(pk)
+          !st.desktop && fix.length ? h('button', { class: 'btn small', 'data-sound': 'repair', title: SA.UI.repairBrief(fix), onclick: () => repair(fix) }, SA.Config.text("editor_229d6a641972", `${money(cost)}`)) : null,
+          h('button', { class: 'btn small', 'data-sound': 'remove', title: 'Delete', onclick: () => (pk.hp <= 0 && SA.isUnique(pk)
             ? uniqueConfirm(SA.Config.text("editor_40e1a6f0b50f", `${m.name}`), SA.Config.text("editor_fcdf6aa92335"), SA.Config.text("editor_71d597d4119c"), () => removeAt(st.pick))
             : removeAt(st.pick)) }, pk.hp <= 0 ? SA.Config.text("editor_4bec8e3e7a2b", `${money(SA.cellValue({ id: pk.id, mt: pk.mt }) * 0.1)}`) : SA.Config.text("editor_675d2b7b9ed0")),
           st.desktop ? null : h('button', { class: 'btn small', title: SA.Config.text("editor_a7ef6e62ce6f"), onclick: cancelSelection }, SA.Config.text("editor_2cd0f3be8738"))));
@@ -1607,8 +1609,8 @@ SA.Editor = (() => {
         let trade = null;
         if (activeKey === key && has('shop') && !st.first) {
           const actions = h('div', { class: 'inventory-trade', 'data-module-trade': key },
-            soldHere ? h('button', { class: 'btn small', onclick: () => buyOne(id) }, buyLabel(id)) : null,
-            n ? h('button', { class: 'btn small', onclick: () => sellOne(key) }, SA.Config.text('editor_822dd009ddaf', money(S.sellStockInfo(id, mt, stockIdentity(key)).value))) : null);
+            soldHere ? h('button', { class: 'btn small', 'data-sound': 'pay', onclick: () => buyOne(id) }, buyLabel(id)) : null,
+            n ? h('button', { class: 'btn small', 'data-sound': 'sell', onclick: () => sellOne(key) }, SA.Config.text('editor_822dd009ddaf', money(S.sellStockInfo(id, mt, stockIdentity(key)).value))) : null);
           if (actions.childElementCount) trade = actions;
         }
         if (trade && st.sel) {

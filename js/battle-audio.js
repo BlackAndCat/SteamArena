@@ -27,7 +27,7 @@ SA.BattleAudio = (() => {
   };
   const BACKGROUND = new Set(['gun.shot', 'hit.ping', 'hit.thud', 'track.thunk', 'track.clank', 'trial.track.link', 'trial.track.chuff',
     'trial.track.low', 'trial.track.knock', 'trial.track.high', 'trial.field.fire.mg', 'trial.field.hit.mg', 'trial.field.debris']);
-  const IMPORTANT = new Set(['cannon.heavy', 'boom.big', 'impact.tear', 'impact.punch', 'mechanism.feed', 'mechanism.lock', 'steam.hiss',
+  const IMPORTANT = new Set(['war.signal.bell', 'cannon.heavy', 'boom.big', 'impact.tear', 'impact.punch', 'mechanism.feed', 'mechanism.lock', 'steam.hiss',
     'trial.field.hit.heavy', 'trial.field.split', 'trial.yard.hit.heavy', 'trial.yard.split', 'trial.stand.hit.heavy', 'trial.stand.split',
     'trial.steel.shell', 'trial.steel.hit.heavy', 'trial.steel.split', 'trial.steel.tear', 'trial.steel.ram']);
   // 看台只反射有明显冲击的声音。连续接触少送一些，留住停火后的空间，又不盖住下一次起音。
@@ -96,6 +96,18 @@ SA.BattleAudio = (() => {
     return opts.boss || (demo && opts.trial.round === 2)
       ? { entry: 'cue.muster', win: 'cue.crown' }
       : { entry: 'cue.call', win: 'cue.victory' };
+  }
+
+  // 号令跟拉杆同步。跨过换页只保留这段短曲，剧情比短曲长时进场即可起奏配乐。
+  let entryUntil = 0;
+  const audioTime = () => SA.Audio.ctx()?.currentTime ?? performance.now() / 1000;
+  function deploy(boss) {
+    SA.WarAudio?.ui('lever', 3);
+    const name = boss ? 'cue.muster' : 'cue.call';
+    const delay = SA.Audio?.ctx() ? 0.1 : 0;
+    const source = SA.Audio?.ready(name) && SA.Audio.play(name, { delay });
+    const duration = source?.buffer?.duration ?? source?.duration;
+    entryUntil = Number.isFinite(duration) ? audioTime() + delay + duration : 0;
   }
 
   // 赛后只选一首。平局可能只留场 1.28 秒，等战报展开再起奏。
@@ -172,7 +184,7 @@ SA.BattleAudio = (() => {
 
   // 观众只听本场的原始通知。贯穿和殉爆在同一拍结清，画面稍后再逐层播放，
   // 这里先把双方的实扣和破件合起来，免得一发炮弹触发三四轮叫好。随机数只用于听感。
-  function spectators(scene, contactAudio, risingCrowd, venue, war) {
+  function spectators(scene, contactAudio, risingCrowd, venue, war, volume) {
     const street = scene === 'alley', bank = 'trial.crowd.' + scene + '.';
     const rural = venue === 'rural';
     let barked = false;
@@ -369,11 +381,11 @@ SA.BattleAudio = (() => {
           if (cue.name === 'trial.venue.rural.dog') barked = true;
           const local = war && cue.name.replace('trial.venue.', 'war.voice.');
           const name = local && war.bank[local] && SA.Audio.ready(local) ? local : cue.name;
-          SA.Audio.play(name, { priority: cue.priority, endIn: cue.name.endsWith('.win') ? b.ending : 0 });
+          SA.Audio.play(name, { vol: volume, priority: cue.priority, endIn: cue.name.endsWith('.win') ? b.ending : 0 });
           continue;
         }
         if (cue.name === bank + 'call') callUntil = clock + 1.9;
-        SA.Audio.play(cue.name, { vol: cue.vol, x: cue.x, priority: cue.priority, endIn: ended ? b.ending : 0,
+        SA.Audio.play(cue.name, { vol: (cue.vol ?? 1) * volume, x: cue.x, priority: cue.priority, endIn: ended ? b.ending : 0,
           lp: street ? between(4800, 8200) : between(3300, 5100) });
       }
       return heat;
@@ -415,11 +427,12 @@ SA.BattleAudio = (() => {
       }
     }
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
-    // 入场号令与本场武器一起预载。女王序战的广播与镜头已有独立编排。
+    // 试驾没有拉杆，直接在创建时起奏。正式战斗不在徽章落地或跳过入场时补播。
+    if (cues && b.opts.trial && SA.Audio.ready(cues.entry)) SA.Audio.play(cues.entry);
     if (cues) {
-      const names = [cues.entry, cues.win, 'cue.ledger', 'cue.defeat', 'cue.draw'];
+      const names = [cues.win, 'cue.ledger', 'cue.defeat', 'cue.draw'];
       if (!b.opts.replay) {
-        if (b.opts.qualifier) names.push('cue.qualified');
+        if (b.opts.qualifier != null) names.push('cue.qualified');
         else if (b.opts.mode === 'tournament') names.push('cue.champion');
         else if (campaign && !b.opts.commercial && !b.opts.stageKey?.startsWith('0,'))
           names.push('cue.rank', 'cue.champion');
@@ -438,7 +451,9 @@ SA.BattleAudio = (() => {
       'trial.open', 'trial.feed', 'trial.seat', 'trial.lock', 'trial.haul', 'trial.press', 'steam.hiss', 'trial.burst', 'impact.fall'];
     if (queenMix) cinemaSounds.push('trial.queen.blast', 'trial.queen.wreck');
     const cinemaReady = b?.opts?.openingDuel && SA.Audio?.load(cinemaSounds);
-    music?.resume();
+    st.musicAt = music && cues && entryUntil > audioTime() ? entryUntil : 0;
+    entryUntil = 0;
+    if (!st.musicAt) music?.resume();
     const field = sound.fieldAudio, yard = sound.yardAudio, stand = sound.standAudio;
     const contactAudio = sound.contactAudio, heavyAudio = sound.heavyAudio || sound.heavyView;
     const pace = sound.pace ?? 1;
@@ -453,7 +468,8 @@ SA.BattleAudio = (() => {
       'trial.venue.qual.react', 'trial.venue.qual.win']);
     const venue = arena ? 'qual' : sound.venue;
     const scene = arena ? 'qual' : sound.audienceScene;
-    const crowd = scene && spectators(scene, contactAudio, sound.risingCrowd, venue, war);
+    const crowdVolume = b.opts.qualifier != null ? 0.32 : 1;
+    const crowd = scene && spectators(scene, contactAudio, sound.risingCrowd, venue, war, crowdVolume);
     const factory = war && b.opts.mode === 'side' && o.scene === 'suburb';
     const environment = war && (factory ? 'war.amb.suburb' : venue && 'war.amb.' + venue);
     if (factory) SA.Audio.load([environment]);
@@ -515,26 +531,6 @@ SA.BattleAudio = (() => {
         SA.Audio.play(name, { ...options, delay: Math.max(0, (options.delay || 0) - elapsed),
           stopIn: options.stopIn ? Math.max(0.01, options.stopIn - elapsed) : 0 });
       });
-    }
-
-    // 徽章落地后还有约 1.3 秒才接管车辆。手动跳过时减轻号令，避免盖住立即打出的第一炮。
-    function signal(skipped) {
-      if (!cues || st.signaled || st.disposed || st.paused) return;
-      st.signaled = true;
-      st.signalVol = skipped ? 0.68 : 1;
-      st.waitForSignal = 0.22;
-      playSignal();
-    }
-    // 点击跳过也可能是浏览器第一次解锁声音。只等很短的解码时间，开火后绝不追播号令。
-    function playSignal() {
-      if (!SA.Audio.ready(cues.entry) || SA.Audio.ctx()?.state === 'suspended') return;
-      st.waitForSignal = 0;
-      const source = SA.Audio.play(cues.entry, { vol: st.signalVol });
-      // 只有真正起奏才压低配乐。按音频时钟衔接尾音，避免快进、慢动作或解码失败留下静音。
-      if (source && music && SA.Audio.ctx()) {
-        music.setLevel(0.04, 0.055);
-        st.restoreMusicAt = SA.Audio.ctx().currentTime + source.buffer.duration - 0.28;
-      }
     }
 
     // 序幕镜头由视图传入提示，音量包络与广播按真实音频秒数推进，不被炮弹慢动作拉长音高。
@@ -627,8 +623,11 @@ SA.BattleAudio = (() => {
           if (!b.opening) effect('signal.flag', b.e.pivX, 1, 0.5);
           break;
         case 'result-start':
-          if (b.timeout) effect('signal.bell', null, 1, 1);
-          else if (b.defeatFlag || b.victoryFlag)
+          if (b.timeout) {
+            if (st.finalBell) break;
+            st.finalBell = true;
+            effect('signal.bell', null, 1);
+          } else if (b.defeatFlag || b.victoryFlag)
             effect('signal.flag', (b.defeatFlag ? b.p : b.e).pivX, 0.9, 0.5);
           break;
         case 'defeat':
@@ -1179,14 +1178,15 @@ SA.BattleAudio = (() => {
       }
       // 致命伤先于判胜帧到达。保留这一拍的实扣到下一次留场更新，双方获胜都使用同一次终结力度。
       const ending = b.watching || ((campaign || cues) && b.ending > 0);
-      if (st.restoreMusicAt != null && (ending || SA.Audio.ctx().currentTime >= st.restoreMusicAt)) {
-        st.restoreMusicAt = null;
-        if (!ending) music.setLevel(1, 0.32);
+      if (st.musicAt && (ending || audioTime() >= st.musicAt)) {
+        st.musicAt = 0;
+        if (!ending) music.resume();
       }
-      if (st.waitForSignal > 0) {
-        st.waitForSignal -= dt;
-        if (ending || b.p.events.fire) st.waitForSignal = 0;
-        else if (st.waitForSignal > 0) playSignal();
+      // 跟计时鼓共用截止时间，双方失能的短倒计时也适用。暂停不补敲，裁决有独立重音。
+      if (war && cues && o.clockRemaining && !ending && !b.done && !b.intro && !b.p.dead && !b.e.dead) {
+        const left = Math.ceil(o.clockRemaining());
+        if (left > 0 && left <= 5 && left !== st.bell) effect('signal.bell', null, 0.37 + (5 - left) * 0.08, 0, 1.12);
+        st.bell = left;
       }
       if (ending && !st.ending) {
         st.ending = true;
@@ -1215,7 +1215,7 @@ SA.BattleAudio = (() => {
         crowdDip *= Math.exp(-dt / 0.32);
         const cutoff = scene === 'alley' ? 5500 : 4350;
         const fade = crowd && ending ? Math.min(1, b.ending / 0.74) : 1;
-        SA.Audio.loop(backdrop, 'bt-crowd', { vol: (1 - crowdDip) * (1 + buzz * 0.34) * fade, lp: cutoff + 980 * buzz - 4900 * crowdDip });
+        SA.Audio.loop(backdrop, 'bt-crowd', { vol: crowdVolume * (1 - crowdDip) * (1 + buzz * 0.34) * fade, lp: cutoff + 980 * buzz - 4900 * crowdDip });
       }
       if (!ending) mechanism(p, dt);
       else if (heavyAudio) { SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul'); SA.Audio.stop('bt-press'); }
@@ -1266,11 +1266,7 @@ SA.BattleAudio = (() => {
     function silence() {
       if (!st.paused && st.queen) st.queen.pausedAt = SA.Audio.ctx().currentTime;
       st.paused = true;
-      st.waitForSignal = 0;
-      if (st.restoreMusicAt != null) {
-        st.restoreMusicAt = null;
-        music.setLevel(1, 0);
-      }
+      st.musicAt = 0;
       music?.pause();
       cinema?.stop();
       SA.Audio?.stop('bt-cinema-crowd');
@@ -1284,8 +1280,8 @@ SA.BattleAudio = (() => {
       st.disposed = true; silence(); cinema?.dispose(); music?.dispose();
       if (st.won) SA.Audio.victoryMix(false);
     }
-    return { event, observe: crowd?.observe, tick, entryTick, stop: silence, dispose, signal, cue, vent, harpoon };
+    return { event, observe: crowd?.observe, tick, entryTick, stop: silence, dispose, cue, vent, harpoon };
   }
 
-  return { make, prepare, prepareCampaign, prepareWar, report };
+  return { make, deploy, prepare, prepareCampaign, prepareWar, report };
 })();

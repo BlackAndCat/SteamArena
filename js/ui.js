@@ -442,7 +442,7 @@ SA.UI = (() => {
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     const draw = (t, selected, related = []) => {
-      // 战损对照共用图纸底色，车身单独透明绘制，方便对照同一格的前后状态。
+      // 车身单独透明绘制，方便选中部件。
       if (report) g.clearRect(0, 0, W, H);
       else {
         g.fillStyle = P.bg[2];
@@ -555,8 +555,8 @@ SA.UI = (() => {
     return cv;
   }
 
-  // 只有真入库的部件才铺在蓝图上。败平、商业赛和海选回顾可对比本局车况与带回车间的状态。
-  function resultArt(received, res, v) {
+  // 战报只画本局终场快照。车间维修读取自己的实车状态。
+  function resultArt(received, res) {
     if (received?.length) return h('div', { class: 'result-plan result-gifts' }, received.map(item =>
       h('div', { class: item.salvage ? 'result-loot' : '' }, rewardPicture(item), item.count === 2 ? rewardPicture(item) : null)));
     const hasGuns = !!res.enemyGuns?.length;
@@ -564,12 +564,11 @@ SA.UI = (() => {
     // 没有交火就撤出的局保持简短。商业胜局即使只靠对手过热取胜，也可以核对枪炮。
     if (!(res.taken > 0) && !res.dealtParts?.length && !(res.win && hasGuns)) return null;
     const scale = res.losses?.length || res.dealtParts?.length || hasGuns ? 3 : 1;
-    const damaged = vehiclePreview(res.playerVehicle, scale, 'damage'), saved = vehiclePreview(v, scale, 'saved');
-    // 左边是终场快照，右边可能已免除本场战损或保留旧伤。图注随车辆一起切换。
-    const cars = [damaged, h('i'), saved, h('span', {}, SA.Config.text('loss_battle')), h('span', {}, SA.Config.text('loss_garage'))];
+    const damaged = vehiclePreview(res.playerVehicle, scale, 'damage');
+    const cars = [damaged];
     const photos = h('div', { class: 'loss-cars' }, cars);
     if (!res.losses?.length && !res.dealtParts?.length && !hasGuns) return h('div', { class: 'result-plan result-repair' }, photos);
-    const own = res.losses?.length ? lossTimeline(res, damaged, saved) : null;
+    const own = res.losses?.length ? lossTimeline(res, damaged) : null;
     const plan = h('div', { class: 'result-plan result-repair with-losses' }, photos, own);
     if (!res.dealtParts?.length && !hasGuns) return plan;
 
@@ -635,6 +634,7 @@ SA.UI = (() => {
 
   // 点图查单件。枪炮页也包含未受伤的炮，同格的侧挂与主体分两次点选，不合并耐久。
   function damageReport(res, enemy, guns = false) {
+    enemy.classList.add('enemy-plan');
     const parts = guns ? res.enemyGuns : res.dealtParts, v = res.opts.enemyVehicle, text = SA.Config.text.bind(SA.Config);
     const partName = ({ layer, r, c }) => {
       const cell = v[layer][r][c];
@@ -685,7 +685,7 @@ SA.UI = (() => {
   }
 
   // 默认指出最早失去的部件。缺水后停摆时，先翻到断水前最后损失的储水件，保留前后时间与断架关系。
-  function lossTimeline(res, damaged, saved) {
+  function lossTimeline(res, damaged) {
     const total = res.losses.length, text = SA.Config.text.bind(SA.Config);
     function partName({ layer, r, c }) {
       const cell = res.playerVehicle[layer][r][c];
@@ -708,7 +708,6 @@ SA.UI = (() => {
       if (cause) line.append(h('span', { class: 'loss-cause' }, cause));
       if (chain) line.append(h('span', { class: 'lost' }, chain));
       damaged._draw(0, event, related);
-      saved._draw(0, event, related);
       return [label, cause, chain].filter(Boolean).join(' ');
     }, Math.max(0, tank)).el;
   }
@@ -961,7 +960,7 @@ SA.UI = (() => {
         if (retry) {
           // 重新取出原场次的正式入口，带上最新战斗序号。
           const same = entries.find(e => e.key === playedKey);
-          if (same) { same.start(); return; }
+          if (same) { SA.BattleAudio?.deploy?.(res.opts.boss); same.start(); return; }
         }
         SA.nav('arena', mode, true);
         SA.Arena.select(follow?.key ?? entries.find(e => e.next)?.key);
@@ -1047,7 +1046,7 @@ SA.UI = (() => {
       reportSound();
       if (compactReport) {
         const details = !res.win || league
-          ? [outcome(), resultArt(null, res, d.vehicle)]
+          ? [outcome(), resultArt(null, res)]
           : lines.map(line => h('div', { class: 'report-money' }, line));
         reportDialog(res, [reportStats(res, true), ...details], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
         return;
@@ -1058,7 +1057,7 @@ SA.UI = (() => {
         league ? bill : lines.map(line => h('div', { class: 'warn' }, line)),
         repairFree && !league ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,
         feedbackRow(res.humanId),
-        resultArt(null, res, d.vehicle),
+        resultArt(null, res),
       ], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(backToBoard); });
       return;
     }
@@ -1100,7 +1099,7 @@ SA.UI = (() => {
           trophy ? h('div', { class: 'report-next' }, trophy) : null,
           // 同场入库的实物在同一张图纸上并排展示。教程仍保留逐件揭晓。
           received?.length ? h('div', { class: 'result-plan report-gifts' }, received.map((item, i) =>
-            reportGift(item, reportOnly && at?.ci > 0 && i > 0, announced(item)))) : challenge ? resultArt(received, res, d.vehicle) : null,
+            reportGift(item, reportOnly && at?.ci > 0 && i > 0, announced(item)))) : challenge ? resultArt(received, res) : null,
           damage,
           !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
         ], [
@@ -1121,7 +1120,7 @@ SA.UI = (() => {
             SA.Config.text("ui_a491f0181535", `${money(gain)}`, `${freeRepair ? SA.Config.text("ui_649a0fc7237e") : money(cost)}`), h('b', {}, `${net < 0 ? SA.Config.text("ui_1ccb728430fa") : SA.Config.text("ui_75fb0e9d94fa")} ${money(Math.abs(net))}`)) : null) : null,
         feedbackRow(res.humanId),
         // 页面配置以原有子节点序号为准，图纸放在最后，避免改变作者在各语言中指定的显示范围。
-        challenge ? resultArt(received, res, d.vehicle) : null,
+        challenge ? resultArt(received, res) : null,
         damage,
       ], [
         !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), after()) : pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, onPaid: () => { fixAll(); after(); } }) } : null,

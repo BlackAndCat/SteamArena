@@ -82,12 +82,13 @@ SA.Scenes = (() => {
   const CATS = SA.Animals?.cats || [];
   const CLIMBERS = [...CATS, 'mouse', 'squirrel'];
   const DOGS = SA.Animals?.dogs || [];
-  let animalSerial = 0, animalRandom;
+  let animalSerial = 0, animalRandom, audienceSeed = 1;
   const animalCast = new Map();
   function beginAnimals(seed) {
     const clock = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const n = seed == null ? (Math.floor(clock * 1000) ^ Math.imul(++animalSerial, 1103515245)) >>> 0 : seed >>> 0;
     animalRandom = rng(n % 2147483646 + 1);
+    audienceSeed = n % 2147483646 + 1;
     animalCast.clear();
   }
   function animal(key, pool, chance = 1) {
@@ -1471,16 +1472,30 @@ SA.Scenes = (() => {
       S.ferris = [fx, y0 + fy];
       S.mid2 = p.done(); S.mid2Y = y0;
     }
-    // 中景：看台（圆筒贴图，4 帧人群动画）
-    {
-      const y0 = 330, h0 = F0 - y0, Y = (wy) => wy - y0, frames = [];
+    // 中景：四帧共用一份座次。海选只缓存当前场，换签或重开都重新抽座，不消耗战斗随机数。
+    function standSeats(round, seed, previousCount) {
       // 看台退到场后，六排矮台阶保留人潮密度；圆煤球留出双眼与相邻身体之间的空隙。
       // 每排错开半个座位，固定身高差和挥手时机，避免四帧里整排一起跳动。
-      const seats = [], seatRandom = rng(41);
+      const seats = [], seatRandom = rng(round == null ? 41 : seed);
       for (let row = 0; row < 6; row++) for (let x = 2 + row % 2 * 5; x < TW; x += 10) {
-        if (seatRandom() < 0.9) seats.push([x + Math.floor(seatRandom() * 3), row, Math.floor(seatRandom() * 5),
+        if (round != null || seatRandom() < 0.9) seats.push([x + Math.floor(seatRandom() * 3), row, Math.floor(seatRandom() * 5),
           Math.floor(seatRandom() * 4), Math.floor(seatRandom() * 8), Math.floor(seatRandom() * 3), seatRandom()]);
       }
+      if (round != null) {
+        const min = [12, 29, 54][round], range = [10, 14, 21][round];
+        let count = min + Math.floor(seatRandom() * range);
+        if (count === previousCount) count = min + (count - min + 1) % range;
+        for (let i = 0; i < count; i++) {
+          const j = i + Math.floor(seatRandom() * (seats.length - i));
+          [seats[i], seats[j]] = [seats[j], seats[i]];
+        }
+        seats.length = count;
+      }
+      return seats;
+    }
+    function buildStands(round) {
+      const y0 = 330, h0 = F0 - y0, Y = (wy) => wy - y0, frames = [];
+      const seats = standSeats(round, audienceSeed, S.sparse?.count);
       const flagX = []; for (let x = 60; x < TW; x += 156) flagX.push(x);
       for (let f = 0; f < 4; f++) {
         const p = Pix(TW, h0, true);
@@ -1495,9 +1510,12 @@ SA.Scenes = (() => {
         // 煤球的头身是一颗扁圆球，只有短手短脚。帽子、呆毛和围巾只占少数，双眼在远景仍清楚。
         for (const [x, row, tone, ph, hat, height, energy] of seats) {
           const y = standTop + row * 12 + 9, act = (ph + f) % 4, bob = energy > 0.45 && act === 1 ? 1 : 0, cheer = energy > 0.86 && act < 2;
-          const cx = x + 4, cy = y - 3 - height - bob, col = ['#18191e', '#20212a', '#282a32'][tone % 3];
+          const cx = x + 4, cy = y - 3 - height - bob;
+          // 空座多时给单独的煤球留一道轮廓光，避免远看只剩两颗眼睛。
+          const col = (round == null ? ['#18191e', '#20212a', '#282a32'] : ['#282a32', '#343441', '#393b44'])[tone % 3];
           p.disc(cx, cy, 4.1, C.crowd[0], 3.6); p.disc(cx, cy - 0.5, 3.5, col, 3.1);
           p.put(cx - 2, cy - 2, '#424650');
+          if (round != null) p.rect(cx - 2, cy - 3, 3, 1, '#86725e');
           const eye = row < 2 || tone === 0 ? '#787b7d' : '#a8a79a', open = energy < 0.12 && act === 0 ? 1 : 2;
           p.rect(cx - 2, cy - 1, 1, open, eye); p.rect(cx + 1, cy - 1, 1, open, eye);
           p.put(cx - 2, cy + 3, C.crowd[0]); p.put(cx + 1, cy + 3, C.crowd[0]);
@@ -1529,8 +1547,18 @@ SA.Scenes = (() => {
         const [c2, x2] = mk(TW * 2, h0); x2.drawImage(p.done(), 0, 0); x2.drawImage(c2, 0, 0, TW, h0, TW, 0, TW, h0);
         frames.push(c2);
       }
-      S.stands = frames; S.standsY = y0;
+      return { frames, count: seats.length, seed: audienceSeed, round };
     }
+    S.standsY = 330;
+    S.drawStands = (g, vw, oy, camx, t, opts) => {
+      const sparse = opts?.qualifier != null;
+      const round = Math.min(2, Number(/^qualifier:(\d+)$/.exec(opts?.stageKey)?.[1] || 0));
+      if (sparse && (S.sparse?.seed !== audienceSeed || S.sparse.round !== round)) S.sparse = buildStands(round);
+      const frames = sparse ? S.sparse.frames : (S.stands ||= buildStands().frames);
+      depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx, bottom) => {
+        drum(g, frames[Math.floor(t * 3.5) % 4], S.standsY, lx + (opts?.face || 0) * TW / 4, lw, ly, bottom);
+      });
+    };
     S.floor = floorTex(C.gnd, (p, x, y) => {
       const d = y + F0;
       if (d < GROUND) {
@@ -1577,7 +1605,7 @@ SA.Scenes = (() => {
     }
     S.heads.sort((a, b) => b[1] - a[1]);
     // ---- 每帧 ----
-    S.back = (g, vw, vh, oy, camx, t) => {
+    S.back = (g, vw, vh, oy, camx, t, opts) => {
       const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
       const sx = Math.round(skyW * 0.36), sy = Math.round(189 - skyY);
       g.globalAlpha = 0.1; blob(g, sx, sy, 78, '#ffc887'); blob(g, sx, sy, 49, '#ffd596'); g.globalAlpha = 1; blob(g, sx, sy, 22, '#ffe0a3');
@@ -1631,9 +1659,7 @@ SA.Scenes = (() => {
           g.restore();
         });
       });
-      depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx, bottom) => {
-        drum(g, S.stands[Math.floor(t * 3.5) % 4], S.standsY, lx, lw, ly, bottom);
-      });
+      S.drawStands(g, vw, oy, camx, t, opts);
       // 圆筒两边压暗，显出场地是一圈
       // 只压两边各 20%（中间 60% 不画，省掉一整屏的半透明混合）
       const bot = F0 - oy, ew = Math.ceil(vw * 0.2);
@@ -2793,7 +2819,7 @@ SA.Scenes = (() => {
       }
       g.globalAlpha = 1;
     }
-    S.fxLights = F.lights ? F.lights(c) : [];
+    S.fxLights = F.lights && !c.face ? F.lights(c) : [];
     g.globalCompositeOperation = 'lighter';
     for (const L of S.fxLights) if (full || L.r <= 120) drawLight(g, c, L);
     g.globalCompositeOperation = 'source-over';
@@ -2819,7 +2845,7 @@ SA.Scenes = (() => {
     g.globalCompositeOperation = 'lighter';
     if (full) for (const L of S.fxLights || []) drawLight(g, c, L, F.bloom == null ? 0.3 : F.bloom, 1.8);
     // 镁光灯（预选赛看台）：偶尔「啪」地一闪
-    if (F.flashes && full) {
+    if (F.flashes && full && c.opts?.qualifier == null) {
       if (Math.random() < dt * (c.photos ?? F.flashes)) st.flash.push({ x: Math.random() * W2, y: (408 + Math.random() * 68 - c.camy) * Z, life: 0.16 });
       for (const f of st.flash) { f.life -= dt; const r = 60 * Z * (0.6 + f.life * 3); g.globalAlpha = Math.max(0, f.life / 0.16); g.drawImage(glowTex('#f4f6ff'), f.x - r, f.y - r, r * 2, r * 2); }
       st.flash = st.flash.filter(f => f.life > 0);
@@ -2829,6 +2855,7 @@ SA.Scenes = (() => {
     const PAR = 2.1, per = 3600, keep = c.cars.map(k => ({ x0: (k.x0 - c.camx) * Z, x1: (k.x1 - c.camx) * Z, y0: (k.y0 - c.camy) * Z, y1: (k.y1 - c.camy) * Z }));
     if (c.aim) { const ax = (c.aim[0] - c.camx) * Z, ay = (c.aim[1] - c.camy) * Z; keep.push({ x0: ax - 40 * Z, x1: ax + 40 * Z, y0: ay - 40 * Z, y1: ay + 40 * Z }); }
     (F.near || []).forEach((o, i) => {
+      if (o.kind === 'heads' && c.opts?.qualifier != null) return;
       const img = nearImg(S, i, (c.dpx || Z) * Math.max(0.8, Math.min(1.2, c.zoom || 1)) * (o.s || 1)), w = img.width, h = img.height;   // 镜头推近时它们不跟着放到满屏
       const x = (((o.u - c.camx * PAR) % per + per) % per - 900) * Z;
       if (x > W2 || x + w < 0) return;
@@ -2955,6 +2982,328 @@ SA.Scenes = (() => {
     };
   }
 
+  // 正面沿用各场地原画。其余方向共用天气、跑道和照明方向，各自有独立天际线与场边层。
+  const views = {
+    rural: ['chapel', 'viaduct', 'orchard'],
+    alley: ['market', 'station', 'quay'],
+    suburb: ['mill', 'gasworks', 'viaduct'],
+    qual: ['palace', 'docks', 'clock'],
+    forge: ['kiln', 'timber', 'station'],
+    wild: ['ruins', 'lake', 'pines'],
+    waste: ['pit', 'kiln', 'gasworks'],
+  };
+  // 远雾、背光面、墙、向光面、檐边、灯、地面、草木。
+  const sideColors = {
+    rural: ['#859884','#46544c','#787666','#9d9578','#bdb18b','#d2b273','#798952','#536b41'],
+    alley: ['#2c2424','#17151a','#352529','#513837','#765348','#d99849','#302a26','#282326'],
+    suburb: ['#58646b','#293339','#493738','#684a40','#847361','#b78a54','#4b5141','#364439'],
+    qual: ['#956d71','#353140','#54424a','#775957','#9a7665','#c59459','#685348','#403740'],
+    forge: ['#605856','#271f25','#493732','#765448','#97735a','#d88744','#493c31','#363531'],
+    wild: ['#505450','#292e2c','#464537','#67604c','#857659','#a38558','#585437','#3f422e'],
+    waste: ['#574b45','#282328','#433633','#654a3b','#866349','#b15e36','#463932','#312a29'],
+  };
+  function buildSide(id, face) {
+    const kind = views[id][face - 1], rand = rng(1709 * face + kind.charCodeAt(1) * 411);
+    const [mist, ink, dark, wall, rim, lamp, field, leaf] = sideColors[id];
+    const open = id === 'rural' || id === 'wild', fair = id === 'qual';
+    const h = fair ? 358 : 441, water = ['lake', 'quay', 'docks'].includes(kind);
+    const stacks = [], far = Pix(TW, F0, true), p = Pix(TW, F0, true);
+    // 山脊和远处屋顶缓慢移动，钟塔、起重架等单独压在前一层。
+    for (let x = 0; x < TW; x++) {
+      const top = ridge(x, h - 62, [[26, 1], [13, 3], [6, 7]], face);
+      far.rect(x, top, 1, F0 - top, mist);
+      for (let y = 0; y < 5; y++) if (bayer(x, y) > y / 5) far.put(x, top + y, 0);
+    }
+    for (let i = 0; i < 95; i++) {
+      const x = rand() * TW, y = h - 42 - Math.floor(rand() * 58);
+      if (open) far.disc(x, h - 37 + 17 * Math.sin(x * TAU / TW), 17, mist, 19 + rand() * 25);
+      else {
+        far.rect(x, y, 16 + rand() * 37, 125, mist);
+        far.rect(x + 5, y - 10, 5, 10, mist);
+        if (i % 11 === 0) far.rect(x + 8, y - 52, 7, 60, mist);
+      }
+    }
+    const building = (x, y, w, height, roof = 0) => {
+      const top = y - height;
+      p.rect(x, top, w, height, dark);
+      p.rect(x, top, w * 0.8, height, wall);
+      for (let j = top + 2; j < y; j += 5) for (let k = x + (j % 2) * 6; k < x + w - 10; k += 12)
+        if (rand() < 0.16) p.rect(k, j, 7, 1, dark);
+      for (let j = top + 9; j < y - 12; j += 21) {
+        p.rect(x, j + 12, w, 2, dark);
+        for (let k = x + 7; k < x + w - 9; k += 14) {
+          p.rect(k, j, 7, 11, ink);
+          p.rect(k + 1, j + 1, 5, 6, rand() < (id === 'alley' ? 0.5 : 0.13) ? lamp : dark);
+          p.rect(k + 3, j, 1, 9, ink); p.rect(k - 1, j + 11, 9, 1, rim);
+        }
+      }
+      for (let j = 0; j < roof; j++) {
+        const half = (1 - j / roof) * (w / 2 + 2);
+        p.rect(x + w / 2 - half, top - j, half * 2, 1, ink);
+        p.rect(x + w / 2 - half, top - j, half, 1, dark);
+        p.put(x + w / 2 - half, top - j, rim);
+      }
+      p.rect(x - 3, top, w + 6, 5, ink); p.rect(x - 3, top, w + 6, 1, rim);
+      p.rect(x, top + 5, 2, height - 5, rim);
+    };
+    const chimney = (x, y, height, w) => {
+      for (let j = 0; j < height; j++) {
+        const a = Math.floor(w * (1 - 0.45 * j / height));
+        p.rect(x - a, y - j, a * 2, 1, dark);
+        p.rect(x - a, y - j, a, 1, j % 18 < 2 ? rim : wall);
+      }
+      p.rect(x - w, y - height, 2 * w, 7, ink);
+      p.rect(x - w, y - height, 2 * w, 2, rim);
+      stacks.push([x, y - height]);
+    };
+    const tree = (x, y, r, pine = false) => {
+      p.rect(x - 3, y - r * 2, 6, 2 * r, ink);
+      if (pine) {
+        for (let j = 0; j < r * 3; j++) {
+          const a = (j % 19 + j * 0.55) / 2;
+          p.rect(x - a, y - r * 3.5 + j, 2 * a, 1, ink);
+          p.rect(x - a, y - r * 3.5 + j, a, 1, leaf);
+        }
+      } else for (let j = 0; j < 22; j++) {
+        const a = rand() * TAU, u = x + Math.cos(a) * r * rand(), v = y - r * 2 + Math.sin(a) * r * 0.76;
+        p.disc(u, v, r * 0.58, (i, k, dx, dy) => dy + dx * 0.6 < -0.6 && bayer(i, k) < 0.6 ? field : dy < 0.36 ? leaf : ink);
+      }
+    };
+    const clock = (x, y, radius) => {
+      p.disc(x, y, radius + 4, ink); p.disc(x, y, radius + 2, rim); p.disc(x, y, radius, lamp);
+      for (let n = 0; n < 12; n++) p.disc(x + Math.sin(n * TAU / 12) * (radius - 2), y + Math.cos(n * TAU / 12) * (radius - 2), 1.2, ink);
+      p.line(x, y, x - radius * 0.5, y - radius * 0.4, ink, 2); p.line(x, y, x + 4, y - radius * 0.7, ink, 2);
+    };
+    const frame = (x, y, w, height) => {
+      for (let i = 0; i <= w; i += 24) {
+        p.rect(x + i, y - height, 4, height, ink);
+        p.rect(x + i, y - height, 1, height, rim);
+        if (i === w) break;
+        for (let j = 0; j < height; j += 34) {
+          p.line(x + i, y - j, x + i + 24, y - j - 34, ink, 2);
+          p.line(x + i, y - j - 34, x + i + 24, y - j, dark, 2);
+          p.rect(x + i, y - j - 34, 24, 3, ink);
+        }
+      }
+    };
+    p.rect(0, h, TW, F0 - h, water ? mist : field);
+    for (let j = 0; j < 1150; j++) p.rect(rand() * TW, h + rand() * (F0 - h), 2 + rand() * 13, 1, j % 3 ? (water ? rim : leaf) : dark);
+    if (open) {
+      for (let i = 0; i < 32; i++) tree(rand() * TW, h + rand() * 9, 9 + rand() * 13, kind === 'pines');
+    } else {
+      for (let i = 0; i < TW; i += 98) building(i, h, 92, 32 + Math.floor(58 * rand()), i % 3 ? 18 : 0);
+    }
+    if (kind === 'chapel' || kind === 'clock') {
+      const x = fair ? 729 : 386;
+      building(x - 204, h, 430, 75, fair ? 0 : 48);
+      for (const j of [-185, 150]) building(x + j, h, 59, 114, 38);
+      building(x - 38, h, 76, 169, 80);
+      p.rect(x - 1, h - 266, 3, 22, ink);
+      if (!fair) p.rect(x - 7, h - 260, 15, 2, ink);
+      clock(x, h - 133, 20);
+      for (let i = 0; i < 5; i++) building(720 + i * 83, h + 19, 68, 34 + i % 2 * 12, 22);
+    } else if (kind === 'palace' || kind === 'orchard') {
+      // 玻璃展馆的三座拱顶；果园只有一座小温室。
+      for (const x of fair ? [335, 851, 593] : [884]) {
+        const r = x === 593 ? 171 : fair ? 119 : 95;
+        p.disc(x, h - 44, r, (i, j, dx, dy) => Math.floor(26 * Math.asin(dx)) % 3 === 0 ? dark : dy < -0.6 ? rim : wall);
+        p.rect(x - r, h, 2 * r, F0 - h, field);
+        building(x - r, h, 2 * r, 56);
+        p.rect(x - 18, h - 52 - r, 36, 13, dark);
+        p.rect(x, h - 83 - r, 2, 35, ink); p.rect(x, h - 82 - r, 24, 11, wall);
+      }
+      if (!fair) for (let i = 0; i < 7; i++) {
+        const x = 66 + i * 94;
+        tree(x, h + 30, 34 + i % 3 * 6);
+        for (let j = 0; j < 15; j++) p.disc(x - 24 + rand() * 48, h - 66 + rand() * 35, 2.5, '#a55e34');
+      }
+    } else if (kind === 'viaduct' || kind === 'station' || kind === 'ruins') {
+      const top = h - (kind === 'station' ? 161 : 110);
+      for (let x = 0; x < TW; x += 104) {
+        if (kind === 'ruins' && x % 5 < 2) continue;
+        for (let i = 0; i < 104; i++) {
+          const a = Math.abs(i - 52), arch = a < 39 ? 67 - Math.sqrt(39 * 39 - a * a) : h - top + 8;
+          p.rect(x + i, top, 1, arch, i < 6 ? rim : wall);
+          p.rect(x + i, top + arch - 7, 1, 7, dark);
+        }
+        for (let j = 0; j < 155; j++) {
+          const u = x + rand() * 102, y = top + rand() * 105;
+          if (p.has(u, y) && y < top + 23) p.rect(u, y, 5, 1, dark);
+        }
+        p.rect(x, top - 6, 104, 7, dark); p.rect(x, top - 6, 104, 1, rim);
+        if (kind !== 'ruins') for (let i = x; i < x + 104; i += 8) p.rect(i, top - 15, 2, 9, ink);
+        p.rect(x, top - 15, 104, 2, ink);
+      }
+      if (kind === 'ruins') {
+        building(282, h, 77, 163);
+        for (let i = 0; i < 5; i++) p.rect(282 + i * 17, h - 175, 10, 12, wall);
+      } else if (kind === 'station') clock(818, top + 38, 26);
+    } else if (kind === 'mill' || kind === 'kiln') {
+      for (let i = 0; i < 5; i++) chimney(92 + i * 233, h, 156 + (i * 57) % 146, 12);
+      if (kind === 'mill') {
+        building(105, h, 512, 133); building(570, h, 67, 173, 19);
+        for (let i = 0; i < 7; i++) building(649 + i * 80, h, 76, 74, 35);
+      } else for (let i = 0; i < 5; i++) {
+        const x = 225 + i * 186;
+        for (let j = 0; j < 144; j++) {
+          const w = 58 - Math.max(0, j - 42) * 0.41;
+          p.rect(x - w, h - j, w * 2, 1, j % 27 < 4 ? ink : dark);
+          p.rect(x - w, h - j, w * 0.54, 1, j % 27 < 4 ? dark : wall);
+        }
+        p.disc(x, h - 22, 17, ink); p.rect(x - 17, h - 22, 34, 22, ink);
+        p.rect(x - 14, h - 21, 28, 19, lamp);
+      }
+    } else if (kind === 'gasworks' || kind === 'pit') {
+      for (const x of [156, 508, 859]) {
+        const height = x === 508 ? 204 : 136;
+        if (kind === 'gasworks') {
+          p.rect(x, h - height + 41, 216, height - 41, dark);
+          p.disc(x + 108, h - height + 41, 108, wall, 20);
+          frame(x, h, 216, height);
+        } else {
+          p.line(x - 64, h, x + 30, h - height, ink, 9); frame(x, h, 72, height);
+          p.disc(x + 36, h - height, 40, ink); p.disc(x + 36, h - height, 34, mist);
+          for (let i = 0; i < 12; i++) p.line(x + 36, h - height, x + 36 + 36 * Math.sin(i * TAU / 12), h - height + 36 * Math.cos(i * TAU / 12), ink, 3);
+          p.line(x + 36, h - height - 38, x + 219, h, ink, 3);
+        }
+      }
+    } else if (kind === 'quay' || kind === 'docks' || kind === 'lake') {
+      if (kind !== 'lake') for (const x of [146, 396, 931]) {
+        const y = h - (x === 396 ? 223 : 170);
+        p.line(x - 26, h, x, y, ink, 7); p.line(x + 26, h, x, y, dark, 8);
+        p.line(x - 58, y + 70, x + 172, y + 4, ink, 9);
+        p.line(x - 58, y + 70, x, y, ink, 2); p.line(x, y, x + 168, y, ink, 2);
+        p.rect(x + 161, y + 8, 2, 70, ink); p.rect(x + 147, y + 77, 30, 26, dark);
+        p.rect(x - 21, y + 68, 45, 27, wall); p.rect(x - 14, y + 71, 31, 10, ink);
+      }
+      for (const x of [290, 741, 1034]) {
+        const y = h + 15, r = x === 741 ? 156 : 84;
+        p.rect(x, y - r, 3, r, ink);
+        for (let i = 0; i < r - 17; i++) p.rect(x + 4, y - r + i, i * 0.55, 1, i % 24 ? wall : rim);
+        for (let j = 0; j < 13; j++) p.rect(x - 40 + j, y + j, 135 - j * 2, 1, ink);
+      }
+    } else if (kind === 'market') {
+      for (let i = 0; i < 8; i++) {
+        const x = i * 156;
+        building(x, h, 153, 102 + i % 3 * 36, 21);
+        for (let j = 0; j < 10; j++) {
+          const color = j % 2 ? '#875244' : '#a48861';
+          p.rect(x + j * 15, h - 68, 15, 22, color); p.disc(x + j * 15 + 7, h - 46, 7, color);
+        }
+        for (let j = 0; j < 156; j++) {
+          const y = h - 187 + Math.sin(Math.PI * j / 156) * 31;
+          p.put(x + j, y, ink);
+          if (j % 19 === 9) p.disc(x + j, y + 5, 3, lamp, 5);
+        }
+      }
+    } else if (kind === 'pines') {
+      for (let i = 0; i < 75; i++) tree(rand() * TW, h + rand() * 44, 27 + rand() * 52, true);
+    } else if (kind === 'timber') {
+      for (let i = 0; i < 41; i++) {
+        const x = i * 30;
+        for (let j = 0; j < 7 - i % 6; j++) {
+          p.disc(x, h - 14 - j * 28, 15, ink); p.disc(x, h - 14 - j * 28, 12, rim); p.disc(x, h - 14 - j * 28, 8, wall);
+        }
+      }
+    }
+    // 先画一道较近的树篱、煤气灯或货箱，进弯时比地标更快划过。
+    if (fair) return { far: far.done(), view: p.done(), stacks, kind, h, water };
+    const edge = Pix(TW, 180, true);
+    if (id === 'alley') {
+      for (let x = 60 + face * 29; x < TW; x += 312) {
+        edge.rect(x - 2, 32, 5, 128, ink); edge.rect(x - 5, 129, 11, 35, ink);
+        edge.rect(x - 11, 28, 23, 5, ink); edge.rect(x - 10, 5, 21, 24, ink);
+        edge.rect(x - 7, 9, 15, 17, lamp); edge.rect(x, 9, 1, 17, dark);
+        edge.rect(x - 14, 4, 29, 4, ink); edge.rect(x - 8, 1, 17, 4, dark);
+        for (let i = 0; i < 312; i++) edge.put(x + i, 38 + 26 * Math.sin(i * Math.PI / 312), ink);
+      }
+    } else if (open || id === 'suburb') {
+      for (let i = 0; i < 45; i++) {
+        const x = rand() * TW, y = 132 - rand() * 22;
+        edge.disc(x, y, 27, (u, v, dx, dy) => dx + dy < -0.58 ? leaf : ink, 10 + rand() * 16);
+      }
+    }
+    if (!open) for (let k = 0; k < 3; k++) {
+      const u = 63 + rand() * 250 + k * 380;
+      for (let j = 0; j <= k; j++) {
+        const x = u + j % 2 * 39, y = 100 - Math.floor(j / 2) * 37;
+        edge.rect(x - 2, y - 2, 40, 40, ink); edge.rect(x, y, 36, 36, dark);
+        edge.rect(x, y, 36, 3, wall); edge.rect(x, y, 3, 36, wall);
+        edge.line(x + 3, y + 3, x + 33, y + 33, wall, 3); edge.line(x + 3, y + 33, x + 33, y + 3, wall, 3);
+      }
+    }
+    for (let x = 0; x < TW; x++) {
+      const y = Math.round(136 + Math.sin(x * TAU / TW * 4) * 3);
+      edge.rect(x, y, 1, 180 - y, leaf);
+      for (let j = y; j < 180; j++) if (hash(x >> 2, j + face) < (j - y) / 60) edge.put(x, j, ink);
+    }
+    for (let x = 0; x < TW; x += 78) {
+      edge.rect(x, 106, 7, 57, ink); edge.rect(x, 106, 2, 54, wall);
+      for (const y of [111, 132]) {
+        edge.rect(x, y, 78, 6, dark); edge.rect(x, y, 78, 1, rim); edge.rect(x + 3, y + 2, 2, 2, ink);
+      }
+      if (open) for (let i = 0; i < 40; i++) {
+        const u = x + rand() * 78;
+        edge.line(u, 166, u - 4, 155 - rand() * 18, rand() > 0.6 ? field : leaf);
+      }
+    }
+    return { far: far.done(), view: p.done(), edge: edge.done(), stacks, kind, h, water };
+  }
+  // 转角两面需要同时取样。只保留当前场地的附加贴图，不让天气与场地组合无限累积。
+  let sideOwner, sides;
+  function getSide(id, S, face) {
+    if (sideOwner !== S) { sideOwner = S; sides = {}; }
+    return sides[face] ||= buildSide(id, face);
+  }
+  function prepareSide(id, face) {
+    if (face && views[id]) getSide(id, get(id), face);
+  }
+  function sideView(id, S, g, vw, vh, oy, camx, t, opts) {
+    const face = opts.face, layer = getSide(id, S, face);
+    const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
+    clouds(g, S, skyW, skyY, camx + face * 97000, t);
+    if (id === 'rural' || id === 'wild') birds(g, skyW, skyY, t + face * 11, 176, 38, '#404b49');
+    g.restore();
+    depthLayer(g, S, vw, oy, camx, 0.019, (w, y, x, bottom) => strip(g, layer.far, 0, x, w, y, bottom));
+    depthLayer(g, S, vw, oy, camx, 0.05, (w, y, x, bottom) => {
+      strip(g, layer.view, 0, x, w, y, bottom);
+      for (const [u, v] of layer.stacks) spots(u, x, TW, w, 64, a => smoke(g, a, v - y, t, u, ['#756b69', '#403943'], 1.6));
+      if (layer.water) for (let i = 0; i < 62; i++) {
+        if (Math.sin(t * 2 + i * 11) > 0.57) spots(hash(i, face) * TW, x, TW, w, 8, a =>
+          R(g, a, layer.h + 32 + hash(i, 23) * 27 - y, 6, 1, sideColors[id][4]));
+      }
+      if (layer.kind === 'viaduct' || layer.kind === 'station') {
+        const rail = layer.h - (layer.kind === 'station' ? 167 : 116) - y;
+        spots(t * 46, x, TW * 2, w, 430, a => {
+          for (let j = 1; j <= 5; j++) {
+            R(g, a - j * 80, rail - 27, 76, 23, '#2c2929');
+            for (let k = 0; k < 7; k++) R(g, a - j * 80 + k * 10 + 5, rail - 21, 6, 7, '#9a764d');
+          }
+          R(g, a, rail - 21, 67, 17, '#1c1b22'); R(g, a, rail - 33, 22, 24, '#24232b');
+          R(g, a + 54, rail - 38, 7, 20, '#25212a');
+          for (let j = 0; j < 5; j++) blob(g, a + 7 + j * 13, rail - 4, 5, '#181921');
+          smoke(g, a + 57, rail - 38, t * 2, 1, ['#ac9f8f','#827974'], 1.4, 30, -69);
+        });
+      }
+    });
+    if (id === 'qual') S.drawStands(g, vw, oy, camx, t, opts);
+    else depthLayer(g, S, vw, oy, camx, 0.32, (w, y, x, bottom) => {
+      if (id === 'rural') {
+        spots(80 + 347 * face, x, TW, w, 110, a => g.drawImage(S.oak, a - 100, 340 - y));
+        if (SA.Animals) for (let j = 0; j < 4; j++) spots(37 * j + 166 * face, x, TW, w, 24, a =>
+          animalPaint(g, j === 3 ? 'cow' : 'lamb', a, 508 - y, j === 3 ? 9 : 6, t, j % 2 ? -1 : 1));
+      }
+      strip(g, layer.edge, F0 - layer.edge.height, x, w, y, bottom);
+      if (id === 'alley') for (let u = 60 + face * 29; u < TW; u += 312) spots(u, x, TW, w, 45, a => {
+        g.globalAlpha = 0.09 + Math.sin(t * 5 + u) * 0.015;
+        for (const r of [15, 26, 42]) blob(g, a, 389 - y, r, '#fbc16a');
+        g.globalAlpha = 1;
+      });
+      if (SA.Animals) spots(114 + face * 234, x, TW, w, 22, a =>
+        animalPaint(g, animal(id + ':side:' + face, CATS), a, F0 - 69 - y, 7, t, face === 2 ? -1 : 1));
+    });
+  }
+
   const built = {};
   function get(id) {
     const key = id === 'forge' && SA.HomeScene ? `forge:${SA.HomeScene.weather()}` : id === 'waste' ? `waste:${wasteLook}` : id;   // 铁匠铺后院跟着院子的天气，每种天气各建一次；废土按色调
@@ -2963,13 +3312,22 @@ SA.Scenes = (() => {
     return built[key];
   }
   // 画背景（天空 → 中景）：画在世界画布的视口像素里；t = 秒（场景自己的时钟，不跟战斗暂停）
-  function back(id, g, vw, vh, oy, camx, t, opts) { const S = get(id); S.skyZoom = Math.max(0.1, Number(opts?.skyZoom) || 1); S.viewHeight = vh; S.back(g, vw, vh, oy, camx, t, opts); animalBack(id, S, g, vw, oy, camx, t); }
+  function back(id, g, vw, vh, oy, camx, t, opts) {
+    const S = get(id);
+    S.skyZoom = Math.max(0.1, Number(opts?.skyZoom) || 1);
+    S.viewHeight = vh;
+    S.qualifying = id === 'qual' && opts?.qualifier != null;
+    if (opts?.face) return sideView(id, S, g, vw, vh, oy, camx, t, opts);
+    S.back(g, vw, vh, oy, camx, t, opts);
+    animalBack(id, S, g, vw, oy, camx, t);
+  }
   // 地面：世界坐标里平铺（调用前已经平移到镜头）
   function floor(id, g, cam) { const f = get(id).floor; for (let x = Math.floor((cam.x - 40) / TW) * TW; x < cam.x + cam.w + 40; x += TW) g.drawImage(f, x, F0); }
   // 近景：压在车前面，画在视口像素里（vh = 视口高，底边就是画面底边）。
   // opt（目前只有废土用）：{ groundAt(x), refX } 让近景跟着起伏的地面走；{ near: false } 不画近景剪影
   function front(id, g, vw, vh, oy, camx, t, opt) {
     const S = get(id);
+    if (S.qualifying) return;
     // 前排属于镜头边缘，不随地面被推到车身旁；起伏路线继续沿用逐列地面采样。
     g.save();
     if (id === 'rural') {
@@ -2987,5 +3345,5 @@ SA.Scenes = (() => {
   // 样机页挑色调用：废土的 A / B / C（游戏里不调用，默认 A）
   const looks = (id) => (id === 'waste' ? Object.entries(WASTE).map(([k, o]) => ({ id: k, name: o.name })) : []);
   function setLook(id, k) { if (id === 'waste' && WASTE[k]) wasteLook = k; }
-  return { pick, get, back, floor, front, fxBack, fxFront, barriers, beginAnimals, fxOn: () => fxOn, fxLevel: () => fxLevel, setFx, looks, setLook, NAMES };
+  return { pick, get, back, floor, front, fxBack, fxFront, barriers, beginAnimals, prepareSide, fxOn: () => fxOn, fxLevel: () => fxLevel, setFx, looks, setLook, NAMES };
 })();

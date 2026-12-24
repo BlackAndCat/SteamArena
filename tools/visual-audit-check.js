@@ -383,6 +383,8 @@ function workshopLoad() {
 /** 通过画布已绘制的矩阵定位实际模块，验证拖拽分流、锚点和规则状态。 */
 function workshopPanZoom() {
   const { SA, doc, cv, elements, tick, flushTimers } = workshopRuntime();
+  const sounds = [];
+  SA.WarAudio = { ui: key => sounds.push(key) };
   const { CELL: C, ROWS } = SA.K, PADX = SA.SPR.PADX, v = SA.S.d.vehicle;
   const snapshot = () => JSON.stringify({ body: v.body, side: v.side, inv: SA.S.d.inv });
   const near = (a, b, label) => assert(Math.abs(a - b) < 0.001, `${label}：${a} ≠ ${b}`);
@@ -460,6 +462,7 @@ function workshopPanZoom() {
   // 真正的模块拖拽仍可从车间拖到画布外，库存收到原件。
   const invBefore = SA.S.d.inv[SA.invKey(part.id, part.mt)] || 0;
   drag(cell(m, candidate.r, candidate.c), { clientX: cv.width + 30, clientY: cv.height / 2 });
+  assert.deepStrictEqual(sounds.slice(-2), ['pick', 'remove']);
   assert.strictEqual(v.body[candidate.r][candidate.c], null, '模块拖出画布没有拆下');
   assert.strictEqual(SA.S.d.inv[SA.invKey(part.id, part.mt)], invBefore + 1, '拖出模块没有回库存');
 
@@ -485,6 +488,7 @@ function workshopPanZoom() {
   const cancel = doc.dispatch('contextmenu', { ...armorPoint, target: cv });
   assert(cancel.defaultPrevented, '右键未取消当前库存选择');
   const removed = doc.dispatch('contextmenu', { ...armorPoint, target: cv });
+  assert.equal(sounds.at(-1), 'remove');
   assert(removed.defaultPrevented, '右键拆卸未阻止菜单');
   assert.strictEqual(v.body[spot.r][spot.c], null, '变换后右键没有拆下模块');
   return { pan: true, zoom: true, anchor: true, move: true, inventory: true, dragOut: true, contextMenu: true };

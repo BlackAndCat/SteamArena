@@ -519,10 +519,10 @@ SA.Arena = (() => {
     const go = () => {
       if (why) { SA.UI.toast(why); return; }
       SA.Guide?.leverUsed?.();
-      SA.WarAudio?.ui('lever');
       document.querySelector('#modal').hidden = true;
       // 第一次开打某一主线关时，支线的人可能先在路上拦住你（SA.Side：过场 + 正式战斗，打完那一关照旧没过）
       const ambush = st.mode === 'camp' && !e.replay && SA.Side ? SA.Side.ambushAt(e.key) : null;
+      SA.BattleAudio?.deploy?.(!ambush && (e.boss || (st.mode === 'tour' && e.key === SA.OPPONENTS.length - 1)));
       if (ambush) { SA.Side.start(ambush.ep.id, true); return; }
       if (st.mode === 'qualifier' || st.mode === 'commercial' || st.mode === 'friendly') { e.start(); return; }
       SA.StoryDev.before({ key: e.number ? e.key : 'current', replay: e.replay }, () => e.start());

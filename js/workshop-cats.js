@@ -14,18 +14,22 @@ SA.WorkshopCats = (() => {
     root.append(layer);
     const cats = ids.slice(0, 3).map(id => ({ id, x: 0, y: 0, next: 0, visible: false, react: 0, target: null }));
     let readingUntil = 0;
-    let last = 0, rightIdle = performance.now() / 1000, nextLayout = 0, targets = [], paper = null, shake = null, disposed = false;
+    let last = 0, nextPaw = performance.now() / 1000 + 3.5, nextLayout = 0, targets = [], paper = null, press = null, disposed = false;
+    let visitor = null, lastButton = null;
     // 猫只附加点击反馈，原来的装配、按钮和输入事件继续透传。
     function touch(e) {
       const now = performance.now() / 1000;
       if (e.target.closest('.ed-cat')) {
-        rightIdle = now;
         // 清单上的大猫只在查看或滚动时淡下去，模块名称、售价与数量依然可读。
         readingUntil = now + 2.5;
       }
+      if (e.type === 'pointerdown' || e.type === 'wheel') {
+        nextPaw = now + 3;
+        withdraw();
+      }
       if (e.type !== 'pointerdown' || e.button !== 0 || blocked()) return;
       const hit = cats.find(cat => cat.visible && Math.abs(e.clientX - cat.x) < SIDE && e.clientY > cat.y - HIT_TOP && e.clientY < cat.y + FOOT);
-      if (hit) { hit.react = now + 0.65; SA.Audio?.meow?.(); }
+      if (hit) { hit.react = now + 0.65; SA.Audio?.meow?.(cats.indexOf(hit)); }
     }
     const events = ['pointerdown', 'pointermove', 'input', 'wheel'];
     for (const type of events) root.addEventListener(type, touch, { capture: true, passive: true });
@@ -70,7 +74,66 @@ SA.WorkshopCats = (() => {
         if (targets.filter(other => other.region === 'paper').length === 3) break;
       }
     }
-    function clearShake() { shake?.cancel(); shake = null; }
+    function withdraw() {
+      press?.cancel(); press = null;
+      if (visitor) {
+        if (visitor.target === visitor.paw.target) visitor.next = 0;
+        visitor.paw = null;
+      }
+      visitor = null;
+    }
+    // 只借用控件的位置和声音，绝不调用 click、focus、交易或导航处理函数。
+    function investigate(t) {
+      nextPaw = t + 2;
+      const buttons = [...root.querySelectorAll('button,.switch')];
+      const options = [];
+      for (const el of buttons) {
+        if (el.matches(':disabled,[aria-disabled="true"],.off') || !el.getClientRects().length) continue;
+        const r = el.getBoundingClientRect(), cy = (r.top + r.bottom) / 2;
+        const dir = (r.left + r.right) / 2 > innerWidth / 2 ? 1 : -1;
+        const tx = dir > 0 ? r.left + Math.min(14, r.width / 2) : r.right - Math.min(14, r.width / 2);
+        const x = tx - dir * 58, y = Math.min(innerHeight - FOOT, Math.max(MIN_Y, cy + 21));
+        if (x < SIDE || x > innerWidth - SIDE || Math.abs(y - cy - 21) > 36 || !el.contains(document.elementFromPoint(tx, cy))) continue;
+        const near = cats.filter(cat => cat.visible && !cat.run && !crowded(cat, { x, y }))
+          .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+        if (!near) continue;
+        const sound = el.dataset.sound || (el.matches('.ed-tab,.switch') ? 'switch' : el.matches('.mrow') ? 'pick'
+          : el.closest('.ed-lever') ? 'lever' : el.matches('.ed-repair-button') ? 'repair'
+          : el.matches('.ed-undo') ? 'remove' : el.matches('.bp-save') ? 'save' : el.matches('.primary') ? 'confirm' : 'click');
+        // 按权重抽签，避免买卖键一直轮流胜出，长清单也要给其他按钮留机会。
+        const weight = el.dataset.sound ? 3 : el.matches('.mrow') ? 0.15 : 1;
+        const score = el === lastButton ? -1 : Math.random() ** (1 / weight);
+        options.push({ near, el, tx, cy, sound, score, x, y, edge: tx,
+          region: el.closest('.ed-cat') ? 'right' : 'bottom', kind: 'button' });
+      }
+      if (!options.length) return;
+      const { near, ...target } = options.sort((a, b) => b.score - a.score)[0];
+      visitor = near;
+      visitor.target = target;
+      visitor.next = t + 14;
+      visitor.paw = { target };
+      nextPaw = t + 9 + 5 * Math.random();
+    }
+    function reachButton(cat, t, arrived) {
+      const action = cat.paw, { el, tx, cy, sound } = action.target;
+      if (!el.isConnected || cat.target !== action.target || el.disabled || t >= cat.next) { withdraw(); return 0; }
+      if (!arrived) return 0;
+      action.start ??= t;
+      const age = t - action.start;
+      if (age >= 1.1) { withdraw(); cat.next = t + 2; return 0; }
+      if (!action.tapped && age >= 0.52) {
+        if (!el.contains(document.elementFromPoint(tx, cy))) { withdraw(); return 0; }
+        action.tapped = true;
+        lastButton = el;
+        press = el.animate?.([{ translate: '0 0', filter: 'brightness(1)' },
+          { translate: '0 3px', filter: 'brightness(1.42)', offset: 0.18 },
+          { translate: '0 2px', filter: 'brightness(.87)', offset: 0.6 },
+          { translate: '0 0', filter: 'brightness(1)' }], { duration: 340 });
+        SA.WarAudio?.ui(sound, 0);
+      }
+      const u = Math.max(0, Math.min(1, (age - 0.18) / 0.34, (1.05 - age) / 0.31));
+      return u * u * (3 - 2 * u);
+    }
     // 选新位置和窗口重排都使用同一段间距，避免两只猫在相邻面板的边缘重叠。
     function crowded(cat, point) {
       return cats.some(other => other !== cat && other.target && Math.hypot(other.target.x - point.x, other.target.y - point.y) < GAP);
@@ -84,8 +147,7 @@ SA.WorkshopCats = (() => {
       if (fresh.length) choices = fresh;
       const empty = choices.filter(point => occupied(point.region) === 0);
       if (empty.length) choices = empty;
-      const shop = !shake && t - rightIdle > 22 && choices.find(point => point.kind === 'shop');
-      const point = shop || choices[Math.floor(Math.random() * choices.length)];
+      const point = choices[Math.floor(Math.random() * choices.length)];
       if (!point) return false;
       cat.target = point; cat.next = reduce.matches ? Infinity : t + 22 + Math.random() * 22;
       if (!cat.visible || reduce.matches) { cat.x = point.x; cat.y = point.y; }
@@ -113,8 +175,10 @@ SA.WorkshopCats = (() => {
       if (disposed) return;
       const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
       ink.clearRect(0, 0, layer.width, layer.height);
-      if (blocked() || document.hidden) { for (const cat of cats) cat.visible = false; clearShake(); return; }
+      if (blocked() || document.hidden) { for (const cat of cats) cat.visible = false; withdraw(); return; }
       const resized = layer.width !== innerWidth || layer.height !== innerHeight;
+      if (resized || reduce.matches) withdraw();
+      else if (!visitor && t >= nextPaw && t >= readingUntil) investigate(t);
       if (resized || t >= nextLayout) {
         layout(t);
         // 装拆会重建面板节点。先按控件与槽位更新所有落点，避免选位置时混用新旧坐标。
@@ -149,36 +213,25 @@ SA.WorkshopCats = (() => {
           cat.x += dx * step; cat.y += dy * step;
         }
         const arrived = distance < 4 * SCALE, acting = arrived && !reduce.matches;
-        if (acting && point.kind === 'shop' && !shake && t - rightIdle > 22) {
-          shake = point.el.animate?.([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-3deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(0deg)' }], { duration: 540, iterations: 2 });
-          rightIdle = t;
-        }
-        if (reduce.matches) clearShake();
+        const reach = cat.paw ? reachButton(cat, t, acting) : 0;
         cat.walking = !arrived;
         const moving = cat.walking || cat.react > t;
         const hop = !reduce.matches && moving ? Math.abs(Math.sin(t * (cat.run ? 25 : 14))) * 3 * SCALE : 0;
         const phase = t * 2.5, direction = point.kind === 'shop' ? 1 : Math.sign((point.edge ?? point.x) - cat.x) || 1;
         const glance = acting && point.kind === 'deploy' && cockpit && Math.cos(phase) < 0;
-        const look = glance ? Math.sign(cockpit[0] - cat.x) : direction;
+        const look = cat.walking ? Math.sign(dx) : glance ? Math.sign(cockpit[0] - cat.x) : direction;
         // 静止时冻结姿态，只有走动、点击和偶尔探爪使用动画。
         const curious = acting && Math.sin(t * 0.28 + cats.indexOf(cat)) > 0.9;
         ink.globalAlpha = point.region === 'right' && t < readingUntil ? 0.2 : 1;
-        SA.Animals.paint(ink, cat.id, cat.x, cat.y - hop, RADIUS, !reduce.matches && (moving || curious) ? t : 0, look || 1);
-        if (curious && point.kind !== 'paper') {
-          const reach = Math.max(0, Math.sin(phase));
-          if (reach > 0) {
-            ink.fillStyle = '#e1bf94';
-            const down = point.kind === 'shop';
-            ink.fillRect(Math.round(cat.x + direction * 24 * SCALE), Math.round(cat.y - (down ? 18 : 33) * SCALE),
-              down ? 15 * SCALE : Math.round(direction * (15 + 33 * reach) * SCALE), down ? Math.round((18 + 27 * reach) * SCALE) : 12 * SCALE);
-          }
-        }
+        const lean = direction * reach * 7;
+        SA.Animals.paint(ink, cat.id, cat.x + lean, cat.y - hop, RADIUS, !reduce.matches && (moving || curious || reach) ? t : 0, look || 1);
+        if (reach) SA.Animals.paw(ink, cat.id, cat.x + lean, cat.y, point.tx, point.cy, reach);
         ink.globalAlpha = 1;
         cat.visible = true;
       }
     }
     function dispose() {
-      disposed = true; clearShake(); layer.remove();
+      disposed = true; withdraw(); layer.remove();
       for (const type of events) root.removeEventListener(type, touch, true);
     }
     return { blueprint, frame, displace, dispose };

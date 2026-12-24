@@ -367,5 +367,26 @@ SA.Animals = (() => {
     g.restore();
   }
 
-  return { paint, cats: Object.keys(cats), dogs: Object.keys(dogs), workshopCats: Object.keys(workshopCats) };
+  // 探爪用屏幕坐标，毛色沿用这只猫的明暗面。先画整条轮廓，再补脚尖、趾缝和肉垫。
+  function paw(g, id, x, y, tx, ty, reach) {
+    const p = fur[coats[id]], dir = Math.sign(tx - x) || 1;
+    x += 16 * dir; y -= 21;
+    const dx = (tx - x) * reach, dy = (ty - y) * reach;
+    const dot = (a, b, w, h, col) => {
+      g.fillStyle = col;
+      g.fillRect(Math.round(a - w / 2), Math.round(b - h / 2), w, h);
+    };
+    for (const edge of [true, false]) {
+      for (let i = 0; i <= 22; i++) {
+        const f = i / 22, a = x + dx * f, b = y + dy * f - 8 * f * (1 - f);
+        dot(a, b, edge ? 12 : 9, edge ? 12 : 9, edge ? ink : p[1]);
+        if (!edge) dot(a, b - 3, 4, 2, p[2]);
+      }
+    }
+    x += dx; y += dy;
+    for (const [w, h, col] of [[18, 12, ink], [12, 16, ink], [14, 10, p[2]], [10, 12, p[2]]]) dot(x, y, w, h, col);
+    for (const i of [-1, 0, 1]) dot(x + i * 4, y - 3 + Math.abs(i), 3, 3, pink);
+    dot(x, y + 2, 6, 4, pink);
+  }
+  return { paint, paw, cats: Object.keys(cats), dogs: Object.keys(dogs), workshopCats: Object.keys(workshopCats) };
 })();

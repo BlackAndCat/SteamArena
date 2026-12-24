@@ -3,6 +3,23 @@
 'use strict';
 const fs = require('fs'), vm = require('vm'), assert = require('assert'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '../js/scenes.js'), 'utf8');
+// 正式抽座使用独立种子。重开同一轮也要换座、变人数，常规赛仍保留固定满场。
+const seats = vm.runInNewContext(src.match(/const rng = .*;/)[0] + '\n' +
+  src.slice(src.indexOf('    function standSeats('), src.indexOf('    function buildStands(')) + '\nstandSeats', { TW: 1248 });
+assert(seats(null, 42).length > 620);
+assert.deepStrictEqual(seats(null, 42), seats(null, 43));
+for (const [round, lo, hi] of [[0, 12, 21], [1, 29, 42], [2, 54, 74]]) {
+  let last = [];
+  for (let seed = 21; seed < 50; seed++) {
+    const rows = seats(round, seed, last.length);
+    assert(rows.length >= lo && rows.length <= hi && rows.length !== last.length);
+    assert.deepStrictEqual(rows, seats(round, seed, last.length));
+    const key = ([x, row]) => row * 2000 + x;
+    assert.equal(new Set(rows.map(key)).size, rows.length);
+    assert.notDeepStrictEqual(rows.slice(0, 10).map(key), last.slice(0, 10).map(key));
+    last = rows;
+  }
+}
 const helpers = src.slice(src.indexOf('  function strip('), src.indexOf('  const R ='));
 const texture = (id, width = 1248, height = 72) => ({ id, width, height });
 function frame(name, z = 1, camx = 0, oy = 0, time = 0) {
@@ -67,7 +84,8 @@ function frame(name, z = 1, camx = 0, oy = 0, time = 0) {
   };
   const start = src.indexOf('    S.back =', src.indexOf('function build' + name));
   const end = src.indexOf('    S.front =', start);
-  vm.runInNewContext(helpers + src.slice(start, end), ctx);
+  const stands = name === 'Qual' ? src.slice(src.indexOf('    S.drawStands ='), src.indexOf('    S.floor =', src.indexOf('    S.drawStands ='))) : '';
+  vm.runInNewContext(helpers + stands + src.slice(start, end), ctx);
   S.back(g, 1280 / z, 720 / z, oy, camx, time);
   const animalStart = src.indexOf('  function animalBack('), animalEnd = src.indexOf('  // ---------- 每帧的采样', animalStart);
   vm.runInNewContext(src.slice(animalStart, animalEnd) + `\nanimalBack('${name.toLowerCase()}', S, g, 1280 / S.skyZoom, ${oy}, ${camx}, ${time});`, ctx);

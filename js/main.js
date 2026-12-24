@@ -15,8 +15,9 @@ SA.go = (name) => {
   SA.Guide?.clear?.('nav');
   // 说明纸条挂在页面根部。切换场景可能直接移除旧按钮，收不到移出事件。
   SA.PX.ui.tipHide();
+  if (name === 'garage' && SA.current && SA.current !== name) SA.WarAudio?.ui('garage', 3);
   SA.current = name;
-  if (name === 'battle') SA.Audio?.stopScore?.();
+  if (name === 'battle') SA.Audio?.stopScore?.(true);
   SA.WarAudio?.room?.();
   delete document.body.dataset.yard;   // 院子（主页面 / 出战黑板）自己再标上
   SA.Camp.syncLim();
@@ -31,8 +32,9 @@ SA.nav = (name, arg, quiet) => {
   if (name === 'garage' && !SA.Camp.has('garage')) name = 'arena';
   if (SA.S.d.opening?.phase === 'build' && name === 'arena') {
     if (SA.S.openingReady()) {
-      SA.WarAudio?.ui('lever');
-      SA.S.arenaEntries('camp').find(e => e.next).start();
+      const next = SA.S.arenaEntries('camp').find(e => e.next);
+      SA.BattleAudio?.deploy?.(next.boss);
+      next.start();
       return;
     }
     name = 'garage';
@@ -41,7 +43,7 @@ SA.nav = (name, arg, quiet) => {
   if (name === 'arena' && !quiet && SA.current === 'garage' && SA.Camp.inPasture() && SA.V.stats(SA.S.d.vehicle).canDeploy) {
     const next = SA.S.arenaEntries('camp').find(e => e.next);
     if (next) {
-      SA.WarAudio?.ui('lever');
+      SA.BattleAudio?.deploy?.(next.boss);
       SA.StoryDev.before({ key: next.key, replay: false }, () => next.start());
       return;
     }
@@ -54,6 +56,7 @@ SA.nav = (name, arg, quiet) => {
 // 异步引导可能在 DOM 就绪后载入入口；两种加载路径都只执行一次原初始化。
 function initializeGame() {
   SA.WarAudio?.bindUI?.();
+  SA.Audio?.load?.(['cue.call', 'cue.muster']);
   SA.PX.init();   // 像素界面件的九宫格 / 齿轮 / 桌面纹理挂到 CSS 变量上
   // 开发试驾不补发旧档物品、不写进度。异形车入口只选内置装配，不从网址接收载具数据。
   const rigs = !SA.RELEASE && location.hash === '#sandbox=rigs';

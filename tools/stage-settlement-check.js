@@ -542,8 +542,8 @@ function checkLossReport() {
   assert(line.textContent.includes(SA.Config.text('loss_cause', SA.MODULES.cannon_m.name)));
   const chain = SA.Config.text('loss_chain', 1), support = SA.Config.text('loss_support', SA.MODULES.cannon_s.name);
   assert(line.textContent.includes(chain) && range['aria-valuetext'].includes(chain));
-  assert(cars[0].dashes && cars[2].dashes, '连带脱落的水罐需在两张图纸上同时标出');
-  assert.deepStrictEqual(cars[0].frames, cars[2].frames);
+  assert.equal(cars.length, 1);
+  assert(cars[0].dashes, '连带脱落的水罐需在终场图纸上标出');
   assert.equal(cars[0].frames.length, 4, '关联框与选中框各画描边、色线一次');
   const frame = cars[0].frame;
   next.events.click();
@@ -551,7 +551,6 @@ function checkLossReport() {
   assert(!line.textContent.includes(SA.MODULES.cannon_m.name));
   assert(line.textContent.includes(support) && range['aria-valuetext'].includes(support));
   assert.equal(cars[0].frame[1], frame[1] - SA.K.CELL);
-  assert.deepStrictEqual(cars[0].frame, cars[2].frame);
   range.events.input({ target: { value: '3' } });
   assert(next.disabled && !prev.disabled && index.textContent === '3 / 3');
   assert(line.textContent.includes(SA.MODULES.helmet.name));
@@ -707,9 +706,8 @@ function checkCommercialReport() {
   assert(recap.textContent.includes(SA.Config.text('loss_chain', 1)));
   own.events.click();
   const photos = find(modal, 'loss-cars').children;
-  assert.equal(photos.length, 5, '两张图、方向箭头与两条车况图注应一起恢复');
-  assert.equal(photos[3].textContent, SA.Config.text('loss_battle'));
-  assert.equal(photos[4].textContent, SA.Config.text('loss_garage'));
+  assert.equal(photos.length, 1, '切回我车也只保留一张终场图纸');
+  assert.notEqual(photos[0], enemyPhoto);
   enemy.events.click();
   assert.equal(find(modal, 'loss-cars').children.length, 1, '对手图纸不能带着车间图注');
   assert.equal(JSON.stringify(SA.S.d.vehicle), prior);

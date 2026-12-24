@@ -1002,19 +1002,11 @@ html, body { background: var(--px-desk, none) 0 0 / 256px 64px, #2e1b0f; }
 .result-gifts canvas { min-width: 0; max-width: 100%; height: clamp(42px, 9vh, 70px); object-fit: contain; filter: drop-shadow(3px 4px #0a122671); }
 .result-repair canvas { min-width: 0; height: clamp(64px, 17vh, 130px); object-fit: contain; }
 .result-repair i { flex: none; width: 12px; height: 12px; border: solid #f5d77a; border-width: 4px 4px 0 0; transform: rotate(45deg); }
-/* 战损顺序放在两幅图纸下方。滑杆按事件逐格移动，精确时间由本场时钟给出。 */
+/* 战损顺序放在终场图纸下方。滑杆按事件逐格移动，精确时间由本场时钟给出。 */
 .result-repair.with-losses { flex-direction: column; gap: 7px; padding-block: 10px; }
 .loss-cars { display: flex; justify-content: center; align-items: center; gap: 18px; width: 100%; }
-/* 我车两张图按列对齐图注，敌车仍是一整块可点击的画布。 */
-.loss-cars:has(> i) {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto; justify-items: center; row-gap: 4px;
-  color: #d7e9f5; font: 13px/1.2 "Microsoft YaHei", sans-serif;
-}
-.loss-cars:has(> i) canvas { width: 100%; }
-.loss-cars span:last-child { grid-column: 3; }
 /* 敌车图纸沿用交战时朝向。页签只在有对敌实伤时出现，切换时保留各自的位置。 */
-.loss-cars canvas:only-child { transform: scaleX(-1); cursor: crosshair; }
+.loss-cars .enemy-plan { transform: scaleX(-1); cursor: crosshair; }
 .loss-tabs { display: flex; color: #ffe7a9; font-size: 15px; line-height: 1.3; }
 .loss-tabs button { background: #13283e; color: #e0eafa; border: 2px solid #6c8296; font: bold 15px/1.2 "Microsoft YaHei", sans-serif;
   padding: 5px 14px; cursor: pointer; min-height: 34px; }
@@ -2194,7 +2186,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .battle-report .report-gift canvas { height: 13vh; }
 }
 .battle-report .rp-sum { flex: none; }
-/* 旧伤明细保留在战损对照图之后，让本场收入和复盘出现在同屏。 */
+/* 旧伤明细保留在终场图纸之后，让本场收入和复盘出现在同屏。 */
 .battle-report .panel-body:has(.report-outcome) { gap: 8px; padding-block: 10px; }
 .battle-report .report-outcome ~ .result-repair canvas { height: clamp(64px, 11vh, 94px); }
 /* 桌面用票面余量放大损失位置。需要展示旧伤时先让出明细的空间，窄屏保留独立滚动。 */
@@ -2235,7 +2227,6 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .battle-report:lang(en):has(.loss-tabs) :is(.report-stats,.report-outcome) { font-family: Arial, sans-serif; }
   .battle-report:lang(en):has(.loss-tabs) .report-stats td { font-size: 15px; line-height: 1.2; }
   .battle-report:has(.loss-tabs) .dialog-actions > .btn { flex: 1 1 0; padding-inline: 4px; font-size: 14px; }
-  .battle-report:has(.loss-tabs) .loss-cars span { font-size: 12px; text-align: center; }
   .battle-report:has(.loss-tabs) .report-heat { font-size: 13px; }
 }
 /* 英文战报在小横屏有四个操作时，各占一列。缩短行距，避免第一屏只见胜负看不见记录。 */

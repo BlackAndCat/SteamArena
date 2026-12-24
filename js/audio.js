@@ -727,10 +727,11 @@ SA.Audio = (() => {
         play(name);
     });
   }
-  function stopScore() {
+  function stopScore(keepEntry = false) {
     menuTicket++;
     for (const [src, info] of voices) {
       if (BANK[info.name].bus !== 'score') continue;
+      if (keepEntry && (info.name === 'cue.call' || info.name === 'cue.muster')) continue;
       if (!ctx) { stopClip(src); continue; }
       info.g.gain.setTargetAtTime(0, ctx.currentTime, 0.024);
       src.stop(ctx.currentTime + 0.12);
@@ -768,7 +769,7 @@ SA.Audio = (() => {
     const now = c ? c.currentTime : performance.now() / 1000;
     // 同侧多门齐射仍合成一声。双方同时开火时保留左右两处起音。
     const r = recent.get(name);
-    if (r && now - r.t < 0.03 && !(/^(war\.|trial\.(blast$|field\.|yard\.|stand\.|steel\.|track\.))/.test(name) && Math.abs(r.x - o.x) > 0.2)) {
+    if (r && now - r.t < 0.03 && !(b.bus === 'ui' && o.delay > 0) && !(/^(war\.|trial\.(blast$|field\.|yard\.|stand\.|steel\.|track\.))/.test(name) && Math.abs(r.x - o.x) > 0.2)) {
       if (r.g) r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max);
       return null;
     }
@@ -956,24 +957,52 @@ SA.Audio = (() => {
       tone.start(at); tone.stop(end);
     });
   }
-  // 点击猫时发一声短促的滑音；经过总音量、音效音量和静音通路，连续点击不叠声。
-  function meow() {
+  // 三种叫法：短促招呼、拖长尾音、先低后扬。逐段改变鼻音、开口和收口的共振峰。
+  const calls = [
+    [0.42, 465, 737, 624, 398],
+    [0.71, 361, 594, 537, 277],
+    [0.53, 418, 550, 722, 576],
+  ];
+  const catBuffers = [];
+  function catVoice(c, index) {
+    if (catBuffers[index]) return catBuffers[index];
+    const [seconds, ...notes] = calls[index], rate = 24000;
+    const buf = c.createBuffer(1, Math.round(seconds * rate), rate), data = buf.getChannelData(0);
+    const mix = (a, b, u) => a + (b - a) * u * u * (3 - 2 * u);
+    let phase = 0, peak = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / rate, u = t / seconds;
+      const pitch = u < 0.28 ? mix(notes[0], notes[1], u / 0.28) :
+        u < 0.57 ? mix(notes[1], notes[2], (u - 0.28) / 0.29) : mix(notes[2], notes[3], (u - 0.57) / 0.43);
+      phase += 2 * Math.PI * pitch / rate * (1 + 0.023 * Math.sin(t * 53) + 0.007 * Math.sin(t * 182));
+      const open = Math.sin(Math.PI * u ** 0.8) ** 2;
+      const f1 = 620 + 720 * open, f2 = 2930 - 1550 * u;
+      let v = Math.sin(phase) * 0.52;
+      for (let k = 2; k <= 10; k++) {
+        const hz = k * pitch;
+        const band = (f, w) => 1 / (1 + ((hz - f) / w) ** 2);
+        v += Math.sin(phase * k) * (0.14 + 1.6 * band(f1, 315) + 1.34 * band(f2, 390) + 0.43 * band(3900, 510)) / k;
+      }
+      data[i] = Math.tanh(v * 1.4) * Math.min(1, t / 0.036) * (0.26 + 0.74 * open ** 0.45)
+        * Math.min(1, (1 - u) * 6) * (0.93 + 0.07 * Math.sin(t * 127));
+      peak = Math.max(peak, Math.abs(data[i]));
+    }
+    for (let i = 0; i < data.length; i++) data[i] /= peak;
+    return catBuffers[index] = buf;
+  }
+  let call = 0;
+  function meow(cat = 0) {
     if (set.mute || !set.master || !set.sfx) return;
     const c = ensure(), name = 'workshop.meow';
     if (!c || c.state !== 'running' || [...voices.values()].some(v => v.name === name)) return;
-    const now = c.currentTime, tone = c.createOscillator(), filter = c.createBiquadFilter(), g = c.createGain();
-    tone.type = 'sawtooth';
-    tone.frequency.setValueAtTime(640, now);
-    tone.frequency.exponentialRampToValueAtTime(940, now + 0.075);
-    tone.frequency.exponentialRampToValueAtTime(420, now + 0.28);
-    filter.type = 'bandpass'; filter.frequency.value = 1450; filter.Q.value = 1.8;
-    g.gain.setValueAtTime(0, now);
-    g.gain.linearRampToValueAtTime(0.12, now + 0.025);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.31);
-    tone.connect(filter).connect(g).connect(buses.sfx);
-    voices.set(tone, { name, g, priority: 1, started: now });
-    tone.onended = () => { voices.delete(tone); tone.disconnect(); filter.disconnect(); g.disconnect(); };
-    tone.start(now); tone.stop(now + 0.32);
+    const tone = c.createBufferSource(), g = c.createGain();
+    tone.buffer = catVoice(c, call++ % calls.length);
+    tone.playbackRate.value = [1.06, 0.92, 1][cat] || 1;
+    g.gain.value = BANK[name].vol;
+    tone.connect(g).connect(buses.sfx);
+    voices.set(tone, { name, g, priority: 1, started: c.currentTime });
+    tone.onended = () => { voices.delete(tone); tone.disconnect(); g.disconnect(); };
+    tone.start();
   }
   return { BANK, file, base, play, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();

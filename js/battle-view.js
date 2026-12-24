@@ -608,12 +608,24 @@ SA.BattleView.create = function createBattleView(api) {
     if (BD === 'rural' && B.victoryFlag) opts.cheerAge = B.t - B.victoryFlag.at;
     // 布景直接投影到屏幕像素。先缩到世界画布再放大会让追弹时的看台和细网纹反复丢行。
     const cam = B.cam, z = cam.z * DPX, now = sceneT(), side = cam.side || 0;
+    // 贴墙倒车需持续 0.48 秒；在这段时间预绘下一面，避免转角第一帧临时造图。
+    if (cam.hold > 0 && !cam.turn && feel.preparedSide !== side) {
+      feel.preparedSide = side;
+      const battle = B;
+      const build = () => {
+        if (battle === B && SA.current === 'battle' && (cam.side || 0) === side)
+          SA.Scenes.prepareSide?.(BD, (side + 1) % 4);
+      };
+      if (window.requestIdleCallback) window.requestIdleCallback(build, { timeout: 240 });
+      else build();
+    }
     const paint = (ctx, face) => {
       ctx.save();
       ctx.setTransform(z, 0, 0, z, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.fillStyle = P.bg[3]; ctx.fillRect(0, 0, vw, vh);
-      SA.Scenes.back(BD, ctx, vw, vh, RV && RV.profile() ? RV.backOy(cam) : oy, cam.x - face * W * 0.78, now, opts);
+      opts.face = face;
+      SA.Scenes.back(BD, ctx, vw, vh, RV && RV.profile() ? RV.backOy(cam) : oy, cam.x, now, opts);
       ctx.restore();
     };
     if (!cam.turn) { paint(dg, side); return; }
@@ -1420,7 +1432,7 @@ SA.BattleView.create = function createBattleView(api) {
     // 第 1 层：赛道和地形仍与车辆共用世界像素。
     present(vw, vh, ox, oy, fit);
     // 氛围（js/scenes.js，设备分辨率、平滑）：车后面一层雾、灯光、车底软影；车前面一层薄雾、调色、超近景虚化剪影、暗角
-    const fxc = { W: cv.width, H: cv.height, Z: cam.z * DPX, dpx: DPX, zoom: cam.z, camx: cam.x, camy: cam.y, ox, oy, vw, vh, t: sceneT(), opts: B.opts, aim: B.aim,
+    const fxc = { W: cv.width, H: cv.height, Z: cam.z * DPX, dpx: DPX, zoom: cam.z, camx: cam.x, camy: cam.y, ox, oy, vw, vh, t: sceneT(), opts: B.opts, face: cam.turn || cam.side, aim: B.aim,
       // 新版把镁光灯留给高光获胜时的连拍；原场次仍按场景自带的概率闪光。
       photos: B.intro?.shook.queen && !B.intro.shook.host && effectsOn() ? 7 :
         B.trial?.arenaShow ? (feel.show?.photos && effectsOn() ? 4 + 6 * Math.max(0, B.ending - 3.5) : 0) : null,
@@ -3870,7 +3882,7 @@ SA.BattleView.create = function createBattleView(api) {
       cv.style.filter = '';
       BA?.cue('ready');
       B.aim = B.aimScreen = null;
-    } else if (!I.shook.land) BA?.signal(true);
+    }
     tutGlow(null);
     B.intro = null;
     B.keys.left = B.keys.right = B.keys.fire = B.keys.jump = B.keys.crouch = false;
@@ -3983,7 +3995,6 @@ SA.BattleView.create = function createBattleView(api) {
     camAt(cx, z, bot);
     const once = (k, fn) => { if (!I.shook[k]) { I.shook[k] = true; fn(); } };
     if (t >= CINE.land) once('land', () => {
-      BA?.signal(false);
       B.shake = Math.max(B.shake, 6);
       for (let i = 0; i < 14; i++) I.puffs.push({ x: W / 2 + vr(-110, 110), y: H * 0.34 + 110, vx: vr(-160, 160), vy: vr(-60, 10), life: vr(0.4, 0.8), max: 0.8, r: vr(6, 12), col: P.bg[5] });
     });
@@ -4630,7 +4641,7 @@ SA.BattleView.create = function createBattleView(api) {
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];
     const preview = !SA.RELEASE && opts.openingDuel && SA.queenPreview;
     const sound = !preview || (opts.queenMix && opts.queenMix !== 'reference');
-    BA = sound && SA.BattleAudio && SA.Audio ? SA.BattleAudio.make({ getB: () => B, scene: BD }) : null;
+    BA = sound && SA.BattleAudio && SA.Audio ? SA.BattleAudio.make({ getB: () => B, scene: BD, clockRemaining: api.clockRemaining }) : null;
 
     const screen = document.querySelector('#screen');
     screen.innerHTML = '';

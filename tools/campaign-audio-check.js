@@ -44,6 +44,13 @@ for (const search of ['', '?lang=en', '?warAudio=0', '?warAudio=1', '?feel=1-v12
   pending.shift()();
   press(''); war.ui('install'); pending.shift()();
   assert.deepEqual(heard, ['war.ui.switch', 'war.ui.repair', 'war.ui.install']);
+  heard.length = 0;
+  press(''); war.ui('lever', 3);
+  assert.deepEqual(heard, ['war.ui.lever'], '出战事件不能被场景绘制推迟');
+  pending.shift()();
+  for (const key of ['garage', 'remove', 'medal']) { war.ui(key, 3); pending.shift()(); }
+  assert.deepEqual(heard, ['war.ui.lever', 'war.ui.board', 'war.ui.open', 'war.ui.remove', 'war.ui.close',
+    'war.ui.medal', 'war.ui.medal', 'war.ui.medal']);
 }
 const { SA, context } = loadGame();
 SA.S.load(); SA.go = () => {};
@@ -211,11 +218,15 @@ SA.Audio.campaignMusic = (name, start) => {
     finish(seconds) { state.ending = seconds; },
     dispose() { state.playing = false; state.disposed = true; } };
 };
-function start(scene, mode = 'campaign', release = false, boss = false) {
+function start(scene, mode = 'campaign', release = false, boss = false, deploy = false) {
   loaded.clear(); heard.length = 0; loops.clear(); SA.RELEASE = release;
+  if (deploy) {
+    loaded.add(boss ? 'cue.muster' : 'cue.call');
+    SA.BattleAudio.deploy(boss);
+  }
   const stage = SA.Camp.stage(0, 0);
   const b = SA.Battle.startState({ mode, boss, stageKey: '0,0', storyKey: '0,0', enemyVehicle: stage.vehicle, enemyName: stage.name });
-  return { b, audio: SA.BattleAudio.make({ getB: () => b, scene }) };
+  return { b, audio: SA.BattleAudio.make({ getB: () => b, scene, clockRemaining: () => b.left ?? 30 }) };
 }
 // 普通败局只接一次表现事件，重复同步白旗不能重复播放，规则状态保持不变。
 {
@@ -265,17 +276,17 @@ if (process.argv.includes('--installed')) {
   console.log(`普通入口检查通过：${groups.length} 组、${files.size} 条音效，${scores.length} 首短曲`);
 }
 for (const boss of [false, true]) {
-  const { b, audio } = start('qual', 'campaign', false, boss);
+  const { b, audio } = start('qual', 'campaign', false, boss, true);
   const entry = boss ? 'cue.muster' : 'cue.call', win = boss ? 'cue.crown' : 'cue.victory';
   assert.deepEqual([...loaded].filter(n => n.startsWith('cue.')), [entry, win, 'cue.ledger', 'cue.defeat', 'cue.draw']);
   const song = music.at(-1), before = state(b);
-  audio.signal(boss); audio.signal(!boss);
-  assert.deepEqual(cues(), [entry], '有配乐也要播放一次入场号令');
-  assert(song.playing);
-  assert.equal(song.level[0], 0.04);
+  assert.deepEqual(cues(), [entry], '拉杆到位时立即吹响号令');
+  assert(!song.playing);
+  audio.tick(1 / 60);
+  assert(!song.playing);
   SA.Audio.ctx().currentTime += 2;
   for (let i = 0; i < 60; i++) audio.tick(1 / 60);
-  assert.equal(song.level[0], 1, '尾音后恢复配乐');
+  assert(song.playing && !song.level, '号令播完再开配乐，不能中途压低音量');
   assert.equal(state(b), before);
   b.e.dead = true; b.ending = 5.5;
   if (boss) b.surrender = 'accepted';
@@ -289,10 +300,9 @@ for (const boss of [false, true]) {
   assert.deepEqual(cues(), [entry, win, 'cue.ledger']);
 }
 {
-  const { audio } = start('rural'), song = music.at(-1);
-  audio.signal(false);
+  const { audio } = start('rural', 'campaign', false, false, true), song = music.at(-1);
   audio.stop(); audio.tick(1 / 60);
-  assert.equal(song.level[0], 1, '暂停打断号令后，配乐不能一直被压低');
+  assert(song.playing && !song.level, '暂停打断号令后能开始配乐');
   audio.dispose();
 }
 for (const result of ['draw', 'loss', 'skip']) {
@@ -316,17 +326,12 @@ for (const result of ['draw', 'loss', 'skip']) {
   assert(heardOptions.at(-2).options.pitch < 1 && heardOptions.at(-1).options.delay > 0);
   audio.dispose();
 }
-// 没有完整配乐的比赛也要播放入场短曲。开火后或错过时机则留给炮声。
-for (const scenario of ['ready', 'fired', 'late']) {
-  const { b, audio } = start('rural', 'side');
-  loaded.delete('cue.call');
-  audio.signal(true);
-  assert.deepEqual(cues(), []);
-  if (scenario === 'fired') b.p.events.fire = 1;
-  audio.tick(scenario === 'late' ? 0.3 : 0.05);
+// 未赶上拉杆的号令不能插进已经开始的配乐。
+for (const mode of ['campaign', 'side']) {
+  const { audio } = start('rural', mode);
   loaded.add('cue.call');
-  audio.tick(0.02);
-  assert.deepEqual(cues(), scenario === 'ready' ? ['cue.call'] : []);
+  for (let i = 0; i < 300; i++) audio.tick(1 / 60);
+  assert.deepEqual(cues(), []);
   audio.dispose();
 }
 for (const [scene, track] of [['forge', 'Backyard Rumble'], ['alley', 'Brass Alley'], ['suburb', 'Loom & Steam'], ['qual', 'Iron Clash']]) {
@@ -705,6 +710,7 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
     assert(heard.includes('war.signal.focus'), '满蓄自动击发后，帧末已经失去满蓄状态');
     b.p.focus = 1; audio.tick(.01);
     audio.event('surrender-start', {});
+    for (const left of [6, 5, 5, 4, 3, 3, 2, 1, 0]) { b.left = left; audio.tick(.01); }
     b.timeout = {}; audio.event('result-start', {});
     audio.event('fire', { id: 'flamer', p: true, x: 100 });
     b.t += .12; audio.tick(.12);
@@ -713,7 +719,7 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
     assert(!heard.includes('war.signal.extinguish'));
     b.t += .15; audio.tick(.15); audio.tick(.01);
     assert.deepEqual(heard.filter(n => n.startsWith('war.signal.')),
-      ['war.signal.focus', 'war.signal.flag', 'war.signal.bell', 'war.signal.extinguish']);
+      ['war.signal.focus', 'war.signal.flag', ...Array(6).fill('war.signal.bell'), 'war.signal.extinguish']);
     audio.dispose();
   }
   for (const scene of ['rural', 'alley', 'suburb', 'qual']) {

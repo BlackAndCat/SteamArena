@@ -17,15 +17,20 @@ function fixture(reduced = false, seed = 7, transform = (x, y) => [x, y]) {
   panel.getBoundingClientRect = () => ({ left: 920, right: 1190, top: 70, bottom: 700 });
   const blueprint = { width: 400, getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }) };
   const selectors = { '.plate-name': name, '.px-stats [data-stat]': meter, '.ed-lever button': deploy, '.ed-cat .switch': shop, '.ed-panel': panel, '.ed-stage canvas': blueprint };
-  const root = { append() {}, querySelector: s => selectors[s] || null,
+  const taps = [];
+  Object.assign(shop, { dataset: { sound: 'sell' }, matches: () => false, closest: () => null, contains: el => el === shop,
+    click: () => assert.fail('猫爪不能触发交易'), dispatchEvent: () => assert.fail('猫爪不能派发输入事件') });
+  const bounds = shop.getBoundingClientRect;
+  shop.getBoundingClientRect = () => ({ ...bounds(), width: 80, height: 30 });
+  const root = { append() {}, querySelector: s => selectors[s] || null, querySelectorAll: () => [shop],
     addEventListener: (type, fn) => listeners.set(type, fn), removeEventListener: type => listeners.delete(type) };
-  const context = { window: {}, document: { createElement: () => canvas, hidden: false },
+  const context = { window: {}, document: { createElement: () => canvas, hidden: false, elementFromPoint: () => shop },
     matchMedia: () => ({ matches: reduced }), performance: { now: () => time * 1000 },
     innerWidth: 1200, innerHeight: 800, Math: Object.assign(Object.create(Math), { random }),
-    SA: { Animals: { cats: ['calico', 'soot'], paint: (g, id, x, y, r, t) => paints.push({ id, x, y, r, t }) }, Audio: { meow: () => { sounds++; } } } };
+    SA: { WarAudio: { ui: sound => taps.push(sound) }, Animals: { paw() {}, cats: ['calico', 'soot'], paint: (g, id, x, y, r, t) => paints.push({ id, x, y, r, t }) }, Audio: { meow: () => { sounds++; } } } };
   vm.runInNewContext(source, context);
   const cats = context.SA.WorkshopCats.create(root, ['pipe', 'plan', 'gear'], () => blocked);
-  return { cats, root, shop, blueprint, listeners, context,
+  return { cats, root, shop, blueprint, listeners, context, taps,
     tick(t, safe = () => true) { time = t; paints = []; cats.blueprint(400, 300, safe, transform); cats.frame(t, [500, 300]); return paints; },
     block(value) { blocked = value; }, state: () => ({ sounds, shakes, cancels, removed }) };
 }
@@ -124,6 +129,8 @@ for (let i = 4; i <= 2200; i++) {
 }
 assert.equal(regions.size, 3, '猫没有跨不同面板活动');
 assert.ok(f.state().shakes > 0);
+assert.equal(f.taps.length, f.state().shakes);
+assert(f.taps.every(sound => sound === 'sell'));
 f.cats.dispose();
 assert.equal(f.listeners.size, 0);
 assert.equal(f.state().removed, true);

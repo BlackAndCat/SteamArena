@@ -55,7 +55,7 @@ SA.WarAudio = (() => {
       ['confirm', '确认', '锁扣合上', 0.38], ['error', '操作受阻', '木槌双击', 0.36],
       ['open', '打开面板', '拉杆与滑轨', 0.34], ['close', '收起面板', '短滑回弹', 0.29],
       ['pick', '选取零件', '提起链扣', 0.32], ['install', '装上零件', '落座锁紧', 0.49],
-      ['remove', '拆回库存', '拔销松链', 0.39], ['move', '挪动与交换', '滑动卡位', 0.37],
+      ['remove', '拆回库存', '拔销松链', 0.56], ['move', '挪动与交换', '滑动卡位', 0.37],
       ['pay', '付款', '铜币入匣', 0.43], ['sell', '出售', '零钱回落', 0.43],
       ['repair', '修理', '敲击与紧固', 0.47], ['reward', '奖励揭晓', '开匣 · 铜铃', 0.43],
       ['board', '拉下黑板', '滑轨 · 木框落定', 0.37], ['lever', '推杆出战', '拨杆 · 止挡', 0.53],
@@ -140,10 +140,30 @@ SA.WarAudio = (() => {
     if (!pending) setTimeout(() => {
       const { key } = pending;
       pending = null;
-      const name = 'war.ui.' + key;
-      if (SA.Audio.ready(name)) SA.Audio.play(name);
+      if (!key) return;
+      const play = (part, delay = 0, vol = 1, pitch = 1) => {
+        const name = 'war.ui.' + part;
+        if (SA.Audio.ready(name)) SA.Audio.play(name, { delay, vol, pitch });
+      };
+      if (key === 'garage') {
+        play('board', 0, 1, 0.76);
+        play('open', 0.33, 0.94, 0.9);
+      } else if (key === 'medal') {
+        // 章面碰座、弹起轻碰、卡扣合拢，三拍随奖章下落逐渐收轻。
+        play('medal', 0, 1, 0.94);
+        play('medal', 0.24, 0.56, 1.13);
+        play('medal', 0.4, 0.34, 1.24);
+      } else if (key === 'remove') {
+        play('remove');
+        play('close', 0.15, 0.85, 0.78);
+      } else play(key);
     }, 0);
     pending = { key, priority };
+    // 拉杆在创建大幅场景贴图之前立即入队，仍压掉同一次点击的通用按钮声。
+    if (key === 'lever') {
+      pending.key = null;
+      if (SA.Audio.ready('war.ui.lever')) SA.Audio.play('war.ui.lever');
+    }
   }
   function bindUI() {
     if (!enabled) return;
