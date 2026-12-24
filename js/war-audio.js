@@ -16,10 +16,10 @@ SA.WarAudio = (() => {
     };
     if (ids) for (const id of ids.split(' ')) routes[kind][id] = name;
   }
-  group('weapon', 'giant', 'cannon_giant', 1.08, 2);
-  group('weapon', 'roll', '', 1.08, 2);
+  group('weapon', 'giant', '', 1.08, 2);
+  group('weapon', 'roll', 'cannon_giant', 1.08, 2);
   for (const key of ['giant', 'roll']) Object.assign(bank['war.weapon.' + key], { bus: 'cinema', pitch: 0 });
-  if (/[?&]queenShot=roll(?:&|$)/.test(search)) fire.cannon_giant = 'war.weapon.roll';
+  if (/[?&]queenShot=giant(?:&|$)/.test(search)) fire.cannon_giant = 'war.weapon.giant';
   group('weapon', 'mortar', 'mortar mortar_s', 0.92, 3);
   group('weapon', 'heavy', 'cannon_heavy siege_cannon', 1, 3);
   group('weapon', 'medium', 'cannon_m cannon side_cannon scatter_gun', 0.89, 4);

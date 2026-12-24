@@ -1,10 +1,16 @@
-/* 只加载生成脚本输出的短 PCM；试听不写游戏存档或音量设置。 */
+/* 只加载列出的短 PCM；试听不写游戏存档或音量设置。 */
 'use strict';
 (() => {
   const $ = selector => document.querySelector(selector);
   const { bank, fire, hit, broken, ram } = SA.WarAudio;
+  const cues = [
+    ['call', '开战号令', '普通开场'], ['muster', '低弦备战', '首领开场'],
+    ['victory', '齐奏报捷', '普通胜利'], ['crown', '双句凯旋', '首领胜利'],
+    ['ledger', '结算落款', '胜利战报'],
+  ];
   const sources = {
     ...bank,
+    ...Object.fromEntries(cues.map(([id]) => ['cue.' + id, { music: `music/cue-${id}.wav`, n: 1 }])),
     'queen.beta5': { archive: 'steam-cannon-beta5/mix-01.wav', n: 1 },
     'queen.beta6': { archive: 'steam-cannon-beta6/mix-b.wav', n: 1 },
     'queen.wreck': { path: 'trial-queen-wreck', n: 1 },
@@ -19,11 +25,12 @@
   const sections = [
     ['queen', '女王巨炮 · 开火至耳鸣', [
       ['giant', 'A · 近场爆压', '脆爆 · 短反射'],
-      ['roll', 'B · 重低轰鸣', '膛压 · 长回响'],
+      ['roll', 'B · 重低轰鸣', '已选 · 实战默认'],
       ['beta5', '第五版 01', '历史试听成片'],
       ['beta6', '第六版 B', '历史试听成片'],
       ['wreck', '独立击毁', '只含车毁'],
     ]],
+    ['cue', '短旋律 · 已有曲目', cues],
     ...additional.filter(([id]) => ['ui', 'voice', 'amb'].includes(id)),
     ['weapons', '火炮与机枪', [
       ['mortar', '臼炮', '高抛 · 炮体与机簧'],
@@ -70,17 +77,20 @@
   }
 
   async function loadClip(name, i) {
-    const { path, archive } = sources[name];
-    const response = await fetch(archive ? `out/${archive}` : `../audio/${path}-${i}.wav`);
+    const { path, archive, music } = sources[name];
+    const response = await fetch(archive ? `out/${archive}` : '../audio/' + (music || `${path}-${i}.wav`));
     const shot = name === 'war.weapon.giant' || name === 'war.weapon.roll';
-    const limit = 44 + 192000 * (shot || /^(queen\.|war\.(voice|amb)\.)/.test(name) ? 9 : 3);
-    if (!response.ok || Number(response.headers.get('content-length')) > limit) throw Error(path);
+    const bits = music ? 24 : 16, frameBytes = 2 * bits / 8;
+    const seconds = music ? 5 : shot || /^(queen\.|war\.(voice|amb)\.)/.test(name) ? 9 : 3;
+    const limit = 44 + 48000 * frameBytes * seconds;
+    if (!response.ok || Number(response.headers.get('content-length')) > limit) throw Error(name);
     const bytes = await response.arrayBuffer(), h = new DataView(bytes);
-    // 解码前核对 44 字节 PCM 文件头。只有女王分轨、人声和环境允许超过 3 秒，硬上限 9 秒。
-    if (bytes.byteLength < 48 || bytes.byteLength > limit || h.getUint32(0) !== 0x52494646 ||
+    // 五首短曲为 24 位，其他分轨为 16 位；先按格式和文件长度校验时长再解码。
+    if (bytes.byteLength < 44 + frameBytes || bytes.byteLength > limit || h.getUint32(0) !== 0x52494646 ||
         h.getUint32(8) !== 0x57415645 || h.getUint32(36) !== 0x64617461 || h.getUint16(20, true) !== 1 ||
-        h.getUint16(22, true) !== 2 || h.getUint32(24, true) !== 48000 || h.getUint16(34, true) !== 16 ||
-        h.getUint32(40, true) !== bytes.byteLength - 44) throw Error(path);
+        h.getUint16(22, true) !== 2 || h.getUint32(24, true) !== 48000 || h.getUint16(34, true) !== bits ||
+        h.getUint16(32, true) !== frameBytes || (bytes.byteLength - 44) % frameBytes ||
+        h.getUint32(40, true) !== bytes.byteLength - 44) throw Error(name);
     const clip = await decoder.decodeAudioData(bytes);
     return shot ? cinema(clip) : clip;
   }
@@ -166,7 +176,7 @@
       const group = [];
       for (const [key, label, note, burst, count = 1] of entries) {
         const kind = { hits: 'hit', weapons: 'weapon', special: 'weapon' }[id] || id;
-        const name = id === 'queen' ? (sources['queen.' + key] ? 'queen.' : 'war.weapon.') + key : `war.${kind}.${key}`;
+        const name = sources[`${id}.${key}`] ? `${id}.${key}` : `war.${id === 'queen' ? 'weapon' : kind}.${key}`;
         const button = document.createElement('button');
         button.className = 'card';
         button.innerHTML = `<b>${label}<kbd></kbd></b>
@@ -251,7 +261,7 @@
       history.replaceState(null, '', '#' + ($('#filter').value || 'sounds'));
       stop(`已选择 ${selected().length} 项 · 连放仅播放当前类别`);
     };
-    for (const [id, label] of [['', '全部'], ['queen', '女王巨炮'], ['ui', '界面操作'], ['voice', '观众人声'], ['amb', '环境循环']]) {
+    for (const [id, label] of [['', '全部'], ['queen', '女王巨炮'], ['cue', '短旋律'], ['ui', '界面操作'], ['voice', '观众人声'], ['amb', '环境循环']]) {
       const button = document.createElement('button');
       button.textContent = label;
       button.dataset.id = id;
@@ -311,7 +321,7 @@
       for (const sample of samples) if (sample.name === name) waveform(sample);
     }));
     shortcuts();
-    if (!active) status.textContent = `${samples.filter(s => !s.button.disabled).length} 项试听 · ${[...clips.values()].flat().length} 条短音效已就绪 · 按卡片右上角的键可直接播放`;
+    if (!active) status.textContent = `${samples.filter(s => !s.button.disabled).length} 项试听 · ${[...clips.values()].flat().length} 条短音频已就绪 · 按卡片右上角的键可直接播放`;
   }
   init().catch(error => {
     status.textContent = '本机素材加载不完整。请在项目根目录运行 python tools/build-war-reference-audio.py 后刷新。';

@@ -4,20 +4,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const { loadGame } = require('./game-runtime');
 // 独立页面：使用替身记录输入事件，交易和修理合并为一次反馈，禁用时不注册监听。
-for (const enabled of [false, true]) {
+for (const search of ['', '?warAudio=1', '?warAudio=1&queenShot=roll', '?warAudio=1&queenShot=giant']) {
   const listeners = {}, loaded = [], heard = [], pending = [];
   const host = { SA: { Audio: {
     load: names => loaded.push(...names),
     ready: name => loaded.includes(name), play: name => heard.push(name),
-  } }, location: { search: enabled ? '?warAudio=1&queenShot=roll' : '' },
+  } }, location: { search },
   document: { addEventListener: (key, listener) => { listeners[key] = listener; } },
   setTimeout: fn => pending.push(fn) };
   host.window = host;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/war-audio.js'), 'utf8'), host);
   const war = host.SA.WarAudio;
   war.bindUI();
-  assert.equal(war.fire.cannon_giant, enabled ? 'war.weapon.roll' : 'war.weapon.giant');
-  if (!enabled) {
+  assert.equal(war.fire.cannon_giant, search.endsWith('=giant') ? 'war.weapon.giant' : 'war.weapon.roll');
+  if (!search) {
     war.ui('install');
     assert(!Object.keys(listeners).length && !loaded.length && !pending.length);
     continue;
@@ -644,7 +644,7 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
   const queen = SA.BattleAudio.make({ getB: () => opening, scene: opening.opts.scene });
   queen.event('fire', { id: 'cannon_giant', p: false, x: 300 });
   queen.cue('blast');
-  assert(heard.includes('war.weapon.giant') && !heard.includes('trial.queen.blast'));
+  assert(heard.includes('war.weapon.roll') && !heard.includes('trial.queen.blast') && !heard.includes('war.weapon.giant'));
   assert(!heard.includes('trial.queen.wreck'));
   assert.deepEqual(cinemaCalls.at(-1).find(call => call[0] === 'ring'), ['ring', false, true]);
   queen.event('break', { id: 'tank_s', x: 200 });
@@ -653,7 +653,7 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
   queen.stop();
   SA.Audio.ctx().currentTime += 1;
   queen.tick(1 / 60);
-  const resumed = heardOptions.filter(o => o.name === 'war.weapon.giant').at(-1);
+  const resumed = heardOptions.filter(o => o.name === 'war.weapon.roll').at(-1);
   assert.equal(resumed.options.offset, 4, '耳鸣中途暂停应续接到同一位置');
   assert(Math.abs(resumed.options.vol * bank[resumed.name].vol - SA.Audio.BANK['trial.queen.blast'].vol) < 1e-10);
   queen.cue('impact');
