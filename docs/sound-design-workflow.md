@@ -45,11 +45,12 @@
 
 ### 本机音效试听与模块对照
 
-`tools/out/war-sfx-pack/` 的原录音与剪辑混音限本机对照，尚未核实再分发许可。生成脚本列出各层源文件和处理参数；混音输出 `audio/generated/war/` 由 Git 忽略。普通入口使用原游戏音效和新版短曲。
+普通入口默认启用已通过的混音及 12 首短曲。`tools/out/war-sfx-pack/` 的原录音与剪辑混音限本机使用，尚未核实再分发许可。生成脚本列出各层源文件和处理参数；混音输出 `audio/generated/war/` 由 Git 忽略。仅拉取源码的其他机器需从本地参考库生成混音；缺失的分轨沿用可用的原声，短曲随仓库提供。
 
 1. 本机具备两套参考库时，在项目根目录运行 `python tools/build-war-reference-audio.py`。脚本先核对每条 WAV 的格式、采样率、声道数和时长，拒绝达到 30 秒的文件。战争参考库单次取样最长 3 秒，环境循环最长取 9 秒。片段做起音对齐、声部分层、衰减、短时响度配平和立体声反射。
 2. 用 `python tools/serve.py` 开启本地预览。[音效试听台](http://localhost:5173/tools/war-reference-audition.html)可单击、连放和按键切换。[模块名称对照](http://localhost:5173/tools/war-reference-audition.html#names)可按正式名称、口述别名和 ID 检索。本轮排除双足底盘、腿部附件、机甲头盔和骑士臂，保留四足。
-3. [进游戏对照](http://localhost:5173/?warAudio=1)只对本次页面生效。按双方实装模块预载；单条未就绪时用原声。机枪和机炮按每次真实开火选取变体。直击在 `impact` 按目标 ID 发声，即使装甲挡住且未扣血也能响；跳弹在 `ricochet` 发声，后续 `impact` 跳过。
+3. [直接进游戏](http://localhost:5173/)即可使用混音，旧链接 `?warAudio=1` 仍有效。[原声音效对照](http://localhost:5173/?warAudio=0)只对本次页面生效。车间与院子环境在标题页预载，切页后只保留当前一条。出战时按双方实装模块预载；机枪和机炮按每次真实开火选取变体。直击在 `impact` 按目标 ID 发声，即使装甲挡住且未扣血也能响；跳弹在 `ricochet` 发声，后续 `impact` 跳过。
+4. 本机运行 `node tools/campaign-audio-check.js --installed` 核验普通入口注册、所有音效变体及短曲的路径、格式、时长和事件分派。缺少任一分轨会报出文件路径。无参考库的环境省略 `--installed`，只检查仓库短曲和静默分派。
 
 **[女王巨炮](http://localhost:5173/tools/war-reference-audition.html#queen)**：用户选定 [B · 重低轰鸣](http://localhost:5173/?warAudio=1)，作为本机实战混音默认炮声。[A · 近场爆压](http://localhost:5173/?warAudio=1&queenShot=giant) 保留作对照。两者从 0.90 秒起沿用第十七批分轨的 8 秒双耳耳鸣，车毁另在实际终结时触发。试听台离线模拟默认序战增益和总线压缩，实战仍按玩家设置混音。可对照本机 `tools/out/steam-cannon-beta5/mix-01.wav`、`steam-cannon-beta6/mix-b.wav` 两条历史成片，缺失时灰显。
 
@@ -64,7 +65,7 @@
 以 `index.html` 当前可用玩法和本机混音为准。按用途计组，变体、同一音源的多次触发和不同音量不重复算。排除双足系列、独立样机、未接入主页面的出征模式、长配乐和角色对白。
 
 - `js/war-audio.js` 共 109 组、139 条本机音频，含巨炮 A 对照。57 件模块都有受击、破坏映射，20 件火力模块都有发射映射。另有原游戏的车毁、发动机、鱼叉收链、广播、猫叫等声音。试听卡数包含连射示例和历史成片。
-- [短旋律](http://localhost:5173/tools/war-reference-audition.html#cue)按 1～5 顺序为开战号令 1.59 秒、低弦备战 1.89 秒、齐奏报捷 2.97 秒、双句凯旋 4.49 秒、结算落款 1.66 秒。保留第 3 首原文件，另四首重新编曲。[旧版对照](http://localhost:5173/tools/war-reference-audition.html#old)从本机 `tools/out/cues-b2cee9f/` 读取四首原曲。前两首分别用于普通和首领开场，有整曲时跳过；中间两首用于玩家取胜且留场至少 5 秒的对战；最后一首用于普通胜利战报。女王序战单独编排。领奖四音共 0.75 秒，归界面提示。
+- [短旋律](http://localhost:5173/tools/war-reference-audition.html#cue)按 1～5 顺序为开战号令 1.59 秒、低弦备战 1.89 秒、齐奏报捷 2.97 秒、双句凯旋 4.49 秒、结算落款 1.66 秒。保留第 3 首原文件，另四首重新编曲。[旧版对照](http://localhost:5173/tools/war-reference-audition.html#old)从本机 `tools/out/cues-b2cee9f/` 读取四首原曲。前两首分别用于普通和首领开场，起奏时短暂压低战役配乐，尾音期间恢复；中间两首用于玩家取胜且留场至少 5 秒的对战；最后一首用于普通胜利战报。女王序战单独编排。领奖四音共 0.75 秒，归界面提示。
 - 重建短曲：在装有 NumPy 和 SciPy 的 Python 环境先运行 `python tools/build-arena-cues.py --fetch`，再运行 `python tools/build-arena-cues.py`。原始单音逐条检查 WAV 元数据，拒绝达到 30 秒的文件，只缓存每条前 3 秒。生成器禁止写入 `cue-victory.wav`，`node tools/campaign-audio-check.js` 检查其 SHA256 和全部短曲格式。
 
 **新增 16 组本机音效**（含 2 条环境循环）：

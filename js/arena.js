@@ -130,6 +130,7 @@ SA.Arena = (() => {
     // 只预载已选场次的交火声，真正进场后才开启配乐。
     if (!SA.RELEASE && cur?.number)
       SA.BattleAudio?.prepareCampaign?.(D.vehicle, cur.v, SA.Scenes.pick({ mode: 'campaign', storyKey: cur.key }));
+    else if (cur?.v) SA.BattleAudio?.prepareWar?.(cur.player || D.vehicle, cur.v);
     const s = SA.V.stats(cur?.player || D.vehicle);
     root.append(
       h('section', { class: 'ar-chalk' }, board(list, cur)),

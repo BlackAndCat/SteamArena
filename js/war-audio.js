@@ -2,7 +2,9 @@
 window.SA = window.SA || {};
 SA.WarAudio = (() => {
   const search = window.location?.search || '';
-  const enabled = /[?&]warAudio=1(?:&|$)/.test(search);
+  // 普通入口默认使用已通过的混音。保留原声对照开关，旧版试驾和独立巨炮比稿仍按原方案播放。
+  const comparison = /[?&]feel=(?:queen|[12]-(?:base|rules|motion|prev|v\d+))(?:&|$)/.test(search);
+  const enabled = !/[?&]warAudio=0(?:&|$)/.test(search) && (!comparison || /[?&]warAudio=1(?:&|$)/.test(search));
   const excluded = new Set(['biped', 'leg_spring', 'leg_booster', 'mech_helm', 'knight_gun',
     'knight_cannon', 'knight_shield', 'knight_hammer', 'knight_sword', 'knight_fist']);
   const fire = {}, hit = {}, broken = {}, ram = {}, bank = {};
@@ -146,6 +148,7 @@ SA.WarAudio = (() => {
   function bindUI() {
     if (!enabled) return;
     SA.Audio.load(Object.keys(bank).filter(name => name.startsWith('war.ui.')));
+    SA.Audio.load(['war.amb.garage', 'war.amb.yard']);
     document.addEventListener('visibilitychange', room);
     document.addEventListener('click', e => {
       const button = e.target.closest?.('button,[role="button"]');

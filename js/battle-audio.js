@@ -415,10 +415,9 @@ SA.BattleAudio = (() => {
       }
     }
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
-    // 整曲从入场就开始播放。只有没有整曲的场次才需要独立开场号令，避免两个节拍叠在一起。
+    // 入场号令与本场武器一起预载。女王序战的广播与镜头已有独立编排。
     if (cues) {
-      const names = [cues.win, 'cue.ledger', 'cue.defeat', 'cue.draw'];
-      if (!music) names.push(cues.entry);
+      const names = [cues.entry, cues.win, 'cue.ledger', 'cue.defeat', 'cue.draw'];
       if (!b.opts.replay) {
         if (b.opts.qualifier) names.push('cue.qualified');
         else if (b.opts.mode === 'tournament') names.push('cue.champion');
@@ -447,9 +446,16 @@ SA.BattleAudio = (() => {
     const diesel = sound.dieselTracks, idle = sound.dieselIdle;
     const pistonState = () => ({ vent: 0, stroke: 0, warm: 0, burst: 0 });
     const pistons = (diesel || sound.steamTracks) && { p: pistonState(), e: pistonState() };
-    const scene = sound.audienceScene, crowd = scene && spectators(scene, contactAudio, sound.risingCrowd, sound.venue, war);
+    // 正式友谊赛、锦标赛与街头赛也使用大赛场。保留开发试驾自己的看台版本。
+    const arena = war && !campaign && !b.trial && o.scene === 'qual' &&
+      (b.opts.friendlyId || b.opts.mode === 'tournament' || b.opts.mode === 'street');
+    if (arena) SA.Audio.load(['war.amb.qual', 'war.voice.qual.react', 'war.voice.qual.win',
+      'trial.venue.qual.react', 'trial.venue.qual.win']);
+    const venue = arena ? 'qual' : sound.venue;
+    const scene = arena ? 'qual' : sound.audienceScene;
+    const crowd = scene && spectators(scene, contactAudio, sound.risingCrowd, venue, war);
     const factory = war && b.opts.mode === 'side' && o.scene === 'suburb';
-    const environment = war && (factory ? 'war.amb.suburb' : sound.venue && 'war.amb.' + sound.venue);
+    const environment = war && (factory ? 'war.amb.suburb' : venue && 'war.amb.' + venue);
     if (factory) SA.Audio.load([environment]);
     const bed = scene === 'alley' ? 'trial.crowd.alley.bed' : 'trial.stand.crowd';
     const steel = sound.steelImpact, show = !crowd && sound.arenaShow;
@@ -513,7 +519,7 @@ SA.BattleAudio = (() => {
 
     // 徽章落地后还有约 1.3 秒才接管车辆。手动跳过时减轻号令，避免盖住立即打出的第一炮。
     function signal(skipped) {
-      if (!cues || music || st.signaled || st.disposed) return;
+      if (!cues || st.signaled || st.disposed || st.paused) return;
       st.signaled = true;
       st.signalVol = skipped ? 0.68 : 1;
       st.waitForSignal = 0.22;
@@ -523,7 +529,12 @@ SA.BattleAudio = (() => {
     function playSignal() {
       if (!SA.Audio.ready(cues.entry) || SA.Audio.ctx()?.state === 'suspended') return;
       st.waitForSignal = 0;
-      SA.Audio.play(cues.entry, { vol: st.signalVol });
+      const source = SA.Audio.play(cues.entry, { vol: st.signalVol });
+      // 只有真正起奏才压低配乐。按音频时钟衔接尾音，避免快进、慢动作或解码失败留下静音。
+      if (source && music && SA.Audio.ctx()) {
+        music.setLevel(0.04, 0.055);
+        st.restoreMusicAt = SA.Audio.ctx().currentTime + source.buffer.duration - 0.28;
+      }
     }
 
     // 序幕镜头由视图传入提示，音量包络与广播按真实音频秒数推进，不被炮弹慢动作拉长音高。
@@ -1168,6 +1179,10 @@ SA.BattleAudio = (() => {
       }
       // 致命伤先于判胜帧到达。保留这一拍的实扣到下一次留场更新，双方获胜都使用同一次终结力度。
       const ending = b.watching || ((campaign || cues) && b.ending > 0);
+      if (st.restoreMusicAt != null && (ending || SA.Audio.ctx().currentTime >= st.restoreMusicAt)) {
+        st.restoreMusicAt = null;
+        if (!ending) music.setLevel(1, 0.32);
+      }
       if (st.waitForSignal > 0) {
         st.waitForSignal -= dt;
         if (ending || b.p.events.fire) st.waitForSignal = 0;
@@ -1252,6 +1267,10 @@ SA.BattleAudio = (() => {
       if (!st.paused && st.queen) st.queen.pausedAt = SA.Audio.ctx().currentTime;
       st.paused = true;
       st.waitForSignal = 0;
+      if (st.restoreMusicAt != null) {
+        st.restoreMusicAt = null;
+        music.setLevel(1, 0);
+      }
       music?.pause();
       cinema?.stop();
       SA.Audio?.stop('bt-cinema-crowd');
@@ -1268,5 +1287,5 @@ SA.BattleAudio = (() => {
     return { event, observe: crowd?.observe, tick, entryTick, stop: silence, dispose, signal, cue, vent, harpoon };
   }
 
-  return { make, prepare, prepareCampaign, report };
+  return { make, prepare, prepareCampaign, prepareWar, report };
 })();

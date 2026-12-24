@@ -31,6 +31,7 @@ SA.nav = (name, arg, quiet) => {
   if (name === 'garage' && !SA.Camp.has('garage')) name = 'arena';
   if (SA.S.d.opening?.phase === 'build' && name === 'arena') {
     if (SA.S.openingReady()) {
+      SA.WarAudio?.ui('lever');
       SA.S.arenaEntries('camp').find(e => e.next).start();
       return;
     }
@@ -39,7 +40,11 @@ SA.nav = (name, arg, quiet) => {
   // 教程期间从车间直接赴下一场。战报下方的静默重绘和重新整备都不能自动开战。
   if (name === 'arena' && !quiet && SA.current === 'garage' && SA.Camp.inPasture() && SA.V.stats(SA.S.d.vehicle).canDeploy) {
     const next = SA.S.arenaEntries('camp').find(e => e.next);
-    if (next) { SA.StoryDev.before({ key: next.key, replay: false }, () => next.start()); return; }
+    if (next) {
+      SA.WarAudio?.ui('lever');
+      SA.StoryDev.before({ key: next.key, replay: false }, () => next.start());
+      return;
+    }
   }
   if (!SA.Camp.inPasture() && SA.Story.enterPipStory(name)) return;
   if (name === 'arena') SA.Arena.open(arg, quiet);

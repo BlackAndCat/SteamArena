@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const { loadGame } = require('./game-runtime');
 // 独立页面：使用替身记录输入事件，交易和修理合并为一次反馈，禁用时不注册监听。
-for (const search of ['', '?warAudio=1', '?warAudio=1&queenShot=roll', '?warAudio=1&queenShot=giant']) {
+for (const search of ['', '?lang=en', '?warAudio=0', '?warAudio=1', '?feel=1-v12', '?feel=queen', '?queenShot=giant', '?warAudio=1&queenShot=roll', '?warAudio=1&queenShot=giant']) {
   const listeners = {}, loaded = [], heard = [], pending = [];
   const host = { SA: { Audio: {
     load: names => loaded.push(...names),
@@ -17,16 +17,17 @@ for (const search of ['', '?warAudio=1', '?warAudio=1&queenShot=roll', '?warAudi
   const war = host.SA.WarAudio;
   war.bindUI();
   assert.equal(war.fire.cannon_giant, search.endsWith('=giant') ? 'war.weapon.giant' : 'war.weapon.roll');
-  if (!search) {
+  if (search === '?warAudio=0' || search.startsWith('?feel=')) {
     war.ui('install');
     assert(!Object.keys(listeners).length && !loaded.length && !pending.length);
     continue;
   }
-  assert(loaded.length === 21 && loaded.every(name => war.bank[name].bus === 'ui'));
+  assert(war.enabled);
+  assert.equal(loaded.filter(name => war.bank[name].bus === 'ui').length, 21);
+  assert.deepEqual(loaded.filter(name => name.startsWith('war.amb.')), ['war.amb.garage', 'war.amb.yard']);
   const room = new Map();
   host.SA.Audio.stop = key => room.delete(key);
   host.SA.Audio.loop = (name, key) => room.set(key, name);
-  loaded.push('war.amb.garage', 'war.amb.yard');
   for (const [page, name] of [['garage', 'war.amb.garage'], ['arena', 'war.amb.yard'], ['battle', undefined]]) {
     host.SA.current = page;
     war.room();
@@ -55,6 +56,11 @@ SA.S.d.vehicle = SA.V.fromCells('音频回归车', [
 context.setInterval = () => 1; context.clearInterval = () => {};
 for (const name of ['war-audio.js', 'audio.js', 'battle-audio.js'])
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', name), 'utf8'), context, { filename: name });
+assert(SA.WarAudio.enabled, '普通入口必须默认启用混音');
+for (const [name, spec] of Object.entries(SA.WarAudio.bank))
+  assert.equal(SA.Audio.BANK[name], spec, name + ' 未注册到普通入口');
+// 先单独检查原声对照，后半部分恢复普通入口；不能由测试手动补注册音频表。
+SA.WarAudio.enabled = false;
 // 用最小音频宿主检查真实合成控制器。静音必须取消尚未开口的广播和未来耳鸣，不能等物理帧清理。
 {
   const sources = [], gains = [], filters = [];
@@ -190,7 +196,10 @@ SA.Audio.cinematic = () => {
 };
 SA.Audio.load = (names = []) => { for (const name of names) loaded.add(name); };
 SA.Audio.ready = name => loaded.has(name);
-SA.Audio.play = (name, options) => { heard.push(name); heardOptions.push({ name, options }); return { name, options }; };
+SA.Audio.play = (name, options) => {
+  heard.push(name); heardOptions.push({ name, options });
+  return { name, options, buffer: { duration: name === 'cue.muster' ? 1.89 : 1.59 } };
+};
 SA.Audio.loop = (name, key) => loops.set(key, name);
 SA.Audio.stop = key => loops.delete(key);
 SA.Audio.stopEffects = () => loops.clear(); SA.Audio.duck = () => {};
@@ -227,42 +236,64 @@ const reactions = () => heard.filter(name => /^trial\.(crowd|venue)\./.test(name
 const cues = () => heard.filter(name => name.startsWith('cue.'));
 const scores = Object.keys(SA.Audio.BANK).filter(n => n.startsWith('cue.'));
 assert.equal(scores.length, 12);
-for (const name of scores) {
-  const p = path.join(__dirname, '..', 'audio', SA.Audio.file(name, 0));
+function checkClip(name, variant, bits, min, max) {
+  const p = path.join(__dirname, '..', 'audio', SA.Audio.file(name, variant));
   const fd = fs.openSync(p, 'r'), header = Buffer.alloc(44);
   try { assert.equal(fs.readSync(fd, header), 44); } finally { fs.closeSync(fd); }
+  assert.equal(header.toString('ascii', 0, 4), 'RIFF', p);
   assert.equal(header.toString('ascii', 8, 12), 'WAVE');
   assert.equal(header.toString('ascii', 36, 40), 'data');
-  assert.deepEqual([20, 22, 32, 34].map(i => header.readUInt16LE(i)), [1, 2, 6, 24]);
+  const stride = 2 * bits / 8;
+  assert.deepEqual([20, 22, 32, 34].map(i => header.readUInt16LE(i)), [1, 2, stride, bits], p);
   assert.equal(header.readUInt32LE(24), 48000);
-  const seconds = header.readUInt32LE(40) / (6 * 48000);
-  assert(seconds >= 1 && seconds <= 5);
+  const seconds = header.readUInt32LE(40) / (stride * 48000);
+  assert(seconds >= min && seconds <= max, p);
   assert.equal(fs.statSync(p).size, 44 + header.readUInt32LE(40));
   if (name === 'cue.victory') assert.equal(require('node:crypto').createHash('sha256')
     .update(fs.readFileSync(p)).digest('hex'), '8125a1a8a5a25838d4f3ff81e4272449f250de98c65314fe657f4b3361391dab');
 }
+for (const name of scores) checkClip(name, 0, 24, 1, 5);
+// 本机验收要求每个变体都在正式入口所指的位置；无参考库的环境仍能跑下方的事件测试。
+if (process.argv.includes('--installed')) {
+  const files = new Set(), groups = Object.entries(SA.WarAudio.bank);
+  for (const [name, spec] of groups) for (let i = 0; i < spec.n; i++) {
+    checkClip(name, i, 16, 0.01, 9);
+    files.add(SA.Audio.file(name, i));
+  }
+  assert.equal(groups.length, 109);
+  assert.equal(files.size, 139);
+  console.log(`普通入口检查通过：${groups.length} 组、${files.size} 条音效，${scores.length} 首短曲`);
+}
 for (const boss of [false, true]) {
   const { b, audio } = start('qual', 'campaign', false, boss);
   const entry = boss ? 'cue.muster' : 'cue.call', win = boss ? 'cue.crown' : 'cue.victory';
-  assert.deepEqual([...loaded].filter(n => n.startsWith('cue.')), [win, 'cue.ledger', 'cue.defeat', 'cue.draw']);
-  assert(!loaded.has(entry));
+  assert.deepEqual([...loaded].filter(n => n.startsWith('cue.')), [entry, win, 'cue.ledger', 'cue.defeat', 'cue.draw']);
   const song = music.at(-1), before = state(b);
   audio.signal(boss); audio.signal(!boss);
-  assert.deepEqual(cues(), [], '整曲开始后不能再叠加入场短曲');
+  assert.deepEqual(cues(), [entry], '有配乐也要播放一次入场号令');
   assert(song.playing);
+  assert.equal(song.level[0], 0.04);
+  SA.Audio.ctx().currentTime += 2;
   for (let i = 0; i < 60; i++) audio.tick(1 / 60);
-  assert.equal(song.level, undefined, '入场不能为无声的号令压低整曲');
+  assert.equal(song.level[0], 1, '尾音后恢复配乐');
   assert.equal(state(b), before);
   b.e.dead = true; b.ending = 5.5;
   if (boss) b.surrender = 'accepted';
   for (let i = 0; i < 30; i++) audio.tick(1 / 60);
-  assert.deepEqual(cues(), [], '最后一击先于胜利乐句');
+  assert.deepEqual(cues(), [entry], '最后一击先于胜利乐句');
   assert(song.ending <= 0.56);
   for (let i = 0; i < 210; i++) audio.tick(1 / 60);
   audio.stop(); audio.tick(1 / 60); audio.dispose();
-  assert.deepEqual(cues(), [win]);
+  assert.deepEqual(cues(), [entry, win]);
   SA.BattleAudio.report(b.opts);
-  assert.deepEqual(cues(), [win, 'cue.ledger']);
+  assert.deepEqual(cues(), [entry, win, 'cue.ledger']);
+}
+{
+  const { audio } = start('rural'), song = music.at(-1);
+  audio.signal(false);
+  audio.stop(); audio.tick(1 / 60);
+  assert.equal(song.level[0], 1, '暂停打断号令后，配乐不能一直被压低');
+  audio.dispose();
 }
 for (const result of ['draw', 'loss', 'skip']) {
   const { b, audio } = start('rural');
@@ -285,7 +316,7 @@ for (const result of ['draw', 'loss', 'skip']) {
   assert(heardOptions.at(-2).options.pitch < 1 && heardOptions.at(-1).options.delay > 0);
   audio.dispose();
 }
-// 只有没有完整配乐的比赛才补入场短曲。开火后或错过时机则留给炮声。
+// 没有完整配乐的比赛也要播放入场短曲。开火后或错过时机则留给炮声。
 for (const scenario of ['ready', 'fired', 'late']) {
   const { b, audio } = start('rural', 'side');
   loaded.delete('cue.call');
@@ -572,7 +603,6 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
   assert.equal(hit.boiler, hit.pressure_tank);
   assert.equal(new Set([hit.boiler, hit.water, hit.armor, hit.track]).size, 4);
   SA.WarAudio.enabled = true;
-  Object.assign(SA.Audio.BANK, bank);
   const { b, audio } = start('rural');
   assert(loaded.has(fire.cannon_heavy) && loaded.has(hit.boiler) && loaded.has(hit.water));
   loaded.add('mechanism.lock'); // 测试车只装重炮，下面逐件模拟其他武器。
@@ -652,6 +682,18 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
   audio.event('impact', { id: 'water', car: true, w: 'cannon_heavy', p: true, x: 200 });
   assert.deepEqual(heard, ['trial.blast', 'trial.steel.shell']);
   audio.dispose();
+  for (const mode of ['tournament', 'street', 'friendly']) {
+    const { b, audio: first } = start('qual', mode);
+    first.dispose();
+    if (mode === 'friendly') b.opts.friendlyId = 'test';
+    loaded.clear();
+    const sound = SA.BattleAudio.make({ getB: () => b, scene: 'qual' });
+    sound.tick(1 / 60);
+    assert.equal(loops.get('bt-crowd'), 'war.amb.qual', mode);
+    assert(loaded.has('war.voice.qual.react') && loaded.has('war.voice.qual.win'));
+    sound.dispose();
+    assert(!loops.size);
+  }
   {
     const { b, audio } = start('suburb', 'side');
     audio.tick(1/60);
