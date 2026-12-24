@@ -993,7 +993,11 @@ SA.UI = (() => {
     let damage = null;
     if (group === 'qualifier' && received?.length && res.dealtParts?.length) {
       const enemy = vehiclePreview(res.opts.enemyVehicle, 3, 'dealt');
-      damage = h('details', { class: 'report-damage' }, h('summary', {}, SA.Config.text('loss_dealt')),
+      damage = h('details', {
+        class: 'report-damage',
+        // 展开后才知道图纸的高度。只滚到能看全翻页键的位置，收起时不抢焦点。
+        ontoggle: ({ currentTarget: detail }) => { if (detail.open) detail.scrollIntoView({ block: 'nearest' }); },
+      }, h('summary', {}, SA.Config.text('loss_dealt')),
         h('div', { class: 'result-plan result-repair with-losses' }, h('div', { class: 'loss-cars' }, enemy), damageReport(res, enemy)));
     }
     const outcome = () => h('div', { class: 'report-outcome' }, heatRecord(res),

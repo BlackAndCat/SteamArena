@@ -462,7 +462,14 @@ function checkLeagueReport() {
     SA.UI.afterBattle(won);
     if (!i) {
       assert(won.dealt > 0);
-      reportDetail(modal, 'report-damage', SA.Config.text('loss_dealt'));
+      const damage = reportDetail(modal, 'report-damage', SA.Config.text('loss_dealt'));
+      const scrolls = [];
+      damage.scrollIntoView = ({ block }) => scrolls.push(block);
+      for (const open of [true, false]) {
+        damage.open = open;
+        damage.events.toggle({ currentTarget: damage });
+        assert.deepEqual(scrolls, ['nearest'], '海选实伤只在展开图纸时把翻页键带入视口');
+      }
     } else assert.equal(find(modal, 'report-damage'), 0);
     assert.equal(find(modal, 'league-pass'), 0);
     assert.equal(SA.S.d.camp.qualifiers.wins, i + 1);
