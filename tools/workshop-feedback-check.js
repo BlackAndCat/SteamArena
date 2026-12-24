@@ -345,6 +345,40 @@ function chassisRows() {
   elements.findLast(el => el['data-page-key'] === 'editor:undo').dispatch('click');
   assert.strictEqual(v.body[10][7].mt, 3, '无效拖动多消耗了一次撤销');
   assert.strictEqual(SA.S.invCount('quad', 3), 3);
+  // 用退回的黄铜履带接长，再把四足正对两段履带。居中和偏放应走同一套整组换装规则。
+  const rowFor = key => tab('mobility').find(el => el['data-page-key'] === 'inventory:' + key);
+  drag(rowFor('track'), 6);
+  assert.strictEqual(SA.V.countIds(v).track, 2);
+  const tracks = assets(), cash = SA.S.d.money;
+  drag(rowFor('quad@3'), 7);
+  assert.strictEqual(v.body[10][5]?.id, 'quad', '正对两段履带时无法换成四足');
+  assert.strictEqual(SA.V.countIds(v).track || 0, 0);
+  assert.strictEqual(SA.S.stockOptions('track', 1).length, 1);
+  assert.strictEqual(SA.S.stockOptions('track', 3).length, 1);
+  assert.strictEqual(SA.S.stockOptions('quad', 3).length, 2);
+  assert.strictEqual(SA.S.d.money, cash);
+  drag(rowFor('quad@3'), 11);
+  assert.strictEqual(SA.V.countIds(v).quad, 2);
+  const pair = assets();
+  drag(rowFor('quad@3'), 9);
+  assert.strictEqual(assets(), pair, '同型底盘跨两件时误拆原件');
+  for (let i = 0; i < 2; i++) elements.findLast(el => el['data-page-key'] === 'editor:undo').dispatch('click');
+  assert.strictEqual(assets(), tracks, '撤销整组换装没有恢复两种材料的履带');
+  drag(rowFor('quad@3'), 9);
+  assert.strictEqual(v.body[10][7]?.id, 'quad');
+  assert.strictEqual(SA.S.stockOptions('track', 1).length, 1);
+  assert.strictEqual(SA.S.stockOptions('track', 3).length, 1);
+  elements.findLast(el => el['data-page-key'] === 'editor:undo').dispatch('click');
+  assert.strictEqual(assets(), tracks, '偏放换装后撤销没有恢复原车');
+  v.body[10][7].hp--;
+  const hurt = assets();
+  drag(rowFor('quad@3'), 7);
+  assert.strictEqual(assets(), hurt, '整组换装绕过了受损件维修');
+  v.body[10][7].hp++;
+  v.body[10][9] = SA.newCell('plate', 1);
+  const armored = assets();
+  drag(rowFor('quad@3'), 8);
+  assert.strictEqual(assets(), armored, '底盘连带覆盖了端部甲片');
   return true;
 }
 

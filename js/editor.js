@@ -962,12 +962,19 @@ SA.Editor = (() => {
   function placement(key, sp, item) {
     const id = kid(key), layer = SA.V.layerOf(id), v = veh(), { r, c } = sp;
     if (!SA.V.boxInRegion(v, r, c, sp.w, sp.h)) return { error: SA.Config.text("vehicle_bd09be8e512a") };
-    if (sp.hits.length > 1) return { error: SA.Config.text("editor_3c28233de0ef") };
-    const cur = sp.hits[0] || null;
+    let cur = sp.hits.length === 1 ? sp.hits[0] : null;
     // 无货模板只作比较。压到同款实物不能把已经安装的零件拆回仓库。
     if (cur && stockKey(cur.cell) === key) return { same: cur };
     if (cur && hurt(cur.cell)) return { hurt: cur, error: SA.Config.text("editor_3d2872b94543", M[cur.cell.id].name) };
     const clash = M[id].layer === 'chassis' ? SA.V.chassisClash(v, id, cur) : [];
+    // 自由车间换底盘本就会整组退回异型底盘。正对两段履带时也只允许覆盖这批退库件。
+    if (sp.hits.length > 1 && (!st.freeWorkshop || !sp.hits.every(hit => clash.some(o => o.cell === hit.cell))))
+      return { error: SA.Config.text("editor_3c28233de0ef") };
+    // 偏放只压到其中一段时，预览和退库也按整组计数。
+    if (st.freeWorkshop && cur && cur.cell.id === clash[0]?.cell.id) {
+      clash.unshift(cur);
+      cur = null;
+    }
     const damaged = clash.find(o => hurt(o.cell));
     if (damaged) return { error: SA.Config.text("editor_00b2f48b7a4e", M[damaged.cell.id].name) };
     const test = SA.V.clone(v);
@@ -985,7 +992,10 @@ SA.Editor = (() => {
     const before = st.stats, after = SA.V.stats(plan.test, { deferHeat: true });
     const rate = s => Math.round(s.power * 100), speed = s => (s.topSpeed * K.KMH).toFixed(1);
     const old = plan.cur || plan.clash[0], changes = [];
-    if (old) changes.push(`${fullName(old.cell.id, old.cell.mt || 1)} → ${M[kid(plan.key)].name}`);
+    if (old) {
+      const label = !plan.cur && plan.clash.length > 1 ? `${M[old.cell.id].name} ×${plan.clash.length}` : fullName(old.cell.id, old.cell.mt || 1);
+      changes.push(`${label} → ${M[kid(plan.key)].name}`);
+    }
     if (rate(before) !== rate(after) && (before.gunGroups || after.gunGroups))
       changes.push(SA.Config.text('editor_preview_reload', rate(before), rate(after)));
     if (speed(before) !== speed(after)) changes.push(SA.Config.text('editor_preview_speed', speed(before), speed(after)));
@@ -1065,8 +1075,11 @@ SA.Editor = (() => {
     const iss = SA.V.issues(v).find(x => x.layer === layer && x.r === r && x.c === c && !isDirectFireIssue(x));
     if (!iss) upFlash([{ layer, r, c }]);
     const tail = iss ? SA.Config.text("editor_e44e4ef0bd8f", `${iss.reason}`) : '';
-    if (!old && clash.length) say(SA.Config.text("editor_810554d54102", `${fullName(clash[0].cell.id, clash[0].cell.mt || 1)}`, `${clash.length > 1 ? ` ×${clash.length}` : ''}`, `${fullName(id, mt)}`, `${tail}`), !!iss);
-    else say(old ? `${fullName(old.id, old.mt || 1)} → ${fullName(id, mt)}${scrap ? SA.Config.text("editor_e38600a070d0", `${money(scrap)}`) : ''}${tail}` : SA.Config.text("editor_68df3a1d02bf", `${m.name}`, `${tail}`), !!iss);
+    if (!old && clash.length) {
+      const first = clash[0].cell;
+      say(SA.Config.text("editor_810554d54102", clash.length > 1 ? M[first.id].name : fullName(first.id, first.mt || 1),
+        clash.length > 1 ? ` ×${clash.length}` : '', fullName(id, mt), tail), !!iss);
+    } else say(old ? `${fullName(old.id, old.mt || 1)} → ${fullName(id, mt)}${scrap ? SA.Config.text("editor_e38600a070d0", `${money(scrap)}`) : ''}${tail}` : SA.Config.text("editor_68df3a1d02bf", `${m.name}`, `${tail}`), !!iss);
     changed(id);
   }
 
