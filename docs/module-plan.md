@@ -1,5 +1,19 @@
 # 蒸汽竞技场 · 模块与外观计划书 v0.2
 
+当前名称、ID 和音效见[模块名称对照](http://localhost:5173/tools/war-reference-audition.html#names)。页面按 `config/modules.json` 的 `MODULE_ORDER` 展示 `MODULES[id].name`，改名后刷新即可查看。存档、蓝图和战斗事件始终使用 ID。下面的旧计划保留当时的叫法。
+
+| 常用叫法 | 模块 ID | 区分方法 |
+|---|---|---|
+| 旧炮、臼炮、抛射火炮 | `mortar`、`mortar_s` | 高抛火炮和小臼炮。`cannon` 是直射火炮。 |
+| 巨型旧炮、巨型臼炮、女王巨炮 | `cannon_giant` | 女王号的攻城臼炮。骑士巨炮臂另用 `knight_cannon`。 |
+| 小炮、中炮、重炮 | `cannon_s`、`cannon_m`、`cannon_heavy` | 三种独立模块；蓄压破城炮是 `siege_cannon`。 |
+| 机炮、连射机炮 | `mg` | 单发与连射都是同一件机炮。 |
+| 机枪 | `mg_s`、`mg2`、`mg_heavy` | 车载、双联、重机枪。骑士腕枪臂另用 `knight_gun`。 |
+| 甲片、轻甲、重甲 | `plate`、`armor`、`armor_heavy` | 轻甲指铁装甲。`armor_light` 不是现有 ID。 |
+| 水罐、水缸、水箱 | `tank_s`、`tank_tall`、`water`、`water_l` | 储水件共用水击声。蓄压罐 `pressure_tank` 和锅炉共用压力容器声。 |
+
+火力分类按 `cat === 'firepower'` 统计。当前 22 件中，21 件有 `proj`，机械布雷器 `mine_layer` 按地雷实际脱离发声。新增模块时在 `js/war-audio.js` 登记分组，用 `node tools/campaign-audio-check.js` 核对覆盖情况。
+
 > 2026-09-25 · v0.3：待定项全部定下；阶段 0（接口与数据）完成；数值自测增加前置解锁、经济和置信区间验收；底盘提前到阶段 1，第一个底盘（履带 T1 + 悬挂）完成，等审查。
 > 记录 1.0 要做的全部模块、每个模块要几个造型、已经完成了什么、还剩多少工作，以及做的顺序。
 > 状态写法：**完成** / **样机**（在 `tools/` 里画好了，还没进游戏）/ **未做**。做完一项就回来改状态。

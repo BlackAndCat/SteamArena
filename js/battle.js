@@ -1059,7 +1059,7 @@ SA.Battle = (() => {
     if (att) att.events.ricochet++;
     const [x, y] = modCenter(def, imp.layer, imp.r, imp.c);
     // 跳弹先于实扣和落点通知，随事件带上弹源，避免靠上一次开火猜测交错射击的枪炮。
-    emit('ricochet', { x: x, y: y, back: att && att.x < def.x ? -1 : 1,
+    emit('ricochet', { x: x, y: y, id: cell.id, back: att && att.x < def.x ? -1 : 1,
       ...(B.trial?.contactAudio || (!SA.RELEASE && !B.headless && B.opts.mode === 'campaign')
         ? { w: imp.sourceId, p: att === B.p, source: imp.source } : {}) });
     return cell.id === 'slope_armor' && chance === 1 ? 0 : dmg * T.RICOCHET_DAMAGE;
@@ -3213,7 +3213,7 @@ SA.Battle = (() => {
           const loss = damage(sh.to, sh.from, direct, budget, broken);
           shellFollowThrough(sh, direct, budget, loss);
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: sh.from === B.p, car: true, w: sh.weaponCell.id,
-            armor: direct.armor, damage: loss, broken: !alive(tc), splash: sh.weapon.splash?.r || 0, strike: direct.strike });
+            id: tc.id, armor: direct.armor, damage: loss, broken: !alive(tc), splash: sh.weapon.splash?.r || 0, strike: direct.strike });
           // 原规则在直击拆件后取邻居，逐件立即拆除。两种方式共用距离和护甲算法。
           if (sh.weapon.splash) {
             for (const area of targets || splashTargets(sh, direct, false)) {

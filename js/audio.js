@@ -169,7 +169,9 @@ SA.Audio = (() => {
     // 合成猫叫不下载录音，只借用现有音效总线与离场声部清理。
     'workshop.meow': { n: 0, vol: 0.12, limit: 1, bus: 'sfx' },
   };
-  const file = (name, i) => name.startsWith('cue.') ? `music/cue-${name.slice(4)}.wav` : `${name.replace(/\./g, '-')}-${i}.wav`;
+  if (SA.WarAudio?.enabled) Object.assign(BANK, SA.WarAudio.bank);
+  const file = (name, i) => name.startsWith('cue.') ? `music/cue-${name.slice(4)}.wav`
+    : `${BANK[name]?.path || name.replace(/\./g, '-')}-${i}.wav`;
   const base = (() => { try { return new URL('../audio/', document.currentScript.src).href; } catch (e) { return 'audio/'; } })();
   const KEY = 'sa-audio';
   // 总输出保留约 1 dB 峰值余量，避免音乐与广播被过低的全局衰减掩盖。
@@ -702,7 +704,7 @@ SA.Audio = (() => {
     return p;
   }
   // 默认只预载常规战斗与界面，试驾样本按场景另取。同名变体优先使用已经解码的录音。
-  function load(names = Object.keys(BANK).filter(name => !name.startsWith('trial.') && BANK[name].bus !== 'score')) {
+  function load(names = Object.keys(BANK).filter(name => !/^(trial|war)\./.test(name) && BANK[name].bus !== 'score')) {
     return Promise.all(names.flatMap(n => BANK[n] ? Array.from({ length: BANK[n].n }, (_, i) => fetchBuf(n, i)) : []));
   }
 
@@ -741,7 +743,7 @@ SA.Audio = (() => {
     const now = c ? c.currentTime : performance.now() / 1000;
     // 同侧多门齐射仍合成一声。双方同时开火时保留左右两处起音。
     const r = recent.get(name);
-    if (r && now - r.t < 0.03 && !(/^trial\.(blast$|field\.|yard\.|stand\.|steel\.|track\.)/.test(name) && Math.abs(r.x - o.x) > 0.2)) {
+    if (r && now - r.t < 0.03 && !(/^(war\.|trial\.(blast$|field\.|yard\.|stand\.|steel\.|track\.))/.test(name) && Math.abs(r.x - o.x) > 0.2)) {
       if (r.g) r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max);
       return null;
     }

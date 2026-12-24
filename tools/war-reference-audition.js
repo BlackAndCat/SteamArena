@@ -1,0 +1,226 @@
+/* 只加载生成脚本输出的短 PCM；试听不写游戏存档或音量设置。 */
+'use strict';
+(() => {
+  const $ = selector => document.querySelector(selector);
+  const { bank, fire, hit } = SA.WarAudio;
+  const status = $('#status');
+  const samples = [], clips = new Map(), cards = new Map();
+  const decoder = new OfflineAudioContext(2, 1, 48000);
+  let context, master, active, timer, generation = 0, voices = [];
+
+  // 连射用同一组单发变体按模块的基础装填间隔排入音频时钟。游戏只随实际发射触发。
+  const sections = [
+    ['weapons', '火炮与机枪', [
+      ['giant', '巨炮', '突击虎 · 耳鸣尾音'],
+      ['mortar', '臼炮', '高抛 · 炮体与机簧'],
+      ['heavy', '重炮', '88 mm'],
+      ['medium', '中型火炮', '57 mm'],
+      ['small', '小型火炮', '40 mm 博福斯'],
+      ['autocannon', '机炮', '20 mm · 单发'],
+      ['autocannon', '机炮连射', '三发', 'mg', 3],
+      ['machine-gun', '机枪', '维克斯 · 单发'],
+      ['machine-gun', '机枪连射', '四发', 'mg2', 4],
+    ]],
+    ['special', '特殊武器', [
+      ['rack', '抛射架', '弹簧与抛射筒'], ['harpoon', '鱼叉', '发射与放链'],
+      ['mine', '机械布雷器', '开锁落雷'], ['flame', '喷火器', '短喷'],
+      ['steam', '蒸汽喷射器', '泄压'], ['water', '高压水炮', '水束'],
+    ]],
+    ['hits', '模块受击', [
+      ['plate-small', '甲片与附件', '薄片'], ['plate-large', '框架与撞甲', '大块钢板'],
+      ['armor-light', '铁装甲', '轻甲与斜甲'], ['armor-heavy', '重装甲', '厚钢与盾臂'],
+      ['chassis', '底盘', '悬挂与轮组'], ['pressure', '锅炉与压力罐', '厚壁与泄压'],
+      ['water', '水箱与水罐', '金属罐与水击'], ['cockpit', '驾驶舱', '舱体空腔'],
+      ['radiator', '散热片', '鳍片与冷凝器'], ['weapon', '武器外壳', '炮架与机构'],
+    ]],
+  ];
+
+  async function loadClip(path, i) {
+    const response = await fetch(`../audio/${path}-${i}.wav`);
+    if (!response.ok || Number(response.headers.get('content-length')) > 576044) throw Error(path);
+    const bytes = await response.arrayBuffer(), h = new DataView(bytes);
+    // 生成器固定写 44 字节文件头。解码前检查格式、声道、采样率和时长，上限 3 秒。
+    if (bytes.byteLength < 48 || bytes.byteLength > 576044 || h.getUint32(0) !== 0x52494646 ||
+        h.getUint32(8) !== 0x57415645 || h.getUint32(36) !== 0x64617461 || h.getUint16(20, true) !== 1 ||
+        h.getUint16(22, true) !== 2 || h.getUint32(24, true) !== 48000 || h.getUint16(34, true) !== 16 ||
+        h.getUint32(40, true) !== bytes.byteLength - 44) throw Error(path);
+    return decoder.decodeAudioData(bytes);
+  }
+
+  function stop(message = '已停止') {
+    generation++;
+    clearTimeout(timer);
+    for (const voice of voices) { voice.onended = null; voice.stop(); }
+    voices = [];
+    if (active) active.button.classList.remove('active');
+    active = null;
+    status.textContent = message;
+  }
+
+  async function play(list) {
+    stop('准备播放…');
+    const token = generation;
+    context ||= new AudioContext();
+    if (!master) {
+      master = context.createGain();
+      master.connect(context.destination);
+    }
+    master.gain.value = Number($('#volume').value) / 100;
+    try { await context.resume(); } catch { if (token === generation) stop('请允许浏览器播放声音'); return; }
+    let pos = 0;
+    function next() {
+      if (token !== generation) return;
+      if (pos >= list.length) return stop(list.length > 1 ? '连放结束' : '播放结束');
+      const sample = list[pos], buffers = clips.get(sample.name);
+      if (!buffers) return stop('本机还没有这组短音效，请运行 python tools/build-war-reference-audio.py');
+      active = sample;
+      sample.button.classList.add('active');
+      status.textContent = `正在播放 · ${sample.title}　${sample.note}`;
+      const start = context.currentTime;
+      for (let i = 0; i < sample.count; i++) {
+        const voice = context.createBufferSource();
+        voice.buffer = buffers[sample.variant++ % buffers.length];
+        voice.connect(master);
+        voices.push(voice);
+        if (i === sample.count - 1) voice.onended = () => {
+          if (token !== generation) return;
+          voices = [];
+          sample.button.classList.remove('active');
+          if (list.length > 1 || !$('#loop').checked) pos++;
+          timer = setTimeout(next, pos === list.length ? 0 : Number($('#gap').value));
+        };
+        voice.start(start + i * sample.interval);
+      }
+    }
+    next();
+  }
+
+  function waveform(sample) {
+    const buffers = clips.get(sample.name);
+    const canvas = sample.button.querySelector('canvas'), ctx = canvas.getContext('2d');
+    const duration = (sample.count - 1) * sample.interval + buffers[0].duration;
+    sample.button.querySelector('small span').textContent = `${duration.toFixed(2)}s`;
+    ctx.fillStyle = getComputedStyle(canvas).color;
+    const peaks = new Float32Array(100);
+    for (let i = 0; i < sample.count; i++) {
+      const buf = buffers[i % buffers.length], data = buf.getChannelData(0);
+      for (let j = 0; j < data.length; j++) {
+        const x = Math.floor((i * sample.interval + j / buf.sampleRate) * peaks.length / duration);
+        peaks[x] = Math.max(peaks[x], Math.abs(data[j]));
+      }
+    }
+    peaks.forEach((p, x) => {
+      const height = 1 + 26 * Math.sqrt(p);
+      ctx.fillRect(4*x, 28-height, 3, 2*height);
+    });
+  }
+
+  const keys = '1234567890qwertasdfghjklz';
+  function deck(modules) {
+    for (const [id, title, entries] of sections) {
+      const section = document.createElement('section');
+      section.id = id;
+      section.innerHTML = `<div class="sectionHead"><h2>${title}</h2><button>连放本组</button></div><div class="grid"></div>`;
+      $('#deck').append(section);
+      const group = [];
+      for (const [key, label, note, burst, count = 1] of entries) {
+        const name = `war.${id === 'hits' ? 'hit' : 'weapon'}.${key}`;
+        const button = document.createElement('button');
+        button.className = 'card';
+        button.innerHTML = `<b>${label}<kbd>${keys[samples.length].toUpperCase()}</kbd></b>
+          <canvas width="400" height="56" aria-hidden="true"></canvas><small>${note}<span></span></small>`;
+        const sample = { name, title: label, note, button, count, interval: burst ? modules[burst].reload : 0, variant: 0 };
+        if (!burst) cards.set(name, sample);
+        group.push(sample);
+        samples.push(sample);
+        button.onclick = () => play([sample]);
+        section.querySelector('.grid').append(button);
+      }
+      section.querySelector('button').onclick = () => play(group);
+    }
+  }
+
+  // 口述叫法只供检索。正式名称从当前 MODULES 取，ID 才是装车、存档和声音分派依据。
+  const aliases = {
+    mortar: '臼炮、旧炮、抛射火炮', mortar_s: '小型臼炮、小抛射炮', cannon_giant: '巨型臼炮、巨型旧炮、女王巨炮、攻城臼炮',
+    cannon: '平射炮', cannon_m: '中炮、中型普通火炮', cannon_s: '小炮', cannon_heavy: '重型火炮',
+    mg: '自动炮、连射机炮', mg_s: '小机枪', mg2: '双机枪', mg_heavy: '重型机枪',
+    armor: '轻装甲、轻甲、大甲片', armor_heavy: '重甲', plate: '小甲片', slope_armor: '斜甲',
+    boiler: '锅炉', boiler_s: '小锅炉', pressure_tank: '压力罐', tank_s: '小水箱', tank_tall: '水缸、竖式水罐',
+    water: '储水箱', water_l: '大水罐', helmet: '单人驾驶舱', mech_helm: '骑士头盔',
+    mine_layer: '布雷器', rocket_rack: '火箭架', radiator: '散热器', water_cannon: '水炮',
+  };
+  function lookup({ MODULES, MODULE_ORDER }) {
+    const rows = MODULE_ORDER.map(id => {
+      const row = document.createElement('tr');
+      const mod = MODULES[id];
+      row.insertCell().textContent = mod.name;
+      const code = document.createElement('code');
+      code.textContent = id;
+      row.insertCell().append(code);
+      row.insertCell().textContent = aliases[id] || '—';
+      for (const name of [fire[id], hit[id]]) {
+        const td = row.insertCell(), sample = cards.get(name);
+        if (!sample) { td.textContent = name ? '待核对' : '—'; continue; }
+        const button = document.createElement('button');
+        button.textContent = sample.title;
+        button.title = name;
+        button.onclick = () => play([sample]);
+        td.append(button);
+      }
+      $('tbody').append(row);
+      return { row, text: [row.textContent, fire[id], hit[id]].join(' ').toLowerCase() };
+    });
+    $('#query').oninput = () => {
+      const term = $('#query').value.trim().toLowerCase();
+      for (const { row, text } of rows) row.hidden = !text.includes(term);
+      $('#count').textContent = `显示 ${rows.filter(r => !r.row.hidden).length} / ${rows.length} 件模块 · ${Object.keys(fire).length} 件火力模块`;
+    };
+    $('#query').oninput();
+  }
+
+  async function init() {
+    const config = await (await fetch('../config/modules.json', { cache: 'no-store' })).json();
+    deck(config.MODULES);
+    lookup(config);
+    $('#all').onclick = () => play(samples);
+    $('#shuffle').onclick = () => {
+      const list = samples.slice();
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      play(list);
+    };
+    $('#volume').oninput = e => {
+      $('#vol').value = `${e.target.value}%`;
+      if (master) master.gain.value = Number(e.target.value) / 100;
+    };
+    $('#gap').oninput = e => { $('#delay').value = `${(e.target.value / 1000).toFixed(2)} 秒`; };
+    $('#stop').onclick = () => stop();
+    window.addEventListener('pagehide', () => stop());
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') return stop();
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.target === $('#query')) return;
+      const sample = samples[keys.indexOf(e.key.toLowerCase())];
+      if (sample) play([sample]);
+    });
+    for (const tab of ['sounds', 'names']) $('#' + tab).onclick = () => {
+      $('#deck').hidden = tab !== 'sounds';
+      $('#lookup').hidden = tab !== 'names';
+      $('#sounds').setAttribute('aria-pressed', tab === 'sounds');
+      $('#names').setAttribute('aria-pressed', tab === 'names');
+      history.replaceState(null, '', '#' + tab);
+    };
+    if (location.hash === '#names') $('#names').click();
+    await Promise.all(Object.entries(bank).map(async ([name, { path, n }]) => {
+      clips.set(name, await Promise.all(Array.from({ length: n }, (_, i) => loadClip(path, i))));
+      for (const sample of samples) if (sample.name === name) waveform(sample);
+    }));
+    if (!active) status.textContent = `${samples.length} 项试听 · ${[...clips.values()].flat().length} 条短音效已就绪 · 按卡片右上角的键可直接播放`;
+  }
+  init().catch(error => {
+    status.textContent = '本机素材加载不完整。请在项目根目录运行 python tools/build-war-reference-audio.py 后刷新。';
+    console.error(error);
+  });
+})();

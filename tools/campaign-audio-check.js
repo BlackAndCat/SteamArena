@@ -12,7 +12,7 @@ SA.S.d.vehicle = SA.V.fromCells('音频回归车', [
   ...[4, 6, 8, 10].map(c => [0, 10, c, 'track', 5]),
 ]);
 context.setInterval = () => 1; context.clearInterval = () => {};
-for (const name of ['audio.js', 'battle-audio.js'])
+for (const name of ['war-audio.js', 'audio.js', 'battle-audio.js'])
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', name), 'utf8'), context, { filename: name });
 // 用最小音频宿主检查真实合成控制器。静音必须取消尚未开口的广播和未来耳鸣，不能等物理帧清理。
 {
@@ -490,5 +490,67 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
   audio.event('fire', { p: true, id: 'mg_s' });
   assert.equal(music.length, count); assert(heard.includes('gun.shot'));
   assert(b.trial == null); audio.stop(); audio.dispose();
+}
+// 本机混音不入库。替身只记录分派名，未安装素材的机器也能覆盖全部模块和回退路径。
+{
+  const { fire, hit, bank } = SA.WarAudio;
+  const ids = Object.keys(SA.MODULES);
+  assert.deepEqual(Object.keys(hit).sort(), ids.sort(), '每种模块都要有受击分组');
+  assert.deepEqual(Object.keys(fire).sort(), ids.filter(id => SA.MODULES[id].cat === 'firepower').sort());
+  assert.equal(fire.mg, 'war.weapon.autocannon');
+  assert.equal(fire.mg2, 'war.weapon.machine-gun');
+  assert.equal(fire.mortar, fire.mortar_s);
+  assert.notEqual(fire.mortar, fire.cannon);
+  assert.notEqual(fire.cannon_s, fire.cannon_m);
+  assert.equal(hit.tank_s, hit.water_l);
+  assert.equal(hit.boiler, hit.pressure_tank);
+  assert.equal(new Set([hit.boiler, hit.water, hit.armor, hit.track]).size, 4);
+  SA.WarAudio.enabled = true;
+  Object.assign(SA.Audio.BANK, bank);
+  const { b, audio } = start('rural');
+  assert(loaded.has(fire.cannon_heavy) && loaded.has(hit.boiler) && loaded.has(hit.water));
+  loaded.add('mechanism.lock'); // 测试车只装重炮，下面逐件模拟其他武器。
+  for (const [name, spec] of Object.entries(bank)) {
+    assert.equal(SA.Audio.file(name, 0), spec.path + '-0.wav');
+    assert(spec.pitch >= 0 && spec.pitch < 0.1);
+    loaded.add(name);
+  }
+  for (const [id, name] of Object.entries(fire)) {
+    heard.length = 0;
+    if (id === 'mine_layer') {
+      b.mines = [{ x: 100 }];
+      audio.tick(1 / 60); audio.tick(1 / 60);
+      assert.equal(heard.filter(n => n === name).length, 1);
+    } else {
+      audio.event('fire', { id, p: true, x: 100 });
+      assert.deepEqual(heard, id === 'scatter_gun' ? [name, 'mechanism.lock'] : [name], id);
+    }
+  }
+  for (const id of ids) {
+    heard.length = 0;
+    audio.event('hit', { id, source: 'projectile', sourceId: 'cannon_s', damage: 10, x: 200 });
+    audio.event('impact', { id, car: true, w: 'cannon_s', p: true, x: 200 });
+    assert.deepEqual(heard, [hit[id]], id);
+  }
+  heard.length = 0;
+  const bounce = { id: 'armor', armor: 'bounce', car: true, w: 'mg_s', p: true, x: 200 };
+  audio.event('ricochet', bounce); audio.event('impact', bounce);
+  assert.deepEqual(heard, [hit.armor]);
+  loaded.delete(fire.cannon_heavy); loaded.delete(hit.water);
+  heard.length = 0;
+  audio.event('fire', { id: 'cannon_heavy', p: true, x: 100 });
+  audio.event('impact', { id: 'water', car: true, w: 'cannon_heavy', p: true, x: 200 });
+  assert.deepEqual(heard, ['trial.blast', 'trial.steel.shell']);
+  audio.dispose();
+  SA.CampUI.openingDuel();
+  const opening = SA.Battle.debug.B;
+  loaded.clear(); heard.length = 0;
+  const queen = SA.BattleAudio.make({ getB: () => opening, scene: opening.opts.scene });
+  queen.event('fire', { id: 'cannon_giant', p: false, x: 300 });
+  queen.cue('blast');
+  assert(heard.includes('war.weapon.giant') && !heard.includes('trial.queen.blast'));
+  assert.deepEqual(cinemaCalls.at(-1).find(call => call[0] === 'ring'), ['ring', false, true]);
+  queen.dispose();
+  console.log(`${ids.length} 件模块受击、${Object.keys(fire).length} 件火力模块和序战巨炮分派通过`);
 }
 console.log('开发版战役音频分派、观众、柴油机与配乐生命周期通过');

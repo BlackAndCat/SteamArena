@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>蒸汽竞技场 · 炮火试听台</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root{color-scheme:dark;--gold:#ffc471;--mint:#89d2c4;--muted:#c0b4a6;--line:#493f34}
+    *{box-sizing:border-box}
+    body{margin:0;color:#fff3dc;background:radial-gradient(ellipse at 0 0,#39271c,transparent 620px),#131415;font:15px/1.5 "Microsoft YaHei",sans-serif}
+    main{max-width:1100px;padding:24px 18px 60px;margin:auto}
+    header,nav,.controls,label,.sectionHead,.tabs{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+    header,.sectionHead{justify-content:space-between}
+    h1,h2,p{margin:0}h1{font-size:27px;letter-spacing:2px}h2{font-size:18px;color:var(--accent)}
+    a{color:var(--gold);text-underline-offset:4px}p,small,label,td span{color:var(--muted)}
+    button,input{font:inherit;accent-color:var(--gold)}button{border:1px solid #665341;border-radius:6px;padding:7px 13px;background:#312921;color:inherit;cursor:pointer}
+    button:hover,button:focus-visible{border-color:var(--accent,var(--gold));filter:brightness(1.2)}
+    button:disabled{opacity:.55;cursor:default}button:active{transform:translateY(1px)}
+    .controls{margin-top:16px;background:#201e1bf7;border:1px solid var(--line);padding:12px;position:sticky;top:0;z-index:1;border-radius:8px}
+    #all,.tabs [aria-pressed=true]{color:#291707;background:var(--gold);font-weight:bold}
+    #stop{color:#ffb69c;border-color:#99553f}input[type=range]{width:94px}output{font-variant-numeric:tabular-nums;min-width:44px}
+    label{gap:6px;font-size:14px}#status{font-size:14px;margin:9px 0;color:var(--gold)}
+    .tabs{gap:0}.tabs button{border-radius:0}.tabs button:first-child{border-radius:6px 0 0 6px}.tabs button:last-child{border-radius:0 6px 6px 0}
+    section{--accent:var(--gold);margin-top:20px}#hits{--accent:var(--mint)}
+    .sectionHead{margin-bottom:9px}.sectionHead button{padding:3px 10px;font-size:13px;color:var(--accent);background:transparent}
+    .grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+    .card{background:linear-gradient(120deg,#2d2721,#1e1d1b);border-color:var(--line);padding:10px 12px;display:grid;gap:3px;text-align:left;touch-action:manipulation}
+    #hits .card{background:linear-gradient(120deg,#222f2f,#1a2020)}
+    .card.active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+    .card b,.card small{display:flex;align-items:center;justify-content:space-between;gap:5px}
+    .card small{font-size:12px;line-height:1.3}.card b{font-size:16px}kbd{font:12px monospace;color:var(--accent);border:1px solid #ffffff35;padding:1px 5px;border-radius:4px}
+    canvas{height:28px;width:100%;color:var(--accent)}.active canvas{filter:brightness(1.5)}
+    #query{width:min(100%,410px);padding:8px 10px;border-radius:5px;border:1px solid #726452;background:#211f1b;color:inherit}
+    .scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
+    td,th{border-bottom:1px solid var(--line);padding:6px 10px}th{color:var(--muted)}td button{padding:3px 8px;color:var(--gold)}
+    td:last-child button{color:var(--mint)}code{color:#d6c3ab}#count{margin:8px 0}
+    @media(max-width:900px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @media(max-width:720px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    @media(max-width:540px){main{padding:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.controls{gap:6px;padding:8px}input[type=range]{width:62px}button{padding:6px 9px}.card{padding:9px}.card b{font-size:14px}header p{font-size:13px}}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>炮火试听台</h1><p>点击即切换，重复点击可重放。巨炮含耳鸣尾音，建议先用低音量。</p></div>
+    <a href="../?warAudio=1" target="_blank" rel="noopener">带这套声音进游戏 ↗</a>
+  </header>
+  <div class="controls">
+    <button id="all">顺序试听</button><button id="shuffle">随机连放</button><button id="stop">停止 · Esc</button>
+    <label>音量 <input id="volume" type="range" min="0" max="100" value="28"><output id="vol">28%</output></label>
+    <label>间隔 <input id="gap" type="range" min="0" max="800" step="50" value="100"><output id="delay">0.10 秒</output></label>
+    <label><input id="loop" type="checkbox">单曲循环</label>
+  </div>
+  <div id="status" role="status">正在检查短音效…</div>
+  <nav class="tabs"><button id="sounds" aria-pressed="true">音效卡片</button><button id="names" aria-pressed="false">模块名称对照</button></nav>
+  <div id="deck"></div>
+  <section id="lookup" hidden>
+    <div class="sectionHead"><h2>模块名称对照</h2><input id="query" type="search" placeholder="搜模块名、别名、ID 或音效" aria-label="搜索模块"></div>
+    <p>正式名称来自当前模块表。别名仅供检索，点击右侧音效即可试听。</p>
+    <p id="count"></p>
+    <div class="scroll"><table><thead><tr><th>正式名称</th><th>模块 ID</th><th>常用叫法</th><th>发射</th><th>受击</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</main>
+<script src="../js/war-audio.js"></script>
+<script src="war-reference-audition.js"></script>
+</body>
+</html>

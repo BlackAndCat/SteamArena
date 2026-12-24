@@ -43,6 +43,14 @@
 
 ## 2. 用参考库建立听觉标尺
 
+### 本机炮火试听与模块对照
+
+`tools/out/war-sfx-pack/` 的原录音与剪辑混音限本机对照，尚未核实再分发许可。生成脚本列出各层源文件和处理参数；混音输出 `audio/generated/war/` 由 Git 忽略。原有游戏入口保持原声。
+
+1. 本机具备两套参考库时，在项目根目录运行 `python tools/build-war-reference-audio.py`。脚本先核对每条 WAV 的格式、采样率、声道数和时长，拒绝达到 30 秒的文件，最多截取前 3 秒。片段做起音对齐、声部分层、衰减、短时响度配平和立体声反射。
+2. 用 `python tools/serve.py` 开启本地预览。[炮火试听台](http://localhost:5173/tools/war-reference-audition.html)可单击、连放和按键切换。[模块名称对照](http://localhost:5173/tools/war-reference-audition.html#names)可按正式名称、口述别名和 ID 检索。
+3. [进游戏对照](http://localhost:5173/?warAudio=1)只对本次页面生效。按双方实装模块预载；单条未就绪时用原声。机枪和机炮按每次真实开火选取变体。直击在 `impact` 按目标 ID 发声，即使装甲挡住且未扣血也能响；跳弹在 `ricochet` 发声，后续 `impact` 跳过。序战巨炮使用突击虎与耳鸣混音，保留原车毁分轨。
+
 ### 先按用途选，再按声音选
 
 | 参考角色 | 如何选择 | 能回答的问题 |
