@@ -169,7 +169,7 @@ function duelistDodge({ SA }) {
 
 /** 花园第二场穿过泥地时，站住不动应吃到第一撞，及时退让能多出一轮开火时间。 */
 function prunerRush({ SA, api }) {
-  const impact = retreat => {
+  const impact = (reverseSeconds, limit = 10) => {
     SA.S.d.vehicle = SA.Side.vehicle(SA.Side.find('garden.1').ep);
     const opts = SA.Side.battleOpts(SA.Side.find('garden.2'));
     const b = SA.Battle.debug.startSeeded(opts, 904132);
@@ -180,17 +180,21 @@ function prunerRush({ SA, api }) {
       if (cell.id === 'spike') rams.push([cell.unique, SA.mod(cell).knock]);
     });
     assert.deepStrictEqual(rams, [[undefined, 1], ['trophy:garden.2', 1.8]]);
-    b.keys.left = retreat;
-    for (let i = 0; i < 600 && !b.e.events.ram; i++) {
+    for (let i = 0; i < limit * 60 && !b.e.events.ram; i++) {
+      b.keys.left = i < reverseSeconds * 60;
       api.step(1 / 60);
-      if (!retreat && !b.contact) assert(!b.e.events.stepBack, '修枝机第一轮冲锋还没碰到目标就收车');
+      if (!reverseSeconds && !b.contact) assert(!b.e.events.stepBack, '修枝机第一轮冲锋还没碰到目标就收车');
     }
     assert(b.e.events.ram && b.e.events.windup && b.e.events.rushIn, '修枝机没有完成蓄势、冲锋和碰撞');
-    return b.t;
+    return { t: b.t, corners: b.p.events.corner || 0 };
   };
-  const stopped = impact(false), retreat = impact(true);
+  // 方形赛场长按倒车会转边。先在同一条直道比较退让，再单独验证转边后还能追上。
+  const stopped = impact(0).t, back = impact(3), retreat = back.t;
+  assert.equal(back.corners, 0);
   assert(stopped > 4 && stopped < 6 && retreat > stopped + 1.8, '修枝机没有给出有效的退让窗口');
-  return { stopped, retreat };
+  const turn = impact(18, 18);
+  assert(turn.corners > 0 && turn.t > retreat, '持续倒车未能转边拉开距离');
+  return { stopped, retreat, turn };
 }
 
 /** 双方都没了炮和撞角但还有动力，留一次车身冲撞的时间，再按实际比分决出胜负。 */
