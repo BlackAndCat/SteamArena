@@ -10,7 +10,7 @@
 | 机炮、连射机炮 | `mg` | 单发与连射都是同一件机炮。 |
 | 机枪 | `mg_s`、`mg2`、`mg_heavy` | 车载、双联、重机枪。骑士腕枪臂另用 `knight_gun`。 |
 | 甲片、轻甲、重甲 | `plate`、`armor`、`armor_heavy` | 轻甲指铁装甲。`armor_light` 不是现有 ID。 |
-| 水罐、水缸、水箱 | `tank_s`、`tank_tall`、`water`、`water_l` | 储水件共用水击声。蓄压罐 `pressure_tank` 和锅炉共用压力容器声。 |
+| 水罐、水缸、水箱 | `tank_s`、`tank_tall`、`water`、`water_l` | 小水罐以玻璃为主，其余以铜壁为主。储水件共用破碎声。蓄压罐 `pressure_tank` 和锅炉共用压力容器声。 |
 
 火力分类按 `cat === 'firepower'` 统计。当前 22 件中，21 件有 `proj`，机械布雷器 `mine_layer` 按地雷实际脱离发声。新增模块时在 `js/war-audio.js` 登记分组，用 `node tools/campaign-audio-check.js` 核对覆盖情况。
 

@@ -102,15 +102,12 @@ def mix(layers: list[tuple[list[float], float, float]], seconds: float, decay: f
     return [v * gain for v in result]
 
 
-def write_stereo(path: Path, samples: list[float]) -> None:
-    """写出统一格式的双声道 PCM，并保留足够的峰值余量。"""
+def write_pcm(path: Path, pcm: array) -> None:
+    if len(pcm) % 2 or not 0 < len(pcm) <= 9 * 2 * RATE:
+        raise ValueError(f"要求 9 秒以内双声道短片段：{path}")
+    if not 0 < max(map(abs, pcm)) < 32767:
+        raise ValueError(f"混音无声或削波：{path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    pcm = array("h")
-    # 直达声置中；两侧只在短反射的延时上错开，保留战场左右定位。
-    for i, sample in enumerate(samples):
-        for delay in (619, 881):
-            reflection = samples[i-delay] * 0.075 * min(1, (len(samples)-1-i) / 1400) if i >= delay else 0
-            pcm.append(round((sample + reflection) * 32767))
     if sys.byteorder != "little":
         pcm.byteswap()
     with wave.open(str(path), "wb") as handle:
@@ -120,11 +117,50 @@ def write_stereo(path: Path, samples: list[float]) -> None:
         handle.writeframes(bytes(pcm))
 
 
-def make(name: str, layers: list[tuple[Path, float, float, float]], seconds: float, *, variant=0, decay=None) -> None:
+def write_stereo(path: Path, samples: list[float]) -> None:
+    """直达声置中，两侧短反射错开，保留战场左右定位。"""
+    pcm = array("h")
+    for i, sample in enumerate(samples):
+        for delay in (619, 881):
+            reflection = samples[i-delay] * 0.075 * min(1, (len(samples)-1-i) / 1400) if i >= delay else 0
+            pcm.append(round((sample + reflection) * 32767))
+    write_pcm(path, pcm)
+
+
+def queen_blast(sturmtiger: Path) -> None:
+    """保留原版左右声道和全部耳鸣。只在前 320 ms 混入同峰值的突击虎起音。"""
+    path = ROOT / "audio/trial-queen-blast-0.wav"
+    with wave.open(str(path)) as handle:
+        if (handle.getparams()[:3] != (2, 2, RATE) or handle.getcomptype() != "NONE"
+                or handle.getnframes() != round(8.9 * RATE)):
+            raise ValueError(f"需要 8.90 秒的女王巨炮独立开火轨：{path}")
+        pcm = array("h", handle.readframes(handle.getnframes()))
+    if sys.byteorder != "little":
+        pcm.byteswap()
+    crack = fade(read_resampled(sturmtiger)[:round(0.32 * RATE)], 0.0005, 0.07)
+    scale = max(map(abs, pcm[:len(crack)*2])) / max(map(abs, crack))
+    for i, v in enumerate(crack):
+        weight = 0.05 * min(1, (len(crack) - i) / (0.12 * RATE))
+        for j in (2*i, 2*i+1):
+            pcm[j] = round(pcm[j] * (1 - weight) + v * scale * weight)
+    write_pcm(OUT / "weapon-giant-0.wav", pcm)
+
+
+def ring(frequency: float, decay: float) -> list[float]:
+    """敲击铜箍的非整数倍振动模态；高频先收，罐壁的低频余振稍长。"""
+    result = [0.0] * round(0.7 * RATE)
+    for ratio, level in [(1, 1), (1.024, 0.35), (2.68, 0.68), (4.83, 0.36), (7.54, 0.22)]:
+        for i in range(len(result)):
+            t = i / RATE
+            result[i] += level * math.sin(math.tau * frequency * ratio * t) * math.exp(-t * decay * math.sqrt(ratio))
+    return result
+
+
+def make(name: str, layers: list[tuple[Path | list[float], float, float, float]], seconds: float, *, variant=0, decay=None) -> None:
     rendered = []
     for path, start, gain, length in layers:
         # start 是入场时间，不能拿它再裁掉素材开头（尤其是延迟的耳鸣与机构声）。
-        samples = read_resampled(path)[:round(length * RATE)]
+        samples = (read_resampled(path) if isinstance(path, Path) else path)[:round(length * RATE)]
         peak = max(map(abs, samples))
         if not peak:
             raise ValueError(f"空白声部：{path}")
@@ -138,10 +174,8 @@ def make(name: str, layers: list[tuple[Path, float, float, float]], seconds: flo
 
 
 def main() -> None:
-    # 发射声。巨炮用突击虎参考叠加耳鸣，旧炮改为臼炮，避免和巨炮共用一个低频轮廓。
+    # 巨炮使用项目原版耳鸣，旧炮改为臼炮。
     sturmtiger = source(PACK_A, "sfx/weapons/cannon/west_german/sturmtiger_fire_01.wav")
-    tinnitus = source(PACK_A, "sfx/special_effects/tinnitus/tinnitus_explosion_1.wav")
-    tinnitus_hi = source(PACK_A, "sfx/special_effects/tinnitus/tinnitus_hi_end_loop.wav")
     avre_body = source(PACK_A, "sfx/weapons/cannon/british/avre_mortar_fire_body.wav")
     avre_crack = source(PACK_A, "sfx/weapons/cannon/british/avre_mortar_fire_crack.wav")
     avre_mech = source(PACK_A, "sfx/weapons/cannon/british/avre_mortar_fire_mech.wav")
@@ -153,7 +187,7 @@ def main() -> None:
     fire_20_ring = source(PACK_A, "sfx/weapons/cannon/british/polsen_20mm_fire_01_ringout.wav")
     fire_mg = source(PACK_A, "sfx/weapons/british/vickers_mg/uk_vickers_fire_01.wav")
 
-    make("weapon-giant", [(sturmtiger, 0.0, 1.0, 1.68), (tinnitus, 0.31, 0.19, 1.7), (tinnitus_hi, 0.46, 0.065, 1.79)], 2.25, decay=0.32)
+    queen_blast(sturmtiger)
     make("weapon-mortar", [(avre_body, 0.0, 0.9, 1.2), (avre_mech, 0.0, 0.28, 0.7), (avre_crack, 0.0, 0.72, 1.0)], 1.4)
     make("weapon-heavy", [(tiger_88, 0.0, 1.0, 1.5)], 1.5)
     make("weapon-medium", [(fire_57_body, 0.0, 0.88, 1.25), (fire_57_round, 0.0, 0.42, 0.9)], 1.25)
@@ -197,12 +231,128 @@ def main() -> None:
     make("hit-armor-light", [(metal_deflect, 0.0, 0.78, 0.9), (shell_deflect, 0.0, 0.32, 0.8)], 1.0)
     make("hit-armor-heavy", [(shell_armor, 0.0, 0.92, 1.15), (tiger_metal_2, 0.03, 0.48, 1.2)], 1.3)
     make("hit-pressure", [(pressure_hit, 0, 0.82, 1.1), (tiger_metal_2, 0, 0.4, 0.53), (hiss, 0.067, 0.38, 0.72)], 1.1, decay=2.75)
-    make("hit-water", [(water_hit, 0, 0.94, 0.31), (water_body, 0.024, 0.44, 0.75), (splash, 0.018, 0.67, 0.65), (metal_deflect, 0, 0.18, 0.16)], 0.79, decay=2.2)
+    bottle = source(PACK_A, "sfx/foley/_xp1/crates/foley_bottle_on_table.wav")
+    brass = source(PACK_A, "sfx/foley/_legacy/shellcasings/kark98_shellcasing/kark98shellcasefall01.wav")
+    # 未破只响玻璃壁、铜箍和内部水击；碎玻璃与大量水流只给真正的破裂事件。
+    for i in range(2):
+        make("hit-glass", [(bottle, 0, 1, 0.14), (ring(497-i*28, 9), 0.004, 0.56, 0.52),
+             (brass, 0.013, 0.36, 0.26), (water_hit, 0.028+i*0.009, 0.49, 0.29)], 0.55, variant=i, decay=1.7)
+        make("hit-water", [(ring(248-i*13, 7), 0, 0.66, 0.67), (brass, 0.004, 0.49, 0.32),
+             (bottle, 0.012, 0.54, 0.14), (water_hit, 0.019, 0.68, 0.31),
+             (water_body, 0.035+i*0.016, 0.46, 0.62)], 0.72, variant=i, decay=1.8)
     suspension = source(PACK_A, "sfx/vehicles/german_suspension/ger_suspension_02.wav")
     make("hit-chassis", [(tiger_metal, 0, 0.55, 0.46), (suspension, 0.035, 1, 0.82), (ROOT / "audio/track-clank-1.wav", 0.085, 0.44, 0.16)], 0.86, decay=3)
     make("hit-cockpit", [(tiger_metal_2, 0.0, 0.72, 1.1), (metal_deflect, 0.0, 0.28, 0.8)], 1.1)
     make("hit-radiator", [(radiator_hit, 0.0, 0.85, 0.8), (shell_deflect, 0.0, 0.18, 0.7)], 0.9)
     make("hit-weapon", [(weapon_recoil, 0.0, 0.58, 0.8), (tiger_metal, 0.0, 0.42, 0.95)], 1.0)
+
+    # 受力动作共用的实录层。每种破坏、弹道和碰撞各取两组不同的起音或散件录音。
+    a, b, game = PACK_A / "sfx", PACK_B / "sfx", ROOT / "audio"
+    parts = b / "destruction_buildings"
+    grind = a / "vehicles/turret_jammed/metal_gear_grinds_01.wav"
+    scrape = a / "structure_building_sounds/victory_point_capture/metal_scrape_01.wav"
+    blade = a / "vehicles/vehicle_surface_loops/bulldozer_blade_push/bulldozer_blade_scrapes.wav"
+    tear = game / "impact-tear-0.wav"
+    thud = game / "ram-thud-0.wav"
+    punch = game / "impact-punch-0.wav"
+    chain = game / "chain-0.wav"
+    spring_hit = game / "track-thunk-0.wav"
+    split = game / "trial-steel-split-0.wav"
+    crack = a / "explosions/grenade/crack_explode_01.wav"
+    eject = a / "foley/weapons/_common/cannon/cannon_shell_eject_v2_01.wav"
+    for i in range(2):
+        suffix = f"0{i+1}.wav"
+        def pair(name, seconds, *layers, decay=1.5):
+            make(name, list(layers), seconds, variant=i, decay=decay)
+
+        large = a / f"collisions/metal/large/global_hit_metal_large_{suffix}"
+        medium = a / f"collisions/metal/medium/global_hit_metal_med_{suffix}"
+        small = a / f"collisions/metal/small/global_hit_metal_small_{suffix}"
+        crash = a / f"destruction/building_destruction/collapses/metal/large/x_x_metal_crash_{suffix}"
+        glass = a / f"destruction/glass/glassshatter{suffix}"
+        chips = parts / f"sfx_destruction_glass_shatter__{[28670262,466276215][i]}.wav"
+        rivets = parts / f"sfx_construction_build_metal_rivets_play__{[1051139094,227244992][i]}.wav"
+        sheet = parts / f"sfx_construction_build_metal_sheet_play__{[39960003,707822464][i]}.wav"
+        drop_metal = parts / f"sfx_construction_build_metal_large_drop_play__{[698895519,72213498][i]}.wav"
+        water = a / f"destruction/water/water_splash_big_{suffix}"
+        dirt = a / f"foley/_xp1/impacts/foley_dirt_impact_{suffix}"
+        shell = a / f"impacts/he_shell_impacts/he_shell_impacts_{suffix}"
+        deflect = a / f"impacts/shell_deflect_armor/shell_deflect_armor_{suffix}"
+        incoming = b / f"weapons/sfx_incoming_artillery_240mm_offmap_start__{[14315542,642408653][i]}.wav"
+        mortar = b / f"weapons/sfx_incoming_mortar_start__{[1071612878,165800820][i]}.wav"
+        soil = a / f"explosions/explosion_material/explosion_dirt_stereo_{i+1}.wav"
+        copper = ring(320 + i*32, 6)
+
+        # 破坏：先断裂，随后松脱。锅炉真正殉爆时才另发爆炸声。
+        pair("break-plate", 0.74, (small, 0, 0.7, 0.3), (tear, 0.014, 0.61, 0.41), (rivets, 0.16, 0.59, 0.35))
+        pair("break-armor", 1.39, (split, 0, 0.9, 0.32), (sheet, 0.024, 1, 0.9), (drop_metal, 0.24, 0.65, 1.1))
+        pair("break-pressure", 1.61, (large, 0, 0.72, 0.39), (tear, 0.015, 0.67, 0.54),
+             (hiss, 0.061, 0.8, 0.76), (steam, 0.16, 0.54, 1.38), decay=0.8)
+        pair("break-water", 1.43, (bottle, 0, 0.51, 0.13), (glass, 0.008, 1, 0.85), (copper, 0.016, 0.67, 0.65),
+             (water, 0.05, 1, 1.35), (chips, 0.13, 0.39, 0.65), (brass, 0.29, 0.36, 0.7), decay=0.67)
+        pair("break-cockpit", 1.24, (medium, 0, 0.85, 0.55), (chips, 0.026, 0.8, 0.7), (crash, 0.11, 0.49, 1.07))
+        pair("break-radiator", 0.83, (small, 0, 0.74, 0.32), (grind, 0.018, 0.66, 0.4), (rivets, 0.09, 0.68, 0.36), (hiss, 0.11, 0.49, 0.68))
+        pair("break-track", 1.24, (large, 0, 0.76, 0.36), (chain, 0.035, 0.84, 0.2),
+             (medium, 0.14, 0.8, 0.4), (chain, 0.24, 0.51, 0.2), (drop_metal, 0.33, 0.88, 0.89), decay=0.94)
+        pair("break-leg", 1.23, (punch, 0, 0.84, 0.35), (grind, 0.044, 0.78, 0.53), (large, 0.18, 0.89, 1), (hiss, 0.25, 0.32, 0.7))
+        pair("break-weapon", 1.12, (weapon_recoil, 0, 0.9, 0.41), (tear, 0.02, 0.69, 0.54),
+             (eject, 0.092, 0.59, 0.45), (drop_metal, 0.21, 0.85, 0.87))
+        pair("break-gear", 0.82, (grind, 0, 0.88, 0.51), (small, 0.018, 0.74, 0.53), (brass, 0.1, 0.51, 0.69))
+
+        # 飞越声没有落点爆炸；擦过、跳弹和击穿分别由不同战斗事实触发。
+        pair("flight-pass", 0.34, (incoming, 0, 1, 0.33), (hiss, 0.04, 0.44, 0.19), decay=2.1)
+        pair("flight-heavy", 0.58, (incoming, 0, 1, 0.58), (steam, 0.036, 0.34, 0.43), decay=0.35)
+        pair("flight-drop", 0.74, (mortar, 0, 1, 0.74), (incoming, 0.14, 0.23, 0.52), decay=0.4)
+        pair("flight-glance", 0.71, (deflect, 0, 0.75, 0.67), (metal_deflect, 0.02, 0.6, 0.57), decay=2.3)
+        pair("flight-pierce", 0.59, (split, 0, 0.81, 0.32), (sheet, 0.009, 0.94, 0.52), (small, 0.06, 0.35, 0.38))
+        pair("flight-dirt", 0.87, (dirt, 0, 0.93, 0.5), (shell, 0.014, 0.54, 0.82))
+        pair("flight-crater", 1.66, (shell, 0, 1, 1.21), (soil, 0.034, 0.86, 1.61), (dirt, 0.22, 0.49, 0.53), decay=0.9)
+
+        # 撞车与近战：铲斗拖擦、撞角撕开、冲锤在撞击之后才排气。
+        pair("ram-body", 0.92, (thud, 0, 1, 0.34), (large, 0.008, 0.77, 0.88), (suspension, 0.088, 0.47, 0.78))
+        pair("ram-bucket", 0.93, (sheet, 0, 0.94, 0.74), (thud, 0, 0.7, 0.33), (blade, 0.046, 0.79, 0.86))
+        pair("ram-spike", 0.74, (punch, 0, 0.8, 0.43), (tear, 0.007, 1, 0.67), (medium, 0.07, 0.54, 0.57))
+        pair("ram-hydraulic", 1.11, (large, 0, 0.98, 0.69), (punch, 0.04, 0.84, 0.43), (grind, 0.12, 0.5, 0.51), (steam, 0.16, 0.72, 0.89))
+        pair("ram-piston", 0.82, (lock, 0, 0.6, 0.26), (punch, 0.012, 1, 0.42), (medium, 0.02, 0.69, 0.45), (hiss, 0.054, 0.76, 0.71))
+        pair("ram-blade", 0.61, (scrape, 0, 0.81, 0.51), (small, 0.009, 0.93, 0.59), (split, 0.025, 0.49, 0.27))
+        pair("ram-hammer", 0.94, (punch, 0, 1, 0.45), (large, 0.012, 0.9, 0.91), (spring_hit, 0.075, 0.64, 0.2))
+        pair("ram-fist", 0.46, (thud, 0, 0.98, 0.32), (medium, 0.01, 0.68, 0.41), (lock, 0.052, 0.39, 0.26), decay=3)
+
+    # 单变体固定选择具体录音，独立于上面的变体数量与遍历顺序。
+    rivets = parts / "sfx_construction_build_metal_rivets_play__227244992.wav"
+    drop_metal = parts / "sfx_construction_build_metal_large_drop_play__72213498.wav"
+    small = a / "collisions/metal/small/global_hit_metal_small_02.wav"
+    large = a / "collisions/metal/large/global_hit_metal_large_02.wav"
+    crash = a / "destruction/building_destruction/collapses/metal/large/x_x_metal_crash_02.wav"
+    soil = a / "explosions/explosion_material/explosion_dirt_stereo_2.wav"
+    dirt = a / "foley/_xp1/impacts/foley_dirt_impact_02.wav"
+    # 短机构声按实际动作分拍，不把整次装填或行驶烘成一条长录音。
+    make("load-eject", [(eject, 0, 1, 0.55), (brass, 0.17, 0.51, 0.5)], 0.69)
+    make("load-open", [(game / "trial-open-0.wav", 0, 0.74, 0.72), (grind, 0.023, 0.56, 0.41)], 0.73)
+    make("load-feed", [(game / "mechanism-feed-0.wav", 0, 0.87, 0.38), (scrape, 0.033, 0.52, 0.36)], 0.43)
+    make("load-lock", [(lock, 0, 0.95, 0.4), (rivets, 0.038, 0.48, 0.32)], 0.42)
+    make("load-slew", [(game / "trial-slew-0.wav", 0, 0.8, 0.47), (grind, 0, 0.37, 0.32)], 0.49)
+    make("load-seat", [(game / "trial-seat-0.wav", 0, 0.87, 0.68), (hiss, 0.055, 0.37, 0.49)], 0.7)
+    shift = a / "vehicles/t-34/t_34_gear_grinds/shift_1.wav"
+    brake = a / "vehicles/t-34/tank_braking_squeals/tank_brake_squeals_01.wav"
+    stop_motor = a / "vehicles/aef_diesel_engine/aef_diesel_tank_stops_01.wav"
+    make("drive-track", [(spring_hit, 0, 0.86, 0.19), (chain, 0.02, 0.45, 0.17)], 0.21)
+    make("drive-load", [(shift, 0, 0.9, 0.64), (suspension, 0.034, 0.61, 0.42)], 0.66)
+    make("drive-brake", [(brake, 0, 0.67, 0.61), (suspension, 0.068, 0.72, 0.55)], 0.66)
+    make("drive-biped", [(thud, 0, 0.93, 0.31), (suspension, 0.014, 0.67, 0.34), (dirt, 0.04, 0.45, 0.3)], 0.38)
+    make("drive-quad", [(spring_hit, 0, 0.87, 0.17), (rivets, 0.018, 0.48, 0.16), (spring_hit, 0.074, 0.58, 0.16)], 0.26)
+    make("drive-jump", [(spring, 0, 0.33, 0.37), (suspension, 0, 0.84, 0.47), (hiss, 0.033, 0.75, 0.36)], 0.49)
+    make("drive-land", [(thud, 0, 1, 0.32), (suspension, 0.022, 0.9, 0.63), (soil, 0.063, 0.42, 0.66)], 0.75)
+    make("power-boil", [(water_body, 0, 0.7, 0.72), (steam, 0, 0.68, 0.91), (water_hit, 0.16, 0.28, 0.25)], 0.92)
+    make("power-vent", [(lock, 0, 0.49, 0.24), (hiss, 0.012, 1, 0.76), (steam, 0.082, 0.74, 1.22)], 1.32, decay=0.67)
+    make("power-cool", [(water_hit, 0, 0.62, 0.29), (splash, 0.02, 0.58, 0.43), (hiss, 0.05, 0.86, 0.62)], 0.68)
+    make("power-hot", [(steam, 0, 0.76, 0.9), (grind, 0.052, 0.36, 0.36), (hiss, 0.17, 0.8, 0.74)], 0.94)
+    make("power-stall", [(stop_motor, 0, 0.88, 1.17), (shift, 0.16, 0.64, 0.76), (hiss, 0.42, 0.51, 0.7)], 1.21, decay=0.79)
+    make("wreck-blast", [(crack, 0, 0.82, 1.35), (game / "boom-big-0.wav", 0.024, 0.9, 1.65), (crash, 0.14, 0.4, 1.41)], 1.71, decay=0.83)
+    make("wreck-collapse", [(crash, 0, 0.92, 1.92), (tear, 0.07, 0.77, 0.94), (suspension, 0.25, 0.46, 0.83)], 1.94, decay=0.72)
+    make("wreck-fall", [(game / "impact-fall-0.wav", 0, 0.9, 0.86), (drop_metal, 0.016, 0.73, 0.97)], 1)
+    make("wreck-debris", [(small, 0, 0.65, 0.53), (brass, 0.059, 0.72, 0.7), (rivets, 0.21, 0.51, 0.35)], 0.79)
+    make("wreck-topple", [(large, 0, 0.9, 1.08), (blade, 0.06, 0.67, 0.94), (crash, 0.18, 0.62, 1.15)], 1.37)
     print(f"已生成 {len(list(OUT.glob('*.wav')))} 条战争参考重建音效：{OUT}")
 
 

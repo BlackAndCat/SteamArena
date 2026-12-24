@@ -2,7 +2,8 @@
 'use strict';
 (() => {
   const $ = selector => document.querySelector(selector);
-  const { bank, fire, hit } = SA.WarAudio;
+  const { bank, fire, hit, broken, ram } = SA.WarAudio;
+  const sources = { ...bank, 'queen.old': { path: 'trial-queen-blast', n: 1 }, 'queen.wreck': { path: 'trial-queen-wreck', n: 1 } };
   const status = $('#status');
   const samples = [], clips = new Map(), cards = new Map();
   const decoder = new OfflineAudioContext(2, 1, 48000);
@@ -11,7 +12,7 @@
   // 连射用同一组单发变体按模块的基础装填间隔排入音频时钟。游戏只随实际发射触发。
   const sections = [
     ['weapons', '火炮与机枪', [
-      ['giant', '巨炮', '突击虎 · 耳鸣尾音'],
+      ['giant', '女王巨炮', '定版耳鸣 · 新起音'],
       ['mortar', '臼炮', '高抛 · 炮体与机簧'],
       ['heavy', '重炮', '88 mm'],
       ['medium', '中型火炮', '57 mm'],
@@ -30,17 +31,23 @@
       ['plate-small', '甲片与附件', '薄片'], ['plate-large', '框架与撞甲', '大块钢板'],
       ['armor-light', '铁装甲', '轻甲与斜甲'], ['armor-heavy', '重装甲', '厚钢与盾臂'],
       ['chassis', '底盘', '悬挂与轮组'], ['pressure', '锅炉与压力罐', '厚壁与泄压'],
-      ['water', '水箱与水罐', '金属罐与水击'], ['cockpit', '驾驶舱', '舱体空腔'],
+      ['water', '水箱与水罐', '铜壁 · 玻璃 · 水击'], ['cockpit', '驾驶舱', '舱体空腔'],
       ['radiator', '散热片', '鳍片与冷凝器'], ['weapon', '武器外壳', '炮架与机构'],
+      ['glass', '小水罐', '玻璃壁 · 铜箍'],
+    ]],
+    ...SA.WarAudio.sections.map(([id, title, entries]) => [id, title, entries.map(entry => entry.slice(0, 3))]),
+    ['queen', '女王巨炮 · 原版分轨', [
+      ['old', '旧版开火', '原版 · 含耳鸣'], ['wreck', '女王击毁', '独立车毁分轨'],
     ]],
   ];
 
   async function loadClip(path, i) {
     const response = await fetch(`../audio/${path}-${i}.wav`);
-    if (!response.ok || Number(response.headers.get('content-length')) > 576044) throw Error(path);
+    const limit = 44 + 192000 * (path.includes('queen-') || path.endsWith('weapon-giant') ? 9 : 3);
+    if (!response.ok || Number(response.headers.get('content-length')) > limit) throw Error(path);
     const bytes = await response.arrayBuffer(), h = new DataView(bytes);
-    // 生成器固定写 44 字节文件头。解码前检查格式、声道、采样率和时长，上限 3 秒。
-    if (bytes.byteLength < 48 || bytes.byteLength > 576044 || h.getUint32(0) !== 0x52494646 ||
+    // 解码前核对 44 字节 PCM 文件头。只有女王三条分轨允许超过 3 秒，硬上限 9 秒。
+    if (bytes.byteLength < 48 || bytes.byteLength > limit || h.getUint32(0) !== 0x52494646 ||
         h.getUint32(8) !== 0x57415645 || h.getUint32(36) !== 0x64617461 || h.getUint16(20, true) !== 1 ||
         h.getUint16(22, true) !== 2 || h.getUint32(24, true) !== 48000 || h.getUint16(34, true) !== 16 ||
         h.getUint32(40, true) !== bytes.byteLength - 44) throw Error(path);
@@ -52,7 +59,7 @@
     clearTimeout(timer);
     for (const voice of voices) { voice.onended = null; voice.stop(); }
     voices = [];
-    if (active) active.button.classList.remove('active');
+    document.querySelectorAll('.active').forEach(el => el.classList.remove('active'));
     active = null;
     status.textContent = message;
   }
@@ -74,7 +81,7 @@
       const sample = list[pos], buffers = clips.get(sample.name);
       if (!buffers) return stop('本机还没有这组短音效，请运行 python tools/build-war-reference-audio.py');
       active = sample;
-      sample.button.classList.add('active');
+      sample.controls.forEach(el => el.classList.add('active'));
       status.textContent = `正在播放 · ${sample.title}　${sample.note}`;
       const start = context.currentTime;
       for (let i = 0; i < sample.count; i++) {
@@ -85,7 +92,7 @@
         if (i === sample.count - 1) voice.onended = () => {
           if (token !== generation) return;
           voices = [];
-          sample.button.classList.remove('active');
+          sample.controls.forEach(el => el.classList.remove('active'));
           if (list.length > 1 || !$('#loop').checked) pos++;
           timer = setTimeout(next, pos === list.length ? 0 : Number($('#gap').value));
         };
@@ -119,17 +126,20 @@
   function deck(modules) {
     for (const [id, title, entries] of sections) {
       const section = document.createElement('section');
+      $('#filter').add(new Option(title, id));
       section.id = id;
       section.innerHTML = `<div class="sectionHead"><h2>${title}</h2><button>连放本组</button></div><div class="grid"></div>`;
       $('#deck').append(section);
       const group = [];
       for (const [key, label, note, burst, count = 1] of entries) {
-        const name = `war.${id === 'hits' ? 'hit' : 'weapon'}.${key}`;
+        const kind = { hits: 'hit', weapons: 'weapon', special: 'weapon' }[id] || id;
+        const name = id === 'queen' ? 'queen.' + key : `war.${kind}.${key}`;
         const button = document.createElement('button');
         button.className = 'card';
-        button.innerHTML = `<b>${label}<kbd>${keys[samples.length].toUpperCase()}</kbd></b>
+        button.innerHTML = `<b>${label}<kbd></kbd></b>
           <canvas width="400" height="56" aria-hidden="true"></canvas><small>${note}<span></span></small>`;
-        const sample = { name, title: label, note, button, count, interval: burst ? modules[burst].reload : 0, variant: 0 };
+        const sample = { name, section: id, title: label, note, button, controls: [button],
+          count, interval: burst ? modules[burst].reload : 0, variant: 0 };
         if (!burst) cards.set(name, sample);
         group.push(sample);
         samples.push(sample);
@@ -138,6 +148,19 @@
       }
       section.querySelector('button').onclick = () => play(group);
     }
+    for (const [name, title] of [['queen.old', '原版开火'], [fire.cannon_giant, '新版开火'], ['queen.wreck', '独立击毁'],
+      [hit.tank_s, '玻璃小水罐'], [hit.water, '铜制水箱'], [broken.water, '水罐破碎']]) {
+      $('#compare').append(link(cards.get(name), title));
+    }
+  }
+
+  function link(sample, label = sample.title) {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.title = sample.name;
+    button.onclick = () => play([sample]);
+    sample.controls.push(button);
+    return button;
   }
 
   // 口述叫法只供检索。正式名称从当前 MODULES 取，ID 才是装车、存档和声音分派依据。
@@ -159,17 +182,14 @@
       code.textContent = id;
       row.insertCell().append(code);
       row.insertCell().textContent = aliases[id] || '—';
-      for (const name of [fire[id], hit[id]]) {
+      const sounds = [fire[id] || ram[id], hit[id], broken[id]];
+      for (const name of sounds) {
         const td = row.insertCell(), sample = cards.get(name);
         if (!sample) { td.textContent = name ? '待核对' : '—'; continue; }
-        const button = document.createElement('button');
-        button.textContent = sample.title;
-        button.title = name;
-        button.onclick = () => play([sample]);
-        td.append(button);
+        td.append(link(sample));
       }
       $('tbody').append(row);
-      return { row, text: [row.textContent, fire[id], hit[id]].join(' ').toLowerCase() };
+      return { row, text: [row.textContent, ...sounds].join(' ').toLowerCase() };
     });
     $('#query').oninput = () => {
       const term = $('#query').value.trim().toLowerCase();
@@ -183,9 +203,24 @@
     const config = await (await fetch('../config/modules.json', { cache: 'no-store' })).json();
     deck(config.MODULES);
     lookup(config);
-    $('#all').onclick = () => play(samples);
+    const selected = () => samples.filter(s => !$('#filter').value || s.section === $('#filter').value);
+    function shortcuts() {
+      selected().forEach(({ button }, i) => {
+        const key = button.querySelector('kbd');
+        key.hidden = !keys[i];
+        key.textContent = keys[i]?.toUpperCase() || '';
+      });
+    }
+    shortcuts();
+    $('#filter').onchange = () => {
+      const filter = $('#filter').value;
+      for (const section of $('#deck').children) section.hidden = !!filter && section.id !== filter;
+      shortcuts();
+      stop(`已选择 ${selected().length} 项 · 连放仅播放当前类别`);
+    };
+    $('#all').onclick = () => play(selected());
     $('#shuffle').onclick = () => {
-      const list = samples.slice();
+      const list = selected();
       for (let i = list.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [list[i], list[j]] = [list[j], list[i]];
@@ -202,18 +237,19 @@
     window.addEventListener('keydown', e => {
       if (e.key === 'Escape') return stop();
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.target === $('#query')) return;
-      const sample = samples[keys.indexOf(e.key.toLowerCase())];
+      const sample = selected()[keys.indexOf(e.key.toLowerCase())];
       if (sample) play([sample]);
     });
     for (const tab of ['sounds', 'names']) $('#' + tab).onclick = () => {
       $('#deck').hidden = tab !== 'sounds';
       $('#lookup').hidden = tab !== 'names';
+      $('#filter').hidden = tab === 'names';
       $('#sounds').setAttribute('aria-pressed', tab === 'sounds');
       $('#names').setAttribute('aria-pressed', tab === 'names');
       history.replaceState(null, '', '#' + tab);
     };
     if (location.hash === '#names') $('#names').click();
-    await Promise.all(Object.entries(bank).map(async ([name, { path, n }]) => {
+    await Promise.all(Object.entries(sources).map(async ([name, { path, n }]) => {
       clips.set(name, await Promise.all(Array.from({ length: n }, (_, i) => loadClip(path, i))));
       for (const sample of samples) if (sample.name === name) waveform(sample);
     }));

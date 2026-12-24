@@ -50,8 +50,13 @@ SA.BattleAudio = (() => {
     for (const v of [vehicle, enemy]) if (v) SA.V.each(v, cell => {
       if (war.fire[cell.id]) names.add(war.fire[cell.id]);
       if (war.hit[cell.id]) names.add(war.hit[cell.id]);
+      if (war.broken[cell.id]) names.add(war.broken[cell.id]);
+      if (war.ram[cell.id]) names.add(war.ram[cell.id]);
     });
     SA.Audio.load([...names]);
+    const extra = ['war.ram.body'];
+    for (const name of Object.keys(war.bank)) if (/^war\.(flight|load|drive|power|wreck)\./.test(name)) extra.push(name);
+    SA.Audio.load(extra);
     return war;
   }
   const TRACK_STEP = 44, LEG_STEP = 46;           // 履带每走多少 px 咔哒一下；腿每走多少 px 落一脚
@@ -381,6 +386,13 @@ SA.BattleAudio = (() => {
     const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene, b.opts.openingDuel) } : b?.trial || {};
     const war = campaign ? sound.war : prepareWar(b?.p?.v, b?.e?.v);
     const local = name => name && SA.Audio?.ready(name) ? name : null;
+    // 返回是否已选中本机素材。限流、暂停或声部已满时不能再补一份旧声。
+    function effect(key, ...args) {
+      if (!war || !local('war.' + key)) return false;
+      snd('war.' + key, ...args);
+      return true;
+    }
+    const motion = war?.observeMotion(effect);
     const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
     // 整曲从入场就开始播放。只有没有整曲的场次才需要独立开场号令，避免两个节拍叠在一起。
     if (cues) SA.Audio.load(music ? [cues.win, 'cue.ledger'] : [cues.entry, cues.win, 'cue.ledger']);
@@ -419,9 +431,10 @@ SA.BattleAudio = (() => {
       if (muted()) return;
       if (gap) { const now = performance.now() / 1000; if (now - (st.sndT[name] ?? -Infinity) < gap) return; st.sndT[name] = now; }
       // 终结炮击毁分轨已含钢板、锅炉、泄压和落石。同一帧各模块再报破坏时不叠放旧声。
-      if (st.queen && (QUEEN_REPLACED.has(name) || name.startsWith('war.hit.'))) return;
-      const ambient = BACKGROUND.has(name);
+      if (st.queen && (QUEEN_REPLACED.has(name) || name.startsWith('war.'))) return;
+      const ambient = BACKGROUND.has(name) || name.startsWith('war.drive.');
       const important = IMPORTANT.has(name) || name === 'war.weapon.heavy' || name === 'war.weapon.giant'
+        || name.startsWith('war.break.') || name.startsWith('war.wreck.')
         || (name.startsWith('trial.') && !/^trial\.(field|yard|stand|steel)\./.test(name));
       const priority = ambient ? 0 : important ? 2 : 1;
       const sample = sound.samples?.[name];
@@ -569,23 +582,27 @@ SA.BattleAudio = (() => {
           if (!st.defeat) { st.defeat = true; SA.Audio?.play('ui.error', { vol: 1.15, pitch: 0.72 }); }
           break;
         case 'fire': {
-          const shotName = local(war?.fire[d.id]);
+          const queenShot = b.opts.openingDuel && !d.p && d.id === 'cannon_giant';
+          // 缺车毁轨时回退到旧的炮声和程序耳鸣；其他试听档也不能再叠一条自带耳鸣的炮声。
+          const splitQueen = queenShot && queenMix && SA.Audio?.ctx?.() && SA.Audio.ready('trial.queen.wreck');
+          const shotName = !queenShot || splitQueen ? local(war?.fire[d.id]) : null;
           // 在近处保留第一声爆点和低频尾巴。刚进场若尚未解码完，仍能听到原本的开火声。
           const heavy = campaign ? GRADE[FIRE[d.id]] === 'heavy' : d.p && d.id === 'cannon_heavy' && heavyAudio;
           // 在出膛当帧决定整套声音。任一素材未就绪就完整沿用原方案，不在弹道中途换声。
-          if (queenMix && !d.p && d.id === 'cannon_giant' && SA.Audio?.ctx?.() &&
-              (shotName || SA.Audio.ready('trial.queen.blast')) && SA.Audio.ready('trial.queen.wreck')) {
-            st.queen = { start: SA.Audio.ctx().currentTime, blast: shotName || 'trial.queen.blast' };
-            SA.Audio.play(st.queen.blast, { priority: 3 });
+          if (splitQueen && (shotName || SA.Audio.ready('trial.queen.blast'))) {
+            // 只在序战沿用定版电影总线的增益。开火轨包含完整耳鸣，车毁等实际终结通知。
+            const blast = shotName || 'trial.queen.blast';
+            const vol = SA.Audio.BANK['trial.queen.blast'].vol / SA.Audio.BANK[blast].vol;
+            st.queen = { start: SA.Audio.ctx().currentTime, blast, vol };
+            SA.Audio.play(blast, { priority: 3, vol });
             duck(0.96);
             break;
           }
           if (heavy && !shotName && SA.Audio?.ready('trial.blast')) {
             // 女王序幕的巨炮是近场终结主声，保留低频与起音，不能套远处敌炮的衰减。
-            const queen = b.opts.openingDuel && !d.p && d.id === 'cannon_giant';
-            const shot = snd('trial.blast', d.x, queen ? 1.12 : d.p ? 1 : 0.43, 0, d.id === 'cannon_giant' ? 0.84 : 1, d.p || queen ? 0 : 3600);
-            if (stand && (d.p || queen)) reports.set(d.id, shot);
-            duck(d.p || queen ? 0.96 : 0.78);
+            const shot = snd('trial.blast', d.x, queenShot ? 1.12 : d.p ? 1 : 0.43, 0, d.id === 'cannon_giant' ? 0.84 : 1, d.p || queenShot ? 0 : 3600);
+            if (stand && (d.p || queenShot)) reports.set(d.id, shot);
+            duck(d.p || queenShot ? 0.96 : 0.78);
             break;
           }
           const name = FIRE[d.id] || (d.shell ? 'cannon.fire' : 'gun.shot');
@@ -597,11 +614,12 @@ SA.BattleAudio = (() => {
             const scatter = d.id === 'scatter_gun';
             const vary = scatter || (shotName && d.id !== 'cannon_giant' && !GAP[d.id]);
             const rate = vary ? PITCH[d.id] || 1 : 1;
+            const giant = shotName && d.id === 'cannon_giant';
             const shot = snd(shotName || 'trial.field.fire.' + grade, d.x, d.p ? 1 : 0.43,
-              GAP[d.id] || 0, (d.p ? 1 : 0.94) * rate, d.p ? 0 : 3600);
+              GAP[d.id] || 0, (d.p || giant ? 1 : 0.94) * rate, d.p || giant ? 0 : 3600);
             if (scatter && SA.Audio.ready('mechanism.lock')) SA.Audio.play('mechanism.lock',
               { x: pan(d.x), vol: d.p ? 0.44 : 0.2, pitch: 1.16, delay: 0.075, lp: d.p ? 8000 : 3400 });
-            if (stand && d.p && grade && grade !== 'mg') reports.set(d.id, shot);
+            if (stand && d.p && grade && grade !== 'mg' && !giant) reports.set(d.id, shot);
             if (grade === 'heavy') duck(d.p ? 0.96 : 0.78);
             if (grade === 'medium') duck(d.p ? 0.5 : 0.31);
             break;
@@ -613,6 +631,7 @@ SA.BattleAudio = (() => {
           break;
         }
         case 'nearMiss':
+          effect('flight.pass', d.x, d.p ? 0.58 : 1, 0.17);
           if (d.p) react('miss', 2, 1.05 - 0.34 * d.clearance / SA.K.CELL);
           break;
         case 'salvo': react('roar', 3, d.broken >= 3 ? 1.08 : 0.88); break;
@@ -623,7 +642,10 @@ SA.BattleAudio = (() => {
           if (!d.strike && !d.loose && st.tearAt !== B().t) snd('trial.steel.tear', d.x, 0.81, 0.22, 0.75, 3520);
           break;
         case 'impact': impact(d); break;
-        case 'pierce': snd(field ? contact + 'split' : 'trial.split', d.x, d.broken ? 1 : 0.68, 0, d.broken ? 0.93 : 1.1); break;
+        case 'pierce':
+          if (!effect('flight.pierce', d.x, d.broken ? 1 : 0.68, 0.065))
+            snd(field ? contact + 'split' : 'trial.split', d.x, d.broken ? 1 : 0.68, 0, d.broken ? 0.93 : 1.1);
+          break;
         case 'crush':
           duck(0.91);
           snd('trial.crush', d.x, 0.78 + 0.22 * d.force, 0, 1.02 - 0.14 * d.force);
@@ -631,10 +653,15 @@ SA.BattleAudio = (() => {
           break;
         case 'ram': ram(d); break;
         case 'particles':
-          if (d.boom?.n >= 24) { duck(0.87); snd('boom.big', d.boom.x, 0.68, 0.18, 0.9, 4500); }
+          if (d.boom?.n >= 24) {
+            duck(0.87);
+            if (!effect('wreck.blast', d.boom.x, 0.88, 0.18)) snd('boom.big', d.boom.x, 0.68, 0.18, 0.9, 4500);
+          }
           break;
         case 'ricochet':
           // 跳走的主弹只在这里发声，后到的 impact 不再重播。溅射各格不重复发出完整撞甲声。
+          if (war && d.source === 'splash') break;
+          if (effect('flight.glance', d.x, d.p ? 0.82 : 0.6, 0.075, GRADE[FIRE[d.w]] === 'mg' ? 1.21 : 1)) break;
           if (d.source !== 'splash' && local(war?.hit[d.id])) {
             plateHit(d, GRADE[FIRE[d.w]] || 'light', true);
           } else if (contactAudio) {
@@ -645,6 +672,7 @@ SA.BattleAudio = (() => {
         case 'hit':
           // 实扣是唯一依据。直击声在 impact 处理，不从浮动文字再播一份，也不让连锁波及叠成一团。
           if (d.attackerP && d.sourceId === 'cannon_heavy' && B().trial?.heavyView) break;
+          if (d.source === 'through' && d.armor !== 'bounce' && effect('flight.pierce', d.x, 0.78, 0.09)) break;
           // 直击、弹开各有一次独立通知。后件和近战只补短层，溅射不逐格堆叠。
           if (d.armor !== 'bounce' && (d.source === 'through' || d.source === 'melee' || d.source === 'blast') &&
               local(war?.hit[d.id])) {
@@ -659,7 +687,17 @@ SA.BattleAudio = (() => {
           if (!d.detached) {
             duck(0.65);
             // 连成一条裂缝的多件只拉响一次长撕裂，每个后件在 pierce 处保留各自的短促崩口。
-            if (steel) {
+            const fracture = local(war?.broken[d.id]);
+            if (fracture) {
+              // 一发多碎只让同材质响一次。玻璃和锅炉可在同发保留各自的破裂。
+              if (st.fractureAt !== B().t) { st.fractureAt = B().t; st.fractures = new Set(); }
+              if (!st.fractures.has(fracture)) {
+                const level = st.fractures.size ? 0.51 : 0.94;
+                st.fractures.add(fracture);
+                snd(fracture, d.x, level, 0.065, d.id === 'tank_s' ? 1.09 : d.id === 'water_l' ? 0.87 : 1);
+                st.tearAt = B().t;
+              }
+            } else if (steel) {
               // 炮弹按同发编号合并，车体冲撞按同一结算时刻合并，独立的下一发无需等冷却。
               if (d.strike ? st.tearStrike !== d.strike : st.tearAt !== B().t) {
                 const played = snd('trial.steel.tear', d.x, d.layer === 'side' ? 0.72 : 1, 0, d.layer === 'side' ? 1.09 : 0.97);
@@ -670,14 +708,18 @@ SA.BattleAudio = (() => {
             const part = show && !d.p && SA.MODULES[d.id];
             if (part && (part.armor || part.dmg || part.dmgPerSec)) react('gasp', 1, part.armor ? 1 : 0.87);
             cheer(d.p ? 0.59 : 0.86);
-          } else snd(field ? 'trial.field.debris' : 'chain', d.x, 0.35, 0.16, 0.79, 5100);
+          } else if (!effect('wreck.debris', d.x, 0.68, 0.16)) snd(field ? 'trial.field.debris' : 'chain', d.x, 0.35, 0.16, 0.79, 5100);
           break;
-        case 'land': snd(field ? 'trial.field.debris' : 'impact.fall', d.x, 0.87, 0.12); break;
+        case 'land':
+          if (!effect(d.w * d.h >= 2 * SA.K.CELL ** 2 ? 'wreck.fall' : 'wreck.debris', d.x, 0.84, 0.12))
+            snd(field ? 'trial.field.debris' : 'impact.fall', d.x, 0.87, 0.12);
+          break;
         case 'final':
           duck(0.97);
           cheer(1);
           // 打掉最后一件武器时，保留本次破裂的余音，不虚构一次过热或爆炸。
-          if (!d.disarmed) snd(d.thermal ? 'steam.hiss' : 'boom.big', d.x, 0.68, 0.22, 0.66, 2700);
+          if (!d.disarmed && !effect(d.thermal ? 'power.vent' : 'wreck.collapse', d.x, 0.85, 0.22))
+            snd(d.thermal ? 'steam.hiss' : 'boom.big', d.x, 0.68, 0.22, 0.66, 2700);
           break;
       }
     }
@@ -705,6 +747,10 @@ SA.BattleAudio = (() => {
       const grade = field && d.car && GRADE[FIRE[d.w]];
       // 试听台选定的本机录音仍走原 trial.burst 通道，不被新版钢板混音覆盖。
       const custom = grade === 'heavy' && d.p && sound.samples?.['trial.burst'];
+      if (d.big && !d.car && !d.crate && !d.mob && !sound.samples?.['trial.burst']) {
+        const big = GRADE[FIRE[d.w]] === 'heavy' || d.w === 'mortar';
+        if (effect(big ? 'flight.crater' : 'flight.dirt', d.x, d.nearMiss ? 0.48 : d.p ? 0.87 : 0.61, 0.09)) return;
+      }
       if (!custom && ((d.car && local(war?.hit[d.id])) || (grade && contactAudio && SA.Audio?.ready(PLATE[grade][0])))) {
         plateHit(d, grade || GRADE[FIRE[d.w]] || 'light', false, report);
         return;
@@ -754,6 +800,16 @@ SA.BattleAudio = (() => {
     // 寡妇液压撞头 = 沉重的夯击 + 泄压；蒸汽撞锤 = 铁板一击 + 喷汽；骑士剑 = 一声脆、锤 = 低沉一夯、拳 / 盾 = 闷拳 + 铁板。特别重的一撞再垫一层重击
     function ram(d) {
       const ma = d.ma || 6, mb = d.mb || 6, mu = ma * mb / (ma + mb), avg = (ma + mb) / 2;
+      if (war) {
+        const name = d.topple ? 'war.wreck.topple' : (d.kinds || []).map(id => war.ram[id]).find(Boolean) || 'war.ram.body';
+        if (local(name)) {
+          const force = d.soft ? 0 : d.punch ? 0.8 : d.force ?? Math.min(1, Math.sqrt(mu / 3) * (d.speed || 0) / 80);
+          if (steel && !d.punch && !d.soft) crowd?.ram(force);
+          if (force > 0.35) duck(0.4 + 0.46 * force);
+          snd(name, d.x, 0.21 + 0.86 * force, 0.08, Math.max(0.79, 1.11 - avg * 0.02), d.soft ? 1350 : d.low ? 3450 : 0);
+          return;
+        }
+      }
       // 车身接触用双方的实际重量和速度。履带接地的撞点更暗，车身高处则保留钢壳咬合声。
       if (steel && !d.punch) {
         const force = d.force, pitch = Math.max(0.75, Math.min(1.12, 1.13 - avg * 0.026));
@@ -794,6 +850,12 @@ SA.BattleAudio = (() => {
       const prev = st.reload, same = next && prev?.key === next.key;
       const heavy = heavyAudio && GRADE[FIRE[next?.cell.id]] === 'heavy';
       const angle = next && (p.elev[next.key] ?? next.m.rest);
+      const cannon = next?.m.proj === 'shell' && !next.m.tether && next.cell.id !== 'rocket_rack';
+      if (war && same && cannon && dt > 0) {
+        const turning = Math.abs(angle - prev.angle) / dt > 2.8;
+        if (turning && !prev.turning) effect('load.slew', p.pivX, heavy ? 1 : 0.61, 0.48);
+        prev.turning = turning;
+      }
       if (heavyAudio) {
         // 鼠标静止时也可能还在减速。听实际炮管转速，屏蔽细微的车身颠簸与镜头追踪。
         const speed = heavy && same && dt > 0 ? Math.abs(angle - prev.angle) / dt : 0;
@@ -826,18 +888,23 @@ SA.BattleAudio = (() => {
       }
       prev.angle = angle;
       if (progress > prev.progress) {
+        const crosses = at => prev.progress < at && progress >= at;
+        if (cannon && !next.m.indirect && crosses(0.29)) effect('load.eject', p.pivX, heavy ? 1 : 0.62, 0.26);
         if (heavy) {
-          if (prev.progress < SA.Dyn.haulAt && progress >= SA.Dyn.haulAt) snd('trial.open', p.pivX);
-          if (prev.progress < SA.Dyn.feedAt && progress >= SA.Dyn.feedAt) snd('trial.feed', p.pivX);
-          if (prev.progress < SA.Dyn.seatAt && progress >= SA.Dyn.seatAt) snd('trial.seat', p.pivX);
-        } else if (prev.progress < SA.Dyn.feedAt && progress >= SA.Dyn.feedAt) {
+          if (crosses(SA.Dyn.haulAt) && !effect('load.open', p.pivX)) snd('trial.open', p.pivX);
+          if (crosses(SA.Dyn.feedAt) && !effect('load.feed', p.pivX)) snd('trial.feed', p.pivX);
+          if (crosses(SA.Dyn.seatAt) && !effect('load.seat', p.pivX)) snd('trial.seat', p.pivX);
+        } else if (crosses(SA.Dyn.feedAt)) {
           // 小中炮的进弹紧挨着命中尾音。保留滑轨运动，压低那一下尖锐的摩擦。
-          snd('mechanism.feed', p.pivX, 0.92, 0.42, yard ? 0.78 : 1, yard ? 1750 : 3900);
+          if (!cannon || !effect('load.feed', p.pivX, 0.7, 0.42)) snd('mechanism.feed', p.pivX, 0.92, 0.42, yard ? 0.78 : 1, yard ? 1750 : 3900);
         }
         if (!prev.locked && SA.Dyn.locking(p, next) && prev.progress > 0.7) {
           // 合锁前后稍收场地声，给夹在敌车开火与下一发之间的短响留出空间。
-          if (heavy) { duck(0.89); snd('trial.lock', p.pivX); }
-          else snd('mechanism.lock', p.pivX, 0.95, 0.38);
+          if (heavy) duck(0.89);
+          if (!cannon || !effect('load.lock', p.pivX, heavy ? 1 : 0.72, 0.38)) {
+            if (heavy) snd('trial.lock', p.pivX);
+            else snd('mechanism.lock', p.pivX, 0.95, 0.38);
+          }
           prev.locked = true;
         }
         prev.progress = progress;
@@ -921,8 +988,11 @@ SA.BattleAudio = (() => {
         if (st.dist[side] >= 15) {
           st.dist[side] %= 15;
           // 柴油机每拍已有金属回敲，只留链板压过轮子的闷响，不叠加持续的摩擦底声。
-          if (diesel) snd('trial.track.link', s.pivX, level * (entry ? (mine ? 0.65 : 0.5) : idle ? 0.14 : 0.36), 0, 0.8, (entry ? 2450 : 1550) * clarity);
-          else snd('trial.track.link', s.pivX, level * (0.95 - 0.25 * k), 0, 1, 6100 * clarity);
+          if (diesel) {
+            const gain = level * (entry ? (mine ? 0.65 : 0.5) : idle ? 0.14 : 0.36);
+            if (entry || !effect('drive.track', s.pivX, gain, 0, 0.8, 1550 * clarity))
+              snd('trial.track.link', s.pivX, gain, 0, 0.8, (entry ? 2450 : 1550) * clarity);
+          } else snd('trial.track.link', s.pivX, level * (0.95 - 0.25 * k), 0, 1, 6100 * clarity);
         }
         if (!diesel) SA.Audio.loop('trial.track.roll', key, {
           vol: level * (0.33 + 0.58 * k), rate: 0.85 + 0.14 * k, x: pan(s.pivX), lp: (3500 + 1500 * k) * clarity,
@@ -972,6 +1042,7 @@ SA.BattleAudio = (() => {
       const b = B();
       if (!b || !b.p || !SA.Audio) return;
       if (!b.done && !b.watching) {
+        motion?.(b);
         for (const s of [b.p, b.e].filter(Boolean)) SA.V.each(s.v, cell => {
           if (!SA.V.alive(cell)) return;
           const q = cell.workPhase || 0;
@@ -995,8 +1066,7 @@ SA.BattleAudio = (() => {
           q.start += gap;
           if (q.hit != null) q.hit += gap;
           if (now - q.start < 8.9) {
-            if (q.blast === 'trial.queen.blast' || now - q.start < 2.25)
-              SA.Audio.play(q.blast, { priority: 3, offset: now - q.start });
+            SA.Audio.play(q.blast, { priority: 3, vol: q.vol, offset: now - q.start });
             cinema?.ring(true, true);
           }
           if (q.hit != null && now - q.hit < 4.99) SA.Audio.play('trial.queen.wreck', { priority: 3, offset: now - q.hit });
@@ -1016,6 +1086,7 @@ SA.BattleAudio = (() => {
           if (s?.chassisId === 'track') continue;
         }
         if (!s || s.dead) continue;
+        if (war && s.airDuration) continue;
         const v = Math.abs(s.vx || 0), mine = key === 'p', x = s.pivX;
         st.dist[key] += v * dt;
         // 敌车的履带 / 脚步只在离你近时响
@@ -1025,10 +1096,17 @@ SA.BattleAudio = (() => {
           // 底下还垫着一条低频滚动循环（见下面自己车的发动机那段）——只有金属咔哒过低通时只剩沙沙声，像风
           if (st.dist[key] >= TRACK_STEP) {
             st.dist[key] %= TRACK_STEP;
+            if (!far && effect('drive.track', x, mine ? 0.65 : 0.33, 0.065)) continue;
             if (!far && Math.random() > 0.3) { const k = (mine ? 1 : 0.5) * Math.min(1, 0.35 + v / 160); snd('track.thunk', x, 0.4 * k, 0, 0.78 + Math.random() * 0.12, 900); snd('track.clank', x, 0.12 * k, 0, 0.7 + Math.random() * 0.1, 1100); }
           }
         } else if (s.chassisId === 'quad' || s.chassisId === 'biped') {
-          if (st.dist[key] >= LEG_STEP) { st.dist[key] %= LEG_STEP; if (!far) { const k = mine ? 1 : 0.5; snd('track.thunk', x, 0.5 * k, 0, 0.68, 700); snd('track.clank', x, 0.1 * k, 0, 0.55, 900); } }
+          if (st.dist[key] >= LEG_STEP) {
+            st.dist[key] %= LEG_STEP;
+            const k = mine ? 1 : 0.5;
+            if (far || effect('drive.' + s.chassisId, x, k, 0.07)) continue;
+            snd('track.thunk', x, 0.5 * k, 0, 0.68, 700);
+            snd('track.clank', x, 0.1 * k, 0, 0.55, 900);
+          }
         }
       }
       // 致命伤先于判胜帧到达。保留这一拍的实扣到下一次留场更新，双方获胜都使用同一次终结力度。
@@ -1066,7 +1144,10 @@ SA.BattleAudio = (() => {
       if (!ending) mechanism(p, dt);
       else if (heavyAudio) { SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul'); SA.Audio.stop('bt-press'); }
       const hot = p.heat / p.heatMax;
-      if (!ending && hot > 0.82 && !st.hot) { st.hot = true; snd('steam.hiss', p.pivX, 0.46, 1.6, 1.22, 4200); }
+      if (!ending && hot > 0.82 && !st.hot) {
+        st.hot = true;
+        if (!effect('power.hot', p.pivX, 1, 1.6)) snd('steam.hiss', p.pivX, 0.46, 1.6, 1.22, 4200);
+      }
       if (hot < 0.7) st.hot = false;
       const v = Math.abs(p.vx || 0), k = Math.min(1.4, v / Math.max(40, p.speed || 90)), x = pan(p.pivX), gas = p.dir ? 1 : 0.5;
       // 怠速是背景里低低的一层（过 600 Hz 低通，车快了稍微亮一点）；行驶的蒸汽喷吐从停车时的 0 渐起，播放速度（= 喷吐节奏）跟车速，
@@ -1093,7 +1174,10 @@ SA.BattleAudio = (() => {
       if (stand) { SA.Audio.stop('bt-crowd'); crowdDip = 0; reports.clear(); }
     }
     // 泄压按钮：一大股蒸汽
-    const vent = () => snd('steam.hiss', B() && B().p ? B().p.pivX : null, 1, 0, 0.85);
+    const vent = () => {
+      const x = B()?.p?.pivX;
+      if (!effect('power.vent', x)) snd('steam.hiss', x, 1, 0, 0.85);
+    };
 
     // 鱼叉（js/battle-view.js 的铁链动画调用）：咬上 = 铁链哗啦 + 金属一撞；绷断 = 低沉的链子声 + 短促的「嘣」；收链 = 轻一点的链子声
     function harpoon(kind, x) {

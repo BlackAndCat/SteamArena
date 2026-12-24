@@ -14,7 +14,7 @@
     header,.sectionHead{justify-content:space-between}
     h1,h2,p{margin:0}h1{font-size:27px;letter-spacing:2px}h2{font-size:18px;color:var(--accent)}
     a{color:var(--gold);text-underline-offset:4px}p,small,label,td span{color:var(--muted)}
-    button,input{font:inherit;accent-color:var(--gold)}button{border:1px solid #665341;border-radius:6px;padding:7px 13px;background:#312921;color:inherit;cursor:pointer}
+    button,input,select{font:inherit;accent-color:var(--gold)}button,select{border:1px solid #665341;border-radius:6px;padding:7px 13px;background:#312921;color:inherit;cursor:pointer}
     button:hover,button:focus-visible{border-color:var(--accent,var(--gold));filter:brightness(1.2)}
     button:disabled{opacity:.55;cursor:default}button:active{transform:translateY(1px)}
     .controls{margin-top:16px;background:#201e1bf7;border:1px solid var(--line);padding:12px;position:sticky;top:0;z-index:1;border-radius:8px}
@@ -27,6 +27,10 @@
     .grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
     .card{background:linear-gradient(120deg,#2d2721,#1e1d1b);border-color:var(--line);padding:10px 12px;display:grid;gap:3px;text-align:left;touch-action:manipulation}
     #hits .card{background:linear-gradient(120deg,#222f2f,#1a2020)}
+    #break,#wreck{--accent:#ff9778}#drive,#load,#power{--accent:#a6caff}
+    #filter{margin-left:auto;max-width:100%}#compare{margin-top:10px}#compare button{font-size:13px;padding:5px 10px}
+    #compare .active,td .active{background:var(--gold);color:#291707}
+    #compare span{color:var(--muted);font-size:13px}
     .card.active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
     .card b,.card small{display:flex;align-items:center;justify-content:space-between;gap:5px}
     .card small{font-size:12px;line-height:1.3}.card b{font-size:16px}kbd{font:12px monospace;color:var(--accent);border:1px solid #ffffff35;padding:1px 5px;border-radius:4px}
@@ -34,7 +38,7 @@
     #query{width:min(100%,410px);padding:8px 10px;border-radius:5px;border:1px solid #726452;background:#211f1b;color:inherit}
     .scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
     td,th{border-bottom:1px solid var(--line);padding:6px 10px}th{color:var(--muted)}td button{padding:3px 8px;color:var(--gold)}
-    td:last-child button{color:var(--mint)}code{color:#d6c3ab}#count{margin:8px 0}
+    td:nth-child(5) button{color:var(--mint)}td:last-child button{color:#ffac95}code{color:#d6c3ab}#count{margin:8px 0}
     @media(max-width:900px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
     @media(max-width:720px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media(max-width:540px){main{padding:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.controls{gap:6px;padding:8px}input[type=range]{width:62px}button{padding:6px 9px}.card{padding:9px}.card b{font-size:14px}header p{font-size:13px}}
@@ -53,13 +57,16 @@
     <label><input id="loop" type="checkbox">单曲循环</label>
   </div>
   <div id="status" role="status">正在检查短音效…</div>
-  <nav class="tabs"><button id="sounds" aria-pressed="true">音效卡片</button><button id="names" aria-pressed="false">模块名称对照</button></nav>
+  <nav class="tabs"><button id="sounds" aria-pressed="true">音效卡片</button><button id="names" aria-pressed="false">模块名称对照</button>
+    <select id="filter" aria-label="按类别试听"><option value="">全部音效</option></select>
+  </nav>
+  <nav id="compare" aria-label="重点试听"><span>快速对照</span></nav>
   <div id="deck"></div>
   <section id="lookup" hidden>
     <div class="sectionHead"><h2>模块名称对照</h2><input id="query" type="search" placeholder="搜模块名、别名、ID 或音效" aria-label="搜索模块"></div>
     <p>正式名称来自当前模块表。别名仅供检索，点击右侧音效即可试听。</p>
     <p id="count"></p>
-    <div class="scroll"><table><thead><tr><th>正式名称</th><th>模块 ID</th><th>常用叫法</th><th>发射</th><th>受击</th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>正式名称</th><th>模块 ID</th><th>常用叫法</th><th>发射 / 近战</th><th>受击</th><th>摧毁</th></tr></thead><tbody></tbody></table></div>
   </section>
 </main>
 <script src="../js/war-audio.js"></script>

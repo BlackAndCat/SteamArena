@@ -493,16 +493,19 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
 }
 // 本机混音不入库。替身只记录分派名，未安装素材的机器也能覆盖全部模块和回退路径。
 {
-  const { fire, hit, bank } = SA.WarAudio;
+  const { fire, hit, broken, ram, bank } = SA.WarAudio;
   const ids = Object.keys(SA.MODULES);
   assert.deepEqual(Object.keys(hit).sort(), ids.sort(), '每种模块都要有受击分组');
+  assert.deepEqual(Object.keys(broken).sort(), ids.sort(), '每种模块都要有摧毁分组');
   assert.deepEqual(Object.keys(fire).sort(), ids.filter(id => SA.MODULES[id].cat === 'firepower').sort());
   assert.equal(fire.mg, 'war.weapon.autocannon');
   assert.equal(fire.mg2, 'war.weapon.machine-gun');
   assert.equal(fire.mortar, fire.mortar_s);
   assert.notEqual(fire.mortar, fire.cannon);
   assert.notEqual(fire.cannon_s, fire.cannon_m);
-  assert.equal(hit.tank_s, hit.water_l);
+  assert.equal(hit.tank_s, 'war.hit.glass');
+  assert.equal(hit.tank_tall, hit.water_l);
+  assert.equal(broken.tank_s, broken.water_l);
   assert.equal(hit.boiler, hit.pressure_tank);
   assert.equal(new Set([hit.boiler, hit.water, hit.armor, hit.track]).size, 4);
   SA.WarAudio.enabled = true;
@@ -535,7 +538,45 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
   heard.length = 0;
   const bounce = { id: 'armor', armor: 'bounce', car: true, w: 'mg_s', p: true, x: 200 };
   audio.event('ricochet', bounce); audio.event('impact', bounce);
-  assert.deepEqual(heard, [hit.armor]);
+  assert.deepEqual(heard, ['war.flight.glance']);
+  heard.length = 0;
+  audio.event('break', { id: 'tank_s', x: 140 });
+  audio.event('break', { id: 'tank_tall', x: 155 });
+  audio.event('break', { id: 'boiler', x: 177 });
+  audio.event('break', { id: 'armor', detached: true, x: 187 });
+  assert.deepEqual(heard, ['war.break.water', 'war.break.pressure', 'war.wreck.debris']);
+  audio.event('particles', { boom: { x: 177, n: 30 } });
+  assert.equal(heard.at(-1), 'war.wreck.blast', '实际发生殉爆才叠加爆炸');
+  assert.equal(ram.knight_shield, ram.knight_fist);
+  for (const [id, name] of Object.entries(ram)) {
+    if (id === 'knight_shield') continue; // 被动盾臂不单独挥击。
+    const count = heard.length;
+    audio.event('ram', { kinds: [id], x: 180, speed: 60, punch: id.startsWith('knight_') });
+    assert.deepEqual(heard.slice(count), [name]);
+  }
+  heard.length = 0;
+  audio.event('ram', { speed: 40, x: 230 });
+  audio.event('ram', { topple: true, speed: 70, x: 240 });
+  audio.event('nearMiss', { x: 250, clearance: 5 });
+  audio.event('impact', { w: 'cannon_s', big: true, x: 250 });
+  audio.event('impact', { w: 'cannon_heavy', big: true, x: 270 });
+  audio.event('hit', { id: 'armor', source: 'through', x: 285 });
+  audio.event('land', { w: 80, h: 80, x: 280 });
+  assert.deepEqual(heard, ['war.ram.body', 'war.wreck.topple', 'war.flight.pass', 'war.flight.dirt',
+    'war.flight.crater', 'war.flight.pierce', 'war.wreck.fall']);
+  const events = [], observe = SA.WarAudio.observeMotion(name => events.push(name));
+  const heavy = { big: true, weapon: { arc: 'low' }, weaponCell: { id: 'cannon_heavy' }, x: 5, originX: 0 };
+  const shell = { ...heavy, weapon: { arc: 'high' }, weaponCell: { id: 'mortar' }, vy: -1 };
+  const p = { chassisId: 'biped', heat: 0, heatMax: 100, water: 10, waterCooled: 0, driveAvailableKw: 15 };
+  const field = { p, shots: [heavy, shell] };
+  observe(field);
+  assert.deepEqual(events, []);
+  heavy.x = 180; shell.vy = 130;
+  Object.assign(p, { airDuration: 1, heat: 66, waterCooled: 2 });
+  observe(field); observe(field);
+  Object.assign(p, { airDuration: 0, driveAvailableKw: 0, dir: 1 });
+  observe(field);
+  assert.deepEqual(events, ['flight.heavy', 'flight.drop', 'drive.jump', 'power.boil', 'power.cool', 'drive.land', 'power.stall']);
   loaded.delete(fire.cannon_heavy); loaded.delete(hit.water);
   heard.length = 0;
   audio.event('fire', { id: 'cannon_heavy', p: true, x: 100 });
@@ -549,8 +590,28 @@ for (const [mode, release] of [['campaign', true], ['friendly', false], ['tourna
   queen.event('fire', { id: 'cannon_giant', p: false, x: 300 });
   queen.cue('blast');
   assert(heard.includes('war.weapon.giant') && !heard.includes('trial.queen.blast'));
+  assert(!heard.includes('trial.queen.wreck'));
   assert.deepEqual(cinemaCalls.at(-1).find(call => call[0] === 'ring'), ['ring', false, true]);
+  queen.event('break', { id: 'tank_s', x: 200 });
+  assert(!heard.includes('war.break.water'), '电影车毁分轨已包含破坏，不重复堆叠');
+  SA.Audio.ctx().currentTime += 4;
+  queen.stop();
+  SA.Audio.ctx().currentTime += 1;
+  queen.tick(1 / 60);
+  const resumed = heardOptions.filter(o => o.name === 'war.weapon.giant').at(-1);
+  assert.equal(resumed.options.offset, 4, '耳鸣中途暂停应续接到同一位置');
+  assert(Math.abs(resumed.options.vol * bank[resumed.name].vol - SA.Audio.BANK['trial.queen.blast'].vol) < 1e-10);
+  queen.cue('impact');
+  assert.equal(heard.filter(n => n === 'trial.queen.wreck').length, 1);
   queen.dispose();
+  const fallback = SA.BattleAudio.make({ getB: () => opening, scene: opening.opts.scene });
+  loaded.delete('trial.queen.wreck');
+  heard.length = 0;
+  fallback.event('fire', { id: 'cannon_giant', p: false, x: 300 });
+  assert.deepEqual(heard, ['trial.blast']);
+  fallback.cue('blast');
+  assert.deepEqual(cinemaCalls.at(-1).find(call => call[0] === 'ring'), ['ring', false, false]);
+  fallback.dispose();
   console.log(`${ids.length} 件模块受击、${Object.keys(fire).length} 件火力模块和序战巨炮分派通过`);
 }
 console.log('开发版战役音频分派、观众、柴油机与配乐生命周期通过');
