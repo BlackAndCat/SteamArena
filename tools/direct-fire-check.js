@@ -15,6 +15,7 @@ assert(SA.V.issues(legacy).some(issue => issue.r === 9 && issue.c === 11), '旧�
 
 const mortarRig = SA.V.showpiece(SA.RULES.friendly.rigs.find(spec => spec.id === 'barge'));
 assert(SA.V.canPlace(mortarRig, 'plate', 3, 11).ok, '高抛炮自己的前方可以继续搭模块');
+assert(SA.V.canPut(mortarRig, 'plate', 3, 11).fireWarning, '高抛炮前方应返回黄色射界警示');
 
 const memory = new Map();
 context.localStorage = { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) };

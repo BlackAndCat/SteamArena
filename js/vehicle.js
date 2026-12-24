@@ -353,38 +353,49 @@ SA.V = (() => {
     if (id === 'buffer_armor' && anyAhead(O, r, c, fp(id).w, fp(id).h)) return SA.Config.text('vehicle_armory_buffer_front');
   }
 
-  // 直射火炮的炮管所在行必须保持车头方向畅通。只认主体层的炮族，
-  // 机枪、特殊喷射武器、高抛炮和侧炮不触发这条安装限制。
-  const directFireGun = (id, cell = null) => {
+  // 炮口净空分成两档。直射炮前方有东西时不能落件，高抛炮允许落件但要用黄色斜杠提醒射界受限。
+  // 只检查主体层的炮族，机枪、特殊喷射武器和侧炮不占这条正面射界。
+  const fireGunKind = (id, cell = null) => {
     const live = cell?.id || id, m = M[live];
     const cannonFamily = /^cannon(?:_|$)/.test(live) || ['siege_cannon', 'scatter_gun'].includes(live);
-    return !!m && m.layer === 'body' && cannonFamily && SA.isGun(live) && m.arc === 'low';
+    if (!m || m.layer !== 'body' || !SA.isGun(live)) return null;
+    if (m.arc === 'low' && cannonFamily) return 'direct';
+    if (m.arc === 'high' && m.indirect) return 'indirect';
+    return null;
   };
-  function directFireFrontIssue(v, id, r, c, cell = null) {
+  const directFireGun = (id, cell = null) => fireGunKind(id, cell) === 'direct';
+  function fireFrontClearance(v, id, r, c, cell = null) {
     const m = M[id], f = fp(id);
     if (!m || !fits(r, c, f.w, f.h)) return null;
-    const body = occ(v, 'body'), side = occ(v, 'side');
+    const body = occ(v, 'body'), side = occ(v, 'side'), conflicts = [];
     const occupiedAhead = (row, start) => {
-      for (let cc = start; cc < K.COLS; cc++) if (body[row][cc] || side[row][cc]) return true;
-      return false;
+      for (let cc = start; cc < K.COLS; cc++) if (body[row][cc] || side[row][cc]) return cc;
+      return -1;
     };
-    // 新装模块不能落进已有平射炮的炮管行前方。
-    for (let rr = r; rr < r + f.h; rr++) {
-      for (let cc = c; cc < c + f.w; cc++) {
-        for (let gr = 0; gr < K.ROWS; gr++) for (let gc = 0; gc < K.COLS; gc++) {
-          const gun = v.body[gr][gc];
-          if (!gun || !directFireGun(gun.id, gun)) continue;
-          const gf = fp(gun.id), barrelRow = gr + gf.h - 1;
-          if (rr === barrelRow && cc >= gc + gf.w) return SA.Config.text('vehicle_armory_direct_front');
-        }
+    const add = (kind, row, start, end, source) => conflicts.push({
+      kind, row, start, end, source,
+      reason: kind === 'direct' ? SA.Config.text('vehicle_armory_direct_front') : SA.Config.text('vehicle_armory_indirect_front'),
+    });
+    // 新装模块落进已有炮的炮管行前方。直射冲突和高抛警告都保留位置，供画布画黄色斜杠。
+    for (let rr = r; rr < r + f.h; rr++) for (let cc = c; cc < c + f.w; cc++)
+      for (let gr = 0; gr < K.ROWS; gr++) for (let gc = 0; gc < K.COLS; gc++) {
+        const gun = v.body[gr][gc], kind = gun && fireGunKind(gun.id, gun);
+        if (!kind) continue;
+        const gf = fp(gun.id), barrelRow = gr + gf.h - 1;
+        if (rr === barrelRow && cc >= gc + gf.w) add(kind, rr, gc + gf.w, cc, gun);
       }
+    // 新装火炮自身的炮管行前方已有模块。
+    const ownKind = fireGunKind(id, cell);
+    if (ownKind) {
+      const barrelRow = r + f.h - 1, end = occupiedAhead(barrelRow, c + f.w);
+      if (end >= 0) add(ownKind, barrelRow, c + f.w, end, { id, r, c });
     }
-    // 新装平射炮自身的炮管行前方必须没有已经安装的模块。
-    if (directFireGun(id, cell)) {
-      const barrelRow = r + f.h - 1;
-      if (occupiedAhead(barrelRow, c + f.w)) return SA.Config.text('vehicle_armory_direct_front');
-    }
-    return null;
+    // 直射炮必须优先于高抛警告，确保硬限制不会被黄色提示绕过。
+    return conflicts.find(x => x.kind === 'direct') || conflicts[0] || null;
+  }
+  function directFireFrontIssue(v, id, r, c, cell = null) {
+    const issue = fireFrontClearance(v, id, r, c, cell);
+    return issue?.kind === 'direct' ? issue.reason : null;
   }
 
   // 严格摆放：这个位置是否合规（能连上、不悬空）
@@ -461,7 +472,9 @@ SA.V = (() => {
     if (!free(v, layer, r, c, w, h)) return { ok: false, reason: layer === 'side' ? SA.Config.text("vehicle_3ef702ab6894") : SA.Config.text("vehicle_45f9e24da252") };
     // 自由摆放保留 ok/fit 语义，但实例骑士改造必须参与合规判定，不能只按基础 id 检查。
     const chk = canPlace(v, id, r, c, cell);
-    return { ok: true, fit: chk.ok, reason: chk.reason };
+    const fire = fireFrontClearance(v, id, r, c, cell);
+    return { ok: true, fit: chk.ok, reason: chk.reason, fire,
+      fireWarning: fire?.kind === 'indirect' ? fire.reason : null };
   }
 
   function put(v, id, r, c, mt = SA.minMt(SA.liveId(id))) {
@@ -1209,5 +1222,5 @@ SA.V = (() => {
   }
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
-  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary };
+  return { fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance };
 })();

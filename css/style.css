@@ -156,6 +156,8 @@ body[data-screen=garage] #screen { min-height: 0; }
 .ed-stage .ed-tip.lens-right { left: 30%; }
 .ed-tip.err { border-color: var(--magenta); }
 .ed-tip.err::before { content: "✗ "; color: var(--magenta); font-weight: 900; }
+.ed-tip.warn { border-color: #d59a27; color: #8b5a12; }
+.ed-tip.warn::before { content: "⚠ "; color: #d59a27; font-weight: 900; }
 .ed-ghost { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; opacity: .85; filter: drop-shadow(3px 3px 0 rgba(0, 0, 0, .6)); }
 
 .dock-ctx { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; background: var(--dark2); border: 2px solid var(--dark0); box-shadow: inset 1px 1px 0 var(--dark3); }

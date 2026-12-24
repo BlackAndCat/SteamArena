@@ -971,7 +971,8 @@ SA.Editor = (() => {
     if (after.drivers && after.gunGroups > before.gunGroups && after.gunGroups > after.crewedGroups)
       changes.push(SA.Config.text(st.desktop ? 'editor_switch_preview' : 'editor_switch_preview_touch'));
     // 仓库里的实物可以先放在半成品上慢慢调整。商店快捷安装只在挂点合规且不会新增故障时提供。
-    plan.warning = after.problems.find(p => !before.problems.includes(p));
+    // 炮口净空警示优先保留。其它半成品问题仍沿用性能单新增问题提示。
+    plan.warning = plan.chk.fireWarning || after.problems.find(p => !before.problems.includes(p));
     plan.changes = changes.join('\n');
     plan.after = after;
     return plan;
@@ -993,6 +994,8 @@ SA.Editor = (() => {
       if (plan.hurt) { st.pick = { layer, r: plan.hurt.r, c: plan.hurt.c }; st.sel = null; renderDock(); }
       return;
     }
+    // 直射炮的炮口净空是硬规则。车间允许先试摆半成品，但真正从库存落件前必须再次拒绝冲突位置。
+    if (item && !plan.chk.fit) { say(plan.chk.reason, true); return; }
     st.layer = layer;
     if (!item) {
       if (!canPreview(key)) { say(SA.Config.text('editor_c7f346912802'), true); return; }
@@ -1734,6 +1737,19 @@ SA.Editor = (() => {
     SA.SPR.line(x0, y0, x1, y1, 3, P.white);
     SA.SPR.line(x1, y0, x0, y1, 3, P.white);
   }
+  // 炮口前方有遮挡时画醒目的黄色斜杠。直射炮仍会被规则拒绝，高抛炮则保留这个射界提醒。
+  function fireSlash(x, y, w, h, alpha = 1) {
+    g.save();
+    g.globalAlpha = alpha;
+    g.lineCap = 'square';
+    g.strokeStyle = '#24170c';
+    g.lineWidth = 5;
+    g.beginPath(); g.moveTo(x + 3, y + h - 3); g.lineTo(x + w - 3, y + 3); g.stroke();
+    g.strokeStyle = '#ffd24a';
+    g.lineWidth = 3;
+    g.beginPath(); g.moveTo(x + 3, y + h - 3); g.lineTo(x + w - 3, y + 3); g.stroke();
+    g.restore();
+  }
   // 模块（锚点）在画布上的位置和像素大小
   const cellXY = (r, c) => [PADX + c * C, r * C];
   const boxOf = (v, layer, r, c) => { const cell = v[layer][r][c], f = SA.fp(cell ? cell.id : 'armor_heavy'); return [PADX + c * C, r * C, f.w * C, f.h * C]; };
@@ -1837,8 +1853,9 @@ SA.Editor = (() => {
         const title = trial ? SA.Config.text('editor_preview', M[id].name, partPrice(id)) : '＋ ' + M[id].name;
         if (plan.same && !trial && st.freeWorkshop && st.drag) return null;
         if (plan.same) return { text: trial ? SA.Config.text('editor_9916d8c2dbd0') : SA.Config.text('editor_57e9347b20fa', M[id].name) };
-        const error = plan.error || (!plan.chk.fit && plan.chk.reason) || plan.warning;
-        if (error) return { text: error, err: true };
+        const error = plan.error || (!plan.chk.fit && plan.chk.reason);
+        if (error) return { text: error, err: true, warn: !!plan.chk.fire };
+        if (plan.chk.fireWarning || plan.warning) return { text: plan.chk.fireWarning || plan.warning, warn: true };
         if (trial || plan.changes) return { text: [title, plan.changes, trial && SA.Config.text('editor_no_charge')].filter(Boolean).join('\n') };
       }
       if (st.desktop && atStep(id, sp.r, sp.c) && (!st.first || !st.build || overAnchor(hv, id)) &&
@@ -2162,6 +2179,14 @@ SA.Editor = (() => {
       tint(fromVeh(vc, px, py, w, h), px, py, w, h, RED, pulse(t, 0.2, 0.65));
       SA.SPR.text(g, '!', px + w - 8, py + 5, RED, 2);
     }
+    // 已装模块也显示炮口净空斜杠，避免玩家只能在悬停时才看见冲突。
+    SA.V.each(v, (cell, r, c, layer) => {
+      if (layer !== 'body') return;
+      const fire = SA.V.fireFrontClearance(v, cell.id, r, c, cell);
+      if (!fire) return;
+      const [px, py, w, h] = boxOf(v, layer, r, c);
+      fireSlash(px, py, w, h, pulse(t, 0.55, 0.95, 1.2));
+    });
 
     const pinned = null;
     const hv = pinned ? pinned.hv : st.hover;
@@ -2198,6 +2223,7 @@ SA.Editor = (() => {
           if (id === 'boiler_l') SA.SPR.bigStoker(g, x, y, { t, mt: selMt, seed: 0 });   // 大锅炉：司炉小工
           g.globalAlpha = 1;
           tint(fromModule(id, t, selMt, item?.look), x, y, w, h, bad ? RED : plan?.warning ? '#ffb849' : GREEN, pulse(t, 0.3, 0.6, 1), tintPad(id));
+          if (plan?.chk?.fire) fireSlash(x, y, w, h, pulse(t, 0.65, 1, 1.1));
           if (pinned) {
             g.save(); g.strokeStyle = GOLD; g.lineWidth = 2; g.setLineDash([6, 3]);
             g.strokeRect(x + 1, y + 1, w - 2, h - 2); g.restore();
@@ -2273,6 +2299,7 @@ SA.Editor = (() => {
     const text = describe ? (st.desktop && tip ? tip.text + ' · ' : '') + SA.Config.text('editor_support_loss') : tip?.text || '';
     if (tipEl._t !== text) { tipEl._t = text; tipEl.textContent = text; tipEl.hidden = !text; }
     tipEl.classList.toggle('err', !!(tip && tip.err));
+    tipEl.classList.toggle('warn', !!(tip && tip.warn));
     tipEl.classList.toggle('support-tip', describe);
     if (describe && st.desktop) {
       tipEl.style.left = tipEl.style.top = '';

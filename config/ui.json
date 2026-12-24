@@ -1337,6 +1337,7 @@
     "mount_loader": "装弹机须完全装在同一门占至少 2 格的主体火炮上。火箭、蒸汽、喷火和近战武器不适用。",
     "vehicle_armory_stabilizer_low": "机械支撑脚要挂在紧贴底盘上方的装甲上",
     "vehicle_armory_buffer_front": "缓冲撞甲要挂在车头，前方需要留空",
-    "vehicle_armory_direct_front": "直射火炮的炮管前方必须完全留空"
+    "vehicle_armory_direct_front": "直射火炮的炮管前方必须完全留空",
+    "vehicle_armory_indirect_front": "抛射火炮前方有遮挡，射界会受限"
   }
 }
