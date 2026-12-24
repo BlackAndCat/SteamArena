@@ -94,12 +94,14 @@ function run() {
   assert(S.arenaEntries('commercial').every(e => e.lock));
   S.d.money = 0;
   assert(S.arenaEntries('commercial').every(e => e.lock));
+  // 固定一张独立车型签、两张关卡签，覆盖跨语言读档和赛后清空签号。
+  S.d.camp.qualifiers.draws = ['qualifier_car_2', 4, 7];
   const rounds = [];
   for (let round = 0; round < 3; round++) {
     const entry = S.arenaEntries('qualifier').find(e => e.next);
     assert(entry && guarded(SA, entry.v));
     assert(V.stats(entry.v).canDeploy && !V.stats(entry.v).blocked.length);
-    rounds.push(JSON.stringify(V.layout(entry.v)));
+    rounds.push({ name: entry.name, vehicle: JSON.stringify(entry.v) });
     entry.start();
     const ticket = S.d.qualifierTicket;
     Object.assign(ticket, { goal: 'ramDamage', goalValue: 10, bonus: 30 });
@@ -112,20 +114,39 @@ function run() {
     assert.equal(win.received.length, 1);
     assert(S.arenaEntries('commercial').every(e => !e.lock));
   }
-  S.d.camp.qualifiers.draws = [];
+  const q = S.d.camp.qualifiers;
+  q.draws = [];
+  for (const { stage } of q.history) {
+    stage.name = '旧语言的赛名';
+    stage.vehicle.name = '旧语言的车名';
+  }
+  const saved = JSON.stringify(q.history);
+  V.each(S.d.vehicle, cell => { cell.mt = 2; cell.id = SA.materialId(cell.id, cell.mt); cell.hp = V.maxHp(cell); });
   const history = S.arenaEntries('qualifier');
   assert.equal(history.length, 3);
   for (const [round, entry] of history.entries()) {
     assert(entry.replay);
-    assert.equal(JSON.stringify(V.layout(entry.v)), rounds[round]);
+    assert.equal(entry.name, rounds[round].name);
+    assert.equal(JSON.stringify(entry.v), rounds[round].vehicle);
     const state = JSON.stringify(S.d.inv), wins = S.d.wins;
     entry.start();
+    assert.equal(game.opts.enemyName, entry.name);
+    assert.equal(JSON.stringify(game.opts.enemyVehicle), rounds[round].vehicle);
+    assert.notEqual(game.opts.enemyVehicle, entry.v);
+    assert.equal(game.opts.aim, q.history[round].stage.aim);
     assert.equal(settle(game, { win: true }).basePrize, 10);
     entry.start();
     assert.equal(settle(game).basePrize, 0);
     assert.equal(JSON.stringify(S.d.inv), state);
     assert.equal(S.d.wins, wins);
     assert.equal(S.d.camp.qualifiers.wins, 3);
+  }
+  assert.equal(JSON.stringify(q.history), saved, '本地化回顾名称不应改写已胜快照');
+  q.history[0].draw = 'qualifier_car_removed';
+  q.history[1].draw = 999;
+  for (const entry of S.arenaEntries('qualifier').slice(0, 2)) {
+    assert.equal(entry.name, '旧语言的赛名');
+    assert.equal(entry.v.name, '旧语言的车名');
   }
   S.d.camp.done = true;
   S.d.money = 99999;

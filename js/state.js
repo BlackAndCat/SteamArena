@@ -769,6 +769,20 @@ SA.S = (() => {
     return car;
   }
 
+  // 换语言后只从签号查赛名、车名。重建对手会把玩家现在的材料带进旧比赛。
+  function qualifierReplayStage({ draw, stage }) {
+    let name, vehicleName;
+    if (typeof draw === 'number') {
+      const current = SA.CAMPAIGN.flatMap(ch => ch.stages).find(s => s.challenge?.number === draw);
+      name = current?.name;
+      vehicleName = current?.vehicle?.name;
+    } else if (Object.hasOwn(SA.RULES.league.qualifierCars, draw) && typeof SA.Config.get('ui').messages[draw] === 'string') {
+      name = SA.Config.text(draw);
+    }
+    // 已下架的签仍可按原快照重打。
+    return name ? { ...stage, name, vehicle: { ...stage.vehicle, name: vehicleName || name } } : stage;
+  }
+
   // 已胜签保存真正交手的整车副本；以后材料成长、清空当前抽签列表也不改变回顾对手。
   function qualifierEntries() {
     const D = d, C = D.camp, league = SA.RULES.league;
@@ -810,7 +824,7 @@ SA.S = (() => {
     }
     q.history.forEach((history, round) => {
       if (!history) return;
-      const stage = history.stage;
+      const stage = qualifierReplayStage(history);
       entries.push({ mode: 'qualifier', key: 'qualifier:' + round, met: true, rank: round + 1, replay: true,
         name: stage.name, v: SA.V.clone(stage.vehicle), rating: stage.rating, prize: 10, gifts: [],
         start: () => {

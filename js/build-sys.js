@@ -179,3 +179,4 @@ SA.BUILD_SYS += '+showpiece'; // 友谊赛、镂空框架、分层近战、齐�
 SA.BUILD_SYS += '+module-copy'; // 模块文案工作台与同条说明的并发保存检查。
 SA.BUILD_SYS += '+clock-deadline'; // 向计时鼓提供双方失能与全场限时中较早的裁决时间。
 SA.BUILD_SYS += '+weapon-fallback'; // 当前组只剩被挡的炮时接管仍有射界的武器组。
+SA.BUILD_SYS += '+qualifier-names'; // 海选回顾按当前语言显示旧签的赛名和车名。
