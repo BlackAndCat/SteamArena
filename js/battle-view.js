@@ -932,7 +932,8 @@ SA.BattleView.create = function createBattleView(api) {
         if (h) {   // 刚断开：时间到了 = 松钩收链；没到时间 = 绷断（超载、超距、模块被打坏）
           HOOK[k] = null;
           const A = h.from, H = h.to;
-          if (h.remaining < 0.1 || s.dead) { if (!s.dead) { HFX.push({ kind: 'reel', s, cell: h.cell, x0: s.x, ox: A[0], oy: A[1], hx: H[0], hy: H[1], t: 0, dur: 0.4 }); if (BA && BA.harpoon) BA.harpoon('reel', H[0]); } }
+          const manual = s.tetherReleasedAt != null && Math.abs(B.t - s.tetherReleasedAt) < 0.25;
+          if (h.remaining < 0.1 || s.dead || manual) { if (!s.dead) { HFX.push({ kind: 'reel', s, cell: h.cell, x0: s.x, ox: A[0], oy: A[1], hx: H[0], hy: H[1], t: 0, dur: 0.35 }); if (BA && BA.harpoon) BA.harpoon('reel', H[0]); } }
           else {
             const kb = vr(0.35, 0.65), bx = A[0] + (H[0] - A[0]) * kb, by = A[1] + (H[1] - A[1]) * kb + h.sag * 4 * kb * (1 - kb);
             HFX.push({ kind: 'snap', s, cell: h.cell, x0: s.x, ox: A[0], oy: A[1], hx: H[0], hy: H[1], bx, by, a: h.a, t: 0, dur: 0.75 });
@@ -966,6 +967,21 @@ SA.BattleView.create = function createBattleView(api) {
       const tx = H[0] - Math.cos(a) * 7, ty = H[1] - Math.sin(a) * 7;
       drawChain(chainCurve(A, hookHead(tx, ty, a, 1, false), hk.sag, wob), { pitch: 5 + hk.strain * 0.6, hot: hk.strain > 0.6 && Math.sin(t * 50) > 0 });
       hookHead(tx, ty, a, 1);
+      if (s === B.p && !touchUI && !B.watching) {
+        const label = SA.Config.lang?.() === 'en' ? 'RMB Release' : '右键松链';
+        g.save();
+        g.font = 'bold 12px "Microsoft YaHei", sans-serif';
+        const tw = g.measureText(label).width;
+        const lx = Math.round(A[0] - tw / 2), ly = Math.round(A[1] - 26);
+        g.fillStyle = 'rgba(20, 24, 30, 0.78)';
+        g.fillRect(lx - 5, ly - 12, tw + 10, 17);
+        g.strokeStyle = '#c89b4b';
+        g.lineWidth = 1;
+        g.strokeRect(lx - 4.5, ly - 11.5, tw + 9, 16);
+        g.fillStyle = '#ffebb3';
+        g.fillText(label, lx, ly + 1);
+        g.restore();
+      }
       if (hk.strain > 0.3 && Math.random() < dtF * 14 * hk.strain) { const end = Math.random() < 0.5 ? A : H; hookSparks(end[0], end[1], 2, P.brass[3]); }
     }
     // 3. 收链 / 断链
@@ -3161,7 +3177,7 @@ SA.BattleView.create = function createBattleView(api) {
         // 只有窄键帽用简称，悬停和读屏都保留与车间一致的全名、门数和状态。
         const label = SA.Config.get('ui').messages['battle_key_' + id] || M[id].name;
         hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${teaching ? 'tut-glow' : ''} ${group.length ? '' : 'lost'}`,
-          title, 'aria-label': title, disabled: !n, onclick: () => { selectWeapon(id); } },
+          title, 'aria-label': title, disabled: !n, onclick: () => { if (id === 'harpoon' && (p.tether || p.sel === 'harpoon') && api.releaseTether?.('p')) return; selectWeapon(id); } },
           h('span', { 'aria-hidden': 'true', style: 'position:absolute;left:-3px;top:-3px;font:400 12px/1 Arial,sans-serif;text-shadow:none' }, hotkey),
           h('span', { class: 't' }, label), n > 1 ? h('span', { class: 'c' }, `×${n}`) : null,
           h('b', { class: 'rl' }, bar)));
@@ -4769,6 +4785,10 @@ SA.BattleView.create = function createBattleView(api) {
       if (skipEntryPointer(e)) return;
       if (B.watching && B.trial?.arenaShow) return;
       B.aimScreen = toNative(e);
+      if (e.button === 2) {
+        api.releaseTether?.('p');
+        return;
+      }
       if (e.button !== 0) return;
       trigger('pointer', true);
       cv.setPointerCapture(e.pointerId);

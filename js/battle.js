@@ -1398,9 +1398,14 @@ SA.Battle = (() => {
     else s.vx += clamp((reversing ? 0 : top) - s.vx, -acc * dt, acc * dt);
     // 留下未叠加收绳的自由速度和驾驶目标，用于区分相对牵拉与两车共同平移。
     s.freeDriveVx = s.vx; s.driveTargetVx = top;
-    // 收绳速度沿原加速尺度平滑建立；自主驱动和牵引各自推进，最后合成同一实际速度。
-    const pullAcc = K.ACCEL * k;
+    // 铁链绷紧时快速建立牵引；处于质量/抓地劣势的一方反向倒车会被绳索张力压制打滑，确保重车能拽动轻车。
+    const pullAcc = K.ACCEL * k * 3.2;
     s.appliedTetherVx = pull ? previousPull + clamp(pull - previousPull, -pullAcc * dt, pullAcc * dt) : 0;
+    const dragShare = s.tetherDragShare || 0;
+    if (s.appliedTetherVx && dragShare > 0.52 && s.vx * s.appliedTetherVx < 0) {
+      const suppress = clamp((dragShare - 0.5) * 1.45, 0, 0.72);
+      s.vx *= 1 - suppress;
+    }
     s.vx += s.appliedTetherVx;
     // 颠簸：速度变化越猛越颠（起步、刹车、撞击），慢慢平复
     // 颠簸：当前速度和「平滑速度」的差（起步、刹车、撞击时大；开火的小后坐几乎不算）
@@ -1839,8 +1844,22 @@ SA.Battle = (() => {
     e[key] = (e[key] || 0) + value;
   }
 
-  // 鱼叉牵引：按两车质量反比分摊收绳速度，一对目标速度的总动量为零。
-  // 在 drive 积分前叠加，避免松手刹车吞掉牵引；货箱、车体碰撞和场地边界仍走原路径。
+  // 有效锚定质量：质量越大、多履带/滚轮接地越稳，越不易被铁链拽走；离地或倾覆时抓地锐减。
+  function tetherAnchor(car, pullDir) {
+    let grip = 1;
+    if (car.airDuration > 0 || offWheels(car)) grip = 0.35;
+    else {
+      let pads = 0;
+      SA.V.each(car.v, cell => { if (alive(cell) && M[cell.id]?.cat === 'mobility') pads++; });
+      grip = 1 + Math.min(0.55, Math.max(0, pads - 1) * 0.18);
+      if (car.tip > 0.25) grip *= 0.65;
+      if (car.dir && pullDir && car.dir * pullDir < 0 && car.power > 0) grip *= 1.12;
+    }
+    return Math.max(0.5, car.mass * grip);
+  }
+
+  // 鱼叉牵引：牛顿第三定律相互作用力，按双方有效锚定质量反比分摊收绳速度（总动量为零）。
+  // 重车勾轻车可强势拖拽对方；轻车勾重车收紧时会把自己拽向重车。
   function updateTether(s, o, dt) {
     const t = s.tether;
     if (!t) return;
@@ -1848,12 +1867,42 @@ SA.Battle = (() => {
     const target = o.v[t.layer] && o.v[t.layer][t.r] && o.v[t.layer][t.r][t.c];
     const dist = Math.abs(o.x - s.x);
     if (s.dead || o.dead || t.time <= 0 || dist > T.TETHER_MAX_DISTANCE || !target || !alive(target) || !alive(t.cell)) { s.tether = null; return; }
-    if (dist > T.TETHER_PULL_DISTANCE) {
-      const dir = Math.sign(o.x - s.x), sum = s.mass + o.mass;
-      const speed = Math.min(M.harpoon.tether, T.TETHER_SPEED_MAX);
-      s.tetherPullVx += dir * speed * 2 * o.mass / sum;
-      o.tetherPullVx -= dir * speed * 2 * s.mass / sum;
+    // 按两车外沿真实间距判断收绳完成，避免贴脸后继续叠加速度把两车一起推成火车。
+    const [sL, sR] = span(s), [oL, oR] = span(o);
+    const gap = Math.max(oL - sR, sL - oR, 0);
+    if (gap > T.TETHER_PULL_DISTANCE) {
+      const dir = Math.sign(o.x - s.x);
+      const as = tetherAnchor(s, dir), ao = tetherAnchor(o, -dir), sum = as + ao;
+      const mt = t.cell.mt || 1;
+      const base = (SA.mod(t.cell).tether || M.harpoon.tether || 80) * (0.95 + 0.12 * Math.max(0, mt - 1));
+      const powerMul = s.power > 0 ? 1 : 0.45;
+      const speed = Math.min(base * powerMul, T.TETHER_SPEED_MAX);
+      const shareS = ao / sum, shareO = as / sum;
+      s.tetherPullVx += dir * speed * 2 * shareS;
+      o.tetherPullVx -= dir * speed * 2 * shareO;
+      s.tetherDragShare = Math.max(s.tetherDragShare || 0, shareS);
+      o.tetherDragShare = Math.max(o.tetherDragShare || 0, shareO);
     }
+  }
+
+  // 主动松开自己发射的铁链（挂上时立即松钩收链，飞行途中也可直接召回）。
+  function releaseTether(side = 'p') {
+    if (!B || B.done || B.ending || B.paused) return false;
+    const s = side === 'e' ? B.e : B.p;
+    if (!s) return false;
+    let released = false;
+    if (s.tether) {
+      s.tetherReleasedAt = B.t;
+      s.tether = null;
+      released = true;
+    }
+    for (const sh of B.shots) {
+      if (sh.from === s && !sh.done && sh.weapon && sh.weapon.tether) {
+        sh.done = true;
+        released = true;
+      }
+    }
+    return released;
   }
 
   // 先确认自由驾驶确实试图拉开缆绳，再取向外驾驶的当帧富余动力（kW）。
@@ -3370,8 +3419,8 @@ SA.Battle = (() => {
     if (B.opening) openingDrive();
     else if (B.e && !whiteFlag && !B.gunLesson) ai(B.e, B.p, dt);
     // 两端先共同算出本帧收绳目标，避免先更新的一方占据时序优势。
-    B.p.tetherPullVx = 0;
-    if (B.e) { B.e.tetherPullVx = 0; updateTether(B.p, B.e, dt); updateTether(B.e, B.p, dt); }
+    B.p.tetherPullVx = 0; B.p.tetherDragShare = 0;
+    if (B.e) { B.e.tetherPullVx = 0; B.e.tetherDragShare = 0; updateTether(B.p, B.e, dt); updateTether(B.e, B.p, dt); }
     sim(B.p, B.e, dt);
     if (B.e) sim(B.e, B.p, dt);
     // 双方供能和行驶需求都已更新，再结算绳索超载，避免用上一帧动力。
@@ -3802,9 +3851,9 @@ SA.Battle = (() => {
   if (SA.BattleView && SA.BattleView.create) view = SA.BattleView.create({
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, frontPart, cellAt,
-    muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState,
+    muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState, releaseTether,
     availablePower, canDrive, offWheels, canMelee, canLayMines, helpless, clockScores, clockRemaining, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
-  return { start, canScoopOver, stableVolley, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };
+  return { start, canScoopOver, stableVolley, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, releaseTether, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };
 })();
