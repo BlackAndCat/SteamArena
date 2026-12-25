@@ -32,6 +32,47 @@ SA.Editor = (() => {
   const compactQuery = matchMedia('(max-width: 1100px)');
   const narrowTools = matchMedia('(max-width: 1580px)');
   let editorEl, mainEl, catalogEl, orderEl, landscapeEl, landscapeScrollEl, paneSlotEl, landscapeExitEl, paneButtons, landscapePane = 'parts';
+  let leftTabBtn, rightTabBtn, drawerBackdrop;
+  const mobileDrawerMode = () => !stageWorkbench() && !st.desktop && compactQuery.matches;
+  function setDrawer(side) {
+    st.drawer = side === 'left' || side === 'right' ? side : null;
+    syncDrawerUI();
+  }
+  function syncDrawerUI() {
+    if (!editorEl?.isConnected) return;
+    const on = mobileDrawerMode();
+    editorEl.classList.toggle('mobile-drawers', on);
+    if (!on) {
+      editorEl.classList.remove('drawer-left-open', 'drawer-right-open');
+      if (leftTabBtn) leftTabBtn.hidden = true;
+      if (rightTabBtn) rightTabBtn.hidden = true;
+      if (drawerBackdrop) drawerBackdrop.hidden = true;
+      return;
+    }
+    const leftOpen = st.drawer === 'left', rightOpen = st.drawer === 'right';
+    editorEl.classList.toggle('drawer-left-open', leftOpen);
+    editorEl.classList.toggle('drawer-right-open', rightOpen);
+    const en = SA.I18N?.lang === 'en';
+    if (leftTabBtn) {
+      leftTabBtn.hidden = false;
+      leftTabBtn.setAttribute('aria-expanded', String(leftOpen));
+      leftTabBtn.classList.toggle('open', leftOpen);
+      leftTabBtn.classList.toggle('alert', !!(st.stats?.issues?.length));
+      const ar = leftTabBtn.querySelector('.ed-arrow'), lb = leftTabBtn.querySelector('.ed-tab-lb');
+      if (ar) ar.textContent = leftOpen ? '◀' : '▶';
+      if (lb) lb.textContent = en ? 'Stats' : '车况';
+    }
+    if (rightTabBtn) {
+      rightTabBtn.hidden = false;
+      rightTabBtn.setAttribute('aria-expanded', String(rightOpen));
+      rightTabBtn.classList.toggle('open', rightOpen);
+      rightTabBtn.classList.toggle('fresh', !!(st.rewards?.size));
+      const ar = rightTabBtn.querySelector('.ed-arrow'), lb = rightTabBtn.querySelector('.ed-tab-lb');
+      if (ar) ar.textContent = rightOpen ? '▶' : '◀';
+      if (lb) lb.textContent = st.dock === 'bps' ? (en ? 'Plans' : '蓝图') : (en ? 'Parts' : '零件');
+    }
+    if (drawerBackdrop) drawerBackdrop.hidden = !(leftOpen || rightOpen);
+  }
   landscapeQuery.addEventListener('change', syncLandscape);
   // 窗口跨过窄屏断点时同步切换桌面/紧凑工单布局，避免高大桌面铭牌塞进矮顶栏裁掉载重条。
   function syncViewportLayout() {
@@ -40,9 +81,12 @@ SA.Editor = (() => {
     if (st.desktop !== nextDesktop) {
       st.desktop = nextDesktop;
       editorEl.classList.toggle('desktop-workshop', st.desktop);
+      syncLandscape();
       renderPlate();
       renderCtx();
       fit();
+    } else {
+      syncDrawerUI();
     }
     if (viewEl?.isConnected) renderView();
   }
@@ -238,7 +282,16 @@ SA.Editor = (() => {
     orderEl = h('div', { class: 'ed-dock' }, ctxEl, exitsEl);
     mainEl = h('div', { class: 'ed-main' }, stage, orderEl);
     catalogEl = h('div', { class: 'ed-cat' }, dockEl, tabsEl);
-    editorEl = h('div', { class: 'ed' + (st.desktop ? ' desktop-workshop' : '') + (st.first ? ' first-workshop' : '') }, sheetEl, mainEl, catalogEl);
+    drawerBackdrop = h('div', { class: 'ed-drawer-backdrop', hidden: true, onclick: () => setDrawer(null) });
+    leftTabBtn = h('button', { type: 'button', class: 'ed-drawer-tab ed-drawer-tab-left', hidden: true,
+      'aria-label': 'Toggle stats drawer', onclick: () => setDrawer(st.drawer === 'left' ? null : 'left') },
+      h('span', { class: 'ed-arrow' }, '▶'), h('span', { class: 'ed-tab-lb' }, '车况'));
+    rightTabBtn = h('button', { type: 'button', class: 'ed-drawer-tab ed-drawer-tab-right', hidden: true,
+      'aria-label': 'Toggle parts drawer', onclick: () => setDrawer(st.drawer === 'right' ? null : 'right') },
+      h('span', { class: 'ed-arrow' }, '◀'), h('span', { class: 'ed-tab-lb' }, '零件'));
+    st.drawer = st.rewards?.size ? 'right' : null;
+    editorEl = h('div', { class: 'ed' + (st.desktop ? ' desktop-workshop' : '') + (st.first ? ' first-workshop' : '') },
+      sheetEl, mainEl, catalogEl, drawerBackdrop, leftTabBtn, rightTabBtn);
     landscapePane = 'parts';
     paneButtons = ['stats', 'parts'].map((pane) => h('button', { class: 'btn small', type: 'button',
       'data-editor-pane': pane, onclick: () => setLandscapePane(pane) }, SA.Config.text(pane === 'stats' ? 'editor_pane_stats' : 'editor_pane_parts')));
@@ -488,7 +541,8 @@ SA.Editor = (() => {
   // 回到竖屏/桌面时恢复原来的三块区域与工具条位置，维持原布局和交互。
   function syncLandscape() {
     if (!editorEl || !editorEl.isConnected) return;
-    if (landscapeQuery.matches) {
+    // 移动端统一使用左右可折叠抽屉，中央蓝图始终满屏，不再启用挤占半屏的旧横屏固定右栏。
+    if (landscapeQuery.matches && !mobileDrawerMode()) {
       editorEl.append(landscapeEl);
       landscapeScrollEl.prepend(viewEl);
       paneSlotEl.append(sheetEl, catalogEl);
@@ -496,19 +550,22 @@ SA.Editor = (() => {
       landscapeExitEl.append(exitsEl);
     } else {
       editorEl.prepend(sheetEl);
-      editorEl.append(catalogEl);
+      if (drawerBackdrop?.isConnected) editorEl.insertBefore(catalogEl, drawerBackdrop);
+      else editorEl.append(catalogEl);
       mainEl.append(orderEl);
       orderEl.append(exitsEl);
       stage.insertBefore(viewEl, tipEl);
       landscapeEl.remove();
     }
     setLandscapePane(landscapePane);
+    syncDrawerUI();
     fit();
   }
   // 教程用：把清单翻到这个模块所在的那一类（shop 决定是否打开商店），返回清单里那一行
   function focusInv(id, shop) {
     if (!invEl || !invEl.isConnected || !M[id]) return null;
-    if (landscapeQuery.matches) setLandscapePane('parts');
+    if (mobileDrawerMode()) setDrawer('right');
+    else if (landscapeQuery.matches) setLandscapePane('parts');
     if (shop != null) st.shop = !!shop && has('shop');
     st.cat = M[id].cat;
     renderTools(); renderInv();
@@ -1266,7 +1323,11 @@ SA.Editor = (() => {
     st.sel = st.sel === key ? null : key;
     SA.WarAudio?.ui(st.sel ? 'pick' : 'click');
     st.pick = null; st.up = false;
-    if (st.sel) st.layer = SA.V.layerOf(kid(key));
+    if (st.sel) {
+      st.layer = SA.V.layerOf(kid(key));
+      // 移动端选中准备安装的零件后自动收起右侧零件抽屉，把一整块中央蓝图留给手指落件。
+      if (mobileDrawerMode() && st.drawer === 'right') setDrawer(null);
+    }
     renderAll();
     if (before && st.sel) revealTrade(keyboard ? null : before, event.clientY);
     if ((learningCannon() && st.sel === 'cannon_s') || st.armor) guideWorkshop();
@@ -1446,9 +1507,10 @@ SA.Editor = (() => {
   // 横屏若在看性能单，打开蓝图也要把清单切到眼前。切换目录后从第一行开始。
   function setDock(k) {
     st.dock = k; st.sel = st.pick = st.bp = st.msg = null; st.up = false;
-    if (landscapeQuery.matches) setLandscapePane('parts');
+    if (mobileDrawerMode()) setDrawer('right');
+    else if (landscapeQuery.matches) setLandscapePane('parts');
     renderAll(); invEl.scrollTop = 0;
-    if (landscapeQuery.matches) landscapeScrollEl.scrollTop = 0;
+    if (!mobileDrawerMode() && landscapeQuery.matches) landscapeScrollEl.scrollTop = 0;
   }
   function renderView() {
     viewEl.innerHTML = '';
@@ -1591,15 +1653,178 @@ SA.Editor = (() => {
     const c1 = SA.PX.trim(SA.SPR.moduleCanvas(id, 1, mt, look)), s = Math.max(1, Math.min(3, Math.floor(Math.min(96 / c1.height, 120 / c1.width))));
     return SA.PX.ui.img(c1, s);
   }
-  // 悬浮纸条：名字（最大）→ 材质 → 各项属性 → 修理难度 → 空一行 → 说明（以后有背景故事就接在后面）
+  // 模块功能一句话摘要（中英双语）：让玩家一眼看懂用途，避免被大量底层参数淹没
+  const MOD_ROLE_ZH = {
+    steamjet: '近距喷射高温蒸汽，使敌方快速过热',
+    flamer: '近距持续喷火，高温灼烧并融化敌甲',
+    water_cannon: '高压水柱浇熄敌方锅炉，短暂瘫痪动力',
+    harpoon: '发射铁链钩住敌车并向内强力牵引',
+    scatter_gun: '近距扇面喷射铁砂，压制轻甲目标',
+    siege_cannon: '蓄压发射超高穿深重弹，正面击穿重盾',
+    cannon_heavy: '大口径重炮，正面破甲并引发强力冲击',
+    cannon_giant: '超巨型重炮，毁灭级范围爆破与冲击',
+    cannon_s: '轻巧快装火炮，可配装弹机解放人手',
+    cannon_m: '中远距精准直射主力火炮',
+    cannon: '高威力直射主力炮，攻防均衡',
+    side_cannon: '挂在车体侧面的直射副炮，不占主体格',
+    mortar_s: '轻型高抛臼炮，越过前排障碍轰炸后排',
+    mortar: '高抛曲射重炮，越盾打击敌方核心部件',
+    rocket_rack: '高抛多发齐射，大范围溅射爆破',
+    mg_s: '按住连续速射，快速拆解无甲脆弱件',
+    mg: '高射速机炮，持续火力压制轻甲目标',
+    mg2: '双管密集连射，极高近中距火力密度',
+    mg_heavy: '重型水冷机枪，高耐久持续扫射',
+    autoloader: '加速装填，解放轻型武器装弹人手',
+    helmet: '紧凑单人座舱，提供 1 名驾驶员',
+    cockpit_pair: '双人座舱，可并行装填并自动托管一组副武器',
+    cockpit: '四人联合座舱，多组并行装填与自动开火',
+    mech_helm: '高耐久带甲头盔座舱',
+    bucket: '低位强力铲击，可掀起并掀翻对手',
+    spike: '正面尖刺突撞，击穿敌方前排结构',
+    piston: '贴身液压重锤，高爆发近距冲击',
+    boss_ram: '重型液压撞头，碾压正面防线',
+    plate: '轻便甲片，保护关键部件免受轻火力直击',
+    armor: '标准铁甲，稳固抵挡轻火力与溅射',
+    armor_heavy: '厚重装甲，硬扛大口径并阻挡贯穿',
+    slope_armor: '倾斜甲面，高概率弹开直射炮弹',
+    buffer_armor: '弹簧缓冲甲，大幅吸收正面冲撞反震',
+    open_frame: '极轻镂空钢架，承托上层且不挡己方炮火',
+    boiler_s: '紧凑蒸汽锅炉，为车辆与装填提供动力',
+    boiler: '主力燃煤锅炉，稳定输出强劲蒸汽动力',
+    boiler_l: '大型重工锅炉，支撑重装多炮满载运转',
+    pressure_tank: '储存富余蒸汽压力，关键时刻释放爆发',
+    pressure_chamber: '强制加压增幅动力，代价是高产热',
+    flywheel: '飞轮储能，提供短时起步与爆发动力',
+    boss_core: '圣堂高压核心，超大马力输出',
+    tank_s: '小型玻璃水罐，缓解初期持续开火过热',
+    tank_tall: '细长立式水罐，为水冷系统提供充沛水量',
+    water_l: '巨型蓄水箱，支撑高热武器长久作战',
+    radiator: '不耗水干式散热，持久作战稳定降温',
+    condenser: '回收蒸汽冷却水，大幅降低耗水率',
+    periscope: '加快瞄准缩圈速度，提升射击稳定度',
+    rangefinder: '缩小直射火炮散布，提高远距命中率',
+    boss_lens: '特制水晶棱镜，极大收束射击散布',
+    gyroscope: '高速陀螺稳像，减轻行驶与开火晃动',
+    smoke_stack: '喷出浓密烟幕，遮蔽敌方瞄准视野',
+    stabilizer: '液压支撑脚插地，稳住重炮巨大后坐力',
+    reverse_jet: '倒车喷汽急退，迅速拉开贴脸距离',
+    track: '高承重履带底盘，稳固承载重甲与大炮',
+    quad: '四足机械腿，行驶平稳且适应复杂地形',
+    biped: '高机动双足底盘，起步与移速极快',
+  };
+  const MOD_ROLE_EN = {
+    steamjet: 'Sprays hot steam at close range to overheat foes',
+    flamer: 'Blasts sustained fire to scorch and soften armor',
+    water_cannon: 'Douses enemy boilers to stall power briefly',
+    harpoon: 'Hooks and reels the enemy closer with a chain',
+    scatter_gun: 'Close-range shrapnel spread against light targets',
+    siege_cannon: 'Charged high-penetration shell that smashes heavy armor',
+    cannon_heavy: 'Heavy caliber cannon built to punch through thick plates',
+    cannon_giant: 'Colossal siege gun with massive blast shockwaves',
+    cannon_s: 'Light fast-reloading cannon, ideal for autoloading',
+    cannon_m: 'Accurate mid-to-long range direct-fire workhorse',
+    cannon: 'Balanced heavy direct-fire main gun',
+    side_cannon: 'Side-mounted direct cannon that saves hull space',
+    mortar_s: 'Light lobbed mortar that arcs over front shields',
+    mortar: 'High-arc artillery that strikes rear modules over armor',
+    rocket_rack: 'High-arc salvo launcher with wide splash blast',
+    mg_s: 'Hold to rapid-fire and shred unarmored parts',
+    mg: 'Fast autocannon for sustained pressure',
+    mg2: 'Twin barrels delivering dense close-mid fire',
+    mg_heavy: 'Sturdy water-cooled machine gun for sustained bursts',
+    autoloader: 'Automates and speeds up reloading for light weapons',
+    helmet: 'Compact 1-crew cockpit',
+    cockpit_pair: '2-crew cockpit: parallel reload + 1 auto weapon group',
+    cockpit: '4-crew cockpit: multi-gun reload & auto firing',
+    bucket: 'Low ramming scoop capable of flipping opponents',
+    spike: 'Front ramming spike that tears into enemy frames',
+    piston: 'Close-range hydraulic slammer',
+    plate: 'Light armor plate shielding vital parts',
+    armor: 'Standard iron plating against light fire',
+    armor_heavy: 'Heavy armor that stops high-caliber penetration',
+    slope_armor: 'Angled plating with high shell ricochet chance',
+    buffer_armor: 'Spring-backed armor that absorbs ramming recoil',
+    boiler_s: 'Compact boiler supplying steam power',
+    boiler: 'Main coal boiler for steady power output',
+    boiler_l: 'Massive boiler built for heavy multi-gun rigs',
+    tank_s: 'Small water jar to cool sustained firing',
+    tank_tall: 'Tall water tank extending cooling endurance',
+    water_l: 'Huge water reservoir for high-heat builds',
+    radiator: 'Waterless passive cooling for long fights',
+    condenser: 'Recycles steam to drastically save cooling water',
+    smoke_stack: 'Deploys thick smoke to obscure enemy aim',
+    stabilizer: 'Anchors hull to counter heavy cannon recoil',
+    reverse_jet: 'Blasts reverse steam to rapidly disengage',
+    track: 'High-load tracked chassis for heavy armor & guns',
+    quad: 'Four-legged walker with steady aim & terrain grip',
+    biped: 'Fast agile walker with top speed and acceleration',
+  };
+  function modRoleText(id, m) {
+    const en = SA.I18N?.lang === 'en';
+    const map = en ? MOD_ROLE_EN : MOD_ROLE_ZH;
+    if (map[id]) return map[id];
+    if (m.quenchTime) return en ? 'Quenches enemy boiler to cut power' : '浇熄敌方锅炉，短暂切断动力';
+    if (m.heatToEnemy) return en ? 'Heats enemy hull rapidly at close range' : '近距持续喷射，使敌人迅速过热';
+    if (m.indirect) return en ? 'High-arc fire over front armor' : '高抛曲射，越过前排装甲轰击后方';
+    if (m.dmg) return en ? 'Direct-fire weapon' : '直射火力部件';
+    if (m.armor && m.cat === 'structure') return en ? 'Armored hull protection' : '提供车体装甲防护';
+    if (m.supply) return en ? 'Generates steam power' : '产出蒸汽动力';
+    if (m.water || m.cool || m.dryCool) return en ? 'Cools heat during battle' : '提供散热与冷却续航';
+    if (m.ram || m.punch) return en ? 'Close-range melee impact' : '近距冲撞与肉搏部件';
+    return '';
+  }
+  function modCoreRows(id, mt, cell) {
+    const m = SA.mod(cell || id, mt), en = SA.I18N?.lang === 'en';
+    const f1 = x => String(Math.round(x * 10) / 10);
+    const rows = [];
+    const add = (label, val, tone) => rows.push({ label, val, tone });
+    if (m.dmgPerSec) add(en ? 'Damage' : '伤害', f1(m.dmgPerSec) + '/s', 'dmg');
+    else if (m.dmg) add(en ? 'Damage' : '伤害', m.pellets ? f1(m.dmg) + ' × ' + m.pellets : f1(m.dmg), 'dmg');
+    if (m.heatToEnemy) add(en ? 'Heat Inflict' : '致热', String(SA.Phys.fmtHeatRate(m.heatToEnemy)), 'heat');
+    if (m.quenchTime) add(en ? 'Quench' : '熄火', f1(m.quenchTime) + 's', 'cool');
+    if (m.ram) add(en ? 'Ram' : '撞击', f1(m.ram), 'dmg');
+    if (m.punch) add(en ? 'Strike' : '打击', f1(m.punch), 'dmg');
+    if ((m.dmg || m.quenchTime) && !m.dmgPerSec && m.reload) add(en ? 'Reload' : '装填', f1(m.reload) + 's', 'time');
+    if (m.penetration && m.penetration < 99) add(en ? 'Pierce' : '穿甲', f1(m.penetration), 'armor');
+    if (m.range) add(en ? 'Range' : '射程', String(Math.round(m.range)), 'util');
+    if (m.armor) add(en ? 'Armor' : '防御', f1(m.armor), 'armor');
+    if (m.supply) add(en ? 'Power' : '动力', SA.Phys.fmtPower(m.supply), 'pwr');
+    if (m.store) add(en ? 'Reserve' : '储能', SA.Phys.fmtStore(m.store), 'pwr');
+    if (m.water) add(en ? 'Water' : '储水', SA.Phys.fmtWater(m.water), 'cool');
+    if (m.dryCool) add(en ? 'Cooling' : '散热', SA.Phys.fmtHeatRate(m.dryCool), 'cool');
+    if (m.load) {
+      add(en ? 'Capacity' : '承重', SA.tons(m.load), 'wt');
+      add(en ? 'Speed' : '速度', SA.kmh(m.speed), 'cool');
+    }
+    if (m.drivers) add(en ? 'Crew' : '乘员', String(m.drivers), 'util');
+    if (m.reloadMul) add(en ? 'Reload' : '装填', '-' + Math.round((1 - m.reloadMul) * 100) + '%', 'time');
+    add(en ? 'HP' : '耐久', String(Math.round(m.hp)), 'hp');
+    add(en ? 'Weight' : '重量', SA.tons(SA.weightOf({ id })), 'wt');
+    return rows;
+  }
+  // 悬浮纸条（精简多色版）：名称/材质 → 高亮功能栏 → 精简核心属性行 → 低调简介区
   function modTip(id, mt, cell) {
-    const m = SA.mod(cell || id, mt), mount = SA.V.mountHint(id);
-    return [h('div', { class: 'tp-nm' }, SA.uniqueRule(cell)?.name || fullName(id, mt)),
-      h('div', { class: 'tp-mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id), ' ', h('span', { class: 'px-small' }, SA.CAT[m.cat] ? catName(m.cat) : '')),
-      h('div', { class: 'tp-ks' }, SA.UI.statLine(id, mt, cell).split(' · ').map(t => h('div', {}, t)), h('div', {}, SA.UI.repairPips(id, SA.Config.text("editor_30c4e0bfdca6")))),
-      mount ? h('div', { class: 'tp-note' }, mount) : null,
-      h('div', { class: 'tp-note' }, h('b', {}, SA.Config.text("editor_4262c45dc797")), h('div', { class: 'part-description' }, m.desc || '—')),
-      m.lore ? h('div', { class: 'tp-note' }, h('b', {}, SA.Config.text("editor_f4b669c55756")), h('br'), m.lore) : null];
+    const m = SA.mod(cell || id, mt), mount = SA.V.mountHint(id), en = SA.I18N?.lang === 'en';
+    const role = modRoleText(id, m), rows = modCoreRows(id, mt, cell);
+    return [
+      h('div', { class: 'tp-nm' }, SA.uniqueRule(cell)?.name || fullName(id, mt)),
+      h('div', { class: 'tp-mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id), ' ',
+        h('span', { class: 'tp-cat cat-' + (m.cat || 'other') }, SA.CAT[m.cat] ? catName(m.cat) : '')),
+      role ? h('div', { class: 'tp-fn cat-' + (m.cat || 'other') },
+        h('span', { class: 'tp-fn-tag' }, en ? 'Role' : '功能'),
+        h('span', { class: 'tp-fn-txt' }, role)) : null,
+      h('div', { class: 'tp-ks tp-attrs' }, rows.map(r =>
+        h('div', { class: 'tp-attr' },
+          h('span', { class: 'tp-k' }, r.label),
+          h('b', { class: 'tp-v tp-v-' + r.tone }, r.val)))),
+      mount ? h('div', { class: 'tp-mount' }, mount) : null,
+      m.desc ? h('div', { class: 'tp-note tp-desc' },
+        h('span', { class: 'tp-desc-tag' }, en ? 'Note' : '简介'),
+        h('div', { class: 'part-description' }, m.desc)) : null,
+      m.lore ? h('div', { class: 'tp-note tp-desc' },
+        h('span', { class: 'tp-desc-tag' }, SA.Config.text("editor_f4b669c55756")),
+        h('div', { class: 'part-description' }, m.lore)) : null,
+    ];
   }
   const CAT_ORDER = ['mobility', 'control', 'energy', 'cooling', 'structure', 'firepower', 'ram'];
   // 目录标题、页签与选件说明统一按分类标识翻译，配色和存档仍沿用原标识。
@@ -1750,7 +1975,7 @@ SA.Editor = (() => {
     }
   }
   function renderDock() { renderPlate(); renderCtx(); renderPartPop(); renderInv(); }
-  function renderAll() { if (st.up && !upOpen()) st.up = false; renderPlate(); renderView(); renderCtx(); renderPartPop(); renderTools(); renderInv(); }
+  function renderAll() { if (st.up && !upOpen()) st.up = false; renderPlate(); renderView(); renderCtx(); renderPartPop(); renderTools(); renderInv(); syncDrawerUI(); }
   function supplyRow() {
     const stock = !stageWorkbench() && S.supplies?.();
     if (!stock) return null;

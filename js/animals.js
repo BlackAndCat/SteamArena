@@ -278,19 +278,20 @@ SA.Animals = (() => {
     }
   }
 
-  // 核心帧以脚底为锚。遮住眼睛的头发、抱着的坚果等在手和眼睛之后画。
-  function sprite(id, r, flick, blink, look) {
-    const key = [id,r,+flick,+blink,look].join('/');
+  // 核心帧以脚底为锚。pose='picked'/'thrown' 时脱离道具窝、身子微垂长、画动漫画风 > < 小箭头眼并扑腾小爪。
+  function sprite(id, r, flick, blink, look, pose = '') {
+    const key = [id,r,+flick,+blink,look,pose].join('/');
     if (cache.has(key)) return cache.get(key);
     const c = canvas(5*r, 4*r, r, 2.5*r, 2.5*r), { E, L, Rt } = c;
-    const cat = id in cats || id in workshopCats, dog = id in dogs, prop = id in workshopCats;
+    const cat = id in cats || id in workshopCats, dog = id in dogs, carried = pose === 'picked' || pose === 'thrown';
+    const prop = id in workshopCats && !carried;
     const p = fur[coats[id]], skin = (_, l) => p[l];
-    const asleep = id === 'gear' || id === 'pipe';
-    const watching = id==='pendulum' || id==='calico';
+    const asleep = !carried && (id === 'gear' || id === 'pipe');
+    const watching = !carried && (id==='pendulum' || id==='calico');
     const expr = asleep || blink ? 'blink' : watching ? 'shock' : id === 'tabby' ? 'sleepy' : id === 'thread' ? 'angry' : 'normal';
     if (prop) workshop(c, id, false, flick);
     tail(c, id, p, flick);
-    if (id!=='pendulum' && id!=='box') ears(c, id, p, cat, flick);
+    if ((id!=='pendulum' && id!=='box') || carried) ears(c, id, p, cat, flick);
     if (['snow','feather','sheepdog','lamb','hedgehog'].includes(id)) {
       // 长毛团、羊毛卷和刺猬背刺分别用短绒、半圆和锥形剪影。
       for (let j=0;j<18;j++) {
@@ -300,17 +301,33 @@ SA.Animals = (() => {
         else L(x*0.9,y*0.9,x*1.19+0.1,y*(id==='hedgehog'?1.32:1.12),p[level(x,y)],0.07);
       }
     }
-    body(c,'A',p,asleep?(flick?0.98:0.92):1,skin);
+    body(c,'A',p,pose==='picked'?1.12:pose==='thrown'?1.04:asleep?(flick?0.98:0.92):1,skin);
     markings(c,id,p);
-    // 浅色皮毛上给眼白加深色的单像素眼眶。眨眼仍走人物的原生表情。
-    if (expr!=='blink') for (const [x,y,rx,ry] of SA.Coal.EYESETS[2]) E(x,y,rx+0.85/r,ry+0.85/r,ink);
-    eyes(c,2,expr,look,'ink',(x,y)=>p[level((x-c.cx)/r,(y-c.cy)/r)],watching?[id==='calico'?1:-0.38,-0.9]:null);
+    if (carried) {
+      // 动漫画风两个小箭头眼睛 > < ：深毛色用亮奶白箭头配深边，浅毛色用炭黑箭头配暖白高光
+      const darkCoat = ['coal','cocoa'].includes(coats[id]) || id === 'siam' || id === 'nuts';
+      const arrowCol = darkCoat ? '#fff6e4' : ink;
+      const backCol = darkCoat ? ink : '#fff4de';
+      for (const s of [-1, 1]) {
+        const ox = s * 0.56, ix = s * 0.16, cy = -0.10, dy = 0.24;
+        L(ox, cy - dy + 0.04, ix, cy + 0.04, backCol, 0.12);
+        L(ox, cy + dy + 0.04, ix, cy + 0.04, backCol, 0.12);
+        L(ox, cy - dy, ix, cy, arrowCol, 0.095);
+        L(ox, cy + dy, ix, cy, arrowCol, 0.095);
+      }
+    } else {
+      // 浅色皮毛上给眼白加深色的单像素眼眶。眨眼仍走人物的原生表情。
+      if (expr!=='blink') for (const [x,y,rx,ry] of SA.Coal.EYESETS[2]) E(x,y,rx+0.85/r,ry+0.85/r,ink);
+      eyes(c,2,expr,look,'ink',(x,y)=>p[level((x-c.cx)/r,(y-c.cy)/r)],watching?[id==='calico'?1:-0.38,-0.9]:null);
+    }
     for (const s of [-1,1]) {
-      if ((cat || id==='mouse') && id!=='box') {
+      if ((cat || id==='mouse') && (id!=='box' || carried)) {
         L(s*0.81,0.1,s*1.23,0.03,ink); L(s*0.8,0.22,s*1.23,0.29,ink);
       }
       const foot = ['tux','beagle','shiba','puppy','sheepdog'].includes(id) ? fur.ivory : id==='siam'||id==='nuts'?fur.cocoa:p;
-      const u=s*(id==='pendulum'?0.53:0.79), v=id==='pendulum'?-0.75:id==='tin'?0.4:0.58;
+      const kick = carried ? ((flick ? s > 0 : s < 0) ? -0.26 : 0.22) : 0;
+      const u = carried ? s * 0.88 : s*(id==='pendulum'?0.53:0.79);
+      const v = carried ? 0.50 + kick : (id==='pendulum'?-0.75:id==='tin'?0.4:0.58);
       E(u,v,0.29,0.26,foot[0]); arm(c,[u,v],(_,l)=>foot[l],false);
     }
     if (dog || id==='fox' || id==='hedgehog') E(0,0.31,0.21,0.15,ink);
@@ -354,16 +371,25 @@ SA.Animals = (() => {
     return image;
   }
 
-  // 绘制时仅根据时间挑已有姿态。角色半径取整，和观众一起受镜头变换，不修改战斗状态。
-  function paint(g,id,x,y,r,t,look=1) {
+  // 绘制时仅根据时间挑已有姿态。pose 可选 'picked' / 'thrown'，支持拎起摆动与抛飞压扁缩放。
+  function paint(g,id,x,y,r,t,look=1,pose='',xf=null) {
     r = Math.round(r);
     const size = Math.max(5, Math.min(19, r));
     const clock = t + id.charCodeAt(0)*0.27 + id.length*0.13;
-    const flick = clock%(id==='puppy'?0.42:2.4)<(id==='puppy'?0.21:0.56);
-    const image = sprite(id,size,flick,clock%3.67<0.13,look<0?-1:1);
+    const period = pose === 'picked' ? 0.16 : pose === 'thrown' ? 0.22 : (id==='puppy'?0.42:2.4);
+    const duty = pose === 'picked' ? 0.08 : pose === 'thrown' ? 0.11 : (id==='puppy'?0.21:0.56);
+    const flick = (clock % period) < duty;
+    const image = sprite(id,size,flick,!pose && clock%3.67<0.13,look<0?-1:1,pose);
     g.save();
     g.imageSmoothingEnabled = false;
-    g.drawImage(image,Math.round(x-2.5*r),Math.round(y-3.5*r),5*r,4*r);
+    if (xf && (xf.angle || xf.sx !== 1 || xf.sy !== 1)) {
+      g.translate(Math.round(x), Math.round(y));
+      if (xf.angle) g.rotate(xf.angle);
+      g.scale(xf.sx || 1, xf.sy || 1);
+      g.drawImage(image, Math.round(-2.5*r), Math.round(-3.5*r), 5*r, 4*r);
+    } else {
+      g.drawImage(image,Math.round(x-2.5*r),Math.round(y-3.5*r),5*r,4*r);
+    }
     g.restore();
   }
 

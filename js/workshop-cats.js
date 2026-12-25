@@ -12,17 +12,27 @@ SA.WorkshopCats = (() => {
     layer.setAttribute('aria-hidden', 'true');
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:8;image-rendering:pixelated';
     root.append(layer);
-    const cats = ids.slice(0, 3).map(id => ({ id, x: 0, y: 0, next: 0, visible: false, react: 0, target: null }));
+    const cats = ids.slice(0, 3).map(id => ({ id, x: 0, y: 0, next: 0, visible: false, react: 0, target: null, swing: 0, swingV: 0, thrown: null, dizzy: 0, squash: 0 }));
     let readingUntil = 0, protectedAreas = [];
     const coversText = (x, y) => protectedAreas.some(r => x + SIDE > r.left && x - SIDE < r.right &&
       y + FOOT > r.top && y - MIN_Y < r.bottom);
     let last = 0, nextPaw = performance.now() / 1000 + 3.5, nextLayout = 0, targets = [], paper = null, press = null, disposed = false;
-    let visitor = null, lastButton = null;
-    // 猫只附加点击反馈，原来的装配、按钮和输入事件继续透传。
+    let visitor = null, lastButton = null, grab = null;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    function flee(cat, t, avoidRect = null) {
+      if (!choose(cat, t, true, avoidRect)) {
+        const edgeX = cat.x > innerWidth / 2 ? SIDE + 12 : innerWidth - SIDE - 12;
+        const edgeY = clamp(cat.y + (Math.random() - 0.5) * 140, MIN_Y + 8, innerHeight - FOOT - 8);
+        cat.target = { x: edgeX, y: edgeY, region: 'bottom', kind: 'rest' };
+        cat.next = t + 26;
+      }
+      if (!reduce.matches) cat.run = { start: t, end: t + 1.15, x: cat.x, y: cat.y };
+    }
+    // 轻点猫球触发受惊逃跑；按住拖动则拎起来挣扎（> < 眼），松手带初速度抛到旁边。
     function touch(e) {
       const now = performance.now() / 1000;
       if (e.type === 'scroll' || e.type === 'pointerdown' || e.type === 'wheel') nextLayout = 0;
-      if (e.target.closest('.ed-cat')) {
+      if (e.target && e.target.closest && e.target.closest('.ed-cat')) {
         // 阅读清单时暂停探爪。
         readingUntil = now + 2.5;
       }
@@ -30,12 +40,62 @@ SA.WorkshopCats = (() => {
         nextPaw = now + 3;
         withdraw();
       }
-      if (e.type !== 'pointerdown' || e.button !== 0 || blocked()) return;
-      const hit = cats.find(cat => cat.visible && Math.abs(e.clientX - cat.x) < SIDE && e.clientY > cat.y - HIT_TOP && e.clientY < cat.y + FOOT);
-      if (hit) { hit.react = now + 0.65; SA.Audio?.meow?.(cats.indexOf(hit)); }
+      if (e.type === 'pointerdown') {
+        if (e.button !== 0 || blocked() || grab) return;
+        const holdingPart = !!root.querySelector('.mrow.sel') && !!(e.target?.closest?.('canvas'));
+        if (holdingPart) return;
+        const hit = cats.find(cat => cat.visible && !cat.thrown && Math.abs(e.clientX - cat.x) < SIDE && e.clientY > cat.y - HIT_TOP && e.clientY < cat.y + FOOT);
+        if (hit) {
+          hit.react = now + 0.65;
+          hit.run = null;
+          hit.dizzy = 0;
+          SA.Audio?.meow?.(cats.indexOf(hit));
+          grab = {
+            cat: hit, id: e.pointerId, startX: e.clientX, startY: e.clientY,
+            x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: now,
+            vx: 0, vy: 0, downAt: now, lifted: false,
+          };
+        }
+      }
+    }
+    function onWinMove(e) {
+      if (!grab || (grab.id != null && e.pointerId !== grab.id)) return;
+      const now = performance.now() / 1000;
+      const dt = Math.max(0.008, now - grab.lastT);
+      const dx = e.clientX - grab.lastX, dy = e.clientY - grab.lastY;
+      grab.vx = grab.vx * 0.45 + (dx / dt) * 0.55;
+      grab.vy = grab.vy * 0.45 + (dy / dt) * 0.55;
+      grab.x = e.clientX; grab.y = e.clientY;
+      grab.lastX = e.clientX; grab.lastY = e.clientY; grab.lastT = now;
+      if (!grab.lifted && (Math.hypot(e.clientX - grab.startX, e.clientY - grab.startY) >= 7 || now - grab.downAt >= 0.16)) {
+        grab.lifted = true;
+        grab.cat.run = null;
+      }
+      if (grab.lifted) {
+        grab.cat.swingV += clamp(-dx * 0.045, -6, 6);
+      }
+    }
+    function onWinUp(e) {
+      if (!grab || (grab.id != null && e.pointerId !== grab.id)) return;
+      const now = performance.now() / 1000;
+      const g0 = grab, cat = g0.cat;
+      grab = null;
+      if (!g0.lifted) {
+        flee(cat, now, { x: cat.x - BODY_X, y: cat.y - BODY_TOP, width: BODY_X * 2, height: BODY_TOP + FOOT });
+        return;
+      }
+      const stale = now - g0.lastT > 0.12;
+      const vx = stale ? 0 : clamp(g0.vx * 0.72, -1100, 1100);
+      const vy = stale ? 40 : clamp(g0.vy * 0.72, -980, 520);
+      const floor = clamp(Math.max(cat.y + 42, innerHeight - FOOT - 18), MIN_Y + 24, innerHeight - FOOT - 8);
+      cat.thrown = { vx, vy, angle: clamp(cat.swing || 0, -0.5, 0.5), spin: clamp(vx * 0.006, -8, 8), floor, bounces: 0 };
+      cat.swing = 0; cat.swingV = 0;
     }
     const events = ['pointerdown', 'pointermove', 'input', 'wheel', 'scroll'];
     for (const type of events) root.addEventListener(type, touch, { capture: true, passive: true });
+    window.addEventListener('pointermove', onWinMove, { passive: true });
+    window.addEventListener('pointerup', onWinUp, { passive: true });
+    window.addEventListener('pointercancel', onWinUp, { passive: true });
 
     // 蓝图仅提供占用与投影，所有猫在同一个覆盖层绘制，拖动期间也保持可见。
     function blueprint(width, height, safe, transform) { paper = { width, height, safe, transform }; }
@@ -198,7 +258,63 @@ SA.WorkshopCats = (() => {
           if (resized) cat.run = null;
         }
       }
+      if (grab && !grab.lifted && t - grab.downAt >= 0.16) {
+        grab.lifted = true;
+        grab.cat.run = null;
+      }
       for (const cat of cats) {
+        if (grab && grab.lifted && grab.cat === cat) {
+          const tx = clamp(grab.x, SIDE, innerWidth - SIDE);
+          const ty = clamp(grab.y + RADIUS * 1.45, MIN_Y, innerHeight - FOOT);
+          cat.x += (tx - cat.x) * Math.min(1, dt * 26);
+          cat.y += (ty - cat.y) * Math.min(1, dt * 26);
+          cat.swingV += (-cat.swing * 46 - cat.swingV * 7.5) * dt;
+          cat.swing = clamp(cat.swing + cat.swingV * dt, -0.52, 0.52);
+          const wiggle = Math.sin(t * 42) * 0.08;
+          SA.Animals.paint(ink, cat.id, cat.x, cat.y, RADIUS, t, grab.vx < -40 ? -1 : 1, 'picked', { angle: cat.swing + wiggle, sx: 0.94, sy: 1.08 });
+          cat.visible = true;
+          continue;
+        }
+        if (cat.thrown) {
+          const th = cat.thrown;
+          th.vy += 1720 * dt;
+          cat.x += th.vx * dt;
+          cat.y += th.vy * dt;
+          th.angle += th.spin * dt;
+          if (cat.x < SIDE) { cat.x = SIDE; th.vx = Math.abs(th.vx) * 0.55; th.spin *= -0.7; }
+          if (cat.x > innerWidth - SIDE) { cat.x = innerWidth - SIDE; th.vx = -Math.abs(th.vx) * 0.55; th.spin *= -0.7; }
+          if (cat.y < MIN_Y) { cat.y = MIN_Y; th.vy = Math.abs(th.vy) * 0.45; }
+          if (cat.y >= th.floor && th.vy > 0) {
+            cat.y = th.floor;
+            th.bounces++;
+            cat.squash = 1;
+            if (th.bounces >= 2 || Math.abs(th.vy) < 160) {
+              cat.thrown = null;
+              cat.dizzy = t + 0.42;
+              cat.target = { x: cat.x, y: cat.y, region: 'bottom', kind: 'rest' };
+              cat.next = t + 0.44;
+              SA.Audio?.meow?.(cats.indexOf(cat));
+            } else {
+              th.vy = -th.vy * 0.42;
+              th.vx *= 0.62;
+              th.spin *= 0.5;
+            }
+          }
+          SA.Animals.paint(ink, cat.id, cat.x, cat.y, RADIUS, t, th.vx < 0 ? -1 : 1, 'thrown', { angle: clamp(th.angle, -0.65, 0.65), sx: 1.04, sy: 0.96 });
+          cat.visible = true;
+          continue;
+        }
+        if (cat.dizzy > t) {
+          cat.squash = Math.max(0, cat.squash - dt * 5.2);
+          const sq = cat.squash;
+          SA.Animals.paint(ink, cat.id, cat.x, cat.y, RADIUS, t, 1, 'thrown', { angle: Math.sin(t * 36) * 0.08 * sq, sx: 1 + 0.24 * sq, sy: 1 - 0.22 * sq });
+          cat.visible = true;
+          continue;
+        }
+        if (cat.dizzy > 0 && cat.dizzy <= t) {
+          cat.dizzy = 0;
+          flee(cat, t);
+        }
         let point = cat.target;
         if (point?.region === 'paper') point = project(point);
         if (resized && point && crowded(cat, point)) point = null;
@@ -240,8 +356,11 @@ SA.WorkshopCats = (() => {
       }
     }
     function dispose() {
-      disposed = true; withdraw(); layer.remove();
+      disposed = true; grab = null; withdraw(); layer.remove();
       for (const type of events) root.removeEventListener(type, touch, true);
+      window.removeEventListener('pointermove', onWinMove);
+      window.removeEventListener('pointerup', onWinUp);
+      window.removeEventListener('pointercancel', onWinUp);
     }
     return { blueprint, frame, displace, dispose };
   }
