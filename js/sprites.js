@@ -2868,7 +2868,7 @@ SA.SPR = (() => {
         for (const u of [5, 12, 35, 42]) rivet(x + u, y + v + 3, P.iron[3]);
       }
     },
-    armor_heavy(x, y) {
+    armor_heavy(x, y, o = {}) {
       box(x + 3, y + 3, 42, 42, IRON);
       box(x + 8, y + 8, 32, 32, IRONL);
       R(x + 9, y + 23, 30, 2, P.iron[2]); R(x + 9, y + 25, 30, 1, P.iron[4]);
@@ -2877,6 +2877,44 @@ SA.SPR = (() => {
         disc(x + bx, y + by, 3.2, P.iron[0]); disc(x + bx - 0.5, y + by - 0.5, 2.3, P.iron[4]); R(x + bx, y + by, 1, 1, P.iron[2]);
       }
       for (let k = 8; k < 42; k += 8) { rivet(x + k, y + 4, P.iron[3]); rivet(x + k, y + 41, P.iron[3]); rivet(x + 4, y + k, P.iron[3]); rivet(x + 41, y + k, P.iron[3]); }
+      // 重装甲三分支外观差异：斜甲（斜切防弹棱面）、缓冲壁垒（黄铜弹簧防撞杠）、隔热石棉（铜框隔热瓦格）
+      if (o.at === 'slope') {
+        for (let i = 0; i < 36; i++) {
+          const sx = x + 36 - Math.floor(i * 0.48), sy = y + 6 + i;
+          R(sx, sy, 8, 1, P.iron[0]);
+          R(sx + 1, sy, 5, 1, P.iron[3]);
+          R(sx + 1, sy, 2, 1, P.iron[4]);
+          if (i % 6 === 2) R(sx + 6, sy, 1, 1, P.iron[2]);
+        }
+        line(x + 12, y + 39, x + 36, y + 9, 3, P.iron[0]);
+        line(x + 13, y + 39, x + 37, y + 9, 1, P.iron[4]);
+        line(x + 9, y + 29, x + 26, y + 9, 2, P.iron[0]);
+        line(x + 10, y + 29, x + 27, y + 9, 1, P.iron[4]);
+      } else if (o.at === 'buffer') {
+        // 上下双黄铜弹簧减震柱 + 右缘加厚防撞压板
+        for (const sy of [11, 29]) {
+          R(x + 28, y + sy, 12, 8, P.dark[0]);
+          for (let k = 0; k < 4; k++) {
+            R(x + 29 + k * 3, y + sy + 1, 2, 6, P.brass[1]);
+            R(x + 29 + k * 3, y + sy + 1, 1, 5, P.brass[3]);
+          }
+        }
+        box(x + 39, y + 6, 7, 36, BRASS);
+        R(x + 41, y + 8, 1, 32, P.brass[3]);
+        rivet(x + 42, y + 10, P.brass[3]); rivet(x + 42, y + 36, P.brass[3]);
+      } else if (o.at === 'insulation') {
+        // 铜框石棉隔热衬瓦（黄铜色不被冷铁通道覆盖，清晰辨识防火隔热）
+        box(x + 8, y + 8, 32, 32, BRASS);
+        for (const [tx, ty] of [[11, 11], [25, 11], [11, 25], [25, 25]]) {
+          R(x + tx, y + ty, 12, 12, P.steam[0]);
+          R(x + tx + 1, y + ty + 1, 10, 10, P.steam[2]);
+          R(x + tx + 2, y + ty + 3, 8, 1, P.steam[1]);
+          R(x + tx + 2, y + ty + 7, 8, 1, P.steam[1]);
+          R(x + tx + 1, y + ty + 1, 10, 1, P.white);
+        }
+        R(x + 23, y + 9, 2, 30, P.brass[1]); R(x + 9, y + 23, 30, 2, P.brass[1]);
+        disc(x + 24, y + 24, 3, P.brass[0]); disc(x + 24, y + 24, 2, P.brass[3]);
+      }
     },
     cockpit(x, y, o) { cockpitArt(x, y, o); },
     copilot(x, y, o) {
@@ -3367,6 +3405,7 @@ SA.SPR = (() => {
       case 'autoloader': q.fr = Math.floor((o.t || 0) * 3.3) % 18; break;          // 扬弹链：18 帧一轮（约 5.5 秒）
       case 'pressure_chamber': q.fr = Math.floor((o.t || 0) * 5) % 16; break;      // 风箱一压一放：16 帧一轮（约 3 秒）
       case 'condenser': q.fr = Math.floor((o.t || 0) * 4) % 12; break;             // 盘管滴水：12 帧一轮
+      case 'armor_heavy': if (o.armorTrait) q.at = o.armorTrait; break;
     }
     // 仅战斗传入量化后的动作帧，原版、车间和图鉴仍用各自的静态画法。
     if (o.motion) Object.assign(q, o.motion);
@@ -3709,6 +3748,7 @@ SA.SPR = (() => {
           return {
             t, heat: o.heat || 0, water: o.water, moving: o.moving, seed: r * 3 + c, bd, mt: cell.mt, up: cell.lv || 0, look: ['quad', 'biped'].includes(cell.id) ? cell.look : undefined,
             workPhase: cell.workPhase || 0, quench: cell.quench || 0,   // 战斗状态只用于机构动作及熄火表现。
+            armorTrait: cell.id === 'armor_heavy' ? (SA.armorTrait?.(cell) || '') : '',
             gnd: o.gnd && m.layer === 'chassis' ? o.gnd[`${r},${c}`] || [0, 0] : null,   // 悬挂：每格两个接地点各自上下（像素，正 = 往下伸）
             gL: o.gnd && same(c - w) && o.gnd[`${r},${c - w}`] ? o.gnd[`${r},${c - w}`][1] : 0,   // 左右相邻同类底盘靠近本格的那个接地点（履带连成一条）
             gR: o.gnd && same(c + w) && o.gnd[`${r},${c + w}`] ? o.gnd[`${r},${c + w}`][0] : 0,

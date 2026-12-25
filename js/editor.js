@@ -1599,6 +1599,7 @@ SA.Editor = (() => {
             SA.Config.text("editor_3159ee17bc6b", `${upName}`, `${lv + 1}`, `${money(SA.upCost(pk.id, lv + 1))}`)) : null,
           has('upgrade') && pk.hp > 0 && refitInfo && refitInfo.level < K.UP_MAX ? h('button', { class: 'btn small', disabled: !SA.V.bipedOf(v), title: SA.V.bipedOf(v) ? SA.refitInfo(pk, refitInfo.level + 1).text : '专项改造仅限双足，请先移到双足底盘上。', onclick: () => refit(pk) },
             `${refitInfo.name} ${refitInfo.level + 1} · ${money(SA.upCost(pk.id, refitInfo.level + 1))}`) : null,
+          !st.first && !stageWorkbench() && pk.id === 'armor_heavy' && pk.hp > 0 ? h('button', { class: 'btn small', onclick: () => armorTraitDialog(pk) }, SA.Config.text('editor_armor_trait')) : null,
           fix.length ? h('button', { class: 'btn small primary', 'data-sound': 'repair', title: SA.UI.repairBrief(fix), onclick: () => repair(fix) }, SA.Config.text("editor_229d6a641972", `${money(cost)}`)) : null,
           h('button', { class: 'btn small', 'data-sound': 'remove', title: 'Delete', onclick: () => (pk.hp <= 0 && SA.isUnique(pk)
             ? uniqueConfirm(SA.Config.text("editor_40e1a6f0b50f", `${m.name}`), SA.Config.text("editor_fcdf6aa92335"), SA.Config.text("editor_71d597d4119c"), () => removeAt(st.pick))
@@ -1631,75 +1632,441 @@ SA.Editor = (() => {
     else renderInv();
     if (focused) toolsEl.querySelector('.switch input')?.focus({ preventScroll: true });
   }
-  // 驾驶员工坊只提供短列表入口，不把升级规则塞进模块属性卡。购买成功后立即写入正式存档。
+  // ---------- 16+1 维多利亚历史车体侧面黑白剪影绘制器（纯工程剪影风，绝不暴露内部派系代号）----------
+  function hullSilhouette(hull) {
+    const cv = document.createElement('canvas');
+    cv.width = 160; cv.height = 76;
+    cv.className = 'hull-sil-cv';
+    const ctx = cv.getContext('2d');
+    if (!ctx) return cv;
+    const isFree = !!hull?.free;
+    // 背景：复古铜版工程底格
+    ctx.fillStyle = isFree ? '#16202c' : '#ece2cb';
+    ctx.fillRect(0, 0, 160, 76);
+    ctx.strokeStyle = isFree ? 'rgba(232,196,112,0.16)' : 'rgba(54,42,28,0.11)';
+    ctx.lineWidth = 1;
+    for (let x = 16; x < 160; x += 16) { ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, 76); ctx.stroke(); }
+    for (let y = 16; y < 76; y += 16) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(160, y + 0.5); ctx.stroke(); }
+    // 地平基线
+    ctx.strokeStyle = isFree ? 'rgba(232,196,112,0.55)' : 'rgba(35,28,20,0.55)';
+    ctx.beginPath(); ctx.moveTo(8, 64.5); ctx.lineTo(152, 64.5); ctx.stroke();
+
+    const ink = isFree ? '#f0c766' : '#181614';
+    const cut = isFree ? '#16202c' : '#ece2cb';
+    const mid = isFree ? '#b88f3a' : '#3a342c';
+    const poly = (pts, col = ink) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    };
+    const rect = (x, y, w, h, col = ink) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+    const wheelRow = (x0, x1, y, r, count) => {
+      // 履带包络带 + 负重轮剪影孔
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(x0 - r, y - r, (x1 - x0) + r * 2, r * 2, r) : ctx.fillRect(x0 - r, y - r, (x1 - x0) + r * 2, r * 2);
+      ctx.fill();
+      for (let i = 0; i < count; i++) {
+        const cx = count === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * (i / (count - 1));
+        ctx.fillStyle = cut;
+        ctx.beginPath(); ctx.arc(cx, y, Math.max(1.5, r * 0.42), 0, Math.PI * 2); ctx.fill();
+      }
+    };
+    const gun = (x, y, len, thick, deg = 0) => {
+      ctx.save(); ctx.translate(x, y); ctx.rotate((-deg * Math.PI) / 180);
+      rect(0, -thick / 2, len, thick, ink);
+      rect(len - 3, -thick / 2 - 1, 3, thick + 2, ink);
+      ctx.restore();
+    };
+    const stack = (x, y, w, h, cap = true) => {
+      rect(x, y, w, h, ink);
+      if (cap) rect(x - 1.5, y - 2, w + 3, 2.5, ink);
+    };
+
+    switch (hull?.id) {
+      case 'rocket':
+        wheelRow(44, 108, 58, 6, 4);
+        poly([[38, 52], [44, 34], [98, 34], [110, 44], [112, 52]]);
+        rect(56, 22, 34, 13); // 驾驶与圆筒锅炉
+        stack(92, 12, 6, 24); // 标志性高烟囱
+        gun(90, 29, 26, 4, 6);
+        break;
+      case 'wellington':
+        wheelRow(34, 118, 57, 6.5, 5);
+        poly([[28, 51], [34, 32], [116, 32], [126, 42], [122, 51]]);
+        poly([[56, 32], [62, 18], [94, 18], [100, 32]]);
+        stack(40, 14, 7, 19);
+        gun(98, 25, 34, 5, 4);
+        break;
+      case 'nelson':
+        wheelRow(24, 128, 57, 7, 6);
+        poly([[20, 50], [24, 29], [124, 29], [136, 40], [130, 50]]);
+        poly([[30, 29], [34, 12], [62, 12], [68, 29]]); // 后置高大舰桥
+        stack(46, 6, 8, 10);
+        rect(72, 18, 28, 12); rect(102, 22, 20, 8);
+        gun(98, 22, 42, 6.5, 5); gun(120, 26, 24, 4.5, 2);
+        break;
+      case 'beagle':
+        wheelRow(34, 120, 58, 5.5, 5);
+        poly([[28, 53], [34, 39], [120, 39], [128, 47], [124, 53]]);
+        rect(44, 30, 18, 10); rect(68, 28, 18, 12); rect(92, 31, 16, 9);
+        stack(36, 22, 5, 18);
+        gun(61, 34, 20, 3.2, 8); gun(85, 32, 22, 3.5, 5); gun(107, 35, 18, 3, 2);
+        break;
+      case 'victory':
+        wheelRow(28, 124, 57, 6, 6);
+        poly([[24, 51], [30, 34], [122, 34], [130, 44], [126, 51]]);
+        rect(38, 20, 24, 15); rect(66, 24, 22, 11); rect(92, 27, 22, 8);
+        stack(46, 10, 6, 12); stack(56, 12, 5, 10);
+        gun(61, 26, 26, 3.8, 6); gun(87, 28, 24, 3.8, 4); gun(112, 31, 24, 3.6, 2);
+        break;
+      case 'royal_sovereign':
+        wheelRow(22, 130, 57, 6.5, 7);
+        poly([[18, 51], [24, 33], [126, 33], [136, 43], [132, 51]]);
+        rect(34, 16, 28, 18); rect(66, 21, 26, 13); rect(96, 24, 24, 10);
+        stack(42, 7, 6, 11); stack(52, 7, 6, 11);
+        gun(60, 21, 30, 4.2, 7); gun(90, 25, 28, 4.2, 4); gun(118, 28, 24, 4, 1);
+        break;
+      case 'victoria':
+        wheelRow(18, 134, 57, 7, 7);
+        poly([[14, 50], [20, 28], [132, 28], [140, 40], [136, 50]]);
+        poly([[28, 28], [34, 13], [108, 13], [116, 28]]);
+        rect(48, 6, 28, 8); // 皇冠指挥楼
+        stack(34, 4, 7, 12); stack(88, 5, 7, 10);
+        gun(76, 10, 26, 3.8, 10); gun(110, 19, 34, 5.2, 6); gun(124, 32, 26, 4.5, 2);
+        break;
+      case 'warrior':
+        wheelRow(36, 116, 57, 6.5, 5);
+        poly([[30, 51], [34, 31], [54, 20], [106, 20], [128, 42], [122, 51]]); // 斜面龟壳铁甲舰
+        stack(50, 10, 7, 12);
+        gun(108, 28, 30, 5.5, 3);
+        break;
+      case 'hadrian':
+        wheelRow(26, 126, 57, 7, 6);
+        poly([[22, 50], [22, 18], [34, 18], [34, 23], [46, 23], [46, 18], [104, 18], [126, 32], [132, 50]]); // 城垛厚壁垒
+        stack(38, 10, 7, 14);
+        gun(114, 28, 30, 6.5, 4);
+        break;
+      case 'great_eastern':
+        wheelRow(18, 134, 57, 7.5, 7);
+        poly([[14, 50], [18, 21], [126, 21], [142, 37], [136, 50]]);
+        rect(30, 11, 86, 11);
+        stack(38, 4, 6, 9); stack(52, 4, 6, 9); stack(66, 4, 6, 9);
+        gun(114, 17, 36, 7, 9);
+        break;
+      case 'boudica':
+        wheelRow(34, 112, 58, 6, 5);
+        poly([[28, 53], [36, 38], [96, 38], [116, 48], [140, 57], [118, 58], [112, 53]]); // 贴地低矮大铲尖
+        stack(44, 27, 6, 12);
+        poly([[112, 47], [144, 54], [134, 61], [108, 54]]);
+        break;
+      case 'black_prince':
+        wheelRow(30, 118, 57, 6.5, 5);
+        poly([[24, 51], [32, 30], [92, 26], [122, 42], [118, 51]]);
+        poly([[116, 36], [145, 47], [140, 58], [114, 54]]); // 重型突刺铲斗
+        stack(42, 16, 7, 15);
+        gun(94, 30, 22, 4.5, 2);
+        break;
+      case 'lionheart':
+        wheelRow(22, 122, 57, 7, 6);
+        poly([[18, 50], [26, 24], [98, 20], [124, 36], [120, 50]]);
+        poly([[118, 30], [148, 42], [144, 58], [116, 54]]); // 巨锤冲角
+        rect(50, 12, 32, 11);
+        stack(34, 10, 7, 16);
+        gun(98, 25, 28, 5.5, 1);
+        break;
+      case 'drake':
+        wheelRow(32, 118, 57, 6, 5);
+        poly([[24, 48], [32, 26], [64, 26], [76, 34], [122, 34], [132, 45], [120, 51], [28, 51]]); // 私掠艇轮廓
+        stack(44, 13, 6, 14);
+        // 前端鱼叉钩剪影
+        gun(108, 34, 26, 3.5, 14);
+        poly([[132, 22], [141, 25], [135, 31]]);
+        break;
+      case 'agincourt':
+        wheelRow(44, 112, 57, 6.5, 4);
+        poly([[42, 51], [48, 14], [104, 14], [114, 51]]); // 高耸箭塔炮台
+        rect(54, 8, 40, 7);
+        stack(52, 16, 5, 12);
+        gun(88, 16, 34, 7.5, 46); // 高仰角臼炮
+        break;
+      case 'brunel':
+        wheelRow(18, 134, 57, 7.5, 7);
+        poly([[14, 50], [20, 29], [132, 29], [140, 42], [134, 50]]);
+        // 标志性工业桁架龙门 + 巨炮炮管
+        rect(28, 14, 5, 16); rect(94, 14, 5, 16); rect(26, 13, 75, 4);
+        ctx.strokeStyle = ink; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(32, 29); ctx.lineTo(54, 15); ctx.lineTo(76, 29); ctx.lineTo(95, 15); ctx.stroke();
+        gun(58, 28, 72, 10, 28);
+        break;
+      default:
+        // 皇家工程院自由蓝图：圆规 + 虚线工程包络框 + 金色皇冠徽章
+        ctx.save();
+        ctx.strokeStyle = 'rgba(240,199,102,0.85)';
+        ctx.setLineDash([5, 3]);
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(20, 12, 120, 48);
+        ctx.setLineDash([]);
+        // 圆规
+        ctx.strokeStyle = ink; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(80, 18); ctx.lineTo(64, 54); ctx.moveTo(80, 18); ctx.lineTo(96, 54); ctx.stroke();
+        ctx.beginPath(); ctx.arc(80, 18, 4.5, 0, Math.PI * 2); ctx.fillStyle = ink; ctx.fill();
+        ctx.strokeStyle = mid; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(80, 32, 15, 0.35, Math.PI - 0.35); ctx.stroke();
+        // 皇冠顶标
+        poly([[72, 12], [74, 6], [78, 10], [80, 5], [82, 10], [86, 6], [88, 12]], ink);
+        ctx.restore();
+        break;
+    }
+    // 给实体剪影加一条极细的复古底盘反白轮廓线，增强辨识度
+    if (!isFree) {
+      ctx.strokeStyle = 'rgba(236,226,203,0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(22, 51.5); ctx.lineTo(138, 51.5); ctx.stroke();
+    }
+    return cv;
+  }
+
+  // 简短格式化升级节点效果标签（双语、克制、不写长句）
+  function upgradeEffectText(effect) {
+    if (!effect) return '';
+    const en = SA.I18N?.lang === 'en';
+    const pct = v => `${Math.round(v * 100)}%`;
+    const parts = [];
+    if (effect.repairDiscount) parts.push(en ? `-${pct(effect.repairDiscount)} Repair` : `修费 -${pct(effect.repairDiscount)}`);
+    if (effect.supplyDiscount) parts.push(en ? `-${pct(effect.supplyDiscount)} Supply` : `补给 -${pct(effect.supplyDiscount)}`);
+    if (effect.sellRate) parts.push(en ? `+${pct(effect.sellRate)} Sell` : `售价 +${pct(effect.sellRate)}`);
+    if (effect.betCap) parts.push(en ? `+${money(effect.betCap)} Bet` : `赌注 +${money(effect.betCap)}`);
+    if (effect.oddsCap) parts.push(en ? `+${pct(effect.oddsCap)} Odds` : `赔率 +${pct(effect.oddsCap)}`);
+    if (effect.armorMul) parts.push(en ? `+${pct(effect.armorMul)} Armor` : `护甲 +${pct(effect.armorMul)}`);
+    if (effect.ricochet) parts.push(en ? `+${pct(effect.ricochet)} Ricochet` : `跳弹 +${pct(effect.ricochet)}`);
+    if (effect.autoloadReload) parts.push(en ? `-${pct(effect.autoloadReload)} Autoload` : `自动装填 -${pct(effect.autoloadReload)}`);
+    if (effect.heavyPen) parts.push(en ? `+${pct(effect.heavyPen)} Heavy Pen` : `重炮穿甲 +${pct(effect.heavyPen)}`);
+    if (effect.heavyReload) parts.push(en ? `-${pct(effect.heavyReload)} Heavy Rld` : `重炮装填 -${pct(effect.heavyReload)}`);
+    if (effect.handling) parts.push(en ? `+${pct(effect.handling)} Handling` : `机动 +${pct(effect.handling)}`);
+    return parts.join(' · ');
+  }
+
+  // 驾驶员工坊双分支可视化升级树：左列工坊经济线（琥珀黄铜）、右列驾驶员战斗线（猩红钢蓝），支持点击后原地刷新。
   function upgradeDialog() {
     if (stageWorkbench() || routeMode() || st.first) return;
-    const tree = S.upgradeTree(), owned = tree.owned || {};
-    const branch = (key, title) => h('section', { class: 'panel-section' },
-      h('h3', {}, title),
-      ...Object.values(tree[key] || {}).flat().map(node => {
-        const active = !!owned[key]?.[node.id], ready = !node.requires || !!owned[key]?.[node.requires];
-        return h('div', { class: 'panel-row' }, h('span', {}, SA.Config.text(`editor_upgrade_${node.id}`) || node.name || node.id),
-          h('button', { class: `btn small ${active ? '' : 'primary'}`, disabled: active || !ready || d().money < node.cost,
-            onclick: () => { if (!S.buyUpgrade(key, node.id)) return; SA.UI.closeModal(); changed(); } },
-          active ? SA.Config.text('editor_upgrade_owned') : `${SA.Config.text('editor_upgrade_buy')} ${money(node.cost)}`));
-      }));
-    SA.UI.openModal(SA.Config.text('editor_upgrade_tree'), [
-      branch('workshop', SA.Config.text('editor_upgrade_workshop')),
-      branch('driver', SA.Config.text('editor_upgrade_driver')),
-      h('button', { class: 'btn small', onclick: () => { if (S.resetDriverUpgrades()) { SA.UI.closeModal(); changed(); } } }, SA.Config.text('editor_upgrade_respec')),
-    ]);
+    const en = SA.I18N?.lang === 'en';
+    const TRACK_LABELS = {
+      repair: en ? ['Frugal Wrench', 'Repair Cost'] : ['精打细算', '维修折扣'],
+      supplies: en ? ['Coal & Water', 'Supply Cost'] : ['煤水统筹', '补给折扣'],
+      sell: en ? ['Brokerage', 'Sellback'] : ['特殊回收', '卖价上限'],
+      black: en ? ['Back-Alley', 'Bet & Odds'] : ['黑色渠道', '赌注赔率'],
+      armor: en ? ['Iron Wall', 'Armor'] : ['装甲铁壁', '护甲跳弹'],
+      automation: en ? ['Clockwork', 'Autoload'] : ['发条自动化', '轻炮速装'],
+      siege: en ? ['Siegecraft', 'Heavy Gun'] : ['重炮攻坚', '破甲速射'],
+      steering: en ? ['Ace Helm', 'Mobility'] : ['灵活舵手', '转向机动'],
+    };
+    const ROMAN = ['I', 'II', 'III', 'IV'];
+    const wrap = h('div', { class: 'utree-wrap' });
+    const renderTree = () => {
+      wrap.innerHTML = '';
+      const tree = S.upgradeTree(), owned = tree.owned || {};
+      const driverSpent = Object.values(owned.driver || {}).filter(Boolean).length;
+      const makeBranch = (key, title, sub, themeClass, headerExtra = null) => {
+        const tracks = Object.entries(tree[key] || {});
+        const doneCount = Object.values(owned[key] || {}).filter(Boolean).length;
+        const totalCount = tracks.reduce((a, [, list]) => a + list.length, 0);
+        return h('section', { class: `utree-col ${themeClass}` },
+          h('div', { class: 'utree-head' },
+            h('div', { class: 'utree-head-tx' },
+              h('h3', {}, title),
+              h('span', { class: 'utree-sub' }, `${sub} · ${doneCount}/${totalCount}`)),
+            headerExtra),
+          h('div', { class: 'utree-tracks' }, ...tracks.map(([trackId, list]) => {
+            const [tName, tTag] = TRACK_LABELS[trackId] || [trackId, ''];
+            const chain = [];
+            list.forEach((node, idx) => {
+              const active = !!owned[key]?.[node.id];
+              const ready = !node.requires || !!owned[key]?.[node.requires];
+              const afford = d().money >= node.cost;
+              const stateCls = active ? 'is-owned' : ready ? (afford ? 'is-ready' : 'is-poor') : 'is-locked';
+              if (idx > 0) {
+                const prevOwned = !!owned[key]?.[list[idx - 1].id];
+                chain.push(h('span', { class: `utree-link${prevOwned ? ' lit' : ''}`, 'aria-hidden': 'true' }, '▸'));
+              }
+              chain.push(h('button', {
+                type: 'button',
+                class: `utree-node ${stateCls}`,
+                disabled: active || !ready || !afford,
+                title: SA.Config.text(`editor_upgrade_${node.id}`) || node.name || node.id,
+                onclick: () => {
+                  if (!S.buyUpgrade(key, node.id)) return;
+                  SA.WarAudio?.ui('upgrade');
+                  changed();
+                  renderTree();
+                }
+              },
+                h('span', { class: 'utree-tier' }, ROMAN[idx] || String(idx + 1)),
+                h('span', { class: 'utree-eff' }, upgradeEffectText(node.effect)),
+                h('span', { class: 'utree-foot' },
+                  active ? (en ? '✓ Active' : '✓ 已启用') : ready ? money(node.cost) : (en ? 'Locked' : '需前置'))));
+            });
+            return h('div', { class: 'utree-track' },
+              h('div', { class: 'utree-track-hd' },
+                h('b', {}, tName),
+                h('span', {}, tTag)),
+              h('div', { class: 'utree-chain' }, ...chain));
+          })));
+      };
+      const respecBtn = h('button', {
+        type: 'button',
+        class: 'btn small utree-respec',
+        disabled: !driverSpent,
+        onclick: () => {
+          if (!S.resetDriverUpgrades()) return;
+          SA.WarAudio?.ui('confirm', 1);
+          changed();
+          renderTree();
+        }
+      }, SA.Config.text('editor_upgrade_respec'));
+      wrap.append(
+        h('div', { class: 'utree-wallet' },
+          h('span', {}, en ? 'Funds' : '当前资金'),
+          h('b', {}, money(d().money))),
+        h('div', { class: 'utree-grid' },
+          makeBranch('workshop', SA.Config.text('editor_upgrade_workshop'), en ? 'Economy & Trade' : '经营与渠道', 'utree-workshop'),
+          makeBranch('driver', SA.Config.text('editor_upgrade_driver'), en ? 'Combat Mastery (Free Respec)' : '战斗专精（全额洗点）', 'utree-driver', respecBtn)));
+    };
+    renderTree();
+    SA.UI.openModal(SA.Config.text('editor_upgrade_tree'), wrap);
   }
-  // 重装甲三种取舍改造写入实体字段，战斗层直接消费字段，不改模块属性展示模板。
+
+  // 重装甲三分支短标签（语义色卡片与 modTip 悬浮纸条共用）
+  function armorTraitMeta(traitId) {
+    const en = SA.I18N?.lang === 'en';
+    const map = {
+      slope: {
+        cls: 'trait-slope',
+        icon: '◢',
+        name: SA.Config.text('editor_armor_trait_slope'),
+        pro: en ? 'High ricochet vs angled direct fire' : '按入射角大幅提升跳弹率',
+        con: en ? 'Excels vs direct cannons' : '专克平射直射火炮',
+      },
+      buffer: {
+        cls: 'trait-buffer',
+        icon: '≋',
+        name: SA.Config.text('editor_armor_trait_buffer'),
+        pro: en ? 'Cuts ramming & recoil shock' : '大幅吸收冲撞与反震伤害',
+        con: en ? 'Slightly lower base armor' : '基础装甲强度略降',
+      },
+      insulation: {
+        cls: 'trait-insulation',
+        icon: '◈',
+        name: SA.Config.text('editor_armor_trait_insulation'),
+        pro: en ? 'Blocks steam & flame heat / melt' : '阻隔蒸汽喷火导热与融甲',
+        con: en ? 'Built for close-range thermal foes' : '专克高温贴脸灼烧',
+      },
+    };
+    return map[traitId] || null;
+  }
+
+  // 重装甲三种取舍改造：语义色三选一卡片，写入实体字段后立即刷新车体外观。
   function armorTraitDialog(cell) {
     if (!cell || cell.id !== 'armor_heavy' || st.first || stageWorkbench()) return;
-    const traits = [['slope', 'editor_armor_trait_slope'], ['buffer', 'editor_armor_trait_buffer'], ['insulation', 'editor_armor_trait_insulation']];
-    SA.UI.openModal(SA.Config.text('editor_armor_trait'), h('div', { class: 'panel-row' }, ...traits.map(([id, key]) =>
-      h('button', { class: `btn small ${SA.armorTrait(cell) === id ? 'primary' : ''}`, onclick: () => {
-        cell.armorTrait = id; SA.fixCell(cell); SA.UI.closeModal(); changed();
-      } }, SA.Config.text(key)))));
+    const en = SA.I18N?.lang === 'en';
+    const cur = SA.armorTrait(cell);
+    const ids = ['slope', 'buffer', 'insulation'];
+    const grid = h('div', { class: 'trait-grid' }, ...ids.map(id => {
+      const meta = armorTraitMeta(id), active = cur === id;
+      return h('button', {
+        type: 'button',
+        class: `trait-card ${meta.cls}${active ? ' active' : ''}`,
+        onclick: () => {
+          cell.armorTrait = id;
+          SA.fixCell(cell);
+          SA.WarAudio?.ui('upgrade');
+          SA.UI.closeModal();
+          changed();
+        }
+      },
+        h('div', { class: 'trait-card-hd' },
+          h('span', { class: 'trait-ico' }, meta.icon),
+          h('b', {}, meta.name),
+          active ? h('span', { class: 'trait-cur' }, en ? 'Active' : '当前') : null),
+        h('div', { class: 'trait-pro' }, meta.pro),
+        h('div', { class: 'trait-con' }, meta.con));
+    }));
+    SA.UI.openModal(SA.Config.text('editor_armor_trait'), grid);
   }
-  // 车体框架独立于模块属性卡，使用极简规格列表与黑白剪影占位，不显示内部派系代号。
+
+  // 车体框架图鉴画廊：16+1 维多利亚黑白工程剪影 + 多色紧凑参数徽章，绝不显示内部派系代号。
   function hullDialog() {
     if (st.first || stageWorkbench() || routeMode()) return;
+    const en = SA.I18N?.lang === 'en';
     const current = veh().hullId, missing = veh().hullGhosts || [];
     const allowName = id => SA.Config.text(`editor_hull_allow_${id}`) || id;
-    const spec = hull => {
-      const boiler = hull.boilerMax ? M[hull.boilerMax]?.name || hull.boilerMax : SA.Config.text('editor_hull_free');
-      const weapon = hull.weapon?.max == null ? SA.Config.text('editor_hull_free')
-        : SA.Config.text('editor_hull_weapon_count', hull.weapon.max, (hull.weapon.allow || []).map(allowName).join('、'));
-      const melee = SA.Config.text(`editor_hull_melee_${hull.melee === 'none' ? 'none' : hull.melee === 'strong' ? 'strong' : 'normal'}`);
+    const TIER_SEAL = ['', 'I', 'II', 'III', 'IV', '★'];
+    const hullLabel = hull => (en ? (hull.nameEn || hull.name) : hull.name);
+    const chipsOf = hull => {
+      const freeTxt = SA.Config.text('editor_hull_free');
+      const boiler = hull.boilerMax ? (M[hull.boilerMax]?.name || hull.boilerMax) : freeTxt;
+      const weapon = hull.weapon?.max == null ? freeTxt
+        : SA.Config.text('editor_hull_weapon_count', hull.weapon.max, (hull.weapon.allow || []).map(allowName).join(en ? ', ' : '、'));
+      const meleeKey = hull.melee === 'none' ? 'none' : hull.melee === 'strong' ? 'strong' : 'normal';
+      const melee = SA.Config.text(`editor_hull_melee_${meleeKey}`);
       return [
-        SA.Config.text('editor_hull_envelope', hull.envelope.cols, hull.envelope.rows),
-        SA.Config.text('editor_hull_load', hull.loadKg == null ? SA.Config.text('editor_hull_free') : SA.tons(hull.loadKg)),
-        SA.Config.text('editor_hull_boiler', boiler),
-        SA.Config.text('editor_hull_cockpit', hull.cockpitMax == null ? SA.Config.text('editor_hull_free') : hull.cockpitMax),
-        SA.Config.text('editor_hull_weapons', weapon),
-        SA.Config.text('editor_hull_melee', melee),
+        { cls: 'hc-size', text: SA.Config.text('editor_hull_envelope', hull.envelope.cols, hull.envelope.rows) },
+        { cls: 'hc-load', text: SA.Config.text('editor_hull_load', hull.loadKg == null ? freeTxt : SA.tons(hull.loadKg)) },
+        { cls: 'hc-boiler', text: SA.Config.text('editor_hull_boiler', boiler) },
+        { cls: 'hc-crew', text: SA.Config.text('editor_hull_cockpit', hull.cockpitMax == null ? freeTxt : hull.cockpitMax) },
+        { cls: 'hc-weap', text: SA.Config.text('editor_hull_weapons', weapon) },
+        { cls: `hc-melee melee-${meleeKey}`, text: SA.Config.text('editor_hull_melee', melee) },
       ];
     };
     const cards = SA.S.hullList().map(hull => {
       const unlocked = SA.S.hullUnlocked(hull.id), active = hull.id === current;
+      const price = SA.S.hullPrice(hull.id);
       const action = active ? SA.Config.text('editor_hull_current')
         : unlocked ? SA.Config.text('editor_hull_switch')
         : hull.free ? SA.Config.text('editor_hull_locked')
-        : `${SA.Config.text('editor_hull_buy')} ${money(SA.S.hullPrice(hull.id))}`;
+        : `${SA.Config.text('editor_hull_buy')} ${money(price)}`;
+      const canClick = !active && (unlocked || (!hull.free && has('shop') && d().money >= price));
       const click = () => {
         if (!unlocked) { if (hull.free || !has('shop') || !SA.S.buyHull(hull.id)) return; }
         else if (!SA.S.switchHull(hull.id)) return;
-        SA.UI.closeModal(); changed();
+        SA.WarAudio?.ui('confirm', 1);
+        SA.UI.closeModal();
+        changed();
       };
-      return h('section', { class: `panel-section hull-card${active ? ' active' : ''}` },
-        h('div', { class: 'panel-row' },
-          h('span', { class: 'hull-silhouette', style: 'display:inline-block;width:42px;height:18px;background:#111;border:2px solid #777;filter:grayscale(1)' }, ' '),
-          h('b', {}, hull.name), active ? h('span', { class: 'muted' }, ` · ${SA.Config.text('editor_hull_current')}`) : null),
-        h('div', { class: 'muted' }, spec(hull).join(' · ')),
-        h('button', { class: `btn small ${active ? '' : 'primary'}`, disabled: active || (!unlocked && (hull.free || !has('shop') || d().money < SA.S.hullPrice(hull.id))), onclick: click }, action));
+      return h('article', { class: `hull-card${active ? ' active' : ''}${unlocked ? ' unlocked' : ' locked'}${hull.free ? ' hull-free' : ''}` },
+        h('div', { class: 'hull-card-top' },
+          h('div', { class: 'hull-sil-box' },
+            hullSilhouette(hull),
+            h('span', { class: 'hull-tier-seal' }, TIER_SEAL[hull.tier] || 'I')),
+          h('div', { class: 'hull-card-meta' },
+            h('div', { class: 'hull-card-name' },
+              h('b', {}, hullLabel(hull)),
+              active ? h('span', { class: 'hull-badge-cur' }, SA.Config.text('editor_hull_current')) : null),
+            h('div', { class: 'hull-chips' }, ...chipsOf(hull).map(ch => h('span', { class: `hull-chip ${ch.cls}` }, ch.text))))),
+        h('div', { class: 'hull-card-act' },
+          h('button', {
+            type: 'button',
+            class: `btn small ${active ? '' : unlocked ? 'primary' : 'hull-buy-btn'}`,
+            disabled: !canClick,
+            onclick: click
+          }, action)));
     });
-    const missingView = missing.length ? h('section', { class: 'panel-section' },
-      h('b', {}, SA.Config.text('editor_hull_missing')), h('div', { class: 'muted' }, missing.map(x => `${M[x.id]?.name || x.id} ×${x.count}`).join('、')),
-      h('button', { class: 'btn small primary', disabled: !has('shop'), onclick: () => { if (SA.S.buyHullMissing(current)) { SA.UI.closeModal(); changed(); } } }, SA.Config.text('editor_hull_buy_missing'))) : null;
-    SA.UI.openModal(SA.Config.text('editor_hull_frame'), [missingView, ...cards].filter(Boolean));
+    const missingView = missing.length ? h('div', { class: 'hull-missing-bar' },
+      h('div', { class: 'hull-missing-info' },
+        h('b', {}, SA.Config.text('editor_hull_missing')),
+        h('span', {}, missing.map(x => `${M[x.id]?.name || x.id} ×${x.count}`).join(en ? ', ' : '、'))),
+      h('button', {
+        type: 'button',
+        class: 'btn small primary',
+        disabled: !has('shop'),
+        onclick: () => { if (SA.S.buyHullMissing(current)) { SA.UI.closeModal(); changed(); } }
+      }, SA.Config.text('editor_hull_buy_missing'))) : null;
+    SA.UI.openModal(SA.Config.text('editor_hull_frame'), [
+      missingView,
+      h('div', { class: 'hull-gallery' }, ...cards),
+    ].filter(Boolean));
   }
   function renderTools() {
     toolsEl.innerHTML = '';
@@ -1885,16 +2252,21 @@ SA.Editor = (() => {
     add(en ? 'Weight' : '重量', SA.tons(SA.weightOf({ id })), 'wt');
     return rows;
   }
-  // 悬浮纸条（精简多色版）：名称/材质 → 高亮功能栏 → 精简核心属性行 → 低调简介区
+  // 悬浮纸条（精简多色版）：名称/材质（含重甲分支徽章）→ 高亮功能栏 → 精简核心属性行 → 低调简介区
   function modTip(id, mt, cell) {
     const m = SA.mod(cell || id, mt), mount = SA.V.mountHint(id), en = SA.I18N?.lang === 'en';
-    const role = modRoleText(id, m), rows = modCoreRows(id, mt, cell);
+    const traitId = id === 'armor_heavy' && cell ? SA.armorTrait?.(cell) : null;
+    const trait = traitId ? armorTraitMeta(traitId) : null;
+    const role = trait ? `${trait.pro}（${trait.con}）`.replace('（', en ? ' (' : '（').replace('）', en ? ')' : '）') : modRoleText(id, m);
+    const rows = modCoreRows(id, mt, cell);
     return [
       h('div', { class: 'tp-nm' }, SA.uniqueRule(cell)?.name || fullName(id, mt)),
       h('div', { class: 'tp-mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id), ' ',
-        h('span', { class: 'tp-cat cat-' + (m.cat || 'other') }, SA.CAT[m.cat] ? catName(m.cat) : '')),
-      role ? h('div', { class: 'tp-fn cat-' + (m.cat || 'other') },
-        h('span', { class: 'tp-fn-tag' }, en ? 'Role' : '功能'),
+        h('span', { class: 'tp-cat cat-' + (m.cat || 'other') }, SA.CAT[m.cat] ? catName(m.cat) : ''),
+        trait ? ' ' : null,
+        trait ? h('span', { class: 'tp-trait ' + trait.cls }, `${trait.icon} ${trait.name}`) : null),
+      role ? h('div', { class: 'tp-fn ' + (trait ? trait.cls : 'cat-' + (m.cat || 'other')) },
+        h('span', { class: 'tp-fn-tag' }, trait ? (en ? 'Refit' : '改造') : (en ? 'Role' : '功能')),
         h('span', { class: 'tp-fn-txt' }, role)) : null,
       h('div', { class: 'tp-ks tp-attrs' }, rows.map(r =>
         h('div', { class: 'tp-attr' },
@@ -2677,6 +3049,53 @@ SA.Editor = (() => {
     g.translate(st.panX, K.ROWS * C * (1 - st.zoom));
     g.scale(st.zoom, st.zoom);
     g.drawImage(blueprint(v), -MX, 0);
+    // 车体包络黄铜虚线边界：非自由蓝图时暗化框外格并标出当前车体包络尺寸，直观无废话
+    const activeHull = !st.first && !stageWorkbench() && !routeMode() && !v.hullLegacy && SA.V.hullOf?.(v);
+    if (activeHull && !activeHull.free && SA.V.hullBounds) {
+      const b = SA.V.hullBounds(v);
+      const bx0 = PADX + b.c0 * C, by0 = b.r0 * C;
+      const bw = (b.c1 - b.c0 + 1) * C, bh = (b.r1 - b.r0 + 1) * C;
+      const gx0 = PADX, gy0 = 0, gw = K.COLS * C, gh = K.ROWS * C;
+      g.save();
+      // 柔和压暗包络外的蓝图格
+      g.fillStyle = 'rgba(7,14,24,0.40)';
+      if (by0 > gy0) g.fillRect(gx0, gy0, gw, by0 - gy0);
+      if (bx0 > gx0) g.fillRect(gx0, by0, bx0 - gx0, bh);
+      if (bx0 + bw < gx0 + gw) g.fillRect(bx0 + bw, by0, gx0 + gw - (bx0 + bw), bh);
+      if (by0 + bh < gy0 + gh) g.fillRect(gx0, by0 + bh, gw, gy0 + gh - (by0 + bh));
+      // 维多利亚黄铜双层虚线包络框
+      g.strokeStyle = 'rgba(12,18,28,0.68)';
+      g.lineWidth = 3;
+      g.setLineDash([6, 4]);
+      g.strokeRect(bx0 + 1, by0 + 1, bw - 2, bh - 2);
+      g.strokeStyle = '#e6b85c';
+      g.lineWidth = 1.5;
+      g.strokeRect(bx0 + 1, by0 + 1, bw - 2, bh - 2);
+      g.setLineDash([]);
+      // 四角黄铜直角托架与铆钉
+      g.fillStyle = '#f5d484';
+      const arm = 7;
+      for (const [cx0, cy0, sx, sy] of [[bx0, by0, 1, 1], [bx0 + bw, by0, -1, 1], [bx0, by0 + bh, 1, -1], [bx0 + bw, by0 + bh, -1, -1]]) {
+        g.fillRect(cx0, cy0, sx * arm, sy * 2);
+        g.fillRect(cx0, cy0, sx * 2, sy * arm);
+      }
+      // 左上角极简铭牌（只写 车体名 · W×H）
+      const en = SA.I18N?.lang === 'en';
+      const hName = en ? (activeHull.nameEn || activeHull.name) : activeHull.name;
+      const tag = `${hName} · ${activeHull.envelope.cols}×${activeHull.envelope.rows}`;
+      g.font = 'bold 10px "Microsoft YaHei", sans-serif';
+      const tw = Math.ceil(g.measureText(tag).width) + 10;
+      const ty = by0 >= 16 ? by0 - 15 : by0 + 3;
+      g.fillStyle = 'rgba(16,24,36,0.82)';
+      g.fillRect(bx0 + 4, ty, tw, 13);
+      g.strokeStyle = '#cfa048';
+      g.lineWidth = 1;
+      g.strokeRect(bx0 + 4.5, ty + 0.5, tw - 1, 12);
+      g.fillStyle = '#ffe5a3';
+      g.textBaseline = 'middle';
+      g.fillText(tag, bx0 + 9, ty + 7);
+      g.restore();
+    }
     const O = SA.V.occ(v, 'body');
     const drag = movingPart();
     // 从货架直接拖入时尚未选中库存行。始终用实际手持件，避免画出上一次选中的模板。

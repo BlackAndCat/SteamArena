@@ -1118,11 +1118,24 @@ SA.UI = (() => {
       SA.BattleAudio?.report?.(res.opts, tourWon || (promoted && finalWin) ? 'champion'
         : cleared ? 'qualified' : promoted ? 'rank' : 'ledger');
     };
-    // 主线最后一场使用独立的短结算卡，避免把最终通关和普通夺冠提示混在一起。
-    const campaignClear = finalWin ? h('div', { class: 'report-next campaign-clear' },
-      h('b', {}, SA.Config.text('campaign_complete_title')),
-      h('div', {}, d.vehicle.name || '—'),
-      h('div', {}, SA.Config.text('campaign_complete_next'))) : null;
+    // 主线第 34 场通关：皇家工程学院烫金羊皮纸邀请函 + 火漆印章，正式宣布解锁皇家工程院自由蓝图。
+    const enLang = SA.I18N?.lang === 'en';
+    const campaignClear = finalWin ? h('div', { class: 'report-next campaign-clear royal-invite' },
+      h('div', { class: 'royal-invite-crest' }, enLang ? 'ROYAL COLLEGE OF ENGINEERING · LONDON' : '伦敦 · 皇家工程学院'),
+      h('div', { class: 'royal-invite-title' }, enLang ? 'Letter of Invitation' : '皇家工程学院邀请函'),
+      h('div', { class: 'royal-invite-salute' },
+        enLang ? `To Champion Driver · ${d.vehicle.name || '—'}` : `致冠军车手 · ${d.vehicle.name || '—'}`),
+      h('p', { class: 'royal-invite-body' },
+        enLang
+          ? 'In recognition of your championship triumph, the College formally invites you to co-design unrestricted chassis frames.'
+          : '鉴你在冠军赛中的卓越表现，学院诚邀你加入车体设计席位，不再受常规车体框限。'),
+      h('div', { class: 'royal-invite-unlock' },
+        h('span', { class: 'royal-invite-star' }, '★'),
+        h('b', {}, enLang ? 'Unlocked: Royal Free Frame' : '已解锁：皇家工程院自由蓝图')),
+      h('div', { class: 'royal-invite-next' },
+        `${SA.Config.text('campaign_complete_title')} · ${SA.Config.text('campaign_complete_next')}`),
+      h('div', { class: 'royal-wax-seal', 'aria-hidden': 'true' },
+        h('span', {}, enLang ? 'R.C.E.' : '皇家'))) : null;
     const trophy = !finalWin ? SA.Config.text('arena_challenge_complete') : null;
     // 缴获和战报核对同一份赛前海报。只提前列出已公示且实际到账的固定奖，保留教程图纸的揭晓。
     const posted = at?.ci > 0 ? at.rewardItems : res.mode === 'side' ? SA.Side.find(res.opts.sideId)?.ep.rewardItems : null;

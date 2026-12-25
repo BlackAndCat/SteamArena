@@ -2912,3 +2912,264 @@ body[data-screen=arena] .friendly-board { display: flex; flex-direction: column;
 .opening-comic.opening-text-only { background: #100d0a; }
 .opening-card { max-width: 560px; padding: 24px 28px; text-align: center; }
 .opening-card-line { margin: 8px 0; color: #f2e6cf; font: 700 clamp(20px, 3vw, 28px)/1.7 "Microsoft YaHei", SimSun, serif; letter-spacing: .08em; text-shadow: 0 2px 10px rgba(0, 0, 0, .75); }
+
+/* ---- V2 阶段2视觉精修：16+1 车体图鉴、双分支升级树、重甲三分支、皇家工程学院邀请函 ---- */
+/* 1. 车体框架图鉴画廊（黑白工程剪影 + 多色语义规格徽章） */
+.hull-missing-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 12px; padding: 9px 12px;
+  background: linear-gradient(180deg, #3b2819 0%, #2a1c12 100%);
+  border: 2px solid #d4963f; border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 150, .25);
+}
+.hull-missing-info { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: #f6e6c4; }
+.hull-missing-info b { color: #ffcf6e; }
+.hull-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.hull-card {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  padding: 10px;
+  background: linear-gradient(180deg, #27221d 0%, #1c1814 100%);
+  border: 2px solid #594934; border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 238, 196, .08);
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.hull-card.unlocked { border-color: #7c6543; }
+.hull-card.locked { opacity: .82; }
+.hull-card.active {
+  border-color: #e6b85c;
+  background: linear-gradient(180deg, #31291e 0%, #221c14 100%);
+  box-shadow: 0 0 0 1px rgba(240, 198, 102, .45), inset 0 1px 0 rgba(255, 234, 176, .2);
+}
+.hull-card.hull-free {
+  grid-column: 1 / -1;
+  border-color: #d6a446;
+  background: linear-gradient(135deg, #1b2533 0%, #181c24 55%, #2a2115 100%);
+}
+.hull-card-top { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.hull-sil-box {
+  position: relative; flex: none;
+  width: 112px; height: 54px;
+  border: 2px solid #2b2217; border-radius: 3px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 245, 220, .35), 0 2px 6px rgba(0, 0, 0, .4);
+}
+.hull-sil-cv { display: block; width: 100%; height: 100%; }
+.hull-tier-seal {
+  position: absolute; top: 2px; left: 2px;
+  min-width: 17px; padding: 1px 4px; text-align: center;
+  background: #1c1712; color: #f4d382;
+  border: 1px solid #b58a3c; border-radius: 2px;
+  font: 800 10px/1.1 Georgia, serif; letter-spacing: .04em;
+}
+.hull-card-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.hull-card-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hull-card-name b { font: 700 14px/1.2 "Microsoft YaHei", SimSun, serif; color: #f6e6c2; letter-spacing: .03em; }
+.hull-badge-cur {
+  padding: 1px 6px; border-radius: 2px;
+  background: #2f5e36; border: 1px solid #79cc82;
+  color: #dcffe0; font: 700 11px/1.3 sans-serif;
+}
+.hull-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.hull-chip {
+  padding: 1px 6px; border-radius: 2px;
+  font: 600 11px/1.35 "Microsoft YaHei", sans-serif;
+  border: 1px solid transparent;
+}
+.hull-chip.hc-size { background: #1e2d3d; border-color: #466688; color: #c4e0ff; }
+.hull-chip.hc-load { background: #332717; border-color: #8c6b35; color: #ffe09a; }
+.hull-chip.hc-boiler { background: #382117; border-color: #9e5232; color: #ffc59e; }
+.hull-chip.hc-crew { background: #1a312c; border-color: #417d70; color: #b9f3e4; }
+.hull-chip.hc-weap { background: #351c1d; border-color: #944447; color: #ffbfc1; }
+.hull-chip.hc-melee { background: #2b2722; border-color: #6b6154; color: #d9cfc0; }
+.hull-chip.hc-melee.melee-none { background: #22201e; border-color: #4a4540; color: #8c847a; }
+.hull-chip.hc-melee.melee-strong { background: #3d1d17; border-color: #c2563c; color: #ffc2ad; }
+.hull-card-act { display: flex; justify-content: flex-end; }
+.hull-card-act .btn { width: 100%; justify-content: center; }
+
+/* 2. 驾驶员工坊双分支可视化升级树 */
+.utree-wrap { display: flex; flex-direction: column; gap: 10px; }
+.utree-wallet {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  padding: 5px 10px;
+  background: #1a1612; border: 1px solid #59462d; border-radius: 3px;
+  font-size: 13px; color: #cdbca0;
+}
+.utree-wallet b { color: #ffd978; font: 800 15px/1 monospace; }
+.utree-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.utree-col {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; border-radius: 4px; border: 2px solid #5c4930;
+}
+.utree-workshop {
+  background: linear-gradient(180deg, #2b2217 0%, #1d1710 100%);
+  border-color: #9a7438;
+}
+.utree-driver {
+  background: linear-gradient(180deg, #251d21 0%, #191519 100%);
+  border-color: #8c454a;
+}
+.utree-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding-bottom: 6px; border-bottom: 1px dashed rgba(255, 224, 165, .24);
+}
+.utree-head-tx { display: flex; flex-direction: column; gap: 2px; }
+.utree-head h3 { margin: 0; font: 800 15px/1.2 "Microsoft YaHei", SimSun, serif; letter-spacing: .06em; }
+.utree-workshop .utree-head h3 { color: #ffda82; }
+.utree-driver .utree-head h3 { color: #ffae9e; }
+.utree-sub { font-size: 11px; color: #b5a792; }
+.utree-tracks { display: flex; flex-direction: column; gap: 8px; }
+.utree-track {
+  padding: 7px 8px; border-radius: 3px;
+  background: rgba(12, 10, 8, .44); border: 1px solid rgba(255, 232, 185, .1);
+}
+.utree-track-hd {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
+  margin-bottom: 6px;
+}
+.utree-track-hd b { font-size: 13px; color: #f4e6cb; }
+.utree-track-hd span { font-size: 11px; color: #9c8f7a; }
+.utree-chain { display: flex; align-items: stretch; gap: 4px; }
+.utree-link {
+  flex: none; align-self: center;
+  font: 900 13px/1 sans-serif; color: #544a3f;
+  user-select: none;
+}
+.utree-workshop .utree-link.lit { color: #f0be59; text-shadow: 0 0 6px rgba(240, 190, 89, .55); }
+.utree-driver .utree-link.lit { color: #ee7668; text-shadow: 0 0 6px rgba(238, 118, 104, .55); }
+.utree-node {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 3px;
+  padding: 6px 4px; border-radius: 3px;
+  border: 2px solid #494139; background: #1d1a17; color: #ddd2be;
+  cursor: pointer; text-align: center;
+  transition: transform .12s ease, border-color .14s ease, filter .14s ease;
+}
+.utree-node:not(:disabled):hover { transform: translateY(-1px); filter: brightness(1.12); }
+.utree-node .utree-tier { font: 800 12px/1 Georgia, serif; color: #f3d796; }
+.utree-node .utree-eff { font: 600 10.5px/1.25 "Microsoft YaHei", sans-serif; color: #e8dec8; word-break: keep-all; }
+.utree-node .utree-foot { font: 700 11px/1.1 monospace; color: #ffd978; margin-top: 2px; }
+.utree-node.is-ready {
+  border-color: #d4a147;
+  background: linear-gradient(180deg, #33281b 0%, #241c13 100%);
+  box-shadow: 0 0 0 1px rgba(232, 184, 88, .28);
+}
+.utree-driver .utree-node.is-ready {
+  border-color: #c96159;
+  background: linear-gradient(180deg, #351f22 0%, #241619 100%);
+  box-shadow: 0 0 0 1px rgba(224, 112, 98, .28);
+}
+.utree-node.is-owned {
+  border-color: #6ab572;
+  background: linear-gradient(180deg, #1f3322 0%, #162418 100%);
+  cursor: default;
+}
+.utree-node.is-owned .utree-tier { color: #b7f2bc; }
+.utree-node.is-owned .utree-foot { color: #8be693; }
+.utree-node.is-poor { border-color: #6e453b; opacity: .78; cursor: not-allowed; }
+.utree-node.is-poor .utree-foot { color: #e28672; }
+.utree-node.is-locked { border-color: #36322d; background: #161412; opacity: .52; cursor: not-allowed; }
+.utree-node.is-locked .utree-foot { color: #8c8276; font-family: sans-serif; }
+
+/* 3. 重装甲三分支弹窗 & 悬浮纸条徽章 */
+#modal > .panel:has(.trait-grid) { width: min(640px, 100%); }
+.trait-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.trait-card {
+  display: flex; flex-direction: column; gap: 6px; text-align: left;
+  padding: 11px 10px; border-radius: 4px;
+  border: 2px solid #594b3a; background: #1e1a16; color: #f0e4cc;
+  cursor: pointer; transition: transform .12s ease, border-color .14s ease, box-shadow .14s ease;
+}
+.trait-card:hover { transform: translateY(-2px); filter: brightness(1.08); }
+.trait-card-hd { display: flex; align-items: center; gap: 6px; }
+.trait-ico { font-size: 15px; line-height: 1; }
+.trait-card-hd b { font: 800 14px/1.2 "Microsoft YaHei", sans-serif; }
+.trait-cur {
+  margin-left: auto; padding: 1px 5px; border-radius: 2px;
+  background: #2f5e36; border: 1px solid #82d48a; color: #e0ffe4; font-size: 10px; font-weight: 700;
+}
+.trait-pro { font: 600 12px/1.35 "Microsoft YaHei", sans-serif; color: #f6ebd4; }
+.trait-con { font-size: 11px; line-height: 1.3; color: #b5a790; }
+.trait-card.trait-slope { border-color: #5584b0; background: linear-gradient(180deg, #1b2836 0%, #141d28 100%); }
+.trait-card.trait-slope .trait-ico, .trait-card.trait-slope .trait-card-hd b { color: #9dd0ff; }
+.trait-card.trait-buffer { border-color: #b57d3b; background: linear-gradient(180deg, #322417 0%, #231910 100%); }
+.trait-card.trait-buffer .trait-ico, .trait-card.trait-buffer .trait-card-hd b { color: #ffd184; }
+.trait-card.trait-insulation { border-color: #469689; background: linear-gradient(180deg, #192e2b 0%, #12211f 100%); }
+.trait-card.trait-insulation .trait-ico, .trait-card.trait-insulation .trait-card-hd b { color: #8ee8d8; }
+.trait-card.active { box-shadow: 0 0 0 2px #f6d57a, 0 4px 14px rgba(0, 0, 0, .45); }
+
+/* modTip 重装甲改造徽章与对应功能栏着色 */
+.tp-trait {
+  display: inline-block; padding: 1px 6px; border-radius: 2px;
+  font: 700 11px/1.3 "Microsoft YaHei", sans-serif; vertical-align: middle;
+}
+.tp-trait.trait-slope { background: #1e354d; border: 1px solid #6ea4d6; color: #cde8ff; }
+.tp-trait.trait-buffer { background: #422c15; border: 1px solid #d49646; color: #ffe0a8; }
+.tp-trait.trait-insulation { background: #1a3b36; border: 1px solid #5cb8a8; color: #c4f7ee; }
+.tp-fn.trait-slope { border-left-color: #6ea4d6; background: rgba(74, 132, 186, .16); }
+.tp-fn.trait-buffer { border-left-color: #d49646; background: rgba(204, 142, 58, .16); }
+.tp-fn.trait-insulation { border-left-color: #5cb8a8; background: rgba(74, 168, 152, .16); }
+
+/* 4. 第 34 场冠军赛通关「皇家工程学院邀请函」羊皮纸 + 猩红火漆印章 */
+.royal-invite {
+  position: relative;
+  margin: 8px 0; padding: 14px 16px 14px 16px;
+  background: radial-gradient(circle at 20% 15%, #fbf1d4 0%, #ebd6a4 68%, #d9bd82 100%);
+  border: 3px double #8a5c1b;
+  box-shadow: inset 0 0 0 2px rgba(255, 248, 224, .65), 0 4px 16px rgba(0, 0, 0, .38);
+  color: #2b1a09; text-align: left;
+  overflow: hidden;
+}
+.royal-invite-crest {
+  font: 700 10px/1.2 Georgia, SimSun, serif;
+  letter-spacing: .24em; text-transform: uppercase;
+  color: #7c4d14; border-bottom: 1px solid rgba(138, 92, 27, .35);
+  padding-bottom: 4px; margin-bottom: 6px;
+}
+.royal-invite-title {
+  font: 900 18px/1.25 "Microsoft YaHei", SimSun, serif;
+  color: #3a1d06; letter-spacing: .08em; margin-bottom: 4px;
+}
+.royal-invite-salute {
+  font: 700 13px/1.35 SimSun, serif; color: #5c3712; margin-bottom: 5px;
+}
+.royal-invite-body {
+  margin: 0 54px 8px 0;
+  font: 500 12.5px/1.55 "Microsoft YaHei", SimSun, serif; color: #3d2610;
+}
+.royal-invite-unlock {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 3px;
+  background: linear-gradient(180deg, #3c260d 0%, #241607 100%);
+  border: 1px solid #d9a441; color: #ffe394;
+  font: 700 12.5px/1.25 "Microsoft YaHei", sans-serif;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+}
+.royal-invite-star { color: #ffcf54; font-size: 14px; }
+.royal-invite-next {
+  margin-top: 7px; font: 600 11.5px/1.3 SimSun, serif; color: #6a4a21;
+}
+.royal-wax-seal {
+  position: absolute; right: 12px; bottom: 10px;
+  width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #c93b2e 0%, #8e1c14 68%, #5e0e09 100%);
+  border: 2px dashed #e68674;
+  box-shadow: 0 3px 8px rgba(40, 8, 4, .5), inset 0 2px 4px rgba(255, 190, 175, .35);
+  transform: rotate(-11deg);
+  pointer-events: none;
+}
+.royal-wax-seal span {
+  font: 900 12px/1 Georgia, SimSun, serif;
+  color: #fce0ba; letter-spacing: .06em;
+  text-shadow: 0 1px 2px #420804;
+}
+
+@media (max-width: 720px) {
+  .hull-gallery, .utree-grid, .trait-grid { grid-template-columns: minmax(0, 1fr); }
+  .hull-sil-box { width: 96px; height: 46px; }
+  .royal-invite-body { margin-right: 0; }
+}
