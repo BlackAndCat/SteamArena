@@ -12,12 +12,12 @@ SA.BattleAudio = (() => {
     cannon_m: 'cannon.fire', cannon: 'cannon.fire', side_cannon: 'cannon.fire', knight_cannon: 'cannon.fire',
     cannon_heavy: 'cannon.heavy', cannon_giant: 'cannon.heavy', mortar: 'cannon.fire',
     siege_cannon: 'cannon.heavy', scatter_gun: 'cannon.fire', water_cannon: 'steam.hiss',
-    flamer: 'steam.hiss', steamjet: 'steam.hiss',
+    flamer: 'steam.hiss', steamjet: 'steam.hiss', mine_layer: 'mechanism.lock',
   };
   // 音高：越大的炮越低沉，小机枪清脆一点
   const PITCH = { mg_s: 1.05, mg2: 1.04, mg_heavy: 0.92, knight_gun: 1.05, cannon_s: 1.04, mortar_s: 0.92, harpoon: 1.2, rocket_rack: 1.35,
     side_cannon: 1.05, cannon_heavy: 1, cannon_giant: 0.84, mortar: 0.9, flamer: 0.55, steamjet: 1.1,
-    siege_cannon: 0.94, scatter_gun: 0.87, water_cannon: 1.22 };
+    siege_cannon: 0.94, scatter_gun: 0.87, water_cannon: 1.22, mine_layer: 0.88 };
   // 按现有开火分组决定音色，双方同档用相同的录音。远近和遮蔽在实际播放时判断。
   const GRADE = { 'gun.shot': 'mg', 'gun.heavy': 'mg', 'cannon.light': 'light', 'cannon.fire': 'medium', 'cannon.heavy': 'heavy' };
   // 命中只分枪弹、炮弹两组。各档发射声继续独立，落在同一块钢板上时只改变分量和回弹速度。
@@ -721,7 +721,7 @@ SA.BattleAudio = (() => {
           break;
         case 'ram': ram(d); break;
         case 'particles':
-          if (d.boom?.n >= 24) {
+          if (d.boom?.n >= 15) {
             duck(0.87);
             if (!effect('wreck.blast', d.boom.x, 0.88, 0.18)) snd('boom.big', d.boom.x, 0.68, 0.18, 0.9, 4500);
           }
@@ -887,6 +887,7 @@ SA.BattleAudio = (() => {
         } else {
           duck(0.44 + 0.54 * force);
           snd('trial.steel.ram', d.x, 0.37 + 0.87 * force, 0.08, pitch * (1.1 - 0.18 * force), d.low ? 2950 : 0);
+          if (force >= 0.42) SA.Audio?.subBoom?.(0.45 + 0.5 * force);
         }
         return;
       }

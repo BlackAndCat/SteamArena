@@ -31,14 +31,47 @@ SA.BattleView.create = function createBattleView(api) {
   let feel;
   const effectsOn = () => !feel?.reduced && SA.Scenes?.fxOn?.() !== false;
   // 档位沿用精灵原有的八分之一行程。仅重映射显示帧，车速、瞄准和弹道仍由原弹簧与战斗规则决定。
+  // 全 22 种远程/流体/布雷武器的统一手感配置（覆盖 config/modules.json 全部非近战武器，无一遗漏）。
+  // travel/curve 控制炮管精灵后缩帧；flare/kick/bodyKick/shake/stop/sub/casing/ring/style 控制纯表现层打击反馈。
   const STROKE = {
-    mg_s:         { travel: 12, curve: 1.6, flare: 0,  kick: 0 },
-    cannon_s:     { travel: 10, curve: 1.9, flare: 18, kick: 0.6 },
-    cannon_m:     { travel: 12, curve: 1.1, flare: 30, kick: 1.8 },
-    cannon_heavy: { travel: 10, curve: 0.8, flare: 53, kick: 3.8 },
-    siege_cannon: { travel: 12, curve: 1, flare: 56, kick: 3.8 },
-    scatter_gun:  { travel: 4, curve: 1, flare: 21, kick: 0.9 },
-    mortar_s:     { travel: 10, curve: 1.4, flare: 21, kick: 0.8 },
+    // 机枪与连射轻武器（5）
+    mg_s:         { travel: 12, curve: 1.6, flare: 13, kick: 0.4, bodyKick: 0.9,  shake: 0.85, stop: 0,     sub: 0,    casing: 1, smoke: 0, style: 'mg' },
+    mg:           { travel: 10, curve: 1.5, flare: 16, kick: 0.5, bodyKick: 1.15, shake: 1.05, stop: 0,     sub: 0,    casing: 1, smoke: 1, style: 'mg' },
+    mg2:          { travel: 10, curve: 1.5, flare: 20, kick: 0.6, bodyKick: 1.45, shake: 1.3,  stop: 0,     sub: 0,    casing: 2, smoke: 1, style: 'mg' },
+    mg_heavy:     { travel: 10, curve: 1.3, flare: 26, kick: 1.1, bodyKick: 2.4,  shake: 1.9,  stop: 0,     sub: 0.24, casing: 1, smoke: 2, style: 'mg_heavy' },
+    knight_gun:   { travel: 8,  curve: 1.5, flare: 18, kick: 0.6, bodyKick: 1.3,  shake: 1.15, stop: 0,     sub: 0,    casing: 1, smoke: 1, style: 'mg' },
+    // 中小口径直射炮与侧炮（5）
+    cannon_s:     { travel: 10, curve: 1.9, flare: 22, kick: 0.9, bodyKick: 3.4,  shake: 2.3,  stop: 0,     sub: 0.32, casing: 1, smoke: 2, style: 'cannon' },
+    cannon_m:     { travel: 12, curve: 1.1, flare: 32, kick: 1.9, bodyKick: 4.8,  shake: 3.4,  stop: 0,     sub: 0.46, casing: 0, smoke: 3, ring: 28, style: 'cannon' },
+    cannon:       { travel: 11, curve: 1.1, flare: 36, kick: 2.2, bodyKick: 5.5,  shake: 4.0,  stop: 0,     sub: 0.54, casing: 0, smoke: 3, ring: 34, style: 'cannon' },
+    side_cannon:  { travel: 8,  curve: 1.3, flare: 26, kick: 1.4, bodyKick: 3.6,  shake: 2.8,  stop: 0,     sub: 0.38, casing: 0, smoke: 2, ring: 24, style: 'cannon' },
+    knight_cannon:{ travel: 9,  curve: 1.2, flare: 30, kick: 1.7, bodyKick: 4.2,  shake: 3.2,  stop: 0,     sub: 0.44, casing: 0, smoke: 3, ring: 28, style: 'cannon' },
+    // 重炮 / 破城炮 / 巨炮（3）
+    cannon_heavy: { travel: 10, curve: 0.8, flare: 54, kick: 4.2, bodyKick: 8.8,  shake: 7.2,  stop: 0.034, sub: 0.82, casing: 0, smoke: 5, ring: 54, style: 'heavy' },
+    siege_cannon: { travel: 12, curve: 1.0, flare: 62, kick: 4.8, bodyKick: 10.5, shake: 8.8,  stop: 0.040, sub: 0.98, casing: 0, smoke: 6, ring: 66, style: 'siege' },
+    cannon_giant: { travel: 12, curve: 0.8, flare: 96, kick: 8.2, bodyKick: 13.5, shake: 12.0, stop: 0.054, sub: 1.22, casing: 0, smoke: 7, ring: 96, style: 'giant' },
+    // 高抛 / 齐射 / 霰弹 / 鱼叉（5）
+    mortar_s:     { travel: 10, curve: 1.4, flare: 24, kick: 1.2, bodyKick: 3.8,  shake: 2.6,  stop: 0,     sub: 0.38, casing: 0, smoke: 3, ring: 26, style: 'mortar' },
+    mortar:       { travel: 11, curve: 1.1, flare: 40, kick: 2.6, bodyKick: 6.4,  shake: 4.8,  stop: 0.028, sub: 0.66, casing: 0, smoke: 4, ring: 42, style: 'mortar' },
+    rocket_rack:  { travel: 4,  curve: 1.2, flare: 26, kick: 1.1, bodyKick: 2.6,  shake: 2.4,  stop: 0,     sub: 0.36, casing: 0, smoke: 3, style: 'rocket' },
+    scatter_gun:  { travel: 5,  curve: 1.0, flare: 32, kick: 2.1, bodyKick: 6.2,  shake: 4.6,  stop: 0,     sub: 0.58, casing: 1, smoke: 4, ring: 36, style: 'scatter' },
+    harpoon:      { travel: 10, curve: 1.4, flare: 18, kick: 1.3, bodyKick: 3.8,  shake: 2.5,  stop: 0,     sub: 0.36, casing: 0, smoke: 2, style: 'harpoon' },
+    // 持续流体与热能武器（3）
+    flamer:       { travel: 4,  curve: 1.5, flare: 0,  kick: 0.3, bodyKick: 1.0,  shake: 0.95, stop: 0,     sub: 0,    casing: 0, smoke: 0, style: 'flamer' },
+    steamjet:     { travel: 4,  curve: 1.5, flare: 0,  kick: 0.3, bodyKick: 0.9,  shake: 0.85, stop: 0,     sub: 0,    casing: 0, smoke: 0, style: 'steamjet' },
+    water_cannon: { travel: 5,  curve: 1.4, flare: 0,  kick: 0.5, bodyKick: 1.4,  shake: 1.05, stop: 0,     sub: 0,    casing: 0, smoke: 0, style: 'water' },
+    // 布雷器（1）
+    mine_layer:   { travel: 4,  curve: 1.4, flare: 0,  kick: 0.4, bodyKick: 1.5,  shake: 1.2,  stop: 0,     sub: 0.25, casing: 0, smoke: 2, style: 'mine' },
+  };
+  // 全 7 种近战/冲撞/骑士臂件的专属撞击打击感配置（覆盖 config/modules.json 全部近战件）
+  const MELEE_FEEL = {
+    boss_ram:      { pri: 7, stop: 0.056, kick: 8.6, shake: 9.2, bodyKick: 8.5, sub: 1.05, ring: 78, sparks: 22, style: 'crush' },
+    knight_hammer: { pri: 6, stop: 0.052, kick: 7.8, shake: 8.4, bodyKick: 7.5, sub: 0.96, ring: 70, sparks: 20, style: 'crush' },
+    piston:        { pri: 5, stop: 0.044, kick: 6.4, shake: 6.8, bodyKick: 6.2, sub: 0.82, ring: 58, sparks: 16, style: 'piston' },
+    knight_fist:   { pri: 4, stop: 0.040, kick: 5.8, shake: 6.2, bodyKick: 5.6, sub: 0.70, ring: 52, sparks: 15, style: 'punch' },
+    spike:         { pri: 3, stop: 0.038, kick: 5.4, shake: 5.6, bodyKick: 4.8, sub: 0.62, ring: 42, sparks: 18, style: 'pierce' },
+    knight_sword:  { pri: 2, stop: 0.036, kick: 5.0, shake: 5.2, bodyKick: 4.4, sub: 0.56, ring: 44, sparks: 16, style: 'slash' },
+    bucket:        { pri: 1, stop: 0.034, kick: 5.2, shake: 5.4, bodyKick: 5.0, sub: 0.58, ring: 46, sparks: 14, style: 'scoop' },
   };
   // 一门一个进度，切组后保留正在装填的机械位置。没有分配到驾驶员时，进度和滑块一起停住。
   function motionOf(s) {
@@ -171,10 +204,10 @@ SA.BattleView.create = function createBattleView(api) {
         vpart('dust', x + s * vr(8, 28), gy - vr(2, 8), s * vr(75, 175 + t * 35), vr(-55, -15), vr(0.32, 0.65));
       }
     }
-    // 战场焦痕残留：中大爆炸近地时在地面留下黑焦弹坑与 2 秒余烟
-    if (t >= 2 && gy - y < 145 && feel.scorches) {
-      const r = t >= 4 ? vr(36, 52) : t === 3 ? vr(24, 36) : vr(14, 22);
-      feel.scorches.push({ x, y: gy, r, tier: t, smoke: t >= 3 ? 2.4 : 1.4, seed: vr(0, 100) });
+    // 战场焦痕残留：中大爆炸近地时留大弹坑与 2 秒余烟；火箭/轻炮/轻迫直击地面时也留小型焦坑
+    if ((t >= 2 && gy - y < 145 || t === 1 && gy - y < 28) && feel.scorches) {
+      const r = t >= 4 ? vr(36, 52) : t === 3 ? vr(24, 36) : t === 2 ? vr(14, 22) : vr(8, 13);
+      feel.scorches.push({ x, y: gy, r, tier: t, smoke: t >= 3 ? 2.4 : t === 2 ? 1.4 : 0.75, seed: vr(0, 100) });
       if (feel.scorches.length > 28) feel.scorches.shift();
     }
     // 叠加厚实低频次低音轰鸣（Sub-bass），解决爆炸听感单薄
@@ -221,7 +254,23 @@ SA.BattleView.create = function createBattleView(api) {
       through: d.armor === 'through' || d.source === 'through' || (same && feel.mark.through) };
   }
 
-  // 冲击波、命中叉和受击高光都由实际受击事件驱动。机关枪无停顿，擦地、跳弹也不算击穿。
+  // 冲击波、命中叉和受击高光都由实际受击事件驱动。全 29 种武器/近战件、地面弹坑与流体反馈统一走此纯表现出口。
+  function nearestCar(sideP, x) {
+    const list = ((B.allies || [B.p]).concat(B.enemies || [B.e])).filter(car => car && isP(car) === !!sideP);
+    if (!list.length) return sideP ? B.p : B.e;
+    if (x == null) return list[0];
+    return list.sort((a, b) => Math.abs((a.x + VW / 2) - x) - Math.abs((b.x + VW / 2) - x))[0];
+  }
+  function ejectCasings(x, y, angle, count, heavy = false) {
+    if (!effectsOn() || B.parts.length > 260) return;
+    const backX = -Math.cos(angle), backY = -Math.sin(angle);
+    for (let i = 0; i < count; i++) {
+      const vx = backX * vr(52, 118) + vr(-26, 26);
+      const vy = backY * vr(22, 60) - vr(88, 165);
+      vpart('casing', x + backX * vr(6, 14), y - vr(2, 6), vx, vy, vr(0.85, 1.45),
+        { heavy, col: heavy ? '#e59246' : '#f2cf66', w: heavy ? 4 : 3, h: heavy ? 2 : 1.5 });
+    }
+  }
   function battleFx(type, d) {
     if (!feel) return;
     const dir = d.p ? -1 : 1;
@@ -229,32 +278,38 @@ SA.BattleView.create = function createBattleView(api) {
       spraySteel(d.x, d.y, dir, d.w === 'cannon_heavy' ? 1 : d.big ? 0.53 : 0.13);
     }
     if (type === 'fire') {
-      // 巨炮开火：所有正式战斗统一复用维多利亚女王号同款巨型喷流火焰、浓烟与震撼冲击。
+      // 巨炮开火：所有正式战斗统一复用维多利亚女王号同款巨型喷流火焰、浓烟、双环冲击与震撼后坐。
       if (d.id === 'cannon_giant' && effectsOn() && !B.trial?.originalView) {
         feel.mouth = { ...d, scale: 1.7, seed: B.t * 37, at: B.t };
         if (feel.gas) vpart('plume', d.x, d.y, 0, 0, 1.18, feel.mouth);
-        vpart('muzzle', d.x, d.y, 0, 0, 0.14, { angle: d.angle, length: 92 });
+        vpart('muzzle', d.x, d.y, 0, 0, 0.15, { angle: d.angle, length: 96 });
+        vpart('blast_ring', d.x, d.y, 0, 0, 0.24, { r: 96, hot: true, width: 4.5, white: true });
+        vpart('blast_ring', d.x, d.y, 0, 0, 0.34, { r: 128, hot: true, width: 2.5 });
         if (B.opening && !d.p) {
           jolt(27, 0.085, 0.38);
         } else {
-          const giantShooter = d.p ? B.p : B.e;
-          if (giantShooter) giantShooter._fireRecoil = 13;
-          B.shake = Math.max(B.shake || 0, 11.5);
-          feel.flash = Math.max(feel.flash || 0, 0.14);
+          const giantShooter = nearestCar(d.p, d.x);
+          if (giantShooter) giantShooter._fireRecoil = 13.5;
+          B.shake = Math.max(B.shake || 0, 12.0);
+          feel.flash = Math.max(feel.flash || 0, 0.15);
           feel.flashCol = '#ffefc7';
-          impactBeat(0.052, 8.2, d.p ? -1 : 1);
-          SA.Audio?.subBoom?.(1.15);
+          impactBeat(0.054, 8.2, d.p ? -1 : 1);
+          SA.Audio?.subBoom?.(1.22);
         }
         for (let i = -3; i <= 3; i++) {
-          const a = d.angle + i * 0.24, v = 135 - Math.abs(i) * 18;
-          vpart('smoke_billow', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 26, 0.85 - Math.abs(i) * 0.08, { r: 18 - Math.abs(i) * 2, dark: i % 2 === 0 });
+          const a = d.angle + i * 0.24, v = 142 - Math.abs(i) * 18;
+          vpart('smoke_billow', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 28, 0.88 - Math.abs(i) * 0.08, { r: 19 - Math.abs(i) * 2, dark: i % 2 === 0 });
+        }
+        for (let i = 0; i < 12; i++) {
+          const a = d.angle + vr(-0.52, 0.52), v = vr(180, 390);
+          vpart('ember', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - vr(10, 40), vr(0.22, 0.42), i % 2 ? '#fff4b8' : '#ff962e');
         }
         return;
       }
-      const shot = STROKE[d.id];
+      const shot = STROKE[d.id] || (d.shell ? STROKE.cannon_m : STROKE.mg);
       if (!shot || B.trial?.originalView || !effectsOn()) return;
       if (B.trial?.steelImpact) {
-        const scale = d.id === 'mg_s' ? 0.19 : shot.flare / 49;
+        const scale = d.id === 'mg_s' ? 0.19 : Math.max(0.18, (shot.flare || 16) / 49);
         feel.mouth = { ...d, scale, seed: B.t * 37, at: B.t };
         if (d.id !== 'cannon_heavy') {
           vpart('plume', d.x, d.y, 0, 0, 0.16 + 0.6 * scale, feel.mouth);
@@ -262,45 +317,125 @@ SA.BattleView.create = function createBattleView(api) {
           return;
         }
       }
-      if (!shot.flare) return;
-      // 连发不推相机。单发沿炮口方向闪一下，落点的冲击留到真实碰撞后再给。
       const heavy = d.p && d.id === 'cannon_heavy' && B.trial?.heavyView;
       if (heavy && B.trial.heavyImpact) {
-        // 出膛峰值按实时时长保留。九成速只延长行程，不多锁一帧。
         const hold = (B.trial.heavyPunch ? 0.108 : 0.058) * (B.trial.pace ?? 1);
         feel.report = { ...(B.trial.steelImpact ? feel.mouth : d), at: B.t, hold };
         if (B.trial.heavyPunch) jolt(-22, feel.report.hold, 0.24);
         else impactBeat(0.05, 10 / Math.max(1, B.cam.z), -1);
         return;
       }
-      // 按武器口径分级：机枪高频微抖，中小炮车身后挫，重炮强定向推屏 + 低频炮鸣
-      const shooter = (B.allies || [B.p]).concat(B.enemies || [B.e]).find(car => car && isP(car) === !!d.p && Math.abs(car.x + VW / 2 - d.x) < VW * 1.1) || (d.p ? B.p : B.e);
-      const isMg = /^(mg|mg_s|mg2|mg_heavy|knight_gun)$/.test(d.id);
-      const isHeavyGun = /^(cannon_heavy|siege_cannon|cannon_giant)$/.test(d.id);
-      if (isMg) {
-        if (d.p) B.shake = Math.max(B.shake || 0, 1.15);
-        if (shooter) shooter._fireRecoil = Math.min(3.2, (shooter._fireRecoil || 0) + 1.1);
-      } else {
-        const bodyKick = isHeavyGun ? 8.5 : /^(cannon|mortar|scatter_gun)$/.test(d.id) ? 5.2 : 3.2;
-        if (shooter) shooter._fireRecoil = Math.min(12, Math.max(shooter._fireRecoil || 0, bodyKick));
-        if (d.p) {
-          impactBeat(isHeavyGun ? 0.032 : 0, heavy ? 6.2 : Math.max(shot.kick || 0, isHeavyGun ? 6.8 : 2.6), -1);
-          B.shake = Math.max(B.shake || 0, isHeavyGun ? 6.8 : 2.4);
+      const shooter = nearestCar(d.p, d.x);
+      const load = B.parts.length > 260 ? 0.45 : B.parts.length > 180 ? 0.72 : 1;
+      const style = shot.style;
+      // 1. 车身后挫 + 分级震屏 + 顿帧 + 低频轰鸣（全 22 种远程/流体/布雷武器各自独立分级，绝不提前跳过！）
+      if (shooter && shot.bodyKick > 0) {
+        if (style === 'mg' || style === 'flamer' || style === 'steamjet' || style === 'water') {
+          shooter._fireRecoil = Math.min(3.4, Math.max(shooter._fireRecoil || 0, shot.bodyKick) + shot.bodyKick * 0.28);
+        } else {
+          shooter._fireRecoil = Math.min(13.5, Math.max(shooter._fireRecoil || 0, shot.bodyKick));
         }
-        if (isHeavyGun) SA.Audio?.subBoom?.(0.72);
       }
-      // 重炮的亮焰只占几帧，余烟沿炮口展开再上浮，留给下一次供弹动作一段安静的空隙。
-      if (d.id === 'cannon_heavy') for (let i = -2; i <= 2; i++) {
-        const a = d.angle + i * 0.35, v = 96 - Math.abs(i) * 18;
-        vpart('smoke', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 22, 0.68 - 0.09 * Math.abs(i));
+      if (d.p && shot.shake > 0) {
+        B.shake = Math.max(B.shake || 0, shot.shake);
+        if (shot.kick >= 1.1 || shot.stop > 0) {
+          impactBeat(shot.stop || 0, heavy ? 6.2 : shot.kick, -1);
+        }
+      } else if (!d.p && shot.shake >= 6.5) {
+        // 敌方重炮/破城炮出膛也让玩家感受到远处压迫感
+        B.shake = Math.max(B.shake || 0, shot.shake * 0.42);
       }
-      // 重炮的亮焰从后坐后的炮口绽开，最亮的一瞬与爆响同时，随后只剩两侧的烟。
+      if (shot.sub > 0) SA.Audio?.subBoom?.(d.p ? shot.sub : shot.sub * 0.65);
+      // 2. 流体与布雷武器专属炮口动态（不画假炮口火球）
+      if (style === 'flamer') {
+        if (vr(0, 1) < 0.7 * load) {
+          const a = d.angle + vr(-0.32, 0.32), v = vr(90, 210);
+          vpart('ember', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 18, vr(0.14, 0.26), '#ffae38');
+        }
+        return;
+      }
+      if (style === 'steamjet') {
+        if (vr(0, 1) < 0.65 * load) {
+          const a = d.angle + vr(-0.28, 0.28), v = vr(75, 165);
+          vpart('steam', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 16, vr(0.16, 0.3));
+        }
+        return;
+      }
+      if (style === 'water') {
+        const drops = Math.max(1, Math.round(3 * load));
+        for (let i = 0; i < drops; i++) {
+          const a = d.angle + vr(-0.26, 0.26), v = vr(120, 240);
+          vpart('droplet', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 14, vr(0.18, 0.34), i % 2 ? '#dff6ff' : '#7dd3f7');
+        }
+        return;
+      }
+      if (style === 'mine') {
+        for (let i = 0; i < 3; i++) vpart('dust', d.x + vr(-8, 8), d.y, vr(-45, 45), vr(-50, -15), vr(0.22, 0.4));
+        return;
+      }
+      // 3. 弹壳抛射（机枪、轻炮、霰弹炮专属亮铜弹壳）
+      if (shot.casing > 0 && B.parts.length < 245) {
+        ejectCasings(d.x, d.y, d.angle, shot.casing, d.id === 'cannon_s' || d.id === 'scatter_gun' || d.id === 'mg_heavy');
+      }
+      // 4. 炮口焰 + 武器特色喷流（霰弹扇形火星 / 火箭反冲尾焰 / 鱼叉绞盘火花 / 重炮浓烟冲击环）
       const offset = heavy ? 12 : 0;
-      vpart('muzzle', d.x - Math.cos(d.angle) * offset, d.y - Math.sin(d.angle) * offset, 0, 0,
-        0.065 + shot.flare / 1000, { angle: d.angle, length: heavy ? 74 : shot.flare });
+      if (shot.flare > 0) {
+        vpart('muzzle', d.x - Math.cos(d.angle) * offset, d.y - Math.sin(d.angle) * offset, 0, 0,
+          0.055 + shot.flare / 1000, { angle: d.angle, length: heavy ? 74 : shot.flare });
+      }
+      if (shot.ring) {
+        vpart('blast_ring', d.x, d.y, 0, 0, style === 'siege' || style === 'heavy' ? 0.22 : 0.14,
+          { r: shot.ring, hot: style === 'siege' || style === 'heavy', width: style === 'siege' ? 3.2 : 1.8, white: style === 'siege' });
+      }
+      if (style === 'siege') {
+        feel.flash = Math.max(feel.flash || 0, 0.09);
+        feel.flashCol = '#ffefc7';
+      }
+      if (style === 'rocket') {
+        // 火箭离架向后喷出炽热尾焰火星与浓白尾烟
+        const back = d.angle + Math.PI;
+        for (let i = 0; i < Math.round(5 * load); i++) {
+          const a = back + vr(-0.45, 0.45), v = vr(90, 210);
+          vpart('ember', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v, vr(0.16, 0.3), i % 2 ? '#fff4b8' : '#ff8c24');
+        }
+        for (let i = 0; i < Math.round(3 * load); i++) {
+          const a = back + vr(-0.35, 0.35), v = vr(40, 110);
+          vpart('smoke_billow', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 14, vr(0.36, 0.62), { r: vr(8, 13), dark: false });
+        }
+      } else if (style === 'scatter') {
+        // 霰弹炮宽扇面火星喷涌
+        for (let i = 0; i < Math.round(9 * load); i++) {
+          const a = d.angle + vr(-0.55, 0.55), v = vr(150, 340);
+          vpart('ember', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v, vr(0.14, 0.28), i % 3 === 0 ? '#fff6c7' : '#ff9f2e');
+        }
+      } else if (style === 'harpoon') {
+        // 鱼叉发射绞盘金属火花
+        for (let i = 0; i < 6; i++) {
+          const a = d.angle + vr(-0.7, 0.7), v = vr(85, 220);
+          vpart('spark', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 20, vr(0.14, 0.28), i % 2 ? P.white : P.brass[3]);
+        }
+      } else if (style === 'heavy' || style === 'siege') {
+        for (let i = 0; i < Math.round(8 * load); i++) {
+          const a = d.angle + vr(-0.42, 0.42), v = vr(140, 320);
+          vpart('ember', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 16, vr(0.18, 0.34), i % 2 ? '#fff4b8' : '#ff8f26');
+        }
+      }
+      if (shot.smoke > 0 && B.parts.length < 255) {
+        const sn = Math.max(1, Math.round(shot.smoke * load));
+        const useBillow = style === 'heavy' || style === 'siege' || style === 'mortar' || style === 'scatter' || d.id === 'cannon';
+        for (let i = 0; i < sn; i++) {
+          const spread = (i - (sn - 1) / 2) * (style === 'scatter' ? 0.28 : 0.26);
+          const a = d.angle + spread, v = (useBillow ? 92 : 66) - Math.abs(spread) * 40;
+          if (useBillow) {
+            vpart('smoke_billow', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 20, vr(0.45, 0.78),
+              { r: style === 'siege' ? vr(13, 19) : style === 'heavy' ? vr(11, 16) : vr(8, 12), dark: i % 2 === 0 });
+          } else {
+            vpart('smoke', d.x, d.y, Math.cos(a) * v, Math.sin(a) * v - 16, vr(0.28, 0.52));
+          }
+        }
+      }
     } else if (type === 'hit') {
       markHit(d);
-      // 同一发最多两次后续命中。账本本帧已经结清，只把相邻破口的短促声光分两拍呈现。
       if (B.trial?.heavyView && !feel.breach && d.attackerP && d.sourceId === 'cannon_heavy' && d.armor !== 'bounce') {
         if (d.source === 'projectile') feel.path = { last: d, pulses: [] };
         else if (d.source === 'through' && feel.path?.last.strike === d.strike) {
@@ -311,14 +446,24 @@ SA.BattleView.create = function createBattleView(api) {
         }
       }
       if (d.armor === 'bounce' || d.damage < 1 || !effectsOn()) return;
-      if (!d.broken && feel.flashes.length < 14) feel.flashes.push({ ...d, until: B.t + feel.tail + 0.13 });
+      if (!d.broken && feel.flashes.length < 18) feel.flashes.push({ ...d, until: B.t + feel.tail + 0.13 });
       if (d.source === 'through' && !feel.breach) vpart('glance', d.x, d.y, dir * 340, -32, 0.13);
+      // 流体武器命中敌车专属受击反馈（喷火灼烧余烬 / 蒸汽灼白汽爆 / 高压水炮晶亮水花）
+      if (B.parts.length < 240) {
+        if (d.sourceId === 'flamer') {
+          for (let i = 0; i < 3; i++) vpart('ember', d.x + vr(-8, 8), d.y + vr(-8, 8), vr(-95, 95), vr(-130, -25), vr(0.18, 0.34), i ? '#ff7d1c' : '#fff0a6');
+          if (vr(0, 1) < 0.45) vpart('smoke_billow', d.x, d.y - 4, vr(-24, 24), vr(-55, -25), vr(0.35, 0.6), { r: vr(7, 11), dark: true });
+        } else if (d.sourceId === 'steamjet') {
+          for (let i = 0; i < 2; i++) vpart('steam', d.x + vr(-8, 8), d.y + vr(-8, 8), vr(-75, 75), vr(-95, -20), vr(0.24, 0.45));
+        } else if (d.sourceId === 'water_cannon') {
+          for (let i = 0; i < 5; i++) vpart('droplet', d.x + vr(-6, 6), d.y + vr(-6, 6), vr(-150, 150), vr(-185, -35), vr(0.24, 0.44), i % 2 ? '#e6f8ff' : '#6cc8f5');
+        }
+      }
     } else if (type === 'break') {
       if (!d.detached) {
         impactBeat(0.044, 5.2, dir);
         const volatile = d.id && /^(boiler|pressure_|boss_core)/.test(d.id);
         blastFx(d.x, d.y, volatile ? 3 : 2, { dir });
-        // 车头直接撞断的零件从自身图块劈开，其余被炸毁零件也直接带初速度与旋转炸飞出去！
         const last = feel.lastContact;
         if (last?.broken && last.p === d.p && last.layer === d.layer && last.r === d.r && last.c === d.c && effectsOn()) {
           peelArmor(d.x, d.y, d);
@@ -329,33 +474,73 @@ SA.BattleView.create = function createBattleView(api) {
             life: 4.2, bounces: 0, smoke: 2.2 });
         }
       } else if (effectsOn() && feel.wrecks.length < 18) {
-        // 支撑脱落部件带初速度旋转飞出并弹跳两下
         const f = SA.fp(d.id), seed = (17 * d.r + 37 * d.c) % 13;
         feel.wrecks.push({ ...d, vx: (d.vx || 0) * 0.6 + dir * (65 + seed * 9), vy: -155 - seed * 9,
           angle: 0, spin: dir * (3.2 + seed * 0.48), w: f.w * C, h: f.h * C, life: 4.0, bounces: 0, smoke: 1.8 });
       }
-    } else if (type === 'impact' && d.car && d.big && d.armor !== 'bounce') {
-      if (B.trial?.heavyFlow && d.p && d.w === 'cannon_heavy' && effectsOn() && (d.broken || d.damage >= 100)) {
-        // 此刻同发命中已收齐。把整发的重量给第一次接触，后续拆件和合计数字不再重启镜头。
-        const path = feel.breach?.strike === d.strike ? feel.breach : null;
-        const loss = path ? path.layers.reduce((sum, layer) => sum + layer.hit.damage, 0) : d.damage;
-        const weight = clamp(loss / 190, 0, 1);
-        const ramp = path?.layers.length > 1 ? 0.40 : 0.12 + 0.24 * weight;
-        feel.kick = 0;
-        jolt(5 + 15 * weight, 0, ramp + 0.12);
-        feel.jolt.ramp = ramp;
-      } else if (d.damage >= 34) impactBeat(0.035, 4, -dir);
-      const heavyHit = d.w === 'cannon_heavy' || d.w === 'siege_cannon' || d.w === 'cannon_giant' || d.splash >= 42 || d.damage >= 55;
-      if (!B.trial?.steelImpact) blastFx(d.x, d.y, heavyHit ? 2 : 1, { dir: -dir, splash: d.splash });
-      if (!B.trial?.originalView && !B.trial?.steelImpact && effectsOn() && d.armor === 'stop' && !d.broken) {
-        vpart('ping', d.x, d.y, 0, 0, 0.12);
+    } else if (type === 'impact' && d.car && d.armor !== 'bounce') {
+      if (d.big) {
+        if (B.trial?.heavyFlow && d.p && d.w === 'cannon_heavy' && effectsOn() && (d.broken || d.damage >= 100)) {
+          const path = feel.breach?.strike === d.strike ? feel.breach : null;
+          const loss = path ? path.layers.reduce((sum, layer) => sum + layer.hit.damage, 0) : d.damage;
+          const weight = clamp(loss / 190, 0, 1);
+          const ramp = path?.layers.length > 1 ? 0.40 : 0.12 + 0.24 * weight;
+          feel.kick = 0;
+          jolt(5 + 15 * weight, 0, ramp + 0.12);
+          feel.jolt.ramp = ramp;
+        } else if (d.damage >= 34) impactBeat(0.036, 4.4, -dir);
+        const ultraHit = d.w === 'cannon_giant' || d.w === 'siege_cannon' || (d.w === 'mortar' && d.damage >= 50) || d.splash >= 64;
+        const heavyHit = ultraHit || d.w === 'cannon_heavy' || d.w === 'mortar' || d.splash >= 36 || d.damage >= 48;
+        if (!B.trial?.steelImpact) blastFx(d.x, d.y, ultraHit ? 3 : heavyHit ? 2 : 1, { dir: -dir, splash: d.splash });
+        if (!B.trial?.originalView && !B.trial?.steelImpact && effectsOn() && d.armor === 'stop' && !d.broken) {
+          vpart('ping', d.x, d.y, 0, 0, 0.12);
+        }
+        if (effectsOn() && d.splash) vpart('wave', d.x, d.y, 0, 0, 0.23, d.splash);
+      } else if (effectsOn() && !B.trial?.originalView) {
+        // 小口径 / 特种弹丸命中车身反馈（鱼叉锚链咬合 / 火箭与轻炮小爆 / 霰弹与重机枪密集钢花）
+        const w = d.w;
+        if (w === 'harpoon') {
+          vpart('ping', d.x, d.y, 0, 0, 0.24);
+          vpart('blast_ring', d.x, d.y, 0, 0, 0.18, { r: 38, hot: false, width: 2.5, white: true });
+          for (let i = 0; i < 10; i++) vpart('spark', d.x, d.y, -dir * vr(35, 210), vr(-190, 35), vr(0.14, 0.3), i % 2 ? P.white : P.brass[3]);
+          impactBeat(0.028, 3.6, -dir);
+          B.shake = Math.max(B.shake || 0, 3.6);
+          SA.Audio?.subBoom?.(0.42);
+        } else if (w === 'rocket_rack' || w === 'mortar_s' || w === 'cannon_s') {
+          blastFx(d.x, d.y, 1, { dir: -dir, splash: d.splash });
+          if (w === 'rocket_rack') SA.Audio?.subBoom?.(0.32);
+        } else {
+          const heavyPellet = w === 'scatter_gun' || w === 'mg_heavy';
+          const spCount = heavyPellet ? 6 : 3;
+          if (B.parts.length < 250) {
+            for (let i = 0; i < spCount; i++) {
+              vpart('spark', d.x, d.y, -dir * vr(40, heavyPellet ? 210 : 140), vr(-140, 40), vr(0.1, 0.24), i % 2 ? P.white : P.brass[3]);
+            }
+            if (heavyPellet) vpart('ping', d.x, d.y, 0, 0, 0.11);
+          }
+          if (heavyPellet) B.shake = Math.max(B.shake || 0, w === 'scatter_gun' ? 2.4 : 1.7);
+        }
       }
-      if (effectsOn() && d.splash) vpart('wave', d.x, d.y, 0, 0, 0.23, d.splash);
+    } else if (type === 'impact' && !d.car && effectsOn() && !B.trial?.originalView) {
+      // 炮弹/迫击炮/火箭/子弹命中地面、岩石、隧道顶或木箱：留地面黑焦弹坑、飞溅石土碎屑与低频闷响
+      const w = d.w;
+      const isExplosive = d.big || /^(cannon_s|cannon_m|cannon|side_cannon|knight_cannon|cannon_heavy|siege_cannon|cannon_giant|mortar_s|mortar|rocket_rack)$/.test(w || '');
+      if (isExplosive) {
+        const tier = (w === 'cannon_giant' || w === 'siege_cannon') ? 3
+          : (w === 'cannon_heavy' || w === 'mortar' || d.big) ? 2 : 1;
+        blastFx(d.x, d.y, tier, { dir: -dir });
+        // 补一层泥土与石屑扇形喷溅，让落空炮弹砸出真实战场狼藉感
+        const n = tier >= 3 ? 10 : tier === 2 ? 6 : 3;
+        for (let i = 0; i < n; i++) {
+          vpart('dust', d.x + vr(-12, 12), d.y - 2, vr(-125, 125), vr(-140, -35), vr(0.32, 0.65));
+        }
+      } else if (B.parts.length < 250) {
+        for (let i = 0; i < 3; i++) vpart('dust', d.x + vr(-4, 4), d.y - 2, vr(-65, 65), vr(-75, -20), vr(0.18, 0.36));
+        vpart('spark', d.x, d.y - 2, vr(-90, 90), vr(-120, -30), vr(0.1, 0.2), P.brass[3]);
+      }
     } else if (type === 'ram' && !d.soft) {
       if (B.trial?.steelImpact && !d.punch && effectsOn()) {
-        // 两车的动量决定镜头吃力的方向。冲撞只起一次波，不盖过正在展开的重炮贯穿。
         const f = d.force;
-        // 规则同时送来通用震幅。这次已由整屏回弹接管，避免收稳后再冒出一段小幅抖动。
         B.shake = 0;
         if (f >= 0.16 && !feel.jolt?.ramp && (!feel.report || feel.report.landed || B.t - feel.report.at >= feel.report.hold)) {
           feel.kick = 0;
@@ -368,15 +553,75 @@ SA.BattleView.create = function createBattleView(api) {
         for (const sign of [-1, 1]) {
           vpart('grit', d.x, ground - 5, sign * (53 + 123 * f), -12, 0.25 + f * 0.56, 0.4 + f);
         }
-      } else if (d.speed >= 75 || d.punch) impactBeat(d.speed >= 100 ? 0.055 : 0.025, d.punch ? 3 : 5.5, 1);
+      } else if (effectsOn() && !B.trial?.originalView) {
+        // 全 7 种近战件（boss_ram / knight_hammer / piston / knight_fist / spike / knight_sword / bucket）与整车猛撞分级反馈
+        let best = null;
+        for (const id of (d.kinds || [])) {
+          const m = MELEE_FEEL[id];
+          if (m && (!best || m.pri > best.pri)) best = m;
+        }
+        const spd = d.speed || 0;
+        if (best) {
+          const scale = d.punch ? 1 : clamp(0.62 + spd / 150, 0.65, 1.25);
+          impactBeat(best.stop, best.kick * scale, 1);
+          B.shake = Math.max(B.shake || 0, best.shake * scale);
+          SA.Audio?.subBoom?.(best.sub * Math.min(1.15, scale));
+          // 撞击双方双向车身震退
+          const carP = nearestCar(true, d.x), carE = nearestCar(false, d.x);
+          if (carP) carP._fireRecoil = Math.max(carP._fireRecoil || 0, best.bodyKick * 0.72 * scale);
+          if (carE) carE._fireRecoil = Math.max(carE._fireRecoil || 0, best.bodyKick * 0.72 * scale);
+          // 金属冲击波环 + 炽热钢花
+          vpart('blast_ring', d.x, d.y, 0, 0, 0.21, { r: best.ring * scale, hot: best.style === 'crush' || best.style === 'piston', width: best.style === 'crush' ? 3.5 : 2.2, white: true });
+          const spN = Math.round(best.sparks * (B.parts.length > 220 ? 0.55 : 1));
+          for (let i = 0; i < spN; i++) {
+            const a = vr(-Math.PI * 0.92, Math.PI * 0.12), v = vr(115, 290 * scale);
+            vpart('spark', d.x + vr(-5, 5), d.y + vr(-5, 5), Math.cos(a) * v, Math.sin(a) * v - 35, vr(0.16, 0.38), i % 3 === 0 ? P.white : P.brass[3]);
+          }
+          // 近战专属签名表现
+          if (best.style === 'crush') {
+            // 重型撞锤 / 骑士大锤：爆裂星芒 + 地面烟浪 + 飞溅金属块
+            vpart('ping', d.x, d.y, 0, 0, 0.22);
+            const gy = groundAt(d.x);
+            for (const s of [-1, 1]) for (let i = 0; i < 3; i++) vpart('dust', d.x + s * vr(6, 22), gy - 4, s * vr(85, 195), vr(-60, -18), vr(0.32, 0.62));
+            for (let i = 0; i < 5; i++) vpart('shard', d.x, d.y, vr(-170, 170), vr(-240, -70), vr(0.7, 1.2), P.iron[2]);
+          } else if (best.style === 'piston') {
+            // 蒸汽撞锤：撞击瞬间两侧高压白汽喷涌
+            for (const s of [-1, 1]) for (let i = 0; i < 4; i++) vpart('steam', d.x + s * 6, d.y, s * vr(65, 165), vr(-95, -20), vr(0.24, 0.48));
+          } else if (best.style === 'pierce' || best.style === 'slash') {
+            // 穿甲撞角 / 骑士长剑：锋利银白撕裂曳光 + 脆亮星芒
+            vpart('ping', d.x, d.y, 0, 0, 0.2);
+            for (let i = 0; i < 5; i++) {
+              const a = best.style === 'slash' ? vr(-1.35, -0.35) : vr(-0.9, 0.2);
+              const v = vr(260, 440);
+              vpart('glance', d.x, d.y, (i % 2 ? 1 : -1) * Math.cos(a) * v, Math.sin(a) * v, vr(0.14, 0.26));
+            }
+          } else if (best.style === 'scoop') {
+            // 铲斗：贴地掀起大片泥土碎石与上挑火星
+            const gy = groundAt(d.x);
+            for (let i = 0; i < 7; i++) vpart('dust', d.x + vr(-14, 14), gy - 3, vr(-120, 140), vr(-155, -45), vr(0.34, 0.68));
+            for (let i = 0; i < 4; i++) vpart('shard', d.x, gy - 6, vr(-110, 130), vr(-210, -80), vr(0.65, 1.1), P.rust[2]);
+          } else if (best.style === 'punch') {
+            // 骑士铁拳：脆亮十字拳芒 + 冲击尘
+            vpart('ping', d.x, d.y, 0, 0, 0.18);
+            for (let i = 0; i < 4; i++) vpart('ember', d.x, d.y, vr(-180, 180), vr(-190, -40), vr(0.18, 0.34), '#fff3b8');
+          }
+        } else if (spd >= 45 || d.punch || d.topple) {
+          // 通用整车猛撞 / 翻车砸地
+          const k = clamp((d.topple ? 75 : spd) / 110, 0.35, 1.2);
+          if (spd >= 70 || d.punch || d.topple) impactBeat(spd >= 100 ? 0.048 : 0.030, 4.8 * k, 1);
+          B.shake = Math.max(B.shake || 0, 4.6 * k);
+          if (spd >= 60 || d.topple) SA.Audio?.subBoom?.(0.52 * k);
+          for (let i = 0; i < Math.round(9 * k); i++) vpart('spark', d.x, d.y, vr(-160, 160), vr(-210, -25), vr(0.14, 0.32), i % 2 ? P.white : P.brass[3]);
+          const gy = groundAt(d.x);
+          for (let i = 0; i < 4; i++) vpart('dust', d.x + vr(-12, 12), gy - 3, vr(-95, 95), vr(-65, -18), vr(0.26, 0.52));
+        }
+      }
     } else if (type === 'final') {
       impactBeat(0.068, 9.5, dir);
       blastFx(d.x, d.y, 4, { dir });
       // 炸散架：把战败车辆上的炮塔、装甲、锅炉等真实模块拆成带旋转与弹跳的物理残骸炸飞出去
       if (effectsOn() && !B.trial?.originalView) {
-        const victim = (B.allies || [B.p]).concat(B.enemies || [B.e])
-          .filter(car => car && isP(car) === !!d.p)
-          .sort((a, b) => Math.abs((a.x + VW / 2) - d.x) - Math.abs((b.x + VW / 2) - d.x))[0];
+        const victim = nearestCar(d.p, d.x);
         if (victim?.v) {
           const pieces = [];
           SA.V.each(victim.v, (cell, r, c, layer) => {
@@ -569,6 +814,7 @@ SA.BattleView.create = function createBattleView(api) {
   function ricochetFx(x, y, back) {
     if (B.headless) return;
     vpart('ping', x, y, 0, 0, 0.22);
+    if (effectsOn()) B.shake = Math.max(B.shake || 0, 1.6);
     const a = vr(0.35, 0.95), sp = vr(430, 560);
     vpart('glance', x, y, back * Math.cos(a) * sp, -Math.sin(a) * sp, 0.3);
     for (let i = 0; i < 2; i++) { const b = vr(0.2, 1.3), v = vr(220, 360); vpart('glance', x, y, back * Math.cos(b) * v * (i ? 1 : -0.6), -Math.sin(b) * v, 0.16); }
@@ -748,7 +994,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     else if (type === 'particles' && data.boom && effectsOn() && !B.trial?.originalView) {
       const { x, y, n } = data.boom;
-      blastFx(x, y, n >= 24 ? 3 : 2, { chain: true });
+      blastFx(x, y, n >= 15 ? 3 : 2, { chain: true });
       for (const p of data.items || []) if (p.type === 'debris') vpart('shard', x, y, p.vx, p.vy, p.life, p.col);
     }
     else if (type === 'particles') for (const p of data.items || []) B.parts.push({ ...p, max: p.life });
@@ -2198,6 +2444,33 @@ SA.BattleView.create = function createBattleView(api) {
         g.fillStyle = P.glass[3]; g.fillRect(x - 2, y - 2, 5, 5);
         continue;
       }
+      // 黄铜弹壳：机枪/轻炮/霰弹开火向后上方抛出的旋转亮铜壳，触地轻弹后淡出
+      if (p.type === 'casing') {
+        const down = p.down || p.y >= groundAt(p.x) - 1;
+        const a = down ? 0 : (p.max - p.life) * p.spin;
+        g.save();
+        g.translate(Math.round(p.x), Math.round(p.y));
+        g.rotate(a);
+        g.globalAlpha = Math.min(1, k * 3);
+        g.fillStyle = '#1b140d';
+        g.fillRect(-p.col.w / 2 - 0.5, -p.col.h / 2 - 0.5, p.col.w + 1, p.col.h + 1);
+        g.fillStyle = p.col.col || '#f2cf66';
+        g.fillRect(-p.col.w / 2, -p.col.h / 2, p.col.w, p.col.h);
+        g.fillStyle = '#fff9d6';
+        g.fillRect(-p.col.w / 2, -p.col.h / 2, Math.max(1, p.col.w * 0.45), 1);
+        g.restore();
+        continue;
+      }
+      // 高压水花：高压水炮喷射与命中四溅的晶亮水珠
+      if (p.type === 'droplet') {
+        g.save();
+        g.globalAlpha = Math.min(0.95, k * 1.9);
+        g.fillStyle = p.col || '#8ee0ff';
+        const ds = k > 0.4 ? 3 : 2;
+        g.fillRect(Math.round(p.x - ds / 2), Math.round(p.y - ds / 2), ds, ds);
+        g.restore();
+        continue;
+      }
       // 甲片碎片：翻滚的薄片（宽度随转动忽宽忽窄），落地后躺着淡出
       if (p.type === 'shard') {
         const down = p.y >= groundAt(p.x) - 1, fw = down ? 5 : 1 + Math.round(5 * Math.abs(Math.cos(p.spin * p.life))), fh = 2;
@@ -3204,6 +3477,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (s.dead && !(s === B.e && feel.breach) && !(B.watching && B.surrender === 'accepted' && s === B.e)) blit('dead', tint(cvs), -lp, -py, n);
     for (const hit of feel?.flashes || []) {
       if (hit.p !== isP(s) || !alive(s.v[hit.layer][hit.r][hit.c])) continue;
+      if (((B.allies?.length || 1) > 1 || (B.enemies?.length || 1) > 1) && hit.x != null && Math.abs((s.x + VW / 2) - hit.x) > VW * 0.9) continue;
       const f = SA.fp(hit.id), lx = PADX + hit.c * C, ly = hit.r * C;
       highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py, hit);
     }
@@ -4337,6 +4611,20 @@ SA.BattleView.create = function createBattleView(api) {
           }
           p.life = Math.max(0.45, p.life);
         }
+      } else if (p.type === 'casing') {
+        if (!p.down) {
+          p.vy += 680 * dt;
+          const gy = groundAt(p.x) - 1;
+          if (p.y >= gy && p.vy >= 0) {
+            p.y = gy; p.vy *= -0.36; p.vx *= 0.52; p.spin *= 0.5;
+            if (Math.abs(p.vy) < 42) { p.down = true; p.vx = p.vy = 0; }
+          }
+        }
+      } else if (p.type === 'droplet') {
+        p.vy += 580 * dt;
+        p.vx *= Math.exp(-1.5 * dt);
+        const gy = groundAt(p.x);
+        if (p.y > gy) { p.y = gy; p.vy *= -0.18; p.vx *= 0.45; p.life = Math.min(p.life, 0.08); }
       } else if (p.type === 'ember') {
         p.vy += 520 * dt;
         p.vx *= Math.exp(-1.2 * dt);

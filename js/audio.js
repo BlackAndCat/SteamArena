@@ -867,7 +867,7 @@ SA.Audio = (() => {
     }
     const src = c.createBufferSource(); src.buffer = buf;
     const combatVary = !sample && !score && !audition && b.bus !== 'ui' && b.bus !== 'cinema'
-      && !/^(war.voice|trial.crowd|trial.venue|cue.|engine.|track.roll)/.test(name);
+      && !/^(war\.voice|trial\.crowd|trial\.venue|cue\.|engine\.|track\.roll)/.test(name);
     const pitchSpread = combatVary ? Math.max(b.pitch || 0, 0.1) : (b.pitch || 0);
     src.playbackRate.value = sample || score ? 1 : (o.pitch || 1) * (audition ? 1 : 1 + (Math.random() * 2 - 1) * pitchSpread);
     const g = c.createGain(); g.gain.value = vol;
