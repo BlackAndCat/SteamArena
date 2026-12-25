@@ -1,0 +1,19 @@
+{
+  "version": "2026-12-25.1",
+  "title": {
+    "zh-CN": "版本公告",
+    "en": "Release notes"
+  },
+  "items": {
+    "zh-CN": [
+      "车间提示可立即关闭",
+      "抛射武器遮挡规则已统一",
+      "主线通关后可继续锦标赛与商业赛"
+    ],
+    "en": [
+      "Workshop tips can be dismissed immediately",
+      "Lobbed weapon clearance is unified",
+      "Tournament and commercial events open after the main line"
+    ]
+  }
+}

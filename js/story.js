@@ -31,6 +31,38 @@ SA.STORY = (() => {
 SA.Story = (() => {
   const h = SA.h, P = SA.PAL;
 
+  // 版本公告默认收起，只在新版本首次打开时显示小徽标。
+  const NOTICE_SEEN = 'steam_arena_release_notice_seen';
+  function releaseNotice() {
+    const notice = SA.Config.get('notice');
+    if (!notice?.version) return null;
+    const en = SA.I18n?.locale === 'en';
+    const title = notice.title?.[en ? 'en' : 'zh-CN'] || notice.title?.['zh-CN'] || '';
+    const items = notice.items?.[en ? 'en' : 'zh-CN'] || notice.items?.['zh-CN'] || [];
+    let seen = false;
+    try { seen = localStorage.getItem(NOTICE_SEEN) === notice.version; } catch { /* 禁用本地存储时仍可查看公告。 */ }
+    const badge = h('i', { class: 'release-notice-badge', 'aria-hidden': 'true' });
+    const panel = h('div', { class: 'release-notice-panel px-sk px-sk-note', hidden: true },
+      h('b', {}, title), items.map(item => h('div', {}, item)));
+    const button = h('button', { class: 'btn release-notice-button', type: 'button', 'aria-expanded': 'false', title }, title, badge);
+    if (seen) badge.hidden = true;
+    const close = () => { panel.hidden = true; button.setAttribute('aria-expanded', 'false'); };
+    const toggle = () => {
+      const open = panel.hidden;
+      panel.hidden = !open;
+      button.setAttribute('aria-expanded', String(open));
+      if (open) {
+        badge.hidden = true;
+        try { localStorage.setItem(NOTICE_SEEN, notice.version); } catch { /* 公告仍保持可用。 */ }
+      }
+    };
+    button.addEventListener('click', toggle);
+    const anchor = h('div', { class: 'release-notice-anchor' }, button, panel);
+    const outside = event => { if (!anchor.contains(event.target)) close(); };
+    document.addEventListener('pointerdown', outside, true);
+    return { anchor, stop: () => document.removeEventListener('pointerdown', outside, true) };
+  }
+
   // ---------- 看过的剧情 ----------
   const KEY = 'steam_arena_story_v1';
   let flags = {};
@@ -510,12 +542,13 @@ SA.Story = (() => {
     // 出征样板路线的额外入口（docs/expedition-plan.md V1）：js/route.js 加载了才出现；放在最后，同样不挪按位置记的 key
     const route = !SA.RELEASE && SA.Route && SA.Route.start
       ? h('button', { class: 'btn small title-route', type: 'button', 'data-page-key': 'title-route', onclick: () => start(() => SA.nav('arena', 'route', true)) }, SA.Config.text('route_title_enter')) : null;
+    const notice = releaseNotice();
     const root = h('div', { class: 'title', role: 'dialog', 'aria-label': '蒸汽竞技场' }, bg,
       h('div', { class: 'title-card' }, em,
         h('h1', { class: 'title-name' }, '蒸汽竞技场'),
         h('div', { class: 'title-sub' }, 'STEAM  ARENA'),
         h('div', { class: 'title-actions' }, go, skip, restart), edit,
-        h('div', { class: 'title-save' }, fresh ? '新的存档' : `继续存档 · ${savePlace}`), land, route));
+        h('div', { class: 'title-save' }, fresh ? '新的存档' : `继续存档 · ${savePlace}`), land, route, notice?.anchor));
     document.body.append(root);
     const g = bg.getContext('2d'), eg = em.getContext('2d');
     let raf = 0, t = 0, last = performance.now(), left = false;
@@ -575,6 +608,7 @@ SA.Story = (() => {
     function start(alt) {
       if (left) return;
       left = true;
+      notice?.stop?.();
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey, true);
       root.classList.add('out');
@@ -724,5 +758,5 @@ SA.Story = (() => {
     show();
   }
 
-  return { title, begin, talk, previewOpening, playOpeningComic, tutorial, afterBattle, emblem, portrait, exprs, seen, mark, reset, isFresh, pipInVehicle, enterPipStory };
+  return { title, begin, talk, previewOpening, playOpeningComic, tutorial, afterBattle, emblem, portrait, exprs, seen, mark, reset, isFresh, pipInVehicle, enterPipStory, releaseNotice };
 })();

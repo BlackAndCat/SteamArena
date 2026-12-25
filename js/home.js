@@ -10,7 +10,16 @@ SA.Home = (() => {
   const h = (...a) => SA.h(...a);
   const d = () => SA.S.d;
   const ab = (x, y, ...kids) => h('div', { class: 'ab', style: `left:${x}px;top:${y}px` }, ...kids);
-  let timer = null, ro = null, live = null, stopChat = null;
+  let timer = null, ro = null, live = null, stopChat = null, stopNotice = null;
+  // 院子里的版本公告复用标题页入口，默认收起，只在新版本首次打开时显示小徽标。
+  function releaseNotice() {
+    const mounted = SA.Story?.releaseNotice?.();
+    if (!mounted) return null;
+    mounted.anchor.classList.add('ab', 'yb-keep');
+    mounted.anchor.style.cssText = 'left:1090px;top:14px';
+    stopNotice = mounted.stop;
+    return mounted.anchor;
+  }
 
   // 场景：专门给主页面画的铁匠铺院子（js/home-scene.js），底图静态 + 一层动效（炉火、窗光、烟）
   const backdrop = (wk) => SA.HomeScene.base(wk);
@@ -75,6 +84,7 @@ SA.Home = (() => {
 
   function build(stage, root, WX) {
     if (stopChat) { stopChat(); stopChat = null; }
+    if (stopNotice) { stopNotice(); stopNotice = null; }
     const UI = X.ui, D = d(), has = SA.Camp.has, stats = SA.V.stats(D.vehicle), HS = SA.HomeScene;
     // 站位线：人物、道具、路标的脚都落在这里（原生 HS.FEET 放大 2 倍）；车站得更靠前
     const FEET = HS.FEET * 2, CAR_BOTTOM = 672, SUNX = HS.theme(WX).cast === 'sun' ? 6 : 0;
@@ -187,6 +197,7 @@ SA.Home = (() => {
       h('div', { class: 'ab yb-keep', style: 'left:300px;top:14px' }, h('div', { title: has('bank') ? SA.Config.text("home_285c90f90398") : SA.Config.text("home_4cd1c821039a"), onclick: has('bank') ? () => SA.UI.openBank() : null }, UI.counter({ money: D.money, rep: D.rep, ingotList: ingots, onclick: has('bank') })),
         D.debt ? h('div', { style: 'margin:6px 0 0 8px' }, UI.tag([h('span', {}, SA.Config.text("home_ffb37d8b01c4")), UI.num(SA.UI.money(D.debt), X.RED)])) : null),
       h('div', { class: 'ab yb-keep', style: 'left:1206px;top:14px' }, gearBtn),
+      releaseNotice(),
     ].flat(Infinity).filter(Boolean));
     // 闲谈的抽取、章节继承和时间参数由 YardChat 管；这里仅负责原有气泡和人物动画。
     let chatter = SA.YardChat.createPlayer(undefined, present);

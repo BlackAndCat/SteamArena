@@ -3511,151 +3511,8 @@ SA.SPR = (() => {
   // 外观接口：DRAW[id](x, y, q) 在 (x, y) 画一个占 f.w × f.h 子格的模块；q 是 quant() 量化后的状态，
   // 另外带 q.st = 外观阶段（1~3，按材料算，见 SA.stageOf；只有一个造型的模块永远是 1，不写进 q）。
   // 画布按占格放大：右边留 32px 给伸出去的炮管，左边留 LEFT 给往后张的腿，上面留 TOP 给抬起的炮管，下面留 BOT 给伸长的悬挂
-  // 奶龙模式：将已适配的火炮（小炮、中炮、直射炮）绘制为嫩黄圆肚皮奶龙造型，跳过金属灰化滤镜，仅以底座徽章标明材质。
-  const NAILONG_KEY = 'steam_arena_nailong';
-  let nailongMode = false;
-  try { nailongMode = localStorage.getItem(NAILONG_KEY) === '1'; } catch (e) {}
-  const NL = {
-    out: '#2b1a0c', body: '#ffd83d', hi: '#fff18c', sh: '#e89b1c',
-    belly: '#fff7d8', bellySh: '#eed8a0', spike: '#f26f1d', spikeHi: '#ff9e44',
-    pink: '#ff7d91', mouth: '#b82838', white: '#ffffff', eye: '#1a1412',
-  };
-  function nlOval(cx, cy, rx, ry, fill, stroke = NL.out) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(Math.round(cx), Math.round(cy), rx, ry, 0, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    if (stroke) { ctx.lineWidth = 1.4; ctx.strokeStyle = stroke; ctx.stroke(); }
-    ctx.restore();
-  }
-  function nlFace(hx, hy, r, laughing) {
-    // 头顶两只招牌呆萌小圆肉角
-    nlOval(hx - r * 0.45, hy - r * 0.85, Math.max(1.8, r * 0.24), Math.max(2.2, r * 0.34), NL.body);
-    nlOval(hx + r * 0.25, hy - r * 0.92, Math.max(1.8, r * 0.24), Math.max(2.2, r * 0.34), NL.body);
-    // 圆脑袋 + 顶部高光
-    nlOval(hx, hy, r, r * 0.92, NL.body);
-    nlOval(hx - r * 0.22, hy - r * 0.36, r * 0.46, r * 0.28, NL.hi, null);
-    // 粉红腮红
-    nlOval(hx + r * 0.1, hy + r * 0.22, Math.max(1.4, r * 0.22), Math.max(1, r * 0.14), NL.pink, null);
-    // 眼睛：平时滴溜圆大眼，开火瞬间眯成 ^ ^ 得意爆笑眼
-    const ex = Math.round(hx + r * 0.22), ey = Math.round(hy - r * 0.18);
-    if (laughing) {
-      R(ex - 2, ey, 2, 1, NL.eye); R(ex, ey - 1, 2, 1, NL.eye); R(ex + 2, ey, 1, 1, NL.eye);
-    } else {
-      const er = Math.max(1.8, r * 0.28);
-      nlOval(ex, ey, er, er * 1.1, NL.white, NL.eye);
-      R(Math.round(ex + 0.4), Math.round(ey - 0.5), Math.max(1.5, er * 0.65), Math.max(1.5, er * 0.75), NL.eye);
-      R(Math.round(ex - 0.3), Math.round(ey - 1.1), 1, 1, NL.white);
-    }
-  }
-  const NAILONG_DRAW = {
-    cannon_s(x, y, o) {
-      const matCol = (SA.MATS[o.mt || 1] || SA.MATS[1]).chip;
-      // 矮胖小底座 + 材质色小徽章
-      R(x + 3, y + 18, 18, 5, NL.out); R(x + 4, y + 19, 16, 3, '#7b5835'); R(x + 9, y + 20, 6, 2, matCol);
-      const d = rcPx('cannon_s', o.k), laugh = (o.k || 0) >= 4;
-      turn(x + 12, y + 13, o.a, (X, Y) => {
-        const cx = X + x + 11 - d, cy = Y + y + 12;
-        // 翘尾巴 + 3 颗橙色背刺
-        nlOval(cx - 8, cy + 1, 4, 2.5, NL.body);
-        for (const [sx, sy] of [[-7, -4], [-4, -6], [-1, -7]]) { R(cx + sx, cy + sy, 3, 3, NL.out); R(cx + sx + 1, cy + sy + 1, 2, 2, NL.spike); }
-        // 圆滚滚嫩黄胖身子 + 奶白圆肚皮
-        nlOval(cx - 1, cy + 1, 8.5, 7, NL.body);
-        nlOval(cx + 1, cy + 3.2, 5.8, 3.8, NL.belly, null);
-        // 趴在底座上的小胖爪
-        nlOval(cx + 2, cy + 7, 2.8, 1.8, NL.sh);
-        // 大脑袋与小肉角
-        nlFace(cx + 6, cy - 2, 6.2, laugh);
-        // 奶龙炮嘴（向前伸出吐炮弹）
-        const mx = cx + 11, my = cy - 1;
-        nlOval(mx + 3, my + 1, 5.5, laugh ? 5.2 : 3.6, NL.body);
-        nlOval(mx + 5.5, my + 1, 3.2, laugh ? 3.8 : 2.2, NL.mouth, NL.out);
-        if (laugh) {
-          R(mx + 7, my - 2, 4, 6, P.fire[3]); R(mx + 11, my - 1, 3, 4, P.fire[2]);
-          R(mx + 9, my - 5, 2, 2, NL.hi); R(mx + 12, my + 4, 2, 2, NL.pink);
-        } else {
-          R(mx + 4, my - 1, 2, 1, NL.white);
-        }
-      });
-    },
-    cannon_m(x, y, o) {
-      const matCol = (SA.MATS[o.mt || 1] || SA.MATS[1]).chip;
-      R(x + 4, y + 19, 38, 5, NL.out); R(x + 5, y + 20, 36, 3, '#7b5835'); R(x + 18, y + 20, 10, 2, matCol);
-      const d = rcPx('cannon_m', o.k), laugh = (o.k || 0) >= 4;
-      turn(x + 18, y + 13, o.a, (X, Y) => {
-        const cx = X + x + 19 - d, cy = Y + y + 12;
-        // 卷翘大尾巴 + 5 颗橙色锯齿背刺
-        nlOval(cx - 15, cy + 2, 6, 3.2, NL.body);
-        nlOval(cx - 19, cy - 1, 3.2, 3, NL.body);
-        for (const [sx, sy] of [[-13, -4], [-9, -6], [-5, -7], [-1, -7], [3, -6]]) {
-          R(cx + sx, cy + sy, 3, 4, NL.out); R(cx + sx + 1, cy + sy + 1, 2, 2, NL.spike); R(cx + sx + 1, cy + sy + 1, 1, 1, NL.spikeHi);
-        }
-        // 超胖长身 + 超大奶白鼓肚皮
-        nlOval(cx - 2, cy + 1, 13.5, 8.2, NL.body);
-        nlOval(cx - 4, cy - 3, 8, 2.8, NL.hi, null);
-        nlOval(cx + 1, cy + 4, 9.5, 4.4, NL.belly, null);
-        // 两只小短爪
-        nlOval(cx - 5, cy + 7.5, 3.4, 2, NL.sh);
-        nlOval(cx + 7, cy + 7.5, 3.4, 2, NL.sh);
-        // 贱萌大脑袋
-        nlFace(cx + 11, cy - 2, 7.6, laugh);
-        // 伸长喷火龙嘴炮口
-        const mx = cx + 18, my = cy - 1;
-        nlOval(mx + 6, my + 1, 9.5, laugh ? 6.2 : 4.2, NL.body);
-        nlOval(mx + 12, my + 1, 4.2, laugh ? 4.8 : 2.6, NL.mouth, NL.out);
-        if (laugh) {
-          R(mx + 15, my - 3, 5, 8, P.fire[3]); R(mx + 20, my - 1, 4, 4, P.fire[2]);
-          R(mx + 16, my - 7, 2, 2, NL.hi); R(mx + 19, my + 5, 2, 2, NL.pink);
-        } else {
-          R(mx + 8, my - 1, 2, 1, NL.white); R(mx + 11, my - 1, 2, 1, NL.white);
-        }
-      });
-    },
-    cannon(x, y, o) {
-      const matCol = (SA.MATS[o.mt || 1] || SA.MATS[1]).chip;
-      R(x + 4, y + 40, 40, 7, NL.out); R(x + 5, y + 41, 38, 5, '#7b5835'); R(x + 17, y + 42, 14, 3, matCol);
-      const d = rcPx('cannon', o.k), laugh = (o.k || 0) >= 4;
-      turn(x + 22, y + 25, o.a, (X, Y) => {
-        const cx = X + x + 22 - d, cy = Y + y + 25;
-        // 霸王奶龙大卷尾 + 一排大橙刺
-        nlOval(cx - 17, cy + 8, 8, 4.8, NL.body);
-        nlOval(cx - 22, cy + 3, 4.5, 4.5, NL.body);
-        for (const [sx, sy] of [[-15, -2], [-12, -8], [-8, -13], [-3, -15]]) {
-          R(cx + sx, cy + sy, 5, 5, NL.out); R(cx + sx + 1, cy + sy + 1, 3, 3, NL.spike); R(cx + sx + 1, cy + sy + 1, 1, 1, NL.spikeHi);
-        }
-        // 大号圆滚滚身躯 + 奶白大肚腩
-        nlOval(cx - 2, cy + 4, 16, 15, NL.body);
-        nlOval(cx - 6, cy - 4, 7, 4, NL.hi, null);
-        nlOval(cx + 3, cy + 7, 10.5, 10, NL.belly, null);
-        // 肥脚丫与小胖爪
-        nlOval(cx - 5, cy + 16, 6, 3.2, NL.sh);
-        nlOval(cx + 8, cy + 16, 6, 3.2, NL.sh);
-        nlOval(cx + 10, cy + 5, 4.5, 3, NL.body);
-        // 大号呆萌龙首
-        nlFace(cx + 8, cy - 11, 10.5, laugh);
-        // 霸王奶龙大嘴炮口
-        const mx = cx + 17, my = cy - 9;
-        nlOval(mx + 8, my + 2, 12, laugh ? 8.2 : 5.4, NL.body);
-        nlOval(mx + 16, my + 2, 5.4, laugh ? 6.2 : 3.4, NL.mouth, NL.out);
-        if (laugh) {
-          R(mx + 20, my - 4, 7, 11, P.fire[3]); R(mx + 27, my - 2, 5, 7, P.fire[2]);
-          R(mx + 22, my - 9, 3, 3, NL.hi); R(mx + 25, my + 8, 3, 3, NL.pink);
-        } else {
-          R(mx + 11, my - 1, 3, 2, NL.white); R(mx + 15, my - 1, 2, 2, NL.white);
-        }
-      });
-    },
-  };
-  function setNailong(v) {
-    nailongMode = !!v;
-    try { localStorage.setItem(NAILONG_KEY, nailongMode ? '1' : '0'); } catch (e) {}
-    cache.clear();
-    return nailongMode;
-  }
   function sprite(id, q, f = { w: 2, h: 2 }) {
-    const nl = nailongMode && !!NAILONG_DRAW[id];
-    const key = (nl ? 'nl:' : '') + id + JSON.stringify(q);
+    const key = id + JSON.stringify(q);
     let cv = cache.get(key);
     if (!cv) {
       if (cache.size > 800) cache.clear();
@@ -3664,15 +3521,11 @@ SA.SPR = (() => {
       cv.width = f.w * S + pd.r + pd.l; cv.height = f.h * S + pd.t + (pd.b || BOT);
       cv.ox = pd.l; cv.oy = pd.t;
       ctx = cv.getContext('2d');
-      if (nl) {
-        NAILONG_DRAW[id](pd.l, pd.t, q);
-      } else {
-        DRAW[id](pd.l, pd.t, q);
-        attach(id, q, f, pd.l, pd.t);
-        (matPass || decorate)(cv, SA.MATS[q.mt || 1], pd.l, pd.t, DECOR_SKIP[id], bobAnchor(id, q, f, pd, cv));   // 每个材料（包括 T1 黄铜）都按 SA.PAL.mat 处理
-        if (OVER[id]) { ctx = cv.getContext('2d'); OVER[id](pd.l, pd.t, q); }        // 身份件（铆钉、铭牌、压力表）最后画，颜色不被材质换掉
-        if (UNDER[id]) { ctx = cv.getContext('2d'); ctx.globalCompositeOperation = 'destination-over'; UNDER[id](pd.l, pd.t, q); ctx.globalCompositeOperation = 'source-over'; }   // 背景齿轮：垫在最后面
-      }
+      DRAW[id](pd.l, pd.t, q);
+      attach(id, q, f, pd.l, pd.t);
+      (matPass || decorate)(cv, SA.MATS[q.mt || 1], pd.l, pd.t, DECOR_SKIP[id], bobAnchor(id, q, f, pd, cv));   // 每个材料（包括 T1 黄铜）都按 SA.PAL.mat 处理
+      if (OVER[id]) { ctx = cv.getContext('2d'); OVER[id](pd.l, pd.t, q); }        // 身份件（铆钉、铭牌、压力表）最后画，颜色不被材质换掉
+      if (UNDER[id]) { ctx = cv.getContext('2d'); ctx.globalCompositeOperation = 'destination-over'; UNDER[id](pd.l, pd.t, q); ctx.globalCompositeOperation = 'source-over'; }   // 背景齿轮：垫在最后面
       cache.set(key, cv);
     }
     return cv;
@@ -4310,7 +4163,6 @@ SA.SPR = (() => {
 
   return {
     PADX, drawModule, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound, giantLoader,
-    nailong: () => nailongMode, setNailong, nailongHas: (id) => !!NAILONG_DRAW[id],
     setMatPass: (fn) => { matPass = fn || null; cache.clear(); },
     useCtx: (c) => { ctx = c; }, R: (...a) => R(...a), disc: (...a) => disc(...a), line: (...a) => line(...a),
   };

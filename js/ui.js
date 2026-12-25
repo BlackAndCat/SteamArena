@@ -209,14 +209,6 @@ SA.UI = (() => {
       ...(SA.I18n?.locales?.() || []).filter(l => !l.current).map(l => ({ label: l.label, onClick: () => SA.I18n.setLocale(l.id) })),
       !SA.RELEASE ? { label: SA.Config.text("ui_38084d301e3f"), onClick: () => SA.Camp.dev.panel() } : null,
       SA.Scenes ? { label: SA.Config.text("ui_ca3bf7a57916", `${SA.Scenes.fxOn() ? SA.Config.text("ui_39eae64cfc41") : SA.Config.text("ui_5d0ae622f61f")}`), onClick: () => { SA.Scenes.setFx(!SA.Scenes.fxOn()); SA.toast && SA.toast(SA.Config.text("ui_0729b8049e2d", `${SA.Scenes.fxOn() ? SA.Config.text("ui_c771248e511f") : SA.Config.text("ui_3fd47edce45b")}`)); } } : null,
-      SA.SPR?.nailong ? { label: SA.Config.text("ui_nailong_mode", `${SA.SPR.nailong() ? SA.Config.text("ui_39eae64cfc41") : SA.Config.text("ui_5d0ae622f61f")}`), onClick: () => {
-        const on = SA.SPR.setNailong(!SA.SPR.nailong());
-        if (on) SA.Audio?.nailongLaugh?.({ vol: 0.95, force: true });
-        toast(SA.Config.text(on ? "ui_nailong_on" : "ui_nailong_off"));
-        if (SA.current === 'garage') SA.Editor?.open?.();
-        else if (SA.current === 'arena') SA.Arena?.render?.();
-        else if (SA.current === 'home') SA.Home?.open?.();
-      } } : null,
       // 横屏模式（js/orient.js）：手机浏览器转不过来时把整个游戏转 90° 显示；只给手机 / 平板看
       SA.Orient?.can() ? { label: SA.Config.text(SA.Orient.on() ? "orient_exit" : "orient_enter"), onClick: () => (SA.Orient.on() ? SA.Orient.exit() : SA.Orient.enter()) } : null,
       SA.Orient?.rotated() ? { label: SA.Config.text("orient_flip"), onClick: () => SA.Orient.flip() } : null,
@@ -1121,7 +1113,12 @@ SA.UI = (() => {
       SA.BattleAudio?.report?.(res.opts, tourWon || (promoted && finalWin) ? 'champion'
         : cleared ? 'qualified' : promoted ? 'rank' : 'ledger');
     };
-    const trophy = finalWin ? SA.Config.text('arena_challenge_complete') : null;
+    // 主线最后一场使用独立的短结算卡，避免把最终通关和普通夺冠提示混在一起。
+    const campaignClear = finalWin ? h('div', { class: 'report-next campaign-clear' },
+      h('b', {}, SA.Config.text('campaign_complete_title')),
+      h('div', {}, d.vehicle.name || '—'),
+      h('div', {}, SA.Config.text('campaign_complete_next'))) : null;
+    const trophy = !finalWin ? SA.Config.text('arena_challenge_complete') : null;
     // 缴获和战报核对同一份赛前海报。只提前列出已公示且实际到账的固定奖，保留教程图纸的揭晓。
     const posted = at?.ci > 0 ? at.rewardItems : res.mode === 'side' ? SA.Side.find(res.opts.sideId)?.ep.rewardItems : null;
     const announced = item => !item.salvage && (group === 'qualifier' || posted?.some(gift =>
@@ -1191,6 +1188,7 @@ SA.UI = (() => {
           // 只报价，实际修复仍由玩家在车间或出战板确认。免修和无损时不占用票面。
           reportOnly && cost ? h('div', { class: 'report-repair' }, SA.Config.text('result_repair_quote', money(cost))) : null,
           !promoted && promotion ? h('div', { class: 'warn' }, promotion) : null,
+          campaignClear,
           trophy ? h('div', { class: 'report-next' }, trophy) : null,
           // 同场入库的实物在同一张图纸上并排展示。教程仍保留逐件揭晓。
           received?.length ? giftGallery(received, reportOnly && at?.ci > 0, announced) : challenge ? resultArt(received, res) : null,
@@ -1204,6 +1202,7 @@ SA.UI = (() => {
       } else dialog(res.draw ? SA.Config.text("ui_53829b1ffb0b") : res.win ? SA.Config.text("ui_c328cf26a3fd") : SA.Config.text("ui_bd5cdcb6f4f6"), [
         heatRecord(res),
         reportStats(res, false),
+        campaignClear,
         trophy ? h('div', { class: 'report-next' }, trophy) : null,
         league ? bill : lines.map(l => h('div', { class: 'warn', style: 'border-left-color:var(--brass2)' }, l)),
         repairFree && !league ? h('div', { class: 'warn repair-free-note', style: 'border-left-color:var(--brass2)' }, SA.Config.text('ui_repair_free_done')) : null,

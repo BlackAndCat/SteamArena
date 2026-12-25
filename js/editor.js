@@ -267,6 +267,7 @@ SA.Editor = (() => {
     document.addEventListener('keydown', onKey);
     document.addEventListener('keydown', onShift);
     document.addEventListener('keyup', onShift);
+    document.addEventListener('pointerdown', dismissTip, true);
     window.addEventListener('blur', onShift);
     if (ro) ro.disconnect();
     ro = new ResizeObserver(fit);
@@ -552,6 +553,7 @@ SA.Editor = (() => {
       }
     }
     if (e.key === 'Escape') {
+      dismissTip();
       const key = e.target === cv && st.sel;
       cancelSelection();
       if (key) invEl.querySelector(`[data-page-key="inventory:${key}"]`)?.focus({ preventScroll: true });
@@ -630,6 +632,16 @@ SA.Editor = (() => {
   const overCanvas = (x, y) => { const rc = cv.getBoundingClientRect(); return x >= rc.left && x <= rc.right && y >= rc.top && y <= rc.bottom; };
 
   function say(text, err) { st.msg = { text, err: !!err, at: performance.now() }; }
+
+  // 车间辅助纸条只在当前操作需要时出现。任意点击先收起旧纸条，避免它挡住蓝图或把旧错误带到下一步。
+  function dismissTip() {
+    if (SA.current !== 'garage') return;
+    st.msg = null;
+    st.hover = st.hover?.keyboard ? st.hover : null;
+    tipEl?.setAttribute('hidden', '');
+    editorEl?.querySelectorAll?.('.px-bubble.on').forEach(bubble => bubble.classList.remove('on'));
+    SA.PX.ui?.tipHide?.();
+  }
 
   // ---------- 指针：点击 / 拖动 ----------
   // 库存、商店、车上点选和拖动共用取消逻辑；模块尚未落下时不扣库存，也不拆走原件。
@@ -2138,6 +2150,22 @@ SA.Editor = (() => {
     return { text: SA.Config.text("editor_5547c59f25d9", `${m.name}`, `${matName(cell.mt || 1)}`, `${Math.max(0, cell.hp)}`, `${SA.V.maxHp(cell)}`) };
   }
 
+  // 桌面纸条放到蓝图四周的空位，只有没有空位时才退回舞台边缘，不跟着鼠标盖住核心格子。
+  function placeDesktopTip() {
+    if (!tipEl || !stage || !cv) return;
+    const sr = stage.getBoundingClientRect(), cr = cv.getBoundingClientRect(), tr = tipEl.getBoundingClientRect();
+    const gap = 10, candidates = [
+      [cr.right + gap, cr.top], [cr.left - tr.width - gap, cr.top],
+      [cr.left, cr.bottom + gap], [cr.left, cr.top - tr.height - gap],
+    ];
+    const inside = (x, y) => x >= sr.left + 4 && y >= sr.top + 4 && x + tr.width <= sr.right - 4 && y + tr.height <= sr.bottom - 4
+      && (x + tr.width <= cr.left - gap || x >= cr.right + gap || y + tr.height <= cr.top - gap || y >= cr.bottom + gap);
+    const chosen = candidates.find(([x, y]) => inside(x, y));
+    const [x, y] = chosen || [Math.max(sr.left + 6, Math.min(sr.right - tr.width - 6, cr.right + gap)), Math.max(sr.top + 6, Math.min(sr.bottom - tr.height - 6, cr.top))];
+    tipEl.style.left = `${Math.round(x)}px`;
+    tipEl.style.top = `${Math.round(y)}px`;
+  }
+
   // 未扩建格子的斜线纹理（8×8 平铺）
   let hatchPat = null;
   function hatch() {
@@ -2485,10 +2513,6 @@ SA.Editor = (() => {
     // 与战斗共用被挡炮位。最后覆盖在选中、试装和落件闪光之上，付款后也不会被涂掉。
     if (!moved) {
       for (const { layer, r, c } of st.stats.blocked) fireSlash(...boxOf(v, layer, r, c), 0.97);
-      SA.V.each(v, (cell, r, c, layer) => {
-        if (layer === 'body' && M[cell.id].indirect && SA.V.fireFrontClearance(v, cell.id, r, c, cell)?.kind === 'indirect')
-          fireSlash(...boxOf(v, layer, r, c), 0.7);
-      });
     }
     const falls = supportPreview(O, t);
     if (falls) {
@@ -2527,9 +2551,8 @@ SA.Editor = (() => {
     tipEl.classList.toggle('support-tip', describe);
     if (describe && st.desktop) {
       tipEl.style.left = tipEl.style.top = '';
-    } else if (st.desktop && text && st.mouseX != null) {
-      tipEl.style.left = Math.max(4, Math.min(st.mouseX + 18, innerWidth - tipEl.offsetWidth - 8)) + 'px';
-      tipEl.style.top = Math.max(4, Math.min(st.mouseY + 22, innerHeight - tipEl.offsetHeight - 8)) + 'px';
+    } else if (st.desktop && text) {
+      placeDesktopTip();
     }
   }
 
