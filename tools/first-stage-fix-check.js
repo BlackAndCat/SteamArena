@@ -235,7 +235,7 @@ function run() {
   assert(battle.p.events.fire > shotsBefore, '第一关恢复后按开火键没有发射弹丸');
   // 车间「?」和战斗各六行。双足封存后不再列出其跳跃、下蹲操作。
   const editor = source('editor.js'), uiJs = source('ui.js');
-  assert(/class: 'ed-help'[^\n]*SA\.UI\.controls\(\)/.test(editor), '车间「?」没有打开操作一览');
+  assert(/!SA\.RELEASE \? h\('button', \{ class: 'ed-help'[^\n]*SA\.UI\.controls\(\)/.test(editor), '车间「?」应在正式版隐藏并在开发版打开操作一览');
   const rows = group => JSON.parse(uiJs.match(new RegExp(`rows\\('controls_${group}', (\\[[^\\]]+\\])\\)`))[1]);
   assert.deepStrictEqual(rows('g'), [1, 2, 3, 4, 5, 6]);
   assert.deepStrictEqual(rows('b'), [1, 2, 3, 4, 6, 7]);

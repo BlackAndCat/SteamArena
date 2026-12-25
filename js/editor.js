@@ -197,9 +197,9 @@ SA.Editor = (() => {
       st.reference = S.starterVehicle();
       if (S.invCount('track')) st.sel = 'track';
       // 首战不经过赛程板。利用组装时间预载两车首发声，空车和读档续装都按手里的起步零件准备。
-      if (!SA.RELEASE) {
+      {
         const first = S.arenaEntries('camp').find(e => e.next);
-        SA.BattleAudio?.prepareCampaign?.(st.reference, first.v, SA.Scenes.pick({ mode: 'campaign', storyKey: first.key }));
+        if (first) SA.BattleAudio?.prepareCampaign?.(st.reference, first.v, SA.Scenes.pick({ mode: 'campaign', storyKey: first.key }));
       }
     }
     if (st.plateOpen == null) st.plateOpen = window.innerWidth >= 1700;   // 展开的铭牌会盖住格子，默认收成一行
@@ -221,7 +221,7 @@ SA.Editor = (() => {
     repairEl = h('div', { class: 'ed-repair-slot' });
     exitsEl = h('div', { class: 'ed-exits' }, repairEl, leverEl);
     stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl, upCursor,
-      h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?'));
+      !SA.RELEASE ? h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?') : null);
     if (st.history) {
       const title = SA.Config.text('editor_undo_layout');
       st.undoButton = h('button', { class: 'ed-help ed-undo', hidden: true, 'data-page-key': 'editor:undo',

@@ -4,7 +4,8 @@ SA.WarAudio = (() => {
   const search = window.location?.search || '';
   // 普通入口默认使用已通过的混音。保留原声对照开关，旧版试驾和独立巨炮比稿仍按原方案播放。
   const comparison = /[?&]feel=(?:queen|[12]-(?:base|rules|motion|prev|v\d+))(?:&|$)/.test(search);
-  const enabled = !/[?&]warAudio=0(?:&|$)/.test(search) && (!comparison || /[?&]warAudio=1(?:&|$)/.test(search));
+  // 正式版部署不附带本机忽略的 audio/generated/war 参考库，避免静态托管出现 404 请求。
+  const enabled = !SA.RELEASE && !/[?&]warAudio=0(?:&|$)/.test(search) && (!comparison || /[?&]warAudio=1(?:&|$)/.test(search));
   const excluded = new Set(['biped', 'leg_spring', 'leg_booster', 'mech_helm', 'knight_gun',
     'knight_cannon', 'knight_shield', 'knight_hammer', 'knight_sword', 'knight_fist']);
   const fire = {}, hit = {}, broken = {}, ram = {}, bank = {};

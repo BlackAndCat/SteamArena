@@ -90,7 +90,7 @@ SA.BattleAudio = (() => {
   // 正式对战按关卡的首领标记选曲。独立试驾的两场分别试听普通版和首领版；
   // 内嵌的音效对照台、历史试驾及女王序战有各自的声音编排，不叠加这组短曲。
   function battleCues(opts) {
-    if (!opts || SA.RELEASE || opts.openingDuel) return null;
+    if (!opts || opts.openingDuel) return null;
     const demo = opts.trial?.round && !opts.trial.version && window.self === window.top;
     if (!demo && !opts.friendlyId && !['campaign', 'side', 'tournament', 'street'].includes(opts.mode)) return null;
     return opts.boss || (demo && opts.trial.round === 2)
@@ -402,7 +402,7 @@ SA.BattleAudio = (() => {
     // 同一个部件只在动作开始时响一次。表只属于当前声音实例，不写入战斗副本。
     const equipment = new WeakMap();
     let lastMines = new Set();
-    const b = B(), campaign = !SA.RELEASE && (b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
+    const b = B(), campaign = !!(b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
     const cues = battleCues(b?.opts);
     const sound = campaign ? { ...b?.trial, ...prepareCampaign(b.p.v, b.e.v, o.scene, b.opts.openingDuel) } : b?.trial || {};
     const war = campaign ? sound.war : prepareWar(b?.p?.v, b?.e?.v);

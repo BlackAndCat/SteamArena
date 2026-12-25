@@ -205,7 +205,7 @@ SA.UI = (() => {
   function settings() {
     const editing = SA.Text && SA.Text.isEditing();
     dialog(SA.Config.text("home_df3d58c7d84b"), [], [
-      { label: SA.Config.text('controls_title'), onClick: controls },
+      !SA.RELEASE ? { label: SA.Config.text('controls_title'), onClick: controls } : null,
       ...(SA.I18n?.locales?.() || []).filter(l => !l.current).map(l => ({ label: l.label, onClick: () => SA.I18n.setLocale(l.id) })),
       !SA.RELEASE ? { label: SA.Config.text("ui_38084d301e3f"), onClick: () => SA.Camp.dev.panel() } : null,
       SA.Scenes ? { label: SA.Config.text("ui_ca3bf7a57916", `${SA.Scenes.fxOn() ? SA.Config.text("ui_39eae64cfc41") : SA.Config.text("ui_5d0ae622f61f")}`), onClick: () => { SA.Scenes.setFx(!SA.Scenes.fxOn()); SA.toast && SA.toast(SA.Config.text("ui_0729b8049e2d", `${SA.Scenes.fxOn() ? SA.Config.text("ui_c771248e511f") : SA.Config.text("ui_3fd47edce45b")}`)); } } : null,

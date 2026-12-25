@@ -1172,7 +1172,7 @@ SA.Battle = (() => {
     const [x, y] = modCenter(def, imp.layer, imp.r, imp.c);
     // 跳弹先于实扣和落点通知，随事件带上弹源，避免靠上一次开火猜测交错射击的枪炮。
     emit('ricochet', { x: x, y: y, id: cell.id, back: att && att.x < def.x ? -1 : 1,
-      ...(B.trial?.contactAudio || (!SA.RELEASE && !B.headless && B.opts.mode === 'campaign')
+      ...(B.trial?.contactAudio || (!B.headless && B.opts.mode === 'campaign')
         ? { w: imp.sourceId, p: att === B.p, source: imp.source } : {}) });
     return cell.id === 'slope_armor' && chance === 1 ? 0 : dmg * T.RICOCHET_DAMAGE;
   }
@@ -3468,7 +3468,7 @@ SA.Battle = (() => {
         const res = advance(sh, sh.to, dt / n);
         if (sh.range && Math.hypot(sh.x - sh.originX, sh.y - sh.originY) > sh.range) { sh.done = true; continue; }
         if (!res) {
-          if (sh.big && (B.trial?.arenaShow || (!SA.RELEASE && !B.headless && B.opts.mode === 'campaign'))) passHull(sh);
+          if (sh.big && (B.trial?.arenaShow || (!B.headless && B.opts.mode === 'campaign'))) passHull(sh);
           continue;
         }
         sh.done = true;

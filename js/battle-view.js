@@ -521,7 +521,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     if (BA) {
       // 主线只把碰撞强度交给声音，不合并飘字，也不触发试驾镜头。
-      const ram = type === 'ram' && !data.punch && !SA.RELEASE && B.opts.mode === 'campaign';
+      const ram = type === 'ram' && !data.punch && B.opts.mode === 'campaign';
       BA.event(type, ram ? collisionCue(data) : data);
     }
     if (type === 'fire' || type === 'hit' || type === 'break' || type === 'impact' || type === 'ram' || type === 'final') battleFx(type, data);
@@ -3399,7 +3399,7 @@ SA.BattleView.create = function createBattleView(api) {
     clearInput();
     SA.UI.dialog(SA.Config.text('battle_view_paused'), hud.clock && !hud.clock.disabled ? [scoreCard()] : [], [
       ...(!B.opening ? [{ label: SA.Config.text(isRoute() ? 'route_recall' : 'battle_view_retreat'), onClick: () => { if (hud.leave) hud.leave(); } }] : []),
-      { label: SA.Config.text('controls_title'), onClick: () => SA.UI.controls() },
+      ...(!SA.RELEASE ? [{ label: SA.Config.text('controls_title'), onClick: () => SA.UI.controls() }] : []),
     ], SA.Config.text('battle_view_continue'));
   }
 

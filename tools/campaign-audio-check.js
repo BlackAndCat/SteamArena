@@ -594,8 +594,13 @@ for (const draw of [true, false]) {
   audio.dispose();
 }
 
-// 发行与其他玩法保留原通路，开发战役的配乐不会串入下一种模式。
-for (const [mode, release] of [['campaign', true], ['friendly', false], ['tournament', false]]) {
+// 正式版战役同样启用正式配乐与场地音效；其他玩法保留原通路，不串入战役配乐。
+{
+  const count = music.length, { b, audio } = start('qual', 'campaign', true);
+  assert.equal(music.length, count + 1, '正式版战役应播放背景配乐');
+  assert(b.trial == null); audio.stop(); audio.dispose();
+}
+for (const [mode, release] of [['friendly', false], ['tournament', false]]) {
   const count = music.length, { b, audio } = start('qual', mode, release);
   audio.event('fire', { p: true, id: 'mg_s' });
   assert.equal(music.length, count); assert(heard.includes('gun.shot'));

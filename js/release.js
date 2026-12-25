@@ -1,5 +1,5 @@
-// 发行归档在打包副本中设置这些值；开发目录默认保留完整功能。
+// 正式版入口配置：部署于 Git 静态站点，隐藏开发者模式、操作一览与页面管理。
 window.SA = window.SA || {};
-SA.RELEASE = false;
+SA.RELEASE = true;
 SA.RELEASE_CHAPTERS = 6;
-SA.RELEASE_VERSION = 'dev';
+SA.RELEASE_VERSION = '20261225';
