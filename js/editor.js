@@ -1659,6 +1659,48 @@ SA.Editor = (() => {
         cell.armorTrait = id; SA.fixCell(cell); SA.UI.closeModal(); changed();
       } }, SA.Config.text(key)))));
   }
+  // 车体框架独立于模块属性卡，使用极简规格列表与黑白剪影占位，不显示内部派系代号。
+  function hullDialog() {
+    if (st.first || stageWorkbench() || routeMode()) return;
+    const current = veh().hullId, missing = veh().hullGhosts || [];
+    const allowName = id => SA.Config.text(`editor_hull_allow_${id}`) || id;
+    const spec = hull => {
+      const boiler = hull.boilerMax ? M[hull.boilerMax]?.name || hull.boilerMax : SA.Config.text('editor_hull_free');
+      const weapon = hull.weapon?.max == null ? SA.Config.text('editor_hull_free')
+        : SA.Config.text('editor_hull_weapon_count', hull.weapon.max, (hull.weapon.allow || []).map(allowName).join('、'));
+      const melee = SA.Config.text(`editor_hull_melee_${hull.melee === 'none' ? 'none' : hull.melee === 'strong' ? 'strong' : 'normal'}`);
+      return [
+        SA.Config.text('editor_hull_envelope', hull.envelope.cols, hull.envelope.rows),
+        SA.Config.text('editor_hull_load', hull.loadKg == null ? SA.Config.text('editor_hull_free') : SA.tons(hull.loadKg)),
+        SA.Config.text('editor_hull_boiler', boiler),
+        SA.Config.text('editor_hull_cockpit', hull.cockpitMax == null ? SA.Config.text('editor_hull_free') : hull.cockpitMax),
+        SA.Config.text('editor_hull_weapons', weapon),
+        SA.Config.text('editor_hull_melee', melee),
+      ];
+    };
+    const cards = SA.S.hullList().map(hull => {
+      const unlocked = SA.S.hullUnlocked(hull.id), active = hull.id === current;
+      const action = active ? SA.Config.text('editor_hull_current')
+        : unlocked ? SA.Config.text('editor_hull_switch')
+        : hull.free ? SA.Config.text('editor_hull_locked')
+        : `${SA.Config.text('editor_hull_buy')} ${money(SA.S.hullPrice(hull.id))}`;
+      const click = () => {
+        if (!unlocked) { if (hull.free || !has('shop') || !SA.S.buyHull(hull.id)) return; }
+        else if (!SA.S.switchHull(hull.id)) return;
+        SA.UI.closeModal(); changed();
+      };
+      return h('section', { class: `panel-section hull-card${active ? ' active' : ''}` },
+        h('div', { class: 'panel-row' },
+          h('span', { class: 'hull-silhouette', style: 'display:inline-block;width:42px;height:18px;background:#111;border:2px solid #777;filter:grayscale(1)' }, ' '),
+          h('b', {}, hull.name), active ? h('span', { class: 'muted' }, ` · ${SA.Config.text('editor_hull_current')}`) : null),
+        h('div', { class: 'muted' }, spec(hull).join(' · ')),
+        h('button', { class: `btn small ${active ? '' : 'primary'}`, disabled: active || (!unlocked && (hull.free || !has('shop') || d().money < SA.S.hullPrice(hull.id))), onclick: click }, action));
+    });
+    const missingView = missing.length ? h('section', { class: 'panel-section' },
+      h('b', {}, SA.Config.text('editor_hull_missing')), h('div', { class: 'muted' }, missing.map(x => `${M[x.id]?.name || x.id} ×${x.count}`).join('、')),
+      h('button', { class: 'btn small primary', disabled: !has('shop'), onclick: () => { if (SA.S.buyHullMissing(current)) { SA.UI.closeModal(); changed(); } } }, SA.Config.text('editor_hull_buy_missing'))) : null;
+    SA.UI.openModal(SA.Config.text('editor_hull_frame'), [missingView, ...cards].filter(Boolean));
+  }
   function renderTools() {
     toolsEl.innerHTML = '';
     const title = (t, extra) => h('div', { class: 'panel-title' }, h('b', {}, t), extra);
@@ -1677,6 +1719,7 @@ SA.Editor = (() => {
     const picked = st.pick && veh()[st.pick.layer]?.[st.pick.r]?.[st.pick.c];
     const workshopActions = !st.first && !stageWorkbench() && !routeMode() ? h('div', { class: 'panel-row' },
       h('button', { class: 'btn small primary', onclick: upgradeDialog }, SA.Config.text('editor_upgrade_tree')),
+      h('button', { class: 'btn small', onclick: hullDialog }, SA.Config.text('editor_hull_frame')),
       picked?.id === 'armor_heavy' ? h('button', { class: 'btn small', onclick: () => armorTraitDialog(picked) }, SA.Config.text('editor_armor_trait')) : null) : null;
     toolsEl.append(title(SA.Config.text("editor_7d9c9bca7baf"), h('span', { class: 'muted' }, SA.Config.text("editor_a96bcf971039", `${owned}`))),
       workshopActions,

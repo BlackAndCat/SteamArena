@@ -75,16 +75,15 @@
     "extra": [18, 25, 26, 31, 33],
     "side": ["garden.1", "garden.2", "garden.3", "garden.4", "deep.1"],
     "kits": {
-      "3": { "feat": ["shop"], "prize": 80, "items": [
-        { "id": "open_frame", "mt": 1, "count": 2 }
-      ] },
+      "3": { "feat": ["shop"], "prize": 80, "items": [] },
       "6": { "feat": ["street"], "refitBonus": 95, "shop": ["armor_heavy", "autoloader", "side_cannon"], "items": [
         { "id": "cannon", "mt": 2, "count": 1 }
       ] },
       "10": { "feat": ["blueprints"], "shop": ["condenser", "radiator"], "items": [
         { "id": "quad", "mt": 3, "count": 3 }
       ] },
-      "16": { "items": [{ "id": "cockpit", "mt": 4, "count": 1 }] }
+      "16": { "items": [{ "id": "cockpit", "mt": 4, "count": 1 }] },
+      "28": { "items": [{ "id": "open_frame", "mt": 1, "count": 2 }] }
     }
   },
   "economy": {

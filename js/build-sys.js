@@ -6,6 +6,7 @@ SA.BUILD_SYS += '+module-property-workbench'; // 模块文字与玩法属性工�
 SA.BUILD_SYS += '+home-text-api'; // 院子闲谈与人物提示的动态默认文案接口。
 SA.BUILD_SYS += '+explicit-water-only'; // 开局储水只取模块明确配置的容量。
 SA.BUILD_SYS += '+cooling-water-final'; // 锅炉供能独立于储水，储水只用于冷却。
+SA.BUILD_SYS += '+hull-frame-v2'; // 车体固定承重、包络与军备约束，履带和四足底盘解耦，含历史车体蓝图。
 SA.BUILD_SYS += '+direct-fire-install+friendly-material-variants'; // 直射炮正前方安装检查与友谊赛临时材料变体。
 SA.BUILD_SYS += '+module-editor-save'; // 模块工作台记住文件授权并支持 Ctrl/Cmd+S 保存。
 SA.BUILD_SYS += '+stage-car-name-workbench'; // 关卡车工作台恢复像素车间并分别保存关卡名与车名。

@@ -30,6 +30,9 @@ SA.S = (() => {
       news: SA.RULES.initial.news,
       // 双线升级树只保存已购买节点，节点定义统一来自 rules.json。
       upgrades: { workshop: {}, driver: {} },
+      // 车体设计图和各车体独立蓝图。内部派系字段只存在配置，不写入玩家界面数据。
+      hulls: { unlocked: ['wellington'], purchased: ['wellington'] },
+      hullBlueprints: {},
     };
   }
 
@@ -55,11 +58,31 @@ SA.S = (() => {
     d.camp.grid = SA.V.fullGrid();         // 新旧存档均开放完整车间，旧扩建进度不限制可用空间
     if (oldArmor) for (const k in d.inv || {}) if (SA.parseKey(k).id === 'armor') d.inv[k] *= 2;
     fixModules(d);
+    normalizeHulls();
     // 放不下的旧加压舱保留材料、耐久和改装后入库；清空待退清单，刷新不重复补偿。
     if (!parked?.vehicle) for (const cell of d.vehicle.migrationStock || []) addInv(cell.id, 1, cell.mt || 1, cell);
     delete d.vehicle.migrationStock;
     if (parked) finishBipedArchive(parked);
     return d;
+  }
+
+  // 迁移旧存档的车体字段，并确保当前车辆所属车体始终可用。历史车辆按 vehicle.js 的规则归类。
+  function normalizeHulls() {
+    const list = SA.V.hullList?.() || [], valid = new Set(list.map(hull => hull.id));
+    const defaultId = valid.has('wellington') ? 'wellington' : list[0]?.id;
+    d.hulls ||= {};
+    d.hulls.unlocked = [...new Set((d.hulls.unlocked || []).filter(id => valid.has(id)))];
+    d.hulls.purchased = [...new Set((d.hulls.purchased || []).filter(id => valid.has(id)))];
+    if (defaultId && !d.hulls.unlocked.length) d.hulls.unlocked.push(defaultId);
+    if (defaultId && !d.hulls.purchased.length) d.hulls.purchased.push(defaultId);
+    d.hullBlueprints ||= {};
+    const current = d.vehicle?.hullId && valid.has(d.vehicle.hullId) ? d.vehicle.hullId : defaultId;
+    if (current) {
+      d.vehicle.hullId = current;
+      if (!d.hulls.unlocked.includes(current)) d.hulls.unlocked.push(current);
+      if (!d.hulls.purchased.includes(current)) d.hulls.purchased.push(current);
+    }
+    for (const id of Object.keys(d.hullBlueprints)) if (!valid.has(id)) delete d.hullBlueprints[id];
   }
   // 正式档先保留未经格式修正的原件，再做一次迁移；普通档不创建封存副本。
   // 实例库存同时占用 inv 聚合数量，骑士改造通用件只扣对应实例，不封存同款普通件。
@@ -278,6 +301,100 @@ SA.S = (() => {
     if (--d.inv[k] <= 0) delete d.inv[k];
     return cell;
   }
+  // 取库存里该模块最高材料的一件，供车体默认预设和缺件补装使用。
+  function takeAvailableHullPart(id) {
+    const mts = [];
+    for (const key in d.inv) { const p = SA.parseKey(key); if (p.id === id && d.inv[key] > 0) mts.push(p.mt); }
+    const mt = Math.max(...mts, 0);
+    return mt ? takeStock(id, mt) : null;
+  }
+  const hullList = () => SA.V.hullList?.() || [];
+  const hullInfo = id => hullList().find(hull => hull.id === id) || null;
+  const hullUnlocked = id => !!hullInfo(id) && !!d.hulls?.unlocked?.includes(id);
+  const hullPrice = id => {
+    const hull = hullInfo(id);
+    return hull?.free ? 0 : Number(hull?.price ?? (250 + (hull?.tier || 1) * 250));
+  };
+  function unlockHull(id) {
+    if (!hullInfo(id)) return false;
+    normalizeHulls();
+    let changed = false;
+    if (!d.hulls.unlocked.includes(id)) { d.hulls.unlocked.push(id); changed = true; }
+    if (!d.hulls.purchased.includes(id)) { d.hulls.purchased.push(id); changed = true; }
+    if (changed) save();
+    return changed;
+  }
+  function buyHull(id) {
+    const hull = hullInfo(id);
+    if (!hull || hull.free || hullUnlocked(id) || !SA.Camp?.has?.('shop')) return false;
+    const price = hullPrice(id);
+    if (d.money < price) return false;
+    d.money -= price;
+    d.hulls.unlocked.push(id); d.hulls.purchased.push(id);
+    save();
+    return true;
+  }
+  function stashHullVehicle(v) {
+    SA.V.each(v, cell => addInv(cell.id, 1, cell.mt || 1, cell));
+  }
+  function restoreHullBlueprint(saved, id, name) {
+    const next = SA.V.create(name, id), missing = (saved.hullGhosts || []).map(x => ({ ...x }));
+    SA.V.each(saved, (savedCell, r, c, layer) => {
+      const uniqueKey = SA.uniqueRule(savedCell)?.key;
+      const item = takeStock(savedCell.id, savedCell.mt || 1, uniqueKey);
+      if (!item) { const old = missing.find(x => x.id === savedCell.id); if (old) old.count++; else missing.push({ id: savedCell.id, count: 1 }); return; }
+      Object.assign(item, JSON.parse(JSON.stringify(savedCell)));
+      delete item.workshopTrial;
+      SA.fixCell(item);
+      if (SA.V.boxInHull(next, r, c, SA.fp(item.id).w, SA.fp(item.id).h)) SA.V.mount(next, item, r, c);
+      else {
+        addInv(item.id, 1, item.mt || 1, item);
+        const old = missing.find(x => x.id === item.id); if (old) old.count++; else missing.push({ id: item.id, count: 1 });
+      }
+    });
+    next.hullGhosts = missing.filter(x => x.count > 0);
+    return next;
+  }
+  // 切换车体先保存当前布局并退回库存，再恢复目标蓝图或按出厂预设装配，缺件只记录虚影数据。
+  function switchHull(id) {
+    normalizeHulls();
+    if (!hullUnlocked(id)) return false;
+    const old = d.vehicle, oldId = old.hullId || 'wellington';
+    d.hullBlueprints[oldId] = SA.V.clone(old);
+    stashHullVehicle(old);
+    const saved = d.hullBlueprints[id];
+    let next;
+    if (saved) next = restoreHullBlueprint(saved, id, old.name);
+    else {
+      next = SA.V.create(old.name, id);
+      SA.V.applyHullPreset(next, id, { take: takeAvailableHullPart, release: item => addInv(item.id, 1, item.mt || 1, item) });
+      d.hullBlueprints[id] = SA.V.clone(next);
+    }
+    d.vehicle = next;
+    save();
+    return true;
+  }
+  function installHullPreset(id = d.vehicle.hullId) {
+    if (!hullUnlocked(id)) return false;
+    d.vehicle.hullId = id;
+    SA.V.applyHullPreset(d.vehicle, id, { take: takeAvailableHullPart, release: item => addInv(item.id, 1, item.mt || 1, item) });
+    d.hullBlueprints[id] = SA.V.clone(d.vehicle);
+    save();
+    return true;
+  }
+  // 一键购买并补装当前车体的缺件。库存已有的零件优先被预设使用，不能重复扣款。
+  function buyHullMissing(id = d.vehicle.hullId) {
+    if (!hullUnlocked(id) || d.vehicle.hullId !== id || !SA.Camp?.has?.('shop')) return false;
+    const missing = d.vehicle.hullGhosts || [], bought = [];
+    for (const item of missing) {
+      for (let i = 0; i < (item.count || 0); i++) if (buy(item.id, 1)) bought.push(item.id);
+    }
+    if (!bought.length) return false;
+    SA.V.applyHullPreset(d.vehicle, id, { take: takeAvailableHullPart, release: item => addInv(item.id, 1, item.mt || 1, item) });
+    d.hullBlueprints[id] = SA.V.clone(d.vehicle);
+    save();
+    return true;
+  }
   const invCount = (id) => Object.keys(d.inv).reduce((a, k) => a + (SA.parseKey(k).id === id ? d.inv[k] : 0), 0);
   // 从库存取出一个该模块，优先拿材料最好的；返回材料等级，没有就返回 0
   function takeBest(id) {
@@ -334,6 +451,7 @@ SA.S = (() => {
     return { ...tree, owned: JSON.parse(JSON.stringify(d.upgrades || { workshop: {}, driver: {} })) };
   }
   function upgradeEffect(key) {
+    if (!d) return 0;
     let total = 0;
     for (const node of upgradeNodes()) if (d.upgrades?.[node.branch]?.[node.id]) total += Number(node.effect?.[key] || 0);
     return total;
@@ -1546,6 +1664,10 @@ SA.S = (() => {
         // 只把已抽出的实物交给缴获窗口，避免刚分配的候选在展示时被重新抽取。
         const survivors = SA.Camp.eligibleSalvage(res.survivors || [], stage?.challenge.gift.id);
         const r = camp ? SA.Camp.win(stage) : null;
+        if (camp) {
+          const enemyHull = res.opts?.enemyVehicle?.hullId || stage?.vehicle?.hullId;
+          if (enemyHull) unlockHull(enemyHull);
+        }
         const loot = SA.Camp.salvageOptions(survivors, !camp);
         if (loot.length) pre.push({ kind: 'salvage', survivors: loot });
         else if (!camp) lines.push(SA.Config.text("state_af3d68d7645f"));
@@ -1809,5 +1931,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, buyUpgrade, resetDriverUpgrades, upgradeEffect };
+  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, hullInfo, hullUnlocked, hullPrice, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, buyUpgrade, resetDriverUpgrades, upgradeEffect };
 })();

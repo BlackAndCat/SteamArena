@@ -313,8 +313,13 @@ SA.Camp = (() => {
   function backfill() {
     const C = c();
     const armory = !C.armoryGranted;
-    // 友谊赛开放时给两座框架。旧档按第三场胜场与解锁记录补齐，卖掉或装车后不会再发。
-    const frames = !C.mods.includes('open_frame') && crownWins(C) >= 3;
+    // 镂空框架延后到第 28 场。旧档达到该节点但尚未领到实物时，按新套件补发。
+    const frameNode = league.camp.find(number => number >= 28 && number <= 32) || 28;
+    const ownsFrame = C.openFrameGranted || C.mods.includes('open_frame') || owns('open_frame', 1);
+    const reachedFrameNode = SA.CAMPAIGN.some((ch, ci) => ch.stages.some((st, si) =>
+      st.challenge.number === frameNode && beaten(ci, si, C)));
+    const frames = !ownsFrame && reachedFrameNode;
+    let frameIssued = false;
     // 已经打完十五关的旧挑战档继续面对第十六关。只补这次新增的赠品，售出的原奖励不会重发。
     const expand = !C.roster;
     if (expand) C.roster = 2;   // 旧十五关档按原来的赠品表回填，不能把已售的水罐再次送回。
@@ -323,7 +328,7 @@ SA.Camp = (() => {
     // 迁移前用旧游标复原胜场及原本已发的物品种类。卖掉、装车或用掉都算已发。
     const migrate = !C.rivals, issued = new Set();
     if (migrate) {
-      if (C.mods.includes('open_frame')) issued.add('open_frame');
+      if (ownsFrame) issued.add('open_frame');
       C.rivals = {};
       SA.CAMPAIGN.forEach((ch, ci) => ch.stages.forEach((st, si) => {
         if (!passed(ci, si, C)) return;
@@ -359,12 +364,17 @@ SA.Camp = (() => {
         const s = stage(ci, si) || raw;
         applyUnlock(s.unlock, true);
         if (migrate) giveItems(league.kits[s.challenge.number]?.items.filter(item => !issued.has(item.id)), []);
-        else if (frames && s.challenge.number === 3) giveItems(s.rewardItems.filter(item => item.id === 'open_frame'), []);
+        else if (frames && !frameIssued && s.challenge.number === frameNode) {
+          giveItems(s.rewardItems.filter(item => item.id === 'open_frame'), []);
+          frameIssued = true;
+          C.openFrameGranted = true;
+        }
         if (expand) giveItems(s.challenge.extras?.filter(item => !armoryIds.has(item.id)), []);
       });
       if (C.done || ci < C.ch) applyUnlock(ch.unlock, true);
     });
     for (const id of qualifierUnlocked(C)) if (!C.mods.includes(id)) C.mods.push(id);
+    if (C.done) SA.S.unlockHull?.('royal_free_frame');
     if (migrate || expand || armory || oldSchedule || frames) {
       if (expand && C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
       C.armoryGranted = true;
@@ -431,6 +441,7 @@ SA.Camp = (() => {
     if (crown) C.st++;
     // 固定模块奖励只由首次通关发放；读档补解锁和重打均不会经过此处。
     out.received = giveItems(st.rewardItems, out.lines, st.challenge.gift.id);
+    if (st.rewardItems?.some(item => item.id === 'open_frame')) C.openFrameGranted = true;
     if (st.drop) {
       SA.S.addIngots(st.drop);
       for (const k in st.drop) out.lines.push(SA.Config.text('camp_drop_ingot', SA.INGOTS[k].name, st.drop[k]));
@@ -441,7 +452,12 @@ SA.Camp = (() => {
       if (unfinished(st.chapter)) return finish();
       applyUnlock(st.chapter.unlock);
       if (st.chapter.unlock) out.unlocks.push({ title: SA.Config.text('camp_new_feature'), u: st.chapter.unlock });
-      if (C.ch + 1 >= SA.CAMPAIGN.length) { C.done = true; C.st = st.chapter.stages.length; }
+      if (C.ch + 1 >= SA.CAMPAIGN.length) {
+        C.done = true;
+        C.st = st.chapter.stages.length;
+        // 终局冠军赛完成后，把自由蓝图交给存档层登记。可选钩子保持旧存档和工具模式兼容。
+        SA.S.unlockHull?.('royal_free_frame');
+      }
       else { C.ch++; C.st = 0; }
     }
     skipOptional(C);

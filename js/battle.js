@@ -142,8 +142,8 @@ SA.Battle = (() => {
     }
     const vehicleStats = SA.V.stats(s.v);
     s.bipedParts = SA.V.bipedParts(s.v);
-    s.loadKg = vehicleStats.loadKg; s.dryLoadKg = vehicleStats.loadKg - vehicleStats.water; s.load = vehicleStats.load;
-    s.loadSpeedFactor = SA.Phys.loadSpeedFactor(s.dryLoadKg + s.water, s.load);
+    s.loadKg = vehicleStats.loadKg; s.dryLoadKg = vehicleStats.loadKg - vehicleStats.water; s.load = vehicleStats.load; s.hullFree = !!vehicleStats.hullFree;
+    s.loadSpeedFactor = s.hullFree ? 1 : SA.Phys.loadSpeedFactor(s.dryLoadKg + s.water, s.load);
     s.speedBoost = vehicleStats.speedBoost;
     s.speedMul = (supply <= 0 ? 0 : driveKw ? Math.min(s.speedBoost, Math.max(0, supply - equip) / driveKw) : 1) * armorSpeedFactor * s.loadSpeedFactor;
     s.balance = vehicleStats.balance || '无底盘';
@@ -1998,7 +1998,7 @@ SA.Battle = (() => {
   const crouchStable = s => s.chassisId === 'biped' && s.crouch >= 0.999 && !s.bipedLegDead && !s.bipedHipDead && !s.airDuration && !s.jumpCharge && Math.abs(s.vx) < 5;
   function canJump(s) {
     return s.chassisId === 'biped' && !s.dead && !s.bipedLegDead && !s.bipedHipDead && s.balance === '平衡'
-      && s.loadKg <= s.load && s.bipedParts.spring.length > 0 && s.jumpCooldown <= 0 && !s.airDuration && !s.crouch && !s.crouchHeld;
+      && (s.hullFree || s.loadKg <= s.load) && s.bipedParts.spring.length > 0 && s.jumpCooldown <= 0 && !s.airDuration && !s.crouch && !s.crouchHeld;
   }
   function updateBiped(s, dt) {
     if (s.chassisId !== 'biped') return;
@@ -2010,11 +2010,11 @@ SA.Battle = (() => {
     }
     if (s.jumpCharge > 0) {
       // 蓄力途中失去腿、胯或跳跃件会取消起跳，不能借上一帧缓存继续跳。
-      if (s.bipedLegDead || s.bipedHipDead || !s.bipedParts.spring.length || s.balance !== '平衡' || s.loadKg > s.load) s.jumpCharge = 0;
+      if (s.bipedLegDead || s.bipedHipDead || !s.bipedParts.spring.length || s.balance !== '平衡' || (!s.hullFree && s.loadKg > s.load)) s.jumpCharge = 0;
       else {
         s.jumpCharge = Math.max(0, s.jumpCharge - dt);
         if (!s.jumpCharge) {
-          const spring = s.bipedParts.spring[0].cell, ratio = clamp(s.loadKg / Math.max(1, s.load), 0, 1);
+          const spring = s.bipedParts.spring[0].cell, ratio = s.hullFree ? 0 : clamp(s.loadKg / Math.max(1, s.load), 0, 1);
           // 蹬缸每跳需求 12kJ，供汽以 kW×0.15s 加上蓄压罐 kJ 表示；冷却储水不作汽库存。
           const steamNeed = 12, direct = Math.max(0, s.supply - s.equip) * 0.15;
           const stored = Math.min(s.store || 0, Math.max(0, steamNeed - direct));
@@ -2237,7 +2237,7 @@ SA.Battle = (() => {
     // 每帧按剩水重算质量；锅炉供能不受冷却储水限制。
     s.mass = Math.max(T.MASS_MIN_TONS, (s.dryKg + s.water) / 1000);
     s.loadKg = s.dryLoadKg + s.water;
-    s.loadSpeedFactor = SA.Phys.loadSpeedFactor(s.loadKg, s.load);
+    s.loadSpeedFactor = s.hullFree ? 1 : SA.Phys.loadSpeedFactor(s.loadKg, s.load);
     s.driveKw = SA.Phys.driveKw(s.mass * 1000, s.speed);
     s.demand = s.equip + s.driveKw;
     const baseSupply = s.supply;
