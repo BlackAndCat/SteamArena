@@ -3993,3 +3993,16 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
   background: linear-gradient(180deg, rgba(186, 94, 34, .94) 0%, rgba(132, 54, 16, .96) 100%);
   color: #fff9e6;
 }
+
+/* 移动端左摇杆斜上推爬坡微光小上箭头（仅触发时浮现，零新增按钮） */
+.bt.touchui .bt-stick.climbing::before {
+  content: '▲';
+  position: absolute;
+  left: 50%;
+  top: -16px;
+  transform: translateX(-50%);
+  font: 900 12px/1 sans-serif;
+  color: #ffe07d;
+  text-shadow: 0 1px 4px #000, 0 0 8px rgba(255, 212, 92, .8);
+  pointer-events: none;
+}

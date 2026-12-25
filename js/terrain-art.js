@@ -12,7 +12,7 @@ SA.TerrainArt = (() => {
   const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
   // 静态层：土坡 + 泥地，按世界坐标画（W × H，只画一次）。ground[x] = 这一列的地面高度，GROUND = 平地高度
-  function layer(ground, mud, W, H, GROUND) {
+  function layer(ground, mud, W, H, GROUND, theme = '') {
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
@@ -54,6 +54,27 @@ SA.TerrainArt = (() => {
         else if (r < 0.1) { px(qx, qy, P.dark[1], 2, 2); px(qx, qy, P.dark[3]); }                                  // 煤块
       }
 
+    if (theme === 'snow') {
+      // ---- 雪地：厚积霜雪 + 冰蓝雪脊 + 晶亮高光（履带易打滑，四足稳健）----
+      for (const [a, b] of mud) {
+        for (let x = Math.floor(a); x < b; x++) {
+          const e = Math.min(x - a, b - 1 - x);
+          const drift = e < 6 ? 1 : e < 16 ? 2 : 3 + ((hash(x >> 3, 2) > 0.65) ? 1 : 0);
+          const s = top(x) - drift;
+          const depth = Math.min(8, 3 + Math.floor(e / 4));
+          px(x, s - 1, '#587187');               // 冰蓝冷影外轮廓
+          px(x, s, '#f2f7fb');                   // 受光雪顶
+          for (let y = s + 1; y < top(x) + depth; y++) {
+            const d = y - s;
+            const col = d < 2 ? '#e4eef6' : d < 4 ? '#c5d7e6' : bayer(x, y) < (d - 4) / 5 ? '#7c94a8' : '#a3bacd';
+            px(x, y, col);
+          }
+          if (hash(x, 11) < 0.04 && e > 4) px(x, s, '#ffffff');
+          if (hash(x >> 2, 7) < 0.35 && e > 6) px(x, s + 2, '#9eb7cb');
+        }
+      }
+      return c;
+    }
     // ---- 泥地：一滩湿泥，微微鼓出地面 ----
     // 泥唇（受光亮边）→ 湿亮的表面带反光条纹 → 深色泥身往地下渗；两头 1px 台阶收窄，外轮廓用最暗阶
     for (const [a, b] of mud) {
@@ -243,5 +264,279 @@ SA.TerrainArt = (() => {
     return tiles;
   }
 
-  return { layer, crate, rubble, profileTiles };
+
+  // ---------- 阶段 4 维多利亚工业像素地形（高架、斜坡、山体隧道、巨石、飘动战旗、雪地、单桥界桩）----------
+  // 立体高架 / 单桥：受光钢轨顶面 + 铆钉大梁 + 镂空 X 铁桁架 + 红砖桥墩（下层平地通透可见）
+  function viaduct(g, upper, groundAt, GROUND) {
+    const x0 = Math.round(upper.x0), x1 = Math.round(upper.x1), w = x1 - x0;
+    if (w <= 0) return;
+    const y = Math.round(groundAt((x0 + x1) / 2) - upper.h);
+    const R = (x, yy, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, yy, ww, hh); };
+    // 1. 砖砌桥墩（两端 + 每 ~180px 一根，落到地面以下 2px）
+    const spans = Math.max(1, Math.round(w / 180));
+    for (let i = 0; i <= spans; i++) {
+      const px = Math.round(x0 + (w - 14) * (i / spans));
+      const floor = Math.round(groundAt(px + 7));
+      const ph = Math.max(0, floor - (y + 10));
+      if (ph <= 0) continue;
+      R(px - 1, y + 10, 16, ph + 2, BRK[0]);
+      R(px, y + 10, 14, ph + 1, BRK[2]);
+      R(px, y + 10, 3, ph, BRK[3]);
+      R(px + 11, y + 10, 3, ph, BRK[1]);
+      for (let yy = y + 14; yy < floor; yy += 6) {
+        R(px, yy, 14, 1, BRK[0]);
+        R(px + ((yy / 6) % 2 ? 4 : 9), yy - 5, 1, 5, BRK[1]);
+      }
+      // 墩顶压顶石
+      R(px - 2, y + 9, 18, 3, CAP[0]);
+      R(px - 1, y + 9, 16, 1, CAP[2]);
+    }
+    // 2. 桥下通透 X 型铁桁架（仅高 18px，不挡下层走车视线）
+    const trussH = Math.min(20, Math.max(10, GROUND - y - 12));
+    const step = 24;
+    R(x0, y + 9 + trussH, w, 3, IRN[0]);
+    R(x0, y + 10 + trussH, w, 1, IRN[2]);
+    g.strokeStyle = IRN[1]; g.lineWidth = 2;
+    g.beginPath();
+    for (let sx = x0; sx < x1; sx += step) {
+      const ex = Math.min(x1, sx + step);
+      g.moveTo(sx + 1, y + 10); g.lineTo(sx + 1, y + 10 + trussH);
+      g.moveTo(sx + 1, y + 10); g.lineTo(ex - 1, y + 10 + trussH);
+      g.moveTo(ex - 1, y + 10); g.lineTo(sx + 1, y + 10 + trussH);
+    }
+    g.stroke();
+    g.strokeStyle = IRN[3]; g.lineWidth = 1;
+    g.beginPath();
+    for (let sx = x0; sx < x1; sx += step) {
+      const ex = Math.min(x1, sx + step);
+      g.moveTo(sx, y + 10); g.lineTo(ex - 2, y + 9 + trussH);
+    }
+    g.stroke();
+    // 3. 桥面大梁 + 受光钢板 + 枕木与黄铜铆钉
+    R(x0 - 2, y - 4, w + 4, 14, IRN[0]);
+    R(x0 - 1, y - 3, w + 2, 2, CAP[2]);      // 顶面受光钢轨
+    R(x0 - 1, y - 1, w + 2, 3, L[2]);        // 枕木桥面
+    R(x0 - 1, y + 2, w + 2, 7, IRN[2]);      // 主工字钢腹板
+    R(x0 - 1, y + 7, w + 2, 2, IRN[1]);
+    for (let rx = x0 + 6; rx < x1 - 4; rx += 12) {
+      R(rx, y - 1, 2, 3, L[0]);              // 枕木缝
+      R(rx, y + 4, 2, 2, P.brass[2]);        // 黄铜铆钉
+      R(rx, y + 4, 1, 1, P.brass[3]);
+    }
+  }
+
+  // 分叉爬坡斜坡：钢梁斜桥 + 防滑肋条 + 轻钢支架 + 入口黄铜微箭头提示（零文字）
+  function ramp(g, r, groundAt, GROUND, t = 0) {
+    const x0 = Math.round(r.x0), x1 = Math.round(r.x1), w = Math.max(1, x1 - x0);
+    const y0 = Math.round(groundAt(x0)), y1 = Math.round(y0 - r.h);
+    const upRight = r.h >= 0;
+    // 下方轻钢三角支架（通透不压抑）
+    g.save();
+    g.strokeStyle = IRN[0]; g.lineWidth = 3;
+    g.beginPath();
+    for (let k = 1; k <= 3; k++) {
+      const f = k / 4, sx = Math.round(x0 + w * f), sy = Math.round(y0 + (y1 - y0) * f);
+      const gy = Math.round(groundAt(sx));
+      g.moveTo(sx, sy + 4); g.lineTo(sx, gy);
+    }
+    g.stroke();
+    g.strokeStyle = IRN[2]; g.lineWidth = 1.5;
+    g.beginPath();
+    for (let k = 1; k <= 3; k++) {
+      const f = k / 4, sx = Math.round(x0 + w * f), sy = Math.round(y0 + (y1 - y0) * f);
+      const gy = Math.round(groundAt(sx));
+      g.moveTo(sx - 1, sy + 4); g.lineTo(sx - 1, gy);
+    }
+    g.stroke();
+    // 斜坡主体钢梁（厚 9px）
+    g.fillStyle = IRN[0];
+    g.beginPath();
+    g.moveTo(x0, y0 - 2); g.lineTo(x1, y1 - 2); g.lineTo(x1, y1 + 8); g.lineTo(x0, y0 + 8); g.closePath(); g.fill();
+    g.fillStyle = IRN[2];
+    g.beginPath();
+    g.moveTo(x0, y0 - 1); g.lineTo(x1, y1 - 1); g.lineTo(x1, y1 + 6); g.lineTo(x0, y0 + 6); g.closePath(); g.fill();
+    // 坡面防滑钢肋（受光）
+    g.strokeStyle = CAP[2]; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x0, y0 - 1); g.lineTo(x1, y1 - 1); g.stroke();
+    for (let i = 1; i < 8; i++) {
+      const f = i / 8, sx = Math.round(x0 + w * f), sy = Math.round(y0 + (y1 - y0) * f);
+      g.fillStyle = P.brass[2]; g.fillRect(sx - 1, sy - 2, 3, 2);
+    }
+    // 岔口脉动小黄铜上箭头（提示按上键爬坡，不写废话）
+    const entryX = upRight ? x0 + 14 : x1 - 14;
+    const entryY = Math.round(groundAt(entryX) - 22 - Math.sin(t * 4) * 3);
+    g.globalAlpha = 0.72 + Math.sin(t * 4) * 0.22;
+    g.fillStyle = P.dark[0];
+    g.beginPath(); g.moveTo(entryX, entryY - 7); g.lineTo(entryX - 7, entryY + 2); g.lineTo(entryX + 7, entryY + 2); g.closePath(); g.fill();
+    g.fillStyle = P.brass[3];
+    g.beginPath(); g.moveTo(entryX, entryY - 5); g.lineTo(entryX - 5, entryY + 1); g.lineTo(entryX + 5, entryY + 1); g.closePath(); g.fill();
+    g.restore();
+  }
+
+  // 山体隧道顶盖：维多利亚红砖石拱券 + 夯土山体顶盖 + 两侧暗影洞柱 + 工字钢铆钉护顶
+  function tunnelRoof(g, roof, GROUND) {
+    const x0 = Math.round(roof.x0), x1 = Math.round(roof.x1), w = Math.max(20, x1 - x0);
+    const y = Math.round(roof.y);
+    const R = (x, yy, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, yy, ww, hh); };
+    // 1. 隧道后景两侧石砌拱柱（轻暗底，不遮挡洞内战车，反而把洞内立体感拉满）
+    const pillarW = 18;
+    const ph = Math.max(0, GROUND - (y + 22));
+    for (const px of [x0, x1 - pillarW]) {
+      R(px, y + 22, pillarW, ph, 'rgba(26,22,20,0.72)');
+      R(px, y + 22, 3, ph, CAP[1]);
+      R(px + pillarW - 3, y + 22, 3, ph, CAP[0]);
+      for (let yy = y + 28; yy < GROUND; yy += 12) R(px + 2, yy, pillarW - 4, 1, 'rgba(12,10,9,0.65)');
+    }
+    // 2. 山体隆起土石顶帽（穹顶轮廓，说明上面是厚山体，彻底挡高抛）
+    g.save();
+    g.fillStyle = B[1];
+    g.beginPath();
+    g.moveTo(x0 - 8, y + 4);
+    g.quadraticCurveTo(x0 + w * 0.25, y - 34, x0 + w * 0.5, y - 40);
+    g.quadraticCurveTo(x0 + w * 0.75, y - 34, x1 + 8, y + 4);
+    g.closePath();
+    g.fill();
+    g.fillStyle = B[3];
+    g.beginPath();
+    g.moveTo(x0 - 4, y + 3);
+    g.quadraticCurveTo(x0 + w * 0.25, y - 30, x0 + w * 0.5, y - 35);
+    g.quadraticCurveTo(x0 + w * 0.75, y - 30, x1 + 4, y + 3);
+    g.closePath();
+    g.fill();
+    // 左侧受光坡脊高光
+    g.strokeStyle = B[5]; g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(x0 - 3, y + 1);
+    g.quadraticCurveTo(x0 + w * 0.25, y - 30, x0 + w * 0.5, y - 35);
+    g.stroke();
+    g.restore();
+    // 3. 厚重红砖石拱顶梁 + 工字钢铆钉护底
+    R(x0 - 6, y, w + 12, 16, BRK[0]);
+    R(x0 - 4, y + 2, w + 8, 12, BRK[2]);
+    R(x0 - 4, y + 2, w + 8, 2, BRK[3]);
+    for (let bx = x0; bx < x1; bx += 14) {
+      R(bx, y + 2, 1, 6, BRK[0]);
+      R(bx + 7, y + 8, 1, 6, BRK[0]);
+    }
+    R(x0 - 4, y + 8, w + 8, 1, BRK[0]);
+    // 底部加固钢梁（防落石/防穿顶）
+    R(x0 - 4, y + 15, w + 8, 9, IRN[0]);
+    R(x0 - 3, y + 16, w + 6, 6, IRN[2]);
+    R(x0 - 3, y + 16, w + 6, 1, IRN[3]);
+    for (let rx = x0 + 4; rx < x1 - 4; rx += 16) {
+      R(rx, y + 18, 2, 2, P.brass[2]);
+      R(rx, y + 18, 1, 1, P.brass[3]);
+    }
+  }
+
+  // 硬质挡弹巨石：多切面斜角花岗岩（左上受光、右下暗面、裂纹与接地阴影）
+  function rock(g, rk) {
+    const x0 = Math.round(rk.x0), y0 = Math.round(rk.y0), w = Math.max(12, Math.round(rk.x1 - rk.x0)), h = Math.max(12, Math.round(rk.y1 - rk.y0));
+    const cx = x0 + w * 0.5;
+    g.save();
+    // 接地暗影
+    g.fillStyle = 'rgba(10,12,16,0.42)';
+    g.fillRect(x0 - 4, y0 + h - 3, w + 8, 5);
+    // 外轮廓多边形
+    const pts = [
+      [x0 + 2, y0 + h], [x0, y0 + h * 0.42], [x0 + w * 0.18, y0 + h * 0.08],
+      [cx + w * 0.1, y0], [x0 + w * 0.88, y0 + h * 0.18], [x0 + w, y0 + h * 0.58], [x0 + w - 2, y0 + h]
+    ];
+    g.fillStyle = '#25282e';
+    g.beginPath(); pts.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))); g.closePath(); g.fill();
+    // 岩石中灰主体
+    g.fillStyle = '#4e545e';
+    g.beginPath();
+    pts.forEach(([px, py], i) => {
+      const ix = px + (px < cx ? 2 : -2), iy = py + (py < y0 + h * 0.5 ? 2 : -1);
+      i ? g.lineTo(ix, iy) : g.moveTo(ix, iy);
+    });
+    g.closePath(); g.fill();
+    // 左上受光切面
+    g.fillStyle = '#79818d';
+    g.beginPath();
+    g.moveTo(x0 + 3, y0 + h * 0.44); g.lineTo(x0 + w * 0.2, y0 + h * 0.11);
+    g.lineTo(cx + w * 0.08, y0 + 2); g.lineTo(cx - w * 0.05, y0 + h * 0.42);
+    g.closePath(); g.fill();
+    // 右下背光暗切面
+    g.fillStyle = '#363b44';
+    g.beginPath();
+    g.moveTo(cx + w * 0.06, y0 + h * 0.36); g.lineTo(x0 + w * 0.85, y0 + h * 0.21);
+    g.lineTo(x0 + w - 2, y0 + h * 0.58); g.lineTo(x0 + w - 4, y0 + h - 2); g.lineTo(cx - w * 0.08, y0 + h - 2);
+    g.closePath(); g.fill();
+    // 顶部受光棱线与天然石缝
+    g.strokeStyle = '#9aa3b0'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(x0 + w * 0.2, y0 + h * 0.11); g.lineTo(cx + w * 0.08, y0 + 2); g.stroke();
+    g.strokeStyle = '#25282e'; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(cx - w * 0.12, y0 + h * 0.35); g.lineTo(cx + w * 0.06, y0 + h * 0.56); g.lineTo(cx - w * 0.04, y0 + h * 0.78); g.stroke();
+    g.restore();
+  }
+
+  // 夺旗赛飘动战旗：石座 + 黄铜矛头木铁旗杆 + 随风波浪燕尾战旗 + 占领进度微环
+  function flag(g, fl, groundAt, t = 0, progress = 0) {
+    const x = Math.round(fl.x), gy = Math.round(groundAt(x)), h = 92, topY = gy - h;
+    const isP = fl.side === 'p';
+    const mainCol = isP ? '#2f8a92' : '#b53a30';
+    const hiCol = isP ? '#58c0c8' : '#e06458';
+    const shCol = isP ? '#1d5b61' : '#78221b';
+    const dir = isP ? 1 : -1;
+    // 底座石台
+    g.fillStyle = CAP[0]; g.fillRect(x - 9, gy - 6, 18, 7);
+    g.fillStyle = CAP[2]; g.fillRect(x - 8, gy - 6, 16, 2);
+    // 旗杆 + 顶部黄铜矛头
+    g.fillStyle = P.dark[0]; g.fillRect(x - 2, topY, 5, h - 5);
+    g.fillStyle = L[2]; g.fillRect(x - 1, topY + 2, 2, h - 7);
+    g.fillStyle = P.brass[1]; g.fillRect(x - 2, topY - 6, 5, 7);
+    g.fillStyle = P.brass[3]; g.fillRect(x - 1, topY - 8, 3, 4);
+    // 随风分段波浪飘动燕尾战旗
+    const flagW = 36, flagH = 22;
+    for (let i = 0; i < flagW; i += 2) {
+      const f = i / flagW;
+      const wave = Math.round(Math.sin(t * 5.2 - f * 4.5 + (isP ? 0 : 2)) * (1.2 + f * 3.2));
+      const cut = f > 0.72 ? Math.round((f - 0.72) / 0.28 * 6) : 0; // 燕尾缺口
+      const px = x + (dir > 0 ? 3 + i : -3 - i - 2);
+      const py = topY + 3 + wave;
+      const col = Math.sin(t * 5.2 - f * 4.5) > 0.35 ? hiCol : Math.sin(t * 5.2 - f * 4.5) < -0.35 ? shCol : mainCol;
+      g.fillStyle = P.dark[0]; g.fillRect(px, py - 1, 2, flagH + 2);
+      g.fillStyle = col;
+      if (cut > 0) {
+        const half = Math.max(1, Math.floor((flagH - cut * 2) / 2));
+        g.fillRect(px, py, 2, half);
+        g.fillRect(px, py + flagH - half, 2, half);
+      } else {
+        g.fillRect(px, py, 2, flagH);
+      }
+      // 金色边饰与中徽
+      g.fillStyle = P.brass[3];
+      g.fillRect(px, py, 2, 2);
+      g.fillRect(px, py + flagH - 2, 2, 2);
+      if (i >= 10 && i <= 18) g.fillRect(px, py + Math.floor(flagH / 2) - 2, 2, 4);
+    }
+    // 占领进度微环（仅 progress > 0 时出现）
+    if (progress > 0.01) {
+      g.save();
+      g.strokeStyle = 'rgba(12,16,22,0.75)'; g.lineWidth = 4;
+      g.beginPath(); g.arc(x, topY - 16, 8, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#ffdf78'; g.lineWidth = 2.5;
+      g.beginPath(); g.arc(x, topY - 16, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress)); g.stroke();
+      g.restore();
+    }
+  }
+
+  // 单桥阵线守卫防线界桩（低调清晰，无大字横幅）
+  function bridgeLine(g, x, y, t = 0) {
+    const px = Math.round(x), py = Math.round(y);
+    g.save();
+    g.strokeStyle = `rgba(246,196,92,${0.45 + Math.sin(t * 3.5) * 0.2})`;
+    g.lineWidth = 2;
+    g.setLineDash([5, 5]);
+    g.beginPath(); g.moveTo(px, py - 56); g.lineTo(px, py); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = IRN[0]; g.fillRect(px - 3, py - 24, 6, 24);
+    g.fillStyle = P.brass[2]; g.fillRect(px - 2, py - 23, 4, 18);
+    g.fillStyle = P.fire[3]; g.fillRect(px - 2, py - 27, 4, 4);
+    g.restore();
+  }
+
+  return { layer, crate, rubble, profileTiles, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
 })();

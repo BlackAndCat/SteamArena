@@ -894,24 +894,36 @@ SA.BattleView.create = function createBattleView(api) {
         if (camSees(tl.x + width / 2, width / 2)) g.drawImage(tl.c, tl.x, 0);
       }
     } else {
-      if (!T.art && (((T.def && T.def.hills) || []).length || (T.mud || []).length)) T.art = SA.TerrainArt.layer(T.ground, T.mud || [], W, H, GROUND);   // 土坡 + 泥地：静态像素层，只画一次
+      if (!T.art && (((T.def && T.def.hills) || []).length || (T.mud || []).length)) {
+        const theme = T.id === 'snow' || /雪|snow/i.test(T.def?.name || '') ? 'snow' : '';
+        T.art = SA.TerrainArt.layer(T.ground, T.mud || [], W, H, GROUND, theme);
+      }
       if (T.art) g.drawImage(T.art, 0, 0);
     }
-    // 阶段 4 白盒地形：高架、隧道顶盖、硬石与旗帜只提供清晰几何，不引入额外教学文案。
-    for (const upper of T.upper || []) {
-      const y = groundAt((upper.x0 + upper.x1) / 2) - upper.h;
-      g.fillStyle = 'rgba(110, 90, 82, 0.92)';
-      g.fillRect(upper.x0, y, upper.x1 - upper.x0, GROUND - y);
-      g.fillStyle = '#d2b48c'; g.fillRect(upper.x0, y - 4, upper.x1 - upper.x0, 4);
+    // 阶段 4 维多利亚工业像素地形：高架铁桥、爬坡斜道、砖石隧道顶盖、花岗岩巨石、飘动战旗与单桥防线
+    for (const upper of T.upper || []) SA.TerrainArt.viaduct(g, upper, groundAt, GROUND);
+    for (const ramp of T.ramps || []) SA.TerrainArt.ramp(g, ramp, groundAt, GROUND, t);
+    for (const roof of T.roofs || []) SA.TerrainArt.tunnelRoof(g, roof, GROUND);
+    for (const rock of T.rocks || []) SA.TerrainArt.rock(g, rock);
+    if (T.bridge && B.challenge?.mode === 'bridge' && T.upper?.[0]) {
+      const lineX = T.upper[0].x0 + 48;
+      SA.TerrainArt.bridgeLine(g, lineX, groundAt(lineX) - T.upper[0].h, t);
     }
-    for (const ramp of T.ramps || []) {
-      const y0 = groundAt(ramp.x0), y1 = y0 - ramp.h;
-      g.fillStyle = 'rgba(118, 96, 78, 0.9)'; g.beginPath(); g.moveTo(ramp.x0, y0); g.lineTo(ramp.x1, y1); g.lineTo(ramp.x1, GROUND); g.lineTo(ramp.x0, GROUND); g.closePath(); g.fill();
-      g.strokeStyle = '#d2b48c'; g.beginPath(); g.moveTo(ramp.x0, y0); g.lineTo(ramp.x1, y1); g.stroke();
+    for (const flag of T.flags || []) {
+      const prog = B.challenge?.flag ? (flag.side === 'e' ? (B.challenge.flag.p || 0) : (B.challenge.flag.e || 0)) / 3 : 0;
+      SA.TerrainArt.flag(g, flag, groundAt, t, prog);
     }
-    for (const roof of T.roofs || []) { g.fillStyle = '#4c4d52'; g.fillRect(roof.x0, roof.y, roof.x1 - roof.x0, 16); g.fillStyle = '#77777a'; g.fillRect(roof.x0, roof.y + 16, roof.x1 - roof.x0, 8); }
-    for (const rock of T.rocks || []) { g.fillStyle = '#56575b'; g.fillRect(rock.x0, rock.y0, rock.x1 - rock.x0, rock.y1 - rock.y0); g.fillStyle = '#85858a'; g.fillRect(rock.x0 + 8, rock.y0 + 8, Math.max(4, rock.x1 - rock.x0 - 16), 5); }
-    for (const flag of T.flags || []) { const y = groundAt(flag.x) - 90; g.fillStyle = '#3f3025'; g.fillRect(flag.x, y, 4, 90); g.fillStyle = flag.side === 'p' ? '#4aa3a2' : '#b04d43'; g.beginPath(); g.moveTo(flag.x + 4, y + 4); g.lineTo(flag.x + 34, y + 14); g.lineTo(flag.x + 4, y + 25); g.closePath(); g.fill(); }
+    // 雪地柔和飘雪氛围粒子（轻量确定性轨迹，零性能负担）
+    if (T.id === 'snow' && effectsOn()) {
+      g.save();
+      g.fillStyle = 'rgba(240,248,255,0.72)';
+      for (let i = 0; i < 36; i++) {
+        const fx = ((i * 73 + t * (26 + (i % 4) * 8) + Math.sin(t * 1.4 + i) * 18) % W + W) % W;
+        const fy = ((i * 41 + t * (34 + (i % 3) * 11)) % (GROUND + 10));
+        g.fillRect(Math.round(fx), Math.round(fy), i % 3 ? 2 : 3, i % 3 ? 2 : 3);
+      }
+      g.restore();
+    }
     for (const c of T.crates || []) {
       if (c.kind && c.kind !== 'crate') continue;
       if (c.dead) SA.TerrainArt.rubble(g, c.x0 - 6, c.x1 + 6, c.y1);
@@ -3036,6 +3048,9 @@ SA.BattleView.create = function createBattleView(api) {
     const n = Math.max(1, Math.floor(Z + 0.001));
     g.save();
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
+    if (visualDepth !== 0 && s !== B.p && ((B.allies?.length || 1) > 1 || (B.enemies?.length || 1) > 1)) {
+      g.filter = visualDepth < 0 ? 'brightness(0.86)' : 'brightness(0.92)';
+    }
     g.translate(s.pivX + introDx(s), pivY(s) - s.rock * 2 + visualDepth);      // 设备分辨率下不取整：爬坡时平滑移动（拦路过场里车在画面上平移 introDx）
     g.rotate(tiltOf(s));
     if (!isP(s)) g.scale(-1, 1);
@@ -3087,15 +3102,46 @@ SA.BattleView.create = function createBattleView(api) {
       highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py);   // 本地坐标：跟着车身晃动、倾斜、敌方镜像
     }
     if (hud.hits?.size && !B.ending) drawHitParts(lp, py, isP(s));
-    if (s === B.p && !B.ending) {
-      // 主车标识只用轮廓线，不增加教学文字，也不改变模块精灵和 HUD 布局。
+    const multiAllies = (B.allies?.length || 1) > 1;
+    const multiBattle = multiAllies || (B.enemies?.length || 1) > 1;
+    // 仅在多车同屏时在主车顶部绘制精致的呼吸青金菱形指针，普通 1v1 保持绝对干净
+    if (s === B.p && multiAllies && !B.ending && !s.dead) {
+      const bob = Math.sin(B.t * 5) * 2.2;
+      const iy = -py - 12 + bob;
       g.save();
-      g.globalAlpha = 0.82;
-      g.strokeStyle = '#8be9f2';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(-18, -py - 5); g.lineTo(-9, -py - 14); g.lineTo(9, -py - 14); g.lineTo(18, -py - 5);
-      g.stroke();
+      g.fillStyle = '#0e141c';
+      g.beginPath(); g.moveTo(0, iy + 8); g.lineTo(-8, iy - 3); g.lineTo(0, iy - 10); g.lineTo(8, iy - 3); g.closePath(); g.fill();
+      g.fillStyle = '#8ef0f6';
+      g.beginPath(); g.moveTo(0, iy + 5); g.lineTo(-5.5, iy - 3); g.lineTo(0, iy - 7.5); g.lineTo(5.5, iy - 3); g.closePath(); g.fill();
+      g.fillStyle = '#fff5cc';
+      g.fillRect(-1.5, iy - 4, 3, 3);
+      g.restore();
+    }
+    // 多车同屏时为非主车（肉盾队友与敌军）绘制 3px 极简无框微血条，一眼看清残血与抗线状态
+    if (multiBattle && s !== B.p && !B.ending && !s.dead) {
+      let curHp = 0, maxHp = 0;
+      SA.V.each(s.v, c => { if (c) { curHp += Math.max(0, c.hp || 0); maxHp += (c.max || SA.V.maxHp(c)); } });
+      const frac = maxHp > 0 ? clamp(curHp / maxHp, 0, 1) : 0;
+      const bw = 42, by = -py - 10;
+      g.save();
+      if (!isP(s)) g.scale(-1, 1);
+      g.fillStyle = 'rgba(10,14,20,0.72)';
+      g.fillRect(-bw / 2 - 1, by - 1, bw + 2, 5);
+      g.fillStyle = isP(s) ? '#6de0a8' : '#ee755a';
+      g.fillRect(-bw / 2, by, Math.round(bw * frac), 3);
+      g.restore();
+    }
+    // 夺旗等模式复活读秒极简微圆环（不刷大字横幅）
+    if (s.dead && s.respawnT > 0 && !B.ending) {
+      const cy = -py * 0.55;
+      g.save();
+      if (!isP(s)) g.scale(-1, 1);
+      g.fillStyle = 'rgba(12,18,26,0.78)';
+      g.beginPath(); g.arc(0, cy, 13, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = isP(s) ? '#7de8e0' : '#f28466'; g.lineWidth = 2;
+      g.beginPath(); g.arc(0, cy, 13, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#fff3cf'; g.font = 'bold 11px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(`${Math.ceil(s.respawnT)}s`, 0, cy + 0.5);
       g.restore();
     }
     g.restore();
@@ -4052,10 +4098,12 @@ SA.BattleView.create = function createBattleView(api) {
       const dx = clamp(e.clientX - (b.left + b.width / 2), -R, R), dy = clamp(e.clientY - (b.top + b.height / 2), -R, R);
       hud.knob.style.transform = `translate(${Math.round(dx / 2) * 2}px, ${Math.round(dy / 2) * 2}px)`;
       B.keys.left = dx < -R * 0.22; B.keys.right = dx > R * 0.22;
-      B.keys.jump = dy < -R * 0.55; B.keys.crouch = dy > R * 0.55;   // 上推跳、下拉蹲（真双足）
+      const climbThresh = B.ter?.ramps?.length ? 0.34 : 0.55;
+      B.keys.jump = dy < -R * climbThresh; B.keys.crouch = dy > R * 0.55;   // 上推跳/高架爬坡、下拉蹲（零新增按钮）
+      hud.stick.classList.toggle('climbing', !!(B.ter?.ramps?.length && B.keys.jump));
       hud.stick.classList.toggle('on', B.keys.left || B.keys.right || B.keys.jump || B.keys.crouch);
     };
-    const stickEnd = () => { stick = null; if (B) B.keys.left = B.keys.right = B.keys.jump = B.keys.crouch = false; hud.knob.style.transform = ''; hud.stick.classList.remove('on'); };
+    const stickEnd = () => { stick = null; if (B) B.keys.left = B.keys.right = B.keys.jump = B.keys.crouch = false; hud.knob.style.transform = ''; hud.stick.classList.remove('on', 'climbing'); };
     const inCanvas = (e) => { const rc = cv.getBoundingClientRect(); return e.clientX >= rc.left && e.clientX <= rc.right && e.clientY >= rc.top && e.clientY <= rc.bottom; };
     const aimScope = (e) => {
       const r = hud.scope.getBoundingClientRect(), a = hud.crop;
