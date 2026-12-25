@@ -43,8 +43,8 @@ SA.Battle = (() => {
   }
 
   // ---------- 阵营 ----------
-  function makeSide(v, name, isAI, aim, x, multipliers) {
-    const s = { v, name, isAI, aim, x, vx: 0, heat: 0, water: 0, effects: {}, events: { fire: 0, hit: 0, ricochet: 0, chargedHit: 0, ram: 0, kick: 0, knock: 0, terrainBlock: 0, highHit: 0, downhillRam: 0, destroyed: 0 }, timers: {}, reloadTotals: {}, anim: SA.Dyn.animator(), co: { target: null, err: { x: 0, y: 0 }, retarget: 0 }, punch: {}, punchT: {}, tether: null, dead: false, reason: '', failureType: null, failureAt: null,
+  function makeSide(v, name, isAI, aim, x, multipliers, side = isAI ? 'e' : 'p') {
+    const s = { v, name, isAI, side, aim, x, vx: 0, heat: 0, water: 0, effects: {}, events: { fire: 0, hit: 0, ricochet: 0, chargedHit: 0, ram: 0, kick: 0, knock: 0, terrainBlock: 0, highHit: 0, downhillRam: 0, destroyed: 0 }, timers: {}, reloadTotals: {}, anim: SA.Dyn.animator(), co: { target: null, err: { x: 0, y: 0 }, retarget: 0 }, punch: {}, punchT: {}, tether: null, dead: false, reason: '', failureType: null, failureAt: null,
       vented: false, hold: false, dealt: 0, taken: 0, smokeT: 0, dir: 0, phase: 0, moving: false,
       fireHeld: false, sel: null, target: null, retarget: 0, moveT: 0, goalX: x, charge: false, err: { x: 0, y: 0 },
       elev: {}, heldT: 0, lastSel: null, thrown: false, brakeT: 0, spool: 0, spoolDir: 0, chuffT: 0, rock: 0, spooling: false,
@@ -548,8 +548,35 @@ SA.Battle = (() => {
   }
 
   // ---------- 坐标 ----------
-  const isP = (s) => s === B.p;
-  const isHuman = (s) => s === B.p && !s.isAI;   // 数值自测时玩家这一侧也交给 AI
+  const isP = (s) => s?.side === 'p' || s === B.p;
+  const isHuman = (s) => s === B.p && !s.isAI;
+  // 多车战斗的阵营查询统一从数组读取，旧 1v1 仍回退到首车别名。
+  const sideVehicles = s => s?.side === 'p' ? (B?.allies || [B?.p].filter(Boolean)) : (B?.enemies || [B?.e].filter(Boolean));
+  const opposingVehicles = s => s?.side === 'p' ? (B?.enemies || [B?.e].filter(Boolean)) : (B?.allies || [B?.p].filter(Boolean));
+  const teamDefeated = side => sideVehicles(side).length > 0 && sideVehicles(side).every(v => v.dead);
+  const teamAlive = side => sideVehicles(side).some(v => v && !v.dead);
+  const teamDamage = side => sideVehicles(side).reduce((sum, v) => sum + (v.dealt || 0), 0);
+  const targetVehicle = s => opposingVehicles(s).filter(v => v && !v.dead).sort((a, b) => Math.abs(frontEdge(a) - frontEdge(s)) - Math.abs(frontEdge(b) - frontEdge(s)))[0] || opposingVehicles(s)[0] || null;
+  const projectileTargets = (s, preferred, weapon) => {
+    const list = opposingVehicles(s).filter(v => v && !v.dead);
+    if (weapon?.indirect || weapon?.arc === 'high') return preferred ? [preferred] : list.slice(0, 1);
+    const dir = isP(s) ? 1 : -1;
+    list.sort((a, b) => dir * (frontEdge(a) - frontEdge(b)));
+    return list.length ? list : (preferred ? [preferred] : []);
+  };
+  function preventCrossSideOverlap() {
+    const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
+    if (allies.length === 1 && enemies.length === 1) return;
+    for (const a of allies) for (const e of enemies) {
+      if (!a || !e || a.dead || e.dead || a.frontCol < 0 || e.frontCol < 0) continue;
+      const overlap = span(a)[1] - span(e)[0];
+      if (overlap <= 0) continue;
+      const total = Math.max(0.1, a.mass + e.mass);
+      shiftSide(a, -overlap * e.mass / total);
+      shiftSide(e, overlap * a.mass / total);
+      if (a.vx > e.vx) a.vx = e.vx = (a.mass * a.vx + e.mass * e.vx) / total;
+    }
+  }   // 数值自测时玩家这一侧也交给 AI
   const cellX = (s, c) => (isP(s) ? s.x + PADX + c * C : s.x + VW - PADX - (c + 1) * C);
   const cellY = (r, s) => {
     const base = VY + (s ? (s.yo || 0) + poseOffset(s) : 0) + r * C;
@@ -788,8 +815,11 @@ SA.Battle = (() => {
   function advance(sh, def, dt) {
     // 匀加速位移与 solve 的解析抛物线一致，避免高抛长航时累积半帧重力误差。
     sh.x += sh.vx * dt; sh.y += sh.vy * dt + sh.g * dt * dt / 2; sh.vy += sh.g * dt;
-    const hit = targetAt(def, sh.x, sh.y);
-    if (hit) return hit;
+    const targets = sh.targets?.length ? sh.targets.filter(defn => defn && !defn.dead) : (def ? [def] : []);
+    for (const candidate of targets) {
+      const hit = targetAt(candidate, sh.x, sh.y);
+      if (hit) { sh.to = candidate; return hit; }
+    }
     const cr = crateAt(sh.x, sh.y);
     if (cr >= 0) return { crate: cr };
     if (sh.y >= groundAt(sh.x)) return 'ground';
@@ -800,14 +830,17 @@ SA.Battle = (() => {
   // 镜头状态同时服务于画面和炮弹出界判定；无画面模拟也必须更新它，保持战斗边界与实战一致。
   function camera(dt) {
     const cam = B.cam;
+    const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
+    const cars = [...allies, ...enemies].filter(Boolean);
     // 绕过场角时向外退半步，把即将出现的后方路面带入构图。全程由同一相机换算输入和弹道。
     const arc = cam.turn ? Math.sin(Math.PI * cam.turn.t) ** 2 : 0;
-    const pr = span(B.p)[0] - 184 * arc, er = B.e ? span(B.e)[1] : frontEdge(B.p) + 360;
-    const lob = B.p.weapons.some(w => w.cell.id === B.p.sel && w.m.indirect);
+    const pr = (cars.length ? Math.min(...cars.map(s => span(s)[0])) : span(B.p)[0]) - 184 * arc;
+    const er = cars.length > 1 ? Math.max(...cars.map(s => span(s)[1])) : frontEdge(B.p) + 360;
+    const lob = allies.some(s => s.weapons.some(w => w.cell.id === s.sel && w.m.indirect));
     // 直射交战拉近半个车身的留白，抛射仍给弹道留出纵深。拉远略快于推近，交错冲撞后不追着抖。
     // 连续转边时对手可以留在原处。只给这种拉长的场地放开远景限制，确保双方始终同屏。
-    const minZoom = B.p.events.corner || B.e?.events.corner ? 0 : CAMERA_ZMIN;
-    let tz = B.e ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), minZoom, lob ? 1.25 : 1.92) : 1;
+    const minZoom = cars.some(s => s.events.corner) ? 0 : CAMERA_ZMIN;
+    let tz = enemies.length ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), minZoom, lob ? 1.25 : 1.92) : 1;
     // 巨炮接近竖直发射。提前按弹丸下个瞬间的高度拉远，能同时看清弹道顶点与场边残车。
     if (B.opening?.fired) {
       const shell = B.shots.find(sh => sh.from === B.e);
@@ -954,7 +987,7 @@ SA.Battle = (() => {
       const offset = w.m.pellets ? jit + w.m.fan * (2 * i / (count - 1) - 1) : count > 1 ? gauss() * spread : jit;
       const sh = launch(s, w, barrel(s, w), offset);
       const tick = w.m.reload < 1 && w.m.heatPerSec ? w.m.reload : 1;
-      B.shots.push({ ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: (w.m.range || 0) * waterFactor, from: s, to: o, weapon: w.m, weaponCell: w.cell, focusAtFire: charged, dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg) * waterFactor, heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0) * waterFactor, big: w.m.proj === 'shell' });
+      B.shots.push({ ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: (w.m.range || 0) * waterFactor, from: s, to: o, targets: projectileTargets(s, o, w.m), weapon: w.m, weaponCell: w.cell, focusAtFire: charged, dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg) * waterFactor, heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0) * waterFactor, big: w.m.proj === 'shell' });
     }
     s.heat += shotHeat(w) * waterFactor * (1 + (s.mistHeat || 0) * (T.MIST_HEAT_BOOST ?? 0.4));
     // 制退与反作用：炮管后坐（动态模块）、车身被往后推、整车晃一下；越重的车越稳
@@ -1231,6 +1264,25 @@ SA.Battle = (() => {
       left = heavy ? amount : amount - taken / scale;
       count++;
     }
+    // 前车被贯穿后，沿同一条直射轨迹继续检查后排车辆。高抛弹在发射时已只锁定指定后排，
+    // 这里仅处理直射重炮的贯穿，普通直射和被装甲截停的炮弹不会越过前车。
+    if (left < 1 || first.armor !== 'through' || alive(def.v[first.layer]?.[first.r]?.[first.c]) || !sh.targets?.length) return;
+    const start = sh.targets.indexOf(def) + 1, speed2 = Math.hypot(sh.vx, sh.vy) || 1;
+    for (const rear of sh.targets.slice(Math.max(0, start)).filter(target => target && !target.dead)) {
+      let hit = null;
+      for (let dist = C / 3; dist <= C * 8 && !hit; dist += C / 3) {
+        const point = cellAt(rear, sh.x + sh.vx * dist / speed2, sh.y + sh.vy * dist / speed2);
+        if (point) hit = targetAt(rear, sh.x + sh.vx * dist / speed2, sh.y + sh.vy * dist / speed2);
+      }
+      if (!hit) continue;
+      const direct = { ...hit, source: 'through', sourceId: first.sourceId, strike: first.strike, angle: first.angle };
+      const amount = projectileDamage(rear, sh.from, direct, left * 0.68, sh.weapon);
+      const taken = damage(rear, sh.from, direct, amount);
+      sh.from.events.hit++;
+      emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), car: true, w: sh.weaponCell.id,
+        id: rear.v[direct.layer][direct.r][direct.c].id, armor: direct.armor, damage: taken, broken: !alive(rear.v[direct.layer][direct.r][direct.c]), strike: direct.strike, through: true });
+      break;
+    }
   }
 
   // 范围效果以命中瞬间的车体为准。沿本车网格逐列查看上方装甲，倾斜、镜像和一件占多格均不改变覆盖比例。
@@ -1327,7 +1379,7 @@ SA.Battle = (() => {
     cell.hp = 0;
     if (att) att.events.destroyed++;
     // 贯穿只在同一弹丸打碎首件后发生。殉爆、溅射和支点脱落没有 through 来源。
-    if (att === B.p && def === B.e && imp.source === 'through') B.pierced = true;
+    if (att?.side === 'p' && def?.side === 'e' && imp.source === 'through') B.pierced = true;
     const parent = breakEvent(def, imp.layer, imp.r, imp.c, false, imp.strike, imp.sourceId);
     const [x, y] = modCenter(def, imp.layer, imp.r, imp.c);
     emit('boom', { x: x, y: y });
@@ -1533,8 +1585,8 @@ SA.Battle = (() => {
   // 已毁底盘（履带、轮、腿）不再像存活模块那样把撞击件弹回去，但仍是一大块铁：
   // 撞击件顶进残骸时限速、艰涩地往里挤，按节拍给一次比正常撞击轻的反震，并让两车震动。
   // 只限速和反推，不阻止深入或重叠；伤害只在下方真实再次撞击时结算。
-  function grindWreck(melee, dt) {
-    for (const s of [B.p, B.e]) { s.grind = Math.max(0, (s.grind || 0) - dt * T.WRECK_GRIND_FADE); s.grindT = Math.max(0, (s.grindT || 0) - dt); }
+  function grindWreck(melee, dt, participants = [B.p, B.e]) {
+    for (const s of participants.filter(Boolean)) { s.grind = Math.max(0, (s.grind || 0) - dt * T.WRECK_GRIND_FADE); s.grindT = Math.max(0, (s.grindT || 0) - dt); }
     const done = new Set();
     for (const x of melee) {
       const a = x.a, d = x.d;
@@ -1571,7 +1623,7 @@ SA.Battle = (() => {
         B.shake = Math.max(B.shake, 3 + 2 * k);
       }
     }
-    for (const s of [B.p, B.e]) s.grinding = done.has(s);
+    for (const s of participants.filter(Boolean)) s.grinding = done.has(s);
   }
 
   // 只拦本次撞击真正碰到的承载甲。多格同时接触按同一冲击处理，不连带近战锤和持续顶推。
@@ -1611,7 +1663,8 @@ SA.Battle = (() => {
   // 先贴地伸铲，顶出翻车征兆；若攻击方继续踩油门顶推且对方未卸力/未靠阻拦物，则持续加力推翻。
   function liftTrack(a, d, dt) {
     const q = a.scoop, dir = isP(a) ? 1 : -1;
-    const gap = span(B.e)[0] - span(B.p)[1];
+    const [al, ar] = span(a), [dl, dr] = span(d);
+    const gap = ar < dl ? dl - ar : dr < al ? al - dr : 0;
     if (a.dead || d.dead || !alive(q.blade) || gap > C || (!q.moving &&
         (a.dir !== dir || !canDrive(a) || !alive(q.track)))) { a.scoop = null; return; }
     const stroke = 0.14, t = (q.age += dt) - q.insert;
@@ -1686,8 +1739,7 @@ SA.Battle = (() => {
     s.impactLift = (s.impactLift || 0) + impulse;
   }
 
-  function collide(dt) {
-    const p = B.p, e = B.e;
+  function collidePair(dt, p = B.p, e = B.e) {
     if (p.scoop) liftTrack(p, e, dt);
     if (e.scoop) liftTrack(e, p, dt);
     if (p.frontCol < 0 || e.frontCol < 0) return;
@@ -1722,7 +1774,7 @@ SA.Battle = (() => {
     if (gap > T.CONTACT_GAP + 2 && nearMelee.every(x => x.g > T.CONTACT_GAP + 2)) B.ramContact = false;
     // 碰撞速度取刚触及时的值。底盘残架随后限速，不能吃掉这一撞本身。
     const closing = p.vx - e.vx;
-    grindWreck(melee, dt);
+    grindWreck(melee, dt, [p, e]);
     B.contactRows = gap <= T.CONTACT_GAP ? rows.map(x => x.r) : [];
     B.contactRowsE = gap <= T.CONTACT_GAP ? rows.map(x => x.re) : [];
     for (const x of melee) { B.contactRows.push(x.a === p ? x.r : x.tr); B.contactRowsE.push(x.a === e ? x.r : x.tr); }
@@ -1851,6 +1903,32 @@ SA.Battle = (() => {
     const ov = -gap;
     shiftSide(p, -ov * e.mass / (p.mass + e.mass));
     shiftSide(e, ov * p.mass / (p.mass + e.mass));
+  }
+
+  // 跨阵营逐对碰撞。同阵营车辆不进入这里，因此水平移动可以自由重叠。
+  function collide(dt) {
+    const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
+    const pairs = [];
+    for (const ally of allies) for (const enemy of enemies) {
+      if (!ally || !enemy || ally.dead && enemy.dead) continue;
+      pairs.push([ally, enemy]);
+    }
+    pairs.sort((a, b) => Math.abs(frontEdge(a[0]) - frontEdge(a[1])) - Math.abs(frontEdge(b[0]) - frontEdge(b[1])));
+    if (allies.length === 1 && enemies.length === 1) { B.contactPairs = null; collidePair(dt, pairs[0]?.[0], pairs[0]?.[1]); return; }
+    B.contactPairs = [];
+    let anyContact = false;
+    for (const [ally, enemy] of pairs) {
+      // 每组敌我车辆独立结算首次接触，避免第一组的 ramContact/scoop 状态抑制同帧后续车辆。
+      B.ramContact = false;
+      B.scoopSpent = false;
+      B.scoopDrag = null;
+      B.contact = false;
+      collidePair(dt, ally, enemy);
+      anyContact ||= !!B.contact || !!B.ramContact;
+      B.contactPairs.push({ ally, enemy, contact: !!B.contact, rows: [...(B.contactRows || [])], rowsE: [...(B.contactRowsE || [])], rowShift: B.rowShift || 0 });
+    }
+    B.contact = anyContact;
+    B.ramContact = anyContact;
   }
 
   // 近战附加击退在封顶后再折减，双方向仍是一对冲量。炮弹击退保持原值。
@@ -2111,7 +2189,7 @@ SA.Battle = (() => {
       const ground = groundAt(mine.x) - 8;
       mine.vy += K.GRAVITY * dt;
       mine.y = Math.min(ground, mine.y + mine.vy * dt);
-      const def = mine.from === B.p ? B.e : B.p;
+      const def = targetVehicle(mine.from);
       if (!def || def.dead || def.airHeight > 8 || mine.y < ground || mine.life <= 0) continue;
       const r = SA.V.chassisRowOf(def.v);
       for (let c = 0; c < K.COLS; c++) {
@@ -2135,7 +2213,7 @@ SA.Battle = (() => {
     if (!sh.weapon || (sh.weapon.proj !== 'steam' && sh.weapon.proj !== 'flame')) return;
     if (!B.mists) B.mists = [];
     const kind = sh.weapon.proj;
-    const ownerSide = sh.from === B.p ? 'p' : 'e';
+    const ownerSide = isP(sh.from) ? 'p' : 'e';
     const maxLife = T.MIST_DURATION ?? 4.2;
     const heatRate = sh.weapon.mistHeat || (kind === 'flame' ? 185 : 130);
     let mx = x, my = y;
@@ -2153,7 +2231,7 @@ SA.Battle = (() => {
     const densityAdd = directHit ? 0.24 : 0.14;
     const targetRx = directHit ? 114 : 84;
     const targetRy = directHit ? 84 : 62;
-    const driftVx = (sh.from === B.p ? 1 : -1) * (directHit ? 16 : 30);
+    const driftVx = (isP(sh.from) ? 1 : -1) * (directHit ? 16 : 30);
     const existing = B.mists.find(m => m.ownerSide === ownerSide && Math.abs(m.x - mx) < 92);
     if (existing) {
       existing.x += (mx - existing.x) * 0.35;
@@ -2179,9 +2257,9 @@ SA.Battle = (() => {
 
   function updateMists(dt) {
     const list = B.mists;
+    const cars = [...(B.allies || [B.p].filter(Boolean)), ...(B.enemies || [B.e].filter(Boolean))].filter(Boolean);
     if (!list || !list.length) {
-      B.p.mistHeat = 0; B.p.mistAmbientKw = 0; B.p.mistBlind = 0;
-      if (B.e) { B.e.mistHeat = 0; B.e.mistAmbientKw = 0; B.e.mistBlind = 0; }
+      for (const s of cars) { s.mistHeat = 0; s.mistAmbientKw = 0; s.mistBlind = 0; }
       return;
     }
     for (const m of list) {
@@ -2217,8 +2295,7 @@ SA.Battle = (() => {
       s.mistAmbientKw = ambient;
       s.mistBlind = clamp(blind, 0, 1);
     };
-    evalSide(B.p, B.e);
-    evalSide(B.e, B.p);
+    for (const s of cars) evalSide(s, targetVehicle(s));
   }
 
   function sim(s, o, dt) {
@@ -3503,7 +3580,7 @@ SA.Battle = (() => {
     }
     // 只有实际出战才留场看白旗。浏览器里的无画面模拟也加载了视图脚本，不能调用未初始化的镜头。
     // 翻倒即定局。无画面回放同样冻结车和在途弹，避免在等待离场时把胜负打成平局。
-    if (B.ending && B.headless && (B.p.events.tipped || B.e.events.tipped)) { finish(); return; }
+    if (B.ending && B.headless && (teamDefeated(B.p) || teamDefeated(B.e))) { finish(); return; }
     if (B.ending && !B.trial && !B.headless) {
       B.t += dt;
       B.p.anim.step(dt); B.e.anim.step(dt);
@@ -3543,7 +3620,8 @@ SA.Battle = (() => {
     B.p.kickCooldown = Math.max(0, B.p.kickCooldown - dt);
     if (B.e) B.e.kickCooldown = Math.max(0, B.e.kickCooldown - dt);
     if (B.ter) for (const c of B.ter.crates) { c.shake = Math.max(0, c.shake - dt); c.touch = Math.max(0, (c.touch || 0) - dt); }
-    if (B.p.isAI) ai(B.p, B.e, dt);
+    const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
+    if (B.p.isAI) ai(B.p, targetVehicle(B.p), dt);
     else {
       if (!B.p.dead) B.p.dir = (B.keys.right ? 1 : 0) - (B.keys.left ? 1 : 0);
       // 使用上一帧实际显示的相机换算本次输入；快速点按可能在两帧之间完成。
@@ -3556,19 +3634,24 @@ SA.Battle = (() => {
       B.p.crouchHeld = !!B.keys.crouch; B.p.jumpHeld = !!B.keys.jump;
     }
     if (B.opening) openingDrive();
-    else if (B.e && !whiteFlag && !B.gunLesson) ai(B.e, B.p, dt);
+    // 首车接受真人输入，其余友军与全部敌军使用同一多目标 AI 接口。
+    for (const ally of allies.slice(1)) if (!ally.dead) ai(ally, targetVehicle(ally), dt);
+    if (!B.opening && !whiteFlag && !B.gunLesson) for (const enemy of enemies) if (!enemy.dead) ai(enemy, targetVehicle(enemy), dt);
     // 先刷新白雾分布，再统一结算热循环、散布与绳索。
     updateMists(dt);
-    // 两端先共同算出本帧收绳目标，避免先更新的一方占据时序优势。
-    B.p.tetherPullVx = 0; B.p.tetherDragShare = 0;
-    if (B.e) { B.e.tetherPullVx = 0; B.e.tetherDragShare = 0; updateTether(B.p, B.e, dt); updateTether(B.e, B.p, dt); }
-    sim(B.p, B.e, dt);
-    if (B.e) sim(B.e, B.p, dt);
+    for (const side of allies) { side.tetherPullVx = 0; side.tetherDragShare = 0; }
+    for (const side of enemies) { side.tetherPullVx = 0; side.tetherDragShare = 0; }
+    for (const side of [...allies, ...enemies]) {
+      if (side.tether?.target) updateTether(side, side.tether.target, dt);
+    }
+    for (const ally of allies) sim(ally, targetVehicle(ally), dt);
+    for (const enemy of enemies) sim(enemy, targetVehicle(enemy), dt);
     // 双方供能和行驶需求都已更新，再结算绳索超载，避免用上一帧动力。
-    if (B.e) { overloadTether(B.p, B.e, dt); overloadTether(B.e, B.p, dt); }
-    B.p.anim.step(dt);
+    for (const side of [...allies, ...enemies]) {
+      if (side.tether?.target) overloadTether(side, side.tether.target, dt);
+    }
+    for (const side of [...allies, ...enemies]) { side.anim.step(dt); enforceBounds(side); }
     if (B.e) {
-      B.e.anim.step(dt);
       if (B.opening) openingContact();
       else {
         collide(dt);
@@ -3579,11 +3662,24 @@ SA.Battle = (() => {
           if (!B.impact.quitting && B.impact.damage > 0 && !B.e.dead && quitReason(B.e, B.p)) B.ramOffer = true;
           B.impact = null;
         }
-        pistons(B.p, B.e, dt); pistons(B.e, B.p, dt);
+        if (B.contactPairs?.length) {
+          const anyPairContact = B.contact;
+          for (const pair of B.contactPairs) {
+            B.contact = pair.contact;
+            B.contactRows = pair.rows;
+            B.contactRowsE = pair.rowsE;
+            B.rowShift = pair.rowShift;
+            pistons(pair.ally, pair.enemy, dt);
+            pistons(pair.enemy, pair.ally, dt);
+          }
+          B.contact = anyPairContact;
+        } else {
+          pistons(B.p, B.e, dt); pistons(B.e, B.p, dt);
+        }
+        // 阵营之间仍保持实体间距，同阵营车辆不参与这里的分离，因此可以自由重叠。
+        preventCrossSideOverlap();
       }
-      enforceBounds(B.e);
     }
-    enforceBounds(B.p);
     arenaCorner(dt);
     fieldGear(dt);
     // 进化评分只保存时间摘要，不保存逐帧录像；同一帧由双方共享一份距离统计。
@@ -3602,7 +3698,8 @@ SA.Battle = (() => {
     camera(dt);
 
     for (const sh of B.shots) {
-      if (!sh.to && sh.from === B.p && B.e) sh.to = B.e; // 自由飞行的炮弹可命中新登场车辆，已有目标的旧弹不换敌。
+      if (!sh.to) sh.to = targetVehicle(sh.from); // 自由飞行的炮弹默认锁定最近敌车，旧目标仍保持原有锁定。
+      if (!sh.targets?.length && sh.to) sh.targets = projectileTargets(sh.from, sh.to, sh.weapon);
       const n = Math.max(1, Math.ceil(dt * 120));
       if (sh.delay > 0) { sh.delay -= dt; continue; }
       for (let i = 0; i < n && !sh.done; i++) {
@@ -3622,10 +3719,10 @@ SA.Battle = (() => {
           const gy = groundAt(sh.x);
           for (let k = 0; k < 6; k++) emit('part', { type: 'dust', x: sh.x, y: gy, vx: fxRnd(-75, 75), vy: fxRnd(-100, -30), life: fxRnd(0.3, 0.6), col: undefined });
           if (sh.big) emit('part', { type: 'smoke', x: sh.x, y: gy - 6, vx: 0, vy: -30, life: 0.8, col: undefined });
-          emit('impact', { x: sh.x, y: gy, big: !!sh.big, p: sh.from === B.p, w: sh.weaponCell.id, ...(sh.nearMiss ? { nearMiss: true } : {}) });
+          emit('impact', { x: sh.x, y: gy, big: !!sh.big, p: isP(sh.from), w: sh.weaponCell.id, ...(sh.nearMiss ? { nearMiss: true } : {}) });
         } else if (res.crate != null) {
           spawnHeatMist(sh, sh.x, sh.y, false);
-          emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: sh.from === B.p, crate: true });
+          emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), crate: true });
           hitCrate(res.crate, sh.dmg);
         } else if (res !== 'out') {
           // 护甲：每发先减掉固定伤害（机枪打装甲只冒火星）
@@ -3649,7 +3746,7 @@ SA.Battle = (() => {
             ? { dealt: B.p.dealt, destroyed: B.p.events.destroyed, quitting: !!quitReason(sh.to, B.p), helpless: helpless(sh.to) } : null;
           const loss = damage(sh.to, sh.from, direct, budget, broken);
           shellFollowThrough(sh, direct, budget, loss);
-          emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: sh.from === B.p, car: true, w: sh.weaponCell.id,
+          emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), car: true, w: sh.weaponCell.id,
             id: tc.id, armor: direct.armor, damage: loss, broken: !alive(tc), splash: sh.weapon.splash?.r || 0, strike: direct.strike });
           // 原规则在直击拆件后取邻居，逐件立即拆除。两种方式共用距离和护甲算法。
           if (sh.weapon.splash) {
@@ -3693,7 +3790,8 @@ SA.Battle = (() => {
       if (offered && !B.trial?.arenaShow) return;
       // 枪炮、冷却水同时耗尽并不等于舱毁。仍可驾驶时允许最后一次车身对撞，
       // 不能行动的双方只等待在途弹落地。分出高下时沿用同一块比分牌，不按阵营判负。
-      const both = !B.p.dead && !B.e.dead && helpless(B.p) && helpless(B.e) && !B.shots.length;
+      const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
+      const both = allies.every(s => !s.dead && helpless(s)) && enemies.every(s => !s.dead && helpless(s)) && !B.shots.length;
       B.drawT = both ? (B.drawT || 0) + dt : 0;
       if (!B.opening && !B.draw && !B.p.dead && !B.e.dead && clockRemaining() === 0) {
         // 双方失能与时间耗尽共用实时比分，最后一发也以实际扣血为准。
@@ -3704,8 +3802,8 @@ SA.Battle = (() => {
         else kill(B.p, SA.Config.text("battle_62b0dcd35067"));
       }
       // 同一帧双双侧倒时，真人结算和无画面模拟一致按平局处理。
-      if (B.p.events.tipped && B.e.events.tipped) B.draw = SA.Config.text('battle_topple');
-      if (B.p.dead || B.e.dead) B.ending = B.ending || T.ENDING_TIME;
+      if (allies.length === 1 && enemies.length === 1 && B.p.events.tipped && B.e.events.tipped) B.draw = SA.Config.text('battle_topple');
+      if (teamDefeated(B.p) || teamDefeated(B.e)) B.ending = B.ending || T.ENDING_TIME;
       if (B.ending && B.opening) {
         B.opening.impact = B.t;
         B.opening.outroDuration = 5.2;
@@ -3762,38 +3860,45 @@ SA.Battle = (() => {
 
   function startState(opts) {
     SA.go('battle');
-    // 序战和开发试驾都用独立车与种子。复制后再参战，重试不会继承损伤或污染车间。
+    // 入口可传入多车数组；缺省时把旧的单车参数包装成一车，保持全部 1v1 调用兼容。
     const trial = opts.mode === 'friendly' && (!SA.RELEASE || opts.openingDuel) ? opts.trial : null;
-    const vehicle = trial?.vehicle || (opts.mode === 'friendly' && opts.sandboxVehicle) || SA.S.d.vehicle;
+    const defaultVehicle = trial?.vehicle || (opts.mode === 'friendly' && opts.sandboxVehicle) || opts.allies?.[0]?.vehicle || opts.allies?.[0]?.v || opts.allies?.[0] || SA.S?.d?.vehicle;
+    const vehicleOf = entry => entry?.vehicle || entry?.v || entry;
+    const allyEntries = Array.isArray(opts.allies) && opts.allies.length ? opts.allies : [defaultVehicle];
+    const enemyEntries = Array.isArray(opts.enemies) && opts.enemies.length ? opts.enemies : [opts.enemyVehicle];
     if (trial) random = seededRandom(trial.seed);
-    const pShift = frontShift(vehicle);
-    const pv = shiftVeh(SA.V.battleCopy(vehicle, 1, opts.mode === 'friendly'), pShift);
+    const primaryVehicle = vehicleOf(allyEntries[0]), primaryEnemy = vehicleOf(enemyEntries[0]);
+    const pShift = frontShift(primaryVehicle), eShift = frontShift(primaryEnemy);
     const enemyStats = SA.StageCars.statMultipliers(opts.statMultipliers);
-    const eShift = frontShift(opts.enemyVehicle);
-    const ev = shiftVeh(SA.V.battleCopy(opts.enemyVehicle, (opts.hpMul || 1) * enemyStats.hp, true), eShift);
     B = { opts, pShift, eShift, losses: [], bounds: opts.bounds || null, ter: makeTerrain(opts.terrain), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+      allies: [], enemies: [],
       speed: view ? view.gameSpeed() : 1, keys: { left: false, right: false, fire: false, crouch: false, jump: false }, cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null };
     B.trial = trial;
     if (opts.commercial || opts.qualifier != null) B.ram = { damage: 0, peak: 0, broken: 0, track: false, forced: false };
     if (!trial && ['campaign', 'side', 'tournament'].includes(opts.mode)) B.dealtParts = new Map();
-    // 奇观车需要额外的展开距离。两车以最前端为准对称后移，战役仍沿用原来的 400 像素。
     const halfGap = (opts.frontGap ?? 400) / 2;
-    B.p = makeSide(pv, vehicle.name, false, 1, W / 2 - halfGap - PADX - K.COLS * C);
-    if (opts.mode !== 'friendly') supplyStart(B.p, SA.S.supplies?.());
-    if (trial) B.p.sel = trial.selected;
-    B.e = makeSide(ev, opts.enemyName, true, opts.aim || 0.9, W / 2 + halfGap - PADX, enemyStats);
-    B.e.style = normalizeAiStyle(opts.style);
-    setTactic(B.e, opts.tactic);
-    B.e.boss = !!opts.boss;
+    const pX = W / 2 - halfGap - PADX - K.COLS * C, eX = W / 2 + halfGap - PADX;
+    allyEntries.forEach((entry, index) => {
+      const vehicle = vehicleOf(entry), shift = frontShift(vehicle);
+      const side = makeSide(shiftVeh(SA.V.battleCopy(vehicle, 1, opts.mode === 'friendly'), shift), entry?.name || vehicle.name, index > 0, 1, pX - index * (VW + C), entry?.statMultipliers, 'p');
+      side.index = index; side.blueprint = entry?.blueprint || null;
+      if (opts.mode !== 'friendly') supplyStart(side, SA.S.supplies?.());
+      if (index === 0 && trial) side.sel = trial.selected;
+      B.allies.push(side);
+    });
+    enemyEntries.forEach((entry, index) => {
+      const vehicle = vehicleOf(entry), stats = SA.StageCars.statMultipliers(entry?.statMultipliers || (index === 0 ? opts.statMultipliers : null));
+      const side = makeSide(shiftVeh(SA.V.battleCopy(vehicle, (opts.hpMul || 1) * stats.hp, true), frontShift(vehicle)), entry?.name || (index === 0 ? opts.enemyName : vehicle.name), true, opts.aim || 0.9, eX + index * (VW + C), stats, 'e');
+      side.index = index; side.style = normalizeAiStyle(entry?.style || (index === 0 ? opts.style : null));
+      setTactic(side, entry?.tactic || (index === 0 ? opts.tactic : null)); side.boss = !!(entry?.boss || (index === 0 && opts.boss));
+      B.enemies.push(side);
+    });
+    B.p = B.allies[0]; B.e = B.enemies[0];
     if (opts.openingDuel && trial) {
       B.opening = { heavyShots: 0, lesson: 'move', startX: B.p.x };
-      // 画面层按实际输入设备放行触屏原操作，规则回归默认走 PC 松手发射。
       B.releaseOnly = true;
-      B.e.sel = 'cannon_giant';
-      B.e.hold = true;   // 禁止副驾驶抢先开火，巨炮只在锁定后发射一次。
-      SA.V.each(B.p.v, (cell, r, c, layer) => {
-        if (cell.id === 'plate' && !B.opening.roof) B.opening.roof = { layer, r, c };
-      });
+      B.e.sel = 'cannon_giant'; B.e.hold = true;
+      SA.V.each(B.p.v, (cell, r, c, layer) => { if (cell.id === 'plate' && !B.opening.roof) B.opening.roof = { layer, r, c }; });
     }
     return B;
   }
@@ -3848,13 +3953,19 @@ SA.Battle = (() => {
     if (!B || B.done) return;
     B.done = true;
     B.moment = reportMoment();
+    const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
+    const playerAlive = allies.some(s => !s.dead), enemyAlive = enemies.some(s => !s.dead);
+    const winner = B.draw ? 'draw' : enemyAlive && !playerAlive ? 'e' : playerAlive && !enemyAlive ? 'p' : 'draw';
+    const reasonSide = winner === 'p' ? enemies.find(s => s.dead) || enemies[0] : allies.find(s => s.dead) || allies[0];
+    const sideSummary = s => ({ name: s.name, x: s.x, dead: s.dead, dealt: s.dealt, taken: s.taken, hp: hpFrac(s), events: s.events });
     if (B.headless) {
-      B.result = { winner: B.draw ? 'draw' : B.e.dead && !B.p.dead ? 'p' : B.p.dead && !B.e.dead ? 'e' : 'draw',
-        t: B.t, reason: B.draw || (B.e.dead ? B.e.reason : B.p.reason), pDealt: B.p.dealt, eDealt: B.e.dealt,
+      B.result = { winner,
+        t: B.t, reason: B.draw || reasonSide?.reason || '', pDealt: teamDamage(B.p), eDealt: teamDamage(B.e),
         effectStats: { p: B.p.effects, e: B.e.effects },
         events: { p: { ...B.p.events, maxHeat: B.p.maxHeat, heatMax: B.p.heatMax, minWater: B.p.minWater, failureType: B.p.failureType, failureAt: B.p.failureAt, firstWaterEmptyAt: B.p.firstWaterEmptyAt, firstHeatMaxAt: B.p.firstHeatMaxAt, fireHeldAtFailure: B.p.fireHeldAtFailure, holdAtFailure: B.p.holdAtFailure, ventAtFailure: B.p.ventAtFailure, holdSeconds: B.p.holdSeconds, fireHeldSeconds: B.p.fireHeldSeconds, ventCount: B.p.ventCount }, e: { ...B.e.events, maxHeat: B.e.maxHeat, heatMax: B.e.heatMax, minWater: B.e.minWater, failureType: B.e.failureType, failureAt: B.e.failureAt, firstWaterEmptyAt: B.e.firstWaterEmptyAt, firstHeatMaxAt: B.e.firstHeatMaxAt, fireHeldAtFailure: B.e.fireHeldAtFailure, holdAtFailure: B.e.holdAtFailure, ventAtFailure: B.e.ventAtFailure, holdSeconds: B.e.holdSeconds, fireHeldSeconds: B.e.fireHeldSeconds, ventCount: B.e.ventCount } },
         // 无画面诊断只读快照：用于压力测试发现位置、耐久、热量和水量越界，不参与判胜或 AI。
         state: { p: { x: B.p.x, hp: hpFrac(B.p), heat: B.p.heat, water: B.p.water, cells: cellTelemetry(B.p.v) }, e: { x: B.e.x, hp: hpFrac(B.e), heat: B.e.heat, water: B.e.water, cells: cellTelemetry(B.e.v) } },
+        allies: allies.map(sideSummary), enemies: enemies.map(sideSummary),
         ...(B.telemetry ? { telemetry: B.telemetry } : {}), metrics: { ...B.metrics }, timeout: B.timeout || null, ...(B.aiStats ? { aiStats: B.aiStats } : {}) };
       return;
     }
@@ -3944,8 +4055,12 @@ SA.Battle = (() => {
     const keep = B;
     const previousRandom = random;
     random = o && o.seed != null ? seededRandom(o.seed) : Math.random;
-    const pS = frontShift(o.p), eS = frontShift(o.e);
+    const vehicleOf = entry => entry?.vehicle || entry?.v || entry;
+    const allyEntries = Array.isArray(o.allies) && o.allies.length ? o.allies : [o.p];
+    const enemyEntries = Array.isArray(o.enemies) && o.enemies.length ? o.enemies : [o.e];
+    const pS = frontShift(vehicleOf(allyEntries[0])), eS = frontShift(vehicleOf(enemyEntries[0]));
     B = { headless: true, mirror: !!o.mirror, opts: { mode: 'sim', openingAim: o.openingAim }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(o.terrain), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+      allies: [], enemies: [],
       telemetry: o.telemetry ? { p: { distance: 0, speedIntegral: 0 }, e: { distance: 0, speedIntegral: 0 }, seconds: 0 } : null,
       metrics: { distanceSum: 0, samples: 0, nearTime: 0, farTime: 0, noEngageTime: 0 },
       // 可选行为计数仅累加确定性状态，不抽随机数，也不改变战斗结算。
@@ -3960,18 +4075,23 @@ SA.Battle = (() => {
       const profileAim = Number.isFinite(o.aiProfile?.aim) ? o.aiProfile.aim : null;
       // 双向对打时倍率随关卡车辆所在阵营传入；每场从原车建立副本，不叠乘上场数值。
       const halfGap = (o.frontGap ?? 400) / 2;
-      const pStats = SA.StageCars.statMultipliers(o.pStatMultipliers), eStats = SA.StageCars.statMultipliers(o.eStatMultipliers);
-      B.p = makeSide(shiftVeh(SA.V.battleCopy(o.p, pStats.hp, true), pS), 'A', true, profileAim ?? o.pAim ?? 0.8, W / 2 - halfGap - PADX - K.COLS * C, pStats);
-      supplyStart(B.p, o.supplies);
-      B.p.style = normalizeAiStyle(o.pStyle);
-      B.p.aiProfile = o.aiProfile || null;
-      B.e = makeSide(shiftVeh(SA.V.battleCopy(o.e, eStats.hp, true), eS), 'B', true, profileAim ?? o.eAim ?? 0.8, W / 2 + halfGap - PADX, eStats);
-      B.e.style = normalizeAiStyle(o.eStyle);
-      B.e.aiProfile = o.aiProfile || null;
-      B.e.boss = !!o.eBoss;
-      B.p.boss = !!o.pBoss;
-      setTactic(B.p, o.pTactic);
-      setTactic(B.e, o.eTactic);
+      allyEntries.forEach((entry, index) => {
+        const vehicle = vehicleOf(entry), stats = SA.StageCars.statMultipliers(entry?.statMultipliers || (index === 0 ? o.pStatMultipliers : null));
+        const side = makeSide(shiftVeh(SA.V.battleCopy(vehicle, stats.hp, true), frontShift(vehicle)), entry?.name || 'A', true, profileAim ?? o.pAim ?? 0.8,
+          W / 2 - halfGap - PADX - K.COLS * C - index * (VW + C), stats, 'p');
+        side.index = index; side.style = normalizeAiStyle(entry?.style || (index === 0 ? o.pStyle : null)); side.aiProfile = o.aiProfile || null;
+        side.boss = !!(entry?.boss || (index === 0 && o.pBoss)); supplyStart(side, o.supplies); setTactic(side, entry?.tactic || (index === 0 ? o.pTactic : null));
+        B.allies.push(side);
+      });
+      enemyEntries.forEach((entry, index) => {
+        const vehicle = vehicleOf(entry), stats = SA.StageCars.statMultipliers(entry?.statMultipliers || (index === 0 ? o.eStatMultipliers : null));
+        const side = makeSide(shiftVeh(SA.V.battleCopy(vehicle, stats.hp, true), frontShift(vehicle)), entry?.name || 'B', true, profileAim ?? o.eAim ?? 0.8,
+          W / 2 + halfGap - PADX + index * (VW + C), stats, 'e');
+        side.index = index; side.style = normalizeAiStyle(entry?.style || (index === 0 ? o.eStyle : null)); side.aiProfile = o.aiProfile || null;
+        side.boss = !!(entry?.boss || (index === 0 && o.eBoss)); setTactic(side, entry?.tactic || (index === 0 ? o.eTactic : null));
+        B.enemies.push(side);
+      });
+      B.p = B.allies[0]; B.e = B.enemies[0];
       if (o.onEvent) {
         B.onEvent = o.onEvent;
         reportSystems(B.p); reportSystems(B.e);
@@ -3985,7 +4105,7 @@ SA.Battle = (() => {
         B.result.ram = B.ram;
         B.result.dealtParts = damageReport(B.dealtParts);
       }
-      return B.result || { winner: 'draw', t: B.t, reason: SA.Config.text("battle_e512cf016f96"), pDealt: B.p.dealt, eDealt: B.e.dealt, effectStats: { p: B.p.effects, e: B.e.effects }, events: { p: B.p.events, e: B.e.events }, metrics: { ...B.metrics }, ...(B.aiStats ? { aiStats: B.aiStats } : {}) };
+      return B.result || { winner: 'draw', t: B.t, reason: SA.Config.text("battle_e512cf016f96"), pDealt: teamDamage(B.p), eDealt: teamDamage(B.e), effectStats: { p: B.p.effects, e: B.e.effects }, events: { p: B.p.events, e: B.e.events }, allies: (B.allies || [B.p]).map(s => ({ name: s.name, x: s.x, dead: s.dead, dealt: s.dealt, taken: s.taken })), enemies: (B.enemies || [B.e]).map(s => ({ name: s.name, x: s.x, dead: s.dead, dealt: s.dealt, taken: s.taken })), metrics: { ...B.metrics }, ...(B.aiStats ? { aiStats: B.aiStats } : {}) };
     } finally { B = keep; random = previousRandom; }
   }
 

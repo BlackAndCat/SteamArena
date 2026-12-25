@@ -103,8 +103,8 @@ function assets() {
   return { parts, money, feat: [...camp.feat], mods: [...camp.mods], ch: camp.ch, st: camp.st, mat: camp.mat };
 }
 const earned = assets();
-assert.deepStrictEqual(earned.parts, { mg_s: 1, boiler_s: 1, track: 1, helmet: 1, cannon_s: 1, tank_s: 1, plate: 2, bucket: 1, open_frame: 2 });
-assert(SA.S.buyable('open_frame'), '教程结束后应能继续买框架搭高');
+assert.deepStrictEqual(earned.parts, { mg_s: 1, boiler_s: 1, track: 1, helmet: 1, cannon_s: 1, tank_s: 1, plate: 2, bucket: 1 });
+assert(!SA.S.buyable('open_frame'), '教程结束后不应提前开放镂空框架');
 // 海选结束前不能挑战寡妇或购买重甲。三场海选只发各自首胜奖，不代领冠军赛奖。
 assert(!SA.S.buyable('armor_heavy'));
 for (let round = 0; round < 3; round++) {
@@ -147,7 +147,7 @@ for (const step of [-1, 0, 1, 2]) {
   assert.equal(SA.S.d.wins, Math.max(0, step));
   assert.equal(SA.S.d.battles, Math.max(0, step));
   assert(SA.S.d.opening.skipped && SA.S.openingReady());
-  assert.deepStrictEqual({ ...SA.S.d.inv }, { mg_s: 1, plate: 1, bucket: 1, open_frame: 2 });
+  assert.deepStrictEqual({ ...SA.S.d.inv }, { mg_s: 1, plate: 1, bucket: 1 });
   assert.equal(SA.UI.raceGoal().mode, 'qualifier');
   assert.equal(SA.S.arenaEntries('qualifier')[0].key, 'qualifier:0');
   assert.equal(SA.S.arenaEntries('commercial').length, 3);

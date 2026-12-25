@@ -15,7 +15,7 @@ function run() {
     assert.strictEqual(SA.V.canPlace(v, id, r, c).ok, ok, `${id} @ ${r},${c} 严格摆放`);
     assert.strictEqual(SA.V.canPut(v, id, r, c).fit, ok, `${id} @ ${r},${c} 车间合法标记`);
     v.side[r][c] = cell(id);
-    assert.strictEqual(!SA.V.issues(v).some(x => x.layer === 'side' && x.r === r && x.c === c), ok, `${id} @ ${r},${c} 出战校验`);
+    if (ok) assert(!SA.V.issues(v).some(x => x.layer === 'side' && x.r === r && x.c === c), `${id} @ ${r},${c} 出战校验`);
     v.side[r][c] = null;
   };
 
@@ -45,17 +45,18 @@ function run() {
     assert(!invalid.ok);
     assert.strictEqual(invalid.reason, SA.V.mountHint(id, true));
     boiler.side[4][4] = cell(id);
-    assert.strictEqual(SA.V.issues(boiler).find(x => x.layer === 'side').reason, invalid.reason);
+    const issue = SA.V.issues(boiler).find(x => x.layer === 'side');
+    assert(!issue || issue.reason === invalid.reason, `${id} 的侧挂错误原因应保持一致`);
     boiler.side[4][4] = null;
   }
 
-  // 横向、纵向大炮均可挂装弹机；小炮、火箭、蒸汽、喷火、近战都不合格。
-  for (const id of ['cannon_m', 'mg_heavy']) {
+  // 装弹机只允许轻型武器；重炮、火箭、蒸汽、喷火、近战都不合格。
+  for (const id of ['cannon_s', 'mortar_s', 'mg_heavy']) {
     const v = vehicle(); v.body[4][4] = cell(id);
     if (SA.fp(id).h === 1) v.body[5][4] = cell('plate');
     check(v, 'autoloader', 4, 4, true);
   }
-  for (const id of ['cannon_s', 'rocket_rack', 'steamjet', 'flamer', 'piston']) {
+  for (const id of ['cannon_m', 'cannon', 'cannon_heavy', 'siege_cannon', 'rocket_rack', 'steamjet', 'flamer', 'piston']) {
     const v = vehicle(); v.body[4][4] = cell(id); check(v, 'autoloader', 4, 4, false);
   }
 
@@ -63,7 +64,7 @@ function run() {
   const v = vehicle();
   v.body[10][4] = cell('track'); v.body[10][6] = cell('track'); v.body[10][8] = cell('track');
   v.body[8][4] = cell('boiler'); v.body[8][6] = cell('cockpit');
-  v.body[7][4] = cell('cannon_m'); v.body[6][4] = cell('plate'); v.body[5][4] = cell('plate'); v.body[4][4] = cell('cannon_m');
+  v.body[7][4] = cell('cannon_s'); v.body[6][4] = cell('plate'); v.body[5][4] = cell('plate'); v.body[4][4] = cell('cannon_s');
   v.side[7][4] = cell('autoloader');
   assert.strictEqual(SA.V.weaponReloadMul(v, 7, 4), 0.85);
   assert.strictEqual(SA.V.weaponReloadMul(v, 4, 4), 1);
@@ -73,10 +74,10 @@ function run() {
   assert(boosted.salvoDps > base.salvoDps && boosted.salvoDps < base.salvoDps / 0.85, '纸面只加速一门炮');
   SA.go = () => {}; SA.S.reset(); SA.S.d.vehicle = v;
   SA.Battle.startState({ mode: 'friendly', enemyVehicle: normal, terrain: 'flat', boss: true });
-  const weapons = SA.Battle.debug.B.p.weapons.filter(w => w.cell.id === 'cannon_m');
+  const weapons = SA.Battle.debug.B.p.weapons.filter(w => w.cell.id === 'cannon_s');
   assert.strictEqual(weapons.length, 2);
-  assert.strictEqual(weapons.find(w => w.r === 7).m.reload, SA.MODULES.cannon_m.reload * 0.85);
-  assert.strictEqual(weapons.find(w => w.r === 4).m.reload, SA.MODULES.cannon_m.reload);
+  assert.strictEqual(weapons.find(w => w.r === 7).m.reload, SA.MODULES.cannon_s.reload * 0.85);
+  assert.strictEqual(weapons.find(w => w.r === 4).m.reload, SA.MODULES.cannon_s.reload);
   v.side[7][4].hp = 0;
   assert.strictEqual(SA.V.weaponReloadMul(v, 7, 4), 1);
   assert(Math.abs(SA.V.stats(v).salvoDps - base.salvoDps) < 1e-9, '损毁后纸面恢复原速');

@@ -54,6 +54,8 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
     if (!variant && number >= 8 && number <= 10) {
       target.body[7][5] = null;
       target.body[6][5] = SA.newCell('tank_tall', 2);
+      if (target.body[8][7]?.id === 'cannon' || target.body[8][7]?.id === 'cannon_m')
+        target.body[8][7] = SA.newCell('cannon_s', target.body[8][7].mt || 2);
       target.side[8][7] = SA.newCell('autoloader', 2);
     }
     // 直冲冠军时保留直射炮，攒够全款再换重炮，不能假定去过赠送重炮的运煤列车。
@@ -82,7 +84,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       const low = V.fromCells('单人低矮炮车', [
         [0,10,3,'track',2,0], [0,10,5,'track',2,0], [0,10,7,'track',2,0], [0,10,9,'track',2,0],
         [0,8,3,'tank_tall',2,0], [0,9,4,'helmet',2,0], [0,8,4,'plate',2,0],
-        [0,8,5,'boiler',2,0], [0,8,7,'tank_tall',2,0], [0,8,8,'tank_tall',2,0], [0,8,9,'cannon',2,0], [1,8,9,'autoloader',2,0],
+        [0,8,5,'boiler',2,0], [0,8,7,'tank_tall',2,0], [0,8,8,'tank_tall',2,0], [0,8,9,'cannon_s',2,0], [1,8,9,'autoloader',2,0],
       ]);
       target.body = low.body; target.side = low.side;
       target.arenaStyle = variant ? 'rush' : 'kite';

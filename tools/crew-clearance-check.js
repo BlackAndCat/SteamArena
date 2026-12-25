@@ -141,7 +141,7 @@ assert.strictEqual(volley.p.events.fire, 6, '先装好的单炮未独立开火')
 assert.strictEqual(volley.p.reloadTotals[volley.p.weapons[0].key], volley.p.timers[volley.p.weapons[0].key], '重发炮未记录新周期');
 assert.strictEqual(SA.V.crewPlan(volley.p.weapons, 0, volley.p.sel).loaders, 0);
 
-// 装弹机只加速所挂的大型武器，不改变一名驾驶员同时只装一门的上限。
+// 轻型武器装上装弹机后不占用驾驶员，另一门同样能由唯一驾驶员继续装填。
 const assisted = vehicle(1, ['mg_heavy', 'mg_heavy']);
 assisted.side[7][4] = SA.newCell('autoloader', 6);
 SA.S.reset(); SA.S.d.vehicle = assisted;
@@ -153,13 +153,13 @@ assert.strictEqual(assistState.p.weapons.filter(w => w.m.reload === SA.mod('mg_h
 assistState.p.weapons.forEach(w => { assistState.p.timers[w.key] = 10; });
 SA.Battle.debug.step(1 / 60);
 near((10 - assistState.p.timers[assistState.p.weapons[0].key]) * 60 / assistState.p.power, 1);
-near((10 - assistState.p.timers[assistState.p.weapons[1].key]) * 60 / assistState.p.power, 0);
+near((10 - assistState.p.timers[assistState.p.weapons[1].key]) * 60 / assistState.p.power, 1);
 const originalCrewPlan = SA.V.crewPlan;
 try {
   SA.V.crewPlan = (...args) => ({ ...originalCrewPlan(...args), loaders: 0 });
   assistState.p.weapons.forEach(w => { assistState.p.timers[w.key] = 10; });
   SA.Battle.debug.step(1 / 60);
-  assistState.p.weapons.forEach(w => near(assistState.p.timers[w.key], 10));
+  assistState.p.weapons.forEach(w => near((10 - assistState.p.timers[w.key]) * 60 / assistState.p.power, w.autoloaded ? 1 : 0));
 } finally { SA.V.crewPlan = originalCrewPlan; }
 
 // 驾驶舱或武器在战斗中被毁后，下一帧必须重算人数与实体炮数。
@@ -205,12 +205,12 @@ const groupCounts = v => {
   return [s.drivers, s.crewedGroups, s.gunGroups];
 };
 assert.deepStrictEqual(groupCounts(vehicle(1, ['mortar_s', 'mg'])), [1, 1, 2]);
-assert.deepStrictEqual(groupCounts(mixed), [2, 2, 2]);
+assert.deepStrictEqual(groupCounts(mixed), [2, 1, 2]);
 assert.deepStrictEqual(groupCounts(vehicle(4, ['mortar_s', 'mortar_s'])), [4, 1, 1]);
 const sideGun = vehicle(2, ['mortar_s', 'armor_heavy', 'piston']);
 assert(SA.V.canPut(sideGun, 'side_cannon', 5, 6, 'side').fit, '侧炮没有合法的装甲挂点');
 sideGun.side[5][6] = SA.newCell('side_cannon', 3);
-assert.deepStrictEqual(groupCounts(sideGun), [2, 2, 2], '侧炮应独立成组，撞锤不分配驾驶员');
+assert.deepStrictEqual(groupCounts(sideGun), [2, 1, 2], '侧炮应独立成组，撞锤不分配驾驶员');
 sideGun.side[5][6].hp = 0;
 assert.deepStrictEqual(groupCounts(sideGun), [2, 1, 1], '损毁的侧炮仍占用炮组');
 const mortar = SA.mod('mortar_s', 6), mg = SA.mod('mg', 6);
@@ -226,15 +226,16 @@ assert(SA.V.move(top, 'body', 5, 8, 5, 4).ok);
 assert(top.body[5][4]?.id === 'armor' && !top.body[5][8]);
 const bottom = vehicle(1, []);
 bottom.body[5][4] = SA.newCell('armor', 6);
-assert(SA.V.canPut(bottom, 'mortar_s', 7, 4).ok && SA.V.canPlace(bottom, 'mortar_s', 7, 4).ok);
+bottom.body[8][4] = SA.newCell('boiler', 6);
+assert(SA.V.canPut(bottom, 'mortar_s', 7, 4).ok && !SA.V.canPlace(bottom, 'mortar_s', 7, 4).ok, '顶板遮挡高抛时应保留可摆放标记并阻止出战');
 bottom.body[7][4] = SA.newCell('mortar_s', 6);
 assert(!SA.V.canPut(bottom, 'plate', 7, 4).ok, '仍应拒绝与炮身重叠');
-assert.deepStrictEqual(groupCounts(bottom), [1, 1, 1]);
+assert.deepStrictEqual(groupCounts(bottom), [1, 0, 0]);
 const crossing = vehicle(1, ['mg']);
 crossing.body[8][7] = SA.newCell('armor', 6);
 crossing.body[6][9] = SA.newCell('armor_heavy', 6);
 for (const sample of [bottom, crossing]) {
-  const blocked = sample === crossing;
+  const blocked = sample === crossing || sample === bottom;
   assert.strictEqual(SA.V.blockedList(sample).length, blocked ? 1 : 0);
   SA.S.reset(); SA.S.d.vehicle = sample;
   const duel = SA.Battle.debug.startSeeded({ mode: 'friendly', enemyVehicle: vehicle(1, ['mg']), terrain: 'flat', boss: true }, 913);

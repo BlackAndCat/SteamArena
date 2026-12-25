@@ -264,18 +264,19 @@ function auxiliaries(rt) {
   const { SA } = rt, rows = [];
   // 炮身为 2×2；其余小件由竖向铁装甲承托，两件时各占宿主一个子格。
   const assistedCar = (aid, count, mat) => {
-    const v = car(SA, { mat });
+    const v = car(SA, { mat, weapon: aid === 'autoloader' ? 'mg_heavy' : 'cannon' });
     v.body[7][4] = null; v.body[8][3] = SA.newCell('helmet', mat);
     const c = aid === 'autoloader' ? 4 : 3;
     if (c === 3) v.body[6][3] = SA.newCell('armor', mat);
-    for (let i = 0; i < count; i++) v.side[6 + i][c] = SA.newCell(aid, mat);
+    const r = 6;
+    for (let i = 0; i < count; i++) v.side[r + i][c] = SA.newCell(aid, mat);
     assert(SA.V.stats(v).canDeploy, `${aid} 夹具不能出战：${JSON.stringify(SA.V.issues(v))}`);
     return v;
   };
   for (const aid of ['autoloader', 'rangefinder']) for (const count of [1, 2]) {
     const player = assistedCar(aid, count, 4);
     const B = start(rt, player, car(SA));
-    const gun = B.p.weapons.find(w => w.cell.id === 'cannon');
+    const gun = B.p.weapons.find(w => w.cell.id === (aid === 'autoloader' ? 'mg_heavy' : 'cannon'));
     const key = aid === 'autoloader' ? 'reload' : 'spread';
     const expected = SA.mod(gun.cell)[key] * 0.85 ** count;
     assert(Math.abs(gun.m[key] - expected) < 1e-9, `${aid} ${count} 件重复计算`);
@@ -289,7 +290,7 @@ function auxiliaries(rt) {
     SA.V.each(B.p.v, (cell, r, c, layer) => { if (cell.id === aid && layer === 'side') mounted.push([r, c, cell]); });
     const [ar, ac, aidCell] = mounted[0];
     SA.Battle.debug.damage('p', ar, ac, 'side', aidCell.hp);
-    const after = B.p.weapons.find(w => w.cell.id === 'cannon').m[key];
+    const after = B.p.weapons.find(w => w.cell.id === (aid === 'autoloader' ? 'mg_heavy' : 'cannon')).m[key];
     assert(Math.abs(after - SA.mod(gun.cell)[key] * (count === 2 ? 0.85 : 1)) < 1e-9, `${aid} 毁后未失效`);
     rows.push([aid, count]);
   }

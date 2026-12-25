@@ -715,9 +715,11 @@ SA.BattleView.create = function createBattleView(api) {
     // 天空单独抵消追炮镜头的缩放，地面仍严格随战场相机移动。
     const opts = { ...B.opts, skyZoom: B.cam.z };
     if (BD === 'rural' && B.victoryFlag) opts.cheerAge = B.t - B.victoryFlag.at;
-    if (B.p && B.e && Number.isFinite(B.p.x) && Number.isFinite(B.e.x)) {
+    const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
+    const cars = [...allies, ...enemies].filter(Boolean);
+    if (cars.length && cars.every(s => Number.isFinite(s.x))) {
       opts.playerX = B.p.x;
-      opts.battleX = (B.p.x + B.e.x) / 2;
+      opts.battleX = cars.reduce((sum, s) => sum + s.x, 0) / cars.length;
     }
     // 布景直接投影到屏幕像素。先缩到世界画布再放大会让追弹时的看台和细网纹反复丢行。
     const cam = B.cam, z = cam.z * DPX, now = sceneT(), side = cam.side || 0;
@@ -1828,6 +1830,7 @@ SA.BattleView.create = function createBattleView(api) {
 
   function drawWorld(t, cam, Z, aimT, sur) {
     g = wc.getContext('2d');
+    const cars = [...(B.allies || [B.p].filter(Boolean)), ...(B.enemies || [B.e].filter(Boolean))].filter(Boolean);
     // 世界画布只装镜头看得到的那一块：先平移到镜头左上角，背景之后在屏幕空间里画
     const ox = Math.floor(cam.x), oy = Math.floor(cam.y);
     // 连续绕场后的超远景缩绘进同一张缓存，保持世界坐标和准星不变，也不随距离扩建画布。
@@ -1859,22 +1862,33 @@ SA.BattleView.create = function createBattleView(api) {
       // 新版把镁光灯留给高光获胜时的连拍；原场次仍按场景自带的概率闪光。
       photos: B.intro?.shook.queen && !B.intro.shook.host && effectsOn() ? 7 :
         B.trial?.arenaShow ? (feel.show?.photos && effectsOn() ? 4 + 6 * Math.max(0, B.ending - 3.5) : 0) : null,
-      cars: [B.p, B.e].filter(Boolean).map(s => { const b = sideBox(s), ix = introDx(s); return isFinite(b.x0) ? { ...b, x0: b.x0 + ix, x1: b.x1 + ix, cx: b.cx + ix, ground: groundAt(b.cx + ix) } : null; }).filter(Boolean) };
+      cars: cars.map(s => { const b = sideBox(s), ix = introDx(s); return isFinite(b.x0) ? { ...b, side: s.side || (s === B.p ? 'p' : 'e'), x0: b.x0 + ix, x1: b.x1 + ix, cx: b.cx + ix, ground: groundAt(b.cx + ix) } : null; }).filter(Boolean) };
     SA.Scenes.fxBack(BD, dg, fxc);
 
     // 第 2 层：车。车会跟着坡度连续倾斜，在世界像素里最近邻旋转会让像素行断成台阶、每帧还跳来跳去（撕裂 / 闪烁），
     // 所以车直接画在设备分辨率上：车身画布先整数倍最近邻放大，再带着旋转双线性画上去 —— 像素块大小一致，斜边平滑不抖
     const opts = (s, key, extra) => ({ key, t, loadingCrew: !B.ending && effectsOn() ? s.loadingCrew : 0, scoop: s.scoop, occ: B.trial?.originalView ? null : s.occ, heat: s.heat / s.heatMax, water: s.water / Math.max(1, s.waterMax), dyn: s.anim, elev: s.elev, punch: s.punch, tetherCell: harpoonOut(s), store: s.storeMax > 0 ? s.store / s.storeMax : 0, moving: s.moving, speed: Math.abs(s.vx), gnd: s.gnd, crouch: s.crouch || 0, air: (s.airDuration || 0) > 0, tuck: s.tuck || 0, ...extra });
-    const pc = SA.SPR.renderVehicle(B.p.v, opts(B.p, 'bp', { motion: motionOf(B.p), ...(sur?.side === 'p' ? { crewExpr: sur.crewExpression } : null), ...introCar(B.p) }));
     const held = feel.breach?.layers[feel.breach.index];
-    const ec = B.e ? SA.SPR.renderVehicle(held ? held.v : B.e.v, opts(B.e, 'be', { motion: motionOf(B.e),
-      hideCrew: opponentLeaving(sur),
-      dimSide: !!(B.trial?.arenaShow && aimT && B.e.occS[aimT.hitR]?.[aimT.hitC]),
-      ...(held ? { occ: held.occ } : null), ...(sur && sur.side !== 'p' ? { crewExpr: sur.crewExpression } : null), ...introCar(B.e) })) : null;
+    let enemyCanvas = null;
     dg.setTransform(Z, 0, 0, Z, (shx - cam.x) * Z, (shy - cam.y) * Z);
     g = dg;
-    bipedAir(B.p); if (B.e) bipedAir(B.e);
-    drawVehicle(B.p, pc, null, Z); if (B.e) drawVehicle(B.e, ec, held ? null : aimT, Z);
+    // 先画纵深较远的车辆，允许同阵营车辆重叠时仍能分辨轮廓。B.p/B.e 继续作为旧 HUD 的默认主车和首敌车。
+    const drawCars = cars.map((s, index) => {
+      const side = s.side || (s === B.p ? 'p' : 'e');
+      const depth = s === B.p ? 0 : side === 'p' ? 6 + index * 3 : -4 - index * 3;
+      const heldCar = s === B.e ? held : null;
+      const cvs = SA.SPR.renderVehicle(heldCar ? heldCar.v : s.v, opts(s, `${side}${index}`, {
+        motion: motionOf(s),
+        hideCrew: side === 'e' && opponentLeaving(sur),
+        dimSide: !!(B.trial?.arenaShow && aimT && s.occS[aimT.hitR]?.[aimT.hitC]),
+        ...(heldCar ? { occ: heldCar.occ } : null),
+        ...(sur && ((side === 'p' && s === B.p) || (side === 'e' && s === B.e)) ? { crewExpr: sur.crewExpression } : null),
+        ...introCar(s),
+      }));
+      if (s === B.e) enemyCanvas = cvs;
+      return { s, cvs, depth, hl: s === B.e && !heldCar ? aimT : null };
+    }).sort((a, b) => a.depth - b.depth);
+    for (const car of drawCars) { bipedAir(car.s); drawVehicle(car.s, car.cvs, car.hl, Z, car.depth); }
     // 废墟与幸存者在真实地面，置于尚未散去的钢片、烟尘后方。
     if (B.opening?.impact) {
       const { wreckX, impact } = B.opening;
@@ -2103,8 +2117,8 @@ SA.BattleView.create = function createBattleView(api) {
       dg.restore();
     }
     SA.Scenes.fxFront(BD, dg, fxc);   // HUD（准星、伤害数字、标签）画在它上面，不被调色和遮挡影响
-    if (hud.scope) drawScope(!B.intro && !B.opening?.pinned && (!sur || B.trial?.arenaShow) && fxc.cars[1]);
-    return ec;
+    if (hud.scope) drawScope(!B.intro && !B.opening?.pinned && (!sur || B.trial?.arenaShow) && (fxc.cars.find(car => car.side === 'e') || fxc.cars[1]));
+    return enemyCanvas;
   }
 
   // 每次接触只保留一个冲量。停在受力峰值，再按受力方向反弹衰减，不累积暂停或改变战斗镜头。
@@ -2999,7 +3013,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
-  function drawVehicle(s, cvs, hl, Z) {
+  function drawVehicle(s, cvs, hl, Z, visualDepth = 0) {
     // 炮管先退，车架只有很短的弹性余震。明显抬头后由物理支点接管，避免附加动画令车身穿地。
     const w = B.trial?.originalView || !effectsOn() ? s.anim.body.x : clamp(s.anim.body.x * 1.45, -4.5, 4.5);
     const py = K.ROWS * C;                          // 车身画布底边 = 车底
@@ -3007,7 +3021,7 @@ SA.BattleView.create = function createBattleView(api) {
     const n = Math.max(1, Math.floor(Z + 0.001));
     g.save();
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
-    g.translate(s.pivX + introDx(s), pivY(s) - s.rock * 2);      // 设备分辨率下不取整：爬坡时平滑移动（拦路过场里车在画面上平移 introDx）
+    g.translate(s.pivX + introDx(s), pivY(s) - s.rock * 2 + visualDepth);      // 设备分辨率下不取整：爬坡时平滑移动（拦路过场里车在画面上平移 introDx）
     g.rotate(tiltOf(s));
     if (!isP(s)) g.scale(-1, 1);
     // （撞击件往底盘残骸里挤时以前整车高频抖动；挤残骸已不扣血，2026-10-10 用户要求取消）
@@ -3058,6 +3072,17 @@ SA.BattleView.create = function createBattleView(api) {
       highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py);   // 本地坐标：跟着车身晃动、倾斜、敌方镜像
     }
     if (hud.hits?.size && !B.ending) drawHitParts(lp, py, isP(s));
+    if (s === B.p && !B.ending) {
+      // 主车标识只用轮廓线，不增加教学文字，也不改变模块精灵和 HUD 布局。
+      g.save();
+      g.globalAlpha = 0.82;
+      g.strokeStyle = '#8be9f2';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(-18, -py - 5); g.lineTo(-9, -py - 14); g.lineTo(9, -py - 14); g.lineTo(18, -py - 5);
+      g.stroke();
+      g.restore();
+    }
     g.restore();
   }
 
