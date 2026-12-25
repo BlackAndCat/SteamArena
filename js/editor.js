@@ -3349,17 +3349,27 @@ SA.Editor = (() => {
     }
   }
 
+  let lastDrawAt = 0, cachedRect = null, rectAt = 0;
   function loop() {
     frame = null;
     if (SA.current !== 'garage' || !editorEl?.isConnected) { workshopCats?.dispose(); workshopCats = null; return; }
-    const t = performance.now() / 1000;
-    draw(t);
-    positionTrialOffer();
+    if (document.hidden) { frame = requestAnimationFrame(loop); return; }
+    const now = performance.now(), t = now / 1000;
+    // 移动端静置非拖拽时按 ~24 FPS 节流重绘蓝图（拖拽/平移/缩放即时满帧），杜绝手机车间耗电发烫
+    const active = !!(st.drag || st.panDrag || st.mouseX != null);
+    const minStep = (!st.desktop && !active) ? 42 : 0;
+    if (!minStep || now - lastDrawAt >= minStep) {
+      lastDrawAt = now;
+      draw(t);
+      positionTrialOffer();
+    }
     if (workshopCats) {
       let cockpit = null;
+      if (!cachedRect || now - rectAt > 250 || active) { cachedRect = cv.getBoundingClientRect(); rectAt = now; }
+      const rect = cachedRect;
       SA.V.each(veh(), (cell, r, c) => {
         if (!SA.isCockpit(cell.id) || cockpit) return;
-        const rect = cv.getBoundingClientRect(), [x, y] = cellXY(r, c);
+        const [x, y] = cellXY(r, c);
         cockpit = [rect.left + (st.panX + (x + C / 2) * st.zoom) * rect.width / W,
           rect.top + (K.ROWS * C * (1 - st.zoom) + (y + C / 2) * st.zoom) * rect.height / H];
       });

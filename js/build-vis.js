@@ -255,3 +255,4 @@ SA.BUILD_VIS += '+v2-shop-hulls-points-hitstop-breakup-scorch-subbass'; // 商�
 SA.BUILD_VIS += '+v2-all-29-weapons-feel-complete'; // 全量 29 种武器与近战件打击爆炸手感补齐：22 种远程/流体/布雷全入 STROKE（含黄铜抛壳/火箭尾焰/霰弹扇火/鱼叉咬合/三流体命中水花火星蒸汽），7 种近战件专属撞击反馈，地面弹坑与小口径受击反馈，地雷爆炸阈值 n>=15 与多车闪白防串车。
 SA.BUILD_VIS += '+v2-persistent-wrecks-crush-physics'; // 炸碎残骸落地永久留存，车辆碾压触发按材质分类的物理反馈（锅炉余热闷爆/水箱爆水花水渍/重甲双段重碾/武器崩件踢飞/驾驶舱碎玻璃）与车身真实弹簧抬头颠簸。
 SA.BUILD_VIS += '+v2-gaps-closed-weapon-pips-challenge-hud-snowmud-smithy'; // 补齐全部剩余细节：武器键逐门装填进度格与装弹机齿轮角标、四大挑战/多车顶部极简战术微条、雪地/雨天泥泞履带打滑溅雪溅泥与细雨、破产老汤姆铁匠铺温情修车小卡、以及全模式统一重做炮弹渲染。
+SA.BUILD_VIS += '+v2-extreme-perf-zero-filter-vram-gc-fps-governor'; // 极端性能优化：清零全战场实时ctx.filter（离线柔化与残骸贴图LRU缓存）、修复scenes超近景与暗角显存泄漏、移动端DPR封顶1.5/PC封顶2与无透明主画布、双端FPS自适应稳帧器、Zero-GC原地数组紧缩、HUD零冗余DOM写入、车间布局重排消除与移动端静置节流、音频子节点释放。

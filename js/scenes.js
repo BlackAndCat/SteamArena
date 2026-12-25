@@ -843,8 +843,8 @@ SA.Scenes = (() => {
       });
     };
     S.front = (g, vw, vh, oy, camx) => {
-      g.filter = 'blur(2px)';
-      nearLayer(g, S.near, vw, vh + 6, camx);
+      if (!S.nearSoft) S.nearSoft = soften(S.near.width, S.near.height, 2.5, (x) => x.drawImage(S.near, 0, 0));
+      nearLayer(g, S.nearSoft, vw, vh + 6, camx);
     };
     return S;
   }
@@ -1682,17 +1682,22 @@ SA.Scenes = (() => {
     S.front = (g, vw, vh, oy, camx, t) => {
       // 让观众的头顶刚探出下边缘，保留半虚的轮廓；彩纸仍可在场内飘落。
       const edge = 16 / (S.skyZoom || 1);
-      g.save(); g.beginPath(); g.rect(0, vh - edge, vw, edge); g.clip(); g.filter = 'blur(3px)';
-      const per = S.near.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
-      // 围绳：立柱之间下垂的粗绳
-      for (let x0 = 60 - rot - per; x0 < vw + per; x0 += 280) if (x0 < vw + 10 && x0 + 284 > -10) g.drawImage(S.rope, x0, vh - 22);
-      nearLayer(g, S.near, vw, vh, camx);
+      if (!S.nearSoft) {
+        S.nearSoft = soften(S.near.width, S.near.height, 3, (x) => x.drawImage(S.near, 0, 0));
+        S.ropeSoft = soften(S.rope.width, S.rope.height, 3, (x) => x.drawImage(S.rope, 0, 0));
+        S.headSoft = S.headImg.map(img => soften(img.width, img.height, 3, (x) => x.drawImage(img, 0, 0)));
+      }
+      g.save(); g.beginPath(); g.rect(0, vh - edge, vw, edge); g.clip();
+      const per = S.nearSoft.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
+      // 围绳：立柱之间下垂的粗绳（已离屏预柔化，零实时 ctx.filter）
+      for (let x0 = 60 - rot - per; x0 < vw + per; x0 += 280) if (x0 < vw + 10 && x0 + 284 > -10) g.drawImage(S.ropeSoft, x0, vh - 22);
+      nearLayer(g, S.nearSoft, vw, vh, camx);
       // 前排煤球压在最下沿，轻轻跳动；短手举起时也不伸入主要交火区域。
       g.fillStyle = C.near;
       for (const [u, hh, hat, ph] of S.heads) for (let x = u - rot - per; x < vw + 30; x += per) {
         if (x < -30) continue;
         const bob = Math.round(Math.max(0, Math.sin(t * 2.4 + ph)) * 2), top = Math.round(vh - (hh * 0.55 + bob) / (S.skyZoom || 1));
-        g.drawImage(S.headImg[hat], Math.round(x) - 16, top - 10);
+        g.drawImage(S.headSoft[hat], Math.round(x) - 16, top - 10);
         if (SA.Animals && u === animal('qual:owner', S.heads)[0]) {
           animalPaint(g, animal('qual:head', ['soot', 'tux'], 0.025), x, top - 10 + headTop(S.headImg[hat]), 5, t, 1);
         }
@@ -2587,15 +2592,20 @@ SA.Scenes = (() => {
   // 没有显卡加速的环境（软件渲染）里全屏混合很贵，有显卡时这一层只占一两毫秒
   // 定下来的档位记在 sessionStorage：同一次打开游戏，后面的战斗直接从这一档开始，不再卡一下
   const LVKEY = 'steam_arena_scene_fx_level';
-  let fxLevel = (() => { try { const v = +sessionStorage.getItem(LVKEY); return v >= 0 && v <= 2 && sessionStorage.getItem(LVKEY) != null ? v : 2; } catch (e) { return 2; } })();
+  const isMobileDev = () => typeof window !== 'undefined' && !!(window.matchMedia && (matchMedia('(pointer: coarse)').matches || matchMedia('(max-width: 960px)').matches));
+  // 移动端默认以精简高帧率档起步（跳过昂贵全屏 overlay 颗粒与整屏混合，保留核心灯光/阴影/超近景）
+  let fxLevel = (() => {
+    const def = isMobileDev() ? 1 : 2;
+    try { const v = +sessionStorage.getItem(LVKEY); return v >= 0 && v <= 2 && sessionStorage.getItem(LVKEY) != null ? Math.min(v, def) : def; } catch (e) { return def; }
+  })();
   const perf = { ema: 0, last: 0, slow: 0, warm: 0 };
   function watch(t) {
     const dt = perf.last ? t - perf.last : 0; perf.last = t;
     if (!dt || dt > 1) { perf.slow = 0; return; }   // 切到后台 / 暂停回来的那一帧不算
-    perf.warm += dt; perf.ema = perf.ema ? perf.ema * 0.92 + dt * 0.08 : dt;
-    if (perf.warm < 0.5) return;
-    perf.slow = perf.ema > 1 / 30 ? perf.slow + dt : 0;
-    if ((perf.slow > 1 || perf.ema > 1 / 12) && fxLevel > 0) {   // 慢到 12 帧以下立刻降，30 帧以下撑 1 秒再降
+    perf.warm += dt; perf.ema = perf.ema ? perf.ema * 0.90 + dt * 0.10 : dt;
+    if (perf.warm < 0.45) return;
+    perf.slow = perf.ema > 1 / 42 ? perf.slow + dt : Math.max(0, perf.slow - dt * 0.5);
+    if ((perf.slow > 0.8 || perf.ema > 1 / 18) && fxLevel > 0) {   // 慢到 12 帧以下立刻降，30 帧以下撑 1 秒再降
       fxLevel--; perf.slow = 0; perf.warm = 0; perf.ema = 0;
       try { sessionStorage.setItem(LVKEY, String(fxLevel)); } catch (e) { /* ignore */ }
       if (window.console) console.info(SA.Config.text("scenes_e1e81ed466fe", `${fxLevel}`));
@@ -2762,12 +2772,12 @@ SA.Scenes = (() => {
     for (const [x0, y0, x1, y1] of segs) for (let k = 0.18; k < 0.95; k += 0.12) { x.beginPath(); x.arc(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, 7, 0, TAU); x.fill(); }
     x.globalCompositeOperation = 'source-over';
   }];
+  // 单图缓存 + GPU 硬件实时缩放，彻底消除镜头推拉时按缩放档位无限创建大画布的显存泄漏
   function nearImg(S, i, s) {
     S.fxNear = S.fxNear || [];
-    const o = S.fx.near[i], [w, h, paint] = NEAR[o.kind], q = Math.round(s * 20) / 20, m = S.fxNear[i] || (S.fxNear[i] = {});
+    const o = S.fx.near[i], [w, h, paint] = NEAR[o.kind], m = S.fxNear[i] || (S.fxNear[i] = {});
     if (!m.src) m.src = soften(w, h, o.blur || 7, (x) => paint(x, S.fx.nearCol, rng(31 + i * 17)));
-    if (!m[q]) { const c = can(w * q, h * q), x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(m.src, 0, 0, c.width, c.height); m[q] = c; }
-    return m[q];
+    return { img: m.src, w: Math.round(w * s), h: Math.round(h * s) };
   }
   // 雾带：贴图横向平铺，按视差和时间平移；b = { y 世界中心, h 世界高, a, col, par, v, seed }
   function fogBand(g, c, b) {
@@ -2793,12 +2803,14 @@ SA.Scenes = (() => {
     g.globalAlpha = 1;
   }
   const vigCache = {};
+  // 256x144 低分径向渐变经 GPU 硬件平滑铺满，与全屏尺寸视觉一致但显存占用直降 98%+
   function vignette(W2, H2, a) {
-    const k = `${W2}x${H2}x${a}`;
+    const k = String(a);
     if (vigCache[k]) return vigCache[k];
-    const c = can(W2, H2), x = textureContext(c), gr = x.createRadialGradient(W2 / 2, H2 * 0.48, Math.min(W2, H2) * 0.35, W2 / 2, H2 * 0.48, Math.hypot(W2, H2) * 0.6);
+    const vw = 256, vh = 144, c = can(vw, vh), x = textureContext(c);
+    const gr = x.createRadialGradient(vw / 2, vh * 0.48, Math.min(vw, vh) * 0.35, vw / 2, vh * 0.48, Math.hypot(vw, vh) * 0.6);
     gr.addColorStop(0, 'rgba(4,4,8,0)'); gr.addColorStop(1, `rgba(4,4,8,${a})`);
-    x.fillStyle = gr; x.fillRect(0, 0, W2, H2);
+    x.fillStyle = gr; x.fillRect(0, 0, vw, vh);
     return (vigCache[k] = c);
   }
   let grainC = null;
@@ -2871,7 +2883,7 @@ SA.Scenes = (() => {
     if (F.flashes && full && c.opts?.qualifier == null) {
       if (Math.random() < dt * (c.photos ?? F.flashes)) st.flash.push({ x: Math.random() * W2, y: (408 + Math.random() * 68 - c.camy) * Z, life: 0.16 });
       for (const f of st.flash) { f.life -= dt; const r = 60 * Z * (0.6 + f.life * 3); g.globalAlpha = Math.max(0, f.life / 0.16); g.drawImage(glowTex('#f4f6ff'), f.x - r, f.y - r, r * 2, r * 2); }
-      st.flash = st.flash.filter(f => f.life > 0);
+      let fw = 0; for (let i = 0; i < st.flash.length; i++) if (st.flash[i].life > 0) st.flash[fw++] = st.flash[i]; st.flash.length = fw;
     }
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     // 超近景剪影：视差 2.1 倍（比车快一倍多），挡到车或准星时很快淡到 0.2
@@ -2879,18 +2891,18 @@ SA.Scenes = (() => {
     if (c.aim) { const ax = (c.aim[0] - c.camx) * Z, ay = (c.aim[1] - c.camy) * Z; keep.push({ x0: ax - 40 * Z, x1: ax + 40 * Z, y0: ay - 40 * Z, y1: ay + 40 * Z }); }
     (F.near || []).forEach((o, i) => {
       if (o.kind === 'heads' && c.opts?.qualifier != null) return;
-      const img = nearImg(S, i, (c.dpx || Z) * Math.max(0.8, Math.min(1.2, c.zoom || 1)) * (o.s || 1)), w = img.width, h = img.height;   // 镜头推近时它们不跟着放到满屏
+      const { img, w, h } = nearImg(S, i, (c.dpx || Z) * Math.max(0.8, Math.min(1.2, c.zoom || 1)) * (o.s || 1));
       const x = (((o.u - c.camx * PAR) % per + per) % per - 900) * Z;
       if (x > W2 || x + w < 0) return;
       const y = o.top ? -(o.dy || 0) * Z : H2 - h + (o.dy || 0) * Z, box = { x0: x + w * 0.1, x1: x + w * 0.9, y0: y + h * 0.1, y1: y + h };
       const tgt = keep.some(k => overlap(box, k)) ? 0.2 : 1, cur = st.fade[i] == null ? tgt : st.fade[i];
       st.fade[i] = cur + (tgt - cur) * Math.min(1, dt * 7);
       g.globalAlpha = (o.a || 0.94) * st.fade[i];
-      const sway = o.sway ? Math.sin(c.t * 0.8 + i * 1.7) * o.sway * h * 0.35 : 0;   // 风吹：整个轻轻左右挪
-      // 乡野和大赛场的前排只露画框下沿，独立于追弹与近镜的地面位置。
+      const sway = o.sway ? Math.sin(c.t * 0.8 + i * 1.7) * o.sway * h * 0.35 : 0;
       g.save();
       if ((id === 'rural' || id === 'qual') && o.kind === 'heads') { g.beginPath(); g.rect(0, H2 - 10 * (c.dpx || 1), W2, 10 * (c.dpx || 1)); g.clip(); }
-      g.drawImage(img, Math.round(x + sway), Math.round(y));
+      g.imageSmoothingEnabled = true;
+      g.drawImage(img, Math.round(x + sway), Math.round(y), w, h);
       g.restore();
     });
     g.globalAlpha = 1;
@@ -2916,7 +2928,7 @@ SA.Scenes = (() => {
       }
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     }
-    if (F.vig && full) g.drawImage(vignette(W2, H2, F.vig), 0, 0);
+    if (F.vig && full) g.drawImage(vignette(W2, H2, F.vig), 0, 0, W2, H2);
     if (F.grain && full) {   // 胶片颗粒：每帧换个偏移
       st.grainPat = st.grainPat || g.createPattern(grain(), 'repeat');
       g.globalCompositeOperation = 'overlay'; g.globalAlpha = F.grain;

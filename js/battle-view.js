@@ -25,7 +25,50 @@ SA.BattleView.create = function createBattleView(api) {
   const sync = () => { B = api.getState(); return B; };
   const part = (type, x, y, vx, vy, life, col) => emit('part', { type, x, y, vx, vy, life, col });
   const vr = (a, b) => a + Math.random() * (b - a);
-  const vpart = (type, x, y, vx, vy, life, col) => B.parts.push({ type, x, y, vx, vy, life, max: life, col, spin: vr(8, 22) });
+  // 原地紧缩数组：零新数组分配，消除 60 FPS 热路径 GC 抖动
+  function compact(arr, keep) {
+    let w = 0;
+    for (let i = 0; i < arr.length; i++) if (keep(arr[i])) arr[w++] = arr[i];
+    arr.length = w;
+  }
+  // 双端实时性能预算（移动端默认更省资源；动态稳帧器在帧耗时偏高时无感降档保 60 FPS）
+  const perfTier = () => feel?.perf || 0;
+  const partCap = () => {
+    const t = perfTier();
+    if (touchUI) return t >= 2 ? 56 : t === 1 ? 88 : 132;
+    return t >= 2 ? 96 : t === 1 ? 165 : 260;
+  };
+  const wreckCap = () => {
+    const t = perfTier();
+    if (touchUI) return t >= 2 ? 10 : t === 1 ? 14 : 18;
+    return t >= 2 ? 16 : t === 1 ? 24 : 34;
+  };
+  const vpart = (type, x, y, vx, vy, life, col) => {
+    if (B.parts.length >= partCap() + 28) return;
+    B.parts.push({ type, x, y, vx, vy, life, max: life, col, spin: vr(8, 22) });
+  };
+  // 残骸离屏贴图 LRU 缓存：把原本每帧最多 34 次重绘 SA.SPR.drawModule + ctx.filter 优化为 1 次预烘焙 + 极速 GPU drawImage
+  const WRECK_SPR_CACHE = new Map();
+  function wreckSprite(id, mt, w, h, shade) {
+    const key = `${id}|${mt || 1}|${shade}`;
+    let cv = WRECK_SPR_CACHE.get(key);
+    if (cv) return cv;
+    if (WRECK_SPR_CACHE.size >= 72) WRECK_SPR_CACHE.delete(WRECK_SPR_CACHE.keys().next().value);
+    cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.ceil(w));
+    cv.height = Math.max(1, Math.ceil(h));
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    SA.SPR.drawModule(ctx, id, 0, 0, { t: 0, mt: mt || 1, heat: 0, water: 0 });
+    if (shade > 0) {
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = shade >= 2 ? 'rgba(12, 8, 6, 0.56)' : 'rgba(14, 12, 10, 0.26)';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    WRECK_SPR_CACHE.set(key, cv);
+    return cv;
+  }
   const SHARDS = { plate: 7, armor: 10, armor_heavy: 14 };
   // 只服务于这一场的表现，暂停量按墙钟秒数扣除，绝不补算或追赶战斗时间。
   let feel;
@@ -156,7 +199,7 @@ SA.BattleView.create = function createBattleView(api) {
   function blastFx(x, y, tier, opts = {}) {
     if (!feel || !effectsOn() || B.trial?.originalView) return;
     const t = clamp(tier || 1, 1, 4);
-    const load = B.parts.length > 260 ? 0.42 : B.parts.length > 170 ? 0.72 : 1;
+    const cap = partCap(); const load = B.parts.length > cap ? 0.35 : B.parts.length > cap * 0.65 ? 0.68 : (perfTier() >= 2 ? 0.55 : touchUI ? 0.78 : 1);
     const dir = opts.dir || 1;
     const coreR = [0, 22, 36, 56, 76][t];
     const coreLife = [0, 0.18, 0.30, 0.44, 0.56][t];
@@ -765,10 +808,18 @@ SA.BattleView.create = function createBattleView(api) {
     };
     feel.wrecks.push(w);
     // 超出战场残骸上限时，温和淡出最早已压扁的残骸，避免长局卡顿
-    const active = feel.wrecks.filter(x => x.persist);
-    if (active.length > MAX_GROUND_WRECKS) {
-      const victim = active.find(x => x.crushStage > 0) || active[0];
-      if (victim) { victim.persist = false; victim.life = Math.min(victim.life, 1.1); }
+    const limit = wreckCap();
+    let count = 0, firstFlat = null, firstAny = null;
+    for (let i = 0; i < feel.wrecks.length; i++) {
+      const x = feel.wrecks[i];
+      if (!x.persist) continue;
+      count++;
+      if (!firstAny) firstAny = x;
+      if (!firstFlat && x.crushStage > 0) firstFlat = x;
+    }
+    if (count > limit) {
+      const victim = firstFlat || firstAny;
+      if (victim) { victim.persist = false; victim.life = Math.min(victim.life, 0.9); }
     }
   }
   function carGroundSpan(car) {
@@ -943,7 +994,7 @@ SA.BattleView.create = function createBattleView(api) {
           vr(-14, 14), vr(-44, -22), vr(0.55, 0.95), { r: vr(7, 13), dark: true });
       }
     }
-    feel.flashes = feel.flashes.filter(f => f.until > B.t + feel.tail);
+    const nowF = B.t + feel.tail; compact(feel.flashes, f => f.until > nowF);
     // 只连本发真正扣到耐久的两件。留场时也走完最后一击，关特效仍能听见每层金属回响。
     const pulses = feel.path?.pulses;
     while (pulses?.length && pulses[0].at <= B.t + feel.tail) {
@@ -1044,7 +1095,7 @@ SA.BattleView.create = function createBattleView(api) {
         p.bounced = true; p.vy *= -0.34; p.vx *= 0.56; p.spin *= 0.52;
       }
     }
-    feel.wrecks = feel.wrecks.filter(p => p.persist || p.life > 0);
+    compact(feel.wrecks, p => p.persist || p.life > 0);
   }
   function ricochetFx(x, y, back) {
     if (B.headless) return;
@@ -1500,7 +1551,7 @@ SA.BattleView.create = function createBattleView(api) {
       g.restore();
     }
     // 泥泞雨天柔和细雨丝（非雪地且含泥泞区时渲染，轻量确定性轨迹）
-    if (T.id !== 'snow' && T.surface !== 'snow' && (T.mud?.length || 0) > 0 && effectsOn()) {
+    if (T.id !== 'snow' && T.surface !== 'snow' && (T.mud?.length || 0) > 0 && effectsOn() && perfTier() < 2) {
       g.save();
       g.strokeStyle = 'rgba(182,214,236,0.34)';
       g.lineWidth = 1;
@@ -1515,7 +1566,7 @@ SA.BattleView.create = function createBattleView(api) {
       g.restore();
     }
     // 雪地柔和飘雪氛围粒子（轻量确定性轨迹，零性能负担）
-    if (T.id === 'snow' && effectsOn()) {
+    if (T.id === 'snow' && effectsOn() && perfTier() < 2) {
       g.save();
       g.fillStyle = 'rgba(240,248,255,0.72)';
       for (let i = 0; i < 36; i++) {
@@ -1969,6 +2020,7 @@ SA.BattleView.create = function createBattleView(api) {
 
   // 把强光限制在爆点附近，低亮度的外圈只照亮邻近的金属和地面。
   function hotLight(x, y, radius, strength) {
+    if (perfTier() >= 2) return;
     g.globalAlpha = strength;
     g.drawImage(feel.gas.glow, x - radius, y - radius, radius * 2, radius * 2);
     g.globalAlpha = 1;
@@ -2559,9 +2611,9 @@ SA.BattleView.create = function createBattleView(api) {
       g.rotate(p.angle);
       if (!p.p) g.scale(-1, 1);
       g.globalAlpha = alpha;
-      if (p.charred) g.filter = 'brightness(0.46) contrast(1.15)';
-      else if (p.squash > 0.4) g.filter = 'brightness(0.76)';
-      SA.SPR.drawModule(g, p.id, -p.w / 2, -p.h / 2, { t: 0, mt: p.mt, heat: 0, water: 0 });
+      const shade = p.charred ? 2 : p.squash > 0.4 ? 1 : 0;
+      const spr = wreckSprite(p.id, p.mt, p.w, p.h, shade);
+      g.drawImage(spr, -p.w / 2, -p.h / 2);
       g.restore();
     }
 
@@ -3708,7 +3760,7 @@ SA.BattleView.create = function createBattleView(api) {
     g.save();
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
     if (visualDepth !== 0 && s !== B.p && ((B.allies?.length || 1) > 1 || (B.enemies?.length || 1) > 1)) {
-      g.filter = visualDepth < 0 ? 'brightness(0.86)' : 'brightness(0.92)';
+      g.globalAlpha = visualDepth < 0 ? 0.88 : 0.94;
     }
     const crushY = effectsOn() ? (s._crushY || 0) : 0;
     const crushJit = effectsOn() && s._crushJitter > 0.05 ? Math.sin(B.t * 95) * s._crushJitter : 0;
@@ -4513,17 +4565,16 @@ SA.BattleView.create = function createBattleView(api) {
       if (!segs || !segs.length) continue;
       const liveGroup = p.weapons.filter(w => w.cell.id === id && !w.blocked);
       if (segs.length === 1) {
-        const f = groupReload(p, id);
-        segs[0].style.width = `${Math.round(f * 100)}%`;
-        segs[0].classList.toggle('ok', f >= 1);
+        const f = groupReload(p, id), pct = Math.round(f * 100), ok = f >= 1;
+        if (segs[0]._pct !== pct) { segs[0]._pct = pct; segs[0].style.width = `${pct}%`; }
+        if (segs[0]._ok !== ok) { segs[0]._ok = ok; segs[0].classList.toggle('ok', ok); }
       } else {
-        // 按装填进度降序排列，满装的亮绿灯排在左侧，一眼看清当下能齐射几发
         const fracs = liveGroup.map(w => weaponReadyFrac(p, w)).sort((a, b) => b - a);
         for (let k = 0; k < segs.length; k++) {
           const idx = liveGroup.length <= segs.length ? k : Math.floor(k * liveGroup.length / segs.length);
-          const f = fracs[idx] ?? 0;
-          segs[k].style.width = `${Math.round(f * 100)}%`;
-          segs[k].classList.toggle('ok', f >= 1);
+          const f = fracs[idx] ?? 0, pct = Math.round(f * 100), ok = f >= 1;
+          if (segs[k]._pct !== pct) { segs[k]._pct = pct; segs[k].style.width = `${pct}%`; }
+          if (segs[k]._ok !== ok) { segs[k]._ok = ok; segs[k].classList.toggle('ok', ok); }
         }
       }
       if (B.opening) {
@@ -5016,10 +5067,10 @@ SA.BattleView.create = function createBattleView(api) {
       }
       if (p.type === 'smoke' || p.type === 'steam') p.vx *= 0.98;
     }
-    B.parts = B.parts.filter(p => p.life > 0);
+    compact(B.parts, p => p.life > 0);
     for (const t of B.texts) { t.life -= stepTime; t.y -= 42 * stepTime; }
     tickDmg(stepTime);
-    B.texts = B.texts.filter(t => t.life > 0);
+    compact(B.texts, t => t.life > 0);
     B.shake = Math.max(0, B.shake - stepTime * 14);
   }
 
@@ -6093,7 +6144,7 @@ SA.BattleView.create = function createBattleView(api) {
     // 每场按车间装配顺序定一次键位。战损后保留空出的号，驾驶员分工仍按现存武器实时计算。
     hud = { hadTank: B.p.waterMax > 0, lossLead: '', immobile: false, weaponSlots: B.p.groups.slice() };
     feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, tail: 0, flashes: [], wrecks: [], contact: [],
-      flash: 0, flashCol: '#fff2cc', afterBlasts: [], scorches: [],
+      flash: 0, flashCol: '#fff2cc', afterBlasts: [], scorches: [], perf: 0, perfEma: 0.0167, perfBad: 0, perfGood: 0,
       reduced: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
     // 开场时备好小纹理和峰值画布，出膛与爆炸首帧不逐像素计算噪声。
     if (!B.trial?.originalView) feel.gas = reportGas();
@@ -6111,7 +6162,7 @@ SA.BattleView.create = function createBattleView(api) {
     const screen = document.querySelector('#screen');
     screen.innerHTML = '';
     cv = h('canvas', { class: 'px', width: W, height: H });
-    dg = cv.getContext('2d');
+    dg = cv.getContext('2d', { alpha: false }) || cv.getContext('2d');
     wc = document.createElement('canvas'); wc.width = Math.ceil(W / ZMIN) + 4; wc.height = Math.ceil(H / ZMIN) + 4;   // 镜头拉到最远时也装得下
     g = wc.getContext('2d');
     // 像素件（js/ui-px.js）没加载时（检查脚本的沙盒只跑战斗逻辑）不搭仪表台，其余照常
@@ -6219,20 +6270,33 @@ SA.BattleView.create = function createBattleView(api) {
     }
     let last = performance.now();
     const mine = B;   // 每场战斗一个循环：换了新的一场，旧循环自己退出
+    const modalEl = document.getElementById ? document.getElementById('modal') : document.querySelector?.('#modal');
     let loopErr = 0;
     const loop = (now) => {
       if (B !== mine || B.done) return;
       if (SA.current !== 'battle') { teardown(); return; }
-      // 首次回调的帧时间戳可能略早于本帧创建战斗的时刻，不能让镜头和比赛倒走。
-      const dt = clamp((now - last) / 1000, 0, 0.05); last = now;
-      // 某一帧出错时不让整个画面定住：记到控制台，开发版在屏幕上提示一行（同一个错误 3 秒内只提示一次），下一帧照常接着跑
+      const rawDt = Math.max(0, (now - last) / 1000); last = now;
+      const dt = clamp(rawDt, 0, 0.05);
+      // 实时自适应稳帧器（FPS Governor）：掉到 45 FPS 以下无感降档保流畅，恢复 55+ FPS 平滑回升
+      if (feel && rawDt > 0.004 && rawDt < 0.25 && !document.hidden) {
+        feel.perfEma = feel.perfEma * 0.9 + rawDt * 0.1;
+        if (feel.perfEma > 0.022) {
+          feel.perfBad += rawDt; feel.perfGood = 0;
+          if (feel.perfBad > 0.6 && feel.perf < (feel.perfEma > 0.031 ? 2 : 1)) {
+            feel.perf = Math.min(2, feel.perf + 1);
+            feel.perfBad = 0;
+          }
+        } else if (feel.perfEma < 0.0185 && feel.perf > 0) {
+          feel.perfGood += rawDt; feel.perfBad = 0;
+          if (feel.perfGood > 3.0) { feel.perf--; feel.perfGood = 0; }
+        }
+      }
       try {
         if (fitPending) { fitPending = false; fit(); }
         if (B.intro) introStep(dt);
         else {
-          if (!hud.switchLesson) api.advanceSurrender(dt);   // 升白旗按真实秒数推进（冻结时也推），不乘游戏倍速
-          // 暂停牌、撤退 / 返航确认等弹窗开着时战斗不推进（画面照画）
-          const modal = document.querySelector('#modal'), paused = !!modal && modal.hidden === false;
+          if (!hud.switchLesson) api.advanceSurrender(dt);
+          const paused = !!modalEl && modalEl.hidden === false;
           if (paused && !feel.paused) { clearInput(); BA?.stop(); }
           feel.paused = paused;
           if (!B.frozen && !paused && !hud.switchLesson && !(RV && RV.hold(dt))) {
@@ -6397,7 +6461,8 @@ SA.BattleView.create = function createBattleView(api) {
     const cw = Math.round(W * s), ch = Math.round(H * s);
     hud.heatUnit = clamp(W / Math.max(1, cw), 1, 3.5);
     // 低像素密度竖屏也保留可放大的车体细节，避免从已经缩成几像素的格子里取样。
-    const dpr = Math.max(window.devicePixelRatio || 1, touch && s > 0 && window.innerHeight > window.innerWidth ? 0.72 / s : 1);
+    const rawDpr = Math.max(window.devicePixelRatio || 1, touch && s > 0 && window.innerHeight > window.innerWidth ? 0.72 / s : 1);
+    const dpr = Math.min(rawDpr, touch ? 1.5 : 2);
     cv.style.width = `${cw}px`;
     cv.style.height = `${ch}px`;
     // 保持战斗布局不变，分镜期间单独让画布占据可用的 16:9 区域，触屏横竖切换同步重算。

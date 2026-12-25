@@ -1076,6 +1076,7 @@ SA.Audio = (() => {
     oscGain.gain.linearRampToValueAtTime(0.42 * amt, now + 0.012);
     oscGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
     osc.connect(oscGain).connect(buses.sfx);
+    osc.onended = () => { try { osc.disconnect(); oscGain.disconnect(); } catch (_) {} };
     osc.start(now);
     osc.stop(now + dur + 0.02);
     // 2. 低通轰鸣气浪尾音（95~140Hz 滚滚低频余震）
@@ -1101,6 +1102,7 @@ SA.Audio = (() => {
     nGain.gain.linearRampToValueAtTime(0.28 * amt, now + 0.018);
     nGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
     noise.connect(lp).connect(nGain).connect(buses.sfx);
+    noise.onended = () => { try { noise.disconnect(); lp.disconnect(); nGain.disconnect(); } catch (_) {} };
     noise.start(now);
     noise.stop(now + dur + 0.02);
   }
