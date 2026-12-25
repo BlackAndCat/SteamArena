@@ -22,6 +22,7 @@ SA.S = (() => {
       // 领取账本按奖励 key 记；stockCells 保存有身份或迁移耐久的库存实例，inv 仍是供现有车间读取的总件数。
       uniqueClaims: {}, stockCells: [],
       bet: null,
+      betRecord: { winStreak: 0, lossStreak: 0 },
       // 战役进度：ch 章、st 关；feat 已开放的功能、mods 商店里能买的模块、mat 能升级到的材料、grid 改装台大小
       camp: { ch: 0, st: 0, intro: -1, done: false, roster: 3, armoryGranted: true, rivals: {}, openThrough: 0, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
       orders: [], ordersDone: [],
@@ -42,6 +43,7 @@ SA.S = (() => {
     d.ingots = d.ingots || {};
     d.uniqueClaims = d.uniqueClaims || {};
     d.stockCells = d.stockCells || [];
+    d.betRecord = d.betRecord || { winStreak: 0, lossStreak: 0 };
     const parked = prepareBipedArchive();
     const oldArmor = !d.vehicle.av;         // 铁装甲 2×2 → 1×2 之前的存档：车上的由 migrate 拆成两块，库存里的数量翻倍
     d.vehicle = SA.V.migrate(d.vehicle);   // 旧格式换算成子格，同时解除旧车的小网格限位
@@ -330,11 +332,22 @@ SA.S = (() => {
     return { ...o, index: i, hpMul: mul, mt, prize: Math.round(o.prize * (TOUR.prizeBaseMultiplier + (season - 1) * TOUR.prizePerSeason)), vehicle: SA.V.fromAscii(o.name, o.rows, o.sides, mt) };
   }
 
-  // 赔率：对手评分 / 我方评分
+  // 赔率：对手/我方评分比叠加连胜降赔与连败翻盘加成，硬上限封顶（默认 3.0 倍）。
+  function betCap() {
+    const bet = SA.Config.get('rules').bet || {};
+    const base = bet.baseCap || 100, per = bet.capPerNode || 50, max = bet.maxAmount || 500;
+    return Math.min(max, base + commercialNode().step * per);
+  }
   function odds(ev, hpMul = 1) {
     const me = SA.V.stats(d.vehicle).rating;
     const them = SA.V.stats(SA.V.battleCopy(ev, hpMul, true)).rating;
-    return Math.max(TOUR.oddsMinimum, Math.min(TOUR.oddsMaximum, +(TOUR.oddsBase + (them / Math.max(1, me)) * TOUR.oddsRatingFactor).toFixed(2)));
+    const ratio = Math.max(0.35, Math.min(1.8, them / Math.max(1, me)));
+    const baseProfit = Math.max(0.06, (TOUR.oddsBase - 1) + ratio * TOUR.oddsRatingFactor);
+    const rec = d.betRecord || { winStreak: 0, lossStreak: 0 };
+    let profit = baseProfit;
+    if (rec.winStreak > 0) profit = baseProfit / (1 + rec.winStreak * (TOUR.oddsWinDecay ?? 0.55));
+    else if (rec.lossStreak > 0) profit = baseProfit + rec.lossStreak * (TOUR.oddsLossBoost ?? 0.42);
+    return Math.max(TOUR.oddsMinimum, Math.min(TOUR.oddsMaximum, +(1 + profit).toFixed(2)));
   }
 
   // 提示金额的格式与原界面一致，结算规则不依赖 DOM。
@@ -1148,11 +1161,14 @@ SA.S = (() => {
     d.money += out.basePrize + out.bonus;
     if (out.basePrize) out.lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(out.basePrize)));
     if (!ticket.replay) {
+      out.betResult = settleBetFor(res, out.lines, 'qualifier', 'qualifier:' + ticket.round);
+      updateBetStreak(res);
       if (win) {
         const rule = SA.RULES.league.qualifiers[q.wins++];
         (q.history ||= [])[ticket.round] = { draw: ticket.draw, stage: ticket.stage };
         d.wins++;
-        out.received = SA.Camp.giveItems([{ id: rule.gift, count: 1, mt: 1 }], out.lines);
+        if (!d.camp.mods.includes(rule.gift)) d.camp.mods.push(rule.gift);
+        out.received = SA.Camp.giveItems([{ id: rule.gift, count: 1, mt: 1 }], out.lines, rule.gift);
         commercialClosed();
       } else if (!res.draw) d.losses++;
     }
@@ -1275,9 +1291,49 @@ SA.S = (() => {
   }
 
 
-  // 下注和撤回只变更存档；界面负责保持原刷新与提示顺序。
-  function placeBet(amount, odds) { d.money -= amount; d.bet = { amount, odds }; save(); }
-  function cancelBet() { d.money += d.bet.amount; d.bet = null; save(); }
+  // 下注和撤回只变更存档；按赛事模式与签位隔离注单，防止跨赛误消耗。
+  function placeBet(amount, odds, mode = null, key = null) {
+    d.money -= amount;
+    d.bet = { amount, odds };
+    if (mode) d.bet.mode = mode;
+    if (key != null) d.bet.key = key;
+    save();
+  }
+  function cancelBet() { if (!d.bet) return; d.money += d.bet.amount; d.bet = null; save(); }
+  function betMatches(mode, key = null) {
+    if (!d.bet) return false;
+    if (mode === 'camp' || mode === 'tour') {
+      if (!d.bet.mode) return true;
+      return d.bet.mode === mode && (d.bet.key == null || key == null || d.bet.key === key);
+    }
+    return d.bet.mode === mode && (d.bet.key == null || key == null || d.bet.key === key);
+  }
+  function settleBetFor(res, lines, mode, key = null) {
+    if (!betMatches(mode, key)) return null;
+    const b = d.bet;
+    let result;
+    if (res.draw) {
+      d.money += b.amount;
+      lines.push(SA.Config.text("state_eff3661cdc95", `${formatMoney(b.amount)}`));
+      result = { status: 'draw', amount: b.amount, odds: b.odds, payout: b.amount };
+    } else if (res.win) {
+      const pay = Math.round(b.amount * b.odds);
+      d.money += pay;
+      lines.push(SA.Config.text("state_38a6f36039cc", `${formatMoney(pay)}`));
+      result = { status: 'win', amount: b.amount, odds: b.odds, payout: pay };
+    } else {
+      lines.push(SA.Config.text("state_606dd2cb5e39", `${formatMoney(b.amount)}`));
+      result = { status: 'loss', amount: b.amount, odds: b.odds, payout: 0 };
+    }
+    d.bet = null;
+    return result;
+  }
+  function updateBetStreak(res) {
+    const rec = d.betRecord ||= { winStreak: 0, lossStreak: 0 };
+    if (res.draw) return;
+    if (res.win) { rec.winStreak = (rec.winStreak || 0) + 1; rec.lossStreak = 0; }
+    else if (!res.retreated) { rec.lossStreak = (rec.lossStreak || 0) + 1; rec.winStreak = 0; }
+  }
 
   // 盾的双足耐久加成只存在参战副本；按剩余比例折回基础耐久，防止每场结算后再次加成回血。
   // 普通模块继续原样回写，不改变其赛季强化和既有结算行为。
@@ -1347,10 +1403,12 @@ SA.S = (() => {
           d.money += prize;
           lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(prize)));
         } else record.streak = 0;
+        const betResult = settleBetFor(res, lines, 'commercial', res.opts.stageKey);
+        updateBetStreak(res);
         const closed = commercialClosed();
         save();
         const retryCommercial = !closed && !res.win && !ticket.rematch ? commercialRematch(ticket, res.opts) : null;
-        return { lines, pre, money0, basePrize: res.win && !res.draw ? prize : 0, bonus, earned, received, retryCommercial, repairFree: false };
+        return { lines, pre, money0, basePrize: res.win && !res.draw ? prize : 0, bonus, earned, received, retryCommercial, betResult, repairFree: false };
       }
       const key = /^(\d+),(\d+)$/.exec(String(res.opts?.stageKey || ''));
       stage = key && SA.Camp.stage(+key[1], +key[2]);
@@ -1405,13 +1463,14 @@ SA.S = (() => {
       // 教程赛奖金只发一次，平局重试不得提取出场费。
       const rewardMoney = (!camp || res.opts?.rewardMoney) && (!earlyOpening || res.win);
       if (retry && !repairFree && !camp) lines.push(SA.Config.text('league_tour_condition'));
+      let betResult = null;
       if (res.draw) {
         if (rewardMoney) {
           const fee = drawFee(res.prize);
           d.money += fee;
           lines.push(SA.Config.text("state_a6ac8369e030", `${formatMoney(fee)}`));
         } else lines.push(SA.Config.text("state_d9a135d78404"));
-        if (allowBet && d.bet) { d.money += d.bet.amount; lines.push(SA.Config.text("state_eff3661cdc95", `${formatMoney(d.bet.amount)}`)); }
+        if (allowBet) betResult = settleBetFor(res, lines, camp ? 'camp' : 'tour', camp ? res.opts?.stageKey : res.opts?.round);
         d.news = SA.Config.text("state_dbdf2560827e", `${d.vehicle.name}`, `${res.enemyName}`);
       } else if (res.win) {
         const sideBefore = camp && SA.Side ? SA.Side.openIds() : null;
@@ -1421,7 +1480,7 @@ SA.S = (() => {
         d.rep += rep;
         if (rewardMoney) lines.push(SA.Config.text("state_290a6c1d1bac", `${formatMoney(res.prize)}`));
         lines.push(SA.Config.text("state_7b32c1800380", `${rep}`, `${[res.flawless ? SA.Config.text("state_d0f66ceb762f") : '', res.surrendered ? SA.Config.text("state_8494a30bb010") : ''].filter(Boolean).map(x => `（${x}）`).join('')}`));
-        if (allowBet && d.bet) { const pay = Math.round(d.bet.amount * d.bet.odds); d.money += pay; lines.push(SA.Config.text("state_38a6f36039cc", `${formatMoney(pay)}`)); }
+        if (allowBet) betResult = settleBetFor(res, lines, camp ? 'camp' : 'tour', camp ? res.opts?.stageKey : res.opts?.round);
         // 先按获胜前的进度筛掉普通赠品和以后各关的保留件，再推进进度。
         // 只把已抽出的实物交给缴获窗口，避免刚分配的候选在展示时被重新抽取。
         const survivors = SA.Camp.eligibleSalvage(res.survivors || [], stage?.challenge.gift.id);
@@ -1453,10 +1512,12 @@ SA.S = (() => {
         }
       } else {
         d.losses++;
-        if (allowBet && d.bet) lines.push(SA.Config.text("state_606dd2cb5e39", `${formatMoney(d.bet.amount)}`));
+        if (allowBet) betResult = settleBetFor(res, lines, camp ? 'camp' : 'tour', camp ? res.opts?.stageKey : res.opts?.round);
         d.news = SA.Config.text("state_5a7f94983b30", `${d.vehicle.name}`, `${res.enemyName}`, `${SA.Camp.has('garage') ? SA.Config.text("state_92ef37250041") : SA.Config.text("state_94a8c6ec0f16")}`);
       }
-      if (allowBet) d.bet = null;
+      if (allowBet && (!camp || stage.challenge.number > 3)) updateBetStreak(res);
+      SA.S.save();
+      return { lines, pre, money0, repairFree, repaired, received, betResult };
     } else {
       lines.push(SA.Config.text("state_19588cbff97b"));
     }
@@ -1676,5 +1737,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft };
+  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft };
 })();

@@ -207,8 +207,8 @@ function run() {
     expected.commercialRecord.since++;
     expected.commercialRecord.results = [...(expected.commercialRecord.results || []), outcome === 'win'].slice(-10);
     SA.V.each(expected.vehicle, cell => { cell.hp = Math.max(1, cell.hp - 1); });
-    if (outcome === 'win') { expected.commercialRecord.wins++; expected.commercialRecord.streak++; }
-    else expected.commercialRecord.streak = 0;
+    if (outcome === 'win') { expected.commercialRecord.wins++; expected.commercialRecord.streak++; expected.betRecord = { winStreak: (expected.betRecord?.winStreak || 0) + 1, lossStreak: 0 }; }
+    else { expected.commercialRecord.streak = 0; if (outcome === 'loss') expected.betRecord = { winStreak: 0, lossStreak: (expected.betRecord?.lossStreak || 0) + 1 }; }
     assert.strictEqual(settlement.bonus, bonus, '商业挑战奖金与开赛目标不符');
     if (outcome === 'win') expected.money += entry.prize + bonus;
     assert.deepStrictEqual(snapshot(SA), expected, '商业赛应按实际战损、胜负、报价和出战次数结算');

@@ -132,7 +132,8 @@ SA.Camp = (() => {
   // 仅新档第一组挑战共用乡野场地；老档和后续章节保留原有院子及导航。
   const inPasture = () => !!d()?.opening && c().ch === 0;
 
-  const has = (f) => c().feat.includes(f) || (f === 'bank' && (c().feat.includes('shop') || crownWins() >= 3));
+  const has = (f) => c().feat.includes(f) || ((f === 'bank' || f === 'bet') && (c().feat.includes('shop') || crownWins() >= 3));
+  const qualifierUnlocked = (C = c()) => league.qualifiers.slice(0, Math.min(league.qualifiers.length, C.qualifiers?.wins || 0)).map(q => q.gift);
   const hasMod = (id) => c().mods.includes(id) && !reserved(id);
 
   // 旧档按原来的首胜顺序继续。预览、读档补发与正式结算共用这份编排，
@@ -153,6 +154,7 @@ SA.Camp = (() => {
     if (key.includes(':') && SA.SIDE_LINES.some(line => line.episodes.some(ep =>
       !C.side?.won?.[ep.id] && ep.rewardItems?.some(item => item.key === key)))) return true;
     // 直冲路线可以付费选购必要配件。对应可选赛仍送实物，专属型号仍由原赛保留。
+    if (qualifierUnlocked(C).includes(key)) return false;
     if (league.camp.slice(0, crownWins(C)).some(n => league.kits[n]?.items.some(item => item.id === key)
       || league.kits[n]?.shop?.includes(key))) return false;
     return SA.CAMPAIGN.some((ch, ci) => ci < chapterCount() &&
@@ -221,6 +223,7 @@ SA.Camp = (() => {
       if (C.done || ci < C.ch) for (const id of chapter.unlock?.mods || []) available.add(id);
     }
     for (const id of SA.CAMPAIGN[Math.min(C.ch, chapterCount() - 1)]?.shopExtras || []) available.add(id);
+    for (const id of qualifierUnlocked(C)) available.add(id);
     for (const id of available) if (reserved(id, C)) available.delete(id);
     // 初次开店保留早期补给和可叠放的框架。机炮与大水箱留到后续章节。
     if (!C.done && C.ch <= 1) { available.delete('mg'); available.delete('water'); }
@@ -361,6 +364,7 @@ SA.Camp = (() => {
       });
       if (C.done || ci < C.ch) applyUnlock(ch.unlock, true);
     });
+    for (const id of qualifierUnlocked(C)) if (!C.mods.includes(id)) C.mods.push(id);
     if (migrate || expand || armory || oldSchedule || frames) {
       if (expand && C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
       C.armoryGranted = true;

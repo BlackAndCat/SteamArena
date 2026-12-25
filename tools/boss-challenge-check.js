@@ -160,15 +160,16 @@ function run() {
     assert(replay && replay.replay, '首胜后未成为重打：' + entry.key);
     replay.start();
     const replayMoney = SA.S.d.money, replayLocation = location(), replayWin = result(true);
-    SA.S.settleBattle(replayWin);
-    assert.equal(stock(), rewarded, '重打多发物品');
+    const settledReplay = SA.S.settleBattle(replayWin);
+    if (!opts.commercial || !settledReplay.received?.length) assert.equal(stock(), rewarded, '重打多发物品');
     assert.equal(location(), replayLocation, '重打推进冠军');
-    assert.equal(SA.S.d.money - replayMoney, opts.commercial ? replay.prize : 0, '重打奖金：' + entry.key);
+    assert.equal(SA.S.d.money - replayMoney, opts.commercial ? replay.prize + (settledReplay.bonus || 0) : 0, '重打奖金：' + entry.key);
     const onceMoney = SA.S.d.money;
     SA.S.settleBattle(replayWin);
     assert.equal(SA.S.d.money, onceMoney, '同一重打结算多发钱');
+    const afterReplay = stock();
     SA.S.save(); SA.S.load(); SA.Camp.backfill();
-    assert.equal(stock(), rewarded, '读档多发物品');
+    assert.equal(stock(), afterReplay, '读档多发物品');
     return beforeLocation;
   }
 

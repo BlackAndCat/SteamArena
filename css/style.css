@@ -1188,6 +1188,9 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
 .ar-opts { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 8px 0 4px 4px; }
 .ar-opt { all: unset; cursor: pointer; font: bold 15px SimSun, serif; }
 .ar-bet { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+.ar-bet-note { font-size: 12px; line-height: 1.3; margin-top: 2px; color: #3a4f2d; }
+.ar-bet-note.win { color: #6a531a; }
+.ar-bet-note.loss { color: #8c291e; font-weight: bold; }
 .ar-go { display: grid; justify-items: center; gap: 6px; margin-top: auto; padding-bottom: 6px; }
 @media (max-width: 1100px) {
   .ed { grid-template-columns: 1fr; } .ed-sheet { max-height: 40vh; }
@@ -2531,6 +2534,9 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .offer-goals .offer-goal.part-reward b { padding: 1px 6px; font-size: 12px; }
 .commercial-bill > .earned-goal[data-grade="red"] { color: #8c291e; }
 .commercial-bill > .earned-goal[data-grade="gold"] { color: #915f09; font-weight: bold; }
+.commercial-bill > .bet-line { flex-basis: 100%; font-size: 15px; white-space: normal; font-weight: bold; color: #2b5a22; }
+.commercial-bill > .bet-line[data-status="loss"] { color: #8c291e; }
+.commercial-bill > .bet-line[data-status="draw"] { color: #5b4d2e; font-weight: normal; }
 .commercial-bill .bonus-lit { padding: 2px 6px; background: #354d40; color: #ffdf7b; }
 .ed-stock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font: bold 13px/1.5 Arial, "Microsoft YaHei", sans-serif; }
 .ed-stock span { flex: 1 0 auto; white-space: nowrap; color: #fff0cf; background: #392c21; padding: 2px 5px 5px;

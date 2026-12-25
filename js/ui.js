@@ -886,9 +886,9 @@ SA.UI = (() => {
     return [h('table', { class: 'report-stats report-stats-sentence' }, h('tbody', {}, h('tr', {}, fields.map(field => h('td', {}, field)))))];
   }
 
-  // 收入只取已结算的实发金额。即使输掉比赛，已完成的撞击目标也可能单独入账。
-  function leagueIncome(basePrize, bonus, replay, earned) {
-    if (!basePrize && !bonus && !earned?.length) return null;
+  // 收入只取已结算的实发金额。即使输掉比赛，已完成的撞击目标或赌注结算也可能单独入账。
+  function leagueIncome(basePrize, bonus, replay, earned, betResult) {
+    if (!basePrize && !bonus && !earned?.length && !betResult) return null;
     const prize = SA.Config.text('state_290a6c1d1bac', money(basePrize));
     if (replay) return h('div', { class: 'report-money' }, prize);
     const goalText = g => {
@@ -898,11 +898,17 @@ SA.UI = (() => {
         : '+' + money(g.bonus);
       return h('div', { class: 'earned-goal', 'data-grade': grade }, '✓ ', SA.Config.text('league_goal_' + g.goal, g.goalValue), ' ', reward);
     };
+    const betLine = betResult ? h('div', { class: 'bet-line', 'data-status': betResult.status },
+      betResult.status === 'win' ? SA.Config.text('state_38a6f36039cc', money(betResult.payout))
+        : betResult.status === 'draw' ? SA.Config.text('state_eff3661cdc95', money(betResult.amount))
+          : SA.Config.text('state_606dd2cb5e39', money(betResult.amount))) : null;
     const partEarned = (earned || []).filter(g => g.rewardKind === 'part' && g.rewardPart);
+    const total = basePrize + bonus + (betResult?.status === 'win' ? betResult.payout : 0);
     return h('div', { class: 'commercial-bill' }, h('div', {}, prize),
       earned?.map(goalText),
+      betLine,
       bonus ? h('div', { class: 'bonus-lit' }, '★ ✓ +', money(bonus)) : (!partEarned.length ? h('div', {}, '☆ +', money(0)) : null),
-      h('div', {}, SA.Config.text('ui_e009c148d189'), ' +', money(basePrize + bonus)));
+      h('div', {}, SA.Config.text('ui_e009c148d189'), ' +', money(total)));
   }
 
   // 晋级章按关卡编号取图，大奖赛用独立杯章，和轮次数值、重赛次数无关。
@@ -1064,10 +1070,10 @@ SA.UI = (() => {
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
     const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
-    const { lines, pre: pending, money0, repairFree, received, basePrize, bonus, earned, retryCommercial } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
+    const { lines, pre: pending, money0, repairFree, received, basePrize, bonus, earned, retryCommercial, betResult } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
     // 海选与商业赛共用实收明细。海选回顾只有单笔奖金，既不重复发实物也不预告下一场。
     const league = group === 'commercial' || group === 'qualifier';
-    const bill = league ? leagueIncome(basePrize, bonus, group === 'qualifier' && res.replay, earned) : null;
+    const bill = league ? leagueIncome(basePrize, bonus, group === 'qualifier' && res.replay, earned, betResult) : null;
     // 海选首胜把票面留给刚拿到的实物，逐件实伤可单独展开。没有命中时不放空入口。
     let damage = null;
     if (group === 'qualifier' && received?.length && res.dealtParts?.length) {

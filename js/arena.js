@@ -582,26 +582,45 @@ SA.Arena = (() => {
         why ? h('div', { class: 'px-cap' }, why) : null),
     ];
   }
-  // 下注凭单：印好的金额，押哪个就用红笔圈哪个；已押的圈着、可以撤回
+  // 下注凭单：印好的金额，押哪个就用红笔圈哪个；支持商业赛/海选赛/冠军赛/锦标赛，连胜降赔、连败升赔（封顶 ×3）
   function betSlip(e) {
     const D = d(), UI = SA.PX.ui;
-    if ((st.mode !== 'tour' && st.mode !== 'camp') || e.lock || e.replay || !SA.Camp.has('bet')) return null;
-    const odds = SA.S.odds(e.raw, e.hpMul);
+    const okMode = st.mode === 'tour' || st.mode === 'camp' || st.mode === 'qualifier' || st.mode === 'commercial';
+    if (!okMode || e.lock || (e.replay && st.mode !== 'commercial') || !SA.Camp.has('bet')) return null;
+    const foe = e.raw || e.v;
+    if (!foe) return null;
+    const odds = SA.S.odds(foe, e.hpMul || 1);
     const bet = SA.Config.get('rules').bet;
-    const max = Math.max(0, Math.floor(D.money / bet.step) * bet.step);
-    const opts = D.bet ? [D.bet.amount] : bet.amounts.filter(x => x <= max).concat(max > bet.amounts.at(-1) ? [max] : []);
-    const pick = D.bet ? D.bet.amount : (st.bet != null && opts.includes(st.bet) ? st.bet : 0);
-    const opt = (x) => h('button', { class: 'ar-opt', onclick: D.bet ? null : () => { st.bet = x; render(); } },
+    const rec = D.betRecord || { winStreak: 0, lossStreak: 0 };
+    const maxOdds = SA.RULES.tournament.oddsMaximum || 3;
+    const note = rec.winStreak > 0 ? SA.Config.text('arena_bet_win_streak', rec.winStreak)
+      : rec.lossStreak > 0 ? SA.Config.text('arena_bet_loss_streak', rec.lossStreak, maxOdds)
+        : SA.Config.text('arena_bet_cap_hint', maxOdds);
+    const noteClass = rec.winStreak > 0 ? 'ar-bet-note win' : rec.lossStreak > 0 ? 'ar-bet-note loss' : 'ar-bet-note';
+    const otherBet = D.bet && ((D.bet.mode && D.bet.mode !== st.mode) || (D.bet.key != null && D.bet.key !== e.key));
+    const activeBet = D.bet && !otherBet;
+    const cap = Math.min(Math.max(0, Math.floor(D.money / bet.step) * bet.step), SA.S.betCap ? SA.S.betCap() : (bet.maxAmount || 500));
+    const baseOpts = bet.amounts.filter(x => x <= cap);
+    const opts = activeBet ? [D.bet.amount]
+      : cap >= bet.step && !baseOpts.includes(cap) ? baseOpts.concat([cap]) : baseOpts;
+    const pick = activeBet ? D.bet.amount : (st.bet != null && opts.includes(st.bet) ? st.bet : 0);
+    const opt = (x) => h('button', { class: 'ar-opt', onclick: activeBet ? null : () => { st.bet = x; render(); } },
       x === pick ? UI.loop([x ? '■ ' : '■ ', x ? UI.num(money(x)) : SA.Config.text("arena_7c9567e20f32")], x ? 38 : 30, 19, 13 + x) : [x ? '□ ' : '□ ', x ? UI.num(money(x)) : SA.Config.text("arena_7c9567e20f32")]);
     return h('div', { class: 'ar-slip' },
       h('div', { class: 'stub px-sk px-sk-green' }, [...'0042'].map(ch => UI.num(ch, '#2e3a26'))),
       UI.sk('green', [
         h('div', { class: 'ar-st' }, SA.Config.text("arena_03d9ed2a2824")),
         h('div', {}, SA.Config.text("arena_57875902c2aa"), UI.num(`×${odds}`)),
-        h('div', { class: 'ar-opts' }, opts.map(opt)),
-        D.bet ? h('div', { class: 'ar-bet' }, UI.hand(SA.Config.text("arena_4f2102ac02bc", `${money(D.bet.amount * D.bet.odds)}`), 15), UI.btn(SA.Config.text("arena_6b5819895525"), { sm: true, onclick: () => { SA.S.cancelBet(); SA.WarAudio?.ui('sell'); SA.UI.topbar(); render(); } }))
-          : pick ? h('div', { class: 'ar-bet' }, UI.hand(SA.Config.text("arena_3744568f40c5", `${money(pick * odds)}`), 16), UI.btn(SA.Config.text("arena_f4fd8bf4a76a"), { sm: true, kind: 'pri', onclick: () => { SA.S.placeBet(pick, odds); SA.WarAudio?.ui('pay'); st.bet = null; SA.UI.topbar(); SA.UI.toast(SA.Config.text("arena_efa9ac78224c", `${money(pick)}`)); render(); } }))
-            : !max ? h('div', { class: 'px-small' }, SA.Config.text("arena_bcc74c52d3fc")) : null], 'flex:1;padding:0 6px', 'px-drop'));
+        h('div', { class: noteClass }, note),
+        otherBet ? h('div', { class: 'ar-bet' },
+          h('div', { class: 'px-small' }, SA.Config.text('arena_bet_other', money(D.bet.amount))),
+          UI.btn(SA.Config.text('arena_bet_cancel_other'), { sm: true, onclick: () => { SA.S.cancelBet(); SA.WarAudio?.ui('sell'); SA.UI.topbar(); render(); } }))
+          : [
+            h('div', { class: 'ar-opts' }, opts.map(opt)),
+            activeBet ? h('div', { class: 'ar-bet' }, UI.hand(SA.Config.text("arena_4f2102ac02bc", `${money(D.bet.amount * D.bet.odds)}`), 15), UI.btn(SA.Config.text("arena_6b5819895525"), { sm: true, onclick: () => { SA.S.cancelBet(); SA.WarAudio?.ui('sell'); SA.UI.topbar(); render(); } }))
+              : pick ? h('div', { class: 'ar-bet' }, UI.hand(SA.Config.text("arena_3744568f40c5", `${money(pick * odds)}`), 16), UI.btn(SA.Config.text("arena_f4fd8bf4a76a"), { sm: true, kind: 'pri', onclick: () => { SA.S.placeBet(pick, odds, st.mode, e.key); SA.WarAudio?.ui('pay'); st.bet = null; SA.UI.topbar(); SA.UI.toast(SA.Config.text("arena_efa9ac78224c", `${money(pick)}`)); render(); } }))
+                : !cap ? h('div', { class: 'px-small' }, SA.Config.text("arena_bcc74c52d3fc")) : null,
+          ]], 'flex:1;padding:0 6px', 'px-drop'));
   }
 
   // 战报只定位到匹配的对手，不代替玩家推动出战拉杆。

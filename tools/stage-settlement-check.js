@@ -305,7 +305,7 @@ function checkSalvageReceipt() {
   require('./qualifier-fixture').qualify(SA);
   const v = S.d.vehicle;
   V.mount(v, S.takeStock('mg_s', 1), 5, 8);
-  V.mount(v, S.takeStock('tank_tall', 1), 6, 7);
+  S.buy('tank_tall'); V.mount(v, S.takeStock('tank_tall', 1), 6, 7);
   assert.equal(V.stats(v).demand, 32.9);
   const entry = S.arenaEntries('camp').find(row => row.next);
   const result = play(entry, 'win');
@@ -436,9 +436,10 @@ function checkLeagueReport() {
   const find = (item, cls) => Number(!!item.className?.split(' ').includes(cls)) +
     (item.children || []).reduce((n, child) => n + find(child, cls), 0);
   const reveal = SA.Config.text('result_reveal'), fixtures = SA.Config.text('ui_challenge_fixtures');
-  const parts = ['tank_tall', 'cannon_s', 'boiler'], prizes = [35, 40, 50];
+  const parts = ['mortar_s', 'scatter_gun', 'steamjet'], prizes = [35, 40, 50];
   assert.equal(SA.S.d.money, 200);
   for (const [i, id] of parts.entries()) {
+    assert(!SA.S.buyable(id), '海选通关前不应提前买到 ' + id);
     const entry = SA.S.arenaEntries('qualifier')[0];
     assert.equal(entry.gift.id, id);
     assert.equal(entry.prize, prizes[i]);
@@ -477,6 +478,7 @@ function checkLeagueReport() {
     } else assert.equal(find(modal, 'report-damage'), 0);
     assert.equal(find(modal, 'league-pass'), 0);
     assert.equal(SA.S.d.camp.qualifiers.wins, i + 1);
+    assert(SA.Camp.hasMod(id) && SA.Camp.owns(id, 1), '海选获胜后应解锁并入库新零件 ' + id); if (!SA.MODULES[id].cockpit) assert(SA.S.buyable(id), '海选获胜后商店应同步解锁新零件 ' + id);
     assert.equal(SA.S.d.money, wallet + prizes[i]);
     assert(modal.textContent.includes(SA.Config.text('ui_e009c148d189') + ' +£' + prizes[i]));
     assert.equal(find(modal, 'report-medal'), 0);
