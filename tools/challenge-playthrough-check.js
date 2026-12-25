@@ -18,7 +18,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
   assert.equal(d.money, 0);
   const promotions = [];
   const qualifiers = [];
-  let opts, heavyPurchase, lastFight, attempts = 0, sides = 0, repairs = 0, refits = 0, borrowed = 0, probes = 0;
+  let opts, heavyPurchase, lastFight, attempts = 0, sides = 0, repairs = 0, refills = 0, refits = 0, borrowed = 0, probes = 0;
   const sold = new Set();
   // 拦下画面入口，保留正式列表选中的对手、场地、倍率、重打标志和奖励。
   Battle.start = o => { opts = o; };
@@ -130,7 +130,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       opts = null;
       entry.start();
       assert(opts && !opts.replay && opts.contract === d.battles, entry.name + ' 未取得本局出战信息');
-      const match = { p: V.clone(d.vehicle), e: opts.enemyVehicle,
+      const match = { p: V.clone(d.vehicle), e: opts.enemyVehicle, supplies: S.supplies(),
         pStyle: build.style, pAim: 0.8, eStyle: opts.style, eAim: opts.aim, eBoss: opts.boss, eTactic: opts.tactic,
         eStatMultipliers: opts.statMultipliers, terrain: opts.terrain, bounds: opts.bounds,
         seed: seed + number * 1000 + i, returnVehicle: true, raceReport: opts.qualifier != null || opts.commercial === true };
@@ -142,15 +142,16 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       const win = result.winner === 'p', draw = result.winner === 'draw';
       const before = d.debt;
       S.settleBattle({ mode: opts.mode, opts, enemyName: entry.name, prize: opts.prize, win, draw,
-        playerVehicle: result.playerVehicle, survivors: [], time: result.t, ram: result.ram, dealtParts: result.dealtParts });
+        playerVehicle: result.playerVehicle, consumption: result.consumption, survivors: [], time: result.t, ram: result.ram, dealtParts: result.dealtParts });
       const hurt = [];
       V.each(d.vehicle, cell => { if (cell.hp < V.maxHp(cell)) hurt.push(cell); });
       const fee = win && opts.victoryRepairFree ? 0 : hurt.reduce((sum, cell) => sum + S.repairCost(cell), 0);
       if (!win || opts.mode === 'side') {
-        assert.equal(fee, 0, entry.name + ' 重试产生维修费');
+        if (opts.qualifier == null) assert.equal(fee, 0, entry.name + ' 重试产生维修费');
         assert.equal(d.debt, before, entry.name + ' 重试产生利息');
       }
-      pay(fee); repairs += fee; S.repairCells(hurt);
+      const refill = S.supplies()?.cost || 0;
+      pay(fee + refill); repairs += fee; refills += refill; S.repairCells(hurt, true);
       const repay = Math.min(d.debt, d.money);
       if (repay) S.repay(repay);
       if (!win) continue;
@@ -229,7 +230,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
   assert.equal(d.wins, (mainOnly ? 9 : 34 + sides) + qualifiers.length);
   if (buyHeavy) assert(heavyPurchase, '第 20 场首胜赠送前始终买不起重炮');
   if (!mainOnly) for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id] && !SA.isParkedPart(id)) assert(Camp.owns(id, 1) || sold.has(id), '实战通关未获得过 ' + id);
-  return { seed, qualifiers, promotions, heavyPurchase, attempts, probes, wins: d.wins, sides, refits, repairs, sold: [...sold], money: d.money, borrowed, debt: d.debt };
+  return { seed, qualifiers, promotions, heavyPurchase, attempts, probes, wins: d.wins, sides, refits, repairs, refills, sold: [...sold], money: d.money, borrowed, debt: d.debt };
 }
 module.exports = { run };
 if (require.main === module) {

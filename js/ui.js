@@ -235,10 +235,16 @@ SA.UI = (() => {
       if (panel.showPopover && panel.isConnected) {
         panel.popover = 'manual';
         if (!panel.matches(':popover-open')) panel.showPopover();
-        const box = el.getBoundingClientRect();
-        panel.style.left = Math.max(6, Math.min(box.left, innerWidth - panel.offsetWidth - 6)) + 'px';
-        panel.style.top = Math.max(6, box.bottom + panel.offsetHeight < innerHeight - 6
-          ? box.bottom : box.top - panel.offsetHeight) + 'px';
+        const place = () => {
+          if (panel.hidden || !panel.isConnected) return;
+          const box = el.getBoundingClientRect(), rect = panel.getBoundingClientRect();
+          const above = box.top > rect.height + 10 && (el.classList.contains('offer-star') || box.bottom + rect.height > innerHeight - 6);
+          panel.style.left = Math.max(6, Math.min(box.left, innerWidth - rect.width - 6)) + 'px';
+          panel.style.top = Math.max(6, Math.min(innerHeight - rect.height - 6, above ? box.top - rect.height - 4 : box.bottom)) + 'px';
+        };
+        place();
+        // 黑板初次显示的帧末才完成等比缩放，按最终屏幕坐标复位。
+        if (el.classList.contains('offer-star')) requestAnimationFrame(() => requestAnimationFrame(place));
       }
     };
     el.classList.add('performance-detail'); el.tabIndex = 0;
@@ -890,8 +896,8 @@ SA.UI = (() => {
     const prize = SA.Config.text('state_290a6c1d1bac', money(basePrize));
     if (replay) return h('div', { class: 'report-money' }, prize);
     return h('div', { class: 'commercial-bill' }, h('div', {}, prize),
-      earned?.map(g => h('div', { class: 'earned-goal' }, SA.Config.text('league_goal_' + g.goal, g.goalValue), ' +', money(g.bonus))),
-      h('div', {}, SA.Config.text('league_bonus_pay', money(bonus))),
+      earned?.map(g => h('div', { class: 'earned-goal' }, '✓ ', SA.Config.text('league_goal_' + g.goal, g.goalValue), ' +', money(g.bonus))),
+      h('div', { class: bonus ? 'bonus-lit' : '' }, bonus ? '★ ✓ +' : '☆ +', money(bonus)),
       h('div', {}, SA.Config.text('ui_e009c148d189'), ' +', money(basePrize + bonus)));
   }
 
@@ -971,7 +977,7 @@ SA.UI = (() => {
     const tour = res.mode === 'tournament';
     const compactReport = typeof matchMedia === 'function' && (matchMedia('(pointer: fine)').matches ||
       (matchMedia('(pointer: coarse)').matches && (res.mode === 'campaign' || tour)));
-    // 商业赛的下一张签已在入场时排好，胜负都能回到该档看到新车与报价。
+    // 商业赛保留单独的奖金明细和赛程入口。
     const reportOnly = compactReport && res.mode === 'campaign' && !!res.win && !res.draw && !res.opts?.commercial && !(res.opts?.qualifier && res.replay);
     // 结算后按实际开放的比赛衔接下一场，失败和复赛始终保留原入口。
     const challenge = res.mode === 'campaign' || res.mode === 'side' || tour;
@@ -1012,7 +1018,7 @@ SA.UI = (() => {
       const workshop = () => { if (retry) SA.Arena.select(playedKey); SA.nav('garage'); };
       return [
         SA.Camp.has('garage') ? { label: compactReport ? reportLabel('result_back_garage', SA.Config.text('ui_b9b89cadaed4')) : SA.Config.text('arena_back_garage'), primary: tour ? res.win : !finalWin && !!rewards, focus: tour && res.win, onClick: () => finish(workshop) } : null,
-        // 商业赛同档的下张签已换车。仅主动点重试才续原签，不抢默认焦点。
+        // 商业赛输后保留原签。战报只提供一次直接重试，不抢默认焦点。
         group === 'commercial' ? retryCommercial && { label: SA.Config.text(label), onClick: () => finish(retryCommercial) } :
         (tour && !retry) || (reportOnly && !finalWin) ? null :
         { label: SA.Config.text(label), primary: finalWin || !rewards, focus: finalWin || !rewards, onClick: () => finish(preview) },
@@ -1083,7 +1089,7 @@ SA.UI = (() => {
         reportField(battlefield);
         if (ribbon) { presented = true; reportSound(); }
       } : (next) => SA.Camp.unlockDialog(p.unlock, next));
-    // 重打不再发放实物。商业赛每次轮换对手，胜负都可在明细下复盘伤害。
+    // 重打不再发放实物。商业赛胜负都可在明细下复盘伤害。
     if (res.replay) {
       SA.nav('arena', group, true);
       reportSound();
@@ -1119,7 +1125,7 @@ SA.UI = (() => {
       const freeRepair = !repairFree && res.mode === 'campaign' && res.win && !res.draw && res.opts?.victoryRepairFree === true;
       const cost = freeRepair ? 0 : hurt.reduce((a, c) => a + SA.S.repairCost(c), 0);
       const repairLabel = freeRepair ? SA.Config.text('ui_cf2f1a6510a9') :
-        SA.Config.text(res.mode === 'side' || (challenge && !res.win) ? 'result_prior_repair' : 'arena_218d949df8a3', money(cost));
+        SA.Config.text(res.mode === 'side' || (challenge && !res.win && !league) ? 'result_prior_repair' : 'arena_218d949df8a3', money(cost));
       const fixAll = () => {
         SA.S.repairCells(hurt);
         SA.WarAudio?.ui('repair');
@@ -1291,5 +1297,5 @@ SA.UI = (() => {
   }
 
   return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
-    repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow, stampMoment };
+    performanceTip, repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow, stampMoment };
 })();

@@ -158,7 +158,8 @@ assert.equal(pierced.p.events.destroyed, 3);
 assert.deepEqual(chain.filter(e => e.type === 'salvo').map(e => e.broken), [3]);
 assert(!chain.some(e => e.layer === 'side'));
 // 继续两发，先由锅炉殉爆留下空水罐，再打掉下方支点。残架只落一次，不补第二份破坏。
-pierced.keys.fire = true; debug.step(0.75); pierced.aimScreen = [1000, 538]; debug.step(9);
+// 瞄点 538 会直接扫掉水罐残架，542 刚好从残架下通过并击中支点。
+pierced.keys.fire = true; debug.step(0.75); pierced.aimScreen = [1000, 542]; debug.step(9);
 const falling = chain.filter(e => e.type === 'flatten' && e.loose);
 assert.deepEqual(falling.map(e => e.id), ['tank_s']);
 assert(!pierced.e.occ[falling[0].r][falling[0].c] && pierced.e.dead);

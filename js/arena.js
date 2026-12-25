@@ -90,7 +90,7 @@ SA.Arena = (() => {
   }
   // 回车 = 推杆出战（和点「出战 →」一样，杆自己推到底）
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.repeat || document.querySelector('.vn') || SA.current !== 'arena' || !root || !root.isConnected || !document.querySelector('#modal').hidden) return;
+    if (e.key !== 'Enter' || e.defaultPrevented || e.repeat || document.querySelector('.vn') || SA.current !== 'arena' || !root || !root.isConnected || !document.querySelector('#modal').hidden) return;
     if (e.target.closest && e.target.closest('input, textarea, select, button, .vn, #sa-text-manager')) return;
     const thr = root.querySelector('.ar-go .px-thr');
     if (thr && thr.pull) { e.preventDefault(); thr.pull('r'); }
@@ -154,8 +154,7 @@ SA.Arena = (() => {
     const s = SA.V.stats(cur?.player || D.vehicle);
     if (st.mode === 'friendly' && cur) {
       root.append(garageSign(), h('section', { class: 'blind-draw' },
-        h('strong', {}, cur.name), h('b', { 'aria-hidden': 'true' }, '?'),
-        h('span', {}, SA.Config.text('league_friendly_rules'))),
+        h('strong', {}, cur.name), h('b', { 'aria-hidden': 'true' }, '?')),
         h('section', { class: 'ar-side' }, side(cur, s)), driverThought());
       focusRow();
       return;
@@ -501,28 +500,34 @@ SA.Arena = (() => {
           SA.SPR.moduleCanvas(r.id, 0.5, r.mt || 1, SA.uniqueByKey(r.key)?.look), h('span', {}, `${giftName(r)} ×${r.count || 1}`))))) : null,
       challengeMode() && !e.prize ? null : h('div', { class: 'ar-prize' }, e.prize
         ? [SA.Config.text('arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4),
-          extra ? h('div', { class: 'ar-prize-note' }, extra) : null] : SA.Config.text("arena_aa2838275625")),
-      // 只预告当前签的额外奖励。目标门槛与金额来自同一签，不混入左栏的基础奖金。
-      ...(e.goals || (e.goal && e.bonus ? [e] : [])).map(g => h('div', { class: g.goalHard ? 'offer-goal hard' : 'offer-goal' },
-        h('b', {}, SA.Config.text('league_bonus_pay', money(g.bonus))),
-        h('span', {}, SA.Config.text('league_goal_' + g.goal, g.goalValue)))),
+          bonusTip(e), extra ? h('div', { class: 'ar-prize-note' }, extra) : null] : SA.Config.text("arena_aa2838275625")),
+      e.change ? h('button', { class: 'btn small', onclick: () => { e.change(); render(); } }, SA.Config.text('league_change')) : null,
     ];
     return out;
+  }
+  function bonusTip(e) {
+    const goals = e.goals || (e.goal && e.bonus ? [e] : []);
+    if (!goals.length) return null;
+    return SA.UI.performanceTip(h('span', { class: 'offer-star', 'aria-label': SA.Config.text('league_goals') }, '★'),
+      () => goals.map(g => h('span', { class: 'offer-goal' + (g.goalHard ? ' hard' : '') },
+        h('b', {}, g.claimed ? '✓' : '+' + money(g.bonus)),
+        h('span', {}, SA.Config.text('league_goal_' + g.goal, g.goalValue)))));
   }
   // 出战前要处理的：红笔手写 + 按钮
   function readiness(s, repairOnly = false) {
     const D = d(), UI = SA.PX.ui;
     const hurt = [];
     if (st.mode !== 'friendly') SA.V.each(D.vehicle, (cell) => { if (cell.hp < SA.V.maxHp(cell)) hurt.push(cell); });
-    const cost = hurt.reduce((a, c) => a + SA.S.repairCost(c), 0);
+    const refill = st.mode === 'friendly' ? 0 : SA.S.supplies?.()?.cost || 0;
+    const cost = hurt.reduce((a, c) => a + SA.S.repairCost(c), refill);
     const out = [];
     if (s.problems.length && !repairOnly) out.push(h('div', { class: 'ar-note' }, UI.hand(SA.Config.text("arena_e8c028877d36", `${s.problems.join('；')}`), 16, 'white-space:normal'),
       SA.Camp.has('garage') ? UI.btn(SA.Config.text("arena_9199b38df764"), { sm: true, onclick: () => SA.nav('garage') }) : null));
     // 扣款飘字和受损清单消失已能反馈修理结果，立即出战时不携带额外提示。
-    if (hurt.length) out.push(h('div', { class: 'ar-note' }, UI.hand(SA.Config.text("arena_05a52db1749a", `${hurt.length}`), 16),
-      UI.btn(SA.Config.text("arena_218d949df8a3", `${money(cost)}`), { sm: true, title: SA.Config.text("arena_414fbcf0218b", `${SA.UI.repairBrief(hurt)}`), onclick: () =>
+    if (hurt.length || refill) out.push(h('div', { class: 'ar-note' }, hurt.length ? UI.hand(SA.Config.text("arena_05a52db1749a", `${hurt.length}`), 16) : null,
+      UI.btn(refill ? SA.Config.text('editor_service_all') + ' ' + money(cost) : SA.Config.text("arena_218d949df8a3", `${money(cost)}`), { sm: true, title: SA.Config.text("arena_414fbcf0218b", `${SA.UI.repairBrief(hurt)}`), onclick: () =>
         SA.UI.pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, lines: [SA.UI.repairList(hurt)],
-          onPaid: () => { SA.S.repairCells(hurt); SA.WarAudio?.ui('repair'); render(); } }) })));
+          onPaid: () => { SA.S.repairCells(hurt, !!refill); SA.WarAudio?.ui('repair'); render(); } }) })));
     if (desktopChallenge()) {
       if (s.canDeploy && s.demand > s.supply) out.push(h('div', { class: 'ar-note ar-power-warning', role: 'status' },
         h('span', { class: 'ar-warning-mark', 'aria-hidden': 'true' }, '!'),

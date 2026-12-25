@@ -610,12 +610,13 @@ SA.BattleView.create = function createBattleView(api) {
     // 布景直接投影到屏幕像素。先缩到世界画布再放大会让追弹时的看台和细网纹反复丢行。
     const cam = B.cam, z = cam.z * DPX, now = sceneT(), side = cam.side || 0;
     // 贴墙倒车需持续 0.48 秒；在这段时间预绘下一面，避免转角第一帧临时造图。
-    if (cam.hold > 0 && !cam.turn && feel.preparedSide !== side) {
-      feel.preparedSide = side;
+    const neighbor = (side + (cam.step || 1) + 4) % 4;
+    if (cam.hold > 0 && !cam.turn && feel.preparedSide !== neighbor) {
+      feel.preparedSide = neighbor;
       const battle = B;
       const build = () => {
         if (battle === B && SA.current === 'battle' && (cam.side || 0) === side)
-          SA.Scenes.prepareSide?.(BD, (side + 1) % 4);
+          SA.Scenes.prepareSide?.(BD, neighbor);
       };
       if (window.requestIdleCallback) window.requestIdleCallback(build, { timeout: 240 });
       else build();
@@ -635,14 +636,16 @@ SA.BattleView.create = function createBattleView(api) {
     const panel = feel.corner ||= document.createElement('canvas'), w = dg.canvas.width, h = dg.canvas.height;
     if (panel.width !== w || panel.height !== h) { panel.width = w; panel.height = h; }
     const u = easeIO(cam.turn.t), a = Math.PI / 2 * u, bend = Math.sin(2 * a);
-    const seam = Math.round(w * Math.sin(a) / (Math.sin(a) + Math.cos(a)));
+    const incoming = Math.round(w * Math.sin(a) / (Math.sin(a) + Math.cos(a)));
+    const step = cam.turn.step || 1, seam = step > 0 ? incoming : w - incoming;
     dg.save();
     dg.setTransform(1, 0, 0, 1, 0, 0);
     dg.imageSmoothingEnabled = true;
     for (let next = 0; next <= 1; next++) {
-      const width = next ? seam : w - seam;
+      const left = !!next === (step > 0);
+      const width = left ? seam : w - seam;
       if (!width && !feel.reduced) continue;
-      paint(panel.getContext('2d'), (side + next) % 4);
+      paint(panel.getContext('2d'), (side + next * step + 4) % 4);
       if (feel.reduced) {
         dg.globalAlpha = next ? u : 1;
         dg.drawImage(panel, 0, 0);
@@ -655,11 +658,11 @@ SA.BattleView.create = function createBattleView(api) {
       for (let x = 0; x < width; x += stride) {
         const end = Math.min(width, x + stride), x0 = sample(x / width), x1 = sample(end / width);
         const k = 0.28 * bend * (1 - (x + end) / (2 * width));
-        dg.drawImage(panel, next ? w - x1 : x0, 0, x1 - x0, h, next ? seam - end : seam + x,
+        dg.drawImage(panel, left ? w - x1 : x0, 0, x1 - x0, h, left ? seam - end : seam + x,
           -h * 0.73 * k, end - x, h * (1 + k));
       }
       dg.fillStyle = next ? 'rgba(255,201,118,' + 0.08 * bend + ')' : 'rgba(22,18,28,' + 0.31 * bend + ')';
-      dg.fillRect(next ? 0 : seam, 0, width, h);
+      dg.fillRect(left ? 0 : seam, 0, width, h);
     }
     dg.restore();
   }
@@ -671,7 +674,7 @@ SA.BattleView.create = function createBattleView(api) {
       const u = easeIO(turn.t);
       g.save();
       g.globalAlpha = Math.max(0, 1 - u * 2);
-      if (!feel.reduced) g.translate(-u * 260, u * 92);
+      if (!feel.reduced) g.translate(-u * 260 * (turn.step || 1), u * 92);
       SA.Scenes.barriers(BD, g, { left: turn.edge, right: turn.edge + turn.length }, groundAt, sceneT());
       g.restore();
     }

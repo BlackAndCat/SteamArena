@@ -113,6 +113,11 @@ SA.Battle = (() => {
     const mass = Math.max(T.MASS_MIN_TONS, (kg + Math.max(0, s.water)) / 1000);
     const driveKw = SA.Phys.driveKw(mass * 1000, ch ? sp / ch : 0);
     const demand = equip + driveKw;
+    if (s.fuelFactor < 1) {
+      // 缺煤时给原本能动的车留低速行驶余量，绝不超过幸存锅炉的额定功率。
+      const reserve = Math.max(equip + driveKw * 0.25, demand * 0.75);
+      supply = Math.min(supply, Math.max(supply * s.fuelFactor, reserve));
+    }
     // 底盘手感（多种底盘取平均）：accelK 起步、brakeK 刹车、sway 移动时的晃动、spoolK 起步憋气时间
     const avg = (x, d) => (ch ? x / ch : d);
     // 瞄准能力：基础值 + 瞄准类部件加成（以后的瞄准镜等）
@@ -250,32 +255,47 @@ SA.Battle = (() => {
 
   // 正方形赛道沿行驶方向展开。车、飞弹、地雷、绳索和原地形都保留世界坐标，只把对手身后的
   // 空路转到车尾。两端保留机动余地，避免每转一次就把交战距离放大一倍或把对手移走。
+  const canTurnAI = s => !B.p.isAI && B.bounds && (s.events.corner || 0) < 2 && B.t >= (s.nextCorner || 0);
   function arenaCorner(dt) {
     const { p, e, cam, bounds } = B;
     if (!bounds || !e || p.isAI || B.opening) return;
     if (cam.turn) {
       cam.turn.t = Math.min(1, cam.turn.t + dt / 1.05);
       if (cam.turn.t === 1) {
-        cam.side = ((cam.side || 0) + 1) % 4;
+        cam.side = ((cam.side || 0) + cam.turn.step + 4) % 4;
         cam.turn = null;
       }
       return;
     }
     // 主动按住倒车才过弯。冲撞、后坐、失驱、起跳或两个方向一起按均不能代替玩家输入。
-    const held = !B.ending && !p.dead && !e.dead && p.dir < 0 && canDrive(p) && !p.airDuration &&
-      !p.crouch && !p.jumpCharge && !offWheels(p) && span(p)[0] <= bounds.left + 0.5;
-    cam.hold = held ? (cam.hold || 0) + dt : 0;
+    const ready = s => canDrive(s) && !s.airDuration && !s.crouch && !s.jumpCharge && !offWheels(s);
+    let step = 0;
+    if (!B.ending && !p.dead && !e.dead) {
+      if (p.dir < 0 && ready(p) && span(p)[0] <= bounds.left + 0.5) step = 1;
+      else if (e.dir > 0 && ready(e) && canTurnAI(e)
+        && span(e)[1] >= bounds.right - 0.5) step = -1;
+    }
+    cam.hold = step ? (cam.step === step ? cam.hold : 0) + dt : 0;
+    cam.step = step;
     if (cam.hold < 0.48) return;
     const length = bounds.right - bounds.left;
     // 优先把对手身后的空地转到车尾。即便对手一直驻守远端，每转一面也至少留出半屏退路。
     const reach = W / CAMERA_ZMIN - 360;
-    const right = Math.min(bounds.right, span(e)[1] + 4 * C);
-    const left = clamp(right - reach, bounds.left - W, bounds.left - W / 2);
+    let left, right;
+    if (step > 0) {
+      right = Math.min(bounds.right, span(e)[1] + 4 * C);
+      left = clamp(right - reach, bounds.left - W, bounds.left - W / 2);
+    } else {
+      left = Math.max(bounds.left, span(p)[0] - 4 * C);
+      right = clamp(left + reach, bounds.right + W / 2, bounds.right + W);
+      e.nextCorner = B.t + 12;
+    }
     cam.hold = 0;
-    cam.turn = { t: 0, edge: bounds.left, length };
+    cam.turn = { t: 0, edge: bounds.left, length, step };
     // 关卡边界可能被多场共用，改用本局的新对象。留在原处的路障在画面层随旧边退场。
     B.bounds = { left, right };
-    p.events.corner = (p.events.corner || 0) + 1;
+    const driver = step > 0 ? p : e;
+    driver.events.corner = (driver.events.corner || 0) + 1;
   }
   // 地形对速度的影响：泥地按底盘减速；上坡慢、下坡快（按车头车尾的高度差）
   function terrainK(s, dir) {
@@ -368,6 +388,23 @@ SA.Battle = (() => {
     const travel = Math.min(work, (arm * stroke / span) * 1.35);
     return { omega: Math.sqrt(2 * g * travel / inertia), stable: rise > travel, grip, rise, travel };
   }
+  // 商赛试装按满水和干车各算一次：以水平齐射的总角冲量估算，给悬挂和坡度留余量。
+  function stableVolley(v, stats) {
+    const frame = supportFrame({ v });
+    let kick = 0;
+    SA.V.each(v, (cell, r) => {
+      const m = SA.modForVehicle(cell, v);
+      if (m.kick && SA.isGun(cell.id)) kick += T.RECOIL_PITCH * m.kick * Math.min(1, m.kick / M.cannon.kick)
+        * ((K.ROWS - r) * C - (m.piv?.[1] ?? HALF));
+    });
+    return [0, stats.water].every(water => {
+      const mass = (stats.weight - stats.water + water) / 1000;
+      const { arm, height, inertia } = moments({ frame, water, waterMax: stats.water, mass });
+      const rise = Math.hypot(arm, height) - height;
+      return arm > C * 0.4 && arm < frame.nose - frame.rear &&
+        (kick / mass) ** 2 < 1.6 * inertia * rise * SA.Phys.GRAVITY / SA.Phys.PX_M;
+    });
+  }
   // 商业签也按实车满水质量和同一铲程估算；没有低位铲口或对手前缘没有履带时不派此任务。
   function canScoopOver(player, enemy) {
     const support = v => {
@@ -415,7 +452,7 @@ SA.Battle = (() => {
       s.tipV *= Math.exp(-0.38 * dt);
       s.tip = Math.max(0, s.tip + s.tipV * dt);
       // 落地后清掉这次抬头的来源。只用正向角冲量归因，不影响实际角速度。
-      if (!s.tip) s.tipV = s.scoopLift = s.recoilLift = 0;
+      if (!s.tip) s.tipV = s.scoopLift = s.recoilLift = s.impactLift = 0;
       if (s.tip >= Math.PI / 2) {
         s.tip = Math.PI / 2; s.tipV = 0;
         s.events.tipped = 1;
@@ -718,7 +755,7 @@ SA.Battle = (() => {
     const lob = B.p.weapons.some(w => w.cell.id === B.p.sel && w.m.indirect);
     // 直射交战拉近半个车身的留白，抛射仍给弹道留出纵深。拉远略快于推近，交错冲撞后不追着抖。
     // 连续转边时对手可以留在原处。只给这种拉长的场地放开远景限制，确保双方始终同屏。
-    const minZoom = B.p.events.corner ? 0 : CAMERA_ZMIN;
+    const minZoom = B.p.events.corner || B.e?.events.corner ? 0 : CAMERA_ZMIN;
     let tz = B.e ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), minZoom, lob ? 1.25 : 1.92) : 1;
     // 巨炮接近竖直发射。提前按弹丸下个瞬间的高度拉远，能同时看清弹道顶点与场边残车。
     if (B.opening?.fired) {
@@ -1508,6 +1545,20 @@ SA.Battle = (() => {
     q.height = Math.min(32, Math.sin(d.tip) * (d.frame.nose - d.frame.rear)) * (1 - release);
     if (release === 1) a.scoop = null;
   }
+  // 高速撞上远重于自己的迎面车辆时，车头受到的反冲绕后接地点抬头。
+  // 用约化质量折算速度损失；宽、低的底盘只滑移，不对贴身顶推重复加冲量。
+  function impactPitch(s, other, closing, row) {
+    if (s.isAI || s.dead || s.chassisId !== 'track' || offWheels(s) || s.airDuration ||
+        s.vx < 76 || closing < 96 || other.mass < 2.25 * s.mass || !s.frame.nose) return;
+    const { height, arm, inertia } = moments(s);
+    if (height < arm * 1.18 || height < (s.frame.nose - s.frame.rear) * 0.65) return;
+    const lever = Math.min(height, (K.ROWS - row - 0.5) * C);
+    const dv = closing * other.mass / (s.mass + other.mass);
+    const impulse = dv * lever / inertia;
+    s.tipV += impulse;
+    s.impactLift = (s.impactLift || 0) + impulse;
+  }
+
   function collide(dt) {
     const p = B.p, e = B.e;
     if (p.scoop) liftTrack(p, e, dt);
@@ -1599,6 +1650,7 @@ SA.Battle = (() => {
     B.ramContact = true;
     if (newImpact && closing > T.RAM_SPEED_THRESHOLD && B.ramCd <= 0) {
       B.ramCd = T.RAM_COOLDOWN;
+      impactPitch(p, e, closing, Math.min(...rows.filter(x => x.g <= 0).map(x => x.r)));
       // 双足提速只改变运动，不放大其自身撞击伤害；其他底盘仍使用真实速度。
       const damageV = q => q.chassisId === 'biped' ? clamp(q.vx, -97.5, 97.5) : q.vx;
       const f = closing / T.RAM_CLOSING_REFERENCE;
@@ -1958,6 +2010,10 @@ SA.Battle = (() => {
       s.heat = result.heat; s.water = result.water;
       // 只累计热循环实际带走的能量，打掉水罐时溢出的水并没有降温。
       s.waterCooled += result.cooled;
+      if (s.bunker && !B.ending && s === B.p) {
+        s.fuelUsed = (s.fuelUsed || 0) + (s.thermalIdleInput.heatKw + result.shaftKw) * dt;
+        s.waterUsed = (s.waterUsed || 0) + Math.max(0, waterBeforeCooling - result.water);
+      }
     }
     // 由实际耗水反推相同冷却量的无冷凝耗水；高温效率已包含在实际热循环中。
     const saved = (waterBeforeCooling - result.water) * Math.max(0, 1 / s.waterSave - 1);
@@ -2666,7 +2722,8 @@ SA.Battle = (() => {
       // 距离由当前可用主武器决定，射界失效时优先回到可射位置。
       if (lob && (!lob.reach || lob.over === 'low')) s.dir = fwd;
       else if (gap > usefulRange + 70) s.dir = fwd;
-      else if (gap < usefulRange - 70 && Math.abs(s.x - s.homeX) < 320 && (!B.bounds || (s.x > B.bounds.left + 70 && s.x + VW < B.bounds.right - 70))) s.dir = -fwd;
+      else if (gap < usefulRange - 70 && ((!isP(s) && canTurnAI(s) && gap < 180) || (Math.abs(s.x - s.homeX) < 320 &&
+        (!B.bounds || (s.x > B.bounds.left + 70 && s.x + VW < B.bounds.right - 70))))) s.dir = -fwd;
       else s.dir = 0;
     } else if (style === 'turtle') {
       // 超过驻守范围就回位。近身或已在前进时，预测射线不会改变这一帧的行驶方向。
@@ -3369,6 +3426,17 @@ SA.Battle = (() => {
     return out;
   }
 
+  function supplyStart(s, stock) {
+    if (!stock) return;
+    s.bunker = (s.heatRate + s.supply) * 16;
+    s.tank = s.waterMax;
+    s.fuelFactor = Math.max(0.75, stock.coal);
+    s.minWater = s.water = s.waterMax * Math.max(0.25, stock.water);
+    if (s.water !== s.waterMax || s.fuelFactor !== 1) refresh(s);
+    s.startSupply = s.supply;
+  }
+  const consumption = s => s.bunker ? { fuel: s.fuelUsed || 0, water: s.waterUsed || 0, bunker: s.bunker, tank: s.tank } : null;
+
   function startState(opts) {
     SA.go('battle');
     // 序战和开发试驾都用独立车与种子。复制后再参战，重试不会继承损伤或污染车间。
@@ -3388,6 +3456,7 @@ SA.Battle = (() => {
     // 奇观车需要额外的展开距离。两车以最前端为准对称后移，战役仍沿用原来的 400 像素。
     const halfGap = (opts.frontGap ?? 400) / 2;
     B.p = makeSide(pv, vehicle.name, false, 1, W / 2 - halfGap - PADX - K.COLS * C);
+    if (opts.mode !== 'friendly') supplyStart(B.p, SA.S.supplies?.());
     if (trial) B.p.sel = trial.selected;
     B.e = makeSide(ev, opts.enemyName, true, opts.aim || 0.9, W / 2 + halfGap - PADX, enemyStats);
     B.e.style = normalizeAiStyle(opts.style);
@@ -3445,7 +3514,7 @@ SA.Battle = (() => {
   function reportMoment() {
     const { p, e } = B;
     if (B.retreated) return null;
-    if (p.events.tipped && p.recoilLift > (p.scoopLift || 0)) return 'recoil';
+    if (p.events.tipped && p.recoilLift > Math.max(p.scoopLift || 0, p.impactLift || 0)) return 'recoil';
     if (e.events.tipped && e.scoopLift > (e.recoilLift || 0)) return 'scoop';
     if (B.pierced) return 'pierce';
     if (!B.draw && !p.dead && e.dead && p.taken === 0 && p.dealt > 0 && (B.resultTime ?? B.t) <= 12) return 'clean';
@@ -3498,6 +3567,7 @@ SA.Battle = (() => {
     if (view) view.presentResult({
       // 结算规则和结果弹窗都读取顶层 replay；漏传会把重打胜利误当成当前关卡首次通关。
       mode: B.opts.mode, replay: !!B.opts.replay, opts: B.opts, win, draw, prize: B.opts.prize || 0, enemyName: B.e.name,
+      consumption: consumption(B.p),
       reason: draw ? B.draw : win ? SA.Config.text('battle_opponent_result', B.e.name, B.e.reason) : SA.Config.text("battle_31229846c96d", `${B.p.name}`, `${B.p.reason}`), surrendered: win && B.surrender === 'accepted',
       playerVehicle: shiftVeh(B.p.v, -B.pShift), losses: B.losses, survivors, dealt: B.p.dealt, taken: B.p.taken, time: B.resultTime ?? B.t, flawless: win && flawless,
       // 商业试车胜利后也能查实伤，其他首胜的票面仍留给奖品。这份图纸不写入存档。
@@ -3569,6 +3639,7 @@ SA.Battle = (() => {
       const halfGap = (o.frontGap ?? 400) / 2;
       const pStats = SA.StageCars.statMultipliers(o.pStatMultipliers), eStats = SA.StageCars.statMultipliers(o.eStatMultipliers);
       B.p = makeSide(shiftVeh(SA.V.battleCopy(o.p, pStats.hp, true), pS), 'A', true, profileAim ?? o.pAim ?? 0.8, W / 2 - halfGap - PADX - K.COLS * C, pStats);
+      supplyStart(B.p, o.supplies);
       B.p.style = normalizeAiStyle(o.pStyle);
       B.p.aiProfile = o.aiProfile || null;
       B.e = makeSide(shiftVeh(SA.V.battleCopy(o.e, eStats.hp, true), eS), 'B', true, profileAim ?? o.eAim ?? 0.8, W / 2 + halfGap - PADX, eStats);
@@ -3586,6 +3657,7 @@ SA.Battle = (() => {
       while (!B.done && B.t < K.BATTLE_TIME + 10) step(dt);
       // 连续通关测试可回收原坐标的实战车体，让正式结算处理战损。
       if (B.result && o.returnVehicle) B.result.playerVehicle = shiftVeh(B.p.v, -pS);
+      if (B.result && o.supplies) B.result.consumption = consumption(B.p);
       if (B.result && o.raceReport) {
         B.result.ram = B.ram;
         B.result.dealtParts = damageReport(B.dealtParts);
@@ -3615,5 +3687,5 @@ SA.Battle = (() => {
     availablePower, canDrive, offWheels, canMelee, canLayMines, helpless, clockScores, clockRemaining, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });
-  return { start, canScoopOver, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };
+  return { start, canScoopOver, stableVolley, scoreDuel: simulate, aiStyles, normalizeAiStyle, ...(!SA.RELEASE ? { startState, simulate, debug } : {}), reloadProgress, ricochetChance, emit, tetherState, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult };
 })();

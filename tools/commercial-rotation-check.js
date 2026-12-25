@@ -52,7 +52,7 @@ function checkTicket() {
   SA.S.save();
   const unstarted = host(new Map(memory)).SA;
   const opts = start(SA, 1), pending = SA.S.d.commercialTicket;
-  assert.equal(SA.S.d.commercial[1].slot, other, '有其他候选时抽中当前海选对手');
+  assert.equal(SA.S.d.commercial[1].slot, opts.slot, '开战提前换签');
   const restored = host(memory).SA, d = restored.S.d;
   assert.equal(json(d.commercialTicket), json(pending), '刷新丢失待结算的票据');
 
@@ -76,15 +76,84 @@ function checkTicket() {
   assert.equal(d.battles, battles + 1);
   assert.equal(d.commercialTicket, undefined);
   reject(host(new Map(memory)).SA, {});
-  start(restored, 1);
+  assert.equal(d.commercial[1].slot, other, '有其他候选时抽中当前海选对手');
+  settle(restored, start(restored, 1), true);
   assert.equal(d.commercial[1].slot, live, '仅剩海选对手时漏掉末签');
   assert.equal(d.commercial[1].pool.length, 0);
 }
 
-// 轮换只消费正式出场的签，刷新与被拒开战保留原签；经济和奖励条件由共享专项测试覆盖。
+function checkService() {
+  const { SA, memory } = host(), { S, V } = SA;
+  assert.equal(S.supplies(), null);
+  S.skipTutorial();
+  const first = start(SA, 0), broken = V.clone(S.d.vehicle);
+  V.each(broken, cell => { cell.hp = 0; });
+  const consumption = { fuel: 1120, bunker: 1120, water: 27, tank: 27 };
+  S.d.commercialTicket.goals = [{ goal: 'damage', goalValue: 25, bonus: 20 }];
+  const out = settle(SA, first, false, false, { playerVehicle: broken, dealt: 25, consumption });
+  assert(!out.repairFree && out.bonus === 20);
+  assert.equal(S.supplies().cost, 2);
+  assert(V.stats(S.d.vehicle).canDeploy);
+  V.each(S.d.vehicle, cell => assert(cell.hp === 1 && S.repairCost(cell) > 0));
+  S.d.money = 0; S.save();
+  const game = host(memory).SA;
+  assert.equal(game.S.supplies().cost, 2);
+  assert(!game.S.arenaEntries('commercial')[0].change);
+  const opts = start(game, 0);
+  assert.equal(json(opts.enemyVehicle), json(first.enemyVehicle));
+  const b = game.Battle.debug.startSeeded(opts, 1234);
+  assert(b.p.supply > 0 && b.p.water === b.p.waterMax / 4);
+  b.headless = b.gunLesson = true;
+  b.keys.right = true;
+  game.Battle.debug.step(1.5);
+  assert(b.p.vx > 0, '空仓、破产时仍应能开动');
+  assert.equal(game.S.d.money, 0);
+  settle(game, opts);
+  const offer = game.S.arenaEntries('commercial')[0];
+  assert.equal(offer.name, first.enemyName);
+  assert(game.S.d.commercial[0].claimed.includes('damage'));
+  offer.change();
+  assert.notEqual(game.S.d.commercial[0].slot, opts.slot);
+  assert.equal(game.S.d.money, 0);
+  assert(!game.S.arenaEntries('commercial')[0].change);
+  game.S.repairCells([], true);
+  assert.equal(game.S.supplies().cost, 0);
+  game.V.each(game.S.d.vehicle, cell => assert.equal(cell.hp, 1));
+  const targets = [];
+  for (const won of [false, true]) {
+    S.d.commercialRecord.results = Array(10).fill(won);
+    delete S.d.commercial;
+    S.arenaEntries('commercial');
+    targets.push(S.d.commercial[0].target);
+  }
+  assert(targets[0] > 0 && targets[1] > targets[0]);
+}
+
+// 同样在远处连续开火 16 秒，分别用教学车、中型车和多炉重车测量运行热功和耗水。
+function checkFuel() {
+  const { SA } = host(), { S, V, Battle } = SA;
+  S.skipTutorial();
+  for (const [id, low, high] of [[null, 1, 2], ['fist', 5, 10], ['fort', 20, 50]]) {
+    if (id) S.d.vehicle = V.showpiece(SA.RULES.friendly.rigs.find(r => r.id === id));
+    const opts = start(SA, 0);
+    const b = Battle.debug.startSeeded({ ...opts, frontGap: 9000, bounds: null }, 12);
+    b.headless = true; b.keys.fire = true; b.aimScreen = [1000, 500];
+    Battle.debug.step(16);
+    const s = b.p;
+    assert(s.events.fire && s.waterUsed > 0 && s.fuelUsed > 0);
+    settle(SA, opts, false, false, { consumption: { fuel: s.fuelUsed, bunker: s.bunker, water: s.waterUsed, tank: s.tank } });
+    const { cost } = S.supplies();
+    assert(cost >= low && cost <= high, `${s.name} 补给 £${cost}`);
+    S.repairCells([], true);
+  }
+}
+
+// 胜后才消费一签；败局和刷新保留原车。连续多轮清空奖金模拟车间支出，避免触发暂停。
 function run() {
   require('./race-economy-check').run();
   checkTicket();
+  checkService();
+  checkFuel();
   const game = host(), { SA } = game;
   assert.equal(SA.S.arenaEntries('commercial').length, 0);
   advance(SA, 3);
@@ -110,15 +179,20 @@ function run() {
       if (i < 12) seen.add(old.slot);
       const otherTiers = () => json(SA.S.d.commercial.filter((_, index) => index !== tier));
       const untouched = otherTiers();
-      const cash = SA.S.d.money, opts = start(SA, tier), current = json(SA.S.d.commercial);
+      SA.S.d.money = 0;
+      const opts = start(SA, tier);
       assert.equal(otherTiers(), untouched, '开赛改动了其他档的签位或候选池');
       const result = settle(SA, opts);
       assert.equal(result.bonus, 0);
-      assert.equal(SA.S.d.money, cash);
-      assert.equal(json(SA.S.d.commercial), current);
+      assert.equal(SA.S.d.money, 0);
+      assert.equal(SA.S.d.commercial[tier].slot, opts.slot);
+      assert.equal(json(SA.S.arenaEntries('commercial')[tier].v), json(opts.enemyVehicle));
       const after = json(SA.S.d);
       settle(SA, opts, true);
       assert.equal(json(SA.S.d), after, '旧票重复结算');
+      settle(SA, start(SA, tier), true);
+      assert.notEqual(SA.S.d.commercial[tier].slot, opts.slot);
+      assert.equal(otherTiers(), untouched);
       const originalStart = SA.Battle.start;
       SA.Battle.start = () => assert.fail('旧入口再次发车');
       offer.start(); SA.Battle.start = originalStart;

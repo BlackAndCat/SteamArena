@@ -809,6 +809,13 @@ SA.Text = (() => {
       if (editing && !isUiElement(event.target)) hovered = event.target;
     }, true);
     document.addEventListener('keydown', event => {
+      if (event.code === 'F8' && event.shiftKey && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!toolbar) createToolbar();
+        else toolbar.hidden = !toolbar.hidden;
+        if (toolbar.hidden) { toolbar.open = false; if (editing) toggle(false); }
+        return;
+      }
       if (!editing || isUiElement(event.target) || event.key !== 'F8' || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
       event.preventDefault(); event.stopImmediatePropagation(); pinHover();
     }, true);

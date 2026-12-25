@@ -2505,6 +2505,35 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .performance-tip { position: absolute; z-index: 30; top: 100%; right: 0; width: max-content; max-width: min(100%, 80vw); box-sizing: border-box; padding: 8px; background: #e9d5a5; color: #30261c; border: 1px solid #6b5033; box-shadow: 2px 3px 0 #0008; font: 12px/1.5 "Microsoft YaHei", sans-serif; text-align: left; pointer-events: none; overflow-wrap: anywhere; }
 .performance-tip[hidden] { display: none; }
 .performance-tip[popover] { position: fixed; inset: auto; margin: 0; max-width: min(320px, 94vw); }
+.offer-star { display: inline-grid; place-items: center; vertical-align: middle; width: 34px; height: 34px;
+  background: #354d40; color: #ffda6c; border: 2px solid #5d3d1c; box-shadow: inset 0 0 0 2px #c6984b;
+  font: bold 23px/1 Georgia, serif; letter-spacing: 0; text-shadow: 1px 2px #241d19; cursor: pointer; }
+.offer-star .performance-tip { text-shadow: none; letter-spacing: 0; }
+.offer-star .offer-goal { display: grid; grid-template-columns: 64px minmax(0,1fr); align-items: center; text-align: left; }
+.offer-star .offer-goal:first-child { border: 0; padding-top: 0; margin-top: 0; }
+.offer-star .offer-goal b { text-align: center; font: bold 15px/1.4 Arial, sans-serif; }
+.commercial-bill .bonus-lit { padding: 2px 6px; background: #354d40; color: #ffdf7b; }
+.ed-stock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font: bold 13px/1.5 Arial, "Microsoft YaHei", sans-serif; }
+.ed-stock span { flex: 1 0 auto; white-space: nowrap; color: #fff0cf; background: #392c21; padding: 2px 5px 5px;
+  text-align: center; position: relative; box-shadow: inset 0 0 0 1px #8e693d; }
+.ed-stock span::after { content: ""; position: absolute; bottom: 1px; left: 0; width: var(--fill); height: 3px; background: #ebac48; }
+.ed-stock .stock-water::after { background: #68c8e4; }
+.ed-stock .stock-buy { flex: 1 0 auto; border: 1px solid #553b1e; background: #365447; color: #ffe89e; font: inherit; padding: 2px 4px; cursor: pointer; }
+.ed-stock .stock-buy:disabled { background: #5c5240; cursor: default; }
+.ed-stock small { color: #712f1c; font-size: 12px; }
+@media (orientation: landscape) and (max-width: 1100px) {
+  .ed-sheet-paper:has(.ed-stock) { gap: 3px; }
+  .ed-sheet-paper .ed-stock { order: -1; font-size: 12px; }
+  .ar-prize .offer-star { width: 54px; height: 54px; font-size: 36px; }
+}
+#sa-text-manager[hidden] { display: none !important; }
+.restart-curtain { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center;
+  background: #171b22; color: #d5a855; font: 48px/1 serif; }
+@media (prefers-reduced-motion: no-preference) {
+  .restart-curtain { animation: game-reveal .22s ease-out; }
+  body:has(#app) { transition: opacity .28s ease-out; }
+  @keyframes game-reveal { from { opacity: 0; } to { opacity: 1; } }
+}
 .power-severe { color: #b8391b; outline: 2px solid #b8391b; outline-offset: 2px; }
  .power-stop-note { display: block; grid-column: 1 / -1; font: 12px/1.4 "Microsoft YaHei", sans-serif; overflow-wrap: anywhere; }
 

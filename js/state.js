@@ -501,7 +501,7 @@ SA.S = (() => {
     return typeof id === 'number' && SA.CAMPAIGN.some((chapter, ci) =>
       chapter.stages.some((stage, si) => stage.challenge.number === id && SA.Camp.beaten(ci, si)));
   }
-  // 被拦下的开战不揭晓。商赛等轮换完毕再随新签一起写盘。
+  // 被拦下的开战不揭晓。商赛随本场票据一起写盘。
   function startRival(id, opts) {
     const started = SA.Battle.start(opts);
     if (started === false) return false;
@@ -514,7 +514,13 @@ SA.S = (() => {
 
   // 每档一张在售赛票。轮换顺序、改装部位随档保存，换页和刷新都不能重抽。
   // 首签只从专属车型中抽，随后和旧对手轮换。每轮抽尽，跨轮也避开最近四台。
-  function commercialDraw(tier, previous) {
+  function commercialTarget(tier) {
+    const recent = d.commercialRecord?.results || [];
+    const rate = (2 + recent.filter(Boolean).length) / (4 + recent.length);
+    return SA.V.stats(SA.V.repairedCopy(d.vehicle)).rating *
+      (0.94 + tier * 0.18 + (rate - 0.5) * 0.65);
+  }
+  function commercialDraw(tier, previous, relief = false) {
     const rule = SA.RULES.league.commercial[tier], stock = rule.stages.length + rule.cars.length;
     const recent = previous ? [previous.slot, ...previous.recent].slice(0, 4) : [];
     const pool = previous?.pool.length ? previous.pool.slice() : Array.from({ length: stock }, (_, i) => i);
@@ -524,11 +530,18 @@ SA.S = (() => {
     const draws = d.camp.qualifiers?.draws;
     const live = draws?.length && SA.Camp.crownWins() === 3 ? draws[draws.length - 1] : null;
     const other = options.filter(i => commercialId(tier, i) !== live);
-    const choices = other.length ? other : options;
-    const slot = choices[Math.floor(Math.random() * choices.length)];
+    const choices = other.length ? other : options.length ? options : pool;
+    const target = commercialTarget(tier) * (relief ? 0.8 : 1);
+    // 每轮仍抽尽全部车手。优先在车评最近的三个候选中随机排下一场。
+    const ranked = choices.map(i => {
+      const car = rivalCar(commercialId(tier, i), rule.cars[i - rule.stages.length]);
+      const rating = SA.V.stats(car.vehicle).rating;
+      return { i, distance: Math.abs(rating - target) };
+    }).sort((a, b) => a.distance - b.distance);
+    const slot = ranked[Math.floor(Math.random() * Math.min(3, ranked.length))].i;
     pool.splice(pool.indexOf(slot), 1);
     // 数量和起始位置独立抽签。战斗中不用这份随机源。
-    return { slot, pool, recent, offset: Math.random(), fraction: Math.random(), goalRoll: Math.random() };
+    return { slot, pool, recent, target, offset: Math.random(), fraction: Math.random(), goalRoll: Math.random() };
   }
 
   // 半数以上的在车零件升级，对手的基础材料才跟进。偶数件平分时取低档，
@@ -604,16 +617,71 @@ SA.S = (() => {
     return vehicle;
   }
 
+  function strengthen(vehicle, target, draw) {
+    const V = SA.V, stats = v => V.stats(v);
+    let current = stats(vehicle);
+    const accept = v => {
+      const s = stats(v);
+      if (!s.canDeploy || s.blocked.length || s.overloadKg || s.demand > s.supply || V.issues(v).length ||
+          !SA.Battle.stableVolley(v, s)) return false;
+      vehicle = v; current = s;
+      return true;
+    };
+    // 先补锅炉余量；每次只改车的副本，底盘不拆组。已有车型不适合加炮时保留原装。
+    const parts = [];
+    V.each(vehicle, (cell, r, c, layer) => {
+      if (SA.MODULES[cell.id].layer !== 'chassis') parts.push({ layer, r, c, boiler: !!SA.MODULES[cell.id].supply });
+    });
+    parts.push(...parts.splice(0, Math.floor(draw.fraction * parts.length)));
+    parts.sort((a, b) => Number(b.boiler) - Number(a.boiler));
+    const upgrade = ({ layer, r, c, boiler }) => {
+      const v = V.clone(vehicle), cell = v[layer][r][c];
+      // 双管哨兵的两挺机枪升材后，锅炉有时要连升两档才能带动。中间档只留在副本中。
+      while (cell.mt < SA.maxMt(cell.id)) {
+        cell.id = SA.materialId(cell.id, ++cell.mt);
+        cell.hp = V.maxHp(cell);
+        if (accept(v) || !boiler || current.demand <= current.supply) break;
+      }
+    };
+    if (current.demand > current.supply || current.rating < target * 0.85)
+      for (const part of parts) if (part.boiler) upgrade(part);
+    if (current.rating >= target * 0.88) return vehicle;
+    const ids = ['cannon_s', 'mg_s', 'spike', 'plate'];
+    ids.push(...ids.splice(0, Math.floor(draw.offset * ids.length)));
+    let added = 0;
+    for (const id of ids) {
+      if (added >= 2 || current.rating >= target * 0.95) break;
+      const occ = V.occ(vehicle, 'body'), f = SA.fp(id);
+      // 自下向上，从车头往后，只试与现存模块相邻的空格。
+      search: for (let r = SA.K.ROWS - f.h; r >= 0; r--) for (let c = SA.K.COLS - f.w; c >= 0; c--) {
+        if (occ[r][c] || !(occ[r][c-1] || occ[r][c+f.w] || occ[r-1]?.[c] || occ[r+f.h]?.[c])) continue;
+        if (!V.canPlace(vehicle, id, r, c).ok) continue;
+        const v = V.clone(vehicle);
+        V.place(v, id, r, c, Math.min(SA.maxMt(id), Math.max(SA.minMt(id), raceMaterial())));
+        if (accept(v)) { added++; break search; }
+      }
+    }
+    for (let round = 0; round < 2; round++) for (const part of parts) {
+      if (current.rating >= target * 0.95) return vehicle;
+      if (!part.boiler) upgrade(part);
+    }
+    return vehicle;
+  }
+
   function commercialCar(tier, draw) {
     const rule = SA.RULES.league.commercial[tier], id = commercialId(tier, draw.slot);
     const car = rivalCar(id, rule.cars[draw.slot - rule.stages.length]);
+    if (draw.build?.slot === draw.slot) {
+      car.vehicle = SA.V.fromCells(car.name, draw.build.cells);
+      car.aim = draw.build.aim;
+      return car;
+    }
     // 烟囱和棉花包用商业赛轻装车出场。仍是原先的选手和战术，签号、交手记录与主线车均不变。
     if (rule.layouts?.[id]) car.vehicle = SA.V.fromLayout(car.name, { g: 2, a: 2, b: rule.layouts[id] });
     // 中高级签仅在实车基准上提升部分零件。底盘整组同材，防止多节履带混材断链。
     const wins = d.commercialRecord?.wins || 0, material = raceMaterial();
-    protectRival(car.vehicle, tier > 0 || material > 1 || wins >= 4 ||
-      SA.V.stats(d.vehicle).rating >= 110 || SA.V.stats(car.vehicle).rating >= 110);
-    // 前几场先提高对方驾驶员的命中率，第四胜后保护驾驶舱，第八胜后再升一档材质。
+    protectRival(car.vehicle, true);
+    // 前几场先提高对方驾驶员的命中率，第八胜后再升一档材质。
     car.aim = Math.min(0.96, car.aim + Math.min(8, wins) * 0.015);
     const base = Math.min(SA.MATS.length - 1, material + (wins >= 8 ? 1 : 0));
     const parts = [], chassis = [];
@@ -629,6 +697,15 @@ SA.S = (() => {
       cell.id = SA.materialId(cell.id, cell.mt);
       cell.hp = SA.V.maxHp(cell);
     });
+    car.vehicle = strengthen(car.vehicle, draw.target ?? commercialTarget(tier), draw);
+    const cells = [];
+    SA.V.each(car.vehicle, (cell, r, c, layer) => {
+      const { id, mt, lv, refit, look, unique } = cell;
+      const part = [Number(layer === 'side'), r, c, id, mt, lv || 0];
+      if (refit || look || unique) part.push({ refit, look, unique });
+      cells.push(part);
+    });
+    draw.build = { slot: draw.slot, aim: car.aim, cells };
     return car;
   }
 
@@ -681,6 +758,39 @@ SA.S = (() => {
     return goals;
   }
 
+  // 按实际烧掉的热量和冷却用水记账，拆炉、换罐都不会抹掉欠补的用量。
+  // 老档没有记录便是满仓。赛场提供最低底火和四分之一罐水，不赊账也不拦出战。
+  function supplies() {
+    if (SA.Camp.crownWins() < 3 || SA.Camp.isDesignMode()) return null;
+    const { coal = 0, water = 0, charge = 0 } = d.supplies || {};
+    return { coal: 1 - coal, water: 1 - water, cost: Math.ceil(charge) };
+  }
+  const chargedReplays = new WeakSet();
+  function consume(res) {
+    const used = res.consumption;
+    if (!used || res.mode === 'friendly' || !supplies() || !(used.fuel > 0 || used.water > 0)) return;
+    // 常规重打不推进出战序号，按本次开战参数去重；正式签另有票据校验。
+    if (res.replay && res.opts) {
+      if (chargedReplays.has(res.opts)) return;
+      chargedReplays.add(res.opts);
+    }
+    const stock = d.supplies ||= { coal: 0, water: 0, charge: 0 };
+    const coal = Math.min(1 - stock.coal, used.fuel / Math.max(1, used.bunker));
+    const water = Math.min(1 - stock.water, used.water / Math.max(1, used.tank));
+    stock.coal += coal;
+    stock.water += water;
+    stock.charge = Math.min(50, stock.charge + coal * (used.bunker / 1120) ** 1.45 + water * used.tank / 28);
+  }
+  // 赛会把报废件拖回车间时只做应急固定。保留一点耐久，没钱也能带伤再战。
+  function raceDamage(res) {
+    consume(res);
+    if (!res.playerVehicle) return;
+    SA.V.each(d.vehicle, (cell, r, c, layer) => {
+      if (cell.hp <= 0) return;
+      cell.hp = Math.min(cell.hp, Math.max(1, storedBattleHp(cell, res.playerVehicle[layer][r][c])));
+    });
+  }
+
   // 旧签和海选仍用单项目标。主动撤退不兑现，原签重试只补发上次未达成的项目。
   function commercialBonus(ticket, res) {
     if (ticket.claimed || res.retreated) return {};
@@ -727,28 +837,32 @@ SA.S = (() => {
     return Math.round(base * (1 + promotions * league.commercialPromotionRate + Math.min(1, (d.commercialRecord?.wins || 0) * 0.025)) / 5) * 5;
   }
 
-  // 只在正式开赛时消耗签位。无论胜负，回到赛程后都从同档下一辆车开始。
+  // 每档锁存实车和本签已领项目。换装可以改变可选任务，不能重复领同一项。
   function commercialEntries() {
     if (SA.Camp.crownWins() < 3) return [];
     const D = d, rules = SA.RULES.league.commercial;
-    if (!D.commercial) {
-      D.commercial = rules.map((_, tier) => commercialDraw(tier));
-      save();
-    }
+    D.commercial ||= rules.map((_, tier) => commercialDraw(tier));
+    const fresh = D.commercial.some(draw => draw.build?.slot !== draw.slot);
     const closed = commercialClosed();
-    const promotions = SA.Camp.crownWins() - 3;
-    return rules.map((rule, tier) => {
+    const promotions = SA.Camp.crownWins() - 3, contract = D.battles;
+    const entries = rules.map((rule, tier) => {
       const draw = D.commercial[tier], car = commercialCar(tier, draw);
       const key = 'commercial:' + tier, prize = commercialPrize(tier, draw.slot, promotions), id = commercialId(tier, draw.slot);
       const goals = commercialGoals(car.vehicle, draw.goalRoll ?? (draw.goalRoll = Math.random()), tier + promotions);
+      for (const g of goals) if (draw.claimed?.includes(g.goal)) g.claimed = true;
       return { key, mode: 'commercial', rank: tier + 1, met: metRival(id), name: car.name, v: car.vehicle, goals,
+        change: !closed && draw.losses >= 2 ? () => {
+          if (d !== D || D.battles !== contract || D.commercial[tier] !== draw || commercialClosed() || SA.current === 'battle') return;
+          D.commercial[tier] = commercialDraw(tier, draw, true);
+          save();
+        } : null,
         lock: closed ? SA.Config.text('league_commercial_closed') : null,
         rating: SA.V.stats(car.vehicle).rating, prize, gifts: [], replay: true,
         start: () => {
-          if (d !== D || commercialClosed() || D.commercial[tier] !== draw || SA.Camp.crownWins() !== promotions + 3) return;
+          if (d !== D || D.battles !== contract || commercialClosed() || D.commercial[tier] !== draw || SA.Camp.crownWins() !== promotions + 3) return;
           const foe = commercialCar(tier, draw);
           const ticket = { tier, slot: draw.slot, promotions, contract: D.battles, prize,
-            goals: commercialGoals(foe.vehicle, draw.goalRoll, tier + promotions) };
+            goals: goals.map(g => ({ ...g })) };
           D.commercialTicket = ticket;
           const started = startRival(id, { mode: 'campaign', stageKey: key, scene: ['rural', 'alley', 'suburb'][tier],
             replay: true, commercial: true, slot: draw.slot, contract: D.battles, enemyName: foe.name,
@@ -757,10 +871,11 @@ SA.S = (() => {
             terrain: 'flat', bounds: SA.CAMPAIGN[tier].bounds, statMultipliers: foe.statMultipliers,
             hpMul: 1, prize, rewardMoney: true });
           if (started === false) { delete D.commercialTicket; return; }
-          D.commercial[tier] = commercialDraw(tier, draw);
           save();
         } };
     });
+    if (fresh) save();
+    return entries;
   }
 
   // 赛票仅对应本次出战，战报提供的金额不会参与支付。
@@ -771,11 +886,11 @@ SA.S = (() => {
   }
 
   // 只把重试交给本次结算页。战斗使用敌车副本，开场参数仍是赛前的完整构型和材质。
-  // 续一张独立赛票，沿用原签的奖金和额外奖励，不重抽也不消费已经排好的下一场。
+  // 续一张独立赛票，沿用原签的奖金和额外奖励；免费换签后旧重试入口失效。
   function commercialRematch(ticket, opts) {
-    const owner = d;
+    const owner = d, draw = d.commercial[ticket.tier];
     return () => {
-      if (d !== owner || d.battles !== ticket.contract + 1 || d.commercialTicket || commercialClosed()) return;
+      if (d !== owner || d.commercial[ticket.tier] !== draw || d.battles !== ticket.contract + 1 || d.commercialTicket || commercialClosed()) return;
       d.commercialTicket = { ...ticket, contract: d.battles, rematch: true, claimed: !!ticket.claimed };
       if (SA.Battle.start({ ...opts, contract: d.battles }) === false) { delete d.commercialTicket; return; }
       save();
@@ -858,7 +973,7 @@ SA.S = (() => {
           if (startRival(draw, { mode: 'campaign', stageKey: key, qualifier: draw, contract: D.battles,
             enemyVehicle: foe.vehicle, enemyName: foe.name, aim: foe.aim,
             style: foe.style, tactic: foe.tactic, terrain: foe.terrain, bounds: foe.bounds,
-            statMultipliers: foe.statMultipliers, hpMul: 1, prize: rule.prize, rewardMoney: true, repairFree: true }) === false)
+            statMultipliers: foe.statMultipliers, hpMul: 1, prize: rule.prize, rewardMoney: true }) === false)
             delete D.qualifierTicket;
         } });
     }
@@ -873,7 +988,7 @@ SA.S = (() => {
           if (startRival(history.draw, { mode: 'campaign', stageKey: 'qualifier:' + round, qualifier: history.draw,
             contract: D.battles, replay: true, enemyVehicle: SA.V.clone(stage.vehicle), enemyName: stage.name,
             aim: stage.aim, style: stage.style, tactic: stage.tactic, terrain: stage.terrain, bounds: stage.bounds,
-            statMultipliers: stage.statMultipliers, hpMul: 1, prize: 10, rewardMoney: true, repairFree: true }) === false)
+            statMultipliers: stage.statMultipliers, hpMul: 1, prize: 10, rewardMoney: true }) === false)
             delete D.qualifierTicket;
         } });
     });
@@ -905,9 +1020,8 @@ SA.S = (() => {
         commercialClosed();
       } else if (!res.draw) d.losses++;
     }
-    out.repairFree = true;
-    out.repaired = 0;
-    SA.V.each(d.vehicle, cell => { if (cell.hp < SA.V.maxHp(cell)) { cell.hp = SA.V.maxHp(cell); out.repaired++; } });
+    raceDamage(res);
+    out.repairFree = false;
     save();
     return out;
   }
@@ -1073,8 +1187,18 @@ SA.S = (() => {
         const { bonus = 0, earned = [] } = commercialBonus(ticket, res);
         delete d.commercialTicket;
         d.battles++;
+        raceDamage(res);
         const record = d.commercialRecord ||= { wins: 0, streak: 0, progress: SA.Camp.crownWins() + (d.camp.qualifiers?.wins || 0), since: 0 };
         record.since++;
+        const draw = d.commercial[ticket.tier], won = res.win && !res.draw;
+        record.results = [...(record.results || []), !!won].slice(-10);
+        if (draw.slot === ticket.slot) {
+          if (won) d.commercial[ticket.tier] = commercialDraw(ticket.tier, draw);
+          else {
+            if (!res.draw && !res.retreated) draw.losses = (draw.losses || 0) + 1;
+            if (earned.length) draw.claimed = [...new Set([...(draw.claimed || []), ...earned.map(g => g.goal)])];
+          }
+        }
         for (const goal of earned) goal.claimed = true;
         d.money += bonus;
         if (bonus) lines.push(SA.Config.text('league_bonus_pay', formatMoney(bonus)));
@@ -1086,7 +1210,7 @@ SA.S = (() => {
         const closed = commercialClosed();
         save();
         const retryCommercial = !closed && !res.win && !ticket.rematch ? commercialRematch(ticket, res.opts) : null;
-        return { lines, pre, money0, basePrize: res.win && !res.draw ? prize : 0, bonus, earned, retryCommercial, repairFree: true };
+        return { lines, pre, money0, basePrize: res.win && !res.draw ? prize : 0, bonus, earned, retryCommercial, repairFree: false };
       }
       const key = /^(\d+),(\d+)$/.exec(String(res.opts?.stageKey || ''));
       stage = key && SA.Camp.stage(+key[1], +key[2]);
@@ -1094,6 +1218,7 @@ SA.S = (() => {
       if (!SA.Camp.available(stage.ci, stage.si) || !!res.replay !== SA.Camp.beaten(stage.ci, stage.si))
         return { lines, pre, money0 };
     }
+    consume(res);
     if (res.replay) {
       const repaired = repairFree ? repairCurrentVehicle() : 0;
       d.news = res.win ? SA.Config.text("state_418ea32bb605", `${d.vehicle.name}`, `${res.enemyName}`) : SA.Config.text("state_fff0caf5f77d", `${d.vehicle.name}`, `${res.enemyName}`);
@@ -1206,6 +1331,7 @@ SA.S = (() => {
     const found = SA.Side && SA.Side.find(res.opts?.sideId);
     if (!found || !SA.Side.canStart(res.opts) || !!res.replay !== SA.Side.won(found.ep.id)) return out;
     const { ep } = found;
+    consume(res);
     const me = d.vehicle.name, foe = res.enemyName;
     if (res.replay) {
       d.news = res.win ? SA.Config.text('state_418ea32bb605', me, foe) : SA.Config.text('state_fff0caf5f77d', me, foe);
@@ -1326,9 +1452,10 @@ SA.S = (() => {
   function payAmount(amount) { d.money -= amount; save(); }
   function repay(n) { const x = Math.min(n, d.debt); d.debt -= x; d.money -= x; }
   // 出战板修好后只在原页重绘。扣款时存下的仍是伤车，必须把整批修复后的耐久一并保存。
-  function repairCells(cells) {
+  function repairCells(cells, refill = false) {
     for (const c of cells) c.hp = SA.V.maxHp(c);
-    if (cells.length) save();
+    if (refill) delete d.supplies;
+    if (cells.length || refill) save();
   }
   function upgradeMaterial(cell, u) {
     // 执行时重读规则，拒绝过期提示或直接调用绕过蒸汽 T3 上限；不额外扣除界面已经支付的费用。
@@ -1409,5 +1536,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft };
+  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft };
 })();

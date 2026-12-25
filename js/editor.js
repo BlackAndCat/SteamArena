@@ -60,6 +60,7 @@ SA.Editor = (() => {
     const clean = SA.V.clone(veh());
     SA.V.each(clean, (cell, r, c, layer) => { if (cell.workshopTrial) clean[layer][r][c] = null; });
     Object.assign(rawState.d.vehicle, clean);
+    if (!st.draft.supplies) delete rawState.d.supplies;
     for (const key of ['inv', 'stockCells', 'money', 'ingots']) rawState.d[key] = copy(st.draft[key]);
   }
   function beginDraft() {
@@ -1127,13 +1128,13 @@ SA.Editor = (() => {
     changed();
   }
 
-  function repair(cells) {
-    const cost = cells.reduce((a, x) => a + S.repairCost(x), 0);
+  function repair(cells, refill = 0) {
+    const cost = cells.reduce((a, x) => a + S.repairCost(x), refill);
     pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, lines: [SA.UI.repairList(cells)],
       onPaid: () => {
-        S.repairCells(cells);
+        S.repairCells(cells, !!refill);
         SA.WarAudio?.ui('repair');
-        st.pick = null; say(SA.Config.text("editor_d21ee9fa97e4", `${money(cost)}`)); changed();
+        st.pick = null; say(SA.Config.text(refill ? 'editor_ready_paid' : 'editor_d21ee9fa97e4', money(cost))); changed();
       } });
   }
 
@@ -1291,6 +1292,8 @@ SA.Editor = (() => {
       stats.append(SA.UI.heatMeter(s));
     }
     plateEl.append(stats);
+    const stock = supplyRow();
+    if (stock) plateEl.append(stock);
     const crew = crewRow(s);
     if (crew) plateEl.append(crew);
 
@@ -1364,6 +1367,7 @@ SA.Editor = (() => {
       diagnosis?.summary,
       h('div', { class: 'ed-sheet-row' }, h('span', {}, SA.Config.text("editor_9566c6f70a0d"), UI.num(s.rating)), s.problems.length ? UI.hand(SA.Config.text("editor_1e9ad60f3353", `${s.problems.length}`), 15) : h('span', { class: 'px-small' }, SA.Config.text("editor_4163fd6a7d4d"))),
       SA.UI.pxStats(diagnosis?.displayStats || s, sheetVehicle, preview, showReload(s)),
+      supplyRow(),
       crewRow(s)].filter(Boolean));
     // 触屏的出战按钮放在工单右端，首车装齐前禁用。
     leverEl.innerHTML = '';
@@ -1659,14 +1663,27 @@ SA.Editor = (() => {
 
   function renderDock() { renderPlate(); renderCtx(); renderInv(); }
   function renderAll() { if (st.up && !upOpen()) st.up = false; renderPlate(); renderView(); renderCtx(); renderTools(); renderInv(); }
-  // 满耐久也保留底部维修按钮，未开放商店时不占出口位置。
+  function supplyRow() {
+    const stock = !stageWorkbench() && S.supplies?.();
+    if (!stock) return null;
+    const gauge = (key, value) => h('span', { class: 'stock-' + key, style: `--fill:${value * 100}%` },
+      SA.Config.text('editor_' + key), ' ', Math.round(value * 100), '%');
+    return h('div', { class: 'ed-stock', title: SA.Config.text('editor_supply_help') },
+      gauge('coal', stock.coal), gauge('water', stock.water),
+      stock.cost ? h('button', { class: 'stock-buy', disabled: d().money < stock.cost, onclick: () => repair([], stock.cost) },
+        SA.Config.text('editor_refill'), ' ', money(stock.cost)) : null,
+      stock.cost > d().money ? h('small', {}, SA.Config.text('editor_supply_help')) : null);
+  }
+  // 满耐久也保留底部整备按钮；只够补煤水时可以点性能单上的补给。
   function repairButton(compact) {
     if (stageWorkbench() || !has('shop')) return null;
-    const cells = damagedCells(), cost = cells.reduce((sum, cell) => sum + S.repairCost(cell), 0);
-    if (!cells.length) return h('div', { class: 'ed-repair-all' },
-      h('button', { class: 'btn small ed-repair-button intact', disabled: true }, SA.Config.text('editor_repaired')));
-    return h('div', { class: 'ed-repair-all' }, h('button', { class: 'btn small ed-repair-button', title: SA.Config.text('editor_repair_all'), disabled: !cells.length || d().money < cost, onclick: () => repair(cells) },
-      compact ? null : h('span', { class: 'ed-repair-icon', 'aria-hidden': true }, '⚒'), SA.Config.text(compact ? 'editor_repair_short' : 'editor_repair_all'), h('b', { class: 'gold' }, money(cost))));
+    const stock = S.supplies?.(), refill = stock?.cost || 0;
+    const cells = damagedCells(), cost = cells.reduce((sum, cell) => sum + S.repairCost(cell), refill);
+    if (!cells.length && !refill) return h('div', { class: 'ed-repair-all' },
+      h('button', { class: 'btn small ed-repair-button intact', disabled: true }, SA.Config.text(stock ? 'editor_ready' : 'editor_repaired')));
+    const label = stock ? 'editor_service' : 'editor_repair';
+    return h('div', { class: 'ed-repair-all' }, h('button', { class: 'btn small ed-repair-button', title: SA.Config.text(label + '_all'), disabled: d().money < cost, onclick: () => repair(cells, refill) },
+      compact ? null : h('span', { class: 'ed-repair-icon', 'aria-hidden': true }, '⚒'), SA.Config.text(label + (compact ? '_short' : '_all')), h('b', { class: 'gold' }, money(cost))));
   }
 
   // ---------- 个人蓝图：保存当前布局，点每张图旁的换装键直接使用 ----------

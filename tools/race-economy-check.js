@@ -60,12 +60,16 @@ function run() {
   assert(offered > 0 && offered < vehicles, '铲车应仅在部分对局获得掀翻目标');
   S.d.vehicle = V.clone(originalVehicle);
   let materialVehicles = 0, qualifierCandidates = 0;
+  S.d.commercial[1] = { slot: 1, pool: [], recent: [], offset: 0.5, fraction: 0.5, goalRoll: 0.1, target: 100 };
+  const twin = S.arenaEntries('commercial')[1], twinStats = V.stats(twin.v);
+  assert(twinStats.supply >= twinStats.demand && SA.Battle.stableVolley(twin.v, twinStats), '双管哨兵需要连续提升锅炉材质');
   for (let mt = 1; mt < SA.MATS.length; mt++) {
     V.each(S.d.vehicle, cell => { cell.mt = mt; cell.id = SA.materialId(cell.id, mt); cell.hp = V.maxHp(cell); });
     for (let tier = 0; tier < 3; tier++) for (let slot = 0; slot < 12; slot++) {
       S.d.commercial[tier] = { slot, pool: [], recent: [], offset: 0.2, fraction: 0.5, goalRoll: 0.1 };
       const entry = S.arenaEntries('commercial')[tier], stats = V.stats(entry.v);
       assert(stats.canDeploy && !stats.blocked.length, `材料${mt} 商业${tier}/${slot}`);
+      assert(stats.supply >= stats.demand && SA.Battle.stableVolley(entry.v, stats), `材料${mt} 商业${tier}/${slot} 供能与齐射稳定度`);
       if (tier || mt > 1 || stats.rating >= 110) assert(guarded(SA, entry.v));
       materialVehicles++;
     }

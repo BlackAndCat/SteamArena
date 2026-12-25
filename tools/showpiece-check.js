@@ -37,6 +37,7 @@ for (const spec of rigs) {
 
 // 正式友谊赛从报废车生成临时满耐久副本。逐一走完胜、负和双翻的实战结算，不能触碰账本或原车。
 V.each(S.d.vehicle, cell => { cell.hp = 0; });
+S.d.supplies = { coal: 1, water: 1, charge: 2 };
 S.save();
 const original = JSON.stringify(S.d), saved = JSON.stringify([...memory]);
 const list = S.arenaEntries('friendly');
@@ -51,6 +52,7 @@ assert.equal(opts.frontGap, frontGap);
 assert(frontGap > 400 && bounds.right - bounds.left > 1280);
 for (const loser of ['p', 'e', 'both']) {
   const b = debug.startSeeded(opts, 1919);
+  assert(b.p.water === b.p.waterMax && !b.p.fuelFactor && !b.p.bunker);
   V.each(b.p.v, cell => assert.equal(cell.hp, V.maxHp(cell)));
   for (const side of ['p', 'e']) if (side === loser || loser === 'both') b[side].tip = Math.PI / 2;
   debug.step(7);
@@ -273,4 +275,33 @@ for (const extra of [0, 1]) {
   debug.step(1);
   assert(!b.cam.turn && !b.p.events.corner);
 }
-console.log(JSON.stringify({ rigs: rigs.length, single, four, corners: 4, friendly: '胜负与平局均未写档' }));
+// 右侧用真实远程 AI 做第一次倒车；后两次强制保持倒车输入，检查冷却和全场上限。
+{
+  const b = duel('viper', 'fort', { bounds, style: 'kite', frontGap: 70 });
+  b.gunLesson = false;
+  b.e.x += 1600; b.p.x += 1600;
+  debug.step(1.65);
+  assert.equal(b.cam.side, 3);
+  assert(b.bounds.right > bounds.right && b.e.events.corner === 1);
+  b.gunLesson = true; b.e.dir = 1;
+  for (const expected of [1, 2, 2]) {
+    b.e.x = b.bounds.right;
+    debug.step(1.7);
+    assert.equal(b.e.events.corner, expected);
+    assert.equal(b.cam.side, 4 - expected);
+    b.t += 12;
+  }
+}
+// 只给双方油门。留足加速距离才能反翻，轻蹭、等重或低重心均不会触发。
+for (const [light, heavy, gap, flips] of [
+  ['stilts', 'fort', 400, true], ['stilts', 'fort', 1, false],
+  ['stilts', 'stilts', 400, false], ['viper', 'fort', 400, false],
+]) {
+  const b = duel(light, heavy, { frontGap: gap });
+  b.keys.right = true; b.e.dir = -1;
+  debug.step(8);
+  assert.equal(!!b.p.events.tipped, flips);
+  assert.equal(!!b.p.impactLift, flips);
+  assert(!b.e.impactLift && b.moment !== 'recoil');
+}
+console.log(JSON.stringify({ rigs: rigs.length, single, four, corners: 4, aiCorners: 2, impacts: 4, friendly: '胜负与平局均未写档' }));

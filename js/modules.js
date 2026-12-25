@@ -53,7 +53,7 @@ function applyDescTemplates(table) {
 applyDescTemplates(SA.MODULES);
 applyDescTemplates(SA.MODULE_DEFAULTS);
 
-SA.repairRate = (id) => SA.MODULES[id].repairRate || 0.05;
+SA.repairRate = (id) => (SA.MODULES[id].repairRate || 0.05) * 0.7;
 
 
 // 水炮没有直接伤害，仍需驾驶员、射界、瞄准、装填和选组。布雷器则由倒车机构联动。

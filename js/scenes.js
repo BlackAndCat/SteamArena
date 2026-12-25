@@ -2987,7 +2987,8 @@ SA.Scenes = (() => {
     rural: ['chapel', 'viaduct', 'orchard'],
     alley: ['market', 'station', 'quay'],
     suburb: ['mill', 'gasworks', 'viaduct'],
-    qual: ['palace', 'docks', 'clock'],
+    // 日轮和大本钟只在泰晤士河正面出现，右侧转入高架铁路，避免拼接时又出现一座钟塔。
+    qual: ['palace', 'docks', 'viaduct'],
     forge: ['kiln', 'timber', 'station'],
     wild: ['ruins', 'lake', 'pines'],
     waste: ['pit', 'kiln', 'gasworks'],
@@ -3093,13 +3094,13 @@ SA.Scenes = (() => {
     } else {
       for (let i = 0; i < TW; i += 98) building(i, h, 92, 32 + Math.floor(58 * rand()), i % 3 ? 18 : 0);
     }
-    if (kind === 'chapel' || kind === 'clock') {
-      const x = fair ? 729 : 386;
-      building(x - 204, h, 430, 75, fair ? 0 : 48);
+    if (kind === 'chapel') {
+      const x = 386;
+      building(x - 204, h, 430, 75, 48);
       for (const j of [-185, 150]) building(x + j, h, 59, 114, 38);
       building(x - 38, h, 76, 169, 80);
       p.rect(x - 1, h - 266, 3, 22, ink);
-      if (!fair) p.rect(x - 7, h - 260, 15, 2, ink);
+      p.rect(x - 7, h - 260, 15, 2, ink);
       clock(x, h - 133, 20);
       for (let i = 0; i < 5; i++) building(720 + i * 83, h + 19, 68, 34 + i % 2 * 12, 22);
     } else if (kind === 'palace' || kind === 'orchard') {

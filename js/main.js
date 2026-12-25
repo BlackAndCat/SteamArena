@@ -19,17 +19,22 @@ SA.go = (name) => {
   SA.PX.ui.tipHide();
   if (name === 'garage' && SA.current && SA.current !== name) SA.WarAudio?.ui('garage', 3);
   SA.current = name;
-  if (name === 'garage') {
+  if (name === 'garage' || name === 'arena') {
     if (!workshopMusic) {
       workshopMusic = SA.Audio?.campaignMusic?.('Clockwork Workshop');
-      workshopMusic?.setLevel(0.55, 0);
+      workshopMusic?.setLevel(0, 0);
+      workshopMusic?.setLevel(0.55, 0.75);
     }
     workshopMusic?.resume();
   } else if (workshopMusic) {
-    workshopMusic.dispose();
+    if (workshopMusic.fadeOut) workshopMusic.fadeOut(0.45);
+    else workshopMusic.dispose();
     workshopMusic = null;
   }
-  if (name === 'battle') SA.Audio?.stopScore?.(true);
+  if (name === 'battle') {
+    document.querySelector('#toast')?.classList.remove('show');
+    SA.Audio?.stopScore?.(true);
+  }
   SA.WarAudio?.room?.();
   delete document.body.dataset.yard;   // 院子（主页面 / 出战黑板）自己再标上
   SA.Camp.syncLim();
@@ -113,6 +118,10 @@ SA.restartGame = () => {
   if (SA.current === 'battle' || document.querySelector('.vn')) return false;
   if (!SA.S.restartGame()) return false;
   SA.Story.reset();
-  window.location.reload();
+  const curtain = SA.h('div', { class: 'restart-curtain', 'aria-hidden': 'true' }, '⚙');
+  document.body.append(curtain);
+  document.body.inert = true;
+  workshopMusic?.fadeOut?.(0.22);
+  setTimeout(() => window.location.reload(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
   return true;
 };

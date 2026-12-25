@@ -44,10 +44,11 @@ function runtime() {
   return { SA, play };
 }
 
-/** 重打只允许更新新闻；所有进度、经济、库存、战损与统计均须保持原样。 */
+/** 常规重打只允许更新新闻和实耗煤水；其余资产和统计不变。 */
 function snapshot(SA) {
   const saved = JSON.parse(JSON.stringify(SA.S.d));
   delete saved.news;
+  delete saved.supplies;
   // 商业赛轮换记录单独检查，不属于首胜进度或资产。
   delete saved.commercial;
   return saved;
@@ -77,6 +78,9 @@ function run() {
       assert.deepStrictEqual(after, before, `${label} 改变了经济、库存、战损或统计`);
       assert.strictEqual(result.replay, true, `${label} 的战斗结果丢失重打标记`);
       assert.strictEqual(settlement.pre.length, 0, `${label} 发放了缴获或解锁`);
+      const stock = JSON.stringify(SA.S.supplies());
+      SA.S.settleBattle({ ...result });
+      assert.equal(JSON.stringify(SA.S.supplies()), stock, `${label} 重复结算扣了两次煤水`);
       replayCases++;
     }
   }
@@ -195,11 +199,13 @@ function run() {
     const bonus = outcome === 'win' ? entry.goals.reduce((n, g) =>
       n + (['intactGun', 'quick', 'unhurt'].includes(g.goal) ? g.bonus : 0), 0) : 0;
     expected.commercialRecord.since++;
+    expected.commercialRecord.results = [...(expected.commercialRecord.results || []), outcome === 'win'].slice(-10);
+    SA.V.each(expected.vehicle, cell => { cell.hp = Math.max(1, cell.hp - 1); });
     if (outcome === 'win') { expected.commercialRecord.wins++; expected.commercialRecord.streak++; }
     else expected.commercialRecord.streak = 0;
     assert.strictEqual(settlement.bonus, bonus, '商业挑战奖金与开赛目标不符');
     if (outcome === 'win') expected.money += entry.prize + bonus;
-    assert.deepStrictEqual(snapshot(SA), expected, '商业复赛只应记本局对手、报价和出战次数');
+    assert.deepStrictEqual(snapshot(SA), expected, '商业赛应按实际战损、胜负、报价和出战次数结算');
     assert.equal(settlement.pre.length, 0);
     const paid = snapshot(SA);
     SA.S.settleBattle(result);

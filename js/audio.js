@@ -174,9 +174,9 @@ SA.Audio = (() => {
   const KEY = 'sa-audio';
   // 总输出保留约 1 dB 峰值余量，避免音乐与广播被过低的全局衰减掩盖。
   const OUTPUT_TRIM = 0.9;
-  // 默认音效 0.70 × 1.30 = 0.91，配乐 0.60。只在混音时放大，读档和拖动滑杆都不会重复叠加。
-  const SFX_BOOST = 1.3;
-  const MUSIC_LEVEL = 0.6;
+  // 默认音效 0.70 × 1.05 = 0.735，配乐 0.48。只在混音时应用，不改玩家滑杆。
+  const SFX_BOOST = 1.05;
+  const MUSIC_LEVEL = 0.48;
   const set = { master: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
   let ctx = null, out = null, buses = null, yard = null, musicEQ = null, sceneGate = null, trim = null;
@@ -286,13 +286,17 @@ SA.Audio = (() => {
       buses.music = c.createGain();
       buses.music.connect(out);
     }
-    source.connect(buses.music);
+    // 两首曲目交叠时各自走独立包络，旧曲的淡出不能压低新曲。
+    const track = c.createGain();
+    source.connect(track);
+    track.connect(buses.music);
     mixUsers++;
     let released = false;
-    return { music: buses.music.gain, sfx: buses.sfx.gain, dispose() {
+    return { music: track.gain, sfx: buses.sfx.gain, dispose() {
       if (released) return;
       released = true;
       source.disconnect();
+      track.disconnect();
       if (--mixUsers) return;
       buses.music.disconnect();
       delete buses.music;
@@ -311,7 +315,9 @@ SA.Audio = (() => {
     const url = base + 'music/' + encodeURIComponent(name) + '.mp3';
     let wanted = false, disposed = false, pending = false, blocked = false, mix, level = 1, envelope = null;
     const levelAt = (now) => envelope ? envelope.from + (level - envelope.from) * Math.max(0, Math.min(1, (now - envelope.at) / envelope.seconds)) : level;
-    const volume = () => { clip.volume = mix ? 1 : (set.mute ? 0 : Math.max(0, Math.min(1, set.master * MUSIC_LEVEL * level))); };
+    const clock = () => mix ? ctx.currentTime : performance.now() / 1000;
+    let fadeFrame, releaseTimer;
+    const volume = () => { clip.volume = mix ? 1 : (set.mute ? 0 : Math.max(0, Math.min(1, set.master * MUSIC_LEVEL * levelAt(clock())))); };
     musicVolumes.add(volume);
     volume();
     function play() {
@@ -334,10 +340,18 @@ SA.Audio = (() => {
     // 分镜音量独立于用户设置。延迟解码的配乐也从当前镜头要求的音量开始。
     function setLevel(value, seconds = 0.2, delay = 0) {
       // 同一渲染量子内连续设置时，AudioParam.value 仍可能是上次的值。保存包络才能保证黑场从零起音。
-      const now = ctx?.currentTime || 0, from = levelAt(now);
+      const now = clock(), from = levelAt(now);
       level = Math.max(0, Math.min(1, value));
       envelope = seconds <= 0 && !delay ? null : { from, at: now + delay, seconds: Math.max(0.01, seconds) };
-      if (!mix) { volume(); return; }
+      if (!mix) {
+        if (fadeFrame) cancelAnimationFrame(fadeFrame);
+        const ramp = () => {
+          volume();
+          if (envelope && clock() < envelope.at + envelope.seconds) fadeFrame = requestAnimationFrame(ramp);
+        };
+        ramp();
+        return;
+      }
       const gain = mix.music;
       gain.cancelScheduledValues(now); gain.setValueAtTime(MUSIC_LEVEL * from, now);
       if (seconds <= 0 && !delay) { gain.setValueAtTime(MUSIC_LEVEL * level, now); return; }
@@ -347,14 +361,21 @@ SA.Audio = (() => {
     // 主线结算很短，旋律在判胜时便开始退下，给最后一击和人群起声留出空间。
     // 如果胜负已定才收到曲目，不再从头插进一小截。
     function finish(seconds) {
-      if (!mix) { pause(); return; }
       setLevel(0, seconds);
+    }
+    function fadeOut(seconds = 0.4) {
+      if (disposed || releaseTimer) return;
+      if (!wanted || clip.paused || document.hidden) { dispose(); return; }
+      finish(seconds);
+      releaseTimer = setTimeout(dispose, seconds * 1000 + 30);
     }
     function gesture() { if (!disposed && wanted) { blocked = false; play(); } }
     function visibility() { if (document.hidden) clip.pause(); else play(); }
     function dispose() {
       if (disposed) return;
       disposed = true;
+      if (fadeFrame) cancelAnimationFrame(fadeFrame);
+      if (releaseTimer) clearTimeout(releaseTimer);
       pause();
       clip.onloadedmetadata = clip.onended = clip.onerror = null;
       clip.removeAttribute('src'); clip.load();
@@ -386,7 +407,7 @@ SA.Audio = (() => {
     if (!clip.src) clip.src = url;
     // 预取可能在标题阶段就拿到了元数据，补做一次前导静音定位。
     if (clip.readyState >= 1) clip.onloadedmetadata();
-    return { resume, pause, finish, dispose, setLevel };
+    return { resume, pause, finish, dispose, fadeOut, setLevel };
   }
 
   // 序幕合成声只由音频时钟调度，不依赖物理倍速。每个控制器持有自己的发声节点，暂停和离场可一次回收。

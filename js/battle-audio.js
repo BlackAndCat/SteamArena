@@ -453,7 +453,14 @@ SA.BattleAudio = (() => {
     const cinemaReady = b?.opts?.openingDuel && SA.Audio?.load(cinemaSounds);
     st.musicAt = music && cues && entryUntil > audioTime() ? entryUntil : 0;
     entryUntil = 0;
-    if (!st.musicAt) music?.resume();
+    function startMusic() {
+      if (!cinema) {
+        music?.setLevel?.(0, 0);
+        music?.setLevel?.(1, 0.8);
+      }
+      music?.resume();
+    }
+    if (!st.musicAt) startMusic();
     const field = sound.fieldAudio, yard = sound.yardAudio, stand = sound.standAudio;
     const contactAudio = sound.contactAudio, heavyAudio = sound.heavyAudio || sound.heavyView;
     const pace = sound.pace ?? 1;
@@ -1180,7 +1187,7 @@ SA.BattleAudio = (() => {
       const ending = b.watching || ((campaign || cues) && b.ending > 0);
       if (st.musicAt && (ending || audioTime() >= st.musicAt)) {
         st.musicAt = 0;
-        if (!ending) music.resume();
+        if (!ending) startMusic();
       }
       // 跟计时鼓共用截止时间，双方失能的短倒计时也适用。暂停不补敲，裁决有独立重音。
       if (war && cues && o.clockRemaining && !ending && !b.done && !b.intro && !b.p.dead && !b.e.dead) {
@@ -1267,7 +1274,7 @@ SA.BattleAudio = (() => {
       if (!st.paused && st.queen) st.queen.pausedAt = SA.Audio.ctx().currentTime;
       st.paused = true;
       st.musicAt = 0;
-      music?.pause();
+      if (!st.disposed) music?.pause();
       cinema?.stop();
       SA.Audio?.stop('bt-cinema-crowd');
       st.reaction = null;
@@ -1277,7 +1284,9 @@ SA.BattleAudio = (() => {
     }
     // 离场与暂时打开对话框分开处理，重试时不会再收到上一场配乐的异步回调。
     function dispose() {
-      st.disposed = true; silence(); cinema?.dispose(); music?.dispose();
+      st.disposed = true; silence(); cinema?.dispose();
+      if (music?.fadeOut) music.fadeOut(0.32);
+      else music?.dispose();
       if (st.won) SA.Audio.victoryMix(false);
     }
     return { event, observe: crowd?.observe, tick, entryTick, stop: silence, dispose, cue, vent, harpoon };

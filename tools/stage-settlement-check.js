@@ -563,7 +563,8 @@ function checkLossReport() {
   assert.equal(cars[0].frames.length, 10, '无关的驾驶舱只有选中框');
   prev.events.click();
   assert.equal(index.textContent, '2 / 3');
-  assert.strictEqual(JSON.stringify(SA.S.d.vehicle), prior);
+  assert.notStrictEqual(JSON.stringify(SA.S.d.vehicle), prior);
+  assert.equal(SA.S.d.vehicle.body[7][8].hp, 1, '海选战损需带回车间修理');
   const clean = play(SA.S.arenaEntries('qualifier')[0], 'retreat');
   assert.equal(clean.losses.length, 0);
   SA.UI.afterBattle(clean);
@@ -678,7 +679,7 @@ function checkCommercialReport() {
   assert(res.reason.includes(SA.Config.text('battle_cockpit_fell')));
   const [cab, tank] = res.dealtParts;
   assert(cab.damage > tank.damage && !cab.destroyed && tank.destroyed);
-  assert.equal(tank.fallen.length, 1);
+  assert.equal(tank.fallen.length, 2, '水罐失去支撑后驾驶舱和舱前护板一起掉落');
   assert(cab.detached && cab.support.r === tank.r && cab.support.c === tank.c);
   assert(cab.damage < cab.max, '驾驶舱脱落时剩余的耐久不计入伤害');
   assert(Math.abs(res.dealtParts.reduce((sum, part) => sum + part.damage, 0) - res.dealt) < 1e-6);
@@ -691,7 +692,7 @@ function checkCommercialReport() {
     const rows = bill.children.filter(row => row.className === 'earned-goal');
     assert.equal(rows.reduce((n, row) => n + Number(row.textContent.split('£').pop()), 0), bonus);
     assert.deepStrictEqual(bill.children.filter(row => row.className !== 'earned-goal').map(row => row.textContent), [
-      SA.Config.text('state_290a6c1d1bac', '£' + base), SA.Config.text('league_bonus_pay', '£' + bonus),
+      SA.Config.text('state_290a6c1d1bac', '£' + base), (bonus ? '★ ✓ +£' : '☆ +£') + bonus,
       SA.Config.text('ui_e009c148d189') + ' +£' + (base + bonus),
     ]);
   };
@@ -710,15 +711,17 @@ function checkCommercialReport() {
   steps.children[3].events.click();
   assert.equal(enemyPhoto.dashes, 2, '未直接击毁的连带驾驶舱应该画虚线');
   assert(recap.textContent.includes(SA.MODULES.tank_s.name));
-  assert(recap.textContent.includes(SA.Config.text('loss_chain', 1)));
+  assert(recap.textContent.includes(SA.Config.text('loss_chain', 2)));
   own.events.click();
   const photos = find(modal, 'loss-cars').children;
   assert.equal(photos.length, 1, '切回我车也只保留一张终场图纸');
   assert.notEqual(photos[0], enemyPhoto);
   enemy.events.click();
   assert.equal(find(modal, 'loss-cars').children.length, 1, '对手图纸不能带着车间图注');
-  assert.equal(JSON.stringify(SA.S.d.vehicle), prior);
-  assert.equal(JSON.stringify(SA.S.d.commercial), next);
+  assert.notEqual(JSON.stringify(SA.S.d.vehicle), prior);
+  assert.equal(SA.S.d.vehicle.body[7][8].hp, 1);
+  assert.notEqual(JSON.stringify(SA.S.d.commercial), next);
+  assert.notEqual(SA.S.d.commercial[0].slot, res.opts.slot);
   assert(!button(SA.Config.text('ui_challenge_retry')));
 
   // 对手自行过热，我车和敌车都没有受到直接命中。仍然能查看对手的炮，不能凭空生成伤害。
@@ -978,12 +981,13 @@ function run() {
     SA.UI.afterBattle(play(prior, 'loss'));
     if (kind === 'commercial') {
       const offered = current();
-      assert.notEqual(offered.name, prior.name, '商赛应在原档显示下一位对手');
+      assert.equal(offered.name, prior.name, '商赛败后保留对手');
+      assert.equal(typeof offered.change, 'function', '连败两场开放免费换签');
       button(SA.Config.text('ui_challenge_retry')).events.click();
       const retry = SA.Battle.debug.B;
       assert.strictEqual(retry.opts.enemyName, prior.name, '重试误开了轮换池的下一辆车');
       assert(!retry.done && !retry.ending, '商业赛重试没有直接开战');
-      assert.strictEqual(current().name, offered.name, '重试消耗了赛程上的下一辆车');
+      assert.strictEqual(current().name, offered.name, '重试改变了原签');
       // 已由按钮真正开战。沿用本局完成撤退，不能再派发下一张同车重试票。
       SA.UI.afterBattle(play({ start() {} }, 'retreat'));
       assert(!button(SA.Config.text('ui_challenge_retry')));
