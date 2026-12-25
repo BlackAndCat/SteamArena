@@ -70,7 +70,6 @@ SA.Arena = (() => {
     // 避免刚接到新比赛，回来却被同组更早的未胜场次替换。
     if (mode || SA.current !== 'garage') st.pick = {};
     root = SA.Home.board({ instant: !!quiet });   // 院子里拉下黑板，返回黑板上的内容容器
-    drawMutter();
     if (!quiet) SA.WarAudio?.ui('board', 1);
     // 标题淡出期间旧按钮仍在文档里。只释放已退出的焦点，避免吞掉黑板上的第一次回车。
     if (document.activeElement?.matches?.('.title.out .title-go')) document.activeElement.blur();
@@ -155,7 +154,7 @@ SA.Arena = (() => {
     if (st.mode === 'friendly' && cur) {
       root.append(garageSign(), h('section', { class: 'blind-draw' },
         h('strong', {}, cur.name), h('b', { 'aria-hidden': 'true' }, '?')),
-        h('section', { class: 'ar-side' }, side(cur, s)), driverThought());
+        h('section', { class: 'ar-side' }, side(cur, s)));
       focusRow();
       return;
     }
@@ -164,7 +163,7 @@ SA.Arena = (() => {
       h('section', { class: 'ar-mid' },
         h('div', { class: 'ar-poster px-sk px-sk-paperOld px-drop' }, UI.img(SA.PX.pin(), 2, 'position:absolute;left:50%;top:-16px;margin-left:-8px;z-index:2'), poster(cur, s)),
         h('div', { class: 'ar-notes' }, leagueProgress(list), notes(cur))),
-      h('section', { class: 'ar-side' }, side(cur, s)), driverThought());
+      h('section', { class: 'ar-side' }, side(cur, s)));
     // 只移动赛程列表本身，切到末关时不会把整个黑板或拉杆一并卷出屏幕。
     focusRow();
   }
@@ -500,18 +499,21 @@ SA.Arena = (() => {
           SA.SPR.moduleCanvas(r.id, 0.5, r.mt || 1, SA.uniqueByKey(r.key)?.look), h('span', {}, `${giftName(r)} ×${r.count || 1}`))))) : null,
       challengeMode() && !e.prize ? null : h('div', { class: 'ar-prize' }, e.prize
         ? [SA.Config.text('arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4),
-          bonusTip(e), extra ? h('div', { class: 'ar-prize-note' }, extra) : null] : SA.Config.text("arena_aa2838275625")),
+          extra ? h('div', { class: 'ar-prize-note' }, extra) : null] : SA.Config.text("arena_aa2838275625")),
+      bonusList(e),
       e.change ? h('button', { class: 'btn small', onclick: () => { e.change(); render(); } }, SA.Config.text('league_change')) : null,
     ];
     return out;
   }
-  function bonusTip(e) {
-    const goals = e.goals || (e.goal && e.bonus ? [e] : []);
+  // 额外奖励纵向排成一列，直接显示目标文字，按奖励金额从小到大排序。
+  function bonusList(e) {
+    const goals = (e.goals || (e.goal && e.bonus ? [e] : [])).slice().sort((a, b) => (a.bonus || 0) - (b.bonus || 0));
     if (!goals.length) return null;
-    return SA.UI.performanceTip(h('span', { class: 'offer-star', 'aria-label': SA.Config.text('league_goals') }, '★'),
-      () => goals.map(g => h('span', { class: 'offer-goal' + (g.goalHard ? ' hard' : '') },
+    return h('div', { class: 'offer-goals', 'aria-label': SA.Config.text('league_goals') },
+      goals.map(g => h('div', { class: 'offer-goal' + (g.goalHard ? ' hard' : '') + (g.claimed ? ' claimed' : '') },
+        h('span', { class: 'offer-star', 'aria-hidden': 'true' }, '★'),
         h('b', {}, g.claimed ? '✓' : '+' + money(g.bonus)),
-        h('span', {}, SA.Config.text('league_goal_' + g.goal, g.goalValue)))));
+        h('span', { class: 'offer-goal-text' }, SA.Config.text('league_goal_' + g.goal, g.goalValue)))));
   }
   // 出战前要处理的：红笔手写 + 按钮
   function readiness(s, repairOnly = false) {

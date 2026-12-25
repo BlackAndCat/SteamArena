@@ -755,6 +755,7 @@ SA.S = (() => {
     if (guns && first.goal !== 'intactGun') add(roll < 0.25 ? 'gun' : 'intactGun', 1);
     // 没有远程武器可击毁的对手，改看本场实伤。
     add('damage', 25);
+    goals.sort((a, b) => (a.bonus || 0) - (b.bonus || 0));
     return goals;
   }
 

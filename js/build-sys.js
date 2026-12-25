@@ -184,3 +184,4 @@ SA.BUILD_SYS += '+qualifier-names'; // 海选回顾按当前语言显示旧签�
 SA.BUILD_SYS += '+playtest-dec24'; // 全直射射界、分组热量、铲举稳定度、并行赛票与友谊赛盲抽。
 SA.BUILD_SYS += '+battle-moments';
 SA.BUILD_SYS += '+rivals-supplies-corners';
+SA.BUILD_SYS += '+bucket-nerf-goal-sort'; // 下调铲斗攻击力并按奖励金额从小到大排序额外目标。

@@ -456,7 +456,7 @@ SA.BattleAudio = (() => {
     function startMusic() {
       if (!cinema) {
         music?.setLevel?.(0, 0);
-        music?.setLevel?.(1, 0.8);
+        music?.setLevel?.(1, 1.6);
       }
       music?.resume();
     }
@@ -1199,7 +1199,7 @@ SA.BattleAudio = (() => {
         st.ending = true;
         // 留出最后一炮。只有玩家胜利的长留场播放凯旋，接受投降和判分取胜也走同一处。
         st.won = cues && !b.draw && b.e.dead && !b.p.dead && b.ending >= 5 && SA.Audio.ready(cues.win);
-        music?.finish(st.won || st.defeat ? 0.52 : b.ending);
+        music?.finish(st.won || st.defeat ? 1.1 : b.ending);
         if (st.won) {
           SA.Audio.victoryMix(true);
           st.winAfter = 0.56;
@@ -1285,7 +1285,7 @@ SA.BattleAudio = (() => {
     // 离场与暂时打开对话框分开处理，重试时不会再收到上一场配乐的异步回调。
     function dispose() {
       st.disposed = true; silence(); cinema?.dispose();
-      if (music?.fadeOut) music.fadeOut(0.32);
+      if (music?.fadeOut) music.fadeOut(1.0);
       else music?.dispose();
       if (st.won) SA.Audio.victoryMix(false);
     }

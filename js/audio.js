@@ -174,9 +174,9 @@ SA.Audio = (() => {
   const KEY = 'sa-audio';
   // 总输出保留约 1 dB 峰值余量，避免音乐与广播被过低的全局衰减掩盖。
   const OUTPUT_TRIM = 0.9;
-  // 默认音效 0.70 × 1.05 = 0.735，配乐 0.48。只在混音时应用，不改玩家滑杆。
-  const SFX_BOOST = 1.05;
-  const MUSIC_LEVEL = 0.48;
+  // 默认音效 0.70 × 0.82 = 0.574，配乐 0.34。只在混音时应用，不改玩家滑杆。
+  const SFX_BOOST = 0.82;
+  const MUSIC_LEVEL = 0.34;
   const set = { master: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
   let ctx = null, out = null, buses = null, yard = null, musicEQ = null, sceneGate = null, trim = null;
@@ -313,13 +313,21 @@ SA.Audio = (() => {
     const clip = name === 'Grand Exhibition' && openingMusic ? openingMusic : new Audio();
     if (clip === openingMusic) openingMusic = null;
     const url = base + 'music/' + encodeURIComponent(name) + '.mp3';
-    let wanted = false, disposed = false, pending = false, blocked = false, mix, level = 1, envelope = null;
+    let wanted = false, disposed = false, pending = false, blocked = false, mix, level = 1, envelope = null, queuedFade = null;
     const levelAt = (now) => envelope ? envelope.from + (level - envelope.from) * Math.max(0, Math.min(1, (now - envelope.at) / envelope.seconds)) : level;
     const clock = () => mix ? ctx.currentTime : performance.now() / 1000;
     let fadeFrame, releaseTimer;
     const volume = () => { clip.volume = mix ? 1 : (set.mute ? 0 : Math.max(0, Math.min(1, set.master * MUSIC_LEVEL * levelAt(clock())))); };
     musicVolumes.add(volume);
     volume();
+    // 浏览器异步缓冲期间不提前消耗淡入时长，等音轨真正开始播放后再从起点平滑淡入。
+    function startQueuedFade() {
+      if (disposed || !queuedFade || clip.paused) return;
+      const q = queuedFade;
+      queuedFade = null;
+      level = q.from;
+      setLevel(q.to, q.seconds, q.delay);
+    }
     function play() {
       if (disposed || !wanted || pending || blocked || document.hidden || !clip.paused) return;
       pending = true;
@@ -333,15 +341,29 @@ SA.Audio = (() => {
         if (disposed || !wanted || document.hidden) clip.pause();
         // 暂停会中止尚未完成的 play；快速继续时旧请求结束后再续播，不等待额外手势。
         else if (interrupted) play();
+        else startQueuedFade();
       });
     }
-    function resume() { if (!disposed) { wanted = true; play(); } }
+    function resume() { if (!disposed) { wanted = true; play(); startQueuedFade(); } }
     function pause() { wanted = false; clip.pause(); }
     // 分镜音量独立于用户设置。延迟解码的配乐也从当前镜头要求的音量开始。
     function setLevel(value, seconds = 0.2, delay = 0) {
       // 同一渲染量子内连续设置时，AudioParam.value 仍可能是上次的值。保存包络才能保证黑场从零起音。
       const now = clock(), from = levelAt(now);
-      level = Math.max(0, Math.min(1, value));
+      const target = Math.max(0, Math.min(1, value));
+      // 音轨尚未真正发声时，把淡入挂起到 playing 事件再执行，避免加载期间就把渐强耗尽。
+      if (seconds > 0 && target > from && clip.paused) {
+        queuedFade = { from, to: target, seconds, delay };
+        level = from;
+        envelope = null;
+        if (!mix) { if (fadeFrame) cancelAnimationFrame(fadeFrame); volume(); return; }
+        const gain = mix.music;
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(MUSIC_LEVEL * from, now);
+        return;
+      }
+      queuedFade = null;
+      level = target;
       envelope = seconds <= 0 && !delay ? null : { from, at: now + delay, seconds: Math.max(0.01, seconds) };
       if (!mix) {
         if (fadeFrame) cancelAnimationFrame(fadeFrame);
@@ -363,7 +385,7 @@ SA.Audio = (() => {
     function finish(seconds) {
       setLevel(0, seconds);
     }
-    function fadeOut(seconds = 0.4) {
+    function fadeOut(seconds = 0.9) {
       if (disposed || releaseTimer) return;
       if (!wanted || clip.paused || document.hidden) { dispose(); return; }
       finish(seconds);
@@ -374,9 +396,11 @@ SA.Audio = (() => {
     function dispose() {
       if (disposed) return;
       disposed = true;
+      queuedFade = null;
       if (fadeFrame) cancelAnimationFrame(fadeFrame);
       if (releaseTimer) clearTimeout(releaseTimer);
       pause();
+      clip.removeEventListener?.('playing', startQueuedFade);
       clip.onloadedmetadata = clip.onended = clip.onerror = null;
       clip.removeAttribute('src'); clip.load();
       mix?.dispose(); musicVolumes.delete(volume);
@@ -399,6 +423,7 @@ SA.Audio = (() => {
     };
     clip.onended = () => { clip.currentTime = start; play(); };
     clip.onerror = dispose;
+    clip.addEventListener?.('playing', startQueuedFade);
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pointerdown', gesture, true);
     window.addEventListener('keydown', gesture, true);

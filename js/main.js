@@ -23,11 +23,11 @@ SA.go = (name) => {
     if (!workshopMusic) {
       workshopMusic = SA.Audio?.campaignMusic?.('Clockwork Workshop');
       workshopMusic?.setLevel(0, 0);
-      workshopMusic?.setLevel(0.55, 0.75);
+      workshopMusic?.setLevel(0.55, 1.8);
     }
     workshopMusic?.resume();
   } else if (workshopMusic) {
-    if (workshopMusic.fadeOut) workshopMusic.fadeOut(0.45);
+    if (workshopMusic.fadeOut) workshopMusic.fadeOut(1.1);
     else workshopMusic.dispose();
     workshopMusic = null;
   }
