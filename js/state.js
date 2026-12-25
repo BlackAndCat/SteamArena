@@ -30,8 +30,11 @@ SA.S = (() => {
       news: SA.RULES.initial.news,
       // 双线升级树只保存已购买节点，节点定义统一来自 rules.json。
       upgrades: { workshop: {}, driver: {} },
+      // 专精点与英镑分开记账。来源 key 只记录首胜，避免重打重复领取。
+      upgradePoints: 0,
+      upgradePointSources: [],
       // 车体设计图和各车体独立蓝图。内部派系字段只存在配置，不写入玩家界面数据。
-      hulls: { unlocked: ['wellington'], purchased: ['wellington'] },
+      hulls: { unlocked: ['rocket'], purchased: ['rocket'] },
       hullBlueprints: {},
     };
   }
@@ -50,6 +53,10 @@ SA.S = (() => {
     d.stockCells = d.stockCells || [];
     d.betRecord = d.betRecord || { winStreak: 0, lossByTarget: {} };
     d.betRecord.lossByTarget = d.betRecord.lossByTarget || {};
+    d.upgradePoints = Number.isFinite(Number(d.upgradePoints)) ? Math.max(0, Math.floor(Number(d.upgradePoints))) : 0;
+    d.upgradePointSources = [...new Set(Array.isArray(d.upgradePointSources)
+      ? d.upgradePointSources.filter(source => typeof source === 'string' && source)
+      : [])];
     delete d.betRecord.lossStreak;
     normalizeUpgrades();
     const parked = prepareBipedArchive();
@@ -69,7 +76,7 @@ SA.S = (() => {
   // 迁移旧存档的车体字段，并确保当前车辆所属车体始终可用。历史车辆按 vehicle.js 的规则归类。
   function normalizeHulls() {
     const list = SA.V.hullList?.() || [], valid = new Set(list.map(hull => hull.id));
-    const defaultId = valid.has('wellington') ? 'wellington' : list[0]?.id;
+    const defaultId = valid.has('rocket') ? 'rocket' : list[0]?.id;
     d.hulls ||= {};
     d.hulls.unlocked = [...new Set((d.hulls.unlocked || []).filter(id => valid.has(id)))];
     d.hulls.purchased = [...new Set((d.hulls.purchased || []).filter(id => valid.has(id)))];
@@ -238,6 +245,7 @@ SA.S = (() => {
     for (let i = SA.Camp.crownWins(); i < 3; i++) {
       const stage = SA.Camp.current();
       SA.Camp.win(stage);
+      claimUpgradePoints({ ...stage, mode: 'campaign', key: `${stage.ci},${stage.si}` }, `${stage.ci},${stage.si}`);
       if (stage.rewardMoney) d.money += stage.prize;
     }
     fitTutorialCar();
@@ -315,6 +323,20 @@ SA.S = (() => {
     const hull = hullInfo(id);
     return hull?.free ? 0 : Number(hull?.price ?? (250 + (hull?.tier || 1) * 250));
   };
+  // 车体购买前只检查核心锅炉与出厂预设零件。商店已解锁即可后买，库存已有则无需重复解锁。
+  function hullMissingUnlocks(id) {
+    const hull = hullInfo(id);
+    if (!hull || hull.free) return [];
+    const required = [...new Set([hull.boilerMax, ...(hull.defaultPreset?.modules || [])].filter(Boolean))];
+    const owned = partId => {
+      let mounted = false;
+      if (d?.vehicle) SA.V.each(d.vehicle, cell => { if (cell.id === partId) mounted = true; });
+      return mounted || (d?.inv ? invCount(partId) > 0 : false) || (d?.stockCells || []).some(cell => cell.id === partId);
+    };
+    const shop = SA.Camp?.shopMods?.();
+    return required.filter(partId => !owned(partId)
+      && !(shop instanceof Set ? shop.has(partId) : d?.camp?.mods?.includes(partId)));
+  }
   function unlockHull(id) {
     if (!hullInfo(id)) return false;
     normalizeHulls();
@@ -326,7 +348,11 @@ SA.S = (() => {
   }
   function buyHull(id) {
     const hull = hullInfo(id);
+    buyHull.lastMissing = [];
     if (!hull || hull.free || hullUnlocked(id) || !SA.Camp?.has?.('shop')) return false;
+    const missing = hullMissingUnlocks(id);
+    buyHull.lastMissing = missing;
+    if (missing.length) return false;
     const price = hullPrice(id);
     if (d.money < price) return false;
     d.money -= price;
@@ -359,7 +385,7 @@ SA.S = (() => {
   function switchHull(id) {
     normalizeHulls();
     if (!hullUnlocked(id)) return false;
-    const old = d.vehicle, oldId = old.hullId || 'wellington';
+    const old = d.vehicle, oldId = old.hullId || 'rocket';
     d.hullBlueprints[oldId] = SA.V.clone(old);
     stashHullVehicle(old);
     const saved = d.hullBlueprints[id];
@@ -459,22 +485,50 @@ SA.S = (() => {
   function buyUpgrade(branch, id) {
     if (!['workshop', 'driver'].includes(branch) || d.upgrades?.[branch]?.[id]) return false;
     const node = upgradeNodes(branch).find(item => item.id === id);
-    if (!node || (node.requires && !d.upgrades[branch][node.requires]) || d.money < node.cost) return false;
-    d.money -= node.cost;
+    const cost = Math.max(1, Number(node?.cost) || 1);
+    if (!node || (node.requires && !d.upgrades[branch][node.requires]) || d.upgradePoints < cost) return false;
+    d.upgradePoints -= cost;
     d.upgrades[branch][id] = true;
     save();
     return true;
   }
-  // 驾驶员线支持洗点，返还比例由规则配置控制，工坊线永久保留。
+  // 驾驶员线洗点全额返还专精点，工坊线永久保留。英镑不参与这个过程。
   function resetDriverUpgrades() {
-    const owned = d.upgrades?.driver || {}, refundRate = SA.RULES.upgradeTree?.driverRefundRate ?? 1;
+    const owned = d.upgrades?.driver || {};
     let refund = 0;
-    for (const node of upgradeNodes('driver')) if (owned[node.id]) refund += Math.round(node.cost * refundRate);
+    for (const node of upgradeNodes('driver')) if (owned[node.id]) refund += Math.max(1, Number(node.cost) || 1);
     if (!refund && !Object.keys(owned).length) return false;
-    d.money += refund;
+    d.upgradePoints += refund;
     d.upgrades.driver = {};
     save();
     return true;
+  }
+
+  // 按出战条目计算首胜专精点。商业赛、友谊赛和终局锦标赛不重复占用战役点数。
+  function stageUpgradePointReward(entry) {
+    const item = typeof entry === 'string' ? { key: entry } : (entry || {});
+    const key = item.key || item.stageKey;
+    const mode = item.mode || (item.qualifier != null ? 'qualifier' : item.sideId ? 'side'
+      : String(key || '').startsWith('qualifier:') ? 'qualifier'
+      : String(key || '').startsWith('side:') ? 'side' : null);
+    if (['commercial', 'friendly', 'tournament'].includes(mode)) return 0;
+    if (mode === 'qualifier' || item.qualifier != null) return 1;
+    if (mode === 'side' || item.sideId || String(item.key || '').startsWith('side:')) return item.boss ? 2 : 1;
+    const challenge = item.challenge || {};
+    const number = Number(item.number ?? challenge.number);
+    const category = item.category || SA.Camp?.category?.(number);
+    if (!['camp', 'elite', 'extra'].includes(category)) return 0;
+    const promotionStage = Number.isFinite(number) && number > 3 && SA.RULES.league?.camp?.includes(number);
+    return item.boss || challenge.boss || item.promotion != null || challenge.promotion != null || promotionStage ? 2 : 1;
+  }
+  const upgradePoints = () => Math.max(0, Number(d?.upgradePoints) || 0);
+  function claimUpgradePoints(entry, sourceKey) {
+    const reward = stageUpgradePointReward(entry);
+    const key = sourceKey || entry?.key || entry?.stageKey;
+    if (!reward || !key || d.upgradePointSources.includes(key)) return 0;
+    d.upgradePointSources.push(key);
+    d.upgradePoints += reward;
+    return reward;
   }
 
   function repairCost(cell) {
@@ -1342,6 +1396,7 @@ SA.S = (() => {
         const rule = SA.RULES.league.qualifiers[q.wins++];
         (q.history ||= [])[ticket.round] = { draw: ticket.draw, stage: ticket.stage };
         d.wins++;
+        claimUpgradePoints({ mode: 'qualifier', key: `qualifier:${ticket.round}`, qualifier: ticket.draw }, `qualifier:${ticket.round}`);
         if (!d.camp.mods.includes(rule.gift)) d.camp.mods.push(rule.gift);
         out.received = SA.Camp.giveItems([{ id: rule.gift, count: 1, mt: 1 }], out.lines, rule.gift);
         commercialClosed();
@@ -1664,6 +1719,7 @@ SA.S = (() => {
         // 只把已抽出的实物交给缴获窗口，避免刚分配的候选在展示时被重新抽取。
         const survivors = SA.Camp.eligibleSalvage(res.survivors || [], stage?.challenge.gift.id);
         const r = camp ? SA.Camp.win(stage) : null;
+        if (camp) claimUpgradePoints({ ...stage, mode: 'campaign', key: res.opts?.stageKey, boss: stage.boss || res.opts?.boss });
         if (camp) {
           const enemyHull = res.opts?.enemyVehicle?.hullId || stage?.vehicle?.hullId;
           if (enemyHull) unlockHull(enemyHull);
@@ -1727,6 +1783,7 @@ SA.S = (() => {
     else if (res.win) {
       d.wins++;
       if (ep.rewardMoney && res.prize) { d.money += res.prize; lines.push(SA.Config.text('state_290a6c1d1bac', formatMoney(res.prize))); }
+      claimUpgradePoints({ mode: 'side', key: ep.id, sideId: ep.id, boss: ep.boss }, `side:${ep.id}`);
       out.received = SA.Camp.giveItems(ep.rewardItems, lines);
       SA.S.addIngots(ep.drop);
       const loot = SA.Camp.salvageOptions(res.survivors || []);
@@ -1931,5 +1988,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, hullInfo, hullUnlocked, hullPrice, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, buyUpgrade, resetDriverUpgrades, upgradeEffect };
+  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, buyUpgrade, resetDriverUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
 })();

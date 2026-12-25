@@ -8,7 +8,7 @@ SA.V = (() => {
   const hullConfig = SA.Config.get('hulls') || {};
   const HULL_LIST = Array.isArray(hullConfig.hulls) ? hullConfig.hulls : [];
   const HULLS = Object.fromEntries(HULL_LIST.map(hull => [hull.id, hull]));
-  const DEFAULT_HULL = HULLS.wellington ? 'wellington' : HULL_LIST[0]?.id || null;
+  const DEFAULT_HULL = HULLS.rocket ? 'rocket' : HULL_LIST[0]?.id || null;
   // 老存档、作者车及未记录安装顺序的蓝图沿用原组序。新装武器按装车先后排在其后。
   const GROUP_ORDER = ['cannon', 'cannon_m', 'mortar', 'mortar_s', 'mg', 'mg2', 'side_cannon',
     'cannon_s', 'cannon_heavy', 'cannon_giant', 'rocket_rack', 'harpoon', 'flamer', 'steamjet', 'mg_s', 'mg_heavy', 'knight_cannon', 'knight_gun',

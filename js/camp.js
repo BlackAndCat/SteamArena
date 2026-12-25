@@ -375,7 +375,28 @@ SA.Camp = (() => {
     });
     for (const id of qualifierUnlocked(C)) if (!C.mods.includes(id)) C.mods.push(id);
     if (C.done) SA.S.unlockHull?.('royal_free_frame');
-    if (migrate || expand || armory || oldSchedule || frames) {
+    // 旧档已完成的首胜也补入专精点。来源账本保证迁移、刷新和重打都不会重复发放。
+    const pointSources = SA.S.d.upgradePointSources ||= [];
+    let pointBackfill = false;
+    const grantPoint = (entry, key) => {
+      if (pointSources.includes(key)) return;
+      const reward = SA.S.stageUpgradePointReward(entry);
+      if (!reward) return;
+      pointSources.push(key);
+      SA.S.d.upgradePoints = (Number(SA.S.d.upgradePoints) || 0) + reward;
+      pointBackfill = true;
+    };
+    SA.CAMPAIGN.slice(0, chapterCount()).forEach((ch, ci) => ch.stages.forEach((raw, si) => {
+      if (!beaten(ci, si, C)) return;
+      const s = stage(ci, si) || raw;
+      grantPoint({ ...s, mode: 'campaign', key: `${ci},${si}`, boss: s.boss }, `${ci},${si}`);
+    }));
+    for (let i = 0; i < (C.qualifiers?.wins || 0); i++) grantPoint({ mode: 'qualifier', key: `qualifier:${i}` }, `qualifier:${i}`);
+    for (const id of Object.keys(C.side?.won || {})) {
+      const found = SA.Side?.find?.(id);
+      grantPoint({ mode: 'side', key: id, sideId: id, boss: found?.ep?.boss }, `side:${id}`);
+    }
+    if (migrate || expand || armory || oldSchedule || frames || pointBackfill) {
       if (expand && C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
       C.armoryGranted = true;
       SA.S.save();
@@ -420,6 +441,8 @@ SA.Camp = (() => {
     const C = c();
     const out = { lines: [], unlocks: [] };
     if (!st || !available(st.ci, st.si) || beaten(st.ci, st.si)) return out;
+    const stageKey = `${st.ci ?? C.ch},${st.si ?? C.st}`;
+    SA.S.claimUpgradePoints?.({ ...st, mode: 'campaign', key: stageKey, boss: st.boss }, stageKey);
     const mods = new Set(C.mods.filter(hasMod)), feat = new Set(C.feat), mat = C.mat;
     // 关卡与章节可能同时授予同一权限。照常发实物和锭，系统通知只列本场实际新增的权限。
     // 旧章节的扩建字段不改变已开放的全尺寸车间，因此不产生扩建事件。
@@ -664,6 +687,17 @@ SA.Camp = (() => {
     unlockAll() {
       dev.goto(SA.CAMPAIGN.length);
       applyUnlock({ feat: Object.keys(SA.FEATURES || {}), mods: Object.keys(M).filter(id => !M[id].retired), mat: Math.max(1, (SA.MATS || []).length - 1), grid: { cols: 8, rows: 6 } }, true);
+      const hulls = SA.S.hullList?.() || [];
+      SA.S.d.hulls ||= { unlocked: [], purchased: [] };
+      for (const hull of hulls) {
+        if (!SA.S.d.hulls.unlocked.includes(hull.id)) SA.S.d.hulls.unlocked.push(hull.id);
+        if (!SA.S.d.hulls.purchased.includes(hull.id)) SA.S.d.hulls.purchased.push(hull.id);
+      }
+      // 开发者解锁用于验收完整树，至少保留 24 点可供一次性点满全部节点。
+      SA.S.d.upgradePoints = Math.max(24, Number(SA.S.d.upgradePoints) || 0);
+      SA.S.d.upgradePointSources = [...new Set(SA.S.d.upgradePointSources || [])];
+      SA.S.d.camp.qualifiers = { ...(SA.S.d.camp.qualifiers || {}), wins: league.qualifiers.length, draws: [] };
+      SA.S.d.money = Math.max(999999, Number(SA.S.d.money) || 0);
       SA.S.save(); SA.UI?.topbar?.();
     },
     money(n = 1000) { d().money += n; SA.S.save(); SA.UI.topbar(); },
