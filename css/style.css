@@ -3173,3 +3173,352 @@ body[data-screen=arena] .friendly-board { display: flex; flex-direction: column;
   .hull-sil-box { width: 96px; height: 46px; }
   .royal-invite-body { margin-right: 0; }
 }
+
+/* ---- 移动端战斗 HUD 极简化重做：全屏战场 + 去底色去厚框 + 最左无背景仪表 + 极简武器小方块 ---- */
+.bt.touchui {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  background: #0b0e15;
+}
+.bt.touchui .bt-dash,
+.bt.touchui .bt-rail,
+.bt.touchui .dash-mid {
+  display: contents;
+}
+/* 去掉所有厚重铁皮底板、纸条边框与画布黑框 */
+.bt.touchui .bt-dash.px-sk,
+.bt.touchui .bt-dash.px-sk-iron {
+  border: 0 !important;
+  border-image: none !important;
+  background: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.bt.touchui canvas { border: 0; }
+.bt.touchui .bt-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  padding: 0;
+  overflow: hidden;
+}
+/* 顶栏：只留倒计时牌与极简投影车名，去掉厚重压迫感 */
+.bt.touchui .bt-top {
+  top: max(4px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 12;
+  align-items: center;
+}
+.bt.touchui .bt-plate {
+  background: none !important;
+  border: 0 !important;
+  border-image: none !important;
+  padding: 0 4px;
+  font-size: 12px;
+  color: rgba(242, 236, 222, .88);
+  text-shadow: 0 1px 3px #000, 1px 1px 0 #090b10;
+}
+/* 去掉多余的纸条说明框、警报灯和仪表小字（仅紧急警报以轻浮投影字闪现） */
+.bt.touchui .dash-lamps { display: none !important; }
+.bt.touchui .dash-fig span,
+.bt.touchui .dash-hp span,
+.bt.touchui .bt-aimhome span { display: none !important; }
+.bt.touchui .dash-note {
+  position: absolute;
+  top: max(44px, calc(env(safe-area-inset-top) + 40px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  max-width: min(72vw, 380px);
+  padding: 2px 8px;
+  border: 0 !important;
+  border-image: none !important;
+  background: none !important;
+  box-shadow: none !important;
+  pointer-events: none;
+  font: 700 12px/1.25 "Microsoft YaHei", sans-serif;
+  color: rgba(255, 240, 200, .92);
+  text-shadow: 0 1px 4px #000, 1px 1px 0 #090b10;
+}
+.bt.touchui .dash-note:not([data-k="alert"]):not([data-k="tut"]) {
+  display: none;
+}
+.bt.touchui .dash-note[data-k="alert"] {
+  color: #ff9c78;
+  font-size: 13px;
+}
+
+/* 最左边极简无背景仪表：轻贴左缘，不挡画面也不挡摇杆 */
+.bt.touchui .dash-car {
+  position: absolute;
+  left: max(6px, env(safe-area-inset-left));
+  bottom: max(116px, calc(env(safe-area-inset-bottom) + 112px));
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 0;
+  background: none;
+  border: 0;
+  pointer-events: none;
+  zoom: .74;
+  opacity: .86;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .75));
+}
+.bt.touchui .dash-hull {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.bt.touchui .dash-hp { gap: 0; }
+.bt.touchui .dash-route {
+  position: absolute;
+  left: max(6px, env(safe-area-inset-left));
+  top: max(40px, calc(env(safe-area-inset-top) + 36px));
+  z-index: 7;
+  zoom: .72;
+  opacity: .85;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .75));
+}
+
+/* 几个极简无厚框小方块：武器组一字排开浮在底边正中 */
+.bt.touchui .dash-keys {
+  position: absolute;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  max-width: calc(100vw - 236px);
+  padding: 0;
+  background: none;
+  border: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bt.touchui .dash-keys::-webkit-scrollbar { display: none; }
+.bt.touchui .dash-key {
+  flex: none;
+  width: 46px;
+  min-width: 42px;
+  height: 40px;
+  min-height: 40px;
+  padding: 2px 3px 5px;
+  border: 1.5px solid rgba(232, 210, 165, .36) !important;
+  border-image: none !important;
+  border-radius: 5px;
+  background: rgba(10, 14, 22, .34);
+  box-shadow: none;
+  color: rgba(242, 236, 222, .9);
+  text-shadow: 0 1px 2px #000;
+  transition: border-color .12s ease, background-color .12s ease, transform .1s ease;
+}
+.bt.touchui .dash-key .px-n { display: none; }
+.bt.touchui .dash-key .t {
+  padding-top: 0;
+  font: 700 10.5px/1.1 "Microsoft YaHei", sans-serif;
+  max-width: 100%;
+  max-height: 2.2em;
+}
+.bt.touchui .dash-key .c {
+  right: 2px;
+  top: 1px;
+  font: 700 10px/1 monospace;
+  color: #ffe29a;
+}
+.bt.touchui .dash-key .rl {
+  left: 3px;
+  right: 3px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, .5);
+}
+.bt.touchui .dash-key.on {
+  border-color: #ffd975 !important;
+  background: rgba(238, 186, 74, .26);
+  color: #fff8de;
+  text-shadow: 0 1px 3px #000;
+  transform: translateY(-1px);
+}
+.bt.touchui .dash-key.off {
+  border-color: rgba(140, 150, 168, .22) !important;
+  background: rgba(10, 14, 22, .2);
+  color: rgba(168, 176, 190, .55);
+}
+.bt.touchui .dash-key.lost {
+  border-color: rgba(224, 96, 72, .3) !important;
+  background: rgba(24, 12, 12, .25);
+  opacity: .55;
+}
+.bt.touchui .dash-loss {
+  position: absolute;
+  left: 50%;
+  bottom: max(54px, calc(env(safe-area-inset-bottom) + 50px));
+  transform: translateX(-50%);
+  z-index: 10;
+  min-height: 0;
+  padding: 2px 8px;
+  background: rgba(14, 18, 26, .48);
+  box-shadow: none;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+/* 右上角极简透边功能键（泄压 / 撤退）：去厚铁皮框，不占底部视觉 */
+.bt.touchui .dash-act {
+  position: absolute;
+  top: max(36px, calc(env(safe-area-inset-top) + 32px));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 10;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: 0;
+}
+.bt.touchui .dash-act .px-btn {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgba(232, 210, 165, .38) !important;
+  border-image: none !important;
+  border-radius: 4px;
+  background: rgba(10, 14, 22, .32) !important;
+  box-shadow: none !important;
+  color: rgba(244, 236, 218, .92) !important;
+  font: 700 11.5px/1 "Microsoft YaHei", sans-serif;
+  text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+}
+.bt.touchui .dash-act .px-btn .px-spin { display: none; }
+.bt.touchui .dash-vent .urgent {
+  border-color: #ff9d47 !important;
+  background: rgba(226, 92, 34, .42) !important;
+  outline: 0;
+  box-shadow: 0 0 10px rgba(255, 118, 42, .65) !important;
+}
+
+/* 左右半透明触控圆圈：轻盈浮在左下 / 右下角 */
+.bt.touchui .bt-stick {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 9;
+  margin: 0;
+  width: 96px;
+  height: 96px;
+  opacity: .56;
+}
+.bt.touchui .bt-stick.on { opacity: .9; }
+.bt.touchui .bt-stick > canvas { width: 96px !important; height: 96px !important; }
+.bt.touchui .bt-stick > .bt-knob { left: 26px; top: 26px; width: 44px !important; height: 44px !important; }
+.bt.touchui .bt-aimhome {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 8;
+  margin: 0;
+  gap: 0;
+}
+.bt.touchui .bt-aimhome i { width: 84px; height: 84px; }
+
+/* 矮横屏微调：最左仪表更紧凑，确保与左摇杆永不重叠 */
+@media (orientation: landscape) and (max-height: 410px) {
+  .bt.touchui .dash-car {
+    bottom: max(106px, calc(env(safe-area-inset-bottom) + 102px));
+    zoom: .64;
+  }
+  .bt.touchui .bt-stick { width: 86px; height: 86px; }
+  .bt.touchui .bt-stick > canvas { width: 86px !important; height: 86px !important; }
+  .bt.touchui .bt-stick > .bt-knob { left: 23px; top: 23px; width: 40px !important; height: 40px !important; }
+  .bt.touchui .dash-key { width: 42px; min-width: 38px; height: 36px; min-height: 36px; }
+}
+
+/* 竖屏极简布局：顶部沉浸战场 + 中下方无底色单行（最左仪表 + 右侧几个武器小方块）+ 底部双摇杆 */
+@media (orientation: portrait) {
+  .bt.touchui {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    padding: 0;
+  }
+  .bt.touchui .bt-canvas-wrap {
+    position: relative;
+    inset: auto;
+    flex: none;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    z-index: 2;
+  }
+  .bt.touchui:not(.bt-film) .bt-stage { padding-top: 0; }
+  .bt.touchui .bt-top { top: max(4px, env(safe-area-inset-top)); }
+  .bt.touchui .dash-car {
+    position: absolute;
+    left: max(8px, env(safe-area-inset-left));
+    bottom: max(130px, calc(env(safe-area-inset-bottom) + 124px));
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 6px;
+    zoom: .74;
+    opacity: .9;
+  }
+  .bt.touchui .dash-keys {
+    position: absolute;
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(130px, calc(env(safe-area-inset-bottom) + 124px));
+    transform: none;
+    max-width: calc(100vw - 138px);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+  .bt.touchui .dash-key {
+    width: 46px;
+    min-width: 44px;
+    height: 40px;
+    min-height: 40px;
+  }
+  .bt.touchui .dash-act {
+    top: max(38px, calc(env(safe-area-inset-top) + 34px));
+    right: max(8px, env(safe-area-inset-right));
+  }
+  .bt.touchui .bt-detail {
+    display: block;
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    pointer-events: none;
+  }
+  .bt.touchui .bt-stick {
+    left: max(14px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .bt.touchui .bt-aimhome {
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(18px, env(safe-area-inset-bottom));
+  }
+}
