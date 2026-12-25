@@ -1918,7 +1918,7 @@ html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bo
   /* 商业赛底部右栏并排摆放：左侧下注凭单与修车，右侧固定出战拉杆，永不裁切拉杆。 */
   .commercial-board .ar-side { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; overflow: visible; max-height: none; padding-top: 0; }
   .commercial-board .ar-side:not(:has(.ar-side-scroll)) { grid-template-columns: minmax(0, 1fr); justify-items: center; }
-  .commercial-board .ar-side-scroll { flex-direction: column; gap: 6px; max-height: 184px; overflow-y: auto; padding-right: 2px; }
+  .commercial-board .ar-side-scroll { flex-direction: column; gap: 4px; max-height: none; overflow: visible; padding-right: 0; }
   .commercial-board .ar-slip .stub { display: none; }
   .commercial-board .ar-side .ar-note { margin: 0; justify-content: flex-start; }
   .commercial-board .ar-go .px-thr-t.l:empty { display: none; }
@@ -4005,4 +4005,46 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
   color: #ffe07d;
   text-shadow: 0 1px 4px #000, 0 0 8px rgba(255, 212, 92, .8);
   pointer-events: none;
+}
+
+/* ---- UI 清晰度与滚动条精修（修复桌面赌博凭单滚轮、高清蓝图车体铭牌、高对比清晰字体）---- */
+/* 1. 桌面端下注凭单绝不出多余滚动条，微收紧行距并换用清晰无衬线字体 */
+.ar-side-scroll { overflow: visible; }
+.ar-slip {
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.commercial-board .ar-slip .ar-st { padding-bottom: 2px; margin-bottom: 3px; font-weight: 700; }
+.commercial-board .ar-slip .ar-opts { margin: 4px 0 2px; }
+.commercial-board .ar-slip .ar-bet-note { font-size: 12px; line-height: 1.25; }
+
+/* 2. 车间蓝图包络高清矢量铭牌（不再在低分像素画布上画糊字） */
+.ed-hull-tag {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  padding: 2px 9px;
+  border: 1.5px solid #e2b354;
+  border-radius: 3px;
+  background: rgba(14, 21, 32, .88);
+  color: #ffe9ad;
+  font: 700 12.5px/1.35 "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 3. 全局核心卡片与禁用按钮清晰字体及高对比度 */
+.hull-card, .utree-wrap, .trait-grid, .px-tip {
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.hull-card-act .btn:disabled {
+  opacity: 1;
+  background: #2b251e;
+  border-color: #665845;
+  color: #c2b49b;
+  text-shadow: none;
 }

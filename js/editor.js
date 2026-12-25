@@ -26,7 +26,7 @@ SA.Editor = (() => {
   // 关卡车工作台共用编辑器，但其分类选择不写入普通游戏车间的偏好。
   const stageWorkbench = () => !!document.querySelector('#assembly-screen > #screen');
   function saveCat() { if (stageWorkbench()) return; try { localStorage.setItem('steam_arena_cat_v1', st.cat || ''); } catch (e) { /* ignore */ } }
-  let cv, g, stage, tipEl, partPopEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
+  let cv, g, stage, tipEl, partPopEl, hullTagEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
   // 横屏只搬动既有节点，保留按钮、拖拽事件与选件状态；方向监听在模块初始化时仅注册一次。
   const landscapeQuery = matchMedia('(orientation: landscape) and (max-width: 1100px)');
   const compactQuery = matchMedia('(max-width: 1100px)');
@@ -265,7 +265,8 @@ SA.Editor = (() => {
     repairEl = h('div', { class: 'ed-repair-slot' });
     exitsEl = h('div', { class: 'ed-exits' }, repairEl, leverEl);
     partPopEl = h('div', { class: 'ed-part-pop', hidden: true });
-    stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl, partPopEl, upCursor,
+    hullTagEl = h('div', { class: 'ed-hull-tag', hidden: true });
+    stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl, partPopEl, hullTagEl, upCursor,
       !SA.RELEASE ? h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?') : null);
     if (st.history) {
       const title = SA.Config.text('editor_undo_layout');
@@ -3101,22 +3102,26 @@ SA.Editor = (() => {
           g.fillRect(chX0 + step * C - 0.5, chY - 3, 1, 3);
         }
       }
-      // 左上角极简铭牌（只写 车体名 · W×H）
-      const en = SA.I18N?.lang === 'en';
-      const hName = en ? (activeHull.nameEn || activeHull.name) : activeHull.name;
-      const tag = `${hName} · ${activeHull.envelope.cols}×${activeHull.envelope.rows}`;
-      g.font = 'bold 10px "Microsoft YaHei", sans-serif';
-      const tw = Math.ceil(g.measureText(tag).width) + 10;
-      const ty = by0 >= 16 ? by0 - 15 : by0 + 3;
-      g.fillStyle = 'rgba(16,24,36,0.82)';
-      g.fillRect(bx0 + 4, ty, tw, 13);
-      g.strokeStyle = '#cfa048';
-      g.lineWidth = 1;
-      g.strokeRect(bx0 + 4.5, ty + 0.5, tw - 1, 12);
-      g.fillStyle = '#ffe5a3';
-      g.textBaseline = 'middle';
-      g.fillText(tag, bx0 + 9, ty + 7);
+      // 使用高清矢量 DOM 浮标定位到包络框左上角，彻底避免低分像素画布字体发糊
+      if (hullTagEl) {
+        const en = SA.I18N?.lang === 'en';
+        const hName = en ? (activeHull.nameEn || activeHull.name) : activeHull.name;
+        const bigW = +(activeHull.envelope.cols / 2).toFixed(1), bigH = +(activeHull.envelope.rows / 2).toFixed(1);
+        const tagText = en ? `${hName} · ${bigW}×${bigH}` : `${hName} · ${bigW}×${bigH} 格`;
+        if (hullTagEl.textContent !== tagText) hullTagEl.textContent = tagText;
+        const sr = stage.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+        if (cr.width > 0 && cr.height > 0) {
+          const sx = cr.width / W, sy = cr.height / H;
+          const px = (cr.left - sr.left) + (st.panX + bx0 * st.zoom) * sx;
+          const py = (cr.top - sr.top) + (K.ROWS * C * (1 - st.zoom) + by0 * st.zoom) * sy;
+          hullTagEl.style.left = `${Math.max(4, Math.round(px))}px`;
+          hullTagEl.style.top = `${Math.max(4, Math.round(py - 26))}px`;
+          hullTagEl.hidden = false;
+        }
+      }
       g.restore();
+    } else if (hullTagEl) {
+      hullTagEl.hidden = true;
     }
     const O = SA.V.occ(v, 'body');
     const drag = movingPart();

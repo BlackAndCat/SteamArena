@@ -250,3 +250,4 @@ SA.BUILD_VIS += '+v2-hull-silhouettes-utree-armor-traits-royal-invite'; // 16+1 
 SA.BUILD_VIS += '+mobile-battle-hud-minimal'; // 移动端战斗 HUD 极简化：全屏画布、去铁框与纸条底色、最左无背景仪表、底边极简武器小方块。
 SA.BUILD_VIS += '+mobile-ui-overhaul-arena-report-workshop-home'; // 移动端全页面极简化：出战页顶部横滑标签+折叠对手+赌博轻浮层+一键开战、战报复盘默认折叠、车间去底框与2/4/6/8底盘标尺、单武器隐藏方块、院子竖屏聚焦与快捷底栏。
 SA.BUILD_VIS += '+v2-stage34-terrain-art-multicar-polish'; // 阶段4全套维多利亚像素地形（高架铁桥/爬坡斜道/砖石隧道/巨石/飘动战旗/雪地/单桥防线）、阶段3多车纵深与微血条、移动端左摇杆斜上推爬坡。
+SA.BUILD_VIS += '+crisp-ui-font-bet-noscroll'; // 修复桌面下注凭单多余滚动条、改用高清矢量 DOM 车体包络铭牌与清晰字体、提升禁用按钮对比度。
