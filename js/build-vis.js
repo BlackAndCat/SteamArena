@@ -242,3 +242,4 @@ SA.BUILD_VIS += '+goals-green-red-gold'; // 额外奖励按绿红金三色区分
 SA.BUILD_VIS += '+steam-flame-mist-fx'; // 升级蒸汽与喷火连续喷流、车前浓密翻滚白雾幕、雾中火炮扇形散射虚线反馈与提前高温提示。
 SA.BUILD_VIS += '+mobile-ux-tutorial-comic-v2'; // 修复手机端清单无法下滑与组件过小、新增车间受损组件旁悬浮修理窗、升级按住蓄力松开发射进度提示，并重绘5格风格化开场漫画。
 SA.BUILD_VIS += '+opening-comic-surgical-fix'; // 恢复原版开场漫画画风，仅局部修复第1格扭曲空钱包与第4、5格黑猫畸形形象（并移除第5格多余灰猫）。
+SA.BUILD_VIS += '+opening-hold-before-spread'; // 开局序战教程改为三段式：先提示按住左键/长按屏幕瞄准，按住后再展示散布扇形与蓄力进度，蓄满提示松开发射。

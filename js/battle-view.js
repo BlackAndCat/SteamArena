@@ -4515,23 +4515,45 @@ SA.BattleView.create = function createBattleView(api) {
     if (!part || B.p.dead) return;
     const age = B.t - hud.cueAt;
     if (hud.simple) {
-      // 移动、装填沿用对应字幕。瞄准和松手跟随真实蓄力状态，避免叠加旧的开火指示。
+      // 三段式开火引导：先提示按住鼠标左键瞄准 -> 按住蓄力时再展开散布扇形说明 -> 蓄满后提示松开发射。
       const caption = part === 'move' || part === 'reload';
       if (run.heavyShots === 0) operationShade(caption ? [B.p] : [B.p, B.e]);
       if (caption) openingCaption(hud.lessons[part === 'move' ? 0 : 3], age, 1, false);
       if (part === 'move') {
         dg.save(); ctlDraw({ clock: B.t, ctlT: age }, part, B.cam.z * DPX); dg.restore();
       } else if (part !== 'reload') {
-        if (run.heavyShots === 0 && !run.spreadLesson) operationMouse(B.p.focus >= 0.999 && B.keys.fire, false);
-        if (run.spreadLesson) {
-          if (B.p.focus >= 0.999 && B.keys.fire) operationMouse(true, false);
-          else spreadLesson();
+        const holding = !!B.keys.fire;
+        const charged = holding && B.p.focus >= 0.999;
+        if (!holding) {
+          openingCaption(hud.lessons[1], age, 1, false);
+          if (run.heavyShots === 0) operationMouse(false, false);
+        } else if (charged) {
+          openingCaption(hud.lessons[2], age, 1, false);
+          operationMouse(true, false);
+        } else {
+          if (run.spreadLesson) spreadLesson();
+          operationMouse(false, false);
         }
       }
       return;
     }
-    openingCaption(hud.lessons[['move', 'aim', 'fire', 'reload'].indexOf(part)], age, 1, false);
-    if (part === 'reload' || (part === 'fire' && B.keys.fire)) return;
+    if (part === 'aim' || part === 'fire') {
+      const holding = !!B.keys.fire;
+      const charged = holding && B.p.focus >= 0.999;
+      if (!holding) {
+        openingCaption(hud.lessons[1], age, 1, false);
+      } else if (charged) {
+        openingCaption(hud.lessons[2], age, 1, false);
+        return;
+      } else {
+        if (run.heavyShots === 0) spreadLesson();
+        openingCaption(hud.lessons[1] + ' (' + Math.round(clamp(B.p.focus, 0, 1) * 100) + '%)', age, 1, false);
+        return;
+      }
+    } else {
+      openingCaption(hud.lessons[part === 'move' ? 0 : 3], age, 1, false);
+    }
+    if (part === 'reload') return;
     dg.save();
     ctlDraw({ clock: B.t, ctlT: age }, part, B.cam.z * DPX);
     dg.restore();
