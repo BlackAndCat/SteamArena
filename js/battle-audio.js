@@ -646,6 +646,12 @@ SA.BattleAudio = (() => {
           break;
         case 'fire': {
           if (war && d.p && d.id === b.p.sel) focusLock();
+          if (SA.SPR?.nailong?.() && SA.SPR?.nailongHas?.(d.id)) {
+            const nlPitch = d.id === 'cannon_s' ? 1.09 : d.id === 'cannon_m' ? 0.99 : 0.89;
+            SA.Audio?.nailongLaugh?.({ x: pan(d.x), vol: d.p ? 0.96 : 0.62, pitch: nlPitch });
+            snd('cannon.small', d.x, d.p ? 0.32 : 0.18, 0, nlPitch * 1.15, d.p ? 0 : 4200);
+            break;
+          }
           if (war && d.id === 'flamer') {
             const side = d.p ? 'p' : 'e';
             (st.flames ||= {})[side] = b.t;

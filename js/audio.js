@@ -1050,5 +1050,78 @@ SA.Audio = (() => {
     tone.onended = () => { voices.delete(tone); tone.disconnect(); g.disconnect(); };
     tone.start();
   }
-  return { BANK, file, base, play, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
+  // 奶龙大笑合成器：三套魔性卡通笑声（哈-哈-哈-哈~ / 嘿嘿嘿哈哈 / 嚣张上扬大笑），共振峰童声谐波 + 轻微送气音。
+  const NAILONG_LAUGHS = [
+    [[0.00, 0.10, 355, 420], [0.11, 0.10, 395, 465], [0.22, 0.10, 385, 455], [0.33, 0.24, 430, 560, 390]],
+    [[0.00, 0.08, 410, 470], [0.09, 0.08, 445, 510], [0.18, 0.08, 430, 495], [0.27, 0.09, 460, 530], [0.37, 0.18, 490, 585, 430]],
+    [[0.00, 0.11, 330, 395], [0.12, 0.11, 370, 445], [0.24, 0.12, 415, 505], [0.37, 0.27, 455, 610, 410]],
+  ];
+  const nailongBuffers = [];
+  function nailongVoice(c, index) {
+    if (nailongBuffers[index]) return nailongBuffers[index];
+    const syllables = NAILONG_LAUGHS[index], rate = 24000;
+    const total = syllables.at(-1)[0] + syllables.at(-1)[1] + 0.05;
+    const buf = c.createBuffer(1, Math.round(total * rate), rate), data = buf.getChannelData(0);
+    let seed = 1337 + index * 97;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
+    let peak = 0;
+    for (const syl of syllables) {
+      const [start, dur, f0, f1, f2] = syl;
+      const i0 = Math.floor(start * rate), n = Math.floor(dur * rate);
+      let phase = 0;
+      for (let j = 0; j < n && i0 + j < data.length; j++) {
+        const u = j / n, t = j / rate;
+        let pitch = f2 == null ? f0 + (f1 - f0) * Math.sin(u * Math.PI * 0.72)
+          : u < 0.55 ? f0 + (f1 - f0) * (u / 0.55) : f1 + (f2 - f1) * ((u - 0.55) / 0.45);
+        pitch *= 1 + 0.028 * Math.sin(t * 72);
+        phase += 2 * Math.PI * pitch / rate;
+        // 亮童声「哈/呀」双共振峰（F1≈860Hz, F2≈1620Hz）+ 开头「h」送气短噪
+        const open = Math.sin(Math.PI * Math.pow(u, 0.68));
+        const form1 = 760 + 240 * open, form2 = 1480 + 360 * open;
+        let v = Math.sin(phase) * 0.42;
+        for (let k = 2; k <= 11; k++) {
+          const hz = k * pitch;
+          const b1 = 1 / (1 + ((hz - form1) / 210) ** 2);
+          const b2 = 1 / (1 + ((hz - form2) / 290) ** 2);
+          const b3 = 1 / (1 + ((hz - 3100) / 420) ** 2);
+          v += Math.sin(phase * k) * (0.12 + 1.85 * b1 + 1.45 * b2 + 0.5 * b3) / Math.pow(k, 0.85);
+        }
+        const breath = u < 0.22 ? rand() * 0.34 * (1 - u / 0.22) : 0;
+        const env = Math.min(1, u * 7) * Math.min(1, (1 - u) * 5.2) * (0.35 + 0.65 * open);
+        const sample = Math.tanh((v + breath) * 1.35) * env;
+        data[i0 + j] += sample;
+        peak = Math.max(peak, Math.abs(data[i0 + j]));
+      }
+    }
+    if (peak > 0) for (let i = 0; i < data.length; i++) data[i] /= peak;
+    return nailongBuffers[index] = buf;
+  }
+  let nailongIdx = 0, lastNailongAt = 0;
+  function nailongLaugh(opts = {}) {
+    if (set.mute || !set.master || !set.sfx) return;
+    const c = ensure();
+    if (!c) return;
+    if (c.state === 'suspended') c.resume().catch(() => {});
+    const now = c.currentTime;
+    if (!opts.force && now - lastNailongAt < 0.16) return;
+    lastNailongAt = now;
+    const src = c.createBufferSource(), g = c.createGain();
+    src.buffer = nailongVoice(c, (nailongIdx++ + Math.floor(Math.random() * 2)) % NAILONG_LAUGHS.length);
+    const basePitch = Number.isFinite(opts.pitch) ? opts.pitch : 1;
+    src.playbackRate.value = Math.max(0.75, Math.min(1.45, basePitch * (0.95 + Math.random() * 0.1)));
+    const vol = Math.max(0.05, Math.min(1.2, (Number.isFinite(opts.vol) ? opts.vol : 0.88) * 0.68));
+    g.gain.value = vol;
+    let out = g;
+    if (typeof c.createStereoPanner === 'function' && Number.isFinite(opts.x)) {
+      const panner = c.createStereoPanner();
+      panner.pan.value = Math.max(-0.85, Math.min(0.85, (opts.x - 0.5) * 1.4));
+      g.connect(panner);
+      out = panner;
+    }
+    src.connect(g);
+    out.connect(buses.sfx);
+    src.onended = () => { try { src.disconnect(); g.disconnect(); if (out !== g) out.disconnect(); } catch (e) {} };
+    src.start(now);
+  }
+  return { BANK, file, base, play, menuCue, stopScore, rewardChime, meow, nailongLaugh, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();

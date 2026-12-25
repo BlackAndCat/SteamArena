@@ -209,6 +209,14 @@ SA.UI = (() => {
       ...(SA.I18n?.locales?.() || []).filter(l => !l.current).map(l => ({ label: l.label, onClick: () => SA.I18n.setLocale(l.id) })),
       !SA.RELEASE ? { label: SA.Config.text("ui_38084d301e3f"), onClick: () => SA.Camp.dev.panel() } : null,
       SA.Scenes ? { label: SA.Config.text("ui_ca3bf7a57916", `${SA.Scenes.fxOn() ? SA.Config.text("ui_39eae64cfc41") : SA.Config.text("ui_5d0ae622f61f")}`), onClick: () => { SA.Scenes.setFx(!SA.Scenes.fxOn()); SA.toast && SA.toast(SA.Config.text("ui_0729b8049e2d", `${SA.Scenes.fxOn() ? SA.Config.text("ui_c771248e511f") : SA.Config.text("ui_3fd47edce45b")}`)); } } : null,
+      SA.SPR?.nailong ? { label: SA.Config.text("ui_nailong_mode", `${SA.SPR.nailong() ? SA.Config.text("ui_39eae64cfc41") : SA.Config.text("ui_5d0ae622f61f")}`), onClick: () => {
+        const on = SA.SPR.setNailong(!SA.SPR.nailong());
+        if (on) SA.Audio?.nailongLaugh?.({ vol: 0.95, force: true });
+        toast(SA.Config.text(on ? "ui_nailong_on" : "ui_nailong_off"));
+        if (SA.current === 'garage') SA.Editor?.open?.();
+        else if (SA.current === 'arena') SA.Arena?.render?.();
+        else if (SA.current === 'home') SA.Home?.open?.();
+      } } : null,
       // 横屏模式（js/orient.js）：手机浏览器转不过来时把整个游戏转 90° 显示；只给手机 / 平板看
       SA.Orient?.can() ? { label: SA.Config.text(SA.Orient.on() ? "orient_exit" : "orient_enter"), onClick: () => (SA.Orient.on() ? SA.Orient.exit() : SA.Orient.enter()) } : null,
       SA.Orient?.rotated() ? { label: SA.Config.text("orient_flip"), onClick: () => SA.Orient.flip() } : null,
