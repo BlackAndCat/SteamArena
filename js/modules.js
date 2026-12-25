@@ -196,7 +196,7 @@ SA.fixIdentity = (cell) => {
 // mul 同步放大耐久、伤害、动力、水、冷却、撞击、活塞、承重、护甲和鱼叉强度。零件干重不变，扩容后的满水载重增加。
 // cost：从上一级升到这一级的费用 = 模块原价 × cost；tint / a / lite / dark：换色（'color' 混合保留原图明暗，再提亮 / 压暗）
 // 持续伤害率和单发伤害同样随材料放大；产热和射速仍沿用模块原值。
-const MAT_SCALED = ['hp', 'dmg', 'mineDamage', 'dmgPerSec', 'supply', 'water', 'cool', 'ram', 'punch', 'load', 'armor', 'tetherStrength'];
+const MAT_SCALED = ['hp', 'dmg', 'mineDamage', 'dmgPerSec', 'heatToEnemy', 'mistHeat', 'supply', 'water', 'cool', 'ram', 'punch', 'load', 'armor', 'tetherStrength'];
 const modCache = new Map();
 // 某一格模块按材料放大后的定义：SA.mod(cell) 或 SA.mod(id, mt)
 SA.mod = (x, mt) => {

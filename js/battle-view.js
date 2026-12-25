@@ -1018,10 +1018,10 @@ SA.BattleView.create = function createBattleView(api) {
   function steamJets(t) {
     const now = new Map();
     for (const sh of B.shots) {
-      if (!sh.weapon || sh.weapon.proj !== 'steam' || sh.delay > 0 || sh.done) continue;
+      if (!sh.weapon || (sh.weapon.proj !== 'steam' && sh.weapon.proj !== 'flame') || sh.delay > 0 || sh.done) continue;
       const key = sh.weaponCell || sh.weapon, d = Math.hypot(sh.x - sh.originX, sh.y - sh.originY);
       let n = now.get(key);
-      if (!n) now.set(key, n = { min: 1e9, max: 0, newest: null, range: sh.range || sh.weapon.range || 170, cone: sh.weapon.cone || 10 });
+      if (!n) now.set(key, n = { min: 1e9, max: 0, newest: null, proj: sh.weapon.proj, range: sh.range || sh.weapon.range || 215, cone: sh.weapon.cone || 10 });
       if (d < n.min) { n.min = d; n.newest = sh; }
       n.max = Math.max(n.max, d);
     }
@@ -1029,34 +1029,138 @@ SA.BattleView.create = function createBattleView(api) {
       let j = JETS.get(key);
       if (!j) JETS.set(key, j = { hist: [] });
       const sh = n.newest;
-      j.ox = sh.originX; j.oy = sh.originY; j.a = Math.atan2(sh.vy, sh.vx); j.range = n.range; j.cone = n.cone; j.min = n.min; j.seen = t;
+      j.ox = sh.originX; j.oy = sh.originY; j.a = Math.atan2(sh.vy, sh.vx); j.proj = n.proj; j.range = n.range; j.cone = n.cone; j.min = n.min; j.seen = t;
       j.hist.push([t, Math.min(n.range, n.max)]);
     }
     for (const [key, j] of JETS) {
-      // 远端：最近 0.15 秒里蒸汽弹到过的最远处（打中车时就停在车上，不会穿过去）
+      // 远端：最近 0.15 秒里喷流弹到过的最远处（打中车时停在车表并爆成大股白雾）
       j.hist = j.hist.filter(h => t - h[0] < 0.15);
-      if (!now.has(key)) { if (t - j.seen > 0.1 || !j.hist.length) { JETS.delete(key); continue; } }
-      const far = Math.min(j.range, Math.max(...j.hist.map(h => h[1]))), near = now.has(key) ? Math.max(0, j.min - 60) : far;
+      if (!now.has(key)) { if (t - j.seen > 0.12 || !j.hist.length) { JETS.delete(key); continue; } }
+      const far = Math.min(j.range, Math.max(...j.hist.map(h => h[1]))), near = now.has(key) ? Math.max(0, j.min - 64) : far;
       if (far - near < 2) continue;
-      drawJet(j, near, far, t);
+      if (j.proj === 'flame') drawFlameJet(j, near, far, t);
+      else drawJet(j, near, far, t);
     }
   }
   function drawJet(j, near, far, t) {
     const cx = Math.cos(j.a), cy = Math.sin(j.a), half = Math.tan(j.cone * Math.PI / 180), R = j.range;
-    // 蒸汽团沿喷射方向往外流（比蒸汽弹慢一点，看着是一股气而不是一串点），越远越大、越淡，到射程尽头正好散完
-    // 三层：上沿、中心、下沿，铺满 ±cone° 的锥面；每团各自轻轻摆动，看着是一股翻滚的气，不是一串珠子
-    const step = 6, flow = (t * 300) % step;
+    // 高压白汽柱沿锥面翻滚扩张，越靠近受击面越浓越宽，末端卷出明显的撞击白雾团
+    const step = 6, flow = (t * 320) % step;
     for (const k of [0, 2, 1]) for (let s = near + ((flow + k * step / 3) % step); s <= far; s += step) {
       const q = s / R, seed = Math.round((s - flow - k * step / 3) / step) * 7 + k * 13;
-      const side = ((k - 1) * 0.55 + Math.sin(seed * 1.7 + t * 5) * 0.4) * half * s, r = 1.2 + q * 6 + Math.sin(seed * 2.3) * q * 1.5;
-      const x = j.ox + cx * s - cy * side, y = j.oy + cy * s + cx * side - q * q * 6;   // 末端略往上飘
-      g.globalAlpha = Math.max(0, (k === 1 ? 0.85 : 0.55) * (1 - q * q));
-      g.fillStyle = q < 0.2 ? P.white : q < 0.55 ? P.steam[2] : P.steam[1];
+      const side = ((k - 1) * 0.62 + Math.sin(seed * 1.7 + t * 5.5) * 0.42) * half * s;
+      const r = 2.2 + q * 11.5 + Math.sin(seed * 2.3) * q * 2.5;
+      const x = j.ox + cx * s - cy * side, y = j.oy + cy * s + cx * side - q * q * 10;
+      g.globalAlpha = Math.max(0, (k === 1 ? 0.92 : 0.68) * (1 - q * q * 0.55));
+      g.fillStyle = q < 0.35 ? P.white : q < 0.7 ? P.steam[2] : P.steam[1];
       jetDisc(x, y, r);
     }
-    // 管口一小截实心的白汽
-    g.globalAlpha = 0.9; g.fillStyle = P.white;
-    for (let s = near; s < Math.min(far, near + 14); s += 3) jetDisc(j.ox + cx * s, j.oy + cy * s, 1 + s * 0.08);
+    // 管口实心高压白汽
+    g.globalAlpha = 0.95; g.fillStyle = P.white;
+    for (let s = near; s < Math.min(far, near + 18); s += 3) jetDisc(j.ox + cx * s, j.oy + cy * s, 1.8 + s * 0.1);
+    // 末端撞击翻卷的厚白汽头
+    const hx = j.ox + cx * far, hy = j.oy + cy * far;
+    for (let i = 0; i < 4; i++) {
+      const ang = t * 4.2 + i * 1.6, rad = 6 + (i % 2) * 5;
+      g.globalAlpha = 0.72 - i * 0.1;
+      g.fillStyle = i < 2 ? P.white : P.steam[2];
+      jetDisc(hx + Math.cos(ang) * rad, hy + Math.sin(ang) * rad - 3, 9 + i * 2.5);
+    }
+    g.globalAlpha = 1;
+  }
+  function drawFlameJet(j, near, far, t) {
+    const cx = Math.cos(j.a), cy = Math.sin(j.a), half = Math.tan(j.cone * Math.PI / 180), R = j.range;
+    const step = 6, flow = (t * 360) % step;
+    // 先在末端铺一层受热蒸腾的白雾裙，再叠炙热火柱
+    const hx = j.ox + cx * far, hy = j.oy + cy * far;
+    for (let i = 0; i < 5; i++) {
+      const ang = t * 3.8 + i * 1.35, rad = 8 + (i % 3) * 6;
+      g.globalAlpha = 0.62 - i * 0.08;
+      g.fillStyle = i < 2 ? P.white : P.steam[2];
+      jetDisc(hx + Math.cos(ang) * rad, hy + Math.sin(ang) * rad - 8 - i * 2, 10 + i * 3);
+    }
+    for (const k of [0, 2, 1]) for (let s = near + ((flow + k * step / 3) % step); s <= far; s += step) {
+      const q = s / R, seed = Math.round((s - flow - k * step / 3) / step) * 11 + k * 17;
+      const side = ((k - 1) * 0.56 + Math.sin(seed * 1.9 + t * 8) * 0.45) * half * s;
+      const r = 2 + q * 9.5 + Math.sin(seed * 2.7 + t * 6) * q * 2.2;
+      const x = j.ox + cx * s - cy * side, y = j.oy + cy * s + cx * side - q * q * 12;
+      g.globalAlpha = Math.max(0, (k === 1 ? 0.94 : 0.72) * (1 - q * q * 0.45));
+      g.fillStyle = q < 0.18 ? P.white : q < 0.45 ? P.fire[3] : q < 0.76 ? P.fire[2] : P.fire[1];
+      jetDisc(x, y, r);
+    }
+    g.globalAlpha = 0.95; g.fillStyle = P.white;
+    for (let s = near; s < Math.min(far, near + 16); s += 3) jetDisc(j.ox + cx * s, j.oy + cy * s, 1.8 + s * 0.08);
+    g.globalAlpha = 1;
+  }
+  // 车前滞留白雾：蒸汽与喷火器在受击车前形成明显且持续翻滚的白色雾墙，直观提示升温加速与火炮散射。
+  function drawHeatMists(t) {
+    const list = B.mists;
+    if (!list || !list.length) return;
+    const full = effectsOn();
+    for (const m of list) {
+      const fade = clamp(m.life / 1.4, 0, 1) * clamp(m.density, 0, 1);
+      if (fade <= 0.01) continue;
+      const gy = groundAt(m.x), rx = m.rx, ry = m.ry, seed = m.seed || 7;
+      const baseY = Math.min(gy - 8, m.y + ry * 0.32);
+      if (!full) {
+        for (let i = 0; i < 7; i++) {
+          const f = (i / 6 - 0.5) * 1.5, bob = Math.sin(t * 1.8 + i * 2.1 + seed) * 5;
+          g.globalAlpha = (i % 2 ? 0.44 : 0.34) * fade;
+          g.fillStyle = i % 3 === 0 ? P.white : P.steam[2];
+          jetDisc(m.x + f * rx, baseY - 18 - (i % 3) * 16 + bob, 18 + (i % 3) * 7);
+        }
+        continue;
+      }
+      // 1. 底层厚白雾幕：完整覆盖车前区域与地面之间
+      for (let i = 0; i < 9; i++) {
+        const u = (i / 8 - 0.5) * 1.65;
+        const px = m.x + u * rx + Math.sin(t * 1.3 + i * 1.9 + seed) * 10;
+        const py = baseY - 16 - (i % 3) * 20 + Math.cos(t * 1.1 + i * 2.3) * 6;
+        const rad = (22 + (i % 3) * 8) * (0.75 + 0.25 * m.density);
+        g.globalAlpha = 0.42 * fade * (1 - Math.abs(u) * 0.22);
+        g.fillStyle = P.steam[1];
+        jetDisc(px, py, rad);
+      }
+      // 2. 贴地翻滚雾毯
+      for (let i = 0; i < 8; i++) {
+        const u = (i / 7 - 0.5) * 1.75;
+        const px = m.x + u * rx + Math.sin(t * 2.1 + i * 2.7 + seed) * 8;
+        const py = groundAt(px) - 8 - (i % 2) * 9;
+        g.globalAlpha = 0.54 * fade * (1 - Math.abs(u) * 0.2);
+        g.fillStyle = i % 2 ? P.white : P.steam[2];
+        jetDisc(px, py, 14 + (i % 3) * 5);
+      }
+      // 3. 中层浓白翻卷汽团
+      for (let i = 0; i < 14; i++) {
+        const cyc = (t * 0.34 + i / 14 + (seed % 17) * 0.05) % 1;
+        const spreadX = Math.sin(i * 2.399 + seed) * rx * 0.82;
+        const px = m.x + spreadX + Math.sin(t * 1.9 + i * 1.7) * 11;
+        const py = baseY - 6 - cyc * (ry * 1.15);
+        const rad = (13 + (i % 4) * 4.5) * (0.8 + cyc * 0.45);
+        const env = Math.sin(cyc * Math.PI);
+        g.globalAlpha = (0.52 + 0.22 * (i % 2)) * env * fade;
+        g.fillStyle = cyc < 0.55 ? P.white : P.steam[2];
+        jetDisc(px, py, rad);
+      }
+      // 4. 喷火器产生的炙热白雾附加微弱底红与火星余烬，区分喷火高温热汽
+      if (m.kind === 'flame') {
+        for (let i = 0; i < 4; i++) {
+          const px = m.x + (i - 1.5) * rx * 0.38 + Math.sin(t * 3 + i) * 7;
+          const py = baseY - 12 - (i % 2) * 14;
+          g.globalAlpha = 0.2 * fade;
+          g.fillStyle = P.fire[1];
+          jetDisc(px, py, 14 + (i % 2) * 5);
+        }
+        for (let i = 0; i < 7; i++) {
+          const cyc = (t * 0.85 + i / 7 + (seed % 13) * 0.07) % 1;
+          const px = m.x + Math.sin(i * 3.1 + seed) * rx * 0.72 + Math.sin(t * 5 + i) * 6;
+          const py = baseY - 4 - cyc * (ry * 1.2);
+          g.globalAlpha = (1 - cyc) * 0.9 * fade;
+          g.fillStyle = i % 2 ? P.fire[3] : P.fire[2];
+          g.fillRect(Math.round(px), Math.round(py), 2, 2);
+        }
+      }
+    }
     g.globalAlpha = 1;
   }
 
@@ -1510,10 +1614,11 @@ SA.BattleView.create = function createBattleView(api) {
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);
     steamJets(t);
+    drawHeatMists(t);
     equipmentWorld(t);
     const report = feel.report, steel = B.trial?.steelImpact && effectsOn();
     for (const sh of B.shots) {
-      if (sh.weapon && (sh.weapon.proj === 'steam' || sh.weapon.proj === 'water')) continue;   // 连续流体由实际喷流路径绘制。
+      if (sh.weapon && (sh.weapon.proj === 'steam' || sh.weapon.proj === 'flame' || sh.weapon.proj === 'water')) continue;   // 连续流体由实际喷流路径绘制。
       if (isHarpoon(sh)) continue;                             // 鱼叉弹由 harpoons 画成抓钩 + 铁链
       if (!steel && B.opening && sh.weaponCell.id === 'cannon_giant') {
         // 低特效下保留同一颗巨弹，仅省略曳光和热浪。
@@ -1750,7 +1855,8 @@ SA.BattleView.create = function createBattleView(api) {
       g.save(); g.translate(ax, ay); g.scale(size, size); g.translate(-ax, -ay);
       if (feel.breach) g.globalAlpha = 0.38;
       reticle(B.aim[0], B.aim[1]);
-      if (hud.partTag && !B.watching && !B.ending && B.p.sel && B.p.heat > B.p.heatMax * T.HEAT_ALERT) {
+      const mistAlert = (B.p.mistHeat || 0) > 0.2 ? 0.55 : T.HEAT_ALERT;
+      if (hud.partTag && !B.watching && !B.ending && B.p.sel && B.p.heat > B.p.heatMax * mistAlert) {
         drawHeatWarning(ax, ay);
       }
       const mark = feel?.mark;
@@ -2041,7 +2147,8 @@ SA.BattleView.create = function createBattleView(api) {
   // 靠近左边缘时换到右下方让开沙漏，触屏避开拇指圈。图形跟随屏幕，不随镜头放大。
   function drawHeatWarning(ax, ay) {
     const heat = B.p.heat / B.p.heatMax, danger = heat >= 0.9;
-    const fill = Math.round(14 * clamp((heat - T.HEAT_ALERT) / (1 - T.HEAT_ALERT), 0, 1));
+    const low = (B.p.mistHeat || 0) > 0.2 ? 0.55 : T.HEAT_ALERT;
+    const fill = Math.round(14 * clamp((heat - low) / (1 - low), 0, 1));
     const [x, y] = toScreen(ax, ay), unit = hud.heatUnit;
     const gap = touchUI ? 60 * unit : Math.max(50, 38 * unit);
     const flip = x < gap + 34 * unit;
@@ -2711,7 +2818,7 @@ SA.BattleView.create = function createBattleView(api) {
     const [x, y] = fanAt(L, B.fanTA), vx = L.vx, vy = L.vy + L.g * B.fanTA, n = Math.hypot(vx, vy) || 1;
     return { x, y, dx: vx / n, dy: vy / n };
   }
-  function drawFan(s, w, deg, S, col) {
+  function drawFan(s, w, deg, S, col, mist = 0) {
     const ctx = { s, w, deg, o: B.e, plane: fanPlane(s, w, deg), crates: B.ter ? B.ter.crates.filter(c => !c.dead) : [] };
     let budget = FAN_BUDGET;
     const trace = (j) => { budget--; return fanTrace(ctx, j); };
@@ -2733,7 +2840,8 @@ SA.BattleView.create = function createBattleView(api) {
     gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(244,247,238,0)');
     // 教学只提高当前真实弹道扇区的亮度，边界仍由同一散布与碰撞计算得到。
     const teaching = B.opening?.spreadLesson;
-    g.save(); g.globalAlpha *= teaching ? 0.32 + 0.12 * Math.sin(performance.now() / 170) : 0.16; g.fillStyle = gr; g.beginPath();
+    const mistAlpha = mist > 0 ? 0.16 + 0.08 * mist + 0.025 * Math.sin(B.t * 9) * mist : 0.16;
+    g.save(); g.globalAlpha *= teaching ? 0.32 + 0.12 * Math.sin(performance.now() / 170) : mistAlpha; g.fillStyle = gr; g.beginPath();
     const triangle = (a, b, c) => {
       const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
       if (Math.abs(cross) < 0.001) return;
@@ -2779,7 +2887,22 @@ SA.BattleView.create = function createBattleView(api) {
       }
       flush();
     }
-    g.fill('nonzero'); g.restore();
+    g.fill('nonzero');
+    if (mist > 0.08 && rays.length >= 2) {
+      g.globalAlpha = 0.46 * mist;
+      g.strokeStyle = P.white;
+      g.lineWidth = 1.6;
+      g.setLineDash([6, 6]);
+      for (const edge of [rays[0].pts, rays[rays.length - 1].pts]) {
+        if (edge.length < 2) continue;
+        g.beginPath();
+        g.moveTo(edge[0][0], edge[0][1]);
+        for (let k = 1; k < edge.length; k++) g.lineTo(edge[k][0], edge[k][1]);
+        g.stroke();
+      }
+      g.setLineDash([]);
+    }
+    g.restore();
   }
 
   // 当前武器组的弹道预览：按炮管「当前」仰角画（炮管转动有延迟）。
@@ -2813,8 +2936,9 @@ SA.BattleView.create = function createBattleView(api) {
     else B.fanSp += (sp - B.fanSp) * Math.min(1, dtv * (sp > B.fanSp ? 20 : 4));
     B.fanW = w.key;
     // 水束只画中心路径，不能套用炮弹的遮挡扇区。有偏角时也不标精确落点。
+    const mistBlur = !(w.m.heatToEnemy && w.m.heatPerSec && w.m.range) && (p.mistBlind || 0) > 0.08 ? p.mistBlind : 0;
     if (sp > 0 && w.m.proj !== 'water' && !B.opening?.spreadLesson)
-      drawFan(p, w, cur, B.fanSp, col);
+      drawFan(p, w, cur, B.fanSp, col, mistBlur);
     pr.pts.forEach(([x, y], i) => {
       if (i % (big ? 2 : 3)) return;
       g.fillStyle = P.black; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, big ? 5 : 4, big ? 5 : 4);

@@ -51,6 +51,7 @@ SA.Battle = (() => {
       focus: 0, jolt: 0, release: false, kick: 0, kickCooldown: 0, bipedLegHp: null, bipedHipHp: null, bipedLegDead: false, bipedHipDead: false, balance: '无底盘', gait: 0,
       crouch: 0, crouchHeld: false, jumpHeld: false, jumpLatch: false, jumpCharge: 0, jumpCooldown: 0, airHeight: 0, airTime: 0, airDuration: 0, tuck: 0, knightCooldown: 0,
       tip: 0, tipV: 0, tipLift: 0, recoil: 0, kickMoment: 0, scoop: null, loadingCrew: 0,
+      mistHeat: 0, mistAmbientKw: 0, mistBlind: 0,
       holdSeconds: 0, fireHeldSeconds: 0, ventCount: 0 };   // focus：瞄准稳定度 0~1（按住蓄力）；jolt：起步/刹车造成的颠簸
     s.homeX = x;
     s.statMultipliers = SA.StageCars.statMultipliers(multipliers);
@@ -623,11 +624,14 @@ SA.Battle = (() => {
   if (typeof window !== 'undefined') window.shakeOf = shakeOf;
   // 散布随聚焦和车身晃动变化；显式设置下限的抛射炮将当前角度限制在配置区间。
   const spreadDeg = (s, o, w, focus = s.focus) => {
-    if ((w.m.indirect && !w.m.spread) || (s.prism && focus >= 1)) return 0;
+    const mistBlur = !isHeatJet(w) ? (s.mistBlind || 0) : 0;
+    const mistExtra = mistBlur > 0 ? mistBlur * (T.MIST_SPREAD_DEG ?? 7.5) : 0;
+    if ((w.m.indirect && !w.m.spread) || (s.prism && focus >= 1)) return s.prism && focus >= 1 ? mistExtra * 0.65 : mistExtra;
     let spread = (w.m.spread * (1 - s.acc * T.AIM_ACCEL_SPREAD) + shakeOf(s) * T.AIM_SHAKE_SPREAD) * (1 - s.aimShrink * focus) + (o ? o.evade : 0) * T.AIM_EVADE_SPREAD;
     if (!w.m.indirect && w.m.arc !== 'high' && crouchStable(s)) spread *= 0.75 * s.bipedParts.crouchStability;
     if (s.braced) spread *= 0.6;
     if (w.m.indirect && w.m.spreadMin != null) spread = clamp(spread, w.m.spreadMin, w.m.spread);
+    if (mistBlur > 0) spread = spread * (1 + (T.MIST_SPREAD_MUL ?? 0.35) * mistBlur) + mistExtra;
     return spread + (o?.screen > 0 ? 8 : 0);
   };
   // 间接炮的最高仰角限制在世界竖直方向；下坡时允许车身相对角超过 90°。
@@ -935,7 +939,7 @@ SA.Battle = (() => {
       const tick = w.m.reload < 1 && w.m.heatPerSec ? w.m.reload : 1;
       B.shots.push({ ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: w.m.range || 0, from: s, to: o, weapon: w.m, weaponCell: w.cell, focusAtFire: charged, dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg), heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0), big: w.m.proj === 'shell' });
     }
-    s.heat += shotHeat(w);
+    s.heat += shotHeat(w) * (1 + (s.mistHeat || 0) * (T.MIST_HEAT_BOOST ?? 0.4));
     // 制退与反作用：炮管后坐（动态模块）、车身被往后推、整车晃一下；越重的车越稳
     const dir = isP(s) ? 1 : -1, up = w.m.arc === 'high';
     s.anim.gun(w.key, w.m);
@@ -2098,6 +2102,98 @@ SA.Battle = (() => {
     if (B.mines.length) B.mines = B.mines.filter(m => m.life > 0);
   }
 
+  // 蒸汽喷射器与喷火器喷出的滚烫白雾会在车前聚成可见雾团：
+  // 滞留期间持续炙烤并放大雾中车辆升温速度（约 +40%），同时遮蔽车前视线、撑大火炮散布扇形。
+  function spawnHeatMist(sh, x, y, directHit) {
+    if (!sh.weapon || (sh.weapon.proj !== 'steam' && sh.weapon.proj !== 'flame')) return;
+    if (!B.mists) B.mists = [];
+    const kind = sh.weapon.proj;
+    const ownerSide = sh.from === B.p ? 'p' : 'e';
+    const maxLife = T.MIST_DURATION ?? 4.2;
+    const heatRate = sh.weapon.mistHeat || (kind === 'flame' ? 185 : 130);
+    let mx = x, my = y;
+    if (directHit && sh.to && !sh.to.dead) {
+      const faceDir = isP(sh.to) ? 1 : -1;
+      const nose = frontEdge(sh.to);
+      // 紧贴受击车前脸并向前延伸一层厚白雾，笼罩车头与前方炮口
+      mx = nose + faceDir * 22;
+      const gy = groundAt(mx);
+      my = clamp(y, gy - 84, gy - 34);
+    } else {
+      const gy = groundAt(mx);
+      my = clamp(y, gy - 78, gy - 30);
+    }
+    const densityAdd = directHit ? 0.24 : 0.14;
+    const targetRx = directHit ? 114 : 84;
+    const targetRy = directHit ? 84 : 62;
+    const driftVx = (sh.from === B.p ? 1 : -1) * (directHit ? 16 : 30);
+    const existing = B.mists.find(m => m.ownerSide === ownerSide && Math.abs(m.x - mx) < 92);
+    if (existing) {
+      existing.x += (mx - existing.x) * 0.35;
+      existing.y += (my - existing.y) * 0.35;
+      existing.rx = Math.min(130, Math.max(existing.rx, targetRx) + (directHit ? 2.5 : 1));
+      existing.ry = Math.min(96, Math.max(existing.ry, targetRy) + (directHit ? 1.5 : 0.6));
+      existing.density = Math.min(1, existing.density + densityAdd);
+      existing.life = maxLife;
+      existing.maxLife = maxLife;
+      existing.heatRate = Math.max(existing.heatRate, heatRate);
+      if (kind === 'flame') existing.kind = 'flame';
+      existing.vx = driftVx * 0.5;
+      return;
+    }
+    B.mists.push({
+      x: mx, y: my, rx: targetRx * 0.86, ry: targetRy * 0.86,
+      density: directHit ? 0.44 : 0.28, life: maxLife, maxLife,
+      kind, heatRate, from: sh.from, ownerSide, vx: driftVx,
+      seed: ((B.mists.length + 1) * 131 + Math.round(mx)) & 1023,
+    });
+    if (B.mists.length > 8) B.mists.shift();
+  }
+
+  function updateMists(dt) {
+    const list = B.mists;
+    if (!list || !list.length) {
+      B.p.mistHeat = 0; B.p.mistAmbientKw = 0; B.p.mistBlind = 0;
+      if (B.e) { B.e.mistHeat = 0; B.e.mistAmbientKw = 0; B.e.mistBlind = 0; }
+      return;
+    }
+    for (const m of list) {
+      m.life -= dt;
+      m.x += m.vx * dt;
+      m.vx *= Math.exp(-3.5 * dt);
+    }
+    B.mists = list.filter(m => m.life > 0);
+    const evalSide = (s, o) => {
+      if (!s) return;
+      const [x0, x1] = span(s), nose = frontEdge(s), faceDir = isP(s) ? 1 : -1;
+      const oNose = o ? frontEdge(o) : nose + faceDir * 240;
+      const lo = Math.min(nose, oNose), hi = Math.max(nose, oNose);
+      let heat = 0, ambient = 0, blind = 0;
+      for (const m of B.mists) {
+        const fade = clamp(m.life / 1.4, 0, 1) * m.density;
+        if (fade <= 0.01) continue;
+        if (m.from !== s) {
+          const dx = m.x < x0 - 24 ? (x0 - 24) - m.x : m.x > x1 + 24 ? m.x - (x1 + 24) : 0;
+          const cover = clamp(1 - dx / Math.max(48, m.rx), 0, 1);
+          const imm = cover * fade;
+          if (imm > heat) heat = imm;
+          if (imm * m.heatRate > ambient) ambient = imm * m.heatRate;
+        }
+        const dFront = Math.abs(m.x - (nose + faceDir * 22));
+        const frontCover = clamp(1 - dFront / (m.rx + 36), 0, 1);
+        const betweenCover = (m.x >= lo - m.rx * 0.45 && m.x <= hi + m.rx * 0.45) ? 0.85 : 0;
+        const sightWeight = m.from !== s ? 1 : 0.45;
+        const b = Math.max(frontCover, betweenCover) * fade * sightWeight;
+        if (b > blind) blind = b;
+      }
+      s.mistHeat = clamp(heat, 0, 1);
+      s.mistAmbientKw = ambient;
+      s.mistBlind = clamp(blind, 0, 1);
+    };
+    evalSide(B.p, B.e);
+    evalSide(B.e, B.p);
+  }
+
   function sim(s, o, dt) {
     if (s.dead) { drive(s, dt); return; }
     // 熄火只扣这座炉的供能和产热。复燃时重新读取存活件，不能把已毁的炉加回去。
@@ -2146,10 +2242,15 @@ SA.Battle = (() => {
     drive(s, dt);
     if (s.dead) return;
     const waterBeforeCooling = s.water;
+    const mist = s.mistHeat || 0;
+    const mistMul = 1 + mist * (T.MIST_HEAT_BOOST ?? 0.4);
     s.thermalIdleInput = {
       shaftKw: Math.min(baseSupply, Math.max(0, s.demand - release) + chargeKw),
-      heatKw: s.heatRate * s.heatMul * Math.max(T.UTIL_MIN, util), weaponKw: 0,
-      cool: s.cool, dryCool: s.dryCool, waterSave: s.waterSave, capacity: s.heatCapacity,
+      heatKw: s.heatRate * s.heatMul * Math.max(T.UTIL_MIN, util) * mistMul,
+      weaponKw: s.mistAmbientKw || 0,
+      cool: s.cool * (1 - (T.MIST_COOL_CUT ?? 0.45) * mist),
+      dryCool: s.dryCool * (1 - (T.MIST_DRY_COOL_CUT ?? 0.4) * mist),
+      waterSave: s.waterSave, capacity: s.heatCapacity,
     };
     const result = SA.Phys.thermalStep(s.heat, s.water, dt, s.thermalIdleInput);
     // 等玩家摸索操作时不消耗双方冷却资源，防止放下手机后还没开炮就烧毁锅炉。
@@ -3418,6 +3519,8 @@ SA.Battle = (() => {
     }
     if (B.opening) openingDrive();
     else if (B.e && !whiteFlag && !B.gunLesson) ai(B.e, B.p, dt);
+    // 先刷新白雾分布，再统一结算热循环、散布与绳索。
+    updateMists(dt);
     // 两端先共同算出本帧收绳目标，避免先更新的一方占据时序优势。
     B.p.tetherPullVx = 0; B.p.tetherDragShare = 0;
     if (B.e) { B.e.tetherPullVx = 0; B.e.tetherDragShare = 0; updateTether(B.p, B.e, dt); updateTether(B.e, B.p, dt); }
@@ -3466,19 +3569,24 @@ SA.Battle = (() => {
       if (sh.delay > 0) { sh.delay -= dt; continue; }
       for (let i = 0; i < n && !sh.done; i++) {
         const res = advance(sh, sh.to, dt / n);
-        if (sh.range && Math.hypot(sh.x - sh.originX, sh.y - sh.originY) > sh.range) { sh.done = true; continue; }
+        if (sh.range && Math.hypot(sh.x - sh.originX, sh.y - sh.originY) > sh.range) {
+          spawnHeatMist(sh, sh.x, sh.y, false);
+          sh.done = true; continue;
+        }
         if (!res) {
           if (sh.big && (B.trial?.arenaShow || (!B.headless && B.opts.mode === 'campaign'))) passHull(sh);
           continue;
         }
         sh.done = true;
         if (res === 'ground') {
+          spawnHeatMist(sh, sh.x, groundAt(sh.x) - 10, false);
           sh.from.events.terrainBlock++;
           const gy = groundAt(sh.x);
           for (let k = 0; k < 6; k++) emit('part', { type: 'dust', x: sh.x, y: gy, vx: fxRnd(-75, 75), vy: fxRnd(-100, -30), life: fxRnd(0.3, 0.6), col: undefined });
           if (sh.big) emit('part', { type: 'smoke', x: sh.x, y: gy - 6, vx: 0, vy: -30, life: 0.8, col: undefined });
           emit('impact', { x: sh.x, y: gy, big: !!sh.big, p: sh.from === B.p, w: sh.weaponCell.id, ...(sh.nearMiss ? { nearMiss: true } : {}) });
         } else if (res.crate != null) {
+          spawnHeatMist(sh, sh.x, sh.y, false);
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: sh.from === B.p, crate: true });
           hitCrate(res.crate, sh.dmg);
         } else if (res !== 'out') {
@@ -3511,9 +3619,13 @@ SA.Battle = (() => {
             if (broken) for (const part of broken) destroy(sh.to, sh.from, part);
           }
           if (before) scoreShell(before, direct.strike);
-          // 喷火 / 蒸汽喷射的升温效果与伤害分开结算：命中一次就给目标增加固定热量，
-          // 热量在下一帧按正常锅炉规则检查，因此不会绕过已有的烧干判负流程。
-          if (sh.heatToEnemy) sh.to.heat += sh.heatToEnemy;
+          // 喷火 / 蒸汽喷射的升温效果与伤害分开结算：命中时在受击车前生成滚烫白雾，
+          // 处在白雾中时升温速度明显加快，热量仍按正常锅炉规则检查过热与烧干。
+          if (sh.heatToEnemy) {
+            spawnHeatMist(sh, sh.x, sh.y, true);
+            const boost = 1 + (sh.to.mistHeat || 0) * (T.MIST_HEAT_BOOST ?? 0.4);
+            sh.to.heat += sh.heatToEnemy * boost;
+          }
           if (sh.weapon && sh.weapon.knock) shove(sh.from, sh.to, sh.weapon.knock * T.WEAPON_KNOCK_FACTOR);
           if (sh.weapon && sh.weapon.tether) {
             sh.from.tether = { layer: res.layer, r: res.r, c: res.c, cell: sh.weaponCell, target: sh.to, time: T.TETHER_TIMEOUT };
@@ -3616,7 +3728,7 @@ SA.Battle = (() => {
     const enemyStats = SA.StageCars.statMultipliers(opts.statMultipliers);
     const eShift = frontShift(opts.enemyVehicle);
     const ev = shiftVeh(SA.V.battleCopy(opts.enemyVehicle, (opts.hpMul || 1) * enemyStats.hp, true), eShift);
-    B = { opts, pShift, eShift, losses: [], bounds: opts.bounds || null, ter: makeTerrain(opts.terrain), t: 0, shots: [], mines: [], streams: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+    B = { opts, pShift, eShift, losses: [], bounds: opts.bounds || null, ter: makeTerrain(opts.terrain), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
       speed: view ? view.gameSpeed() : 1, keys: { left: false, right: false, fire: false, crouch: false, jump: false }, cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null };
     B.trial = trial;
     if (opts.commercial || opts.qualifier != null) B.ram = { damage: 0, peak: 0, broken: 0, track: false, forced: false };
@@ -3790,7 +3902,7 @@ SA.Battle = (() => {
     const previousRandom = random;
     random = o && o.seed != null ? seededRandom(o.seed) : Math.random;
     const pS = frontShift(o.p), eS = frontShift(o.e);
-    B = { headless: true, mirror: !!o.mirror, opts: { mode: 'sim', openingAim: o.openingAim }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(o.terrain), t: 0, shots: [], mines: [], streams: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+    B = { headless: true, mirror: !!o.mirror, opts: { mode: 'sim', openingAim: o.openingAim }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(o.terrain), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
       telemetry: o.telemetry ? { p: { distance: 0, speedIntegral: 0 }, e: { distance: 0, speedIntegral: 0 }, seconds: 0 } : null,
       metrics: { distanceSum: 0, samples: 0, nearTime: 0, farTime: 0, noEngageTime: 0 },
       // 可选行为计数仅累加确定性状态，不抽随机数，也不改变战斗结算。

@@ -239,3 +239,4 @@ SA.BUILD_VIS += '+pano-crowd-score-hide'; // 隐藏超时裁决比分、四面�
 SA.BUILD_VIS += '+tether-rmb-release'; // 战斗右键松开己方铁链、主动松钩播放收链动画并在绞盘旁提示。
 SA.BUILD_VIS += '+git-release-clean-ui'; // 正式版入口移除开发者模式、操作一览与页面管理悬浮条，撤销键左贴补位。
 SA.BUILD_VIS += '+goals-green-red-gold'; // 额外奖励按绿红金三色区分稀有度，高难零件悬赏在战报揭晓并高亮入库。
+SA.BUILD_VIS += '+steam-flame-mist-fx'; // 升级蒸汽与喷火连续喷流、车前浓密翻滚白雾幕、雾中火炮扇形散射虚线反馈与提前高温提示。
