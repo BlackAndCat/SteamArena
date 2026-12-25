@@ -888,12 +888,20 @@ SA.UI = (() => {
 
   // 收入只取已结算的实发金额。即使输掉比赛，已完成的撞击目标也可能单独入账。
   function leagueIncome(basePrize, bonus, replay, earned) {
-    if (!basePrize && !bonus) return null;
+    if (!basePrize && !bonus && !earned?.length) return null;
     const prize = SA.Config.text('state_290a6c1d1bac', money(basePrize));
     if (replay) return h('div', { class: 'report-money' }, prize);
+    const goalText = g => {
+      const grade = g.grade || (g.goalHard ? 'red' : 'green');
+      const reward = g.rewardKind === 'part' && g.rewardPart
+        ? SA.Config.text('league_bonus_part_pay', SA.MODULES[g.rewardPart.id]?.name || g.rewardPart.id)
+        : '+' + money(g.bonus);
+      return h('div', { class: 'earned-goal', 'data-grade': grade }, '✓ ', SA.Config.text('league_goal_' + g.goal, g.goalValue), ' ', reward);
+    };
+    const partEarned = (earned || []).filter(g => g.rewardKind === 'part' && g.rewardPart);
     return h('div', { class: 'commercial-bill' }, h('div', {}, prize),
-      earned?.map(g => h('div', { class: 'earned-goal' }, '✓ ', SA.Config.text('league_goal_' + g.goal, g.goalValue), ' +', money(g.bonus))),
-      h('div', { class: bonus ? 'bonus-lit' : '' }, bonus ? '★ ✓ +' : '☆ +', money(bonus)),
+      earned?.map(goalText),
+      bonus ? h('div', { class: 'bonus-lit' }, '★ ✓ +', money(bonus)) : (!partEarned.length ? h('div', {}, '☆ +', money(0)) : null),
       h('div', {}, SA.Config.text('ui_e009c148d189'), ' +', money(basePrize + bonus)));
   }
 
@@ -1089,9 +1097,10 @@ SA.UI = (() => {
     if (res.replay) {
       SA.nav('arena', group, true);
       reportSound();
+      if (received?.length) SA.Editor?.noteRewards?.(received);
       if (compactReport) {
         const details = !res.win || league
-          ? [outcome(), resultArt(null, res)]
+          ? [outcome(), received?.length ? giftGallery(received, false, () => true) : null, resultArt(null, res)].filter(Boolean)
           : lines.map(line => h('div', { class: 'report-money' }, line));
         reportDialog(res, [reportStats(res, true), ...details], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
         return;

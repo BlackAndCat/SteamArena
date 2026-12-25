@@ -1412,7 +1412,16 @@
     "vehicle_armory_stabilizer_low": "Mount the stabilizer on armour directly above the chassis.",
     "vehicle_armory_buffer_front": "Mount the buffer armour at the front, keeping the space ahead clear.",
     "vehicle_armory_direct_front": "A module in front blocks this direct-fire weapon.",
-    "vehicle_armory_indirect_front": "Something is in front of the lobber. Its firing arc will be limited."
+    "vehicle_armory_indirect_front": "Something is in front of the lobber. Its firing arc will be limited.",
+    "league_goal_breakParts": "Destroy at least {{0}} enemy parts",
+    "league_goal_keepCool": "Win without overheating",
+    "league_goal_noLoss": "Win without losing any part",
+    "league_goal_cockpitIntact": "Win with an intact cockpit",
+    "league_goal_blitz": "Win within {{0}} s",
+    "league_goal_forceSurrender": "Force the opponent to surrender",
+    "league_goal_cleanSweep": "Lose no parts and win within {{0}} s",
+    "league_reward_part": "Part",
+    "league_bonus_part_pay": "Part: {{0}}"
   },
   "configs": {
     "content": {

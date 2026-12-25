@@ -3743,7 +3743,7 @@ SA.Battle = (() => {
       dealtParts: damageReport(report),
       // 传给战报的分数以停表时为准，终局举旗和战后维修均不再参与计分。
       timeout: B.timeout || null,
-      heatStop: B.heatStop, retreated: !!B.retreated, ram: B.ram, toppled: !!B.e.events.tipped, moment: B.moment,
+      heatStop: B.heatStop, noOverheat: win && (B.p.maxHeat || 0) < B.p.heatMax, retreated: !!B.retreated, ram: B.ram, toppled: !!B.e.events.tipped, moment: B.moment,
       humanId,   // 真人记录的 id：结算弹窗的一键评价按钮用它调 SA.HUMAN_BATTLES.feedback
     });
   }

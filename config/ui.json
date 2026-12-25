@@ -1411,6 +1411,15 @@
     "vehicle_armory_stabilizer_low": "机械支撑脚要挂在紧贴底盘上方的装甲上",
     "vehicle_armory_buffer_front": "缓冲撞甲要挂在车头，前方需要留空",
     "vehicle_armory_direct_front": "前方有遮挡，直射武器无法开火",
-    "vehicle_armory_indirect_front": "抛射火炮前方有遮挡，射界会受限"
+    "vehicle_armory_indirect_front": "抛射火炮前方有遮挡，射界会受限",
+    "league_goal_breakParts": "击毁对手至少 {{0}} 个部件",
+    "league_goal_keepCool": "全程不过热并获胜",
+    "league_goal_noLoss": "不损失任何部件获胜",
+    "league_goal_cockpitIntact": "驾驶舱完好无损获胜",
+    "league_goal_blitz": "{{0}} 秒内速胜",
+    "league_goal_forceSurrender": "迫使对手举白旗投降",
+    "league_goal_cleanSweep": "不损件且 {{0}} 秒内获胜",
+    "league_reward_part": "随机部件",
+    "league_bonus_part_pay": "获得部件 {{0}}"
   }
 }

@@ -696,8 +696,9 @@ function checkCommercialReport() {
     ]);
   };
   assert.equal(res.prize, entry.prize);
-  checkBill(entry.prize, entry.goals[0].bonus);
-  assert.equal(SA.S.d.money, money + entry.prize + entry.goals[0].bonus);
+  const paidBonus = SA.S.d.money - money - entry.prize;
+  assert(paidBonus >= entry.goals[0].bonus);
+  checkBill(entry.prize, paidBonus);
   const [own, enemy] = find(modal, 'loss-tabs').children;
   assert.equal(enemy['aria-pressed'], 'true');
   assert(modal.textContent.indexOf(SA.Config.text('ui_e009c148d189')) < modal.textContent.indexOf(SA.Config.text('loss_dealt')));
@@ -733,13 +734,18 @@ function checkCommercialReport() {
   assert(find(modal, 'loss-recap'));
 
   // 同一签在纯枪车上抽到击毁武器。实际击毁重机枪后，战败照发额外奖励，主动撤退不发。
-  const offer = () => {
-    SA.S.d.commercial[0] = { slot: 5, recent: [], pool: [], offset: 0, fraction: 0, goalRoll: 0.2 };
-    return SA.S.arenaEntries('commercial')[0];
+  const offer = (want = 'gun') => {
+    for (let k = 0; k < 60; k++) {
+      SA.S.d.commercial[0] = { slot: 5, recent: [], pool: [], offset: 0, fraction: 0, goalRoll: (k + 0.13) / 60 };
+      const e = SA.S.arenaEntries('commercial')[0];
+      if (e.goals.some(g => g.goal === want && g.rewardKind !== 'part')) return e;
+    }
+    throw new Error('未抽到目标 ' + want);
   };
   for (const retreat of [false, true]) {
-    const gun = offer(), before = SA.S.d.money;
-    assert.equal(gun.goals[0].goal, 'gun');
+    const gun = offer('gun'), before = SA.S.d.money;
+    const gunGoal = gun.goals.find(g => g.goal === 'gun');
+    assert.equal(gunGoal.goal, 'gun');
     const lost = play(gun, (b, api) => {
       const [x, y] = api.modCenter(b.e, 'body', 8, 8 + b.eShift);
       b.shots.push({ x, y, vx: 0, vy: 0, g: 0, delay: 0, from: b.p, to: b.e,
@@ -751,15 +757,15 @@ function checkCommercialReport() {
     assert(!lost.win && !lost.draw && lost.retreated === retreat);
     assert(lost.dealtParts.some(part => part.id === 'mg_heavy' && part.destroyed));
     SA.UI.afterBattle(lost);
-    if (retreat) assert(!find(modal, 'commercial-bill'));
-    else checkBill(0, gun.goals[0].bonus);
-    assert.equal(SA.S.d.money, before + (retreat ? 0 : gun.goals[0].bonus));
+    const got = SA.S.d.money - before;
+    if (retreat) { assert(!find(modal, 'commercial-bill')); assert.equal(got, 0); }
+    else { assert(got >= gunGoal.bonus); checkBill(0, got); }
   }
   // 从实际库存装上铲斗，同一抽签值才会给累计撞击目标。先用一次真实接触累积伤害，再核对奖励门槛。
   assert(SA.V.canPut(SA.S.d.vehicle, 'bucket', 10, 9).ok);
   SA.V.mount(SA.S.d.vehicle, SA.S.takeStock('bucket', 1), 10, 9);
   for (const gap of [1, 0]) {
-    const entry = offer(), ram = entry.goals.find(g => g.goal === 'ramDamage'), before = SA.S.d.money;
+    const entry = offer('ramDamage'), ram = entry.goals.find(g => g.goal === 'ramDamage'), before = SA.S.d.money;
     assert.equal(ram.goal, 'ramDamage');
     SA.UI.afterBattle(play(entry, (b, api) => {
       const move = api.modBox(b.p, 10, 9 + b.pShift, 'bucket').x1 - api.modBox(b.e, 10, 8 + b.eShift, 'track').x0;

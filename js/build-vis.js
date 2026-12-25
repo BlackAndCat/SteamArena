@@ -238,3 +238,4 @@ SA.BUILD_VIS += '+arena-goals-audio-fade'; // 暂隐出战独白、纵列直显�
 SA.BUILD_VIS += '+pano-crowd-score-hide'; // 隐藏超时裁决比分、四面无缝全景裁切、四面均衡与追车动态观众及窄屏车间自适应。
 SA.BUILD_VIS += '+tether-rmb-release'; // 战斗右键松开己方铁链、主动松钩播放收链动画并在绞盘旁提示。
 SA.BUILD_VIS += '+git-release-clean-ui'; // 正式版入口移除开发者模式、操作一览与页面管理悬浮条，撤销键左贴补位。
+SA.BUILD_VIS += '+goals-green-red-gold'; // 额外奖励按绿红金三色区分稀有度，高难零件悬赏在战报揭晓并高亮入库。

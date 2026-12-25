@@ -188,3 +188,4 @@ SA.BUILD_SYS += '+bucket-nerf-goal-sort'; // 下调铲斗攻击力并按奖励�
 SA.BUILD_SYS += '+ai-tempo-topple-cap'; // AI 开场蓄势递进节奏、再调低铲斗、撞击扩散限 2 格内、真实持续推翻与后方阻挡防翻。
 SA.BUILD_SYS += '+tether-mutual-release'; // 增强鱼叉绞盘控制力、落实质量与抓地相互拉拽及主动松链接口。
 SA.BUILD_SYS += '+git-release-entry'; // 主入口切换正式版并保留全部已入库正式音画体验。
+SA.BUILD_SYS += '+goals-tiers-parts'; // 海选出线前隐藏冠军赛，取消无伤获胜，新增绿红金三档奖励机制与高难随机已解锁部件奖励。

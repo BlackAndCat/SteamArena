@@ -733,29 +733,127 @@ SA.S = (() => {
     return { goal, goalHard: hard, goalValue: values[goal], bonus: Math.round((hard ? 35 : 20) * (1 + level * 0.5) / 5) * 5 };
   }
 
-  // 商业签同时提供三项。沿用签位的随机数，换回同一套车不会重抽。
+  // 从当前已解锁模块中挑选价格与目标奖金大致对等的随机零件（含合理材质档位）。
+  function pickBonusPart(targetValue, roll) {
+    const unlocked = [...(SA.Camp?.shopMods?.() || [])].filter(id => {
+      const m = SA.MODULES[id];
+      return m && !m.unique && m.price > 0;
+    });
+    if (!unlocked.length) return null;
+    const maxMt = Math.min(SA.MATS.length - 1, Math.max(1, SA.Camp?.maxMat?.() || 1));
+    const choices = [];
+    for (const id of unlocked) {
+      const basePrice = SA.MODULES[id].price || 20;
+      const minMt = SA.minMt ? SA.minMt(id) : 1;
+      const hiMt = Math.min(SA.maxMt ? SA.maxMt(id) : maxMt, maxMt);
+      for (let mt = minMt; mt <= hiMt; mt++) {
+        const mult = 1 + (SA.MATS[mt]?.cost || 0);
+        const price = Math.round(basePrice * mult);
+        choices.push({ id, mt, price, diff: Math.abs(price - targetValue) / Math.max(20, targetValue) });
+      }
+    }
+    if (!choices.length) return null;
+    choices.sort((a, b) => a.diff - b.diff || a.price - b.price);
+    const band = choices.filter(c => c.price >= targetValue * 0.55 && c.price <= targetValue * 1.55);
+    const pool = (band.length ? band : choices).slice(0, Math.min(6, (band.length ? band : choices).length));
+    const pick = pool[Math.floor((((roll * 73.137) % 1) + 1) % 1 * pool.length)];
+    return { id: pick.id, mt: pick.mt, count: 1, value: pick.price };
+  }
+
+  // 商业签同时提供三项：取消「无伤获胜」，改为绿（常规）/ 红（高难）/ 金（极稀有）三档。
+  // 高难金色悬赏（少量高难红色）改为发放价值大致对等的随机已解锁模块零件。
   function commercialGoals(vehicle, roll, level) {
-    const first = raceGoal(vehicle, roll, level), goals = [first];
-    if (first.goal === 'ramDamage') first.goalValue = 25;
-    const add = (goal, goalValue, goalHard = false) => {
-      if (goals.length >= 3 || goals.some(g => g.goal === goal)) return;
-      goals.push({ goal, goalValue, goalHard, bonus: Math.round((goalHard ? 35 : 20) * (1 + level * 0.5) / 5) * 5 });
-    };
-    let ram = false, bucket = false, guns = false;
-    SA.V.each(d.vehicle, (cell, r) => {
+    const r = (k) => (((roll * (13.37 + k * 7.91) + k * 0.317) % 1) + 1) % 1;
+    let ram = false, bucket = false, guns = 0, parts = 0, hp = 0;
+    SA.V.each(d.vehicle, (cell, row) => {
       if (!SA.V.alive(cell)) return;
       if (SA.isRam(cell.id) || cell.id === 'biped' || SA.MODULES[cell.id].knight === 'melee') ram = true;
-      if (cell.id === 'bucket' && r === SA.K.ROWS - 2) bucket = true;
+      if (cell.id === 'bucket' && row === SA.K.ROWS - 2) bucket = true;
     });
-    SA.V.each(vehicle, (cell, r, c, layer) => { if (layer === 'body' && SA.isGun(cell.id)) guns = true; });
-    if (bucket && SA.Battle?.canScoopOver?.(d.vehicle, vehicle)) add('topple', 1, true);
-    if (ram && !first.goal.startsWith('ram')) add('ramDamage', 25);
-    add('unhurt', 1, true);
-    add('quick', 50);
-    if (guns && first.goal !== 'intactGun') add(roll < 0.25 ? 'gun' : 'intactGun', 1);
-    // 没有远程武器可击毁的对手，改看本场实伤。
-    add('damage', 25);
-    goals.sort((a, b) => (a.bonus || 0) - (b.bonus || 0));
+    SA.V.each(vehicle, (cell, row, col, layer) => {
+      if (layer !== 'body') return;
+      parts++; hp += SA.V.maxHp(cell);
+      if (SA.isGun(cell.id)) guns++;
+    });
+
+    const scale = 1 + level * 0.5;
+    const greenPay = () => Math.round(20 * scale / 5) * 5;
+    const redPay = () => Math.round(40 * scale / 5) * 5;
+    const goldVal = () => Math.round(65 * scale / 5) * 5;
+
+    const goals = [];
+    const add = (goal, goalValue, grade, partRoll = null) => {
+      if (goals.length >= 3 || goals.some(g => g.goal === goal)) return false;
+      const isGold = grade === 'gold', isRed = grade === 'red';
+      const wantPart = isGold || (isRed && partRoll != null && partRoll < 0.24);
+      const targetVal = isGold ? goldVal() : isRed ? redPay() : greenPay();
+      const part = wantPart ? pickBonusPart(targetVal, partRoll ?? r(goals.length + 5)) : null;
+      const entry = {
+        goal,
+        goalValue,
+        grade,
+        goalHard: isRed || isGold,
+        bonus: part ? 0 : targetVal,
+        rewardKind: part ? 'part' : 'money',
+        rewardValue: part ? part.value : targetVal,
+      };
+      if (part) entry.rewardPart = { id: part.id, mt: part.mt, count: 1, value: part.value };
+      goals.push(entry);
+      return true;
+    };
+
+    const canScoop = bucket && SA.Battle?.canScoopOver?.(d.vehicle, vehicle);
+    // 1. 极稀有金色悬赏（约 22% 概率刷出，奖励随机已解锁部件）
+    if (r(1) < 0.22) {
+      const goldPool = [
+        ['cleanSweep', 30],
+        ['blitz', 18],
+        ['forceSurrender', 1],
+      ];
+      if (ram) goldPool.push(['ramForced', 1]);
+      if (canScoop) goldPool.push(['topple', 1]);
+      const pick = goldPool[Math.floor(r(2) * goldPool.length)];
+      add(pick[0], pick[1], 'gold', r(9));
+    }
+
+    // 2. 若带铲斗且可掀翻对手，保留掀翻目标（红档，避免与金色重复）
+    if (canScoop) add('topple', 1, 'red', r(10));
+
+    // 3. 红色高难目标（多样化：零掉件、护舱、不拆武器狙杀、速胜、多枪击毁、重撞）
+    const redPool = [
+      ['noLoss', 1],
+      ['cockpitIntact', 1],
+      ['quick', 25],
+    ];
+    if (guns >= 1) redPool.push(['intactGun', 1]);
+    if (guns >= 2) redPool.push(['gun', Math.min(2, guns)]);
+    if (ram) redPool.push(['ramPeak', Math.max(15, Math.round(hp * 0.16))]);
+    if (ram && parts >= 3) redPool.push(['ramParts', 2]);
+    if (!goals.some(g => g.grade === 'red')) {
+      const pick = redPool[Math.floor(r(3) * redPool.length)];
+      add(pick[0], pick[1], 'red', r(11));
+    }
+
+    // 4. 绿色常规目标（拆件、控温、拆枪、撞伤、伤害、50秒内胜）
+    const greenPool = [
+      ['damage', Math.max(25, Math.round(hp * 0.25 / 5) * 5)],
+      ['quick', 50],
+      ['keepCool', 1],
+    ];
+    if (parts >= 3) greenPool.push(['breakParts', Math.min(3, Math.max(2, Math.floor(parts / 3)))]);
+    if (guns >= 1) greenPool.push(['gun', 1]);
+    if (ram) greenPool.push(['ramDamage', 25]);
+    const startIdx = Math.floor(r(4) * greenPool.length);
+    for (let i = 0; i < greenPool.length && goals.length < 3; i++) {
+      const [g, v] = greenPool[(startIdx + i) % greenPool.length];
+      add(g, v, 'green');
+    }
+    // 兜底补满 3 条不重复目标
+    for (const [g, v] of redPool) if (goals.length < 3) add(g, v, 'red');
+    for (const [g, v] of [['damage', 25], ['quick', 50], ['keepCool', 1], ['noLoss', 1]]) if (goals.length < 3) add(g, v, 'green');
+
+    const rankOf = g => g.grade === 'gold' ? 2 : g.grade === 'red' ? 1 : 0;
+    goals.sort((a, b) => rankOf(a) - rankOf(b) || (a.rewardValue || a.bonus || 0) - (b.rewardValue || b.bonus || 0));
     return goals;
   }
 
@@ -796,7 +894,9 @@ SA.S = (() => {
   function commercialBonus(ticket, res) {
     if (ticket.claimed || res.retreated) return {};
     const win = res.win && !res.draw, ram = res.ram || {};
-    const broken = (res.dealtParts || []).filter(part => part.destroyed && SA.isGun(part.id));
+    const allBroken = (res.dealtParts || []).filter(part => part.destroyed);
+    const broken = allBroken.filter(part => SA.isGun(part.id));
+    const noLoss = win && !(res.losses && res.losses.length);
     const earned = (ticket.goals || [ticket]).filter(g => {
       if (g.claimed) return false;
       const v = g.goalValue || 1;
@@ -804,7 +904,14 @@ SA.S = (() => {
         case 'gun': return broken.length >= v;
         case 'intactGun': return win && Number.isFinite(res.time) && Array.isArray(res.dealtParts) && !broken.length;
         case 'quick': return win && Number.isFinite(res.time) && res.time <= v;
-        case 'unhurt': return win && res.taken === 0;
+        case 'blitz': return win && Number.isFinite(res.time) && res.time <= v;
+        case 'unhurt': return win && res.taken === 0; // 仅兼容旧赛票
+        case 'breakParts': return allBroken.length >= v;
+        case 'keepCool': return win && res.noOverheat === true;
+        case 'noLoss': return noLoss;
+        case 'cockpitIntact': return win && res.flawless === true;
+        case 'forceSurrender': return win && res.surrendered === true;
+        case 'cleanSweep': return noLoss && Number.isFinite(res.time) && res.time <= v;
         case 'topple': return win && res.toppled === true;
         case 'damage': return res.dealt >= v;
         case 'ramDamage': return ram.damage >= v;
@@ -815,7 +922,8 @@ SA.S = (() => {
         default: return false;
       }
     });
-    return { earned, bonus: earned.reduce((sum, g) => sum + (g.bonus || 0), 0) };
+    const parts = earned.filter(g => g.rewardKind === 'part' && g.rewardPart).map(g => g.rewardPart);
+    return { earned, parts, bonus: earned.reduce((sum, g) => sum + (g.rewardKind === 'part' ? 0 : (g.bonus || 0)), 0) };
   }
 
   // 暂拒按晋级节点锁存，花掉现金、拆低车评或故意输掉都不能解锁；通关后没有下一节点，恢复自由参赛。
@@ -1185,7 +1293,7 @@ SA.S = (() => {
         const ticket = commercialTicket(res.opts);
         if (!res.replay || !ticket) return { lines, pre, money0 };
         const prize = ticket.prize ?? commercialPrize(ticket.tier, ticket.slot, ticket.promotions);
-        const { bonus = 0, earned = [] } = commercialBonus(ticket, res);
+        const { bonus = 0, earned = [], parts = [] } = commercialBonus(ticket, res);
         delete d.commercialTicket;
         d.battles++;
         raceDamage(res);
@@ -1203,6 +1311,10 @@ SA.S = (() => {
         for (const goal of earned) goal.claimed = true;
         d.money += bonus;
         if (bonus) lines.push(SA.Config.text('league_bonus_pay', formatMoney(bonus)));
+        let received = [];
+        if (parts.length) {
+          received = SA.Camp.giveItems(parts.map(p => ({ id: p.id, mt: p.mt || 1, count: p.count || 1 })), lines);
+        }
         if (res.win && !res.draw) {
           record.wins++; record.streak++;
           d.money += prize;
@@ -1211,7 +1323,7 @@ SA.S = (() => {
         const closed = commercialClosed();
         save();
         const retryCommercial = !closed && !res.win && !ticket.rematch ? commercialRematch(ticket, res.opts) : null;
-        return { lines, pre, money0, basePrize: res.win && !res.draw ? prize : 0, bonus, earned, retryCommercial, repairFree: false };
+        return { lines, pre, money0, basePrize: res.win && !res.draw ? prize : 0, bonus, earned, received, retryCommercial, repairFree: false };
       }
       const key = /^(\d+),(\d+)$/.exec(String(res.opts?.stageKey || ''));
       stage = key && SA.Camp.stage(+key[1], +key[2]);

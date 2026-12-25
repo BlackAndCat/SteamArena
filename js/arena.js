@@ -13,8 +13,8 @@ SA.Arena = (() => {
     ['tour', 'arena_d152ba4020fe', 'season'], ['route', 'route_tab', 'route']];
   function modes() {
     if (SA.Camp.crownWins() < 3) return [MODES.find(([id]) => id === 'camp')];
-    // 教程结束即可自由试车，友谊赛不占商业赛和海选的签位。
-    if (!SA.Camp.qualified()) return MODES.slice(0, 4);
+    // 打完海选赛出线之前隐藏冠军赛，只开放商业赛、海选赛与友谊赛。
+    if (!SA.Camp.qualified()) return MODES.filter(([id]) => ['commercial', 'qualifier', 'friendly'].includes(id));
     // 出线后保留海选页，名单由已打赢的签组成，不再另开复赛入口。
     const open = new Set(['camp', 'commercial', 'friendly']), qualifiers = d().camp.qualifiers;
     if (qualifiers?.draws?.length || qualifiers?.history?.length) open.add('qualifier');
@@ -62,7 +62,7 @@ SA.Arena = (() => {
     // 跳过教程后第一次从车间出战定位到首签。抽签后照常保留玩家自己选择的页签。
     else if (d().opening?.skipped && !d().camp.qualifiers && SA.Camp.crownWins() === 3) st.mode = 'qualifier';
     else if (SA.S.isRouteMode()) st.mode = 'route';
-    if (!modes().some(([k]) => k === st.mode)) st.mode = 'camp';
+    if (!modes().some(([k]) => k === st.mode)) st.mode = modes()[0]?.[0] || 'camp';
     // 当前玩法保留到车间、返院和重载，普通战役页签恢复金币经济。
     selectPlayMode(st.mode);
     SA.BattleAudio?.prepare?.(d().vehicle);
@@ -505,15 +505,23 @@ SA.Arena = (() => {
     ];
     return out;
   }
-  // 额外奖励纵向排成一列，直接显示目标文字，按奖励金额从小到大排序。
+  // 额外奖励纵向排成一列，按绿/红/金三档区分颜色，按奖励等价从小到大排序。
   function bonusList(e) {
-    const goals = (e.goals || (e.goal && e.bonus ? [e] : [])).slice().sort((a, b) => (a.bonus || 0) - (b.bonus || 0));
+    const rankOf = g => g.grade === 'gold' ? 2 : (g.grade === 'red' || g.goalHard) ? 1 : 0;
+    const valOf = g => g.rewardValue || g.bonus || 0;
+    const goals = (e.goals || (e.goal && (e.bonus || e.rewardKind === 'part') ? [e] : []))
+      .slice().sort((a, b) => rankOf(a) - rankOf(b) || valOf(a) - valOf(b));
     if (!goals.length) return null;
     return h('div', { class: 'offer-goals', 'aria-label': SA.Config.text('league_goals') },
-      goals.map(g => h('div', { class: 'offer-goal' + (g.goalHard ? ' hard' : '') + (g.claimed ? ' claimed' : '') },
-        h('span', { class: 'offer-star', 'aria-hidden': 'true' }, '★'),
-        h('b', {}, g.claimed ? '✓' : '+' + money(g.bonus)),
-        h('span', { class: 'offer-goal-text' }, SA.Config.text('league_goal_' + g.goal, g.goalValue)))));
+      goals.map(g => {
+        const grade = g.grade || (g.goalHard ? 'red' : 'green');
+        const isPart = g.rewardKind === 'part';
+        const badgeText = g.claimed ? '✓' : isPart ? SA.Config.text('league_reward_part') : '+' + money(g.bonus);
+        return h('div', { class: `offer-goal grade-${grade}${g.goalHard ? ' hard' : ''}${isPart ? ' part-reward' : ''}${g.claimed ? ' claimed' : ''}` },
+          h('span', { class: 'offer-star', 'aria-hidden': 'true' }, grade === 'gold' ? '✦' : '★'),
+          h('b', {}, badgeText),
+          h('span', { class: 'offer-goal-text' }, SA.Config.text('league_goal_' + g.goal, g.goalValue)));
+      }));
   }
   // 出战前要处理的：红笔手写 + 按钮
   function readiness(s, repairOnly = false) {
