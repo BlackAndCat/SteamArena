@@ -1239,6 +1239,7 @@
     "ui_fdd2cea6a21d": "Speed {{0}}",
     "ui_pay_confirm": "Confirm",
     "ui_repair_free_done": "This match's vehicle has been repaired for free",
+    "ui_smithy_free_repair": "Just remember to spread the word about my smithy once you make it big.",
     "vehicle_00ad5972b1d4": "{{0}} must be directly in front of {{1}} (to its right)",
     "vehicle_03c3bbe5dda8": "Top-heavy biped; increased walking sway",
     "vehicle_064c258235ab": "Unsupported: The entire side gun must be mounted on body modules",
@@ -2710,6 +2711,142 @@
     {
       "source": "「{{0}}」在竞技场外击败了「{{1}}」。",
       "value": "\"{{0}}\" defeated \"{{1}}\" outside the arena."
+    },
+    {
+      "source": "驾驶员工坊",
+      "value": "Crew workshop"
+    },
+    {
+      "source": "工坊线",
+      "value": "Workshop line"
+    },
+    {
+      "source": "驾驶员线",
+      "value": "Driver line"
+    },
+    {
+      "source": "购买",
+      "value": "Buy"
+    },
+    {
+      "source": "已启用",
+      "value": "Owned"
+    },
+    {
+      "source": "洗点驾驶员线",
+      "value": "Respec driver line"
+    },
+    {
+      "source": "重装甲改造",
+      "value": "Heavy armor refit"
+    },
+    {
+      "source": "倾斜装甲",
+      "value": "Sloped armor"
+    },
+    {
+      "source": "缓冲壁垒",
+      "value": "Buffer bulwark"
+    },
+    {
+      "source": "隔热石棉",
+      "value": "Heat insulation"
+    },
+    {
+      "source": "精打细算 I",
+      "value": "Tight budget I"
+    },
+    {
+      "source": "精打细算 II",
+      "value": "Tight budget II"
+    },
+    {
+      "source": "精打细算 III",
+      "value": "Tight budget III"
+    },
+    {
+      "source": "煤水统筹 I",
+      "value": "Fuel planning I"
+    },
+    {
+      "source": "煤水统筹 II",
+      "value": "Fuel planning II"
+    },
+    {
+      "source": "煤水统筹 III",
+      "value": "Fuel planning III"
+    },
+    {
+      "source": "特殊回收 I",
+      "value": "Special salvage I"
+    },
+    {
+      "source": "特殊回收 II",
+      "value": "Special salvage II"
+    },
+    {
+      "source": "特殊回收 III",
+      "value": "Special salvage III"
+    },
+    {
+      "source": "黑色渠道 I",
+      "value": "Black channel I"
+    },
+    {
+      "source": "黑色渠道 II",
+      "value": "Black channel II"
+    },
+    {
+      "source": "黑色渠道 III",
+      "value": "Black channel III"
+    },
+    {
+      "source": "装甲铁壁 I",
+      "value": "Armor bulwark I"
+    },
+    {
+      "source": "装甲铁壁 II",
+      "value": "Armor bulwark II"
+    },
+    {
+      "source": "装甲铁壁 III",
+      "value": "Armor bulwark III"
+    },
+    {
+      "source": "发条自动化 I",
+      "value": "Clockwork automation I"
+    },
+    {
+      "source": "发条自动化 II",
+      "value": "Clockwork automation II"
+    },
+    {
+      "source": "发条自动化 III",
+      "value": "Clockwork automation III"
+    },
+    {
+      "source": "重炮攻坚 I",
+      "value": "Siege guns I"
+    },
+    {
+      "source": "重炮攻坚 II",
+      "value": "Siege guns II"
+    },
+    {
+      "source": "重炮攻坚 III",
+      "value": "Siege guns III"
+    },
+    {
+      "source": "灵活舵手 I",
+      "value": "Agile helmsman I"
+    },
+    {
+      "source": "灵活舵手 II",
+      "value": "Agile helmsman II"
+    },
+    {
+      "source": "灵活舵手 III",
+      "value": "Agile helmsman III"
     }
   ]
 }

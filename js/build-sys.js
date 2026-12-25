@@ -192,3 +192,4 @@ SA.BUILD_SYS += '+goals-tiers-parts'; // 海选出线前隐藏冠军赛，取消
 SA.BUILD_SYS += '+steam-flame-white-mist'; // 强化蒸汽喷射器与喷火器传热并随材料缩放，车前生成滞留热白雾加速升温40%并干扰火炮散布扇形。
 SA.BUILD_SYS += '+playtest-hotfixes-bank-cap'; // 修复机枪上格炮管被装甲遮挡仍开火与战斗NaN卡顿；回归银行贷款、商业赛进度封顶与评分联动奖金、首败免费换对手及重试自动修理。
 SA.BUILD_SYS += '+betting-streak-odds+qualifier-new-parts'; // 开放全赛事赛前下注（连胜降赔、连败升赔、硬封顶3倍与单注上限），海选三轮改为逐轮解锁教程未出现的新零件（小臼炮、蒸汽霰弹炮、蒸汽喷射器）。
+SA.BUILD_SYS += '+stage2-armor-autoload-upgrades'; // 阶段 2：材质装甲、重装甲分支、轻武器装弹机限制、巨炮净空、蒸汽/喷火器、经济兜底与双线升级树。

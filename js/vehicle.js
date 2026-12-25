@@ -152,7 +152,8 @@ SA.V = (() => {
       L[r * 2][c * 2] = SA.newCell(cell.id, t);
       if (cell.id === 'armor' && L[r * 2][c * 2 + 1] && L[r * 2][c * 2 + 1].id === 'armor') L[r * 2][c * 2 + 1] = SA.newCell('armor', t);
     }
-    return migratePressure(normalizeChassis(v), true);
+    // ASCII 关卡车属于作者构筑。旧格式若带有重武器装弹机，直接移除失效件，不把作者车辆污染到玩家库存。
+    return migratePressure(normalizeAutoloaders(normalizeChassis(v), false), true);
   }
   // 旧数据里的一块 2×2 铁装甲 → 并排两块 1×2（右边那块复制材料、改装和耐久），占满原来的格子
   function widenArmor(v) {
@@ -166,13 +167,13 @@ SA.V = (() => {
     return v;
   }
   // 大格网格（6 × 8，每格一个模块对象）→ 子格载具
-  function fromBig(name, body, side, lim) {
+  function fromBig(name, body, side, lim, keepInvalid = true) {
     const v = create(name);
     v.pv = undefined;
     if (lim) v.lim = lim;
     for (const [layer, g] of [['body', body], ['side', side || []]])
       g.forEach((row, r) => row.forEach((cell, c) => { if (cell) v[layer][r * 2][c * 2] = SA.fixCell(cell); }));
-    return migratePressure(migrateSide(normalizeChassis(widenArmor(v))));
+    return migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(widenArmor(v))), keepInvalid));
   }
   // 只迁移本次换层的五种旧主体件；原位置侧挂已被占用时退库，避免覆盖现有模块。
   function migrateSide(v) {
@@ -189,7 +190,9 @@ SA.V = (() => {
   // 旧存档（6 × 8 大格）→ 子格；所有读入车辆解除旧战役扩建限位。
   function migrate(v) {
     if (!v || !v.body) return v;
-    const out = v.body.length === K.ROWS ? migratePressure(migrateSide(normalizeChassis(v.av ? v : widenArmor(v)))) : fromBig(v.name, v.body, v.side);
+    const out = v.body.length === K.ROWS
+      ? migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(v.av ? v : widenArmor(v))), true))
+      : fromBig(v.name, v.body, v.side);
     out.lim = fullGrid();
     return out;
   }
@@ -310,6 +313,7 @@ SA.V = (() => {
 
   // 挂点说明和实际摆放共用同一份装甲名单。按部件宽高过滤，避免让玩家拿四片小甲拼凑侧炮位置。
   const sideArmor = ['plate', 'armor', 'armor_heavy'];
+  const autoloaderHosts = new Set(['cannon_s', 'mortar_s', 'mg_s', 'mg', 'mg2', 'mg_heavy', 'side_cannon']);
   function mountHint(id, error = false) {
     const m = M[id];
     if (m.layer !== 'side' || m.knight || m.legPart) return null;
@@ -329,10 +333,39 @@ SA.V = (() => {
     const hf = fp(host.cell.id), hm = M[host.cell.id];
     if (r < host.r || c < host.c || r + f.h > host.r + hf.h || c + f.w > host.c + hf.w) return null;
     if (id !== 'autoloader') return sideArmor.includes(host.cell.id) ? host : null;
-    if (hm.layer !== 'body' || !hm.dmg || hf.w * hf.h < 2) return null;
+    if (hm.layer !== 'body' || !hm.dmg || !autoloaderHosts.has(host.cell.id)) return null;
     if (['rocket_rack', 'steamjet', 'flamer'].includes(host.cell.id)
       || /rocket|steam|flame/.test(`${hm.proj || ''} ${hm.special || ''}`)) return null;
+    // 一门轻武器只接受一台装弹机，避免重复倍率和无限堆叠。
+    for (let sr = 0; sr < K.ROWS; sr++) for (let sc = 0; sc < K.COLS; sc++) {
+      const other = v.side[sr][sc];
+      if (!other || other.id !== 'autoloader' || (sr === r && sc === c)) continue;
+      const refs2 = box(sr, sc, f.w, f.h).map(([rr, cc]) => inGrid(rr, cc) && O[rr][cc]);
+      if (refs2[0] === host && refs2.every(o => o === host)) return null;
+    }
     return host;
+  }
+  function isAutoloaded(v, r, c, layer = 'body') {
+    if (layer !== 'body') return false;
+    const O = occ(v, 'body'), host = O[r]?.[c];
+    if (!host || !autoloaderHosts.has(host.cell.id)) return false;
+    return eachSideAutoloader(v, loader => sideHost(v, 'autoloader', loader.r, loader.c, O) === host);
+  }
+  function eachSideAutoloader(v, test) {
+    for (let r = 0; r < K.ROWS; r++) for (let c = 0; c < K.COLS; c++)
+      if (v.side[r][c]?.id === 'autoloader' && test({ cell: v.side[r][c], r, c })) return true;
+    return false;
+  }
+  // 旧关卡车或分享码里的重炮装弹机按新白名单迁出。玩家存档保留为迁移库存，作者关卡直接移除失效件。
+  function normalizeAutoloaders(v, keepInvalid = true) {
+    const O = occ(v, 'body'), invalid = [];
+    each(v, (cell, r, c, layer) => {
+      if (layer !== 'side' || cell.id !== 'autoloader' || sideHost(v, cell.id, r, c, O)) return;
+      v.side[r][c] = null;
+      if (keepInvalid) invalid.push(cell);
+    });
+    if (invalid.length) (v.migrationStock ||= []).push(...invalid);
+    return v;
   }
   // 同一门武器上的装弹机可叠加；损毁的装弹机不再提供倍率。
   function weaponReloadMul(v, r, c, layer = 'body') {
@@ -431,9 +464,8 @@ SA.V = (() => {
   function indirectFireBlocked(v, id, r, c, cell = null) {
     if (fireGunKind(id, cell) !== 'indirect') return null;
     const f = fp(id), body = occ(v, 'body'), side = occ(v, 'side');
-    const rr = r - 1;
-    if (rr < 0) return null;
-    for (let cc = c; cc < c + f.w; cc++) {
+    const top = id === 'cannon_giant' ? 0 : r - 1;
+    for (let rr = top; rr < r; rr++) for (let cc = c; cc < c + f.w; cc++) {
       const refs = [body[rr][cc], side[rr][cc]].filter(Boolean);
       const blocker = refs.find(o => o.cell !== cell && alive(o.cell));
       if (blocker) return { blocker, reason: SA.Config.text('vehicle_armory_indirect_front') };
@@ -456,8 +488,8 @@ SA.V = (() => {
     const O = occ(v, 'body'), cells = box(r, c, w, h);
     const obstruction = workingSpace(O, id, r, c, floorRow(v));
     if (obstruction) return no(obstruction);
-    const directFront = directFireFrontIssue(v, id, r, c, cell);
-    if (directFront && !allowFireConflict) return no(directFront);
+    const fireConflict = fireBlocked(v, id, r, c, cell);
+    if (fireConflict && !allowFireConflict) return no(fireConflict.reason);
     if (m.layer === 'side') {
       if (r + h > floorRow(v) && !legMount(v, id, r, c) && !bipedWaist(v, r, c, w, h) && !knightHip(v, id, r, h)) return no(SA.Config.text("vehicle_790b7c4b3a97"));
       const S = occ(v, 'side');
@@ -720,8 +752,8 @@ SA.V = (() => {
         if (m.layer === 'side') flag('body', r, c, '侧挂件必须放在侧挂层');
         const obstruction = workingSpace(O, cell.id, r, c, floor);
         if (obstruction) flag('body', r, c, obstruction);
-        const directFront = directFireFrontIssue(v, cell.id, r, c, cell);
-        if (directFront) flag('body', r, c, directFront);
+        const fireConflict = fireBlocked(v, cell.id, r, c, cell);
+        if (fireConflict) flag('body', r, c, fireConflict.reason);
         if (!boxInRegion(v, r, c, w, h)) flag('body', r, c, LOCKED);
         else if (m.layer === 'chassis') {
           if (r !== chassisRow(cell.id)) flag('body', r, c, SA.Config.text("vehicle_3ad9ab98b50f", `${m.name}`));
@@ -753,6 +785,8 @@ SA.V = (() => {
         const cell = v.side[r][c];
         if (!cell) continue;
         const { w, h } = fp(cell.id), host = sideHost(v, cell.id, r, c, O);
+        // 旧车可能在新白名单生效前把装弹机挂在重武器上。正常入口会先迁出，直接读入的旧夹具忽略该失效件，避免它阻断整车出战。
+        if (cell.id === 'autoloader' && !host) continue;
         const obstruction = workingSpace(O, cell.id, r, c, floor);
         if (obstruction) flag('side', r, c, obstruction);
         if (bipedOnly(cell.id, cell) && !isBiped) flag('side', r, c, KNIGHT_ONLY);
@@ -823,8 +857,10 @@ SA.V = (() => {
     const usable = id => weapons.some(w => w.cell.id === id && !w.blocked);
     let sel = groups.includes(selected) ? selected : groups[0] || null;
     if (sel && !usable(sel)) sel = groups.find(usable) || sel;
-    const autoGroups = groups.filter(id => id !== sel && usable(id)).slice(0, Math.max(0, drivers - 1));
-    return { groups, selected: sel, autoGroups, loaders: Math.max(0, drivers), assistRate: 0.5 };
+    const automatic = groups.filter(id => weapons.some(w => w.cell.id === id && w.autoloaded && !w.blocked));
+    const crewGroups = groups.filter(id => id !== sel && usable(id)).slice(0, Math.max(0, drivers - 1));
+    const autoGroups = [...new Set([...automatic, ...crewGroups])];
+    return { groups, selected: sel, autoGroups, automatic, loaders: Math.max(0, drivers), assistRate: 0.5 };
   }
 
   // 超额需求按锅炉实际供给计算。供能充足不封顶加速器，超出一半时停车、装填降至 5%。
@@ -976,7 +1012,7 @@ SA.V = (() => {
     // 同型炮共享瞄点，前后排都计入可用火力。驾驶员数量决定同时操控的组数。
     const crew = crewPlan(weapons, s.drivers, null);
     s.gunGroups = crew.groups.length;
-    s.crewedGroups = s.drivers && crew.selected ? 1 + crew.autoGroups.length : 0;
+    s.crewedGroups = new Set([...(crew.automatic || []), ...(crew.selected ? [crew.selected] : [])]).size;
     // 纸面持续产出与战斗共用逐门并行、富余人员辅助的口径；单门装填速率最多 1.5 倍。
     const crewRate = weapons.length ? (Math.min(crew.loaders, weapons.length)
       + crew.assistRate * Math.min(Math.max(0, crew.loaders - weapons.length), weapons.length)) / weapons.length : 0;
@@ -1085,6 +1121,7 @@ SA.V = (() => {
       b[layer][r][c] = { id: cell.id, mt: cell.mt || 1, lv: cell.lv || 0, hp: fullHp ? max : Math.min(max, hp), max };
       if (cell.mountOrder) b[layer][r][c].mountOrder = cell.mountOrder;
       if (cell.refit) b[layer][r][c].refit = cell.refit;
+      if (cell.armorTrait) b[layer][r][c].armorTrait = cell.armorTrait;
       if (cell.look) b[layer][r][c].look = cell.look;
       if (cell.unique) b[layer][r][c].unique = cell.unique;
     });
@@ -1094,7 +1131,10 @@ SA.V = (() => {
   // 布局（本地蓝图用）：原样记录每个模块的锚点，悬空的也保留。g: 2 = 子格坐标（没有 g 的旧蓝图是大格坐标，读的时候 ×2）
   function layout(v) {
     const b = [], s = [];
-    each(v, (cell, r, c, layer) => (layer === 'body' ? b : s).push(cell.look || cell.unique ? [r, c, cell.id, { look: cell.look, unique: cell.unique }] : [r, c, cell.id]));
+    each(v, (cell, r, c, layer) => {
+      const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}) };
+      (layer === 'body' ? b : s).push(Object.keys(variant).length ? [r, c, cell.id, variant] : [r, c, cell.id]);
+    });
     return { b, s, g: 2, a: ARMOR_VER, pv: PRESSURE_VER, ms: v.migrationStock || [] };
   }
   // 迁移退库也是外部蓝图的一部分：未知模块或非法数值不能进入后续补购规划。
@@ -1104,6 +1144,7 @@ SA.V = (() => {
       && (cell.mt == null || (Number.isInteger(cell.mt) && cell.mt >= 1 && cell.mt <= SA.MAT_MAX))
       && (cell.lv == null || (Number.isInteger(cell.lv) && cell.lv >= 0 && cell.lv <= K.UP_MAX))
       && (cell.refit == null || (Number.isInteger(cell.refit) && cell.refit >= 0 && cell.refit <= K.UP_MAX && (!cell.refit || !!SA.refitKind(SA.liveId(cell.id)))))
+      && (cell.armorTrait == null || (cell.id === 'armor_heavy' && ['slope', 'buffer', 'insulation'].includes(cell.armorTrait)))
       && Number.isFinite(cell.hp) && cell.hp >= 0
       && (cell.max == null || (Number.isFinite(cell.max) && cell.max > 0));
     if (!valid) return false;
@@ -1129,7 +1170,8 @@ SA.V = (() => {
           || (layerOf(SA.liveId(id)) !== layer && !(layer === 'body' && MOVED_TO_SIDE.has(SA.liveId(id)))) || anchors.has(`${r},${c}`)) return false;
         if (variant != null && (typeof variant !== 'object' || Array.isArray(variant)
           || (variant.look != null && typeof variant.look !== 'string')
-          || (variant.unique != null && typeof variant.unique !== 'string'))) return false;
+          || (variant.unique != null && typeof variant.unique !== 'string')
+          || (variant.armorTrait != null && (id !== 'armor_heavy' || !['slope', 'buffer', 'insulation'].includes(variant.armorTrait))))) return false;
         anchors.add(`${r},${c}`);
       }
     }
@@ -1142,15 +1184,20 @@ SA.V = (() => {
       for (const [r, c, id, variant] of list)
         if (M[id] && inGrid(r * k, c * k) && (layerOf(SA.liveId(id)) === layer || (layer === 'body' && MOVED_TO_SIDE.has(SA.liveId(id))))) {
           const cell = SA.newCell(id);
-          if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; }
+          if (variant) {
+            if (variant.look) cell.look = variant.look;
+            if (variant.unique) cell.unique = variant.unique;
+            if (variant.armorTrait) cell.armorTrait = variant.armorTrait;
+          }
           v[layer][r * k][c * k] = SA.fixCell(cell);
         }
     v.pv = L.pv;
     // 兼容曾经保存的污染蓝图：保留正常构筑，只过滤无法规划的迁移退库项。
-    return migratePressure(migrateSide(normalizeChassis(L.a === ARMOR_VER ? v : widenArmor(v))));
+    // 蓝图来自玩家或外部分享。失效装弹机保留到迁移库存，交给车间的库存归并流程处理。
+    return migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(L.a === ARMOR_VER ? v : widenArmor(v))), true));
   }
   // 完整模块清单 [层(0 主体 / 1 侧挂), 行, 列, id, 材料, 改装等级] → 载具（进化报告用；分享码不记材料和改装）
-  function fromCells(name, cells) {
+  function fromCells(name, cells, keepInvalid = false) {
     const v = create(name);
     for (const [l, r, c, id, mt, lv, variant] of cells || []) {
       const live = SA.liveId(id);
@@ -1158,11 +1205,12 @@ SA.V = (() => {
       const cell = SA.newCell(live, mt || 1);
       // 进化报告的实例变体保留独立改造等级；分享码仍沿用不记录材料和强化的既有协议。
       if (variant?.refit) { cell.refit = variant.refit; SA.fixCell(cell); cell.hp = maxHp(cell); }
+      if (variant?.armorTrait) { cell.armorTrait = variant.armorTrait; SA.fixCell(cell); cell.hp = maxHp(cell); }
       if (lv) { cell.lv = lv; cell.hp = maxHp(cell); }
-      if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; }
+      if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; }
       v[l ? 'side' : 'body'][r][c] = SA.fixCell(cell);
     }
-    return migratePressure(migrateSide(normalizeChassis(v)), true);
+    return migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(v)), keepInvalid), true);
   }
   // 友谊赛和试驾都只操作副本。保留车间里的改造、缺损和材料，连已报废件也只在副本中临时复原。
   function repairedCopy(v) {
@@ -1184,7 +1232,10 @@ SA.V = (() => {
   // 分享码：SA2.<base64>（子格坐标）；旧的 SA1 码是大格坐标，照样能读
   function encode(v) {
     const b = [], s = [];
-    each(v, (cell, r, c, layer) => (layer === 'body' ? b : s).push(cell.look || cell.unique ? [r, c, SA.MODULE_ORDER.indexOf(cell.id), { look: cell.look, unique: cell.unique }] : [r, c, SA.MODULE_ORDER.indexOf(cell.id)]));
+    each(v, (cell, r, c, layer) => {
+      const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}) };
+      (layer === 'body' ? b : s).push(Object.keys(variant).length ? [r, c, SA.MODULE_ORDER.indexOf(cell.id), variant] : [r, c, SA.MODULE_ORDER.indexOf(cell.id)]);
+    });
     const json = JSON.stringify({ n: v.name, b, s, a: ARMOR_VER, pv: PRESSURE_VER, ms: v.migrationStock || [] });
     return 'SA2.' + btoa(unescape(encodeURIComponent(json)));
   }
@@ -1222,12 +1273,12 @@ SA.V = (() => {
           const id = SA.MODULE_ORDER[i];
           if (!id || !inGrid(r, c)) continue;
           const cell = SA.newCell(SA.liveId(id));
-          if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; }
+          if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; }
           const layer = layerOf(cell.id), f = fp(cell.id);
           if (fits(r, c, f.w, f.h) && free(v, layer, r, c, f.w, f.h)) v[layer][r][c] = SA.fixCell(cell);
           else v.migrationStock.push(SA.fixCell(cell));
         }
-        return migratePressure(migrateSide(normalizeChassis(v)));
+        return migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(v)), true));
       }
       list = list.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
       let pending = list.filter(x => SA.MODULE_ORDER[x[2]] !== 'side_cannon').concat(list.filter(x => SA.MODULE_ORDER[x[2]] === 'side_cannon'));
@@ -1250,12 +1301,12 @@ SA.V = (() => {
         const id = SA.liveId(SA.MODULE_ORDER[i]), layer = layerOf(id), f = fp(id);
         if (layer !== 'side' && id !== 'pressure_chamber' && !bipedOnly(id)) continue;
         const cell = SA.newCell(id);
-        if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; }
+        if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; }
         SA.fixCell(cell);
         if (fits(r, c, f.w, f.h) && free(v, layer, r, c, f.w, f.h)) v[layer][r][c] = cell;
         else v.migrationStock.push(cell);
       }
-      return migratePressure(migrateSide(normalizeChassis(v)));
+      return migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(v)), true));
     } catch (e) { return null; }
   }
 
@@ -1304,5 +1355,5 @@ SA.V = (() => {
   }
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
-  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance };
+  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance };
 })();

@@ -136,6 +136,18 @@ SA.refitKind = (id) => {
 };
 SA.refitLevel = (cell) => SA.refitKind(cell?.id) && Number.isFinite(cell.refit)
   ? Math.max(0, Math.min(SA.K.UP_MAX, Math.floor(cell.refit))) : 0;
+// 重装甲的三种取舍改造只保留在实体字段上，旧的侧挂装甲仍按原模块兼容。
+SA.armorTrait = (cell) => {
+  if (!cell) return '';
+  if (cell.id === 'slope_armor') return 'slope';
+  if (cell.id === 'buffer_armor') return 'buffer';
+  if (cell.id !== 'armor_heavy') return '';
+  return ['slope', 'buffer', 'insulation'].includes(cell.armorTrait) ? cell.armorTrait : '';
+};
+SA.armorTraitInfo = (cell) => {
+  const trait = SA.armorTrait(cell), traits = SA.MODULES.armor_heavy?.armorTraits || {};
+  return trait ? { id: trait, ...(traits[trait] || {}) } : null;
+};
 SA.isBipedOnly = (cell) => !!(SA.MODULES[cell?.id]?.knight || cell?.id === 'mech_helm'
   || (SA.refitKind(cell?.id) === 'knight' && SA.refitLevel(cell) > 0));
 // 封存保留原编号和外观，旧车仍可解码。普通锅炉、水箱和冷却件只封存做过骑士改造的实例。
@@ -196,7 +208,7 @@ SA.fixIdentity = (cell) => {
 // mul 同步放大耐久、伤害、动力、水、冷却、撞击、活塞、承重、护甲和鱼叉强度。零件干重不变，扩容后的满水载重增加。
 // cost：从上一级升到这一级的费用 = 模块原价 × cost；tint / a / lite / dark：换色（'color' 混合保留原图明暗，再提亮 / 压暗）
 // 持续伤害率和单发伤害同样随材料放大；产热和射速仍沿用模块原值。
-const MAT_SCALED = ['hp', 'dmg', 'mineDamage', 'dmgPerSec', 'heatToEnemy', 'mistHeat', 'supply', 'water', 'cool', 'ram', 'punch', 'load', 'armor', 'tetherStrength'];
+const MAT_SCALED = ['hp', 'dmg', 'mineDamage', 'dmgPerSec', 'heatToEnemy', 'mistHeat', 'supply', 'water', 'cool', 'ram', 'punch', 'load', 'tetherStrength'];
 const modCache = new Map();
 // 某一格模块按材料放大后的定义：SA.mod(cell) 或 SA.mod(id, mt)
 SA.mod = (x, mt) => {
@@ -211,6 +223,10 @@ SA.mod = (x, mt) => {
     if (base.weaponBase) for (const key of ['elev', 'rest'])
       if (m[key] === undefined) m[key] = SA.MODULES[base.weaponBase][key];
     for (const k of MAT_SCALED) if (base[k]) m[k] = k === 'hp' || k === 'load' ? Math.round(base[k] * mul) : Math.round(base[k] * mul * 10) / 10;
+    if (base.armor) {
+      const armorMul = SA.MATS[mt].armorMul ?? mul;
+      m.armor = Math.round(base.armor * armorMul * 10) / 10;
+    }
     modCache.set(key, m);
   }
   // 唯一变体的明确承重按最终kg覆盖；克隆材料缓存，不能影响同档普通件或其它唯一腿。
@@ -254,9 +270,12 @@ SA.fixCell = (cell) => {
   if (!cell) return cell;
   // 不适用的字段删除；非法、负数和超上限等级在存档入口归一，缓存定义不受实例影响。
   const refit = SA.refitLevel(cell);
+  const armorTrait = SA.armorTrait(cell);
   if (refit) cell.refit = refit; else delete cell.refit;
   const unique = SA.fixIdentity(cell);
   const id = SA.materialId(SA.liveId(cell.id), cell.mt || 1);
+  if (id === 'armor_heavy' && armorTrait) cell.armorTrait = armorTrait;
+  else delete cell.armorTrait;
   // 公爵棱镜改成战胜公爵后开放的第四档，旧档已经拿到的第五档实物保留。
   const mt = unique ? (id === 'boss_lens' && cell.mt === 5 ? 5 : unique.mt) : Math.max(cell.mt || 1, SA.minMt(id));
   if (id === cell.id && mt === (cell.mt || 1)) return cell;

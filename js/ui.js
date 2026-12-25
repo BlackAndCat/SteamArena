@@ -1032,6 +1032,11 @@ SA.UI = (() => {
         SA.V.each(d.vehicle, cell => { if (cell.hp < SA.V.maxHp(cell)) damaged.push(cell); });
         const fixCost = damaged.reduce((sum, cell) => sum + SA.S.repairCost(cell), 0);
         if (!damaged.length || !fixCost) { finish(launch); return; }
+        if (SA.S.freeRepairIfBroke(damaged)) {
+          toast(SA.Config.text('ui_smithy_free_repair'));
+          finish(launch);
+          return;
+        }
         if (d.money >= fixCost) {
           SA.S.repairCells(damaged);
           SA.WarAudio?.ui('repair');
@@ -1174,6 +1179,15 @@ SA.UI = (() => {
         SA.WarAudio?.ui('repair');
         toast(freeRepair ? SA.Config.text("ui_54a224778a07", `${hurt.length}`) : SA.Config.text("ui_6da34172caea", `${hurt.length}`, `${money(cost)}`));
       };
+      const paidRepair = done => {
+        if (SA.S.freeRepairIfBroke(hurt)) {
+          toast(SA.Config.text('ui_smithy_free_repair'));
+          done();
+          return;
+        }
+        pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false,
+          onPaid: () => { fixAll(); done(); } });
+      };
       // 结算后保留剧情提示；去车间或下一场由玩家按钮决定，不强制启动教学。
       const after = () => { refresh(); story(backToBoard); };
       const gain = d.money - money0, net = gain - cost;
@@ -1195,7 +1209,7 @@ SA.UI = (() => {
           damage,
           !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
         ], [
-          !reportOnly && !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), dismiss()) : pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false, onPaid: () => { fixAll(); dismiss(); } }) } : null,
+          !reportOnly && !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), dismiss()) : paidRepair(dismiss) } : null,
           !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text('ui_b9b89cadaed4'), onClick: () => finish(() => SA.nav('garage')) } : null,
           ...challengeActions(finish),
         ].filter(Boolean), dismissLabel(!repairFree && hurt.length), dismiss, battlefield);
@@ -1216,7 +1230,7 @@ SA.UI = (() => {
         challenge ? resultArt(received, res) : null,
         damage,
       ], [
-        !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), after()) : pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, onPaid: () => { fixAll(); after(); } }) } : null,
+        !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), after()) : paidRepair(after) } : null,
         !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text("ui_b9b89cadaed4"), onClick: () => { SA.nav('garage'); story(() => {}); } } : null,
         ...challengeActions(next => { refresh(); story(next); }),
       ].filter(Boolean), dismissLabel(!repairFree && hurt.length), after);

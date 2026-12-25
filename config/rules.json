@@ -107,6 +107,53 @@
       0.2
     ]
   },
+  "upgradeTree": {
+    "driverRefundRate": 1,
+    "workshop": {
+      "repair": [
+        { "id": "repair_1", "name": "精打细算 I", "cost": 180, "effect": { "repairDiscount": 0.08 } },
+        { "id": "repair_2", "name": "精打细算 II", "cost": 360, "requires": "repair_1", "effect": { "repairDiscount": 0.08 } },
+        { "id": "repair_3", "name": "精打细算 III", "cost": 720, "requires": "repair_2", "effect": { "repairDiscount": 0.09 } }
+      ],
+      "supplies": [
+        { "id": "supplies_1", "name": "煤水统筹 I", "cost": 160, "effect": { "supplyDiscount": 0.08 } },
+        { "id": "supplies_2", "name": "煤水统筹 II", "cost": 320, "requires": "supplies_1", "effect": { "supplyDiscount": 0.08 } },
+        { "id": "supplies_3", "name": "煤水统筹 III", "cost": 640, "requires": "supplies_2", "effect": { "supplyDiscount": 0.09 } }
+      ],
+      "sell": [
+        { "id": "sell_1", "name": "特殊回收 I", "cost": 220, "effect": { "sellRate": 0.15 } },
+        { "id": "sell_2", "name": "特殊回收 II", "cost": 440, "requires": "sell_1", "effect": { "sellRate": 0.15 } },
+        { "id": "sell_3", "name": "特殊回收 III", "cost": 880, "requires": "sell_2", "effect": { "sellRate": 0.2 } }
+      ],
+      "black": [
+        { "id": "black_1", "name": "黑色渠道 I", "cost": 260, "effect": { "betCap": 100 } },
+        { "id": "black_2", "name": "黑色渠道 II", "cost": 520, "requires": "black_1", "effect": { "betCap": 100, "oddsCap": 0.15 } },
+        { "id": "black_3", "name": "黑色渠道 III", "cost": 1040, "requires": "black_2", "effect": { "betCap": 150, "oddsCap": 0.15 } }
+      ]
+    },
+    "driver": {
+      "armor": [
+        { "id": "armor_1", "name": "装甲铁壁 I", "cost": 240, "effect": { "armorMul": 0.06, "ricochet": 0.02 } },
+        { "id": "armor_2", "name": "装甲铁壁 II", "cost": 480, "requires": "armor_1", "effect": { "armorMul": 0.06, "ricochet": 0.02 } },
+        { "id": "armor_3", "name": "装甲铁壁 III", "cost": 960, "requires": "armor_2", "effect": { "armorMul": 0.08, "ricochet": 0.03 } }
+      ],
+      "automation": [
+        { "id": "automation_1", "name": "发条自动化 I", "cost": 240, "effect": { "autoloadReload": 0.08 } },
+        { "id": "automation_2", "name": "发条自动化 II", "cost": 480, "requires": "automation_1", "effect": { "autoloadReload": 0.08 } },
+        { "id": "automation_3", "name": "发条自动化 III", "cost": 960, "requires": "automation_2", "effect": { "autoloadReload": 0.09 } }
+      ],
+      "siege": [
+        { "id": "siege_1", "name": "重炮攻坚 I", "cost": 260, "effect": { "heavyPen": 0.08, "heavyReload": 0.06 } },
+        { "id": "siege_2", "name": "重炮攻坚 II", "cost": 520, "requires": "siege_1", "effect": { "heavyPen": 0.08, "heavyReload": 0.06 } },
+        { "id": "siege_3", "name": "重炮攻坚 III", "cost": 1040, "requires": "siege_2", "effect": { "heavyPen": 0.09, "heavyReload": 0.08 } }
+      ],
+      "steering": [
+        { "id": "steering_1", "name": "灵活舵手 I", "cost": 200, "effect": { "handling": 0.08 } },
+        { "id": "steering_2", "name": "灵活舵手 II", "cost": 400, "requires": "steering_1", "effect": { "handling": 0.08 } },
+        { "id": "steering_3", "name": "灵活舵手 III", "cost": 800, "requires": "steering_2", "effect": { "handling": 0.09 } }
+      ]
+    }
+  },
   "tournament": {
     "materialSeasonOffset": 3,
     "extraHpAfterSeason": 4,

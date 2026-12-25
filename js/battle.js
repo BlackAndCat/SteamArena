@@ -79,6 +79,7 @@ SA.Battle = (() => {
   }
 
   function refresh(s) {
+    const playerUpgrade = key => s === B.p ? (SA.S?.upgradeEffect?.(key) || 0) : 0;
     let supply = 0, equip = 0, heatRate = 0, heatMul = 1, cool = 0, dryCool = 0, waterSave = 1, storeMax = 0, waterMax = 0, ev = 0, acc = 0, ch = 0, sp = 0, cock = 0, kg = 0, rams = 0, minCol = K.COLS, frontCol = -1, prism = false;
     let ak = 0, bk = 0, sw = 0, spk = 0, cop = 0, aimSh = 0, aimSp = 0;
     const chIds = {};
@@ -128,7 +129,8 @@ SA.Battle = (() => {
     s.aimSpeed = K.AIM_SPEED + Math.max(aimSp, ax.aimSpeed);
     // 端部挂甲在动力倍率之后扣速；锅炉富余无法抵消这项罚速。
     const armorSpeedFactor = SA.V.armorSpeedFactor(s.v);
-    Object.assign(s, { accelK: avg(ak, 1), brakeK: avg(bk, 1), sway: avg(sw, 1) * ax.sway, spoolK: avg(spk, 1), armorSpeedFactor });
+    const handling = 1 + Math.min(0.35, Math.max(0, playerUpgrade('handling')));
+    Object.assign(s, { accelK: avg(ak, 1) * handling, brakeK: avg(bk, 1) * handling, sway: avg(sw, 1) * ax.sway / handling, spoolK: avg(spk, 1), armorSpeedFactor });
     s.chassisId = Object.keys(chIds).sort((a, b) => chIds[b] - chIds[a])[0] || 'track';
     let bipedCell = null;
     if (s.chassisId === 'biped') {
@@ -173,8 +175,16 @@ SA.Battle = (() => {
       if (!alive(cell) || !SA.isGun(cell.id)) return;
       const m = SA.modForVehicle(cell, s.v);
       // 装弹机只加速其下方的武器；测距仪仍影响全车散布。
-      const reloadMul = SA.V.weaponReloadMul(s.v, r, c, layer);
-      s.weapons.push({ cell, r, c, layer, m: reloadMul === 1 && ax.spread === 1 ? m : { ...m, reload: m.reload * reloadMul, spread: m.spread * ax.spread, ...(m.spreadMin != null ? { spreadMin: m.spreadMin * ax.spread } : {}) }, key: `${r},${c},${layer === 'side' ? 's' : 'b'}`,
+      const autoloaded = SA.V.isAutoloaded(s.v, r, c, layer);
+      const automation = autoloaded ? Math.min(0.3, Math.max(0, playerUpgrade('autoloadReload'))) : 0;
+      const reloadMul = SA.V.weaponReloadMul(s.v, r, c, layer) * (1 - automation);
+      let adjusted = reloadMul === 1 && ax.spread === 1 ? m : { ...m, reload: m.reload * reloadMul, spread: m.spread * ax.spread, ...(m.spreadMin != null ? { spreadMin: m.spreadMin * ax.spread } : {}) };
+      if (['cannon_heavy', 'siege_cannon', 'cannon_giant'].includes(cell.id)) {
+        const penetration = 1 + Math.min(0.3, Math.max(0, playerUpgrade('heavyPen')));
+        const heavyReload = 1 - Math.min(0.25, Math.max(0, playerUpgrade('heavyReload')));
+        adjusted = { ...adjusted, penetration: (adjusted.penetration || 0) * penetration, reload: (adjusted.reload || 0) * heavyReload };
+      }
+      s.weapons.push({ cell, r, c, layer, autoloaded, m: adjusted, key: `${r},${c},${layer === 'side' ? 's' : 'b'}`,
         blocked: blocked.has(`${layer}:${r},${c}`) });
     });
     // 巨炮被拆或失去射界，原来的瞄点也要一起撤下。已经出膛的弹丸独立飞行。
@@ -882,6 +892,9 @@ SA.Battle = (() => {
   function fire(s, o, w, focus = s.focus, mainGroup = true) {
     // 鱼叉已牵引时保持绳索，直到绳索断开才允许再次发射。
     if (w.cell.id === 'harpoon' && s.tether) return;
+    // 蒸汽喷射器每次喷射都消耗储水。水量不足时仍可喷出低功率蒸汽，避免旧车因空罐直接失去操作反馈。
+    const waterFactor = w.m.waterCost ? clamp((s.water || 0) / w.m.waterCost, w.m.emptyFactor ?? 0.3, 1) : 1;
+    if (w.m.waterCost) s.water = Math.max(0, s.water - w.m.waterCost);
     // 只观察已成功发射的最高威胁武器，即使它由副驾驶操控也可被对手看见。
     const primary = s.weapons.filter(x => !x.blocked).sort((a, b) => (b.m.dmg || 0) / Math.max(0.4, b.m.reload || 1) - (a.m.dmg || 0) / Math.max(0.4, a.m.reload || 1))[0];
     if (primary?.key === w.key) { s.lastMainFireAt = B.t; s.lastMainReload = w.m.reload; }
@@ -941,9 +954,9 @@ SA.Battle = (() => {
       const offset = w.m.pellets ? jit + w.m.fan * (2 * i / (count - 1) - 1) : count > 1 ? gauss() * spread : jit;
       const sh = launch(s, w, barrel(s, w), offset);
       const tick = w.m.reload < 1 && w.m.heatPerSec ? w.m.reload : 1;
-      B.shots.push({ ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: w.m.range || 0, from: s, to: o, weapon: w.m, weaponCell: w.cell, focusAtFire: charged, dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg), heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0), big: w.m.proj === 'shell' });
+      B.shots.push({ ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: (w.m.range || 0) * waterFactor, from: s, to: o, weapon: w.m, weaponCell: w.cell, focusAtFire: charged, dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg) * waterFactor, heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0) * waterFactor, big: w.m.proj === 'shell' });
     }
-    s.heat += shotHeat(w) * (1 + (s.mistHeat || 0) * (T.MIST_HEAT_BOOST ?? 0.4));
+    s.heat += shotHeat(w) * waterFactor * (1 + (s.mistHeat || 0) * (T.MIST_HEAT_BOOST ?? 0.4));
     // 制退与反作用：炮管后坐（动态模块）、车身被往后推、整车晃一下；越重的车越稳
     const dir = isP(s) ? 1 : -1, up = w.m.arc === 'high';
     s.anim.gun(w.key, w.m);
@@ -1156,33 +1169,41 @@ SA.Battle = (() => {
   }
 
   // 弹开概率：装甲厚度（材料放大后的 armor）对武器穿深。抽成纯函数，车间用它给出穿深对照（SA.Battle.ricochetChance）
-  function ricochetChance(armor, weapon, id) {
+  function ricochetChance(armor, weapon, id, trait = null, angle = 0) {
     // 斜铸甲只偏转低穿深的小口径弹。大口径炮弹仍依照实际厚度判穿。
     if (id === 'slope_armor' && weapon.proj === 'bullet' && weapon.penetration <= armor) return 1;
     const thickness = Math.max(0, armor || 0), penetration = Math.max(0, weapon.penetration || 0);
     const deficit = Math.max(0, thickness - penetration) / Math.max(1, thickness);
     const base = penetration >= thickness ? 0 : T.RICOCHET_BASE + deficit * T.RICOCHET_DEFICIT;
-    return clamp(base + (weapon.ricochet || 0), 0, T.RICOCHET_MAX);
+    const grazing = 1 - Math.min(1, Math.abs(Math.sin(angle || 0)));
+    const slope = trait?.id === 'slope' ? (trait.ricochet || 0) + grazing * (trait.grazing || 0) : 0;
+    return clamp(base + slope + (weapon.ricochet || 0), 0, T.RICOCHET_MAX);
   }
   // 炮弹命中装甲时独立检查穿深。装甲厚度来自材料放大后的 armor，穿深来自武器原始字段，
   // 因而升级材料只会让装甲更难打穿，不会把同一门炮的穿深一起放大。
   function projectileDamage(def, att, imp, dmg, weapon) {
     const cell = def.v[imp.layer][imp.r][imp.c], m = cell ? SA.mod(cell) : null;
     if (!m || !m.armor || !weapon) return dmg;
-    const chance = ricochetChance(m.armor, weapon, cell.id);
+    const trait = SA.armorTraitInfo(cell), melted = cell.meltUntil > B.t ? (cell.meltFactor || 1) : 1;
+    const armorMul = def === B.p ? 1 + Math.min(0.35, Math.max(0, SA.S?.upgradeEffect?.('armorMul') || 0)) : 1;
+    const armor = m.armor * melted * armorMul;
+    const ricochet = def === B.p ? Math.min(0.2, Math.max(0, SA.S?.upgradeEffect?.('ricochet') || 0)) : 0;
+    const chance = ricochetChance(armor, { ...weapon, ricochet: (weapon.ricochet || 0) + ricochet }, cell.id, trait, imp.angle);
     if (random() >= chance) {
-      imp.armor = weapon.penetration >= m.armor ? 'through' : 'stop';
-      return SA.armorCut(m, dmg);
+      imp.armor = weapon.penetration >= armor ? 'through' : 'stop';
+      // 重装甲吸收大口径炮弹后仍保留完整截面，不能被同一发炮弹继续贯穿。
+      if (cell.id === 'armor_heavy' && weapon.proj === 'shell') imp.armor = 'stop';
+      return SA.armorCut({ ...m, armor }, dmg);
     }
     imp.armor = 'bounce';
-    if (cell.id === 'slope_armor') effect(def, cell.id, 'hit');
+    if (trait?.id === 'slope') effect(def, cell.id, 'hit');
     if (att) att.events.ricochet++;
     const [x, y] = modCenter(def, imp.layer, imp.r, imp.c);
     // 跳弹先于实扣和落点通知，随事件带上弹源，避免靠上一次开火猜测交错射击的枪炮。
     emit('ricochet', { x: x, y: y, id: cell.id, back: att && att.x < def.x ? -1 : 1,
       ...(B.trial?.contactAudio || (!B.headless && B.opts.mode === 'campaign')
         ? { w: imp.sourceId, p: att === B.p, source: imp.source } : {}) });
-    return cell.id === 'slope_armor' && chance === 1 ? 0 : dmg * T.RICOCHET_DAMAGE;
+    return trait?.id === 'slope' && chance === 1 ? 0 : dmg * T.RICOCHET_DAMAGE;
   }
 
   // 直射炮击穿并打碎目标后，沿本发轨迹把部分剩余伤害带给后面的部件。
@@ -1204,7 +1225,7 @@ SA.Battle = (() => {
         if (B.trial?.arenaShow && left * scale >= 40) flatten(def, point.r, point.c, false, first.strike);
         continue;
       }
-      hit = { ...next, source: 'through', sourceId: first.sourceId, strike: first.strike };
+      hit = { ...next, source: 'through', sourceId: first.sourceId, strike: first.strike, angle: first.angle };
       const amount = projectileDamage(def, sh.from, hit, left * 0.68, sh.weapon);
       const taken = damage(def, sh.from, hit, amount);
       left = heavy ? amount : amount - taken / scale;
@@ -1557,12 +1578,14 @@ SA.Battle = (() => {
   function buffered(def, target, amount) {
     if (amount <= 0) return amount;
     const cover = def.occS[target.r][target.c]?.cell;
-    if (cover?.id !== 'buffer_armor' || !alive(cover)) return amount;
-    if (cover.impactAt === B.t) return amount * 0.35;
-    if (cover.impactAt != null && B.t - cover.impactAt < 2.5) return amount;
-    cover.impactAt = B.t;
-    cover.workPhase = 0.52;
-    effect(def, cover.id, 'hit');
+    const body = def.occ[target.r][target.c]?.cell;
+    const guard = cover?.id === 'buffer_armor' ? cover : SA.armorTrait(body) === 'buffer' ? body : null;
+    if (!guard || !alive(guard)) return amount;
+    if (guard.impactAt === B.t) return amount * 0.35;
+    if (guard.impactAt != null && B.t - guard.impactAt < 2.5) return amount;
+    guard.impactAt = B.t;
+    guard.workPhase = 0.52;
+    effect(def, guard.id, 'hit');
     return amount * 0.35;
   }
   // 低位铲刃在接触当帧卡入履带。先要有冲速和质量优势顶出翻车征兆，再靠持续加力推翻。
@@ -2318,20 +2341,27 @@ SA.Battle = (() => {
     // 先每门分配一名驾驶员，再用富余人员辅助；同门最多加速 50%，保留多炮并行。
     const waiting = s.weapons.filter(w => s.timers[w.key] > 0);
     const loading = [];
-    for (let i = 0; i < crew.loaders && waiting.length; i++) {
-      let best = -1, chosen = -1, ties = 0;
-      for (let j = 0; j < waiting.length; j++) {
-        const progress = reloadProgress(s, waiting[j]);
-        if (progress > best) { best = progress; chosen = j; ties = 1; }
-        else if (progress === best && random() < 1 / ++ties) chosen = j;
-      }
-      const [w] = waiting.splice(chosen, 1);
+    // 轻武器装上装弹机后独立完成装填，不占驾驶员。每门武器仍只认一台装弹机。
+    for (const w of waiting.filter(x => x.autoloaded)) {
       s.timers[w.key] -= dt * s.reloadPower;
       loading.push(w);
     }
-    for (let i = 0; i < Math.min(crew.loaders - loading.length, loading.length); i++) s.timers[loading[i].key] -= dt * s.reloadPower * crew.assistRate;
+    const crewWaiting = waiting.filter(w => !w.autoloaded);
+    for (let i = 0; i < crew.loaders && crewWaiting.length; i++) {
+      let best = -1, chosen = -1, ties = 0;
+      for (let j = 0; j < crewWaiting.length; j++) {
+        const progress = reloadProgress(s, crewWaiting[j]);
+        if (progress > best) { best = progress; chosen = j; ties = 1; }
+        else if (progress === best && random() < 1 / ++ties) chosen = j;
+      }
+      const [w] = crewWaiting.splice(chosen, 1);
+      s.timers[w.key] -= dt * s.reloadPower;
+      loading.push(w);
+    }
+    const crewLoading = loading.filter(w => !w.autoloaded);
+    for (let i = 0; i < Math.min(crew.loaders - crewLoading.length, crewLoading.length); i++) s.timers[crewLoading[i].key] -= dt * s.reloadPower * crew.assistRate;
     // 画面只读取此帧在装弹或协助的实际人数，不干预驾驶员分配和装填计时。
-    s.loadingCrew = s.reloadPower > 0 ? Math.min(crew.loaders, loading.length * 2) : 0;
+    s.loadingCrew = s.reloadPower > 0 ? Math.min(crew.loaders, crewLoading.length * 2) : 0;
     const again = rnd(T.SALVO_FACTOR_MIN, T.SALVO_FACTOR_MAX);
     for (const w of s.weapons) {
       if (w.blocked) continue;
@@ -3605,7 +3635,11 @@ SA.Battle = (() => {
           if (sh.focusAtFire) sh.from.events.chargedHit++;
           if (sh.weapon && sh.weapon.arc === 'high') sh.from.events.highHit++;
           // 命中描述使用本发独立对象，不能把弹种或穿甲结果写回车体占格缓存。
-          const direct = { ...res, source: 'projectile', sourceId: sh.weaponCell.id, strike: B.nextStrike = (B.nextStrike || 0) + 1 };
+          const direct = { ...res, angle: Math.atan2(sh.vy, sh.vx), source: 'projectile', sourceId: sh.weaponCell.id, strike: B.nextStrike = (B.nextStrike || 0) + 1 };
+          if (sh.weapon.meltArmor && tc.armor) {
+            tc.meltUntil = B.t + (sh.weapon.meltDuration || 3);
+            tc.meltFactor = sh.weapon.meltArmor;
+          }
           const budget = projectileDamage(sh.to, sh.from, direct, sh.dmg, sh.weapon);
           // 顶棚减免比例只在开发试驾中对照，正式车与战役模拟继续用原结算时序。
           const burst = sh.weapon.splash && B.trial?.roofCover;
@@ -3632,7 +3666,8 @@ SA.Battle = (() => {
           if (sh.heatToEnemy) {
             spawnHeatMist(sh, sh.x, sh.y, true);
             const boost = 1 + (sh.to.mistHeat || 0) * (T.MIST_HEAT_BOOST ?? 0.4);
-            sh.to.heat += sh.heatToEnemy * boost;
+            const insulation = SA.armorTrait(tc) === 'insulation' ? (SA.armorTraitInfo(tc)?.heatMul || 0.5) : 1;
+            sh.to.heat += sh.heatToEnemy * boost * insulation;
           }
           if (sh.weapon && sh.weapon.knock) shove(sh.from, sh.to, sh.weapon.knock * T.WEAPON_KNOCK_FACTOR);
           if (sh.weapon && sh.weapon.tether) {

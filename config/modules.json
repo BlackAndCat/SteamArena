@@ -571,6 +571,11 @@
       "hp": 320,
       "power": 0,
       "armor": 6,
+      "armorTraits": {
+        "slope": { "ricochet": 0.28, "grazing": 0.42 },
+        "buffer": { "recoilMul": 0.35 },
+        "insulation": { "heatMul": 0.52 }
+      },
       "kg": 750,
       "q": 2,
       "desc": "双倍厚度、三倍重量、四倍防御！五倍价格！\n“大家总愿意为安全感付出高额溢价。”一名房地产开发商捋着胡须说。",
@@ -1157,7 +1162,9 @@
       "rest": 0,
       "aimT": 0.7,
       "desc": "为了顺利通过议会的安全审查，它在清单上的正式名称是‘快速热力除草与融冰装置’。事实证明它确实擅长融化一切——包括对手的装甲、涂装，以及保险公司理赔员脆弱的心理防线。",
-      "penetration": 99,
+      "penetration": 2,
+      "meltArmor": 0.55,
+      "meltDuration": 3.5,
       "repairRate": 0.12,
       "vis": [
         1
@@ -1210,7 +1217,9 @@
       "rest": 0,
       "aimT": 0.1,
       "desc": "原理和烧开的水壶差不多，只不过放大了一百倍，且脾气恶劣得多。高压滚烫的蒸汽柱能快速把对手锅炉温度拉向极限，顺带把场内搅得一片白茫茫。此外，拿它来清理烟囱积灰的效果堪称一绝。\n“也可以用来做桑拿。”——某位驾驶员透露道。",
-      "penetration": 99,
+      "penetration": 1,
+      "waterCost": 0.8,
+      "emptyFactor": 0.32,
       "repairRate": 0.12,
       "vis": [
         1
@@ -2433,14 +2442,16 @@
     {
       "key": "brass",
       "name": "黄铜",
-      "mul": 1,
+    "mul": 1,
+    "armorMul": 1,
       "cost": 0,
       "chip": "#d9a441"
     },
     {
       "key": "iron",
       "name": "熟铁",
-      "mul": 1.2,
+    "mul": 1.2,
+    "armorMul": 1.4,
       "cost": 0.5,
       "chip": "#8d8f96",
       "tint": "#6a6c72",
@@ -2450,7 +2461,8 @@
     {
       "key": "steel",
       "name": "钢",
-      "mul": 1.45,
+    "mul": 1.45,
+    "armorMul": 1.9,
       "cost": 1,
       "chip": "#7f9fc4",
       "tint": "#5f86b8",
@@ -2459,7 +2471,8 @@
     {
       "key": "nickel",
       "name": "镀镍",
-      "mul": 1.75,
+    "mul": 1.75,
+    "armorMul": 2.6,
       "cost": 1.5,
       "chip": "#e2e6ec",
       "tint": "#cfd6de",
@@ -2469,7 +2482,8 @@
     {
       "key": "wootz",
       "name": "乌兹钢",
-      "mul": 2.1,
+    "mul": 2.1,
+    "armorMul": 3.4,
       "cost": 2,
       "chip": "#b07ae6",
       "tint": "#8f55d6",
@@ -2480,7 +2494,8 @@
     {
       "key": "aether",
       "name": "以太合金",
-      "mul": 2.5,
+    "mul": 2.5,
+    "armorMul": 4.5,
       "cost": 2.75,
       "chip": "#4fe3d2",
       "tint": "#2fd6c4",
@@ -2793,6 +2808,11 @@
         "hp": 320,
         "power": 0,
         "armor": 6,
+      "armorTraits": {
+        "slope": { "ricochet": 0.28, "grazing": 0.42 },
+        "buffer": { "recoilMul": 0.35 },
+        "insulation": { "heatMul": 0.52 }
+      },
         "kg": 750,
         "q": 2,
         "desc": "两倍厚度，护甲 6，机炮基本打不动；也重了一倍多：吃掉底盘承重，拖慢车速。",
@@ -3370,7 +3390,9 @@
         "rest": 0,
         "aimT": 0.7,
         "desc": "近距离持续喷火，损伤命中的部件并加热敌车。喷火时自身也会升温。",
-        "penetration": 99,
+        "penetration": 2,
+        "meltArmor": 0.55,
+        "meltDuration": 3.5,
         "repairRate": 0.12,
         "vis": [
           1
@@ -3422,7 +3444,9 @@
         "rest": 0,
         "aimT": 0.1,
         "desc": "喷出的蒸汽能产生推力并加热敌车。储水只用于冷却。",
-        "penetration": 99,
+        "penetration": 1,
+        "waterCost": 0.8,
+        "emptyFactor": 0.32,
         "repairRate": 0.12,
         "vis": [
           1

@@ -535,9 +535,10 @@ SA.Arena = (() => {
       SA.Camp.has('garage') ? UI.btn(SA.Config.text("arena_9199b38df764"), { sm: true, onclick: () => SA.nav('garage') }) : null));
     // 扣款飘字和受损清单消失已能反馈修理结果，立即出战时不携带额外提示。
     if (hurt.length || refill) out.push(h('div', { class: 'ar-note' }, hurt.length ? UI.hand(SA.Config.text("arena_05a52db1749a", `${hurt.length}`), 16) : null,
-      UI.btn(refill ? SA.Config.text('editor_service_all') + ' ' + money(cost) : SA.Config.text("arena_218d949df8a3", `${money(cost)}`), { sm: true, title: SA.Config.text("arena_414fbcf0218b", `${SA.UI.repairBrief(hurt)}`), onclick: () =>
+      UI.btn(refill ? SA.Config.text('editor_service_all') + ' ' + money(cost) : SA.Config.text("arena_218d949df8a3", `${money(cost)}`), { sm: true, title: SA.Config.text("arena_414fbcf0218b", `${SA.UI.repairBrief(hurt)}`), onclick: () => {
+        if (SA.S.freeRepairIfBroke(hurt)) { SA.UI.toast(SA.Config.text('ui_smithy_free_repair')); render(); return; }
         SA.UI.pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, lines: [SA.UI.repairList(hurt)],
-          onPaid: () => { SA.S.repairCells(hurt, !!refill); SA.WarAudio?.ui('repair'); render(); } }) })));
+          onPaid: () => { SA.S.repairCells(hurt, !!refill); SA.WarAudio?.ui('repair'); render(); } }) } })));
     if (desktopChallenge()) {
       if (s.canDeploy && s.demand > s.supply) out.push(h('div', { class: 'ar-note ar-power-warning', role: 'status' },
         h('span', { class: 'ar-warning-mark', 'aria-hidden': 'true' }, '!'),
@@ -582,7 +583,7 @@ SA.Arena = (() => {
         why ? h('div', { class: 'px-cap' }, why) : null),
     ].filter(Boolean);
   }
-  // 下注凭单：印好的金额，押哪个就用红笔圈哪个；支持商业赛/海选赛/冠军赛/锦标赛，连胜降赔、连败升赔（封顶 ×3）
+  // 下注凭单：印好的金额，押哪个就用红笔圈哪个；连败只绑定当前签位，基础封顶 ×2。
   function betSlip(e) {
     const D = d(), UI = SA.PX.ui;
     const okMode = st.mode === 'tour' || st.mode === 'camp' || st.mode === 'qualifier' || st.mode === 'commercial';
@@ -591,12 +592,14 @@ SA.Arena = (() => {
     if (!foe) return null;
     const odds = SA.S.odds(foe, e.hpMul || 1);
     const bet = SA.Config.get('rules').bet;
-    const rec = D.betRecord || { winStreak: 0, lossStreak: 0 };
-    const maxOdds = SA.RULES.tournament.oddsMaximum || 3;
+    const rec = D.betRecord || { winStreak: 0, lossByTarget: {} };
+    const targetKey = String(e.raw?.targetKey ?? e.raw?.rival ?? e.key);
+    const loss = rec.targetKey === targetKey ? (rec.lossByTarget?.[targetKey] || 0) : 0;
+    const maxOdds = 2 + Math.min(0.5, Math.max(0, SA.S.upgradeEffect?.('oddsCap') || 0));
     const note = rec.winStreak > 0 ? SA.Config.text('arena_bet_win_streak', rec.winStreak)
-      : rec.lossStreak > 0 ? SA.Config.text('arena_bet_loss_streak', rec.lossStreak, maxOdds)
+      : loss > 0 ? SA.Config.text('arena_bet_loss_streak', loss, maxOdds)
         : SA.Config.text('arena_bet_cap_hint', maxOdds);
-    const noteClass = rec.winStreak > 0 ? 'ar-bet-note win' : rec.lossStreak > 0 ? 'ar-bet-note loss' : 'ar-bet-note';
+    const noteClass = rec.winStreak > 0 ? 'ar-bet-note win' : loss > 0 ? 'ar-bet-note loss' : 'ar-bet-note';
     const otherBet = D.bet && ((D.bet.mode && D.bet.mode !== st.mode) || (D.bet.key != null && D.bet.key !== e.key));
     const activeBet = D.bet && !otherBet;
     const cap = Math.min(Math.max(0, Math.floor(D.money / bet.step) * bet.step), SA.S.betCap ? SA.S.betCap() : (bet.maxAmount || 500));

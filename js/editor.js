@@ -870,6 +870,7 @@ SA.Editor = (() => {
     SA.WarAudio?.ui(same ? 'click' : 'pick');
     st.sel = null;
     renderDock();
+    renderTools();
     // 超载告警或窄窗换行会把选件操作挤到纸页下方。只滚动左侧工单，蓝图不跟着跳。
     if (st.desktop && st.pick && !st.first) sheetEl.scrollTop = sheetEl.scrollHeight - sheetEl.clientHeight;
     // 横屏侧栏的全修和出战始终贴底，给它们让出高度，避免首次点击落到出战键上。
@@ -1238,6 +1239,12 @@ SA.Editor = (() => {
 
   function repair(cells, refill = 0) {
     const cost = cells.reduce((a, x) => a + S.repairCost(x), refill);
+    const smithy = S.freeRepairIfBroke(cells);
+    if (smithy) {
+      SA.UI.toast(SA.Config.text('ui_smithy_free_repair'));
+      st.pick = null; changed();
+      return;
+    }
     pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, lines: [SA.UI.repairList(cells)],
       onPaid: () => {
         S.repairCells(cells, !!refill);
@@ -1624,6 +1631,34 @@ SA.Editor = (() => {
     else renderInv();
     if (focused) toolsEl.querySelector('.switch input')?.focus({ preventScroll: true });
   }
+  // 驾驶员工坊只提供短列表入口，不把升级规则塞进模块属性卡。购买成功后立即写入正式存档。
+  function upgradeDialog() {
+    if (stageWorkbench() || routeMode() || st.first) return;
+    const tree = S.upgradeTree(), owned = tree.owned || {};
+    const branch = (key, title) => h('section', { class: 'panel-section' },
+      h('h3', {}, title),
+      ...Object.values(tree[key] || {}).flat().map(node => {
+        const active = !!owned[key]?.[node.id], ready = !node.requires || !!owned[key]?.[node.requires];
+        return h('div', { class: 'panel-row' }, h('span', {}, SA.Config.text(`editor_upgrade_${node.id}`) || node.name || node.id),
+          h('button', { class: `btn small ${active ? '' : 'primary'}`, disabled: active || !ready || d().money < node.cost,
+            onclick: () => { if (!S.buyUpgrade(key, node.id)) return; SA.UI.closeModal(); changed(); } },
+          active ? SA.Config.text('editor_upgrade_owned') : `${SA.Config.text('editor_upgrade_buy')} ${money(node.cost)}`));
+      }));
+    SA.UI.openModal(SA.Config.text('editor_upgrade_tree'), [
+      branch('workshop', SA.Config.text('editor_upgrade_workshop')),
+      branch('driver', SA.Config.text('editor_upgrade_driver')),
+      h('button', { class: 'btn small', onclick: () => { if (S.resetDriverUpgrades()) { SA.UI.closeModal(); changed(); } } }, SA.Config.text('editor_upgrade_respec')),
+    ]);
+  }
+  // 重装甲三种取舍改造写入实体字段，战斗层直接消费字段，不改模块属性展示模板。
+  function armorTraitDialog(cell) {
+    if (!cell || cell.id !== 'armor_heavy' || st.first || stageWorkbench()) return;
+    const traits = [['slope', 'editor_armor_trait_slope'], ['buffer', 'editor_armor_trait_buffer'], ['insulation', 'editor_armor_trait_insulation']];
+    SA.UI.openModal(SA.Config.text('editor_armor_trait'), h('div', { class: 'panel-row' }, ...traits.map(([id, key]) =>
+      h('button', { class: `btn small ${SA.armorTrait(cell) === id ? 'primary' : ''}`, onclick: () => {
+        cell.armorTrait = id; SA.fixCell(cell); SA.UI.closeModal(); changed();
+      } }, SA.Config.text(key)))));
+  }
   function renderTools() {
     toolsEl.innerHTML = '';
     const title = (t, extra) => h('div', { class: 'panel-title' }, h('b', {}, t), extra);
@@ -1639,7 +1674,12 @@ SA.Editor = (() => {
       return;
     }
     const owned = Object.values(d().inv).reduce((a, n) => a + n, 0), hint = shopHint();
+    const picked = st.pick && veh()[st.pick.layer]?.[st.pick.r]?.[st.pick.c];
+    const workshopActions = !st.first && !stageWorkbench() && !routeMode() ? h('div', { class: 'panel-row' },
+      h('button', { class: 'btn small primary', onclick: upgradeDialog }, SA.Config.text('editor_upgrade_tree')),
+      picked?.id === 'armor_heavy' ? h('button', { class: 'btn small', onclick: () => armorTraitDialog(picked) }, SA.Config.text('editor_armor_trait')) : null) : null;
     toolsEl.append(title(SA.Config.text("editor_7d9c9bca7baf"), h('span', { class: 'muted' }, SA.Config.text("editor_a96bcf971039", `${owned}`))),
+      workshopActions,
       has('shop') && !st.first ? h('div', { class: hint ? 'panel-row shop-invite' : 'panel-row' },
         routeMode() ? h('span', { class: 'muted' }, SA.Config.text('route_craft_wallet', d().route.materials || 0)) : h('span', {}, hint),
         h('label', { class: `switch ${st.shop ? 'on' : ''}`, title: (hint ? hint + ' ' : '') + SA.Config.text("editor_66a163f614e7") },

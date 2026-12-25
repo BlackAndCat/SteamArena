@@ -22,12 +22,14 @@ SA.S = (() => {
       // 领取账本按奖励 key 记；stockCells 保存有身份或迁移耐久的库存实例，inv 仍是供现有车间读取的总件数。
       uniqueClaims: {}, stockCells: [],
       bet: null,
-      betRecord: { winStreak: 0, lossStreak: 0 },
+      betRecord: { winStreak: 0, lossByTarget: {} },
       // 战役进度：ch 章、st 关；feat 已开放的功能、mods 商店里能买的模块、mat 能升级到的材料、grid 改装台大小
       camp: { ch: 0, st: 0, intro: -1, done: false, roster: 3, armoryGranted: true, rivals: {}, openThrough: 0, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
       orders: [], ordersDone: [],
       wins: 0, losses: 0, battles: 0, champion: 0,
       news: SA.RULES.initial.news,
+      // 双线升级树只保存已购买节点，节点定义统一来自 rules.json。
+      upgrades: { workshop: {}, driver: {} },
     };
   }
 
@@ -43,7 +45,10 @@ SA.S = (() => {
     d.ingots = d.ingots || {};
     d.uniqueClaims = d.uniqueClaims || {};
     d.stockCells = d.stockCells || [];
-    d.betRecord = d.betRecord || { winStreak: 0, lossStreak: 0 };
+    d.betRecord = d.betRecord || { winStreak: 0, lossByTarget: {} };
+    d.betRecord.lossByTarget = d.betRecord.lossByTarget || {};
+    delete d.betRecord.lossStreak;
+    normalizeUpgrades();
     const parked = prepareBipedArchive();
     const oldArmor = !d.vehicle.av;         // 铁装甲 2×2 → 1×2 之前的存档：车上的由 migrate 拆成两块，库存里的数量翻倍
     d.vehicle = SA.V.migrate(d.vehicle);   // 旧格式换算成子格，同时解除旧车的小网格限位
@@ -308,11 +313,58 @@ SA.S = (() => {
     return true;
   }
 
+  // 升级树节点来自规则配置，存档只记录节点是否已购买，避免规则更新时复制旧数值。
+  function normalizeUpgrades() {
+    const tree = SA.RULES.upgradeTree || {}, saved = d.upgrades || {};
+    d.upgrades = { workshop: {}, driver: {} };
+    for (const branch of ['workshop', 'driver']) {
+      const known = new Set(Object.values(tree[branch] || {}).flat().map(node => node.id));
+      const source = Array.isArray(saved[branch])
+        ? Object.fromEntries(saved[branch].map(id => [id, true]))
+        : saved[branch] || {};
+      for (const id of known) if (source[id]) d.upgrades[branch][id] = true;
+    }
+  }
+  function upgradeNodes(branch = null) {
+    const tree = SA.RULES.upgradeTree || {}, branches = branch ? [branch] : ['workshop', 'driver'];
+    return branches.flatMap(group => Object.values(tree[group] || {}).flat().map(node => ({ ...node, branch: group })));
+  }
+  function upgradeTree() {
+    const tree = JSON.parse(JSON.stringify(SA.RULES.upgradeTree || { workshop: {}, driver: {} }));
+    return { ...tree, owned: JSON.parse(JSON.stringify(d.upgrades || { workshop: {}, driver: {} })) };
+  }
+  function upgradeEffect(key) {
+    let total = 0;
+    for (const node of upgradeNodes()) if (d.upgrades?.[node.branch]?.[node.id]) total += Number(node.effect?.[key] || 0);
+    return total;
+  }
+  function buyUpgrade(branch, id) {
+    if (!['workshop', 'driver'].includes(branch) || d.upgrades?.[branch]?.[id]) return false;
+    const node = upgradeNodes(branch).find(item => item.id === id);
+    if (!node || (node.requires && !d.upgrades[branch][node.requires]) || d.money < node.cost) return false;
+    d.money -= node.cost;
+    d.upgrades[branch][id] = true;
+    save();
+    return true;
+  }
+  // 驾驶员线支持洗点，返还比例由规则配置控制，工坊线永久保留。
+  function resetDriverUpgrades() {
+    const owned = d.upgrades?.driver || {}, refundRate = SA.RULES.upgradeTree?.driverRefundRate ?? 1;
+    let refund = 0;
+    for (const node of upgradeNodes('driver')) if (owned[node.id]) refund += Math.round(node.cost * refundRate);
+    if (!refund && !Object.keys(owned).length) return false;
+    d.money += refund;
+    d.upgrades.driver = {};
+    save();
+    return true;
+  }
+
   function repairCost(cell) {
     if (SA.Camp && SA.Camp.isDesignMode && SA.Camp.isDesignMode()) return 0;
     // 整件报废按全额损伤算，修理不重复收取武器的市场溢价。
     const lost = 1 - Math.max(0, cell.hp) / SA.V.maxHp(cell);
-    return lost <= 0 ? 0 : Math.max(1, Math.ceil(lost * SA.buildCost(cell) * SA.repairRate(cell.id)));
+    const discount = Math.min(0.8, Math.max(0, upgradeEffect('repairDiscount')));
+    return lost <= 0 ? 0 : Math.max(1, Math.ceil(lost * SA.buildCost(cell) * SA.repairRate(cell.id) * (1 - discount)));
   }
 
   // 车手和签位固定，按实际赛季轮换座驾。只取名单时不拼装整辆车，重试与读档也不会换签。
@@ -332,22 +384,26 @@ SA.S = (() => {
     return { ...o, index: i, hpMul: mul, mt, prize: Math.round(o.prize * (TOUR.prizeBaseMultiplier + (season - 1) * TOUR.prizePerSeason)), vehicle: SA.V.fromAscii(o.name, o.rows, o.sides, mt) };
   }
 
-  // 赔率：对手/我方评分比叠加连胜降赔与连败翻盘加成，硬上限封顶（默认 3.0 倍）。
+  // 赔率只记录当前签位的真打连败。换车或换签时清掉上一签，避免把强车风险带到弱车。
+  const betTargetKey = (value) => String(value?.targetKey ?? value?.rival ?? value?.key ?? value?.name ?? 'unknown');
+  // 赔率：对手/我方评分比叠加连胜降赔与当前签位连败翻盘加成，基础上限为 2.0 倍。
   function betCap() {
     const bet = SA.Config.get('rules').bet || {};
     const base = bet.baseCap || 100, per = bet.capPerNode || 50, max = bet.maxAmount || 500;
-    return Math.min(max, base + commercialNode().step * per);
+    return Math.min(max, base + commercialNode().step * per + upgradeEffect('betCap'));
   }
   function odds(ev, hpMul = 1) {
     const me = SA.V.stats(d.vehicle).rating;
     const them = SA.V.stats(SA.V.battleCopy(ev, hpMul, true)).rating;
     const ratio = Math.max(0.35, Math.min(1.8, them / Math.max(1, me)));
     const baseProfit = Math.max(0.06, (TOUR.oddsBase - 1) + ratio * TOUR.oddsRatingFactor);
-    const rec = d.betRecord || { winStreak: 0, lossStreak: 0 };
+    const rec = d.betRecord || { winStreak: 0, lossByTarget: {} }, targetKey = betTargetKey(ev);
     let profit = baseProfit;
     if (rec.winStreak > 0) profit = baseProfit / (1 + rec.winStreak * (TOUR.oddsWinDecay ?? 0.55));
-    else if (rec.lossStreak > 0) profit = baseProfit + rec.lossStreak * (TOUR.oddsLossBoost ?? 0.42);
-    return Math.max(TOUR.oddsMinimum, Math.min(TOUR.oddsMaximum, +(1 + profit).toFixed(2)));
+    else if (rec.targetKey === targetKey && rec.lossByTarget?.[targetKey] > 0)
+      profit = baseProfit + Math.min(4, rec.lossByTarget[targetKey]) * (TOUR.oddsLossBoost ?? 0.42);
+    const cap = 2 + Math.min(0.5, Math.max(0, upgradeEffect('oddsCap')));
+    return Math.max(TOUR.oddsMinimum, Math.min(cap, +(1 + profit).toFixed(2)));
   }
 
   // 提示金额的格式与原界面一致，结算规则不依赖 DOM。
@@ -895,7 +951,8 @@ SA.S = (() => {
   function supplies() {
     if (SA.Camp.crownWins() < 3 || SA.Camp.isDesignMode()) return null;
     const { coal = 0, water = 0, charge = 0 } = d.supplies || {};
-    return { coal: 1 - coal, water: 1 - water, cost: Math.ceil(charge) };
+    const discount = Math.min(0.8, Math.max(0, upgradeEffect('supplyDiscount')));
+    return { coal: 1 - coal, water: 1 - water, cost: Math.ceil(charge * (1 - discount)) };
   }
   const chargedReplays = new WeakSet();
   function consume(res) {
@@ -1329,10 +1386,14 @@ SA.S = (() => {
     return result;
   }
   function updateBetStreak(res) {
-    const rec = d.betRecord ||= { winStreak: 0, lossStreak: 0 };
+    const rec = d.betRecord ||= { winStreak: 0, lossByTarget: {} };
+    rec.lossByTarget ||= {};
     if (res.draw) return;
-    if (res.win) { rec.winStreak = (rec.winStreak || 0) + 1; rec.lossStreak = 0; }
-    else if (!res.retreated) { rec.lossStreak = (rec.lossStreak || 0) + 1; rec.winStreak = 0; }
+    const targetKey = betTargetKey({ targetKey: res.opts?.stageKey || res.opts?.rival || res.opts?.round || res.enemyName });
+    if (rec.targetKey && rec.targetKey !== targetKey) delete rec.lossByTarget[rec.targetKey];
+    rec.targetKey = targetKey;
+    if (res.win) { rec.winStreak = (rec.winStreak || 0) + 1; delete rec.lossByTarget[targetKey]; }
+    else if (!res.retreated) { rec.lossByTarget[targetKey] = Math.min(4, (rec.lossByTarget[targetKey] || 0) + 1); rec.winStreak = 0; }
   }
 
   // 盾的双足耐久加成只存在参战副本；按剩余比例折回基础耐久，防止每场结算后再次加成回血。
@@ -1658,6 +1719,14 @@ SA.S = (() => {
     if (refill) delete d.supplies;
     if (cells.length || refill) save();
   }
+  // 现金不足以支付当前车辆维修费时，铁匠只免费修好受损部件，不替玩家补给或购买零件。
+  function freeRepairIfBroke(cells) {
+    const damaged = (cells || []).filter(c => c && c.hp < SA.V.maxHp(c));
+    const cost = damaged.reduce((sum, cell) => sum + repairCost(cell), 0);
+    if (!damaged.length || d.money >= cost || !(cost > 0)) return 0;
+    repairCells(damaged);
+    return damaged.length;
+  }
   function upgradeMaterial(cell, u) {
     // 执行时重读规则，拒绝过期提示或直接调用绕过蒸汽 T3 上限；不额外扣除界面已经支付的费用。
     const current = matUpInfo(cell);
@@ -1692,7 +1761,10 @@ SA.S = (() => {
   function sellStockInfo(id, mt, uniqueKey) {
     const cell = stockOptions(id, mt).find(x => (SA.uniqueRule(x)?.key || null) === (uniqueKey || null));
     if (!cell) return { ok: false, value: 0 };
-    const value = Math.round(SA.cellValue(cell) * ECON.sellRate);
+    // 回收价以当前可购同档实物的成本为硬上限，避免折扣、升级和回收率叠加出刷钱路径。
+    const currentBuyPrice = SA.cellValue({ id: cell.id, mt: cell.mt || 1 });
+    const sellRate = Math.min(1, Math.max(0, ECON.sellRate + upgradeEffect('sellRate')));
+    const value = Math.min(currentBuyPrice, Math.round(currentBuyPrice * sellRate));
     const category = item => {
       const m = SA.MODULES[item.id];
       return m?.supply ? 'boiler' : m?.cockpit ? 'cockpit' : m?.layer === 'chassis' ? 'chassis' : '';
@@ -1737,5 +1809,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft };
+  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, LOAN_CAP, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, buyUpgrade, resetDriverUpgrades, upgradeEffect };
 })();
