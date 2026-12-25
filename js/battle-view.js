@@ -467,16 +467,16 @@ SA.BattleView.create = function createBattleView(api) {
         const last = feel.lastContact;
         if (last?.broken && last.p === d.p && last.layer === d.layer && last.r === d.r && last.c === d.c && effectsOn()) {
           peelArmor(d.x, d.y, d);
-        } else if (effectsOn() && d.id && M[d.id] && feel.wrecks.length < 18) {
+        } else if (effectsOn() && d.id && M[d.id]) {
           const f = SA.fp(d.id);
-          feel.wrecks.push({ ...d, vx: (d.vx || 0) * 0.4 + dir * vr(75, 195), vy: vr(-265, -145),
+          pushWreck({ ...d, vx: (d.vx || 0) * 0.4 + dir * vr(75, 195), vy: vr(-265, -145),
             angle: vr(-0.25, 0.25), spin: dir * vr(3.6, 8.8), w: f.w * C, h: f.h * C,
-            life: 4.2, bounces: 0, smoke: 2.2 });
+            life: 4.5, bounces: 0, smoke: 2.2 });
         }
-      } else if (effectsOn() && feel.wrecks.length < 18) {
+      } else if (effectsOn() && d.id && M[d.id]) {
         const f = SA.fp(d.id), seed = (17 * d.r + 37 * d.c) % 13;
-        feel.wrecks.push({ ...d, vx: (d.vx || 0) * 0.6 + dir * (65 + seed * 9), vy: -155 - seed * 9,
-          angle: 0, spin: dir * (3.2 + seed * 0.48), w: f.w * C, h: f.h * C, life: 4.0, bounces: 0, smoke: 1.8 });
+        pushWreck({ ...d, vx: (d.vx || 0) * 0.6 + dir * (65 + seed * 9), vy: -155 - seed * 9,
+          angle: 0, spin: dir * (3.2 + seed * 0.48), w: f.w * C, h: f.h * C, life: 4.5, bounces: 0, smoke: 1.8 });
       }
     } else if (type === 'impact' && d.car && d.armor !== 'bounce') {
       if (d.big) {
@@ -629,18 +629,17 @@ SA.BattleView.create = function createBattleView(api) {
             pieces.push({ cell, r, c, layer, pri: SA.isWeapon(cell.id) ? 3 : M[cell.id].supply || SA.isCockpit(cell.id) ? 2 : 1 });
           });
           pieces.sort((a, b) => b.pri - a.pri);
-          for (const item of pieces.slice(0, 7)) {
-            if (feel.wrecks.length >= 22) break;
+          for (const item of pieces.slice(0, 8)) {
             const [px, py] = modCenter(victim, item.layer, item.r, item.c);
             const f = SA.fp(item.cell.id);
             const spread = vr(-1, 1);
-            feel.wrecks.push({
+            pushWreck({
               p: !!d.p, id: item.cell.id, mt: item.cell.mt || 1,
               x: px, y: py,
               vx: (victim.vx || 0) * 0.35 + spread * vr(110, 260) + dir * vr(40, 120),
               vy: vr(-340, -180),
               angle: vr(-0.3, 0.3), spin: (spread >= 0 ? 1 : -1) * vr(4.2, 10.5),
-              w: f.w * C, h: f.h * C, life: 4.8, bounces: 0, smoke: 2.5,
+              w: f.w * C, h: f.h * C, life: 5.0, bounces: 0, smoke: 2.5,
             });
           }
         }
@@ -737,15 +736,198 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
+  const MAX_GROUND_WRECKS = 34;
+  // 按模块类型区分炸碎落地后的碾压物理特性（纯表现层，绝不改动战斗确定性规则与随机流）
+  function wreckKind(id) {
+    const m = M[id];
+    if (!m) return 'plate';
+    if (m.supply || m.explode || /^(boiler|pressure_|boss_core|radiator)/.test(id)) return 'boiler';
+    if (m.water || /^(tank|water_|condenser)/.test(id)) return 'water';
+    if (m.cockpit || /^(cockpit|periscope|rangefinder|gyro)/.test(id)) return 'glass';
+    if ((m.mass || 0) >= 2.2 || /^(armor|boss_ram|cannon_heavy|siege_cannon|cannon_giant|knight_hammer)/.test(id)) return 'heavy_metal';
+    if (SA.isWeapon?.(id) || SA.isRam?.(id) || m.dmg || m.dmgPerSec || m.proj || m.autoload) return 'weapon';
+    return 'plate';
+  }
+  function pushWreck(item) {
+    if (!feel?.wrecks) return;
+    const kind = wreckKind(item.id);
+    const w = {
+      ...item,
+      kind,
+      persist: !(B.opening?.impact && item.p),
+      squash: 0,
+      targetSquash: 0,
+      crushStage: 0,
+      crushCd: 0,
+      charred: 0,
+      puddle: 0,
+      life: item.life ?? 4.5,
+    };
+    feel.wrecks.push(w);
+    // 超出战场残骸上限时，温和淡出最早已压扁的残骸，避免长局卡顿
+    const active = feel.wrecks.filter(x => x.persist);
+    if (active.length > MAX_GROUND_WRECKS) {
+      const victim = active.find(x => x.crushStage > 0) || active[0];
+      if (victim) { victim.persist = false; victim.life = Math.min(victim.life, 1.1); }
+    }
+  }
+  function carGroundSpan(car) {
+    if (!car) return [0, 0];
+    if (car.minCol != null && typeof cellX === 'function' && typeof frontEdge === 'function') {
+      const a = cellX(car, car.minCol) + (isP(car) ? 0 : C);
+      const b = frontEdge(car);
+      return [Math.min(a, b), Math.max(a, b)];
+    }
+    return [car.x + PADX, car.x + VW - PADX];
+  }
+  function playCrushAudio(name, x, vol = 0.65, pitch = 1) {
+    if (!SA.Audio?.play) return;
+    const cam = B?.cam;
+    const sx = cam && cam.w ? clamp((x - cam.x) / cam.w, 0.08, 0.92) : 0.5;
+    SA.Audio.play(name, { x: sx, vol, pitch });
+  }
+  // 车辆碾压地上残骸：按残骸类型触发差异化的物理形变、粒子、音效，以及车身真实的抬头/俯仰弹簧颠簸！
+  function crushWreck(car, p, spanL, spanR) {
+    const speed = Math.abs(car.vx || 0);
+    const dir = (car.vx || 0) >= 0 ? 1 : -1;
+    const width = Math.max(24, spanR - spanL);
+    // 相对车头/车尾位置：靠近车头压上时车头先翘起，滚到车尾时车尾抬起、车头前倾
+    const rel = isP(car) ? (p.x - spanL) / width : (spanR - p.x) / width;
+    const frontBias = rel >= 0.48 ? 1 : -1;
+    const spdK = clamp(speed / 95, 0.45, 1.45);
+    const isLeg = !!car.v?.chassisType && car.v.chassisType !== 'track';
+    const legMul = isLeg ? 0.82 : 1;
+    const kind = p.kind || wreckKind(p.id);
+    const alreadyFlat = (kind === 'heavy_metal' ? p.crushStage >= 2 : p.crushStage >= 1);
+
+    // 已经彻底压扁的铁片再被碾过：只给轻微咯噔颠簸、扬尘与轻铁皮声，不重复大爆
+    if (alreadyFlat) {
+      p.crushCd = 0.55;
+      car._crushVy = (car._crushVy || 0) - (26 * spdK * legMul);
+      car._crushTiltV = (car._crushTiltV || 0) - frontBias * 0.28 * spdK;
+      if (B.parts.length < 240) {
+        vpart('dust', p.x + vr(-8, 8), groundAt(p.x) - 2, -dir * vr(35, 90), vr(-45, -14), vr(0.22, 0.42));
+        if (vr(0, 1) < 0.45) vpart('spark', p.x, groundAt(p.x) - 3, -dir * vr(45, 110), vr(-90, -25), vr(0.12, 0.22), P.brass[3]);
+      }
+      playCrushAudio('hit.metal.light', p.x, 0.24 * Math.min(1, spdK), 0.92);
+      return;
+    }
+
+    p.crushStage = (p.crushStage || 0) + 1;
+    p.crushCd = kind === 'heavy_metal' && p.crushStage === 1 ? 0.36 : 0.65;
+    p.targetSquash = kind === 'heavy_metal' && p.crushStage === 1 ? 0.52 : 1.0;
+
+    // 高速冲压轻型金属/武器残骸时，有概率把它向前踢飞翻滚一段再落回压扁
+    const kickable = (kind === 'weapon' || kind === 'plate') && speed >= 88 && p.crushStage === 1 && vr(0, 1) < 0.55;
+    if (kickable) {
+      p.down = false;
+      p.bounces = 0;
+      p.vx = dir * vr(115, 225) + (car.vx || 0) * 0.4;
+      p.vy = vr(-195, -110);
+      p.spin = dir * vr(6.5, 13.5);
+      p.targetSquash = 0.65;
+    }
+
+    const gy = groundAt(p.x);
+    let bump = 56, tiltImpulse = 0.68, jitter = 1.6;
+    if (kind === 'boiler') {
+      // 锅炉 / 蓄压罐 / 核心：压裂余热闷爆，喷出滚烫火星、浓黑煤烟，车身猛地抬头一颠！
+      bump = 148; tiltImpulse = 1.85; jitter = 4.2;
+      p.charred = 1;
+      p.smoke = Math.max(p.smoke || 0, 2.2);
+      if (feel.scorches) {
+        feel.scorches.push({ x: p.x, y: gy, r: vr(12, 19), tier: 2, smoke: 1.5, seed: vr(0, 100) });
+        if (feel.scorches.length > 32) feel.scorches.shift();
+      }
+      vpart('blast_core', p.x, gy - 6, 0, -18, 0.22, { r: 22, tier: 1, seed: vr(0, 6.28) });
+      vpart('blast_ring', p.x, gy - 4, 0, 0, 0.19, { r: 44, hot: true, width: 2.4 });
+      for (let i = 0; i < 12; i++) vpart('ember', p.x + vr(-8, 8), gy - 4, vr(-170, 170), vr(-210, -55), vr(0.22, 0.44), i % 2 ? '#fff4b8' : '#ff8c24');
+      for (let i = 0; i < 5; i++) vpart('smoke_billow', p.x + vr(-10, 10), gy - 6, vr(-42, 42), vr(-72, -28), vr(0.55, 0.95), { r: vr(9, 15), dark: true });
+      B.shake = Math.max(B.shake || 0, 3.8 * Math.min(1.2, spdK));
+      SA.Audio?.subBoom?.(0.52);
+      playCrushAudio('boom', p.x, 0.56, 1.08);
+      playCrushAudio('steam.hiss', p.x, 0.36, 0.95);
+    } else if (kind === 'water') {
+      // 水箱 / 冷凝器 / 水炮：压爆水箱，蓝白高压水花四溅 + 蒸汽喷涌 + 地面水渍 + 轻微滑晃！
+      bump = 86; tiltImpulse = 1.05; jitter = 2.4;
+      p.puddle = 7.5;
+      for (let i = 0; i < 15; i++) {
+        vpart('droplet', p.x + vr(-8, 8), gy - 4, vr(-185, 185) + dir * 35, vr(-210, -45), vr(0.26, 0.52), i % 2 ? '#e6f9ff' : '#65c9f7');
+      }
+      for (let i = 0; i < 4; i++) vpart('steam', p.x + vr(-10, 10), gy - 6, vr(-55, 55), vr(-75, -25), vr(0.32, 0.62));
+      playCrushAudio('steam.hiss', p.x, 0.52, 1.24);
+      playCrushAudio('crush.plate', p.x, 0.46, 0.96);
+    } else if (kind === 'heavy_metal') {
+      // 重装甲 / 重炮 / 撞锤：硬骨头重碾！显著抬头颠簸、密集火花、钢板压弯刺耳声（需碾两次才彻底压平）
+      bump = p.crushStage === 1 ? 142 : 96;
+      tiltImpulse = p.crushStage === 1 ? 1.78 : 1.18;
+      jitter = 3.2;
+      for (let i = 0; i < 11; i++) vpart('spark', p.x + vr(-8, 8), gy - 4, -dir * vr(55, 220) + vr(-60, 60), vr(-195, -35), vr(0.16, 0.36), i % 3 === 0 ? P.white : P.brass[3]);
+      for (let i = 0; i < 5; i++) vpart('shard', p.x, gy - 5, vr(-140, 140), vr(-175, -45), vr(0.6, 1.05), P.iron[2]);
+      for (let i = 0; i < 5; i++) vpart('dust', p.x + vr(-12, 12), gy - 3, vr(-115, 115), vr(-75, -20), vr(0.3, 0.58));
+      B.shake = Math.max(B.shake || 0, 2.8 * Math.min(1.2, spdK));
+      SA.Audio?.subBoom?.(0.38);
+      playCrushAudio('crush.machine', p.x, 0.62, 0.82);
+      playCrushAudio('hit.plate', p.x, 0.45, 0.85);
+    } else if (kind === 'weapon') {
+      // 武器 / 机枪 / 装弹机：咔嚓压碎散架，崩出黄铜小零件、火星与铁片
+      bump = 104; tiltImpulse = 1.32; jitter = 2.8;
+      for (let i = 0; i < 8; i++) vpart('spark', p.x + vr(-6, 6), gy - 4, vr(-155, 155), vr(-170, -35), vr(0.14, 0.3), i % 2 ? P.white : P.brass[3]);
+      for (let i = 0; i < 4; i++) vpart('casing', p.x + vr(-6, 6), gy - 5, vr(-120, 120), vr(-155, -55), vr(0.7, 1.2), { col: '#e8c15a', w: 3, h: 2 });
+      for (let i = 0; i < 4; i++) vpart('dust', p.x + vr(-10, 10), gy - 3, vr(-90, 90), vr(-60, -15), vr(0.26, 0.48));
+      playCrushAudio('crush.machine', p.x, 0.54, 1.04);
+      playCrushAudio('crush.plate', p.x, 0.4, 1.12);
+    } else if (kind === 'glass') {
+      // 驾驶舱 / 仪表光学件：啪嚓脆裂，爆出亮白/淡青玻璃碴与木铁碎屑
+      bump = 92; tiltImpulse = 1.12; jitter = 2.4;
+      for (let i = 0; i < 10; i++) vpart('shard', p.x + vr(-6, 6), gy - 5, vr(-160, 160), vr(-210, -55), vr(0.45, 0.85), i % 3 === 0 ? P.white : P.glass[3]);
+      for (let i = 0; i < 4; i++) vpart('spark', p.x, gy - 4, vr(-120, 120), vr(-150, -30), vr(0.12, 0.24), P.white);
+      playCrushAudio('crush.wood', p.x, 0.48, 1.15);
+      playCrushAudio('hit.ping', p.x, 0.44, 1.28);
+    } else {
+      // 钢板 / 轻杂件：咔哧压平，扬尘 + 细火星
+      bump = 76; tiltImpulse = 0.92; jitter = 2.0;
+      for (let i = 0; i < 5; i++) vpart('spark', p.x + vr(-6, 6), gy - 3, vr(-115, 115), vr(-135, -30), vr(0.12, 0.25), P.brass[3]);
+      for (let i = 0; i < 4; i++) vpart('dust', p.x + vr(-10, 10), gy - 3, vr(-85, 85), vr(-55, -15), vr(0.24, 0.45));
+      playCrushAudio('crush.plate', p.x, 0.48, 1.02);
+    }
+
+    // 把物理颠簸脉冲注入车辆视觉弹簧（车头/车尾分别受力翘起，随后弹性回落）
+    car._crushVy = (car._crushVy || 0) - bump * spdK * legMul;
+    car._crushTiltV = (car._crushTiltV || 0) - frontBias * tiltImpulse * spdK * legMul;
+    car._crushJitter = Math.max(car._crushJitter || 0, jitter * Math.min(1.2, spdK));
+  }
   function wreckStep(dt) {
     if (!feel) return;
     if (feel.breach) breachStep(impactTime(B.t + feel.tail));
     feel.age += dt;
     if (feel.age > 0) feel.kick *= Math.exp(-15 * dt);
-    // 衰减所有车辆的开火视觉后挫量
-    for (const car of [...(B.allies || [B.p]), ...(B.enemies || [B.e])]) {
-      if (car && car._fireRecoil > 0.05) car._fireRecoil *= Math.exp(-18 * dt);
-      else if (car) car._fireRecoil = 0;
+    // 衰减所有车辆的开火视觉后挫量 + 更新碾压残骸产生的车身弹簧颠簸与俯仰
+    const allCars = [...(B.allies || [B.p]), ...(B.enemies || [B.e])].filter(Boolean);
+    for (const car of allCars) {
+      if (car._fireRecoil > 0.05) car._fireRecoil *= Math.exp(-18 * dt);
+      else car._fireRecoil = 0;
+      if (car._crushJitter > 0.04) car._crushJitter *= Math.exp(-24 * dt);
+      else car._crushJitter = 0;
+      // 垂直颠簸阻尼弹簧（向上弹起后再沉稳砸回，绝不陷入地底）
+      const cy = car._crushY || 0, cvy = car._crushVy || 0;
+      if (Math.abs(cy) > 0.02 || Math.abs(cvy) > 0.4) {
+        const subDt = Math.min(dt, 0.033);
+        const ay = -165 * cy - 11.5 * cvy;
+        let ny = cy + cvy * subDt + 0.5 * ay * subDt * subDt;
+        let nvy = cvy + ay * subDt;
+        if (ny > 1.8) { ny = 1.8; nvy = Math.min(0, nvy * -0.25); }
+        car._crushY = clamp(ny, -14, 1.8);
+        car._crushVy = nvy;
+      } else { car._crushY = 0; car._crushVy = 0; }
+      // 车头/车尾俯仰阻尼弹簧（前轮爬上残骸抬头，后轮压过再前倾回稳）
+      const ct = car._crushTilt || 0, ctv = car._crushTiltV || 0;
+      if (Math.abs(ct) > 0.0005 || Math.abs(ctv) > 0.01) {
+        const subDt = Math.min(dt, 0.033);
+        const at = -140 * ct - 10.5 * ctv;
+        car._crushTilt = clamp(ct + ctv * subDt + 0.5 * at * subDt * subDt, -0.14, 0.14);
+        car._crushTiltV = ctv + at * subDt;
+      } else { car._crushTilt = 0; car._crushTiltV = 0; }
     }
     if (feel.flash > 0) feel.flash = Math.max(0, feel.flash - dt * 2.1);
     while (feel.afterBlasts?.length && feel.afterBlasts[0].at <= B.t + feel.tail) {
@@ -772,10 +954,20 @@ SA.BattleView.create = function createBattleView(api) {
       for (let i = -1; i <= 1; i++) vpart('glance', to.x, to.y, 260 - Math.abs(i) * 92, i * 110 - 38, 0.14);
       if (!to.broken) feel.flashes.push({ ...to, until: B.t + feel.tail + 0.13 });
     }
+    const liveCars = effectsOn() && !B.trial?.originalView
+      ? allCars.filter(car => !car.dead && Math.abs(car.vx || 0) >= 12).map(car => ({ car, span: carGroundSpan(car) }))
+      : [];
     for (const p of feel.wrecks) {
       // 序战落地后由成堆的残骸接住镜头。飞脱的完整模块要在小手探出时淡去，避免挡住拨板动作。
-      if (B.opening?.impact && p.p) p.life = Math.min(p.life, 1.1 - (B.t - B.opening.impact));
-      if (!B.watching) p.life -= dt;
+      if (B.opening?.impact && p.p) {
+        p.persist = false;
+        p.life = Math.min(p.life, 1.1 - (B.t - B.opening.impact));
+      }
+      // 正常战斗落地残骸永久留在战场地面等待碾压（除非超过上限被标记淘汰）
+      if (!B.watching && (!p.down || !p.persist)) p.life -= dt;
+      if (p.crushCd > 0) p.crushCd -= dt;
+      if (p.puddle > 0) p.puddle = Math.max(0, p.puddle - dt);
+      if (p.targetSquash > p.squash) p.squash = Math.min(p.targetSquash, p.squash + dt * 11);
       // 飞行与落地 2 秒内的残骸持续冒缕缕黑烟
       if (p.smoke > 0 && effectsOn() && B.parts.length < 250) {
         p.smoke -= dt;
@@ -784,16 +976,28 @@ SA.BattleView.create = function createBattleView(api) {
             vr(-16, 16), vr(-48, -20), vr(0.45, 0.85), { r: vr(6, 11), dark: true });
         }
       }
+      const squashScale = 1 - (p.squash || 0) * 0.62;
       if (p.down) {
-        // 余速很小时由窄边落回平面。按当前转角的包围盒贴地，避免末帧悬空或钻地。
+        // 余速很小时由窄边落回平面。按当前转角与压扁度紧贴地面，避免悬空或钻地。
         if (!B.trial?.originalView) {
           p.angle += (Math.round(p.angle / Math.PI) * Math.PI - p.angle) * (1 - Math.exp(-15 * dt));
-          p.y = groundAt(p.x) - (Math.abs(p.w * Math.sin(p.angle)) + Math.abs(p.h * Math.cos(p.angle))) / 2;
+          const halfH = ((Math.abs(p.w * Math.sin(p.angle)) + Math.abs(p.h * Math.cos(p.angle))) / 2) * squashScale;
+          p.y = groundAt(p.x) - halfH;
+        }
+        // 检测行驶中的战车履带/机械腿是否碾压到该地面残骸
+        if (p.crushCd <= 0 && liveCars.length) {
+          const halfW = Math.max(8, p.w * 0.36);
+          for (const { car, span } of liveCars) {
+            if (p.x + halfW >= span[0] && p.x - halfW <= span[1]) {
+              crushWreck(car, p, span[0], span[1]);
+              break;
+            }
+          }
         }
         continue;
       }
       p.x += p.vx * dt; p.vy += 820 * dt; p.y += p.vy * dt; p.angle += p.spin * dt;
-      const bottom = groundAt(p.x) - (Math.abs(p.w * Math.sin(p.angle)) + Math.abs(p.h * Math.cos(p.angle))) / 2;
+      const bottom = groundAt(p.x) - ((Math.abs(p.w * Math.sin(p.angle)) + Math.abs(p.h * Math.cos(p.angle))) / 2) * squashScale;
       if (p.y < bottom || p.vy < 0) continue;
       p.y = bottom;
       p.bounces = (p.bounces || 0) + 1;
@@ -809,7 +1013,7 @@ SA.BattleView.create = function createBattleView(api) {
         p.bounced = true; p.vy *= -0.34; p.vx *= 0.56; p.spin *= 0.52;
       }
     }
-    feel.wrecks = feel.wrecks.filter(p => p.life > 0);
+    feel.wrecks = feel.wrecks.filter(p => p.persist || p.life > 0);
   }
   function ricochetFx(x, y, back) {
     if (B.headless) return;
@@ -2280,9 +2484,37 @@ SA.BattleView.create = function createBattleView(api) {
     g.save();
     g.translate(shx - ox, shy - oy);
     for (const p of feel?.wrecks || []) {
-      g.save(); g.translate(Math.round(p.x), Math.round(p.y)); g.rotate(p.angle);
+      const gy = groundAt(p.x);
+      const alpha = p.persist ? (p.squash > 0.4 ? 0.88 : 0.96) : Math.min(p.down ? 0.8 : 1, p.life * 1.7);
+      // 压爆水箱留下的地面湿润水渍（随时间慢慢蒸发）
+      if (p.puddle > 0 && p.down) {
+        g.save();
+        g.globalAlpha = Math.min(0.45, p.puddle / 7.5 * 0.45);
+        g.fillStyle = '#4aa8dc';
+        g.beginPath(); g.ellipse(Math.round(p.x), Math.round(gy - 1), Math.round(p.w * 0.72), 4, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#b9eeff';
+        g.beginPath(); g.ellipse(Math.round(p.x - 4), Math.round(gy - 2), Math.round(p.w * 0.34), 1.6, 0, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+      // 落地残骸接触地面的薄暗影 / 压扁车辙印
+      if (p.down) {
+        g.save();
+        g.globalAlpha = alpha * (p.squash > 0.2 ? 0.52 : 0.34);
+        g.fillStyle = '#151210';
+        g.beginPath(); g.ellipse(Math.round(p.x), Math.round(gy), Math.round(p.w * (0.52 + (p.squash || 0) * 0.18)), p.squash > 0.2 ? 3.5 : 2.5, 0, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+      g.save();
+      g.translate(Math.round(p.x), Math.round(p.y));
+      // 碾压形变：沿世界垂直方向压扁、横向略微延展，真实还原被履带压扁的铁疙瘩
+      const sx = 1 + (p.squash || 0) * 0.18;
+      const sy = 1 - (p.squash || 0) * 0.62;
+      if (p.squash > 0.01) g.scale(sx, sy);
+      g.rotate(p.angle);
       if (!p.p) g.scale(-1, 1);
-      g.globalAlpha = Math.min(p.down ? 0.7 : 1, p.life * 1.7);
+      g.globalAlpha = alpha;
+      if (p.charred) g.filter = 'brightness(0.46) contrast(1.15)';
+      else if (p.squash > 0.4) g.filter = 'brightness(0.76)';
       SA.SPR.drawModule(g, p.id, -p.w / 2, -p.h / 2, { t: 0, mt: p.mt, heat: 0, water: 0 });
       g.restore();
     }
@@ -3433,8 +3665,11 @@ SA.BattleView.create = function createBattleView(api) {
     if (visualDepth !== 0 && s !== B.p && ((B.allies?.length || 1) > 1 || (B.enemies?.length || 1) > 1)) {
       g.filter = visualDepth < 0 ? 'brightness(0.86)' : 'brightness(0.92)';
     }
-    g.translate(s.pivX + introDx(s), pivY(s) - s.rock * 2 + visualDepth);      // 设备分辨率下不取整：爬坡时平滑移动（拦路过场里车在画面上平移 introDx）
-    g.rotate(tiltOf(s));
+    const crushY = effectsOn() ? (s._crushY || 0) : 0;
+    const crushJit = effectsOn() && s._crushJitter > 0.05 ? Math.sin(B.t * 95) * s._crushJitter : 0;
+    const crushTilt = effectsOn() ? (s._crushTilt || 0) : 0;
+    g.translate(s.pivX + introDx(s) + crushJit * 0.45, pivY(s) - s.rock * 2 + visualDepth + crushY + crushJit * 0.25);      // 设备分辨率下不取整：爬坡与碾压残骸颠簸平滑移动
+    g.rotate(tiltOf(s) + (isP(s) ? crushTilt : -crushTilt));
     if (!isP(s)) g.scale(-1, 1);
     // （撞击件往底盘残骸里挤时以前整车高频抖动；挤残骸已不扣血，2026-10-10 用户要求取消）
     // 车头受力后沿各自悬挂回摆，质量小的一侧行程大。只偏转画面，弹道和接触位置不动。

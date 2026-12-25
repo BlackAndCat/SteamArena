@@ -253,3 +253,4 @@ SA.BUILD_VIS += '+v2-stage34-terrain-art-multicar-polish'; // 阶段4全套维�
 SA.BUILD_VIS += '+crisp-ui-font-bet-noscroll'; // 修复桌面下注凭单多余滚动条、改用高清矢量 DOM 车体包络铭牌与清晰字体、提升禁用按钮对比度。
 SA.BUILD_VIS += '+v2-shop-hulls-points-hitstop-breakup-scorch-subbass'; // 商店专属框架详细页签与前置零件提示、专精点数升级树与出战徽标、武器手感全面增强（顿帧/纯白受击闪/车身后挫/炸散架弹跳冒烟/地面焦痕/0.9-1.1随机变调+厚实低频轰鸣）。
 SA.BUILD_VIS += '+v2-all-29-weapons-feel-complete'; // 全量 29 种武器与近战件打击爆炸手感补齐：22 种远程/流体/布雷全入 STROKE（含黄铜抛壳/火箭尾焰/霰弹扇火/鱼叉咬合/三流体命中水花火星蒸汽），7 种近战件专属撞击反馈，地面弹坑与小口径受击反馈，地雷爆炸阈值 n>=15 与多车闪白防串车。
+SA.BUILD_VIS += '+v2-persistent-wrecks-crush-physics'; // 炸碎残骸落地永久留存，车辆碾压触发按材质分类的物理反馈（锅炉余热闷爆/水箱爆水花水渍/重甲双段重碾/武器崩件踢飞/驾驶舱碎玻璃）与车身真实弹簧抬头颠簸。
