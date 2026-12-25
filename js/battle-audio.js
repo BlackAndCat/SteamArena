@@ -489,7 +489,7 @@ SA.BattleAudio = (() => {
     const isRoute = () => { const b = B(); return !!(b && b.opts && b.opts.mode === 'route'); };
     // 出征里按 F 切到「灰盒」时，战斗声也一起关掉（js/route-view.js 的打击感实验）
     const muted = () => !SA.Audio || (isRoute() && SA.RouteView && SA.RouteView.feel && SA.RouteView.feel() === 0);
-    const pan = (x) => { const c = B() && B().cam; return c && x != null ? Math.max(0, Math.min(1, (x - c.x) / Math.max(1, c.w))) : 0.5; };
+    const pan = (x) => { const c = B() && B().cam; if (!c || !Number.isFinite(x) || !Number.isFinite(c.x) || !Number.isFinite(c.w)) return 0.5; return Math.max(0, Math.min(1, (x - c.x) / Math.max(1, c.w))); };
     function snd(name, x, vol = 1, gap = 0, pitch, lp, v, tailOf) {
       if (muted()) return;
       if (gap) { const now = performance.now() / 1000; if (now - (st.sndT[name] ?? -Infinity) < gap) return; st.sndT[name] = now; }

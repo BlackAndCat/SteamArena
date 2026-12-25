@@ -240,3 +240,4 @@ SA.BUILD_VIS += '+tether-rmb-release'; // 战斗右键松开己方铁链、主�
 SA.BUILD_VIS += '+git-release-clean-ui'; // 正式版入口移除开发者模式、操作一览与页面管理悬浮条，撤销键左贴补位。
 SA.BUILD_VIS += '+goals-green-red-gold'; // 额外奖励按绿红金三色区分稀有度，高难零件悬赏在战报揭晓并高亮入库。
 SA.BUILD_VIS += '+steam-flame-mist-fx'; // 升级蒸汽与喷火连续喷流、车前浓密翻滚白雾幕、雾中火炮扇形散射虚线反馈与提前高温提示。
+SA.BUILD_VIS += '+mobile-ux-tutorial-comic-v2'; // 修复手机端清单无法下滑与组件过小、新增车间受损组件旁悬浮修理窗、升级按住蓄力松开发射进度提示，并重绘5格风格化开场漫画。

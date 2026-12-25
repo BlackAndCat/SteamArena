@@ -209,7 +209,11 @@ function run() {
         assert(opts.commercial && opts.replay);
         const report = result(outcome === 'win', { draw: outcome === 'draw' });
         const settled = SA.S.settleBattle(report);
-        assert.equal(JSON.stringify([SA.S.d.camp, SA.S.d.inv, SA.S.d.stockCells, SA.S.d.uniqueClaims, SA.S.d.wins]), before);
+        if (!settled.received?.length) {
+          assert.equal(JSON.stringify([SA.S.d.camp, SA.S.d.inv, SA.S.d.stockCells, SA.S.d.uniqueClaims, SA.S.d.wins]), before);
+        } else {
+          assert.equal(JSON.stringify([SA.S.d.camp, SA.S.d.uniqueClaims, SA.S.d.wins]), JSON.stringify([JSON.parse(before)[0], JSON.parse(before)[3], JSON.parse(before)[4]]));
+        }
         assert.equal(SA.S.d.money, cash + (outcome === 'win' ? entry.prize : 0) + (settled.bonus || 0));
         assert.equal(SA.S.d.battles, battles + 1);
         assert.equal(settled.pre.length, 0);

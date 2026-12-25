@@ -1020,12 +1020,39 @@ SA.UI = (() => {
       };
       // 补打旧赛失利或复赛后进车间整备，再出战仍面向刚才的对手。直接重试不绕回赛程板。
       const workshop = () => { if (retry) SA.Arena.select(playedKey); SA.nav('garage'); };
+      // 战败重试时若有战损，优先自动修理再开战（现金不足则自动引导银行贷款，额度不足也可带伤重试）。
+      const autoRepairThen = (launch) => () => {
+        const damaged = [];
+        SA.V.each(d.vehicle, cell => { if (cell.hp < SA.V.maxHp(cell)) damaged.push(cell); });
+        const fixCost = damaged.reduce((sum, cell) => sum + SA.S.repairCost(cell), 0);
+        if (!damaged.length || !fixCost) { finish(launch); return; }
+        if (d.money >= fixCost) {
+          SA.S.repairCells(damaged);
+          SA.WarAudio?.ui('repair');
+          toast(SA.Config.text('ui_6da34172caea', `${damaged.length}`, `${money(fixCost)}`));
+          finish(launch);
+          return;
+        }
+        if (d.money + SA.S.loanRoom() >= fixCost) {
+          pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: fixCost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false,
+            onPaid: () => { SA.S.repairCells(damaged); SA.WarAudio?.ui('repair'); finish(launch); } });
+          return;
+        }
+        finish(launch);
+      };
+      const commEntry = group === 'commercial' && !res.win ? SA.S.arenaEntries('commercial').find(e => e.key === playedKey) : null;
+      const freeChange = commEntry?.change ? { label: SA.Config.text('league_change'), onClick: () => finish(() => {
+        commEntry.change();
+        SA.nav('arena', 'commercial', true);
+        SA.Arena.select(playedKey);
+      }) } : null;
       return [
         SA.Camp.has('garage') ? { label: compactReport ? reportLabel('result_back_garage', SA.Config.text('ui_b9b89cadaed4')) : SA.Config.text('arena_back_garage'), primary: tour ? res.win : !finalWin && !!rewards, focus: tour && res.win, onClick: () => finish(workshop) } : null,
-        // 商业赛输后保留原签。战报只提供一次直接重试，不抢默认焦点。
-        group === 'commercial' ? retryCommercial && { label: SA.Config.text(label), onClick: () => finish(retryCommercial) } :
+        freeChange,
+        // 商业赛输后保留原签：支持免费换对手，直接重试也会自动修理战损。
+        group === 'commercial' ? retryCommercial && { label: SA.Config.text(label), onClick: autoRepairThen(retryCommercial) } :
         (tour && !retry) || (reportOnly && !finalWin) ? null :
-        { label: SA.Config.text(label), primary: finalWin || !rewards, focus: finalWin || !rewards, onClick: () => finish(preview) },
+        { label: SA.Config.text(label), primary: finalWin || !rewards, focus: finalWin || !rewards, onClick: retry && !tour ? autoRepairThen(preview) : () => finish(preview) },
       ].filter(Boolean);
     };
     // 过关提示（SA.Story）：记下打的是哪一场、结算前开放了哪些功能，结算弹窗之后由亲戚补一句

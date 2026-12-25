@@ -157,7 +157,7 @@ function run() {
   play(SA.S.arenaEntries('elite').find(e => e.number === 4), 'win');
   assert(SA.Camp.has('street') && SA.S.arenaEntries('elite').some(e => e.number === 5));
   play(SA.S.arenaEntries('camp').find(row => row.next), 'win');
-  assert(SA.Camp.has('shop') && !SA.Camp.has('bank'), '首场晋级后商店丢失或提前开了银行');
+  assert(SA.Camp.has('shop') && SA.Camp.has('bank'), '首场晋级后商店与银行贷款应可用');
   // 旧档已取得首轮晋级，自动保留资格，不会收到额外的海选礼物。
   delete SA.S.d.camp.qualifiers;
   SA.S.save(); SA.S.load(); SA.Camp.backfill();
@@ -197,7 +197,13 @@ function run() {
     expected.battles++;
     // 直接判负夹具没有击破武器、无伤且用时极短。
     const bonus = outcome === 'win' ? entry.goals.reduce((n, g) =>
-      n + (['intactGun', 'quick', 'unhurt'].includes(g.goal) ? g.bonus : 0), 0) : 0;
+      n + (g.rewardKind !== 'part' && ['intactGun', 'quick', 'unhurt', 'blitz', 'noLoss', 'cleanSweep'].includes(g.goal) ? g.bonus : 0), 0) : 0;
+    if (outcome === 'win' && settlement.received?.length) {
+      for (const item of settlement.received) {
+        const k = SA.invKey(item.id, item.mt || 1);
+        expected.inv[k] = (expected.inv[k] || 0) + (item.count || 1);
+      }
+    }
     expected.commercialRecord.since++;
     expected.commercialRecord.results = [...(expected.commercialRecord.results || []), outcome === 'win'].slice(-10);
     SA.V.each(expected.vehicle, cell => { cell.hp = Math.max(1, cell.hp - 1); });

@@ -362,6 +362,12 @@ SA.V = (() => {
     return null;
   };
   const directFireGun = (id, cell = null) => fireGunKind(id, cell) === 'direct';
+  // 按实际炮管耳轴高度（piv[1]）计算直射/高抛的前方射界行：重机枪与双格机枪炮管在上格，不能只检查底格。
+  function gunClearRows(id, r) {
+    const m = M[id], f = fp(id), bot = r + f.h - 1;
+    const pivRow = m?.piv ? r + Math.max(0, Math.min(f.h - 1, Math.floor(m.piv[1] / K.CELL))) : bot;
+    return pivRow === bot ? [bot] : [pivRow, bot];
+  }
   function fireFrontClearance(v, id, r, c, cell = null) {
     const m = M[id], f = fp(id);
     if (!m || !fits(r, c, f.w, f.h)) return null;
@@ -379,14 +385,16 @@ SA.V = (() => {
       for (let gr = 0; gr < K.ROWS; gr++) for (let gc = 0; gc < K.COLS; gc++) {
         const gun = v.body[gr][gc], kind = gun && fireGunKind(gun.id, gun);
         if (!kind || !alive(gun)) continue;
-        const gf = fp(gun.id), barrelRow = gr + gf.h - 1;
-        if (rr === barrelRow && cc >= gc + gf.w) add(kind, rr, gc + gf.w, cc, gun);
+        const gf = fp(gun.id), rows = gunClearRows(gun.id, gr);
+        if (rows.includes(rr) && cc >= gc + gf.w) add(kind, rr, gc + gf.w, cc, gun);
       }
     // 新装火炮自身的炮管行前方已有模块。
     const ownKind = fireGunKind(id, cell);
     if (ownKind) {
-      const barrelRow = r + f.h - 1, end = occupiedAhead(barrelRow, c + f.w);
-      if (end >= 0) add(ownKind, barrelRow, c + f.w, end, { id, r, c });
+      for (const barrelRow of gunClearRows(id, r)) {
+        const end = occupiedAhead(barrelRow, c + f.w);
+        if (end >= 0) add(ownKind, barrelRow, c + f.w, end, { id, r, c });
+      }
     }
     // 同一落点既挡直射也挡高抛时优先提示失能。
     return conflicts.find(x => x.kind === 'direct') || conflicts[0] || null;
@@ -401,11 +409,13 @@ SA.V = (() => {
   // 否则会把“这块新装模块挡住另一门炮”误报成新模块是一门失能炮。
   function directFireBlocked(v, id, r, c, cell = null) {
     if (fireGunKind(id, cell) !== 'direct') return null;
-    const f = fp(id), row = r + f.h - 1, body = occ(v, 'body'), side = occ(v, 'side');
-    for (let cc = c + f.w; cc < K.COLS; cc++) {
-      const refs = [body[row][cc], side[row][cc]].filter(Boolean);
-      const blocker = refs.find(o => o.cell !== cell && alive(o.cell));
-      if (blocker) return { blocker, reason: SA.Config.text('vehicle_armory_direct_front') };
+    const f = fp(id), body = occ(v, 'body'), side = occ(v, 'side');
+    for (const row of gunClearRows(id, r)) {
+      for (let cc = c + f.w; cc < K.COLS; cc++) {
+        const refs = [body[row][cc], side[row][cc]].filter(Boolean);
+        const blocker = refs.find(o => o.cell !== cell && alive(o.cell));
+        if (blocker) return { blocker, reason: SA.Config.text('vehicle_armory_direct_front') };
+      }
     }
     return null;
   }

@@ -906,7 +906,7 @@ SA.Audio = (() => {
         shot.g.gain.setTargetAtTime(shot.g.gain.value * (steel ? 0.27 : 0.48), now, steel ? 0.014 : 0.025);
       }
     }
-    if (o.x != null && c.createStereoPanner) { const pan = c.createStereoPanner(); pan.pan.value = Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)); node.connect(pan); node = pan; }
+    if (Number.isFinite(o.x) && c.createStereoPanner) { const pan = c.createStereoPanner(); pan.pan.value = Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)); node.connect(pan); node = pan; }
     const cue = name.startsWith('mechanism.') || name === 'steam.hiss';
     node.connect(buses[b.bus || (o.ambient ? 'ambient' : cue ? 'sfx' : 'field')]);
     live.set(name, n + 1);

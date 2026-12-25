@@ -85,6 +85,7 @@ assert(varied, '友谊赛奇观车应包含材料随机化');
 assert.equal(JSON.stringify(SA.S.d), before, '生成材料变体不能写回存档');
 for (const id of ['mg_s', 'mg', 'mg2', 'mg_heavy']) {
   const v = SA.V.clone(viper), f = SA.fp(id);
+  v.body[8][10] = null;
   v.body[10 - f.h][8] = SA.newCell(id, 3);
   const col = 8 + f.w;
   assert.equal(SA.V.fireFrontClearance(v, 'plate', 9, col)?.kind, 'direct');

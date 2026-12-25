@@ -612,11 +612,15 @@ SA.Battle = (() => {
 
   // ---------- 弹道 ----------
   function solve(x0, y0, tx, ty, v, gr, high) {
+    if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(tx) || !Number.isFinite(ty) || !(v > 0) || !(gr > 0)) {
+      return { a: 0, reach: false };
+    }
     const dx = Math.max(1, Math.abs(tx - x0)), dy = y0 - ty, v2 = v * v;
     const disc = v2 * v2 - gr * (gr * dx * dx + 2 * dy * v2);
-    if (disc < 0) return { a: Math.PI / 4, reach: false };
+    if (!Number.isFinite(disc) || disc < 0) return { a: Math.PI / 4, reach: false };
     const sq = Math.sqrt(disc);
-    return { a: Math.atan((v2 + (high ? sq : -sq)) / (gr * dx)), reach: true };
+    const a = Math.atan((v2 + (high ? sq : -sq)) / (gr * dx));
+    return { a: Number.isFinite(a) ? a : 0, reach: Number.isFinite(a) };
   }
   // 车身不稳的程度：移动速度 + 起步/刹车颠簸，乘底盘晃动系数（四足最稳，双足最晃）
   const shakeOf = (s) => s.sway * (Math.min(1, Math.abs(s.vx) / T.AIM_SPEED_REFERENCE) * T.AIM_SPEED_SPREAD + Math.min(T.AIM_JOLT_MAX, s.jolt) * T.AIM_JOLT_SPREAD);
@@ -656,7 +660,7 @@ SA.Battle = (() => {
     // 世界里要的仰角 → 炮管相对车身的仰角（车身在坡上抬头 / 低头，射界也跟着车身走）
     return { a, reach: sol.reach, behind, over: sol.reach && raw > hi ? 'high' : sol.reach && raw < lo ? 'low' : null };
   }
-  const barrel = (s, w) => (s.elev[w.key] != null ? s.elev[w.key] : w.m.rest);
+  const barrel = (s, w) => (Number.isFinite(s.elev[w.key]) ? s.elev[w.key] : w.m.rest);
   // 试驾重炮从静止逐渐起转，接近目标时提前减速，反向输入先抵消原有速度。
   // 按格子保存转速，车体受损重建武器列表时不丢失。发射和预览继续共用这一帧的实际角度。
   function heavyTurn(s, w, cur, want, dt) {
@@ -2344,10 +2348,12 @@ SA.Battle = (() => {
         if (w.cell.workPhase >= 0.92) { w.cell.workPhase = 0; delete w.cell.firedAt; }
       }
       // 炮管以有限角速度转向瞄准点
-      const cur = barrel(s, w), aim = pt && aimAngle(s, w, pt[0], pt[1]), want = aim ? aim.a : cur;
-      s.elev[w.key] = B.trial?.heavyRules && isP(s) && w.cell.id === 'cannon_heavy'
+      const cur = barrel(s, w), aim = pt && Number.isFinite(pt[0]) && Number.isFinite(pt[1]) ? aimAngle(s, w, pt[0], pt[1]) : null;
+      const want = aim && Number.isFinite(aim.a) ? aim.a : cur;
+      const nextElev = B.trial?.heavyRules && isP(s) && w.cell.id === 'cannon_heavy'
         ? heavyTurn(s, w, cur, want, dt)
         : cur + clamp(want - cur, -w.m.slew * dt, w.m.slew * dt);
+      if (Number.isFinite(nextElev)) s.elev[w.key] = nextElev;
       // 女王号只锁巨炮这一门。换驾驶员照常转炮，断供、无人操炮或目标越出射界就撤掉预告。
       // 固定的是世界坐标。玩家开走以后仍向原处开火，其他四门炮各自正常选点、装填。
       if (royal) {
@@ -3511,7 +3517,9 @@ SA.Battle = (() => {
     else {
       if (!B.p.dead) B.p.dir = (B.keys.right ? 1 : 0) - (B.keys.left ? 1 : 0);
       // 使用上一帧实际显示的相机换算本次输入；快速点按可能在两帧之间完成。
-      if (B.aimScreen) B.aim = [B.cam.x + B.aimScreen[0] / B.cam.z, B.cam.y + B.aimScreen[1] / B.cam.z];
+      if (B.aimScreen && Number.isFinite(B.aimScreen[0]) && Number.isFinite(B.aimScreen[1]) && B.cam.z > 0) {
+        B.aim = [B.cam.x + B.aimScreen[0] / B.cam.z, B.cam.y + B.aimScreen[1] / B.cam.z];
+      }
       if ((B.p.fireHeld && !B.keys.fire) || B.keys.tap) B.p.release = true;
       B.keys.tap = false;
       B.p.fireHeld = B.keys.fire;

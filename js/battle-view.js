@@ -2813,7 +2813,9 @@ SA.BattleView.create = function createBattleView(api) {
     bt = (lo + hi) / 2;
     const dt = Math.min(0.1, B.t - (B.fanPT || B.t));
     B.fanPT = B.t;
-    B.fanTA = B.fanTA == null || B.fanPW !== w.key ? bt : B.fanTA + (bt - B.fanTA) * Math.min(1, dt * 12);
+    if (!Number.isFinite(bt)) bt = 0;
+    const prevTA = Number.isFinite(B.fanTA) ? B.fanTA : bt;
+    B.fanTA = B.fanPW !== w.key ? bt : prevTA + (bt - prevTA) * Math.min(1, Math.max(0, dt) * 12);
     B.fanPW = w.key;
     const [x, y] = fanAt(L, B.fanTA), vx = L.vx, vy = L.vy + L.g * B.fanTA, n = Math.hypot(vx, vy) || 1;
     return { x, y, dx: vx / n, dy: vy / n };
@@ -2836,7 +2838,9 @@ SA.BattleView.create = function createBattleView(api) {
     // 整条弹道闭合成条带会在高抛轨迹交叉处产生正负绕数，相互抵消后漏掉中间弹道。
     // 按飞行时间拆片，连续同向的片合并成一条边界；转向处统一绕向后一次填满，重叠处仍不叠深。
     // 填充用沿弹道方向的渐变：准星法平面之前是正常浓度，之后 FAN_TAIL 像素内淡到 0
-    const pl = ctx.plane, gr = g.createLinearGradient(pl.x, pl.y, pl.x + pl.dx * FAN_TAIL, pl.y + pl.dy * FAN_TAIL);
+    const pl = ctx.plane;
+    if (!pl || !Number.isFinite(pl.x) || !Number.isFinite(pl.y) || !Number.isFinite(pl.dx) || !Number.isFinite(pl.dy)) return;
+    const gr = g.createLinearGradient(pl.x, pl.y, pl.x + pl.dx * FAN_TAIL, pl.y + pl.dy * FAN_TAIL);
     gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(244,247,238,0)');
     // 教学只提高当前真实弹道扇区的亮度，边界仍由同一散布与碰撞计算得到。
     const teaching = B.opening?.spreadLesson;
@@ -4435,14 +4439,27 @@ SA.BattleView.create = function createBattleView(api) {
     const left = half + (mouse ? 26 : 0);
     const x = clamp(px + left + half + 30 < W - 12 ? px + left + 30 : px - half - 30, left + 12, W - half - 12);
     const y = clamp(py - 42, 28, H - 28);
-    dg.globalAlpha = feel.reduced ? 1 : 0.74 + 0.26 * Math.sin(performance.now() / 170);
-    brassTag(text, x, y, fs);
+    const charging = mouse && (id === 'battle.pc_aim' || id === 'battle.pc_release');
+    const pct = clamp(B.p?.focus || 0, 0, 1);
+    const label = charging && B.keys.fire && pct < 0.999 ? `${text} (${Math.round(pct * 100)}%)` : text;
+    dg.globalAlpha = feel.reduced ? 1 : 0.8 + 0.2 * Math.sin(performance.now() / 170);
+    brassTag(label, x, y, fs);
+    if (charging) {
+      const bw = Math.max(120, Math.round(half * 1.6)), bh = 9;
+      const bx = Math.round(x - bw / 2), by = Math.round(y + fs * 0.72);
+      dg.globalAlpha = 0.95;
+      dg.fillStyle = '#1b140c'; dg.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+      dg.fillStyle = '#3d2d1b'; dg.fillRect(bx, by, bw, bh);
+      dg.fillStyle = pct >= 0.999 ? '#7ef07a' : '#ffcf54';
+      dg.fillRect(bx, by, Math.round(bw * pct), bh);
+    }
     // 鼠标左键亮起表示按住，按键上抬表示松开。炮口与座舱的目标说明不带按键。
     if (mouse) {
       const mx = Math.round(x - half - 24), my = Math.round(y - 14);
       dg.fillStyle = P.black; dg.fillRect(mx, my, 21, 29);
       dg.fillStyle = P.white; dg.fillRect(mx + 2, my + 14, 17, 13); dg.fillRect(mx + 12, my + 2, 7, 10);
-      dg.fillStyle = P.brass[3]; dg.fillRect(mx + 2, my + (id === 'battle.pc_release' ? -5 : 2), 8, 10);
+      dg.fillStyle = id === 'battle.pc_release' ? '#7ef07a' : P.brass[3];
+      dg.fillRect(mx + 2, my + (id === 'battle.pc_release' ? -5 : 2), 8, 10);
     }
     dg.restore();
   }
@@ -4896,7 +4913,10 @@ SA.BattleView.create = function createBattleView(api) {
 
     const toNative = (e) => {
       const rc = cv.getBoundingClientRect();
-      return [(e.clientX - rc.left) / rc.width * W, (e.clientY - rc.top) / rc.height * H];
+      if (!rc.width || !rc.height || !Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) {
+        return B.aimScreen ? B.aimScreen.slice() : [W * 0.72, H * 0.62];
+      }
+      return [clamp((e.clientX - rc.left) / rc.width * W, 0, W), clamp((e.clientY - rc.top) / rc.height * H, 0, H)];
     };
     if (touchUI) bindTouch(btRoot, toNative);   // 手机：双圈操作接管整块战斗界面，画布自己的鼠标处理不再用
     cv.addEventListener('pointermove', (e) => { if (!touchUI && !B.intro?.reel && !B.opening?.pinned && !(B.watching && B.trial?.arenaShow)) B.aimScreen = toNative(e); });

@@ -190,3 +190,4 @@ SA.BUILD_SYS += '+tether-mutual-release'; // 增强鱼叉绞盘控制力、落�
 SA.BUILD_SYS += '+git-release-entry'; // 主入口切换正式版并保留全部已入库正式音画体验。
 SA.BUILD_SYS += '+goals-tiers-parts'; // 海选出线前隐藏冠军赛，取消无伤获胜，新增绿红金三档奖励机制与高难随机已解锁部件奖励。
 SA.BUILD_SYS += '+steam-flame-white-mist'; // 强化蒸汽喷射器与喷火器传热并随材料缩放，车前生成滞留热白雾加速升温40%并干扰火炮散布扇形。
+SA.BUILD_SYS += '+playtest-hotfixes-bank-cap'; // 修复机枪上格炮管被装甲遮挡仍开火与战斗NaN卡顿；回归银行贷款、商业赛进度封顶与评分联动奖金、首败免费换对手及重试自动修理。

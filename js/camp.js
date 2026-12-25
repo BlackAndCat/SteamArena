@@ -132,7 +132,7 @@ SA.Camp = (() => {
   // 仅新档第一组挑战共用乡野场地；老档和后续章节保留原有院子及导航。
   const inPasture = () => !!d()?.opening && c().ch === 0;
 
-  const has = (f) => c().feat.includes(f);
+  const has = (f) => c().feat.includes(f) || (f === 'bank' && (c().feat.includes('shop') || crownWins() >= 3));
   const hasMod = (id) => c().mods.includes(id) && !reserved(id);
 
   // 旧档按原来的首胜顺序继续。预览、读档补发与正式结算共用这份编排，
@@ -260,7 +260,6 @@ SA.Camp = (() => {
     // 旧档在原关卡已经领过的限次赠品，即使卖掉也不在新位置再发或预告。
     const legacy = d()?.camp.legacyParts;
     if (legacy?.length && !beaten(ci, si)) merged.rewardItems = merged.rewardItems.filter(item => !armoryIds.has(item.id) || !legacy.includes(item.id));
-    if (challenge.number === 4) merged.unlock.feat = merged.unlock.feat.filter(f => f !== 'bank');
     // 晋级车在战役副本上升材，设计台始终读作者原稿。精英和普通关不再沿用旧的材料解锁点。
     const tier = challenge?.promotion;
     if (merged.unlock?.mat) delete merged.unlock.mat;

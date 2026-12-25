@@ -98,7 +98,7 @@ function checkService() {
   S.d.money = 0; S.save();
   const game = host(memory).SA;
   assert.equal(game.S.supplies().cost, 2);
-  assert(!game.S.arenaEntries('commercial')[0].change);
+  assert(game.S.arenaEntries('commercial')[0].change);
   const opts = start(game, 0);
   assert.equal(json(opts.enemyVehicle), json(first.enemyVehicle));
   const b = game.Battle.debug.startSeeded(opts, 1234);

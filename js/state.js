@@ -512,13 +512,30 @@ SA.S = (() => {
     return started;
   }
 
+  // 商业赛的对手隐藏评分上限、材质上限与奖金上限随正式海选/冠军赛节点逐级解禁：
+  // 未打海选前封顶在入门档且仅给少量毛毛雨奖金，防止刷商业赛变成十里坡剑神；每过一关海选或冠军赛解锁下一档。
+  function commercialNode() {
+    const qWins = d.camp.qualifiers?.wins || 0;
+    const cWins = Math.max(0, SA.Camp.crownWins() - 3);
+    const step = qWins + cWins;
+    const ratingCaps = [130, 185, 240, 310];
+    const prizeCaps = [20, 35, 50, 75];
+    const ratingCap = step < ratingCaps.length ? ratingCaps[step] : 310 + (step - 3) * 145;
+    const prizeCap = step < prizeCaps.length ? prizeCaps[step] : 75 + (step - 3) * 45;
+    const matCap = step < 3 ? 1 : Math.min(SA.MATS.length - 1, Math.max(1, SA.Camp.maxMat()));
+    return { qWins, cWins, step, ratingCap, prizeCap, matCap };
+  }
   // 每档一张在售赛票。轮换顺序、改装部位随档保存，换页和刷新都不能重抽。
   // 首签只从专属车型中抽，随后和旧对手轮换。每轮抽尽，跨轮也避开最近四台。
   function commercialTarget(tier) {
     const recent = d.commercialRecord?.results || [];
     const rate = (2 + recent.filter(Boolean).length) / (4 + recent.length);
-    return SA.V.stats(SA.V.repairedCopy(d.vehicle)).rating *
-      (0.94 + tier * 0.18 + (rate - 0.5) * 0.65);
+    const node = commercialNode();
+    const playerRating = SA.V.stats(SA.V.repairedCopy(d.vehicle)).rating;
+    const effectiveRating = Math.min(playerRating, node.ratingCap);
+    const tierScale = [0.86, 0.98, 1.08][tier] ?? 0.95;
+    const rateScale = [0.28, 0.34, 0.38][tier] ?? 0.32;
+    return Math.min(node.ratingCap * (1 + tier * 0.08), effectiveRating * (tierScale + (rate - 0.5) * rateScale));
   }
   function commercialDraw(tier, previous, relief = false) {
     const rule = SA.RULES.league.commercial[tier], stock = rule.stages.length + rule.cars.length;
@@ -617,7 +634,7 @@ SA.S = (() => {
     return vehicle;
   }
 
-  function strengthen(vehicle, target, draw) {
+  function strengthen(vehicle, target, draw, tier = 0, maxMat = 1) {
     const V = SA.V, stats = v => V.stats(v);
     let current = stats(vehicle);
     const accept = v => {
@@ -627,7 +644,7 @@ SA.S = (() => {
       vehicle = v; current = s;
       return true;
     };
-    // 先补锅炉余量；每次只改车的副本，底盘不拆组。已有车型不适合加炮时保留原装。
+    // 先补锅炉余量；严格遵守当前进度节点的材质上限，不跨级碾压玩家。
     const parts = [];
     V.each(vehicle, (cell, r, c, layer) => {
       if (SA.MODULES[cell.id].layer !== 'chassis') parts.push({ layer, r, c, boiler: !!SA.MODULES[cell.id].supply });
@@ -636,8 +653,8 @@ SA.S = (() => {
     parts.sort((a, b) => Number(b.boiler) - Number(a.boiler));
     const upgrade = ({ layer, r, c, boiler }) => {
       const v = V.clone(vehicle), cell = v[layer][r][c];
-      // 双管哨兵的两挺机枪升材后，锅炉有时要连升两档才能带动。中间档只留在副本中。
-      while (cell.mt < SA.maxMt(cell.id)) {
+      const ceiling = boiler && current.demand > current.supply ? SA.maxMt(cell.id) : Math.min(SA.maxMt(cell.id), maxMat);
+      while (cell.mt < ceiling) {
         cell.id = SA.materialId(cell.id, ++cell.mt);
         cell.hp = V.maxHp(cell);
         if (accept(v) || !boiler || current.demand <= current.supply) break;
@@ -646,23 +663,25 @@ SA.S = (() => {
     if (current.demand > current.supply || current.rating < target * 0.85)
       for (const part of parts) if (part.boiler) upgrade(part);
     if (current.rating >= target * 0.88) return vehicle;
-    const ids = ['cannon_s', 'mg_s', 'spike', 'plate'];
+    // 初级商业赛最多温和补 1 件轻装，不再乱堆高伤机枪；中高档最多补 2 件。
+    const ids = tier === 0 ? ['plate', 'cannon_s', 'spike'] : ['cannon_s', 'mg_s', 'spike', 'plate'];
+    const maxAdd = tier === 0 ? 1 : 2;
     ids.push(...ids.splice(0, Math.floor(draw.offset * ids.length)));
     let added = 0;
+    const partMt = Math.min(maxMat, raceMaterial());
     for (const id of ids) {
-      if (added >= 2 || current.rating >= target * 0.95) break;
+      if (added >= maxAdd || current.rating >= target * 0.92) break;
       const occ = V.occ(vehicle, 'body'), f = SA.fp(id);
-      // 自下向上，从车头往后，只试与现存模块相邻的空格。
       search: for (let r = SA.K.ROWS - f.h; r >= 0; r--) for (let c = SA.K.COLS - f.w; c >= 0; c--) {
         if (occ[r][c] || !(occ[r][c-1] || occ[r][c+f.w] || occ[r-1]?.[c] || occ[r+f.h]?.[c])) continue;
         if (!V.canPlace(vehicle, id, r, c).ok) continue;
         const v = V.clone(vehicle);
-        V.place(v, id, r, c, Math.min(SA.maxMt(id), Math.max(SA.minMt(id), raceMaterial())));
+        V.place(v, id, r, c, Math.min(SA.maxMt(id), Math.max(SA.minMt(id), partMt)));
         if (accept(v)) { added++; break search; }
       }
     }
-    for (let round = 0; round < 2; round++) for (const part of parts) {
-      if (current.rating >= target * 0.95) return vehicle;
+    for (const part of parts) {
+      if (current.rating >= target * 0.92) return vehicle;
       if (!part.boiler) upgrade(part);
     }
     return vehicle;
@@ -679,25 +698,26 @@ SA.S = (() => {
     // 烟囱和棉花包用商业赛轻装车出场。仍是原先的选手和战术，签号、交手记录与主线车均不变。
     if (rule.layouts?.[id]) car.vehicle = SA.V.fromLayout(car.name, { g: 2, a: 2, b: rule.layouts[id] });
     // 中高级签仅在实车基准上提升部分零件。底盘整组同材，防止多节履带混材断链。
-    const wins = d.commercialRecord?.wins || 0, material = raceMaterial();
+    const wins = d.commercialRecord?.wins || 0, material = raceMaterial(), node = commercialNode();
     protectRival(car.vehicle, true);
-    // 前几场先提高对方驾驶员的命中率，第八胜后再升一档材质。
-    car.aim = Math.min(0.96, car.aim + Math.min(8, wins) * 0.015);
-    const base = Math.min(SA.MATS.length - 1, material + (wins >= 8 ? 1 : 0));
+    const aimCap = tier === 0 ? 0.78 : tier === 1 ? 0.88 : 0.94;
+    car.aim = Math.min(aimCap, car.aim + Math.min(6, wins) * 0.012);
+    const maxMat = Math.min(node.matCap, material + (tier >= 1 && node.step >= 3 ? 1 : 0));
+    const base = Math.min(maxMat, material);
     const parts = [], chassis = [];
     SA.V.each(car.vehicle, cell => (SA.MODULES[cell.id].layer === 'chassis' ? chassis : parts).push(cell));
     const total = parts.length + chassis.length, first = Math.floor(draw.offset * parts.length);
-    const count = tier === 0 ? 0 : tier === 1 ? Math.ceil(total * (0.18 + draw.fraction * 0.2))
-      : Math.ceil(total * (0.6 + draw.fraction * 0.24));
+    const count = tier === 0 ? 0 : tier === 1 ? Math.ceil(total * (0.15 + draw.fraction * 0.18))
+      : Math.ceil(total * (0.45 + draw.fraction * 0.2));
     const boosted = new Set();
-    if (tier === 2) for (const cell of chassis) boosted.add(cell);
+    if (tier === 2 && node.step >= 4) for (const cell of chassis) boosted.add(cell);
     for (let i = 0; i < parts.length && boosted.size < count; i++) boosted.add(parts[(first + i) % parts.length]);
     SA.V.each(car.vehicle, cell => {
-      cell.mt = Math.min(SA.MATS.length - 1, base + (boosted.has(cell) ? 1 : 0));
+      cell.mt = Math.min(maxMat, base + (boosted.has(cell) ? 1 : 0));
       cell.id = SA.materialId(cell.id, cell.mt);
       cell.hp = SA.V.maxHp(cell);
     });
-    car.vehicle = strengthen(car.vehicle, draw.target ?? commercialTarget(tier), draw);
+    car.vehicle = strengthen(car.vehicle, draw.target ?? commercialTarget(tier), draw, tier, maxMat);
     const cells = [];
     SA.V.each(car.vehicle, (cell, r, c, layer) => {
       const { id, mt, lv, refit, look, unique } = cell;
@@ -938,12 +958,18 @@ SA.S = (() => {
     return record.locked;
   }
 
-  // 每次正式晋级提高基础出场奖金，按五镑取整。只记开赛时的晋级数，
-  // 结算不采信战报传来的价格；旧存档中尚未结清的票据仍按原价支付。
-  function commercialPrize(tier, slot, promotions = 0) {
-    const league = SA.RULES.league;
+  // 商业赛基础奖金随双方战车平均分平滑提高，同时受当前正式进度节点（海选/冠军赛）封顶约束：
+  // 未打海选前保持十几镑的入门毛毛雨，每推进一个正式节点解锁更高上限。
+  function commercialPrize(tier, slot, promotions = 0, rivalRating = null) {
+    const league = SA.RULES.league, node = commercialNode();
     const base = league.commercial[tier].prizes[slot];
-    return Math.round(base * (1 + promotions * league.commercialPromotionRate + Math.min(1, (d.commercialRecord?.wins || 0) * 0.025)) / 5) * 5;
+    const pRating = SA.V.stats(SA.V.repairedCopy(d.vehicle)).rating;
+    const avgRating = Math.min(node.ratingCap * (1 + tier * 0.1), rivalRating != null ? (pRating + rivalRating) / 2 : pRating);
+    const refRating = [110, 210, 340][tier] || 150;
+    const ratingBonus = Math.max(0, (avgRating - refRating) / refRating) * 1.1 + node.step * 0.14;
+    const raw = base * (1 + promotions * league.commercialPromotionRate + ratingBonus + Math.min(0.4, (d.commercialRecord?.wins || 0) * 0.015));
+    const cap = node.prizeCap * (1 + tier * 0.55);
+    return Math.max(10, Math.round(Math.min(raw, cap) / 5) * 5);
   }
 
   // 每档锁存实车和本签已领项目。换装可以改变可选任务，不能重复领同一项。
@@ -956,11 +982,12 @@ SA.S = (() => {
     const promotions = SA.Camp.crownWins() - 3, contract = D.battles;
     const entries = rules.map((rule, tier) => {
       const draw = D.commercial[tier], car = commercialCar(tier, draw);
-      const key = 'commercial:' + tier, prize = commercialPrize(tier, draw.slot, promotions), id = commercialId(tier, draw.slot);
+      const carRating = SA.V.stats(car.vehicle).rating;
+      const key = 'commercial:' + tier, prize = commercialPrize(tier, draw.slot, promotions, carRating), id = commercialId(tier, draw.slot);
       const goals = commercialGoals(car.vehicle, draw.goalRoll ?? (draw.goalRoll = Math.random()), tier + promotions);
       for (const g of goals) if (draw.claimed?.includes(g.goal)) g.claimed = true;
       return { key, mode: 'commercial', rank: tier + 1, met: metRival(id), name: car.name, v: car.vehicle, goals,
-        change: !closed && draw.losses >= 2 ? () => {
+        change: !closed && draw.losses >= 1 ? () => {
           if (d !== D || D.battles !== contract || D.commercial[tier] !== draw || commercialClosed() || SA.current === 'battle') return;
           D.commercial[tier] = commercialDraw(tier, draw, true);
           save();

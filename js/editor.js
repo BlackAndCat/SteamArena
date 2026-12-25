@@ -26,7 +26,7 @@ SA.Editor = (() => {
   // 关卡车工作台共用编辑器，但其分类选择不写入普通游戏车间的偏好。
   const stageWorkbench = () => !!document.querySelector('#assembly-screen > #screen');
   function saveCat() { if (stageWorkbench()) return; try { localStorage.setItem('steam_arena_cat_v1', st.cat || ''); } catch (e) { /* ignore */ } }
-  let cv, g, stage, tipEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
+  let cv, g, stage, tipEl, partPopEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
   // 横屏只搬动既有节点，保留按钮、拖拽事件与选件状态；方向监听在模块初始化时仅注册一次。
   const landscapeQuery = matchMedia('(orientation: landscape) and (max-width: 1100px)');
   const compactQuery = matchMedia('(max-width: 1100px)');
@@ -220,7 +220,8 @@ SA.Editor = (() => {
     // 维修与出战共用底部出口区，维修独立于拉杆，保留教程和键盘的出战定位。
     repairEl = h('div', { class: 'ed-repair-slot' });
     exitsEl = h('div', { class: 'ed-exits' }, repairEl, leverEl);
-    stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl, upCursor,
+    partPopEl = h('div', { class: 'ed-part-pop', hidden: true });
+    stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl, partPopEl, upCursor,
       !SA.RELEASE ? h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?') : null);
     if (st.history) {
       const title = SA.Config.text('editor_undo_layout');
@@ -579,9 +580,13 @@ SA.Editor = (() => {
   // 鼠标先按画布的 CSS 大小换算，再逆向还原平移与缩放；fr / fc 用于模块中心对准鼠标。
   function cellAtXY(x0, y0) {
     const rc = cv.getBoundingClientRect();
-    if (x0 < rc.left || x0 > rc.right || y0 < rc.top || y0 > rc.bottom) return null;
+    if (!rc.width || !rc.height) return null;
+    // 触屏拖拽零件时把落点上抬约 28px，避免手指完全挡住目标格子。
+    const lift = st.press?.touch && (st.drag?.kind === 'inv' || st.drag?.kind === 'cell') ? 28 : 0;
+    const py = y0 - lift;
+    if (x0 < rc.left || x0 > rc.right || py < rc.top || py > rc.bottom) return null;
     const x = ((x0 - rc.left) / rc.width * W - st.panX) / st.zoom;
-    const y = ((y0 - rc.top) / rc.height * H - K.ROWS * C * (1 - st.zoom)) / st.zoom;
+    const y = ((py - rc.top) / rc.height * H - K.ROWS * C * (1 - st.zoom)) / st.zoom;
     const fc = (x - PADX) / C, fr = y / C, c = Math.floor(fc), r = Math.floor(fr);
     return r >= 0 && r < K.ROWS && c >= 0 && c < K.COLS ? { r, c, fr, fc } : null;
   }
@@ -606,12 +611,20 @@ SA.Editor = (() => {
   }
   // 平移夹在蓝图纸里：纸在蓝图坐标 [-MX, W + MX]，画面 [0, W] 必须整个落在纸上；取整，像素不会错位
   function clampPan(p, z = st.zoom) { return Math.round(Math.max(W - z * (W + MX), Math.min(z * MX, p))); }
-  // 打开车间：1 倍，车（已装的模块）左右居中
-  function centerView() {
+  // 打开车间：窄屏触屏默认放大 2 倍居中显示战车（零件更大更好点），桌面保持 1 倍居中。
+  function centerView(forceZoom = null) {
     let c0 = K.COLS, c1 = -1;
     SA.V.each(veh(), (cell, r, c) => { c0 = Math.min(c0, c); c1 = Math.max(c1, c + SA.fp(cell.id).w - 1); });
     const cx = c1 < 0 ? W / 2 : PADX + (c0 + c1 + 1) / 2 * C;
-    st.zoom = 1; st.wheelAcc = 0; st.panX = clampPan(W / 2 - cx, 1);
+    const mobile = !stageWorkbench() && !st.desktop && compactQuery.matches && window.innerWidth <= 960;
+    const z = forceZoom != null ? forceZoom : (mobile && !st.first ? 2 : 1);
+    st.zoom = z; st.wheelAcc = 0; st.panX = clampPan(W / 2 - cx * z, z);
+  }
+  function toggleMobileZoom() {
+    const next = st.zoom >= 2 ? 1 : 2;
+    centerView(next);
+    renderView();
+    renderPartPop();
   }
   // 把模块 id 摆到鼠标位置：模块中心对准鼠标（底盘自动贴到最底两行），返回锚点和会压到的模块（ignore 的锚点除外）
   const overCanvas = (x, y) => { const rc = cv.getBoundingClientRect(); return x >= rc.left && x <= rc.right && y >= rc.top && y <= rc.bottom; };
@@ -682,8 +695,12 @@ SA.Editor = (() => {
     if (st.press) return;
     // 触屏点击库存行可能在原地留下悬浮纸条。下一次碰蓝图时收起，避免盖住报价。
     SA.PX.ui.tipHide();
-    st.press = { src, x: e.clientX, y: e.clientY, pid: e.pointerId, el: e.currentTarget, touch: e.pointerType === 'touch' };
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    const touch = e.pointerType === 'touch';
+    st.press = { src, x: e.clientX, y: e.clientY, pid: e.pointerId, el: e.currentTarget, touch };
+    // 触屏在零件清单上按压时不抢占指针捕获，避免拦截手机横竖屏列表的纵向滚动。
+    if (!(touch && src.kind === 'inv')) {
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    }
   }
 
   function onMove(e) {
@@ -706,7 +723,16 @@ SA.Editor = (() => {
       st.hover = cellAtXY(e.clientX, e.clientY);
       return;
     }
-    if (!st.drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_PX) {
+    if (!st.drag && p.touch && p.src.kind === 'inv') {
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx) * 0.85) { cancelPress(); return; }
+      if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        st.drag = p.src;
+        SA.WarAudio?.ui('pick');
+        makeGhost(p.src.key);
+        try { p.el?.setPointerCapture?.(p.pid); } catch (err) { /* ignore */ }
+      }
+    } else if (!st.drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_PX) {
       st.drag = p.src;
       if (p.src.kind === 'cell' || p.src.kind === 'inv') SA.WarAudio?.ui('pick');
       if (p.src.kind !== 'whole') makeGhost(p.src.key);
@@ -1426,7 +1452,9 @@ SA.Editor = (() => {
         SA.Config.text('editor_plans')) : null,
       upOpen() ? h('button', { class: `btn small bp-btn material-up ${st.up ? 'on' : ''}`, title: SA.Config.text('editor_up_btn_title'),
         'aria-pressed': String(st.up), onclick: (e) => (e.shiftKey ? upAll() : setUp(!st.up)) },
-        SA.SPR.iconCanvas('upmat', st.up ? '#e4e0d6' : '#f5d77a', 2), SA.Config.text('editor_up_btn')) : null].filter(Boolean));
+        SA.SPR.iconCanvas('upmat', st.up ? '#e4e0d6' : '#f5d77a', 2), SA.Config.text('editor_up_btn')) : null,
+      !st.desktop && !stageWorkbench() && compactQuery.matches ? h('button', { class: `btn small bp-btn ${st.zoom >= 2 ? 'on' : ''}`,
+        type: 'button', onclick: toggleMobileZoom }, st.zoom >= 2 ? '1×' : '2×') : null].filter(Boolean));
   }
 
   // ---------- 底部操作栏 ----------
@@ -1490,7 +1518,7 @@ SA.Editor = (() => {
             SA.Config.text("editor_3159ee17bc6b", `${upName}`, `${lv + 1}`, `${money(SA.upCost(pk.id, lv + 1))}`)) : null,
           has('upgrade') && pk.hp > 0 && refitInfo && refitInfo.level < K.UP_MAX ? h('button', { class: 'btn small', disabled: !SA.V.bipedOf(v), title: SA.V.bipedOf(v) ? SA.refitInfo(pk, refitInfo.level + 1).text : '专项改造仅限双足，请先移到双足底盘上。', onclick: () => refit(pk) },
             `${refitInfo.name} ${refitInfo.level + 1} · ${money(SA.upCost(pk.id, refitInfo.level + 1))}`) : null,
-          !st.desktop && fix.length ? h('button', { class: 'btn small', 'data-sound': 'repair', title: SA.UI.repairBrief(fix), onclick: () => repair(fix) }, SA.Config.text("editor_229d6a641972", `${money(cost)}`)) : null,
+          fix.length ? h('button', { class: 'btn small primary', 'data-sound': 'repair', title: SA.UI.repairBrief(fix), onclick: () => repair(fix) }, SA.Config.text("editor_229d6a641972", `${money(cost)}`)) : null,
           h('button', { class: 'btn small', 'data-sound': 'remove', title: 'Delete', onclick: () => (pk.hp <= 0 && SA.isUnique(pk)
             ? uniqueConfirm(SA.Config.text("editor_40e1a6f0b50f", `${m.name}`), SA.Config.text("editor_fcdf6aa92335"), SA.Config.text("editor_71d597d4119c"), () => removeAt(st.pick))
             : removeAt(st.pick)) }, pk.hp <= 0 ? SA.Config.text("editor_4bec8e3e7a2b", `${money(SA.cellValue({ id: pk.id, mt: pk.mt }) * 0.1)}`) : SA.Config.text("editor_675d2b7b9ed0")),
@@ -1674,8 +1702,43 @@ SA.Editor = (() => {
     invEl.scrollTop = keep;
   }
 
-  function renderDock() { renderPlate(); renderCtx(); renderInv(); }
-  function renderAll() { if (st.up && !upOpen()) st.up = false; renderPlate(); renderView(); renderCtx(); renderTools(); renderInv(); }
+  // 点击车上受损组件后，在部件旁弹出独立悬浮窗，支持一键修理单个组件（资金不足时自动走银行贷款流程）。
+  function renderPartPop() {
+    if (!partPopEl) return;
+    partPopEl.innerHTML = '';
+    const v = veh(), pk = !st.first && !st.sel && !st.up && !st.drag && st.pick && v[st.pick.layer]?.[st.pick.r]?.[st.pick.c];
+    if (!pk || pk.workshopTrial) { partPopEl.hidden = true; return; }
+    const { layer, r, c } = st.pick;
+    const fix = [pk, layer === 'body' && v.side[r][c]].filter(x => x && x.hp < SA.V.maxHp(x));
+    if (!fix.length) { partPopEl.hidden = true; return; }
+    const cost = fix.reduce((a, x) => a + S.repairCost(x), 0);
+    const m = M[pk.id], max = SA.V.maxHp(pk);
+    const afford = d().money + S.loanRoom() >= cost;
+    partPopEl.append(
+      h('div', { class: 'ed-pop-head' }, h('b', {}, SA.uniqueRule(pk)?.name || m.name),
+        h('span', { class: 'chip' }, pk.hp <= 0 ? SA.Config.text('editor_226b03150244') : SA.Config.text('editor_16f931d2b61c', `${hpReading(pk)}`, `${max}`))),
+      h('div', { class: 'ed-pop-acts' },
+        h('button', { class: 'btn small primary', 'data-sound': 'repair', disabled: !afford, title: SA.UI.repairBrief(fix),
+          onclick: (e) => { e.stopPropagation(); repair(fix); } }, SA.Config.text('editor_229d6a641972', `${money(cost)}`)),
+        h('button', { class: 'btn small', 'data-sound': 'remove', onclick: (e) => { e.stopPropagation(); removeAt(st.pick); } },
+          pk.hp <= 0 ? SA.Config.text('editor_4bec8e3e7a2b', `${money(SA.cellValue({ id: pk.id, mt: pk.mt }) * 0.1)}`) : SA.Config.text('editor_675d2b7b9ed0'))));
+    partPopEl.hidden = false;
+    if (cv && stage) {
+      const rc = cv.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+      if (rc.width > 0 && rc.height > 0 && sr.width > 0) {
+        const [cx, cy] = cellXY(r, c), f = SA.fp(pk.id);
+        const sx = rc.left - sr.left + (st.panX + (cx + f.w * C) * st.zoom) * rc.width / W;
+        const sy = rc.top - sr.top + (K.ROWS * C * (1 - st.zoom) + cy * st.zoom) * rc.height / H;
+        const pw = partPopEl.offsetWidth || 168, ph = partPopEl.offsetHeight || 68;
+        const left = Math.max(8, Math.min(sr.width - pw - 8, sx + 10 > sr.width - pw - 8 ? sx - f.w * C * st.zoom * rc.width / W - pw - 10 : sx + 10));
+        const top = Math.max(46, Math.min(sr.height - ph - 8, sy - 6));
+        partPopEl.style.left = `${Math.round(left)}px`;
+        partPopEl.style.top = `${Math.round(top)}px`;
+      }
+    }
+  }
+  function renderDock() { renderPlate(); renderCtx(); renderPartPop(); renderInv(); }
+  function renderAll() { if (st.up && !upOpen()) st.up = false; renderPlate(); renderView(); renderCtx(); renderPartPop(); renderTools(); renderInv(); }
   function supplyRow() {
     const stock = !stageWorkbench() && S.supplies?.();
     if (!stock) return null;
@@ -1683,9 +1746,9 @@ SA.Editor = (() => {
       SA.Config.text('editor_' + key), ' ', Math.round(value * 100), '%');
     return h('div', { class: 'ed-stock', title: SA.Config.text('editor_supply_help') },
       gauge('coal', stock.coal), gauge('water', stock.water),
-      stock.cost ? h('button', { class: 'stock-buy', disabled: d().money < stock.cost, onclick: () => repair([], stock.cost) },
+      stock.cost ? h('button', { class: 'stock-buy', disabled: d().money + S.loanRoom() < stock.cost, onclick: () => repair([], stock.cost) },
         SA.Config.text('editor_refill'), ' ', money(stock.cost)) : null,
-      stock.cost > d().money ? h('small', {}, SA.Config.text('editor_supply_help')) : null);
+      stock.cost > d().money + S.loanRoom() ? h('small', {}, SA.Config.text('editor_supply_help')) : null);
   }
   // 满耐久也保留底部整备按钮；只够补煤水时可以点性能单上的补给。
   function repairButton(compact) {
@@ -1695,7 +1758,7 @@ SA.Editor = (() => {
     if (!cells.length && !refill) return h('div', { class: 'ed-repair-all' },
       h('button', { class: 'btn small ed-repair-button intact', disabled: true }, SA.Config.text(stock ? 'editor_ready' : 'editor_repaired')));
     const label = stock ? 'editor_service' : 'editor_repair';
-    return h('div', { class: 'ed-repair-all' }, h('button', { class: 'btn small ed-repair-button', title: SA.Config.text(label + '_all'), disabled: d().money < cost, onclick: () => repair(cells, refill) },
+    return h('div', { class: 'ed-repair-all' }, h('button', { class: 'btn small ed-repair-button', title: SA.Config.text(label + '_all'), disabled: d().money + S.loanRoom() < cost, onclick: () => repair(cells, refill) },
       compact ? null : h('span', { class: 'ed-repair-icon', 'aria-hidden': true }, '⚒'), SA.Config.text(label + (compact ? '_short' : '_all')), h('b', { class: 'gold' }, money(cost))));
   }
 

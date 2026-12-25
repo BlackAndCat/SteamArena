@@ -94,7 +94,7 @@ function run() {
   assert(!SA.Camp.has('shop') && !SA.S.invCount('tank_s'));
   assert(!SA.Camp.claimSalvage({ id: 'tank_s', mt: 1 }), '刚到第三场就能提前捡到未领的赠品');
   const third = SA.Camp.win();
-  assert(SA.Camp.has('shop') && !SA.Camp.has('street') && !SA.Camp.has('bank'), '第三胜应先开放商店，保留商业赛赚钱入口');
+  assert(SA.Camp.has('shop') && !SA.Camp.has('street') && SA.Camp.has('bank'), '第三胜应开放商店与银行贷款，防止维修死锁');
   assert.equal(SA.Camp.current().challenge.number, 6, '海选结束后未直达首场晋级');
   assert.equal(SA.Camp.crownWins(), 3);
   // 海选补给跟原首胜合并，仅通知一次，不把已开放模块冒充新权限。
@@ -120,7 +120,7 @@ function run() {
   require('./qualifier-fixture').qualify(SA);
   const fourth = SA.Camp.win();
   assert.equal(SA.Camp.maxMat(), 2);
-  assert(SA.Camp.has('shop') && !SA.Camp.has('bank'));
+  assert(SA.Camp.has('shop') && SA.Camp.has('bank'));
   assert.deepStrictEqual(Array.from(fourth.received, x => [x.id, x.mt]), [['mortar', 1], ['cannon', 2]]);
   assert(SA.Camp.has('street') && !SA.Camp.has('blueprints'));
   for (const id of ['armor_heavy', 'autoloader', 'side_cannon']) assert(SA.S.buyable(id) && !SA.S.invCount(id), id + ' 只开放选购');
