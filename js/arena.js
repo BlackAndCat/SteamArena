@@ -521,10 +521,9 @@ SA.Arena = (() => {
         if (!pts || e.replay) return null;
         const srcKey = st.mode === 'qualifier' ? `qualifier:${e.round ?? e.key}` : st.mode === 'side' ? `side:${e.key}` : String(e.key);
         if ((D.upgradePointSources || []).includes(srcKey)) return null;
-        const en = SA.I18N?.lang === 'en';
         return h('div', { class: 'ar-pts-reward' },
           h('span', { class: 'ar-pts-star' }, '✦'),
-          h('b', {}, en ? `First Win +${pts} Spec Pt${pts > 1 ? 's' : ''}` : `首胜奖励 +${pts} 专精点`));
+          h('b', {}, SA.Config.text('arena_pts_first_win', pts)));
       })(),
       bonusList(e),
       e.change ? h('button', { class: 'btn small', onclick: () => { e.change(); render(); } }, SA.Config.text('league_change')) : null,

@@ -779,7 +779,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
-  const MAX_GROUND_WRECKS = 34;
+  const _allCarsBuf = [], _liveCarsBuf = [];
   // 按模块类型区分炸碎落地后的碾压物理特性（纯表现层，绝不改动战斗确定性规则与随机流）
   function wreckKind(id) {
     const m = M[id];
@@ -954,7 +954,11 @@ SA.BattleView.create = function createBattleView(api) {
     feel.age += dt;
     if (feel.age > 0) feel.kick *= Math.exp(-15 * dt);
     // 衰减所有车辆的开火视觉后挫量 + 更新碾压残骸产生的车身弹簧颠簸与俯仰
-    const allCars = [...(B.allies || [B.p]), ...(B.enemies || [B.e])].filter(Boolean);
+    _allCarsBuf.length = 0;
+    const _al = B.allies, _en = B.enemies;
+    if (_al) { for (let i = 0; i < _al.length; i++) if (_al[i]) _allCarsBuf.push(_al[i]); } else if (B.p) _allCarsBuf.push(B.p);
+    if (_en) { for (let i = 0; i < _en.length; i++) if (_en[i]) _allCarsBuf.push(_en[i]); } else if (B.e) _allCarsBuf.push(B.e);
+    const allCars = _allCarsBuf;
     for (const car of allCars) {
       if (car._fireRecoil > 0.05) car._fireRecoil *= Math.exp(-18 * dt);
       else car._fireRecoil = 0;
@@ -1036,9 +1040,17 @@ SA.BattleView.create = function createBattleView(api) {
         }
       }
     }
-    const liveCars = effectsOn() && !B.trial?.originalView
-      ? allCars.filter(car => !car.dead && Math.abs(car.vx || 0) >= 12).map(car => ({ car, span: carGroundSpan(car) }))
-      : [];
+    _liveCarsBuf.length = 0;
+    if (effectsOn() && !B.trial?.originalView) {
+      for (let i = 0; i < allCars.length; i++) {
+        const car = allCars[i];
+        if (!car.dead && Math.abs(car.vx || 0) >= 12) {
+          const [sL, sR] = carGroundSpan(car);
+          _liveCarsBuf.push(car, sL, sR);
+        }
+      }
+    }
+    const liveCars = _liveCarsBuf;
     for (const p of feel.wrecks) {
       // 序战落地后由成堆的残骸接住镜头。飞脱的完整模块要在小手探出时淡去，避免挡住拨板动作。
       if (B.opening?.impact && p.p) {
@@ -1060,18 +1072,24 @@ SA.BattleView.create = function createBattleView(api) {
       }
       const squashScale = 1 - (p.squash || 0) * 0.62;
       if (p.down) {
-        // 余速很小时由窄边落回平面。按当前转角与压扁度紧贴地面，避免悬空或钻地。
+        // 余速很小时沿局部坡面紧贴地面（双端点采样，斜坡上两端不悬空也不钻地）
         if (!B.trial?.originalView) {
-          p.angle += (Math.round(p.angle / Math.PI) * Math.PI - p.angle) * (1 - Math.exp(-15 * dt));
-          const halfH = ((Math.abs(p.w * Math.sin(p.angle)) + Math.abs(p.h * Math.cos(p.angle))) / 2) * squashScale;
-          p.y = groundAt(p.x) - halfH;
+          const hw = Math.max(6, p.w * 0.42);
+          const gL = groundAt(p.x - hw), gR = groundAt(p.x + hw);
+          const slopeAng = Math.atan2(gR - gL, hw * 2);
+          const baseTurn = Math.round((p.angle - slopeAng) / Math.PI) * Math.PI + slopeAng;
+          p.angle += (baseTurn - p.angle) * (1 - Math.exp(-15 * dt));
+          const relA = p.angle - slopeAng;
+          const halfH = ((Math.abs(p.w * Math.sin(relA)) + Math.abs(p.h * Math.cos(relA))) / 2) * squashScale;
+          p.y = (gL + gR) * 0.5 - halfH;
         }
-        // 检测行驶中的战车履带/机械腿是否碾压到该地面残骸
+        // 检测行驶中的战车履带/机械腿是否碾压到该地面残骸（平铺数组零对象分配）
         if (p.crushCd <= 0 && liveCars.length) {
           const halfW = Math.max(8, p.w * 0.36);
-          for (const { car, span } of liveCars) {
-            if (p.x + halfW >= span[0] && p.x - halfW <= span[1]) {
-              crushWreck(car, p, span[0], span[1]);
+          for (let ci = 0; ci < liveCars.length; ci += 3) {
+            const sL = liveCars[ci + 1], sR = liveCars[ci + 2];
+            if (p.x + halfW >= sL && p.x - halfW <= sR) {
+              crushWreck(liveCars[ci], p, sL, sR);
               break;
             }
           }
@@ -1757,7 +1775,7 @@ SA.BattleView.create = function createBattleView(api) {
       drawChain(chainCurve(A, hookHead(tx, ty, a, 1, false), hk.sag, wob), { pitch: 5 + hk.strain * 0.6, hot: hk.strain > 0.6 && Math.sin(t * 50) > 0 });
       hookHead(tx, ty, a, 1);
       if (s === B.p && !touchUI && !B.watching) {
-        const label = SA.Config.lang?.() === 'en' ? 'RMB Release' : '右键松链';
+        const label = SA.Config.text('battle_tether_rmb');
         g.save();
         g.font = 'bold 12px "Microsoft YaHei", sans-serif';
         const tw = g.measureText(label).width;
@@ -4388,7 +4406,6 @@ SA.BattleView.create = function createBattleView(api) {
       const ch = B.challenge;
       const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
       const multi = allies.length > 1 || enemies.length > 1;
-      const en = SA.Config?.lang?.() === 'en';
       if (!ch && !multi) {
         hud.chHud.hidden = true;
       } else {
@@ -4406,9 +4423,9 @@ SA.BattleView.create = function createBattleView(api) {
             hud.chHud.className = 'bt-ch-hud is-flag';
             hud.chHud.innerHTML = '';
             hud.chHud.append(
-              h('span', { class: 'ch-side p' }, en ? 'FLAG' : '夺旗', h('i', { class: 'ch-bar' }, h('b', { style: `width:${fp}%` }))),
-              resp ? h('span', { class: 'ch-resp' }, en ? `Respawn ${resp}s` : `复活 ${resp}s`) : h('span', { class: 'ch-sep' }, '⚑'),
-              h('span', { class: 'ch-side e' }, h('i', { class: 'ch-bar' }, h('b', { style: `width:${fe}%` })), en ? 'FOE' : '敌方')
+              h('span', { class: 'ch-side p' }, SA.Config.text('battle_ch_flag'), h('i', { class: 'ch-bar' }, h('b', { style: `width:${fp}%` }))),
+              resp ? h('span', { class: 'ch-resp' }, SA.Config.text('battle_ch_respawn', resp)) : h('span', { class: 'ch-sep' }, '⚑'),
+              h('span', { class: 'ch-side e' }, h('i', { class: 'ch-bar' }, h('b', { style: `width:${fe}%` })), SA.Config.text('battle_ch_foe'))
             );
           }
         } else if (ch?.mode === 'bridge') {
@@ -4420,7 +4437,7 @@ SA.BattleView.create = function createBattleView(api) {
             hud.chSig = sig;
             hud.chHud.className = `bt-ch-hud is-bridge${danger ? ' is-danger' : ''}`;
             hud.chHud.innerHTML = '';
-            hud.chHud.append(h('span', { class: 'ch-tag' }, danger ? (en ? '⚠ HOLD THE BRIDGE!' : '⚠ 敌军逼近防线！') : (en ? `HOLD BRIDGE · ${eAlive} FOES` : `守住单桥 · 敌车 ${eAlive}`)));
+            hud.chHud.append(h('span', { class: 'ch-tag' }, danger ? SA.Config.text('battle_ch_bridge_danger') : SA.Config.text('battle_ch_bridge_hold', eAlive)));
           }
         } else if (ch?.mode === 'swarm') {
           sig = `swarm:${eAlive}:${enemies.length}`;
@@ -4429,7 +4446,7 @@ SA.BattleView.create = function createBattleView(api) {
             hud.chHud.className = 'bt-ch-hud is-swarm';
             hud.chHud.innerHTML = '';
             hud.chHud.append(
-              h('span', { class: 'ch-tag' }, en ? `SWARM ${eAlive}/${enemies.length}` : `蜂群 ${eAlive}/${enemies.length}`),
+              h('span', { class: 'ch-tag' }, SA.Config.text('battle_ch_swarm', eAlive, enemies.length)),
               h('span', { class: 'ch-dots' }, ...enemies.map(c => h('i', { class: c && !c.dead ? 'on' : '' })))
             );
           }
@@ -4439,12 +4456,12 @@ SA.BattleView.create = function createBattleView(api) {
             hud.chSig = sig;
             hud.chHud.className = 'bt-ch-hud is-multi';
             hud.chHud.innerHTML = '';
-            const tag = ch?.mode === 'fortress' ? (en ? 'FORTRESS SIEGE' : '远征攻城') : '';
+            const tag = ch?.mode === 'fortress' ? SA.Config.text('battle_ch_fortress') : '';
             hud.chHud.append(
               tag ? h('span', { class: 'ch-tag' }, tag) : null,
-              h('span', { class: 'ch-count p' }, en ? `Allies ${aAlive}/${allies.length}` : `友军 ${aAlive}/${allies.length}`),
+              h('span', { class: 'ch-count p' }, SA.Config.text('battle_ch_allies', aAlive, allies.length)),
               h('span', { class: 'ch-sep' }, '·'),
-              h('span', { class: 'ch-count e' }, en ? `Foes ${eAlive}/${enemies.length}` : `敌军 ${eAlive}/${enemies.length}`)
+              h('span', { class: 'ch-count e' }, SA.Config.text('battle_ch_foes', eAlive, enemies.length))
             );
           }
         }
@@ -4534,30 +4551,30 @@ SA.BattleView.create = function createBattleView(api) {
         const hotkey = teaching && !touchUI ? 'R' : keyOf(i);
         // 逐门装填进度格：多门同类武器拆分为独立小管（亮几格 = 此刻按下可齐射几门），单门沿用整条
         const segCount = Math.max(1, Math.min(6, n || 1));
-        const segBars = [];
-        const rlWrap = h('b', { class: `rl${segCount > 1 ? ' rl-multi' : ''}` });
+        const segBars = [], rlChildren = [];
         if (segCount === 1) {
           const bar = h('i');
           segBars.push(bar);
-          rlWrap.append(bar);
+          rlChildren.push(bar);
         } else {
           for (let sIdx = 0; sIdx < segCount; sIdx++) {
             const bar = h('i');
             segBars.push(bar);
-            rlWrap.append(h('span', { class: 'rl-seg' }, bar));
+            rlChildren.push(h('span', { class: 'rl-seg' }, bar));
           }
         }
+        const rlWrap = h('b', { class: `rl${segCount > 1 ? ' rl-multi' : ''}` }, ...rlChildren);
         hud.bars[id] = segBars;
-        const autoNote = isAuto ? (SA.Config?.lang?.() === 'en' ? ' · Auto-load' : ' · 自动装弹') : '';
+        const autoNote = isAuto ? SA.Config.text('battle_key_autoload') : '';
         const title = n ? SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, (isCo ? SA.Config.text('battle_view_copilot') : '') + autoNote)
           : group.length ? `${M[id].name} · ${SA.Config.text('battle_view_blocked')}` : SA.Config.text('battle_slot_lost', hotkey, M[id].name);
         const label = SA.Config.get('ui').messages['battle_key_' + id] || M[id].name;
         hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${isAuto ? 'auto' : ''} ${teaching ? 'tut-glow' : ''} ${group.length ? '' : 'lost'}`,
           title, 'aria-label': title, disabled: !n, onclick: () => { if (id === 'harpoon' && (p.tether || p.sel === 'harpoon') && api.releaseTether?.('p')) return; selectWeapon(id); } },
           h('span', { 'aria-hidden': 'true', style: 'position:absolute;left:-3px;top:-3px;font:400 12px/1 Arial,sans-serif;text-shadow:none' }, hotkey),
-          isAuto ? h('span', { class: 'auto-mark', 'aria-hidden': 'true' }, '⚙') : null,
           h('span', { class: 't' }, label), n > 1 ? h('span', { class: 'c' }, `×${n}`) : null,
-          rlWrap));
+          rlWrap,
+          isAuto ? h('span', { class: 'auto-mark', 'aria-hidden': 'true' }, '⚙') : null));
       }
     }
     for (const id of hud.weaponSlots.slice(0, 10)) {
@@ -4569,7 +4586,7 @@ SA.BattleView.create = function createBattleView(api) {
         if (segs[0]._pct !== pct) { segs[0]._pct = pct; segs[0].style.width = `${pct}%`; }
         if (segs[0]._ok !== ok) { segs[0]._ok = ok; segs[0].classList.toggle('ok', ok); }
       } else {
-        const fracs = liveGroup.map(w => weaponReadyFrac(p, w)).sort((a, b) => b - a);
+        const fracs = liveGroup.map(w => (typeof weaponReadyFrac === 'function' ? weaponReadyFrac(p, w) : groupReload(p, id))).sort((a, b) => b - a);
         for (let k = 0; k < segs.length; k++) {
           const idx = liveGroup.length <= segs.length ? k : Math.floor(k * liveGroup.length / segs.length);
           const f = fracs[idx] ?? 0, pct = Math.round(f * 100), ok = f >= 1;

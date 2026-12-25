@@ -41,6 +41,7 @@ SA.WorkshopCats = (() => {
         withdraw();
       }
       if (e.type === 'pointerdown') {
+        if (grab && !grab.lifted) grab = null;
         if (e.button !== 0 || blocked() || grab) return;
         const holdingPart = !!root.querySelector('.mrow.sel') && !!(e.target?.closest?.('canvas'));
         if (holdingPart) return;
@@ -93,9 +94,9 @@ SA.WorkshopCats = (() => {
     }
     const events = ['pointerdown', 'pointermove', 'input', 'wheel', 'scroll'];
     for (const type of events) root.addEventListener(type, touch, { capture: true, passive: true });
-    window.addEventListener('pointermove', onWinMove, { passive: true });
-    window.addEventListener('pointerup', onWinUp, { passive: true });
-    window.addEventListener('pointercancel', onWinUp, { passive: true });
+    window.addEventListener?.('pointermove', onWinMove, { passive: true });
+    window.addEventListener?.('pointerup', onWinUp, { passive: true });
+    window.addEventListener?.('pointercancel', onWinUp, { passive: true });
 
     // 蓝图仅提供占用与投影，所有猫在同一个覆盖层绘制，拖动期间也保持可见。
     function blueprint(width, height, safe, transform) { paper = { width, height, safe, transform }; }
@@ -358,9 +359,9 @@ SA.WorkshopCats = (() => {
     function dispose() {
       disposed = true; grab = null; withdraw(); layer.remove();
       for (const type of events) root.removeEventListener(type, touch, true);
-      window.removeEventListener('pointermove', onWinMove);
-      window.removeEventListener('pointerup', onWinUp);
-      window.removeEventListener('pointercancel', onWinUp);
+      window.removeEventListener?.('pointermove', onWinMove);
+      window.removeEventListener?.('pointerup', onWinUp);
+      window.removeEventListener?.('pointercancel', onWinUp);
     }
     return { blueprint, frame, displace, dispose };
   }

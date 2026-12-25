@@ -843,8 +843,11 @@ SA.Scenes = (() => {
       });
     };
     S.front = (g, vw, vh, oy, camx) => {
-      if (!S.nearSoft) S.nearSoft = soften(S.near.width, S.near.height, 2.5, (x) => x.drawImage(S.near, 0, 0));
-      nearLayer(g, S.nearSoft, vw, vh + 6, camx);
+      if (!S.nearSoft) S.nearSoft = fastSoften(S.near, 2.5);
+      const prevSmooth = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true;
+      const per = S.near.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
+      for (let x = -rot; x < vw; x += per) g.drawImage(S.nearSoft, x, vh + 6 - S.near.height, S.near.width, S.near.height);
+      g.imageSmoothingEnabled = prevSmooth;
     };
     return S;
   }
@@ -1683,21 +1686,22 @@ SA.Scenes = (() => {
       // 让观众的头顶刚探出下边缘，保留半虚的轮廓；彩纸仍可在场内飘落。
       const edge = 16 / (S.skyZoom || 1);
       if (!S.nearSoft) {
-        S.nearSoft = soften(S.near.width, S.near.height, 3, (x) => x.drawImage(S.near, 0, 0));
-        S.ropeSoft = soften(S.rope.width, S.rope.height, 3, (x) => x.drawImage(S.rope, 0, 0));
-        S.headSoft = S.headImg.map(img => soften(img.width, img.height, 3, (x) => x.drawImage(img, 0, 0)));
+        S.nearSoft = fastSoften(S.near, 3);
+        S.ropeSoft = fastSoften(S.rope, 3);
+        S.headSoft = S.headImg.map(img => fastSoften(img, 3));
       }
-      g.save(); g.beginPath(); g.rect(0, vh - edge, vw, edge); g.clip();
-      const per = S.nearSoft.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
-      // 围绳：立柱之间下垂的粗绳（已离屏预柔化，零实时 ctx.filter）
-      for (let x0 = 60 - rot - per; x0 < vw + per; x0 += 280) if (x0 < vw + 10 && x0 + 284 > -10) g.drawImage(S.ropeSoft, x0, vh - 22);
-      nearLayer(g, S.nearSoft, vw, vh, camx);
+      g.save(); g.beginPath(); g.rect(0, vh - edge, vw, edge); g.clip(); g.imageSmoothingEnabled = true;
+      const per = S.near.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
+      // 围绳：立柱之间下垂的粗绳（轻量单步预柔化 + GPU 拉伸，零实时 ctx.filter）
+      for (let x0 = 60 - rot - per; x0 < vw + per; x0 += 280) if (x0 < vw + 10 && x0 + 284 > -10) g.drawImage(S.ropeSoft, x0, vh - 22, S.rope.width, S.rope.height);
+      for (let x = -rot; x < vw; x += per) g.drawImage(S.nearSoft, x, vh - S.near.height, S.near.width, S.near.height);
       // 前排煤球压在最下沿，轻轻跳动；短手举起时也不伸入主要交火区域。
       g.fillStyle = C.near;
       for (const [u, hh, hat, ph] of S.heads) for (let x = u - rot - per; x < vw + 30; x += per) {
         if (x < -30) continue;
         const bob = Math.round(Math.max(0, Math.sin(t * 2.4 + ph)) * 2), top = Math.round(vh - (hh * 0.55 + bob) / (S.skyZoom || 1));
-        g.drawImage(S.headSoft[hat], Math.round(x) - 16, top - 10);
+        const origH = S.headImg[hat];
+        g.drawImage(S.headSoft[hat], Math.round(x) - 16, top - 10, origH.width, origH.height);
         if (SA.Animals && u === animal('qual:owner', S.heads)[0]) {
           animalPaint(g, animal('qual:head', ['soot', 'tux'], 0.025), x, top - 10 + headTop(S.headImg[hat]), 5, t, 1);
         }
@@ -2623,6 +2627,13 @@ SA.Scenes = (() => {
     const c = can(w, h), cx = textureContext(c); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high'; cx.drawImage(m, 0, 0, w, h);
     return c;
   }
+  // 轻量单步柔化：仅生成 1/k 小图，交由绘制阶段 GPU 双线性拉伸还原柔焦，显著削减首帧创建耗时与显存
+  function fastSoften(img, k = 2.5) {
+    const c = can(img.width / k, img.height / k), cx = textureContext(c);
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'medium';
+    cx.drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  }
   // 光晕贴图：按颜色缓存的径向渐变（中心实、边缘柔和衰减）；黑色的同一张图就是软影子
   const glowCache = {};
   function glowTex(hex, size = 256) {
@@ -2777,7 +2788,9 @@ SA.Scenes = (() => {
     S.fxNear = S.fxNear || [];
     const o = S.fx.near[i], [w, h, paint] = NEAR[o.kind], m = S.fxNear[i] || (S.fxNear[i] = {});
     if (!m.src) m.src = soften(w, h, o.blur || 7, (x) => paint(x, S.fx.nearCol, rng(31 + i * 17)));
-    return { img: m.src, w: Math.round(w * s), h: Math.round(h * s) };
+    const out = m.out || (m.out = { img: m.src, w: 0, h: 0 });
+    out.img = m.src; out.w = Math.round(w * s); out.h = Math.round(h * s);
+    return out;
   }
   // 雾带：贴图横向平铺，按视差和时间平移；b = { y 世界中心, h 世界高, a, col, par, v, seed }
   function fogBand(g, c, b) {
@@ -2928,7 +2941,7 @@ SA.Scenes = (() => {
       }
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     }
-    if (F.vig && full) g.drawImage(vignette(W2, H2, F.vig), 0, 0, W2, H2);
+    if (F.vig && full) { g.imageSmoothingEnabled = true; g.drawImage(vignette(W2, H2, F.vig), 0, 0, W2, H2); }
     if (F.grain && full) {   // 胶片颗粒：每帧换个偏移
       st.grainPat = st.grainPat || g.createPattern(grain(), 'repeat');
       g.globalCompositeOperation = 'overlay'; g.globalAlpha = F.grain;

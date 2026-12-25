@@ -256,3 +256,4 @@ SA.BUILD_VIS += '+v2-all-29-weapons-feel-complete'; // 全量 29 种武器与近
 SA.BUILD_VIS += '+v2-persistent-wrecks-crush-physics'; // 炸碎残骸落地永久留存，车辆碾压触发按材质分类的物理反馈（锅炉余热闷爆/水箱爆水花水渍/重甲双段重碾/武器崩件踢飞/驾驶舱碎玻璃）与车身真实弹簧抬头颠簸。
 SA.BUILD_VIS += '+v2-gaps-closed-weapon-pips-challenge-hud-snowmud-smithy'; // 补齐全部剩余细节：武器键逐门装填进度格与装弹机齿轮角标、四大挑战/多车顶部极简战术微条、雪地/雨天泥泞履带打滑溅雪溅泥与细雨、破产老汤姆铁匠铺温情修车小卡、以及全模式统一重做炮弹渲染。
 SA.BUILD_VIS += '+v2-extreme-perf-zero-filter-vram-gc-fps-governor'; // 极端性能优化：清零全战场实时ctx.filter（离线柔化与残骸贴图LRU缓存）、修复scenes超近景与暗角显存泄漏、移动端DPR封顶1.5/PC封顶2与无透明主画布、双端FPS自适应稳帧器、Zero-GC原地数组紧缩、HUD零冗余DOM写入、车间布局重排消除与移动端静置节流、音频子节点释放。
+SA.BUILD_VIS += '+v2-astra-review-p0-p1-p2-all-fixed'; // 响应 6.2 Astra 代码审查清仓修复：修复破产铁匠弹窗 P0 参数签名、补齐全部双语配置键并消除 Config.lang 误用、修复武器键测试桩兼容、落实真正 Zero-GC 预分配数组与 nearImg 对象复用、单步轻量前景柔化、1:1 暗角平滑、斜坡双端贴地残骸与窄屏安全区适配。

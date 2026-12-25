@@ -4205,7 +4205,7 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
 .dash-key .rl.rl-multi .rl-seg i.ok { background: #6fcf6a; }
 .dash-key .auto-mark { position: absolute; left: -3px; bottom: 2px; font: 700 10px/1 Arial, sans-serif; color: #7fe0a2; text-shadow: 0 1px 0 #0b0e15; pointer-events: none; }
 .dash-key.on .auto-mark { color: #204d2c; text-shadow: 0 1px 0 #f5d77a; }
-.bt-ch-hud { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); z-index: 5; pointer-events: none; display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 3px; background: rgba(12, 16, 22, 0.72); border: 1px solid rgba(210, 168, 92, 0.45); color: #f2e8d4; font: 700 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; letter-spacing: .04em; white-space: nowrap; }
+.bt-ch-hud { position: absolute; left: 50%; top: max(54px, calc(env(safe-area-inset-top, 0px) + 46px)); transform: translateX(-50%); z-index: 5; pointer-events: none; max-width: calc(100% - 16px); display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 8px; padding: 3px 10px; border-radius: 3px; background: rgba(12, 16, 22, 0.72); border: 1px solid rgba(210, 168, 92, 0.45); color: #f2e8d4; font: 700 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; letter-spacing: .04em; }
 .bt-ch-hud[hidden] { display: none !important; }
 .bt-ch-hud .ch-side { display: inline-flex; align-items: center; gap: 5px; }
 .bt-ch-hud .ch-bar { display: inline-block; width: 52px; height: 6px; background: #1d2530; border: 1px solid rgba(255,255,255,0.18); overflow: hidden; }
@@ -4219,7 +4219,7 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
 .bt-ch-hud .ch-dots i.on { background: #ef6d50; box-shadow: 0 0 4px rgba(239,109,80,0.6); }
 .bt-ch-hud .ch-count.p { color: #8ef0f6; }
 .bt-ch-hud .ch-count.e { color: #ff9a7a; }
-.bt.touchui .bt-ch-hud { top: 44px; padding: 2px 8px; font-size: 11px; background: rgba(12, 16, 22, 0.56); border-color: rgba(210, 168, 92, 0.35); }
+.bt.touchui .bt-ch-hud { top: max(42px, calc(env(safe-area-inset-top, 0px) + 36px)); padding: 2px 8px; font-size: 11px; background: rgba(12, 16, 22, 0.56); border-color: rgba(210, 168, 92, 0.35); }
 .smithy-rescue-box { display: grid; gap: 10px; padding: 4px 2px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; }
 .smithy-rescue-lead { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #2d2116; }
 .smithy-anvil { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; background: #2c241e; color: #f6c96c; font-size: 16px; flex: none; }

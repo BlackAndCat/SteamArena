@@ -625,6 +625,7 @@ SA.Editor = (() => {
   }
 
   function fit() {
+    cachedRect = null;
     if (!cv || !stage.isConnected) return;
     // 窄屏按蓝图的真实内容区缩放，给层切换留出的空间不能再算进画布高度。
     const compact = compactQuery.matches;
@@ -1932,11 +1933,11 @@ SA.Editor = (() => {
       }, SA.Config.text('editor_upgrade_respec'));
       wrap.append(
         h('div', { class: 'utree-wallet' },
-          h('span', {}, en ? 'Available Specialization Points (Earned via First Wins)' : '可用专精点数（通关首胜获取，独立于英镑）'),
-          h('b', {}, en ? `✦ ${pts} pts` : `✦ ${pts} 点`)),
+          h('span', {}, SA.Config.text('editor_upgrade_wallet')),
+          h('b', {}, SA.Config.text('editor_upgrade_pts', pts))),
         h('div', { class: 'utree-grid' },
-          makeBranch('workshop', SA.Config.text('editor_upgrade_workshop'), en ? 'Economy & Trade' : '经营与渠道', 'utree-workshop'),
-          makeBranch('driver', SA.Config.text('editor_upgrade_driver'), en ? 'Combat Mastery (Full Point Refund)' : '战斗专精（全额退还点数）', 'utree-driver', respecBtn)));
+          makeBranch('workshop', SA.Config.text('editor_upgrade_workshop'), SA.Config.text('editor_upgrade_workshop_sub'), 'utree-workshop'),
+          makeBranch('driver', SA.Config.text('editor_upgrade_driver'), SA.Config.text('editor_upgrade_driver_sub'), 'utree-driver', respecBtn)));
     };
     renderTree();
     SA.UI.openModal(SA.Config.text('editor_upgrade_tree'), wrap);
@@ -2027,12 +2028,12 @@ SA.Editor = (() => {
       const missingUnlocks = unlocked ? [] : (SA.S.hullMissingUnlocks?.(hull.id) || []);
       const freeTxt = SA.Config.text('editor_hull_free');
       const bigW = +(hull.envelope.cols / 2).toFixed(1), bigH = +(hull.envelope.rows / 2).toFixed(1);
-      const sizeTxt = en ? `Frame ${bigW}×${bigH}` : `包络 ${bigW}×${bigH} 格`;
+      const sizeTxt = SA.Config.text('editor_hull_size', bigW, bigH);
       const chassisCols = hull.free ? K.COLS : (hull.chassisMaxCols || Math.min(K.COLS, (hull.tier || 1) * 4));
       const chassisBig = Math.max(1, Math.round(chassisCols / 2));
       const chassisTxt = chassisCols >= K.COLS
-        ? (en ? 'Chassis Full' : '底盘 全宽')
-        : (en ? `Chassis ≤${chassisBig}` : `底盘 ≤${chassisBig}格`);
+        ? SA.Config.text('editor_hull_chassis_full')
+        : SA.Config.text('editor_hull_chassis_cap', chassisBig);
       const boiler = hull.boilerMax ? (M[hull.boilerMax]?.name || hull.boilerMax) : freeTxt;
       const weapon = hull.weapon?.max == null ? freeTxt
         : SA.Config.text('editor_hull_weapon_count', hull.weapon.max, (hull.weapon.allow || []).map(allowName).join(en ? ', ' : '、'));
@@ -2044,7 +2045,7 @@ SA.Editor = (() => {
       const action = active ? SA.Config.text('editor_hull_current')
         : unlocked ? SA.Config.text('editor_hull_switch')
         : hull.free ? SA.Config.text('editor_hull_locked')
-        : missingUnlocks.length ? (en ? 'Parts Locked' : '缺少前置部件')
+        : missingUnlocks.length ? SA.Config.text('editor_hull_parts_locked')
         : `${SA.Config.text('editor_hull_buy')} ${money(price)}`;
       const onAction = () => {
         if (!unlocked) {
@@ -2058,7 +2059,7 @@ SA.Editor = (() => {
           h('span', { class: 'hdc-tier' }, TIER_SEAL[hull.tier] || 'I'),
           h('b', { class: 'hdc-name' }, hullLabel(hull)),
           active ? h('span', { class: 'hull-badge-cur' }, SA.Config.text('editor_hull_current'))
-            : unlocked ? h('span', { class: 'hdc-owned' }, en ? 'Owned' : '已拥有') : null),
+            : unlocked ? h('span', { class: 'hdc-owned' }, SA.Config.text('editor_hull_owned')) : null),
         h('div', { class: 'hdc-preview' }, hullSilhouette(hull)),
         h('div', { class: 'hdc-specs' },
           h('span', { class: 'hull-chip hc-size' }, sizeTxt),
@@ -2069,10 +2070,10 @@ SA.Editor = (() => {
           h('span', { class: 'hull-chip hc-weap' }, SA.Config.text('editor_hull_weapons', weapon)),
           h('span', { class: `hull-chip hc-melee melee-${meleeKey}` }, SA.Config.text('editor_hull_melee', melee))),
         presetParts.length ? h('div', { class: 'hdc-preset' },
-          h('span', { class: 'hdc-preset-lb' }, en ? 'Default Rig:' : '出厂标配：'),
+          h('span', { class: 'hdc-preset-lb' }, SA.Config.text('editor_hull_preset')),
           h('span', {}, presetParts.join(en ? ', ' : '、'))) : null,
         missingUnlocks.length ? h('div', { class: 'hdc-missing-unlock' },
-          h('b', {}, en ? 'Unlock required parts first:' : '缺少零部件（需先解锁）：'),
+          h('b', {}, SA.Config.text('editor_hull_missing_unlocks')),
           h('span', {}, missingUnlocks.map(pid => M[pid]?.name || pid).join(en ? ', ' : '、'))) : null,
         h('div', { class: 'hdc-act' },
           h('button', {
@@ -3349,7 +3350,7 @@ SA.Editor = (() => {
     }
   }
 
-  let lastDrawAt = 0, cachedRect = null, rectAt = 0;
+  let lastDrawAt = 0, rectAt = 0;
   function loop() {
     frame = null;
     if (SA.current !== 'garage' || !editorEl?.isConnected) { workshopCats?.dispose(); workshopCats = null; return; }
@@ -3358,7 +3359,7 @@ SA.Editor = (() => {
     // 移动端静置非拖拽时按 ~24 FPS 节流重绘蓝图（拖拽/平移/缩放即时满帧），杜绝手机车间耗电发烫
     const active = !!(st.drag || st.panDrag || st.mouseX != null);
     const minStep = (!st.desktop && !active) ? 42 : 0;
-    if (!minStep || now - lastDrawAt >= minStep) {
+    if (!minStep || !lastDrawAt || now - lastDrawAt >= minStep) {
       lastDrawAt = now;
       draw(t);
       positionTrialOffer();

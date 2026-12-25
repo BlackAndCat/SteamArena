@@ -1385,28 +1385,23 @@ SA.UI = (() => {
     return row;
   }
 
-  // 破产铁匠免费修车兜底小卡：温情极简，不啰嗦，点击确认或空白即关
+  // 破产铁匠免费修车兜底小卡：严格按 dialog(title, body, actions, cancelLabel, onDismiss) 位置参数调用，确保回调 100% 触发且不卡死
   function smithyRescue(onDone) {
-    const en = SA.Config?.lang?.() === 'en';
-    const quote = SA.Config.text('ui_smithy_free_repair') || (en
-      ? 'Just remember to spread the word about my smithy once you make it big.'
-      : '等你有名了，记得宣传我的铁匠铺呢。');
+    const quote = SA.Config.text('ui_smithy_free_repair');
     SA.WarAudio?.ui('repair');
     let called = false;
     const finish = () => { if (called) return; called = true; onDone?.(); };
-    dialog({
-      title: en ? "Old Tom's Smithy" : '老汤姆铁匠铺',
-      cls: 'smithy-rescue-dlg',
-      body: [
-        h('div', { class: 'smithy-rescue-box' },
-          h('div', { class: 'smithy-rescue-lead' },
-            h('span', { class: 'smithy-anvil', 'aria-hidden': 'true' }, '⚒'),
-            h('span', {}, en ? 'Old Tom saw you were broke and patched your machine up for free.' : '老汤姆看你命太苦，顺手把车免费修好了。')),
-          h('blockquote', { class: 'smithy-rescue-quote' }, `“${quote}”`))
-      ],
-      actions: [{ label: en ? 'Thanks, Tom!' : '多谢老汤姆', primary: true, onClick: () => { closeModal(); finish(); } }],
-      onClose: finish,
-    });
+    dialog(
+      SA.Config.text('ui_smithy_title'),
+      h('div', { class: 'smithy-rescue-box' },
+        h('div', { class: 'smithy-rescue-lead' },
+          h('span', { class: 'smithy-anvil', 'aria-hidden': 'true' }, '⚒'),
+          h('span', {}, SA.Config.text('ui_smithy_lead'))),
+        h('blockquote', { class: 'smithy-rescue-quote' }, `“${quote}”`)),
+      [{ label: SA.Config.text('ui_smithy_thanks'), primary: true, onClick: finish }],
+      false,
+      finish
+    );
   }
 
   return { toast, openModal, closeModal, dialog, smithyRescue, pay, tourRound, raceGoal, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
