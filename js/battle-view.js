@@ -607,9 +607,22 @@ SA.BattleView.create = function createBattleView(api) {
     // 天空单独抵消追炮镜头的缩放，地面仍严格随战场相机移动。
     const opts = { ...B.opts, skyZoom: B.cam.z };
     if (BD === 'rural' && B.victoryFlag) opts.cheerAge = B.t - B.victoryFlag.at;
+    if (B.p && B.e && Number.isFinite(B.p.x) && Number.isFinite(B.e.x)) {
+      opts.playerX = B.p.x;
+      opts.battleX = (B.p.x + B.e.x) / 2;
+    }
     // 布景直接投影到屏幕像素。先缩到世界画布再放大会让追弹时的看台和细网纹反复丢行。
     const cam = B.cam, z = cam.z * DPX, now = sceneT(), side = cam.side || 0;
-    // 贴墙倒车需持续 0.48 秒；在这段时间预绘下一面，避免转角第一帧临时造图。
+    // 纯视觉连续角步：无论左右连转几次，相邻两面始终相差 ±1 屏，保证转角棱线零像素接缝。
+    if (feel.yaw == null) feel.yaw = side;
+    if (!cam.turn) {
+      const curMod = ((feel.yaw % 4) + 4) % 4;
+      if (curMod !== side) {
+        const diff = ((side - curMod + 6) % 4) - 2;
+        feel.yaw += diff;
+      }
+    }
+    // 贴墙倒车需持续 0.48 秒；在这段时间预热四面全景缓存，避免转角第一帧临时拼图。
     const neighbor = (side + (cam.step || 1) + 4) % 4;
     if (cam.hold > 0 && !cam.turn && feel.preparedSide !== neighbor) {
       feel.preparedSide = neighbor;
@@ -621,16 +634,18 @@ SA.BattleView.create = function createBattleView(api) {
       if (window.requestIdleCallback) window.requestIdleCallback(build, { timeout: 240 });
       else build();
     }
-    const paint = (ctx, face) => {
+    const paint = (ctx, face, yaw) => {
       ctx.save();
       ctx.setTransform(z, 0, 0, z, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.fillStyle = P.bg[3]; ctx.fillRect(0, 0, vw, vh);
       opts.face = face;
+      opts.yaw = yaw;
+      opts.turning = !!cam.turn;
       SA.Scenes.back(BD, ctx, vw, vh, RV && RV.profile() ? RV.backOy(cam) : oy, cam.x, now, opts);
       ctx.restore();
     };
-    if (!cam.turn) { paint(dg, side); return; }
+    if (!cam.turn) { paint(dg, side, feel.yaw); return; }
 
     // 两面看台分别取景，在凸角相接。只复用一张离屏画布，车辆、弹道与准星始终各画一次。
     const panel = feel.corner ||= document.createElement('canvas'), w = dg.canvas.width, h = dg.canvas.height;
@@ -645,7 +660,7 @@ SA.BattleView.create = function createBattleView(api) {
       const left = !!next === (step > 0);
       const width = left ? seam : w - seam;
       if (!width && !feel.reduced) continue;
-      paint(panel.getContext('2d'), (side + next * step + 4) % 4);
+      paint(panel.getContext('2d'), (side + next * step + 4) % 4, feel.yaw + next * step);
       if (feel.reduced) {
         dg.globalAlpha = next ? u : 1;
         dg.drawImage(panel, 0, 0);

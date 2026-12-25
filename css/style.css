@@ -1190,6 +1190,9 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
 .ar-go { display: grid; justify-items: center; gap: 6px; margin-top: auto; padding-bottom: 6px; }
 @media (max-width: 1100px) {
   .ed { grid-template-columns: 1fr; } .ed-sheet { max-height: 40vh; }
+  .ed-sheet-paper { gap: 4px; }
+  .ed-sheet .px-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 10px; }
+  .ed-sheet .px-rack { --wheel: 22px; }
   .arena { grid-template-columns: 1fr; }
   #side { flex-wrap: wrap; }
 }
@@ -1337,7 +1340,7 @@ body[data-yard] #screen { min-height: 0; }
 .px-stats .px-row > .nm { grid-column: 1; grid-row: 1; }
 .px-rack { --wheel: 22px; display: block; position: relative; height: var(--wheel); min-width: 0; }
 .px-rack > canvas:first-child { position: absolute; right: 0; width: calc(100% - var(--wheel) / 2) !important; height: 100% !important; }
-.px-rack > canvas:last-child { position: absolute; left: 0; width: var(--wheel) !important; height: var(--wheel) !important; }
+.px-rack > canvas:last-child { position: absolute; left: 0; width: var(--wheel) !important; height: var(--wheel) !important; aspect-ratio: 1 / 1; }
 .px-stats .px-rack { --wheel: 33px; grid-column: 1; grid-row: 2; }
 .px-stats .px-row > span:nth-child(3) { grid-column: 1; grid-row: 2; z-index: 1; justify-content: center !important;
   min-width: 0; padding: 0 3px; white-space: nowrap; color: #fff6dc; font: bold 14px/34px Arial, sans-serif;

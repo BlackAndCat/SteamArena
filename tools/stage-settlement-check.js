@@ -118,10 +118,9 @@ function checkClockReport() {
     assert.strictEqual(res.win, expected === 'win' || expected === 'replay');
     SA.UI.afterBattle(res);
     const caption = SA.Config.text('result_clock_score', (score.p * 100).toFixed(1), (score.e * 100).toFixed(1));
-    reportDetail(modal, 'report-clock', caption);
     assert(!modal.textContent.includes(res.reason), '比分之外又显示了胜负判词');
-    assert(modal.textContent.includes(caption), '战报未按我方、对手顺序显示双方的裁决得分');
-    assert(modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '战报缺少实际计分依据');
+    assert(!modal.textContent.includes(caption), '战报不应展示内部隐藏的裁决得分');
+    assert(!modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '战报不应展示隐藏计分公式');
     if (compact && expected === 'win') {
       // 64 强海报已明示两门炮。两张实物图都能试射，不再设一次手动揭晓。
       const title = SA.Config.text('module_material_name', SA.MATS[2].name, SA.MODULES.cannon.name);

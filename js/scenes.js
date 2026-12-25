@@ -168,11 +168,12 @@ SA.Scenes = (() => {
   // ---------- 每帧的采样 ----------
   // 平铺层：tex 顶边在世界 y0，横向按 rot 偏移（rot = 镜头 x × 视差）
   function strip(g, tex, y0, rot, vw, oy, bottom) {
-    const per = tex.width, u = ((rot % per) + per) % per, y = y0 - oy;
+    const src = typeof panoStrip === 'function' ? panoStrip(tex) : tex;
+    const per = src.width, u = ((rot % per) + per) % per, y = y0 - oy;
     for (let x = -u; x < vw; x += per) {
-      g.drawImage(tex, x, y);
+      g.drawImage(src, x, y);
       // 远层不再跟地面等量纵移，用纹理最底行延展土地，避免广角或低机位漏出天空。
-      if (bottom > y + tex.height) g.drawImage(tex, 0, tex.height - 1, per, 1, x, y + tex.height, per, Math.ceil(bottom - y - tex.height));
+      if (bottom > y + src.height) g.drawImage(src, 0, src.height - 1, per, 1, x, y + src.height, per, Math.ceil(bottom - y - src.height));
     }
   }
   // 天空只在竖向跟随 0.8%。所有场地在同一屏幕坐标中画日月与云，随后恢复世界镜头。
@@ -190,7 +191,7 @@ SA.Scenes = (() => {
   function depthLayer(g, S, vw, oy, camx, depth, draw) {
     const z = S.skyZoom || 1, lz = 1 + (z - 1) * depth, screenW = vw * z;
     const lw = screenW / lz;
-    const lx = (camx + vw / 2 - screenW / 2) * depth + (screenW - lw) / 2;
+    const lx = (camx + vw / 2 - screenW / 2) * depth + (screenW - lw) / 2 - (S.panoYaw || 0) * lw;
     const rise = F0 - (F0 - oy) * z;
     const lift = depth >= 0.07 ? rise : rise * depth + Math.max(0, rise - 52) * Math.min(0.74, depth * 30);
     const ly = (lift + F0 * (lz - 1)) / lz;
@@ -256,8 +257,9 @@ SA.Scenes = (() => {
   }
   // 云按固定天空周期飘动，周期不取视口宽度，缩放和横竖屏切换不会重排云的位置。
   function clouds(g, S, vw, oy, camx, t) {
+    const yaw = S.panoYaw || 0, per = S.panoActive ? TW * 4 : TW * 2;
     for (const c of S.clouds) {
-      spots(c.x + t * c.v * 0.2, camx * c.par * 0.15, TW * 2, vw, c.img.width, x => {
+      spots(c.x + t * c.v * 0.2, camx * c.par * 0.15 - yaw * vw, per, vw, c.img.width, x => {
         g.drawImage(c.img, Math.round(x), Math.round(c.y - oy));
       });
     }
@@ -362,7 +364,7 @@ SA.Scenes = (() => {
     S.back = (g, vw, vh, oy, camx, tt, opts) => {
       const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
       if (t.stars) for (let i = 0; i < 40; i++) { const x = Math.round(hash(i, 1) * skyW), y = Math.round(-300 + hash(i, 2) * (DY + 150 + 300) - skyY); if (Math.sin(tt * (1 + hash(i, 3) * 2) + i) > -0.4) R(g, x, y, 1, 1, i % 3 ? '#6a7498' : '#e8ecf8'); }
-      if (t.orb) { const [ox, oyy, r, col, ring] = t.orb, x = Math.round(ox < 320 ? skyW * 0.12 : skyW * 0.86), y = Math.round(oyy + DY - skyY); if (ring) blob(g, x, y, r + 3, ring); blob(g, x, y, r, col); }
+      if (t.orb) { const [ox, oyy, r, col, ring] = t.orb, x = Math.round((ox < 320 ? skyW * 0.12 : skyW * 0.86) - (S.panoYaw || 0) * skyW), y = Math.round(oyy + DY - skyY); if (x > -160 && x < skyW + 160) { if (ring) blob(g, x, y, r + 3, ring); blob(g, x, y, r, col); } }
       clouds(g, S, skyW, skyY, camx, tt);
       if (wk === 'sun') birds(g, skyW, skyY, tt, DY + 40, 38, t.iron[2]);
       g.restore();
@@ -372,7 +374,7 @@ SA.Scenes = (() => {
       });
       depthLayer(g, S, vw, oy, camx, 0.45, (vw, oy, lx, bottom) => {
         strip(g, S.mid, S.midY, lx, vw, oy, bottom);
-        const rot = lx, MW = S.mid.width, strike = (tt % 0.9) / 0.9;
+        const rot = lx, MW = S.panoActive ? TW * 4 : S.mid.width, strike = (tt % 0.9) / 0.9;
         // 炉口的火（和主页面同一种画法）
         spots(S.hearth[0], rot, MW, vw, 120, (x) => {
           const [, hy, hw, hh] = S.hearth, y = hy - oy, f = Math.floor(tt * 10);
@@ -563,15 +565,17 @@ SA.Scenes = (() => {
     S.back = (g, vw, vh, oy, camx, t) => {
       const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
       // 云后的淡太阳
-      const sx = Math.round(skyW * 0.72), sy = Math.round(318 - skyY);
-      g.globalAlpha = 0.1; blob(g, sx, sy, 70, '#9a8e66'); blob(g, sx, sy, 44, '#9a8e66'); g.globalAlpha = 1; blob(g, sx, sy, 18, '#b0a070');
-      // 从云缝里斜着漏下来的几道光，慢慢变强变弱
-      for (let i = 0; i < 4; i++) {
-        const a = 0.035 + 0.025 * Math.sin(t * 0.3 + i * 1.7), x0 = sx - 180 + i * 70;
-        g.globalAlpha = Math.max(0, a); g.fillStyle = '#b0a070';
-        for (let y = -150; y < 180; y += 2) { const k = (y + 150) / 330, l = x0 + (-170 + i * 30) * k, r = x0 + 26 + (-146 + i * 30) * k; g.fillRect(Math.round(l), sy + y, Math.round(r - l), 2); }   // 按 2px 一行画，不做抗锯齿的斜边
+      const sx = Math.round(skyW * 0.72 - (S.panoYaw || 0) * skyW), sy = Math.round(318 - skyY);
+      if (sx > -260 && sx < skyW + 260) {
+        g.globalAlpha = 0.1; blob(g, sx, sy, 70, '#9a8e66'); blob(g, sx, sy, 44, '#9a8e66'); g.globalAlpha = 1; blob(g, sx, sy, 18, '#b0a070');
+        // 从云缝里斜着漏下来的几道光，慢慢变强变弱
+        for (let i = 0; i < 4; i++) {
+          const a = 0.035 + 0.025 * Math.sin(t * 0.3 + i * 1.7), x0 = sx - 180 + i * 70;
+          g.globalAlpha = Math.max(0, a); g.fillStyle = '#b0a070';
+          for (let y = -150; y < 180; y += 2) { const k = (y + 150) / 330, l = x0 + (-170 + i * 30) * k, r = x0 + 26 + (-146 + i * 30) * k; g.fillRect(Math.round(l), sy + y, Math.round(r - l), 2); }   // 按 2px 一行画，不做抗锯齿的斜边
+        }
+        g.globalAlpha = 1;
       }
-      g.globalAlpha = 1;
       clouds(g, S, skyW, skyY, camx, t);
       birds(g, skyW, skyY, t + 11, 170, 46, '#23282a', -1);
       g.restore();
@@ -579,7 +583,7 @@ SA.Scenes = (() => {
         strip(g, S.far, S.farY, lx, vw, oy, bottom);
         const rF = lx;
         // 风车叶片：四片十字，一直在转
-        spots(S.mill[0], rF, TW, vw, 40, (x) => {
+        spots(S.mill[0], rF, S.panoActive ? TW * 4 : TW, vw, 40, (x) => {
           const y = S.mill[1] - oy, a = t * 0.9;
           for (let k = 0; k < 4; k++) { const b = a + k * Math.PI / 2; for (let d = 2; d < 24; d++) { const px = x + Math.cos(b) * d, py = y + Math.sin(b) * d; R(g, px, py, 1, 1, C.hill2D); if (d > 8) R(g, px - Math.sin(b) * 2, py + Math.cos(b) * 2, 1, 1, C.hill2D); } }
           R(g, x - 1, y - 1, 3, 3, C.hill2D);
@@ -595,8 +599,9 @@ SA.Scenes = (() => {
       });
       depthLayer(g, S, vw, oy, camx, 0.15, (vw, oy, lx, bottom) => {
         strip(g, S.mid2, S.mid2Y, lx, vw, oy, bottom);
-        spots(S.cottage[0], lx, TW, vw, 60, (x) => smoke(g, x, S.cottage[1] - oy, t, 5, ['#4a5050', '#5c6260'], 0.7, 60, 40));
-        spots(S.cottage[2], lx, TW, vw, 10, (x) => { if (Math.sin(t * 0.7) > -0.8) R(g, x, S.cottage[3] - oy, 6, 6, '#a07a40'); });
+        const cPer = S.panoActive ? TW * 4 : TW;
+        spots(S.cottage[0], lx, cPer, vw, 60, (x) => smoke(g, x, S.cottage[1] - oy, t, 5, ['#4a5050', '#5c6260'], 0.7, 60, 40));
+        spots(S.cottage[2], lx, cPer, vw, 10, (x) => { if (Math.sin(t * 0.7) > -0.8) R(g, x, S.cottage[3] - oy, 6, 6, '#a07a40'); });
       });
       depthLayer(g, S, vw, oy, camx, 0.45, (vw, oy, lx, bottom) => {
         strip(g, S.mid, S.midY, lx, vw, oy, bottom);
@@ -779,12 +784,15 @@ SA.Scenes = (() => {
       cheer: SA.Coal.draw(SA.Coal.crew('rural' + i), { size: 'sprite', pose: 'cheer', expr: 'happy', look: i ? -1 : 1 }) }));
     S.back = (g, vw, vh, oy, camx, t, opts) => {
       const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
-      g.globalAlpha = 0.025; blob(g, skyW * 0.17, 296 - skyY, 92, '#f3d69c'); g.globalAlpha = 0.035; blob(g, skyW * 0.17, 296 - skyY, 66, '#f3d69c'); g.globalAlpha = 0.05; blob(g, skyW * 0.17, 296 - skyY, 39, '#f3d69c'); g.globalAlpha = 1; blob(g, skyW * 0.17, 296 - skyY, 17, '#e4c990');
+      const sx = Math.round(skyW * 0.17 - (S.panoYaw || 0) * skyW);
+      if (sx > -140 && sx < skyW + 140) {
+        g.globalAlpha = 0.025; blob(g, sx, 296 - skyY, 92, '#f3d69c'); g.globalAlpha = 0.035; blob(g, sx, 296 - skyY, 66, '#f3d69c'); g.globalAlpha = 0.05; blob(g, sx, 296 - skyY, 39, '#f3d69c'); g.globalAlpha = 1; blob(g, sx, 296 - skyY, 17, '#e4c990');
+      }
       clouds(g, S, skyW, skyY, camx, t); birds(g, skyW, skyY, t, 250, 55, '#536455');
       g.restore();
       depthLayer(g, S, vw, oy, camx, 0.025, (lw, ly, lx, bottom) => {
         strip(g, S.far, S.farY, lx, lw, ly, bottom);
-        spots(S.mill[0], lx, TW, lw, 96, x => {
+        spots(S.mill[0], lx, S.panoActive ? TW * 4 : TW, lw, 96, x => {
           g.save();
           g.translate(x, S.mill[1] - ly);
           g.rotate(t * 0.22);
@@ -822,7 +830,7 @@ SA.Scenes = (() => {
       depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx, bottom) => {
         strip(g, S.mid, S.midY, lx, lw, ly, bottom);
         // 三位邻人听到终场掌声后先后举手，落地后再回应一轮，不靠随机待机恰好撞上胜利。
-        folk?.forEach((f, i) => spots(f.x, lx, MW, lw, 35, x => {
+        if (!S.panoActive) folk?.forEach((f, i) => spots(f.x, lx, MW, lw, 35, x => {
           const age = (opts?.cheerAge ?? -1) - 0.25 - i * 0.23;
           const cheering = age >= 0 && age < 3.8 && age % 2 < 1.5;
           const cheer = cheering || Math.sin(t * 0.45 + f.x) > 0.93;
@@ -1152,8 +1160,10 @@ SA.Scenes = (() => {
     };
     S.back = (g, vw, vh, oy, camx, t) => {
       const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
-      const [sc, hc, fx, fy, fr] = L.sun, sx = Math.round(skyW * fx), sy = Math.round(fy - skyY);
-      g.globalAlpha = 0.1; blob(g, sx, sy, fr * 3.6, hc); blob(g, sx, sy, fr * 2.2, hc); g.globalAlpha = 1; blob(g, sx, sy, fr, sc);
+      const [sc, hc, fx, fy, fr] = L.sun, sx = Math.round(skyW * fx - (S.panoYaw || 0) * skyW), sy = Math.round(fy - skyY);
+      if (sx > -180 && sx < skyW + 180) {
+        g.globalAlpha = 0.1; blob(g, sx, sy, fr * 3.6, hc); blob(g, sx, sy, fr * 2.2, hc); g.globalAlpha = 1; blob(g, sx, sy, fr, sc);
+      }
       clouds(g, S, skyW, skyY, camx, t);
       birds(g, skyW, skyY, t + 5, 196, 38, L.crow, 1);
       g.restore();
@@ -1165,7 +1175,7 @@ SA.Scenes = (() => {
       depthLayer(g, S, vw, oy, camx, 0.15, (vw, oy, lx, bottom) => {
         const r2 = lx;
         strip(g, S.mid2, S.mid2Y, r2, vw, oy, bottom);
-        spots(S.mill[0], r2, TW, vw, 40, (x) => sails(g, x, S.mill[1] - oy, t));
+        spots(S.mill[0], r2, S.panoActive ? TW * 4 : TW, vw, 40, (x) => sails(g, x, S.mill[1] - oy, t));
       });
       depthLayer(g, S, vw, oy, camx, 0.45, (vw, oy, lx, bottom) => {
         const rM = lx, MW = S.mid.width;
@@ -1556,7 +1566,7 @@ SA.Scenes = (() => {
       if (sparse && (S.sparse?.seed !== audienceSeed || S.sparse.round !== round)) S.sparse = buildStands(round);
       const frames = sparse ? S.sparse.frames : (S.stands ||= buildStands().frames);
       depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx, bottom) => {
-        drum(g, frames[Math.floor(t * 3.5) % 4], S.standsY, lx + (opts?.face || 0) * TW / 4, lw, ly, bottom);
+        drum(g, frames[Math.floor(t * 3.5) % 4], S.standsY, lx, lw, ly, bottom);
       });
     };
     S.floor = floorTex(C.gnd, (p, x, y) => {
@@ -1607,8 +1617,10 @@ SA.Scenes = (() => {
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t, opts) => {
       const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
-      const sx = Math.round(skyW * 0.36), sy = Math.round(189 - skyY);
-      g.globalAlpha = 0.1; blob(g, sx, sy, 78, '#ffc887'); blob(g, sx, sy, 49, '#ffd596'); g.globalAlpha = 1; blob(g, sx, sy, 22, '#ffe0a3');
+      const sx = Math.round(skyW * 0.36 - (S.panoYaw || 0) * skyW), sy = Math.round(189 - skyY);
+      if (sx > -160 && sx < skyW + 160) {
+        g.globalAlpha = 0.1; blob(g, sx, sy, 78, '#ffc887'); blob(g, sx, sy, 49, '#ffd596'); g.globalAlpha = 1; blob(g, sx, sy, 22, '#ffe0a3');
+      }
       clouds(g, S, skyW, skyY, camx, t);
       g.restore();
       // 远岸、河面与近岸从远到近投影。气球只随微风漂移，始终在赛棚后方。
@@ -1638,7 +1650,7 @@ SA.Scenes = (() => {
         ly += (F0 - ly - trackY) * 0.4;
         strip(g, S.mid2, S.mid2Y, lx, lw, ly, bottom);
         // 在底座轴心处对齐局部像素，十个吊厢只绕轴公转。镜头的亚像素位移与底图共用。
-        spots(S.ferris[0], lx, TW, lw, 50, x => {
+        spots(S.ferris[0], lx, S.panoActive ? TW * 4 : TW, lw, 50, x => {
           const a = t * 0.25, RR = 44;
           g.save(); g.translate(x, S.ferris[1] - ly);
           g.fillStyle = C.wood[2];
@@ -1903,30 +1915,35 @@ SA.Scenes = (() => {
       depthLayer(g, S, vw, oy, camx, 0.45, (vw, oy, lx, bottom) => {
         strip(g, S.mid, S.midY, lx, vw, oy, bottom);
         const rot = lx, MW = S.mid.width;
-        for (const [u, y] of S.chims) spots(u, rot, MW, vw, 80, (x) => smoke(g, x, y - oy, t, u, ['#2a2224', '#3e3436'], 1, 80, 34));
+        const mapMid = (u, width, pad, cb) => {
+          if (S.panoActive && typeof panoMapped === 'function') {
+            panoMapped(S.mid, u, width, (mu, per) => spots(mu, rot, per, vw, pad, cb));
+          } else spots(u, rot, MW, vw, pad, cb);
+        };
+        for (const [u, y] of S.chims) mapMid(u, 4, 80, (x) => smoke(g, x, y - oy, t, u, ['#2a2224', '#3e3436'], 1, 80, 34));
         // 路灯火苗
-        for (const [u, y] of S.lamps) spots(u, rot, MW, vw, 20, (x) => { R(g, x - 2, y - oy, 5, 6 + (Math.sin(t * 11 + u) > 0 ? 1 : 0), '#f4cc7a'); R(g, x - 1, y + 1 - oy, 3, 3, '#fff0c0'); });
+        for (const [u, y] of S.lamps) mapMid(u, 4, 20, (x) => { R(g, x - 2, y - oy, 5, 6 + (Math.sin(t * 11 + u) > 0 ? 1 : 0), '#f4cc7a'); R(g, x - 1, y + 1 - oy, 3, 3, '#fff0c0'); });
         // 晾衣绳：衣服随风晃
-        for (const [u, y, len] of S.laundry) spots(u, rot, MW, vw, len + 10, (x) => {
+        for (const [u, y, len] of S.laundry) mapMid(u, len, len + 10, (x) => {
           g.fillStyle = '#2a2420';
           for (let k = 0; k <= len; k += 2) g.fillRect(Math.round(x + k), Math.round(y - oy + Math.sin(k / len * Math.PI) * 8), 2, 1);
           for (let k = 10, i = 0; k < len - 10; k += 18, i++) { const sw = Math.round(Math.sin(t * 2 + i + u) * 1.5), cy = y - oy + Math.sin(k / len * Math.PI) * 8; R(g, x + k + sw, cy + 1, 8, 9 + (i % 3) * 3, ['#5a524a', '#3a4450', '#5a3a3a', '#6a6250'][i % 4]); }
         });
         // 当铺门口挂的三只铜球，轻轻晃
-        for (const [u, y] of S.pawn || []) spots(u, rot, MW, vw, 20, (x) => {
+        for (const [u, y] of S.pawn || []) mapMid(u, 16, 20, (x) => {
           const a = Math.sin(t * 1.4) * 1.5;
           for (const [dx, dy] of [[-8, 6], [8, 6], [0, 14]]) { g.fillStyle = '#1a1612'; g.fillRect(Math.round(x + dx + a * 0.5), y - oy, 1, dy); blob(g, x + dx + a, y - oy + dy + 3, 4, '#b88a3a'); R(g, x + dx + a - 2, y - oy + dy + 1, 2, 2, '#e8c070'); }
         });
-        for (const [u, y] of S.pubSign || []) spots(u, rot, MW, vw, 20, (x) => { const a = Math.round(Math.sin(t * 1.1 + u) * 1.2); R(g, x - 9 + a, y - oy + 2, 18, 14, '#1e3426'); R(g, x - 9 + a, y - oy + 2, 18, 1, '#b88a3a'); R(g, x - 5 + a, y - oy + 7, 10, 4, '#b88a3a'); });
+        for (const [u, y] of S.pubSign || []) mapMid(u, 18, 20, (x) => { const a = Math.round(Math.sin(t * 1.1 + u) * 1.2); R(g, x - 9 + a, y - oy + 2, 18, 14, '#1e3426'); R(g, x - 9 + a, y - oy + 2, 18, 1, '#b88a3a'); R(g, x - 5 + a, y - oy + 7, 10, 4, '#b88a3a'); });
         // 窗里探头的：裁在开着的那半扇窗里，身子随着比赛一起一伏，偶尔挥手
-        for (const W0 of S.watch) spots(W0.w.x, rot, MW, vw, 30, (x) => {
+        for (const W0 of S.watch) mapMid(W0.w.x, W0.w.w, 30, (x) => {
           const w = W0.w, cheer = Math.sin(t * 0.9 + W0.ph) > 0.7, bob = Math.round(Math.max(0, Math.sin(t * 2.2 + W0.ph)) * 2);
           g.save(); g.beginPath(); g.rect(x + 2, w.y + 17 - oy, w.w - 4, w.h - 19); g.clip();
           g.drawImage(sprite(W0.ch, cheer ? 'cheer' : 'idle', cheer ? 'happy' : 'normal', W0.look, `w${w.x}`), Math.round(x + w.w / 2 - 20), Math.round(w.y + w.h - 30 - bob - oy));
           g.restore();
         });
-        // 对面人行道上的人群：一起一伏，轮着欢呼
-        for (const P1 of S.crowd) spots(P1.u, rot, MW, vw, 30, (x) => {
+        // 对面人行道上的人群：正式战斗交由四面均衡动态观众层统一绘制；沙箱测试保留原列表
+        if (!S.panoActive) for (const P1 of S.crowd) spots(P1.u, rot, MW, vw, 30, (x) => {
           const cheer = Math.sin(t * 0.7 + P1.ph * 3) > 0.6, bob = Math.round(Math.max(0, Math.sin(t * 2.4 + P1.ph)) * 2);
           const viewer = sprite(P1.ch, cheer ? 'cheer' : (P1.ph > 4 ? 'point' : 'idle'), cheer ? 'happy' : 'normal', P1.look, `c${P1.u}`);
           const top = Math.round(GE - 33 - bob - oy);
@@ -1936,7 +1953,7 @@ SA.Scenes = (() => {
           }
         });
         // 庄家（礼帽 + 单片眼镜，举着赌票吆喝）、放贷的（圆顶礼帽 + 八字胡，掏怀表）、两个下注的举着票
-        for (const G1 of S.gang) spots(G1.u, rot, MW, vw, 30, (x) => {
+        for (const G1 of S.gang) mapMid(G1.u, 14, 30, (x) => {
           const beat = Math.floor(t * 1.6 + (G1.ph || 0)) % 4;
           const pose = G1.role === 'bookie' ? (beat < 2 ? 'wave' : 'point') : G1.role === 'shark' ? 'hold' : (beat === 1 ? 'cheer' : 'idle');
           const y = Math.round(GE - 33 - oy - (G1.role === 'punter' && beat === 1 ? 2 : 0));
@@ -2284,8 +2301,10 @@ SA.Scenes = (() => {
     // ---- 每帧 ----
     S.back = (g, vw, vh, oy, camx, t) => {
       const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
-      const sx = Math.round(skyW * 0.16), sy = Math.round(110 - skyY);   // 左上的太阳：暖白小圆 + 很淡的一圈光
-      g.globalAlpha = 0.07; blob(g, sx, sy, 56, '#d8cca0'); g.globalAlpha = 0.12; blob(g, sx, sy, 26, '#e0d4a8'); g.globalAlpha = 1; blob(g, sx, sy, 11, '#e4dab4'); blob(g, sx - 2, sy - 2, 6, '#ece4c4');
+      const sx = Math.round(skyW * 0.16 - (S.panoYaw || 0) * skyW), sy = Math.round(110 - skyY);   // 左上的太阳：暖白小圆 + 很淡的一圈光
+      if (sx > -120 && sx < skyW + 120) {
+        g.globalAlpha = 0.07; blob(g, sx, sy, 56, '#d8cca0'); g.globalAlpha = 0.12; blob(g, sx, sy, 26, '#e0d4a8'); g.globalAlpha = 1; blob(g, sx, sy, 11, '#e4dab4'); blob(g, sx - 2, sy - 2, 6, '#ece4c4');
+      }
       clouds(g, S, skyW, skyY, camx, t);
       birds(g, skyW, skyY, t + 7, 240, 50, '#2c343a', 1);
       g.restore();
@@ -2293,7 +2312,7 @@ SA.Scenes = (() => {
         spots(820 + t * 0.8, lx, TW * 2, lw, 150, x => g.drawImage(S.airship, Math.round(x), Math.round(262 - ly + Math.sin(t * 0.3) * 2)));
       });
       depthLayer(g, S, vw, oy, camx, 0.04, (vw, oy, lx, bottom) => {
-        const rF = lx, FW = S.far.width, [cD, , , cL] = C.city;
+        const rF = lx, FW = S.panoActive ? TW * 4 : S.far.width, [cD, , , cL] = C.city;
         strip(g, S.far, S.farY, rF, vw, oy, bottom);
         for (const [u, y] of S.farChim) spots(u, rF, FW, vw, 40, (x) => smoke(g, x, y - oy, t, u, ['#5c666a', '#677074'], 0.45, 36, 30));
         spots(S.clock[0], rF, FW, vw, 10, (x) => { const a = t * 0.2 - Math.PI / 2; R(g, x + Math.round(Math.cos(a) * 3), S.clock[1] - oy + Math.round(Math.sin(a) * 3), 1, 1, cD); });   // 钟楼的分针
@@ -2323,8 +2342,12 @@ SA.Scenes = (() => {
       depthLayer(g, S, vw, oy, camx, 0.45, (vw, oy, lx, bottom) => {
         const wl = S.WL - oy;
         strip(g, S.mid, S.midY, lx, vw, oy, bottom);
-        const rM = lx, MW = S.mid.width, wf = S.willowF[Math.floor((Math.sin(t * 0.7) + 1) / 2 * 5.99)];
-        for (const [u, by] of S.willows) spots(u, rM, MW, vw, 160, (x) => { g.fillStyle = C.grass[0]; g.fillRect(Math.round(x - 30), by - oy - 1, 90, 2); g.drawImage(wf, Math.round(x - 80), Math.round(by - oy - wf.height + 1)); });
+        const rM = lx, MW = S.panoActive ? TW * 4 : S.mid.width, wf = S.willowF[Math.floor((Math.sin(t * 0.7) + 1) / 2 * 5.99)];
+        for (const [u, by] of S.willows) {
+          if (S.panoActive && typeof panoMapped === 'function') {
+            panoMapped(S.mid, u, 16, (mu, per) => spots(mu, rM, per, vw, 160, (x) => { g.fillStyle = C.grass[0]; g.fillRect(Math.round(x - 30), by - oy - 1, 90, 2); g.drawImage(wf, Math.round(x - 80), Math.round(by - oy - wf.height + 1)); }));
+          } else spots(u, rM, MW, vw, 160, (x) => { g.fillStyle = C.grass[0]; g.fillRect(Math.round(x - 30), by - oy - 1, 90, 2); g.drawImage(wf, Math.round(x - 80), Math.round(by - oy - wf.height + 1)); });
+        }
         // 船屋屋脊上的小旗
         spots(S.boatFlag[0], rM, MW, vw, 12, (x) => { for (let k = 0; k < 9; k++) R(g, x + k, S.boatFlag[1] - oy + Math.round(Math.sin(t * 4 - k * 0.7) * (k / 9) * 1.5), 1, Math.max(1, 5 - Math.floor(k / 2)), '#6a3a32'); });
         const look = (x) => (x < vw / 2 ? 1 : -1);   // 背景里的人都朝画面中间（打架的地方）看
@@ -3250,61 +3273,328 @@ SA.Scenes = (() => {
     }
     return { far: far.done(), view: p.done(), edge: edge.done(), stacks, kind, h, water };
   }
-  // 转角两面需要同时取样。只保留当前场地的附加贴图，不让天气与场地组合无限累积。
-  let sideOwner, sides;
-  function getSide(id, S, face) {
-    if (sideOwner !== S) { sideOwner = S; sides = {}; }
-    return sides[face] ||= buildSide(id, face);
-  }
-  function prepareSide(id, face) {
-    if (face && views[id]) getSide(id, get(id), face);
-  }
-  function sideView(id, S, g, vw, vh, oy, camx, t, opts) {
-    const face = opts.face, layer = getSide(id, S, face);
-    const { skyW, skyY } = beginSky(g, S, vw, vh, oy);
-    clouds(g, S, skyW, skyY, camx + face * 97000, t);
-    if (id === 'rural' || id === 'wild') birds(g, skyW, skyY, t + face * 11, 176, 38, '#404b49');
-    g.restore();
-    depthLayer(g, S, vw, oy, camx, 0.019, (w, y, x, bottom) => strip(g, layer.far, 0, x, w, y, bottom));
-    depthLayer(g, S, vw, oy, camx, 0.05, (w, y, x, bottom) => {
-      strip(g, layer.view, 0, x, w, y, bottom);
-      for (const [u, v] of layer.stacks) spots(u, x, TW, w, 64, a => smoke(g, a, v - y, t, u, ['#756b69', '#403943'], 1.6));
-      if (layer.water) for (let i = 0; i < 62; i++) {
-        if (Math.sin(t * 2 + i * 11) > 0.57) spots(hash(i, face) * TW, x, TW, w, 8, a =>
-          R(g, a, layer.h + 32 + hash(i, 23) * 27 - y, 6, 1, sideColors[id][4]));
+  // ---------- 四面无缝连续全景（同一场景裁为四块，转角棱线 0 像素接续）----------
+  // 每张背景纹理首次渲染时展开为 4×TW（4992px）环形长卷：
+  // 第 0 块 [0, TW) 100% 保留原画正面；双宽精细层第 1 块 [TW, 2*TW) 自然延续原画后半段；
+  // 其余象限用同一张原画的不同建筑/地貌段落正向重组（保留统一左上光），并在接缝带用 Bayer 抖动融合。
+  const PANO_W = TW * 4;
+  let panoMode = false;
+  const PANO_PLAN_2 = [
+    [920, 420], [180, 360], [1480, 440], [540, 380], [1920, 356], [1160, 260],
+  ]; // 总和 2216px，拼接在 [2*TW, 4*TW - 280)
+  const PANO_PLAN_1 = [
+    [560, 380], [120, 360], [820, 340], [340, 400], [680, 360], [60, 380], [460, 360], [860, 344], [240, 380],
+  ]; // 总和 3304px，拼接在 [TW + 220, 4*TW - 220)
+
+  function blendSeam(dstCtx, dstX, src, srcX, h, half) {
+    if (!dstCtx.getImageData) return;
+    const x0 = Math.max(0, dstX - half), x1 = Math.min(PANO_W, dstX + half), bw = x1 - x0;
+    if (bw <= 0 || h <= 0) return;
+    const sw = src.width;
+    const aImg = dstCtx.getImageData(x0, 0, bw, h);
+    const sCtx = src.getContext('2d');
+    const a = aImg.data;
+    // 取右侧源图在接缝前向左延续的一条，用 Bayer 抖动平滑过渡，保持像素画锐度。
+    const sx0 = ((srcX - (dstX - x0)) % sw + sw) % sw;
+    const [tmpC, tmpG] = mk(bw, h);
+    if (sx0 + bw <= sw) tmpG.drawImage(src, sx0, 0, bw, h, 0, 0, bw, h);
+    else {
+      const first = sw - sx0;
+      tmpG.drawImage(src, sx0, 0, first, h, 0, 0, first, h);
+      tmpG.drawImage(src, 0, 0, bw - first, h, first, 0, bw - first, h);
+    }
+    const b = tmpG.getImageData(0, 0, bw, h).data;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < bw; x++) {
+        const k = (x + 0.5) / bw;
+        if (k > bayer(x0 + x, y)) {
+          const idx = (y * bw + x) * 4;
+          a[idx] = b[idx]; a[idx + 1] = b[idx + 1]; a[idx + 2] = b[idx + 2]; a[idx + 3] = b[idx + 3];
+        }
       }
-      if (layer.kind === 'viaduct' || layer.kind === 'station') {
-        const rail = layer.h - (layer.kind === 'station' ? 167 : 116) - y;
-        spots(t * 46, x, TW * 2, w, 430, a => {
-          for (let j = 1; j <= 5; j++) {
-            R(g, a - j * 80, rail - 27, 76, 23, '#2c2929');
-            for (let k = 0; k < 7; k++) R(g, a - j * 80 + k * 10 + 5, rail - 21, 6, 7, '#9a764d');
+    }
+    dstCtx.putImageData(aImg, x0, 0);
+  }
+
+  function panoTex(tex) {
+    if (!tex || !tex.width || tex.width >= PANO_W) return tex;
+    if (tex._pano4) return tex._pano4;
+    const sw = tex.width, h = tex.height;
+    const [c, g] = mk(PANO_W, h);
+    const map = [];
+    const seams = [];
+    const put = (dstX, srcX, len, needSeam) => {
+      const sx = ((srcX % sw) + sw) % sw;
+      if (sx + len <= sw) g.drawImage(tex, sx, 0, len, h, dstX, 0, len, h);
+      else {
+        const first = sw - sx;
+        g.drawImage(tex, sx, 0, first, h, dstX, 0, first, h);
+        g.drawImage(tex, 0, 0, len - first, h, dstX + first, 0, len - first, h);
+      }
+      map.push([dstX, sx, len]);
+      if (needSeam) seams.push([dstX, sx]);
+    };
+    if (sw >= TW * 2) {
+      // 正面 [0, TW) 与右侧面 [TW, 2*TW) 原样保留，天然零接缝。
+      put(0, 0, TW * 2, false);
+      let cursor = TW * 2;
+      for (const [srcX, len] of PANO_PLAN_2) {
+        put(cursor, srcX, len, true);
+        cursor += len;
+      }
+      const tail = PANO_W - cursor;
+      put(cursor, sw - tail, tail, true);
+    } else {
+      // 单宽纹理：正面 [0, TW) 原样保留；右侧头 220px 与左侧尾 220px 与正面两边缘原生无缝。
+      put(0, 0, TW, false);
+      put(TW, 0, 220, false);
+      let cursor = TW + 220;
+      for (const [srcX, len] of PANO_PLAN_1) {
+        put(cursor, srcX % sw, Math.min(len, sw), true);
+        cursor += len;
+      }
+      const tail = PANO_W - cursor;
+      put(cursor, sw - tail, tail, true);
+    }
+    for (const [dstX, srcX] of seams) blendSeam(g, dstX, tex, srcX, h, 9);
+    tex._pano4 = c;
+    tex._panoMap = map;
+    return c;
+  }
+
+  function panoStrip(tex) {
+    return panoMode ? panoTex(tex) : tex;
+  }
+
+  function panoMapped(tex, u, width, fn) {
+    const src = panoTex(tex);
+    const map = tex._panoMap;
+    if (!map) { fn(u, src.width); return; }
+    const pad = Math.min(8, Math.floor(width / 2));
+    for (const [dstX, srcX, len] of map) {
+      if (u >= srcX + pad && u + width <= srcX + len - pad) {
+        fn(dstX + (u - srcX), PANO_W);
+      }
+    }
+  }
+
+  function prepareSide(id) {
+    const S = get(id);
+    for (const key of ['horizon', 'far', 'bank', 'mid2', 'mid']) {
+      if (S[key] && S[key].width) panoTex(S[key]);
+    }
+  }
+
+  // ---------- 四面均衡围观者 + 跟着战车跑的动态观众（纯视觉，不触碰战斗逻辑与随机数）----------
+  const CROWD_SPEC = {
+    alley:  { depth: 0.45, y: GE - 33, count: 76, follow: 0.34, shuffle: 0.28, avoid: (S) => S.bookies || [] },
+    rural:  { depth: 0.22, y: GE - 32, count: 16, follow: 0.36, shuffle: 0.26 },
+    suburb: { depth: 0.45, y: GE - 33, count: 18, follow: 0.34, shuffle: 0.28 },
+    qual:   { depth: 0.22, y: GE - 31, count: 24, follow: 0.42, shuffle: 0.24 },
+    wild:   { depth: 0.45, y: GE - 33, count: 10, follow: 0.30, shuffle: 0.25 },
+    forge:  { depth: 0.45, y: GE - 33, count: 10, follow: 0.30, shuffle: 0.25 },
+  };
+  const dynSpriteCache = {};
+  function dynSprite(ch, pose, expr, look, key) {
+    const k = `${key}|${pose}|${expr}|${look}`;
+    return dynSpriteCache[k] || (dynSpriteCache[k] = ch && SA.Coal ? SA.Coal.draw(ch, { size: 'sprite', pose, expr, look }) : document.createElement('canvas'));
+  }
+  const wrapDiff = (d, per) => {
+    let x = ((d % per) + per) % per;
+    if (x > per / 2) x -= per;
+    return x;
+  };
+  const wrapPos = (u, per) => ((u % per) + per) % per;
+
+  function initDynamicCrowd(id, S) {
+    const spec = CROWD_SPEC[id];
+    if (!spec || !SA.Coal) return null;
+    const r = rng(4099 + id.charCodeAt(0) * 131 + id.charCodeAt(id.length - 1) * 53);
+    const list = [];
+    const total = spec.count;
+    const step = PANO_W / total;
+    const avoid = spec.avoid ? spec.avoid(S) : [];
+    const ruralAnchor = id === 'rural' ? [180, 720, 770] : [];
+
+    for (let i = 0; i < total; i++) {
+      let home;
+      if (i < ruralAnchor.length) {
+        home = ruralAnchor[i];
+      } else {
+        // 4 个面均匀排布，带自然聚集感但每面人数一致。
+        const faceIdx = i % 4, slotInFace = Math.floor(i / 4), perFace = Math.ceil(total / 4);
+        const base = faceIdx * TW + ((slotInFace + 0.2 + r() * 0.65) / perFace) * TW;
+        home = wrapPos(base, PANO_W);
+      }
+      if (id === 'alley' && avoid.some(tx => Math.abs(wrapDiff(home - tx, TW * 2)) < 68)) {
+        home = wrapPos(home + 82, PANO_W);
+      }
+      if (id === 'forge' && home < TW && Math.abs(home - (S.anvil?.[0] || 350)) < 110) {
+        home = wrapPos(home + 160, PANO_W);
+      }
+      const roll = r();
+      const role = i < ruralAnchor.length
+        ? (i === 1 ? 'follower' : 'shuffler')
+        : roll < spec.follow ? 'follower' : roll < spec.follow + spec.shuffle ? 'shuffler' : 'watcher';
+      // 速度、反应延迟、活动范围和站位偏好全部个体化，避免齐步移动。
+      const fastBias = r() ** 1.35;
+      const speed = role === 'follower' ? 24 + fastBias * 56 : role === 'shuffler' ? 12 + r() * 14 : 0;
+      const leash = role === 'follower' ? 68 + (r() ** 1.2) * 250 : role === 'shuffler' ? 16 + r() * 30 : 0;
+      const reactBase = role === 'follower' ? 0.25 + (r() ** 1.3) * 2.15 : 1.5 + r() * 3.4;
+      const prefOffset = (r() - 0.5) * 380;
+      list.push({
+        id: `${id}-dc-${i}`,
+        ruralIdx: i < ruralAnchor.length ? i : -1,
+        ch: SA.Coal.crew(i < ruralAnchor.length ? 'rural' + i : `${id}-c${i}`),
+        home,
+        u: home,
+        vx: 0,
+        role,
+        speed,
+        leash,
+        sense: 360 + r() * 340,
+        fw: 0.62 + r() * 0.38,
+        prefOffset,
+        deadZone: 14 + r() * 18,
+        reactBase,
+        reactTimer: reactBase * (0.4 + r() * 0.9),
+        pauseTimer: r() * 1.6,
+        moving: false,
+        walkPhase: r() * TAU,
+        ph: r() * TAU,
+        look: r() < 0.5 ? 1 : -1,
+        lookTimer: 0.3 + r() * 1.1,
+      });
+    }
+    return { list, lastT: -1, headOwner: id === 'alley' ? Math.floor(r() * list.length) : -1 };
+  }
+
+  function stepDynamicCrowd(pool, dt, targetU, battleU, hasTarget) {
+    for (const m of pool.list) {
+      if (hasTarget) {
+        const dLook = wrapDiff(targetU - m.u, PANO_W);
+        m.lookTimer -= dt;
+        if (!m.moving && m.lookTimer <= 0 && Math.abs(dLook) > 14) {
+          m.look = dLook > 0 ? 1 : -1;
+          m.lookTimer = 0.35 + (m.ph % 0.7);
+        }
+      }
+      if (m.role === 'watcher') continue;
+
+      if (m.pauseTimer > 0) {
+        m.pauseTimer -= dt;
+        m.vx *= Math.max(0, 1 - dt * 10);
+        if (Math.abs(m.vx) < 2) { m.vx = 0; m.moving = false; }
+        m.u = wrapPos(m.u + m.vx * dt, PANO_W);
+        continue;
+      }
+
+      let desired = m.home;
+      let active = false;
+      if (hasTarget) {
+        const distHome = Math.abs(wrapDiff(targetU - m.home, PANO_W));
+        if (distHome < m.sense) {
+          active = true;
+          const focus = wrapPos(targetU + wrapDiff(battleU - targetU, PANO_W) * (1 - m.fw), PANO_W);
+          const wantedFromHome = wrapDiff(focus + m.prefOffset - m.home, PANO_W);
+          const clamped = Math.max(-m.leash, Math.min(m.leash, wantedFromHome));
+          desired = wrapPos(m.home + clamped, PANO_W);
+        }
+      }
+
+      const err = wrapDiff(desired - m.u, PANO_W);
+      const dist = Math.abs(err);
+      const stopZone = active ? m.deadZone : 10;
+
+      if (dist <= stopZone) {
+        m.vx *= Math.max(0, 1 - dt * 9);
+        if (Math.abs(m.vx) < 2) {
+          m.vx = 0;
+          if (m.moving) {
+            m.moving = false;
+            m.pauseTimer = (m.role === 'follower' ? 0.8 : 1.9) + ((m.ph * 1.7) % 2.1);
+            m.reactTimer = m.reactBase * (0.55 + ((m.walkPhase * 0.31) % 0.85));
           }
-          R(g, a, rail - 21, 67, 17, '#1c1b22'); R(g, a, rail - 33, 22, 24, '#24232b');
-          R(g, a + 54, rail - 38, 7, 20, '#25212a');
-          for (let j = 0; j < 5; j++) blob(g, a + 7 + j * 13, rail - 4, 5, '#181921');
-          smoke(g, a + 57, rail - 38, t * 2, 1, ['#ac9f8f','#827974'], 1.4, 30, -69);
+        }
+        m.u = wrapPos(m.u + m.vx * dt, PANO_W);
+        continue;
+      }
+
+      if (!m.moving) {
+        m.reactTimer -= dt;
+        if (m.reactTimer > 0) continue;
+        m.moving = true;
+      }
+
+      const maxSpd = active ? m.speed : m.speed * 0.48;
+      const slowDown = Math.min(1, dist / 34);
+      const wantVx = Math.sign(err) * maxSpd * Math.max(0.32, slowDown);
+      const accel = (active ? 160 : 75) * dt;
+      if (Math.abs(wantVx - m.vx) <= accel) m.vx = wantVx;
+      else m.vx += Math.sign(wantVx - m.vx) * accel;
+
+      m.u = wrapPos(m.u + m.vx * dt, PANO_W);
+      m.walkPhase += Math.abs(m.vx) * dt * 0.25;
+      if (Math.abs(m.vx) > 6) m.look = m.vx > 0 ? 1 : -1;
+
+      // 跑动中偶尔停下来驻足欢呼看一眼，增加节奏变化。
+      if (active && m.role === 'follower' && Math.sin(m.walkPhase * 0.13 + m.ph) > 0.992) {
+        m.pauseTimer = 0.7 + (m.ph % 1.4);
+      }
+    }
+  }
+
+  function drawDynamicCrowd(id, S, g, vw, oy, camx, t, opts) {
+    const spec = CROWD_SPEC[id];
+    if (!spec || !SA.Coal) return;
+    if (!S.dynCrowd) S.dynCrowd = initDynamicCrowd(id, S);
+    const pool = S.dynCrowd;
+    if (!pool) return;
+
+    depthLayer(g, S, vw, oy, camx, spec.depth, (lw, ly, lx) => {
+      const hasTarget = opts && Number.isFinite(opts.playerX);
+      const dt = pool.lastT < 0 ? 0 : t - pool.lastT;
+      if (dt > 0.0005) {
+        pool.lastT = t;
+        const stepDt = Math.min(0.05, dt);
+        const targetU = hasTarget ? wrapPos(lx + (opts.playerX - camx) * (lw / vw), PANO_W) : 0;
+        const battleU = hasTarget ? wrapPos(lx + ((opts.battleX ?? opts.playerX) - camx) * (lw / vw), PANO_W) : 0;
+        stepDynamicCrowd(pool, stepDt, targetU, battleU, hasTarget);
+      } else if (pool.lastT < 0 || dt < -0.5) {
+        pool.lastT = t;
+      }
+
+      const sparseQual = id === 'qual' && S.qualifying;
+      for (let i = 0; i < pool.list.length; i++) {
+        if (sparseQual && i % 2 === 1) continue;
+        const m = pool.list[i];
+        spots(m.u, lx, PANO_W, lw, 32, (x) => {
+          const running = Math.abs(m.vx) > 8;
+          let cheer = Math.sin(t * 0.72 + m.ph * 3) > 0.66;
+          let hop = 0;
+          if (m.ruralIdx >= 0 && opts?.cheerAge != null) {
+            const age = opts.cheerAge - 0.25 - m.ruralIdx * 0.23;
+            const cheering = age >= 0 && age < 3.8 && age % 2 < 1.5;
+            if (cheering) { cheer = true; hop = Math.max(0, Math.sin(age * Math.PI * 4)) * 5; }
+          }
+          if (running) {
+            hop = Math.abs(Math.sin(m.walkPhase)) * (m.speed > 52 ? 3.2 : 1.9);
+          } else if (!hop) {
+            hop = Math.round(Math.max(0, Math.sin(t * 2.3 + m.ph)) * (cheer ? 2.2 : 1.2));
+          }
+          const pose = running ? (Math.sin(m.walkPhase) > 0.35 ? 'wave' : 'idle')
+            : cheer ? 'cheer' : (m.ph > 4.2 ? 'point' : 'idle');
+          const expr = cheer ? 'happy' : 'normal';
+          const viewer = dynSprite(m.ch, pose, expr, m.look, m.id);
+          const top = Math.round(spec.y - hop - ly);
+          g.drawImage(viewer, Math.round(x - 20), top);
+          if (id === 'alley' && SA.Animals && i === pool.headOwner) {
+            animalPaint(g, animal('alley:head', ['mouse', 'siam', 'soot'], 0.65), x, top + headTop(viewer), 5, t, m.look);
+          }
         });
       }
     });
-    if (id === 'qual') S.drawStands(g, vw, oy, camx, t, opts);
-    else depthLayer(g, S, vw, oy, camx, 0.32, (w, y, x, bottom) => {
-      if (id === 'rural') {
-        spots(80 + 347 * face, x, TW, w, 110, a => g.drawImage(S.oak, a - 100, 340 - y));
-        if (SA.Animals) for (let j = 0; j < 4; j++) spots(37 * j + 166 * face, x, TW, w, 24, a =>
-          animalPaint(g, j === 3 ? 'cow' : 'lamb', a, 508 - y, j === 3 ? 9 : 6, t, j % 2 ? -1 : 1));
-      }
-      strip(g, layer.edge, F0 - layer.edge.height, x, w, y, bottom);
-      if (id === 'alley') for (let u = 60 + face * 29; u < TW; u += 312) spots(u, x, TW, w, 45, a => {
-        g.globalAlpha = 0.09 + Math.sin(t * 5 + u) * 0.015;
-        for (const r of [15, 26, 42]) blob(g, a, 389 - y, r, '#fbc16a');
-        g.globalAlpha = 1;
-      });
-      if (SA.Animals) spots(114 + face * 234, x, TW, w, 22, a =>
-        animalPaint(g, animal(id + ':side:' + face, CATS), a, F0 - 69 - y, 7, t, face === 2 ? -1 : 1));
-    });
   }
-
   const built = {};
   function get(id) {
     const key = id === 'forge' && SA.HomeScene ? `forge:${SA.HomeScene.weather()}` : id === 'waste' ? `waste:${wasteLook}` : id;   // 铁匠铺后院跟着院子的天气，每种天气各建一次；废土按色调
@@ -3318,9 +3608,21 @@ SA.Scenes = (() => {
     S.skyZoom = Math.max(0.1, Number(opts?.skyZoom) || 1);
     S.viewHeight = vh;
     S.qualifying = id === 'qual' && opts?.qualifier != null;
-    if (opts?.face) return sideView(id, S, g, vw, vh, oy, camx, t, opts);
-    S.back(g, vw, vh, oy, camx, t, opts);
-    animalBack(id, S, g, vw, oy, camx, t);
+    const yaw = opts?.yaw != null ? opts.yaw : (opts?.face || 0);
+    S.panoYaw = yaw;
+    S.panoFace = ((yaw % 4) + 4) % 4;
+    S.panoActive = true;
+    panoMode = true;
+    try {
+      S.back(g, vw, vh, oy, camx, t, opts);
+      drawDynamicCrowd(id, S, g, vw, oy, camx, t, opts);
+      animalBack(id, S, g, vw, oy, camx, t);
+    } finally {
+      panoMode = false;
+      S.panoActive = false;
+      S.panoYaw = 0;
+      S.panoFace = 0;
+    }
   }
   // 地面：世界坐标里平铺（调用前已经平移到镜头）
   function floor(id, g, cam) { const f = get(id).floor; for (let x = Math.floor((cam.x - 40) / TW) * TW; x < cam.x + cam.w + 40; x += TW) g.drawImage(f, x, F0); }

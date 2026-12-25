@@ -185,3 +185,4 @@ SA.BUILD_SYS += '+playtest-dec24'; // 全直射射界、分组热量、铲举稳
 SA.BUILD_SYS += '+battle-moments';
 SA.BUILD_SYS += '+rivals-supplies-corners';
 SA.BUILD_SYS += '+bucket-nerf-goal-sort'; // 下调铲斗攻击力并按奖励金额从小到大排序额外目标。
+SA.BUILD_SYS += '+ai-tempo-topple-cap'; // AI 开场蓄势递进节奏、再调低铲斗、撞击扩散限 2 格内、真实持续推翻与后方阻挡防翻。

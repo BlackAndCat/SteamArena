@@ -441,6 +441,33 @@ SA.Battle = (() => {
     s.tipLift = hull.length ? lift : 0;
   }
 
+  // 检查车尾是否紧贴场地路障、活货箱或陡坡，被阻拦物撑住时极难被硬顶翻过去。
+  function rearBraced(s) {
+    if (!s || s.frontCol < 0) return false;
+    const dir = isP(s) ? 1 : -1, [left, right] = span(s);
+    const rearX = dir > 0 ? left : right;
+    if (B?.bounds) {
+      if (dir > 0 && rearX <= B.bounds.left + 12) return true;
+      if (dir < 0 && rearX >= B.bounds.right - 12) return true;
+    }
+    if (B?.ter?.crates) {
+      for (const c of B.ter.crates) {
+        if (c.dead || c.y1 - c.y0 < 18) continue;
+        if (dir > 0 && c.x1 <= rearX + 6 && rearX - c.x1 <= 16) return true;
+        if (dir < 0 && c.x0 >= rearX - 6 && c.x0 - rearX <= 16) return true;
+      }
+    }
+    if (B?.ter && groundAt(rearX - dir * 24) < groundAt(rearX) - 9) return true;
+    return false;
+  }
+  // 被推方主动倒车卸力或身后有阻拦物撑住时，大幅抵消推翻力矩。
+  function pushResistance(a, d) {
+    const dir = isP(a) ? 1 : -1;
+    let factor = 1;
+    if (rearBraced(d)) factor *= 0.22;
+    if (d.dir === dir && canDrive(d) && !d.dead) factor *= 0.35;
+    return factor;
+  }
   // 车头抬升为正。重心还在支点前方时重力帮它落回去，越过支点后重力反过来加速倒下。
   // 短暂翘头仍能落回履带。完全侧倒时车轮失去接地能力，按失能判负，不再自动扶正。
   function rockChassis(s, dt) {
@@ -449,8 +476,14 @@ SA.Battle = (() => {
       const gravity = SA.Phys.GRAVITY / SA.Phys.PX_M;
       const angle = s.tip - (isP(s) ? 1 : -1) * Math.atan(s.kw || 0);
       s.tipV += dt * gravity * (height * Math.sin(angle) - arm * Math.cos(angle)) / inertia;
+      // 车尾顶到后方墙/货箱等阻拦物时，支撑反力抵住倾斜，避免被硬顶翻倒。
+      if (s.tip > 0.08 && rearBraced(s)) {
+        s.tipV -= dt * Math.min(4.2, 1.4 + s.tip * 3.6);
+        if (s.tipV > 0) s.tipV *= Math.exp(-3.2 * dt);
+      }
       s.tipV *= Math.exp(-0.38 * dt);
       s.tip = Math.max(0, s.tip + s.tipV * dt);
+      if (s.tip > 0.62 && rearBraced(s)) { s.tip = 0.62; if (s.tipV > 0) s.tipV = 0; }
       // 落地后清掉这次抬头的来源。只用正向角冲量归因，不影响实际角速度。
       if (!s.tip) s.tipV = s.scoopLift = s.recoilLift = s.impactLift = 0;
       if (s.tip >= Math.PI / 2) {
@@ -1048,11 +1081,20 @@ SA.Battle = (() => {
     return before - hp;
   }
 
-  // 从接触件沿上下左右的实体连接传力。每条路径每跨一件只剩两成，最多穿过两层；
-  // 同一圈平分，大片装甲、多点接触和环形连接均不会把同一份冲量复制多次。
+  // 从接触件沿上下左右的实体连接传力。扩散严格限制在撞击面两格（2 子格）以内，更远模块不受伤；
+  // 每条路径每跨一件只剩两成，同一圈平分，避免大片装甲把冲量复制到车尾。
   function transmitImpact(def, att, imp, budget) {
     const origin = def.occ[imp.r]?.[imp.c];
     if (!origin) return 0;
+    const of = SA.fp(origin.cell.id);
+    const faceC = imp.hitC ?? (origin.c + of.w - 1);
+    const faceR0 = imp.hitR ?? origin.r, faceR1 = imp.hitR ?? (origin.r + of.h - 1);
+    const withinTwoCells = (nb) => {
+      const nf = SA.fp(nb.cell.id);
+      const dc = nb.c + nf.w - 1 < faceC ? faceC - (nb.c + nf.w - 1) : nb.c > faceC ? nb.c - faceC : 0;
+      const dr = nb.r + nf.h - 1 < faceR0 ? faceR0 - (nb.r + nf.h - 1) : nb.r > faceR1 ? nb.r - faceR1 : 0;
+      return dc <= 2 && dr <= 2;
+    };
     const seen = new Set([origin.cell]);
     let ring = [origin], dealt = 0;
     for (let depth = 1; depth <= 2 && ring.length && budget >= 0.2; depth++, budget *= 0.2) {
@@ -1061,7 +1103,7 @@ SA.Battle = (() => {
         const f = SA.fp(cell.id);
         const add = (y, x) => {
           const neighbor = def.occ[y]?.[x];
-          if (!neighbor || seen.has(neighbor.cell)) return;
+          if (!neighbor || seen.has(neighbor.cell) || !withinTwoCells(neighbor)) return;
           seen.add(neighbor.cell);
           next.push(neighbor);
         };
@@ -1510,40 +1552,89 @@ SA.Battle = (() => {
     effect(def, cover.id, 'hit');
     return amount * 0.35;
   }
-  // 低位铲刃在接触当帧卡入履带。先取接触前的质量和惯量，避免这一下撞断履带反而丢失冲量。
-  // 滑行冲入靠动量，慢速顶推则必须持续给油。没有质量优势、接触到撞角或已断的履带都只能平推。
+  // 低位铲刃在接触当帧卡入履带。先要有冲速和质量优势顶出翻车征兆，再靠持续加力推翻。
+  // 被推方主动倒车卸力或身后有路障/货箱撑住时，力矩明显折减，不能怼到底下就轻易掀翻。
   function catchTrack(a, d, blade, track, closing) {
     const dir = isP(a) ? 1 : -1, speed = Math.min(closing, a.vx * dir);
     if (blade.cell.id !== 'bucket' || blade.r !== K.ROWS - 2 || track.cell.id !== 'track' ||
         a.mass < d.mass * T.SCOOP_MASS_RATIO || a.dead || d.dead || a.tip > 0.05 || d.tip > 0.05 || a.dir === -dir ||
         a.scoop || rowFrontAny(d, track.r) !== track || !canDrive(a)) return;
     const moving = speed > T.RAM_SPEED_THRESHOLD;
-    if (!moving && (a.dir !== dir || a.spooling || a.driveTargetVx * dir <= 0)) return;
+    // 无足够初速时必须处于持续全油门推进且具备显著质量优势，才允许缓慢楔入顶出征兆。
+    if (!moving && (a.dir !== dir || a.spooling || a.driveTargetVx * dir <= 0 || a.mass < d.mass * 1.45)) return;
     const limit = scoopLimit(a, d, moving ? speed : 0);
-    // 铲臂只做一次行程，不重复结算接触伤害。油缸慢推比高速楔入需要更多时间。
+    const speedScale = moving ? clamp(0.62 + (speed - T.RAM_SPEED_THRESHOLD) / 140, 0.62, 0.92) : 0.56;
+    const resist = pushResistance(a, d);
+    // 初次楔入先顶出明显抬头征兆，随后依靠持续加力推压才越过重心线。
     a.scoop = { blade: blade.cell, track: track.cell, age: 0, insert: moving ? 0.12 : 0.38,
-      moving, impulse: limit.omega, reach: 0, height: 0 };
+      moving, impulse: limit.omega * speedScale * resist, stable: limit.stable, reach: 0, height: 0 };
     if (limit.stable) B.scoopDrag = { a, d, blade: blade.cell, grip: limit.grip };
     a.events.scoop = (a.events.scoop || 0) + 1;
   }
 
-  // 先贴地伸铲，再在短行程内把速度转成对方绕尾端的角速度。脱离、断铲或中断慢推时立即卸力。
+  // 先贴地伸铲，顶出翻车征兆；若攻击方继续踩油门顶推且对方未卸力/未靠阻拦物，则持续加力推翻。
   function liftTrack(a, d, dt) {
     const q = a.scoop, dir = isP(a) ? 1 : -1;
     const gap = span(B.e)[0] - span(B.p)[1];
     if (a.dead || d.dead || !alive(q.blade) || gap > C || (!q.moving &&
         (a.dir !== dir || !canDrive(a) || !alive(q.track)))) { a.scoop = null; return; }
-    const stroke = 0.115, t = (q.age += dt) - q.insert;
+    const stroke = 0.14, t = (q.age += dt) - q.insert;
     const advance = clamp(t / stroke, 0, 1) - clamp((t - dt) / stroke, 0, 1);
     if (advance > 0) {
-      d.tipV += q.impulse * advance;
-      d.scoopLift = (d.scoopLift || 0) + q.impulse * advance;
+      const resist = pushResistance(a, d);
+      const gain = q.impulse * advance * Math.min(1, resist * 1.15);
+      d.tipV += gain;
+      d.scoopLift = (d.scoopLift || 0) + gain;
       B.scoopSpent = true;
     }
-    const release = clamp((t - stroke) / 0.24, 0, 1);
+    const release = clamp((t - stroke) / 0.26, 0, 1);
     q.reach = Math.min(1, q.age / q.insert) * (1 - release);
     q.height = Math.min(32, Math.sin(d.tip) * (d.frame.nose - d.frame.rear)) * (1 - release);
     if (release === 1) a.scoop = null;
+  }
+  // 持续顶推物理推翻：
+  // 1) 铲斗把车顶出抬头征兆后，攻击方继续踩油门加力，才逐步将不稳定目标推过重心线；
+  // 2) 不止铲斗，足够厚重且足够高的车从上方顶住对方“头/上部”，也能把高而不稳的对手顶翻。
+  function sustainedTopplePush(a, d, dt, closing = 0, topRow = null) {
+    if (a.dead || d.dead || d.chassisId === 'biped' || !d.frame?.nose) return;
+    const dir = isP(a) ? 1 : -1;
+    const pushing = a.dir === dir && canDrive(a) && a.power > 0 && !a.spooling;
+    const ramming = closing > T.RAM_SPEED_THRESHOLD;
+    if (!pushing && !ramming) return;
+    const resist = pushResistance(a, d);
+    if (resist <= 0.1) return;
+    const dm = moments(d), ratio = a.mass / Math.max(0.2, d.mass);
+    const hasLowBucket = a.v.body[K.ROWS - 2]?.some(cell => cell?.id === 'bucket' && alive(cell));
+    // 铲斗持续加力段：已有抬头征兆且非极稳低矮底盘，持续推压才翻车。
+    if (hasLowBucket && d.tip > 0.04 && ratio >= T.SCOOP_MASS_RATIO && pushing) {
+      const limit = scoopLimit(a, d, Math.max(0, a.vx * dir));
+      if (!limit.stable) {
+        const driveForce = (0.75 + Math.min(1.1, (ratio - 1) * 0.9)) * Math.max(0.4, a.power);
+        const torque = dt * driveForce * 2.15 * resist * (dm.height / Math.max(C, dm.arm));
+        d.tipV += torque;
+        d.scoopLift = (d.scoopLift || 0) + torque;
+        return;
+      }
+    }
+    // 高重车顶头推翻：攻击方足够厚重且接触高度高于目标重心，目标偏高不稳时可从上方顶翻。
+    if (ratio < 1.15) return;
+    const maxAHeight = a.frame.hull.reduce((mx, b) => Math.max(mx, b.h), 0);
+    const maxDHeight = d.frame.hull.reduce((mx, b) => Math.max(mx, b.h), 0);
+    const contactH = topRow != null ? (K.ROWS - topRow) * C : Math.min(maxAHeight, maxDHeight);
+    const unstable = dm.height > dm.arm * 0.72 || d.tip > 0.12;
+    if (!unstable || contactH < dm.height * 1.02 || maxAHeight < dm.height * 1.05) return;
+    const lever = Math.max(0, contactH - dm.height * 0.45);
+    if (ramming) {
+      const dv = closing * a.mass / (a.mass + d.mass);
+      const impulse = dv * lever / dm.inertia * clamp((ratio - 1) * 0.95, 0.25, 1.35) * resist;
+      d.tipV += impulse;
+      d.impactLift = (d.impactLift || 0) + impulse;
+    } else if (pushing) {
+      const pushAcc = clamp(a.topSpeed * a.power / 110, 0.35, 1.35) * clamp((ratio - 1) * 1.1, 0.2, 1.4);
+      const torque = dt * pushAcc * lever * 28 / dm.inertia * resist;
+      d.tipV += torque;
+      d.impactLift = (d.impactLift || 0) + torque;
+    }
   }
   // 高速撞上远重于自己的迎面车辆时，车头受到的反冲绕后接地点抬头。
   // 用约化质量折算速度损失；宽、低的底盘只滑移，不对贴身顶推重复加冲量。
@@ -1570,6 +1661,10 @@ SA.Battle = (() => {
       B.contact = B.ramContact = overlap >= -T.CONTACT_GAP;
       B.contactRows = []; B.contactRowsE = [];
       p.grinding = e.grinding = false;
+      if (B.contact) {
+        sustainedTopplePush(p, e, dt, Math.max(0, p.vx - e.vx));
+        sustainedTopplePush(e, p, dt, Math.max(0, p.vx - e.vx));
+      }
       if (overlap > 0) {
         shiftSide(p, -overlap * e.mass / total); shiftSide(e, overlap * p.mass / total);
         if (p.vx > e.vx) p.vx = e.vx = (p.mass * p.vx + e.mass * e.vx) / total;
@@ -1648,6 +1743,9 @@ SA.Battle = (() => {
       catchTrack(e, p, x.ec, x.pc, closing);
     }
     B.ramContact = true;
+    const topHitRow = Math.min(...rows.filter(x => x.g <= 0).map(x => Math.min(x.r, x.re)));
+    sustainedTopplePush(p, e, dt, newImpact ? closing : 0, Number.isFinite(topHitRow) ? topHitRow : null);
+    sustainedTopplePush(e, p, dt, newImpact ? closing : 0, Number.isFinite(topHitRow) ? topHitRow : null);
     if (newImpact && closing > T.RAM_SPEED_THRESHOLD && B.ramCd <= 0) {
       B.ramCd = T.RAM_COOLDOWN;
       impactPitch(p, e, closing, Math.min(...rows.filter(x => x.g <= 0).map(x => x.r)));
@@ -2055,7 +2153,9 @@ SA.Battle = (() => {
     s.heldT = aiming ? s.heldT + dt : 0;
     // 玩家通常蓄满自动开火；PC 序战改为松手发射，让瞄准与击发分成两步。
     // 快枪（机枪）：按住装好就打，不用等蓄满；稳定度照样影响散布，每发后坐会把它震掉一些
-    const ready = (w) => (isHuman(s) ? (!B.releaseOnly && s.focus >= 1) || s.release || w.m.reload < K.FAST_RELOAD : s.heldT >= w.m.windup);
+    // AI 按智力等级在开场略作试探，进入正式进攻后开火节拍明显提速。
+    const aiWindupScale = !isHuman(s) && s.aiWindupScale ? s.aiWindupScale : 1;
+    const ready = (w) => (isHuman(s) ? (!B.releaseOnly && s.focus >= 1) || s.release || w.m.reload < K.FAST_RELOAD : s.heldT >= w.m.windup * aiWindupScale);
     // 多出来的驾驶员：每人接管一组「当前没在手操」的武器，自己挑目标开火（枪法比玩家差）
     const crew = SA.V.crewPlan(s.weapons, s.drivers, s.sel);
     s.coGroups = crew.autoGroups;
@@ -2554,8 +2654,27 @@ SA.Battle = (() => {
     }
   }
 
+  // AI 进攻欲望过渡：按智力等级与性格决定开场试探时长，一旦交火或过窗即逐步提速施压。
+  function updateAiTempo(s, dt) {
+    const style = normalizeAiStyle(s.style);
+    if (B.opening || style === 'rookie') { s.aiWindupScale = 1; return; }
+    const smartBonus = ['sniper', 'assassin', 'disruptor'].includes(style) ? 0.18
+      : style === 'rush' ? 0.1 : style === 'clumsy' ? -0.22 : 0;
+    const intel = clamp((s.aim ?? 0.6) + smartBonus + (B.opts.boss ? 0.12 : 0), 0.2, 1);
+    if (s.aiWarmT == null) s.aiWarmT = clamp(2.8 - intel * 1.6, 1.0, 2.8);
+    if (!s.aiEngaged && (B.t >= s.aiWarmT || s.taken > 1 || s.dealt > 1 || B.contact || s.events.fire > 0)) s.aiEngaged = true;
+    if (s.aiEngaged) {
+      s.aiEngageT = Math.min(8, (s.aiEngageT || 0) + dt);
+      const ramp = s.aiEngageT / 6;
+      s.aiWindupScale = clamp(1.0 - ramp * (0.06 + intel * 0.16), 0.78, 1);
+    } else {
+      s.aiWindupScale = 1.18 + (1 - intel) * 0.42;
+    }
+  }
+
   function ai(s, o, dt) {
     if (s.dead) return;
+    updateAiTempo(s, dt);
     const profile = s.aiProfile || {};
     const heatHigh = Number.isFinite(profile.heatHoldHigh) ? profile.heatHoldHigh / 100 : T.AI_HEAT_HIGH;
     const heatLow = Number.isFinite(profile.heatHoldLow) ? profile.heatHoldLow / 100 : T.AI_HEAT_LOW;

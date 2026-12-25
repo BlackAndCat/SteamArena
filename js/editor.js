@@ -33,8 +33,21 @@ SA.Editor = (() => {
   const narrowTools = matchMedia('(max-width: 1580px)');
   let editorEl, mainEl, catalogEl, orderEl, landscapeEl, landscapeScrollEl, paneSlotEl, landscapeExitEl, paneButtons, landscapePane = 'parts';
   landscapeQuery.addEventListener('change', syncLandscape);
-  // 竖屏窗口也能跨过窄屏断点，此时只切换工具条，不重置所选零件和图层。
-  for (const query of [compactQuery, narrowTools]) query.addEventListener('change', () => { if (viewEl?.isConnected) renderView(); });
+  // 窗口跨过窄屏断点时同步切换桌面/紧凑工单布局，避免高大桌面铭牌塞进矮顶栏裁掉载重条。
+  function syncViewportLayout() {
+    if (!editorEl?.isConnected) return;
+    const nextDesktop = !stageWorkbench() && matchMedia('(pointer: fine)').matches && !compactQuery.matches;
+    if (st.desktop !== nextDesktop) {
+      st.desktop = nextDesktop;
+      editorEl.classList.toggle('desktop-workshop', st.desktop);
+      renderPlate();
+      renderCtx();
+      fit();
+    }
+    if (viewEl?.isConnected) renderView();
+  }
+  compactQuery.addEventListener('change', syncViewportLayout);
+  narrowTools.addEventListener('change', () => { if (viewEl?.isConnected) renderView(); });
   // 工具页工单共用本轮性能单诊断，避免重复计算；普通车间始终为 null。
   let sheetDiagnosis = null;
 

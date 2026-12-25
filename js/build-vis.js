@@ -235,3 +235,4 @@ SA.BUILD_VIS += '+driver-bubbles-stamps';
 SA.BUILD_VIS += '+driver-thoughts'; // 出战黑板底部常驻驾驶员闲想。
 SA.BUILD_VIS += '+service-bonus-fades';
 SA.BUILD_VIS += '+arena-goals-audio-fade'; // 暂隐出战独白、纵列直显排序星星奖励、强化音乐起播淡入淡出并再降默认音量。
+SA.BUILD_VIS += '+pano-crowd-score-hide'; // 隐藏超时裁决比分、四面无缝全景裁切、四面均衡与追车动态观众及窄屏车间自适应。

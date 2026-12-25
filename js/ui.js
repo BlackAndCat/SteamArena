@@ -874,20 +874,16 @@ SA.UI = (() => {
     // 停摆记录精确到十分之一秒，表头也用同样的精度，避免读成终场之后才过热。
     const dealt = Math.round(res.dealt), taken = Math.round(res.taken), time = res.heatStop ? res.time.toFixed(1) : Math.round(res.time);
     const sentence = SA.Config.text('ui_0cf010dd881d', `${dealt}`, `${taken}`, `${time}`);
-    // 停表时沿用裁判算好的伤害占比和剩余耐久得分，主动展开才能看到计分公式。
-    const rules = SA.K.BATTLE;
-    const score = res.timeout ? h('details', { class: 'report-clock' },
-      h('summary', {}, h('b', {}, SA.Config.text('result_clock_score', (res.timeout.p * 100).toFixed(1), (res.timeout.e * 100).toFixed(1)))),
-      SA.Config.text('result_clock_rule', rules.SCORE_DAMAGE_WEIGHT * 100, rules.SCORE_HP_WEIGHT * 100)) : null;
-    if (!compact) return h(score ? 'div' : 'p', { class: 'muted' }, sentence, score);
+    // 内部裁决分数仅用于后台判胜，不对玩家展示。
+    if (!compact) return h('p', { class: 'muted' }, sentence);
     const keys = ['result_stat_dealt', 'result_stat_taken', 'result_stat_time'];
     const labels = keys.map(key => reportLabel(key, ''));
     if (labels.every(Boolean)) return [h('table', { class: 'report-stats' },
       h('caption', {}, sentence),
       h('thead', {}, h('tr', {}, labels.map(label => h('th', { scope: 'col' }, label)))),
-      h('tbody', {}, h('tr', {}, h('td', {}, dealt), h('td', {}, taken), h('td', {}, SA.Config.text('ui_2120a43f4ebd', `${time}`))))), score];
+      h('tbody', {}, h('tr', {}, h('td', {}, dealt), h('td', {}, taken), h('td', {}, SA.Config.text('ui_2120a43f4ebd', `${time}`)))))];
     const fields = sentence.split(/\s*·\s*/);
-    return [h('table', { class: 'report-stats report-stats-sentence' }, h('tbody', {}, h('tr', {}, fields.map(field => h('td', {}, field))))), score];
+    return [h('table', { class: 'report-stats report-stats-sentence' }, h('tbody', {}, h('tr', {}, fields.map(field => h('td', {}, field)))))];
   }
 
   // 收入只取已结算的实发金额。即使输掉比赛，已完成的撞击目标也可能单独入账。
