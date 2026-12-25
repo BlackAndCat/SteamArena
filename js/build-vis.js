@@ -244,3 +244,4 @@ SA.BUILD_VIS += '+mobile-ux-tutorial-comic-v2'; // 修复手机端清单无法�
 SA.BUILD_VIS += '+opening-comic-surgical-fix'; // 恢复原版开场漫画画风，仅局部修复第1格扭曲空钱包与第4、5格黑猫畸形形象（并移除第5格多余灰猫）。
 SA.BUILD_VIS += '+opening-hold-before-spread'; // 开局序战教程改为三段式：先提示按住左键/长按屏幕瞄准，按住后再展示散布扇形与蓄力进度，蓄满提示松开发射。
 SA.BUILD_VIS += '+opening-comic-blueprint-cat+bet-slip-live'; // 将蓝图猫局部修回开场漫画第5格蓝图桌；出战黑板下注凭单扩展至商业/海选/冠军/锦标赛并显示连胜连败赔率说明与战报赌注行。
+SA.BUILD_VIS += '+arena-bet-lever-layout'; // 固定出战拉杆永不被下注凭单挤出视口：商业赛桌面并排左右摆放、三列海选/冠军/锦标赛侧栏滚动分离、移动端拉杆置顶且紧凑适配横竖屏，修复红笔圈压字。

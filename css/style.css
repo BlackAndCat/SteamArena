@@ -1175,23 +1175,25 @@ body[data-screen=garage] #screen, body[data-screen=arena] #screen { min-height: 
 .ar-uq { display: grid; gap: 4px; margin: 6px auto; max-width: 460px; text-align: left; }
 .ar-uq .row { display: flex; gap: 8px; align-items: center; background: rgba(255, 250, 235, .4); border: 2px solid #b59c6c; padding: 4px 6px; }
 .ar-note { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; margin: 6px 0; }
-.ar-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; }
+.ar-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
+.ar-side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; scrollbar-width: thin; }
 .ar-dossier { padding: 10px 4px 4px; }
 .ar-dossier .px-sk-paper { display: grid; gap: 3px; padding: 2px 6px; }
 .ar-dt { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #2a1a05; margin-bottom: 4px; }
 .ar-dossier .f { display: flex; gap: 8px; align-items: center; }
 .ar-dossier .f .k { color: #7a6448; width: 36px; flex: none; }
 .ar-tip { border-top: 2px dashed #b59c6c; padding-top: 4px; margin-top: 4px; }
-.ar-slip { display: flex; align-items: stretch; color: #2e3a26; font: 14px/1.5 SimSun, serif; }
-.ar-slip .stub { display: grid; gap: 6px; justify-items: center; align-content: center; width: 40px; margin-right: -2px; }
-.ar-st { text-align: center; font: bold 14px SimSun, serif; letter-spacing: .12em; border-bottom: 2px solid #2e3a26; margin-bottom: 4px; }
-.ar-opts { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 8px 0 4px 4px; }
-.ar-opt { all: unset; cursor: pointer; font: bold 15px SimSun, serif; }
-.ar-bet { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
-.ar-bet-note { font-size: 12px; line-height: 1.3; margin-top: 2px; color: #3a4f2d; }
+.ar-slip { display: flex; align-items: stretch; flex: none; color: #2e3a26; font: 13px/1.35 SimSun, serif; max-width: 100%; }
+.ar-slip .stub { display: grid; gap: 4px; justify-items: center; align-content: center; width: 28px; flex: none; margin-right: -2px; }
+.ar-st { text-align: center; font: bold 13px/1.25 SimSun, serif; letter-spacing: .1em; border-bottom: 2px solid #2e3a26; margin-bottom: 3px; padding-bottom: 1px; }
+.ar-bet-odds { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; }
+.ar-opts { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 5px 0 3px 2px; }
+.ar-opt { all: unset; cursor: pointer; font: bold 14px/1.2 SimSun, serif; display: inline-flex; align-items: center; white-space: nowrap; }
+.ar-bet { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin: 3px 0 1px; }
+.ar-bet-note { font-size: 12px; line-height: 1.25; margin-top: 1px; color: #3a4f2d; }
 .ar-bet-note.win { color: #6a531a; }
 .ar-bet-note.loss { color: #8c291e; font-weight: bold; }
-.ar-go { display: grid; justify-items: center; gap: 6px; margin-top: auto; padding-bottom: 6px; }
+.ar-go { flex: none; display: grid; justify-items: center; gap: 4px; margin-top: auto; padding-bottom: 4px; }
 @media (max-width: 1100px) {
   .ed { grid-template-columns: 1fr; } .ed-sheet { max-height: 40vh; }
   .ed-sheet-paper { gap: 4px; }
@@ -1833,6 +1835,7 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 .league-board .ch-list { min-height: 0; overflow: auto; align-content: start; }
 .league-board .challenge-row.lock { opacity: .82; cursor: pointer; }
 .league-board .ar-go .px-cap { font-size: 15px; color: #ffe2a1; }
+.league-board .ar-slip .stub { display: none; }
 html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bold 15px/1.2 Georgia, serif; }
 
 /* 商赛同时比较三档实车与报价，右边的海报和启动杆始终对应同一张赛票。 */
@@ -1855,23 +1858,27 @@ html[lang^="en"] .has-league .ch-tabs .ch-tab { flex-direction: column; font: bo
 .offer-pay canvas { width: 24px !important; height: auto !important; }
 @media (min-width: 801px) {
   .yb-in.commercial-board { grid-template-columns: 434px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 10px 36px; padding: 12px 27px 10px 15px; }
-  .commercial-board .ar-chalk { padding-top: 6px; }
+  .commercial-board .ar-chalk { grid-column: 1; grid-row: 1 / -1; padding-top: 6px; }
   .commercial-board .offer-row { box-sizing: border-box; padding-block: 8px; }
   .commercial-board .offer-car canvas { max-height: 84px; }
   .commercial-board .driver-mutter { grid-column: 1; grid-row: 2; align-self: center; max-width: 100%; font-size: 15px; }
   .commercial-board .driver-mutter:lang(en) { font-size: 14px; }
   /* 先留出拉杆、章架与报价的实际高度，再用余量安放双方战车。长目标可换行，整车等比缩放。 */
-  .commercial-board .ar-mid { padding-bottom: 5px; }
+  .commercial-board .ar-mid { grid-column: 2; grid-row: 1; padding-bottom: 5px; }
   .commercial-board .ar-mid .ar-poster { display: flex; flex-direction: column; flex: 1 1 0; overflow: visible; }
   .commercial-board .ar-poster .challenge-versus { flex: 1 1 0; min-height: 60px; align-items: stretch; }
   .commercial-board .challenge-versus > :nth-child(2) { align-self: center; }
   .commercial-board .challenge-car { display: flex; flex-direction: column; min-height: 0; }
   .commercial-board .ar-poster .machine { flex: 1 1 0; min-height: 0; height: auto; }
   .commercial-board .ar-poster .machine canvas { width: 96% !important; height: 100% !important; }
-  .commercial-board .ar-side { flex-flow: row wrap; align-items: center; justify-content: center; max-height: 202px; }
-  .commercial-board .ar-side .ar-note { flex: 1 1 190px; max-width: 260px; }
+  /* 商业赛底部右栏并排摆放：左侧下注凭单与修车，右侧固定出战拉杆，永不裁切拉杆。 */
+  .commercial-board .ar-side { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; overflow: visible; max-height: none; padding-top: 0; }
+  .commercial-board .ar-side:not(:has(.ar-side-scroll)) { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .commercial-board .ar-side-scroll { flex-direction: column; gap: 6px; max-height: 184px; overflow-y: auto; padding-right: 2px; }
+  .commercial-board .ar-slip .stub { display: none; }
+  .commercial-board .ar-side .ar-note { margin: 0; justify-content: flex-start; }
   .commercial-board .ar-go .px-thr-t.l:empty { display: none; }
-  .commercial-board .ar-go { margin: 0; }
+  .commercial-board .ar-go { margin: 0; align-self: center; }
   .commercial-board .challenge-title { font-size: 32px; }
   .commercial-board .ar-prize { width: 100%; font-size: 20px; }
 }
@@ -1975,11 +1982,19 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .commercial-board .ar-poster .challenge-versus { margin: 2px 0; }
   .commercial-board .ar-poster .challenge-versus > :nth-child(2) { zoom: .58; }
   .commercial-board .medal-place .league-medal { width: min(100%, 27px); }
-  .commercial-board .ar-side { flex-flow: row wrap; justify-content: center; align-items: center; padding-top: 0; }
-  .commercial-board .ar-side .ar-note { flex: 1 1 140px; min-width: 0; padding: 3px; gap: 3px; margin: 0; }
+  .commercial-board .ar-side { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding-top: 0; overflow: visible; }
+  .commercial-board .ar-side-scroll { overflow: visible; max-height: none; padding-right: 0; gap: 6px; }
+  .commercial-board .ar-side .ar-note { min-width: 0; padding: 3px; gap: 4px; margin: 0; }
   .commercial-board:lang(en) .ar-side .ar-note { zoom: .84; }
   .commercial-board:lang(en) .ar-go .px-thr-t.r { max-width: 58px; font-family: Arial, sans-serif; }
-  .commercial-board .ar-side .ar-go { order: 1; zoom: .78; }
+  .commercial-board .ar-side .ar-go { order: -1; align-self: center; zoom: .82; margin: 0; }
+  .ar-side-scroll { overflow: visible; flex: none; padding-right: 0; }
+  .ar-slip .stub { display: none; }
+  .ar-slip { font-size: 12px; }
+  .ar-st { font-size: 12px; letter-spacing: .06em; }
+  .ar-opts { gap: 4px 8px; margin: 4px 0 2px; }
+  .ar-opt { min-height: 28px; padding: 0 2px; font-size: 13px; }
+  .ar-bet-note { font-size: 11px; }
   .challenge-desktop .ar-challenge-title { display: none; }
   .challenge-board .challenge-row { padding: 4px; }
   .challenge-board .challenge-detail { display: none; }
@@ -2061,8 +2076,9 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .commercial-board .ar-mid { grid-column: 2; grid-row: 1 / 3; align-self: start; zoom: .88; }
   .commercial-board .ar-poster .ar-kick { display: none; }
   .commercial-board .ar-poster .challenge-title { font-size: 17px; }
-  .commercial-board .ar-side { align-self: start; }
-  .commercial-board .ar-side .ar-go { zoom: .7; }
+  .commercial-board .ar-side { align-self: start; gap: 4px; }
+  .commercial-board .ar-side .ar-go { order: -1; zoom: .72; }
+  .commercial-board .ar-slip { zoom: .86; }
   body[data-screen="arena"] .tour-board {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: clamp(82px, 29vh, 136px) max-content;
