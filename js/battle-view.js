@@ -954,6 +954,37 @@ SA.BattleView.create = function createBattleView(api) {
       for (let i = -1; i <= 1; i++) vpart('glance', to.x, to.y, 260 - Math.abs(i) * 92, i * 110 - 38, 0.14);
       if (!to.broken) feel.flashes.push({ ...to, until: B.t + feel.tail + 0.13 });
     }
+    // 恶劣地形动态反馈：雪地与深泥泞中，履带车明显打滑扬雪/溅泥，四足步态稳健仅扬少量干脆碎沫
+    if (effectsOn() && !B.trial?.originalView && B.ter && B.parts.length < 235) {
+      const T = B.ter;
+      const isSnow = T.id === 'snow' || T.surface === 'snow' || /雪|snow/i.test(T.def?.name || '');
+      const mudZones = T.mud || [];
+      if (isSnow || mudZones.length) {
+        for (const car of allCars) {
+          if (car.dead) continue;
+          const spd = Math.abs(car.vx || 0);
+          if (spd < 10) continue;
+          const [sL, sR] = carGroundSpan(car), cx = (sL + sR) / 2;
+          const inZone = isSnow || mudZones.some(([a, b]) => cx >= a - 12 && cx <= b + 12);
+          if (!inZone) continue;
+          const isTrack = !car.v?.chassisType || car.v.chassisType === 'track';
+          const rate = isTrack ? (isSnow ? 15 : 13) : 3.5;
+          if (vr(0, 1) < dt * rate) {
+            const dir = (car.vx || 0) >= 0 ? 1 : -1;
+            const rearX = dir > 0 ? sL + vr(0, 18) : sR - vr(0, 18);
+            const gy = groundAt(rearX) - 2;
+            const kick = isTrack ? vr(65, 165) : vr(25, 65);
+            if (isSnow) {
+              vpart('droplet', rearX, gy, -dir * kick, vr(-125, -42), vr(0.22, 0.44), vr(0, 1) < 0.6 ? '#eef7ff' : '#bdd6ea');
+              if (isTrack && vr(0, 1) < 0.5) vpart('steam', rearX, gy - 3, -dir * kick * 0.45, vr(-48, -18), vr(0.24, 0.42));
+            } else {
+              vpart('droplet', rearX, gy, -dir * kick, vr(-135, -45), vr(0.24, 0.46), vr(0, 1) < 0.55 ? '#4c3222' : '#734f36');
+              if (isTrack && vr(0, 1) < 0.45) vpart('dust', rearX, gy, -dir * kick * 0.5, vr(-55, -20), vr(0.24, 0.44));
+            }
+          }
+        }
+      }
+    }
     const liveCars = effectsOn() && !B.trial?.originalView
       ? allCars.filter(car => !car.dead && Math.abs(car.vx || 0) >= 12).map(car => ({ car, span: carGroundSpan(car) }))
       : [];
@@ -1466,6 +1497,21 @@ SA.BattleView.create = function createBattleView(api) {
         g.fillRect(sx - Math.round(rx * 0.28), sy, 3, 2);
         g.fillRect(sx + Math.round(rx * 0.18), sy + 1, 2, 2);
       }
+      g.restore();
+    }
+    // 泥泞雨天柔和细雨丝（非雪地且含泥泞区时渲染，轻量确定性轨迹）
+    if (T.id !== 'snow' && T.surface !== 'snow' && (T.mud?.length || 0) > 0 && effectsOn()) {
+      g.save();
+      g.strokeStyle = 'rgba(182,214,236,0.34)';
+      g.lineWidth = 1;
+      g.beginPath();
+      for (let i = 0; i < 42; i++) {
+        const rx = ((i * 61 - t * (115 + (i % 4) * 18)) % W + W) % W;
+        const ry = ((i * 37 + t * (280 + (i % 3) * 42)) % (GROUND + 16));
+        g.moveTo(Math.round(rx), Math.round(ry));
+        g.lineTo(Math.round(rx - 5), Math.round(ry + 12));
+      }
+      g.stroke();
       g.restore();
     }
     // 雪地柔和飘雪氛围粒子（轻量确定性轨迹，零性能负担）
@@ -2530,8 +2576,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (isHarpoon(sh)) continue;                             // 鱼叉弹由 harpoons 画成抓钩 + 铁链
       if (steel) {
         if (!report || sh.from !== B.p || sh.weaponCell.id !== 'cannon_heavy' || t - report.at >= report.hold) {
-          if (sh.weaponCell.id === 'cannon_giant') drawStylizedShot(sh);
-          else drawRound(sh);
+          drawStylizedShot(sh);
         }
         continue;
       }
@@ -4286,6 +4331,73 @@ SA.BattleView.create = function createBattleView(api) {
     if (hud.top.dataset.lead !== lead) hud.top.dataset.lead = lead;
     showScores(scores, lead);
     paint(hud.drum, `${left}`, () => X.drum(String(left).padStart(2, '0')));
+    // 挑战模式 & 多车同屏顶部极简战术微条（普通 1v1 隐藏，绝不干扰主视野）
+    if (hud.chHud) {
+      const ch = B.challenge;
+      const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
+      const multi = allies.length > 1 || enemies.length > 1;
+      const en = SA.Config?.lang?.() === 'en';
+      if (!ch && !multi) {
+        hud.chHud.hidden = true;
+      } else {
+        hud.chHud.hidden = false;
+        const aAlive = allies.filter(c => c && !c.dead).length;
+        const eAlive = enemies.filter(c => c && !c.dead).length;
+        let sig = '';
+        if (ch?.mode === 'flag') {
+          const fp = Math.round(clamp((ch.flag?.p || 0) / 3, 0, 1) * 100);
+          const fe = Math.round(clamp((ch.flag?.e || 0) / 3, 0, 1) * 100);
+          const resp = B.p?.dead && B.p.respawnT > 0 ? Math.ceil(B.p.respawnT) : 0;
+          sig = `flag:${fp}:${fe}:${resp}`;
+          if (hud.chSig !== sig) {
+            hud.chSig = sig;
+            hud.chHud.className = 'bt-ch-hud is-flag';
+            hud.chHud.innerHTML = '';
+            hud.chHud.append(
+              h('span', { class: 'ch-side p' }, en ? 'FLAG' : '夺旗', h('i', { class: 'ch-bar' }, h('b', { style: `width:${fp}%` }))),
+              resp ? h('span', { class: 'ch-resp' }, en ? `Respawn ${resp}s` : `复活 ${resp}s`) : h('span', { class: 'ch-sep' }, '⚑'),
+              h('span', { class: 'ch-side e' }, h('i', { class: 'ch-bar' }, h('b', { style: `width:${fe}%` })), en ? 'FOE' : '敌方')
+            );
+          }
+        } else if (ch?.mode === 'bridge') {
+          const line = B.ter?.bridgeLine ?? 250;
+          const minEx = enemies.filter(c => c && !c.dead).reduce((m, c) => Math.min(m, frontEdge(c)), Infinity);
+          const danger = minEx < line + 135;
+          sig = `bridge:${danger ? 1 : 0}:${eAlive}`;
+          if (hud.chSig !== sig) {
+            hud.chSig = sig;
+            hud.chHud.className = `bt-ch-hud is-bridge${danger ? ' is-danger' : ''}`;
+            hud.chHud.innerHTML = '';
+            hud.chHud.append(h('span', { class: 'ch-tag' }, danger ? (en ? '⚠ HOLD THE BRIDGE!' : '⚠ 敌军逼近防线！') : (en ? `HOLD BRIDGE · ${eAlive} FOES` : `守住单桥 · 敌车 ${eAlive}`)));
+          }
+        } else if (ch?.mode === 'swarm') {
+          sig = `swarm:${eAlive}:${enemies.length}`;
+          if (hud.chSig !== sig) {
+            hud.chSig = sig;
+            hud.chHud.className = 'bt-ch-hud is-swarm';
+            hud.chHud.innerHTML = '';
+            hud.chHud.append(
+              h('span', { class: 'ch-tag' }, en ? `SWARM ${eAlive}/${enemies.length}` : `蜂群 ${eAlive}/${enemies.length}`),
+              h('span', { class: 'ch-dots' }, ...enemies.map(c => h('i', { class: c && !c.dead ? 'on' : '' })))
+            );
+          }
+        } else {
+          sig = `multi:${ch?.mode || ''}:${aAlive}:${allies.length}:${eAlive}:${enemies.length}`;
+          if (hud.chSig !== sig) {
+            hud.chSig = sig;
+            hud.chHud.className = 'bt-ch-hud is-multi';
+            hud.chHud.innerHTML = '';
+            const tag = ch?.mode === 'fortress' ? (en ? 'FORTRESS SIEGE' : '远征攻城') : '';
+            hud.chHud.append(
+              tag ? h('span', { class: 'ch-tag' }, tag) : null,
+              h('span', { class: 'ch-count p' }, en ? `Allies ${aAlive}/${allies.length}` : `友军 ${aAlive}/${allies.length}`),
+              h('span', { class: 'ch-sep' }, '·'),
+              h('span', { class: 'ch-count e' }, en ? `Foes ${eAlive}/${enemies.length}` : `敌军 ${eAlive}/${enemies.length}`)
+            );
+          }
+        }
+      }
+    }
   }
   // 出征：路程条（遭遇、难民、遗迹、终点）+ 煤表 + 货位 + 慢行 / 停车灯；R2 的字段还没有时对应的件不显示
   function updRoute(blink) {
@@ -4363,32 +4475,61 @@ SA.BattleView.create = function createBattleView(api) {
         const id = hud.weaponSlots[i];
         if (!id) { if (!hud.simple) hud.keys.append(h('span', { class: 'dash-key empty' })); continue; }
         const group = p.weapons.filter(w => w.cell.id === id);
-        const n = group.filter(w => !w.blocked).length, isCo = co.includes(id), sel = p.sel === id;
-        const bar = h('i');
-        // 仪表状态刷新会重建炮位。高亮和键帽一起根据当前教学生成，避免只在第一次创建时亮一下。
+        const liveGroup = group.filter(w => !w.blocked);
+        const n = liveGroup.length, isCo = co.includes(id), sel = p.sel === id;
+        const isAuto = liveGroup.some(w => w.autoloaded);
         const teaching = hud.switchLesson && id === hud.switchTo;
         const hotkey = teaching && !touchUI ? 'R' : keyOf(i);
-        hud.bars[id] = bar;
-        const title = n ? SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, isCo ? SA.Config.text('battle_view_copilot') : '')
+        // 逐门装填进度格：多门同类武器拆分为独立小管（亮几格 = 此刻按下可齐射几门），单门沿用整条
+        const segCount = Math.max(1, Math.min(6, n || 1));
+        const segBars = [];
+        const rlWrap = h('b', { class: `rl${segCount > 1 ? ' rl-multi' : ''}` });
+        if (segCount === 1) {
+          const bar = h('i');
+          segBars.push(bar);
+          rlWrap.append(bar);
+        } else {
+          for (let sIdx = 0; sIdx < segCount; sIdx++) {
+            const bar = h('i');
+            segBars.push(bar);
+            rlWrap.append(h('span', { class: 'rl-seg' }, bar));
+          }
+        }
+        hud.bars[id] = segBars;
+        const autoNote = isAuto ? (SA.Config?.lang?.() === 'en' ? ' · Auto-load' : ' · 自动装弹') : '';
+        const title = n ? SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, (isCo ? SA.Config.text('battle_view_copilot') : '') + autoNote)
           : group.length ? `${M[id].name} · ${SA.Config.text('battle_view_blocked')}` : SA.Config.text('battle_slot_lost', hotkey, M[id].name);
-        // 只有窄键帽用简称，悬停和读屏都保留与车间一致的全名、门数和状态。
         const label = SA.Config.get('ui').messages['battle_key_' + id] || M[id].name;
-        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${teaching ? 'tut-glow' : ''} ${group.length ? '' : 'lost'}`,
+        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${isAuto ? 'auto' : ''} ${teaching ? 'tut-glow' : ''} ${group.length ? '' : 'lost'}`,
           title, 'aria-label': title, disabled: !n, onclick: () => { if (id === 'harpoon' && (p.tether || p.sel === 'harpoon') && api.releaseTether?.('p')) return; selectWeapon(id); } },
           h('span', { 'aria-hidden': 'true', style: 'position:absolute;left:-3px;top:-3px;font:400 12px/1 Arial,sans-serif;text-shadow:none' }, hotkey),
+          isAuto ? h('span', { class: 'auto-mark', 'aria-hidden': 'true' }, '⚙') : null,
           h('span', { class: 't' }, label), n > 1 ? h('span', { class: 'c' }, `×${n}`) : null,
-          h('b', { class: 'rl' }, bar)));
+          rlWrap));
       }
     }
     for (const id of hud.weaponSlots.slice(0, 10)) {
-      const bar = hud.bars[id];
-      if (!bar) continue;
-      const f = groupReload(p, id);
-      bar.style.width = `${Math.round(f * 100)}%`;
-      bar.classList.toggle('ok', f >= 1);
+      const segs = hud.bars[id];
+      if (!segs || !segs.length) continue;
+      const liveGroup = p.weapons.filter(w => w.cell.id === id && !w.blocked);
+      if (segs.length === 1) {
+        const f = groupReload(p, id);
+        segs[0].style.width = `${Math.round(f * 100)}%`;
+        segs[0].classList.toggle('ok', f >= 1);
+      } else {
+        // 按装填进度降序排列，满装的亮绿灯排在左侧，一眼看清当下能齐射几发
+        const fracs = liveGroup.map(w => weaponReadyFrac(p, w)).sort((a, b) => b - a);
+        for (let k = 0; k < segs.length; k++) {
+          const idx = liveGroup.length <= segs.length ? k : Math.floor(k * liveGroup.length / segs.length);
+          const f = fracs[idx] ?? 0;
+          segs[k].style.width = `${Math.round(f * 100)}%`;
+          segs[k].classList.toggle('ok', f >= 1);
+        }
+      }
       if (B.opening) {
-        bar.parentElement.classList.toggle('opening-load', id === 'cannon_heavy' && B.opening.lesson === 'reload');
-        bar.closest('button').disabled = !p.groups.includes(id) || (!!B.opening.lesson && id !== 'cannon_heavy');
+        const rl = segs[0].closest('.rl');
+        rl?.classList.toggle('opening-load', id === 'cannon_heavy' && B.opening.lesson === 'reload');
+        segs[0].closest('button').disabled = !p.groups.includes(id) || (!!B.opening.lesson && id !== 'cannon_heavy');
       }
     }
   }
@@ -4396,7 +4537,7 @@ SA.BattleView.create = function createBattleView(api) {
   function clearWeaponLesson() {
     hud.switchLesson?.remove();
     hud.switchLesson = null;
-    hud.bars?.[hud.switchTo]?.closest('button')?.classList.remove('tut-glow');
+    hud.bars?.[hud.switchTo]?.[0]?.closest('button')?.classList.remove('tut-glow');
     tutGlow(null);
   }
   // 第二场等待玩家切到小型火炮；实际组号可变，桌面统一用 R，触屏点对应炮位。
@@ -5989,7 +6130,8 @@ SA.BattleView.create = function createBattleView(api) {
           hud.place = h('span', {}, hud.where)),
       hud.foePlate = h('span', { class: 'bt-plate px-sk px-sk-iron' }, B.e ? B.e.name : ''));
     if (!B.e) hud.foePlate.style.visibility = 'hidden';
-    hud.stage = h('div', { class: 'bt-stage' }, cv, hud.top);
+    hud.chHud = h('div', { class: 'bt-ch-hud', hidden: true });
+    hud.stage = h('div', { class: 'bt-stage' }, cv, hud.top, hud.chHud);
     wrap = h('div', { class: 'bt-canvas-wrap' }, hud.stage);
     touchUI = hasPX && isTouchUI();
     hud.simple = !touchUI && !!window.matchMedia?.('(pointer: fine)')?.matches && !!(B.opening || (opts.mode === 'campaign' && !opts.replay && (opts.storyKey || opts.stageKey) === '0,0'));

@@ -1033,8 +1033,7 @@ SA.UI = (() => {
         const fixCost = damaged.reduce((sum, cell) => sum + SA.S.repairCost(cell), 0);
         if (!damaged.length || !fixCost) { finish(launch); return; }
         if (SA.S.freeRepairIfBroke(damaged)) {
-          toast(SA.Config.text('ui_smithy_free_repair'));
-          finish(launch);
+          smithyRescue(() => finish(launch));
           return;
         }
         if (d.money >= fixCost) {
@@ -1194,8 +1193,7 @@ SA.UI = (() => {
       };
       const paidRepair = done => {
         if (SA.S.freeRepairIfBroke(hurt)) {
-          toast(SA.Config.text('ui_smithy_free_repair'));
-          done();
+          smithyRescue(done);
           return;
         }
         pay({ title: SA.Config.text('arena_a0b0db2e55b8'), amount: cost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false,
@@ -1387,6 +1385,30 @@ SA.UI = (() => {
     return row;
   }
 
-  return { toast, openModal, closeModal, dialog, pay, tourRound, raceGoal, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  // 破产铁匠免费修车兜底小卡：温情极简，不啰嗦，点击确认或空白即关
+  function smithyRescue(onDone) {
+    const en = SA.Config?.lang?.() === 'en';
+    const quote = SA.Config.text('ui_smithy_free_repair') || (en
+      ? 'Just remember to spread the word about my smithy once you make it big.'
+      : '等你有名了，记得宣传我的铁匠铺呢。');
+    SA.WarAudio?.ui('repair');
+    let called = false;
+    const finish = () => { if (called) return; called = true; onDone?.(); };
+    dialog({
+      title: en ? "Old Tom's Smithy" : '老汤姆铁匠铺',
+      cls: 'smithy-rescue-dlg',
+      body: [
+        h('div', { class: 'smithy-rescue-box' },
+          h('div', { class: 'smithy-rescue-lead' },
+            h('span', { class: 'smithy-anvil', 'aria-hidden': 'true' }, '⚒'),
+            h('span', {}, en ? 'Old Tom saw you were broke and patched your machine up for free.' : '老汤姆看你命太苦，顺手把车免费修好了。')),
+          h('blockquote', { class: 'smithy-rescue-quote' }, `“${quote}”`))
+      ],
+      actions: [{ label: en ? 'Thanks, Tom!' : '多谢老汤姆', primary: true, onClick: () => { closeModal(); finish(); } }],
+      onClose: finish,
+    });
+  }
+
+  return { toast, openModal, closeModal, dialog, smithyRescue, pay, tourRound, raceGoal, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     performanceTip, repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow, stampMoment };
 })();

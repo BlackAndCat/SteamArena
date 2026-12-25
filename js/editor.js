@@ -1242,8 +1242,9 @@ SA.Editor = (() => {
     const cost = cells.reduce((a, x) => a + S.repairCost(x), refill);
     const smithy = S.freeRepairIfBroke(cells);
     if (smithy) {
-      SA.UI.toast(SA.Config.text('ui_smithy_free_repair'));
       st.pick = null; changed();
+      if (SA.UI.smithyRescue) SA.UI.smithyRescue();
+      else SA.UI.toast(SA.Config.text('ui_smithy_free_repair'));
       return;
     }
     pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, lines: [SA.UI.repairList(cells)],

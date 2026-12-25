@@ -4197,3 +4197,30 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
   box-shadow: 0 2px 4px rgba(0, 0, 0, .2);
 }
 .ar-pts-star { color: #ffe078; font-size: 14px; }
+
+/* === V2 GAPS CLOSED: WEAPON PIPS / CHALLENGE HUD / SMITHY RESCUE === */
+.dash-key .rl.rl-multi { display: flex; gap: 1px; background: #0b0e15; padding: 0; }
+.dash-key .rl.rl-multi .rl-seg { flex: 1 1 0; height: 100%; background: #1c232d; overflow: hidden; }
+.dash-key .rl.rl-multi .rl-seg i { display: block; height: 100%; width: 0; background: #d9a441; }
+.dash-key .rl.rl-multi .rl-seg i.ok { background: #6fcf6a; }
+.dash-key .auto-mark { position: absolute; left: -3px; bottom: 2px; font: 700 10px/1 Arial, sans-serif; color: #7fe0a2; text-shadow: 0 1px 0 #0b0e15; pointer-events: none; }
+.dash-key.on .auto-mark { color: #204d2c; text-shadow: 0 1px 0 #f5d77a; }
+.bt-ch-hud { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); z-index: 5; pointer-events: none; display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 3px; background: rgba(12, 16, 22, 0.72); border: 1px solid rgba(210, 168, 92, 0.45); color: #f2e8d4; font: 700 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; letter-spacing: .04em; white-space: nowrap; }
+.bt-ch-hud[hidden] { display: none !important; }
+.bt-ch-hud .ch-side { display: inline-flex; align-items: center; gap: 5px; }
+.bt-ch-hud .ch-bar { display: inline-block; width: 52px; height: 6px; background: #1d2530; border: 1px solid rgba(255,255,255,0.18); overflow: hidden; }
+.bt-ch-hud .ch-side.p .ch-bar b { display: block; height: 100%; background: #6fe3ec; }
+.bt-ch-hud .ch-side.e .ch-bar b { display: block; height: 100%; background: #eb6a4d; }
+.bt-ch-hud .ch-resp { color: #ffcf70; }
+.bt-ch-hud .ch-sep { color: #bfa678; }
+.bt-ch-hud.is-danger { background: rgba(120, 24, 18, 0.86); border-color: #ff9c68; color: #fff0d8; }
+.bt-ch-hud .ch-dots { display: inline-flex; gap: 3px; align-items: center; }
+.bt-ch-hud .ch-dots i { width: 7px; height: 7px; border-radius: 50%; background: #3b424d; border: 1px solid #101419; }
+.bt-ch-hud .ch-dots i.on { background: #ef6d50; box-shadow: 0 0 4px rgba(239,109,80,0.6); }
+.bt-ch-hud .ch-count.p { color: #8ef0f6; }
+.bt-ch-hud .ch-count.e { color: #ff9a7a; }
+.bt.touchui .bt-ch-hud { top: 44px; padding: 2px 8px; font-size: 11px; background: rgba(12, 16, 22, 0.56); border-color: rgba(210, 168, 92, 0.35); }
+.smithy-rescue-box { display: grid; gap: 10px; padding: 4px 2px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; }
+.smithy-rescue-lead { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #2d2116; }
+.smithy-anvil { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; background: #2c241e; color: #f6c96c; font-size: 16px; flex: none; }
+.smithy-rescue-quote { margin: 0; padding: 10px 12px; border-left: 3px solid #b57b2a; background: rgba(181, 123, 42, 0.12); color: #462e18; font-size: 14px; font-style: italic; line-height: 1.5; }

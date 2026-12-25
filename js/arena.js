@@ -562,7 +562,7 @@ SA.Arena = (() => {
     // 扣款飘字和受损清单消失已能反馈修理结果，立即出战时不携带额外提示。
     if (hurt.length || refill) out.push(h('div', { class: 'ar-note' }, hurt.length ? UI.hand(SA.Config.text("arena_05a52db1749a", `${hurt.length}`), 16) : null,
       UI.btn(refill ? SA.Config.text('editor_service_all') + ' ' + money(cost) : SA.Config.text("arena_218d949df8a3", `${money(cost)}`), { sm: true, title: SA.Config.text("arena_414fbcf0218b", `${SA.UI.repairBrief(hurt)}`), onclick: () => {
-        if (SA.S.freeRepairIfBroke(hurt)) { SA.UI.toast(SA.Config.text('ui_smithy_free_repair')); render(); return; }
+        if (SA.S.freeRepairIfBroke(hurt)) { if (SA.UI.smithyRescue) SA.UI.smithyRescue(() => render()); else { SA.UI.toast(SA.Config.text('ui_smithy_free_repair')); render(); } return; }
         SA.UI.pay({ title: SA.Config.text("arena_a0b0db2e55b8"), amount: cost, okLabel: SA.Config.text("arena_a0b0db2e55b8"), confirm: false, lines: [SA.UI.repairList(hurt)],
           onPaid: () => { SA.S.repairCells(hurt, !!refill); SA.WarAudio?.ui('repair'); render(); } }) } })));
     if (desktopChallenge()) {
@@ -675,7 +675,7 @@ SA.Arena = (() => {
       type: 'button',
       class: 'm-bar-btn m-repair-btn',
       onclick: () => {
-        if (SA.S.freeRepairIfBroke(hurt)) { SA.UI.toast(SA.Config.text('ui_smithy_free_repair')); render(); return; }
+        if (SA.S.freeRepairIfBroke(hurt)) { if (SA.UI.smithyRescue) SA.UI.smithyRescue(() => render()); else { SA.UI.toast(SA.Config.text('ui_smithy_free_repair')); render(); } return; }
         SA.UI.pay({
           title: SA.Config.text('arena_a0b0db2e55b8'), amount: repairCost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false,
           lines: [SA.UI.repairList(hurt)],
