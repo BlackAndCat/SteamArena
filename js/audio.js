@@ -866,7 +866,10 @@ SA.Audio = (() => {
       return buf;
     }
     const src = c.createBufferSource(); src.buffer = buf;
-    src.playbackRate.value = sample || score ? 1 : (o.pitch || 1) * (audition ? 1 : 1 + (Math.random() * 2 - 1) * (b.pitch || 0));
+    const combatVary = !sample && !score && !audition && b.bus !== 'ui' && b.bus !== 'cinema'
+      && !/^(war.voice|trial.crowd|trial.venue|cue.|engine.|track.roll)/.test(name);
+    const pitchSpread = combatVary ? Math.max(b.pitch || 0, 0.1) : (b.pitch || 0);
+    src.playbackRate.value = sample || score ? 1 : (o.pitch || 1) * (audition ? 1 : 1 + (Math.random() * 2 - 1) * pitchSpread);
     const g = c.createGain(); g.gain.value = vol;
     // 巨炮装填的机械录音必须在闭锁后的停顿前收尽，连降调后被拉长的尾巴也不能跨过这一拍。
     if (o.stopIn > 0) {
@@ -1050,5 +1053,56 @@ SA.Audio = (() => {
     tone.onended = () => { voices.delete(tone); tone.disconnect(); g.disconnect(); };
     tone.start();
   }
-  return { BANK, file, base, play, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
+  // 厚实低频轰鸣层（Sub-bass）：大爆炸与重炮击发叠加潜深次低音 + 低通气浪轰鸣，走 sfx 总线严格遵守静音与音量。
+  let subNoiseBuf = null;
+  let lastSubAt = 0;
+  function subBoom(intensity = 1, delay = 0) {
+    if (set.mute || !set.master || !set.sfx) return;
+    const c = ensure();
+    if (!c || c.state !== 'running') return;
+    const now = c.currentTime + Math.max(0, delay || 0);
+    if (now - lastSubAt < 0.045) return; // 防止同帧多爆叠加过载破音
+    lastSubAt = now;
+    const amt = Math.max(0.25, Math.min(1.5, Number(intensity) || 1));
+    const dur = 0.34 + amt * 0.28;
+    // 1. 潜深次低音主体（62Hz -> 24Hz 下潜，拳拳到肉的胸口震感）
+    const osc = c.createOscillator();
+    const oscGain = c.createGain();
+    osc.type = 'sine';
+    const f0 = (56 + Math.random() * 12) * (1.06 - amt * 0.08);
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(22, f0 * 0.42), now + dur * 0.85);
+    oscGain.gain.setValueAtTime(0.001, now);
+    oscGain.gain.linearRampToValueAtTime(0.42 * amt, now + 0.012);
+    oscGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    osc.connect(oscGain).connect(buses.sfx);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+    // 2. 低通轰鸣气浪尾音（95~140Hz 滚滚低频余震）
+    if (!subNoiseBuf) {
+      const len = Math.ceil(c.sampleRate * 0.75);
+      subNoiseBuf = c.createBuffer(1, len, c.sampleRate);
+      const ch = subNoiseBuf.getChannelData(0);
+      let s = 9173;
+      for (let i = 0; i < len; i++) {
+        s = (Math.imul(s, 1664525) + 1013904223) | 0;
+        ch[i] = s / 2147483648;
+      }
+    }
+    const noise = c.createBufferSource();
+    noise.buffer = subNoiseBuf;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(145 + amt * 45, now);
+    lp.frequency.exponentialRampToValueAtTime(52, now + dur);
+    lp.Q.value = 1.2;
+    const nGain = c.createGain();
+    nGain.gain.setValueAtTime(0.001, now);
+    nGain.gain.linearRampToValueAtTime(0.28 * amt, now + 0.018);
+    nGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    noise.connect(lp).connect(nGain).connect(buses.sfx);
+    noise.start(now);
+    noise.stop(now + dur + 0.02);
+  }
+  return { BANK, file, base, play, subBoom, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();

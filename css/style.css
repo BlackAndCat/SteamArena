@@ -4048,3 +4048,152 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
   color: #c2b49b;
   text-shadow: none;
 }
+
+/* ---- 商店专属「框架」详细页签 & 专精点数徽章 ---- */
+.utree-btn-pts {
+  display: inline-block;
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #2f5e36;
+  color: #dcffe0;
+  font-weight: 800;
+}
+.hull-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 2px 14px;
+}
+.hull-detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 2px solid #63513a;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #27211b 0%, #1b1713 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 190, .09);
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.hull-detail-card.active {
+  border-color: #e6b85c;
+  background: linear-gradient(180deg, #32291d 0%, #211b13 100%);
+  box-shadow: 0 0 0 1px rgba(240, 198, 102, .45);
+}
+.hull-detail-card.hull-free {
+  border-color: #d6a446;
+  background: linear-gradient(135deg, #1b2636 0%, #181c24 55%, #2b2114 100%);
+}
+.hdc-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.hdc-tier {
+  min-width: 20px;
+  padding: 1px 5px;
+  text-align: center;
+  background: #17130f;
+  border: 1px solid #c29542;
+  border-radius: 3px;
+  color: #f6d786;
+  font: 800 11px/1.2 Georgia, serif;
+}
+.hdc-name {
+  font: 800 15px/1.25 "Microsoft YaHei", sans-serif;
+  color: #f8e8c6;
+  letter-spacing: .02em;
+}
+.hdc-owned {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #243842;
+  border: 1px solid #598ca3;
+  color: #cceeff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.hdc-preview {
+  width: 100%;
+  height: 92px;
+  border: 2px solid #2b2217;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 244, 214, .28);
+}
+.hdc-preview .hull-sil-cv {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #ece2cb;
+}
+.hull-detail-card.hull-free .hdc-preview .hull-sil-cv {
+  background: #16202c;
+}
+.hdc-specs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.hdc-preset {
+  padding: 5px 7px;
+  border-radius: 3px;
+  background: rgba(12, 10, 8, .42);
+  border: 1px solid rgba(255, 232, 185, .12);
+  font-size: 12px;
+  line-height: 1.4;
+  color: #dfd2ba;
+}
+.hdc-preset-lb {
+  color: #b5a383;
+  font-weight: 700;
+  margin-right: 4px;
+}
+.hdc-missing-unlock {
+  padding: 6px 8px;
+  border-radius: 3px;
+  background: rgba(132, 34, 24, .34);
+  border: 1px solid #bd5544;
+  color: #ffd5c7;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.hdc-missing-unlock b {
+  display: block;
+  color: #ffae94;
+  margin-bottom: 2px;
+}
+.hdc-act .btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 34px;
+}
+.hdc-act .btn:disabled {
+  opacity: 1;
+  background: #2b251e;
+  border-color: #665845;
+  color: #c2b49b;
+  text-shadow: none;
+}
+
+/* 出战海报首胜专精点数徽标 */
+.ar-pts-reward {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 4px auto 2px;
+  padding: 3px 10px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #1f3b2c 0%, #15291e 100%);
+  border: 1.5px solid #6ec48a;
+  color: #e2ffe8;
+  font: 700 13px/1.25 "Microsoft YaHei", sans-serif;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .2);
+}
+.ar-pts-star { color: #ffe078; font-size: 14px; }

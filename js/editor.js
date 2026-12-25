@@ -1687,7 +1687,7 @@ SA.Editor = (() => {
     };
 
     switch (hull?.id) {
-      case 'rocket':
+      case 'rocket': case 'stephenson':
         wheelRow(44, 108, 58, 6, 4);
         poly([[38, 52], [44, 34], [98, 34], [110, 44], [112, 52]]);
         rect(56, 22, 34, 13); // 驾驶与圆筒锅炉
@@ -1869,6 +1869,7 @@ SA.Editor = (() => {
     const renderTree = () => {
       wrap.innerHTML = '';
       const tree = S.upgradeTree(), owned = tree.owned || {};
+      const pts = S.upgradePoints ? S.upgradePoints() : (tree.points || 0);
       const driverSpent = Object.values(owned.driver || {}).filter(Boolean).length;
       const makeBranch = (key, title, sub, themeClass, headerExtra = null) => {
         const tracks = Object.entries(tree[key] || {});
@@ -1886,7 +1887,8 @@ SA.Editor = (() => {
             list.forEach((node, idx) => {
               const active = !!owned[key]?.[node.id];
               const ready = !node.requires || !!owned[key]?.[node.requires];
-              const afford = d().money >= node.cost;
+              const pCost = Math.max(1, Number(node.cost) || 1);
+              const afford = pts >= pCost;
               const stateCls = active ? 'is-owned' : ready ? (afford ? 'is-ready' : 'is-poor') : 'is-locked';
               if (idx > 0) {
                 const prevOwned = !!owned[key]?.[list[idx - 1].id];
@@ -1907,7 +1909,7 @@ SA.Editor = (() => {
                 h('span', { class: 'utree-tier' }, ROMAN[idx] || String(idx + 1)),
                 h('span', { class: 'utree-eff' }, upgradeEffectText(node.effect)),
                 h('span', { class: 'utree-foot' },
-                  active ? (en ? '✓ Active' : '✓ 已启用') : ready ? money(node.cost) : (en ? 'Locked' : '需前置'))));
+                  active ? (en ? '✓ Active' : '✓ 已启用') : ready ? (en ? `✦ ${pCost} pt` : `✦ ${pCost} 点`) : (en ? 'Locked' : '需前置'))));
             });
             return h('div', { class: 'utree-track' },
               h('div', { class: 'utree-track-hd' },
@@ -1929,11 +1931,11 @@ SA.Editor = (() => {
       }, SA.Config.text('editor_upgrade_respec'));
       wrap.append(
         h('div', { class: 'utree-wallet' },
-          h('span', {}, en ? 'Funds' : '当前资金'),
-          h('b', {}, money(d().money))),
+          h('span', {}, en ? 'Available Specialization Points (Earned via First Wins)' : '可用专精点数（通关首胜获取，独立于英镑）'),
+          h('b', {}, en ? `✦ ${pts} pts` : `✦ ${pts} 点`)),
         h('div', { class: 'utree-grid' },
           makeBranch('workshop', SA.Config.text('editor_upgrade_workshop'), en ? 'Economy & Trade' : '经营与渠道', 'utree-workshop'),
-          makeBranch('driver', SA.Config.text('editor_upgrade_driver'), en ? 'Combat Mastery (Free Respec)' : '战斗专精（全额洗点）', 'utree-driver', respecBtn)));
+          makeBranch('driver', SA.Config.text('editor_upgrade_driver'), en ? 'Combat Mastery (Full Point Refund)' : '战斗专精（全额退还点数）', 'utree-driver', respecBtn)));
     };
     renderTree();
     SA.UI.openModal(SA.Config.text('editor_upgrade_tree'), wrap);
@@ -1997,83 +1999,99 @@ SA.Editor = (() => {
     SA.UI.openModal(SA.Config.text('editor_armor_trait'), grid);
   }
 
-  // 车体框架图鉴画廊：16+1 维多利亚黑白工程剪影 + 多色紧凑参数徽章，绝不显示内部派系代号。
-  function hullDialog() {
-    if (st.first || stageWorkbench() || routeMode()) return;
+  // 商店专属「框架」页签（非拖拽详细列表）：完整大剪影 + 大格规格 + 出厂配件 + 前置未解锁零件明示，告别满屏小缩略图。
+  function renderHullsCatalog() {
     const en = SA.I18N?.lang === 'en';
     const current = veh().hullId, missing = veh().hullGhosts || [];
     const allowName = id => SA.Config.text(`editor_hull_allow_${id}`) || id;
     const TIER_SEAL = ['', 'I', 'II', 'III', 'IV', '★'];
     const hullLabel = hull => (en ? (hull.nameEn || hull.name) : hull.name);
-    const chipsOf = hull => {
+    if (missing.length) {
+      invEl.append(h('div', { class: 'hull-missing-bar' },
+        h('div', { class: 'hull-missing-info' },
+          h('b', {}, SA.Config.text('editor_hull_missing')),
+          h('span', {}, missing.map(x => `${M[x.id]?.name || x.id} ×${x.count}`).join(en ? ', ' : '、'))),
+        h('button', {
+          type: 'button',
+          class: 'btn small primary',
+          disabled: !has('shop'),
+          onclick: () => { if (SA.S.buyHullMissing(current)) changed(); }
+        }, SA.Config.text('editor_hull_buy_missing'))));
+    }
+    const listWrap = h('div', { class: 'hull-detail-list' });
+    const hulls = SA.S.hullList();
+    for (const hull of hulls) {
+      const unlocked = SA.S.hullUnlocked(hull.id), active = hull.id === current;
+      const price = SA.S.hullPrice(hull.id);
+      const missingUnlocks = unlocked ? [] : (SA.S.hullMissingUnlocks?.(hull.id) || []);
       const freeTxt = SA.Config.text('editor_hull_free');
-      const boiler = hull.boilerMax ? (M[hull.boilerMax]?.name || hull.boilerMax) : freeTxt;
-      const weapon = hull.weapon?.max == null ? freeTxt
-        : SA.Config.text('editor_hull_weapon_count', hull.weapon.max, (hull.weapon.allow || []).map(allowName).join(en ? ', ' : '、'));
-      const meleeKey = hull.melee === 'none' ? 'none' : hull.melee === 'strong' ? 'strong' : 'normal';
-      const melee = SA.Config.text(`editor_hull_melee_${meleeKey}`);
+      const bigW = +(hull.envelope.cols / 2).toFixed(1), bigH = +(hull.envelope.rows / 2).toFixed(1);
+      const sizeTxt = en ? `Frame ${bigW}×${bigH}` : `包络 ${bigW}×${bigH} 格`;
       const chassisCols = hull.free ? K.COLS : (hull.chassisMaxCols || Math.min(K.COLS, (hull.tier || 1) * 4));
       const chassisBig = Math.max(1, Math.round(chassisCols / 2));
       const chassisTxt = chassisCols >= K.COLS
         ? (en ? 'Chassis Full' : '底盘 全宽')
         : (en ? `Chassis ≤${chassisBig}` : `底盘 ≤${chassisBig}格`);
-      return [
-        { cls: 'hc-size', text: SA.Config.text('editor_hull_envelope', hull.envelope.cols, hull.envelope.rows) },
-        { cls: 'hc-chassis', text: chassisTxt },
-        { cls: 'hc-load', text: SA.Config.text('editor_hull_load', hull.loadKg == null ? freeTxt : SA.tons(hull.loadKg)) },
-        { cls: 'hc-boiler', text: SA.Config.text('editor_hull_boiler', boiler) },
-        { cls: 'hc-crew', text: SA.Config.text('editor_hull_cockpit', hull.cockpitMax == null ? freeTxt : hull.cockpitMax) },
-        { cls: 'hc-weap', text: SA.Config.text('editor_hull_weapons', weapon) },
-        { cls: `hc-melee melee-${meleeKey}`, text: SA.Config.text('editor_hull_melee', melee) },
-      ];
-    };
-    const cards = SA.S.hullList().map(hull => {
-      const unlocked = SA.S.hullUnlocked(hull.id), active = hull.id === current;
-      const price = SA.S.hullPrice(hull.id);
+      const boiler = hull.boilerMax ? (M[hull.boilerMax]?.name || hull.boilerMax) : freeTxt;
+      const weapon = hull.weapon?.max == null ? freeTxt
+        : SA.Config.text('editor_hull_weapon_count', hull.weapon.max, (hull.weapon.allow || []).map(allowName).join(en ? ', ' : '、'));
+      const meleeKey = hull.melee === 'none' ? 'none' : hull.melee === 'strong' ? 'strong' : 'normal';
+      const melee = SA.Config.text(`editor_hull_melee_${meleeKey}`);
+      const presetParts = (hull.defaultPreset?.modules || []).map(pid => M[pid]?.name || pid);
+      const canBuy = !unlocked && !hull.free && has('shop') && !missingUnlocks.length && d().money >= price;
+      const canClick = !active && (unlocked || canBuy);
       const action = active ? SA.Config.text('editor_hull_current')
         : unlocked ? SA.Config.text('editor_hull_switch')
         : hull.free ? SA.Config.text('editor_hull_locked')
+        : missingUnlocks.length ? (en ? 'Parts Locked' : '缺少前置部件')
         : `${SA.Config.text('editor_hull_buy')} ${money(price)}`;
-      const canClick = !active && (unlocked || (!hull.free && has('shop') && d().money >= price));
-      const click = () => {
-        if (!unlocked) { if (hull.free || !has('shop') || !SA.S.buyHull(hull.id)) return; }
-        else if (!SA.S.switchHull(hull.id)) return;
+      const onAction = () => {
+        if (!unlocked) {
+          if (!canBuy || !SA.S.buyHull(hull.id)) return;
+        } else if (!SA.S.switchHull(hull.id)) return;
         SA.WarAudio?.ui('confirm', 1);
-        SA.UI.closeModal();
         changed();
       };
-      return h('article', { class: `hull-card${active ? ' active' : ''}${unlocked ? ' unlocked' : ' locked'}${hull.free ? ' hull-free' : ''}` },
-        h('div', { class: 'hull-card-top' },
-          h('div', { class: 'hull-sil-box' },
-            hullSilhouette(hull),
-            h('span', { class: 'hull-tier-seal' }, TIER_SEAL[hull.tier] || 'I')),
-          h('div', { class: 'hull-card-meta' },
-            h('div', { class: 'hull-card-name' },
-              h('b', {}, hullLabel(hull)),
-              active ? h('span', { class: 'hull-badge-cur' }, SA.Config.text('editor_hull_current')) : null),
-            h('div', { class: 'hull-chips' }, ...chipsOf(hull).map(ch => h('span', { class: `hull-chip ${ch.cls}` }, ch.text))))),
-        h('div', { class: 'hull-card-act' },
+      listWrap.append(h('article', { class: `hull-detail-card${active ? ' active' : ''}${unlocked ? ' unlocked' : ' locked'}${hull.free ? ' hull-free' : ''}` },
+        h('div', { class: 'hdc-head' },
+          h('span', { class: 'hdc-tier' }, TIER_SEAL[hull.tier] || 'I'),
+          h('b', { class: 'hdc-name' }, hullLabel(hull)),
+          active ? h('span', { class: 'hull-badge-cur' }, SA.Config.text('editor_hull_current'))
+            : unlocked ? h('span', { class: 'hdc-owned' }, en ? 'Owned' : '已拥有') : null),
+        h('div', { class: 'hdc-preview' }, hullSilhouette(hull)),
+        h('div', { class: 'hdc-specs' },
+          h('span', { class: 'hull-chip hc-size' }, sizeTxt),
+          h('span', { class: 'hull-chip hc-chassis' }, chassisTxt),
+          h('span', { class: 'hull-chip hc-load' }, SA.Config.text('editor_hull_load', hull.loadKg == null ? freeTxt : SA.tons(hull.loadKg))),
+          h('span', { class: 'hull-chip hc-boiler' }, SA.Config.text('editor_hull_boiler', boiler)),
+          h('span', { class: 'hull-chip hc-crew' }, SA.Config.text('editor_hull_cockpit', hull.cockpitMax == null ? freeTxt : hull.cockpitMax)),
+          h('span', { class: 'hull-chip hc-weap' }, SA.Config.text('editor_hull_weapons', weapon)),
+          h('span', { class: `hull-chip hc-melee melee-${meleeKey}` }, SA.Config.text('editor_hull_melee', melee))),
+        presetParts.length ? h('div', { class: 'hdc-preset' },
+          h('span', { class: 'hdc-preset-lb' }, en ? 'Default Rig:' : '出厂标配：'),
+          h('span', {}, presetParts.join(en ? ', ' : '、'))) : null,
+        missingUnlocks.length ? h('div', { class: 'hdc-missing-unlock' },
+          h('b', {}, en ? 'Unlock required parts first:' : '缺少零部件（需先解锁）：'),
+          h('span', {}, missingUnlocks.map(pid => M[pid]?.name || pid).join(en ? ', ' : '、'))) : null,
+        h('div', { class: 'hdc-act' },
           h('button', {
             type: 'button',
-            class: `btn small ${active ? '' : unlocked ? 'primary' : 'hull-buy-btn'}`,
+            class: `btn small ${active ? '' : unlocked ? 'primary' : canBuy ? 'primary' : ''}`,
             disabled: !canClick,
-            onclick: click
-          }, action)));
-    });
-    const missingView = missing.length ? h('div', { class: 'hull-missing-bar' },
-      h('div', { class: 'hull-missing-info' },
-        h('b', {}, SA.Config.text('editor_hull_missing')),
-        h('span', {}, missing.map(x => `${M[x.id]?.name || x.id} ×${x.count}`).join(en ? ', ' : '、'))),
-      h('button', {
-        type: 'button',
-        class: 'btn small primary',
-        disabled: !has('shop'),
-        onclick: () => { if (SA.S.buyHullMissing(current)) { SA.UI.closeModal(); changed(); } }
-      }, SA.Config.text('editor_hull_buy_missing'))) : null;
-    SA.UI.openModal(SA.Config.text('editor_hull_frame'), [
-      missingView,
-      h('div', { class: 'hull-gallery' }, ...cards),
-    ].filter(Boolean));
+            onclick: onAction
+          }, action))));
+    }
+    invEl.append(listWrap);
+  }
+  function hullDialog() {
+    if (st.first || stageWorkbench() || routeMode()) return;
+    if (st.dock !== 'mods') st.dock = 'mods';
+    if (has('shop') && !st.shop) st.shop = true;
+    st.cat = 'hulls';
+    if (st.mobileDrawers) setDrawer('right');
+    renderTools();
+    renderInv();
+    invEl.scrollTop = 0;
   }
   function renderTools() {
     toolsEl.innerHTML = '';
@@ -2092,7 +2110,9 @@ SA.Editor = (() => {
     const owned = Object.values(d().inv).reduce((a, n) => a + n, 0), hint = shopHint();
     const picked = st.pick && veh()[st.pick.layer]?.[st.pick.r]?.[st.pick.c];
     const workshopActions = !st.first && !stageWorkbench() && !routeMode() ? h('div', { class: 'panel-row' },
-      h('button', { class: 'btn small primary', onclick: upgradeDialog }, SA.Config.text('editor_upgrade_tree')),
+      h('button', { class: 'btn small primary', onclick: upgradeDialog },
+        SA.Config.text('editor_upgrade_tree'),
+        (S.upgradePoints?.() || 0) > 0 ? h('span', { class: 'utree-btn-pts' }, ` ✦${S.upgradePoints()}`) : null),
       h('button', { class: 'btn small', onclick: hullDialog }, SA.Config.text('editor_hull_frame')),
       picked?.id === 'armor_heavy' ? h('button', { class: 'btn small', onclick: () => armorTraitDialog(picked) }, SA.Config.text('editor_armor_trait')) : null) : null;
     toolsEl.append(title(SA.Config.text("editor_7d9c9bca7baf"), h('span', { class: 'muted' }, SA.Config.text("editor_a96bcf971039", `${owned}`))),
@@ -2295,7 +2315,7 @@ SA.Editor = (() => {
   function selectCategory(cat) {
     st.cat = cat;
     saveCat();
-    if (st.sel && cat !== 'all' && M[kid(st.sel)].cat !== cat && (st.freeWorkshop || !stockCell(st.sel))) cancelSelection();
+    if (st.sel && (cat === 'hulls' || (cat !== 'all' && M[kid(st.sel)].cat !== cat)) && (st.freeWorkshop || !stockCell(st.sel))) cancelSelection();
     else renderInv();
     invEl.scrollTop = 0;
   }
@@ -2338,17 +2358,35 @@ SA.Editor = (() => {
     const cats = [...CAT_ORDER.map(cat => ({ cat, keys: keysOf(cat) })), { cat: 'other', keys: keysOf(null) }];
     const catColor = (cat) => cat === 'other' ? 'var(--brass2)' : SA.CAT[cat].plate;
     const catCount = (keys) => shop ? SA.Config.text("editor_a067a474e68e", `${keys.length}`) : SA.Config.text("editor_1e57c27d2795", `${keys.reduce((a, k) => a + (inv[k] || 0), 0)}`);
-    if (st.cat !== 'all' && !cats.some(c => c.cat === st.cat && c.cat !== 'other' && c.keys.length)) st.cat = 'all';
-    // 右边一列纸页签：最上面「全部」，下面类别色条 + 名字 + 件数
+    const showHullsTab = !st.first && !stageWorkbench() && !routeMode();
+    if (st.cat === 'hulls' && !showHullsTab) st.cat = 'all';
+    if (st.cat !== 'all' && st.cat !== 'hulls' && !cats.some(c => c.cat === st.cat && c.cat !== 'other' && c.keys.length)) st.cat = 'all';
+    // 右边一列纸页签：最上面「全部」+ 专属非拖拽「框架」页签，下面类别色条 + 名字 + 件数
     tabsEl.innerHTML = '';
     tabsEl.append(h('button', { class: `ed-tab ${st.cat === 'all' ? 'on' : ''}`, title: SA.Config.text("editor_8cf2d1e66c01"),
       onclick: () => selectCategory('all') }, h('span', { class: 'nm' }, SA.Config.text("editor_5c55a67935af"))));
+    if (showHullsTab) {
+      const hullTotal = SA.S.hullList().length;
+      const hullOwned = SA.S.hullList().filter(x => SA.S.hullUnlocked(x.id)).length;
+      tabsEl.append(h('button', {
+        class: `ed-tab ed-tab-hulls ${st.cat === 'hulls' ? 'on' : ''}`,
+        style: '--c:#d9a441',
+        title: SA.Config.text('editor_hull_frame'),
+        onclick: () => selectCategory('hulls')
+      }, h('i', {}), h('span', { class: 'nm' }, SA.I18N?.lang === 'en' ? 'Hulls' : '框架'), h('b', {}, shop ? hullTotal : hullOwned)));
+    }
     for (const { cat, keys } of cats) {
       if (!keys.length || cat === 'other') continue;   // 没有库存（商店模式下没有可买）的大类不显示页签
       const have = keys.reduce((a, k) => a + (inv[k] || 0), 0);
       tabsEl.append(h('button', { class: `ed-tab ${st.cat === cat ? 'on' : ''}`, style: `--c:${SA.CAT[cat].plate}`, title: `${catName(cat)} · ${catCount(keys)}`,
         onclick: () => selectCategory(cat) },
         h('i', {}), h('span', { class: 'nm' }, catName(cat)), h('b', {}, shop ? keys.length : have)));
+    }
+    if (st.cat === 'hulls') {
+      renderHullsCatalog();
+      placeLandscapeOrder();
+      invEl.scrollTop = keep;
+      return;
     }
     // 「全部」按类分组，每组前一条细分隔；单类页签不再重复页签名
     const groups = st.cat === 'all' ? cats.filter(c => c.keys.length) : cats.filter(c => c.cat === st.cat);

@@ -516,6 +516,16 @@ SA.Arena = (() => {
       challengeMode() && !e.prize ? null : h('div', { class: 'ar-prize' }, e.prize
         ? [SA.Config.text('arena_f7bb3f29fe85'), simple ? prizeCoin() : null, UI.underline(UI.num(money(e.prize)), 30, 4),
           extra ? h('div', { class: 'ar-prize-note' }, extra) : null] : SA.Config.text("arena_aa2838275625")),
+      (() => {
+        const pts = SA.S.stageUpgradePointReward?.({ ...e, mode: st.mode }) || 0;
+        if (!pts || e.replay) return null;
+        const srcKey = st.mode === 'qualifier' ? `qualifier:${e.round ?? e.key}` : st.mode === 'side' ? `side:${e.key}` : String(e.key);
+        if ((D.upgradePointSources || []).includes(srcKey)) return null;
+        const en = SA.I18N?.lang === 'en';
+        return h('div', { class: 'ar-pts-reward' },
+          h('span', { class: 'ar-pts-star' }, '✦'),
+          h('b', {}, en ? `First Win +${pts} Spec Pt${pts > 1 ? 's' : ''}` : `首胜奖励 +${pts} 专精点`));
+      })(),
       bonusList(e),
       e.change ? h('button', { class: 'btn small', onclick: () => { e.change(); render(); } }, SA.Config.text('league_change')) : null,
     ];
