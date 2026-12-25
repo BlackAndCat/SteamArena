@@ -1218,9 +1218,28 @@ SA.UI = (() => {
           campaignClear,
           trophy ? h('div', { class: 'report-next' }, trophy) : null,
           // 同场入库的实物在同一张图纸上并排展示。教程仍保留逐件揭晓。
-          received?.length ? giftGallery(received, reportOnly && at?.ci > 0, announced) : challenge ? resultArt(received, res) : null,
+          (() => {
+            const isMob = typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (pointer: coarse)').matches;
+            const en = SA.I18N?.lang === 'en';
+            const art = received?.length ? giftGallery(received, reportOnly && at?.ci > 0, announced) : challenge ? resultArt(received, res) : null;
+            if (isMob && art && !received?.length && art.classList?.contains('with-losses')) {
+              return h('details', { class: 'm-report-fold' },
+                h('summary', {}, en ? '▸ Damage & Loss Recap' : '▸ 战损与伤害复盘'),
+                art);
+            }
+            return art;
+          })(),
           damage,
-          !reportOnly && !repairFree && hurt.length ? h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair)) : null,
+          (() => {
+            if (reportOnly || repairFree || !hurt.length) return null;
+            const box = h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair));
+            const isMob = typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (pointer: coarse)').matches;
+            if (!isMob) return box;
+            const en = SA.I18N?.lang === 'en';
+            return h('details', { class: 'm-report-fold' },
+              h('summary', {}, en ? `▸ Repair Details (${hurt.length})` : `▸ 修理明细（${hurt.length} 件受损）`),
+              box);
+          })(),
         ], [
           !reportOnly && !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), dismiss()) : paidRepair(dismiss) } : null,
           !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text('ui_b9b89cadaed4'), onClick: () => finish(() => SA.nav('garage')) } : null,

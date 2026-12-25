@@ -3522,3 +3522,474 @@ body[data-screen=arena] .friendly-board { display: flex; flex-direction: column;
     bottom: max(18px, env(safe-area-inset-bottom));
   }
 }
+
+/* ---- 全页面移动端 UI/UX 极简重构套件（P0 出战 / P1 结算 / P2 车间收尾 / P3 战斗微调 / P4 院子竖屏）---- */
+/* P2-a: 车体图鉴 2/4/6/8 大格底盘宽度徽章 */
+.hull-chip.hc-chassis { background: #262e1e; border-color: #7c9a4e; color: #d8f2ae; }
+
+/* P2-b: 车间移动端进一步解放蓝图主体（去厚框底栏与浮层工具条 + 右抽屉顶部瘦身） */
+@media (max-width: 1100px), (pointer: coarse) {
+  body[data-screen="garage"] #side {
+    min-height: 32px;
+    padding: 2px 6px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .ed.mobile-drawers .ed-stage {
+    padding: 2px;
+    border: 0 !important;
+    border-image: none !important;
+  }
+  .ed.mobile-drawers .ed-stage:has(.ed-view:not(:empty)) {
+    padding-top: 2px;
+  }
+  .ed.mobile-drawers .ed-view {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    right: 4px;
+    z-index: 12;
+    justify-content: flex-start;
+    gap: 4px;
+    pointer-events: none;
+  }
+  .ed.mobile-drawers .ed-view > * {
+    pointer-events: auto;
+  }
+  .ed.mobile-drawers .ed-view .btn,
+  .ed.mobile-drawers .ed-view > .px-sk-iron {
+    height: 30px;
+    min-height: 30px;
+    padding: 0 7px;
+    border: 1.5px solid rgba(226, 198, 134, .45) !important;
+    border-image: none !important;
+    border-radius: 4px;
+    background: rgba(14, 20, 30, .64) !important;
+    box-shadow: none !important;
+    color: #f4e6c4 !important;
+    font-size: 11.5px;
+    flex-direction: row;
+    gap: 4px;
+  }
+  .ed.mobile-drawers .ed-view > .px-sk-iron > .px-sk-paper {
+    border: 0 !important;
+    border-image: none !important;
+    background: none !important;
+    color: #f4e6c4 !important;
+    padding: 0 4px;
+  }
+  /* 未选中任何模块时，去掉底部厚铁皮工单框，改为极简悬浮底条，把 100% 视野还给蓝图 */
+  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: max(4px, env(safe-area-inset-bottom));
+    z-index: 14;
+    padding: 0;
+    border: 0 !important;
+    border-image: none !important;
+    background: none !important;
+    box-shadow: none !important;
+    pointer-events: none;
+  }
+  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) .ed-exits {
+    pointer-events: auto;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) .ed-lever {
+    border: 0;
+    padding: 0;
+    gap: 6px;
+  }
+  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) .px-btn,
+  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) .ed-repair-button {
+    min-height: 34px;
+    padding: 2px 10px;
+    border: 1.5px solid rgba(232, 198, 124, .58) !important;
+    border-image: none !important;
+    border-radius: 5px;
+    background: rgba(20, 24, 34, .76) !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .45) !important;
+    color: #ffe9b3 !important;
+  }
+  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) .ed-lever .px-btn:last-child {
+    border-color: #f0be59 !important;
+    background: linear-gradient(180deg, rgba(164, 96, 28, .92) 0%, rgba(114, 58, 16, .95) 100%) !important;
+    color: #fff6dc !important;
+  }
+  .ed.mobile-drawers > .ed-cat .panel-tools {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .ed.mobile-drawers > .ed-cat .panel-tools .panel-row {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .ed.mobile-drawers > .ed-cat .panel-tools .btn.small {
+    padding: 3px 6px;
+    font-size: 11.5px;
+    min-height: 28px;
+  }
+}
+
+/* P0: 出战页移动端极简重构（顶部横滑赛事胶囊 + 折叠对手抽屉 + 赌博轻浮层 + 底部固定一键开战） */
+.yard-board.mobile-arena-frame {
+  left: 0 !important;
+  top: 42px !important;
+  width: 100% !important;
+  height: calc(100% - 42px) !important;
+  display: flex;
+  flex-direction: column;
+}
+.yard-board.mobile-arena-frame > .yb-face {
+  position: relative;
+  inset: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  border-width: 4px;
+}
+.yard-board.mobile-arena-frame > canvas { display: none; }
+/* 顶部横滑赛事胶囊条（释放原本左侧 66px 竖条！） */
+.yard-board.mobile-arena-frame .ch-tabs {
+  position: static;
+  order: -1;
+  width: 100%;
+  height: auto;
+  top: auto;
+  bottom: auto;
+  right: auto;
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  background: rgba(16, 22, 24, .92);
+  border-bottom: 1.5px solid #6e5834;
+}
+.yard-board.mobile-arena-frame .ch-tabs::-webkit-scrollbar { display: none; }
+.yard-board.mobile-arena-frame .ch-tabs .ch-tab,
+html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
+  width: auto !important;
+  min-height: 32px !important;
+  height: 32px;
+  margin: 0 !important;
+  padding: 0 10px !important;
+  flex-direction: row !important;
+  gap: 5px;
+  border: 1.5px solid #7d6741 !important;
+  border-radius: 16px !important;
+  font: 700 12.5px/1 "Microsoft YaHei", sans-serif !important;
+  white-space: nowrap;
+  box-shadow: none !important;
+}
+.yard-board.mobile-arena-frame .ch-tabs .ch-tab canvas {
+  width: 16px !important;
+  max-width: 16px !important;
+  height: 16px !important;
+}
+/* 移动端出战主容器：主体滚动 + 底部固定单行操作栏 */
+.yb-in.mobile-arena {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100%;
+  padding: 6px 8px 62px !important;
+  gap: 6px !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+}
+.yb-in.mobile-arena .ar-garage,
+.yb-in.mobile-arena .driver-mutter {
+  display: none !important;
+}
+.yb-in.mobile-arena .ar-chalk {
+  flex: none !important;
+  max-height: none !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+/* 商业赛 3 档对手横向并排小卡 */
+.yb-in.mobile-arena.commercial-board .ch-list {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px !important;
+  overflow: visible !important;
+}
+.yb-in.mobile-arena.commercial-board .offer-row {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 0 !important;
+  padding: 5px 4px !important;
+  gap: 2px !important;
+  border: 1.5px solid rgba(232, 214, 172, .25) !important;
+  border-radius: 5px;
+  background: rgba(16, 22, 24, .58);
+  text-align: center;
+}
+.yb-in.mobile-arena.commercial-board .offer-row.on {
+  border-color: #f3ca6c !important;
+  background: rgba(236, 190, 88, .18);
+}
+.yb-in.mobile-arena.commercial-board .offer-tier {
+  font-size: 12px !important;
+  line-height: 1.15 !important;
+}
+.yb-in.mobile-arena.commercial-board .offer-tier > span {
+  display: none !important;
+}
+.yb-in.mobile-arena.commercial-board .offer-car canvas {
+  max-height: 36px !important;
+}
+.yb-in.mobile-arena.commercial-board .offer-pay {
+  font-size: 12.5px !important;
+  justify-content: center;
+}
+/* 非商业赛：默认只显示当前对手紧凑条，点击展开名单抽屉 */
+.m-opp-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1.5px solid #8c7246;
+  border-radius: 5px;
+  background: rgba(20, 28, 28, .85);
+  color: #f6e7c2;
+  font: 700 13px/1.2 "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+}
+.m-opp-toggle .m-opp-cur {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-opp-toggle .m-opp-btn {
+  flex: none;
+  color: #ffd97a;
+  font-size: 12px;
+}
+.yb-in.mobile-arena:not(.commercial-board):not(.mobile-list-open) .ar-chalk .ch-list {
+  display: none !important;
+}
+.yb-in.mobile-arena.mobile-list-open .ar-chalk .ch-list {
+  display: grid !important;
+  max-height: 44dvh;
+  overflow-y: auto !important;
+  margin-top: 4px;
+  padding: 4px;
+  border: 1px solid #6b5635;
+  border-radius: 5px;
+  background: rgba(14, 20, 22, .94);
+}
+.yb-in.mobile-arena .ar-mid {
+  flex: 1 0 auto;
+  padding-top: 0 !important;
+  gap: 6px !important;
+}
+.yb-in.mobile-arena .ar-side {
+  flex: none;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+.m-arena-warn {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(148, 36, 22, .82);
+  color: #ffe8d6;
+  font: 700 12px/1.3 "Microsoft YaHei", sans-serif;
+  text-align: center;
+}
+/* 底部固定极简单行操作条：← 车间 | 🎲 押注 | 🔧 修车 | ⚔ 开战 */
+.m-arena-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: rgba(14, 18, 22, .92);
+  border-top: 1.5px solid #8a6d3d;
+  backdrop-filter: blur(4px);
+}
+.m-bar-btn {
+  height: 40px;
+  padding: 0 10px;
+  border: 1.5px solid #7d6640;
+  border-radius: 6px;
+  background: #232830;
+  color: #f3e4c2;
+  font: 700 13px/1 "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: 0 1 auto;
+}
+.m-bar-btn.m-bet-btn.lit {
+  border-color: #7cc982;
+  background: #1f3c26;
+  color: #dcffe0;
+}
+.m-bar-btn.m-repair-btn {
+  border-color: #d4893e;
+  background: #3d2614;
+  color: #ffe0a8;
+}
+.m-bar-btn.m-fight-btn {
+  flex: 1 1 auto;
+  border-color: #f4c45c;
+  background: linear-gradient(180deg, #b85b22 0%, #873712 100%);
+  color: #fff8e2;
+  font-size: 15px;
+  letter-spacing: .06em;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 175, .35);
+}
+.m-bar-btn.m-fight-btn.is-disabled {
+  opacity: .55;
+  filter: grayscale(.5);
+}
+/* 赌博轻浮筹码面板（点空白秒关，点筹码一步押注） */
+.m-bet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  background: rgba(6, 9, 14, .56);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 10px 10px max(58px, calc(env(safe-area-inset-bottom) + 56px));
+  box-sizing: border-box;
+}
+.m-bet-pop {
+  width: min(440px, 100%);
+  padding: 12px;
+  border-radius: 8px;
+  border: 2px solid #96b888;
+  background: linear-gradient(180deg, #1d2d22 0%, #142018 100%);
+  color: #eef5e4;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .65);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.m-bet-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: #ffe08a;
+}
+.m-bet-x {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #6b8562;
+  border-radius: 4px;
+  background: #233828;
+  color: #eef5e4;
+  cursor: pointer;
+}
+.m-bet-hint {
+  font-size: 12px;
+  color: #b7ccad;
+}
+.m-bet-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 6px;
+}
+.m-bet-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border: 1.5px solid #82ab72;
+  border-radius: 6px;
+  background: #243b2a;
+  color: #fff3cc;
+  cursor: pointer;
+}
+.m-bet-chip b { font: 800 14px/1 monospace; }
+.m-bet-chip small { font: 600 11px/1 monospace; color: #a7e49e; }
+.m-bet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+/* P1: 战斗结算页移动端折叠条样式 */
+.m-report-fold {
+  border: 1.5px solid #a88d58;
+  border-radius: 4px;
+  background: rgba(235, 215, 163, .38);
+  padding: 4px 8px;
+}
+.m-report-fold > summary {
+  cursor: pointer;
+  padding: 4px 2px;
+  font: 700 13.5px/1.3 "Microsoft YaHei", sans-serif;
+  color: #543312;
+  list-style: none;
+  user-select: none;
+}
+.m-report-fold > summary::-webkit-details-marker { display: none; }
+.m-report-fold[open] > summary {
+  margin-bottom: 6px;
+  border-bottom: 1px dashed #a88d58;
+  padding-bottom: 5px;
+}
+
+/* P3: 战斗页移动端单武器自动隐藏小方块 + 竖屏瞄准镜防重叠 */
+.bt.touchui .dash-keys:not(:has(.dash-key:not(.empty) ~ .dash-key:not(.empty))) {
+  display: none !important;
+}
+@media (orientation: portrait) {
+  .bt.touchui .bt-scope {
+    bottom: 178px;
+    height: clamp(0px, calc(100% - 190px), 210px);
+  }
+}
+
+/* P4: 院子主页手机竖屏底部极简快捷栏（仅竖屏主页显示） */
+.home-mobile-dock { display: none; }
+.home.home-mobile-portrait .home-mobile-dock {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 45;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.home.home-mobile-portrait .hmd-btn {
+  flex: 1 1 0;
+  height: 44px;
+  border: 1.5px solid rgba(230, 196, 122, .68);
+  border-radius: 8px;
+  background: rgba(20, 24, 30, .82);
+  color: #f6e7c4;
+  font: 800 14px/1 "Microsoft YaHei", sans-serif;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .45);
+  cursor: pointer;
+}
+.home.home-mobile-portrait .hmd-btn.primary {
+  flex: 1.35 1 0;
+  border-color: #ffd36e;
+  background: linear-gradient(180deg, rgba(186, 94, 34, .94) 0%, rgba(132, 54, 16, .96) 100%);
+  color: #fff9e6;
+}

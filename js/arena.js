@@ -28,7 +28,8 @@ SA.Arena = (() => {
   // 出征不记在这里：它跟着存档里的玩法（SA.S.isRouteMode）恢复，免得一刷新就把钱包切到出征
   const loadMode = () => { try { const m = localStorage.getItem('steam_arena_board_mode_v1'); return m && m !== 'route' ? m : 'camp'; } catch (e) { return 'camp'; } };
   const saveMode = () => { try { localStorage.setItem('steam_arena_board_mode_v1', st.mode); } catch (e) { /* ignore */ } };
-  const st = { mode: loadMode(), pick: {}, bet: null };
+  const st = { mode: loadMode(), pick: {}, bet: null, listOpen: false, betOpen: false };
+  const mobileArena = () => typeof matchMedia === 'function' && (matchMedia('(max-width: 800px)').matches || (matchMedia('(pointer: coarse)').matches && innerWidth <= 960));
   let root = null;
   // 每次拉下黑板只抽一次。切换签位、修车和重绘都保留这句话。
   let remaining = [], mutterKey;
@@ -134,6 +135,10 @@ SA.Arena = (() => {
     root.classList.toggle('league-board', !!tabs);
     root.classList.toggle('commercial-board', st.mode === 'commercial');
     root.classList.toggle('friendly-board', st.mode === 'friendly');
+    const isMob = mobileArena();
+    root.classList.toggle('mobile-arena', isMob);
+    root.classList.toggle('mobile-list-open', isMob && !!st.listOpen);
+    frame.classList.toggle('mobile-arena-frame', isMob);
     if (tabs) frame.append(tabs);
     if (st.mode === 'route') { renderRoute(); focusRow(); return; }
     if (st.pick.tour == null) st.pick.tour = D.round;
@@ -223,6 +228,8 @@ SA.Arena = (() => {
   // 侧签和奖章都只切换赛程与选中的对手，不在这里触发战斗。
   function showPage(mode) {
     st.mode = mode;
+    st.listOpen = false;
+    st.betOpen = false;
     saveMode();
     selectPlayMode(mode);
     render();
@@ -247,7 +254,7 @@ SA.Arena = (() => {
       // 分类序号会和「64 强」混在一起，跳过邀请也会造成断号。左边只标当前选择，已胜勾留在行尾。
       const marker = simple ? (cur?.key === e.key ? '→' : '') : (done ? '✓' : '');
       const w = Math.round(([...name].length * 18 + 8) / 2);
-      return h('button', { class: `ch-row ${challengeMode() ? 'challenge-row' : ''} ${simple && done ? 'completed' : ''} ${cur && cur.key === e.key ? 'on' : ''} ${e.lock && !done ? 'lock' : ''}`, 'data-page-key': `arena:${st.mode}:${e.key}`, onclick: () => { st.pick[st.mode] = e.key; render(); } },
+      return h('button', { class: `ch-row ${challengeMode() ? 'challenge-row' : ''} ${simple && done ? 'completed' : ''} ${cur && cur.key === e.key ? 'on' : ''} ${e.lock && !done ? 'lock' : ''}`, 'data-page-key': `arena:${st.mode}:${e.key}`, onclick: () => { st.pick[st.mode] = e.key; st.listOpen = false; st.betOpen = false; render(); } },
         h('span', { class: 'ck' }, marker),
         h('span', { class: 'nm' }, name, done && !challengeMode() ? UI.img(X.chalkLine(w), 2, 'position:absolute;left:-4px;top:11px') : null,
           next && !challengeMode() ? UI.img(X.ellipse(w + 10, 17, SA.PAL.fire[3], 0.06), 2, 'position:absolute;left:-14px;top:-4px') : null),
@@ -278,6 +285,15 @@ SA.Arena = (() => {
       // 出战板只挂上季杯章，累计成绩留在夺冠战报。
       st.mode === 'tour' && d().champion > 0 ? h('div', { class: 'tour-titles' },
         SA.UI.medal('tour', true), h('b', {}, SA.Config.text('league_tour_champion', d().season - 1))) : null,
+      mobileArena() && st.mode !== 'commercial' && list.length > 1 ? h('button', {
+        type: 'button',
+        class: 'm-opp-toggle' + (st.listOpen ? ' open' : ''),
+        onclick: () => { st.listOpen = !st.listOpen; render(); }
+      },
+        h('span', { class: 'm-opp-cur' }, cur?.name || SA.Config.text(heading)),
+        h('span', { class: 'm-opp-btn' }, st.listOpen
+          ? (SA.I18N?.lang === 'en' ? 'Hide ▴' : '收起 ▴')
+          : (SA.I18N?.lang === 'en' ? `Matches (${list.length}) ▾` : `切换对手 (${list.length}) ▾`))) : null,
       h('div', { class: 'ch-list ar-challenge-list' }, rows), foot, garageSign()];
   }
   const garageSign = () => (SA.Camp.has('garage') ? h('div', { class: 'ar-garage' },
@@ -573,6 +589,7 @@ SA.Arena = (() => {
       if (st.mode === 'qualifier' || st.mode === 'commercial' || st.mode === 'friendly') { e.start(); return; }
       SA.StoryDev.before({ key: e.number ? e.key : 'current', replay: e.replay }, () => e.start());
     };
+    if (mobileArena()) return mobileSide(e, s, repairOnly, why, label, go);
     const topItems = [betSlip(e), ...readiness(s, repairOnly)].filter(Boolean);
     return [
       topItems.length ? h('div', { class: 'ar-side-scroll' }, ...topItems) : null,
@@ -581,6 +598,97 @@ SA.Arena = (() => {
         left: null,
         right: { label: `${label} →`, go, disabled: why } }),
         why ? h('div', { class: 'px-cap' }, why) : null),
+    ].filter(Boolean);
+  }
+  // 移动端极简底部操作条：← 车间 | 🎲 押注胶囊（点击弹轻浮筹码条）| 🔧 仅受损修车 | ⚔ 一键开战
+  function mobileSide(e, s, repairOnly, why, label, go) {
+    const D = d(), en = SA.I18N?.lang === 'en';
+    const hurt = [];
+    if (st.mode !== 'friendly') SA.V.each(D.vehicle, cell => { if (cell.hp < SA.V.maxHp(cell)) hurt.push(cell); });
+    const refill = st.mode === 'friendly' ? 0 : SA.S.supplies?.()?.cost || 0;
+    const repairCost = hurt.reduce((a, c) => a + SA.S.repairCost(c), refill);
+    const okBet = (st.mode === 'tour' || st.mode === 'camp' || st.mode === 'qualifier' || st.mode === 'commercial')
+      && !e.lock && !(e.replay && st.mode !== 'commercial') && SA.Camp.has('bet') && !!(e.raw || e.v);
+    let betBtn = null, betPop = null;
+    if (okBet) {
+      const foe = e.raw || e.v;
+      const odds = SA.S.odds(foe, e.hpMul || 1);
+      const betCfg = SA.Config.get('rules').bet;
+      const otherBet = D.bet && ((D.bet.mode && D.bet.mode !== st.mode) || (D.bet.key != null && D.bet.key !== e.key));
+      const activeBet = D.bet && !otherBet;
+      const cap = Math.min(Math.max(0, Math.floor(D.money / betCfg.step) * betCfg.step), SA.S.betCap ? SA.S.betCap() : (betCfg.maxAmount || 500));
+      const baseOpts = betCfg.amounts.filter(x => x > 0 && x <= cap);
+      if (cap >= betCfg.step && !baseOpts.includes(cap)) baseOpts.push(cap);
+      const trimmed = baseOpts.length > 4 ? baseOpts.slice(-4) : baseOpts;
+      const rec = D.betRecord || { winStreak: 0, lossByTarget: {} };
+      const targetKey = String(e.raw?.targetKey ?? e.raw?.rival ?? e.key);
+      const loss = rec.targetKey === targetKey ? (rec.lossByTarget?.[targetKey] || 0) : 0;
+      const maxOdds = 2 + Math.min(0.5, Math.max(0, SA.S.upgradeEffect?.('oddsCap') || 0));
+      const hint = rec.winStreak > 0 ? SA.Config.text('arena_bet_win_streak', rec.winStreak)
+        : loss > 0 ? SA.Config.text('arena_bet_loss_streak', loss, maxOdds)
+          : SA.Config.text('arena_bet_cap_hint', maxOdds);
+      betBtn = h('button', {
+        type: 'button',
+        class: `m-bar-btn m-bet-btn${activeBet ? ' lit' : ''}${st.betOpen ? ' open' : ''}`,
+        onclick: () => { st.betOpen = !st.betOpen; render(); }
+      }, activeBet ? `🎲 ${money(D.bet.amount)} ×${D.bet.odds}` : `🎲 ${en ? 'Bet' : '押注'} ×${odds}`);
+      if (st.betOpen) {
+        betPop = h('div', { class: 'm-bet-backdrop', onclick: ev => { if (ev.target === ev.currentTarget) { st.betOpen = false; render(); } } },
+          h('div', { class: 'm-bet-pop' },
+            h('div', { class: 'm-bet-hd' },
+              h('b', {}, `${SA.Config.text('arena_03d9ed2a2824')} · ×${odds}`),
+              h('button', { type: 'button', class: 'm-bet-x', onclick: () => { st.betOpen = false; render(); } }, '✕')),
+            h('div', { class: 'm-bet-hint' }, hint),
+            otherBet ? h('div', { class: 'm-bet-row' },
+              h('span', {}, SA.Config.text('arena_bet_other', money(D.bet.amount))),
+              h('button', { type: 'button', class: 'btn small', onclick: () => { SA.S.cancelBet(); SA.WarAudio?.ui('sell'); SA.UI.topbar(); render(); } }, SA.Config.text('arena_bet_cancel_other')))
+              : activeBet ? h('div', { class: 'm-bet-row' },
+                h('span', {}, SA.Config.text('arena_4f2102ac02bc', money(D.bet.amount * D.bet.odds))),
+                h('button', { type: 'button', class: 'btn small', onclick: () => { SA.S.cancelBet(); SA.WarAudio?.ui('sell'); st.betOpen = false; SA.UI.topbar(); render(); } }, SA.Config.text('arena_6b5819895525')))
+                : trimmed.length ? h('div', { class: 'm-bet-chips' }, ...trimmed.map(amt =>
+                  h('button', {
+                    type: 'button',
+                    class: 'm-bet-chip',
+                    onclick: () => {
+                      SA.S.placeBet(amt, odds, st.mode, e.key);
+                      SA.WarAudio?.ui('pay');
+                      st.betOpen = false;
+                      SA.UI.topbar();
+                      SA.UI.toast(SA.Config.text('arena_efa9ac78224c', money(amt)));
+                      render();
+                    }
+                  }, h('b', {}, money(amt)), h('small', {}, `→ ${money(amt * odds)}`))))
+                  : h('div', { class: 'm-bet-hint' }, SA.Config.text('arena_bcc74c52d3fc'))));
+      }
+    }
+    const repairBtn = (hurt.length || refill) ? h('button', {
+      type: 'button',
+      class: 'm-bar-btn m-repair-btn',
+      onclick: () => {
+        if (SA.S.freeRepairIfBroke(hurt)) { SA.UI.toast(SA.Config.text('ui_smithy_free_repair')); render(); return; }
+        SA.UI.pay({
+          title: SA.Config.text('arena_a0b0db2e55b8'), amount: repairCost, okLabel: SA.Config.text('arena_a0b0db2e55b8'), confirm: false,
+          lines: [SA.UI.repairList(hurt)],
+          onPaid: () => { SA.S.repairCells(hurt, !!refill); SA.WarAudio?.ui('repair'); render(); }
+        });
+      }
+    }, `🔧 ${money(repairCost)}`) : null;
+    const garageBtn = SA.Camp.has('garage') ? h('button', {
+      type: 'button',
+      class: 'm-bar-btn m-garage-btn',
+      onclick: () => SA.nav('garage')
+    }, `← ${SA.Config.text('home_98d39d5eed3f')}`) : null;
+    const fightBtn = h('button', {
+      type: 'button',
+      class: `m-bar-btn m-fight-btn${why ? ' is-disabled' : ''}`,
+      onclick: go
+    }, `⚔ ${label}`);
+    const warnLine = s.problems.length && !repairOnly
+      ? h('div', { class: 'm-arena-warn' }, s.problems.join('；')) : null;
+    return [
+      warnLine,
+      betPop,
+      h('div', { class: 'm-arena-bar' }, garageBtn, betBtn, repairBtn, fightBtn),
     ].filter(Boolean);
   }
   // 下注凭单：印好的金额，押哪个就用红笔圈哪个；连败只绑定当前签位，基础封顶 ×2。

@@ -248,3 +248,4 @@ SA.BUILD_VIS += '+arena-bet-lever-layout'; // 固定出战拉杆永不被下注�
 SA.BUILD_VIS += '+v2-blast-shells-cats-tooltip-mobile-drawers'; // 升级分级爆炸与全系炮弹/巨炮装填开火演出、精简多色属性说明卡、猫球拎起(> <)挣扎抛飞、移动端车间左右折叠抽屉，并将开场漫画改为极简两句转场。
 SA.BUILD_VIS += '+v2-hull-silhouettes-utree-armor-traits-royal-invite'; // 16+1 维多利亚历史车体剪影图鉴、蓝图包络黄铜框、双分支升级树、重装甲三分支像素外观与纸条联动、第34场皇家工程学院火漆邀请函。
 SA.BUILD_VIS += '+mobile-battle-hud-minimal'; // 移动端战斗 HUD 极简化：全屏画布、去铁框与纸条底色、最左无背景仪表、底边极简武器小方块。
+SA.BUILD_VIS += '+mobile-ui-overhaul-arena-report-workshop-home'; // 移动端全页面极简化：出战页顶部横滑标签+折叠对手+赌博轻浮层+一键开战、战报复盘默认折叠、车间去底框与2/4/6/8底盘标尺、单武器隐藏方块、院子竖屏聚焦与快捷底栏。

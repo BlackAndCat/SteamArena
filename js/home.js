@@ -44,11 +44,30 @@ SA.Home = (() => {
       SA.Scenes.floor(scene, g, { x: 0, w: W });
       stage.append(field);
     } else build(stage, root, weather(wk));
-    // 1280×720 的院子按窗口等比缩放，居中
+    // 手机竖屏主页快捷底栏（仅竖屏主页显现，避免手指去戳缩小后的木路牌）
+    if (!o.board) {
+      const has = SA.Camp.has;
+      const dock = h('nav', { class: 'home-mobile-dock', 'aria-label': 'Mobile navigation' },
+        has('garage') ? h('button', { type: 'button', class: 'hmd-btn', onclick: () => SA.nav('garage') }, `🔧 ${SA.Config.text('home_98d39d5eed3f')}`) : null,
+        h('button', { type: 'button', class: 'hmd-btn primary', onclick: () => SA.nav('arena') }, `⚔ ${SA.Config.text('arena_a7caf88fcaa9')}`),
+        has('bank') ? h('button', { type: 'button', class: 'hmd-btn', onclick: () => SA.UI.openBank() }, `🏦 ${SA.Config.text('home_920e88c5a602')}`) : null);
+      root.append(dock);
+    }
+    // 1280×720 的院子按窗口等比缩放；手机竖屏主页改为聚焦中央爱车的舒展取景，消除上下大黑边
     if (ro) ro.disconnect();
     ro = new ResizeObserver(() => {
-      const s = Math.min(root.clientWidth / W, root.clientHeight / H);
-      stage.style.transform = `translate(${Math.round((root.clientWidth - W * s) / 2)}px,${Math.round((root.clientHeight - H * s) / 2)}px) scale(${s})`;
+      const rw = root.clientWidth, rh = root.clientHeight;
+      const portraitHome = !o.board && rh > rw && rw <= 720;
+      root.classList.toggle('home-mobile-portrait', portraitHome);
+      if (portraitHome) {
+        const s = Math.min((rh * 0.84) / H, rw / (W * 0.56));
+        const tx = Math.round(rw / 2 - (W * 0.5) * s);
+        const ty = Math.round((rh - 76 - H * s) * 0.55);
+        stage.style.transform = `translate(${tx}px,${ty}px) scale(${s})`;
+      } else {
+        const s = Math.min(rw / W, rh / H);
+        stage.style.transform = `translate(${Math.round((rw - W * s) / 2)}px,${Math.round((rh - H * s) / 2)}px) scale(${s})`;
+      }
     });
     ro.observe(root);
     return o.board ? showBoard(stage, o) : null;

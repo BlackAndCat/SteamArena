@@ -2011,8 +2011,14 @@ SA.Editor = (() => {
         : SA.Config.text('editor_hull_weapon_count', hull.weapon.max, (hull.weapon.allow || []).map(allowName).join(en ? ', ' : '、'));
       const meleeKey = hull.melee === 'none' ? 'none' : hull.melee === 'strong' ? 'strong' : 'normal';
       const melee = SA.Config.text(`editor_hull_melee_${meleeKey}`);
+      const chassisCols = hull.free ? K.COLS : (hull.chassisMaxCols || Math.min(K.COLS, (hull.tier || 1) * 4));
+      const chassisBig = Math.max(1, Math.round(chassisCols / 2));
+      const chassisTxt = chassisCols >= K.COLS
+        ? (en ? 'Chassis Full' : '底盘 全宽')
+        : (en ? `Chassis ≤${chassisBig}` : `底盘 ≤${chassisBig}格`);
       return [
         { cls: 'hc-size', text: SA.Config.text('editor_hull_envelope', hull.envelope.cols, hull.envelope.rows) },
+        { cls: 'hc-chassis', text: chassisTxt },
         { cls: 'hc-load', text: SA.Config.text('editor_hull_load', hull.loadKg == null ? freeTxt : SA.tons(hull.loadKg)) },
         { cls: 'hc-boiler', text: SA.Config.text('editor_hull_boiler', boiler) },
         { cls: 'hc-crew', text: SA.Config.text('editor_hull_cockpit', hull.cockpitMax == null ? freeTxt : hull.cockpitMax) },
@@ -3078,6 +3084,22 @@ SA.Editor = (() => {
       for (const [cx0, cy0, sx, sy] of [[bx0, by0, 1, 1], [bx0 + bw, by0, -1, 1], [bx0, by0 + bh, 1, -1], [bx0 + bw, by0 + bh, -1, -1]]) {
         g.fillRect(cx0, cy0, sx * arm, sy * 2);
         g.fillRect(cx0, cy0, sx * 2, sy * arm);
+      }
+      // 底盘行极细黄铜宽度标尺（2/4/6/8大格），玩家放履带或四足时一眼看清底盘上限
+      const maxChCols = Math.min(b.c1 - b.c0 + 1, activeHull.chassisMaxCols || Math.min(K.COLS, (activeHull.tier || 1) * 4));
+      if (maxChCols < K.COLS) {
+        const chW = maxChCols * C;
+        const chX0 = bx0 + Math.floor((bw - chW) / 2);
+        const chY = K.ROWS * C - 2;
+        g.strokeStyle = 'rgba(245,212,132,0.88)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(chX0, chY - 5); g.lineTo(chX0, chY); g.lineTo(chX0 + chW, chY); g.lineTo(chX0 + chW, chY - 5);
+        g.stroke();
+        g.fillStyle = 'rgba(245,212,132,0.72)';
+        for (let step = 2; step < maxChCols; step += 2) {
+          g.fillRect(chX0 + step * C - 0.5, chY - 3, 1, 3);
+        }
       }
       // 左上角极简铭牌（只写 车体名 · W×H）
       const en = SA.I18N?.lang === 'en';
