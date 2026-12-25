@@ -47,7 +47,7 @@ SA.Battle = (() => {
     const s = { v, name, isAI, side, aim, x, vx: 0, heat: 0, water: 0, effects: {}, events: { fire: 0, hit: 0, ricochet: 0, chargedHit: 0, ram: 0, kick: 0, knock: 0, terrainBlock: 0, highHit: 0, downhillRam: 0, destroyed: 0 }, timers: {}, reloadTotals: {}, anim: SA.Dyn.animator(), co: { target: null, err: { x: 0, y: 0 }, retarget: 0 }, punch: {}, punchT: {}, tether: null, dead: false, reason: '', failureType: null, failureAt: null,
       vented: false, hold: false, dealt: 0, taken: 0, smokeT: 0, dir: 0, phase: 0, moving: false,
       fireHeld: false, sel: null, target: null, retarget: 0, moveT: 0, goalX: x, charge: false, err: { x: 0, y: 0 },
-      elev: {}, heldT: 0, lastSel: null, thrown: false, brakeT: 0, spool: 0, spoolDir: 0, chuffT: 0, rock: 0, spooling: false,
+      elev: {}, heldT: 0, lastSel: null, thrown: false, brakeT: 0, spool: 0, spoolDir: 0, chuffT: 0, rock: 0, spooling: false, routeLayer: 0,
       focus: 0, jolt: 0, release: false, kick: 0, kickCooldown: 0, bipedLegHp: null, bipedHipHp: null, bipedLegDead: false, bipedHipDead: false, balance: '无底盘', gait: 0,
       crouch: 0, crouchHeld: false, jumpHeld: false, jumpLatch: false, jumpCharge: 0, jumpCooldown: 0, airHeight: 0, airTime: 0, airDuration: 0, tuck: 0, knightCooldown: 0,
       tip: 0, tipV: 0, tipLift: 0, recoil: 0, kickMoment: 0, scoop: null, loadingCrew: 0,
@@ -75,6 +75,13 @@ SA.Battle = (() => {
     s.minWater = s.water;
     s.armed = s.weapons.length > 0;   // 开局有武器（敌方判负规则用）
     s.startedMelee = s.rams > 0;
+    // 夺旗模式复活使用开局车体快照，避免把上一条命的战损带入下一条命。
+    s.respawnVehicle = SA.V.battleCopy(v, 1, true);
+    s.respawnX = x;
+    s.respawnCount = 0;
+    s.respawnT = 0;
+    // 单桥守护从桥面开始，普通高架仍由玩家在岔口按住上键选择路线。
+    if (B.ter?.bridge) s.routeLayer = 1;
     return s;
   }
 
@@ -238,18 +245,61 @@ SA.Battle = (() => {
   // ---------- 地形 ----------
   // B.ter：每个像素的地面高度（土坡）、泥地区间、货箱。数据在 SA.TERRAINS；没有地形就是平地
   const MUD = T.MUD_SPEED;   // 泥地里的速度系数（按底盘）
+  function terrainRng(seed = 1) {
+    let state = (Number(seed) >>> 0) || 1;
+    return () => { state = (state + 0x6D2B79F5) | 0; let t = Math.imul(state ^ (state >>> 15), 1 | state); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function generatedTerrainDef(theme = 'mixed', seed = 1) {
+    const rnd = terrainRng(seed), defs = {
+      snow: { mud: [[350, 970]], surface: { track: 0.62, quad: 0.96, biped: 0.86 }, traction: { track: 0.55, quad: 1.08, biped: 0.92 } },
+      mud: { mud: [[320, 980]], surface: { track: 0.58, quad: 0.9, biped: 0.82 }, traction: { track: 0.48, quad: 1.12, biped: 0.88 } },
+      bridge: { upper: [{ x0: 300, x1: 980, h: 76 }], ramps: [{ x0: 220, x1: 300, h: 76 }, { x0: 980, x1: 1060, h: 76 }], bridge: true, bridgeLine: 250 },
+      tunnel: { hills: [{ x: 640, w: 430, h: 32 }], roofs: [{ x0: 480, x1: 800, h: 108 }], tunnel: true },
+      dual_highland: { hills: [{ x: 480, w: 210, h: 76 }, { x: 800, w: 210, h: 76 }], flags: [{ x: 390, side: 'p' }, { x: 890, side: 'e' }], dualHighland: true },
+      highland: { hills: [{ x: 640, w: 430, h: 110 }], highland: true },
+    };
+    const base = defs[theme] || {};
+    if (theme === 'mixed') {
+      const peak = 44 + Math.round(rnd() * 55);
+      base.hills = [{ x: 470 + Math.round(rnd() * 330), w: 270 + Math.round(rnd() * 160), h: peak }];
+      base.mud = [[300, 490], [790, 990]];
+      base.surface = { track: 0.72, quad: 0.94, biped: 0.88 };
+      base.traction = { track: 0.7, quad: 1.05, biped: 0.94 };
+    }
+    return { name: theme, len: W, crates: [{ x: 310 + Math.round(rnd() * 120), w: 48, h: 64, hp: 60 }, { x: 880 + Math.round(rnd() * 120), w: 48, h: 48, hp: 42 }], rocks: [{ x: 590, w: 64, h: 74 }, { x: 690, w: 64, h: 74 }], ...base };
+  }
   function makeTerrain(id) {
-    const key = id && typeof id === 'object' ? id.id : SA.TERRAINS[id] ? id : 'flat';
-    const def = id && typeof id === 'object' ? id : SA.TERRAINS[key], len = def.len || W;
+    const requested = id && typeof id === 'object' ? id : null;
+    const generated = requested?.generated || requested?.theme || (typeof id === 'string' && id.startsWith('generated:') ? id.slice(10) : null);
+    const key = generated ? `generated:${typeof generated === 'string' ? generated : generated.theme || 'mixed'}` : id && typeof id === 'object' ? id.id : SA.TERRAINS[id] ? id : 'flat';
+    const def = generated ? generatedTerrainDef(typeof generated === 'string' ? generated : generated.theme, requested?.seed || 1) : id && typeof id === 'object' ? id : SA.TERRAINS[key], len = def.len || W;
     const ground = new Float32Array(len + 1).fill(GROUND);
     for (const hl of def.hills || [])
       for (let x = Math.max(0, Math.floor(hl.x - hl.w / 2)); x <= Math.min(len, Math.ceil(hl.x + hl.w / 2)); x++)
         ground[x] -= hl.h * 0.5 * (1 + Math.cos(Math.PI * (x - hl.x) / (hl.w / 2)));
     const at = (x) => ground[Math.max(0, Math.min(len, Math.round(x)))];
     const crates = (def.props || def.crates || []).map(c => { const y1 = at(c.x); return { kind: c.kind || 'crate', x0: c.x - c.w / 2, x1: c.x + c.w / 2, y0: y1 - c.h, y1, hp: c.hp, max: c.hp, dead: false, shake: 0 }; });
-    return { id: key, def, len, ground, mud: def.mud || [], crates, props: crates };
+    const rocks = (def.rocks || []).map(c => { const y1 = at(c.x); return { kind: 'rock', x0: c.x - c.w / 2, x1: c.x + c.w / 2, y0: y1 - c.h, y1, hard: true }; });
+    const roofs = (def.roofs || []).map(c => ({ ...c, y: at((c.x0 + c.x1) / 2) - c.h }));
+    return { id: key, def, len, ground, mud: def.mud || [], surface: def.surface || null, traction: def.traction || null, upper: def.upper || [], ramps: def.ramps || [], roofs, rocks, flags: def.flags || [], bridge: !!def.bridge, tunnel: !!def.tunnel, highland: !!def.highland, dualHighland: !!def.dualHighland, crates, props: crates };
   }
   const groundAt = (x) => (B?.ter && x >= 0 && x <= B.ter.len ? B.ter.ground[Math.round(x)] : GROUND);
+  const upperAt = (x) => {
+    const ter = B?.ter; if (!ter) return null;
+    const ramp = ter.ramps.find(r => x >= r.x0 && x <= r.x1);
+    if (ramp) return groundAt(x) - ramp.h * (ramp.dir === -1 ? 1 - (x - ramp.x0) / Math.max(1, ramp.x1 - ramp.x0) : (x - ramp.x0) / Math.max(1, ramp.x1 - ramp.x0));
+    const upper = ter.upper.find(r => x >= r.x0 && x <= r.x1);
+    return upper ? groundAt(x) - upper.h : null;
+  };
+  const surfaceAt = (s, x) => s?.routeLayer ? (upperAt(x) ?? groundAt(x)) : groundAt(x);
+  function chooseRoute(s) {
+    if (!B?.ter?.upper?.length && !B?.ter?.ramps?.length) return;
+    const ramp = B.ter.ramps.find(r => s.x >= r.x0 - VW / 2 && s.x <= r.x1 + VW / 2);
+    if (!s.routeLayer && ramp && s.jumpHeld && s.dir && Math.abs(s.vx) > 1) s.routeLayer = 1;
+    if (s.routeLayer && !upperAt(s.x + VW / 2) && !B.ter.ramps.some(r => s.x >= r.x0 - VW && s.x <= r.x1 + VW)) s.routeLayer = 0;
+  }
+  const roofAt = x => B?.ter?.roofs?.find(r => x >= r.x0 && x <= r.x1) || null;
+  const rockAt = (x, y) => B?.ter?.rocks?.find(r => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) || null;
   const crateAt = (x, y) => (B && B.ter ? B.ter.crates.findIndex(c => !c.dead && x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1) : -1);
   // 悬挂用未翻转的底盘，碰撞与场边用翻转后实际占用的范围。位移修正同步带走旋转支点。
   const flatSpan = (s) => (isP(s) ? [cellX(s, s.minCol), cellX(s, s.frontCol) + C] : [cellX(s, s.frontCol), cellX(s, s.minCol) + C]);
@@ -310,13 +360,15 @@ SA.Battle = (() => {
   }
   // 地形对速度的影响：泥地按底盘减速；上坡慢、下坡快（按车头车尾的高度差）
   function terrainK(s, dir) {
-    if (!B.ter) return { top: 1, acc: 1 };
+    if (!B.ter) return { top: 1, acc: 1, brake: 1, grip: 1 };
     const [L, R] = span(s), wd = Math.max(1, R - L);
     let mud = 0, junk = 0;
     for (const [a, b] of B.ter.mud) mud += Math.max(0, Math.min(R, b) - Math.max(L, a));
     for (const c of B.ter.crates) if (c.dead) junk += Math.max(0, Math.min(R, c.x1 + T.DEBRIS_SLOW_RADIUS) - Math.max(L, c.x0 - T.DEBRIS_SLOW_RADIUS));   // 碎木堆：谁开过去都慢一点
-    const mk = (1 - (mud / wd) * (1 - (MUD[s.chassisId] || T.MUD_DEFAULT_SPEED))) * (1 - Math.min(1, junk / wd) * T.DEBRIS_SLOW_FACTOR);
-    return { top: mk, acc: mk }; // 坡阻已由牵引力方程计算，不在速度上重复处罚。
+    const base = MUD[s.chassisId] || T.MUD_DEFAULT_SPEED, custom = B.ter.surface?.[s.chassisId];
+    const mk = (1 - (mud / wd) * (1 - (custom || base))) * (1 - Math.min(1, junk / wd) * T.DEBRIS_SLOW_FACTOR);
+    const traction = B.ter.traction?.[s.chassisId] || 1;
+    return { top: mk, acc: mk, brake: s.chassisId === 'track' && custom ? custom : 1, grip: traction }; // 坡阻已由牵引力方程计算，不在速度上重复处罚。
   }
   // 车身贴地 + 悬挂（见 docs/game-design.md §4.1）：上层车体是刚体，底盘每格两个接地点（履带的两组负重轮、腿式的两只脚）各自在行程内伸缩。
   // 车底是一条斜线，坡度 kw（世界里每往右 1px 往下多少 px）= 接地点下面地面的最小二乘拟合 × 主底盘的跟坡比例；
@@ -338,7 +390,7 @@ SA.Battle = (() => {
       else if (SA.isRam(cell.id)) for (let k = 0; k < SA.fp(cell.id).w; k++) rigid.push(cellX(s, c + k) + HALF);
     }
     if (!pts.length) for (let x = L + T.SETTLE_FALLBACK_INSET; x <= R - T.SETTLE_FALLBACK_INSET; x += T.SETTLE_FALLBACK_STEP) pts.push({ x, up: 0, down: 0 });   // 底盘全毁：整车趴在地上
-    for (const p of pts) p.y = groundAt(p.x);
+    for (const p of pts) p.y = surfaceAt(s, p.x);
     const n = pts.length, mx = pts.reduce((a, p) => a + p.x, 0) / n, my = pts.reduce((a, p) => a + p.y, 0) / n;
     let sxy = 0, sxx = 0;
     for (const p of pts) { sxy += (p.x - mx) * (p.y - my); sxx += (p.x - mx) ** 2; }
@@ -349,7 +401,7 @@ SA.Battle = (() => {
     for (const p of pts) p.r = rel(p.x, p.y);
     const lo = Math.max(...pts.map(p => p.r - p.down));
     let hi = Math.min(...pts.map(p => p.r + p.up));
-    for (const x of rigid) hi = Math.min(hi, rel(x, groundAt(x)) + T.SETTLE_RIGID_CLEARANCE);
+    for (const x of rigid) hi = Math.min(hi, rel(x, surfaceAt(s, x)) + T.SETTLE_RIGID_CLEARANCE);
     const mean = pts.reduce((a, p) => a + p.r, 0) / n, want = lo <= hi ? clamp(mean, lo, hi) : hi;
     s.pivX = xc;
     s.yo = (s.yo || 0) + (want - GROUND - (s.yo || 0)) * Math.min(1, dt * T.SETTLE_HEIGHT_RESPONSE);
@@ -815,6 +867,10 @@ SA.Battle = (() => {
   function advance(sh, def, dt) {
     // 匀加速位移与 solve 的解析抛物线一致，避免高抛长航时累积半帧重力误差。
     sh.x += sh.vx * dt; sh.y += sh.vy * dt + sh.g * dt * dt / 2; sh.vy += sh.g * dt;
+    const roof = sh.weapon?.arc === 'high' ? roofAt(sh.x) : null;
+    if (roof && sh.vy > 0 && sh.y >= roof.y) return { terrainRoof: roof };
+    const rock = rockAt(sh.x, sh.y);
+    if (rock) return { terrainRock: rock };
     const targets = sh.targets?.length ? sh.targets.filter(defn => defn && !defn.dead) : (def ? [def] : []);
     for (const candidate of targets) {
       const hit = targetAt(candidate, sh.x, sh.y);
@@ -822,7 +878,8 @@ SA.Battle = (() => {
     }
     const cr = crateAt(sh.x, sh.y);
     if (cr >= 0) return { crate: cr };
-    if (sh.y >= groundAt(sh.x)) return 'ground';
+    const impactGround = sh.from?.routeLayer ? surfaceAt(sh.from, sh.x) : groundAt(sh.x);
+    if (sh.y >= impactGround) return 'ground';
     if (sh.y > H + 100 || (B.cam && (sh.x < B.cam.x - 800 || sh.x > B.cam.x + B.cam.w + 800))) return 'out';
     return null;
   }
@@ -1456,7 +1513,7 @@ SA.Battle = (() => {
     s.rock = Math.max(0, s.rock - dt * T.ROCK_DECAY);
     // 最高速度 = 底盘速度 × 动力比（锅炉富余可按 K.SPEED_BOOST 超速）
     // 地形：泥地减速、上坡慢下坡快
-    const tk = s.airDuration > 0 ? { top: 1, acc: 1 } : terrainK(s, dir || Math.sign(s.vx));
+    const tk = s.airDuration > 0 ? { top: 1, acc: 1, brake: 1, grip: 1 } : terrainK(s, dir || Math.sign(s.vx));
     const top = dir * s.speed * (s.speedMul || 0) * tk.top * s.statMultipliers.speed;
     const k = clamp(Math.sqrt(T.MASS_ACCEL_FACTOR / s.mass), T.MASS_ACCEL_MIN, T.MASS_ACCEL_MAX);
     const braking = s.vx !== 0 && (top === 0 || Math.sign(top) !== Math.sign(s.vx) || Math.abs(top) < Math.abs(s.vx));
@@ -1464,13 +1521,13 @@ SA.Battle = (() => {
     const own = s.speed * (s.speedMul || 0) * tk.top * s.statMultipliers.speed;
     const skid = braking && Math.abs(s.vx) > own * T.SKID_SPEED_MULT + T.SKID_SPEED_OFFSET;
     // 制动倍率同时覆盖正常刹车和被撞飞后的打滑减速，不改变起步加速度。
-    let acc = (braking ? Math.max(K.BRAKE * s.brakeK, skid ? K.SKID : 0) * s.statMultipliers.brake : K.ACCEL * s.accelK * tk.acc) * k;
+    let acc = (braking ? Math.max(K.BRAKE * s.brakeK * tk.brake, skid ? K.SKID * tk.brake : 0) * s.statMultipliers.brake : K.ACCEL * s.accelK * tk.acc) * k;
     // 自主牵引力受本车动力限制；外部绳索提供收绳力，无动力车辆也能被拖动。
     if (!braking && dir) {
       const [left, right] = span(s), front = dir > 0 ? right : left, back = dir > 0 ? left : right;
-      const grade = (groundAt(back) - groundAt(front)) / Math.max(1, right - left);
+      const grade = (surfaceAt(s, back) - surfaceAt(s, front)) / Math.max(1, right - left);
       const kg = s.mass * 1000, metresPerSec = Math.abs(roadVx) * SA.Phys.PX_M;
-      const tractionN = (Math.max(0, s.driveAvailableKw || 0) + (s.wheelBoost || 0)) * 1000 * SA.Phys.TRANSMISSION / Math.max(0.4, metresPerSec);
+      const tractionN = (Math.max(0, s.driveAvailableKw || 0) + (s.wheelBoost || 0)) * 1000 * SA.Phys.TRANSMISSION * tk.grip / Math.max(0.4, metresPerSec);
       const resistanceN = kg * SA.Phys.GRAVITY * (SA.Phys.ROLL + grade);
       const physicalAcc = Math.max(0, (tractionN - resistanceN) / kg / SA.Phys.PX_M);
       acc = Math.min(acc * (s.wheelBoost ? 1.6 : 1), physicalAcc);
@@ -2181,6 +2238,64 @@ SA.Battle = (() => {
   }
 
   // 地雷一旦脱离便留在世界中。只检查敌方接地底盘，不会炸到正在倒车的布雷者。
+  // 夺旗赛的车辆被击毁后进入短暂倒计时，复位到各自出发点再投入战斗。
+  function respawnChallengeCars(dt) {
+    if (B.challenge?.mode !== 'flag') return;
+    const limit = Math.max(0, B.challenge.limit | 0);
+    for (const s of [...(B.allies || []), ...(B.enemies || [])]) {
+      if (!s.dead) { s.respawnT = 0; continue; }
+      if (s.respawnCount >= limit) continue;
+      if (!(s.respawnT > 0)) s.respawnT = B.challenge.respawnDelay;
+      s.respawnT -= dt;
+      if (s.respawnT > 0) continue;
+      s.v = SA.V.battleCopy(s.respawnVehicle, 1, true);
+      s.occ = SA.V.occ(s.v, 'body'); s.occS = SA.V.occ(s.v, 'side');
+      s.supported = SA.V.supportedCells(s.v, s.occ);
+      s.dead = false; s.reason = ''; s.failureType = null; s.failureAt = null;
+      s.dir = 0; s.vx = 0; s.heat = 0; s.water = 0; s.effects = {};
+      s.timers = {}; s.reloadTotals = {}; s.tether = null; s.punch = {}; s.punchT = {};
+      s.events = { fire: 0, hit: 0, ricochet: 0, chargedHit: 0, ram: 0, kick: 0, knock: 0, terrainBlock: 0, highHit: 0, downhillRam: 0, destroyed: 0 };
+      s.dealt = 0; s.taken = 0; s.crushed = false; s.tippedSpan = null;
+      s.tip = 0; s.tipV = 0; s.tipLift = 0; s.scoopLift = 0; s.recoilLift = 0; s.impactLift = 0;
+      s.bipedLegHp = null; s.bipedHipHp = null; s.bipedLegDead = false; s.bipedHipDead = false;
+      s.airHeight = 0; s.airTime = 0; s.airDuration = 0;
+      s.respawnCount++;
+      s.respawnT = 0;
+      s.x = s.respawnX;
+      B.challenge.respawns++;
+      refresh(s);
+      s.water = s.waterMax;
+      for (const w of s.weapons) s.timers[w.key] = 0;
+      settle(s, 1);
+      emit('respawn', { p: isP(s), x: s.x, count: s.respawnCount });
+    }
+  }
+
+  // 夺旗和单桥模式的胜负目标，按车辆前缘判定以兼容不同底盘宽度。
+  function challengeObjectives() {
+    const challenge = B.challenge;
+    if (!challenge || challenge.winner) return;
+    if (challenge.mode === 'flag') {
+      const flags = B.ter?.flags || [];
+      const pFlag = flags.find(f => f.side === 'p')?.x;
+      const eFlag = flags.find(f => f.side === 'e')?.x;
+      const p = (B.allies || []).find(s => !s.dead && eFlag != null && Math.abs(frontEdge(s) - eFlag) < C * 2);
+      const e = (B.enemies || []).find(s => !s.dead && pFlag != null && Math.abs(frontEdge(s) - pFlag) < C * 2);
+      if (p || e) {
+        challenge.winner = p ? 'p' : 'e';
+        challenge.flag = { p: p ? B.t : challenge.flag.p, e: e ? B.t : challenge.flag.e };
+        B.ending = B.ending || T.ENDING_TIME;
+      }
+    } else if (challenge.mode === 'bridge') {
+      const line = B.ter?.bridgeLine ?? 250;
+      if ((B.enemies || []).some(s => !s.dead && span(s)[0] <= line)) {
+        challenge.breakthrough = true;
+        challenge.winner = 'e';
+        B.ending = B.ending || T.ENDING_TIME;
+      }
+    }
+  }
+
   function fieldGear(dt) {
     for (const stream of B.streams) stream.life -= dt;
     if (B.streams.length) B.streams = B.streams.filter(v => v.life > 0);
@@ -3678,6 +3793,8 @@ SA.Battle = (() => {
         }
         // 阵营之间仍保持实体间距，同阵营车辆不参与这里的分离，因此可以自由重叠。
         preventCrossSideOverlap();
+        // 碰撞分离可能把车辆再次推向边界，统一在分离后做第二次外沿限位。
+        for (const side of [...allies, ...enemies]) enforceBounds(side);
       }
     }
     arenaCorner(dt);
@@ -3713,7 +3830,11 @@ SA.Battle = (() => {
           continue;
         }
         sh.done = true;
-        if (res === 'ground') {
+        if (res.terrainRoof || res.terrainRock) {
+          spawnHeatMist(sh, sh.x, sh.y, false);
+          sh.from.events.terrainBlock++;
+          emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), terrain: res.terrainRoof ? 'roof' : 'rock', w: sh.weaponCell.id });
+        } else if (res === 'ground') {
           spawnHeatMist(sh, sh.x, groundAt(sh.x) - 10, false);
           sh.from.events.terrainBlock++;
           const gy = groundAt(sh.x);
@@ -3782,6 +3903,10 @@ SA.Battle = (() => {
     if (B.p.crushed) dropLooseFrames(B.p);
     if (B.e?.crushed) dropLooseFrames(B.e);
 
+    // 目标检查放在本帧弹道结算后，复活倒计时从车辆确认失能的下一帧开始。
+    respawnChallengeCars(dt);
+    challengeObjectives();
+
     if (!B.headless && view && view.tick) view.tick(dt);
 
     if (!B.ending) {
@@ -3803,7 +3928,9 @@ SA.Battle = (() => {
       }
       // 同一帧双双侧倒时，真人结算和无画面模拟一致按平局处理。
       if (allies.length === 1 && enemies.length === 1 && B.p.events.tipped && B.e.events.tipped) B.draw = SA.Config.text('battle_topple');
-      if (teamDefeated(B.p) || teamDefeated(B.e)) B.ending = B.ending || T.ENDING_TIME;
+      const flagRespawnPending = B.challenge?.mode === 'flag' && [...(B.allies || []), ...(B.enemies || [])]
+        .some(s => s.dead && s.respawnCount < (B.challenge.limit | 0));
+      if (!flagRespawnPending && (teamDefeated(B.p) || teamDefeated(B.e))) B.ending = B.ending || T.ENDING_TIME;
       if (B.ending && B.opening) {
         B.opening.impact = B.t;
         B.opening.outroDuration = 5.2;
@@ -3847,6 +3974,24 @@ SA.Battle = (() => {
     return out;
   }
 
+  // 阶段 4 挑战模式只扩展出战编队和场地参数，仍复用同一套多车战斗规则。
+  function challengeEntries(opts, vehicleOf, defaultAlly, defaultEnemy) {
+    const mode = opts.specialMode || opts.challengeMode || opts.scenario || null;
+    let allies = Array.isArray(opts.allies) && opts.allies.length ? opts.allies.slice() : [defaultAlly];
+    let enemies = Array.isArray(opts.enemies) && opts.enemies.length ? opts.enemies.slice() : [defaultEnemy];
+    const repeat = (entry, count, extra = {}) => Array.from({ length: count }, (_, index) => ({ ...extra, ...(entry && typeof entry === 'object' && (entry.vehicle || entry.v) ? entry : { vehicle: vehicleOf(entry) }), name: `${entry?.name || vehicleOf(entry)?.name || '挑战车'} ${index + 1}` }));
+    if (mode === 'swarm' && !Array.isArray(opts.enemies)) enemies = repeat(enemies[0], clamp(opts.swarmCount || 3, 3, 5), { style: 'rush' });
+    if (mode === 'castle' && !Array.isArray(opts.allies)) allies = repeat(allies[0], opts.allyCount || 3, { style: 'rush' });
+    if (mode === 'castle' && !Array.isArray(opts.enemies)) enemies = [{ ...enemies[0], statMultipliers: { hp: 3, damage: 1.15 }, boss: true, name: enemies[0]?.name || '超级移动城堡' }];
+    if (mode === 'flag') {
+      if (!Array.isArray(opts.allies)) allies = repeat(allies[0], opts.allyCount || 2, { style: 'rush' });
+      if (!Array.isArray(opts.enemies)) enemies = repeat(enemies[0], opts.enemyCount || 2, { style: 'rush' });
+    }
+    const themes = { swarm: 'snow', castle: 'highland', flag: 'dual_highland', bridge: 'bridge' };
+    const terrain = opts.terrain ?? (themes[mode] ? { generated: themes[mode], seed: opts.seed || 1 } : 'flat');
+    return { mode, allies, enemies, terrain };
+  }
+
   function supplyStart(s, stock) {
     if (!stock) return;
     s.bunker = (s.heatRate + s.supply) * 16;
@@ -3864,15 +4009,16 @@ SA.Battle = (() => {
     const trial = opts.mode === 'friendly' && (!SA.RELEASE || opts.openingDuel) ? opts.trial : null;
     const defaultVehicle = trial?.vehicle || (opts.mode === 'friendly' && opts.sandboxVehicle) || opts.allies?.[0]?.vehicle || opts.allies?.[0]?.v || opts.allies?.[0] || SA.S?.d?.vehicle;
     const vehicleOf = entry => entry?.vehicle || entry?.v || entry;
-    const allyEntries = Array.isArray(opts.allies) && opts.allies.length ? opts.allies : [defaultVehicle];
-    const enemyEntries = Array.isArray(opts.enemies) && opts.enemies.length ? opts.enemies : [opts.enemyVehicle];
+    const scenario = challengeEntries(opts, vehicleOf, defaultVehicle, opts.enemyVehicle);
+    const allyEntries = scenario.allies, enemyEntries = scenario.enemies;
     if (trial) random = seededRandom(trial.seed);
     const primaryVehicle = vehicleOf(allyEntries[0]), primaryEnemy = vehicleOf(enemyEntries[0]);
     const pShift = frontShift(primaryVehicle), eShift = frontShift(primaryEnemy);
     const enemyStats = SA.StageCars.statMultipliers(opts.statMultipliers);
-    B = { opts, pShift, eShift, losses: [], bounds: opts.bounds || null, ter: makeTerrain(opts.terrain), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+    B = { opts, pShift, eShift, losses: [], bounds: opts.bounds || null, ter: makeTerrain(scenario.terrain), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
       allies: [], enemies: [],
       speed: view ? view.gameSpeed() : 1, keys: { left: false, right: false, fire: false, crouch: false, jump: false }, cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null };
+    B.challenge = scenario.mode ? { mode: scenario.mode, respawnDelay: opts.respawnDelay || 4, respawns: 0, limit: opts.respawnLimit ?? 1, breakthrough: false, flag: { p: 0, e: 0 } } : null;
     B.trial = trial;
     if (opts.commercial || opts.qualifier != null) B.ram = { damage: 0, peak: 0, broken: 0, track: false, forced: false };
     if (!trial && ['campaign', 'side', 'tournament'].includes(opts.mode)) B.dealtParts = new Map();
@@ -3955,7 +4101,7 @@ SA.Battle = (() => {
     B.moment = reportMoment();
     const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
     const playerAlive = allies.some(s => !s.dead), enemyAlive = enemies.some(s => !s.dead);
-    const winner = B.draw ? 'draw' : enemyAlive && !playerAlive ? 'e' : playerAlive && !enemyAlive ? 'p' : 'draw';
+    const winner = B.challenge?.winner || (B.draw ? 'draw' : enemyAlive && !playerAlive ? 'e' : playerAlive && !enemyAlive ? 'p' : 'draw');
     const reasonSide = winner === 'p' ? enemies.find(s => s.dead) || enemies[0] : allies.find(s => s.dead) || allies[0];
     const sideSummary = s => ({ name: s.name, x: s.x, dead: s.dead, dealt: s.dealt, taken: s.taken, hp: hpFrac(s), events: s.events });
     if (B.headless) {
@@ -3966,12 +4112,13 @@ SA.Battle = (() => {
         // 无画面诊断只读快照：用于压力测试发现位置、耐久、热量和水量越界，不参与判胜或 AI。
         state: { p: { x: B.p.x, hp: hpFrac(B.p), heat: B.p.heat, water: B.p.water, cells: cellTelemetry(B.p.v) }, e: { x: B.e.x, hp: hpFrac(B.e), heat: B.e.heat, water: B.e.water, cells: cellTelemetry(B.e.v) } },
         allies: allies.map(sideSummary), enemies: enemies.map(sideSummary),
+        ...(B.challenge ? { challenge: { mode: B.challenge.mode, winner: B.challenge.winner || null, respawns: B.challenge.respawns, limit: B.challenge.limit, breakthrough: !!B.challenge.breakthrough, flag: { ...B.challenge.flag } } } : {}),
         ...(B.telemetry ? { telemetry: B.telemetry } : {}), metrics: { ...B.metrics }, timeout: B.timeout || null, ...(B.aiStats ? { aiStats: B.aiStats } : {}) };
       return;
     }
     if (view) view.teardown();
     const draw = !!B.draw;
-    const win = !draw && !B.p.dead && B.e.dead;
+    const win = !draw && (B.challenge?.winner === 'p' || (!B.p.dead && B.e.dead));
     // 试验车不进入常规结算和真人战绩，连旧存档的账本也保持原样。
     if (B.opening) { view?.finishOpening(); return; }
     if (B.trial || (B.opts.mode === 'friendly' && B.opts.sandboxVehicle)) { view?.presentTrial(win, draw); return; }
@@ -4056,16 +4203,17 @@ SA.Battle = (() => {
     const previousRandom = random;
     random = o && o.seed != null ? seededRandom(o.seed) : Math.random;
     const vehicleOf = entry => entry?.vehicle || entry?.v || entry;
-    const allyEntries = Array.isArray(o.allies) && o.allies.length ? o.allies : [o.p];
-    const enemyEntries = Array.isArray(o.enemies) && o.enemies.length ? o.enemies : [o.e];
+    const scenario = challengeEntries(o, vehicleOf, o.p, o.e);
+    const allyEntries = scenario.allies, enemyEntries = scenario.enemies;
     const pS = frontShift(vehicleOf(allyEntries[0])), eS = frontShift(vehicleOf(enemyEntries[0]));
-    B = { headless: true, mirror: !!o.mirror, opts: { mode: 'sim', openingAim: o.openingAim }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(o.terrain), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+    B = { headless: true, mirror: !!o.mirror, opts: { mode: 'sim', openingAim: o.openingAim }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(scenario.terrain), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
       allies: [], enemies: [],
       telemetry: o.telemetry ? { p: { distance: 0, speedIntegral: 0 }, e: { distance: 0, speedIntegral: 0 }, seconds: 0 } : null,
       metrics: { distanceSum: 0, samples: 0, nearTime: 0, farTime: 0, noEngageTime: 0 },
       // 可选行为计数仅累加确定性状态，不抽随机数，也不改变战斗结算。
       aiStats: o.aiStats ? { p: { shots: 0, fireIntent: 0, advance: 0, retreat: 0, evade: 0, counter: 0, burst: 0, chase: 0, targets: {} }, e: { shots: 0, fireIntent: 0, advance: 0, retreat: 0, evade: 0, counter: 0, burst: 0, chase: 0, targets: {} } } : null,
       speed: 1, keys: { left: false, right: false, fire: false, crouch: false, jump: false }, cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null };
+    B.challenge = scenario.mode ? { mode: scenario.mode, respawnDelay: o.respawnDelay || 4, respawns: 0, limit: o.respawnLimit ?? 1, breakthrough: false, flag: { p: 0, e: 0 } } : null;
     try {
       if (o.raceReport) {
         B.eShift = eS;

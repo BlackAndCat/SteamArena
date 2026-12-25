@@ -771,6 +771,41 @@
         ]
       ],
       "desc": "中间一座矿渣堆，两边是泥坑：出发就陷在泥里，翻过渣堆才能贴身。"
+    },
+    "highland": {
+      "name": "中央陡高地",
+      "hills": [{ "x": 640, "w": 430, "h": 110 }],
+      "rocks": [{ "x": 580, "w": 64, "h": 74 }, { "x": 700, "w": 64, "h": 74 }],
+      "highland": true,
+      "desc": "陡峭高地挡住低弹道直射，高抛炮弹可以越过山脊。"
+    },
+    "tunnel": {
+      "name": "山体隧道",
+      "hills": [{ "x": 640, "w": 430, "h": 32 }],
+      "roofs": [{ "x0": 480, "x1": 800, "h": 108 }],
+      "tunnel": true,
+      "desc": "隧道顶盖会拦截从上方落下的高抛炮火。"
+    },
+    "snow": {
+      "name": "雪地",
+      "mud": [[350, 970]],
+      "surface": { "track": 0.62, "quad": 0.96, "biped": 0.86 },
+      "traction": { "track": 0.55, "quad": 1.08, "biped": 0.92 },
+      "desc": "雪地削弱履带抓地，四足底盘更稳。"
+    },
+    "bridge": {
+      "name": "单桥隘口",
+      "upper": [{ "x0": 300, "x1": 980, "h": 76 }],
+      "ramps": [{ "x0": 220, "x1": 300, "h": 76 }, { "x0": 980, "x1": 1060, "h": 76 }],
+      "bridge": true,
+      "desc": "狭窄高架桥面需要守住越线方向。"
+    },
+    "dual_highland": {
+      "name": "双高地",
+      "hills": [{ "x": 480, "w": 210, "h": 76 }, { "x": 800, "w": 210, "h": 76 }],
+      "flags": [{ "x": 390, "side": "p" }, { "x": 890, "side": "e" }],
+      "dualHighland": true,
+      "desc": "两座高地分别插旗，夺旗时可在高地之间推进。"
     }
   },
   "TERRAIN_ORDER": [
@@ -779,7 +814,12 @@
     "mud",
     "hills",
     "yard",
-    "mine"
+    "mine",
+    "highland",
+    "tunnel",
+    "snow",
+    "bridge",
+    "dual_highland"
   ],
   "CAMP_START": {
     "feat": [],

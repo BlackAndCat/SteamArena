@@ -84,7 +84,15 @@ SA.V = (() => {
     const hull = hullOf(v), f = fp(id);
     if (!hull || hullFree(hull)) return null;
     // 旧关卡 ASCII 与旧存档可能使用过已取消的全尺寸工作台，只迁移其车体归类，不把历史布局强行裁掉。
-    if (!v.hullLegacy && !boxInHull(v, r, c, f.w, f.h)) return SA.Config.text('vehicle_hull_bounds');
+    if (!v.hullLegacy) {
+      if (!boxInHull(v, r, c, f.w, f.h)) return SA.Config.text('vehicle_hull_bounds');
+      if (M[id]?.layer === 'chassis' && hull.chassisMaxCols != null) {
+        const anchors = chassisAnchors(v).filter(item => item.cell !== cell);
+        const left = Math.min(c, ...anchors.map(item => item.c));
+        const right = Math.max(c + f.w, ...anchors.map(item => item.c + fp(item.cell.id).w));
+        if (right - left > hull.chassisMaxCols) return SA.Config.text('vehicle_hull_bounds');
+      }
+    }
     return hullModuleIssue(v, id, cell);
   }
 

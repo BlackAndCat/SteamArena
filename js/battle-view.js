@@ -897,6 +897,21 @@ SA.BattleView.create = function createBattleView(api) {
       if (!T.art && (((T.def && T.def.hills) || []).length || (T.mud || []).length)) T.art = SA.TerrainArt.layer(T.ground, T.mud || [], W, H, GROUND);   // 土坡 + 泥地：静态像素层，只画一次
       if (T.art) g.drawImage(T.art, 0, 0);
     }
+    // 阶段 4 白盒地形：高架、隧道顶盖、硬石与旗帜只提供清晰几何，不引入额外教学文案。
+    for (const upper of T.upper || []) {
+      const y = groundAt((upper.x0 + upper.x1) / 2) - upper.h;
+      g.fillStyle = 'rgba(110, 90, 82, 0.92)';
+      g.fillRect(upper.x0, y, upper.x1 - upper.x0, GROUND - y);
+      g.fillStyle = '#d2b48c'; g.fillRect(upper.x0, y - 4, upper.x1 - upper.x0, 4);
+    }
+    for (const ramp of T.ramps || []) {
+      const y0 = groundAt(ramp.x0), y1 = y0 - ramp.h;
+      g.fillStyle = 'rgba(118, 96, 78, 0.9)'; g.beginPath(); g.moveTo(ramp.x0, y0); g.lineTo(ramp.x1, y1); g.lineTo(ramp.x1, GROUND); g.lineTo(ramp.x0, GROUND); g.closePath(); g.fill();
+      g.strokeStyle = '#d2b48c'; g.beginPath(); g.moveTo(ramp.x0, y0); g.lineTo(ramp.x1, y1); g.stroke();
+    }
+    for (const roof of T.roofs || []) { g.fillStyle = '#4c4d52'; g.fillRect(roof.x0, roof.y, roof.x1 - roof.x0, 16); g.fillStyle = '#77777a'; g.fillRect(roof.x0, roof.y + 16, roof.x1 - roof.x0, 8); }
+    for (const rock of T.rocks || []) { g.fillStyle = '#56575b'; g.fillRect(rock.x0, rock.y0, rock.x1 - rock.x0, rock.y1 - rock.y0); g.fillStyle = '#85858a'; g.fillRect(rock.x0 + 8, rock.y0 + 8, Math.max(4, rock.x1 - rock.x0 - 16), 5); }
+    for (const flag of T.flags || []) { const y = groundAt(flag.x) - 90; g.fillStyle = '#3f3025'; g.fillRect(flag.x, y, 4, 90); g.fillStyle = flag.side === 'p' ? '#4aa3a2' : '#b04d43'; g.beginPath(); g.moveTo(flag.x + 4, y + 4); g.lineTo(flag.x + 34, y + 14); g.lineTo(flag.x + 4, y + 25); g.closePath(); g.fill(); }
     for (const c of T.crates || []) {
       if (c.kind && c.kind !== 'crate') continue;
       if (c.dead) SA.TerrainArt.rubble(g, c.x0 - 6, c.x1 + 6, c.y1);
