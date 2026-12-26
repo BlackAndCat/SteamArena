@@ -107,58 +107,76 @@ SA.S = (() => {
       level: 1, roman: 'Ⅰ', badge: '⚙', color: '#9aa8b4',
       name: '见习技师证', nameEn: 'Apprentice Permit',
       seal: '生铁齿轮徽章', sealEn: 'Cast-Iron Gear Badge',
-      giftHull: 'flatbed', money: 120, ingots: {},
+      giftHull: 'flatbed', money: 120, ingots: {}, unlockMat: 2,
       expandCap: 4, wootzQuota: 0, aetherQuota: 0,
       condText: '通过乡野第 3 场「铁铲号」毕业考核', condTextEn: 'Complete Stage 3 (Shovel) graduation match',
-      perks: ['免费获赠 T1 进阶制式车体「平板型」', '奖励启动资金 £120', '开放 T1 车体采购与基础扩格上限（4 格）'],
-      perksEn: ['Free T1 Standard Hull: Flatbed', 'Grant £120 workshop funds', 'Unlocks T1 hulls & 4 expansion slots'],
+      perks: ['提前解锁【熟铁】材质锻造与部件强化', '免费获赠 T1 进阶制式车体「平板型」', '奖励启动资金 £120', '开放 T1 车体采购与基础扩格上限（4 格）'],
+      perksEn: ['Early unlock: Wrought Iron material forging & part upgrades', 'Free T1 Standard Hull: Flatbed', 'Grant £120 workshop funds', 'Unlocks T1 hulls & 4 expansion slots'],
       check: (cWins) => cWins >= 3,
     },
     {
       level: 2, roman: 'Ⅱ', badge: '⚖', color: '#e2ad4b',
       name: '蒸汽技师执照', nameEn: 'Steam Technician License',
       seal: '黄铜卡尺徽章', sealEn: 'Brass Caliper Badge',
-      giftHull: 'wellington', money: 260, ingots: { wootz: 2 },
+      giftHull: 'wellington', money: 260, ingots: { wootz: 2 }, unlockMat: 3,
       expandCap: 6, wootzQuota: 4, aetherQuota: 0,
-      condText: '击败第 6 场「煤灰寡妇」通过二级定级考核', condTextEn: 'Defeat Stage 6 (Soot Widow) certification Boss',
-      perks: ['免费获赠 T2 制式车体「威灵顿型」', '奖励 £260 与 乌兹钢锭 ×2', '解锁商店「材料页」（乌兹钢锭限购 4 块）与扩格上限（6 格）'],
-      perksEn: ['Free T2 Standard Hull: Wellington', 'Grant £260 & 2 Wootz Ingots', 'Unlocks Shop Materials tab (Wootz quota: 4) & 6 expansion slots'],
-      check: (cWins) => cWins >= 4,
+      condText: '通过 3 场海选赛出线（或击败第 6 场「煤灰寡妇」）', condTextEn: 'Clear 3 Qualifiers (or defeat Stage 6 Soot Widow)',
+      perks: ['提前解锁【钢】材质锻造', '免费获赠 T2 制式车体「威灵顿型」', '奖励 £260 与 乌兹钢锭 ×2', '解锁商店「材料页」（乌兹钢锭限购 4 块）与扩格上限（6 格）'],
+      perksEn: ['Early unlock: Steel material forging', 'Free T2 Standard Hull: Wellington', 'Grant £260 & 2 Wootz Ingots', 'Unlocks Shop Materials tab (Wootz quota: 4) & 6 expansion slots'],
+      check: (cWins, _hWins, _done, qualified) => !!qualified || cWins >= 4,
     },
     {
       level: 3, roman: 'Ⅲ', badge: '♛', color: '#8ac8e8',
       name: '首席工程师执照', nameEn: 'Chief Engineer Charter',
       seal: '精钢冠冕徽章', sealEn: 'Steel Crown Badge',
-      giftHull: 'royal_sovereign', money: 450, ingots: { wootz: 3, aether: 1 },
+      giftHull: 'royal_sovereign', money: 450, ingots: { wootz: 3, aether: 1 }, unlockMat: 4,
       expandCap: 9, wootzQuota: 10, aetherQuota: 3,
-      condText: '击败第 16 场「黄铜公爵」（或冠军 5 胜且荣誉 6 胜）', condTextEn: 'Defeat Stage 16 (Brass Duke) or 5 Crown + 6 Honor wins',
-      perks: ['免费获赠 T3 制式车体「皇家君主型」', '奖励 £450、乌兹钢锭 ×3 与 以太结晶 ×1', '商店材料页扩容（乌兹钢 10 / 首批以太 3）与扩格上限（9 格）'],
-      perksEn: ['Free T3 Standard Hull: Royal Sovereign', 'Grant £450, 3 Wootz & 1 Aether Crystal', 'Expands Shop Materials (Wootz 10 / Aether 3) & 9 expansion slots'],
-      check: (cWins, hWins) => cWins >= 6 || (cWins >= 5 && hWins >= 6),
+      condText: '击败第 10 场「码头齐射」（或冠军 4 胜且荣誉 6 胜）', condTextEn: 'Defeat Stage 10 (Dock Broadside) or 4 Crown + 6 Honor wins',
+      perks: ['提前解锁【镀镍】材质锻造', '免费获赠 T3 制式车体「皇家君主型」', '奖励 £450、乌兹钢锭 ×3 与 以太结晶 ×1', '商店材料页扩容（乌兹钢 10 / 首批以太 3）与扩格上限（9 格）'],
+      perksEn: ['Early unlock: Nickel-Plated material forging', 'Free T3 Standard Hull: Royal Sovereign', 'Grant £450, 3 Wootz & 1 Aether Crystal', 'Expands Shop Materials (Wootz 10 / Aether 3) & 9 expansion slots'],
+      check: (cWins, hWins) => cWins >= 5 || (cWins >= 4 && hWins >= 6),
     },
     {
       level: 4, roman: 'Ⅳ', badge: '⚜', color: '#c492f2',
       name: '皇家特许匠师证', nameEn: 'Royal Master Artificer',
       seal: '乌兹钢双翼徽章', sealEn: 'Wootz Winged Emblem',
-      giftHull: 'nelson', money: 750, ingots: { wootz: 3, aether: 2 },
+      giftHull: 'nelson', money: 750, ingots: { wootz: 3, aether: 2 }, unlockMat: 5,
       expandCap: 12, wootzQuota: 20, aetherQuota: 10,
-      condText: '击败第 22 场「铁甲圣堂」（或冠军 6 胜且荣誉 12 胜）', condTextEn: 'Defeat Stage 22 (Iron Bastion) or 6 Crown + 12 Honor wins',
-      perks: ['免费获赠 T4 巨型制式车体「纳尔逊型」', '奖励 £750、乌兹钢锭 ×3 与 以太结晶 ×2', '商店材料页高额配额（乌兹钢 20 / 以太 10）与扩格上限（12 格）'],
-      perksEn: ['Free T4 Heavy Hull: Nelson', 'Grant £750, 3 Wootz & 2 Aether Crystals', 'High Shop Material quotas (Wootz 20 / Aether 10) & 12 expansion slots'],
-      check: (cWins, hWins) => cWins >= 7 || (cWins >= 6 && hWins >= 12),
+      condText: '击败第 16 场「黄铜公爵」（或冠军 5 胜且荣誉 10 胜）', condTextEn: 'Defeat Stage 16 (Brass Duke) or 5 Crown + 10 Honor wins',
+      perks: ['提前解锁【乌兹钢】材质锻造', '免费获赠 T4 巨型制式车体「纳尔逊型」', '奖励 £750、乌兹钢锭 ×3 与 以太结晶 ×2', '商店材料页高额配额（乌兹钢 20 / 以太 10）与扩格上限（12 格）'],
+      perksEn: ['Early unlock: Wootz Steel material forging', 'Free T4 Heavy Hull: Nelson', 'Grant £750, 3 Wootz & 2 Aether Crystals', 'High Shop Material quotas (Wootz 20 / Aether 10) & 12 expansion slots'],
+      check: (cWins, hWins) => cWins >= 6 || (cWins >= 5 && hWins >= 10),
     },
     {
       level: 5, roman: 'Ⅴ', badge: '✦', color: '#ffe066',
       name: '维多利亚金印院士', nameEn: 'Victorian Gold-Seal Fellow',
       seal: '皇家以太金印徽章', sealEn: 'Royal Aether Gold Seal',
-      giftHull: 'royal_free_frame', money: 1200, ingots: { wootz: 4, aether: 4 },
+      giftHull: 'royal_free_frame', money: 1200, ingots: { wootz: 4, aether: 4 }, unlockMat: 7,
       expandCap: 20, wootzQuota: 999, aetherQuota: 999,
       condText: '击败最终卫冕冠军「维多利亚女王号」登顶', condTextEn: 'Defeat Queen Victoria to claim the Grand Championship',
-      perks: ['获颁「皇家工程院自由蓝图」', '奖励 £1,200、乌兹钢锭 ×4 与 以太结晶 ×4', '商店「材料页」全材料不限量采购与全额扩格上限（20 格）'],
-      perksEn: ['Grants Royal Engineering Free Blueprint', 'Grant £1,200, 4 Wootz & 4 Aether Crystals', 'Unlimited Shop Materials & full 20 expansion slots'],
+      perks: ['解锁终极【以太合金·进阶】材质锻造', '获颁「皇家工程院自由蓝图」', '奖励 £1,200、乌兹钢锭 ×4 与 以太结晶 ×4', '商店「材料页」全材料不限量采购与全额扩格上限（20 格）'],
+      perksEn: ['Unlocks ultimate Aether Alloy Plus forging', 'Grants Royal Engineering Free Blueprint', 'Grant £1,200, 4 Wootz & 4 Aether Crystals', 'Unlimited Shop Materials & full 20 expansion slots'],
       check: (_cWins, _hWins, done) => !!done,
     },
   ];
+  function syncLicenseMaterials() {
+    if (!d?.camp || !d?.license?.claimed?.length) return false;
+    let topMat = 1;
+    for (const lv of d.license.claimed) {
+      const lic = LICENSES.find(x => x.level === lv);
+      if (lic?.unlockMat && lic.unlockMat > topMat) topMat = lic.unlockMat;
+    }
+    let changed = false;
+    if (topMat > (d.camp.mat || 1)) {
+      d.camp.mat = topMat;
+      changed = true;
+    }
+    if ((d.camp.mat || 1) > 1 && Array.isArray(d.camp.feat) && !d.camp.feat.includes('upgrade')) {
+      d.camp.feat.push('upgrade');
+      changed = true;
+    }
+    return changed;
+  }
   function normalizeLicense() {
     d.license ||= { level: 0, claimed: [], pending: [], records: {} };
     d.license.claimed = [...new Set((d.license.claimed || []).map(Number).filter(n => n >= 1 && n <= 5))].sort((a, b) => a - b);
@@ -167,6 +185,7 @@ SA.S = (() => {
     d.license.records ||= {};
     d.hullExpansions ||= {};
     d.materialBought ||= { wootz: 0, aether: 0 };
+    syncLicenseMaterials();
   }
   function honorWinCount() {
     const rivals = d?.camp?.rivals || {};
@@ -180,10 +199,11 @@ SA.S = (() => {
     const cWins = SA.Camp.crownWins ? SA.Camp.crownWins() : 0;
     const hWins = honorWinCount();
     const done = SA.Camp.done ? SA.Camp.done() : false;
+    const qualified = SA.Camp.qualified ? SA.Camp.qualified() : false;
     const newlyPending = [];
     for (const lic of LICENSES) {
       if (d.license.claimed.includes(lic.level) || d.license.pending.includes(lic.level)) continue;
-      if (lic.check(cWins, hWins, done)) {
+      if (lic.check(cWins, hWins, done, qualified)) {
         d.license.pending.push(lic.level);
         newlyPending.push(lic.level);
       }
@@ -199,10 +219,13 @@ SA.S = (() => {
     const lv = Number(level);
     const lic = LICENSES.find(x => x.level === lv);
     if (!lic || d.license.claimed.includes(lv)) return null;
+    const prevMat = d.camp?.mat || 1;
     d.license.pending = d.license.pending.filter(x => x !== lv);
     d.license.claimed.push(lv);
     d.license.claimed.sort((a, b) => a - b);
     d.license.level = Math.max(d.license.level, lv);
+    syncLicenseMaterials();
+    const unlockedMat = (d.camp?.mat || 1) > prevMat ? (SA.MATS[lic.unlockMat] || SA.MATS[d.camp.mat] || null) : null;
     if (lic.money) d.money += lic.money;
     if (lic.ingots && Object.keys(lic.ingots).length) addIngots(lic.ingots);
     let giftedHull = null;
@@ -219,7 +242,7 @@ SA.S = (() => {
       serial: `RSA-${String(lv).padStart(2, '0')}-${String((d.wins || 0) * 13 + lv * 107).padStart(4, '0')}`,
     };
     save();
-    return { lic, giftedHull, record: d.license.records[lv] };
+    return { lic, giftedHull, unlockedMat, record: d.license.records[lv] };
   }
   const licenseLevel = () => { normalizeLicense(); return d.license.level || 0; };
   const licenseInfo = (lv = licenseLevel()) => LICENSES.find(x => x.level === lv) || null;
@@ -476,6 +499,7 @@ SA.S = (() => {
     d.opening = { phase: 'complete', skipped: true };
     d.camp.leagueIntro = true;
     d.news = SA.Config.text('league_qualifier_round', 1);
+    checkLicenseProgress();
     if (save()) return true;
     d = previous;
     return false;
@@ -1865,6 +1889,7 @@ SA.S = (() => {
         claimUpgradePoints({ mode: 'qualifier', key: `qualifier:${ticket.round}`, qualifier: ticket.draw }, `qualifier:${ticket.round}`);
         if (!d.camp.mods.includes(rule.gift)) d.camp.mods.push(rule.gift);
         out.received = SA.Camp.giveItems([{ id: rule.gift, count: 1, mt: 1 }], out.lines, rule.gift);
+        checkLicenseProgress();
         commercialClosed();
       } else if (!res.draw) d.losses++;
     }
@@ -2613,8 +2638,17 @@ SA.S = (() => {
     const mat = SA.MATS[to];
     const matDisc = Math.min(0.5, Math.max(0, upgradeEffect('matUpDiscount')));
     const cost = Math.max(1, Math.ceil(SA.matUpCost(cell.id, to) * (1 - matDisc)));
-    // 通关许可和稀有锭必须同时满足，提前得到材料也不能跳过晋级对手。
-    if (to > SA.Camp.maxMat()) return { to, mat, cost, ok: false, why: SA.Config.text("state_e66b1f675beb", `${mat.name}`) };
+    // 资格证或晋级许可和稀有锭必须同时满足，提前得到材料也不能跳过对应执证或晋级门槛。
+    if (to > SA.Camp.maxMat()) {
+      const reqLic = LICENSES.find(x => (x.unlockMat || 0) >= to) || null;
+      const en = SA.I18N?.lang === 'en';
+      const why = reqLic
+        ? (en
+          ? `Requires License ${reqLic.roman} (${reqLic.nameEn}) or promotion to unlock ${mat.name}`
+          : `需考取 ${reqLic.roman} 级「${reqLic.name}」或推进晋级赛解锁【${mat.name}】`)
+        : SA.Config.text("state_e66b1f675beb", `${mat.name}`);
+      return { to, mat, cost, ok: false, reqLic, why };
+    }
     if (mat.ingot) {
       const n = d.ingots[mat.ingot] || 0;
       return { to, mat, cost, ok: n > 0, why: n > 0 ? '' : SA.Config.text("state_6f8536e8e182", `${SA.INGOTS[mat.ingot].name}`) };

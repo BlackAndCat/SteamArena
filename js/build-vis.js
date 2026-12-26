@@ -267,3 +267,4 @@ SA.BUILD_VIS += '+free-arena-tab-custom-bench-presets-ui'; // 出战页侧签重
 SA.BUILD_VIS += '+astra-perf-adaptive-mist-sampling'; // 稳帧器升档时减少热雾采样和表现层临时数组，默认档位保持原画面密度。
 SA.BUILD_VIS += '+victory-finale-cat-paw-layer-utree-tips'; // 大奖赛夺冠狂欢举杯大结局与华丽通关视觉奖励、修复车间猫拖动与挥爪图层拆解、工坊累计总值与悬浮详情卡。
 SA.BUILD_VIS += '+playtest-dec26-clean-fg-compare-bossbar-cert'; // 武器低饱和灰字小标签、全场景前景遮挡清理、武器悬停常驻滚动对比面板、Boss顶部全屏超长血条与破盾刻度及驾驶舱护甲罩、双页扩散星盘与黄铜罗马数字I~V、五级资格证像素飞信羊皮纸盖印与车间常驻徽章、车体扩格黄铜铆接边框。
+SA.BUILD_VIS += '+workshop-part-mat-upgrade-guide'; // 车间选中车上部件底栏新增直达「升材」按钮、画布上方升材按钮显示当前最高材质上限、资格证颁证页新增材质锻造徽签与盖印操作提示、材料行补充升材说明与快捷入口。

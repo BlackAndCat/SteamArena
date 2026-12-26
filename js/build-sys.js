@@ -203,3 +203,4 @@ SA.BUILD_SYS += '+free-arena-unlock-after-queen-modes-presets'; // 新增自由�
 SA.BUILD_SYS += '+astra-perf-hotpath-compaction'; // 战斗目标查询、碰撞候选和弹道短数组改为线性扫描与原地紧缩，减少规则层垃圾回收。
 SA.BUILD_SYS += '+hulls108-honor32-commercial84-utree50'; // 停用自由赛/特殊比赛入口、108车全量归框与车体博览馆、荣誉赛扩至32场与商业赛扩至84车、专精树扩充至16线50点精准覆盖全赛事。
 SA.BUILD_SYS += '+playtest-dec26-boss-radial100-license5-expand'; // 装弹机与武器体量规则、旧档荣誉赛与正式版扩展荣誉赛修复、Boss激进差异化隐藏倍率/驾驶舱破盾/重力塌落物理、百点双页扩散技能树（1~5级质变/材质专精/紧急散热双触发）、五级资格证与商店材料页、车体金币扩格与高配小车商业赛。
+SA.BUILD_SYS += '+license5-early-material-tiers'; // 五级资格证逐级解锁更高材质锻造（I熟铁/II钢/III镀镍/IV乌兹钢/V以太进阶），II级蒸汽技师执照提前至海选出线颁发，领证与选件即时同步材质锻造上限与解锁提示。

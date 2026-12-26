@@ -5639,6 +5639,7 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   padding: 4px 9px; border-radius: 3px; font-size: 12px; font-weight: 800;
   border: 1px solid rgba(110, 74, 28, .4); background: rgba(255, 246, 224, .75); color: #3a2107;
 }
+.lic-gift-chip.mat { background: #3f2812; color: #ffd480; border-color: #e09a36; }
 .lic-gift-chip.hull { background: #3b2a16; color: #ffe6a3; border-color: #c8943a; }
 .lic-gift-chip.wootz { background: #2c2436; color: #e2c8ff; border-color: #8f69bd; }
 .lic-gift-chip.aether { background: #193038; color: #aef4ff; border-color: #4eb2c2; }
@@ -5737,3 +5738,11 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
 .mat-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; border-top: 1px dashed rgba(255, 255, 255, .12); }
 .mat-card-quota { font-size: 11px; color: #cbb99e; font-weight: 700; }
 .mat-shop-tip { font-size: 11px; color: #9c8f7a; text-align: center; padding: 4px; }
+.mat-shop-guide {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 7px 9px; border-radius: 4px;
+  border: 1px dashed rgba(212, 166, 90, .42);
+  background: rgba(212, 166, 90, .09);
+  font-size: 11.5px; line-height: 1.45; color: #e8d8ba;
+}
+.mat-up-act { border-color: #d4a65a; }

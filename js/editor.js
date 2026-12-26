@@ -1616,7 +1616,8 @@ SA.Editor = (() => {
         SA.Config.text('editor_plans')) : null,
       upOpen() ? h('button', { class: `btn small bp-btn material-up ${st.up ? 'on' : ''}`, title: SA.Config.text('editor_up_btn_title'),
         'aria-pressed': String(st.up), onclick: (e) => (e.shiftKey ? upAll() : setUp(!st.up)) },
-        SA.SPR.iconCanvas('upmat', st.up ? '#e4e0d6' : '#f5d77a', 2), SA.Config.text('editor_up_btn')) : null,
+        SA.SPR.iconCanvas('upmat', st.up ? '#e4e0d6' : '#f5d77a', 2),
+        compact ? SA.Config.text('editor_up_btn') : `${SA.Config.text('editor_up_btn')} · ${SA.MATS[SA.Camp.maxMat()]?.name || ''}`) : null,
       !st.desktop && !stageWorkbench() && compactQuery.matches ? h('button', { class: `btn small bp-btn ${st.zoom >= 2 ? 'on' : ''}`,
         type: 'button', onclick: toggleMobileZoom }, st.zoom >= 2 ? '1×' : '2×') : null].filter(Boolean));
   }
@@ -1666,7 +1667,8 @@ SA.Editor = (() => {
       const cost = fix.reduce((a, x) => a + S.repairCost(x), 0);
       const canArmor = has('upgrade') && !SA.isWeapon(pk.id);
       const lv = pk.lv || 0, upName = canArmor && SA.upName(pk.id), refitInfo = SA.Camp.isDesignMode() && SA.refitKind(pk.id) ? SA.refitInfo(pk) : null;
-      // 升级材料不在这里：改成画布上方单独的「升级材质」按钮（见 setUp）
+      const matUp = upOpen() && pk.hp > 0 ? upCheck(pk) : null;
+      const en = SA.I18N?.lang === 'en';
       if (!st.desktop) ctxEl.append(thumb(pk.id, pk.mt, pk.look),
         h('div', { class: 'info' },
           h('div', {}, h('b', {}, SA.uniqueRule(pk)?.name || m.name), ' ', SA.UI.uniqueBadge(pk), ' ', SA.Camp.matChip(pk.mt || 1), ' ', h('span', { class: 'chip' }, pk.hp <= 0 ? SA.Config.text("editor_226b03150244") : SA.Config.text("editor_16f931d2b61c", `${hpReading(pk)}`, `${max}`)), ' ', SA.UI.repairChip(pk), ' ',
@@ -1678,6 +1680,18 @@ SA.Editor = (() => {
           partNotes(pk.id)));
       if (st.desktop && refitInfo) ctxEl.append(h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`));
       ctxEl.append(h('div', { class: 'acts' },
+          matUp && !matUp.max ? h('button', {
+            type: 'button',
+            class: `btn small mat-up-act${matUp.ok ? ' primary' : ''}`,
+            disabled: !matUp.ok,
+            'data-sound': 'upgrade',
+            title: matUp.ok
+              ? (en ? `Forge this part to ${matUp.mat.name} (${money(matUp.cost)})` : `将该部件材质锻造升级为【${matUp.mat.name}】（${money(matUp.cost)}${matUp.mat.ingot ? ' + 1 ' + SA.INGOTS[matUp.mat.ingot].name : ''}）`)
+              : (matUp.why || ''),
+            onclick: () => upOne({ layer, r, c, cell: pk }, !st.desktop)
+          }, matUp.ok
+            ? (en ? `⬆ ${matUp.mat.name} · ${money(matUp.cost)}` : `⬆ 升材·${matUp.mat.name} ${money(matUp.cost)}`)
+            : (en ? `⬆ ${matUp.mat?.name || 'Mat'} (Locked)` : `⬆ ${matUp.mat?.name || '升材'}（${matUp.reqLic ? matUp.reqLic.roman + '级证' : '缺料'}）`)) : null,
           canArmor && pk.hp > 0 && lv < SA.K.UP_MAX ? h('button', { class: 'btn small', 'data-sound': 'upgrade', title: SA.Config.text('editor_d4928db19a49', Math.round(SA.upHp(pk.id) * 100), SA.tons(SA.K.UP_KG)), onclick: () => upgrade(pk) },
             SA.Config.text("editor_3159ee17bc6b", `${upName}`, `${lv + 1}`, `${money(SA.upCost(pk.id, lv + 1))}`)) : null,
           has('upgrade') && pk.hp > 0 && refitInfo && refitInfo.level < K.UP_MAX ? h('button', { class: 'btn small', disabled: !SA.V.bipedOf(v), title: SA.V.bipedOf(v) ? SA.refitInfo(pk, refitInfo.level + 1).text : '专项改造仅限双足，请先移到双足底盘上。', onclick: () => refit(pk) },
@@ -2660,15 +2674,25 @@ SA.Editor = (() => {
     const lv = SA.S.licenseLevel?.() || 0;
     const curLic = SA.S.licenseInfo?.(lv);
     const items = SA.S.materialShopList?.() || [];
+    const curMatName = SA.MATS[SA.Camp.maxMat()]?.name || '黄铜';
     const wrap = h('div', { class: 'mat-shop-wrap' },
       h('div', { class: 'mat-shop-hd' },
         h('div', { class: 'mat-shop-title' },
           h('b', {}, en ? '◈ Royal Material Exchange' : '◈ 皇家特许材料行'),
           h('small', {}, curLic
-            ? (en ? `Current: ${curLic.roman} ${curLic.nameEn}` : `当前执证：${curLic.roman} ${curLic.name}`)
-            : (en ? 'Earn License Ⅱ+ to unlock material trade' : '考取二级资格证后开放高阶材料采购'))),
+            ? (en ? `${curLic.roman} ${curLic.nameEn} · Forging Cap: ${curMatName}` : `当前执证：${curLic.roman} ${curLic.name} · 锻造上限：${curMatName}`)
+            : (en ? `Forging Cap: ${curMatName} · Earn Licenses to unlock higher tiers` : `当前锻造上限：${curMatName} · 考取资格证逐级解锁更高材质`))),
         h('button', { type: 'button', class: 'btn small', onclick: () => openLicenseBookModal() },
-          en ? 'Licenses' : '查看资格证')));
+          en ? 'Licenses' : '查看资格证')),
+      h('div', { class: 'mat-shop-guide' },
+        h('span', {}, en
+          ? 'How to upgrade materials: click any mounted part on your vehicle and press "Upgrade Material", or toggle the "Upgrade Material" button above the blueprint.'
+          : '材质升级方法：选中车上任意部件后点击底栏「⬆ 升材」，或点击蓝图上方「升级材质」按钮即可逐件/批量锻造升级。'),
+        upOpen() ? h('button', {
+          type: 'button',
+          class: `btn small${st.up ? ' primary' : ''}`,
+          onclick: () => setUp(!st.up)
+        }, st.up ? (en ? 'Exit Forge Mode' : '退出升材模式') : (en ? 'Forge Parts Now' : '立即升级材质')) : null));
     for (const item of items) {
       const canBuy = item.unlocked && item.remaining > 0 && d().money >= item.price;
       const quotaTxt = item.quota >= 999
@@ -2757,6 +2781,11 @@ SA.Editor = (() => {
         SA.WarAudio?.ui('upgrade');
         SA.UI?.topbar?.();
         renderAll();
+        if (result.unlockedMat) {
+          SA.UI?.toast?.(en
+            ? `Unlocked ${result.unlockedMat.name} forging! Click any mounted part or "Upgrade Material" above the blueprint.`
+            : `已解锁【${result.unlockedMat.name}】材质锻造！选中车上部件或点击画布上方「升级材质」即可升材`);
+        }
         closeBtn.textContent = en ? 'Mount Badge in Workshop' : '收起证书 · 悬挂徽章';
         closeBtn.classList.add('primary');
         closeBtn.disabled = false;
@@ -2777,7 +2806,9 @@ SA.Editor = (() => {
     }, stamped ? (en ? 'Close Charter' : '收起证书') : (en ? 'Stamp Wax Seal First' : '请先点击右下角盖下火漆印'));
 
     const giftHull = lic.giftHull ? SA.S.hullInfo?.(lic.giftHull) : null;
+    const unlockMatObj = lic.unlockMat ? SA.MATS?.[lic.unlockMat] : null;
     const giftChips = [];
+    if (unlockMatObj) giftChips.push(h('span', { class: 'lic-gift-chip mat' }, `⚒ ${en ? 'Unlock Forging: ' + unlockMatObj.name : '解锁锻造：' + unlockMatObj.name}`));
     if (giftHull) giftChips.push(h('span', { class: 'lic-gift-chip hull' }, `⊞ ${en ? 'Free Hull: ' + (giftHull.nameEn || giftHull.name) : '赠制式车体：' + giftHull.name}`));
     if (lic.money) giftChips.push(h('span', { class: 'lic-gift-chip gold' }, `£ +${lic.money}`));
     if (lic.ingots?.wootz) giftChips.push(h('span', { class: 'lic-gift-chip wootz' }, `◆ ${en ? 'Wootz' : '乌兹钢锭'} ×${lic.ingots.wootz}`));
@@ -2824,8 +2855,8 @@ SA.Editor = (() => {
       h('div', { class: 'lic-book-hd' },
         h('div', {},
           h('h3', {}, en ? 'Royal Engineering License Registry (5 Ranks)' : '皇家执业资格证档案册（五级）'),
-          h('small', {}, en ? 'Certifications grant free hulls, materials, shop material quotas, and hull expansion caps.'
-            : '每级资格证均免费赠送该档制式车体、英镑与稀有材料，并解锁材料行采购与车体扩格上限。')),
+          h('small', {}, en ? 'Each rank unlocks a higher material forging tier, plus free standard hulls, funds, rare ingots, and hull expansion caps.'
+            : '每级资格证均逐级解锁更高材质锻造（熟铁→钢→镀镍→乌兹钢→以太进阶），并赠制式车体、英镑、稀有材料与扩格上限。')),
         h('button', { type: 'button', class: 'btn small', onclick: clearLicenseOverlay }, '✕')),
       h('div', { class: 'lic-book-list' }, ...catalog.map(lic => {
         const isClaimed = claimed.includes(lic.level);
