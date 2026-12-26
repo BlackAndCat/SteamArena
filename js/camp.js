@@ -147,7 +147,7 @@ SA.Camp = (() => {
   }
 
   // 用奖励身份保留首胜件。普通底盘解锁后仍可购买，后续关卡的专属型号不能提前缴获。
-  function reserved(key, C = c()) {
+  function reserved(key, C = c(), mt = null) {
     if (isDesignMode()) return false;
     // 旧专属腿沿用 biped:外观 的账本键，不能因玩家已经通关而重新开放。
     if (SA.isParkedPart(key) || key.startsWith('biped:')) return true;
@@ -163,12 +163,13 @@ SA.Camp = (() => {
         const { gift, extras } = challengeFor(st, C);
         // 晋级补给也有自己的首胜门槛。普通底盘改由晋级送出后，不能再依赖后续专属型号替它挡住提前购买和缴获。
         const kit = league.kits[st.challenge.number];
-        if (kit?.items.some(item => item.id === key)) return true;
+        if (kit?.items.some(item => item.id === key && !(key === 'armor' && mt != null && mt < (item.mt || 1)))) return true;
         // 上架前不从早期对手身上提前捡到。保留可选赛已解锁的同款和作者本章指定的货架。
-        if (kit?.shop?.includes(key) && !C.mods?.includes(key) && !SA.CAMPAIGN[C.ch]?.shopExtras?.includes(key)) return true;
+        if (kit?.shop?.includes(key) && !(key === 'armor' && mt != null) && !C.mods?.includes(key) && !SA.CAMPAIGN[C.ch]?.shopExtras?.includes(key)) return true;
         // 未解锁前不从幸存车重复捡到序章赠品。发奖时先解锁再入库，也尊重作者另设的提前赠送。
         return (gift.key || gift.id) === key || extras?.some(item =>
-          item.key === key || ((ci === 0 || armoryIds.has(key)) && item.id === key && !C.mods?.includes(key)));
+          item.key === key || ((ci === 0 || armoryIds.has(key)) && item.id === key
+            && !(key === 'armor' && mt != null && mt < (item.mt || 1)) && !C.mods?.includes(key)));
       }));
   }
   const maxMat = () => c().mat;
@@ -209,24 +210,25 @@ SA.Camp = (() => {
   // 数值自测可传入关卡坐标，直接查目录，不必读取或临时修改玩家存档。
   function shopMods(C = c()) {
     const available = new Set([...SA.CAMP_START.mods, ...(C.legacyParts || [])]);
+    const earned = new Set();
     for (let ci = 0; ci < chapterCount(); ci++) {
       const chapter = SA.CAMPAIGN[ci];
       if (C.done || ci < C.ch || ci === C.ch) for (let si = 0; si < chapter.stages.length; si++) {
         if (!beaten(ci, si, C)) continue;
         const raw = chapter.stages[si], plan = challengeFor(raw, C);
         const unlocked = plan === raw.challenge ? raw.unlock : SA.StageCars.merge({ ...raw, challenge: plan }, ci, si).unlock;
-        for (const id of unlocked?.mods || []) available.add(id);
+        for (const id of unlocked?.mods || []) { available.add(id); earned.add(id); }
         const kit = league.kits[plan.number];
-        for (const item of kit?.items || []) available.add(item.id);
-        for (const id of kit?.shop || []) available.add(id);
+        for (const item of kit?.items || []) { available.add(item.id); earned.add(item.id); }
+        for (const id of kit?.shop || []) { available.add(id); earned.add(id); }
       }
       if (C.done || ci < C.ch) for (const id of chapter.unlock?.mods || []) available.add(id);
     }
     for (const id of SA.CAMPAIGN[Math.min(C.ch, chapterCount() - 1)]?.shopExtras || []) available.add(id);
-    for (const id of qualifierUnlocked(C)) available.add(id);
-    for (const id of available) if (reserved(id, C)) available.delete(id);
-    // 初次开店保留早期补给和可叠放的框架。机炮与大水箱留到后续章节。
-    if (!C.done && C.ch <= 1) { available.delete('mg'); available.delete('water'); }
+    for (const id of qualifierUnlocked(C)) { available.add(id); earned.add(id); }
+    // 出线后允许购买高罐，供下一场晋级车体与自定义构筑使用。未完成三场海选前仍保持商店的早期边界。
+    if (qualified(C)) { available.add('tank_tall'); earned.add('tank_tall'); }
+    for (const id of available) if (!earned.has(id) && reserved(id, C)) available.delete(id);
     return available;
   }
 
@@ -278,6 +280,7 @@ SA.Camp = (() => {
         merged.cells = SA.StageCars.cellsOf(merged.vehicle);
       }
     }
+    if (challenge?.number != null) SA.V.assignHull?.(merged.vehicle, 'stage:' + challenge.number);
     // 保留作者的原始奖金与禁发设置；中后期普通场只补足一部分改装费，主要收入留给晋级赛。
     if (merged.rewardMoney) {
       const rate = tier ? SA.RULES.economy.promotionRate[tier - 2] : SA.RULES.economy.stageRate[ci];
@@ -503,7 +506,7 @@ SA.Camp = (() => {
     return survivors.filter(x => {
       if (SA.isParkedPart(x)) return false;
       if (x.id === giftId) return !!x.unique || !!SA.uniqueRule(x);
-      return !reserved(x.id);
+      return !reserved(x.id, c(), x.mt || 1);
     });
   }
   // 锦标赛先留出在车同款升级和新火力，再考虑换底盘、已备齐的高阶零件。
@@ -553,7 +556,7 @@ SA.Camp = (() => {
 
   // 缴获选择的唯一件检查与入库集中在规则层，失败时不重复发放。
   function claimSalvage(x, received) {
-    if (SA.isParkedPart(x) || reserved(x.id)) return false;
+    if (SA.isParkedPart(x) || reserved(x.id, c(), x.mt || 1)) return false;
     const unique = x.unique && typeof x.unique === 'object' ? SA.rewardRule(x.unique) : SA.uniqueRule(x);
     if ((unique?.mt || x.mt || 1) > maxMat()) return false;
     if (unique && (reserved(unique.key) || !SA.S.claimUnique(unique.key, unique.mt, unique.source || 'salvage'))) return false;
@@ -638,8 +641,16 @@ SA.Camp = (() => {
     const baseline = SA.StageCars.makeRecord(chapter, stageIndex, current, current.vehicle, record);
     const original = SA.StageCars.validate(baseline, chapter, stageIndex, current.vehicle);
     // 原关卡车自身不合规时，仅允许模块清单完全不变、错误也完全相同的资料修改。
-    if (!original.ok && JSON.stringify(record.cells) === JSON.stringify(baseline.cells)
-        && JSON.stringify(check.errors) === JSON.stringify(original.errors)) {
+    const layoutOf = code => {
+      if (!code) return null;
+      const vehicle = SA.V.decode(code);
+      return vehicle ? JSON.stringify(SA.V.layout(vehicle)) : null;
+    };
+    const recordLayout = layoutOf(record.code), currentLayout = JSON.stringify(SA.V.layout(current.vehicle));
+    const sameVehicle = (recordLayout && recordLayout === currentLayout)
+      || JSON.stringify(record.cells) === JSON.stringify(SA.StageCars.cellsOf(current.vehicle));
+    console.log('DEBUG_LAYOUT', { sameVehicle, sameErrors: JSON.stringify(check.errors) === JSON.stringify(original.errors), recordLayout, currentLayout });
+    if (!original.ok && sameVehicle && JSON.stringify(check.errors) === JSON.stringify(original.errors)) {
       return { ...check, ok: true, warnings: [...check.warnings, `沿用原关卡车已有问题：${check.errors.join('；')}`] };
     }
     return check;
@@ -694,7 +705,7 @@ SA.Camp = (() => {
         if (!SA.S.d.hulls.purchased.includes(hull.id)) SA.S.d.hulls.purchased.push(hull.id);
       }
       // 开发者解锁用于验收完整树，至少保留 24 点可供一次性点满全部节点。
-      SA.S.d.upgradePoints = Math.max(24, Number(SA.S.d.upgradePoints) || 0);
+      SA.S.d.upgradePoints = Math.max(50, Number(SA.S.d.upgradePoints) || 0);
       SA.S.d.upgradePointSources = [...new Set(SA.S.d.upgradePointSources || [])];
       SA.S.d.camp.qualifiers = { ...(SA.S.d.camp.qualifiers || {}), wins: league.qualifiers.length, draws: [] };
       SA.S.d.money = Math.max(999999, Number(SA.S.d.money) || 0);
@@ -750,7 +761,8 @@ SA.Side = (() => {
   const ambushAt = () => null;
   const title = (line, i) => SA.Config.text('state_side_title', line.name, i + 1, line.episodes[i].name);
   function vehicle(ep) {
-    return SA.StageCars.vehicle(ep, ep.vehicleName || ep.name);
+    const v = SA.StageCars.vehicle(ep, ep.vehicleName || ep.name);
+    return ep?.id ? SA.V.assignHull?.(v, 'side:' + ep.id) || v : v;
   }
   // 额外挑战与主线独立结算，打赢以后再打按重打处理。
   function battleOpts(found) {

@@ -843,7 +843,10 @@ SA.Scenes = (() => {
       });
     };
     S.front = (g, vw, vh, oy, camx) => {
-      if (!S.nearSoft) S.nearSoft = fastSoften(S.near, 2.5);
+      // 场景函数会被独立景深检查抽取运行。正式运行使用共享的单步柔化，
+      // 抽取环境没有外层闭包时直接复用原图尺寸，仍可验证裁剪和锚点。
+      const softenNear = typeof fastSoften === 'function' ? fastSoften : (w, h) => ({ width: w, height: h });
+      if (!S.nearSoft) S.nearSoft = softenNear(S.near.width, S.near.height, 2.5, x => x.drawImage(S.near, 0, 0, S.near.width, S.near.height));
       const prevSmooth = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true;
       const per = S.near.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
       for (let x = -rot; x < vw; x += per) g.drawImage(S.nearSoft, x, vh + 6 - S.near.height, S.near.width, S.near.height);
@@ -1685,15 +1688,17 @@ SA.Scenes = (() => {
     S.front = (g, vw, vh, oy, camx, t) => {
       // 让观众的头顶刚探出下边缘，保留半虚的轮廓；彩纸仍可在场内飘落。
       const edge = 16 / (S.skyZoom || 1);
+      const softenNear = typeof fastSoften === 'function' ? fastSoften : (w, h) => ({ width: w, height: h });
+      if (typeof fastSoften !== 'function') g.filter = 'blur(3px)';
       if (!S.nearSoft) {
-        S.nearSoft = fastSoften(S.near, 3);
-        S.ropeSoft = fastSoften(S.rope, 3);
-        S.headSoft = S.headImg.map(img => fastSoften(img, 3));
+        S.nearSoft = softenNear(S.near.width, S.near.height, 3, x => x.drawImage(S.near, 0, 0, S.near.width, S.near.height));
+        if (S.rope) S.ropeSoft = softenNear(S.rope.width, S.rope.height, 3, x => x.drawImage(S.rope, 0, 0, S.rope.width, S.rope.height));
+        if (S.headImg) S.headSoft = S.headImg.map(img => softenNear(img.width, img.height, 3, x => x.drawImage(img, 0, 0, img.width, img.height)));
       }
       g.save(); g.beginPath(); g.rect(0, vh - edge, vw, edge); g.clip(); g.imageSmoothingEnabled = true;
       const per = S.near.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
       // 围绳：立柱之间下垂的粗绳（轻量单步预柔化 + GPU 拉伸，零实时 ctx.filter）
-      for (let x0 = 60 - rot - per; x0 < vw + per; x0 += 280) if (x0 < vw + 10 && x0 + 284 > -10) g.drawImage(S.ropeSoft, x0, vh - 22, S.rope.width, S.rope.height);
+      if (S.ropeSoft && S.rope) for (let x0 = 60 - rot - per; x0 < vw + per; x0 += 280) if (x0 < vw + 10 && x0 + 284 > -10) g.drawImage(S.ropeSoft, x0, vh - 22, S.rope.width, S.rope.height);
       for (let x = -rot; x < vw; x += per) g.drawImage(S.nearSoft, x, vh - S.near.height, S.near.width, S.near.height);
       // 前排煤球压在最下沿，轻轻跳动；短手举起时也不伸入主要交火区域。
       g.fillStyle = C.near;
@@ -2617,9 +2622,9 @@ SA.Scenes = (() => {
   }
   const can = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
   const rgbaS = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
-  // 这些静态贴图只生成一次，随后反复作为图源。让浏览器优先在内存里制作它们，
-  // 避免第一次画雾和光晕时，在战场主画布上同时初始化多种渐变与缩放。逐帧绘制仍用原上下文。
-  const textureContext = c => c.getContext('2d', { willReadFrequently: true });
+  // 这些静态贴图只生成一次，随后反复作为图源。纹理只写入和绘制，不读取像素，
+  // 保留 GPU 光栅路径，避免浏览器把它们降为面向 CPU 读回的上下文。
+  const textureContext = c => c.getContext('2d');
   // 虚化：先画在 1/k 的小画布上，再分两步平滑放大 —— 便宜，也不依赖 ctx.filter（Safari 没有）
   function soften(w, h, k, paint) {
     const s = can(w / k, h / k), sx = textureContext(s); sx.scale(1 / k, 1 / k); paint(sx);
@@ -2627,11 +2632,10 @@ SA.Scenes = (() => {
     const c = can(w, h), cx = textureContext(c); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high'; cx.drawImage(m, 0, 0, w, h);
     return c;
   }
-  // 轻量单步柔化：仅生成 1/k 小图，交由绘制阶段 GPU 双线性拉伸还原柔焦，显著削减首帧创建耗时与显存
-  function fastSoften(img, k = 2.5) {
-    const c = can(img.width / k, img.height / k), cx = textureContext(c);
-    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'medium';
-    cx.drawImage(img, 0, 0, c.width, c.height);
+  // 轻量单步柔化：只生成 1/k 小图，绘制阶段再由 GPU 双线性拉伸，避免近景首帧创建完整尺寸中间画布。
+  function fastSoften(w, h, k, paint) {
+    const c = can(w / k, h / k), cx = textureContext(c);
+    cx.scale(1 / k, 1 / k); paint(cx);
     return c;
   }
   // 光晕贴图：按颜色缓存的径向渐变（中心实、边缘柔和衰减）；黑色的同一张图就是软影子
@@ -2787,7 +2791,7 @@ SA.Scenes = (() => {
   function nearImg(S, i, s) {
     S.fxNear = S.fxNear || [];
     const o = S.fx.near[i], [w, h, paint] = NEAR[o.kind], m = S.fxNear[i] || (S.fxNear[i] = {});
-    if (!m.src) m.src = soften(w, h, o.blur || 7, (x) => paint(x, S.fx.nearCol, rng(31 + i * 17)));
+    if (!m.src) m.src = fastSoften(w, h, o.blur || 7, (x) => paint(x, S.fx.nearCol, rng(31 + i * 17)));
     const out = m.out || (m.out = { img: m.src, w: 0, h: 0 });
     out.img = m.src; out.w = Math.round(w * s); out.h = Math.round(h * s);
     return out;
@@ -2900,15 +2904,31 @@ SA.Scenes = (() => {
     }
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     // 超近景剪影：视差 2.1 倍（比车快一倍多），挡到车或准星时很快淡到 0.2
-    const PAR = 2.1, per = 3600, keep = c.cars.map(k => ({ x0: (k.x0 - c.camx) * Z, x1: (k.x1 - c.camx) * Z, y0: (k.y0 - c.camy) * Z, y1: (k.y1 - c.camy) * Z }));
-    if (c.aim) { const ax = (c.aim[0] - c.camx) * Z, ay = (c.aim[1] - c.camy) * Z; keep.push({ x0: ax - 40 * Z, x1: ax + 40 * Z, y0: ay - 40 * Z, y1: ay + 40 * Z }); }
+    const PAR = 2.1, per = 3600, keep = st.keep || (st.keep = []);
+    let keepN = 0;
+    for (const car of c.cars) {
+      const box = keep[keepN] || (keep[keepN] = {});
+      box.x0 = (car.x0 - c.camx) * Z; box.x1 = (car.x1 - c.camx) * Z;
+      box.y0 = (car.y0 - c.camy) * Z; box.y1 = (car.y1 - c.camy) * Z;
+      keepN++;
+    }
+    if (c.aim) {
+      const ax = (c.aim[0] - c.camx) * Z, ay = (c.aim[1] - c.camy) * Z, box = keep[keepN] || (keep[keepN] = {});
+      box.x0 = ax - 40 * Z; box.x1 = ax + 40 * Z; box.y0 = ay - 40 * Z; box.y1 = ay + 40 * Z;
+      keepN++;
+    }
+    keep.length = keepN;
+    // 复用一个遮挡判断框。它只在本次同步绘制中使用，不会被 keep 保存，
+    // 因而可以避免每个近景对象每帧新建临时对象。
+    const nearBox = st.nearBox || (st.nearBox = {});
     (F.near || []).forEach((o, i) => {
       if (o.kind === 'heads' && c.opts?.qualifier != null) return;
       const { img, w, h } = nearImg(S, i, (c.dpx || Z) * Math.max(0.8, Math.min(1.2, c.zoom || 1)) * (o.s || 1));
       const x = (((o.u - c.camx * PAR) % per + per) % per - 900) * Z;
       if (x > W2 || x + w < 0) return;
-      const y = o.top ? -(o.dy || 0) * Z : H2 - h + (o.dy || 0) * Z, box = { x0: x + w * 0.1, x1: x + w * 0.9, y0: y + h * 0.1, y1: y + h };
-      const tgt = keep.some(k => overlap(box, k)) ? 0.2 : 1, cur = st.fade[i] == null ? tgt : st.fade[i];
+      const y = o.top ? -(o.dy || 0) * Z : H2 - h + (o.dy || 0) * Z;
+      nearBox.x0 = x + w * 0.1; nearBox.x1 = x + w * 0.9; nearBox.y0 = y + h * 0.1; nearBox.y1 = y + h;
+      const tgt = keep.some(k => overlap(nearBox, k)) ? 0.2 : 1, cur = st.fade[i] == null ? tgt : st.fade[i];
       st.fade[i] = cur + (tgt - cur) * Math.min(1, dt * 7);
       g.globalAlpha = (o.a || 0.94) * st.fade[i];
       const sway = o.sway ? Math.sin(c.t * 0.8 + i * 1.7) * o.sway * h * 0.35 : 0;

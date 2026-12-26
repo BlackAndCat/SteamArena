@@ -177,8 +177,10 @@ SA.Audio = (() => {
   // 默认音效 0.70 × 0.82 = 0.574，配乐 0.34。只在混音时应用，不改玩家滑杆。
   const SFX_BOOST = 0.82;
   const MUSIC_LEVEL = 0.34;
-  const set = { master: 1, sfx: 0.7, ui: 0.6, mute: false };
+  const set = { master: 1, music: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
+  const clampVol = (v, fallback) => Number.isFinite(Number(v)) ? Math.max(0, Math.min(1, Number(v))) : fallback;
+  set.master = clampVol(set.master, 1); set.music = clampVol(set.music, 1); set.sfx = clampVol(set.sfx, 0.7); set.ui = clampVol(set.ui, 0.6);
   let ctx = null, out = null, buses = null, yard = null, musicEQ = null, sceneGate = null, trim = null;
   const cinematicUsers = new Set();
   let mixUsers = 0;
@@ -209,7 +211,8 @@ SA.Audio = (() => {
     trim = ctx.createGain(); trim.gain.value = OUTPUT_TRIM;
     out = ctx.createGain(); out.connect(comp); comp.connect(trim); trim.connect(ctx.destination);
     // 短曲和长曲一样受总音量与静音控制。短曲绕过长曲的淡出、震耳低通和战场混响。
-    buses = { sfx: ctx.createGain(), ui: ctx.createGain(), cinema: ctx.createGain(), score: out };
+    const scoreGain = ctx.createGain(); scoreGain.connect(out);
+    buses = { sfx: ctx.createGain(), ui: ctx.createGain(), cinema: ctx.createGain(), score: scoreGain };
     // 分镜和判胜只控制战场声音。广播与耳鸣另受音效音量控制。
     sceneGate = ctx.createGain();
     // 受震后的听觉变化要同时覆盖看台、引擎、炮声以及场馆反射。平时截止点在奈奎斯特频率，完整通带。
@@ -233,7 +236,7 @@ SA.Audio = (() => {
   // 部分嵌入式 WebKit 只有原生媒体播放。没有压缩器时保留更多混音余量。
   function clipVolume(info) {
     const route = BANK[info.name].bus;
-    const bus = route === 'score' ? 1 : route === 'ui' ? set.ui : set.sfx * SFX_BOOST;
+    const bus = route === 'score' ? set.music : route === 'ui' ? set.ui : set.sfx * SFX_BOOST;
     return set.mute ? 0 : Math.max(0, Math.min(1, info.vol * set.master * bus * 0.65));
   }
   function apply() {
@@ -245,10 +248,13 @@ SA.Audio = (() => {
     out.gain.value = set.mute ? 0 : set.master;
     buses.sfx.gain.value = buses.cinema.gain.value = set.sfx * SFX_BOOST;
     buses.ui.gain.value = set.ui;
+    if (buses.score) buses.score.gain.value = set.music;
+    if (buses.music) buses.music.gain.value = set.music;
   }
   function settings(patch) {
     if (patch) {
       Object.assign(set, patch);
+      set.master = clampVol(set.master, 1); set.music = clampVol(set.music, 1); set.sfx = clampVol(set.sfx, 0.7); set.ui = clampVol(set.ui, 0.6);
       try { localStorage.setItem(KEY, JSON.stringify(set)); } catch (e) { /* 存不了就只在本次生效 */ }
       apply();
       if (patch.mute) stopEffects();
@@ -284,6 +290,7 @@ SA.Audio = (() => {
       buses.sfx.disconnect(sceneGate);
       buses.sfx.connect(musicEQ).connect(sceneGate);
       buses.music = c.createGain();
+      buses.music.gain.value = set.music;
       buses.music.connect(out);
     }
     // 两首曲目交叠时各自走独立包络，旧曲的淡出不能压低新曲。
@@ -317,7 +324,7 @@ SA.Audio = (() => {
     const levelAt = (now) => envelope ? envelope.from + (level - envelope.from) * Math.max(0, Math.min(1, (now - envelope.at) / envelope.seconds)) : level;
     const clock = () => mix ? ctx.currentTime : performance.now() / 1000;
     let fadeFrame, releaseTimer;
-    const volume = () => { clip.volume = mix ? 1 : (set.mute ? 0 : Math.max(0, Math.min(1, set.master * MUSIC_LEVEL * levelAt(clock())))); };
+    const volume = () => { clip.volume = mix ? 1 : (set.mute ? 0 : Math.max(0, Math.min(1, set.master * set.music * MUSIC_LEVEL * levelAt(clock())))); };
     musicVolumes.add(volume);
     volume();
     // 浏览器异步缓冲期间不提前消耗淡入时长，等音轨真正开始播放后再从起点平滑淡入。
@@ -804,6 +811,7 @@ SA.Audio = (() => {
     // 连射会把场地反射铺满整段旋律。试听时少送回声，近声的方位和起音保持不变。
     send.gain.value = level * (buses.music ? 0.45 : 1);
     source.connect(send); send.connect(yard.room);
+    return send;
   }
 
   // o：x（0～1，屏幕上的横向位置 → 左右声道）、vol（0～1 额外音量）、pitch（音高倍率）、v（指定变体）
@@ -881,12 +889,13 @@ SA.Audio = (() => {
     if (rapid) g.gain.setTargetAtTime(0, now + 0.075, 0.038);
     // 自动结算前收住长欢呼和迟来的跟声。每条声部共用留场终点，暂停或手动离场仍立即清理。
     if (o.endIn > 0) g.gain.setTargetAtTime(0, now + Math.max(0, o.endIn - 0.96), 0.285);
+    const nodes = [src, g];
     let node = src;
     // o.lp：低通（Hz），滤掉刺耳的高频（履带、脚步用）
     const lp = rapid ? Math.min(o.lp || 18000, 5800) : o.lp;
-    if (lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5; node.connect(f); node = f; }
+    if (lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5; node.connect(f); node = f; nodes.push(f); }
     node.connect(g); node = g;
-    if (o.space && !sample) reflect(g, o.space, o.stand);
+    if (o.space && !sample) { const send = reflect(g, o.space, o.stand); if (send) nodes.push(send); }
     // 连破后立即分胜负时，上一声反应让位给完整胜利人声。只淡出已响的观众，不动炮尾和现场底声。
     if ((name.startsWith('trial.venue.') || name.startsWith('war.voice.')) && name.endsWith('.win')) {
       for (const old of voices.values()) {
@@ -909,12 +918,16 @@ SA.Audio = (() => {
         shot.g.gain.setTargetAtTime(shot.g.gain.value * (steel ? 0.27 : 0.48), now, steel ? 0.014 : 0.025);
       }
     }
-    if (Number.isFinite(o.x) && c.createStereoPanner) { const pan = c.createStereoPanner(); pan.pan.value = Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)); node.connect(pan); node = pan; }
+    if (Number.isFinite(o.x) && c.createStereoPanner) { const pan = c.createStereoPanner(); pan.pan.value = Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)); node.connect(pan); node = pan; nodes.push(pan); }
     const cue = name.startsWith('mechanism.') || name === 'steam.hiss';
     node.connect(buses[b.bus || (o.ambient ? 'ambient' : cue ? 'sfx' : 'field')]);
     live.set(name, n + 1);
-    voices.set(src, { g, priority, name, started: now });
-    src.onended = () => { voices.delete(src); live.set(name, Math.max(0, (live.get(name) || 1) - 1)); };
+    voices.set(src, { g, priority, name, started: now, nodes });
+    src.onended = () => {
+      voices.delete(src);
+      live.set(name, Math.max(0, (live.get(name) || 1) - 1));
+      for (const item of nodes) { try { item.disconnect(); } catch (_) { /* 已断开的节点无需再次处理。 */ } }
+    };
     // 分镜的闭锁和看台跟声可提前排在音频时钟上。暂停会和普通一次声一起取消它们。
     src.start(now + Math.max(0, o.delay || 0), o.offset || 0);
     if (o.stopIn > 0) src.stop(now + o.stopIn + 0.01);
@@ -940,6 +953,10 @@ SA.Audio = (() => {
     node.connect(buses[b.bus || 'ambient']);
     // 履带与看台从随机位置切入，避免两车同步刮擦或每次进场总听见相同的一段人群声。
     const varyStart = name.startsWith('war.amb.') || name === 'trial.yard.tread' || name === 'trial.track.roll' || name === 'trial.track.idle' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed';
+    src.onended = () => {
+      try { src.disconnect(); lp.disconnect(); g.disconnect(); pan?.disconnect(); } catch (_) { /* 结束回收允许节点已经断开。 */ }
+      if (loops.get(key)?.src === src) loops.delete(key);
+    };
     src.start(0, varyStart && (SA.RELEASE || !SA.queenPreview) ? Math.random() * buf.duration : 0);
     loops.set(key, { src, g, pan, lp, base });
   }
@@ -981,7 +998,12 @@ SA.Audio = (() => {
     duck(0);
     const now = ctx.currentTime;
     // 淡出后丢弃这场的响应，恢复时新建空的卷积器，旧尾音不会重新响起来。
-    if (yard) { yard.tail.gain.setTargetAtTime(0, now, 0.012); yard = null; }
+    if (yard) {
+      const oldYard = yard;
+      oldYard.tail.gain.setTargetAtTime(0, now, 0.012);
+      yard = null;
+      try { oldYard.room.disconnect(); oldYard.tail.disconnect(); } catch (_) { /* 回声总线已经断开时无需重复处理。 */ }
+    }
     for (const [src, info] of voices) {
       if (BANK[info.name].bus === 'ui') continue;
       info.g.gain.setTargetAtTime(0, now, 0.012);
@@ -1003,6 +1025,8 @@ SA.Audio = (() => {
       gain.gain.linearRampToValueAtTime(0.12, at + 0.005);
       gain.gain.exponentialRampToValueAtTime(0.0001, end);
       tone.connect(gain).connect(buses.ui);
+      // 短音结束后主动断开节点，避免频繁揭晓奖励时把已结束的节点链留到 GC 扫描。
+      tone.onended = () => { try { tone.disconnect(); gain.disconnect(); } catch (_) {} };
       tone.start(at); tone.stop(end);
     });
   }
@@ -1055,7 +1079,8 @@ SA.Audio = (() => {
   }
   // 厚实低频轰鸣层（Sub-bass）：大爆炸与重炮击发叠加潜深次低音 + 低通气浪轰鸣，走 sfx 总线严格遵守静音与音量。
   let subNoiseBuf = null;
-  let lastSubAt = 0;
+  // 音频上下文刚解锁时 currentTime 可能仍小于 45ms，首个重击不能被误判为重复声部。
+  let lastSubAt = -Infinity;
   function subBoom(intensity = 1, delay = 0) {
     if (set.mute || !set.master || !set.sfx) return;
     const c = ensure();

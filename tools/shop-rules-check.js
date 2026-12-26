@@ -79,7 +79,8 @@ function run() {
     SA.Camp.win();
   }
   assert(SA.Camp.has('shop') && !SA.Camp.has('street') && SA.S.buyable('track'));
-  assert(SA.S.buyable('cannon_s') && SA.S.buyable('tank_s') && SA.S.buyable('tank_tall') && SA.S.buyable('cannon_m'));
+  assert(SA.S.buyable('cannon_s') && SA.S.buyable('plate') && SA.S.buyable('bucket') && SA.S.buyable('tank_s'));
+  for (const id of ['boiler', 'armor', 'tank_tall', 'cannon_m', 'water', 'mg']) denied(SA, id); // 尚未打赢对应关卡或晋级前不提前售卖。
   denied(SA, 'mortar_s'); // 选打的小臼炮未包含在海选补给中。
   assert.strictEqual(SA.S.invCount('cannon_s'), 1, '首胜实物应只发一件');
   assert.strictEqual(SA.S.invCount('tank_s'), 1, '第三场实物应只发一件');

@@ -181,6 +181,17 @@ function run() {
       if (!open.length) break;
       assert(open.filter(e => e.number).length <= 1, '同一次晋级不应揭晓整组可选对手');
       const entry = open[0], kind = entry.mode;
+      if (entry.honorExtra) {
+        const beforeLocation = location();
+        entry.start();
+        assert(opts && opts.honorExtra, '新增荣誉赛开战参数异常：' + entry.key);
+        const first = result(true);
+        SA.S.settleBattle(first);
+        assert.equal(SA.S.d.camp.honorWon?.[entry.key], true, '新增荣誉赛未记首胜：' + entry.key);
+        rejectDuplicate(first);
+        assert.equal(location(), beforeLocation, '新增荣誉赛推进冠军：' + entry.key);
+        continue;
+      }
       const stage = stages.find(st => stageKey(st) === String(entry.key));
       const side = stage ? null : SA.Side.find(entry.key)?.ep;
       assert(stage || side, '未知可选场：' + entry.key);
@@ -196,11 +207,12 @@ function run() {
 
   // 商业赛从独立合同付钱。胜负、平局和重复战报都不能改变原车首胜、物品或解锁。
   function clearCommercial() {
-    for (const { rank } of SA.S.arenaEntries('commercial')) {
+    for (const { rank } of SA.S.arenaEntries('commercial').filter(e => e.commercialTier != null)) {
       for (const outcome of ['loss', 'draw', 'win']) {
-        const entry = SA.S.arenaEntries('commercial')[rank - 1];
+        const offers = SA.S.arenaEntries('commercial').filter(e => e.commercialTier != null);
+        const entry = offers[rank - 1];
         if (entry.lock) {
-          assert(SA.S.arenaEntries('commercial').every(offer => offer.lock), '商业暂停必须同时拦下所有档');
+          assert(offers.every(offer => offer.lock), '商业暂停必须同时拦下所有档');
           return;
         }
         assert(entry.replay && !entry.gifts.length && !entry.gift);
@@ -307,7 +319,8 @@ function run() {
   assert.equal(visited.size, 34);
   assert.equal(optional.size, 25);
   assert.equal(sideWon.size, 13);
-  assert.equal(SA.S.d.wins, 34 + 13 + 3, '教程、原关卡、支线与独立海选的胜场应分别记入');
+  const honorExtraCount = (SA.RULES.league?.honorExtras || []).length;
+  assert.equal(SA.S.d.wins, 34 + 13 + 3 + honorExtraCount, '教程、原关卡、支线、新增荣誉赛与独立海选的胜场应分别记入');
   assert(sides.every(ep => SA.Side.won(ep.id)), '额外挑战未全部完成');
   const active = Object.keys(SA.MODULES).filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id));
   assert.equal(active.length, 56);

@@ -278,20 +278,38 @@ SA.Animals = (() => {
     }
   }
 
+  // 统一计算猫球某一侧小圆球爪的毛色与局部锚点，保证身体静态爪与伸爪动画共用同一图层坐标。
+  function pawGeom(id, p, s) {
+    const foot = ['tux','beagle','shiba','puppy','sheepdog'].includes(id) ? fur.ivory : id==='siam'||id==='nuts'?fur.cocoa:p;
+    const u = s * (id==='pendulum' ? 0.53 : 0.79);
+    const v = id==='pendulum' ? -0.75 : id==='tin' ? 0.4 : 0.58;
+    return { foot, u, v };
+  }
+
   // 核心帧以脚底为锚。pose='picked'/'thrown' 时脱离道具窝、身子微垂长、画动漫画风 > < 小箭头眼并扑腾小爪。
-  function sprite(id, r, flick, blink, look, pose = '') {
-    const key = [id,r,+flick,+blink,look,pose].join('/');
+  // hidePaw=-1|1 时隐藏对应一侧静态圆球爪，改由 paw() 动态图层接管该侧伸爪动作，避免出现“第三只爪子”。
+  function sprite(id, r, flick, blink, look, pose = '', hidePaw = 0) {
+    const key = [id,r,+flick,+blink,look,pose,hidePaw].join('/');
     if (cache.has(key)) return cache.get(key);
     const c = canvas(5*r, 4*r, r, 2.5*r, 2.5*r), { E, L, Rt } = c;
     const cat = id in cats || id in workshopCats, dog = id in dogs, carried = pose === 'picked' || pose === 'thrown';
-    const prop = id in workshopCats && !carried;
+    const spooked = pose === 'scared' || pose === 'grumpy';
+    const prop = id in workshopCats && !carried && !spooked;
     const p = fur[coats[id]], skin = (_, l) => p[l];
-    const asleep = !carried && (id === 'gear' || id === 'pipe');
-    const watching = !carried && (id==='pendulum' || id==='calico');
-    const expr = asleep || blink ? 'blink' : watching ? 'shock' : id === 'tabby' ? 'sleepy' : id === 'thread' ? 'angry' : 'normal';
+    const asleep = !carried && !spooked && (id === 'gear' || id === 'pipe');
+    const watching = !carried && !spooked && (id==='pendulum' || id==='calico');
+    const expr = pose === 'scared' ? 'shock' : pose === 'grumpy' ? 'angry'
+      : asleep || blink ? 'blink' : watching ? 'shock' : id === 'tabby' ? 'sleepy' : id === 'thread' ? 'angry' : 'normal';
     if (prop) workshop(c, id, false, flick);
     tail(c, id, p, flick);
-    if ((id!=='pendulum' && id!=='box') || carried) ears(c, id, p, cat, flick);
+    if ((id!=='pendulum' && id!=='box') || carried || spooked) ears(c, id, p, cat, flick);
+    if (pose === 'scared') {
+      // 受惊炸毛：身周立起几撮细毛尖
+      for (let j = 0; j < 10; j++) {
+        const a = Math.PI * (0.1 + j * 0.8 / 9), x = Math.cos(a), y = -Math.sin(a);
+        L(x * 0.86, y * 0.86, x * 1.18, y * 1.18, p[level(x, y)], 0.06);
+      }
+    }
     if (['snow','feather','sheepdog','lamb','hedgehog'].includes(id)) {
       // 长毛团、羊毛卷和刺猬背刺分别用短绒、半圆和锥形剪影。
       for (let j=0;j<18;j++) {
@@ -301,7 +319,7 @@ SA.Animals = (() => {
         else L(x*0.9,y*0.9,x*1.19+0.1,y*(id==='hedgehog'?1.32:1.12),p[level(x,y)],0.07);
       }
     }
-    body(c,'A',p,pose==='picked'?1.12:pose==='thrown'?1.04:asleep?(flick?0.98:0.92):1,skin);
+    body(c,'A',p,pose==='picked'?1.12:pose==='thrown'?1.04:pose==='scared'?1.08:pose==='grumpy'?0.94:asleep?(flick?0.98:0.92):1,skin);
     markings(c,id,p);
     if (carried) {
       // 动漫画风两个小箭头眼睛 > < ：深毛色用亮奶白箭头配深边，浅毛色用炭黑箭头配暖白高光
@@ -324,10 +342,12 @@ SA.Animals = (() => {
       if ((cat || id==='mouse') && (id!=='box' || carried)) {
         L(s*0.81,0.1,s*1.23,0.03,ink); L(s*0.8,0.22,s*1.23,0.29,ink);
       }
-      const foot = ['tux','beagle','shiba','puppy','sheepdog'].includes(id) ? fur.ivory : id==='siam'||id==='nuts'?fur.cocoa:p;
-      const kick = carried ? ((flick ? s > 0 : s < 0) ? -0.26 : 0.22) : 0;
-      const u = carried ? s * 0.88 : s*(id==='pendulum'?0.53:0.79);
-      const v = carried ? 0.50 + kick : (id==='pendulum'?-0.75:id==='tin'?0.4:0.58);
+      // 正在向 s 侧伸爪拍按钮时，把该侧静态小圆球爪拆层隐藏，由动态 paw() 接管该爪子的运动。
+      if (hidePaw && s === hidePaw && !carried && !spooked) continue;
+      const { foot, u: baseU, v: baseV } = pawGeom(id, p, s);
+      const kick = (carried || spooked) ? ((flick ? s > 0 : s < 0) ? -0.26 : 0.22) : 0;
+      const u = carried ? s * 0.88 : baseU;
+      const v = carried ? 0.50 + kick : spooked ? 0.54 + kick * 0.7 : baseV;
       E(u,v,0.29,0.26,foot[0]); arm(c,[u,v],(_,l)=>foot[l],false);
     }
     if (dog || id==='fox' || id==='hedgehog') E(0,0.31,0.21,0.15,ink);
@@ -365,13 +385,31 @@ SA.Animals = (() => {
       L(1.21,y,1.21,y+0.13,ink);
     }
     if (prop) workshop(c, id, true, flick);
+    if (pose === 'scared') {
+      // 惊恐感叹号 !（红边亮黄，一眼可见）
+      Rt(-0.18, -2.18, 0.18, -1.48, ink);
+      Rt(-0.11, -2.11, 0.11, -1.55, '#ffe15a');
+      Rt(-0.16, -1.40, 0.16, -1.16, ink);
+      Rt(-0.10, -1.34, 0.10, -1.22, '#ffe15a');
+    } else if (pose === 'grumpy') {
+      // 不满怒气符号 💢 放在猫脑袋正上方（深边红心，醒目清晰）
+      const gx = 0, gy = -1.68;
+      L(gx - 0.30, gy - 0.30, gx - 0.08, gy - 0.08, ink, 0.16);
+      L(gx + 0.30, gy - 0.30, gx + 0.08, gy - 0.08, ink, 0.16);
+      L(gx - 0.30, gy + 0.30, gx - 0.08, gy + 0.08, ink, 0.16);
+      L(gx + 0.30, gy + 0.30, gx + 0.08, gy + 0.08, ink, 0.16);
+      L(gx - 0.28, gy - 0.28, gx - 0.08, gy - 0.08, '#f04e3c', 0.10);
+      L(gx + 0.28, gy - 0.28, gx + 0.08, gy - 0.08, '#f04e3c', 0.10);
+      L(gx - 0.28, gy + 0.28, gx - 0.08, gy + 0.08, '#f04e3c', 0.10);
+      L(gx + 0.28, gy + 0.28, gx + 0.08, gy + 0.08, '#f04e3c', 0.10);
+    }
     c.outline();
     const image = c.toCanvas();
     cache.set(key,image);
     return image;
   }
 
-  // 绘制时仅根据时间挑已有姿态。pose 可选 'picked' / 'thrown'，支持拎起摆动与抛飞压扁缩放。
+  // 绘制时仅根据时间挑已有姿态。pose 可选 'picked' / 'thrown'，支持拎起摆动与抛飞压扁缩放；xf.hidePaw 可拆层隐藏指定侧静态爪。
   function paint(g,id,x,y,r,t,look=1,pose='',xf=null) {
     r = Math.round(r);
     const size = Math.max(5, Math.min(19, r));
@@ -379,10 +417,11 @@ SA.Animals = (() => {
     const period = pose === 'picked' ? 0.16 : pose === 'thrown' ? 0.22 : (id==='puppy'?0.42:2.4);
     const duty = pose === 'picked' ? 0.08 : pose === 'thrown' ? 0.11 : (id==='puppy'?0.21:0.56);
     const flick = (clock % period) < duty;
-    const image = sprite(id,size,flick,!pose && clock%3.67<0.13,look<0?-1:1,pose);
+    const hidePaw = xf?.hidePaw ? (xf.hidePaw < 0 ? -1 : 1) : 0;
+    const image = sprite(id,size,flick,!pose && clock%3.67<0.13,look<0?-1:1,pose,hidePaw);
     g.save();
     g.imageSmoothingEnabled = false;
-    if (xf && (xf.angle || xf.sx !== 1 || xf.sy !== 1)) {
+    if (xf && (xf.angle || (xf.sx != null && xf.sx !== 1) || (xf.sy != null && xf.sy !== 1))) {
       g.translate(Math.round(x), Math.round(y));
       if (xf.angle) g.rotate(xf.angle);
       g.scale(xf.sx || 1, xf.sy || 1);
@@ -393,26 +432,39 @@ SA.Animals = (() => {
     g.restore();
   }
 
-  // 探爪用屏幕坐标，毛色沿用这只猫的明暗面。先画整条轮廓，再补脚尖、趾缝和肉垫。
-  function paw(g, id, x, y, tx, ty, reach) {
+  // 动态探爪图层：精确从被隐藏的那一侧小圆球爪原位出发，拉出同色小爪去拍目标再收回原位，绝不出现第三只爪。
+  function paw(g, id, x, y, tx, ty, reach, r = 27) {
     const p = fur[coats[id]], dir = Math.sign(tx - x) || 1;
-    x += 16 * dir; y -= 21;
-    const dx = (tx - x) * reach, dy = (ty - y) * reach;
+    const { foot, u, v } = pawGeom(id, p, dir);
+    // 身体球心在 (x, y - r)，与 sprite() 的 (2.5*r, 2.5*r) 锚点完全对齐。
+    const sx = x + u * r;
+    const sy = (y - r) + v * r;
+    const dx = (tx - sx) * reach, dy = (ty - sy) * reach;
+    const scale = Math.max(0.65, r / 27);
+    const armOut = Math.round(9 * scale), armIn = Math.round(6 * scale);
     const dot = (a, b, w, h, col) => {
       g.fillStyle = col;
-      g.fillRect(Math.round(a - w / 2), Math.round(b - h / 2), w, h);
+      g.fillRect(Math.round(a - w / 2), Math.round(b - h / 2), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
     };
+    const steps = Math.max(6, Math.ceil(Math.hypot(dx, dy) / 2.2));
     for (const edge of [true, false]) {
-      for (let i = 0; i <= 22; i++) {
-        const f = i / 22, a = x + dx * f, b = y + dy * f - 8 * f * (1 - f);
-        dot(a, b, edge ? 12 : 9, edge ? 12 : 9, edge ? ink : p[1]);
-        if (!edge) dot(a, b - 3, 4, 2, p[2]);
+      for (let i = 0; i <= steps; i++) {
+        const f = i / steps;
+        const lift = Math.sin(f * Math.PI) * 7 * reach * scale;
+        const a = sx + dx * f, b = sy + dy * f - lift;
+        dot(a, b, edge ? armOut : armIn, edge ? armOut : armIn, edge ? ink : foot[1]);
+        if (!edge) dot(a, b - 1.5 * scale, armIn * 0.55, Math.max(1, 2 * scale), foot[2]);
       }
     }
-    x += dx; y += dy;
-    for (const [w, h, col] of [[18, 12, ink], [12, 16, ink], [14, 10, p[2]], [10, 12, p[2]]]) dot(x, y, w, h, col);
-    for (const i of [-1, 0, 1]) dot(x + i * 4, y - 3 + Math.abs(i), 3, 3, pink);
-    dot(x, y + 2, 6, 4, pink);
+    // 末端圆球爪（尺寸与身体原本的小圆球爪一致，带粉红肉垫）
+    const ex = sx + dx, ey = sy + dy;
+    const pw = 14 * scale, ph = 11 * scale;
+    for (const [w, h, col] of [
+      [pw + 3, ph + 1, ink], [pw, ph + 4, ink],
+      [pw, ph - 1, foot[1]], [pw - 3, ph + 1, foot[2]],
+    ]) dot(ex, ey, w, h, col);
+    for (const i of [-1, 0, 1]) dot(ex + i * 3.2 * scale, ey - 2.2 * scale + Math.abs(i) * 0.9 * scale, 2.4 * scale, 2.4 * scale, pink);
+    dot(ex, ey + 1.5 * scale, 4.6 * scale, 3 * scale, pink);
   }
   return { paint, paw, cats: Object.keys(cats), dogs: Object.keys(dogs), workshopCats: Object.keys(workshopCats) };
 })();

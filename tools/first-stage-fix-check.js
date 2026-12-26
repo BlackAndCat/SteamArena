@@ -102,11 +102,11 @@ function run() {
   const unlocked = third.unlocks[0].u;
   assert(!unlocked.grid);
   assert.deepStrictEqual(Array.from(unlocked.feat), ['shop']);
-  assert.deepStrictEqual(Array.from(unlocked.mods), ['bucket', 'tank_s', 'tank_tall']);
+  assert.deepStrictEqual(Array.from(unlocked.mods), ['bucket', 'tank_s']);
   assert.deepStrictEqual({ ...d.inv }, { plate: 2, bucket: 1, tank_s: 1 });
-  for (const id of ['cannon_s', 'boiler', 'tank_s', 'tank_tall', 'cannon_m']) assert(SA.S.buyable(id), `首开商店缺少 ${id}`);
+  for (const id of ['track', 'boiler_s', 'mg_s', 'cannon_s', 'plate', 'bucket', 'tank_s']) assert(SA.S.buyable(id), `首开商店缺少 ${id}`);
   assert(!SA.S.buyable('open_frame'), '镂空框架应延后到快通关前解锁');
-  for (const id of ['mg', 'water', 'cockpit_pair']) assert(!SA.S.buyable(id), `首开商店提前出售 ${id}`);
+  for (const id of ['boiler', 'armor', 'tank_tall', 'cannon_m', 'mg', 'water', 'cockpit_pair']) assert(!SA.S.buyable(id), `首开商店提前出售未解锁模块 ${id}`);
   // 尚未击败熟铁晋级车，即使持有高档锭也不能提前缴获熟铁件。
   assert(!SA.Camp.claimSalvage({ id: 'mg_s', mt: 2 }, third.received));
   assert(SA.Camp.claimSalvage({ id: 'mg_s', mt: 1 }, third.received));
@@ -124,7 +124,7 @@ function run() {
   assert(SA.Camp.has('shop') && SA.Camp.has('bank'));
   assert.deepStrictEqual(Array.from(fourth.received, x => [x.id, x.mt]), [['mortar', 1], ['cannon', 2]]);
   assert(SA.Camp.has('street') && !SA.Camp.has('blueprints'));
-  for (const id of ['armor_heavy', 'autoloader', 'side_cannon']) assert(SA.S.buyable(id) && !SA.S.invCount(id), id + ' 只开放选购');
+  for (const id of ['tank_tall', 'cannon_m', 'boiler', 'armor', 'armor_heavy', 'autoloader', 'side_cannon']) assert(SA.S.buyable(id) && !SA.S.invCount(id), id + ' 只开放选购');
   assert.equal(SA.S.invCount('cannon', 2), 1);
   assert.equal(SA.S.invCount('cockpit_pair'), 0, '未挑战双管哨兵就获得了联合驾驶舱');
   const fifth = SA.Camp.win();

@@ -8,6 +8,7 @@ SA.V = (() => {
   const hullConfig = SA.Config.get('hulls') || {};
   const HULL_LIST = Array.isArray(hullConfig.hulls) ? hullConfig.hulls : [];
   const HULLS = Object.fromEntries(HULL_LIST.map(hull => [hull.id, hull]));
+  const VEHICLE_HULLS = hullConfig.vehicleHulls || {};
   const DEFAULT_HULL = HULLS.rocket ? 'rocket' : HULL_LIST[0]?.id || null;
   // 老存档、作者车及未记录安装顺序的蓝图沿用原组序。新装武器按装车先后排在其后。
   const GROUP_ORDER = ['cannon', 'cannon_m', 'mortar', 'mortar_s', 'mg', 'mg2', 'side_cannon',
@@ -241,31 +242,101 @@ SA.V = (() => {
     D: 'pressure_chamber', E: 'condenser', I: 'boss_core', Z: 'boss_lens', a: 'mortar_s', b: 'mg2', c: 'steamjet', d: 'periscope', e: 'autoloader', f: 'rangefinder', g: 'gyroscope'
   };
 
-  // 旧关卡车没有车体字段时，按历史对手的显著武器与包络就近归类。派系只参与内部选择，不进入界面。
-  function inferHullId(v, name = '') {
-    const text = String(name).toLowerCase();
-    const ids = new Set(); each(v, cell => ids.add(cell.id));
-    if (text.includes('维多利亚女王') || text.includes('victoria')) return 'victoria';
-    if (text.includes('攻城') || ids.has('cannon_giant')) return 'brunel';
-    if (text.includes('铁龟') || ids.has('armor_heavy') && ids.has('cannon_heavy')) return 'hadrian';
-    if (ids.has('bucket') || ids.has('spike') || ids.has('piston')) {
-      return ids.has('flamer') || ids.has('armor_heavy') ? 'lionheart' : ids.has('cannon') ? 'black_prince' : 'boudica';
+  // 严格检测载具在指定车体框架下的七项硬约束（忽略 hullLegacy），供游戏与后台博览馆共用。
+  function checkHullStrict(v, hullId = v?.hullId) {
+    const hull = HULLS[hullId] || hullOf(v);
+    if (!hull) return { ok: false, hullId: null, hullName: '—', issues: ['未知车体框架'] };
+    const cells = [];
+    let minC = Infinity, maxC = -Infinity, minR = Infinity, chMin = Infinity, chMax = -Infinity;
+    let weightKg = 0, cockpits = 0, weapons = 0;
+    const issues = [];
+    each(v, (cell, r, c, layer) => {
+      const f = fp(cell.id), m = M[cell.id];
+      cells.push({ cell, r, c, w: f.w, h: f.h, layer });
+      minC = Math.min(minC, c); maxC = Math.max(maxC, c + f.w); minR = Math.min(minR, r);
+      weightKg += SA.weightOf(cell);
+      if (m.layer === 'chassis') { chMin = Math.min(chMin, c); chMax = Math.max(chMax, c + f.w); }
+      if (SA.isCockpit(cell.id)) cockpits++;
+      if (SA.isGun(cell.id)) weapons++;
+    });
+    const width = minC < Infinity ? maxC - minC : 0;
+    const height = minR < Infinity ? K.ROWS - minR : 0;
+    const chassisSpan = chMin < Infinity ? chMax - chMin : 0;
+    // 满载总重包含煤水与零件重量，与 stats().overloadKg 保持完全同一口径。
+    const fullWeight = Math.round(weightKg + cells.reduce((sum, x) => {
+      const m = SA.mod(x.cell);
+      return sum + (m.water || 0) * (K.WATER_KG || 1) + (m.coal || 0) * (K.COAL_KG || 1);
+    }, 0));
+    const roundedWeight = Math.max(Math.round(weightKg), fullWeight);
+    if (!hullFree(hull)) {
+      const center = chMin < Infinity ? (chMin + chMax) / 2 : K.COLS / 2;
+      const cols = Math.min(K.COLS, hull.envelope?.cols ?? K.COLS);
+      const rows = Math.min(K.ROWS, hull.envelope?.rows ?? K.ROWS);
+      const c0 = Math.max(0, Math.min(K.COLS - cols, Math.round(center - cols / 2)));
+      const c1 = c0 + cols - 1, r0 = K.ROWS - rows, r1 = K.ROWS - 1;
+      if (hull.chassisMaxCols != null && chassisSpan > hull.chassisMaxCols) issues.push(`底盘跨度超限(${chassisSpan}>${hull.chassisMaxCols})`);
+      if (cells.some(x => x.c < c0 || x.c + x.w - 1 > c1 || x.r < r0 || x.r + x.h - 1 > r1)) {
+        issues.push(`超出包络(${width}×${height} > ${cols}×${rows})`);
+      }
+      if (hull.loadKg != null && roundedWeight > hull.loadKg) issues.push(`超重(${roundedWeight}kg>${hull.loadKg}kg)`);
+      const bOrder = ['boiler_s', 'boiler', 'boiler_l'];
+      for (const x of cells) {
+        const m = M[x.cell.id];
+        if (m.supply && hull.boilerMax && bOrder.indexOf(x.cell.id) > bOrder.indexOf(hull.boilerMax)) {
+          issues.push(`锅炉超阶(${x.cell.id}>${hull.boilerMax})`);
+        }
+        if (m.layer === 'ram' && hull.melee === 'none') issues.push(`禁近战(${x.cell.id})`);
+        if (SA.isGun(x.cell.id) && Array.isArray(hull.weapon?.allow) && !hull.weapon.allow.includes(weaponClass(x.cell.id))) {
+          issues.push(`武器类不许(${x.cell.id}:${weaponClass(x.cell.id)})`);
+        }
+      }
+      if (hull.cockpitMax != null && cockpits > hull.cockpitMax) issues.push(`驾驶舱超限(${cockpits}>${hull.cockpitMax})`);
+      if (hull.weapon?.max != null && weapons > hull.weapon.max) issues.push(`武器数超限(${weapons}>${hull.weapon.max})`);
     }
-    if (ids.has('harpoon') || ids.has('water_cannon')) return 'drake';
-    if (ids.has('mortar') || ids.has('mortar_s') || ids.has('rocket_rack')) return ids.has('cannon_giant') ? 'brunel' : 'agincourt';
-    const guns = [];
-    each(v, cell => { if (SA.isGun(cell.id)) guns.push(cell); });
-    if (guns.length >= 5) return 'victoria';
-    if (guns.length >= 4) return 'royal_sovereign';
-    if (guns.length >= 3) return 'victory';
-    if (ids.has('cannon_heavy') || ids.has('siege_cannon')) return 'nelson';
-    const occupied = [];
-    each(v, (cell, r, c) => occupied.push([r, c, fp(cell.id)]));
-    const width = occupied.length ? Math.max(...occupied.map(([, c, f]) => c + f.w)) - Math.min(...occupied.map(([, c]) => c)) : 0;
-    const height = occupied.length ? Math.max(...occupied.map(([r, , f]) => r + f.h)) : 0;
-    const fit = HULL_LIST.filter(hull => !hull.free && hull.envelope.cols >= width && hull.envelope.rows >= height)
-      .sort((a, b) => a.envelope.cols * a.envelope.rows - b.envelope.cols * b.envelope.rows);
-    return fit[0]?.id || DEFAULT_HULL;
+    return {
+      ok: issues.length === 0,
+      hullId: hull.id, hullName: hull.name, hullNameEn: hull.nameEn || hull.name, tier: hull.tier, faction: hull.faction, free: !!hull.free,
+      issues: [...new Set(issues)],
+      width, height, envCols: hull.envelope?.cols ?? K.COLS, envRows: hull.envelope?.rows ?? K.ROWS,
+      chassisSpan, chassisMaxCols: hull.chassisMaxCols ?? K.COLS,
+      weightKg: roundedWeight, loadKg: hull.loadKg ?? null,
+      weapons, weaponMax: hull.weapon?.max ?? null,
+      cockpits, cockpitMax: hull.cockpitMax ?? null,
+    };
+  }
+
+  // 为车辆显式绑定正式车体框架并解除 hullLegacy 绕过。
+  function assignHull(v, uidOrHullId = null) {
+    if (!v) return v;
+    const mapped = uidOrHullId && VEHICLE_HULLS[uidOrHullId] ? VEHICLE_HULLS[uidOrHullId]
+      : (uidOrHullId && HULLS[uidOrHullId] ? uidOrHullId : null);
+    v.hullId = mapped || inferHullId(v, v.name);
+    v.hullLegacy = false;
+    return v;
+  }
+
+  // 优先按严格七项硬约束匹配最贴合职能的正式框架，找不到正式框再回退至皇家工程院自由蓝图。
+  function inferHullId(v, name = '') {
+    const ids = new Set(); each(v, cell => ids.add(cell.id));
+    const guns = [], wclasses = new Set();
+    let hasRam = false;
+    each(v, cell => {
+      if (SA.isGun(cell.id)) { guns.push(cell); wclasses.add(weaponClass(cell.id)); }
+      if (M[cell.id]?.layer === 'ram') hasRam = true;
+    });
+    const prefFactions = [];
+    if (ids.has('cannon_giant')) prefFactions.push('turtle', 'artillery');
+    if (hasRam && (wclasses.has('flame') || wclasses.has('steam') || wclasses.has('scatter') || guns.length <= 2)) prefFactions.push('ram');
+    if (wclasses.has('special') || wclasses.has('flame') || wclasses.has('steam')) prefFactions.push('trickster', 'ram');
+    if (guns.length >= 4) prefFactions.push('multiturret', 'turtle', 'artillery');
+    if (wclasses.has('indirect')) prefFactions.push('artillery', 'multiturret', 'direct', 'turtle');
+    if (ids.has('armor_heavy') || ids.has('cannon_heavy') || ids.has('siege_cannon')) prefFactions.push('turtle', 'direct');
+    prefFactions.push('direct', 'multiturret', 'turtle', 'ram', 'trickster', 'artillery');
+    const rankOf = f => { const i = prefFactions.indexOf(f); return i < 0 ? 99 : i; };
+    const formal = HULL_LIST.filter(h => !h.free && checkHullStrict(v, h.id).ok)
+      .sort((a, b) => a.tier - b.tier || rankOf(a.faction) - rankOf(b.faction) || (a.envelope.cols * a.envelope.rows - b.envelope.cols * b.envelope.rows));
+    if (formal.length) return formal[0].id;
+    return HULLS.royal_free_frame ? 'royal_free_frame' : DEFAULT_HULL;
   }
   function normalizeHull(v) {
     if (!v.hullId || !HULLS[v.hullId]) { v.hullId = inferHullId(v, v.name); v.hullLegacy = true; }
@@ -571,6 +642,7 @@ SA.V = (() => {
         if (!kind || !alive(gun)) continue;
         const gf = fp(gun.id), rows = gunClearRows(gun.id, gr);
         if (kind === 'direct' && rows.includes(rr) && cc >= gc + gf.w) add(kind, rr, gc + gf.w, cc, gun);
+        if (kind === 'indirect' && rows.includes(rr) && cc === gc + gf.w) add(kind, rr, gc + gf.w, cc, gun);
         if (kind === 'indirect' && rr < gr && cc < gc + gf.w && cc + f.w > gc) add(kind, rr, Math.max(cc, gc), Math.min(cc + f.w, gc + gf.w), gun);
       }
     // 新装火炮自身的炮管行前方已有模块。
@@ -641,6 +713,9 @@ SA.V = (() => {
     const O = occ(v, 'body'), cells = box(r, c, w, h);
     const obstruction = workingSpace(O, id, r, c, floorRow(v));
     if (obstruction) return no(obstruction);
+    // 严格摆放必须拒绝挡住已有直射炮的落点。车间 canPut() 会显式放宽此项并返回黄色警示。
+    const frontConflict = fireFrontClearance(v, id, r, c, cell);
+    if (frontConflict?.kind === 'direct' && !allowFireConflict) return no(frontConflict.reason);
     const fireConflict = fireBlocked(v, id, r, c, cell);
     if (fireConflict && !allowFireConflict) return no(fireConflict.reason);
     if (m.layer === 'side') {
@@ -907,6 +982,8 @@ SA.V = (() => {
         if (m.layer === 'side') flag('body', r, c, '侧挂件必须放在侧挂层');
         const obstruction = workingSpace(O, cell.id, r, c, floor);
         if (obstruction) flag('body', r, c, obstruction);
+        const frontConflict = fireFrontClearance(v, cell.id, r, c, cell);
+        if (frontConflict?.kind === 'direct') flag('body', r, c, frontConflict.reason);
         const fireConflict = fireBlocked(v, cell.id, r, c, cell);
         if (fireConflict) flag('body', r, c, fireConflict.reason);
         const hullIssue = hullPlacementIssue(v, cell.id, r, c, cell);
@@ -1397,7 +1474,8 @@ SA.V = (() => {
   }
   // 每次选择时重建奇观车，试驾调材与战损不会写回车谱或下次出战。
   function showpiece(spec) {
-    return fromCells(SA.Config.text('rig_' + spec.id), spec.b.map(part => [0, ...part, spec.mt]));
+    const v = fromCells(SA.Config.text('rig_' + spec.id), spec.b.map(part => [0, ...part, spec.mt]));
+    return assignHull(v, spec.hullId || (spec.id ? 'rig:' + spec.id : null));
   }
   // 布局需要的模块数量 { id: n }
   function countIds(v) {
@@ -1537,5 +1615,6 @@ SA.V = (() => {
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
   const hullList = () => HULL_LIST.map(hull => ({ ...hull, envelope: { ...hull.envelope }, weapon: hull.weapon && { ...hull.weapon, allow: hull.weapon.allow && [...hull.weapon.allow] } }));
-  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, boxInHull, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset };
+  const vehicleHullMap = () => ({ ...VEHICLE_HULLS });
+  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, boxInHull, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap };
 })();

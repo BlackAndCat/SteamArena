@@ -45,7 +45,17 @@
     location.replace('http://localhost:5173/' + relative + location.search + fragment);
     return;
   }
-  if (page && !SA.RELEASE && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  // 与 release.js 共用同一回环判断。SA.LOCAL_PREVIEW 已由主入口设置，独立工具页
+  // 没有加载 release.js 时再按地址兜底，避免 127.0.0.2 / IPv6 本地预览漏掉迁移。
+  const localPreview = SA.LOCAL_PREVIEW === true || (SA.LOCAL_PREVIEW == null && (() => {
+    const host = String(location.hostname || '').toLowerCase();
+    const privateV4 = /^(10|192\.168)\./.test(host)
+      || /^172\.(?:1[6-9]|2\d|3[0-1])\./.test(host);
+    return location.protocol === 'file:' || host === 'localhost' || host === '::1' || host === '[::1]'
+      || (/^127(?:\.\d{1,3}){3}$/.test(host) && host.split('.').every(part => Number(part) <= 255))
+      || privateV4 || host.endsWith('.local');
+  })());
+  if (page && !SA.RELEASE && localPreview) {
     const incoming = location.hash.startsWith('#' + migrationKey) ? location.hash.slice(migrationKey.length + 1) : '';
     const httpLegacy = legacy();
     let payload = httpLegacy;

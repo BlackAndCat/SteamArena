@@ -167,6 +167,7 @@ SA.CampUI = (() => {
       h('span', { class: 'muted' }, SA.Config.text("camp_ui_fc390fa4f462"))),
       SA.StoryDev ? h('h3', { class: 'help-h' }, SA.Config.text("camp_ui_bcb19f0a0cb3")) : null,
       SA.StoryDev && row(h('button', { class: 'btn primary', onclick: () => { SA.UI.closeModal(); SA.StoryDev.browser(); } }, SA.Config.text("camp_ui_e1a951389c80")),
+        SA.VictoryFinale ? h('button', { class: 'btn', onclick: () => { SA.UI.closeModal(); SA.VictoryFinale.play(); } }, SA.I18N?.lang === 'en' ? '🏆 Preview Victory Finale' : '🏆 预览夺冠结局动画') : null,
         h('label', { class: 'dev-check' }, h('input', { type: 'checkbox', checked: SA.StoryDev.enabled(), onchange: (e) => SA.StoryDev.setEnabled(e.target.checked) }), SA.Config.text("camp_ui_521ea8b0bbb7"))) || null,
       h('h3', { class: 'help-h' }, SA.Config.text("camp_ui_f95dcccbb04f")),
       row(h('button', { class: 'btn primary', onclick: sandbox }, SA.Config.text("camp_ui_ab9a20e4e946")), h('span', { class: 'muted' }, SA.Config.text("camp_ui_e0759ef96ec8")))));
@@ -174,7 +175,16 @@ SA.CampUI = (() => {
 
   // ---------- 试驾场：任选场地和对手 ----------
   // 对手来源：战役各关 / 终局锦标赛 / 我的蓝图 / 随机街头车 / 奇观车；可以改材料、AI 性格、枪法。
-  const SB = { src: 'camp', foe: '1,0', player: '', terrain: '', mt: 0, style: '', aim: '', scene: '', bounds: '1' };   // 记住上一次的选择
+  const SB = { /* specialMode: '', */ src: 'camp', foe: '1,0', player: '', terrain: '', mt: 0, style: '', aim: '', scene: '', bounds: '1' };   // 记住上一次的选择
+  /* 特殊比赛玩法入口已注释停用：
+  const SPECIAL_MODES = () => [
+    ['', SA.Config.text('free_mode_duel')],
+    ['flag', SA.Config.text('free_mode_flag')],
+    ['bridge', SA.Config.text('free_mode_bridge')],
+    ['swarm', SA.Config.text('free_mode_swarm')],
+    ['castle', SA.Config.text('free_mode_castle')],
+  ];
+  */
   const SRC = [['camp', SA.Config.text("camp_ui_aef74652a522")], ['tour', SA.Config.text("camp_ui_481666d112b2")], ['mine', SA.Config.text("camp_ui_77209467c816")], ['evolve', SA.Config.text("camp_ui_82481210220a")], ['street', SA.Config.text("camp_ui_61da76cd5798")]];
   SRC.push(['rigs', SA.Config.text('rig_source')]);
   // 试驾选择框在打开时读取战斗规则目录；空值沿用对手性格，roam 仍表示默认游走。
@@ -231,6 +241,7 @@ SA.CampUI = (() => {
       const fieldRules = SB.player || SB.src === 'rigs' ? SA.RULES.friendly : null;
       const field = (label, el) => h('label', { class: 'sb-field' }, h('span', { class: 'muted' }, label), el);
       body.append(h('div', { class: 'sb-grid' },
+        // field(SA.Config.text('free_mode_label'), sel(SPECIAL_MODES(), SB.specialMode, v => { SB.specialMode = v; })), // 特殊比赛玩法入口已注释停用
         field(SA.Config.text('rig_player'), sel([['', SA.Config.text('rig_workshop')], ...rigs.map(x => [x.key, x.name])], SB.player, v => { SB.player = v; })),
         field(SA.Config.text("camp_ui_11474bd8ffc9"), sel(SRC, SB.src, (v) => { SB.src = v; SB.foe = (foeList(v)[0] || {}).key; })),
         field(SA.Config.text("camp_ui_4ea064c4d27d"), L.length ? sel(L.map(f => [f.key, f.name]), SB.foe, (v) => { SB.foe = v; }) : h('span', { class: 'muted' }, SA.Config.text("camp_ui_a3fe69faec8c"))),
@@ -259,7 +270,7 @@ SA.CampUI = (() => {
           h('button', { class: 'btn primary', disabled: !me.canDeploy, onclick: () => {
             starting = true;
             SA.UI.closeModal();
-            SA.Battle.start({ mode: 'friendly', sandboxVehicle: player, enemyVehicle: foe.v, enemyName: foe.name, aim: foe.aim, style: foe.style, tactic: SB.style ? undefined : foe.tactic, terrain: foe.terrain, boss: foe.boss, statMultipliers: foe.statMultipliers, hpMul: foe.hpMul || 1, scene: SB.scene || undefined,
+            SA.Battle.start({ mode: 'friendly', /* specialMode: SB.specialMode || undefined, */ sandboxVehicle: player, enemyVehicle: foe.v, enemyName: foe.name, aim: foe.aim, style: foe.style, tactic: SB.style ? undefined : foe.tactic, terrain: SB.terrain || foe.terrain, boss: foe.boss, statMultipliers: foe.statMultipliers, hpMul: foe.hpMul || 1, scene: SB.scene || undefined,
               frontGap: fieldRules?.frontGap, bounds: SB.bounds ? fieldRules?.bounds || { left: 0, right: 1280 } : undefined });
           } }, SA.Config.text("camp_ui_308605e6e972")),
           SB.src === 'street' ? h('button', { class: 'btn', onclick: () => draw() }, SA.Config.text("camp_ui_2f07427ad654")) : null));

@@ -52,6 +52,16 @@ SA.Home = (() => {
         h('button', { type: 'button', class: 'hmd-btn primary', onclick: () => SA.nav('arena') }, `⚔ ${SA.Config.text('arena_a7caf88fcaa9')}`),
         has('bank') ? h('button', { type: 'button', class: 'hmd-btn', onclick: () => SA.UI.openBank() }, `🏦 ${SA.Config.text('home_920e88c5a602')}`) : null);
       root.append(dock);
+      // 竖屏主页的 1280×720 舞台会缩放并居中，原坐标上的齿轮可能落到视口外。
+      // 这里提供同一设置回调的固定命中区，桌面端不显示，开发模式额外保留开发者入口。
+      const mobileTitle = SA.Config.text('home_df3d58c7d84b');
+      const mobileGear = X.ui.btn(null, { title: mobileTitle, icon: X.ui.img(X.gear(6, 8, X.RAMP.brass, 0.1)), onclick: () => SA.UI?.settings?.() });
+      mobileGear.classList.add('hmt-btn');
+      mobileGear.setAttribute('aria-label', mobileTitle);
+      const mobileDev = !SA.RELEASE && SA.Camp?.dev?.panel
+        ? h('button', { type: 'button', class: 'hmt-btn hmt-dev', title: SA.Config.text('camp_ui_cf048cf5e66b'), 'aria-label': SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.Camp.dev.panel() }, '⚒')
+        : null;
+      root.append(h('div', { class: 'home-mobile-tools' }, mobileDev, mobileGear));
     }
     // 1280×720 的院子按窗口等比缩放；手机竖屏主页改为聚焦中央爱车的舒展取景，消除上下大黑边
     if (ro) ro.disconnect();
@@ -81,6 +91,10 @@ SA.Home = (() => {
   }
   function showBoard(stage, o = {}) {
     const UI = X.ui;
+    // 黑板拥有自己的设置入口。主页复用场景时先移除旧入口，避免右上角出现两个齿轮。
+    const host = stage.parentElement || stage;
+    host.querySelectorAll('.home-settings, .home-mobile-tools, .arena-tools').forEach(el => el.remove());
+    stage.querySelectorAll('.home-settings, .home-mobile-tools, .arena-tools').forEach(el => el.remove());
     for (const el of stage.querySelectorAll('.yard-dim, .yard-board')) el.remove();
     const inner = h('div', { class: 'yb-in' });
     const roller = (() => { const k = X.C(604, 12); X.box(k, 4, 2, 596, 8, X.RAMP.iron); k.r(5, 3, 594, 1, P.iron[3]);
@@ -88,6 +102,14 @@ SA.Home = (() => {
     const brd = h('div', { class: `yard-board ${o.instant ? 'down' : ''}` },
       h('div', { class: 'yb-face px-sk px-sk-board' }, inner),
       UI.img(roller, 2, 'position:absolute;left:0;top:-6px'));
+    const settingsTitle = SA.Config.text('home_df3d58c7d84b');
+    const settingsBtn = UI.btn(null, { title: settingsTitle, icon: UI.img(X.gear(6, 8, X.RAMP.brass, 0.1)), onclick: () => SA.UI?.settings?.() });
+    settingsBtn.setAttribute('aria-label', settingsTitle);
+    settingsBtn.style.padding = '0 2px';
+    const devBtn = !SA.RELEASE && SA.Camp?.dev?.panel
+      ? UI.btn(SA.Config.text('camp_ui_cf048cf5e66b'), { sm: true, kind: 'pri', title: SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.Camp.dev.panel() })
+      : null;
+    host.append(h('div', { class: 'arena-tools yb-keep' }, devBtn, settingsBtn));
     stage.append(h('div', { class: 'yard-dim' }), brd);
     if (!o.instant) setTimeout(() => brd.classList.add('down'), 30);   // 先挂上去再下拉，过渡才会播放
     return inner;
@@ -208,14 +230,21 @@ SA.Home = (() => {
       return w === 'window' ? UI.bubble(x0 - 20, y0 - 80, 40) : UI.bubble(x0 + 10, y0 - (w === 'forge' ? 60 : 84), 30); };
     const bubbles = { rel: bubbleAt('rel', () => UI.bubble(30, relTop - 84, 30)), tom: bubbleAt('tom', () => UI.bubble(TOM_X + 30, tomTop - 60, 30)) };
     if (!pipAboard) bubbles.tim = bubbleAt('tim', () => UI.bubble(timX - 120, timTop - 84, 150));
-    const gearBtn = UI.btn(null, { title: SA.Config.text("home_df3d58c7d84b"), icon: UI.img(X.gear(6, 8, X.RAMP.brass, 0.1)), onclick: () => SA.UI.settings() }); gearBtn.style.padding = '0 2px';
+    const settingsTitle = SA.Config.text("home_df3d58c7d84b");
+    const gearBtn = UI.btn(null, { title: settingsTitle, icon: UI.img(X.gear(6, 8, X.RAMP.brass, 0.1)), onclick: () => SA.UI?.settings?.() });
+    gearBtn.setAttribute('aria-label', settingsTitle);
+    gearBtn.style.padding = '0 2px';
+    // 本地开发版把开发者入口放在院子右上角，避免只能依赖控制台或设置弹窗寻找“解锁全部”。
+    const devBtn = !SA.RELEASE && SA.Camp?.dev?.panel
+      ? UI.btn(SA.Config.text('camp_ui_cf048cf5e66b'), { sm: true, kind: 'pri', title: SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.Camp.dev.panel() })
+      : null;
     const ingots = Object.entries(D.ingots || {}).filter(([, n]) => n > 0).map(([k, n]) => [k === 'aether' ? 'aether' : 'wootz', n]);
     stage.append(...[
       sparks.map(s => (at('tom') === 'forge' ? ab(SP.anvil[0] * 2 + 16, SP.anvil[1] * 2 - 10, s) : ab(ANVIL_X + 24, FEET - 58, s))), zz,
       bubbles.rel, bubbles.tom, bubbles.tim,
       h('div', { class: 'ab yb-keep', style: 'left:300px;top:14px' }, h('div', { title: has('bank') ? SA.Config.text("home_285c90f90398") : SA.Config.text("home_4cd1c821039a"), onclick: has('bank') ? () => SA.UI.openBank() : null }, UI.counter({ money: D.money, rep: D.rep, ingotList: ingots, onclick: has('bank') })),
         D.debt ? h('div', { style: 'margin:6px 0 0 8px' }, UI.tag([h('span', {}, SA.Config.text("home_ffb37d8b01c4")), UI.num(SA.UI.money(D.debt), X.RED)])) : null),
-      h('div', { class: 'ab yb-keep', style: 'left:1206px;top:14px' }, gearBtn),
+      h('div', { class: 'ab yb-keep home-settings', style: 'left:1068px;top:14px;display:flex;gap:6px;align-items:flex-start' }, devBtn, gearBtn),
       releaseNotice(),
     ].flat(Infinity).filter(Boolean));
     // 闲谈的抽取、章节继承和时间参数由 YardChat 管；这里仅负责原有气泡和人物动画。

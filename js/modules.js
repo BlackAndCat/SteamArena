@@ -35,6 +35,23 @@ SA.normalizeAiStyle = style => SA.AI_STYLES.some(item => item.id === style) ? st
 // 恢复默认仅供作者明确操作；正常游戏始终读取 MODULES 的当前值。
 SA.MODULE_DEFAULTS = moduleConfig.factory.MODULES;
 // 描述模板的数字从同一份 K 配置读取，避免调参后文案与规则脱节。
+function applyStoreReleaseDescriptions(table) {
+  for (const id of ['pressure_tank', 'boss_core']) {
+    const module = table[id];
+    if (!module || typeof module.desc !== 'string') continue;
+    const base = module.desc;
+    Object.defineProperty(module, 'desc', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        const release = SA.K?.BATTLE?.STORE_RELEASE_PER_SEC || 0;
+        const power = SA.Phys?.fmtPower ? SA.Phys.fmtPower(release) : `${release}`;
+        return `${base}\n${SA.I18N?.lang === 'en' ? `Supplies up to ${power} when power runs short.` : `动力不足时最多补充 ${power}。`}`;
+      },
+    });
+  }
+}
+applyStoreReleaseDescriptions(SA.MODULES);
 function applyDescTemplates(table) {
   for (const module of Object.values(table)) {
     if (!module.descTemplate || module.desc !== undefined) continue;
@@ -292,7 +309,11 @@ SA.fixCell = (cell) => {
 SA.fixKey = (k) => { const p = SA.parseKey(k), id = SA.materialId(SA.liveId(p.id), p.mt); return SA.invKey(id, Math.max(p.mt, SA.minMt(id))); };
 // 买一个新模块：材料至少是它的最低材料，价格按那一级的总价值算
 SA.buyMt = (id) => SA.minMt(id);
-SA.buyPrice = (id) => SA.cellValue({ id, mt: SA.buyMt(id) });
+SA.buyPrice = (id) => {
+  const base = SA.cellValue({ id, mt: SA.buyMt(id) });
+  const disc = Math.min(0.4, Math.max(0, SA.S?.upgradeEffect?.('buyDiscount') || 0));
+  return Math.max(1, Math.round(base * (1 - disc)));
+};
 SA.matOf = (cell) => SA.MATS[(cell && cell.mt) || 1];
 SA.matUpCost = (id, toMt) => Math.round(SA.MODULES[id].price * SA.MATS[toMt].cost);
 // 制造成本只含基价、逐档材料和改装件。维修按这部分的实际战损收费。

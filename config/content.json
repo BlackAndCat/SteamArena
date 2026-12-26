@@ -666,13 +666,13 @@
         },
         {
           "name": "贵宾席",
-          "blurb": "两门高抛炮之间，正好给爵士留了个露天座位。",
+          "blurb": "七块重甲从四面八方把驾驶舱护在整车正中，活像一座带炮的装甲包厢。",
           "rows": [
             "........",
-            "..WPKP..",
-            ".WOHHHC.",
-            ".OOAOHM.",
-            ".WWHHR..",
+            "..WPHP..",
+            ".OOHHHC.",
+            ".WOHKHM.",
+            ".WOHHR..",
             ".TTTTTTU"
           ],
           "sides": [],
@@ -826,11 +826,6 @@
     "mods": [
       "track",
       "helmet",
-      "boiler",
-      "water",
-      "armor",
-      "cannon_m",
-      "mg",
       "boiler_s",
       "mg_s"
     ],
@@ -2574,7 +2569,6 @@
       "unlock": {
         "feat": [],
         "mods": [
-          "tank_tall",
           "cannon_s",
           "mg_s",
           "boiler_s"

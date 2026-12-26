@@ -1,261 +1,862 @@
 {
-  "version": 1,
+  "version": 2,
   "hulls": [
     {
       "id": "rocket",
-      "name": "斯蒂芬森型（Stephenson）",
+      "name": "斯蒂芬森型",
       "nameEn": "Stephenson",
       "tier": 1,
+      "price": 0,
+      "unlockStages": [
+        0
+      ],
       "chassisMaxCols": 4,
       "faction": "direct",
-      "envelope": { "cols": 8, "rows": 6 },
-      "loadKg": 4200,
+      "envelope": {
+        "cols": 8,
+        "rows": 6
+      },
+      "loadKg": 4500,
       "boilerMax": "boiler_s",
       "cockpitMax": 1,
-      "weapon": { "max": 2, "allow": ["light"] },
+      "weapon": {
+        "max": 2,
+        "allow": [
+          "light",
+          "indirect"
+        ]
+      },
       "melee": "normal",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler_s", "water", "armor", "cannon_s"] }
-    },
-    {
-      "id": "wellington",
-      "name": "威灵顿型",
-      "nameEn": "Wellington",
-      "tier": 2,
-      "chassisMaxCols": 8,
-      "faction": "direct",
-      "envelope": { "cols": 10, "rows": 6 },
-      "loadKg": 7800,
-      "boilerMax": "boiler",
-      "cockpitMax": 1,
-      "weapon": { "max": 3, "allow": ["light", "medium"] },
-      "melee": "normal",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler", "water", "armor", "cannon_m"] }
-    },
-    {
-      "id": "nelson",
-      "name": "纳尔逊型",
-      "nameEn": "Nelson",
-      "tier": 4,
-      "chassisMaxCols": 16,
-      "faction": "direct",
-      "envelope": { "cols": 14, "rows": 9 },
-      "loadKg": 15000,
-      "boilerMax": "boiler_l",
-      "cockpitMax": 2,
-      "weapon": { "max": 3, "allow": ["light", "medium", "heavy", "siege"] },
-      "melee": "normal",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler_l", "water", "armor_heavy", "cannon_heavy"] }
-    },
-    {
-      "id": "beagle",
-      "name": "小猎犬号型",
-      "nameEn": "Beagle",
-      "tier": 1,
-      "chassisMaxCols": 4,
-      "faction": "multiturret",
-      "envelope": { "cols": 8, "rows": 5 },
-      "loadKg": 5000,
-      "boilerMax": "boiler_s",
-      "cockpitMax": 1,
-      "weapon": { "max": 3, "allow": ["light"] },
-      "melee": "none",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler_s", "water", "armor", "cannon_s"] }
-    },
-    {
-      "id": "victory",
-      "name": "胜利号型",
-      "nameEn": "Victory",
-      "tier": 2,
-      "chassisMaxCols": 8,
-      "faction": "multiturret",
-      "envelope": { "cols": 10, "rows": 6 },
-      "loadKg": 7600,
-      "boilerMax": "boiler",
-      "cockpitMax": 2,
-      "weapon": { "max": 5, "allow": ["light", "medium"] },
-      "melee": "none",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "cockpit", "boiler", "water", "armor", "cannon_s"] }
-    },
-    {
-      "id": "royal_sovereign",
-      "name": "皇家君主型",
-      "nameEn": "Royal Sovereign",
-      "tier": 3,
-      "chassisMaxCols": 12,
-      "faction": "multiturret",
-      "envelope": { "cols": 12, "rows": 7 },
-      "loadKg": 11000,
-      "boilerMax": "boiler",
-      "cockpitMax": 3,
-      "weapon": { "max": 5, "allow": ["light", "medium"] },
-      "melee": "none",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "cockpit", "boiler", "water", "armor", "cannon_m"] }
-    },
-    {
-      "id": "victoria",
-      "name": "维多利亚型",
-      "nameEn": "Victoria",
-      "tier": 4,
-      "chassisMaxCols": 16,
-      "faction": "multiturret",
-      "envelope": { "cols": 14, "rows": 9 },
-      "loadKg": 18000,
-      "boilerMax": "boiler_l",
-      "cockpitMax": 4,
-      "weapon": { "max": 6, "allow": ["light", "medium", "heavy", "siege"] },
-      "melee": "none",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "cockpit", "boiler_l", "water", "armor_heavy", "cannon_heavy"] }
-    },
-    {
-      "id": "warrior",
-      "name": "勇士号型",
-      "nameEn": "Warrior",
-      "tier": 2,
-      "chassisMaxCols": 8,
-      "faction": "turtle",
-      "envelope": { "cols": 10, "rows": 6 },
-      "loadKg": 9500,
-      "boilerMax": "boiler",
-      "cockpitMax": 1,
-      "weapon": { "max": 2, "allow": ["light", "medium", "heavy"] },
-      "melee": "normal",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler", "water", "armor_heavy", "cannon_heavy"] }
-    },
-    {
-      "id": "hadrian",
-      "name": "哈德良型",
-      "nameEn": "Hadrian",
-      "tier": 3,
-      "chassisMaxCols": 12,
-      "faction": "turtle",
-      "envelope": { "cols": 12, "rows": 8 },
-      "loadKg": 14000,
-      "boilerMax": "boiler_l",
-      "cockpitMax": 1,
-      "weapon": { "max": 3, "allow": ["light", "medium", "heavy", "siege"] },
-      "melee": "normal",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler_l", "water", "armor_heavy", "cannon_heavy"] }
-    },
-    {
-      "id": "great_eastern",
-      "name": "大东方号型",
-      "nameEn": "Great Eastern",
-      "tier": 4,
-      "chassisMaxCols": 16,
-      "faction": "turtle",
-      "envelope": { "cols": 16, "rows": 10 },
-      "loadKg": 22000,
-      "boilerMax": "boiler_l",
-      "cockpitMax": 2,
-      "weapon": { "max": 3, "allow": ["light", "medium", "heavy", "siege", "giant"] },
-      "melee": "normal",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler_l", "water", "armor_heavy", "cannon_giant"] }
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler_s",
+          "tank_s",
+          "plate",
+          "cannon_s"
+        ]
+      }
     },
     {
       "id": "boudica",
       "name": "布狄卡型",
       "nameEn": "Boudica",
       "tier": 1,
+      "price": 120,
+      "unlockStages": [
+        3
+      ],
       "chassisMaxCols": 4,
       "faction": "ram",
-      "envelope": { "cols": 6, "rows": 4 },
+      "envelope": {
+        "cols": 6,
+        "rows": 5
+      },
       "loadKg": 5200,
       "boilerMax": "boiler_s",
       "cockpitMax": 1,
-      "weapon": { "max": 1, "allow": ["light", "steam"] },
+      "weapon": {
+        "max": 2,
+        "allow": [
+          "light",
+          "steam",
+          "scatter"
+        ]
+      },
       "melee": "strong",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler_s", "water", "armor", "bucket"] }
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler_s",
+          "tank_s",
+          "plate",
+          "bucket"
+        ]
+      }
+    },
+    {
+      "id": "flatbed",
+      "name": "平板型",
+      "nameEn": "Flatbed",
+      "tier": 1,
+      "price": 140,
+      "unlockStages": [
+        3
+      ],
+      "chassisMaxCols": 6,
+      "faction": "direct",
+      "envelope": {
+        "cols": 12,
+        "rows": 5
+      },
+      "loadKg": 5600,
+      "boilerMax": "boiler_s",
+      "cockpitMax": 1,
+      "weapon": {
+        "max": 2,
+        "allow": [
+          "light",
+          "indirect"
+        ]
+      },
+      "melee": "normal",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler_s",
+          "tank_s",
+          "plate",
+          "cannon_s"
+        ]
+      }
+    },
+    {
+      "id": "beagle",
+      "name": "小猎犬号型",
+      "nameEn": "Beagle",
+      "tier": 1,
+      "price": 160,
+      "unlockStages": [
+        4,
+        6
+      ],
+      "chassisMaxCols": 4,
+      "faction": "multiturret",
+      "envelope": {
+        "cols": 8,
+        "rows": 5
+      },
+      "loadKg": 5000,
+      "boilerMax": "boiler_s",
+      "cockpitMax": 1,
+      "weapon": {
+        "max": 3,
+        "allow": [
+          "light",
+          "indirect"
+        ]
+      },
+      "melee": "none",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler_s",
+          "tank_s",
+          "plate",
+          "cannon_s"
+        ]
+      }
+    },
+    {
+      "id": "wellington",
+      "name": "威灵顿型",
+      "nameEn": "Wellington",
+      "tier": 2,
+      "price": 260,
+      "unlockStages": [
+        6
+      ],
+      "chassisMaxCols": 8,
+      "faction": "direct",
+      "envelope": {
+        "cols": 10,
+        "rows": 6
+      },
+      "loadKg": 8200,
+      "boilerMax": "boiler",
+      "cockpitMax": 1,
+      "weapon": {
+        "max": 3,
+        "allow": [
+          "light",
+          "medium",
+          "indirect"
+        ]
+      },
+      "melee": "normal",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler",
+          "tank_tall",
+          "armor",
+          "cannon_m"
+        ]
+      }
+    },
+    {
+      "id": "victory",
+      "name": "胜利号型",
+      "nameEn": "Victory",
+      "tier": 2,
+      "price": 280,
+      "unlockStages": [
+        6
+      ],
+      "chassisMaxCols": 8,
+      "faction": "multiturret",
+      "envelope": {
+        "cols": 10,
+        "rows": 6
+      },
+      "loadKg": 7800,
+      "boilerMax": "boiler",
+      "cockpitMax": 2,
+      "weapon": {
+        "max": 5,
+        "allow": [
+          "light",
+          "medium",
+          "indirect",
+          "steam"
+        ]
+      },
+      "melee": "none",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler",
+          "tank_tall",
+          "armor",
+          "cannon_s"
+        ]
+      }
+    },
+    {
+      "id": "warrior",
+      "name": "勇士号型",
+      "nameEn": "Warrior",
+      "tier": 2,
+      "price": 280,
+      "unlockStages": [
+        8,
+        10
+      ],
+      "chassisMaxCols": 8,
+      "faction": "turtle",
+      "envelope": {
+        "cols": 10,
+        "rows": 6
+      },
+      "loadKg": 9500,
+      "boilerMax": "boiler",
+      "cockpitMax": 1,
+      "weapon": {
+        "max": 2,
+        "allow": [
+          "light",
+          "medium",
+          "heavy",
+          "indirect"
+        ]
+      },
+      "melee": "normal",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler",
+          "tank_tall",
+          "armor_heavy",
+          "cannon"
+        ]
+      }
     },
     {
       "id": "black_prince",
       "name": "黑太子型",
       "nameEn": "Black Prince",
       "tier": 2,
+      "price": 280,
+      "unlockStages": [
+        9,
+        10
+      ],
       "chassisMaxCols": 8,
       "faction": "ram",
-      "envelope": { "cols": 10, "rows": 6 },
-      "loadKg": 8500,
+      "envelope": {
+        "cols": 10,
+        "rows": 6
+      },
+      "loadKg": 8800,
       "boilerMax": "boiler",
       "cockpitMax": 1,
-      "weapon": { "max": 2, "allow": ["light", "steam", "scatter"] },
+      "weapon": {
+        "max": 3,
+        "allow": [
+          "light",
+          "medium",
+          "steam",
+          "scatter",
+          "flame",
+          "special"
+        ]
+      },
       "melee": "strong",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler", "water", "armor_heavy", "bucket"] }
-    },
-    {
-      "id": "lionheart",
-      "name": "狮心王型",
-      "nameEn": "Lionheart",
-      "tier": 3,
-      "chassisMaxCols": 12,
-      "faction": "ram",
-      "envelope": { "cols": 12, "rows": 7 },
-      "loadKg": 13000,
-      "boilerMax": "boiler_l",
-      "cockpitMax": 2,
-      "weapon": { "max": 3, "allow": ["light", "medium", "steam", "flame", "scatter"] },
-      "melee": "strong",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler_l", "water", "armor_heavy", "flamer", "bucket"] }
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler",
+          "tank_tall",
+          "armor_heavy",
+          "bucket"
+        ]
+      }
     },
     {
       "id": "drake",
       "name": "德雷克型",
       "nameEn": "Drake",
       "tier": 2,
+      "price": 300,
+      "unlockStages": [
+        13
+      ],
       "chassisMaxCols": 8,
       "faction": "trickster",
-      "envelope": { "cols": 10, "rows": 6 },
-      "loadKg": 8200,
+      "envelope": {
+        "cols": 10,
+        "rows": 6
+      },
+      "loadKg": 8800,
       "boilerMax": "boiler",
       "cockpitMax": 2,
-      "weapon": { "max": 3, "allow": ["light", "special", "steam"] },
+      "weapon": {
+        "max": 3,
+        "allow": [
+          "light",
+          "medium",
+          "special",
+          "steam",
+          "scatter",
+          "flame",
+          "indirect"
+        ]
+      },
       "melee": "normal",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler", "water", "armor", "harpoon"] }
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler",
+          "tank_tall",
+          "armor",
+          "harpoon"
+        ]
+      }
+    },
+    {
+      "id": "royal_sovereign",
+      "name": "皇家君主型",
+      "nameEn": "Royal Sovereign",
+      "tier": 3,
+      "price": 420,
+      "unlockStages": [
+        10
+      ],
+      "chassisMaxCols": 12,
+      "faction": "multiturret",
+      "envelope": {
+        "cols": 12,
+        "rows": 8
+      },
+      "loadKg": 11500,
+      "boilerMax": "boiler",
+      "cockpitMax": 3,
+      "weapon": {
+        "max": 6,
+        "allow": [
+          "light",
+          "medium",
+          "indirect",
+          "steam"
+        ]
+      },
+      "melee": "none",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler",
+          "water",
+          "armor",
+          "cannon_m"
+        ]
+      }
     },
     {
       "id": "agincourt",
       "name": "阿金库尔型",
       "nameEn": "Agincourt",
       "tier": 3,
+      "price": 420,
+      "unlockStages": [
+        10
+      ],
       "chassisMaxCols": 12,
       "faction": "artillery",
-      "envelope": { "cols": 12, "rows": 8 },
-      "loadKg": 10500,
+      "envelope": {
+        "cols": 12,
+        "rows": 8
+      },
+      "loadKg": 11000,
       "boilerMax": "boiler",
       "cockpitMax": 2,
-      "weapon": { "max": 3, "allow": ["indirect", "special", "light", "medium"] },
+      "weapon": {
+        "max": 5,
+        "allow": [
+          "indirect",
+          "special",
+          "light",
+          "medium"
+        ]
+      },
       "melee": "none",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler", "water", "armor", "mortar"] }
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler",
+          "water",
+          "armor",
+          "mortar"
+        ]
+      }
+    },
+    {
+      "id": "hadrian",
+      "name": "哈德良型",
+      "nameEn": "Hadrian",
+      "tier": 3,
+      "price": 460,
+      "unlockStages": [
+        16
+      ],
+      "chassisMaxCols": 12,
+      "faction": "turtle",
+      "envelope": {
+        "cols": 12,
+        "rows": 8
+      },
+      "loadKg": 14500,
+      "boilerMax": "boiler_l",
+      "cockpitMax": 1,
+      "weapon": {
+        "max": 3,
+        "allow": [
+          "light",
+          "medium",
+          "heavy",
+          "siege",
+          "indirect"
+        ]
+      },
+      "melee": "normal",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler",
+          "water",
+          "armor_heavy",
+          "cannon"
+        ]
+      }
+    },
+    {
+      "id": "lionheart",
+      "name": "狮心王型",
+      "nameEn": "Lionheart",
+      "tier": 3,
+      "price": 460,
+      "unlockStages": [
+        16
+      ],
+      "chassisMaxCols": 12,
+      "faction": "ram",
+      "envelope": {
+        "cols": 12,
+        "rows": 8
+      },
+      "loadKg": 13500,
+      "boilerMax": "boiler_l",
+      "cockpitMax": 2,
+      "weapon": {
+        "max": 4,
+        "allow": [
+          "light",
+          "medium",
+          "steam",
+          "flame",
+          "scatter",
+          "special"
+        ]
+      },
+      "melee": "strong",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler",
+          "water",
+          "armor_heavy",
+          "steamjet",
+          "bucket"
+        ]
+      }
+    },
+    {
+      "id": "faraday",
+      "name": "法拉第型",
+      "nameEn": "Faraday",
+      "tier": 3,
+      "price": 450,
+      "unlockStages": [
+        13,
+        16
+      ],
+      "chassisMaxCols": 12,
+      "faction": "trickster",
+      "envelope": {
+        "cols": 12,
+        "rows": 8
+      },
+      "loadKg": 12500,
+      "boilerMax": "boiler_l",
+      "cockpitMax": 2,
+      "weapon": {
+        "max": 4,
+        "allow": [
+          "light",
+          "medium",
+          "special",
+          "steam",
+          "flame",
+          "scatter",
+          "indirect"
+        ]
+      },
+      "melee": "normal",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "helmet",
+          "boiler",
+          "water",
+          "armor",
+          "harpoon",
+          "steamjet"
+        ]
+      }
+    },
+    {
+      "id": "nelson",
+      "name": "纳尔逊型",
+      "nameEn": "Nelson",
+      "tier": 4,
+      "price": 620,
+      "unlockStages": [
+        22
+      ],
+      "chassisMaxCols": 16,
+      "faction": "direct",
+      "envelope": {
+        "cols": 14,
+        "rows": 9
+      },
+      "loadKg": 16500,
+      "boilerMax": "boiler_l",
+      "cockpitMax": 2,
+      "weapon": {
+        "max": 4,
+        "allow": [
+          "light",
+          "medium",
+          "heavy",
+          "siege",
+          "indirect",
+          "special"
+        ]
+      },
+      "melee": "normal",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "cockpit",
+          "boiler",
+          "water",
+          "armor_heavy",
+          "cannon"
+        ]
+      }
+    },
+    {
+      "id": "victoria",
+      "name": "维多利亚型",
+      "nameEn": "Victoria",
+      "tier": 4,
+      "price": 650,
+      "unlockStages": [
+        22
+      ],
+      "chassisMaxCols": 16,
+      "faction": "multiturret",
+      "envelope": {
+        "cols": 14,
+        "rows": 9
+      },
+      "loadKg": 18500,
+      "boilerMax": "boiler_l",
+      "cockpitMax": 4,
+      "weapon": {
+        "max": 6,
+        "allow": [
+          "light",
+          "medium",
+          "heavy",
+          "siege",
+          "indirect",
+          "special"
+        ]
+      },
+      "melee": "none",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "cockpit",
+          "boiler",
+          "water",
+          "armor_heavy",
+          "cannon"
+        ]
+      }
+    },
+    {
+      "id": "great_eastern",
+      "name": "大东方号型",
+      "nameEn": "Great Eastern",
+      "tier": 4,
+      "price": 680,
+      "unlockStages": [
+        22,
+        28
+      ],
+      "chassisMaxCols": 16,
+      "faction": "turtle",
+      "envelope": {
+        "cols": 16,
+        "rows": 10
+      },
+      "loadKg": 25000,
+      "boilerMax": "boiler_l",
+      "cockpitMax": 2,
+      "weapon": {
+        "max": 6,
+        "allow": [
+          "light",
+          "medium",
+          "heavy",
+          "siege",
+          "giant",
+          "indirect",
+          "special"
+        ]
+      },
+      "melee": "normal",
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "cockpit",
+          "boiler",
+          "water",
+          "armor_heavy",
+          "cannon_heavy"
+        ]
+      }
     },
     {
       "id": "brunel",
       "name": "布鲁内尔型",
       "nameEn": "Brunel",
       "tier": 4,
+      "price": 680,
+      "unlockStages": [
+        22
+      ],
       "chassisMaxCols": 16,
       "faction": "artillery",
-      "envelope": { "cols": 16, "rows": 10 },
-      "loadKg": 21000,
+      "envelope": {
+        "cols": 16,
+        "rows": 10
+      },
+      "loadKg": 22000,
       "boilerMax": "boiler_l",
       "cockpitMax": 2,
-      "weapon": { "max": 3, "allow": ["giant", "heavy", "siege", "indirect"] },
+      "weapon": {
+        "max": 5,
+        "allow": [
+          "giant",
+          "heavy",
+          "siege",
+          "indirect",
+          "medium",
+          "light"
+        ]
+      },
       "melee": "none",
-      "defaultPreset": { "chassis": "track", "modules": ["cockpit", "boiler_l", "water", "armor_heavy", "cannon_giant"] }
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": [
+          "cockpit",
+          "boiler",
+          "water",
+          "armor_heavy",
+          "siege_cannon"
+        ]
+      }
     },
     {
       "id": "royal_free_frame",
       "name": "皇家工程院自由蓝图",
       "nameEn": "Royal Free Frame",
       "tier": 5,
+      "price": 0,
       "chassisMaxCols": 16,
       "faction": "free",
-      "envelope": { "cols": 16, "rows": 12 },
+      "envelope": {
+        "cols": 16,
+        "rows": 12
+      },
       "loadKg": null,
       "boilerMax": null,
       "cockpitMax": null,
-      "weapon": { "max": null, "allow": null },
+      "weapon": {
+        "max": null,
+        "allow": null
+      },
       "melee": "any",
       "free": true,
-      "defaultPreset": { "chassis": "track", "modules": [] }
+      "defaultPreset": {
+        "chassis": "track",
+        "modules": []
+      }
     }
-  ]
+  ],
+  "vehicleHulls": {
+    "stage:1": "rocket",
+    "stage:2": "rocket",
+    "stage:3": "boudica",
+    "stage:4": "beagle",
+    "stage:5": "flatbed",
+    "stage:6": "rocket",
+    "stage:7": "wellington",
+    "stage:8": "black_prince",
+    "stage:9": "black_prince",
+    "stage:10": "royal_sovereign",
+    "stage:11": "victory",
+    "stage:12": "victory",
+    "stage:13": "drake",
+    "stage:14": "royal_sovereign",
+    "stage:15": "royal_sovereign",
+    "stage:16": "faraday",
+    "stage:17": "black_prince",
+    "stage:18": "royal_sovereign",
+    "stage:19": "victory",
+    "stage:20": "hadrian",
+    "stage:21": "drake",
+    "stage:22": "hadrian",
+    "stage:23": "nelson",
+    "stage:24": "hadrian",
+    "stage:25": "warrior",
+    "stage:26": "hadrian",
+    "stage:27": "hadrian",
+    "stage:28": "great_eastern",
+    "stage:29": "faraday",
+    "stage:30": "faraday",
+    "stage:31": "warrior",
+    "stage:32": "hadrian",
+    "stage:33": "agincourt",
+    "stage:34": "great_eastern",
+    "qual:qualifier_car_2": "flatbed",
+    "qual:qualifier_car_1": "boudica",
+    "qual:qualifier_car_4": "rocket",
+    "qual:qualifier_car_3": "drake",
+    "comm:league_car_1": "boudica",
+    "comm:league_car_2": "rocket",
+    "comm:league_car_3": "flatbed",
+    "comm:league_car_4": "rocket",
+    "comm:league_car_5": "boudica",
+    "comm:league_car_16": "beagle",
+    "comm:league_car_17": "flatbed",
+    "comm:league_car_18": "rocket",
+    "comm:league_car_19": "boudica",
+    "side:martha.1": "victory",
+    "side:martha.4": "black_prince",
+    "side:garden.1": "royal_sovereign",
+    "comm:league_car_6": "wellington",
+    "comm:league_car_7": "victory",
+    "comm:league_car_8": "black_prince",
+    "comm:league_car_9": "wellington",
+    "comm:league_car_10": "drake",
+    "comm:league_car_20": "drake",
+    "comm:league_car_21": "wellington",
+    "comm:league_car_22": "victory",
+    "comm:league_car_23": "wellington",
+    "side:martha.2": "great_eastern",
+    "side:garden.2": "black_prince",
+    "side:garden.3": "drake",
+    "side:deep.1": "warrior",
+    "side:deep.2": "drake",
+    "side:martha.3": "victory",
+    "comm_layout:11": "victory",
+    "comm_layout:14": "royal_sovereign",
+    "comm:league_car_11": "victory",
+    "comm:league_car_12": "black_prince",
+    "comm:league_car_13": "black_prince",
+    "comm:league_car_14": "victory",
+    "comm:league_car_15": "wellington",
+    "comm:league_car_24": "hadrian",
+    "comm:league_car_25": "drake",
+    "comm:league_car_26": "wellington",
+    "comm:league_car_27": "drake",
+    "side:garden.4": "warrior",
+    "side:garden.6": "agincourt",
+    "side:garden.5": "hadrian",
+    "side:martha.5": "hadrian",
+    "rig:stilts": "brunel",
+    "rig:viper": "royal_sovereign",
+    "rig:fist": "brunel",
+    "rig:fort": "royal_free_frame",
+    "rig:fang": "great_eastern",
+    "rig:bull": "great_eastern",
+    "rig:barge": "victoria",
+    "rig:duet": "nelson",
+    "rig:punch": "great_eastern",
+    "rig:nest": "hadrian",
+    "tour:0:base": "warrior",
+    "tour:0:v0": "victory",
+    "tour:0:v1": "lionheart",
+    "tour:1:base": "lionheart",
+    "tour:1:v0": "faraday",
+    "tour:1:v1": "hadrian",
+    "tour:2:base": "victoria",
+    "tour:2:v0": "great_eastern",
+    "tour:2:v1": "hadrian",
+    "tour:3:base": "lionheart",
+    "tour:3:v0": "lionheart",
+    "tour:3:v1": "lionheart",
+    "tour:4:base": "great_eastern",
+    "tour:4:v0": "brunel",
+    "tour:4:v1": "great_eastern",
+    "tour:5:base": "great_eastern",
+    "tour:5:v0": "great_eastern",
+    "tour:5:v1": "great_eastern"
+  }
 }

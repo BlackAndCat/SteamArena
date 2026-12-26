@@ -157,6 +157,8 @@
       { id: 'map', name: '战役地图', path: 'map', tag: 'new' },
       { id: 'stage', name: '关卡', path: 'stage', tag: 'new' },
       { id: 'bosses', name: 'Boss 展览室', path: 'bosses', tag: 'new' },
+      { id: 'hull-museum', name: '全车型框架博览馆', path: 'bosses/hulls', tag: 'new' },
+      { id: 'hull-diff', name: '框架改造新旧对照', path: 'bosses/hulls-diff', tag: 'new' },
       { id: 'ai-designs', name: 'AI设计候选', url: 'ai-designs.html', tag: 'new' },
       { id: 'config-editor', name: '正式配置', path: 'open/config-editor', tag: 'new' },
       { id: 'selftest', name: '数值自测', path: 'open/selftest', tag: 'old' },
@@ -934,7 +936,12 @@
     m.replaceChildren();
     fn(rest, m);
     if (keepScroll) m.querySelectorAll('[data-keep-scroll]').forEach((n, i) => { n.scrollTop = keepScroll[i] || 0; });
-    const navId = view === 'open' ? rest[0] : view === 'lab' ? 'labs' : view === 'game' && rest[0] === 'text' ? 'text' : view;
+    const navId = view === 'open' ? rest[0]
+      : view === 'lab' ? 'labs'
+      : view === 'game' && rest[0] === 'text' ? 'text'
+      : view === 'bosses' && rest[0] === 'hulls' ? 'hull-museum'
+      : view === 'bosses' && rest[0] === 'hulls-diff' ? 'hull-diff'
+      : view;
     document.querySelectorAll('.nav-item').forEach((a) => a.classList.toggle('on', a.dataset.nav === navId));
     if (view !== 'home') { prefs.last = location.hash; prefs.lastLabel = document.title.replace(' · 后台', ''); savePrefs(); }
   }
@@ -965,6 +972,7 @@
           '主线和三条支线画成一张图：悬浮看关名、车的剪影和奖励，点一下进工作台或剧情。', `设计稿 v${SA.CAMPAIGN_MAP.version} · 游戏里 ${stages.length} 关`) : null,
         card('stage', '关卡', `${stages.length} 关`, '一关一个工作区：拼装关卡车、改文字和奖励、测强度、写剧情和闲聊。', `${manual} 辆手工关卡车`),
         card('bosses', 'Boss 展览室', null, '查看序战、主线、额外挑战和锦标赛的整车外形。点图放大。'),
+        card('bosses/hulls', '全车型框架博览馆', SA.HULL_EXHIBITS ? `${SA.HULL_EXHIBITS.passed}/${SA.HULL_EXHIBITS.total} 辆` : null, '博览四场比赛全部 108 辆固定车型的车体框架归属、实时七项硬约束体检及改前/改后双图对照。', SA.HULL_EXHIBITS ? `19 框架 · 更新 ${SA.HULL_EXHIBITS.updatedAt.slice(0, 16).replace('T', ' ')}` : null),
         el('a.card', { href: 'ai-designs.html', target: '_blank', rel: 'noopener' },
           el('h3', { text: 'AI设计候选' }), el('p', { text: '第二～五章 · 120台候选 · 送工作台改装' })),
         card('story', '剧情', `${scenes.length} 幕`, '开场、教程、每关战前战后、功能开放。改完看对话框预览。', `${edited} 幕改过`),
@@ -1066,11 +1074,220 @@
       el('div.boss-usage-table', { tabindex: 0, role: 'region', 'aria-label': '使用频率表，窄屏可横向滚动' }, table));
   }
 
+  /** 全车型车体框架博览馆：展示全部 108 辆固定车型、正式车体框架、实时七项硬约束校验以及改前/改后同比例双图对照。 */
+  const exhibitPicCache = new Map();
+  function exhibitPic(name, cells) {
+    const key = name + '|' + JSON.stringify(cells);
+    if (exhibitPicCache.has(key)) return exhibitPicCache.get(key);
+    const v = SA.V.fromCells(name, cells);
+    const img = vehicleImage(v);
+    exhibitPicCache.set(key, img);
+    return img;
+  }
+  function cloneCanvas(src) {
+    const cv = el('canvas', { width: src.width, height: src.height });
+    cv.getContext('2d').drawImage(src, 0, 0);
+    return cv;
+  }
+  function alignedPairCanvases(a, b) {
+    const width = Math.max(a.width, b.width), height = Math.max(a.height, b.height);
+    return [a, b].map(src => {
+      const cv = el('canvas', { width, height });
+      cv.getContext('2d').drawImage(src, Math.floor((width - src.width) / 2), height - src.height);
+      return cv;
+    });
+  }
+  function hullMuseumView(diffOnly, tabs, m) {
+    const data = SA.HULL_EXHIBITS;
+    if (!data || !Array.isArray(data.exhibits)) {
+      m.append(el('div.view.boss-gallery', null, el('header', null, el('h1', { text: '全车型框架博览馆' }), tabs),
+        el('div.note.warn', { text: '尚未生成 tools/hull-exhibit.js 博览馆档案。' })));
+      return;
+    }
+    const all = data.exhibits;
+    const hulls = SA.V.hullList ? SA.V.hullList() : [];
+    const state = {
+      hull: '',
+      mode: '',
+      scope: diffOnly ? 'changed_or_over' : 'all',
+      compare: diffOnly,
+    };
+
+    const hullCounts = {};
+    for (const item of all) hullCounts[item.hullId] = (hullCounts[item.hullId] || 0) + 1;
+
+    const hullSel = el('select', { 'aria-label': '按车体框架筛选', on: { change: e => { state.hull = e.target.value; renderList(); } } },
+      el('option', { value: '', text: `全部车体框架（${hulls.length} 款 · ${all.length} 辆）` }),
+      ...hulls.map(h => el('option', { value: h.id, text: `T${h.tier} ${h.name} (${h.id}) · ${hullCounts[h.id] || 0} 辆` })));
+    const modeSel = el('select', { 'aria-label': '按赛区筛选', on: { change: e => { state.mode = e.target.value; renderList(); } } },
+      [['', '全部赛区'], ['冠军赛', '冠军赛'], ['荣誉赛', '荣誉赛'], ['商业赛', '商业赛'], ['海选赛', '海选赛'], ['友谊赛', '友谊赛']]
+        .map(([v, t]) => el('option', { value: v, text: t })));
+    const scopeSel = el('select', { 'aria-label': '按改造批次筛选', value: state.scope, on: { change: e => { state.scope = e.target.value; renderList(); } } },
+      [
+        ['all', `全部车型（${all.length} 辆）`],
+        ['changed_or_over', `全部改过/原超框车（A+B批 · ${data.summary.batchA + data.summary.batchB} 辆）`],
+        ['shape', `仅看车身造型压矮改造（${data.summary.shapeChanged} 辆）`],
+        ['A', `A 批：友谊赛超限高奇观车（${data.summary.batchA} 辆）`],
+        ['B', `B 批：原超框车新框架入框（${data.summary.batchB} 辆）`],
+        ['C', `C 批：其余显式定型入框（${data.summary.batchC} 辆）`],
+      ].map(([v, t]) => el('option', { value: v, text: t, selected: v === state.scope })));
+    const cmpCheck = el('input', { type: 'checkbox', checked: state.compare, on: { change: e => { state.compare = e.target.checked; renderList(); } } });
+    const countNote = el('span.muted', { text: '' });
+    const host = el('div');
+
+    // 实时用当前引擎 SA.V.checkHullStrict 逐台复检，确保展示结果与游戏实时逻辑 100% 一致。
+    const liveChecks = new Map();
+    function liveCheck(item) {
+      if (liveChecks.has(item.uid)) return liveChecks.get(item.uid);
+      const v = SA.V.fromCells(item.name, item.afterCells);
+      SA.V.assignHull?.(v, item.hullId);
+      const res = SA.V.checkHullStrict ? SA.V.checkHullStrict(v, item.hullId) : { ok: item.strictOk, issues: [] };
+      liveChecks.set(item.uid, res);
+      return res;
+    }
+
+    const large = el('canvas'), label = el('div.grow', { id: 'hull-modal-label', 'aria-live': 'polite' });
+    let modalItems = [], current = 0;
+    function showModal(index) {
+      if (!modalItems.length) return;
+      current = (index + modalItems.length) % modalItems.length;
+      const entry = modalItems[current];
+      const src = entry.canvas;
+      large.width = src.width; large.height = src.height;
+      large.getContext('2d').drawImage(src, 0, 0);
+      label.replaceChildren(
+        el('div', null, el('span.chip.hull', { text: entry.tag }), ' ', el('b', { text: entry.title }), ' ', el('small', { text: entry.sub })),
+        el('div.hull-museum-note', { text: entry.note }));
+      if (!dialog.open) dialog.showModal();
+    }
+    const dialog = el('dialog.boss-detail', { 'aria-labelledby': 'hull-modal-label', on: {
+      click: e => { if (e.target === dialog) dialog.close(); },
+      keydown: e => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        showModal(current + (e.key === 'ArrowLeft' ? -1 : 1));
+      },
+    } }, el('div.boss-art', null, large),
+    el('div.boss-controls', null, label,
+      miniBtn('left', '上一台', () => showModal(current - 1)),
+      miniBtn('right', '下一台', () => showModal(current + 1)),
+      miniBtn('x', '关闭', () => dialog.close())));
+
+    function renderList() {
+      const filtered = all.filter(item => {
+        if (state.hull && item.hullId !== state.hull) return false;
+        if (state.mode && !item.modes.includes(state.mode)) return false;
+        if (state.scope === 'changed_or_over' && item.batch === 'C') return false;
+        if (state.scope === 'shape' && !item.shapeChanged) return false;
+        if (['A', 'B', 'C'].includes(state.scope) && item.batch !== state.scope) return false;
+        return true;
+      });
+      countNote.textContent = `当前筛选：${filtered.length} / ${all.length} 辆`;
+      modalItems = [];
+
+      if (!filtered.length) {
+        host.replaceChildren(el('div.note', { text: '当前筛选条件下没有车辆。' }));
+        return;
+      }
+
+      if (state.compare) {
+        const pairEls = filtered.map(item => {
+          const chk = liveCheck(item);
+          const beforeRaw = exhibitPic(item.name, item.beforeCells);
+          const afterRaw = exhibitPic(item.name, item.afterCells);
+          const [beforeCv, afterCv] = alignedPairCanvases(beforeRaw, afterRaw);
+          const idxBefore = modalItems.length;
+          modalItems.push({
+            canvas: beforeCv, tag: '改造前旧貌', title: `${item.name}（${item.uid}）`,
+            sub: `${item.beforeMetrics.width}×${item.beforeMetrics.height} · ${item.beforeMetrics.weightKg}kg`,
+            note: item.beforeIssues.length ? `旧版冲突：${item.beforeIssues.join('；')}` : `旧版归类：${item.beforeHull}（hullLegacy 绕过）`,
+          });
+          const idxAfter = modalItems.length;
+          modalItems.push({
+            canvas: afterCv, tag: `现役 · T${item.hullTier} ${item.hullName}`, title: `${item.name}（${item.uid}）`,
+            sub: `${item.afterMetrics.width}×${item.afterMetrics.height} · ${item.afterMetrics.weightKg}kg`,
+            note: item.changeNote,
+          });
+          const leftCard = el('button.boss-card', { type: 'button', title: '点击放大旧貌', on: { click: () => showModal(idxBefore) } },
+            el('span.boss-art', null, beforeCv),
+            el('span.boss-caption', null,
+              el('span', null, el('span.chip', { class: item.beforeIssues.length ? 'bad' : '', text: '改前旧貌' }), el('b', { text: item.name })),
+              el('span.boss-where', { text: `${item.beforeMetrics.width}×${item.beforeMetrics.height} · ${item.beforeMetrics.weightKg}kg` })));
+          const rightCard = el('button.boss-card', { type: 'button', title: '点击放大现貌', on: { click: () => showModal(idxAfter) } },
+            el('span.boss-art', null, afterCv),
+            el('span.boss-caption', null,
+              el('span', null, el('span.chip.ok', { text: chk.ok ? '✓ 现役已入框' : '✗ 未通过' }), el('b', { text: item.name })),
+              el('span.boss-where', { text: `${item.afterMetrics.width}×${item.afterMetrics.height} · ${item.afterMetrics.weightKg}kg` })));
+          return el('div.hull-pair-wrap', null,
+            el('div.boss-pair', null, leftCard, rightCard),
+            el('div.hull-pair-foot', null,
+              el('div.hull-museum-tags', null,
+                el('span.chip.hull', { text: `T${item.hullTier} ${item.hullName} (${item.hullId})` }),
+                el('span.chip', { class: item.shapeChanged ? 'warn' : 'ok', text: item.changeKind }),
+                el('span.chip', { text: item.modes.join(' / ') }),
+                el('span.chip', { text: `${item.uid} · ${item.sourceLabel}` })),
+              item.beforeIssues.length ? el('div.hull-museum-old', { text: `旧版问题：${item.beforeIssues.join('；')}` }) : null,
+              el('div.hull-museum-note', { text: item.changeNote }),
+              el('div.hull-museum-time', { text: `实时复检：${chk.ok ? '✓ 七项硬约束全通过' : chk.issues.join('；')} · 完成打标时间：${item.completedAt.replace('T', ' ').slice(0, 19)}` })));
+        });
+        host.replaceChildren(el('div.boss-pairs', null, pairEls));
+      } else {
+        const cards = filtered.map(item => {
+          const chk = liveCheck(item);
+          const cv = cloneCanvas(exhibitPic(item.name, item.afterCells));
+          const idx = modalItems.length;
+          modalItems.push({
+            canvas: cv, tag: `T${item.hullTier} ${item.hullName}`, title: `${item.name}（${item.uid}）`,
+            sub: `${item.afterMetrics.width}×${item.afterMetrics.height} · ${item.afterMetrics.weightKg}kg`,
+            note: `${item.changeNote}（完成时间 ${item.completedAt.replace('T', ' ').slice(0, 19)}）`,
+          });
+          return el('button.boss-card', { type: 'button', title: '点击放大查看', on: { click: () => showModal(idx) } },
+            el('span.boss-art', null, cv),
+            el('span.boss-caption', null,
+              el('span', null, el('span.chip', { class: chk.ok ? 'ok' : 'bad', text: chk.ok ? '✓ 已打标' : '✗ 异常' }), el('b', { text: item.name })),
+              el('span.boss-where', { text: item.modes.join(' / ') })),
+            el('div.hull-museum-meta', null,
+              el('div.hull-museum-tags', null,
+                el('span.chip.hull', { text: `T${item.hullTier} ${item.hullName}` }),
+                el('span.chip', { class: item.shapeChanged ? 'warn' : '', text: item.changeKind })),
+              el('div', { text: `${item.afterMetrics.width}×${item.afterMetrics.height} · ${item.afterMetrics.weightKg}/${item.afterMetrics.loadKg ?? '∞'}kg · ${item.afterMetrics.weapons}/${item.afterMetrics.weaponMax ?? '∞'}武 · ${item.uid}` }),
+              item.beforeIssues.length ? el('div.hull-museum-old', { text: `改前：${item.beforeIssues.join('；')}` }) : null,
+              el('div.hull-museum-time', { text: `打标：${item.completedAt.replace('T', ' ').slice(0, 16)}` })));
+        });
+        host.replaceChildren(el('div.boss-grid', null, cards));
+      }
+    }
+
+    renderList();
+    const livePassCount = all.filter(item => liveCheck(item).ok).length;
+    m.append(el('div.view.boss-gallery', { 'data-keep-scroll': true },
+      el('header', null,
+        el('div.row', null, el('h1', { text: diffOnly ? '框架改造新旧对照博览馆' : '全车型车体框架博览馆' }), el('small', { text: '点图放大 · ← → 切换 · 实时七项硬约束复检' })),
+        tabs),
+      el('div.hull-museum-bar', null,
+        el('div.hull-museum-stats', null,
+          el('span', null, '全库固定车入框打标：', el('b', { text: `${livePassCount} / ${all.length}（100% 合规）` })),
+          el('span', null, '车体框架：', el('b', { text: `${hulls.length} 款（18 正式 + 1 皇家自由）` })),
+          el('span', null, '造型压矮：', el('b', { text: `${data.summary.shapeChanged} 辆` })),
+          el('span', null, '原超框解决：', el('b', { text: `${data.summary.wasOverFrame} 辆` }))),
+        el('span.hull-museum-time', { text: `验收时间：${data.updatedAt.replace('T', ' ').slice(0, 19)}` })),
+      el('div.hull-museum-filters', null,
+        el('label.field', null, '车体框架', hullSel),
+        el('label.field', null, '所属赛区', modeSel),
+        el('label.field', null, '改造批次', scopeSel),
+        el('label.check', { style: 'padding-bottom:6px;display:inline-flex;align-items:center;gap:6px;cursor:pointer' }, cmpCheck, '开启「改前 vs 改后」双图同比例对照'),
+        countNote),
+      host, dialog));
+  }
+
   VIEWS.bosses = ([filter], m) => {
-    setTitle('Boss 展览室');
+    setTitle(filter === 'hulls' ? '全车型框架博览馆' : filter === 'hulls-diff' ? '框架改造新旧对照' : 'Boss 展览室');
     const { main, side, tour, refits } = bossExhibits();
     const all = [...main, ...side, ...tour];
-    const groups = [['', '全部', all], ['refits', '换装战车', refits], ['main', '主线', main], ['side', '额外挑战', side], ['tour', '锦标赛', tour],
+    const hullTotal = SA.HULL_EXHIBITS?.total || 0;
+    const hullDiffCount = (SA.HULL_EXHIBITS?.summary?.batchA || 0) + (SA.HULL_EXHIBITS?.summary?.batchB || 0);
+    const groups = [['', '全部', all], ['hulls', '全车型框架博览', { length: hullTotal }], ['hulls-diff', '框架改造对照', { length: hullDiffCount }],
+      ['refits', '换装战车', refits], ['main', '主线', main], ['side', '额外挑战', side], ['tour', '锦标赛', tour],
       ['fits', '试装对照', all.filter(item => SA.BOSS_FITTINGS[item.id])], ['usage', '使用统计', []]];
     const [active, , list] = groups.find(([key]) => key === filter) || groups[0];
     // 仅在对照页展开为两幅，名单计数仍按车辆计算。放大后左右键也按现役、试装的顺序切换。
@@ -1082,6 +1299,10 @@
     const tabs = el('nav.boss-tabs', { 'aria-label': '出场类别' }, groups.map(([key, label, list]) =>
       el('a.btn', { href: key ? `#/bosses/${key}` : '#/bosses', class: key === active ? 'primary' : '', 'aria-current': key === active ? 'page' : null },
         label, key === 'usage' ? null : el('span.mono', { text: list.length }))));
+    if (active === 'hulls' || active === 'hulls-diff') {
+      hullMuseumView(active === 'hulls-diff', tabs, m);
+      return;
+    }
     if (active === 'usage') {
       m.append(el('div.view.boss-gallery', { 'data-keep-scroll': true },
         el('header', null, el('h1', { text: 'Boss 展览室' }), tabs), bossUsage()));

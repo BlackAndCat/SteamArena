@@ -75,12 +75,12 @@ function reference(SA, number, variant = 0, crownOnly = false) {
   } else if (number <= 6) {
     // 两履带紧凑车：平射炮保持低车高，机炮车以露顶驾驶位换近距离射界。
     add(10, 6, 'track'); add(10, 8, 'track');
-    add(8, 6, 'boiler_s'); add(8, 7, choose('tank_tall', 'water'));
+    add(8, 6, 'boiler_s'); add(8, 7, choose('tank_tall', 'water', 'tank_s'));
     if (variant) {
       add(8, 8, choose('mg', 'mg_s')); add(7, 7, 'helmet');
       idea = '紧凑机枪突进'; style = 'rush';
     } else {
-      add(8, 8, 'cannon_m'); add(9, 8, 'helmet'); add(9, 9, 'tank_s');
+      add(8, 8, choose('cannon_m', 'cannon_s')); add(9, 8, 'helmet'); add(9, 9, 'tank_s');
       idea = '低矮中炮拉距'; style = 'kite';
     }
   } else if (number <= 10) {

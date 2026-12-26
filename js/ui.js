@@ -72,6 +72,16 @@ SA.UI = (() => {
     if (f) f();
     refresh();
   }
+  // 页面切换时只撤下当前弹窗并清掉旧回调。导航不应在新页面里迟到地执行上一张战报的 onDismiss。
+  // 普通取消、背景点击和 Esc 仍走 closeModal()，继续保留原有回调链路。
+  function hideModal() {
+    const modal = $('#modal');
+    if (!modal) { modalOnClose = null; return; }
+    if (!modal.hidden) SA.WarAudio?.ui('close', 1);
+    modal.hidden = true;
+    modal.classList?.remove?.('battle-report', 'friendly-report');
+    modalOnClose = null;
+  }
 
   // 小确认框：actions = [{ label, primary, onClick }]，自动附带「取消」（cancelLabel = false 不带）
   // onDismiss：没点任何按钮就关掉（取消 / 点背景 / Esc）时调用，用来把一串战后弹窗接下去
@@ -204,10 +214,48 @@ SA.UI = (() => {
   // 设置：发行包只显示玩家可用的选项；设计模式不能删除正式进度。
   function settings() {
     const editing = SA.Text && SA.Text.isEditing();
-    dialog(SA.Config.text("home_df3d58c7d84b"), [], [
+    const audioBox = (() => {
+      if (!SA.Audio?.settings) return null;
+      const cur = SA.Audio.settings();
+      const makeSlider = (labelKey, prop, initVal) => {
+        const pct = Math.round(Math.max(0, Math.min(1, Number(initVal) || 0)) * 100);
+        const valEl = h('span', { class: 'settings-vol-val' }, `${pct}%`);
+        const input = h('input', {
+          type: 'range', min: 0, max: 100, step: 1, value: pct,
+          class: 'settings-slider',
+          'aria-label': SA.Config.text(labelKey),
+          oninput: e => {
+            const v = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+            valEl.textContent = `${v}%`;
+            const patch = { [prop]: v / 100 };
+            if (v > 0 && SA.Audio.settings().mute) {
+              patch.mute = false;
+              if (muteInput) muteInput.checked = false;
+            }
+            SA.Audio.settings(patch);
+          }
+        });
+        return h('label', { class: 'settings-vol-row' },
+          h('span', { class: 'settings-vol-lb' }, SA.Config.text(labelKey)),
+          input,
+          valEl);
+      };
+      const muteInput = h('input', {
+        type: 'checkbox',
+        checked: !!cur.mute,
+        onchange: e => SA.Audio.settings({ mute: !!e.target.checked })
+      });
+      return h('div', { class: 'settings-audio' },
+        makeSlider('settings_music_vol', 'music', cur.music ?? 1),
+        makeSlider('settings_sfx_vol', 'sfx', cur.sfx ?? 0.7),
+        h('label', { class: 'settings-mute-row' },
+          muteInput,
+          h('span', {}, SA.Config.text('settings_mute'))));
+    })();
+    dialog(SA.Config.text("home_df3d58c7d84b"), audioBox ? [audioBox] : [], [
       !SA.RELEASE ? { label: SA.Config.text('controls_title'), onClick: controls } : null,
       ...(SA.I18n?.locales?.() || []).filter(l => !l.current).map(l => ({ label: l.label, onClick: () => SA.I18n.setLocale(l.id) })),
-      !SA.RELEASE ? { label: SA.Config.text("ui_38084d301e3f"), onClick: () => SA.Camp.dev.panel() } : null,
+      !SA.RELEASE && SA.Camp?.dev?.panel ? { label: SA.Config.text("ui_38084d301e3f"), onClick: () => SA.Camp.dev.panel() } : null,
       SA.Scenes ? { label: SA.Config.text("ui_ca3bf7a57916", `${SA.Scenes.fxOn() ? SA.Config.text("ui_39eae64cfc41") : SA.Config.text("ui_5d0ae622f61f")}`), onClick: () => { SA.Scenes.setFx(!SA.Scenes.fxOn()); SA.toast && SA.toast(SA.Config.text("ui_0729b8049e2d", `${SA.Scenes.fxOn() ? SA.Config.text("ui_c771248e511f") : SA.Config.text("ui_3fd47edce45b")}`)); } } : null,
       // 横屏模式（js/orient.js）：手机浏览器转不过来时把整个游戏转 90° 显示；只给手机 / 平板看
       SA.Orient?.can() ? { label: SA.Config.text(SA.Orient.on() ? "orient_exit" : "orient_enter"), onClick: () => (SA.Orient.on() ? SA.Orient.exit() : SA.Orient.enter()) } : null,
@@ -530,7 +578,7 @@ SA.UI = (() => {
       SA.S.save(); topbar(); openBank();
     } }, label);
     openModal(SA.Config.text("ui_4569315e5df3"), [
-      h('p', { class: 'muted', style: 'margin-top:0' }, SA.Config.text('ui_bank_short', `${SA.RULES.economy.interestRate * 100}%`, `${money(SA.S.LOAN_CAP)}`)),
+      h('p', { class: 'muted', style: 'margin-top:0' }, SA.Config.text('ui_bank_short', `${Math.round((SA.S.interestRate ? SA.S.interestRate() : SA.RULES.economy.interestRate) * 1000) / 10}%`, `${money(SA.S.LOAN_CAP)}`)),
       h('div', { class: 'bank' },
         h('div', {}, h('span', { class: 'k' }, SA.Config.text("home_4cd1c821039a")), h('b', { class: 'gold' }, money(d.money))),
         h('div', {}, h('span', { class: 'k' }, SA.Config.text("ui_095b45ce7df5")), h('b', { style: 'color:var(--fire2)' }, money(d.debt)))),
@@ -943,9 +991,11 @@ SA.UI = (() => {
   };
   function stampMoment(id) {
     if (!id) return;
+    const cut = momentCuts[id];
+    if (!cut) return;
     const icon = h('canvas', { width: 11, height: 11, 'aria-hidden': 'true' }), g = icon.getContext('2d');
     g.fillStyle = '#912a17';
-    momentCuts[id].forEach((row, y) => {
+    cut.forEach((row, y) => {
       for (let x = 0; x < 11; x++) if (row & (1 << (10 - x))) g.fillRect(x, y, 1, 1);
     });
     const stamp = SA.PX.ui.stamp([icon, SA.Config.text('report_moment_' + id)]);
@@ -954,9 +1004,24 @@ SA.UI = (() => {
   }
 
   // 战报和先出现的缴获窗共用一张现场快照，不在领奖时提前露出下轮的海报。
+  function appendReportSettings() {
+    const settingsTitle = SA.Config.text('home_df3d58c7d84b');
+    const canDrawGear = SA.PX?.ui && typeof SA.PX.ui.btn === 'function' && typeof SA.PX.ui.img === 'function'
+      && typeof SA.PX.gear === 'function' && SA.PX.RAMP?.brass;
+    const settingsBtn = canDrawGear ? SA.PX.ui.btn(null, {
+      title: settingsTitle,
+      icon: SA.PX.ui.img(SA.PX.gear(6, 8, SA.PX.RAMP.brass, 0.1)),
+      onclick: () => settings(),
+    }) : h('button', { type: 'button', class: 'btn', title: settingsTitle, onclick: () => settings() }, '⚙');
+    settingsBtn.classList.add('report-settings');
+    settingsBtn.setAttribute('aria-label', settingsTitle);
+    const head = $('#modal .panel-head');
+    if (head && !head.querySelector?.('.report-settings')) head.append(settingsBtn);
+  }
   function reportDialog(res, body, actions, cancelLabel, onDismiss, battlefield) {
     dialog(res.draw ? SA.Config.text('ui_53829b1ffb0b') : res.win ? SA.Config.text('ui_c328cf26a3fd') : SA.Config.text('ui_bd5cdcb6f4f6'), body, actions, cancelLabel, onDismiss);
     $('#modal').classList.add('battle-report');
+    appendReportSettings();
     stampMoment(res.moment);
     reportField(battlefield);
   }
@@ -994,7 +1059,7 @@ SA.UI = (() => {
     // 战报绑定本场真实来源，避免把精英战失利、额外挑战或商业复赛导向下一位冠军对手。
     const match = res.mode === 'campaign' && /^(\d+),(\d+)$/.exec(res.opts?.stageKey || '');
     const played = match ? SA.Camp.stage(+match[1], +match[2]) : null;
-    const group = res.opts?.qualifier ? 'qualifier' : res.opts?.commercial ? 'commercial' : tour ? 'tour' : played ? SA.Camp.category(played.challenge.number) : res.mode === 'side' ? SA.Camp.sideCategory(res.opts?.sideId) : null;
+    const group = res.opts?.qualifier ? 'qualifier' : res.opts?.commercial ? 'commercial' : res.opts?.honorExtra ? 'elite' : tour ? 'tour' : played ? SA.Camp.category(played.challenge.number) : res.mode === 'side' ? SA.Camp.sideCategory(res.opts?.sideId) : null;
     const finalWin = group === 'camp' && played.challenge.number === SA.RULES.league.camp.at(-1) && res.win && !res.replay;
     // 教程后续要回车间实装赠品。正式首胜可直接看赛程，夺冠沿用直达锦标赛的按钮。
     const garageOnly = reportOnly && (played?.ci === 0 || finalWin || res.replay);
@@ -1072,7 +1137,7 @@ SA.UI = (() => {
     const feat0 = d.camp.feat.slice(), crownsBefore = SA.Camp.crownWins(), titlesBefore = d.champion;
     const qualifying = group === 'qualifier' && !SA.Camp.qualified();
     // 战后剧情插入点（SA.StoryDev）：按开战时记下的关卡 key，不读胜利推进后的新当前关；写好的段落先演，再是亲戚的提示
-    const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
+    const inserted = (next) => (SA.StoryDev && !res.opts?.qualifier && !res.opts?.commercial && !res.opts?.honorExtra ? SA.StoryDev.after({ key: res.opts && res.opts.storyKey, replay: res.replay }, next) : next());
     const story = (next) => inserted(() => (SA.Story ? SA.Story.afterBattle({ key: at && `${at.ci},${at.si}`, win: res.win, newFeat: reportOnly ? [] : d.camp.feat.filter(f => !feat0.includes(f)) }, next) : next()));
     const { lines, pre: pending, money0, repairFree, received, basePrize, bonus, earned, retryCommercial, betResult } = SA.S.settleBattle(res, { claimVictoryRepair: reportOnly });
     // 海选与商业赛共用实收明细。海选回顾只有单笔奖金，既不重复发实物也不预告下一场。
@@ -1135,7 +1200,9 @@ SA.UI = (() => {
         `${SA.Config.text('campaign_complete_title')} · ${SA.Config.text('campaign_complete_next')}`),
       h('div', { class: 'royal-wax-seal', 'aria-hidden': 'true' },
         h('span', {}, enLang ? 'R.C.E.' : '皇家'))) : null;
-    const trophy = !finalWin ? SA.Config.text('arena_challenge_complete') : null;
+    // “挑战完成”只用于主线冠军游标的阶段提示。可选赛、商业赛和海选有自己的结算语义，
+    // 已通关主线后再打它们不能再次显示夺冠提示。
+    const trophy = group === 'camp' && !finalWin ? SA.Config.text('arena_challenge_complete') : null;
     // 缴获和战报核对同一份赛前海报。只提前列出已公示且实际到账的固定奖，保留教程图纸的揭晓。
     const posted = at?.ci > 0 ? at.rewardItems : res.mode === 'side' ? SA.Side.find(res.opts.sideId)?.ep.rewardItems : null;
     const announced = item => !item.salvage && (group === 'qualifier' || posted?.some(gift =>
@@ -1148,13 +1215,17 @@ SA.UI = (() => {
         reportField(battlefield);
         if (ribbon) { presented = true; reportSound(); }
       } : (next) => SA.Camp.unlockDialog(p.unlock, next));
+    // 击败大奖赛终局 Boss 赢得总冠军时，先播放山呼海啸的夺冠举杯大结局与华丽通关视觉奖励，再无缝衔接自由畅玩与结算。
+    if (finalWin && SA.VictoryFinale?.play) {
+      pre.unshift((next) => SA.VictoryFinale.play(next));
+    }
     // 重打不再发放实物。商业赛胜负都可在明细下复盘伤害。
     if (res.replay) {
       SA.nav('arena', group, true);
       reportSound();
       if (received?.length) SA.Editor?.noteRewards?.(received);
       if (compactReport) {
-        const details = !res.win || league
+        const details = !res.win || league || bonus || received?.length
           ? [outcome(), received?.length ? giftGallery(received, false, () => true) : null, resultArt(null, res)].filter(Boolean)
           : lines.map(line => h('div', { class: 'report-money' }, line));
         reportDialog(res, [reportStats(res, true), ...details], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(reportOnly ? () => SA.nav('garage') : backToBoard); }, battlefield);
@@ -1168,6 +1239,7 @@ SA.UI = (() => {
         feedbackRow(res.humanId),
         resultArt(null, res),
       ], challengeActions(next => { refresh(); inserted(next); }), dismissLabel(), () => { refresh(); inserted(backToBoard); });
+      appendReportSettings();
       return;
     }
     SA.nav('arena', destination, true);
@@ -1243,7 +1315,7 @@ SA.UI = (() => {
           !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text('ui_b9b89cadaed4'), onClick: () => finish(() => SA.nav('garage')) } : null,
           ...challengeActions(finish),
         ].filter(Boolean), dismissLabel(!repairFree && hurt.length), dismiss, battlefield);
-      } else dialog(res.draw ? SA.Config.text("ui_53829b1ffb0b") : res.win ? SA.Config.text("ui_c328cf26a3fd") : SA.Config.text("ui_bd5cdcb6f4f6"), [
+      } else reportDialog(res, [
         heatRecord(res),
         reportStats(res, false),
         campaignClear,
@@ -1263,7 +1335,7 @@ SA.UI = (() => {
         !repairFree && hurt.length ? { label: repairLabel, primary: !challenge || (res.win && !tour), onClick: () => freeRepair ? (fixAll(), after()) : paidRepair(after) } : null,
         !challenge && !repairFree && hurt.length && SA.Camp.has('garage') ? { label: SA.Config.text("ui_b9b89cadaed4"), onClick: () => { SA.nav('garage'); story(() => {}); } } : null,
         ...challengeActions(next => { refresh(); story(next); }),
-      ].filter(Boolean), dismissLabel(!repairFree && hurt.length), after);
+      ].filter(Boolean), dismissLabel(!repairFree && hurt.length), after, battlefield);
       SA.Guide?.afterResult?.({ firstReport, received });
     };
     const run = (i) => (i < pre.length ? pre[i](() => run(i + 1)) : summary());
@@ -1404,6 +1476,6 @@ SA.UI = (() => {
     );
   }
 
-  return { toast, openModal, closeModal, dialog, smithyRescue, pay, tourRound, raceGoal, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  return { toast, openModal, closeModal, hideModal, dialog, smithyRescue, pay, tourRound, raceGoal, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     performanceTip, repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow, stampMoment };
 })();

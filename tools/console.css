@@ -206,6 +206,27 @@ button.card { text-align: left; cursor: pointer; font: inherit; }
 .boss-usage-toolbar > span { padding-bottom: 4px; font-size: 12px; }
 .boss-usage-extremes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
 .boss-usage-extremes > div { display: grid; align-content: start; gap: 3px; padding: 10px 14px; border-left: 3px solid var(--brass-lo); background: var(--paper-hi); }
+
+/* 全车型框架博览馆与新旧对照 */
+.hull-museum-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 12px 16px; margin-bottom: 14px; border: 2px solid var(--brass-lo); background: var(--paper); box-shadow: var(--hard); }
+.hull-museum-stats { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--ink); }
+.hull-museum-stats b { color: #2b6a2e; }
+.hull-museum-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--brass-lo); background: var(--paper-hi); }
+.hull-museum-filters label.field { display: grid; gap: 4px; font-size: 12px; color: var(--ink-2); min-width: 150px; }
+.hull-museum-filters select { padding: 5px 8px; border: 1px solid var(--brass-lo); background: var(--paper); color: var(--ink); font-size: 13px; }
+.hull-museum-meta { width: 100%; display: grid; gap: 4px; padding: 0 14px 10px; font-size: 12px; color: var(--ink-2); border-top: 1px dashed rgba(120, 90, 45, 0.25); padding-top: 8px; }
+.hull-museum-tags { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.chip.ok { background: #dff1dc; color: #1f5e24; border-color: #6ea56e; }
+.chip.warn { background: #fbe8d3; color: #8c450d; border-color: #d08c4a; }
+.chip.bad { background: #f8d7d7; color: #8d1f1f; border-color: #c96b6b; }
+.chip.hull { background: #e8eef6; color: #234168; border-color: #7c97b8; }
+.hull-museum-note { line-height: 1.45; color: var(--ink); }
+.hull-museum-old { color: #8d1f1f; font-size: 11px; }
+.hull-museum-time { font-size: 11px; color: var(--ink-2); opacity: 0.85; }
+.hull-pair-wrap { display: flex; flex-direction: column; border: 2px solid var(--brass-lo); background: var(--paper); box-shadow: var(--hard); overflow: hidden; }
+.hull-pair-wrap .boss-pair { gap: 2px; background: rgba(120, 90, 45, 0.15); }
+.hull-pair-wrap .boss-card { border: none; box-shadow: none; }
+.hull-pair-foot { padding: 10px 14px 12px; background: var(--paper-hi); border-top: 1px solid rgba(120, 90, 45, 0.28); display: grid; gap: 5px; font-size: 12px; }
 .boss-usage-extremes small { color: var(--ink-3); }
 .boss-usage-extremes strong { font: bold 21px var(--song); }
 .boss-usage-extremes span { overflow-wrap: anywhere; font-size: 12px; }

@@ -72,14 +72,28 @@
       "qualifier_car_4": { "damage": 0.9 }
     },
     "elite": [4, 5, 7, 8, 9, 11, 12, 13, 14, 15, 17, 19, 20, 21, 23, 24, 27, 29, 30, 32],
+    "honorExtras": [
+      { "id": "tour:0:v1", "after": 7, "mt": 2, "aim": 0.65, "prize": 120 },
+      { "id": "tour:1:base", "after": 8, "mt": 2, "aim": 0.72, "prize": 140 },
+      { "id": "tour:1:v0", "after": 13, "mt": 3, "aim": 0.75, "prize": 180 },
+      { "id": "rig:viper", "after": 15, "mt": 3, "aim": 0.76, "prize": 210 },
+      { "id": "tour:3:v1", "after": 19, "mt": 3, "aim": 0.78, "prize": 240 },
+      { "id": "rig:bull", "after": 21, "mt": 3, "aim": 0.78, "prize": 260 },
+      { "id": "rig:duet", "after": 24, "mt": 4, "aim": 0.82, "prize": 320 },
+      { "id": "tour:2:v0", "after": 27, "mt": 4, "aim": 0.82, "prize": 360 },
+      { "id": "rig:fist", "after": 29, "mt": 4, "aim": 0.85, "prize": 400 },
+      { "id": "tour:4:v0", "after": 30, "mt": 5, "aim": 0.88, "prize": 450, "boss": true },
+      { "id": "tour:5:v0", "after": 32, "mt": 5, "aim": 0.92, "prize": 520, "boss": true },
+      { "id": "tour:5:v1", "after": 32, "mt": 5, "aim": 0.95, "prize": 600, "boss": true }
+    ],
     "extra": [18, 25, 26, 31, 33],
     "side": ["garden.1", "garden.2", "garden.3", "garden.4", "deep.1"],
     "kits": {
       "3": { "feat": ["shop"], "prize": 80, "items": [] },
-      "6": { "feat": ["street"], "refitBonus": 95, "shop": ["armor_heavy", "autoloader", "side_cannon"], "items": [
+      "6": { "feat": ["street"], "refitBonus": 95, "shop": ["tank_tall", "cannon_m", "boiler", "armor", "armor_heavy", "autoloader", "side_cannon"], "items": [
         { "id": "cannon", "mt": 2, "count": 1 }
       ] },
-      "10": { "feat": ["blueprints"], "shop": ["condenser", "radiator"], "items": [
+      "10": { "feat": ["blueprints"], "shop": ["water", "mg", "condenser", "radiator"], "items": [
         { "id": "quad", "mt": 3, "count": 3 }
       ] },
       "16": { "items": [{ "id": "cockpit", "mt": 4, "count": 1 }] },
@@ -112,12 +126,14 @@
       "repair": [
         { "id": "repair_1", "name": "精打细算 I", "cost": 1, "effect": { "repairDiscount": 0.08 } },
         { "id": "repair_2", "name": "精打细算 II", "cost": 1, "requires": "repair_1", "effect": { "repairDiscount": 0.08 } },
-        { "id": "repair_3", "name": "精打细算 III", "cost": 1, "requires": "repair_2", "effect": { "repairDiscount": 0.09 } }
+        { "id": "repair_3", "name": "精打细算 III", "cost": 1, "requires": "repair_2", "effect": { "repairDiscount": 0.09 } },
+        { "id": "repair_4", "name": "精打细算 IV", "cost": 1, "requires": "repair_3", "effect": { "repairDiscount": 0.1 } }
       ],
       "supplies": [
         { "id": "supplies_1", "name": "煤水统筹 I", "cost": 1, "effect": { "supplyDiscount": 0.08 } },
         { "id": "supplies_2", "name": "煤水统筹 II", "cost": 1, "requires": "supplies_1", "effect": { "supplyDiscount": 0.08 } },
-        { "id": "supplies_3", "name": "煤水统筹 III", "cost": 1, "requires": "supplies_2", "effect": { "supplyDiscount": 0.09 } }
+        { "id": "supplies_3", "name": "煤水统筹 III", "cost": 1, "requires": "supplies_2", "effect": { "supplyDiscount": 0.09 } },
+        { "id": "supplies_4", "name": "煤水统筹 IV", "cost": 1, "requires": "supplies_3", "effect": { "supplyDiscount": 0.1 } }
       ],
       "sell": [
         { "id": "sell_1", "name": "特殊回收 I", "cost": 1, "effect": { "sellRate": 0.15 } },
@@ -125,16 +141,36 @@
         { "id": "sell_3", "name": "特殊回收 III", "cost": 1, "requires": "sell_2", "effect": { "sellRate": 0.2 } }
       ],
       "black": [
-        { "id": "black_1", "name": "黑色渠道 I", "cost": 1, "effect": { "betCap": 100 } },
-        { "id": "black_2", "name": "黑色渠道 II", "cost": 1, "requires": "black_1", "effect": { "betCap": 100, "oddsCap": 0.15 } },
-        { "id": "black_3", "name": "黑色渠道 III", "cost": 1, "requires": "black_2", "effect": { "betCap": 150, "oddsCap": 0.15 } }
+        { "id": "black_1", "name": "黑色关系 I", "cost": 1, "effect": { "betCap": 100 } },
+        { "id": "black_2", "name": "黑色关系 II", "cost": 1, "requires": "black_1", "effect": { "betCap": 100, "oddsCap": 0.15 } },
+        { "id": "black_3", "name": "黑色关系 III", "cost": 1, "requires": "black_2", "effect": { "betCap": 150, "oddsCap": 0.15 } }
+      ],
+      "wholesale": [
+        { "id": "wholesale_1", "name": "商会批购 I", "cost": 1, "effect": { "buyDiscount": 0.06 } },
+        { "id": "wholesale_2", "name": "商会批购 II", "cost": 1, "requires": "wholesale_1", "effect": { "buyDiscount": 0.06 } },
+        { "id": "wholesale_3", "name": "商会批购 III", "cost": 1, "requires": "wholesale_2", "effect": { "buyDiscount": 0.08 } }
+      ],
+      "forge": [
+        { "id": "forge_1", "name": "精工锻造 I", "cost": 1, "effect": { "matUpDiscount": 0.08 } },
+        { "id": "forge_2", "name": "精工锻造 II", "cost": 1, "requires": "forge_1", "effect": { "matUpDiscount": 0.08 } },
+        { "id": "forge_3", "name": "精工锻造 III", "cost": 1, "requires": "forge_2", "effect": { "matUpDiscount": 0.09 } }
+      ],
+      "sponsor": [
+        { "id": "sponsor_1", "name": "赛场赞助 I", "cost": 1, "effect": { "prizeBonus": 0.08 } },
+        { "id": "sponsor_2", "name": "赛场赞助 II", "cost": 1, "requires": "sponsor_1", "effect": { "prizeBonus": 0.08 } },
+        { "id": "sponsor_3", "name": "赛场赞助 III", "cost": 1, "requires": "sponsor_2", "effect": { "prizeBonus": 0.09 } }
+      ],
+      "credit": [
+        { "id": "credit_1", "name": "皇家信贷 I", "cost": 1, "effect": { "loanCap": 150, "interestCut": 0.2 } },
+        { "id": "credit_2", "name": "皇家信贷 II", "cost": 1, "requires": "credit_1", "effect": { "loanCap": 150, "interestCut": 0.2 } },
+        { "id": "credit_3", "name": "皇家信贷 III", "cost": 1, "requires": "credit_2", "effect": { "loanCap": 200, "interestCut": 0.2 } }
       ]
     },
     "driver": {
       "armor": [
-        { "id": "armor_1", "name": "装甲铁壁 I", "cost": 1, "effect": { "armorMul": 0.06, "ricochet": 0.02 } },
-        { "id": "armor_2", "name": "装甲铁壁 II", "cost": 1, "requires": "armor_1", "effect": { "armorMul": 0.06, "ricochet": 0.02 } },
-        { "id": "armor_3", "name": "装甲铁壁 III", "cost": 1, "requires": "armor_2", "effect": { "armorMul": 0.08, "ricochet": 0.03 } }
+        { "id": "armor_1", "name": "装甲铁壁 I", "cost": 1, "effect": { "armorHp": 0.08, "armorMul": 0.08, "ricochet": 0.03 } },
+        { "id": "armor_2", "name": "装甲铁壁 II", "cost": 1, "requires": "armor_1", "effect": { "armorHp": 0.08, "armorMul": 0.08, "ricochet": 0.03 } },
+        { "id": "armor_3", "name": "装甲铁壁 III", "cost": 1, "requires": "armor_2", "effect": { "armorHp": 0.09, "armorMul": 0.09, "ricochet": 0.04 } }
       ],
       "automation": [
         { "id": "automation_1", "name": "发条自动化 I", "cost": 1, "effect": { "autoloadReload": 0.08 } },
@@ -150,6 +186,26 @@
         { "id": "steering_1", "name": "灵活舵手 I", "cost": 1, "effect": { "handling": 0.08 } },
         { "id": "steering_2", "name": "灵活舵手 II", "cost": 1, "requires": "steering_1", "effect": { "handling": 0.08 } },
         { "id": "steering_3", "name": "灵活舵手 III", "cost": 1, "requires": "steering_2", "effect": { "handling": 0.09 } }
+      ],
+      "steam": [
+        { "id": "steam_1", "name": "蒸汽大师 I", "cost": 1, "effect": { "steamSupply": 0.1, "coolRate": 0.1 } },
+        { "id": "steam_2", "name": "蒸汽大师 II", "cost": 1, "requires": "steam_1", "effect": { "steamSupply": 0.1, "coolRate": 0.1 } },
+        { "id": "steam_3", "name": "蒸汽大师 III", "cost": 1, "requires": "steam_2", "effect": { "steamSupply": 0.1, "coolRate": 0.1 } }
+      ],
+      "rapid": [
+        { "id": "rapid_1", "name": "疾风连射 I", "cost": 1, "effect": { "rapidRate": 0.1, "rapidSpread": 0.08 } },
+        { "id": "rapid_2", "name": "疾风连射 II", "cost": 1, "requires": "rapid_1", "effect": { "rapidRate": 0.1, "rapidSpread": 0.08 } },
+        { "id": "rapid_3", "name": "疾风连射 III", "cost": 1, "requires": "rapid_2", "effect": { "rapidRate": 0.1, "rapidSpread": 0.09 } }
+      ],
+      "ordnance": [
+        { "id": "ordnance_1", "name": "抛射校准 I", "cost": 1, "effect": { "indirectDmg": 0.1, "aimRate": 0.12 } },
+        { "id": "ordnance_2", "name": "抛射校准 II", "cost": 1, "requires": "ordnance_1", "effect": { "indirectDmg": 0.1, "aimRate": 0.12 } },
+        { "id": "ordnance_3", "name": "抛射校准 III", "cost": 1, "requires": "ordnance_2", "effect": { "indirectDmg": 0.1, "aimRate": 0.12 } }
+      ],
+      "brawler": [
+        { "id": "brawler_1", "name": "铁骑冲锋 I", "cost": 1, "effect": { "ramDmg": 0.12, "ramResist": 0.12 } },
+        { "id": "brawler_2", "name": "铁骑冲锋 II", "cost": 1, "requires": "brawler_1", "effect": { "ramDmg": 0.12, "ramResist": 0.12 } },
+        { "id": "brawler_3", "name": "铁骑冲锋 III", "cost": 1, "requires": "brawler_2", "effect": { "ramDmg": 0.12, "ramResist": 0.11 } }
       ]
     }
   },
@@ -176,14 +232,13 @@
     "bounds": { "left": -240, "right": 1520 },
     "rigs": [
       {
-        "id": "stilts", "mt": 4, "style": "sniper",
+        "id": "stilts", "mt": 4, "style": "sniper", "hullId": "brunel",
         "b": [
           [10,7,"track"],
           [8,7,"boiler"],
-          [6,7,"water"],
-          [4,7,"cockpit_pair"], [4,8,"tank_tall"],
-          [2,7,"boiler_s"], [2,8,"armor"],
-          [0,6,"cannon_heavy"]
+          [6,7,"cockpit_pair"], [6,8,"tank_tall"],
+          [4,7,"boiler_s"], [4,8,"armor"],
+          [2,6,"cannon_heavy"]
         ]
       },
       {
@@ -196,15 +251,17 @@
         ]
       },
       {
-        "id": "fist", "mt": 3, "style": "burst",
+        "id": "fist", "mt": 3, "style": "burst", "hullId": "brunel",
         "b": [
           [10,4,"track"], [10,6,"track"], [10,8,"track"], [10,10,"track"],
-          [8,4,"water"], [8,6,"boiler"], [8,8,"cockpit"], [8,10,"boiler"],
-          [6,4,"cannon"], [4,4,"cannon"], [2,4,"cannon"], [0,4,"cannon"]
+          [8,4,"water"], [8,6,"boiler"], [8,8,"cockpit"], [8,10,"cannon"],
+          [6,4,"boiler"], [6,6,"armor_heavy"], [6,8,"cannon"],
+          [4,4,"armor"], [4,5,"armor"], [4,6,"cannon"],
+          [2,4,"cannon"]
         ]
       },
       {
-        "id": "fort", "mt": 3, "style": "burst",
+        "id": "fort", "mt": 3, "style": "burst", "hullId": "royal_free_frame",
         "b": [
           [10,1,"track"], [10,3,"track"], [10,5,"track"], [10,7,"track"], [10,9,"track"], [10,11,"track"], [10,13,"track"],
           [8,1,"water"], [8,3,"boiler"], [8,5,"cockpit"], [8,7,"boiler"], [8,9,"cockpit"], [8,11,"boiler"], [8,13,"water"],
@@ -261,14 +318,13 @@
         ]
       },
       {
-        "id": "nest", "mt": 3, "style": "kite",
+        "id": "nest", "mt": 3, "style": "kite", "hullId": "hadrian",
         "b": [
           [10,3,"track"], [10,5,"track"], [10,7,"track"], [10,9,"track"], [10,11,"track"],
           [8,3,"water"], [8,5,"boiler"],
           [6,7,"open_frame"],
           [8,9,"cannon"], [7,11,"cannon"],
-          [2,7,"open_frame"],
-          [0,7,"cockpit_pair"], [0,8,"armor"],
+          [4,7,"cockpit_pair"], [4,8,"armor"],
           [6,5,"boiler_s"], [6,6,"tank_tall"]
         ]
       }

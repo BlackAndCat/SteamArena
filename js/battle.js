@@ -34,6 +34,12 @@ SA.Battle = (() => {
   // 散布分布：两个均匀数相加（三角分布），中间密、边缘稀，但扇区边缘确实会打到
   const gauss = () => random() + random() - 1;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  // 原地清理战斗短数组，保留数组引用并避免每帧创建新数组。
+  const compact = (arr, keep) => {
+    let write = 0;
+    for (let read = 0; read < arr.length; read++) if (keep(arr[read])) arr[write++] = arr[read];
+    arr.length = write;
+  };
   const aiStyles = SA.AI_STYLES, normalizeAiStyle = SA.normalizeAiStyle;
   // 每门炮以本轮发射后的实际周期计算进度，供驾驶员分配与装填提示共用。
   function reloadProgress(s, w) {
@@ -42,8 +48,26 @@ SA.Battle = (() => {
     return clamp(1 - left / (s.reloadTotals[w.key] || w.m.reload), 0, 1);
   }
 
+  // 驾驶员专精定向生效模块集合（与工坊悬浮详情一一对应）
+  const UP_ARMOR_IDS = new Set(['plate', 'armor', 'armor_heavy', 'slope_armor', 'buffer_armor', 'knight_shield']);
+  const UP_HEAVY_IDS = new Set(['cannon_heavy', 'siege_cannon', 'cannon_giant']);
+  const UP_RAPID_IDS = new Set(['mg', 'mg_s', 'mg2', 'mg_heavy', 'cannon_s', 'cannon_m', 'cannon', 'side_cannon', 'scatter_gun', 'flamer', 'steamjet', 'water_cannon', 'knight_gun']);
+  const UP_INDIRECT_IDS = new Set(['mortar', 'mortar_s', 'rocket_rack', 'mine_layer', 'harpoon']);
+
   // ---------- 阵营 ----------
   function makeSide(v, name, isAI, aim, x, multipliers, side = isAI ? 'e' : 'p') {
+    // 装甲铁壁专精：入战时为玩家装甲类模块施加临时耐久加成，战后按剩余比例折回基础耐久。
+    if (side === 'p' && !isAI) {
+      const armorHpBonus = Math.min(0.4, Math.max(0, SA.S?.upgradeEffect?.('armorHp') || 0));
+      if (armorHpBonus > 0) {
+        SA.V.each(v, (cell) => {
+          if (!UP_ARMOR_IDS.has(cell.id) || !(cell.hp > 0)) return;
+          const baseMax = cell.max > 0 ? cell.max : SA.V.maxHp(cell, v);
+          cell.max = Math.round(baseMax * (1 + armorHpBonus));
+          cell.hp = Math.round(cell.hp * (1 + armorHpBonus));
+        });
+      }
+    }
     const s = { v, name, isAI, side, aim, x, vx: 0, heat: 0, water: 0, effects: {}, events: { fire: 0, hit: 0, ricochet: 0, chargedHit: 0, ram: 0, kick: 0, knock: 0, terrainBlock: 0, highHit: 0, downhillRam: 0, destroyed: 0 }, timers: {}, reloadTotals: {}, anim: SA.Dyn.animator(), co: { target: null, err: { x: 0, y: 0 }, retarget: 0 }, punch: {}, punchT: {}, tether: null, dead: false, reason: '', failureType: null, failureAt: null,
       vented: false, hold: false, dealt: 0, taken: 0, smokeT: 0, dir: 0, phase: 0, moving: false,
       fireHeld: false, sel: null, target: null, retarget: 0, moveT: 0, goalX: x, charge: false, err: { x: 0, y: 0 },
@@ -86,7 +110,8 @@ SA.Battle = (() => {
   }
 
   function refresh(s) {
-    const playerUpgrade = key => s === B.p ? (SA.S?.upgradeEffect?.(key) || 0) : 0;
+    // makeSide 初始化期间 B.p 尚未回写，用 s === B.p || (!s.isAI && s.side === 'p') 确保开局即刻生效。
+    const playerUpgrade = key => (s === B.p || (!s.isAI && s.side === 'p')) ? (SA.S?.upgradeEffect?.(key) || 0) : 0;
     let supply = 0, equip = 0, heatRate = 0, heatMul = 1, cool = 0, dryCool = 0, waterSave = 1, storeMax = 0, waterMax = 0, ev = 0, acc = 0, ch = 0, sp = 0, cock = 0, kg = 0, rams = 0, minCol = K.COLS, frontCol = -1, prism = false;
     let ak = 0, bk = 0, sw = 0, spk = 0, cop = 0, aimSh = 0, aimSp = 0;
     const chIds = {};
@@ -132,11 +157,19 @@ SA.Battle = (() => {
     // 瞄准能力：基础值 + 瞄准类部件加成（以后的瞄准镜等）
     // 实体辅助模块：只算仍有耐久的模块，被击毁即失效。
     const ax = SA.auxEffect(live);
+    const aimRate = 1 + Math.min(0.5, Math.max(0, playerUpgrade('aimRate')));
+    const steamSupply = 1 + Math.min(0.45, Math.max(0, playerUpgrade('steamSupply')));
+    const coolRate = 1 + Math.min(0.45, Math.max(0, playerUpgrade('coolRate')));
+    supply *= steamSupply;
+    cool *= coolRate;
+    dryCool *= coolRate;
     s.aimShrink = Math.min(K.AIM_SHRINK_MAX, K.AIM_SHRINK + Math.max(aimSh, ax.aimShrink));
-    s.aimSpeed = K.AIM_SPEED + Math.max(aimSp, ax.aimSpeed);
+    s.aimSpeed = (K.AIM_SPEED + Math.max(aimSp, ax.aimSpeed)) * aimRate;
     // 端部挂甲在动力倍率之后扣速；锅炉富余无法抵消这项罚速。
     const armorSpeedFactor = SA.V.armorSpeedFactor(s.v);
-    const handling = 1 + Math.min(0.35, Math.max(0, playerUpgrade('handling')));
+    const handlingBonus = Math.min(0.35, Math.max(0, playerUpgrade('handling')));
+    const handling = 1 + handlingBonus;
+    const speedUp = 1 + handlingBonus * 0.6;
     Object.assign(s, { accelK: avg(ak, 1) * handling, brakeK: avg(bk, 1) * handling, sway: avg(sw, 1) * ax.sway / handling, spoolK: avg(spk, 1), armorSpeedFactor });
     s.chassisId = Object.keys(chIds).sort((a, b) => chIds[b] - chIds[a])[0] || 'track';
     let bipedCell = null;
@@ -164,9 +197,9 @@ SA.Battle = (() => {
     // 被毁模块带走其自身热容对应的能量；幸存回路保持原温升，不因质量突降凭空跳温。
     if (s.heatCapacity && heatCapacity < s.heatCapacity) s.heat *= heatCapacity / s.heatCapacity;
     Object.assign(s, { supply, demand, driveKw, equip, dryKg: kg, heatRate, heatMul, heatCapacity, heatMax, cool, dryCool, waterSave, storeMax, waterMax, minCol, frontCol, rams, mass, thrown, prism,
-      evade: ch ? ev / ch : 0, acc: ch ? acc / ch : 0, speed: thrown ? 0 : ch ? sp / ch : 0, cockpits: cock, drivers: cop, copilots: Math.max(0, cop - 1) });   // 每个自动武器组占用一名驾驶员
+      evade: ch ? ev / ch : 0, acc: ch ? acc / ch : 0, speed: thrown ? 0 : ch ? (sp / ch) * speedUp : 0, cockpits: cock, drivers: cop, copilots: Math.max(0, cop - 1) });   // 每个自动武器组占用一名驾驶员
     if (s.chassisId === 'biped') {
-      s.speed = vehicleStats.speed;
+      s.speed = vehicleStats.speed * speedUp;
       if (s.bipedLegDead || s.balance === '失衡') s.speed = 0;
       if (s.bipedHipDead) s.sway *= T.BIPED_HIP_SWAY;
       if (s.topHeavy) s.sway *= T.TOP_HEAVY_SWAY;
@@ -183,14 +216,32 @@ SA.Battle = (() => {
       const m = SA.modForVehicle(cell, s.v);
       // 装弹机只加速其下方的武器；测距仪仍影响全车散布。
       const autoloaded = SA.V.isAutoloaded(s.v, r, c, layer);
-      const automation = autoloaded ? Math.min(0.3, Math.max(0, playerUpgrade('autoloadReload'))) : 0;
-      const reloadMul = SA.V.weaponReloadMul(s.v, r, c, layer) * (1 - automation);
-      let adjusted = reloadMul === 1 && ax.spread === 1 ? m : { ...m, reload: m.reload * reloadMul, spread: m.spread * ax.spread, ...(m.spreadMin != null ? { spreadMin: m.spreadMin * ax.spread } : {}) };
-      if (['cannon_heavy', 'siege_cannon', 'cannon_giant'].includes(cell.id)) {
-        const penetration = 1 + Math.min(0.3, Math.max(0, playerUpgrade('heavyPen')));
-        const heavyReload = 1 - Math.min(0.25, Math.max(0, playerUpgrade('heavyReload')));
-        adjusted = { ...adjusted, penetration: (adjusted.penetration || 0) * penetration, reload: (adjusted.reload || 0) * heavyReload };
+      const automation = autoloaded ? Math.min(0.4, Math.max(0, playerUpgrade('autoloadReload'))) : 0;
+      let reloadMul = SA.V.weaponReloadMul(s.v, r, c, layer) / (1 + automation);
+      let spreadMul = ax.spread;
+      let dmgMul = 1;
+      let penMul = 1;
+      if (UP_HEAVY_IDS.has(cell.id)) {
+        penMul *= 1 + Math.min(0.4, Math.max(0, playerUpgrade('heavyPen')));
+        reloadMul /= 1 + Math.min(0.35, Math.max(0, playerUpgrade('heavyReload')));
       }
+      if (UP_RAPID_IDS.has(cell.id)) {
+        reloadMul /= 1 + Math.min(0.45, Math.max(0, playerUpgrade('rapidRate')));
+        spreadMul *= 1 - Math.min(0.35, Math.max(0, playerUpgrade('rapidSpread')));
+      }
+      if (UP_INDIRECT_IDS.has(cell.id)) {
+        dmgMul *= 1 + Math.min(0.45, Math.max(0, playerUpgrade('indirectDmg')));
+      }
+      const adjusted = (reloadMul === 1 && spreadMul === 1 && dmgMul === 1 && penMul === 1) ? m : {
+        ...m,
+        reload: (m.reload || 0) * reloadMul,
+        spread: (m.spread || 0) * spreadMul,
+        ...(m.spreadMin != null ? { spreadMin: m.spreadMin * spreadMul } : {}),
+        ...(dmgMul !== 1 && m.dmg != null ? { dmg: m.dmg * dmgMul } : {}),
+        ...(dmgMul !== 1 && m.damage != null ? { damage: m.damage * dmgMul } : {}),
+        ...(dmgMul !== 1 && m.mineDamage != null ? { mineDamage: m.mineDamage * dmgMul } : {}),
+        ...(penMul !== 1 && m.penetration != null ? { penetration: m.penetration * penMul } : {}),
+      };
       s.weapons.push({ cell, r, c, layer, autoloaded, m: adjusted, key: `${r},${c},${layer === 'side' ? 's' : 'b'}`,
         blocked: blocked.has(`${layer}:${r},${c}`) });
     });
@@ -291,7 +342,9 @@ SA.Battle = (() => {
     const upper = ter.upper.find(r => x >= r.x0 && x <= r.x1);
     return upper ? groundAt(x) - upper.h : null;
   };
-  const surfaceAt = (s, x) => s?.routeLayer ? (upperAt(x) ?? groundAt(x)) : groundAt(x);
+  // 视觉层只读取车辆所在路线层，不参与碰撞、弹道或规则结算。
+  const surfaceAtLayer = (routeLayer, x) => routeLayer ? (upperAt(x) ?? groundAt(x)) : groundAt(x);
+  const surfaceAt = (s, x) => surfaceAtLayer(!!s?.routeLayer, x);
   function chooseRoute(s) {
     if (!B?.ter?.upper?.length && !B?.ter?.ramps?.length) return;
     const ramp = B.ter.ramps.find(r => s.x >= r.x0 - VW / 2 && s.x <= r.x1 + VW / 2);
@@ -608,7 +661,21 @@ SA.Battle = (() => {
   const teamDefeated = side => sideVehicles(side).length > 0 && sideVehicles(side).every(v => v.dead);
   const teamAlive = side => sideVehicles(side).some(v => v && !v.dead);
   const teamDamage = side => sideVehicles(side).reduce((sum, v) => sum + (v.dealt || 0), 0);
-  const targetVehicle = s => opposingVehicles(s).filter(v => v && !v.dead).sort((a, b) => Math.abs(frontEdge(a) - frontEdge(s)) - Math.abs(frontEdge(b) - frontEdge(s)))[0] || opposingVehicles(s)[0] || null;
+  // 每帧目标查询只需最近一辆存活车辆。线性扫描避免 filter / sort 产生短生命周期数组。
+  const targetVehicle = s => {
+    const list = opposingVehicles(s);
+    const sx = frontEdge(s);
+    let nearest = null, nearestDistance = Infinity, first = null;
+    for (let i = 0; i < list.length; i++) {
+      const vehicle = list[i];
+      if (!vehicle) continue;
+      if (!first) first = vehicle;
+      if (vehicle.dead) continue;
+      const distance = Math.abs(frontEdge(vehicle) - sx);
+      if (distance < nearestDistance) { nearest = vehicle; nearestDistance = distance; }
+    }
+    return nearest || first || null;
+  };
   const projectileTargets = (s, preferred, weapon) => {
     const list = opposingVehicles(s).filter(v => v && !v.dead);
     if (weapon?.indirect || weapon?.arc === 'high') return preferred ? [preferred] : list.slice(0, 1);
@@ -796,7 +863,7 @@ SA.Battle = (() => {
       if (def.occ[i][j]?.cell === o.cell) def.occ[i][j] = null;
     }
     if (!loose) def.crushed = { ram, strike };
-    emit('flatten', { p: isP(def), x, y, r: o.r, c: o.c, id, ram, strike, loose });
+    emit('flatten', { p: isP(def), x, y, r: o.r, c: o.c, id, ram, strike, loose, routeLayer: def.routeLayer ? 1 : 0 });
   }
 
   // 一次贯穿可能先炸坏水罐，再拔掉它下面的支点。整帧连锁结束后才检查一遍残架，
@@ -888,15 +955,23 @@ SA.Battle = (() => {
   function camera(dt) {
     const cam = B.cam;
     const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
-    const cars = [...allies, ...enemies].filter(Boolean);
+    let carCount = 0, left = Infinity, right = -Infinity, corner = false;
+    for (const side of allies) if (side) {
+      const box = span(side); left = Math.min(left, box[0]); right = Math.max(right, box[1]); carCount++;
+      corner ||= !!side.events.corner;
+    }
+    for (const side of enemies) if (side) {
+      const box = span(side); left = Math.min(left, box[0]); right = Math.max(right, box[1]); carCount++;
+      corner ||= !!side.events.corner;
+    }
     // 绕过场角时向外退半步，把即将出现的后方路面带入构图。全程由同一相机换算输入和弹道。
     const arc = cam.turn ? Math.sin(Math.PI * cam.turn.t) ** 2 : 0;
-    const pr = (cars.length ? Math.min(...cars.map(s => span(s)[0])) : span(B.p)[0]) - 184 * arc;
-    const er = cars.length > 1 ? Math.max(...cars.map(s => span(s)[1])) : frontEdge(B.p) + 360;
+    const pr = (carCount ? left : span(B.p)[0]) - 184 * arc;
+    const er = carCount > 1 ? right : frontEdge(B.p) + 360;
     const lob = allies.some(s => s.weapons.some(w => w.cell.id === s.sel && w.m.indirect));
     // 直射交战拉近半个车身的留白，抛射仍给弹道留出纵深。拉远略快于推近，交错冲撞后不追着抖。
     // 连续转边时对手可以留在原处。只给这种拉长的场地放开远景限制，确保双方始终同屏。
-    const minZoom = cars.some(s => s.events.corner) ? 0 : CAMERA_ZMIN;
+    const minZoom = corner ? 0 : CAMERA_ZMIN;
     let tz = enemies.length ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), minZoom, lob ? 1.25 : 1.92) : 1;
     // 巨炮接近竖直发射。提前按弹丸下个瞬间的高度拉远，能同时看清弹道顶点与场边残车。
     if (B.opening?.fired) {
@@ -1084,7 +1159,10 @@ SA.Battle = (() => {
   function damage(def, att, imp, dmg, broken = null) {
     // 输出倍率只在实际受击入口应用一次；分摊仍按原预算分份，返回实际扣血供反震记账。
     dmg *= att ? att.statMultipliers.damage : 1;
-    if (imp.source === 'melee' && att) dmg *= meleeTransfer(att, def);
+    if (imp.source === 'melee' && att) {
+      dmg *= meleeTransfer(att, def);
+      if (att === B.p) dmg *= 1 + Math.min(0.5, Math.max(0, SA.S?.upgradeEffect?.('ramDmg') || 0));
+    }
     if (!(dmg > 0)) return 0;
     const cell = def.v[imp.layer][imp.r][imp.c];
     if (!alive(cell)) return 0;
@@ -1255,7 +1333,8 @@ SA.Battle = (() => {
     if (!(directLoss > 0)) return 0;
     if (!contact || !alive(contact.cell)) return 0;
     const ratio = SA.isRam(contact.cell.id) ? rnd(K.RAM_MELEE_SELF_MIN, K.RAM_MELEE_SELF_MAX) : tethered ? K.RAM_TETHER_SELF : K.RAM_SELF;
-    return damage(s, null, { ...imp, source: 'recoil', layer: contact.layer, r: contact.r, c: contact.c }, directLoss * ratio);
+    const resist = s === B.p ? Math.min(0.5, Math.max(0, SA.S?.upgradeEffect?.('ramResist') || 0)) : 0;
+    return damage(s, null, { ...imp, source: 'recoil', layer: contact.layer, r: contact.r, c: contact.c }, directLoss * ratio * (1 - resist));
   }
 
   // 弹开概率：装甲厚度（材料放大后的 armor）对武器穿深。抽成纯函数，车间用它给出穿深对照（SA.Battle.ricochetChance）
@@ -1275,9 +1354,10 @@ SA.Battle = (() => {
     const cell = def.v[imp.layer][imp.r][imp.c], m = cell ? SA.mod(cell) : null;
     if (!m || !m.armor || !weapon) return dmg;
     const trait = SA.armorTraitInfo(cell), melted = cell.meltUntil > B.t ? (cell.meltFactor || 1) : 1;
-    const armorMul = def === B.p ? 1 + Math.min(0.35, Math.max(0, SA.S?.upgradeEffect?.('armorMul') || 0)) : 1;
+    const isArmorPart = UP_ARMOR_IDS.has(cell.id);
+    const armorMul = def === B.p && isArmorPart ? 1 + Math.min(0.35, Math.max(0, SA.S?.upgradeEffect?.('armorMul') || 0)) : 1;
     const armor = m.armor * melted * armorMul;
-    const ricochet = def === B.p ? Math.min(0.2, Math.max(0, SA.S?.upgradeEffect?.('ricochet') || 0)) : 0;
+    const ricochet = def === B.p && isArmorPart ? Math.min(0.2, Math.max(0, SA.S?.upgradeEffect?.('ricochet') || 0)) : 0;
     const chance = ricochetChance(armor, { ...weapon, ricochet: (weapon.ricochet || 0) + ricochet }, cell.id, trait, imp.angle);
     if (random() >= chance) {
       imp.armor = weapon.penetration >= armor ? 'through' : 'stop';
@@ -1404,7 +1484,9 @@ SA.Battle = (() => {
         }
       }
     }
-    emit('break', { p: isP(def), layer, r, c, x, y, id: cell.id, mt: cell.mt || 1, detached, strike, vx: def.vx });
+    emit('break', { p: isP(def), layer, r, c, x, y, id: cell.id, mt: cell.mt || 1, detached, strike, vx: def.vx,
+      // 桥面残骸保留当前路线层，供画面层正确贴地。
+      routeLayer: def.routeLayer ? 1 : 0 });
     return link;
   }
 
@@ -1622,7 +1704,11 @@ SA.Battle = (() => {
       rows.push({ r, re, g: g0, pc, ec });
       gap = Math.min(gap, g0);
     }
-    return { gap, dr, rows: rows.filter(x => x.g <= gap + T.CONTACT_GAP) };
+    // 碰撞热路径只需保留最近接触行。原地压缩避免每帧再次创建筛选数组。
+    let count = 0;
+    for (let i = 0; i < rows.length; i++) if (rows[i].g <= gap + T.CONTACT_GAP) rows[count++] = rows[i];
+    rows.length = count;
+    return { gap, dr, rows };
   }
 
   // 撞角可先接触残骸；失去武器后也可以用活车头从同一条接触线清架。
@@ -1642,8 +1728,9 @@ SA.Battle = (() => {
   // 已毁底盘（履带、轮、腿）不再像存活模块那样把撞击件弹回去，但仍是一大块铁：
   // 撞击件顶进残骸时限速、艰涩地往里挤，按节拍给一次比正常撞击轻的反震，并让两车震动。
   // 只限速和反推，不阻止深入或重叠；伤害只在下方真实再次撞击时结算。
-  function grindWreck(melee, dt, participants = [B.p, B.e]) {
-    for (const s of participants.filter(Boolean)) { s.grind = Math.max(0, (s.grind || 0) - dt * T.WRECK_GRIND_FADE); s.grindT = Math.max(0, (s.grindT || 0) - dt); }
+  function grindWreck(melee, dt, p = B.p, e = B.e) {
+    if (p) { p.grind = Math.max(0, (p.grind || 0) - dt * T.WRECK_GRIND_FADE); p.grindT = Math.max(0, (p.grindT || 0) - dt); }
+    if (e) { e.grind = Math.max(0, (e.grind || 0) - dt * T.WRECK_GRIND_FADE); e.grindT = Math.max(0, (e.grindT || 0) - dt); }
     const done = new Set();
     for (const x of melee) {
       const a = x.a, d = x.d;
@@ -1680,7 +1767,8 @@ SA.Battle = (() => {
         B.shake = Math.max(B.shake, 3 + 2 * k);
       }
     }
-    for (const s of participants.filter(Boolean)) s.grinding = done.has(s);
+    if (p) p.grinding = done.has(p);
+    if (e) e.grinding = done.has(e);
   }
 
   // 只拦本次撞击真正碰到的承载甲。多格同时接触按同一冲击处理，不连带近战锤和持续顶推。
@@ -1826,12 +1914,16 @@ SA.Battle = (() => {
       rollOver(e, p, -dr, p.vx - e.vx);
     }
     const nearMelee = meleeContact(p, e, dr);
-    const melee = nearMelee.filter(x => x.g <= T.CONTACT_GAP);
+    // 与 rowContact 相同，复用近战候选数组，避免接触时每帧分配一个新数组。
+    let meleeCount = 0;
+    for (let i = 0; i < nearMelee.length; i++) if (nearMelee[i].g <= T.CONTACT_GAP) nearMelee[meleeCount++] = nearMelee[i];
+    nearMelee.length = meleeCount;
+    const melee = nearMelee;
     // 连续接触只结算一次撞击；多留 2px 脱离余量，避免分离修正与浮点抖动重新触发。
     if (gap > T.CONTACT_GAP + 2 && nearMelee.every(x => x.g > T.CONTACT_GAP + 2)) B.ramContact = false;
     // 碰撞速度取刚触及时的值。底盘残架随后限速，不能吃掉这一撞本身。
     const closing = p.vx - e.vx;
-    grindWreck(melee, dt, [p, e]);
+    grindWreck(melee, dt, p, e);
     B.contactRows = gap <= T.CONTACT_GAP ? rows.map(x => x.r) : [];
     B.contactRowsE = gap <= T.CONTACT_GAP ? rows.map(x => x.re) : [];
     for (const x of melee) { B.contactRows.push(x.a === p ? x.r : x.tr); B.contactRowsE.push(x.a === e ? x.r : x.tr); }
@@ -1930,7 +2022,7 @@ SA.Battle = (() => {
       for (let i = 0; i < 16; i++) emit('part', { type: 'spark', x: cx, y: cellY(rows[0].r, p) + HALF + fxRnd(-30, 30), vx: fxRnd(-300, 300), vy: fxRnd(-300, 0), life: fxRnd(0.2, 0.4), col: undefined });
       B.shake = Math.max(B.shake, 5 + f * 4);
       // 只通知画面（撞击声）：两车质量、相对速度、顶在前面的模块（有铲斗 / 撞角就是它们）
-      emit('ram', { x: cx, y: cellY(rows[0].r, p) + HALF, speed: closing, ma: p.mass, mb: e.mass, kinds: pairs.flatMap(x => [x.pc.cell.id, x.ec.cell.id]).filter(id => SA.isRam(id)), p: true });
+      emit('ram', { x: cx, y: cellY(rows[0].r, p) + HALF, speed: closing, ma: p.mass, mb: e.mass, kinds: pairs.flatMap(x => [x.pc.cell.id, x.ec.cell.id]).filter(id => SA.isRam(id)), p: p === B.p || e === B.p });
       // 一维碰撞：恢复系数由战斗常量控制，铲斗额外击退
       const mp = p.mass, me = e.mass, vp = p.vx, ve = e.vx;
       const vcm = (mp * vp + me * ve) / (mp + me);
@@ -1942,7 +2034,7 @@ SA.Battle = (() => {
       if (knockE) meleeShove(p, e, knockE * T.BIPED_KICK_SHOVE * f);
       if (knockP) meleeShove(e, p, knockP * T.BIPED_KICK_SHOVE * f);
     } else if (closing > 0) {
-      if (newImpact && closing > 6) emit('ram', { x: cx, y: cellY(rows[0].r, p) + HALF, speed: closing, ma: p.mass, mb: e.mass, kinds: [], soft: true, p: true });   // 只通知画面：轻轻碰上
+      if (newImpact && closing > 6) emit('ram', { x: cx, y: cellY(rows[0].r, p) + HALF, speed: closing, ma: p.mass, mb: e.mass, kinds: [], soft: true, p: p === B.p || e === B.p });   // 只通知画面：轻轻碰上
       // 顶牛：按质量合成速度
       const v = (p.mass * p.vx + e.mass * e.vx) / (p.mass + e.mass);
       p.vx = v; e.vx = v;
@@ -2038,12 +2130,13 @@ SA.Battle = (() => {
     const gap = Math.max(oL - sR, sL - oR, 0);
     if (gap > T.TETHER_PULL_DISTANCE) {
       const dir = Math.sign(o.x - s.x);
-      const as = tetherAnchor(s, dir), ao = tetherAnchor(o, -dir), sum = as + ao;
       const mt = t.cell.mt || 1;
       const base = (SA.mod(t.cell).tether || M.harpoon.tether || 80) * (0.95 + 0.12 * Math.max(0, mt - 1));
       const powerMul = s.power > 0 ? 1 : 0.45;
       const speed = Math.min(base * powerMul, T.TETHER_SPEED_MAX);
-      const shareS = ao / sum, shareO = as / sum;
+      // 收绳速度按车体质量反比分摊，确保两车的牵引动量严格相抵。
+      const ms = Math.max(1, s.mass || 1), mo = Math.max(1, o.mass || 1), massSum = ms + mo;
+      const shareS = mo / massSum, shareO = ms / massSum;
       s.tetherPullVx += dir * speed * 2 * shareS;
       o.tetherPullVx -= dir * speed * 2 * shareO;
       s.tetherDragShare = Math.max(s.tetherDragShare || 0, shareS);
@@ -2125,7 +2218,7 @@ SA.Battle = (() => {
       const x = frontEdge(s), y = cellY(row, s) + HALF;
       for (let i = 0; i < 10; i++) emit('part', { type: 'steam', x: x, y: y, vx: fxRnd(-90, 90), vy: fxRnd(-120, -15), life: fxRnd(0.4, 0.8), col: undefined });
       B.shake = Math.max(B.shake, 4);
-      emit('ram', { x, y, speed: 0, ma: s.mass, mb: o.mass, kinds: [pc.cell.id], punch: true, p: true });   // 只通知画面（撞锤 / 骑士臂的打击声）
+      emit('ram', { x, y, speed: 0, ma: s.mass, mb: o.mass, kinds: [pc.cell.id], punch: true, p: isP(s) });   // 只通知画面（撞锤 / 骑士臂的打击声）
     }
   }
 
@@ -2228,7 +2321,8 @@ SA.Battle = (() => {
           cell.workPhase = age < 1 ? age : 0;
           if (cell.loadedMine && age >= 0.55) {
             const [x,y] = toWorld(s, cellX(s,c) + (isP(s) ? -16 : C + 16), cellY(r,s) + 33);
-            B.mines.push({x, y, vy: 0, from: s, life: 15, damage: m.mineDamage});
+            const mineMul = s === B.p ? 1 + Math.min(0.45, Math.max(0, SA.S?.upgradeEffect?.('indirectDmg') || 0)) : 1;
+            B.mines.push({x, y, vy: 0, from: s, life: 15, damage: m.mineDamage * mineMul});
             cell.loadedMine = false; effect(s, cell.id, 'fire');
           }
           break;
@@ -2298,7 +2392,7 @@ SA.Battle = (() => {
 
   function fieldGear(dt) {
     for (const stream of B.streams) stream.life -= dt;
-    if (B.streams.length) B.streams = B.streams.filter(v => v.life > 0);
+    if (B.streams.length) compact(B.streams, v => v.life > 0);
     for (const mine of B.mines) {
       mine.life -= dt;
       const ground = groundAt(mine.x) - 8;
@@ -2319,7 +2413,7 @@ SA.Battle = (() => {
         break;
       }
     }
-    if (B.mines.length) B.mines = B.mines.filter(m => m.life > 0);
+    if (B.mines.length) compact(B.mines, m => m.life > 0);
   }
 
   // 蒸汽喷射器与喷火器喷出的滚烫白雾会在车前聚成可见雾团：
@@ -2372,9 +2466,10 @@ SA.Battle = (() => {
 
   function updateMists(dt) {
     const list = B.mists;
-    const cars = [...(B.allies || [B.p].filter(Boolean)), ...(B.enemies || [B.e].filter(Boolean))].filter(Boolean);
+    const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
     if (!list || !list.length) {
-      for (const s of cars) { s.mistHeat = 0; s.mistAmbientKw = 0; s.mistBlind = 0; }
+      for (const s of allies) { s.mistHeat = 0; s.mistAmbientKw = 0; s.mistBlind = 0; }
+      for (const s of enemies) { s.mistHeat = 0; s.mistAmbientKw = 0; s.mistBlind = 0; }
       return;
     }
     for (const m of list) {
@@ -2382,7 +2477,7 @@ SA.Battle = (() => {
       m.x += m.vx * dt;
       m.vx *= Math.exp(-3.5 * dt);
     }
-    B.mists = list.filter(m => m.life > 0);
+    compact(list, m => m.life > 0);
     const evalSide = (s, o) => {
       if (!s) return;
       const [x0, x1] = span(s), nose = frontEdge(s), faceDir = isP(s) ? 1 : -1;
@@ -2410,7 +2505,8 @@ SA.Battle = (() => {
       s.mistAmbientKw = ambient;
       s.mistBlind = clamp(blind, 0, 1);
     };
-    for (const s of cars) evalSide(s, targetVehicle(s));
+    for (const s of allies) evalSide(s, targetVehicle(s));
+    for (const s of enemies) evalSide(s, targetVehicle(s));
   }
 
   function sim(s, o, dt) {
@@ -3750,22 +3846,24 @@ SA.Battle = (() => {
     }
     if (B.opening) openingDrive();
     // 首车接受真人输入，其余友军与全部敌军使用同一多目标 AI 接口。
-    for (const ally of allies.slice(1)) if (!ally.dead) ai(ally, targetVehicle(ally), dt);
+    for (let i = 1; i < allies.length; i++) {
+      const ally = allies[i];
+      if (!ally.dead) ai(ally, targetVehicle(ally), dt);
+    }
     if (!B.opening && !whiteFlag && !B.gunLesson) for (const enemy of enemies) if (!enemy.dead) ai(enemy, targetVehicle(enemy), dt);
     // 先刷新白雾分布，再统一结算热循环、散布与绳索。
     updateMists(dt);
     for (const side of allies) { side.tetherPullVx = 0; side.tetherDragShare = 0; }
     for (const side of enemies) { side.tetherPullVx = 0; side.tetherDragShare = 0; }
-    for (const side of [...allies, ...enemies]) {
-      if (side.tether?.target) updateTether(side, side.tether.target, dt);
-    }
+    for (const side of allies) if (side.tether?.target) updateTether(side, side.tether.target, dt);
+    for (const side of enemies) if (side.tether?.target) updateTether(side, side.tether.target, dt);
     for (const ally of allies) sim(ally, targetVehicle(ally), dt);
     for (const enemy of enemies) sim(enemy, targetVehicle(enemy), dt);
     // 双方供能和行驶需求都已更新，再结算绳索超载，避免用上一帧动力。
-    for (const side of [...allies, ...enemies]) {
-      if (side.tether?.target) overloadTether(side, side.tether.target, dt);
-    }
-    for (const side of [...allies, ...enemies]) { side.anim.step(dt); enforceBounds(side); }
+    for (const side of allies) if (side.tether?.target) overloadTether(side, side.tether.target, dt);
+    for (const side of enemies) if (side.tether?.target) overloadTether(side, side.tether.target, dt);
+    for (const side of allies) { side.anim.step(dt); enforceBounds(side); }
+    for (const side of enemies) { side.anim.step(dt); enforceBounds(side); }
     if (B.e) {
       if (B.opening) openingContact();
       else {
@@ -3794,7 +3892,8 @@ SA.Battle = (() => {
         // 阵营之间仍保持实体间距，同阵营车辆不参与这里的分离，因此可以自由重叠。
         preventCrossSideOverlap();
         // 碰撞分离可能把车辆再次推向边界，统一在分离后做第二次外沿限位。
-        for (const side of [...allies, ...enemies]) enforceBounds(side);
+        for (const side of allies) enforceBounds(side);
+        for (const side of enemies) enforceBounds(side);
       }
     }
     arenaCorner(dt);
@@ -3899,7 +3998,7 @@ SA.Battle = (() => {
       sh.trail.push([sh.x, sh.y]);
       if (sh.trail.length > 5) sh.trail.shift();
     }
-    B.shots = B.shots.filter(s => !s.done);
+    compact(B.shots, s => !s.done);
     if (B.p.crushed) dropLooseFrames(B.p);
     if (B.e?.crushed) dropLooseFrames(B.e);
 
@@ -3988,7 +4087,23 @@ SA.Battle = (() => {
       if (!Array.isArray(opts.enemies)) enemies = repeat(enemies[0], opts.enemyCount || 2, { style: 'rush' });
     }
     const themes = { swarm: 'snow', castle: 'highland', flag: 'dual_highland', bridge: 'bridge' };
-    const terrain = opts.terrain ?? (themes[mode] ? { generated: themes[mode], seed: opts.seed || 1 } : 'flat');
+    let terrain = opts.terrain ?? (themes[mode] ? { generated: themes[mode], seed: opts.seed || 1 } : 'flat');
+    // 特殊模式允许玩家自由更换地形，但模式目标必须始终存在。夺旗补上两面旗，
+    // 单桥补上桥面和突破线，保留玩家选择的坡地、泥地或货箱数据。
+    if (mode === 'flag' && typeof terrain === 'string') {
+      const base = SA.TERRAINS[terrain] || {};
+      terrain = { ...base, id: terrain, flags: [{ x: 390, side: 'p' }, { x: 890, side: 'e' }], dualHighland: true };
+    } else if (mode === 'bridge' && typeof terrain === 'string') {
+      const base = SA.TERRAINS[terrain] || {};
+      terrain = {
+        ...base,
+        id: terrain,
+        upper: base.upper?.length ? base.upper : [{ x0: 300, x1: 980, h: 76 }],
+        ramps: base.ramps?.length ? base.ramps : [{ x0: 220, x1: 300, h: 76 }, { x0: 980, x1: 1060, h: 76 }],
+        bridge: true,
+        bridgeLine: base.bridgeLine ?? 250,
+      };
+    }
     return { mode, allies, enemies, terrain };
   }
 
@@ -4273,7 +4388,8 @@ SA.Battle = (() => {
   };
   if (SA.BattleView && SA.BattleView.create) view = SA.BattleView.create({
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
-    getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt, crateAt, modCenter, modAt, frontPart, cellAt,
+    getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt,
+    surfaceAt: surfaceAtLayer, crateAt, modCenter, modAt, frontPart, cellAt,
     muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState, releaseTether,
     availablePower, canDrive, offWheels, canMelee, canLayMines, helpless, clockScores, clockRemaining, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),

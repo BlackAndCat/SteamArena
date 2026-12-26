@@ -43,7 +43,12 @@ SA.go = (name) => {
 };
 // 新档从车间组装直接进入乡野首战，旧档按原进度解锁。战后弹窗用 quiet 暂缓章节开场。
 SA.nav = (name, arg, quiet) => {
-  document.querySelector('#modal').hidden = true;
+  // 导航时清掉旧弹窗及其 onDismiss，避免战报/修车卡的迟到回调落到新页面。
+  if (SA.UI?.hideModal) SA.UI.hideModal();
+  else {
+    const modal = document.querySelector('#modal');
+    if (modal) modal.hidden = true;
+  }
   // 兼容旧入口，战役的整备和返回地点统一为车间。
   if (name === 'home') name = 'garage';
   if (name === 'garage' && !SA.Camp.has('garage')) name = 'arena';

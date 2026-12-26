@@ -15,9 +15,9 @@ SA.BattleAudio = (() => {
     flamer: 'steam.hiss', steamjet: 'steam.hiss', mine_layer: 'mechanism.lock',
   };
   // 音高：越大的炮越低沉，小机枪清脆一点
-  const PITCH = { mg_s: 1.05, mg2: 1.04, mg_heavy: 0.92, knight_gun: 1.05, cannon_s: 1.04, mortar_s: 0.92, harpoon: 1.2, rocket_rack: 1.35,
-    side_cannon: 1.05, cannon_heavy: 1, cannon_giant: 0.84, mortar: 0.9, flamer: 0.55, steamjet: 1.1,
-    siege_cannon: 0.94, scatter_gun: 0.87, water_cannon: 1.22, mine_layer: 0.88 };
+  const PITCH = { mg_s: 1.05, mg2: 1.04, mg_heavy: 0.92, knight_gun: 1.05, cannon_s: 1.04, mortar_s: 0.92, harpoon: 1.1, rocket_rack: 1.1,
+    side_cannon: 1.05, cannon_heavy: 1, cannon_giant: 0.9, mortar: 0.9, flamer: 0.9, steamjet: 1.1,
+    siege_cannon: 0.94, scatter_gun: 0.9, water_cannon: 1.1, mine_layer: 0.9 };
   // 按现有开火分组决定音色，双方同档用相同的录音。远近和遮蔽在实际播放时判断。
   const GRADE = { 'gun.shot': 'mg', 'gun.heavy': 'mg', 'cannon.light': 'light', 'cannon.fire': 'medium', 'cannon.heavy': 'heavy' };
   // 命中只分枪弹、炮弹两组。各档发射声继续独立，落在同一块钢板上时只改变分量和回弹速度。
@@ -125,7 +125,11 @@ SA.BattleAudio = (() => {
     if (opts.boss && opts.stageKey === '1,6') return ['Salvo at Docks', 0.8];
     if (scene === 'forge' || scene === 'rural') return ['Backyard Rumble'];
     if (scene === 'alley') return ['Brass Alley', 3.7];
-    if (scene === 'suburb') return [opts.boss ? 'Iron Clash' : 'Loom & Steam'];
+    if (scene === 'suburb') {
+      // 第二章首场使用较舒缓的 Clockwork Tea，后续普通场沿用 Loom & Steam。
+      if (!opts.boss && opts.stageKey === '2,0') return ['Clockwork Tea', 41];
+      return [opts.boss ? 'Iron Clash' : 'Loom & Steam'];
+    }
     return [opts.stageKey?.startsWith('5,') ? 'Grand Exhibition' : 'Iron Clash'];
   }
 
@@ -668,7 +672,7 @@ SA.BattleAudio = (() => {
           }
           if (heavy && !shotName && SA.Audio?.ready('trial.blast')) {
             // 女王序幕的巨炮是近场终结主声，保留低频与起音，不能套远处敌炮的衰减。
-            const shot = snd('trial.blast', d.x, queenShot ? 1.12 : d.p ? 1 : 0.43, 0, d.id === 'cannon_giant' ? 0.84 : 1, d.p || queenShot ? 0 : 3600);
+            const shot = snd('trial.blast', d.x, queenShot ? 1.12 : d.p ? 1 : 0.43, 0, d.id === 'cannon_giant' ? 0.9 : 1, d.p || queenShot ? 0 : 3600);
             if (stand && (d.p || queenShot)) reports.set(d.id, shot);
             duck(d.p || queenShot ? 0.96 : 0.78);
             break;
@@ -686,7 +690,7 @@ SA.BattleAudio = (() => {
             const shot = snd(shotName || 'trial.field.fire.' + grade, d.x, d.p ? 1 : 0.43,
               GAP[d.id] || 0, (d.p || giant ? 1 : 0.94) * rate, d.p || giant ? 0 : 3600);
             if (scatter && SA.Audio.ready('mechanism.lock')) SA.Audio.play('mechanism.lock',
-              { x: pan(d.x), vol: d.p ? 0.44 : 0.2, pitch: 1.16, delay: 0.075, lp: d.p ? 8000 : 3400 });
+              { x: pan(d.x), vol: d.p ? 0.44 : 0.2, pitch: 1.1, delay: 0.075, lp: d.p ? 8000 : 3400 });
             if (stand && d.p && grade && grade !== 'mg' && !giant) reports.set(d.id, shot);
             if (grade === 'heavy') duck(d.p ? 0.96 : 0.78);
             if (grade === 'medium') duck(d.p ? 0.5 : 0.31);

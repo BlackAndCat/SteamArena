@@ -3728,10 +3728,16 @@ SA.SPR = (() => {
       const torso = (r, c) => r >= 0 && r < CH && c >= 0 && c < K.COLS && O[r][c] && !SA.isRam(O[r][c].cell.id) && !isChassis(O[r][c].cell.id);
       eachCell(veh.body, (cell, r, c) => {
         if (r >= CH || cell.hp <= 0) return;
-        const f = SA.fp(cell.id), rows = Array.from({ length: f.h }, (_, i) => r + i);
+        const f = SA.fp(cell.id);
         if (MECH_OF[cell.id]) {
-          const behind = rows.some(rr => { for (let cc = 0; cc < c; cc++) if (torso(rr, cc)) return true; return false; });
-          const front = rows.some(rr => torso(rr, c + f.w));
+          // 只检查模块覆盖的行，直接循环避免每个双足模块每帧分配行号数组。
+          let behind = false, front = false;
+          for (let rr = 0; rr < f.h; rr++) {
+            const row = r + rr;
+            if (!behind) for (let cc = 0; cc < c; cc++) if (torso(row, cc)) { behind = true; break; }
+            if (!front && torso(row, c + f.w)) front = true;
+            if (behind && front) break;
+          }
           if (!behind && front) mechRoles[`${r},${c}`] = MECH_OF[cell.id];
         } else if (cell.id === 'plate' && !torso(r - 1, c) && (!torso(r, c - 1) || !torso(r, c + 1)) && (torso(r, c - 1) || torso(r, c + 1) || torso(r + 1, c))) {
           mechRoles[`${r},${c}`] = 'pauldron';
