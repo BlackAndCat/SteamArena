@@ -2752,14 +2752,22 @@ SA.Editor = (() => {
             }
           }, item.unlocked ? (item.remaining <= 0 ? (en ? 'Sold Out' : '配额已满') : (en ? 'Buy ×1' : '购入 ×1')) : (en ? 'Locked' : '未授权')))));
     }
-    // 舒适猫窝卡片：与设置中的「猫猫模式」联动，关闭猫猫模式后自动隐藏。
+    // 舒适猫窝卡片：与设置中的「猫猫模式」联动，关闭猫猫模式后自动隐藏；买完后支持随时收起与重新部署。
     const catMode = SA.UI?.catModeOn ? SA.UI.catModeOn() : true;
     if (catMode && SA.S.catBedsCount) {
       const beds = SA.S.catBedsCount();
+      const deployed = SA.S.catBedsDeployed ? SA.S.catBedsDeployed() : true;
       const bedPrice = SA.S.catBedPrice();
       const bedFull = beds >= 3;
       const canBuyBed = !bedFull && d().money >= bedPrice;
-      wrap.append(h('div', { class: `mat-shop-card mat-catbed${bedFull ? ' is-full' : ''}` },
+      const statusTxt = beds === 0
+        ? (en ? 'Remaining slots: 3' : '还可购入：3 个')
+        : !deployed
+          ? (en ? `Stowed (${beds}/3) · Cats roaming freely` : `已收起（${beds}/3）· 小猫自由乱跑中`)
+          : bedFull
+            ? (en ? 'Deployed · All 3 cats napping in beds' : '已部署 · 全部 3 只小猫乖乖睡在窝里')
+            : (en ? `Deployed · ${beds} cat(s) resting, ${3 - beds} left` : `已部署 · ${beds} 只入窝，还可购 ${3 - beds} 个`);
+      wrap.append(h('div', { class: `mat-shop-card mat-catbed${bedFull && deployed ? ' is-full' : ''}` },
         h('div', { class: 'mat-card-top' },
           h('span', { class: 'mat-card-ico' }, '🐾'),
           h('div', { class: 'mat-card-meta' },
@@ -2767,26 +2775,37 @@ SA.Editor = (() => {
             h('span', { class: 'mat-card-own' }, en ? `Owned: ${beds}/3` : `已购数量：${beds}/3`)),
           h('span', { class: 'mat-card-price' }, bedFull ? (en ? 'FULL' : '已买齐') : money(bedPrice))),
         h('p', { class: 'mat-card-desc' }, en
-          ? 'Each bed settles 1 workshop cat to nap peacefully. Buy all 3 so every cat stays curled up instead of roaming!'
-          : '每买 1 个猫窝，就有 1 只小猫乖乖蜷在窝里打盹；买齐 3 个后，全部小猫都会待在窝里不再出来乱跑！'),
+          ? 'Each bed settles 1 workshop cat to nap peacefully. Buy all 3 to keep them curled up, or stow beds anytime to let them roam again!'
+          : '每买 1 个猫窝，就有 1 只小猫乖乖蜷在窝里打盹；买齐 3 个后全部小猫不乱跑，也可随时「收起」放猫出来玩或「重新部署」！'),
         h('div', { class: 'mat-card-foot' },
-          h('span', { class: 'mat-card-quota' }, bedFull
-            ? (en ? 'All 3 cats are napping in their beds' : '全部 3 只小猫都乖乖待在窝里啦')
-            : (en ? `Remaining slots: ${3 - beds}` : `还可购入：${3 - beds} 个`)),
-          h('button', {
-            type: 'button',
-            class: `btn small${canBuyBed ? ' primary' : ''}`,
-            disabled: !canBuyBed,
-            onclick: () => {
-              const res = SA.S.buyCatBed?.();
-              if (!res?.ok) { if (res?.reason) SA.UI.toast(res.reason); return; }
-              SA.WarAudio?.ui('pay');
-              SA.UI.toast(res.count >= 3
-                ? (en ? 'Bought 3rd Cat Bed! All cats are now napping peacefully.' : '已买齐 3 个猫窝！全部小猫都乖乖待在窝里啦')
-                : (en ? `Bought Cat Bed (${res.count}/3)! A cat curled right into it.` : `已购入猫窝（${res.count}/3），1 只小猫已经乖乖钻进窝里！`));
-              changed();
-            }
-          }, bedFull ? (en ? 'Owned 3/3' : '已购齐') : (en ? `Buy · ${money(bedPrice)}` : `购入 · ${money(bedPrice)}`)))));
+          h('span', { class: 'mat-card-quota' }, statusTxt),
+          h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
+            beds > 0 ? h('button', {
+              type: 'button',
+              class: `btn small${deployed ? '' : ' primary'}`,
+              onclick: () => {
+                const nowOn = SA.S.toggleCatBeds?.();
+                SA.WarAudio?.ui('switch');
+                SA.UI.toast(nowOn
+                  ? (en ? `Redeployed ${beds} cat bed(s)! Cats curled back in.` : `已重新部署 ${beds} 个猫窝，小猫乖乖钻回窝里啦！`)
+                  : (en ? 'Cat beds stowed — cats are roaming freely again!' : '已收起猫窝，小猫又出来满工作室乱跑啦！'));
+                renderDock();
+              }
+            }, deployed ? (en ? 'Stow Beds' : '收起') : (en ? 'Redeploy' : '重新部署')) : null,
+            !bedFull ? h('button', {
+              type: 'button',
+              class: `btn small${canBuyBed ? ' primary' : ''}`,
+              disabled: !canBuyBed,
+              onclick: () => {
+                const res = SA.S.buyCatBed?.();
+                if (!res?.ok) { if (res?.reason) SA.UI.toast(res.reason); return; }
+                SA.WarAudio?.ui('pay');
+                SA.UI.toast(res.count >= 3
+                  ? (en ? 'Bought 3rd Cat Bed! All cats are now napping peacefully.' : '已买齐 3 个猫窝！全部小猫都乖乖待在窝里啦')
+                  : (en ? `Bought Cat Bed (${res.count}/3)! A cat curled right into it.` : `已购入猫窝（${res.count}/3），1 只小猫已经乖乖钻进窝里！`));
+                changed();
+              }
+            }, en ? `Buy · ${money(bedPrice)}` : `购入 · ${money(bedPrice)}`) : null))));
     }
     wrap.append(h('div', { class: 'mat-shop-tip' },
       en ? 'Tip: Honor Matches & License promotions also award abundant Wootz Ingots and Aether Crystals.'
@@ -4446,7 +4465,7 @@ SA.Editor = (() => {
     workshopCats = SA.WorkshopCats?.create(editorEl, st.cats, () =>
       st.first || st.up || !!st.hullInspect ||
       !!document.querySelector('.guide-focus') || !document.querySelector('#modal')?.hidden, {
-      getCatBeds: () => SA.S.catBedsCount?.() || 0,
+      getCatBeds: () => SA.S.activeCatBedsCount?.() || 0,
       isPartBusy: () => !!(st.press || st.drag),
       onIntercept: (active) => {
         if (active) {

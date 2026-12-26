@@ -42,8 +42,9 @@ SA.S = (() => {
       license: { level: 0, claimed: [], pending: [], records: {} },
       // 商店「材料页」已购统计（受资格证配额控制）
       materialBought: { wootz: 0, aether: 0 },
-      // 工作室猫窝数量（0~3）：买满 3 个后全部车间小猫乖乖待在窝里不再乱跑
+      // 工作室猫窝数量（0~3）与部署状态：买满 3 个后全部车间小猫乖乖待在窝里，收起后小猫恢复自由乱跑
       catBeds: 0,
+      catBedsDeployed: true,
     };
   }
 
@@ -62,6 +63,7 @@ SA.S = (() => {
     d.betRecord = d.betRecord || { winStreak: 0, lossByTarget: {} };
     d.betRecord.lossByTarget = d.betRecord.lossByTarget || {};
     d.catBeds = Math.max(0, Math.min(3, Math.floor(Number(d.catBeds) || 0)));
+    if (typeof d.catBedsDeployed !== 'boolean') d.catBedsDeployed = true;
     d.upgradePoints = Number.isFinite(Number(d.upgradePoints)) ? Math.max(0, Math.floor(Number(d.upgradePoints))) : 0;
     d.upgradePointSources = [...new Set(Array.isArray(d.upgradePointSources)
       ? d.upgradePointSources.filter(source => typeof source === 'string' && source)
@@ -332,10 +334,16 @@ SA.S = (() => {
     return true;
   }
 
-  // 工作室舒适猫窝：与「猫猫模式」联动，共可购入 3 个；每买 1 个就有 1 只小猫乖乖待在窝里不乱跑。
+  // 工作室舒适猫窝：与「猫猫模式」联动，共可购入 3 个；支持随时收起让小猫重新自由乱跑，或再次部署。
   const CAT_BED_PRICES = [60, 80, 100];
   function catBedsCount() {
     return Math.max(0, Math.min(3, Math.floor(Number(d?.catBeds) || 0)));
+  }
+  function catBedsDeployed() {
+    return d?.catBedsDeployed !== false;
+  }
+  function activeCatBedsCount() {
+    return catBedsDeployed() ? catBedsCount() : 0;
   }
   function catBedPrice() {
     const n = catBedsCount();
@@ -349,9 +357,17 @@ SA.S = (() => {
     if (d.money < price) return { ok: false, reason: `英镑不足（需 ${formatMoney(price)}）` };
     d.money -= price;
     d.catBeds = n + 1;
+    d.catBedsDeployed = true;
     save();
     SA.Editor?.syncCats?.();
     return { ok: true, count: d.catBeds, price };
+  }
+  function toggleCatBeds(deployed) {
+    if (!d || catBedsCount() <= 0) return false;
+    d.catBedsDeployed = deployed == null ? !catBedsDeployed() : !!deployed;
+    save();
+    SA.Editor?.syncCats?.();
+    return d.catBedsDeployed;
   }
 
   // 车体框架金币扩增空间：强绑定于对应车体框架，上限由资格证等级控制。
@@ -3014,5 +3030,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, hullExpandCap, hullExpandedList, hullExpandPrice, buyHullExpand, licenseLevel, licenseInfo, licenseCatalog, pendingLicenses, checkLicenseProgress, claimLicense, materialShopList, buyMaterial, catBedsCount, catBedPrice, buyCatBed, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
+  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, hullExpandCap, hullExpandedList, hullExpandPrice, buyHullExpand, licenseLevel, licenseInfo, licenseCatalog, pendingLicenses, checkLicenseProgress, claimLicense, materialShopList, buyMaterial, catBedsCount, catBedsDeployed, activeCatBedsCount, catBedPrice, buyCatBed, toggleCatBeds, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
 })();

@@ -274,3 +274,4 @@ SA.BUILD_VIS += '+release-notice-20261226'; // 更新标题页与院子版本公
 SA.BUILD_VIS += '+cat-mode-toggle-subtle-boss-shield'; // 设置菜单新增「猫猫模式」开关（开启：欢迎猫猫进入工作室 / 关闭：把猫赶到工作室外边）并实时控制车间猫；重做Boss驾驶舱保护为贴合轮廓的微弱镀膜与受击护盾闪烁波纹，去除外框与悬浮文字。
 SA.BUILD_VIS += '+boss-bar-below-hud-minimal'; // 重做Boss战顶部超长血条：动态下移至名牌与计时鼓下方彻底避开重合，精简为无冗余文字的极简全幅血条与破盾刻线。
 SA.BUILD_VIS += '+cat-beds-bank-repay-all-boss-hover-gold-shield'; // 商店材料页新增受猫猫模式控制的舒适猫窝（买齐3个全部小猫蜷窝睡觉不乱跑）；顶栏金钱/欠款直达银行弹窗并支持一键归还全部贷款；Boss驾驶舱悬停触发柔和金色护盾微闪烁与简洁悬浮小字「Boss 保护」。
+SA.BUILD_VIS += '+cat-beds-stow-redeploy-btn'; // 商店材料页猫窝卡片新增「收起 / 重新部署」一键切换按钮，收起后小猫恢复自由乱跑。
