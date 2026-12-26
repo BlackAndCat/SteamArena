@@ -270,3 +270,4 @@ SA.BUILD_VIS += '+playtest-dec26-clean-fg-compare-bossbar-cert'; // 武器低饱
 SA.BUILD_VIS += '+workshop-part-mat-upgrade-guide'; // 车间选中车上部件底栏新增直达「升材」按钮、画布上方升材按钮显示当前最高材质上限、资格证颁证页新增材质锻造徽签与盖印操作提示、材料行补充升材说明与快捷入口。
 SA.BUILD_VIS += '+victorian-crests-parchment-wax-stamp-anim'; // 蓝图左上角常驻大号五级像素维多利亚盾徽（移除顶栏小执照按钮）、像素羊皮纸纹理飞信与证书、皇家御用火漆与黄铜红木印章按压盖章物理动画及飞溅粒子、盾徽档案陈列册与扩增空间按钮更名。
 SA.BUILD_VIS += '+workshop-hull-reject-alarm-tip-persist'; // 修复点击拒装部件时右上角红色提示纸条因缓存不同步消失的Bug，选件预检与误点触发警报音效及右上角红框闪红震颤提示。
+SA.BUILD_VIS += '+release-notice-20261226'; // 更新标题页与院子版本公告内容（2026-12-26.1）并优化多条目公告面板宽度、左对齐项目符号与纵向滚动。

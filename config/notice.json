@@ -1,19 +1,33 @@
 {
-  "version": "2026-12-25.1",
+  "version": "2026-12-26.1",
   "title": {
     "zh-CN": "版本公告",
-    "en": "Release notes"
+    "en": "Release Notes"
   },
   "items": {
     "zh-CN": [
-      "车间提示可立即关闭",
-      "抛射武器遮挡规则已统一",
-      "主线通关后可继续锦标赛与商业赛"
+      "新增五级皇家执业资格证与荣誉盾徽，点击盾徽可查看收藏与考核进度，随等级解锁更多内容。",
+      "材质升级大幅提前并与资格证逐级绑定，新增更显眼的升材入口与操作引导。",
+      "车体框架支持花费英镑「扩增空间」，扩增上限随资格证等级提升。",
+      "商店新增「材料」页，可按资格证配额购买高阶材料，荣誉赛与领证同步提供更多获取渠道。",
+      "大幅扩充工坊与驾驶员升级树，新增更多高阶技能等级与特殊效果。",
+      "全面加强各关 Boss 的性能与特性区分，新增顶部 Boss 血条、驾驶舱保护与击毁底座后的自然塌落机制。",
+      "商店与仓库新增武器悬停对比功能，补全轻武器与装弹机的搭配说明。",
+      "允许所有轻武器车体（含布狄卡型）安装小臼炮等轻型抛射武器。",
+      "增加更多无法操作时的提醒，装不上部件时右上角会闪红响警报并说明具体原因。",
+      "修复旧存档安装小臼炮蓝图变空白、切换车体缺履带清空车辆及荣誉赛锁死的问题，并清理战场前景遮挡物。"
     ],
     "en": [
-      "Workshop tips can be dismissed immediately",
-      "Lobbed weapon clearance is unified",
-      "Tournament and commercial events open after the main line"
+      "Added 5-rank Royal Engineering Licenses and heraldic crests; click your crest to view ranks and unlock more content.",
+      "Material forging unlocks much earlier and scales with each License rank, with clearer upgrade buttons and guidance.",
+      "Hull frames now support expanding build space with pounds, with caps scaling by License rank.",
+      "Added a Shop Materials tab for rare materials, alongside richer rewards from Honor Matches and Licenses.",
+      "Expanded Workshop and Driver skill trees with higher skill ranks (I–V) and new special effects.",
+      "Strengthened Boss stats and distinct traits, adding a top Boss health bar, cockpit shield protection, and gravity collapse.",
+      "Added hover weapon comparison in Shop and Inventory, and completed light weapon & autoloader notes.",
+      "All light-weapon hulls (including Boudica) can now mount light lobbed weapons like the Light Mortar.",
+      "Added clearer flashing alerts and sound cues when a part cannot be installed.",
+      "Fixed legacy-save Light Mortar blank blueprint crashes, hull-swap car clearing, Honor Match locks, and foreground battle obstructions."
     ]
   }
 }
