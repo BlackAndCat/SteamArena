@@ -122,92 +122,39 @@
   },
   "upgradeTree": {
     "driverRefundRate": 1,
-    "workshop": {
-      "repair": [
-        { "id": "repair_1", "name": "精打细算 I", "cost": 1, "effect": { "repairDiscount": 0.08 } },
-        { "id": "repair_2", "name": "精打细算 II", "cost": 1, "requires": "repair_1", "effect": { "repairDiscount": 0.08 } },
-        { "id": "repair_3", "name": "精打细算 III", "cost": 1, "requires": "repair_2", "effect": { "repairDiscount": 0.09 } },
-        { "id": "repair_4", "name": "精打细算 IV", "cost": 1, "requires": "repair_3", "effect": { "repairDiscount": 0.1 } }
-      ],
-      "supplies": [
-        { "id": "supplies_1", "name": "煤水统筹 I", "cost": 1, "effect": { "supplyDiscount": 0.08 } },
-        { "id": "supplies_2", "name": "煤水统筹 II", "cost": 1, "requires": "supplies_1", "effect": { "supplyDiscount": 0.08 } },
-        { "id": "supplies_3", "name": "煤水统筹 III", "cost": 1, "requires": "supplies_2", "effect": { "supplyDiscount": 0.09 } },
-        { "id": "supplies_4", "name": "煤水统筹 IV", "cost": 1, "requires": "supplies_3", "effect": { "supplyDiscount": 0.1 } }
-      ],
-      "sell": [
-        { "id": "sell_1", "name": "特殊回收 I", "cost": 1, "effect": { "sellRate": 0.15 } },
-        { "id": "sell_2", "name": "特殊回收 II", "cost": 1, "requires": "sell_1", "effect": { "sellRate": 0.15 } },
-        { "id": "sell_3", "name": "特殊回收 III", "cost": 1, "requires": "sell_2", "effect": { "sellRate": 0.2 } }
-      ],
-      "black": [
-        { "id": "black_1", "name": "黑色关系 I", "cost": 1, "effect": { "betCap": 100 } },
-        { "id": "black_2", "name": "黑色关系 II", "cost": 1, "requires": "black_1", "effect": { "betCap": 100, "oddsCap": 0.15 } },
-        { "id": "black_3", "name": "黑色关系 III", "cost": 1, "requires": "black_2", "effect": { "betCap": 150, "oddsCap": 0.15 } }
-      ],
-      "wholesale": [
-        { "id": "wholesale_1", "name": "商会批购 I", "cost": 1, "effect": { "buyDiscount": 0.06 } },
-        { "id": "wholesale_2", "name": "商会批购 II", "cost": 1, "requires": "wholesale_1", "effect": { "buyDiscount": 0.06 } },
-        { "id": "wholesale_3", "name": "商会批购 III", "cost": 1, "requires": "wholesale_2", "effect": { "buyDiscount": 0.08 } }
-      ],
-      "forge": [
-        { "id": "forge_1", "name": "精工锻造 I", "cost": 1, "effect": { "matUpDiscount": 0.08 } },
-        { "id": "forge_2", "name": "精工锻造 II", "cost": 1, "requires": "forge_1", "effect": { "matUpDiscount": 0.08 } },
-        { "id": "forge_3", "name": "精工锻造 III", "cost": 1, "requires": "forge_2", "effect": { "matUpDiscount": 0.09 } }
-      ],
-      "sponsor": [
-        { "id": "sponsor_1", "name": "赛场赞助 I", "cost": 1, "effect": { "prizeBonus": 0.08 } },
-        { "id": "sponsor_2", "name": "赛场赞助 II", "cost": 1, "requires": "sponsor_1", "effect": { "prizeBonus": 0.08 } },
-        { "id": "sponsor_3", "name": "赛场赞助 III", "cost": 1, "requires": "sponsor_2", "effect": { "prizeBonus": 0.09 } }
-      ],
-      "credit": [
-        { "id": "credit_1", "name": "皇家信贷 I", "cost": 1, "effect": { "loanCap": 150, "interestCut": 0.2 } },
-        { "id": "credit_2", "name": "皇家信贷 II", "cost": 1, "requires": "credit_1", "effect": { "loanCap": 150, "interestCut": 0.2 } },
-        { "id": "credit_3", "name": "皇家信贷 III", "cost": 1, "requires": "credit_2", "effect": { "loanCap": 200, "interestCut": 0.2 } }
-      ]
-    },
-    "driver": {
-      "armor": [
-        { "id": "armor_1", "name": "装甲铁壁 I", "cost": 1, "effect": { "armorHp": 0.08, "armorMul": 0.08, "ricochet": 0.03 } },
-        { "id": "armor_2", "name": "装甲铁壁 II", "cost": 1, "requires": "armor_1", "effect": { "armorHp": 0.08, "armorMul": 0.08, "ricochet": 0.03 } },
-        { "id": "armor_3", "name": "装甲铁壁 III", "cost": 1, "requires": "armor_2", "effect": { "armorHp": 0.09, "armorMul": 0.09, "ricochet": 0.04 } }
-      ],
-      "automation": [
-        { "id": "automation_1", "name": "发条自动化 I", "cost": 1, "effect": { "autoloadReload": 0.08 } },
-        { "id": "automation_2", "name": "发条自动化 II", "cost": 1, "requires": "automation_1", "effect": { "autoloadReload": 0.08 } },
-        { "id": "automation_3", "name": "发条自动化 III", "cost": 1, "requires": "automation_2", "effect": { "autoloadReload": 0.09 } }
-      ],
-      "siege": [
-        { "id": "siege_1", "name": "重炮攻坚 I", "cost": 1, "effect": { "heavyPen": 0.08, "heavyReload": 0.06 } },
-        { "id": "siege_2", "name": "重炮攻坚 II", "cost": 1, "requires": "siege_1", "effect": { "heavyPen": 0.08, "heavyReload": 0.06 } },
-        { "id": "siege_3", "name": "重炮攻坚 III", "cost": 1, "requires": "siege_2", "effect": { "heavyPen": 0.09, "heavyReload": 0.08 } }
-      ],
-      "steering": [
-        { "id": "steering_1", "name": "灵活舵手 I", "cost": 1, "effect": { "handling": 0.08 } },
-        { "id": "steering_2", "name": "灵活舵手 II", "cost": 1, "requires": "steering_1", "effect": { "handling": 0.08 } },
-        { "id": "steering_3", "name": "灵活舵手 III", "cost": 1, "requires": "steering_2", "effect": { "handling": 0.09 } }
-      ],
-      "steam": [
-        { "id": "steam_1", "name": "蒸汽大师 I", "cost": 1, "effect": { "steamSupply": 0.1, "coolRate": 0.1 } },
-        { "id": "steam_2", "name": "蒸汽大师 II", "cost": 1, "requires": "steam_1", "effect": { "steamSupply": 0.1, "coolRate": 0.1 } },
-        { "id": "steam_3", "name": "蒸汽大师 III", "cost": 1, "requires": "steam_2", "effect": { "steamSupply": 0.1, "coolRate": 0.1 } }
-      ],
-      "rapid": [
-        { "id": "rapid_1", "name": "疾风连射 I", "cost": 1, "effect": { "rapidRate": 0.1, "rapidSpread": 0.08 } },
-        { "id": "rapid_2", "name": "疾风连射 II", "cost": 1, "requires": "rapid_1", "effect": { "rapidRate": 0.1, "rapidSpread": 0.08 } },
-        { "id": "rapid_3", "name": "疾风连射 III", "cost": 1, "requires": "rapid_2", "effect": { "rapidRate": 0.1, "rapidSpread": 0.09 } }
-      ],
-      "ordnance": [
-        { "id": "ordnance_1", "name": "抛射校准 I", "cost": 1, "effect": { "indirectDmg": 0.1, "aimRate": 0.12 } },
-        { "id": "ordnance_2", "name": "抛射校准 II", "cost": 1, "requires": "ordnance_1", "effect": { "indirectDmg": 0.1, "aimRate": 0.12 } },
-        { "id": "ordnance_3", "name": "抛射校准 III", "cost": 1, "requires": "ordnance_2", "effect": { "indirectDmg": 0.1, "aimRate": 0.12 } }
-      ],
-      "brawler": [
-        { "id": "brawler_1", "name": "铁骑冲锋 I", "cost": 1, "effect": { "ramDmg": 0.12, "ramResist": 0.12 } },
-        { "id": "brawler_2", "name": "铁骑冲锋 II", "cost": 1, "requires": "brawler_1", "effect": { "ramDmg": 0.12, "ramResist": 0.12 } },
-        { "id": "brawler_3", "name": "铁骑冲锋 III", "cost": 1, "requires": "brawler_2", "effect": { "ramDmg": 0.12, "ramResist": 0.11 } }
-      ]
-    }
+    "layoutCols": 5,
+    "layoutRows": 5,
+    "workshopNodes": [
+      { "id": "ws_core", "name": "工坊总管", "nameEn": "Master Foreman", "icon": "⚙", "x": 2, "y": 2, "maxLv": 5, "cost": 1, "req": [], "perLv": { "repairDiscount": 0.06, "supplyDiscount": 0.06 }, "desc": "统筹工坊运转，同步降低维修费与煤水补给费（每级 -6%）。", "descEn": "Cuts both repair and resupply costs by 6% per rank." },
+      { "id": "forge", "name": "精工锻造", "nameEn": "Master Forge", "icon": "🔨", "x": 2, "y": 1, "maxLv": 5, "cost": 1, "req": ["ws_core"], "reqLv": 1, "perLv": { "matUpDiscount": 0.1 }, "desc": "大幅优化冶炼工艺，降低全部零件材质升级英镑费用（每级 -10%）。", "descEn": "Cuts material upgrade coin costs by 10% per rank." },
+      { "id": "ws_wootz", "name": "乌兹钢冶炼", "nameEn": "Wootz Smelting", "icon": "◈", "x": 2, "y": 0, "maxLv": 5, "cost": 1, "req": ["forge"], "reqLv": 2, "perLv": { "wootzHp": 0.08, "wootzArmor": 0.08 }, "desc": "精炼乌兹钢晶格：大幅提升全车乌兹钢部件耐久（+8%/级）与护甲（+8%/级）。", "descEn": "Boosts Wootz parts HP (+8%/rank) and armor (+8%/rank)." },
+      { "id": "ws_aether", "name": "以太精炼", "nameEn": "Aether Refining", "icon": "✦", "x": 1, "y": 0, "maxLv": 5, "cost": 2, "req": ["ws_wootz"], "reqLv": 2, "perLv": { "aetherHp": 0.1, "aetherDmg": 0.08 }, "desc": "稳固以太合金谐振：提升全车以太部件耐久（+10%/级）与威力（+8%/级）。", "descEn": "Boosts Aether parts HP (+10%/rank) and damage (+8%/rank)." },
+      { "id": "wholesale", "name": "商会批购", "nameEn": "Guild Wholesale", "icon": "🏷", "x": 3, "y": 2, "maxLv": 5, "cost": 1, "req": ["ws_core"], "reqLv": 1, "perLv": { "buyDiscount": 0.07 }, "desc": "享受皇家商会批购协议，降低商店购件、购材与新车体费用（每级 -7%）。", "descEn": "Lowers shop part, material, and hull prices by 7% per rank." },
+      { "id": "ws_expand", "name": "扩格技师", "nameEn": "Frame Welder", "icon": "⊞", "x": 4, "y": 2, "maxLv": 5, "cost": 1, "req": ["wholesale"], "reqLv": 1, "perLv": { "expandDiscount": 0.1 }, "desc": "精湛车体焊接工艺，大幅降低为车体框架购买扩展格子的英镑费用（每级 -10%）。", "descEn": "Cuts coin cost for welding hull expansion slots by 10% per rank." },
+      { "id": "sell", "name": "特殊回收", "nameEn": "Salvage Broker", "icon": "♻", "x": 3, "y": 1, "maxLv": 5, "cost": 1, "req": ["wholesale"], "reqLv": 1, "perLv": { "sellRate": 0.09 }, "desc": "打通工坊高价回收渠道，提高库存多余零件出售返还比例（每级 +9%）。", "descEn": "Boosts spare part sellback rate by 9% per rank." },
+      { "id": "repair", "name": "精打细算", "nameEn": "Thrifty Repair", "icon": "🔧", "x": 2, "y": 3, "maxLv": 5, "cost": 1, "req": ["ws_core"], "reqLv": 1, "perLv": { "repairDiscount": 0.1 }, "desc": "深度减免战后常规维修开支（每级 -10%，可与工坊总管叠加，最高 -75%）。", "descEn": "Reduces post-battle repair costs by 10% per rank (up to -75% total)." },
+      { "id": "supplies", "name": "煤水统筹", "nameEn": "Coal & Water", "icon": "💧", "x": 2, "y": 4, "maxLv": 5, "cost": 1, "req": ["repair"], "reqLv": 1, "perLv": { "supplyDiscount": 0.1 }, "desc": "降低每场战后煤水补给费（每级 -10%，最高 -75%）。", "descEn": "Cuts post-battle coal & water resupply fees by 10% per rank." },
+      { "id": "sponsor", "name": "赛场赞助", "nameEn": "Arena Sponsor", "icon": "£", "x": 1, "y": 2, "maxLv": 5, "cost": 1, "req": ["ws_core"], "reqLv": 1, "perLv": { "prizeBonus": 0.12 }, "desc": "签约赛场冠名赞助，冠军赛、荣誉赛与商业赛胜场奖金额外提高（每级 +12%）。", "descEn": "Increases match victory prize money by 12% per rank." },
+      { "id": "black", "name": "黑色关系", "nameEn": "Backroom Bookie", "icon": "🎲", "x": 0, "y": 2, "maxLv": 5, "cost": 1, "req": ["sponsor"], "reqLv": 1, "perLv": { "betCap": 120, "oddsCap": 0.15 }, "desc": "打通地下盘口，提升单场下注上限（+£120/级）与最高赔率上限（+0.15×/级）。", "descEn": "Raises max bet (+£120/rank) and max odds (+0.15×/rank)." },
+      { "id": "credit", "name": "皇家信贷", "nameEn": "Royal Credit", "icon": "🏦", "x": 1, "y": 3, "maxLv": 5, "cost": 1, "req": ["sponsor"], "reqLv": 1, "perLv": { "loanCap": 250, "interestCut": 0.15 }, "desc": "提升皇家银行授信额度（+£250/级）并减免战后贷款利息（每级 -15%）。", "descEn": "Raises bank loan cap (+£250/rank) and cuts interest (-15%/rank)." }
+    ],
+    "driverNodes": [
+      { "id": "dr_core", "name": "王牌统御", "nameEn": "Ace Command", "icon": "★", "x": 2, "y": 2, "maxLv": 5, "cost": 1, "req": [], "perLv": { "allDmg": 0.06, "allHp": 0.06 }, "desc": "全面拔高整车战斗素养：全车武器与撞击伤害 +6%/级，全车部件耐久 +6%/级。", "descEn": "Universal combat mastery: +6% all damage & +6% all part HP per rank." },
+      { "id": "siege", "name": "重炮攻坚", "nameEn": "Siege Breaker", "icon": "💥", "x": 3, "y": 2, "maxLv": 5, "cost": 1, "req": ["dr_core"], "reqLv": 1, "perLv": { "heavyPen": 0.14, "heavyReload": 0.1, "heavyDmg": 0.08 }, "desc": "强化重炮、蓄压破城炮与巨炮：穿深 +14%/级、装填 +10%/级、威力 +8%/级。", "descEn": "Heavy/Siege/Giant cannons: +14% pen, +10% reload, +8% dmg per rank." },
+      { "id": "surge_fire", "name": "激锋射击", "nameEn": "Frenzy Volley", "icon": "⚡", "x": 4, "y": 2, "maxLv": 5, "cost": 2, "req": ["siege"], "reqLv": 2, "perLv": { "allReload": 0.07, "surgeBonus": 0.14 }, "milestone": { "lv": 3, "text": "Lv.3 质变：每开火 4 次触发 4 秒「激锋爆发」，装填速度骤增！", "textEn": "Lv.3 Keystone: Every 4 shots triggers a 4s Frenzy burst with huge reload speed!" }, "desc": "全武器装填速度 +7%/级；达到 Ⅲ 级解锁「激锋爆发」，短时间内大幅强化装填速度。", "descEn": "All reload speed +7%/rank. At Rank III+, unlocks periodic Frenzy reload bursts." },
+      { "id": "ordnance", "name": "抛射校准", "nameEn": "Ordnance Arc", "icon": "☄", "x": 3, "y": 1, "maxLv": 5, "cost": 1, "req": ["siege"], "reqLv": 1, "perLv": { "indirectDmg": 0.14, "aimRate": 0.1 }, "desc": "强化臼炮、抛射架、布雷与鱼叉伤害（+14%/级），并提升全车瞄准缩圈速度（+10%/级）。", "descEn": "Indirect/Ordnance damage +14%/rank and vehicle-wide aim speed +10%/rank." },
+      { "id": "precision", "name": "精准稳射", "nameEn": "Gyrostabilized Aim", "icon": "◎", "x": 1, "y": 2, "maxLv": 5, "cost": 1, "req": ["dr_core"], "reqLv": 1, "perLv": { "allSpreadCut": 0.09, "aimRate": 0.12, "moveSpreadCut": 0.15 }, "desc": "复合炮控专精：全武器散布 -9%/级、瞄准缩圈时间缩短（+12%/级）、移动时散布惩罚降低（-15%/级）。", "descEn": "Composite gunnery: -9% spread, +12% aim speed, and -15% moving dispersion per rank." },
+      { "id": "rapid", "name": "疾风连射", "nameEn": "Gale Barrage", "icon": "»", "x": 0, "y": 2, "maxLv": 5, "cost": 1, "req": ["precision"], "reqLv": 1, "perLv": { "rapidRate": 0.12, "rapidSpread": 0.08, "rapidDmg": 0.06 }, "desc": "大幅强化轻中型及速射武器：射速 +12%/级、连射散布 -8%/级、伤害 +6%/级。", "descEn": "Light/Medium & rapid weapons: +12% fire rate, -8% spread, +6% dmg per rank." },
+      { "id": "automation", "name": "发条自动化", "nameEn": "Clockwork Loader", "icon": "⏱", "x": 1, "y": 1, "maxLv": 5, "cost": 1, "req": ["precision"], "reqLv": 1, "perLv": { "autoloadReload": 0.13 }, "desc": "强化覆盖安装装弹机的小型武器装填倍率（每级额外 +13% 装填速度）。", "descEn": "Boosts reload speed of Light weapons with Side-layer Autoloaders by +13%/rank." },
+      { "id": "armor", "name": "装甲铁壁", "nameEn": "Iron Bastion", "icon": "🛡", "x": 2, "y": 3, "maxLv": 5, "cost": 1, "req": ["dr_core"], "reqLv": 1, "perLv": { "armorHp": 0.14, "armorMul": 0.12, "ricochet": 0.04 }, "milestone": { "lv": 3, "text": "Lv.3 质变：装甲被击碎时吸收全部溢出穿透伤害，绝不波及后方锅炉与座舱！", "textEn": "Lv.3 Keystone: Shattered armor absorbs all overkill penetration, shielding rear modules!" }, "desc": "装甲耐久 +14%/级、等效护甲 +12%/级、跳弹率 +4%/级；Ⅲ 级解锁防穿透溢出。", "descEn": "+14% armor HP, +12% thickness, +4% ricochet/rank. Rank III stops overkill piercing." },
+      { "id": "brawler", "name": "铁骑冲锋", "nameEn": "Iron Vanguard", "icon": "⚔", "x": 2, "y": 4, "maxLv": 5, "cost": 1, "req": ["armor"], "reqLv": 1, "perLv": { "ramDmg": 0.16, "ramResist": 0.12 }, "desc": "大幅强化铲斗、撞角、撞锤等近战冲撞威力（+16%/级），并减免自身冲撞反震（-12%/级）。", "descEn": "Ram & melee damage +16%/rank and self recoil reduction -12%/rank." },
+      { "id": "steering", "name": "灵活舵手", "nameEn": "Nimble Helmsman", "icon": "⚓", "x": 1, "y": 3, "maxLv": 5, "cost": 1, "req": ["armor"], "reqLv": 1, "perLv": { "handling": 0.1 }, "desc": "提升全部底盘行驶速度、起步加速、制动响应与防晃稳定度（每级 +10%）。", "descEn": "Improves chassis speed, accel, braking, and sway stability by +10%/rank." },
+      { "id": "hull_fort", "name": "结构加固", "nameEn": "Reinforced Spine", "icon": "▣", "x": 3, "y": 3, "maxLv": 5, "cost": 1, "req": ["armor"], "reqLv": 1, "perLv": { "coreHp": 0.1 }, "desc": "加固全车非装甲核心件（底盘、锅炉、武器、驾驶舱、水罐）的本体耐久（每级 +10%）。", "descEn": "Reinforces non-armor parts (chassis, boilers, guns, cabs) HP by +10%/rank." },
+      { "id": "steam", "name": "蒸汽大师", "nameEn": "Steam Maestro", "icon": "♨", "x": 2, "y": 1, "maxLv": 5, "cost": 1, "req": ["dr_core"], "reqLv": 1, "perLv": { "steamSupply": 0.12, "coolRate": 0.12 }, "desc": "提升全车锅炉蒸汽出力（+12%/级）与水冷/风冷综合散热效率（+12%/级）。", "descEn": "Boosts steam power output (+12%/rank) and cooling efficiency (+12%/rank)." },
+      { "id": "emergency_vent", "name": "紧急散热", "nameEn": "Emergency Vent", "icon": "❄", "x": 2, "y": 0, "maxLv": 5, "cost": 2, "req": ["steam"], "reqLv": 1, "perLv": { "ventPower": 0.2, "ventSurge": 0.08 }, "milestone": { "lv": 1, "text": "主动按键（Q/按钮）+ 过热红线自动救场！Lv.3 每场 2 次，Lv.5 每场 3 次，并附带 4 秒冷机增压！", "textEn": "Manual (Q/Button) + Auto-trigger at overheat redline! 2 charges at Lv.3, 3 at Lv.5, with 4s surge!" }, "desc": "强化紧急散热降温幅度（+20%/级），支持手动泄压与过热红线自动救场，触发后短时加速装填。", "descEn": "Supercharges emergency vent cooling (+20%/rank), adds auto-save at overheat, and grants short reload surge." },
+      { "id": "mat_wootz", "name": "乌兹钢狂热", "nameEn": "Wootz Mastery", "icon": "◆", "x": 3, "y": 0, "maxLv": 5, "cost": 2, "req": ["steam"], "reqLv": 2, "perLv": { "wootzDmg": 0.12, "wootzHp": 0.1, "wootzArmor": 0.08 }, "desc": "材质特化专精：车上全部乌兹钢部件伤害 +12%/级、耐久 +10%/级、护甲 +8%/级。", "descEn": "Wootz specialization: +12% dmg, +10% HP, +8% armor for all Wootz parts per rank." },
+      { "id": "mat_aether", "name": "以太谐振", "nameEn": "Aether Resonance", "icon": "✧", "x": 1, "y": 0, "maxLv": 5, "cost": 2, "req": ["steam"], "reqLv": 2, "perLv": { "aetherDmg": 0.14, "aetherHp": 0.12, "aetherReload": 0.07 }, "desc": "顶级材质专精：车上全部以太合金部件伤害 +14%/级、耐久 +12%/级、装填速度 +7%/级。", "descEn": "Aether specialization: +14% dmg, +12% HP, +7% reload speed for all Aether parts per rank." }
+    ]
   },
   "tournament": {
     "materialSeasonOffset": 3,

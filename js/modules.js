@@ -345,3 +345,34 @@ SA.auxEffect = (cells) => {
   }
   return e;
 };
+
+// 武器体量分类与装弹机兼容白名单：供车体摆放校验、车间低饱和灰字小标签与对比面板共用。
+SA.WEAPON_SIZE = {
+  cannon_s: 'small', mortar_s: 'small', mg_s: 'small', mg: 'small', mg_heavy: 'small', mg2: 'small',
+  cannon_m: 'medium', cannon: 'medium', mortar: 'medium', scatter_gun: 'medium',
+  harpoon: 'medium', flamer: 'medium', steamjet: 'medium', water_cannon: 'medium', mine_layer: 'medium',
+  cannon_heavy: 'heavy', siege_cannon: 'heavy', cannon_giant: 'heavy', rocket_rack: 'heavy',
+  side_cannon: 'side', knight_cannon: 'side', knight_gun: 'side',
+  bucket: 'melee', spike: 'melee', piston: 'melee', boss_ram: 'melee',
+  knight_fist: 'melee', knight_hammer: 'melee', knight_sword: 'melee',
+};
+SA.AUTOLOADER_HOSTS = new Set(['cannon_s', 'mortar_s', 'mg_s', 'mg', 'mg2', 'mg_heavy']);
+SA.weaponSize = (id) => {
+  if (!id) return null;
+  if (SA.WEAPON_SIZE[id]) return SA.WEAPON_SIZE[id];
+  const m = SA.MODULES?.[id];
+  if (!m || !['firepower', 'ram'].includes(m.cat)) return null;
+  if (m.cat === 'ram') return 'melee';
+  if (m.layer === 'side') return 'side';
+  const area = (m.w || 1) * (m.h || 1);
+  return area >= 6 ? 'heavy' : area <= 2 && (m.kg || 0) <= 160 ? 'small' : 'medium';
+};
+SA.isAutoloaderHost = (id) => SA.AUTOLOADER_HOSTS.has(id);
+SA.weaponSizeLabel = (id) => {
+  const sz = SA.weaponSize(id);
+  if (!sz) return '';
+  const fallback = { small: '小型武器', medium: '中型武器', heavy: '重型武器', side: '侧挂武器', melee: '近战武器' };
+  const key = 'weapon_size_' + sz;
+  const txt = SA.Config?.text?.(key);
+  return txt && txt !== key ? txt : (fallback[sz] || '');
+};

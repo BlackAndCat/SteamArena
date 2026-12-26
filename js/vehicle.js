@@ -38,8 +38,38 @@ SA.V = (() => {
     const c0 = Math.max(0, Math.min(K.COLS - cols, Math.round(center - cols / 2)));
     return { c0, c1: c0 + cols - 1, r0: K.ROWS - rows, r1: K.ROWS - 1 };
   };
-  const inHull = (v, r, c) => { const b = hullBounds(v); return r >= b.r0 && r <= b.r1 && c >= b.c0 && c <= b.c1; };
-  const boxInHull = (v, r, c, w, h) => inHull(v, r, c) && inHull(v, r + h - 1, c + w - 1);
+  const hullExpandedSet = v => {
+    const out = new Set();
+    const list = Array.isArray(v?.hullExpanded) ? v.hullExpanded : (SA.S?.hullExpandedList?.(v?.hullId) || []);
+    for (const pair of list) if (Array.isArray(pair) && pair.length >= 2) out.add(`${pair[0]},${pair[1]}`);
+    return out;
+  };
+  const inHull = (v, r, c) => {
+    const b = hullBounds(v);
+    if (r >= b.r0 && r <= b.r1 && c >= b.c0 && c <= b.c1) return true;
+    return hullExpandedSet(v).has(`${r},${c}`);
+  };
+  const boxInHull = (v, r, c, w, h) => {
+    for (let rr = r; rr < r + h; rr++) for (let cc = c; cc < c + w; cc++) if (!inHull(v, rr, cc)) return false;
+    return true;
+  };
+  // 计算当前车体紧邻核心区或已扩格外围一圈、可花费英镑焊接扩张的候选格列表（不越底盘行）。
+  function hullExpandCandidates(v) {
+    const hull = hullOf(v);
+    if (!hull || hullFree(hull) || v?.hullLegacy) return [];
+    const floor = floorRow(v);
+    const out = [];
+    for (let r = 0; r < floor; r++) {
+      for (let c = 0; c < K.COLS; c++) {
+        if (inHull(v, r, c)) continue;
+        // 紧邻上下左右任一有效格即可作为焊接扩格点
+        if (inHull(v, r + 1, c) || inHull(v, r - 1, c) || inHull(v, r, c - 1) || inHull(v, r, c + 1)) {
+          out.push([r, c]);
+        }
+      }
+    }
+    return out;
+  }
   const weaponClass = id => {
     const m = M[id];
     if (!m || !SA.isGun(id)) return null;
@@ -533,9 +563,16 @@ SA.V = (() => {
 
   // 挂点说明和实际摆放共用同一份装甲名单。按部件宽高过滤，避免让玩家拿四片小甲拼凑侧炮位置。
   const sideArmor = ['plate', 'armor', 'armor_heavy'];
-  const autoloaderHosts = new Set(['cannon_s', 'mortar_s', 'mg_s', 'mg', 'mg2', 'mg_heavy', 'side_cannon']);
+  const autoloaderHosts = SA.AUTOLOADER_HOSTS || new Set(['cannon_s', 'mortar_s', 'mg_s', 'mg', 'mg2', 'mg_heavy']);
   function mountHint(id, error = false) {
     const m = M[id];
+    if (!m) return null;
+    // 主体特殊空间限制件在悬浮说明里一并写明装配位置要求，避免玩家试错才发现。
+    if (!error) {
+      if (id === 'mine_layer') return SA.Config.text('vehicle_armory_mine_tail');
+      if (id === 'stabilizer') return SA.Config.text('vehicle_armory_stabilizer_low');
+      if (id === 'buffer_armor') return SA.Config.text('vehicle_armory_buffer_front');
+    }
     if (m.layer !== 'side' || m.knight || m.legPart) return null;
     if (id === 'autoloader') return SA.Config.text('mount_loader');
     const f = fp(id);
@@ -1616,5 +1653,5 @@ SA.V = (() => {
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
   const hullList = () => HULL_LIST.map(hull => ({ ...hull, envelope: { ...hull.envelope }, weapon: hull.weapon && { ...hull.weapon, allow: hull.weapon.allow && [...hull.weapon.allow] } }));
   const vehicleHullMap = () => ({ ...VEHICLE_HULLS });
-  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, boxInHull, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap };
+  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap };
 })();

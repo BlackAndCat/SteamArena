@@ -1349,6 +1349,45 @@ SA.BattleView.create = function createBattleView(api) {
     else if (type === 'texts') for (const t of data.items || []) { if (DMG_RE.test(t.str)) addDmg(t); else B.texts.push({ ...t, life: t.life == null ? 0.9 : t.life }); }
     else if (type === 'ricochet') ricochetFx(data.x, data.y, data.back);
     else if (type === 'shatter') shatterFx(data.x, data.y, data.cell);
+    else if (type === 'boss_shield_hit') {
+      ricochetFx(data.x, data.y, -1);
+      for (let i = 0; i < 8; i++) vpart('spark', data.x, data.y, vr(-140, 140), vr(-170, -20), vr(0.22, 0.45), '#ffd97a');
+      B.texts.push({ str: SA.I18N?.lang === 'en' ? 'SHIELDED' : '护甲保护', x: data.x, y: data.y - 30, col: '#ffe28a', life: 0.7 });
+      BA?.cue?.('ricochet');
+    }
+    else if (type === 'boss_shield_break') {
+      feel.flash = 0.24; feel.flashCol = '#ffe99c';
+      B.shake = Math.max(B.shake, 12);
+      jolt(-8, 0.045, 0.36);
+      blastFx(data.x, data.y, 3, { chain: true });
+      for (let i = 0; i < 32; i++) {
+        vpart('shard', data.x + vr(-18, 18), data.y + vr(-18, 18), vr(-260, 260), vr(-310, -40), vr(0.55, 1.15), i % 2 ? '#ffd35c' : '#94b8d8');
+      }
+      B.texts.push({ str: SA.I18N?.lang === 'en' ? 'ARMOR SHATTERED!' : '驾驶舱护甲碎裂！', x: data.x, y: data.y - 46, col: '#ffdf6b', life: 1.45 });
+      BA?.cue?.('blast');
+    }
+    else if (type === 'boss_collapse') {
+      B.shake = Math.max(B.shake, 5.5);
+      for (let i = 0; i < 14; i++) {
+        vpart(i % 2 ? 'dust' : 'spark', data.x + vr(-22, 22), data.y + 10, vr(-110, 110), vr(-120, -20), vr(0.3, 0.65), i % 2 ? undefined : '#ffb84d');
+      }
+      BA?.cue?.('ram');
+    }
+    else if (type === 'vent_burst') {
+      if (BA) BA.vent();
+      const en = SA.I18N?.lang === 'en';
+      if (data.auto) B.texts.push({ str: en ? '❄ AUTO VENT!' : '❄ 紧急散热自动触发！', x: data.x, y: data.y - 20, col: '#9ee8ff', life: 1.3 });
+      if (hud.vent) {
+        const rem = Math.max(0, Number(data.remaining) || 0);
+        hud.vent.disabled = rem <= 0;
+        hud.vent.className = rem <= 0 ? 'px-btn off' : 'px-btn dng';
+      }
+    }
+    else if (type === 'surge_burst') {
+      const en = SA.I18N?.lang === 'en';
+      B.texts.push({ str: en ? '⚡ FRENZY RELOAD!' : '⚡ 激锋爆发！', x: data.x, y: data.y - 28, col: '#ffe066', life: 1.1 });
+      for (let i = 0; i < 12; i++) vpart('spark', data.x + vr(-35, 35), data.y, vr(-90, 90), vr(-150, -30), vr(0.25, 0.5), '#ffe066');
+    }
     else if (type === 'result-start') {
       clearInput();
       clearWeaponLesson();
@@ -2953,6 +2992,10 @@ SA.BattleView.create = function createBattleView(api) {
       else drawReport(report, t - report.at);
     }
     if (feel.breach && effectsOn()) drawBreach(feel.breach, impactTime(t));
+    // Boss 未破盾前，在驾驶舱外围绘制发着冷金光泽的铆钉防爆护甲罩，让玩家直观读出保护状态。
+    if (B.e && B.e.boss && !B.opening && !B.e.bossShieldBroken && !B.e.dead) {
+      drawBossCockpitShield(B.e, t);
+    }
     for (const tx of B.texts) if (PIXEL_TEXT.test(tx.str)) SA.SPR.text(g, tx.str, tx.x, Math.round(tx.y), tx.col);
     if (RV) RV.drawFx(g);
     g.restore();
@@ -3101,9 +3144,105 @@ SA.BattleView.create = function createBattleView(api) {
         dg.fillStyle = gr; dg.fillRect(rx, ry, rw, rh);
       }
     }
+    // Boss 战专属：界面顶部顶满全屏的超长总血条 + 金色破盾刻度线
+    if (B.e && B.e.boss && !B.opening && !B.intro) drawBossTopBar();
   }
 
-  // 准星在同一部件上停留后，才在敌车下方露出实物名和耐久，不在整车上挂一排数值。
+  let bossBarTrail = 1;
+  function drawBossCockpitShield(e, t) {
+    SA.V.each(e.v, (cell, r, c, layer) => {
+      if (layer !== 'body' || !(cell.hp > 0) || !SA.isCockpit(cell.id)) return;
+      const f = SA.fp(cell.id), [cx, cy] = modCenter(e, layer, r, c);
+      const w = f.w * C + 10, h = f.h * C + 10;
+      const pulse = 0.65 + 0.35 * Math.sin(t * 5.2);
+      g.save();
+      g.translate(Math.round(cx), Math.round(cy));
+      g.fillStyle = `rgba(240, 198, 92, ${(0.12 + 0.08 * pulse).toFixed(3)})`;
+      g.fillRect(-w / 2, -h / 2, w, h);
+      g.strokeStyle = `rgba(255, 224, 128, ${(0.65 + 0.3 * pulse).toFixed(3)})`;
+      g.lineWidth = 2.5;
+      g.strokeRect(-w / 2, -h / 2, w, h);
+      // 四角黄铜铆钉加强视觉辨识
+      g.fillStyle = '#fff1b8';
+      for (const [rx, ry] of [[-w / 2 + 2, -h / 2 + 2], [w / 2 - 5, -h / 2 + 2], [-w / 2 + 2, h / 2 - 5], [w / 2 - 5, h / 2 - 5]]) {
+        g.fillRect(rx, ry, 3, 3);
+      }
+      g.restore();
+    });
+  }
+
+  function drawBossTopBar() {
+    const e = B.e;
+    if (!e || !e.startHp) return;
+    let cur = 0;
+    SA.V.each(e.v, (cell) => { if (cell && cell.hp > 0) cur += Math.max(0, cell.hp); });
+    const ratio = clamp(cur / Math.max(1, e.startHp), 0, 1);
+    bossBarTrail = bossBarTrail < ratio ? ratio : bossBarTrail + (ratio - bossBarTrail) * 0.08;
+    const padX = 16, barY = 8, barW = W - padX * 2, barH = 22;
+    const en = SA.I18N?.lang === 'en';
+    dg.save();
+    // 顶部暗底衬条与维多利亚黄铜外框
+    dg.fillStyle = 'rgba(18, 12, 8, 0.88)';
+    dg.fillRect(padX - 4, barY - 4, barW + 8, barH + 22);
+    dg.strokeStyle = '#c89b4b';
+    dg.lineWidth = 2;
+    dg.strokeRect(padX - 4, barY - 4, barW + 8, barH + 22);
+    // 血槽底色
+    dg.fillStyle = '#241210';
+    dg.fillRect(padX, barY, barW, barH);
+    // 掉血拖尾残影
+    if (bossBarTrail > ratio) {
+      dg.fillStyle = '#f5d27a';
+      dg.fillRect(padX, barY, Math.round(barW * bossBarTrail), barH);
+    }
+    // 实时总血量绯红渐变
+    const fillW = Math.round(barW * ratio);
+    if (fillW > 0) {
+      const grd = dg.createLinearGradient(padX, barY, padX, barY + barH);
+      grd.addColorStop(0, e.bossShieldBroken ? '#ff5938' : '#d62822');
+      grd.addColorStop(0.55, e.bossShieldBroken ? '#c92218' : '#9c1414');
+      grd.addColorStop(1, '#5c0909');
+      dg.fillStyle = grd;
+      dg.fillRect(padX, barY, fillW, barH);
+      dg.fillStyle = 'rgba(255, 224, 170, 0.22)';
+      dg.fillRect(padX, barY + 1, fillW, 4);
+    }
+    // 驾驶舱护甲破盾刻度线（金色竖线 + 小盾牌标记）
+    const br = clamp(e.bossBreakRatio || 0.5, 0.1, 0.9);
+    const markX = Math.round(padX + barW * br);
+    dg.strokeStyle = e.bossShieldBroken ? 'rgba(180, 160, 120, 0.38)' : '#ffe17a';
+    dg.lineWidth = 2;
+    dg.beginPath(); dg.moveTo(markX, barY - 2); dg.lineTo(markX, barY + barH + 2); dg.stroke();
+    if (!e.bossShieldBroken) {
+      dg.fillStyle = '#ffe17a';
+      dg.beginPath();
+      dg.moveTo(markX, barY - 4);
+      dg.lineTo(markX + 5, barY + 1);
+      dg.lineTo(markX, barY + 6);
+      dg.lineTo(markX - 5, barY + 1);
+      dg.closePath();
+      dg.fill();
+    }
+    // 血条内框高光
+    dg.strokeStyle = '#6e4e22';
+    dg.lineWidth = 1;
+    dg.strokeRect(padX, barY, barW, barH);
+    // 下方文字行：左 Boss 名称，右破盾状态 + 百分比
+    const textY = barY + barH + 13;
+    dg.font = '800 12px "Microsoft YaHei", sans-serif';
+    dg.textBaseline = 'middle';
+    dg.textAlign = 'left';
+    dg.fillStyle = '#ffe5a3';
+    dg.fillText(`★ BOSS · ${e.name || 'BOSS'}`, padX + 2, textY);
+    dg.textAlign = 'right';
+    const pct = `${Math.ceil(ratio * 100)}%`;
+    const statusTxt = e.bossShieldBroken
+      ? (en ? `⚡ CAB EXPOSED · ${pct}` : `⚡ 驾驶舱护甲已碎 · ${pct}`)
+      : (en ? `🛡 CAB ARMORED (Break ${Math.round(br * 100)}%) · ${pct}` : `🛡 驾驶舱护甲保护（${Math.round(br * 100)}%破盾）· ${pct}`);
+    dg.fillStyle = e.bossShieldBroken ? '#ff9d70' : '#f5d98c';
+    dg.fillText(statusTxt, padX + barW - 2, textY);
+    dg.restore();
+  }
   // 读战斗副本的上限，包含材质、关卡和赛季的修正。升旗期间战斗时钟暂停，接着用升旗用时收牌。
   function showPart(aim, sur) {
     const tag = hud.partTag, e = B.e;
@@ -4325,7 +4464,7 @@ SA.BattleView.create = function createBattleView(api) {
     hud.note = h('div', { class: 'dash-note px-sk px-sk-paper' });
     hud.keys = h('div', { class: 'dash-keys' });
     hud.keySig = null;
-    hud.vent = PXI().btn(touchUI ? SA.Config.text('battle_view_vent') : `${SA.Config.text('battle_view_vent')} · Q`, { kind: 'dng', title: SA.Config.text('battle_view_vent_title'), onclick: () => { if (api.vent()) { if (BA) BA.vent(); hud.vent.disabled = true; hud.vent.className = 'px-btn off'; } } });
+    hud.vent = PXI().btn(touchUI ? SA.Config.text('battle_view_vent') : `${SA.Config.text('battle_view_vent')} · Q`, { kind: 'dng', title: SA.Config.text('battle_view_vent_title'), onclick: () => { if (api.vent()) { if (hud.vent && B.p.ventCharges <= 0) { hud.vent.disabled = true; hud.vent.className = 'px-btn off'; } } } });
     const car = h('div', { class: 'dash-car' },
       hud.gaugeFig = fig(hud.gauge, SA.Config.text('battle_view_boiler')), hud.tubeFig = fig(hud.tube, SA.Config.text('battle_view_water')),
       h('div', { class: 'dash-hull' },

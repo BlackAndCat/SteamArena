@@ -420,7 +420,7 @@ SA.Scenes = (() => {
       }
     };
     S.front = (g, vw, vh, oy, camx, tt) => {
-      nearLayer(g, S.near, vw, vh, camx);
+      // 已移除前景遮挡剪影，仅保留极小飘浮火星氛围。
       if (t.rain || t.fog) return;
       // 空气里飘的火星（从炉子那边来，很小）
       for (let i = 0; i < 8; i++) {
@@ -617,9 +617,7 @@ SA.Scenes = (() => {
       });
     };
     S.front = (g, vw, vh, oy, camx, t) => {
-      nearLayer(g, S.near, vw, vh, camx);
-      nearLayer(g, S.grassFrames[Math.floor(t * 3) % 12], vw, vh + 1, camx);
-      // 飘过的草籽（蓟绒）
+      // 已移除前景草丛与栅栏桩遮挡，仅保留极细微飘过草籽。
       for (let i = 0; i < 10; i++) {
         const span = vw + 100, x = ((i * 173 + t * (18 + i * 2) - camx * 1.1) % span + span) % span - 50, y = vh * (0.25 + (i % 5) * 0.12) + Math.sin(t * 1.3 + i) * 12;
         g.globalAlpha = 0.7; R(g, x, y, 1, 1, '#b4b2a4'); R(g, x - 1, y - 1, 3, 1, '#7a7a6e'); g.globalAlpha = 1;
@@ -842,15 +840,8 @@ SA.Scenes = (() => {
         }));
       });
     };
-    S.front = (g, vw, vh, oy, camx) => {
-      // 场景函数会被独立景深检查抽取运行。正式运行使用共享的单步柔化，
-      // 抽取环境没有外层闭包时直接复用原图尺寸，仍可验证裁剪和锚点。
-      const softenNear = typeof fastSoften === 'function' ? fastSoften : (w, h) => ({ width: w, height: h });
-      if (!S.nearSoft) S.nearSoft = softenNear(S.near.width, S.near.height, 2.5, x => x.drawImage(S.near, 0, 0, S.near.width, S.near.height));
-      const prevSmooth = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true;
-      const per = S.near.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
-      for (let x = -rot; x < vw; x += per) g.drawImage(S.nearSoft, x, vh + 6 - S.near.height, S.near.width, S.near.height);
-      g.imageSmoothingEnabled = prevSmooth;
+    S.front = () => {
+      // 已全面移除前景草丛与遮挡剪影，确保战车轮廓与弹道完全无遮挡。
     };
     return S;
   }
@@ -1200,11 +1191,7 @@ SA.Scenes = (() => {
     };
     // opt.groundAt = 起伏路线的地面高度：近景跟着地面走（见 nearFollow）；opt.near === false = 不画近景剪影（只留飘的灰）
     S.front = (g, vw, vh, oy, camx, t, opt) => {
-      if (!opt || opt.near !== false) {
-        const lay = opt && opt.groundAt ? (tex, h) => nearFollow(g, tex, vw, h, camx, opt.groundAt, opt.refX) : (tex, h) => nearLayer(g, tex, vw, h, camx);
-        lay(S.near, vh); lay(S.grassFrames[Math.floor(t * 3) % 12], vh + 1);
-      }
-      // 风里的灰：A 卷着往右飘的尘土 / B 往下落的煤灰 / C 零星的霜灰
+      // 已移除废土前景荒草与近景杂物剪影，保留微弱飘灰氛围。
       const D = L.drift;
       for (let i = 0; i < D.n; i++) {
         const span = vw + 100, x = ((i * 173 + t * (D.vx + (i % 5) * 3) - camx * 1.1) % span + span) % span - 50;
@@ -1686,34 +1673,7 @@ SA.Scenes = (() => {
       g.save(); g.translate(vw, 0); g.scale(-1, 1); g.fillRect(0, 0, ew, bot); g.restore();
     };
     S.front = (g, vw, vh, oy, camx, t) => {
-      // 让观众的头顶刚探出下边缘，保留半虚的轮廓；彩纸仍可在场内飘落。
-      const edge = 16 / (S.skyZoom || 1);
-      const softenNear = typeof fastSoften === 'function' ? fastSoften : (w, h) => ({ width: w, height: h });
-      if (typeof fastSoften !== 'function') g.filter = 'blur(3px)';
-      if (!S.nearSoft) {
-        S.nearSoft = softenNear(S.near.width, S.near.height, 3, x => x.drawImage(S.near, 0, 0, S.near.width, S.near.height));
-        if (S.rope) S.ropeSoft = softenNear(S.rope.width, S.rope.height, 3, x => x.drawImage(S.rope, 0, 0, S.rope.width, S.rope.height));
-        if (S.headImg) S.headSoft = S.headImg.map(img => softenNear(img.width, img.height, 3, x => x.drawImage(img, 0, 0, img.width, img.height)));
-      }
-      g.save(); g.beginPath(); g.rect(0, vh - edge, vw, edge); g.clip(); g.imageSmoothingEnabled = true;
-      const per = S.near.width, rot = ((Math.round(camx * 1.4) % per) + per) % per;
-      // 围绳：立柱之间下垂的粗绳（轻量单步预柔化 + GPU 拉伸，零实时 ctx.filter）
-      if (S.ropeSoft && S.rope) for (let x0 = 60 - rot - per; x0 < vw + per; x0 += 280) if (x0 < vw + 10 && x0 + 284 > -10) g.drawImage(S.ropeSoft, x0, vh - 22, S.rope.width, S.rope.height);
-      for (let x = -rot; x < vw; x += per) g.drawImage(S.nearSoft, x, vh - S.near.height, S.near.width, S.near.height);
-      // 前排煤球压在最下沿，轻轻跳动；短手举起时也不伸入主要交火区域。
-      g.fillStyle = C.near;
-      for (const [u, hh, hat, ph] of S.heads) for (let x = u - rot - per; x < vw + 30; x += per) {
-        if (x < -30) continue;
-        const bob = Math.round(Math.max(0, Math.sin(t * 2.4 + ph)) * 2), top = Math.round(vh - (hh * 0.55 + bob) / (S.skyZoom || 1));
-        const origH = S.headImg[hat];
-        g.drawImage(S.headSoft[hat], Math.round(x) - 16, top - 10, origH.width, origH.height);
-        if (SA.Animals && u === animal('qual:owner', S.heads)[0]) {
-          animalPaint(g, animal('qual:head', ['soot', 'tux'], 0.025), x, top - 10 + headTop(S.headImg[hat]), 5, t, 1);
-        }
-        if (Math.sin(t * 0.7 + ph * 3) > 0.93) { const up = Math.floor(t * 5) % 2; g.fillRect(Math.round(x + 9), top + 5 - up * 2, 2, 9); g.fillRect(Math.round(x + 8), top + 3 - up * 2, 4, 3); }
-      }
-      g.restore();
-      // 彩纸：几片慢慢飘落翻转
+      // 已移除前排围绳与剪影遮挡，仅保留飘落彩纸氛围。
       const cols = [C.red[2], C.cream[2], C.navy[2], '#6e6a3a'];
       for (let i = 0; i < 12; i++) {
         const f = (t * 0.07 + i * 0.083) % 1, x = ((i * 157 + Math.sin(t * 0.9 + i) * 30 - camx * 1.2) % (vw + 40) + vw + 40) % (vw + 40) - 20, y = f * vh * 0.9;
@@ -1978,8 +1938,8 @@ SA.Scenes = (() => {
         });
       });
     };
-    S.front = (g, vw, vh, oy, camx, t) => {
-      nearLayer(g, S.near, vw, vh, camx);
+    S.front = () => {
+      // 已移除后巷前景箱柜与遮挡剪影。
     };
     return S;
   }
@@ -2407,9 +2367,7 @@ SA.Scenes = (() => {
       });
     };
     S.front = (g, vw, vh, oy, camx, t) => {
-      nearLayer(g, S.near, vw, vh, camx);
-      nearLayer(g, S.grassFrames[Math.floor(t * 3) % 12], vw, vh + 1, camx);
-      // 飘着的蒲公英绒毛
+      // 已移除公园/伦敦郊区前景草丛、峨参花伞与栅栏遮挡，仅保留轻盈蒲公英绒毛。
       for (let i = 0; i < 10; i++) {
         const span = vw + 100, x = ((i * 191 + t * (10 + i * 2) - camx * 1.1) % span + span) % span - 50, y = vh * (0.55 + (i % 5) * 0.07) + Math.sin(t * 0.9 + i) * 10;
         g.globalAlpha = 0.7; R(g, x, y, 1, 1, '#c8c4b4'); R(g, x - 1, y - 1, 3, 1, '#8a887c'); R(g, x, y + 1, 1, 2, '#6a685e'); g.globalAlpha = 1;
@@ -2903,42 +2861,7 @@ SA.Scenes = (() => {
       let fw = 0; for (let i = 0; i < st.flash.length; i++) if (st.flash[i].life > 0) st.flash[fw++] = st.flash[i]; st.flash.length = fw;
     }
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-    // 超近景剪影：视差 2.1 倍（比车快一倍多），挡到车或准星时很快淡到 0.2
-    const PAR = 2.1, per = 3600, keep = st.keep || (st.keep = []);
-    let keepN = 0;
-    for (const car of c.cars) {
-      const box = keep[keepN] || (keep[keepN] = {});
-      box.x0 = (car.x0 - c.camx) * Z; box.x1 = (car.x1 - c.camx) * Z;
-      box.y0 = (car.y0 - c.camy) * Z; box.y1 = (car.y1 - c.camy) * Z;
-      keepN++;
-    }
-    if (c.aim) {
-      const ax = (c.aim[0] - c.camx) * Z, ay = (c.aim[1] - c.camy) * Z, box = keep[keepN] || (keep[keepN] = {});
-      box.x0 = ax - 40 * Z; box.x1 = ax + 40 * Z; box.y0 = ay - 40 * Z; box.y1 = ay + 40 * Z;
-      keepN++;
-    }
-    keep.length = keepN;
-    // 复用一个遮挡判断框。它只在本次同步绘制中使用，不会被 keep 保存，
-    // 因而可以避免每个近景对象每帧新建临时对象。
-    const nearBox = st.nearBox || (st.nearBox = {});
-    (F.near || []).forEach((o, i) => {
-      if (o.kind === 'heads' && c.opts?.qualifier != null) return;
-      const { img, w, h } = nearImg(S, i, (c.dpx || Z) * Math.max(0.8, Math.min(1.2, c.zoom || 1)) * (o.s || 1));
-      const x = (((o.u - c.camx * PAR) % per + per) % per - 900) * Z;
-      if (x > W2 || x + w < 0) return;
-      const y = o.top ? -(o.dy || 0) * Z : H2 - h + (o.dy || 0) * Z;
-      nearBox.x0 = x + w * 0.1; nearBox.x1 = x + w * 0.9; nearBox.y0 = y + h * 0.1; nearBox.y1 = y + h;
-      const tgt = keep.some(k => overlap(nearBox, k)) ? 0.2 : 1, cur = st.fade[i] == null ? tgt : st.fade[i];
-      st.fade[i] = cur + (tgt - cur) * Math.min(1, dt * 7);
-      g.globalAlpha = (o.a || 0.94) * st.fade[i];
-      const sway = o.sway ? Math.sin(c.t * 0.8 + i * 1.7) * o.sway * h * 0.35 : 0;
-      g.save();
-      if ((id === 'rural' || id === 'qual') && o.kind === 'heads') { g.beginPath(); g.rect(0, H2 - 10 * (c.dpx || 1), W2, 10 * (c.dpx || 1)); g.clip(); }
-      g.imageSmoothingEnabled = true;
-      g.drawImage(img, Math.round(x + sway), Math.round(y), w, h);
-      g.restore();
-    });
-    g.globalAlpha = 1;
+    // 已全面移除全场景超近景遮挡剪影（草丛、藤蔓、树枝、柱子等），保证战车轮廓与弹道观察清晰无遮挡。
     // 飘浮物
     const M = F.motes;
     if (M) {
@@ -3684,10 +3607,6 @@ SA.Scenes = (() => {
     }
     S.front(g, vw, vh, oy, camx, t, opt);
     g.restore();
-    if (id === 'alley') {
-      const who = animal('alley:box', CATS, 0.75);
-      if (who) spots(1000, camx * 1.4, S.near.width, vw, 30, x => animalPaint(g, who, x, vh - 34, 7, t, x < vw / 2 ? 1 : -1));
-    }
   }
 
   // 样机页挑色调用：废土的 A / B / C（游戏里不调用，默认 A）

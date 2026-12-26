@@ -107,13 +107,41 @@ SA.Camp = (() => {
   }
   // 老档已胜寡妇，视作完成海选。仅过教程的存档仍需三场，不补发旧档奖励。
   const qualified = (C = c()) => crownWins(C) > 3 || C.qualifiers?.wins === league.qualifiers.length;
+  // 荣誉赛顺序辅助：查找同一冠军段内紧邻的前一位荣誉赛编号，自动跳过已并入商业赛的 extra 编号（18/25/26/31/33）。
+  function prevEliteNumber(n) {
+    const idx = league.elite.indexOf(n);
+    if (idx <= 0) return null;
+    const prev = league.elite[idx - 1];
+    return league.camp.some(cNum => cNum > prev && cNum < n) ? null : prev;
+  }
+  // 原 extra 组已并入商业赛，其隐藏序位排在同冠军段末位荣誉赛之后，确保荣誉赛不被 extra 锁死且不与荣誉赛同拍并行揭晓。
+  function prevExtraNumber(n) {
+    const nextCamp = league.camp.find(cNum => cNum > n) ?? Infinity;
+    const prevCamp = [...league.camp].reverse().find(cNum => cNum < n) ?? 0;
+    const prevInExtra = [...league.extra].reverse().find(eNum => eNum > prevCamp && eNum < n);
+    if (prevInExtra != null) return prevInExtra;
+    const lastElite = [...league.elite].reverse().find(eNum => eNum > prevCamp && eNum < nextCamp);
+    return lastElite ?? null;
+  }
   function available(ci, si, C = c()) {
     if (ci > 0 && !qualified(C) && !beaten(ci, si, C)) return false;
     if (!passed(ci, si, C)) return ci === C.ch && si === C.st && !C.done;
     const n = SA.CAMPAIGN[ci].stages[si].challenge.number;
+    // 荣誉赛按自身列表前序解锁（跳过已并入商业赛的 extra 编号 18/25/26/31/33），防止链式锁死；
+    // 旧档通过 backfill() 设置的 openThrough 保留历史全开放，新档仍保持组内逐场揭晓。
+    if (league.elite.includes(n)) {
+      if (beaten(ci, si, C) || n <= C.openThrough) return true;
+      const prev = prevEliteNumber(n);
+      return prev == null || !!C.rivals?.[prev];
+    }
+    if (league.extra.includes(n)) {
+      if (beaten(ci, si, C) || n <= C.openThrough) return true;
+      const prev = prevExtraNumber(n);
+      return prev == null || !!C.rivals?.[prev];
+    }
     // 每次晋级另开一小组可选赛。组内先见第一位，首胜后才见下一位；
     // 不参加也可以继续打冠军赛。旧档已经见过的对手和已胜场始终保留。
-    return beaten(ci, si, C) || n <= C.openThrough || league.camp.includes(n - 1) || !!C.rivals[n - 1];
+    return beaten(ci, si, C) || n <= C.openThrough || league.camp.includes(n - 1) || !!C.rivals?.[n - 1];
   }
   function crownWins(C = c()) {
     if (C.done) return league.camp.length;
@@ -343,9 +371,16 @@ SA.Camp = (() => {
       }));
       skipOptional(C);
     }
-    // 批量开放赛程的旧存档，保留更新前已经可打的全部可选赛。后续晋级才开始逐场揭晓。
+    // 批量开放赛程的旧存档，保留更新前已经可打的全部可选赛。
     const oldSchedule = C.openThrough == null;
-    if (oldSchedule) C.openThrough = C.done ? league.camp.at(-1) : (current()?.challenge.number || 1) - 1;
+    const reachedThrough = C.done ? league.camp.at(-1) : Math.max(0, (current()?.challenge.number || 1) - 1);
+    let honorOpenFix = false;
+    if (oldSchedule) {
+      C.openThrough = reachedThrough;
+    } else if (C.done && C.openThrough < reachedThrough) {
+      C.openThrough = reachedThrough;
+      honorOpenFix = true;
+    }
     if (oldSchedule || armory) {
       // 只依据当时的胜场保留货架，不能用当前库存推断是否领过，也不把旧的开发者解锁当作首胜。
       C.legacyParts = [];
@@ -378,16 +413,11 @@ SA.Camp = (() => {
     });
     for (const id of qualifierUnlocked(C)) if (!C.mods.includes(id)) C.mods.push(id);
     if (C.done) SA.S.unlockHull?.('royal_free_frame');
-    // 旧档已完成的首胜也补入专精点。来源账本保证迁移、刷新和重打都不会重复发放。
-    const pointSources = SA.S.d.upgradePointSources ||= [];
+    // 旧档已完成的首胜同步补齐百点新规下的专精点差额。来源账本保证迁移、刷新和重打都不会重复发放。
     let pointBackfill = false;
     const grantPoint = (entry, key) => {
-      if (pointSources.includes(key)) return;
-      const reward = SA.S.stageUpgradePointReward(entry);
-      if (!reward) return;
-      pointSources.push(key);
-      SA.S.d.upgradePoints = (Number(SA.S.d.upgradePoints) || 0) + reward;
-      pointBackfill = true;
+      const gained = SA.S.claimUpgradePoints?.(entry, key) || 0;
+      if (gained > 0) pointBackfill = true;
     };
     SA.CAMPAIGN.slice(0, chapterCount()).forEach((ch, ci) => ch.stages.forEach((raw, si) => {
       if (!beaten(ci, si, C)) return;
@@ -399,11 +429,18 @@ SA.Camp = (() => {
       const found = SA.Side?.find?.(id);
       grantPoint({ mode: 'side', key: id, sideId: id, boss: found?.ep?.boss }, `side:${id}`);
     }
-    if (migrate || expand || armory || oldSchedule || frames || pointBackfill) {
+    for (const hKey of Object.keys(C.honorWon || {})) {
+      if (!C.honorWon[hKey]) continue;
+      const spec = (league.honorExtras || []).find(x => 'honor:' + x.id === hKey);
+      grantPoint({ honorExtra: true, key: hKey, boss: !!spec?.boss }, hKey);
+    }
+    if (migrate || expand || armory || oldSchedule || honorOpenFix || frames || pointBackfill) {
       if (expand && C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
       C.armoryGranted = true;
       SA.S.save();
     }
+    // 检查并同步五级资格证达标状态（旧档继承后也会立即收到待拆封的皇家资格来函）
+    SA.S.checkLicenseProgress?.();
   }
   function unlockLines(u) {
     const out = [];
@@ -704,9 +741,10 @@ SA.Camp = (() => {
         if (!SA.S.d.hulls.unlocked.includes(hull.id)) SA.S.d.hulls.unlocked.push(hull.id);
         if (!SA.S.d.hulls.purchased.includes(hull.id)) SA.S.d.hulls.purchased.push(hull.id);
       }
-      // 开发者解锁用于验收完整树，至少保留 24 点可供一次性点满全部节点。
-      SA.S.d.upgradePoints = Math.max(50, Number(SA.S.d.upgradePoints) || 0);
+      // 开发者解锁保留 100 点，契合百点派系取舍体系验收，并直接授予五级皇家金印资格证。
+      SA.S.d.upgradePoints = Math.max(100, Number(SA.S.d.upgradePoints) || 0);
       SA.S.d.upgradePointSources = [...new Set(SA.S.d.upgradePointSources || [])];
+      for (let lv = 1; lv <= 5; lv++) SA.S.claimLicense?.(lv);
       SA.S.d.camp.qualifiers = { ...(SA.S.d.camp.qualifiers || {}), wins: league.qualifiers.length, draws: [] };
       SA.S.d.money = Math.max(999999, Number(SA.S.d.money) || 0);
       SA.S.save(); SA.UI?.topbar?.();

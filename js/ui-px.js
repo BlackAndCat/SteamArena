@@ -548,28 +548,64 @@ SA.PX.ui = (() => {
     return b;
   }
   // 悬浮说明：鼠标停 0.2 秒弹出一张纸条（跟着鼠标，贴着窗口边会翻到另一侧）；按下 / 移开就收。build() 每次弹出时现做内容
-  let tipBox = null, tipT = null, tipE = null;
+  let tipBox = null, tipT = null, tipCloseT = null, tipE = null, tipAnchor = null, tipInteractive = false, tipHoverBox = false, tipHoverEl = false;
   function tipPlace() {
-    if (!tipBox || tipBox.style.display !== 'block' || !tipE) return;
+    if (!tipBox || tipBox.style.display !== 'block') return;
     const r = tipBox.getBoundingClientRect();
-    let x = tipE.clientX + 18, y = tipE.clientY + 16;
-    if (x + r.width > innerWidth - 8) x = tipE.clientX - r.width - 14;
-    if (y + r.height > innerHeight - 8) y = innerHeight - 8 - r.height;
+    let x = 8, y = 8;
+    if (tipInteractive && tipAnchor && tipAnchor.isConnected) {
+      const ar = tipAnchor.getBoundingClientRect();
+      x = ar.left - r.width - 6;
+      if (x < 8) x = ar.right + 6;
+      if (x + r.width > innerWidth - 8) x = innerWidth - 8 - r.width;
+      y = ar.top - 12;
+      if (y + r.height > innerHeight - 8) y = innerHeight - 8 - r.height;
+    } else if (tipE) {
+      x = tipE.clientX + 18; y = tipE.clientY + 16;
+      if (x + r.width > innerWidth - 8) x = tipE.clientX - r.width - 14;
+      if (y + r.height > innerHeight - 8) y = innerHeight - 8 - r.height;
+    }
     tipBox.style.left = `${Math.max(8, Math.round(x))}px`; tipBox.style.top = `${Math.max(8, Math.round(y))}px`;
   }
-  function tipHide() { clearTimeout(tipT); if (tipBox) tipBox.style.display = 'none'; }
-  function tip(el, build) {
+  function tipHide() {
+    clearTimeout(tipT); clearTimeout(tipCloseT);
+    tipHoverBox = false; tipHoverEl = false; tipAnchor = null; tipInteractive = false;
+    if (tipBox) { tipBox.style.display = 'none'; tipBox.classList.remove('px-tip-interactive'); }
+  }
+  function scheduleTipClose() {
+    clearTimeout(tipCloseT);
+    tipCloseT = setTimeout(() => { if (!tipHoverBox && !tipHoverEl) tipHide(); }, 180);
+  }
+  function ensureTipBox() {
+    if (tipBox) return tipBox;
+    tipBox = h('div', { class: 'px-tip px-ui' });
+    tipBox.addEventListener('pointerenter', () => { if (!tipInteractive) return; tipHoverBox = true; clearTimeout(tipCloseT); });
+    tipBox.addEventListener('pointerleave', () => { if (!tipInteractive) return; tipHoverBox = false; scheduleTipClose(); });
+    document.body.append(tipBox);
+    return tipBox;
+  }
+  function tip(el, build, opts = null) {
+    const interactive = !!opts?.interactive;
     el.addEventListener('pointerenter', (e) => {
-      tipE = e; clearTimeout(tipT);
+      tipE = e; tipHoverEl = true; clearTimeout(tipT); clearTimeout(tipCloseT);
       tipT = setTimeout(() => {
         if (!el.isConnected) return;
-        if (!tipBox) { tipBox = h('div', { class: 'px-tip px-ui' }); document.body.append(tipBox); }
-        tipBox.innerHTML = ''; tipBox.append(sk('paper', build(), 'padding:2px 8px 4px', 'px-drop'));
-        tipBox.style.display = 'block'; tipPlace();
-      }, 200);
+        const box = ensureTipBox();
+        tipAnchor = el;
+        tipInteractive = interactive;
+        box.classList.toggle('px-tip-interactive', interactive);
+        box.innerHTML = '';
+        box.append(sk('paper', build(), 'padding:2px 8px 4px', 'px-drop'));
+        box.style.display = 'block';
+        tipPlace();
+      }, interactive ? 160 : 200);
     });
-    el.addEventListener('pointermove', (e) => { tipE = e; tipPlace(); });
-    el.addEventListener('pointerleave', tipHide);
+    el.addEventListener('pointermove', (e) => { tipE = e; if (!tipInteractive) tipPlace(); });
+    el.addEventListener('pointerleave', () => {
+      tipHoverEl = false; clearTimeout(tipT);
+      if (tipInteractive) scheduleTipClose();
+      else tipHide();
+    });
     el.addEventListener('pointerdown', tipHide);
     return el;
   }

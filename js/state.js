@@ -36,6 +36,12 @@ SA.S = (() => {
       // 车体设计图和各车体独立蓝图。内部派系字段只存在配置，不写入玩家界面数据。
       hulls: { unlocked: ['rocket'], purchased: ['rocket'] },
       hullBlueprints: {},
+      // 车体框架付费扩格记录（严格按 hullId 绑定：[r, c] 列表）
+      hullExpansions: {},
+      // 五级皇家执业资格证账本
+      license: { level: 0, claimed: [], pending: [], records: {} },
+      // 商店「材料页」已购统计（受资格证配额控制）
+      materialBought: { wootz: 0, aether: 0 },
     };
   }
 
@@ -66,6 +72,7 @@ SA.S = (() => {
     if (oldArmor) for (const k in d.inv || {}) if (SA.parseKey(k).id === 'armor') d.inv[k] *= 2;
     fixModules(d);
     normalizeHulls();
+    normalizeLicense();
     // 放不下的旧加压舱保留材料、耐久和改装后入库；清空待退清单，刷新不重复补偿。
     if (!parked?.vehicle) for (const cell of d.vehicle.migrationStock || []) addInv(cell.id, 1, cell.mt || 1, cell);
     delete d.vehicle.migrationStock;
@@ -88,8 +95,225 @@ SA.S = (() => {
       d.vehicle.hullId = current;
       if (!d.hulls.unlocked.includes(current)) d.hulls.unlocked.push(current);
       if (!d.hulls.purchased.includes(current)) d.hulls.purchased.push(current);
+      d.hullExpansions ||= {};
+      d.vehicle.hullExpanded = (d.hullExpansions[current] || []).map(p => [p[0], p[1]]);
     }
     for (const id of Object.keys(d.hullBlueprints)) if (!valid.has(id)) delete d.hullBlueprints[id];
+  }
+
+  // ==================== 五级皇家执业资格证 · 商店材料页 · 车体金币焊接扩格 ====================
+  const LICENSES = [
+    {
+      level: 1, roman: 'Ⅰ', badge: '⚙', color: '#9aa8b4',
+      name: '见习技师证', nameEn: 'Apprentice Permit',
+      seal: '生铁齿轮徽章', sealEn: 'Cast-Iron Gear Badge',
+      giftHull: 'flatbed', money: 120, ingots: {},
+      expandCap: 4, wootzQuota: 0, aetherQuota: 0,
+      condText: '通过乡野第 3 场「铁铲号」毕业考核', condTextEn: 'Complete Stage 3 (Shovel) graduation match',
+      perks: ['免费获赠 T1 进阶制式车体「平板型」', '奖励启动资金 £120', '开放 T1 车体采购与基础扩格上限（4 格）'],
+      perksEn: ['Free T1 Standard Hull: Flatbed', 'Grant £120 workshop funds', 'Unlocks T1 hulls & 4 expansion slots'],
+      check: (cWins) => cWins >= 3,
+    },
+    {
+      level: 2, roman: 'Ⅱ', badge: '⚖', color: '#e2ad4b',
+      name: '蒸汽技师执照', nameEn: 'Steam Technician License',
+      seal: '黄铜卡尺徽章', sealEn: 'Brass Caliper Badge',
+      giftHull: 'wellington', money: 260, ingots: { wootz: 2 },
+      expandCap: 6, wootzQuota: 4, aetherQuota: 0,
+      condText: '击败第 6 场「煤灰寡妇」通过二级定级考核', condTextEn: 'Defeat Stage 6 (Soot Widow) certification Boss',
+      perks: ['免费获赠 T2 制式车体「威灵顿型」', '奖励 £260 与 乌兹钢锭 ×2', '解锁商店「材料页」（乌兹钢锭限购 4 块）与扩格上限（6 格）'],
+      perksEn: ['Free T2 Standard Hull: Wellington', 'Grant £260 & 2 Wootz Ingots', 'Unlocks Shop Materials tab (Wootz quota: 4) & 6 expansion slots'],
+      check: (cWins) => cWins >= 4,
+    },
+    {
+      level: 3, roman: 'Ⅲ', badge: '♛', color: '#8ac8e8',
+      name: '首席工程师执照', nameEn: 'Chief Engineer Charter',
+      seal: '精钢冠冕徽章', sealEn: 'Steel Crown Badge',
+      giftHull: 'royal_sovereign', money: 450, ingots: { wootz: 3, aether: 1 },
+      expandCap: 9, wootzQuota: 10, aetherQuota: 3,
+      condText: '击败第 16 场「黄铜公爵」（或冠军 5 胜且荣誉 6 胜）', condTextEn: 'Defeat Stage 16 (Brass Duke) or 5 Crown + 6 Honor wins',
+      perks: ['免费获赠 T3 制式车体「皇家君主型」', '奖励 £450、乌兹钢锭 ×3 与 以太结晶 ×1', '商店材料页扩容（乌兹钢 10 / 首批以太 3）与扩格上限（9 格）'],
+      perksEn: ['Free T3 Standard Hull: Royal Sovereign', 'Grant £450, 3 Wootz & 1 Aether Crystal', 'Expands Shop Materials (Wootz 10 / Aether 3) & 9 expansion slots'],
+      check: (cWins, hWins) => cWins >= 6 || (cWins >= 5 && hWins >= 6),
+    },
+    {
+      level: 4, roman: 'Ⅳ', badge: '⚜', color: '#c492f2',
+      name: '皇家特许匠师证', nameEn: 'Royal Master Artificer',
+      seal: '乌兹钢双翼徽章', sealEn: 'Wootz Winged Emblem',
+      giftHull: 'nelson', money: 750, ingots: { wootz: 3, aether: 2 },
+      expandCap: 12, wootzQuota: 20, aetherQuota: 10,
+      condText: '击败第 22 场「铁甲圣堂」（或冠军 6 胜且荣誉 12 胜）', condTextEn: 'Defeat Stage 22 (Iron Bastion) or 6 Crown + 12 Honor wins',
+      perks: ['免费获赠 T4 巨型制式车体「纳尔逊型」', '奖励 £750、乌兹钢锭 ×3 与 以太结晶 ×2', '商店材料页高额配额（乌兹钢 20 / 以太 10）与扩格上限（12 格）'],
+      perksEn: ['Free T4 Heavy Hull: Nelson', 'Grant £750, 3 Wootz & 2 Aether Crystals', 'High Shop Material quotas (Wootz 20 / Aether 10) & 12 expansion slots'],
+      check: (cWins, hWins) => cWins >= 7 || (cWins >= 6 && hWins >= 12),
+    },
+    {
+      level: 5, roman: 'Ⅴ', badge: '✦', color: '#ffe066',
+      name: '维多利亚金印院士', nameEn: 'Victorian Gold-Seal Fellow',
+      seal: '皇家以太金印徽章', sealEn: 'Royal Aether Gold Seal',
+      giftHull: 'royal_free_frame', money: 1200, ingots: { wootz: 4, aether: 4 },
+      expandCap: 20, wootzQuota: 999, aetherQuota: 999,
+      condText: '击败最终卫冕冠军「维多利亚女王号」登顶', condTextEn: 'Defeat Queen Victoria to claim the Grand Championship',
+      perks: ['获颁「皇家工程院自由蓝图」', '奖励 £1,200、乌兹钢锭 ×4 与 以太结晶 ×4', '商店「材料页」全材料不限量采购与全额扩格上限（20 格）'],
+      perksEn: ['Grants Royal Engineering Free Blueprint', 'Grant £1,200, 4 Wootz & 4 Aether Crystals', 'Unlimited Shop Materials & full 20 expansion slots'],
+      check: (_cWins, _hWins, done) => !!done,
+    },
+  ];
+  function normalizeLicense() {
+    d.license ||= { level: 0, claimed: [], pending: [], records: {} };
+    d.license.claimed = [...new Set((d.license.claimed || []).map(Number).filter(n => n >= 1 && n <= 5))].sort((a, b) => a - b);
+    d.license.pending = [...new Set((d.license.pending || []).map(Number).filter(n => n >= 1 && n <= 5 && !d.license.claimed.includes(n)))].sort((a, b) => a - b);
+    d.license.level = d.license.claimed.length ? Math.max(...d.license.claimed) : 0;
+    d.license.records ||= {};
+    d.hullExpansions ||= {};
+    d.materialBought ||= { wootz: 0, aether: 0 };
+  }
+  function honorWinCount() {
+    const rivals = d?.camp?.rivals || {};
+    const extra = d?.camp?.honorWon || {};
+    const eliteNums = SA.RULES?.league?.elite || [];
+    return eliteNums.filter(n => !!rivals[n]).length + Object.values(extra).filter(Boolean).length;
+  }
+  function checkLicenseProgress() {
+    if (!d || !SA.Camp) return [];
+    normalizeLicense();
+    const cWins = SA.Camp.crownWins ? SA.Camp.crownWins() : 0;
+    const hWins = honorWinCount();
+    const done = SA.Camp.done ? SA.Camp.done() : false;
+    const newlyPending = [];
+    for (const lic of LICENSES) {
+      if (d.license.claimed.includes(lic.level) || d.license.pending.includes(lic.level)) continue;
+      if (lic.check(cWins, hWins, done)) {
+        d.license.pending.push(lic.level);
+        newlyPending.push(lic.level);
+      }
+    }
+    if (newlyPending.length) {
+      d.license.pending.sort((a, b) => a - b);
+      save();
+    }
+    return newlyPending;
+  }
+  function claimLicense(level) {
+    normalizeLicense();
+    const lv = Number(level);
+    const lic = LICENSES.find(x => x.level === lv);
+    if (!lic || d.license.claimed.includes(lv)) return null;
+    d.license.pending = d.license.pending.filter(x => x !== lv);
+    d.license.claimed.push(lv);
+    d.license.claimed.sort((a, b) => a - b);
+    d.license.level = Math.max(d.license.level, lv);
+    if (lic.money) d.money += lic.money;
+    if (lic.ingots && Object.keys(lic.ingots).length) addIngots(lic.ingots);
+    let giftedHull = null;
+    if (lic.giftHull && hullInfo(lic.giftHull)) {
+      unlockHull(lic.giftHull);
+      giftedHull = hullInfo(lic.giftHull);
+    }
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    d.license.records[lv] = {
+      date: dateStr,
+      vehicleName: d.vehicle?.name || '一号原型机',
+      hullId: d.vehicle?.hullId || 'rocket',
+      serial: `RSA-${String(lv).padStart(2, '0')}-${String((d.wins || 0) * 13 + lv * 107).padStart(4, '0')}`,
+    };
+    save();
+    return { lic, giftedHull, record: d.license.records[lv] };
+  }
+  const licenseLevel = () => { normalizeLicense(); return d.license.level || 0; };
+  const licenseInfo = (lv = licenseLevel()) => LICENSES.find(x => x.level === lv) || null;
+  const licenseCatalog = () => LICENSES.map(x => ({ ...x }));
+  const pendingLicenses = () => { normalizeLicense(); return [...d.license.pending]; };
+
+  // 商店「材料页」：凭资格证等级解锁乌兹钢锭与以太结晶采购配额，享受商会批购折扣。
+  function materialShopList() {
+    normalizeLicense();
+    const lv = licenseLevel();
+    const curLic = licenseInfo(lv);
+    const disc = Math.min(0.45, Math.max(0, upgradeEffect('buyDiscount')));
+    const wootzQuota = curLic?.wootzQuota || 0;
+    const aetherQuota = curLic?.aetherQuota || 0;
+    const wootzBought = d.materialBought.wootz || 0;
+    const aetherBought = d.materialBought.aether || 0;
+    return [
+      {
+        id: 'wootz',
+        name: SA.INGOTS?.wootz?.name || '乌兹钢锭',
+        nameEn: 'Wootz Ingot',
+        reqLicense: 2,
+        unlocked: lv >= 2,
+        price: Math.max(40, Math.round(180 * (1 - disc))),
+        owned: d.ingots?.wootz || 0,
+        bought: wootzBought,
+        quota: wootzQuota,
+        remaining: wootzQuota >= 999 ? 999 : Math.max(0, wootzQuota - wootzBought),
+        desc: '用于将部件晋升至第 5 档「乌兹钢」材质，大幅提升强度并可享受乌兹钢专精加成。',
+        descEn: 'Required to forge parts to Tier 5 Wootz Steel; scales with Wootz Mastery.',
+      },
+      {
+        id: 'aether',
+        name: SA.INGOTS?.aether?.name || '以太结晶',
+        nameEn: 'Aether Crystal',
+        reqLicense: 3,
+        unlocked: lv >= 3,
+        price: Math.max(120, Math.round(420 * (1 - disc))),
+        owned: d.ingots?.aether || 0,
+        bought: aetherBought,
+        quota: aetherQuota,
+        remaining: aetherQuota >= 999 ? 999 : Math.max(0, aetherQuota - aetherBought),
+        desc: '用于将部件晋升至第 6～7 档「以太合金」顶级材质，可享受以太谐振专精加成。',
+        descEn: 'Required to forge Tier 6–7 Aether Alloy; scales with Aether Resonance.',
+      },
+    ];
+  }
+  function buyMaterial(kind) {
+    const item = materialShopList().find(x => x.id === kind);
+    if (!item || !item.unlocked || item.remaining <= 0 || d.money < item.price) return false;
+    d.money -= item.price;
+    addIngots({ [kind]: 1 });
+    d.materialBought[kind] = (d.materialBought[kind] || 0) + 1;
+    save();
+    return true;
+  }
+
+  // 车体框架金币焊接扩格：强绑定于对应车体框架，扩格上限由资格证等级控制。
+  function hullExpandCap() {
+    const lv = licenseLevel();
+    return lv <= 0 ? 2 : (licenseInfo(lv)?.expandCap || 4);
+  }
+  function hullExpandedList(hullId = d?.vehicle?.hullId) {
+    if (!d || !hullId) return [];
+    d.hullExpansions ||= {};
+    return Array.isArray(d.hullExpansions[hullId]) ? d.hullExpansions[hullId].map(p => [p[0], p[1]]) : [];
+  }
+  function hullExpandPrice(hullId = d?.vehicle?.hullId) {
+    const count = hullExpandedList(hullId).length;
+    const hull = hullInfo(hullId);
+    const tierBase = ({ 1: 55, 2: 85, 3: 120, 4: 160 }[hull?.tier || 1]) || 70;
+    const disc = Math.min(0.55, Math.max(0, upgradeEffect('expandDiscount')));
+    return Math.max(15, Math.round((tierBase + count * 35) * (1 - disc)));
+  }
+  function buyHullExpand(hullId, r, c) {
+    if (!d || !hullId || !hullUnlocked(hullId)) return { ok: false, reason: '未拥有该车体框架' };
+    const hull = hullInfo(hullId);
+    if (!hull || hull.free) return { ok: false, reason: '自由蓝图无需扩格' };
+    d.hullExpansions ||= {};
+    const list = d.hullExpansions[hullId] ||= [];
+    const cap = hullExpandCap();
+    if (list.length >= cap) return { ok: false, reason: `已达当前资格证扩格上限（${cap} 格），考取更高资格证可继续扩张` };
+    if (list.some(p => p[0] === r && p[1] === c)) return { ok: false, reason: '该格已完成焊接扩建' };
+    const v = d.vehicle?.hullId === hullId ? d.vehicle : null;
+    if (!v) return { ok: false, reason: '请先装配该车体再进行扩格' };
+    const cands = SA.V.hullExpandCandidates ? SA.V.hullExpandCandidates(v) : [];
+    if (!cands.some(p => p[0] === r && p[1] === c)) return { ok: false, reason: '仅可焊接紧邻现有车体的外围槽位' };
+    const price = hullExpandPrice(hullId);
+    if (d.money < price) return { ok: false, reason: `英镑不足（需 ${formatMoney(price)}）` };
+    d.money -= price;
+    list.push([r, c]);
+    v.hullExpanded = list.map(p => [p[0], p[1]]);
+    save();
+    return { ok: true, price, count: list.length, cap };
   }
   // 正式档先保留未经格式修正的原件，再做一次迁移；普通档不创建封存副本。
   // 实例库存同时占用 inv 聚合数量，骑士改造通用件只扣对应实例，不封存同款普通件。
@@ -436,6 +660,7 @@ SA.S = (() => {
       SA.V.applyHullPreset(next, id, { take: takeAvailableHullPart, release: item => addInv(item.id, 1, item.mt || 1, item) });
       d.hullBlueprints[id] = SA.V.clone(next);
     }
+    next.hullExpanded = hullExpandedList(id);
     d.vehicle = next;
     save();
     return true;
@@ -483,7 +708,7 @@ SA.S = (() => {
   const interestRate = () => ECON.interestRate * (1 - Math.min(0.75, Math.max(0, upgradeEffect('interestCut'))));
   const prizeWithSponsor = (amount) => {
     if (!(amount > 0)) return 0;
-    const bonus = Math.min(0.4, Math.max(0, upgradeEffect('prizeBonus')));
+    const bonus = Math.min(0.7, Math.max(0, upgradeEffect('prizeBonus')));
     return Math.round(amount * (1 + bonus));
   };
   // 未开放银行时没有可借额度；旧档缺失债务按零处理。
@@ -502,39 +727,70 @@ SA.S = (() => {
     return true;
   }
 
-  // 升级树节点来自规则配置，存档只记录节点是否已购买，避免规则更新时复制旧数值。
+  // 四面八方扩散技能树：节点来自 rules.json，支持 1~5 级整数等级，旧版布尔存档自动退点重配。
+  function upgradeNodeList(branch = null) {
+    const tree = SA.RULES.upgradeTree || {};
+    const branches = branch ? [branch] : ['workshop', 'driver'];
+    return branches.flatMap(b => (tree[b + 'Nodes'] || []).map(node => ({ ...node, branch: b })));
+  }
   function normalizeUpgrades() {
-    const tree = SA.RULES.upgradeTree || {}, saved = d.upgrades || {};
+    const saved = d.upgrades || {};
+    let refundedLegacy = 0;
     d.upgrades = { workshop: {}, driver: {} };
     for (const branch of ['workshop', 'driver']) {
-      const known = new Set(Object.values(tree[branch] || {}).flat().map(node => node.id));
-      const source = Array.isArray(saved[branch])
+      const nodes = upgradeNodeList(branch);
+      const byId = new Map(nodes.map(n => [n.id, n]));
+      const src = Array.isArray(saved[branch])
         ? Object.fromEntries(saved[branch].map(id => [id, true]))
         : saved[branch] || {};
-      for (const id of known) if (source[id]) d.upgrades[branch][id] = true;
+      for (const [id, val] of Object.entries(src)) {
+        if (!val) continue;
+        const node = byId.get(id);
+        if (node && typeof val === 'number' && val > 0) {
+          d.upgrades[branch][id] = Math.min(node.maxLv || 5, Math.floor(val));
+        } else {
+          refundedLegacy += 1;
+        }
+      }
     }
+    if (refundedLegacy > 0) d.upgradePoints = (Number(d.upgradePoints) || 0) + refundedLegacy;
   }
   function upgradeNodes(branch = null) {
-    const tree = SA.RULES.upgradeTree || {}, branches = branch ? [branch] : ['workshop', 'driver'];
-    return branches.flatMap(group => Object.values(tree[group] || {}).flat().map(node => ({ ...node, branch: group })));
+    return upgradeNodeList(branch);
   }
   function upgradeTree() {
-    const tree = JSON.parse(JSON.stringify(SA.RULES.upgradeTree || { workshop: {}, driver: {} }));
+    const tree = JSON.parse(JSON.stringify(SA.RULES.upgradeTree || {}));
     return { ...tree, owned: JSON.parse(JSON.stringify(d.upgrades || { workshop: {}, driver: {} })) };
+  }
+  function upgradeLevel(branch, id) {
+    return Math.max(0, Math.floor(Number(d?.upgrades?.[branch]?.[id]) || 0));
+  }
+  function upgradeNodeUnlocked(branch, node) {
+    if (!node) return false;
+    const reqs = Array.isArray(node.req) ? node.req : (node.requires ? [node.requires] : []);
+    if (!reqs.length) return true;
+    const needLv = Math.max(1, Number(node.reqLv) || 1);
+    return reqs.some(rid => upgradeLevel(branch, rid) >= needLv);
   }
   function upgradeEffect(key) {
     if (!d) return 0;
     let total = 0;
-    for (const node of upgradeNodes()) if (d.upgrades?.[node.branch]?.[node.id]) total += Number(node.effect?.[key] || 0);
+    for (const node of upgradeNodeList()) {
+      const lv = upgradeLevel(node.branch, node.id);
+      if (lv > 0 && node.perLv?.[key]) total += Number(node.perLv[key]) * lv;
+    }
     return total;
   }
   function buyUpgrade(branch, id) {
-    if (!['workshop', 'driver'].includes(branch) || d.upgrades?.[branch]?.[id]) return false;
-    const node = upgradeNodes(branch).find(item => item.id === id);
-    const cost = Math.max(1, Number(node?.cost) || 1);
-    if (!node || (node.requires && !d.upgrades[branch][node.requires]) || d.upgradePoints < cost) return false;
+    if (!['workshop', 'driver'].includes(branch)) return false;
+    const node = upgradeNodeList(branch).find(item => item.id === id);
+    if (!node) return false;
+    const curLv = upgradeLevel(branch, id);
+    const maxLv = Math.max(1, Number(node.maxLv) || 5);
+    const cost = Math.max(1, Number(node.cost) || 1);
+    if (curLv >= maxLv || !upgradeNodeUnlocked(branch, node) || d.upgradePoints < cost) return false;
     d.upgradePoints -= cost;
-    d.upgrades[branch][id] = true;
+    d.upgrades[branch][id] = curLv + 1;
     save();
     return true;
   }
@@ -542,7 +798,10 @@ SA.S = (() => {
   function resetDriverUpgrades() {
     const owned = d.upgrades?.driver || {};
     let refund = 0;
-    for (const node of upgradeNodes('driver')) if (owned[node.id]) refund += Math.max(1, Number(node.cost) || 1);
+    for (const node of upgradeNodeList('driver')) {
+      const lv = Math.max(0, Math.floor(Number(owned[node.id]) || 0));
+      if (lv > 0) refund += lv * Math.max(1, Number(node.cost) || 1);
+    }
     if (!refund && !Object.keys(owned).length) return false;
     d.upgradePoints += refund;
     d.upgrades.driver = {};
@@ -554,8 +813,9 @@ SA.S = (() => {
     let refund = 0, had = false;
     for (const branch of ['workshop', 'driver']) {
       const owned = d.upgrades?.[branch] || {};
-      for (const node of upgradeNodes(branch)) {
-        if (owned[node.id]) { refund += Math.max(1, Number(node.cost) || 1); had = true; }
+      for (const node of upgradeNodeList(branch)) {
+        const lv = Math.max(0, Math.floor(Number(owned[node.id]) || 0));
+        if (lv > 0) { refund += lv * Math.max(1, Number(node.cost) || 1); had = true; }
       }
       if (Object.keys(owned).length) had = true;
     }
@@ -566,9 +826,8 @@ SA.S = (() => {
     return true;
   }
 
-  // 按出战条目计算首胜专精点：
-  // 商业赛、友谊赛、终局锦标赛不给点；荣誉赛/精英战（含扩展荣誉与支线）每场统一给 1 点；
-  // 海选赛每场给 1 点；冠军赛常规第 1 轮（1~3 关）给 1 点，晋级/冠军战（后 6 关）给 2 点。
+  // 按出战条目计算首胜专精点（全流程总产出约 100 点，单个 Boss 最多给 3 点）：
+  // 商业赛、友谊赛、终局锦标赛不给点；教程前 3 场 1 点；海选 2 点；荣誉精英与支线普通场 2 点；所有 Boss 与冠军晋级战 3 点。
   function stageUpgradePointReward(entry) {
     const item = typeof entry === 'string' ? { key: entry } : (entry || {});
     const key = item.key || item.stageKey;
@@ -576,25 +835,33 @@ SA.S = (() => {
       : String(key || '').startsWith('qualifier:') ? 'qualifier'
       : String(key || '').startsWith('side:') ? 'side' : null);
     if (['commercial', 'friendly', 'tournament'].includes(mode)) return 0;
-    if (mode === 'qualifier' || item.qualifier != null) return 1;
-    if (item.honorExtra || String(key || '').startsWith('honor:')) return 1;
-    if (mode === 'side' || item.sideId || String(item.key || '').startsWith('side:')) return 1;
+    if (mode === 'qualifier' || item.qualifier != null) return 2;
     const challenge = item.challenge || {};
+    const isBoss = !!(item.boss || challenge.boss);
+    if (item.honorExtra || String(key || '').startsWith('honor:')) return isBoss ? 3 : 2;
+    if (mode === 'side' || item.sideId || String(item.key || '').startsWith('side:')) return isBoss ? 3 : 2;
     const number = Number(item.number ?? challenge.number);
     const category = item.category || SA.Camp?.category?.(number);
-    if (category === 'elite') return 1;
+    if (category === 'elite') return isBoss ? 3 : 2;
     if (category !== 'camp') return 0;
     const promotionStage = Number.isFinite(number) && number > 3 && SA.RULES.league?.camp?.includes(number);
-    return item.boss || challenge.boss || item.promotion != null || challenge.promotion != null || promotionStage ? 2 : 1;
+    return (isBoss || item.promotion != null || challenge.promotion != null || promotionStage) ? 3 : 1;
   }
   const upgradePoints = () => Math.max(0, Number(d?.upgradePoints) || 0);
   function claimUpgradePoints(entry, sourceKey) {
     const reward = stageUpgradePointReward(entry);
     const key = sourceKey || entry?.key || entry?.stageKey;
-    if (!reward || !key || d.upgradePointSources.includes(key)) return 0;
-    d.upgradePointSources.push(key);
-    d.upgradePoints += reward;
-    return reward;
+    if (!reward || !key) return 0;
+    d.upgradePointGrants ||= {};
+    const prev = d.upgradePointGrants[key] != null
+      ? Number(d.upgradePointGrants[key])
+      : (d.upgradePointSources.includes(key) ? 1 : 0);
+    const delta = Math.max(0, reward - prev);
+    if (!delta) return 0;
+    if (!d.upgradePointSources.includes(key)) d.upgradePointSources.push(key);
+    d.upgradePointGrants[key] = prev + delta;
+    d.upgradePoints += delta;
+    return delta;
   }
 
   function repairCost(cell) {
@@ -643,7 +910,7 @@ SA.S = (() => {
     if (rec.winStreak > 0) profit = baseProfit / (1 + rec.winStreak * (TOUR.oddsWinDecay ?? 0.55));
     else if (rec.targetKey === targetKey && rec.lossByTarget?.[targetKey] > 0)
       profit = baseProfit + Math.min(4, rec.lossByTarget[targetKey]) * (TOUR.oddsLossBoost ?? 0.42);
-    const cap = 2 + Math.min(0.5, Math.max(0, upgradeEffect('oddsCap')));
+    const cap = 2 + Math.min(1.0, Math.max(0, upgradeEffect('oddsCap')));
     return Math.max(TOUR.oddsMinimum, Math.min(cap, +(1 + profit).toFixed(2)));
   }
 
@@ -1078,7 +1345,29 @@ SA.S = (() => {
 
   function commercialCar(tier, draw) {
     const rule = SA.RULES.league.commercial[tier], id = commercialId(tier, draw.slot);
-    const car = rivalCar(id, commercialSpec(tier, draw.slot));
+    const node = commercialNode();
+    // 后期高阶商业赛：一定概率混入「低级车体高配材质」的精炼小钢炮，兼顾速度、小轮廓与顶级材质压迫感。
+    const smallElite = tier === 2 && node.step >= 4 && draw.fraction >= 0.68 && !draw.build;
+    const smallPool = SA.RULES.league.commercial[0]?.cars || [];
+    const car = smallElite && smallPool.length
+      ? rivalCar(smallPool[Math.floor(draw.offset * smallPool.length) % smallPool.length].name, smallPool[Math.floor(draw.offset * smallPool.length) % smallPool.length])
+      : rivalCar(id, commercialSpec(tier, draw.slot));
+    if (smallElite) {
+      const en = SA.I18N?.lang === 'en';
+      car.name = en ? `${car.name} [Masterwork]` : `${car.name} · 精炼`;
+      car.vehicle.name = car.name;
+      const topMt = Math.min(SA.MAT_MAX, Math.max(5, node.matCap));
+      SA.V.each(car.vehicle, cell => {
+        const maxCellMt = SA.maxMt ? SA.maxMt(cell.id) : SA.MAT_MAX;
+        cell.mt = Math.min(maxCellMt, topMt);
+        cell.lv = Math.max(cell.lv || 0, 2);
+        cell.id = SA.materialId(cell.id, cell.mt);
+        SA.fixCell?.(cell);
+        cell.hp = SA.V.maxHp(cell);
+      });
+      car.aim = Math.min(0.95, Math.max(0.84, car.aim + 0.28));
+      return car;
+    }
     if (draw.build?.slot === draw.slot) {
       car.vehicle = SA.V.fromCells(car.name, draw.build.cells);
       if (draw.build.hullId) SA.V.assignHull?.(car.vehicle, draw.build.hullId);
@@ -1091,7 +1380,7 @@ SA.S = (() => {
       SA.V.assignHull?.(car.vehicle, 'comm_layout:' + id);
     }
     // 中高级签仅在实车基准上提升部分零件。底盘整组同材，防止多节履带混材断链。
-    const wins = d.commercialRecord?.wins || 0, material = raceMaterial(), node = commercialNode();
+    const wins = d.commercialRecord?.wins || 0, material = raceMaterial();
     protectRival(car.vehicle, true);
     const aimCap = tier === 0 ? 0.78 : tier === 1 ? 0.88 : 0.94;
     car.aim = Math.min(aimCap, car.aim + Math.min(6, wins) * 0.012);
@@ -2130,6 +2419,16 @@ SA.S = (() => {
         d.camp.honorWon ||= {};
         d.camp.honorWon[key] = true;
         claimUpgradePoints({ honorExtra: true, key, boss: !!res.opts?.boss }, key);
+        // 扩展荣誉赛首胜丰厚发放乌兹钢锭与以太结晶材料，支撑后期高阶材质锻造。
+        const hSpec = (SA.RULES.league?.honorExtras || []).find(x => 'honor:' + x.id === key);
+        const hAfter = hSpec?.after || 12;
+        const hDrop = res.opts?.boss
+          ? { wootz: 2, aether: 2 }
+          : hAfter >= 24 ? { wootz: 2, aether: 1 }
+          : hAfter >= 15 ? { wootz: 2 } : { wootz: 1 };
+        addIngots(hDrop);
+        for (const k in hDrop) if (hDrop[k] > 0) lines.push(SA.Config.text('camp_drop_ingot', SA.INGOTS[k].name, hDrop[k]));
+        checkLicenseProgress();
         const survivors = SA.Camp.eligibleSalvage(res.survivors || []);
         const loot = SA.Camp.salvageOptions(survivors, false);
         if (loot.length) pre.push({ kind: 'salvage', survivors: loot });
@@ -2196,7 +2495,19 @@ SA.S = (() => {
         // 只把已抽出的实物交给缴获窗口，避免刚分配的候选在展示时被重新抽取。
         const survivors = SA.Camp.eligibleSalvage(res.survivors || [], stage?.challenge.gift.id);
         const r = camp ? SA.Camp.win(stage) : null;
-        if (camp) claimUpgradePoints({ ...stage, mode: 'campaign', key: res.opts?.stageKey, boss: stage.boss || res.opts?.boss });
+        if (camp) {
+          claimUpgradePoints({ ...stage, mode: 'campaign', key: res.opts?.stageKey, boss: stage.boss || res.opts?.boss });
+          // 常规荣誉赛首胜额外赠送乌兹钢锭（中后期附带以太结晶），增强打荣誉赛的材料正反馈。
+          if (cat === 'elite') {
+            const num = stage.challenge.number || 0;
+            const eDrop = stage.boss ? { wootz: 2, aether: num >= 20 ? 2 : 1 }
+              : num >= 23 ? { wootz: 2, aether: 1 }
+              : num >= 11 ? { wootz: 2 } : { wootz: 1 };
+            addIngots(eDrop);
+            for (const k in eDrop) if (eDrop[k] > 0) lines.push(SA.Config.text('camp_drop_ingot', SA.INGOTS[k].name, eDrop[k]));
+          }
+          checkLicenseProgress();
+        }
         const loot = SA.Camp.salvageOptions(survivors, !camp);
         if (loot.length) pre.push({ kind: 'salvage', survivors: loot });
         else if (!camp) lines.push(SA.Config.text("state_af3d68d7645f"));
@@ -2477,5 +2788,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
+  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, hullExpandCap, hullExpandedList, hullExpandPrice, buyHullExpand, licenseLevel, licenseInfo, licenseCatalog, pendingLicenses, checkLicenseProgress, claimLicense, materialShopList, buyMaterial, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
 })();

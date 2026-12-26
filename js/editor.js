@@ -203,7 +203,8 @@ SA.Editor = (() => {
   }
   function open(dock) {
     hideUpgradeTip();
-    st.draft = null; st.offer = null;
+    clearLicenseOverlay?.();
+    st.draft = null; st.offer = null; st.expandMode = false;
     workshopCats?.dispose(); workshopCats = null;
     // 重开车间先取消上一帧（包括首次 fit 回调），始终只保留一条绘制循环。
     if (frame !== null) cancelAnimationFrame(frame);
@@ -319,6 +320,9 @@ SA.Editor = (() => {
         }
       },
     });
+    if (!st.first && !stageWorkbench() && !routeMode()) {
+      setTimeout(() => { if (SA.current === 'garage') maybeShowLicenseFlyer(); }, 220);
+    }
 
     cv.addEventListener('pointerdown', onCanvasDown);
     cv.addEventListener('pointermove', onMove);
@@ -782,6 +786,21 @@ SA.Editor = (() => {
 
   function emptyTap(cell) {
     if (!cell) { if (st.pick) { st.pick = null; renderDock(); } return; }
+    // 车体扩格模式：点击外围紧邻的虚线槽位直接花费英镑焊接扩展格
+    if (st.expandMode && !st.first && !stageWorkbench() && !routeMode()) {
+      const v = veh(), hullId = v?.hullId;
+      const res = SA.S.buyHullExpand?.(hullId, cell.r, cell.c);
+      if (res?.ok) {
+        SA.WarAudio?.ui('upgrade');
+        const en = SA.I18N?.lang === 'en';
+        SA.UI.toast(en ? `Welded expansion slot (-${money(res.price)}) · ${res.count}/${res.cap}` : `已焊接扩展格（-${money(res.price)}）· ${res.count}/${res.cap}`);
+        changed();
+        return;
+      } else if (res?.reason) {
+        SA.UI.toast(res.reason);
+        return;
+      }
+    }
     if (st.pick) moveTo(st.pick, cell);
     else if (st.layer === 'side' && SA.V.at(veh(), 'body', cell.r, cell.c)) say(SA.Config.text("editor_5cf43ce05f93"));
   }
@@ -1547,6 +1566,7 @@ SA.Editor = (() => {
     hideUpgradeTip();
     st.dock = k; st.sel = st.pick = st.bp = st.msg = null; st.up = false;
     if (k !== 'hulls') st.hullInspect = null;
+    if (k !== 'hulls' && k !== 'mods') st.expandMode = false;
     if (mobileDrawerMode()) setDrawer('right');
     else if (landscapeQuery.matches) setLandscapePane('parts');
     renderAll(); invEl.scrollTop = 0;
@@ -1557,8 +1577,38 @@ SA.Editor = (() => {
     if (st.history) st.undoButton.hidden = !st.history.available();
     const compact = !stageWorkbench() && (compactQuery.matches || (bpOpen() && narrowTools.matches));
     viewEl.classList.toggle('compact-tools', compact);
+    const en = SA.I18N?.lang === 'en';
+    const showLic = !st.first && !stageWorkbench() && !routeMode() && SA.S.licenseLevel;
+    const licLv = showLic ? SA.S.licenseLevel() : 0;
+    const licInfo = showLic ? SA.S.licenseInfo(licLv) : null;
+    const licPending = showLic ? (SA.S.pendingLicenses?.() || []) : [];
+    const licBtn = showLic ? h('button', {
+      type: 'button',
+      class: `btn small bp-btn lic-wall-badge lv-${licLv}${licPending.length ? ' has-mail' : ''}`,
+      style: licInfo ? `--lic-c:${licInfo.color}` : '',
+      title: en ? 'Royal Engineering Licenses' : '皇家执业资格证档案',
+      onclick: () => (licPending.length ? openLicenseCertModal(licPending[0]) : openLicenseBookModal()),
+    },
+      h('span', { class: 'lic-ico' }, licInfo ? licInfo.badge : '📜'),
+      h('span', { class: 'lic-tx' }, licInfo ? `${licInfo.roman} ${en ? licInfo.nameEn : licInfo.name}` : (en ? 'No License' : '无执照')),
+      licPending.length ? h('span', { class: 'lic-mail-dot' }, '✉') : null) : null;
+
+    const v = veh(), hull = SA.V.hullOf?.(v);
+    const canExpand = !st.first && !stageWorkbench() && !routeMode() && hull && !hull.free && !v.hullLegacy && SA.S.hullExpandCap;
+    const expCnt = canExpand ? (SA.S.hullExpandedList(hull.id).length) : 0;
+    const expCap = canExpand ? SA.S.hullExpandCap() : 0;
+    const expBtn = canExpand ? h('button', {
+      type: 'button',
+      class: `btn small bp-btn hull-expand-btn${st.expandMode ? ' on' : ''}`,
+      'aria-pressed': String(!!st.expandMode),
+      title: en ? 'Weld extra expansion slots onto this hull with coins' : '花费英镑为当前车体框架焊接扩展格子',
+      onclick: () => { st.expandMode = !st.expandMode; st.sel = st.pick = null; st.up = false; renderAll(); }
+    }, `⊞ ${en ? 'Expand' : '扩格'} ${expCnt}/${expCap}`) : null;
+
     viewEl.append(...[
+      licBtn,
       has('side') ? layerButton(compact) : null,
+      expBtn,
       bpOpen() ? h('button', { class: `btn small bp-btn bp-switch ${st.dock === 'bps' ? 'on' : ''}`,
         title: SA.Config.text(st.dock === 'bps' ? 'editor_7cd3fb74211c' : 'editor_3dff92be0c24'),
         'aria-pressed': String(st.dock === 'bps'), onclick: () => setDock(st.dock === 'bps' ? 'mods' : 'bps') },
@@ -2072,6 +2122,25 @@ SA.Editor = (() => {
     if (effect.rapidRate) parts.push(SA.Config.text('editor_upgrade_effect_rapid_rate', pct(effect.rapidRate)));
     if (effect.rapidSpread) parts.push(SA.Config.text('editor_upgrade_effect_rapid_spread', pct(effect.rapidSpread)));
     if (effect.indirectDmg) parts.push(SA.Config.text('editor_upgrade_effect_indirect', pct(effect.indirectDmg)));
+    const en = SA.I18N?.lang === 'en';
+    if (effect.allDmg) parts.push(en ? `All DMG +${pct(effect.allDmg)}` : `全伤害 +${pct(effect.allDmg)}`);
+    if (effect.allHp) parts.push(en ? `All HP +${pct(effect.allHp)}` : `全耐久 +${pct(effect.allHp)}`);
+    if (effect.coreHp) parts.push(en ? `Core HP +${pct(effect.coreHp)}` : `核心件耐久 +${pct(effect.coreHp)}`);
+    if (effect.allReload) parts.push(en ? `All Reload +${pct(effect.allReload)}` : `全装填 +${pct(effect.allReload)}`);
+    if (effect.allSpreadCut) parts.push(en ? `Spread -${pct(effect.allSpreadCut)}` : `散布 -${pct(effect.allSpreadCut)}`);
+    if (effect.moveSpreadCut) parts.push(en ? `Move Spread -${pct(effect.moveSpreadCut)}` : `移动散布 -${pct(effect.moveSpreadCut)}`);
+    if (effect.heavyDmg) parts.push(en ? `Heavy DMG +${pct(effect.heavyDmg)}` : `重炮伤害 +${pct(effect.heavyDmg)}`);
+    if (effect.rapidDmg) parts.push(en ? `Rapid DMG +${pct(effect.rapidDmg)}` : `速射伤害 +${pct(effect.rapidDmg)}`);
+    if (effect.expandDiscount) parts.push(en ? `Expand Cost -${pct(effect.expandDiscount)}` : `扩格费 -${pct(effect.expandDiscount)}`);
+    if (effect.wootzHp) parts.push(en ? `Wootz HP +${pct(effect.wootzHp)}` : `乌兹钢耐久 +${pct(effect.wootzHp)}`);
+    if (effect.wootzArmor) parts.push(en ? `Wootz Armor +${pct(effect.wootzArmor)}` : `乌兹钢护甲 +${pct(effect.wootzArmor)}`);
+    if (effect.wootzDmg) parts.push(en ? `Wootz DMG +${pct(effect.wootzDmg)}` : `乌兹钢伤害 +${pct(effect.wootzDmg)}`);
+    if (effect.aetherHp) parts.push(en ? `Aether HP +${pct(effect.aetherHp)}` : `以太耐久 +${pct(effect.aetherHp)}`);
+    if (effect.aetherDmg) parts.push(en ? `Aether DMG +${pct(effect.aetherDmg)}` : `以太伤害 +${pct(effect.aetherDmg)}`);
+    if (effect.aetherReload) parts.push(en ? `Aether Reload +${pct(effect.aetherReload)}` : `以太装填 +${pct(effect.aetherReload)}`);
+    if (effect.ventPower) parts.push(en ? `Vent Cool +${pct(effect.ventPower)}` : `泄压降温 +${pct(effect.ventPower)}`);
+    if (effect.ventSurge) parts.push(en ? `Vent Surge +${pct(effect.ventSurge)}` : `冷机增压 +${pct(effect.ventSurge)}`);
+    if (effect.surgeBonus) parts.push(en ? `Frenzy Burst +${pct(effect.surgeBonus)}` : `激锋增幅 +${pct(effect.surgeBonus)}`);
     if (effect.aimRate) parts.push(SA.Config.text('editor_upgrade_effect_aim', pct(effect.aimRate)));
     if (effect.ramDmg) parts.push(SA.Config.text('editor_upgrade_effect_ram', pct(effect.ramDmg)));
     if (effect.ramResist) parts.push(SA.Config.text('editor_upgrade_effect_ram_res', pct(effect.ramResist)));
@@ -2083,9 +2152,10 @@ SA.Editor = (() => {
   function hideUpgradeTip() {
     if (utreeTipEl) { utreeTipEl.remove(); utreeTipEl = null; }
   }
-  function showUpgradeTip(anchor, { title, badge, totalText, scopeText, branch }) {
+  function showUpgradeTip(anchor, { title, badge, totalText, nextText, milestoneText, milestoneActive, scopeText, branch }) {
     hideUpgradeTip();
     if (!anchor || !anchor.isConnected) return;
+    const en = SA.I18N?.lang === 'en';
     const tip = h('div', { class: `utree-tip ${branch === 'driver' ? 'is-driver' : 'is-workshop'}`, role: 'tooltip' },
       h('div', { class: 'utree-tip-hd' },
         h('b', {}, title),
@@ -2093,6 +2163,10 @@ SA.Editor = (() => {
       totalText ? h('div', { class: 'utree-tip-total' },
         h('small', {}, SA.Config.text('editor_upgrade_tip_total')),
         h('span', {}, totalText)) : null,
+      nextText ? h('div', { class: 'utree-tip-next' },
+        h('small', {}, en ? 'Next Rank' : '下一级提升'),
+        h('span', {}, nextText)) : null,
+      milestoneText ? h('div', { class: `utree-tip-milestone${milestoneActive ? ' lit' : ''}` }, milestoneText) : null,
       scopeText ? h('div', { class: 'utree-tip-scope' },
         h('small', {}, SA.Config.text('editor_upgrade_tip_scope')),
         h('p', {}, scopeText)) : null);
@@ -2130,106 +2204,31 @@ SA.Editor = (() => {
     brawler: ['editor_upgrade_track_brawler', 'editor_upgrade_track_brawler_tag'],
   };
   function buildUpgradeTree(wrap, inline = false) {
-    const ROMAN = ['I', 'II', 'III', 'IV'];
-    wrap.className = `utree-wrap${inline ? ' utree-inline' : ''}`;
+    const ROMAN = ['0', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'];
+    wrap.className = `utree-wrap utree-radial-mode${inline ? ' utree-inline' : ''}`;
+    if (!st.upTab) st.upTab = 'driver';
+    const scaleEffect = (perLv, mult) => {
+      const out = {};
+      for (const [k, v] of Object.entries(perLv || {})) out[k] = Number(v || 0) * mult;
+      return out;
+    };
     const renderTree = () => {
       hideUpgradeTip();
       wrap.innerHTML = '';
+      const en = SA.I18N?.lang === 'en';
       const tree = S.upgradeTree(), owned = tree.owned || {};
-      const pts = S.upgradePoints ? S.upgradePoints() : (tree.points || 0);
-      const totalSpent = Object.values(owned.workshop || {}).filter(Boolean).length
-        + Object.values(owned.driver || {}).filter(Boolean).length;
-      const makeBranch = (key, title, sub, themeClass) => {
-        const tracks = Object.entries(tree[key] || {});
-        const doneCount = Object.values(owned[key] || {}).filter(Boolean).length;
-        const totalCount = tracks.reduce((a, [, list]) => a + list.length, 0);
-        return h('section', { class: `utree-col ${themeClass}` },
-          h('div', { class: 'utree-head' },
-            h('div', { class: 'utree-head-tx' },
-              h('h3', {}, title),
-              h('span', { class: 'utree-sub' }, `${sub} · ${doneCount}/${totalCount}`))),
-          h('div', { class: 'utree-tracks' }, ...tracks.map(([trackId, list]) => {
-            const [tName, tTag] = UPGRADE_TRACK_LABELS[trackId] || [trackId, ''];
-            const scopeText = SA.Config.text(`editor_upgrade_tip_${trackId}`) || '';
-            const chain = [];
-            const cumEffect = {};
-            const maxCumEffect = {};
-            for (const n of list) {
-              for (const [ek, ev] of Object.entries(n.effect || {})) maxCumEffect[ek] = (maxCumEffect[ek] || 0) + Number(ev || 0);
-            }
-            list.forEach((node, idx) => {
-              // 按 I -> II -> III 顺序累加，节点上直接展示“总计”效果（如 8% / 16% / 25%）
-              for (const [ek, ev] of Object.entries(node.effect || {})) {
-                cumEffect[ek] = (cumEffect[ek] || 0) + Number(ev || 0);
-              }
-              const snapCum = { ...cumEffect };
-              const active = !!owned[key]?.[node.id];
-              const ready = !node.requires || !!owned[key]?.[node.requires];
-              const pCost = Math.max(1, Number(node.cost) || 1);
-              const afford = pts >= pCost;
-              const stateCls = active ? 'is-owned' : ready ? (afford ? 'is-ready' : 'is-poor') : 'is-locked';
-              const nodeTitle = SA.Config.text(`editor_upgrade_${node.id}`) || node.name || node.id;
-              const footLabel = active ? SA.Config.text('editor_upgrade_active') : ready ? SA.Config.text('editor_upgrade_cost', pCost) : SA.Config.text('editor_upgrade_locked');
-              if (idx > 0) {
-                const prevOwned = !!owned[key]?.[list[idx - 1].id];
-                chain.push(h('span', { class: `utree-link${prevOwned ? ' lit' : ''}`, 'aria-hidden': 'true' }, '▸'));
-              }
-              const btn = h('button', {
-                type: 'button',
-                class: `utree-node ${stateCls}`,
-                disabled: active || !ready || !afford,
-                'aria-label': `${nodeTitle}：${upgradeEffectText(snapCum, true)}。${scopeText}`,
-                onclick: () => {
-                  hideUpgradeTip();
-                  if (!S.buyUpgrade(key, node.id)) return;
-                  SA.WarAudio?.ui('upgrade');
-                  changed();
-                  if (!inline) renderTree();
-                }
-              },
-                h('span', { class: 'utree-tier' }, ROMAN[idx] || String(idx + 1)),
-                h('span', { class: 'utree-eff' }, upgradeEffectText(snapCum, false)),
-                h('span', { class: 'utree-foot' }, footLabel));
-              // disabled 按钮在部分浏览器上不触发 mouseenter，挂到外层包装器确保任何状态悬停都能弹出悬浮说明！
-              const nodeWrap = h('div', {
-                class: 'utree-node-slot',
-                onpointerenter: () => showUpgradeTip(nodeWrap, {
-                  title: nodeTitle,
-                  badge: footLabel,
-                  totalText: upgradeEffectText(snapCum, true),
-                  scopeText,
-                  branch: key,
-                }),
-                onpointerleave: hideUpgradeTip,
-                onfocusin: () => showUpgradeTip(nodeWrap, {
-                  title: nodeTitle,
-                  badge: footLabel,
-                  totalText: upgradeEffectText(snapCum, true),
-                  scopeText,
-                  branch: key,
-                }),
-                onfocusout: hideUpgradeTip,
-              }, btn);
-              chain.push(nodeWrap);
-            });
-            const trackHead = h('div', {
-              class: 'utree-track-hd',
-              onpointerenter: () => showUpgradeTip(trackHead, {
-                title: SA.Config.text(tName),
-                badge: SA.Config.text(tTag),
-                totalText: upgradeEffectText(maxCumEffect, true),
-                scopeText,
-                branch: key,
-              }),
-              onpointerleave: hideUpgradeTip,
-            },
-              h('b', {}, SA.Config.text(tName)),
-              h('span', {}, SA.Config.text(tTag)));
-            return h('div', { class: 'utree-track' },
-              trackHead,
-              h('div', { class: 'utree-chain' }, ...chain));
-          })));
-      };
+      const pts = S.upgradePoints ? S.upgradePoints() : 0;
+      const wsNodes = tree.workshopNodes || [];
+      const drNodes = tree.driverNodes || [];
+      const sumSpent = (branch, nodes) => nodes.reduce((a, n) => a + (Math.max(0, Math.floor(Number(owned[branch]?.[n.id]) || 0)) * (n.cost || 1)), 0);
+      const sumMax = (nodes) => nodes.reduce((a, n) => a + (n.maxLv || 5) * (n.cost || 1), 0);
+      const wsSpent = sumSpent('workshop', wsNodes), drSpent = sumSpent('driver', drNodes);
+      const totalSpent = wsSpent + drSpent;
+      const activeBranch = st.upTab === 'workshop' ? 'workshop' : 'driver';
+      const nodes = activeBranch === 'workshop' ? wsNodes : drNodes;
+      const cols = tree.layoutCols || 5, rows = tree.layoutRows || 5;
+      const byId = new Map(nodes.map(n => [n.id, n]));
+
       const respecBtn = h('button', {
         type: 'button',
         class: 'btn small utree-respec',
@@ -2242,15 +2241,109 @@ SA.Editor = (() => {
           if (!inline) renderTree();
         }
       }, SA.Config.text('editor_upgrade_respec'));
+
+      const tabBar = h('div', { class: 'utree-tabs', role: 'tablist' },
+        h('button', {
+          type: 'button', role: 'tab', 'aria-selected': String(activeBranch === 'driver'),
+          class: `utree-tab is-driver${activeBranch === 'driver' ? ' active' : ''}`,
+          onclick: () => { st.upTab = 'driver'; renderTree(); }
+        }, `★ ${SA.Config.text('editor_upgrade_driver')}`, h('small', {}, `${drSpent}/${sumMax(drNodes)}`)),
+        h('button', {
+          type: 'button', role: 'tab', 'aria-selected': String(activeBranch === 'workshop'),
+          class: `utree-tab is-workshop${activeBranch === 'workshop' ? ' active' : ''}`,
+          onclick: () => { st.upTab = 'workshop'; renderTree(); }
+        }, `⚙ ${SA.Config.text('editor_upgrade_workshop')}`, h('small', {}, `${wsSpent}/${sumMax(wsNodes)}`)));
+
+      // SVG 机械铜管连线层（四面八方扩散网格）
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('class', 'utree-radial-svg');
+      svg.setAttribute('viewBox', `0 0 ${cols * 100} ${rows * 100}`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      for (const node of nodes) {
+        const curLv = Math.max(0, Math.floor(Number(owned[activeBranch]?.[node.id]) || 0));
+        for (const rid of node.req || []) {
+          const parent = byId.get(rid);
+          if (!parent) continue;
+          const pLv = Math.max(0, Math.floor(Number(owned[activeBranch]?.[rid]) || 0));
+          const reqLv = Math.max(1, Number(node.reqLv) || 1);
+          const line = document.createElementNS(svgNS, 'line');
+          line.setAttribute('x1', String(parent.x * 100 + 50));
+          line.setAttribute('y1', String(parent.y * 100 + 50));
+          line.setAttribute('x2', String(node.x * 100 + 50));
+          line.setAttribute('y2', String(node.y * 100 + 50));
+          line.setAttribute('class', curLv > 0 ? 'utree-pipe is-lit' : pLv >= reqLv ? 'utree-pipe is-open' : 'utree-pipe is-locked');
+          svg.appendChild(line);
+        }
+      }
+
+      const gridEl = h('div', {
+        class: `utree-radial-grid ${activeBranch === 'driver' ? 'is-driver' : 'is-workshop'}`,
+        style: `grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))`,
+      });
+      for (const node of nodes) {
+        const curLv = Math.max(0, Math.floor(Number(owned[activeBranch]?.[node.id]) || 0));
+        const maxLv = Math.max(1, Number(node.maxLv) || 5);
+        const cost = Math.max(1, Number(node.cost) || 1);
+        const unlocked = S.upgradeNodeUnlocked ? S.upgradeNodeUnlocked(activeBranch, node) : true;
+        const maxed = curLv >= maxLv;
+        const afford = pts >= cost;
+        const stateCls = maxed ? 'is-maxed' : curLv > 0 ? 'is-owned' : unlocked ? (afford ? 'is-ready' : 'is-poor') : 'is-locked';
+        const title = en ? (node.nameEn || node.name) : node.name;
+        const desc = en ? (node.descEn || node.desc) : node.desc;
+        const totalText = curLv > 0
+          ? upgradeEffectText(scaleEffect(node.perLv, curLv), true)
+          : (en ? 'Not learned yet' : '尚未点亮');
+        const nextText = !maxed ? upgradeEffectText(scaleEffect(node.perLv, 1), true) : null;
+        const badge = maxed
+          ? (en ? 'MAX Ⅴ' : '已满级 Ⅴ')
+          : unlocked ? `✦ ${cost} · ${ROMAN[curLv] || curLv}/${ROMAN[maxLv] || maxLv}`
+          : (en ? `Locked (Req Lv.${node.reqLv || 1})` : `需前置 Lv.${node.reqLv || 1}`);
+        const msText = node.milestone ? (en ? (node.milestone.textEn || node.milestone.text) : node.milestone.text) : null;
+        const msActive = !!(node.milestone && curLv >= (node.milestone.lv || 3));
+
+        const tipPayload = { title: `${node.icon || ''} ${title}`, badge, totalText, nextText, milestoneText: msText, milestoneActive: msActive, scopeText: desc, branch: activeBranch };
+        const btn = h('button', {
+          type: 'button',
+          class: `utree-hex ${stateCls}${node.x === 2 && node.y === 2 ? ' is-center' : ''}${node.milestone ? ' has-ms' : ''}`,
+          disabled: maxed || !unlocked || !afford,
+          'aria-label': `${title} Lv.${curLv}/${maxLv}`,
+          onclick: () => {
+            hideUpgradeTip();
+            if (!S.buyUpgrade(activeBranch, node.id)) return;
+            SA.WarAudio?.ui('upgrade');
+            changed();
+            if (!inline) renderTree();
+          }
+        },
+          h('span', { class: 'utree-hex-ico', 'aria-hidden': 'true' }, node.icon || '⚙'),
+          h('span', { class: 'utree-hex-nm' }, title),
+          h('span', { class: `utree-roman${curLv > 0 ? ' lit' : ''}${maxed ? ' max' : ''}` }, curLv > 0 ? (ROMAN[curLv] || String(curLv)) : `0/${maxLv}`));
+        const slot = h('div', {
+          class: 'utree-hex-slot',
+          style: `grid-column:${node.x + 1};grid-row:${node.y + 1}`,
+          onpointerenter: () => showUpgradeTip(slot, tipPayload),
+          onpointerleave: hideUpgradeTip,
+          onfocusin: () => showUpgradeTip(slot, tipPayload),
+          onfocusout: hideUpgradeTip,
+        }, btn);
+        gridEl.append(slot);
+      }
+
+      const hintBar = h('div', { class: 'utree-radial-hint' },
+        en
+          ? 'Radiate outward from center · Click to rank up (Max Ⅴ) · Build specialization requires trade-offs'
+          : '由中央向四面八方扩散 · 点击逐级提升（最高 Ⅴ 级）· 总点数有限，请按流派取舍');
+
       wrap.append(
         h('div', { class: 'utree-wallet' },
           h('div', { class: 'utree-wallet-pts' },
             h('span', {}, SA.Config.text('editor_upgrade_wallet')),
             h('b', {}, SA.Config.text('editor_upgrade_pts', pts))),
           respecBtn),
-        h('div', { class: 'utree-grid' },
-          makeBranch('workshop', SA.Config.text('editor_upgrade_workshop'), SA.Config.text('editor_upgrade_workshop_sub'), 'utree-workshop'),
-          makeBranch('driver', SA.Config.text('editor_upgrade_driver'), SA.Config.text('editor_upgrade_driver_sub'), 'utree-driver')));
+        tabBar,
+        hintBar,
+        h('div', { class: `utree-radial-board ${activeBranch === 'driver' ? 'is-driver' : 'is-workshop'}` }, svg, gridEl));
     };
     renderTree();
   }
@@ -2536,6 +2629,7 @@ SA.Editor = (() => {
     dockTabsEl.hidden = !show;
     dockTabsEl.innerHTML = '';
     if (!show) return;
+    const en = SA.I18N?.lang === 'en';
     const pts = S.upgradePoints?.() || 0;
     dockTabsEl.append(
       h('button', {
@@ -2552,7 +2646,209 @@ SA.Editor = (() => {
         type: 'button', role: 'tab', 'aria-selected': String(st.dock === 'hulls'),
         class: `pm-tab${st.dock === 'hulls' ? ' on' : ''}`,
         onclick: () => setDock('hulls')
-      }, SA.Config.text('editor_hull_frame')));
+      }, SA.Config.text('editor_hull_frame')),
+      has('shop') ? h('button', {
+        type: 'button', role: 'tab', 'aria-selected': String(st.dock === 'materials'),
+        class: `pm-tab${st.dock === 'materials' ? ' on' : ''}`,
+        onclick: () => setDock('materials')
+      }, en ? '◈ Materials' : '◈ 材料') : null);
+  }
+
+  // ==================== 商店「材料」标签页（凭五级资格证逐级解锁采购） ====================
+  function renderMaterialsShop() {
+    const en = SA.I18N?.lang === 'en';
+    const lv = SA.S.licenseLevel?.() || 0;
+    const curLic = SA.S.licenseInfo?.(lv);
+    const items = SA.S.materialShopList?.() || [];
+    const wrap = h('div', { class: 'mat-shop-wrap' },
+      h('div', { class: 'mat-shop-hd' },
+        h('div', { class: 'mat-shop-title' },
+          h('b', {}, en ? '◈ Royal Material Exchange' : '◈ 皇家特许材料行'),
+          h('small', {}, curLic
+            ? (en ? `Current: ${curLic.roman} ${curLic.nameEn}` : `当前执证：${curLic.roman} ${curLic.name}`)
+            : (en ? 'Earn License Ⅱ+ to unlock material trade' : '考取二级资格证后开放高阶材料采购'))),
+        h('button', { type: 'button', class: 'btn small', onclick: () => openLicenseBookModal() },
+          en ? 'Licenses' : '查看资格证')));
+    for (const item of items) {
+      const canBuy = item.unlocked && item.remaining > 0 && d().money >= item.price;
+      const quotaTxt = item.quota >= 999
+        ? (en ? 'Unlimited' : '不限量')
+        : (en ? `Quota left: ${item.remaining}/${item.quota}` : `配额余量：${item.remaining}/${item.quota}`);
+      wrap.append(h('div', { class: `mat-shop-card mat-${item.id}${item.unlocked ? '' : ' is-locked'}` },
+        h('div', { class: 'mat-card-top' },
+          h('span', { class: 'mat-card-ico' }, item.id === 'wootz' ? '◆' : '✧'),
+          h('div', { class: 'mat-card-meta' },
+            h('b', {}, en ? item.nameEn : item.name),
+            h('span', { class: 'mat-card-own' }, en ? `Owned: ${item.owned}` : `当前持有：${item.owned}`)),
+          h('span', { class: 'mat-card-price' }, money(item.price))),
+        h('p', { class: 'mat-card-desc' }, en ? item.descEn : item.desc),
+        h('div', { class: 'mat-card-foot' },
+          h('span', { class: 'mat-card-quota' }, item.unlocked
+            ? quotaTxt
+            : (en ? `Requires License ${['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ'][item.reqLicense]}` : `需考取 ${['', '一', '二', '三', '四', '五'][item.reqLicense]}级资格证解锁`)),
+          h('button', {
+            type: 'button',
+            class: `btn small${canBuy ? ' primary' : ''}`,
+            disabled: !canBuy,
+            onclick: () => {
+              if (!SA.S.buyMaterial?.(item.id)) return;
+              SA.WarAudio?.ui('pay');
+              SA.UI.toast(en ? `Purchased 1× ${item.nameEn}` : `已购入 ${item.name} ×1`);
+              changed();
+            }
+          }, item.unlocked ? (item.remaining <= 0 ? (en ? 'Sold Out' : '配额已满') : (en ? 'Buy ×1' : '购入 ×1')) : (en ? 'Locked' : '未授权')))));
+    }
+    wrap.append(h('div', { class: 'mat-shop-tip' },
+      en ? 'Tip: Honor Matches & License promotions also award abundant Wootz Ingots and Aether Crystals.'
+         : '提示：挑战荣誉赛与晋升五级资格证同样会直接颁发大量乌兹钢锭与以太结晶。'));
+    invEl.append(wrap);
+  }
+
+  // ==================== 五级资格证仪式感演出：像素飞信 → 羊皮纸证书 + 亲手盖火漆印 → 车间常驻徽章 ====================
+  let licFlyEl = null, licModalEl = null;
+  function clearLicenseOverlay() {
+    licFlyEl?.remove(); licFlyEl = null;
+    licModalEl?.remove(); licModalEl = null;
+  }
+  function maybeShowLicenseFlyer() {
+    if (licFlyEl || licModalEl || st.first || stageWorkbench() || routeMode()) return;
+    const pending = SA.S.pendingLicenses?.() || [];
+    if (!pending.length) return;
+    const lv = pending[0];
+    const lic = SA.S.licenseInfo?.(lv);
+    if (!lic) return;
+    const en = SA.I18N?.lang === 'en';
+    SA.WarAudio?.ui('confirm', 1);
+    const flyer = h('button', {
+      type: 'button',
+      class: 'lic-letter-fly',
+      onclick: () => { flyer.remove(); licFlyEl = null; openLicenseCertModal(lv); }
+    },
+      h('span', { class: 'lic-env-wax' }, '⚜'),
+      h('span', { class: 'lic-env-body' },
+        h('b', {}, en ? 'Royal Engineering Dispatch!' : '皇家工程委员会来函！'),
+        h('small', {}, en ? `License ${lic.roman} · ${lic.nameEn} — Click to unseal` : `${lic.roman} 级「${lic.name}」授证通知 · 点击拆封`)));
+    document.body.append(flyer);
+    licFlyEl = flyer;
+  }
+  function openLicenseCertModal(lv) {
+    clearLicenseOverlay();
+    const lic = SA.S.licenseInfo?.(lv);
+    if (!lic) return;
+    const en = SA.I18N?.lang === 'en';
+    const already = (d()?.license?.claimed || []).includes(lv);
+    const rec = d()?.license?.records?.[lv];
+    let stamped = already;
+    const certBox = h('div', { class: `lic-cert-paper${stamped ? ' is-stamped' : ''}`, style: `--lic-c:${lic.color}` });
+    const stampBtn = h('button', {
+      type: 'button',
+      class: `lic-stamp-zone${stamped ? ' stamped' : ''}`,
+      onclick: () => {
+        if (stamped) return;
+        const result = SA.S.claimLicense?.(lv);
+        if (!result) return;
+        stamped = true;
+        certBox.classList.add('is-stamped', 'shake-hit');
+        stampBtn.classList.add('stamped');
+        stampBtn.innerHTML = '';
+        stampBtn.append(
+          h('span', { class: 'lic-wax-seal' }, lic.badge),
+          h('small', {}, en ? 'ROYAL SEALED' : '皇家御印已落'));
+        SA.WarAudio?.ui('upgrade');
+        SA.UI?.topbar?.();
+        renderAll();
+        closeBtn.textContent = en ? 'Mount Badge in Workshop' : '收起证书 · 悬挂徽章';
+        closeBtn.classList.add('primary');
+        closeBtn.disabled = false;
+      }
+    },
+      stamped ? h('span', { class: 'lic-wax-seal' }, lic.badge) : h('span', { class: 'lic-stamp-prompt' }, en ? 'CLICK TO AFFIX\nROYAL WAX SEAL' : '点击亲手盖下\n皇家火漆钢印'),
+      stamped ? h('small', {}, en ? 'ROYAL SEALED' : '皇家御印已落') : null);
+
+    const closeBtn = h('button', {
+      type: 'button',
+      class: `btn${stamped ? ' primary' : ''}`,
+      disabled: !stamped,
+      onclick: () => {
+        clearLicenseOverlay();
+        const more = SA.S.pendingLicenses?.() || [];
+        if (more.length) setTimeout(() => maybeShowLicenseFlyer(), 260);
+      }
+    }, stamped ? (en ? 'Close Charter' : '收起证书') : (en ? 'Stamp Wax Seal First' : '请先点击右下角盖下火漆印'));
+
+    const giftHull = lic.giftHull ? SA.S.hullInfo?.(lic.giftHull) : null;
+    const giftChips = [];
+    if (giftHull) giftChips.push(h('span', { class: 'lic-gift-chip hull' }, `⊞ ${en ? 'Free Hull: ' + (giftHull.nameEn || giftHull.name) : '赠制式车体：' + giftHull.name}`));
+    if (lic.money) giftChips.push(h('span', { class: 'lic-gift-chip gold' }, `£ +${lic.money}`));
+    if (lic.ingots?.wootz) giftChips.push(h('span', { class: 'lic-gift-chip wootz' }, `◆ ${en ? 'Wootz' : '乌兹钢锭'} ×${lic.ingots.wootz}`));
+    if (lic.ingots?.aether) giftChips.push(h('span', { class: 'lic-gift-chip aether' }, `✧ ${en ? 'Aether' : '以太结晶'} ×${lic.ingots.aether}`));
+
+    certBox.append(
+      h('div', { class: 'lic-cert-head' },
+        h('div', { class: 'lic-emblem-ring' },
+          h('span', { class: 'lic-emblem-ico' }, lic.badge),
+          h('span', { class: 'lic-emblem-roman' }, lic.roman)),
+        h('div', { class: 'lic-cert-titles' },
+          h('small', {}, en ? 'ROYAL STEAM ARENA ENGINEERING COMMITTEE' : '维多利亚皇家蒸汽竞技场工程委员会'),
+          h('h2', {}, `${lic.roman} · ${en ? lic.nameEn : lic.name}`),
+          h('span', { class: 'lic-seal-sub' }, en ? lic.sealEn : lic.seal))),
+      h('div', { class: 'lic-cert-body' },
+        h('p', { class: 'lic-cert-oath' }, en
+          ? `Be it known that the workshop operating "${rec?.vehicleName || d()?.vehicle?.name || 'Prototype'}" has passed official certification and is hereby conferred the rank of ${lic.nameEn}.`
+          : `兹证明「${rec?.vehicleName || d()?.vehicle?.name || '一号原型机'}」所属工坊已通过官方定级考核，特颁授【${lic.name}】，准予在车间悬挂本级皇家执业徽章。`),
+        h('div', { class: 'lic-cert-gifts' },
+          h('div', { class: 'lic-sec-lb' }, en ? 'CHARTER AWARDS' : '授证即时赠礼'),
+          h('div', { class: 'lic-gift-row' }, ...giftChips)),
+        h('div', { class: 'lic-cert-perks' },
+          h('div', { class: 'lic-sec-lb' }, en ? 'AUTHORIZED PRIVILEGES' : '正式授权特权'),
+          h('ul', {}, ...(en ? lic.perksEn : lic.perks).map(p => h('li', {}, `✓ ${p}`))))),
+      h('div', { class: 'lic-cert-foot' },
+        h('div', { class: 'lic-cert-meta' },
+          h('span', {}, `${en ? 'Charter No.' : '执照编号'}：${rec?.serial || 'RSA-PENDING'}`),
+          h('span', {}, `${en ? 'Issued' : '颁证日期'}：${rec?.date || new Date().toISOString().slice(0, 10)}`)),
+        stampBtn),
+      h('div', { class: 'lic-cert-acts' }, closeBtn));
+
+    const overlay = h('div', { class: 'lic-cert-overlay' }, certBox);
+    document.body.append(overlay);
+    licModalEl = overlay;
+  }
+  function openLicenseBookModal() {
+    clearLicenseOverlay();
+    const en = SA.I18N?.lang === 'en';
+    const catalog = SA.S.licenseCatalog?.() || [];
+    const claimed = d()?.license?.claimed || [];
+    const pending = SA.S.pendingLicenses?.() || [];
+    const records = d()?.license?.records || {};
+    const book = h('div', { class: 'lic-book-panel' },
+      h('div', { class: 'lic-book-hd' },
+        h('div', {},
+          h('h3', {}, en ? 'Royal Engineering License Registry (5 Ranks)' : '皇家执业资格证档案册（五级）'),
+          h('small', {}, en ? 'Certifications grant free hulls, materials, shop material quotas, and hull expansion caps.'
+            : '每级资格证均免费赠送该档制式车体、英镑与稀有材料，并解锁材料行采购与车体扩格上限。')),
+        h('button', { type: 'button', class: 'btn small', onclick: clearLicenseOverlay }, '✕')),
+      h('div', { class: 'lic-book-list' }, ...catalog.map(lic => {
+        const isClaimed = claimed.includes(lic.level);
+        const isPend = pending.includes(lic.level);
+        const rec = records[lic.level];
+        return h('div', { class: `lic-book-row${isClaimed ? ' is-claimed' : isPend ? ' is-pending' : ''}`, style: `--lic-c:${lic.color}` },
+          h('div', { class: 'lic-book-ico' }, lic.badge, h('b', {}, lic.roman)),
+          h('div', { class: 'lic-book-info' },
+            h('div', { class: 'lic-book-nm' },
+              h('b', {}, en ? lic.nameEn : lic.name),
+              h('span', { class: 'lic-book-cond' }, en ? lic.condTextEn : lic.condText)),
+            h('div', { class: 'lic-book-perks' }, (en ? lic.perksEn : lic.perks).join(' · ')),
+            rec ? h('div', { class: 'lic-book-rec' }, `${rec.serial} · ${rec.date} · ${rec.vehicleName}`) : null),
+          h('div', { class: 'lic-book-act' },
+            isPend
+              ? h('button', { type: 'button', class: 'btn small primary', onclick: () => openLicenseCertModal(lic.level) }, en ? 'Unseal & Stamp' : '拆封盖章')
+              : isClaimed
+                ? h('button', { type: 'button', class: 'btn small', onclick: () => openLicenseCertModal(lic.level) }, en ? 'Inspect' : '瞻仰证书')
+                : h('span', { class: 'lic-book-lock' }, en ? 'Locked' : '未达标')));
+      })));
+    const overlay = h('div', { class: 'lic-cert-overlay', onclick: e => { if (e.target === overlay) clearLicenseOverlay(); } }, book);
+    document.body.append(overlay);
+    licModalEl = overlay;
   }
   function renderTools() {
     toolsEl.innerHTML = '';
@@ -2621,7 +2917,7 @@ SA.Editor = (() => {
     mg: '高射速机炮，持续火力压制轻甲目标',
     mg2: '双管密集连射，极高近中距火力密度',
     mg_heavy: '重型水冷机枪，高耐久持续扫射',
-    autoloader: '加速装填，解放轻型武器装弹人手',
+    autoloader: '侧挂覆盖在「小型武器」上加速装填并解放人手（单武器最多 2 台）',
     helmet: '紧凑单人座舱，提供 1 名驾驶员',
     cockpit_pair: '双人座舱，可并行装填并自动托管一组副武器',
     cockpit: '四人联合座舱，多组并行装填与自动开火',
@@ -2679,7 +2975,7 @@ SA.Editor = (() => {
     mg: 'Fast autocannon for sustained pressure',
     mg2: 'Twin barrels delivering dense close-mid fire',
     mg_heavy: 'Sturdy water-cooled machine gun for sustained bursts',
-    autoloader: 'Automates and speeds up reloading for light weapons',
+    autoloader: 'Side-mount over Light weapons to speed up & automate reload (max 2/gun)',
     helmet: 'Compact 1-crew cockpit',
     cockpit_pair: '2-crew cockpit: parallel reload + 1 auto weapon group',
     cockpit: '4-crew cockpit: multi-gun reload & auto firing',
@@ -2756,10 +3052,14 @@ SA.Editor = (() => {
     const trait = traitId ? armorTraitMeta(traitId) : null;
     const role = trait ? `${trait.pro}（${trait.con}）`.replace('（', en ? ' (' : '（').replace('）', en ? ')' : '）') : modRoleText(id, m);
     const rows = modCoreRows(id, mt, cell);
+    const wSizeTxt = SA.weaponSizeLabel?.(id) || '';
+    const loaderReady = SA.isAutoloaderHost?.(id);
     return [
       h('div', { class: 'tp-nm' }, SA.uniqueRule(cell)?.name || fullName(id, mt)),
       h('div', { class: 'tp-mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id), ' ',
         h('span', { class: 'tp-cat cat-' + (m.cat || 'other') }, SA.CAT[m.cat] ? catName(m.cat) : ''),
+        wSizeTxt ? ' ' : null,
+        wSizeTxt ? h('span', { class: 'wsize-tag' }, wSizeTxt) : null,
         trait ? ' ' : null,
         trait ? h('span', { class: 'tp-trait ' + trait.cls }, `${trait.icon} ${trait.name}`) : null),
       role ? h('div', { class: 'tp-fn ' + (trait ? trait.cls : 'cat-' + (m.cat || 'other')) },
@@ -2769,6 +3069,7 @@ SA.Editor = (() => {
         h('div', { class: 'tp-attr' },
           h('span', { class: 'tp-k' }, r.label),
           h('b', { class: 'tp-v tp-v-' + r.tone }, r.val)))),
+      loaderReady ? h('div', { class: 'tp-wsize-compat' }, SA.Config.text('weapon_autoloader_ready')) : null,
       mount ? h('div', { class: 'tp-mount' }, mount) : null,
       m.desc ? h('div', { class: 'tp-note tp-desc' },
         h('span', { class: 'tp-desc-tag' }, en ? 'Note' : '简介'),
@@ -2776,6 +3077,108 @@ SA.Editor = (() => {
       m.lore ? h('div', { class: 'tp-note tp-desc' },
         h('span', { class: 'tp-desc-tag' }, SA.Config.text("editor_f4b669c55756")),
         h('div', { class: 'part-description' }, m.lore)) : null,
+    ];
+  }
+  // 采集玩家现有同类武器（优先车上已装，再按库存材质从高到低），供商店/清单悬停对比面板使用。
+  function collectWeaponCompareTargets(targetId, targetMt) {
+    const baseMod = M[targetId];
+    if (!baseMod || !['firepower', 'ram'].includes(baseMod.cat)) return [];
+    const wantCat = baseMod.cat;
+    const seen = new Set();
+    const out = [];
+    const pushItem = (id, mt, source, cell = null) => {
+      const m = M[id];
+      if (!m || m.cat !== wantCat) return;
+      const sig = `${source}:${id}@${mt}`;
+      if (seen.has(sig)) return;
+      if (source === 'stock' && id === targetId && mt === targetMt) return;
+      seen.add(sig);
+      out.push({ id, mt, source, cell, mod: SA.mod(cell || id, mt) });
+    };
+    const v = veh();
+    if (v) SA.V.each(v, (c) => {
+      if (M[c.id]?.cat === wantCat) pushItem(c.id, c.mt || 1, 'mounted', c);
+    });
+    const inv = d()?.inv || {};
+    const stockKeys = Object.keys(inv).filter(k => inv[k] > 0).map(k => SA.parseKey(k))
+      .filter(p => M[p.id]?.cat === wantCat)
+      .sort((a, b) => (b.mt - a.mt) || (SA.mod(b.id, b.mt).dmg || SA.mod(b.id, b.mt).ram || 0) - (SA.mod(a.id, a.mt).dmg || SA.mod(a.id, a.mt).ram || 0));
+    for (const p of stockKeys) pushItem(p.id, p.mt, 'stock', null);
+    return out;
+  }
+  function weaponMetricValue(mod, key) {
+    if (key === 'dmg') return mod.dmgPerSec ? mod.dmgPerSec : (mod.dmg ? mod.dmg * (mod.pellets || 1) : (mod.ram || mod.punch || 0));
+    if (key === 'pen') return mod.penetration && mod.penetration < 99 ? mod.penetration : 0;
+    if (key === 'reload') return (mod.dmg || mod.quenchTime) && !mod.dmgPerSec && mod.reload ? mod.reload : 0;
+    if (key === 'spread') return mod.spread || 0;
+    if (key === 'kg') return mod.kg || 0;
+    if (key === 'q') return mod.q || 0;
+    if (key === 'hp') return mod.hp || 0;
+    return 0;
+  }
+  function formatMetricVal(key, val) {
+    const f1 = x => String(Math.round(x * 10) / 10);
+    if (key === 'reload') return f1(val) + 's';
+    if (key === 'spread') return f1(val) + '°';
+    if (key === 'kg') return SA.tons(val);
+    if (key === 'hp') return String(Math.round(val));
+    return f1(val);
+  }
+  // 构建武器悬停常驻对比面板：左栏为该武器详情，右栏为可滚动的现有武器逐项对比（带红/绿上下箭头）。
+  function modCompareTip(id, mt, cell) {
+    const baseNodes = modTip(id, mt, cell);
+    const targets = collectWeaponCompareTargets(id, mt);
+    if (!targets.length) return baseNodes;
+    const en = SA.I18N?.lang === 'en';
+    const curMod = SA.mod(cell || id, mt);
+    const metrics = [
+      { key: 'dmg', label: en ? 'DMG' : '伤害', higherBetter: true },
+      { key: 'pen', label: en ? 'PEN' : '穿深', higherBetter: true },
+      { key: 'reload', label: en ? 'RLD' : '装填', higherBetter: false },
+      { key: 'spread', label: en ? 'SPR' : '散布', higherBetter: false },
+      { key: 'kg', label: en ? 'WT' : '重量', higherBetter: false },
+      { key: 'q', label: en ? 'PWR' : '功耗', higherBetter: false },
+      { key: 'hp', label: en ? 'HP' : '耐久', higherBetter: true },
+    ];
+    const cards = targets.map(t => {
+      const stats = [];
+      for (const met of metrics) {
+        const nv = weaponMetricValue(curMod, met.key);
+        const ov = weaponMetricValue(t.mod, met.key);
+        if (!nv && !ov) continue;
+        const diff = nv - ov;
+        const eps = met.key === 'kg' ? 1 : 0.05;
+        let cls = 'tp-cmp-eq', arrow = '·', deltaStr = '';
+        if (Math.abs(diff) >= eps) {
+          const better = met.higherBetter ? diff > 0 : diff < 0;
+          cls = better ? 'tp-cmp-better' : 'tp-cmp-worse';
+          arrow = diff > 0 ? '▲' : '▼';
+          const absFmt = met.key === 'kg' ? SA.tons(Math.abs(diff)) : String(Math.round(Math.abs(diff) * 10) / 10) + (met.key === 'reload' ? 's' : met.key === 'spread' ? '°' : '');
+          deltaStr = `${diff > 0 ? '+' : '-'}${absFmt}`;
+        }
+        stats.push(h('div', { class: 'tp-cmp-stat' },
+          h('span', { class: 'tp-cmp-k' }, met.label),
+          h('span', { class: 'tp-cmp-ov' }, formatMetricVal(met.key, ov)),
+          h('span', { class: `tp-cmp-d ${cls}` }, arrow, deltaStr ? ` ${deltaStr}` : '')));
+      }
+      const wSize = SA.weaponSizeLabel?.(t.id) || '';
+      return h('div', { class: `tp-cmp-card ${t.source === 'mounted' ? 'is-mounted' : ''}` },
+        h('div', { class: 'tp-cmp-hd' },
+          h('span', { class: 'tp-cmp-nm' }, SA.uniqueRule(t.cell)?.name || M[t.id].name),
+          h('span', { class: 'tp-cmp-badges' },
+            SA.Camp.matChip(t.mt),
+            wSize ? h('span', { class: 'wsize-tag' }, wSize) : null,
+            h('span', { class: `tp-cmp-src ${t.source}` }, t.source === 'mounted' ? (en ? 'Mounted' : '车上') : (en ? 'Stock' : '库存')))),
+        h('div', { class: 'tp-cmp-grid' }, stats));
+    });
+    return [
+      h('div', { class: 'tp-dual' },
+        h('div', { class: 'tp-main-col' }, baseNodes),
+        h('div', { class: 'tp-cmp-col' },
+          h('div', { class: 'tp-cmp-title' },
+            h('b', {}, en ? `Compare (${targets.length})` : `对比现有武器 (${targets.length})`),
+            targets.length > 3 ? h('small', {}, en ? 'Scroll ↕' : '可滚动 ↕') : null),
+          h('div', { class: 'tp-cmp-list' }, cards))),
     ];
   }
   const CAT_ORDER = ['mobility', 'control', 'energy', 'cooling', 'structure', 'firepower', 'ram'];
@@ -2797,6 +3200,7 @@ SA.Editor = (() => {
     if (st.dock === 'bps') { tabsEl.innerHTML = ''; renderBps(); invEl.scrollTop = keep; return; }
     if (st.dock === 'workshop') { tabsEl.innerHTML = ''; renderWorkshopPanel(); placeLandscapeOrder(); invEl.scrollTop = keep; return; }
     if (st.dock === 'hulls') { tabsEl.innerHTML = ''; renderHullsCatalog(); placeLandscapeOrder(); invEl.scrollTop = keep; return; }
+    if (st.dock === 'materials') { tabsEl.innerHTML = ''; renderMaterialsShop(); placeLandscapeOrder(); invEl.scrollTop = keep; return; }
     const { counts: inv, variants } = stockList();
     const picked = st.pick && veh()[st.pick.layer][st.pick.r][st.pick.c];
     const activeKey = st.sel || (picked && stockKey(picked));
@@ -2853,16 +3257,23 @@ SA.Editor = (() => {
         // 选中车上实物时也会临时列出该行。驾驶舱、专属件及高阶材料没有对应商品，不挂虚构价签。
         const soldHere = activeKey === key ? !stockIdentity(key) && mt === SA.buyMt(id) && buyable(id) : !n && shop;
         // 清单只放大图、名字、材质和数量；属性、修理难度、说明都在悬浮纸条里（2026-09-30 用户：要清爽，名字最要紧）
+        const wSizeLabel = SA.weaponSizeLabel?.(id) || '';
         const row = h('button', { class: `mrow cat-${m.cat} ${activeKey === key ? 'sel' : ''} ${n ? '' : 'unowned'}`, 'data-page-key': `inventory:${key}`, onclick: e => selectInv(key, e) },
         h('span', { class: 'pic' }, bigPic(id, mt, cell?.look)),
         h('span', { class: 'mid' },
-          h('span', { class: 'nm' }, SA.uniqueRule(cell)?.name || m.name), h('span', { class: 'mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id))),
+          h('span', { class: 'nm' }, SA.uniqueRule(cell)?.name || m.name),
+          h('span', { class: 'mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id),
+            wSizeLabel ? h('span', { class: 'wsize-tag' }, wSizeLabel) : null)),
         !n && !soldHere && picked ? h('span', { class: 'cnt' }, h('small', {}, SA.Config.text('editor_installed')))
           : n || !soldHere ? h('span', { class: 'cnt' }, h('b', {}, `×${n}`), h('small', {}, SA.Config.text("editor_780c5fd5b105")))
           : h('span', { class: 'cnt buy' }, h('b', {}, partPrice(id)), h('small', {}, routeMode() ? SA.Config.text('route_craft_verb') : SA.Config.text("editor_cc6f86bd41a6"))));
         if (n && !shop && (st.rewards?.has(key) || d().opening?.phase === 'build')) row.classList.add('earned');
         // 触屏松手会重排清单。蓝图选件和报价期间，不让落回原货架的悬停纸条挡住图纸和操作键。
-        if (!st.first && (st.desktop || (!st.offer && !st.pick && !st.up))) SA.PX.ui.tip(row, () => modTip(id, mt, cell));
+        const isWeaponRow = m.cat === 'firepower' || m.cat === 'ram';
+        if (!st.first && (st.desktop || (!st.offer && !st.pick && !st.up))) {
+          if (st.desktop && isWeaponRow) SA.PX.ui.tip(row, () => modCompareTip(id, mt, cell), { interactive: true });
+          else SA.PX.ui.tip(row, () => modTip(id, mt, cell));
+        }
         if ((st.first && st.build) || (!n && !soldHere)) row.disabled = true;
         row.addEventListener('pointerdown', (e) => { if (e.button === 0) beginPress(e, { kind: 'inv', id, key }); });
         row.addEventListener('pointermove', onMove);
@@ -3548,8 +3959,54 @@ SA.Editor = (() => {
     g.translate(st.panX, K.ROWS * C * (1 - st.zoom));
     g.scale(st.zoom, st.zoom);
     g.drawImage(blueprint(v), -MX, 0);
-    // 车体包络黄铜虚线边界：仅在点开「车体框架」标签页时在蓝图上展示当前车体的包络网格与尺寸浮标。
-    const activeHull = st.dock === 'hulls' && !st.first && !stageWorkbench() && !routeMode() && !v.hullLegacy && SA.V.hullOf?.(v);
+    // 车体已焊接扩展格：无论处于哪个标签页，均以独立亮黄铜双线铆接边框与四角焊点清晰区分原装格！
+    const curHull = !st.first && !stageWorkbench() && !routeMode() && !v.hullLegacy && SA.V.hullOf?.(v);
+    if (curHull && !curHull.free) {
+      const expList = SA.S.hullExpandedList?.(curHull.id) || v.hullExpanded || [];
+      if (expList.length) {
+        g.save();
+        for (const [er, ec] of expList) {
+          const ex = PADX + ec * C, ey = er * C;
+          g.fillStyle = 'rgba(232, 182, 74, 0.14)';
+          g.fillRect(ex + 1, ey + 1, C - 2, C - 2);
+          g.strokeStyle = '#ffd56b';
+          g.lineWidth = 1.6;
+          g.strokeRect(ex + 1.5, ey + 1.5, C - 3, C - 3);
+          g.fillStyle = '#fff0b3';
+          g.fillRect(ex + 2, ey + 2, 2.5, 2.5);
+          g.fillRect(ex + C - 4.5, ey + 2, 2.5, 2.5);
+          g.fillRect(ex + 2, ey + C - 4.5, 2.5, 2.5);
+          g.fillRect(ex + C - 4.5, ey + C - 4.5, 2.5, 2.5);
+        }
+        g.restore();
+      }
+    }
+    // 车体扩格模式：外围紧邻一圈绘制虚线待焊槽位，点击即可花英镑焊接扩建。
+    if (st.expandMode && curHull && !curHull.free && SA.V.hullExpandCandidates) {
+      const cands = SA.V.hullExpandCandidates(v);
+      const price = SA.S.hullExpandPrice?.(curHull.id) || 0;
+      const reachedCap = (SA.S.hullExpandedList?.(curHull.id)?.length || 0) >= (SA.S.hullExpandCap?.() || 0);
+      g.save();
+      for (const [cr, cc] of cands) {
+        const cx = PADX + cc * C, cy = cr * C;
+        const isHov = st.hover && st.hover.r === cr && st.hover.c === cc;
+        g.fillStyle = reachedCap ? 'rgba(90, 82, 74, 0.18)' : isHov ? 'rgba(255, 214, 96, 0.34)' : 'rgba(230, 184, 92, 0.13)';
+        g.fillRect(cx + 1, cy + 1, C - 2, C - 2);
+        g.strokeStyle = reachedCap ? 'rgba(156, 144, 128, 0.45)' : isHov ? '#fff2a8' : 'rgba(242, 198, 96, 0.72)';
+        g.lineWidth = isHov ? 2 : 1.2;
+        g.setLineDash([4, 3]);
+        g.strokeRect(cx + 1.5, cy + 1.5, C - 3, C - 3);
+        g.setLineDash([]);
+        g.fillStyle = reachedCap ? 'rgba(180,170,156,0.6)' : isHov ? '#fff9d6' : 'rgba(255, 226, 140, 0.85)';
+        g.font = 'bold 9px "Microsoft YaHei", sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(reachedCap ? '🔒' : (isHov ? `£${price}` : '+'), cx + C / 2, cy + C / 2);
+      }
+      g.restore();
+    }
+    // 车体包络黄铜虚线边界：在「车体框架」页或开启「焊接扩格」模式时展示包络框与尺寸浮标。
+    const activeHull = (st.dock === 'hulls' || st.expandMode) && curHull;
     if (activeHull && !activeHull.free && SA.V.hullBounds) {
       const b = SA.V.hullBounds(v);
       const bx0 = PADX + b.c0 * C, by0 = b.r0 * C;
