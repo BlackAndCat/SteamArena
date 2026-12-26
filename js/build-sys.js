@@ -208,4 +208,5 @@ SA.BUILD_SYS += '+fix-indirect-row0-crash-hull-fallback-victorian-cert'; // 修�
 SA.BUILD_SYS += '+light-hull-allows-mortar-s-detailed-hull-reasons'; // 允许轻武器车体安装轻型抛射武器（小臼炮mortar_s）并为布狄卡型开放抛射许可；车体框架拒装文案细化为带车体名、上限数值与解决建议的精准说明。
 SA.BUILD_SYS += '+boss-shield-hit-coords'; // Boss驾驶舱受击事件携带精确弹着坐标与格位，支撑局部护盾闪烁波纹反馈。
 SA.BUILD_SYS += '+auto-car-compliance'; // 自动构车与商业赛补强严格合规校验：禁履带行挂甲、禁车尾直射火炮、强制直射全高射界净空并升级存档构筑版本号。
+SA.BUILD_SYS += '+boss-core-unique'; // 将圣堂压力核心设为唯一Boss装备（禁购禁重领）、增加单车唯一Boss件限装1件校验，并为旧档多件唯一核心自动去重退还全额英镑。
 SA.BUILD_SYS += '+full-height-direct-and-full-top-indirect-clearance+cat-beds'; // 所有直射火炮（1~3格）占用全高度行正前方均不可遮挡、所有抛射火炮正上方全高度均不可遮挡（可摆放但无法开火）；新增工作室3个猫窝购买与存档状态。

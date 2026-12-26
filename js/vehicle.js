@@ -801,6 +801,19 @@ SA.V = (() => {
     return directFireBlocked(v, id, r, c, cell) || indirectFireBlocked(v, id, r, c, cell);
   }
 
+  // 唯一 Boss 装备（模块定义声明 unique，如圣堂压力核心、公爵测距棱镜、寡妇液压撞头、巨炮）每台战车限装 1 件。
+  function uniqueDuplicateReason(id) {
+    const m = M[id];
+    const en = SA.I18N?.lang === 'en';
+    return en ? `${m?.name || id} is a unique Boss item (max 1 per vehicle)` : `${m?.name || id}为唯一 Boss 装备，每台战车限装 1 件`;
+  }
+  function hasMountedUniqueMod(v, id, ignoreCell = null) {
+    if (!M[id]?.unique) return false;
+    let found = false;
+    each(v, other => { if (other !== ignoreCell && other.id === id) found = true; });
+    return found;
+  }
+
   // 严格摆放：这个位置是否合规（能连上、不悬空）
   function canPlace(v, id, r, c, cell = null, options = null) {
     const m = M[id], { w, h } = fp(id);
@@ -808,6 +821,7 @@ SA.V = (() => {
     const no = (reason) => ({ ok: false, reason });
     if (!fits(r, c, w, h)) return no(SA.Config.text("vehicle_7230b6f9f8a8"));
     if (!boxInRegion(v, r, c, w, h)) return no(LOCKED);
+    if (hasMountedUniqueMod(v, id, cell)) return no(uniqueDuplicateReason(id));
     const hullIssue = hullPlacementIssue(v, id, r, c, cell);
     if (hullIssue) return no(hullIssue);
     if (bipedOnly(id, cell) && !bipedOf(v)) return no(KNIGHT_ONLY);
@@ -878,6 +892,7 @@ SA.V = (() => {
     const { w, h } = fp(id), layer = layerOf(id);
     if (!fits(r, c, w, h)) return { ok: false, reason: SA.Config.text("vehicle_7230b6f9f8a8") };
     if (!boxInRegion(v, r, c, w, h)) return { ok: false, reason: LOCKED };
+    if (hasMountedUniqueMod(v, id, cell)) return { ok: false, reason: uniqueDuplicateReason(id) };
     const hullIssue = hullPlacementIssue(v, id, r, c, cell);
     if (hullIssue) return { ok: false, reason: hullIssue };
     if (!free(v, layer, r, c, w, h)) return { ok: false, reason: layer === 'side' ? SA.Config.text("vehicle_3ef702ab6894") : SA.Config.text("vehicle_45f9e24da252") };
@@ -1135,6 +1150,13 @@ SA.V = (() => {
         else if (!host) flag('side', r, c, mountHint(cell.id, true) || '侧挂必须完整挂在同一块足够大的装甲上');
         else if (!(M[cell.id].knight ? knightHosts(v, cell.id, r, c, O).some(x => ok.has(key(x.r, x.c))) : ok.has(key(host.r, host.c)))) flag('side', r, c, SA.Config.text("vehicle_bc6fe015ba42"));
       }
+    // 唯一 Boss 装备全车限装 1 件，防止旧档或导入蓝图绕过摆放校验出现多件同类唯一核心/武器。
+    const seenUnique = new Set();
+    each(v, (cell, r, c, layer) => {
+      if (!M[cell.id]?.unique) return;
+      if (seenUnique.has(cell.id)) flag(layer, r, c, uniqueDuplicateReason(cell.id));
+      else seenUnique.add(cell.id);
+    });
     return out;
   }
 

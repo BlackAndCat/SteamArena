@@ -472,6 +472,68 @@ SA.S = (() => {
       const p = SA.parseKey(k);
       if (s.inv[k] > 0 && SA.isUnique(p.id)) s.uniqueClaims[p.id] = s.uniqueClaims[p.id] || { mt: p.mt, source: 'legacy' };
     }
+    // 唯一 Boss 装备（如圣堂压力核心）旧档去重：全存档（在车+库存）至多保留 1 件，多余件自动移除并按原价全额退还英镑。
+    for (const id of Object.keys(SA.MODULES)) {
+      if (!SA.MODULES[id]?.unique) continue;
+      const rule = SA.uniqueByKey(id);
+      const mounted = [];
+      SA.V.each(s.vehicle, (cell, r, c, layer) => { if (cell.id === id) mounted.push({ layer, r, c, cell }); });
+      mounted.sort((a, b) => (b.cell.lv || 0) - (a.cell.lv || 0) || (b.cell.hp || 0) - (a.cell.hp || 0));
+      let kept = false;
+      if (mounted.length) {
+        kept = true;
+        SA.fixCell(mounted[0].cell);
+        for (let i = 1; i < mounted.length; i++) {
+          const dup = mounted[i];
+          s.vehicle[dup.layer][dup.r][dup.c] = null;
+          s.money = (s.money || 0) + SA.cellValue(dup.cell);
+        }
+      }
+      // 同步清理车体预设快照中超过 1 件的重复唯一 Boss 装备
+      if (s.hulls?.vehicles) {
+        for (const hv of Object.values(s.hulls.vehicles)) {
+          if (!hv?.cells) continue;
+          let seenInHull = false;
+          hv.cells = hv.cells.filter(part => {
+            if (part[3] !== id) return true;
+            if (!seenInHull) { seenInHull = true; part[4] = rule.mt; return true; }
+            return false;
+          });
+        }
+      }
+      const stockIdx = [];
+      s.stockCells.forEach((cell, idx) => { if (cell.id === id) stockIdx.push(idx); });
+      let invTotal = 0;
+      const invKeys = [];
+      for (const k of Object.keys(s.inv)) {
+        if (SA.parseKey(k).id === id && s.inv[k] > 0) { invTotal += s.inv[k]; invKeys.push(k); }
+      }
+      const totalStock = Math.max(invTotal, stockIdx.length);
+      if (totalStock > 0) {
+        const wantKey = SA.invKey(id, rule.mt);
+        const alreadyClean = !kept && totalStock === 1 && stockIdx.length === 1 && invKeys.length === 1 && invKeys[0] === wantKey && s.inv[wantKey] === 1 && s.stockCells[stockIdx[0]]?.unique === rule.key;
+        if (!alreadyClean) {
+          let keptStockCell = null;
+          if (!kept) {
+            kept = true;
+            const base = stockIdx.length ? s.stockCells[stockIdx[0]] : SA.newCell(id, rule.mt);
+            keptStockCell = SA.fixCell(JSON.parse(JSON.stringify(base)));
+            keptStockCell.unique = rule.key;
+          }
+          const removedStock = keptStockCell ? Math.max(0, totalStock - 1) : totalStock;
+          if (removedStock > 0) s.money = (s.money || 0) + SA.cellValue(SA.newCell(id, rule.mt)) * removedStock;
+          for (const k of invKeys) delete s.inv[k];
+          s.stockCells = s.stockCells.filter(cell => cell.id !== id);
+          if (keptStockCell) {
+            s.stockCells.push(keptStockCell);
+            s.inv[SA.invKey(id, keptStockCell.mt || rule.mt)] = 1;
+          }
+        } else {
+          kept = true;
+        }
+      }
+      if (kept) s.uniqueClaims[rule.key] = s.uniqueClaims[rule.key] || { mt: rule.mt, source: 'legacy' };
+    }
     const C = s.camp;
     C.sideWins = C.sideWins || {};
     const mods = [];
@@ -591,6 +653,14 @@ SA.S = (() => {
     const item = cell ? SA.fixCell(JSON.parse(JSON.stringify(cell))) : SA.newCell(id, mt);
     id = item.id; mt = item.mt || 1;
     if (n < 0) { for (let i = 0; i < -n; i++) takeStock(id, mt); return; }
+    // 唯一 Boss 装备库存中至多存在 1 件，并始终以完整实例落库。
+    if (SA.MODULES[id]?.unique) {
+      const k = SA.invKey(id, mt);
+      if ((d.inv[k] || 0) >= 1 || d.stockCells.some(x => x.id === id)) return;
+      d.inv[k] = 1;
+      d.stockCells.push(JSON.parse(JSON.stringify(item)));
+      return;
+    }
     const k = SA.invKey(id, mt);
     d.inv[k] = (d.inv[k] || 0) + n;
     if (cell) for (let i = 0; i < n; i++) d.stockCells.push(JSON.parse(JSON.stringify(item)));

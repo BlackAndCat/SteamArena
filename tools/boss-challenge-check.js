@@ -329,8 +329,8 @@ function run() {
   const mainModules = new Set(stages.flatMap(st => st.rewardItems.map(item => item.id)));
   SA.V.each(SA.S.starterVehicle(), cell => mainModules.add(cell.id));
   assert.deepEqual([...mainModules].sort(), active.sort());
-  assert.equal(Object.keys(SA.S.d.uniqueClaims).length, 25);
-  assert.equal(SA.S.d.stockCells.filter(cell => SA.uniqueRule(cell)).length, 25);
+  assert.equal(Object.keys(SA.S.d.uniqueClaims).length, 26);
+  assert.equal(SA.S.d.stockCells.filter(cell => SA.uniqueRule(cell)).length, 26);
   assert(SA.Camp.done() && !SA.Camp.pending() && SA.Camp.has('season'));
   assert(SA.S.arenaEntries('camp').every(e => e.replay));
   // 六轮按强度排开，三套阵容循环。材料和奖金封顶后仍应按实际赛季换车。
@@ -587,7 +587,7 @@ function run() {
   assert.equal(memory.get('steam_arena_save_v2'), legacy);
   assert.equal(memory.get('steam_arena_blueprints_v1'), library);
   return { main: 34, crown: 9, qualifiers: 3, optional: optional.size, side: sideWon.size, modules: active.length,
-    unique: 25, migration: true, rewardOnce: true, commercialReplay: true };
+    unique: 26, migration: true, rewardOnce: true, commercialReplay: true };
 }
 
 module.exports = { run };

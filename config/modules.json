@@ -1240,6 +1240,11 @@
       "layer": "body",
       "w": 1,
       "h": 1,
+      "unique": {
+        "mt": 5,
+        "once": true,
+        "source": "salvage"
+      },
       "price": 280,
       "hp": 150,
       "supply": 50,
@@ -3467,6 +3472,11 @@
         "layer": "body",
         "w": 1,
         "h": 1,
+        "unique": {
+          "mt": 5,
+          "once": true,
+          "source": "salvage"
+        },
         "price": 280,
         "hp": 150,
         "supply": 50,

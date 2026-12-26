@@ -3075,6 +3075,7 @@
             "blurb": "重炮瞄定后，炮身受重击会延迟开火。",
             "gift": {
               "id": "boss_core",
+              "key": "boss_core",
               "count": 1,
               "mt": 5
             },
