@@ -271,3 +271,4 @@ SA.BUILD_VIS += '+workshop-part-mat-upgrade-guide'; // 车间选中车上部件�
 SA.BUILD_VIS += '+victorian-crests-parchment-wax-stamp-anim'; // 蓝图左上角常驻大号五级像素维多利亚盾徽（移除顶栏小执照按钮）、像素羊皮纸纹理飞信与证书、皇家御用火漆与黄铜红木印章按压盖章物理动画及飞溅粒子、盾徽档案陈列册与扩增空间按钮更名。
 SA.BUILD_VIS += '+workshop-hull-reject-alarm-tip-persist'; // 修复点击拒装部件时右上角红色提示纸条因缓存不同步消失的Bug，选件预检与误点触发警报音效及右上角红框闪红震颤提示。
 SA.BUILD_VIS += '+release-notice-20261226'; // 更新标题页与院子版本公告内容（2026-12-26.1）并优化多条目公告面板宽度、左对齐项目符号与纵向滚动。
+SA.BUILD_VIS += '+cat-mode-toggle-subtle-boss-shield'; // 设置菜单新增「猫猫模式」开关（开启：欢迎猫猫进入工作室 / 关闭：把猫赶到工作室外边）并实时控制车间猫；重做Boss驾驶舱保护为贴合轮廓的微弱镀膜与受击护盾闪烁波纹，去除外框与悬浮文字。

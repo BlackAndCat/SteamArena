@@ -1329,10 +1329,10 @@ SA.Battle = (() => {
       if (def.boss && !B.opening && !def.bossShieldBroken && SA.isCockpit(cell.id)) {
         dmg *= 0.12;
         reserve = Math.max(reserve, Math.max(1, Math.ceil(SA.V.maxHp(cell, def.v) * 0.35)));
-        if (B.t - (def.bossShieldHitAt || -99) >= 0.42) {
+        if (B.t - (def.bossShieldHitAt || -99) >= 0.08) {
           def.bossShieldHitAt = B.t;
           const [sx, sy] = modCenter(def, imp.layer, imp.r, imp.c);
-          emit('boss_shield_hit', { x: sx, y: sy });
+          emit('boss_shield_hit', { x: imp.x ?? sx, y: imp.y ?? sy, r: imp.r, c: imp.c });
         }
       }
       cell.hp = Math.max(reserve, cell.hp - dmg);

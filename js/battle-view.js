@@ -1350,20 +1350,25 @@ SA.BattleView.create = function createBattleView(api) {
     else if (type === 'ricochet') ricochetFx(data.x, data.y, data.back);
     else if (type === 'shatter') shatterFx(data.x, data.y, data.cell);
     else if (type === 'boss_shield_hit') {
-      ricochetFx(data.x, data.y, -1);
-      for (let i = 0; i < 8; i++) vpart('spark', data.x, data.y, vr(-140, 140), vr(-170, -20), vr(0.22, 0.45), '#ffd97a');
-      B.texts.push({ str: SA.I18N?.lang === 'en' ? 'SHIELDED' : '护甲保护', x: data.x, y: data.y - 30, col: '#ffe28a', life: 0.7 });
-      BA?.cue?.('ricochet');
+      bossShieldHits.push({ r: data.r, c: data.c, x: data.x, y: data.y, at: B.t, dur: 0.44 });
+      if (bossShieldHits.length > 10) bossShieldHits.shift();
+      for (let i = 0; i < 6; i++) {
+        vpart('spark', data.x, data.y, vr(-130, 80), vr(-150, 20), vr(0.16, 0.34), i % 2 ? '#d6f4ff' : '#90d8ff');
+      }
+      if (B.t - bossShieldCueAt >= 0.24) {
+        bossShieldCueAt = B.t;
+        BA?.cue?.('ricochet');
+      }
     }
     else if (type === 'boss_shield_break') {
-      feel.flash = 0.24; feel.flashCol = '#ffe99c';
-      B.shake = Math.max(B.shake, 12);
-      jolt(-8, 0.045, 0.36);
+      bossShieldHits.length = 0;
+      feel.flash = 0.2; feel.flashCol = '#d8f4ff';
+      B.shake = Math.max(B.shake, 11);
+      jolt(-7, 0.04, 0.34);
       blastFx(data.x, data.y, 3, { chain: true });
-      for (let i = 0; i < 32; i++) {
-        vpart('shard', data.x + vr(-18, 18), data.y + vr(-18, 18), vr(-260, 260), vr(-310, -40), vr(0.55, 1.15), i % 2 ? '#ffd35c' : '#94b8d8');
+      for (let i = 0; i < 28; i++) {
+        vpart('shard', data.x + vr(-18, 18), data.y + vr(-18, 18), vr(-240, 240), vr(-290, -30), vr(0.5, 1.05), i % 2 ? '#bfe8ff' : '#eef9ff');
       }
-      B.texts.push({ str: SA.I18N?.lang === 'en' ? 'ARMOR SHATTERED!' : '驾驶舱护甲碎裂！', x: data.x, y: data.y - 46, col: '#ffdf6b', life: 1.45 });
       BA?.cue?.('blast');
     }
     else if (type === 'boss_collapse') {
@@ -3149,23 +3154,97 @@ SA.BattleView.create = function createBattleView(api) {
   }
 
   let bossBarTrail = 1;
+  const bossShieldHits = [];
+  let bossShieldCueAt = -99;
+  // 克制的贴合像素护盾层：平时仅在驾驶舱表面覆盖极微弱的冷银蓝镀膜与偶发微光；
+  // 炮弹命中时在模块范围内触发高频护盾闪烁、像素菱格能量纹与弹着点扩散波纹。
   function drawBossCockpitShield(e, t) {
+    // 清理过期的护盾受击闪烁记录
+    for (let i = bossShieldHits.length - 1; i >= 0; i--) {
+      if (t - bossShieldHits[i].at > bossShieldHits[i].dur) bossShieldHits.splice(i, 1);
+    }
     SA.V.each(e.v, (cell, r, c, layer) => {
       if (layer !== 'body' || !(cell.hp > 0) || !SA.isCockpit(cell.id)) return;
       const f = SA.fp(cell.id), [cx, cy] = modCenter(e, layer, r, c);
-      const w = f.w * C + 10, h = f.h * C + 10;
-      const pulse = 0.65 + 0.35 * Math.sin(t * 5.2);
+      const w = f.w * C, h = f.h * C;
+      const hw = w / 2, hh = h / 2;
       g.save();
       g.translate(Math.round(cx), Math.round(cy));
-      g.fillStyle = `rgba(240, 198, 92, ${(0.12 + 0.08 * pulse).toFixed(3)})`;
-      g.fillRect(-w / 2, -h / 2, w, h);
-      g.strokeStyle = `rgba(255, 224, 128, ${(0.65 + 0.3 * pulse).toFixed(3)})`;
-      g.lineWidth = 2.5;
-      g.strokeRect(-w / 2, -h / 2, w, h);
-      // 四角黄铜铆钉加强视觉辨识
-      g.fillStyle = '#fff1b8';
-      for (const [rx, ry] of [[-w / 2 + 2, -h / 2 + 2], [w / 2 - 5, -h / 2 + 2], [-w / 2 + 2, h / 2 - 5], [w / 2 - 5, h / 2 - 5]]) {
-        g.fillRect(rx, ry, 3, 3);
+      // 严格裁切在驾驶舱本身像素轮廓内，彻底避免浮夸外框
+      g.beginPath();
+      g.rect(-hw, -hh, w, h);
+      g.clip();
+
+      // 1. 平时极微弱的强化镀膜贴层，仅与普通部件拉开细微质感差异
+      g.fillStyle = 'rgba(176, 224, 248, 0.08)';
+      g.fillRect(-hw, -hh, w, h);
+
+      // 极轻的周期性斜向镀膜反光（每 4.6 秒轻轻掠过一次）
+      const sweep = ((t * 0.42 + (r * 0.37 + c * 0.19)) % 2.4);
+      if (sweep < 0.7) {
+        const p = sweep / 0.7;
+        const sx = -hw - h + p * (w + h * 2);
+        g.strokeStyle = 'rgba(220, 244, 255, 0.14)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(sx, -hh - 2);
+        g.lineTo(sx - hh * 1.1, hh + 2);
+        g.stroke();
+      }
+
+      // 贴内沿的 1px 极淡折射边
+      g.strokeStyle = 'rgba(200, 234, 252, 0.22)';
+      g.lineWidth = 1;
+      g.strokeRect(-hw + 0.5, -hh + 0.5, w - 1, h - 1);
+
+      // 2. 炮弹命中时的护盾闪烁（只对该受击驾驶舱强烈闪烁并扩散能量波纹）
+      let maxFlash = 0;
+      for (const hit of bossShieldHits) {
+        const sameCell = (hit.r === r && hit.c === c) || (hit.r == null && Math.hypot(hit.x - cx, hit.y - cy) <= Math.max(w, h));
+        if (!sameCell) continue;
+        const u = clamp((t - hit.at) / hit.dur, 0, 1);
+        const flicker = 0.62 + 0.38 * Math.abs(Math.cos(u * Math.PI * 5.5));
+        const amp = Math.pow(1 - u, 1.45) * flicker;
+        if (amp > maxFlash) maxFlash = amp;
+
+        // 弹着点扩散的护盾偏转冲击波纹
+        const lx = clamp(hit.x - cx, -hw + 2, hw - 2);
+        const ly = clamp(hit.y - cy, -hh + 2, hh - 2);
+        const rad = 3 + u * Math.max(w, h) * 0.9;
+        g.strokeStyle = `rgba(210, 246, 255, ${(0.88 * amp).toFixed(3)})`;
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.arc(lx, ly, rad, 0, Math.PI * 2);
+        g.stroke();
+        if (rad > 7) {
+          g.strokeStyle = `rgba(128, 214, 255, ${(0.52 * amp).toFixed(3)})`;
+          g.lineWidth = 1;
+          g.beginPath();
+          g.arc(lx, ly, rad - 5, 0, Math.PI * 2);
+          g.stroke();
+        }
+      }
+
+      if (maxFlash > 0.01) {
+        // 受击护盾冷青白能量闪烁膜
+        g.fillStyle = `rgba(146, 224, 255, ${(0.42 * maxFlash).toFixed(3)})`;
+        g.fillRect(-hw, -hh, w, h);
+        // 仅在受击瞬间浮现的像素斜向能量网格
+        g.strokeStyle = `rgba(228, 250, 255, ${(0.46 * maxFlash).toFixed(3)})`;
+        g.lineWidth = 1;
+        const step = 7;
+        g.beginPath();
+        for (let d = -h; d < w + h; d += step) {
+          g.moveTo(-hw + d, -hh);
+          g.lineTo(-hw + d - h, hh);
+          g.moveTo(-hw + d - h, -hh);
+          g.lineTo(-hw + d, hh);
+        }
+        g.stroke();
+        // 受击时提亮的护盾内沿闪光
+        g.strokeStyle = `rgba(232, 252, 255, ${(0.92 * maxFlash).toFixed(3)})`;
+        g.lineWidth = 1.5;
+        g.strokeRect(-hw + 0.75, -hh + 0.75, w - 1.5, h - 1.5);
       }
       g.restore();
     });
@@ -6442,6 +6521,7 @@ SA.BattleView.create = function createBattleView(api) {
     SA.Scenes.beginAnimals?.();
     RV = isRoute() && SA.RouteView ? SA.RouteView.make({ getB: () => B, groundAt, frontEdge, GROUND, W, H }) : null;
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];
+    bossShieldHits.length = 0; bossShieldCueAt = -99; bossBarTrail = 1;
     const preview = !SA.RELEASE && opts.openingDuel && SA.queenPreview;
     const sound = !preview || (opts.queenMix && opts.queenMix !== 'reference');
     BA = sound && SA.BattleAudio && SA.Audio ? SA.BattleAudio.make({ getB: () => B, scene: BD, clockRemaining: api.clockRemaining }) : null;

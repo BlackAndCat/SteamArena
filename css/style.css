@@ -4939,6 +4939,24 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   accent-color: #d9a441;
   cursor: pointer;
 }
+.settings-cat-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px dashed rgba(212, 166, 90, 0.35);
+}
+.settings-cat-lb {
+  color: #ffe39e;
+  font-weight: 800;
+}
+.settings-cat-desc {
+  font-size: 12px;
+  color: #c7b593;
+}
 
 /* ---------- 夺冠加冕大结局演出与华丽通关视觉奖励（js/victory-finale.js）---------- */
 .vf-backdrop {

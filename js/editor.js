@@ -217,7 +217,8 @@ SA.Editor = (() => {
     if (st.dock === 'bps' && !bpOpen()) st.dock = 'mods';
     if (stageWorkbench()) st.cat = 'all';
     SA.go('garage');
-    if (visitors && !stageWorkbench()) {
+    const catsAllowed = SA.UI?.catModeOn ? SA.UI.catModeOn() : true;
+    if (catsAllowed && visitors && !stageWorkbench()) {
       const turn = workshopVisit++;
       let guest = (turn - 1) * 2;
       st.cats = residents.map((id, i) => !turn || i === turn % residents.length ? id : visitors[guest++ % visitors.length]);
@@ -309,18 +310,7 @@ SA.Editor = (() => {
       h('nav', { class: 'ed-landscape-panes', 'aria-label': SA.Config.text('editor_panes') }, ...paneButtons), paneSlotEl);
     landscapeEl = h('aside', { class: 'ed-landscape-controls' }, landscapeScrollEl, landscapeExitEl);
     screen.append(editorEl);
-    if (st.cats) workshopCats = SA.WorkshopCats?.create(editorEl, st.cats, () =>
-      st.first || st.up || !!st.hullInspect ||
-      !!document.querySelector('.guide-focus') || !document.querySelector('#modal')?.hidden, {
-      isPartBusy: () => !!(st.press || st.drag),
-      onIntercept: (active) => {
-        if (active) {
-          if (!st.hover?.keyboard) st.hover = null;
-          if (tipEl) tipEl.hidden = true;
-          SA.PX.ui?.tipHide?.();
-        }
-      },
-    });
+    if (st.cats) mountWorkshopCats();
     if (!st.first && !stageWorkbench() && !routeMode()) {
       setTimeout(() => { if (SA.current === 'garage') maybeShowLicenseFlyer(); }, 220);
     }
@@ -4412,5 +4402,43 @@ SA.Editor = (() => {
     frame = requestAnimationFrame(loop);
   }
 
-  return { open, refresh, focusInv, noteRewards, armorTarget, needsWorkshopLesson };
+  function mountWorkshopCats() {
+    workshopCats?.dispose();
+    workshopCats = null;
+    const allowed = SA.UI?.catModeOn ? SA.UI.catModeOn() : true;
+    if (!allowed || !st.cats || !editorEl?.isConnected || stageWorkbench()) return;
+    workshopCats = SA.WorkshopCats?.create(editorEl, st.cats, () =>
+      st.first || st.up || !!st.hullInspect ||
+      !!document.querySelector('.guide-focus') || !document.querySelector('#modal')?.hidden, {
+      isPartBusy: () => !!(st.press || st.drag),
+      onIntercept: (active) => {
+        if (active) {
+          if (!st.hover?.keyboard) st.hover = null;
+          if (tipEl) tipEl.hidden = true;
+          SA.PX.ui?.tipHide?.();
+        }
+      },
+    });
+  }
+  function syncCats() {
+    if (SA.current !== 'garage' || !editorEl?.isConnected || stageWorkbench()) {
+      workshopCats?.dispose();
+      workshopCats = null;
+      return;
+    }
+    const allowed = SA.UI?.catModeOn ? SA.UI.catModeOn() : true;
+    if (!allowed) {
+      workshopCats?.dispose();
+      workshopCats = null;
+      st.cats = null;
+      return;
+    }
+    if (!st.cats && visitors) {
+      const turn = workshopVisit++;
+      let guest = (turn - 1) * 2;
+      st.cats = residents.map((id, i) => !turn || i === turn % residents.length ? id : visitors[guest++ % visitors.length]);
+    }
+    if (!workshopCats) mountWorkshopCats();
+  }
+  return { open, refresh, focusInv, noteRewards, armorTarget, needsWorkshopLesson, syncCats };
 })();

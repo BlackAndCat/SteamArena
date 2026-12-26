@@ -212,10 +212,41 @@ SA.UI = (() => {
       h('h3', {}, SA.Config.text('controls_battle')), rows('controls_b', [1, 2, 3, 4, 6, 7])));
   }
   // 设置：发行包只显示玩家可用的选项；设计模式不能删除正式进度。
+  const CAT_MODE_KEY = 'steam_arena_cat_mode';
+  function catModeOn() {
+    try { return localStorage.getItem(CAT_MODE_KEY) !== '0'; } catch { return true; }
+  }
+  function setCatMode(on) {
+    try { localStorage.setItem(CAT_MODE_KEY, on ? '1' : '0'); } catch { /* ignore */ }
+    SA.Editor?.syncCats?.();
+  }
   function settings() {
     const editing = SA.Text && SA.Text.isEditing();
+    const en = SA.I18N?.lang === 'en';
     const audioBox = (() => {
-      if (!SA.Audio?.settings) return null;
+      const catCur = catModeOn();
+      const catDescEl = h('span', { class: 'settings-cat-desc' }, catCur
+        ? (en ? 'Welcome cats into the workshop' : '欢迎猫猫进入工作室')
+        : (en ? 'Shoo the cats outside the workshop' : '把猫赶到工作室外边'));
+      const catInput = h('input', {
+        type: 'checkbox',
+        checked: catCur,
+        onchange: e => {
+          const on = !!e.target.checked;
+          setCatMode(on);
+          const msg = on
+            ? (en ? 'Welcome cats into the workshop' : '欢迎猫猫进入工作室')
+            : (en ? 'Shoo the cats outside the workshop' : '把猫赶到工作室外边');
+          catDescEl.textContent = msg;
+          toast(msg);
+        }
+      });
+      const catRow = h('div', { class: 'settings-cat-box' },
+        h('label', { class: 'settings-mute-row settings-cat-row' },
+          catInput,
+          h('span', { class: 'settings-cat-lb' }, en ? '🐱 Cat Mode' : '🐱 猫猫模式')),
+        catDescEl);
+      if (!SA.Audio?.settings) return h('div', { class: 'settings-audio' }, catRow);
       const cur = SA.Audio.settings();
       const makeSlider = (labelKey, prop, initVal) => {
         const pct = Math.round(Math.max(0, Math.min(1, Number(initVal) || 0)) * 100);
@@ -250,7 +281,8 @@ SA.UI = (() => {
         makeSlider('settings_sfx_vol', 'sfx', cur.sfx ?? 0.7),
         h('label', { class: 'settings-mute-row' },
           muteInput,
-          h('span', {}, SA.Config.text('settings_mute'))));
+          h('span', {}, SA.Config.text('settings_mute'))),
+        catRow);
     })();
     dialog(SA.Config.text("home_df3d58c7d84b"), audioBox ? [audioBox] : [], [
       !SA.RELEASE ? { label: SA.Config.text('controls_title'), onClick: controls } : null,
@@ -1476,6 +1508,6 @@ SA.UI = (() => {
     );
   }
 
-  return { toast, openModal, closeModal, hideModal, dialog, smithyRescue, pay, tourRound, raceGoal, medal, topbar, settings, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  return { toast, openModal, closeModal, hideModal, dialog, smithyRescue, pay, tourRound, raceGoal, medal, topbar, settings, catModeOn, setCatMode, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     performanceTip, repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow, stampMoment };
 })();
