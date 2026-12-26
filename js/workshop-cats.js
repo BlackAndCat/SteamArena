@@ -11,6 +11,62 @@ SA.WorkshopCats = (() => {
   function create(root, ids, blocked, opts = {}) {
     const isPartBusy = opts.isPartBusy || (() => false);
     const onIntercept = opts.onIntercept || null;
+    const getCatBeds = opts.getCatBeds || (() => 0);
+    const bedCount = () => Math.max(0, Math.min(3, Math.floor(Number(getCatBeds()) || 0)));
+    function bedSlots(count) {
+      if (!count) return [];
+      const stageEl = root.querySelector?.('.ed-stage');
+      const sr = stageEl?.getBoundingClientRect?.();
+      const baseLeft = sr ? Math.max(sr.left + 84, 72) : 84;
+      const baseBottom = sr ? Math.min(sr.bottom - 10, innerHeight - 14) : innerHeight - 18;
+      const step = Math.min(72, Math.max(52, Math.floor(((sr ? sr.width : innerWidth) - 160) / 3.5)));
+      const out = [];
+      for (let i = 0; i < count; i++) {
+        out.push({ x: clamp(baseLeft + i * step, 56, innerWidth - 56), y: clamp(baseBottom, topSafeY + 20, innerHeight - 10) });
+      }
+      return out;
+    }
+    function drawCatBedBack(x, y) {
+      const rx = Math.round(x), ry = Math.round(y);
+      ink.save();
+      ink.fillStyle = 'rgba(10, 14, 22, 0.34)';
+      ink.fillRect(rx - 24, ry - 1, 48, 5);
+      ink.fillStyle = '#5c3b1e';
+      ink.fillRect(rx - 22, ry - 16, 44, 15);
+      ink.fillStyle = '#7e542c';
+      ink.fillRect(rx - 20, ry - 15, 40, 12);
+      ink.fillStyle = '#a83c32';
+      ink.fillRect(rx - 18, ry - 11, 36, 9);
+      ink.fillStyle = '#d96952';
+      ink.fillRect(rx - 15, ry - 10, 30, 5);
+      ink.restore();
+    }
+    function drawCatBedFront(x, y) {
+      const rx = Math.round(x), ry = Math.round(y);
+      ink.save();
+      ink.fillStyle = '#5c3b1e';
+      ink.fillRect(rx - 23, ry - 6, 46, 8);
+      ink.fillStyle = '#8f6033';
+      ink.fillRect(rx - 21, ry - 5, 42, 6);
+      ink.fillStyle = '#b6834c';
+      for (let ox = -18; ox <= 14; ox += 8) ink.fillRect(rx + ox, ry - 4, 4, 2);
+      ink.fillStyle = '#6e4722';
+      for (let ox = -14; ox <= 14; ox += 8) ink.fillRect(rx + ox, ry - 2, 4, 2);
+      ink.restore();
+    }
+    function drawSleepZzz(x, y, t, seed) {
+      const phase = (t * 0.55 + seed) % 2.4;
+      if (phase > 1.7) return;
+      const u = phase / 1.7;
+      const alpha = Math.sin(u * Math.PI) * 0.85;
+      ink.save();
+      ink.globalAlpha = alpha;
+      ink.fillStyle = '#fff3cf';
+      ink.font = 'bold 10px monospace';
+      ink.textAlign = 'center';
+      ink.fillText(u > 0.5 ? 'Z' : 'z', Math.round(x + 14 + u * 8), Math.round(y - 26 - u * 16));
+      ink.restore();
+    }
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const layer = document.createElement('canvas'), ink = layer.getContext('2d');
     layer.setAttribute('aria-hidden', 'true');
@@ -462,7 +518,8 @@ SA.WorkshopCats = (() => {
         const x = (dir > 0 ? r.left : r.right) - dir * (SIDE + 10);
         const y = Math.min(innerHeight - FOOT, Math.max(topSafeY, cy + 21));
         if (x < SIDE || x > innerWidth - SIDE || Math.abs(y - cy - 21) > 36 || coversText(x, y) || !el.contains(document.elementFromPoint(tx, cy))) continue;
-        const near = cats.filter(cat => cat.visible && !cat.run && !crowded(cat, { x, y }))
+        const beds = bedCount();
+        const near = cats.filter((cat, idx) => idx >= beds && cat.visible && !cat.run && !crowded(cat, { x, y }))
           .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
         if (!near) continue;
         const sound = el.dataset.sound || (el.matches('.ed-tab,.switch,.pm-tab') ? 'switch' : el.matches('.mrow') ? 'pick'
@@ -537,11 +594,12 @@ SA.WorkshopCats = (() => {
       return true;
     }
 
-    // 在正式装配校验之后、扣库存和移动车辆之前调用，失败一次只驱赶猫，不修改资产。
+    // 在正式装配校验之后、扣库存和移动车辆之前调用，失败一次只驱赶未入窝的猫，不修改资产。
     function displace(rect) {
       if (disposed || blocked()) return false;
       const t = performance.now() / 1000;
-      const hit = cats.filter(cat => cat.visible && !cat.run &&
+      const beds = bedCount();
+      const hit = cats.filter((cat, idx) => idx >= beds && cat.visible && !cat.run &&
         cat.x + BODY_X > rect.x && cat.x - BODY_X < rect.x + rect.width && cat.y > rect.y && cat.y - BODY_TOP < rect.y + rect.height);
       for (const cat of hit) {
         const mood = Math.random() < 0.5 ? 'scared' : 'grumpy';
@@ -612,9 +670,26 @@ SA.WorkshopCats = (() => {
         grab.cat.run = null;
         grab.cat.mood = null;
       }
-      const walkers = () => cats.filter(c => c.walking).length;
-      for (const cat of cats) {
+      const beds = bedCount();
+      const slots = bedSlots(beds);
+      const walkers = () => cats.filter((c, idx) => idx >= beds && c.walking).length;
+      for (let ci = 0; ci < cats.length; ci++) {
+        const cat = cats[ci];
         cat.peeking = null;
+        if (ci < beds && slots[ci] && !(grab && grab.lifted && grab.cat === cat) && !cat.thrown) {
+          // 已购猫窝：对应小猫乖乖蜷缩在猫窝内打盹，不再出来乱跑挡蓝图
+          const slot = slots[ci];
+          cat.x = slot.x; cat.y = slot.y - 3;
+          cat.drawX = cat.x; cat.drawY = cat.y;
+          cat.walking = false; cat.run = null; cat.waypoints = []; cat.paw = null; cat.target = null;
+          const breath = Math.sin(t * 2.1 + cat.seed) * 0.035;
+          drawCatBedBack(slot.x, slot.y);
+          SA.Animals.paint(ink, cat.id, cat.x, cat.y, RADIUS * 0.9, !reduce.matches ? t * 0.45 : 0, ci % 2 ? -1 : 1, 'rest', { angle: 0, sx: 1.06 + breath, sy: 0.88 - breath });
+          drawCatBedFront(slot.x, slot.y);
+          if (!reduce.matches) drawSleepZzz(slot.x, slot.y, t, cat.seed);
+          cat.visible = true;
+          continue;
+        }
         if (grab && grab.lifted && grab.cat === cat) {
           const tx = clamp(grab.x, SIDE, innerWidth - SIDE);
           const ty = clamp(grab.y + RADIUS * 1.45, topSafeY, innerHeight - FOOT);

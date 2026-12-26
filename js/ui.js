@@ -176,10 +176,17 @@ SA.UI = (() => {
     const bar = $('#side');
     bar.innerHTML = '';
     const has = SA.Camp.has;
-    // 车间和出战页只展示现金，不把声望和材料混进余额。
-    const counter = UI.counter({ money: d.money, onclick: has('bank') });
+    const canBank = has('bank') || d.debt > 0;
+    // 车间和出战页只展示现金，不把声望和材料混进余额。点金额或红色欠款标签均可弹出银行贷款/还款窗。
+    const counter = UI.counter({ money: d.money, onclick: canBank });
     (counter.firstElementChild || counter).setAttribute('data-guide-money', '');
-    if (has('bank')) { counter.title = SA.Config.text("home_285c90f90398"); counter.addEventListener('click', openBank); }
+    if (canBank) { counter.title = SA.Config.text("home_285c90f90398"); counter.addEventListener('click', openBank); }
+    const debtTag = d.debt ? UI.tag([h('span', {}, SA.Config.text("home_ffb37d8b01c4")), UI.num(money(d.debt), SA.PX.RED)]) : null;
+    if (debtTag) {
+      debtTag.style.cursor = 'pointer';
+      debtTag.title = SA.I18N?.lang === 'en' ? 'Click to repay bank loans' : '点击归还银行贷款';
+      debtTag.addEventListener('click', openBank);
+    }
     const gear = UI.btn(null, { title: SA.Config.text("home_df3d58c7d84b"), icon: UI.img(SA.PX.gear(6, 8, SA.PX.RAMP.brass, 0.1)), onclick: settings }); gear.style.padding = '0 2px';
     // 保持余额和设置的节点顺序，车间不再重复预告对手。
     bar.append(...[
@@ -187,7 +194,7 @@ SA.UI = (() => {
       h('span', { class: 'top-where' }),
       h('span', { class: 'top-gap' }),
       counter,
-      d.debt ? UI.tag([h('span', {}, SA.Config.text("home_ffb37d8b01c4")), UI.num(money(d.debt), SA.PX.RED)]) : null,
+      debtTag,
       gear,
     ].filter(Boolean));
   }
@@ -225,9 +232,13 @@ SA.UI = (() => {
     const en = SA.I18N?.lang === 'en';
     const audioBox = (() => {
       const catCur = catModeOn();
+      const beds = SA.S?.catBedsCount?.() || 0;
       const catDescEl = h('span', { class: 'settings-cat-desc' }, catCur
         ? (en ? 'Welcome cats into the workshop' : '欢迎猫猫进入工作室')
         : (en ? 'Shoo the cats outside the workshop' : '把猫赶到工作室外边'));
+      const catBedHint = h('div', { class: 'settings-cat-bed-hint', hidden: !catCur }, en
+        ? `Cat Beds in Shop (${beds}/3): buy all 3 so cats nap in their beds instead of roaming.`
+        : `商店「材料」页可购舒适猫窝（已购 ${beds}/3），买满 3 个小猫就会待在窝里不乱跑。`);
       const catInput = h('input', {
         type: 'checkbox',
         checked: catCur,
@@ -238,14 +249,17 @@ SA.UI = (() => {
             ? (en ? 'Welcome cats into the workshop' : '欢迎猫猫进入工作室')
             : (en ? 'Shoo the cats outside the workshop' : '把猫赶到工作室外边');
           catDescEl.textContent = msg;
+          catBedHint.hidden = !on;
           toast(msg);
         }
       });
       const catRow = h('div', { class: 'settings-cat-box' },
-        h('label', { class: 'settings-mute-row settings-cat-row' },
-          catInput,
-          h('span', { class: 'settings-cat-lb' }, en ? '🐱 Cat Mode' : '🐱 猫猫模式')),
-        catDescEl);
+        h('div', { class: 'settings-cat-top' },
+          h('label', { class: 'settings-mute-row settings-cat-row' },
+            catInput,
+            h('span', { class: 'settings-cat-lb' }, en ? '🐱 Cat Mode' : '🐱 猫猫模式')),
+          catDescEl),
+        catBedHint);
       if (!SA.Audio?.settings) return h('div', { class: 'settings-audio' }, catRow);
       const cur = SA.Audio.settings();
       const makeSlider = (labelKey, prop, initVal) => {
@@ -600,24 +614,48 @@ SA.UI = (() => {
   }
 
 
-  // ---------- 银行（点顶栏资金打开）----------
+  // ---------- 银行（点顶栏资金或红色欠款打开，支持一键归还全部贷款）----------
   function openBank() {
     const d = S();
-    const act = (label, ok, fn, primary) => h('button', { class: `btn ${primary ? 'primary' : ''}`, disabled: !ok, onclick: () => {
-      const before = d.money;
+    const en = SA.I18N?.lang === 'en';
+    const act = (label, ok, fn, primary, doneToast) => h('button', { class: `btn ${primary ? 'primary' : ''}`, disabled: !ok, onclick: () => {
+      const before = d.money, debtBefore = d.debt;
       fn();
-      if (before !== d.money) SA.WarAudio?.ui(before < d.money ? 'sell' : 'pay');
-      SA.S.save(); topbar(); openBank();
+      if (before !== d.money || debtBefore !== d.debt) SA.WarAudio?.ui(before < d.money ? 'sell' : 'pay');
+      SA.S.save(); topbar();
+      if (doneToast && d.debt === 0 && debtBefore > 0) toast(doneToast);
+      if (SA.current === 'arena' && SA.Arena) SA.Arena.render();
+      if (SA.current === 'garage' && SA.Editor) SA.Editor.refresh();
+      openBank();
     } }, label);
+    const canRepayAll = d.debt > 0 && d.money >= d.debt;
+    const partialPay = d.debt > 0 && d.money > 0 && d.money < d.debt ? d.money : 0;
+    const repayStep = Math.min(SA.RULES.economy.quickRepay, d.debt);
     openModal(SA.Config.text("ui_4569315e5df3"), [
       h('p', { class: 'muted', style: 'margin-top:0' }, SA.Config.text('ui_bank_short', `${Math.round((SA.S.interestRate ? SA.S.interestRate() : SA.RULES.economy.interestRate) * 1000) / 10}%`, `${money(SA.S.LOAN_CAP)}`)),
       h('div', { class: 'bank' },
         h('div', {}, h('span', { class: 'k' }, SA.Config.text("home_4cd1c821039a")), h('b', { class: 'gold' }, money(d.money))),
         h('div', {}, h('span', { class: 'k' }, SA.Config.text("ui_095b45ce7df5")), h('b', { style: 'color:var(--fire2)' }, money(d.debt)))),
-      h('div', { class: 'dialog-actions', style: 'padding:12px 0 0;justify-content:flex-start' },
-        act(SA.Config.text("ui_23969a7b639a"), SA.S.loanRoom() >= SA.RULES.economy.quickBorrow, () => SA.S.borrow(SA.RULES.economy.quickBorrow), true),
-        act(SA.Config.text("ui_669f79bba87e"), d.debt && d.money >= Math.min(SA.RULES.economy.quickRepay, d.debt), () => SA.S.repay(SA.RULES.economy.quickRepay)),
-        act(SA.Config.text("ui_638c36a19cbe"), d.debt && d.money >= d.debt, () => SA.S.repay(d.debt))),
+      h('div', { class: 'dialog-actions', style: 'padding:12px 0 0;justify-content:flex-start;flex-wrap:wrap;gap:8px' },
+        d.debt > 0 ? act(
+          en ? `Repay All Loans (${money(d.debt)})` : `归还全部贷款（${money(d.debt)}）`,
+          canRepayAll,
+          () => SA.S.repay(d.debt),
+          canRepayAll,
+          en ? 'All bank loans repaid!' : '已还清全部银行贷款！'
+        ) : null,
+        partialPay > 0 ? act(
+          en ? `Repay Available (${money(partialPay)})` : `先还全部现金（${money(partialPay)}）`,
+          true,
+          () => SA.S.repay(partialPay),
+          true
+        ) : null,
+        d.debt > 0 && repayStep < d.debt ? act(
+          SA.Config.text("ui_669f79bba87e"),
+          d.money >= repayStep,
+          () => SA.S.repay(SA.RULES.economy.quickRepay)
+        ) : null,
+        act(SA.Config.text("ui_23969a7b639a"), SA.S.loanRoom() >= SA.RULES.economy.quickBorrow, () => SA.S.borrow(SA.RULES.economy.quickBorrow), d.debt === 0)).filter(Boolean),
     ]);
     $('#modal > .panel').classList.add('dialog');
   }

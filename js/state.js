@@ -42,6 +42,8 @@ SA.S = (() => {
       license: { level: 0, claimed: [], pending: [], records: {} },
       // 商店「材料页」已购统计（受资格证配额控制）
       materialBought: { wootz: 0, aether: 0 },
+      // 工作室猫窝数量（0~3）：买满 3 个后全部车间小猫乖乖待在窝里不再乱跑
+      catBeds: 0,
     };
   }
 
@@ -59,6 +61,7 @@ SA.S = (() => {
     d.stockCells = d.stockCells || [];
     d.betRecord = d.betRecord || { winStreak: 0, lossByTarget: {} };
     d.betRecord.lossByTarget = d.betRecord.lossByTarget || {};
+    d.catBeds = Math.max(0, Math.min(3, Math.floor(Number(d.catBeds) || 0)));
     d.upgradePoints = Number.isFinite(Number(d.upgradePoints)) ? Math.max(0, Math.floor(Number(d.upgradePoints))) : 0;
     d.upgradePointSources = [...new Set(Array.isArray(d.upgradePointSources)
       ? d.upgradePointSources.filter(source => typeof source === 'string' && source)
@@ -327,6 +330,28 @@ SA.S = (() => {
     d.materialBought[kind] = (d.materialBought[kind] || 0) + 1;
     save();
     return true;
+  }
+
+  // 工作室舒适猫窝：与「猫猫模式」联动，共可购入 3 个；每买 1 个就有 1 只小猫乖乖待在窝里不乱跑。
+  const CAT_BED_PRICES = [60, 80, 100];
+  function catBedsCount() {
+    return Math.max(0, Math.min(3, Math.floor(Number(d?.catBeds) || 0)));
+  }
+  function catBedPrice() {
+    const n = catBedsCount();
+    return CAT_BED_PRICES[n] ?? 100;
+  }
+  function buyCatBed() {
+    if (!d) return { ok: false, reason: '存档未就绪' };
+    const n = catBedsCount();
+    if (n >= 3) return { ok: false, reason: '已购齐全部 3 个猫窝' };
+    const price = catBedPrice();
+    if (d.money < price) return { ok: false, reason: `英镑不足（需 ${formatMoney(price)}）` };
+    d.money -= price;
+    d.catBeds = n + 1;
+    save();
+    SA.Editor?.syncCats?.();
+    return { ok: true, count: d.catBeds, price };
   }
 
   // 车体框架金币扩增空间：强绑定于对应车体框架，上限由资格证等级控制。
@@ -1308,9 +1333,29 @@ SA.S = (() => {
       tactic: spec.tactic, openingAim: spec.openingAim, terrain: 'flat', bounds: SA.CAMPAIGN[1].bounds };
   }
 
+  // 检查载具上所有主体直射火炮是否在完整模块高度前方均无遮挡（防止在双格火炮上格前贴甲或叠炮）。
+  function directGunsFullClear(v) {
+    const occBody = SA.V.occ(v, 'body'), occSide = SA.V.occ(v, 'side');
+    let clear = true;
+    SA.V.each(v, (cell, r, c, layer) => {
+      if (!clear || layer !== 'body' || !SA.isGun(cell.id) || SA.MODULES[cell.id].arc !== 'low') return;
+      const f = SA.fp(cell.id);
+      for (let rr = r; rr < r + f.h && clear; rr++) {
+        for (let cc = c + f.w; cc < SA.K.COLS; cc++) {
+          const b = occBody[rr][cc], sd = occSide[rr][cc];
+          if ((b && b.cell !== cell && SA.V.alive(b.cell)) || (sd && sd.cell !== cell && SA.V.alive(sd.cell))) {
+            clear = false; break;
+          }
+        }
+      }
+    });
+    return clear;
+  }
+
   // 在驾驶舱前方补真实装甲，逐格试装并复核动力、承重和炮口，避免靠虚增耐久掩盖裸舱。
   function protectRival(vehicle, required, relocate = true) {
     if (!required) return vehicle;
+    const floor = SA.V.floorRow(vehicle), plateH = SA.fp('plate').h;
     const cockpits = [];
     SA.V.each(vehicle, (cell, r, c) => { if (SA.MODULES[cell.id].cockpit) cockpits.push({ cell, r, c, w: SA.fp(cell.id).w, h: SA.fp(cell.id).h }); });
     for (const cockpit of cockpits) {
@@ -1325,17 +1370,18 @@ SA.S = (() => {
       if (armored()) continue;
       let placed = false;
       for (let c = cockpit.c + cockpit.w; c < SA.K.COLS && !placed; c++) for (let r = cockpit.r; r < cockpit.r + cockpit.h && !placed; r++) {
+        if (r + plateH > floor) continue;
         if (!SA.V.canPlace(vehicle, 'plate', r, c).ok) continue;
         const test = SA.V.clone(vehicle);
         SA.V.place(test, 'plate', r, c, raceMaterial());
         const stats = SA.V.stats(test);
-        if (!stats.canDeploy || stats.blocked.length || SA.V.issues(test).length) continue;
+        if (!stats.canDeploy || stats.blocked.length || SA.V.issues(test).length || !directGunsFullClear(test)) continue;
         SA.V.place(vehicle, 'plate', r, c, raceMaterial());
         placed = true;
       }
       // 炮口占住舱前时优先挪舱，保留武器与战术；只接受已经完整校验通过的副本。
       if (!placed && relocate) {
-        for (let r = Math.max(0, cockpit.r - 3); r <= Math.min(9, cockpit.r + 1) && !placed; r++)
+        for (let r = Math.max(0, cockpit.r - 3); r <= Math.min(floor - cockpit.h, cockpit.r + 1) && !placed; r++)
           for (let c = Math.max(0, cockpit.c - 4); c <= cockpit.c + 2 && !placed; c++) {
             const test = SA.V.clone(vehicle), cell = test.body[cockpit.r][cockpit.c];
             test.body[cockpit.r][cockpit.c] = null;
@@ -1348,7 +1394,7 @@ SA.S = (() => {
               if (['plate', 'armor', 'armor_heavy', 'buffer_armor'].includes(part.id) && b >= c + cockpit.w
                 && a < r + cockpit.h && a + SA.fp(part.id).h > r) guarded = true;
             });
-            if (!guarded || !stats.canDeploy || stats.blocked.length || SA.V.issues(test).length) continue;
+            if (!guarded || !stats.canDeploy || stats.blocked.length || SA.V.issues(test).length || !directGunsFullClear(test)) continue;
             vehicle.body = test.body; vehicle.side = test.side;
             placed = true;
           }
@@ -1360,9 +1406,19 @@ SA.S = (() => {
   function strengthen(vehicle, target, draw, tier = 0, maxMat = 1) {
     const V = SA.V, stats = v => V.stats(v);
     let current = stats(vehicle);
+    const floor = V.floorRow(vehicle);
+    const baseHasChassisArmor = (() => {
+      let found = false;
+      V.each(vehicle, (cell, r, c, layer) => {
+        if (layer === 'body' && ['plate', 'armor', 'armor_heavy', 'buffer_armor'].includes(cell.id) && r + SA.fp(cell.id).h > floor) found = true;
+      });
+      return found;
+    })();
+    const baseCompliant = V.checkAutoCarCompliance(vehicle, { allowChassisArmor: baseHasChassisArmor }).ok;
     const accept = v => {
       const s = stats(v);
       if (!s.canDeploy || s.blocked.length || s.overloadKg || s.demand > s.supply || V.issues(v).length ||
+          !directGunsFullClear(v) || (baseCompliant && !V.checkAutoCarCompliance(v, { allowChassisArmor: baseHasChassisArmor }).ok) ||
           !SA.Battle.stableVolley(v, s)) return false;
       vehicle = v; current = s;
       return true;
@@ -1387,6 +1443,7 @@ SA.S = (() => {
       for (const part of parts) if (part.boiler) upgrade(part);
     if (current.rating >= target * 0.88) return vehicle;
     // 初级商业赛最多温和补 1 件轻装，不再乱堆高伤机枪；中高档最多补 2 件。
+    // 严格遵守装配合理性：装甲与火炮严禁贴到底盘/履带行，直射火炮只能装在车头前半段且全高无遮挡。
     const ids = tier === 0 ? ['plate', 'cannon_s', 'spike'] : ['cannon_s', 'mg_s', 'spike', 'plate'];
     const maxAdd = tier === 0 ? 1 : 2;
     ids.push(...ids.splice(0, Math.floor(draw.offset * ids.length)));
@@ -1394,9 +1451,29 @@ SA.S = (() => {
     const partMt = Math.min(maxMat, raceMaterial());
     for (const id of ids) {
       if (added >= maxAdd || current.rating >= target * 0.92) break;
-      const occ = V.occ(vehicle, 'body'), f = SA.fp(id);
-      search: for (let r = SA.K.ROWS - f.h; r >= 0; r--) for (let c = SA.K.COLS - f.w; c >= 0; c--) {
+      const occ = V.occ(vehicle, 'body'), f = SA.fp(id), m = SA.MODULES[id];
+      const isRam = m.layer === 'ram';
+      const isDirectGun = SA.isGun(id) && m.arc === 'low';
+      const isArmor = ['plate', 'armor', 'armor_heavy', 'buffer_armor'].includes(id);
+      let chMin = SA.K.COLS, chMax = -1, hullMin = SA.K.COLS, hullMax = -1;
+      V.each(vehicle, (cell, r, c, layer) => {
+        if (layer !== 'body') return;
+        const cf = SA.fp(cell.id), cm = SA.MODULES[cell.id];
+        if (cm.layer === 'chassis') { chMin = Math.min(chMin, c); chMax = Math.max(chMax, c + cf.w - 1); }
+        else if (cm.layer === 'body') { hullMin = Math.min(hullMin, c); hullMax = Math.max(hullMax, c + cf.w - 1); }
+      });
+      const maxRow = isRam ? SA.K.ROWS - f.h : floor - f.h;
+      const hullSpan = hullMax >= hullMin ? hullMax - hullMin + 1 : 0;
+      const minDirectFront = hullSpan >= 3 ? Math.max(chMax - 1, hullMax - 1, hullMin + Math.ceil(hullSpan / 2)) : chMin;
+      const minArmorCol = hullSpan >= 3 ? Math.max(chMin, hullMin + Math.floor(hullSpan / 2)) : chMin;
+      search: for (let r = maxRow; r >= 0; r--) for (let c = SA.K.COLS - f.w; c >= 0; c--) {
         if (occ[r][c] || !(occ[r][c-1] || occ[r][c+f.w] || occ[r-1]?.[c] || occ[r+f.h]?.[c])) continue;
+        if (!isRam && r + f.h > floor) continue;
+        if (isArmor && chMin < SA.K.COLS && c < minArmorCol) continue;
+        if (isDirectGun) {
+          if (chMin < SA.K.COLS && c < chMin) continue;
+          if (c + f.w - 1 < minDirectFront) continue;
+        }
         if (!V.canPlace(vehicle, id, r, c).ok) continue;
         const v = V.clone(vehicle);
         V.place(v, id, r, c, Math.min(SA.maxMt(id), Math.max(SA.minMt(id), partMt)));
@@ -1409,6 +1486,8 @@ SA.S = (() => {
     }
     return vehicle;
   }
+
+  const COMMERCIAL_BUILD_VER = 2;
 
   function commercialCar(tier, draw) {
     const rule = SA.RULES.league.commercial[tier], id = commercialId(tier, draw.slot);
@@ -1435,7 +1514,7 @@ SA.S = (() => {
       car.aim = Math.min(0.95, Math.max(0.84, car.aim + 0.28));
       return car;
     }
-    if (draw.build?.slot === draw.slot) {
+    if (draw.build?.slot === draw.slot && draw.build?.ver === COMMERCIAL_BUILD_VER) {
       car.vehicle = SA.V.fromCells(car.name, draw.build.cells);
       if (draw.build.hullId) SA.V.assignHull?.(car.vehicle, draw.build.hullId);
       car.aim = draw.build.aim;
@@ -1498,7 +1577,7 @@ SA.S = (() => {
       if (refit || look || unique) part.push({ refit, look, unique });
       cells.push(part);
     });
-    draw.build = { slot: draw.slot, aim: car.aim, hullId: car.vehicle.hullId, cells };
+    draw.build = { ver: COMMERCIAL_BUILD_VER, slot: draw.slot, aim: car.aim, hullId: car.vehicle.hullId, cells };
     return car;
   }
 
@@ -2865,5 +2944,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, hullExpandCap, hullExpandedList, hullExpandPrice, buyHullExpand, licenseLevel, licenseInfo, licenseCatalog, pendingLicenses, checkLicenseProgress, claimLicense, materialShopList, buyMaterial, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
+  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, hullExpandCap, hullExpandedList, hullExpandPrice, buyHullExpand, licenseLevel, licenseInfo, licenseCatalog, pendingLicenses, checkLicenseProgress, claimLicense, materialShopList, buyMaterial, catBedsCount, catBedPrice, buyCatBed, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
 })();

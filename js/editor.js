@@ -2752,6 +2752,42 @@ SA.Editor = (() => {
             }
           }, item.unlocked ? (item.remaining <= 0 ? (en ? 'Sold Out' : '配额已满') : (en ? 'Buy ×1' : '购入 ×1')) : (en ? 'Locked' : '未授权')))));
     }
+    // 舒适猫窝卡片：与设置中的「猫猫模式」联动，关闭猫猫模式后自动隐藏。
+    const catMode = SA.UI?.catModeOn ? SA.UI.catModeOn() : true;
+    if (catMode && SA.S.catBedsCount) {
+      const beds = SA.S.catBedsCount();
+      const bedPrice = SA.S.catBedPrice();
+      const bedFull = beds >= 3;
+      const canBuyBed = !bedFull && d().money >= bedPrice;
+      wrap.append(h('div', { class: `mat-shop-card mat-catbed${bedFull ? ' is-full' : ''}` },
+        h('div', { class: 'mat-card-top' },
+          h('span', { class: 'mat-card-ico' }, '🐾'),
+          h('div', { class: 'mat-card-meta' },
+            h('b', {}, en ? 'Cozy Cat Bed' : '工作室舒适猫窝'),
+            h('span', { class: 'mat-card-own' }, en ? `Owned: ${beds}/3` : `已购数量：${beds}/3`)),
+          h('span', { class: 'mat-card-price' }, bedFull ? (en ? 'FULL' : '已买齐') : money(bedPrice))),
+        h('p', { class: 'mat-card-desc' }, en
+          ? 'Each bed settles 1 workshop cat to nap peacefully. Buy all 3 so every cat stays curled up instead of roaming!'
+          : '每买 1 个猫窝，就有 1 只小猫乖乖蜷在窝里打盹；买齐 3 个后，全部小猫都会待在窝里不再出来乱跑！'),
+        h('div', { class: 'mat-card-foot' },
+          h('span', { class: 'mat-card-quota' }, bedFull
+            ? (en ? 'All 3 cats are napping in their beds' : '全部 3 只小猫都乖乖待在窝里啦')
+            : (en ? `Remaining slots: ${3 - beds}` : `还可购入：${3 - beds} 个`)),
+          h('button', {
+            type: 'button',
+            class: `btn small${canBuyBed ? ' primary' : ''}`,
+            disabled: !canBuyBed,
+            onclick: () => {
+              const res = SA.S.buyCatBed?.();
+              if (!res?.ok) { if (res?.reason) SA.UI.toast(res.reason); return; }
+              SA.WarAudio?.ui('pay');
+              SA.UI.toast(res.count >= 3
+                ? (en ? 'Bought 3rd Cat Bed! All cats are now napping peacefully.' : '已买齐 3 个猫窝！全部小猫都乖乖待在窝里啦')
+                : (en ? `Bought Cat Bed (${res.count}/3)! A cat curled right into it.` : `已购入猫窝（${res.count}/3），1 只小猫已经乖乖钻进窝里！`));
+              changed();
+            }
+          }, bedFull ? (en ? 'Owned 3/3' : '已购齐') : (en ? `Buy · ${money(bedPrice)}` : `购入 · ${money(bedPrice)}`)))));
+    }
     wrap.append(h('div', { class: 'mat-shop-tip' },
       en ? 'Tip: Honor Matches & License promotions also award abundant Wootz Ingots and Aether Crystals.'
          : '提示：挑战荣誉赛与晋升五级资格证同样会直接颁发大量乌兹钢锭与以太结晶。'));
@@ -4410,6 +4446,7 @@ SA.Editor = (() => {
     workshopCats = SA.WorkshopCats?.create(editorEl, st.cats, () =>
       st.first || st.up || !!st.hullInspect ||
       !!document.querySelector('.guide-focus') || !document.querySelector('#modal')?.hidden, {
+      getCatBeds: () => SA.S.catBedsCount?.() || 0,
       isPartBusy: () => !!(st.press || st.drag),
       onIntercept: (active) => {
         if (active) {
@@ -4431,6 +4468,7 @@ SA.Editor = (() => {
       workshopCats?.dispose();
       workshopCats = null;
       st.cats = null;
+      if (st.dock === 'materials') renderDock();
       return;
     }
     if (!st.cats && visitors) {
@@ -4439,6 +4477,7 @@ SA.Editor = (() => {
       st.cats = residents.map((id, i) => !turn || i === turn % residents.length ? id : visitors[guest++ % visitors.length]);
     }
     if (!workshopCats) mountWorkshopCats();
+    if (st.dock === 'materials') renderDock();
   }
   return { open, refresh, focusInv, noteRewards, armorTarget, needsWorkshopLesson, syncCats };
 })();

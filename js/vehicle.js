@@ -718,11 +718,11 @@ SA.V = (() => {
     return null;
   };
   const directFireGun = (id, cell = null) => fireGunKind(id, cell) === 'direct';
-  // 按实际炮管耳轴高度（piv[1]）计算直射/高抛的前方射界行：重机枪与双格机枪炮管在上格，不能只检查底格。
+  // 不论直射火炮占 1 格、2 格还是 3 格，其占用的全部高度行正前方均不得有遮挡模块。
   function gunClearRows(id, r) {
-    const m = M[id], f = fp(id), bot = r + f.h - 1;
-    const pivRow = m?.piv ? r + Math.max(0, Math.min(f.h - 1, Math.floor(m.piv[1] / K.CELL))) : bot;
-    return pivRow === bot ? [bot] : [pivRow, bot];
+    const f = fp(id), rows = [];
+    for (let i = 0; i < f.h; i++) rows.push(r + i);
+    return rows;
   }
   function fireFrontClearance(v, id, r, c, cell = null) {
     const m = M[id], f = fp(id);
@@ -736,15 +736,14 @@ SA.V = (() => {
       kind, row, start, end, source,
       reason: kind === 'direct' ? SA.Config.text('vehicle_armory_direct_front') : SA.Config.text('vehicle_armory_indirect_front'),
     });
-    // 新装模块落进已有炮的炮管行前方。抛射炮只检查头顶重叠，不把前方矮模块当成遮挡。
+    // 新装模块落进已有直射炮的任意占用行前方，或落进已有抛射炮的正上方任何高度，均判为遮挡。
     for (let rr = r; rr < r + f.h; rr++) for (let cc = c; cc < c + f.w; cc++)
       for (let gr = 0; gr < K.ROWS; gr++) for (let gc = 0; gc < K.COLS; gc++) {
         const gun = v.body[gr][gc], kind = gun && fireGunKind(gun.id, gun);
         if (!kind || !alive(gun)) continue;
         const gf = fp(gun.id), rows = gunClearRows(gun.id, gr);
         if (kind === 'direct' && rows.includes(rr) && cc >= gc + gf.w) add(kind, rr, gc + gf.w, cc, gun);
-        if (kind === 'indirect' && rows.includes(rr) && cc === gc + gf.w) add(kind, rr, gc + gf.w, cc, gun);
-        if (kind === 'indirect' && rr < gr && cc < gc + gf.w && cc + f.w > gc) add(kind, rr, Math.max(cc, gc), Math.min(cc + f.w, gc + gf.w), gun);
+        if (kind === 'indirect' && rr < gr && cc >= gc && cc < gc + gf.w) add(kind, rr, cc, cc + 1, gun);
       }
     // 新装火炮自身的炮管行前方已有模块。
     const ownKind = fireGunKind(id, cell);
@@ -784,13 +783,12 @@ SA.V = (() => {
     return null;
   }
 
-  // 高抛炮只会被紧贴正上方的存活模块盖住。前方同层、低于炮口或隔着空格的模块不影响发射。
+  // 所有抛射型火炮的正上方全部高度均不得被存活模块遮挡（无论是否紧贴），否则无法开火。
   function indirectFireBlocked(v, id, r, c, cell = null) {
     if (fireGunKind(id, cell) !== 'indirect') return null;
     if (r <= 0) return null;
     const f = fp(id), body = occ(v, 'body'), side = occ(v, 'side');
-    const top = id === 'cannon_giant' ? 0 : Math.max(0, r - 1);
-    for (let rr = top; rr < r; rr++) for (let cc = c; cc < c + f.w; cc++) {
+    for (let rr = 0; rr < r; rr++) for (let cc = c; cc < c + f.w; cc++) {
       if (!inGrid(rr, cc)) continue;
       const refs = [body[rr][cc], side[rr][cc]].filter(Boolean);
       const blocker = refs.find(o => o.cell !== cell && alive(o.cell));
@@ -1715,9 +1713,82 @@ SA.V = (() => {
     }
     return null;
   }
+  // 自动生成与自动补强载具的专项合规校验：
+  // 1) 必须通过全部基础出战、无重叠、无封存件与无阻塞检查；
+  // 2) 实体装甲（甲片/铁装甲/重装甲/缓冲甲）严禁拍到底盘/履带行（r + h > floorRow）；
+  // 3) 主体层直射火炮严禁放在车体后部或底盘后方，且整个模块高度前方均不得有存活模块遮挡。
+  function checkAutoCarCompliance(v, options = null) {
+    const reasons = [];
+    if (!v || !v.body) return { ok: false, reasons: ['invalid_vehicle'] };
+    const strictFront = !!options?.strictFront;
+    const allowChassisArmor = !!options?.allowChassisArmor;
+    if (hasParkedParts(v)) reasons.push('parked_parts');
+    for (const layer of ['body', 'side']) {
+      const used = new Set();
+      each(v, (cell, r, c, l) => {
+        if (l !== layer) return;
+        const f = fp(cell.id);
+        for (const [rr, cc] of box(r, c, f.w, f.h)) {
+          if (!inGrid(rr, cc)) { reasons.push(`oob:${layer}:${cell.id}@${r},${c}`); return; }
+          const k = rr * K.COLS + cc;
+          if (used.has(k)) { reasons.push(`overlap:${layer}:${cell.id}@${r},${c}`); return; }
+          used.add(k);
+        }
+      });
+    }
+    const iss = issues(v);
+    if (iss.length) reasons.push(...iss.map(x => `issue:${x.layer}@${x.r},${x.c}:${x.reason}`));
+    const s = stats(v);
+    if (!s.canDeploy) reasons.push('cannot_deploy');
+    if (s.blocked.length) reasons.push(...s.blocked.map(x => `blocked:${x.id}@${x.r},${x.c}`));
+    if (s.overloadKg) reasons.push('overload');
+    const floor = floorRow(v), occBody = occ(v, 'body'), occSide = occ(v, 'side');
+    let chMin = K.COLS, chMax = -1, hullMin = K.COLS, hullMax = -1;
+    each(v, (cell, r, c, layer) => {
+      if (layer !== 'body') return;
+      const m = M[cell.id], f = fp(cell.id);
+      if (m.layer === 'chassis') { chMin = Math.min(chMin, c); chMax = Math.max(chMax, c + f.w - 1); }
+      else if (m.layer === 'body') { hullMin = Math.min(hullMin, c); hullMax = Math.max(hullMax, c + f.w - 1); }
+    });
+    const hullSpan = hullMax >= hullMin ? hullMax - hullMin + 1 : 0;
+    const armorIds = new Set(['plate', 'armor', 'armor_heavy', 'buffer_armor']);
+    each(v, (cell, r, c, layer) => {
+      if (layer !== 'body') return;
+      const m = M[cell.id], f = fp(cell.id);
+      if (!allowChassisArmor && armorIds.has(cell.id) && r + f.h > floor) {
+        reasons.push(`armor_on_chassis_row:${cell.id}@${r},${c}`);
+      }
+      if (SA.isGun(cell.id) && m.arc === 'low') {
+        let occluded = false;
+        for (let rr = r; rr < r + f.h && !occluded; rr++) {
+          for (let cc = c + f.w; cc < K.COLS; cc++) {
+            const b = occBody[rr][cc], sd = occSide[rr][cc];
+            if ((b && b.cell !== cell && alive(b.cell)) || (sd && sd.cell !== cell && alive(sd.cell))) {
+              occluded = true; break;
+            }
+          }
+        }
+        if (occluded) reasons.push(`direct_gun_occluded:${cell.id}@${r},${c}`);
+        if (chMin < K.COLS && c < chMin) reasons.push(`direct_gun_behind_chassis:${cell.id}@${r},${c}`);
+        const gunFront = c + f.w - 1;
+        if (hullSpan >= 3 && gunFront < hullMin + Math.floor((hullSpan - 1) / 2)) {
+          reasons.push(`direct_gun_rear_half:${cell.id}@${r},${c}`);
+        }
+        if (hullSpan >= 4 && c === hullMin && hullMax - gunFront >= 2) {
+          reasons.push(`direct_gun_rear_edge:${cell.id}@${r},${c}`);
+        }
+        if (strictFront && hullSpan >= 3) {
+          const minFront = Math.max(hullMin + Math.ceil(hullSpan / 2), hullMax - 1, chMax - 1);
+          if (gunFront < minFront) reasons.push(`direct_gun_not_front:${cell.id}@${r},${c}`);
+        }
+      }
+    });
+    return { ok: reasons.length === 0, reasons };
+  }
+
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
   const hullList = () => HULL_LIST.map(hull => ({ ...hull, envelope: { ...hull.envelope }, weapon: hull.weapon && { ...hull.weapon, allow: hull.weapon.allow && [...hull.weapon.allow] } }));
   const vehicleHullMap = () => ({ ...VEHICLE_HULLS });
-  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap };
+  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance };
 })();

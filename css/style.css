@@ -4941,13 +4941,18 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
 }
 .settings-cat-box {
   display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px dashed rgba(212, 166, 90, 0.35);
+}
+.settings-cat-top {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding-top: 8px;
-  margin-top: 2px;
-  border-top: 1px dashed rgba(212, 166, 90, 0.35);
 }
 .settings-cat-lb {
   color: #ffe39e;
@@ -4956,6 +4961,11 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
 .settings-cat-desc {
   font-size: 12px;
   color: #c7b593;
+}
+.settings-cat-bed-hint {
+  font-size: 11px;
+  color: #a99778;
+  line-height: 1.4;
 }
 
 /* ---------- 夺冠加冕大结局演出与华丽通关视觉奖励（js/victory-finale.js）---------- */
@@ -5982,6 +5992,9 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
 }
 .mat-shop-card.mat-wootz { border-color: #7c5ea6; background: linear-gradient(180deg, #2b2336, #1d1824); }
 .mat-shop-card.mat-aether { border-color: #3f9aa8; background: linear-gradient(180deg, #1b2f36, #142228); }
+.mat-shop-card.mat-catbed { border-color: #b57b42; background: linear-gradient(180deg, #322417, #221810); }
+.mat-shop-card.mat-catbed .mat-card-ico { color: #ffd48a; }
+.mat-shop-card.mat-catbed.is-full { border-color: #6f9458; }
 .mat-shop-card.is-locked { opacity: 0.72; filter: grayscale(0.35); }
 .mat-card-top { display: flex; align-items: center; gap: 10px; }
 .mat-card-ico { font-size: 22px; width: 32px; text-align: center; }

@@ -3149,55 +3149,105 @@ SA.BattleView.create = function createBattleView(api) {
         dg.fillStyle = gr; dg.fillRect(rx, ry, rw, rh);
       }
     }
-    // Boss 战专属：界面顶部顶满全屏的超长总血条 + 金色破盾刻度线
-    if (B.e && B.e.boss && !B.opening && !B.intro) drawBossTopBar();
+    // Boss 战专属：界面顶部顶满全屏的超长总血条 + 金色破盾刻度线；鼠标悬停驾驶舱时浮现极简「Boss 保护」小字
+    if (B.e && B.e.boss && !B.opening && !B.intro) {
+      drawBossTopBar();
+      if (!B.e.bossShieldBroken && bossShieldHover) drawBossShieldHoverTag(bossShieldHover);
+    }
   }
 
   let bossBarTrail = 1;
   const bossShieldHits = [];
   let bossShieldCueAt = -99;
-  // 克制的贴合像素护盾层：平时仅在驾驶舱表面覆盖极微弱的冷银蓝镀膜与偶发微光；
-  // 炮弹命中时在模块范围内触发高频护盾闪烁、像素菱格能量纹与弹着点扩散波纹。
+  let bossShieldHover = null;
+  function drawBossShieldHoverTag(info) {
+    const cam = B.cam;
+    if (!cam) return;
+    const sx = (info.cx - cam.x) * cam.z;
+    const sy = (info.topY - cam.y) * cam.z - 10;
+    const label = SA.I18N?.lang === 'en' ? 'Boss Guard' : 'Boss 保护';
+    dg.save();
+    dg.font = '700 11px "Microsoft YaHei", SimSun, serif';
+    const tw = Math.ceil(dg.measureText(label).width);
+    const pw = tw + 14, ph = 18;
+    const bx = Math.round(clamp(sx - pw / 2, 6, W - pw - 6));
+    const by = Math.round(clamp(sy - ph, 42, H - ph - 6));
+    dg.fillStyle = 'rgba(18, 13, 8, 0.78)';
+    dg.fillRect(bx, by, pw, ph);
+    dg.strokeStyle = 'rgba(245, 206, 114, 0.72)';
+    dg.lineWidth = 1;
+    dg.strokeRect(bx + 0.5, by + 0.5, pw - 1, ph - 1);
+    dg.fillStyle = '#ffe59c';
+    dg.textAlign = 'center';
+    dg.textBaseline = 'middle';
+    dg.fillText(label, bx + pw / 2, by + ph / 2 + 0.5);
+    dg.restore();
+  }
+  // 高级克制的贴合像素护盾层：
+  // 1) 平时仅在驾驶舱表面覆盖极淡的镀膜微光，与普通部件拉开细微质感；
+  // 2) 鼠标/准星挪上去时触发柔和金色护盾微闪烁，并在上方浮现一行简洁的「Boss 保护」小字；
+  // 3) 炮弹命中时触发耀眼的金白能量护盾闪烁、像素菱格与弹着点扩散波纹。
   function drawBossCockpitShield(e, t) {
-    // 清理过期的护盾受击闪烁记录
+    bossShieldHover = null;
     for (let i = bossShieldHits.length - 1; i >= 0; i--) {
       if (t - bossShieldHits[i].at > bossShieldHits[i].dur) bossShieldHits.splice(i, 1);
     }
+    const aimPt = B.aim || (B.aimScreen && B.cam ? [B.aimScreen[0] / B.cam.z + B.cam.x, B.aimScreen[1] / B.cam.z + B.cam.y] : null);
     SA.V.each(e.v, (cell, r, c, layer) => {
       if (layer !== 'body' || !(cell.hp > 0) || !SA.isCockpit(cell.id)) return;
       const f = SA.fp(cell.id), [cx, cy] = modCenter(e, layer, r, c);
       const w = f.w * C, h = f.h * C;
       const hw = w / 2, hh = h / 2;
+      const hovered = !!aimPt && Math.abs(aimPt[0] - cx) <= hw + 2 && Math.abs(aimPt[1] - cy) <= hh + 2;
+      if (hovered) bossShieldHover = { cx, topY: cy - hh };
+
       g.save();
       g.translate(Math.round(cx), Math.round(cy));
-      // 严格裁切在驾驶舱本身像素轮廓内，彻底避免浮夸外框
       g.beginPath();
       g.rect(-hw, -hh, w, h);
       g.clip();
 
       // 1. 平时极微弱的强化镀膜贴层，仅与普通部件拉开细微质感差异
-      g.fillStyle = 'rgba(176, 224, 248, 0.08)';
+      g.fillStyle = 'rgba(218, 206, 172, 0.075)';
       g.fillRect(-hw, -hh, w, h);
 
-      // 极轻的周期性斜向镀膜反光（每 4.6 秒轻轻掠过一次）
       const sweep = ((t * 0.42 + (r * 0.37 + c * 0.19)) % 2.4);
       if (sweep < 0.7) {
         const p = sweep / 0.7;
         const sx = -hw - h + p * (w + h * 2);
-        g.strokeStyle = 'rgba(220, 244, 255, 0.14)';
+        g.strokeStyle = 'rgba(245, 232, 192, 0.14)';
         g.lineWidth = 2;
         g.beginPath();
         g.moveTo(sx, -hh - 2);
         g.lineTo(sx - hh * 1.1, hh + 2);
         g.stroke();
       }
-
-      // 贴内沿的 1px 极淡折射边
-      g.strokeStyle = 'rgba(200, 234, 252, 0.22)';
+      g.strokeStyle = 'rgba(232, 214, 162, 0.2)';
       g.lineWidth = 1;
       g.strokeRect(-hw + 0.5, -hh + 0.5, w - 1, h - 1);
 
-      // 2. 炮弹命中时的护盾闪烁（只对该受击驾驶舱强烈闪烁并扩散能量波纹）
+      // 2. 鼠标/准星挪上去时：柔和优雅的金色护盾微闪烁
+      if (hovered) {
+        const hpulse = 0.55 + 0.45 * Math.sin(t * 7.5);
+        g.fillStyle = `rgba(255, 214, 104, ${(0.12 + 0.08 * hpulse).toFixed(3)})`;
+        g.fillRect(-hw, -hh, w, h);
+        g.strokeStyle = `rgba(255, 226, 138, ${(0.18 + 0.14 * hpulse).toFixed(3)})`;
+        g.lineWidth = 1;
+        const step = 8;
+        g.beginPath();
+        for (let d = -h; d < w + h; d += step) {
+          g.moveTo(-hw + d, -hh);
+          g.lineTo(-hw + d - h, hh);
+          g.moveTo(-hw + d - h, -hh);
+          g.lineTo(-hw + d, hh);
+        }
+        g.stroke();
+        g.strokeStyle = `rgba(255, 224, 128, ${(0.52 + 0.28 * hpulse).toFixed(3)})`;
+        g.lineWidth = 1.25;
+        g.strokeRect(-hw + 0.6, -hh + 0.6, w - 1.2, h - 1.2);
+      }
+
+      // 3. 炮弹命中时的护盾能量闪烁（金白高能闪光 + 能量棱格 + 弹着点扩散波纹）
       let maxFlash = 0;
       for (const hit of bossShieldHits) {
         const sameCell = (hit.r === r && hit.c === c) || (hit.r == null && Math.hypot(hit.x - cx, hit.y - cy) <= Math.max(w, h));
@@ -3207,17 +3257,16 @@ SA.BattleView.create = function createBattleView(api) {
         const amp = Math.pow(1 - u, 1.45) * flicker;
         if (amp > maxFlash) maxFlash = amp;
 
-        // 弹着点扩散的护盾偏转冲击波纹
         const lx = clamp(hit.x - cx, -hw + 2, hw - 2);
         const ly = clamp(hit.y - cy, -hh + 2, hh - 2);
         const rad = 3 + u * Math.max(w, h) * 0.9;
-        g.strokeStyle = `rgba(210, 246, 255, ${(0.88 * amp).toFixed(3)})`;
+        g.strokeStyle = `rgba(255, 240, 182, ${(0.9 * amp).toFixed(3)})`;
         g.lineWidth = 1.6;
         g.beginPath();
         g.arc(lx, ly, rad, 0, Math.PI * 2);
         g.stroke();
         if (rad > 7) {
-          g.strokeStyle = `rgba(128, 214, 255, ${(0.52 * amp).toFixed(3)})`;
+          g.strokeStyle = `rgba(248, 198, 86, ${(0.58 * amp).toFixed(3)})`;
           g.lineWidth = 1;
           g.beginPath();
           g.arc(lx, ly, rad - 5, 0, Math.PI * 2);
@@ -3226,11 +3275,9 @@ SA.BattleView.create = function createBattleView(api) {
       }
 
       if (maxFlash > 0.01) {
-        // 受击护盾冷青白能量闪烁膜
-        g.fillStyle = `rgba(146, 224, 255, ${(0.42 * maxFlash).toFixed(3)})`;
+        g.fillStyle = `rgba(255, 222, 126, ${(0.42 * maxFlash).toFixed(3)})`;
         g.fillRect(-hw, -hh, w, h);
-        // 仅在受击瞬间浮现的像素斜向能量网格
-        g.strokeStyle = `rgba(228, 250, 255, ${(0.46 * maxFlash).toFixed(3)})`;
+        g.strokeStyle = `rgba(255, 246, 206, ${(0.52 * maxFlash).toFixed(3)})`;
         g.lineWidth = 1;
         const step = 7;
         g.beginPath();
@@ -3241,13 +3288,32 @@ SA.BattleView.create = function createBattleView(api) {
           g.lineTo(-hw + d, hh);
         }
         g.stroke();
-        // 受击时提亮的护盾内沿闪光
-        g.strokeStyle = `rgba(232, 252, 255, ${(0.92 * maxFlash).toFixed(3)})`;
+        g.strokeStyle = `rgba(255, 248, 214, ${(0.94 * maxFlash).toFixed(3)})`;
         g.lineWidth = 1.5;
         g.strokeRect(-hw + 0.75, -hh + 0.75, w - 1.5, h - 1.5);
       }
       g.restore();
     });
+  }
+
+  function measureBossBarY() {
+    if (!cv || !cv.isConnected) return 76;
+    const cvRect = cv.getBoundingClientRect();
+    if (!cvRect.height) return 76;
+    let overlayBottom = 0;
+    const topEl = hud.top;
+    if (topEl && topEl.isConnected && !topEl.hidden && topEl.style.display !== 'none') {
+      const r = topEl.getBoundingClientRect();
+      if (r.height > 0) overlayBottom = Math.max(overlayBottom, r.bottom - cvRect.top);
+    }
+    const gearEl = hud.stage?.querySelector?.('.bt-settings, .bt-settings-fallback');
+    if (gearEl && gearEl.isConnected) {
+      const r = gearEl.getBoundingClientRect();
+      if (r.height > 0) overlayBottom = Math.max(overlayBottom, r.bottom - cvRect.top);
+    }
+    const scaleY = H / cvRect.height;
+    const y = overlayBottom > 0 ? Math.round(overlayBottom * scaleY + 14) : 16;
+    return clamp(y, 16, 136);
   }
 
   function drawBossTopBar() {
@@ -3257,69 +3323,70 @@ SA.BattleView.create = function createBattleView(api) {
     SA.V.each(e.v, (cell) => { if (cell && cell.hp > 0) cur += Math.max(0, cell.hp); });
     const ratio = clamp(cur / Math.max(1, e.startHp), 0, 1);
     bossBarTrail = bossBarTrail < ratio ? ratio : bossBarTrail + (ratio - bossBarTrail) * 0.08;
-    const padX = 16, barY = 8, barW = W - padX * 2, barH = 22;
-    const en = SA.I18N?.lang === 'en';
+    const padX = 28, barY = hud.bossBarY ?? 76, barW = W - padX * 2, barH = 14;
     dg.save();
-    // 顶部暗底衬条与维多利亚黄铜外框
-    dg.fillStyle = 'rgba(18, 12, 8, 0.88)';
-    dg.fillRect(padX - 4, barY - 4, barW + 8, barH + 22);
+    // 极简全幅超长 Boss 血条：位于顶部名牌与计时鼓下方，不附加冗余说明文字
+    dg.fillStyle = 'rgba(8, 6, 5, 0.52)';
+    dg.fillRect(padX - 4, barY - 2, barW + 8, barH + 8);
+    // 暗铁外框与维多利亚黄铜内框
+    dg.fillStyle = '#0d1016';
+    dg.fillRect(padX - 4, barY - 4, barW + 8, barH + 8);
     dg.strokeStyle = '#c89b4b';
     dg.lineWidth = 2;
-    dg.strokeRect(padX - 4, barY - 4, barW + 8, barH + 22);
-    // 血槽底色
-    dg.fillStyle = '#241210';
+    dg.strokeRect(padX - 2, barY - 2, barW + 4, barH + 4);
+    // 血槽底色与顶沿微暗槽影
+    dg.fillStyle = '#200e0e';
     dg.fillRect(padX, barY, barW, barH);
+    dg.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    dg.fillRect(padX, barY, barW, 3);
     // 掉血拖尾残影
     if (bossBarTrail > ratio) {
-      dg.fillStyle = '#f5d27a';
+      dg.fillStyle = '#f2cc72';
       dg.fillRect(padX, barY, Math.round(barW * bossBarTrail), barH);
     }
     // 实时总血量绯红渐变
     const fillW = Math.round(barW * ratio);
     if (fillW > 0) {
       const grd = dg.createLinearGradient(padX, barY, padX, barY + barH);
-      grd.addColorStop(0, e.bossShieldBroken ? '#ff5938' : '#d62822');
-      grd.addColorStop(0.55, e.bossShieldBroken ? '#c92218' : '#9c1414');
+      grd.addColorStop(0, e.bossShieldBroken ? '#ff5c38' : '#e03026');
+      grd.addColorStop(0.55, e.bossShieldBroken ? '#cf2419' : '#a31515');
       grd.addColorStop(1, '#5c0909');
       dg.fillStyle = grd;
       dg.fillRect(padX, barY, fillW, barH);
-      dg.fillStyle = 'rgba(255, 224, 170, 0.22)';
-      dg.fillRect(padX, barY + 1, fillW, 4);
+      dg.fillStyle = 'rgba(255, 224, 175, 0.26)';
+      dg.fillRect(padX, barY + 1, fillW, 3);
     }
-    // 驾驶舱护甲破盾刻度线（金色竖线 + 小盾牌标记）
+    // 无文字破盾刻度（极简黄铜竖刻线与小菱钉）
     const br = clamp(e.bossBreakRatio || 0.5, 0.1, 0.9);
     const markX = Math.round(padX + barW * br);
-    dg.strokeStyle = e.bossShieldBroken ? 'rgba(180, 160, 120, 0.38)' : '#ffe17a';
+    dg.strokeStyle = e.bossShieldBroken ? 'rgba(200, 170, 120, 0.24)' : '#ffe17a';
     dg.lineWidth = 2;
     dg.beginPath(); dg.moveTo(markX, barY - 2); dg.lineTo(markX, barY + barH + 2); dg.stroke();
     if (!e.bossShieldBroken) {
+      dg.fillStyle = '#18100a';
+      dg.beginPath();
+      dg.moveTo(markX, barY - 6);
+      dg.lineTo(markX + 5, barY - 1);
+      dg.lineTo(markX, barY + 4);
+      dg.lineTo(markX - 5, barY - 1);
+      dg.closePath();
+      dg.fill();
       dg.fillStyle = '#ffe17a';
       dg.beginPath();
       dg.moveTo(markX, barY - 4);
-      dg.lineTo(markX + 5, barY + 1);
-      dg.lineTo(markX, barY + 6);
-      dg.lineTo(markX - 5, barY + 1);
+      dg.lineTo(markX + 3, barY - 1);
+      dg.lineTo(markX, barY + 2);
+      dg.lineTo(markX - 3, barY - 1);
       dg.closePath();
       dg.fill();
     }
-    // 血条内框高光
+    // 左右两端铜铆钉收口
+    dg.fillStyle = '#e5bd6c';
+    dg.fillRect(padX - 6, barY + Math.floor(barH / 2) - 2, 4, 4);
+    dg.fillRect(padX + barW + 2, barY + Math.floor(barH / 2) - 2, 4, 4);
     dg.strokeStyle = '#6e4e22';
     dg.lineWidth = 1;
-    dg.strokeRect(padX, barY, barW, barH);
-    // 下方文字行：左 Boss 名称，右破盾状态 + 百分比
-    const textY = barY + barH + 13;
-    dg.font = '800 12px "Microsoft YaHei", sans-serif';
-    dg.textBaseline = 'middle';
-    dg.textAlign = 'left';
-    dg.fillStyle = '#ffe5a3';
-    dg.fillText(`★ BOSS · ${e.name || 'BOSS'}`, padX + 2, textY);
-    dg.textAlign = 'right';
-    const pct = `${Math.ceil(ratio * 100)}%`;
-    const statusTxt = e.bossShieldBroken
-      ? (en ? `⚡ CAB EXPOSED · ${pct}` : `⚡ 驾驶舱护甲已碎 · ${pct}`)
-      : (en ? `🛡 CAB ARMORED (Break ${Math.round(br * 100)}%) · ${pct}` : `🛡 驾驶舱护甲保护（${Math.round(br * 100)}%破盾）· ${pct}`);
-    dg.fillStyle = e.bossShieldBroken ? '#ff9d70' : '#f5d98c';
-    dg.fillText(statusTxt, padX + barW - 2, textY);
+    dg.strokeRect(padX + 0.5, barY + 0.5, barW - 1, barH - 1);
     dg.restore();
   }
   // 读战斗副本的上限，包含材质、关卡和赛季的修正。升旗期间战斗时钟暂停，接着用升旗用时收牌。
@@ -6521,7 +6588,7 @@ SA.BattleView.create = function createBattleView(api) {
     SA.Scenes.beginAnimals?.();
     RV = isRoute() && SA.RouteView ? SA.RouteView.make({ getB: () => B, groundAt, frontEdge, GROUND, W, H }) : null;
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];
-    bossShieldHits.length = 0; bossShieldCueAt = -99; bossBarTrail = 1;
+    bossShieldHits.length = 0; bossShieldCueAt = -99; bossBarTrail = 1; bossShieldHover = null;
     const preview = !SA.RELEASE && opts.openingDuel && SA.queenPreview;
     const sound = !preview || (opts.queenMix && opts.queenMix !== 'reference');
     BA = sound && SA.BattleAudio && SA.Audio ? SA.BattleAudio.make({ getB: () => B, scene: BD, clockRemaining: api.clockRemaining }) : null;
@@ -6861,6 +6928,8 @@ SA.BattleView.create = function createBattleView(api) {
     if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
     DPX = bw / W;
     if (hud.dash) hud.dash.style.width = touch ? '' : `${Math.max(cw, Math.min(wrap.clientWidth, 1040))}px`;   // 仪表台和画面一样宽，窄屏时最少 1040
+    hud.bossBarY = measureBossBarY();
+    requestAnimationFrame(() => { if (cv && cv.isConnected) hud.bossBarY = measureBossBarY(); });
   }
 
   return {

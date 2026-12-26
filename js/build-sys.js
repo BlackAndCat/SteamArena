@@ -207,3 +207,5 @@ SA.BUILD_SYS += '+license5-early-material-tiers'; // 五级资格证逐级解锁
 SA.BUILD_SYS += '+fix-indirect-row0-crash-hull-fallback-victorian-cert'; // 修复旧档/自由蓝图选中抛射武器（小臼炮等）时顶行r=0访问body[-1]导致蓝图崩溃变空白的严重Bug；切车体预设缺履带时自动回退现有底盘并防清空回滚；1870年代英国纯数字执业编号与年份迁移；扩格全面更名为扩增空间。
 SA.BUILD_SYS += '+light-hull-allows-mortar-s-detailed-hull-reasons'; // 允许轻武器车体安装轻型抛射武器（小臼炮mortar_s）并为布狄卡型开放抛射许可；车体框架拒装文案细化为带车体名、上限数值与解决建议的精准说明。
 SA.BUILD_SYS += '+boss-shield-hit-coords'; // Boss驾驶舱受击事件携带精确弹着坐标与格位，支撑局部护盾闪烁波纹反馈。
+SA.BUILD_SYS += '+auto-car-compliance'; // 自动构车与商业赛补强严格合规校验：禁履带行挂甲、禁车尾直射火炮、强制直射全高射界净空并升级存档构筑版本号。
+SA.BUILD_SYS += '+full-height-direct-and-full-top-indirect-clearance+cat-beds'; // 所有直射火炮（1~3格）占用全高度行正前方均不可遮挡、所有抛射火炮正上方全高度均不可遮挡（可摆放但无法开火）；新增工作室3个猫窝购买与存档状态。
