@@ -26,7 +26,7 @@ SA.Editor = (() => {
   // 关卡车工作台共用编辑器，但其分类选择不写入普通游戏车间的偏好。
   const stageWorkbench = () => !!document.querySelector('#assembly-screen > #screen');
   function saveCat() { if (stageWorkbench()) return; try { localStorage.setItem('steam_arena_cat_v1', st.cat || ''); } catch (e) { /* ignore */ } }
-  let cv, g, stage, tipEl, partPopEl, hullTagEl, hullModalEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockTabsEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
+  let cv, g, stage, tipEl, partPopEl, hullTagEl, hullModalEl, licCrestEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockTabsEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
   // 画布坐标缓存由 fit() 失效，拖拽期间按短时限刷新，避免每个 pointermove 都触发布局读取。
   let cachedRect = null, rectAt = 0;
   // 横屏只搬动既有节点，保留按钮、拖拽事件与选件状态；方向监听在模块初始化时仅注册一次。
@@ -270,7 +270,8 @@ SA.Editor = (() => {
     exitsEl = h('div', { class: 'ed-exits' }, repairEl, leverEl);
     partPopEl = h('div', { class: 'ed-part-pop', hidden: true });
     hullTagEl = h('div', { class: 'ed-hull-tag', hidden: true });
-    stage = h('div', { class: 'ed-stage' }, cv, viewEl, tipEl, partPopEl, hullTagEl, upCursor,
+    licCrestEl = h('button', { type: 'button', class: 'ed-lic-crest', hidden: true });
+    stage = h('div', { class: 'ed-stage' }, cv, licCrestEl, viewEl, tipEl, partPopEl, hullTagEl, upCursor,
       !SA.RELEASE ? h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?') : null);
     if (st.history) {
       const title = SA.Config.text('editor_undo_layout');
@@ -793,7 +794,7 @@ SA.Editor = (() => {
       if (res?.ok) {
         SA.WarAudio?.ui('upgrade');
         const en = SA.I18N?.lang === 'en';
-        SA.UI.toast(en ? `Welded expansion slot (-${money(res.price)}) · ${res.count}/${res.cap}` : `已焊接扩展格（-${money(res.price)}）· ${res.count}/${res.cap}`);
+        SA.UI.toast(en ? `Space expanded (-${money(res.price)}) · ${res.count}/${res.cap}` : `已扩增空间（-${money(res.price)}）· ${res.count}/${res.cap}`);
         changed();
         return;
       } else if (res?.reason) {
@@ -1572,26 +1573,40 @@ SA.Editor = (() => {
     renderAll(); invEl.scrollTop = 0;
     if (!mobileDrawerMode() && landscapeQuery.matches) landscapeScrollEl.scrollTop = 0;
   }
+  function renderLicenseCrest() {
+    if (!licCrestEl) return;
+    const showLic = !st.first && !stageWorkbench() && !routeMode() && SA.S.licenseLevel;
+    licCrestEl.hidden = !showLic;
+    if (!showLic) return;
+    const en = SA.I18N?.lang === 'en';
+    const licLv = SA.S.licenseLevel();
+    const licInfo = SA.S.licenseInfo(licLv);
+    const licPending = SA.S.pendingLicenses?.() || [];
+    const crestSrc = licInfo?.crest || 'assets/crest-lv1.png';
+    licCrestEl.className = `ed-lic-crest lv-${licLv}${licPending.length ? ' has-mail' : ''}${licLv === 0 ? ' is-unearned' : ''}`;
+    licCrestEl.style.setProperty('--lic-c', licInfo?.color || '#7c8894');
+    licCrestEl.title = licPending.length
+      ? (en ? 'New Royal License Ready — Click to Unseal!' : '有新的皇家资格证来函 · 点击拆封盖印！')
+      : (en ? 'Royal Heraldic Crests & Licenses' : '点击瞻仰五级皇家盾徽与执业资格证');
+    licCrestEl.onclick = () => (licPending.length ? openLicenseCertModal(licPending[0]) : openLicenseBookModal());
+    licCrestEl.innerHTML = '';
+    licCrestEl.append(
+      h('span', { class: 'crest-frame' },
+        h('img', { class: 'crest-img', src: crestSrc, alt: licInfo ? (en ? licInfo.sealEn : licInfo.seal) : '' }),
+        licPending.length ? h('span', { class: 'crest-mail-pip' },
+          h('img', { src: 'assets/royal-wax-seal.png', alt: '' })) : null),
+      h('span', { class: 'crest-ribbon' },
+        licInfo
+          ? `${licInfo.roman} ${en ? licInfo.nameEn : licInfo.name}`
+          : (en ? 'No Crest' : '查看盾徽')));
+  }
   function renderView() {
     viewEl.innerHTML = '';
     if (st.history) st.undoButton.hidden = !st.history.available();
     const compact = !stageWorkbench() && (compactQuery.matches || (bpOpen() && narrowTools.matches));
     viewEl.classList.toggle('compact-tools', compact);
     const en = SA.I18N?.lang === 'en';
-    const showLic = !st.first && !stageWorkbench() && !routeMode() && SA.S.licenseLevel;
-    const licLv = showLic ? SA.S.licenseLevel() : 0;
-    const licInfo = showLic ? SA.S.licenseInfo(licLv) : null;
-    const licPending = showLic ? (SA.S.pendingLicenses?.() || []) : [];
-    const licBtn = showLic ? h('button', {
-      type: 'button',
-      class: `btn small bp-btn lic-wall-badge lv-${licLv}${licPending.length ? ' has-mail' : ''}`,
-      style: licInfo ? `--lic-c:${licInfo.color}` : '',
-      title: en ? 'Royal Engineering Licenses' : '皇家执业资格证档案',
-      onclick: () => (licPending.length ? openLicenseCertModal(licPending[0]) : openLicenseBookModal()),
-    },
-      h('span', { class: 'lic-ico' }, licInfo ? licInfo.badge : '📜'),
-      h('span', { class: 'lic-tx' }, licInfo ? `${licInfo.roman} ${en ? licInfo.nameEn : licInfo.name}` : (en ? 'No License' : '无执照')),
-      licPending.length ? h('span', { class: 'lic-mail-dot' }, '✉') : null) : null;
+    renderLicenseCrest();
 
     const v = veh(), hull = SA.V.hullOf?.(v);
     const canExpand = !st.first && !stageWorkbench() && !routeMode() && hull && !hull.free && !v.hullLegacy && SA.S.hullExpandCap;
@@ -1601,12 +1616,11 @@ SA.Editor = (() => {
       type: 'button',
       class: `btn small bp-btn hull-expand-btn${st.expandMode ? ' on' : ''}`,
       'aria-pressed': String(!!st.expandMode),
-      title: en ? 'Weld extra expansion slots onto this hull with coins' : '花费英镑为当前车体框架焊接扩展格子',
+      title: en ? 'Expand build space around this hull with coins' : '花费英镑为当前车体框架扩增空间',
       onclick: () => { st.expandMode = !st.expandMode; st.sel = st.pick = null; st.up = false; renderAll(); }
-    }, `⊞ ${en ? 'Expand' : '扩格'} ${expCnt}/${expCap}`) : null;
+    }, `⊞ ${en ? 'Expand Space' : '扩增空间'} ${expCnt}/${expCap}`) : null;
 
     viewEl.append(...[
-      licBtn,
       has('side') ? layerButton(compact) : null,
       expBtn,
       bpOpen() ? h('button', { class: `btn small bp-btn bp-switch ${st.dock === 'bps' ? 'on' : ''}`,
@@ -2145,7 +2159,7 @@ SA.Editor = (() => {
     if (effect.moveSpreadCut) parts.push(en ? `Move Spread -${pct(effect.moveSpreadCut)}` : `移动散布 -${pct(effect.moveSpreadCut)}`);
     if (effect.heavyDmg) parts.push(en ? `Heavy DMG +${pct(effect.heavyDmg)}` : `重炮伤害 +${pct(effect.heavyDmg)}`);
     if (effect.rapidDmg) parts.push(en ? `Rapid DMG +${pct(effect.rapidDmg)}` : `速射伤害 +${pct(effect.rapidDmg)}`);
-    if (effect.expandDiscount) parts.push(en ? `Expand Cost -${pct(effect.expandDiscount)}` : `扩格费 -${pct(effect.expandDiscount)}`);
+    if (effect.expandDiscount) parts.push(en ? `Space Expand Cost -${pct(effect.expandDiscount)}` : `扩增空间费 -${pct(effect.expandDiscount)}`);
     if (effect.wootzHp) parts.push(en ? `Wootz HP +${pct(effect.wootzHp)}` : `乌兹钢耐久 +${pct(effect.wootzHp)}`);
     if (effect.wootzArmor) parts.push(en ? `Wootz Armor +${pct(effect.wootzArmor)}` : `乌兹钢护甲 +${pct(effect.wootzArmor)}`);
     if (effect.wootzDmg) parts.push(en ? `Wootz DMG +${pct(effect.wootzDmg)}` : `乌兹钢伤害 +${pct(effect.wootzDmg)}`);
@@ -2748,10 +2762,12 @@ SA.Editor = (() => {
       class: 'lic-letter-fly',
       onclick: () => { flyer.remove(); licFlyEl = null; openLicenseCertModal(lv); }
     },
-      h('span', { class: 'lic-env-wax' }, '⚜'),
+      h('span', { class: 'lic-env-flap', 'aria-hidden': 'true' }),
+      h('span', { class: 'lic-env-wax' },
+        h('img', { src: 'assets/royal-wax-seal.png', alt: '' })),
       h('span', { class: 'lic-env-body' },
-        h('b', {}, en ? 'Royal Engineering Dispatch!' : '皇家工程委员会来函！'),
-        h('small', {}, en ? `License ${lic.roman} · ${lic.nameEn} — Click to unseal` : `${lic.roman} 级「${lic.name}」授证通知 · 点击拆封`)));
+        h('b', {}, en ? 'Royal Engineering Dispatch!' : '皇家工程委员会羊皮来函！'),
+        h('small', {}, en ? `License ${lic.roman} · ${lic.nameEn} — Click to unseal` : `${lic.roman} 级「${lic.name}」授证函 · 点击拆封`)));
     document.body.append(flyer);
     licFlyEl = flyer;
   }
@@ -2762,36 +2778,73 @@ SA.Editor = (() => {
     const en = SA.I18N?.lang === 'en';
     const already = (d()?.license?.claimed || []).includes(lv);
     const rec = d()?.license?.records?.[lv];
-    let stamped = already;
+    const regNo = d()?.license?.regNo || 6418;
+    const estYear = rec?.year || (1872 + lv);
+    let stamped = already, stamping = false;
     const certBox = h('div', { class: `lic-cert-paper${stamped ? ' is-stamped' : ''}`, style: `--lic-c:${lic.color}` });
+    const serialEl = h('span', {},
+      en ? `Cert. No. ${String(rec?.serial || ('No. ' + regNo)).replace(/^No\.\s*/, '')}`
+         : `执业编号：第 ${String(rec?.serial || ('No. ' + regNo)).replace(/^No\.\s*/, '')} 号`);
+    const dateEl = h('span', {},
+      en ? `Issued: A.D. ${estYear}` : `颁证年份：${estYear} 年`);
+    const buildWaxImpression = (animate = false) => {
+      const wrap = h('span', { class: `lic-wax-seal${animate ? ' is-fresh' : ''}` },
+        h('img', { class: 'lic-wax-img', src: 'assets/royal-wax-seal.png', alt: '' }));
+      if (animate) {
+        for (let i = 0; i < 8; i++) {
+          const ang = (Math.PI * 2 * i) / 8 + 0.25;
+          const dx = Math.round(Math.cos(ang) * (28 + (i % 2) * 10));
+          const dy = Math.round(Math.sin(ang) * (28 + ((i + 1) % 2) * 10));
+          wrap.append(h('i', { class: 'wax-spark', style: `--dx:${dx}px;--dy:${dy}px` }));
+        }
+      }
+      return wrap;
+    };
     const stampBtn = h('button', {
       type: 'button',
       class: `lic-stamp-zone${stamped ? ' stamped' : ''}`,
       onclick: () => {
-        if (stamped) return;
-        const result = SA.S.claimLicense?.(lv);
-        if (!result) return;
-        stamped = true;
-        certBox.classList.add('is-stamped', 'shake-hit');
-        stampBtn.classList.add('stamped');
-        stampBtn.innerHTML = '';
-        stampBtn.append(
-          h('span', { class: 'lic-wax-seal' }, lic.badge),
-          h('small', {}, en ? 'ROYAL SEALED' : '皇家御印已落'));
-        SA.WarAudio?.ui('upgrade');
-        SA.UI?.topbar?.();
-        renderAll();
-        if (result.unlockedMat) {
-          SA.UI?.toast?.(en
-            ? `Unlocked ${result.unlockedMat.name} forging! Click any mounted part or "Upgrade Material" above the blueprint.`
-            : `已解锁【${result.unlockedMat.name}】材质锻造！选中车上部件或点击画布上方「升级材质」即可升材`);
-        }
-        closeBtn.textContent = en ? 'Mount Badge in Workshop' : '收起证书 · 悬挂徽章';
-        closeBtn.classList.add('primary');
-        closeBtn.disabled = false;
+        if (stamped || stamping) return;
+        stamping = true;
+        stampBtn.classList.add('is-pressing');
+        const handleImg = h('img', { class: 'lic-stamp-handle', src: 'assets/royal-stamp-handle.png', alt: '' });
+        stampBtn.append(handleImg);
+        // 180ms 印头按压落纸瞬间：扣章入账 + 震动反馈 + 火漆挤压摊开 + 飞溅微粒
+        setTimeout(() => {
+          const result = SA.S.claimLicense?.(lv);
+          if (!result) { stamping = false; stampBtn.classList.remove('is-pressing'); handleImg.remove(); return; }
+          stamped = true;
+          const rNo = String(result.record?.serial || ('No. ' + regNo)).replace(/^No\.\s*/, '');
+          const rYr = result.record?.year || estYear;
+          serialEl.textContent = en ? `Cert. No. ${rNo}` : `执业编号：第 ${rNo} 号`;
+          dateEl.textContent = en ? `Issued: A.D. ${rYr}` : `颁证年份：${rYr} 年`;
+          certBox.classList.add('is-stamped', 'shake-hit');
+          stampBtn.classList.add('stamped');
+          stampBtn.querySelector('.lic-stamp-prompt')?.remove();
+          stampBtn.insertBefore(buildWaxImpression(true), handleImg);
+          stampBtn.insertBefore(h('small', {}, en ? 'ROYAL SEALED' : '皇家御印已落'), handleImg);
+          SA.WarAudio?.ui('upgrade');
+          SA.UI?.topbar?.();
+          renderAll();
+          closeBtn.textContent = en ? 'Mount Crest in Workshop' : '收起证书 · 悬挂盾徽';
+          closeBtn.classList.add('primary');
+          closeBtn.disabled = false;
+          if (result.unlockedMat) {
+            setTimeout(() => {
+              SA.UI?.toast?.(en
+                ? `Unlocked ${result.unlockedMat.name} forging! Click any mounted part or "Upgrade Material" above the blueprint.`
+                : `已解锁【${result.unlockedMat.name}】材质锻造！选中车上部件或点击画布上方「升级材质」即可升材`);
+            }, 340);
+          }
+          setTimeout(() => {
+            handleImg.remove();
+            stampBtn.classList.remove('is-pressing');
+            stamping = false;
+          }, 560);
+        }, 180);
       }
     },
-      stamped ? h('span', { class: 'lic-wax-seal' }, lic.badge) : h('span', { class: 'lic-stamp-prompt' }, en ? 'CLICK TO AFFIX\nROYAL WAX SEAL' : '点击亲手盖下\n皇家火漆钢印'),
+      stamped ? buildWaxImpression(false) : h('span', { class: 'lic-stamp-prompt' }, en ? 'CLICK TO PRESS\nROYAL WAX SEAL' : '点击亲手按压\n皇家火漆御印'),
       stamped ? h('small', {}, en ? 'ROYAL SEALED' : '皇家御印已落') : null);
 
     const closeBtn = h('button', {
@@ -2803,7 +2856,7 @@ SA.Editor = (() => {
         const more = SA.S.pendingLicenses?.() || [];
         if (more.length) setTimeout(() => maybeShowLicenseFlyer(), 260);
       }
-    }, stamped ? (en ? 'Close Charter' : '收起证书') : (en ? 'Stamp Wax Seal First' : '请先点击右下角盖下火漆印'));
+    }, stamped ? (en ? 'Close Charter' : '收起证书') : (en ? 'Press Royal Wax Seal First' : '请先点击右下角按压火漆御印'));
 
     const giftHull = lic.giftHull ? SA.S.hullInfo?.(lic.giftHull) : null;
     const unlockMatObj = lic.unlockMat ? SA.MATS?.[lic.unlockMat] : null;
@@ -2816,17 +2869,17 @@ SA.Editor = (() => {
 
     certBox.append(
       h('div', { class: 'lic-cert-head' },
-        h('div', { class: 'lic-emblem-ring' },
-          h('span', { class: 'lic-emblem-ico' }, lic.badge),
+        h('div', { class: 'lic-crest-emblem' },
+          h('img', { class: 'lic-crest-emblem-img', src: lic.crest || 'assets/crest-lv1.png', alt: en ? lic.sealEn : lic.seal }),
           h('span', { class: 'lic-emblem-roman' }, lic.roman)),
         h('div', { class: 'lic-cert-titles' },
-          h('small', {}, en ? 'ROYAL STEAM ARENA ENGINEERING COMMITTEE' : '维多利亚皇家蒸汽竞技场工程委员会'),
+          h('small', {}, en ? 'ROYAL STEAM ARENA ENGINEERING COMMITTEE · LONDON' : '维多利亚皇家蒸汽竞技场工程委员会 · 伦敦'),
           h('h2', {}, `${lic.roman} · ${en ? lic.nameEn : lic.name}`),
           h('span', { class: 'lic-seal-sub' }, en ? lic.sealEn : lic.seal))),
       h('div', { class: 'lic-cert-body' },
         h('p', { class: 'lic-cert-oath' }, en
-          ? `Be it known that the workshop operating "${rec?.vehicleName || d()?.vehicle?.name || 'Prototype'}" has passed official certification and is hereby conferred the rank of ${lic.nameEn}.`
-          : `兹证明「${rec?.vehicleName || d()?.vehicle?.name || '一号原型机'}」所属工坊已通过官方定级考核，特颁授【${lic.name}】，准予在车间悬挂本级皇家执业徽章。`),
+          ? `Be it known that the workshop operating "${rec?.vehicleName || d()?.vehicle?.name || 'Prototype'}" has passed official examination and is hereby conferred the rank of ${lic.nameEn}, entitled to display this Royal Heraldic Crest.`
+          : `兹证明「${rec?.vehicleName || d()?.vehicle?.name || '一号原型机'}」所属工坊已通过官方定级考核，特颁授【${lic.name}】，准予在车间蓝图左上角悬挂本级皇家纹章盾徽。`),
         h('div', { class: 'lic-cert-gifts' },
           h('div', { class: 'lic-sec-lb' }, en ? 'CHARTER AWARDS' : '授证即时赠礼'),
           h('div', { class: 'lic-gift-row' }, ...giftChips)),
@@ -2834,9 +2887,7 @@ SA.Editor = (() => {
           h('div', { class: 'lic-sec-lb' }, en ? 'AUTHORIZED PRIVILEGES' : '正式授权特权'),
           h('ul', {}, ...(en ? lic.perksEn : lic.perks).map(p => h('li', {}, `✓ ${p}`))))),
       h('div', { class: 'lic-cert-foot' },
-        h('div', { class: 'lic-cert-meta' },
-          h('span', {}, `${en ? 'Charter No.' : '执照编号'}：${rec?.serial || 'RSA-PENDING'}`),
-          h('span', {}, `${en ? 'Issued' : '颁证日期'}：${rec?.date || new Date().toISOString().slice(0, 10)}`)),
+        h('div', { class: 'lic-cert-meta' }, serialEl, dateEl),
         stampBtn),
       h('div', { class: 'lic-cert-acts' }, closeBtn));
 
@@ -2854,16 +2905,18 @@ SA.Editor = (() => {
     const book = h('div', { class: 'lic-book-panel' },
       h('div', { class: 'lic-book-hd' },
         h('div', {},
-          h('h3', {}, en ? 'Royal Engineering License Registry (5 Ranks)' : '皇家执业资格证档案册（五级）'),
-          h('small', {}, en ? 'Each rank unlocks a higher material forging tier, plus free standard hulls, funds, rare ingots, and hull expansion caps.'
-            : '每级资格证均逐级解锁更高材质锻造（熟铁→钢→镀镍→乌兹钢→以太进阶），并赠制式车体、英镑、稀有材料与扩格上限。')),
+          h('h3', {}, en ? 'Royal Heraldic Crests & Licenses (5 Ranks)' : '皇家执业盾徽与资格证档案册（五级）'),
+          h('small', {}, en ? 'Each rank confers a distinct Victorian crest, unlocks a higher material forging tier, and grants standard hulls, funds, ingots, and space expansion caps.'
+            : '每级资格证均颁授专属维多利亚盾徽，逐级解锁更高材质锻造（熟铁→钢→镀镍→乌兹钢→以太进阶），并赠制式车体、英镑、稀有材料与扩增空间上限。')),
         h('button', { type: 'button', class: 'btn small', onclick: clearLicenseOverlay }, '✕')),
       h('div', { class: 'lic-book-list' }, ...catalog.map(lic => {
         const isClaimed = claimed.includes(lic.level);
         const isPend = pending.includes(lic.level);
         const rec = records[lic.level];
         return h('div', { class: `lic-book-row${isClaimed ? ' is-claimed' : isPend ? ' is-pending' : ''}`, style: `--lic-c:${lic.color}` },
-          h('div', { class: 'lic-book-ico' }, lic.badge, h('b', {}, lic.roman)),
+          h('div', { class: `lic-book-crest${isClaimed ? ' owned' : isPend ? ' pending' : ' locked'}` },
+            h('img', { src: lic.crest || 'assets/crest-lv1.png', alt: en ? lic.sealEn : lic.seal }),
+            h('b', {}, lic.roman)),
           h('div', { class: 'lic-book-info' },
             h('div', { class: 'lic-book-nm' },
               h('b', {}, en ? lic.nameEn : lic.name),
@@ -2872,7 +2925,7 @@ SA.Editor = (() => {
             rec ? h('div', { class: 'lic-book-rec' }, `${rec.serial} · ${rec.date} · ${rec.vehicleName}`) : null),
           h('div', { class: 'lic-book-act' },
             isPend
-              ? h('button', { type: 'button', class: 'btn small primary', onclick: () => openLicenseCertModal(lic.level) }, en ? 'Unseal & Stamp' : '拆封盖章')
+              ? h('button', { type: 'button', class: 'btn small primary', onclick: () => openLicenseCertModal(lic.level) }, en ? 'Unseal & Press' : '拆封盖印')
               : isClaimed
                 ? h('button', { type: 'button', class: 'btn small', onclick: () => openLicenseCertModal(lic.level) }, en ? 'Inspect' : '瞻仰证书')
                 : h('span', { class: 'lic-book-lock' }, en ? 'Locked' : '未达标')));

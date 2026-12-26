@@ -101,64 +101,82 @@ SA.S = (() => {
     for (const id of Object.keys(d.hullBlueprints)) if (!valid.has(id)) delete d.hullBlueprints[id];
   }
 
-  // ==================== 五级皇家执业资格证 · 商店材料页 · 车体金币焊接扩格 ====================
+  // ==================== 五级皇家执业资格证 · 商店材料页 · 车体金币扩增空间 ====================
   const LICENSES = [
     {
       level: 1, roman: 'Ⅰ', badge: '⚙', color: '#9aa8b4',
+      crest: 'assets/crest-lv1.png',
       name: '见习技师证', nameEn: 'Apprentice Permit',
-      seal: '生铁齿轮徽章', sealEn: 'Cast-Iron Gear Badge',
+      seal: '生铁齿轮盾徽', sealEn: 'Cast-Iron Gear Crest',
       giftHull: 'flatbed', money: 120, ingots: {}, unlockMat: 2,
       expandCap: 4, wootzQuota: 0, aetherQuota: 0,
       condText: '通过乡野第 3 场「铁铲号」毕业考核', condTextEn: 'Complete Stage 3 (Shovel) graduation match',
-      perks: ['提前解锁【熟铁】材质锻造与部件强化', '免费获赠 T1 进阶制式车体「平板型」', '奖励启动资金 £120', '开放 T1 车体采购与基础扩格上限（4 格）'],
-      perksEn: ['Early unlock: Wrought Iron material forging & part upgrades', 'Free T1 Standard Hull: Flatbed', 'Grant £120 workshop funds', 'Unlocks T1 hulls & 4 expansion slots'],
+      perks: ['提前解锁【熟铁】材质锻造与部件强化', '免费获赠 T1 进阶制式车体「平板型」', '奖励启动资金 £120', '开放 T1 车体采购与基础扩增空间上限（4 格）'],
+      perksEn: ['Early unlock: Wrought Iron material forging & part upgrades', 'Free T1 Standard Hull: Flatbed', 'Grant £120 workshop funds', 'Unlocks T1 hulls & 4 space expansion slots'],
       check: (cWins) => cWins >= 3,
     },
     {
       level: 2, roman: 'Ⅱ', badge: '⚖', color: '#e2ad4b',
+      crest: 'assets/crest-lv2.png',
       name: '蒸汽技师执照', nameEn: 'Steam Technician License',
-      seal: '黄铜卡尺徽章', sealEn: 'Brass Caliper Badge',
+      seal: '黄铜卡尺盾徽', sealEn: 'Brass Caliper Crest',
       giftHull: 'wellington', money: 260, ingots: { wootz: 2 }, unlockMat: 3,
       expandCap: 6, wootzQuota: 4, aetherQuota: 0,
       condText: '通过 3 场海选赛出线（或击败第 6 场「煤灰寡妇」）', condTextEn: 'Clear 3 Qualifiers (or defeat Stage 6 Soot Widow)',
-      perks: ['提前解锁【钢】材质锻造', '免费获赠 T2 制式车体「威灵顿型」', '奖励 £260 与 乌兹钢锭 ×2', '解锁商店「材料页」（乌兹钢锭限购 4 块）与扩格上限（6 格）'],
-      perksEn: ['Early unlock: Steel material forging', 'Free T2 Standard Hull: Wellington', 'Grant £260 & 2 Wootz Ingots', 'Unlocks Shop Materials tab (Wootz quota: 4) & 6 expansion slots'],
+      perks: ['提前解锁【钢】材质锻造', '免费获赠 T2 制式车体「威灵顿型」', '奖励 £260 与 乌兹钢锭 ×2', '解锁商店「材料页」（乌兹钢锭限购 4 块）与扩增空间上限（6 格）'],
+      perksEn: ['Early unlock: Steel material forging', 'Free T2 Standard Hull: Wellington', 'Grant £260 & 2 Wootz Ingots', 'Unlocks Shop Materials tab (Wootz quota: 4) & 6 space expansion slots'],
       check: (cWins, _hWins, _done, qualified) => !!qualified || cWins >= 4,
     },
     {
       level: 3, roman: 'Ⅲ', badge: '♛', color: '#8ac8e8',
+      crest: 'assets/crest-lv3.png',
       name: '首席工程师执照', nameEn: 'Chief Engineer Charter',
-      seal: '精钢冠冕徽章', sealEn: 'Steel Crown Badge',
+      seal: '精钢冠冕盾徽', sealEn: 'Steel Crown Crest',
       giftHull: 'royal_sovereign', money: 450, ingots: { wootz: 3, aether: 1 }, unlockMat: 4,
       expandCap: 9, wootzQuota: 10, aetherQuota: 3,
       condText: '击败第 10 场「码头齐射」（或冠军 4 胜且荣誉 6 胜）', condTextEn: 'Defeat Stage 10 (Dock Broadside) or 4 Crown + 6 Honor wins',
-      perks: ['提前解锁【镀镍】材质锻造', '免费获赠 T3 制式车体「皇家君主型」', '奖励 £450、乌兹钢锭 ×3 与 以太结晶 ×1', '商店材料页扩容（乌兹钢 10 / 首批以太 3）与扩格上限（9 格）'],
-      perksEn: ['Early unlock: Nickel-Plated material forging', 'Free T3 Standard Hull: Royal Sovereign', 'Grant £450, 3 Wootz & 1 Aether Crystal', 'Expands Shop Materials (Wootz 10 / Aether 3) & 9 expansion slots'],
+      perks: ['提前解锁【镀镍】材质锻造', '免费获赠 T3 制式车体「皇家君主型」', '奖励 £450、乌兹钢锭 ×3 与 以太结晶 ×1', '商店材料页扩容（乌兹钢 10 / 首批以太 3）与扩增空间上限（9 格）'],
+      perksEn: ['Early unlock: Nickel-Plated material forging', 'Free T3 Standard Hull: Royal Sovereign', 'Grant £450, 3 Wootz & 1 Aether Crystal', 'Expands Shop Materials (Wootz 10 / Aether 3) & 9 space expansion slots'],
       check: (cWins, hWins) => cWins >= 5 || (cWins >= 4 && hWins >= 6),
     },
     {
       level: 4, roman: 'Ⅳ', badge: '⚜', color: '#c492f2',
+      crest: 'assets/crest-lv4.png',
       name: '皇家特许匠师证', nameEn: 'Royal Master Artificer',
-      seal: '乌兹钢双翼徽章', sealEn: 'Wootz Winged Emblem',
+      seal: '乌兹钢双翼盾徽', sealEn: 'Wootz Winged Crest',
       giftHull: 'nelson', money: 750, ingots: { wootz: 3, aether: 2 }, unlockMat: 5,
       expandCap: 12, wootzQuota: 20, aetherQuota: 10,
       condText: '击败第 16 场「黄铜公爵」（或冠军 5 胜且荣誉 10 胜）', condTextEn: 'Defeat Stage 16 (Brass Duke) or 5 Crown + 10 Honor wins',
-      perks: ['提前解锁【乌兹钢】材质锻造', '免费获赠 T4 巨型制式车体「纳尔逊型」', '奖励 £750、乌兹钢锭 ×3 与 以太结晶 ×2', '商店材料页高额配额（乌兹钢 20 / 以太 10）与扩格上限（12 格）'],
-      perksEn: ['Early unlock: Wootz Steel material forging', 'Free T4 Heavy Hull: Nelson', 'Grant £750, 3 Wootz & 2 Aether Crystals', 'High Shop Material quotas (Wootz 20 / Aether 10) & 12 expansion slots'],
+      perks: ['提前解锁【乌兹钢】材质锻造', '免费获赠 T4 巨型制式车体「纳尔逊型」', '奖励 £750、乌兹钢锭 ×3 与 以太结晶 ×2', '商店材料页高额配额（乌兹钢 20 / 以太 10）与扩增空间上限（12 格）'],
+      perksEn: ['Early unlock: Wootz Steel material forging', 'Free T4 Heavy Hull: Nelson', 'Grant £750, 3 Wootz & 2 Aether Crystals', 'High Shop Material quotas (Wootz 20 / Aether 10) & 12 space expansion slots'],
       check: (cWins, hWins) => cWins >= 6 || (cWins >= 5 && hWins >= 10),
     },
     {
       level: 5, roman: 'Ⅴ', badge: '✦', color: '#ffe066',
+      crest: 'assets/crest-lv5.png',
       name: '维多利亚金印院士', nameEn: 'Victorian Gold-Seal Fellow',
-      seal: '皇家以太金印徽章', sealEn: 'Royal Aether Gold Seal',
+      seal: '皇家以太金印盾徽', sealEn: 'Royal Aether Gold Crest',
       giftHull: 'royal_free_frame', money: 1200, ingots: { wootz: 4, aether: 4 }, unlockMat: 7,
       expandCap: 20, wootzQuota: 999, aetherQuota: 999,
       condText: '击败最终卫冕冠军「维多利亚女王号」登顶', condTextEn: 'Defeat Queen Victoria to claim the Grand Championship',
-      perks: ['解锁终极【以太合金·进阶】材质锻造', '获颁「皇家工程院自由蓝图」', '奖励 £1,200、乌兹钢锭 ×4 与 以太结晶 ×4', '商店「材料页」全材料不限量采购与全额扩格上限（20 格）'],
-      perksEn: ['Unlocks ultimate Aether Alloy Plus forging', 'Grants Royal Engineering Free Blueprint', 'Grant £1,200, 4 Wootz & 4 Aether Crystals', 'Unlimited Shop Materials & full 20 expansion slots'],
+      perks: ['解锁终极【以太合金·进阶】材质锻造', '获颁「皇家工程院自由蓝图」', '奖励 £1,200、乌兹钢锭 ×4 与 以太结晶 ×4', '商店「材料页」全材料不限量采购与全额扩增空间上限（20 格）'],
+      perksEn: ['Unlocks ultimate Aether Alloy Plus forging', 'Grants Royal Engineering Free Blueprint', 'Grant £1,200, 4 Wootz & 4 Aether Crystals', 'Unlimited Shop Materials & full 20 space expansion slots'],
       check: (_cWins, _hWins, done) => !!done,
     },
   ];
+  // 维多利亚 1870 年代英国贸易部（Board of Trade）工程执业证书编号规范：
+  // 连续 4 位纯数字序列号（1862 年制度确立后至 1870s 常见于 6000–9800 号段），晋升沿用同一执业编号。
+  function ensureVictorianRegNo() {
+    d.license ||= { level: 0, claimed: [], pending: [], records: {} };
+    if (!Number.isInteger(d.license.regNo) || d.license.regNo < 6000 || d.license.regNo > 9999) {
+      const seed = ((d.wins || 0) * 73 + (d.battles || 0) * 31 + (d.rep || 0) * 17 + 418) % 3400;
+      d.license.regNo = 6100 + seed;
+    }
+    return d.license.regNo;
+  }
+  function victorianYearFor(lv) {
+    return 1872 + Math.max(1, Math.min(5, Number(lv) || 1));
+  }
   function syncLicenseMaterials() {
     if (!d?.camp || !d?.license?.claimed?.length) return false;
     let topMat = 1;
@@ -183,6 +201,16 @@ SA.S = (() => {
     d.license.pending = [...new Set((d.license.pending || []).map(Number).filter(n => n >= 1 && n <= 5 && !d.license.claimed.includes(n)))].sort((a, b) => a - b);
     d.license.level = d.license.claimed.length ? Math.max(...d.license.claimed) : 0;
     d.license.records ||= {};
+    const regNo = ensureVictorianRegNo();
+    // 迁移旧档曾写入的现代年份（如 2026-xx-xx）或带字母的旧编号为 1870 年代英国纯数字编号。
+    for (const lv of Object.keys(d.license.records)) {
+      const rec = d.license.records[lv];
+      if (!rec) continue;
+      if (!/^No\.\s*\d{4,5}$/.test(String(rec.serial || ''))) rec.serial = `No. ${regNo}`;
+      const yr = victorianYearFor(lv);
+      if (!/^187\d/.test(String(rec.date || ''))) rec.date = `${yr} 年`;
+      rec.year = yr;
+    }
     d.hullExpansions ||= {};
     d.materialBought ||= { wootz: 0, aether: 0 };
     syncLicenseMaterials();
@@ -233,13 +261,14 @@ SA.S = (() => {
       unlockHull(lic.giftHull);
       giftedHull = hullInfo(lic.giftHull);
     }
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const regNo = ensureVictorianRegNo();
+    const yr = victorianYearFor(lv);
     d.license.records[lv] = {
-      date: dateStr,
+      date: `${yr} 年`,
+      year: yr,
       vehicleName: d.vehicle?.name || '一号原型机',
       hullId: d.vehicle?.hullId || 'rocket',
-      serial: `RSA-${String(lv).padStart(2, '0')}-${String((d.wins || 0) * 13 + lv * 107).padStart(4, '0')}`,
+      serial: `No. ${regNo}`,
     };
     save();
     return { lic, giftedHull, unlockedMat, record: d.license.records[lv] };
@@ -300,7 +329,7 @@ SA.S = (() => {
     return true;
   }
 
-  // 车体框架金币焊接扩格：强绑定于对应车体框架，扩格上限由资格证等级控制。
+  // 车体框架金币扩增空间：强绑定于对应车体框架，上限由资格证等级控制。
   function hullExpandCap() {
     const lv = licenseLevel();
     return lv <= 0 ? 2 : (licenseInfo(lv)?.expandCap || 4);
@@ -320,14 +349,14 @@ SA.S = (() => {
   function buyHullExpand(hullId, r, c) {
     if (!d || !hullId || !hullUnlocked(hullId)) return { ok: false, reason: '未拥有该车体框架' };
     const hull = hullInfo(hullId);
-    if (!hull || hull.free) return { ok: false, reason: '自由蓝图无需扩格' };
+    if (!hull || hull.free) return { ok: false, reason: '自由蓝图无需扩增空间' };
     d.hullExpansions ||= {};
     const list = d.hullExpansions[hullId] ||= [];
     const cap = hullExpandCap();
-    if (list.length >= cap) return { ok: false, reason: `已达当前资格证扩格上限（${cap} 格），考取更高资格证可继续扩张` };
-    if (list.some(p => p[0] === r && p[1] === c)) return { ok: false, reason: '该格已完成焊接扩建' };
+    if (list.length >= cap) return { ok: false, reason: `已达当前资格证扩增空间上限（${cap} 格），考取更高资格证可继续扩展` };
+    if (list.some(p => p[0] === r && p[1] === c)) return { ok: false, reason: '该槽位已完成扩增' };
     const v = d.vehicle?.hullId === hullId ? d.vehicle : null;
-    if (!v) return { ok: false, reason: '请先装配该车体再进行扩格' };
+    if (!v) return { ok: false, reason: '请先装配该车体再扩增空间' };
     const cands = SA.V.hullExpandCandidates ? SA.V.hullExpandCandidates(v) : [];
     if (!cands.some(p => p[0] === r && p[1] === c)) return { ok: false, reason: '仅可焊接紧邻现有车体的外围槽位' };
     const price = hullExpandPrice(hullId);
@@ -670,7 +699,12 @@ SA.S = (() => {
     normalizeHulls();
     if (!hullUnlocked(id)) return false;
     const old = d.vehicle, oldId = old.hullId || 'rocket';
-    if (oldId !== id || mode === 'saved') d.hullBlueprints[oldId] = SA.V.clone(old);
+    let oldCount = 0;
+    SA.V.each(old, () => oldCount++);
+    if (oldCount > 0 && (oldId !== id || mode === 'saved')) d.hullBlueprints[oldId] = SA.V.clone(old);
+    const backupVehicle = SA.V.clone(old);
+    const backupInv = JSON.parse(JSON.stringify(d.inv));
+    const backupStock = JSON.parse(JSON.stringify(d.stockCells));
     stashHullVehicle(old);
     const saved = mode === 'saved' ? d.hullBlueprints[id] : null;
     let next;
@@ -682,6 +716,15 @@ SA.S = (() => {
     } else {
       next = SA.V.create(old.name, id);
       SA.V.applyHullPreset(next, id, { take: takeAvailableHullPart, release: item => addInv(item.id, 1, item.mt || 1, item) });
+      let nextCount = 0;
+      SA.V.each(next, () => nextCount++);
+      // 若玩家缺少所有可用底盘导致标准预设完全无法装上，保留原车并安全回滚，绝不令车体变空白。
+      if (nextCount === 0 && oldCount > 0) {
+        d.vehicle = backupVehicle;
+        d.inv = backupInv;
+        d.stockCells = backupStock;
+        return false;
+      }
       d.hullBlueprints[id] = SA.V.clone(next);
     }
     next.hullExpanded = hullExpandedList(id);

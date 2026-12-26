@@ -5557,34 +5557,135 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   75% { transform: translate(-2px, 2px); }
 }
 
+/* 蓝图左上角常驻皇家盾徽印章 */
+.ed-lic-crest {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 7;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: transform .16s ease, filter .16s ease;
+}
+.ed-lic-crest:hover {
+  transform: scale(1.06) translateY(-1px);
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .65));
+}
+.ed-lic-crest .crest-frame {
+  position: relative;
+  width: 74px;
+  height: 74px;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .65));
+}
+.ed-lic-crest .crest-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.ed-lic-crest.is-unearned .crest-img {
+  filter: grayscale(1) brightness(0.45) contrast(1.1);
+  opacity: 0.72;
+}
+.ed-lic-crest.has-mail .crest-frame {
+  animation: crestMailPulse 1.5s ease-in-out infinite;
+}
+.ed-lic-crest .crest-mail-pip {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  animation: licCertShake .9s ease-in-out infinite;
+}
+.ed-lic-crest .crest-mail-pip img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .75));
+}
+.ed-lic-crest .crest-ribbon {
+  padding: 2px 8px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #332515, #1e150b);
+  border: 1.5px solid var(--lic-c, #b58d46);
+  color: #ffefc4;
+  font: 800 10.5px/1.2 "Microsoft YaHei", serif;
+  letter-spacing: .04em;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .6);
+  white-space: nowrap;
+}
+@keyframes crestMailPulse {
+  0%, 100% { filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .65)) drop-shadow(0 0 6px rgba(255, 206, 86, .45)); }
+  50% { filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .75)) drop-shadow(0 0 18px rgba(255, 210, 92, .95)); }
+}
+@media (max-width: 1100px) {
+  .ed-lic-crest { top: 44px; left: 6px; }
+  .ed-lic-crest .crest-frame { width: 50px; height: 50px; }
+  .ed-lic-crest .crest-ribbon { font-size: 9.5px; padding: 1px 5px; }
+}
+
+/* 像素羊皮纸飞信来函 */
 .lic-letter-fly {
   position: fixed;
   right: 22px;
   top: 76px;
-  z-index: 1600;
+  z-index: 1650;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  background: linear-gradient(180deg, #f5e5be, #dfc48e);
-  border: 3px solid #6b451c;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .55), inset 0 0 0 2px #fff4d4;
-  border-radius: 4px;
+  padding: 13px 18px 13px 15px;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(0deg, rgba(126, 88, 36, .06) 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(90deg, rgba(96, 66, 26, .04) 0 3px, transparent 3px 9px),
+    radial-gradient(ellipse at 14% 18%, rgba(255, 249, 229, .75), transparent 55%),
+    radial-gradient(ellipse at 92% 88%, rgba(164, 114, 48, .32), transparent 52%),
+    linear-gradient(180deg, #f3e2b7, #dfc184);
+  border: 3px solid #6e4519;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, .62),
+    inset 0 0 0 2px #fff2cc,
+    inset 0 0 18px rgba(132, 86, 28, .35);
+  border-radius: 3px;
   color: #2b1806;
   cursor: pointer;
+  image-rendering: pixelated;
   animation: licFlyIn .65s cubic-bezier(.22, 1, .36, 1) forwards, licFlutter 2.2s ease-in-out .7s infinite;
 }
-.lic-letter-fly:hover { filter: brightness(1.06); }
-.lic-env-wax {
-  width: 36px; height: 36px; flex: none;
-  display: grid; place-items: center;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #e34836, #8f1810);
-  border: 2px solid #590d08;
-  color: #ffe7a8; font-size: 18px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, .4);
+.lic-letter-fly:hover { filter: brightness(1.05); }
+.lic-env-flap {
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 14px;
+  background: linear-gradient(135deg, transparent 48%, rgba(112, 72, 26, .22) 49% 51%, transparent 52%),
+              linear-gradient(225deg, transparent 48%, rgba(112, 72, 26, .22) 49% 51%, transparent 52%);
+  border-bottom: 1px dashed rgba(120, 78, 28, .32);
+  pointer-events: none;
 }
-.lic-env-body { display: flex; flex-direction: column; text-align: left; gap: 2px; font-family: "Microsoft YaHei", sans-serif; }
+.lic-env-wax {
+  width: 44px; height: 44px; flex: none;
+  display: grid; place-items: center;
+  position: relative; z-index: 1;
+}
+.lic-env-wax img {
+  width: 100%; height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 5px rgba(74, 14, 8, .55));
+}
+.lic-env-body { position: relative; z-index: 1; display: flex; flex-direction: column; text-align: left; gap: 2px; font-family: "Microsoft YaHei", SimSun, serif; }
 .lic-env-body b { font-size: 14px; color: #541c0c; }
 .lic-env-body small { font-size: 12px; color: #523b1e; }
 
@@ -5592,42 +5693,89 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   position: fixed;
   inset: 0;
   z-index: 1700;
-  background: rgba(10, 8, 6, .78);
+  background: rgba(10, 8, 6, .8);
   display: grid;
   place-items: center;
   padding: 16px;
   backdrop-filter: blur(2px);
 }
+/* 维多利亚像素羊皮纸证书：多层像素纤维纹理 + 茶渍焦边 + 双线雕花框 */
 .lic-cert-paper {
-  width: min(560px, 100%);
+  position: relative;
+  width: min(580px, 100%);
   max-height: 92vh;
   overflow-y: auto;
-  background: linear-gradient(180deg, #f7ebd0, #e6cfa0);
-  border: 4px double #7a5220;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, .7), inset 0 0 24px rgba(138, 96, 38, .22);
-  border-radius: 5px;
-  padding: 20px 24px;
-  color: #2c1a06;
-  font-family: "Microsoft YaHei", SimSun, serif;
+  overflow-x: hidden;
+  background-color: #ebd6a6;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(114, 78, 30, .065) 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(90deg, rgba(102, 68, 24, .045) 0 2px, transparent 2px 8px),
+    repeating-conic-gradient(rgba(128, 88, 34, .035) 0% 25%, transparent 0% 50%),
+    radial-gradient(circle at 12% 14%, rgba(255, 250, 232, .72), transparent 46%),
+    radial-gradient(circle at 88% 12%, rgba(164, 112, 42, .26), transparent 42%),
+    radial-gradient(circle at 10% 90%, rgba(152, 102, 36, .28), transparent 44%),
+    radial-gradient(circle at 92% 88%, rgba(140, 90, 28, .32), transparent 48%),
+    linear-gradient(180deg, #f5e6bf 0%, #e9d19c 55%, #dec084 100%);
+  background-size: 100% 100%, 100% 100%, 8px 8px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  border: 4px solid #6b4318;
+  box-shadow:
+    0 20px 54px rgba(0, 0, 0, .78),
+    inset 0 0 0 3px #f6e7c1,
+    inset 0 0 0 5px #8f622a,
+    inset 0 0 36px rgba(124, 78, 24, .38);
+  border-radius: 3px;
+  padding: 24px 26px 22px;
+  color: #2b1806;
+  font-family: "Microsoft YaHei", SimSun, Georgia, serif;
   box-sizing: border-box;
 }
-.lic-cert-paper.shake-hit { animation: licCertShake .28s ease-out; }
+.lic-cert-paper::before,
+.lic-cert-paper::after {
+  content: "❖";
+  position: absolute;
+  top: 9px;
+  font-size: 13px;
+  color: #8f6025;
+  opacity: .75;
+  pointer-events: none;
+}
+.lic-cert-paper::before { left: 11px; }
+.lic-cert-paper::after { right: 11px; }
+.lic-cert-paper.shake-hit { animation: licCertImpact .34s cubic-bezier(.22, 1, .36, 1); }
+@keyframes licCertImpact {
+  0% { transform: scale(1) translateY(0); }
+  25% { transform: scale(0.985) translateY(4px); }
+  55% { transform: scale(1.006) translateY(-1px); }
+  100% { transform: scale(1) translateY(0); }
+}
 .lic-cert-head {
   display: flex; align-items: center; gap: 16px;
-  padding-bottom: 14px; border-bottom: 2px solid #9c743c;
+  padding-bottom: 14px; border-bottom: 2px solid #966a32;
 }
-.lic-emblem-ring {
-  width: 68px; height: 68px; flex: none;
-  border-radius: 50%;
-  background: radial-gradient(circle at 30% 30%, #3a2e22, #18120c);
-  border: 3px solid var(--lic-c, #e2ad4b);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--lic-c, #e2ad4b) 45%, transparent), inset 0 0 10px rgba(0, 0, 0, .6);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  color: var(--lic-c, #ffe08a);
+.lic-crest-emblem {
+  position: relative;
+  width: 82px; height: 82px; flex: none;
+  display: grid; place-items: center;
 }
-.lic-emblem-ico { font-size: 26px; line-height: 1; }
-.lic-emblem-roman { font: 900 13px/1.1 Georgia, serif; margin-top: 2px; }
-.lic-cert-titles small { display: block; font-size: 10.5px; letter-spacing: .08em; color: #755830; font-weight: 700; }
+.lic-crest-emblem-img {
+  width: 100%; height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 4px 10px rgba(48, 26, 6, .48));
+}
+.lic-emblem-roman {
+  position: absolute;
+  bottom: -4px;
+  right: -2px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: #2b1908;
+  border: 1.5px solid var(--lic-c, #e2ad4b);
+  color: #ffefc2;
+  font: 900 11px/1.15 Georgia, serif;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .5);
+}
+.lic-cert-titles small { display: block; font-size: 10.5px; letter-spacing: .08em; color: #75542b; font-weight: 700; }
 .lic-cert-titles h2 { margin: 2px 0; font-size: 22px; color: #3a1d06; }
 .lic-seal-sub { font-size: 12px; font-weight: 700; color: #8c5c1c; }
 .lic-cert-body { padding: 14px 0; }
@@ -5649,37 +5797,92 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding-top: 12px; border-top: 1.5px dashed #9e7c48;
 }
-.lic-cert-meta { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: #6e5534; }
+.lic-cert-meta { display: flex; flex-direction: column; gap: 4px; font: 700 12px/1.4 Georgia, "Microsoft YaHei", serif; color: #5c401e; }
 .lic-stamp-zone {
-  width: 116px; height: 84px; flex: none;
-  border: 2px dashed #b53d28; border-radius: 6px;
-  background: rgba(186, 54, 34, .08);
-  color: #9e2a18; cursor: pointer;
+  position: relative;
+  width: 132px; height: 102px; flex: none;
+  border: 2px dashed #a83220; border-radius: 8px;
+  background: radial-gradient(circle, rgba(186, 46, 28, .12) 0%, rgba(186, 46, 28, .03) 70%);
+  color: #8f2214; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   font: 800 11.5px/1.35 "Microsoft YaHei", sans-serif;
   white-space: pre-line; text-align: center;
+  overflow: visible;
   transition: background .15s, transform .12s;
 }
-.lic-stamp-zone:not(.stamped):hover { background: rgba(186, 54, 34, .18); transform: scale(1.03); }
+.lic-stamp-zone:not(.stamped):not(.is-pressing):hover { background: rgba(186, 54, 34, .18); transform: scale(1.03); }
 .lic-stamp-zone.stamped { border-style: solid; border-color: transparent; background: transparent; cursor: default; }
 .lic-wax-seal {
-  width: 58px; height: 58px; border-radius: 50%;
-  background: radial-gradient(circle at 32% 32%, #e84430, #8a140c 72%, #590a06);
-  border: 3px solid #f7c772;
-  color: #fff2be; font-size: 26px;
+  position: relative;
+  width: 78px; height: 78px;
   display: grid; place-items: center;
-  box-shadow: 0 4px 12px rgba(90, 12, 8, .55);
-  animation: licStampSlam .32s cubic-bezier(.22, 1, .36, 1) forwards;
 }
-.lic-stamp-zone.stamped small { margin-top: 4px; font-size: 10.5px; color: #8c1a10; letter-spacing: .06em; }
+.lic-wax-img {
+  width: 100%; height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 4px 8px rgba(72, 10, 6, .55));
+}
+.lic-wax-seal.is-fresh .lic-wax-img {
+  animation: waxSquish .36s cubic-bezier(.18, .92, .32, 1.18) forwards;
+}
+@keyframes waxSquish {
+  0% { transform: scale(0.35); opacity: 0.4; }
+  45% { transform: scale(1.18, 0.9); opacity: 1; }
+  75% { transform: scale(0.95, 1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.lic-stamp-handle {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  left: 50%;
+  top: 42%;
+  margin-left: -46px;
+  margin-top: -78px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 12;
+  filter: drop-shadow(0 14px 16px rgba(0, 0, 0, .55));
+  animation: royalStampPress .72s cubic-bezier(.22, .8, .28, 1) forwards;
+}
+@keyframes royalStampPress {
+  0% { transform: translate(38px, -62px) scale(1.42) rotate(12deg); opacity: 0; filter: drop-shadow(0 22px 20px rgba(0, 0, 0, .35)); }
+  14% { transform: translate(22px, -38px) scale(1.26) rotate(7deg); opacity: 1; filter: drop-shadow(0 18px 16px rgba(0, 0, 0, .48)); }
+  28% { transform: translate(0px, 6px) scale(0.94) rotate(-2deg); opacity: 1; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .65)); }
+  52% { transform: translate(0px, 7px) scale(0.93) rotate(-2deg); opacity: 1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .68)); }
+  78% { transform: translate(16px, -28px) scale(1.12) rotate(6deg); opacity: 0.92; filter: drop-shadow(0 14px 14px rgba(0, 0, 0, .42)); }
+  100% { transform: translate(42px, -74px) scale(1.3) rotate(14deg); opacity: 0; filter: drop-shadow(0 24px 20px rgba(0, 0, 0, .2)); }
+}
+.wax-spark {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 5px; height: 5px;
+  margin: -2.5px;
+  border-radius: 1px;
+  background: #d92b1e;
+  box-shadow: 0 0 4px #ffb84d;
+  pointer-events: none;
+  animation: waxSparkFly .46s cubic-bezier(.16, .84, .32, 1) forwards;
+}
+.wax-spark:nth-child(even) { background: #f5b942; width: 4px; height: 4px; }
+@keyframes waxSparkFly {
+  0% { transform: translate(0, 0) scale(1.2); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; }
+}
+.lic-stamp-zone.stamped small { margin-top: 2px; font-size: 10.5px; color: #8c1a10; letter-spacing: .06em; font-weight: 800; }
 .lic-cert-acts { display: flex; justify-content: center; margin-top: 14px; }
 
 .lic-book-panel {
-  width: min(640px, 100%);
+  width: min(670px, 100%);
   max-height: 88vh;
   overflow-y: auto;
-  background: #1d1813;
-  border: 2px solid #9c7944;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 226, 168, .025) 0 2px, transparent 2px 6px),
+    linear-gradient(180deg, #241d16, #18130e);
+  border: 3px solid #a68042;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, .78), inset 0 0 0 1px rgba(255, 224, 156, .2);
   border-radius: 5px;
   padding: 16px 18px;
   color: #f0e2c4;
@@ -5688,27 +5891,49 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
 .lic-book-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid #4a3b28; }
 .lic-book-hd h3 { margin: 0 0 3px; font-size: 16px; color: #ffe39c; }
 .lic-book-hd small { font-size: 11.5px; color: #b5a387; }
-.lic-book-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.lic-book-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .lic-book-row {
-  display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; gap: 12px;
-  padding: 10px; border-radius: 4px;
+  display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: center; gap: 14px;
+  padding: 10px 12px; border-radius: 4px;
   background: #262019; border: 1.5px solid #473a2b;
 }
-.lic-book-row.is-claimed { border-color: var(--lic-c, #c89b4b); background: linear-gradient(90deg, rgba(212, 162, 76, .12), #241e17); }
-.lic-book-row.is-pending { border-color: #f56842; box-shadow: 0 0 10px rgba(245, 104, 66, .35); }
-.lic-book-ico {
-  width: 48px; height: 48px; border-radius: 50%;
-  background: #17130f; border: 2px solid var(--lic-c, #6e5f4b);
-  color: var(--lic-c, #a89982);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-size: 17px; line-height: 1;
+.lic-book-row.is-claimed { border-color: var(--lic-c, #c89b4b); background: linear-gradient(90deg, rgba(212, 162, 76, .16), #241e17); }
+.lic-book-row.is-pending { border-color: #f56842; box-shadow: 0 0 12px rgba(245, 104, 66, .4); }
+.lic-book-crest {
+  position: relative;
+  width: 68px; height: 68px;
+  display: grid; place-items: center;
 }
-.lic-book-ico b { font: 900 10.5px/1.1 Georgia, serif; margin-top: 2px; }
+.lic-book-crest img {
+  width: 100%; height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.lic-book-crest.owned img {
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .65)) drop-shadow(0 0 8px color-mix(in srgb, var(--lic-c, #e2ad4b) 45%, transparent));
+}
+.lic-book-crest.pending img {
+  filter: drop-shadow(0 0 10px rgba(255, 184, 77, .8));
+}
+.lic-book-crest.locked img {
+  filter: grayscale(1) brightness(0.42) contrast(1.15);
+  opacity: 0.65;
+}
+.lic-book-crest b {
+  position: absolute;
+  bottom: -2px; right: -2px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: #17120c;
+  border: 1px solid var(--lic-c, #7e6d54);
+  color: var(--lic-c, #d4c4a8);
+  font: 900 10px/1.1 Georgia, serif;
+}
 .lic-book-nm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 3px; }
 .lic-book-nm b { font-size: 14px; color: #fff0cc; }
 .lic-book-cond { font-size: 11px; color: #b5a387; }
 .lic-book-perks { font-size: 11.5px; color: #d4c3a3; line-height: 1.45; }
-.lic-book-rec { margin-top: 3px; font-size: 10.5px; color: #8c7b63; }
+.lic-book-rec { margin-top: 3px; font-size: 10.5px; color: #9c8a6e; font-family: Georgia, "Microsoft YaHei", serif; }
 .lic-book-lock { font-size: 11.5px; color: #7e7262; font-weight: 700; }
 
 /* 商店「材料」标签页 */

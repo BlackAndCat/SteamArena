@@ -145,10 +145,21 @@ SA.V = (() => {
       return true;
     };
     const chassisId = preset.chassis;
+    const mountChassis = (cid) => {
+      if (!cid || !M[cid]) return false;
+      const f = fp(cid), c = Math.max(0, Math.floor((K.COLS - f.w) / 2)), r = chassisRow(cid);
+      if (useInstalled(cid)) return true;
+      const cell = take(cid);
+      if (cell && fits(r, c, f.w, f.h)) { mount(v, cell, r, c); return true; }
+      if (cell) options?.release?.(cell);
+      return false;
+    };
     if (chassisId && M[chassisId]) {
-      const f = fp(chassisId), c = Math.max(0, Math.floor((K.COLS - f.w) / 2)), r = chassisRow(chassisId), hasChassis = useInstalled(chassisId), cell = hasChassis ? null : take(chassisId);
-      if (cell && fits(r, c, f.w, f.h)) mount(v, cell, r, c);
-      else if (!hasChassis) { if (cell) options?.release?.(cell); missing.push({ id: chassisId, count: 1 }); }
+      if (!mountChassis(chassisId)) {
+        // 预设底盘缺货时自动回退仓库里其他可用底盘（如玩家已改用四足），避免整车无法承托而清空。
+        const fallback = ['track', 'quad', 'biped'].find(cid => cid !== chassisId && !SA.isParkedPart(cid) && mountChassis(cid));
+        if (!fallback) missing.push({ id: chassisId, count: 1 });
+      }
     }
     for (const id of preset.modules || []) {
       if (!M[id]) continue;
@@ -723,9 +734,11 @@ SA.V = (() => {
   // 高抛炮只会被紧贴正上方的存活模块盖住。前方同层、低于炮口或隔着空格的模块不影响发射。
   function indirectFireBlocked(v, id, r, c, cell = null) {
     if (fireGunKind(id, cell) !== 'indirect') return null;
+    if (r <= 0) return null;
     const f = fp(id), body = occ(v, 'body'), side = occ(v, 'side');
-    const top = id === 'cannon_giant' ? 0 : r - 1;
+    const top = id === 'cannon_giant' ? 0 : Math.max(0, r - 1);
     for (let rr = top; rr < r; rr++) for (let cc = c; cc < c + f.w; cc++) {
+      if (!inGrid(rr, cc)) continue;
       const refs = [body[rr][cc], side[rr][cc]].filter(Boolean);
       const blocker = refs.find(o => o.cell !== cell && alive(o.cell));
       if (blocker) return { blocker, reason: SA.Config.text('vehicle_armory_indirect_front') };
