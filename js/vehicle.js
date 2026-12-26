@@ -84,30 +84,73 @@ SA.V = (() => {
     if (id === 'cannon_m' || id === 'cannon') return 'medium';
     return 'light';
   };
+  const WEAPON_CLASS_ZH = {
+    light: '轻武器', medium: '中型炮', heavy: '重型炮', siege: '攻城炮', giant: '巨炮',
+    indirect: '抛射炮', steam: '蒸汽', flame: '喷火', scatter: '霰弹', special: '特种',
+  };
+  const WEAPON_CLASS_EN = {
+    light: 'Light', medium: 'Medium', heavy: 'Heavy', siege: 'Siege', giant: 'Giant',
+    indirect: 'Lobbed', steam: 'Steam', flame: 'Flame', scatter: 'Scatter', special: 'Special',
+  };
+  // 轻型抛射武器（如 1×1 小臼炮 mortar_s）归属轻武器体量，只要车体允许轻武器或抛射武器均可安装。
+  const hullWeaponAllowed = (hull, id) => {
+    const allowed = hull?.weapon?.allow;
+    if (!Array.isArray(allowed)) return true;
+    const cls = weaponClass(id);
+    if (allowed.includes(cls)) return true;
+    if (cls === 'indirect' && (SA.weaponSize?.(id) === 'small' || id === 'mortar_s') && allowed.includes('light')) return true;
+    return false;
+  };
+  const hullDisplayName = hull => (SA.I18N?.lang === 'en' ? (hull?.nameEn || hull?.name || '') : (hull?.name || ''));
   const hullWeaponIssue = (v, id, current = null) => {
     const hull = hullOf(v);
     if (!hull || hullFree(hull) || !SA.isGun(id)) return null;
-    const allowed = hull.weapon?.allow;
-    if (Array.isArray(allowed) && !allowed.includes(weaponClass(id))) return SA.Config.text('vehicle_hull_weapon_class');
+    const en = SA.I18N?.lang === 'en';
+    const hName = hullDisplayName(hull);
+    if (!hullWeaponAllowed(hull, id)) {
+      const names = (hull.weapon?.allow || []).map(k => (en ? WEAPON_CLASS_EN[k] : WEAPON_CLASS_ZH[k]) || k).join(en ? ', ' : '、');
+      return en
+        ? `${hName} does not permit this weapon (allows: ${names})`
+        : `「${hName}」不许可该武器（允许：${names}）`;
+    }
     const count = [];
     each(v, cell => { if (SA.isGun(cell.id) && cell !== current) count.push(cell); });
-    if (hull.weapon?.max != null && count.length >= hull.weapon.max) return SA.Config.text('vehicle_hull_weapon_limit');
+    if (hull.weapon?.max != null && count.length >= hull.weapon.max) {
+      return en
+        ? `${hName} weapon slots full (${count.length}/${hull.weapon.max}) — remove one or switch hull`
+        : `「${hName}」武器位已满（${count.length}/${hull.weapon.max} 门），请拆下旧武器或更换车体`;
+    }
     return null;
   };
   const hullModuleIssue = (v, id, cell = null) => {
     const hull = hullOf(v);
     if (!hull || hullFree(hull) || v.hullLegacy) return null;
     const m = M[id];
+    const en = SA.I18N?.lang === 'en';
+    const hName = hullDisplayName(hull);
     if (m?.supply && hull.boilerMax) {
       const order = ['boiler_s', 'boiler', 'boiler_l'];
-      if (order.indexOf(id) > order.indexOf(hull.boilerMax)) return SA.Config.text('vehicle_hull_boiler_limit');
+      if (order.indexOf(id) > order.indexOf(hull.boilerMax)) {
+        const bName = M[hull.boilerMax]?.name || hull.boilerMax;
+        return en
+          ? `${hName} boiler rating maxes at ${bName}`
+          : `「${hName}」锅炉上限为${bName}，请更换高阶车体`;
+      }
     }
     if (SA.isCockpit(id)) {
       const count = [];
       each(v, other => { if (SA.isCockpit(other.id) && other !== cell) count.push(other); });
-      if (hull.cockpitMax != null && count.length >= hull.cockpitMax) return SA.Config.text('vehicle_hull_cockpit_limit');
+      if (hull.cockpitMax != null && count.length >= hull.cockpitMax) {
+        return en
+          ? `${hName} cockpit slots full (${count.length}/${hull.cockpitMax})`
+          : `「${hName}」驾驶舱已满（${count.length}/${hull.cockpitMax} 席）`;
+      }
     }
-    if (m?.layer === 'ram' && hull.melee === 'none') return SA.Config.text('vehicle_hull_melee_limit');
+    if (m?.layer === 'ram' && hull.melee === 'none') {
+      return en
+        ? `${hName} has no melee mount`
+        : `「${hName}」未配备近战挂架`;
+    }
     return hullWeaponIssue(v, id, cell);
   };
   // 车体框架的六项硬约束集中在这里，车间试放、严格摆放和出战检查共用同一结果。
@@ -116,12 +159,22 @@ SA.V = (() => {
     if (!hull || hullFree(hull)) return null;
     // 旧关卡 ASCII 与旧存档可能使用过已取消的全尺寸工作台，只迁移其车体归类，不把历史布局强行裁掉。
     if (!v.hullLegacy) {
-      if (!boxInHull(v, r, c, f.w, f.h)) return SA.Config.text('vehicle_hull_bounds');
+      const en = SA.I18N?.lang === 'en';
+      const hName = hullDisplayName(hull);
+      if (!boxInHull(v, r, c, f.w, f.h)) {
+        return en
+          ? `Outside ${hName} build space — use "Expand Space" or switch hull`
+          : `超出「${hName}」车体空间，可点击上方「扩增空间」或更换更大车体`;
+      }
       if (M[id]?.layer === 'chassis' && hull.chassisMaxCols != null) {
         const anchors = chassisAnchors(v).filter(item => item.cell !== cell);
         const left = Math.min(c, ...anchors.map(item => item.c));
         const right = Math.max(c + f.w, ...anchors.map(item => item.c + fp(item.cell.id).w));
-        if (right - left > hull.chassisMaxCols) return SA.Config.text('vehicle_hull_bounds');
+        if (right - left > hull.chassisMaxCols) {
+          return en
+            ? `Exceeds ${hName} chassis width limit (${+(hull.chassisMaxCols / 2).toFixed(1)} slots)`
+            : `超出「${hName}」底盘最大宽度（上限 ${+(hull.chassisMaxCols / 2).toFixed(1)} 格）`;
+        }
       }
     }
     return hullModuleIssue(v, id, cell);
@@ -327,7 +380,7 @@ SA.V = (() => {
           issues.push(`锅炉超阶(${x.cell.id}>${hull.boilerMax})`);
         }
         if (m.layer === 'ram' && hull.melee === 'none') issues.push(`禁近战(${x.cell.id})`);
-        if (SA.isGun(x.cell.id) && Array.isArray(hull.weapon?.allow) && !hull.weapon.allow.includes(weaponClass(x.cell.id))) {
+        if (SA.isGun(x.cell.id) && !hullWeaponAllowed(hull, x.cell.id)) {
           issues.push(`武器类不许(${x.cell.id}:${weaponClass(x.cell.id)})`);
         }
       }

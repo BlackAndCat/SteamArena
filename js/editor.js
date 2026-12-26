@@ -718,14 +718,36 @@ SA.Editor = (() => {
   // 把模块 id 摆到鼠标位置：模块中心对准鼠标（底盘自动贴到最底两行），返回锚点和会压到的模块（ignore 的锚点除外）
   const overCanvas = (x, y) => { const rc = cv.getBoundingClientRect(); return x >= rc.left && x <= rc.right && y >= rc.top && y <= rc.bottom; };
 
-  function say(text, err) { st.msg = { text, err: !!err, at: performance.now() }; }
+  function triggerTipAlarm(text) {
+    if (!tipEl || !text) return;
+    tipEl._t = text;
+    tipEl.textContent = text;
+    tipEl.hidden = false;
+    tipEl.classList.add('err');
+    tipEl.classList.remove('warn', 'alarm-flash');
+    void tipEl.offsetWidth;
+    tipEl.classList.add('alarm-flash');
+    if (st.desktop) placeDesktopTip();
+  }
+  function say(text, err, alarm = false) {
+    const now = performance.now();
+    st.msg = { text, err: !!err, at: now, alarm: !!alarm, ttl: alarm ? 3800 : 2800 };
+    if (err && alarm) {
+      SA.WarAudio?.ui('error');
+      triggerTipAlarm(text);
+    }
+  }
 
   // 车间辅助纸条只在当前操作需要时出现。任意点击先收起旧纸条，避免它挡住蓝图或把旧错误带到下一步。
   function dismissTip() {
     if (SA.current !== 'garage') return;
     st.msg = null;
     st.hover = st.hover?.keyboard ? st.hover : null;
-    tipEl?.setAttribute('hidden', '');
+    if (tipEl) {
+      tipEl._t = '';
+      tipEl.hidden = true;
+      tipEl.classList.remove('alarm-flash');
+    }
     editorEl?.querySelectorAll?.('.px-bubble.on').forEach(bubble => bubble.classList.remove('on'));
     SA.PX.ui?.tipHide?.();
   }
@@ -1185,17 +1207,16 @@ SA.Editor = (() => {
 
     const plan = placement(key, sp, item);
     if (plan.error) {
-      SA.WarAudio?.ui('error');
-      say(plan.error, true);
+      say(plan.error, true, true);
       if (plan.hurt) { st.pick = { layer, r: plan.hurt.r, c: plan.hurt.c }; st.sel = null; renderDock(); }
       return;
     }
     // 直射炮冲突在车间保留为黄色警示，其它不合规位置仍不能从库存落件。
-    if (item && !plan.same && !plan.chk.fit && !plan.chk.fireConflict) { SA.WarAudio?.ui('error'); say(plan.chk.reason, true); return; }
+    if (item && !plan.same && !plan.chk.fit && !plan.chk.fireConflict) { say(plan.chk.reason, true, true); return; }
     st.layer = layer;
     if (!item) {
-      if (!canPreview(key)) { say(SA.Config.text('editor_c7f346912802'), true); return; }
-      if (plan.same || (!plan.chk.fit && !plan.chk.fireConflict)) { say(plan.same ? SA.Config.text('editor_9916d8c2dbd0') : plan.chk.reason, true); return; }
+      if (!canPreview(key)) { say(SA.Config.text('editor_c7f346912802'), true, true); return; }
+      if (plan.same || (!plan.chk.fit && !plan.chk.fireConflict)) { say(plan.same ? SA.Config.text('editor_9916d8c2dbd0') : plan.chk.reason, true, true); return; }
       if (catBlocksDrop(id, r, c)) return;
       beginDraft();
       const target = veh();
@@ -1266,10 +1287,10 @@ SA.Editor = (() => {
     if (st.first && (sp.hits.length || dropBad(from, sp))) return;
     // 先在副本上检验，猫挡住时不移动车上实物，也不产生交换或库存变化。
     const check = SA.V.move(SA.V.clone(v), from.layer, from.r, from.c, sp.r, sp.c, { allowFireConflict: true });
-    if (!check.ok) { if (check.reason) say(check.reason, true); return; }
+    if (!check.ok) { if (check.reason) say(check.reason, true, true); return; }
     if (catBlocksDrop(cell.id, sp.r, sp.c)) return;
     const res = editLayout(() => SA.V.move(v, from.layer, from.r, from.c, sp.r, sp.c, { allowFireConflict: true }));
-    if (!res.ok) { if (res.reason) say(res.reason, true); return; }
+    if (!res.ok) { if (res.reason) say(res.reason, true, true); return; }
     const other = res.swapped && v[from.layer][from.r][from.c];
     SA.WarAudio?.ui('move');
     say(other ? SA.Config.text("editor_dfd679d1cff6", `${M[cell.id].name}`, `${M[other.id].name}`) : SA.Config.text("editor_d0d9887d9d2f", `${where(sp.r, sp.c)}`));
@@ -1385,6 +1406,11 @@ SA.Editor = (() => {
       st.layer = SA.V.layerOf(kid(key));
       // 移动端选中准备安装的零件后自动收起右侧零件抽屉，把一整块中央蓝图留给手指落件。
       if (mobileDrawerMode() && st.drawer === 'right') setDrawer(null);
+      // 选中清单部件时立即预检当前车体框架硬限制（武器位满/不许可/锅炉超阶/无近战位），直接于右上角响警报提示原因。
+      if (!st.first && !stageWorkbench() && !routeMode()) {
+        const hullErr = SA.V.hullModuleIssue?.(veh(), kid(key), stockCell(key));
+        if (hullErr) say(hullErr, true, true);
+      }
     }
     renderAll();
     if (before && st.sel) revealTrade(keyboard ? null : before, event.clientY);
@@ -3771,7 +3797,7 @@ SA.Editor = (() => {
       }
     }
     if (st.desktop && !st.up && st.drag?.kind !== 'whole') {
-      if (!st.first && st.msg?.err && now - st.msg.at < 2600) return st.msg;
+      if (!st.first && st.msg?.err && now - st.msg.at < (st.msg.ttl || 2600)) return st.msg;
       const o = upTarget(hv);
       return o && !st.sel ? { text: M[o.cell.id].name } : null;
     }
@@ -4332,7 +4358,8 @@ SA.Editor = (() => {
     }
     const describe = !!falls && !tip?.err;
     const text = describe ? (st.desktop && tip ? tip.text + ' · ' : '') + SA.Config.text('editor_support_loss') : tip?.text || '';
-    if (tipEl._t !== text) { tipEl._t = text; tipEl.textContent = text; tipEl.hidden = !text; }
+    if (tipEl._t !== text) { tipEl._t = text; tipEl.textContent = text; }
+    tipEl.hidden = !text;
     tipEl.classList.toggle('err', !!(tip && tip.err));
     tipEl.classList.toggle('warn', !!(tip && tip.warn));
     tipEl.classList.toggle('support-tip', describe);

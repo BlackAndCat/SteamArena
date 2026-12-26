@@ -60,6 +60,7 @@
         "max": 2,
         "allow": [
           "light",
+          "indirect",
           "steam",
           "scatter"
         ]

@@ -205,3 +205,4 @@ SA.BUILD_SYS += '+hulls108-honor32-commercial84-utree50'; // 停用自由赛/特
 SA.BUILD_SYS += '+playtest-dec26-boss-radial100-license5-expand'; // 装弹机与武器体量规则、旧档荣誉赛与正式版扩展荣誉赛修复、Boss激进差异化隐藏倍率/驾驶舱破盾/重力塌落物理、百点双页扩散技能树（1~5级质变/材质专精/紧急散热双触发）、五级资格证与商店材料页、车体金币扩格与高配小车商业赛。
 SA.BUILD_SYS += '+license5-early-material-tiers'; // 五级资格证逐级解锁更高材质锻造（I熟铁/II钢/III镀镍/IV乌兹钢/V以太进阶），II级蒸汽技师执照提前至海选出线颁发，领证与选件即时同步材质锻造上限与解锁提示。
 SA.BUILD_SYS += '+fix-indirect-row0-crash-hull-fallback-victorian-cert'; // 修复旧档/自由蓝图选中抛射武器（小臼炮等）时顶行r=0访问body[-1]导致蓝图崩溃变空白的严重Bug；切车体预设缺履带时自动回退现有底盘并防清空回滚；1870年代英国纯数字执业编号与年份迁移；扩格全面更名为扩增空间。
+SA.BUILD_SYS += '+light-hull-allows-mortar-s-detailed-hull-reasons'; // 允许轻武器车体安装轻型抛射武器（小臼炮mortar_s）并为布狄卡型开放抛射许可；车体框架拒装文案细化为带车体名、上限数值与解决建议的精准说明。
