@@ -3301,19 +3301,19 @@ SA.BattleView.create = function createBattleView(api) {
     const cvRect = cv.getBoundingClientRect();
     if (!cvRect.height) return 76;
     let overlayBottom = 0;
-    const topEl = hud.top;
-    if (topEl && topEl.isConnected && !topEl.hidden && topEl.style.display !== 'none') {
-      const r = topEl.getBoundingClientRect();
-      if (r.height > 0) overlayBottom = Math.max(overlayBottom, r.bottom - cvRect.top);
-    }
-    const gearEl = hud.stage?.querySelector?.('.bt-settings, .bt-settings-fallback');
-    if (gearEl && gearEl.isConnected) {
-      const r = gearEl.getBoundingClientRect();
-      if (r.height > 0) overlayBottom = Math.max(overlayBottom, r.bottom - cvRect.top);
-    }
+    const checkOverlay = (el) => {
+      if (!el || !el.isConnected || el.hidden || el.style.display === 'none') return;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.top < cvRect.top + cvRect.height * 0.45 && r.bottom > cvRect.top) {
+        overlayBottom = Math.max(overlayBottom, r.bottom - cvRect.top);
+      }
+    };
+    checkOverlay(hud.top);
+    checkOverlay(hud.stage?.querySelector?.('.bt-settings, .bt-settings-fallback'));
+    if (touchUI) checkOverlay(hud.root?.querySelector?.('.dash-act'));
     const scaleY = H / cvRect.height;
     const y = overlayBottom > 0 ? Math.round(overlayBottom * scaleY + 14) : 16;
-    return clamp(y, 16, 136);
+    return clamp(y, 16, 260);
   }
 
   function drawBossTopBar() {

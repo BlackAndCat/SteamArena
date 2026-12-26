@@ -14,8 +14,8 @@ SA.Street = (() => {
   const unlocked = (id, mt) => !!M[id] && SA.Camp.hasMod(id) && SA.minMt(id) <= mt && mt <= SA.maxMt(id);
   const pool = (ids, mt) => ids.filter(id => unlocked(id, mt));
 
-  // 随手拼一台小车：底盘 2~4 格，上面 1~3 层逐层变窄；直射武器优先放在车头。
-  // 按大格（6 × 8）拼，最后换算成子格
+  // 随手拼一台小车：底盘 2~4 格，上层向车头收拢；直射武器只装在车头前沿且全高无遮挡，
+  // 抛射武器只放在顶层开阔位，装甲严禁贴到底盘/履带行。按大格（6 × 8）拼，最后换算成子格并做完整合规校验。
   function build(name, big, mt = SA.Camp.maxMat()) {
     const bg = () => Array.from({ length: R.gridRows }, () => Array(R.gridCols).fill(null));
     const v = { body: bg(), side: bg() };
@@ -23,25 +23,38 @@ SA.Street = (() => {
     const maxMt = mt;
     const chassis = pick(pool(R.chassisPool, maxMt));
     if (!chassis) return null;
-    const w = (big ? R.bigWidthBase : R.smallWidthBase) + ri(R.widthRange);
-    for (let c = c0; c < c0 + w; c++) v.body[last][c] = cell(chassis);
+    const cStep = Math.max(1, Math.ceil(SA.fp(chassis).w / 2));
+    let w = (big ? R.bigWidthBase : R.smallWidthBase) + ri(R.widthRange);
+    const maxCols = Math.max(cStep, R.gridCols - 1 - c0);
+    w = Math.min(maxCols, Math.max(cStep, Math.floor(w / cStep) * cStep));
+    for (let c = c0; c < c0 + w; c += cStep) v.body[last][c] = cell(chassis);
     const spots = [];
-    let width = w;
+    const structuralRaw = pool(R.structurePool, maxMt).filter(id => SA.fp(id).h >= 2);
+    const structural = structuralRaw.length ? structuralRaw : pool(R.structurePool, maxMt);
+    const allWeapons = pool(R.weaponPool, maxMt);
+    const directWeapons = allWeapons.filter(id => M[id]?.arc === 'low');
+    const indirectWeapons = [...new Set([...pool(R.indirectPool, maxMt), ...allWeapons.filter(id => M[id]?.arc === 'high')])];
+    let colStart = c0, colEnd = c0 + w - 1;
+    const minDirectCol = c0 + Math.floor(w / 2);
     const levels = (big ? R.bigLevelBase : R.smallLevelBase) + ri(R.levelRange);
-    for (let i = 0; i < levels && width > 0; i++) {
+    for (let i = 0; i < levels && colStart <= colEnd; i++) {
       const r = last - 1 - i;
-      for (let c = c0; c < c0 + width; c++) {
-        const front = c === c0 + width - 1;
-        const structural = pool(R.structurePool, maxMt);
-        let id = pick(structural.length ? structural : ['plate']);
-        const weapons = pool(R.weaponPool, maxMt);
-        const indirect = pool(R.indirectPool, maxMt);
-        if (front && weapons.length && Math.random() < R.frontWeaponChance) id = pick(weapons);
-        else if (!front && indirect.length && Math.random() < R.indirectChance) id = pick(indirect);
+      if (r < 0) break;
+      const isTop = i === levels - 1 || r === 0;
+      for (let c = colStart; c <= colEnd; c++) {
+        const front = c === colEnd && c >= minDirectCol;
+        let id = pick(structural.length ? structural : ['armor']);
+        if (front && directWeapons.length && Math.random() < R.frontWeaponChance) id = pick(directWeapons);
+        else if (isTop && !front && indirectWeapons.length && Math.random() < R.indirectChance) id = pick(indirectWeapons);
         v.body[r][c] = cell(id);
         if (!SA.isWeapon(id)) spots.push([r, c]);
       }
-      width -= ri(R.narrowRange);
+      // 上层优先从车尾往车头收拢，保证车头始终承托直射火炮，不会把直射炮甩到车尾。
+      const shrink = ri(R.narrowRange);
+      if (shrink > 0 && colEnd - colStart + 1 > 1) {
+        if (colStart + shrink <= colEnd) colStart += shrink;
+        else colEnd = Math.max(minDirectCol, colEnd - shrink);
+      }
     }
     // 必须有驾驶舱和锅炉
     if (spots.length < 2) return null;
@@ -52,12 +65,32 @@ SA.Street = (() => {
     if (!unlocked(cockpit, maxMt)) return null;
     v.body[kr][kc] = cell(cockpit);
     if (!v.body.some(row => row.some(x => x && x.id === 'boiler'))) { const [br, bc] = spots.pop(); v.body[br][bc] = cell('boiler'); }
-    // 偶尔加点花样：车头铲斗 / 撞角 / 侧炮
-    if (chassis !== 'biped' && unlocked('bucket', maxMt) && Math.random() < R.bucketChance) v.body[last][c0 + w] = cell('bucket');
+    // 偶尔加点花样：车头铲斗 / 撞角 / 侧炮（侧炮只挂在合法的 2×2 重装甲宿主上）
+    if (chassis !== 'biped' && c0 + w < R.gridCols && unlocked('bucket', maxMt) && Math.random() < R.bucketChance) v.body[last][c0 + w] = cell('bucket');
     const r1 = last - 1, fr = v.body[r1].reduce((a, x, c) => (x ? c : a), -1);
-    if (fr >= 0 && /^armor/.test(v.body[r1][fr].id) && unlocked('spike', maxMt) && Math.random() < R.spikeChance) v.body[r1][fr + 1] = cell('spike');
-    if (spots.length && unlocked('side_cannon', maxMt) && Math.random() < R.sideCannonChance) { const [sr, sc] = pick(spots); if (v.body[sr][sc].id !== cockpit) v.side[sr][sc] = cell('side_cannon'); }
-    return SA.V.fromBig(name, v.body, v.side);
+    if (fr >= 0 && fr + 1 < R.gridCols && /^armor/.test(v.body[r1][fr].id) && unlocked('spike', maxMt) && Math.random() < R.spikeChance) v.body[r1][fr + 1] = cell('spike');
+    const sideHosts = spots.filter(([sr, sc]) => v.body[sr][sc]?.id === 'armor_heavy');
+    if (sideHosts.length && unlocked('side_cannon', maxMt) && Math.random() < R.sideCannonChance) {
+      const [sr, sc] = pick(sideHosts);
+      v.side[sr][sc] = cell('side_cannon');
+    }
+    const out = withMat(SA.V.fromBig(name, v.body, v.side), maxMt);
+    // 1 行高的矮件（如中炮、小头盔）若上方没有承重件且下方空着，则顺势贴实下层甲板，避免悬空半格。
+    for (let r = SA.K.ROWS - 3; r >= 0; r -= 2) {
+      for (let c = 0; c < SA.K.COLS; c++) {
+        const cur = out.body[r]?.[c];
+        if (!cur || SA.fp(cur.id).h !== 1) continue;
+        const fw = SA.fp(cur.id).w;
+        const occ = SA.V.occ(out, 'body');
+        let belowFree = r + 1 < SA.V.floorRow(out), aboveClear = true;
+        for (let dc = 0; dc < fw && belowFree && aboveClear; dc++) {
+          if (occ[r + 1]?.[c + dc]) belowFree = false;
+          if (r > 0 && occ[r - 1]?.[c + dc]) aboveClear = false;
+        }
+        if (belowFree && aboveClear) { out.body[r + 1][c] = cur; out.body[r][c] = null; }
+      }
+    }
+    return SA.V.checkAutoCarCompliance(out, { strictFront: true }).ok ? out : null;
   }
 
   const myRating = () => SA.V.stats(d().vehicle).rating;
@@ -83,7 +116,7 @@ SA.Street = (() => {
       if (!v) continue;
       withMat(v, mt);
       const s = SA.V.stats(v);
-      if (!s.canDeploy || s.blocked.length || s.rating > top) continue;
+      if (!s.canDeploy || s.blocked.length || s.rating > top || !SA.V.checkAutoCarCompliance(v, { strictFront: true }).ok) continue;
       const diff = Math.abs(s.rating - goal);
       if (!best || diff < best.diff) best = { diff, v, mt, rating: s.rating };
       if (diff < goal * R.earlyStopErrorRatio) break;
@@ -114,8 +147,9 @@ SA.Street = (() => {
     SA.STREET_TIERS.forEach((tier, ti) => {
       const o = st.offers[ti];
       const base = baseFor(ti);
-      // 旧存档只重建含封存部件的邀约，其他对手和既有换车条件保持原样。
-      if (force || !o || SA.V.hasParkedParts(vehicleOf(o)) || Math.abs(o.base - base) > base * R.reofferRatingChange) {
+      const existing = o ? vehicleOf(o) : null;
+      // 旧存档中含封存部件或不合新规（如车尾直射炮、履带挂甲）的邀约自动重建。
+      if (force || !o || SA.V.hasParkedParts(existing) || !SA.V.checkAutoCarCompliance(existing, { strictFront: true }).ok || Math.abs(o.base - base) > base * R.reofferRatingChange) {
         st.offers[ti] = makeOffer(ti, st.offers.filter((x, j) => x && j !== ti).map(x => x.pilot));
       } else o.prize = prizeFor(o.rating);  // 不更换旧邀约的对手，只更新晋级后的报价。
     });
