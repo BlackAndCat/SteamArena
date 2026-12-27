@@ -2262,7 +2262,8 @@ SA.Battle = (() => {
       d.tipV += impulse;
       d.impactLift = (d.impactLift || 0) + impulse;
     } else if (pushing) {
-      const pushAcc = clamp(a.topSpeed * a.power / 110, 0.35, 1.35) * clamp((ratio - 1) * 1.1, 0.2, 1.4);
+      // 参战副本的底盘基准速度是 speed，按实时供能折算推力。车间的 topSpeed 不在战斗副本上。
+      const pushAcc = clamp(a.speed * a.power / 110, 0.35, 1.35) * clamp((ratio - 1) * 1.1, 0.2, 1.4);
       const torque = dt * pushAcc * lever * 28 / dm.inertia * resist;
       d.tipV += torque;
       d.impactLift = (d.impactLift || 0) + torque;
