@@ -2568,7 +2568,7 @@ SA.S = (() => {
           for (const g of goals) if (claimed.includes(g.goal)) g.claimed = true;
         }
         const title = SA.Config.text("state_535d83469241", String(rank).padStart(2, '0'), stage.name);
-        list.push({ key, mode: catMode, number, met: replay || metRival(number), rank, promotion: stage.challenge.promotion, gift: gifts[0], gifts, goals, name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize, boss: stage.boss, terrain: stage.terrain || 'flat', bounds: chapter.bounds, replay, next: !replay && !preview,
+        list.push({ key, mode: catMode, number, met: replay || metRival(number), rank, promotion: stage.challenge.promotion, gift: gifts[0], gifts, goals, name: stage.name, pilot: stage.pilot, blurb: stage.blurb, v: stage.vehicle, raw: stage.vehicle, hpMul: 1, rating: SA.V.stats(stage.vehicle).rating, prize, boss: stage.boss, terrain: stage.terrain || 'flat', course: stage.course, bounds: chapter.bounds, replay, next: !replay && !preview,
           tag: [replay ? 'ok' : 'next', 'Boss'], title, lock: preview ? SA.Config.text('league_qualifier_lock', D.camp.qualifiers?.wins || 0) : null,
           start: () => {
             if (D !== d || preview || !SA.Camp.available(ci, si) || replay !== SA.Camp.beaten(ci, si)) return;
@@ -2582,7 +2582,7 @@ SA.S = (() => {
               D.honorTicket = { key, contract: D.battles, goals: goals.map(g => ({ ...g })) };
             } else delete D.honorTicket;
             const latestPrize = isHonor ? (latest.prize || Math.max(80, Math.round(SA.V.stats(latest.vehicle).rating * 0.6 / 10) * 10)) : latest.prize;
-            const started = startRival(number, { mode: 'campaign', stageKey: key, storyKey: key, replay, honor: isHonor, contract: D.battles, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, bounds: chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: !replay && (latest.rewardMoney || isHonor) ? latestPrize : 0, rewardMoney: latest.rewardMoney || isHonor, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
+            const started = startRival(number, { mode: 'campaign', stageKey: key, storyKey: key, replay, honor: isHonor, contract: D.battles, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, course: latest.course, bounds: chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: !replay && (latest.rewardMoney || isHonor) ? latestPrize : 0, rewardMoney: latest.rewardMoney || isHonor, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
             if (started === false) delete D.honorTicket;
           } });
       }));

@@ -31,10 +31,11 @@ SA.Terrain = (() => {
     // 代表车长两格、高三格，首件矮墙宽半格、高一格半。平直试验段允许最长炮从两侧完全退出。
     wall: () => ({ id: 'wall', name: SA.TERRAINS.flat.name, frontGap: 36 * g, profile: [[0, 0], [48, 0]],
       materials: [[8, 40, 'stone']], solids: [{ x: 24, w: 0.5, h: 1.5, kind: 'brick' }] }),
-    // 运木道的两段坡错开，树根落在平段上。干草道从西侧接近，树后是一小段泥。
+    // 运木道的两段坡错开，树根落在平段上。树顶仍挡低炮，双炮车推到坡上能把上炮带出树干。
+    // 干草道从西侧接近，树后是一小段泥。
     logging: () => arena('logging', 'mud', [[-3.9, 0], [-1.45, 0.42], [0.55, 0.42], [3.75, 0]],
       [[-8, -0.05, 'grass'], [-0.05, 1.5, 'mud'], [1.5, 8, 'grass']], [],
-      [{ x: -0.4, w: 0.6, h: 1.9, kind: 'trunk' }]),
+      [{ x: -0.4, w: 0.6, h: 1.4, kind: 'trunk' }]),
     // 厂房正中矮墙两侧各有 444 像素石台，完整十六子格车身和最长炮管一起退出也有余量。
     // 维修道留在平台外，短下坡和出口都接回原场高，换面不需要抬车。
     foundry: () => arena('foundry', 'yard',
@@ -50,6 +51,18 @@ SA.Terrain = (() => {
       [[-9, -0.9, 'grass'], [-0.9, -0.5, 'marsh'], [0.5, 0.9, 'marsh'], [0.9, 9, 'grass']],
       [[-0.9, -0.5], [0.5, 0.9]]),
   };
+
+  // 正赛沿用原签的本地化名称。场边不相合、双足或长试验段均回退到原场，
+  // 不改变章节边界、出生点或原车的接地方法。每次只取新副本，不改共享地形表。
+  function raceProfile(id, terrain, bounds, a, b) {
+    if (!Object.hasOwn(courses, id) || !SA.TERRAINS[terrain]) return null;
+    if (bounds && (bounds.left !== 0 || bounds.right !== 1280)) return null;
+    if (SA.V.bipedOf(a) || SA.V.bipedOf(b)) return null;
+    const def = courses[id]();
+    if (def.frontGap) return null;
+    def.name = SA.TERRAINS[terrain].name;
+    return def;
+  }
 
   // 地表只改变牵引、制动和滚动阻力。小幅压缩量按脚轮分配，整段同材质时不附加俯仰。
   // 干土沿用旧车参数，急反向先制动至零。均匀试验段的长度、两侧助跑和回转净空相同。
@@ -518,5 +531,5 @@ SA.Terrain = (() => {
     return true;
   }
 
-  return { quarry, create, chassis, settle, slip, has: id => Object.hasOwn(courses, id) };
+  return { quarry, create, raceProfile, chassis, settle, slip, has: id => Object.hasOwn(courses, id) };
 })();

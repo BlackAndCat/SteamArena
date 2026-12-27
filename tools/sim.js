@@ -154,7 +154,7 @@
   // a 对 b 打 n 局，结果累加到 acc
   function duel(acc, a, b) {
     return () => {
-      const r = SA.Battle.simulate({ p: a.v, e: b.v, pStatMultipliers: a.statMultipliers, eStatMultipliers: b.statMultipliers, pAim: a.aim, eAim: b.aim, pStyle: a.style, eStyle: b.style, pTactic: a.tactic, eTactic: b.tactic, seed: 41000 + acc.n, pBoss: a.boss, eBoss: b.boss, terrain: b.terrain || a.terrain || $('#ter').value || 'flat', bounds: b.bounds });
+      const r = SA.Battle.simulate({ p: a.v, e: b.v, pStatMultipliers: a.statMultipliers, eStatMultipliers: b.statMultipliers, pAim: a.aim, eAim: b.aim, pStyle: a.style, eStyle: b.style, pTactic: a.tactic, eTactic: b.tactic, seed: 41000 + acc.n, pBoss: a.boss, eBoss: b.boss, terrain: b.terrain || a.terrain || $('#ter').value || 'flat', course: b.course, bounds: b.bounds });
       acc.n++; acc.t += r.t;
       if (r.winner === 'p') acc.w++; else if (r.winner === 'draw') acc.d++;
       const who = r.winner === 'p' ? '对方' : r.winner === 'e' ? '我方' : '平手';
@@ -187,7 +187,7 @@
           const result = SA.Battle.simulate({ p: left.v, e: right.v, mirror, seed: seed + Math.floor(k / 2),
             pStyle: left.style, eStyle: right.style, pAim: left.aim, eAim: right.aim, pTactic: left.tactic, eTactic: right.tactic,
             pBoss: left.boss, eBoss: right.boss, pStatMultipliers: left.statMultipliers, eStatMultipliers: right.statMultipliers,
-            terrain: st.terrain || 'flat', bounds: st.bounds || chapter.bounds });
+            terrain: st.terrain || 'flat', course: st.course, bounds: st.bounds || chapter.bounds });
           const side = mirror ? 'e' : 'p', win = result.winner === side, draw = result.winner === 'draw';
           acc.n++; acc.t += result.t;
           if (win) acc.w++; else if (draw) acc.d++;
@@ -435,7 +435,7 @@
       const rows = pool.map(c => ({ c, acc: blank() }));
       // 初选与复赛共用战役副本，晋级车的材质、战术和整车倍率都来自正式出战配置。
       const enemies = stages.map(({ st }) => ({ v: st.vehicle, statMultipliers: st.statMultipliers, aim: st.aim,
-        style: st.style, tactic: st.challenge?.tactic, boss: st.boss, terrain: $('#ter').value || st.terrain || 'flat', bounds: st.bounds || ch.bounds }));
+        style: st.style, tactic: st.challenge?.tactic, boss: st.boss, terrain: $('#ter').value || st.terrain || 'flat', course: $('#ter').value ? undefined : st.course, bounds: st.bounds || ch.bounds }));
       enemies.forEach(e => rows.forEach(row => {
         for (let k = 0; k < n; k++) jobs.push(duel(row.acc, { v: row.c.v, aim, style: row.c.style }, e));
       }));

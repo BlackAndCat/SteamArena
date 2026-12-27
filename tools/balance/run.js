@@ -93,7 +93,7 @@ function collect(dir, lucky = false) {
   write(dir, 'saves', saves);
   write(dir, 'journey', attempts.map(row => {
     const s = saves[row.id];
-    return { ...row, save: row.id, stage: s.stage, mode: s.mode, terrain: s.ticket.terrain, fingerprint };
+    return { ...row, save: row.id, stage: s.stage, mode: s.mode, terrain: s.ticket.terrain, course: s.ticket.course, fingerprint };
   }));
   json(dir, 'ledger', ledger);
   json(dir, 'first', attempts.map(({ id, seed, policy, winner, seconds, why }) => {
@@ -134,7 +134,7 @@ function matches(lab, saved, route, hp, list, fingerprint) {
     }
     assert.deepEqual(initial, expected);
     const id = [saved.id, policy, seed].join('-');
-    const row = { id, save: saved.id, stage: saved.stage, mode: saved.mode, route, hp, terrain: ticket.terrain,
+    const row = { id, save: saved.id, stage: saved.stage, mode: saved.mode, route, hp, terrain: ticket.terrain, course: ticket.course,
       fingerprint, ...record };
     if (seed === list[0] || record.seconds > 120 || record.winner === 'open') replay(lab, { ...saved, initial }, copy(row), ticket);
     rows.push(row);

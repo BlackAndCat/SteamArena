@@ -5002,6 +5002,10 @@ SA.Battle = (() => {
     }
     const themes = { swarm: 'snow', castle: 'highland', flag: 'dual_highland', bridge: 'bridge' };
     let terrain = opts.terrain ?? (themes[mode] ? { generated: themes[mode], seed: opts.seed || 1 } : 'flat');
+    // 只有新签位携带场地图纸。旧票据、试驾、多人和特殊目标继续按原地形开局。
+    if (opts.course && !mode && !opts.trial && allies.length === 1 && enemies.length === 1 && opts.frontGap == null) {
+      terrain = SA.Terrain?.raceProfile(opts.course, terrain, opts.bounds, vehicleOf(allies[0]), vehicleOf(enemies[0])) || terrain;
+    }
     // 特殊模式允许玩家自由更换地形，但模式目标必须始终存在。夺旗补上两面旗，
     // 单桥补上桥面和突破线，保留玩家选择的坡地、泥地或货箱数据。
     if (mode === 'flag' && typeof terrain === 'string') {

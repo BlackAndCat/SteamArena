@@ -131,9 +131,15 @@ def run():
             port_file = pathlib.Path(profile) / 'DevToolsActivePort'
             for _ in range(80):
                 time.sleep(.1)
-                if not port_file.exists() or not port_file.stat().st_size:
+                # Windows 下 Chrome 刚建文件时仍可能独占写入。等它写完端口和调试地址，
+                # 继续使用同一个临时档案及原有启动时限，不能误连其他浏览器。
+                try:
+                    lines = port_file.read_text().splitlines()
+                except (FileNotFoundError, PermissionError):
                     continue
-                port = int(port_file.read_text().splitlines()[0])
+                if len(lines) < 2:
+                    continue
+                port = int(lines[0])
                 with urllib.request.urlopen(f'http://127.0.0.1:{port}/json/list', timeout=3) as response:
                     page = next((p for p in json.load(response) if p['type'] == 'page' and p['url'] == url), None)
                 if page:

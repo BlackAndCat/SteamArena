@@ -150,7 +150,7 @@ function duel(SA, player, enemy, options = {}) {
   const rows = [], eStyle = stage.style || 'wander', eAim = stage.aim ?? 0.8;
   for (let i = 0; i < samples; i++) for (const mirror of [false, true]) {
     const gameSeed = (seed + i) >>> 0;
-    const common = { terrain: stage.terrain || 'flat', bounds: options.bounds || stage.bounds || stage.chapter?.bounds, seed: gameSeed };
+    const common = { terrain: stage.terrain || 'flat', course: stage.course, bounds: options.bounds || stage.bounds || stage.chapter?.bounds, seed: gameSeed };
     const p = { vehicle: player, style: playerStyle, aim: options.playerAim ?? 0.8, boss: false, multipliers: options.playerStatMultipliers, tactic: options.playerTactic };
     const e = { vehicle: enemy, style: eStyle, aim: eAim, boss: !!stage.boss, multipliers: stage.statMultipliers, tactic: stage.challenge?.tactic || stage.tactic };
     const left = mirror ? e : p, right = mirror ? p : e;

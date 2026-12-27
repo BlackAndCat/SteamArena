@@ -299,6 +299,9 @@ SA.Camp = (() => {
     const merged = SA.StageCars ? SA.StageCars.merge(base, ci, si) : { ...base, source: 'original', locked: false, stageCar: null };
     if (!merged.vehicle) merged.vehicle = SA.V.fromAscii(merged.name, merged.rows, merged.sides || [], merged.mt || 1, merged.elite || [], merged.subs || []);
     merged.vehicle.lim = grid();
+    // 只给指定的普通正赛签附带分段场。原地形键继续供目录、译名、旧票据和回退使用。
+    const course = { 7: 'logging', 8: 'marsh', 9: 'canal' }[challenge.number];
+    if (course && !merged.boss) merged.course = course;
     // 散件零金币新档靠乡野的首两胜获得第一笔现金；原第二场奖金为零，补为与首场相同的 60。
     // 不读取玩家存档的数值工具按新档验算；已有旧档仍沿用原来的前两场发钱开关。
     if ((!d() || d().opening) && ci === 0 && si < 2) {
