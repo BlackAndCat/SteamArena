@@ -178,6 +178,7 @@ SA.Arena = (() => {
     // 结算、继续存档等显式切换时重新定位。单纯回车间整备则保留选中的对手，
     // 避免刚接到新比赛，回来却被同组更早的未胜场次替换。
     if (mode || SA.current !== 'garage') st.pick = {};
+    carPrints.clear();
     root = SA.Home.board({ instant: !!quiet });   // 院子里拉下黑板，返回黑板上的内容容器
     if (!quiet) SA.WarAudio?.ui('board', 1);
     // 标题淡出期间旧按钮仍在文档里。只释放已退出的焦点，避免吞掉黑板上的第一次回车。
@@ -195,6 +196,7 @@ SA.Arena = (() => {
   function unmount() {
     if (SA.Guide && SA.Guide.clear) SA.Guide.clear();
     root = null;
+    carPrints.clear();
   }
   // 回车 = 推杆出战（和点「出战 →」一样，杆自己推到底）
   document.addEventListener('keydown', (e) => {
@@ -605,9 +607,35 @@ SA.Arena = (() => {
     const ch = SA.Coal.byName[name] || SA.Coal.crew(name || 'x');
     return h('div', { class: 'ar-oval' }, UI.img(k.c), h('div', { class: 'face' }, UI.img(SA.Coal.draw(ch, { size: 'sprite', look: name === '你' ? 1 : -1 }))));
   };
-  // 赛单和海报共用同一张轮廓。只给副本的不透明像素上墨，保留炮管、履带与镂空。
+  // 最多保留一轮黑板的三张候选车和一张己车。切签会重建车辆对象，按整车现状、车手和涂装核对。
+  const carPrints = new Map();
+  // 只复用独立裁好的原色图，剪影在取图后单独上墨，避免名单与海报相互染色。
   function carArt(v, met, key = 'arena-poster') {
-    const X = SA.PX, src = X.trim(SA.SPR.renderVehicle(v, { key, t: 0, heat: 0.45, water: 0.8, sponsorLevel: v === SA.S?.d?.vehicle ? (SA.UI?.sponsorPaintLevel?.() || 0) : 0 }));
+    const X = SA.PX, sponsorLevel = v === SA.S?.d?.vehicle ? (SA.UI?.sponsorPaintLevel?.() || 0) : 0;
+    const pilot = SA.Coal?.pilotOf?.(v);
+    // 抽签与读签的材料字段位置不同，读签还会省略一档。只在车图快照里把材料排到最前。
+    let reusable = true;
+    const stamp = JSON.stringify([v, pilot, sponsorLevel], (_, x) => {
+      if (!x?.id || x.hp == null) return x;
+      // 残骸的明暗滤镜取决于画布，火箭齐射姿态还依赖上次绘制，均按现状重画。
+      if (x.hp <= 0 || x.id === 'rocket_rack') reusable = false;
+      return { mt: 1, ...x };
+    });
+    let src = reusable && carPrints.get(stamp);
+    if (src) {
+      // 最近用过的图放到末尾，车况变化时仍保留其余三张。
+      carPrints.delete(stamp);
+      carPrints.set(stamp, src);
+    } else {
+      // 赛单与海报都立刻裁出副本，可以共用一张整车底图，无需为每个签位另开画布。
+      const sheet = SA.SPR.renderVehicle(v, { key: 'arena-poster', t: 0, heat: 0.45, water: 0.8, sponsorLevel, pilot });
+      src = X.trim(sheet);
+      // 全透明图会返回整车画布池的原件，下一次绘制就会被覆盖。
+      if (reusable && src !== sheet) {
+        if (carPrints.size >= 4) carPrints.delete(carPrints.keys().next().value);
+        carPrints.set(stamp, src);
+      }
+    }
     if (met) return src;
     const ink = X.C(src.width, src.height);
     ink.g.drawImage(src, 0, 0);

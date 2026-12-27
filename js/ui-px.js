@@ -114,9 +114,21 @@ Object.assign(SA.PX, (() => {
   function ingot(kind = 'wootz') { const [col, hi, lo] = INGOT[kind] || INGOT.wootz, k = C(11, 6); k.r(1, 0, 9, 1, P.dark[0]); k.r(0, 1, 11, 5, P.dark[0]); k.r(1, 1, 9, 4, col); k.r(2, 1, 7, 1, hi); k.r(1, 4, 9, 1, lo); return k.c; }
   // 裁掉透明边
   function trim(src) {
-    const g0 = src.getContext('2d', { willReadFrequently: true }), dd = g0.getImageData(0, 0, src.width, src.height).data;
-    let x0 = src.width, y0 = src.height, x1 = -1, y1 = -1;
-    for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) if (dd[(y * src.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const w = src.width, h = src.height;
+    const dd = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    // 每行只找左右首个可见像素，行内其余像素不可能再扩大包围盒。沿用原透明度阈值。
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      const row = y * w * 4 + 3;
+      let left = 0, right = w - 1;
+      while (left < w && dd[row + left * 4] <= 8) left++;
+      if (left === w) continue;
+      while (right > left && dd[row + right * 4] <= 8) right--;
+      if (left < x0) x0 = left;
+      if (right > x1) x1 = right;
+      if (y < y0) y0 = y;
+      y1 = y;
+    }
     if (x1 < 0) return src;
     const k = C(x1 - x0 + 1, y1 - y0 + 1); k.g.drawImage(src, x0, y0, k.w, k.h, 0, 0, k.w, k.h); return k.c;
   }

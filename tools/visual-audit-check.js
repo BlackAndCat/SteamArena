@@ -776,7 +776,63 @@ function qualifierLessons() {
   assert.equal(SA.S.d.money, money, '浏览和取消选件不应付钱');
   return { armorFreeAfterFirst: true, coolingResumes: true, touchFree: true, crownProgress: true, shop: true };
 }
-function run() { return { moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), firstCannon: firstCannon(), qualifierLessons: qualifierLessons(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopHover: workshopHover(), workshopBlocked: workshopBlocked(), workshopLoad: workshopLoad(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
+/** 按实际透明度裁边，再用同一张可变底图核对车图快照和失效边界。 */
+function posterArt() {
+  const { SA, context } = workshopRuntime();
+  const data = new Uint8ClampedArray(5 * 4 * 4);
+  const sheet = { width: 5, height: 4, getContext: () => ({ getImageData: () => ({ data }) }) };
+  data[3] = 8;
+  assert.strictEqual(SA.PX.trim(sheet), sheet, '空画布应返回原件');
+  data[(5 + 3) * 4 + 3] = 9;
+  data[(15 + 1) * 4 + 3] = 255;
+  const crop = SA.PX.trim(sheet);
+  assert.deepStrictEqual([crop.width, crop.height], [3, 3]);
+  let draws = 0, paint = 0, pilot = 'first';
+  SA.SPR.renderVehicle = () => { draws++; return sheet; };
+  SA.UI.sponsorPaintLevel = () => paint;
+  SA.Coal = { pilotOf: () => ({ id: pilot }) };
+  // 仅在测试沙盒开放内部画图函数，网页的竞技场接口不变。
+  const code = fs.readFileSync(path.join(__dirname, '../js/arena.js'), 'utf8');
+  vm.runInContext(code.replace('return { open, render, unmount, select }', 'return { carArt, unmount }'), context);
+  const { carArt } = SA.Arena, player = SA.S.d.vehicle;
+  const offer = { body: [[{ id: 'track', hp: 50, mt: 1 }]] };
+  const full = carArt(offer, true);
+  assert.strictEqual(carArt({ body: [[{ id: 'track', hp: 50 }]] }, true), full);
+  assert.notStrictEqual(carArt(offer, false), full, '剪影不能覆盖原图');
+  assert.strictEqual(carArt(offer, true), full);
+  assert.strictEqual(draws, 1);
+  const small = carArt(offer, true, 'offer-1');
+  assert.strictEqual(small, full, '名单和海报复用同一张原色车图');
+  assert.notStrictEqual(carArt(offer, false, 'offer-1'), full, '名单的剪影也必须另行着色');
+  assert.strictEqual(carArt(offer, true, 'offer-1'), small);
+  assert.strictEqual(carArt(offer, true), full);
+  assert.strictEqual(draws, 1);
+  pilot = 'second';
+  const other = carArt(offer, true);
+  assert.notStrictEqual(other, full, '换车手后应重画');
+  offer.body[0][0].mt = 2;
+  const upgraded = carArt(offer, true);
+  assert.notStrictEqual(upgraded, other, '更换材料后应重画');
+  offer.body[0][0].hp = 12;
+  assert.notStrictEqual(carArt(offer, true), upgraded, '同一对象发生战损时应重画');
+  const clean = carArt(player, true);
+  paint = 3;
+  assert.notStrictEqual(carArt(player, true), clean, '赞助涂装变化时应重画');
+  offer.body[0][0].hp = 0;
+  assert.notStrictEqual(carArt(offer, true), carArt(offer, true), '残骸滤镜必须按当前底图绘制');
+  const rocket = { body: [[{ id: 'rocket_rack', hp: 30 }]] };
+  assert.notStrictEqual(carArt(rocket, true), carArt(rocket, true), '齐射姿态不能沿用静态车图');
+  offer.body[0][0].hp = 12;
+  carArt(offer, true);
+  SA.Arena.unmount();
+  data.fill(0);
+  assert.strictEqual(carArt(offer, true), sheet);
+  data[3] = 9;
+  assert.notStrictEqual(carArt(offer, true), sheet, '透明画布池原件不应被缓存');
+  return { trimmed: true, draws };
+}
+
+function run() { return { posterArt: posterArt(), moduleTips: moduleTips(), guideFrames: guideFrames(), guideLifecycle: guideLifecycle(), firstCannon: firstCannon(), qualifierLessons: qualifierLessons(), bipeds: bipeds(), editor: editor(), arenaLever: arenaLever(), workshopKeys: workshopKeys(), workshopHover: workshopHover(), workshopBlocked: workshopBlocked(), workshopLoad: workshopLoad(), workshopPanZoom: workshopPanZoom(), workshopWholeShift: workshopWholeShift() }; }
 module.exports = { run };
 if (require.main === module) {
   try { console.log(JSON.stringify(run(), null, 2)); }
