@@ -103,8 +103,11 @@ SA.UI = (() => {
       if (slot) slot.append(btn);
       return !slot;
     });
+    const canClose = cancelLabel !== false || !btns.length;
     m.append(h('div', { class: 'panel dialog' },
-      h('div', { class: 'panel-head' }, h('h2', {}, title)),
+      h('div', { class: 'panel-head' },
+        h('h2', {}, title),
+        canClose ? h('button', { type: 'button', class: 'btn small dlg-head-close', 'aria-label': SA.Config.text("ui_3fd47edce45b"), onclick: closeModal }, '✕') : null),
       h('div', { class: 'panel-body' }, body),
       h('div', { class: 'dialog-actions' }, footer)));
     m.hidden = false;

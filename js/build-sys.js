@@ -228,3 +228,4 @@ SA.BUILD_SYS += '+hull-minimum-build-quotas'; // 新增各车体分级最低编�
 SA.BUILD_SYS += '+track-variants-copy-source-and-flavor-live'; // 将5款履带变体迁入config/modules.json统一数据源并接入文案工作台，同步实装履带与四足变体风味/机制说明展示、按对手类型分池的40条爆车发言、空间扩建移除退点及6曲车间轮换。
 SA.BUILD_SYS += '+coal-water-usage-boiler-scale-water-mat-cap'; // 为5款履带变体与19款车体实装煤水消耗倍率（覆盖0.75×至3.20×，直通战斗耗水/耗煤与战后补给结算），顺带修复shiftVeh右对齐丢失hullId的隐患；三款锅炉改为大尺寸高密度澎湃出力（15/18.5/22.8 per cell）；水箱强化尺寸与材质扩容曲线（黄铜×1至以太×3）。
 SA.BUILD_SYS += '+vehicle-weapon-order-default'; // 新增 SA.V.weaponGroups / setWeaponOrder 持久化自定义武器组顺位（同步 v.weaponOrder、cell.mountOrder、蓝图与分享码），战斗开局默认操控第1位武器且同型号新装继承顺位。
+SA.BUILD_SYS += '+ram-lowspeed-atten-crosshull-bp-chassis-nocenter-sidecannon-nerf'; // 冲撞接入近距离低速动能衰减与反复蹭撞阻尼（低速无扩散伤害）；支持换车体带入布局与跨车体套用蓝图（不合规处红闪修改）；取消底盘奇偶强制归中解决8格装3履带后卡第4格问题；侧炮伤害27→23、装填2.8→3.2s适度回调。

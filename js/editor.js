@@ -633,6 +633,7 @@ SA.Editor = (() => {
       }
     }
     if (e.key === 'Escape') {
+      if (licModalEl) { clearLicenseOverlay(); return; }
       if (st.weaponOrderOpen) { setWeaponOrderOpen(false); return; }
       if (st.hullInspect) { closeHullModal(); return; }
       dismissTip();
@@ -3011,9 +3012,33 @@ SA.Editor = (() => {
       if (!unlocked || !SA.S.switchHull(hull.id, mode)) return;
       SA.WarAudio?.ui('confirm', 1);
       st.hullInspect = null;
+      if (mode === 'keep') {
+        const cnt = SA.V.issues(veh()).length;
+        SA.UI.toast(cnt > 0
+          ? (en ? `Switched to ${hullLabel(hull)} with current layout — ${cnt} issue(s) flashing red to adjust`
+                : `已沿用当前布局切至「${hullLabel(hull)}」，有 ${cnt} 处超出规范已标红闪烁，请直接修改`)
+          : (en ? `Switched to ${hullLabel(hull)} with current layout`
+                : `已沿用当前布局切换至「${hullLabel(hull)}」`));
+      }
       changed();
     };
+    let curPartCount = 0;
+    SA.V.each(veh(), () => curPartCount++);
+    const onSaveCurrentBp = () => {
+      const name = SA.Blueprints.save();
+      if (!name) { SA.UI.toast(SA.Config.text('editor_bp_failed')); return; }
+      SA.WarAudio?.ui('save');
+      SA.UI.toast(SA.Config.text('editor_3ba65d126dd6', name));
+    };
     const footActions = [];
+    if (curPartCount > 0 && bpOpen()) {
+      footActions.push(h('button', {
+        type: 'button',
+        class: 'btn',
+        title: en ? 'Save your current vehicle to Blueprints before switching hull' : '将当前车辆直接保存为个人蓝图，方便随时跨车体套用',
+        onclick: onSaveCurrentBp
+      }, en ? 'Save Current as Plan' : '存当前为蓝图'));
+    }
     if (!unlocked) {
       const buyLabelTxt = hull.free ? SA.Config.text('editor_hull_locked')
         : missingUnlocks.length ? SA.Config.text('editor_hull_parts_locked')
@@ -3025,16 +3050,24 @@ SA.Editor = (() => {
         onclick: onBuy
       }, buyLabelTxt));
     } else {
-      if (!hull.free) {
+      if (!active && curPartCount > 0) {
         footActions.push(h('button', {
           type: 'button',
           class: 'btn primary',
+          title: en ? 'Carry current parts into this hull; any invalid spots will flash red to adjust' : '保留当前全部零件直接切到该车体，不合规部位会红框闪烁提醒修改',
+          onclick: () => onSwitchMode('keep')
+        }, en ? 'Switch & Keep Layout' : '带入当前布局'));
+      }
+      if (!hull.free) {
+        footActions.push(h('button', {
+          type: 'button',
+          class: (!active && curPartCount > 0) ? 'btn' : 'btn primary',
           onclick: () => onSwitchMode('preset')
         }, SA.Config.text(active ? 'editor_hull_apply_preset' : 'editor_hull_use_preset')));
       }
       footActions.push(h('button', {
         type: 'button',
-        class: hull.free ? 'btn primary' : 'btn',
+        class: (hull.free && (active || !curPartCount)) ? 'btn primary' : 'btn',
         onclick: () => onSwitchMode('empty')
       }, SA.Config.text(active ? 'editor_hull_clear_rebuild' : 'editor_hull_use_empty')));
     }
@@ -3462,16 +3495,26 @@ SA.Editor = (() => {
       stamped ? buildWaxImpression(false) : h('span', { class: 'lic-stamp-prompt' }, en ? 'CLICK TO PRESS\nROYAL WAX SEAL' : '点击亲手按压\n皇家火漆御印'),
       stamped ? h('small', {}, en ? 'ROYAL SEALED' : '皇家御印已落') : null);
 
+    const dismissCert = () => {
+      clearLicenseOverlay();
+      if (stamped) {
+        const more = SA.S.pendingLicenses?.() || [];
+        if (more.length) setTimeout(() => maybeShowLicenseFlyer(), 260);
+      }
+    };
     const closeBtn = h('button', {
       type: 'button',
       class: `btn${stamped ? ' primary' : ''}`,
       disabled: !stamped,
-      onclick: () => {
-        clearLicenseOverlay();
-        const more = SA.S.pendingLicenses?.() || [];
-        if (more.length) setTimeout(() => maybeShowLicenseFlyer(), 260);
-      }
-    }, stamped ? (en ? 'Close Charter' : '收起证书') : (en ? 'Press Royal Wax Seal First' : '请先点击右下角按压火漆御印'));
+      onclick: dismissCert
+    }, stamped ? (en ? 'Close Charter' : '收起证书') : (en ? 'Press Royal Wax Seal First' : '请先点击右侧按压火漆御印'));
+    const topCloseBtn = h('button', {
+      type: 'button',
+      class: 'lic-cert-close',
+      title: en ? 'Close' : '关闭',
+      'aria-label': en ? 'Close' : '关闭',
+      onclick: dismissCert
+    }, '✕');
 
     const giftHull = lic.giftHull ? SA.S.hullInfo?.(lic.giftHull) : null;
     const unlockMatObj = lic.unlockMat ? SA.MATS?.[lic.unlockMat] : null;
@@ -3490,7 +3533,8 @@ SA.Editor = (() => {
         h('div', { class: 'lic-cert-titles' },
           h('small', {}, en ? 'ROYAL STEAM ARENA ENGINEERING COMMITTEE · LONDON' : '维多利亚皇家蒸汽竞技场工程委员会 · 伦敦'),
           h('h2', {}, `${lic.roman} · ${en ? lic.nameEn : lic.name}`),
-          h('span', { class: 'lic-seal-sub' }, en ? lic.sealEn : lic.seal))),
+          h('span', { class: 'lic-seal-sub' }, en ? lic.sealEn : lic.seal)),
+        topCloseBtn),
       h('div', { class: 'lic-cert-body' },
         h('p', { class: 'lic-cert-oath' }, en
           ? `Be it known that the workshop operating "${rec?.vehicleName || d()?.vehicle?.name || 'Prototype'}" has passed official examination and is hereby conferred the rank of ${lic.nameEn}, entitled to display this Royal Heraldic Crest.`
@@ -3501,12 +3545,16 @@ SA.Editor = (() => {
         h('div', { class: 'lic-cert-perks' },
           h('div', { class: 'lic-sec-lb' }, en ? 'AUTHORIZED PRIVILEGES' : '正式授权特权'),
           h('ul', {}, ...(en ? lic.perksEn : lic.perks).map(p => h('li', {}, `✓ ${p}`))))),
-      h('div', { class: 'lic-cert-foot' },
-        h('div', { class: 'lic-cert-meta' }, serialEl, dateEl),
-        stampBtn),
-      h('div', { class: 'lic-cert-acts' }, closeBtn));
+      h('div', { class: 'lic-cert-bottom' },
+        h('div', { class: 'lic-cert-foot' },
+          h('div', { class: 'lic-cert-meta' }, serialEl, dateEl),
+          stampBtn),
+        h('div', { class: 'lic-cert-acts' }, closeBtn)));
 
-    const overlay = h('div', { class: 'lic-cert-overlay' }, certBox);
+    const overlay = h('div', {
+      class: 'lic-cert-overlay',
+      onclick: e => { if (e.target === overlay) dismissCert(); }
+    }, certBox);
     document.body.append(overlay);
     licModalEl = overlay;
   }
@@ -4105,23 +4153,30 @@ SA.Editor = (() => {
   }
 
   // 只有确认装车成功才回零件清单，取消付款或被锁定时保留所浏览的蓝图。
-  function equipBlueprint(bp) {
+  function equipBlueprint(bp, opts = null) {
     SA.Blueprints.apply(bp, () => {
       SA.WarAudio?.ui('equip');
       st.draft = null; st.offer = null;
       st.dock = 'mods'; st.sel = st.pick = st.bp = null; st.up = false;
       centerView();
       changed();
-    });
+    }, opts);
   }
 
   function renderBps() {
     const list = SA.Blueprints.mine();
+    const en = SA.I18N?.lang === 'en';
+    const curHullId = veh()?.hullId;
     if (!list.length) invEl.append(h('div', { class: 'empty' }, SA.Config.text('editor_bp_empty')));
     list.forEach((bp, i) => {
-      const p = SA.Blueprints.plan(bp), open = st.bp === i;
+      const diffHull = !!(bp.hullId && curHullId && bp.hullId !== curHullId && !veh().hullLegacy);
+      const bpHullUnlocked = !bp.hullId || SA.S.hullUnlocked?.(bp.hullId);
+      const defaultKeep = diffHull && !bpHullUnlocked;
+      const p = SA.Blueprints.plan(bp, defaultKeep ? { keepHull: true } : null), open = st.bp === i;
       const pic = SA.UI.vehiclePreview(p.target, 1);
       pic.classList.add('bp-pic');
+      const bpHull = bp.hullId ? SA.S.hullInfo?.(bp.hullId) : null;
+      const bpHullTag = bpHull ? (en ? (bpHull.nameEn || bpHull.name) : bpHull.name) : '';
       // 缺少不能补买的零件时不报半截价格。点按钮仍能看到具体原因。
       const quote = p.blocked.length ? SA.Config.text('blueprints_257e2665f40c') :
         p.cost ? SA.Config.text('editor_7bb3a181404c', money(p.cost)) : SA.Config.text('editor_f76c83a5a0ec');
@@ -4134,10 +4189,17 @@ SA.Editor = (() => {
           } },
         pic, h('span', { class: 'mid' },
           h('span', { class: 'nm' }, bp.name),
-          h('span', { class: 'ks' }, h('span', {}, quote)),
+          h('span', { class: 'ks' }, h('span', {}, bpHullTag ? `${bpHullTag} · ${quote}` : quote)),
           h('span', { class: 'bp-edit' }, SA.Config.text('editor_bp_manage'), open ? ' ▴' : ' ▾'))),
-        h('button', { class: 'btn small bp-apply' + (p.blocked.length ? '' : ' primary'),
-          onclick: () => equipBlueprint(bp) }, SA.Config.text(p.blocked.length ? 'editor_bp_reason' : 'editor_bp_equip')));
+        h('div', { class: 'bp-row-btns' },
+          h('button', { class: 'btn small bp-apply' + (p.blocked.length ? '' : ' primary'),
+            onclick: () => equipBlueprint(bp, defaultKeep ? { keepHull: true } : null) },
+            p.blocked.length ? SA.Config.text('editor_bp_reason') : (defaultKeep ? (en ? 'To This Hull' : '套用本车体') : SA.Config.text('editor_bp_equip'))),
+          diffHull && !defaultKeep && !p.blocked.length ? h('button', {
+            class: 'btn small bp-copy-hull',
+            title: en ? 'Copy this blueprint into your current hull (invalid parts will flash red to adjust)' : '将此蓝图复制到当前车体，超出规范的部位会标红闪烁供你修改',
+            onclick: () => equipBlueprint(bp, { keepHull: true })
+          }, en ? 'To This Hull' : '套用本车体') : null));
       if (open) row.append(blueprintActions(bp, i, p.target));
       invEl.append(row);
     });

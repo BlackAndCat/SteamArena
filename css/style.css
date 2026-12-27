@@ -5736,17 +5736,21 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   inset: 0;
   z-index: 1700;
   background: rgba(12, 9, 6, .82);
-  display: grid;
-  place-items: center;
-  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  box-sizing: border-box;
 }
-/* 维多利亚纯像素羊皮纸证书：硬双框 + 像素纸纹 + 零圆角零模糊阴影 */
+/* 维多利亚纯像素羊皮纸证书：硬双框 + 像素纸纹 + 零圆角零模糊阴影（flex 吸顶吸底，矮屏移动端永不卡死） */
 .lic-cert-paper {
   position: relative;
   width: min(580px, 100%);
-  max-height: 92vh;
-  overflow-y: auto;
-  overflow-x: hidden;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 20px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background-color: #eedcb2;
   background-image:
     repeating-linear-gradient(0deg, rgba(114, 78, 30, .07) 0 2px, transparent 2px 6px),
@@ -5758,12 +5762,29 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
     inset 0 0 0 7px #d7bf8a,
     6px 6px 0 #0d0804;
   border-radius: 0;
-  padding: 24px 26px 22px;
+  padding: 20px 24px 18px;
   color: #2b1806;
   font-family: "Microsoft YaHei", SimSun, Georgia, serif;
   box-sizing: border-box;
   image-rendering: pixelated;
 }
+.lic-cert-close {
+  appearance: none;
+  flex: none;
+  align-self: flex-start;
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 2px solid #5c3a14;
+  background: #f8ecd0;
+  color: #3d240b;
+  font: 900 16px/1 Arial, sans-serif;
+  box-shadow: 2px 2px 0 rgba(43, 24, 6, .45);
+  cursor: pointer;
+}
+.lic-cert-close:hover { background: #fff6dc; border-color: #3d240b; color: #8c1a10; }
+.lic-cert-bottom { flex: none; }
 .lic-cert-paper::before,
 .lic-cert-paper::after {
   content: "";
@@ -5785,8 +5806,9 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   100% { transform: translate(0, 0); }
 }
 .lic-cert-head {
-  display: flex; align-items: center; gap: 16px;
-  padding-bottom: 14px; border-bottom: 2px solid #8f622a;
+  flex: none;
+  display: flex; align-items: center; gap: 14px;
+  padding-bottom: 12px; border-bottom: 2px solid #8f622a;
 }
 .lic-crest-emblem {
   position: relative;
@@ -5814,7 +5836,14 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
 .lic-cert-titles small { display: block; font-size: 10.5px; letter-spacing: .08em; color: #75542b; font-weight: 700; }
 .lic-cert-titles h2 { margin: 2px 0; font-size: 22px; color: #3a1d06; }
 .lic-seal-sub { font-size: 12px; font-weight: 700; color: #8c5c1c; }
-.lic-cert-body { padding: 14px 0; }
+.lic-cert-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 2px;
+}
 .lic-cert-oath { margin: 0 0 12px; font-size: 13.5px; line-height: 1.65; color: #3d270c; }
 .lic-sec-lb { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: #7a5728; margin-bottom: 6px; }
 .lic-cert-gifts { margin-bottom: 12px; }
@@ -5911,22 +5940,26 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
 
 .lic-book-panel {
   width: min(670px, 100%);
-  max-height: 88vh;
-  overflow-y: auto;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 20px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background-color: #211b15;
   background-image: repeating-linear-gradient(0deg, rgba(255, 226, 168, .03) 0 2px, transparent 2px 6px);
   border: 4px solid #a68042;
   box-shadow: inset 0 0 0 2px #423320, 6px 6px 0 #0c0805;
   border-radius: 0;
-  padding: 16px 18px;
+  padding: 14px 16px;
   color: #f0e2c4;
   font-family: "Microsoft YaHei", sans-serif;
   image-rendering: pixelated;
+  box-sizing: border-box;
 }
-.lic-book-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 10px; border-bottom: 2px solid #59442a; }
+.lic-book-hd { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 10px; border-bottom: 2px solid #59442a; }
 .lic-book-hd h3 { margin: 0 0 3px; font-size: 16px; color: #ffe39c; }
 .lic-book-hd small { font-size: 11.5px; color: #b5a387; }
-.lic-book-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.lic-book-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding-right: 2px; }
 .lic-book-row {
   display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px;
   padding: 10px 12px; border-radius: 0;
@@ -6342,4 +6375,92 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   .ed-weapon-bar { top: 44px; max-width: calc(100% - 10px); padding: 6px 7px; }
   .wo-slot { width: 74px; min-height: 76px; }
   .wo-hint { display: none; }
+}
+
+/* ==================== 跨车体蓝图按钮与全站移动端矮屏/横屏弹窗防卡死 ==================== */
+#modal > .panel { max-height: calc(100vh - 24px); max-height: calc(100dvh - 20px); overflow: hidden; }
+#modal .panel-head { flex: none; }
+#modal .panel-head h2 { min-width: 0; }
+#modal .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#modal .dialog-actions { flex: none; }
+.dlg-head-close { flex: none; min-width: 28px; padding: 2px 7px !important; line-height: 1.1; }
+.bp-row-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+  align-items: stretch;
+}
+.bp-copy-hull {
+  font-size: 11px !important;
+  padding: 3px 6px !important;
+  white-space: nowrap;
+}
+.lic-letter-fly { max-width: calc(100vw - 16px); box-sizing: border-box; }
+.sd-panel { max-height: calc(100vh - 24px); max-height: calc(100dvh - 16px); }
+
+@media (max-height: 560px), (max-width: 780px) {
+  /* 全站 #modal 矮屏适配：保证头栏关闭键与底栏动作键永不出屏 */
+  #modal { padding: 6px; }
+  #modal > .panel,
+  #modal > .panel.dialog { max-height: calc(100dvh - 12px); }
+  #modal .panel-head { padding: 6px 10px; gap: 6px; }
+  #modal .panel-head h2 { font-size: 14px; }
+  #modal .panel-body { padding: 8px 10px; }
+  #modal .dialog-actions { padding: 6px 10px; gap: 6px; flex-wrap: wrap; }
+
+  /* 车体详情大弹窗：移动端改全屏浮层，避免在狭小画布内被挤扁卡死 */
+  .hull-stage-modal { position: fixed; inset: 0; z-index: 1600; padding: 6px; }
+  .hsm-head { padding: 6px 10px; gap: 6px; }
+  .hsm-title h2 { font-size: 15px; }
+  .hsm-body { padding: 8px 10px; }
+  .hsm-foot { padding: 6px 10px; gap: 6px; flex-wrap: wrap; }
+
+  /* 资格证颁授证书：手机横屏紧凑吸顶吸底，打开即见关闭键、火漆盖章键与收起键 */
+  .lic-cert-overlay { padding: 6px; }
+  .lic-cert-paper {
+    width: min(640px, 100%);
+    max-height: calc(100dvh - 12px);
+    padding: 10px 14px 10px;
+  }
+  .lic-cert-paper::before, .lic-cert-paper::after { display: none; }
+  .lic-cert-head { gap: 10px; padding-bottom: 8px; }
+  .lic-crest-emblem, .lic-crest-emblem-img { width: 46px; height: 52px; }
+  .lic-cert-titles small { font-size: 9.5px; }
+  .lic-cert-titles h2 { font-size: 16px; margin: 1px 0; }
+  .lic-seal-sub { font-size: 11px; }
+  .lic-cert-close { width: 28px; height: 28px; font-size: 15px; }
+  .lic-cert-body { padding: 8px 2px; }
+  .lic-cert-oath { font-size: 12px; line-height: 1.45; margin-bottom: 8px; }
+  .lic-cert-gifts { margin-bottom: 8px; }
+  .lic-gift-chip { padding: 2px 6px; font-size: 11px; }
+  .lic-cert-perks li { font-size: 11.5px; }
+  .lic-cert-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 2px dashed #8f622a;
+  }
+  .lic-cert-foot {
+    flex: 1 1 auto;
+    padding-top: 0;
+    border-top: 0;
+    gap: 8px;
+  }
+  .lic-cert-meta { font-size: 11px; gap: 2px; }
+  .lic-stamp-zone { width: 112px; height: 54px; font-size: 10.5px; padding: 2px 4px; }
+  .lic-wax-seal, .lic-wax-img { width: 42px; height: 42px; }
+  .lic-stamp-zone.stamped small { font-size: 9.5px; }
+  .lic-cert-acts { margin-top: 0; flex: none; }
+
+  /* 资格证档案册：紧凑吸顶头栏 + 列表独立滚动 */
+  .lic-book-panel { max-height: calc(100dvh - 12px); padding: 10px 12px; }
+  .lic-book-hd { padding-bottom: 6px; }
+  .lic-book-hd h3 { font-size: 14px; }
+  .lic-book-hd small { display: none; }
+  .lic-book-row { grid-template-columns: 46px minmax(0, 1fr) auto; gap: 8px; padding: 7px 8px; }
+  .lic-book-crest, .lic-book-crest img { width: 42px; height: 48px; }
 }

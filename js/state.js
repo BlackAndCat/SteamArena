@@ -935,7 +935,7 @@ SA.S = (() => {
     next.hullGhosts = missing.filter(x => x.count > 0);
     return next;
   }
-  // 切换车体：mode='saved' 恢复旧蓝图或默认标配；'preset' 按标准样式装配；'empty' 退回全部零件为空框自建。
+  // 切换车体：mode='saved' 恢复旧蓝图或默认标配；'preset' 按标准样式装配；'empty' 退回全部零件为空框自建；'keep' 保留当前全部零件直接切到新车体（不合规处进车间标红闪烁提醒）。
   function switchHull(id, mode = 'saved') {
     normalizeHulls();
     if (!hullUnlocked(id)) return false;
@@ -943,6 +943,17 @@ SA.S = (() => {
     let oldCount = 0;
     SA.V.each(old, () => oldCount++);
     if (oldCount > 0 && (oldId !== id || mode === 'saved')) d.hullBlueprints[oldId] = SA.V.clone(old);
+    if (mode === 'keep') {
+      const next = SA.V.clone(old);
+      next.hullId = id;
+      delete next.hullLegacy;
+      next.hullGhosts = [];
+      next.hullExpanded = hullExpandedList(id);
+      d.vehicle = next;
+      d.hullBlueprints[id] = SA.V.clone(next);
+      save();
+      return true;
+    }
     const backupVehicle = SA.V.clone(old);
     const backupInv = JSON.parse(JSON.stringify(d.inv));
     const backupStock = JSON.parse(JSON.stringify(d.stockCells));
@@ -1282,8 +1293,17 @@ SA.S = (() => {
   const parkedPart = cell => !SA.Camp?.isDesignMode?.() && SA.isParkedPart(cell);
   const blockedPurchase = id => parkedPart(id) || SA.Camp.reserved(id) || SA.minMt(id) > SA.Camp.maxMat() ||
     ((SA.isCockpit(id) || ['steamjet', 'flamer'].includes(id)) && !SA.S.buyable(id));
-  function plan(bp) {
+  function plan(bp, opts = null) {
     const target = SA.V.fromLayout(d().vehicle.name, bp);
+    const curHullId = d().vehicle?.hullId;
+    const keepHull = !!(opts?.keepHull || (target.hullId && !target.hullLegacy && !hullUnlocked(target.hullId)));
+    if (keepHull && curHullId) {
+      target.hullId = curHullId;
+      delete target.hullLegacy;
+      target.hullExpanded = hullExpandedList(curHullId);
+    } else if (target.hullId && !target.hullLegacy) {
+      target.hullExpanded = hullExpandedList(target.hullId);
+    }
     const requests = [];
     SA.V.each(target, (cell, r, c, layer) => requests.push({ cell, r, c, layer }));
     // 旧蓝图放不下的加压舱仍计入需求，应用后留在库存；分享蓝图不会凭空赠送这些零件。
@@ -1318,7 +1338,8 @@ SA.S = (() => {
       if (cell.hp < SA.V.maxHp(cell)) fixCost += SA.S.repairCost(cell);
       for (let k = 1; k <= (cell.lv || 0); k++) upgradeRefund += Math.round(SA.upCost(cell.id, k) * ECON.upgradeRefundRate);
     }
-    return { target, requests, identity, need, pool, stock, buy, buyCost, fixCost, scrap, upgradeRefund, blocked, cost: buyCost + fixCost };
+    const targetIssues = SA.V.issues(target).length;
+    return { target, requests, identity, need, pool, stock, buy, buyCost, fixCost, scrap, upgradeRefund, blocked, cost: buyCost + fixCost, keepHull, targetIssues };
   }
 
   // 付款确认后按原计划组装，库存、回收款与车辆变更统一在逻辑层处理。

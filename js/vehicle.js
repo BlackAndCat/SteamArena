@@ -31,11 +31,18 @@ SA.V = (() => {
   const hullFree = hull => !!hull?.free;
   const hullBounds = v => {
     const hull = hullOf(v), envelope = hull?.envelope || { cols: K.COLS, rows: K.ROWS };
-    const chassis = chassisAnchors(v), left = chassis.length ? Math.min(...chassis.map(x => x.c)) : 0;
-    const right = chassis.length ? Math.max(...chassis.map(x => x.c + fp(x.cell.id).w)) : K.COLS;
-    const center = chassis.length ? (left + right) / 2 : K.COLS / 2;
     const cols = Math.min(K.COLS, envelope.cols ?? K.COLS), rows = Math.min(K.ROWS, envelope.rows ?? K.ROWS);
-    const c0 = Math.max(0, Math.min(K.COLS - cols, Math.round(center - cols / 2)));
+    const defaultC0 = Math.floor((K.COLS - cols) / 2);
+    let c0 = defaultC0;
+    const chassis = chassisAnchors(v);
+    if (chassis.length) {
+      const left = Math.min(...chassis.map(x => x.c));
+      const right = Math.max(...chassis.map(x => x.c + fp(x.cell.id).w));
+      // 默认固定在工作台正中工位，不再围绕现有底盘强制归中（避免 8 格空间装 3 个履带后左右各剩 1 格装不上第 4 个）；
+      // 仅在已有底盘越出默认窗口边界时才做最小幅度平移以容纳它。
+      if (left < c0) c0 = Math.max(0, left);
+      else if (right > c0 + cols) c0 = Math.min(K.COLS - cols, right - cols);
+    }
     return { c0, c1: c0 + cols - 1, r0: K.ROWS - rows, r1: K.ROWS - 1 };
   };
   const hullExpandedSet = v => {
@@ -536,10 +543,13 @@ SA.V = (() => {
     }, 0));
     const roundedWeight = Math.max(Math.round(weightKg), fullWeight);
     if (!hullFree(hull)) {
-      const center = chMin < Infinity ? (chMin + chMax) / 2 : K.COLS / 2;
       const cols = Math.min(K.COLS, hull.envelope?.cols ?? K.COLS);
       const rows = Math.min(K.ROWS, hull.envelope?.rows ?? K.ROWS);
-      const c0 = Math.max(0, Math.min(K.COLS - cols, Math.round(center - cols / 2)));
+      let c0 = Math.floor((K.COLS - cols) / 2);
+      if (chMin < Infinity) {
+        if (chMin < c0) c0 = Math.max(0, chMin);
+        else if (chMax > c0 + cols) c0 = Math.min(K.COLS - cols, chMax - cols);
+      }
       const c1 = c0 + cols - 1, r0 = K.ROWS - rows, r1 = K.ROWS - 1;
       if (hull.chassisMaxCols != null && chassisSpan > hull.chassisMaxCols) issues.push(`底盘跨度超限(${chassisSpan}>${hull.chassisMaxCols})`);
       if (cells.some(x => x.c < c0 || x.c + x.w - 1 > c1 || x.r < r0 || x.r + x.h - 1 > r1)) {

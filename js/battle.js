@@ -1475,10 +1475,30 @@ SA.Battle = (() => {
     return dealt;
   }
 
+  // 冲撞低速衰减模型：近距离低速蹭撞按动能曲线大幅削减至约 1-2 点且无扩散伤害；
+  // 反复短间隔贴脸蹭撞叠加蓄势衰减，只有拉开距离高速冲锋才打出完整伤害与结构扩散。
+  const RAM_FULL_SPEED = 105;
+  const RAM_SPREAD_SPEED = 72;
+  const RAM_CADENCE_SEC = 2.2;
+  function ramImpactProfile(att, speed) {
+    const vMin = T.RAM_SPEED_THRESHOLD;
+    if (speed <= vMin) return { mult: 0, spreadScale: 0 };
+    const u = clamp((speed - vMin) / (RAM_FULL_SPEED - vMin), 0, 1);
+    const speedAtten = u >= 1 ? 1 : (0.08 + 0.92 * Math.pow(u, 2.4));
+    let cadence = 1;
+    if (u < 1 && att && att.lastRamAt != null) {
+      const gap = Math.max(0, B.t - att.lastRamAt);
+      if (gap < RAM_CADENCE_SEC) cadence = clamp(gap / RAM_CADENCE_SEC, 0.25, 1);
+    }
+    const spreadScale = speed < RAM_SPREAD_SPEED ? 0 : clamp((speed - RAM_SPREAD_SPEED) / (RAM_FULL_SPEED - RAM_SPREAD_SPEED), 0, 1);
+    return { mult: speedAtten * cadence, spreadScale };
+  }
+
   // 有效正撞主要由首件承受。冲击通过坏掉的支点也只波及邻件，不能隔空打坏车尾。
   function meleeDamage(def, att, imp, amount) {
     const cell = def.v[imp.layer][imp.r][imp.c];
     if (!cell || !(amount > 0)) return 0;
+    const spreadScale = imp.spreadScale ?? 1;
     const hitRow = imp.hitR ?? imp.r;
     const zone = cell.id === 'biped' ? (hitRow >= bipedLegStart(def) ? 'leg' : 'hip') : null;
     if (zone && (zone === 'leg' ? def.bipedLegDead : def.bipedHipDead) && alive(cell)) {
@@ -1491,7 +1511,7 @@ SA.Battle = (() => {
       return loss + wearFrame(def, att, imp, cell, amount);
     }
     const direct = damage(def, att, { ...imp, hitR: hitRow, hitC: imp.hitC ?? imp.c, zone }, amount * 0.8);
-    return direct + transmitImpact(def, att, imp, amount * 0.12);
+    return direct + (spreadScale > 0 ? transmitImpact(def, att, imp, amount * 0.12 * spreadScale) : 0);
   }
 
   // 撞击件承受冲击反震。撞碎残架产生的阻力也会磨掉铲斗，溢出不转嫁给其他部件。
@@ -2262,23 +2282,34 @@ SA.Battle = (() => {
           if (x.g > 0 || used.some(q => q.a === x.a && q.am.cell === x.am.cell && q.dm.cell === x.dm.cell)) continue;
           used.push(x);
         }
+        const rammedSides = new Set();
         for (const x of used) {
           const contacts = used.filter(q => q.am.cell === x.am.cell);
           const speed = closing;
-          const dmg = (SA.mod(x.am.cell).ram || T.RAM_DEFAULT_DAMAGE) * speed / T.RAM_CLOSING_REFERENCE * SA.ramMul(x.a.mass * 1000) / contacts.length;
+          const prof = ramImpactProfile(x.a, speed);
+          const isWreck = !alive(x.dm.cell);
+          const mult = isWreck ? Math.max(0.45, prof.mult) : prof.mult;
+          const dmg = (SA.mod(x.am.cell).ram || T.RAM_DEFAULT_DAMAGE) * (speed / T.RAM_CLOSING_REFERENCE) * mult * SA.ramMul(x.a.mass * 1000) / contacts.length;
+          if (mult > 0) rammedSides.add(x.a);
           if (SA.isRam(x.am.cell.id) && contacts[0] === x) x.a.events.ram++;
-          const directLoss = meleeDamage(x.d, x.a, { layer: 'body', r: x.dm.r, c: x.dm.c, hitR: x.tr, source: 'melee', sourceId: x.am.cell.id, charge: true }, buffered(x.d, x.dm, SA.isRam(x.dm.cell.id) ? dmg * T.RAM_TARGET_DAMAGE : dmg));
+          const directLoss = meleeDamage(x.d, x.a, { layer: 'body', r: x.dm.r, c: x.dm.c, hitR: x.tr, source: 'melee', sourceId: x.am.cell.id, charge: true, spreadScale: prof.spreadScale }, buffered(x.d, x.dm, SA.isRam(x.dm.cell.id) ? dmg * T.RAM_TARGET_DAMAGE : dmg));
           recoilDamage(x.a, { layer: 'body', r: x.am.r, c: x.am.c, hitR: x.r }, { ...x.am, layer: 'body' }, directLoss);
           // 只通知画面（撞击声）：两车质量、相对速度、撞上去的撞击件
           emit('ram', { x: rowEdge(x.a, x.am), y: cellY(x.r, x.a) + HALF, speed, ma: x.a.mass, mb: x.d.mass, kinds: [x.am.cell.id], p: x.a === p || x.d === p });
         }
+        for (const s of rammedSides) s.lastRamAt = B.t;
       }
     }
     if (gap > 0) return;
     const cx = (rowEdge(p, rows[0].pc) + rowEdge(e, rows[0].ec)) / 2;
     const newImpact = !B.ramContact;
     // 允许贴住后再给油，等炉压上来才伸铲。每次接触只做一次有效行程，不重算碰撞伤害。
-    if (newImpact) { B.scoopSpent = false; B.scoopDrag = null; }
+    if (newImpact) {
+      B.scoopSpent = false; B.scoopDrag = null;
+      p.ramImpactSpeed = Math.max(0, closing);
+      e.ramImpactSpeed = Math.max(0, closing);
+      if (closing >= RAM_FULL_SPEED) { p.punchStreak = 0; e.punchStreak = 0; }
+    }
     if (!B.scoopSpent && !p.scoop && !e.scoop) for (const x of rows) {
       if (x.g > 0 || x.r !== K.ROWS - 1 || x.re !== K.ROWS - 1) continue;
       catchTrack(p, e, x.pc, x.ec, closing);
@@ -2299,17 +2330,20 @@ SA.Battle = (() => {
       const pairs = [];
       for (const x of rows) if (!pairs.some(q => q.pc === x.pc && q.ec === x.ec)) pairs.push(x);
       for (const [a, d] of [[p, e], [e, p]]) {
+        let rammed = false;
         for (const x of pairs) {
           const am = a === p ? x.pc : x.ec, dm = a === p ? x.ec : x.pc;
           const ma = am.cell, m = SA.mod(ma);
           // 同一把宽铲同时碰到两块小甲时平分冲量，不能按接触到的零件数倍增伤害与反弹。
           const faces = m.ram ? pairs.filter(q => (a === p ? q.pc : q.ec).cell === ma) : null;
           const speed = Math.max(0, a === p ? damageV(a) - d.vx : d.vx - damageV(a));
-          const dmg = (m.ram || T.RAM_DEFAULT_DAMAGE) * speed / T.RAM_CLOSING_REFERENCE * SA.ramMul(a.mass * 1000) / (faces?.length || 1);
+          const prof = ramImpactProfile(a, speed);
+          const dmg = (m.ram || T.RAM_DEFAULT_DAMAGE) * (speed / T.RAM_CLOSING_REFERENCE) * prof.mult * SA.ramMul(a.mass * 1000) / (faces?.length || 1);
+          if (prof.mult > 0) rammed = true;
           if (faces?.[0] === x) a.events.ram++;
           const contact = melee.find(q => q.a === a && q.am.cell === ma && q.tr === (a === p ? x.re : x.r) && q.g <= 0);
           const target = contact ? contact.dm : dm, hitR = contact ? contact.tr : (a === p ? x.re : x.r);
-          const hit = { layer: 'body', r: target.r, c: target.c, hitR, source: 'melee', sourceId: ma.id, charge: true };
+          const hit = { layer: 'body', r: target.r, c: target.c, hitR, source: 'melee', sourceId: ma.id, charge: true, spreadScale: prof.spreadScale };
           const incoming = buffered(d, target, SA.isRam(target.cell.id) ? dmg * T.RAM_TARGET_DAMAGE : dmg);
           const directLoss = SA.isRam(ma.id) || !alive(target.cell)
             ? meleeDamage(d, a, hit, incoming)
@@ -2323,6 +2357,7 @@ SA.Battle = (() => {
             else knockP += m.knock;
           }
         }
+        if (rammed) a.lastRamAt = B.t;
       }
       for (let i = 0; i < 16; i++) emit('part', { type: 'spark', x: cx, y: cellY(rows[0].r, p) + HALF + fxRnd(-30, 30), vx: fxRnd(-300, 300), vy: fxRnd(-300, 0), life: fxRnd(0.2, 0.4), col: undefined });
       B.shake = Math.max(B.shake, 5 + f * 4);
@@ -2518,7 +2553,21 @@ SA.Battle = (() => {
       const dc = tgt.c;
       s.punch[key] = 1;
       s.heat += pm.heat;
-      meleeDamage(o, s, { layer: 'body', r: tgt.r, c: dc, hitR: tr, source: 'melee', sourceId: pc.cell.id }, SA.armorCut(SA.mod(tgt.cell), pm.punch));
+      const isPiston = pc.cell.id === 'piston';
+      let punchScale = 1, punchSpread = 1;
+      if (isPiston) {
+        const impSpeed = Math.max(s.ramImpactSpeed || 0, Math.abs(s.vx || 0));
+        const u = clamp((impSpeed - T.RAM_SPEED_THRESHOLD) / (RAM_FULL_SPEED - T.RAM_SPEED_THRESHOLD), 0, 1);
+        const speedFactor = u >= 1 ? 1 : (0.09 + 0.91 * Math.pow(u, 2.4));
+        const streak = s.punchStreak || 0;
+        const streakFactor = streak > 0 ? Math.max(0.45, Math.pow(0.6, streak)) : 1;
+        punchScale = alive(tgt.cell) ? (speedFactor * streakFactor) : Math.max(0.2, speedFactor);
+        punchSpread = impSpeed < RAM_SPREAD_SPEED ? 0 : clamp((impSpeed - RAM_SPREAD_SPEED) / (RAM_FULL_SPEED - RAM_SPREAD_SPEED), 0, 1);
+        s.punchStreak = streak + 1;
+        if (streak === 0) s.ramImpactSpeed = Math.min(s.ramImpactSpeed || 0, T.RAM_SPEED_THRESHOLD);
+      }
+      const rawPunch = SA.armorCut(SA.mod(tgt.cell), pm.punch) * punchScale;
+      meleeDamage(o, s, { layer: 'body', r: tgt.r, c: dc, hitR: tr, source: 'melee', sourceId: pc.cell.id, spreadScale: punchSpread }, rawPunch);
       meleeShove(s, o, pm.punchKnock || T.PISTON_SHOVE);   // 撞锤的推力同样是一对冲量：推重车时自己被弹开得更多
       const x = frontEdge(s), y = cellY(row, s) + HALF;
       for (let i = 0; i < 10; i++) emit('part', { type: 'steam', x: x, y: y, vx: fxRnd(-90, 90), vy: fxRnd(-120, -15), life: fxRnd(0.4, 0.8), col: undefined });
