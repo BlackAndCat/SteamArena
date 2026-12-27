@@ -313,6 +313,52 @@ function brakeRuns(env, field, cases) {
   return count;
 }
 
+// 半格深沟只用于压力试驾。两辆车都不继承玩家成长，左右换边按同一车架位置制动。
+// 高炮塔不能凭水平投影支住整车；能靠底盘后缘挡住的轻微翘头也必须保留。
+function rearSlope(env) {
+  const { SA, rig, debug, sample } = env;
+  for (const [key, from, at] of [['knight', -524, -51], ['dragon', -563, -61], ['pedrail', -257, -87]]) {
+    const v = quadLook(env, SA.LEGLAB.Q6.SET.find(item => item.key === key));
+    for (const dir of [1, -1]) {
+      let peak = 0, last = 0, done = false;
+      sample('deep', dir, v, rig(false), 777, (b, s, o) => {
+        debug.place(o.side, mid + dir * 546);
+        debug.place(s.side, mid + dir * from);
+        const x = () => dir * (s.pivX - mid);
+        let braking = false, restart = false, still = 0;
+        b.replayDriver = a => {
+          a.hold = true;
+          if (a !== s) return;
+          if (x() >= at) braking = true;
+          if (!braking || restart) s.dir = dir;
+          else if (key === 'dragon') {
+            // 倒退时底盘后角会再次接近沟岸，不能把已经倒下的车猛拉回半立。
+            s.dir = -dir;
+            restart = x() <= at - 29;
+          } else {
+            s.dir = 0;
+            still = Math.abs(s.vx) < 0.1 ? still + 1 : 0;
+            restart = still >= 60;
+          }
+        };
+        return () => {
+          assert(!b.contact && !s.events.fire && !o.events.fire);
+          assert(last - s.tip < 0.1, key + ' 碰到坡面后倾角突退 ' + [dir, last, s.tip]);
+          peak = Math.max(peak, s.tip);
+          last = s.tip;
+          if (!s.dead && x() < 304 && b.t < 15) return false;
+          assert(peak > 0.08, key + ' 未覆盖后倾');
+          if (key === 'pedrail') assert(!s.dead && !s.tip && restart && x() >= 304 && s.support.stable);
+          else assert(s.dead && s.events.tipped && s.tip === Math.PI / 2, key + ' 未按倾覆结算');
+          done = true;
+          return true;
+        };
+      });
+      assert(done);
+    }
+  }
+}
+
 // 倒车回坡时用真实换脚帧复现碰撞分离后的二次接地。车架和重心只平移百分之一像素，
 // 没有经过新的模拟时间，足点仍锁在原处，不能在这一帧把下一步的下沉量也走完。
 function zeroTimeContact(env) {
@@ -514,6 +560,7 @@ if (require.main === module) {
   damage(env);
   unsupported(env);
   zeroTimeContact(env);
+  rearSlope(env);
   const looks = variants(env);
   // 从不同步相进沟，覆盖定长后腿落在重心前方、刹停前过早抬脚以及干土上收不完的短步。
   // 每组都从两边开真实车，确认停稳六十帧后仍能起步，急反向则必须回到起点一侧。

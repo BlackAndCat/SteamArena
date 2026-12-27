@@ -774,7 +774,7 @@ SA.Battle = (() => {
   }
 
   // 检查车尾是否紧贴场地路障、活货箱或陡坡，被阻拦物撑住时极难被硬顶翻过去。
-  function rearBraced(s) {
+  function rearBraced(s, hardStop = false) {
     if (!s || s.frontCol < 0) return false;
     const dir = isP(s) ? 1 : -1, [left, right] = span(s);
     const rearX = dir > 0 ? left : right;
@@ -787,6 +787,16 @@ SA.Battle = (() => {
         if (c.dead || c.y1 - c.y0 < 18) continue;
         if (dir > 0 && c.x1 <= rearX + 6 && rearX - c.x1 <= 16) return true;
         if (dir < 0 && c.x0 >= rearX - 6 && c.x0 - rearX <= 16) return true;
+      }
+    }
+    // 分段坡面只能连续抵消倾倒力矩，车身转过坡口时不能像竖直路障一样把角度锁回去。
+    // 翻起后外框的后沿可能在高悬的炮塔上，用底盘后下角的真实位置比较后方坡高。
+    if (B?.ter?.points) {
+      if (hardStop) return false;
+      if (s.tippedSpan && s.frame.nose) {
+        const rear = s.pivX + dir * (s.frame.rear - (s.tipAxis?.x ?? s.frame.rear));
+        const [x, y] = toWorld(s, rear, pivY(s));
+        return groundAt(x - dir * C) < y - 9;
       }
     }
     if (B?.ter && groundAt(rearX - dir * 24) < groundAt(rearX) - 9) return true;
@@ -859,7 +869,7 @@ SA.Battle = (() => {
       }
       s.tipV *= Math.exp(-0.38 * dt);
       s.tip = Math.max(0, s.tip + s.tipV * dt);
-      if (sign > 0 && s.tip > 0.62 && rearBraced(s)) { s.tip = 0.62; if (s.tipV > 0) s.tipV = 0; }
+      if (sign > 0 && s.tip > 0.62 && rearBraced(s, true)) { s.tip = 0.62; if (s.tipV > 0) s.tipV = 0; }
       // 落地后清掉这次抬头的来源。只用正向角冲量归因，不影响实际角速度。
       if (!s.tip) { s.tipAxis = null; s.tipV = s.scoopLift = s.recoilLift = s.impactLift = 0; }
       if (s.tip >= Math.PI / 2) {
