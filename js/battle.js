@@ -908,7 +908,7 @@ SA.Battle = (() => {
   // 车身不稳的程度：移动速度 + 起步/刹车颠簸，乘底盘晃动系数；精准稳射专精大幅压缩移动散布惩罚。
   const shakeOf = (s) => {
     const moveCut = (s === B.p || (!s.isAI && s.side === 'p'))
-      ? Math.min(0.85, Math.max(0, (SA.S?.upgradeEffect?.('moveSpreadCut') || 0) + (s.buildBonuses?.moveSpreadCut || 0)))
+      ? Math.min(0.85, Math.max(-0.5, (SA.S?.upgradeEffect?.('moveSpreadCut') || 0) + (s.buildBonuses?.moveSpreadCut || 0)))
       : 0;
     return s.sway * (1 - moveCut) * (Math.min(1, Math.abs(s.vx) / T.AIM_SPEED_REFERENCE) * T.AIM_SPEED_SPREAD + Math.min(T.AIM_JOLT_MAX, s.jolt) * T.AIM_JOLT_SPREAD);
   };
@@ -1497,7 +1497,7 @@ SA.Battle = (() => {
     if (!(directLoss > 0)) return 0;
     if (!contact || !alive(contact.cell)) return 0;
     const ratio = SA.isRam(contact.cell.id) ? rnd(K.RAM_MELEE_SELF_MIN, K.RAM_MELEE_SELF_MAX) : tethered ? K.RAM_TETHER_SELF : K.RAM_SELF;
-    const resist = s === B.p ? Math.min(0.82, Math.max(0, (SA.S?.upgradeEffect?.('ramResist') || 0) + (s.buildBonuses?.ramResist || 0))) : 0;
+    const resist = s === B.p ? Math.min(0.82, Math.max(-0.4, (SA.S?.upgradeEffect?.('ramResist') || 0) + (s.buildBonuses?.ramResist || 0))) : 0;
     return damage(s, null, { ...imp, source: 'recoil', layer: contact.layer, r: contact.r, c: contact.c }, directLoss * ratio * (1 - resist));
   }
 

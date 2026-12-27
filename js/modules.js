@@ -12,49 +12,49 @@ SA.K = moduleConfig.K;
 SA.MODULES = moduleConfig.MODULES;
 SA.MODULE_ORDER = moduleConfig.MODULE_ORDER;
 SA.LEG_VARIANTS = moduleConfig.LEG_VARIANTS;
-// 履带专属分支构型（标准履带保留 6 阶历史外观；各分支均有独立剪影造型与流派加成，且均可自由升级材质至以太合金）。
+// 履带专属分支构型（免费自由切换，不改当前材质；每个分支均有鲜明的「特点 + 缺点」取舍且整体强度均衡，升级材质单独花钱/材料一键升级全车履带）。
 SA.TRACK_VARIANTS = [
   {
-    key: 'track:skirmish', id: 'track', look: 'skirmish', mt: 2,
+    key: 'track:skirmish', id: 'track', look: 'skirmish', mt: 1,
     name: '轻骑快链·突击轮', nameEn: 'Assault Wheels',
-    desc: '多轴超大直径装甲突击车轮配斜置黄铜独立避震与流线轮眉，极具速度感与走射机动性。',
-    descEn: 'Multi-axle oversized armored assault wheels with angled brass suspension for blistering speed.',
-    bonuses: { speedMul: 0.24, accelMul: 0.22, evadeAdd: 0.08, moveSpreadCut: 0.16 },
+    desc: '多轴超大装甲突击车轮配斜置黄铜独立避震；极速与规避突出，但底盘偏脆且冲撞反震更大。',
+    descEn: 'Oversized armored assault wheels with angled brass shocks; blazing speed & evasion at the cost of fragile chassis & heavier ram recoil.',
+    bonuses: { speedMul: 0.22, accelMul: 0.20, evadeAdd: 0.08, chassisHp: -0.15, ramResist: -0.15 },
   },
   {
-    key: 'track:gunplatform', id: 'track', look: 'gunplatform', mt: 2,
+    key: 'track:gunplatform', id: 'track', look: 'gunplatform', mt: 1,
     name: '炮台驻锄', nameEn: 'Artillery Spades',
-    desc: '在标准履带前后外展超大型液压驻地三齿大犁爪与水平稳姿钢梁，专为中远程火炮稳姿齐射打造。',
-    descEn: 'Standard tracks braced by oversized front/rear hydraulic ground spades and stabilizer beam.',
-    bonuses: { spreadCut: 0.20, moveSpreadCut: 0.22, recoilCut: 0.22, swayCut: 0.28, directDmg: 0.08, indirectDmg: 0.08 },
+    desc: '标准履带自带夸张前后液压三齿大犁爪与稳姿梁；射击极稳且火炮增伤，但移动迟缓。',
+    descEn: 'Standard tracks braced by oversized hydraulic spades; ultra-steady cannon platform with slower mobility.',
+    bonuses: { spreadCut: 0.20, recoilCut: 0.22, swayCut: 0.25, directDmg: 0.08, indirectDmg: 0.08, speedMul: -0.18, accelMul: -0.20 },
   },
   {
-    key: 'track:screw', id: 'track', look: 'screw', mt: 3,
+    key: 'track:screw', id: 'track', look: 'screw', mt: 1,
     name: '阿基米德螺旋筒', nameEn: 'Archimedes Screw Drive',
-    desc: '彻底摒弃轮链，以巨型旋转螺旋铁浮筒配破土钻头推进，泥雪地 100% 满速且极难被推翻拽动。',
-    descEn: 'Twin-cone giant helical screw pontoons with 100% mud traction and extreme lateral stability.',
-    bonuses: { mudSpeed: 1.0, swayCut: 0.28, ramResist: 0.25, chassisHp: 0.24, speedMul: 0.08 },
+    desc: '巨型旋转螺旋浮筒配破土钻头；泥雪地 100% 满速且极难推翻，但平地略慢且微震影响缩圈。',
+    descEn: 'Giant helical screw pontoons; 100% mud traction and heavy stability, slower on flat ground with slight aim vibration.',
+    bonuses: { mudSpeed: 1.0, swayCut: 0.22, ramResist: 0.22, speedMul: -0.12, aimRate: -0.10 },
   },
   {
-    key: 'track:rhomboid', id: 'track', look: 'rhomboid', mt: 3,
+    key: 'track:rhomboid', id: 'track', look: 'rhomboid', mt: 1,
     name: '菱形越壕巨履', nameEn: 'Rhomboid Trench Treads',
-    desc: '经典全包高耸大菱形履带配 45° 越壕斜前鼻，兼具高跳弹、厚甲与强势越障推进能力。',
-    descEn: 'Tall full-wrap rhomboid treads with 45° trench-climbing nose for ricochet and armor durability.',
-    bonuses: { armorMul: 0.16, ricochet: 0.12, chassisHp: 0.30, allHp: 0.12, mudSpeed: 0.90 },
+    desc: '高耸全包大菱形链轨配 45° 越壕斜前鼻；底盘厚重护甲高跳弹强，但车速与加速偏慢。',
+    descEn: 'Tall full-wrap rhomboid treads; heavy chassis HP, armor and ricochet at the cost of lower speed and acceleration.',
+    bonuses: { chassisHp: 0.28, armorMul: 0.12, ricochet: 0.10, speedMul: -0.14, accelMul: -0.16 },
   },
   {
-    key: 'track:roller', id: 'track', look: 'roller', mt: 4,
+    key: 'track:roller', id: 'track', look: 'roller', mt: 1,
     name: '蒸汽压路巨滚', nameEn: 'Steamroller Drum',
-    desc: '车头前置顶天立地的实心铸铁压路大滚筒，将近战冲撞与碾压破甲推向极致。',
-    descEn: 'Front-mounted colossal cast-iron steamroller drum built for devastating ramming and crushing.',
-    bonuses: { ramDmg: 0.28, ramResist: 0.30, chassisHp: 0.25, armorAdd: 6, speedMul: 0.06 },
+    desc: '车头前置顶天立地的实心铸铁压路大滚筒；冲撞破甲与减震拉满，但开火散布较差。',
+    descEn: 'Colossal front cast-iron roller drum; devastating ram damage & recoil mitigation, poorer cannon accuracy.',
+    bonuses: { ramDmg: 0.28, ramResist: 0.28, chassisHp: 0.15, spreadCut: -0.15, moveSpreadCut: -0.18 },
   },
   {
-    key: 'track:scissor', id: 'track', look: 'scissor', mt: 4,
+    key: 'track:scissor', id: 'track', look: 'scissor', mt: 1,
     name: '液压剪叉高架履', nameEn: 'Scissor-Lift Treads',
-    desc: '低矮履带托起双交叉 X 形液压剪叉升降架，抬高射击视界换取强力索敌与火力增幅（重心偏高）。',
-    descEn: 'Low-profile treads topped by X-frame hydraulic scissor lifts for elevated targeting and firepower.',
-    bonuses: { aimRate: 0.22, spreadCut: 0.14, directDmg: 0.14, indirectDmg: 0.10, swayCut: -0.10 },
+    desc: '双 X 形液压剪叉升降架抬高视界；瞄准缩圈与火炮伤害大增，但重心偏高车身晃且底盘偏脆。',
+    descEn: 'X-frame hydraulic scissor lifts; faster targeting & higher cannon damage, but higher center of gravity and lighter chassis.',
+    bonuses: { aimRate: 0.20, directDmg: 0.14, indirectDmg: 0.10, swayCut: -0.18, chassisHp: -0.15 },
   },
 ];
 // 以太合金（6 阶）为最高材质等级，不再设以太+1/+2 进阶档。

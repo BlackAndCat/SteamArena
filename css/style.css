@@ -6049,6 +6049,7 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
 .chup-cur-badge { padding: 1px 6px; background: #26593f; border: 1px solid #70d696; color: #d2fce2; font-size: 10.5px; font-weight: 800; }
 .chup-card-bonuses { display: flex; flex-wrap: wrap; gap: 4px; }
 .chup-card-bonuses span { font-size: 10.5px; padding: 1px 5px; background: #1a2b22; border: 1px solid #4a8a63; color: #c4f5d6; }
+.chup-card-bonuses span.chup-con { background: #331d19; border-color: #9e4b3c; color: #ffb3a1; }
 .chup-card-foot { font-size: 11px; font-weight: 700; color: #f0ca7d; border-top: 1px dashed rgba(255, 255, 255, .12); padding-top: 4px; }
 .chup-card.is-locked .chup-card-foot, .chup-card.is-blocked .chup-card-foot { color: #b59a7a; }
 @media (max-width: 640px) { .chup-grid { grid-template-columns: 1fr; } .chup-head { flex-direction: column; align-items: stretch; } }

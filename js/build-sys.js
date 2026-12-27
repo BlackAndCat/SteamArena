@@ -219,3 +219,4 @@ SA.BUILD_SYS += '+unique-mat-upgrade-aether-cap6-rare-sell-lock'; // 开放全�
 SA.BUILD_SYS += '+track-variants-6-separate-from-quad'; // 彻底分立履带与四足底盘改装体系：履带新增6款专属特种构型（抓地齿轨/轻骑快链/炮台驻锄/铁壁裙履/无畏重履/以太磁浮履）并实装流派加成与独立look，四足保留9款专属特殊四足形态，互不串型。
 SA.BUILD_SYS += '+track-2-branches-quad-all-unlock-aether6'; // 履带精简为标准履带（6阶原貌）+ 轻骑快链/炮台驻锄双分支且均可自由升至以太合金；全部9款特殊四足随材质进度平滑解锁，与材质解耦且全部可升至以太合金。
 SA.BUILD_SYS += '+track-6-distinct-branches-screw-rhomboid-roller-scissor'; // 履带分支扩展为6款高辨识流派（轮式突击/夸张炮台驻锄/阿基米德螺旋筒/菱形越壕巨履/蒸汽压路巨滚/液压剪叉高架履），全部支持自由升级至以太合金。
+SA.BUILD_SYS += '+track-oneclick-all-free-balanced-refit-auto-sync'; // 履带升材与降级改为一键升级/降级全车履带；全部底盘分支改装免费、保持原材质且含平衡的优缺点取舍；新装履带/四足自动继承车上已有型号，拆回库存不割裂。
