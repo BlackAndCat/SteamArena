@@ -48,7 +48,11 @@
     .label{font-size:12px;color:var(--pine);background:#e8f1ea;border-radius:5px;padding:2px 7px}
     .auto-rules{margin:10px 0 0;padding:9px 12px;border-left:3px solid #175748;background:#eef5f0;border-radius:0 6px 6px 0;font-size:13px;line-height:1.6;color:#1b4036;white-space:pre-wrap}
     .auto-rules strong{display:block;font-size:12px;letter-spacing:.06em;color:#557268;margin-bottom:2px}
-    textarea{display:block;width:100%;min-height:126px;resize:vertical;margin:12px 0 8px;border:1px solid #d9d8ce;border-radius:6px;background:#fbfaf5;padding:11px 13px;line-height:1.85;font-size:16px;scroll-margin-top:140px}
+    .mech-edit{margin:10px 0 0;padding:10px 12px;border-left:3px solid #b37624;background:#faf4e6;border-radius:0 6px 6px 0}
+    .mech-edit-hd{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#7a4e14;margin-bottom:4px}
+    .mech-edit textarea{min-height:66px;margin:4px 0 6px;font-size:14px;line-height:1.65;background:#fffdf7}
+    .field-lb{display:block;margin-top:10px;font-size:12px;font-weight:700;color:#55665f}
+    textarea{display:block;width:100%;min-height:126px;resize:vertical;margin:6px 0 8px;border:1px solid #d9d8ce;border-radius:6px;background:#fbfaf5;padding:11px 13px;line-height:1.85;font-size:16px;scroll-margin-top:140px}
     textarea:focus{outline:none;border-color:var(--pine);background:white;box-shadow:0 0 0 2px #17574816}
     textarea::placeholder{color:#87897f}
     .state{color:var(--pine)}
@@ -80,7 +84,7 @@
       <div>
         <div class="brand">蒸汽竞技场　/　统一文案与设定工作台</div>
         <h1>风味文案编辑页</h1>
-        <p>数值与机制效果由代码自动生成（只读预览）；下方风味简介停笔后自动写入对应配置文件，刷新游戏立即生效。</p>
+        <p>数值加成由代码自动生成（只读预览）；机制说明与风味简介均可直接编辑，停笔自动写入对应配置文件，刷新游戏立即生效。</p>
       </div>
       <div class="row push">
         <button id="export" disabled>导出已修改</button>
@@ -124,6 +128,16 @@
     <article>
       <div class="row"><span class="number"></span><h2></h2><code></code><span class="label push"></span></div>
       <div class="auto-rules" hidden><strong></strong><span class="auto-body"></span></div>
+      <div class="mech-edit" hidden>
+        <div class="mech-edit-hd"><span>机制说明（可编辑 · 自动保存）</span><span class="mech-state state push"></span></div>
+        <textarea class="mech-input" spellcheck="false" placeholder="点击编辑机制说明"></textarea>
+        <div class="notice mech-conflict" hidden>
+          <strong>另一处也改了这条机制说明。后台当前内容：</strong>
+          <p class="text"></p>
+          <div class="row"><button class="mech-remote">采用后台内容</button><button class="mech-mine">保存我的版本</button></div>
+        </div>
+      </div>
+      <span class="field-lb">风味简介（可编辑 · 自动保存）</span>
       <textarea class="desc" spellcheck="false" placeholder="点击填写维多利亚风味简介"></textarea>
       <div class="row meta"><span class="length"></span><span class="state push"></span></div>
       <div class="notice conflict" hidden>

@@ -174,6 +174,7 @@ def _copy_catalog():
             'desc': _description(m),
             'original': _description(defaults.get(key, {})),
             'mech': m.get('mechDesc') or '',
+            'hasMech': 'mechDesc' in m,
         })
     for key, info in (mods.get('INGOTS') or {}).items():
         modules_list.append({
@@ -182,8 +183,9 @@ def _copy_catalog():
             'name': info.get('name', key),
             'cat': 'ingot',
             'desc': info.get('desc', ''),
-            'original': info.get('mechDesc', ''),
+            'original': '',
             'mech': info.get('mechDesc', ''),
+            'hasMech': True,
         })
 
     uniques_list = []
@@ -209,8 +211,9 @@ def _copy_catalog():
                         'name': item.get('name', item['key']),
                         'cat': 'trophy_weapon',
                         'desc': item.get('desc', ''),
-                        'original': item.get('mechDesc', ''),
+                        'original': '',
                         'mech': item.get('mechDesc', ''),
+                        'hasMech': True,
                         'tuning': item.get('tuning') or {},
                     })
 
@@ -517,27 +520,43 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
         return {'id': module_id, 'file': 'config/modules.json'}
 
     def _save_copy(self, payload):
-        """统一文案工作台原子保存接口：支持零部件、稀有材料、四足变体、定制奖杯、车体架构与工坊技能树。"""
+        """统一文案工作台原子保存接口：支持零部件、稀有材料、四足变体、定制奖杯、车体架构与工坊技能树的 desc 与 mechDesc。"""
         kind = payload.get('kind')
         item_id = payload.get('id')
         desc = payload.get('desc')
         expected = payload.get('expectedDesc')
-        if not isinstance(kind, str) or not isinstance(item_id, str) or not isinstance(desc, str) or not isinstance(expected, str):
+        field_key = payload.get('field') or 'desc'
+        if (not isinstance(kind, str) or not isinstance(item_id, str)
+                or not isinstance(desc, str) or not isinstance(expected, str)
+                or field_key not in ('desc', 'mechDesc')):
             raise ValueError('文案保存参数不合法')
-        if kind == 'module':
+        if kind == 'module' and field_key == 'desc':
             return self._save_modules({'id': item_id, 'expectedDesc': expected, 'changes': {'desc': desc}})
         with MODULE_SAVE_LOCK:
+            if kind == 'module' and field_key == 'mechDesc':
+                data = _json_file(MODULES_FILE)
+                target = (data.get('MODULES') or {}).get(item_id)
+                if not target:
+                    raise ValueError('模块 ID 不存在')
+                cur = target.get('mechDesc', '')
+                if cur == desc:
+                    return {'id': item_id, 'file': 'config/modules.json'}
+                if cur != expected:
+                    raise DescriptionConflict(cur)
+                target['mechDesc'] = desc
+                _write_json(MODULES_FILE, data)
+                return {'id': item_id, 'file': 'config/modules.json'}
             if kind == 'ingot':
                 data = _json_file(MODULES_FILE)
                 target = (data.get('INGOTS') or {}).get(item_id)
                 if not target:
                     raise ValueError('材料 ID 不存在')
-                cur = target.get('desc', '')
+                cur = target.get(field_key, '')
                 if cur == desc:
                     return {'id': item_id, 'file': 'config/modules.json'}
                 if cur != expected:
                     raise DescriptionConflict(cur)
-                target['desc'] = desc
+                target[field_key] = desc
                 _write_json(MODULES_FILE, data)
                 return {'id': item_id, 'file': 'config/modules.json'}
             if kind == 'variant':
@@ -545,12 +564,12 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 target = next((v for v in (data.get('LEG_VARIANTS') or []) if v.get('key') == item_id), None)
                 if not target:
                     raise ValueError('变体 ID 不存在')
-                cur = target.get('desc', '')
+                cur = target.get(field_key, '')
                 if cur == desc:
                     return {'id': item_id, 'file': 'config/modules.json'}
                 if cur != expected:
                     raise DescriptionConflict(cur)
-                target['desc'] = desc
+                target[field_key] = desc
                 _write_json(MODULES_FILE, data)
                 return {'id': item_id, 'file': 'config/modules.json'}
             if kind == 'trophy':
@@ -564,12 +583,12 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                                 break
                 if not target:
                     raise ValueError('奖杯 ID 不存在')
-                cur = target.get('desc', '')
+                cur = target.get(field_key, '')
                 if cur == desc:
                     return {'id': item_id, 'file': 'config/content.json'}
                 if cur != expected:
                     raise DescriptionConflict(cur)
-                target['desc'] = desc
+                target[field_key] = desc
                 _write_json(CONTENT_FILE, data)
                 return {'id': item_id, 'file': 'config/content.json'}
             if kind == 'hull':
@@ -577,12 +596,12 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 target = next((h for h in (data.get('hulls') or []) if h.get('id') == item_id), None)
                 if not target:
                     raise ValueError('车体 ID 不存在')
-                cur = target.get('desc', '')
+                cur = target.get(field_key, '')
                 if cur == desc:
                     return {'id': item_id, 'file': 'config/hulls.json'}
                 if cur != expected:
                     raise DescriptionConflict(cur)
-                target['desc'] = desc
+                target[field_key] = desc
                 _write_json(HULLS_FILE, data)
                 return {'id': item_id, 'file': 'config/hulls.json'}
             if kind == 'skill':
@@ -596,12 +615,13 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                             break
                 if not target:
                     raise ValueError('技能节点 ID 不存在')
-                cur = target.get('flavor', '')
+                tf = 'mechDesc' if field_key == 'mechDesc' else 'flavor'
+                cur = target.get(tf, '')
                 if cur == desc:
                     return {'id': item_id, 'file': 'config/rules.json'}
                 if cur != expected:
                     raise DescriptionConflict(cur)
-                target['flavor'] = desc
+                target[tf] = desc
                 _write_json(RULES_FILE, data)
                 return {'id': item_id, 'file': 'config/rules.json'}
         raise ValueError('不支持的文案类型')
