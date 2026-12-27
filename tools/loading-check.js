@@ -24,6 +24,8 @@ assert.strictEqual(scripts.at(-1), 'js/main.js');
 assert.match(html, /<script defer src="js\/config\.js\?v=[^"]+" data-sa-preload>/);
 assert.match(html, /<script defer src="js\/bootstrap\.js\?v=[^"]+">/);
 assert(scripts.indexOf('js/battle-view.js') < scripts.indexOf('js/battle.js'));
+assert(scripts.indexOf('js/war-audio.js') < scripts.indexOf('js/audio.js'));
+assert(scripts.indexOf('js/audio.js') < scripts.indexOf('js/battle-audio.js'));
 
 // 入口早到和晚到都需初始化；不派发伪造 DOM 事件影响其他模块。
 function checkMain(readyState) {
@@ -158,6 +160,8 @@ async function check({ release = false, query = '', stored = null, english, fail
   assert.strictEqual(executed.length, 0);
   assert(downloaded.includes('js/main.js'));
   assert.strictEqual(downloaded.includes('js/battle.js'), !!direct);
+  assert.strictEqual(downloaded.includes('js/war-audio.js'), !!direct);
+  assert.strictEqual(downloaded.includes('js/audio.js'), !!direct);
   await done;
   if (fail) {
     if (preview && names.includes(fail) && !display.includes(fail)) {

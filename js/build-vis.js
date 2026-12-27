@@ -314,3 +314,4 @@ SA.BUILD_VIS += '+cover-edge'; // 挡弹物按实际截面受光与淡化，弹�
 SA.BUILD_VIS += '+sound-load-queue'; // 音效按需排队下载和解码，优先首炮与点火，缺失的持续声不再逐帧重试。
 SA.BUILD_VIS += '+resume-duel-title'; // 刷新未完成的序战时提前显示同一标题，正式读档后再接收开战和跳过。
 SA.BUILD_VIS += '+resume-campaign-title'; // 常规回访先显示继续按钮，正式读档后填回轮次并复核重开与跳过资格。
+SA.BUILD_VIS += '+title-gesture-audio'; // 标题只接收首个解锁手势，音效表与混音器随游戏模块到达并接管同一上下文。

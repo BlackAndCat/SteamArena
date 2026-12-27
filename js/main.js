@@ -170,7 +170,24 @@ function showBootRecovery(err) {
 // 异步引导可能在 DOM 就绪后载入入口；两种加载路径都只执行一次原初始化。
 function initializeGame() {
   try {
-    // 音频解锁仍由首个手势触发。大体积的预取等进场脚本就绪后再开始，避免争用弱网带宽。
+    // 音效库后到时仍在第一次真实手势中解锁。正式混音器复用同一个上下文，
+    // 不能把解锁推迟到下载完成的回调中。直达试驾已装好监听，不重复绑定。
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!SA.Audio && AC && SA.gameReady) {
+      const gestures = ['pointerdown', 'keydown', 'touchstart'];
+      function unlockEarly() {
+        if (SA.Audio) return;
+        try {
+          const ctx = SA.earlyAudioContext ||= new AC();
+          if (ctx.state === 'suspended') ctx.resume()?.catch(() => {});
+        } catch { /* 嵌入页可能拒绝创建。正式音效库仍可使用原生媒体。 */ }
+      }
+      for (const type of gestures) window.addEventListener(type, unlockEarly, { capture: true, passive: true });
+      SA.gameReady.then(() => {
+        for (const type of gestures) window.removeEventListener(type, unlockEarly, true);
+      });
+    }
+    // 预取等进场脚本就绪后再开始，避免争用弱网带宽。
     function prepareAudio() {
       SA.WarAudio?.bindUI?.();
       SA.Audio?.load?.(['cue.call', 'cue.muster']);

@@ -6,7 +6,7 @@ const test = require('node:test');
 const source = fs.readFileSync(path.join(__dirname, '../js/audio.js'), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function host(native = false, starting = false) {
+function host(native = false, starting = false, beforeAudio) {
   const timers = new Set(), network = [], decoding = [], played = [];
   let now = 0;
   const node = () => ({ connect(to) { return to; }, disconnect() {}, gain: { setTargetAtTime() {} }, frequency: {}, Q: {} });
@@ -36,6 +36,7 @@ function host(native = false, starting = false) {
   let finish;
   if (starting) test.SA.gameReady = new Promise(resolve => { finish = resolve; });
   test.window = test;
+  beforeAudio?.(test);
   vm.runInNewContext(source, test);
   return { finish, audio: test.SA.Audio, network, decoding, timers, played, advance(ms) { now += ms; } };
 }
@@ -136,6 +137,85 @@ async function stalled(native) {
   assert.equal((await audio.load(['trial.track.idle']))[0], chosen, '超时的旧响应不能覆盖后来成功的音效');
 }
 
+// 首次点击时故意还没有音效模块。页面模拟只运行入口，不访问任何真实存档或媒体。
+test('标题手势立即解锁，后到的音效库复用上下文并撤下临时监听', async () => {
+  const handlers = new Map();
+  let first, created = 0, resumed = 0;
+  const { audio, finish } = host(false, true, page => {
+    Object.assign(page.SA, { Text: { init() {} }, PX: { init() {} }, S: { load() {} },
+      Camp: { backfill() {} }, Story: { title() {} } });
+    Object.assign(page, {
+      URL, queueMicrotask, location: new URL('https://example.test/'),
+      document: { readyState: 'complete', addEventListener() {}, querySelector: () => ({ addEventListener() {} }) },
+      addEventListener(type, fn) { if (!handlers.has(type)) handlers.set(type, new Set()); handlers.get(type).add(fn); },
+      removeEventListener(type, fn) { handlers.get(type).delete(fn); },
+      AudioContext: class extends page.AudioContext {
+        constructor() { super(); this.state = 'suspended'; created++; }
+        resume() { this.state = 'running'; resumed++; }
+      },
+    });
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/main.js'), 'utf8'), page);
+    assert.equal(created, 0);
+    for (const type of ['pointerdown', 'touchstart', 'keydown']) {
+      assert.equal(handlers.get(type).size, 1);
+      for (const listener of handlers.get(type)) listener();
+      assert.equal(resumed, 1);
+    }
+    first = page.SA.earlyAudioContext;
+  });
+  assert(first);
+  finish(true);
+  await tick();
+  assert.equal(audio.ctx(), first);
+  assert.equal(created, 1);
+  for (const group of handlers.values()) assert.equal(group.size, 1);
+  first.state = 'suspended';
+  for (const listener of handlers.get('keydown')) listener();
+  assert.equal(resumed, 2);
+});
+test('内嵌浏览器拒绝创建上下文时只尝试一次，转用原生媒体', async () => {
+  let requests = 0;
+  const { audio, network } = host(true, false, page => {
+    page.AudioContext = class { constructor() { requests++; throw new Error('受限'); } };
+  });
+  audio.unlock();
+  const first = audio.load(['trial.track.idle']);
+  await tick();
+  assert.equal(network.length, 1);
+  network.shift().done();
+  assert((await first)[0]);
+  assert.equal(requests, 1);
+  assert.equal(audio.ctx(), null);
+});
+test('原生媒体拒绝异步播放后，下次手势重试，离场后不再播放', async () => {
+  const handlers = new Map();
+  let plays = 0;
+  const { audio } = host(true, false, page => {
+    page.document = { addEventListener() {}, removeEventListener() {} };
+    page.addEventListener = (kind, fn) => handlers.set(kind, fn);
+    page.removeEventListener = (kind, fn) => { if (handlers.get(kind) === fn) handlers.delete(kind); };
+    page.Audio = class {
+      constructor() { this.paused = true; }
+      play() {
+        if (++plays === 1) return Promise.reject({ name: 'NotAllowedError' });
+        this.paused = false;
+      }
+      pause() { this.paused = true; }
+      removeAttribute() {}
+      load() {}
+    };
+  });
+  const media = audio.campaignMusic('test');
+  media.resume();
+  await tick();
+  media.resume();
+  assert.equal(plays, 1);
+  handlers.get('pointerdown')();
+  await tick();
+  assert.equal(plays, 2);
+  media.dispose();
+  assert(!handlers.has('pointerdown'));
+});
 test('循环声缺失时限频，恢复后重新起音', missing);
 test('旧解码超时后即使返回，也不能覆盖重试结果或额外释放名额', async () => {
   const { audio, timers, network, decoding, advance } = host();

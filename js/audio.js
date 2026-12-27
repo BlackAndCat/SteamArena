@@ -197,11 +197,16 @@ SA.Audio = (() => {
   const voices = new Map();
   const buffers = new Map(), loading = new Map(), live = new Map(), lastVar = new Map(), recent = new Map(), loops = new Map();
 
+  let nativeOnly = false;
   function ensure() {
     if (ctx) return ctx;
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    ctx = new AC();
+    if (!AC || nativeOnly) return null;
+    // 用户可能已在音效库下载前按下开始。接管标题解锁的上下文，只建一套混音通路。
+    // 有些嵌入页暴露了接口但拒绝构造，后续沿用原生媒体，避免每个音效都抛一次异常。
+    try { ctx = SA.earlyAudioContext || new AC(); }
+    catch { nativeOnly = true; return null; }
+    delete SA.earlyAudioContext;
     ctx.addEventListener?.('statechange', () => {
       if (ctx.state === 'running') SA.WarAudio?.room?.();
     });
@@ -738,7 +743,10 @@ SA.Audio = (() => {
     }
   }
   // 浏览器要求用户先点一下或按一下键才能出声：挂一次就够
-  function unlock() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); }
+  function unlock() {
+    const c = ensure();
+    if (c?.state === 'suspended') c.resume()?.catch(() => {}); // 本次手势未获准时等下一次。
+  }
   for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, unlock, { capture: true, passive: true });
 
   // 听到当前动作优先于预热下一种声音，同组先取一个可用变体。下载和解码共享名额，
