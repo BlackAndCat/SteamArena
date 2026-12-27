@@ -242,3 +242,4 @@ SA.BUILD_SYS += '+contact-material'; // 分段地表按实际载荷混合起步�
 SA.BUILD_SYS += '+preset-chassis-fit'; // 高阶预设按整件续接底盘，狮心王满铺后仍能保留车头铲斗。
 SA.BUILD_SYS += '+terrain-sweep'; // 新场从耳轴到弹着逐段取最早接触，爆风、贯穿、水束、牵引和热雾共用实心截面。
 SA.BUILD_SYS += '+terrain-fire-lanes'; // 分段路面按真实炮位和装填择点，久挡先换炮或让路，越过遮挡后稳住射位。
+SA.BUILD_SYS += '+terrain-arenas'; // 五场图纸与混合地表的滑步余量；按场界清理远弹，保留射线和实弹的共同世界范围。

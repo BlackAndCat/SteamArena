@@ -285,6 +285,27 @@ SA.TerrainArt = (() => {
     }
   }
 
+  // 采石坡顶台下露出横向砂岩。地表的双辙连续穿过平台，断裂与透光面都在实际接地线以下，
+  // 避免把岩缝误读成另一段石板或可以挡住炮口的台阶。碎块逐行退入旧的土层。
+  function quarryFace(lx, x, top, sl, put, base) {
+    const rise = base - top;
+    if (rise <= 19) return;
+    const depth = Math.min(64, (rise - 19) * 0.94);
+    for (let d = 1; d <= depth; d++) {
+      const y = top + d, k = y + Math.floor(x / 45), row = Math.floor(k / 13);
+      const grain = hash(x >> 2, y >> 1), joint = (x + 17 * row + Math.floor(y / 4)) % 39;
+      const band = k % 13, block = hash(Math.floor((x + 17 * row + Math.floor(y / 4)) / 39), row);
+      if (d > 6 && bayer(x, y) > (depth - d) / 9) continue;
+      const lit = bayer(x, y) >= (sl + 0.8) / 2;
+      let index = block > 0.55 ? 4 : 3;
+      if (band === 0 || (joint === 0 && block < 0.76)) index = 1;
+      else if (band === 1 || (joint === 1 && block < 0.76)) index = 5;
+      else if (band > 10 || grain < 0.1) index--;
+      if (d < 4) index = d === 1 ? 6 : 4;
+      put(lx, y, B[Math.max(0, index - (lit && d < 28 ? 0 : 1))]);
+    }
+  }
+
   function profileTiles(ground, len, H, o = {}, tw = 1280) {
     const gy = (x) => ground[Math.max(0, Math.min(len, x))];
     const within = (list, x) => (list || []).find(r => x >= r.x0 && x <= r.x1);
@@ -312,6 +333,7 @@ SA.TerrainArt = (() => {
           if (col) put(lx, y, col);
         }
         if (o.lane) surfaceLane(lx, x, top, sl, put, o.materialAt?.(x) || 'dirt');
+        if (o.quarry) quarryFace(lx, x, top, sl, put, gy(0));
         // 驼背桥：桥身砖拱，拱洞里是暗处和运河水
         if (bridge) {
           const mid = (bridge.x0 + bridge.x1) / 2, half = (bridge.x1 - bridge.x0) / 2, span = half * 0.62, archTop = bridge.water - 30;

@@ -2830,7 +2830,7 @@ SA.Scenes = (() => {
     watch(c.t);
     if (!fxLevel) return;
     const full = fxLevel > 1;   // 精简档：只留超近景、小灯、光锥、车底影子和少量飘浮物，不画整屏的雾和大光晕
-    const S = get(id), F = S.fx;
+    const S = c.landscape || get(id), F = S.fx;
     if (!F) return;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
     const Z = c.Z, Y = (wy) => (wy - c.camy) * Z;
@@ -2871,7 +2871,7 @@ SA.Scenes = (() => {
   function fxFront(id, g, c) {
     if (!fxOn || !fxLevel) return;
     const full = fxLevel > 1;
-    const S = get(id), F = S.fx;
+    const S = c.landscape || get(id), F = S.fx;
     if (!F) return;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
     const Z = c.Z, W2 = c.W, H2 = c.H, st = S.fxState || (S.fxState = { fade: {}, last: c.t, flash: [] }), dt = Math.max(0, Math.min(0.1, c.t - st.last)); st.last = c.t;

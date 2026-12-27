@@ -1281,7 +1281,9 @@ SA.Battle = (() => {
         if (hit.target) sh.to = hit.target;
         return hit.result;
       }
-      if (sh.y > H + 100 || (B.cam && (sh.x < B.cam.x - 800 || sh.x > B.cam.x + B.cam.w + 800))) return 'out';
+      // 拉远看高抛或转场时视口会变化。分段场地按本局已经展开的实际场界清理远弹，
+      // 保留原有的横向余量，预览、模拟和实机不因取景不同而提前丢掉同一发炮弹。
+      if (sh.y > H + 100 || sh.x < B.bounds.left - 800 || sh.x > B.bounds.right + 800) return 'out';
       return null;
     }
     // 匀加速位移与 solve 的解析抛物线一致，避免高抛长航时累积半帧重力误差。
@@ -1333,11 +1335,21 @@ SA.Battle = (() => {
         tz = Math.min(tz, clamp(H / (GROUND + 164 - y), CAMERA_ZMIN, 1.92));
       }
     }
+    // 已出膛的高抛弹按当前速度算剩余上升高度。下落后逐渐交还视野，保留车底和上方战斗栏净空。
+    // 双方与齐射的每一发共用一个构图，未到出膛时刻的排炮还没有世界坐标。
+    if (B.ter?.points) for (const sh of B.shots) {
+      if (sh.pending || sh.channel || sh.done || sh.weapon?.arc !== 'high' || !(sh.g > 0)) continue;
+      const peak = sh.y - Math.min(0, sh.vy) ** 2 / (2 * sh.g);
+      const height = GROUND + 60 + (cam.lift || 0) - peak;
+      if (height > 0) tz = Math.min(tz, (H - 96) / height);
+    }
     tz *= 1 - 0.1 * arc;
     tz = Math.max(minZoom, tz);
     cam.z += (tz - cam.z) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * (tz < cam.z ? 4.8 : 2.6)));
     const sw = W / cam.z, sh = H / cam.z;
     const tx = (pr + er) / 2 - sw / 2;
+    // 分段场追弹时先围绕原视野中心缩放，再平滑跟车，避免镜头左缘固定让整条赛道左右滑动。
+    if (B.ter?.points) cam.x += (cam.w - sw) / 2;
     cam.x += (tx - cam.x) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * 5.5));
     // 车架的平均高度决定纵向构图。脚掌在短沟内换步时镜头不跟随单脚。
     if (B.ter?.points) {
@@ -5273,7 +5285,12 @@ SA.Battle = (() => {
         reportSystems(B.p); reportSystems(B.e);
       }
       const dt = B.ter?.points ? 1 / 60 : (o.dt || 1 / 30);
-      while (!B.done && B.t < K.BATTLE_TIME + 10) step(dt);
+      // 开发侧逐帧旁观无弹、无碰撞的空档。仅凭事件无法判断门边是否连续五秒没有射线。
+      const observe = !SA.RELEASE && o.onStep;
+      while (!B.done && B.t < K.BATTLE_TIME + 10) {
+        step(dt);
+        if (observe) observe(B);
+      }
       // 连续通关测试可回收原坐标的实战车体，让正式结算处理战损。
       if (B.result && o.returnVehicle) B.result.playerVehicle = shiftVeh(B.p.v, -pS);
       if (B.result && o.supplies) B.result.consumption = consumption(B.p);

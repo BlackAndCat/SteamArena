@@ -1492,7 +1492,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     // 贴墙倒车需持续 0.48 秒；在这段时间预热四面全景缓存，避免转角第一帧临时拼图。
     const neighbor = (side + (cam.step || 1) + 4) % 4;
-    if (cam.hold > 0 && !cam.turn && feel.preparedSide !== neighbor) {
+    if (!feel.landscape && cam.hold > 0 && !cam.turn && feel.preparedSide !== neighbor) {
       feel.preparedSide = neighbor;
       const battle = B;
       const build = () => {
@@ -1510,7 +1510,8 @@ SA.BattleView.create = function createBattleView(api) {
       opts.face = face;
       opts.yaw = yaw;
       opts.turning = !!cam.turn;
-      SA.Scenes.back(BD, ctx, vw, vh, RV && RV.profile() ? RV.backOy(cam) : oy, cam.x, now, opts);
+      if (feel.landscape) feel.landscape.paint(ctx, cam, face, feel.reduced ? 0 : B.t);
+      else SA.Scenes.back(BD, ctx, vw, vh, RV && RV.profile() ? RV.backOy(cam) : oy, cam.x, now, opts);
       ctx.restore();
     };
     if (!cam.turn) { paint(dg, side, feel.yaw); return; }
@@ -1632,6 +1633,7 @@ SA.BattleView.create = function createBattleView(api) {
   }
 
   function drawNear(vw, vh, oy) {
+    if (feel.landscape) return;   // 分段赛道的近岸已在地表后方铺好，不叠加原看台的前排。
     if (RV && RV.profile()) { const n = RV.nearArgs(B.cam); SA.Scenes.front(BD, g, vw, n.vh, RV.backOy(B.cam), B.cam.x, sceneT(), n.opt); return; }   // 近景跟着起伏的地面走
     // 前排站在地面。镜头追着高抛弹向上时，观众应落到画外，而非随视口底边升空。
     const edge = BD === 'qual' || BD === 'rural' ? B.cam.h + B.cam.y - oy : vh;
@@ -1649,7 +1651,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (!T.tiles) {
         const heights = Float32Array.from({ length: len + 1 }, (_, x) => T.at(T.x0 + x));
         T.tiles = SA.TerrainArt.profileTiles(heights, len, H + 32, {
-          lazy: true, lane: true, materialAt: x => T.materialAt(T.x0 + x),
+          lazy: true, lane: true, quarry: T.def.id === 'quarry', materialAt: x => T.materialAt(T.x0 + x),
         });
         T.flatTile = SA.TerrainArt.profileTiles(new Float32Array(256).fill(GROUND), 255, H + 32, { lazy: true, lane: true })[0];
       }
@@ -2763,6 +2765,7 @@ SA.BattleView.create = function createBattleView(api) {
     present(vw, vh, ox, oy, fit);
     // 氛围（js/scenes.js，设备分辨率、平滑）：车后面一层雾、灯光、车底软影；车前面一层薄雾、调色、超近景虚化剪影、暗角
     const fxc = { W: cv.width, H: cv.height, Z: cam.z * DPX, dpx: DPX, zoom: cam.z, camx: cam.x, camy: cam.y, ox, oy, vw, vh, t: sceneT(), opts: B.opts, face: cam.turn || cam.side, aim: B.aim,
+      landscape: feel.landscape,
       // 新版把镁光灯留给高光获胜时的连拍；原场次仍按场景自带的概率闪光。
       photos: B.intro?.shook.queen && !B.intro.shook.host && effectsOn() ? 7 :
         B.trial?.arenaShow ? (feel.show?.photos && effectsOn() ? 4 + 6 * Math.max(0, B.ending - 3.5) : 0) : null,
@@ -2774,7 +2777,9 @@ SA.BattleView.create = function createBattleView(api) {
           if (!isFinite(b.x0)) continue;
           const box = sceneCars[sceneCount] || (sceneCars[sceneCount] = {});
           box.side = s.side || (s === B.p ? 'p' : 'e');
-          box.x0 = b.x0 + ix; box.x1 = b.x1 + ix; box.cx = b.cx + ix; box.y0 = b.y0; box.y1 = b.y1; box.ground = surfaceAt(!!s.routeLayer, b.cx + ix);
+          // 竖屏特写从这一份车框裁图并反解触点，复用对象时必须同步两个方向的中心。
+          box.x0 = b.x0 + ix; box.x1 = b.x1 + ix; box.cx = b.cx + ix;
+          box.y0 = b.y0; box.y1 = b.y1; box.cy = b.cy; box.ground = surfaceAt(!!s.routeLayer, b.cx + ix);
           sceneCount++;
         }
         sceneCars.length = sceneCount;
@@ -6976,6 +6981,7 @@ SA.BattleView.create = function createBattleView(api) {
       feel.peak = document.createElement('canvas');
     }
     BD = SA.Scenes.pick(opts);
+    if (B.ter?.points) feel.landscape = SA.TerrainScenes.make(B.ter);
     SA.Scenes.beginAnimals?.();
     RV = isRoute() && SA.RouteView ? SA.RouteView.make({ getB: () => B, groundAt, frontEdge, GROUND, W, H }) : null;
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];

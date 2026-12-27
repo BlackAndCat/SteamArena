@@ -13,6 +13,17 @@ SA.Terrain = (() => {
       profile: [[0, 0], [6, 0], [12, height], [16, height], [22, 0], ...ditch,
       [26, 0], [32, height], [36, height], [42, 0], [48, 0]], frontGap: 36 * g };
   }
+  // 正式窄场使用原有 1280 像素边界与 400 像素出生间距。以下图纸从场心向两侧量大格，
+  // 外沿各留两整格平路给转角。坐标统一转换到与双坡相同的图纸原点，长试验场维持原尺寸。
+  function arena(id, name, profile, materials, gaps = [], solids = []) {
+    const half = (640 - 2 * g) / g;
+    const shift = ([l, r, ...rest]) => [half + l, half + r, ...rest];
+    return { id, name: SA.TERRAINS[name].name,
+      profile: [[0, 0], ...profile.map(([x, h]) => [half + x, h]), [2 * half, 0]],
+      materials: materials.map(shift), gaps: gaps.map(shift),
+      solids: solids.map(piece => ({ ...piece, x: half + piece.x })) };
+  }
+
   const courses = {
     quarry: () => quarry(), ridge: () => quarry(0, 0), original: () => quarry(2.5, 0.25, 0.75, 1.5),
     // 半格断口供一节四足连续走过。两岸各十二像素，沟深八像素，岸坡与原压力样本相同。
@@ -20,6 +31,24 @@ SA.Terrain = (() => {
     // 代表车长两格、高三格，首件矮墙宽半格、高一格半。平直试验段允许最长炮从两侧完全退出。
     wall: () => ({ id: 'wall', name: SA.TERRAINS.flat.name, frontGap: 36 * g, profile: [[0, 0], [48, 0]],
       materials: [[8, 40, 'stone']], solids: [{ x: 24, w: 0.5, h: 1.5, kind: 'brick' }] }),
+    // 运木道的两段坡错开，树根落在平段上。干草道从西侧接近，树后是一小段泥。
+    logging: () => arena('logging', 'mud', [[-3.9, 0], [-1.45, 0.42], [0.55, 0.42], [3.75, 0]],
+      [[-8, -0.05, 'grass'], [-0.05, 1.5, 'mud'], [1.5, 8, 'grass']], [],
+      [{ x: -0.4, w: 0.6, h: 1.9, kind: 'trunk' }]),
+    // 厂房正中矮墙两侧各有 444 像素石台，完整十六子格车身和最长炮管一起退出也有余量。
+    // 维修道留在平台外，短下坡和出口都接回原场高，换面不需要抬车。
+    foundry: () => arena('foundry', 'yard',
+      [[-11, 0], [-10.55, -0.16], [-10.1, -0.16], [-9.5, 0], [9.5, 0], [10.1, -0.16], [10.55, -0.16], [11, 0]],
+      [[-11, 11, 'stone']], [], [{ x: 0, w: 0.5, h: 1.5, kind: 'brick' }]),
+    // 冰面略低于两岸，出冰后仍有足够雪地消掉整车的惯性。
+    canal: () => arena('canal', 'snow', [[-3.9, 0], [-2.55, -0.18], [2.55, -0.18], [3.9, 0]],
+      [[-10, -2.7, 'snow'], [-2.7, 2.7, 'ice'], [2.7, 10, 'snow']]),
+    // 两条水道各为实测半格连续跨距的八成。中间一格硬土与近岸等高，脚掌要实踏到墩上才有抓地。
+    marsh: () => arena('marsh', 'mud',
+      [[-3.9, 0], [-2, -0.18], [-0.9, -0.18], [-0.75, -0.27], [-0.65, -0.27], [-0.5, -0.18],
+       [0.5, -0.18], [0.65, -0.27], [0.75, -0.27], [0.9, -0.18], [2, -0.18], [3.9, 0]],
+      [[-9, -0.9, 'grass'], [-0.9, -0.5, 'marsh'], [0.5, 0.9, 'marsh'], [0.9, 9, 'grass']],
+      [[-0.9, -0.5], [0.5, 0.9]]),
   };
 
   // 地表只改变牵引、制动和滚动阻力。小幅压缩量按脚轮分配，整段同材质时不附加俯仰。
@@ -39,6 +68,8 @@ SA.Terrain = (() => {
       profile: [[0, 0], [48, 0]], materials: [[8, 40, material]] });
   }
 
+  // 抓地和踏步预测都按本车真实的泥地保底算，不能让已经抵消滑移的底盘仍然缩步。
+  const traction = (id, mudSpeed) => id === 'mud' ? Math.max(surfaces.mud.pull, mudSpeed) : surfaces[id].pull;
   // 每个实接点的载荷总和为一。载荷为零的摆动脚、悬空履带和接触区之外的地表不参与混合。
   // 悬挂压缩差相对重心作力矩拟合，前脚踏出软土时会先抬起，最后一只后脚离开后逐渐放平。
   function roadFor(ter, support, mudSpeed) {
@@ -50,7 +81,7 @@ SA.Terrain = (() => {
       const m = surfaces[p.material];
       // 步行履带和螺旋筒的泥速保底只抵消泥地造成的动力损失。全额保底时驱动恢复干土，
       // 部分保底按尚未抵消的阻力占比折算，不给坡度、制动和其他材质额外加成。
-      p.pull = p.material === 'mud' ? Math.max(m.pull, mudSpeed) : m.pull;
+      p.pull = traction(p.material, mudSpeed);
       const drag = p.pull === m.pull ? 1 : (1 - p.pull) / (1 - m.pull);
       pull += p.load * (p.pull - 1);
       brake += p.load * (m.brake - 1);
@@ -66,6 +97,8 @@ SA.Terrain = (() => {
       reverse: reverse * coverage, roll, pitch };
   }
 
+  // 用同一项纵向滑移估计加速时的实际退脚量和下一步需要预留的腿长。
+  const slipRatio = pull => Math.max(0, 1 - pull) * 0.5;
   // 车体惯性仍由战斗的动力方程处理。打滑只改变脚掌和链条相对路面的行程。
   // 石板一侧的脚仍锁定，只有实际承重且处于低摩擦面上的脚允许滑动，不能沿滑移跨过台阶。
   function slip(s, ter, travel, braking, reverse, pulling) {
@@ -74,7 +107,7 @@ SA.Terrain = (() => {
       if (!p.load || p.material === 'dirt') continue;
       const m = surfaces[p.material];
       const loss = braking ? Math.max(0, 1 - (reverse ? m.reverse ?? m.brake : m.brake))
-        : pulling ? -0.5 * Math.max(0, 1 - p.pull) : 0;
+        : pulling ? -slipRatio(p.pull) : 0;
       if (!loss) continue;
       const dx = travel * loss;
       if (p.spec) {
@@ -198,12 +231,16 @@ SA.Terrain = (() => {
       for (const p of feet) {
         stride = Math.min(stride, reach(p));
         if (p.pair !== pair) {
-          length = Math.min(length, reach(p) + dir * (p.x - world(p.local)));
-          front = Math.max(front, dir * (p.x - massX));
+          // 起步时脚掌会相对冰、泥向后滑。按该脚在本地面最大滑动量缩短这一步，
+          // 否则车身还没走完原步长，承重腿就已被滑动拉过行程上限，下一对脚还悬在空中。
+          const pull = traction(ter.materialAt(p.x), s.buildBonuses?.mudSpeed || 0);
+          const rate = 1 + slipRatio(pull);
+          length = Math.min(length, (reach(p) + dir * (p.x - world(p.local))) / rate);
+          front = Math.max(front, (dir * (p.x - massX) - 2) / rate);
         }
       }
       // 足点离岸太近会缩短下一步，但至少保留抬脚、越过、落脚的过程，一帧内不能换完整对脚。
-      length = Math.max(0.5, 3 * Math.abs(dx), Math.min(length, front - 2, 2 * stride));
+      length = Math.max(0.5, 3 * Math.abs(dx), Math.min(length, front, 2 * stride));
       model.step = { pair, dir, length, stride, u: 0 };
       // 本帧的路程已经计入步相，预测落地位置时不再重复前进。
       const travel = dir * length - dx, end = center + travel;

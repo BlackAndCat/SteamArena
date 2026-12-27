@@ -15,9 +15,10 @@ const baseline = args.length ? args[1] : 'HEAD';
 const original = execFileSync('git', ['show', `${baseline}:js/terrain-art.js`], { cwd: root, encoding: 'utf8' });
 const current = fs.readFileSync(path.join(root, 'js/terrain-art.js'), 'utf8');
 const palette = fs.readFileSync(path.join(root, 'js/palette.js'), 'utf8');
+const scenes = fs.readFileSync(path.join(root, 'js/terrain-scenes.js'), 'utf8');
 
 // 在浏览器里保留两个独立的算法闭包；所有 Canvas 和 ImageData 都由真实浏览器创建。
-function check(originalSource, currentSource, paletteSource) {
+function check(originalSource, currentSource, paletteSource, scenesSource) {
   const ensure = (ok, message) => { if (!ok) throw new Error(message); };
   (0, eval)(paletteSource);
   (0, eval)(originalSource);
@@ -91,11 +92,47 @@ function check(originalSource, currentSource, paletteSource) {
     }
     results.push({ len, height, tiles: tiles.length, firstFrameTiles, eagerMs, metadataMs, firstFrameMs, rgbaEqual: true });
   }
+  // 旧场只加载模块，不预画任何新场。各场新开一局，再在全部转角面、负坐标和两档缩放下重绘。
+  // 全景带与机械帧分别缓存，镜头移动和停驻期间不应继续分配画布；重试的同一帧像素应相同。
+  canvases = 0;
+  (0, eval)(scenesSource);
+  ensure(canvases === 0, '加载地形背景时不应预建场景');
+  const canvas = create('canvas');
+  canvas.width = 1280; canvas.height = 720;
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  for (const id of ['quarry', 'logging', 'foundry', 'canal', 'marsh']) {
+    canvases = 0;
+    const make = () => SA.TerrainScenes.make({ def: { id } });
+    const scene = make(), cached = canvases;
+    const paint = (s, face, x, z, time) => {
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      g.save(); g.scale(z * canvas.width / 1280, z * canvas.width / 1280);
+      s.paint(g, { x, y: 708 - 720 / z, w: 1280 / z, z }, face, time);
+      g.restore();
+      const pixels = g.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let j = 3; j < pixels.length; j += 4) ensure(pixels[j] === 255, '背景有漏底像素 ' + id);
+      return pixels;
+    };
+    const still = paint(scene, 0, 0, 1, 0);
+    for (const z of [0.55, 1.92]) for (let side = 0; side < 4; side++) {
+      paint(scene, side, side * 712 - 1188, z, side + 1.45);
+    }
+    // 手机和桌面的实际画布通常不是整数倍；缩放后相邻两幅图也不能露出一列底色。
+    for (const [w, h] of [[1125, 633], [585, 329]]) {
+      canvas.width = w; canvas.height = h;
+      paint(scene, 1, -280.284, 1.05, 0.8);
+    }
+    canvas.width = 1280; canvas.height = 720;
+    ensure(canvases === cached, '转角和动画重复创建场景画布 ' + id);
+    const retry = paint(make(), 0, 0, 1, 0);
+    ensure(still.every((value, i) => value === retry[i]), '重试后背景未还原 ' + id);
+    results.push({ id, cached, retryEqual: true });
+  }
   return results;
 }
 
 (async () => {
-  const payload = JSON.stringify([original, current, palette]).replace(/</g, '\\u003c');
+  const payload = JSON.stringify([original, current, palette, scenes]).replace(/</g, '\\u003c');
   const html = `<html><body><pre id="result"></pre><script>try { document.getElementById('result').textContent=JSON.stringify({ok:true,results:(${check})(...${payload})}); } catch(error) { document.getElementById('result').textContent=JSON.stringify({ok:false,error:String(error.stack)}); }</script></body></html>`;
   const server = http.createServer((_request, response) => { response.setHeader('Content-Type', 'text/html; charset=utf-8'); response.end(html); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
