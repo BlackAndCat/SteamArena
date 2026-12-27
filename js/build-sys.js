@@ -227,3 +227,4 @@ SA.BUILD_SYS += '+dynamic-hull-load-material-and-skill-scaling'; // 车体骨架
 SA.BUILD_SYS += '+hull-minimum-build-quotas'; // 新增各车体分级最低编制下限（T1小车不限、T2中型设基础下限、T3/T4重车与旗舰要求底盘摆满并配齐最低锅炉/武器/装甲，防大车体摆1格小车逃课，兼容双足与自由蓝图）。
 SA.BUILD_SYS += '+track-variants-copy-source-and-flavor-live'; // 将5款履带变体迁入config/modules.json统一数据源并接入文案工作台，同步实装履带与四足变体风味/机制说明展示、按对手类型分池的40条爆车发言、空间扩建移除退点及6曲车间轮换。
 SA.BUILD_SYS += '+coal-water-usage-boiler-scale-water-mat-cap'; // 为5款履带变体与19款车体实装煤水消耗倍率（覆盖0.75×至3.20×，直通战斗耗水/耗煤与战后补给结算），顺带修复shiftVeh右对齐丢失hullId的隐患；三款锅炉改为大尺寸高密度澎湃出力（15/18.5/22.8 per cell）；水箱强化尺寸与材质扩容曲线（黄铜×1至以太×3）。
+SA.BUILD_SYS += '+vehicle-weapon-order-default'; // 新增 SA.V.weaponGroups / setWeaponOrder 持久化自定义武器组顺位（同步 v.weaponOrder、cell.mountOrder、蓝图与分享码），战斗开局默认操控第1位武器且同型号新装继承顺位。

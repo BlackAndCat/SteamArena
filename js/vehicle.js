@@ -1116,12 +1116,17 @@ SA.V = (() => {
     return { ok: true };
   }
 
-  // 只有实际装车才分配编号。挪位置沿用旧件，拆回库存再装才排到末尾。
+  // 只有实际装车才分配编号。挪位置沿用旧件；车上已有同型号时继承该组顺位，拆回库存再装才排到末尾。
   function mount(v, cell, r, c) {
     if (SA.isGun(cell.id)) {
-      let last = 0;
-      each(v, other => { last = Math.max(last, other.mountOrder || 0); });
-      cell.mountOrder = last + 1;
+      let same = Infinity, last = 0;
+      each(v, other => {
+        if (other.mountOrder) {
+          last = Math.max(last, other.mountOrder);
+          if (other.id === cell.id) same = Math.min(same, other.mountOrder);
+        }
+      });
+      cell.mountOrder = same < Infinity ? same : last + 1;
     }
     v[layerOf(cell.id)][r][c] = cell;
   }
@@ -1186,6 +1191,12 @@ SA.V = (() => {
     const out = [cell];
     for (const x of riders) { out.push(x.cell); v.side[r + x.dr][c + x.dc] = null; }
     v[layer][r][c] = null;
+    if (Array.isArray(v.weaponOrder) && out.some(x => SA.isGun(x.id))) {
+      const present = new Set();
+      each(v, x => { if (SA.isGun(x.id)) present.add(x.id); });
+      v.weaponOrder = v.weaponOrder.filter(id => present.has(id));
+      if (!v.weaponOrder.length) delete v.weaponOrder;
+    }
     return { ok: true, removed: out };
   }
 
@@ -1472,15 +1483,81 @@ SA.V = (() => {
     return out;
   }
 
-  // 武器组只决定瞄准和自动开火归属；驾驶员先逐门装填，富余人员辅助同门时最多提速 50%。
-  function crewPlan(weapons, drivers, selected) {
+  function sortWeaponGroupIds(weapons, weaponOrder) {
     const groups = GROUP_ORDER.filter(id => weapons.some(w => w.cell.id === id));
-    // 同型号共享一个编号，以最早仍在车上的那门为准。拆光后重装就排到末尾。
-    if (groups.length > 1 && weapons.some(w => w.cell.mountOrder)) {
-      const first = new Map();
-      for (const { cell } of weapons) first.set(cell.id, Math.min(first.get(cell.id) ?? Infinity, cell.mountOrder || 0));
-      groups.sort((a, b) => first.get(a) - first.get(b));
+    if (groups.length <= 1) return groups;
+    const hasExplicit = Array.isArray(weaponOrder) && weaponOrder.length > 0;
+    const hasMount = weapons.some(w => w.cell.mountOrder);
+    if (!hasExplicit && !hasMount) return groups;
+    const first = new Map();
+    for (const { cell } of weapons) {
+      first.set(cell.id, Math.min(first.get(cell.id) ?? Infinity, cell.mountOrder || 0));
     }
+    const rank = new Map();
+    if (hasExplicit) weaponOrder.forEach((id, i) => { if (!rank.has(id)) rank.set(id, i); });
+    groups.sort((a, b) => {
+      if (hasExplicit) {
+        const ra = rank.has(a) ? rank.get(a) : Infinity;
+        const rb = rank.has(b) ? rank.get(b) : Infinity;
+        if (ra !== rb) return ra - rb;
+      }
+      if (hasMount) {
+        const fa = first.get(a) ?? 0, fb = first.get(b) ?? 0;
+        if (fa !== fb) return fa - fb;
+      }
+      return GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b);
+    });
+    return groups;
+  }
+
+  // 返回车上当前所有远程武器组（严格与战斗底部武器栏 1..N 同序），供车间排序与默认首控武器设置使用。
+  function weaponGroups(v) {
+    if (!v) return [];
+    const blocked = new Set(blockedList(v).map(x => `${x.layer}:${x.r},${x.c}`));
+    const weapons = [];
+    each(v, (cell, r, c, layer) => {
+      if (!alive(cell) || !SA.isGun(cell.id)) return;
+      weapons.push({ cell, r, c, layer, blocked: blocked.has(`${layer}:${r},${c}`) });
+    });
+    const ids = sortWeaponGroupIds(weapons, v.weaponOrder);
+    return ids.map(id => {
+      const cells = weapons.filter(w => w.cell.id === id);
+      const rep = cells.reduce((best, cur) => (!best || (cur.cell.mt || 1) > (best.cell.mt || 1) ? cur : best), null);
+      const blockedCount = cells.filter(w => w.blocked).length;
+      return {
+        id,
+        count: cells.length,
+        blocked: blockedCount,
+        allBlocked: blockedCount >= cells.length,
+        mt: rep?.cell.mt || 1,
+        look: rep?.cell.look || null,
+        cells,
+      };
+    });
+  }
+
+  // 按玩家设定的顺序重排武器组：同步写入 v.weaponOrder 与每门炮的 cell.mountOrder，第一位即进战默认武器。
+  function setWeaponOrder(v, order) {
+    if (!v) return [];
+    const cur = weaponGroups(v).map(g => g.id);
+    const present = new Set(cur);
+    const next = [];
+    for (const id of Array.isArray(order) ? order : []) {
+      if (present.has(id) && !next.includes(id)) next.push(id);
+    }
+    for (const id of cur) if (!next.includes(id)) next.push(id);
+    if (next.length) v.weaponOrder = next;
+    else delete v.weaponOrder;
+    const rank = new Map(next.map((id, i) => [id, i + 1]));
+    each(v, cell => {
+      if (SA.isGun(cell.id) && rank.has(cell.id)) cell.mountOrder = rank.get(cell.id);
+    });
+    return next;
+  }
+
+  // 武器组只决定瞄准和自动开火归属；驾驶员先逐门装填，富余人员辅助同门时最多提速 50%。
+  function crewPlan(weapons, drivers, selected, weaponOrder = null) {
+    const groups = sortWeaponGroupIds(weapons, weaponOrder);
     // 同组最后一门可射炮被毁时，剩下的遮挡炮仍占原键位，扳机交给可用组。
     const usable = id => weapons.some(w => w.cell.id === id && !w.blocked);
     let sel = groups.includes(selected) ? selected : groups[0] || null;
@@ -1680,7 +1757,7 @@ SA.V = (() => {
       if (!s.blocked.some(b => b.layer === layer && b.r === r && b.c === c)) weapons.push({ cell, r, c, layer });
     });
     // 同型炮共享瞄点，前后排都计入可用火力。驾驶员数量决定同时操控的组数。
-    const crew = crewPlan(weapons, s.drivers, null);
+    const crew = crewPlan(weapons, s.drivers, null, v.weaponOrder);
     s.gunGroups = crew.groups.length;
     s.crewedGroups = new Set([...(crew.automatic || []), ...(crew.selected ? [crew.selected] : [])]).size;
     // 纸面持续产出与战斗共用逐门并行、富余人员辅助的口径；单门装填速率最多 1.5 倍。
@@ -1806,6 +1883,7 @@ SA.V = (() => {
     // 旧关卡车与旧蓝图继续走兼容车体规则。新建或切换到明确车体的车辆保持严格约束。
     if (v.hullLegacy) b.hullLegacy = true;
     if (v.isEnemy) b.isEnemy = true;
+    if (Array.isArray(v.weaponOrder) && v.weaponOrder.length) b.weaponOrder = v.weaponOrder.slice();
     each(v, (cell, r, c, layer) => {
       if (cell.hp <= 0) return;
       // 极小的正倍率仍保留至少一点最大耐久，避免 max=0 被当成缺省值回退。
@@ -1831,8 +1909,16 @@ SA.V = (() => {
       const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}), ...(cell.chassisVariant ? { chassisVariant: cell.chassisVariant } : {}) };
       (layer === 'body' ? b : s).push(Object.keys(variant).length ? [r, c, cell.id, variant] : [r, c, cell.id]);
     });
+    const wo = weaponGroups(v).map(g => g.id);
     return { b, s, g: 2, a: ARMOR_VER, pv: PRESSURE_VER,
-      ...(v.hullLegacy ? {} : { hullId: hullOf(v)?.id || DEFAULT_HULL }), ms: v.migrationStock || [] };
+      ...(v.hullLegacy ? {} : { hullId: hullOf(v)?.id || DEFAULT_HULL }),
+      ...(wo.length > 1 && (Array.isArray(v.weaponOrder) || weaponsHaveMountOrder(v)) ? { wo } : {}),
+      ms: v.migrationStock || [] };
+  }
+  function weaponsHaveMountOrder(v) {
+    let found = false;
+    each(v, cell => { if (SA.isGun(cell.id) && cell.mountOrder) found = true; });
+    return found;
   }
   // 迁移退库也是外部蓝图的一部分：未知模块或非法数值不能进入后续补购规划。
   function validStockCell(cell) {
@@ -1873,6 +1959,13 @@ SA.V = (() => {
         anchors.add(`${r},${c}`);
       }
     }
+    if (L.wo != null) {
+      if (!Array.isArray(L.wo) || L.wo.length > GROUP_ORDER.length) return false;
+      for (const item of L.wo) {
+        const id = indexed ? (Number.isInteger(item) && SA.MODULE_ORDER[item]) : item;
+        if (typeof id !== 'string' || !Object.hasOwn(M, SA.liveId(id)) || !SA.isGun(SA.liveId(id))) return false;
+      }
+    }
     return L.ms == null || (Array.isArray(L.ms) && L.ms.length <= K.ROWS * K.COLS && L.ms.every(validStockCell));
   }
   function fromLayout(name, L) {
@@ -1895,7 +1988,9 @@ SA.V = (() => {
     // 兼容曾经保存的污染蓝图：保留正常构筑，只过滤无法规划的迁移退库项。
     // 蓝图来自玩家或外部分享。失效装弹机保留到迁移库存，交给车间的库存归并流程处理。
     if (hullId) v.hullId = hullId;
-    return migratePressure(normalizeAutoloaders(migrateSide(normalizeHull(normalizeChassis(L.a === ARMOR_VER ? v : widenArmor(v)))), true));
+    const out = migratePressure(normalizeAutoloaders(migrateSide(normalizeHull(normalizeChassis(L.a === ARMOR_VER ? v : widenArmor(v)))), true));
+    if (Array.isArray(L.wo) && L.wo.length) setWeaponOrder(out, L.wo.map(id => SA.liveId(id)));
+    return out;
   }
   // 完整模块清单 [层(0 主体 / 1 侧挂), 行, 列, id, 材料, 改装等级] → 载具（进化报告用；分享码不记材料和改装）
   function fromCells(name, cells, keepInvalid = false) {
@@ -1940,8 +2035,11 @@ SA.V = (() => {
       const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}), ...(cell.chassisVariant ? { chassisVariant: cell.chassisVariant } : {}) };
       (layer === 'body' ? b : s).push(Object.keys(variant).length ? [r, c, SA.MODULE_ORDER.indexOf(cell.id), variant] : [r, c, SA.MODULE_ORDER.indexOf(cell.id)]);
     });
+    const wo = weaponGroups(v).map(g => SA.MODULE_ORDER.indexOf(g.id)).filter(i => i >= 0);
     const json = JSON.stringify({ n: v.name, b, s, a: ARMOR_VER, pv: PRESSURE_VER,
-      ...(v.hullLegacy ? {} : { hullId: hullOf(v)?.id || DEFAULT_HULL }), ms: v.migrationStock || [] });
+      ...(v.hullLegacy ? {} : { hullId: hullOf(v)?.id || DEFAULT_HULL }),
+      ...(wo.length > 1 && (Array.isArray(v.weaponOrder) || weaponsHaveMountOrder(v)) ? { wo } : {}),
+      ms: v.migrationStock || [] });
     return 'SA2.' + btoa(unescape(encodeURIComponent(json)));
   }
 
@@ -1986,7 +2084,11 @@ SA.V = (() => {
           if (fits(r, c, f.w, f.h) && free(v, layer, r, c, f.w, f.h)) v[layer][r][c] = SA.fixCell(cell);
           else v.migrationStock.push(SA.fixCell(cell));
         }
-        return migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(v)), true));
+        const out = migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(v)), true));
+      if (Array.isArray(d.wo) && d.wo.length) {
+        setWeaponOrder(out, d.wo.map(i => SA.liveId(SA.MODULE_ORDER[i])).filter(Boolean));
+      }
+      return out;
       }
       list = list.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
       let pending = list.filter(x => SA.MODULE_ORDER[x[2]] !== 'side_cannon').concat(list.filter(x => SA.MODULE_ORDER[x[2]] === 'side_cannon'));
@@ -2014,7 +2116,11 @@ SA.V = (() => {
         if (fits(r, c, f.w, f.h) && free(v, layer, r, c, f.w, f.h)) v[layer][r][c] = cell;
         else v.migrationStock.push(cell);
       }
-      return migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(v)), true));
+      const out = migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(v)), true));
+      if (Array.isArray(d.wo) && d.wo.length) {
+        setWeaponOrder(out, d.wo.map(i => SA.liveId(SA.MODULE_ORDER[i])).filter(Boolean));
+      }
+      return out;
     } catch (e) { return null; }
   }
 
@@ -2193,5 +2299,5 @@ SA.V = (() => {
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
   const hullList = () => HULL_LIST.map(hull => ({ ...hull, envelope: { ...hull.envelope }, weapon: hull.weapon && { ...hull.weapon, allow: hull.weapon.allow && [...hull.weapon.allow] }, bonuses: hull.bonuses ? { ...hull.bonuses } : undefined }));
   const vehicleHullMap = () => ({ ...VEHICLE_HULLS });
-  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, rollerReserved, CHASSIS_LOAD_MAT_MUL, chassisLoadMatMul, hullLoadInfo, hullMinimums, hullMinimumStatus, formatHullMinimums, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
+  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, weaponGroups, setWeaponOrder, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, rollerReserved, CHASSIS_LOAD_MAT_MUL, chassisLoadMatMul, hullLoadInfo, hullMinimums, hullMinimumStatus, formatHullMinimums, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
 })();

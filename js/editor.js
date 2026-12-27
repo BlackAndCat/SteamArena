@@ -19,14 +19,16 @@ SA.Editor = (() => {
   const st = { layer: 'body', sel: null, pick: null, hover: null, stats: null, tab: 'all', plateOpen: null, press: null, drag: null, msg: null, noClick: false,
     dock: 'mods', bp: null, shop: false, cat: loadCat(), tradeAbove: false, zoom: 1, panX: 0,
     // up：升级材质模式（点模块逐件升级）；shift：Shift 是否按着（模式里预览全部升级）；flash：刚升级的模块闪一下金光
-    up: false, shift: false, flash: null };
+    up: false, shift: false, flash: null,
+    // weaponOrderOpen：展开武器默认顺序拖动条；weaponOrderHover：条上悬停/拖拽中的武器 id；weaponDrag：拖拽状态
+    weaponOrderOpen: false, weaponOrderHover: null, weaponDrag: null };
   // 商店分组的折叠状态记在本机
   // 模块清单的纸页签：一次只看一类（界面重建 v3，替换原来的折叠条）；记住上次看的是哪一类
   function loadCat() { try { const v = localStorage.getItem('steam_arena_cat_v1') || 'all'; return v === 'hulls' ? 'all' : v; } catch (e) { return 'all'; } }
   // 关卡车工作台共用编辑器，但其分类选择不写入普通游戏车间的偏好。
   const stageWorkbench = () => !!document.querySelector('#assembly-screen > #screen');
   function saveCat() { if (stageWorkbench()) return; try { localStorage.setItem('steam_arena_cat_v1', st.cat || ''); } catch (e) { /* ignore */ } }
-  let cv, g, stage, tipEl, partPopEl, hullTagEl, hullModalEl, licCrestEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockTabsEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
+  let cv, g, stage, tipEl, partPopEl, hullTagEl, hullModalEl, licCrestEl, weaponBarEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockTabsEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
   // 画布坐标缓存由 fit() 失效，拖拽期间按短时限刷新，避免每个 pointermove 都触发布局读取。
   let cachedRect = null, rectAt = 0;
   // 横屏只搬动既有节点，保留按钮、拖拽事件与选件状态；方向监听在模块初始化时仅注册一次。
@@ -209,7 +211,8 @@ SA.Editor = (() => {
   function open(dock) {
     hideUpgradeTip();
     clearLicenseOverlay?.();
-    st.draft = null; st.offer = null; st.expandMode = false;
+    cancelWeaponDrag();
+    st.draft = null; st.offer = null; st.expandMode = false; st.weaponOrderOpen = false; st.weaponOrderHover = null;
     workshopCats?.dispose(); workshopCats = null;
     // 重开车间先取消上一帧（包括首次 fit 回调），始终只保留一条绘制循环。
     if (frame !== null) cancelAnimationFrame(frame);
@@ -277,7 +280,10 @@ SA.Editor = (() => {
     partPopEl = h('div', { class: 'ed-part-pop', hidden: true });
     hullTagEl = h('div', { class: 'ed-hull-tag', hidden: true });
     licCrestEl = h('button', { type: 'button', class: 'ed-lic-crest', hidden: true });
-    stage = h('div', { class: 'ed-stage' }, cv, licCrestEl, viewEl, tipEl, partPopEl, hullTagEl, upCursor,
+    weaponBarEl = h('section', { class: 'ed-weapon-bar', hidden: true,
+      onpointerdown: e => e.stopPropagation(),
+      'aria-label': SA.I18N?.lang === 'en' ? 'Weapon Order' : '默认武器与火炮顺序' });
+    stage = h('div', { class: 'ed-stage' }, cv, licCrestEl, viewEl, weaponBarEl, tipEl, partPopEl, hullTagEl, upCursor,
       !SA.RELEASE ? h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?') : null);
     if (st.history) {
       const title = SA.Config.text('editor_undo_layout');
@@ -627,6 +633,7 @@ SA.Editor = (() => {
       }
     }
     if (e.key === 'Escape') {
+      if (st.weaponOrderOpen) { setWeaponOrderOpen(false); return; }
       if (st.hullInspect) { closeHullModal(); return; }
       dismissTip();
       const key = e.target === cv && st.sel;
@@ -637,7 +644,7 @@ SA.Editor = (() => {
   }
   // Shift 按下 / 松开（弹窗开着也记，免得关窗后状态卡住）；切走窗口一律当松开
   function onShift(e) {
-    if (e.type === 'blur') { st.shift = false; if (st.press) cancelPress(); }
+    if (e.type === 'blur') { st.shift = false; if (st.press) cancelPress(); cancelWeaponDrag(); }
     else if (e.key === 'Shift') st.shift = e.type === 'keydown';
   }
 
@@ -993,8 +1000,8 @@ SA.Editor = (() => {
   function setUp(on) {
     st.up = !!on && upOpen();
     st.msg = null;
-    if (st.up) { st.sel = st.pick = null; }
-    renderView(); renderDock();
+    if (st.up) { st.sel = st.pick = null; if (st.weaponOrderOpen) { cancelWeaponDrag(); st.weaponOrderOpen = false; st.weaponOrderHover = null; } }
+    renderView(); renderWeaponOrderBar(); renderDock();
   }
   // 指针下的模块：侧挂层优先看侧挂，其余先主体（和底部纸条同一规则）
   function upTarget(hv) {
@@ -1658,7 +1665,7 @@ SA.Editor = (() => {
     hideUpgradeTip();
     st.dock = k; st.sel = st.pick = st.bp = st.msg = null; st.up = false;
     if (k !== 'hulls') st.hullInspect = null;
-    if (k !== 'hulls' && k !== 'mods') st.expandMode = false;
+    if (k !== 'hulls' && k !== 'mods') { st.expandMode = false; if (st.weaponOrderOpen) { cancelWeaponDrag(); st.weaponOrderOpen = false; st.weaponOrderHover = null; } }
     if (mobileDrawerMode()) setDrawer('right');
     else if (landscapeQuery.matches) setLandscapePane('parts');
     renderAll(); invEl.scrollTop = 0;
@@ -1710,11 +1717,22 @@ SA.Editor = (() => {
       class: `btn small bp-btn hull-expand-btn${st.expandMode ? ' on' : ''}`,
       'aria-pressed': String(!!st.expandMode),
       title: en ? 'Expand build space around this hull with coins' : '花费英镑为当前车体框架扩增空间',
-      onclick: () => { st.expandMode = !st.expandMode; st.sel = st.pick = null; st.up = false; renderAll(); }
+      onclick: () => { st.expandMode = !st.expandMode; if (st.expandMode) { cancelWeaponDrag(); st.weaponOrderOpen = false; st.weaponOrderHover = null; } st.sel = st.pick = null; st.up = false; renderAll(); }
     }, `⊞ ${en ? 'Expand Space' : '扩增空间'} ${expCnt}/${expCap}`) : null;
+
+    const wGroups = (!st.first && !stageWorkbench() && !routeMode() && SA.V.weaponGroups) ? SA.V.weaponGroups(v) : [];
+    const weaponOrderBtn = wGroups.length ? h('button', {
+      type: 'button',
+      class: `btn small bp-btn weapon-order-btn${st.weaponOrderOpen ? ' on' : ''}`,
+      'aria-pressed': String(!!st.weaponOrderOpen),
+      title: en ? 'Set default starting weapon (gold frame) and 1–N hotkey order' : '设定进战默认第一门武器（金框）并拖动调整 1–N 火炮顺序',
+      onclick: () => setWeaponOrderOpen(!st.weaponOrderOpen)
+    }, h('span', { class: 'wo-btn-star', 'aria-hidden': 'true' }, '★'),
+      compact ? (en ? 'Order' : '炮序') : (en ? 'Weapon Order' : '默认武器')) : null;
 
     viewEl.append(...[
       has('side') ? layerButton(compact) : null,
+      weaponOrderBtn,
       expBtn,
       bpOpen() ? h('button', { class: `btn small bp-btn bp-switch ${st.dock === 'bps' ? 'on' : ''}`,
         title: SA.Config.text(st.dock === 'bps' ? 'editor_7cd3fb74211c' : 'editor_3dff92be0c24'),
@@ -1727,6 +1745,236 @@ SA.Editor = (() => {
         compact ? SA.Config.text('editor_up_btn') : `${SA.Config.text('editor_up_btn')} · ${SA.MATS[SA.Camp.maxMat()]?.name || ''}`) : null,
       !st.desktop && !stageWorkbench() && compactQuery.matches ? h('button', { class: `btn small bp-btn ${st.zoom >= 2 ? 'on' : ''}`,
         type: 'button', onclick: toggleMobileZoom }, st.zoom >= 2 ? '1×' : '2×') : null].filter(Boolean));
+  }
+
+  // ---------- 默认武器与火炮顺序拖动条 ----------
+  function weaponShortName(id) {
+    return SA.Config.get('ui')?.messages?.['battle_key_' + id] || M[id]?.name || id;
+  }
+  function cancelWeaponDrag() {
+    const d = st.weaponDrag;
+    if (!d) return;
+    if (d.onMove) window.removeEventListener('pointermove', d.onMove);
+    if (d.onUp) { window.removeEventListener('pointerup', d.onUp); window.removeEventListener('pointercancel', d.onUp); }
+    d.ghost?.remove();
+    st.weaponDrag = null;
+  }
+  function setWeaponOrderOpen(on) {
+    const groups = (!st.first && !stageWorkbench() && !routeMode() && SA.V.weaponGroups) ? SA.V.weaponGroups(veh()) : [];
+    const next = !!on && groups.length > 0;
+    cancelWeaponDrag();
+    st.weaponOrderOpen = next;
+    st.weaponOrderHover = null;
+    if (next) {
+      st.expandMode = false;
+      st.up = false;
+      st.sel = null;
+      st.pick = null;
+      st.hullInspect = null;
+    }
+    SA.WarAudio?.ui('click');
+    renderAll();
+  }
+  function commitWeaponOrder(nextOrder) {
+    const v = veh();
+    const before = SA.V.weaponGroups(v).map(g => g.id).join(',');
+    editLayout(() => SA.V.setWeaponOrder(v, nextOrder));
+    const after = SA.V.weaponGroups(v).map(g => g.id).join(',');
+    if (before !== after) {
+      if (!stageWorkbench()) S.save();
+      SA.WarAudio?.ui('move');
+    }
+    renderAll();
+  }
+  function currentWeaponGroupsForDisplay() {
+    const v = veh();
+    const base = SA.V.weaponGroups ? SA.V.weaponGroups(v) : [];
+    if (!st.weaponDrag?.dragging || !st.weaponDrag.order) return base;
+    const byId = new Map(base.map(g => [g.id, g]));
+    const ordered = [];
+    for (const id of st.weaponDrag.order) if (byId.has(id)) ordered.push(byId.get(id));
+    for (const g of base) if (!ordered.includes(g)) ordered.push(g);
+    return ordered;
+  }
+  function buildWeaponSlotContent(group, idx, en) {
+    const isDefault = idx === 0;
+    const icon = SA.SPR.moduleCanvas(group.id, 0.72, group.mt, group.look);
+    icon.classList.add('wo-icon');
+    return [
+      isDefault ? h('span', { class: 'wo-def-tag' }, en ? '★ 1ST' : '★ 默认') : null,
+      h('span', { class: 'wo-num' }, String(idx + 1)),
+      h('div', { class: 'wo-art' },
+        icon,
+        group.count > 1 ? h('span', { class: 'wo-cnt' }, `×${group.count}`) : null,
+        group.allBlocked ? h('span', { class: 'wo-blk', title: en ? 'Line of fire blocked' : '射界被挡' }, '!') : null),
+      h('span', { class: 'wo-name' }, weaponShortName(group.id)),
+      h('span', { class: 'wo-grip', 'aria-hidden': 'true' }, '⋮⋮'),
+    ];
+  }
+  function updateWeaponGhost(ghostEl, group, idx, en) {
+    if (!ghostEl || !group) return;
+    ghostEl.classList.toggle('is-default', idx === 0);
+    ghostEl.classList.toggle('is-blocked', !!group.allBlocked);
+    ghostEl.innerHTML = '';
+    for (const node of buildWeaponSlotContent(group, idx, en)) if (node) ghostEl.append(node);
+  }
+  function startWeaponDrag(e, group, startIdx, orderList, trackEl) {
+    if (e.button !== 0 || orderList.length < 2) return;
+    cancelWeaponDrag();
+    const en = SA.I18N?.lang === 'en';
+    const slotEl = e.currentTarget;
+    const rect = slotEl.getBoundingClientRect();
+    const offsetX = e.clientX - rect.left, offsetY = e.clientY - rect.top;
+    const drag = {
+      id: group.id,
+      group,
+      startX: e.clientX,
+      startY: e.clientY,
+      startOrder: orderList.slice(),
+      order: orderList.slice(),
+      dragging: false,
+      ghost: null,
+      onMove: null,
+      onUp: null,
+    };
+    const onMove = ev => {
+      const dist = Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY);
+      if (!drag.dragging) {
+        if (dist < 5) return;
+        drag.dragging = true;
+        st.weaponOrderHover = drag.id;
+        SA.WarAudio?.ui('pick');
+        const gEl = h('div', { class: 'wo-slot wo-drag-ghost', style: `width:${Math.round(rect.width)}px;height:${Math.round(rect.height)}px` });
+        updateWeaponGhost(gEl, group, drag.order.indexOf(drag.id), en);
+        document.body.append(gEl);
+        drag.ghost = gEl;
+        renderWeaponOrderTrack(trackEl);
+      }
+      if (drag.ghost) {
+        drag.ghost.style.transform = `translate3d(${Math.round(ev.clientX - offsetX)}px, ${Math.round(ev.clientY - offsetY)}px, 0)`;
+      }
+      const slots = [...trackEl.querySelectorAll('.wo-slot')];
+      if (slots.length < 2) return;
+      const curIdx = drag.order.indexOf(drag.id);
+      if (curIdx < 0 || curIdx >= slots.length) return;
+      const rects = slots.map(el => el.getBoundingClientRect());
+      let targetIdx = curIdx;
+      const curCenter = rects[curIdx].left + rects[curIdx].width / 2;
+      if (ev.clientX < curCenter) {
+        for (let i = 0; i < curIdx; i++) {
+          if (ev.clientX < rects[i].left + rects[i].width / 2) { targetIdx = i; break; }
+        }
+      } else {
+        for (let i = rects.length - 1; i > curIdx; i--) {
+          if (ev.clientX > rects[i].left + rects[i].width / 2) { targetIdx = i; break; }
+        }
+      }
+      if (targetIdx !== curIdx) {
+        const next = drag.order.slice();
+        const [movedId] = next.splice(curIdx, 1);
+        next.splice(targetIdx, 0, movedId);
+        drag.order = next;
+        updateWeaponGhost(drag.ghost, group, targetIdx, en);
+        SA.WarAudio?.ui('click');
+        renderWeaponOrderTrack(trackEl);
+      }
+    };
+    const onUp = () => {
+      const wasDragging = drag.dragging;
+      const finalOrder = drag.order.slice();
+      const changed = finalOrder.join(',') !== drag.startOrder.join(',');
+      cancelWeaponDrag();
+      st.weaponOrderHover = null;
+      if (wasDragging && changed) commitWeaponOrder(finalOrder);
+      else if (wasDragging) renderWeaponOrderBar();
+    };
+    drag.onMove = onMove;
+    drag.onUp = onUp;
+    st.weaponDrag = drag;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
+  function renderWeaponOrderTrack(trackEl) {
+    if (!trackEl) return;
+    const en = SA.I18N?.lang === 'en';
+    const groups = currentWeaponGroupsForDisplay();
+    const orderIds = groups.map(g => g.id);
+    trackEl.innerHTML = '';
+    groups.forEach((group, idx) => {
+      const isDefault = idx === 0;
+      const isGhost = !!(st.weaponDrag?.dragging && st.weaponDrag.id === group.id);
+      const slot = h('div', {
+        class: `wo-slot${isDefault ? ' is-default' : ''}${isGhost ? ' is-ghost' : ''}${group.allBlocked ? ' is-blocked' : ''}${groups.length < 2 ? ' is-solo' : ''}`,
+        role: 'listitem',
+        tabindex: '0',
+        'data-wid': group.id,
+        title: groups.length < 2
+          ? (en ? 'Default starting weapon' : '进战默认操控的第一门武器')
+          : (isDefault
+            ? (en ? 'Slot 1 (Gold Frame): Default weapon on battle start. Drag to reorder.' : '1 号位（金框）：进战默认掌控的第一门炮，可左右拖动调序')
+            : (en ? `Slot ${idx + 1}: Drag to reorder, or double-click to set as 1st.` : `${idx + 1} 号位：左右拖动调整顺序，双击可设为第 1 位`)),
+        onpointerenter: () => { if (!st.weaponDrag?.dragging) st.weaponOrderHover = group.id; },
+        onpointerleave: () => { if (!st.weaponDrag?.dragging && st.weaponOrderHover === group.id) st.weaponOrderHover = null; },
+        onpointerdown: e => startWeaponDrag(e, group, idx, orderIds, trackEl),
+        ondblclick: () => {
+          if (idx === 0 || groups.length < 2) return;
+          const next = [group.id, ...orderIds.filter(id => id !== group.id)];
+          commitWeaponOrder(next);
+        },
+        onkeydown: e => {
+          if (groups.length < 2) return;
+          if (e.key === 'ArrowLeft' && idx > 0) {
+            e.preventDefault();
+            const next = orderIds.slice();
+            [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+            commitWeaponOrder(next);
+            weaponBarEl?.querySelector(`[data-wid="${group.id}"]`)?.focus({ preventScroll: true });
+          } else if (e.key === 'ArrowRight' && idx < groups.length - 1) {
+            e.preventDefault();
+            const next = orderIds.slice();
+            [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+            commitWeaponOrder(next);
+            weaponBarEl?.querySelector(`[data-wid="${group.id}"]`)?.focus({ preventScroll: true });
+          } else if ((e.key === 'Home' || e.key === 'Enter' || e.key === ' ') && idx > 0) {
+            e.preventDefault();
+            const next = [group.id, ...orderIds.filter(id => id !== group.id)];
+            commitWeaponOrder(next);
+            weaponBarEl?.querySelector(`[data-wid="${group.id}"]`)?.focus({ preventScroll: true });
+          }
+        },
+      }, ...buildWeaponSlotContent(group, idx, en));
+      trackEl.append(slot);
+    });
+  }
+  function renderWeaponOrderBar() {
+    if (!weaponBarEl) return;
+    const groups = (!st.first && !stageWorkbench() && !routeMode() && SA.V.weaponGroups) ? SA.V.weaponGroups(veh()) : [];
+    const show = st.weaponOrderOpen && groups.length > 0;
+    if (!show) {
+      if (st.weaponOrderOpen && !groups.length) { st.weaponOrderOpen = false; st.weaponOrderHover = null; cancelWeaponDrag(); }
+      weaponBarEl.hidden = true;
+      return;
+    }
+    const en = SA.I18N?.lang === 'en';
+    weaponBarEl.hidden = false;
+    weaponBarEl.innerHTML = '';
+    const trackEl = h('div', { class: 'wo-track', role: 'list' });
+    renderWeaponOrderTrack(trackEl);
+    weaponBarEl.append(
+      h('div', { class: 'wo-head' },
+        h('div', { class: 'wo-title' },
+          h('span', { class: 'wo-title-star', 'aria-hidden': 'true' }, '★'),
+          h('b', {}, en ? 'Default Weapon & Order' : '默认武器与火炮顺序'),
+          h('span', { class: 'wo-hint' }, groups.length < 2
+            ? (en ? 'Gold frame = starting weapon' : '金框即进战默认第一门炮')
+            : (en ? 'Drag to reorder 1–N · Gold frame = default' : '左右拖动调序 · 金框1号为进战默认'))),
+        h('button', {
+          type: 'button', class: 'wo-close',
+          title: en ? 'Close' : '关闭', 'aria-label': en ? 'Close' : '关闭',
+          onclick: () => setWeaponOrderOpen(false)
+        }, '×')),
+      trackEl);
   }
 
   // ---------- 底部操作栏 ----------
@@ -3821,8 +4069,8 @@ SA.Editor = (() => {
       }
     }
   }
-  function renderDock() { renderPlate(); renderCtx(); renderPartPop(); renderInv(); renderHullModal(); }
-  function renderAll() { if (st.up && !upOpen()) st.up = false; renderPlate(); renderView(); renderCtx(); renderPartPop(); renderTools(); renderModeTabs(); renderInv(); renderHullModal(); syncDrawerUI(); }
+  function renderDock() { renderPlate(); renderCtx(); renderPartPop(); renderInv(); renderHullModal(); renderWeaponOrderBar(); }
+  function renderAll() { if (st.up && !upOpen()) st.up = false; renderPlate(); renderView(); renderWeaponOrderBar(); renderCtx(); renderPartPop(); renderTools(); renderModeTabs(); renderInv(); renderHullModal(); syncDrawerUI(); }
   function supplyRow() {
     const stock = !stageWorkbench() && S.supplies?.();
     if (!stock) return null;
@@ -4732,6 +4980,49 @@ SA.Editor = (() => {
         g.strokeRect(x + pad, y + pad, w - pad * 2, h - pad * 2);
       }
       g.restore();
+    }
+    // 展开「默认武器」顺序拖动条时，在蓝图实车每门炮上同步标出 1..N 序号，并为 1 号默认武器套上醒目金框。
+    if (st.weaponOrderOpen && !moved && SA.V.weaponGroups) {
+      const groups = currentWeaponGroupsForDisplay();
+      if (groups.length) {
+        g.save();
+        groups.forEach((grp, idx) => {
+          const isDef = idx === 0;
+          const isHov = st.weaponOrderHover === grp.id;
+          for (const wCell of grp.cells) {
+            const [x, y, w, h] = boxOf(v, wCell.layer, wCell.r, wCell.c);
+            if (isHov) {
+              tint(fromVeh(vc, x, y, w, h), x, y, w, h, GOLD, pulse(t, 0.22, 0.52));
+            }
+            if (isDef) {
+              g.strokeStyle = '#2e1a04';
+              g.lineWidth = 3;
+              g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+              g.strokeStyle = pulse(t, 0.5, 1, 1.1) > 0.72 ? '#fff0a6' : '#f6c94c';
+              g.lineWidth = 1.6;
+              g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+            } else if (isHov) {
+              g.strokeStyle = '#ffe28a';
+              g.lineWidth = 1.5;
+              g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+            }
+            const tag = isDef ? '★1' : String(idx + 1);
+            const bw = isDef ? 17 : 12, bh = 11;
+            const bx = x + 1, by = y + 1;
+            g.fillStyle = isDef ? '#f6c94c' : (isHov ? '#4e3c1b' : 'rgba(18, 22, 32, 0.9)');
+            g.fillRect(bx, by, bw, bh);
+            g.strokeStyle = isDef ? '#422505' : '#cfa252';
+            g.lineWidth = 1;
+            g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+            g.fillStyle = isDef ? '#251402' : '#ffe8a8';
+            g.font = 'bold 8px "Microsoft YaHei", sans-serif';
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillText(tag, bx + bw / 2, by + bh / 2 + 0.5);
+          }
+        });
+        g.restore();
+      }
     }
     g.restore();
     const lens = magnifyDrop(hv);

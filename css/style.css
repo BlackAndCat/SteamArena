@@ -6121,3 +6121,225 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   .arena-bank-btn { min-height: 34px; padding: 3px 8px; font-size: 12px; }
   .top-bank-btn { min-height: 28px; padding: 2px 7px; font-size: 12px; }
 }
+
+/* ==================== 车间默认武器与火炮顺序拖动条 ==================== */
+.weapon-order-btn .wo-btn-star {
+  color: #f6c94c;
+  font-size: 13px;
+  line-height: 1;
+  text-shadow: 0 1px 0 rgba(32, 18, 2, .7);
+}
+.weapon-order-btn.on {
+  border-color: #f6c94c !important;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 196, .45), 0 0 8px rgba(246, 201, 76, .45);
+}
+.ed-weapon-bar {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  max-width: calc(100% - 20px);
+  min-width: 240px;
+  padding: 7px 9px 8px;
+  background: linear-gradient(180deg, rgba(35, 28, 22, .96) 0%, rgba(22, 18, 15, .97) 100%);
+  border: 2px solid #b68a44;
+  box-shadow: 0 0 0 2px #140f0b, inset 0 1px 0 rgba(255, 228, 160, .28), 0 8px 22px rgba(0, 0, 0, .55);
+  color: #f4e2bc;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ed-weapon-bar[hidden] { display: none !important; }
+.wo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(214, 170, 92, .28);
+}
+.wo-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.wo-title-star { color: #ffd45a; font-size: 13px; line-height: 1; }
+.wo-title b { font-size: 12.5px; color: #ffe9b0; letter-spacing: .02em; }
+.wo-hint { font-size: 11px; color: #bfb093; }
+.wo-close {
+  appearance: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #7d623b;
+  background: #2c231c;
+  color: #ead8b2;
+  font: 700 14px/1 Arial, sans-serif;
+  cursor: pointer;
+}
+.wo-close:hover { background: #443426; border-color: #e6b85c; color: #fff4d4; }
+.wo-track {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 8px 2px 3px;
+  scrollbar-width: thin;
+}
+.wo-slot {
+  position: relative;
+  flex: none;
+  width: 84px;
+  min-height: 82px;
+  padding: 10px 6px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  background: linear-gradient(180deg, #322a24 0%, #231d19 100%);
+  border: 2px solid #755d3b;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 180, .14), 0 2px 5px rgba(0, 0, 0, .38);
+  color: #e8d8b8;
+  cursor: grab;
+  touch-action: none;
+  transition: border-color .12s ease, box-shadow .12s ease, background .12s ease;
+}
+.wo-slot.is-solo { cursor: default; }
+.wo-slot:hover:not(.is-ghost) {
+  border-color: #c89b4f;
+  background: linear-gradient(180deg, #3c322a 0%, #2a221d 100%);
+}
+.wo-slot:focus-visible {
+  outline: 2px solid #ffe588;
+  outline-offset: 1px;
+}
+/* 第 1 位专属金框标记：代表进战默认直接操控的第一门炮 */
+.wo-slot.is-default {
+  border: 2px solid #f6c94c;
+  background: linear-gradient(180deg, #4b3919 0%, #2e220e 100%);
+  box-shadow:
+    0 0 0 1px #4c2d03,
+    0 0 12px rgba(246, 201, 76, .48),
+    inset 0 0 0 1px rgba(255, 241, 178, .55),
+    inset 0 1px 10px rgba(246, 201, 76, .22);
+}
+.wo-slot.is-default:hover:not(.is-ghost) {
+  border-color: #ffe27a;
+  background: linear-gradient(180deg, #56411d 0%, #342610 100%);
+}
+.wo-def-tag {
+  position: absolute;
+  top: -9px;
+  right: 4px;
+  padding: 1px 5px;
+  background: linear-gradient(180deg, #ffe788 0%, #e4ad34 100%);
+  border: 1px solid #4a2a03;
+  color: #261402;
+  font: 900 10px/1.2 "Microsoft YaHei", sans-serif;
+  letter-spacing: .02em;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+  white-space: nowrap;
+}
+.wo-num {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #1a1512;
+  border: 1px solid #8a6c3e;
+  color: #ebd6a7;
+  font: 900 11px/1 Arial, sans-serif;
+}
+.wo-slot.is-default .wo-num {
+  background: linear-gradient(180deg, #ffe788 0%, #e5ad32 100%);
+  border-color: #4a2a03;
+  color: #241302;
+}
+.wo-art {
+  position: relative;
+  height: 36px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wo-icon {
+  max-width: 62px;
+  max-height: 34px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.wo-cnt {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  padding: 0 3px;
+  background: rgba(16, 13, 10, .88);
+  border: 1px solid rgba(212, 166, 90, .55);
+  color: #ffe39a;
+  font: 700 10px/1.2 Arial, sans-serif;
+}
+.wo-blk {
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #9f2d1e;
+  border: 1px solid #2b0905;
+  color: #fff3d6;
+  font: 900 10px/1 Arial, sans-serif;
+}
+.wo-name {
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #f3e4c3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wo-slot.is-default .wo-name { color: #fff5cc; }
+.wo-grip {
+  font-size: 10px;
+  line-height: 0.7;
+  letter-spacing: 2px;
+  color: rgba(214, 180, 120, .55);
+}
+.wo-slot.is-solo .wo-grip { visibility: hidden; }
+.wo-slot.is-ghost {
+  opacity: .32;
+  border-style: dashed;
+  box-shadow: none;
+}
+.wo-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9999;
+  pointer-events: none;
+  cursor: grabbing;
+  opacity: .96;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .62), 0 0 0 2px rgba(246, 201, 76, .75);
+}
+@media (max-width: 720px) {
+  .ed-weapon-bar { top: 44px; max-width: calc(100% - 10px); padding: 6px 7px; }
+  .wo-slot { width: 74px; min-height: 76px; }
+  .wo-hint { display: none; }
+}

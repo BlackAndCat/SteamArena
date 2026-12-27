@@ -375,7 +375,7 @@ SA.Battle = (() => {
     });
     // 巨炮被拆或失去射界，原来的瞄点也要一起撤下。已经出膛的弹丸独立飞行。
     if (s.royalAim && !s.weapons.some(w => w.cell === s.phasePart && !w.blocked)) s.royalAim = null;
-    const crew = SA.V.crewPlan(s.weapons, cop, s.sel);
+    const crew = SA.V.crewPlan(s.weapons, cop, s.sel, s.v.weaponOrder);
     s.groups = crew.groups;
     s.sel = crew.selected;
     s.pistons = [];
@@ -2932,7 +2932,7 @@ SA.Battle = (() => {
     const aiWindupScale = !isHuman(s) && s.aiWindupScale ? s.aiWindupScale : 1;
     const ready = (w) => (isHuman(s) ? (!B.releaseOnly && s.focus >= 1) || s.release || w.m.reload < K.FAST_RELOAD : s.heldT >= w.m.windup * aiWindupScale);
     // 多出来的驾驶员：每人接管一组「当前没在手操」的武器，自己挑目标开火（枪法比玩家差）
-    const crew = SA.V.crewPlan(s.weapons, s.drivers, s.sel);
+    const crew = SA.V.crewPlan(s.weapons, s.drivers, s.sel, s.v.weaponOrder);
     s.coGroups = crew.autoGroups;
     const coPt = !waitForFire && s.attackPhase !== 'regroup' && s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead
       ? (s.volleyAim?.co || copilotAim(s, o, dt)) : null;
@@ -4409,6 +4409,7 @@ SA.Battle = (() => {
     const out = SA.V.create(v.name, SA.V.hullOf?.(v)?.id || v.hullId);
     if (v.hullLegacy) out.hullLegacy = true;
     if (v.isEnemy) out.isEnemy = true;
+    if (Array.isArray(v.weaponOrder) && v.weaponOrder.length) out.weaponOrder = v.weaponOrder.slice();
     SA.V.each(v, (cell, r, c, layer) => { if (c + k >= 0 && c + k < K.COLS) out[layer][r][c + k] = cell; });
     return out;
   }
