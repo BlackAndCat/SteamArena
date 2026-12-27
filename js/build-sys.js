@@ -232,3 +232,4 @@ SA.BUILD_SYS += '+ram-lowspeed-atten-crosshull-bp-chassis-nocenter-sidecannon-ne
 SA.BUILD_SYS += '+league-kits-queen-guns-fire-control'; // 冠军补给与旧档补发、女王炮组耐久、自动扳机与全车停火。
 SA.BUILD_SYS += '+quarry-trial'; // 试驾双坡按实车大格落位，规则与模拟读取同一组折点。
 SA.BUILD_SYS += '+battle-hp-jet-mine-growth'; // 负耐久按净值结算，开局总耐久逐件计一次，连续喷射和布雷使用实际伤害倍率。
+SA.BUILD_SYS += '+duel-growth-isolation'; // 固定车双 AI 对打始终隔离本地成长，实战车辆沿用开局身份。

@@ -154,8 +154,10 @@ SA.Battle = (() => {
   // ---------- 阵营 ----------
   function makeSide(v, name, isAI, aim, x, multipliers, side = isAI ? 'e' : 'p') {
     // 驾驶员与工坊专精耐久叠加 + 车体架构与专属四足变体耐久加成（仅玩家侧生效，不改变既有 AI 关卡平衡）。
-    const initBuild = (side === 'p' && !isAI && SA.V?.buildBonuses) ? SA.V.buildBonuses(v) : {};
-    if (side === 'p' && !isAI) {
+    // 按出战身份固定成长资格。双 AI 对打的左车同样会成为 B.p，不能在毁件重建时继承本机存档。
+    const useUpgrades = side === 'p' && !isAI;
+    const initBuild = (useUpgrades && SA.V?.buildBonuses) ? SA.V.buildBonuses(v) : {};
+    if (useUpgrades) {
       const allHp = Math.min(0.6, Math.max(0, SA.S?.upgradeEffect?.('allHp') || 0)) + (initBuild.allHp || 0);
       const armorHpBonus = Math.min(1.0, Math.max(0, SA.S?.upgradeEffect?.('armorHp') || 0)) + (initBuild.armorHp || 0);
       const coreHpBonus = Math.min(0.8, Math.max(0, SA.S?.upgradeEffect?.('coreHp') || 0)) + (initBuild.coreHp || 0);
@@ -177,10 +179,10 @@ SA.Battle = (() => {
         });
       }
     }
-    const ventLv = (side === 'p' && !isAI) ? (SA.S?.upgradeLevel?.('driver', 'emergency_vent') || 0) : 0;
+    const ventLv = useUpgrades ? (SA.S?.upgradeLevel?.('driver', 'emergency_vent') || 0) : 0;
     const ventCharges = ventLv >= 5 ? 3 : ventLv >= 3 ? 2 : 1;
     const s = { v, name, isAI, side, aim, x, vx: 0, heat: 0, water: 0, effects: {}, events: { fire: 0, hit: 0, ricochet: 0, chargedHit: 0, ram: 0, kick: 0, knock: 0, terrainBlock: 0, highHit: 0, downhillRam: 0, destroyed: 0 }, timers: {}, reloadTotals: {}, anim: SA.Dyn.animator(), co: { target: null, err: { x: 0, y: 0 }, retarget: 0 }, punch: {}, punchT: {}, tether: null, dead: false, reason: '', failureType: null, failureAt: null,
-      vented: false, ventCharges, ventMaxCharges: ventCharges, ventSurgeUntil: 0, surgeUntil: 0, surgeShots: 0,
+      useUpgrades, vented: false, ventCharges, ventMaxCharges: ventCharges, ventSurgeUntil: 0, surgeUntil: 0, surgeShots: 0,
       hold: false, dealt: 0, taken: 0, smokeT: 0, dir: 0, phase: 0, moving: false,
       fireHeld: false, sel: null, target: null, retarget: 0, moveT: 0, goalX: x, charge: false, err: { x: 0, y: 0 },
       elev: {}, heldT: 0, lastSel: null, thrown: false, brakeT: 0, spool: 0, spoolDir: 0, chuffT: 0, rock: 0, spooling: false, routeLayer: 0,
@@ -222,10 +224,8 @@ SA.Battle = (() => {
   }
 
   function refresh(s) {
-    // makeSide 初始化期间 B.p 尚未回写，用 s === B.p || (!s.isAI && s.side === 'p') 确保开局即刻生效。
-    const isPlayerSide = s === B.p || (!s.isAI && s.side === 'p');
-    const playerUpgrade = key => isPlayerSide ? (SA.S?.upgradeEffect?.(key) || 0) : 0;
-    const bb = (isPlayerSide && SA.V?.buildBonuses) ? SA.V.buildBonuses(s.v) : {};
+    const playerUpgrade = key => s.useUpgrades ? (SA.S?.upgradeEffect?.(key) || 0) : 0;
+    const bb = (s.useUpgrades && SA.V?.buildBonuses) ? SA.V.buildBonuses(s.v) : {};
     s.buildBonuses = bb;
     // 布雷器是驾驶机关，不占炮组。两条开火路径共用同一份成长倍率，始终从原始材质值计算。
     function damageMultiplier(cell) {
@@ -318,7 +318,7 @@ SA.Battle = (() => {
       if (s.bipedHipHp === null) s.bipedHipHp = s.bipedLegHp = bipedCell ? clamp(bipedCell.hp, 0, hp) / 2 : 0;
       if (bipedCell) bipedCell.bipedZones = { hip: Math.max(0, s.bipedHipHp), leg: Math.max(0, s.bipedLegHp), max: hp };
     }
-    const vehicleStats = SA.V.stats(s.v, { includeSkills: isPlayerSide, ignoreHullMin: true });
+    const vehicleStats = SA.V.stats(s.v, { includeSkills: s.useUpgrades, ignoreHullMin: true });
     s.bipedParts = SA.V.bipedParts(s.v);
     s.loadKg = vehicleStats.loadKg; s.dryLoadKg = vehicleStats.loadKg - vehicleStats.water; s.load = vehicleStats.load; s.hullFree = !!vehicleStats.hullFree;
     s.loadSpeedFactor = s.hullFree ? 1 : SA.Phys.loadSpeedFactor(s.dryLoadKg + s.water, s.load);
@@ -926,7 +926,7 @@ SA.Battle = (() => {
   }
   // 车身不稳的程度：移动速度 + 起步/刹车颠簸，乘底盘晃动系数；精准稳射专精大幅压缩移动散布惩罚。
   const shakeOf = (s) => {
-    const moveCut = (s === B.p || (!s.isAI && s.side === 'p'))
+    const moveCut = s.useUpgrades
       ? Math.min(0.85, Math.max(-0.5, (SA.S?.upgradeEffect?.('moveSpreadCut') || 0) + (s.buildBonuses?.moveSpreadCut || 0)))
       : 0;
     return s.sway * (1 - moveCut) * (Math.min(1, Math.abs(s.vx) / T.AIM_SPEED_REFERENCE) * T.AIM_SPEED_SPREAD + Math.min(T.AIM_JOLT_MAX, s.jolt) * T.AIM_JOLT_SPREAD);
@@ -1256,7 +1256,7 @@ SA.Battle = (() => {
     // 焰心沿画面中真实的出膛方向展开，不能提前用命中位置猜测方向。
     emit('fire', { x: muzzleShot.x, y: muzzleShot.y, angle: Math.atan2(muzzleShot.vy, muzzleShot.vx), id: w.cell.id, shell: w.m.proj === 'shell', p: isP(s) });
     // 激锋射击 Lv.3 质变：每有效开火 4 次触发 4 秒激锋装填爆发！
-    if (s === B.p && !B.opening && (SA.S?.upgradeLevel?.('driver', 'surge_fire') || 0) >= 3) {
+    if (s.useUpgrades && !B.opening && (SA.S?.upgradeLevel?.('driver', 'surge_fire') || 0) >= 3) {
       if (!(s.surgeUntil > B.t)) {
         s.surgeShots = (s.surgeShots || 0) + 1;
         if (s.surgeShots >= 4) {
@@ -1330,7 +1330,7 @@ SA.Battle = (() => {
     dmg *= att ? att.statMultipliers.damage : 1;
     if (imp.source === 'melee' && att) {
       dmg *= meleeTransfer(att, def);
-      if (att === B.p) {
+      if (att.useUpgrades) {
         const allDmg = Math.min(0.6, Math.max(0, SA.S?.upgradeEffect?.('allDmg') || 0)) + (att.buildBonuses?.allDmg || 0);
         const ramDmg = Math.min(1.0, Math.max(0, SA.S?.upgradeEffect?.('ramDmg') || 0)) + (att.buildBonuses?.ramDmg || 0);
         dmg *= (1 + allDmg) * (1 + ramDmg);
@@ -1338,7 +1338,7 @@ SA.Battle = (() => {
       if (att.boss && !B.opening && att.bossProfile?.ramDmgMul) dmg *= att.bossProfile.ramDmgMul;
     }
     // 专属重甲四足（如裙甲堡）的整车受击减免，不作用于反震自伤。
-    if (def === B.p && imp.source !== 'recoil' && def.buildBonuses?.dmgResist > 0) {
+    if (def.useUpgrades && imp.source !== 'recoil' && def.buildBonuses?.dmgResist > 0) {
       dmg *= Math.max(0.5, 1 - Math.min(0.45, def.buildBonuses.dmgResist));
     }
     if (!(dmg > 0)) return 0;
@@ -1542,7 +1542,7 @@ SA.Battle = (() => {
     if (!(directLoss > 0)) return 0;
     if (!contact || !alive(contact.cell)) return 0;
     const ratio = SA.isRam(contact.cell.id) ? rnd(K.RAM_MELEE_SELF_MIN, K.RAM_MELEE_SELF_MAX) : tethered ? K.RAM_TETHER_SELF : K.RAM_SELF;
-    const resist = s === B.p ? Math.min(0.82, Math.max(-0.4, (SA.S?.upgradeEffect?.('ramResist') || 0) + (s.buildBonuses?.ramResist || 0))) : 0;
+    const resist = s.useUpgrades ? Math.min(0.82, Math.max(-0.4, (SA.S?.upgradeEffect?.('ramResist') || 0) + (s.buildBonuses?.ramResist || 0))) : 0;
     return damage(s, null, { ...imp, source: 'recoil', layer: contact.layer, r: contact.r, c: contact.c }, directLoss * ratio * (1 - resist));
   }
 
@@ -1564,22 +1564,22 @@ SA.Battle = (() => {
     if (!m || !m.armor || !weapon) return dmg;
     const trait = SA.armorTraitInfo(cell), melted = cell.meltUntil > B.t ? (cell.meltFactor || 1) : 1;
     const isArmorPart = UP_ARMOR_IDS.has(cell.id);
-    const defBuild = def === B.p ? (def.buildBonuses || {}) : {};
-    const exposedFront = def === B.p && defBuild.exposedFrontArmorMul > 0 && SA.V?.isExposedFrontArmor?.(def.v, imp.r, imp.c, imp.layer);
-    const wootzArm = def === B.p && (cell.mt || 1) === 5 ? Math.min(1.0, Math.max(0, SA.S?.upgradeEffect?.('wootzArmor') || 0)) : 0;
+    const defBuild = def.useUpgrades ? (def.buildBonuses || {}) : {};
+    const exposedFront = defBuild.exposedFrontArmorMul > 0 && SA.V?.isExposedFrontArmor?.(def.v, imp.r, imp.c, imp.layer);
+    const wootzArm = def.useUpgrades && (cell.mt || 1) === 5 ? Math.min(1.0, Math.max(0, SA.S?.upgradeEffect?.('wootzArmor') || 0)) : 0;
     const buildArmorMul = (1 + (defBuild.armorMul || 0)) * (exposedFront ? (1 + defBuild.exposedFrontArmorMul) : 1);
-    const armorMul = (def === B.p && isArmorPart ? 1 + Math.min(0.85, Math.max(0, SA.S?.upgradeEffect?.('armorMul') || 0)) : 1) * (1 + wootzArm) * buildArmorMul;
+    const armorMul = (def.useUpgrades && isArmorPart ? 1 + Math.min(0.85, Math.max(0, SA.S?.upgradeEffect?.('armorMul') || 0)) : 1) * (1 + wootzArm) * buildArmorMul;
     const bossArmorMul = def.boss && !B.opening ? (def.bossProfile?.armorMul || 1) : 1;
-    const armorAdd = (def === B.p && (isArmorPart || M[cell.id]?.layer === 'chassis')) ? (defBuild.armorAdd || 0) : 0;
+    const armorAdd = (def.useUpgrades && (isArmorPart || M[cell.id]?.layer === 'chassis')) ? (defBuild.armorAdd || 0) : 0;
     const armor = (m.armor + armorAdd) * melted * armorMul * bossArmorMul;
-    const ricochet = def === B.p && isArmorPart ? Math.min(0.45, Math.max(0, (SA.S?.upgradeEffect?.('ricochet') || 0) + (defBuild.ricochet || 0))) : 0;
+    const ricochet = def.useUpgrades && isArmorPart ? Math.min(0.45, Math.max(0, (SA.S?.upgradeEffect?.('ricochet') || 0) + (defBuild.ricochet || 0))) : 0;
     const chance = ricochetChance(armor, { ...weapon, ricochet: (weapon.ricochet || 0) + ricochet }, cell.id, trait, imp.angle);
     if (random() >= chance) {
       imp.armor = weapon.penetration >= armor ? 'through' : 'stop';
       // 重装甲吸收大口径炮弹后仍保留完整截面，不能被同一发炮弹继续贯穿；
       // 装甲铁壁 Lv.3 质变：玩家任何装甲被击穿时同样截断后续溢出穿透，保护后方核心部件。
       if (cell.id === 'armor_heavy' && weapon.proj === 'shell') imp.armor = 'stop';
-      if (def === B.p && isArmorPart && (SA.S?.upgradeLevel?.('driver', 'armor') || 0) >= 3) imp.armor = 'stop';
+      if (def.useUpgrades && isArmorPart && (SA.S?.upgradeLevel?.('driver', 'armor') || 0) >= 3) imp.armor = 'stop';
       const cutDmg = SA.armorCut({ ...m, armor }, dmg);
       // 前沿无遮挡装甲额外获得结构抗冲击减伤，直观拉开重甲车体硬度差距。
       return exposedFront ? cutDmg * Math.max(0.65, 1 - defBuild.exposedFrontArmorMul * 0.45) : cutDmg;
@@ -2964,7 +2964,7 @@ SA.Battle = (() => {
     s.minWater = Math.min(s.minWater, s.water);
     markTelemetry(s);
     // 紧急散热自动救场：点出「紧急散热」专精且仍有余次时，若玩家忘记按泄压导致冲向过热红线，自动触发救场！
-    if (s === B.p && !B.opening && !B.watching && !B.ending && s.heat >= s.heatMax * 0.96
+    if (s.useUpgrades && !B.opening && !B.watching && !B.ending && s.heat >= s.heatMax * 0.96
       && (s.ventCharges > 0) && (SA.S?.upgradeLevel?.('driver', 'emergency_vent') || 0) >= 1) {
       vent(true);
     }
@@ -3015,7 +3015,7 @@ SA.Battle = (() => {
     const loading = [];
     // 激锋射击与紧急散热冷机增压：短时间内大幅强化装填进度速率。
     let burstReload = 1;
-    if (s === B.p) {
+    if (s.useUpgrades) {
       if (s.surgeUntil > B.t) burstReload *= 1 + 0.30 + Math.min(0.85, SA.S?.upgradeEffect?.('surgeBonus') || 0);
       if (s.ventSurgeUntil > B.t) burstReload *= 1 + 0.15 + Math.min(0.5, SA.S?.upgradeEffect?.('ventSurge') || 0);
     }
@@ -4021,7 +4021,7 @@ SA.Battle = (() => {
   // 画面层只发出操作请求；泄压、投降和撤退的状态变化统一留在规则层。
   // 支持主动按键（Q/按钮）与过热红线自动触发救场（auto = true），专精「紧急散热」可增加可用次数与降温幅度。
   function vent(auto = false) {
-    if (!B || B.opening || B.gunLesson || B.watching || B.ending || B.p.dead) return false;
+    if (!B || !B.p.useUpgrades || B.opening || B.gunLesson || B.watching || B.ending || B.p.dead) return false;
     if (!B.trial?.arenaShow && (B.surrender === 'raising' || B.surrender === 'asked')) return false;
     const charges = B.p.ventCharges != null ? B.p.ventCharges : (B.p.vented ? 0 : 1);
     if (charges <= 0) return false;
