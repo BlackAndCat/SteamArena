@@ -45,7 +45,7 @@ requestAnimationFrame(checkGameFrame);
 """
 
 
-def run_case(name, directory, baseline_ref=None, controlled=False):
+def run_case(name, directory, baseline_ref=None, controlled=False, slow_workshop=False):
     """每个场景独立浏览器档案；旧入口通过内存覆写，不改工作区源码。"""
     overrides = {}
     if baseline_ref:
@@ -59,6 +59,14 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
             for file in directory.glob(pattern):
                 memory['/' + file.relative_to(directory).as_posix()] = file.read_bytes()
         overrides = {**memory, **overrides}
+    workshop = threading.Event()
+    if slow_workshop:
+        # 仅在受控内存快照中模拟线上域名和迟到的车间，不写入正式文件或用户存档。
+        overrides['/js/release.js'] += b'\nSA.RELEASE=true; SA.LOCAL_PREVIEW=false;'
+        overrides['/js/battle-view.js'] += b"""
+;{ const create=SA.BattleView.create;
+SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
+"""
     # 探针随这次测试的 HTML 一起到达，避免调试器切换目标时错过第一帧。
     html = overrides.get('/index.html') or (directory / 'index.html').read_bytes()
     probe = ('<head><script>(()=>{' + INSTRUMENT + '})();</script>').encode()
@@ -75,6 +83,8 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
                 time.sleep(.04)
             relative = urllib.parse.urlsplit(self.path).path
             requests.append(relative)
+            if slow_workshop and relative == '/js/editor.js':
+                workshop.wait(20)
             body = overrides.get('/index.html' if relative == '/' else relative)
             if relative.startswith('/__text/load'):
                 body = b'{"version":1,"game":"steam-arena","locale":"zh-CN","values":{},"removedElements":[]}'
@@ -144,6 +154,24 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
                     raise AssertionError(result['exceptionDetails'])
                 return result.get('result', {}).get('value')
 
+            if slow_workshop:
+                # 点击真实标题，战斗出现前不得依赖车间。只压缩本次战斗时长，退场走真实回调。
+                for _ in range(100):
+                    if evaluate("!!window.loadingProbe?.paintAt"):
+                        break
+                    time.sleep(.05)
+                evaluate("document.querySelector('.title-go').click()")
+                for _ in range(100):
+                    if evaluate("SA.current==='battle' && !!document.querySelector('.bt-canvas-wrap canvas')"):
+                        break
+                    time.sleep(.05)
+                assert evaluate("SA.current==='battle' && !SA.Editor && !!SA.gameReady"), requests
+                evaluate("loadingProbe.view.teardown(); loadingProbe.view.finishOpening()")
+                evaluate("const page=document.querySelector('button.opening-comic');page.click();"
+                         "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
+                assert evaluate("!!document.querySelector('.opening-card #sa-boot-track') && SA.S.d.opening.phase==='duel'")
+                workshop.set()
+
             for _ in range(150):
                 if evaluate("!!(window.loadingProbe?.paintAt && loadingProbe.gameAt)"):
                     break
@@ -151,6 +179,8 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
             else:
                 state = evaluate('({url:location.href,state:document.readyState,probe:window.loadingProbe})')
                 raise AssertionError((state, requests[:10]))
+            if slow_workshop:
+                assert evaluate("SA.current==='garage' && SA.S.d.opening.phase==='build' && !document.querySelector('.opening-comic')")
             assert evaluate("location.href") == target
             metrics = evaluate("""(()=>({
                 title:document.title,titleAt:loadingProbe.titleAt,paintAt:loadingProbe.paintAt,gameAt:loadingProbe.gameAt,errors:loadingProbe.errors,
@@ -190,6 +220,7 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
             assert evaluate("!SA.Route && !SA.Battle.route && !SA.S.d.route")
             return result
         finally:
+            workshop.set()
             if "cdp" in locals():
                 cdp.close()
             browser.terminate()
@@ -209,5 +240,7 @@ if __name__ == '__main__':
         if args.baseline_ref:
             run_case('原加载方案', ROOT, baseline_ref=args.baseline_ref, controlled=args.controlled)
         run_case('新加载方案', ROOT, controlled=args.controlled)
+        if args.controlled:
+            run_case('模拟线上车间迟到', ROOT, controlled=True, slow_workshop=True)
     if args.release_root and not args.controlled:
         assert run_case('发行包', args.release_root)['release'] is True

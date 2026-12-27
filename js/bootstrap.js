@@ -48,7 +48,7 @@
     });
   }
 
-  let resolveGame;
+  let resolveGame, resolveDuel;
   try {
     // 标题皮肤从 HTML 开始下载。首次访问时等标题挂好，再让完整样式与剩余模块并行。
     // 旧存档的确认框、文字编辑及直达战斗都需要完整样式，照常在初始化前等待。
@@ -93,9 +93,14 @@
       loadStyle('sa-style'), !earlyTitle && loadStyle('sa-play-style')]);
 
     // 试驾及沙盒不经过标题，仍完整按原顺序执行。普通页面只把标记过的模块后移。
-    const later = entry => !direct && (entry.hasAttribute('data-sa-play') || (firstVisit && entry.hasAttribute('data-sa-save')));
+    // 本机开发面板在战斗中能直达试驾、蓝图和剧情预览。只有线上新档可以先开序战。
+    const later = entry => !direct && (entry.hasAttribute('data-sa-play') || entry.hasAttribute('data-sa-workshop')
+      || (firstVisit && entry.hasAttribute('data-sa-save')));
+    const afterDuel = entry => firstVisit && SA.RELEASE && entry.hasAttribute('data-sa-workshop');
     const title = entries.filter(entry => !later(entry));
-    const play = entries.filter(later);
+    const play = entries.filter(entry => later(entry) && !afterDuel(entry));
+    const workshop = entries.filter(afterDuel);
+    if (firstVisit) SA.duelReady = new Promise(resolve => { resolveDuel = resolve; });
     if (play.length) SA.gameReady = new Promise(resolve => { resolveGame = resolve; });
 
     const requests = new Map();
@@ -175,12 +180,23 @@
       preload(play);
       if (remaining) await remaining;
       await run(play);
+      if (firstVisit) {
+        // 车间的请求先于进场音效入队。正式读档与补发完成后才允许操作，跨页存档仍可改走继续入口。
+        preload(workshop);
+        resolveDuel(true);
+        if (!await SA.duelReady) { resolveGame(false); return; }
+        delete SA.duelReady;
+        await run(workshop);
+      }
       delete SA.gameReady;
       resolveGame(true);
     }
     setProgress(100, '正在启动车间…');
   } catch (error) {
+    resolveDuel?.(false);
     resolveGame?.(false);
+    // 已开打时，后置资源失败不盖住战场。退场时保留原刷新入口，当前阶段尚未入账。
+    if (SA.current === 'battle' && !SA.duelReady) { console.error(error); return; }
     document.getElementById('sa-boot-overlay')?.remove();
     SA.Config.fail(error?.message || String(error));
   } finally {

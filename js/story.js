@@ -518,6 +518,9 @@ SA.Story = (() => {
   }
 
   // ---------- 开始界面 ----------
+  // 首访时原启动层会在标题出现后移除。必要时把同一根进度条和刷新按钮借给战后转场。
+  const track = globalThis.document?.getElementById?.('sa-boot-track');
+  const retry = globalThis.document?.getElementById?.('sa-boot-retry');
   // 两种开发入口都复用同一开场编辑器；页面选字模式可在标题出现后即时开启。
   const canEditOpening = () => !SA.RELEASE && !!SA.StoryDev && (SA.StoryDev.enabled() || !!SA.Text?.isEditing?.());
   function title(onStart, firstVisit = false) {
@@ -570,23 +573,22 @@ SA.Story = (() => {
     })();
     let raf = 0, t = 0, last = performance.now(), left = false, waiting = false;
     // 首次输入只接收一次。下载期间保留动态标题与原进度条，不提前退场或写入跳过进度。
-    const track = document.getElementById?.('sa-boot-track'), slow = document.getElementById?.('sa-boot-slow');
-    function whenReady(action) {
+    const slow = document.getElementById?.('sa-boot-slow');
+    function whenReady(action, duel = false) {
       if (left || waiting) return;
-      if (!SA.gameReady) return action();
+      const ready = duel && firstVisit ? SA.duelReady : SA.gameReady;
+      if (!ready) return action();
       waiting = true;
       const card = root.querySelector('.title-card');
       card.setAttribute('aria-busy', 'true');
       if (track) card.append(track);
       if (slow) card.append(slow);
-      SA.gameReady.then(ok => {
+      ready.then(ok => {
         waiting = false;
+        track?.remove();
+        slow?.remove();
         if (ok && !left) action();
-        if (!left) {
-          card.removeAttribute('aria-busy');
-          track?.remove();
-          slow?.remove();
-        }
+        if (!left) card.removeAttribute('aria-busy');
       });
     }
     const frame = (now) => {
@@ -616,7 +618,7 @@ SA.Story = (() => {
       window.requestIdleCallback?.(() => { if (!left) SA.Scenes.get('qual'); });
     }
     // 加载期间其他标签页可能刚写入进度。丢弃原先排队的输入，按读到的正式存档重建继续入口。
-    if (firstVisit) SA.gameReady.then(ok => {
+    if (firstVisit) SA.duelReady.then(ok => {
       if (!ok || SA.S.d.opening?.phase === 'duel') return;
       closeTitle();
       root.remove();
@@ -654,12 +656,13 @@ SA.Story = (() => {
       window.removeEventListener('keydown', onKey, true);
     }
     function start(alt) {
-      if (SA.gameReady) return whenReady(() => start(alt));
-      if (left) return;
-      closeTitle();
-      root.classList.add('out');
-      setTimeout(() => root.remove(), 420);
-      (typeof alt === 'function' ? alt : onStart)();
+      // 跳过教学、继续旧档及其他入口可能立即访问车间，只有新档正常开场可提前放行。
+      whenReady(() => {
+        closeTitle();
+        root.classList.add('out');
+        setTimeout(() => root.remove(), 420);
+        (typeof alt === 'function' ? alt : onStart)();
+      }, !alt);
     }
     go.addEventListener('click', () => start());
     if (edit) {
@@ -745,8 +748,18 @@ SA.Story = (() => {
       clearTimeout(timer);
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('keyup', onKey, true);
-      page.remove();
-      done();
+      if (!SA.gameReady) { page.remove(); done(); return; }
+      // 弱网下可能先看完转场。留在原画面，车间可用后才推进存档，连点和定时结束不能重复发放。
+      const waiting = h('div', { class: page.className }, card);
+      if (track) card.append(track);
+      page.replaceWith(waiting);
+      SA.gameReady.then(ok => {
+        if (!waiting.isConnected) return;
+        if (!ok) { if (retry) card.append(retry); return; }
+        track?.remove();
+        waiting.remove();
+        done();
+      });
     };
     function onKey(e) {
       if (!['Escape', 'Enter', ' '].includes(e.key)) return;

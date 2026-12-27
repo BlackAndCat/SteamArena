@@ -182,9 +182,9 @@ function initializeGame() {
     const rigs = !SA.RELEASE && location.hash === '#sandbox=rigs';
     const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(new URL(location.href).searchParams.get('feel'));
     // 首访标题不自行构造存档。所有进场和跳过操作都在同一个正式读档、补发流程完成后执行。
-    const firstVisit = !SA.S && !!SA.gameReady;
+    const firstVisit = !!SA.duelReady;
     if (firstVisit) {
-      SA.gameReady = SA.gameReady.then(ok => {
+      SA.duelReady = SA.duelReady.then(ok => {
         if (!ok) return false;
         try {
           SA.S.load();
