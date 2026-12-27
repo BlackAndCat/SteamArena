@@ -84,11 +84,26 @@ function escape(env) {
   return rows;
 }
 
-// 岸坡固定十二像素，深八像素。每次加宽四分之一格，连续穿越期间不能有承重脚踏进沟内。
-function spanLimit(env) {
-  const { SA, rig, g } = env, v = rig(true), samples = [];
-  for (let w = 0.5; w <= 2.5; w += 0.25) {
-    const field = SA.Terrain.quarry(w, 1 / 6, 0.25, 1.8, 6);
+// 每次从实际试驾图纸取一份，左右两岸整体平移，只加宽沟底。尖底断口保留四分之一格的旧扫描，
+// 现用短沟在半格与四分之三格之间逐像素复查，分清稳定跨岸和偶尔够到。
+function wider({ SA, g }, id, width) {
+  const field = SA.Terrain.create(id, mid, 648).def;
+  const gap = field.gaps[0], [left, right] = gap;
+  const shift = (width / g - (right - left)) / 2;
+  // 尖底图纸的两处坡底同坐标，按折点顺序分别随左岸和右岸移动。
+  const i = field.profile.findIndex(p => p[0] === left);
+  assert.equal(field.profile[i + 3][0], right);
+  for (let j = 0; j < 4; j++) field.profile[i + j][0] += j < 2 ? -shift : shift;
+  gap[0] -= shift;
+  gap[1] += shift;
+  return field;
+}
+
+function spanLimit(env, id) {
+  const { rig, g } = env, v = rig(true), samples = [];
+  for (let w = g / 2; w <= 2.5 * g; w += id === 'short' && w < 0.75 * g ? 1 : g / 4) {
+    const field = wider(env, id, w);
+    if (id === 'notch') assert.deepEqual(field.profile, env.SA.Terrain.quarry(w / g, 1 / 6, 0.25, 1.8, 6).profile);
     const both = [1, -1].map(dir => {
       let success = 0;
       for (let i = 0; i < 10; i++) {
@@ -97,7 +112,7 @@ function spanLimit(env) {
       }
       return success;
     });
-    samples.push([w * g, ...both]);
+    samples.push([w, ...both]);
   }
   assert.deepEqual(samples[0], [g / 2, 10, 10]);
   assert.deepEqual(samples.at(-1), [2.5 * g, 0, 0]);
@@ -105,9 +120,9 @@ function spanLimit(env) {
 }
 
 // 同一局不重建脚态。每驶过一次断口就松手停稳，留出时间让摆腿归位，再向反方向驶回。
-function crossings({ debug, start, rig }, dir) {
+function crossings({ debug, start, rig }, dir, field = 'short') {
   const v = rig(true), spare = rig(false), side = dir > 0 ? 'p' : 'e';
-  const b = start('short', dir > 0 ? v : spare, dir > 0 ? spare : v), s = b[side];
+  const b = start(field, dir > 0 ? v : spare, dir > 0 ? spare : v), s = b[side];
   const gap = b.ter.gaps[0], locks = new Map();
   debug.place(side, mid - dir * 135);
   let go = dir, turns = 0, brakes = 0, bridge = false;
@@ -253,6 +268,7 @@ function brakeRuns(env, field, cases) {
     const s = dir > 0 ? b.p : b.e, other = dir > 0 ? b.e : b.p, x = () => dir * (s.pivX - mid);
     debug.place(other.side, mid + dir * 546);
     debug.place(s.side, mid + dir * from);
+    assert.equal(s.runningGear.feet.length, heavy ? 8 : 4, '实装底盘节数不符');
     const goals = new Map();
     let braking = false, still = 0, done = false;
     b.replayDriver = a => {
@@ -261,9 +277,10 @@ function brakeRuns(env, field, cases) {
     for (let i = 0; i < 1200 && !b.done; i++) {
       if (x() >= at) braking = true;
       const last = s.runningGear.step, u = last?.u, prev = x(), support = s.support;
-      const loaded = support.points.filter(p => p.joint && p.load), co = 1 / Math.hypot(1, s.kw);
+      const loaded = support.points.filter(p => p.joint && p.load), co = 1 / Math.hypot(1, s.kw), y = s.yo;
       debug.step(dt);
       assert(!b.contact && !s.taken && !s.dead && !s.tip && s.support && !s.support.air, [key, dir, at, i].join('/'));
+      if (heavy) assert(Math.abs(s.yo - y) < SA.MODULES.quad.susp.up, '双节四足换脚时跳过全部上收行程 ' + [field, key, dir, i, s.yo - y]);
       checkStance(b, s, key, dir, goals);
       // 用抬脚前的实际负重腿复算干土行程，不能用曾悬空或本步已抬起的脚触发收步。
       const step = s.runningGear.step;
@@ -301,7 +318,9 @@ function brakeRuns(env, field, cases) {
 function zeroTimeContact(env) {
   const { SA, start, rig, debug } = env;
   const v = quadLook(env, SA.LEGLAB.Q6.SET.find(item => item.key === 'anchor'));
-  const b = start('quarry', rig(false), v), s = b.e;
+  // 复现用旧的三十六像素岸坡。放缓后的普通沟在该位置已经没有这次单侧大幅下落。
+  const originalBank = SA.Terrain.quarry(2.5, 0.25, 0.75, 1.8, 6.25);
+  const b = start(originalBank, rig(false), v), s = b.e;
   debug.place('p', mid - 546);
   debug.place('e', mid + 729);
   let back = false;
@@ -487,7 +506,10 @@ function alignment(env, field, dir) {
 }
 
 if (require.main === module) {
-  const env = lab(), journeys = escape(env), widths = spanLimit(env), turns = corners(env);
+  const env = lab(), journeys = escape(env), widths = spanLimit(env, 'notch'), turns = corners(env);
+  const shortWidths = spanLimit(env, 'short');
+  const limit = shortWidths.findLast(([, l, r]) => l === 10 && r === 10)[0];
+  const widest = [1, -1].map(dir => crossings(env, dir, wider(env, 'short', limit)));
   const impacts = [], swaps = [], aim = [], repeat = [1, -1].map(dir => crossings(env, dir));
   damage(env);
   unsupported(env);
@@ -505,7 +527,8 @@ if (require.main === module) {
   ]) + brakeRuns(env, 'ridge', [['knight', 21, false, -250]]);
   // 双节底盘用八只实脚跨过坡脚及沟沿，前后两节都沿用各自的关节、锁点和步序。
   const tandem = brakeRuns(env, 'short', [['knight', -2, false, -496, true], ['dragon', -53, true, -400, true]])
-    + brakeRuns(env, 'wide', [['anchor', -47, false, -502, true], ['gren', -97, true, -345, true]]);
+    + brakeRuns(env, 'wide', [['anchor', -47, false, -502, true], ['gren', -97, true, -345, true]])
+    + brakeRuns(env, 'quarry', [['dragon', -46, true, -282, true], ['dragon', -14, true, -277, true]]);
   // 湿地短腿要能在水道里踏实，长腿仍可走两岸和土墩。
   const wet = brakeRuns(env, 'marsh', [
     ['knight', -143], ['knight', -78], ['dragon', -189], ['anchor', -64, true],
@@ -527,6 +550,7 @@ if (require.main === module) {
       swaps.push(r);
     }
   }
-  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, turns, repeat, looks, dry, tandem, wet, reach, aim, impacts, swaps }));
+  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, shortWidths, limit, widest,
+    turns, repeat, looks, dry, tandem, wet, reach, aim, impacts, swaps }));
 }
 module.exports = { vehicle, drive, median, opening, alignment };

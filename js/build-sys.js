@@ -253,3 +253,4 @@ SA.BUILD_SYS += '+terrain-marsh-stance'; // 湿地加宽水道平底，易滑地
 SA.BUILD_SYS += '+commercial-sources'; // 查签号只读车谱，商业赛选车复用实车评分，保留热预测和完整出战检查。
 SA.BUILD_SYS += '+terrain-bank-brake'; // 断口保留整掌落点，定长腿在坡脚按重心选脚，制动时收完短步。
 SA.BUILD_SYS += '+terrain-push-step'; // 顶推分离保留摆脚与锁点，下一帧按车架净位移换脚。
+SA.BUILD_SYS += '+terrain-quarry-bank'; // 普通采石沟保留深度，放缓双节四足出沟时的岸坡。

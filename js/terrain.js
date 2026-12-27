@@ -4,8 +4,9 @@ window.SA = window.SA || {};
 SA.Terrain = (() => {
   const g = 2 * SA.K.CELL;
 
-  // 试驾用同一对外坡。岸宽单独传入，以四分之一格逐次试验真实的跨越上限。
-  function quarry(width = 2.5, depth = 0.25, bank = 0.75, height = 1.8, innerRun = 6.25) {
+  // 普通采石沟保留一百二十像素开口与十二像素落差，出口各放缓五像素。
+  // 双节短腿从沟底换到远岸时不用一帧收尽悬挂。旧稿及其余试验段单独指定岸坡。
+  function quarry(width = 2.5, depth = 0.25, bank = 41 / g, height = 1.8, innerRun = 6.25) {
     const left = 24 - width / 2, right = 24 + width / 2;
     const ditch = depth ? [[left, 0], [left + bank, -depth], [right - bank, -depth], [right, 0]] : [];
     // 低位机枪和高抛火炮共用射位，按新悬挂的实弹落点抬高顶台，保留原稿用于回放。
