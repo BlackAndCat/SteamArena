@@ -3659,7 +3659,7 @@ SA.SPR = (() => {
       const Q6 = SA.LEGLAB.Q6, pn = penFor(ctx.canvas), e = Q6.BY_KEY[o.lk] || Q6.BY_KEY[QUAD_LOOK()[(o.st || 1) - 1]];
       // 首尾相连的多件四足：相邻两件步态差半圈（像蜈蚣一样一节一节往前传）
       Q6.draw(pn, x, y, e, { mv: !!o.mv, a: (o.ga || 0) / 12 * Math.PI * 2 + (o.odd ? Math.PI : 0), stride: o.sd || 14, bd: o.bd || 0,
-        g: o.g4 || [0, 0, 0, 0], top: !!o.top, connL: o.connL, connR: o.connR, t: (o.tt || 0) / 2 }, o.part || undefined);
+        g: o.g4 || [0, 0, 0, 0], top: !!o.top, t: (o.tt || 0) / 2 }, o.part || undefined);
       pn.flush(ctx);
     },
   };
@@ -3673,7 +3673,7 @@ SA.SPR = (() => {
   };
 
   // ---------- 缓存：量化参数 → 离屏精灵 ----------
-  const cache = new Map();
+  const cache = new Map(), CACHE_LIMIT = 800;
   const TOP = 16;
   const BOT = 14;   // 精灵底下留的空：悬挂伸长时轮子 / 脚落到格子下面也画得下
   const LEFT = 16;  // 精灵左边留的空：蜘蛛腿往后张的脚伸到格子外面也画得下
@@ -3681,20 +3681,33 @@ SA.SPR = (() => {
   const PAD = { quad: { l: 56, t: 44, r: 64 }, biped: { l: 48, t: 24, r: 56 }, track: { l: 36, t: 36, r: 36, b: 14 }, boiler_s: { l: 16, t: 40, r: 32 }, stabilizer: { l: 16, t: 16, r: 32, b: 50 }, mine_layer: { l: 28, t: 16, r: 32 } };   // 驻锄向下两格，舷门向车尾一格，履带为夸张驻锄/3格齿轮大滚轮/钻头留足边缘。
   const padOf = (id) => PAD[id] || { l: LEFT, t: TOP, r: 32 };
   const angQ = (a, rest) => Math.round((a == null ? rest : a) / 2) * 2;   // 仰角按 2° 一档缓存
-  // 悬挂偏移按整像素缓存；没有偏移就不写进键里（和原来的缓存一致）
-  // 腿式底盘（step = 2）按 2px 一档：脚最多差 1px，但光栅腿的缓存命中率高得多
-  function gndQ(q, o, step = 1) {
-    if (!o.gnd) return;
-    const rq = (v) => Math.round((v || 0) / step) * step;
-    const a = rq(o.gnd[0]), b = rq(o.gnd[1]), l = rq(o.gL), r = rq(o.gR);
+  // 履带悬挂按整像素缓存。掉链后贴地，原生三档的端轮也不随无相邻链节的一侧升降。
+  function trackOffsets(q, o, stage) {
+    if (!o.gnd || q.th) return;
+    const fixedEnds = stage === 3 && !q.lk;
+    const a = fixedEnds && !q.connL ? 0 : Math.round(o.gnd[0] || 0);
+    const b = fixedEnds && !q.connR ? 0 : Math.round(o.gnd[1] || 0);
+    const l = Math.round(o.gL || 0), r = Math.round(o.gR || 0);
     if (a || b) { q.g0 = a; q.g1 = b; }
-    if (l) q.gL = l;
-    if (r) q.gR = r;
+    if (l && q.connL) q.gL = l;
+    if (r && q.connR) q.gR = r;
+  }
+  // 腿式底盘分别缓存近、远两层。只保留本层能画到的接地点，完整预览仍使用全部脚位。
+  // 先按 2px 量化，全零与平地共用同一键。机壳不接地，腾空的双足也不跟随地面。
+  function legGround(values, part) {
+    if (!values || part === 'shell') return;
+    const half = values.length / 2, end = part === 'near' || part === 'legs' ? half : values.length;
+    let ground;
+    for (let i = part === 'far' ? half : 0; i < end; i++) {
+      const offset = Math.round((values[i] || 0) / 2) * 2;
+      if (offset) (ground ||= new Array(values.length).fill(0))[i] = offset;
+    }
+    return ground;
   }
   // 双缸蓄力撞锤：punch 1 = 刚打出 → 0 = 已经蓄满（没贴身时一直是 0）
   const pistonHit = (pu) => (pu > 0.6 ? (pu - 0.6) / 0.4 : 0);
   const pistonCharge = (pu) => (pu > 0.6 ? 0 : 1 - pu / 0.6);
-  function quant(id, o) {
+  function quant(id, o, stage) {
     const q = {};
     // 正式工作相位来自战斗实例。图标与车间未传相位时保持收拢，不按墙钟循环开火。
     if (SA.EquipmentArt.variants[id]) {
@@ -3722,15 +3735,22 @@ SA.SPR = (() => {
       case 'mortar': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 55); break;
       case 'cannon_giant': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 75); break;   // 没有仰角（车间、图标）时按静止 75° 画
       case 'mg': case 'mg2': case 'mg_s': case 'mg_heavy': q.k = SA.Dyn.quant(o.recoil, 8); q.f = SA.Dyn.frame(o.feed, 12); q.a = angQ(o.a, 0); break;
-      case 'track': q.ph = o.thrown ? 0 : SA.Dyn.frame(o.phase, 24); q.connL = !!o.connL; q.connR = !!o.connR; q.top = !!o.top; q.th = !!o.thrown; q.sn = !!o.snap; if (o.look) q.lk = o.look; if (o.rn > 1) { q.ri = o.ri; q.rn = o.rn; } gndQ(q, o); break;
+      case 'track':
+        q.ph = o.thrown ? 0 : SA.Dyn.frame(o.phase, 24);
+        q.connL = !!o.connL; q.connR = !!o.connR; q.top = !!o.top; q.th = !!o.thrown; q.sn = !!o.snap;
+        if (o.look) q.lk = o.look;
+        // 仅二档整条排布板链与负重轮，其余各档的同形中间节可以共用一张图。
+        if (stage === 2 && o.rn > 1) { q.ri = o.ri; q.rn = o.rn; }
+        trackOffsets(q, o, stage);
+        break;
       case 'quad': {   // 整件四足：步态角 12 档、步幅 4px 一档、四只脚的悬挂 2px 一档
         const A = o.gait || 0;
         q.mv = !!o.moving; q.ga = q.mv ? ((Math.round(A / (Math.PI * 2 / 12)) % 12) + 12) % 12 : 0; q.sd = Math.round((o.stride || 14) / 2) * 2;
         q.bd = o.bd || 0; q.part = o.part || null; q.top = !!o.top;
         if (o.look) q.lk = o.look;   // 唯一变体（Q6.SET 的 key），不给就按材料取六档主线
-        if (SA.stageOf('quad', o.mt || 1) >= 6 || o.look) q.tt = Math.floor((o.t || 0) * 2) % 8;   // T6 的彩窗 / 旗帜要随时间动，8 档一轮；其余档不按时间缓存
-        if (o.connL) q.connL = true; if (o.connR) q.connR = true; if ((o.ri || 0) % 2) q.odd = true;
-        if (o.g4 && o.g4.some(v => v)) q.g4 = o.g4.map(v => Math.round((v || 0) / 2) * 2);
+        if (stage >= 6 || o.look) q.tt = Math.floor((o.t || 0) * 2) % 8;   // T6 的彩窗 / 旗帜要随时间动，8 档一轮；其余档不按时间缓存
+        if ((o.ri || 0) % 2) q.odd = true;
+        q.g4 = legGround(o.g4, q.part);
         break;
       }
       case 'biped': {   // 真双足：步态角 12 档、步幅 4px 一档、两只脚的悬挂 2px 一档、陀螺 6 档 / 秒（6 秒一轮）
@@ -3744,7 +3764,7 @@ SA.SPR = (() => {
         if (o.ls) q.ls = 1; if (o.lb) q.lb = 1;                        // 腿上装着弹簧蹬缸 / 胯上装着增压器
         q.bd = o.bd || 0; q.part = o.part || null; q.tt = Math.floor((o.t || 0) * 6) % 36;
         if (o.wL) q.wL = true; if (o.wR) q.wR = true;
-        if (o.g2 && o.g2.some(v => v)) q.g2 = o.g2.map(v => Math.round((v || 0) / 2) * 2);
+        if (!q.air) q.g2 = legGround(o.g2, q.part);
         break;
       }
       case 'piston': { const pu = o.punch || 0; q.c = Math.round(pistonCharge(pu) * 10); q.h = Math.round(pistonHit(pu) * 4); if (q.c < 10 || q.h) q.fr = Math.floor((o.t || 0) * 12) % 8; break; }   // 打击后 punch 从 1 衰减：前 40% 是释放震颤，之后重新蓄力
@@ -3901,8 +3921,10 @@ SA.SPR = (() => {
   function sprite(id, q, f = { w: 2, h: 2 }) {
     const key = id + JSON.stringify(q);
     let cv = cache.get(key);
-    if (!cv) {
-      if (cache.size > 800) cache.clear();
+    // 利用 Map 的插入顺序保留最近使用的姿态。扫炮口或过坡达到上限后，每张新图只挤出一张冷图。
+    if (cv) cache.delete(key);
+    else {
+      if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
       cv = document.createElement('canvas');
       const pd = padOf(id);
       cv.width = f.w * S + pd.r + pd.l; cv.height = f.h * S + pd.t + (pd.b || BOT);
@@ -3916,8 +3938,8 @@ SA.SPR = (() => {
       (matPass || decorate)(cv, SA.MATS[q.mt || 1], pd.l, pd.t, DECOR_SKIP[id], bobAnchor(id, q, f, pd, cv));   // 每个材料（包括 T1 黄铜）都按 SA.PAL.mat 处理
       if (OVER[id]) { ctx = cv.getContext('2d'); OVER[id](pd.l, pd.t, q); }        // 身份件（铆钉、铭牌、压力表）最后画，颜色不被材质换掉
       if (UNDER[id]) { ctx = cv.getContext('2d'); ctx.globalCompositeOperation = 'destination-over'; UNDER[id](pd.l, pd.t, q); ctx.globalCompositeOperation = 'source-over'; }   // 背景齿轮：垫在最后面
-      cache.set(key, cv);
     }
+    cache.set(key, cv);
     return cv;
   }
   // 腿式底盘的机身（甲壳 / 胯）在精灵里随步态下沉 bd 像素，腿脚不跟着沉：单独画一遍只有机身的 shell，
@@ -3938,7 +3960,7 @@ SA.SPR = (() => {
   }
   // 模块的精灵：量化状态 + 外观阶段。art 字段 = 暂时借用别的（2×2）模块的画
   function modSprite(id, o) {
-    const m = SA.MODULES[id], art = m.art || id, q = quant(art, o), st = SA.stageOf(id, o.mt || 1);
+    const m = SA.MODULES[id], art = m.art || id, st = SA.stageOf(id, o.mt || 1), q = quant(art, o, st);
     if (st > 1) q.st = st;
     return sprite(art, q, m.art ? { w: 2, h: 2 } : SA.fp(id));
   }

@@ -301,3 +301,4 @@ SA.BUILD_VIS += '+raster-startup'; // 复用看台静态底图，按行绘制场
 SA.BUILD_VIS += '+opening-audio-parallel'; // 序战和试驾进场与音效预取并行，单条录音迟到时仍能开场。
 SA.BUILD_VIS += '+early-title'; // 首屏提前展示真实标题，后台加载期间保留操作与原进度条。
 SA.BUILD_VIS += '+full-chassis-outline'; // 工作台包络随底盘实际宽度收边。
+SA.BUILD_VIS += '+pose-cache'; // 保留常用姿态，只在本层接地变化时重绘腿部，减少履带与炮组重复绘制。
