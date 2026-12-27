@@ -443,6 +443,23 @@ for (const draw of [true, false]) {
   audio.dispose();
 }
 
+// 真实浏览器有音频上下文。即使音效预取永不结束，点击标题也应只启动一次序战。
+{
+  const load = SA.Audio.load, start = SA.Battle.start;
+  const calls = [];
+  SA.Audio.load = () => new Promise(() => {});
+  SA.Battle.start = opts => calls.push(opts);
+  try {
+    assert(SA.Audio.ctx());
+    SA.CampUI.openingDuel();
+    assert.equal(calls.length, 1, '音效预取不能挡住序战');
+    assert(calls[0].openingDuel);
+  } finally {
+    SA.Audio.load = load;
+    SA.Battle.start = start;
+  }
+}
+
 // 缺少车毁分轨时整套回退。即使车毁随后解码，也沿用开火时选定的近场炮声和撞击。
 {
   SA.Battle.start = SA.Battle.startState;

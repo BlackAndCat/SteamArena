@@ -298,3 +298,4 @@ SA.BUILD_VIS += '+crosshull-bp-ui-and-mobile-modals-fix'; // 车体详情弹窗�
 SA.BUILD_VIS += '+fire-controls-mobile-workshop'; // 火控按钮、横屏车间抽屉、短屏弹窗与小屏车间猫。
 SA.BUILD_VIS += '+quarry-trial'; // 双坡地层随世界坐标绘制，镜头跟随车架平滑升降。
 SA.BUILD_VIS += '+raster-startup'; // 复用看台静态底图，按行绘制场景并减少界面与精灵的像素回读等待。
+SA.BUILD_VIS += '+opening-audio-parallel'; // 序战和试驾进场与音效预取并行，单条录音迟到时仍能开场。
