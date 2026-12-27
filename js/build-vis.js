@@ -325,3 +325,4 @@ SA.BUILD_VIS += '+private-title'; // 存储受限时先显示标题，读档恢�
 SA.BUILD_VIS += '+title-skins'; // 先画标题和公告用的五张皮肤，正式读档前补齐其他界面纹理；合并大齿轮的连续色块。
 SA.BUILD_VIS += '+third-title'; // 第三胜过渡档先显示继续和重开，跳过资格核对后原位开放。
 SA.BUILD_VIS += '+fan-pose'; // 单次散布预览复用目标姿态，旧场只对邻近货箱做精确求交。
+SA.BUILD_VIS += '+boot-controls'; // 首页先提供临时控件皮肤，完整样式接管后移除，无 CSS 分层也可提前进入标题。

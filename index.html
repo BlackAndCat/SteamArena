@@ -4,8 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title></title>
+  <!-- 完整游戏样式到达前，先给标题与公告按钮提供通用皮肤。 -->
+  <style id="sa-boot-controls">
+    :root {
+      --bg0: #14110f; --dark0: #0b0e15; --muted: #a8a39a;
+      --brass0: #4e3510; --brass1: #9a6b1d; --brass2: #d9a441; --brass3: #f5d77a;
+      --px-corner-s: polygon(4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px), 0 4px, 4px 4px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
+    *::-webkit-scrollbar { display: none; }
+    html, body { margin: 0; height: 100%; color: #e4e0d6; font: 14px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif; }
+    .px { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+    .btn { cursor: pointer; border: 8px solid transparent; border-image: var(--sk-ironBtn) 4 fill / 8px repeat; background: none;
+      padding: 2px 8px; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; font: bold 14px/1.25 SimSun, NSimSun, "Songti SC", serif; letter-spacing: .06em; image-rendering: pixelated; }
+    .btn:hover { filter: brightness(1.12); }
+    .btn:active { border-image: var(--sk-ironBtnDn) 4 fill / 8px repeat; transform: translateY(2px); }
+    .btn.primary { border-image: var(--sk-brass) 4 fill / 8px repeat; color: #2a1a05; text-shadow: 1px 1px 0 #f5d77a; }
+    .btn.primary:hover { background: var(--brass3); }
+    .btn.primary:active { border-image: var(--sk-brassDn) 4 fill / 8px repeat; }
+    .btn.small { padding: 0 4px; font-size: 12px; white-space: nowrap; }
+    @media (pointer: coarse), (max-width: 820px) {
+      .btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+    }
+    .px-sk-note { border: 10px solid transparent; border-image: var(--sk-note) 5 fill / 10px repeat; image-rendering: pixelated; image-rendering: crisp-edges; }
+  </style>
   <link id="sa-play-style" data-href="css/style.css?v=20261227-4">
-  <link id="sa-style" rel="preload" as="style" href="css/title.css?v=20261227-17">
+  <link id="sa-style" rel="preload" as="style" href="css/title.css?v=20261227-19">
   <style id="sa-text-startup-hide">
     #app,#modal,#toast{opacity:0!important;pointer-events:none!important}
   </style>
@@ -46,7 +70,7 @@
   <div id="modal" hidden></div>
   <div id="toast"></div>
 
-  <link rel="preload" as="script" href="js/release.js?v=20261227-18" data-sa-entry>
+  <link rel="preload" as="script" href="js/release.js?v=20261227-19" data-sa-entry>
   <link rel="preload" as="script" href="js/orient.js?v=20261227-4" data-sa-entry>
   <link rel="preload" as="script" href="js/config.js?v=20261227-11" data-sa-entry data-sa-preload>
   <script src="js/i18n.js" type="application/x-sa-script"></script>
@@ -93,7 +117,7 @@
   <script src="js/build-sys.js" type="application/x-sa-script" data-sa-workshop></script>
   <script src="js/build-vis.js" type="application/x-sa-script" data-sa-workshop></script>
   <script src="js/main.js" type="application/x-sa-script"></script>
-  <script id="sa-entry" defer src="js/bootstrap.js?v=20261227-17"></script>
+  <script id="sa-entry" defer src="js/bootstrap.js?v=20261227-19"></script>
   <script>
     // 引导文件自身也可能断流。只补取一次，早到和迟到的两份共用同一启动标记。
     (() => {

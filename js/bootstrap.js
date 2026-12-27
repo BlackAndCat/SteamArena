@@ -100,8 +100,11 @@
           if (sheet.dataset.href) sheet.href = sheet.dataset.href;
         }
       });
-      try { await withDeadline(loaded, sheet.href, !retry && id === 'sa-style' ? 6000 : 20000); }
-      catch (error) {
+      try {
+        await withDeadline(loaded, sheet.href, !retry && id === 'sa-style' ? 6000 : 20000);
+        // 完整皮肤接管后撤下临时通用规则，旧浏览器也无需等整份车间样式才能操作标题。
+        if (id === 'sa-play-style') document.getElementById('sa-boot-controls')?.remove();
+      } catch (error) {
         if (retry) throw error;
         await loadStyle(id, true);
       }
@@ -130,8 +133,6 @@
       } catch { return null; }
     }
     const preview = previewTitle();
-    // 不支持 CSS 层的旧浏览器直接使用完整皮肤，避免临时出现未着色的按钮。
-    const earlyTitle = preview && 'CSSLayerBlockRule' in window;
     const display = ['ui', 'text', 'notice'];
     const rules = ['rules', 'modules', 'content', 'stage-cars', 'hulls'];
     const configNames = preview ? display : display.concat(rules);
@@ -150,7 +151,7 @@
       progress();
     });
     const configuration = Promise.all([language, SA.Config.preload(configNames, progress, !!preview),
-      loadStyle('sa-style'), !earlyTitle && loadStyle('sa-play-style')]);
+      loadStyle('sa-style'), !preview && loadStyle('sa-play-style')]);
 
     // 清单内顺序不变。回访者先完成存档迁移以显示准确轮次、允许重开，然后取其余模块。
     // 序战需要战斗脚本，本机开发面板还可以直接切到车间，只有线上序战能把车间留到开场后。
@@ -222,7 +223,7 @@
     setProgress(32, `正在加载游戏模块 (0/${totalScripts})…`);
     await run(title, !!preview);
     if (start.length) {
-      const remaining = preview && Promise.all([SA.Config.preload(rules), earlyTitle && loadStyle('sa-play-style')]);
+      const remaining = preview && Promise.all([SA.Config.preload(rules), loadStyle('sa-play-style')]);
       preload(start);
       if (remaining) await remaining;
       await run(start);

@@ -1,29 +1,4 @@
-/* 标题和版本公告由首页直接加载。首次访问时战斗、车间样式尚未到达，先给通用控件提供同样的皮肤。
-   过渡样式全部放在低优先级的层中，完整样式到达后仍以 style.css 中的通用规则为准。 */
-@layer startup {
-  :root {
-    --bg0: #14110f; --dark0: #0b0e15; --muted: #a8a39a;
-    --brass0: #4e3510; --brass1: #9a6b1d; --brass2: #d9a441; --brass3: #f5d77a;
-    --px-corner-s: polygon(4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px), 0 4px, 4px 4px);
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
-  *::-webkit-scrollbar { display: none; }
-  html, body { margin: 0; height: 100%; color: #e4e0d6; font: 14px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif; }
-  .px { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
-  .btn { cursor: pointer; border: 8px solid transparent; border-image: var(--sk-ironBtn) 4 fill / 8px repeat; background: none;
-    padding: 2px 8px; color: #e4e0d6; text-shadow: 2px 2px 0 #0b0e15; font: bold 14px/1.25 SimSun, NSimSun, "Songti SC", serif; letter-spacing: .06em; image-rendering: pixelated; }
-  .btn:hover { filter: brightness(1.12); }
-  .btn:active { border-image: var(--sk-ironBtnDn) 4 fill / 8px repeat; transform: translateY(2px); }
-  .btn.primary { border-image: var(--sk-brass) 4 fill / 8px repeat; color: #2a1a05; text-shadow: 1px 1px 0 #f5d77a; }
-  .btn.primary:hover { background: var(--brass3); }
-  .btn.primary:active { border-image: var(--sk-brassDn) 4 fill / 8px repeat; }
-  .btn.small { padding: 0 4px; font-size: 12px; white-space: nowrap; }
-  @media (pointer: coarse), (max-width: 820px) {
-    .btn { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
-  }
-  .px-sk-note { border: 10px solid transparent; border-image: var(--sk-note) 5 fill / 10px repeat; image-rendering: pixelated; image-rendering: crisp-edges; }
-}
-
+/* 标题与公告在完整游戏样式前独立显示，通用控件的临时皮肤随首页提供。 */
 .title { position: fixed; inset: 0; z-index: 80; background: var(--bg0); display: flex; align-items: center; justify-content: center; overflow: hidden; transition: opacity .4s; }
 .title.out { opacity: 0; pointer-events: none; }
 .title-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

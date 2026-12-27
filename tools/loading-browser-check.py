@@ -33,6 +33,8 @@ new MutationObserver(()=>{
     const card=document.querySelector('.title');
     loadingProbe.styled=getComputedStyle(card).position==='fixed' && document.querySelector('.title-go').offsetWidth>0;
     loadingProbe.playStylePending=!document.getElementById('sa-play-style')?.sheet;
+    const go=getComputedStyle(document.querySelector('.title-go'));
+    loadingProbe.buttonSkinned=go.borderImageSource!=='none' && go.borderTopWidth==='8px';
     const css=document.documentElement.style;
     loadingProbe.titleSkins=['ironBtn','ironBtnDn','brass','brassDn','note'].every(k=>css.getPropertyValue('--sk-'+k));
     loadingProbe.deskPending=!css.getPropertyValue('--px-desk');
@@ -52,9 +54,14 @@ def run_case(name, directory, baseline_ref=None, controlled=False, slow_workshop
     """每个场景独立浏览器档案；旧入口通过内存覆写，不改工作区源码。"""
     overrides = {}
     if baseline_ref:
-        for relative in ['index.html', 'css/style.css', 'js/orient.js', 'js/config.js', 'js/main.js', 'js/bootstrap.js', 'js/story.js', 'js/i18n.js', 'js/release.js']:
-            overrides['/' + relative] = subprocess.check_output(
+        def original(relative):
+            return subprocess.check_output(
                 ['git', '-c', f'safe.directory={ROOT.as_posix()}', 'show', baseline_ref + ':' + relative], cwd=ROOT)
+        for relative in ['index.html', 'css/style.css', 'js/orient.js', 'js/config.js', 'js/main.js', 'js/bootstrap.js', 'js/story.js', 'js/i18n.js', 'js/release.js']:
+            overrides['/' + relative] = original(relative)
+        # 历史首页的控件规则可能仍在标题样式内。未拆分标题的版本则没有这份文件。
+        if b'css/title.css' in overrides['/index.html']:
+            overrides['/css/title.css'] = original('css/title.css')
     if controlled:
         # 受控模型仅隔离 Z 盘读取波动；旧、新入口采用同一份内存资源和每请求 40ms 延迟。
         memory = {'/index.html': (directory / 'index.html').read_bytes()}
@@ -194,6 +201,7 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 headAt:loadingProbe.headAt,documentRequest:performance.getEntriesByType('navigation')[0].requestStart,
                 documentResponse:performance.getEntriesByType('navigation')[0].responseStart,
                 titleSkins:loadingProbe.titleSkins,deskPending:loadingProbe.deskPending,
+                buttonSkinned:loadingProbe.buttonSkinned,controlsRemoved:!document.getElementById('sa-boot-controls'),
                 skinReady:['--px-desk','--gear-btn','--sk-paper','--sk-fire'].every(k=>document.documentElement.style.getPropertyValue(k)),
                 earlyStyle:loadingProbe.playStylePending,fullStyle:!!document.getElementById('sa-play-style')?.sheet,
                 buildReady:!!(SA.BUILD_VIS && SA.BUILD_SYS && SA.BUILD===[SA.BUILD_SYS,SA.BUILD_VIS].join(' / ')),
@@ -210,6 +218,7 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
             if not baseline_ref and directory == ROOT:
                 assert metrics['styled'] and metrics['earlyStyle'] and metrics['fullStyle'], metrics
                 assert metrics['titleSkins'] and metrics['deskPending'] and metrics['skinReady'], metrics
+                assert metrics['buttonSkinned'] and metrics['controlsRemoved'], metrics
                 assert metrics['buildReady'], metrics
                 assert requests.count('/css/title.css') == requests.count('/css/style.css') == 1, requests
             assert not metrics['errors'], metrics['errors']

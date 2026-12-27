@@ -145,6 +145,7 @@ async function check({ release = false, query = '', stored = null, english, fail
   }
 
   const styles = new Set();
+  let controls = true;
   let ready, pending;
   function style(id) {
     return { dataset: { href: id === 'sa-play-style' ? 'css/style.css' : '' }, set rel(value) {
@@ -160,7 +161,10 @@ async function check({ release = false, query = '', stored = null, english, fail
   if (!legacyCSS) host.CSSLayerBlockRule = class {};
   const page = {
     currentScript: { src: 'https://example.test/js/config.js', hasAttribute: () => true },
-    title: '', querySelectorAll: name => name === 'link[data-sa-entry]' ? [] : entries, getElementById: id => id.endsWith('-style') ? style(id) : null,
+    title: '', querySelectorAll: name => name === 'link[data-sa-entry]' ? [] : entries, getElementById: id => {
+      if (id === 'sa-boot-controls') return { remove() { assert(styles.has('sa-play-style')); controls = false; } };
+      return id.endsWith('-style') ? style(id) : null;
+    },
     createElement: tag => ({ tag, relList: { supports: () => true }, remove() {} }),
     head: { append(element) {
       const url = new URL(element.tag === 'link' ? element.href : element.src);
@@ -169,7 +173,8 @@ async function check({ release = false, query = '', stored = null, english, fail
       if (element.tag === 'link') { downloaded.push(file); setImmediate(element.onload); return; }
       const group = preview && !later(entries.find(e => e.getAttribute('src') === file)) ? display : expected;
       assert(styles.has('sa-style') && group.every(name => host.SA.Config.get(name)), '必须先准备所需配置和首屏样式');
-      assert.strictEqual(styles.has('sa-play-style'), legacyCSS || group !== display);
+      assert.strictEqual(styles.has('sa-play-style'), group !== display);
+      assert.strictEqual(controls, group === display, '完整样式接管前保留标题控件皮肤');
       if (preview && file === 'js/main.js') {
         assert(!downloaded.includes('js/build-sys.js') && !downloaded.includes('js/build-vis.js'));
       }
