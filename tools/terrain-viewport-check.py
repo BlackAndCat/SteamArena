@@ -78,6 +78,31 @@ SETUP = """
 """
 
 
+# 只改变表现开关。用同一票据点射外坡，核对实弹交点、喷溅起点和半秒后的回收。
+GROUND_SHOT = """
+(mode => {
+  const opts = SA.CampUI.terrainTrial('quarry', false);
+  opts.trial.originalView = mode === 'original';
+  SA.Scenes.setFx(mode !== 'off');
+  SA.Battle.start(opts);
+  const d = SA.Battle.debug, b = d.B;
+  b.intro = null; b.frozen = true; b.replayDriver = () => {}; b.fireMode = 'manual';
+  d.place('p', -257); d.place('e', 545);
+  let hit;
+  b.onEvent = (type, e) => { if (type === 'impact') hit = [e.terrain, e.x, e.y, b.t]; };
+  d.step(0.9);
+  d.aimWorld(42, b.ter.at(42));
+  b.keys.tap = true;
+  for (let i = 0; i < 60 && !hit; i++) d.step(1 / 60);
+  const spray = b.parts.filter(p => p.type === 'soil' || p.type === 'soilChip');
+  const root = spray.find(p => p.type === 'soil');
+  d.step(0.5);
+  return [hit, b.p.events.fire, b.p.events.terrainBlock, b.p.dealt, b.speed,
+    spray.length, root && [root.x, root.y], spray.some(p => b.parts.includes(p))];
+})
+"""
+
+
 def check(cdp):
     """分别用真实鼠标和触摸协议打同一发，不向页面注入任何标记。"""
     def js(expression):
@@ -114,6 +139,21 @@ def check(cdp):
             reference = hits
         assert hits == reference, (width, scope, hits, reference)
         print(width, height, '特写' if scope else '主画布', '世界瞄点', aim, '弹着', hits)
+
+    # 减少动态效果在开场时读取，各组均重新开局，不清除或改写已经生成的粒子。
+    reference = None
+    for mode in ['on', 'off', 'reduce', 'original']:
+        motion = 'reduce' if mode == 'reduce' else 'no-preference'
+        cdp.call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-reduced-motion', 'value': motion}]})
+        hit, fired, blocked, damage, speed, count, root, kept = js(GROUND_SHOT + '(' + json.dumps(mode) + ')')
+        assert hit and hit[0] == 'ground' and (fired, blocked, damage, speed) == (1, 1, 0, 1), (mode, hit)
+        if mode == 'on':
+            reference = hit
+            assert count == 4 and root == hit[1:3], (count, root, hit)
+        else:
+            assert count == 0 and hit == reference, (mode, count, hit, reference)
+        assert not kept, mode
+        print('采石坡', mode, '弹着', hit, '喷溅粒子', count)
 
 
 def run():

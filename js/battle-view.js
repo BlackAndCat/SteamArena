@@ -206,6 +206,25 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
+  // 小弹打进分段路面。背光底色压住车辙，亮色取自各自的土屑、草尖、冰片或水沫。
+  const soilColors = {
+    dirt: ['#523321', '#be8a4b', '#f1c783'], grass: ['#383821', '#818337', '#d2cf66'],
+    mud: ['#32221e', '#805134', '#c29465'], stone: ['#343238', '#989289', '#ebe1c9'],
+    snow: ['#5e7991', '#b8d6e3', '#ffffff'], ice: ['#305e76', '#85c9dc', '#eaffff'],
+    marsh: ['#29423f', '#66a499', '#cde8cc']
+  };
+  function sprayGround(x, y) {
+    const { slope, norm } = B.ter.segment(x), kind = B.ter.materialAt(x), colors = soilColors[kind];
+    const water = kind === 'marsh';
+    // 先画贴地喷出的细屑，低档余量不足时也保留真实弹着点。三粒飞屑复用原有重力和触地反弹。
+    vpart('soil', x, y, 0, 0, 0.16, { slope, norm, colors });
+    for (let i = -1; i <= 1; i++) {
+      const along = (i * 75 + vr(-20, 20)) / norm, lift = (i ? vr(98, 138) : vr(182, 202)) / norm;
+      vpart(water ? 'droplet' : 'soilChip', x, y - 1, along + slope * lift, along * slope - lift,
+        i ? vr(0.22, 0.33) : 0.4, water ? colors[i + 1] : colors);
+    }
+  }
+
   // 分级爆炸表现（tier 1=重击闪爆 2=模块直毁 3=锅炉殉爆/高爆重击 4=战车终结连爆）。
   // 纯视觉与屏幕反馈层：仅使用 vr() 表现随机数，绝不干涉战斗判定或规则随机序列。
   function blastFx(x, y, tier, opts = {}) {
@@ -614,6 +633,7 @@ SA.BattleView.create = function createBattleView(api) {
           vpart('dust', d.x + vr(-12, 12), d.y - 2, vr(-125, 125), vr(-140, -35), vr(0.32, 0.65));
         }
       } else if (B.parts.length < 250) {
+        if (d.terrain === 'ground' && B.ter?.points) return sprayGround(d.x, d.y);
         for (let i = 0; i < 3; i++) vpart('dust', d.x + vr(-4, 4), d.y - 2, vr(-65, 65), vr(-75, -20), vr(0.18, 0.36));
         vpart('spark', d.x, d.y - 2, vr(-90, 90), vr(-120, -30), vr(0.1, 0.2), P.brass[3]);
       }
@@ -3046,6 +3066,31 @@ SA.BattleView.create = function createBattleView(api) {
         g.fillStyle = '#fff9d6';
         g.fillRect(-p.col.w / 2, -p.col.h / 2, Math.max(1, p.col.w * 0.45), 1);
         g.restore();
+        continue;
+      }
+      if (p.type === 'soil') {
+        // 三股粉末从实弹落点沿坡向散开。中间最高，两侧高低错开，不在路上留下坑洞。
+        const { slope, norm, colors } = p.col, age = 1 - k;
+        g.globalAlpha = Math.min(1, 1.6 * k);
+        for (let i = -1; i <= 1; i++) {
+          const h = (i ? 5 + i : 10) * (1 + age), u = i * (4 + age * 8);
+          // 断口的陡岸只有两像素宽，喷到平底上方后不可沿原切线继续钻入地下。
+          const x = Math.round(p.x + (h * slope + u) / norm);
+          const y = Math.round(Math.min(p.y + (u * slope - h) / norm, groundAt(x) - 4));
+          const w = Math.round(3 + age * 3);
+          g.fillStyle = colors[0]; g.fillRect(x - w, y + 1, 2 * w, 4);
+          g.fillStyle = colors[1]; g.fillRect(x - w + 1, y - 1, 2 * w - 1, 4);
+          g.fillStyle = k > 0.7 ? '#fff1ba' : colors[2]; g.fillRect(x - w, y - 2, w, 2);
+        }
+        g.globalAlpha = 1;
+        continue;
+      }
+      if (p.type === 'soilChip') {
+        // 较大的碎片保留一像素受光边；回落时缩成细粒，避免和下一发的亮芯混淆。
+        const x = Math.round(p.x), y = Math.round(p.y), w = Math.ceil(3 * k);
+        g.fillStyle = p.col[0]; g.fillRect(x - 1, y - 1, w + 1, w + 1);
+        g.fillStyle = p.col[1]; g.fillRect(x - 1, y - 1, w, w);
+        g.fillStyle = p.col[2]; g.fillRect(x - 1, y - 1, w, 1);
         continue;
       }
       // 高压水花：高压水炮喷射与命中四溅的晶亮水珠
@@ -5886,7 +5931,7 @@ SA.BattleView.create = function createBattleView(api) {
       } else if (p.type === 'smoke_billow') {
         p.vx *= Math.exp(-2.2 * dt);
         p.vy *= Math.exp(-1.1 * dt);
-      } else if (p.type === 'debris' || p.type === 'spark' || p.type === 'dust' || p.type === 'shard') {
+      } else if (p.type === 'debris' || p.type === 'soilChip' || p.type === 'spark' || p.type === 'dust' || p.type === 'shard') {
         p.vy += 660 * dt;
         const gy = groundAt(p.x);
         if (p.y > gy) { p.y = gy; p.vy *= -0.3; p.vx *= 0.6; }
