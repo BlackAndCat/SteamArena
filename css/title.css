@@ -38,7 +38,7 @@
 .title-confirm { width: min(440px, 94vw); padding: 0; }
 .title-confirm::backdrop { background: rgba(7, 8, 12, .72); }
 .title-go:focus-visible { outline: none; }
-.title-save { font-size: 12px; color: var(--muted); text-shadow: 1px 1px 0 var(--dark0); }
+.title-save { min-height: 1lh; font-size: 12px; color: var(--muted); text-shadow: 1px 1px 0 var(--dark0); }
 /* 横屏模式入口（js/orient.js）：只给手机，竖着拿时才显示；横过来了就不需要 */
 .title-land { margin-top: 6px; }
 @media (orientation: landscape) { .title-land { display: none; } }

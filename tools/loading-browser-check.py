@@ -222,14 +222,36 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
             assert not any(path.startswith(('/js/route', '/js/expedition-', '/config/routes')) for path in requests)
             assert evaluate("!SA.Route && !SA.Battle.route && !SA.S.d.route")
             if slow_workshop:
-                # 用游戏自己的重开写入合法序战档。刷新后暂缓正式读档，模拟另一页刚改变跳过资格。
-                assert evaluate("SA.S.restartGame()")
-                cdp.call('Page.navigate', {'url': target})
+                def reload_title():
+                    # 指定的读档脚本放行前，标题已经可以响应。每次刷新使用上一页实际写入的进度。
+                    resume.clear()
+                    cdp.call('Page.navigate', {'url': target})
+                    for _ in range(150):
+                        if evaluate("!!window.loadingProbe?.paintAt && !!window.SA?.titlePreview && !SA.S"):
+                            return
+                        time.sleep(.05)
+                    raise AssertionError('刷新时标题仍在等待正式读档')
+
+                # 序战退场写入组装档。点重开后先等正式读档，弹窗取消不得改档或吞掉轮次提示。
+                reload_title()
+                assert evaluate("!SA.titlePreview.duel && !document.querySelector('.title-save').textContent"
+                                " && !!document.querySelector('.title-skip') && !!document.querySelector('.title-new')")
+                evaluate("document.querySelector('.title-new').click()")
+                assert evaluate("!!document.querySelector('.title-card[aria-busy]') && !document.querySelector('.title-confirm')")
+                resume.set()
                 for _ in range(150):
-                    if evaluate("!!window.loadingProbe?.paintAt && !!window.SA?.duelReady && !SA.S"):
+                    if evaluate("!!loadingProbe.gameAt && !!document.querySelector('.title-confirm[open]')"):
                         break
                     time.sleep(.05)
-                assert evaluate("!!window.SA?.duelReady && !SA.S && !!document.querySelector('.title-skip')")
+                evaluate("document.querySelector('.title-confirm [autofocus]').click()")
+                assert evaluate("!!loadingProbe.gameAt && !loadingProbe.errors.length && !SA.current"
+                                " && !document.querySelector('.title-confirm[open]') && !!document.querySelector('.title-save').textContent"
+                                " && JSON.parse(localStorage.getItem('steam_arena_save_v3')).opening.phase==='build'")
+
+                # 用游戏自己的重开写入合法序战档。刷新后暂缓正式读档，模拟另一页刚改变跳过资格。
+                assert evaluate("SA.S.restartGame()")
+                reload_title()
+                assert evaluate("SA.titlePreview.duel && !!document.querySelector('.title-skip')")
                 assert evaluate("""(() => {
                     const key='steam_arena_save_v3', data=JSON.parse(localStorage.getItem(key));
                     document.querySelector('.title-skip').click();

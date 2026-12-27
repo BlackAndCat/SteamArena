@@ -56,17 +56,18 @@ async function checkShell() {
 }
 
 // 配置使用可控异步响应。首批发出后才返回语言清单，避免英文预取误用同步请求。
-async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false, save = first ? null : '{}', legacyCSS = false } = {}) {
+async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false, resume = false, skip = first, save = first ? null : '{}', legacyCSS = false } = {}) {
   const requests = [], downloaded = [], executed = [], failures = [], attempts = [];
   const data = Object.fromEntries([...names, 'lang-en'].map(name => [name, { name }]));
   data.ui = { messages: { page_title: '测试标题' } };
   data.i18n = { storageKey: 'locale', defaultLocale: 'zh-CN', locales: [{ id: 'zh-CN' }, { id: 'en', file: 'lang-en' }] };
   const expected = english ? names.concat('lang-en') : names;
   const display = ['i18n', 'ui', 'text', 'notice'];
-  const early = first ? display : names;
-  const later = e => !direct && (e.hasAttribute('data-sa-play') || e.hasAttribute('data-sa-workshop') || (first && e.hasAttribute('data-sa-save')));
-  const workshop = e => first && release && e.hasAttribute('data-sa-workshop');
-  const ordered = entries.filter(e => !later(e)).concat(entries.filter(e => later(e) && !workshop(e)), entries.filter(workshop));
+  const preview = first || resume, early = preview ? display : names;
+  const later = e => !direct && (e.hasAttribute('data-sa-play') || e.hasAttribute('data-sa-workshop') || (preview && e.hasAttribute('data-sa-save')));
+  const last = e => resume ? e.hasAttribute('data-sa-play') || e.hasAttribute('data-sa-workshop')
+    : first && release && e.hasAttribute('data-sa-workshop');
+  const ordered = entries.filter(e => !later(e)).concat(entries.filter(e => later(e) && !last(e)), entries.filter(last));
   const version = release ? '加载检查 1' : null;
   const location = new URL('https://example.test/index.html' + query);
   class Request {
@@ -93,7 +94,7 @@ async function check({ release = false, query = '', stored = null, english, fail
   }
 
   const styles = new Set();
-  let ready, duel;
+  let ready, pending;
   function style(id) {
     return { dataset: { href: id === 'sa-play-style' ? 'css/style.css' : '' }, set rel(value) {
       assert.strictEqual(value, 'stylesheet');
@@ -115,17 +116,27 @@ async function check({ release = false, query = '', stored = null, english, fail
       const file = url.pathname.slice(1);
       assert.strictEqual(url.searchParams.get('v'), version);
       if (element.tag === 'link') { downloaded.push(file); setImmediate(element.onload); return; }
-      const group = first && !later(entries.find(e => e.getAttribute('src') === file)) ? display : expected;
+      const group = preview && !later(entries.find(e => e.getAttribute('src') === file)) ? display : expected;
       assert(styles.has('sa-style') && group.every(name => host.SA.Config.get(name)), '必须先准备所需配置和首屏样式');
       assert.strictEqual(styles.has('sa-play-style'), legacyCSS || group !== display);
-      if (first && file === 'js/main.js') {
+      if (preview && file === 'js/main.js') {
         assert(!downloaded.includes('js/build-sys.js') && !downloaded.includes('js/build-vis.js'));
       }
       assert.strictEqual(element.async, false);
       assert(downloaded.includes(file));
       attempts.push(file);
       if (file === retry && !url.searchParams.has('_r')) { setImmediate(element.onerror); return; }
-      if (file === 'js/main.js') { ready = host.SA.gameReady; duel = host.SA.duelReady; }
+      if (file === 'js/main.js') {
+        ready = host.SA.gameReady;
+        pending = host.SA.titlePreview?.ready;
+        if (preview) {
+          assert.strictEqual(host.SA.titlePreview.duel, first);
+          assert.strictEqual(host.SA.titlePreview.skip, skip);
+        }
+      }
+      if (resume && file === 'js/state.js') {
+        assert(!downloaded.includes('js/editor.js') && !downloaded.includes('js/battle-view.js'));
+      }
       if (first && release && file === 'js/battle.js') {
         assert(!downloaded.includes('js/editor.js'), '首访序战不应与车间争用下载带宽');
       }
@@ -149,10 +160,10 @@ async function check({ release = false, query = '', stored = null, english, fail
   assert.strictEqual(downloaded.includes('js/battle.js'), !!direct);
   await done;
   if (fail) {
-    if (first && names.includes(fail) && !display.includes(fail)) {
+    if (preview && names.includes(fail) && !display.includes(fail)) {
       assert.deepStrictEqual(executed, entries.filter(e => !later(e)).map(e => e.getAttribute('src')));
       assert.strictEqual(await ready, false, '后置配置失败时不得继续开战');
-      assert.strictEqual(await duel, false);
+      assert.strictEqual(await pending, false);
     } else assert.strictEqual(executed.length, 0);
     assert.strictEqual(requests.filter(name => name === fail).length, 3);
     assert(failures[0].includes('HTTP 503'));
@@ -163,7 +174,7 @@ async function check({ release = false, query = '', stored = null, english, fail
     assert.strictEqual(executed.at(-1), broken);
     assert.strictEqual(attempts.filter(file => file === broken).length, 1, '运行时异常的脚本不能重跑');
     assert.strictEqual(await ready, false);
-    if (first) assert.strictEqual(await duel, release && broken === 'js/editor.js');
+    if (preview) assert.strictEqual(await pending, last(entries.find(e => e.getAttribute('src') === broken)));
     return;
   }
   assert.strictEqual(listeners.size, 0);
@@ -173,9 +184,9 @@ async function check({ release = false, query = '', stored = null, english, fail
   assert.strictEqual(attempts.length, scripts.length + (retry ? 1 : 0));
   assert.strictEqual(!!ready, !direct, '直达入口就绪前不应提早启动');
   if (ready) assert.strictEqual(await ready, true);
-  assert.strictEqual(!!duel, first);
-  if (duel) assert.strictEqual(await duel, true);
-  assert.strictEqual(host.SA.duelReady, undefined);
+  assert.strictEqual(!!pending, preview);
+  if (pending) assert.strictEqual(await pending, true);
+  assert.strictEqual(host.SA.titlePreview, undefined);
   assert.strictEqual(host.SA.gameReady, undefined);
   assert.strictEqual(page.title, '测试标题');
   for (const name of expected) assert.deepStrictEqual(JSON.parse(JSON.stringify(host.SA.Config.get(name))), data[name]);
@@ -196,7 +207,15 @@ async function check({ release = false, query = '', stored = null, english, fail
   await check({ query: '?feel=1', direct: true, save });
   await check({ save: save.slice(0, -1) });
   await check({ save: JSON.stringify({ ...duel, vehicle: {} }) });
-  await check({ save: JSON.stringify({ ...duel, opening: { phase: 'build' } }) });
+  // 回访时先取继续和重开所需的标题，再读实际轮次。第三胜尚未看完教学时仍走完整判定。
+  const build = JSON.stringify({ ...duel, opening: { phase: 'build' } });
+  const complete = JSON.stringify({ ...duel, opening: { phase: 'complete', skipped: true } });
+  await check({ resume: true, skip: true, save: build });
+  await check({ resume: true, release: true, save: complete, stored: 'en', english: true });
+  await check({ resume: true, save: JSON.stringify({ ...duel, opening: undefined }) });
+  await check({ resume: true, save: complete, broken: 'js/editor.js' });
+  await check({ resume: true, save: complete, broken: 'js/state.js' });
+  await check({ save: JSON.stringify({ ...duel, opening: { phase: 'complete' }, camp: { ch: 1, st: 0 } }) });
   await check({ save: JSON.stringify({ ...duel, opening: { phase: 'duel', skipped: true } }) });
   await check({ save: JSON.stringify({ ...duel, camp: { ch: 1, st: 0 } }) });
   await check({ first: true, legacyCSS: true });

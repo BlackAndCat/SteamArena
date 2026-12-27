@@ -521,23 +521,30 @@ SA.Story = (() => {
   // 首访时原启动层会在标题出现后移除。必要时把同一根进度条和刷新按钮借给战后转场。
   const track = globalThis.document?.getElementById?.('sa-boot-track');
   const retry = globalThis.document?.getElementById?.('sa-boot-retry');
+  const slow = globalThis.document?.getElementById?.('sa-boot-slow');
   // 两种开发入口都复用同一开场编辑器；页面选字模式可在标题出现后即时开启。
   const canEditOpening = () => !SA.RELEASE && !!SA.StoryDev && (SA.StoryDev.enabled() || !!SA.Text?.isEditing?.());
-  function title(onStart, earlyDuel = false) {
+  function title(onStart, preview) {
     const bg = h('canvas', { class: 'px title-bg', width: SW, height: SH });
     const em = h('canvas', { class: 'px title-emblem', width: 64, height: 64 });
     // 序战本身随时可以从头开始。已进车间或没有序战标记的旧档都保留独立的继续入口。
-    const fresh = earlyDuel || SA.S.d.opening?.phase === 'duel';
-    // 继续入口按实际可打的轮次标记存档，不再显示作者编排车辆用的章节编号。
-    const goal = !fresh && SA.UI.raceGoal(), savePlace = goal && [goal.round, goal.name].filter(Boolean).join(' · ');
+    const fresh = preview ? preview.duel : SA.S.d.opening?.phase === 'duel';
+    const canSkip = preview ? preview.skip : SA.S.canSkipTutorial();
+    // 原位置先留一行给存档。轮次只取正式迁移后的赛程，并让文本管理器照常应用翻译与作者覆盖。
+    const place = h('div', { class: 'title-save' });
+    function showPlace() {
+      const goal = !fresh && SA.UI.raceGoal(), savePlace = goal && [goal.round, goal.name].filter(Boolean).join(' · ');
+      place.textContent = fresh ? '新的存档' : `继续存档 · ${savePlace}`;
+    }
+    if (!preview || fresh) showPlace();
     const go = h('button', { class: 'btn primary title-go', type: 'button' }, fresh ? '开始游戏' : SA.Config.text('title_continue'));
     // 跳过是独立选择。默认焦点和回车仍走正常开始或继续，写档失败时留在标题。
-    const skip = earlyDuel || SA.S.canSkipTutorial() ? h('button', { class: 'btn title-skip', type: 'button', 'data-page-key': 'title-skip', onclick: () => whenReady(() => {
+    const skip = canSkip ? h('button', { class: 'btn title-skip', type: 'button', 'data-page-key': 'title-skip', onclick: () => whenReady(() => {
       if (SA.S.skipTutorial()) start(() => SA.nav('garage'));
-      else root.querySelector('.title-save').textContent = SA.Config.text('ui_200b105318dc');
+      else place.textContent = SA.Config.text('ui_200b105318dc');
     }) }, SA.Config.text('title_skip_tutorial')) : null;
-    const restart = !fresh && !SA.Camp.isDesignMode()
-      ? h('button', { class: 'btn title-new', type: 'button', 'data-page-key': 'title-new', onclick: confirmNewGame }, SA.Config.text('title_new_game')) : null;
+    const restart = !fresh && (preview || !SA.Camp.isDesignMode())
+      ? h('button', { class: 'btn title-new', type: 'button', 'data-page-key': 'title-new', onclick: () => whenReady(confirmNewGame, true) }, SA.Config.text('title_new_game')) : null;
     const edit = !SA.RELEASE ? h('button', { class: 'btn small', type: 'button', 'data-story-action': '1' }, '编排开场剧情') : null;
     // 手机竖着拿时才出现（css .title-land）：浏览器不肯转屏也能横着玩，见 js/orient.js；放在最后，不挪动作者文本按位置记的 key
     const land = SA.Orient && SA.Orient.touch() && !SA.Orient.on()
@@ -551,7 +558,7 @@ SA.Story = (() => {
         h('h1', { class: 'title-name' }, '蒸汽竞技场'),
         h('div', { class: 'title-sub' }, 'STEAM  ARENA'),
         h('div', { class: 'title-actions' }, go, skip, restart), edit,
-        h('div', { class: 'title-save' }, fresh ? '新的存档' : `继续存档 · ${savePlace}`), land, route, notice?.anchor));
+        place, land, route, notice?.anchor));
     document.body.append(root);
     const g = bg.getContext('2d'), eg = em.getContext('2d');
     // 背后旋转的大齿轮剪影预绘到离屏画布，避免标题页每帧执行上万次三角函数与 fillRect。
@@ -573,10 +580,9 @@ SA.Story = (() => {
     })();
     let raf = 0, t = 0, last = performance.now(), left = false, waiting = false;
     // 首次输入只接收一次。下载期间保留动态标题与原进度条，不提前退场或写入跳过进度。
-    const slow = document.getElementById?.('sa-boot-slow');
-    function whenReady(action, duel = false) {
+    function whenReady(action, afterSave = false) {
       if (left || waiting) return;
-      const ready = duel && earlyDuel ? SA.duelReady : SA.gameReady;
+      const ready = afterSave ? SA.titlePreview?.ready : SA.gameReady;
       if (!ready) return action();
       waiting = true;
       const card = root.querySelector('.title-card');
@@ -584,10 +590,11 @@ SA.Story = (() => {
       if (track) card.append(track);
       if (slow) card.append(slow);
       ready.then(ok => {
+        if (left) return;
         waiting = false;
         track?.remove();
         slow?.remove();
-        if (ok && !left) action();
+        if (ok) action();
         if (!left) card.removeAttribute('aria-busy');
       });
     }
@@ -618,8 +625,13 @@ SA.Story = (() => {
       window.requestIdleCallback?.(() => { if (!left) SA.Scenes.get('qual'); });
     }
     // 正式读档如恢复了损坏存档，或其他标签页改变了进度和跳过资格，放弃排队输入并重建标题。
-    if (earlyDuel) SA.duelReady.then(ok => {
-      if (!ok || (!SA.S.recoveredLegacySave && SA.S.d.opening?.phase === 'duel' && SA.S.canSkipTutorial())) return;
+    if (preview) preview.ready.then(ok => {
+      if (!ok) return;
+      if (!SA.S.recoveredLegacySave && fresh === (SA.S.d.opening?.phase === 'duel') &&
+          canSkip === SA.S.canSkipTutorial() && !SA.Camp.isDesignMode()) {
+        if (!fresh) showPlace();
+        return;
+      }
       closeTitle();
       root.remove();
       title(onStart);
@@ -662,7 +674,7 @@ SA.Story = (() => {
         root.classList.add('out');
         setTimeout(() => root.remove(), 420);
         (typeof alt === 'function' ? alt : onStart)();
-      }, !alt);
+      }, !alt && preview?.duel);
     }
     go.addEventListener('click', () => start());
     if (edit) {

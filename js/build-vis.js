@@ -313,3 +313,4 @@ SA.BUILD_VIS += '+first-duel-assets'; // 首访序战先于车间就绪，跳过
 SA.BUILD_VIS += '+cover-edge'; // 挡弹物按实际截面受光与淡化，弹着和散布扇面沿用规则交点。
 SA.BUILD_VIS += '+sound-load-queue'; // 音效按需排队下载和解码，优先首炮与点火，缺失的持续声不再逐帧重试。
 SA.BUILD_VIS += '+resume-duel-title'; // 刷新未完成的序战时提前显示同一标题，正式读档后再接收开战和跳过。
+SA.BUILD_VIS += '+resume-campaign-title'; // 常规回访先显示继续按钮，正式读档后填回轮次并复核重开与跳过资格。

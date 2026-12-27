@@ -48,10 +48,10 @@
     });
   }
 
-  let resolveGame, resolveDuel;
+  let resolveGame, resolveSave;
   try {
-    // 标题皮肤从 HTML 开始下载。序战档等标题挂好，再让完整样式与剩余模块并行。
-    // 旧存档的确认框、文字编辑及直达战斗都需要完整样式，照常在初始化前等待。
+    // 标题皮肤从 HTML 开始下载。能提前显示菜单时，完整样式和剩余模块在标题挂好后才下载。
+    // 文字编辑及直达战斗仍需在初始化前取得完整样式。
     function loadStyle(id) {
       const sheet = document.getElementById(id);
       if (!sheet) return;
@@ -65,25 +65,28 @@
     }
     const url = new URL(location.href);
     const direct = !SA.RELEASE && (url.searchParams.has('feel') || url.hash.startsWith('#sandbox='));
-    // 第一次开打、主动重开都会写入序战档。此处只判断能否提前显示相同的两个按钮，
-    // 不迁移、不写入。其余进度、作者入口和存储异常一律先走正式读档。
-    function canShowDuelTitle() {
-      if (direct || url.searchParams.has('editText')) return false;
+    // 这里只决定能提前显示哪些按钮，不推算轮次、不迁移或写入。第三胜后的跳过资格
+    // 依赖当前赛程；仅凭存档不能确认时，仍由完整读档决定。作者入口和异常存储同样走原路径。
+    function previewTitle() {
+      if (direct || url.searchParams.has('editText')) return null;
       try {
         const raw = localStorage.getItem('steam_arena_save_v3');
-        if (raw === null) return true;
-        if (!raw.includes('"duel"')) return false;
-        const save = JSON.parse(raw);
-        return save?.opening?.phase === 'duel' && !save.opening.skipped && Array.isArray(save.vehicle?.body) &&
-          save.camp?.ch === 0 && save.camp.st === 0 && !save.camp.done;
-      } catch { return false; }
+        if (raw === null) return { duel: true, skip: true };
+        const save = JSON.parse(raw), camp = save?.camp, opening = save?.opening;
+        if (!Array.isArray(save?.vehicle?.body) || !Number.isInteger(camp?.ch) || !Number.isInteger(camp.st)) return null;
+        if (opening?.phase === 'duel') return !opening.skipped && camp.ch === 0 && camp.st === 0 && !camp.done
+          ? { duel: true, skip: true } : null;
+        if (opening && opening.phase !== 'build' && opening.phase !== 'complete') return null;
+        if (opening && !opening.skipped && camp.ch !== 0 && !camp.leagueIntro) return null;
+        return { duel: false, skip: !!opening && !opening.skipped && camp.ch === 0 };
+      } catch { return null; }
     }
-    const earlyDuel = canShowDuelTitle();
+    const preview = previewTitle();
     // 不支持 CSS 层的旧浏览器直接使用完整皮肤，避免临时出现未着色的按钮。
-    const earlyTitle = earlyDuel && 'CSSLayerBlockRule' in window;
+    const earlyTitle = preview && 'CSSLayerBlockRule' in window;
     const display = ['ui', 'text', 'notice'];
     const rules = ['rules', 'modules', 'content', 'stage-cars', 'hulls'];
-    const configNames = earlyDuel ? display : display.concat(rules);
+    const configNames = preview ? display : display.concat(rules);
     let configured = 0;
     const total = configNames.length + 1;
     setProgress(5, `正在加载配置 (0/${total})…`);
@@ -101,16 +104,21 @@
     const configuration = Promise.all([language, SA.Config.preload(configNames, progress),
       loadStyle('sa-style'), !earlyTitle && loadStyle('sa-play-style')]);
 
-    // 试驾及沙盒不经过标题，仍完整按原顺序执行。普通页面只把标记过的模块后移。
-    // 本机开发面板在战斗中能直达试驾、蓝图和剧情预览。只有线上序战档可以先开打。
-    const later = entry => !direct && (entry.hasAttribute('data-sa-play') || entry.hasAttribute('data-sa-workshop')
-      || (earlyDuel && entry.hasAttribute('data-sa-save')));
-    const afterDuel = entry => earlyDuel && SA.RELEASE && entry.hasAttribute('data-sa-workshop');
-    const title = entries.filter(entry => !later(entry));
-    const play = entries.filter(entry => later(entry) && !afterDuel(entry));
-    const workshop = entries.filter(afterDuel);
-    if (earlyDuel) SA.duelReady = new Promise(resolve => { resolveDuel = resolve; });
-    if (play.length) SA.gameReady = new Promise(resolve => { resolveGame = resolve; });
+    // 清单内顺序不变。回访者先完成存档迁移以显示准确轮次、允许重开，然后取其余模块。
+    // 序战需要战斗脚本，本机开发面板还可以直接切到车间，只有线上序战能把车间留到开场后。
+    const title = [], start = [], later = [];
+    for (const entry of entries) {
+      const workshop = entry.hasAttribute('data-sa-workshop');
+      const play = workshop || entry.hasAttribute('data-sa-play');
+      if (direct || (!play && !(preview && entry.hasAttribute('data-sa-save')))) title.push(entry);
+      else if (preview && play && (!preview.duel || (SA.RELEASE && workshop))) later.push(entry);
+      else start.push(entry);
+    }
+    if (preview) {
+      preview.ready = new Promise(resolve => { resolveSave = resolve; });
+      SA.titlePreview = preview;
+    }
+    if (start.length) SA.gameReady = new Promise(resolve => { resolveGame = resolve; });
 
     const requests = new Map();
     const received = new Set();
@@ -184,28 +192,28 @@
     if (document.title === '') document.title = SA.Config.text('page_title');
     setProgress(32, `正在加载游戏模块 (0/${totalScripts})…`);
     await run(title);
-    if (play.length) {
-      const remaining = earlyDuel && Promise.all([SA.Config.preload(rules), earlyTitle && loadStyle('sa-play-style')]);
-      preload(play);
+    if (start.length) {
+      const remaining = preview && Promise.all([SA.Config.preload(rules), earlyTitle && loadStyle('sa-play-style')]);
+      preload(start);
       if (remaining) await remaining;
-      await run(play);
-      if (earlyDuel) {
-        // 车间的请求先于进场音效入队。正式读档与补发完成后才允许操作，跨页存档仍可改走继续入口。
-        preload(workshop);
-        resolveDuel(true);
-        if (!await SA.duelReady) { resolveGame(false); return; }
-        delete SA.duelReady;
-        await run(workshop);
+      await run(start);
+      if (preview) {
+        // 先排好下一批请求再放行输入，避免进场音效挤占脚本通道。
+        preload(later);
+        resolveSave(true);
+        if (!await preview.ready) { resolveGame(false); return; }
+        delete SA.titlePreview;
+        await run(later);
       }
       delete SA.gameReady;
       resolveGame(true);
     }
     setProgress(100, '正在启动车间…');
   } catch (error) {
-    resolveDuel?.(false);
+    resolveSave?.(false);
     resolveGame?.(false);
     // 已开打时，后置资源失败不盖住战场。退场时保留原刷新入口，当前阶段尚未入账。
-    if (SA.current === 'battle' && !SA.duelReady) { console.error(error); return; }
+    if (SA.current === 'battle' && !SA.titlePreview) { console.error(error); return; }
     document.getElementById('sa-boot-overlay')?.remove();
     SA.Config.fail(error?.message || String(error));
   } finally {
