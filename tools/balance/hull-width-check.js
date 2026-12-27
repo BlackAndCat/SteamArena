@@ -6,6 +6,41 @@ const { SA } = require('../game-runtime').loadGame();
 const { S, V } = SA;
 SA.go = () => {};
 
+// 用同一辆旧档车连续试配。每轮只称重一次，换车况后必须重新量取，且不改动原车。
+function checkInference() {
+  const v = V.fromCells('校验', [
+    [0, 10, 6, 'track', 1], [0, 10, 8, 'track', 1], [0, 8, 6, 'cockpit', 1], [0, 8, 8, 'mg', 1],
+  ]);
+  const weightOf = SA.weightOf;
+  function verify(expected, parts) {
+    const before = JSON.stringify(v);
+    let calls = 0;
+    try {
+      SA.weightOf = cell => { calls++; return weightOf(cell); };
+      assert.equal(V.inferHullId(v), expected);
+      assert.equal(calls, parts, '试配多个车体时重复称重');
+    } finally {
+      SA.weightOf = weightOf;
+    }
+    assert.equal(JSON.stringify(v), before, '车体推断修改了原车');
+  }
+  verify('rocket', 4);
+  // 加长到八列会依次淘汰入门框架。后续框架仍用整车的四节底盘计算旧档承重。
+  v.body[10][4] = SA.newCell('track', 1);
+  v.body[10][10] = SA.newCell('track', 1);
+  assert(!V.checkHullStrict(v, 'rocket').ok);
+  verify('wellington', 6);
+  v.body[10][4] = v.body[10][10] = null;
+  v.hullLegacy = false;
+  v.body[10][6].hp = 0;
+  verify('rocket', 4);
+  v.body[0][0] = SA.newCell('rocket_rack', 1);
+  verify('royal_free_frame', 5);
+  v.body[0][0] = null;
+  verify('rocket', 4);
+}
+checkInference();
+
 function check(hull, chassis) {
   S.reset();
   // 此处只做几何诊断。真实车体取得和零件收支由成长路线另验。

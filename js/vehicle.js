@@ -31,13 +31,13 @@ SA.V = (() => {
   const hullFree = hull => !!hull?.free;
   // 纳尔逊型和维多利亚型的上装只有 14 列，底盘却必须铺满 16 列。
   // 仅底部两行取较宽的底盘尺寸，焊接格和上装继续使用原来的车体包络。
-  const hullBounds = (v, chassisRow = false, hull = hullOf(v)) => {
+  const hullBounds = (v, chassisRow = false, hull = hullOf(v)) => boundsAtChassis(chassisAnchors(v), chassisRow, hull);
+  const boundsAtChassis = (chassis, chassisRow, hull) => {
     const envelope = hull?.envelope || { cols: K.COLS, rows: K.ROWS };
     const base = envelope.cols ?? K.COLS, chassisCols = hull?.chassisMaxCols || 0;
     const cols = Math.min(K.COLS, chassisRow ? Math.max(base, chassisCols) : base), rows = Math.min(K.ROWS, envelope.rows ?? K.ROWS);
     const defaultC0 = Math.floor((K.COLS - cols) / 2);
     let c0 = defaultC0;
-    const chassis = chassisAnchors(v);
     if (chassis.length && chassisCols <= base) {
       const left = Math.min(...chassis.map(x => x.c));
       const right = Math.max(...chassis.map(x => x.c + fp(x.cell.id).w));
@@ -529,22 +529,20 @@ SA.V = (() => {
     return tags;
   }
 
-  // 严格检测载具在指定车体框架下的七项硬约束（忽略 hullLegacy），供游戏与后台博览馆共用。
-  function checkHullStrict(v, hullId = v?.hullId) {
-    const hull = HULLS[hullId] || hullOf(v);
-    if (!hull) return { ok: false, hullId: null, hullName: '—', issues: ['未知车体框架'] };
-    const dynLoad = hullLoadInfo(v, { hull, includeSkills: false });
-    const effectiveLoadKg = dynLoad.free ? null : dynLoad.loadKg;
-    const cells = [];
+  // 同一辆车试配多个框架时，零件、尺寸与煤水满载重量只统计一次。结果只在本次推断内有效。
+  function measureHull(v) {
+    const cells = [], chassis = [];
     let minC = Infinity, maxC = -Infinity, minR = Infinity, chMin = Infinity, chMax = -Infinity;
     let weightKg = 0, cockpits = 0, weapons = 0;
-    const issues = [];
     each(v, (cell, r, c, layer) => {
       const f = fp(cell.id), m = M[cell.id];
       cells.push({ cell, r, c, w: f.w, h: f.h, layer });
       minC = Math.min(minC, c); maxC = Math.max(maxC, c + f.w); minR = Math.min(minR, r);
       weightKg += SA.weightOf(cell);
-      if (m.layer === 'chassis') { chMin = Math.min(chMin, c); chMax = Math.max(chMax, c + f.w); }
+      if (m.layer === 'chassis') {
+        if (layer === 'body') chassis.push({ cell, r, c });
+        chMin = Math.min(chMin, c); chMax = Math.max(chMax, c + f.w);
+      }
       if (SA.isCockpit(cell.id)) cockpits++;
       if (SA.isGun(cell.id)) weapons++;
     });
@@ -557,10 +555,27 @@ SA.V = (() => {
       return sum + (m.water || 0) * (K.WATER_KG || 1) + (m.coal || 0) * (K.COAL_KG || 1);
     }, 0));
     const roundedWeight = Math.max(Math.round(weightKg), fullWeight);
+    return { cells, width, height, chassisSpan, roundedWeight, cockpits, weapons, chassis };
+  }
+
+  // 严格检测指定框架下的七项硬约束。旧车仍按底盘计算载重，不能跳过包络或武装检查。
+  function checkHullStrict(v, hullId = v?.hullId) {
+    const hull = HULLS[hullId] || hullOf(v);
+    if (!hull) return { ok: false, hullId: null, hullName: '—', issues: ['未知车体框架'] };
+    return checkMeasuredHull(v, hull, measureHull(v));
+  }
+
+  // 每个框架仍独立校验包络和约束。旧车的载重取自底盘，同一次试配中所有非自由框架共用该值。
+  function checkMeasuredHull(v, hull, measured) {
+    const { cells, width, height, chassisSpan, roundedWeight, cockpits, weapons, chassis } = measured;
+    const dynLoad = measured.legacyLoad || hullLoadInfo(v, { hull, includeSkills: false });
+    if (v?.hullLegacy && !dynLoad.free) measured.legacyLoad = dynLoad;
+    const effectiveLoadKg = dynLoad.free ? null : dynLoad.loadKg;
+    const issues = [];
     if (!hullFree(hull)) {
       const cols = Math.min(K.COLS, hull.envelope?.cols ?? K.COLS);
       const rows = Math.min(K.ROWS, hull.envelope?.rows ?? K.ROWS);
-      const body = hullBounds(v, false, hull), bottom = hullBounds(v, true, hull);
+      const body = boundsAtChassis(chassis, false, hull), bottom = boundsAtChassis(chassis, true, hull);
       if (hull.chassisMaxCols != null && chassisSpan > hull.chassisMaxCols) issues.push(`底盘跨度超限(${chassisSpan}>${hull.chassisMaxCols})`);
       if (cells.some(x => {
         const b = M[x.cell.id].layer === 'chassis' ? bottom : body;
@@ -626,25 +641,27 @@ SA.V = (() => {
 
   // 优先按严格七项硬约束匹配最贴合职能的正式框架，找不到正式框再回退至皇家工程院自由蓝图。
   function inferHullId(v, name = '') {
-    const ids = new Set(); each(v, cell => ids.add(cell.id));
-    const guns = [], wclasses = new Set();
+    const measured = measureHull(v), ids = new Set(), wclasses = new Set();
     let hasRam = false;
-    each(v, cell => {
-      if (SA.isGun(cell.id)) { guns.push(cell); wclasses.add(weaponClass(cell.id)); }
+    for (const { cell } of measured.cells) {
+      ids.add(cell.id);
+      if (SA.isGun(cell.id)) wclasses.add(weaponClass(cell.id));
       if (M[cell.id]?.layer === 'ram') hasRam = true;
-    });
+    }
     const prefFactions = [];
     if (ids.has('cannon_giant')) prefFactions.push('turtle', 'artillery');
-    if (hasRam && (wclasses.has('flame') || wclasses.has('steam') || wclasses.has('scatter') || guns.length <= 2)) prefFactions.push('ram');
+    if (hasRam && (wclasses.has('flame') || wclasses.has('steam') || wclasses.has('scatter') || measured.weapons <= 2)) prefFactions.push('ram');
     if (wclasses.has('special') || wclasses.has('flame') || wclasses.has('steam')) prefFactions.push('trickster', 'ram');
-    if (guns.length >= 4) prefFactions.push('multiturret', 'turtle', 'artillery');
+    if (measured.weapons >= 4) prefFactions.push('multiturret', 'turtle', 'artillery');
     if (wclasses.has('indirect')) prefFactions.push('artillery', 'multiturret', 'direct', 'turtle');
     if (ids.has('armor_heavy') || ids.has('cannon_heavy') || ids.has('siege_cannon')) prefFactions.push('turtle', 'direct');
     prefFactions.push('direct', 'multiturret', 'turtle', 'ram', 'trickster', 'artillery');
     const rankOf = f => { const i = prefFactions.indexOf(f); return i < 0 ? 99 : i; };
-    const formal = HULL_LIST.filter(h => !h.free && checkHullStrict(v, h.id).ok)
-      .sort((a, b) => a.tier - b.tier || rankOf(a.faction) - rankOf(b.faction) || (a.envelope.cols * a.envelope.rows - b.envelope.cols * b.envelope.rows));
-    if (formal.length) return formal[0].id;
+    // 同一优先级仍按配置顺序取第一项。找到最优合规框架后无需再试配剩余的低优先级框架。
+    const formal = HULL_LIST.filter(h => !h.free)
+      .sort((a, b) => a.tier - b.tier || rankOf(a.faction) - rankOf(b.faction) || (a.envelope.cols * a.envelope.rows - b.envelope.cols * b.envelope.rows))
+      .find(h => checkMeasuredHull(v, h, measured).ok);
+    if (formal) return formal.id;
     return HULLS.royal_free_frame ? 'royal_free_frame' : DEFAULT_HULL;
   }
   function normalizeHull(v) {

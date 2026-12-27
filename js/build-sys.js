@@ -254,3 +254,4 @@ SA.BUILD_SYS += '+commercial-sources'; // 查签号只读车谱，商业赛选�
 SA.BUILD_SYS += '+terrain-bank-brake'; // 断口保留整掌落点，定长腿在坡脚按重心选脚，制动时收完短步。
 SA.BUILD_SYS += '+terrain-push-step'; // 顶推分离保留摆脚与锁点，下一帧按车架净位移换脚。
 SA.BUILD_SYS += '+terrain-quarry-bank'; // 普通采石沟保留深度，放缓双节四足出沟时的岸坡。
+SA.BUILD_SYS += '+hull-fit'; // 自动推断车体只统计一次装配，按原优先级找到合规框架后停止试配。
