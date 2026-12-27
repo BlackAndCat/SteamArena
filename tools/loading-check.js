@@ -290,7 +290,7 @@ function checkEmblem() {
   // 禁用存储仍能先看标题，网址指定语言继续生效。实际操作必须等正式读档。
   await check({ release: true, first: true, readDenied: true });
   await check({ release: true, first: true, readDenied: true, query: '?lang=en', english: true });
-  // 序战中刷新和重开后的标题与无档相同。存档阶段或跳过资格不明时仍先正式读档。
+  // 序战中刷新和重开后的标题与无档相同。无法确认序战阶段时仍先正式读档。
   const duel = { opening: { phase: 'duel' }, vehicle: { body: [] }, camp: { ch: 0, st: 0 } };
   const save = JSON.stringify(duel);
   await check({ release: true, first: true, save });
@@ -306,7 +306,10 @@ function checkEmblem() {
   await check({ resume: true, save: JSON.stringify({ ...duel, opening: undefined }) });
   await check({ resume: true, save: complete, broken: 'js/editor.js' });
   await check({ resume: true, save: complete, broken: 'js/state.js' });
-  await check({ save: JSON.stringify({ ...duel, opening: { phase: 'complete' }, camp: { ch: 1, st: 0 } }) });
+  const third = { ...duel, opening: { phase: 'complete' }, camp: { ch: 1, st: 2 } };
+  await check({ resume: true, skip: null, save: JSON.stringify(third) });
+  await check({ resume: true, skip: null, release: true, query: '?lang=en', english: true, save: JSON.stringify(third) });
+  await check({ resume: true, save: JSON.stringify({ ...third, camp: { ...third.camp, leagueIntro: true } }) });
   await check({ save: JSON.stringify({ ...duel, opening: { phase: 'duel', skipped: true } }) });
   await check({ save: JSON.stringify({ ...duel, camp: { ch: 1, st: 0 } }) });
   await check({ first: true, legacyCSS: true });

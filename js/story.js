@@ -532,6 +532,7 @@ SA.Story = (() => {
     // 序战本身随时可以从头开始。已进车间或没有序战标记的旧档都保留独立的继续入口。
     const fresh = preview ? preview.duel : SA.S.d.opening?.phase === 'duel';
     const canSkip = preview ? preview.skip : SA.S.canSkipTutorial();
+    const checkingSkip = canSkip === null;
     // 原位置先留一行给存档。轮次只取正式迁移后的赛程，并让文本管理器照常应用翻译与作者覆盖。
     const place = h('div', { class: 'title-save' });
     function showPlace() {
@@ -541,10 +542,14 @@ SA.Story = (() => {
     if (!preview || fresh) showPlace();
     const go = h('button', { class: 'btn primary title-go', type: 'button' }, fresh ? '开始游戏' : SA.Config.text('title_continue'));
     // 跳过是独立选择。默认焦点和回车仍走正常开始或继续，写档失败时留在标题。
-    const skip = canSkip ? h('button', { class: 'btn title-skip', type: 'button', 'data-page-key': 'title-skip', onclick: () => whenReady(() => {
-      if (SA.S.skipTutorial()) start(() => SA.nav('garage'));
-      else place.textContent = SA.Config.text('ui_200b105318dc');
-    }) }, SA.Config.text('title_skip_tutorial')) : null;
+    // 第三胜后的旧档先开放继续和重开。给待核对的跳过按钮留位，避免它突然挪到指尖下方。
+    const skip = canSkip || checkingSkip ? h('button', {
+      class: checkingSkip ? 'btn title-skip-slot' : 'btn title-skip', type: 'button', 'data-page-key': 'title-skip', disabled: checkingSkip,
+      onclick: () => whenReady(() => {
+        if (SA.S.skipTutorial()) start(() => SA.nav('garage'));
+        else place.textContent = SA.Config.text('ui_200b105318dc');
+      }),
+    }, SA.Config.text('title_skip_tutorial')) : null;
     const restart = !fresh && (preview || !SA.Camp.isDesignMode())
       ? h('button', { class: 'btn title-new', type: 'button', 'data-page-key': 'title-new', onclick: () => whenReady(confirmNewGame, true) }, SA.Config.text('title_new_game')) : null;
     const edit = !SA.RELEASE ? h('button', { class: 'btn small', type: 'button', 'data-story-action': '1' }, '编排开场剧情') : null;
@@ -559,7 +564,7 @@ SA.Story = (() => {
       h('div', { class: 'title-card' }, em,
         h('h1', { class: 'title-name' }, '蒸汽竞技场'),
         h('div', { class: 'title-sub' }, 'STEAM  ARENA'),
-        h('div', { class: 'title-actions' }, go, skip, restart), edit,
+        h('div', { class: checkingSkip ? 'title-actions check-skip' : 'title-actions' }, go, skip, restart), edit,
         place, land, route, notice?.anchor));
     document.body.append(root);
     const g = bg.getContext('2d'), eg = em.getContext('2d');
@@ -652,8 +657,10 @@ SA.Story = (() => {
     // 正式读档如恢复了损坏存档，或其他标签页改变了进度和跳过资格，放弃排队输入并重建标题。
     if (preview) preview.ready.then(ok => {
       if (!ok) return;
+      const allowed = SA.S.canSkipTutorial();
       if (!SA.S.recoveredLegacySave && fresh === (SA.S.d.opening?.phase === 'duel') &&
-          canSkip === SA.S.canSkipTutorial() && !SA.Camp.isDesignMode()) {
+          (checkingSkip || canSkip === allowed) && !SA.Camp.isDesignMode()) {
+        if (checkingSkip && allowed) { skip.classList.replace('title-skip-slot', 'title-skip'); skip.disabled = false; }
         if (!fresh) showPlace();
         return;
       }

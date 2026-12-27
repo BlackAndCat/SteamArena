@@ -262,6 +262,47 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                                 " && !document.querySelector('.title-confirm[open]') && !!document.querySelector('.title-save').textContent"
                                 " && JSON.parse(localStorage.getItem('steam_arena_save_v3')).opening.phase==='build'")
 
+                # 采用游戏实际第三胜的赛程，置于尚未看完教学的阶段。先继续或重开不必等待赛程判定，
+                # 跳过必须等正式读档，确认时不能挪动玩家正要点击的按钮。
+                assert evaluate("""(() => {
+                    if(!SA.S.skipTutorial()) return false;
+                    delete SA.S.d.opening.skipped;
+                    delete SA.S.d.camp.leagueIntro;
+                    return SA.S.canSkipTutorial() && SA.S.save();
+                })()""")
+                reload_title()
+                assert evaluate("""(() => {
+                    const skip=document.querySelector('.title-skip-slot');
+                    loadingProbe.buttons=['.title-go','.title-new'].map(k=>document.querySelector(k).getBoundingClientRect());
+                    skip.click();
+                    return !document.querySelector('.title-skip') && skip.disabled && getComputedStyle(skip).visibility==='hidden'
+                        && !document.querySelector('.title-card[aria-busy]') && !!document.querySelector('.title-new');
+                })()""")
+                resume.set()
+                for _ in range(150):
+                    if evaluate("!!loadingProbe.gameAt"):
+                        break
+                    time.sleep(.05)
+                assert evaluate("!!loadingProbe.gameAt && !loadingProbe.errors.length && !SA.current && SA.S.canSkipTutorial()"
+                                " && getComputedStyle(document.querySelector('.title-skip:enabled')).visibility==='visible'"
+                                " && ['.title-go','.title-new'].every((k,i)=>{const r=document.querySelector(k).getBoundingClientRect();"
+                                "return r.x===loadingProbe.buttons[i].x && r.y===loadingProbe.buttons[i].y})")
+
+                # 同样缺少教学标记的通关旧档没有跳过资格，不能显示可点击的跳过按钮。
+                assert evaluate("""(() => {
+                    const ch=SA.CAMPAIGN.length-1;
+                    Object.assign(SA.S.d.camp,{ch,st:SA.CAMPAIGN[ch].stages.length,done:true});
+                    return !SA.S.canSkipTutorial() && SA.S.save();
+                })()""")
+                reload_title()
+                resume.set()
+                for _ in range(150):
+                    if evaluate("!!loadingProbe.gameAt"):
+                        break
+                    time.sleep(.05)
+                assert evaluate("!!loadingProbe.gameAt && !loadingProbe.errors.length && !SA.current && !SA.S.canSkipTutorial()"
+                                " && !document.querySelector('.title-skip') && !!document.querySelector('.title-new')")
+
                 # 用游戏自己的重开写入合法序战档。刷新后暂缓正式读档，模拟另一页刚改变跳过资格。
                 assert evaluate("SA.S.restartGame()")
                 reload_title()

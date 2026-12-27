@@ -35,6 +35,12 @@
 .title-sub { font-size: 13px; font-weight: 900; letter-spacing: .6em; padding-left: .6em; color: var(--brass2); text-shadow: 2px 2px 0 var(--dark0); margin-bottom: 14px; white-space: pre; }
 .title-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .title-actions .btn { min-width: 108px; min-height: 42px; clip-path: var(--px-corner-s); }
+.title-skip-slot { visibility: hidden; }
+/* 暂不能确认跳过资格时保留中间的位置。窄屏允许按钮内换行，左右按钮与键盘焦点次序不动。 */
+@media (max-width: 420px) {
+  .title-actions.check-skip { width: min(348px, 100vw - 32px); flex-wrap: nowrap; gap: 6px; }
+  .title-actions.check-skip .btn { min-width: 0; flex: 1; padding-inline: 2px; white-space: normal; }
+}
 .title-confirm { width: min(440px, 94vw); padding: 0; }
 .title-confirm::backdrop { background: rgba(7, 8, 12, .72); }
 .title-go:focus-visible { outline: none; }

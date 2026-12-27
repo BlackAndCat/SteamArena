@@ -109,7 +109,7 @@
     const url = new URL(location.href);
     const direct = !SA.RELEASE && (url.searchParams.has('feel') || url.hash.startsWith('#sandbox='));
     // 这里只决定能提前显示哪些按钮，不推算轮次、不迁移或写入。第三胜后的跳过资格
-    // 依赖当前赛程；仅凭存档不能确认时，仍由完整读档决定。作者入口和无法识别的存档同样走原路径。
+    // 依赖当前赛程，用 null 留待正式读档确认。作者入口和无法识别的存档仍走原路径。
     function previewTitle() {
       if (direct || url.searchParams.has('editText')) return null;
       // 浏览器拒绝读取时，正式读档会从临时序战开始。这里沿用同一入口，仍要在操作前
@@ -124,8 +124,9 @@
         if (opening?.phase === 'duel') return !opening.skipped && camp.ch === 0 && camp.st === 0 && !camp.done
           ? { duel: true, skip: true } : null;
         if (opening && opening.phase !== 'build' && opening.phase !== 'complete') return null;
-        if (opening && !opening.skipped && camp.ch !== 0 && !camp.leagueIntro) return null;
-        return { duel: false, skip: !!opening && !opening.skipped && camp.ch === 0 };
+        if (!opening || opening.skipped) return { duel: false, skip: false };
+        if (camp.ch === 0) return { duel: false, skip: true };
+        return { duel: false, skip: camp.leagueIntro ? false : null };
       } catch { return null; }
     }
     const preview = previewTitle();
