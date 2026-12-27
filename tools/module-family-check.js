@@ -46,7 +46,7 @@ function fullVehicle(SA) {
   put(SA, v, 'water_l', 7, 8);
   put(SA, v, 'helmet', 6, 7);
   put(SA, v, 'mg_s', 6, 8);
-  put(SA, v, 'mg_heavy', 5, 9);
+  put(SA, v, 'mg_heavy', 8, 11);
   put(SA, v, 'boiler_s', 5, 6);
   return v;
 }
@@ -59,7 +59,9 @@ function checkOrderAndOldCode(SA, context) {
   assert.deepStrictEqual(Array.from(SA.MODULE_ORDER.slice(48, 56)), ['leg_spring', 'leg_booster', 'knight_shield', 'knight_fist', 'knight_hammer', 'knight_sword', 'knight_cannon', 'knight_gun'], '已发布的骑士件序号改变');
   assert.deepStrictEqual(Array.from(SA.MODULE_ORDER.slice(56, 66)), ARMORY_IDS, '车载装备没有追加在旧编号末尾');
   const config = require('../config/modules.json');
-  for (const id of ARMORY_IDS) assert.deepStrictEqual(config.MODULES[id], config.factory.MODULES[id], `${id} 的恢复出厂配置不一致`);
+  // 正式模块描述允许使用玩家可见的长文案；恢复出厂只需保持机械字段一致。
+  const mechanical = value => Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'desc'));
+  for (const id of ARMORY_IDS) assert.deepStrictEqual(mechanical(config.MODULES[id]), mechanical(config.factory.MODULES[id]), `${id} 的恢复出厂机械配置不一致`);
   const v = SA.V.decode(OLD_MG_CODE);
   assert(v, '旧分享码无法读回');
   assert.strictEqual(v.body[8][8]?.id, 'mg', '旧索引 10 未读回原机炮');
@@ -136,31 +138,58 @@ function checkLayoutAndStats(SA) {
 
 function checkProgressAndShop(SA) {
   const d = SA.S.reset();
-  const firstWin = { mg_s: 0, boiler_s: 0, mg_heavy: 18, water_l: 20, boiler_l: 26,
-    scatter_gun: 9, slope_armor: 12, mine_layer: 15, buffer_armor: 17, water_cannon: 14,
-    reverse_jet: 19, flywheel: 21, smoke_stack: 18, siege_cannon: 22, stabilizer: 23 };
-  // 按原车次序从各分组逐场领取。每次检查全部装备，旧编号不再等同于冠军胜场。
+  const firstUnlock = { mg_s: 0, boiler_s: 0, mg_heavy: 16, water_l: 20, boiler_l: 22,
+    scatter_gun: 4, slope_armor: 12, mine_layer: 15, buffer_armor: 17, water_cannon: 14,
+    reverse_jet: 19, flywheel: 21, smoke_stack: 16, siege_cannon: 22, stabilizer: 23 };
+  const rewardIds = [...new Set([...NEW_IDS, ...ARMORY_IDS])], rewardIdSet = new Set(rewardIds);
+  const expectedInventory = Object.fromEntries(rewardIds.map(id => [id, SA.S.invCount(id)]));
+  // 按原车次序从各分组逐场领取。每场都对照赛票赠品与结算回执，再核对仓库准确数量。
   let opts;
   SA.Battle.start = value => { opts = value; };
   for (let n = 0; n <= 26; n++) {
     if (n > 0) {
       // 三场教程之后先从正式入口通过海选，其奖励不占用原车编号，也不增加冠军胜场。
-      if (n === 4) require('./qualifier-fixture').qualify(SA);
+      if (n === 4) {
+        require('./qualifier-fixture').qualify(SA);
+        for (const qualifier of SA.RULES.league.qualifiers) if (rewardIdSet.has(qualifier.gift)) expectedInventory[qualifier.gift]++;
+      }
       const category = SA.Camp.category(n), progress = SA.Camp.crownWins();
       const entry = SA.S.arenaEntries(category).find(e => e.number === n);
-      assert(entry && !entry.replay && !entry.lock, `原第${n}场没有开放`);
-      entry.start();
-      SA.S.settleBattle({ mode: opts.mode, opts, win: true, prize: opts.prize, enemyName: opts.enemyName,
-        playerVehicle: SA.V.clone(d.vehicle), survivors: [] });
-      assert.equal(SA.Camp.crownWins(), progress + Number(category === 'camp'), '可选首胜不得推进冠军线');
+      // 额外赛按指定荣誉节点开放。主路线尚未开放时只能缺少独立赛票，不能静默跳过主线或荣誉赛。
+      if (!entry) {
+        assert.strictEqual(category, 'extra', `第${n}场主线或荣誉赛未开放`);
+      } else {
+        assert(!entry.replay && !entry.lock, `原第${n}场没有开放`);
+        entry.start();
+        const before = Object.fromEntries(rewardIds.map(id => [id, SA.S.invCount(id)]));
+        const settled = SA.S.settleBattle({ mode: opts.mode, opts, win: true, prize: opts.prize, enemyName: opts.enemyName,
+          playerVehicle: SA.V.clone(d.vehicle), survivors: [] });
+        const tally = items => {
+          const out = {};
+          for (const item of items || []) if (rewardIdSet.has(item.id)) {
+            const key = `${item.id}@${item.mt || 1}`;
+            out[key] = (out[key] || 0) + (item.count || 1);
+          }
+          return out;
+        };
+        const received = tally(settled.received), promised = tally(entry.gifts);
+        for (const [key, count] of Object.entries(promised))
+          assert(received[key] >= count, `${entry.name} 的赛票赠品 ${key} 没有足额入库`);
+        for (const id of rewardIds) {
+          const delta = (settled.received || []).filter(item => item.id === id).reduce((sum, item) => sum + (item.count || 1), 0);
+          expectedInventory[id] += delta;
+          assert.strictEqual(SA.S.invCount(id), before[id] + delta, `${entry.name} 结算后 ${id} 实物数量错误`);
+        }
+        assert.equal(SA.Camp.crownWins(), progress + Number(category === 'camp'), '可选首胜不得推进冠军线');
+      }
     }
-    for (const id of [...NEW_IDS, ...ARMORY_IDS]) {
-      assert.strictEqual(SA.Camp.hasMod(id), n >= firstWin[id], `${id} 原第${n}场的解锁时点错误`);
-      assert.strictEqual(SA.S.buyable(id), n >= Math.max(3, firstWin[id]), `${id} 原第${n}场的售卖时点错误`);
-      if (ARMORY_IDS.includes(id) && n < firstWin[id]) {
+    for (const id of rewardIds) {
+      assert.strictEqual(SA.Camp.hasMod(id), n >= firstUnlock[id], `${id} 原第${n}场的解锁时点错误`);
+      assert.strictEqual(SA.S.buyable(id), n >= Math.max(3, firstUnlock[id]), `${id} 原第${n}场的售卖时点错误`);
+      if (ARMORY_IDS.includes(id) && n < firstUnlock[id]) {
         assert(!SA.Camp.claimSalvage({ id, mt: 1 }), `${id} 第${n}场提前缴获`);
       }
-      if (firstWin[id]) assert.strictEqual(SA.S.invCount(id), Number(n >= firstWin[id]), `${id} 原第${n}场的实物数量错误`);
+      assert.strictEqual(SA.S.invCount(id), expectedInventory[id], `${id} 原第${n}场的累计实物数量错误`);
     }
   }
   // 已首胜的旧档补回起步及可选模块权限，但不会把实物再发一遍。
@@ -170,11 +199,23 @@ function checkProgressAndShop(SA) {
   SA.Camp.backfill();
   assert.strictEqual(JSON.stringify(d.inv), inventory, '补解锁重复发放首胜实物');
   for (const id of [...NEW_IDS, ...ARMORY_IDS]) assert(SA.Camp.hasMod(id) && SA.S.buyable(id), `${id} 通关存档未补解锁`);
-  // 重建已过第 26 场的上一版本存档，移除十件新增实物。迁移只补新件，原有库存保持不变。
+  // 重建已通关的旧版档，移除十件新增实物及其旧发放账本。只补十件旧军械库物品与新开通的镂空框架。
+  d.camp.done = true;
+  delete d.camp.rivals;
+  delete d.camp.openThrough;
+  delete d.camp.leagueKitGranted;
+  delete d.camp.legacyParts;
   delete d.camp.armoryGranted;
   for (const key of Object.keys(d.inv)) if (ARMORY_IDS.includes(SA.parseKey(key).id)) delete d.inv[key];
+  d.stockCells = (d.stockCells || []).filter(cell => !ARMORY_IDS.includes(cell.id));
+  const beforeMigration = { ...d.inv };
   SA.Camp.backfill();
-  assert.deepStrictEqual({ ...d.inv }, JSON.parse(inventory), '旧档未按原材料补齐十件首胜实物');
+  for (const id of ARMORY_IDS) assert.strictEqual(SA.S.invCount(id), 1, `旧档迁移没有准确补发 ${id}`);
+  for (const [key, count] of Object.entries(beforeMigration)) if (!ARMORY_IDS.includes(SA.parseKey(key).id)) {
+    const expected = key === 'open_frame' ? 2 : count;
+    assert.strictEqual(d.inv[key], expected, `旧档迁移改写了 ${key}`);
+  }
+  assert.strictEqual(d.inv.open_frame, 2, '旧档未补发已通关解锁的镂空车体');
   assert(SA.S.sellStock('water_cannon', 3) > 0);
   SA.S.save(); SA.S.load(); SA.Camp.backfill();
   assert.strictEqual(SA.S.invCount('water_cannon'), 0, '重读存档后重复补发已卖水炮');

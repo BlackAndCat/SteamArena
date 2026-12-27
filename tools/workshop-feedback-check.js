@@ -173,7 +173,8 @@ function preview(desktop = false, overloaded = false) {
   const latest = key => elements.findLast(el => el['data-page-key'] === key);
   const toggle = elements.findLast(el => el.type === 'checkbox');
   toggle.checked = true; toggle.dispatch('change');
-  const cv = elements.findLast(el => el.tagName === 'CANVAS' && el._draws && el.width > 100);
+  // 车间会同时创建缩略图和主蓝图，必须选最大主画布，不能依赖创建顺序。
+  const cv = elements.findLast(el => el.tagName === 'CANVAS' && el.className === 'px' && el._draws && el.height >= SA.K.ROWS * SA.K.CELL);
   cv.getBoundingClientRect = () => ({ left: 0, top: 0, right: cv.width, bottom: cv.height, width: cv.width, height: cv.height });
   const pending = [...frames]; frames.clear(); for (const [, fn] of pending) fn();
   const m = cv._draws.find(o => o.image?.width >= cv.width && o.image.height === cv.height).matrix;
@@ -330,7 +331,7 @@ function chassisRows() {
   SA.S.addInv('track', 1, 3); SA.S.addInv('quad', 3, 3);
   SA.Editor.open();
   const v = SA.S.d.vehicle;
-  const cv = elements.findLast(el => el.tagName === 'CANVAS' && el._draws && el.height >= SA.K.ROWS * SA.K.CELL);
+  const cv = elements.findLast(el => el.tagName === 'CANVAS' && el.className === 'px' && el._draws && el.height >= SA.K.ROWS * SA.K.CELL);
   cv.getBoundingClientRect = () => ({ left: 0, top: 0, right: cv.width, bottom: cv.height, width: cv.width, height: cv.height });
   const pending = [...frames]; frames.clear(); for (const [, fn] of pending) fn();
   const m = cv._draws.find(o => o.image?.width >= cv.width && o.image.height === cv.height).matrix;

@@ -295,12 +295,12 @@ function run() {
     b.headless = true; b.e.hold = true; b.e.moveT = 1000; b.e.goalX = b.e.x;
     for (const w of [...b.p.weapons, ...b.e.weapons]) (b.p.weapons.includes(w) ? b.p : b.e).timers[w.key] = 1000;
     const cover = cells(b.e.v, 'buffer_armor')[0].cell, host = cells(b.e.v, 'armor_heavy')[0].cell;
-    // 每次给同样的初始来速与一像素接触间距，由正常 step 完成碰撞和分离。
+    // 每次以同一全速、一像素间距接触。避开低于 105 时的连续蹭撞衰减，单独检验缓冲甲复位。
     function impact() {
       const front = cells(b.p.v, 'armor_heavy')[0], rear = cells(b.e.v, 'armor_heavy')[0];
       const [px] = debug.cellCenter('p', front.r, front.c), [ex] = debug.cellCenter('e', rear.r, rear.c);
       b.e.x -= ex - px - 49; b.e.homeX = b.e.goalX = b.e.x;
-      b.p.vx = 100; b.e.vx = 0;
+      b.p.vx = 140; b.e.vx = 0;
       const hp = host.hp;
       for (let i = 0; i < 5 && host.hp === hp; i++) tick();
       assert(host.hp < hp, '碰撞未打中缓冲甲的承载装甲');
@@ -321,6 +321,7 @@ function run() {
     assert.equal(cover.workPhase, 0, '缓冲甲在 2.5 秒后未复位');
     const third = impact();
     assert(cover.impactAt > firstAt && third < second * 0.8, '复位后下一撞未重新缓冲');
+    assert(Math.abs(third - first) < 0.01, '同速复位后的减伤效果与首撞不一致');
     return { first, unready: second, reset: third };
   }
   return { water: [water(false, false), water(true, false), water(false, true)], scatter: scatter(), slope: slope(), driveWeapons: driveWeapons(), mines: mines(), siege: siege(),

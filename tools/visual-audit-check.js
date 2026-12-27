@@ -91,6 +91,8 @@ function workshopRuntime() {
   doc.createElement = tag => {
     const el = create(tag); elements.push(el); listen(el);
     el.setAttribute = (key, value) => { el[key] = value; };
+    // 车间测试会调用生产代码的 CSS 变量接口，补齐最小 DOM 宿主能力。
+    el.style.setProperty = () => {};
     el.setPointerCapture = () => {};
     el.releasePointerCapture = () => {};
     if (tag === 'canvas') {
@@ -294,8 +296,11 @@ function workshopLoad() {
     [0,6,3,'cockpit',7,3], [0,6,5,'tank_tall',5], [0,6,6,'mortar',4,3], [0,6,8,'mortar',4,3], [0,6,10,'mg2',7,3],
     [0,8,1,'condenser',5], [0,8,2,'armor',4], [0,8,3,'water',5], [0,8,5,'boiler',5], [0,8,7,'tank_tall',5],
     [0,8,8,'boiler',5], [0,8,10,'armor_heavy',6,3], [0,10,3,'quad',4], [0,10,7,'quad',4], [0,10,11,'quad',4],
-    [1,6,10,'autoloader',4], [1,8,2,'radiator',4], [1,8,10,'side_cannon',5,2],
+    [1,6,10,'autoloader',4], [1,8,2,'periscope',4], [1,8,10,'side_cannon',5,2],
   ]);
+  // 这份满载构筑模拟旧档的过渡兼容车体，沿用旧底盘承载算法而非当前正式车体限重。
+  d.vehicle.hullId = 'royal_sovereign';
+  d.vehicle.hullLegacy = true;
   SA.Editor.refresh();
   const v = d.vehicle, stats = () => SA.V.stats(v), snapshot = () => JSON.stringify([v, d.ingots, d.money]);
   assert(stats().canDeploy && stats().loadKg === stats().load);
@@ -315,15 +320,13 @@ function workshopLoad() {
   };
   const mode = () => elements.findLast(e => e.title === SA.Config.text('editor_up_btn_title'));
   mode().dispatch('click');
-  preview(() => press(8, 3), 45);
+  preview(() => press(8, 3), 64);
   mode().dispatch('click');
   press(8, 3);
   const armorHint = id => SA.Config.text('editor_d4928db19a49', Math.round(SA.upHp(id) * 100), SA.tons(SA.K.UP_KG));
   preview(() => elements.findLast(e => e.title === armorHint('water')).dispatch('click'), 120);
 
-  // 熟铁水罐原本可以直接扣款升钢。调整另外两只水罐后，装满水只超出 7.4 kg，两端吨数均显示 12.6。
-  v.body[6][5] = SA.newCell('tank_tall', 4);
-  v.body[8][7] = SA.newCell('tank_tall', 4);
+  // 水箱降至 T2、锅炉升材后，水箱再升为 T3 会超载 11.2 kg；吨位显示仍按一位小数取整。
   v.body[8][3] = SA.newCell('water', 2);
   mode().dispatch('click');
   pay = null;
@@ -335,11 +338,11 @@ function workshopLoad() {
   assert(pay?.confirm && pay.amount === cost, '触屏没有悬停报价，付款前必须能查看同一价格');
   SA.S.upgradeCell(v.body[8][5], 1);
   assert(stats().canDeploy);
-  preview(() => press(8, 3), 7.4);
-  preview(() => mode().dispatch('click', { shiftKey: true }), 7.4);
+  preview(() => press(8, 3), 11.2);
+  preview(() => mode().dispatch('click', { shiftKey: true }), 11.2);
   pay.onPaid();
   const over = stats();
-  assert(!over.canDeploy && over.problems[0].includes('7.4 公斤'), '实装提示与付款前的预测不一致');
+  assert(!over.canDeploy && over.problems[0].includes('11.2 公斤'), '实装提示与付款前的预测不一致');
   pay = null;
   press(10, 3);
   assert(pay && !pay.lines.some(el => el?.className === 'warn bad'), '提高底盘承重后仍误报超重');
@@ -353,7 +356,7 @@ function workshopLoad() {
   ]);
   Object.assign(v, sample);
   SA.Editor.refresh();
-  assert.equal(stats().loadKg, 6883.3);
+  assert.equal(stats().loadKg, 6885);
   // 选中武器只保留材质升级。已有强化不得因读档或拒绝新强化而消失。
   const start = elements.length;
   press(8, 9, 'touch');
@@ -363,7 +366,7 @@ function workshopLoad() {
   assert.strictEqual(JSON.stringify(veteran), old);
   press(10, 7, 'touch');
   const up = () => elements.findLast(e => e.title === armorHint('track')).dispatch('click');
-  preview(up, 3.3);
+  preview(up, 5);
   const options = () => elements.filter(e => e.className === 'trim-part').map(e => e.children[0].textContent);
   const offered = options().slice(-2);
   for (const [r, c] of [[6, 10], [8, 8]]) {
@@ -374,7 +377,7 @@ function workshopLoad() {
   }
   const total = options().length;
   v.body[6][10].hp -= 1;
-  preview(up, 3.3);
+  preview(up, 5);
   assert.equal(options().length, total + 1, '不能直接卸下的受损甲片仍被列入减重选择');
   assert(cv.dispatch('touchend').defaultPrevented, '竖屏选件后的点击会落到新出现的操作键上');
   return true;

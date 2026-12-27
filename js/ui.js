@@ -23,6 +23,10 @@ SA.UI = (() => {
   const $ = (s) => document.querySelector(s);
   const S = () => SA.S.d;
   const money = (n) => `£${Math.round(n).toLocaleString()}`;
+  const openPerformanceTips = new Set();
+  const repositionPerformanceTips = () => { for (const place of openPerformanceTips) place(); };
+  window.addEventListener('resize', repositionPerformanceTips);
+  window.visualViewport?.addEventListener('resize', repositionPerformanceTips);
 
   // 捕获阶段记录指针，保证编辑器拦截冒泡、拖入安装和弹窗确认都能把扣款提示放在鼠标旁。
   const payPointer = { x: innerWidth / 2, y: innerHeight / 2 };
@@ -375,9 +379,17 @@ SA.UI = (() => {
   function performanceTip(el, build) {
     const panel = h('div', { class: 'performance-tip', role: 'tooltip', hidden: true });
     let pinned = false;
+    const place = () => {
+      if (panel.hidden || !panel.isConnected) { openPerformanceTips.delete(place); return; }
+      const box = el.getBoundingClientRect(), rect = panel.getBoundingClientRect();
+      const above = box.top > rect.height + 10 && (el.classList.contains('offer-star') || box.bottom + rect.height > innerHeight - 6);
+      panel.style.left = Math.max(6, Math.min(box.left, innerWidth - rect.width - 6)) + 'px';
+      panel.style.top = Math.max(6, Math.min(innerHeight - rect.height - 6, above ? box.top - rect.height - 4 : box.bottom)) + 'px';
+    };
     const show = on => {
       el.setAttribute('aria-expanded', String(on));
       if (!on) {
+        openPerformanceTips.delete(place);
         if (panel.popover && panel.isConnected) panel.hidePopover();
         panel.hidden = true;
         return;
@@ -389,13 +401,7 @@ SA.UI = (() => {
       if (panel.showPopover && panel.isConnected) {
         panel.popover = 'manual';
         if (!panel.matches(':popover-open')) panel.showPopover();
-        const place = () => {
-          if (panel.hidden || !panel.isConnected) return;
-          const box = el.getBoundingClientRect(), rect = panel.getBoundingClientRect();
-          const above = box.top > rect.height + 10 && (el.classList.contains('offer-star') || box.bottom + rect.height > innerHeight - 6);
-          panel.style.left = Math.max(6, Math.min(box.left, innerWidth - rect.width - 6)) + 'px';
-          panel.style.top = Math.max(6, Math.min(innerHeight - rect.height - 6, above ? box.top - rect.height - 4 : box.bottom)) + 'px';
-        };
+        openPerformanceTips.add(place);
         place();
         // 黑板初次显示的帧末才完成等比缩放，按最终屏幕坐标复位。
         if (el.classList.contains('offer-star')) requestAnimationFrame(() => requestAnimationFrame(place));

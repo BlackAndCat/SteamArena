@@ -65,18 +65,36 @@ function run() {
   assert(SA.StageCars.targetKeys().every(key => {
     const [chapter, stage] = key.split(':').map(Number);
     const authored = SA.STAGE_CARS.records[key], fixed = SA.BOSS_CARS[key];
+    const source = authored || fixed;
     assert(authored || fixed, '关卡缺少最终车辆记录：' + key);
     if (authored) assert.strictEqual(authored.id, key);
-    const actual = SA.StageCars.get(chapter, stage);
+    const original = JSON.stringify(source);
+    let expected = source;
+    const fitting = SA.BOSS_FITTINGS?.[key], baseline = SA.BOSS_FITTING_BASELINES?.[key];
+    const fittingApplied = !!(fitting && (baseline === null ? !SA.STAGE_CARS.records?.[key] : source.updatedAt === baseline));
+    if (fittingApplied) {
+      const { code, analysis, ...preserved } = source;
+      expected = { ...preserved, cells: fitting };
+    }
     const replacement = SA.CAMPAIGN[chapter].stages[stage].challenge?.replacementCells;
-    if (authored && replacement && authored.cells?.some(([, , , id, , , attrs]) => SA.isParkedPart({ id, ...attrs }))) {
+    if (replacement && expected.cells?.some(([, , , id, , , attrs]) => SA.isParkedPart({ id, ...attrs }))) {
       // 封存双足只换运行副本，作者原稿和可继续编辑的稳定身份仍须保留。
-      assert.notStrictEqual(actual, authored);
-      assert.deepStrictEqual(actual.cells, replacement);
-      assert.equal(actual.id, authored.id);
-      assert(authored.cells.some(([, , , id, , , attrs]) => SA.isParkedPart({ id, ...attrs })));
-    } else assert.strictEqual(actual, authored || fixed, '作者记录优先级错误：' + key);
-    return SA.V.stats(SA.Camp.stage(chapter, stage).vehicle).canDeploy;
+      const { code, analysis, ...preserved } = expected;
+      expected = { ...preserved, cells: replacement,
+        unlock: { ...expected.unlock, mods: expected.unlock.mods.filter(id => !SA.isParkedPart(id)) } };
+    }
+    const actual = SA.StageCars.get(chapter, stage);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(actual)), JSON.parse(JSON.stringify(expected)),
+      '作者记录、确认改装或封存车替换顺序错误：' + key);
+    assert.strictEqual(JSON.stringify(source), original, '读取关卡车辆改写了作者原稿：' + key);
+    if (!fittingApplied && !(replacement && source.cells?.some(([, , , id, , , attrs]) => SA.isParkedPart({ id, ...attrs }))))
+      assert.strictEqual(actual, source, '没有启用覆盖时应原样优先使用作者记录：' + key);
+    const vehicle = SA.Camp.stage(chapter, stage).vehicle;
+    const strict = SA.V.checkHullStrict(vehicle);
+    const stats = SA.V.stats(vehicle);
+    assert(strict.ok, `关卡 ${key} 违反正式车体约束：${strict.issues.join('、')}`);
+    assert(stats.canDeploy, `关卡 ${key} 无法出战：${stats.problems?.join('、') || '未知原因'}`);
+    return true;
   }));
   return { stages: 3, rewardOnce: true, budget: SA.V.stats(vehicle).value, reportMigration: true, favoriteMigration: true, configComplete: true };
 }

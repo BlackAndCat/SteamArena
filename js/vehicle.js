@@ -599,10 +599,28 @@ SA.V = (() => {
   // 为车辆显式绑定正式车体框架并解除 hullLegacy 绕过。
   function assignHull(v, uidOrHullId = null) {
     if (!v) return v;
-    const mapped = uidOrHullId && VEHICLE_HULLS[uidOrHullId] ? VEHICLE_HULLS[uidOrHullId]
-      : (uidOrHullId && HULLS[uidOrHullId] ? uidOrHullId : null);
+    const prefabHull = uidOrHullId && VEHICLE_HULLS[uidOrHullId] ? VEHICLE_HULLS[uidOrHullId] : null;
+    const mapped = prefabHull || (uidOrHullId && HULLS[uidOrHullId] ? uidOrHullId : null);
     v.hullId = mapped || inferHullId(v, v.name);
     v.hullLegacy = false;
+    // 预置固定车可能早于正式车体包络保存；仅在车体能容纳、且唯一问题是横向超界时，
+    // 对运行副本尝试最小横移。其他车体约束继续严格生效，玩家车辆与作者原稿不在此修改。
+    if (prefabHull) {
+      const check = checkHullStrict(v);
+      if (!check.ok && check.issues.length === 1 && check.issues[0].startsWith('超出包络(')) {
+        for (let distance = 1; distance < K.COLS; distance++) {
+          let shifted = false;
+          for (const dc of [-distance, distance]) {
+            const candidate = clone(v);
+            if (!translate(candidate, dc).ok || !checkHullStrict(candidate).ok) continue;
+            v.body = candidate.body; v.side = candidate.side;
+            shifted = true;
+            break;
+          }
+          if (shifted) break;
+        }
+      }
+    }
     return v;
   }
 

@@ -4949,7 +4949,7 @@ SA.BattleView.create = function createBattleView(api) {
       [{ label: SA.Config.text('route_recall'), primary: true, onClick: () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } }], SA.Config.text('battle_view_continue'));
     hud.leave = route ? () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } : confirmRetreat;
     // 同一组开关同时服务触屏与键盘。再次点亮起的模式就回到手动，序战不接管教学扳机。
-    const fireControls = !route && !B.opening && !B.trial && !B.watching && (B.p.groups.length || api.canLayMines(B.p))
+    const fireControls = !hud.simple && !route && !B.opening && !B.trial && !B.watching && (B.p.groups.length || api.canLayMines(B.p))
       ? hud.fireControls = h('div', { class: 'dash-fire-modes' }, ['auto', 'all', 'hold'].map((mode, i) => {
         const label = SA.Config.text('battle_fire_' + mode);
         return h('button', { type: 'button', 'data-mode': mode, 'aria-pressed': 'false',
