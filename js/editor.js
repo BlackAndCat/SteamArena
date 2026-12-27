@@ -4806,35 +4806,51 @@ SA.Editor = (() => {
     // 车体包络黄铜虚线边界：在「车体框架」页或开启「焊接扩格」模式时展示包络框与尺寸浮标。
     const activeHull = (st.dock === 'hulls' || st.expandMode) && curHull;
     if (activeHull && !activeHull.free && SA.V.hullBounds) {
-      const b = SA.V.hullBounds(v);
+      const b = SA.V.hullBounds(v), bottom = SA.V.hullBounds(v, true);
       const bx0 = PADX + b.c0 * C, by0 = b.r0 * C;
       const bw = (b.c1 - b.c0 + 1) * C, bh = (b.r1 - b.r0 + 1) * C;
       const gx0 = PADX, gy0 = 0, gw = K.COLS * C, gh = K.ROWS * C;
+      // 底盘两端可以伸出上装包络。遮罩、边框和标尺都沿实际可装区域收边。
+      const left = PADX + bottom.c0 * C, right = PADX + (bottom.c1 + 1) * C;
+      const wide = left < bx0 || right > bx0 + bw;
+      const ledge = wide ? (K.ROWS - 2) * C : by0 + bh;
       g.save();
       // 柔和压暗包络外的蓝图格
       g.fillStyle = 'rgba(7,14,24,0.40)';
       if (by0 > gy0) g.fillRect(gx0, gy0, gw, by0 - gy0);
-      if (bx0 > gx0) g.fillRect(gx0, by0, bx0 - gx0, bh);
-      if (bx0 + bw < gx0 + gw) g.fillRect(bx0 + bw, by0, gx0 + gw - (bx0 + bw), bh);
+      if (bx0 > gx0) g.fillRect(gx0, by0, bx0 - gx0, ledge - by0);
+      if (bx0 + bw < gx0 + gw) g.fillRect(bx0 + bw, by0, gx0 + gw - (bx0 + bw), ledge - by0);
       if (by0 + bh < gy0 + gh) g.fillRect(gx0, by0 + bh, gw, gy0 + gh - (by0 + bh));
       // 维多利亚黄铜双层虚线包络框
+      g.beginPath();
+      if (wide) {
+        g.moveTo(bx0 + 1, by0 + 1);
+        g.lineTo(bx0 + bw - 1, by0 + 1);
+        g.lineTo(bx0 + bw - 1, ledge + 1);
+        g.lineTo(right - 1, ledge + 1);
+        g.lineTo(right - 1, by0 + bh - 1);
+        g.lineTo(left + 1, by0 + bh - 1);
+        g.lineTo(left + 1, ledge + 1);
+        g.lineTo(bx0 + 1, ledge + 1);
+        g.closePath();
+      } else g.rect(bx0 + 1, by0 + 1, bw - 2, bh - 2);
       g.strokeStyle = 'rgba(12,18,28,0.68)';
       g.lineWidth = 3;
       g.setLineDash([6, 4]);
-      g.strokeRect(bx0 + 1, by0 + 1, bw - 2, bh - 2);
+      g.stroke();
       g.strokeStyle = '#e6b85c';
       g.lineWidth = 1.5;
-      g.strokeRect(bx0 + 1, by0 + 1, bw - 2, bh - 2);
+      g.stroke();
       g.setLineDash([]);
       // 四角黄铜直角托架与铆钉
       g.fillStyle = '#f5d484';
       const arm = 7;
-      for (const [cx0, cy0, sx, sy] of [[bx0, by0, 1, 1], [bx0 + bw, by0, -1, 1], [bx0, by0 + bh, 1, -1], [bx0 + bw, by0 + bh, -1, -1]]) {
+      for (const [cx0, cy0, sx, sy] of [[bx0, by0, 1, 1], [bx0 + bw, by0, -1, 1], [left, by0 + bh, 1, -1], [right, by0 + bh, -1, -1]]) {
         g.fillRect(cx0, cy0, sx * arm, sy * 2);
         g.fillRect(cx0, cy0, sx * 2, sy * arm);
       }
       // 底盘行极细黄铜宽度标尺（2/4/6/8大格），玩家放履带或四足时一眼看清底盘上限
-      const maxChCols = Math.min(b.c1 - b.c0 + 1, activeHull.chassisMaxCols || Math.min(K.COLS, (activeHull.tier || 1) * 4));
+      const maxChCols = Math.min(bottom.c1 - bottom.c0 + 1, activeHull.chassisMaxCols || Math.min(K.COLS, (activeHull.tier || 1) * 4));
       if (maxChCols < K.COLS) {
         const chW = maxChCols * C;
         const chX0 = bx0 + Math.floor((bw - chW) / 2);

@@ -920,13 +920,14 @@ SA.S = (() => {
   function restoreHullBlueprint(saved, id, name) {
     const next = SA.V.create(name, id), missing = (saved.hullGhosts || []).map(x => ({ ...x }));
     SA.V.each(saved, (savedCell, r, c, layer) => {
-      const uniqueKey = SA.uniqueRule(savedCell)?.key;
+      // 恢复原车须按身份取件。普通件显式传 null，不能被库存优先的同材质独特件替换。
+      const uniqueKey = SA.uniqueRule(savedCell)?.key || null;
       const item = takeStock(savedCell.id, savedCell.mt || 1, uniqueKey);
       if (!item) { const old = missing.find(x => x.id === savedCell.id); if (old) old.count++; else missing.push({ id: savedCell.id, count: 1 }); return; }
       Object.assign(item, JSON.parse(JSON.stringify(savedCell)));
       delete item.workshopTrial;
       SA.fixCell(item);
-      if (SA.V.boxInHull(next, r, c, SA.fp(item.id).w, SA.fp(item.id).h)) SA.V.mount(next, item, r, c);
+      if (SA.V.boxInHull(next, r, c, SA.fp(item.id).w, SA.fp(item.id).h, item.id)) SA.V.mount(next, item, r, c);
       else {
         addInv(item.id, 1, item.mt || 1, item);
         const old = missing.find(x => x.id === item.id); if (old) old.count++; else missing.push({ id: item.id, count: 1 });

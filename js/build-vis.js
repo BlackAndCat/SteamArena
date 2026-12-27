@@ -300,3 +300,4 @@ SA.BUILD_VIS += '+quarry-trial'; // 双坡地层随世界坐标绘制，镜头�
 SA.BUILD_VIS += '+raster-startup'; // 复用看台静态底图，按行绘制场景并减少界面与精灵的像素回读等待。
 SA.BUILD_VIS += '+opening-audio-parallel'; // 序战和试驾进场与音效预取并行，单条录音迟到时仍能开场。
 SA.BUILD_VIS += '+early-title'; // 首屏提前展示真实标题，后台加载期间保留操作与原进度条。
+SA.BUILD_VIS += '+full-chassis-outline'; // 工作台包络随底盘实际宽度收边。

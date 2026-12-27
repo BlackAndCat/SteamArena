@@ -29,13 +29,16 @@ SA.V = (() => {
   });
   const hullOf = v => HULLS[v?.hullId] || HULLS[DEFAULT_HULL] || null;
   const hullFree = hull => !!hull?.free;
-  const hullBounds = v => {
-    const hull = hullOf(v), envelope = hull?.envelope || { cols: K.COLS, rows: K.ROWS };
-    const cols = Math.min(K.COLS, envelope.cols ?? K.COLS), rows = Math.min(K.ROWS, envelope.rows ?? K.ROWS);
+  // 纳尔逊型和维多利亚型的上装只有 14 列，底盘却必须铺满 16 列。
+  // 仅底部两行取较宽的底盘尺寸，焊接格和上装继续使用原来的车体包络。
+  const hullBounds = (v, chassisRow = false, hull = hullOf(v)) => {
+    const envelope = hull?.envelope || { cols: K.COLS, rows: K.ROWS };
+    const base = envelope.cols ?? K.COLS, chassisCols = hull?.chassisMaxCols || 0;
+    const cols = Math.min(K.COLS, chassisRow ? Math.max(base, chassisCols) : base), rows = Math.min(K.ROWS, envelope.rows ?? K.ROWS);
     const defaultC0 = Math.floor((K.COLS - cols) / 2);
     let c0 = defaultC0;
     const chassis = chassisAnchors(v);
-    if (chassis.length) {
+    if (chassis.length && chassisCols <= base) {
       const left = Math.min(...chassis.map(x => x.c));
       const right = Math.max(...chassis.map(x => x.c + fp(x.cell.id).w));
       // 默认固定在工作台正中工位，不再围绕现有底盘强制归中（避免 8 格空间装 3 个履带后左右各剩 1 格装不上第 4 个）；
@@ -51,13 +54,13 @@ SA.V = (() => {
     for (const pair of list) if (Array.isArray(pair) && pair.length >= 2) out.add(`${pair[0]},${pair[1]}`);
     return out;
   };
-  const inHull = (v, r, c) => {
-    const b = hullBounds(v);
+  const inHull = (v, r, c, id) => {
+    const b = hullBounds(v, r >= CH && M[id]?.layer === 'chassis');
     if (r >= b.r0 && r <= b.r1 && c >= b.c0 && c <= b.c1) return true;
     return hullExpandedSet(v).has(`${r},${c}`);
   };
-  const boxInHull = (v, r, c, w, h) => {
-    for (let rr = r; rr < r + h; rr++) for (let cc = c; cc < c + w; cc++) if (!inHull(v, rr, cc)) return false;
+  const boxInHull = (v, r, c, w, h, id) => {
+    for (let rr = r; rr < r + h; rr++) for (let cc = c; cc < c + w; cc++) if (!inHull(v, rr, cc, id)) return false;
     return true;
   };
   // 计算当前车体紧邻核心区或已扩格外围一圈、可花费英镑焊接扩张的候选格列表（不越底盘行）。
@@ -168,7 +171,7 @@ SA.V = (() => {
     if (!v.hullLegacy) {
       const en = SA.I18N?.lang === 'en';
       const hName = hullDisplayName(hull);
-      if (!boxInHull(v, r, c, f.w, f.h)) {
+      if (!boxInHull(v, r, c, f.w, f.h, id)) {
         return en
           ? `Outside ${hName} build space — use "Expand Space" or switch hull`
           : `超出「${hName}」车体空间，可点击上方「扩增空间」或更换更大车体`;
@@ -545,14 +548,12 @@ SA.V = (() => {
     if (!hullFree(hull)) {
       const cols = Math.min(K.COLS, hull.envelope?.cols ?? K.COLS);
       const rows = Math.min(K.ROWS, hull.envelope?.rows ?? K.ROWS);
-      let c0 = Math.floor((K.COLS - cols) / 2);
-      if (chMin < Infinity) {
-        if (chMin < c0) c0 = Math.max(0, chMin);
-        else if (chMax > c0 + cols) c0 = Math.min(K.COLS - cols, chMax - cols);
-      }
-      const c1 = c0 + cols - 1, r0 = K.ROWS - rows, r1 = K.ROWS - 1;
+      const body = hullBounds(v, false, hull), bottom = hullBounds(v, true, hull);
       if (hull.chassisMaxCols != null && chassisSpan > hull.chassisMaxCols) issues.push(`底盘跨度超限(${chassisSpan}>${hull.chassisMaxCols})`);
-      if (cells.some(x => x.c < c0 || x.c + x.w - 1 > c1 || x.r < r0 || x.r + x.h - 1 > r1)) {
+      if (cells.some(x => {
+        const b = M[x.cell.id].layer === 'chassis' ? bottom : body;
+        return x.c < b.c0 || x.c + x.w - 1 > b.c1 || x.r < b.r0 || x.r + x.h - 1 > b.r1;
+      })) {
         issues.push(`超出包络(${width}×${height} > ${cols}×${rows})`);
       }
       if (effectiveLoadKg != null && roundedWeight > effectiveLoadKg) issues.push(`超重(${roundedWeight}kg>${effectiveLoadKg}kg)`);
