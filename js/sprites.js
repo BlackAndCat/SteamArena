@@ -3707,6 +3707,34 @@ SA.SPR = (() => {
   // 双缸蓄力撞锤：punch 1 = 刚打出 → 0 = 已经蓄满（没贴身时一直是 0）
   const pistonHit = (pu) => (pu > 0.6 ? (pu - 0.6) / 0.4 : 0);
   const pistonCharge = (pu) => (pu > 0.6 ? 0 : 1 - pu / 0.6);
+  // 后坐以整像素绘制。只合并行程相同、炮口火光或白汽仍处在同一阶段的档位。
+  function recoilPose(id, k, start) {
+    const d = rcPx(id, k);
+    while (k > start && rcPx(id, k - 1) === d) k--;
+    return k;
+  }
+  // 战斗动作可能覆盖车间的八档后坐，必须看覆盖后的行程再合并。供弹帧只保留实际驱动的机构相位。
+  function shotPose(id, q) {
+    const k = q.k, f = q.f;
+    switch (id) {
+      case 'mg': case 'mg2':
+        q.k = recoilPose(id, k, k >= 6 ? 6 : k >= 4 ? 4 : k ? 1 : 0);
+        // 双嘴交替伸缩，喷汽三帧；离心炮转子停转时不看供弹。
+        if (id === 'mg2') q.f = k >= 4 ? f % 6 : k ? f % 2 : 0;
+        else if (k < 4) q.f = 0;
+        break;
+      case 'mg_s': case 'mg_heavy':
+        q.k = recoilPose(id, k, k >= 6 ? 6 : 0);
+        // 小机枪没有供弹槽，重机枪飞轮六帧一圈，活塞的奇数帧位置相同。
+        if (id === 'mg_s') q.f = 0;
+        else if (f % 2) q.f = f % 6;
+        break;
+      case 'mortar_s': q.k = recoilPose(id, k, 0); break;
+      case 'cannon_s': case 'cannon_m': case 'side_cannon': case 'mortar':
+        q.k = recoilPose(id, k, k >= 7 ? 7 : 0);
+        break;
+    }
+  }
   function quant(id, o, stage) {
     const q = {};
     // 正式工作相位来自战斗实例。图标与车间未传相位时保持收拢，不按墙钟循环开火。
@@ -3784,6 +3812,7 @@ SA.SPR = (() => {
     }
     // 仅战斗传入量化后的动作帧，原版、车间和图鉴仍用各自的静态画法。
     if (o.motion) Object.assign(q, o.motion);
+    if (q.k != null) shotPose(id, q);
     if (o.hs && id === 'mech_helm') q.hs = o.hs;   // 样机页指定头盔方案
     if (ARM_END[id]) {   // 骑士手臂：步伐摆动、近战出手、仰角、后坐
       if (id === 'knight_cannon' || id === 'knight_gun') { q.a = angQ(o.a, 0); const k = SA.Dyn.quant(o.recoil, 4); if (k) q.k = k; }
@@ -3965,15 +3994,28 @@ SA.SPR = (() => {
     let cv = pool.get(key);
     if (cv) pool.delete(key);
     else {
-      if (pool.size >= limit) pool.delete(pool.keys().next().value);
-      cv = document.createElement('canvas');
       const pd = padOf(id);
-      cv.width = f.w * S + pd.r + pd.l; cv.height = f.h * S + pd.t + (pd.b || BOT);
-      cv.ox = pd.l; cv.oy = pd.t;
+      const w = f.w * S + pd.r + pd.l, h = f.h * S + pd.t + (pd.b || BOT);
       // 着色紧接着读取像素，普通精灵直接用可读缓冲。旋转炮管和两件大型设备
       // 用原先的光栅化路径，保留斜边取样及半透明像素，战场主画布保持原设置。
       const readback = !q.a && id !== 'boiler_l' && id !== 'water_l';
-      ctx = cv.getContext('2d', readback ? { willReadFrequently: true } : undefined);
+      if (pool.size >= limit) {
+        const oldest = pool.keys().next().value, old = pool.get(oldest);
+        pool.delete(oldest);
+        // 已淘汰画布没有外部引用；样机自定义材质除外。只在尺寸与光栅方式相同时重用。
+        if (readback && !matPass && old.reusable && old.width === w && old.height === h) {
+          cv = old;
+          ctx = cv.getContext('2d');
+          ctx.reset();
+        }
+      }
+      if (!cv) {
+        cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        ctx = cv.getContext('2d', readback ? { willReadFrequently: true } : undefined);
+        cv.reusable = readback && !!ctx.reset && !matPass;
+      }
+      cv.ox = pd.l; cv.oy = pd.t;
       // 腿式光栅器已有原生像素。无需先画挂件、比对起伏机壳或走样机自定义材质时，直接在这份缓冲上色。
       const walker = id === 'quad' || id === 'biped';
       const anchor = walker && q.bd && q.part !== 'far' && q.part !== 'legs';

@@ -82,6 +82,24 @@ assert.notEqual(image('cannon', { a: -30 }), cold, '旧姿态应当让出缓存'
 SA.SPR.setMatPass(null);
 assert.notEqual(image('plate'), plate, '换材质处理器仍需清空原有精灵');
 
+// 动作帧覆盖静态后坐档。相同的像素行程能复用，喷嘴、白汽、活塞和炮口余焰的切换仍要重绘。
+const gun = (id, k, feed = 0, a = 0) => image(id, { recoil: .75, motion: { k }, feed, a });
+assert.equal(gun('mg2', 0, 0), gun('mg2', 0, 1));
+assert.notEqual(gun('mg2', 1, 0), gun('mg2', 1, 1));
+assert.equal(gun('mg2', 2, 1), gun('mg2', 3, 3));
+assert.notEqual(gun('mg2', 4, 1), gun('mg2', 4, 3));
+assert.equal(gun('mg2', 10, 1), gun('mg2', 10, 7));
+assert.notEqual(gun('mg', 3, 1), gun('mg', 4, 1));
+assert.notEqual(gun('mg', 6, 3), gun('mg', 6, 9));
+assert.equal(gun('mg_s', 2, 0), gun('mg_s', 5, 1));
+assert.notEqual(gun('mg_s', 5), gun('mg_s', 6));
+assert.equal(gun('mg_heavy', 7, 3), gun('mg_heavy', 8, 9));
+assert.notEqual(gun('mg_heavy', 7, 2), gun('mg_heavy', 7, 8));
+assert.equal(gun('cannon_s', 1), gun('cannon_s', 2));
+assert.notEqual(gun('cannon_s', 6), gun('cannon_s', 7));
+assert.notEqual(gun('cannon_s', 11), gun('cannon_s', 11, 0, 4));
+assert.notEqual(gun('cannon_heavy', 8), gun('cannon_heavy', 12));
+
 // 同一层只受自己这一侧的接地点影响。整车预览则必须保留前后两层的所有接地点。
 for (const [id, field, near, far] of [['quad', 'g4', [4, -2, 0, 0], [0, 0, -4, 2]], ['biped', 'g2', [4, 0], [0, -4]]]) {
   const pose = (part, ground) => image(id, { mt: 4, moving: true, gait: 1, bd: 2, part, [field]: ground });
@@ -100,15 +118,50 @@ assert.equal(locked('far', 2, 3), locked('far', 3, 3));
 assert.equal(locked('shell', 2, 3), locked('shell', 3, 4));
 assert.notEqual(locked('near', 2, 3), locked('near', 3, 3));
 assert.notEqual(locked('far', 2, 3), locked('far', 2, 4));
-const armor = image('plate'), standing = locked(null, 0, 0), lifted = locked(null, 0, 4);
+// 画布身份不能判断被淘汰的姿态有没有重新画。分别记录实际绘制次数和使用过的画布。
+SA.SPR.setMatPass(null);
+let draws = 0;
+const draw = SA.LEGLAB.Q6.draw;
+SA.LEGLAB.Q6.draw = (...args) => { draws++; return draw(...args); };
+const armor = image('plate'), standing = locked(null, 0, 0);
+const surfaces = new Set([standing, locked(null, 0, 4)]);
 for (let x = -12; x <= 12; x++) for (let y = 6; y < 11; y++) {
-  locked(null, x, y);
+  surfaces.add(locked(null, x, y));
   assert.equal(locked(null, 0, 0), standing);
 }
-assert.notEqual(locked(null, 0, 4), lifted);
+assert.equal(surfaces.size, 96, '只重用已离开缓存的同尺寸锁足画布');
+const before = draws;
+locked(null, 0, 4);
+assert.equal(draws, before + 1);
+locked(null, 0, 4);
+assert.equal(draws, before + 1);
+SA.LEGLAB.Q6.draw = draw;
 assert.equal(image('plate'), armor);
 SA.SPR.setMatPass(null);
 assert.notEqual(locked(null, 0, 0), standing);
+
+// 自定义材质回调可能在样机中保留旧画布，不能把下一次落脚画到原来的样本上。
+const samples = new Set();
+SA.SPR.setMatPass(cv => samples.add(cv));
+for (let x = 0; x < 100; x++) locked(null, x, 0);
+assert.equal(samples.size, 100);
+SA.SPR.setMatPass(null);
+
+// 缺少 reset 的浏览器走原有新建路径，不把上一姿势的透明边缘留在画面上。
+context.document.createElement = tag => {
+  const el = make(tag);
+  if (tag === 'canvas') {
+    const ctx = el.getContext('2d');
+    ctx.reset = undefined;
+    el.getContext = () => ctx;
+  }
+  return el;
+};
+const legacy = new Set();
+for (let x = 0; x < 100; x++) legacy.add(locked(null, x, 0));
+assert.equal(legacy.size, 100);
+context.document.createElement = make;
+SA.SPR.setMatPass(null);
 
 // 连成一排的中间节只有二档使用整条链带的序号。接缝、外观、掉链仍需独立命中。
 const track = { mt: 3, ri: 1, rn: 6, connL: true, connR: true, phase: 7 };
