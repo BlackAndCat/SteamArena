@@ -3412,7 +3412,7 @@ SA.S = (() => {
     return { ok: true, targets, cost: 0, ingots: {}, variant };
   }
 
-  // 将与蒸汽压路巨滚排斥格位（前 4 格与次前 3 格）重叠的非底盘部件安全退回库存。
+  // 将与蒸汽压路巨滚 3 格前大轮排斥格位重叠的非底盘部件安全退回库存。
   function clearRollerConflicts(v) {
     const res = SA.V.rollerReserved?.(v, true);
     if (!res?.set?.size) return [];

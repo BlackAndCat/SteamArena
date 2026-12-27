@@ -4543,7 +4543,7 @@ SA.Editor = (() => {
     }
     g.fillStyle = 'rgba(111,207,106,0.06)';
     for (let c = 0; c < K.COLS; c++) if (id && O[K.ROWS - 1][c]) g.fillRect(PADX + c * C, 0, C, K.ROWS * C);
-    // 蒸汽压路巨滚排斥格位（前 4 格巨轮与次前 3 格大轮）：蓝图上以暖棕斜纹禁区提示不可放件。
+    // 蒸汽压路巨滚排斥格位（前 3 格齿轮大滚轮正上方 1×2 格）：蓝图上以暖棕斜纹禁区提示不可放件。
     const rollerZone = SA.V.rollerReserved?.(v);
     if (rollerZone?.cells?.length) {
       g.save();

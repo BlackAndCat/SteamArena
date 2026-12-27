@@ -45,8 +45,8 @@ SA.TRACK_VARIANTS = [
   {
     key: 'track:roller', id: 'track', look: 'roller', mt: 1, minCount: 2,
     name: '蒸汽压路巨滚', nameEn: 'Colossus Steamroller',
-    desc: '需至少 2 节履带成车：最前化为占 4 格高的超级巨轮、次前最右化为占 3 格高的大驱动轮并以粗传动带联动，巨轮占格不可放其他部件；撞击极强但射击散布大。',
-    descEn: 'Requires 2+ tracks: 4-cell front colossus wheel belt-driven by a 3-cell rear drive wheel (reserved wheel space blocks other parts); brutal ram power, poorer accuracy.',
+    desc: '需至少 2 节履带成车：最前化为占 3 格高的重型齿轮大滚轮（正上方占格不可放其他部件）；撞击极强但射击散布大。',
+    descEn: 'Requires 2+ tracks: front track becomes a 3-cell-tall toothed gear roller wheel (reserving space directly above it); brutal ram power, poorer accuracy.',
     bonuses: { ramDmg: 0.45, ramResist: 0.40, chassisHp: 0.35, armorAdd: 8, spreadCut: -0.22, moveSpreadCut: -0.25, speedMul: -0.10 },
   },
 ];

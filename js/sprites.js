@@ -3479,128 +3479,67 @@ SA.SPR = (() => {
           return;
         }
         if (o.lk === 'roller') {
-          // 蒸汽压路巨滚（双履带成车特化 · 传动带双巨轮形式）：
-          // ① 最前节（!Rr）：直径 94px（占完整 4 小格高 y-48..y+46）的超级铸铁巨轮 + 粗壮斜向大传动皮带连向次前大轮；
-          // ② 紧邻次前节（Rr && o.rn >= 2 && o.ri === o.rn - 2）：最右半边为直径 70px（占完整 3 小格高 y-24..y+46）的大驱动轮；
-          // ③ 更后方节（o.ri < o.rn - 2）：厚重后置压路驱动履带。
+          // 蒸汽压路巨滚（双履带成车特化 · 3 格高齿轮大滚轮）：
+          // ① 最前节（!Rr）：唯一一颗占 3 小格高（直径 70px，y-24..y+46）的重型硬朗齿轮大滚轮，
+          //    外缘为 12 齿棱角分明的梯形工业齿轮，轮面为简洁厚重的同心圆环 + 中心圆点；
+          // ② 其余后方履带节（Rr）：简洁沉稳的蒸汽压路机后置重载牵引履带。
           const bx0 = L ? x : x + 2, bx1 = Rr ? x + C : x + C - 2;
-          const isSecond = !!Rr && (o.rn >= 2) && (o.ri === o.rn - 2);
           if (!Rr) {
-            // 底部厚重承力大梁衔接后段
-            box(L ? x : x + 4, y + 6, L ? 28 : 24, 10, IRON);
-            R((L ? x : x + 4) + 1, y + 7, (L ? 28 : 24) - 2, 2, P.iron[4]);
-            // 4 小格高超级巨轮：中心 (x+28, y-1)，半径 47px（从地面 y+46 耸立到 y-48，占满 4 小格高！）
-            const dcx = x + 28, dcy = y - 1, dr = 47;
-            // 外圈厚实铸铁巨轮面
-            disc(dcx, dcy, dr, P.dark[0]);
-            disc(dcx, dcy, dr - 2, P.iron[1]);
-            disc(dcx, dcy, dr - 4, P.iron[2]);
-            disc(dcx - 1, dcy - 1, dr - 6.5, P.iron[3]);
-            // 20 道随相位滚动的巨型防滑压路凸齿
-            for (let i = 0; i < 20; i++) {
-              const a = ang + i * Math.PI * 2 / 20;
-              const tx = Math.round(dcx + Math.cos(a) * (dr - 1));
-              const ty = Math.round(dcy + Math.sin(a) * (dr - 1));
-              R(tx - 2, ty - 2, 4, 4, P.dark[0]);
-              R(tx - 1, ty - 1, 2, 2, i % 2 ? P.iron[4] : P.brass[2]);
-            }
-            // 深沉轮腔 + 双层同心铆接大钢环
-            disc(dcx, dcy, dr - 8.5, P.dark[1]);
-            disc(dcx, dcy, 33, P.iron[0]); disc(dcx, dcy, 31, P.iron[2]); disc(dcx, dcy, 27.5, P.dark[1]);
-            // 16 根粗壮放射状工字钢大辐条
-            for (let i = 0; i < 16; i++) {
-              const a = ang + i * Math.PI * 2 / 16;
-              const ix = Math.round(dcx + Math.cos(a) * 14), iy = Math.round(dcy + Math.sin(a) * 14);
-              const ox = Math.round(dcx + Math.cos(a) * (dr - 7.5)), oy = Math.round(dcy + Math.sin(a) * (dr - 7.5));
-              line(ix, iy, ox, oy, 4, P.dark[0]);
-              line(ix, iy, ox, oy, 2, i % 2 ? P.iron[3] : P.iron[2]);
-              if (i % 2 === 0) line(ix, iy, ox, oy, 1, P.iron[4]);
-            }
-            // 同心钢环黄铜铆钉圈
-            for (let i = 0; i < 16; i++) {
-              const a = ang + i * Math.PI * 2 / 16 + Math.PI / 16;
-              R(Math.round(dcx + Math.cos(a) * 29.5) - 1, Math.round(dcy + Math.sin(a) * 29.5) - 1, 2, 2, P.brass[3]);
-            }
-            // 同心大号黄铜前传动皮带轮盘（r = 16）
-            disc(dcx, dcy, 16, P.dark[0]);
-            disc(dcx, dcy, 14, P.brass[1]);
-            disc(dcx - 0.5, dcy - 0.5, 11.5, P.brass[2]);
-            // 若后方紧连着次前 3 格大驱动轮（L 为真），在最前景绘制绷紧的粗壮斜向大传动皮带！
+            // 后侧水平承重连接大梁（躲在大轮背后衔接后段履带，不遮挡正面轮盘）
             if (L) {
-              const bcx = x - 12, bcy = y + 11, br = 11, fr = 15;
-              const dx = dcx - bcx, dy = dcy - bcy, dist = Math.hypot(dx, dy) || 1;
-              const ux = dx / dist, uy = dy / dist;
-              const nx = -uy, ny = ux;
-              // 上下两根斜向紧绷重型皮带（皮革暗棕 + 滚动黄铜铆钉扣）
-              const beltSeg = (x0, y0, x1, y1, dirSign) => {
-                line(Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1), 6, P.dark[0]);
-                line(Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1), 4, P.leather[1]);
-                line(Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1), 2, P.leather[2]);
-                const steps = 9;
-                for (let i = 0; i < steps; i++) {
-                  const u = ((i + (dirSign > 0 ? ph : 24 - ph) / 24 * 3) % steps) / steps;
-                  const rx = Math.round(x0 + (x1 - x0) * u), ry = Math.round(y0 + (y1 - y0) * u);
-                  R(rx - 1, ry - 1, 2, 2, P.brass[3]);
-                }
-              };
-              // 上边传动带（朝前滚动）与下边传动带（回程滚动）
-              beltSeg(bcx + nx * br, bcy + ny * br, dcx + nx * fr, dcy + ny * fr, 1);
-              beltSeg(bcx - nx * br, bcy - ny * br, dcx - nx * fr, dcy - ny * fr, -1);
-              // 后 3 格大轮外侧黄铜主动皮带轮盘 + 轴心螺栓帽（紧贴皮带左端）
-              disc(bcx, bcy, br + 1.2, P.dark[0]);
-              disc(bcx, bcy, br - 0.8, P.brass[1]);
-              disc(bcx, bcy, br - 2.8, P.brass[2]);
-              disc(bcx, bcy, 4.5, P.dark[0]); disc(bcx, bcy, 3, P.brass[3]);
-              // 双轮轴心之间的粗壮斜向钢拉杆
-              line(bcx, bcy, dcx, dcy, 5, P.dark[0]);
-              line(bcx, bcy, dcx, dcy, 3, P.iron[3]);
-              line(bcx, bcy - 1, dcx, dcy - 1, 1, P.iron[4]);
+              box(x, y + 6, 26, 10, IRON);
+              R(x + 1, y + 7, 24, 2, P.iron[4]);
             }
-            // 前巨轮中心大号黄铜法兰轴承帽（压在传动带与拉杆最前方）
-            disc(dcx, dcy, 9.5, P.dark[0]);
-            disc(dcx, dcy, 7.6, P.brass[1]);
-            disc(dcx - 0.5, dcy - 0.5, 5.8, P.brass[2]);
-            disc(dcx - 1, dcy - 1, 3, P.brass[3]);
-            for (let i = 0; i < 6; i++) {
-              const a = ang + i * Math.PI / 3;
-              px(Math.round(dcx + Math.cos(a) * 5.6), Math.round(dcy + Math.sin(a) * 5.6), P.dark[0]);
+            // 3 小格高齿轮大滚轮：圆心 (x+26, y+11)，外齿顶半径 35px（y-24..y+46 正好 3 小格高），齿根半径 30.2px
+            const dcx = x + 26, dcy = y + 11, rOuter = 35, rRoot = 30.2, teeth = 12;
+            const step = Math.PI * 2 / teeth;
+            // 用逐像素有向光照光栅器绘制 12 齿硬朗棱角工业大齿轮轮廓（统一金属材质色阶、深黑外描边）
+            K5.shape((px0, py0) => {
+              const dx = px0 - dcx, dy = py0 - dcy;
+              const d = Math.hypot(dx, dy);
+              if (d > rOuter) return false;
+              if (d <= rRoot) return true;
+              const a = Math.atan2(dy, dx) - ang;
+              const u = (((a % step) + step) % step) / step; // 0..1 单个齿周期
+              const v = Math.abs(u - 0.5) * 2; // 0 = 齿正中, 1 = 齿槽正中
+              let rLim;
+              if (v <= 0.34) rLim = rOuter; // 平直有棱角的齿顶
+              else if (v >= 0.54) rLim = rRoot; // 清晰宽阔的齿槽底
+              else rLim = rOuter - (rOuter - rRoot) * ((v - 0.34) / 0.20); // 硬朗梯形斜齿腰
+              return d <= rLim;
+            }, dcx - rOuter - 2, dcy - rOuter - 2, dcx + rOuter + 2, dcy + rOuter + 2, IRONL);
+
+            // 简洁大气的多层同心圆轮盘面（取消密集辐条与横幅）：
+            // ① 外缘深凹槽圆环：将齿轮外环与主铸铁轮盘干脆切分
+            disc(dcx, dcy, 27.4, P.dark[0]);
+            disc(dcx, dcy, 25.8, P.dark[1]);
+            // ② 宽厚实心主金属盘面（柔和左上高光 / 右下暗影）
+            disc(dcx, dcy, 24.4, P.iron[1]);
+            disc(dcx - 0.8, dcy - 0.8, 22.8, P.iron[2]);
+            // 主盘面 4 颗稀疏沉头旋转孔（90° 对称，低调不显密，行驶时清晰呈现滚动感）
+            for (let i = 0; i < 4; i++) {
+              const a = ang + i * Math.PI / 2;
+              const hx = Math.round(dcx + Math.cos(a) * 21);
+              const hy = Math.round(dcy + Math.sin(a) * 21);
+              disc(hx, hy, 1.8, P.dark[0]);
+              px(hx + 1, hy + 1, P.iron[3]);
             }
-          } else if (isSecond) {
-            // 紧邻次前节：左半边（cB）为重型后驱动桥与托轮，最右半边（cB+1）为占 3 小格高的 70px 大驱动轮！
-            box(bx0, y + 5, 24, 11, IRON);
-            R(bx0 + 1, y + 6, 22, 2, P.iron[4]);
-            // 左半边紧凑重型辅助驱动轮与短承托链
-            for (let cx = bx0; cx < x + 26; cx++) {
-              const lit = ((cx + ph) & 3) < 2;
-              R(cx, y + 22, 1, 3, P.dark[0]); R(cx, y + 23, 1, 1, lit ? P.iron[4] : P.iron[2]);
-              R(cx, y + 42, 1, 4, P.dark[0]); R(cx, y + 43, 1, 2, lit ? P.iron[3] : P.iron[1]);
-            }
-            disc(x + 10, y + 33, 9.5, P.dark[0]); disc(x + 10, y + 33, 7.6, P.iron[2]); disc(x + 10, y + 33, 3, P.brass[2]);
-            // 右半边：3 小格高大驱动轮（中心 x+36, y+11，半径 35px，直径 70px 从地面 y+46 耸立至 y-24！）
-            const rcx = x + 36, rcy = y + 11, rr = 35;
-            disc(rcx, rcy, rr, P.dark[0]);
-            disc(rcx, rcy, rr - 2, P.iron[1]);
-            disc(rcx, rcy, rr - 4, P.iron[2]);
-            disc(rcx - 1, rcy - 1, rr - 6, P.iron[3]);
-            // 14 道滚动防滑凸齿
-            for (let i = 0; i < 14; i++) {
-              const a = ang + i * Math.PI * 2 / 14;
-              const tx = Math.round(rcx + Math.cos(a) * (rr - 1));
-              const ty = Math.round(rcy + Math.sin(a) * (rr - 1));
-              R(tx - 2, ty - 2, 4, 4, P.dark[0]);
-              R(tx - 1, ty - 1, 2, 2, i % 2 ? P.iron[4] : P.brass[2]);
-            }
-            // 内腔 + 同心加强钢环 + 12 根大辐条
-            disc(rcx, rcy, rr - 8, P.dark[1]);
-            disc(rcx, rcy, 22, P.iron[0]); disc(rcx, rcy, 20, P.iron[2]); disc(rcx, rcy, 17, P.dark[1]);
-            for (let i = 0; i < 12; i++) {
-              const a = ang + i * Math.PI * 2 / 12;
-              line(Math.round(rcx + Math.cos(a) * 8), Math.round(rcy + Math.sin(a) * 8), Math.round(rcx + Math.cos(a) * (rr - 7)), Math.round(rcy + Math.sin(a) * (rr - 7)), 3, P.dark[0]);
-              line(Math.round(rcx + Math.cos(a) * 8), Math.round(rcy + Math.sin(a) * 8), Math.round(rcx + Math.cos(a) * (rr - 7)), Math.round(rcy + Math.sin(a) * (rr - 7)), 1, i % 2 ? P.iron[4] : P.iron[3]);
-            }
-            disc(rcx, rcy, 9, P.dark[0]); disc(rcx, rcy, 7, P.brass[2]); disc(rcx, rcy, 3.5, P.brass[3]);
+            // ③ 中层同心亮金属加强环
+            disc(dcx, dcy, 17.6, P.dark[0]);
+            disc(dcx, dcy, 16.2, P.iron[3]);
+            disc(dcx - 0.5, dcy - 0.5, 15.2, P.iron[4]);
+            disc(dcx, dcy, 13.8, P.dark[0]);
+            // ④ 内层同心深铁盘
+            disc(dcx, dcy, 12.4, P.iron[1]);
+            disc(dcx - 0.5, dcy - 0.5, 11.0, P.iron[2]);
+            // ⑤ 黄铜同心轴套环 + 正中圆点
+            disc(dcx, dcy, 7.4, P.dark[0]);
+            disc(dcx, dcy, 6.0, P.brass[1]);
+            disc(dcx - 0.5, dcy - 0.5, 4.8, P.brass[2]);
+            disc(dcx, dcy, 2.8, P.dark[0]);
+            disc(dcx, dcy, 1.8, P.brass[3]);
           } else {
-            // 更靠后的第 3+ 节：厚重蒸汽压路机后置重载履带与双大驱动铁轮组
+            // 后方所有履带节：沉稳厚重的蒸汽压路机后置重载履带与双实心同心圆铁轮
             box(bx0, y + 5, bx1 - bx0, 11, IRON);
             R(bx0 + 1, y + 6, bx1 - bx0 - 2, 2, P.iron[4]);
             for (let cx = bx0; cx < bx1; cx++) {
@@ -3609,12 +3548,14 @@ SA.SPR = (() => {
               R(cx, y + 42, 1, 4, P.dark[0]); R(cx, y + 43, 1, 2, lit ? P.iron[3] : P.iron[1]);
             }
             for (const wx of [x + 12, x + 36]) {
-              disc(wx, y + 32, 11.2, P.dark[0]); disc(wx, y + 32, 9.2, P.iron[2]); disc(wx, y + 32, 7.4, P.iron[3]);
-              for (let i = 0; i < 8; i++) {
-                const a = ang + i * Math.PI / 4;
-                line(wx, y + 32, Math.round(wx + Math.cos(a) * 8), Math.round(y + 32 + Math.sin(a) * 8), 1, P.dark[0]);
-              }
-              disc(wx, y + 32, 3.6, P.brass[1]); disc(wx, y + 32, 2, P.brass[3]);
+              disc(wx, y + 32, 11.2, P.dark[0]);
+              disc(wx, y + 32, 9.2, P.iron[2]);
+              disc(wx, y + 32, 6.8, P.dark[0]);
+              disc(wx, y + 32, 5.6, P.iron[3]);
+              disc(wx, y + 32, 3.4, P.dark[0]);
+              disc(wx, y + 32, 2.2, P.brass[2]);
+              // 低调的单点旋转标记
+              px(Math.round(wx + Math.cos(ang) * 7.6), Math.round(y + 32 + Math.sin(ang) * 7.6), P.dark[0]);
             }
           }
           return;
@@ -3737,7 +3678,7 @@ SA.SPR = (() => {
   const BOT = 14;   // 精灵底下留的空：悬挂伸长时轮子 / 脚落到格子下面也画得下
   const LEFT = 16;  // 精灵左边留的空：蜘蛛腿往后张的脚伸到格子外面也画得下
   // 四足整件的腿张得很开（脚离机身 ±步幅 + 伸出量），膝盖也高过机身：画布四周多留边
-  const PAD = { quad: { l: 56, t: 44, r: 64 }, biped: { l: 48, t: 24, r: 56 }, track: { l: 36, t: 54, r: 36, b: 14 }, boiler_s: { l: 16, t: 40, r: 32 }, stabilizer: { l: 16, t: 16, r: 32, b: 50 }, mine_layer: { l: 28, t: 16, r: 32 } };   // 驻锄向下两格，舷门向车尾一格，履带为夸张驻锄/4格巨滚+斜向传动带/钻头留足边缘。
+  const PAD = { quad: { l: 56, t: 44, r: 64 }, biped: { l: 48, t: 24, r: 56 }, track: { l: 36, t: 36, r: 36, b: 14 }, boiler_s: { l: 16, t: 40, r: 32 }, stabilizer: { l: 16, t: 16, r: 32, b: 50 }, mine_layer: { l: 28, t: 16, r: 32 } };   // 驻锄向下两格，舷门向车尾一格，履带为夸张驻锄/3格齿轮大滚轮/钻头留足边缘。
   const padOf = (id) => PAD[id] || { l: LEFT, t: TOP, r: 32 };
   const angQ = (a, rest) => Math.round((a == null ? rest : a) / 2) * 2;   // 仰角按 2° 一档缓存
   // 悬挂偏移按整像素缓存；没有偏移就不写进键里（和原来的缓存一致）

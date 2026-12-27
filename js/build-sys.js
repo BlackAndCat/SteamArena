@@ -222,3 +222,4 @@ SA.BUILD_SYS += '+track-6-distinct-branches-screw-rhomboid-roller-scissor'; // �
 SA.BUILD_SYS += '+track-oneclick-all-free-balanced-refit-auto-sync'; // 履带升材与降级改为一键升级/降级全车履带；全部底盘分支改装免费、保持原材质且含平衡的优缺点取舍；新装履带/四足自动继承车上已有型号，拆回库存不割裂。
 SA.BUILD_SYS += '+colossus-steamroller-2tracks-remove-scissor'; // 取消液压剪叉高架履；蒸汽压路巨滚改制为至少2节履带成车的重型冲撞巨轮（冲撞+45%/反震-40%/底盘耐久+35%，拆至1节自动退回标准履带）。
 SA.BUILD_SYS += '+roller-4cell-front-3cell-rear-reserved-space'; // 蒸汽压路巨滚严格锁定最前4格高巨轮（上方2×2）与次前最右3格高大驱动轮（上方1×1）为排斥禁放区，禁止其他部件落入并在改装/加长时自动无损退库。
+SA.BUILD_SYS += '+roller-single-3cell-gear-wheel-reserved'; // 蒸汽压路巨滚改为单一前3格高齿轮大滚轮，仅锁定最前节履带正上方1×2格为排斥禁放区。

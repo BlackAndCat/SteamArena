@@ -849,7 +849,7 @@ SA.V = (() => {
 
   // 严格摆放：这个位置是否合规（能连上、不悬空）
   // 蒸汽压路巨滚（track:roller）巨轮排斥格位计算：
-  // 最前节履带占 4 小格高（上方额外排斥 2×2 格），紧挨其后的第二节履带最右一列占 3 小格高（上方额外排斥 1×1 格），这些格位不可放置其他任何部件。
+  // 最前节履带化为 3 小格高齿轮大滚轮，正上方 1 行共 2 小格不可放置其他任何部件。
   function rollerReserved(v, forceRoller = false) {
     const set = new Set(), cells = [];
     if (!v) return { set, cells };
@@ -867,13 +867,8 @@ SA.V = (() => {
       const k = `${r},${c}`;
       if (!set.has(k)) { set.add(k); cells.push({ r, c, kind }); }
     };
-    // 最前节履带（宽 2）正上方 2 行共 2×2 格被 4 格高超级巨轮占据
-    for (let dr = 1; dr <= 2; dr++) {
-      for (let dc = 0; dc < 2; dc++) addCell(front.r - dr, front.c + dc, 'front4');
-    }
-    // 紧挨在最前节左边的第二节履带，其最右列（front.c - 1）正上方 1 行被 3 格高大驱动轮占据
-    const second = tracks.find(x => x.r === front.r && x.c === front.c - 2);
-    if (second) addCell(second.r - 1, second.c + 1, 'rear3');
+    // 最前节履带（宽 2）正上方 1 行共 1×2 格被 3 格高齿轮大滚轮占据
+    for (let dc = 0; dc < 2; dc++) addCell(front.r - 1, front.c + dc, 'front3');
     return { set, cells };
   }
 
@@ -886,8 +881,8 @@ SA.V = (() => {
       for (let cc = c; cc < c + w; cc++) {
         if (res.set.has(`${rr},${cc}`)) {
           return SA.I18N?.lang === 'en'
-            ? 'Blocked by Colossus Steamroller giant wheels (4-cell front wheel & 3-cell drive wheel).'
-            : '该格位被蒸汽压路巨滚的大巨轮（前 4 格 / 次前 3 格）占据，不能放置其他部件。';
+            ? 'Blocked by Colossus Steamroller 3-cell front gear wheel.'
+            : '该格位被蒸汽压路巨滚的 3 格前大轮占据，不能放置其他部件。';
         }
       }
     }
@@ -1158,7 +1153,7 @@ SA.V = (() => {
       const best = runs.reduce((p, q) => (q.length > p.length ? q : p));
       for (const run of runs) if (run !== best) for (const x of run) flag('body', x.r, x.c, SA.Config.text("vehicle_82d980e8a835", `${M[id].name}`));
     }
-    // 蒸汽压路巨滚的 4 格前巨轮与 3 格次前大轮格位排斥一切非底盘部件。
+    // 蒸汽压路巨滚的 3 格前齿轮大轮格位排斥一切非底盘部件。
     const rollerRes = rollerReserved(v);
     if (rollerRes.set.size) {
       each(v, (cell, r, c, layer) => {
