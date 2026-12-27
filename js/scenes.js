@@ -75,13 +75,19 @@ SA.Scenes = (() => {
       for (let i = 0; i <= n; i++) { const k = i / n; rect(Math.round(x0 + (x1 - x0) * k - (th - 1) / 2), Math.round(y0 + (y1 - y0) * k - (th - 1) / 2), th, th, col); }
     };
     // 竖向抖动渐变：stops = [[y, 色]...]，相邻两色之间按 Bayer 过渡
-    const vgrad = (x0, x1, stops) => {
+    const vgrad = (stops) => {
       for (let i = 0; i < stops.length - 1; i++) {
         const [ya, ca] = stops[i], [yb, cb] = stops[i + 1];
         const lo = u32(ca), hi = u32(cb);
         for (let yy = ya; yy < yb; yy++) {
-          const mix = (yy - ya) / (yb - ya);
-          for (let xx = x0; xx < x1; xx++) put(xx, yy, bayer(xx, yy) < mix ? hi : lo);
+          if (yy < 0 || yy >= h) continue;
+          const row = Math.floor(yy) * w, mix = (yy - ya) / (yb - ya);
+          // 天空与河面铺满整行，Bayer 每四列重复。纯色色带直接填满，不逐点裁剪。
+          if (lo === hi) d.fill(lo, row, row + w);
+          else for (let x = 0; x < 4; x++) {
+            const color = bayer(x, yy) < mix ? hi : lo;
+            for (let j = row + x; j < row + w; j += 4) d[j] = color;
+          }
         }
       }
     };
@@ -260,7 +266,7 @@ SA.Scenes = (() => {
     const p = Pix(64, HZ + 160 - SKY0), seam = 12, st = [];
     // 一条条平的色带，只在交界处留 12px 抖动过渡（大面积整片抖动会像纱窗）
     stops.forEach(([y, c], i) => { if (i) st.push([y - SKY0 - seam, stops[i - 1][1]]); st.push([y - SKY0, c]); });
-    p.vgrad(0, 64, st.filter(([y], i) => i === 0 || y > st[i - 1][0]));
+    p.vgrad(st.filter(([y], i) => i === 0 || y > st[i - 1][0]));
     return p.done();
   }
   // 天空：64 宽的图案先铺成一张 2112 宽的整图（比镜头拉到最远时的视口还宽），每帧一次 drawImage，比图案填充快得多
@@ -1228,7 +1234,7 @@ SA.Scenes = (() => {
   // =====================================================================
   // 伦敦赛场面朝泰晤士河。把标志建筑压在同一段河湾，保留从西到东的次序。
   // 三张底图只在首次进入时绘制。追弹镜头越过赛棚后，近岸屋脊和水道才完整露出。
-  function london(S) {
+  function* london(S) {
     const width = TW * 2, river = 316, r = rng(1897);
     const p = Pix(width, 566, true), ink = '#434453', roof = '#485565', copper = '#638486';
     const stone = '#b18a69', sun = '#dcaf79', shade = '#755d59', glass = '#565060', lamp = '#f2c27d';
@@ -1249,6 +1255,7 @@ SA.Scenes = (() => {
       }
     }
     S.horizon = skyline.done();
+    yield;
     // 联排砖房。用连续檐线、侧墙、成组烟囱、阁楼窗和朝阳面区分街区。
     function houses(q, base, dark, size = 1) {
       const bricks = dark ? ['#624b4b', '#72544e', '#594955', '#776052'] : ['#976958', '#8b6460', '#ad805e', '#996958'];
@@ -1334,9 +1341,10 @@ SA.Scenes = (() => {
     p.rect(cx - 43, cy - 2, 86, 3, shade); p.rect(cx - 42, cy - 2, 83, 1, sun);
     facade(cx - 8, cy - 64, 17, 20); p.disc(cx, cy - 65, 9, roof, 6);
     p.rect(cx - 1, cy - 84, 2, 14, stone); p.rect(cx - 5, cy - 80, 10, 2, sun);
+    yield;
     // 泰晤士河与沿岸石堤。河灯倒影、烟囱的暗影都按各自的横坐标散开。
     p.rect(0, river - 4, width, 6, '#554955'); p.rect(0, river - 4, width, 1, sun);
-    p.vgrad(0, width, [[318, '#85767a'], [341, '#62717c'], [386, '#4f6070'], [566, '#414653']]);
+    p.vgrad([[318, '#85767a'], [341, '#62717c'], [386, '#4f6070'], [566, '#414653']]);
     for (let i = 0; i < 2700; i++) {
       const x = Math.floor(r() * width), y = 318 + Math.floor(r() * 83);
       // 远岸的水纹短密，近处的反光拉成长条。
@@ -1395,6 +1403,7 @@ SA.Scenes = (() => {
       }
     }
     S.far = p.done(); S.farY = 0;
+    yield;
     // 近岸有自己的视差，密集屋脊向下接到赛场所在的街道，仰拍时不会拉伸成条纹。
     const bank = Pix(width, 436, true), steel = '#303442';
     houses(bank, 92, true, 0.94);
@@ -1448,7 +1457,16 @@ SA.Scenes = (() => {
   // 中远景是游乐场（条纹帐篷、转着的摩天轮、螺旋滑梯塔）；中景是一圈木看台（人群起伏、挥帽子，顶上彩旗飘）；
   // 近景是前排观众的后脑勺和围绳，偶尔有彩纸飘过
   // =====================================================================
-  function buildQual() {
+  // 标题空闲时一次只画一层。若玩家已经开战，同步补齐同一个生成器，绝不重复画已完成的部分。
+  let qualLayers;
+  function buildQual(step = false) {
+    qualLayers ||= makeQual();
+    let result;
+    do { result = qualLayers.next(); } while (!step && !result.done);
+    if (result.done) qualLayers = null;
+    return result.value;
+  }
+  function* makeQual() {
     const S = { id: 'qual' };
     const C = {
       sky: [[SKY0, '#344765'], [44, '#405676'], [87, '#526885'], [122, '#686f8a'], [156, '#87788b'],
@@ -1472,7 +1490,9 @@ SA.Scenes = (() => {
       p.outline('#1c1e24');
       return p.done();
     })();
-    london(S);
+    yield;
+    yield* london(S);
+    yield;
     // 中远景：游乐场
     {
       const y0 = 240, p = Pix(TW, F0 - y0, true), r = rng(29), Y = (wy) => wy - y0, GL = 400;   // GL = 游乐场地面（被看台顶棚挡住，只露出上半截）
@@ -1529,7 +1549,15 @@ SA.Scenes = (() => {
       // 顶棚 + 立柱 + 花边
       base.rect(0, Y(384), TW, 6, C.wood[2]); base.rect(0, Y(384), TW, 1, C.wood[3]);
       for (let x = 0; x < TW; x++) { const sc = Y(390) + (x % 12 < 6 ? (x % 6 < 3 ? 2 : 3) : (x % 6 < 3 ? 3 : 2)); base.rect(x, Y(390), 1, sc - Y(390) + 1, Math.floor(x / 12) % 2 ? C.red[1] : C.cream[1]); }
-      for (let x = 0; x < TW; x++) for (let y = Y(394); y < standBot; y++) base.put(x, y, y < standTop ? C.wood[0] : (y - standTop) % 12 < 9 ? (bayer(x, y) < 0.25 ? C.wood[1] : C.wood[0]) : C.wood[1]);   // 看台背板：一排排台阶
+      // 台阶背板仅有两种木色，逐行铺底，再按四列周期补亮斑。
+      const dark = u32(C.wood[0]), light = u32(C.wood[1]);
+      for (let y = Y(394); y < standBot; y++) {
+        const step = y >= standTop && (y - standTop) % 12 >= 9;
+        base.pixels.fill(step ? light : dark, y * TW, (y + 1) * TW);
+        if (!step && y >= standTop) for (let x = 0; x < 4; x++) if (bayer(x, y) < 0.25) {
+          for (let i = x; i < TW; i += 4) base.pixels[y * TW + i] = light;
+        }
+      }
       for (let x = 20; x < TW; x += 104) { base.rect(x, Y(384), 4, standBot - Y(384), C.wood[2]); base.rect(x, Y(384), 1, standBot - Y(384), C.wood[3]); }
       // 台阶
       for (let row = 0; row < 6; row++) { const y = standTop + row * 12; base.rect(0, y + 10, TW, 2, C.wood[1]); base.rect(0, y + 10, TW, 1, C.wood[2]); }
@@ -1573,17 +1601,19 @@ SA.Scenes = (() => {
           for (let x = a; x < b; x++) { const k = (x - a) / (b - a), y = Y(356) + Math.round(Math.sin(k * Math.PI) * 18); p.put(x, y, C.wood[0]); if ((x - a) % 10 === 5) { const sw = (f + Math.floor(x / 10)) % 2; const col = [C.red[2], C.cream[2], C.navy[2]][Math.floor(x / 10) % 3]; for (let k2 = 0; k2 < 5; k2++) p.rect(x - 2 + Math.floor(k2 / 2) + sw * 0, y + 1 + k2, 5 - k2, 1, col); } }
         }
         // 两圈宽，圆筒采样跨接缝用
-        const [c2, x2] = mk(TW * 2, h0); x2.drawImage(p.done(), 0, 0); x2.drawImage(c2, 0, 0, TW, h0, TW, 0, TW, h0);
+        const [c2, x2] = mk(TW * 2, h0), frame = p.done();
+        x2.drawImage(frame, 0, 0); x2.drawImage(frame, TW, 0);
         frames.push(c2);
       }
       return { frames, count: seats.length, seed: audienceSeed, round };
     }
     S.standsY = 330;
+    S.fullStands = () => buildStands().frames;
     S.drawStands = (g, vw, oy, camx, t, opts) => {
       const sparse = opts?.qualifier != null;
       const round = Math.min(2, Number(/^qualifier:(\d+)$/.exec(opts?.stageKey)?.[1] || 0));
       if (sparse && (S.sparse?.seed !== audienceSeed || S.sparse.round !== round)) S.sparse = buildStands(round);
-      const frames = sparse ? S.sparse.frames : (S.stands ||= buildStands().frames);
+      const frames = sparse ? S.sparse.frames : (S.stands ||= S.fullStands());
       depthLayer(g, S, vw, oy, camx, 0.22, (lw, ly, lx, bottom) => {
         drum(g, frames[Math.floor(t * 3.5) % 4], S.standsY, lx, lw, ly, bottom);
       });
@@ -3282,31 +3312,24 @@ SA.Scenes = (() => {
 
   function blendSeam(dstCtx, dstX, src, srcX, h, half) {
     if (!dstCtx.getImageData) return;
-    const x0 = Math.max(0, dstX - half), x1 = Math.min(PANO_W, dstX + half), bw = x1 - x0;
-    if (bw <= 0 || h <= 0) return;
-    const sw = src.width;
-    const aImg = dstCtx.getImageData(x0, 0, bw, h);
-    const a = aImg.data;
-    // 取右侧源图在接缝前向左延续的一条，用 Bayer 抖动平滑过渡，保持像素画锐度。
-    const sx0 = ((srcX - (dstX - x0)) % sw + sw) % sw;
-    const [, tmpG] = mk(bw, h, true);
-    if (sx0 + bw <= sw) tmpG.drawImage(src, sx0, 0, bw, h, 0, 0, bw, h);
-    else {
-      const first = sw - sx0;
-      tmpG.drawImage(src, sx0, 0, first, h, 0, 0, first, h);
-      tmpG.drawImage(src, 0, 0, bw - first, h, first, 0, bw - first, h);
-    }
-    const b = tmpG.getImageData(0, 0, bw, h).data;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < bw; x++) {
-        const k = (x + 0.5) / bw;
-        if (k > bayer(x0 + x, y)) {
-          const idx = (y * bw + x) * 4;
-          a[idx] = b[idx]; a[idx + 1] = b[idx + 1]; a[idx + 2] = b[idx + 2]; a[idx + 3] = b[idx + 3];
+    // 右半条已经贴了同一张源图。仅取左侧延伸的像素，仍用原来整条缝的宽度算过渡比例。
+    const w = Math.min(half, dstX), x0 = dstX - w;
+    const prev = dstCtx.getImageData(x0, 0, w, h);
+    const dst = new Uint32Array(prev.data.buffer), ctx = src.getContext('2d');
+    const sx = ((srcX - w) % src.width + src.width) % src.width;
+    const blend = (from, x, n) => {
+      const strip = new Uint32Array(ctx.getImageData(from, 0, n, h).data.buffer);
+      for (let i = 0; i < n; i++) {
+        const k = (x + i + 0.5) / (w + half);
+        for (let row = 0; row < 4; row++) if (k > bayer(x0 + x + i, row)) {
+          for (let y = row; y < h; y += 4) dst[y * w + x + i] = strip[y * n + i];
         }
       }
-    }
-    dstCtx.putImageData(aImg, x0, 0);
+    };
+    const first = Math.min(src.width - sx, w);
+    blend(sx, 0, first);
+    if (first < w) blend(0, first, w - first);
+    dstCtx.putImageData(prev, x0, 0);
   }
 
   function panoTex(tex) {
@@ -3372,9 +3395,24 @@ SA.Scenes = (() => {
     }
   }
 
+  const SIDE_LAYERS = ['horizon', 'far', 'bank', 'mid2', 'mid'];
+  // 序战为固定满场。海选观众必须等开战后根据当轮种子另行生成。
+  function prepareOpening() {
+    if (!built.qual) {
+      built.qual = buildQual(true);
+      return true;
+    }
+    const S = built.qual;
+    if (!S.stands) { S.stands = S.fullStands(); return true; }
+    for (const key of SIDE_LAYERS) {
+      const tex = S[key];
+      if (tex?.width && tex.width < PANO_W && !tex._pano4) { panoTex(tex); return true; }
+    }
+    return false;
+  }
   function prepareSide(id) {
     const S = get(id);
-    for (const key of ['horizon', 'far', 'bank', 'mid2', 'mid']) {
+    for (const key of SIDE_LAYERS) {
       if (S[key] && S[key].width) panoTex(S[key]);
     }
   }
@@ -3638,5 +3676,5 @@ SA.Scenes = (() => {
   // 样机页挑色调用：废土的 A / B / C（游戏里不调用，默认 A）
   const looks = (id) => (id === 'waste' ? Object.entries(WASTE).map(([k, o]) => ({ id: k, name: o.name })) : []);
   function setLook(id, k) { if (id === 'waste' && WASTE[k]) wasteLook = k; }
-  return { pick, get, back, floor, front, fxBack, fxFront, barriers, beginAnimals, prepareSide, fxOn: () => fxOn, fxLevel: () => fxLevel, setFx, looks, setLook, NAMES };
+  return { pick, get, back, floor, front, fxBack, fxFront, barriers, beginAnimals, prepareSide, prepareOpening, fxOn: () => fxOn, fxLevel: () => fxLevel, setFx, looks, setLook, NAMES };
 })();

@@ -193,7 +193,7 @@ for (const z of [1, 1.6, 2, 2.4]) {
   assert(bank.y < 450 && bank.bottom >= 720, '高空追弹时缺少近岸街区');
 }
 
-// 前排锚定画框边缘，乡野和序战最多只露十六个像素；起伏路线保留自己的高度。
+// 乡野前排最多露十六个像素，序战前景只绘制彩纸，起伏路线保留自己的高度。
 const frontStart = src.indexOf('  function front(id, g,'), frontEnd = src.indexOf('\n  // 样机页', frontStart);
 let nearBottom, clip;
 const frontContext = { get: () => ({ skyZoom: 2, front(g, vw, vh) { nearBottom = vh; } }) };
@@ -204,12 +204,52 @@ assert.equal(nearBottom, 360);
 assert.equal(clip[3] * 2, 16);
 const qualStart = src.indexOf('    S.front =', src.indexOf('function buildQual'));
 const qualEnd = src.indexOf('    return S;', qualStart);
-const qualContext = { S: { skyZoom: 2, near: { width: 1248 }, heads: [] }, C: { near: '#111', red: [], cream: [], navy: [] },
-  nearLayer() {}, R() {}, SA: {} };
+let confetti = 0;
+const qualContext = { S: { skyZoom: 2 }, C: { red: [], cream: [], navy: [] },
+  R(g, x, y, w, h) { assert(w === 1 || w === 3); assert.equal(h, 2); confetti++; } };
 vm.runInNewContext(src.slice(qualStart, qualEnd), qualContext);
+clip = null;
 qualContext.S.front(frontG, 640, 360, 300, 0, 0);
-assert.equal(clip[3] * 2, 16);
-assert.equal(frontG.filter, 'blur(3px)');
+assert.equal(confetti, 12);
+assert.equal(clip, null);
+assert.equal(frontG.filter, undefined);
 frontContext.paint('waste', frontG, 1280, 800, 300, 0, 0, { groundAt() {} });
 assert.equal(nearBottom, 800);
-console.log('全场景景深、地面锚点、追弹连续性、气球遮挡及前排边缘限制通过');
+// 用正式场景构造器覆盖三条时序。中途点击必须接着同一组图层生成，不能从头再画，也不能暴露半成品。
+function prepare(before) {
+  const { SA, context } = require('./game-runtime').loadGame();
+  const make = context.document.createElement;
+  let canvases = 0;
+  context.document.createElement = tag => {
+    const el = make(tag);
+    if (tag === 'canvas') {
+      canvases++;
+      const g = el.getContext('2d');
+      g.createImageData = (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) });
+      el.getContext = () => g;
+    }
+    return el;
+  };
+  vm.runInContext(src, context);
+  const scene = SA.Scenes;
+  const advance = steps => {
+    for (let i = 0; i < steps; i++) if (!scene.prepareOpening()) break;
+  };
+  advance(before);
+  const arena = scene.get('qual');
+  assert(arena.far && arena.bank && arena.floor && arena.sky);
+  advance(20);
+  assert.equal(scene.prepareOpening(), false);
+  assert.equal(arena.stands.length, 4);
+  assert(!arena.sparse);
+  for (const key of ['horizon', 'far', 'bank', 'mid2']) assert(arena[key]._pano4);
+  const count = canvases;
+  assert.equal(scene.get('qual'), arena);
+  scene.prepareSide('qual');
+  assert.equal(canvases, count);
+  return count;
+}
+const cold = prepare(0);
+assert.equal(prepare(3), cold);
+assert.equal(prepare(20), cold);
+console.log('全场景景深、地面锚点、追弹连续性、前景与序战分步预热通过');

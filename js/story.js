@@ -579,9 +579,11 @@ SA.Story = (() => {
       return c;
     })();
     let raf = 0, t = 0, last = performance.now(), left = false, waiting = false;
+    let warmScene = fresh, warming = false;
     // 首次输入只接收一次。下载期间保留动态标题与原进度条，不提前退场或写入跳过进度。
     function whenReady(action, afterSave = false) {
       if (left || waiting) return;
+      if (!afterSave) warmScene = false;   // 跳过教学等操作将直达车间，不再生成序战场地。
       const ready = afterSave ? SA.titlePreview?.ready : SA.gameReady;
       if (!ready) return action();
       waiting = true;
@@ -598,8 +600,16 @@ SA.Story = (() => {
         if (!left) card.removeAttribute('aria-busy');
       });
     }
+    function nextLayer() {
+      if (warmScene && !left && SA.Scenes.prepareOpening()) window.requestIdleCallback(nextLayer);
+    }
     const frame = (now) => {
       if (left) return;
+      // 场景脚本到达后即可准备，不等车间。只在标题仍显示且浏览器空闲时推进。
+      if (warmScene && !warming && SA.Scenes?.prepareOpening && window.requestIdleCallback) {
+        warming = true;
+        window.requestIdleCallback(nextLayer);
+      }
       if (edit) edit.hidden = !canEditOpening();
       t += Math.min(0.05, (now - last) / 1000); last = now;
       g.imageSmoothingEnabled = false;
@@ -617,12 +627,11 @@ SA.Story = (() => {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    // 新档和旧档重开共用同一预备流程。标题先绘制，空闲时才生成序战看台，点击无需等待预取。
+    // 开场音乐仍等正式音效库到齐。旧档重开会刷新页面，不在旧页面构建看台。
     function prepareOpening() {
       if (SA.gameReady) { SA.gameReady.then(ok => { if (ok) prepareOpening(); }); return; }
       if (left) return;
       SA.Audio?.preloadOpeningMusic?.();
-      window.requestIdleCallback?.(() => { if (!left) SA.Scenes.get('qual'); });
     }
     // 正式读档如恢复了损坏存档，或其他标签页改变了进度和跳过资格，放弃排队输入并重建标题。
     if (preview) preview.ready.then(ok => {

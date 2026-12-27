@@ -319,3 +319,4 @@ SA.BUILD_VIS += '+leg-scanlines'; // 腿式底盘按行填充轮廓，直接在�
 SA.BUILD_VIS += '+entry-retry'; // 首屏入口与标题资源停滞时单独补取，仍在接收的配置不再按总时长中断。
 SA.BUILD_VIS += '+terrain-horizons'; // 按场地生成全景带；高抛平滑取景，补齐竖屏特写的车框中心坐标。
 SA.BUILD_VIS += '+sprite-surface-reuse'; // 合并画面相同的后坐与供弹姿态，同尺寸内部画布淘汰后重用。
+SA.BUILD_VIS += '+opening-scene-layers'; // 序战场地在标题空闲时分层准备，点击时复用已画图层，其他场地与车间专用脚本后置。
