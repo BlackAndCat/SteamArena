@@ -620,7 +620,7 @@ SA.Story = (() => {
     function whenReady(action, afterSave = false) {
       if (left || waiting) return;
       if (!afterSave) warmScene = false;   // 跳过教学等操作将直达车间，不再生成序战场地。
-      const ready = afterSave ? SA.titlePreview?.ready : SA.gameReady;
+      const ready = afterSave ? preview?.duelReady || SA.titlePreview?.ready : SA.gameReady;
       if (!ready) return action();
       waiting = true;
       const card = root.querySelector('.title-card');

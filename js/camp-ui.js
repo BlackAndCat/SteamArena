@@ -300,6 +300,16 @@ SA.CampUI = (() => {
       trial: { vehicle, seed: 48, selected: 'mg_s', pace: 1, terrainTest: true } };
   }
 
+  // 序战玩家固定驾驶履带车。女王号可由工作台重配，用与开战相同的关卡副本核对两层模块。
+  // 机甲头盔、骑士手臂与腿部挂件也使用腿式画笔，不能只看底盘或剩余耐久。
+  function openingNeedsLegs() {
+    let needed = false;
+    SA.V.each(stage(5, 5).vehicle, cell => {
+      if (/^(quad$|biped$|mech_|leg_|knight_)/.test(cell.id)) needed = true;
+    });
+    return needed;
+  }
+
   // 两场试驾用同一副履带。单人舱保证未选组不会自行开火，换组仍按正式驾驶员规则排队装填。
   // 只从固定清单造临时车，网址不接收任意蓝图、数值或存档。对手直接取关卡车的战斗副本。
   function feelTrial(round, version, opening = false) {
@@ -354,5 +364,5 @@ SA.CampUI = (() => {
       enemyName: queen.name, statMultipliers: { ...queen.statMultipliers, damage: 1 } });
   }
 
-  return { salvageDialog, unlockDialog, introIfNew, matChip, openingDuel: () => feelTrial(2, undefined, true), ...(!SA.RELEASE ? { devPanel, sandbox, drive, feelTrial, terrainTrial } : {}) };
+  return { salvageDialog, unlockDialog, introIfNew, matChip, openingNeedsLegs, openingDuel: () => feelTrial(2, undefined, true), ...(!SA.RELEASE ? { devPanel, sandbox, drive, feelTrial, terrainTrial } : {}) };
 })();

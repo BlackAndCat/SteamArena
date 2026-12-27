@@ -202,18 +202,24 @@ function initializeGame() {
     if (preview) {
       // 首屏只绘按钮和公告。正式读档后可以立即重开，须先补齐弹窗、齿轮与界面纹理。
       SA.PX.initTitle();
+      let openingReady = true;
       preview.ready = preview.ready.then(ok => {
         if (!ok) return false;
         try {
           SA.PX.init();
           SA.S.load();
           SA.Camp.backfill();
+          // 有些作者会替换序战女王号。读档后再检查两层装配，异常仍走同一恢复入口。
+          if (preview.duel && SA.S.d.opening?.phase === 'duel' && !SA.LEGLAB && SA.CampUI.openingNeedsLegs())
+            openingReady = SA.gameReady;
           return true;
         } catch (err) {
           showBootRecovery(err);
           return false;
         }
       });
+      // 只让开战按钮等腿式画法。引导会先等正式读档才执行后置脚本，不能让两者互相等待。
+      if (preview.duel) preview.duelReady = preview.ready.then(ok => ok && openingReady);
     } else {
       SA.PX.init();
       SA.S.load();

@@ -4360,7 +4360,9 @@ SA.SPR = (() => {
     const phase = dyn ? dyn.phase : (o.phase || 0);
     // 整件四足：dyn.phase 是步态角（战斗里按走过的距离 ÷ (4 × 步幅) 推进一圈），步幅跟着车速变；机身起伏按 quadBob
     const hasQuad = base.some(x => x && x.id === 'quad' && x.hp > 0), bipC = base.findIndex(x => x && x.id === 'biped'), hasBiped = bipC >= 0 && base[bipC].hp > 0;
-    const stride = (hasQuad ? SA.LEGLAB.quadStride : SA.LEGLAB.strideFor)(o.speed || 0), gaitA = Math.round(phase / (Math.PI * 2 / 12)) * (Math.PI * 2 / 12);
+    // 序战履带不使用步幅，腿式画法尚在下载时也能直接绘制。毁损底盘仍沿用原有步幅。
+    const stride = hasQuad ? SA.LEGLAB.quadStride(o.speed || 0) : SA.LEGLAB?.strideFor(o.speed || 0) ?? 0;
+    const gaitA = Math.round(phase / (Math.PI * 2 / 12)) * (Math.PI * 2 / 12);
     const runK = hasBiped && o.moving ? Math.round(SA.LEGLAB.bipedRun(o.speed || 0) * 4) / 4 : 0;   // 真双足：车速快了从走过渡到跑（4 档）
     // 逐脚支撑已经移动整个车架；旧场按步态下沉，新场的炮口和髋不再额外偏离规则坐标。
     const bd = o.gnd?.planted ? 0 : hasQuad ? SA.LEGLAB.quadBob({ mv: !!o.moving, a: gaitA, stride: Math.round(stride / 4) * 4 })

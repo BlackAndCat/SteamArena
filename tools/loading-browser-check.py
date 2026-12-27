@@ -98,7 +98,8 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 time.sleep(.04)
             relative = urllib.parse.urlsplit(self.path).path
             requests.append(relative)
-            if slow_workshop and relative == '/js/editor.js':
+            # 延迟腿式绘制和车间。序战双方使用履带，不能因未取得步幅函数而卡在开场。
+            if slow_workshop and relative in ('/js/legs.js', '/js/editor.js'):
                 workshop.wait(20)
             # 首次让公告在离开标题后才到，第二次让它在继续／重开按钮可用后才到。
             if slow_workshop and relative == '/config/notice.json' and requests.count(relative) <= 2:
@@ -186,7 +187,7 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                     if evaluate("SA.current==='battle' && !!document.querySelector('.bt-canvas-wrap canvas')"):
                         break
                     time.sleep(.05)
-                assert evaluate("SA.current==='battle' && !SA.Editor && !!SA.gameReady"), requests
+                assert evaluate("SA.current==='battle' && !SA.Editor && !SA.LEGLAB && !SA.Terrain && !!SA.gameReady"), requests
                 evaluate("loadingProbe.view.teardown(); loadingProbe.view.finishOpening()")
                 evaluate("const page=document.querySelector('button.opening-comic');page.click();"
                          "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
@@ -201,7 +202,8 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 state = evaluate('({url:location.href,state:document.readyState,probe:window.loadingProbe})')
                 raise AssertionError((state, requests[:10]))
             if slow_workshop:
-                assert evaluate("SA.current==='garage' && SA.S.d.opening.phase==='build' && !document.querySelector('.opening-comic')"
+                assert evaluate("SA.current==='garage' && !!SA.LEGLAB && !!SA.TerrainArt && !!SA.StoryDev?.before"
+                                " && SA.S.d.opening.phase==='build' && !document.querySelector('.opening-comic')"
                                 " && !loadingProbe.firstTitle.querySelector('.release-notice-button')")
             assert evaluate("location.href") == target
             metrics = evaluate("""(()=>({

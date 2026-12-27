@@ -217,8 +217,8 @@ async function check({ release = false, query = '', stored = null, english, fail
         assert(!downloaded.includes('js/editor.js') && !downloaded.includes('js/battle-view.js'));
       }
       if (first && release && file === 'js/battle.js') {
-        for (const name of ['editor', 'medals', 'rules-text', 'crest-px', 'terrain-scenes']) {
-          assert(!downloaded.includes('js/' + name + '.js'), '首访序战不应与车间和分段远景争用下载带宽');
+        for (const name of ['editor', 'medals', 'rules-text', 'crest-px', 'legs', 'terrain', 'terrain-art', 'terrain-scenes', 'story-dev', 'war-audio']) {
+          assert(!downloaded.includes('js/' + name + '.js'), '首访序战不应与车间、腿式画法及分段地形争用下载带宽');
         }
         // 序战的手势提示和散布讲解仍会查教学配置，必须随战斗脚本一起到达。
         assert(executed.includes('js/tutorial.js'));
