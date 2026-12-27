@@ -4489,7 +4489,7 @@ SA.Editor = (() => {
         const [x, y] = cellXY(r, c), f = SA.fp(cell.id);
         g.save();
         g.globalAlpha = pulse(t, 0.16, 0.3, 0.7);
-        SA.SPR.drawModule(g, cell.id, x, y, { t, mt: cell.mt || 1, heat: 0, water: 1 });
+        SA.SPR.drawModule(g, cell.id, x, y, { t, mt: cell.mt || 1, look: cell.look, heat: 0, water: 1 });
         g.globalAlpha = 0.75; g.strokeStyle = '#a1efaa'; g.lineWidth = 1;
         g.setLineDash([3, 3]); g.strokeRect(x + 1, y + 1, f.w * C - 2, f.h * C - 2);
         g.restore();

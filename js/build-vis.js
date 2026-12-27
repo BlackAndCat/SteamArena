@@ -280,3 +280,4 @@ SA.BUILD_VIS += '+bank-entries-all-screens-boot-progress'; // 车间顶栏、出
 SA.BUILD_VIS += '+pixel-royal-crests-wax-hull-doctrine-ui'; // 纯代码像素栅格重绘五级维多利亚盾徽、火漆御印与黄铜印章手把，全面去除资格证弹窗/飞信/档案册/车间常驻徽章的圆角与现代阴影；车间车体弹窗与模块悬浮卡片展示代码生成的流派加成与风味简介，材料页展示三轨配额明细。
 SA.BUILD_VIS += '+chassis-upgrade-modal-mat-downgrade-btn'; // 车间移除底盘加固裙板按钮，升材乌兹钢/以太合金取消确认弹窗并在旁新增「⬇ 降级·返料」按钮；履带与四足底部工具栏均接入像素风「⚙ 底盘升级/改装」专属弹窗（材料档位条、一键升降级、全底盘同步勾选及9款特殊底盘图鉴改装卡片）。
 SA.BUILD_VIS += '+aether6-max-rare-sell-lock-ui'; // 底盘升级档位条与五级资格证文案统一为以太合金（6阶）封顶，通关前库存乌兹钢与以太合金件的出售键显示「🔒 通关后可售」并提示装车降级返料路径。
+SA.BUILD_VIS += '+patrol-cannon-slender-sprite'; // 为巡机轻炮（trophy:garden.1）绘制独立纤瘦高脚像素炮身（窄架双斜柱+细长炮管+顶置细瞄具），并接通实车、车间、图标与战报外观透传。

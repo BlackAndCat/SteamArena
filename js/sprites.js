@@ -3070,6 +3070,62 @@ SA.SPR = (() => {
     // 小炮 1×1（卡隆短炮，2026-09-27 定稿）：只靠剪影，不放铆钉 / 散热口 / 压力表 / 包角铁（visual-rules §3.5）。
     // 长药室 17×15 撑满格子上半；炮组绕耳轴 (12,13) 转，炮口末端在耳轴前 24。只留方形固定螺栓 + 药室一道黄铜箍
     cannon_s(x, y, o) {
+      if (o.lk === 'patrol') {
+        // 巡机轻炮（trophy:garden.1）：高脚窄架 + 纤瘦长炮管 + 顶置细瞄具，给大俯角让位且一眼区分普通小炮。
+        R(x + 4, y + 21, 16, 3, P.dark[0]);
+        R(x + 5, y + 21, 14, 1, P.iron[3]);
+        R(x + 5, y + 22, 14, 1, P.dark[2]);
+        R(x + 6, y + 22, 1, 1, P.brass[2]);
+        R(x + 17, y + 22, 1, 1, P.brass[2]);
+        // 双细支架托至耳轴 (x+12, y+13)
+        R(x + 8, y + 14, 2, 7, P.dark[0]); R(x + 9, y + 14, 1, 7, P.iron[2]);
+        R(x + 14, y + 14, 2, 7, P.dark[0]); R(x + 14, y + 14, 1, 7, P.iron[3]);
+        // 俯仰细齿弧（黄铜点缀，呼应大俯角改造）
+        R(x + 10, y + 17, 4, 1, P.brass[1]); R(x + 11, y + 18, 2, 1, P.brass[3]);
+        gunShield(x + 19, y + 13, o.up, 3);
+        const d = rcPx('cannon_s', o.k);
+        turn(x + 12, y + 13, o.a, (X, Y) => {
+          const C = X + x + 12 - d, M = Y + y + 13, end = C + 28;
+          const col = (cx, t, b) => {
+            R(cx, t, 1, b - t + 1, P.iron[0]);
+            if (b - t > 1) {
+              R(cx, t + 1, 1, b - t - 1, P.iron[3]);
+              R(cx, t + 1, 1, 1, P.iron[4]);
+              if (b - t >= 4) R(cx, b - 1, 1, 1, P.iron[2]);
+            }
+          };
+          // 小巧细尾闩与尾柄
+          R(C - 11, M - 1, 2, 3, P.dark[0]);
+          R(C - 10, M - 1, 1, 2, P.iron[4]);
+          // 纤瘦紧凑药室（高仅 7px：M-3..M+3，彻底区隔普通小炮 15px 宽肚）
+          [2, 3, 3, 3, 3, 3, 3, 3, 3, 2].forEach((hh, i) => col(C - 9 + i, M - hh, M + hh));
+          // 药室后部一道细黄铜箍
+          R(C - 6, M - 3, 1, 7, P.brass[2]); R(C - 6, M - 2, 1, 2, P.brass[3]);
+          // 细长轻量化炮管（高仅 5px：M-2..M+2，笔直延伸至 C+28）
+          for (let i = C + 1; i < end - 3; i++) col(i, M - 2, M + 2);
+          // 炮管中段一道纤细黄铜箍 + 前段小加强环
+          R(C + 9, M - 3, 2, 7, P.brass[1]); R(C + 9, M - 2, 1, 5, P.brass[3]);
+          R(C + 18, M - 3, 1, 7, P.iron[0]); R(C + 18, M - 2, 1, 3, P.iron[4]);
+          // 精巧细小炮口箍
+          R(end - 3, M - 3, 3, 7, P.iron[0]);
+          R(end - 2, M - 2, 1, 5, P.iron[4]);
+          R(end - 1, M - 1, 1, 3, P.iron[2]);
+          R(end - 1, M, 1, 1, P.black);
+          // 顶部纤细黄铜瞄准小镜管（强化瘦长轻型精准炮气质）
+          R(C - 3, M - 4, 1, 1, P.dark[0]);
+          R(C + 4, M - 4, 1, 1, P.dark[0]);
+          R(C - 5, M - 6, 12, 2, P.dark[0]);
+          R(C - 4, M - 6, 10, 1, P.brass[3]);
+          R(C - 4, M - 5, 10, 1, P.brass[1]);
+          R(C + 6, M - 6, 1, 2, P.iron[4]);
+          // 开火瞬间炮口细火舌
+          if ((o.k || 0) >= 7) { R(end, M - 1, 4, 3, P.fire[3]); R(end + 4, M, 2, 1, P.fire[2]); }
+        });
+        // 精致 3×3 小黄铜耳轴栓
+        R(x + 11, y + 12, 3, 3, P.dark[0]);
+        R(x + 12, y + 13, 1, 1, P.brass[3]);
+        return;
+      }
       const T = CANNON_S_TIERS[(o.mt || 1) - 1];
       CANNON_S_MOUNT[T.m](x, y);
       gunShield(x + 21, y + 13, o.up, 4);
@@ -3370,7 +3426,7 @@ SA.SPR = (() => {
       case 'water': case 'tank_s': case 'tank_tall': q.lv = Math.round(29 * Math.max(0, Math.min(1, o.water == null ? 1 : o.water))); q.fr = Math.floor((o.t || 0) * 4) % 4; break;
       case 'copilot': q.lv = Math.floor((o.t || 0) * 1.5 + (o.seed || 0)) % 4; break;
       case 'cockpit': case 'cockpit_pair': case 'helmet': if (o.layer) { q.layer = o.layer; q.fr = Math.floor((o.t || 0) * 10) % 60; } break;   // 舱体静止；中层 / 前层的操纵件 6 秒一轮
-      case 'cannon': case 'cannon_m': case 'cannon_s': case 'cannon_heavy': case 'side_cannon': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 0); break;
+      case 'cannon': case 'cannon_m': case 'cannon_s': case 'cannon_heavy': case 'side_cannon': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 0); if (id === 'cannon_s' && o.look) q.lk = o.look; break;
       case 'mortar': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 55); break;
       case 'cannon_giant': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 75); break;   // 没有仰角（车间、图标）时按静止 75° 画
       case 'mg': case 'mg2': case 'mg_s': case 'mg_heavy': q.k = SA.Dyn.quant(o.recoil, 8); q.f = SA.Dyn.frame(o.feed, 12); q.a = angQ(o.a, 0); break;
@@ -3752,7 +3808,7 @@ SA.SPR = (() => {
           let above = null;
           if (r > 0) for (let k = c; k < c + w; k++) { const a = O[r - 1][k]; if (a && !SA.isRam(a.cell.id)) above = a.cell; }
           return {
-            t, heat: o.heat || 0, water: o.water, moving: o.moving, seed: r * 3 + c, bd, mt: cell.mt, up: cell.lv || 0, look: ['quad', 'biped'].includes(cell.id) ? cell.look : undefined,
+            t, heat: o.heat || 0, water: o.water, moving: o.moving, seed: r * 3 + c, bd, mt: cell.mt, up: cell.lv || 0, look: ['quad', 'biped', 'cannon_s'].includes(cell.id) ? (cell.look || SA.uniqueRule?.(cell)?.look) : undefined,
             workPhase: cell.workPhase || 0, quench: cell.quench || 0,   // 战斗状态只用于机构动作及熄火表现。
             armorTrait: cell.id === 'armor_heavy' ? (SA.armorTrait?.(cell) || '') : '',
             gnd: o.gnd && m.layer === 'chassis' ? o.gnd[`${r},${c}`] || [0, 0] : null,   // 悬挂：每格两个接地点各自上下（像素，正 = 往下伸）
