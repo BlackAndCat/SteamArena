@@ -277,3 +277,4 @@ SA.BUILD_VIS += '+release-notice-20261226-2'; // 更新标题页与院子版本�
 SA.BUILD_VIS += '+cat-beds-bank-repay-all-boss-hover-gold-shield'; // 商店材料页新增受猫猫模式控制的舒适猫窝（买齐3个全部小猫蜷窝睡觉不乱跑）；顶栏金钱/欠款直达银行弹窗并支持一键归还全部贷款；Boss驾驶舱悬停触发柔和金色护盾微闪烁与简洁悬浮小字「Boss 保护」。
 SA.BUILD_VIS += '+cat-beds-stow-redeploy-btn'; // 商店材料页猫窝卡片新增「收起 / 重新部署」一键切换按钮，收起后小猫恢复自由乱跑。
 SA.BUILD_VIS += '+bank-entries-all-screens-boot-progress'; // 车间顶栏、出战黑板右上角、院子与设置弹窗全面补齐可一眼点击的银行/还款入口并实时同步余额与欠款，提高弹窗层级避免遮挡；升级启动加载进度条、慢网重试提示、崩溃恢复面板及标题页大齿轮离屏缓存。
+SA.BUILD_VIS += '+pixel-royal-crests-wax-hull-doctrine-ui'; // 纯代码像素栅格重绘五级维多利亚盾徽、火漆御印与黄铜印章手把，全面去除资格证弹窗/飞信/档案册/车间常驻徽章的圆角与现代阴影；车间车体弹窗与模块悬浮卡片展示代码生成的流派加成与风味简介，材料页展示三轨配额明细。

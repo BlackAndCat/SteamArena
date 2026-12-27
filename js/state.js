@@ -155,11 +155,11 @@ SA.S = (() => {
       crest: 'assets/crest-lv2.png',
       name: '蒸汽技师执照', nameEn: 'Steam Technician License',
       seal: '黄铜卡尺盾徽', sealEn: 'Brass Caliper Crest',
-      giftHull: 'wellington', money: 260, ingots: { wootz: 2 }, unlockMat: 3,
+      giftHull: 'wellington', money: 260, ingots: { wootz: 1 }, unlockMat: 3,
       expandCap: 6, wootzQuota: 4, aetherQuota: 0,
       condText: '通过 3 场海选赛出线（或击败第 6 场「煤灰寡妇」）', condTextEn: 'Clear 3 Qualifiers (or defeat Stage 6 Soot Widow)',
-      perks: ['提前解锁【钢】材质锻造', '免费获赠 T2 制式车体「威灵顿型」', '奖励 £260 与 乌兹钢锭 ×2', '解锁商店「材料页」（乌兹钢锭限购 4 块）与扩增空间上限（6 格）'],
-      perksEn: ['Early unlock: Steel material forging', 'Free T2 Standard Hull: Wellington', 'Grant £260 & 2 Wootz Ingots', 'Unlocks Shop Materials tab (Wootz quota: 4) & 6 space expansion slots'],
+      perks: ['提前解锁【钢】材质锻造', '免费获赠 T2 制式车体「威灵顿型」', '奖励 £260 与 乌兹钢锭 ×1', '解锁商店「材料页」（基础配额：乌兹钢 +4）与扩增空间上限（6 格）'],
+      perksEn: ['Early unlock: Steel material forging', 'Free T2 Standard Hull: Wellington', 'Grant £260 & 1 Wootz Ingot', 'Unlocks Shop Materials tab (base Wootz +4) & 6 space expansion slots'],
       check: (cWins, _hWins, _done, qualified) => !!qualified || cWins >= 4,
     },
     {
@@ -167,11 +167,11 @@ SA.S = (() => {
       crest: 'assets/crest-lv3.png',
       name: '首席工程师执照', nameEn: 'Chief Engineer Charter',
       seal: '精钢冠冕盾徽', sealEn: 'Steel Crown Crest',
-      giftHull: 'royal_sovereign', money: 450, ingots: { wootz: 3, aether: 1 }, unlockMat: 4,
+      giftHull: 'royal_sovereign', money: 450, ingots: { wootz: 2, aether: 1 }, unlockMat: 4,
       expandCap: 9, wootzQuota: 10, aetherQuota: 3,
       condText: '击败第 10 场「码头齐射」（或冠军 4 胜且荣誉 6 胜）', condTextEn: 'Defeat Stage 10 (Dock Broadside) or 4 Crown + 6 Honor wins',
-      perks: ['提前解锁【镀镍】材质锻造', '免费获赠 T3 制式车体「皇家君主型」', '奖励 £450、乌兹钢锭 ×3 与 以太结晶 ×1', '商店材料页扩容（乌兹钢 10 / 首批以太 3）与扩增空间上限（9 格）'],
-      perksEn: ['Early unlock: Nickel-Plated material forging', 'Free T3 Standard Hull: Royal Sovereign', 'Grant £450, 3 Wootz & 1 Aether Crystal', 'Expands Shop Materials (Wootz 10 / Aether 3) & 9 space expansion slots'],
+      perks: ['提前解锁【镀镍】材质锻造', '免费获赠 T3 制式车体「皇家君主型」', '奖励 £450、乌兹钢锭 ×2 与 以太结晶 ×1', '商店材料基础配额提升（乌兹钢 10 / 首批以太 3）与扩增空间上限（9 格）'],
+      perksEn: ['Early unlock: Nickel-Plated material forging', 'Free T3 Standard Hull: Royal Sovereign', 'Grant £450, 2 Wootz & 1 Aether Crystal', 'Raises base Shop Materials (Wootz 10 / Aether 3) & 9 space expansion slots'],
       check: (cWins, hWins) => cWins >= 5 || (cWins >= 4 && hWins >= 6),
     },
     {
@@ -180,10 +180,10 @@ SA.S = (() => {
       name: '皇家特许匠师证', nameEn: 'Royal Master Artificer',
       seal: '乌兹钢双翼盾徽', sealEn: 'Wootz Winged Crest',
       giftHull: 'nelson', money: 750, ingots: { wootz: 3, aether: 2 }, unlockMat: 5,
-      expandCap: 12, wootzQuota: 20, aetherQuota: 10,
+      expandCap: 12, wootzQuota: 16, aetherQuota: 7,
       condText: '击败第 16 场「黄铜公爵」（或冠军 5 胜且荣誉 10 胜）', condTextEn: 'Defeat Stage 16 (Brass Duke) or 5 Crown + 10 Honor wins',
-      perks: ['提前解锁【乌兹钢】材质锻造', '免费获赠 T4 巨型制式车体「纳尔逊型」', '奖励 £750、乌兹钢锭 ×3 与 以太结晶 ×2', '商店材料页高额配额（乌兹钢 20 / 以太 10）与扩增空间上限（12 格）'],
-      perksEn: ['Early unlock: Wootz Steel material forging', 'Free T4 Heavy Hull: Nelson', 'Grant £750, 3 Wootz & 2 Aether Crystals', 'High Shop Material quotas (Wootz 20 / Aether 10) & 12 space expansion slots'],
+      perks: ['提前解锁【乌兹钢】材质锻造', '免费获赠 T4 巨型制式车体「纳尔逊型」', '奖励 £750、乌兹钢锭 ×3 与 以太结晶 ×2', '商店材料基础配额封顶（乌兹钢 16 / 以太 7，可叠加赛程与技能）与 12 格扩增'],
+      perksEn: ['Early unlock: Wootz Steel material forging', 'Free T4 Heavy Hull: Nelson', 'Grant £750, 3 Wootz & 2 Aether Crystals', 'Top base Shop Materials (Wootz 16 / Aether 7, stacks with progress & skills) & 12 slots'],
       check: (cWins, hWins) => cWins >= 6 || (cWins >= 5 && hWins >= 10),
     },
     {
@@ -194,8 +194,8 @@ SA.S = (() => {
       giftHull: 'royal_free_frame', money: 1200, ingots: { wootz: 4, aether: 4 }, unlockMat: 7,
       expandCap: 20, wootzQuota: 999, aetherQuota: 999,
       condText: '击败最终卫冕冠军「维多利亚女王号」登顶', condTextEn: 'Defeat Queen Victoria to claim the Grand Championship',
-      perks: ['解锁终极【以太合金·进阶】材质锻造', '获颁「皇家工程院自由蓝图」', '奖励 £1,200、乌兹钢锭 ×4 与 以太结晶 ×4', '商店「材料页」全材料不限量采购与全额扩增空间上限（20 格）'],
-      perksEn: ['Unlocks ultimate Aether Alloy Plus forging', 'Grants Royal Engineering Free Blueprint', 'Grant £1,200, 4 Wootz & 4 Aether Crystals', 'Unlimited Shop Materials & full 20 space expansion slots'],
+      perks: ['解锁终极【以太合金·进阶】材质锻造', '获颁「皇家工程院自由蓝图」', '奖励 £1,200、乌兹钢锭 ×4 与 以太结晶 ×4', '商店「材料页」全材料 ∞ 不限量采购与全额扩增空间上限（20 格）'],
+      perksEn: ['Unlocks ultimate Aether Alloy Plus forging', 'Grants Royal Engineering Free Blueprint', 'Grant £1,200, 4 Wootz & 4 Aether Crystals', 'Unlimited Shop Materials (∞) & full 20 space expansion slots'],
       check: (_cWins, _hWins, done) => !!done,
     },
   ];
@@ -256,6 +256,64 @@ SA.S = (() => {
     const eliteNums = SA.RULES?.league?.elite || [];
     return eliteNums.filter(n => !!rivals[n]).length + Object.values(extra).filter(Boolean).length;
   }
+  function sideWinCount() {
+    return Object.values(d?.camp?.side?.won || {}).filter(Boolean).length;
+  }
+  // 商店材料限购三轨精确分配（击败维多利亚女王前：乌兹钢上限 44 / 以太结晶上限 22；通关领 Ⅴ 级证后无限买）。
+  const CROWN_QUOTA_STEPS = [
+    { cWins: 4, name: '#6 煤灰寡妇', nameEn: 'Stage 6 Soot Widow', wootz: 2, aether: 0 },
+    { cWins: 5, name: '#10 码头齐射', nameEn: 'Stage 10 Dock Broadside', wootz: 2, aether: 1 },
+    { cWins: 6, name: '#16 黄铜公爵', nameEn: 'Stage 16 Brass Duke', wootz: 2, aether: 1 },
+    { cWins: 7, name: '#22 铁甲圣堂', nameEn: 'Stage 22 Iron Cathedral', wootz: 2, aether: 2 },
+    { cWins: 8, name: '#28 差分机', nameEn: 'Stage 28 Difference Engine', wootz: 2, aether: 2 },
+  ];
+  const HONOR_QUOTA_STEPS = [
+    { wins: 4, wootz: 2, aether: 1 },
+    { wins: 10, wootz: 2, aether: 1 },
+    { wins: 16, wootz: 2, aether: 1 },
+    { wins: 22, wootz: 2, aether: 1 },
+  ];
+  function materialQuotaState() {
+    normalizeLicense();
+    const lv = licenseLevel();
+    const done = !!SA.Camp?.done?.();
+    const unlimited = done && lv >= 5;
+    const curLic = licenseInfo(Math.min(4, lv));
+    const licW = curLic?.wootzQuota || 0;
+    const licA = curLic?.aetherQuota || 0;
+    const cWins = SA.Camp?.crownWins ? SA.Camp.crownWins() : 0;
+    const optWins = honorWinCount() + sideWinCount();
+    let crownW = 0, crownA = 0, nextCrownW = null, nextCrownA = null;
+    for (const s of CROWN_QUOTA_STEPS) {
+      if (cWins >= s.cWins) { crownW += s.wootz; crownA += s.aether; }
+      else {
+        if (!nextCrownW && s.wootz > 0) nextCrownW = s;
+        if (!nextCrownA && s.aether > 0) nextCrownA = s;
+      }
+    }
+    let honorW = 0, honorA = 0, nextHonor = null;
+    for (const s of HONOR_QUOTA_STEPS) {
+      if (optWins >= s.wins) { honorW += s.wootz; honorA += s.aether; }
+      else if (!nextHonor) nextHonor = s;
+    }
+    const skillW = Math.min(10, Math.max(0, Math.round(upgradeEffect('wootzQuota'))));
+    const skillA = Math.min(5, Math.max(0, Math.round(upgradeEffect('aetherQuota'))));
+    const wootzQuota = unlimited ? 999 : Math.min(44, licW + crownW + honorW + skillW);
+    const aetherQuota = unlimited ? 999 : Math.min(22, licA + crownA + honorA + skillA);
+    return {
+      lv, done, unlimited, cWins, optWins,
+      wootz: {
+        quota: wootzQuota, cap: 44,
+        parts: { license: licW, licenseCap: 16, crown: crownW, crownCap: 10, honor: honorW, honorCap: 8, skill: skillW, skillCap: 10 },
+        nextCrown: nextCrownW, nextHonor,
+      },
+      aether: {
+        quota: aetherQuota, cap: 22,
+        parts: { license: licA, licenseCap: 7, crown: crownA, crownCap: 6, honor: honorA, honorCap: 4, skill: skillA, skillCap: 5 },
+        nextCrown: nextCrownA, nextHonor,
+      },
+    };
+  }
   function checkLicenseProgress() {
     if (!d || !SA.Camp) return [];
     normalizeLicense();
@@ -313,14 +371,13 @@ SA.S = (() => {
   const licenseCatalog = () => LICENSES.map(x => ({ ...x }));
   const pendingLicenses = () => { normalizeLicense(); return [...d.license.pending]; };
 
-  // 商店「材料页」：凭资格证等级解锁乌兹钢锭与以太结晶采购配额，享受商会批购折扣。
+  // 商店「材料页」：三轨（执业资格证 + 冠军/荣誉赛程 + 工坊技能树）平滑解锁乌兹钢（44）与以太结晶（22），击败女王号后 ∞ 无限买。
   function materialShopList() {
-    normalizeLicense();
-    const lv = licenseLevel();
-    const curLic = licenseInfo(lv);
+    const qs = materialQuotaState();
+    const lv = qs.lv;
     const disc = Math.min(0.45, Math.max(0, upgradeEffect('buyDiscount')));
-    const wootzQuota = curLic?.wootzQuota || 0;
-    const aetherQuota = curLic?.aetherQuota || 0;
+    const wootzQuota = qs.wootz.quota;
+    const aetherQuota = qs.aether.quota;
     const wootzBought = d.materialBought.wootz || 0;
     const aetherBought = d.materialBought.aether || 0;
     return [
@@ -329,13 +386,20 @@ SA.S = (() => {
         name: SA.INGOTS?.wootz?.name || '乌兹钢锭',
         nameEn: 'Wootz Ingot',
         reqLicense: 2,
-        unlocked: lv >= 2,
+        unlocked: lv >= 2 || qs.unlimited,
+        unlimited: qs.unlimited,
         price: Math.max(40, Math.round(180 * (1 - disc))),
         owned: d.ingots?.wootz || 0,
         bought: wootzBought,
         quota: wootzQuota,
-        remaining: wootzQuota >= 999 ? 999 : Math.max(0, wootzQuota - wootzBought),
-        desc: '用于将部件晋升至第 5 档「乌兹钢」材质，大幅提升强度并可享受乌兹钢专精加成。',
+        cap: qs.wootz.cap,
+        breakdown: qs.wootz.parts,
+        nextCrown: qs.wootz.nextCrown,
+        nextHonor: qs.wootz.nextHonor,
+        optWins: qs.optWins,
+        remaining: qs.unlimited ? 999 : Math.max(0, wootzQuota - wootzBought),
+        desc: SA.INGOTS?.wootz?.mechDesc || '用于将部件晋升至第 5 档「乌兹钢」材质，大幅提升强度并可享受乌兹钢专精加成。',
+        flavor: SA.INGOTS?.wootz?.desc || '',
         descEn: 'Required to forge parts to Tier 5 Wootz Steel; scales with Wootz Mastery.',
       },
       {
@@ -343,13 +407,20 @@ SA.S = (() => {
         name: SA.INGOTS?.aether?.name || '以太结晶',
         nameEn: 'Aether Crystal',
         reqLicense: 3,
-        unlocked: lv >= 3,
+        unlocked: lv >= 3 || qs.unlimited,
+        unlimited: qs.unlimited,
         price: Math.max(120, Math.round(420 * (1 - disc))),
         owned: d.ingots?.aether || 0,
         bought: aetherBought,
         quota: aetherQuota,
-        remaining: aetherQuota >= 999 ? 999 : Math.max(0, aetherQuota - aetherBought),
-        desc: '用于将部件晋升至第 6～7 档「以太合金」顶级材质，可享受以太谐振专精加成。',
+        cap: qs.aether.cap,
+        breakdown: qs.aether.parts,
+        nextCrown: qs.aether.nextCrown,
+        nextHonor: qs.aether.nextHonor,
+        optWins: qs.optWins,
+        remaining: qs.unlimited ? 999 : Math.max(0, aetherQuota - aetherBought),
+        desc: SA.INGOTS?.aether?.mechDesc || '用于将部件晋升至第 6～7 档「以太合金」顶级材质，可享受以太谐振专精加成。',
+        flavor: SA.INGOTS?.aether?.desc || '',
         descEn: 'Required to forge Tier 6–7 Aether Alloy; scales with Aether Resonance.',
       },
     ];
@@ -2895,15 +2966,15 @@ SA.S = (() => {
         d.camp.honorWon ||= {};
         d.camp.honorWon[key] = true;
         claimUpgradePoints({ honorExtra: true, key, boss: !!res.opts?.boss }, key);
-        // 扩展荣誉赛首胜丰厚发放乌兹钢锭与以太结晶材料，支撑后期高阶材质锻造。
+        // 扩展荣誉赛首胜：仅 3 位阶段强敌与 3 位扩展 BOSS 额外赠送稀有锭，避免白送通胀架空材料商店。
         const hSpec = (SA.RULES.league?.honorExtras || []).find(x => 'honor:' + x.id === key);
-        const hAfter = hSpec?.after || 12;
         const hDrop = res.opts?.boss
-          ? { wootz: 2, aether: 2 }
-          : hAfter >= 24 ? { wootz: 2, aether: 1 }
-          : hAfter >= 15 ? { wootz: 2 } : { wootz: 1 };
-        addIngots(hDrop);
-        for (const k in hDrop) if (hDrop[k] > 0) lines.push(SA.Config.text('camp_drop_ingot', SA.INGOTS[k].name, hDrop[k]));
+          ? { wootz: 1, aether: 1 }
+          : (hSpec && ['rig:viper', 'rig:bull', 'rig:fist'].includes(hSpec.id)) ? { wootz: 1 } : null;
+        if (hDrop) {
+          addIngots(hDrop);
+          for (const k in hDrop) if (hDrop[k] > 0) lines.push(SA.Config.text('camp_drop_ingot', SA.INGOTS[k].name, hDrop[k]));
+        }
         checkLicenseProgress();
         const survivors = SA.Camp.eligibleSalvage(res.survivors || []);
         const loot = SA.Camp.salvageOptions(survivors, false);
@@ -2973,14 +3044,21 @@ SA.S = (() => {
         const r = camp ? SA.Camp.win(stage) : null;
         if (camp) {
           claimUpgradePoints({ ...stage, mode: 'campaign', key: res.opts?.stageKey, boss: stage.boss || res.opts?.boss });
-          // 常规荣誉赛首胜额外赠送乌兹钢锭（中后期附带以太结晶），增强打荣誉赛的材料正反馈。
+          // 常规荣誉赛首胜：仅 5 位赛段关底精英（#9/#15/#21/#27/#32）赠送稀有锭，其余场次主打英镑、星标与专精点。
           if (cat === 'elite') {
             const num = stage.challenge.number || 0;
-            const eDrop = stage.boss ? { wootz: 2, aether: num >= 20 ? 2 : 1 }
-              : num >= 23 ? { wootz: 2, aether: 1 }
-              : num >= 11 ? { wootz: 2 } : { wootz: 1 };
-            addIngots(eDrop);
-            for (const k in eDrop) if (eDrop[k] > 0) lines.push(SA.Config.text('camp_drop_ingot', SA.INGOTS[k].name, eDrop[k]));
+            const ELITE_INGOT_DROPS = {
+              9: { wootz: 1 },
+              15: { wootz: 1 },
+              21: { wootz: 1, aether: 1 },
+              27: { wootz: 1, aether: 1 },
+              32: { wootz: 2, aether: 1 },
+            };
+            const eDrop = ELITE_INGOT_DROPS[num] || null;
+            if (eDrop) {
+              addIngots(eDrop);
+              for (const k in eDrop) if (eDrop[k] > 0) lines.push(SA.Config.text('camp_drop_ingot', SA.INGOTS[k].name, eDrop[k]));
+            }
           }
           checkLicenseProgress();
         }

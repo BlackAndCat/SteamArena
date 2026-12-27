@@ -1392,6 +1392,33 @@ SA.V = (() => {
     if (s.chassis) for (const k of ['evade', 'acc', 'speed', 'accel', 'brake', 'sway']) s[k] /= s.chassis;
     s.sway *= ax.sway;
     s.speed *= parts.speedBoost;
+    // 车体架构与专属四足变体加成同步反映到车间纸面数据（极速、稳度、动力、散热、耐久、输出）；
+    // 同时保留纯基础耐久/火力基线供 s.rating 评分使用，确保既有 AI 锦标赛与关卡评分排序零回归。
+    const baseHpForRating = s.hp, baseEvadeForRating = s.evade, baseDryCoolForRating = s.dryCool;
+    const bb = buildBonuses(v);
+    s.buildBonuses = bb;
+    if (bb.speedMul) s.speed = Math.max(10, s.speed * (1 + bb.speedMul));
+    if (bb.accelMul) { s.accel *= (1 + bb.accelMul); s.brake *= (1 + bb.accelMul); }
+    if (bb.swayCut) s.sway *= Math.max(0.25, 1 - bb.swayCut);
+    if (bb.evadeAdd) s.evade = Math.min(0.6, s.evade + bb.evadeAdd);
+    if (bb.steamSupply) s.supply *= (1 + bb.steamSupply);
+    if (bb.coolRate) { s.cool *= (1 + bb.coolRate); s.dryCool *= (1 + bb.coolRate); }
+    if (bb.aimRate) s.aimSpeed *= (1 + bb.aimRate);
+    if (bb.allHp || bb.armorHp || bb.coreHp || bb.chassisHp) {
+      let adjMaxHp = 0, adjHp = 0;
+      each(v, (cell) => {
+        if (cell.hp <= 0) return;
+        let hpB = bb.allHp || 0;
+        if (BUILD_ARMOR_IDS.has(cell.id)) hpB += bb.armorHp || 0;
+        else hpB += bb.coreHp || 0;
+        if (M[cell.id]?.layer === 'chassis') hpB += bb.chassisHp || 0;
+        const mhp = maxHp(cell, v) * (1 + hpB);
+        adjMaxHp += mhp;
+        adjHp += (cell.max ? cell.hp : cell.hp * maxHp(cell, v) / maxHp(cell)) * (1 + hpB);
+      });
+      s.maxHp = Math.round(adjMaxHp);
+      s.hp = Math.round(adjHp);
+    }
     // 动力：设备耗能 + 行驶耗能（按车重）；锅炉供给不够时，装填和车速一起按比例下降
     s.dryWeight = s.weight;
     s.loadKg += s.water;
@@ -1420,24 +1447,38 @@ SA.V = (() => {
     const crewRate = weapons.length ? (Math.min(crew.loaders, weapons.length)
       + crew.assistRate * Math.min(Math.max(0, crew.loaders - weapons.length), weapons.length)) / weapons.length : 0;
     let weaponHeat = 0;
+    let baseDps = 0, baseSalvoDps = 0, baseSplashDps = 0;
     s.groupRates = {};
     each(v, (cell, r, c, layer) => {
       const m = SA.modForVehicle(cell, v);
       if (!alive(cell) || !SA.isWeapon(cell.id)) return;
       s.weapons++;
       // 近战不占射击装填组，纸面伤害沿用独立活塞冷却，避免不存在 reload 的除法。
-      if (m.punch) { s.dps += m.punch / m.punchCd * s.power; weaponHeat += (m.heat || 0) / m.punchCd * s.power; return; }
+      if (m.punch) { const pd = m.punch / m.punchCd * s.power; s.dps += pd; baseDps += pd; weaponHeat += (m.heat || 0) / m.punchCd * s.power; return; }
       if (s.blocked.some(b => b.layer === layer && b.r === r && b.c === c)) return;
       // 与战斗共用辅助件汇总倍率，纸面输出不再重复应用装弹、散布和晃动收益。
-      const reload = m.reload * weaponReloadMul(v, r, c, layer) + (m.chargeTime || 0);
+      let bDmg = 1 + (bb.allDmg || 0);
+      if (BUILD_DIRECT_IDS.has(cell.id) && bb.directDmg) bDmg *= (1 + bb.directDmg);
+      if (BUILD_HEAVY_IDS.has(cell.id) && bb.heavyDmg) bDmg *= (1 + bb.heavyDmg);
+      if (BUILD_RAPID_IDS.has(cell.id) && bb.rapidDmg) bDmg *= (1 + bb.rapidDmg);
+      if (BUILD_INDIRECT_IDS.has(cell.id) && bb.indirectDmg) bDmg *= (1 + bb.indirectDmg);
+      if (BUILD_SPECIAL_IDS.has(cell.id) && bb.specialDmg) bDmg *= (1 + bb.specialDmg);
+      const bRel = 1 + (bb.reloadMul || 0);
+      const bSpr = Math.max(0.4, 1 - (bb.spreadCut || 0));
+      const baseReload = m.reload * weaponReloadMul(v, r, c, layer) + (m.chargeTime || 0);
+      const reload = (m.reload * weaponReloadMul(v, r, c, layer) / bRel) + (m.chargeTime || 0);
       const salvo = m.pellets || m.salvo || 1;
-      const shotDps = m.dmgPerSec ? m.dmgPerSec * salvo : m.dmg * salvo / reload;
+      const baseShotDps = m.dmgPerSec ? m.dmgPerSec * salvo : m.dmg * salvo / baseReload;
+      const shotDps = (m.dmgPerSec ? m.dmgPerSec * salvo : m.dmg * salvo / reload) * bDmg;
       const ownHeatRate = m.heatPerSec ? m.heat * m.reload / reload : m.heat / reload;
       const group = s.groupRates[cell.id] ||= { rate: 0, count: 0 };
       group.rate += ownHeatRate;
       group.count++;
       const splash = m.splash ? (m.splash.k * Math.PI * m.splash.r * m.splash.r / (K.CELL * K.CELL)) : 0;
-      s.dps += (shotDps * Math.max(0.4, 0.95 - (m.spread || 0) * ax.spread * 0.03 + s.acc)) * s.power * crewRate;
+      baseDps += (baseShotDps * Math.max(0.4, 0.95 - (m.spread || 0) * ax.spread * 0.03 + s.acc)) * s.power * crewRate;
+      baseSalvoDps += baseShotDps * s.power * crewRate;
+      baseSplashDps += baseShotDps * splash * 0.08 * s.power * crewRate;
+      s.dps += (shotDps * Math.max(0.4, 0.95 - (m.spread || 0) * ax.spread * bSpr * 0.03 + s.acc)) * s.power * crewRate;
       s.salvoDps += shotDps * s.power * crewRate;
       s.splashDps += shotDps * splash * 0.08 * s.power * crewRate;
       s.heatDps += ownHeatRate * s.power * crewRate;
@@ -1464,7 +1505,7 @@ SA.V = (() => {
       s.overheat = predicted ? predicted.time :
         overheatTime(weaponHeat, s.cool, s.water, s.dryCool, s.waterSave, s.heatCapacity, thermalInput.shaftKw, s.boilerHeat, thermalInput);
       if (!predicted && key) writeThermalCache(key, { time: s.overheat, source: 'cpu' });
-      s.rating = Math.round(s.hp / 12 + s.dps * 5 + s.salvoDps * 0.8 + s.splashDps + s.heatDps / 25 + s.tether + s.store * 0.014 + s.dryCool * 0.16 + (1 - s.waterSave) * 120 + s.evade * 60 + s.rams * 15 + Math.min(s.overheat, 120) / 4);
+      s.rating = Math.round(baseHpForRating / 12 + baseDps * 5 + baseSalvoDps * 0.8 + baseSplashDps + s.heatDps / 25 + s.tether + s.store * 0.014 + baseDryCoolForRating * 0.16 + (1 - s.waterSave) * 120 + baseEvadeForRating * 60 + s.rams * 15 + Math.min(s.overheat, 120) / 4);
     }
 
     s.problems = [];
@@ -1841,9 +1882,65 @@ SA.V = (() => {
     return { ok: reasons.length === 0, reasons };
   }
 
+  const BUILD_ARMOR_IDS = new Set(['plate', 'armor', 'armor_heavy', 'slope_armor', 'buffer_armor', 'knight_shield']);
+  const BUILD_DIRECT_IDS = new Set(['cannon_s', 'cannon_m', 'cannon', 'cannon_heavy', 'siege_cannon', 'cannon_giant', 'side_cannon']);
+  const BUILD_HEAVY_IDS = new Set(['cannon_heavy', 'siege_cannon', 'cannon_giant']);
+  const BUILD_RAPID_IDS = new Set(['mg', 'mg_s', 'mg2', 'mg_heavy', 'cannon_s', 'cannon_m', 'side_cannon', 'scatter_gun']);
+  const BUILD_INDIRECT_IDS = new Set(['mortar', 'mortar_s', 'rocket_rack', 'mine_layer', 'harpoon']);
+  const BUILD_SPECIAL_IDS = new Set(['flamer', 'steamjet', 'harpoon', 'mine_layer', 'water_cannon', 'scatter_gun']);
+
+  // 汇总车体架构 + 存活专属四足变体的组合流派加成（多节同款四足只计一次，避免叠爆）。
+  function buildBonuses(v) {
+    const out = { sources: [] };
+    if (!v) return out;
+    const merge = (kind, name, b) => {
+      if (!b || typeof b !== 'object') return;
+      out.sources.push({ kind, name, bonuses: b });
+      for (const [k, raw] of Object.entries(b)) {
+        const val = Number(raw || 0);
+        if (!val) continue;
+        if (k === 'mudSpeed') out.mudSpeed = Math.max(out.mudSpeed || 0, val);
+        else out[k] = (out[k] || 0) + val;
+      }
+    };
+    const hull = hullOf(v);
+    if (hull?.bonuses) merge('hull', hull.name, hull.bonuses);
+    const seenVariants = new Set();
+    each(v, (cell) => {
+      if (!alive(cell) || M[cell.id]?.layer !== 'chassis') return;
+      const rule = SA.uniqueRule?.(cell);
+      const key = rule?.key || (cell.look ? `${cell.id}:${cell.look}` : null);
+      if (!key || seenVariants.has(key)) return;
+      const variant = (SA.LEG_VARIANTS || []).find(x => x.key === key);
+      if (variant?.bonuses) {
+        seenVariants.add(key);
+        merge('variant', variant.name || key, variant.bonuses);
+      }
+    });
+    return out;
+  }
+
+  // 判定装甲是否处于「前沿无遮挡」位置：所占各行右侧（更高列号）没有任何其他存活部件（火炮、装甲或其他装备）。
+  function isExposedFrontArmor(v, r, c, layer = 'body') {
+    if (!v || layer !== 'body') return false;
+    const cell = v.body?.[r]?.[c];
+    if (!cell || !alive(cell) || !BUILD_ARMOR_IDS.has(cell.id)) return false;
+    const f = fp(cell.id);
+    const occBody = occ(v, 'body'), occSide = occ(v, 'side');
+    for (let rr = r; rr < r + f.h; rr++) {
+      for (let cc = c + f.w; cc < K.COLS; cc++) {
+        const b = occBody[rr]?.[cc];
+        if (b && b.cell !== cell && alive(b.cell)) return false;
+        const sd = occSide[rr]?.[cc];
+        if (sd && sd.cell !== cell && alive(sd.cell)) return false;
+      }
+    }
+    return true;
+  }
+
   // 载具的底盘锚点行（没有底盘时是 CH）；战斗悬挂、画面找底盘都用它
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
-  const hullList = () => HULL_LIST.map(hull => ({ ...hull, envelope: { ...hull.envelope }, weapon: hull.weapon && { ...hull.weapon, allow: hull.weapon.allow && [...hull.weapon.allow] } }));
+  const hullList = () => HULL_LIST.map(hull => ({ ...hull, envelope: { ...hull.envelope }, weapon: hull.weapon && { ...hull.weapon, allow: hull.weapon.allow && [...hull.weapon.allow] }, bonuses: hull.bonuses ? { ...hull.bonuses } : undefined }));
   const vehicleHullMap = () => ({ ...VEHICLE_HULLS });
-  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance };
+  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
 })();

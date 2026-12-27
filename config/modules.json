@@ -572,9 +572,16 @@
       "power": 0,
       "armor": 6,
       "armorTraits": {
-        "slope": { "ricochet": 0.28, "grazing": 0.42 },
-        "buffer": { "recoilMul": 0.35 },
-        "insulation": { "heatMul": 0.52 }
+        "slope": {
+          "ricochet": 0.28,
+          "grazing": 0.42
+        },
+        "buffer": {
+          "recoilMul": 0.35
+        },
+        "insulation": {
+          "heatMul": 0.52
+        }
       },
       "kg": 750,
       "q": 2,
@@ -1546,8 +1553,9 @@
       "kg": 60,
       "q": 1,
       "reloadMul": 0.85,
-      "desc": "切到侧挂层直接覆盖在目标「小型武器」上即可生效（单门武器最多叠装 2 台），可大幅缩短装填时间并解放人工装弹。中型/重型火炮、火箭、蒸汽、喷火、侧炮与近战武器均不适用。",
-      "repairRate": 0.19
+      "desc": "一套塞满齿轮与发条的机械手臂，灵感直接抄自曼彻斯特的自动织布机——只不过它往炮膛里塞的不是棉纱，而是涂满黑火药的铁疙瘩。装上它之后，小炮装填快得像在赶晚班马车，唯一不满的是炮手公会，他们正联合抗议这种“抢走体面装填手饭碗的铁皮怪物”。",
+      "repairRate": 0.19,
+      "mechDesc": "切到侧挂层直接覆盖在目标「小型武器」上即可生效（单门武器最多叠装 2 台），可大幅缩短装填时间并解放人工装弹。中型/重型火炮、火箭、蒸汽、喷火、侧炮与近战武器均不适用。"
     },
     "rangefinder": {
       "name": "测距仪",
@@ -2242,7 +2250,15 @@
       "mt": 2,
       "chapter": 1,
       "once": true,
-      "source": "side"
+      "source": "side",
+      "desc": "灵感据说来自上流社会女士们那硕大得能藏下一整张茶几的鲸骨撑裙——只不过工程师把蕾丝换成了半寸厚的铸铁裙摆。整副四足被厚实甲片裹得严严实实，走起路来既庄重又笨拙，像一座突然长了四条腿的乡间堡垒。",
+      "bonuses": {
+        "chassisHp": 0.45,
+        "armorHp": 0.25,
+        "armorAdd": 3,
+        "dmgResist": 0.12,
+        "speedMul": -0.08
+      }
     },
     {
       "id": "quad",
@@ -2252,7 +2268,15 @@
       "mt": 3,
       "chapter": 2,
       "once": true,
-      "source": "side"
+      "source": "side",
+      "desc": "为配合高抛抛射战车而特制的重型步行架，关节粗壮得像是从伦敦塔桥拆下来的承重铰链。它的全部设计哲学就是稳：哪怕头顶四门臼炮同时开火，四条铁腿也能像醉汉抱紧路灯柱一样死死抓紧地面。",
+      "bonuses": {
+        "spreadCut": 0.18,
+        "moveSpreadCut": 0.25,
+        "indirectDmg": 0.18,
+        "aimRate": 0.15,
+        "swayCut": 0.2
+      }
     },
     {
       "id": "quad",
@@ -2262,7 +2286,14 @@
       "mt": 3,
       "chapter": 2,
       "once": true,
-      "source": "side"
+      "source": "side",
+      "desc": "一位死活不肯在“履带”和“机械腿”之间二选一的固执发明家，干脆给每条腿脚底都焊上了一块会自己翻滚的铁掌板。走起来咔嗒咔嗒响得像一队穿着铁木屐的皇家仪仗队，过泥坑如履平地，就是吵得车里驾驶员必须靠写字条交流。",
+      "bonuses": {
+        "speedMul": 0.22,
+        "accelMul": 0.25,
+        "mudSpeed": 0.9,
+        "chassisHp": 0.12
+      }
     },
     {
       "id": "quad",
@@ -2272,7 +2303,14 @@
       "mt": 4,
       "chapter": 3,
       "once": true,
-      "source": "side"
+      "source": "side",
+      "desc": "某位沉迷中世纪骑士传奇的爵士倾家荡产定制的豪华底盘。四条腿按照板甲战马的比例精雕细琢，关节处还镀了一层亮得晃眼的银边，迈起正步来颇有几分十字军东征的仪态。",
+      "bonuses": {
+        "allHp": 0.12,
+        "armorMul": 0.15,
+        "ramDmg": 0.22,
+        "speedMul": 0.08
+      }
     },
     {
       "id": "quad",
@@ -2282,7 +2320,14 @@
       "mt": 4,
       "chapter": 3,
       "once": true,
-      "source": "side"
+      "source": "side",
+      "desc": "皇家植物园昆虫馆的馆长绝对想不到，自己那份关于热带螳螂的素描集，最后竟然落进了军械狂人的手里。细长高挑的反曲机械腿跑起来轻快又诡异，总让人怀疑下一秒它会顺着场馆铁柱爬到顶棚上去。",
+      "bonuses": {
+        "speedMul": 0.2,
+        "swayCut": 0.35,
+        "moveSpreadCut": 0.22,
+        "evadeAdd": 0.08
+      }
     },
     {
       "id": "quad",
@@ -2292,7 +2337,15 @@
       "mt": 5,
       "chapter": 4,
       "once": true,
-      "source": "side"
+      "source": "side",
+      "desc": "专门为“冲锋成瘾症”患者量身定做的长跨距奔袭四足。迈开步子时活像一匹喝了半桶烈酒的钢铁烈马，配合车头的撞角，简直就是竞技场上的移动拆迁队。",
+      "bonuses": {
+        "speedMul": 0.25,
+        "accelMul": 0.3,
+        "swayCut": 0.28,
+        "ramDmg": 0.3,
+        "ramResist": 0.22
+      }
     },
     {
       "id": "quad",
@@ -2302,7 +2355,15 @@
       "mt": 5,
       "chapter": 4,
       "once": true,
-      "source": "side"
+      "source": "side",
+      "desc": "据说原本是给泰晤士河口打捞沉船的工程潜水钟配的底盘，浑身挂满粗得能拴住战列舰的生铁锚链。走路时哗啦啦的铁链声十里外就能听见，稳重得连海浪和重炮冲击波都推不动它半分。",
+      "bonuses": {
+        "chassisHp": 0.35,
+        "armorMul": 0.28,
+        "recoilCut": 0.4,
+        "ramResist": 0.3,
+        "speedMul": -0.06
+      }
     },
     {
       "id": "quad",
@@ -2312,7 +2373,14 @@
       "mt": 6,
       "chapter": 5,
       "once": true,
-      "source": "side"
+      "source": "side",
+      "desc": "威斯敏斯特宫的钟表匠与重工业疯子联手搞出的传世奇观。四条腿内部塞满了精密到令人发指的黄铜齿轮与摆轮联动机构，每迈出一步都精准得像大本钟的秒针，甚至连液压排气声都调成了四声部的报时音阶。",
+      "bonuses": {
+        "reloadMul": 0.16,
+        "aimRate": 0.2,
+        "spreadCut": 0.15,
+        "coolRate": 0.12
+      }
     },
     {
       "id": "quad",
@@ -2322,7 +2390,15 @@
       "mt": 6,
       "chapter": 5,
       "once": true,
-      "source": "side"
+      "source": "side",
+      "desc": "通体由秘炼黑铁锻造、透着以太幽光的传奇四足，外形怎么看都不像是正经英国绅士能画出来的图纸。四只利爪扣进赛场石板时火星四溅，连平日里最爱挑刺的皇家评委团见了它都自觉往后退了三步。",
+      "bonuses": {
+        "allDmg": 0.16,
+        "allHp": 0.16,
+        "speedMul": 0.15,
+        "coolRate": 0.15,
+        "ramDmg": 0.2
+      }
     },
     {
       "id": "biped",
@@ -2447,16 +2523,16 @@
     {
       "key": "brass",
       "name": "黄铜",
-    "mul": 1,
-    "armorMul": 1,
+      "mul": 1,
+      "armorMul": 1,
       "cost": 0,
       "chip": "#d9a441"
     },
     {
       "key": "iron",
       "name": "熟铁",
-    "mul": 1.2,
-    "armorMul": 1.4,
+      "mul": 1.2,
+      "armorMul": 1.4,
       "cost": 0.5,
       "chip": "#8d8f96",
       "tint": "#6a6c72",
@@ -2466,8 +2542,8 @@
     {
       "key": "steel",
       "name": "钢",
-    "mul": 1.45,
-    "armorMul": 1.9,
+      "mul": 1.45,
+      "armorMul": 1.9,
       "cost": 1,
       "chip": "#7f9fc4",
       "tint": "#5f86b8",
@@ -2476,8 +2552,8 @@
     {
       "key": "nickel",
       "name": "镀镍",
-    "mul": 1.75,
-    "armorMul": 2.6,
+      "mul": 1.75,
+      "armorMul": 2.6,
       "cost": 1.5,
       "chip": "#e2e6ec",
       "tint": "#cfd6de",
@@ -2487,8 +2563,8 @@
     {
       "key": "wootz",
       "name": "乌兹钢",
-    "mul": 2.1,
-    "armorMul": 3.4,
+      "mul": 2.1,
+      "armorMul": 3.4,
       "cost": 2,
       "chip": "#b07ae6",
       "tint": "#8f55d6",
@@ -2499,8 +2575,8 @@
     {
       "key": "aether",
       "name": "以太合金",
-    "mul": 2.5,
-    "armorMul": 4.5,
+      "mul": 2.5,
+      "armorMul": 4.5,
       "cost": 2.75,
       "chip": "#4fe3d2",
       "tint": "#2fd6c4",
@@ -2518,11 +2594,13 @@
   "INGOTS": {
     "wootz": {
       "name": "乌兹钢锭",
-      "desc": "印度坩埚钢，花纹像流水。把镀镍模块升到史诗级「乌兹钢」要用 1 块。"
+      "desc": "漂洋过海从东方古国运来的坩埚钢锭，表面泛着像泰晤士河月夜一样诡异的流水花纹——当然，比河水干净得多。普通铁匠连敲变形的力气都没有，往往还没打完一块，先报废了三把铁锤。",
+      "mechDesc": "印度坩埚钢，花纹像流水。把镀镍模块升到史诗级「乌兹钢」要用 1 块。"
     },
     "aether": {
       "name": "以太结晶",
-      "desc": "女王号锅炉里取出的发光结晶。把乌兹钢模块升到传奇级「以太合金」要用 1 块。"
+      "desc": "传闻是从女王号核心锅炉的炉渣里筛出来的发光晶体，哪怕在伦敦最伸手不见五指的浓雾天里，也能把整个工坊照得像白昼一样。皇家学会为了它究竟算“固体以太”还是“发了疯的煤炭”，已经连着吵了三个季度。",
+      "mechDesc": "女王号锅炉里取出的发光结晶。把乌兹钢模块升到传奇级「以太合金」要用 1 块。"
     }
   },
   "factory": {
@@ -2813,11 +2891,18 @@
         "hp": 320,
         "power": 0,
         "armor": 6,
-      "armorTraits": {
-        "slope": { "ricochet": 0.28, "grazing": 0.42 },
-        "buffer": { "recoilMul": 0.35 },
-        "insulation": { "heatMul": 0.52 }
-      },
+        "armorTraits": {
+          "slope": {
+            "ricochet": 0.28,
+            "grazing": 0.42
+          },
+          "buffer": {
+            "recoilMul": 0.35
+          },
+          "insulation": {
+            "heatMul": 0.52
+          }
+        },
         "kg": 750,
         "q": 2,
         "desc": "两倍厚度，护甲 6，机炮基本打不动；也重了一倍多：吃掉底盘承重，拖慢车速。",

@@ -1,8 +1,18 @@
 (() => {
   'use strict';
   const $ = selector => document.querySelector(selector);
-  const categories = { mobility: '底盘', control: '操控', structure: '结构', energy: '动力', cooling: '冷却', firepower: '火力', ram: '撞击' };
-  const rows = new Map();
+  const categories = {
+    mobility: '底盘', control: '操控', structure: '结构', energy: '动力',
+    cooling: '冷却', firepower: '火力', ram: '撞击', ingot: '稀有材料',
+    quad_variant: '专属四足', trophy_weapon: '定制唯一武器',
+    workshop: '车间线', driver: '车手线',
+    T1: 'T1 启蒙制式', T2: 'T2 正规制式', T3: 'T3 皇家主力', T4: 'T4 帝国巨舰', T5: 'T5 终局特许',
+  };
+  const TAB_KEYS = ['modules', 'uniques', 'hulls', 'skills'];
+  const rowsByKey = new Map();
+  const tabRows = { modules: [], uniques: [], hulls: [], skills: [] };
+  let activeTab = 'modules';
+  const rowKey = item => `${item.kind}:${item.id}`;
   const pending = row => row.busy || row.conflict || row.input.value !== row.base;
   const changed = row => row.input.value !== row.original || row.edited;
   const draftPrefix = 'steam-arena:desc:pending:';
@@ -10,11 +20,37 @@
   const legacyKey = 'steam-arena-module-desc-edits-v1';
   let loading = false, loadError = '', revision = 0, savedAt = '';
 
-  // 只缓存尚未确认的输入。恢复时单独展示，绝不用缓存初始化后台或覆盖输入框。
+  function autoRuleSummary(item) {
+    const rt = window.SA?.RulesText;
+    if (item.kind === 'skill' && item.node && rt) {
+      return { title: '代码自动生成效果（只读 · 来自 config/rules.json）', body: rt.describeSkillNode(item.node, { lang: 'zh' }) };
+    }
+    if (item.kind === 'hull' && rt) {
+      const bonusLines = rt.formatBonusLines(item.bonuses, 'zh');
+      const parts = [item.spec || '', ...(bonusLines.length ? bonusLines.map(x => `• ${x}`) : ['（暂无额外加成）'])].filter(Boolean);
+      return { title: '车体规格与代码加成（只读 · 来自 config/hulls.json）', body: parts.join('\n') };
+    }
+    if (item.kind === 'variant' && rt) {
+      const bonusLines = rt.formatBonusLines(item.bonuses, 'zh');
+      return bonusLines.length
+        ? { title: '专属四足特性加成（只读 · 来自 config/modules.json）', body: bonusLines.map(x => `• ${x}`).join('\n') }
+        : null;
+    }
+    if (item.kind === 'trophy' && rt) {
+      const tune = rt.formatTrophyTuning(item.tuning, 'zh');
+      const text = [tune, item.mech].filter(Boolean).join('\n');
+      return text ? { title: '定制武器机制参数（只读 · 来自 config/content.json）', body: text } : null;
+    }
+    if (item.mech) {
+      return { title: '机制说明参考（只读）', body: item.mech };
+    }
+    return null;
+  }
+
   function backup(row) {
     try {
-      if (pending(row)) localStorage.setItem(pageKey + row.id, row.input.value);
-      else localStorage.removeItem(pageKey + row.id);
+      if (pending(row)) localStorage.setItem(pageKey + row.key, row.input.value);
+      else localStorage.removeItem(pageKey + row.key);
       row.noBackup = false;
     } catch { row.noBackup = true; }
   }
@@ -23,29 +59,34 @@
     const drafts = [];
     function legacy(raw) {
       try {
-        for (const [id, value] of Object.entries(JSON.parse(raw))) drafts.push({ id, value });
-      } catch { /* 旧页面没有可识别的草稿。 */ }
+        for (const [id, value] of Object.entries(JSON.parse(raw))) drafts.push({ keyStr: `module:${id}`, value });
+      } catch { /* 忽略旧格式 */ }
     }
-    // 本地旧文件通过片段带来它所在浏览器的草稿；片段不会送入服务器日志。
     if (location.hash.startsWith('#recover=')) {
-      try { legacy(decodeURIComponent(location.hash.slice(9))); } catch { /* 片段不完整。 */ }
+      try { legacy(decodeURIComponent(location.hash.slice(9))); } catch {}
       history.replaceState(null, '', location.pathname + location.search);
     }
     try {
       legacy(localStorage.getItem(legacyKey) || '{}');
       for (const key of Object.keys(localStorage)) {
-        if (key.startsWith(draftPrefix)) drafts.push({ id: key.split(':').pop(), value: localStorage.getItem(key), key });
+        if (key.startsWith(draftPrefix)) {
+          const rest = key.slice(draftPrefix.length);
+          const idx = rest.indexOf(':');
+          const idPart = idx >= 0 ? rest.slice(idx + 1) : rest;
+          const keyStr = idPart.includes(':') ? idPart : `module:${idPart}`;
+          drafts.push({ keyStr, value: localStorage.getItem(key), storageKey: key });
+        }
       }
-    } catch { /* 禁用浏览器存储时仍可使用后台。 */ }
+    } catch {}
     const seen = new Set();
-    for (const { id, value, key } of drafts) {
-      const row = rows.get(id);
+    for (const { keyStr, value, storageKey } of drafts) {
+      const row = rowsByKey.get(keyStr);
       if (!row || typeof value !== 'string') continue;
       if (value === row.base) {
-        if (key) localStorage.removeItem(key);
+        if (storageKey) localStorage.removeItem(storageKey);
         continue;
       }
-      const token = JSON.stringify([id, value]);
+      const token = JSON.stringify([keyStr, value]);
       if (seen.has(token)) continue;
       seen.add(token);
       const box = document.createElement('div');
@@ -64,6 +105,7 @@
       use.onclick = () => {
         if (pending(row) && !confirm('这条说明还有未保存的输入。用旧稿替换当前输入？')) return;
         skip.click();
+        switchTab(row.tab);
         reset();
         row.input.value = value;
         edit(row);
@@ -88,32 +130,59 @@
       (/\{[A-Z][A-Z0-9_.]*\}/.test(input.value) ? ' · 花括号内为动态数值' : '');
     state.classList.toggle('warn', conflict || !!error);
     state.textContent = conflict ? '需要核对' : error || (busy ? '正在保存…' : pending(row) ? '待保存' :
-      row.edited ? '本次已保存' : input.value !== row.original ? '已修改' : '');
+      row.edited ? '本次已保存' : !input.value.trim() ? '空白' : input.value !== row.original && row.original ? '已修改' : '');
     el.querySelector('.conflict').hidden = !conflict;
     if (conflict) el.querySelector('.conflict p').textContent = row.remote || '（空白）';
+  }
+
+  function populateCategories() {
+    const sel = $('#category');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">全部分类</option>';
+    const seen = new Set();
+    for (const row of tabRows[activeTab] || []) {
+      if (!row.cat || seen.has(row.cat)) continue;
+      seen.add(row.cat);
+      sel.add(new Option(categories[row.cat] || row.cat, row.cat));
+    }
+    sel.value = seen.has(prev) ? prev : '';
+  }
+
+  function updateTabCounts() {
+    for (const btn of document.querySelectorAll('.tabbtn')) {
+      const t = btn.dataset.tab;
+      const list = tabRows[t] || [];
+      btn.querySelector('small').textContent = `(${list.length})`;
+      const isAct = t === activeTab;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-selected', String(isAct));
+    }
   }
 
   function refresh() {
     const search = $('#search').value.trim().toLowerCase(), cat = $('#category').value, filter = $('#filter').value;
     let visible = 0, unsaved = 0, conflicts = 0, errors = 0, edits = 0;
-    for (const row of rows.values()) {
+    for (const row of rowsByKey.values()) {
       if (pending(row)) unsaved++;
       if (row.conflict) conflicts++;
       if (row.error) errors++;
       if (changed(row)) edits++;
-      // 输入过程中即使删掉了搜索词，也不要让光标所在的卡片消失。
-      const matches = (!cat || cat === row.cat) && (!search || `${row.name} ${row.id} ${row.input.value}`.toLowerCase().includes(search)) &&
-        (filter === 'all' || (filter === 'edited' && row.input.value !== row.original) ||
+      const inTab = row.tab === activeTab;
+      const hay = `${row.name} ${row.id} ${row.autoText || ''} ${row.input.value}`.toLowerCase();
+      const matches = inTab && (!cat || cat === row.cat) && (!search || hay.includes(search)) &&
+        (filter === 'all' || (filter === 'empty' && !row.input.value.trim()) ||
+          (filter === 'edited' && row.input.value !== row.original) ||
           (filter === 'session' && row.edited) || (filter === 'pending' && pending(row)));
-      const hidden = !matches && document.activeElement !== row.input;
+      const hidden = !matches && !(inTab && document.activeElement === row.input);
       if (!hidden) visible++;
       if (hidden !== row.el.hidden) {
         row.el.hidden = hidden;
         if (!hidden) fit(row.input);
       }
     }
-    $('#count').textContent = rows.size ? `${visible} / ${rows.size} 个模块` : '';
-    $('#empty').hidden = !!visible || !rows.size;
+    const tabTotal = (tabRows[activeTab] || []).length;
+    $('#count').textContent = tabTotal ? `${visible} / ${tabTotal} 条` : '';
+    $('#empty').hidden = !!visible || !tabTotal;
     $('#export').disabled = !edits;
     $('#save').textContent = loadError || errors ? '重试' : '立即保存';
     const sync = $('#sync');
@@ -149,7 +218,6 @@
     }
   }
 
-  // 每条说明同时最多一个请求；请求期间的新输入在收到确认后接着写。
   async function save(row) {
     clearTimeout(row.timer);
     if (row.busy || row.conflict || row.composing || !pending(row)) return;
@@ -158,9 +226,9 @@
     row.error = '';
     showRow(row);
     try {
-      const response = await fetch('/__modules/save', {
+      const response = await fetch('/__copy/save', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
-        body: JSON.stringify({ id: row.id, expectedDesc: row.base, changes: { desc } }),
+        body: JSON.stringify({ kind: row.kind, id: row.id, expectedDesc: row.base, desc }),
         signal: AbortSignal.timeout(12000),
       });
       const data = await response.json();
@@ -196,18 +264,32 @@
     if (!row.composing) row.timer = setTimeout(() => save(row), 350);
   }
 
-  function add(item) {
+  function add(tab, item, index) {
     const el = $('#card').content.firstElementChild.cloneNode(true);
     const input = el.querySelector('textarea');
-    const row = { ...item, el, input, base: item.desc, before: item.desc };
+    const key = rowKey(item);
+    const auto = autoRuleSummary(item);
+    const row = { ...item, tab, key, el, input, base: item.desc || '', before: item.desc || '', autoText: auto ? auto.body : '' };
     el.dataset.id = item.id;
-    el.querySelector('.number').textContent = String(rows.size + 1).padStart(2, '0');
+    el.dataset.tab = tab;
+    el.querySelector('.number').textContent = String(index + 1).padStart(2, '0');
     el.querySelector('h2').textContent = item.name;
     el.querySelector('code').textContent = item.id;
-    el.querySelector('.label').textContent = categories[item.cat] || item.cat;
-    el.querySelector('details p').textContent = item.original || '（空白）';
-    input.setAttribute('aria-label', `${item.name}说明`);
-    input.value = item.desc;
+    el.querySelector('.label').textContent = categories[item.cat] || item.cat || '';
+    const autoBox = el.querySelector('.auto-rules');
+    if (auto && auto.body) {
+      autoBox.hidden = false;
+      autoBox.querySelector('strong').textContent = auto.title;
+      autoBox.querySelector('.auto-body').textContent = auto.body;
+    }
+    const details = el.querySelector('details');
+    if (item.original) {
+      details.querySelector('p').textContent = item.original;
+    } else {
+      details.hidden = true;
+    }
+    input.setAttribute('aria-label', `${item.name}风味简介`);
+    input.value = item.desc || '';
     input.onfocus = () => { row.before = input.value; };
     input.oncompositionstart = () => { row.composing = true; };
     input.oncompositionend = () => { row.composing = false; edit(row); };
@@ -233,9 +315,19 @@
       edit(row);
       save(row);
     };
-    rows.set(item.id, row);
+    rowsByKey.set(key, row);
+    tabRows[tab].push(row);
     $('#grid').append(el);
     showRow(row);
+  }
+
+  function switchTab(tab) {
+    if (!TAB_KEYS.includes(tab)) return;
+    activeTab = tab;
+    updateTabCounts();
+    populateCategories();
+    refresh();
+    resize();
   }
 
   async function load() {
@@ -243,20 +335,25 @@
     loading = true;
     const start = revision;
     try {
-      const response = await fetch('/__modules/descriptions', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      const response = await fetch('/__copy/catalog', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const { items } = await response.json();
+      const { tabs } = await response.json();
       loadError = '';
-      if (!rows.size) {
-        items.forEach(add);
-        for (const cat of new Set(items.map(item => item.cat))) $('#category').add(new Option(categories[cat] || cat, cat));
+      if (!rowsByKey.size) {
+        for (const tab of TAB_KEYS) {
+          (tabs[tab] || []).forEach((item, idx) => add(tab, item, idx));
+        }
+        updateTabCounts();
+        populateCategories();
         recover();
+        refresh();
         resize();
       } else if (start === revision) {
-        // 保存完成之前开始的读取，可能仍含有旧值。
-        for (const item of items) {
-          const row = rows.get(item.id);
-          if (row) receive(row, item.desc);
+        for (const tab of TAB_KEYS) {
+          for (const item of tabs[tab] || []) {
+            const row = rowsByKey.get(rowKey(item));
+            if (row) receive(row, item.desc || '');
+          }
         }
       }
     } catch (error) {
@@ -272,15 +369,21 @@
     $('#filter').value = 'all';
     refresh();
   }
-  function resize() { for (const row of rows.values()) fit(row.input); }
-  function flush() { for (const row of rows.values()) save(row); }
+  function resize() {
+    for (const row of tabRows[activeTab] || []) if (!row.el.hidden) fit(row.input);
+  }
+  function flush() { for (const row of rowsByKey.values()) save(row); }
   function retry() { flush(); load(); }
+
+  for (const btn of document.querySelectorAll('.tabbtn')) {
+    btn.onclick = () => switchTab(btn.dataset.tab);
+  }
   $('#search').oninput = $('#category').onchange = $('#filter').onchange = refresh;
   $('#reset').onclick = reset;
   $('#save').onclick = retry;
   $('#export').onclick = () => {
-    $('#output textarea').value = [...rows.values()].filter(changed)
-      .map(row => `【${row.id}｜${row.name}】\n${row.input.value}`).join('\n\n');
+    $('#output textarea').value = [...rowsByKey.values()].filter(changed)
+      .map(row => `【${row.kind}:${row.id}｜${row.name}】\n${row.input.value}`).join('\n\n');
     $('#copyStatus').textContent = '';
     $('#output').showModal();
   };

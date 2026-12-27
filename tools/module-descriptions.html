@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>模块文案 · 蒸汽竞技场</title>
+  <title>文案工作台 · 蒸汽竞技场</title>
   <style>
     *{box-sizing:border-box}
-    :root{--ink:#21372f;--pine:#175748;--paper:#f4f1e9;--line:#d8d6cb;--muted:#647069;--warn:#9c411e}
+    :root{--ink:#21372f;--pine:#175748;--paper:#f4f1e9;--line:#d8d6cb;--muted:#647069;--warn:#9c411e;--gold:#946632}
     body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "Microsoft YaHei UI",sans-serif}
     button,input,select,textarea{font:inherit;color:inherit}
     button,input,select{padding:7px 13px;border:1px solid #cacdc4;border-radius:7px;background:#fffefa}
@@ -18,17 +18,23 @@
     .wrap{max-width:1350px;margin:auto;padding:0 clamp(14px,4vw,48px)}
     header{background:#183b33;color:#fffdf6;border-bottom:3px solid #b78849}
     header .wrap,.row,nav .wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-    header .wrap{padding-block:22px}
+    header .wrap{padding-block:20px}
     .brand{font-size:12px;letter-spacing:.16em;color:#edcca0}
     h1,h2{margin:0;font-family:Georgia,"Songti SC","SimSun",serif}
-    h1{font-size:30px;letter-spacing:.08em}
-    h2{font-size:21px;line-height:1.4}
-    header p{margin:0;color:#d3e2da;font-size:14px}
+    h1{font-size:28px;letter-spacing:.08em}
+    h2{font-size:20px;line-height:1.4}
+    header p{margin:4px 0 0;color:#d3e2da;font-size:14px}
     .push{margin-left:auto}
     header button{color:var(--ink);background:#f6e1b9;border-color:transparent}
     header #export{background:transparent;color:white;border-color:#91aba0}
-    nav{position:sticky;top:0;z-index:1;background:#f4f1e9fa;border-bottom:1px solid var(--line)}
-    nav .wrap{padding-block:13px}
+    .tabbar{background:#122d27;border-bottom:1px solid #2b5448}
+    .tabbar .wrap{display:flex;gap:6px;flex-wrap:wrap;padding-block:10px}
+    .tabbtn{background:#1b4037;color:#d5e4dc;border:1px solid #2f6052;border-radius:7px;padding:7px 14px;font-weight:600}
+    .tabbtn:hover{border-color:#d8b36d;color:#fff}
+    .tabbtn.active{background:#f6e1b9;color:#183b33;border-color:#f6e1b9}
+    .tabbtn small{margin-left:6px;opacity:.8;font-weight:400;color:inherit}
+    nav{position:sticky;top:0;z-index:2;background:#f4f1e9fa;border-bottom:1px solid var(--line)}
+    nav .wrap{padding-block:12px}
     #search{width:clamp(180px,23vw,300px);max-width:100%}
     #count,small,.meta,summary{font-size:13px;color:var(--muted)}
     #sync{color:var(--pine);font-size:14px}
@@ -37,10 +43,12 @@
     article,dialog{background:#fffefa;border:1px solid var(--line);border-radius:10px;padding:18px;box-shadow:0 2px 5px #24342806}
     article:focus-within{border-color:var(--pine);box-shadow:0 0 0 2px #17574816}
     article{scroll-margin-top:130px}
-    .number{color:#946632;font:600 14px Georgia,serif;border-right:1px solid var(--line);padding-right:10px}
+    .number{color:var(--gold);font:600 14px Georgia,serif;border-right:1px solid var(--line);padding-right:10px}
     code{color:var(--muted);font:13px Consolas,monospace}
     .label{font-size:12px;color:var(--pine);background:#e8f1ea;border-radius:5px;padding:2px 7px}
-    textarea{display:block;width:100%;min-height:132px;resize:vertical;margin:14px 0 10px;border:1px solid #d9d8ce;border-radius:6px;background:#fbfaf5;padding:11px 13px;line-height:1.85;font-size:16px;scroll-margin-top:140px}
+    .auto-rules{margin:10px 0 0;padding:9px 12px;border-left:3px solid #175748;background:#eef5f0;border-radius:0 6px 6px 0;font-size:13px;line-height:1.6;color:#1b4036;white-space:pre-wrap}
+    .auto-rules strong{display:block;font-size:12px;letter-spacing:.06em;color:#557268;margin-bottom:2px}
+    textarea{display:block;width:100%;min-height:126px;resize:vertical;margin:12px 0 8px;border:1px solid #d9d8ce;border-radius:6px;background:#fbfaf5;padding:11px 13px;line-height:1.85;font-size:16px;scroll-margin-top:140px}
     textarea:focus{outline:none;border-color:var(--pine);background:white;box-shadow:0 0 0 2px #17574816}
     textarea::placeholder{color:#87897f}
     .state{color:var(--pine)}
@@ -70,9 +78,9 @@
   <header>
     <div class="wrap">
       <div>
-        <div class="brand">蒸汽竞技场　/　编辑工作台</div>
-        <h1>模块文案</h1>
-        <p>点击说明即可编辑。停笔后自动写入 config/modules.json，游戏重新加载后生效。</p>
+        <div class="brand">蒸汽竞技场　/　统一文案与设定工作台</div>
+        <h1>风味文案编辑页</h1>
+        <p>数值与机制效果由代码自动生成（只读预览）；下方风味简介停笔后自动写入对应配置文件，刷新游戏立即生效。</p>
       </div>
       <div class="row push">
         <button id="export" disabled>导出已修改</button>
@@ -80,12 +88,21 @@
       </div>
     </div>
   </header>
+  <div class="tabbar" role="tablist" aria-label="文案分类页签">
+    <div class="wrap" id="tabs">
+      <button type="button" class="tabbtn active" data-tab="modules" role="tab" aria-selected="true">零部件与材料 <small></small></button>
+      <button type="button" class="tabbtn" data-tab="uniques" role="tab" aria-selected="false">专属唯一件 <small></small></button>
+      <button type="button" class="tabbtn" data-tab="hulls" role="tab" aria-selected="false">车体架构 <small></small></button>
+      <button type="button" class="tabbtn" data-tab="skills" role="tab" aria-selected="false">工坊技能树 <small></small></button>
+    </div>
+  </div>
   <nav>
     <div class="wrap">
-      <input type="search" id="search" aria-label="搜索模块" placeholder="搜索名称、编号或说明">
-      <select id="category" aria-label="模块分类"><option value="">全部分类</option></select>
+      <input type="search" id="search" aria-label="搜索条目" placeholder="搜索名称、编号、效果或风味简介">
+      <select id="category" aria-label="子分类"><option value="">全部分类</option></select>
       <select id="filter" aria-label="编辑状态">
         <option value="all">全部状态</option>
+        <option value="empty">仅看空白</option>
         <option value="edited">与原文不同</option>
         <option value="session">本次已改</option>
         <option value="pending">待保存</option>
@@ -100,29 +117,31 @@
       <p>以下内容尚未写入后台。请逐条核对，选用后会自动保存。</p>
       <div id="drafts"></div>
     </section>
-    <p id="empty" hidden>没有符合条件的模块。<button id="reset">清除筛选</button></p>
+    <p id="empty" hidden>当前页签没有符合条件的条目。<button id="reset">清除筛选</button></p>
     <section id="grid"></section>
   </main>
   <template id="card">
     <article>
       <div class="row"><span class="number"></span><h2></h2><code></code><span class="label push"></span></div>
-      <textarea class="desc" spellcheck="false" placeholder="点击填写模块说明"></textarea>
+      <div class="auto-rules" hidden><strong></strong><span class="auto-body"></span></div>
+      <textarea class="desc" spellcheck="false" placeholder="点击填写维多利亚风味简介"></textarea>
       <div class="row meta"><span class="length"></span><span class="state push"></span></div>
       <div class="notice conflict" hidden>
         <strong>另一处也改了这条说明。后台当前内容：</strong>
         <p class="text"></p>
         <div class="row"><button class="remote">采用后台内容</button><button class="mine">保存我的版本</button></div>
       </div>
-      <details><summary>查看原文</summary><p class="text"></p></details>
+      <details><summary>查看原文 / 备注</summary><p class="text"></p></details>
     </article>
   </template>
   <dialog id="output">
     <div class="row"><h2>导出已修改</h2><button id="close" class="push">关闭</button></div>
-    <p>包含所有与原文不同的说明，以及本次编辑过的说明。</p>
+    <p>包含当前所有页签中与原文不同或本次编辑过的文案。</p>
     <textarea readonly aria-label="导出内容"></textarea>
     <button class="primary" id="copy">复制导出内容</button>
     <span id="copyStatus" role="status"></span>
   </dialog>
+  <script src="../js/rules-text.js"></script>
   <script src="module-descriptions.js"></script>
 </body>
 </html>

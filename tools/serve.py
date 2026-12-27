@@ -25,6 +25,8 @@ STAGE_RULES_FILE = os.path.join(ROOT, 'tools', 'evolve-stage-rules.json')
 FIRST_STAGE_BUDGET = 360
 STAGE_BUDGET_GROWTH = 1.2
 MODULES_FILE = os.path.join(CONFIG_ROOT, 'modules.json')
+HULLS_FILE = os.path.join(CONFIG_ROOT, 'hulls.json')
+RULES_FILE = os.path.join(CONFIG_ROOT, 'rules.json')
 TEXT_FILE = os.path.join(CONFIG_ROOT, 'text.json')
 MIGRATION_STATE = os.path.join(ROOT, 'tools', '.config-migration-state.json')
 MODULE_SCHEMA_FILE = os.path.join(ROOT, 'tools', 'module-editor-schema.js')
@@ -148,6 +150,114 @@ def _module_descriptions():
         rows.append({'id': key, 'name': module['name'], 'cat': module['cat'],
                      'desc': _description(module), 'original': _description(defaults.get(key, {}))})
     return {'items': rows}
+
+
+def _copy_catalog():
+    """统一文案工作台目录：零部件与材料、专属唯一件、车体架构、工坊技能树。"""
+    mods = _json_file(MODULES_FILE)
+    hulls = _json_file(HULLS_FILE)
+    rules = _json_file(RULES_FILE)
+    content = _json_file(CONTENT_FILE)
+    defaults = mods.get('factory', {}).get('MODULES', {})
+
+    modules_list = []
+    for key in mods.get('MODULE_ORDER', []):
+        m = mods['MODULES'][key]
+        if (m.get('retired') or m.get('knight') or key.startswith('leg_')
+                or key in ('biped', 'mech_helm')):
+            continue
+        modules_list.append({
+            'kind': 'module',
+            'id': key,
+            'name': m['name'],
+            'cat': m['cat'],
+            'desc': _description(m),
+            'original': _description(defaults.get(key, {})),
+            'mech': m.get('mechDesc') or '',
+        })
+    for key, info in (mods.get('INGOTS') or {}).items():
+        modules_list.append({
+            'kind': 'ingot',
+            'id': key,
+            'name': info.get('name', key),
+            'cat': 'ingot',
+            'desc': info.get('desc', ''),
+            'original': info.get('mechDesc', ''),
+            'mech': info.get('mechDesc', ''),
+        })
+
+    uniques_list = []
+    for v in mods.get('LEG_VARIANTS') or []:
+        if v.get('id') != 'quad':
+            continue
+        uniques_list.append({
+            'kind': 'variant',
+            'id': v['key'],
+            'name': v.get('name', v['key']),
+            'cat': 'quad_variant',
+            'desc': v.get('desc', ''),
+            'original': '',
+            'bonuses': v.get('bonuses') or {},
+        })
+    for line in content.get('SIDE_LINES') or []:
+        for ep in line.get('episodes') or []:
+            for item in ep.get('rewardItems') or []:
+                if item.get('tuning'):
+                    uniques_list.append({
+                        'kind': 'trophy',
+                        'id': item['key'],
+                        'name': item.get('name', item['key']),
+                        'cat': 'trophy_weapon',
+                        'desc': item.get('desc', ''),
+                        'original': item.get('mechDesc', ''),
+                        'mech': item.get('mechDesc', ''),
+                        'tuning': item.get('tuning') or {},
+                    })
+
+    hulls_list = []
+    for hull in hulls.get('hulls') or []:
+        env = hull.get('envelope') or {}
+        load_str = f"{hull['loadKg'] / 1000:.1f} t" if hull.get('loadKg') else '无限制'
+        hulls_list.append({
+            'kind': 'hull',
+            'id': hull['id'],
+            'name': hull.get('name', hull['id']),
+            'nameEn': hull.get('nameEn', ''),
+            'cat': f"T{hull.get('tier', 1)}",
+            'faction': hull.get('faction', ''),
+            'spec': f"T{hull.get('tier', 1)} · {env.get('cols', 0)}×{env.get('rows', 0)} 格 · 承重 {load_str}",
+            'desc': hull.get('desc', ''),
+            'original': '',
+            'bonuses': hull.get('bonuses') or {},
+        })
+
+    skills_list = []
+    tree = rules.get('upgradeTree') or {}
+    for branch, list_key in (('workshop', 'workshopNodes'), ('driver', 'driverNodes')):
+        for node in tree.get(list_key) or []:
+            skills_list.append({
+                'kind': 'skill',
+                'branch': branch,
+                'id': node['id'],
+                'name': f"{node.get('icon', '')} {node.get('name', node['id'])}".strip(),
+                'cat': branch,
+                'desc': node.get('flavor', ''),
+                'original': node.get('desc', ''),
+                'node': {
+                    'maxLv': node.get('maxLv', 5),
+                    'perLv': node.get('perLv') or {},
+                    'milestone': node.get('milestone') or None,
+                },
+            })
+
+    return {
+        'tabs': {
+            'modules': modules_list,
+            'uniques': uniques_list,
+            'hulls': hulls_list,
+            'skills': skills_list,
+        }
+    }
 
 
 def _stage_catalog():
@@ -284,6 +394,9 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             if parsed.path == '/__modules/descriptions':
                 self._json(200, _module_descriptions())
                 return
+            if parsed.path == '/__copy/catalog':
+                self._json(200, _copy_catalog())
+                return
             if parsed.path == '/__config/list':
                 if not self._allow_local_write(): return
                 self._json(200, {'names': sorted(name[:-5] for name in os.listdir(CONFIG_ROOT)
@@ -304,7 +417,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         endpoint = urlparse(self.path).path
-        allowed = ('/__text/save', '/__stage-cars/save', '/__stage-cars/create', '/__modules/save', '/__battle-speed/save', '/__config/save',
+        allowed = ('/__text/save', '/__stage-cars/save', '/__stage-cars/create', '/__modules/save', '/__copy/save', '/__battle-speed/save', '/__config/save',
                    '/__config/migrate', '/__evolve/budget/save', '/__publish/archive')
         if endpoint not in allowed:
             self._json(404, {'error': '接口不存在'})
@@ -316,6 +429,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
         try:
             payload = self._request_json()
             if endpoint == '/__modules/save': result = self._save_modules(payload)
+            elif endpoint == '/__copy/save': result = self._save_copy(payload)
             elif endpoint == '/__battle-speed/save': result = self._save_battle_speed(payload)
             elif endpoint == '/__stage-cars/save': result = self._save_stage_cars(payload)
             elif endpoint == '/__stage-cars/create': result = self._create_stage_car(payload)
@@ -401,6 +515,96 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 raise ValueError('抛射散布下限不能超过上限')
             _write_json(MODULES_FILE, data)
         return {'id': module_id, 'file': 'config/modules.json'}
+
+    def _save_copy(self, payload):
+        """统一文案工作台原子保存接口：支持零部件、稀有材料、四足变体、定制奖杯、车体架构与工坊技能树。"""
+        kind = payload.get('kind')
+        item_id = payload.get('id')
+        desc = payload.get('desc')
+        expected = payload.get('expectedDesc')
+        if not isinstance(kind, str) or not isinstance(item_id, str) or not isinstance(desc, str) or not isinstance(expected, str):
+            raise ValueError('文案保存参数不合法')
+        if kind == 'module':
+            return self._save_modules({'id': item_id, 'expectedDesc': expected, 'changes': {'desc': desc}})
+        with MODULE_SAVE_LOCK:
+            if kind == 'ingot':
+                data = _json_file(MODULES_FILE)
+                target = (data.get('INGOTS') or {}).get(item_id)
+                if not target:
+                    raise ValueError('材料 ID 不存在')
+                cur = target.get('desc', '')
+                if cur == desc:
+                    return {'id': item_id, 'file': 'config/modules.json'}
+                if cur != expected:
+                    raise DescriptionConflict(cur)
+                target['desc'] = desc
+                _write_json(MODULES_FILE, data)
+                return {'id': item_id, 'file': 'config/modules.json'}
+            if kind == 'variant':
+                data = _json_file(MODULES_FILE)
+                target = next((v for v in (data.get('LEG_VARIANTS') or []) if v.get('key') == item_id), None)
+                if not target:
+                    raise ValueError('变体 ID 不存在')
+                cur = target.get('desc', '')
+                if cur == desc:
+                    return {'id': item_id, 'file': 'config/modules.json'}
+                if cur != expected:
+                    raise DescriptionConflict(cur)
+                target['desc'] = desc
+                _write_json(MODULES_FILE, data)
+                return {'id': item_id, 'file': 'config/modules.json'}
+            if kind == 'trophy':
+                data = _json_file(CONTENT_FILE)
+                target = None
+                for line in data.get('SIDE_LINES') or []:
+                    for ep in line.get('episodes') or []:
+                        for it in ep.get('rewardItems') or []:
+                            if it.get('key') == item_id:
+                                target = it
+                                break
+                if not target:
+                    raise ValueError('奖杯 ID 不存在')
+                cur = target.get('desc', '')
+                if cur == desc:
+                    return {'id': item_id, 'file': 'config/content.json'}
+                if cur != expected:
+                    raise DescriptionConflict(cur)
+                target['desc'] = desc
+                _write_json(CONTENT_FILE, data)
+                return {'id': item_id, 'file': 'config/content.json'}
+            if kind == 'hull':
+                data = _json_file(HULLS_FILE)
+                target = next((h for h in (data.get('hulls') or []) if h.get('id') == item_id), None)
+                if not target:
+                    raise ValueError('车体 ID 不存在')
+                cur = target.get('desc', '')
+                if cur == desc:
+                    return {'id': item_id, 'file': 'config/hulls.json'}
+                if cur != expected:
+                    raise DescriptionConflict(cur)
+                target['desc'] = desc
+                _write_json(HULLS_FILE, data)
+                return {'id': item_id, 'file': 'config/hulls.json'}
+            if kind == 'skill':
+                data = _json_file(RULES_FILE)
+                tree = data.get('upgradeTree') or {}
+                target = None
+                for lk in ('workshopNodes', 'driverNodes'):
+                    for node in tree.get(lk) or []:
+                        if node.get('id') == item_id:
+                            target = node
+                            break
+                if not target:
+                    raise ValueError('技能节点 ID 不存在')
+                cur = target.get('flavor', '')
+                if cur == desc:
+                    return {'id': item_id, 'file': 'config/rules.json'}
+                if cur != expected:
+                    raise DescriptionConflict(cur)
+                target['flavor'] = desc
+                _write_json(RULES_FILE, data)
+                return {'id': item_id, 'file': 'config/rules.json'}
+        raise ValueError('不支持的文案类型')
 
     def _save_battle_speed(self, payload):
         """在配置锁内只更新战斗速度，不覆盖模块工作台的其它作者改动。"""

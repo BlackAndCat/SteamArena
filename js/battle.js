@@ -149,17 +149,20 @@ SA.Battle = (() => {
 
   // ---------- 阵营 ----------
   function makeSide(v, name, isAI, aim, x, multipliers, side = isAI ? 'e' : 'p') {
-    // 驾驶员与工坊专精耐久叠加：支持通用、装甲铁壁、结构加固以及乌兹钢/以太材质专精。
+    // 驾驶员与工坊专精耐久叠加 + 车体架构与专属四足变体耐久加成（仅玩家侧生效，不改变既有 AI 关卡平衡）。
+    const initBuild = (side === 'p' && !isAI && SA.V?.buildBonuses) ? SA.V.buildBonuses(v) : {};
     if (side === 'p' && !isAI) {
-      const allHp = Math.min(0.6, Math.max(0, SA.S?.upgradeEffect?.('allHp') || 0));
-      const armorHpBonus = Math.min(1.0, Math.max(0, SA.S?.upgradeEffect?.('armorHp') || 0));
-      const coreHpBonus = Math.min(0.8, Math.max(0, SA.S?.upgradeEffect?.('coreHp') || 0));
+      const allHp = Math.min(0.6, Math.max(0, SA.S?.upgradeEffect?.('allHp') || 0)) + (initBuild.allHp || 0);
+      const armorHpBonus = Math.min(1.0, Math.max(0, SA.S?.upgradeEffect?.('armorHp') || 0)) + (initBuild.armorHp || 0);
+      const coreHpBonus = Math.min(0.8, Math.max(0, SA.S?.upgradeEffect?.('coreHp') || 0)) + (initBuild.coreHp || 0);
+      const chassisHpBonus = initBuild.chassisHp || 0;
       const wootzHp = Math.min(1.2, Math.max(0, SA.S?.upgradeEffect?.('wootzHp') || 0));
       const aetherHp = Math.min(1.5, Math.max(0, SA.S?.upgradeEffect?.('aetherHp') || 0));
-      if (allHp || armorHpBonus || coreHpBonus || wootzHp || aetherHp) {
+      if (allHp || armorHpBonus || coreHpBonus || chassisHpBonus || wootzHp || aetherHp) {
         SA.V.each(v, (cell) => {
           if (!(cell.hp > 0)) return;
           let bonus = allHp + (UP_ARMOR_IDS.has(cell.id) ? armorHpBonus : coreHpBonus);
+          if (M[cell.id]?.layer === 'chassis') bonus += chassisHpBonus;
           if ((cell.mt || 1) === 5) bonus += wootzHp;
           else if ((cell.mt || 1) >= 6) bonus += aetherHp;
           if (!(bonus > 0)) return;
@@ -215,7 +218,10 @@ SA.Battle = (() => {
 
   function refresh(s) {
     // makeSide 初始化期间 B.p 尚未回写，用 s === B.p || (!s.isAI && s.side === 'p') 确保开局即刻生效。
-    const playerUpgrade = key => (s === B.p || (!s.isAI && s.side === 'p')) ? (SA.S?.upgradeEffect?.(key) || 0) : 0;
+    const isPlayerSide = s === B.p || (!s.isAI && s.side === 'p');
+    const playerUpgrade = key => isPlayerSide ? (SA.S?.upgradeEffect?.(key) || 0) : 0;
+    const bb = (isPlayerSide && SA.V?.buildBonuses) ? SA.V.buildBonuses(s.v) : {};
+    s.buildBonuses = bb;
     let supply = 0, equip = 0, heatRate = 0, heatMul = 1, cool = 0, dryCool = 0, waterSave = 1, storeMax = 0, waterMax = 0, ev = 0, acc = 0, ch = 0, sp = 0, cock = 0, kg = 0, rams = 0, minCol = K.COLS, frontCol = -1, prism = false;
     let ak = 0, bk = 0, sw = 0, spk = 0, cop = 0, aimSh = 0, aimSp = 0;
     const chIds = {};
@@ -261,9 +267,9 @@ SA.Battle = (() => {
     // 瞄准能力：基础值 + 瞄准类部件加成（以后的瞄准镜等）
     // 实体辅助模块：只算仍有耐久的模块，被击毁即失效。
     const ax = SA.auxEffect(live);
-    const aimRate = 1 + Math.min(1.5, Math.max(0, playerUpgrade('aimRate')));
-    const steamSupply = 1 + Math.min(0.9, Math.max(0, playerUpgrade('steamSupply')));
-    const coolRate = 1 + Math.min(0.9, Math.max(0, playerUpgrade('coolRate')));
+    const aimRate = (1 + Math.min(1.5, Math.max(0, playerUpgrade('aimRate')))) * (1 + (bb.aimRate || 0));
+    const steamSupply = (1 + Math.min(0.9, Math.max(0, playerUpgrade('steamSupply')))) * (1 + (bb.steamSupply || 0));
+    const coolRate = (1 + Math.min(0.9, Math.max(0, playerUpgrade('coolRate')))) * (1 + (bb.coolRate || 0));
     supply *= steamSupply;
     cool *= coolRate;
     dryCool *= coolRate;
@@ -273,8 +279,10 @@ SA.Battle = (() => {
     const armorSpeedFactor = SA.V.armorSpeedFactor(s.v);
     const handlingBonus = Math.min(0.75, Math.max(0, playerUpgrade('handling')));
     const handling = 1 + handlingBonus;
-    const speedUp = 1 + handlingBonus * 0.6;
-    Object.assign(s, { accelK: avg(ak, 1) * handling, brakeK: avg(bk, 1) * handling, sway: avg(sw, 1) * ax.sway / handling, spoolK: avg(spk, 1), armorSpeedFactor });
+    const accelMul = 1 + (bb.accelMul || 0);
+    const swayMul = Math.max(0.25, 1 - (bb.swayCut || 0));
+    const speedUp = (1 + handlingBonus * 0.6) * Math.max(0.5, 1 + (bb.speedMul || 0));
+    Object.assign(s, { accelK: avg(ak, 1) * handling * accelMul, brakeK: avg(bk, 1) * handling * accelMul, sway: avg(sw, 1) * ax.sway * swayMul / handling, spoolK: avg(spk, 1), armorSpeedFactor });
     s.chassisId = Object.keys(chIds).sort((a, b) => chIds[b] - chIds[a])[0] || 'track';
     let bipedCell = null;
     if (s.chassisId === 'biped') {
@@ -301,7 +309,7 @@ SA.Battle = (() => {
     // 被毁模块带走其自身热容对应的能量；幸存回路保持原温升，不因质量突降凭空跳温。
     if (s.heatCapacity && heatCapacity < s.heatCapacity) s.heat *= heatCapacity / s.heatCapacity;
     Object.assign(s, { supply, demand, driveKw, equip, dryKg: kg, heatRate, heatMul, heatCapacity, heatMax, cool, dryCool, waterSave, storeMax, waterMax, minCol, frontCol, rams, mass, thrown, prism,
-      evade: ch ? ev / ch : 0, acc: ch ? acc / ch : 0, speed: thrown ? 0 : ch ? (sp / ch) * speedUp : 0, cockpits: cock, drivers: cop, copilots: Math.max(0, cop - 1) });   // 每个自动武器组占用一名驾驶员
+      evade: Math.min(0.65, (ch ? ev / ch : 0) + (bb.evadeAdd || 0)), acc: ch ? acc / ch : 0, speed: thrown ? 0 : ch ? (sp / ch) * speedUp : 0, cockpits: cock, drivers: cop, copilots: Math.max(0, cop - 1) });   // 每个自动武器组占用一名驾驶员
     if (s.chassisId === 'biped') {
       s.speed = vehicleStats.speed * speedUp;
       if (s.bipedLegDead || s.balance === '失衡') s.speed = 0;
@@ -324,19 +332,21 @@ SA.Battle = (() => {
       const allReload = Math.min(0.6, Math.max(0, playerUpgrade('allReload')));
       const allSpreadCut = Math.min(0.6, Math.max(0, playerUpgrade('allSpreadCut')));
       const allDmg = Math.min(0.6, Math.max(0, playerUpgrade('allDmg')));
-      let reloadMul = SA.V.weaponReloadMul(s.v, r, c, layer) / ((1 + automation) * (1 + allReload));
-      let spreadMul = ax.spread * (1 - allSpreadCut);
-      let dmgMul = 1 + allDmg;
+      let reloadMul = SA.V.weaponReloadMul(s.v, r, c, layer) / ((1 + automation) * (1 + allReload) * (1 + (bb.reloadMul || 0)));
+      let spreadMul = ax.spread * (1 - allSpreadCut) * Math.max(0.45, 1 - (bb.spreadCut || 0));
+      let dmgMul = (1 + allDmg) * (1 + (bb.allDmg || 0));
       let penMul = 1;
+      if (SA.V.BUILD_DIRECT_IDS?.has(cell.id) && bb.directDmg) dmgMul *= (1 + bb.directDmg);
+      if (SA.V.BUILD_SPECIAL_IDS?.has(cell.id) && bb.specialDmg) dmgMul *= (1 + bb.specialDmg);
       if (UP_HEAVY_IDS.has(cell.id)) {
-        penMul *= 1 + Math.min(1.0, Math.max(0, playerUpgrade('heavyPen')));
+        penMul *= (1 + Math.min(1.0, Math.max(0, playerUpgrade('heavyPen')))) * (1 + (bb.heavyPen || 0));
         reloadMul /= 1 + Math.min(0.75, Math.max(0, playerUpgrade('heavyReload')));
-        dmgMul *= 1 + Math.min(0.6, Math.max(0, playerUpgrade('heavyDmg')));
+        dmgMul *= (1 + Math.min(0.6, Math.max(0, playerUpgrade('heavyDmg')))) * (1 + (bb.heavyDmg || 0));
       }
       if (UP_RAPID_IDS.has(cell.id)) {
         reloadMul /= 1 + Math.min(0.85, Math.max(0, playerUpgrade('rapidRate')));
         spreadMul *= 1 - Math.min(0.55, Math.max(0, playerUpgrade('rapidSpread')));
-        dmgMul *= 1 + Math.min(0.5, Math.max(0, playerUpgrade('rapidDmg')));
+        dmgMul *= (1 + Math.min(0.5, Math.max(0, playerUpgrade('rapidDmg')))) * (1 + (bb.rapidDmg || 0));
       }
       if ((cell.mt || 1) === 5) {
         dmgMul *= 1 + Math.min(1.0, Math.max(0, playerUpgrade('wootzDmg')));
@@ -346,7 +356,7 @@ SA.Battle = (() => {
       }
       if (s.boss && !B.opening && s.bossProfile?.reloadRate) reloadMul /= s.bossProfile.reloadRate;
       if (UP_INDIRECT_IDS.has(cell.id)) {
-        dmgMul *= 1 + Math.min(0.95, Math.max(0, playerUpgrade('indirectDmg')));
+        dmgMul *= (1 + Math.min(0.95, Math.max(0, playerUpgrade('indirectDmg')))) * (1 + (bb.indirectDmg || 0));
       }
       const adjusted = (reloadMul === 1 && spreadMul === 1 && dmgMul === 1 && penMul === 1) ? m : {
         ...m,
@@ -534,7 +544,8 @@ SA.Battle = (() => {
     let mud = 0, junk = 0;
     for (const [a, b] of B.ter.mud) mud += Math.max(0, Math.min(R, b) - Math.max(L, a));
     for (const c of B.ter.crates) if (c.dead) junk += Math.max(0, Math.min(R, c.x1 + T.DEBRIS_SLOW_RADIUS) - Math.max(L, c.x0 - T.DEBRIS_SLOW_RADIUS));   // 碎木堆：谁开过去都慢一点
-    const base = MUD[s.chassisId] || T.MUD_DEFAULT_SPEED, custom = B.ter.surface?.[s.chassisId];
+    const base0 = MUD[s.chassisId] || T.MUD_DEFAULT_SPEED, custom = B.ter.surface?.[s.chassisId];
+    const base = Math.max(base0, s.buildBonuses?.mudSpeed || 0);
     const mk = (1 - (mud / wd) * (1 - (custom || base))) * (1 - Math.min(1, junk / wd) * T.DEBRIS_SLOW_FACTOR);
     const traction = B.ter.traction?.[s.chassisId] || 1;
     return { top: mk, acc: mk, brake: s.chassisId === 'track' && custom ? custom : 1, grip: traction }; // 坡阻已由牵引力方程计算，不在速度上重复处罚。
@@ -896,7 +907,9 @@ SA.Battle = (() => {
   }
   // 车身不稳的程度：移动速度 + 起步/刹车颠簸，乘底盘晃动系数；精准稳射专精大幅压缩移动散布惩罚。
   const shakeOf = (s) => {
-    const moveCut = (s === B.p || (!s.isAI && s.side === 'p')) ? Math.min(0.8, Math.max(0, SA.S?.upgradeEffect?.('moveSpreadCut') || 0)) : 0;
+    const moveCut = (s === B.p || (!s.isAI && s.side === 'p'))
+      ? Math.min(0.85, Math.max(0, (SA.S?.upgradeEffect?.('moveSpreadCut') || 0) + (s.buildBonuses?.moveSpreadCut || 0)))
+      : 0;
     return s.sway * (1 - moveCut) * (Math.min(1, Math.abs(s.vx) / T.AIM_SPEED_REFERENCE) * T.AIM_SPEED_SPREAD + Math.min(T.AIM_JOLT_MAX, s.jolt) * T.AIM_JOLT_SPREAD);
   };
   // 拆分兼容：旧的 battle-view.js 仍从全局读取这个 HUD 辅助函数；显式 API 同时在下方传给新视图。
@@ -1255,7 +1268,8 @@ SA.Battle = (() => {
     // 制退与反作用：炮管后坐（动态模块）、车身被往后推、整车晃一下；越重的车越稳
     const dir = isP(s) ? 1 : -1, up = w.m.arc === 'high';
     s.anim.gun(w.key, w.m);
-    const push = (w.m.kick || 0) / s.mass * (s.braced ? 0.25 : 1) * (crouchStable(s) ? 0.5 * s.bipedParts.crouchStability : 1);
+    const recoilCut = Math.min(0.7, Math.max(0, s.buildBonuses?.recoilCut || 0));
+    const push = (w.m.kick || 0) / s.mass * (1 - recoilCut) * (s.braced ? 0.25 : 1) * (crouchStable(s) ? 0.5 * s.bipedParts.crouchStability : 1);
     // 后坐沿炮轴反向作用。先按每门的力臂积累角冲量，所有同帧炮口都用击发前的姿态。
     // 一束霰弹或一架排炮只取一次底座冲量；俯射更容易抬头，朝天打则主要把车压向地面。
     const elevation = barrel(s, w) * Math.PI / 180;
@@ -1292,11 +1306,15 @@ SA.Battle = (() => {
     if (imp.source === 'melee' && att) {
       dmg *= meleeTransfer(att, def);
       if (att === B.p) {
-        const allDmg = Math.min(0.6, Math.max(0, SA.S?.upgradeEffect?.('allDmg') || 0));
-        const ramDmg = Math.min(1.0, Math.max(0, SA.S?.upgradeEffect?.('ramDmg') || 0));
+        const allDmg = Math.min(0.6, Math.max(0, SA.S?.upgradeEffect?.('allDmg') || 0)) + (att.buildBonuses?.allDmg || 0);
+        const ramDmg = Math.min(1.0, Math.max(0, SA.S?.upgradeEffect?.('ramDmg') || 0)) + (att.buildBonuses?.ramDmg || 0);
         dmg *= (1 + allDmg) * (1 + ramDmg);
       }
       if (att.boss && !B.opening && att.bossProfile?.ramDmgMul) dmg *= att.bossProfile.ramDmgMul;
+    }
+    // 专属重甲四足（如裙甲堡）的整车受击减免，不作用于反震自伤。
+    if (def === B.p && imp.source !== 'recoil' && def.buildBonuses?.dmgResist > 0) {
+      dmg *= Math.max(0.5, 1 - Math.min(0.45, def.buildBonuses.dmgResist));
     }
     if (!(dmg > 0)) return 0;
     const cell = def.v[imp.layer][imp.r][imp.c];
@@ -1479,7 +1497,7 @@ SA.Battle = (() => {
     if (!(directLoss > 0)) return 0;
     if (!contact || !alive(contact.cell)) return 0;
     const ratio = SA.isRam(contact.cell.id) ? rnd(K.RAM_MELEE_SELF_MIN, K.RAM_MELEE_SELF_MAX) : tethered ? K.RAM_TETHER_SELF : K.RAM_SELF;
-    const resist = s === B.p ? Math.min(0.75, Math.max(0, SA.S?.upgradeEffect?.('ramResist') || 0)) : 0;
+    const resist = s === B.p ? Math.min(0.82, Math.max(0, (SA.S?.upgradeEffect?.('ramResist') || 0) + (s.buildBonuses?.ramResist || 0))) : 0;
     return damage(s, null, { ...imp, source: 'recoil', layer: contact.layer, r: contact.r, c: contact.c }, directLoss * ratio * (1 - resist));
   }
 
@@ -1501,11 +1519,15 @@ SA.Battle = (() => {
     if (!m || !m.armor || !weapon) return dmg;
     const trait = SA.armorTraitInfo(cell), melted = cell.meltUntil > B.t ? (cell.meltFactor || 1) : 1;
     const isArmorPart = UP_ARMOR_IDS.has(cell.id);
+    const defBuild = def === B.p ? (def.buildBonuses || {}) : {};
+    const exposedFront = def === B.p && defBuild.exposedFrontArmorMul > 0 && SA.V?.isExposedFrontArmor?.(def.v, imp.r, imp.c, imp.layer);
     const wootzArm = def === B.p && (cell.mt || 1) === 5 ? Math.min(1.0, Math.max(0, SA.S?.upgradeEffect?.('wootzArmor') || 0)) : 0;
-    const armorMul = (def === B.p && isArmorPart ? 1 + Math.min(0.85, Math.max(0, SA.S?.upgradeEffect?.('armorMul') || 0)) : 1) * (1 + wootzArm);
+    const buildArmorMul = (1 + (defBuild.armorMul || 0)) * (exposedFront ? (1 + defBuild.exposedFrontArmorMul) : 1);
+    const armorMul = (def === B.p && isArmorPart ? 1 + Math.min(0.85, Math.max(0, SA.S?.upgradeEffect?.('armorMul') || 0)) : 1) * (1 + wootzArm) * buildArmorMul;
     const bossArmorMul = def.boss && !B.opening ? (def.bossProfile?.armorMul || 1) : 1;
-    const armor = m.armor * melted * armorMul * bossArmorMul;
-    const ricochet = def === B.p && isArmorPart ? Math.min(0.35, Math.max(0, SA.S?.upgradeEffect?.('ricochet') || 0)) : 0;
+    const armorAdd = (def === B.p && (isArmorPart || M[cell.id]?.layer === 'chassis')) ? (defBuild.armorAdd || 0) : 0;
+    const armor = (m.armor + armorAdd) * melted * armorMul * bossArmorMul;
+    const ricochet = def === B.p && isArmorPart ? Math.min(0.45, Math.max(0, (SA.S?.upgradeEffect?.('ricochet') || 0) + (defBuild.ricochet || 0))) : 0;
     const chance = ricochetChance(armor, { ...weapon, ricochet: (weapon.ricochet || 0) + ricochet }, cell.id, trait, imp.angle);
     if (random() >= chance) {
       imp.armor = weapon.penetration >= armor ? 'through' : 'stop';
@@ -1513,7 +1535,9 @@ SA.Battle = (() => {
       // 装甲铁壁 Lv.3 质变：玩家任何装甲被击穿时同样截断后续溢出穿透，保护后方核心部件。
       if (cell.id === 'armor_heavy' && weapon.proj === 'shell') imp.armor = 'stop';
       if (def === B.p && isArmorPart && (SA.S?.upgradeLevel?.('driver', 'armor') || 0) >= 3) imp.armor = 'stop';
-      return SA.armorCut({ ...m, armor }, dmg);
+      const cutDmg = SA.armorCut({ ...m, armor }, dmg);
+      // 前沿无遮挡装甲额外获得结构抗冲击减伤，直观拉开重甲车体硬度差距。
+      return exposedFront ? cutDmg * Math.max(0.65, 1 - defBuild.exposedFrontArmorMul * 0.45) : cutDmg;
     }
     imp.armor = 'bounce';
     if (trait?.id === 'slope') effect(def, cell.id, 'hit');
