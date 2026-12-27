@@ -292,3 +292,4 @@ SA.BUILD_VIS += '+dynamic-hull-load-breakdown-ui'; // 车间载重悬浮提示�
 SA.BUILD_VIS += '+hull-minimum-quota-modal-display'; // 车体框架详情弹窗新增「最低编制下限」区块及当前构筑达标/未达标实时状态提示。
 SA.BUILD_VIS += '+chassis-variant-flavor-cards-giant-egg-victorian-sponsor'; // 底盘改装卡片与悬停纸条实装四足/履带变体风味与机制说明；新增巨炮终结举白旗镜像彩蛋、多车员逐舱跳车与面对面斗嘴演出、以及维多利亚赞助商像素油漆贴图与开关。
 SA.BUILD_VIS += '+release-notice-20261227-1'; // 同步 2026-12-27.1 版本公告，汇总自昨晚 2026-12-26.2 以来跨会话全部底盘改装、车体流派、煤水锅炉水箱、经济材质、演出彩蛋、车间音乐与修复。
+SA.BUILD_VIS += '+fix-dock-tabs-null-and-double-eject'; // 修复车间底栏在商店未解锁时向原生 append 传入 null 导致显示字面 null；修复敌方驾驶舱打爆跳车后因逃跑小人出屏清空列表或投降离车重叠导致的单人驾驶舱跳出两人问题。

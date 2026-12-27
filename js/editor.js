@@ -2946,7 +2946,7 @@ SA.Editor = (() => {
     if (!show) return;
     const en = SA.I18N?.lang === 'en';
     const pts = S.upgradePoints?.() || 0;
-    dockTabsEl.append(
+    const tabBtns = [
       h('button', {
         type: 'button', role: 'tab', 'aria-selected': String(st.dock === 'mods'),
         class: `pm-tab${st.dock === 'mods' ? ' on' : ''}`,
@@ -2962,11 +2962,15 @@ SA.Editor = (() => {
         class: `pm-tab${st.dock === 'hulls' ? ' on' : ''}`,
         onclick: () => setDock('hulls')
       }, SA.Config.text('editor_hull_frame')),
-      has('shop') ? h('button', {
+    ];
+    if (has('shop')) {
+      tabBtns.push(h('button', {
         type: 'button', role: 'tab', 'aria-selected': String(st.dock === 'materials'),
         class: `pm-tab${st.dock === 'materials' ? ' on' : ''}`,
         onclick: () => setDock('materials')
-      }, en ? '◈ Materials' : '◈ 材料') : null);
+      }, en ? '◈ Materials' : '◈ 材料'));
+    }
+    dockTabsEl.append(...tabBtns);
   }
 
   // ==================== 商店「材料」标签页（凭五级资格证逐级解锁采购） ====================

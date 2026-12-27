@@ -1325,7 +1325,8 @@ SA.BattleView.create = function createBattleView(api) {
         feel.pause = 0.085;
       }
     }
-    if (type === 'break' && !data.p && !data.detached && SA.isCockpit(data.id) && !B.opening && !B.giantFinisher && (!B.trial || B.opts.friendlyId)) {
+    if (type === 'break' && !data.p && !data.detached && SA.isCockpit(data.id) && !B.opening && !B.giantFinisher && (!B.trial || B.opts.friendlyId) && !feel?.opponentExit) {
+      if (feel && B?.e) (feel.cabEscaped ||= new WeakSet()).add(B.e);
       spawnCockpitEscapers(data);
     }
     if (type === 'giantFinisher') {
@@ -4083,14 +4084,26 @@ SA.BattleView.create = function createBattleView(api) {
     return pickFrom(general.length ? general : allKeys);
   }
 
+  function liveEnemyDrivers() {
+    if (!B?.e?.v) return 0;
+    let n = 0;
+    SA.V.each(B.e.v, cell => {
+      if (SA.isCockpit(cell.id) && cell.hp > 0) n += Math.max(1, SA.driversOf ? SA.driversOf(cell.id) : 1);
+    });
+    return n;
+  }
+
   const cabBurst = () => B.e?.dead && !B.e.cockpits && B.e.exitSeat && !B.opening && !B.giantFinisher && (!B.trial || B.opts.friendlyId);
   function opponentLeaving(sur) {
     if (B.giantFinisher || B.opening) return false;
-    if (cabBurst()) return !feel?.escapers?.length;
+    const escaped = !!(B?.e && feel?.cabEscaped?.has(B.e));
+    if (cabBurst()) return !escaped;
     if (!sur || sur.side === 'p') return false;
-    const prof = enemyEscapeProfile();
-    if (prof.drivers >= 2) return true;
-    return B.opts.mode === 'campaign' && /^0,[012]$/.test(B.opts.storyKey || B.opts.stageKey);
+    if (feel?.opponentExit) return true;
+    const liveDrivers = liveEnemyDrivers();
+    if (liveDrivers <= 0 && escaped) return false;
+    if (liveDrivers >= 2) return true;
+    return !escaped && B.opts.mode === 'campaign' && /^0,[012]$/.test(B.opts.storyKey || B.opts.stageKey);
   }
 
   function drawSpeechBubble(x, y, text, alpha, unit) {
@@ -4201,7 +4214,8 @@ SA.BattleView.create = function createBattleView(api) {
       const dir = B.cam.x + W / B.cam.z - x > 180 ? 1 : -1;
       const pilot = SA.Coal.pilotOf(B.e.v);
       const burst = cabBurst();
-      if (!burst && prof.drivers >= 2) {
+      const liveDrivers = liveEnemyDrivers();
+      if (!burst && liveDrivers >= 2) {
         // 多人驾驶舱举白旗：跳下两名车员面对面互相甩锅斗嘴（4人以上其余同伴顺带抱头溜走）。
         const mate = SA.Coal.crew(`${B.e.v.name || 'foe'}-mate`);
         const first = pickEscapeCry({ banter: true });
@@ -4218,7 +4232,7 @@ SA.BattleView.create = function createBattleView(api) {
           a: { tx: centerX - 27, cry: first?.text || null, ...mkFrames(pilot, 1) },
           b: { tx: centerX + 27, cry: second?.text || null, ...mkFrames(mate, -1) },
         };
-        if (prof.drivers >= 4) {
+        if (liveDrivers >= 4) {
           spawnCockpitEscapers({ id: 'cockpit_pair', x: x + dir * 10, y });
         }
       } else {
