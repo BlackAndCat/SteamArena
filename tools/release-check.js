@@ -58,7 +58,7 @@ function runtime(release, memory = new Map(), textDocument = null) {
   const files = [
     'release.js', 'text-manager.js', 'yard-chat.js', 'audio.js', 'palette.js', 'modules.js',
     'module-art.js', 'dynamics.js', 'sprites.js', 'legs.js', 'vehicle.js', 'content.js',
-    'stage-cars.js', 'state.js', 'ui.js', 'camp.js', 'camp-ui.js', 'story.js',
+    'stage-cars.js', 'state.js', 'ui.js', 'camp.js', 'camp-ui.js', 'title.js', 'story.js',
     'story-dev.js', 'terrain-art.js', 'battle.js',
   ];
   for (const file of files) vm.runInContext(source(file, release), context, { filename: file });

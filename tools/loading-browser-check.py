@@ -63,7 +63,7 @@ def run_case(name, directory, baseline_ref=None, controlled=False, slow_workshop
         if b'css/title.css' in overrides['/index.html']:
             overrides['/css/title.css'] = original('css/title.css')
         # 绘制脚本与文字画布绑定须来自同一版本，避免单文件时期的首页取到拆分后的控件。
-        for relative in ['js/ui-skins.js', 'js/ui-px.js', 'js/text-manager.js']:
+        for relative in ['js/ui-skins.js', 'js/ui-px.js', 'js/text-manager.js', 'js/title.js']:
             if relative.encode() in overrides['/index.html']:
                 overrides['/' + relative] = original(relative)
     if controlled:

@@ -208,6 +208,7 @@ async function check({ release = false, query = '', stored = null, english, fail
         pending = host.SA.titlePreview?.ready;
         if (preview) {
           assert(executed.includes('js/ui-skins.js') && !downloaded.includes('js/ui-px.js'), '标题只取基础皮肤');
+          assert(executed.includes('js/title.js') && !downloaded.includes('js/story.js'), '先显示标题，分镜随正式读档加载');
           assert.strictEqual(host.SA.titlePreview.duel, first);
           assert.strictEqual(host.SA.titlePreview.skip, skip);
         }
@@ -312,8 +313,13 @@ function checkEmblem() {
     }
     return el;
   };
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/story.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/title.js'), 'utf8'), context);
+  const initialStory = SA.Story;
   const icon = SA.Story.emblem, rest = icon(), first = icon(.175);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/story.js'), 'utf8'), context);
+  assert.strictEqual(SA.Story, initialStory, '剧情模块到达时不能替换仍在运行的标题接口');
+  assert.strictEqual(SA.Story.emblem(), rest, '标题和战斗应该复用同一张静止徽记');
+  assert.strictEqual(typeof SA.Story.playOpeningComic, 'function');
   assert.strictEqual(icon(.21875), first);
   assert.notDeepStrictEqual(first.cv.pixels, rest.cv.pixels);
   for (let i = 6; i < 480; i++) icon(i / 8 * .35);

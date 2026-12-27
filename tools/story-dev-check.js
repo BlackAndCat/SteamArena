@@ -115,6 +115,7 @@ async function storyCheck() {
     // 这个无界面的剧情夹具没有首页遮罩，文本初始化完成后查找它应当得到空节点。
     context.document.getElementById = () => null;
     vm.runInContext(source('text-manager.js'), context);
+    vm.runInContext(source('title.js'), context);
     vm.runInContext(source('story.js'), context);
     vm.runInContext(source('story-dev.js'), context);
     SA.Text.init({ toolbar: false });

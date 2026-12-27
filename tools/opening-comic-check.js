@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../js/story.js'), 'utf8');
 const begin = source.indexOf('  function playOpeningComic(done) {');
-const end = source.indexOf('\n  return { title,', begin);
+const end = source.lastIndexOf('\n  return {');
 assert(begin > 0 && end > begin);
 
 // 直接读取 PNG 头核对资源，避免代码引用不存在、尺寸不足或比例错误的素材。

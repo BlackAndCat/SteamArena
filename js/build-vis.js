@@ -332,3 +332,4 @@ SA.BUILD_VIS += '+text-scan'; // 文字路径和同标签序号只在本轮扫�
 SA.BUILD_VIS += '+quad-air-reach'; // 分段场地只收回悬空脚，按实际骨长限制过伸和收膝，承重点与步序不变。
 SA.BUILD_VIS += '+startup-batch'; // 同批断流共用停滞期，旧档公告不阻塞，章节号待校正时仍先显示续玩。
 SA.BUILD_VIS += '+duel-flat'; // 序战履带与平地先开战，作者改装的腿式对手仍等完整画法。
+SA.BUILD_VIS += '+title-scene'; // 标题和徽记先到，剧情分镜随正式读档加载。

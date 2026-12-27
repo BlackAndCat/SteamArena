@@ -43,6 +43,7 @@ async function run() {
   await context.SA.Text.ready;
   assert.strictEqual(context.SA.Text.get('story:opening', '[]'), source.values['story:opening'] ?? '[]');
   context.SA.CAMPAIGN = [{ stages: [{}, {}, {}] }];
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/title.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/story.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/yard-chat.js'), 'utf8'), context);
   const rows = context.SA.StoryData.get('opening');
@@ -79,6 +80,7 @@ async function run() {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/text-manager.js'), 'utf8'), refreshed);
   refreshed.SA.Text.init({ toolbar: false });
   await refreshed.SA.Text.ready;
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/title.js'), 'utf8'), refreshed);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/story.js'), 'utf8'), refreshed);
   assert.strictEqual(refreshed.SA.StoryData.get('opening')[0].text, '刷新后仍能读到正式剧情');
   console.log('作者文案迁移、唯一配置读取、HTTP 写入与失败重试：通过');

@@ -76,6 +76,7 @@ function storyHarness(storage = new Map()) {
   SA.Text = { init() {} };
   SA.PX = { init() {}, ui: { tipHide() {} } };
   SA.UI.topbar = () => {};
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/title.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/story.js'), 'utf8'), context);
   SA.Home = { open() { calls.home++; SA.go('home'); } };
   SA.Arena = { open() { calls.arena++; SA.go('arena'); } };
