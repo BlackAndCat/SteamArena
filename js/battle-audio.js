@@ -454,6 +454,8 @@ SA.BattleAudio = (() => {
       'mechanism.feed', 'mechanism.lock', 'chain', 'boom.big', 'cannon.fire',
       'trial.open', 'trial.feed', 'trial.seat', 'trial.lock', 'trial.haul', 'trial.press', 'steam.hiss', 'trial.burst', 'impact.fall'];
     if (queenMix) cinemaSounds.push('trial.queen.blast', 'trial.queen.wreck');
+    // 方向键可立即接管。先保证首炮，再取入场两车实际使用的点火、链节和怠速。
+    if (b?.opts?.openingDuel) SA.Audio?.prime?.('trial.blast', ignition(b.p), 'trial.track.link', 'trial.track.idle', ignition(b.e));
     const cinemaReady = b?.opts?.openingDuel && SA.Audio?.load(cinemaSounds);
     st.musicAt = music && cues && entryUntil > audioTime() ? entryUntil : 0;
     entryUntil = 0;

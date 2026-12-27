@@ -211,7 +211,8 @@ SA.WarAudio.enabled = false;
   context.fetch = fetchAudio; delete context.Audio;
 }
 const loaded = new Set(), heard = [], heardOptions = [], loops = new Map(), music = [];
-const cinemaCalls = [];
+const cinemaCalls = [], primed = [];
+SA.Audio.prime = (...names) => primed.push(names);
 SA.Audio.cinematic = () => {
   const calls = []; cinemaCalls.push(calls);
   return Object.fromEntries(['effects', 'host', 'load', 'ring', 'stopGroup', 'stop', 'dispose'].map(name =>
@@ -468,6 +469,8 @@ for (const draw of [true, false]) {
   loaded.clear();
   const audio = SA.BattleAudio.make({ getB: () => b, scene: b.opts.scene });
   assert(![...loaded].some(name => name.startsWith('trial.venue.')), '序战只加载分镜使用的看台');
+  assert.deepEqual(primed.at(-1), ['trial.blast', 'trial.track.low', 'trial.track.link', 'trial.track.idle', 'trial.track.high'],
+    '序战先取首炮，再按场上实际履带材质取点火和链节');
   const play = SA.Audio.play;
   let report;
   SA.Audio.play = (name, options) => {

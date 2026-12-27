@@ -311,3 +311,4 @@ SA.BUILD_VIS += '+lane-traces'; // 七种地表随轮廓绘制，脚印、车辙
 SA.BUILD_VIS += '+preset-bucket-outline'; // 车头铲斗挂位只延长底部轮廓，不改变底盘标尺。
 SA.BUILD_VIS += '+first-duel-assets'; // 首访序战先于车间就绪，跳过、旧档和退场仍等完整模块。
 SA.BUILD_VIS += '+cover-edge'; // 挡弹物按实际截面受光与淡化，弹着和散布扇面沿用规则交点。
+SA.BUILD_VIS += '+sound-load-queue'; // 音效按需排队下载和解码，优先首炮与点火，缺失的持续声不再逐帧重试。

@@ -741,30 +741,104 @@ SA.Audio = (() => {
   function unlock() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); }
   for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, unlock, { capture: true, passive: true });
 
-  function fetchBuf(name, i) {
-    const key = `${name}#${i}`;
-    if (buffers.has(key)) return Promise.resolve(buffers.get(key));
-    if (loading.has(key)) return loading.get(key);
-    const c = ensure();
-    if (!c && !window.Audio) return Promise.resolve(null);
-    const url = base + file(name, i);
-    // 原生媒体直接预载同一份 WAV。Windows WebKit 能播 HTTP 地址，但不接受这些录音的 blob 地址。
-    const ready = c ? fetch(url).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-      .then(ab => new Promise((res, rej) => c.decodeAudioData(ab, res, rej))) : new Promise((res, rej) => {
-        const clip = new Audio();
-        clip.onloadeddata = () => res(clip);
-        clip.onerror = rej;
+  // 听到当前动作优先于预热下一种声音，同组先取一个可用变体。下载和解码共享名额，
+  // 防止百余个请求在切入战斗时挤占脚本通道，或在同一帧集中产生解码回调。
+  const queues = [new Set(), new Set(), new Set()];
+  const retryAfter = new Map(), unavailable = Promise.resolve(null);
+  let downloads = 0, scheduled = false, starting = !!SA.gameReady;
+  // 唯一的在途请求可能很慢。主程序就绪后主动扩容，不依赖它先返回。
+  SA.gameReady?.then(() => { starting = false; if (loading.size) schedule(); });
+  // 车间还在下载时先取一条。常规后台保留三个名额，点播可以用第四个名额，
+  // 避免突发的菜单确认或分镜短声排在多条长录音之后。
+  function capacity() { return starting ? 1 : queues[0].size ? 4 : 3; }
+  function schedule() {
+    if (!scheduled && downloads < capacity()) { scheduled = true; Promise.resolve().then(pump); }
+  }
+  function pump() {
+    scheduled = false;
+    while (downloads < capacity()) {
+      const q = queues.find(group => group.size);
+      if (!q) break;
+      const task = q.values().next().value;
+      q.delete(task);
+      task.rank = -1;
+      downloads++;
+      download(task.url).then(buf => {
+        if (buf) buffers.set(task.key, buf);
+        else retryAfter.set(task.key, performance.now() + 5000);
+        loading.delete(task.key);
+        downloads--;
+        task.resolve(buf);
+        pump();
+      });
+    }
+  }
+
+  // 故障音效不阻塞队列。原生媒体仍用原 HTTP 地址，不能替换成 blob 地址。
+  function download(url) {
+    let timer, clip, expired = false;
+    return new Promise((resolve, reject) => {
+      const controller = ctx && typeof AbortController !== 'undefined' ? new AbortController() : null;
+      timer = setTimeout(() => {
+        expired = true;
+        resolve(null);
+        controller?.abort();
+        if (clip) { clip.removeAttribute('src'); clip.load(); }
+      }, 120000);
+      if (ctx) {
+        fetch(url, { signal: controller?.signal, priority: 'low' })
+          .then(r => !expired && r.ok ? r.arrayBuffer() : null)
+          .then(ab => !expired && ab ? ctx.decodeAudioData(ab, resolve, reject) : resolve(null))
+          .catch(reject);
+      } else {
+        clip = new Audio();
+        clip.onloadeddata = () => resolve(clip);
+        clip.onerror = reject;
         clip.preload = 'auto';
         clip.src = url;
-      });
-    const p = ready.then(buf => { buffers.set(key, buf); return buf; })
-      .catch(() => null).finally(() => loading.delete(key));
-    loading.set(key, p);
-    return p;
+      }
+    }).catch(() => null).finally(() => {
+      clearTimeout(timer);
+      if (clip) clip.onloadeddata = clip.onerror = null;
+    });
   }
-  // 默认只预载常规战斗与界面，试驾样本按场景另取。同名变体优先使用已经解码的录音。
+
+  function fetchBuf(name, i, rank = 0) {
+    const key = `${name}#${i}`;
+    if (buffers.has(key)) return Promise.resolve(buffers.get(key));
+    const pending = loading.get(key);
+    if (pending) {
+      // 已排队的变体被点播时提到前面，在途录音仍只取一次。
+      if (pending.rank > rank) {
+        queues[pending.rank].delete(pending);
+        pending.rank = rank;
+        queues[rank].add(pending);
+        schedule();
+      }
+      return pending.promise;
+    }
+    // 持续声即使缺失也会每帧被请求。短暂冷却后由下一次实际需要触发重试。
+    if (retryAfter.has(key)) {
+      if (performance.now() < retryAfter.get(key)) return unavailable;
+      retryAfter.delete(key);
+    }
+    if (!ensure() && !window.Audio) return unavailable;
+    const task = { key, url: base + file(name, i), rank };
+    task.promise = new Promise(resolve => { task.resolve = resolve; });
+    loading.set(key, task);
+    queues[rank].add(task);
+    schedule();
+    return task.promise;
+  }
+  // 只调整当前动作所需的首个变体，不等待备用音色，也不额外发起重复请求。
+  function prime(...names) {
+    for (const name of names) if (BANK[name]) fetchBuf(name, 0);
+  }
+
+  // 仍按调用者的组和变体顺序返回全部结果，显式等待时也要等到最后一条解码完成。
   function load(names = Object.keys(BANK).filter(name => !/^(trial|war)\./.test(name) && BANK[name].bus !== 'score')) {
-    return Promise.all(names.flatMap(n => BANK[n] ? Array.from({ length: BANK[n].n }, (_, i) => fetchBuf(n, i)) : []));
+    return Promise.all(names.flatMap(n => BANK[n] ? Array.from({ length: BANK[n].n },
+      (_, i) => fetchBuf(n, i, i ? 2 : names.length === 1 ? 0 : 1)) : []));
   }
 
   // 某一条变体就绪即可用本组。和静音、合并、声部已满分开判断，限流时不补播另一个声音。
@@ -1135,5 +1209,5 @@ SA.Audio = (() => {
     noise.start(now);
     noise.stop(now + dur + 0.02);
   }
-  return { BANK, file, base, play, subBoom, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
+  return { BANK, file, base, play, subBoom, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();
