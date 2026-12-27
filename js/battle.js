@@ -522,7 +522,8 @@ SA.Battle = (() => {
 
   // 正方形赛道沿行驶方向展开。车、飞弹、地雷、绳索和原地形都保留世界坐标，只把对手身后的
   // 空路转到车尾。两端保留机动余地，避免每转一次就把交战距离放大一倍或把对手移走。
-  const canTurnAI = s => !B.p.isAI && B.bounds && (s.events.corner || 0) < 2 && B.t >= (s.nextCorner || 0);
+  const AI_CORNER_LIMIT = 2;
+  const canTurnAI = s => !B.p.isAI && B.bounds && (s.events.corner || 0) < AI_CORNER_LIMIT && B.t >= (s.nextCorner || 0);
   function arenaCorner(dt) {
     const { p, e, cam, bounds } = B;
     if (!bounds || !e || p.isAI || B.opening) return;
@@ -3679,11 +3680,42 @@ SA.Battle = (() => {
     return stop;
   }
 
+  // 最后一次换面后，敌车可能被一辆彻底断供的残车顶在场边，高炮即使压到底也打不到低舱。
+  // 只给单门直射炮尝试一次顶开、倒回。能换炮、能近战或仍有射线时保留原来的驾驶决定。
+  function makeFiringRoom(s, o) {
+    if (s !== B.e || s.events.corner !== AI_CORNER_LIMIT || s.cornerPush === false || !B.bounds || B.cam.turn ||
+        s.tactic || s.tether || o.tether || o.cold.length || availablePower(o) > 0 ||
+        s.weapons.length !== 1 || s.weapons[0].blocked || canMelee(s) || !canDrive(s) || offWheels(s)) return false;
+    const w = s.weapons[0], rear = B.bounds.right - span(s)[1];
+    if (!s.cornerPush) {
+      if (!B.contact || rear > 0.5 || Math.abs(s.vx) >= 2 || Math.abs(o.vx) >= 2 ||
+          w.m.indirect || w.m.arc === 'high' || w.m.range || w.m.tether ||
+          predict(s, o, w, w.m.elev[0], 0, false).hit || priorityTarget(s, o, s.style, w, { x: 0, y: 0 }).score) return false;
+      s.cornerPush = { x: o.x, limit: B.t + 2 };
+    }
+    const push = s.cornerPush;
+    // 用车架位移计进度，拆件后的重心变化不算前进。每顶开两像素，只把试射用的炮位
+    // 平移回场边，按真实弹道检查俯角。两秒推不动或已让出三个子格就交还驾驶。
+    if (!push.back && push.x - o.x >= 2) {
+      push.x = o.x; push.limit = B.t + 2;
+      const probe = Object.create(s);
+      shiftSide(probe, rear);
+      push.back = !!predict(probe, o, w, w.m.elev[0], 0, false).hit;
+    }
+    if (B.t >= push.limit || rear >= 3 * C || push.back && rear <= 0.5) {
+      s.cornerPush = false;
+      return false;
+    }
+    s.dir = push.back ? 1 : -1;
+    s.fireHeld = false;
+    return true;
+  }
+
   // 只在实车上计算射线，约六帧复查一次。绕过遮挡后记下第一处射线畅通的车位，
   // 退守或拉距离时在这里收油，给履带与支撑脚留一点滑行余地。近身、躲弹及换炮另作判断。
   function passCover(s, o) {
     if (!o || o.dead || !s.target || s.hold || s.heavyAim || s.hookAim || s.volleyAim || s.royalAim ||
-        s.evadeReact > 0 || B.t < s.evadeUntil || B.t < s.withdrawUntil || B.t < (B.opts.openingAim || 0)) {
+        s.evadeReact > 0 || B.t < s.evadeUntil || B.t < s.withdrawUntil || B.t < (B.opts.openingAim || 0) || makeFiringRoom(s, o)) {
       s.coverMove = null;
       return;
     }

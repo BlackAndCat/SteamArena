@@ -247,3 +247,4 @@ SA.BUILD_SYS += '+terrain-league'; // 第七至九号普通签位沿用原场边
 SA.BUILD_SYS += '+track-brace'; // 分段场按撞击件底缘承托前倾履带，以实轮剩余载荷牵引，战损和后坐按当前支点结算。
 SA.BUILD_SYS += '+unreadable-save'; // 读取受限时临时开局，只有确认原槽为空才保存临时进度。
 SA.BUILD_SYS += '+foundry-ticket'; // 第六场后中档商业赛出签采用矮墙厂房，实车超过石台出生净空时沿用原场。
+SA.BUILD_SYS += '+terrain-corner-aim'; // 分段场最后一角的单炮车靠真实顶推让出俯射距离，仍按原来装填与热量射击。

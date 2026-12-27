@@ -231,6 +231,74 @@ function jam(env) {
   }
 }
 
+// 两次右转后在最后一段平路重放贴边残局。先装好两辆可出战的履带车，再逐件打掉
+// 前炮、挡板和锅炉。高位炮压到底仍会掠过只剩低舱与履带的目标，正常倒车也已无路。
+function lastCorner({ SA, api, start, debug }) {
+  const car = cells => SA.V.fromCells('', cells.map(p => [0, ...p, 1]));
+  const p = car([[7, 6, 'tank_s'], [7, 7, 'plate'], [8, 5, 'boiler'], [8, 7, 'plate'],
+    [8, 8, 'cannon'], [9, 7, 'helmet'], [10, 6, 'track'], [10, 8, 'track']]);
+  const e = car([[6, 6, 'cockpit_pair'], [6, 7, 'plate'], [7, 7, 'tank_s'], [7, 8, 'cannon_m'],
+    [8, 6, 'boiler'], [8, 9, 'mg_s'], [9, 9, 'mg_s'], [10, 6, 'track'], [10, 8, 'track']]);
+  for (const v of [p, e]) assert(SA.V.stats(v).canDeploy);
+  for (const kind of ['fire', 'turn', 'flat', 'power', 'low', 'pair', 'store', 'hot', 'blocked']) {
+    const b = start(kind === 'flat' ? 'flat' : 'foundry', p, e, 48), s = b.e, o = b.p;
+    assert.equal(b.speed, 1);
+    b.replayDriver = null; o.isAI = false; o.autoAim = false;
+    s.style = 'burst'; s.events.corner = kind === 'turn' ? 1 : 2;
+    b.bounds = { left: 2560, right: 3840 };
+    // 使用开战后实际安装坐标。双炮对照保留仍在装填的低位机枪，不能为高炮抢走方向。
+    for (const side of [o, s]) {
+      const hits = [];
+      SA.V.each(side.v, (cell, r, c, layer) => {
+        if (side === o) {
+          if (['tank_s', 'plate', 'cannon'].includes(cell.id) || kind !== 'power' && cell.id === 'boiler') hits.push([r, c, layer]);
+        } else if (cell.id === 'cannon_m' && kind === 'low' ||
+            cell.id === 'mg_s' && (r === 8 || kind !== 'low' && kind !== 'pair')) hits.push([r, c, layer]);
+      });
+      for (const pos of hits) debug.damage(side.side, ...pos, 99999);
+    }
+    debug.place('e', 3792); debug.place('p', 3684);
+    debug.place('p', o.pivX + api.frontEdge(s) - api.frontEdge(o));
+    assert.equal(api.frontEdge(s), api.frontEdge(o));
+    const gun = s.weapons[0], line = () => !!api.predict(s, o, gun, gun.m.elev[0], 0, false).hit;
+    assert.equal(line(), kind === 'power' || kind === 'low', kind);
+    if (kind !== 'fire') for (const w of s.weapons) s.timers[w.key] = 60;
+    // 只改变需要隔离的状态，保持同样的盲区。还可释放蓄汽、驾驶员停火散热或
+    // 已经启动顶推但唯一炮被封堵时，都应把方向留给原来的驾驶逻辑。
+    if (kind === 'store') o.store = o.storeMax = 500;
+    if (kind === 'hot') {
+      s.heat = s.heatMax * 0.99;
+      debug.step(0.25);
+      assert(s.hold && !s.cornerPush && s.dir !== -1);
+      continue;
+    }
+    if (kind === 'blocked') {
+      debug.step(1);
+      assert(s.cornerPush && s.dir === -1);
+      gun.blocked = true;
+      debug.step(dt);
+      assert.notEqual(s.dir, -1);
+      continue;
+    }
+    const x = o.x, rear = s.x;
+    let pushed = 0, clear = 0;
+    for (let i = 0; i < (kind === 'fire' ? 35 : 4) * 60 && !b.done && !b.ending; i++) {
+      debug.step(dt);
+      pushed = Math.max(pushed, x - o.x);
+      if (!clear && line()) clear = b.t;
+      if (kind === 'fire' && !clear) assert.equal(s.events.fire, 0);
+    }
+    if (kind === 'fire') {
+      assert(pushed > 48 && pushed < 73 && Math.abs(s.x - rear) < 1);
+      assert(clear > 0 && clear < 25 && s.events.fire > 0 && s.dealt > 0);
+    } else {
+      assert(pushed < 1, kind);
+      if (kind === 'store') assert(api.availablePower(o) > 0);
+      if (kind === 'turn') assert(clear > 0 && s.events.corner === 2);
+    }
+  }
+}
+
 // 在让路方向已锁住时放出同一发瞄准锅炉的实弹。墙面与射程应比车体先截弹，
 // 撤墙后则必须结束绕行，按驾驶员原来的反应时间躲开来弹。
 function evasion({ SA, api, start, debug, part }) {
@@ -285,6 +353,7 @@ if (require.main === module) {
   const env = lab();
   detector(env);
   jam(env);
+  lastCorner(env);
   evasion(env);
   selection(env);
   triggers(env);
