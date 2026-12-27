@@ -63,9 +63,10 @@ async function checkShell() {
 }
 
 // 最早的引导请求断流时只发一次补取。原请求迟到不能二次启动，预取失败也不得改变三个入口的执行顺序。
-async function checkEntry() {
+async function checkEntry(stalled = false) {
   const gate = { src: 'https://example.test/' + gateway[1], dataset: {} };
-  const timers = [], loads = [], executed = [];
+  const timers = [], loads = [], executed = [], delayed = [];
+  let elapsed = 0;
   const host = { SA: {}, addEventListener() {}, removeEventListener() {} };
   const page = {
     getElementById: id => id === 'sa-entry' ? gate : null,
@@ -75,11 +76,14 @@ async function checkEntry() {
       const url = new URL(el.src || el.href), file = url.pathname;
       if (file === '/js/bootstrap.js') { loads.push(url); return; }
       if (el.tag === 'link') {
-        setImmediate(file === '/js/orient.js' ? el.onerror : el.onload);
+        if (stalled && file !== '/js/release.js' && !url.searchParams.has('_r')) delayed.push(el);
+        else setImmediate(!stalled && file === '/js/orient.js' ? el.onerror : el.onload);
         return;
       }
       assert.strictEqual(el.async, false);
-      assert.strictEqual(url.searchParams.has('_r'), file === '/js/orient.js');
+      assert.strictEqual(url.searchParams.has('_r'), file === '/js/orient.js' || stalled && file === '/js/config.js');
+      // 第一份原预取刚好在补取执行时到达，不能让下一份失联的请求重新等六秒。
+      if (stalled && file === '/js/orient.js') delayed[0].onload();
       if (file === '/js/orient.js') host.SA_SHELL = {};
       if (file === '/js/config.js') assert.strictEqual(el['data-sa-preload'], '');
       executed.push(file);
@@ -93,10 +97,23 @@ async function checkEntry() {
   gate.onerror();
   assert.strictEqual(loads.length, 1);
   assert(loads[0].searchParams.has('_r'));
-  ctx.setTimeout = (fn, ms) => { if (ms < 1000) setImmediate(fn); };
+  // 加载完成会取消对应计时器。只推进仍待补取的请求，不在测试中实际等待十几秒。
+  host.performance = { now: () => elapsed };
+  ctx.Date = class extends Date { static now() { return elapsed; } };
+  ctx.setTimeout = (fn, ms) => {
+    if (ms >= 1000 && !delayed.length) return;
+    return setImmediate(() => { elapsed += ms; fn(); });
+  };
+  ctx.clearTimeout = clearImmediate;
   const first = vm.runInContext(bootstrapSource, ctx);
   await vm.runInContext(bootstrapSource, ctx);
   await first;
+  if (stalled) {
+    assert.strictEqual(delayed.length, 2);
+    assert(elapsed >= 6000 && elapsed < 8000, '同一批两份断流不能重复等待首包时限');
+    delayed[1].onload();
+    await new Promise(resolve => setImmediate(resolve));
+  }
   assert.deepStrictEqual(executed, initial.map(e => new URL(e.href).pathname));
   assert.strictEqual(host.SA.gameReady, undefined);
 }
@@ -110,14 +127,14 @@ async function check({ release = false, query = '', stored = null, english, fail
   const expected = english ? names.concat('lang-en') : names;
   const display = ['i18n', 'ui', 'text', 'notice'];
   const preview = first || resume, early = preview ? display : names;
-  const optionalNotice = preview && release;
+  const location = new URL('https://example.test/index.html' + query);
+  const optionalNotice = release && !location.searchParams.has('editText');
   let releaseNotice;
   const later = e => !direct && (e.hasAttribute('data-sa-play') || e.hasAttribute('data-sa-workshop') || (preview && e.hasAttribute('data-sa-save')));
   const last = e => resume ? e.hasAttribute('data-sa-play') || e.hasAttribute('data-sa-workshop')
     : first && release && e.hasAttribute('data-sa-workshop');
   const ordered = entries.filter(e => !later(e)).concat(entries.filter(e => later(e) && !last(e)), entries.filter(last));
   const version = release ? '加载检查 1' : null;
-  const location = new URL('https://example.test/index.html' + query);
   class Request {
     open(method, url, async) {
       assert.strictEqual(method, 'GET');
@@ -133,7 +150,7 @@ async function check({ release = false, query = '', stored = null, english, fail
     send() {
       const name = path.basename(this.url.pathname, '.json');
       requests.push(name);
-      if (preview && display.includes(name) && !this.url.searchParams.has('r')) {
+      if (preview && !this.url.searchParams.has('r')) {
         assert(this.timeout > 0 && this.timeout < 20000);
         this.onprogress();
         assert(this.timeout >= 20000, '仍有数据到达时不能按首包时限中断');
@@ -311,6 +328,7 @@ function checkEmblem() {
   checkEmblem();
   await checkShell();
   await checkEntry();
+  await checkEntry(true);
   checkMain('loading');
   checkMain('complete');
   await check();
@@ -325,11 +343,17 @@ function checkEmblem() {
   await check({ query: '?editText', save });
   await check({ query: '?feel=1', direct: true, save });
   await check({ save: save.slice(0, -1) });
+  await check({ release: true, save: save.slice(0, -1), holdNotice: true });
+  await check({ release: true, save: save.slice(0, -1), fail: 'notice' });
+  await check({ release: true, query: '?editText', save, fail: 'notice' });
   await check({ save: JSON.stringify({ ...duel, vehicle: {} }) });
   // 回访时先取继续和重开所需的标题，再读实际轮次。第三胜尚未看完教学时仍走完整判定。
   const build = JSON.stringify({ ...duel, opening: { phase: 'build' } });
   const complete = JSON.stringify({ ...duel, opening: { phase: 'complete', skipped: true } });
   await check({ resume: true, skip: true, save: build });
+  await check({ release: true, resume: true, skip: null, save: JSON.stringify({ ...JSON.parse(build), camp: { ch: '0', st: '1' } }) });
+  await check({ release: true, resume: true, skip: false, save: JSON.stringify({ vehicle: { body: [] }, camp: {} }) });
+  await check({ release: true, save: JSON.stringify({ ...duel, camp: { ch: '0', st: '0' } }) });
   await check({ resume: true, release: true, save: complete, stored: 'en', english: true });
   await check({ resume: true, save: JSON.stringify({ ...duel, opening: undefined }) });
   await check({ resume: true, save: complete, broken: 'js/editor.js' });

@@ -330,3 +330,4 @@ SA.BUILD_VIS += '+async-notice'; // 线上标题独立等待公告，公告断�
 SA.BUILD_VIS += '+title-paint'; // 首屏只下载基础画笔和皮肤，完整控件在正式读档前补齐并接入画布文字。
 SA.BUILD_VIS += '+text-scan'; // 文字路径和同标签序号只在本轮扫描中复用，离场元素还原显示后释放。
 SA.BUILD_VIS += '+quad-air-reach'; // 分段场地只收回悬空脚，按实际骨长限制过伸和收膝，承重点与步序不变。
+SA.BUILD_VIS += '+startup-batch'; // 同批断流共用停滞期，旧档公告不阻塞，章节号待校正时仍先显示续玩。

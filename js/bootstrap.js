@@ -36,14 +36,15 @@
     return url.href;
   };
 
-  // 浏览器预取只通知整份文件完成。按最近完成的文件计时；仅首屏预取使用较短的停滞期，已挂出的脚本不能超时重跑。
-  let lastProgress = Date.now();
-  function withDeadline(promise, src, limit = 20000) {
-    lastProgress = Date.now();
+  // 同批预取共用起点。若多份文件一起断流，轮到下一份时不再从头等一轮。
+  // 已挂到页面的脚本单独等执行结果，超时也不能重跑，以免迟到后重复初始化。
+  const now = () => window.performance?.now?.() ?? Date.now();
+  const batchClock = (limit = 20000) => ({ last: now(), limit });
+  function withDeadline(promise, src, batch = batchClock()) {
     return new Promise((resolve, reject) => {
       let timer;
       const check = () => {
-        const remaining = limit - (Date.now() - lastProgress);
+        const remaining = batch.limit - (now() - batch.last);
         if (remaining > 0) timer = setTimeout(check, remaining);
         else reject(new Error('脚本加载失败：' + src));
       };
@@ -80,15 +81,15 @@
 
     // HTML 已经并行预取三个入口。沿用同一套脚本顺序和断流恢复，横屏外壳与本地文件跳转到此为止。
     if (initial.length) {
-      preload(initial);
-      await run(initial, true);
+      preload(initial, batchClock(6000));
+      await run(initial);
     }
     if (window.SA_SHELL || !SA.Config) return;
     starting = false;
 
     // 标题皮肤从 HTML 开始下载。能提前显示菜单时，完整样式和剩余模块在标题挂好后才下载。
     // 文字编辑及直达战斗仍需在初始化前取得完整样式。
-    async function loadStyle(id, retry = false) {
+    async function loadStyle(id, batch, retry = false) {
       const sheet = document.getElementById(id);
       if (!sheet) return;
       const loaded = new Promise((resolve, reject) => {
@@ -101,12 +102,13 @@
         }
       });
       try {
-        await withDeadline(loaded, sheet.href, !retry && id === 'sa-style' ? 6000 : 20000);
+        await withDeadline(loaded, sheet.href, batch);
+        if (batch) batch.last = now();
         // 完整皮肤接管后撤下临时通用规则，旧浏览器也无需等整份车间样式才能操作标题。
         if (id === 'sa-play-style') document.getElementById('sa-boot-controls')?.remove();
       } catch (error) {
         if (retry) throw error;
-        await loadStyle(id, true);
+        await loadStyle(id, undefined, true);
       }
     }
     const url = new URL(location.href);
@@ -123,18 +125,21 @@
       if (raw === null) return { duel: true, skip: true };
       try {
         const save = JSON.parse(raw), camp = save?.camp, opening = save?.opening;
-        if (!Array.isArray(save?.vehicle?.body) || !Number.isInteger(camp?.ch) || !Number.isInteger(camp.st)) return null;
+        if (!Array.isArray(save?.vehicle?.body) || !camp || typeof camp !== 'object' || Array.isArray(camp)) return null;
         if (opening?.phase === 'duel') return !opening.skipped && camp.ch === 0 && camp.st === 0 && !camp.done
           ? { duel: true, skip: true } : null;
         if (opening && opening.phase !== 'build' && opening.phase !== 'complete') return null;
         if (!opening || opening.skipped) return { duel: false, skip: false };
+        // 早期存档的章节号可能要由正式读档归一化。可确定是续玩时先显示入口，不提前开放跳过。
+        if (!Number.isInteger(camp.ch) || !Number.isInteger(camp.st)) return { duel: false, skip: null };
         if (camp.ch === 0) return { duel: false, skip: true };
         return { duel: false, skip: camp.leagueIntro ? false : null };
       } catch { return null; }
     }
     const preview = previewTitle();
-    // 线上公告与标题并行。公告请求失败时仍允许读档和开战，本地编排保持完整配置检查。
-    const optionalNotice = preview && SA.RELEASE;
+    const titleBatch = batchClock(preview ? 6000 : 20000);
+    // 线上即使要先恢复旧档也不等公告。作者入口与本地编排仍检查完整配置。
+    const optionalNotice = SA.RELEASE && !url.searchParams.has('editText');
     const display = optionalNotice ? ['ui', 'text'] : ['ui', 'text', 'notice'];
     const rules = ['rules', 'modules', 'content', 'stage-cars', 'hulls'];
     const configNames = preview ? display : display.concat(rules);
@@ -142,7 +147,7 @@
     const total = configNames.length + 1;
     setProgress(5, `正在加载配置 (0/${total})…`);
     const progress = () => {
-      lastProgress = Date.now();
+      titleBatch.last = now();
       configured++;
       setProgress(5 + (configured / total) * 25, `正在加载配置 (${configured}/${total})…`);
     };
@@ -153,7 +158,7 @@
       progress();
     });
     const configuration = Promise.all([language, SA.Config.preload(configNames, progress, !!preview),
-      loadStyle('sa-style'), !preview && loadStyle('sa-play-style')]);
+      loadStyle('sa-style', preview ? titleBatch : batchClock(6000)), !preview && loadStyle('sa-play-style')]);
     if (optionalNotice) {
       SA.noticeReady = SA.Config.preload(['notice'], null, true).then(
         ([notice]) => !!notice?.version, error => { console.warn(error); return false; });
@@ -182,7 +187,7 @@
         ? `检测到模块加载中断，正在重试 (${loadedCount + 1}/${totalScripts})…`
         : `正在加载游戏模块 (${loadedCount}/${totalScripts})…`);
     }
-    function preload(group) {
+    function preload(group, batch = batchClock()) {
       for (const entry of group) {
         const link = document.createElement('link');
         link.rel = 'preload';
@@ -190,9 +195,11 @@
         link.href = versionSuffix(entry.src || entry.href);
         // 等预取成功才挂脚本，失败或断流时可安全换地址重试。移除已挂出的脚本并不能阻止迟到的执行。
         if (link.relList?.supports?.('preload')) {
-          requests.set(entry, new Promise(resolve => {
+          const ready = new Promise(resolve => {
             link.onload = () => {
-              lastProgress = Date.now();
+              // 补取已开始时，迟到的原预取不再重置同批其余断流文件的计时。
+              if (!requests.delete(entry)) return;
+              batch.last = now();
               if (!initial.includes(entry)) {
                 received.add(entry);
                 if (loadedCount) advance();
@@ -200,19 +207,24 @@
               resolve(true);
             };
             link.onerror = () => resolve(false);
-          }));
+          });
+          requests.set(entry, { ready, batch });
         }
         document.head.append(link);
       }
     }
-    async function run(group, urgent = false) {
+    async function run(group) {
       for (const entry of group) {
         const src = entry.getAttribute('src') || entry.getAttribute('href');
         const pending = requests.get(entry);
-        const available = !pending || await withDeadline(pending, src, urgent ? 6000 : 20000).catch(() => false);
+        const available = !pending || await withDeadline(pending.ready, src, pending.batch).catch(() => {
+          requests.delete(entry);
+          return null;
+        });
         if (!available || !await withDeadline(execute(entry), src)) {
           if (!starting) advance(true);
-          await new Promise(resolve => setTimeout(resolve, 500));
+          // 明确报错时稍后重试。断流已经等完整个停滞期，同批超时的文件不再逐个多等。
+          if (available !== null) await new Promise(resolve => setTimeout(resolve, 500));
           if (!await withDeadline(execute(entry, `_r=${Date.now()}`), src))
             throw new Error('脚本加载失败：' + src);
         }
@@ -223,14 +235,18 @@
       }
     }
 
-    preload(title);
+    preload(title, titleBatch);
     await configuration;
     if (document.title === '') document.title = SA.Config.text('page_title');
     setProgress(32, `正在加载游戏模块 (0/${totalScripts})…`);
-    await run(title, !!preview);
+    await run(title);
     if (start.length) {
-      const remaining = preview && Promise.all([SA.Config.preload(rules), loadStyle('sa-play-style')]);
-      preload(start);
+      const batch = batchClock();
+      const remaining = preview && Promise.all([
+        SA.Config.preload(rules, () => { batch.last = now(); }, true),
+        loadStyle('sa-play-style', batch),
+      ]);
+      preload(start, batch);
       if (remaining) await remaining;
       await run(start);
       if (preview) {
