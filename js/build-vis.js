@@ -328,3 +328,4 @@ SA.BUILD_VIS += '+fan-pose'; // 单次散布预览复用目标姿态，旧场只
 SA.BUILD_VIS += '+boot-controls'; // 首页先提供临时控件皮肤，完整样式接管后移除，无 CSS 分层也可提前进入标题。
 SA.BUILD_VIS += '+async-notice'; // 线上标题独立等待公告，公告断流不阻塞存档和开战。
 SA.BUILD_VIS += '+title-paint'; // 首屏只下载基础画笔和皮肤，完整控件在正式读档前补齐并接入画布文字。
+SA.BUILD_VIS += '+text-scan'; // 文字路径和同标签序号只在本轮扫描中复用，离场元素还原显示后释放。

@@ -21,6 +21,11 @@ SA.Text = (() => {
     toolbar: true,
   };
   const values = Object.create(null);
+  // 只有旧稿使用以 / 开头的入口地址。同一份稿件只筛一次，增删键时再取新列表。
+  let oldValuePaths = null;
+  function legacyPaths() {
+    return oldValuePaths ??= Object.keys(values).filter(key => key.startsWith('dom:/'));
+  }
   let uiDocument = null, savedUiMessages = null;
   function uiConfig() {
     if (!uiDocument) { uiDocument = SA.Config.get('ui'); savedUiMessages = { ...uiDocument.messages }; }
@@ -70,6 +75,7 @@ SA.Text = (() => {
   function replaceSnapshot(data) {
     Object.keys(values).forEach(key => delete values[key]);
     Object.assign(values, data.values || {});
+    oldValuePaths = null;
     removedElements.clear();
     (data.removedElements || []).forEach(path => removedElements.add(path));
     restoreElements();
@@ -175,6 +181,7 @@ SA.Text = (() => {
     if (!(key in defaults)) defaults[key] = Array.from(keyEntries.get(key) || []).find(entry => entry.auto)?.fallback ?? next;
     if (values[key] === next && key in values) return next;
     values[key] = next;
+    oldValuePaths = null;
     dirty = true;
     changeRevision++;
     applyKey(key);
@@ -188,6 +195,7 @@ SA.Text = (() => {
     if (!safeKey(key)) throw new Error('SA.Text.remove 需要有效 key');
     if (!(key in values)) return;
     delete values[key];
+    oldValuePaths = null;
     delete defaults[key];
     dirty = true;
     changeRevision++;
@@ -198,7 +206,7 @@ SA.Text = (() => {
 
   function entryValue(entry) {
     if (entry.key.startsWith('ui:')) return SA.Config.text(entry.key.slice(3), ...(entry.uiArgs || []));
-    const oldPathKey = entry.auto && !entry.semantic ? uniqueOldPathKey(entry.key, Object.keys(values), 'dom:') : null;
+    const oldPathKey = entry.auto && !entry.semantic ? uniqueOldPathKey(entry.key, legacyPaths(), 'dom:') : null;
     return entry.key in values ? values[entry.key]
       : oldPathKey ? values[oldPathKey]
         : entry.legacyKey && entry.legacyKey in values ? values[entry.legacyKey]
@@ -245,49 +253,61 @@ SA.Text = (() => {
       node.nodeType === Node.TEXT_NODE && (node.data.trim() || node.saTextManaged));
   }
 
+  const transient = new Set(['on', 'open', 'show', 'active', 'sel', 'bad', 'folded', 'hidden', 'drag']);
   function stableClasses(el) {
     // 出战黑板先挂载、延时展开；路径始终使用已有编辑稿保存时的展开态 class，
     // 让首次扫描与切关重绘命中同一文字、画布和元素显隐记录。
     if (el.classList?.contains('yard-board')) return ['yard-board', 'down'];
-    const transient = new Set(['on', 'open', 'show', 'active', 'sel', 'bad', 'folded', 'hidden', 'drag']);
     return Array.from(el.classList || []).filter(name => !transient.has(name)).slice(0, 2);
   }
 
   // 自动 key 不读取文案本身，所以修改后 key 不会漂移；正式接入仍建议使用 bindText 的语义 key。
-  function elementPath(el, keyed = false) {
-    const parts = [];
-    let node = el;
-    while (node && node.nodeType === Node.ELEMENT_NODE && node !== document.body) {
-      let part = node.tagName.toLowerCase();
-      if (keyed && node.dataset.pageKey) part += `:key:${encodeURIComponent(node.dataset.pageKey)}`;
-      else if (node.id) part += `#${node.id}`;
-      const classes = keyed && node.dataset.pageKey ? [] : stableClasses(node);
+  function elementPath(el, keyed = false, cache) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE || el === document.body) return '';
+    const paths = keyed ? cache?.keyed : cache?.legacy;
+    if (paths?.has(el)) return paths.get(el);
+    const parent = elementPath(el.parentElement, keyed, cache);
+    let part = el.tagName.toLowerCase();
+    if (keyed && el.dataset.pageKey) part += `:key:${encodeURIComponent(el.dataset.pageKey)}`;
+    else {
+      if (el.id) part += `#${el.id}`;
+      const classes = stableClasses(el);
       if (classes.length) part += `.${classes.join('.')}`;
-      if (!node.id && !(keyed && node.dataset.pageKey) && node.parentElement) {
-        const same = Array.from(node.parentElement.children).filter(child => child.tagName === node.tagName);
-        part += `:n${Math.max(1, same.indexOf(node) + 1)}`;
-      }
-      parts.unshift(part);
-      node = node.parentElement;
+      if (!el.id && el.parentElement) part += `:n${siblingIndex(el, cache?.order)}`;
     }
-    return parts.join('/');
+    const path = parent ? `${parent}/${part}` : part;
+    paths?.set(el, path);
+    return path;
   }
 
-  function textKey(el, index) {
-    return `dom:${removalPath(el)}::text:${index}`;
+  // 同标签序号包括已有 id 和行键的兄弟。扫描期间每个父节点只需数一遍。
+  function siblingIndex(el, order = new Map()) {
+    if (!order.has(el)) {
+      const counts = new Map();
+      for (const child of el.parentElement.children) {
+        const n = (counts.get(child.tagName) || 0) + 1;
+        counts.set(child.tagName, n);
+        order.set(child, n);
+      }
+    }
+    return order.get(el) || 1;
   }
 
-  function attrKey(el, attr) {
-    return `dom:${removalPath(el)}::attr:${attr}`;
+  function textKey(el, index, cache) {
+    return `dom:${removalPath(el, cache)}::text:${index}`;
+  }
+
+  function attrKey(el, attr, cache) {
+    return `dom:${removalPath(el, cache)}::attr:${attr}`;
   }
 
   // 旧 v1 路径只作读取回退，新编辑始终写入页面与稳定行标识完整的新 key。
-  const legacyTextKey = (el, index) => `dom:${elementPath(el)}::text:${index}`;
-  const legacyAttrKey = (el, attr) => `dom:${elementPath(el)}::attr:${attr}`;
+  const legacyTextKey = (el, index, cache) => `dom:${elementPath(el, false, cache)}::text:${index}`;
+  const legacyAttrKey = (el, attr, cache) => `dom:${elementPath(el, false, cache)}::attr:${attr}`;
 
   // 稳定页面 ID 只用于覆盖路径；旧入口路径仅在相同画面和元素后缀唯一时读取，避免误套其他页面。
   function uniqueOldPathKey(current, candidates, prefix = '') {
-    if (!config.page) return null;
+    if (!config.page || !candidates.length) return null;
     const scoped = current.slice(prefix.length);
     const marker = scoped.indexOf('::screen:') >= 0 ? scoped.indexOf('::screen:') : scoped.indexOf('::global::');
     if (marker < 0) return null;
@@ -300,15 +320,15 @@ SA.Text = (() => {
   // 已保存的页面路径就是作者字段；UI 语义模板只接管尚无作者覆盖的元素。
   function savedPathKey(current, legacy) {
     if (current in values) return current;
-    const old = uniqueOldPathKey(current, Object.keys(values), 'dom:');
+    const old = uniqueOldPathKey(current, legacyPaths(), 'dom:');
     if (old) return old;
     return legacy in values ? legacy : null;
   }
 
   // #screen 与弹窗按游戏页面隔离；侧栏等公共区域属于全局，避免同构重绘误删别页。
-  function removalPath(el) {
+  function removalPath(el, cache) {
     const screen = el.closest('#screen, #modal') ? `screen:${document.body.dataset.screen || ''}` : 'global';
-    return `${config.page || location.pathname}::${screen}::${elementPath(el, true)}`;
+    return `${config.page || location.pathname}::${screen}::${elementPath(el, true, cache)}`;
   }
 
   function canRemove(el) {
@@ -323,20 +343,23 @@ SA.Text = (() => {
     el.style.setProperty('display', 'none', 'important');
   }
 
-  function restoreElements() {
+  // 等本批 DOM 变更结束再释放离场节点。重挂时从原显示样式重新判断，仍保留配置中的隐藏路径。
+  function restoreElements(detachedOnly = false) {
     hiddenElements.forEach((display, el) => {
+      if (detachedOnly && el.isConnected !== false) return;
       if (display.value) el.style.setProperty('display', display.value, display.priority);
       else el.style.removeProperty('display');
+      hiddenElements.delete(el);
     });
-    hiddenElements.clear();
   }
 
-  function applyRemoved() {
+  function applyRemoved(elements, cache) {
     if (!removedElements.size) return;
-    for (const el of document.body.querySelectorAll('*')) {
+    const oldPaths = [...removedElements].filter(path => path.startsWith('/'));
+    for (const el of elements) {
       if (!canRemove(el)) continue;
-      const path = removalPath(el);
-      if (removedElements.has(path) || uniqueOldPathKey(path, [...removedElements])) hideElement(el);
+      const path = removalPath(el, cache);
+      if (removedElements.has(path) || uniqueOldPathKey(path, oldPaths)) hideElement(el);
     }
   }
 
@@ -349,8 +372,11 @@ SA.Text = (() => {
 
   function scan(root = document.body) {
     if (!root || !document.body) return;
+    restoreElements(true);
     removeAutoEntries();
-    const elements = root === document.body ? [root, ...root.querySelectorAll('*')] : [root, ...root.querySelectorAll('*')];
+    // 路径仅在本轮重用。切屏、换行、重排或编辑后，下一轮按当前结构重新计算。
+    const cache = { keyed: new Map(), legacy: new Map(), order: new Map() };
+    const elements = [root, ...root.querySelectorAll('*')];
     elements.forEach(el => {
       if (el === document.body || isUiElement(el) || ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName)) return;
       const nodes = directTextNodes(el);
@@ -359,7 +385,7 @@ SA.Text = (() => {
         nodes.forEach((node, index) => {
           const raw = node.data;
           const binding = uiBindingFor(raw.trim());
-          const path = textKey(el, index), legacy = legacyTextKey(el, index);
+          const path = textKey(el, index, cache), legacy = legacyTextKey(el, index, cache);
           const authored = savedPathKey(path, legacy);
           const key = el.dataset.textKey && index === 0 ? el.dataset.textKey
             : authored || (binding ? `ui:${binding.key}` : path);
@@ -378,7 +404,7 @@ SA.Text = (() => {
         const manual = manualBindings.get(el)?.get(attr);
         const semantic = !!manual || (attr === 'title' && !!el.dataset.textKey);
         const binding = uiBindingFor(el.getAttribute(attr));
-        const path = attrKey(el, attr), legacy = legacyAttrKey(el, attr);
+        const path = attrKey(el, attr, cache), legacy = legacyAttrKey(el, attr, cache);
         const authored = savedPathKey(path, legacy);
         const key = manual || (attr === 'title' && el.dataset.textKey ? `${el.dataset.textKey}.${attr}` : authored || (binding ? `ui:${binding.key}` : path));
         if (!el.saTextAttrs) el.saTextAttrs = new Set();
@@ -392,14 +418,14 @@ SA.Text = (() => {
       });
       if (el.tagName === 'CANVAS' && canvasSource.has(el)) {
         const source = canvasSource.get(el);
-        const key = `canvas:${removalPath(el)}`;
+        const key = `canvas:${removalPath(el, cache)}`;
         el.dataset.saTextEditable = '1';
         addEntry({ key, kind: 'canvas', target: el, fallback: source.text, render: source.render,
           scale: source.scale, drawn: source.drawn, auto: true });
       }
     });
     applyAll();
-    applyRemoved();
+    applyRemoved(root === document.body ? elements : document.body.querySelectorAll('*'), cache);
   }
 
   function applyAll() {

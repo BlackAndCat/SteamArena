@@ -23,7 +23,7 @@ const group = text => [{ id: 'probe', name: '测试组', weight: 1, cooldownSec:
 async function windowContext(fetch) {
   const doc = copy(original);
   const context = vm.createContext({ console, Promise, Map, Set, WeakMap, WeakSet, JSON, fetch,
-    document: { head: null, body: null, readyState: 'loading', addEventListener() {} },
+    document: { head: null, body: null, readyState: 'loading', addEventListener() {}, getElementById: () => null },
     BroadcastChannel: Channel, setTimeout, clearTimeout, queueMicrotask });
   context.window = context;
   context.SA = { RELEASE: false, Config: { get: () => doc }, CAMPAIGN: [{ stages: [{}] }],
