@@ -212,3 +212,4 @@ SA.BUILD_SYS += '+boss-core-unique'; // 将圣堂压力核心设为唯一Boss装
 SA.BUILD_SYS += '+endgame-commercial-pool-scaling'; // 将已击败冠军/精英车（含维多利亚女王号）纳入商业赛随机池；按玩家车体阶位匹配高级车体、材质升级封顶乌兹钢并保留原车顶级材质、叠加火炮强化等级与克制车体属性加成使隐藏分贴近玩家而不虐待玩家。
 SA.BUILD_SYS += '+full-height-direct-and-full-top-indirect-clearance+cat-beds'; // 所有直射火炮（1~3格）占用全高度行正前方均不可遮挡、所有抛射火炮正上方全高度均不可遮挡（可摆放但无法开火）；新增工作室3个猫窝购买与存档状态。
 SA.BUILD_SYS += '+cat-beds-stow-redeploy'; // 支持已购猫窝随时收起（放猫重新乱跑）与重新部署，状态随存档保存。
+SA.BUILD_SYS += '+bank-repay-draft-sync-legacy-save-boot'; // 修复车间草稿覆盖还贷与repay/borrow数值边界及落盘；全面兼容早期实验版旧存档（未知模块、缺失网格、越界进度与tourFoe防崩）；脚本与配置并行按序加载、统一版本号防Edge缓存混搭与自动重试。

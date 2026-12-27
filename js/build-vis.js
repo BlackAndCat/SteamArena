@@ -276,3 +276,4 @@ SA.BUILD_VIS += '+boss-bar-below-hud-minimal'; // 重做Boss战顶部超长血�
 SA.BUILD_VIS += '+release-notice-20261226-2'; // 更新标题页与院子版本公告内容（2026-12-26.2），涵盖猫窝与猫猫开关、银行还贷、Boss护盾与血条、射界与自动构车合规、唯一Boss件及商业赛匹配优化。
 SA.BUILD_VIS += '+cat-beds-bank-repay-all-boss-hover-gold-shield'; // 商店材料页新增受猫猫模式控制的舒适猫窝（买齐3个全部小猫蜷窝睡觉不乱跑）；顶栏金钱/欠款直达银行弹窗并支持一键归还全部贷款；Boss驾驶舱悬停触发柔和金色护盾微闪烁与简洁悬浮小字「Boss 保护」。
 SA.BUILD_VIS += '+cat-beds-stow-redeploy-btn'; // 商店材料页猫窝卡片新增「收起 / 重新部署」一键切换按钮，收起后小猫恢复自由乱跑。
+SA.BUILD_VIS += '+bank-entries-all-screens-boot-progress'; // 车间顶栏、出战黑板右上角、院子与设置弹窗全面补齐可一眼点击的银行/还款入口并实时同步余额与欠款，提高弹窗层级避免遮挡；升级启动加载进度条、慢网重试提示、崩溃恢复面板及标题页大齿轮离屏缓存。

@@ -551,6 +551,23 @@ SA.Story = (() => {
         h('div', { class: 'title-save' }, fresh ? '新的存档' : `继续存档 · ${savePlace}`), land, route, notice?.anchor));
     document.body.append(root);
     const g = bg.getContext('2d'), eg = em.getContext('2d');
+    // 背后旋转的大齿轮剪影预绘到离屏画布，避免标题页每帧执行上万次三角函数与 fillRect。
+    const gearSprite = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 228;
+      const gg = c.getContext('2d');
+      gg.fillStyle = 'rgba(20,12,10,0.42)';
+      const mid = 114;
+      for (let y = -112; y <= 112; y += 2) for (let x = -112; x <= 112; x += 2) {
+        const r = Math.hypot(x, y), a = Math.atan2(y, x);
+        if (r > 112 || r < 12) continue;
+        const tooth = Math.abs(((a / (Math.PI / 9)) % 1 + 1) % 1 - 0.5) < 0.24;
+        const spoke = Math.abs(Math.sin(a * 3)) * r < 7;
+        if ((r > 96 && !tooth) || (r > 30 && r < 76 && !spoke)) continue;
+        gg.fillRect(mid + x, mid + y, 2, 2);
+      }
+      return c;
+    })();
     let raf = 0, t = 0, last = performance.now(), left = false;
     const frame = (now) => {
       if (left) return;
@@ -558,17 +575,12 @@ SA.Story = (() => {
       t += Math.min(0.05, (now - last) / 1000); last = now;
       g.imageSmoothingEnabled = false;
       sky(g, t);
-      // 背后一只慢慢转的大齿轮剪影：齿圈 + 六根辐条 + 轮毂
       const rot = t * 0.12, cx = SW / 2, cy = 118;
-      g.fillStyle = 'rgba(20,12,10,0.42)';
-      for (let y = -112; y <= 112; y += 2) for (let x = -112; x <= 112; x += 2) {
-        const r = Math.hypot(x, y), a = Math.atan2(y, x) - rot;
-        if (r > 112 || r < 12) continue;
-        const tooth = Math.abs(((a / (Math.PI / 9)) % 1 + 1) % 1 - 0.5) < 0.24;
-        const spoke = Math.abs(Math.sin(a * 3)) * r < 7;
-        if ((r > 96 && !tooth) || (r > 30 && r < 76 && !spoke)) continue;
-        g.fillRect(cx + x, cy + y, 2, 2);
-      }
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(rot);
+      g.drawImage(gearSprite, -114, -114);
+      g.restore();
       g.fillStyle = P.bg[1]; g.fillRect(0, 228, SW, SH - 228);
       g.fillStyle = P.bg[3]; g.fillRect(0, 228, SW, 2);
       eg.clearRect(0, 0, 64, 64);

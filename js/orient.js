@@ -42,7 +42,7 @@ window.SA = window.SA || {};
   // ---------- 外壳 ----------
   const root = document.documentElement;
   root.classList.add('sa-shell');
-  for (const id of ['sa-text-startup-hide', 'app', 'modal', 'toast']) { const el = document.getElementById(id); if (el) el.remove(); }
+  for (const id of ['sa-text-startup-hide', 'sa-boot-overlay', 'app', 'modal', 'toast']) { const el = document.getElementById(id); if (el) el.remove(); }
   const vp = document.querySelector('meta[name=viewport]');
   if (vp) vp.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
   const css = document.createElement('style');

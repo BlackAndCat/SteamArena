@@ -129,10 +129,15 @@ SA.Editor = (() => {
     const history = S.workshopHistory();
     st.history = Object.fromEntries(Object.entries(history).map(([key, fn]) => [key, (...args) => rawState.withWorkshopDraft(st.draft, () => fn(...args))]));
   }
+  function syncWallet() {
+    if (!st.draft) return;
+    st.draft.money = rawState.d.money;
+    st.draft.debt = rawState.d.debt;
+  }
   function pay(options) {
     const onPaid = options.onPaid;
     SA.UI.pay({ ...options, onPaid: () => {
-      if (st.draft) { st.draft.money = rawState.d.money; st.draft.debt = rawState.d.debt; }
+      syncWallet();
       onPaid();
     } });
   }
@@ -584,8 +589,9 @@ SA.Editor = (() => {
     return row;
   }
 
-  // 弹窗关闭后由 SA.UI.refresh 调用：钱、库存可能变了
+  // 弹窗关闭后由 SA.UI.refresh 调用：钱、债务、库存可能变了
   function refresh() {
+    syncWallet();
     if (!cv || !cv.isConnected) return;
     st.stats = SA.V.stats(veh());
     renderAll();
@@ -4498,5 +4504,5 @@ SA.Editor = (() => {
     if (!workshopCats) mountWorkshopCats();
     if (st.dock === 'materials') renderDock();
   }
-  return { open, refresh, focusInv, noteRewards, armorTarget, needsWorkshopLesson, syncCats };
+  return { open, refresh, syncWallet, focusInv, noteRewards, armorTarget, needsWorkshopLesson, syncCats };
 })();

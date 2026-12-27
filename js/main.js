@@ -75,41 +75,98 @@ SA.nav = (name, arg, quiet) => {
   else SA.Editor.open(arg);
 };
 
+function showBootRecovery(err) {
+  document.getElementById('sa-text-startup-hide')?.remove();
+  document.getElementById('sa-boot-overlay')?.remove();
+  document.body.style.setProperty('opacity', '1', 'important');
+  const box = document.createElement('div');
+  box.id = 'sa-boot-recovery';
+  box.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,18,24,.94);color:#efe4cc;font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif';
+  const card = document.createElement('div');
+  card.style.cssText = 'max-width:460px;width:100%;padding:20px 22px;background:#202531;border:2px solid #d5a855;box-shadow:0 12px 32px rgba(0,0,0,.6)';
+  const h = document.createElement('h2');
+  h.textContent = '游戏初始化遇到异常';
+  h.style.cssText = 'margin:0 0 10px;font-size:18px;color:#f5d77a';
+  const p = document.createElement('p');
+  p.textContent = '可能是浏览器缓存了旧版本文件，或早期实验版旧存档格式不兼容。你可以先尝试清除缓存重新加载；若仍无法进入，可备份旧档后重置启动。';
+  p.style.cssText = 'margin:0 0 10px;color:#d6cbb5';
+  const detail = document.createElement('pre');
+  detail.textContent = String(err?.stack || err?.message || err || 'Unknown error').slice(0, 420);
+  detail.style.cssText = 'margin:0 0 14px;padding:8px 10px;background:#12161e;border:1px solid #394152;color:#f29b7e;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto';
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px';
+  const reloadBtn = document.createElement('button');
+  reloadBtn.type = 'button';
+  reloadBtn.textContent = '清除缓存并重试';
+  reloadBtn.style.cssText = 'padding:8px 14px;border:2px solid #0b0e15;background:#d9a441;color:#2a1a05;font-weight:700;cursor:pointer';
+  reloadBtn.onclick = () => {
+    const u = new URL(location.href);
+    u.searchParams.set('_reload', String(Date.now()));
+    location.replace(u.href);
+  };
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.textContent = '备份旧档并重置启动';
+  resetBtn.style.cssText = 'padding:8px 14px;border:2px solid #0b0e15;background:#59261c;color:#ffe9d2;font-weight:700;cursor:pointer';
+  resetBtn.onclick = () => {
+    try {
+      const old = localStorage.getItem('steam_arena_save_v3');
+      if (old) localStorage.setItem('steam_arena_save_v3_legacy_backup', old);
+      localStorage.removeItem('steam_arena_save_v3');
+      localStorage.removeItem('steam_arena_story_v1');
+      localStorage.removeItem('steam_arena_board_mode_v1');
+    } catch { /* ignore */ }
+    const u = new URL(location.href);
+    u.searchParams.set('_reload', String(Date.now()));
+    location.replace(u.href);
+  };
+  row.append(reloadBtn, resetBtn);
+  card.append(h, p, detail, row);
+  box.append(card);
+  document.body.append(box);
+}
+
 // 异步引导可能在 DOM 就绪后载入入口；两种加载路径都只执行一次原初始化。
 function initializeGame() {
-  SA.WarAudio?.bindUI?.();
-  SA.Audio?.load?.(['cue.call', 'cue.muster']);
-  SA.PX.init();   // 像素界面件的九宫格 / 齿轮 / 桌面纹理挂到 CSS 变量上
-  // 开发试驾不补发旧档物品、不写进度。异形车入口只选内置装配，不从网址接收载具数据。
-  const rigs = !SA.RELEASE && location.hash === '#sandbox=rigs';
-  const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(new URL(location.href).searchParams.get('feel'));
-  SA.S.load();
-  // 巨炮试听页只运行固定种子的独立序战片段，不补发物品、不结算战役。
-  if (!SA.RELEASE && new URL(location.href).searchParams.get('feel') === 'queen') {
-    SA.queenPreview = SA.BattleView.queenAudition();
-    return;
+  try {
+    SA.WarAudio?.bindUI?.();
+    SA.Audio?.load?.(['cue.call', 'cue.muster']);
+    SA.PX.init();   // 像素界面件的九宫格 / 齿轮 / 桌面纹理挂到 CSS 变量上
+    // 开发试驾不补发旧档物品、不写进度。异形车入口只选内置装配，不从网址接收载具数据。
+    const rigs = !SA.RELEASE && location.hash === '#sandbox=rigs';
+    const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(new URL(location.href).searchParams.get('feel'));
+    SA.S.load();
+    // 巨炮试听页只运行固定种子的独立序战片段，不补发物品、不结算战役。
+    if (!SA.RELEASE && new URL(location.href).searchParams.get('feel') === 'queen') {
+      SA.queenPreview = SA.BattleView.queenAudition();
+      return;
+    }
+    if (!trial && !rigs) SA.Camp.backfill();
+    // 在标题与院子停留期间提前准备默认路线；列表展示不再猜测上一次出征的路线。
+    queueMicrotask(() => { const id = Object.keys(SA.ROUTES || {})[0]; if (id) SA.Route?.preload(id); });
+    document.querySelector('#modal').addEventListener('pointerdown', (e) => {
+      if (e.target.id === 'modal') SA.UI.closeModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !document.querySelector('#modal').hidden) SA.UI.closeModal();
+    });
+    if (trial) { SA.CampUI.feelTrial(+trial[1], trial[2]); return; }
+    if (rigs) { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('rigs'); return; }
+    // 从进化报告页（tools/evolve.html）跳过来：直接打开试驾场，对手来源选"进化报告"
+    if (!SA.RELEASE && location.hash === '#sandbox=evolve') { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }
+    // 只有新档进入序战；中途读档按上次已经保存的阶段恢复。
+    SA.Story.title(() => {
+      // 铁铲号领奖后尚未进过正式赛场，续玩仍从车间开始。打开赛程后不再因库存里有水罐而折返。
+      const firstRefit = SA.S.d.opening?.phase === 'complete' && SA.Camp.crownWins() === 3 && !SA.Camp.qualified() && !SA.S.d.camp.leagueIntro;
+      if (SA.S.d.opening?.phase === 'duel') { SA.S.save(); SA.CampUI.openingDuel(); }
+      else if (SA.S.d.opening?.phase === 'build' || firstRefit || SA.Editor.needsWorkshopLesson?.()) SA.nav('garage');
+      else SA.Arena.open(SA.UI.raceGoal().mode, false);
+    });
+    if (SA.S.recoveredLegacySave) SA.UI?.toast?.('检测到早期旧版损坏存档，已备份原档并开启新档。');
+  } catch (err) {
+    console.error('蒸汽竞技场初始化失败：', err);
+    showBootRecovery(err);
   }
-  if (!trial && !rigs) SA.Camp.backfill();
-  // 在标题与院子停留期间提前准备默认路线；列表展示不再猜测上一次出征的路线。
-  queueMicrotask(() => { const id = Object.keys(SA.ROUTES || {})[0]; if (id) SA.Route?.preload(id); });
-  document.querySelector('#modal').addEventListener('pointerdown', (e) => {
-    if (e.target.id === 'modal') SA.UI.closeModal();
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !document.querySelector('#modal').hidden) SA.UI.closeModal();
-  });
-  if (trial) { SA.CampUI.feelTrial(+trial[1], trial[2]); return; }
-  if (rigs) { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('rigs'); return; }
-  // 从进化报告页（tools/evolve.html）跳过来：直接打开试驾场，对手来源选"进化报告"
-  if (!SA.RELEASE && location.hash === '#sandbox=evolve') { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }
-  // 只有新档进入序战；中途读档按上次已经保存的阶段恢复。
-  SA.Story.title(() => {
-    // 铁铲号领奖后尚未进过正式赛场，续玩仍从车间开始。打开赛程后不再因库存里有水罐而折返。
-    const firstRefit = SA.S.d.opening?.phase === 'complete' && SA.Camp.crownWins() === 3 && !SA.Camp.qualified() && !SA.S.d.camp.leagueIntro;
-    if (SA.S.d.opening?.phase === 'duel') { SA.S.save(); SA.CampUI.openingDuel(); }
-    else if (SA.S.d.opening?.phase === 'build' || firstRefit || SA.Editor.needsWorkshopLesson?.()) SA.nav('garage');
-    else SA.Arena.open(SA.UI.raceGoal().mode, false);
-  });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', initializeGame, { once: true });
 else initializeGame();

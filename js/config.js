@@ -25,6 +25,7 @@
     if (!page) throw new Error(message);
     const show = () => {
       page.getElementById('sa-text-startup-hide')?.remove();
+      page.getElementById('sa-boot-overlay')?.remove();
       page.body.style.setProperty('opacity', '1', 'important');
       const panel = page.createElement('pre');
       panel.style.cssText = 'position:fixed;z-index:2147483647;inset:12px;padding:24px;background:#2d1010;color:white;white-space:pre-wrap;overflow:auto';
@@ -76,24 +77,45 @@
   SA.Config = {
     // 首页启动前并行填充缓存，随后既有脚本仍可用 get 同步取得配置对象。
     // 不改变旧数据迁入的先后关系：执行到这里时，迁移 POST 已经完成。
-    preload(names) {
-      return Promise.all(names.map(name => {
-        if (!/^[a-z][a-z0-9-]*$/.test(name)) return Promise.reject(new Error('非法配置名：' + name));
-        if (cache[name]) return Promise.resolve(cache[name]);
-        return new Promise((resolve, reject) => {
-          const request = new XMLHttpRequest();
-          const suffix = SA.RELEASE && SA.RELEASE_VERSION ? '?v=' + encodeURIComponent(SA.RELEASE_VERSION) : '';
-          request.open('GET', new URL('config/' + name + '.json' + suffix, projectRoot).href, true);
-          if (!SA.RELEASE) request.setRequestHeader('Cache-Control', 'no-cache');
-          request.onload = () => {
-            if (request.status !== 200) { reject(new Error(`${name}.json：HTTP ${request.status}`)); return; }
-            try { cache[name] = JSON.parse(request.responseText); }
-            catch { reject(new Error(`${name}.json 不是有效 JSON。`)); return; }
-            resolve(cache[name]);
-          };
-          request.onerror = () => reject(new Error(`${name}.json：网络请求失败。`));
-          request.send();
-        });
+    // 弱网或代理缓存异常时自动重试，并可选回调实时进度。
+    preload(names, onProgress) {
+      let done = 0;
+      const total = names.length;
+      const fetchOne = (name, attempt) => new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        const params = [];
+        if (SA.RELEASE && SA.RELEASE_VERSION) params.push('v=' + encodeURIComponent(SA.RELEASE_VERSION));
+        if (attempt > 0) params.push('r=' + attempt + '_' + Date.now());
+        const suffix = params.length ? '?' + params.join('&') : '';
+        request.open('GET', new URL('config/' + name + '.json' + suffix, projectRoot).href, true);
+        request.timeout = 20000;
+        if (!SA.RELEASE || attempt > 0) request.setRequestHeader('Cache-Control', 'no-cache');
+        request.onload = () => {
+          if (request.status !== 200) { reject(new Error(`${name}.json：HTTP ${request.status}`)); return; }
+          try { cache[name] = JSON.parse(request.responseText); }
+          catch { reject(new Error(`${name}.json 不是有效 JSON。`)); return; }
+          resolve(cache[name]);
+        };
+        request.onerror = () => reject(new Error(`${name}.json：网络请求失败。`));
+        request.ontimeout = () => reject(new Error(`${name}.json：请求超时。`));
+        request.send();
+      });
+      return Promise.all(names.map(async name => {
+        if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('非法配置名：' + name);
+        if (cache[name]) { done++; onProgress?.(done, total, name); return cache[name]; }
+        let lastErr;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const data = await fetchOne(name, attempt);
+            done++;
+            onProgress?.(done, total, name);
+            return data;
+          } catch (err) {
+            lastErr = err;
+            if (attempt < 2) await new Promise(r => setTimeout(r, 400 * (attempt + 1)));
+          }
+        }
+        throw lastErr;
       }));
     },
     // 异步引导发生配置或脚本错误时，沿用现有可见错误提示和旧数据保留行为。

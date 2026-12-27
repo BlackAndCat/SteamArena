@@ -74,17 +74,17 @@ SA.repairRate = (id) => (SA.MODULES[id].repairRate || 0.05) * 0.7;
 
 
 // 水炮没有直接伤害，仍需驾驶员、射界、瞄准、装填和选组。布雷器则由倒车机构联动。
-SA.isGun = id => !!SA.MODULES[id].dmg || SA.MODULES[id].proj === 'water';
-SA.isWeapon = id => SA.isGun(id) || !!(SA.MODULES[id].knight && SA.MODULES[id].punch);
+SA.isGun = id => !!SA.MODULES[id]?.dmg || SA.MODULES[id]?.proj === 'water';
+SA.isWeapon = id => SA.isGun(id) || !!(SA.MODULES[id]?.knight && SA.MODULES[id]?.punch);
 // 占格：w×h 个子格（默认 2×2）
-SA.fp = (id) => { const m = SA.MODULES[id]; return { w: m.w || 2, h: m.h || 2 }; };
-SA.isCockpit = (id) => !!SA.MODULES[id].cockpit;
-SA.driversOf = (id) => SA.MODULES[id].drivers || 0;
+SA.fp = (id) => { const m = SA.MODULES[id]; return m ? { w: m.w || 2, h: m.h || 2 } : { w: 2, h: 2 }; };
+SA.isCockpit = (id) => !!SA.MODULES[id]?.cockpit;
+SA.driversOf = (id) => SA.MODULES[id]?.drivers || 0;
 // 已取消的模块 → 替代品（旧存档、旧分享码、旧蓝图读进来时换掉）
 SA.RETIRED = { copilot: 'cockpit' };
 SA.liveId = (id) => SA.RETIRED[id] || id;
-SA.minMt = (id) => SA.MODULES[id].minMt || 1;
-SA.maxMt = (id) => SA.MODULES[id].maxMt || SA.MAT_MAX;
+SA.minMt = (id) => SA.MODULES[id]?.minMt || 1;
+SA.maxMt = (id) => SA.MODULES[id]?.maxMt || SA.MAT_MAX;
 // 指定材料的旧件、敌车和库存统一到对应喷射武器；无材料的蓝图仍按原 id 创建最低合法档。
 SA.materialId = (id, mt) => id === 'flamer' && mt < 4 ? 'steamjet' : id === 'steamjet' && mt > 3 ? 'flamer' : id;
 // 模块重量（kg）：基础重量（按面积折算）+ 自身重量 + 改装加重
@@ -186,7 +186,7 @@ SA.refitInfo = (cell, level = SA.refitLevel(cell)) => {
 };
 // 当前有效湿冷功率（kW）：cool 是模块额定值，实际值包含流量倍率、温差开启和高温衰减；不含库存限制。
 SA.coolRate = (cool, heat, cap = 50) => SA.Phys.waterCoolingPower(cool, heat, cap) * SA.Phys.waterCoolingEfficiency(heat, cap);
-SA.isRam = (id) => SA.MODULES[id].layer === 'ram';
+SA.isRam = (id) => SA.MODULES[id]?.layer === 'ram';
 
 // 唯一腿部外观：材料取造型原档，每种独立缴获一次。半人马同材料的速度、动力、重量均与普通四足一致。
 // chapter 为战役数组序号（0=序章）。双足变体只供旧档、蓝图和实验室识别。
@@ -285,19 +285,22 @@ SA.newCell = (id, mt = SA.minMt(SA.liveId(id))) => {
 // 旧数据修正：退役件替代、喷射器按原材料换种类，其余模块补最低材料；保留含改装的耐久比例。
 SA.fixCell = (cell) => {
   if (!cell) return cell;
+  const live = SA.liveId(cell.id);
+  if (!SA.MODULES[live]) return null;
   // 不适用的字段删除；非法、负数和超上限等级在存档入口归一，缓存定义不受实例影响。
   const refit = SA.refitLevel(cell);
   const armorTrait = SA.armorTrait(cell);
   if (refit) cell.refit = refit; else delete cell.refit;
   const unique = SA.fixIdentity(cell);
-  const id = SA.materialId(SA.liveId(cell.id), cell.mt || 1);
+  const id = SA.materialId(live, cell.mt || 1);
+  if (!SA.MODULES[id]) return null;
   if (id === 'armor_heavy' && armorTrait) cell.armorTrait = armorTrait;
   else delete cell.armorTrait;
   // 公爵棱镜改成战胜公爵后开放的第四档，旧档已经拿到的第五档实物保留。
   const mt = unique ? (id === 'boss_lens' && cell.mt === 5 ? 5 : unique.mt) : Math.max(cell.mt || 1, SA.minMt(id));
   if (id === cell.id && mt === (cell.mt || 1)) return cell;
-  const before = cell.max || Math.round(SA.mod(cell).hp * (1 + SA.upHp(cell.id) * (cell.lv || 0)));
-  const ratio = Math.max(0, Math.min(1, cell.hp / before));
+  const before = cell.max || (SA.MODULES[cell.id] ? Math.round(SA.mod(cell).hp * (1 + SA.upHp(cell.id) * (cell.lv || 0))) : 0) || 1;
+  const ratio = Math.max(0, Math.min(1, (Number(cell.hp) || before) / before));
   cell.id = id; if (mt > 1) cell.mt = mt;
   const after = Math.round(SA.mod(cell).hp * (1 + SA.upHp(cell.id) * (cell.lv || 0)));
   cell.hp = Math.round(after * ratio);
@@ -305,8 +308,12 @@ SA.fixCell = (cell) => {
   if (cell.aux && !SA.isCockpit(id)) delete cell.aux;
   return cell;
 };
-// 库存键修正：同上
-SA.fixKey = (k) => { const p = SA.parseKey(k), id = SA.materialId(SA.liveId(p.id), p.mt); return SA.invKey(id, Math.max(p.mt, SA.minMt(id))); };
+// 库存键修正：同上（未知旧模块键返回 null 供上层忽略）
+SA.fixKey = (k) => {
+  const p = SA.parseKey(k), live = SA.liveId(p.id), id = SA.materialId(live, p.mt);
+  if (!SA.MODULES[id]) return null;
+  return SA.invKey(id, Math.max(p.mt, SA.minMt(id)));
+};
 // 买一个新模块：材料至少是它的最低材料，价格按那一级的总价值算
 SA.buyMt = (id) => SA.minMt(id);
 SA.buyPrice = (id) => {

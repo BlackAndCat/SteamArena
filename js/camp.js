@@ -145,8 +145,11 @@ SA.Camp = (() => {
   }
   function crownWins(C = c()) {
     if (C.done) return league.camp.length;
-    const stages = SA.CAMPAIGN[C.ch]?.stages;
-    const next = stages?.[C.st]?.challenge.number ?? (stages?.at(-1)?.challenge.number + 1);
+    const chIdx = Math.max(0, Math.min(chapterCount() - 1, Math.floor(Number(C.ch) || 0)));
+    const stages = SA.CAMPAIGN[chIdx]?.stages;
+    if (!stages?.length) return 0;
+    const stIdx = Math.max(0, Math.floor(Number(C.st) || 0));
+    const next = stages[stIdx]?.challenge?.number ?? ((stages.at(-1)?.challenge?.number || 0) + 1);
     return league.camp.filter(n => n < next).length;
   }
   // 冠军游标只标识下一轮，不代领沿途可选场的实物、奖金和锭。
@@ -224,13 +227,32 @@ SA.Camp = (() => {
     const C = c(), f = frontier();
     return !done() && !!f && C.ch === f.ch && C.st >= f.st;
   }
-  // 关卡删减后（关卡布局 4），旧档的进度可能落在还没做出来的关上：夹回最远位置。已有的解锁、库存原样保留。
+  // 关卡删减后（关卡布局 4）或早期实验版存档，旧档的进度可能落在不存在的章/关上：夹回合法位置。已有的解锁、库存原样保留。
   function clampProgress() {
-    const C = c(), f = frontier();
-    if (!f || !(C.done || C.ch > f.ch || (C.ch === f.ch && C.st > f.st))) return false;
-    Object.assign(C, { ch: f.ch, st: f.st, done: false, intro: Math.min(C.intro, f.ch) });
-    SA.S.save();
-    return true;
+    const C = c(), count = chapterCount();
+    let changed = false;
+    if (!Number.isInteger(C.ch) || C.ch < 0) { C.ch = 0; changed = true; }
+    if (!Number.isInteger(C.st) || C.st < 0) { C.st = 0; changed = true; }
+    const f = frontier();
+    if (f && (C.done || C.ch > f.ch || (C.ch === f.ch && C.st > f.st))) {
+      Object.assign(C, { ch: f.ch, st: f.st, done: false, intro: Math.min(C.intro ?? f.ch, f.ch) });
+      changed = true;
+    } else if (!f) {
+      if (C.ch >= count) {
+        const lastCh = Math.max(0, count - 1);
+        Object.assign(C, { ch: lastCh, st: SA.CAMPAIGN[lastCh]?.stages?.length || 0, done: true });
+        changed = true;
+      } else if (!C.done) {
+        const len = SA.CAMPAIGN[C.ch]?.stages?.length || 0;
+        if (C.st >= len) {
+          if (C.ch + 1 >= count) { C.done = true; C.st = len; }
+          else { C.ch += 1; C.st = 0; }
+          changed = true;
+        }
+      }
+    }
+    if (changed) SA.S.save();
+    return changed;
   }
 
   // 商店以当前战役坐标重新计算可售模块，避免旧档或开发者解锁写入的 C.mods 提前泄漏未来章节。

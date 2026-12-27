@@ -4,17 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title></title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=20261227">
   <style id="sa-text-startup-hide">
-    body{opacity:0!important}
-    html::before{content:'⚙';position:fixed;inset:0;display:grid;place-items:center;background:#171b22;color:#d5a855;font:48px/1 serif}
+    #app,#modal,#toast{opacity:0!important;pointer-events:none!important}
+    #sa-boot-overlay{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#171b22;color:#e8d8b0;font:14px/1.5 "Microsoft YaHei",system-ui,sans-serif}
+    #sa-boot-gear{font:48px/1 serif;color:#d5a855;display:inline-block}
+    #sa-boot-track{width:min(280px,74vw);height:8px;background:#0d1016;border:1px solid #5c4620;overflow:hidden}
+    #sa-boot-bar{width:6%;height:100%;background:linear-gradient(90deg,#9a6b1d,#f5d77a);transition:width .18s ease-out}
+    #sa-boot-text{font-size:13px;color:#c9b890;letter-spacing:.04em}
+    #sa-boot-slow{margin-top:4px;text-align:center;font-size:12px;color:#a89b7e}
+    #sa-boot-retry{margin-top:8px;padding:6px 14px;border:1px solid #d5a855;background:#2a2216;color:#f5d77a;cursor:pointer;font-weight:700}
+    #sa-boot-retry:hover{background:#3c2f1c}
     @media(prefers-reduced-motion:no-preference){
-      html::before{animation:boot-pulse .8s ease-in-out alternate infinite}
-      @keyframes boot-pulse{to{color:#fff0bb}}
+      #sa-boot-gear{animation:sa-boot-spin 2.4s linear infinite}
+      @keyframes sa-boot-spin{to{transform:rotate(360deg)}}
     }
   </style>
 </head>
 <body>
+  <div id="sa-boot-overlay" role="status" aria-live="polite">
+    <div id="sa-boot-gear" aria-hidden="true">⚙</div>
+    <div id="sa-boot-track"><div id="sa-boot-bar"></div></div>
+    <div id="sa-boot-text">正在启动蒸汽竞技场…</div>
+    <div id="sa-boot-slow" hidden>
+      <div>资源较大或网络较慢，请稍候；若长时间无响应可点击刷新重试。</div>
+      <button id="sa-boot-retry" type="button">强制刷新重试</button>
+    </div>
+  </div>
   <div id="app">
     <aside id="side"></aside>
     <main id="screen"></main>
@@ -22,9 +38,9 @@
   <div id="modal" hidden></div>
   <div id="toast"></div>
 
-  <script src="js/release.js"></script>
-  <script src="js/orient.js"></script>
-  <script src="js/config.js" data-sa-preload></script>
+  <script src="js/release.js?v=20261227"></script>
+  <script src="js/orient.js?v=20261227"></script>
+  <script src="js/config.js?v=20261227" data-sa-preload></script>
   <script src="js/i18n.js" type="application/x-sa-script"></script>
   <script src="js/text-manager.js" type="application/x-sa-script"></script>
   <script src="js/yard-chat.js" type="application/x-sa-script"></script>
@@ -65,6 +81,6 @@
   <script src="js/build-sys.js" type="application/x-sa-script"></script>
   <script src="js/build-vis.js" type="application/x-sa-script"></script>
   <script src="js/main.js" type="application/x-sa-script"></script>
-  <script src="js/bootstrap.js" async></script>
+  <script src="js/bootstrap.js?v=20261227" async></script>
 </body>
 </html>

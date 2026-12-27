@@ -852,7 +852,10 @@ SA.Text = (() => {
       loaded = true;
       scan();
       if (readyResolve) readyResolve(api);
-    }).finally(() => { if (startupStyle) { startupStyle.remove(); startupStyle = null; } });
+    }).finally(() => {
+      if (startupStyle) { startupStyle.remove(); startupStyle = null; }
+      document.getElementById('sa-boot-overlay')?.remove();
+    });
     return api;
   }
 

@@ -162,13 +162,19 @@ SA.UI = (() => {
       if (!S().camp.leagueIntro) return { mode: 'commercial', round: SA.Config.text('league_commercial'), name: '' };
       return { mode: 'qualifier', round: SA.Config.text('league_qualifier_round', (S().camp.qualifiers?.wins || 0) + 1), name: '' };
     }
-    if (stage) return { mode: 'camp', round: SA.Config.text('league_round_' + (SA.Camp.crownWins() + 1)), name: stage.name };
-    if (SA.Camp.done() && SA.Camp.has('season')) {
-      const i = S().round;
-      return { mode: 'tour', round: SA.Config.text('ui_977e74339430', tourRound(i)), name: SA.S.tourFoe(i).name };
+    if (stage) {
+      const roundIdx = Math.max(1, Math.min(9, SA.Camp.crownWins() + 1));
+      return { mode: 'camp', round: SA.Config.text('league_round_' + roundIdx), name: stage.name };
     }
-    return { mode: 'camp', round: SA.CAMPAIGN[SA.Camp.chIndex()].name, name: '' };
+    if (SA.Camp.done() && SA.Camp.has('season')) {
+      const len = SA.OPPONENTS?.length || 1;
+      const i = Math.max(0, Math.min(len - 1, Math.floor(Number(S().round) || 0)));
+      return { mode: 'tour', round: SA.Config.text('ui_977e74339430', tourRound(i)), name: SA.S.tourFoe(i)?.name || '' };
+    }
+    const chIdx = Math.max(0, Math.min((SA.CAMPAIGN?.length || 1) - 1, SA.Camp.chIndex()));
+    return { mode: 'camp', round: SA.CAMPAIGN[chIdx]?.name || '', name: '' };
   }
+  const isEn = () => SA.I18n?.locale === 'en' || SA.I18N?.lang === 'en';
   // 车间顶栏在库存、修理和余额变化后一起刷新。
   function topbar() {
     const d = S(), UI = SA.PX.ui;
@@ -176,17 +182,25 @@ SA.UI = (() => {
     const bar = $('#side');
     bar.innerHTML = '';
     const has = SA.Camp.has;
-    const canBank = has('bank') || d.debt > 0;
-    // 车间和出战页只展示现金，不把声望和材料混进余额。点金额或红色欠款标签均可弹出银行贷款/还款窗。
+    const debt = Math.max(0, Number(d.debt) || 0);
+    const canBank = has('bank') || debt > 0;
+    const en = isEn();
+    // 车间和出战页只展示现金，不把声望和材料混进余额。点金额、欠款标签或银行按钮均可弹出银行贷款/还款窗。
     const counter = UI.counter({ money: d.money, onclick: canBank });
     (counter.firstElementChild || counter).setAttribute('data-guide-money', '');
     if (canBank) { counter.title = SA.Config.text("home_285c90f90398"); counter.addEventListener('click', openBank); }
-    const debtTag = d.debt ? UI.tag([h('span', {}, SA.Config.text("home_ffb37d8b01c4")), UI.num(money(d.debt), SA.PX.RED)]) : null;
-    if (debtTag) {
-      debtTag.style.cursor = 'pointer';
-      debtTag.title = SA.I18N?.lang === 'en' ? 'Click to repay bank loans' : '点击归还银行贷款';
-      debtTag.addEventListener('click', openBank);
-    }
+    const debtTag = debt > 0 ? h('button', {
+      type: 'button',
+      class: 'top-bank-btn is-debt',
+      title: en ? 'Click to repay bank loans' : '点击归还银行贷款',
+      onclick: openBank,
+    }, en ? `🏦 Debt ${money(debt)} · Repay` : `🏦 欠款 ${money(debt)} · 还款`) : null;
+    const bankBtn = canBank && !debtTag ? h('button', {
+      type: 'button',
+      class: 'top-bank-btn',
+      title: SA.Config.text("home_285c90f90398"),
+      onclick: openBank,
+    }, `🏦 ${SA.Config.text("home_920e88c5a602")}`) : null;
     const gear = UI.btn(null, { title: SA.Config.text("home_df3d58c7d84b"), icon: UI.img(SA.PX.gear(6, 8, SA.PX.RAMP.brass, 0.1)), onclick: settings }); gear.style.padding = '0 2px';
     // 保持余额和设置的节点顺序，车间不再重复预告对手。
     bar.append(...[
@@ -194,9 +208,10 @@ SA.UI = (() => {
       h('span', { class: 'top-where' }),
       h('span', { class: 'top-gap' }),
       counter,
-      debtTag,
+      debtTag || bankBtn,
       gear,
     ].filter(Boolean));
+    SA.Home?.refreshWallet?.();
   }
   // 玩家重开需要两次明确确认；dialog 会先关闭当前层，再运行按钮回调。
   function confirmRestartGame() {
@@ -229,7 +244,7 @@ SA.UI = (() => {
   }
   function settings() {
     const editing = SA.Text && SA.Text.isEditing();
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const audioBox = (() => {
       const catCur = catModeOn();
       const beds = SA.S?.catBedsCount?.() || 0;
@@ -298,7 +313,15 @@ SA.UI = (() => {
           h('span', {}, SA.Config.text('settings_mute'))),
         catRow);
     })();
+    const canBankInSettings = SA.current !== 'battle' && (SA.Camp?.has?.('bank') || (Number(S()?.debt) || 0) > 0);
     dialog(SA.Config.text("home_df3d58c7d84b"), audioBox ? [audioBox] : [], [
+      canBankInSettings ? {
+        label: (Number(S()?.debt) || 0) > 0
+          ? (en ? `🏦 Repay Loan (${money(S().debt)})` : `🏦 偿还银行贷款（${money(S().debt)}）`)
+          : (en ? '🏦 Bank & Loans' : '🏦 银行与贷款'),
+        primary: (Number(S()?.debt) || 0) > 0,
+        onClick: openBank,
+      } : null,
       !SA.RELEASE ? { label: SA.Config.text('controls_title'), onClick: controls } : null,
       ...(SA.I18n?.locales?.() || []).filter(l => !l.current).map(l => ({ label: l.label, onClick: () => SA.I18n.setLocale(l.id) })),
       !SA.RELEASE && SA.Camp?.dev?.panel ? { label: SA.Config.text("ui_38084d301e3f"), onClick: () => SA.Camp.dev.panel() } : null,
@@ -614,15 +637,20 @@ SA.UI = (() => {
   }
 
 
-  // ---------- 银行（点顶栏资金或红色欠款打开，支持一键归还全部贷款）----------
+  // ---------- 银行（点顶栏资金/欠款/银行按钮或设置打开，支持一键归还全部贷款）----------
   function openBank() {
     const d = S();
-    const en = SA.I18N?.lang === 'en';
-    const act = (label, ok, fn, primary, doneToast) => h('button', { class: `btn ${primary ? 'primary' : ''}`, disabled: !ok, onclick: () => {
+    d.money = Number.isFinite(Number(d.money)) ? Number(d.money) : 0;
+    d.debt = Number.isFinite(Number(d.debt)) ? Math.max(0, Number(d.debt)) : 0;
+    const en = isEn();
+    const act = (label, ok, fn, primary, doneToast) => h('button', { type: 'button', class: `btn ${primary ? 'primary' : ''}`, disabled: !ok, onclick: () => {
       const before = d.money, debtBefore = d.debt;
       fn();
       if (before !== d.money || debtBefore !== d.debt) SA.WarAudio?.ui(before < d.money ? 'sell' : 'pay');
-      SA.S.save(); topbar();
+      SA.Editor?.syncWallet?.();
+      SA.S.save();
+      topbar();
+      SA.Home?.refreshWallet?.();
       if (doneToast && d.debt === 0 && debtBefore > 0) toast(doneToast);
       if (SA.current === 'arena' && SA.Arena) SA.Arena.render();
       if (SA.current === 'garage' && SA.Editor) SA.Editor.refresh();
@@ -636,6 +664,8 @@ SA.UI = (() => {
       h('div', { class: 'bank' },
         h('div', {}, h('span', { class: 'k' }, SA.Config.text("home_4cd1c821039a")), h('b', { class: 'gold' }, money(d.money))),
         h('div', {}, h('span', { class: 'k' }, SA.Config.text("ui_095b45ce7df5")), h('b', { style: 'color:var(--fire2)' }, money(d.debt)))),
+      d.debt > 0 && d.money <= 0 ? h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:12px' },
+        en ? 'No cash on hand yet. Win a match or sell spare parts to repay.' : '当前手头暂无现金，赢得比赛或在车间出售闲置零件后即可还款。') : null,
       h('div', { class: 'dialog-actions', style: 'padding:12px 0 0;justify-content:flex-start;flex-wrap:wrap;gap:8px' },
         d.debt > 0 ? act(
           en ? `Repay All Loans (${money(d.debt)})` : `归还全部贷款（${money(d.debt)}）`,
@@ -655,7 +685,7 @@ SA.UI = (() => {
           d.money >= repayStep,
           () => SA.S.repay(SA.RULES.economy.quickRepay)
         ) : null,
-        act(SA.Config.text("ui_23969a7b639a"), SA.S.loanRoom() >= SA.RULES.economy.quickBorrow, () => SA.S.borrow(SA.RULES.economy.quickBorrow), d.debt === 0)).filter(Boolean),
+        act(SA.Config.text("ui_23969a7b639a"), SA.S.loanRoom() >= SA.RULES.economy.quickBorrow, () => SA.S.borrow(SA.RULES.economy.quickBorrow), d.debt === 0)),
     ]);
     $('#modal > .panel').classList.add('dialog');
   }
@@ -664,8 +694,10 @@ SA.UI = (() => {
   function refresh() {
     // 临时试驾的暂停、投降和重试也共用弹窗。关窗时不把内存里的旧档迁移结果写回正式进度。
     if (SA.current === 'battle' && SA.Battle?.debug?.B?.trial) return;
+    SA.Editor?.syncWallet?.();
     SA.S.save();
     topbar();
+    SA.Home?.refreshWallet?.();
     if (SA.current === 'arena' && SA.Arena) SA.Arena.render();
     if (SA.current === 'garage' && SA.Editor) SA.Editor.refresh();
   }

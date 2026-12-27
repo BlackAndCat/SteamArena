@@ -485,8 +485,15 @@ SA.V = (() => {
     const v = create(name);
     v.pv = undefined;
     if (lim) v.lim = lim;
-    for (const [layer, g] of [['body', body], ['side', side || []]])
-      g.forEach((row, r) => row.forEach((cell, c) => { if (cell) v[layer][r * 2][c * 2] = SA.fixCell(cell); }));
+    for (const [layer, g] of [['body', Array.isArray(body) ? body : []], ['side', Array.isArray(side) ? side : []]])
+      g.forEach((row, r) => {
+        if (!Array.isArray(row) || r * 2 >= K.ROWS) return;
+        row.forEach((cell, c) => {
+          if (!cell || c * 2 >= K.COLS) return;
+          const fixed = SA.fixCell(cell);
+          if (fixed && M[fixed.id]) v[layer][r * 2][c * 2] = fixed;
+        });
+      });
     return migratePressure(normalizeAutoloaders(migrateSide(normalizeHull(normalizeChassis(widenArmor(v)))), keepInvalid));
   }
   // 只迁移本次换层的五种旧主体件；原位置侧挂已被占用时退库，避免覆盖现有模块。
@@ -501,11 +508,30 @@ SA.V = (() => {
     }
     return v;
   }
+  // 清洗残缺网格和未知旧模块，保证任意早期实验版载具都不会在迁移阶段崩溃。
+  function sanitizeGrid(v) {
+    for (const layer of ['body', 'side']) {
+      const src = Array.isArray(v[layer]) ? v[layer] : [];
+      const clean = grid();
+      for (let r = 0; r < K.ROWS; r++) {
+        const row = Array.isArray(src[r]) ? src[r] : null;
+        if (!row) continue;
+        for (let c = 0; c < K.COLS; c++) {
+          const cell = row[c];
+          if (!cell || typeof cell !== 'object') continue;
+          const fixed = SA.fixCell(cell);
+          if (fixed && M[fixed.id]) clean[r][c] = fixed;
+        }
+      }
+      v[layer] = clean;
+    }
+    return v;
+  }
   // 旧存档（6 × 8 大格）→ 子格；所有读入车辆解除旧战役扩建限位。
   function migrate(v) {
-    if (!v || !v.body) return v;
+    if (!v || !Array.isArray(v.body)) return create();
     const out = v.body.length === K.ROWS
-      ? migratePressure(normalizeAutoloaders(migrateSide(normalizeHull(normalizeChassis(v.av ? v : widenArmor(v)))), true))
+      ? migratePressure(normalizeAutoloaders(migrateSide(normalizeHull(normalizeChassis(v.av ? sanitizeGrid(v) : widenArmor(sanitizeGrid(v))))), true))
       : fromBig(v.name, v.body, v.side);
     out.lim = fullGrid();
     return out;
@@ -523,10 +549,17 @@ SA.V = (() => {
   const LOCKED = SA.Config.text("vehicle_bd09be8e512a");
 
   function each(v, fn) {
-    for (const layer of ['body', 'side'])
-      for (let r = 0; r < K.ROWS; r++)
+    if (!v) return;
+    for (const layer of ['body', 'side']) {
+      const g = v[layer];
+      if (!Array.isArray(g)) continue;
+      for (let r = 0; r < K.ROWS; r++) {
+        const row = g[r];
+        if (!Array.isArray(row)) continue;
         for (let c = 0; c < K.COLS; c++)
-          if (v[layer][r][c]) fn(v[layer][r][c], r, c, layer);
+          if (row[c]) fn(row[c], r, c, layer);
+      }
+    }
   }
 
   // 兼容旧尺寸存档和蓝图迁移时临时退库的侧挂，避免只查底盘而漏掉独立的骑士装备。

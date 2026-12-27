@@ -49,39 +49,69 @@ SA.S = (() => {
   }
 
   function load() {
-    try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { d = null; }
-    if (!d || !d.vehicle || !d.camp) {
+    let rawText = null;
+    try { rawText = localStorage.getItem(KEY); d = rawText ? JSON.parse(rawText) : null; } catch (e) { d = null; }
+    if (!d || typeof d !== 'object' || !d.vehicle || !d.camp || typeof d.camp !== 'object') {
       d = fresh();
       // 只有真正没有正式存档的新玩家进入序战；已有零战绩存档保持原来的车与资产。
       d.opening = { phase: 'duel' };
     }
-    // 尚未领取首胜的存档可以直接采用新顺序。已经领奖的档保留原顺序，含装车或卖掉的物品。
-    if (!d.camp.done && !d.camp.ch && !d.camp.st) d.camp.roster = 3;
-    d.ingots = d.ingots || {};
-    d.uniqueClaims = d.uniqueClaims || {};
-    d.stockCells = d.stockCells || [];
-    d.betRecord = d.betRecord || { winStreak: 0, lossByTarget: {} };
-    d.betRecord.lossByTarget = d.betRecord.lossByTarget || {};
-    d.catBeds = Math.max(0, Math.min(3, Math.floor(Number(d.catBeds) || 0)));
-    if (typeof d.catBedsDeployed !== 'boolean') d.catBedsDeployed = true;
-    d.upgradePoints = Number.isFinite(Number(d.upgradePoints)) ? Math.max(0, Math.floor(Number(d.upgradePoints))) : 0;
-    d.upgradePointSources = [...new Set(Array.isArray(d.upgradePointSources)
-      ? d.upgradePointSources.filter(source => typeof source === 'string' && source)
-      : [])];
-    delete d.betRecord.lossStreak;
-    normalizeUpgrades();
-    const parked = prepareBipedArchive();
-    const oldArmor = !d.vehicle.av;         // 铁装甲 2×2 → 1×2 之前的存档：车上的由 migrate 拆成两块，库存里的数量翻倍
-    d.vehicle = SA.V.migrate(d.vehicle);   // 旧格式换算成子格，同时解除旧车的小网格限位
-    d.camp.grid = SA.V.fullGrid();         // 新旧存档均开放完整车间，旧扩建进度不限制可用空间
-    if (oldArmor) for (const k in d.inv || {}) if (SA.parseKey(k).id === 'armor') d.inv[k] *= 2;
-    fixModules(d);
-    normalizeHulls();
-    normalizeLicense();
-    // 放不下的旧加压舱保留材料、耐久和改装后入库；清空待退清单，刷新不重复补偿。
-    if (!parked?.vehicle) for (const cell of d.vehicle.migrationStock || []) addInv(cell.id, 1, cell.mt || 1, cell);
-    delete d.vehicle.migrationStock;
-    if (parked) finishBipedArchive(parked);
+    try {
+      // 归一化基础经济与进度数值，兼容早期实验版缺失或异常字段。
+      d.money = Number.isFinite(Number(d.money)) ? Math.round(Number(d.money) * 100) / 100 : SA.RULES.initial.money;
+      d.debt = Number.isFinite(Number(d.debt)) ? Math.max(0, Math.round(Number(d.debt) * 100) / 100) : 0;
+      if (d.debt < 0.01) d.debt = 0;
+      d.rep = Number.isFinite(Number(d.rep)) ? Math.max(0, Math.floor(Number(d.rep))) : 0;
+      d.season = Number.isFinite(Number(d.season)) ? Math.max(1, Math.floor(Number(d.season))) : 1;
+      const oppLen = Math.max(1, (SA.OPPONENTS || []).length);
+      d.round = Number.isFinite(Number(d.round)) ? Math.max(0, Math.min(oppLen - 1, Math.floor(Number(d.round)))) : 0;
+      d.wins = Number.isFinite(Number(d.wins)) ? Math.max(0, Math.floor(Number(d.wins))) : 0;
+      d.losses = Number.isFinite(Number(d.losses)) ? Math.max(0, Math.floor(Number(d.losses))) : 0;
+      d.battles = Number.isFinite(Number(d.battles)) ? Math.max(0, Math.floor(Number(d.battles))) : 0;
+      d.champion = Number.isFinite(Number(d.champion)) ? Math.max(0, Math.floor(Number(d.champion))) : 0;
+      d.camp.ch = Number.isFinite(Number(d.camp.ch)) ? Math.max(0, Math.floor(Number(d.camp.ch))) : 0;
+      d.camp.st = Number.isFinite(Number(d.camp.st)) ? Math.max(0, Math.floor(Number(d.camp.st))) : 0;
+      d.camp.intro = Number.isFinite(Number(d.camp.intro)) ? Math.floor(Number(d.camp.intro)) : -1;
+      d.camp.mat = Number.isFinite(Number(d.camp.mat)) ? Math.max(1, Math.min(SA.MAT_MAX, Math.floor(Number(d.camp.mat)))) : 1;
+      d.camp.feat = Array.isArray(d.camp.feat) ? [...d.camp.feat] : [...(SA.CAMP_START?.feat || [])];
+      d.camp.mods = Array.isArray(d.camp.mods) ? [...d.camp.mods] : [...(SA.CAMP_START?.mods || [])];
+      // 尚未领取首胜的存档可以直接采用新顺序。已经领奖的档保留原顺序，含装车或卖掉的物品。
+      if (!d.camp.done && !d.camp.ch && !d.camp.st) d.camp.roster = 3;
+      d.ingots = d.ingots && typeof d.ingots === 'object' ? d.ingots : {};
+      d.uniqueClaims = d.uniqueClaims && typeof d.uniqueClaims === 'object' ? d.uniqueClaims : {};
+      d.stockCells = Array.isArray(d.stockCells) ? d.stockCells : [];
+      d.betRecord = d.betRecord && typeof d.betRecord === 'object' ? d.betRecord : { winStreak: 0, lossByTarget: {} };
+      d.betRecord.lossByTarget = d.betRecord.lossByTarget && typeof d.betRecord.lossByTarget === 'object' ? d.betRecord.lossByTarget : {};
+      d.catBeds = Math.max(0, Math.min(3, Math.floor(Number(d.catBeds) || 0)));
+      if (typeof d.catBedsDeployed !== 'boolean') d.catBedsDeployed = true;
+      d.upgradePoints = Number.isFinite(Number(d.upgradePoints)) ? Math.max(0, Math.floor(Number(d.upgradePoints))) : 0;
+      d.upgradePointSources = [...new Set(Array.isArray(d.upgradePointSources)
+        ? d.upgradePointSources.filter(source => typeof source === 'string' && source)
+        : [])];
+      delete d.betRecord.lossStreak;
+      normalizeUpgrades();
+      const parked = prepareBipedArchive();
+      const oldArmor = !d.vehicle.av;         // 铁装甲 2×2 → 1×2 之前的存档：车上的由 migrate 拆成两块，库存里的数量翻倍
+      d.vehicle = SA.V.migrate(d.vehicle);   // 旧格式换算成子格，同时解除旧车的小网格限位
+      d.camp.grid = SA.V.fullGrid();         // 新旧存档均开放完整车间，旧扩建进度不限制可用空间
+      if (oldArmor) for (const k in d.inv || {}) if (SA.parseKey(k).id === 'armor') d.inv[k] *= 2;
+      fixModules(d);
+      normalizeHulls();
+      normalizeLicense();
+      // 放不下的旧加压舱保留材料、耐久和改装后入库；清空待退清单，刷新不重复补偿。
+      if (!parked?.vehicle) for (const cell of d.vehicle.migrationStock || []) addInv(cell.id, 1, cell.mt || 1, cell);
+      delete d.vehicle.migrationStock;
+      if (parked) finishBipedArchive(parked);
+    } catch (err) {
+      console.error('旧存档迁移失败，已备份原档并自动恢复安全存档：', err);
+      if (rawText) {
+        try { localStorage.setItem(KEY + '_legacy_backup', rawText); } catch { /* ignore */ }
+      }
+      d = fresh();
+      d.opening = { phase: 'duel' };
+      save();
+      if (SA.S) SA.S.recoveredLegacySave = true;
+    }
     return d;
   }
 
@@ -455,29 +485,39 @@ SA.S = (() => {
   }
   // 模块表改动后的旧存档修正：副驾驶 → 联合驾驶舱；低于最低材料的（黄铜直射火炮）补到最低材料；开局的新模块补进商店
   function fixModules(s) {
-    s.inv = s.inv || {};
+    s.inv = s.inv && typeof s.inv === 'object' ? s.inv : {};
+    s.stockCells = Array.isArray(s.stockCells) ? s.stockCells : [];
     const oldAux = { scope: 'periscope', loader: 'autoloader', gyro: 'gyroscope', ranger: 'rangefinder' };
-    SA.V.each(s.vehicle, (cell) => {
+    SA.V.each(s.vehicle, (cell, r, c, layer) => {
       // 旧存档的驾驶舱槽位迁移为库存中的 1×1 实体模块。
       for (const old of cell.aux || []) if (oldAux[old]) s.inv[oldAux[old]] = (s.inv[oldAux[old]] || 0) + 1;
       delete cell.aux;
-      SA.fixCell(cell);
+      if (!SA.fixCell(cell)) s.vehicle[layer][r][c] = null;
     });
     const inv = {};
-    for (const k in s.inv) { const f = SA.fixKey(k); inv[f] = (inv[f] || 0) + s.inv[k]; }
+    for (const k in s.inv) {
+      const f = SA.fixKey(k);
+      const count = Number(s.inv[k]) || 0;
+      if (f && count > 0) inv[f] = (inv[f] || 0) + count;
+    }
     s.inv = inv;
     // 清掉旧实现把普通模块库存误算成唯一件的账本条目；旧支线记录只供存档兼容。
     for (const key of Object.keys(s.uniqueClaims)) if (!SA.uniqueByKey(key) && !s.bipedArchive?.uniqueClaims?.[key]) delete s.uniqueClaims[key];
+    const cleanStock = [];
     for (const cell of s.stockCells) {
+      if (!cell || typeof cell !== 'object') continue;
       const oldKey = SA.fixKey(SA.invKey(cell.id, cell.mt || 1));
-      SA.fixCell(cell);
-      const newKey = SA.invKey(cell.id, cell.mt || 1);
+      const fixed = SA.fixCell(cell);
+      if (!fixed || !SA.MODULES[fixed.id]) continue;
+      const newKey = SA.invKey(fixed.id, fixed.mt || 1);
       // 唯一件的固定材料纠正必须同时移动聚合计数，否则旧键会残留一件可再次取出的普通模块。
-      if (oldKey !== newKey && s.inv[oldKey] > 0) {
+      if (oldKey && oldKey !== newKey && s.inv[oldKey] > 0) {
         if (--s.inv[oldKey] <= 0) delete s.inv[oldKey];
         s.inv[newKey] = (s.inv[newKey] || 0) + 1;
       }
+      cleanStock.push(fixed);
     }
+    s.stockCells = cleanStock;
     // 已持有的实例保留身份；普通观察镜、重装甲、四足和双足不再登记全局唯一。
     SA.V.each(s.vehicle, (cell) => {
       const rule = SA.uniqueRule(cell);
@@ -551,9 +591,13 @@ SA.S = (() => {
       if (kept) s.uniqueClaims[rule.key] = s.uniqueClaims[rule.key] || { mt: rule.mt, source: 'legacy' };
     }
     const C = s.camp;
-    C.sideWins = C.sideWins || {};
+    C.sideWins = C.sideWins && typeof C.sideWins === 'object' ? C.sideWins : {};
+    C.feat = Array.isArray(C.feat) ? C.feat : [...(SA.CAMP_START?.feat || [])];
     const mods = [];
-    for (const id of [...SA.CAMP_START.mods, ...C.mods]) { const f = SA.liveId(id); if (!mods.includes(f)) mods.push(f); }
+    for (const id of [...SA.CAMP_START.mods, ...(Array.isArray(C.mods) ? C.mods : [])]) {
+      const f = SA.liveId(id);
+      if (SA.MODULES[f] && !mods.includes(f)) mods.push(f);
+    }
     C.mods = mods;
   }
   function save() {
@@ -890,10 +934,13 @@ SA.S = (() => {
     return Math.round(amount * (1 + bonus));
   };
   // 未开放银行时没有可借额度；旧档缺失债务按零处理。
-  const loanRoom = () => SA.Camp.has('bank') ? Math.max(0, loanCap() - (d.debt || 0)) : 0;
+  const loanRoom = () => SA.Camp.has('bank') ? Math.max(0, loanCap() - (Math.max(0, Number(d?.debt) || 0))) : 0;
   function borrow(n) {
-    if (!Number.isFinite(n) || n <= 0 || n > loanRoom()) return false;
-    d.debt = (d.debt || 0) + n; d.money += n;
+    const req = Number(n);
+    if (!Number.isFinite(req) || req <= 0 || req > loanRoom()) return false;
+    d.debt = Math.max(0, Math.round(((Number(d.debt) || 0) + req) * 100) / 100);
+    d.money = Math.round(((Number(d.money) || 0) + req) * 100) / 100;
+    save();
     return true;
   }
   // 买下 n 个模块进库存
@@ -1052,22 +1099,29 @@ SA.S = (() => {
 
   // 车手和签位固定，按实际赛季轮换座驾。只取名单时不拼装整辆车，重试与读档也不会换签。
   function tourFoe(i = d.round) {
-    const { variants, ...base } = SA.OPPONENTS[i];
-    const slot = (d.season - 1) % (variants.length + 1);
-    return { ...base, terrain: SA.TERRAIN_ORDER[i], ...variants[slot - 1],
-      rival: 'tour:' + i + (slot ? ':' + slot : '') };
+    const list = SA.OPPONENTS || [];
+    const idx = list.length ? Math.max(0, Math.min(list.length - 1, Math.floor(Number(i) || 0))) : 0;
+    const raw = list[idx] || { name: '?', rows: [], sides: [], prize: 0, variants: [] };
+    const { variants = [], ...base } = raw;
+    const season = Math.max(1, Math.floor(Number(d?.season) || 1));
+    const slot = (season - 1) % (variants.length + 1);
+    return { ...base, terrain: SA.TERRAIN_ORDER?.[idx] || 'flat', ...variants[slot - 1],
+      rival: 'tour:' + idx + (slot ? ':' + slot : '') };
   }
 
   // 材料、耐久和奖金按原有赛季上限增长。到达上限后继续换车、换场地。
   function opponent(i = d.round) {
-    const o = tourFoe(i);
-    const season = Math.min(d.season, TOUR.lastGrowthSeason);
+    const list = SA.OPPONENTS || [];
+    const idx = list.length ? Math.max(0, Math.min(list.length - 1, Math.floor(Number(i) || 0))) : 0;
+    const o = tourFoe(idx);
+    const curSeason = Math.max(1, Math.floor(Number(d?.season) || 1));
+    const season = Math.min(curSeason, TOUR.lastGrowthSeason);
     const mt = Math.min(SA.MAT_MAX, TOUR.materialSeasonOffset + season);
     const mul = 1 + Math.max(0, season - TOUR.extraHpAfterSeason) * TOUR.extraHpPerSeason;
     const v = SA.V.fromAscii(o.name, o.rows, o.sides, mt);
-    const slot = (d.season - 1) % ((SA.OPPONENTS[i].variants || []).length + 1);
-    SA.V.assignHull?.(v, 'tour:' + i + (slot ? ':v' + (slot - 1) : ':base'));
-    return { ...o, index: i, hpMul: mul, mt, prize: Math.round(o.prize * (TOUR.prizeBaseMultiplier + (season - 1) * TOUR.prizePerSeason)), vehicle: v };
+    const slot = (curSeason - 1) % ((list[idx]?.variants || []).length + 1);
+    SA.V.assignHull?.(v, 'tour:' + idx + (slot ? ':v' + (slot - 1) : ':base'));
+    return { ...o, index: idx, hpMul: mul, mt, prize: Math.round(o.prize * (TOUR.prizeBaseMultiplier + (season - 1) * TOUR.prizePerSeason)), vehicle: v };
   }
 
   // 赔率只记录当前签位的真打连败。换车或换签时清掉上一签，避免把强车风险带到弱车。
@@ -3111,8 +3165,24 @@ SA.S = (() => {
   // 原界面在检查车间钱包时仍会查询玩法；新档只有常规经济。
   const isRouteMode = () => false;
   const setPlayMode = mode => mode === 'campaign';
-  function payAmount(amount) { d.money -= amount; save(); }
-  function repay(n) { const x = Math.min(n, d.debt); d.debt -= x; d.money -= x; }
+  function payAmount(amount) {
+    d.money = Math.round(((Number(d.money) || 0) - (Number(amount) || 0)) * 100) / 100;
+    save();
+  }
+  function repay(n) {
+    const curDebt = Number.isFinite(Number(d.debt)) ? Math.max(0, Number(d.debt)) : 0;
+    const curMoney = Number.isFinite(Number(d.money)) ? Number(d.money) : 0;
+    d.debt = curDebt;
+    d.money = curMoney;
+    const req = Number(n);
+    if (!Number.isFinite(req) || req <= 0 || curDebt <= 0 || curMoney <= 0) return 0;
+    const x = Math.min(req, curDebt, curMoney);
+    d.debt = Math.max(0, Math.round((curDebt - x) * 100) / 100);
+    if (d.debt < 0.01) d.debt = 0;
+    d.money = Math.max(0, Math.round((curMoney - x) * 100) / 100);
+    save();
+    return x;
+  }
   // 出战板修好后只在原页重绘。扣款时存下的仍是伤车，必须把整批修复后的耐久一并保存。
   function repairCells(cells, refill = false) {
     for (const c of cells) c.hp = SA.V.maxHp(c);

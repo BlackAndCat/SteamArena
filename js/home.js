@@ -10,7 +10,55 @@ SA.Home = (() => {
   const h = (...a) => SA.h(...a);
   const d = () => SA.S.d;
   const ab = (x, y, ...kids) => h('div', { class: 'ab', style: `left:${x}px;top:${y}px` }, ...kids);
-  let timer = null, ro = null, live = null, stopChat = null, stopNotice = null;
+  let timer = null, ro = null, live = null, stopChat = null, stopNotice = null, yardWalletEl = null, arenaWalletEl = null;
+  const isEn = () => SA.I18n?.locale === 'en' || SA.I18N?.lang === 'en';
+  function renderYardWallet() {
+    if (!yardWalletEl || !yardWalletEl.isConnected) return;
+    const UI = X.ui, D = d(), has = SA.Camp.has;
+    const debt = Math.max(0, Number(D.debt) || 0);
+    const canBank = has('bank') || debt > 0;
+    const en = isEn();
+    const ingots = Object.entries(D.ingots || {}).filter(([, n]) => n > 0).map(([k, n]) => [k === 'aether' ? 'aether' : 'wootz', n]);
+    yardWalletEl.innerHTML = '';
+    const debtTag = debt > 0 ? h('div', {
+      style: 'margin:6px 0 0 8px;cursor:pointer',
+      title: en ? 'Click to repay bank loans' : '点击归还银行贷款',
+      onclick: () => SA.UI.openBank(),
+    }, UI.tag([h('span', {}, SA.Config.text("home_ffb37d8b01c4")), UI.num(SA.UI.money(debt), X.RED)])) : null;
+    yardWalletEl.append(
+      h('div', {
+        title: canBank ? SA.Config.text("home_285c90f90398") : SA.Config.text("home_4cd1c821039a"),
+        onclick: canBank ? () => SA.UI.openBank() : null,
+      }, UI.counter({ money: D.money, rep: D.rep, ingotList: ingots, onclick: canBank })),
+      ...(debtTag ? [debtTag] : []),
+    );
+  }
+  function renderArenaWallet() {
+    if (!arenaWalletEl || !arenaWalletEl.isConnected) return;
+    const D = d(), has = SA.Camp.has;
+    const debt = Math.max(0, Number(D.debt) || 0);
+    const canBank = has('bank') || debt > 0;
+    const en = isEn();
+    arenaWalletEl.innerHTML = '';
+    if (!canBank) { arenaWalletEl.hidden = true; return; }
+    arenaWalletEl.hidden = false;
+    const cash = SA.UI.money(D.money);
+    const btn = h('button', {
+      type: 'button',
+      class: `arena-bank-btn${debt > 0 ? ' is-debt' : ''}`,
+      title: debt > 0
+        ? (en ? `Cash ${cash} · Click to repay bank loan (${SA.UI.money(debt)})` : `现金 ${cash} · 点击归还银行贷款（${SA.UI.money(debt)}）`)
+        : SA.Config.text("home_285c90f90398"),
+      onclick: () => SA.UI.openBank(),
+    }, debt > 0
+      ? (en ? `🏦 ${cash} · Debt ${SA.UI.money(debt)}` : `🏦 ${cash} · 欠款 ${SA.UI.money(debt)}`)
+      : (en ? `🏦 ${cash}` : `🏦 ${cash} · 银行`));
+    arenaWalletEl.append(btn);
+  }
+  function refreshWallet() {
+    renderYardWallet();
+    renderArenaWallet();
+  }
   // 院子里的版本公告复用标题页入口，默认收起，只在新版本首次打开时显示小徽标。
   function releaseNotice() {
     const mounted = SA.Story?.releaseNotice?.();
@@ -47,10 +95,11 @@ SA.Home = (() => {
     // 手机竖屏主页快捷底栏（仅竖屏主页显现，避免手指去戳缩小后的木路牌）
     if (!o.board) {
       const has = SA.Camp.has;
+      const canBank = has('bank') || (Number(d().debt) || 0) > 0;
       const dock = h('nav', { class: 'home-mobile-dock', 'aria-label': 'Mobile navigation' },
         has('garage') ? h('button', { type: 'button', class: 'hmd-btn', onclick: () => SA.nav('garage') }, `🔧 ${SA.Config.text('home_98d39d5eed3f')}`) : null,
         h('button', { type: 'button', class: 'hmd-btn primary', onclick: () => SA.nav('arena') }, `⚔ ${SA.Config.text('arena_a7caf88fcaa9')}`),
-        has('bank') ? h('button', { type: 'button', class: 'hmd-btn', onclick: () => SA.UI.openBank() }, `🏦 ${SA.Config.text('home_920e88c5a602')}`) : null);
+        canBank ? h('button', { type: 'button', class: 'hmd-btn', onclick: () => SA.UI.openBank() }, `🏦 ${SA.Config.text('home_920e88c5a602')}`) : null);
       root.append(dock);
       // 竖屏主页的 1280×720 舞台会缩放并居中，原坐标上的齿轮可能落到视口外。
       // 这里提供同一设置回调的固定命中区，桌面端不显示，开发模式额外保留开发者入口。
@@ -109,7 +158,9 @@ SA.Home = (() => {
     const devBtn = !SA.RELEASE && SA.Camp?.dev?.panel
       ? UI.btn(SA.Config.text('camp_ui_cf048cf5e66b'), { sm: true, kind: 'pri', title: SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.Camp.dev.panel() })
       : null;
-    host.append(h('div', { class: 'arena-tools yb-keep' }, devBtn, settingsBtn));
+    arenaWalletEl = h('div', { class: 'arena-wallet' });
+    host.append(h('div', { class: 'arena-tools yb-keep' }, arenaWalletEl, devBtn, settingsBtn));
+    renderArenaWallet();
     stage.append(h('div', { class: 'yard-dim' }), brd);
     if (!o.instant) setTimeout(() => brd.classList.add('down'), 30);   // 先挂上去再下拉，过渡才会播放
     return inner;
@@ -155,7 +206,8 @@ SA.Home = (() => {
     const cshadow = HS.carShadow(firstCar, WX);
     const carShadow = ab(cx + pad + cshadow.ox * cs, cy + pad + cshadow.oy * cs, UI.img(cshadow.c, cs));
     // ---------- 路标：只留出战（街头赛、锦标赛都在出战页里）、车间（朝左指着铺子）、银行 ----------
-    const SIGNS = [[SA.Config.text("arena_a7caf88fcaa9"), () => SA.nav('arena'), true, true, 1], [SA.Config.text("home_98d39d5eed3f"), () => SA.nav('garage'), has('garage'), false, -1], [SA.Config.text("home_920e88c5a602"), () => SA.UI.openBank(), has('bank'), false, 1]].filter(s => s[2]);
+    const canBank = has('bank') || (Number(D.debt) || 0) > 0;
+    const SIGNS = [[SA.Config.text("arena_a7caf88fcaa9"), () => SA.nav('arena'), true, true, 1], [SA.Config.text("home_98d39d5eed3f"), () => SA.nav('garage'), has('garage'), false, -1], [SA.Config.text("home_920e88c5a602"), () => SA.UI.openBank(), canBank, false, 1]].filter(s => s[2]);
     const PX = 1010, POST_TOP = 256, POST_FOOT = 664;
     const signs = SIGNS.map(([t, fn, , go, dir], i) => { const w = 96 + [...t].length * 10 + (go ? 8 : 0);
       return ab(dir > 0 ? PX + 2 : PX - w * 2 + 18, POST_TOP + 20 + i * 96, UI.sign(t, dir, w, { go, onclick: fn, seed: 3 + i * 7 })); });
@@ -238,15 +290,15 @@ SA.Home = (() => {
     const devBtn = !SA.RELEASE && SA.Camp?.dev?.panel
       ? UI.btn(SA.Config.text('camp_ui_cf048cf5e66b'), { sm: true, kind: 'pri', title: SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.Camp.dev.panel() })
       : null;
-    const ingots = Object.entries(D.ingots || {}).filter(([, n]) => n > 0).map(([k, n]) => [k === 'aether' ? 'aether' : 'wootz', n]);
+    yardWalletEl = h('div', { class: 'ab yb-keep', style: 'left:300px;top:14px' });
     stage.append(...[
       sparks.map(s => (at('tom') === 'forge' ? ab(SP.anvil[0] * 2 + 16, SP.anvil[1] * 2 - 10, s) : ab(ANVIL_X + 24, FEET - 58, s))), zz,
       bubbles.rel, bubbles.tom, bubbles.tim,
-      h('div', { class: 'ab yb-keep', style: 'left:300px;top:14px' }, h('div', { title: has('bank') ? SA.Config.text("home_285c90f90398") : SA.Config.text("home_4cd1c821039a"), onclick: has('bank') ? () => SA.UI.openBank() : null }, UI.counter({ money: D.money, rep: D.rep, ingotList: ingots, onclick: has('bank') })),
-        D.debt ? h('div', { style: 'margin:6px 0 0 8px' }, UI.tag([h('span', {}, SA.Config.text("home_ffb37d8b01c4")), UI.num(SA.UI.money(D.debt), X.RED)])) : null),
+      yardWalletEl,
       h('div', { class: 'ab yb-keep home-settings', style: 'left:1068px;top:14px;display:flex;gap:6px;align-items:flex-start' }, devBtn, gearBtn),
       releaseNotice(),
     ].flat(Infinity).filter(Boolean));
+    renderYardWallet();
     // 闲谈的抽取、章节继承和时间参数由 YardChat 管；这里仅负责原有气泡和人物动画。
     let chatter = SA.YardChat.createPlayer(undefined, present);
     const stopChatUpdates = SA.Text.onChange(key => {
@@ -300,5 +352,5 @@ SA.Home = (() => {
     step();
   }
 
-  return { open, board, closeBoard };
+  return { open, board, closeBoard, refreshWallet };
 })();
