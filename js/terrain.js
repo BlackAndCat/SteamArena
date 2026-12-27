@@ -5,13 +5,13 @@ SA.Terrain = (() => {
   const g = 2 * SA.K.CELL;
 
   // 试驾用同一对外坡。岸宽单独传入，以四分之一格逐次试验真实的跨越上限。
-  function quarry(width = 2.5, depth = 0.25, bank = 0.75, height = 1.8) {
+  function quarry(width = 2.5, depth = 0.25, bank = 0.75, height = 1.8, innerRun = 6.25) {
     const left = 24 - width / 2, right = 24 + width / 2;
     const ditch = depth ? [[left, 0], [left + bank, -depth], [right - bank, -depth], [right, 0]] : [];
     // 低位机枪和高抛火炮共用射位，按新悬挂的实弹落点抬高顶台，保留原稿用于回放。
     return { id: 'quarry', name: SA.TERRAINS.hills.name, gaps: depth ? [[left, right]] : [],
-      profile: [[0, 0], [6, 0], [12, height], [16, height], [22, 0], ...ditch,
-      [26, 0], [32, height], [36, height], [42, 0], [48, 0]], frontGap: 36 * g };
+      profile: [[0, 0], [6, 0], [12, height], [22 - innerRun, height], [22, 0], ...ditch,
+      [26, 0], [26 + innerRun, height], [36, height], [42, 0], [48, 0]], frontGap: 36 * g };
   }
   // 正式窄场使用原有 1280 像素边界与 400 像素出生间距。以下图纸从场心向两侧量大格，
   // 外沿各留两整格平路给转角。坐标统一转换到与双坡相同的图纸原点，长试验场维持原尺寸。
@@ -25,9 +25,13 @@ SA.Terrain = (() => {
   }
 
   const courses = {
-    quarry: () => quarry(), ridge: () => quarry(0, 0), original: () => quarry(2.5, 0.25, 0.75, 1.5),
-    // 半格断口供一节四足连续走过。两岸各十二像素，沟深八像素，岸坡与原压力样本相同。
-    short: () => quarry(0.5, 1 / 6, 0.25), wide: () => quarry(4, 0.25, 1), deep: () => quarry(2.5, 0.5),
+    // 普通沟和填平对照的内坡各延长四分之一格，保留原射位的坡顶遮挡和反坡射界。
+    quarry: () => quarry(), ridge: () => quarry(0, 0),
+    // 半格断口留二十像素平底，跨不过的短腿仍能踏实。宽沟出口与断口都用八格内坡。
+    short: () => quarry(0.5, 0.1, 2 / g, 1.8, 8), wide: () => quarry(4, 0.25, 1, 1.8, 8),
+    // 原稿、八像素尖底断口与半格深沟仍可在试驾中逐个重放。
+    original: () => quarry(2.5, 0.25, 0.75, 1.5, 6), notch: () => quarry(0.5, 1 / 6, 0.25, 1.8, 6),
+    deep: () => quarry(2.5, 0.5, 0.75, 1.8, 6),
     // 代表车长两格、高三格，首件矮墙宽半格、高一格半。平直试验段允许最长炮从两侧完全退出。
     wall: () => ({ id: 'wall', name: SA.TERRAINS.flat.name, frontGap: 36 * g, profile: [[0, 0], [48, 0]],
       materials: [[8, 40, 'stone']], solids: [{ x: 24, w: 0.5, h: 1.5, kind: 'brick' }] }),
@@ -196,7 +200,7 @@ SA.Terrain = (() => {
     return gap.right - gap.left + 2 * spec.r <= spec.x[1] - spec.x[0] + 2 * spec.limit;
   }
 
-  // 只在原定步点和可达的完整小平面上选脚心。脚掌离折点留半掌宽和一像素余量。
+  // 只在原定步点和可达的完整小平面上选脚心。跨岸的脚掌离沟沿另留一像素余量。
   // 一节腿不够长时不再搜对岸，按同样步序走近坡、沟底和远坡。
   function landing(p, ter, rest, target, massX, reach) {
     const { r, limit } = p.spec, lo = rest - reach, hi = rest + reach;
@@ -206,8 +210,9 @@ SA.Terrain = (() => {
       if (px < lo || px > hi) return;
       const y = ter.at(px), tilt = ter.segment(px).slope;
       const gap = ter.gaps.find(d => px + r > d.left && px - r < d.right);
-      // 岸上留足一像素安全余量；下沟时贴坡或踏底，同样要能放下完整脚掌。
-      const pad = gap && px > gap.left && px < gap.right ? r - 1 : r;
+      // 定长腿在连续坡脚可以把整掌放到折点旁，不能为额外余量退到重心另一侧。
+      // 沟边仍留足一像素；下沟贴坡或踏底都按真实半掌宽检查。
+      const pad = (gap ? px > gap.left && px < gap.right : p.joint) ? r - 1 : r;
       if (Math.abs(ter.at(px - pad) - y + pad * tilt) > 0.01 ||
           Math.abs(ter.at(px + pad) - y - pad * tilt) > 0.01) return;
       const bridge = gap && canSpan(p.spec, gap);
@@ -222,9 +227,20 @@ SA.Terrain = (() => {
       test(a.x - r); test(a.x + r);
       test(a.x - r + 1); test(a.x + r - 1);
     }
-    // 短平段放不下整掌时，先用尽弯膝余量，再把这只脚留在空中等下一个可踏实的落点。
-    if (best == null && reach < limit) return landing(p, ter, rest, target, massX, limit);
+    // 找不到完整落点，或定长腿只能踩到重心的另一侧时，再用足弯膝余量找一次。
+    if (reach < limit && (best == null || p.joint && (best - massX) * (target - massX) < 0))
+      return landing(p, ter, rest, target, massX, limit);
     return best;
+  }
+
+  // 初次落脚和迈步都按前后髋距预估坡度。能跨两岸时先沿岸顶估算，实际承重仍由着地脚决定。
+  function hipSlope(ter, spec, center) {
+    const span = spec.x[1] - spec.x[0];
+    const height = x => {
+      const gap = ter.gaps.find(d => x > d.left && x < d.right && canSpan(spec, d));
+      return gap ? ter.at(gap.left) : ter.at(x);
+    };
+    return (height(center + span / 2) - height(center - span / 2)) / span;
   }
 
   // 按实际位移交替移动两组对角脚。下一对脚的可支撑距离由腿长和重心共同限制，
@@ -235,9 +251,16 @@ SA.Terrain = (() => {
     const kw = s.kw || 0, co = 1 / Math.hypot(1, kw), massX = com(kw);
     // 定长腿要为坡口的高差留出弯膝余量，伸缩腿只预留一个模拟步的位移。
     const reach = p => (p.joint ? p.spec.limit * 0.65 : p.spec.limit - 2) * co;
+    // 停车和初次着地时，坡度会使重心偏离两髋中点。短腿若正好收在重心下，优先向本侧多探三像素。
+    const plant = (p, rest, mass) => {
+      const side = Math.sign(rest - center);
+      const goal = p.joint && side * (rest - mass) < 3 ? mass + side * 3 : rest;
+      return landing(p, ter, rest, goal, mass, reach(p));
+    };
     if (!model.walking) {
+      const initial = com(hipSlope(ter, feet[0].spec, center) * SA.MODULES.quad.susp.follow);
       for (const p of feet) {
-        const rest = world(p.local), x = landing(p, ter, rest, rest, massX, reach(p));
+        const rest = world(p.local), x = plant(p, rest, p.joint ? initial : massX);
         p.x = x ?? rest; p.wait = x == null;
         p.lift = p.wait ? 2 : 0; p.y = ter.at(p.x) - p.lift; p.swing = false;
       }
@@ -252,8 +275,18 @@ SA.Terrain = (() => {
         for (const p of feet) if (!p.air) ahead[p.pair] = Math.max(ahead[p.pair], dir * (p.x - massX));
         pair = ahead[0] > ahead[1] ? 1 : 0;
       }
+      // 刹车末段每帧移动不足半个最短步时，若另一对脚还托不住重心，就先保留四脚站姿。
+      // 只延后下一次提脚，已经离地的脚照常走完，锁在地上的脚不随车架前移。
+      if (!model.step && s.roadBrake && Math.abs(dx) <= 0.25 && s.support?.stable) {
+        let lo = Infinity, hi = -Infinity;
+        for (const p of feet) if (p.pair !== pair && !p.air) {
+          lo = Math.min(lo, p.x); hi = Math.max(hi, p.x);
+        }
+        if (massX < lo || massX > hi) return;
+      }
       model.dir = dir;
       let stride = SA.LEGLAB.quadStride(Math.abs(s.vx)), length = Infinity, front = -Infinity;
+      let braced = false;
       for (const p of feet) {
         stride = Math.min(stride, reach(p));
         if (p.pair !== pair) {
@@ -261,24 +294,20 @@ SA.Terrain = (() => {
           // 否则车身还没走完原步长，承重腿就已被滑动拉过行程上限，下一对脚还悬在空中。
           const pull = traction(ter.materialAt(p.x), s.buildBonuses?.mudSpeed || 0);
           const rate = 1 + slipRatio(pull);
-          length = Math.min(length, (reach(p) + dir * (p.x - world(p.local))) / rate);
+          const room = (reach(p) + dir * (p.x - world(p.local))) / rate;
+          length = Math.min(length, room);
+          if (p.joint && p.load && room <= 3 * Math.abs(dx)) braced = true;
           front = Math.max(front, (dir * (p.x - massX) - 2) / rate);
         }
       }
       // 标记支撑腿剩余行程只够三帧的短步。即使贴着岸边，也保留抬脚、越过、落脚的过程。
       const shortStep = length <= 3 * Math.abs(dx);
       length = Math.max(0.5, 3 * Math.abs(dx), Math.min(length, front, 2 * stride));
-      model.step = { pair, dir, length, stride, u: 0, shortStep };
+      model.step = { pair, dir, length, stride, u: 0, shortStep, braced };
       // 本帧的路程已经计入步相，预测落地位置时不再重复前进。
       const travel = dir * length - dx, end = center + travel;
       // 到达坡脚前先按前后排髋距估计下一个重心，不能把后脚放到未来重心的前面。
-      const span = feet[0].spec.x[1] - feet[0].spec.x[0];
-      // 若前后脚能分别站在两岸，预估重心仍沿岸顶移动，不能预先按沟底的高度把车向后压。
-      const gradeY = x => {
-        const gap = ter.gaps.find(d => x > d.left && x < d.right && canSpan(feet[0].spec, d));
-        return gap ? ter.at(gap.left) : ter.at(x);
-      };
-      const slope = (gradeY(end + span / 2) - gradeY(end - span / 2)) / span;
+      const slope = hipSlope(ter, feet[0].spec, end);
       const mass = travel + (dir > 0 ? Math.min : Math.max)(massX, com(slope));
       for (const p of feet) if (p.pair === pair) {
         const rest = world(p.local) + travel;
@@ -296,14 +325,14 @@ SA.Terrain = (() => {
       step.lower = true;
       for (const p of feet) if (p.swing) {
         const rest = world(p.local);
-        const to = landing(p, ter, rest, rest, massX, reach(p));
+        const to = plant(p, rest, massX);
         p.from = p.x; p.fromY = p.y; p.to = to ?? rest; p.miss = to == null;
       }
       step.u = 0;
     }
-    // 只在低抓地路面刹车时及时收完最短步，防止最后不足一像素的路程再拖一帧，拉空承重腿。
-    // 用当前承重面相对干土的抓地判定。碰撞修正不经过时间，仍只按实际位移推进步相。
-    const brake = step.shortStep && dt > 0 && dir && s.roadBrake && s.support && s.support.road.grip < s.support.coverage;
+    // 制动时，低抓地或定长承重腿只剩三帧行程的最短步要按时收完。碰撞修正只按实际位移推进。
+    const brake = step.shortStep && dt > 0 && dir && s.roadBrake && s.support &&
+      (step.braced || s.support.road.grip < s.support.coverage);
     const advance = brake ? 1 / 3 : Math.min(1 / 3, Math.abs(dx) / step.length);
     step.u = Math.min(1, step.u + (step.lower ? dt * 9 : advance));
     if (step.u > 1 - 1e-8) step.u = 1;
@@ -496,7 +525,7 @@ SA.Terrain = (() => {
       if (Math.abs(span) < 1) break;
       kw = clamp(kw + (low - high + 0.15) / span, -maxTilt, maxTilt);
     }
-    return { kw, low: low <= high ? low : minY, high };
+    return { kw, low: low <= high ? low : minY, high, minY };
   }
 
   // 把固定刃口投到路面。最低点既可能是刃口顶点，也可能是两个顶点之间的路面折点。
@@ -590,7 +619,14 @@ SA.Terrain = (() => {
     }
     const wanted = Math.min(limit, count ? sum / count : y);
     // 向上不能滞后穿地，向下不能把车吊在全部悬挂的行程之外。两排脚都能踏实时确保同时够到地面。
-    const floorY = count ? pose.low : y;
+    let floorY = count ? pose.low : y;
+    // 换脚时若要一次跌过整段收膝行程才能踏上低处，分两步落下。必须至少够到一处实地，
+    // 没够到的那一排继续悬空，不参与载荷、抓地和倾覆支点的计算。
+    if (quad && count && s.support && !s.support.air && floorY > y) {
+      // 同帧碰撞分离只补回最近支点所需的行程，不重复推进车架下沉。
+      if (!dt) floorY = Math.max(pose.minY, y);
+      else if (floorY - y > susp.up) floorY = Math.max(pose.minY, (floorY + y) / 2);
+    }
     let base = Math.min(limit, Math.max(floorY, y + (wanted - y) * Math.min(1, dt * T.SETTLE_HEIGHT_RESPONSE)));
     if (nose?.touch) base = limit;
     if (quad && (!count || s.support?.air)) {

@@ -88,7 +88,7 @@ function escape(env) {
 function spanLimit(env) {
   const { SA, rig, g } = env, v = rig(true), samples = [];
   for (let w = 0.5; w <= 2.5; w += 0.25) {
-    const field = SA.Terrain.quarry(w, 1 / 6, 0.25);
+    const field = SA.Terrain.quarry(w, 1 / 6, 0.25, 1.8, 6);
     const both = [1, -1].map(dir => {
       let success = 0;
       for (let i = 0; i < 10; i++) {
@@ -232,9 +232,10 @@ function checkStance(b, s, key, dir, goals) {
 }
 
 // 从原有试驾车换装真实的四足外观。腿节、脚掌和关节都是对应实车的参数。
-function quadLook({ SA, rig }, { key, mt }) {
+function quadLook(env, { key, mt }, heavy = false) {
+  const { SA } = env;
   const items = [];
-  SA.V.each(rig(true), (c, r, k) => items.push([0, r, k, c.id, mt]));
+  SA.V.each(vehicle(env, true, heavy), (c, r, k) => items.push([0, r, k, c.id, mt]));
   const v = SA.V.fromCells('', items);
   SA.V.each(v, c => { if (c.id === 'quad') c.look = key; });
   assert(SA.V.stats(v).canDeploy, key);
@@ -246,8 +247,8 @@ function quadLook({ SA, rig }, { key, mt }) {
 function brakeRuns(env, field, cases) {
   const { SA, start, debug, rig } = env;
   let count = 0, shortened = 0;
-  for (const [key, at, reverse, from = -310] of cases) for (const dir of [1, -1]) {
-    const v = quadLook(env, SA.LEGLAB.Q6.SET.find(item => item.key === key)), spare = rig(false);
+  for (const [key, at, reverse, from = -310, heavy = false] of cases) for (const dir of [1, -1]) {
+    const v = quadLook(env, SA.LEGLAB.Q6.SET.find(item => item.key === key), heavy), spare = rig(false);
     const b = start(field, dir > 0 ? v : spare, dir > 0 ? spare : v);
     const s = dir > 0 ? b.p : b.e, other = dir > 0 ? b.e : b.p, x = () => dir * (s.pivX - mid);
     debug.place(other.side, mid + dir * 546);
@@ -260,14 +261,25 @@ function brakeRuns(env, field, cases) {
     for (let i = 0; i < 1200 && !b.done; i++) {
       if (x() >= at) braking = true;
       const last = s.runningGear.step, u = last?.u, prev = x(), support = s.support;
+      const loaded = support.points.filter(p => p.joint && p.load), co = 1 / Math.hypot(1, s.kw);
       debug.step(dt);
       assert(!b.contact && !s.taken && !s.dead && !s.tip && s.support && !s.support.air, [key, dir, at, i].join('/'));
       checkStance(b, s, key, dir, goals);
-      // 同一摆步若比车架位移更早完成，只能是低抓地时刹车，单步依旧最多前进三分之一。
-      if (last && last === s.runningGear.step && !last.lower) {
+      // 用抬脚前的实际负重腿复算干土行程，不能用曾悬空或本步已抬起的脚触发收步。
+      const step = s.runningGear.step;
+      if (step && step !== last && step.braced && field !== 'marsh') {
+        const center = (s.frame.rear + s.frame.nose) / 2;
+        assert(loaded.some(p => {
+          const hip = s.pivX + dir * (p.local - center) * co;
+          const remaining = p.spec.limit * 0.65 * co + step.dir * (p.x - hip);
+          return p.pair !== step.pair && remaining <= 3 * Math.abs(x() - prev) + 1e-6;
+        }), key + ' 无实际承重腿接近行程上限');
+      }
+      // 低抓地或承重关节已接近行程上限时，刹车才允许按最短步落脚。落地帧也不能跳过步相。
+      if (last && (!step || last === step) && !last.lower) {
         assert(last.u - u <= 1 / 3 + 1e-8);
         if (last.u - u > Math.abs(x() - prev) / last.length + 1e-8) {
-          assert(s.roadBrake && support.road.grip < support.coverage);
+          assert(s.roadBrake && last.shortStep && (support.road.grip < support.coverage || last.braced));
           shortened++;
         }
       }
@@ -280,8 +292,37 @@ function brakeRuns(env, field, cases) {
     assert(done, '刹车后未能驶离 ' + [key, dir, at]);
     count++;
   }
-  if (field === 'marsh') assert(shortened > 0, '没有覆盖低抓地刹车的最短步');
+  if (field === 'marsh' || field === 'short') assert(shortened > 0, field + ' 未覆盖制动收步');
   return count;
+}
+
+// 倒车回坡时用真实换脚帧复现碰撞分离后的二次接地。车架和重心只平移百分之一像素，
+// 没有经过新的模拟时间，足点仍锁在原处，不能在这一帧把下一步的下沉量也走完。
+function zeroTimeContact(env) {
+  const { SA, start, rig, debug } = env;
+  const v = quadLook(env, SA.LEGLAB.Q6.SET.find(item => item.key === 'anchor'));
+  const b = start('quarry', rig(false), v), s = b.e;
+  debug.place('p', mid - 546);
+  debug.place('e', mid + 729);
+  let back = false;
+  b.replayDriver = a => { if (a === s) a.dir = back ? 1 : -1; };
+  for (let i = 0; i < 900; i++) {
+    if (s.pivX <= mid + 25) back = true;
+    const prev = s.yo;
+    debug.step(dt);
+    assert(!s.dead && !s.tip && !b.contact);
+    const h = s.support;
+    if (!back || h.stable || s.yo - prev <= SA.MODULES.quad.susp.up / 2) continue;
+    const y = s.yo, dx = 0.01, center = s.pivX + dx, origin = center + (s.frame.rear + s.frame.nose) / 2;
+    const planted = h.points.filter(p => p.load).map(p => [p, p.x]);
+    assert(planted.length);
+    SA.Terrain.settle(s, b.ter, origin, -1, center, () => h.com + dx, 648, 0);
+    assert.equal(s.yo, y, '碰撞分离重复推进了下沉');
+    for (const [p, x] of planted) assert(p.load && p.x === x);
+    checkStance(b, s, 'anchor', -1, new Map());
+    return;
+  }
+  assert.fail('未覆盖下降中的零时长接地');
 }
 
 // 逐款跑过两个坡口及断沟，把给精灵的局部姿态投回世界，验证脚底净空和承重点。
@@ -437,14 +478,28 @@ if (require.main === module) {
   const impacts = [], aim = [], repeat = [1, -1].map(dir => crossings(env, dir));
   damage(env);
   unsupported(env);
+  zeroTimeContact(env);
   const looks = variants(env);
+  // 从不同步相进沟，覆盖定长后腿落在重心前方、刹停前过早抬脚以及干土上收不完的短步。
+  // 每组都从两边开真实车，确认停稳六十帧后仍能起步，急反向则必须回到起点一侧。
+  const dry = brakeRuns(env, 'short', [
+    ['gren', -51, false, -512], ['knight', -2, false, -496], ['dragon', -53, false, -400], ['gren', -117, true, -319],
+  ]) + brakeRuns(env, 'wide', [
+    ['dragon', -47, false, -502], ['dragon', -46, false, -315], ['knight', -46, false, -260], ['dragon', -97, false, -689],
+  ]) + brakeRuns(env, 'quarry', [
+    ['knight', 21, false, -250], ['dragon', -47, false, -502], ['dragon', -48, false, -421],
+    ['dragon', -3, false, -657], ['knight', 20, true, -534],
+  ]) + brakeRuns(env, 'ridge', [['knight', 21, false, -250]]);
+  // 双节底盘用八只实脚跨过坡脚及沟沿，前后两节都沿用各自的关节、锁点和步序。
+  const tandem = brakeRuns(env, 'short', [['knight', -2, false, -496, true], ['dragon', -53, true, -400, true]])
+    + brakeRuns(env, 'wide', [['anchor', -47, false, -502, true], ['gren', -97, true, -345, true]]);
   // 湿地短腿要能在水道里踏实，长腿仍可走两岸和土墩。
   const wet = brakeRuns(env, 'marsh', [
     ['knight', -143], ['knight', -78], ['dragon', -189], ['anchor', -64, true],
     ['gren', -67], ['gren', -59, true], ['dragon', 43, true], ['dragon', -3, true, -437],
   ]);
   // 原八像素尖底断口能复现等待落脚和急反向时的过伸，深沟能复现越岸时收膝过紧。
-  const reach = brakeRuns(env, env.SA.Terrain.quarry(0.5, 1 / 6, 0.25), [
+  const reach = brakeRuns(env, 'notch', [
     ['dragon', -77, false, -406], ['dragon', -33, true, -341],
   ]) + brakeRuns(env, 'deep', [['dragon', -30, false, -434]]);
   for (const dir of [1, -1]) {
@@ -453,6 +508,6 @@ if (require.main === module) {
     aim.push({ dir, short, normal });
     for (const [late, lens] of [[false, true], [true, true], [false, false]]) impacts.push(firstImpact(env, dir, late, lens));
   }
-  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, turns, repeat, looks, wet, reach, aim, impacts }));
+  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, turns, repeat, looks, dry, tandem, wet, reach, aim, impacts }));
 }
 module.exports = { vehicle, drive, median, opening, alignment };

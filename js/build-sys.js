@@ -251,3 +251,4 @@ SA.BUILD_SYS += '+terrain-corner-aim'; // 分段场最后一角的单炮车靠�
 SA.BUILD_SYS += '+hull-axes'; // 扫掠弦两端共用车身投影，实弹仍按当前姿态和受击格判定。
 SA.BUILD_SYS += '+terrain-marsh-stance'; // 湿地加宽水道平底，易滑地面制动时及时完成行程已用尽的最短步。
 SA.BUILD_SYS += '+commercial-sources'; // 查签号只读车谱，商业赛选车复用实车评分，保留热预测和完整出战检查。
+SA.BUILD_SYS += '+terrain-bank-brake'; // 断口保留整掌落点，定长腿在坡脚按重心选脚，制动时收完短步。
