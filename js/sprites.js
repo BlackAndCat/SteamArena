@@ -3320,93 +3320,291 @@ SA.SPR = (() => {
       // 车体底板下面到履带顶之间补一层铁板，和上方模块的框架相接
       // 履带后面的车体框：定稿样机（tools/archive/track-tiers.html 的 strip）是先铺一块 y+6～y+36 的 iron[1] 底板、再把履带叠上去的，
       // 链带里面、轮子之间看到的是这块板。游戏里原来只铺到 y+10～19，熟铁那种中间没有侧框的就整个透空了。
-      // 轻骑快链（o.lk === 'skirmish'）：重构为克里斯蒂大轮径楔形高速快链，与标准方履带剪影一眼分明。
-      if (o.lk === 'skirmish' && !th) {
+      // 独立剪影型履带分支（轮式突击 / 阿基米德螺旋筒 / 菱形越壕巨履 / 蒸汽压路巨滚 / 液压剪叉高架履）
+      if (o.lk && o.lk !== 'gunplatform' && !th) {
         const ang = ph / 24 * Math.PI * 2;
-        const fastWheel = (cx, cy, r) => {
-          disc(cx, cy, r, P.dark[0]);
-          disc(cx, cy, r - 1.2, P.iron[1]);
-          disc(cx, cy, r - 2.2, P.iron[3]);
-          disc(cx, cy, r - 3.4, P.dark[1]);
-          for (let i = 0; i < 6; i++) {
-            const a = ang + i * Math.PI / 3;
-            line(Math.round(cx), Math.round(cy), Math.round(cx + Math.cos(a) * (r - 2.6)), Math.round(cy + Math.sin(a) * (r - 2.6)), 1, P.iron[4]);
+        if (o.lk === 'skirmish') {
+          // 轮式突击车底盘：流线斜切装甲轮眉 + 每节两只超大重型装甲突击车轮 + 外露斜置黄铜独立避震
+          const bx0 = L ? x : x + 2, bx1 = Rr ? x + C : x + C - 2;
+          // 低趴高速流线车架梁与前后斜切装甲翼子板
+          box(bx0, y + 6, bx1 - bx0, 7, IRONL);
+          R(bx0 + 1, y + 7, bx1 - bx0 - 2, 2, P.iron[4]);
+          R(bx0 + 1, y + 12, bx1 - bx0 - 2, 2, P.dark[0]);
+          // 速度装饰亮铜流线边条
+          R(bx0 + 2, y + 10, bx1 - bx0 - 4, 1, P.brass[3]);
+          if (!L) {
+            // 车尾导流小尾翼与后轮斜挡泥板
+            line(x + 2, y + 8, x - 5, y + 14, 3, P.dark[0]);
+            line(x + 2, y + 8, x - 4, y + 13, 1, P.iron[4]);
+            R(x - 6, y + 14, 7, 3, P.iron[0]); R(x - 5, y + 15, 5, 1, P.brass[2]);
           }
-          disc(cx, cy, 2.3, P.brass[1]);
-          disc(cx, cy, 1.3, P.brass[3]);
-        };
-        const bx0 = L ? x : x + 3, bx1 = Rr ? x + C : x + C - 3;
-        box(bx0, y + 6, bx1 - bx0, 6, IRONL);
-        R(bx0 + 1, y + 7, bx1 - bx0 - 2, 1, P.iron[4]);
-        R(bx0 + 2, y + 12, bx1 - bx0 - 4, 2, P.dark[0]);
-        if (!L) { line(x + 3, y + 9, x - 2, y + 17, 3, P.iron[0]); line(x + 3, y + 9, x - 1, y + 16, 1, P.iron[4]); }
-        if (!Rr) { line(x + C - 4, y + 9, x + C + 1, y + 17, 3, P.iron[0]); line(x + C - 4, y + 9, x + C, y + 16, 1, P.iron[4]); }
-        const lx = L ? x : x + 6, rx = Rr ? x + C : x + C - 6;
-        const botL = L ? x : x + 13, botR = Rr ? x + C : x + C - 13;
-        const linkLine = (x0, y0, x1, y1) => {
-          line(x0, y0, x1, y1, 4, P.dark[0]);
-          line(x0, y0, x1, y1, 2, P.iron[2]);
-          const steps = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 4));
-          for (let i = 0; i <= steps; i++) {
-            const u = ((i + (ph % 4) / 4) / steps);
-            if (u > 1) continue;
-            px(Math.round(x0 + (x1 - x0) * u), Math.round(y0 + (y1 - y0) * u), i % 2 ? P.iron[4] : P.brass[2]);
+          if (!Rr) {
+            // 车头尖锐高速斜鼻翼子板
+            line(x + C - 3, y + 8, x + C + 6, y + 18, 4, P.dark[0]);
+            line(x + C - 3, y + 8, x + C + 5, y + 17, 2, P.iron[3]);
+            line(x + C - 2, y + 7, x + C + 5, y + 16, 1, P.iron[4]);
           }
-        };
-        linkLine(lx, y + 19, rx, y + 19);
-        linkLine(botL, y + 43 + Math.round(g0), botR, y + 43 + Math.round(g1));
-        if (!L) linkLine(x + 4, y + 25, x + 13, y + 43 + Math.round(g0));
-        if (!Rr) linkLine(x + C - 4, y + 25, x + C - 13, y + 43 + Math.round(g1));
-        const strut = (tx, bx, by) => {
-          line(tx, y + 12, bx, by, 4, P.dark[0]);
-          line(tx, y + 12, bx, by, 2, P.brass[1]);
-          for (let k = 1; k <= 4; k++) {
-            const u = k / 5;
-            R(Math.round(tx + (bx - tx) * u) - 1, Math.round(y + 12 + (by - (y + 12)) * u), 2, 1, P.brass[3]);
+          // 车桥差速横梁
+          R(bx0 + 4, y + 29, bx1 - bx0 - 8, 4, P.dark[0]);
+          R(bx0 + 5, y + 30, bx1 - bx0 - 10, 2, P.iron[2]);
+          const assaultWheel = (cx, cy) => {
+            // 超大装甲突击橡胶越野轮胎（半径 10.5px）+ 滚动胎块 + 5孔高速钢轮毂 + 中心大铜锁帽
+            disc(cx, cy, 10.6, P.dark[0]);
+            disc(cx, cy, 9.2, P.dark[1]);
+            for (let i = 0; i < 10; i++) {
+              const a = ang + i * Math.PI * 2 / 10;
+              R(Math.round(cx + Math.cos(a) * 9.5) - 1, Math.round(cy + Math.sin(a) * 9.5) - 1, 2, 2, i % 2 ? P.dark[0] : P.iron[1]);
+            }
+            disc(cx, cy, 6.8, P.iron[0]);
+            disc(cx, cy, 5.8, P.iron[3]);
+            disc(cx, cy, 4.6, P.iron[2]);
+            for (let i = 0; i < 5; i++) {
+              const a = ang + i * Math.PI * 2 / 5;
+              disc(cx + Math.cos(a) * 3.4, cy + Math.sin(a) * 3.4, 1.1, P.dark[0]);
+              px(Math.round(cx + Math.cos(a + 0.35) * 4.5), Math.round(cy + Math.sin(a + 0.35) * 4.5), P.iron[4]);
+            }
+            disc(cx, cy, 2.5, P.brass[0]);
+            disc(cx, cy, 1.8, P.brass[2]);
+            px(Math.round(cx - 0.5), Math.round(cy - 0.5), P.brass[3]);
+          };
+          const wy0 = y + 35 + Math.round(g0), wy1 = y + 35 + Math.round(g1);
+          const wLx = x + 12, wRx = x + 36;
+          // 独立斜置粗黄铜螺旋避震支柱 + 弧形轮眉护板
+          for (const [wx, wy, dir] of [[wLx, wy0, 1], [wRx, wy1, -1]]) {
+            line(wx + dir * 4, y + 13, wx, wy - 5, 4, P.dark[0]);
+            line(wx + dir * 4, y + 13, wx, wy - 5, 2, P.brass[1]);
+            for (let k = 1; k <= 4; k++) {
+              const u = k / 5;
+              R(Math.round(wx + dir * 4 * (1 - u)) - 1, Math.round(y + 13 + (wy - 18) * u), 2, 1, P.brass[3]);
+            }
+            // 弧形装甲轮眉
+            R(wx - 9, y + 17, 18, 3, P.iron[0]); R(wx - 8, y + 18, 16, 1, P.iron[4]);
+            assaultWheel(wx, wy);
           }
-        };
-        const wy0 = y + 36 + Math.round(g0), wy1 = y + 36 + Math.round(g1);
-        const wLx = L ? x + 12 : x + 15, wRx = Rr ? x + 36 : x + 33;
-        strut(wLx + 4, wLx, wy0 - 3);
-        strut(wRx - 4, wRx, wy1 - 3);
-        if (!L) fastWheel(x + 6, y + 24, 5.2);
-        if (!Rr) fastWheel(x + C - 6, y + 24, 5.2);
-        fastWheel(wLx, wy0, 7.2);
-        fastWheel(wRx, wy1, 7.2);
-        return;
+          return;
+        }
+        if (o.lk === 'screw') {
+          // 阿基米德螺旋推进筒：顶置重型承重钢桥与黄铜传动齿轮箱 + 巨型旋转金属螺旋浮筒 + 两端锥形破土钻头
+          const bx0 = L ? x : x + 2, bx1 = Rr ? x + C : x + C - 2;
+          box(bx0, y + 5, bx1 - bx0, 8, IRON);
+          R(bx0 + 1, y + 6, bx1 - bx0 - 2, 1, P.iron[4]);
+          // 顶置黄铜传动箱 + 粗大支撑托臂连接浮筒轴心
+          box(x + 17, y + 7, 14, 10, [P.dark[0], P.brass[1], P.brass[2], P.brass[3]]);
+          for (const px0 of [x + 8, x + 37]) {
+            R(px0, y + 12, 4, 11, P.dark[0]); R(px0 + 1, y + 13, 2, 9, P.iron[3]);
+          }
+          const cy = y + 33 + Math.round((g0 + g1) / 2), r = 11;
+          const sx0 = L ? x : x + 4, sx1 = Rr ? x + C : x + C - 4;
+          // 圆柱浮筒本体（垂直金属明暗圆柱渐变）
+          for (let yy = -r; yy <= r; yy++) {
+            const col = Math.abs(yy) >= r - 1 ? P.iron[0]
+              : yy < -5 ? P.iron[4]
+              : yy < 0 ? P.iron[3]
+              : yy < 5 ? P.iron[2]
+              : P.iron[1];
+            R(sx0, cy + yy, sx1 - sx0, 1, col);
+          }
+          // 动态滚动的大斜纹阿基米德螺旋叶片（随 ph 连续横向滚动）
+          const pitch = 16, shift = (ph / 24) * pitch;
+          for (let base = sx0 - pitch * 2; base <= sx1 + pitch * 2; base += pitch) {
+            for (let yy = -r + 1; yy <= r - 1; yy++) {
+              const bx = Math.round(base + shift + yy * 0.72);
+              if (bx < sx0 || bx >= sx1 - 3) continue;
+              R(bx, cy + yy, 4, 1, P.dark[0]);
+              R(bx + 1, cy + yy, 2, 1, yy < -2 ? P.brass[3] : yy < 4 ? P.brass[2] : P.brass[1]);
+              if (yy <= -r + 3 || yy >= r - 3) px(bx + 1, cy + yy, P.iron[4]);
+            }
+          }
+          // 左右锥形破泥破雪大钻头
+          if (!L) {
+            for (let dx = 0; dx < 12; dx++) {
+              const hh = Math.max(1, Math.round((1 - dx / 12) * r));
+              R(sx0 - dx - 1, cy - hh, 1, hh * 2 + 1, P.iron[0]);
+              if (hh > 1) { R(sx0 - dx - 1, cy - hh + 1, 1, hh * 2 - 1, dx % 4 === (ph % 4) ? P.brass[3] : P.iron[3]); R(sx0 - dx - 1, cy - hh + 1, 1, 2, P.iron[4]); }
+            }
+          }
+          if (!Rr) {
+            for (let dx = 0; dx < 12; dx++) {
+              const hh = Math.max(1, Math.round((1 - dx / 12) * r));
+              R(sx1 + dx, cy - hh, 1, hh * 2 + 1, P.iron[0]);
+              if (hh > 1) { R(sx1 + dx, cy - hh + 1, 1, hh * 2 - 1, dx % 4 === (ph % 4) ? P.brass[3] : P.iron[3]); R(sx1 + dx, cy - hh + 1, 1, 2, P.iron[4]); }
+            }
+          }
+          return;
+        }
+        if (o.lk === 'rhomboid') {
+          // 菱形越壕巨履（一战 Mark I~V 全包高耸大菱形履带 + 45° 越壕斜前鼻）
+          const topY = y + 4, botY = y + 44;
+          const xL = L ? x : x + 4, xR = Rr ? x + C : x + C - 4;
+          // 高耸菱形侧甲墙（覆盖 y+6..y+42，远高于标准履带）
+          R(xL, topY + 2, xR - xL, botY - topY - 4, P.iron[2]);
+          R(xL, topY + 3, xR - xL, 2, P.iron[4]);
+          R(xL, botY - 5, xR - xL, 3, P.iron[1]);
+          // 左端菱形大斜尾
+          if (!L) {
+            for (let dy = 0; dy <= 38; dy++) {
+              const ex = dy < 18 ? Math.round((18 - dy) * 0.65) : Math.round((dy - 18) * 0.55);
+              const px0 = x - 8 + ex;
+              R(px0, topY + 2 + dy, xL - px0 + 1, 1, dy < 4 ? P.iron[4] : dy > 34 ? P.iron[1] : P.iron[2]);
+              R(px0 - 2, topY + 2 + dy, 3, 1, P.dark[0]);
+              if ((dy + ph) % 4 === 0) px(px0 - 1, topY + 2 + dy, P.iron[4]);
+            }
+          }
+          // 右端夸张 45° 越壕高抬大斜前鼻（一直前探至 x+C+12）
+          if (!Rr) {
+            for (let dy = 0; dy <= 38; dy++) {
+              const ex = dy < 14 ? Math.round(dy * 0.95) : Math.round((38 - dy) * 0.58);
+              const px1 = xR + 2 + ex;
+              R(xR - 1, topY + 2 + dy, px1 - xR + 1, 1, dy < 4 ? P.iron[4] : dy > 34 ? P.iron[1] : P.iron[2]);
+              R(px1, topY + 2 + dy, 3, 1, P.dark[0]);
+              if ((dy + ph) % 4 === 0) px(px1 + 1, topY + 2 + dy, P.iron[4]);
+            }
+          }
+          // 顶部与底部粗壮菱形外包全链条（随 ph 滚动）
+          for (let cx = xL; cx < xR; cx++) {
+            const lit = ((cx + ph) & 3) < 2;
+            R(cx, topY, 1, 4, P.dark[0]); R(cx, topY + 1, 1, 2, lit ? P.iron[4] : P.iron[2]);
+            R(cx, botY - 2, 1, 4, P.dark[0]); R(cx, botY - 1, 1, 2, lit ? P.iron[3] : P.iron[1]);
+          }
+          // 标志性一战菱形侧墙细节：铆接竖肋 + 中央圆形维修舱门 + 黄铜识别双杠
+          for (let rx = xL + 4; rx < xR - 3; rx += 10) {
+            R(rx, topY + 6, 1, 32, P.iron[0]); R(rx + 1, topY + 6, 1, 32, P.iron[3]);
+            rivet(rx + 3, topY + 9); rivet(rx + 3, botY - 10);
+          }
+          disc(x + 24, y + 24, 7, P.dark[0]); disc(x + 24, y + 24, 5.5, P.iron[3]); disc(x + 24, y + 24, 4, P.iron[2]);
+          R(x + 22, y + 23, 4, 2, P.brass[3]);
+          if (!Rr) { R(x + C - 4, y + 12, 3, 18, P.brass[2]); R(x + C - 3, y + 12, 1, 18, P.brass[3]); }
+          // 底部露出一排小负重轮
+          for (const wx of [x + 10, x + 20, x + 30, x + 40]) { disc(wx, botY - 4, 2.5, P.dark[0]); px(wx, botY - 4, P.iron[4]); }
+          return;
+        }
+        if (o.lk === 'roller') {
+          // 蒸汽压路巨滚：最前端装上直径 32px 的顶天立地实心铸铁压路大滚筒，后段为重型驱动铁轮短履
+          const bx0 = L ? x : x + 2, bx1 = Rr ? x + C : x + C - 2;
+          box(bx0, y + 5, bx1 - bx0, 9, IRON);
+          R(bx0 + 1, y + 6, bx1 - bx0 - 2, 2, P.iron[4]);
+          if (!Rr) {
+            // 后端短驱动履带/大主动轮托住巨滚
+            const rx0 = L ? x : x + 4;
+            box(rx0, y + 18, 22, 14, IRONL);
+            for (let cx = rx0; cx < rx0 + 22; cx++) { R(cx, y + 42, 1, 3, P.dark[0]); if ((cx + ph) % 4 === 0) px(cx, y + 43, P.iron[4]); }
+            disc(rx0 + 10, y + 34, 9.5, P.dark[0]); disc(rx0 + 10, y + 34, 7.5, P.iron[2]); disc(rx0 + 10, y + 34, 3, P.brass[2]);
+            // 巨型实心压路大滚筒（半径 16.5px，突出至 x+C+12，顶天立地碾压感！）
+            const dcx = x + 41, dcy = y + 29, dr = 16.5;
+            disc(dcx, dcy, dr, P.dark[0]);
+            disc(dcx, dcy, dr - 1.5, P.iron[1]);
+            disc(dcx, dcy, dr - 3, P.iron[2]);
+            disc(dcx - 1, dcy - 1, dr - 4.5, P.iron[3]);
+            // 随相位旋转的 12 道重型横向碾压铁筋与大辐板
+            for (let i = 0; i < 12; i++) {
+              const a = ang + i * Math.PI * 2 / 12;
+              line(Math.round(dcx + Math.cos(a) * 5), Math.round(dcy + Math.sin(a) * 5), Math.round(dcx + Math.cos(a) * (dr - 1.5)), Math.round(dcy + Math.sin(a) * (dr - 1.5)), 2, i % 2 ? P.iron[0] : P.iron[4]);
+            }
+            // 粗壮黄铜叉形压路机前牵引大支架 + 中心巨型黄铜轴心
+            line(x + 22, y + 12, dcx, dcy, 5, P.dark[0]);
+            line(x + 22, y + 12, dcx, dcy, 3, P.brass[2]);
+            line(x + 22, y + 12, dcx, dcy, 1, P.brass[3]);
+            disc(dcx, dcy, 5, P.dark[0]); disc(dcx, dcy, 3.6, P.brass[2]); disc(dcx - 0.5, dcy - 0.5, 1.8, P.brass[3]);
+          } else {
+            // 后段/中段：粗壮蒸汽压路重轮组，与前巨滚浑然一体
+            for (let cx = bx0; cx < bx1; cx++) {
+              const lit = ((cx + ph) & 3) < 2;
+              R(cx, y + 20, 1, 3, P.dark[0]); R(cx, y + 21, 1, 1, lit ? P.iron[4] : P.iron[2]);
+              R(cx, y + 42, 1, 4, P.dark[0]); R(cx, y + 43, 1, 2, lit ? P.iron[3] : P.iron[1]);
+            }
+            for (const wx of [x + 12, x + 36]) {
+              disc(wx, y + 32, 10.5, P.dark[0]); disc(wx, y + 32, 8.8, P.iron[2]); disc(wx, y + 32, 7.2, P.iron[3]);
+              for (let i = 0; i < 6; i++) {
+                const a = ang + i * Math.PI / 3;
+                line(wx, y + 32, Math.round(wx + Math.cos(a) * 7.5), Math.round(y + 32 + Math.sin(a) * 7.5), 1, P.dark[0]);
+              }
+              disc(wx, y + 32, 3.2, P.brass[1]); disc(wx, y + 32, 1.8, P.brass[3]);
+            }
+          }
+          return;
+        }
+        if (o.lk === 'scissor') {
+          // 液压剪叉高架履：顶托盘 + 大透空双 X 形冷铁剪叉升降臂 + 斜插亮黄铜液压油缸 + 底部纤薄低矮履带
+          const bx0 = L ? x : x + 2, bx1 = Rr ? x + C : x + C - 2;
+          // 顶部承重托盘梁
+          box(bx0, y + 5, bx1 - bx0, 6, IRONL);
+          R(bx0 + 1, y + 6, bx1 - bx0 - 2, 1, P.iron[4]);
+          // 底部极度低矮纤薄的高强履带（y+33..y+45，留出 22px 超高透空剪叉区！）
+          const lx = L ? x : x + 6, rx = Rr ? x + C : x + C - 6;
+          box(lx, y + 33, rx - lx, 11, IRON);
+          for (let cx = lx; cx < rx; cx++) {
+            const lit = ((cx + ph) & 3) < 2;
+            R(cx, y + 32, 1, 2, P.dark[0]); R(cx, y + 32, 1, 1, lit ? P.iron[4] : P.iron[2]);
+            R(cx, y + 43, 1, 3, P.dark[0]); R(cx, y + 44, 1, 1, lit ? P.iron[4] : P.iron[1]);
+          }
+          if (!L) { disc(x + 6, y + 38.5, 5.5, P.dark[0]); disc(x + 6, y + 38.5, 3.8, P.iron[3]); disc(x + 6, y + 38.5, 1.5, P.brass[3]); }
+          if (!Rr) { disc(x + C - 6, y + 38.5, 5.5, P.dark[0]); disc(x + C - 6, y + 38.5, 3.8, P.iron[3]); disc(x + C - 6, y + 38.5, 1.5, P.brass[3]); }
+          for (const wx of [x + 15, x + 24, x + 33]) { disc(wx, y + 39, 3.2, P.dark[0]); disc(wx, y + 39, 1.8, P.iron[3]); }
+          // 超高辨识大透空 X 形交叉液压剪叉升降臂
+          const xArm = (x0, x1) => {
+            line(x0, y + 11, x1, y + 32, 4, P.dark[0]); line(x0, y + 11, x1, y + 32, 2, P.iron[3]);
+            line(x1, y + 11, x0, y + 32, 4, P.dark[0]); line(x1, y + 11, x0, y + 32, 2, P.iron[4]);
+            const mx = Math.round((x0 + x1) / 2), my = y + 21;
+            disc(mx, my, 2.6, P.dark[0]); disc(mx, my, 1.5, P.brass[3]);
+          };
+          xArm(x + 6, x + 23);
+          xArm(x + 25, x + 42);
+          // 中央斜插粗壮亮黄铜液压升降主油缸
+          line(x + 14, y + 32, x + 34, y + 11, 4, P.dark[0]);
+          line(x + 14, y + 32, x + 34, y + 11, 2, P.brass[2]);
+          line(x + 24, y + 21, x + 34, y + 11, 2, P.brass[3]);
+          return;
+        }
       }
       R(x, y + 5, C, 31, P.iron[1]);
       const drawTrackVariant = (x, y, o, L, Rr, th) => {
         if (!o.lk || th) return;
         if (o.lk === 'gunplatform') {
-          // 炮台驻锄：顶部加厚铆接水平稳姿梁 + 中央黄铜水准仪 + 前后外展液压驻地大犁爪
-          const bx0 = L ? x : x + 1, bw = (Rr ? x + C : x + C - 1) - bx0;
-          box(bx0, y + 8, bw, 6, IRONL);
-          R(bx0 + 1, y + 9, bw - 2, 1, P.iron[4]);
-          for (let rx = bx0 + 4; rx < bx0 + bw - 3; rx += 10) rivet(rx, y + 11);
-          R(x + 18, y + 9, 12, 4, P.dark[0]);
-          R(x + 19, y + 10, 10, 2, P.brass[1]);
-          R(x + 21, y + 10, 6, 1, P.brass[3]);
+          // 炮台驻锄（夸张强化版）：加厚铆接稳姿大钢梁 + 中央加长黄铜水准仪 + 前后超长外展液压三齿大犁爪
+          const bx0 = L ? x : x, bw = (Rr ? x + C : x + C) - bx0;
+          box(bx0, y + 7, bw, 7, IRONL);
+          R(bx0 + 1, y + 8, bw - 2, 2, P.iron[4]);
+          for (let rx = bx0 + 4; rx < bx0 + bw - 3; rx += 9) rivet(rx, y + 11);
+          R(x + 15, y + 8, 18, 5, P.dark[0]);
+          R(x + 16, y + 9, 16, 3, P.brass[1]);
+          R(x + 19, y + 9, 10, 2, P.brass[3]);
+          // 左侧夸张外展巨型液压大驻锄（大幅斜撑伸出至 x-18，深扎地面）
           if (!L) {
-            line(x + 6, y + 16, x - 4, y + 41, 4, P.dark[0]);
-            line(x + 6, y + 16, x - 4, y + 41, 2, P.iron[3]);
-            line(x + 4, y + 24, x - 1, y + 36, 2, P.brass[3]);
-            R(x - 7, y + 41, 10, 5, P.dark[0]);
-            R(x - 6, y + 42, 8, 3, P.iron[2]);
-            R(x - 6, y + 42, 8, 1, P.brass[2]);
-            R(x - 7, y + 45, 3, 2, P.dark[0]); R(x - 1, y + 45, 3, 2, P.dark[0]);
+            // 主斜撑厚钢臂 + 辅助下斜拉杆
+            line(x + 9, y + 12, x - 14, y + 40, 6, P.dark[0]);
+            line(x + 9, y + 12, x - 14, y + 40, 3, P.iron[3]);
+            line(x + 10, y + 12, x - 13, y + 39, 1, P.iron[4]);
+            line(x + 6, y + 28, x - 9, y + 41, 4, P.dark[0]);
+            line(x + 6, y + 28, x - 9, y + 41, 2, P.iron[2]);
+            // 粗大外露黄铜加压液压油缸
+            line(x + 2, y + 14, x - 7, y + 31, 5, P.dark[0]);
+            line(x + 2, y + 14, x - 7, y + 31, 3, P.brass[2]);
+            line(x + 1, y + 15, x - 5, y + 27, 1, P.brass[3]);
+            // 巨型三齿铁犁爪接地大铲脚
+            R(x - 19, y + 39, 16, 6, P.dark[0]);
+            R(x - 18, y + 40, 14, 4, P.iron[2]);
+            R(x - 18, y + 40, 14, 1, P.brass[3]);
+            R(x - 19, y + 44, 4, 3, P.dark[0]); R(x - 13, y + 44, 4, 3, P.dark[0]); R(x - 7, y + 44, 4, 3, P.dark[0]);
           }
+          // 右侧对称夸张外展巨型液压大驻锄（大幅斜撑伸出至 x+C+18）
           if (!Rr) {
-            line(x + C - 6, y + 16, x + C + 4, y + 41, 4, P.dark[0]);
-            line(x + C - 6, y + 16, x + C + 4, y + 41, 2, P.iron[3]);
-            line(x + C - 4, y + 24, x + C + 1, y + 36, 2, P.brass[3]);
-            R(x + C - 3, y + 41, 10, 5, P.dark[0]);
-            R(x + C - 2, y + 42, 8, 3, P.iron[2]);
-            R(x + C - 2, y + 42, 8, 1, P.brass[2]);
-            R(x + C - 2, y + 45, 3, 2, P.dark[0]); R(x + C + 4, y + 45, 3, 2, P.dark[0]);
+            line(x + C - 9, y + 12, x + C + 14, y + 40, 6, P.dark[0]);
+            line(x + C - 9, y + 12, x + C + 14, y + 40, 3, P.iron[3]);
+            line(x + C - 10, y + 12, x + C + 13, y + 39, 1, P.iron[4]);
+            line(x + C - 6, y + 28, x + C + 9, y + 41, 4, P.dark[0]);
+            line(x + C - 6, y + 28, x + C + 9, y + 41, 2, P.iron[2]);
+            line(x + C - 2, y + 14, x + C + 7, y + 31, 5, P.dark[0]);
+            line(x + C - 2, y + 14, x + C + 7, y + 31, 3, P.brass[2]);
+            line(x + C - 1, y + 15, x + C + 5, y + 27, 1, P.brass[3]);
+            R(x + C + 3, y + 39, 16, 6, P.dark[0]);
+            R(x + C + 4, y + 40, 14, 4, P.iron[2]);
+            R(x + C + 4, y + 40, 14, 1, P.brass[3]);
+            R(x + C + 3, y + 44, 4, 3, P.dark[0]); R(x + C + 9, y + 44, 4, 3, P.dark[0]); R(x + C + 15, y + 44, 4, 3, P.dark[0]);
           }
+          // 中段粗壮垂直液压千斤顶锁止脚
           if (L && Rr) {
-            R(x + 21, y + 14, 6, 10, P.dark[0]); R(x + 22, y + 15, 4, 8, P.brass[2]); R(x + 23, y + 15, 1, 8, P.brass[3]);
+            R(x + 20, y + 13, 8, 29, P.dark[0]); R(x + 21, y + 14, 6, 27, P.brass[1]); R(x + 22, y + 14, 3, 27, P.brass[3]);
+            R(x + 17, y + 41, 14, 5, P.dark[0]); R(x + 18, y + 42, 12, 3, P.iron[3]);
           }
         }
       };
@@ -3475,7 +3673,7 @@ SA.SPR = (() => {
   const BOT = 14;   // 精灵底下留的空：悬挂伸长时轮子 / 脚落到格子下面也画得下
   const LEFT = 16;  // 精灵左边留的空：蜘蛛腿往后张的脚伸到格子外面也画得下
   // 四足整件的腿张得很开（脚离机身 ±步幅 + 伸出量），膝盖也高过机身：画布四周多留边
-  const PAD = { quad: { l: 56, t: 44, r: 64 }, biped: { l: 48, t: 24, r: 56 }, boiler_s: { l: 16, t: 40, r: 32 }, stabilizer: { l: 16, t: 16, r: 32, b: 50 }, mine_layer: { l: 28, t: 16, r: 32 } };   // 驻锄向下两格，舷门向车尾一格，均留足行程避免裁掉活动件。
+  const PAD = { quad: { l: 56, t: 44, r: 64 }, biped: { l: 48, t: 24, r: 56 }, track: { l: 24, t: 20, r: 32, b: 14 }, boiler_s: { l: 16, t: 40, r: 32 }, stabilizer: { l: 16, t: 16, r: 32, b: 50 }, mine_layer: { l: 28, t: 16, r: 32 } };   // 驻锄向下两格，舷门向车尾一格，履带为夸张驻锄/巨滚/钻头留足边缘。
   const padOf = (id) => PAD[id] || { l: LEFT, t: TOP, r: 32 };
   const angQ = (a, rest) => Math.round((a == null ? rest : a) / 2) * 2;   // 仰角按 2° 一档缓存
   // 悬挂偏移按整像素缓存；没有偏移就不写进键里（和原来的缓存一致）
