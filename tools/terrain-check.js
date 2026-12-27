@@ -27,7 +27,22 @@ function lab() {
     assert(a, id);
     return a;
   }
-  return { SA, api, debug, g, rig, start, part };
+  // 两车都由双 AI 入口建立，出生侧不带入玩家专精和车体战斗加成。初始化完毕、第一帧开始前
+  // 接管驾驶与扳机，观察到指定动作就结束取样，不把此时的胜负或计时当作正式战报。
+  function sample(field, dir, v, foe, seed, prepare) {
+    let observe;
+    SA.Battle.simulate({
+      terrain: field, seed, dt: 1 / 60, p: dir > 0 ? v : foe, e: dir > 0 ? foe : v,
+      onEvent(type) {
+        if (type !== 'systems' || observe) return;
+        const b = debug.B;
+        assert(!b.p.useUpgrades && !b.e.useUpgrades && b.speed === 1);
+        observe = prepare(b, dir > 0 ? b.p : b.e, dir > 0 ? b.e : b.p);
+      },
+      onStep(b) { if (observe()) b.done = true; },
+    });
+  }
+  return { SA, api, debug, g, rig, start, part, sample };
 }
 
 // 第一轮固定机枪、炮和高抛火炮的位置。车架前移半个车身，目标驾驶舱仍处在原世界位置。

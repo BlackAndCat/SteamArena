@@ -246,6 +246,9 @@ SA.Terrain = (() => {
   // 按实际位移交替移动两组对角脚。下一对脚的可支撑距离由腿长和重心共同限制，
   // 上坡时后腿缩步，车架不能先越过尚未换下的前脚。换向只重算空中腿的目的地。
   function walk(model, s, ter, world, center, com, dt) {
+    // 同帧碰撞分离只重算车架与现有脚掌的接触。保留上一步中心，让下一帧按净位移迈步，
+    // 否则持续顶推时每次向后的微量修正都会重选摆脚，承重腿走到尽头仍等不到换脚。
+    if (model.walking && dt === 0) return;
     const feet = model.feet, dx = center - (model.lastX ?? center);
     model.lastX = center;
     const kw = s.kw || 0, co = 1 / Math.hypot(1, kw), massX = com(kw);
@@ -330,7 +333,7 @@ SA.Terrain = (() => {
       }
       step.u = 0;
     }
-    // 制动时，低抓地或定长承重腿只剩三帧行程的最短步要按时收完。碰撞修正只按实际位移推进。
+    // 制动时，低抓地或定长承重腿只剩三帧行程的最短步要按时收完。
     const brake = step.shortStep && dt > 0 && dir && s.roadBrake && s.support &&
       (step.braced || s.support.road.grip < s.support.coverage);
     const advance = brake ? 1 / 3 : Math.min(1 / 3, Math.abs(dx) / step.length);

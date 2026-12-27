@@ -315,9 +315,13 @@ function zeroTimeContact(env) {
     if (!back || h.stable || s.yo - prev <= SA.MODULES.quad.susp.up / 2) continue;
     const y = s.yo, dx = 0.01, center = s.pivX + dx, origin = center + (s.frame.rear + s.frame.nose) / 2;
     const planted = h.points.filter(p => p.load).map(p => [p, p.x]);
+    const phase = () => [s.runningGear.lastX, s.runningGear.step?.dir, s.runningGear.step?.u,
+      ...h.points.map(p => [p.x, p.y, p.swing, p.to])];
+    const before = phase();
     assert(planted.length);
     SA.Terrain.settle(s, b.ter, origin, -1, center, () => h.com + dx, 648, 0);
     assert.equal(s.yo, y, '碰撞分离重复推进了下沉');
+    assert.deepEqual(phase(), before, '碰撞分离单独推进了步态');
     for (const [p, x] of planted) assert(p.load && p.x === x);
     checkStance(b, s, 'anchor', -1, new Map());
     return;
@@ -383,57 +387,66 @@ function corners(env) {
 
 // 一节履带与一节四足的质量只差五十公斤。上装与重心横向排列相同，侧挂用实装测距棱镜
 // 在收圈后消除随机偏弹，另留普通瞄具对照。首发后立即继续前进半格，避免失手机会被无限等待放大。
-function opening(env, field, dir, quad, seed, stop, lens) {
+function opening(env, field, dir, quad, seed, stop, lens, gun = 'cannon_s', neutral = false) {
   const { debug, g, part, start, SA } = env;
   const cells = [quad ? [10, 5, 'quad'] : [10, 6, 'track'], [8, 6, 'boiler_s'], [8, 7, 'helmet'],
-    [9, 7, 'cannon_s'], [6, 6, 'water'], [5, 6, 'plate'], [5, 7, 'plate']].map(p => [0, ...p, 2]);
+    [9, 7, gun], [6, 6, 'water'], [5, 6, 'plate'], [5, 7, 'plate']].map(p => [0, ...p, 2]);
   if (lens) cells.push([1, 5, 6, 'boss_lens', 4]);
   const v = SA.V.fromCells('', cells);
   const foe = SA.V.fromCells('', [[10, 6, 'track'], [10, 8, 'track'], [8, 6, 'boiler'], [8, 8, 'cockpit'],
     [7, 9, 'mg_s']].map(p => [0, ...p, 2]));
   assert(SA.V.stats(v).canDeploy && SA.V.stats(foe).canDeploy);
-  const b = start(field, dir > 0 ? v : foe, dir > 0 ? foe : v, seed);
-  const side = dir > 0 ? 'p' : 'e', opponent = dir > 0 ? 'e' : 'p', s = b[side];
-  debug.place(side, mid - dir * g);
-  debug.place(opponent, mid + dir * 12 * g);
-  const aim = part(opponent, 'cockpit').xy, distance = () => dir * (s.pivX - mid);
-  let release, first, hit, rested, pitch = 0;
-  b.replaySeat = s;
-  b.replayDriver = z => {
-    if (z !== s) return;
-    b.aim = aim;
-    z.sel = 'cannon_s';
-    z.dir = release == null || (first && distance() < g / 2) ? dir : 0;
-    z.fireHeld = release != null;
-  };
-  b.onEvent = (type, data, t) => {
-    if (type === 'fire' && !first) { first = t; pitch = s.kw; }
-    if (type === 'impact' && data.car && data.damage > 0 && !hit) hit = t;
-  };
-  for (let i = 0; i < 720 && !hit && !b.done; i++) {
-    if (release == null) {
+  let release, first, hit, rested, pitch = 0, mass, reload;
+  function prepare(b) {
+    const side = dir > 0 ? 'p' : 'e', opponent = dir > 0 ? 'e' : 'p', s = b[side];
+    debug.place(side, mid - dir * g);
+    debug.place(opponent, mid + dir * 12 * g);
+    const aim = part(opponent, 'cockpit').xy, distance = () => dir * (s.pivX - mid);
+    mass = s.mass;
+    reload = s.weapons.find(w => w.cell.id === gun).m.reload;
+    b.replaySeat = s;
+    b.replayDriver = z => {
+      if (z !== s) return;
       // 抢停位置只由本次四足首次实踏远岸的那一帧确定。另三车都在同一车架坐标松手。
-      if (stop == null ? s.support.stable && s.support.points.some(p => p.load &&
-        dir * (p.x - mid) >= g / 4 + p.spec.r - 1e-6) : distance() >= stop - 1e-6) release = distance();
-    }
-    debug.step(dt);
-    if (release != null && !first && !s.vx && rested == null) rested = distance();
+      if (release == null && (stop == null ? s.support.stable && s.support.points.some(p => p.load &&
+        dir * (p.x - mid) >= g / 4 + p.spec.r - 1e-6) : distance() >= stop - 1e-6)) release = distance();
+      b.aim = aim;
+      z.sel = gun;
+      z.dir = release == null || (first && distance() < g / 2) ? dir : 0;
+      z.fireHeld = release != null;
+    };
+    b.onEvent = (type, data, t) => {
+      if (type === 'fire' && !first) { first = t; pitch = s.kw; }
+      if (type === 'impact' && data.car && data.damage > 0 && !hit) hit = t;
+    };
+    return () => {
+      if (release != null && !first && !s.vx && rested == null) rested = distance();
+      return hit || b.done || b.t >= 12 - 1e-6;
+    };
+  }
+  // 保留试驾的真人出战身份。另做完全相同的换炮取样，左右出生均不读取玩家成长。
+  if (neutral) env.sample(field, dir, v, foe, seed, prepare);
+  else {
+    const b = start(field, dir > 0 ? v : foe, dir > 0 ? foe : v, seed), done = prepare(b);
+    do { debug.step(dt); } while (!done());
   }
   assert(release != null && first, '抢停后未发射');
-  return { release, first, hit, rested, pitch, mass: s.mass };
+  return { release, first, hit, rested, pitch, mass, reload };
 }
 
-function firstImpact(env, dir, late, lens) {
+function firstImpact(env, dir, late, lens, gun = 'cannon_s', neutral = false) {
   const delta = [], advantage = [], flat = [], quadTimes = [], trackTimes = [];
-  let earlier = 0;
+  let earlier = 0, reload;
   for (let seed = 41; seed <= 50; seed++) {
-    const early = opening(env, 'short', dir, true, seed, null, lens);
-    const q = late ? opening(env, 'short', dir, true, seed, early.release + 18, lens) : early;
-    const t = opening(env, 'short', dir, false, seed, q.release, lens);
-    const fq = opening(env, 'flat', dir, true, seed, q.release, lens);
-    const ft = opening(env, 'flat', dir, false, seed, q.release, lens);
+    const run = (field, quad, stop) => opening(env, field, dir, quad, seed, stop, lens, gun, neutral);
+    const early = run('short', true, null);
+    const q = late ? run('short', true, early.release + 18) : early;
+    const t = run('short', false, q.release);
+    const fq = run('flat', true, q.release), ft = run('flat', false, q.release);
     assert(Math.abs(q.mass - t.mass) < 0.051 && Math.abs(q.release - t.release) < 2);
-    if (!late && lens) {
+    reload ??= q.reload;
+    for (const car of [q, t, fq, ft]) assert.equal(car.reload, reload);
+    if (!late && lens && gun === 'cannon_s') {
       assert(Math.abs(q.rested) < env.g / 4 && Math.abs(q.pitch) < 0.005);
       assert(Math.abs(t.pitch) > 0.05, '短履带未进入沟岸');
     }
@@ -444,8 +457,8 @@ function firstImpact(env, dir, late, lens) {
     delta.push(d); flat.push(ft.hit - fq.hit); advantage.push(diff);
   }
   assert.equal(delta.length, 10, '抢停、晚松手和无棱镜对照均须十组四车命中');
-  if (lens) assert(late ? earlier < 8 : earlier >= 8, '主动抢停与晚松手没有形成可复现差别');
-  return { dir, late, lens, paired: delta.length, earlier, quad: median(quadTimes), track: median(trackTimes),
+  if (lens && gun === 'cannon_s') assert(late ? earlier < 8 : earlier >= 8, '主动抢停与晚松手没有形成可复现差别');
+  return { dir, late, lens, gun, neutral, reload, paired: delta.length, earlier, quad: median(quadTimes), track: median(trackTimes),
     delta: median(delta), flat: median(flat), net: median(advantage) };
 }
 
@@ -475,7 +488,7 @@ function alignment(env, field, dir) {
 
 if (require.main === module) {
   const env = lab(), journeys = escape(env), widths = spanLimit(env), turns = corners(env);
-  const impacts = [], aim = [], repeat = [1, -1].map(dir => crossings(env, dir));
+  const impacts = [], swaps = [], aim = [], repeat = [1, -1].map(dir => crossings(env, dir));
   damage(env);
   unsupported(env);
   zeroTimeContact(env);
@@ -507,7 +520,13 @@ if (require.main === module) {
     assert(short.seconds < normal.seconds && short.degrees < normal.degrees);
     aim.push({ dir, short, normal });
     for (const [late, lens] of [[false, true], [true, true], [false, false]]) impacts.push(firstImpact(env, dir, late, lens));
+    for (const gun of ['cannon_s', 'mg_s', 'cannon_m']) for (const late of [false, true]) {
+      const r = firstImpact(env, dir, late, true, gun, true);
+      const opposite = swaps.find(x => x.gun === gun && x.late === late);
+      if (opposite) assert.equal(opposite.reload, r.reload, '换边改变了同炮的装填时间');
+      swaps.push(r);
+    }
   }
-  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, turns, repeat, looks, dry, tandem, wet, reach, aim, impacts }));
+  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, turns, repeat, looks, dry, tandem, wet, reach, aim, impacts, swaps }));
 }
 module.exports = { vehicle, drive, median, opening, alignment };

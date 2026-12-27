@@ -143,6 +143,61 @@ function reversals(env) {
   return { turns, pushed };
 }
 
+// 同车体、同上装和同宽的两种底盘，追赶一台一直倒车的轻四足，另从同一起点顶推静止的同款车。
+// 每一趟都实际开过长直道或双坡。陪练退到远端平路就停止，不能靠场边挡车算作追上。
+function pursuit(env, field, dir, quad, i, chase) {
+  const { rig, api, g, debug } = env;
+  let row;
+  env.sample(field, dir, rig(quad), rig(true), 41 + i, (b, s, o) => {
+    assert.equal(s.v.hullId, o.v.hullId);
+    debug.place(s.side, mid - dir * (20.5 * g + i * 4));
+    const gap = 3 * g - i * 2;
+    const nose = api.frontEdge(s) + dir * gap;
+    debug.place(o.side, chase ? o.pivX + nose - api.frontEdge(o) : mid);
+    let contact, impact, mark, frames = 0;
+    b.replayDriver = a => { a.dir = a === s || chase ? dir : 0; };
+    b.onEvent = (type, data) => { if (type === 'ram') impact ??= data.speed; };
+    return () => {
+      for (const a of [s, o]) {
+        assert(!a.dead && !a.events.tipped && !a.events.fire, '追击测试出现退场、倾覆或开火');
+        if (b.ter.points && !a.tip) assert(a.support && !a.support.air, '完好车顶推时失去全部支撑 ' + [field, dir, quad, i, b.t]);
+      }
+      if (!contact && b.contact) { contact = b.t; mark = o.x; }
+      // 撞击引起的短时抬头沿用实战规则。首个接触帧只记车架位置，再量整整两秒的位移。
+      const finish = chase ? impact != null || dir * (o.pivX - mid) > 21.5 * g : contact && ++frames > 120;
+      if (!finish) { assert(b.t < 30, '车辆未驶离或接触'); return false; }
+      if (contact) assert(impact > 0, '接近时没有实际碰撞');
+      row = { contact, impact, push: chase ? null : dir * (o.x - mark) };
+      return true;
+    };
+  });
+  assert(row);
+  return row;
+}
+
+// 同种子换边并改变助跑距离，排除某一换脚时相的偶然优势。干土新旧两条平路也要得到相同的推进结果。
+function longRoad(env) {
+  const result = [], flat = [];
+  for (const dir of [1, -1]) for (const field of ['flat', 'lane-dirt', 'short']) {
+    const times = [], tracks = [], quads = [];
+    for (let i = 0; i < 10; i++) {
+      const run = (quad, chase) => pursuit(env, field, dir, quad, i, chase);
+      const catchUp = run(false, true), follow = run(true, true);
+      assert(catchUp.contact && !follow.contact, '履带应能在场边前追上，等速四足应保持距离');
+      const track = run(false, false), quad = run(true, false);
+      assert(track.contact < quad.contact && track.impact > quad.impact && track.push > quad.push && quad.push > 0);
+      // 同一侧、同一助跑距离的原场与干土必须逐个相符，不能让两种步相的偏差被中位数抵消。
+      const trip = [catchUp.contact, catchUp.impact, track.contact, quad.contact, track.impact, quad.impact, track.push, quad.push];
+      if (field === 'flat') flat[i] = trip;
+      if (field === 'lane-dirt') assert(trip.every((x, j) => Math.abs(x - flat[i][j]) < 1e-6),
+        '平直干土改变了追击或推撞 ' + [dir, i, trip, flat[i]]);
+      times.push(catchUp.contact); tracks.push(track.push); quads.push(quad.push);
+    }
+    result.push([field, dir, median(times), median(tracks), median(quads)]);
+  }
+  return result;
+}
+
 // 同一组种子同时交换真实车辆、炮位、驾驶性格和出生侧。用战斗自带的双 AI 入口，
 // 左车不能因为充当玩家位置而额外取得存档专精。默认双方使用同一上装；传入 --mixed 可复跑机枪对小炮的异装对照。
 function pair(env, field, aQuad, bQuad, i, reverse, mixed = false) {
@@ -197,6 +252,7 @@ if (require.main === module) {
   const env = lab();
   dimensions(env);
   console.log('场边和接地', roads(env), reversals(env));
+  console.log('长路追上用时、履带与四足顶推两秒的位移', longRoad(env));
   const mixed = process.argv.includes('--mixed');
   const rows = fields.flatMap(field => matrix(env, field, 30, mixed));
   assert.equal(rows.length, fields.length * 4 * 30 * 2);
