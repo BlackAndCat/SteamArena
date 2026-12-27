@@ -12,6 +12,7 @@
   const rowsByKey = new Map();
   const tabRows = { modules: [], uniques: [], hulls: [], skills: [] };
   let activeTab = 'modules';
+  let useLegacyApi = false;
   const rowKey = item => `${item.kind}:${item.id}`;
   const pending = row => row.busy || row.conflict || row.input.value !== row.base;
   const changed = row => row.input.value !== row.original || row.edited;
@@ -19,6 +20,133 @@
   const pageKey = draftPrefix + crypto.randomUUID() + ':';
   const legacyKey = 'steam-arena-module-desc-edits-v1';
   let loading = false, loadError = '', revision = 0, savedAt = '';
+
+  const modDesc = m => (m && (m.desc !== undefined ? m.desc : (m.descTemplate || ''))) || '';
+
+  async function fetchJson(url) {
+    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  // 兼容旧版尚未重启的 tools/serve.py：当 /__copy/catalog 返回 404 时直接读取 config/*.json 组装四页签。
+  async function loadCatalogFallback() {
+    const [mods, hulls, rules, content] = await Promise.all([
+      fetchJson('../config/modules.json'),
+      fetchJson('../config/hulls.json'),
+      fetchJson('../config/rules.json'),
+      fetchJson('../config/content.json'),
+    ]);
+    const defaults = mods.factory?.MODULES || {};
+    const modulesList = [];
+    for (const key of mods.MODULE_ORDER || []) {
+      const m = mods.MODULES?.[key];
+      if (!m || m.retired || m.knight || key.startsWith('leg_') || key === 'biped' || key === 'mech_helm') continue;
+      modulesList.push({
+        kind: 'module', id: key, name: m.name, cat: m.cat,
+        desc: modDesc(m), original: modDesc(defaults[key]), mech: m.mechDesc || '',
+      });
+    }
+    for (const [key, info] of Object.entries(mods.INGOTS || {})) {
+      modulesList.push({
+        kind: 'ingot', id: key, name: info.name || key, cat: 'ingot',
+        desc: info.desc || '', original: info.mechDesc || '', mech: info.mechDesc || '',
+      });
+    }
+    const uniquesList = [];
+    for (const v of mods.LEG_VARIANTS || []) {
+      if (v.id !== 'quad') continue;
+      uniquesList.push({
+        kind: 'variant', id: v.key, name: v.name || v.key, cat: 'quad_variant',
+        desc: v.desc || '', original: '', bonuses: v.bonuses || {},
+      });
+    }
+    for (const line of content.SIDE_LINES || []) {
+      for (const ep of line.episodes || []) {
+        for (const item of ep.rewardItems || []) {
+          if (!item.tuning) continue;
+          uniquesList.push({
+            kind: 'trophy', id: item.key, name: item.name || item.key, cat: 'trophy_weapon',
+            desc: item.desc || '', original: item.mechDesc || '', mech: item.mechDesc || '', tuning: item.tuning || {},
+          });
+        }
+      }
+    }
+    const hullsList = (hulls.hulls || []).map(hull => {
+      const env = hull.envelope || {};
+      const loadStr = hull.loadKg ? `${(hull.loadKg / 1000).toFixed(1)} t` : '无限制';
+      return {
+        kind: 'hull', id: hull.id, name: hull.name || hull.id, nameEn: hull.nameEn || '',
+        cat: `T${hull.tier || 1}`, faction: hull.faction || '',
+        spec: `T${hull.tier || 1} · ${env.cols || 0}×${env.rows || 0} 格 · 承重 ${loadStr}`,
+        desc: hull.desc || '', original: '', bonuses: hull.bonuses || {},
+      };
+    });
+    const skillsList = [];
+    const tree = rules.upgradeTree || {};
+    for (const [branch, lk] of [['workshop', 'workshopNodes'], ['driver', 'driverNodes']]) {
+      for (const node of tree[lk] || []) {
+        skillsList.push({
+          kind: 'skill', branch, id: node.id,
+          name: `${node.icon || ''} ${node.name || node.id}`.trim(),
+          cat: branch, desc: node.flavor || '', original: node.desc || '',
+          node: { maxLv: node.maxLv || 5, perLv: node.perLv || {}, milestone: node.milestone || null },
+        });
+      }
+    }
+    return { modules: modulesList, uniques: uniquesList, hulls: hullsList, skills: skillsList };
+  }
+
+  // 兼容旧版 tools/serve.py 的保存路径：module 走 /__modules/save，其余走 /__config/save 并做同口径冲突核对。
+  async function saveViaLegacy(row, desc) {
+    if (row.kind === 'module') {
+      const response = await fetch('/__modules/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+        body: JSON.stringify({ id: row.id, expectedDesc: row.base, changes: { desc } }),
+        signal: AbortSignal.timeout(12000),
+      });
+      const data = await response.json();
+      if (response.status === 409) return { conflict: true, remote: data.desc };
+      if (!response.ok || !data.ok) throw new Error(data.error || '后台未确认');
+      return { ok: true };
+    }
+    const cfgName = row.kind === 'hull' ? 'hulls'
+      : row.kind === 'skill' ? 'rules'
+      : row.kind === 'trophy' ? 'content' : 'modules';
+    const data = await fetchJson(`../config/${cfgName}.json`);
+    let target = null, field = 'desc';
+    if (row.kind === 'ingot') {
+      target = data.INGOTS?.[row.id];
+    } else if (row.kind === 'variant') {
+      target = (data.LEG_VARIANTS || []).find(v => v.key === row.id);
+    } else if (row.kind === 'trophy') {
+      for (const line of data.SIDE_LINES || []) {
+        for (const ep of line.episodes || []) {
+          for (const it of ep.rewardItems || []) if (it.key === row.id) target = it;
+        }
+      }
+    } else if (row.kind === 'hull') {
+      target = (data.hulls || []).find(h => h.id === row.id);
+    } else if (row.kind === 'skill') {
+      field = 'flavor';
+      for (const lk of ['workshopNodes', 'driverNodes']) {
+        for (const node of data.upgradeTree?.[lk] || []) if (node.id === row.id) target = node;
+      }
+    }
+    if (!target) throw new Error('目标条目不存在');
+    const cur = target[field] || '';
+    if (cur === desc) return { ok: true };
+    if (cur !== row.base) return { conflict: true, remote: cur };
+    target[field] = desc;
+    const res = await fetch('/__config/save', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+      body: JSON.stringify({ name: cfgName, data }),
+      signal: AbortSignal.timeout(12000),
+    });
+    const out = await res.json();
+    if (!res.ok || !out.ok) throw new Error(out.error || '后台未确认');
+    return { ok: true };
+  }
 
   function autoRuleSummary(item) {
     const rt = window.SA?.RulesText;
@@ -226,20 +354,39 @@
     row.error = '';
     showRow(row);
     try {
-      const response = await fetch('/__copy/save', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
-        body: JSON.stringify({ kind: row.kind, id: row.id, expectedDesc: row.base, desc }),
-        signal: AbortSignal.timeout(12000),
-      });
-      const data = await response.json();
-      if (response.status === 409) {
-        row.remote = data.desc;
-        row.conflict = row.input.value !== row.remote;
-        if (!row.conflict) row.base = row.remote;
-      } else {
-        if (!response.ok || !data.ok || data.id !== row.id) throw new Error(data.error || '后台未确认');
-        row.base = desc;
-        savedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      let handled = false;
+      if (!useLegacyApi) {
+        const response = await fetch('/__copy/save', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+          body: JSON.stringify({ kind: row.kind, id: row.id, expectedDesc: row.base, desc }),
+          signal: AbortSignal.timeout(12000),
+        });
+        if (response.status === 404) {
+          useLegacyApi = true;
+        } else {
+          handled = true;
+          const data = await response.json();
+          if (response.status === 409) {
+            row.remote = data.desc;
+            row.conflict = row.input.value !== row.remote;
+            if (!row.conflict) row.base = row.remote;
+          } else {
+            if (!response.ok || !data.ok || data.id !== row.id) throw new Error(data.error || '后台未确认');
+            row.base = desc;
+            savedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+          }
+        }
+      }
+      if (!handled) {
+        const res = await saveViaLegacy(row, desc);
+        if (res.conflict) {
+          row.remote = res.remote;
+          row.conflict = row.input.value !== row.remote;
+          if (!row.conflict) row.base = row.remote;
+        } else {
+          row.base = desc;
+          savedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+        }
       }
     } catch (error) {
       row.error = `${error.message} · ${row.noBackup ? '未保存，请勿关闭' : '仅浏览器暂存'}`;
@@ -335,9 +482,17 @@
     loading = true;
     const start = revision;
     try {
-      const response = await fetch('/__copy/catalog', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const { tabs } = await response.json();
+      let tabs = null;
+      if (!useLegacyApi) {
+        const response = await fetch('/__copy/catalog', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        if (response.status === 404) {
+          useLegacyApi = true;
+        } else {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          tabs = (await response.json()).tabs;
+        }
+      }
+      if (!tabs) tabs = await loadCatalogFallback();
       loadError = '';
       if (!rowsByKey.size) {
         for (const tab of TAB_KEYS) {
