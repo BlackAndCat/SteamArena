@@ -77,9 +77,11 @@ function createGameContext(contextify = false) {
 }
 
 // contextify 只供运行环境差分检查恢复旧路径；正式模拟和检查默认使用普通全局对象。
-function loadGame({ contextify = false } = {}) {
+function loadGame({ contextify = false, battleView } = {}) {
   const context = createGameContext(contextify);
   installConfig(context, ROOT);
+  // 操作回放借正式开战、签位校验与战报接口接收输入和结算。其他测试仍走原来的无视图路径。
+  if (battleView) context.SA.BattleView = { create: battleView };
   // Node 诊断只需要规则层；不加载 battle-view，避免 debug.step 的无画面检查误触发精灵绘制。
   // 浏览器页面仍按 index / tools/sim.html 的脚本顺序加载 battle-view.js。
   const files = ['js/palette.js', 'js/medals.js', 'js/modules.js', 'js/module-art.js', 'js/dynamics.js', 'js/sprites.js', 'js/legs.js', 'js/vehicle.js',
