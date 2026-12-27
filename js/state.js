@@ -2311,6 +2311,8 @@ SA.S = (() => {
             enemyVehicle: foe.vehicle, aim: foe.aim, style: foe.style, tactic: foe.tactic,
             openingAim: foe.openingAim ?? rules[tier].openingAim,
             terrain: 'flat', bounds: SA.CAMPAIGN[tier].bounds, statMultipliers: foe.statMultipliers,
+            // 过第六场后，只给中档商业赛的新出战单附厂房。原签重试沿用当时的场地，不改抽签和奖金。
+            ...(tier === 1 && stageBeaten(6) ? { course: 'foundry' } : {}),
             hpMul: 1, prize, rewardMoney: true });
           if (started === false) { delete D.commercialTicket; return; }
           save();

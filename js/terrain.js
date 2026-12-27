@@ -37,10 +37,10 @@ SA.Terrain = (() => {
       [[-8, -0.05, 'grass'], [-0.05, 1.5, 'mud'], [1.5, 8, 'grass']], [],
       [{ x: -0.4, w: 0.6, h: 1.4, kind: 'trunk' }]),
     // 厂房正中矮墙两侧各有 444 像素石台，完整十六子格车身和最长炮管一起退出也有余量。
-    // 维修道留在平台外，短下坡和出口都接回原场高，换面不需要抬车。
+    // 维修道留在平台外，短下坡和出口都接回原场高。实车矮墙降至 60 像素，仍能拦住贴地枪位。
     foundry: () => arena('foundry', 'yard',
       [[-11, 0], [-10.55, -0.16], [-10.1, -0.16], [-9.5, 0], [9.5, 0], [10.1, -0.16], [10.55, -0.16], [11, 0]],
-      [[-11, 11, 'stone']], [], [{ x: 0, w: 0.5, h: 1.5, kind: 'brick' }]),
+      [[-11, 11, 'stone']], [], [{ x: 0, w: 0.5, h: 1.25, kind: 'brick' }]),
     // 冰面略低于两岸，出冰后仍有足够雪地消掉整车的惯性。
     canal: () => arena('canal', 'snow', [[-3.9, 0], [-2.55, -0.18], [2.55, -0.18], [3.9, 0]],
       [[-10, -2.7, 'snow'], [-2.7, 2.7, 'ice'], [2.7, 10, 'snow']]),
@@ -60,6 +60,16 @@ SA.Terrain = (() => {
     if (SA.V.bipedOf(a) || SA.V.bipedOf(b)) return null;
     const def = courses[id]();
     if (def.frontGap) return null;
+    // 厂房石台从场心向两边各伸 9.5 格。车头离场心 200 像素，车尾到维修道只余 256 像素。
+    // 同一张签换装后再量两辆实车，连侧挂一起算，放不下就沿用原场与原出生点。
+    if (id === 'foundry') for (const v of [a, b]) {
+      let left = SA.K.COLS, right = 0;
+      SA.V.each(v, (cell, r, c) => {
+        left = Math.min(left, c);
+        right = Math.max(right, c + SA.fp(cell.id).w);
+      });
+      if ((right - left) * SA.K.CELL > 9.5 * g - 200) return null;
+    }
     def.name = SA.TERRAINS[terrain].name;
     return def;
   }

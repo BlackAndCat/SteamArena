@@ -66,7 +66,70 @@ function compare(lab, saved, row, hp, modern) {
   return q;
 }
 
-// 沿用原有取证、消费、成长和库存流程。海选、前六场、商业赛都不会随所遇车型借用新图纸。
+// 取第六场前后的已存实车，逐档从目录出战。每次读回同一存档，避免开过一张签后更换了下一张。
+function commercial(lab, before, after) {
+  const { SA, api } = lab, { S, Battle } = SA;
+  for (const saved of [before, after]) for (const tier of [0, 1, 2]) {
+    lab.load(saved.snapshot);
+    const entry = S.arenaEntries('commercial')[tier], ticket = lab.enter(entry);
+    assert.equal(ticket.stageKey, 'commercial:' + tier);
+    assert.equal(ticket.terrain, 'flat');
+    const modern = saved === after && tier === 1;
+    assert.equal(ticket.course, modern ? 'foundry' : undefined);
+    assert.equal(ticket.prize, entry.prize);
+    assert.equal(S.d.commercialTicket.slot, ticket.slot);
+    if (!modern) continue;
+
+    // 用同一张出战单去掉新字段，重现旧版本。场地不得改变开局资源、实车姿态与原场名。
+    const snap = lab.save(), legacy = copy(ticket);
+    delete legacy.course;
+    const original = lab.fight(legacy, 81737, 'aim');
+    assert.equal(api.getState().ter.id, 'flat');
+    lab.load(snap);
+    const current = lab.fight(ticket, 81737, 'aim');
+    assert.deepEqual(current.initial, original.initial);
+    const b = api.getState();
+    assert.equal(b.ter.id, 'foundry');
+    assert.equal(b.ter.def.name, SA.TERRAINS.flat.name);
+    assert.deepEqual(current.initial.map(side => side.front), [440, 840]);
+    lab.load(snap);
+    const same = playWindow(lab, ticket, original.record);
+    assert.equal(same.field, 'foundry');
+    assert(same.cursor <= original.record.controls.length);
+
+    // 撤退由战斗自身生成战报。重试只续一次合同，保留敌车、场地、奖金，不重复支付已结算项目。
+    const step = api.step;
+    for (const start of [legacy, ticket]) {
+      lab.load(snap);
+      let order = start;
+      for (let n = 0; n < 2; n++) {
+        api.step = dt => { step(dt); api.step = step; assert(Battle.retreat()); };
+        const { report } = lab.fight(order, 81737, 'aim');
+        assert(report.retreated && !report.win);
+        assert.equal(api.getState().ter.id, start.course || start.terrain);
+        const result = S.settleBattle(report), paid = wallet(SA);
+        assert.equal(S.d.battles, order.contract + 1);
+        assert.equal(result.basePrize, 0);
+        S.settleBattle(report);
+        assert.deepEqual(wallet(SA), paid);
+        if (n) assert(!result.retryCommercial);
+        else {
+          order = lab.enter({ mode: 'commercial', start: result.retryCommercial });
+          assert.deepEqual(copy(order), { ...copy(start), contract: start.contract + 1 });
+        }
+      }
+    }
+    // 一侧挂在最外沿的部件也会把车尾推出平台。分别测试两侧及平移后的十格、十一格占宽。
+    for (const offset of [0, 3]) for (const width of [10, 11]) {
+      const v = SA.V.fromCells('', [[0, 10, offset, 'track', 1], [1, 8, offset + width - 1, 'plate', 1]]);
+      for (const pair of [[v, S.d.vehicle], [S.d.vehicle, v]]) {
+        assert.equal(!!SA.Terrain.raceProfile('foundry', 'flat', ticket.bounds, ...pair), width === 10);
+      }
+    }
+  }
+}
+
+// 沿用原有取证、消费、成长和库存流程。海选、前六场和本路线的低档商业赛不借用对手的图纸。
 function campaign() {
   const j = journey(), { lab, saves } = j;
   j.tutorials();
@@ -101,7 +164,8 @@ function campaign() {
   const legs = SA.V.fromCells('', [[0, SA.V.chassisRow('biped'), 6, 'biped', 1]]);
   assert(SA.V.bipedOf(legs));
   for (const cars of [[legs, player], [player, legs]]) assert.equal(SA.Terrain.raceProfile(t.course, t.terrain, t.bounds, ...cars), null);
-  console.log('正式入场', j.attempts.length, '三路线新旧场同输入', pairs, '对');
+  commercial(lab, saves['normal-6'], saves['normal-7']);
+  console.log('正式入场', j.attempts.length, '三路线新旧场同输入', pairs, '对，三档商业签及新旧签重试通过');
 }
 
 // 保留每个分组的未决数，不把对照结束前没打完的样本计入胜负分母。
