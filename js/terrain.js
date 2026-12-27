@@ -106,6 +106,8 @@ SA.Terrain = (() => {
       for (const p of points) variance += p.load * (p.x - com) ** 2;
     }
     const pitch = variance > 1 ? clamp(torque / variance, -0.04, 0.04) : 0;
+    // 材质混合用各轮在履带上的占比。对外提供整车载荷，完全卸载时不留轮印和打滑。
+    if (support.brace) for (const p of points) p.load *= 1 - support.brace.load;
     return { top: 1, acc: pull * coverage, grip: pull * coverage, brake: brake * coverage,
       reverse: reverse * coverage, roll, pitch };
   }
@@ -318,13 +320,14 @@ SA.Terrain = (() => {
       const key = row + ',' + c, x = c * SA.K.CELL;
       if (cell.id === 'track') {
         for (const dx of [5, 13, 21, 29, 37, 45])
-          wheels.push({ local: x + dx, key, index: dx === 13 ? 0 : dx === 37 ? 1 : -1 });
+          wheels.push({ local: x + dx, key, end: dx === 5 || dx === 45, index: dx === 13 ? 0 : dx === 37 ? 1 : -1 });
       } else if (cell.id === 'quad') {
         first ??= c;
         const spec = SA.LEGLAB.Q6.contact(cell);
         spec.x.forEach((px, i) => feet.push({ local: x + px, key, index: i, spec, joint: spec.anchors?.[i % 2],
           pair: +(i === 1 || i === 2) ^ ((c - first) / 4 & 1) }));
-      } else if (SA.isRam(cell.id)) rigid.push(x, x + SA.fp(cell.id).w * SA.K.CELL);
+      } else if (SA.isRam(cell.id) && !s.frame.hull.some(b => b.sole && b.x === x))
+        rigid.push(x, x + SA.fp(cell.id).w * SA.K.CELL);
     });
     // 底盘战损后保留幸存脚的步序、锁点和正在进行的半步，不能把它们重置到车架正下方。
     if (previous?.walking && feet.length) {
@@ -390,6 +393,48 @@ SA.Terrain = (() => {
     return { lo, hi, stable: com >= lo && com <= hi, edge, offset: total ? com - edge : 0 };
   }
 
+  // 折点可能落在两轮之间。即使是比一个负重轮还窄的尖峰，也必须托住底板。
+  function beltCorners(ter, points, local) {
+    const lo = points[0].x, hi = points.at(-1).x;
+    for (const p of ter.points) if (p.x > lo && p.x < hi) {
+      const i = points.findIndex(w => w.x >= p.x), a = points[i - 1], b = points[i];
+      if (p.x === b.x || Math.abs(b.local - a.local) > 8) continue;
+      points.splice(i, 0, { x: p.x, y: p.y, local: local(p) });
+    }
+  }
+
+  // 车头被撞击件托住后，车架已有刚体姿态，不能再用整条履带拟合一个会把车吸回坡面的倾角。
+  // 沿每个轮组的悬挂方向找到真实地面，将折点和轮点投回同一根车轴，超出行程的轮不给牵引。
+  function bracedTrack(s, ter, facing, base, co, si, mass) {
+    const pin = s.tipAxis, susp = SA.MODULES.track.susp, points = s.runningGear.wheels.slice();
+    if (facing < 0) points.reverse();
+    const u = p => (p.x - s.pivX) * co + (p.y - base) * si;
+    const road = ter.points;
+    let i = 0;
+    for (const p of points) {
+      const offset = facing * (p.local - pin.x);
+      while (i + 1 < road.length && u(road[i + 1]) <= offset) i++;
+      const a = road[i], scale = co + si * a.slope;
+      if (scale <= 0) return;
+      p.x = a.x + (offset - u(a)) / scale;
+      p.y = ter.at(p.x);
+    }
+    beltCorners(ter, points, p => pin.x + facing * u(p));
+    const line = x => base + (x - s.pivX) * si / co;
+    for (const p of points) {
+      const d = (p.y - line(p.x)) * co;
+      p.air = d > susp.down + 1e-6 || d < -susp.up - 1e-6;
+      if (p.index >= 0) s.gnd[p.key][p.index] = clamp(d, -susp.up, susp.down);
+    }
+    const h = distribute(points, mass);
+    h.points = points; h.com = mass; h.center = s.pivX;
+    // 撞角只传递支反力。履带同时受剩余轮载和连续贴地长度限制，不从撞角借用驱动力。
+    h.coverage = h.air ? 0 : clamp(belt(points, line, susp.down / co), 0, 1 - (pin.brace?.load || 0));
+    if (pin.brace) h.brace = { x: pin.brace.world, load: pin.brace.load };
+    h.road = roadFor(ter, h, s.buildBonuses?.mudSpeed || 0);
+    s.support = h;
+  }
+
   // 履带的可牵引长度由悬挂能触及的折线区间积分，陡峰只承托中段时不能拿到整条履带的抓地。
   function belt(points, line, down) {
     let length = 0;
@@ -438,6 +483,48 @@ SA.Terrain = (() => {
     return { kw, low: low <= high ? low : minY, high };
   }
 
+  // 把固定刃口投到路面。最低点既可能是刃口顶点，也可能是两个顶点之间的路面折点。
+  // level 是刚好接地时旋转轴的纵坐标。local 与 height 保留力臂，x 供轮载和地表计算。
+  function soleContact(s, ter, facing, center, pivot, co, si) {
+    let best, last;
+    function check(local, height, x, y) {
+      const level = y - facing * (local - pivot) * si + height * co;
+      if (!best || level < best.level) best = { x, local, height, level };
+    }
+    for (const p of s.frame.soles) {
+      const x = center + facing * (p.x - pivot) * co + p.height * si;
+      check(p.x, p.height, x, ter.at(x));
+      if (!p.first && ter.segment(last.x) !== ter.segment(x)) {
+        for (const t of ter.points) if ((t.x - last.x) * (t.x - x) < 0) {
+          const u = (t.x - last.x) / (x - last.x);
+          check(last.local + u * (p.x - last.local), last.height + u * (p.height - last.height), t.x, t.y);
+        }
+      }
+      last = { x, local: p.x, height: p.height };
+    }
+    return best;
+  }
+
+  // 坡底的铲刃可能早于履带到达上坡。车架应从刃口向后转到实轮压地，不能整车平移抬起。
+  // 每次取地面最高的负重轮和最先接触的刃口，用两点的高差收掉俯仰误差。
+  function noseContact(s, ter, points, origin, facing, center) {
+    for (let step = 0; ; step++) {
+      const k = s.kw, co = 1 / Math.hypot(1, k);
+      let wheel = Infinity, wx;
+      for (const p of points) {
+        // 中段的凸起可由悬挂上收，车身倾转与接地共用首末轮的切点和腹底净空。
+        const level = p.y - k * (p.x - center) + (p.end ? 0 : SA.MODULES.track.susp.up / co);
+        if (level < wheel) { wheel = level; wx = p.x; }
+      }
+      const nose = soleContact(s, ter, facing, center, facing * (center - origin), co, k * co);
+      const gap = nose.level - wheel;
+      nose.touch = Math.abs(gap) < 0.001;
+      if (nose.touch || (!step && gap > 0) || step === 6 || (nose.x - wx) * facing < 1) return nose;
+      const max = SA.K.BATTLE.SETTLE_TILT_MAX;
+      s.kw = clamp(k + gap / (nose.x - wx), -max, max);
+    }
+  }
+
   // 车架支撑平面。所有拟合以世界横轴为准，最后反投影到车体局部坐标交给原悬挂和腿部画法。
   function settle(s, ter, origin, facing, center, com, floor, dt) {
     const T = SA.K.BATTLE, model = s.runningGear, quad = model.feet.length > 0;
@@ -451,13 +538,7 @@ SA.Terrain = (() => {
         p.x = world(p.local); p.y = ter.at(p.x); p.air = false;
       }
       if (facing < 0) points.reverse();
-      // 折点可能落在两轮之间。即使是比一个负重轮还窄的尖峰，也必须托住底板。
-      const lo = points[0].x, hi = points.at(-1).x;
-      for (const p of ter.points) if (p.x > lo && p.x < hi) {
-        const i = points.findIndex(w => w.x >= p.x), a = points[i - 1], b = points[i];
-        if (p.x === b.x || Math.abs(b.local - a.local) > 8) continue;
-        points.splice(i, 0, { x: p.x, y: p.y, local: facing * (center - origin + (p.x - center) / cos) });
-      }
+      beltCorners(ter, points, p => facing * (center - origin + (p.x - center) / cos));
     }
     if (quad) for (const p of points) p.air = p.swing || p.wait;
     const old = s.kw || 0;
@@ -466,6 +547,7 @@ SA.Terrain = (() => {
     s.kw = old + (k - old) * Math.min(1, dt * T.SETTLE_TILT_RESPONSE);
     const pose = stance(points, origin, facing, center, com, s.kw, susp);
     s.kw = pose.kw;
+    const nose = s.frame.soles.length ? noseContact(s, ter, points, origin, facing, center) : null;
     const co = 1 / Math.hypot(1, s.kw), si = s.kw * co;
     const relative = x => ter.at(x) - s.kw * (x - center);
     const footX = (p, base) => facing * ((p.x - center) * co + (p.y - base) * si + center - origin) - p.local;
@@ -478,6 +560,7 @@ SA.Terrain = (() => {
     // 腹底、铲尖与突起的岸口逐一比较。允许悬挂上收，车体本身不能埋进山脊。
     let limit = pose.high;
     for (const x of model.rigid) limit = Math.min(limit, relative(world(x)) + T.SETTLE_RIGID_CLEARANCE);
+    if (nose) limit = Math.min(limit, nose.level);
     const a = world(s.frame.rear), b = world(s.frame.nose);
     for (const p of ter.points) if ((p.x - a) * (p.x - b) <= 0)
       limit = Math.min(limit, relative(p.x) + (quad ? 21 : susp.up));
@@ -493,6 +576,7 @@ SA.Terrain = (() => {
     // 向上不能滞后穿地，向下不能把车吊在全部悬挂的行程之外。两排脚都能踏实时确保同时够到地面。
     const floorY = count ? pose.low : y;
     let base = Math.min(limit, Math.max(floorY, y + (wanted - y) * Math.min(1, dt * T.SETTLE_HEIGHT_RESPONSE)));
+    if (nose?.touch) base = limit;
     if (quad && (!count || s.support?.air)) {
       // 连一只完整脚掌都放不下时车架应自由下落，直到重新踏实或由腹板托底。空中不分配牵引。
       model.fall = (model.fall || 0) + dt * SA.Phys.GRAVITY / SA.Phys.PX_M;
@@ -521,6 +605,13 @@ SA.Terrain = (() => {
     const massX = com(s.kw), support = distribute(points, massX);
     support.points = points; support.com = massX; support.center = center;
     support.coverage = quad ? 1 : clamp(belt(points, line, susp.down / co), 0, 1);
+    // 车重在主动履带和刃口之间时，刃口托住越过前轮的部分，不能把这份载荷变成牵引力。
+    if (nose && nose.level - base < 0.001 && !support.air && support.offset * facing > 0 && (nose.x - massX) * facing > 0) {
+      const load = support.offset / (nose.x - support.edge);
+      support.coverage = Math.min(support.coverage, 1 - load);
+      support.brace = { x: nose.x, load };
+      support.offset = 0;
+    }
     if (!support.stable) {
       const span = s.frame.nose - s.frame.rear;
       support.coverage *= !support.air ? clamp(1 - Math.abs(support.offset) / span, 0, 1) : 0;
@@ -531,5 +622,5 @@ SA.Terrain = (() => {
     return true;
   }
 
-  return { quarry, create, raceProfile, chassis, settle, slip, has: id => Object.hasOwn(courses, id) };
+  return { quarry, create, raceProfile, chassis, settle, soleContact, bracedTrack, slip, has: id => Object.hasOwn(courses, id) };
 })();

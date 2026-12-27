@@ -347,10 +347,13 @@ SA.Battle = (() => {
     s.water = Math.min(s.water, waterMax);
     if (!Number.isFinite(s.store) || s.store > storeMax) s.store = 0;
     s.frame = supportFrame(s);
-    // 炉体、武器损坏只改变重心。底盘本身改变时才重建支点，以免被击中就丢失锁足。
+    // 底盘或撞击件损毁时同步更新接地轮廓，幸存脚保留原锁点。其余部件只需重算重心。
     if (B.ter?.points) {
-      if (s.runningGear && s.chCount !== ch) s.runningGear = SA.Terrain.chassis(s, SA.V.chassisRowOf(s.v), s.runningGear);
-      s.chCount = ch;
+      if (s.runningGear && (s.chCount !== ch || s.ramCount !== rams)) {
+        s.runningGear = SA.Terrain.chassis(s, SA.V.chassisRowOf(s.v), s.runningGear);
+        if (s.tipAxis) s.tipAxis.brace = null;
+      }
+      s.chCount = ch; s.ramCount = rams;
     }
     s.weapons = [];
     const blocked = new Set(SA.V.blockedList(s.v).map(x => `${x.layer}:${x.r},${x.c}`));
@@ -579,18 +582,21 @@ SA.Battle = (() => {
   }
   // 车身贴地 + 悬挂（见 docs/game-design.md §4.1）：上层车体是刚体，底盘每格两个接地点（履带的两组负重轮、腿式的两只脚）各自在行程内伸缩。
   // 车底是一条斜线，坡度 kw（世界里每往右 1px 往下多少 px）= 接地点下面地面的最小二乘拟合 × 主底盘的跟坡比例；
-  // 车底放在各点的平均高度，但不让哪一点插进地里超过上收行程（宁可悬空）。被毁的底盘不参与；撞击件最多压进地面 6px。
+  // 车底放在各点的平均高度，避免超过上收行程。旧场在撞击件底部留 6px 余量，分段场按前伸刃口接地。
   // 画面上整车绕车底中点旋转 atan(kw)，每个接地点的伸缩存进 s.gnd 交给 renderVehicle
   function settle(s, dt) {
     const [L, R] = flatSpan(s), xc = (L + R) / 2;
     const cr = SA.V.chassisRowOf(s.v);   // 底盘锚点行：履带 / 四足在 CH，真双足 2×4 在 ROWS-4
-    if (B.ter?.points && s.chassisId !== 'biped' && !s.tip && s.frame.nose) {
+    const forward = s.frame.soles.length && s.tipAxis?.sign === -1;
+    if (B.ter?.points && s.chassisId !== 'biped' && (!s.tip || forward) && s.frame.nose) {
       const facing = isP(s) ? 1 : -1, origin = cellX(s, 0) + (facing < 0 ? C : 0);
       const { arm, height } = moments(s);
       const com = k => xc + (origin + facing * (s.frame.rear + arm) - xc + height * k) / Math.hypot(1, k);
       s.runningGear ||= SA.Terrain.chassis(s, cr);
       if (SA.Terrain.settle(s, B.ter, origin, facing, xc, com, GROUND, dt)) {
-        s.tipLift = 0; s.tippedSpan = null; return;
+        if (s.tip) placeTipped(s);
+        else { s.tipLift = 0; s.tippedSpan = null; }
+        return;
       }
     }
     if (s.support) { s.support = null; s.runningGear = null; }
@@ -638,14 +644,21 @@ SA.Battle = (() => {
       const f = SA.fp(cell.id), x = c * C, h = (K.ROWS - r) * C, w = f.w * C, d = f.h * C;
       const m = SA.modForVehicle(cell, s.v);
       if (m.layer === 'chassis') { rear = Math.min(rear, x); nose = Math.max(nose, x + w); }
-      hull.push({ x, w, h, d });   // 外伸的侧挂也不能穿地或伸出边界。
+      hull.push({ x, w, h, d, id: cell.id });   // 外伸的侧挂也不能穿地或伸出边界。
       const cx = x + w / 2, cy = h - d / 2, i = cx * cx + cy * cy + (w * w + d * d) / 12;
       const kg = SA.weightOf(cell);
       dry[0] += kg * cx; dry[1] += kg * cy; dry[2] += kg * i;
       if (m.water) { water[0] += m.water * cx; water[1] += m.water * cy; water[2] += m.water * i; }
     });
     if (!nose) rear = s.minCol * C;
-    return { rear, nose, hull, dry, water };
+    // 仅取底排向车头伸出的固定撞击件。挂在炮塔上的尖端不能替履带提供支撑。
+    const soles = [];
+    if (B?.ter?.points && s.chassisId === 'track' && s.rams && nose) for (const b of hull) {
+      if (b.x < nose || b.h !== b.d || !ramSoles[b.id]) continue;
+      b.sole = ramSoles[b.id];
+      for (const [dx, height] of b.sole) soles.push({ x: b.x + dx, height, first: dx === 0 });
+    }
+    return { rear, nose, hull, dry, water, soles };
   }
   function moments(s) {
     const { rear, dry, water } = s.frame, fill = s.waterMax ? s.water / s.waterMax : 0;
@@ -703,22 +716,60 @@ SA.Battle = (() => {
     return rise < travel * 0.65;
   }
 
+  // 撞击件朝下的固定轮廓，以安装面为横向起点，高度从零件底边向上量。
+  // 撞角的斜刃、铲斗的滑靴能托住前倾的车身。活动锤头和悬空尖端不算平底。
+  const ramSoles = {
+    spike: [[0, 4], [6, 4], [40, 10], [47, 14]],
+    bucket: [[0, 4], [6, 4], [14, 1], [30, 1], [46, 4]],
+    piston: [[0, 4], [24, 4]],
+  };
+
   // 翻起后逐件投影矩形的四角，车尾悬挑、炮塔先着地时把支点抬高。姿态同时用于射击和反查命中。
   function placeTipped(s) {
     const dir = isP(s) ? 1 : -1, rear = s.tipAxis?.x ?? s.frame.rear, hull = s.frame.hull;
     s.pivX = dir > 0 ? s.x + PADX + rear : s.x + VW - PADX - rear;
     const a = tiltOf(s), co = Math.cos(a), si = Math.sin(a), py = GROUND + s.yo;
     let left = Infinity, right = -Infinity, lift = -Infinity;
+    const forward = s.frame.soles.length && s.tipAxis?.sign === -1;
+    const pin = s.tipAxis;
     for (const box of hull) {
+      const sole = forward && box.sole;
       for (let i = 0; i < 4; i++) {
         const x = dir * (box.x - rear + (i & 1 ? box.w : 0)), y = (i & 2 ? box.d : 0) - box.h;
         const wx = s.pivX + x * co - y * si;
         left = Math.min(left, wx); right = Math.max(right, wx);
-        lift = Math.max(lift, py + x * si + y * co - groundAt(wx));
+        if (sole && i >= 2) continue;
+        // 翘起时履带两个空角只限制车宽，承重仍从首末负重轮的切点算起。
+        const shift = forward && box.id === 'track' && i >= 2 ? dir * (i & 1 ? -3 : 5) : 0;
+        const rise = py + (x + shift) * si + y * co - groundAt(wx + shift * co);
+        lift = Math.max(lift, rise);
+      }
+    }
+    if (forward) {
+      // 车架已绕前轮旋转，尖峰仍可能从两只负重轮之间顶住腹板，不能只验外框四角。
+      const up = M.track.susp.up;
+      for (const p of B.ter.points) {
+        const along = (p.x - s.pivX) * co + (p.y - py + lift) * si;
+        const local = rear + dir * along;
+        if (local < s.frame.rear || local > s.frame.nose || co <= 0) continue;
+        lift = Math.max(lift, py - p.y + ((p.x - s.pivX) * si - up) / co);
+      }
+      // 滑靴压地后，按悬挂卸去的行程连续转移载荷，避免在前轮和刃口间逐帧切换。
+      const shoe = SA.Terrain.soleContact(s, B.ter, dir, s.pivX, rear, co, si);
+      const extra = py - shoe.level - lift;
+      pin.brace = null;
+      if (extra > 0) {
+        pin.brace = { x: shoe.local, world: shoe.x, height: shoe.height, load: Math.min(1, extra / up) };
+        lift += extra;
       }
     }
     s.tippedSpan = hull.length ? [left - s.x, right - s.x] : null;
     s.tipLift = hull.length ? lift : 0;
+    if (forward) s.support = null;
+    if (forward && co > 0 && s.runningGear?.wheels.length) {
+      const m = moments(s), mass = s.pivX + dir * (s.frame.rear + m.arm - rear) * co + m.height * si;
+      SA.Terrain.bracedTrack(s, B.ter, dir, py - lift, co, si, mass);
+    }
   }
 
   // 检查车尾是否紧贴场地路障、活货箱或陡坡，被阻拦物撑住时极难被硬顶翻过去。
@@ -759,9 +810,33 @@ SA.Battle = (() => {
     const inertia = Math.max(C * C, m.inertia - m.arm ** 2 + arm ** 2);
     s.lean.speed += dt * SA.Phys.GRAVITY / SA.Phys.PX_M * Math.abs(h.offset) / inertia;
     s.lean.angle += dt * s.lean.speed;
-    if ((s.frame.nose - s.frame.rear) * s.lean.angle < M[s.chassisId].susp.up) return;
+    // 前伸滑靴可能在整车抬起一个行程以前就碰到地面，不能把这段小角度积攒到同一帧释放。
+    if (!(sign < 0 && s.frame.soles.length) && (s.frame.nose - s.frame.rear) * s.lean.angle < M[s.chassisId].susp.up) return;
     s.tipAxis = { x: h.pivot, sign };
     s.tip = s.lean.angle; s.tipV = s.lean.speed; s.lean = null;
+  }
+
+  // 前倾时角速度正向指向车头下压，铲举、顶推、水平后坐的抬头冲量要反向抵消它。
+  // 只有继续加速倾倒的那部分才可计入翻覆归因。落回底盘时仍由原流程统一清零。
+  function pitchImpulse(s, omega, cause) {
+    const change = (s.tipAxis?.sign ?? 1) * omega;
+    s.tipV += change;
+    if (change > 0) s[cause] = (s[cause] || 0) + change;
+  }
+
+  // 撞角接地时支点随轮载连续转移。重力与炮架冲量共用这根轴和它的转动惯量。
+  function pitchAxis(s) {
+    const pin = s.tipAxis, brace = pin.brace;
+    return brace ? { x: pin.x + (brace.x - pin.x) * brace.load, height: brace.height * brace.load }
+      : { x: pin.x, height: 0 };
+  }
+  function pitchMoments(s) {
+    const m = moments(s);
+    if (!s.tipAxis) return m;
+    const axis = pitchAxis(s);
+    const arm = s.tipAxis.sign * (m.arm + s.frame.rear - axis.x), height = m.height - axis.height;
+    const inertia = Math.max(C * C, m.inertia - m.arm ** 2 + arm ** 2 + (height ** 2 - m.height ** 2));
+    return { arm, height, inertia };
   }
 
   // 默认车头抬升为正。重心还在支点内时重力帮它落回去，越过支点后重力反过来加速倒下。
@@ -769,13 +844,10 @@ SA.Battle = (() => {
   function rockChassis(s, dt) {
     if (s.support) loseSupport(s, dt);
     if (!s.dead && (s.tip || s.tipV)) {
-      let { arm, height, inertia } = moments(s);
+      const { arm, height, inertia } = pitchMoments(s);
       const sign = s.tipAxis?.sign ?? 1;
-      if (s.tipAxis) {
-        const offset = sign * (arm + s.frame.rear - s.tipAxis.x);
-        inertia = Math.max(C * C, inertia - arm ** 2 + offset ** 2);
-        arm = offset;
-      }
+      // 滑靴和悬挂共同着地时，阻尼吸收压缩与回弹的角动量。
+      if (s.tipAxis?.brace) s.tipV *= Math.exp(-dt * T.SETTLE_TILT_RESPONSE);
       const gravity = SA.Phys.GRAVITY / SA.Phys.PX_M;
       const angle = s.tip - sign * (isP(s) ? 1 : -1) * Math.atan(s.kw || 0);
       s.tipV += dt * gravity * (height * Math.sin(angle) - arm * Math.cos(angle)) / inertia;
@@ -801,6 +873,8 @@ SA.Battle = (() => {
     }
   }
   const offWheels = s => s.tip > 0.45;
+  // 坡上前撑时，带载的履带仍可倒出。开火、换面和冲撞沿用原来的倾角限制。
+  const lostGrip = s => offWheels(s) && !(s.tipAxis?.brace && s.support?.coverage > 0);
   // 坡度与刚体翻转共同构成姿态；平放坐标和世界坐标的正反变换共用同一角度与支点。
   const tiltOf = (s) => Math.atan(s.kw || 0) - (isP(s) ? 1 : -1) * (s.tipAxis?.sign ?? 1) * s.tip;
   const poseOffset = (s) => (s.chassisId === 'biped' ? 24 * s.crouch - s.airHeight : 0) - s.tipLift;
@@ -1540,7 +1614,8 @@ SA.Battle = (() => {
     s.recoil += horizontal;
     if (push && !B.opening && s.chassisId !== 'biped' && s.frame.nose && !offWheels(s)) {
       const [px, py] = w.m.piv || [HALF, HALF];
-      const arm = (K.ROWS - w.r) * C - py, along = w.c * C + px - s.frame.rear;
+      const axis = s.tipAxis && pitchAxis(s);
+      const arm = (K.ROWS - w.r) * C - py - (axis?.height || 0), along = w.c * C + px - (axis?.x ?? s.frame.rear);
       const torque = arm * Math.cos(elevation) - along * Math.sin(elevation);
       // 小炮的短促反冲优先被炮架和悬挂吸收。达到标准直射炮的冲量后，完整传给车体。
       const transfer = Math.min(1, w.m.kick / M.cannon.kick);
@@ -1680,7 +1755,7 @@ SA.Battle = (() => {
   };
   // 动力有余量仍可能因整车超出供能上限而停驶，使用与逐帧驾驶相同的重量和限速公式。
   const canDrive = (s, water = s.water) => {
-    if (s.dead || offWheels(s) || s.speed <= 0 || s.armorSpeedFactor <= 0) return false;
+    if (s.dead || lostGrip(s) || s.speed <= 0 || s.armorSpeedFactor <= 0) return false;
     const supply = availablePower(s);
     return supply > s.equip && SA.V.powerFactors(s.equip + SA.Phys.driveKw(s.dryKg + water, s.speed), supply).speed > 0;
   };
@@ -2211,7 +2286,7 @@ SA.Battle = (() => {
     // 收绳解除时把已有分量留在实际惯性里，由原 drive 自然制动/加速；不能在断绳帧直接扣掉它。
     const roadVx = s.vx, pull = s.tetherPullVx || 0, previousPull = pull ? s.appliedTetherVx || 0 : 0;
     s.vx -= previousPull;
-    let dir = s.dead || offWheels(s) || s.crouch > 0 || s.jumpCharge > 0 ? 0 : s.dir;
+    let dir = s.dead || lostGrip(s) || s.crouch > 0 || s.jumpCharge > 0 ? 0 : s.dir;
     if (s.chassisId === 'biped' && (s.crouch > 0 || s.jumpCharge > 0)) s.vx = 0;
     s.spooling = false;
     // 换向时制动与蓄汽并行。即便低帧率下单帧刹过了零点，也一定先停稳，再用牵引力反向。
@@ -2464,8 +2539,7 @@ SA.Battle = (() => {
     if (advance > 0) {
       const resist = pushResistance(a, d);
       const gain = q.impulse * advance * Math.min(1, resist * 1.15);
-      d.tipV += gain;
-      d.scoopLift = (d.scoopLift || 0) + gain;
+      pitchImpulse(d, gain, 'scoopLift');
       B.scoopSpent = true;
     }
     const release = clamp((t - stroke) / 0.26, 0, 1);
@@ -2492,8 +2566,7 @@ SA.Battle = (() => {
       if (!limit.stable) {
         const driveForce = (0.75 + Math.min(1.1, (ratio - 1) * 0.9)) * Math.max(0.4, a.power);
         const torque = dt * driveForce * 2.15 * resist * (dm.height / Math.max(C, dm.arm));
-        d.tipV += torque;
-        d.scoopLift = (d.scoopLift || 0) + torque;
+        pitchImpulse(d, torque, 'scoopLift');
         return;
       }
     }
@@ -2508,14 +2581,12 @@ SA.Battle = (() => {
     if (ramming) {
       const dv = closing * a.mass / (a.mass + d.mass);
       const impulse = dv * lever / dm.inertia * clamp((ratio - 1) * 0.95, 0.25, 1.35) * resist;
-      d.tipV += impulse;
-      d.impactLift = (d.impactLift || 0) + impulse;
+      pitchImpulse(d, impulse, 'impactLift');
     } else if (pushing) {
       // 参战副本的底盘基准速度是 speed，按实时供能折算推力。车间的 topSpeed 不在战斗副本上。
       const pushAcc = clamp(a.speed * a.power / 110, 0.35, 1.35) * clamp((ratio - 1) * 1.1, 0.2, 1.4);
       const torque = dt * pushAcc * lever * 28 / dm.inertia * resist;
-      d.tipV += torque;
-      d.impactLift = (d.impactLift || 0) + torque;
+      pitchImpulse(d, torque, 'impactLift');
     }
   }
   // 高速撞上远重于自己的迎面车辆时，车头受到的反冲绕后接地点抬头。
@@ -2528,8 +2599,7 @@ SA.Battle = (() => {
     const lever = Math.min(height, (K.ROWS - row - 0.5) * C);
     const dv = closing * other.mass / (s.mass + other.mass);
     const impulse = dv * lever / inertia;
-    s.tipV += impulse;
-    s.impactLift = (s.impactLift || 0) + impulse;
+    pitchImpulse(s, impulse, 'impactLift');
   }
 
   function collidePair(dt, p = B.p, e = B.e) {
@@ -3437,12 +3507,10 @@ SA.Battle = (() => {
     // 同帧的角冲量合并后，先扣除压缩一次悬挂可吸收的能量。轮架已经离地时不能再次减震。
     // 低炮台的小反冲只表现为炮架回弹，高炮台或多炮齐射则有余力抬起整台车。
     if (s.kickMoment) {
-      const { inertia } = moments(s), omega = s.kickMoment / inertia;
+      const { inertia } = pitchMoments(s), omega = s.kickMoment / inertia;
       const travel = M[s.chassisId]?.susp?.up || 0;
-      const before = s.tipV;
-      if (s.tip) s.tipV += omega;
-      else if (omega > 0) s.tipV += Math.sqrt(Math.max(0, omega * omega - 2 * SA.Phys.GRAVITY / SA.Phys.PX_M * travel / inertia));
-      if (s.tipV > before) s.recoilLift = (s.recoilLift || 0) + (s.tipV - before);
+      if (s.tip) pitchImpulse(s, omega, 'recoilLift');
+      else if (omega > 0) pitchImpulse(s, Math.sqrt(Math.max(0, omega * omega - 2 * SA.Phys.GRAVITY / SA.Phys.PX_M * travel / inertia)), 'recoilLift');
       s.kickMoment = 0;
     }
     // 同时击发只消耗一次地面附着余量。超出部分带动车架滑退，下一帧继续由正常刹车和地形收速。
