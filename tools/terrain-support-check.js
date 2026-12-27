@@ -1,0 +1,389 @@
+// 干土接地与抢停回放。真实油门、制动、关节、火控和伤害均由战斗循环推进。
+// 运行 node tools/terrain-support-check.js。浏览器用 ?feel=2&terrain=short 重走半格断口。
+'use strict';
+const assert = require('node:assert/strict');
+const { lab } = require('./terrain-check');
+const mid = 640, dt = 1 / 60;
+const rounded = x => Math.round(x * 1000) / 1000;
+const median = xs => {
+  const a = xs.slice().sort((a, b) => a - b);
+  if (!a.length) return null;
+  return rounded((a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2);
+};
+
+// 轻车沿用原试驾。重车用一档动力拖动水箱、重炮和两节四足或四节履带，保留较低的功重比。
+function vehicle({ SA, rig }, quad, heavy) {
+  if (!heavy) return rig(quad);
+  const base = quad ? [[10, 4, 'quad'], [10, 8, 'quad']] : [4, 6, 8, 10].map(c => [10, c, 'track']);
+  const parts = [...base, [8, 4, 'water'], [8, 6, 'boiler'], [8, 8, 'boiler_s'], [8, 9, 'cannon_heavy'],
+    [7, 6, 'helmet'], [7, 7, 'plate'], [7, 8, 'plate']];
+  return SA.V.fromCells('', parts.map(p => [0, ...p, 1]));
+}
+
+// 横坐标始终以车架中心为基准。右起组使用敌方实车，交换朝向和车位，不能仅镜像输入。
+function drive(env, field, car, dir, seed, from, reverse = false) {
+  const { start, debug, rig } = env, spare = rig(false);
+  const b = start(field, dir > 0 ? car : spare, dir > 0 ? spare : car, seed);
+  const side = dir > 0 ? 'p' : 'e', s = b[side], gap = b.ter.gaps[0];
+  debug.place(side, mid + dir * from);
+  let turned = !reverse, bridge = 0, down = 0, unstable = 0, last = s.yo, jump = 0, wobble = 0;
+  const locks = new Map();
+  b.replayDriver = a => { if (a === s) a.dir = turned ? dir : -dir; };
+  for (let frame = 1; frame <= 900; frame++) {
+    if (!turned && dir * (s.pivX - mid) <= 0) turned = true;
+    debug.step(dt);
+    const h = s.support;
+    assert(h && !s.dead, '完好底盘不应失去全部支撑');
+    let loads = 0, moment = 0, inside = false;
+    for (const p of h.points) {
+      if (!p.load) { locks.delete(p); continue; }
+      assert(!p.swing && !p.air && Math.abs(b.ter.at(p.x) - p.y) < 1e-6, '悬空或穿土的脚轮参与承重');
+      if (p.spec) {
+        if (locks.has(p)) assert.equal(p.x, locks.get(p), '承重脚滑移');
+        locks.set(p, p.x);
+        const offsets = s.gnd[p.key], [x, lift] = offsets.feet[p.index];
+        assert(Math.abs(x) <= 24.01 && lift === 0 && offsets[p.index] <= p.spec.extension(p.index, x) + 0.01);
+      }
+      const margin = p.spec?.r || 0;
+      if (gap && p.x + margin > gap.left + 1e-6 && p.x - margin < gap.right - 1e-6) inside = true;
+      loads += p.load; moment += p.load * (p.x - h.com);
+    }
+    assert(Math.abs(loads - 1) < 1e-6 && h.coverage >= 0 && h.coverage <= 1, '载荷或接地比例不守恒');
+    if (h.stable) assert(Math.abs(moment) < 1e-5, '承重力矩失衡');
+    jump = Math.max(jump, Math.abs(last - s.yo)); last = s.yo;
+    if (inside) down++;
+    if (gap && !h.stable && Math.abs(s.pivX - mid) < (gap.right - gap.left) / 2 + 60) unstable++;
+    if (gap && h.lo <= gap.left && h.hi >= gap.right && h.stable && !inside) bridge++;
+    if (Math.abs(s.pivX - mid) < 48) wobble = Math.max(wobble, Math.abs(s.kw));
+    if (turned && dir * (s.pivX - mid) >= 168) return { frame, bridge, down, unstable, jump, wobble };
+  }
+  assert.fail(JSON.stringify({ field, dir, seed, from, reverse, x: s.pivX, speed: s.vx }));
+}
+
+function escape(env) {
+  const rows = [];
+  for (const quad of [false, true]) for (const heavy of [false, true]) {
+    const v = vehicle(env, quad, heavy), stats = env.SA.V.stats(v);
+    assert(stats.canDeploy, stats.problems.join('、'));
+    for (const field of ['ridge', 'short', 'quarry', 'wide', 'deep']) for (const dir of [1, -1]) {
+      const tests = [];
+      for (let i = 0; i < 10; i++) {
+        // 原地静起四次，其余交换冲入距离和反向前的助跑距离，走不同的换脚相位。
+        const from = i % 3 === 0 ? 0 : i % 3 === 1 ? -210 - 4 * i : 40 + i;
+        const r = drive(env, field, v, dir, 41 + i, from, from > 0);
+        if (field === 'short' && quad && !heavy && from < 0) {
+          assert(r.bridge > 8 && !r.down && !r.unstable, '轻四足跨岸时有承重脚踏进了沟');
+          assert(r.wobble < 0.035, '跨岸时车头仍明显下沉');
+        }
+        tests.push(r);
+      }
+      rows.push([field, quad ? '四足' : '履带', stats.weight, dir, tests.length,
+        Math.max(...tests.map(r => r.frame)), rounded(Math.max(...tests.map(r => r.jump)))]);
+    }
+  }
+  return rows;
+}
+
+// 岸坡固定十二像素，深八像素。每次加宽四分之一格，连续穿越期间不能有承重脚踏进沟内。
+function spanLimit(env) {
+  const { SA, rig, g } = env, v = rig(true), samples = [];
+  for (let w = 0.5; w <= 2.5; w += 0.25) {
+    const field = SA.Terrain.quarry(w, 1 / 6, 0.25);
+    const both = [1, -1].map(dir => {
+      let success = 0;
+      for (let i = 0; i < 10; i++) {
+        const r = drive(env, field, v, dir, 41 + i, -180 - 5 * i);
+        if (r.bridge && !r.down && !r.unstable) success++;
+      }
+      return success;
+    });
+    samples.push([w * g, ...both]);
+  }
+  assert.deepEqual(samples[0], [g / 2, 10, 10]);
+  assert.deepEqual(samples.at(-1), [2.5 * g, 0, 0]);
+  return samples;
+}
+
+// 同一局不重建脚态。每驶过一次断口就松手停稳，留出时间让摆腿归位，再向反方向驶回。
+function crossings({ debug, start, rig }, dir) {
+  const v = rig(true), spare = rig(false), side = dir > 0 ? 'p' : 'e';
+  const b = start('short', dir > 0 ? v : spare, dir > 0 ? spare : v), s = b[side];
+  const gap = b.ter.gaps[0], locks = new Map();
+  debug.place(side, mid - dir * 135);
+  let go = dir, turns = 0, brakes = 0, bridge = false;
+  b.replayDriver = a => { if (a === s) a.dir = brakes ? 0 : go; };
+  for (let frame = 0; frame < 5400 && !b.done && turns < 10; frame++) {
+    debug.step(dt);
+    const h = s.support;
+    assert(h?.points.some(p => p.load), '四脚都没有支撑');
+    if (Math.abs(s.pivX - mid) < 72) assert(h.stable, '跨岸换脚时重心越界');
+    if (h.lo < gap.left && h.hi > gap.right && h.stable) bridge = true;
+    for (const p of h.points) {
+      if (!p.load) { locks.delete(p); continue; }
+      if (locks.has(p)) assert.equal(locks.get(p), p.x, '往返时承重脚滑移');
+      locks.set(p, p.x);
+      assert(p.x + p.spec.r <= gap.left + 1e-5 || p.x - p.spec.r >= gap.right - 1e-5, '脚掌压到缺口');
+    }
+    if (!brakes && (s.pivX - mid) * go >= 80) brakes = 1;
+    if (brakes && !s.vx && ++brakes > 10) {
+      assert(bridge, '整趟没有同时站在两岸');
+      go *= -1; brakes = 0; turns++; bridge = false;
+    }
+  }
+  assert.equal(turns, 10);
+  return turns;
+}
+
+// 人造碎齿只用于验证完全失足。每段六像素，短于脚掌，支撑器不得凭空给出牵引或固定高度。
+function unsupported({ SA, debug, start, rig }) {
+  const spec = SA.Terrain.quarry(0, 0);
+  const teeth = Array.from({ length: 81 }, (_, i) => [19 + i / 8, i % 2 / 32]);
+  spec.profile = [[0, 0], [18, 0], ...teeth, [30, 0], [48, 0]];
+  const b = start(spec, rig(true), rig(false)), s = b.p;
+  debug.place('p', mid);
+  assert(s.support.air && !s.support.coverage && s.support.points.every(p => !p.load && p.wait));
+  s.yo = 0;
+  debug.step(dt);
+  assert(s.yo > 0 && s.yo < 1, '全脚悬空后没有从静止下落');
+  debug.step(1);
+  assert(Math.abs(s.yo - (21 - 1.5)) < 0.01 && !s.support.coverage, '腹板未在最高齿处托底');
+  debug.place('p', mid - 480);
+  debug.step(0.5);
+  assert(s.support.stable && s.support.coverage === 1 && Math.abs(s.yo) < 0.01);
+}
+
+// 在真实伤害刷新前后比对承重脚。两节底盘失去前节和后节的倾覆方向必须相反。
+function damage(env) {
+  const { debug, start, rig, SA } = env;
+  const base = s => {
+    const mods = [];
+    SA.V.each(s.v, (c, r, k) => { if (c.id === s.chassisId) mods.push([r, k]); });
+    return mods;
+  };
+  for (const dir of [1, -1]) {
+    const v = vehicle(env, true, true), side = dir > 0 ? 'p' : 'e';
+    const b = start('short', dir > 0 ? v : rig(false), dir > 0 ? rig(false) : v), s = b[side];
+    debug.place(side, mid - dir * 400);
+    b.replayDriver = z => { if (z === s) z.dir = dir; };
+    debug.step(0.95);
+    const [rear, front] = base(s);
+    const locks = s.support.points.filter(p => p.load && p.key === front.join(',')).map(p => [p, p.x]);
+    assert(locks.length);
+    debug.damage(side, ...rear, 'body', 10000);
+    debug.step(dt);
+    assert.equal(s.runningGear.feet.length, 4);
+    for (const [p, x] of locks) assert(s.support.points.includes(p) && p.load && p.x === x, '幸存脚被重置');
+  }
+  for (const quad of [false, true]) for (const sign of [1, -1]) {
+    const b = start('quarry', vehicle(env, quad, true), rig(false));
+    debug.place('p', sign > 0 ? 900 : 428);
+    const mods = base(b.p);
+    if (sign < 0) mods.reverse();
+    for (const pos of mods.slice(0, mods.length / 2)) debug.damage('p', ...pos, 'body', 10000);
+    debug.step(dt);
+    const h = b.p.support;
+    assert(!h.stable && h.coverage < 1 && h.offset * sign < 0);
+    debug.step(3);
+    assert(b.p.dead && b.p.events.tipped && b.p.tipAxis.sign === sign, '失去半边支撑后未绕承重边倾覆');
+  }
+}
+
+// 按绘制使用的真实两段骨长独立验算髋到踝的距离。马腿扣掉旋转的末节，龙腿扣掉后伸的跗骨。
+// 近排髋高十像素，远排整体上移三像素，两排到各自脚底的垂直距离都是三十八像素。
+function checkJoints(key, p, x, y, lift) {
+  const bones = { gren: [17, 19, 4.6], pedrail: [16, 21, 5.6], knight: [14, 18, 5],
+    anchor: [15, 16, 8.5], gothic: [19, 22, 4.4], dragon: [16, 13, 12.5], centaur: [15, 13, 4.8] }[key];
+  if (!bones) return;
+  const [a, b, ankle] = bones;
+  let dx = p.spec.x[p.index] + x - [22, 74, 24, 76][p.index], dy = 38 + y - ankle;
+  if (key === 'dragon') dx -= 6;
+  if (key === 'centaur') {
+    const fold = Math.min(1, lift / 5), angle = p.index % 2 ? -0.04 + fold * 0.95 : 0.12 + fold * 0.55;
+    dx += 11 * Math.sin(angle) - 1.2 - 1.5 * fold;
+    dy += 1.4 * fold - 11 * Math.cos(angle);
+  }
+  const d = Math.hypot(dx, dy);
+  assert(d <= a + b + 0.01 && d >= Math.abs(a - b), key + ' 关节越界 ' + d);
+}
+
+// 逐款跑过两个坡口及断沟，把给精灵的局部姿态投回世界，验证脚底净空和承重点。
+function variants({ debug, start, rig, SA }) {
+  const looks = SA.LEGLAB.Q6.SET;
+  for (const { key, mt } of looks) for (const dir of [1, -1]) {
+    const items = [];
+    SA.V.each(rig(true), (c, r, k) => items.push([0, r, k, c.id, mt]));
+    const v = SA.V.fromCells('', items);
+    SA.V.each(v, c => { if (c.id === 'quad') c.look = key; });
+    assert(SA.V.stats(v).canDeploy, key);
+    const side = dir > 0 ? 'p' : 'e', foe = dir > 0 ? 'e' : 'p';
+    const b = start('short', dir > 0 ? v : rig(false), dir > 0 ? rig(false) : v), s = b[side];
+    debug.place(side, mid - dir * 1000);
+    debug.place(foe, mid + dir * 1180);
+    const goals = new Map();
+    b.replayDriver = z => { if (z === s) z.dir = dir; };
+    for (let i = 0; i < 2400 && dir * (s.pivX - mid) < 1000; i++) {
+      debug.step(dt);
+      assert(s.support?.points.some(p => p.load), key + ' 缺少承重脚');
+      const co = 1 / Math.hypot(1, s.kw), center = (s.frame.nose + s.frame.rear) / 2;
+      for (const p of s.support.points) {
+        const pose = s.gnd[p.key], [x, lift] = pose.feet[p.index], y = pose[p.index] - lift;
+        checkJoints(key, p, x, y, lift);
+        const arm = dir * (p.local + x - center);
+        const px = s.pivX + (arm - s.kw * y) * co, py = 648 + s.yo + (y + s.kw * arm) * co;
+        assert(py <= b.ter.at(px) + 0.1, key + ' 脚底穿地');
+        if (p.load) assert(Math.hypot(px - p.x, py - p.y) < 0.02 && !p.swing && !p.air, key + ' 脚位偏离承重点');
+        if (p.swing) goals.set(p, p.to);
+        else {
+          if (!p.wait && goals.has(p)) assert(Math.abs(p.x - goals.get(p)) < 1e-5, key + ' 着地时更换落点');
+          goals.delete(p);
+        }
+      }
+    }
+    assert(dir * (s.pivX - mid) >= 1000, key + ' 没有走出两侧外坡');
+  }
+  return looks.length;
+}
+
+// 保持原换面映射，连续十次倒车。世界中的弹与脚都不能被重新摆放或重复结算。
+function corners(env) {
+  const { debug, rig, start } = env, b = start('short', rig(true), rig(false));
+  b.p.isAI = false;
+  b.keys.left = true;
+  let hits = 0;
+  b.onEvent = type => { if (type === 'impact') hits++; };
+  for (let i = 0; i < 10; i++) {
+    const edge = b.bounds.left;
+    for (let n = 0; n < 1200 && !b.cam.hold && !b.done; n++) debug.step(dt);
+    assert(b.cam.hold && !b.cam.turn, '未到换面等待区 ' + i + ' / ' + b.t);
+    debug.step(0.2);
+    const x = b.p.pivX, enemyX = b.e.pivX, stance = b.p.support.points.map(p => p.x);
+    const gun = b.p.weapons[0];
+    const sh = { x, y: 520, vx: 120, vy: 110, g: 0, from: b.p, to: b.e, weapon: gun.m,
+      weaponCell: gun.cell, big: true, dmg: 1 };
+    b.shots.push(sh);
+    for (let n = 0; n < 20 && !b.cam.turn; n++) debug.step(dt);
+    assert(b.cam.turn && b.bounds.left <= edge - 640);
+    assert(Math.abs(b.p.pivX - x) < 0.1 && b.e.pivX === enemyX, '换面挪动车架');
+    assert.equal(b.ter.at(edge - 1), b.ter.at(edge + 1));
+    assert.equal(b.ter.segment(edge - 1).slope, b.ter.segment(edge + 1).slope);
+    assert(Math.abs(b.p.kw) < 1e-6 && Math.abs(b.p.yo) < 1e-6);
+    assert.deepEqual(b.p.support.points.map(p => p.x), stance, '换面挪动锁足');
+    const shellX = sh.x;
+    debug.step(0.5);
+    assert(b.shots.includes(sh) && Math.abs(sh.x - shellX - 60) < 1e-5);
+    debug.step(0.65);
+    assert.equal(b.cam.side, (i + 1) % 4);
+    assert(!b.cam.turn && !b.shots.includes(sh));
+    assert.equal(hits, i + 1);
+    assert(b.cam.x <= b.p.pivX && b.cam.x + b.cam.w >= enemyX);
+  }
+  return b.p.events.corner;
+}
+
+// 一节履带与一节四足的质量只差五十公斤。上装与重心横向排列相同，侧挂用实装测距棱镜
+// 在收圈后消除随机偏弹，另留普通瞄具对照。首发后立即继续前进半格，避免失手机会被无限等待放大。
+function opening(env, field, dir, quad, seed, stop, lens) {
+  const { debug, g, part, start, SA } = env;
+  const cells = [quad ? [10, 5, 'quad'] : [10, 6, 'track'], [8, 6, 'boiler_s'], [8, 7, 'helmet'],
+    [9, 7, 'cannon_s'], [6, 6, 'water'], [5, 6, 'plate'], [5, 7, 'plate']].map(p => [0, ...p, 2]);
+  if (lens) cells.push([1, 5, 6, 'boss_lens', 4]);
+  const v = SA.V.fromCells('', cells);
+  const foe = SA.V.fromCells('', [[10, 6, 'track'], [10, 8, 'track'], [8, 6, 'boiler'], [8, 8, 'cockpit'],
+    [7, 9, 'mg_s']].map(p => [0, ...p, 2]));
+  assert(SA.V.stats(v).canDeploy && SA.V.stats(foe).canDeploy);
+  const b = start(field, dir > 0 ? v : foe, dir > 0 ? foe : v, seed);
+  const side = dir > 0 ? 'p' : 'e', opponent = dir > 0 ? 'e' : 'p', s = b[side];
+  debug.place(side, mid - dir * g);
+  debug.place(opponent, mid + dir * 12 * g);
+  const aim = part(opponent, 'cockpit').xy, distance = () => dir * (s.pivX - mid);
+  let release, first, hit, rested, pitch = 0;
+  b.replaySeat = s;
+  b.replayDriver = z => {
+    if (z !== s) return;
+    b.aim = aim;
+    z.sel = 'cannon_s';
+    z.dir = release == null || (first && distance() < g / 2) ? dir : 0;
+    z.fireHeld = release != null;
+  };
+  b.onEvent = (type, data, t) => {
+    if (type === 'fire' && !first) { first = t; pitch = s.kw; }
+    if (type === 'impact' && data.car && data.damage > 0 && !hit) hit = t;
+  };
+  for (let i = 0; i < 720 && !hit && !b.done; i++) {
+    if (release == null) {
+      // 抢停位置只由本次四足首次实踏远岸的那一帧确定。另三车都在同一车架坐标松手。
+      if (stop == null ? s.support.stable && s.support.points.some(p => p.load &&
+        dir * (p.x - mid) >= g / 4 + p.spec.r - 1e-6) : distance() >= stop - 1e-6) release = distance();
+    }
+    debug.step(dt);
+    if (release != null && !first && !s.vx && rested == null) rested = distance();
+  }
+  assert(release != null && first, '抢停后未发射');
+  return { release, first, hit, rested, pitch, mass: s.mass };
+}
+
+function firstImpact(env, dir, late, lens) {
+  const delta = [], advantage = [], flat = [], quadTimes = [], trackTimes = [];
+  let earlier = 0;
+  for (let seed = 41; seed <= 50; seed++) {
+    const early = opening(env, 'short', dir, true, seed, null, lens);
+    const q = late ? opening(env, 'short', dir, true, seed, early.release + 18, lens) : early;
+    const t = opening(env, 'short', dir, false, seed, q.release, lens);
+    const fq = opening(env, 'flat', dir, true, seed, q.release, lens);
+    const ft = opening(env, 'flat', dir, false, seed, q.release, lens);
+    assert(Math.abs(q.mass - t.mass) < 0.051 && Math.abs(q.release - t.release) < 2);
+    if (!late && lens) {
+      assert(Math.abs(q.rested) < env.g / 4 && Math.abs(q.pitch) < 0.005);
+      assert(Math.abs(t.pitch) > 0.05, '短履带未进入沟岸');
+    }
+    if (!q.hit || !t.hit || !fq.hit || !ft.hit) continue;
+    const d = t.hit - q.hit, diff = d - (ft.hit - fq.hit);
+    if (d > 0.5 && diff > 0) earlier++;
+    quadTimes.push(q.hit); trackTimes.push(t.hit);
+    delta.push(d); flat.push(ft.hit - fq.hit); advantage.push(diff);
+  }
+  assert.equal(delta.length, 10, '抢停、晚松手和无棱镜对照均须十组四车命中');
+  if (lens) assert(late ? earlier < 8 : earlier >= 8, '主动抢停与晚松手没有形成可复现差别');
+  return { dir, late, lens, paired: delta.length, earlier, quad: median(quadTimes), track: median(trackTimes),
+    delta: median(delta), flat: median(flat), net: median(advantage) };
+}
+
+// 用同一架四足连续驶过，驾驶席始终瞄着对面不动的驾驶舱。只测实际炮管偏离瞄线的累计时长。
+function alignment(env, field, dir) {
+  const { SA, debug, start, rig, part } = env;
+  const v = rig(true), foe = SA.V.fromCells('', [[10, 6, 'track'], [10, 8, 'track'], [8, 6, 'boiler'],
+    [8, 8, 'cockpit'], [7, 9, 'mg_s']].map(p => [0, ...p, 2]));
+  const b = start(field, dir > 0 ? v : foe, dir > 0 ? foe : v);
+  const side = dir > 0 ? 'p' : 'e', opponent = dir > 0 ? 'e' : 'p', s = b[side];
+  debug.place(side, mid - 220 * dir);
+  debug.place(opponent, mid + 264 * dir);
+  const aim = part(opponent, 'cockpit').xy, i = s.weapons.findIndex(w => w.cell.id === 'cannon_s');
+  b.replaySeat = s;
+  b.replayDriver = a => { if (a === s) { a.dir = dir; b.aim = aim; a.sel = 'cannon_s'; } };
+  let lost = 0, error = 0;
+  for (let frame = 0; frame < 600 && dir * (s.pivX - mid) < 72; frame++) {
+    debug.step(dt);
+    if (Math.abs(s.pivX - mid) > 72) continue;
+    const { aim: goal } = debug.trace(side, i, ...aim);
+    const delta = Math.abs(goal.a - s.elev[s.weapons[i].key]);
+    if (delta > 0.5) lost++;
+    error = Math.max(error, delta);
+  }
+  return { seconds: rounded(lost * dt), degrees: rounded(error) };
+}
+
+if (require.main === module) {
+  const env = lab(), journeys = escape(env), widths = spanLimit(env), turns = corners(env);
+  const impacts = [], aim = [], repeat = [1, -1].map(dir => crossings(env, dir));
+  damage(env);
+  unsupported(env);
+  const looks = variants(env);
+  for (const dir of [1, -1]) {
+    const short = alignment(env, 'short', dir), normal = alignment(env, 'quarry', dir);
+    assert(short.seconds < normal.seconds && short.degrees < normal.degrees);
+    aim.push({ dir, short, normal });
+    for (const [late, lens] of [[false, true], [true, true], [false, false]]) impacts.push(firstImpact(env, dir, late, lens));
+  }
+  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, turns, repeat, looks, aim, impacts }));
+}
+module.exports = { vehicle, drive, median, opening, alignment };

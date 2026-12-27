@@ -197,6 +197,20 @@ SA.TerrainArt = (() => {
       if (y >= floor + 200) break;
     }
   }
+  // 车道后缘跟随真实轮廓起伏。双辙、赭土与少量碎石按世界像素取样，不使用战斗随机源。
+  function dirtLane(lx, x, top, sl, put) {
+    for (let d = -23; d <= 0; d++) {
+      const grain = hash(x >> 1, d);
+      let col = d === -23 ? '#504331' : d === -22 ? '#9c815a' : d < -18 ? '#746044' : '#856746';
+      if (d === -14 || d === -5) col = grain < 0.24 ? '#694c33' : '#59422f';
+      else if (d === -13 || d === -4) col = '#a58557';
+      else if (d === 0) col = sl > 1 ? '#b08a55' : '#c69e65';
+      else if (grain < 0.035) col = '#705339';
+      else if (grain > 0.982) col = '#ac8f65';
+      put(lx, top + d, col);
+    }
+  }
+
   function profileTiles(ground, len, H, o = {}, tw = 1280) {
     const gy = (x) => ground[Math.max(0, Math.min(len, x))];
     const within = (list, x) => (list || []).find(r => x >= r.x0 && x <= r.x1);
@@ -223,6 +237,7 @@ SA.TerrainArt = (() => {
           else col = soil(x, y, nat);
           if (col) put(lx, y, col);
         }
+        if (o.lane) dirtLane(lx, x, top, sl, put);
         // 驼背桥：桥身砖拱，拱洞里是暗处和运河水
         if (bridge) {
           const mid = (bridge.x0 + bridge.x1) / 2, half = (bridge.x1 - bridge.x0) / 2, span = half * 0.62, archTop = bridge.water - 30;

@@ -3654,12 +3654,12 @@ SA.SPR = (() => {
       pn.flush(ctx);
     },
     // 四足整件 4×2（96×48，tools/chassis-lab.html 的画法）：一整块蜘蛛甲壳 + 四条腿，后腿往后张、前腿往前张，对角两条同相大步交替。
-    // ga = 步态角档（12 档一圈），sd = 步幅（世界像素），g4 = 四只脚的悬挂伸缩 [近后, 近前, 远后, 远前]（战斗 settle() 按 contactPts 算）
+    // ga = 步态角档（12 档一圈），sd = 步幅，g4 = 悬挂伸缩，feet = 锁足时的局部横移与抬高。
     quad(x, y, o) {
       const Q6 = SA.LEGLAB.Q6, pn = penFor(ctx.canvas), e = Q6.BY_KEY[o.lk] || Q6.BY_KEY[QUAD_LOOK()[(o.st || 1) - 1]];
       // 首尾相连的多件四足：相邻两件步态差半圈（像蜈蚣一样一节一节往前传）
       Q6.draw(pn, x, y, e, { mv: !!o.mv, a: (o.ga || 0) / 12 * Math.PI * 2 + (o.odd ? Math.PI : 0), stride: o.sd || 14, bd: o.bd || 0,
-        g: o.g4 || [0, 0, 0, 0], top: !!o.top, t: (o.tt || 0) / 2 }, o.part || undefined);
+        g: o.g4 || [0, 0, 0, 0], feet: o.feet, top: !!o.top, t: (o.tt || 0) / 2 }, o.part || undefined);
       pn.flush(ctx);
     },
   };
@@ -3673,7 +3673,7 @@ SA.SPR = (() => {
   };
 
   // ---------- 缓存：量化参数 → 离屏精灵 ----------
-  const cache = new Map(), CACHE_LIMIT = 800;
+  const cache = new Map(), CACHE_LIMIT = 800, footCache = new Map();
   const TOP = 16;
   const BOT = 14;   // 精灵底下留的空：悬挂伸长时轮子 / 脚落到格子下面也画得下
   const LEFT = 16;  // 精灵左边留的空：蜘蛛腿往后张的脚伸到格子外面也画得下
@@ -3693,13 +3693,13 @@ SA.SPR = (() => {
     if (r && q.connR) q.gR = r;
   }
   // 腿式底盘分别缓存近、远两层。只保留本层能画到的接地点，完整预览仍使用全部脚位。
-  // 先按 2px 量化，全零与平地共用同一键。机壳不接地，腾空的双足也不跟随地面。
-  function legGround(values, part) {
+  // 旧步态按 2px 量化，锁足按 1px 量化，全零与平地共用同一键。机壳不接地，腾空的双足也不跟随地面。
+  function legGround(values, part, step = 2) {
     if (!values || part === 'shell') return;
     const half = values.length / 2, end = part === 'near' || part === 'legs' ? half : values.length;
     let ground;
     for (let i = part === 'far' ? half : 0; i < end; i++) {
-      const offset = Math.round((values[i] || 0) / 2) * 2;
+      const offset = Math.round((values[i] || 0) / step) * step;
       if (offset) (ground ||= new Array(values.length).fill(0))[i] = offset;
     }
     return ground;
@@ -3743,14 +3743,21 @@ SA.SPR = (() => {
         if (stage === 2 && o.rn > 1) { q.ri = o.ri; q.rn = o.rn; }
         trackOffsets(q, o, stage);
         break;
-      case 'quad': {   // 整件四足：步态角 12 档、步幅 4px 一档、四只脚的悬挂 2px 一档
+      case 'quad': {   // 整件四足：步态角 12 档、步幅 2px 一档。独立落脚只量化到局部整像素
         const A = o.gait || 0;
         q.mv = !!o.moving; q.ga = q.mv ? ((Math.round(A / (Math.PI * 2 / 12)) % 12) + 12) % 12 : 0; q.sd = Math.round((o.stride || 14) / 2) * 2;
         q.bd = o.bd || 0; q.part = o.part || null; q.top = !!o.top;
         if (o.look) q.lk = o.look;   // 唯一变体（Q6.SET 的 key），不给就按材料取六档主线
         if (stage >= 6 || o.look) q.tt = Math.floor((o.t || 0) * 2) % 8;   // T6 的彩窗 / 旗帜要随时间动，8 档一轮；其余档不按时间缓存
         if ((o.ri || 0) % 2) q.odd = true;
-        q.g4 = legGround(o.g4, q.part);
+        q.g4 = legGround(o.g4, q.part, o.feet ? 1 : 2);
+        if (o.feet && q.part !== 'shell') {
+          // 近排迈步时复用远排精灵，反之亦然。整件绘制仍保留全部脚位。
+          q.feet = o.feet.map(([x, lift], i) => {
+            if (q.part && (q.part === 'far') !== (i >= 2)) return null;
+            return [Math.round(x), Math.round(lift)];
+          });
+        }
         break;
       }
       case 'biped': {   // 真双足：步态角 12 档、步幅 4px 一档、两只脚的悬挂 2px 一档、陀螺 6 档 / 秒（6 秒一轮）
@@ -3920,11 +3927,12 @@ SA.SPR = (() => {
   // 画布按占格放大：右边留 32px 给伸出去的炮管，左边留 LEFT 给往后张的腿，上面留 TOP 给抬起的炮管，下面留 BOT 给伸长的悬挂
   function sprite(id, q, f = { w: 2, h: 2 }) {
     const key = id + JSON.stringify(q);
-    let cv = cache.get(key);
-    // 利用 Map 的插入顺序保留最近使用的姿态。扫炮口或过坡达到上限后，每张新图只挤出一张冷图。
-    if (cv) cache.delete(key);
+    // 连续落脚姿态单独限量，两个缓存都只在到达上限时淘汰最久未用的那一张。
+    const pool = q.feet ? footCache : cache, limit = q.feet ? 96 : CACHE_LIMIT;
+    let cv = pool.get(key);
+    if (cv) pool.delete(key);
     else {
-      if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
+      if (pool.size >= limit) pool.delete(pool.keys().next().value);
       cv = document.createElement('canvas');
       const pd = padOf(id);
       cv.width = f.w * S + pd.r + pd.l; cv.height = f.h * S + pd.t + (pd.b || BOT);
@@ -3939,7 +3947,7 @@ SA.SPR = (() => {
       if (OVER[id]) { ctx = cv.getContext('2d'); OVER[id](pd.l, pd.t, q); }        // 身份件（铆钉、铭牌、压力表）最后画，颜色不被材质换掉
       if (UNDER[id]) { ctx = cv.getContext('2d'); ctx.globalCompositeOperation = 'destination-over'; UNDER[id](pd.l, pd.t, q); ctx.globalCompositeOperation = 'source-over'; }   // 背景齿轮：垫在最后面
     }
-    cache.set(key, cv);
+    pool.set(key, cv);
     return cv;
   }
   // 腿式底盘的机身（甲壳 / 胯）在精灵里随步态下沉 bd 像素，腿脚不跟着沉：单独画一遍只有机身的 shell，
@@ -4272,7 +4280,8 @@ SA.SPR = (() => {
     const hasQuad = base.some(x => x && x.id === 'quad' && x.hp > 0), bipC = base.findIndex(x => x && x.id === 'biped'), hasBiped = bipC >= 0 && base[bipC].hp > 0;
     const stride = (hasQuad ? SA.LEGLAB.quadStride : SA.LEGLAB.strideFor)(o.speed || 0), gaitA = Math.round(phase / (Math.PI * 2 / 12)) * (Math.PI * 2 / 12);
     const runK = hasBiped && o.moving ? Math.round(SA.LEGLAB.bipedRun(o.speed || 0) * 4) / 4 : 0;   // 真双足：车速快了从走过渡到跑（4 档）
-    const bd = hasQuad ? SA.LEGLAB.quadBob({ mv: !!o.moving, a: gaitA, stride: Math.round(stride / 4) * 4 })
+    // 逐脚支撑已经移动整个车架；旧场按步态下沉，新场的炮口和髋不再额外偏离规则坐标。
+    const bd = o.gnd?.planted ? 0 : hasQuad ? SA.LEGLAB.quadBob({ mv: !!o.moving, a: gaitA, stride: Math.round(stride / 4) * 4 })
       : hasBiped ? SA.LEGLAB.bipedBob({ mv: !!o.moving, a: gaitA, stride: Math.round(stride / 2) * 2, run: runK })
       : amp - Math.round(Math.abs(Math.sin((o.moving ? gfOf(phase) : 0) / 12 * Math.PI * 2)) * amp);
     const isChassis = (id) => SA.MODULES[id].layer === 'chassis';
@@ -4332,6 +4341,7 @@ SA.SPR = (() => {
             punch: o.punch ? (o.punch[`${r},${c}`] || 0) : 0,
             phase, gait: phase, stride, runK, mech: mechRoles[`${r},${c}`], hs: cell.id === 'mech_helm' ? o.helmStyle : undefined,
             g4: cell.id === 'quad' && o.gnd ? o.gnd[`${r},${c}`] || null : null,
+            feet: cell.id === 'quad' ? o.gnd?.[`${r},${c}`]?.feet : null,
             g2: cell.id === 'biped' && o.gnd ? o.gnd[`${r},${c}`] || null : null,
             ...(cell.id === 'biped' ? { crouch: o.crouch, air: o.air, tuck: o.tuck, ls: !!(legParts && legParts.spring.length), lb: !!(legParts && legParts.booster.length) } : {}),
             wL: cell.id === 'biped' && waist(c - 2), wR: cell.id === 'biped' && waist(c + 2),
@@ -4791,7 +4801,7 @@ SA.SPR = (() => {
 
   return {
     PADX, drawModule, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, sponsorPaintSlots, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound, giantLoader,
-    setMatPass: (fn) => { matPass = fn || null; cache.clear(); },
+    setMatPass: (fn) => { matPass = fn || null; cache.clear(); footCache.clear(); },
     useCtx: (c) => { ctx = c; }, R: (...a) => R(...a), disc: (...a) => disc(...a), line: (...a) => line(...a),
   };
 })();

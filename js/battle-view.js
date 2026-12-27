@@ -1537,7 +1537,7 @@ SA.BattleView.create = function createBattleView(api) {
   }
   // 转角把旧路障带离路面。地面贴图不断开，原来这一边的坡、箱子和地雷也不会跟着布景滑动。
   function drawFloor() {
-    if (!(RV && RV.profile())) SA.Scenes.floor(BD, g, B.cam);
+    if (!B.ter?.points && !(RV && RV.profile())) SA.Scenes.floor(BD, g, B.cam);
     const turn = B.cam.turn;
     if (turn) {
       const u = easeIO(turn.t);
@@ -1634,12 +1634,19 @@ SA.BattleView.create = function createBattleView(api) {
       // 地形的世界原点可在画布之外。地表图块惰性生成，车、弹道与特写沿用相同的世界横坐标。
       if (!T.tiles) {
         const heights = Float32Array.from({ length: len + 1 }, (_, x) => T.at(T.x0 + x));
-        T.tiles = SA.TerrainArt.profileTiles(heights, len, H + 32, { lazy: true });
+        T.tiles = SA.TerrainArt.profileTiles(heights, len, H + 32, { lazy: true, lane: true });
+        T.flatTile = SA.TerrainArt.profileTiles(new Float32Array(256).fill(GROUND), 255, H + 32, { lazy: true, lane: true })[0];
       }
       for (const tile of T.tiles) {
         const x = T.x0 + tile.x;
         if (camSees(x + tile.width / 2, tile.width / 2)) g.drawImage(tile.c, x, 0);
       }
+      // 场外和转角展开段都接平路。只遍历镜头内的块，避免多次过弯后沿途补画。
+      const start = B.cam.x - 8, end = B.cam.x + B.cam.w + 8, after = T.x0 + len + 1;
+      for (let x = T.x0 + Math.floor((start - T.x0) / 256) * 256; x < Math.min(T.x0, end); x += 256)
+        g.drawImage(T.flatTile.c, x, 0);
+      for (let x = after + Math.max(0, Math.floor((start - after) / 256)) * 256; x < end; x += 256)
+        g.drawImage(T.flatTile.c, x, 0);
     } else if (len > W && SA.RouteArt) {   // 出征的长路线：切成 1280 宽的块缓存，只画镜头看得到的块
       if (!T.tiles) T.tiles = T.natural && RV ? RV.terrainTiles(T) : SA.RouteArt.terrainTiles(T.ground, T.mud || [], len, H, GROUND);
       // 先用地块宽度判定可见性，避免读取惰性 canvas 时提前生成整条路线。
@@ -4466,25 +4473,29 @@ SA.BattleView.create = function createBattleView(api) {
     if (visualDepth !== 0 && s !== B.p && ((B.allies?.length || 1) > 1 || (B.enemies?.length || 1) > 1)) {
       g.globalAlpha = visualDepth < 0 ? 0.88 : 0.94;
     }
-    const crushY = effectsOn() ? (s._crushY || 0) : 0;
-    const crushJit = effectsOn() && s._crushJitter > 0.05 ? Math.sin(B.t * 95) * s._crushJitter : 0;
-    const crushTilt = effectsOn() ? (s._crushTilt || 0) : 0;
-    g.translate(s.pivX + introDx(s) + crushJit * 0.45, pivY(s) - s.rock * 2 + visualDepth + crushY + crushJit * 0.25);      // 设备分辨率下不取整：爬坡与碾压残骸颠簸平滑移动
+    // 新场贴地姿态已含悬挂和脚位。保留炮管后坐、真实冲击与翻转，不再把整条底链随余震移开。
+    const shakeBody = !s.support && effectsOn();
+    const crushY = shakeBody ? (s._crushY || 0) : 0;
+    const crushJit = shakeBody && s._crushJitter > 0.05 ? Math.sin(B.t * 95) * s._crushJitter : 0;
+    const crushTilt = shakeBody ? (s._crushTilt || 0) : 0;
+    g.translate(s.pivX + introDx(s) + crushJit * 0.45, pivY(s) + (s.support ? 0 : visualDepth - s.rock * 2) + crushY + crushJit * 0.25);
     // 敌车随后会水平镜像。镜像会反转局部水平倾角，先取反才能让车头压上残骸时和玩家车一样抬头。
     g.rotate(tiltOf(s) + (isP(s) ? crushTilt : -crushTilt));
     if (!isP(s)) g.scale(-1, 1);
     // （撞击件往底盘残骸里挤时以前整车高频抖动；挤残骸已不扣血，2026-10-10 用户要求取消）
     // 车头受力后沿各自悬挂回摆，质量小的一侧行程大。只偏转画面，弹道和接触位置不动。
     const pulse = feel.jolt;
-    if (pulse?.crash && effectsOn()) {
+    if (pulse?.crash && shakeBody) {
       const t = B.t + feel.tail - pulse.at, other = isP(s) ? B.e : B.p;
       const recoil = pulse.push * other.mass / (s.mass + other.mass) * Math.sin(31 * t) * (1 - t / pulse.settle) ** 2;
       g.translate(-0.26 * recoil, 0);
       g.rotate(-0.004 * recoil);
     }
-    const fireKick = effectsOn() ? -(s._fireRecoil || 0) : 0;
-    g.translate(w + fireKick, 0);
-    if (!s.tip) g.rotate(clamp((w + fireKick * 0.75) * 0.013, -0.075, 0.075));
+    if (!s.support) {
+      const fireKick = effectsOn() ? -(s._fireRecoil || 0) : 0;
+      g.translate(w + fireKick, 0);
+      if (!s.tip) g.rotate(clamp((w + fireKick * 0.75) * 0.013, -0.075, 0.075));
+    }
     blit(isP(s) ? 'p' : 'e', cvs, -lp, -py, n);
     // 被浇熄的独立炉膛覆为湿煤色，炉门边框与栅条仍清楚，另一座锅炉保持原火色。
     SA.V.each(s.v, (cell, r, c) => {
@@ -7028,7 +7039,7 @@ SA.BattleView.create = function createBattleView(api) {
       hud.sizeWatch = new ResizeObserver(() => { fitPending = true; });
       hud.sizeWatch.observe(hud.dash);
     }
-    let last = performance.now();
+    let last = performance.now(), remainder = 0;
     const mine = B;   // 每场战斗一个循环：换了新的一场，旧循环自己退出
     const modalEl = document.getElementById ? document.getElementById('modal') : document.querySelector?.('#modal');
     let loopErr = 0;
@@ -7063,7 +7074,14 @@ SA.BattleView.create = function createBattleView(api) {
           if (!B.frozen && !paused && !hud.switchLesson && !(RV && RV.hold(dt))) {
             const pauseBefore = feel.pause;
             // 顿帧只冻结画面，完整推进规则时钟，避免命中反馈改变碰撞、弹道和资源结算的确定性。
-            step(dt * (B.trial?.pace ?? 1) * shellPace());
+            // 新场和同场平地对照按相同的六十分之一秒推进，渲染帧不改变换脚或飞行顺序。
+            if (B.ter?.points || B.trial?.terrainTest) {
+              remainder += dt;
+              while (remainder + 1e-9 >= 1 / 60 && !B.done && B === mine) {
+                remainder -= 1 / 60;
+                step(1 / 60);
+              }
+            } else step(dt * (B.trial?.pace ?? 1) * shellPace());
             hitstopStarted = pauseBefore <= 0 && feel.pause > 0;
             feel.pause = Math.max(0, feel.pause - dt);
             // 定版试听留到最后一粒碎石落地。正式序战的退场时刻由战斗本身决定。

@@ -347,6 +347,11 @@ SA.Battle = (() => {
     s.water = Math.min(s.water, waterMax);
     if (!Number.isFinite(s.store) || s.store > storeMax) s.store = 0;
     s.frame = supportFrame(s);
+    // 炉体、武器损坏只改变重心。底盘本身改变时才重建支点，以免被击中就丢失锁足。
+    if (B.ter?.points) {
+      if (s.runningGear && s.chCount !== ch) s.runningGear = SA.Terrain.chassis(s, SA.V.chassisRowOf(s.v), s.runningGear);
+      s.chCount = ch;
+    }
     s.weapons = [];
     const blocked = new Set(SA.V.blockedList(s.v).map(x => `${x.layer}:${x.r},${x.c}`));
     SA.V.each(s.v, (cell, r, c, layer) => {
@@ -559,6 +564,10 @@ SA.Battle = (() => {
   // 地形对速度的影响：泥地按底盘减速；上坡慢、下坡快（按车头车尾的高度差）
   function terrainK(s, dir) {
     if (!B.ter) return { top: 1, acc: 1, brake: 1, grip: 1 };
+    if (s.support) {
+      const grip = s.support.coverage;
+      return { top: 1, acc: grip, brake: grip, grip };
+    }
     const [L, R] = span(s), wd = Math.max(1, R - L);
     let mud = 0, junk = 0;
     for (const [a, b] of B.ter.mud) mud += Math.max(0, Math.min(R, b) - Math.max(L, a));
@@ -576,6 +585,16 @@ SA.Battle = (() => {
   function settle(s, dt) {
     const [L, R] = flatSpan(s), xc = (L + R) / 2;
     const cr = SA.V.chassisRowOf(s.v);   // 底盘锚点行：履带 / 四足在 CH，真双足 2×4 在 ROWS-4
+    if (B.ter?.points && s.chassisId !== 'biped' && !s.tip && s.frame.nose) {
+      const facing = isP(s) ? 1 : -1, origin = cellX(s, 0) + (facing < 0 ? C : 0);
+      const { arm, height } = moments(s);
+      const com = k => xc + (origin + facing * (s.frame.rear + arm) - xc + height * k) / Math.hypot(1, k);
+      s.runningGear ||= SA.Terrain.chassis(s, cr);
+      if (SA.Terrain.settle(s, B.ter, origin, facing, xc, com, GROUND, dt)) {
+        s.tipLift = 0; s.tippedSpan = null; return;
+      }
+    }
+    if (s.support) { s.support = null; s.runningGear = null; }
     const pts = [], rigid = [], row = s.v.body[cr];
     const same = (k, id) => k >= 0 && k < K.COLS && row[k] && row[k].id === id;
     for (let c = 0; c < K.COLS; c++) {
@@ -687,7 +706,7 @@ SA.Battle = (() => {
 
   // 翻起后逐件投影矩形的四角，车尾悬挑、炮塔先着地时把支点抬高。姿态同时用于射击和反查命中。
   function placeTipped(s) {
-    const dir = isP(s) ? 1 : -1, { rear, hull } = s.frame;
+    const dir = isP(s) ? 1 : -1, rear = s.tipAxis?.x ?? s.frame.rear, hull = s.frame.hull;
     s.pivX = dir > 0 ? s.x + PADX + rear : s.x + VW - PADX - rear;
     const a = tiltOf(s), co = Math.cos(a), si = Math.sin(a), py = GROUND + s.yo;
     let left = Infinity, right = -Infinity, lift = -Infinity;
@@ -730,24 +749,47 @@ SA.Battle = (() => {
     if (d.dir === dir && canDrive(d) && !d.dead) factor *= 0.35;
     return factor;
   }
-  // 车头抬升为正。重心还在支点前方时重力帮它落回去，越过支点后重力反过来加速倒下。
+  // 重心越出实承区时，重力绕最后一只脚或负重轮产生角加速度。短暂换脚可由悬挂吃掉；
+  // 一端抬升超过上收行程后交给原倾覆、失驱和判负流程，正反两端均绕真实支点旋转。
+  function loseSupport(s, dt) {
+    const h = s.support;
+    if (!h?.offset || s.tip || s.tipV || s.dead) { s.lean = null; return; }
+    const sign = Math.sign(h.offset) * (isP(s) ? -1 : 1);
+    if (s.lean?.sign !== sign) s.lean = { sign, angle: 0, speed: 0 };
+    const m = moments(s), arm = m.arm + s.frame.rear - h.pivot;
+    const inertia = Math.max(C * C, m.inertia - m.arm ** 2 + arm ** 2);
+    s.lean.speed += dt * SA.Phys.GRAVITY / SA.Phys.PX_M * Math.abs(h.offset) / inertia;
+    s.lean.angle += dt * s.lean.speed;
+    if ((s.frame.nose - s.frame.rear) * s.lean.angle < M[s.chassisId].susp.up) return;
+    s.tipAxis = { x: h.pivot, sign };
+    s.tip = s.lean.angle; s.tipV = s.lean.speed; s.lean = null;
+  }
+
+  // 默认车头抬升为正。重心还在支点内时重力帮它落回去，越过支点后重力反过来加速倒下。
   // 短暂翘头仍能落回履带。完全侧倒时车轮失去接地能力，按失能判负，不再自动扶正。
   function rockChassis(s, dt) {
+    if (s.support) loseSupport(s, dt);
     if (!s.dead && (s.tip || s.tipV)) {
-      const { arm, height, inertia } = moments(s);
+      let { arm, height, inertia } = moments(s);
+      const sign = s.tipAxis?.sign ?? 1;
+      if (s.tipAxis) {
+        const offset = sign * (arm + s.frame.rear - s.tipAxis.x);
+        inertia = Math.max(C * C, inertia - arm ** 2 + offset ** 2);
+        arm = offset;
+      }
       const gravity = SA.Phys.GRAVITY / SA.Phys.PX_M;
-      const angle = s.tip - (isP(s) ? 1 : -1) * Math.atan(s.kw || 0);
+      const angle = s.tip - sign * (isP(s) ? 1 : -1) * Math.atan(s.kw || 0);
       s.tipV += dt * gravity * (height * Math.sin(angle) - arm * Math.cos(angle)) / inertia;
       // 车尾顶到后方墙/货箱等阻拦物时，支撑反力抵住倾斜，避免被硬顶翻倒。
-      if (s.tip > 0.08 && rearBraced(s)) {
+      if (sign > 0 && s.tip > 0.08 && rearBraced(s)) {
         s.tipV -= dt * Math.min(4.2, 1.4 + s.tip * 3.6);
         if (s.tipV > 0) s.tipV *= Math.exp(-3.2 * dt);
       }
       s.tipV *= Math.exp(-0.38 * dt);
       s.tip = Math.max(0, s.tip + s.tipV * dt);
-      if (s.tip > 0.62 && rearBraced(s)) { s.tip = 0.62; if (s.tipV > 0) s.tipV = 0; }
+      if (sign > 0 && s.tip > 0.62 && rearBraced(s)) { s.tip = 0.62; if (s.tipV > 0) s.tipV = 0; }
       // 落地后清掉这次抬头的来源。只用正向角冲量归因，不影响实际角速度。
-      if (!s.tip) s.tipV = s.scoopLift = s.recoilLift = s.impactLift = 0;
+      if (!s.tip) { s.tipAxis = null; s.tipV = s.scoopLift = s.recoilLift = s.impactLift = 0; }
       if (s.tip >= Math.PI / 2) {
         s.tip = Math.PI / 2; s.tipV = 0;
         s.events.tipped = 1;
@@ -761,7 +803,7 @@ SA.Battle = (() => {
   }
   const offWheels = s => s.tip > 0.45;
   // 坡度与刚体翻转共同构成姿态；平放坐标和世界坐标的正反变换共用同一角度与支点。
-  const tiltOf = (s) => Math.atan(s.kw || 0) - (isP(s) ? 1 : -1) * s.tip;
+  const tiltOf = (s) => Math.atan(s.kw || 0) - (isP(s) ? 1 : -1) * (s.tipAxis?.sign ?? 1) * s.tip;
   const poseOffset = (s) => (s.chassisId === 'biped' ? 24 * s.crouch - s.airHeight : 0) - s.tipLift;
   const pivY = (s) => GROUND + (s.yo || 0) + poseOffset(s);
   function toWorld(s, x, y) {
@@ -800,7 +842,8 @@ SA.Battle = (() => {
 
   // ---------- 坐标 ----------
   const isP = (s) => s?.side === 'p' || s === B.p;
-  const isHuman = (s) => s === B.p && !s.isAI;
+  // 换边回放让同一套手动扳机、收圈和松手规则跟随驾驶席。正式对局仍只认玩家首车。
+  const isHuman = s => s === B.p && !s.isAI || (!SA.RELEASE && B.replaySeat === s && !!B.replayDriver);
   // 多车战斗的阵营查询统一从数组读取，旧 1v1 仍回退到首车别名。
   const sideVehicles = s => s?.side === 'p' ? (B?.allies || [B?.p].filter(Boolean)) : (B?.enemies || [B?.e].filter(Boolean));
   const opposingVehicles = s => s?.side === 'p' ? (B?.enemies || [B?.e].filter(Boolean)) : (B?.allies || [B?.p].filter(Boolean));
@@ -1955,7 +1998,8 @@ SA.Battle = (() => {
     // 自主牵引力受本车动力限制；外部绳索提供收绳力，无动力车辆也能被拖动。
     if (!braking && dir) {
       const [left, right] = span(s), front = dir > 0 ? right : left, back = dir > 0 ? left : right;
-      const grade = (surfaceAt(s, back) - surfaceAt(s, front)) / Math.max(1, right - left);
+      const grade = s.support ? -dir * s.kw :
+        (surfaceAt(s, back) - surfaceAt(s, front)) / Math.max(1, right - left);
       const kg = s.mass * 1000, metresPerSec = Math.abs(roadVx) * SA.Phys.PX_M;
       const tractionN = (Math.max(0, s.driveAvailableKw || 0) + (s.wheelBoost || 0)) * 1000 * SA.Phys.TRANSMISSION * tk.grip / Math.max(0.4, metresPerSec);
       const resistanceN = kg * SA.Phys.GRAVITY * (SA.Phys.ROLL + grade);
@@ -2010,6 +2054,12 @@ SA.Battle = (() => {
         nx = stop;
         s.vx = Math.sign(s.vx) * Math.min(Math.abs(s.vx), T.CRATE_PUSH_SPEED_MAX);   // 还没碎：顶着慢慢碾
       }
+    }
+    // 在接地之前截住本步已经撞到路障的行程，避免同一只脚先越界、再被拉回触发反向步。
+    if (s.support && B.bounds) {
+      const [left, right] = span(s);
+      const x = clamp(nx, s.x + B.bounds.left - left, s.x + B.bounds.right - right);
+      if (x !== nx) { nx = x; s.vx = 0; }
     }
     s.moving = Math.abs(nx - s.x) > T.MOVING_EPSILON;
     const distance = Math.abs(nx - s.x);
@@ -2476,7 +2526,7 @@ SA.Battle = (() => {
       if (car.tip > 0.25) grip *= 0.65;
       if (car.dir && pullDir && car.dir * pullDir < 0 && car.power > 0) grip *= 1.12;
     }
-    return Math.max(0.5, car.mass * grip);
+    return Math.max(0.5, car.mass * grip * (car.support?.coverage ?? 1));
   }
 
   // 鱼叉牵引：牛顿第三定律相互作用力，按双方有效锚定质量反比分摊收绳速度（总动量为零）。
@@ -2729,6 +2779,7 @@ SA.Battle = (() => {
       s.events = { fire: 0, hit: 0, ricochet: 0, chargedHit: 0, ram: 0, kick: 0, knock: 0, terrainBlock: 0, highHit: 0, downhillRam: 0, destroyed: 0 };
       s.dealt = 0; s.taken = 0; s.crushed = false; s.tippedSpan = null;
       s.tip = 0; s.tipV = 0; s.tipLift = 0; s.scoopLift = 0; s.recoilLift = 0; s.impactLift = 0;
+      if (B.ter?.points) s.tipAxis = s.lean = s.support = s.runningGear = null;
       s.bipedLegHp = null; s.bipedHipHp = null; s.bipedLegDead = false; s.bipedHipDead = false;
       s.airHeight = 0; s.airTime = 0; s.airDuration = 0;
       s.respawnCount++;
@@ -4326,6 +4377,11 @@ SA.Battle = (() => {
         for (const side of enemies) enforceBounds(side);
       }
     }
+    // 边界、碰撞和牵引修正了水平位置时，同一步把脚尖和悬挂投影回实际地面。
+    if (B.ter?.points) {
+      for (const side of allies) if (side.support && side.pivX !== side.support.center) settle(side, 0);
+      for (const side of enemies) if (side.support && side.pivX !== side.support.center) settle(side, 0);
+    }
     arenaCorner(dt);
     fieldGear(dt);
     // 进化评分只保存时间摘要，不保存逐帧录像；同一帧由双方共享一份距离统计。
@@ -4814,7 +4870,7 @@ SA.Battle = (() => {
         B.onEvent = o.onEvent;
         reportSystems(B.p); reportSystems(B.e);
       }
-      const dt = o.dt || 1 / 30;
+      const dt = B.ter?.points ? 1 / 60 : (o.dt || 1 / 30);
       while (!B.done && B.t < K.BATTLE_TIME + 10) step(dt);
       // 连续通关测试可回收原坐标的实战车体，让正式结算处理战损。
       if (B.result && o.returnVehicle) B.result.playerVehicle = shiftVeh(B.p.v, -pS);
@@ -4841,6 +4897,8 @@ SA.Battle = (() => {
     place(side, x) {
       const s = side === 'e' ? B.e : B.p;
       shiftSide(s, x - s.pivX);
+      s.runningGear = s.lean = s.support = null;
+      s.kw = 0;
       settle(s, 1);
       camera(1);
     },

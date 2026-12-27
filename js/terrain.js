@@ -5,16 +5,18 @@ SA.Terrain = (() => {
   const g = 2 * SA.K.CELL;
 
   // 试驾用同一对外坡。岸宽单独传入，以四分之一格逐次试验真实的跨越上限。
-  function quarry(width = 2.5, depth = 0.25, bank = 0.75, height = 1.75) {
+  function quarry(width = 2.5, depth = 0.25, bank = 0.75, height = 1.8) {
     const left = 24 - width / 2, right = 24 + width / 2;
     const ditch = depth ? [[left, 0], [left + bank, -depth], [right - bank, -depth], [right, 0]] : [];
-    // 低位机枪和高抛火炮共用射位，台面在原图上抬四分之一格，保留原稿用于回放。
-    return { id: 'quarry', name: SA.TERRAINS.hills.name, profile: [[0, 0], [6, 0], [12, height], [16, height], [22, 0], ...ditch,
+    // 低位机枪和高抛火炮共用射位，按新悬挂的实弹落点抬高顶台，保留原稿用于回放。
+    return { id: 'quarry', name: SA.TERRAINS.hills.name, gaps: depth ? [[left, right]] : [],
+      profile: [[0, 0], [6, 0], [12, height], [16, height], [22, 0], ...ditch,
       [26, 0], [32, height], [36, height], [42, 0], [48, 0]], frontGap: 36 * g };
   }
   const courses = {
     quarry: () => quarry(), ridge: () => quarry(0, 0), original: () => quarry(2.5, 0.25, 0.75, 1.5),
-    wide: () => quarry(4, 0.25, 1), deep: () => quarry(2.5, 0.5),
+    // 半格断口供一节四足连续走过。两岸各十二像素，沟深八像素，岸坡与原压力样本相同。
+    short: () => quarry(0.5, 1 / 6, 0.25), wide: () => quarry(4, 0.25, 1), deep: () => quarry(2.5, 0.5),
   };
 
   // 轮廓与高度查询只用连续世界坐标。负坐标也属于场内，不能按画布宽度截断。
@@ -42,9 +44,360 @@ SA.Terrain = (() => {
       const p = segment(x);
       return p.y + p.slope * (x - p.x);
     }
-    return { id: typeof spec === 'string' ? spec : def.id, def, len, x0, points, segment, at,
+    const gaps = (def.gaps || []).map(([l, r]) => ({ left: x0 + l * g, right: x0 + r * g }));
+    return { id: typeof spec === 'string' ? spec : def.id, def, len, x0, points, segment, at, gaps,
       bounds: { left: x0 - 2 * g, right: x0 + len + 2 * g }, frontGap: def.frontGap };
   }
 
-  return { quarry, create, has: id => Object.hasOwn(courses, id) };
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+  // 两脚的最大跨度只做初筛。具体一步是否跨过沟，要看落脚后的载荷和重心。
+  function canSpan(spec, gap) {
+    return gap.right - gap.left + 2 * spec.r <= spec.x[1] - spec.x[0] + 2 * spec.limit;
+  }
+
+  // 只在原定步点和可达的完整小平面上选脚心。脚掌离折点留半掌宽和一像素余量。
+  // 一节腿不够长时不再搜对岸，按同样步序走近坡、沟底和远坡。
+  function landing(p, ter, rest, target, massX, reach) {
+    const { r, limit } = p.spec, lo = rest - reach, hi = rest + reach;
+    const grade = ter.segment(rest).slope, height = ter.at(rest);
+    let best = null, score = Infinity;
+    const test = px => {
+      if (px < lo || px > hi) return;
+      const y = ter.at(px), tilt = ter.segment(px).slope;
+      const gap = ter.gaps.find(d => px + r > d.left && px - r < d.right);
+      // 岸上留足一像素安全余量；下沟时贴坡或踏底，同样要能放下完整脚掌。
+      const pad = gap && px > gap.left && px < gap.right ? r - 1 : r;
+      if (Math.abs(ter.at(px - pad) - y + pad * tilt) > 0.01 ||
+          Math.abs(ter.at(px + pad) - y - pad * tilt) > 0.01) return;
+      const bridge = gap && canSpan(p.spec, gap);
+      const dy = y - (height + grade * (px - rest));
+      const value = Math.abs(px - target) + Math.abs(dy) * 0.8 + Math.abs(tilt) * 5
+        + (bridge ? 2 * reach : 0) + ((target - massX) * (px - massX) < 0 ? 100 : 0);
+      if (value < score) { score = value; best = px; }
+    };
+    test(clamp(target, lo, hi));
+    test(clamp(massX + Math.sign(rest - massX) * 3, lo, hi));
+    for (const a of ter.points) if (a.x >= lo - r && a.x <= hi + r) {
+      test(a.x - r); test(a.x + r);
+      test(a.x - r + 1); test(a.x + r - 1);
+    }
+    // 短平段放不下整掌时，先用尽弯膝余量，再把这只脚留在空中等下一个可踏实的落点。
+    if (best == null && reach < limit) return landing(p, ter, rest, target, massX, limit);
+    return best;
+  }
+
+  // 按实际位移交替移动两组对角脚。下一对脚的可支撑距离由腿长和重心共同限制，
+  // 上坡时后腿缩步，车架不能先越过尚未换下的前脚。换向只重算空中腿的目的地。
+  function walk(model, s, ter, world, center, com, dt) {
+    const feet = model.feet, dx = center - (model.lastX ?? center);
+    model.lastX = center;
+    const kw = s.kw || 0, co = 1 / Math.hypot(1, kw), massX = com(kw);
+    // 定长腿要为坡口的高差留出弯膝余量，伸缩腿只预留一个模拟步的位移。
+    const reach = p => (p.joint ? p.spec.limit * 0.65 : p.spec.limit - 2) * co;
+    if (!model.walking) {
+      for (const p of feet) {
+        const rest = world(p.local), x = landing(p, ter, rest, rest, massX, reach(p));
+        p.x = x ?? rest; p.wait = x == null;
+        p.lift = p.wait ? 2 : 0; p.y = ter.at(p.x) - p.lift; p.swing = false;
+      }
+      model.walking = true;
+    }
+    const dir = Math.sign(dx);
+    if (dir && (!model.step || model.step.lower || dir !== model.step.dir)) {
+      let pair = model.step?.pair ?? model.nextPair ?? (dir === (s.side === 'p' ? 1 : -1) ? 0 : 1);
+      if (!model.step && model.dir && model.dir !== dir) {
+        // 停稳再反向时先提离行驶前方较远的那一对，另一对继续托住重心。
+        const ahead = [-Infinity, -Infinity];
+        for (const p of feet) if (!p.air) ahead[p.pair] = Math.max(ahead[p.pair], dir * (p.x - massX));
+        pair = ahead[0] > ahead[1] ? 1 : 0;
+      }
+      model.dir = dir;
+      let stride = SA.LEGLAB.quadStride(Math.abs(s.vx)), length = Infinity, front = -Infinity;
+      for (const p of feet) {
+        stride = Math.min(stride, reach(p));
+        if (p.pair !== pair) {
+          length = Math.min(length, reach(p) + dir * (p.x - world(p.local)));
+          front = Math.max(front, dir * (p.x - massX));
+        }
+      }
+      // 足点离岸太近会缩短下一步，但至少保留抬脚、越过、落脚的过程，一帧内不能换完整对脚。
+      length = Math.max(0.5, 3 * Math.abs(dx), Math.min(length, front - 2, 2 * stride));
+      model.step = { pair, dir, length, stride, u: 0 };
+      // 本帧的路程已经计入步相，预测落地位置时不再重复前进。
+      const travel = dir * length - dx, end = center + travel;
+      // 到达坡脚前先按前后排髋距估计下一个重心，不能把后脚放到未来重心的前面。
+      const span = feet[0].spec.x[1] - feet[0].spec.x[0];
+      // 若前后脚能分别站在两岸，预估重心仍沿岸顶移动，不能预先按沟底的高度把车向后压。
+      const gradeY = x => {
+        const gap = ter.gaps.find(d => x > d.left && x < d.right && canSpan(feet[0].spec, d));
+        return gap ? ter.at(gap.left) : ter.at(x);
+      };
+      const slope = (gradeY(end + span / 2) - gradeY(end - span / 2)) / span;
+      const mass = travel + (dir > 0 ? Math.min : Math.max)(massX, com(slope));
+      for (const p of feet) if (p.pair === pair) {
+        const rest = world(p.local) + travel;
+        const trailing = dir * (rest - end) < 0;
+        const goal = rest + dir * (trailing ? clamp(dir * (mass - rest) - 6, -stride, stride) : stride);
+        p.from = p.x; p.fromY = p.y; p.swing = true;
+        const to = landing(p, ter, rest, goal, mass, reach(p));
+        p.to = to ?? rest; p.miss = to == null;
+      }
+    }
+    const step = model.step;
+    if (!step) return;
+    // 松手后把未走完的半步放回身下，不让脚长时间停在空中。原地修正碰撞不算松手。
+    if (!dir && dt && !step.lower) {
+      step.lower = true;
+      for (const p of feet) if (p.swing) {
+        const rest = world(p.local);
+        const to = landing(p, ter, rest, rest, massX, reach(p));
+        p.from = p.x; p.fromY = p.y; p.to = to ?? rest; p.miss = to == null;
+      }
+      step.u = 0;
+    }
+    step.u = Math.min(1, step.u + (step.lower ? dt * 9 : Math.min(1 / 3, Math.abs(dx) / step.length)));
+    if (step.u > 1 - 1e-8) step.u = 1;
+    const u = step.u, ease = u * (0.5 + u * (1.5 - u));
+    for (const p of feet) if (p.swing) {
+      const rest = world(p.local), span = p.spec.limit;
+      p.x = clamp(p.from + (p.to - p.from) * ease, rest - span, rest + span);
+      const y = ter.at(p.x);
+      // 跨过凸缘时，脚尖抬到地面与两端连线中较高处。收脚时仍从当前高度起算。
+      p.lift = Math.sin(Math.PI * u) * (step.lower ? 1 : 4 + 0.3 * step.stride);
+      const pad = p.spec.r - 1;
+      const clear = Math.min(y, ter.at(p.x - pad) + kw * pad, ter.at(p.x + pad) - kw * pad);
+      p.y = Math.min(clear, p.fromY + (ter.at(p.to) - p.fromY) * ease) - p.lift;
+      if (u === 1) {
+        // 只在预定位置着地。被推离可达范围时保留悬脚，等下一次迈步，不能在着地帧改落点。
+        p.wait = p.miss || Math.abs(p.x - p.to) > 1e-6; p.swing = false;
+        p.lift = p.wait ? 2 : 0; p.y = (p.wait ? clear : y) - p.lift;
+      }
+    }
+    if (u === 1) { model.nextPair = 1 - step.pair; model.step = null; }
+  }
+
+  // 履带取每节两组悬挂和其余负重轮，端点按外轮与地面的切点收进半个轮宽。
+  // 四足的髋位、伸腿方向与腿长由现有 Q6 提供。部件损毁后只重建仍能承重的部分。
+  function chassis(s, row, previous) {
+    const wheels = [], feet = [], rigid = [];
+    let first;
+    s.v.body[row].forEach((cell, c) => {
+      if (!SA.V.alive(cell)) return;
+      const key = row + ',' + c, x = c * SA.K.CELL;
+      if (cell.id === 'track') {
+        for (const dx of [5, 13, 21, 29, 37, 45])
+          wheels.push({ local: x + dx, key, index: dx === 13 ? 0 : dx === 37 ? 1 : -1 });
+      } else if (cell.id === 'quad') {
+        first ??= c;
+        const spec = SA.LEGLAB.Q6.contact(cell);
+        spec.x.forEach((px, i) => feet.push({ local: x + px, key, index: i, spec, joint: spec.anchors?.[i % 2],
+          pair: +(i === 1 || i === 2) ^ ((c - first) / 4 & 1) }));
+      } else if (SA.isRam(cell.id)) rigid.push(x, x + SA.fp(cell.id).w * SA.K.CELL);
+    });
+    // 底盘战损后保留幸存脚的步序、锁点和正在进行的半步，不能把它们重置到车架正下方。
+    if (previous?.walking && feet.length) {
+      for (let i = 0; i < feet.length; i++) {
+        const p = feet[i], old = previous.feet.find(q => q.key === p.key && q.index === p.index);
+        if (old) feet[i] = old;
+      }
+    }
+    return { ...previous, wheels, feet, rigid };
+  }
+
+  // 最小二乘只取实际支点，悬空轮不参与第二次拟合。单个支点只提供高度，不能凭空拉平整车。
+  function fit(points, fallback) {
+    let x = 0, y = 0, xx = 0, xy = 0, n = 0;
+    for (const p of points) {
+      if (p.air) continue;
+      x += p.x; y += p.y; xx += p.x * p.x; xy += p.x * p.y; n++;
+    }
+    const den = xx * n - x * x;
+    return den > 1e-5 ? (xy * n - x * y) / den : fallback;
+  }
+
+  // 只用最小二乘会让长履带在沟边偶尔只剩车头一只轮着地，下一步又反向跳起。
+  // 找到重心两侧最高的实际接点；若一侧整段超出悬挂，就以两点连线重新找支撑。
+  function trackSlope(points, com, stroke, fallback) {
+    let k = fit(points, fallback);
+    for (let i = 0; i < 5; i++) {
+      let left, right, lo = Infinity, hi = Infinity;
+      for (const p of points) {
+        const z = p.y - k * (p.x - com);
+        if (p.x <= com && z < lo) { lo = z; left = p; }
+        if (p.x >= com && z < hi) { hi = z; right = p; }
+      }
+      if (!left || !right || left === right) break;
+      if (Math.abs(lo - hi) < stroke * 0.75) {
+        if (i) break;
+        for (const p of points) p.air = p.y - k * (p.x - com) > Math.min(lo, hi) + stroke;
+        k = fit(points, k);
+      } else k = (right.y - left.y) / (right.x - left.x);
+    }
+    return k;
+  }
+
+  // 给各支点分配垂直载荷。投影重叠的前后脚可分担载荷，支撑区仍只取真实最左和最右端。
+  function distribute(points, com) {
+    let lo = Infinity, hi = -Infinity, left = 0, right = 0;
+    for (const p of points) {
+      p.load = 0;
+      if (p.air) continue;
+      lo = Math.min(lo, p.x); hi = Math.max(hi, p.x);
+      if (p.x < com) left += com - p.x;
+      else right += p.x - com;
+    }
+    if (lo > hi) return { lo: com, hi: com, stable: false, edge: com, offset: 0, air: true };
+    const edge = clamp(com, lo, hi);
+    let total = 0;
+    for (const p of points) if (!p.air) {
+      // 失稳时车重只压在即将绕行的那条边，恢复双侧支撑后再按力矩平衡分配。
+      p.load = left && right ? (p.x < com ? right : left) : +(p.x === edge);
+      total += p.load;
+    }
+    if (total) for (const p of points) p.load /= total;
+    return { lo, hi, stable: com >= lo && com <= hi, edge, offset: total ? com - edge : 0 };
+  }
+
+  // 履带的可牵引长度由悬挂能触及的折线区间积分，陡峰只承托中段时不能拿到整条履带的抓地。
+  function belt(points, line, down) {
+    let length = 0;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      if (Math.abs(b.local - a.local) > 8) continue; // 被摧毁的一节不能跨空传力。
+      const ha = a.y - line(a.x) - down, hb = b.y - line(b.x) - down;
+      if (ha > 0 && hb > 0) continue;
+      const share = ha <= 0 && hb <= 0 ? 1 : Math.abs(Math.min(ha, hb) / (ha - hb));
+      length += (b.x - a.x) * share;
+    }
+    return length / (points.at(-1).x - points[0].x);
+  }
+
+  // 把定长腿的髋点投到世界中。落点与髋点给出水平距离后，勾股关系直接给出
+  // 能够到地面的最低车架纵坐标。左右分别至少留一个可承重点，重叠的脚不增加跨度。
+  function stance(points, origin, facing, center, com, kw, susp) {
+    const maxTilt = SA.K.BATTLE.SETTLE_TILT_MAX;
+    let low, high, minY;
+    for (let i = 0; i < 5; i++) {
+      const co = 1 / Math.hypot(1, kw), si = kw * co, mass = com(kw);
+      let left = Infinity, right = Infinity, lx, rx, topX;
+      high = Infinity;
+      for (const p of points) if (!p.swing && !p.wait) {
+        const z = p.y - kw * (p.x - center);
+        let bottom = z - susp.down / co;
+        if (p.joint) {
+          const { dx, dy, length } = p.joint;
+          const arm = origin - center + facing * (p.local - dx);
+          const x = p.x - center - arm * co - dy * si;
+          const span = Math.sqrt(Math.max(0, length * length - x * x));
+          bottom = Math.max(bottom, p.y - arm * si + dy * co - span);
+        }
+        if (z + susp.up / co < high) { high = z + susp.up / co; topX = p.x; }
+        if (p.x <= mass && bottom < left) { left = bottom; lx = p.x; }
+        if (p.x >= mass && bottom < right) { right = bottom; rx = p.x; }
+      }
+      minY = Math.min(left, right);
+      low = Math.max(left, right);
+      // 一侧的腿够不到时，仅按缺少的行程和支点间距补足俯仰，避免换脚瞬间大幅点头。
+      if (low <= high || !Number.isFinite(low) || i === 4) break;
+      const span = (left > right ? lx : rx) - topX;
+      if (Math.abs(span) < 1) break;
+      kw = clamp(kw + (low - high + 0.15) / span, -maxTilt, maxTilt);
+    }
+    return { kw, low: low <= high ? low : minY, high };
+  }
+
+  // 车架支撑平面。所有拟合以世界横轴为准，最后反投影到车体局部坐标交给原悬挂和腿部画法。
+  function settle(s, ter, origin, facing, center, com, floor, dt) {
+    const T = SA.K.BATTLE, model = s.runningGear, quad = model.feet.length > 0;
+    const susp = SA.MODULES[quad ? 'quad' : 'track'].susp;
+    const cos = 1 / Math.hypot(1, s.kw || 0), world = x => center + (origin + facing * x - center) * cos;
+    const points = quad ? model.feet : model.wheels.slice();
+    if (!points.length) return false;
+    if (quad) walk(model, s, ter, world, center, com, dt);
+    else {
+      for (const p of points) {
+        p.x = world(p.local); p.y = ter.at(p.x); p.air = false;
+      }
+      if (facing < 0) points.reverse();
+      // 折点可能落在两轮之间。即使是比一个负重轮还窄的尖峰，也必须托住底板。
+      const lo = points[0].x, hi = points.at(-1).x;
+      for (const p of ter.points) if (p.x > lo && p.x < hi) {
+        const i = points.findIndex(w => w.x >= p.x), a = points[i - 1], b = points[i];
+        if (p.x === b.x || Math.abs(b.local - a.local) > 8) continue;
+        points.splice(i, 0, { x: p.x, y: p.y, local: facing * (center - origin + (p.x - center) / cos) });
+      }
+    }
+    if (quad) for (const p of points) p.air = p.swing || p.wait;
+    const old = s.kw || 0;
+    let k = quad ? fit(points, old) : trackSlope(points, com(old), susp.up + susp.down, old);
+    k = clamp(k * susp.follow, -T.SETTLE_TILT_MAX, T.SETTLE_TILT_MAX);
+    s.kw = old + (k - old) * Math.min(1, dt * T.SETTLE_TILT_RESPONSE);
+    const pose = stance(points, origin, facing, center, com, s.kw, susp);
+    s.kw = pose.kw;
+    const co = 1 / Math.hypot(1, s.kw), si = s.kw * co;
+    const relative = x => ter.at(x) - s.kw * (x - center);
+    const footX = (p, base) => facing * ((p.x - center) * co + (p.y - base) * si + center - origin) - p.local;
+    const y = floor + (s.yo || 0);
+    let sum = 0, count = 0;
+    for (const p of points) {
+      if (quad && p.air) continue;
+      sum += relative(p.x); count++;
+    }
+    // 腹底、铲尖与突起的岸口逐一比较。允许悬挂上收，车体本身不能埋进山脊。
+    let limit = pose.high;
+    for (const x of model.rigid) limit = Math.min(limit, relative(world(x)) + T.SETTLE_RIGID_CLEARANCE);
+    const a = world(s.frame.rear), b = world(s.frame.nose);
+    for (const p of ter.points) if ((p.x - a) * (p.x - b) <= 0)
+      limit = Math.min(limit, relative(p.x) + (quad ? 21 : susp.up));
+    // 摆脚在触地前收短悬挂避开高台。将来要落下的脚不计入本步支持点或抓地力。
+    if (quad && model.step) {
+      const u = model.step.u, travel = model.step.lower ? 0 : model.step.dir * model.step.length * (1 - u);
+      for (const p of points) if (p.swing) {
+        const to = relative(p.to) + s.kw * travel;
+        limit = Math.min(limit, Math.max(pose.low, to + susp.up / co + (1 - u) * SA.K.CELL));
+      }
+    }
+    const wanted = Math.min(limit, count ? sum / count : y);
+    // 向上不能滞后穿地，向下不能把车吊在全部悬挂的行程之外。两排脚都能踏实时确保同时够到地面。
+    const floorY = count ? pose.low : y;
+    let base = Math.min(limit, Math.max(floorY, y + (wanted - y) * Math.min(1, dt * T.SETTLE_HEIGHT_RESPONSE)));
+    if (quad && (!count || s.support?.air)) {
+      // 连一只完整脚掌都放不下时车架应自由下落，直到重新踏实或由腹板托底。空中不分配牵引。
+      model.fall = (model.fall || 0) + dt * SA.Phys.GRAVITY / SA.Phys.PX_M;
+      const stop = Math.min(limit, relative(a) + 21, relative(b) + 21);
+      base = Math.min(stop, y + dt * model.fall);
+      if (base === stop) model.fall = 0;
+    } else model.fall = 0;
+    s.pivX = center; s.yo = base - floor;
+    const line = x => base + s.kw * (x - center);
+    s.gnd = { planted: quad };
+    for (const p of points) {
+      const d = (relative(p.x) - base) * co;
+      p.air = !!(p.swing || p.wait) || d > susp.down + 1e-6;
+      if (p.index < 0 || !p.key) continue;
+      const offsets = s.gnd[p.key] ||= [];
+      offsets[p.index] = clamp(d, -susp.up, susp.down);
+      if (quad) {
+        const localX = footX(p, base), localY = (p.y - base) * co - (p.x - center) * si;
+        const lift = p.swing || p.wait ? offsets[p.index] - localY : 0;
+        const down = p.spec.extension(p.index, localX, lift);
+        p.air ||= d > down + 0.01 || Math.abs(localX) > 24.01;
+        offsets[p.index] = Math.min(offsets[p.index], down + lift);
+        (offsets.feet ||= [])[p.index] = [clamp(localX, -24, 24), lift];
+      }
+    }
+    const massX = com(s.kw), support = distribute(points, massX);
+    support.points = points; support.com = massX; support.center = center;
+    support.coverage = quad ? 1 : clamp(belt(points, line, susp.down / co), 0, 1);
+    if (!support.stable) {
+      const span = s.frame.nose - s.frame.rear;
+      support.coverage *= !support.air ? clamp(1 - Math.abs(support.offset) / span, 0, 1) : 0;
+      support.pivot = facing * (center - origin + (support.edge - center) / co);
+    }
+    s.support = support;
+    return true;
+  }
+
+  return { quarry, create, chassis, settle, has: id => Object.hasOwn(courses, id) };
 })();

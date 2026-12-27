@@ -235,3 +235,4 @@ SA.BUILD_SYS += '+battle-hp-jet-mine-growth'; // 负耐久按净值结算，开�
 SA.BUILD_SYS += '+duel-growth-isolation'; // 固定车双 AI 对打始终隔离本地成长，实战车辆沿用开局身份。
 SA.BUILD_SYS += '+staged-web-start'; // 按首访、续档和试驾分组装载，语言包异步预取，丢失响应时安全重试。
 SA.BUILD_SYS += '+full-chassis-width'; // 高阶车按独立底盘宽度校验满铺，上装仍受原包络限制。
+SA.BUILD_SYS += '+slope-support'; // 分段轮廓上按履带接触长度和四足锁点承重，支撑越界接入原有倾覆。

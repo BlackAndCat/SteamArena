@@ -56,7 +56,7 @@ function ridge({ SA, debug, g, rig, start, part }) {
       assert.equal(b.speed, 1);
       assert.equal(b.ter.at(b.p.pivX), 648);
       assert.equal(b.ter.at(b.e.pivX), 648);
-      debug.place(side, x(-260 + shift));
+      debug.place(side, x(-257 + shift));
       debug.place(other, x(545));
       const aim = part(other, 'cockpit'), gun = b[side].weapons.findIndex(w => w.cell.id === weapon);
       const predicted = debug.trace(side, gun, ...aim.xy);
@@ -88,5 +88,53 @@ function ridge({ SA, debug, g, rig, start, part }) {
   return records;
 }
 
-if (require.main === module) console.log(JSON.stringify({ ridge: ridge(lab()) }));
+// 重排同一套上装，把小炮挪到锅炉上方，正面留出可被回击的锅炉边缘。
+// 车架从原位开半车身，核对双方同一瞄点的判定变化，再让其中一方用实装机枪开火。
+function exposure({ SA, debug, part, start, g }) {
+  const make = parts => SA.V.fromCells('', [[10, 6, 'track'], [10, 8, 'track'], ...parts].map(p => [0, ...p, 2]));
+  const high = make([[8, 7, 'boiler'], [9, 6, 'helmet'], [9, 9, 'mg_s'], [7, 8, 'cannon_s'], [6, 6, 'mortar']]);
+  const low = make([[8, 6, 'boiler_s'], [8, 7, 'cockpit'], [9, 9, 'mg_s']]);
+  assert(SA.V.stats(high).canDeploy && SA.V.stats(low).canDeploy);
+  const results = [];
+  for (const dir of [1, -1]) for (const reply of [false, true]) {
+    const b = start('quarry', dir > 0 ? high : low, dir > 0 ? low : high);
+    const side = dir > 0 ? 'p' : 'e', other = dir > 0 ? 'e' : 'p', car = b[side], from = 640 - dir * 898;
+    debug.place(side, from);
+    debug.place(other, 640 - dir * 96);
+    const line = (who, to, id, offset) => {
+      const i = b[who].weapons.findIndex(w => w.cell.id === 'mg_s'), target = part(to, id);
+      const [x, y] = target.xy, hit = debug.trace(who, i, x, y + offset);
+      return { ...hit, target, aim: [x, y + offset] };
+    };
+    const attack = () => line(side, other, 'cockpit', 0);
+    const defend = () => line(other, side, 'boiler', -15);
+    assert.equal(attack().blocked, 'hill');
+    assert.equal(defend().blocked, 'hill');
+    b.replayDriver = s => { if (s === car) s.dir = (s.pivX - from) * dir < 28 ? dir : 0; };
+    debug.step(2);
+    assert(!car.vx && Math.abs((car.pivX - from) * dir - g) < 1);
+    for (const ray of [attack(), defend()]) {
+      assert.equal(ray.hit?.r, ray.target.r);
+      assert.equal(ray.hit?.c, ray.target.c);
+    }
+    const shooter = b[reply ? other : side], aim = (reply ? defend : attack)().aim;
+    const hits = [];
+    b.replaySeat = shooter;
+    b.replayDriver = s => {
+      s.dir = 0;
+      if (s !== shooter) return;
+      b.aim = aim;
+      s.sel = 'mg_s';
+      s.fireHeld = b.t > 3.5 && s.events.fire < 24;
+    };
+    b.onEvent = (type, e) => { if (type === 'impact' && e.car && e.damage > 0) hits.push(e.id); };
+    debug.step(12);
+    const id = reply ? 'boiler' : 'cockpit';
+    assert(hits.includes(id), id + ' 未受伤 ' + hits.join(','));
+    results.push([side, id, hits.filter(t => t === id).length]);
+  }
+  return results;
+}
+
+if (require.main === module) console.log(JSON.stringify({ ridge: ridge(lab()), exposure: exposure(lab()) }));
 module.exports = { lab, ridge };

@@ -34,6 +34,24 @@ for (const [id, field, near, far] of [['quad', 'g4', [4, -2, 0, 0], [0, 0, -4, 2
     assert.equal(pose(part, far) === rest, part === 'near' || part === 'legs' || part === 'shell');
   }
 }
+// 逐脚锁位会不断产生新姿态。分层时只让本排失效，且不能挤出普通精灵池中的甲片。
+const locked = (part, near, far) => image('quad', { mt: 2, part, g4: [0, 0, 0, 0],
+  feet: [[near, 0], [0, 0], [far, 0], [0, 0]] });
+assert.equal(locked('near', 2, 3), locked('near', 2, 4));
+assert.equal(locked('far', 2, 3), locked('far', 3, 3));
+assert.equal(locked('shell', 2, 3), locked('shell', 3, 4));
+assert.notEqual(locked('near', 2, 3), locked('near', 3, 3));
+assert.notEqual(locked('far', 2, 3), locked('far', 2, 4));
+const armor = image('plate'), standing = locked(null, 0, 0), lifted = locked(null, 0, 4);
+for (let x = -12; x <= 12; x++) for (let y = 6; y < 11; y++) {
+  locked(null, x, y);
+  assert.equal(locked(null, 0, 0), standing);
+}
+assert.notEqual(locked(null, 0, 4), lifted);
+assert.equal(image('plate'), armor);
+SA.SPR.setMatPass(null);
+assert.notEqual(locked(null, 0, 0), standing);
+
 // 连成一排的中间节只有二档使用整条链带的序号。接缝、外观、掉链仍需独立命中。
 const track = { mt: 3, ri: 1, rn: 6, connL: true, connR: true, phase: 7 };
 const mid = image('track', track);

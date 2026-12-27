@@ -1685,7 +1685,8 @@ SA.LEGLAB.Q6 = (() => {
       const { pn, M, hx, hy, dir, g, o, L } = c, F = footOf(c, H);
       let strike = 0, hit = false;
       if (o.mv && g.lift === 0) { const u = ((((o.a || 0) + c.ph) / TAU) % 1 + 1) % 1, w = (u - 0.5) * 2, s = Math.abs(Math.sin(w * Math.PI * 3)); strike = 2.5 * s; hit = s < 0.3; }
-      F[1] -= strike;
+      // 锁定的脚掌保留汽锤撞击节奏，额外行程由缸体吸收，不能把承重脚抬离实地。
+      if (!c.locked) F[1] -= strike;
       const B = bone(hx, hy, F[0], F[1] - 5.2), n = B.len, cyl = 19;
       L(Z.SH, () => {
         for (const f of [-2.6, 2.6]) pn.cap(...B.p(cyl - 1, f), ...B.p(n - 1, f), 1.15);
@@ -1821,7 +1822,10 @@ SA.LEGLAB.Q6 = (() => {
       let reachDown = 0;
       front.concat(back).forEach((a, i) => { reachDown = Math.max(reachDown, lens[i % 3] * Math.cos(a)); });
       const hubX = hx + dir * (H.reach == null ? 2 : H.reach) + (H.kind === 'pend' ? Math.sin((o.a || 0) + c.ph) * 4 : 0);
-      const hb = [hubX, c.gy - Math.max(len * 0.5, reachDown)], face = H.face || 4.6;
+      // 三针轮用实际最低针尖接地，轮毂与支点的水平距离随转角变化。
+      const low = c.locked && front.find(a => Math.abs(len * Math.cos(a) - reachDown) < 1e-6);
+      const hb = [c.locked ? hubX + c.g.x + len * Math.sin(low || 0) : hubX,
+        c.gy - Math.max(len * 0.5, reachDown) - (c.locked ? c.g.lift : 0)], face = H.face || 4.6;
       const tip = (a, l) => [hb[0] - Math.sin(a) * l, hb[1] + Math.cos(a) * l];
       const hand = (a, l, R, w) => {   // 宝玑式表针：细针杆 + 矛形针尖 + 尾端一小颗配重（v9：去掉月环，免得三根针糊成一团）
         const e = tip(a, l), tl = tip(a + Math.PI, l * 0.22), s0 = tip(a, l - 2.6), nx = Math.cos(a), ny = Math.sin(a);
@@ -2279,6 +2283,42 @@ SA.LEGLAB.Q6 = (() => {
   const strideOf = (v) => Math.max(14, Math.min(24, 14 + v * 0.12));
   const bobOf = (o) => (o.mv ? Math.round((o.amp != null ? o.amp : 2 + ((o.stride || 14) - 14) / 10) * (1 - Math.abs(Math.sin(o.a || 0)))) : 0);
 
+  // 各款四足的脚心、掌宽与画脚共用一套几何。定长腿的有效垂直行程由当前水平伸长
+  // 和两节骨长求出；龙腿取偏后的跗关节，马腿另扣末节，不能把三段骨长直接相加。
+  function contact(cell) {
+    const look = cell.look || SA.uniqueRule?.(cell)?.look;
+    const { leg, H } = BY_KEY[look] || BY_KEY[MAIN[SA.stageOf('quad', cell.mt || 1) - 1]];
+    const reach = LEG_H[leg]?.reach ?? 4;
+    const joints = { gothic: [41, 4.4], gren: [36, 4.6], pedrail: [37, 5.6], knight: [32, 5],
+      anchor: [31, 8.5], dragon: [29, 12.5], horse: [(H?.l1 || 15) + (H?.l2 || 13), 4.8] }[leg];
+    const r = ({ truss: 5.5, mantis: 2, horse: 5, hands: 1, pedrail: 7, anchor: 7 }[leg] || 8) + 1;
+    const x = [HIPS.nr[0] - reach, HIPS.nf[0] + reach, HIPS.fr[0] - reach, HIPS.ff[0] + reach];
+    const { up, down } = SA.MODULES.quad.susp;
+    function ankle(i, lift = 0) {
+      let dx = (i % 2 ? 1 : -1) * reach, dy = 48 - HIPS.nr[1] - joints[1];
+      if (leg === 'dragon') dx -= 6;
+      if (leg === 'horse') {
+        const fold = Math.min(1, lift / 5) * (H.fold || 1), l3 = H.l3 || 11;
+        const a = i % 2 ? -0.04 + fold * 0.95 : 0.12 + fold * 0.55;
+        dx += l3 * Math.sin(a) - 1.2 - fold * 1.5;
+        dy += fold * 1.4 - l3 * Math.cos(a);
+      }
+      return { dx, dy };
+    }
+    let limit = 24;
+    if (joints) for (const i of [0, 1]) {
+      const { dx, dy } = ankle(i);
+      limit = Math.min(limit, Math.sqrt(joints[0] ** 2 - (dy - up) ** 2) - Math.abs(dx));
+    }
+    function extension(i, offset, lift = 0) {
+      if (!joints) return down;
+      const { dx, dy } = ankle(i, lift);
+      return Math.min(down, Math.sqrt(Math.max(0, joints[0] ** 2 - (dx + offset) ** 2)) - dy);
+    }
+    const anchors = joints && [0, 1].map(i => ({ ...ankle(i), length: joints[0] }));
+    return { x, r, limit, extension, anchors };
+  }
+
   // 画一只整件四足（游戏和样机共用）。(ox, oy) = 模块左上角；e = SET 里的一项。
   // o = { mv, a 步态角, stride 步幅, bd 机身下沉（不给就按 bobOf 算）, g: [近后, 近前, 远后, 远前] 四只脚的悬挂伸缩, top, t 秒, trail 锚链方向,
   //       hull / front / back / skirt / legH（样机页换件对照用） }
@@ -2290,6 +2330,9 @@ SA.LEGLAB.Q6 = (() => {
     const leg = (M, far, [hx, hy], gy, dir, ph) => {
       const q = [], c = { pn, M, far, hx: ox + hx, hy: y + hy, gy, dir, ph, o: lo, t: o.t || 0, L: (z, fn) => q.push([z, q.length, fn]) };
       c.g = gait(lo, ph, 5, 4);
+      // 旧场和样机继续用原步态；新场只替换脚尖位置，膝、胫、连杆仍按各款实腿求解。
+      const pose = o.feet?.[(far ? 2 : 0) + (dir > 0 ? 1 : 0)];
+      if (pose) { c.g.x = pose[0]; c.g.lift = pose[1]; c.locked = true; }
       LEGS[e.leg](c, H);
       q.sort((a, b) => (far ? b[0] - a[0] : a[0] - b[0]) || a[1] - b[1]);
       for (const [, , fn] of q) fn();
@@ -2310,5 +2353,5 @@ SA.LEGLAB.Q6 = (() => {
   const BY_KEY = Object.fromEntries(SET.map(e => [e.key, e]));
   // 游戏里按材料取的六档主线（外观阶段 = 材料 1～6）
   const MAIN = [1, 2, 3, 4, 5, 6].map(mt => SET.find(e => e.mt === mt && e.main).key);
-  return { SET, BY_KEY, MAIN, draw, figure, LEGS, HULL, HULL_CANDS, SKIRT_LIST, LEG_VARIANTS, bobOf, strideOf };
+  return { SET, BY_KEY, MAIN, draw, figure, contact, LEGS, HULL, HULL_CANDS, SKIRT_LIST, LEG_VARIANTS, bobOf, strideOf };
 })();
