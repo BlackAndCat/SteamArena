@@ -1630,7 +1630,17 @@ SA.BattleView.create = function createBattleView(api) {
     const T = B.ter, t = sceneT();
     if (!T) return;
     const len = T.len || W;
-    if (len > W && SA.RouteArt) {   // 出征的长路线：切成 1280 宽的块缓存，只画镜头看得到的块
+    if (T.points) {
+      // 地形的世界原点可在画布之外。地表图块惰性生成，车、弹道与特写沿用相同的世界横坐标。
+      if (!T.tiles) {
+        const heights = Float32Array.from({ length: len + 1 }, (_, x) => T.at(T.x0 + x));
+        T.tiles = SA.TerrainArt.profileTiles(heights, len, H + 32, { lazy: true });
+      }
+      for (const tile of T.tiles) {
+        const x = T.x0 + tile.x;
+        if (camSees(x + tile.width / 2, tile.width / 2)) g.drawImage(tile.c, x, 0);
+      }
+    } else if (len > W && SA.RouteArt) {   // 出征的长路线：切成 1280 宽的块缓存，只画镜头看得到的块
       if (!T.tiles) T.tiles = T.natural && RV ? RV.terrainTiles(T) : SA.RouteArt.terrainTiles(T.ground, T.mud || [], len, H, GROUND);
       // 先用地块宽度判定可见性，避免读取惰性 canvas 时提前生成整条路线。
       for (const tl of T.tiles) {

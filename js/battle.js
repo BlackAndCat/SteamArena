@@ -2,7 +2,7 @@
 // 视觉事件类型：part、text、particles、boom、ricochet、shatter、surrender-start、surrender。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2026-12-24-recoil';
+SA.RULES_VERSION = '2026-12-27-terrain';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -452,6 +452,9 @@ SA.Battle = (() => {
     return { name: theme, len: W, crates: [{ x: 310 + Math.round(rnd() * 120), w: 48, h: 64, hp: 60 }, { x: 880 + Math.round(rnd() * 120), w: 48, h: 48, hp: 42 }], rocks: [{ x: 590, w: 64, h: 74 }, { x: 690, w: 64, h: 74 }], ...base };
   }
   function makeTerrain(id) {
+    // 新场保留折点，不把浮点坐标截到最近像素。旧坡、泥地及货箱仍走原采样。
+    const profile = SA.Terrain?.create(id, W / 2, GROUND);
+    if (profile) return { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
     const requested = id && typeof id === 'object' ? id : null;
     const generated = requested?.generated || requested?.theme || (typeof id === 'string' && id.startsWith('generated:') ? id.slice(10) : null);
     const key = generated ? `generated:${typeof generated === 'string' ? generated : generated.theme || 'mixed'}` : id && typeof id === 'object' ? id.id : SA.TERRAINS[id] ? id : 'flat';
@@ -466,7 +469,8 @@ SA.Battle = (() => {
     const roofs = (def.roofs || []).map(c => ({ ...c, y: at((c.x0 + c.x1) / 2) - c.h }));
     return { id: key, def, len, ground, mud: def.mud || [], surface: def.surface || null, traction: def.traction || null, upper: def.upper || [], ramps: def.ramps || [], roofs, rocks, flags: def.flags || [], bridge: !!def.bridge, tunnel: !!def.tunnel, highland: !!def.highland, dualHighland: !!def.dualHighland, crates, props: crates };
   }
-  const groundAt = (x) => (B?.ter && x >= 0 && x <= B.ter.len ? B.ter.ground[Math.round(x)] : GROUND);
+  const groundAt = (x) => B?.ter?.at ? B.ter.at(x) :
+    (B?.ter && x >= 0 && x <= B.ter.len ? B.ter.ground[Math.round(x)] : GROUND);
   const upperAt = (x) => {
     const ter = B?.ter; if (!ter) return null;
     const ramp = ter.ramps.find(r => x >= r.x0 && x <= r.x1);
@@ -1109,7 +1113,7 @@ SA.Battle = (() => {
     const lob = allies.some(s => s.weapons.some(w => w.cell.id === s.sel && w.m.indirect));
     // 直射交战拉近半个车身的留白，抛射仍给弹道留出纵深。拉远略快于推近，交错冲撞后不追着抖。
     // 连续转边时对手可以留在原处。只给这种拉长的场地放开远景限制，确保双方始终同屏。
-    const minZoom = corner ? 0 : CAMERA_ZMIN;
+    const minZoom = corner || B.ter?.points || B.trial?.terrainTest ? 0 : CAMERA_ZMIN;
     let tz = enemies.length ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), minZoom, lob ? 1.25 : 1.92) : 1;
     // 巨炮接近竖直发射。提前按弹丸下个瞬间的高度拉远，能同时看清弹道顶点与场边残车。
     if (B.opening?.fired) {
@@ -1125,7 +1129,12 @@ SA.Battle = (() => {
     const sw = W / cam.z, sh = H / cam.z;
     const tx = (pr + er) / 2 - sw / 2;
     cam.x += (tx - cam.x) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * 5.5));
-    cam.y = GROUND + 60 - sh;
+    // 车架的平均高度决定纵向构图。脚掌在短沟内换步时镜头不跟随单脚。
+    if (B.ter?.points) {
+      const offset = ((B.p.yo || 0) + (B.e ? B.e.yo || 0 : B.p.yo || 0)) / 2;
+      cam.lift = (cam.lift || 0) + (offset - (cam.lift || 0)) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * 3));
+    }
+    cam.y = GROUND + 60 + (cam.lift || 0) - sh;
     cam.w = sw; cam.h = sh;
     // 自动瞄准保留世界坐标，避免下一次镜头更新把准星拉回旧鼠标位置。
     if (!B.autoAim) B.aim = B.aimScreen ? [cam.x + B.aimScreen[0] / cam.z, cam.y + B.aimScreen[1] / cam.z] : null;
@@ -3543,6 +3552,8 @@ SA.Battle = (() => {
 
   function ai(s, o, dt) {
     if (s.dead) return;
+    // 隔离回放可接管双方的操作意图，转炮、装填、热量和实弹仍逐帧走正式规则。
+    if (!SA.RELEASE && B.replayDriver) return B.replayDriver(s, o, dt);
     updateAiTempo(s, dt);
     const profile = s.aiProfile || {};
     const heatHigh = Number.isFinite(profile.heatHoldHigh) ? profile.heatHoldHigh / 100 : T.AI_HEAT_HIGH;
@@ -4562,7 +4573,10 @@ SA.Battle = (() => {
     B.trial = trial;
     if (opts.commercial || opts.qualifier != null) B.ram = { damage: 0, peak: 0, broken: 0, track: false, forced: false };
     if (!trial && ['campaign', 'side', 'tournament'].includes(opts.mode)) B.dealtParts = new Map();
-    const halfGap = (opts.frontGap ?? 400) / 2;
+    // 平地对照只借试验场的边界与出生距离，不参与新地形的物理和贴图。
+    const field = trial?.terrainTest && opts.terrain === 'flat' ? SA.Terrain.create('quarry', W / 2, GROUND) : B.ter;
+    B.bounds ||= field.bounds || null;
+    const halfGap = (opts.frontGap ?? field.frontGap ?? 400) / 2;
     const pX = W / 2 - halfGap - PADX - K.COLS * C, eX = W / 2 + halfGap - PADX;
     allyEntries.forEach((entry, index) => {
       const vehicle = vehicleOf(entry), shift = frontShift(vehicle);
@@ -4768,7 +4782,8 @@ SA.Battle = (() => {
       }
       const profileAim = Number.isFinite(o.aiProfile?.aim) ? o.aiProfile.aim : null;
       // 双向对打时倍率随关卡车辆所在阵营传入；每场从原车建立副本，不叠乘上场数值。
-      const halfGap = (o.frontGap ?? 400) / 2;
+      B.bounds ||= B.ter.bounds || null;
+      const halfGap = (o.frontGap ?? B.ter.frontGap ?? 400) / 2;
       allyEntries.forEach((entry, index) => {
         const vehicle = vehicleOf(entry), stats = SA.StageCars.statMultipliers(entry?.statMultipliers || (index === 0 ? o.pStatMultipliers : null));
         const side = makeSide(shiftVeh(SA.V.battleCopy(vehicle, stats.hp, true), frontShift(vehicle)), entry?.name || 'A', true, profileAim ?? o.pAim ?? 0.8,
@@ -4814,6 +4829,18 @@ SA.Battle = (() => {
     damage(side, r, c, layer = 'body', amount = 1) { const s = side === 'e' ? B.e : B.p; damage(s, null, { layer, r, c }, amount); }, // 单位检查用真实受击与刷新路径。
     step(sec = 1) { for (let i = 0; i < sec * 60; i++) { if (B.done) break; step(1 / 60); } if (view) { view.draw(); view.hudTick(1); } return { t: B.t, px: B.p.x, ex: B.e?.x ?? null, pv: B.p.vx, ev: B.e?.vx ?? null, ph: B.p.heat, eh: B.e?.heat ?? null, pd: B.p.dead, ed: B.e?.dead ?? null }; },
     get B() { return B; },
+    // 试驾回放只设置开局车位；姿态、射界和飞行使用实战函数，测试不另算弹道。
+    place(side, x) {
+      const s = side === 'e' ? B.e : B.p;
+      shiftSide(s, x - s.pivX);
+      settle(s, 1);
+      camera(1);
+    },
+    trace(side, index, x, y) {
+      const s = side === 'e' ? B.e : B.p, o = s === B.p ? B.e : B.p, w = s.weapons[index];
+      const aim = aimAngle(s, w, x, y);
+      return { aim, ...predict(s, o, w, aim.a) };
+    },
     cellCenter(side, r, c, layer = 'body') { const s = side === 'e' ? B.e : B.p; return modCenter(s, layer, r, c); },
     aimWorld(x, y) { if (view) view.aimWorld(x, y); },
     fx: { ricochet: (x, y, back = 1) => emit('ricochet', { x, y, back }), shatter: (x, y, id = 'plate', mt = 1) => emit('shatter', { x, y, cell: { id, mt } }) },

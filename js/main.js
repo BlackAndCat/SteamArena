@@ -187,7 +187,14 @@ function initializeGame() {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !document.querySelector('#modal').hidden) SA.UI.closeModal();
     });
-    if (trial) { SA.CampUI.feelTrial(+trial[1], trial[2]); return; }
+    if (trial) {
+      // 原试驾不带地形参数时保持原样。仅接受内置样本，1 为履带、2 为四足。
+      const field = new URL(location.href).searchParams.get('terrain');
+      if (!trial[2] && (field === 'flat' || SA.Terrain.has(field)))
+        SA.Battle.start(SA.CampUI.terrainTrial(field, trial[1] === '2'));
+      else SA.CampUI.feelTrial(+trial[1], trial[2]);
+      return;
+    }
     if (rigs) { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('rigs'); return; }
     // 从进化报告页（tools/evolve.html）跳过来：直接打开试驾场，对手来源选"进化报告"
     if (!SA.RELEASE && location.hash === '#sandbox=evolve') { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }

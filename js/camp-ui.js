@@ -289,6 +289,17 @@ SA.CampUI = (() => {
       SA.Battle.start({ mode: 'friendly', enemyVehicle: st.vehicle, enemyName: st.name, aim: st.aim, style: st.style, terrain, statMultipliers: st.statMultipliers, hpMul: 1, trial, scene: trial?.audienceScene });
   }
 
+  // 仅供开发试驾。两种底盘各占四个子格，保留相同的上装、对手和种子，换场不动存档。
+  function terrainTrial(field, quad) {
+    const chassis = quad ? [[10, 6, 'quad']] : [[10, 6, 'track'], [10, 8, 'track']];
+    const parts = [...chassis, [8, 6, 'boiler'], [9, 8, 'helmet'], [9, 9, 'mg_s'], [6, 6, 'mortar'], [8, 9, 'cannon_s']];
+    const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(p => [0, ...p, 2]));
+    const foe = stage(1, 1);
+    return { mode: 'friendly', terrain: field, scene: 'rural', enemyVehicle: foe.vehicle, enemyName: foe.name,
+      aim: foe.aim, style: foe.style, statMultipliers: foe.statMultipliers,
+      trial: { vehicle, seed: 48, selected: 'mg_s', pace: 1, terrainTest: true } };
+  }
+
   // 两场试驾用同一副履带。单人舱保证未选组不会自行开火，换组仍按正式驾驶员规则排队装填。
   // 只从固定清单造临时车，网址不接收任意蓝图、数值或存档。对手直接取关卡车的战斗副本。
   function feelTrial(round, version, opening = false) {
@@ -348,5 +359,5 @@ SA.CampUI = (() => {
     begin();
   }
 
-  return { salvageDialog, unlockDialog, introIfNew, matChip, openingDuel: () => feelTrial(2, undefined, true), ...(!SA.RELEASE ? { devPanel, sandbox, drive, feelTrial } : {}) };
+  return { salvageDialog, unlockDialog, introIfNew, matChip, openingDuel: () => feelTrial(2, undefined, true), ...(!SA.RELEASE ? { devPanel, sandbox, drive, feelTrial, terrainTrial } : {}) };
 })();
