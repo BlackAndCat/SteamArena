@@ -614,8 +614,13 @@ SA.Terrain = (() => {
         const lift = p.swing || p.wait ? offsets[p.index] - localY : 0;
         const down = p.spec.extension(p.index, localX, lift);
         p.air ||= d > down + 0.01 || Math.abs(localX) > 24.01;
-        offsets[p.index] = Math.min(offsets[p.index], down + lift);
-        (offsets.feet ||= [])[p.index] = [clamp(localX, -24, 24), lift];
+        // 先按原落点判定承重。仅在定长腿悬空时收回够不到的脚尖，不移动锁点或预定落点。
+        let x = clamp(localX, -24, 24);
+        if (p.air && p.joint) {
+          const foot = p.spec.freeFoot(p.index, x, offsets[p.index] - lift, lift);
+          x = foot[0]; offsets[p.index] = foot[1] + lift;
+        } else offsets[p.index] = Math.min(offsets[p.index], down + lift);
+        (offsets.feet ||= [])[p.index] = [x, lift];
       }
     }
     const massX = com(s.kw), support = distribute(points, massX);

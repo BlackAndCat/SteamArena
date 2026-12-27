@@ -2318,13 +2318,15 @@ SA.LEGLAB.Q6 = (() => {
     const look = cell.look || SA.uniqueRule?.(cell)?.look;
     const { leg, H } = BY_KEY[look] || BY_KEY[MAIN[SA.stageOf('quad', cell.mt || 1) - 1]];
     const reach = LEG_H[leg]?.reach ?? 4;
-    const joints = { gothic: [41, 4.4], gren: [36, 4.6], pedrail: [37, 5.6], knight: [32, 5],
-      anchor: [31, 8.5], dragon: [29, 12.5], horse: [(H?.l1 || 15) + (H?.l2 || 13), 4.8] }[leg];
+    // 与各款画法一致，依次为大腿长、小腿长和踝高。伸直的上限是两节之和，折膝的下限是两节之差。
+    const joints = { gothic: [19, 22, 4.4], gren: [17, 19, 4.6], pedrail: [16, 21, 5.6], knight: [14, 18, 5],
+      anchor: [15, 16, 8.5], dragon: [16, 13, 12.5], horse: [H?.l1 || 15, H?.l2 || 13, 4.8] }[leg];
+    const length = joints && joints[0] + joints[1];
     const r = ({ truss: 5.5, mantis: 2, horse: 5, hands: 1, pedrail: 7, anchor: 7 }[leg] || 8) + 1;
     const x = [HIPS.nr[0] - reach, HIPS.nf[0] + reach, HIPS.fr[0] - reach, HIPS.ff[0] + reach];
     const { up, down } = SA.MODULES.quad.susp;
     function ankle(i, lift = 0) {
-      let dx = (i % 2 ? 1 : -1) * reach, dy = 48 - HIPS.nr[1] - joints[1];
+      let dx = (i % 2 ? 1 : -1) * reach, dy = 48 - HIPS.nr[1] - joints[2];
       if (leg === 'dragon') dx -= 6;
       if (leg === 'horse') {
         const fold = Math.min(1, lift / 5) * (H.fold || 1), l3 = H.l3 || 11;
@@ -2337,15 +2339,25 @@ SA.LEGLAB.Q6 = (() => {
     let limit = 24;
     if (joints) for (const i of [0, 1]) {
       const { dx, dy } = ankle(i);
-      limit = Math.min(limit, Math.sqrt(joints[0] ** 2 - (dy - up) ** 2) - Math.abs(dx));
+      limit = Math.min(limit, Math.sqrt(length ** 2 - (dy - up) ** 2) - Math.abs(dx));
     }
     function extension(i, offset, lift = 0) {
       if (!joints) return down;
       const { dx, dy } = ankle(i, lift);
-      return Math.min(down, Math.sqrt(Math.max(0, joints[0] ** 2 - (dx + offset) ** 2)) - dy);
+      return Math.min(down, Math.sqrt(Math.max(0, length ** 2 - (dx + offset) ** 2)) - dy);
     }
-    const anchors = joints && [0, 1].map(i => ({ ...ankle(i), length: joints[0] }));
-    return { x, r, limit, extension, anchors };
+    // 空脚的目标可能已被车架甩远，也可能在越过高岸时收进了膝弯。
+    // 沿髋到踝的方向取最近的可达点，给画腿的逆解留同样的百分之一像素余量。
+    function freeFoot(i, x, y, lift) {
+      const { dx, dy } = ankle(i, lift);
+      const u = x + dx, v = y + dy, d = Math.hypot(u, v);
+      const min = Math.abs(joints[0] - joints[1]) + 0.01;
+      if (!d) return [-dx, -dy - min];
+      const scale = Math.max(min, Math.min(length - 0.01, d)) / d;
+      return [u * scale - dx, v * scale - dy];
+    }
+    const anchors = joints && [0, 1].map(i => ({ ...ankle(i), length }));
+    return { x, r, limit, extension, anchors, freeFoot };
   }
 
   // 画一只整件四足（游戏和样机共用）。(ox, oy) = 模块左上角；e = SET 里的一项。

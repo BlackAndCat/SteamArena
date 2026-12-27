@@ -241,17 +241,14 @@ function quadLook({ SA, rig }, { key, mt }) {
   return v;
 }
 
-// 同一路面按不同步相刹车。短腿要能在水道里踏实，长腿仍可走两岸和土墩。
-// 使用原先能复现失稳的松手位置。蓄力再起和急反向都要保留上一帧脚位。
-function wetStops(env) {
+// 使用原先能复现失稳的刹车点。松手停稳再起和急反向都要保留上一帧脚位，
+// 包括未能落地的脚。每一帧检查完整关节行程、实际落点和载荷。
+function brakeRuns(env, field, cases) {
   const { SA, start, debug, rig } = env;
   let count = 0, shortened = 0;
-  for (const [key, at, reverse, from = -310] of [
-    ['knight', -143], ['knight', -78], ['dragon', -189], ['anchor', -64, true],
-    ['gren', -67], ['gren', -59, true], ['dragon', 43, true], ['dragon', -3, true, -437],
-  ]) for (const dir of [1, -1]) {
+  for (const [key, at, reverse, from = -310] of cases) for (const dir of [1, -1]) {
     const v = quadLook(env, SA.LEGLAB.Q6.SET.find(item => item.key === key)), spare = rig(false);
-    const b = start('marsh', dir > 0 ? v : spare, dir > 0 ? spare : v);
+    const b = start(field, dir > 0 ? v : spare, dir > 0 ? spare : v);
     const s = dir > 0 ? b.p : b.e, other = dir > 0 ? b.e : b.p, x = () => dir * (s.pivX - mid);
     debug.place(other.side, mid + dir * 546);
     debug.place(s.side, mid + dir * from);
@@ -280,10 +277,10 @@ function wetStops(env) {
       }
       if (reverse ? braking && x() <= -310 : still >= 60 && x() >= 304) { done = true; break; }
     }
-    assert(done, '湿地刹车后未能驶离 ' + [key, dir, at]);
+    assert(done, '刹车后未能驶离 ' + [key, dir, at]);
     count++;
   }
-  assert(shortened > 0, '没有覆盖低抓地刹车的最短步');
+  if (field === 'marsh') assert(shortened > 0, '没有覆盖低抓地刹车的最短步');
   return count;
 }
 
@@ -440,13 +437,22 @@ if (require.main === module) {
   const impacts = [], aim = [], repeat = [1, -1].map(dir => crossings(env, dir));
   damage(env);
   unsupported(env);
-  const looks = variants(env), wet = wetStops(env);
+  const looks = variants(env);
+  // 湿地短腿要能在水道里踏实，长腿仍可走两岸和土墩。
+  const wet = brakeRuns(env, 'marsh', [
+    ['knight', -143], ['knight', -78], ['dragon', -189], ['anchor', -64, true],
+    ['gren', -67], ['gren', -59, true], ['dragon', 43, true], ['dragon', -3, true, -437],
+  ]);
+  // 原八像素尖底断口能复现等待落脚和急反向时的过伸，深沟能复现越岸时收膝过紧。
+  const reach = brakeRuns(env, env.SA.Terrain.quarry(0.5, 1 / 6, 0.25), [
+    ['dragon', -77, false, -406], ['dragon', -33, true, -341],
+  ]) + brakeRuns(env, 'deep', [['dragon', -30, false, -434]]);
   for (const dir of [1, -1]) {
     const short = alignment(env, 'short', dir), normal = alignment(env, 'quarry', dir);
     assert(short.seconds < normal.seconds && short.degrees < normal.degrees);
     aim.push({ dir, short, normal });
     for (const [late, lens] of [[false, true], [true, true], [false, false]]) impacts.push(firstImpact(env, dir, late, lens));
   }
-  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, turns, repeat, looks, wet, aim, impacts }));
+  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, turns, repeat, looks, wet, reach, aim, impacts }));
 }
 module.exports = { vehicle, drive, median, opening, alignment };
