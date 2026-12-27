@@ -332,6 +332,7 @@ SA.Camp = (() => {
       }
     }
     if (challenge?.number != null) SA.V.assignHull?.(merged.vehicle, 'stage:' + challenge.number);
+    if (merged.vehicle) merged.vehicle.isEnemy = true;
     // 保留作者的原始奖金与禁发设置；中后期普通场只补足一部分改装费，主要收入留给晋级赛。
     if (merged.rewardMoney) {
       const rate = tier ? SA.RULES.economy.promotionRate[tier - 2] : SA.RULES.economy.stageRate[ci];
@@ -823,7 +824,9 @@ SA.Side = (() => {
   const title = (line, i) => SA.Config.text('state_side_title', line.name, i + 1, line.episodes[i].name);
   function vehicle(ep) {
     const v = SA.StageCars.vehicle(ep, ep.vehicleName || ep.name);
-    return ep?.id ? SA.V.assignHull?.(v, 'side:' + ep.id) || v : v;
+    const out = ep?.id ? SA.V.assignHull?.(v, 'side:' + ep.id) || v : v;
+    if (out) out.isEnemy = true;
+    return out;
   }
   // 额外挑战与主线独立结算，打赢以后再打按重打处理。
   function battleOpts(found) {

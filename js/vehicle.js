@@ -388,6 +388,125 @@ SA.V = (() => {
     };
   }
 
+  // 各车体最低编制下限（防拿着高阶大车体摆 1 格小车白嫖流派加成）：
+  // T1 小车与 T5 自由蓝图不设额外编制下限（1～2 节履带自由构筑）；
+  // T2 中型车设基础底盘/武装/装甲下限；T3/T4 高阶重车与旗舰要求底盘必须摆满（双足限 1 件豁免宽度），并配套最低锅炉、武器与装甲数。
+  function hullMinimums(hull) {
+    const empty = { minChassisCols: 0, fullChassis: false, minBoilers: 0, minWeapons: 0, minArmor: 0, hasAny: false };
+    if (!hull || hullFree(hull)) return empty;
+    if (hull.minReq && typeof hull.minReq === 'object') {
+      const r = hull.minReq;
+      const out = {
+        minChassisCols: Math.max(0, Number(r.minChassisCols) || 0),
+        fullChassis: !!r.fullChassis,
+        minBoilers: Math.max(0, Number(r.minBoilers) || 0),
+        minWeapons: Math.max(0, Number(r.minWeapons) || 0),
+        minArmor: Math.max(0, Number(r.minArmor) || 0),
+      };
+      out.hasAny = !!(out.minChassisCols || out.fullChassis || out.minBoilers || out.minWeapons || out.minArmor);
+      return out;
+    }
+    const tier = Number(hull.tier) || 1;
+    if (tier <= 1) return empty;
+    const chMax = Number(hull.chassisMaxCols) || (tier * 4);
+    const wMax = Number(hull.weapon?.max) || 0;
+    const faction = hull.faction || '';
+    const isHeavyArmor = faction === 'turtle' || hull.id === 'warrior' || hull.id === 'hadrian' || hull.id === 'great_eastern';
+    const isRam = faction === 'ram' || hull.melee === 'strong';
+
+    let minChassisCols = 0, fullChassis = false, minBoilers = 1, minWeapons = 1, minArmor = 0;
+    if (tier === 2) {
+      minChassisCols = Math.min(chMax, 4); // 至少 2 节履带 / 1 件四足
+      minBoilers = 1;
+      minWeapons = wMax >= 5 ? 2 : 1;
+      minArmor = isHeavyArmor ? 3 : 2;
+    } else if (tier === 3) {
+      minChassisCols = chMax;
+      fullChassis = true; // T3 要求履带/四足必须摆满（12 子格 = 6 节履带 / 3 四足）
+      minBoilers = 2;
+      minWeapons = wMax >= 6 ? 3 : 2;
+      minArmor = isHeavyArmor ? 4 : (hull.id === 'royal_sovereign' || isRam ? 3 : 2);
+    } else {
+      minChassisCols = chMax;
+      fullChassis = true; // T4 超级车体要求履带/四足必须摆满（16 子格 = 8 节履带 / 4 四足）
+      minBoilers = 2;
+      minWeapons = hull.id === 'victoria' ? 3 : 2;
+      minArmor = isHeavyArmor ? 5 : (hull.id === 'brunel' ? 3 : 4);
+    }
+    return { minChassisCols, fullChassis, minBoilers, minWeapons, minArmor, hasAny: true };
+  }
+
+  function hullMinimumStatus(v, hull = hullOf(v)) {
+    const req = hullMinimums(hull);
+    const counts = { chassisCols: 0, chassisType: null, boilers: 0, weapons: 0, armor: 0 };
+    if (v) {
+      each(v, (cell) => {
+        if (!alive(cell)) return;
+        const m = M[cell.id];
+        if (!m) return;
+        if (m.layer === 'chassis') {
+          counts.chassisCols += fp(cell.id).w;
+          if (!counts.chassisType) counts.chassisType = cell.id;
+        }
+        if (m.supply) counts.boilers++;
+        if (SA.isGun(cell.id) || m.layer === 'ram') counts.weapons++;
+        if (BUILD_ARMOR_IDS.has(cell.id)) counts.armor++;
+      });
+    }
+    const items = [];
+    if (!req.hasAny) return { req, counts, items, ok: true };
+    const en = SA.I18N?.lang === 'en';
+    const hName = hullDisplayName(hull);
+    const isBiped = counts.chassisType === 'biped';
+    if (req.minChassisCols > 0 && !isBiped && counts.chassisCols < req.minChassisCols) {
+      const needTracks = Math.ceil(req.minChassisCols / 2);
+      const curTracks = +(counts.chassisCols / 2).toFixed(1);
+      const needQuads = Math.ceil(req.minChassisCols / 4);
+      items.push(req.fullChassis
+        ? (en
+          ? `${hName} requires a full chassis span (${curTracks}/${needTracks} tracks or ${needQuads} quads)`
+          : `「${hName}」要求底盘摆满（当前 ${curTracks}/${needTracks} 节履带，或摆满 ${needQuads} 件四足）`)
+        : (en
+          ? `${hName} requires at least ${needTracks} tracks / ${needQuads} quad (${curTracks}/${needTracks})`
+          : `「${hName}」至少需 ${needTracks} 节履带（或 ${needQuads} 件四足，当前 ${curTracks}/${needTracks}）`));
+    }
+    if (req.minBoilers > 1 && counts.boilers < req.minBoilers) {
+      items.push(en
+        ? `${hName} requires at least ${req.minBoilers} boilers (${counts.boilers}/${req.minBoilers})`
+        : `「${hName}」至少需 ${req.minBoilers} 台锅炉（当前 ${counts.boilers}/${req.minBoilers}）`);
+    }
+    if (req.minWeapons > 0 && counts.weapons < req.minWeapons) {
+      items.push(en
+        ? `${hName} requires at least ${req.minWeapons} weapons/rams (${counts.weapons}/${req.minWeapons})`
+        : `「${hName}」至少需 ${req.minWeapons} 门武器/近战件（当前 ${counts.weapons}/${req.minWeapons}）`);
+    }
+    if (req.minArmor > 0 && counts.armor < req.minArmor) {
+      items.push(en
+        ? `${hName} requires at least ${req.minArmor} armor modules (${counts.armor}/${req.minArmor})`
+        : `「${hName}」至少需 ${req.minArmor} 块装甲（当前 ${counts.armor}/${req.minArmor}）`);
+    }
+    return { req, counts, items, ok: items.length === 0 };
+  }
+
+  function formatHullMinimums(hull, lang = 'zh') {
+    const req = hullMinimums(hull);
+    const en = lang === 'en';
+    if (!req.hasAny) {
+      return [en ? 'No minimum build quota (1–2 tracks allowed)' : '无额外编制下限（1～2 节履带自由构筑）'];
+    }
+    const tags = [];
+    if (req.minChassisCols > 0) {
+      const tr = Math.ceil(req.minChassisCols / 2), qd = Math.ceil(req.minChassisCols / 4);
+      tags.push(req.fullChassis
+        ? (en ? `Full chassis (${tr} tracks / ${qd} quads)` : `底盘须摆满（${tr} 节履带 / ${qd} 四足）`)
+        : (en ? `Chassis ≥ ${tr} tracks (${qd} quad)` : `底盘 ≥ ${tr} 节履带（或 ${qd} 四足）`));
+    }
+    if (req.minBoilers > 0) tags.push(en ? `Boilers ≥ ${req.minBoilers}` : `锅炉 ≥ ${req.minBoilers} 台`);
+    if (req.minWeapons > 0) tags.push(en ? `Weapons ≥ ${req.minWeapons}` : `武器/近战 ≥ ${req.minWeapons} 件`);
+    if (req.minArmor > 0) tags.push(en ? `Armor ≥ ${req.minArmor}` : `装甲 ≥ ${req.minArmor} 块`);
+    return tags;
+  }
+
   // 严格检测载具在指定车体框架下的七项硬约束（忽略 hullLegacy），供游戏与后台博览馆共用。
   function checkHullStrict(v, hullId = v?.hullId) {
     const hull = HULLS[hullId] || hullOf(v);
@@ -1631,6 +1750,13 @@ SA.V = (() => {
     if (!s.chassis) s.problems.push(SA.Config.text("vehicle_a3a9bdd8de8e"));
     if (!s.cockpits) s.problems.push(SA.Config.text("vehicle_7abfbf6b281e"));
     if (!s.boilers) s.problems.push(SA.Config.text("vehicle_fdab84d99c43"));
+    // 车体最低编制下限（防大车体摆 1 格小车逃课）：仅对正式绑定车体的玩家车辆生效，旧档/自由蓝图/敌方关卡车不误伤。
+    const minCheck = (!v.hullLegacy && !v.isEnemy && !options?.ignoreHullMin && !s.hullFree)
+      ? hullMinimumStatus(v, hull)
+      : { req: hullMinimums(hull), counts: null, items: [], ok: true };
+    s.hullMin = minCheck.req;
+    s.hullMinIssues = minCheck.items;
+    if (minCheck.items.length) s.problems.push(...minCheck.items);
     // 出战先按原始载重判定，正差额最少显示 0.1 kg，避免两端同为 12.6 t 或舍入为零。
     s.overloadKg = s.chassis && !s.hullFree && s.loadKg > s.load ? Math.max(0.1, +(s.loadKg - s.load).toFixed(1)) : 0;
     if (s.overloadKg) s.problems.push(SA.Config.text("vehicle_4fe380eb9d59", SA.loadMass(s.overloadKg), SA.tons(s.load)));
@@ -1676,6 +1802,7 @@ SA.V = (() => {
     const b = create(v.name, hullOf(v)?.id || DEFAULT_HULL);
     // 旧关卡车与旧蓝图继续走兼容车体规则。新建或切换到明确车体的车辆保持严格约束。
     if (v.hullLegacy) b.hullLegacy = true;
+    if (v.isEnemy) b.isEnemy = true;
     each(v, (cell, r, c, layer) => {
       if (cell.hp <= 0) return;
       // 极小的正倍率仍保留至少一点最大耐久，避免 max=0 被当成缺省值回退。
@@ -2063,5 +2190,5 @@ SA.V = (() => {
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
   const hullList = () => HULL_LIST.map(hull => ({ ...hull, envelope: { ...hull.envelope }, weapon: hull.weapon && { ...hull.weapon, allow: hull.weapon.allow && [...hull.weapon.allow] }, bonuses: hull.bonuses ? { ...hull.bonuses } : undefined }));
   const vehicleHullMap = () => ({ ...VEHICLE_HULLS });
-  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, rollerReserved, CHASSIS_LOAD_MAT_MUL, chassisLoadMatMul, hullLoadInfo, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
+  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, rollerReserved, CHASSIS_LOAD_MAT_MUL, chassisLoadMatMul, hullLoadInfo, hullMinimums, hullMinimumStatus, formatHullMinimums, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
 })();

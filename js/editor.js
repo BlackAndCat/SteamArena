@@ -2845,6 +2845,21 @@ SA.Editor = (() => {
                 h('span', { class: 'hull-chip hc-weap' }, SA.Config.text('editor_hull_weapons', spec.weapon)),
                 h('span', { class: `hull-chip hc-melee melee-${spec.meleeKey}` }, SA.Config.text('editor_hull_melee', spec.melee))),
               (() => {
+                const minTags = SA.V.formatHullMinimums?.(hull, en ? 'en' : 'zh') || [];
+                const status = active ? SA.V.hullMinimumStatus?.(veh(), hull) : null;
+                return minTags.length ? h('div', { class: 'hsm-pane hsm-min-pane' },
+                  h('div', { class: 'hsm-pane-lb' },
+                    en ? 'Minimum Build Quota' : '最低编制下限',
+                    status && !status.ok
+                      ? h('span', { style: 'margin-left:8px;color:#e87d65;font-weight:700;' },
+                        en ? `(${status.items.length} unmet)` : `（尚有 ${status.items.length} 项未达标）`)
+                      : status && status.req.hasAny
+                        ? h('span', { style: 'margin-left:8px;color:#7ed69a;font-weight:700;' },
+                          en ? '(Met)' : '（已达标）')
+                        : null),
+                  h('div', { class: 'hsm-bonus-list' }, ...minTags.map(tag => h('span', { class: 'hsm-bonus-tag' }, `▪ ${tag}`)))) : null;
+              })(),
+              (() => {
                 const bonusLines = SA.RulesText?.formatBonusLines?.(hull.bonuses, en ? 'en' : 'zh') || [];
                 return bonusLines.length ? h('div', { class: 'hsm-pane hsm-bonus-pane' },
                   h('div', { class: 'hsm-pane-lb' }, en ? 'Hull Doctrine Bonuses' : '车体流派加成'),

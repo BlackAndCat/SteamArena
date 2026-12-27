@@ -289,3 +289,4 @@ SA.BUILD_VIS += '+colossus-steamroller-3_5cell-giant-wheel'; // 重制蒸汽压�
 SA.BUILD_VIS += '+roller-belt-drive-4cell-3cell-wheels-blueprint-zone'; // 重绘蒸汽压路巨滚为4格高前超级巨轮+3格高次前大驱动轮+动态滚动斜向大传动皮带，并在车间蓝图上为巨轮排斥禁放区绘制斜纹机械禁区标示。
 SA.BUILD_VIS += '+roller-single-3cell-toothed-concentric-wheel'; // 重制蒸汽压路巨滚为前部单一3格高硬朗12齿齿轮大轮（多层简洁同心圆盘面+中心圆点，取消密集辐条、传动带与彩灯感小凸点），后段履带统一为双实心同心圆重载履带。
 SA.BUILD_VIS += '+dynamic-hull-load-breakdown-ui'; // 车间载重悬浮提示、车体详情芯片与底盘悬浮属性同步展示黄铜基准承重、底盘材质承重倍率与技能承重加成明细。
+SA.BUILD_VIS += '+hull-minimum-quota-modal-display'; // 车体框架详情弹窗新增「最低编制下限」区块及当前构筑达标/未达标实时状态提示。

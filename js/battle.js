@@ -196,7 +196,7 @@ SA.Battle = (() => {
     refresh(s); // 开局按满水质量计算驱动需求与碰撞质量。
     // 开战时每门存活武器都已装满，首次发射后才记录各自的完整装填周期。
     for (const w of s.weapons) s.timers[w.key] = 0;
-    s.startHp = SA.V.maxHp ? SA.V.stats(s.v, { includeSkills: !s.isAI && s.side === 'p' }).maxHp : 0;
+    s.startHp = SA.V.maxHp ? SA.V.stats(s.v, { includeSkills: !s.isAI && s.side === 'p', ignoreHullMin: true }).maxHp : 0;
     // 试驾侧挂只提供功能，不给对手额外的计分耐久。宿主被击毁时也不能靠侧挂再减一份投降门槛。
     if (B.trial?.arenaShow) SA.V.each(s.v, (cell, r, c, layer) => {
       if (layer === 'side') s.startHp -= SA.V.maxHp(cell, s.v);
@@ -292,7 +292,7 @@ SA.Battle = (() => {
       if (s.bipedHipHp === null) s.bipedHipHp = s.bipedLegHp = bipedCell ? clamp(bipedCell.hp, 0, hp) / 2 : 0;
       if (bipedCell) bipedCell.bipedZones = { hip: Math.max(0, s.bipedHipHp), leg: Math.max(0, s.bipedLegHp), max: hp };
     }
-    const vehicleStats = SA.V.stats(s.v, { includeSkills: isPlayerSide });
+    const vehicleStats = SA.V.stats(s.v, { includeSkills: isPlayerSide, ignoreHullMin: true });
     s.bipedParts = SA.V.bipedParts(s.v);
     s.loadKg = vehicleStats.loadKg; s.dryLoadKg = vehicleStats.loadKg - vehicleStats.water; s.load = vehicleStats.load; s.hullFree = !!vehicleStats.hullFree;
     s.loadSpeedFactor = s.hullFree ? 1 : SA.Phys.loadSpeedFactor(s.dryLoadKg + s.water, s.load);

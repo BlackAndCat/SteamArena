@@ -224,3 +224,4 @@ SA.BUILD_SYS += '+colossus-steamroller-2tracks-remove-scissor'; // 取消液压�
 SA.BUILD_SYS += '+roller-4cell-front-3cell-rear-reserved-space'; // 蒸汽压路巨滚严格锁定最前4格高巨轮（上方2×2）与次前最右3格高大驱动轮（上方1×1）为排斥禁放区，禁止其他部件落入并在改装/加长时自动无损退库。
 SA.BUILD_SYS += '+roller-single-3cell-gear-wheel-reserved'; // 蒸汽压路巨滚改为单一前3格高齿轮大滚轮，仅锁定最前节履带正上方1×2格为排斥禁放区。
 SA.BUILD_SYS += '+dynamic-hull-load-material-and-skill-scaling'; // 车体骨架改为提供黄铜底盘基准承重，实际承重上限随底盘材质升级（T1 1.00×→T6 2.00×）与结构加固/空间扩建师/精工锻造技能动态提高，并全面兼容全部底盘型号与分支。
+SA.BUILD_SYS += '+hull-minimum-build-quotas'; // 新增各车体分级最低编制下限（T1小车不限、T2中型设基础下限、T3/T4重车与旗舰要求底盘摆满并配齐最低锅炉/武器/装甲，防大车体摆1格小车逃课，兼容双足与自由蓝图）。

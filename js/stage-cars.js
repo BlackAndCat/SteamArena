@@ -166,7 +166,7 @@ SA.StageCars = (() => {
   function validate(record, chapter, stage, vehicleValue) {
     const out = { ok: false, warnings: [], errors: [], stats: null };
     if (!vehicleValue) { out.errors.push('没有可分析的载具'); return out; }
-    const stats = SA.V.stats(vehicleValue); out.stats = stats;
+    const stats = SA.V.stats(vehicleValue, { ignoreHullMin: true }); out.stats = stats;
     if (!stats.canDeploy) out.errors.push(...(stats.problems || ['载具不能出战']));
     if (!record || !Array.isArray(record.cells) || !record.cells.length) out.errors.push('没有模块清单');
     const allowed = new Set(SA.CAMP_START?.mods || []), base = SA.CAMPAIGN?.[chapter]?.stages?.[stage];

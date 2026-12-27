@@ -1207,6 +1207,7 @@ SA.S = (() => {
     const v = SA.V.fromAscii(o.name, o.rows, o.sides, mt);
     const slot = (curSeason - 1) % ((list[idx]?.variants || []).length + 1);
     SA.V.assignHull?.(v, 'tour:' + idx + (slot ? ':v' + (slot - 1) : ':base'));
+    v.isEnemy = true;
     return { ...o, index: idx, hpMul: mul, mt, prize: Math.round(o.prize * (TOUR.prizeBaseMultiplier + (season - 1) * TOUR.prizePerSeason)), vehicle: v };
   }
 
@@ -1414,6 +1415,7 @@ SA.S = (() => {
       const mt = overrideMt || defaultMt;
       const v = SA.V.fromAscii(src.name, src.rows, src.sides || [], mt, src.elite || [], src.subs || []);
       SA.V.assignHull?.(v, id);
+      v.isEnemy = true;
       return {
         name: src.name, vehicle: v, aim: src.aim ?? base.aim ?? 0.8,
         style: src.style || base.style || 'balanced', tactic: src.tactic || base.tactic,
@@ -1656,6 +1658,7 @@ SA.S = (() => {
     const v = SA.V.fromLayout(name, { g: 2, a: 2, b: spec.b });
     const uid = String(id).startsWith('qualifier_') ? 'qual:' + id : 'comm:' + id;
     SA.V.assignHull?.(v, uid);
+    v.isEnemy = true;
     return { name, vehicle: v, aim: spec.aim, style: spec.style,
       tactic: spec.tactic, openingAim: spec.openingAim, terrain: 'flat', bounds: SA.CAMPAIGN[1].bounds };
   }
@@ -1901,6 +1904,7 @@ SA.S = (() => {
     if (draw.build?.slot === draw.slot && draw.build?.ver === COMMERCIAL_BUILD_VER) {
       car.vehicle = SA.V.fromCells(car.name, draw.build.cells);
       if (draw.build.hullId) SA.V.assignHull?.(car.vehicle, draw.build.hullId);
+      if (car.vehicle) car.vehicle.isEnemy = true;
       car.aim = draw.build.aim;
       if (draw.build.statMultipliers) car.statMultipliers = { ...draw.build.statMultipliers };
       return car;
@@ -1909,6 +1913,7 @@ SA.S = (() => {
     if (rule.layouts?.[id]) {
       car.vehicle = SA.V.fromLayout(car.name, { g: 2, a: 2, b: rule.layouts[id] });
       SA.V.assignHull?.(car.vehicle, 'comm_layout:' + id);
+      if (car.vehicle) car.vehicle.isEnemy = true;
     }
     const target = draw.target ?? commercialTarget(tier);
     // 中高级签仅在实车基准上克制提升部分零件。底盘整组同材，防止多节履带混材断链。
