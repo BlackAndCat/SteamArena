@@ -1,7 +1,7 @@
 // 精灵缓存回归。只比较实际贴出的画布，不依赖浏览器计时，也不向游戏暴露缓存内部状态。
 'use strict';
 const assert = require('node:assert/strict');
-const { SA } = require('./game-runtime').loadGame();
+const { SA, context } = require('./game-runtime').loadGame();
 
 function image(id, options) {
   let result;
@@ -9,6 +9,64 @@ function image(id, options) {
   assert(result);
   return result;
 }
+
+// 用原来逐像素的奇偶判定校验扫描线。包含凹角、自交、顶点落在像素中心、越界和前后图形重叠。
+const shapes = [
+  [[-3, 2], [4.5, .5], [11.5, .5], [7, 6.5], [13, 14], [.5, 9.5]],
+  [[-1, 1], [12, 12], [0, 12], [13, 1]],
+  [[2, 1], [5, 5], [5, 5], [8, 9]],
+];
+const pen = SA.LEGLAB.Pen(16, 12);
+for (const scale of [1, 1.25, 2]) {
+  const undo = pen.at(1, 0, 0).around(scale, 3, 2);
+  for (const pts of shapes) pen.poly(pts);
+  pen.paint(Array(4).fill('#123456'), { outline: false });
+  undo();
+  pen.flushSprite({ putImageData({ data }) {
+    for (let j = 0; j < 12; j++) for (let i = 0; i < 16; i++) {
+      const x = (i + .5) / scale - (3 / scale - 3), y = (j + .5) / scale - (2 / scale - 2);
+      const inside = shapes.some(pts => {
+        let hit = false;
+        for (let k = 0, l = pts.length - 1; k < pts.length; l = k++) {
+          const [ax, ay] = pts[k], [bx, by] = pts[l];
+          if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) hit = !hit;
+        }
+        return hit;
+      });
+      assert.equal(data[(j * 16 + i) * 4 + 3], inside ? 255 : 0);
+    }
+  } });
+}
+
+// 未叠画的腿式精灵不再回读画布。机壳起伏、加装护板和样机自定义材质仍走原有合成顺序。
+const make = context.document.createElement;
+let reads = 0;
+context.document.createElement = tag => {
+  const el = make(tag);
+  if (tag === 'canvas') {
+    const ctx = el.getContext('2d'), get = ctx.getImageData;
+    ctx.getImageData = (...args) => { reads++; return get(...args); };
+    el.getContext = () => ctx;
+  }
+  return el;
+};
+for (const id of ['quad', 'biped']) {
+  reads = 0;
+  image(id, { part: 'near' });
+  image(id, { part: 'far', bd: 1 });
+  assert.equal(reads, 0);
+  image(id, { part: 'near', bd: 1 });
+  assert(reads > 0);
+  reads = 0;
+  image(id, { part: 'near', up: 1 });
+  assert(reads > 0);
+  let calls = 0;
+  SA.SPR.setMatPass(() => calls++);
+  image(id, { part: 'near' });
+  assert.equal(calls, 1);
+  SA.SPR.setMatPass(null);
+}
+context.document.createElement = make;
 
 // 连续扫动炮口、改变后坐和材料，同时每帧画同一件甲片。超过容量后只淘汰冷姿态。
 SA.SPR.setMatPass(() => {});

@@ -25,7 +25,7 @@ SA.LEGLAB = (() => {
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     // 无画面检查的假画布没有 createImageData：自建等长缓冲，画法照常走（putImageData 在那里是空操作）
     const cx2 = cv.getContext('2d'), img = cx2.createImageData(W, H) || { data: new Uint8ClampedArray(W * H * 4) }, buf = new Uint32Array(img.data.buffer);
-    const m = new Uint8Array(W * H);
+    const m = new Uint8Array(W * H), cuts = [];
     let s = 1, ox = 0, oy = 0, bx0 = W, by0 = H, bx1 = -1, by1 = -1;
     const PX = (u) => (u + ox) * s, PY = (u) => (u + oy) * s;
     const has = (i, j) => i >= 0 && j >= 0 && i < W && j < H && m[j * W + i] === 1;
@@ -62,16 +62,38 @@ SA.LEGLAB = (() => {
         return pen;
       },
       poly(pts) {
-        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-        area(x0, y0, x1, y1, (x, y) => {
-          let inside = false;
+        let y0 = Infinity, y1 = -Infinity;
+        for (const p of pts) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+        const j0 = Math.max(0, Math.floor(PY(y0)) - 1), j1 = Math.min(H - 1, Math.ceil(PY(y1)) + 1);
+        // 一条扫描线只与各边求交一次。按像素中心比较，保留斜边恰好穿过中心时的原始取舍。
+        for (let j = j0; j <= j1; j++) {
+          const y = (j + 0.5) / s - oy;
+          let count = 0;
           for (let k = 0, n = pts.length, l = n - 1; k < n; l = k++) {
-            const [xi, yi] = pts[k], [xj, yj] = pts[l];
-            if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+            const a = pts[k], b = pts[l];
+            if ((a[1] > y) === (b[1] > y)) continue;
+            const x = (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0];
+            let t = count++;
+            while (t && cuts[t - 1] > x) { cuts[t] = cuts[t - 1]; t--; }
+            cuts[t] = x;
           }
-          return inside;
-        });
+          // 偶奇填充允许凹形和交叉边。只写覆盖的区间，保留先前图形与当前图形的并集。
+          let i = 0, start;
+          for (let t = 0; t < count; t++) {
+            let hi = W;
+            while (i < hi) {
+              const mid = (i + hi) >> 1;
+              if ((mid + 0.5) / s - ox < cuts[t]) i = mid + 1;
+              else hi = mid;
+            }
+            if (!(t & 1)) start = i;
+            else if (start < i) {
+              m.fill(1, j * W + start, j * W + i);
+              if (start < bx0) bx0 = start; if (i > bx1) bx1 = i - 1;
+              if (j < by0) by0 = j; if (j > by1) by1 = j;
+            }
+          }
+        }
         return pen;
       },
       // 上色：ramp = [描边, 暗面, 固有色, 亮面]；bevel 'l' 只画亮边 / 's' 只画暗边 / '' 平涂；clip = [ux0, ux1] 横向裁切
@@ -118,6 +140,13 @@ SA.LEGLAB = (() => {
       flush(g) {
         cx2.putImageData(img, 0, 0);
         g.drawImage(cv, 0, 0);
+        buf.fill(0);
+        return pen;
+      },
+      // 独立精灵的目标是同尺寸空画布，没有叠画或坐标变换。允许先在原缓冲上着色，再一次写入。
+      flushSprite(g, tint) {
+        if (tint) tint(img);
+        g.putImageData(img, 0, 0);
         buf.fill(0);
         return pen;
       },

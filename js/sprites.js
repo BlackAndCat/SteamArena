@@ -3645,22 +3645,22 @@ SA.SPR = (() => {
     // 双足 T1 · 工装 Mk.II：箱形梁大腿 + 液压撑杆 + 双支杆小腿 + 带肋平脚（反关节）
     // 真双足 2×4（48×96，tools/chassis-lab.html 的画法）：上两行是带陀螺仪的胯（腰挂位有模块时伸出法兰板压住），
     // 下两行是一对放大的长腿。ga = 步态角档（12 档一圈），sd = 步幅，rk = 跑步程度（0～4 档，见 LEGLAB.bipedRun），g2 = [近侧脚, 远侧脚] 的悬挂伸缩，tt = 陀螺转动的时间档
-    biped(x, y, o) {
+    biped(x, y, o, tint) {
       const LL = SA.LEGLAB, pn = penFor(ctx.canvas);
       LL.bipedArt(pn, x, y, { mv: !!o.mv, a: (o.ga || 0) / 12 * Math.PI * 2, stride: o.sd || 16, run: (o.rk || 0) / 4, bd: o.bd || 0, g: o.g2 || [0, 0],
         crouch: (o.cr || 0) / 4, air: !!o.air, tuck: (o.tk || 0) / 4,
         legPart: o.ls ? LL.bipedParts.jumpSpring : undefined, hipPart: o.lb ? LL.bipedParts.hipBooster : undefined,
         legs: o.lk || BIPED_LOOK[(o.st || 1) - 1], wL: !!o.wL, wR: !!o.wR, phase: (o.ga || 0) * 4, t: (o.tt || 0) / 6 }, o.part || undefined);
-      pn.flush(ctx);
+      pn.flushSprite(ctx, tint);
     },
     // 四足整件 4×2（96×48，tools/chassis-lab.html 的画法）：一整块蜘蛛甲壳 + 四条腿，后腿往后张、前腿往前张，对角两条同相大步交替。
     // ga = 步态角档（12 档一圈），sd = 步幅，g4 = 悬挂伸缩，feet = 锁足时的局部横移与抬高。
-    quad(x, y, o) {
+    quad(x, y, o, tint) {
       const Q6 = SA.LEGLAB.Q6, pn = penFor(ctx.canvas), e = Q6.BY_KEY[o.lk] || Q6.BY_KEY[QUAD_LOOK()[(o.st || 1) - 1]];
       // 首尾相连的多件四足：相邻两件步态差半圈（像蜈蚣一样一节一节往前传）
       Q6.draw(pn, x, y, e, { mv: !!o.mv, a: (o.ga || 0) / 12 * Math.PI * 2 + (o.odd ? Math.PI : 0), stride: o.sd || 14, bd: o.bd || 0,
         g: o.g4 || [0, 0, 0, 0], feet: o.feet, top: !!o.top, t: (o.tt || 0) / 2 }, o.part || undefined);
-      pn.flush(ctx);
+      pn.flushSprite(ctx, tint);
     },
   };
 
@@ -3854,56 +3854,86 @@ SA.SPR = (() => {
   // 这些区域里的暗铁色像素不参与材质处理（模块内坐标 [x, y, w, h]）：炉膛里的煤是煤，不是金属；炉栅、炉门照常换材料
   const DECOR_SKIP = { boiler: [[11, 19, 26, 21]], boiler_s: [[5, 21, 14, 20]] };
   let matPass = null;   // 样机页可以换一套材质处理（setMatPass），游戏里始终是 decorate
+  // 上色是同步操作，连续姿态共用最大的工作区。只记录需要改色的位置，留白和透明边缘不反复扫描。
+  let paintWork;
   // tdy：纹理的竖向锚点偏移（整数或逐像素 Int8Array）。精灵内部会上下起伏的部件（四足 / 双足机身随步态下沉 bd）
   // 按它把纹理坐标跟着部件一起挪，花纹和反光点才粘在部件身上，不会像贴在镜头上一样原地不动
-  function decorate(cv, mat, ox, oy, skip = [], tdy = 0) {
+  function decorate(cv, mat, ox, oy, skip = [], tdy = 0, pixels) {
     const M = matOf(mat.key);
     if (!M) return;
-    const g = cv.getContext('2d'), W = cv.width, H = cv.height, img = g.getImageData(0, 0, W, H), d = img.data;
-    const src = new Array(W * H).fill(null), brass = new Int8Array(W * H).fill(-1);
-    for (let i = 0; i < W * H; i++) {
-      if (d[i * 4 + 3] < 8) continue;
-      const kk = k3(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
-      if (M.trimC && BRASS_PX.has(kk)) { brass[i] = BRASS_PX.get(kk); continue; }
-      const c = pxSrc(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+    const g = cv.getContext('2d'), W = cv.width, H = cv.height, img = pixels || g.getImageData(0, 0, W, H), d = img.data;
+    const n = W * H;
+    if (!paintWork || paintWork.src.length < n) {
+      paintWork = { src: new Array(n), out: new Array(n), active: new Uint32Array(n),
+        depth: new Uint8Array(n), queue: new Uint32Array(n) };
+    }
+    const { src, out, active, depth, queue } = paintWork;
+    src.fill(null, 0, n);
+    let count = 0;
+    for (let i = 0; i < n; i++) {
+      const j = i * 4;
+      if (d[j + 3] < 8) continue;
+      const trim = M.trimC && BRASS_PX.get(k3(d[j], d[j + 1], d[j + 2]));
+      if (trim != null) {
+        out[i] = M.trimC[trim];
+        active[count++] = i;
+        continue;
+      }
+      const c = pxSrc(d[j], d[j + 1], d[j + 2]);
       if (!c) continue;
-      const lx = i % W - ox, ly = Math.floor(i / W) - oy;
-      if (c.kind === 'dark' && skip.some(([sx, sy, sw, sh]) => lx >= sx && lx < sx + sw && ly >= sy && ly < sy + sh)) continue;
+      if (c.kind === 'dark' && skip.length) {
+        const lx = i % W - ox, ly = Math.floor(i / W) - oy;
+        if (skip.some(([sx, sy, sw, sh]) => lx >= sx && lx < sx + sw && ly >= sy && ly < sy + sh)) continue;
+      }
+      active[count++] = i;
       src[i] = c;
+      out[i] = c.kind === 'dark' ? M.darkC[c.lv] : c.kind === 'rust' ? M.rustC[c.lv] : M.ironC[c.lv];
     }
     const isM = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !!src[y * W + x];
     const lvAt = (x, y) => { if (!isM(x, y)) return -1; const c = src[y * W + x]; return c.kind === 'iron' ? c.lv : -1; };
-    const out = new Array(W * H).fill(null);
-    for (let i = 0; i < W * H; i++) {
-      const c = src[i];
-      if (c) out[i] = c.kind === 'dark' ? M.darkC[c.lv] : c.kind === 'rust' ? M.rustC[c.lv] : M.ironC[c.lv];
-      else if (brass[i] >= 0) out[i] = M.trimC[brass[i]];
-    }
-    // 描线要知道每个冷铁像素离非金属有多远（4 邻域，算到 5 为止）
-    const dist = M.lineC ? new Uint8Array(W * H) : null;
-    if (dist) {
-      const q = [];
-      for (let i = 0; i < W * H; i++) dist[i] = src[i] && src[i].kind === 'iron' ? 255 : 0;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (dist[i] && (!isM(x - 1, y) || !isM(x + 1, y) || !isM(x, y - 1) || !isM(x, y + 1))) { dist[i] = 1; q.push(i); } }
-      for (let h = 0; h < q.length; h++) {
-        const i = q[h], x = i % W, y = Math.floor(i / W); if (dist[i] >= 5) continue;
-        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const j = Y * W + X; if (dist[j] === 255) { dist[j] = dist[i] + 1; q.push(j); } }
+    // 冷铁描线只需要外沿向内五圈。同一像素最多入队一次，四邻坐标不再反复创建临时数组。
+    if (M.lineC) {
+      depth.fill(0, 0, n);
+      let tail = 0;
+      for (let k = 0; k < count; k++) {
+        const i = active[k];
+        if (src[i]?.kind !== 'iron') continue;
+        const x = i % W, y = Math.floor(i / W);
+        if (!isM(x - 1, y) || !isM(x + 1, y) || !isM(x, y - 1) || !isM(x, y + 1)) {
+          depth[i] = 1;
+          queue[tail++] = i;
+        } else depth[i] = 255;
+      }
+      const visit = (i, d) => { if (depth[i] === 255) { depth[i] = d; queue[tail++] = i; } };
+      for (let head = 0; head < tail; head++) {
+        const i = queue[head], next = depth[i] + 1;
+        if (next > 5) continue;
+        const x = i % W;
+        if (x + 1 < W) visit(i + 1, next);
+        if (x > 0) visit(i - 1, next);
+        if (i + W < n) visit(i + W, next);
+        if (i >= W) visit(i - W, next);
       }
     }
     const flat = (x, y) => isM(x - 1, y) && isM(x + 1, y) && isM(x, y - 1) && isM(x, y + 1) && isM(x - 1, y - 1) && isM(x + 1, y + 1);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = y * W + x, c = src[i]; if (!c || c.kind !== 'iron') continue;
-      const lx = x - ox, ly = y - oy - (typeof tdy === 'number' ? tdy : tdy[i]), face = c.lv === 2 || c.lv === 3, fl = flat(x, y);
+    const highlight = M.spec === 'crisp' ? mixC(M.ironC[4], [255, 255, 255], 0.45)
+      : M.spec === 'soft' ? mixC(M.ironC[3], M.ironC[4], 0.5) : null;
+    for (let k = 0; k < count; k++) {
+      const i = active[k], c = src[i]; if (!c || c.kind !== 'iron') continue;
+      const x = i % W, y = Math.floor(i / W);
+      const lx = x - ox, ly = y - oy - (typeof tdy === 'number' ? tdy : tdy[i]), face = c.lv === 2 || c.lv === 3, fl = face && flat(x, y);
       if (M.spec === 'matte' && c.lv === 4) out[i] = M.ironC[3];   // 哑光：亮边压一阶
-      else if (M.spec === 'crisp' && c.lv === 4 && !isM(x, y - 1) && !isM(x - 1, y)) out[i] = mixC(M.ironC[4], [255, 255, 255], 0.45);   // 受光角一个亮点
-      else if (M.spec === 'soft' && c.lv === 4 && (lx + ly) % 2) out[i] = mixC(M.ironC[3], M.ironC[4], 0.5);   // 柔和：亮边隔一个像素压半阶
+      else if (M.spec === 'crisp' && c.lv === 4 && !isM(x, y - 1) && !isM(x - 1, y)) out[i] = highlight;   // 受光角一个亮点
+      else if (M.spec === 'soft' && c.lv === 4 && (lx + ly) % 2) out[i] = highlight;   // 柔和：亮边隔一个像素压半阶
       if (M.paintC && face) out[i] = M.paintC[c.lv];
       else if (M.tex && face && fl) { const t = texAt(M.tex, lx, ly); if (t) out[i] = M.ironC[Math.max(0, Math.min(4, c.lv + t))]; }
-      if (dist && face && fl && dist[i] === 3) out[i] = M.lineC;
+      if (M.lineC && face && fl && depth[i] === 3) out[i] = M.lineC;
     }
     if (PIN_HEAD[M.pin]) {
       const found = [];
-      for (let y = 0; y < H - 2; y++) for (let x = 0; x < W - 2; x++) {
+      for (let k = 0; k < count; k++) {
+        const i = active[k], x = i % W, y = Math.floor(i / W);
+        if (x >= W - 2 || y >= H - 2) continue;
         const a = lvAt(x, y);
         if (a < 3 || lvAt(x + 1, y) !== a || lvAt(x, y + 1) !== a || lvAt(x + 1, y + 1) !== 2 || lvAt(x + 2, y + 1) !== 0) continue;
         found.push([x, y]);
@@ -3919,8 +3949,11 @@ SA.SPR = (() => {
       const col = PIN_HEAD[M.pin](M);
       for (const [x, y] of use) [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([a, b], k) => { out[(y + b) * W + x + a] = col[k]; });
     }
-    for (let i = 0; i < W * H; i++) { const c = out[i]; if (!c) continue; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; }
-    g.putImageData(img, 0, 0);
+    for (let k = 0; k < count; k++) {
+      const i = active[k], c = out[i]; if (!c) continue;
+      d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2];
+    }
+    if (!pixels) g.putImageData(img, 0, 0);
   }
   // 外观接口：DRAW[id](x, y, q) 在 (x, y) 画一个占 f.w × f.h 子格的模块；q 是 quant() 量化后的状态，
   // 另外带 q.st = 外观阶段（1~3，按材料算，见 SA.stageOf；只有一个造型的模块永远是 1，不写进 q）。
@@ -3941,9 +3974,17 @@ SA.SPR = (() => {
       // 用原先的光栅化路径，保留斜边取样及半透明像素，战场主画布保持原设置。
       const readback = !q.a && id !== 'boiler_l' && id !== 'water_l';
       ctx = cv.getContext('2d', readback ? { willReadFrequently: true } : undefined);
-      DRAW[id](pd.l, pd.t, q);
-      attach(id, q, f, pd.l, pd.t);
-      (matPass || decorate)(cv, SA.MATS[q.mt || 1], pd.l, pd.t, DECOR_SKIP[id], bobAnchor(id, q, f, pd, cv));   // 每个材料（包括 T1 黄铜）都按 SA.PAL.mat 处理
+      // 腿式光栅器已有原生像素。无需先画挂件、比对起伏机壳或走样机自定义材质时，直接在这份缓冲上色。
+      const walker = id === 'quad' || id === 'biped';
+      const anchor = walker && q.bd && q.part !== 'far' && q.part !== 'legs';
+      const mat = SA.MATS[q.mt || 1];
+      if (walker && !anchor && !q.up && !matPass) {
+        DRAW[id](pd.l, pd.t, q, img => decorate(cv, mat, pd.l, pd.t, undefined, 0, img));
+      } else {
+        DRAW[id](pd.l, pd.t, q);
+        attach(id, q, f, pd.l, pd.t);
+        (matPass || decorate)(cv, mat, pd.l, pd.t, DECOR_SKIP[id], anchor ? bobAnchor(id, q, f, pd, cv) : 0);
+      }
       if (OVER[id]) { ctx = cv.getContext('2d'); OVER[id](pd.l, pd.t, q); }        // 身份件（铆钉、铭牌、压力表）最后画，颜色不被材质换掉
       if (UNDER[id]) { ctx = cv.getContext('2d'); ctx.globalCompositeOperation = 'destination-over'; UNDER[id](pd.l, pd.t, q); ctx.globalCompositeOperation = 'source-over'; }   // 背景齿轮：垫在最后面
     }
@@ -3953,7 +3994,6 @@ SA.SPR = (() => {
   // 腿式底盘的机身（甲壳 / 胯）在精灵里随步态下沉 bd 像素，腿脚不跟着沉：单独画一遍只有机身的 shell，
   // 和整张比对，同位置同颜色的像素算机身，纹理锚点下移 bd；其余（腿）不动。远侧腿那一层没有机身，直接 0
   function bobAnchor(id, q, f, pd, cv) {
-    if ((id !== 'quad' && id !== 'biped') || !q.bd || q.part === 'far' || q.part === 'legs') return 0;
     const sh = document.createElement('canvas'); sh.width = cv.width; sh.height = cv.height;
     const keep = ctx; ctx = sh.getContext('2d', { willReadFrequently: true });
     DRAW[id](pd.l, pd.t, { ...q, part: 'shell' });
