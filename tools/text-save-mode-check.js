@@ -19,7 +19,7 @@ async function run() {
   let postCount = 0, fail = false, localWrites = 0, pickerCalls = 0, saved, savedUi;
   const ui = { version: 1, messages: { 'test.dynamic': '测试 {{0}}' } };
   const context = vm.createContext({ console, Promise, Map, Set, WeakMap, WeakSet, JSON,
-    document: { readyState: 'loading', body: null, head: null, addEventListener() {} },
+    document: { readyState: 'loading', body: null, head: null, addEventListener() {}, getElementById: () => null },
     localStorage: { getItem() { throw new Error('文本不能读本机草稿'); }, setItem() { localWrites++; } },
     showSaveFilePicker() { pickerCalls++; throw new Error('不能打开文件选择器'); },
     fetch: async (url, options) => {
@@ -36,7 +36,7 @@ async function run() {
     }
   });
   context.window = context;
-  context.SA = { RELEASE: false, Config: { get: name => name === 'text' ? source : ui,
+  context.SA = { RELEASE: false, h() {}, Config: { get: name => name === 'text' ? source : ui,
     text: (key, ...args) => ui.messages[key].replace(/{{(\d+)}}/g, (_, i) => String(args[+i])) } };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/text-manager.js'), 'utf8'), context);
   context.SA.Text.init({ toolbar: false });
@@ -73,9 +73,9 @@ async function run() {
   assert((await context.SA.Text.save()).ok);
   assert.strictEqual(savedUi.messages['test.dynamic'], '你好，{{0}}', 'UI 编辑必须写回完整模板');
   const refreshed = vm.createContext({ console, Promise, Map, Set, WeakMap, WeakSet, JSON,
-    document: { readyState: 'loading', body: null, head: null, addEventListener() {} } });
+    document: { readyState: 'loading', body: null, head: null, addEventListener() {}, getElementById: () => null } });
   refreshed.window = refreshed;
-  refreshed.SA = { RELEASE: false, Config: { get: () => saved }, CAMPAIGN: context.SA.CAMPAIGN };
+  refreshed.SA = { RELEASE: false, h() {}, Config: { get: () => saved }, CAMPAIGN: context.SA.CAMPAIGN };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/text-manager.js'), 'utf8'), refreshed);
   refreshed.SA.Text.init({ toolbar: false });
   await refreshed.SA.Text.ready;

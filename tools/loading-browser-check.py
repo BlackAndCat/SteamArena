@@ -19,7 +19,7 @@ from serve import NoCache
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIGS = {'rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'hulls', 'i18n', 'notice'}
 INSTRUMENT = """
-window.loadingProbe={requests:[],errors:[],titleAt:null,paintAt:null,gameAt:null};
+window.loadingProbe={headAt:performance.now(),requests:[],errors:[],titleAt:null,paintAt:null,gameAt:null};
 const originalOpen=XMLHttpRequest.prototype.open;
 XMLHttpRequest.prototype.open=function(method,url,async=true,...rest){
   loadingProbe.requests.push({method,url:String(url),async});
@@ -33,6 +33,9 @@ new MutationObserver(()=>{
     const card=document.querySelector('.title');
     loadingProbe.styled=getComputedStyle(card).position==='fixed' && document.querySelector('.title-go').offsetWidth>0;
     loadingProbe.playStylePending=!document.getElementById('sa-play-style')?.sheet;
+    const css=document.documentElement.style;
+    loadingProbe.titleSkins=['ironBtn','ironBtnDn','brass','brassDn','note'].every(k=>css.getPropertyValue('--sk-'+k));
+    loadingProbe.deskPending=!css.getPropertyValue('--px-desk');
     requestAnimationFrame(()=>requestAnimationFrame(()=>{loadingProbe.paintAt=performance.now()}));
   }
 }).observe(document,{childList:true,subtree:true});
@@ -188,6 +191,10 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
             metrics = evaluate("""(()=>({
                 title:document.title,titleAt:loadingProbe.titleAt,paintAt:loadingProbe.paintAt,gameAt:loadingProbe.gameAt,errors:loadingProbe.errors,
                 requests:loadingProbe.requests,release:SA.RELEASE,styled:loadingProbe.styled,
+                headAt:loadingProbe.headAt,documentRequest:performance.getEntriesByType('navigation')[0].requestStart,
+                documentResponse:performance.getEntriesByType('navigation')[0].responseStart,
+                titleSkins:loadingProbe.titleSkins,deskPending:loadingProbe.deskPending,
+                skinReady:['--px-desk','--gear-btn','--sk-paper','--sk-fire'].every(k=>document.documentElement.style.getPropertyValue(k)),
                 earlyStyle:loadingProbe.playStylePending,fullStyle:!!document.getElementById('sa-play-style')?.sheet,
                 buildReady:!!(SA.BUILD_VIS && SA.BUILD_SYS && SA.BUILD===[SA.BUILD_SYS,SA.BUILD_VIS].join(' / ')),
                 domContentLoaded:performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd,
@@ -202,6 +209,7 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 assert all(item['async'] for item in config_gets), config_gets
             if not baseline_ref and directory == ROOT:
                 assert metrics['styled'] and metrics['earlyStyle'] and metrics['fullStyle'], metrics
+                assert metrics['titleSkins'] and metrics['deskPending'] and metrics['skinReady'], metrics
                 assert metrics['buildReady'], metrics
                 assert requests.count('/css/title.css') == requests.count('/css/style.css') == 1, requests
             assert not metrics['errors'], metrics['errors']
@@ -212,6 +220,10 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
             result = {'case': name, 'title': metrics['title'], 'titleReadyMs': round(metrics['titleAt'], 1),
                 'titlePaintMs': round(metrics['paintAt'], 1), 'gameReadyMs': round(metrics['gameAt'], 1),
                 'model': '内存资源＋40ms请求延迟' if controlled else '真实磁盘＋项目NoCache服务',
+                # 浏览器可能在发出首个请求之前就已等待。分开报告请求、首字节和解析后游戏自身耗时。
+                'documentRequestMs': round(metrics['documentRequest'], 1),
+                'documentResponseMs': round(metrics['documentResponse'], 1),
+                'headMs': round(metrics['headAt'], 1), 'headToTitleMs': round(metrics['titleAt']-metrics['headAt'], 1),
                 'domInteractiveMs': round(metrics['domInteractive'], 1),
                 'domContentLoadedMs': round(metrics['domContentLoaded'], 1),
                 'release': metrics['release'], 'configAsync': all(item['async'] for item in config_gets),
@@ -243,6 +255,8 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                     if evaluate("!!loadingProbe.gameAt && !!document.querySelector('.title-confirm[open]')"):
                         break
                     time.sleep(.05)
+                assert evaluate("['.title-confirm','.title-confirm .btn.danger','.title-confirm .panel-body']"
+                                ".every(k=>getComputedStyle(document.querySelector(k)).borderImageSource.includes('data:image/'))")
                 evaluate("document.querySelector('.title-confirm [autofocus]').click()")
                 assert evaluate("!!loadingProbe.gameAt && !loadingProbe.errors.length && !SA.current"
                                 " && !document.querySelector('.title-confirm[open]') && !!document.querySelector('.title-save').textContent"

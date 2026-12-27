@@ -48,7 +48,9 @@ SA.PX = (() => {
   function woodGrain(k, x0, y0, w, h, R, seed, mask, vertical) {
     const put = vertical ? (x, y, c) => k.p(y, x, c) : (x, y, c) => k.p(x, y, c);
     const inb = (x, y) => x >= x0 && y >= y0 && x < x0 + w && y < y0 + h && (!mask || mask(x, y));
-    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (inb(x, y)) put(x, y, R.b);
+    // 完整木板一次铺底。异形招牌传入的只有逐像素画笔，须照常应用裁切和镜像。
+    if (!mask && !vertical && k.r) k.r(x0, y0, w, h, R.b);
+    else for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (inb(x, y)) put(x, y, R.b);
     const n = Math.max(2, Math.round(h / 3.2));
     for (let i = 0; i < n; i++) {
       let y = y0 + 1 + Math.floor(hash(i, 1, seed) * Math.max(1, h - 2));
@@ -127,14 +129,15 @@ SA.PX = (() => {
 
   // ---------- 九宫格皮肤：{ url, c }，CSS 用 border-image: url c fill / (c*2)px repeat ----------
   const SKIN = {};
-  function skin(name, c, m, paint) { const k = C(c * 2 + m, c * 2 + m, true); paint(k, k.w, k.h); SKIN[name] = { url: k.c.toDataURL(), c }; }
   function paperFill(k, x0, y0, w, h, R, seed, edge = 0) {
+    // 纸面只有少量杂色和边缘需要单独落笔。
+    k.r(x0, y0, w, h, R.b);
     for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
       const hs = hash(x, y, seed);
       let col = R.b;
       if (hs < 0.03) col = R.s; else if (hs > 0.992) col = R.l;
       if (edge) { const e = Math.min(x - x0, y - y0, x0 + w - 1 - x, y0 + h - 1 - y); if (e < edge && bay(x, y) > e / edge) col = R.a || R.s; }
-      k.p(x, y, col);
+      if (col !== R.b) k.p(x, y, col);
     }
     // 纸纤维：稀疏的 2～3 像素短横
     for (let i = 0; i < w * h / 220; i++) { const x = x0 + Math.floor(hash(i, 3, seed) * (w - 3)), y = y0 + Math.floor(hash(i, 5, seed) * h); k.r(x, y, 2 + (i % 2), 1, hash(i, 9, seed) > 0.5 ? R.l : R.s); }
@@ -147,7 +150,18 @@ SA.PX = (() => {
     k.r(0, 0, w, 1, o); k.r(0, h - 1, w, 1, o); k.r(0, 0, 1, h, o); k.r(w - 1, 0, 1, h, o);
     for (const [x, y, dx, dy] of [[0, 0, 1, 1], [w - 1, 0, -1, 1], [0, h - 1, 1, -1], [w - 1, h - 1, -1, -1]]) { k.clr(x, y); k.p(x + dx, y + dy, o); }
   }
-  function build() {
+  // 标题先画按钮和公告，后续原地补齐其余皮肤。已有图片与文字管理器包装的工厂保持原引用。
+  const titleSkins = new Set(['brass', 'brassDn', 'ironBtn', 'ironBtnDn', 'note']);
+  function build(root, titleOnly = false) {
+    function skin(name, c, m, paint) {
+      if (titleOnly && !titleSkins.has(name)) return;
+      if (!SKIN[name]) {
+        const k = C(c * 2 + m, c * 2 + m, true);
+        paint(k, k.w, k.h);
+        SKIN[name] = { url: k.c.toDataURL(), c };
+      }
+      root.style.setProperty(`--sk-${name}`, `url(${SKIN[name].url})`);
+    }
     // 铁板：平的，只在四角打铆钉；不要满屏纹理
     skin('iron', 6, 20, (k, w, h) => { box(k, 0, 0, w, h, RAMP.iron); for (const [x, y] of [[2, 2], [w - 5, 2], [2, h - 5], [w - 5, h - 5]]) rivet(k, x, y); });
     skin('ironIn', 4, 16, (k, w, h) => { box(k, 0, 0, w, h, { o: P.dark[0], b: P.dark[1], l: P.iron[1], d: P.dark[0] }, true); });
@@ -418,10 +432,10 @@ SA.PX = (() => {
   // ---------- 注册 CSS 变量 ----------
   let ready = false;
   const GEARS = {};
+  function initTitle() { build(document.documentElement, true); }
   function init(root = document.documentElement) {
     if (ready) return; ready = true;
-    build();
-    for (const [n, s] of Object.entries(SKIN)) root.style.setProperty(`--sk-${n}`, `url(${s.url})`);
+    build(root);
     GEARS.btn = gearStrip(6, 8, RAMP.brass, 3); GEARS.btnIron = gearStrip(6, 8, RAMP.iron, 3);
     GEARS.small = gearStrip(4, 6, RAMP.brass, 3);
     root.style.setProperty('--gear-btn', `url(${GEARS.btn.url})`); root.style.setProperty('--gear-small', `url(${GEARS.small.url})`);
@@ -430,7 +444,7 @@ SA.PX = (() => {
     for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) { const row = y >> 3, off = row ? 8 : 0, mort = (y % 8 === 7) || ((x + off) % 16 === 15); b.p(x, y, mort ? P.bg[0] : hash((x + off) >> 4, row, 9) < 0.5 ? P.bg[3] : P.bg[2]); if (!mort && (y % 8 === 0)) b.p(x, y, P.bg[4]); }
     root.style.setProperty('--px-brick', `url(${b.c.toDataURL()})`);
   }
-  return { S, RAMP, INK, RED, CHALK, PEN, P, C, trim, engrave, box, rivet, brassRivet, line, num, numW, gear, gearStrip, star, ingot, clip, bigClip, tagHead, tail, chalkLine, ellipse, lever, gauge, tube, lamp, plates, drum, sign, post, crate, planks, paperLabel, brush, pin, tape, NOTE, penLoop, penUnder, penArrow, woodGrain, init, SKIN, GEARS, hash, bay };
+  return { S, RAMP, INK, RED, CHALK, PEN, P, C, trim, engrave, box, rivet, brassRivet, line, num, numW, gear, gearStrip, star, ingot, clip, bigClip, tagHead, tail, chalkLine, ellipse, lever, gauge, tube, lamp, plates, drum, sign, post, crate, planks, paperLabel, brush, pin, tape, NOTE, penLoop, penUnder, penArrow, woodGrain, initTitle, init, SKIN, GEARS, hash, bay };
 })();
 
 // ---------- 界面件（DOM）：游戏和样机页共用。类名都带 px- 前缀，样式在 css/style.css「像素界面件」一节 ----------

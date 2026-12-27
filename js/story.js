@@ -570,13 +570,23 @@ SA.Story = (() => {
       const gg = c.getContext('2d');
       gg.fillStyle = 'rgba(20,12,10,0.42)';
       const mid = 114;
-      for (let y = -112; y <= 112; y += 2) for (let x = -112; x <= 112; x += 2) {
-        const r = Math.hypot(x, y), a = Math.atan2(y, x);
-        if (r > 112 || r < 12) continue;
-        const tooth = Math.abs(((a / (Math.PI / 9)) % 1 + 1) % 1 - 0.5) < 0.24;
-        const spoke = Math.abs(Math.sin(a * 3)) * r < 7;
-        if ((r > 96 && !tooth) || (r > 30 && r < 76 && !spoke)) continue;
-        gg.fillRect(mid + x, mid + y, 2, 2);
+      // 齿圈与辐条才需要极角。连续的两像素方块合成一段，半透明剪影每处只画一次。
+      function filled(x, y) {
+        const r2 = x * x + y * y;
+        if (r2 > 112 * 112 || r2 < 12 * 12) return false;
+        if (r2 > 96 * 96) return Math.abs(((Math.atan2(y, x) / (Math.PI / 9)) % 1 + 1) % 1 - 0.5) < 0.24;
+        if (r2 > 30 * 30 && r2 < 76 * 76) return Math.abs(Math.sin(Math.atan2(y, x) * 3)) * Math.sqrt(r2) < 7;
+        return true;
+      }
+      for (let y = -112; y <= 112; y += 2) {
+        let start = null;
+        for (let x = -112; x <= 114; x += 2) {
+          if (filled(x, y)) start ??= x;
+          else if (start !== null) {
+            gg.fillRect(mid + start, mid + y, x - start, 2);
+            start = null;
+          }
+        }
       }
       return c;
     })();

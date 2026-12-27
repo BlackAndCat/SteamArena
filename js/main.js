@@ -194,16 +194,18 @@ function initializeGame() {
     }
     if (SA.gameReady) SA.gameReady.then(ok => { if (ok) prepareAudio(); });
     else prepareAudio();
-    SA.PX.init();   // 像素界面件的九宫格 / 齿轮 / 桌面纹理挂到 CSS 变量上
     // 开发试驾不补发旧档物品、不写进度。异形车入口只选内置装配，不从网址接收载具数据。
     const rigs = !SA.RELEASE && location.hash === '#sandbox=rigs';
     const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(new URL(location.href).searchParams.get('feel'));
     // 提前显示的标题不自行构造存档。所有进场和跳过操作都在同一个正式读档、补发流程完成后执行。
     const preview = SA.titlePreview;
     if (preview) {
+      // 首屏只绘按钮和公告。正式读档后可以立即重开，须先补齐弹窗、齿轮与界面纹理。
+      SA.PX.initTitle();
       preview.ready = preview.ready.then(ok => {
         if (!ok) return false;
         try {
+          SA.PX.init();
           SA.S.load();
           SA.Camp.backfill();
           return true;
@@ -212,7 +214,10 @@ function initializeGame() {
           return false;
         }
       });
-    } else SA.S.load();
+    } else {
+      SA.PX.init();
+      SA.S.load();
+    }
     // 巨炮试听页只运行固定种子的独立序战片段，不补发物品、不结算战役。
     if (!SA.RELEASE && new URL(location.href).searchParams.get('feel') === 'queen') {
       SA.queenPreview = SA.BattleView.queenAudition();
