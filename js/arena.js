@@ -594,7 +594,7 @@ SA.Arena = (() => {
     return [
       // 场地、情报便签去掉（2026-10-10 用户），只留能缴获的唯一件
       rs.length ? note(SA.Config.text("arena_c51834a41645"), ...rs.map(r => h('div', { class: 'nu' }, SA.SPR.moduleCanvas(r.id, 0.5, r.mt),
-        h('div', {}, h('b', {}, r.name || `${r.mt > 1 ? SA.MATS[r.mt].name : ''}${M[r.id].name}`), h('div', { class: 'px-small' }, r.claimed ? SA.Config.text("arena_260e1d99c461") : e.replay ? SA.Config.text("arena_8c9eaa468201") : SA.Config.text("arena_1c589341288b")))))) : null,
+        h('div', {}, h('b', {}, r.name || `${r.mt > 1 ? SA.MATS[Math.min(SA.MAT_MAX, r.mt)].name : ''}${M[r.id].name}`), h('div', { class: 'px-small' }, r.claimed ? SA.Config.text("arena_260e1d99c461") : e.replay ? SA.Config.text("arena_8c9eaa468201") : SA.Config.text("arena_1c589341288b")))))) : null,
     ];
   }
   // ---------- 中：对决海报 ----------
@@ -719,7 +719,7 @@ SA.Arena = (() => {
         h('div', { class: 'who' }, oval(e.pilot), h('div', { class: 'nm' }, h('span', { class: 'px-small' }, SA.Config.text("arena_b9905636ed01")), UI.num(e.rating)))),
       challengeMode() ? null : h('div', { class: 'ar-cars' }, engraved(D.vehicle, false), engraved(e.v, true, e.met)),
       challengeMode() && giftsOf(e).length ? h('div', { class: 'challenge-info' },
-        e.promotion && !e.replay ? h('div', { class: 'ar-material' }, SA.Config.text('league_material', SA.MATS[e.promotion].name)) : null,
+        e.promotion && e.promotion <= SA.MAT_MAX && SA.MATS[e.promotion] && !e.replay ? h('div', { class: 'ar-material' }, SA.Config.text('league_material', SA.MATS[e.promotion].name)) : null,
         h('div', { class: 'challenge-reward-head' }, SA.Config.text(e.replay ? 'arena_first_win_claimed' : 'arena_first_win_title')),
         h('div', { class: 'challenge-reward-list' }, giftsOf(e).map(r => h('div', { class: 'challenge-reward' },
           SA.SPR.moduleCanvas(r.id, 0.5, r.mt || 1, SA.uniqueByKey(r.key)?.look), h('span', {}, `${giftName(r)} ×${r.count || 1}`))))) : null,

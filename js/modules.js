@@ -12,9 +12,8 @@ SA.K = moduleConfig.K;
 SA.MODULES = moduleConfig.MODULES;
 SA.MODULE_ORDER = moduleConfig.MODULE_ORDER;
 SA.LEG_VARIANTS = moduleConfig.LEG_VARIANTS;
-// 第六次晋级沿用以太合金的本地化名称、外观和结晶。只追加数值档，不改变旧库存的材料编号。
-const aether = moduleConfig.MATS[6];
-SA.MATS = [...moduleConfig.MATS, { ...aether, ...moduleConfig.aetherUpgrade, name: aether.name + ' +1' }];
+// 以太合金（6 阶）为最高材质等级，不再设以太+1/+2 进阶档。
+SA.MATS = [...moduleConfig.MATS];
 SA.MAT_MAX = SA.MATS.length - 1;
 SA.INGOTS = moduleConfig.INGOTS;
 // AI 性格的唯一目录：等级按当前四构筑固定种子换边胜率分层，后续扩充样本须复核；training 不参与正式生成。
@@ -321,8 +320,10 @@ SA.fixCell = (cell) => {
   if (!SA.MODULES[id]) return null;
   if (id === 'armor_heavy' && armorTrait) cell.armorTrait = armorTrait;
   else delete cell.armorTrait;
-  // 公爵棱镜改成战胜公爵后开放的第四档，旧档已经拿到的第五档实物保留。
-  const mt = unique ? (id === 'boss_lens' && cell.mt === 5 ? 5 : unique.mt) : Math.max(cell.mt || 1, SA.minMt(id));
+  // 专属唯一件保底为出厂材质（unique.mt），并允许自由向上升级至最高材质（SA.MAT_MAX）。
+  const rawMt = Math.min(SA.MAT_MAX, cell.mt || 1);
+  const minAllowed = unique ? Math.min(SA.MAT_MAX, unique.mt || 1) : SA.minMt(id);
+  const mt = Math.min(SA.maxMt(id), Math.max(rawMt, minAllowed));
   if (id === cell.id && mt === (cell.mt || 1)) return cell;
   const before = cell.max || (SA.MODULES[cell.id] ? Math.round(SA.mod(cell).hp * (1 + SA.upHp(cell.id) * (cell.lv || 0))) : 0) || 1;
   const ratio = Math.max(0, Math.min(1, (Number(cell.hp) || before) / before));
@@ -337,7 +338,8 @@ SA.fixCell = (cell) => {
 SA.fixKey = (k) => {
   const p = SA.parseKey(k), live = SA.liveId(p.id), id = SA.materialId(live, p.mt);
   if (!SA.MODULES[id]) return null;
-  return SA.invKey(id, Math.max(p.mt, SA.minMt(id)));
+  const clamped = Math.min(SA.maxMt(id), Math.max(p.mt, SA.minMt(id)));
+  return SA.invKey(id, clamped);
 };
 // 买一个新模块：材料至少是它的最低材料，价格按那一级的总价值算
 SA.buyMt = (id) => SA.minMt(id);
@@ -346,12 +348,13 @@ SA.buyPrice = (id) => {
   const disc = Math.min(0.4, Math.max(0, SA.S?.upgradeEffect?.('buyDiscount') || 0));
   return Math.max(1, Math.round(base * (1 - disc)));
 };
-SA.matOf = (cell) => SA.MATS[(cell && cell.mt) || 1];
-SA.matUpCost = (id, toMt) => Math.round(SA.MODULES[id].price * SA.MATS[toMt].cost);
+SA.matOf = (cell) => SA.MATS[Math.max(1, Math.min(SA.MAT_MAX, (cell && cell.mt) || 1))];
+SA.matUpCost = (id, toMt) => Math.round(SA.MODULES[id].price * SA.MATS[Math.max(1, Math.min(SA.MAT_MAX, toMt))].cost);
 // 制造成本只含基价、逐档材料和改装件。维修按这部分的实际战损收费。
 SA.buildCost = (cell) => {
   let v = SA.MODULES[cell.id].price;
-  for (let t = 2; t <= (cell.mt || 1); t++) v += SA.matUpCost(cell.id, t);
+  const top = Math.min(SA.MAT_MAX, cell.mt || 1);
+  for (let t = 2; t <= top; t++) v += SA.matUpCost(cell.id, t);
   for (let k = 1; k <= (cell.lv || 0); k++) v += SA.upCost(cell.id, k);
   for (let k = 1; k <= SA.refitLevel(cell); k++) v += SA.upCost(cell.id, k);
   return v;

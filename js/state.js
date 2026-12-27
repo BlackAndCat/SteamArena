@@ -91,10 +91,14 @@ SA.S = (() => {
       delete d.betRecord.lossStreak;
       normalizeUpgrades();
       const parked = prepareBipedArchive();
+      // 取消以太+1（7 阶）后，在迁移钳制车格之前先统计车上旧 7 阶部件，确保退还对应数量的以太结晶。
+      let preMigrateAetherRefund = 0;
+      if (d.vehicle) SA.V.each(d.vehicle, cell => { if ((cell?.mt || 1) > SA.MAT_MAX) preMigrateAetherRefund += (cell.mt - SA.MAT_MAX); });
       const oldArmor = !d.vehicle.av;         // 铁装甲 2×2 → 1×2 之前的存档：车上的由 migrate 拆成两块，库存里的数量翻倍
       d.vehicle = SA.V.migrate(d.vehicle);   // 旧格式换算成子格，同时解除旧车的小网格限位
       d.camp.grid = SA.V.fullGrid();         // 新旧存档均开放完整车间，旧扩建进度不限制可用空间
       if (oldArmor) for (const k in d.inv || {}) if (SA.parseKey(k).id === 'armor') d.inv[k] *= 2;
+      if (preMigrateAetherRefund > 0) d.ingots.aether = (d.ingots.aether || 0) + preMigrateAetherRefund;
       fixModules(d);
       normalizeHulls();
       normalizeLicense();
@@ -191,11 +195,11 @@ SA.S = (() => {
       crest: 'assets/crest-lv5.png',
       name: '维多利亚金印院士', nameEn: 'Victorian Gold-Seal Fellow',
       seal: '皇家以太金印盾徽', sealEn: 'Royal Aether Gold Crest',
-      giftHull: 'royal_free_frame', money: 1200, ingots: { wootz: 4, aether: 4 }, unlockMat: 7,
+      giftHull: 'royal_free_frame', money: 1200, ingots: { wootz: 4, aether: 4 }, unlockMat: 6,
       expandCap: 20, wootzQuota: 999, aetherQuota: 999,
       condText: '击败最终卫冕冠军「维多利亚女王号」登顶', condTextEn: 'Defeat Queen Victoria to claim the Grand Championship',
-      perks: ['解锁终极【以太合金·进阶】材质锻造', '获颁「皇家工程院自由蓝图」', '奖励 £1,200、乌兹钢锭 ×4 与 以太结晶 ×4', '商店「材料页」全材料 ∞ 不限量采购与全额扩增空间上限（20 格）'],
-      perksEn: ['Unlocks ultimate Aether Alloy Plus forging', 'Grants Royal Engineering Free Blueprint', 'Grant £1,200, 4 Wootz & 4 Aether Crystals', 'Unlimited Shop Materials (∞) & full 20 space expansion slots'],
+      perks: ['解锁最高阶【以太合金】材质锻造', '获颁「皇家工程院自由蓝图」', '奖励 £1,200、乌兹钢锭 ×4 与 以太结晶 ×4', '商店「材料页」全材料 ∞ 不限量采购、开放稀有材质部件出售与全额扩增空间（20 格）'],
+      perksEn: ['Unlocks top-tier Aether Alloy forging', 'Grants Royal Engineering Free Blueprint', 'Grant £1,200, 4 Wootz & 4 Aether Crystals', 'Unlimited Shop Materials (∞), rare-part selling unlocked & full 20 space slots'],
       check: (_cWins, _hWins, done) => !!done,
     },
   ];
@@ -559,7 +563,10 @@ SA.S = (() => {
     s.inv = s.inv && typeof s.inv === 'object' ? s.inv : {};
     s.stockCells = Array.isArray(s.stockCells) ? s.stockCells : [];
     const oldAux = { scope: 'periscope', loader: 'autoloader', gyro: 'gyroscope', ranger: 'rangefinder' };
+    // 取消以太+1（7 阶）后，将旧存档中超过最高阶（6 阶以太合金）的部件平滑降回 6 阶，并自动退还多余的以太结晶。
+    let refundAether = 0;
     SA.V.each(s.vehicle, (cell, r, c, layer) => {
+      if ((cell.mt || 1) > SA.MAT_MAX) refundAether += (cell.mt - SA.MAT_MAX);
       // 旧存档的驾驶舱槽位迁移为库存中的 1×1 实体模块。
       for (const old of cell.aux || []) if (oldAux[old]) s.inv[oldAux[old]] = (s.inv[oldAux[old]] || 0) + 1;
       delete cell.aux;
@@ -567,11 +574,17 @@ SA.S = (() => {
     });
     const inv = {};
     for (const k in s.inv) {
-      const f = SA.fixKey(k);
+      const p = SA.parseKey(k);
       const count = Number(s.inv[k]) || 0;
+      if (count > 0 && p.mt > SA.MAT_MAX) refundAether += (p.mt - SA.MAT_MAX) * count;
+      const f = SA.fixKey(k);
       if (f && count > 0) inv[f] = (inv[f] || 0) + count;
     }
     s.inv = inv;
+    if (refundAether > 0) {
+      s.ingots = s.ingots && typeof s.ingots === 'object' ? s.ingots : {};
+      s.ingots.aether = (s.ingots.aether || 0) + refundAether;
+    }
     // 清掉旧实现把普通模块库存误算成唯一件的账本条目；旧支线记录只供存档兼容。
     for (const key of Object.keys(s.uniqueClaims)) if (!SA.uniqueByKey(key) && !s.bipedArchive?.uniqueClaims?.[key]) delete s.uniqueClaims[key];
     const cleanStock = [];
@@ -623,7 +636,7 @@ SA.S = (() => {
           let seenInHull = false;
           hv.cells = hv.cells.filter(part => {
             if (part[3] !== id) return true;
-            if (!seenInHull) { seenInHull = true; part[4] = rule.mt; return true; }
+            if (!seenInHull) { seenInHull = true; part[4] = Math.min(SA.MAT_MAX, Math.max(rule.mt, part[4] || rule.mt)); return true; }
             return false;
           });
         }
@@ -637,8 +650,10 @@ SA.S = (() => {
       }
       const totalStock = Math.max(invTotal, stockIdx.length);
       if (totalStock > 0) {
-        const wantKey = SA.invKey(id, rule.mt);
-        const alreadyClean = !kept && totalStock === 1 && stockIdx.length === 1 && invKeys.length === 1 && invKeys[0] === wantKey && s.inv[wantKey] === 1 && s.stockCells[stockIdx[0]]?.unique === rule.key;
+        const curCell = stockIdx.length ? s.stockCells[stockIdx[0]] : null;
+        const keptMt = curCell ? Math.min(SA.MAT_MAX, Math.max(rule.mt, curCell.mt || rule.mt)) : rule.mt;
+        const wantKey = SA.invKey(id, keptMt);
+        const alreadyClean = !kept && totalStock === 1 && stockIdx.length === 1 && invKeys.length === 1 && invKeys[0] === wantKey && s.inv[wantKey] === 1 && curCell?.unique === rule.key;
         if (!alreadyClean) {
           let keptStockCell = null;
           if (!kept) {
@@ -3163,11 +3178,9 @@ SA.S = (() => {
     return back;
   }
 
-  // 晋级解锁材料。乌兹钢还要消耗钢锭，以太合金及其进阶每档另消耗一颗结晶。
+  // 晋级解锁材料。乌兹钢额外消耗乌兹钢锭，最高阶以太合金（6 阶）额外消耗以太结晶。
+  // 所有部件（含 Boss 唯一件、支线专属战利品与底盘）均允许向上升级材质。
   function matUpInfo(cell) {
-    // 履带与四足底盘（含已套用特殊变体的底盘）允许持续升材；其余原生唯一战利品保持锁定。
-    const isChassis = cell && (cell.id === 'quad' || cell.id === 'track');
-    if (SA.isUnique(cell) && !isChassis) return { max: true, why: SA.Config.text("state_8c15ed80eb61") };
     const to = (cell.mt || 1) + 1;
     if (to > SA.maxMt(cell.id)) return { max: true, why: cell.id === 'steamjet' ? SA.Config.text("state_bf1e5125711d") : '' };
     const mat = SA.MATS[to];
@@ -3191,7 +3204,7 @@ SA.S = (() => {
     return { to, mat, cost, ok: true };
   }
 
-  // 材质降级：乌兹钢（5）/ 以太合金（6）/ 以太+1（7）可往下降 1 档并返还 1 颗对应稀有材料。
+  // 材质降级：乌兹钢（5）/ 以太合金（6）可往下降 1 档并返还 1 颗对应稀有材料。
   // 原生高阶唯一战利品不可降到出厂材质以下，彻底防止白嫖刷材料。
   function matDownInfo(cell) {
     if (!cell || cell.workshopTrial || !(cell.hp > 0)) return { ok: false };
@@ -3474,6 +3487,10 @@ SA.S = (() => {
     return true;
   }
   function renameVehicle(name) { d.vehicle.name = name.trim() || SA.Config.text("state_3a7baff38a97"); save(); }
+  // 击败最终首领（维多利亚女王号）解锁无限购买前，禁止出售乌兹钢（T5）与以太合金（T6）部件，防止玩家误卖导致稀有材料短缺。
+  function rareSellUnlocked() {
+    return !!(SA.Camp?.done?.() || d?.camp?.done);
+  }
   // 按功能类别统计车上和库存的可用实物。损坏但尚有耐久的零件仍可维修，封存件不能充当替代件。
   function sellStockInfo(id, mt, uniqueKey) {
     const cell = stockOptions(id, mt).find(x => (SA.uniqueRule(x)?.key || null) === (uniqueKey || null));
@@ -3484,6 +3501,20 @@ SA.S = (() => {
     const buyCap = Math.max(1, Math.round(currentBuyPrice * (1 - buyDisc)));
     const sellRate = Math.min(1, Math.max(0, ECON.sellRate + upgradeEffect('sellRate')));
     const value = Math.min(buyCap, Math.round(currentBuyPrice * sellRate));
+    const cellMt = cell.mt || 1;
+    if (cellMt >= 5 && !rareSellUnlocked()) {
+      const en = SA.I18N?.lang === 'en';
+      const matName = SA.MATS[cellMt]?.name || (en ? 'Rare Material' : '稀有材料');
+      return {
+        ok: false,
+        value,
+        lockedRare: true,
+        reason: 'rare_mat_sell_locked',
+        why: en
+          ? `Selling ${matName} parts is locked until Queen Victoria is defeated. Mount and downgrade the part to reclaim its rare ingot.`
+          : `击败最终首领「维多利亚女王号」前禁止出售【${matName}】部件，避免误卖损耗限量稀有材料（如需回收材料，可先装车后点击「降级」返还）。`,
+      };
+    }
     const category = item => {
       const m = SA.MODULES[item.id];
       return m?.supply ? 'boiler' : m?.cockpit ? 'cockpit' : m?.layer === 'chassis' ? 'chassis' : '';
@@ -3536,5 +3567,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, hullExpandCap, hullExpandedList, hullExpandPrice, buyHullExpand, licenseLevel, licenseInfo, licenseCatalog, pendingLicenses, checkLicenseProgress, claimLicense, materialShopList, buyMaterial, catBedsCount, catBedsDeployed, activeCatBedsCount, catBedPrice, buyCatBed, toggleCatBeds, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, matDownInfo, downgradeMaterial, unlockedChassisVariants, chassisUpgradePlan, applyChassisVariant, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
+  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, hullExpandCap, hullExpandedList, hullExpandPrice, buyHullExpand, licenseLevel, licenseInfo, licenseCatalog, pendingLicenses, checkLicenseProgress, claimLicense, materialShopList, buyMaterial, rareSellUnlocked, catBedsCount, catBedsDeployed, activeCatBedsCount, catBedPrice, buyCatBed, toggleCatBeds, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, matDownInfo, downgradeMaterial, unlockedChassisVariants, chassisUpgradePlan, applyChassisVariant, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
 })();

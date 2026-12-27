@@ -895,8 +895,9 @@ SA.UI = (() => {
     const listed = item.salvage || extra;
     // 赛前逐件公布过的实物到账时直接展示，保留大图和试射。
     const visible = listed || item.known || announced;
-    const title = item.salvage ? SA.Config.text('result_salvaged', item.mt > 1 ? `${SA.MATS[item.mt].name} · ${name}` : name)
-      : extra ? SA.Config.text('module_material_name', SA.MATS[item.mt].name, name) : name;
+    const matName = SA.MATS[Math.min(SA.MAT_MAX, item.mt || 1)]?.name || '';
+    const title = item.salvage ? SA.Config.text('result_salvaged', item.mt > 1 ? `${matName} · ${name}` : name)
+      : extra ? SA.Config.text('module_material_name', matName, name) : name;
     const unknown = reportLabel('result_new_part', SA.Config.text('arena_first_win_title'));
     const card = h('button', { type: 'button', class: `report-gift unrevealed${item.salvage ? ' result-loot' : ''}`, 'aria-label': unknown });
     const picture = rewardPicture(item), cv = h('canvas', { class: 'px', width: 420, height: 220 });
@@ -1272,7 +1273,7 @@ SA.UI = (() => {
     // 只认本次结算实际增加的冠军次数，不能在新赛季首轮凭上一季的过期回调重授杯章。
     const tourWon = victory && tour && d.champion === titlesBefore + 1;
     const promoted = victory && group === 'camp' && crownsBefore >= 3 && SA.Camp.crownWins() === crownsBefore + 1;
-    const promotion = at?.challenge.promotion && res.win
+    const promotion = at?.challenge.promotion && at.challenge.promotion <= SA.MAT_MAX && SA.MATS[at.challenge.promotion] && res.win
       ? SA.Config.text('league_promotion', SA.MATS[at.challenge.promotion].name) : null;
     const ribbon = !compactReport ? null : promoted ? award(at, crownsBefore + 1, promotion) :
       tourWon ? tourCup(res.opts.season, d.champion) : null;

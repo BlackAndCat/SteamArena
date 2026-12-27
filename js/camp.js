@@ -319,12 +319,13 @@ SA.Camp = (() => {
     const tier = challenge?.promotion;
     if (merged.unlock?.mat) delete merged.unlock.mat;
     if (tier) {
-      merged.unlock.mat = tier;
-      if (tier === 2) merged.unlock.feat.push('upgrade');
+      const matTier = Math.min(SA.MAT_MAX, tier);
+      merged.unlock.mat = matTier;
+      if (matTier === 2) merged.unlock.feat.push('upgrade');
       if (!isDesignMode()) {
         SA.V.each(merged.vehicle, cell => {
-          cell.id = SA.materialId(cell.id, tier);
-          cell.mt = tier;
+          cell.id = SA.materialId(cell.id, matTier);
+          cell.mt = matTier;
           cell.hp = SA.V.maxHp(cell);
         });
         merged.cells = SA.StageCars.cellsOf(merged.vehicle);
@@ -356,7 +357,7 @@ SA.Camp = (() => {
     const C = c();
     for (const f of u.feat || []) if (!C.feat.includes(f)) C.feat.push(f);
     for (const id of u.mods || []) if (!SA.isParkedPart(id) && !C.mods.includes(id)) C.mods.push(id);
-    if (u.mat) C.mat = Math.max(C.mat, u.mat);
+    if (u.mat) C.mat = Math.min(SA.MAT_MAX, Math.max(C.mat, u.mat));
     // 旧扩建奖励不再缩小已开放的车间；奖励原始数据和其他解锁保持不变。
     C.grid = grid();
     if (!noIngots) SA.S.addIngots(u.ingots);

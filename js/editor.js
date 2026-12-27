@@ -1277,7 +1277,18 @@ SA.Editor = (() => {
   }
 
   function removeAt({ layer, r, c }) {
-    if (lockedRemoval(veh()[layer][r][c])) return;
+    const v = veh(), target = v[layer][r][c];
+    if (lockedRemoval(target)) return;
+    if (!stageWorkbench() && !S.rareSellUnlocked?.()) {
+      const rareWreck = [target, layer === 'body' && v.side?.[r]?.[c]].find(x => x && !x.workshopTrial && x.hp <= 0 && (x.mt || 1) >= 5);
+      if (rareWreck) {
+        const en = SA.I18N?.lang === 'en';
+        say(en
+          ? 'Cannot scrap Wootz/Aether parts before defeating Queen Victoria. Please repair first.'
+          : '击败最终首领「维多利亚女王号」前禁止报废变卖乌兹钢/以太合金部件，请先修理后再拆下或降级返还材料。', true);
+        return;
+      }
+    }
     const res = editLayout(() => S.removeVehicleCell(layer, r, c));
     if (!res.ok) { say(res.reason, true); return; }
     SA.WarAudio?.ui('remove', 3);
@@ -1767,9 +1778,17 @@ SA.Editor = (() => {
             `${refitInfo.name} ${refitInfo.level + 1} · ${money(SA.upCost(pk.id, refitInfo.level + 1))}`) : null,
           !st.first && !stageWorkbench() && pk.id === 'armor_heavy' && pk.hp > 0 ? h('button', { class: 'btn small', onclick: () => armorTraitDialog(pk) }, SA.Config.text('editor_armor_trait')) : null,
           fix.length ? h('button', { class: 'btn small primary', 'data-sound': 'repair', title: SA.UI.repairBrief(fix), onclick: () => repair(fix) }, SA.Config.text("editor_229d6a641972", `${money(cost)}`)) : null,
-          h('button', { class: 'btn small', 'data-sound': 'remove', title: 'Delete', onclick: () => (pk.hp <= 0 && SA.isUnique(pk)
-            ? uniqueConfirm(SA.Config.text("editor_40e1a6f0b50f", `${m.name}`), SA.Config.text("editor_fcdf6aa92335"), SA.Config.text("editor_71d597d4119c"), () => removeAt(st.pick))
-            : removeAt(st.pick)) }, pk.hp <= 0 ? SA.Config.text("editor_4bec8e3e7a2b", `${money(SA.cellValue({ id: pk.id, mt: pk.mt }) * 0.1)}`) : SA.Config.text("editor_675d2b7b9ed0")),
+          h('button', { class: 'btn small', 'data-sound': 'remove', title: pk.hp <= 0 && (pk.mt || 1) >= 5 && !S.rareSellUnlocked?.() ? (en ? 'Repair before removing rare-material part prior to defeating Queen Victoria' : '击败最终首领前禁止报废变卖乌兹钢/以太合金部件，请先修理') : 'Delete', onclick: () => {
+            if (pk.hp <= 0 && (pk.mt || 1) >= 5 && !S.rareSellUnlocked?.()) {
+              say(en ? 'Cannot scrap Wootz/Aether parts before defeating Queen Victoria. Please repair first.' : '击败最终首领「维多利亚女王号」前禁止报废变卖乌兹钢/以太合金部件，请先修理后再拆下或降级返还材料。', true);
+              return;
+            }
+            if (pk.hp <= 0 && SA.isUnique(pk)) {
+              uniqueConfirm(SA.Config.text("editor_40e1a6f0b50f", `${m.name}`), SA.Config.text("editor_fcdf6aa92335"), SA.Config.text("editor_71d597d4119c"), () => removeAt(st.pick));
+            } else {
+              removeAt(st.pick);
+            }
+          } }, pk.hp <= 0 ? SA.Config.text("editor_4bec8e3e7a2b", `${money(SA.cellValue({ id: pk.id, mt: pk.mt }) * 0.1)}`) : SA.Config.text("editor_675d2b7b9ed0")),
           st.desktop ? null : h('button', { class: 'btn small', title: SA.Config.text("editor_a7ef6e62ce6f"), onclick: cancelSelection }, SA.Config.text("editor_2cd0f3be8738"))));
       return;
     }
@@ -2445,7 +2464,7 @@ SA.Editor = (() => {
 
   // 履带与四足专属「底盘升级与特殊底盘改装」弹窗：
   // 支持一键升/降材（乌兹钢/以太免确认，降级返还材料），并可将已解锁的 9 款特殊底盘形态（裙甲堡、掷弹兵、步行履带等）按对应材质直接套用到履带或四足。
-  const TRACK_TIER_NAMES = ['', '博伊德尔板轮', '熟铁木板条', '霍尔特链轨', '马克Ⅳ穿孔架', '桁架转向架', '全裙甲履带', '以太进阶履带'];
+  const TRACK_TIER_NAMES = ['', '博伊德尔板轮', '熟铁木板条', '霍尔特链轨', '马克Ⅳ穿孔架', '桁架转向架', '全裙甲履带'];
   function chassisUpgradeDialog(cell, pos) {
     if (!cell || (cell.id !== 'quad' && cell.id !== 'track') || st.first || stageWorkbench()) return;
     let applyAll = true;
@@ -2469,7 +2488,7 @@ SA.Editor = (() => {
 
       // 顶部状态栏：当前底盘像素图 + 材质阶梯 + 快捷升/降级 + 整车同步开关
       const tierStrip = h('div', { class: 'chup-tiers' },
-        ...[1, 2, 3, 4, 5, 6, 7].map(mt => {
+        ...[1, 2, 3, 4, 5, 6].map(mt => {
           const mat = SA.MATS[mt];
           if (!mat) return null;
           const unlockedMat = mt <= (SA.Camp?.maxMat?.() || 1);
@@ -3648,9 +3667,18 @@ SA.Editor = (() => {
         // 选中模块才展示买卖；教学结束且商店开放后才能交易，按钮不进入拖动事件。
         let trade = null;
         if (activeKey === key && has('shop') && !st.first) {
+          const sellInfo = n ? S.sellStockInfo(id, mt, stockIdentity(key)) : null;
+          const en = SA.I18N?.lang === 'en';
           const actions = h('div', { class: 'inventory-trade', 'data-module-trade': key },
             soldHere ? h('button', { class: 'btn small', 'data-sound': 'pay', onclick: () => buyOne(id) }, buyLabel(id)) : null,
-            n ? h('button', { class: 'btn small', 'data-sound': 'sell', onclick: () => sellOne(key) }, SA.Config.text('editor_822dd009ddaf', money(S.sellStockInfo(id, mt, stockIdentity(key)).value))) : null);
+            n ? h('button', {
+              class: `btn small${sellInfo?.lockedRare ? ' rare-sell-locked' : ''}`,
+              'data-sound': sellInfo?.lockedRare ? 'deny' : 'sell',
+              title: sellInfo?.lockedRare ? sellInfo.why : '',
+              onclick: () => sellOne(key)
+            }, sellInfo?.lockedRare
+              ? (en ? '🔒 Sell Locked' : '🔒 通关后可售')
+              : SA.Config.text('editor_822dd009ddaf', money(sellInfo?.value || 0))) : null);
           if (actions.childElementCount) trade = actions;
         }
         if (trade && st.sel) {
@@ -3863,7 +3891,8 @@ SA.Editor = (() => {
     const id = kid(key), mt = kmt(key);
     const info = S.sellStockInfo(id, mt, stockIdentity(key));
     if (!info.ok) {
-      if (info.reason) say(SA.Config.text(info.reason, M[info.kind]?.name || ''), true);
+      if (info.why) say(info.why, true);
+      else if (info.reason) say(SA.Config.text(info.reason, M[info.kind]?.name || ''), true);
       return;
     }
     if (stockIdentity(key) && !sellOne.ok) {

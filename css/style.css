@@ -2656,6 +2656,8 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 
 /* 交易只随右侧当前选件出现，过载警示随车况解除。 */
 .inventory-trade { display: flex; justify-content: flex-end; gap: 6px; padding: 0 8px 8px; }
+.inventory-trade .btn.rare-sell-locked { background: #332a24; border-color: #6b5642; color: #b9a38c; opacity: 0.88; }
+.inventory-trade .btn.rare-sell-locked:hover { background: #3e322a; border-color: #9e7b56; color: #ead7bc; }
 /* 横屏转回竖屏后恢复清单原有的两行布局。 */
 .inventory-choice { display: contents; }
 @media (orientation: landscape) and (max-width: 1100px) {

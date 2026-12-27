@@ -275,7 +275,7 @@ function run() {
     assert.equal(SA.Camp.crownWins(), index);
     assert.equal(SA.S.arenaEntries('tour').length, 0, '夺冠之前不应提前揭晓赛季对手');
     assert.deepEqual([...SA.S.arenaEntries('camp')].map(e => e.key), crown.slice(number > 3 ? 3 : 0, index + 1).map(n => stageKey(byNumber.get(n))));
-    const prev = 1 + promotions.filter(n => n < number).length, next = prev + Number(promotions.includes(number));
+    const prev = Math.min(SA.MAT_MAX, 1 + promotions.filter(n => n < number).length), next = Math.min(SA.MAT_MAX, prev + Number(promotions.includes(number)));
     assert.equal(SA.Camp.maxMat(), prev);
     if (number <= 16) assert(!SA.S.buyable('cannon_heavy'), '公爵战前提前卖重炮');
     if (next > prev) {
@@ -337,7 +337,7 @@ function run() {
   const firstPrizes = [360, 500, 760, 900, 1300, 1600];
   assert.equal(SA.OPPONENTS.length, firstPrizes.length);
   const lineups = [], names = new Set(), layouts = new Set();
-  for (const [season, mt, hpMul] of [[1, 4, 1], [2, 5, 1], [3, 6, 1], [4, 7, 1], [5, 7, 1.1], [6, 7, 1.2], [7, 7, 1.2], [60, 7, 1.2]]) {
+  for (const [season, mt, hpMul] of [[1, 4, 1], [2, 5, 1], [3, 6, 1], [4, 6, 1], [5, 6, 1.1], [6, 6, 1.2], [7, 6, 1.2], [60, 6, 1.2]]) {
     SA.S.d.season = season;
     const lineup = [], grounds = new Set();
     let previous = 0;
@@ -537,7 +537,7 @@ function run() {
     SA.S.load(); SA.Camp.backfill();
     assert.equal(SA.Camp.current().challenge.number, crown.find(n => n >= nextNumber));
     assert.equal(SA.Camp.crownWins(), crown.filter(n => n < nextNumber).length);
-    assert.equal(SA.Camp.maxMat(), 1 + promotions.filter(n => n < nextNumber).length);
+    assert.equal(SA.Camp.maxMat(), Math.min(SA.MAT_MAX, 1 + promotions.filter(n => n < nextNumber).length));
     for (const st of stages.filter(s => !crown.includes(s.challenge.number)))
       assert.equal(SA.Camp.beaten(st.ci, st.si), st.challenge.number < nextNumber, '旧档可选胜场映射');
     assert.equal(SA.S.d.money, 321, '旧档迁移改变金币');
