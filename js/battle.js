@@ -1290,16 +1290,31 @@ SA.Battle = (() => {
     return null;
   }
 
+  // 每次绘制散布扇面时，目标的姿态在所有偏弹之间固定。实弹则按当下的车身姿态求交。
+  function hullAxes(o) {
+    const a = tiltOf(o), dir = isP(o) ? 1 : -1;
+    return {
+      dir, origin: cellX(o, 0) + (dir < 0 ? C : 0), roof: cellY(0, o),
+      tilted: !!a && o.pivX != null, px: o.pivX, py: pivY(o), c: Math.cos(a), n: Math.sin(a),
+    };
+  }
+
   // 把弦的两端反投影到本车局部坐标。只枚举与弹体包围盒相交的子格，命中点再随车架转回世界。
-  function hullSweep(o, x, y, X, Y, radius, water, best) {
+  function hullSweep(o, x, y, X, Y, radius, water, best, axes) {
     if (!o || o.dead || o.frontCol < 0) return best;
-    const [a, b] = toFlat(o, x, y), [z, w] = toFlat(o, X, Y);
-    const dir = isP(o) ? 1 : -1, origin = cellX(o, 0) + (dir < 0 ? C : 0);
+    // 两端共用同一次反投影，保留 toFlat 的运算次序，避免擦边时出现舍入差异。
+    const { dir, origin, roof, tilted, px, py, c, n } = axes || hullAxes(o);
+    let a = x, b = y, z = X, w = Y;
+    if (tilted) {
+      const ax = x - px, ay = y - py, bx = X - px, by = Y - py;
+      a = px + ax * c + ay * n; b = py - ax * n + ay * c;
+      z = px + bx * c + by * n; w = py - bx * n + by * c;
+    }
     const u = (a - origin) * dir, du = (z - a) * dir, dv = w - b;
     const first = Math.max(0, Math.floor((Math.min(u, u + du) - radius - CONTACT_EPS) / C));
     const last = Math.min(K.COLS - 1, Math.floor((Math.max(u, u + du) + radius) / C));
     if (first > last) return best;
-    const roof = cellY(0, o), low = Math.max(0, Math.floor((Math.min(b, w) - radius - roof - CONTACT_EPS) / C));
+    const low = Math.max(0, Math.floor((Math.min(b, w) - radius - roof - CONTACT_EPS) / C));
     const high = Math.min(K.ROWS - 1, Math.floor((Math.max(b, w) + radius - roof) / C));
     for (let r = low; r <= high; r++) for (let c = first; c <= last; c++) {
       const part = water ? waterPart(o, r, c) : frontPart(o, r, c);
@@ -1314,7 +1329,7 @@ SA.Battle = (() => {
   }
 
   // 等距时先地面、再掩体、最后车辆。只查遮蔽时不传目标；双方试射、出膛、实弹与爆风共用此路径。
-  function sweep(x, y, X, Y, radius = 0, target = null, water = false) {
+  function sweep(x, y, X, Y, radius = 0, target = null, water = false, axes) {
     const ter = B.ter, dx = X - x, dy = Y - y;
     let hit = groundSweep(ter, x, y, dx, dy, radius);
     for (const cover of ter.solids) {
@@ -1325,16 +1340,17 @@ SA.Battle = (() => {
       hit = { t, x: clamp(x + t * dx, x0, x1), y: clamp(y + t * dy, y0, y1), result: { cover }, key: cover.key, inside };
     }
     if (Array.isArray(target)) {
-      for (const o of target) hit = hullSweep(o, x, y, X, Y, radius, water, hit);
+      // 仅本次扇面提供与目标同序的姿态。存活、挂件和受击格仍按当前状态查。
+      for (let i = 0; i < target.length; i++) hit = hullSweep(target[i], x, y, X, Y, radius, water, hit, axes?.[i]);
     } else if (target) hit = hullSweep(target, x, y, X, Y, radius, water, hit);
     return hit;
   }
 
   // 推进一步并检测命中。预览与实射都不读取准星所在的安装层。
   // 先求本步弦离开硬射程圆的时刻，再取它与实体的最早交点。视图只在此结果上裁剪淡出尾迹。
-  function flightContact(sh, x, y, X, Y, targets) {
+  function flightContact(sh, x, y, X, Y, targets, axes) {
     if (sh.channel) return sh.channel;
-    const hit = sweep(x, y, X, Y, shotRadius(sh.weapon), targets);
+    const hit = sweep(x, y, X, Y, shotRadius(sh.weapon), targets, false, axes);
     if (sh.range && (X - sh.originX) ** 2 + (Y - sh.originY) ** 2 > sh.range ** 2) {
       const dx = X - x, dy = Y - y, a = dx * dx + dy * dy;
       const u = x - sh.originX, v = y - sh.originY, b = u * dx + v * dy;
@@ -5441,7 +5457,7 @@ SA.Battle = (() => {
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt,
     surfaceAt: surfaceAtLayer, crateAt, modCenter, modAt, frontPart, cellAt,
-    muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, flightContact, projectileTargets, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState, releaseTether,
+    muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, flightContact, projectileTargets, hullAxes, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState, releaseTether,
     availablePower, canDrive, offWheels, canMelee, canLayMines, helpless, clockScores, clockRemaining, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });

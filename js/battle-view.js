@@ -4653,39 +4653,45 @@ SA.BattleView.create = function createBattleView(api) {
     return { x0: shot.x, y0: shot.y, vx: shot.vx, vy: shot.vy, g: shot.g, shot };
   }
   const fanAt = (L, t) => [L.x0 + L.vx * t, L.y0 + L.vy * t + L.g * t * t / 2];
-  // 世界坐标 → 对方车身的格子坐标（u 列、v 行，整数处是格线）：先转回车身平放（绕支点反转倾斜），敌方列号镜像，与 cellAt() 相同
-  function fanUV(o, x, y) {
-    const a = tiltOf(o);
-    if (a && o.pivX != null) {
-      const py = pivY(o), dx = x - o.pivX, dy = y - py, c = Math.cos(a), n = Math.sin(a);
-      x = o.pivX + dx * c + dy * n; y = py - dx * n + dy * c;
-    }
-    return [(isP(o) ? x - o.x - PADX : o.x + VW - PADX - x) / C, (y - VY - (pivY(o) - GROUND)) / C];   // pivY 含地形和双足姿态位移
-  }
   // 一小段弦（一步 ≈ 7px，弦和抛物线相差不到 0.01px）最先撞到什么：返回 [λ, key]，λ ∈ [0, 1] 是弦上的位置。
   // 模块：在格子坐标里逐格走（DDA），第一个有活模块的格子就是入射点 —— 精确到擦边，不会从角上一穿而过；
   // 货箱：矩形求交；地面：贴近地面时逐像素查；淡出尾巴：法平面往后 FAN_TAIL 的那条线，线性求交。同一位置按 advance() 的优先级
   function legacyFanHit(ctx, x0, y0, x1, y1) {
     const o = ctx.o;
     let best = Infinity, key = null;
-    const [u0, v0] = o ? fanUV(o, x0, y0) : [-1, -1], [u1, v1] = o ? fanUV(o, x1, y1) : [-1, -1];   // 出征路上没有敌车：只算货箱和地面
-    const du = u1 - u0, dv = v1 - v0;
-    if (o && Math.max(u0, u1) >= 0 && Math.min(u0, u1) < K.COLS && Math.max(v0, v1) >= 0 && Math.min(v0, v1) < K.ROWS) {
-      let cu = Math.floor(u0), cv = Math.floor(v0), lam = 0;
-      const su = du > 0 ? 1 : -1, sv = dv > 0 ? 1 : -1;
-      const tdu = du ? 1 / Math.abs(du) : Infinity, tdv = dv ? 1 / Math.abs(dv) : Infinity;
-      let tu = du ? (du > 0 ? cu + 1 - u0 : u0 - cu) * tdu : Infinity, tv = dv ? (dv > 0 ? cv + 1 - v0 : v0 - cv) * tdv : Infinity;
-      for (let n = 0; n < 12; n++) {
-        if (cv >= 0 && cv < K.ROWS && cu >= 0 && cu < K.COLS) {
-          const m = api.frontPart(o, cv, cu);
-          if (m) { best = lam; key = `${m.layer}${m.r},${m.c}`; break; }
+    // 出征路上没有敌车，只算货箱和地面。
+    if (o) {
+      const { dir, px, py, tilted, c, n } = ctx.axes;
+      let a = x0, b = y0, z = x1, w = y1;
+      if (tilted) {
+        const ax = x0 - px, ay = y0 - py, bx = x1 - px, by = y1 - py;
+        a = px + ax * c + ay * n; b = py - ax * n + ay * c;
+        z = px + bx * c + by * n; w = py - bx * n + by * c;
+      }
+      // 旧场按列镜像，纵向以支点相对地面的偏移为准，格线上的取整次序不变。
+      const u0 = (dir > 0 ? a - o.x - PADX : o.x + VW - PADX - a) / C, v0 = (b - VY - (py - GROUND)) / C;
+      const u1 = (dir > 0 ? z - o.x - PADX : o.x + VW - PADX - z) / C, v1 = (w - VY - (py - GROUND)) / C;
+      if (Math.max(u0, u1) >= 0 && Math.min(u0, u1) < K.COLS && Math.max(v0, v1) >= 0 && Math.min(v0, v1) < K.ROWS) {
+        const du = u1 - u0, dv = v1 - v0;
+        let cu = Math.floor(u0), cv = Math.floor(v0), lam = 0;
+        const su = du > 0 ? 1 : -1, sv = dv > 0 ? 1 : -1;
+        const tdu = du ? 1 / Math.abs(du) : Infinity, tdv = dv ? 1 / Math.abs(dv) : Infinity;
+        let tu = du ? (du > 0 ? cu + 1 - u0 : u0 - cu) * tdu : Infinity, tv = dv ? (dv > 0 ? cv + 1 - v0 : v0 - cv) * tdv : Infinity;
+        for (let n = 0; n < 12; n++) {
+          if (cv >= 0 && cv < K.ROWS && cu >= 0 && cu < K.COLS) {
+            const m = api.frontPart(o, cv, cu);
+            if (m) { best = lam; key = `${m.layer}${m.r},${m.c}`; break; }
+          }
+          if (Math.min(tu, tv) > 1) break;
+          if (tu < tv) { cu += su; lam = tu; tu += tdu; } else { cv += sv; lam = tv; tv += tdv; }
         }
-        if (Math.min(tu, tv) > 1) break;
-        if (tu < tv) { cu += su; lam = tu; tu += tdu; } else { cv += sv; lam = tv; tv += tdv; }
       }
     }
     const dx = x1 - x0, dy = y1 - y0;
-    ctx.crates.forEach((c, i) => {
+    for (const c of ctx.crates) {
+      // 只排除隔开至少一个像素的弦，贴边时仍走原来的矩形求交。
+      if (Math.max(x0, x1) < c.x0 - 1 || Math.min(x0, x1) > c.x1 + 1 ||
+          Math.max(y0, y1) < c.y0 - 1 || Math.min(y0, y1) > c.y1 + 1) continue;
       let lo = 0, hi = 1;
       for (const [p, d, a, b] of [[x0, dx, c.x0, c.x1], [y0, dy, c.y0, c.y1]]) {
         if (!d) { if (p < a || p > b) { lo = 2; } continue; }
@@ -4694,7 +4700,7 @@ SA.BattleView.create = function createBattleView(api) {
         lo = Math.max(lo, ta); hi = Math.min(hi, tb);
       }
       if (lo <= hi && lo < best) { best = lo; key = `c${B.ter.crates.indexOf(c)}`; }
-    });
+    }
     if (Math.max(y0, y1) >= Math.min(groundAt(x0), groundAt(x1)) - HALF) {
       const n = Math.max(1, Math.ceil(Math.hypot(dx, dy)));
       for (let k = 0; k <= n; k++) {
@@ -4709,7 +4715,7 @@ SA.BattleView.create = function createBattleView(api) {
   function fanSeg(ctx, x0, y0, x1, y1, L) {
     let hit;
     if (B.ter?.points) {
-      const touch = api.flightContact(L.shot, x0, y0, x1, y1, ctx.targets);
+      const touch = api.flightContact(L.shot, x0, y0, x1, y1, ctx.targets, ctx.axes);
       if (touch) hit = [touch.t, touch.key, touch.x, touch.y];
     } else hit = legacyFanHit(ctx, x0, y0, x1, y1);
     const pl = ctx.plane;
@@ -4778,7 +4784,11 @@ SA.BattleView.create = function createBattleView(api) {
     crates.length = 0;
     if (B.ter) for (const crate of B.ter.crates) if (!crate.dead) crates.push(crate);
     const ctx = { s, w, deg, o: B.e, plane: fanPlane(s, w, deg), crates };
-    if (B.ter?.points) ctx.targets = api.projectileTargets(s, B.e, w.m);
+    // 所有偏弹在本次绘制内共用目标姿态，不跨帧保留。旧场仍只查当前对手。
+    if (B.ter?.points) {
+      ctx.targets = api.projectileTargets(s, B.e, w.m);
+      ctx.axes = ctx.targets.map(api.hullAxes);
+    } else if (B.e) ctx.axes = api.hullAxes(B.e);
     let budget = FAN_BUDGET;
     const trace = (j) => { budget--; return fanTrace(ctx, j); };
     const N = 13, base = typeof _fanBaseBuf === 'undefined' ? [] : _fanBaseBuf;

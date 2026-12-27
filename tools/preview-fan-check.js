@@ -61,7 +61,7 @@ function check(center, sampleAngle, time, dir = 1) {
     }
     throw new Error('弹道未在采样时限内落地');
   };
-  const context = { g, B: { e: {}, ter: null }, C: config.K.CELL, T, FAN_TAIL: 60, FAN_BUDGET: 220,
+  const context = { g, B: { e: null, ter: null }, C: config.K.CELL, T, FAN_TAIL: 60, FAN_BUDGET: 220,
     fanTrace, fanPlane: () => ({ x: 0, y: 0, dx: 1, dy: 0 }) };
   vm.createContext(context);
   vm.runInContext(viewCode + '\nthis.drawFanForCheck = drawFan;', context);
@@ -101,3 +101,30 @@ for (const earlyHit of [false, true]) {
   }
 }
 console.log('三步采样越界与弦起点碰撞：时间戳严格递增');
+
+
+// 同一扇面内可复用姿态。正反向、转动支点和换位后，预览须与按当前车况计算的实弹一致。
+function checkProjection() {
+  const assert = require('node:assert/strict');
+  const { api, start, rig, debug } = require('./terrain-check').lab();
+  const b = start('quarry', rig(false), rig(true));
+  for (const side of ['p', 'e']) {
+    const o = b[side], dir = side === 'p' ? 1 : -1;
+    for (const tilt of [0, .23, -.12]) {
+      debug.place(side, (side === 'p' ? 155 : 1125) + tilt * 140);
+      o.kw = tilt;
+      const targets = [o], axes = targets.map(api.hullAxes);
+      let hits = 0;
+      for (const proj of ['shell', 'bullet']) for (let y = 400; y < 648; y += 2) {
+        const shot = { weapon: { proj } }, x = o.pivX + dir * 230, end = o.pivX - dir * 230;
+        const plain = api.flightContact(shot, x, y, end, y, targets);
+        const cached = api.flightContact(shot, x, y, end, y, targets, axes);
+        assert.deepEqual(cached, plain);
+        if (cached?.target === o) hits++;
+      }
+      assert(hits > 0, '未实际扫到目标车辆');
+    }
+  }
+}
+checkProjection();
+console.log('散布复用姿态与实弹求交一致');
