@@ -286,3 +286,4 @@ SA.BUILD_VIS += '+track-skirmish-christie-redesign-artillery-spades'; // 重绘�
 SA.BUILD_VIS += '+track-6-distinct-silhouettes-assault-spade-screw-rhomboid-roller-scissor'; // 重绘轮式突击车底盘与超夸张外展液压大驻锄，新增阿基米德螺旋推进筒、菱形越壕巨履、蒸汽压路巨滚与液压剪叉高架履四款独立剪影像素底盘并扩充履带画布留边。
 SA.BUILD_VIS += '+chassis-place-immediate-controls-pro-con-cards'; // 履带或四足放上蓝图即刻自动选中并在详情操作栏呈现一键升材、降级、免费改装与拆卸按钮；改装卡片双色区分优点与缺点并标注免费切换。
 SA.BUILD_VIS += '+colossus-steamroller-3_5cell-giant-wheel'; // 重制蒸汽压路巨滚最前方右侧为高达3.4小格（直径80px）的超级铸铁碾压巨轮并提升至车体前景层渲染，配16道滚动压筋、12根工字大辐条与巨型黄铜叉形支架。
+SA.BUILD_VIS += '+roller-belt-drive-4cell-3cell-wheels-blueprint-zone'; // 重绘蒸汽压路巨滚为4格高前超级巨轮+3格高次前大驱动轮+动态滚动斜向大传动皮带，并在车间蓝图上为巨轮排斥禁放区绘制斜纹机械禁区标示。

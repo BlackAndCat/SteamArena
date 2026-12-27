@@ -3412,9 +3412,40 @@ SA.S = (() => {
     return { ok: true, targets, cost: 0, ingots: {}, variant };
   }
 
+  // 将与蒸汽压路巨滚排斥格位（前 4 格与次前 3 格）重叠的非底盘部件安全退回库存。
+  function clearRollerConflicts(v) {
+    const res = SA.V.rollerReserved?.(v, true);
+    if (!res?.set?.size) return [];
+    const removedNames = [];
+    const seen = new Set();
+    for (const layer of ['side', 'body']) {
+      SA.V.each(v, (cell, r, c, ly) => {
+        if (ly !== layer || !cell || cell.id === 'track' || seen.has(cell)) return;
+        const { w, h } = SA.fp(cell.id);
+        let hit = false;
+        for (let rr = r; rr < r + h && !hit; rr++) {
+          for (let cc = c; cc < c + w && !hit; cc++) {
+            if (res.set.has(`${rr},${cc}`)) hit = true;
+          }
+        }
+        if (hit) {
+          seen.add(cell);
+          v[ly][r][c] = null;
+          stashCell(cell);
+          removedNames.push(SA.MODULES[cell.id]?.name || cell.id);
+        }
+      });
+    }
+    return removedNames;
+  }
+
   function applyChassisVariant(cell, variantKey, applyAll = true) {
     const plan = chassisUpgradePlan(cell, variantKey, applyAll);
     if (!plan.ok) return { ok: false, why: plan.why };
+    let stashedNames = [];
+    if (plan.variant?.key === 'track:roller') {
+      stashedNames = clearRollerConflicts(d.vehicle);
+    }
     for (const c of plan.targets) {
       const beforeMax = SA.V.maxHp(c);
       if (plan.variant) {
@@ -3429,7 +3460,7 @@ SA.S = (() => {
       else if (c.hp > afterMax) c.hp = afterMax;
     }
     save();
-    return { ok: true, plan };
+    return { ok: true, plan, stashedNames };
   }
 
   // 只在当次自由改装中保留最近 32 步。实物含专属身份、耐久、挂点和炮组顺序，
@@ -3495,6 +3526,8 @@ SA.S = (() => {
       }
     }
     SA.V.mount(v, item, r, c);
+    // 若新装履带使蒸汽压路巨滚的前端延伸并覆盖到原有上方零件，将其安全退回库存，避免穿模。
+    if (id === 'track' && item.chassisVariant === 'track:roller') clearRollerConflicts(v);
     return scrap;
   }
 

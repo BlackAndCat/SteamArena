@@ -2651,7 +2651,10 @@ SA.Editor = (() => {
             if (!res?.ok) { say(res?.why || '改装失败', true); return; }
             SA.WarAudio?.ui('upgrade');
             if (pos) upFlash([pos]);
-            say(en ? `Refitted chassis to ${v.nameEn || v.name} (Free)` : `已免费将全车${M[cell.id].name}改装为【${v.name}】`);
+            const stashedNote = res.stashedNames?.length
+              ? (en ? ` (Returned ${res.stashedNames.length} blocked part(s) to inventory)` : `（已将巨轮占位的 ${res.stashedNames.join('、')} 退回库存）`)
+              : '';
+            say(en ? `Refitted chassis to ${v.nameEn || v.name}${stashedNote}` : `已免费将全车${M[cell.id].name}改装为【${v.name}】${stashedNote}`);
             changed();
             SA.UI.openModal(modalTitle(isQuad, en), renderBody());
           }
@@ -4540,6 +4543,26 @@ SA.Editor = (() => {
     }
     g.fillStyle = 'rgba(111,207,106,0.06)';
     for (let c = 0; c < K.COLS; c++) if (id && O[K.ROWS - 1][c]) g.fillRect(PADX + c * C, 0, C, K.ROWS * C);
+    // 蒸汽压路巨滚排斥格位（前 4 格巨轮与次前 3 格大轮）：蓝图上以暖棕斜纹禁区提示不可放件。
+    const rollerZone = SA.V.rollerReserved?.(v);
+    if (rollerZone?.cells?.length) {
+      g.save();
+      for (const rc of rollerZone.cells) {
+        const rx = PADX + rc.c * C, ry = rc.r * C;
+        g.fillStyle = 'rgba(214, 146, 62, 0.14)';
+        g.fillRect(rx + 1, ry + 1, C - 2, C - 2);
+        g.strokeStyle = 'rgba(232, 174, 86, 0.55)';
+        g.lineWidth = 1;
+        g.setLineDash([3, 3]);
+        g.strokeRect(rx + 1.5, ry + 1.5, C - 3, C - 3);
+        g.setLineDash([]);
+        g.strokeStyle = 'rgba(232, 174, 86, 0.25)';
+        g.beginPath();
+        g.moveTo(rx + 3, ry + C - 3); g.lineTo(rx + C - 3, ry + 3);
+        g.stroke();
+      }
+      g.restore();
+    }
     const opts = {
       key: 'editor', t, heat: 0.35, water: 1, showWrecks: true,
       dimBody: st.layer === 'side', dimCell: drag && drag.layer === 'body' ? drag : null,

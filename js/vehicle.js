@@ -848,6 +848,52 @@ SA.V = (() => {
   }
 
   // 严格摆放：这个位置是否合规（能连上、不悬空）
+  // 蒸汽压路巨滚（track:roller）巨轮排斥格位计算：
+  // 最前节履带占 4 小格高（上方额外排斥 2×2 格），紧挨其后的第二节履带最右一列占 3 小格高（上方额外排斥 1×1 格），这些格位不可放置其他任何部件。
+  function rollerReserved(v, forceRoller = false) {
+    const set = new Set(), cells = [];
+    if (!v) return { set, cells };
+    const tracks = [];
+    each(v, (cell, r, c, layer) => {
+      if (layer === 'body' && cell.id === 'track' && alive(cell)) tracks.push({ cell, r, c });
+    });
+    if (tracks.length < 2) return { set, cells };
+    const isRoller = forceRoller || tracks.some(x => x.cell.chassisVariant === 'track:roller' || x.cell.look === 'roller');
+    if (!isRoller) return { set, cells };
+    tracks.sort((a, b) => a.c - b.c);
+    const front = tracks[tracks.length - 1];
+    const addCell = (r, c, kind) => {
+      if (r < 0 || r >= K.ROWS || c < 0 || c >= K.COLS) return;
+      const k = `${r},${c}`;
+      if (!set.has(k)) { set.add(k); cells.push({ r, c, kind }); }
+    };
+    // 最前节履带（宽 2）正上方 2 行共 2×2 格被 4 格高超级巨轮占据
+    for (let dr = 1; dr <= 2; dr++) {
+      for (let dc = 0; dc < 2; dc++) addCell(front.r - dr, front.c + dc, 'front4');
+    }
+    // 紧挨在最前节左边的第二节履带，其最右列（front.c - 1）正上方 1 行被 3 格高大驱动轮占据
+    const second = tracks.find(x => x.r === front.r && x.c === front.c - 2);
+    if (second) addCell(second.r - 1, second.c + 1, 'rear3');
+    return { set, cells };
+  }
+
+  function rollerObstruction(v, id, r, c) {
+    if (!v || id === 'track') return null;
+    const res = rollerReserved(v);
+    if (!res.set.size) return null;
+    const { w, h } = fp(id);
+    for (let rr = r; rr < r + h; rr++) {
+      for (let cc = c; cc < c + w; cc++) {
+        if (res.set.has(`${rr},${cc}`)) {
+          return SA.I18N?.lang === 'en'
+            ? 'Blocked by Colossus Steamroller giant wheels (4-cell front wheel & 3-cell drive wheel).'
+            : '该格位被蒸汽压路巨滚的大巨轮（前 4 格 / 次前 3 格）占据，不能放置其他部件。';
+        }
+      }
+    }
+    return null;
+  }
+
   function canPlace(v, id, r, c, cell = null, options = null) {
     const m = M[id], { w, h } = fp(id);
     const allowFireConflict = !!options?.allowFireConflict;
@@ -857,6 +903,8 @@ SA.V = (() => {
     if (hasMountedUniqueMod(v, id, cell)) return no(uniqueDuplicateReason(id));
     const hullIssue = hullPlacementIssue(v, id, r, c, cell);
     if (hullIssue) return no(hullIssue);
+    const rollerBlk = rollerObstruction(v, id, r, c);
+    if (rollerBlk) return no(rollerBlk);
     if (bipedOnly(id, cell) && !bipedOf(v)) return no(KNIGHT_ONLY);
     const O = occ(v, 'body'), cells = box(r, c, w, h);
     const obstruction = workingSpace(O, id, r, c, floorRow(v));
@@ -928,6 +976,8 @@ SA.V = (() => {
     if (hasMountedUniqueMod(v, id, cell)) return { ok: false, reason: uniqueDuplicateReason(id) };
     const hullIssue = hullPlacementIssue(v, id, r, c, cell);
     if (hullIssue) return { ok: false, reason: hullIssue };
+    const rollerBlk = rollerObstruction(v, id, r, c);
+    if (rollerBlk) return { ok: false, reason: rollerBlk };
     if (!free(v, layer, r, c, w, h)) return { ok: false, reason: layer === 'side' ? SA.Config.text("vehicle_3ef702ab6894") : SA.Config.text("vehicle_45f9e24da252") };
     // 自由摆放保留 ok/fit 语义，但实例骑士改造必须参与合规判定，不能只按基础 id 检查。
     // 车间允许先装上会挡住直射炮的模块，严格规则仍由 canPlace() 默认执行。
@@ -1107,6 +1157,24 @@ SA.V = (() => {
       for (const x of xs) { const last = runs[runs.length - 1]; if (last && last[last.length - 1].c + w === x.c) last.push(x); else runs.push([x]); }
       const best = runs.reduce((p, q) => (q.length > p.length ? q : p));
       for (const run of runs) if (run !== best) for (const x of run) flag('body', x.r, x.c, SA.Config.text("vehicle_82d980e8a835", `${M[id].name}`));
+    }
+    // 蒸汽压路巨滚的 4 格前巨轮与 3 格次前大轮格位排斥一切非底盘部件。
+    const rollerRes = rollerReserved(v);
+    if (rollerRes.set.size) {
+      each(v, (cell, r, c, layer) => {
+        if (cell.id === 'track') return;
+        const { w, h } = fp(cell.id);
+        for (let rr = r; rr < r + h; rr++) {
+          for (let cc = c; cc < c + w; cc++) {
+            if (rollerRes.set.has(`${rr},${cc}`)) {
+              flag(layer, r, c, SA.I18N?.lang === 'en'
+                ? 'Blocked by Colossus Steamroller giant wheel space'
+                : '该格位被蒸汽压路巨滚的大巨轮占据，请移开此部件');
+              return;
+            }
+          }
+        }
+      });
     }
     const isBiped = !!bipedOf(v), floor = floorRow(v);
     for (const x of chassis) if (x.r === chassisRow(x.cell.id) && inRegion(v, x.r, x.c)) { ok.add(key(x.r, x.c)); queue.push([x.r, x.c]); }
@@ -1944,5 +2012,5 @@ SA.V = (() => {
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
   const hullList = () => HULL_LIST.map(hull => ({ ...hull, envelope: { ...hull.envelope }, weapon: hull.weapon && { ...hull.weapon, allow: hull.weapon.allow && [...hull.weapon.allow] }, bonuses: hull.bonuses ? { ...hull.bonuses } : undefined }));
   const vehicleHullMap = () => ({ ...VEHICLE_HULLS });
-  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
+  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, rollerReserved, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
 })();
