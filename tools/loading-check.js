@@ -9,15 +9,21 @@ const configSource = fs.readFileSync(path.join(ROOT, 'js/config.js'), 'utf8');
 const bootstrapSource = fs.readFileSync(path.join(ROOT, 'js/bootstrap.js'), 'utf8');
 const mainSource = fs.readFileSync(path.join(ROOT, 'js/main.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const names = ['rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'i18n'];
-const scripts = [...html.matchAll(/<script src="([^"]+)" type="application\/x-sa-script"><\/script>/g)].map(match => match[1]);
+const names = ['i18n', 'rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'hulls', 'notice'];
+const entries = [...html.matchAll(/<script src="([^"]+)" type="application\/x-sa-script"( data-sa-(?:play|save))?><\/script>/g)]
+  .map(([, src, later]) => ({ src: 'https://example.test/' + src, getAttribute: () => src,
+    hasAttribute: key => later?.trim() === key }));
+const scripts = entries.map(e => e.getAttribute('src'));
 
-// 保留配置后的完整脚本清单；引导器本身在清单之后独立异步启动。
+// 分组后不能丢失模块或重复执行。标题先初始化，直接试驾仍走原始顺序。
 assert(scripts.length > 30);
+assert.strictEqual(new Set(scripts).size, scripts.length);
+assert.strictEqual((html.match(/application\/x-sa-script/g) || []).length, scripts.length);
 assert.deepStrictEqual(scripts.slice(0, 2), ['js/i18n.js', 'js/text-manager.js']);
 assert.strictEqual(scripts.at(-1), 'js/main.js');
-assert(html.includes('<script src="js/config.js" data-sa-preload></script>'));
-assert(html.includes('<script src="js/bootstrap.js" async></script>'));
+assert.match(html, /<script defer src="js\/config\.js\?v=[^"]+" data-sa-preload>/);
+assert.match(html, /<script defer src="js\/bootstrap\.js\?v=[^"]+">/);
+assert(scripts.indexOf('js/battle-view.js') < scripts.indexOf('js/battle.js'));
 
 // 入口早到和晚到都需初始化；不派发伪造 DOM 事件影响其他模块。
 function checkMain(readyState) {
@@ -32,72 +38,136 @@ function checkMain(readyState) {
     listener = callback;
   } };
   vm.runInNewContext(mainSource, { window: host, SA, document: page, queueMicrotask,
-    location: { hash: '' }, console: { info() {} } });
+    URL, location: { href: 'https://example.test/', hash: '' }, console: { info() {}, error: console.error } });
   if (readyState === 'loading') { assert.strictEqual(starts, 0); listener(); }
   else assert.strictEqual(listener, undefined);
   assert.strictEqual(starts, 1);
 }
 
-async function check(release, failedName = null) {
-  const pending = [], downloaded = [], executed = [], failures = [];
-  const data = Object.fromEntries(names.map(name => [name, name === 'ui' ? { messages: { page_title: '测试标题' } } : { name }]));
-  const entries = scripts.map(src => ({ src: 'https://example.test/' + src, getAttribute: () => src }));
+// 配置使用可控异步响应。首批发出后才返回语言清单，避免英文预取误用同步请求。
+async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false } = {}) {
+  const requests = [], downloaded = [], executed = [], failures = [], attempts = [];
+  const data = Object.fromEntries([...names, 'lang-en'].map(name => [name, { name }]));
+  data.ui = { messages: { page_title: '测试标题' } };
+  data.i18n = { storageKey: 'locale', defaultLocale: 'zh-CN', locales: [{ id: 'zh-CN' }, { id: 'en', file: 'lang-en' }] };
+  const expected = english ? names.concat('lang-en') : names;
+  const display = ['i18n', 'ui', 'text', 'notice'];
+  const early = first ? display : names;
+  const later = e => !direct && (e.hasAttribute('data-sa-play') || (first && e.hasAttribute('data-sa-save')));
+  const ordered = entries.filter(e => !later(e)).concat(entries.filter(later));
+  const version = release ? '加载检查 1' : null;
+  const location = new URL('https://example.test/index.html' + query);
   class Request {
     open(method, url, async) {
       assert.strictEqual(method, 'GET');
       assert.strictEqual(async, true, '首页不得退回同步配置 GET');
       this.url = new URL(url);
+      assert.strictEqual(this.url.searchParams.get('v'), version);
     }
-    setRequestHeader(key, value) { assert(!release); assert.strictEqual(key, 'Cache-Control'); assert.strictEqual(value, 'no-cache'); }
-    send() { pending.push(this); }
+    setRequestHeader(key, value) {
+      assert(!release || this.url.searchParams.has('r'));
+      assert.strictEqual(key, 'Cache-Control');
+      assert.strictEqual(value, 'no-cache');
+    }
+    send() {
+      const name = path.basename(this.url.pathname, '.json');
+      requests.push(name);
+      setImmediate(() => {
+        this.status = name === fail ? 503 : 200;
+        this.responseText = JSON.stringify(data[name]);
+        this.onload();
+      });
+    }
   }
+
+  let styled = false, ready;
+  const theme = { set rel(value) {
+    assert.strictEqual(value, 'stylesheet');
+    setImmediate(() => { styled = true; this.onload(); });
+  } };
+  const listeners = new Set();
+  const host = { SA: { RELEASE: release, RELEASE_VERSION: '加载检查 1' },
+    addEventListener(name, fn) { if (name === 'error') listeners.add(fn); },
+    removeEventListener(name, fn) { if (name === 'error') listeners.delete(fn); } };
   const page = {
     currentScript: { src: 'https://example.test/js/config.js', hasAttribute: () => true },
-    title: '', querySelectorAll: () => entries,
-    createElement: tag => ({ tag }),
+    title: '', querySelectorAll: () => entries, getElementById: id => id === 'sa-style' ? theme : null,
+    createElement: tag => ({ tag, relList: { supports: () => true }, remove() {} }),
     head: { append(element) {
-      if (element.tag === 'link') { downloaded.push(element.href); return; }
-      assert.strictEqual(pending.length, 7);
+      const url = new URL(element.tag === 'link' ? element.href : element.src);
+      const file = url.pathname.slice(1);
+      assert.strictEqual(url.searchParams.get('v'), version);
+      if (element.tag === 'link') { downloaded.push(file); setImmediate(element.onload); return; }
+      const group = first && !later(entries.find(e => e.getAttribute('src') === file)) ? display : expected;
+      assert(styled && group.every(name => host.SA.Config.get(name)), '必须先准备所需配置和首屏样式');
       assert.strictEqual(element.async, false);
-      executed.push(element.src);
+      assert(downloaded.includes(file));
+      attempts.push(file);
+      if (file === retry && !url.searchParams.has('_r')) { setImmediate(element.onerror); return; }
+      if (file === 'js/main.js') ready = host.SA.gameReady;
+      executed.push(file);
+      if (file === broken) {
+        for (const fn of listeners) fn({ filename: element.src, error: new Error('模块执行异常') });
+      }
       setImmediate(element.onload);
     } },
   };
-  const host = { SA: { RELEASE: release, RELEASE_VERSION: '加载检查 1' } };
-  const context = vm.createContext({ window: host, SA: host.SA, document: page,
-    location: { href: 'https://example.test/index.html', protocol: 'https:', hostname: 'example.test' },
-    URL, Map, XMLHttpRequest: Request, localStorage: { getItem: () => null } });
+  const context = vm.createContext({ window: host, SA: host.SA, document: page, location,
+    URL, URLSearchParams, Map, XMLHttpRequest: Request, localStorage: { getItem: key => key === 'locale' ? stored : first ? null : '{}' },
+    setTimeout: (callback, ms) => ms < 10000 ? setImmediate(callback) : null, clearTimeout() {} });
   vm.runInContext(configSource, context);
-  assert.strictEqual(pending.length, 0, '配置脚本自身不能提前同步读取标题');
+  assert.strictEqual(requests.length, 0, '配置脚本自身不能同步读取标题');
   host.SA.Config.fail = message => failures.push(message);
   const done = vm.runInContext(bootstrapSource, context);
-  assert.strictEqual(pending.length, 7, '必须在等待任一响应前发起全部配置请求');
-  assert.strictEqual(downloaded.length, scripts.length);
-  assert.strictEqual(executed.length, 0, '配置就绪前不得执行游戏脚本');
-  for (const request of [...pending].reverse()) {
-    const name = path.basename(request.url.pathname, '.json');
-    assert.strictEqual(request.url.searchParams.get('v'), release ? '加载检查 1' : null);
-    request.status = name === failedName ? 503 : 200;
-    request.responseText = JSON.stringify(data[name]);
-    request.onload();
-  }
+  assert.deepStrictEqual([...requests].sort(), [...early].sort(), '同组配置均需并行请求');
+  assert.strictEqual(executed.length, 0);
+  assert(downloaded.includes('js/main.js'));
+  assert.strictEqual(downloaded.includes('js/battle.js'), !!direct);
   await done;
-  if (failedName) {
-    assert.strictEqual(executed.length, 0);
+  if (fail) {
+    if (first && names.includes(fail) && !display.includes(fail)) {
+      assert.deepStrictEqual(executed, entries.filter(e => !later(e)).map(e => e.getAttribute('src')));
+      assert.strictEqual(await ready, false, '后置配置失败时不得继续开战');
+    } else assert.strictEqual(executed.length, 0);
+    assert.strictEqual(requests.filter(name => name === fail).length, 3);
     assert(failures[0].includes('HTTP 503'));
     return;
   }
-  assert.deepStrictEqual(executed, entries.map(entry => entry.src));
+  if (broken) {
+    assert.deepStrictEqual(failures, ['模块执行异常']);
+    assert.strictEqual(executed.at(-1), broken);
+    assert.strictEqual(attempts.filter(file => file === broken).length, 1, '运行时异常的脚本不能重跑');
+    assert.strictEqual(await ready, false);
+    return;
+  }
+  assert.strictEqual(listeners.size, 0);
+  assert.deepStrictEqual(failures, []);
+  assert.deepStrictEqual(executed, ordered.map(e => e.getAttribute('src')));
+  assert.deepStrictEqual(downloaded, executed);
+  assert.strictEqual(attempts.length, scripts.length + (retry ? 1 : 0));
+  assert.strictEqual(!!ready, !direct, '直达入口就绪前不应提早启动');
+  if (ready) await ready;
+  assert.strictEqual(host.SA.gameReady, undefined);
   assert.strictEqual(page.title, '测试标题');
-  for (const name of names) assert.deepStrictEqual(JSON.parse(JSON.stringify(host.SA.Config.get(name))), data[name]);
-  assert.strictEqual(pending.length, 7, '缓存命中不能产生额外 GET');
+  for (const name of expected) assert.deepStrictEqual(JSON.parse(JSON.stringify(host.SA.Config.get(name))), data[name]);
+  assert.deepStrictEqual(requests.sort(), [...expected].sort(), '语言与基础配置仅下载一次');
 }
 
 (async () => {
   checkMain('loading');
   checkMain('complete');
-  await check(false);
-  await check(true);
-  await check(false, 'i18n');
-  console.log('首页配置并发、原序脚本执行、缓存命中、发行版本和失败阻断：通过');
+  await check();
+  await check({ first: true });
+  await check({ first: true, release: true, stored: 'en', english: true });
+  await check({ release: true, retry: 'js/battle-view.js' });
+  await check({ release: true, query: '?lang=en', english: true });
+  await check({ query: '?lang=zh-CN', stored: 'en' });
+  await check({ stored: 'en', english: true });
+  await check({ query: '?feel=1', direct: true });
+  await check({ query: '#sandbox=rigs', direct: true });
+  await check({ fail: 'i18n' });
+  await check({ first: true, fail: 'rules' });
+  await check({ first: true, broken: 'js/editor.js' });
+  await check({ stored: 'en', fail: 'lang-en' });
+  console.log('首页并发、分组原序执行、直达入口、语言预取、版本、重试和失败阻断通过');
 })().catch(error => { console.error(error); process.exitCode = 1; });

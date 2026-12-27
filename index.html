@@ -4,9 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title></title>
-  <link rel="stylesheet" href="css/style.css?v=20261227">
+  <link id="sa-style" rel="preload" as="style" href="css/style.css?v=20261227">
   <style id="sa-text-startup-hide">
     #app,#modal,#toast{opacity:0!important;pointer-events:none!important}
+  </style>
+  <style>
     #sa-boot-overlay{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#171b22;color:#e8d8b0;font:14px/1.5 "Microsoft YaHei",system-ui,sans-serif}
     #sa-boot-gear{font:48px/1 serif;color:#d5a855;display:inline-block}
     #sa-boot-track{width:min(280px,74vw);height:8px;background:#0d1016;border:1px solid #5c4620;overflow:hidden}
@@ -15,6 +17,12 @@
     #sa-boot-slow{margin-top:4px;text-align:center;font-size:12px;color:#a89b7e}
     #sa-boot-retry{margin-top:8px;padding:6px 14px;border:1px solid #d5a855;background:#2a2216;color:#f5d77a;cursor:pointer;font-weight:700}
     #sa-boot-retry:hover{background:#3c2f1c}
+    /* 等待沿用标题原位和进度条。短横屏也要看得到进度，不把操作向画面下方推。 */
+    .title-card[aria-busy="true"] > :is(.title-actions,.title-save,.btn),.title-card #sa-boot-slow > div{display:none}
+    @media(max-height:500px){
+      .title .title-card[aria-busy="true"]{gap:6px;padding:8px}
+      .title .title-card[aria-busy="true"] .title-emblem{width:24vh;height:24vh}
+    }
     @media(prefers-reduced-motion:no-preference){
       #sa-boot-gear{animation:sa-boot-spin 2.4s linear infinite}
       @keyframes sa-boot-spin{to{transform:rotate(360deg)}}
@@ -38,52 +46,52 @@
   <div id="modal" hidden></div>
   <div id="toast"></div>
 
-  <script src="js/release.js?v=20261227"></script>
-  <script src="js/orient.js?v=20261227"></script>
-  <script src="js/config.js?v=20261227" data-sa-preload></script>
+  <script defer src="js/release.js?v=20261227-2"></script>
+  <script defer src="js/orient.js?v=20261227"></script>
+  <script defer src="js/config.js?v=20261227-2" data-sa-preload></script>
   <script src="js/i18n.js" type="application/x-sa-script"></script>
   <script src="js/text-manager.js" type="application/x-sa-script"></script>
-  <script src="js/yard-chat.js" type="application/x-sa-script"></script>
+  <script src="js/yard-chat.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/palette.js" type="application/x-sa-script"></script>
-  <script src="js/medals.js" type="application/x-sa-script"></script>
-  <script src="js/coal.js" type="application/x-sa-script"></script>
-  <script src="js/animals.js" type="application/x-sa-script"></script>
-  <script src="js/modules.js" type="application/x-sa-script"></script>
-  <script src="js/rules-text.js" type="application/x-sa-script"></script>
-  <script src="js/module-art.js" type="application/x-sa-script"></script>
-  <script src="js/dynamics.js" type="application/x-sa-script"></script>
-  <script src="js/sprites.js" type="application/x-sa-script"></script>
+  <script src="js/medals.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/coal.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/animals.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/modules.js" type="application/x-sa-script" data-sa-save></script>
+  <script src="js/rules-text.js" type="application/x-sa-script" data-sa-save></script>
+  <script src="js/module-art.js" type="application/x-sa-script" data-sa-save></script>
+  <script src="js/dynamics.js" type="application/x-sa-script" data-sa-save></script>
+  <script src="js/sprites.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/ui-px.js" type="application/x-sa-script"></script>
-  <script src="js/crest-px.js" type="application/x-sa-script"></script>
-  <script src="js/legs.js" type="application/x-sa-script"></script>
-  <script src="js/vehicle.js" type="application/x-sa-script"></script>
-  <script src="js/content.js" type="application/x-sa-script"></script><script src="js/stage-cars.js" type="application/x-sa-script"></script>
-  <script src="js/state.js" type="application/x-sa-script"></script>
-  <script src="js/ui.js" type="application/x-sa-script"></script>
-  <script src="js/camp.js" type="application/x-sa-script"></script>
-  <script src="js/camp-ui.js" type="application/x-sa-script"></script>
+  <script src="js/crest-px.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/legs.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/vehicle.js" type="application/x-sa-script" data-sa-save></script>
+  <script src="js/content.js" type="application/x-sa-script" data-sa-save></script><script src="js/stage-cars.js" type="application/x-sa-script" data-sa-save></script>
+  <script src="js/state.js" type="application/x-sa-script" data-sa-save></script>
+  <script src="js/ui.js" type="application/x-sa-script" data-sa-save></script>
+  <script src="js/camp.js" type="application/x-sa-script" data-sa-save></script>
+  <script src="js/camp-ui.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/story.js" type="application/x-sa-script"></script>
-  <script src="js/victory-finale.js" type="application/x-sa-script"></script>
-  <script src="js/story-dev.js" type="application/x-sa-script"></script>
-  <script src="js/tutorial.js" type="application/x-sa-script"></script>
-  <script src="js/workshop-cats.js" type="application/x-sa-script"></script>
-  <script src="js/editor.js" type="application/x-sa-script"></script>
-  <script src="js/blueprints.js" type="application/x-sa-script"></script>
-  <script src="js/street.js" type="application/x-sa-script"></script>
-  <script src="js/arena.js" type="application/x-sa-script"></script>
-  <script src="js/home-scene.js" type="application/x-sa-script"></script>
-  <script src="js/home.js" type="application/x-sa-script"></script>
-  <script src="js/terrain.js" type="application/x-sa-script"></script>
-  <script src="js/terrain-art.js" type="application/x-sa-script"></script>
-  <script src="js/scenes.js" type="application/x-sa-script"></script>
+  <script src="js/victory-finale.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/story-dev.js" type="application/x-sa-script" data-sa-save></script>
+  <script src="js/tutorial.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/workshop-cats.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/editor.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/blueprints.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/street.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/arena.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/home-scene.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/home.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/terrain.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/terrain-art.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/scenes.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/war-audio.js" type="application/x-sa-script"></script>
   <script src="js/audio.js" type="application/x-sa-script"></script>
-  <script src="js/battle-audio.js" type="application/x-sa-script"></script>
-  <script src="js/battle-view.js" type="application/x-sa-script"></script>
-  <script src="js/battle.js" type="application/x-sa-script"></script>
+  <script src="js/battle-audio.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/battle-view.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/battle.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/build-sys.js" type="application/x-sa-script"></script>
   <script src="js/build-vis.js" type="application/x-sa-script"></script>
   <script src="js/main.js" type="application/x-sa-script"></script>
-  <script src="js/bootstrap.js?v=20261227" async></script>
+  <script defer src="js/bootstrap.js?v=20261227-2"></script>
 </body>
 </html>

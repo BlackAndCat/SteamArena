@@ -1,4 +1,4 @@
-// 首页加载引导：配置并行请求 + 统一版本缓存控制 + 并行下载按序执行；避免 40 次串行等待与 Edge 新旧缓存混搭。
+// 首页先准备真实存档与标题，再在后台接上车间和战斗。各组并行预取，执行顺序仍由首页清单决定。
 (async function () {
   // file 页面由 config.js 迁往本机 HTTP 服务，当前页面不再继续初始化。
   if (!window.SA?.Config) return;
@@ -19,7 +19,7 @@
     });
   }
   const slowTimer = setTimeout(() => {
-    if (bootSlow && document.getElementById('sa-boot-overlay')) bootSlow.hidden = false;
+    if (bootSlow) bootSlow.hidden = false;
   }, 10000);
 
   const versionSuffix = (src, extra = '') => {
@@ -32,75 +32,147 @@
     return url.href;
   };
 
-  try {
-    const configNames = ['rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'hulls', 'i18n', 'notice'];
-    setProgress(5, `正在加载配置 (0/${configNames.length})…`);
-    // 配置是后续执行的前置条件，先发起请求并带超时重试。
-    const configuration = SA.Config.preload(configNames, (done, total) => {
-      setProgress(5 + (done / total) * 25, `正在加载配置 (${done}/${total})…`);
+  // 浏览器预取只通知整份文件完成。按最近完成的文件计时，避免用整批总时长判定超时。
+  let lastProgress = Date.now();
+  function withDeadline(promise, src) {
+    lastProgress = Date.now();
+    return new Promise((resolve, reject) => {
+      let timer;
+      const check = () => {
+        const remaining = 20000 - (Date.now() - lastProgress);
+        if (remaining > 0) timer = setTimeout(check, remaining);
+        else reject(new Error('脚本加载失败：' + src));
+      };
+      check();
+      promise.then(value => { clearTimeout(timer); resolve(value); }, err => { clearTimeout(timer); reject(err); });
     });
-    // 预加载脚本使用与实际挂载完全一致的带版本号 URL，防止 Edge 混用早期旧缓存或重复下载。
-    const resolvedUrls = entries.map(entry => versionSuffix(entry.src));
-    for (const href of resolvedUrls) {
-      const link = document.createElement('link');
-      link.rel = 'preload';
-      link.as = 'script';
-      link.href = href;
-      document.head.append(link);
-    }
-    await configuration;
-    if (document.title === '') document.title = SA.Config.text('page_title');
+  }
 
-    // 浏览器规范：同时挂载多个 async = false 的动态脚本会并发下载、并严格按插入顺序依次执行，
-    // 彻底消除 40 次串行等待往返，显著缩短公网与 Edge 首次加载时间。
+  let resolveGame;
+  try {
+    // 样式表由 HTML 提前请求。到这里才切换为正式样式，避免它阻塞引导和配置下载。
+    const theme = document.getElementById('sa-style');
+    const styled = theme && new Promise((resolve, reject) => {
+      theme.onload = resolve;
+      theme.onerror = () => reject(new Error(theme.href));
+      theme.rel = 'stylesheet';
+    });
+    const url = new URL(location.href);
+    const direct = !SA.RELEASE && (url.searchParams.has('feel') || url.hash.startsWith('#sandbox='));
+    // 仅确认没有存档时才走首访路径。禁止存储、存在旧档、直接试驾和页面编辑一律先走正式读档。
+    let firstVisit = false;
+    try {
+      firstVisit = !direct && !url.searchParams.has('editText') && localStorage.getItem('steam_arena_save_v3') === null;
+    } catch { /* 读取权限不明时由存档模块接手。 */ }
+    const display = ['ui', 'text', 'notice'];
+    const rules = ['rules', 'modules', 'content', 'stage-cars', 'hulls'];
+    const configNames = firstVisit ? display : display.concat(rules);
+    let configured = 0;
+    const total = configNames.length + 1;
+    setProgress(5, `正在加载配置 (0/${total})…`);
+    const progress = () => {
+      lastProgress = Date.now();
+      configured++;
+      setProgress(5 + (configured / total) * 25, `正在加载配置 (${configured}/${total})…`);
+    };
+    // 语言清单很小，先发起。所选语言包能与大配置重叠，英文首页无需同步 GET。
+    const language = SA.Config.preload(['i18n']).then(async ([manifest]) => {
+      const file = SA.Config.language(manifest).file;
+      if (file) await SA.Config.preload([file]);
+      progress();
+    });
+    const configuration = Promise.all([language, SA.Config.preload(configNames, progress),
+      styled && withDeadline(styled, theme.href)]);
+
+    // 试驾及沙盒不经过标题，仍完整按原顺序执行。普通页面只把标记过的模块后移。
+    const later = entry => !direct && (entry.hasAttribute('data-sa-play') || (firstVisit && entry.hasAttribute('data-sa-save')));
+    const title = entries.filter(entry => !later(entry));
+    const play = entries.filter(later);
+    if (play.length) SA.gameReady = new Promise(resolve => { resolveGame = resolve; });
+
+    const requests = new Map();
+    const received = new Set();
     let loadedCount = 0;
     const totalScripts = entries.length;
-    setProgress(32, `正在加载游戏模块 (0/${totalScripts})…`);
-
-    const mountBatch = (startIndex, retryBust = '') => new Promise((resolve, reject) => {
-      const slice = entries.slice(startIndex);
-      if (!slice.length) { resolve(); return; }
-      let remaining = slice.length;
-      let failed = null;
-      const scripts = [];
-      slice.forEach((entry, offset) => {
-        const idx = startIndex + offset;
-        const script = document.createElement('script');
-        script.async = false;
-        script.src = retryBust ? versionSuffix(entry.src, retryBust) : resolvedUrls[idx];
-        script.onload = () => {
-          if (failed) return;
-          loadedCount = Math.max(loadedCount, idx + 1);
-          setProgress(32 + (loadedCount / totalScripts) * 66, `正在加载游戏模块 (${loadedCount}/${totalScripts})…`);
-          if (--remaining === 0) resolve();
-        };
-        script.onerror = () => {
-          if (failed) return;
-          failed = { idx, src: entry.getAttribute('src') };
-          // 清理尚未执行的后续脚本，避免乱序执行。
-          for (const node of scripts.slice(offset)) node.remove();
-          reject(failed);
-        };
-        scripts.push(script);
-        document.head.append(script);
-      });
-    });
-
-    try {
-      await mountBatch(0);
-    } catch (firstErr) {
-      // 弱网或代理半包缓存导致某脚本失败时，从失败位置起带防缓存参数重拉剩余脚本。
-      setProgress(35 + (firstErr.idx / totalScripts) * 60, `检测到模块加载中断，正在重试 (${firstErr.idx + 1}/${totalScripts})…`);
-      await new Promise(r => setTimeout(r, 500));
-      try {
-        await mountBatch(firstErr.idx, `_r=${Date.now()}`);
-      } catch (secondErr) {
-        throw new Error('脚本加载失败：' + (secondErr?.src || firstErr?.src || 'unknown'));
+    // 预取可乱序完成，进度按实际到达的文件前进，不被排在前面的大脚本卡住。
+    function advance(retrying = false) {
+      const completed = (received.size * 3 + loadedCount) / 4;
+      setProgress(32 + (completed / totalScripts) * 66, retrying
+        ? `检测到模块加载中断，正在重试 (${loadedCount + 1}/${totalScripts})…`
+        : `正在加载游戏模块 (${loadedCount}/${totalScripts})…`);
+    }
+    function preload(group) {
+      for (const entry of group) {
+        const link = document.createElement('link');
+        link.rel = 'preload';
+        link.as = 'script';
+        link.href = versionSuffix(entry.src);
+        // 等预取成功才挂脚本，失败或断流时可安全换地址重试。移除已挂出的脚本并不能阻止迟到的执行。
+        if (link.relList?.supports?.('preload')) {
+          requests.set(entry, new Promise(resolve => {
+            link.onload = () => {
+              lastProgress = Date.now();
+              received.add(entry);
+              if (loadedCount) advance();
+              resolve(true);
+            };
+            link.onerror = () => resolve(false);
+          }));
+        }
+        document.head.append(link);
       }
+    }
+    // 同组的网络请求已经在途。每次只执行下一份脚本，失败时不会让后续模块抢跑或重复初始化。
+    const execute = (entry, retry = '') => new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.async = false;
+      script.src = versionSuffix(entry.src, retry);
+      // 脚本自身抛错时浏览器仍会派发 load。已执行过的模块不能靠重跑来恢复。
+      const onError = event => {
+        if (event.filename === script.src) reject(event.error || new Error(event.message));
+      };
+      window.addEventListener('error', onError);
+      script.onload = () => { window.removeEventListener('error', onError); resolve(true); };
+      script.onerror = () => {
+        window.removeEventListener('error', onError);
+        script.remove();
+        resolve(false);
+      };
+      document.head.append(script);
+    });
+    async function run(group) {
+      for (const entry of group) {
+        const src = entry.getAttribute('src');
+        const pending = requests.get(entry);
+        const available = !pending || await withDeadline(pending, src).catch(() => false);
+        if (!available || !await withDeadline(execute(entry), src)) {
+          advance(true);
+          await new Promise(resolve => setTimeout(resolve, 500));
+          if (!await withDeadline(execute(entry, `_r=${Date.now()}`), src))
+            throw new Error('脚本加载失败：' + src);
+        }
+        received.add(entry);
+        loadedCount++;
+        advance();
+      }
+    }
+
+    preload(title);
+    await configuration;
+    if (document.title === '') document.title = SA.Config.text('page_title');
+    setProgress(32, `正在加载游戏模块 (0/${totalScripts})…`);
+    await run(title);
+    if (play.length) {
+      const remaining = firstVisit && SA.Config.preload(rules);
+      preload(play);
+      if (remaining) await remaining;
+      await run(play);
+      delete SA.gameReady;
+      resolveGame(true);
     }
     setProgress(100, '正在启动车间…');
   } catch (error) {
-    clearTimeout(slowTimer);
+    resolveGame?.(false);
     document.getElementById('sa-boot-overlay')?.remove();
     SA.Config.fail(error?.message || String(error));
   } finally {

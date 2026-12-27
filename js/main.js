@@ -166,19 +166,38 @@ function showBootRecovery(err) {
 // 异步引导可能在 DOM 就绪后载入入口；两种加载路径都只执行一次原初始化。
 function initializeGame() {
   try {
-    SA.WarAudio?.bindUI?.();
-    SA.Audio?.load?.(['cue.call', 'cue.muster']);
+    // 音频解锁仍由首个手势触发。大体积的预取等进场脚本就绪后再开始，避免争用弱网带宽。
+    function prepareAudio() {
+      SA.WarAudio?.bindUI?.();
+      SA.Audio?.load?.(['cue.call', 'cue.muster']);
+    }
+    if (SA.gameReady) SA.gameReady.then(ok => { if (ok) prepareAudio(); });
+    else prepareAudio();
     SA.PX.init();   // 像素界面件的九宫格 / 齿轮 / 桌面纹理挂到 CSS 变量上
     // 开发试驾不补发旧档物品、不写进度。异形车入口只选内置装配，不从网址接收载具数据。
     const rigs = !SA.RELEASE && location.hash === '#sandbox=rigs';
     const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(new URL(location.href).searchParams.get('feel'));
-    SA.S.load();
+    // 首访标题不自行构造存档。所有进场和跳过操作都在同一个正式读档、补发流程完成后执行。
+    const firstVisit = !SA.S && !!SA.gameReady;
+    if (firstVisit) {
+      SA.gameReady = SA.gameReady.then(ok => {
+        if (!ok) return false;
+        try {
+          SA.S.load();
+          SA.Camp.backfill();
+          return true;
+        } catch (err) {
+          showBootRecovery(err);
+          return false;
+        }
+      });
+    } else SA.S.load();
     // 巨炮试听页只运行固定种子的独立序战片段，不补发物品、不结算战役。
     if (!SA.RELEASE && new URL(location.href).searchParams.get('feel') === 'queen') {
       SA.queenPreview = SA.BattleView.queenAudition();
       return;
     }
-    if (!trial && !rigs) SA.Camp.backfill();
+    if (!firstVisit && !trial && !rigs) SA.Camp.backfill();
     // 在标题与院子停留期间提前准备默认路线；列表展示不再猜测上一次出征的路线。
     queueMicrotask(() => { const id = Object.keys(SA.ROUTES || {})[0]; if (id) SA.Route?.preload(id); });
     document.querySelector('#modal').addEventListener('pointerdown', (e) => {
@@ -205,8 +224,8 @@ function initializeGame() {
       if (SA.S.d.opening?.phase === 'duel') { SA.S.save(); SA.CampUI.openingDuel(); }
       else if (SA.S.d.opening?.phase === 'build' || firstRefit || SA.Editor.needsWorkshopLesson?.()) SA.nav('garage');
       else SA.Arena.open(SA.UI.raceGoal().mode, false);
-    });
-    if (SA.S.recoveredLegacySave) SA.UI?.toast?.('检测到早期旧版损坏存档，已备份原档并开启新档。');
+    }, firstVisit);
+    if (SA.S?.recoveredLegacySave) SA.UI?.toast?.('检测到早期旧版损坏存档，已备份原档并开启新档。');
   } catch (err) {
     console.error('蒸汽竞技场初始化失败：', err);
     showBootRecovery(err);

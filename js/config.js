@@ -75,6 +75,14 @@
     }
   }
   SA.Config = {
+    // 首页预取与工具页同步读取共用同一种语言选择顺序，避免先取错误的包再同步补读。
+    language(manifest) {
+      const find = id => manifest.locales.find(language => language.id === id);
+      let remembered;
+      try { remembered = localStorage.getItem(manifest.storageKey); }
+      catch { /* 禁止存储时仍支持网址中的语言。 */ }
+      return find(new URL(location.href).searchParams.get('lang')) || find(remembered) || find(manifest.defaultLocale);
+    },
     // 首页启动前并行填充缓存，随后既有脚本仍可用 get 同步取得配置对象。
     // 不改变旧数据迁入的先后关系：执行到这里时，迁移 POST 已经完成。
     // 弱网或代理缓存异常时自动重试，并可选回调实时进度。

@@ -6,27 +6,27 @@
   const manifest = read('i18n');
   const languages = manifest.locales;
   const find = id => languages.find(language => language.id === id);
-  let remembered;
-  try { remembered = localStorage.getItem(manifest.storageKey); }
-  catch { /* 浏览器禁止存储时仍可用网址中的 lang 保留当前语言。 */ }
-  const url = new URL(location.href);
-  const language = find(url.searchParams.get('lang')) || find(remembered) || find(manifest.defaultLocale);
+  const language = SA.Config.language(manifest);
   const pack = language.file ? read(language.file) : null;
   const localized = new Map();
 
   // 旧页面少量未提取的文字由文本管理器扫描接入；只匹配整句及显式模板。
   // 不对玩家自定义名称做词语替换，模板中的动态部分（如章节名）完整保留。
+  // 模板只随当前语言包变化，同一句在战斗仪表和界面扫描中会被反复查询。
+  const templates = (pack?.templates || []).map(template => {
+    const indices = [];
+    const source = template.source.split(/(\{\{\d+\}\})/).map(part => {
+      if (/^\{\{\d+\}\}$/.test(part)) { indices.push(part.slice(2, -2)); return '(.*?)'; }
+      return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }).join('');
+    return { pattern: new RegExp('^' + source + '$', 's'), indices, value: template.value };
+  });
   function translate(value) {
     if (!pack || typeof value !== 'string') return value;
     if (Object.hasOwn(pack.literals || {}, value)) return pack.literals[value];
-    for (const template of pack.templates || []) {
-      const indices = [];
-      const source = template.source.split(/(\{\{\d+\}\})/).map(part => {
-        if (/^\{\{\d+\}\}$/.test(part)) { indices.push(part.slice(2, -2)); return '(.*?)'; }
-        return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      }).join('');
-      const match = new RegExp('^' + source + '$', 's').exec(value);
-      if (match) return template.value.replace(/\{\{(\d+)\}\}/g, (_, index) => match[indices.indexOf(index) + 1]);
+    for (const template of templates) {
+      const match = template.pattern.exec(value);
+      if (match) return template.value.replace(/\{\{(\d+)\}\}/g, (_, index) => match[template.indices.indexOf(index) + 1]);
     }
     return value;
   }

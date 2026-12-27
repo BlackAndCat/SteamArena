@@ -1,5 +1,6 @@
 """用隔离 Chrome 和临时 HTTP 服务验证真实首页加载，不读取用户存档。"""
 import argparse
+import http.client
 import http.server
 import json
 import pathlib
@@ -10,16 +11,15 @@ import tempfile
 import threading
 import time
 import urllib.parse
-import urllib.request
 
 sys.dont_write_bytecode = True
 from html5_game_mcp import CDP
 from serve import NoCache
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CONFIGS = {'rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'i18n'}
+CONFIGS = {'rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'hulls', 'i18n', 'notice'}
 INSTRUMENT = """
-window.loadingProbe={requests:[],errors:[],titleAt:null};
+window.loadingProbe={requests:[],errors:[],titleAt:null,paintAt:null,gameAt:null};
 const originalOpen=XMLHttpRequest.prototype.open;
 XMLHttpRequest.prototype.open=function(method,url,async=true,...rest){
   loadingProbe.requests.push({method,url:String(url),async});
@@ -28,8 +28,17 @@ XMLHttpRequest.prototype.open=function(method,url,async=true,...rest){
 addEventListener('error',event=>loadingProbe.errors.push(event.message||'资源错误：'+event.target?.src),true);
 addEventListener('unhandledrejection',event=>loadingProbe.errors.push(String(event.reason)));
 new MutationObserver(()=>{
-  if(loadingProbe.titleAt===null&&document.querySelector('.title-go')) loadingProbe.titleAt=performance.now();
+  if(loadingProbe.titleAt===null&&document.querySelector('.title-go')&&!document.getElementById('sa-boot-overlay')){
+    loadingProbe.titleAt=performance.now();
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{loadingProbe.paintAt=performance.now()}));
+  }
 }).observe(document,{childList:true,subtree:true});
+// 标题可见不代表后置模块也执行完了，等待真实入口，不用固定延时推算。
+function checkGameFrame(){
+  if(window.SA?.Battle?.start&&SA.Editor?.open&&!SA.gameReady) loadingProbe.gameAt=performance.now();
+  else requestAnimationFrame(checkGameFrame);
+}
+requestAnimationFrame(checkGameFrame);
 """
 
 
@@ -37,7 +46,7 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
     """每个场景独立浏览器档案；旧入口通过内存覆写，不改工作区源码。"""
     overrides = {}
     if baseline_ref:
-        for relative in ['index.html', 'js/config.js', 'js/main.js']:
+        for relative in ['index.html', 'js/config.js', 'js/main.js', 'js/bootstrap.js', 'js/story.js', 'js/i18n.js', 'js/release.js']:
             overrides['/' + relative] = subprocess.check_output(
                 ['git', '-c', f'safe.directory={ROOT.as_posix()}', 'show', baseline_ref + ':' + relative], cwd=ROOT)
     if controlled:
@@ -47,6 +56,10 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
             for file in directory.glob(pattern):
                 memory['/' + file.relative_to(directory).as_posix()] = file.read_bytes()
         overrides = {**memory, **overrides}
+    # 探针随这次测试的 HTML 一起到达，避免调试器切换目标时错过第一帧。
+    html = overrides.get('/index.html') or (directory / 'index.html').read_bytes()
+    probe = ('<head><script>(()=>{' + INSTRUMENT + '})();</script>').encode()
+    overrides['/index.html'] = html.replace(b'<head>', probe, 1)
     requests = []
 
     class Handler(NoCache):
@@ -63,10 +76,17 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
             if relative.startswith('/__text/load'):
                 body = b'{"version":1,"game":"steam-arena","locale":"zh-CN","values":{},"removedElements":[]}'
             if body is None:
-                super().do_GET()
+                # 关闭临时页面会中断尚未完成的音效预取，不影响已采集的脚本和配置结果。
+                try:
+                    super().do_GET()
+                except (BrokenPipeError, ConnectionResetError):
+                    if not relative.startswith('/audio/'):
+                        raise
                 return
             self.send_response(200)
-            self.send_header('Content-Type', self.guess_type('/index.html' if relative == '/' else relative) + '; charset=utf-8')
+            ext = pathlib.PurePosixPath(relative).suffix
+            mime = {'.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json'}.get(ext, 'text/html')
+            self.send_header('Content-Type', mime + '; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -82,30 +102,37 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
     with tempfile.TemporaryDirectory(prefix='loading-check-', ignore_cleanup_errors=True) as profile:
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        port = 19000 + server.server_port % 20000
-        browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',
-            f'--remote-debugging-port={port}', '--remote-allow-origins=*',
-            f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check'],
+        target = f'http://127.0.0.1:{server.server_port}/'
+        active = pathlib.Path(profile, 'DevToolsActivePort')
+        browser = subprocess.Popen([chrome, '--headless=new', '--remote-debugging-port=0',
+            f'--user-data-dir={profile}', '--mute-audio', '--no-first-run', '--no-default-browser-check', 'about:blank'],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            for _ in range(60):
+            # 只连接该进程在临时档案中公布的本机端口，并按精确网址核对标签页。
+            for _ in range(150):
+                if browser.poll() is not None:
+                    raise RuntimeError(f'隔离 Chrome 意外退出 {browser.returncode}')
                 try:
-                    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json', timeout=1))
-                    page = next(item for item in pages if item.get('type') == 'page')
+                    port = int(active.read_text().splitlines()[0])
+                    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=1)
+                    try:
+                        conn.request('GET', '/json/list')
+                        pages = json.load(conn.getresponse())
+                    finally:
+                        conn.close()
+                    page = next(item for item in pages if item.get('type') == 'page' and item.get('url') == 'about:blank')
                     break
-                except Exception:
+                except (OSError, ValueError, IndexError, StopIteration, http.client.HTTPException):
                     time.sleep(.1)
             else:
-                raise RuntimeError('隔离 Chrome 启动失败')
+                raise RuntimeError(f'未找到隔离首页 {target}，收到首页请求 {requests.count("/")}')
             cdp = CDP(page['webSocketDebuggerUrl'])
+            # 冷启动调试器自身可能比普通点击耗时更久，导航后仍单独核对页面的实际时间点。
+            cdp.sock.settimeout(45)
             cdp.call('Page.enable')
-            cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': INSTRUMENT})
-            try:
-                cdp.call('Page.navigate', {'url': f'http://127.0.0.1:{server.server_port}/'})
-            except (TimeoutError, ConnectionResetError):
-                # 首次导航偶尔结束旧 CDP 连接；重新连接原隔离页，不重新导航或重复插桩。
-                cdp.close()
-                cdp = CDP(page['webSocketDebuggerUrl'])
+            navigation = cdp.call('Page.navigate', {'url': target})
+            if navigation.get('errorText'):
+                raise RuntimeError(navigation['errorText'])
 
             def evaluate(expression):
                 """一次 CDP 求值取得 JSON，避免持续消费无法终止的事件流。"""
@@ -115,13 +142,15 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
                 return result.get('result', {}).get('value')
 
             for _ in range(150):
-                if evaluate("!!document.querySelector('.title-go')"):
+                if evaluate("!!(window.loadingProbe?.paintAt && loadingProbe.gameAt)"):
                     break
                 time.sleep(.1)
             else:
-                raise AssertionError(evaluate('JSON.stringify(window.loadingProbe)'))
+                state = evaluate('({url:location.href,state:document.readyState,probe:window.loadingProbe})')
+                raise AssertionError((state, requests[:10]))
+            assert evaluate("location.href") == target
             metrics = evaluate("""(()=>({
-                title:document.title,titleAt:loadingProbe.titleAt,errors:loadingProbe.errors,
+                title:document.title,titleAt:loadingProbe.titleAt,paintAt:loadingProbe.paintAt,gameAt:loadingProbe.gameAt,errors:loadingProbe.errors,
                 requests:loadingProbe.requests,release:SA.RELEASE,
                 domContentLoaded:performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd,
                 domInteractive:performance.getEntriesByType('navigation')[0].domInteractive,
@@ -131,17 +160,19 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
             configs = [item for item in metrics['resources'] if item['path'].startswith('/config/')]
             config_gets = [item for item in metrics['requests'] if item['method'] == 'GET' and '/config/' in item['url']]
             assert len(config_gets) == len(CONFIGS) and {pathlib.PurePosixPath(item['url'].split('?')[0]).stem for item in config_gets} == CONFIGS, config_gets
-            assert all(item['async'] == (not baseline_ref) for item in config_gets), config_gets
+            if not baseline_ref:
+                assert all(item['async'] for item in config_gets), config_gets
             assert not metrics['errors'], metrics['errors']
             script_counts = {path: requests.count(path) for path in requests if path.startswith('/js/')}
             assert all(count == 1 for count in script_counts.values()), script_counts
             overlap = sum(1 for i, item in enumerate(configs) for other in configs[i+1:]
                 if max(item['start'], other['start']) < min(item['end'], other['end']))
             result = {'case': name, 'title': metrics['title'], 'titleReadyMs': round(metrics['titleAt'], 1),
+                'titlePaintMs': round(metrics['paintAt'], 1), 'gameReadyMs': round(metrics['gameAt'], 1),
                 'model': '内存资源＋40ms请求延迟' if controlled else '真实磁盘＋项目NoCache服务',
                 'domInteractiveMs': round(metrics['domInteractive'], 1),
                 'domContentLoadedMs': round(metrics['domContentLoaded'], 1),
-                'release': metrics['release'], 'configAsync': not baseline_ref,
+                'release': metrics['release'], 'configAsync': all(item['async'] for item in config_gets),
                 'configSpanMs': round(max(item['end'] for item in configs)-min(item['start'] for item in configs), 1),
                 'overlappingConfigPairs': overlap, 'scriptFiles': len(script_counts),
                 'duplicateScriptRequests': 0, 'errors': metrics['errors'], 'configTiming': configs}
@@ -150,6 +181,8 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
             assert evaluate("!SA.Route && !SA.Battle.route && !SA.S.d.route")
             return result
         finally:
+            if "cdp" in locals():
+                cdp.close()
             browser.terminate()
             browser.wait(timeout=10)
             server.shutdown()
@@ -158,7 +191,7 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--release-root', type=pathlib.Path, required=True)
+    parser.add_argument('--release-root', type=pathlib.Path)
     parser.add_argument('--release-only', action='store_true', help='只复验发行启动')
     parser.add_argument('--controlled', action='store_true', help='对比内存资源与固定40ms延迟模型')
     parser.add_argument('--baseline-ref', help='可选旧同步加载版本 Git 引用；默认仅验当前版本，不猜测历史提交')
@@ -167,5 +200,5 @@ if __name__ == '__main__':
         if args.baseline_ref:
             run_case('原加载方案', ROOT, baseline_ref=args.baseline_ref, controlled=args.controlled)
         run_case('新加载方案', ROOT, controlled=args.controlled)
-    if not args.controlled:
+    if args.release_root and not args.controlled:
         assert run_case('发行包', args.release_root)['release'] is True

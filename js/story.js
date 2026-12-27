@@ -29,7 +29,8 @@ SA.STORY = (() => {
 })();
 
 SA.Story = (() => {
-  const h = SA.h, P = SA.PAL;
+  // 首访标题可先复用像素界面的 DOM 工厂，通用界面到达后它会转交给 SA.h。
+  const h = SA.h || SA.PX.ui.h, P = SA.PAL;
 
   // 版本公告默认收起，只在新版本首次打开时显示小徽标。
   const NOTICE_SEEN = 'steam_arena_release_notice_seen';
@@ -519,20 +520,19 @@ SA.Story = (() => {
   // ---------- 开始界面 ----------
   // 两种开发入口都复用同一开场编辑器；页面选字模式可在标题出现后即时开启。
   const canEditOpening = () => !SA.RELEASE && !!SA.StoryDev && (SA.StoryDev.enabled() || !!SA.Text?.isEditing?.());
-  function title(onStart) {
+  function title(onStart, firstVisit = false) {
     const bg = h('canvas', { class: 'px title-bg', width: SW, height: SH });
     const em = h('canvas', { class: 'px title-emblem', width: 64, height: 64 });
     // 序战本身随时可以从头开始。已进车间或没有序战标记的旧档都保留独立的继续入口。
-    const fresh = SA.S.d.opening?.phase === 'duel';
+    const fresh = firstVisit || SA.S.d.opening?.phase === 'duel';
     // 继续入口按实际可打的轮次标记存档，不再显示作者编排车辆用的章节编号。
-    const goal = SA.UI.raceGoal(), savePlace = [goal.round, goal.name].filter(Boolean).join(' · ');
+    const goal = !fresh && SA.UI.raceGoal(), savePlace = goal && [goal.round, goal.name].filter(Boolean).join(' · ');
     const go = h('button', { class: 'btn primary title-go', type: 'button' }, fresh ? '开始游戏' : SA.Config.text('title_continue'));
     // 跳过是独立选择。默认焦点和回车仍走正常开始或继续，写档失败时留在标题。
-    const skip = SA.S.canSkipTutorial() ? h('button', { class: 'btn title-skip', type: 'button', 'data-page-key': 'title-skip', onclick: () => {
-      if (left) return;
+    const skip = firstVisit || SA.S.canSkipTutorial() ? h('button', { class: 'btn title-skip', type: 'button', 'data-page-key': 'title-skip', onclick: () => whenReady(() => {
       if (SA.S.skipTutorial()) start(() => SA.nav('garage'));
       else root.querySelector('.title-save').textContent = SA.Config.text('ui_200b105318dc');
-    } }, SA.Config.text('title_skip_tutorial')) : null;
+    }) }, SA.Config.text('title_skip_tutorial')) : null;
     const restart = !fresh && !SA.Camp.isDesignMode()
       ? h('button', { class: 'btn title-new', type: 'button', 'data-page-key': 'title-new', onclick: confirmNewGame }, SA.Config.text('title_new_game')) : null;
     const edit = !SA.RELEASE ? h('button', { class: 'btn small', type: 'button', 'data-story-action': '1' }, '编排开场剧情') : null;
@@ -568,7 +568,27 @@ SA.Story = (() => {
       }
       return c;
     })();
-    let raf = 0, t = 0, last = performance.now(), left = false;
+    let raf = 0, t = 0, last = performance.now(), left = false, waiting = false;
+    // 首次输入只接收一次。下载期间保留动态标题与原进度条，不提前退场或写入跳过进度。
+    const track = document.getElementById?.('sa-boot-track'), slow = document.getElementById?.('sa-boot-slow');
+    function whenReady(action) {
+      if (left || waiting) return;
+      if (!SA.gameReady) return action();
+      waiting = true;
+      const card = root.querySelector('.title-card');
+      card.setAttribute('aria-busy', 'true');
+      if (track) card.append(track);
+      if (slow) card.append(slow);
+      SA.gameReady.then(ok => {
+        waiting = false;
+        if (ok && !left) action();
+        if (!left) {
+          card.removeAttribute('aria-busy');
+          track?.remove();
+          slow?.remove();
+        }
+      });
+    }
     const frame = (now) => {
       if (left) return;
       if (edit) edit.hidden = !canEditOpening();
@@ -590,12 +610,22 @@ SA.Story = (() => {
     raf = requestAnimationFrame(frame);
     // 新档和旧档重开共用同一预备流程。标题先绘制，空闲时才生成序战看台，点击无需等待预取。
     function prepareOpening() {
+      if (SA.gameReady) { SA.gameReady.then(ok => { if (ok) prepareOpening(); }); return; }
+      if (left) return;
       SA.Audio?.preloadOpeningMusic?.();
       window.requestIdleCallback?.(() => { if (!left) SA.Scenes.get('qual'); });
     }
+    // 加载期间其他标签页可能刚写入进度。丢弃原先排队的输入，按读到的正式存档重建继续入口。
+    if (firstVisit) SA.gameReady.then(ok => {
+      if (!ok || SA.S.d.opening?.phase === 'duel') return;
+      closeTitle();
+      root.remove();
+      title(onStart);
+    });
     if (fresh) prepareOpening();
     // 标题层高于常规弹窗。原生模态框将焦点留在确认与取消之间，Esc 关闭时不写档。
     function confirmNewGame() {
+      if (left || waiting) return;
       const error = h('p', { class: 'warn bad', role: 'alert', hidden: true }, SA.Config.text('ui_200b105318dc'));
       const prompt = h('dialog', { class: 'panel dialog title-confirm', 'aria-labelledby': 'title-confirm-heading' },
         h('div', { class: 'panel-head' }, h('h2', { id: 'title-confirm-heading' }, SA.Config.text('ui_3cc5117ceee4'))),
@@ -617,19 +647,23 @@ SA.Story = (() => {
       if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { e.preventDefault(); e.stopImmediatePropagation(); start(); }
     };
     window.addEventListener('keydown', onKey, true);
-    function start(alt) {
-      if (left) return;
+    function closeTitle() {
       left = true;
       notice?.stop?.();
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey, true);
+    }
+    function start(alt) {
+      if (SA.gameReady) return whenReady(() => start(alt));
+      if (left) return;
+      closeTitle();
       root.classList.add('out');
       setTimeout(() => root.remove(), 420);
       (typeof alt === 'function' ? alt : onStart)();
     }
     go.addEventListener('click', () => start());
     if (edit) {
-      edit.addEventListener('click', () => { if (canEditOpening()) SA.StoryDev.editor('opening'); });
+      edit.addEventListener('click', () => whenReady(() => { if (canEditOpening()) SA.StoryDev.editor('opening'); }));
       edit.hidden = !canEditOpening();
     }
     setTimeout(() => go.focus(), 0);
