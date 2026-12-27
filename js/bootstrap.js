@@ -109,12 +109,16 @@
     const url = new URL(location.href);
     const direct = !SA.RELEASE && (url.searchParams.has('feel') || url.hash.startsWith('#sandbox='));
     // 这里只决定能提前显示哪些按钮，不推算轮次、不迁移或写入。第三胜后的跳过资格
-    // 依赖当前赛程；仅凭存档不能确认时，仍由完整读档决定。作者入口和异常存储同样走原路径。
+    // 依赖当前赛程；仅凭存档不能确认时，仍由完整读档决定。作者入口和无法识别的存档同样走原路径。
     function previewTitle() {
       if (direct || url.searchParams.has('editText')) return null;
+      // 浏览器拒绝读取时，正式读档会从临时序战开始。这里沿用同一入口，仍要在操作前
+      // 重新读档校验，避免权限恢复后把回访玩家当成新玩家。
+      let raw;
+      try { raw = localStorage.getItem('steam_arena_save_v3'); }
+      catch { raw = null; }
+      if (raw === null) return { duel: true, skip: true };
       try {
-        const raw = localStorage.getItem('steam_arena_save_v3');
-        if (raw === null) return { duel: true, skip: true };
         const save = JSON.parse(raw), camp = save?.camp, opening = save?.opening;
         if (!Array.isArray(save?.vehicle?.body) || !Number.isInteger(camp?.ch) || !Number.isInteger(camp.st)) return null;
         if (opening?.phase === 'duel') return !opening.skipped && camp.ch === 0 && camp.st === 0 && !camp.done

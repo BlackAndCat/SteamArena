@@ -102,7 +102,7 @@ async function checkEntry() {
 }
 
 // 配置使用可控异步响应。首批发出后才返回语言清单，避免英文预取误用同步请求。
-async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false, resume = false, skip = first, save = first ? null : '{}', legacyCSS = false } = {}) {
+async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false, resume = false, skip = first, save = first ? null : '{}', legacyCSS = false, readDenied = false } = {}) {
   const requests = [], downloaded = [], executed = [], failures = [], attempts = [];
   const data = Object.fromEntries([...names, 'lang-en'].map(name => [name, { name }]));
   data.ui = { messages: { page_title: '测试标题' } };
@@ -203,7 +203,10 @@ async function check({ release = false, query = '', stored = null, english, fail
     } },
   };
   const context = vm.createContext({ window: host, SA: host.SA, document: page, location,
-    URL, URLSearchParams, Map, XMLHttpRequest: Request, localStorage: { getItem: key => key === 'locale' ? stored : save },
+    URL, URLSearchParams, Map, XMLHttpRequest: Request, localStorage: { getItem(key) {
+      if (readDenied) throw Error('无法访问本地存储');
+      return key === 'locale' ? stored : save;
+    } },
     performance, setTimeout: (callback, ms) => ms < 1000 ? setImmediate(callback) : null, clearTimeout() {} });
   vm.runInContext(configSource, context);
   assert.strictEqual(requests.length, 0, '配置脚本自身不能同步读取标题');
@@ -284,6 +287,9 @@ function checkEmblem() {
   checkMain('complete');
   await check();
   await check({ first: true });
+  // 禁用存储仍能先看标题，网址指定语言继续生效。实际操作必须等正式读档。
+  await check({ release: true, first: true, readDenied: true });
+  await check({ release: true, first: true, readDenied: true, query: '?lang=en', english: true });
   // 序战中刷新和重开后的标题与无档相同。存档阶段或跳过资格不明时仍先正式读档。
   const duel = { opening: { phase: 'duel' }, vehicle: { body: [] }, camp: { ch: 0, st: 0 } };
   const save = JSON.stringify(duel);

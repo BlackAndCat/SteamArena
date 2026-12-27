@@ -13,6 +13,43 @@ assert.equal(SA.S.d.opening, undefined);
 assert.equal(SA.S.skipTutorial(), false, '没有序战标记的旧档不能被改写');
 assert.equal(SA.S.finishOpeningDuel(), false);
 assert.equal(SA.Camp.stage(0, 0).rewardMoney, false);
+
+// 有些浏览器允许写入却暂时拒绝读取。临时序战、跳过与补发都不能覆盖未读取的正式进度。
+const key = 'steam_arena_save_v3', saved = memory.get(key), getItem = context.localStorage.getItem;
+const denyRead = () => { throw Error('拒绝读取'); };
+context.localStorage.getItem = denyRead;
+SA.S.load(); SA.Camp.backfill();
+assert.equal(SA.S.d.opening.phase, 'duel');
+assert.equal(SA.S.save(), false);
+assert.equal(SA.S.skipTutorial(), false);
+assert.equal(memory.get(key), saved);
+context.localStorage.getItem = getItem;
+assert.equal(SA.S.save(), false);
+assert.equal(memory.get(key), saved);
+SA.S.load();
+assert.equal(SA.S.d.money, 17);
+assert.equal(SA.S.save(), true);
+
+// 确认空槽后首次写入仍可能失败。重试时另一标签页已经保存的进度也要保护。
+memory.clear();
+context.localStorage.getItem = denyRead;
+SA.S.load();
+context.localStorage.getItem = getItem;
+const storeItem = context.localStorage.setItem;
+context.localStorage.setItem = () => { throw Error('存储已满'); };
+assert.equal(SA.S.save(), false);
+context.localStorage.setItem = storeItem;
+memory.set(key, saved);
+assert.equal(SA.S.save(), false);
+assert.equal(memory.get(key), saved);
+
+// 若权限恢复后确认本来没有进度，仍可正常保存这一局。
+memory.clear();
+context.localStorage.getItem = denyRead;
+SA.S.load();
+context.localStorage.getItem = getItem;
+assert.equal(SA.S.save(), true);
+assert.equal(JSON.parse(memory.get(key)).opening.phase, 'duel');
 memory.clear(); SA.S.load();
 assert.equal(SA.S.d.opening.phase, 'duel');
 SA.S.save(); SA.S.load();

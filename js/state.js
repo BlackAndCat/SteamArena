@@ -8,6 +8,8 @@ SA.S = (() => {
   const KEY = 'steam_arena_save_v3';   // 挑战版单独起档，旧版进度和独立蓝图库均不覆盖。
   const DESIGN_KEY = 'steam_arena_design_v1'; // 设计模式的临时存档，与正式进度完全分开
   let d = null;
+  // 读权限不足时仍可临时开局，但不能把尚未读到的旧进度当作空档覆盖。
+  let unreadable = false;
   // 车间试装只在同步操作期间借用副本；任何退出或异常均恢复真实存档。
   let workshopDraft = false;
 
@@ -50,7 +52,8 @@ SA.S = (() => {
 
   function load() {
     let rawText = null;
-    try { rawText = localStorage.getItem(KEY); d = rawText ? JSON.parse(rawText) : null; } catch (e) { d = null; }
+    try { rawText = localStorage.getItem(KEY); unreadable = false; } catch { unreadable = true; }
+    try { d = rawText ? JSON.parse(rawText) : null; } catch { d = null; }
     if (!d || typeof d !== 'object' || !d.vehicle || !d.camp || typeof d.camp !== 'object') {
       d = fresh();
       // 只有真正没有正式存档的新玩家进入序战；已有零战绩存档保持原来的车与资产。
@@ -691,7 +694,10 @@ SA.S = (() => {
     try {
       const design = !!(SA.Camp && SA.Camp.isDesignMode && SA.Camp.isDesignMode());
       const key = design ? DESIGN_KEY : KEY;
+      // 权限恢复后只允许填入确实为空的槽。已有存档须等正式读档，设计车间仍使用独立键。
+      if (!design && unreadable && localStorage.getItem(KEY) !== null) return false;
       localStorage.setItem(key, JSON.stringify(d));
+      if (!design) unreadable = false;
       // 设计车间只在一次实际写入成功后通知宿主；正式游戏的存档流程不变。
       if (design && typeof window.dispatchEvent === 'function' && typeof Event === 'function')
         window.dispatchEvent(new Event('sa-design-save'));

@@ -321,3 +321,4 @@ SA.BUILD_VIS += '+terrain-horizons'; // 按场地生成全景带；高抛平滑�
 SA.BUILD_VIS += '+sprite-surface-reuse'; // 合并画面相同的后坐与供弹姿态，同尺寸内部画布淘汰后重用。
 SA.BUILD_VIS += '+opening-scene-layers'; // 序战场地在标题空闲时分层准备，点击时复用已画图层，其他场地与车间专用脚本后置。
 SA.BUILD_VIS += '+title-icon-frames'; // 标题只缓存当前徽记与鸣炮帧，复用城市底图与徽章固定部件，避免长时间等待持续积累画布。
+SA.BUILD_VIS += '+private-title'; // 存储受限时先显示标题，读档恢复后复核排队操作。

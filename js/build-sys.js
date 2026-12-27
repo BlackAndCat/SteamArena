@@ -245,3 +245,4 @@ SA.BUILD_SYS += '+terrain-fire-lanes'; // 分段路面按真实炮位和装填�
 SA.BUILD_SYS += '+terrain-arenas'; // 五场图纸与混合地表的滑步余量；按场界清理远弹，保留射线和实弹的共同世界范围。
 SA.BUILD_SYS += '+terrain-league'; // 第七至九号普通签位沿用原场边、译名和车位，林场保留低炮掩护。
 SA.BUILD_SYS += '+track-brace'; // 分段场按撞击件底缘承托前倾履带，以实轮剩余载荷牵引，战损和后坐按当前支点结算。
+SA.BUILD_SYS += '+unreadable-save'; // 读取受限时临时开局，只有确认原槽为空才保存临时进度。
