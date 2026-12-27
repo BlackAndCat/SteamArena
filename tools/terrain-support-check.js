@@ -206,15 +206,92 @@ function checkJoints(key, p, x, y, lift) {
   assert(d <= a + b + 0.01 && d >= Math.abs(a - b), key + ' 关节越界 ' + d);
 }
 
+// 把精灵使用的脚位投回世界坐标。空中脚不能负重，触地时也不能临时换到另一个点。
+function checkStance(b, s, key, dir, goals) {
+  let total = 0;
+  const co = 1 / Math.hypot(1, s.kw), center = (s.frame.nose + s.frame.rear) / 2;
+  for (const p of s.support.points) {
+    const pose = s.gnd[p.key], [x, lift] = pose.feet[p.index], y = pose[p.index] - lift;
+    checkJoints(key, p, x, y, lift);
+    const arm = dir * (p.local + x - center);
+    const px = s.pivX + (arm - s.kw * y) * co, py = 648 + s.yo + (y + s.kw * arm) * co;
+    assert(py <= b.ter.at(px) + 0.1, key + ' 脚底穿地');
+    if (p.load) {
+      assert(!p.swing && !p.wait && !p.air && Math.abs(p.y - b.ter.at(p.x)) < 1e-6);
+      assert(lift === 0 && y <= p.spec.extension(p.index, x) + 0.01);
+      assert(Math.hypot(px - p.x, py - p.y) < 0.02, key + ' 脚位偏离承重点');
+      total += p.load;
+    }
+    if (p.swing) goals.set(p, p.to);
+    else {
+      if (!p.wait && goals.has(p)) assert(Math.abs(p.x - goals.get(p)) < 1e-5, key + ' 着地时更换落点');
+      goals.delete(p);
+    }
+  }
+  assert(Math.abs(total - 1) < 1e-6, key + ' 承重不守恒');
+}
+
+// 从原有试驾车换装真实的四足外观。腿节、脚掌和关节都是对应实车的参数。
+function quadLook({ SA, rig }, { key, mt }) {
+  const items = [];
+  SA.V.each(rig(true), (c, r, k) => items.push([0, r, k, c.id, mt]));
+  const v = SA.V.fromCells('', items);
+  SA.V.each(v, c => { if (c.id === 'quad') c.look = key; });
+  assert(SA.V.stats(v).canDeploy, key);
+  return v;
+}
+
+// 同一路面按不同步相刹车。短腿要能在水道里踏实，长腿仍可走两岸和土墩。
+// 使用原先能复现失稳的松手位置。蓄力再起和急反向都要保留上一帧脚位。
+function wetStops(env) {
+  const { SA, start, debug, rig } = env;
+  let count = 0, shortened = 0;
+  for (const [key, at, reverse, from = -310] of [
+    ['knight', -143], ['knight', -78], ['dragon', -189], ['anchor', -64, true],
+    ['gren', -67], ['gren', -59, true], ['dragon', 43, true], ['dragon', -3, true, -437],
+  ]) for (const dir of [1, -1]) {
+    const v = quadLook(env, SA.LEGLAB.Q6.SET.find(item => item.key === key)), spare = rig(false);
+    const b = start('marsh', dir > 0 ? v : spare, dir > 0 ? spare : v);
+    const s = dir > 0 ? b.p : b.e, other = dir > 0 ? b.e : b.p, x = () => dir * (s.pivX - mid);
+    debug.place(other.side, mid + dir * 546);
+    debug.place(s.side, mid + dir * from);
+    const goals = new Map();
+    let braking = false, still = 0, done = false;
+    b.replayDriver = a => {
+      if (a === s) a.dir = !braking || still >= 60 ? dir : reverse ? -dir : 0;
+    };
+    for (let i = 0; i < 1200 && !b.done; i++) {
+      if (x() >= at) braking = true;
+      const last = s.runningGear.step, u = last?.u, prev = x(), support = s.support;
+      debug.step(dt);
+      assert(!b.contact && !s.taken && !s.dead && !s.tip && s.support && !s.support.air, [key, dir, at, i].join('/'));
+      checkStance(b, s, key, dir, goals);
+      // 同一摆步若比车架位移更早完成，只能是低抓地时刹车，单步依旧最多前进三分之一。
+      if (last && last === s.runningGear.step && !last.lower) {
+        assert(last.u - u <= 1 / 3 + 1e-8);
+        if (last.u - u > Math.abs(x() - prev) / last.length + 1e-8) {
+          assert(s.roadBrake && support.road.grip < support.coverage);
+          shortened++;
+        }
+      }
+      if (braking && !reverse && still < 60) {
+        still = s.vx ? 0 : still + 1;
+        if (still === 60) assert(s.support.stable);
+      }
+      if (reverse ? braking && x() <= -310 : still >= 60 && x() >= 304) { done = true; break; }
+    }
+    assert(done, '湿地刹车后未能驶离 ' + [key, dir, at]);
+    count++;
+  }
+  assert(shortened > 0, '没有覆盖低抓地刹车的最短步');
+  return count;
+}
+
 // 逐款跑过两个坡口及断沟，把给精灵的局部姿态投回世界，验证脚底净空和承重点。
 function variants({ debug, start, rig, SA }) {
   const looks = SA.LEGLAB.Q6.SET;
   for (const { key, mt } of looks) for (const dir of [1, -1]) {
-    const items = [];
-    SA.V.each(rig(true), (c, r, k) => items.push([0, r, k, c.id, mt]));
-    const v = SA.V.fromCells('', items);
-    SA.V.each(v, c => { if (c.id === 'quad') c.look = key; });
-    assert(SA.V.stats(v).canDeploy, key);
+    const v = quadLook({ SA, rig }, { key, mt });
     const side = dir > 0 ? 'p' : 'e', foe = dir > 0 ? 'e' : 'p';
     const b = start('short', dir > 0 ? v : rig(false), dir > 0 ? rig(false) : v), s = b[side];
     debug.place(side, mid - dir * 1000);
@@ -223,21 +300,7 @@ function variants({ debug, start, rig, SA }) {
     b.replayDriver = z => { if (z === s) z.dir = dir; };
     for (let i = 0; i < 2400 && dir * (s.pivX - mid) < 1000; i++) {
       debug.step(dt);
-      assert(s.support?.points.some(p => p.load), key + ' 缺少承重脚');
-      const co = 1 / Math.hypot(1, s.kw), center = (s.frame.nose + s.frame.rear) / 2;
-      for (const p of s.support.points) {
-        const pose = s.gnd[p.key], [x, lift] = pose.feet[p.index], y = pose[p.index] - lift;
-        checkJoints(key, p, x, y, lift);
-        const arm = dir * (p.local + x - center);
-        const px = s.pivX + (arm - s.kw * y) * co, py = 648 + s.yo + (y + s.kw * arm) * co;
-        assert(py <= b.ter.at(px) + 0.1, key + ' 脚底穿地');
-        if (p.load) assert(Math.hypot(px - p.x, py - p.y) < 0.02 && !p.swing && !p.air, key + ' 脚位偏离承重点');
-        if (p.swing) goals.set(p, p.to);
-        else {
-          if (!p.wait && goals.has(p)) assert(Math.abs(p.x - goals.get(p)) < 1e-5, key + ' 着地时更换落点');
-          goals.delete(p);
-        }
-      }
+      checkStance(b, s, key, dir, goals);
     }
     assert(dir * (s.pivX - mid) >= 1000, key + ' 没有走出两侧外坡');
   }
@@ -377,13 +440,13 @@ if (require.main === module) {
   const impacts = [], aim = [], repeat = [1, -1].map(dir => crossings(env, dir));
   damage(env);
   unsupported(env);
-  const looks = variants(env);
+  const looks = variants(env), wet = wetStops(env);
   for (const dir of [1, -1]) {
     const short = alignment(env, 'short', dir), normal = alignment(env, 'quarry', dir);
     assert(short.seconds < normal.seconds && short.degrees < normal.degrees);
     aim.push({ dir, short, normal });
     for (const [late, lens] of [[false, true], [true, true], [false, false]]) impacts.push(firstImpact(env, dir, late, lens));
   }
-  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, turns, repeat, looks, aim, impacts }));
+  console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, turns, repeat, looks, wet, aim, impacts }));
 }
 module.exports = { vehicle, drive, median, opening, alignment };

@@ -44,10 +44,11 @@ SA.Terrain = (() => {
     // 冰面略低于两岸，出冰后仍有足够雪地消掉整车的惯性。
     canal: () => arena('canal', 'snow', [[-3.9, 0], [-2.55, -0.18], [2.55, -0.18], [3.9, 0]],
       [[-10, -2.7, 'snow'], [-2.7, 2.7, 'ice'], [2.7, 10, 'snow']]),
-    // 两条水道各为实测半格连续跨距的八成。中间一格硬土与近岸等高，脚掌要实踏到墩上才有抓地。
+    // 水道仍为半格实测跨距的八成，两岸与一格宽的硬土墩等高。水下平底留 16.8 像素，
+    // 让短腿在减速时也能放下整掌。真正踏入浅水的脚只获得沼泽抓地，跨到墩上才按干土算。
     marsh: () => arena('marsh', 'mud',
-      [[-3.9, 0], [-2, -0.18], [-0.9, -0.18], [-0.75, -0.27], [-0.65, -0.27], [-0.5, -0.18],
-       [0.5, -0.18], [0.65, -0.27], [0.75, -0.27], [0.9, -0.18], [2, -0.18], [3.9, 0]],
+      [[-3.9, 0], [-2, -0.18], [-0.9, -0.18], [-0.875, -0.205], [-0.525, -0.205], [-0.5, -0.18],
+       [0.5, -0.18], [0.525, -0.205], [0.875, -0.205], [0.9, -0.18], [2, -0.18], [3.9, 0]],
       [[-9, -0.9, 'grass'], [-0.9, -0.5, 'marsh'], [0.5, 0.9, 'marsh'], [0.9, 9, 'grass']],
       [[-0.9, -0.5], [0.5, 0.9]]),
   };
@@ -264,9 +265,10 @@ SA.Terrain = (() => {
           front = Math.max(front, (dir * (p.x - massX) - 2) / rate);
         }
       }
-      // 足点离岸太近会缩短下一步，但至少保留抬脚、越过、落脚的过程，一帧内不能换完整对脚。
+      // 标记支撑腿剩余行程只够三帧的短步。即使贴着岸边，也保留抬脚、越过、落脚的过程。
+      const shortStep = length <= 3 * Math.abs(dx);
       length = Math.max(0.5, 3 * Math.abs(dx), Math.min(length, front, 2 * stride));
-      model.step = { pair, dir, length, stride, u: 0 };
+      model.step = { pair, dir, length, stride, u: 0, shortStep };
       // 本帧的路程已经计入步相，预测落地位置时不再重复前进。
       const travel = dir * length - dx, end = center + travel;
       // 到达坡脚前先按前后排髋距估计下一个重心，不能把后脚放到未来重心的前面。
@@ -299,7 +301,11 @@ SA.Terrain = (() => {
       }
       step.u = 0;
     }
-    step.u = Math.min(1, step.u + (step.lower ? dt * 9 : Math.min(1 / 3, Math.abs(dx) / step.length)));
+    // 只在低抓地路面刹车时及时收完最短步，防止最后不足一像素的路程再拖一帧，拉空承重腿。
+    // 用当前承重面相对干土的抓地判定。碰撞修正不经过时间，仍只按实际位移推进步相。
+    const brake = step.shortStep && dt > 0 && dir && s.roadBrake && s.support && s.support.road.grip < s.support.coverage;
+    const advance = brake ? 1 / 3 : Math.min(1 / 3, Math.abs(dx) / step.length);
+    step.u = Math.min(1, step.u + (step.lower ? dt * 9 : advance));
     if (step.u > 1 - 1e-8) step.u = 1;
     const u = step.u, ease = u * (0.5 + u * (1.5 - u));
     for (const p of feet) if (p.swing) {

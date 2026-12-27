@@ -249,3 +249,4 @@ SA.BUILD_SYS += '+unreadable-save'; // 读取受限时临时开局，只有确�
 SA.BUILD_SYS += '+foundry-ticket'; // 第六场后中档商业赛出签采用矮墙厂房，实车超过石台出生净空时沿用原场。
 SA.BUILD_SYS += '+terrain-corner-aim'; // 分段场最后一角的单炮车靠真实顶推让出俯射距离，仍按原来装填与热量射击。
 SA.BUILD_SYS += '+hull-axes'; // 扫掠弦两端共用车身投影，实弹仍按当前姿态和受击格判定。
+SA.BUILD_SYS += '+terrain-marsh-stance'; // 湿地加宽水道平底，易滑地面制动时及时完成行程已用尽的最短步。
