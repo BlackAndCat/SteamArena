@@ -139,7 +139,8 @@ function behavior() {
       B.opts.openingAim = 2;
       B.p.x = sample.px; B.p.vx = sample.pv; B.e.x = sample.ex + shift; B.e.vx = sample.ev;
       B.e.moveT = 100; B.e.goalX = B.e.x;
-      B.shots.push({ ...sample.shot, from: B.p, to: B.e, trail: [] });
+      // 飞行碰撞优先访问目标列表。重放也要指向本局靶车，避免把实伤记到采样局的旧对象上。
+      B.shots.push({ ...sample.shot, from: B.p, to: B.e, targets: [B.e], trail: [] });
       let dodged = false;
       for (let i = 0; i < 100 && !B.done; i++) { tick(); dodged ||= B.e.evadeUntil > B.t; }
       assert.equal(B.e.events.fire, 0, '靶车不应在重放期间还击');

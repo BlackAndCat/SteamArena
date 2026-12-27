@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const { loadGame } = require('./game-runtime');
 
 function lab() {
-  const { SA } = loadGame();
+  // 借用正式视图能看到的规则函数，诊断动力和车头距离时不另写一套公式。
+  let api;
+  const { SA } = loadGame({ battleView(hooks) { api = hooks; } });
   SA.S.reset();
   SA.go = () => {};
   const debug = SA.Battle.debug, g = SA.K.CELL * 2;
@@ -25,7 +27,7 @@ function lab() {
     assert(a, id);
     return a;
   }
-  return { SA, debug, g, rig, start, part };
+  return { SA, api, debug, g, rig, start, part };
 }
 
 // 第一轮固定机枪、炮和高抛火炮的位置。车架前移半个车身，目标驾驶舱仍处在原世界位置。

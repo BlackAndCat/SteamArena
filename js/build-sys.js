@@ -241,3 +241,4 @@ SA.BUILD_SYS += '+sustained-push-speed'; // 高重车持续顶推使用参战底
 SA.BUILD_SYS += '+contact-material'; // 分段地表按实际载荷混合起步、制动与滚阻，冰泥滑移和实车战斗同一步推进。
 SA.BUILD_SYS += '+preset-chassis-fit'; // 高阶预设按整件续接底盘，狮心王满铺后仍能保留车头铲斗。
 SA.BUILD_SYS += '+terrain-sweep'; // 新场从耳轴到弹着逐段取最早接触，爆风、贯穿、水束、牵引和热雾共用实心截面。
+SA.BUILD_SYS += '+terrain-fire-lanes'; // 分段路面按真实炮位和装填择点，久挡先换炮或让路，越过遮挡后稳住射位。

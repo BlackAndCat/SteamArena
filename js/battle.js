@@ -558,6 +558,8 @@ SA.Battle = (() => {
     cam.turn = { t: 0, edge: bounds.left, length, step };
     // 关卡边界可能被多场共用，改用本局的新对象。留在原处的路障在画面层随旧边退场。
     B.bounds = { left, right };
+    // 场边与退路已改变，上一面的让路指令不再约束新一面的驻点。
+    if (B.ter?.points) for (const s of [...B.allies, ...B.enemies]) s.coverMove = null;
     const driver = step > 0 ? p : e;
     driver.events.corner = (driver.events.corner || 0) + 1;
   }
@@ -1388,7 +1390,7 @@ SA.Battle = (() => {
     return { pts, end, hit: res?.layer ? res : null, blocked, blocker: blocked && contact.key, contact };
   }
 
-  function predict(s, o, w, deg, jitter = 0) {
+  function predict(s, o, w, deg, jitter = 0, sample = true) {
     if (w.m.quenchTime) return traceWater(s, o, w, deg, jitter);
     const sh = { ...launch(s, w, deg, jitter), from: s };
     if (B.ter?.points) sh.targets = projectileTargets(s, o, w.m);
@@ -1402,7 +1404,7 @@ SA.Battle = (() => {
         return prediction(pts, end, sh.contact);
       }
       if (w.m.pellets && Math.hypot(sh.x - startX, sh.y - startY) > w.m.range) break;
-      if (i % T.PREVIEW_SAMPLE_EVERY === 0) pts.push([sh.x, sh.y]);
+      if (sample && i % T.PREVIEW_SAMPLE_EVERY === 0) pts.push([sh.x, sh.y]);
       if (res) return { pts, hit: res.layer ? res : null, blocked: res.crate != null ? 'crate' : res === 'ground' && sh.y < GROUND - 1 ? 'hill' : null, end: [sh.x, sh.y] };
     }
     return { pts, hit: null, end: [sh.x, sh.y] };
@@ -3396,6 +3398,10 @@ SA.Battle = (() => {
         const trigger = mine ? firing && (ready(w) || (isHuman(s) && w.m.chargeTime && !B.releaseOnly))
           : co && pt && Math.abs(want - cur) < T.AIM_TURN_THRESHOLD && (!w.m.range || heatJetReach(s, w, pt));
         if (!trigger || !indirectReady(s, w, pt, dt)) continue;
+        // 驾驶员、自动扳机和副驾驶都看当前真实炮管。手动射击与录制的外部指令可照常打墙。
+        // 预告已经发出后，锁定点不再追车。对手引炮打墙也要完成这一轮动作和装填。
+        if (B.ter?.points && !B.replayDriver && (!isHuman(s) || B.autoAim || co) && pt &&
+            !s.heavyAim && !s.hookAim && !s.volleyAim && !(royal && s.royalAim) && lineBlock(s, o, w, pt, barrel(s, w))) continue;
         // 扣动一次便锁住本轮蓄压，松手无需再按。仍可跟随准星转炮，断供时停在当前进度。
         if (w.m.chargeTime) w.cell.prime = { elapsed: 0, manual };
       }
@@ -3493,11 +3499,24 @@ SA.Battle = (() => {
   }
   function autoTrigger(s, o, dt) {
     if (!o || o.dead || s.dead) return null;
-    const pt = copilotAim(s, o, dt, s.gunner ??= { retarget: 0 });
+    let pt = copilotAim(s, o, dt, s.gunner ??= { retarget: 0 });
+    if (pt && B.ter?.points && !(B.t < s.gunner.checkAt)) {
+      s.gunner.checkAt = B.t + 0.15;
+      if (groupBlock(s, o, pt)) {
+        const next = firingOpening(s, o, s.gunner.err, B.fireMode === 'all' ? null : s.sel);
+        if (next) {
+          s.gunner.target = next.target;
+          s.sel = next.w.cell.id;
+          const [x, y] = modCenter(o, next.target.layer, next.target.r, next.target.c);
+          pt = [x + s.gunner.err.x, y + s.gunner.err.y];
+        }
+      }
+    }
     // 全自动只轮换主驾驶的空闲扳机，保留驾驶员人数、炮组顺序和真实装填速度。
     if (pt && B.fireMode === 'all' && s.groups.length > 1) {
       const ready = id => s.weapons.some(w => w.cell.id === id && !w.blocked && !(s.timers[w.key] > 0) &&
-        (w.cell.prime || (w.cell.id !== 'harpoon' || !s.tether) && autoReach(s, w, aimAngle(s, w, ...pt), pt)));
+        (w.cell.prime || (w.cell.id !== 'harpoon' || !s.tether) && autoReach(s, w, aimAngle(s, w, ...pt), pt) &&
+          (!B.ter?.points || !lineBlock(s, o, w, pt, barrel(s, w)))));
       const start = s.groups.indexOf(s.sel);
       for (let i = 0; i < s.groups.length; i++) {
         const id = s.groups[(Math.max(0, start) + i) % s.groups.length];
@@ -3508,7 +3527,7 @@ SA.Battle = (() => {
   }
   const canMelee = (s) => s.rams > 0 || s.pistons.some(pc => M[pc.cell.id].knight === 'melee') || (s.chassisId === 'biped' && s.balance === '平衡' && !s.bipedLegDead && s.speed > 0);
   // 拆炮手仍会优先考虑侧挂武器，先识别挂点外露的实物。所有选择都要通过同一条正面射线。
-  function priorityTarget(s, o, style, w) {
+  function priorityTarget(s, o, style, w, error) {
     const cands = [];
     let obstruction = null;
     SA.V.each(o.v, (cell, r, c, layer) => {
@@ -3524,14 +3543,16 @@ SA.Battle = (() => {
         : style === 'assassin' ? cockpit ? 200 : weapon ? 25 : 1
         : boiler && o.supply > o.startSupply * 0.5 ? 200 : weapon ? 70 + m.dmg / Math.max(0.4, m.reload || 1) : cockpit ? 50 : 1;
       const pt = modCenter(o, layer, r, c);
+      if (error) { pt[0] += error.x; pt[1] += error.y; }
       if (w) {
         const a = aimAngle(s, w, pt[0], pt[1]);
         if (a.behind || !a.reach || a.over || isHeatJet(w) && !heatJetReach(s, w, pt)) score = 0;
         else {
-          const hit = predict(s, o, w, a.a).hit;
+          const hit = predict(s, o, w, a.a, 0, false).hit;
           if (!hit || hit.layer !== layer || hit.r !== r || hit.c !== c) {
             if (hit && !obstruction) obstruction = { layer: hit.layer, r: hit.r, c: hit.c };
-            score = 0;
+            // 绕墙试射时保留真正打到前排的瞄点。优先命中原目标，水炮仍只认可指定活炉。
+            score = hit && error && !w.m.quenchTime ? 0.5 : 0;
           }
         }
       }
@@ -3540,14 +3561,127 @@ SA.Battle = (() => {
     cands.sort((a, b) => b.score - a.score);
     return { target: cands[0]?.score > 0 ? cands[0].t : obstruction || cands[0]?.t || null, score: cands[0]?.score || 0 };
   }
+  // 只认目标前方的实心遮挡。落在对手身后的偏弹仍由原有瞄准误差和散布处理。
+  function lineBlock(s, o, w, pt, deg) {
+    const ray = predict(s, o, w, deg, 0, false);
+    return ray.blocked && (pt[0] - ray.end[0]) * (isP(s) ? 1 : -1) >= -CONTACT_EPS ? ray.contact : null;
+  }
+
+  // 不读下一发偏弹。先验现有高抛，再看其他已装好的枪炮能否打到真正露出的部件。
+  // 换点保留驾驶员原来的瞄准误差，瞄到前排护甲也只能打在护甲上。
+  function firingOpening(s, o, error, group) {
+    const guns = s.weapons.filter(w => !w.blocked && (!group || w.cell.id === group) &&
+      !(s.timers[w.key] > 0) && !(w.m.tether && s.tether) && (!s.relayGun || s.relayGun === w.key));
+    guns.sort((a, b) => Number(!!b.m.indirect) - Number(!!a.m.indirect));
+    for (const w of guns) {
+      const choice = priorityTarget(s, o, s.style, w, error);
+      if (choice.score > 0) return { w, target: choice.target };
+    }
+    return null;
+  }
+
+  // 同组武器按各自的耳轴和射程试射。返回首个实物遮挡，空值表示已有通路，未定义表示尚无可用炮。
+  // 鱼叉在找不到连接点时会让出主控位，单独装备它的车仍需知道是哪件实物挡路。
+  function groupBlock(s, o, pt) {
+    let stop;
+    for (const w of s.weapons) {
+      if (w.blocked || (s.sel ? w.cell.id !== s.sel : !w.m.tether) ||
+          (w.m.tether && s.tether) || (s.relayGun && s.relayGun !== w.key)) continue;
+      // 装填中的炮不能启动绕行。若同组的高位炮仍有射角，别趁它装填让低炮把车带离射位。
+      const loading = s.timers[w.key] > 0;
+      if (loading && s.weapons.length === 1) continue;
+      const a = aimAngle(s, w, ...pt);
+      if (a.behind) continue;
+      const block = lineBlock(s, o, w, pt, a.a);
+      if (!block && a.reach && !a.over) return null;
+      if (block && !loading && !stop) stop = { block, w };
+    }
+    return stop;
+  }
+
+  // 只在实车上计算射线，约六帧复查一次。绕过遮挡后记下第一处射线畅通的车位，
+  // 退守或拉距离时在这里收油，给履带与支撑脚留一点滑行余地。近身、躲弹及换炮另作判断。
+  function passCover(s, o) {
+    if (!o || o.dead || !s.target || s.hold || s.heavyAim || s.hookAim || s.volleyAim || s.royalAim ||
+        s.evadeReact > 0 || B.t < s.evadeUntil || B.t < s.withdrawUntil || B.t < (B.opts.openingAim || 0)) {
+      s.coverMove = null;
+      return;
+    }
+    const fwd = isP(s) ? 1 : -1, gap = fwd * (frontEdge(o) - frontEdge(s));
+    const car = o.index;
+    if (!s.coverMove || s.coverMove.car !== car || s.coverMove.group !== s.sel) s.coverMove = { car, group: s.sel, next: 0 };
+    const m = s.coverMove;
+    if (B.t >= m.next) {
+      m.next = B.t + 0.095;
+      const stop = groupBlock(s, o, aiAimPoint(s, o));
+      if (!stop) {
+        if (m.dir === fwd && stop === null) m.edge = s.x;
+        if (m.dir && stop === null) {
+          m.rest = B.t + 0.45;
+          s.moveT = 0;
+        }
+        m.key = null; m.dir = null; m.lock = 0;
+      } else {
+        const { block, w } = stop;
+        if (m.key !== block.key) {
+          m.key = block.key; m.since = B.t; m.rest = 0;
+        }
+        if (B.t - m.since >= Math.max(0.1, w.m.windup * (s.aiWindupScale || 1)) && !(B.t < m.lock)) {
+          const choice = firingOpening(s, o, s.err, s.relayGun ? s.sel : null);
+          if (choice) {
+            s.target = choice.target;
+            s.sel = choice.w.cell.id;
+            const aim = aimAngle(s, choice.w, ...aiAimPoint(s, o));
+            s.retarget = Math.max(s.retarget, Math.abs(aim.a - barrel(s, choice.w)) / choice.w.m.slew + choice.w.m.windup + 0.45);
+            m.group = s.sel; m.key = null; m.dir = null; m.rest = B.t + 0.45;
+          } else if (canDrive(s)) {
+            // 对称时按原有模拟顺序先到先走。另一车保留三子格净空，不在墙心对顶。
+            // 不接管玩家油门。零表示主动让路，空值才交还性格或战术控制。
+            const other = o.coverMove, yieldWay = block.result.cover && other?.key === m.key && other.dir === -fwd && canDrive(o);
+            // 车头已经顶住静止对手时，低速硬推可能让两门炮一直埋在墙里。
+            // 只借通常倒车和起步攒一次撞速；对手若也在让路，维持原来的通过次序。
+            const stuck = block.result.cover && !other?.key && gap < C / 4 && Math.abs(s.vx) < 12;
+            if (stuck && m.dir === fwd && !(B.t < m.retry)) {
+              m.dir = -fwd; m.lock = B.t + 1.3; m.retry = B.t + 4;
+            } else {
+              m.dir = yieldWay ? (gap < C * 3 ? -fwd : 0) : fwd;
+              m.lock = B.t + 0.35;
+            }
+            s.retarget = Math.max(s.retarget, 0.45);
+          }
+        }
+      }
+    }
+    if (m.dir != null) {
+      s.dir = m.dir;
+      if (m.key) s.fireHeld = false;
+    } else if (!s.charge && (B.t < m.rest || (m.edge != null && s.dir === -fwd && gap > C * 2 && fwd * (s.x - m.edge) < 2 * C))) s.dir = 0;
+  }
+
+  // 躲弹只推演当前确实还在飞的弹。按实弹子步找出墙面、短坡或硬射程先截住它的时刻，
+  // 后续三种驾驶方向共用该上限，避免把已经打上树干的弹计成车身风险。
+  function threatEnd(sh) {
+    const dt = T.PREVIEW_STEP;
+    let x = sh.x, y = sh.y;
+    for (let i = 1; i * dt <= 1.2; i++) {
+      const t = i * dt, X = sh.x + sh.vx * t, Y = sh.y + sh.vy * t + sh.g * t * t / 2;
+      const hit = flightContact(sh, x, y, X, Y);
+      if (hit) return (i - 1 + hit.t) * dt;
+      x = X; y = Y;
+    }
+    return Infinity;
+  }
+
   // 对可见来弹采样短时弹道。反应时间同时用于推演和执行，不能把延迟期间算成已经在躲。
   const EVADE_REACTION = 0.2;
   function evadeAction(s, o) {
     const shots = B.shots.filter(sh => sh.from === o && sh.to === s && sh.delay <= 0 && !sh.pending && !sh.done);
     if (!shots.length) return null;
+    const stops = B.ter?.points ? new Map(shots.map(sh => [sh, threatEnd(sh)])) : null;
     if (s.chassisId === 'biped') {
       // 蹲跳只应对直射；高抛和间接火力继续进入下方的横向规避评分。
       for (const sh of shots.filter(sh => sh.weapon?.arc !== 'high' && !sh.weapon?.indirect)) for (let t = 0.2; t <= 0.7; t += 0.05) {
+        if (stops && t >= stops.get(sh)) break;
         const x = sh.x + sh.vx * t, y = sh.y + sh.vy * t + sh.g * t * t / 2;
         const hit = targetAt(s, x - s.vx * t, y);
         if (!hit) continue;
@@ -3574,6 +3708,7 @@ SA.Battle = (() => {
         dx += v * dt;
         if (B.bounds) dx = clamp(dx, B.bounds.left - left, B.bounds.right - right);
         for (const sh of shots) {
+          if (stops && t >= stops.get(sh)) continue;
           const x = sh.x + sh.vx * t - dx, y = sh.y + sh.vy * t + sh.g * t * t / 2;
           if (y < VY - 180 || y > groundAt(center) + 20) continue;
           const dist = Math.abs(x - center);
@@ -3690,7 +3825,9 @@ SA.Battle = (() => {
         // 主驾驶已按射界选中鱼叉才开始预告。锁定后只转炮，不追踪目标，也不跳过装填。
         if (!s.hookAim && s.sel === 'harpoon' && s.target && !s.hold && availablePower(s) > 0 &&
             !(s.timers[hook.key] > 0) && now >= (s.hookReady || 1.2) && Math.abs(o.x - s.x) <= T.TETHER_MAX_DISTANCE) {
-          s.hookAim = { point: aiAimPoint(s, o), fireAt: now + 1.35 };
+          const point = aiAimPoint(s, o);
+          if (!B.ter?.points || !lineBlock(s, o, hook, point, aimAngle(s, hook, ...point).a))
+            s.hookAim = { point, fireAt: now + 1.35 };
         }
         if (s.hookAim) {
           phase(s, 'drawHook'); s.sel = 'harpoon'; s.dir = 0; s.fireHeld = true;
@@ -3805,7 +3942,9 @@ SA.Battle = (() => {
       s.dir = 0;
       s.sel = gun.cell.id;
       if (!s.heavyAim && s.target) {
-        s.heavyAim = { point: aiAimPoint(s, o), fireAt: now + 1.55, hp: gun.cell.hp };
+        const point = aiAimPoint(s, o);
+        if (B.ter?.points && lineBlock(s, o, gun, point, aimAngle(s, gun, ...point).a)) return;
+        s.heavyAim = { point, fireAt: now + 1.55, hp: gun.cell.hp };
         phase(s, 'windup');
       }
       // 瞄准期间累计炮身实扣。一次小炮直击或一串机枪能多抢近一秒，但不能让重炮一直哑火。
@@ -3953,7 +4092,7 @@ SA.Battle = (() => {
       if (!best && jets.length) { best = jets[0].w; s.target = jets[0].target.target; }
       s.sel = best?.cell.id || groups[Math.floor(random() * groups.length)] || usable.find(isHeatJet)?.cell.id || pump?.cell.id || null;
       // 高抛兜底必须确实有可用炮；被遮挡的高抛组不能把正常机枪主控位改成 undefined。
-      if (s.sel !== 'harpoon' && s.sel !== 'water_cannon' && s.target && s.target.layer === 'body' && available.some(w => w.m.indirect)) {
+      if (!B.ter?.points && s.sel !== 'harpoon' && s.sel !== 'water_cannon' && s.target && s.target.layer === 'body' && available.some(w => w.m.indirect)) {
         const w = s.weapons.find(x => !x.blocked && !x.m.indirect && (x.cell.id === 'cannon' || x.cell.id === 'cannon_m' || x.cell.id === 'cannon_s' || x.cell.id === 'cannon_heavy'));
         const pt = aiAimPoint(s, o);
         const pr = w && predict(s, o, w, aimAngle(s, w, pt[0], pt[1]).a);
@@ -3979,6 +4118,7 @@ SA.Battle = (() => {
         s.dir = choices[Math.floor(random() * choices.length)];
         novice.driveT = s.dir === -fwd ? rnd(...T.AI_ROOKIE_DRIVE_BACK) : rnd(...T.AI_ROOKIE_DRIVE_OTHER);
       }
+      if (B.ter?.points) passCover(s, o);
       if (B.aiStats) {
         const st = B.aiStats[isP(s) ? 'p' : 'e'], fwd = isP(s) ? 1 : -1;
         if (s.fireHeld) st.fireIntent += dt;
@@ -4128,6 +4268,7 @@ SA.Battle = (() => {
       if (style === 'rush' && gap > 100 && gap < 350 && s.dir === fwd && canJump(s)) s.jumpHeld = true;
     }
     if (s.tactic) bossAction(s, o, gap, fwd);
+    if (B.ter?.points) passCover(s, o);
     // 撞锤刚被拆掉但仍有动力时，退开一点再用车头冲最后一次。只能靠真实速度造成伤害。
     if (!B.trial && s.startedMelee && !canMelee(s) && !s.weapons.length && !canLayMines(s) && canDrive(s)) {
       s.lastChargeAt ??= B.t + (gap < 90 ? 0.8 : 0);
