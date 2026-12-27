@@ -1,7 +1,7 @@
 // 首页先准备真实存档与标题，再在后台接上车间和战斗。各组并行预取，执行顺序仍由首页清单决定。
 (async function () {
   // file 页面由 config.js 迁往本机 HTTP 服务，当前页面不再继续初始化。
-  if (!window.SA?.Config) return;
+  if (window.SA_SHELL || !window.SA?.Config) return;
   const entries = [...document.querySelectorAll('script[type="application/x-sa-script"][src]')];
   const bootBar = document.getElementById('sa-boot-bar');
   const bootText = document.getElementById('sa-boot-text');

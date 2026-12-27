@@ -1,6 +1,8 @@
 // 可编辑内容统一从 config/*.json 加载；首页先异步预取，工具页保留同步读取接口。
 (function () {
   const host = typeof window === 'undefined' ? self : window;
+  // 强制横屏时，外层只管理 iframe，不迁移本地配置或启动第二份游戏。
+  if (host.SA_SHELL) return;
   const page = typeof document === 'undefined' ? null : document;
   const SA = host.SA = host.SA || {};
   const source = page?.currentScript?.src || location.href;

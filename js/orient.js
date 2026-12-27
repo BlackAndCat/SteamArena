@@ -2,7 +2,7 @@
 // 做法：打开「横屏模式」后本页只当外壳——不跑游戏，铺一个 iframe 载入同一个首页，竖屏时把 iframe 转 90°。
 // 游戏在 iframe 里看到的就是一块横着的窗口：媒体查询、vh、innerWidth、触点坐标都由浏览器换算好，游戏代码不用改。
 // 手机真的横过来（浏览器跟着转了）时 iframe 不旋转，直接铺满。设置开关记在 localStorage（sa-land / sa-land-flip）。
-// 必须紧跟 js/release.js 加载：外壳模式下用 <plaintext> 吞掉后面的脚本标签，外层页面不再加载游戏。
+// 在配置和引导脚本前建立 SA_SHELL。外层只负责布局，由内层页面加载一次游戏。
 window.SA = window.SA || {};
 (function () {
   const KEY = 'sa-land', FLIP = 'sa-land-flip', QUERY = /(?:^|[?&])land=1(?:&|$)/;
@@ -36,8 +36,9 @@ window.SA = window.SA || {};
     },
   };
   if (shell) { document.documentElement.classList.add('sa-inshell'); return; }
-  if (read(KEY) !== '1' && !QUERY.test(location.search)) return;
-  if (!document.body || typeof document.write !== 'function') return;
+  // 本地文件先由配置入口转到 HTTP，再建立同源外壳，避免文件页无法识别父窗口。
+  if (location.protocol === 'file:' || (read(KEY) !== '1' && !QUERY.test(location.search))) return;
+  if (!document.body) return;
 
   // ---------- 外壳 ----------
   const root = document.documentElement;
@@ -85,6 +86,4 @@ window.SA = window.SA || {};
     try { document.title = frame.contentDocument.title || document.title; } catch (e) { /* 同源才读得到 */ }
     try { frame.contentWindow.focus(); } catch (e) { /* 外接键盘才用得到 */ }
   });
-  // 外层不再加载游戏：后面的脚本标签全部当成看不见的纯文本
-  document.write('<plaintext style="display:none">');
 })();

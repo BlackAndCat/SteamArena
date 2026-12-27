@@ -44,6 +44,17 @@ function checkMain(readyState) {
   assert.strictEqual(starts, 1);
 }
 
+// 外壳早于配置执行。即便 HTML 已解析完，后续 defer 脚本也不得在父页面读取存档或初始化游戏。
+async function checkShell() {
+  const host = { SA_SHELL: {}, SA: {} };
+  const ctx = vm.createContext({ window: host, SA: host.SA });
+  vm.runInContext(configSource, ctx);
+  assert.strictEqual(host.SA.Config, undefined);
+  host.SA.Config = {}; // 旧页面已挂有配置接口时，引导本身也必须尊重外壳标记。
+  await vm.runInContext(bootstrapSource, ctx);
+  assert.strictEqual(host.SA.gameReady, undefined);
+}
+
 // 配置使用可控异步响应。首批发出后才返回语言清单，避免英文预取误用同步请求。
 async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false } = {}) {
   const requests = [], downloaded = [], executed = [], failures = [], attempts = [];
@@ -154,6 +165,7 @@ async function check({ release = false, query = '', stored = null, english, fail
 }
 
 (async () => {
+  await checkShell();
   checkMain('loading');
   checkMain('complete');
   await check();
