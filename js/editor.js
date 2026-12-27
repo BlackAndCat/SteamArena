@@ -2462,40 +2462,32 @@ SA.Editor = (() => {
     SA.UI.openModal(SA.Config.text('editor_armor_trait'), grid);
   }
 
-  // 履带与四足专属「底盘升级与特殊底盘改装」弹窗：
-  // 支持一键升/降材（乌兹钢/以太免确认，降级返还材料），并可将已解锁的 9 款特殊底盘形态（裙甲堡、掷弹兵、步行履带等）按对应材质直接套用到履带或四足。
+  // 履带与四足各自独立的「底盘升级与构型改装」弹窗：
+  // 履带展示标准履带构型 + 6 款履带专属特种构型；四足展示标准四足构型 + 9 款专属特殊四足形态，均带实机像素预览与即时升材改装。
   const TRACK_TIER_NAMES = ['', '博伊德尔板轮', '熟铁木板条', '霍尔特链轨', '马克Ⅳ穿孔架', '桁架转向架', '全裙甲履带'];
+  const QUAD_TIER_NAMES = ['', '工装 Mk.II', '桁架爬机', '板簧拖车', '曲柄步行机', '汽锤步行机', '哥特教堂'];
   function chassisUpgradeDialog(cell, pos) {
     if (!cell || (cell.id !== 'quad' && cell.id !== 'track') || st.first || stageWorkbench()) return;
     let applyAll = true;
+    const modalTitle = (isQuad, en) => isQuad
+      ? (en ? 'Quadruped Upgrade & Variants' : '四足底盘 · 升级与特殊形态')
+      : (en ? 'Track Upgrade & Configurations' : '履带底盘 · 升级与特种构型');
     const renderBody = () => {
       const en = SA.I18N?.lang === 'en';
       const isQuad = cell.id === 'quad';
       const curMt = cell.mt || 1;
-      const curMat = SA.MATS[curMt];
       const curVarKey = SA.chassisVariantKey?.(cell) || null;
       const curVar = curVarKey ? SA.chassisVariantInfo?.(curVarKey) : null;
       const matUp = upOpen() ? upCheck(cell) : null;
       const matDown = S.matDownInfo?.(cell);
-      const variants = S.unlockedChassisVariants?.() || [];
+      const variants = S.unlockedChassisVariants?.(cell.id) || [];
       let sameCount = 0;
       SA.V.each(veh(), c => { if (c && c.id === cell.id && c.hp > 0 && !c.workshopTrial) sameCount++; });
 
-      const previewCanvas = SA.SPR.moduleCanvas(cell.id, 1, curMt, isQuad ? cell.look : undefined);
+      const previewCanvas = SA.SPR.moduleCanvas(cell.id, 1, curMt, cell.look || undefined);
       const previewEl = SA.PX?.ui?.img ? SA.PX.ui.img(SA.PX.trim(previewCanvas), 2) : previewCanvas;
 
       const wrap = h('div', { class: 'chup-wrap' });
-
-      // 顶部状态栏：当前底盘像素图 + 材质阶梯 + 快捷升/降级 + 整车同步开关
-      const tierStrip = h('div', { class: 'chup-tiers' },
-        ...[1, 2, 3, 4, 5, 6].map(mt => {
-          const mat = SA.MATS[mt];
-          if (!mat) return null;
-          const unlockedMat = mt <= (SA.Camp?.maxMat?.() || 1);
-          const cls = `chup-tier-pill${mt === curMt ? ' is-cur' : mt < curMt ? ' is-past' : unlockedMat ? ' is-open' : ' is-lock'}`;
-          const sub = !isQuad && TRACK_TIER_NAMES[mt] ? ` · ${TRACK_TIER_NAMES[mt]}` : '';
-          return h('span', { class: cls, title: `${mat.name}${sub}` }, `${mt}.${mat.name}`);
-        }));
 
       const matActs = h('div', { class: 'chup-mat-acts' },
         matUp && !matUp.max ? h('button', {
@@ -2510,7 +2502,7 @@ SA.Editor = (() => {
             SA.WarAudio?.ui('upgrade');
             if (pos) upFlash([pos]);
             changed();
-            SA.UI.openModal(isQuad ? (en ? 'Quadruped Upgrade & Refit' : '四足底盘 · 升级与特殊形态改装') : (en ? 'Track Upgrade & Refit' : '履带底盘 · 升级与特殊套件改装'), renderBody());
+            SA.UI.openModal(modalTitle(isQuad, en), renderBody());
           }
         }, matUp.ok
           ? (en ? `⬆ Upgrade to ${matUp.mat.name} (${money(matUp.cost)})` : `⬆ 升至【${matUp.mat.name}】${money(matUp.cost)}${matUp.mat.ingot ? ' + 1 ' + SA.INGOTS[matUp.mat.ingot].name : ''}`)
@@ -2525,42 +2517,42 @@ SA.Editor = (() => {
             if (pos) upFlash([pos]);
             say(en ? `Downgraded to ${res.mat.name}, refunded 1× ${res.refundName}` : `已降级为【${res.mat.name}】，返还 ${res.refundName} ×1`);
             changed();
-            SA.UI.openModal(isQuad ? (en ? 'Quadruped Upgrade & Refit' : '四足底盘 · 升级与特殊形态改装') : (en ? 'Track Upgrade & Refit' : '履带底盘 · 升级与特殊套件改装'), renderBody());
+            SA.UI.openModal(modalTitle(isQuad, en), renderBody());
           }
         }, en ? `⬇ Downgrade to ${matDown.mat.name} (+1 ${matDown.refundName})` : `⬇ 降为【${matDown.mat.name}】· 返 ${matDown.refundName} ×1`) : null);
 
+      const baseLookName = isQuad ? QUAD_TIER_NAMES[curMt] : TRACK_TIER_NAMES[curMt];
       const header = h('div', { class: 'chup-head' },
         h('div', { class: 'chup-preview' }, previewEl),
         h('div', { class: 'chup-summary' },
           h('div', { class: 'chup-title-row' },
-            h('b', {}, curVar ? `${M[cell.id].name} · ${curVar.name}` : M[cell.id].name),
+            h('b', {}, curVar ? `${M[cell.id].name} · ${en ? (curVar.nameEn || curVar.name) : curVar.name}` : M[cell.id].name),
             SA.Camp.matChip(curMt),
-            !isQuad && TRACK_TIER_NAMES[curMt] ? h('span', { class: 'chup-track-look' }, TRACK_TIER_NAMES[curMt]) : null),
+            !curVar && baseLookName ? h('span', { class: 'chup-track-look' }, baseLookName) : null),
           h('div', { class: 'chup-ingots' },
             h('span', {}, `£ ${d().money}`),
             h('span', { class: 'ing-w' }, `◆ ${SA.INGOTS?.wootz?.name || '乌兹钢锭'} ${d().ingots?.wootz || 0}`),
             h('span', { class: 'ing-a' }, `✧ ${SA.INGOTS?.aether?.name || '以太结晶'} ${d().ingots?.aether || 0}`)),
-          tierStrip,
           matActs));
 
-      // 整车同步复选框（多节履带/多节四足时一键同步改装）
+      // 整车同步复选框（多节同类底盘时一键同步改装）
       const syncBar = sameCount > 1 ? h('label', { class: 'chup-sync-bar' },
         h('input', {
           type: 'checkbox',
           checked: applyAll,
           onchange: e => {
             applyAll = !!e.target.checked;
-            SA.UI.openModal(isQuad ? (en ? 'Quadruped Upgrade & Refit' : '四足底盘 · 升级与特殊形态改装') : (en ? 'Track Upgrade & Refit' : '履带底盘 · 升级与特殊套件改装'), renderBody());
+            SA.UI.openModal(modalTitle(isQuad, en), renderBody());
           }
         }),
         h('span', {}, en
-          ? `Apply variant & required material upgrade to all ${sameCount} mounted ${M[cell.id].name} parts together`
-          : `同时应用到整车全部 ${sameCount} 节${M[cell.id].name}（统一外形与流派，按实际差价扣费）`)) : null;
+          ? `Apply to all ${sameCount} mounted ${M[cell.id].name} parts together`
+          : `同步改装整车全部 ${sameCount} 节${M[cell.id].name}（统一外观与属性，按实际差价扣费）`)) : null;
 
-      // 特殊底盘网格：标准构型 + 9 款特殊底盘
+      // 构型卡片网格：标准构型 + 对应底盘专属构型
       const grid = h('div', { class: 'chup-grid' });
 
-      // 标准构型卡片
+      // 标准构型卡片（履带显示标准履带像素图，四足显示标准四足像素图）
       const stdActive = !curVarKey;
       grid.append(h('button', {
         type: 'button',
@@ -2570,15 +2562,16 @@ SA.Editor = (() => {
           const res = S.applyChassisVariant?.(cell, null, applyAll);
           if (!res?.ok) { say(res?.why || '切换失败', true); return; }
           SA.WarAudio?.ui('switch');
+          say(en ? `Switched to standard ${M[cell.id].name}` : `已切换为标准${M[cell.id].name}`);
           changed();
-          SA.UI.openModal(isQuad ? (en ? 'Quadruped Upgrade & Refit' : '四足底盘 · 升级与特殊形态改装') : (en ? 'Track Upgrade & Refit' : '履带底盘 · 升级与特殊套件改装'), renderBody());
+          SA.UI.openModal(modalTitle(isQuad, en), renderBody());
         }
       },
         h('div', { class: 'chup-card-top' },
           h('div', { class: 'chup-card-ico' }, SA.PX?.ui?.img ? SA.PX.ui.img(SA.PX.trim(SA.SPR.moduleCanvas(cell.id, 1, curMt)), 1) : null),
           h('div', { class: 'chup-card-hd' },
             h('b', {}, isQuad ? (en ? 'Standard Quad' : '标准四足构型') : (en ? 'Standard Track' : '标准履带构型')),
-            h('small', {}, en ? 'Base chassis without special kit' : '无特殊流派套件，保留基础稳健手感')),
+            h('small', {}, baseLookName ? (en ? `Current look: ${baseLookName}` : `当前造型：${baseLookName}`) : (en ? 'Balanced base chassis' : '标准基础构型'))),
           stdActive ? h('span', { class: 'chup-cur-badge' }, en ? 'ACTIVE' : '当前') : null)));
 
       for (const v of variants) {
@@ -2586,7 +2579,7 @@ SA.Editor = (() => {
         const plan = S.chassisUpgradePlan?.(cell, v.key, applyAll) || { ok: false };
         const reqMat = SA.MATS[v.minMt];
         const bonusLines = SA.RulesText?.formatBonusLines?.(v.bonuses, en ? 'en' : 'zh') || [];
-        const icoCanvas = SA.SPR.moduleCanvas('quad', 1, Math.max(curMt, v.minMt), v.look);
+        const icoCanvas = SA.SPR.moduleCanvas(cell.id, 1, Math.max(curMt, v.minMt), v.look);
         const icoEl = SA.PX?.ui?.img ? SA.PX.ui.img(SA.PX.trim(icoCanvas), 1) : icoCanvas;
         const costParts = [];
         if (plan.cost > 0) costParts.push(money(plan.cost));
@@ -2597,50 +2590,43 @@ SA.Editor = (() => {
           : !v.unlocked
             ? (en ? 'Locked' : '未解锁')
             : plan.ok
-              ? (costParts.length ? (en ? `Upgrade & Apply (${costParts.join(' + ')})` : `一键升至${reqMat?.name}并改装（${costParts.join(' + ')}）`) : (en ? 'Apply Now (Free)' : '免费切换启用'))
+              ? (costParts.length ? (en ? `Upgrade & Apply (${costParts.join(' + ')})` : `升级至${reqMat?.name}并改装（${costParts.join(' + ')}）`) : (en ? 'Switch Now (Free)' : '立即切换启用'))
               : (plan.why || (en ? 'Unavailable' : '条件不足'));
 
         grid.append(h('button', {
           type: 'button',
           class: `chup-card${isActive ? ' is-active' : ''}${!v.unlocked ? ' is-locked' : !plan.ok ? ' is-blocked' : ''}`,
-          disabled: isActive || !v.unlocked || !plan.ok,
           onclick: () => {
+            if (isActive) return;
+            if (!v.unlocked) { say(en ? (v.unlockHintEn || 'Locked') : (v.unlockHint || '尚未解锁'), true); return; }
+            if (!plan.ok) { say(plan.why || (en ? 'Requirements not met' : '暂不满足升级条件'), true); return; }
             const res = S.applyChassisVariant?.(cell, v.key, applyAll);
             if (!res?.ok) { say(res?.why || '改装失败', true); return; }
             SA.WarAudio?.ui('upgrade');
             if (pos) upFlash([pos]);
-            say(en ? `Refitted chassis to ${v.name}` : `已将底盘改装为【${v.name}】`);
+            say(en ? `Upgraded chassis to ${v.nameEn || v.name}` : `已将${M[cell.id].name}升级改装为【${v.name}】`);
             changed();
-            SA.UI.openModal(isQuad ? (en ? 'Quadruped Upgrade & Refit' : '四足底盘 · 升级与特殊形态改装') : (en ? 'Track Upgrade & Refit' : '履带底盘 · 升级与特殊套件改装'), renderBody());
+            SA.UI.openModal(modalTitle(isQuad, en), renderBody());
           }
         },
           h('div', { class: 'chup-card-top' },
             h('div', { class: 'chup-card-ico' }, icoEl),
             h('div', { class: 'chup-card-hd' },
-              h('b', {}, v.name),
-              h('span', { class: 'chup-req-mat' }, `${en ? 'Min' : '对应材质'}：${reqMat?.name || `T${v.minMt}`}`)),
+              h('b', {}, en ? (v.nameEn || v.name) : v.name),
+              h('span', { class: 'chup-req-mat' }, `${en ? 'Min' : '需材质'}：${reqMat?.name || `T${v.minMt}`}`)),
             isActive ? h('span', { class: 'chup-cur-badge' }, en ? 'ACTIVE' : '当前') : null),
           bonusLines.length ? h('div', { class: 'chup-card-bonuses' }, ...bonusLines.map(b => h('span', {}, `✦ ${b}`))) : null,
           h('div', { class: 'chup-card-foot' },
             !v.unlocked ? (en ? v.unlockHintEn : v.unlockHint) : actLabel)));
       }
 
-      wrap.append(
-        header,
-        syncBar,
-        h('div', { class: 'chup-sec-lb' }, isQuad
-          ? (en ? 'Unlocked Special Quadruped Variants (Select by Material Tier)' : '专属特殊底盘形态（解锁后升至对应材质即可直接改装）')
-          : (en ? 'Unlocked Special Chassis Doctrines for Track' : '已解锁特殊底盘工程套件（履带升至对应材质后可挂载流派特性）')),
-        grid);
+      wrap.append(header);
+      if (syncBar) wrap.append(syncBar);
+      wrap.append(grid);
       return wrap;
     };
     const en = SA.I18N?.lang === 'en';
-    SA.UI.openModal(
-      cell.id === 'quad'
-        ? (en ? 'Quadruped Upgrade & Refit' : '四足底盘 · 升级与特殊形态改装')
-        : (en ? 'Track Upgrade & Refit' : '履带底盘 · 升级与特殊套件改装'),
-      renderBody()
-    );
+    SA.UI.openModal(modalTitle(cell.id === 'quad', en), renderBody());
   }
 
   // 车体框架详情大弹窗（占满整个蓝图页）：展示高清缩略图、蓝图占地位置大小网格、完整规格与切换/购买操作。

@@ -3273,7 +3273,16 @@ SA.S = (() => {
     return false;
   }
 
-  function unlockedChassisVariants() {
+  function unlockedChassisVariants(chassisId = 'quad') {
+    if (chassisId === 'track') {
+      return (SA.TRACK_VARIANTS || []).map(v => ({
+        ...v,
+        minMt: v.mt || 2,
+        unlocked: true,
+        unlockHint: '',
+        unlockHintEn: '',
+      }));
+    }
     const all = (SA.LEG_VARIANTS || []).filter(v => v.id === 'quad').sort((a, b) => (a.mt || 2) - (b.mt || 2));
     return all.map(v => {
       const src = CHASSIS_VARIANT_SOURCES[v.key] || {};
@@ -3297,17 +3306,18 @@ SA.S = (() => {
     return out.length ? out : [cell];
   }
 
-  // 计算将选中底盘（或整车同类底盘）升级并改装为指定特殊底盘所需的英镑与稀有锭费用。
+  // 计算将选中底盘（或整车同类底盘）升级并改装为指定专属底盘构型所需的英镑与稀有锭费用。
   function chassisUpgradePlan(cell, variantKey, applyAll = true) {
     if (!cell || (cell.id !== 'quad' && cell.id !== 'track')) return { ok: false, why: '仅限履带与四足底盘' };
     const targets = chassisTargetCells(cell, applyAll);
     if (!variantKey) return { ok: true, targets, cost: 0, ingots: {}, needMt: 1, variant: null };
-    const variant = unlockedChassisVariants().find(v => v.key === variantKey);
-    if (!variant) return { ok: false, why: '未知底盘形态' };
+    const variant = unlockedChassisVariants(cell.id).find(v => v.key === variantKey);
+    if (!variant) return { ok: false, why: '该构型不适用于当前底盘' };
     if (!variant.unlocked) return { ok: false, why: variant.unlockHint, locked: true, variant };
     const needMt = variant.minMt || 2;
     const maxMat = SA.Camp?.maxMat?.() || 1;
-    if (needMt > maxMat) {
+    const needUpgrade = targets.some(c => (c.mt || 1) < needMt);
+    if (needUpgrade && needMt > maxMat) {
       const reqLic = LICENSES.find(x => (x.unlockMat || 0) >= needMt) || null;
       return {
         ok: false,
@@ -3354,7 +3364,7 @@ SA.S = (() => {
       }
       if (plan.variant) {
         c.chassisVariant = plan.variant.key;
-        if (c.id === 'quad') c.look = plan.variant.look;
+        c.look = plan.variant.look;
       } else {
         delete c.chassisVariant;
         if (!c.unique) delete c.look;

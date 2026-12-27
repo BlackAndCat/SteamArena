@@ -12,6 +12,51 @@ SA.K = moduleConfig.K;
 SA.MODULES = moduleConfig.MODULES;
 SA.MODULE_ORDER = moduleConfig.MODULE_ORDER;
 SA.LEG_VARIANTS = moduleConfig.LEG_VARIANTS;
+// 履带专属特种改装构型（与四足 LEG_VARIANTS 彻底分立：外观独立叠加在履带精灵上，流派加成直通 buildBonuses）。
+SA.TRACK_VARIANTS = [
+  {
+    key: 'track:cleat', id: 'track', look: 'cleat', mt: 2,
+    name: '抓地齿轨', nameEn: 'Cleated Tracks',
+    desc: '加焊重型锯齿抓地履板与前伸齿爪，泥地不打滑且冲撞抓地极强。',
+    descEn: 'Heavy serrated grousers and front bite claws for superior mud grip and ramming.',
+    bonuses: { ramDmg: 0.16, ramResist: 0.15, speedMul: 0.10, mudSpeed: 0.85 },
+  },
+  {
+    key: 'track:skirmish', id: 'track', look: 'skirmish', mt: 3,
+    name: '轻骑快链', nameEn: 'Skirmisher Chain',
+    desc: '轻量化张紧轮组与高弹黄铜卷簧悬架，大幅提升机动与走射稳度。',
+    descEn: 'Lightweight tension idlers and brass coil springs for high-speed skirmishing.',
+    bonuses: { speedMul: 0.22, accelMul: 0.20, evadeAdd: 0.08, moveSpreadCut: 0.15 },
+  },
+  {
+    key: 'track:gunplatform', id: 'track', look: 'gunplatform', mt: 3,
+    name: '炮台驻锄', nameEn: 'Artillery Spades',
+    desc: '双侧液压驻地稳定撑脚与配重钢梁，专为中远程火炮稳姿齐射打造。',
+    descEn: 'Hydraulic stabilizing spades and ballast beam built for steady artillery fire.',
+    bonuses: { spreadCut: 0.18, moveSpreadCut: 0.22, recoilCut: 0.20, swayCut: 0.25, directDmg: 0.08, indirectDmg: 0.08 },
+  },
+  {
+    key: 'track:bulwark', id: 'track', look: 'bulwark', mt: 4,
+    name: '铁壁裙履', nameEn: 'Bulwark Skirt Tracks',
+    desc: '外侧覆挂三段斜角铆接重护裙甲板，将整条行走机构裹成移动碉堡。',
+    descEn: 'Riveted angled heavy skirt plates shielding the entire running gear.',
+    bonuses: { chassisHp: 0.35, armorMul: 0.14, allHp: 0.10, dmgResist: 0.08 },
+  },
+  {
+    key: 'track:dreadnought', id: 'track', look: 'dreadnought', mt: 5,
+    name: '无畏重履', nameEn: 'Dreadnought Treads',
+    desc: '双层乌兹钢护甲箱与巨型黄铜星形驱动轮，承载陆地战列舰级重压与撞击。',
+    descEn: 'Double-walled Wootz armor boxes and massive brass sprockets for landships.',
+    bonuses: { allHp: 0.20, chassisHp: 0.30, armorAdd: 6, ramDmg: 0.20, ramResist: 0.25, swayCut: 0.18 },
+  },
+  {
+    key: 'track:aetherdrive', id: 'track', look: 'aetherdrive', mt: 6,
+    name: '以太磁浮履', nameEn: 'Aether-Coil Tracks',
+    desc: '全包流线装甲内嵌以太导流磁轨与谐振线圈，兼顾极速、散热与装填增压。',
+    descEn: 'Streamlined armored treads with inlaid Aether resonance rails for speed, cooling and reload.',
+    bonuses: { speedMul: 0.18, allHp: 0.18, reloadMul: 0.12, coolRate: 0.16, steamSupply: 0.12, swayCut: 0.20 },
+  },
+];
 // 以太合金（6 阶）为最高材质等级，不再设以太+1/+2 进阶档。
 SA.MATS = [...moduleConfig.MATS];
 SA.MAT_MAX = SA.MATS.length - 1;
@@ -199,14 +244,23 @@ SA.uniqueByKey = (key) => {
 };
 SA.chassisVariantKey = (cell) => {
   if (!cell || typeof cell !== 'object') return null;
-  if (typeof cell.chassisVariant === 'string' && cell.chassisVariant.startsWith('quad:')) return cell.chassisVariant;
-  if (cell.id === 'quad' && typeof cell.look === 'string' && cell.look) return `quad:${cell.look}`;
-  if (typeof cell.unique === 'string' && cell.unique.startsWith('quad:')) return cell.unique;
+  if (cell.id === 'track') {
+    if (typeof cell.chassisVariant === 'string' && cell.chassisVariant.startsWith('track:')) return cell.chassisVariant;
+    if (typeof cell.look === 'string' && SA.TRACK_VARIANTS.some(v => v.look === cell.look)) return `track:${cell.look}`;
+    return null;
+  }
+  if (cell.id === 'quad') {
+    if (typeof cell.chassisVariant === 'string' && cell.chassisVariant.startsWith('quad:')) return cell.chassisVariant;
+    if (typeof cell.look === 'string' && cell.look) return `quad:${cell.look}`;
+    if (typeof cell.unique === 'string' && cell.unique.startsWith('quad:')) return cell.unique;
+  }
   return null;
 };
 SA.chassisVariantInfo = (cellOrKey) => {
   const key = typeof cellOrKey === 'string' ? cellOrKey : SA.chassisVariantKey(cellOrKey);
-  return key ? ((SA.LEG_VARIANTS || []).find(v => v.key === key) || null) : null;
+  if (!key) return null;
+  if (key.startsWith('track:')) return (SA.TRACK_VARIANTS || []).find(v => v.key === key) || null;
+  return (SA.LEG_VARIANTS || []).find(v => v.key === key) || null;
 };
 SA.uniqueRule = (x) => {
   if (typeof x === 'string') return SA.MODULES[x]?.unique ? SA.uniqueByKey(x) : null;
@@ -224,13 +278,12 @@ SA.rewardRule = (x) => {
   const registered = SA.uniqueByKey(x.key || (typeof x.unique === 'string' ? x.unique : x.id));
   return { ...registered, ...x, key: x.key || registered?.key || x.id, mt: x.mt || registered?.mt || 5, once: x.once !== false, source: x.source || 'salvage' };
 };
-// 校验外观与身份组合；保留玩家通过底盘改造页合法套用的 chassisVariant（四足同步 look，履带只挂流派套件）。
+// 校验外观与身份组合；履带只允许挂载 track:*，四足只允许挂载 quad:*，并同步 look 让车体渲染即时生效。
 SA.fixIdentity = (cell) => {
   if (cell && (cell.id === 'quad' || cell.id === 'track') && cell.chassisVariant) {
     const v = SA.chassisVariantInfo(cell.chassisVariant);
-    if (v) {
-      if (cell.id === 'quad') cell.look = v.look;
-      else delete cell.look;
+    if (v && v.id === cell.id) {
+      cell.look = v.look;
     } else {
       delete cell.chassisVariant;
     }
@@ -239,7 +292,7 @@ SA.fixIdentity = (cell) => {
   if (rule) { cell.unique = rule.key; if (rule.look) cell.look = rule.look; else delete cell.look; }
   else {
     delete cell.unique;
-    if (!(cell && cell.id === 'quad' && cell.chassisVariant)) delete cell.look;
+    if (!(cell && (cell.id === 'quad' || cell.id === 'track') && cell.chassisVariant)) delete cell.look;
   }
   return rule;
 };

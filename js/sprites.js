@@ -3321,7 +3321,59 @@ SA.SPR = (() => {
       // 履带后面的车体框：定稿样机（tools/archive/track-tiers.html 的 strip）是先铺一块 y+6～y+36 的 iron[1] 底板、再把履带叠上去的，
       // 链带里面、轮子之间看到的是这块板。游戏里原来只铺到 y+10～19，熟铁那种中间没有侧框的就整个透空了。
       R(x, y + 5, C, 31, P.iron[1]);
-      if (T === 1) trackT1(x, y, L, Rr, ph, th, g0, g1);
+      const drawTrackVariant = (x, y, o, L, Rr, th) => {
+        if (!o.lk || th) return;
+        if (o.lk === 'cleat') {
+          // 抓地齿轨：外缘密布锯齿抓地爪 + 端部斜向重型破土齿
+          for (let cx = x + 6; cx <= x + 40; cx += 6) {
+            R(cx, y + 44, 3, 2, P.dark[0]); R(cx + 1, y + 44, 1, 2, P.iron[4]);
+            R(cx, y + 17, 3, 2, P.dark[0]); R(cx + 1, y + 17, 1, 1, P.brass[3]);
+          }
+          if (!Rr) { R(x + 42, y + 25, 4, 3, P.dark[0]); R(x + 43, y + 26, 2, 1, P.iron[4]); R(x + 43, y + 32, 4, 3, P.dark[0]); R(x + 44, y + 33, 2, 1, P.iron[4]); }
+          if (!L) { R(x + 2, y + 25, 4, 3, P.dark[0]); R(x + 3, y + 26, 2, 1, P.iron[4]); }
+        } else if (o.lk === 'skirmish') {
+          // 轻骑快链：明快黄铜螺旋减震支柱 + 轻量化高位张紧小轮
+          for (const sx of [x + 12, x + 34]) {
+            R(sx - 2, y + 14, 5, 11, P.dark[0]);
+            R(sx - 1, y + 15, 3, 9, P.brass[1]);
+            for (let sy = y + 16; sy <= y + 22; sy += 2) R(sx - 1, sy, 3, 1, P.brass[3]);
+          }
+          disc(x + 24, y + 18, 4, P.dark[0]); disc(x + 24, y + 18, 2.5, P.brass[2]); px(x + 23, y + 17, P.brass[3]);
+        } else if (o.lk === 'gunplatform') {
+          // 炮台驻锄：顶部重型水平稳姿钢梁 + 前后斜撑液压驻锄 + 黄铜水准标
+          box(x + 2, y + 12, 44, 5, IRONL);
+          R(x + 18, y + 13, 12, 3, P.dark[0]); R(x + 19, y + 14, 10, 1, P.brass[3]);
+          if (!L) { R(x + 2, y + 34, 6, 11, P.dark[0]); R(x + 3, y + 35, 4, 9, P.iron[3]); R(x + 1, y + 43, 8, 3, P.dark[0]); R(x + 2, y + 44, 6, 1, P.brass[2]); }
+          if (!Rr) { R(x + 40, y + 34, 6, 11, P.dark[0]); R(x + 41, y + 35, 4, 9, P.iron[3]); R(x + 39, y + 43, 8, 3, P.dark[0]); R(x + 40, y + 44, 6, 1, P.brass[2]); }
+        } else if (o.lk === 'bulwark') {
+          // 铁壁裙履：三段斜切铆接厚护裙甲板覆盖行走机构上中段
+          const sx0 = L ? x : x + 4, sw = (Rr ? x + 48 : x + 44) - sx0;
+          box(sx0, y + 15, sw, 18, IRON);
+          R(sx0 + 1, y + 16, sw - 2, 2, P.iron[4]);
+          R(sx0 + 1, y + 31, sw - 2, 2, P.brass[2]);
+          for (let rx = sx0 + 4; rx < sx0 + sw - 3; rx += 8) { rivet(rx, y + 19); rivet(rx, y + 27); }
+        } else if (o.lk === 'dreadnought') {
+          // 无畏重履：双层装甲厚箱 + 大号黄铜星形驱动轮 + 顶部重型护翼
+          const sx0 = L ? x : x + 3, sw = (Rr ? x + 48 : x + 45) - sx0;
+          box(sx0, y + 13, sw, 20, IRONL);
+          R(sx0 + 2, y + 16, sw - 4, 14, P.iron[1]);
+          R(sx0 + 3, y + 17, sw - 6, 12, P.iron[2]);
+          R(sx0 + 3, y + 17, sw - 6, 2, P.iron[4]);
+          for (let rx = sx0 + 5; rx < sx0 + sw - 4; rx += 10) { R(rx, y + 15, 2, 16, P.dark[0]); R(rx + 1, y + 15, 1, 16, P.brass[2]); }
+          disc(x + 14, y + 33, 6.5, P.dark[0]); disc(x + 14, y + 33, 5, P.brass[2]); disc(x + 14, y + 33, 2.5, P.brass[3]);
+          disc(x + 34, y + 33, 6.5, P.dark[0]); disc(x + 34, y + 33, 5, P.brass[2]); disc(x + 34, y + 33, 2.5, P.brass[3]);
+        } else if (o.lk === 'aetherdrive') {
+          // 以太磁浮履：流线全包护壳 + 发光以太蓝晶导流槽 + 黄铜谐振线圈
+          const sx0 = L ? x : x + 3, sw = (Rr ? x + 48 : x + 45) - sx0;
+          box(sx0, y + 14, sw, 19, IRON);
+          R(sx0 + 2, y + 22, sw - 4, 4, '#102438');
+          R(sx0 + 3, y + 23, sw - 6, 2, '#6ce5ff');
+          R(sx0 + 5, y + 23, sw - 10, 1, '#d4fbff');
+          R(sx0 + 2, y + 39, sw - 4, 2, '#3bb8e8');
+          for (let rx = sx0 + 6; rx < sx0 + sw - 5; rx += 12) { R(rx, y + 16, 3, 15, P.brass[1]); R(rx + 1, y + 16, 1, 15, P.brass[3]); }
+        }
+      };
+      if (T === 1) { trackT1(x, y, L, Rr, ph, th, g0, g1); drawTrackVariant(x, y, o, L, Rr, th); }
       else if (T === 2) {
         const pts = [];
         if (L) pts.push([0, gL + (g0 - gL) * 0.4], [6, g0], [20, g0]); else pts.push([14, 0]);
@@ -3332,7 +3384,7 @@ SA.SPR = (() => {
         const gAt = (X) => (X < x && lNb ? lNb(X - x + C) : X >= x + C && rNb ? rNb(X - x - C) : own(X - x));
         // 段长缺省时（图标、旧调用只给了左右相连）按左右相连推一个
         const rn = o.rn || 1 + (L ? 1 : 0) + (Rr ? 1 : 0), ri = o.rn ? o.ri || 0 : (L ? 1 : 0);
-        trackT2(x, y, L, Rr, ph, th, o.sn, ri, rn, gAt);
+        trackT2(x, y, L, Rr, ph, th, o.sn, ri, rn, gAt); drawTrackVariant(x, y, o, L, Rr, th);
       } else {
         if (!th) {
           const pts = [];
@@ -3345,7 +3397,7 @@ SA.SPR = (() => {
           if (!Rr) trackArc(T, x + 34, y + 33, 1, ph);
         } else trackGround(T, x, y, L, Rr, o.sn);
         trackSprockets(T, x, y, L, Rr, ph);
-        trackFrame(T, x, y, L, Rr, fx0, fx1, ph, g0, g1, gof);
+        trackFrame(T, x, y, L, Rr, fx0, fx1, ph, g0, g1, gof); drawTrackVariant(x, y, o, L, Rr, th);
       }
     },
     // 腿式底盘分两层：近侧腿画在车体前；远侧腿压暗、向右上错位，画在整个车体后面 → 伪立体纵深。
@@ -3430,7 +3482,7 @@ SA.SPR = (() => {
       case 'mortar': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 55); break;
       case 'cannon_giant': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 75); break;   // 没有仰角（车间、图标）时按静止 75° 画
       case 'mg': case 'mg2': case 'mg_s': case 'mg_heavy': q.k = SA.Dyn.quant(o.recoil, 8); q.f = SA.Dyn.frame(o.feed, 12); q.a = angQ(o.a, 0); break;
-      case 'track': q.ph = o.thrown ? 0 : SA.Dyn.frame(o.phase, 24); q.connL = !!o.connL; q.connR = !!o.connR; q.top = !!o.top; q.th = !!o.thrown; q.sn = !!o.snap; if (o.rn > 1) { q.ri = o.ri; q.rn = o.rn; } gndQ(q, o); break;
+      case 'track': q.ph = o.thrown ? 0 : SA.Dyn.frame(o.phase, 24); q.connL = !!o.connL; q.connR = !!o.connR; q.top = !!o.top; q.th = !!o.thrown; q.sn = !!o.snap; if (o.look) q.lk = o.look; if (o.rn > 1) { q.ri = o.ri; q.rn = o.rn; } gndQ(q, o); break;
       case 'quad': {   // 整件四足：步态角 12 档、步幅 4px 一档、四只脚的悬挂 2px 一档
         const A = o.gait || 0;
         q.mv = !!o.moving; q.ga = q.mv ? ((Math.round(A / (Math.PI * 2 / 12)) % 12) + 12) % 12 : 0; q.sd = Math.round((o.stride || 14) / 2) * 2;
@@ -3808,7 +3860,7 @@ SA.SPR = (() => {
           let above = null;
           if (r > 0) for (let k = c; k < c + w; k++) { const a = O[r - 1][k]; if (a && !SA.isRam(a.cell.id)) above = a.cell; }
           return {
-            t, heat: o.heat || 0, water: o.water, moving: o.moving, seed: r * 3 + c, bd, mt: cell.mt, up: cell.lv || 0, look: ['quad', 'biped', 'cannon_s'].includes(cell.id) ? (cell.look || SA.uniqueRule?.(cell)?.look) : undefined,
+            t, heat: o.heat || 0, water: o.water, moving: o.moving, seed: r * 3 + c, bd, mt: cell.mt, up: cell.lv || 0, look: ['quad', 'biped', 'cannon_s', 'track'].includes(cell.id) ? (cell.look || SA.uniqueRule?.(cell)?.look) : undefined,
             workPhase: cell.workPhase || 0, quench: cell.quench || 0,   // 战斗状态只用于机构动作及熄火表现。
             armorTrait: cell.id === 'armor_heavy' ? (SA.armorTrait?.(cell) || '') : '',
             gnd: o.gnd && m.layer === 'chassis' ? o.gnd[`${r},${c}`] || [0, 0] : null,   // 悬挂：每格两个接地点各自上下（像素，正 = 往下伸）

@@ -1913,7 +1913,7 @@ SA.V = (() => {
       if (!alive(cell) || M[cell.id]?.layer !== 'chassis') return;
       const key = SA.chassisVariantKey ? SA.chassisVariantKey(cell) : (cell.chassisVariant || (cell.look ? `${cell.id}:${cell.look}` : null));
       if (!key || seenVariants.has(key)) return;
-      const variant = (SA.LEG_VARIANTS || []).find(x => x.key === key);
+      const variant = SA.chassisVariantInfo ? SA.chassisVariantInfo(key) : (SA.LEG_VARIANTS || []).find(x => x.key === key);
       if (variant?.bonuses) {
         seenVariants.add(key);
         merge('variant', variant.name || key, variant.bonuses);
