@@ -540,7 +540,8 @@ SA.Editor = (() => {
 
   // 触屏选件的工单跟在该件和报价之后，避免展开时把别的货架或分类推到手指下。
   function placeLandscapeOrder() {
-    if (!landscapeQuery.matches) return;
+    // 抽屉模式没有常驻右栏，移入已脱离页面的旧栏会连带藏掉整备和出战。
+    if (!landscapeQuery.matches || mobileDrawerMode()) return;
     const choice = !st.desktop && landscapePane === 'parts' && st.sel && invEl.querySelector('.inventory-choice');
     if (choice) choice.after(orderEl);
     else if (orderEl.parentElement !== landscapeScrollEl) landscapeScrollEl.insertBefore(orderEl, paneSlotEl);
@@ -548,7 +549,7 @@ SA.Editor = (() => {
   // 参数与零件共用侧栏，转屏或从性能页回来时仍能看到当前选件。
   function setLandscapePane(pane) {
     landscapePane = pane;
-    const active = landscapeQuery.matches;
+    const active = landscapeQuery.matches && !mobileDrawerMode();
     sheetEl.classList.toggle('hidden', active && pane !== 'stats');
     catalogEl.classList.toggle('hidden', active && pane !== 'parts');
     placeLandscapeOrder();
@@ -3415,6 +3416,10 @@ SA.Editor = (() => {
         h('small', {}, en ? `License ${lic.roman} · ${lic.nameEn} — Click to unseal` : `${lic.roman} 级「${lic.name}」授证函 · 点击拆封`)));
     document.body.append(flyer);
     licFlyEl = flyer;
+    // 窄屏来信会盖住盾徽和蓝图。短暂提示后收起，保留未领取状态，仍可点盾徽拆封。
+    if (compactQuery.matches) setTimeout(() => {
+      if (licFlyEl === flyer) { flyer.remove(); licFlyEl = null; }
+    }, 5000);
   }
   function openLicenseCertModal(lv) {
     clearLicenseOverlay();
@@ -5165,7 +5170,7 @@ SA.Editor = (() => {
     const allowed = SA.UI?.catModeOn ? SA.UI.catModeOn() : true;
     if (!allowed || !st.cats || !editorEl?.isConnected || stageWorkbench()) return;
     workshopCats = SA.WorkshopCats?.create(editorEl, st.cats, () =>
-      st.first || st.up || !!st.hullInspect ||
+      st.first || st.up || !!st.hullInspect || (mobileDrawerMode() && !!st.drawer) ||
       !!document.querySelector('.guide-focus') || !document.querySelector('#modal')?.hidden, {
       getCatBeds: () => SA.S.activeCatBedsCount?.() || 0,
       isPartBusy: () => !!(st.press || st.drag),

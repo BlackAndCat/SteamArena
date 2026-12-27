@@ -1786,6 +1786,11 @@
             "id": "cannon",
             "mt": 2,
             "count": 1
+          },
+          {
+            "id": "spike",
+            "mt": 1,
+            "count": 1
           }
         ]
       },
@@ -1811,6 +1816,25 @@
         "items": [
           {
             "id": "cockpit",
+            "mt": 4,
+            "count": 1
+          },
+          {
+            "id": "mg_heavy",
+            "mt": 3,
+            "count": 1
+          },
+          {
+            "id": "smoke_stack",
+            "mt": 3,
+            "count": 1
+          }
+        ]
+      },
+      "22": {
+        "items": [
+          {
+            "id": "boiler_l",
             "mt": 4,
             "count": 1
           }

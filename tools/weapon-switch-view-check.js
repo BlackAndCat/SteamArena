@@ -7,7 +7,7 @@ const vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../js/battle-view.js'), 'utf8');
 const section = (from, to) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
 const inputFunctions = section('  function clearWeaponLesson()', '  // ---------- 流程 ----------') +
-  section('  function trigger(', '  // Esc 暂停');
+  section('  function toggleFireMode(', '  // Esc 暂停');
 const context = vm.createContext({
   assert, W: 1280, H: 720, touchUI: false, BA: null,
   M: { cannon_s: { name: '小型火炮' } },
@@ -25,6 +25,18 @@ vm.runInContext(inputFunctions, context);
 const key = (code, type = 'keydown', extra = {}) => context.onKey({
   code, type, target: {}, preventDefault() {}, stopPropagation() {}, ...extra,
 });
+// 快捷键与按钮共享模式切换。切换不会打断驾驶，也不应把旧扳机传到下一帧。
+context.hud.fireControls = { children: [] };
+context.B.keys = { right: true, fire: true, tap: true };
+key('KeyF');
+assert.equal(context.B.fireMode, 'auto');
+assert(context.B.keys.right && !context.B.keys.fire && !context.B.keys.tap);
+key('KeyG');
+assert.equal(context.B.fireMode, 'all');
+key('KeyX');
+assert.equal(context.B.fireMode, 'hold');
+key('KeyX');
+assert.equal(context.B.fireMode, null);
 context.beginWeaponLesson();
 assert.strictEqual(context.hud.switchIndex, 2, '目标必须按实际小型火炮组号定位');
 for (const code of ['Digit3', 'Space', 'Enter', 'KeyQ', 'KeyA']) key(code);
@@ -197,6 +209,7 @@ assert.equal(hover(1.36, 'side'), '装弹机 21/21');
 // 悬停已显示真实名称与耐久。准星只画齿轮，不能把装弹机等侧挂件统称为侧炮。
 const captions = [];
 const sight = vm.createContext({
+  reticleGroup: [],
   B: { p: { sel: 'mg2', focus: 0, weapons: [{ key: 'a', cell: { id: 'mg2' }, m: { reload: 0.2 } }],
     anim: { feedOf: () => 0, flashOf: () => 0 } } },
   SA: context.SA, P: {}, g: { fillText: text => captions.push(text) },

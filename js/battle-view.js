@@ -4921,7 +4921,15 @@ SA.BattleView.create = function createBattleView(api) {
     const recall = () => SA.UI.dialog(SA.Config.text('route_recall'), h('p', {}, SA.Config.text('route_recall_confirm')),
       [{ label: SA.Config.text('route_recall'), primary: true, onClick: () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } }], SA.Config.text('battle_view_continue'));
     hud.leave = route ? () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } : confirmRetreat;
+    // 同一组开关同时服务触屏与键盘。再次点亮起的模式就回到手动，序战不接管教学扳机。
+    const fireControls = !route && !B.opening && !B.trial && !B.watching && (B.p.groups.length || api.canLayMines(B.p))
+      ? hud.fireControls = h('div', { class: 'dash-fire-modes' }, ['auto', 'all', 'hold'].map((mode, i) => {
+        const label = SA.Config.text('battle_fire_' + mode);
+        return h('button', { type: 'button', 'data-mode': mode, 'aria-pressed': 'false',
+          onclick: () => toggleFireMode(mode) }, touchUI ? label : label + ' · ' + 'FGX'[i]);
+      })) : null;
     const act = h('div', { class: 'dash-act' },
+      touchUI && fireControls,
       h('div', { class: 'dash-vent' }, hud.vent),
       route ? PXI().btn(SA.Config.text('route_recall'), { title: SA.Config.text('route_recall_title'), icon: PXI().img(SA.RouteArt ? SA.RouteArt.whistle() : document.createElement('canvas'), 2), onclick: () => { if (!B.p.dead) recall(); } })
         : retreatButton(),
@@ -4936,7 +4944,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     return h('div', { class: 'bt-dash px-sk px-sk-iron' }, car, hud.routeBox || '',
       h('div', { class: 'dash-mid' }, hud.note, hud.keys),
-      act, driveButtons());
+      fireControls, act, driveButtons());
   }
   // 你的车现在的警报（按紧急程度）：亮哪几盏灯 + 纸条上的红字
   function alertsOf(s) {
@@ -5330,6 +5338,15 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
   // ---------- 流程 ----------
+  // 模式归本场战斗所有。仅复位扳机，正在按住的方向键和摇杆继续生效。
+  function toggleFireMode(mode) {
+    if (!hud.fireControls || B.intro || hud.switchLesson || B.p.dead || B.done || B.ending ||
+        B.watching || ['raising', 'asked'].includes(B.surrender)) return;
+    B.fireMode = B.fireMode === mode ? null : mode;
+    B.keys.fire = B.keys.space = B.keys.pointer = B.keys.tap = B.p.fireHeld = B.p.release = false;
+    for (const button of hud.fireControls.children)
+      button.setAttribute('aria-pressed', String(B.fireMode === button.dataset.mode));
+  }
   // 鼠标、触屏与空格共用一个扳机。按下又松开都在两帧之间时只记一次，下一步即消费；
   // 不把装填中点过的扳机排队到未来，也不把失焦、系统取消触控误当成主动松手。
   function trigger(source, down, cancel = false) {
@@ -5440,6 +5457,10 @@ SA.BattleView.create = function createBattleView(api) {
       if (e.code === 'Space') trigger('space', e.type === 'keydown');
       if (e.code === 'KeyR' && e.type === 'keydown' && !e.repeat && !rHeld) selectWeapon(hud.switchTo, true);
       return;
+    }
+    if (hud.fireControls && e.type === 'keydown' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const mode = { KeyF: 'auto', KeyG: 'all', KeyX: 'hold' }[e.code];
+      if (mode) { toggleFireMode(mode); return; }
     }
     // 学过的 R 在实战继续轮换可用武器；原有数字键仍可直达指定炮组。
     if (e.code === 'KeyR' && e.type === 'keydown' && !e.repeat && !rHeld && !B.opening?.lesson &&

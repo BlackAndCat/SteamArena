@@ -24,7 +24,7 @@ SA.S = (() => {
       bet: null,
       betRecord: { winStreak: 0, lossByTarget: {} },
       // 战役进度：ch 章、st 关；feat 已开放的功能、mods 商店里能买的模块、mat 能升级到的材料、grid 改装台大小
-      camp: { ch: 0, st: 0, intro: -1, done: false, roster: 3, armoryGranted: true, rivals: {}, openThrough: 0, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
+      camp: { ch: 0, st: 0, intro: -1, done: false, roster: 3, armoryGranted: true, leagueKitGranted: true, rivals: {}, openThrough: 0, sideWins: {}, ...JSON.parse(JSON.stringify(SA.CAMP_START)), grid: SA.V.fullGrid() },
       orders: [], ordersDone: [],
       wins: 0, losses: 0, battles: 0, champion: 0,
       news: SA.RULES.initial.news,

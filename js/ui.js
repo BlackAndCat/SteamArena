@@ -234,7 +234,7 @@ SA.UI = (() => {
       h('tr', {}, h('th', {}, SA.Config.text(`${pre}${id}_k`)), h('td', {}, SA.Config.text(`${pre}${id}_v`)))));
     openModal(SA.Config.text('controls_title'), h('div', { class: 'controls' },
       h('h3', {}, SA.Config.text('controls_garage')), rows('controls_g', [1, 2, 3, 4, 5, 6]),
-      h('h3', {}, SA.Config.text('controls_battle')), rows('controls_b', [1, 2, 3, 4, 6, 7])));
+      h('h3', {}, SA.Config.text('controls_battle')), rows('controls_b', [1, 2, 3, 4, 8, 6, 7])));
   }
   // 设置：发行包只显示玩家可用的选项；设计模式不能删除正式进度。
   const CAT_MODE_KEY = 'steam_arena_cat_mode';

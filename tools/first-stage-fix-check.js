@@ -122,7 +122,8 @@ function run() {
   const fourth = SA.Camp.win();
   assert.equal(SA.Camp.maxMat(), 2);
   assert(SA.Camp.has('shop') && SA.Camp.has('bank'));
-  assert.deepStrictEqual(Array.from(fourth.received, x => [x.id, x.mt]), [['mortar', 1], ['cannon', 2]]);
+  assert.deepStrictEqual(Array.from(fourth.received, x => [x.id, x.mt]), [['mortar', 1], ['cannon', 2], ['spike', 1]]);
+  assert.equal(SA.S.invCount('spike', 1), 1, '未打独角兽也应在第一次晋级时拿到撞角');
   assert(SA.Camp.has('street') && !SA.Camp.has('blueprints'));
   for (const id of ['tank_tall', 'cannon_m', 'boiler', 'armor', 'armor_heavy', 'autoloader', 'side_cannon']) assert(SA.S.buyable(id) && !SA.S.invCount(id), id + ' 只开放选购');
   assert.equal(SA.S.invCount('cannon', 2), 1);
@@ -234,12 +235,12 @@ function run() {
   const shotsBefore = battle.p.events.fire;
   for (let i = 0; i < 160 && battle.p.events.fire === shotsBefore && !battle.done; i++) nextFrame();
   assert(battle.p.events.fire > shotsBefore, '第一关恢复后按开火键没有发射弹丸');
-  // 车间「?」和战斗各六行。双足封存后不再列出其跳跃、下蹲操作。
+  // 车间六行、战斗七行，战斗包含新增火控键，封存的双足操作不显示。
   const editor = source('editor.js'), uiJs = source('ui.js');
   assert(/!SA\.RELEASE \? h\('button', \{ class: 'ed-help'[^\n]*SA\.UI\.controls\(\)/.test(editor), '车间「?」应在正式版隐藏并在开发版打开操作一览');
   const rows = group => JSON.parse(uiJs.match(new RegExp(`rows\\('controls_${group}', (\\[[^\\]]+\\])\\)`))[1]);
   assert.deepStrictEqual(rows('g'), [1, 2, 3, 4, 5, 6]);
-  assert.deepStrictEqual(rows('b'), [1, 2, 3, 4, 6, 7]);
+  assert.deepStrictEqual(rows('b'), [1, 2, 3, 4, 8, 6, 7]);
   const ui = JSON.parse(fs.readFileSync(path.join(__dirname, '../config/ui.json'), 'utf8')).messages;
   const helpLines = ['g', 'b'].flatMap(group => rows(group).map(i => `controls_${group}${i}`)).map(key => {
     assert(typeof ui[`${key}_k`] === 'string' && typeof ui[`${key}_v`] === 'string', `操作一览缺少 ${key}`);
@@ -247,7 +248,7 @@ function run() {
   }).join('\n');
   assert(/左键/.test(helpLines) && /右键/.test(helpLines) && /按住左键稳住准星/.test(helpLines));
   assert(!/双足|双组|武器组/.test(helpLines));
-  return { firstReward: beforeReplay, firstStageFired: true, helpItems: 12 };
+  return { firstReward: beforeReplay, firstStageFired: true, helpItems: rows('g').length + rows('b').length };
 }
 
 if (require.main === module) console.log(JSON.stringify(run()));

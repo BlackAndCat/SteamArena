@@ -1659,6 +1659,17 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 .dash-keys.co-hot .dash-key.co::after { background: #ff973d; }
 .dash-key.empty { display: none; }
 .dash-act { flex: none; display: grid; gap: 4px; align-content: center; justify-items: stretch; }
+/* 火控共用战斗操作区，触屏横排，避免覆盖准星和右侧摇杆。 */
+.dash-fire-modes { display: grid; gap: 3px; flex: none; }
+.bt:not(.touchui) .bt-dash:has(.dash-fire-modes) .dash-mid { min-width: 136px; }
+.dash-fire-modes button {
+  min-height: 30px; padding: 2px 7px; border: 1px solid #89704a; background: #272631e6;
+  color: #f6e7c7; font: bold 12px/1.1 "Microsoft YaHei", sans-serif; white-space: nowrap;
+}
+.dash-fire-modes button[aria-pressed=true] { color: #211809; background: #f1bd56; border-color: #ffe7a6; }
+.dash-fire-modes button[data-mode=hold][aria-pressed=true] { color: white; background: #a83529; }
+.bt.touchui .dash-fire-modes { display: flex; }
+.bt.touchui .dash-fire-modes button { font-size: 11px; padding-inline: 5px; min-width: 42px; }
 .dash-vent { display: flex; align-items: center; gap: 6px; }
 /* 泄压只有一次机会。尚可使用时跟随过热仪表亮边，用过后不再招引点击。 */
 .dash-vent .urgent { outline: 2px solid #ffdb7b; outline-offset: 2px; box-shadow: 0 0 14px #fa6119bb; }
@@ -3418,7 +3429,7 @@ body[data-screen=arena] .friendly-board { display: flex; flex-direction: column;
 .bt.touchui .bt-top {
   top: max(4px, env(safe-area-inset-top));
   left: max(8px, env(safe-area-inset-left));
-  right: max(8px, env(safe-area-inset-right));
+  right: max(54px, env(safe-area-inset-right));
   z-index: 12;
   align-items: center;
 }
@@ -3589,8 +3600,11 @@ body[data-screen=arena] .friendly-board { display: flex; flex-direction: column;
 /* 右上角极简透边功能键（泄压 / 撤退）：去厚铁皮框，不占底部视觉 */
 .bt.touchui .dash-act {
   position: absolute;
-  top: max(36px, calc(env(safe-area-inset-top) + 32px));
+  top: max(54px, calc(env(safe-area-inset-top) + 36px));
   right: max(8px, env(safe-area-inset-right));
+  max-width: calc(100% - 16px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
   z-index: 10;
   display: flex;
   flex-direction: row;
@@ -3704,10 +3718,6 @@ body[data-screen=arena] .friendly-board { display: flex; flex-direction: column;
     min-width: 44px;
     height: 40px;
     min-height: 40px;
-  }
-  .bt.touchui .dash-act {
-    top: max(38px, calc(env(safe-area-inset-top) + 34px));
-    right: max(8px, env(safe-area-inset-right));
   }
   .bt.touchui .bt-detail {
     display: block;
@@ -4078,6 +4088,11 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
 }
 .m-bet-pop {
   width: min(440px, 100%);
+  /* 矮横屏和大字体下保留关闭入口，筹码过多时只滚动面板。 */
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow-y: auto;
+  touch-action: pan-y;
   padding: 12px;
   border-radius: 8px;
   border: 2px solid #96b888;
@@ -4089,6 +4104,10 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
   gap: 8px;
 }
 .m-bet-hd {
+  position: sticky;
+  top: 0;
+  background: #1d2d22;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6407,13 +6426,22 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   #modal .panel-head { padding: 6px 10px; gap: 6px; }
   #modal .panel-head h2 { font-size: 14px; }
   #modal .panel-body { padding: 8px 10px; }
-  #modal .dialog-actions { padding: 6px 10px; gap: 6px; flex-wrap: wrap; }
+  /* 多行操作不能挤没设置正文，最后一排按钮也应能滚入可点击区域。 */
+  #modal .dialog-actions {
+    padding: 6px 10px; gap: 6px; flex-wrap: wrap; max-height: 38dvh;
+    overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
+  }
+  #modal .dialog-actions .btn { min-width: 0; max-width: 100%; white-space: normal; }
+  .lic-letter-fly { right: 8px; }
 
   /* 车体详情大弹窗：移动端改全屏浮层，避免在狭小画布内被挤扁卡死 */
   .hull-stage-modal { position: fixed; inset: 0; z-index: 1600; padding: 6px; }
   .hsm-head { padding: 6px 10px; gap: 6px; }
   .hsm-title h2 { font-size: 15px; }
   .hsm-body { padding: 8px 10px; }
+  /* 预览改为纵排后让图纸和标准样式各占实际高度，滚动正文时两者不再相互覆盖。 */
+  .hsm-main-grid { flex: none; }
+  .hsm-map-pane, .hsm-right-col { min-height: auto; }
   .hsm-foot { padding: 6px 10px; gap: 6px; flex-wrap: wrap; }
 
   /* 资格证颁授证书：手机横屏紧凑吸顶吸底，打开即见关闭键、火漆盖章键与收起键 */
@@ -6429,7 +6457,7 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   .lic-cert-titles small { font-size: 9.5px; }
   .lic-cert-titles h2 { font-size: 16px; margin: 1px 0; }
   .lic-seal-sub { font-size: 11px; }
-  .lic-cert-close { width: 28px; height: 28px; font-size: 15px; }
+  .lic-cert-close { width: 36px; height: 36px; flex: none; font-size: 17px; }
   .lic-cert-body { padding: 8px 2px; }
   .lic-cert-oath { font-size: 12px; line-height: 1.45; margin-bottom: 8px; }
   .lic-cert-gifts { margin-bottom: 8px; }

@@ -382,6 +382,9 @@ SA.Camp = (() => {
     clampProgress();
     // 迁移前用旧游标复原胜场及原本已发的物品种类。卖掉、装车或用掉都算已发。
     const migrate = !C.rivals, issued = new Set();
+    // 旧档按原首胜记录识别已经发过的装备。未参加独角兽、夜枭或零号样车也能领晋级补给。
+    const supplement = !C.leagueKitGranted;
+    const formerGifts = { spike: 9, mg_heavy: 18, smoke_stack: 18, boiler_l: 26 };
     if (migrate) {
       if (ownsFrame) issued.add('open_frame');
       C.rivals = {};
@@ -432,6 +435,9 @@ SA.Camp = (() => {
           C.openFrameGranted = true;
         }
         if (expand) giveItems(s.challenge.extras?.filter(item => !armoryIds.has(item.id)), []);
+        // 线性档已在上面的 migrate 分支领取整套补给。分组档只补新增的四件，旧军械库领过的烟幕也不重发。
+        if (supplement && !migrate) giveItems(league.kits[s.challenge.number]?.items.filter(({ id }) =>
+          formerGifts[id] && !C.rivals[formerGifts[id]] && !C.legacyParts?.includes(id) && !owns(id, 1)), []);
       });
       if (C.done || ci < C.ch) applyUnlock(ch.unlock, true);
     });
@@ -458,7 +464,8 @@ SA.Camp = (() => {
       const spec = (league.honorExtras || []).find(x => 'honor:' + x.id === hKey);
       grantPoint({ honorExtra: true, key: hKey, boss: !!spec?.boss }, hKey);
     }
-    if (migrate || expand || armory || oldSchedule || honorOpenFix || frames || pointBackfill) {
+    if (migrate || expand || armory || oldSchedule || honorOpenFix || frames || pointBackfill || supplement) {
+      C.leagueKitGranted = true;
       if (expand && C.side?.won?.['martha.1']) giveItems(SA.Side.find('martha.1').ep.rewardItems, []);
       C.armoryGranted = true;
       SA.S.save();

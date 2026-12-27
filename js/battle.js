@@ -120,8 +120,12 @@ SA.Battle = (() => {
     SA.V.each(side.v, (cell) => {
       if (!alive(cell)) return;
       const baseMax = cell.max > 0 ? cell.max : SA.V.maxHp(cell, side.v);
-      cell.max = Math.max(1, Math.round(baseMax * prof.hp));
-      cell.hp = Math.max(1, Math.round(cell.hp * prof.hp));
+      // 决赛的五门炮全部外露，整车半血倍率会使女王在舱盾尚完好时就被缴械。
+      // 仅抵消炮组的关卡耐久折扣，保留原有火力、车体耐久和失去全部武器后的投降规则。
+      const hp = side.tactic === 'queen' && SA.isGun(cell.id)
+        ? prof.hp / Math.min(1, side.statMultipliers.hp || 1) : prof.hp;
+      cell.max = Math.max(1, Math.round(baseMax * hp));
+      cell.hp = Math.max(1, Math.round(cell.hp * hp));
     });
     side.statMultipliers = { ...side.statMultipliers, damage: (side.statMultipliers?.damage || 1) * prof.damage };
     refresh(side);
@@ -1123,7 +1127,8 @@ SA.Battle = (() => {
     cam.x += (tx - cam.x) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * 5.5));
     cam.y = GROUND + 60 - sh;
     cam.w = sw; cam.h = sh;
-    B.aim = B.aimScreen ? [cam.x + B.aimScreen[0] / cam.z, cam.y + B.aimScreen[1] / cam.z] : null;
+    // 自动瞄准保留世界坐标，避免下一次镜头更新把准星拉回旧鼠标位置。
+    if (!B.autoAim) B.aim = B.aimScreen ? [cam.x + B.aimScreen[0] / cam.z, cam.y + B.aimScreen[1] / cam.z] : null;
   }
   // 双柱水炮只按射线实际经过的格子判定，预览、AI 试射和实射共用。
   // 先查外挂装甲再查主体。只浇到第一座锅炉，已熄火的炉也会挡住后炉。
@@ -2666,6 +2671,8 @@ SA.Battle = (() => {
           cell.workPhase = cell.impactAt != null && B.t - cell.impactAt < 2.5 ? 0.52 + (B.t - cell.impactAt) * 0.18 / 2.5 : 0;
           break;
         case 'mine_layer': {
+          // 全停火时收回尚未落地的雷，恢复后仍需满足倒车与冷却条件。
+          if (isHuman(s) && B.fireMode === 'hold') { cell.loadedMine = false; cell.workPhase = 0; break; }
           // 车尾舷门转开，雷心滚到左侧 16 像素处才脱离车体。镜像车的落点随之翻转。
           if (backing && s.vx * forward < -5 && !(cell.nextMine > B.t)) {
             cell.nextMine = B.t + m.mineCooldown;
@@ -2957,7 +2964,8 @@ SA.Battle = (() => {
     // 机枪入门提示尚未完成时，对手主炮和副驾驶都等玩家首发，避免教学中受袭。
     // 商业赛的重火力车先展开、找射角。只延后对手第一次扣扳机，
     // 期间可以驾驶、瞄准和被拆炮，炮弹出膛后的威力及后续装填周期不变。
-    const waitForFire = offWheels(s) || (s === B.e && (B.gunLesson || B.t < (B.opts.openingAim || 0)));
+    const waitForFire = offWheels(s) || (isHuman(s) && B.fireMode === 'hold') ||
+      (s === B.e && (B.gunLesson || B.t < (B.opts.openingAim || 0)));
     const aiming = s.fireHeld && aimPt && s.power > 0 && !s.hold && !waitForFire && (!o || !o.dead);
     // 玩家松开按键的这一帧也算开火（提前松手 = 用当前稳定度打出去）
     const firing = aiming || (isHuman(s) && !waitForFire && s.release && aimPt && s.power > 0 && (!o || !o.dead));
@@ -3061,8 +3069,10 @@ SA.Battle = (() => {
       let manual = mine;
       // 真人车的副驾驶在高温警报时停火，降温后自行恢复。逐门核算同帧产热，不能一轮齐射烧停整车。
       // 只暂停自动击发和自动蓄压，手操炮仍可冒险发射，既有蓄压保留最初扣动扳机的人。
-      if (isHuman(s) && !(w.cell.prime?.manual ?? mine) &&
+      if (isHuman(s) && (B.autoAim || !(w.cell.prime?.manual ?? mine)) &&
           (s.heat > s.heatMax * T.HEAT_ALERT || s.heat + shotHeat(w) >= s.heatMax)) continue;
+      // 自动扳机等待炮口转到目标并进入射程。已启动的蓄压沿用原来的锁定规则。
+      if (isHuman(s) && B.autoAim && mine && !w.cell.prime && !autoReach(s, w, aim, pt)) continue;
       if (!w.cell.prime) {
         const trigger = mine ? firing && (ready(w) || (isHuman(s) && w.m.chargeTime && !B.releaseOnly))
           : co && pt && Math.abs(want - cur) < T.AIM_TURN_THRESHOLD && (!w.m.range || heatJetReach(s, w, pt));
@@ -3146,8 +3156,7 @@ SA.Battle = (() => {
     return null;
   }
   // 其他驾驶员的瞄准点：自己挑目标，几秒换一次，带固定的手抖误差
-  function copilotAim(s, o, dt) {
-    const co = s.co;
+  function copilotAim(s, o, dt, co = s.co) {
     co.retarget -= dt;
     if (!co.target || !alive(o.v[co.target.layer][co.target.r][co.target.c]) || co.retarget <= 0) {
       co.target = pickTarget(o);
@@ -3157,6 +3166,26 @@ SA.Battle = (() => {
     if (!co.target) return null;
     const [x, y] = modCenter(o, co.target.layer, co.target.r, co.target.c);
     return [x + co.err.x, y + co.err.y];
+  }
+  // 自动主炮沿用驾驶员的选点和误差，独立计时，不占用副驾驶的目标。
+  function autoReach(s, w, aim, pt) {
+    return aim?.reach && !aim.over && !aim.behind && Math.abs(aim.a - barrel(s, w)) < T.AIM_TURN_THRESHOLD &&
+      (!w.m.range || heatJetReach(s, w, pt));
+  }
+  function autoTrigger(s, o, dt) {
+    if (!o || o.dead || s.dead) return null;
+    const pt = copilotAim(s, o, dt, s.gunner ??= { retarget: 0 });
+    // 全自动只轮换主驾驶的空闲扳机，保留驾驶员人数、炮组顺序和真实装填速度。
+    if (pt && B.fireMode === 'all' && s.groups.length > 1) {
+      const ready = id => s.weapons.some(w => w.cell.id === id && !w.blocked && !(s.timers[w.key] > 0) &&
+        (w.cell.prime || (w.cell.id !== 'harpoon' || !s.tether) && autoReach(s, w, aimAngle(s, w, ...pt), pt)));
+      const start = s.groups.indexOf(s.sel);
+      for (let i = 0; i < s.groups.length; i++) {
+        const id = s.groups[(Math.max(0, start) + i) % s.groups.length];
+        if (ready(id)) { s.sel = id; break; }
+      }
+    }
+    return pt;
   }
   const canMelee = (s) => s.rams > 0 || s.pistons.some(pc => M[pc.cell.id].knight === 'melee') || (s.chassisId === 'biped' && s.balance === '平衡' && !s.bipedLegDead && s.speed > 0);
   // 拆炮手仍会优先考虑侧挂武器，先识别挂点外露的实物。所有选择都要通过同一条正面射线。
@@ -4215,9 +4244,15 @@ SA.Battle = (() => {
       if (B.aimScreen && Number.isFinite(B.aimScreen[0]) && Number.isFinite(B.aimScreen[1]) && B.cam.z > 0) {
         B.aim = [B.cam.x + B.aimScreen[0] / B.cam.z, B.cam.y + B.aimScreen[1] / B.cam.z];
       }
-      if ((B.p.fireHeld && !B.keys.fire) || B.keys.tap) B.p.release = true;
+      // 手动按住时可临时接管准星。切换模式时不把自动扳机的释放算成手动点射。
+      const hold = B.fireMode === 'hold';
+      const wasAuto = B.autoAim;
+      B.autoAim = !B.keys.fire && !B.keys.tap && (B.fireMode === 'auto' || B.fireMode === 'all');
+      if (B.autoAim) B.aim = autoTrigger(B.p, targetVehicle(B.p), dt);
+      else if (wasAuto && !B.aimScreen) B.aim = null;
+      B.p.release = !hold && !B.autoAim && ((!wasAuto && B.p.fireHeld && !B.keys.fire) || B.keys.tap);
       B.keys.tap = false;
-      B.p.fireHeld = B.keys.fire;
+      B.p.fireHeld = !hold && (B.keys.fire || (B.autoAim && !!B.aim));
       B.p.crouchHeld = !!B.keys.crouch; B.p.jumpHeld = !!B.keys.jump;
     }
     if (B.opening) openingDrive();

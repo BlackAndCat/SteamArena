@@ -3,12 +3,17 @@
 // 到达 UI 边缘藏身点时会躲在面板后方探出半颗猫脑袋偷看，且绝不触碰顶栏的金钱与设置区域。
 window.SA = window.SA || {};
 SA.WorkshopCats = (() => {
-  // 车间猫统一缩小约 30%；尺寸、交互、停留间距和移动距离共用比例，蓝图缩放不参与计算。
-  const SCALE = 0.7, RADIUS = Math.round(39 * SCALE), BODY_X = 57 * SCALE, BODY_TOP = 99 * SCALE;
-  const SIDE = 78 * SCALE, FOOT = 24 * SCALE, HIT_TOP = 129 * SCALE, GAP = 165 * SCALE;
-  // 精灵从脚底往上占 3.5 倍半径，并给同比缩小的跑动起伏留出空间。
-  const MIN_Y = Math.ceil(RADIUS * 3.5 + 3 * SCALE);
   function create(root, ids, blocked, opts = {}) {
+    // 手机横竖屏与车间小屏布局同步收小，绘制、触摸、落件避让与停留间距始终用同一比例。
+    let SCALE, RADIUS, BODY_X, BODY_TOP, SIDE, FOOT, HIT_TOP, GAP, MIN_Y;
+    function sizeCats() {
+      SCALE = innerWidth <= 1100 ? 0.4 : 0.7;
+      RADIUS = Math.round(39 * SCALE);
+      BODY_X = 57 * SCALE; BODY_TOP = 99 * SCALE;
+      SIDE = 78 * SCALE; FOOT = 24 * SCALE; HIT_TOP = 129 * SCALE; GAP = 165 * SCALE;
+      MIN_Y = Math.ceil(RADIUS * 3.5 + 3 * SCALE);
+    }
+    sizeCats();
     const isPartBusy = opts.isPartBusy || (() => false);
     const onIntercept = opts.onIntercept || null;
     const getCatBeds = opts.getCatBeds || (() => 0);
@@ -185,7 +190,7 @@ SA.WorkshopCats = (() => {
     // 判断控件是否属于金钱或设置禁区，绝不让小猫靠近或拍打。
     function isForbiddenControl(el) {
       if (!el) return true;
-      if (el.closest?.('#side, [data-guide-money], .ed-help, .home-settings, .arena-tools, .report-settings')) return true;
+      if (el.closest?.('#side, [data-guide-money], .ed-help, .ed-lic-crest, .home-settings, .arena-tools, .report-settings')) return true;
       const title = (el.getAttribute?.('title') || el.getAttribute?.('aria-label') || '').toLowerCase();
       if (/设置|setting|bank|银行|金钱|余额/.test(title)) return true;
       return false;
@@ -364,7 +369,7 @@ SA.WorkshopCats = (() => {
       } else {
         topSafeY = MIN_Y + 6;
       }
-      for (const el of document.querySelectorAll?.('[data-guide-money], .ed-help, .home-settings, .arena-tools') || []) {
+      for (const el of document.querySelectorAll?.('[data-guide-money], .ed-help, .ed-lic-crest, .home-settings, .arena-tools') || []) {
         if (el.getClientRects().length) forbiddenAreas.push(el.getBoundingClientRect());
       }
       protectedAreas = [...root.querySelectorAll('.panel-tools,.panel-bottom-tabs,.cat-head,.mrow,.ed-tabs,.ed-sheet-paper > *,.ed-exits button,.ed-exit-warn,.dock-ctx,.ed-landscape-panes,.ed-trial-quote,.ed-help')]
@@ -649,6 +654,7 @@ SA.WorkshopCats = (() => {
       ink.clearRect(0, 0, layer.width, layer.height);
       if (blocked() || document.hidden) { for (const cat of cats) { cat.visible = false; cat.peeking = null; } hideHitBoxes(); withdraw(); return; }
       const resized = layer.width !== innerWidth || layer.height !== innerHeight;
+      if (resized) sizeCats();
       if (resized || reduce.matches) withdraw();
       else if (!visitor && t >= nextPaw && t >= readingUntil) investigate(t);
       if (resized || t >= nextLayout) {
