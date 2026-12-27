@@ -50,7 +50,7 @@
 
   let resolveGame, resolveDuel;
   try {
-    // 标题皮肤从 HTML 开始下载。首次访问时等标题挂好，再让完整样式与剩余模块并行。
+    // 标题皮肤从 HTML 开始下载。序战档等标题挂好，再让完整样式与剩余模块并行。
     // 旧存档的确认框、文字编辑及直达战斗都需要完整样式，照常在初始化前等待。
     function loadStyle(id) {
       const sheet = document.getElementById(id);
@@ -65,16 +65,25 @@
     }
     const url = new URL(location.href);
     const direct = !SA.RELEASE && (url.searchParams.has('feel') || url.hash.startsWith('#sandbox='));
-    // 仅确认没有存档时才走首访路径。禁止存储、存在旧档、直接试驾和页面编辑一律先走正式读档。
-    let firstVisit = false;
-    try {
-      firstVisit = !direct && !url.searchParams.has('editText') && localStorage.getItem('steam_arena_save_v3') === null;
-    } catch { /* 读取权限不明时由存档模块接手。 */ }
+    // 第一次开打、主动重开都会写入序战档。此处只判断能否提前显示相同的两个按钮，
+    // 不迁移、不写入。其余进度、作者入口和存储异常一律先走正式读档。
+    function canShowDuelTitle() {
+      if (direct || url.searchParams.has('editText')) return false;
+      try {
+        const raw = localStorage.getItem('steam_arena_save_v3');
+        if (raw === null) return true;
+        if (!raw.includes('"duel"')) return false;
+        const save = JSON.parse(raw);
+        return save?.opening?.phase === 'duel' && !save.opening.skipped && Array.isArray(save.vehicle?.body) &&
+          save.camp?.ch === 0 && save.camp.st === 0 && !save.camp.done;
+      } catch { return false; }
+    }
+    const earlyDuel = canShowDuelTitle();
     // 不支持 CSS 层的旧浏览器直接使用完整皮肤，避免临时出现未着色的按钮。
-    const earlyTitle = firstVisit && 'CSSLayerBlockRule' in window;
+    const earlyTitle = earlyDuel && 'CSSLayerBlockRule' in window;
     const display = ['ui', 'text', 'notice'];
     const rules = ['rules', 'modules', 'content', 'stage-cars', 'hulls'];
-    const configNames = firstVisit ? display : display.concat(rules);
+    const configNames = earlyDuel ? display : display.concat(rules);
     let configured = 0;
     const total = configNames.length + 1;
     setProgress(5, `正在加载配置 (0/${total})…`);
@@ -93,14 +102,14 @@
       loadStyle('sa-style'), !earlyTitle && loadStyle('sa-play-style')]);
 
     // 试驾及沙盒不经过标题，仍完整按原顺序执行。普通页面只把标记过的模块后移。
-    // 本机开发面板在战斗中能直达试驾、蓝图和剧情预览。只有线上新档可以先开序战。
+    // 本机开发面板在战斗中能直达试驾、蓝图和剧情预览。只有线上序战档可以先开打。
     const later = entry => !direct && (entry.hasAttribute('data-sa-play') || entry.hasAttribute('data-sa-workshop')
-      || (firstVisit && entry.hasAttribute('data-sa-save')));
-    const afterDuel = entry => firstVisit && SA.RELEASE && entry.hasAttribute('data-sa-workshop');
+      || (earlyDuel && entry.hasAttribute('data-sa-save')));
+    const afterDuel = entry => earlyDuel && SA.RELEASE && entry.hasAttribute('data-sa-workshop');
     const title = entries.filter(entry => !later(entry));
     const play = entries.filter(entry => later(entry) && !afterDuel(entry));
     const workshop = entries.filter(afterDuel);
-    if (firstVisit) SA.duelReady = new Promise(resolve => { resolveDuel = resolve; });
+    if (earlyDuel) SA.duelReady = new Promise(resolve => { resolveDuel = resolve; });
     if (play.length) SA.gameReady = new Promise(resolve => { resolveGame = resolve; });
 
     const requests = new Map();
@@ -176,11 +185,11 @@
     setProgress(32, `正在加载游戏模块 (0/${totalScripts})…`);
     await run(title);
     if (play.length) {
-      const remaining = firstVisit && Promise.all([SA.Config.preload(rules), earlyTitle && loadStyle('sa-play-style')]);
+      const remaining = earlyDuel && Promise.all([SA.Config.preload(rules), earlyTitle && loadStyle('sa-play-style')]);
       preload(play);
       if (remaining) await remaining;
       await run(play);
-      if (firstVisit) {
+      if (earlyDuel) {
         // 车间的请求先于进场音效入队。正式读档与补发完成后才允许操作，跨页存档仍可改走继续入口。
         preload(workshop);
         resolveDuel(true);

@@ -60,6 +60,7 @@ def run_case(name, directory, baseline_ref=None, controlled=False, slow_workshop
                 memory['/' + file.relative_to(directory).as_posix()] = file.read_bytes()
         overrides = {**memory, **overrides}
     workshop = threading.Event()
+    resume = threading.Event()
     if slow_workshop:
         # 仅在受控内存快照中模拟线上域名和迟到的车间，不写入正式文件或用户存档。
         overrides['/js/release.js'] += b'\nSA.RELEASE=true; SA.LOCAL_PREVIEW=false;'
@@ -85,6 +86,8 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
             requests.append(relative)
             if slow_workshop and relative == '/js/editor.js':
                 workshop.wait(20)
+            if slow_workshop and relative == '/js/state.js' and requests.count(relative) > 1:
+                resume.wait(20)
             body = overrides.get('/index.html' if relative == '/' else relative)
             if relative.startswith('/__text/load'):
                 body = b'{"version":1,"game":"steam-arena","locale":"zh-CN","values":{},"removedElements":[]}'
@@ -92,7 +95,7 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 # 关闭临时页面会中断尚未完成的音效预取，不影响已采集的脚本和配置结果。
                 try:
                     super().do_GET()
-                except (BrokenPipeError, ConnectionResetError):
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                     if not relative.startswith('/audio/'):
                         raise
                 return
@@ -218,8 +221,34 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
             print(json.dumps(result, ensure_ascii=False), flush=True)
             assert not any(path.startswith(('/js/route', '/js/expedition-', '/config/routes')) for path in requests)
             assert evaluate("!SA.Route && !SA.Battle.route && !SA.S.d.route")
+            if slow_workshop:
+                # 用游戏自己的重开写入合法序战档。刷新后暂缓正式读档，模拟另一页刚改变跳过资格。
+                assert evaluate("SA.S.restartGame()")
+                cdp.call('Page.navigate', {'url': target})
+                for _ in range(150):
+                    if evaluate("!!window.loadingProbe?.paintAt && !!window.SA?.duelReady && !SA.S"):
+                        break
+                    time.sleep(.05)
+                assert evaluate("!!window.SA?.duelReady && !SA.S && !!document.querySelector('.title-skip')")
+                assert evaluate("""(() => {
+                    const key='steam_arena_save_v3', data=JSON.parse(localStorage.getItem(key));
+                    document.querySelector('.title-skip').click();
+                    if(data.opening.phase!=='duel'||!document.querySelector('.title-card[aria-busy]')) return false;
+                    data.opening.skipped=true;
+                    localStorage.setItem(key, JSON.stringify(data));
+                    return true;
+                })()""")
+                resume.set()
+                for _ in range(150):
+                    if evaluate("!!loadingProbe.gameAt"):
+                        break
+                    time.sleep(.05)
+                assert evaluate("!!loadingProbe.gameAt && !loadingProbe.errors.length && !SA.current"
+                                " && SA.S.d.opening.skipped && SA.S.d.opening.phase==='duel'"
+                                " && !!document.querySelector('.title-go') && !document.querySelector('.title-skip,.title-card[aria-busy]')")
             return result
         finally:
+            resume.set()
             workshop.set()
             if "cdp" in locals():
                 cdp.close()

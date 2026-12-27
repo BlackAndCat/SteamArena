@@ -523,16 +523,16 @@ SA.Story = (() => {
   const retry = globalThis.document?.getElementById?.('sa-boot-retry');
   // 两种开发入口都复用同一开场编辑器；页面选字模式可在标题出现后即时开启。
   const canEditOpening = () => !SA.RELEASE && !!SA.StoryDev && (SA.StoryDev.enabled() || !!SA.Text?.isEditing?.());
-  function title(onStart, firstVisit = false) {
+  function title(onStart, earlyDuel = false) {
     const bg = h('canvas', { class: 'px title-bg', width: SW, height: SH });
     const em = h('canvas', { class: 'px title-emblem', width: 64, height: 64 });
     // 序战本身随时可以从头开始。已进车间或没有序战标记的旧档都保留独立的继续入口。
-    const fresh = firstVisit || SA.S.d.opening?.phase === 'duel';
+    const fresh = earlyDuel || SA.S.d.opening?.phase === 'duel';
     // 继续入口按实际可打的轮次标记存档，不再显示作者编排车辆用的章节编号。
     const goal = !fresh && SA.UI.raceGoal(), savePlace = goal && [goal.round, goal.name].filter(Boolean).join(' · ');
     const go = h('button', { class: 'btn primary title-go', type: 'button' }, fresh ? '开始游戏' : SA.Config.text('title_continue'));
     // 跳过是独立选择。默认焦点和回车仍走正常开始或继续，写档失败时留在标题。
-    const skip = firstVisit || SA.S.canSkipTutorial() ? h('button', { class: 'btn title-skip', type: 'button', 'data-page-key': 'title-skip', onclick: () => whenReady(() => {
+    const skip = earlyDuel || SA.S.canSkipTutorial() ? h('button', { class: 'btn title-skip', type: 'button', 'data-page-key': 'title-skip', onclick: () => whenReady(() => {
       if (SA.S.skipTutorial()) start(() => SA.nav('garage'));
       else root.querySelector('.title-save').textContent = SA.Config.text('ui_200b105318dc');
     }) }, SA.Config.text('title_skip_tutorial')) : null;
@@ -576,7 +576,7 @@ SA.Story = (() => {
     const slow = document.getElementById?.('sa-boot-slow');
     function whenReady(action, duel = false) {
       if (left || waiting) return;
-      const ready = duel && firstVisit ? SA.duelReady : SA.gameReady;
+      const ready = duel && earlyDuel ? SA.duelReady : SA.gameReady;
       if (!ready) return action();
       waiting = true;
       const card = root.querySelector('.title-card');
@@ -617,9 +617,9 @@ SA.Story = (() => {
       SA.Audio?.preloadOpeningMusic?.();
       window.requestIdleCallback?.(() => { if (!left) SA.Scenes.get('qual'); });
     }
-    // 加载期间其他标签页可能刚写入进度。丢弃原先排队的输入，按读到的正式存档重建继续入口。
-    if (firstVisit) SA.duelReady.then(ok => {
-      if (!ok || SA.S.d.opening?.phase === 'duel') return;
+    // 正式读档如恢复了损坏存档，或其他标签页改变了进度和跳过资格，放弃排队输入并重建标题。
+    if (earlyDuel) SA.duelReady.then(ok => {
+      if (!ok || (!SA.S.recoveredLegacySave && SA.S.d.opening?.phase === 'duel' && SA.S.canSkipTutorial())) return;
       closeTitle();
       root.remove();
       title(onStart);

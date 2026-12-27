@@ -181,9 +181,9 @@ function initializeGame() {
     // 开发试驾不补发旧档物品、不写进度。异形车入口只选内置装配，不从网址接收载具数据。
     const rigs = !SA.RELEASE && location.hash === '#sandbox=rigs';
     const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(new URL(location.href).searchParams.get('feel'));
-    // 首访标题不自行构造存档。所有进场和跳过操作都在同一个正式读档、补发流程完成后执行。
-    const firstVisit = !!SA.duelReady;
-    if (firstVisit) {
+    // 提前显示的序战标题不自行构造存档。所有进场和跳过操作都在同一个正式读档、补发流程完成后执行。
+    const earlyDuel = !!SA.duelReady;
+    if (earlyDuel) {
       SA.duelReady = SA.duelReady.then(ok => {
         if (!ok) return false;
         try {
@@ -201,7 +201,7 @@ function initializeGame() {
       SA.queenPreview = SA.BattleView.queenAudition();
       return;
     }
-    if (!firstVisit && !trial && !rigs) SA.Camp.backfill();
+    if (!earlyDuel && !trial && !rigs) SA.Camp.backfill();
     // 在标题与院子停留期间提前准备默认路线；列表展示不再猜测上一次出征的路线。
     queueMicrotask(() => { const id = Object.keys(SA.ROUTES || {})[0]; if (id) SA.Route?.preload(id); });
     document.querySelector('#modal').addEventListener('pointerdown', (e) => {
@@ -228,8 +228,13 @@ function initializeGame() {
       if (SA.S.d.opening?.phase === 'duel') { SA.S.save(); SA.CampUI.openingDuel(); }
       else if (SA.S.d.opening?.phase === 'build' || firstRefit || SA.Editor.needsWorkshopLesson?.()) SA.nav('garage');
       else SA.Arena.open(SA.UI.raceGoal().mode, false);
-    }, firstVisit);
-    if (SA.S?.recoveredLegacySave) SA.UI?.toast?.('检测到早期旧版损坏存档，已备份原档并开启新档。');
+    }, earlyDuel);
+    // 延后读档时迁移结果也会稍晚才确定，仍按正式读档结果告知原有的备份状态。
+    function reportRecovery() {
+      if (SA.S?.recoveredLegacySave) SA.UI?.toast?.('检测到早期旧版损坏存档，已备份原档并开启新档。');
+    }
+    if (earlyDuel) SA.duelReady.then(ok => { if (ok) reportRecovery(); });
+    else reportRecovery();
   } catch (err) {
     console.error('蒸汽竞技场初始化失败：', err);
     showBootRecovery(err);
