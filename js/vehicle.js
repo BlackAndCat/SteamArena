@@ -1866,6 +1866,8 @@ SA.V = (() => {
         overheatTime(weaponHeat, s.cool, s.water, s.dryCool, effWaterSave, s.heatCapacity, thermalInput.shaftKw, s.boilerHeat, thermalInput);
       if (!predicted && key) writeThermalCache(key, { time: s.overheat, source: 'cpu' });
       s.rating = Math.round(baseHpForRating / 12 + baseDps * 5 + baseSalvoDps * 0.8 + baseSplashDps + s.heatDps / 25 + s.tether + s.store * 0.014 + baseDryCoolForRating * 0.16 + (1 - s.waterSave) * 120 + baseEvadeForRating * 60 + s.rams * 15 + Math.min(s.overheat, 120) / 4);
+      // 商业赛筛选要用完整火力和热预测评分，无需为未选中的候选逐车生成装配问题和警告。
+      if (options?.ratingOnly) return s;
     }
 
     s.problems = [];

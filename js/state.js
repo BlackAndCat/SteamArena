@@ -1417,13 +1417,29 @@ SA.S = (() => {
       'tour:2:base', 'tour:2:v0', 'tour:2:v1', 'tour:4:base', 'tour:4:v0', 'tour:4:v1',
       'tour:5:base', 'tour:5:v0', 'tour:5:v1', 'rig:duet', 'rig:fist', 'rig:fang', 'rig:fort'],
   ];
-  // 统一解析奇观车（rig:*）与传奇名车（tour:i:base|v0|v1），供商业赛和荣誉赛共用。
-  function resolvePoolCar(id, overrideMt = null) {
+  // 商业赛查签号只需要确认车谱存在。与实际造车共用来源查找，避免每查一签就装配整池车辆并逐车推算车体。
+  function poolCarSource(id) {
     if (typeof id !== 'string') return null;
     if (id.startsWith('rig:')) {
       const rigId = id.slice(4);
-      const spec = (SA.RULES.friendly?.rigs || []).find(r => r.id === rigId);
-      if (!spec) return null;
+      const rig = (SA.RULES.friendly?.rigs || []).find(r => r.id === rigId);
+      return rig ? { rig } : null;
+    }
+    if (!id.startsWith('tour:')) return null;
+    const [, idxStr, slot] = id.split(':');
+    const idx = Number(idxStr), base = SA.OPPONENTS?.[idx];
+    if (!base) return null;
+    const isBase = !slot || slot === 'base';
+    const vrIdx = isBase ? -1 : Number(String(slot).replace(/^v/, ''));
+    const src = isBase ? base : base.variants?.[vrIdx];
+    return src ? { idx, base, isBase, vrIdx, src } : null;
+  }
+  // 商业赛和荣誉赛真正取用车辆时再按本轮材料新建副本，不在签位间共享车况。
+  function resolvePoolCar(id, overrideMt = null) {
+    const source = poolCarSource(id);
+    if (!source) return null;
+    if (source.rig) {
+      const spec = source.rig;
       const useSpec = overrideMt ? { ...spec, mt: overrideMt } : spec;
       const v = SA.V.showpiece(useSpec);
       return {
@@ -1431,28 +1447,19 @@ SA.S = (() => {
         pilot: SA.Config.text('rig_source'), terrain: 'flat', bounds: SA.CAMPAIGN[1].bounds,
       };
     }
-    if (id.startsWith('tour:')) {
-      const [, idxStr, slot] = id.split(':');
-      const idx = Number(idxStr), base = SA.OPPONENTS?.[idx];
-      if (!base) return null;
-      const isBase = !slot || slot === 'base';
-      const vrIdx = isBase ? -1 : Number(String(slot).replace(/^v/, ''));
-      const src = isBase ? base : base.variants?.[vrIdx];
-      if (!src) return null;
-      const defaultMt = Math.min(SA.MAT_MAX, (SA.RULES.tournament?.materialSeasonOffset || 3) + (isBase ? 1 : vrIdx + 2));
-      const mt = overrideMt || defaultMt;
-      const v = SA.V.fromAscii(src.name, src.rows, src.sides || [], mt, src.elite || [], src.subs || []);
-      SA.V.assignHull?.(v, id);
-      v.isEnemy = true;
-      return {
-        name: src.name, vehicle: v, aim: src.aim ?? base.aim ?? 0.8,
-        style: src.style || base.style || 'balanced', tactic: src.tactic || base.tactic,
-        pilot: base.pilot || '', blurb: src.blurb || base.blurb || '',
-        terrain: src.terrain || SA.TERRAIN_ORDER?.[idx] || 'flat',
-        bounds: SA.CAMPAIGN[Math.min(idx, SA.CAMPAIGN.length - 1)]?.bounds || SA.CAMPAIGN[1].bounds,
-      };
-    }
-    return null;
+    const { idx, base, isBase, vrIdx, src } = source;
+    const defaultMt = Math.min(SA.MAT_MAX, (SA.RULES.tournament?.materialSeasonOffset || 3) + (isBase ? 1 : vrIdx + 2));
+    const mt = overrideMt || defaultMt;
+    const v = SA.V.fromAscii(src.name, src.rows, src.sides || [], mt, src.elite || [], src.subs || []);
+    SA.V.assignHull?.(v, id);
+    v.isEnemy = true;
+    return {
+      name: src.name, vehicle: v, aim: src.aim ?? base.aim ?? 0.8,
+      style: src.style || base.style || 'balanced', tactic: src.tactic || base.tactic,
+      pilot: base.pilot || '', blurb: src.blurb || base.blurb || '',
+      terrain: src.terrain || SA.TERRAIN_ORDER?.[idx] || 'flat',
+      bounds: SA.CAMPAIGN[Math.min(idx, SA.CAMPAIGN.length - 1)]?.bounds || SA.CAMPAIGN[1].bounds,
+    };
   }
   // 玩家在冠军赛 / 荣誉赛击败的高级名车（含维多利亚女王号、差分机、铁甲圣堂、黄铜公爵、煤灰寡妇·复仇等）
   // 固定槽位并入商业赛抽签池，未击败前不参与抽签，击败后自动进入随机池，不额外制造新车。
@@ -1487,8 +1494,7 @@ SA.S = (() => {
     const base = (COMMERCIAL_EXTRA_POOLS[tier] || []).filter(id => {
       if (typeof id === 'number') return SA.CAMPAIGN.some(ch => ch.stages.some(s => !s.unfinished && s.challenge.number === id));
       if (typeof id === 'string' && id.startsWith('side:')) return !!SA.Side?.find?.(id.slice(5))?.ep;
-      if (typeof id === 'string' && (id.startsWith('rig:') || id.startsWith('tour:'))) return !!resolvePoolCar(id);
-      return false;
+      return !!poolCarSource(id);
     });
     const seen = new Set([...(SA.RULES.league.commercial[tier]?.stages || []), ...base]);
     for (const num of COMMERCIAL_BEATEN_POOLS[tier] || []) {
@@ -1559,13 +1565,13 @@ SA.S = (() => {
     const prizeCaps = [20, 35, 50, 75];
     const baseRatingCap = step < ratingCaps.length ? ratingCaps[step] : 310 + (step - 3) * 145;
     const basePrizeCap = step < prizeCaps.length ? prizeCaps[step] : 75 + (step - 3) * 45;
-    const pRating = SA.V.stats(SA.V.repairedCopy(d.vehicle)).rating;
+    const pRating = SA.V.stats(SA.V.repairedCopy(d.vehicle), { ratingOnly: true }).rating;
     const pHullTier = hullTierOf(d.vehicle);
     const uncapped = SA.Camp.done() || pHullTier >= 4;
     const ratingCap = uncapped ? Math.max(baseRatingCap, Math.round(pRating * 1.12)) : baseRatingCap;
     const prizeCap = SA.Camp.done() ? Math.max(basePrizeCap, Math.round(basePrizeCap + Math.max(0, pRating - baseRatingCap) * 0.14)) : basePrizeCap;
     const matCap = step < 3 ? 1 : Math.min(SA.MATS.length - 1, Math.max(1, SA.Camp.maxMat()));
-    return { qWins, cWins, step, ratingCap, prizeCap, matCap, uncapped };
+    return { qWins, cWins, step, ratingCap, prizeCap, matCap, uncapped, pRating };
   }
   // 每档一张在售赛票。轮换顺序、改装部位随档保存，换页和刷新都不能重抽。
   // 首签只从专属车型中抽，随后和旧对手轮换。每轮抽尽，跨轮也避开最近四台。
@@ -1573,7 +1579,7 @@ SA.S = (() => {
     const recent = d.commercialRecord?.results || [];
     const rate = (2 + recent.filter(Boolean).length) / (4 + recent.length);
     const node = commercialNode();
-    const playerRating = SA.V.stats(SA.V.repairedCopy(d.vehicle)).rating;
+    const playerRating = node.pRating;
     const effectiveRating = Math.min(playerRating, node.ratingCap);
     if (node.uncapped) {
       // 通关/高阶车体：高级商业赛目标隐藏分紧贴玩家（约 90%～103%），不虐待玩家；初/中级保持温和阶梯。
@@ -1605,7 +1611,7 @@ SA.S = (() => {
     const metaOf = i => {
       const car = rivalCar(commercialId(tier, i), commercialSpec(tier, i));
       const hTier = hullTierOf(car.vehicle);
-      const rating = SA.V.stats(car.vehicle).rating;
+      const rating = SA.V.stats(car.vehicle, { ratingOnly: true }).rating;
       return { i, hTier, rating };
     };
     const byHull = (list, floor) => list.filter(x => x.hTier >= floor);
@@ -2257,7 +2263,7 @@ SA.S = (() => {
     const league = SA.RULES.league, node = commercialNode();
     const prizes = league.commercial[tier].prizes;
     const base = prizes[slot] ?? prizes[slot % prizes.length];
-    const pRating = SA.V.stats(SA.V.repairedCopy(d.vehicle)).rating;
+    const pRating = node.pRating;
     const avgRating = Math.min(node.ratingCap * (1 + tier * 0.1), rivalRating != null ? (pRating + rivalRating) / 2 : pRating);
     const refRating = [110, 210, 340][tier] || 150;
     const ratingBonus = Math.max(0, (avgRating - refRating) / refRating) * 1.1 + node.step * 0.14;
@@ -2275,10 +2281,10 @@ SA.S = (() => {
     let redrew = false;
     rules.forEach((_, tier) => {
       const draw = D.commercial[tier], minHull = minCommercialHullTier(tier);
-      if (!draw || minHull <= 1) return;
+      if (!draw || minHull <= 1 || draw.build?.ver === COMMERCIAL_BUILD_VER) return;
       const curId = commercialId(tier, draw.slot);
       const baseCar = rivalCar(curId, commercialSpec(tier, draw.slot));
-      if (draw.build?.ver !== COMMERCIAL_BUILD_VER && hullTierOf(baseCar.vehicle) < minHull) {
+      if (hullTierOf(baseCar.vehicle) < minHull) {
         D.commercial[tier] = commercialDraw(tier, draw);
         redrew = true;
       }
@@ -2288,7 +2294,7 @@ SA.S = (() => {
     const promotions = SA.Camp.crownWins() - 3, contract = D.battles;
     const entries = rules.map((rule, tier) => {
       const draw = D.commercial[tier], car = commercialCar(tier, draw);
-      const carRating = SA.V.stats(car.vehicle).rating;
+      const carRating = SA.V.stats(car.vehicle, { ratingOnly: true }).rating;
       const key = 'commercial:' + tier, prize = commercialPrize(tier, draw.slot, promotions, carRating), id = commercialId(tier, draw.slot);
       const goals = commercialGoals(car.vehicle, draw.goalRoll ?? (draw.goalRoll = Math.random()), tier + promotions);
       for (const g of goals) if (draw.claimed?.includes(g.goal)) g.claimed = true;
@@ -2299,7 +2305,7 @@ SA.S = (() => {
           save();
         } : null,
         lock: closed ? SA.Config.text('league_commercial_closed') : null,
-        rating: SA.V.stats(car.vehicle).rating, prize, gifts: [], replay: true,
+        rating: carRating, prize, gifts: [], replay: true,
         start: () => {
           if (d !== D || D.battles !== contract || commercialClosed() || D.commercial[tier] !== draw || SA.Camp.crownWins() !== promotions + 3) return;
           const foe = commercialCar(tier, draw);

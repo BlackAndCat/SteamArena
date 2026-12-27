@@ -25,9 +25,26 @@ function guarded(SA, vehicle) {
   return cabins.every(cabin => armor.some(part => part.c >= cabin.c + cabin.w &&
     part.r < cabin.r + cabin.h && part.r + part.h > cabin.r));
 }
+// 只查近期交手的旧签时不应装配整池奇观和传奇车。当前三档都选普通商业车，无须用到这两种车谱。
+function checkRecentSlots(SA) {
+  const { S, V } = SA;
+  const { fromAscii, showpiece } = V, saved = S.d.commercial;
+  try {
+    S.d.commercial = SA.RULES.league.commercial.map(rule => ({
+      slot: rule.stages.length, recent: [rule.stages.length + rule.cars.length], pool: [],
+      offset: 0.2, fraction: 0.5, goalRoll: 0.1,
+    }));
+    V.fromAscii = V.showpiece = () => assert.fail('查询旧签不应构造整车');
+    assert.equal(S.arenaEntries('commercial').length, 3);
+  } finally {
+    V.fromAscii = fromAscii; V.showpiece = showpiece;
+    S.d.commercial = saved;
+  }
+}
 function run() {
   const game = host(), { SA } = game, { S, V } = SA;
   S.arenaEntries('commercial');
+  checkRecentSlots(SA);
   // 跳过教程后的原型机只有枪炮。抽到高难签也不应要求它用普通履带一次撞毁三件。
   for (let i = 0; i < 16; i++) {
     S.d.commercial[0].goalRoll = i / 16;
@@ -39,6 +56,7 @@ function run() {
   for (let tier = 0; tier < 3; tier++) for (let slot = 0; slot < 12; slot++) {
     S.d.commercial[tier] = { slot, pool: [], recent: [], offset: 0.2, fraction: 0.5, goalRoll: 0.1 };
     const offer = S.arenaEntries('commercial')[tier], stats = V.stats(offer.v);
+    assert.equal(offer.rating, stats.rating, '商业赛报价与出战评分不一致');
     assert(stats.canDeploy && !stats.blocked.length && !V.issues(offer.v).length, `商业 ${tier}/${slot} 装配`);
     if (tier || stats.rating >= 110) assert(guarded(SA, offer.v), `商业 ${tier}/${slot} 裸舱`);
     vehicles++;
@@ -68,6 +86,7 @@ function run() {
     for (let tier = 0; tier < 3; tier++) for (let slot = 0; slot < 12; slot++) {
       S.d.commercial[tier] = { slot, pool: [], recent: [], offset: 0.2, fraction: 0.5, goalRoll: 0.1 };
       const entry = S.arenaEntries('commercial')[tier], stats = V.stats(entry.v);
+      assert.equal(entry.rating, stats.rating, '换材料后商业赛评分不一致');
       assert(stats.canDeploy && !stats.blocked.length, `材料${mt} 商业${tier}/${slot}`);
       assert(stats.supply >= stats.demand && SA.Battle.stableVolley(entry.v, stats), `材料${mt} 商业${tier}/${slot} 供能与齐射稳定度`);
       if (tier || mt > 1 || stats.rating >= 110) assert(guarded(SA, entry.v));
