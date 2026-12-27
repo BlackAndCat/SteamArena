@@ -54,12 +54,15 @@ SA.V = (() => {
     for (const pair of list) if (Array.isArray(pair) && pair.length >= 2) out.add(`${pair[0]},${pair[1]}`);
     return out;
   };
+  // 狮心王的预设铲斗只认底盘正前方。底盘必须占满 12 列，车头外的两格仅容纳这件低位挂件。
+  const bucketMount = (v, hull = hullOf(v)) => hull?.id === 'lionheart' ? hullBounds(v, false, hull).c1 + 1 : null;
   const inHull = (v, r, c, id) => {
     const b = hullBounds(v, r >= CH && M[id]?.layer === 'chassis');
     if (r >= b.r0 && r <= b.r1 && c >= b.c0 && c <= b.c1) return true;
     return hullExpandedSet(v).has(`${r},${c}`);
   };
   const boxInHull = (v, r, c, w, h, id) => {
+    if (id === 'bucket' && r === CH && c === bucketMount(v) && fits(r, c, w, h)) return true;
     for (let rr = r; rr < r + h; rr++) for (let cc = c; cc < c + w; cc++) if (!inHull(v, rr, cc, id)) return false;
     return true;
   };
@@ -207,11 +210,18 @@ SA.V = (() => {
       installed.set(id, count - 1);
       return true;
     };
-    const chassisId = preset.chassis;
+    const chassisId = preset.chassis, full = hullMinimums(hull).fullChassis;
     const mountChassis = (cid) => {
       if (!cid || !M[cid]) return false;
-      const f = fp(cid), c = Math.max(0, Math.floor((K.COLS - f.w) / 2)), r = chassisRow(cid);
       if (useInstalled(cid)) return true;
+      const f = fp(cid), r = chassisRow(cid);
+      // 满铺车以底盘包络左边为起点对齐整件。直接居中会在两边各剩半件，无法再接满。
+      const center = Math.max(0, Math.floor((K.COLS - f.w) / 2));
+      let c = center;
+      if (full && cid !== 'biped') {
+        const front = bucketMount(v, hull);
+        c = front != null ? front - f.w : center - (center - hullBounds(v, true).c0) % f.w;
+      }
       const cell = take(cid);
       if (cell && fits(r, c, f.w, f.h)) { mount(v, cell, r, c); return true; }
       if (cell) options?.release?.(cell);
@@ -224,13 +234,15 @@ SA.V = (() => {
         if (!fallback) missing.push({ id: chassisId, count: 1 });
       }
     }
+    // 预设只取首件底盘，须把后续必装的两行留空，避免自动放置的甲或铲斗堵住接头。
+    const floor = full && !bipedOf(v) ? CH : K.ROWS;
     for (const id of preset.modules || []) {
       if (!M[id]) continue;
       if (useInstalled(id)) continue;
       const candidate = take(id);
       if (!candidate) { missing.push({ id, count: 1 }); continue; }
       const f = fp(id), positions = [];
-      for (let r = K.ROWS - f.h; r >= 0; r--)
+      for (let r = (id === 'bucket' ? K.ROWS : floor) - f.h; r >= 0; r--)
         for (let c = 0; c + f.w <= K.COLS; c++) positions.push([r, c]);
       const spot = positions.find(([r, c]) => canPut(v, id, r, c, candidate).fit);
       if (!spot) { options?.release?.(candidate); missing.push({ id, count: 1 }); continue; }
@@ -552,6 +564,7 @@ SA.V = (() => {
       if (hull.chassisMaxCols != null && chassisSpan > hull.chassisMaxCols) issues.push(`底盘跨度超限(${chassisSpan}>${hull.chassisMaxCols})`);
       if (cells.some(x => {
         const b = M[x.cell.id].layer === 'chassis' ? bottom : body;
+        if (x.cell.id === 'bucket' && x.r === CH && x.c === bucketMount(v, hull) && fits(x.r, x.c, x.w, x.h)) return false;
         return x.c < b.c0 || x.c + x.w - 1 > b.c1 || x.r < b.r0 || x.r + x.h - 1 > b.r1;
       })) {
         issues.push(`超出包络(${width}×${height} > ${cols}×${rows})`);

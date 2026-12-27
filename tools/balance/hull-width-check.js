@@ -64,5 +64,37 @@ function check(hull, chassis) {
   assert(!V.stats(incomplete).canDeploy, '未铺满底盘也能出战');
 }
 for (const h of ['nelson', 'victoria']) for (const c of ['track', 'quad']) check(h, c);
+// 预设只取一件底盘。高阶车须能沿现有首件继续铺满，不能先拆掉预设的甲、铲斗或底盘重装。
+function extendPreset(hull, chassis) {
+  const v = V.create('校验', hull), width = SA.fp(chassis).w;
+  const need = V.hullMinimums(S.hullInfo(hull)).minChassisCols, left = (SA.K.COLS - need) / 2;
+  const { missing } = V.applyHullPreset(v, hull, { take: id =>
+    SA.MODULES[id].layer !== 'chassis' || id === chassis ? SA.newCell(id, SA.buyMt(id)) : null });
+  assert.equal(missing.length, 0, '预设件不能因底盘预留而丢失 ' + hull + '/' + chassis);
+  const c0 = SA.StageCars.cellsOf(v).find(x => x[3] === chassis)[2];
+  assert.equal((c0 - left) % width, 0, '预设首件未与满铺位置对齐 ' + hull + '/' + chassis);
+  const add = c => {
+    const result = V.place(v, chassis, 10, c, SA.buyMt(chassis));
+    assert(result.ok, [hull, chassis, c, result.reason].join(' '));
+  };
+  for (let c = c0 - width; c >= left; c -= width) add(c);
+  for (let c = c0 + width; c < left + need; c += width) add(c);
+  assert.equal(SA.StageCars.cellsOf(v).filter(x => x[3] === chassis).length * width, need);
+  if (hull === 'lionheart') {
+    // 铲斗只能挂在底盘的正前方。不能借挂位额外增加底盘、装甲、撞锤或免费的上装格。
+    assert.equal(v.body[10][14]?.id, 'bucket');
+    assert(!V.stats(v).canDeploy, '铲斗不得替代第二台锅炉和不足的装甲');
+    for (const [r, c, id] of [[6, 8, 'boiler'], [7, 6, 'plate'], [7, 7, 'plate']]) {
+      assert(V.place(v, id, r, c, SA.buyMt(id)).ok);
+    }
+    assert(V.stats(v).canDeploy && V.checkHullStrict(v).ok && !V.blockedList(v).length);
+    assert(!V.boxInHull(v, 9, 14, 2, 2, 'bucket'));
+    for (const id of ['track', 'armor_heavy', 'piston']) assert(!V.boxInHull(v, 10, 14, 2, 2, id));
+    assert(!V.hullExpandCandidates(v).some(([r]) => r >= 10));
+  } else if (need === 12) assert(!V.boxInHull(v, 10, 14, 2, 2, 'bucket'));
+}
+for (const h of ['royal_sovereign', 'agincourt', 'hadrian', 'lionheart', 'faraday', 'nelson', 'victoria', 'great_eastern', 'brunel']) {
+  for (const c of ['track', 'quad']) extendPreset(h, c);
+}
 assert(!V.inHull(V.create('校验', 'royal_sovereign'), 10, 0), '普通车体底盘边界被放宽');
-console.log('满宽履带与四足装配、换车恢复、上装与缺底盘限制检查通过');
+console.log('满宽履带与四足装配、预设续接、狮心王铲斗、换车恢复与越界限制检查通过');

@@ -4811,7 +4811,11 @@ SA.Editor = (() => {
       const bw = (b.c1 - b.c0 + 1) * C, bh = (b.r1 - b.r0 + 1) * C;
       const gx0 = PADX, gy0 = 0, gw = K.COLS * C, gh = K.ROWS * C;
       // 底盘两端可以伸出上装包络。遮罩、边框和标尺都沿实际可装区域收边。
-      const left = PADX + bottom.c0 * C, right = PADX + (bottom.c1 + 1) * C;
+      const left = PADX + bottom.c0 * C;
+      // 专用铲斗挂位只延长底部轮廓，底盘标尺和上装的付费格仍取原边界。
+      const bucket = SA.fp('bucket');
+      const extra = SA.V.boxInHull(v, K.ROWS - bucket.h, bottom.c1 + 1, bucket.w, bucket.h, 'bucket') ? bucket.w : 0;
+      const right = PADX + (bottom.c1 + 1 + extra) * C;
       const wide = left < bx0 || right > bx0 + bw;
       const ledge = wide ? (K.ROWS - 2) * C : by0 + bh;
       g.save();
@@ -4820,6 +4824,8 @@ SA.Editor = (() => {
       if (by0 > gy0) g.fillRect(gx0, gy0, gw, by0 - gy0);
       if (bx0 > gx0) g.fillRect(gx0, by0, bx0 - gx0, ledge - by0);
       if (bx0 + bw < gx0 + gw) g.fillRect(bx0 + bw, by0, gx0 + gw - (bx0 + bw), ledge - by0);
+      if (wide && left > gx0) g.fillRect(gx0, ledge, left - gx0, by0 + bh - ledge);
+      if (wide && right < gx0 + gw) g.fillRect(right, ledge, gx0 + gw - right, by0 + bh - ledge);
       if (by0 + bh < gy0 + gh) g.fillRect(gx0, by0 + bh, gw, gy0 + gh - (by0 + bh));
       // 维多利亚黄铜双层虚线包络框
       g.beginPath();
