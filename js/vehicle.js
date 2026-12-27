@@ -1642,6 +1642,8 @@ SA.V = (() => {
     if (bb.steamSupply) s.supply *= (1 + bb.steamSupply);
     if (bb.coolRate) { s.cool *= (1 + bb.coolRate); s.dryCool *= (1 + bb.coolRate); }
     if (bb.aimRate) s.aimSpeed *= (1 + bb.aimRate);
+    s.coalUseMul = Math.max(0.5, 1 + (bb.coalUse || 0));
+    s.waterUseMul = Math.max(0.5, 1 + (bb.waterUse || 0));
     if (bb.allHp || bb.armorHp || bb.coreHp || bb.chassisHp) {
       let adjMaxHp = 0, adjHp = 0;
       each(v, (cell) => {
@@ -1727,8 +1729,9 @@ SA.V = (() => {
     s.heatMax = SA.Phys.heatMax(s.dryWeight);
     s.boilerHeat = s.heatRate * s.heatMul * Math.max(0.3, util);
     s.heatGen = s.boilerHeat + weaponHeat;
+    const effWaterSave = s.waterSave * (s.waterUseMul || 1);
     const thermalInput = { water: s.water, shaftKw: Math.min(s.supply, s.demand), heatKw: s.boilerHeat,
-      weaponKw: weaponHeat, cool: s.cool, dryCool: s.dryCool, waterSave: s.waterSave,
+      weaponKw: weaponHeat, cool: s.cool, dryCool: s.dryCool, waterSave: effWaterSave,
       capacity: s.heatCapacity, idleHeat: SA.K.IDLE_HEAT, dissipate: SA.K.DISSIPATE, coolFull: SA.K.COOL_FULL,
       // 固定字段顺序同时构成缓存键；热调参数变更后不复用上一组流量的预测。
       waterFlow: SA.K.WATER_FLOW, waterHeatPerL: SA.K.WATER_HEAT_PER_L, waterSoftLimit: SA.K.WATER_SOFT_LIMIT };
@@ -1741,7 +1744,7 @@ SA.V = (() => {
         thermalCounters[predicted.source === 'gpu' ? 'gpuCacheHits' : 'cpuCacheHits']++;
       }
       s.overheat = predicted ? predicted.time :
-        overheatTime(weaponHeat, s.cool, s.water, s.dryCool, s.waterSave, s.heatCapacity, thermalInput.shaftKw, s.boilerHeat, thermalInput);
+        overheatTime(weaponHeat, s.cool, s.water, s.dryCool, effWaterSave, s.heatCapacity, thermalInput.shaftKw, s.boilerHeat, thermalInput);
       if (!predicted && key) writeThermalCache(key, { time: s.overheat, source: 'cpu' });
       s.rating = Math.round(baseHpForRating / 12 + baseDps * 5 + baseSalvoDps * 0.8 + baseSplashDps + s.heatDps / 25 + s.tether + s.store * 0.014 + baseDryCoolForRating * 0.16 + (1 - s.waterSave) * 120 + baseEvadeForRating * 60 + s.rams * 15 + Math.min(s.overheat, 120) / 4);
     }

@@ -607,7 +607,7 @@ SA.Arena = (() => {
   };
   // 赛单和海报共用同一张轮廓。只给副本的不透明像素上墨，保留炮管、履带与镂空。
   function carArt(v, met, key = 'arena-poster') {
-    const X = SA.PX, src = X.trim(SA.SPR.renderVehicle(v, { key, t: 0, heat: 0.45, water: 0.8 }));
+    const X = SA.PX, src = X.trim(SA.SPR.renderVehicle(v, { key, t: 0, heat: 0.45, water: 0.8, sponsorLevel: v === SA.S?.d?.vehicle ? (SA.UI?.sponsorPaintLevel?.() || 0) : 0 }));
     if (met) return src;
     const ink = X.C(src.width, src.height);
     ink.g.drawImage(src, 0, 0);

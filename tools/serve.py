@@ -27,6 +27,8 @@ STAGE_BUDGET_GROWTH = 1.2
 MODULES_FILE = os.path.join(CONFIG_ROOT, 'modules.json')
 HULLS_FILE = os.path.join(CONFIG_ROOT, 'hulls.json')
 RULES_FILE = os.path.join(CONFIG_ROOT, 'rules.json')
+UI_FILE = os.path.join(CONFIG_ROOT, 'ui.json')
+LANG_EN_FILE = os.path.join(CONFIG_ROOT, 'lang-en.json')
 TEXT_FILE = os.path.join(CONFIG_ROOT, 'text.json')
 MIGRATION_STATE = os.path.join(ROOT, 'tools', '.config-migration-state.json')
 MODULE_SCHEMA_FILE = os.path.join(ROOT, 'tools', 'module-editor-schema.js')
@@ -152,12 +154,36 @@ def _module_descriptions():
     return {'items': rows}
 
 
+ESCAPE_CAT_BY_KEY = {
+    'battle_escape_c21': 'escape_any', 'battle_escape_c22': 'escape_solo', 'battle_escape_c23': 'escape_crew',
+    'battle_escape_c24': 'escape_any', 'battle_escape_c25': 'escape_crew', 'battle_escape_c26': 'escape_any',
+    'battle_escape_c27': 'escape_crew', 'battle_escape_c28': 'escape_any', 'battle_escape_c29': 'escape_any',
+    'battle_escape_c30': 'escape_poor', 'battle_escape_c31': 'escape_poor', 'battle_escape_c32': 'escape_poor',
+    'battle_escape_c33': 'escape_poor', 'battle_escape_c34': 'escape_solo', 'battle_escape_c35': 'escape_poor',
+    'battle_escape_c36': 'escape_poor', 'battle_escape_c37': 'escape_poor', 'battle_escape_c38': 'escape_poor',
+    'battle_escape_c39': 'escape_poor', 'battle_escape_c40': 'escape_any', 'battle_escape_c41': 'escape_any',
+    'battle_escape_c42': 'escape_noble', 'battle_escape_c43': 'escape_any', 'battle_escape_c44': 'escape_noble',
+    'battle_escape_c45': 'escape_noble', 'battle_escape_c46': 'escape_noble', 'battle_escape_c47': 'escape_noble',
+    'battle_escape_c48': 'escape_noble', 'battle_escape_c49': 'escape_noble', 'battle_escape_c50': 'escape_crew',
+    'battle_escape_c51': 'escape_any', 'battle_escape_c52': 'escape_any', 'battle_escape_c53': 'escape_crew',
+    'battle_escape_c54': 'escape_crew', 'battle_escape_c55': 'escape_any', 'battle_escape_c56': 'escape_friendly',
+    'battle_escape_c57': 'escape_solo', 'battle_escape_c58': 'escape_any', 'battle_escape_c59': 'escape_solo',
+    'battle_escape_c60': 'escape_solo',
+}
+
+
+def _natural_key(text):
+    return [int(p) if p.isdigit() else p for p in re.split(r'(\d+)', text)]
+
+
 def _copy_catalog():
-    """统一文案工作台目录：零部件与材料、专属唯一件、车体架构、工坊技能树。"""
+    """统一文案工作台目录：零部件与材料、专属唯一件、车体架构、工坊技能树、战败爆车发言。"""
     mods = _json_file(MODULES_FILE)
     hulls = _json_file(HULLS_FILE)
     rules = _json_file(RULES_FILE)
     content = _json_file(CONTENT_FILE)
+    ui_data = _json_file(UI_FILE)
+    en_data = _json_file(LANG_EN_FILE) if os.path.isfile(LANG_EN_FILE) else {}
     defaults = mods.get('factory', {}).get('MODULES', {})
 
     modules_list = []
@@ -199,6 +225,17 @@ def _copy_catalog():
             'cat': 'quad_variant',
             'desc': v.get('desc', ''),
             'original': '',
+            'bonuses': v.get('bonuses') or {},
+        })
+    for v in mods.get('TRACK_VARIANTS') or []:
+        uniques_list.append({
+            'kind': 'track_variant',
+            'id': v['key'],
+            'name': v.get('name', v['key']),
+            'cat': 'track_variant',
+            'desc': v.get('desc', ''),
+            'original': '',
+            'minCount': v.get('minCount') or 0,
             'bonuses': v.get('bonuses') or {},
         })
     for line in content.get('SIDE_LINES') or []:
@@ -253,12 +290,28 @@ def _copy_catalog():
                 },
             })
 
+    escapes_list = []
+    ui_msgs = ui_data.get('messages') or {}
+    en_msgs = en_data.get('messages') or {}
+    escape_keys = sorted((k for k in ui_msgs if k.startswith('battle_escape_')), key=_natural_key)
+    for idx, key in enumerate(escape_keys, 1):
+        escapes_list.append({
+            'kind': 'escape',
+            'id': key,
+            'name': f'爆车发言 #{idx:02d}',
+            'cat': ESCAPE_CAT_BY_KEY.get(key, 'escape_any'),
+            'desc': ui_msgs.get(key, ''),
+            'original': '',
+            'enRef': en_msgs.get(key, ''),
+        })
+
     return {
         'tabs': {
             'modules': modules_list,
             'uniques': uniques_list,
             'hulls': hulls_list,
             'skills': skills_list,
+            'escapes': escapes_list,
         }
     }
 
@@ -572,6 +625,19 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 target[field_key] = desc
                 _write_json(MODULES_FILE, data)
                 return {'id': item_id, 'file': 'config/modules.json'}
+            if kind == 'track_variant':
+                data = _json_file(MODULES_FILE)
+                target = next((v for v in (data.get('TRACK_VARIANTS') or []) if v.get('key') == item_id), None)
+                if not target:
+                    raise ValueError('履带变体 ID 不存在')
+                cur = target.get(field_key, '')
+                if cur == desc:
+                    return {'id': item_id, 'file': 'config/modules.json'}
+                if cur != expected:
+                    raise DescriptionConflict(cur)
+                target[field_key] = desc
+                _write_json(MODULES_FILE, data)
+                return {'id': item_id, 'file': 'config/modules.json'}
             if kind == 'trophy':
                 data = _json_file(CONTENT_FILE)
                 target = None
@@ -624,6 +690,21 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 target[tf] = desc
                 _write_json(RULES_FILE, data)
                 return {'id': item_id, 'file': 'config/rules.json'}
+            if kind == 'escape':
+                if not item_id.startswith('battle_escape_'):
+                    raise ValueError('爆车发言键名不合法')
+                data = _json_file(UI_FILE)
+                msgs = data.get('messages')
+                if not isinstance(msgs, dict) or item_id not in msgs:
+                    raise ValueError('爆车发言条目不存在')
+                cur = msgs.get(item_id, '')
+                if cur == desc:
+                    return {'id': item_id, 'file': 'config/ui.json'}
+                if cur != expected:
+                    raise DescriptionConflict(cur)
+                msgs[item_id] = desc
+                _write_json(UI_FILE, data)
+                return {'id': item_id, 'file': 'config/ui.json'}
         raise ValueError('不支持的文案类型')
 
     def _save_battle_speed(self, payload):

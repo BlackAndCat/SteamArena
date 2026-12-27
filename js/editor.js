@@ -2636,7 +2636,8 @@ SA.Editor = (() => {
         for (const [bk, bv] of Object.entries(v.bonuses || {})) {
           const line = SA.RulesText?.formatBonusLines?.({ [bk]: bv }, en ? 'en' : 'zh')?.[0];
           if (!line) continue;
-          if (bv < 0) conTags.push(line);
+          const isCon = (bk === 'coalUse' || bk === 'waterUse') ? bv > 0 : bv < 0;
+          if (isCon) conTags.push(line);
           else proTags.push(line);
         }
 
@@ -2670,6 +2671,10 @@ SA.Editor = (() => {
           (proTags.length || conTags.length) ? h('div', { class: 'chup-card-bonuses' },
             ...proTags.map(b => h('span', { class: 'chup-pro' }, `✦ ${b}`)),
             ...conTags.map(b => h('span', { class: 'chup-con' }, `▾ ${b}`))) : null,
+          (!en && v.mechDesc) ? h('div', { class: 'chup-card-mech' }, v.mechDesc) : null,
+          (en ? (v.descEn || v.desc || v.mechDesc) : v.desc)
+            ? h('div', { class: 'chup-card-desc' }, en ? (v.descEn || v.desc || v.mechDesc) : v.desc)
+            : null,
           h('div', { class: 'chup-card-foot' },
             isActive ? (en ? 'ACTIVE' : '当前使用') : !v.unlocked ? (en ? v.unlockHintEn : v.unlockHint) : !plan.ok ? (plan.why || (en ? 'Unavailable' : '暂不满足条件')) : (en ? 'Free Switch' : '免费切换'))));
       }
@@ -2860,10 +2865,16 @@ SA.Editor = (() => {
                   h('div', { class: 'hsm-bonus-list' }, ...minTags.map(tag => h('span', { class: 'hsm-bonus-tag' }, `▪ ${tag}`)))) : null;
               })(),
               (() => {
-                const bonusLines = SA.RulesText?.formatBonusLines?.(hull.bonuses, en ? 'en' : 'zh') || [];
-                return bonusLines.length ? h('div', { class: 'hsm-pane hsm-bonus-pane' },
+                const tags = [];
+                for (const [bk, bv] of Object.entries(hull.bonuses || {})) {
+                  const line = SA.RulesText?.formatBonusLines?.({ [bk]: bv }, en ? 'en' : 'zh')?.[0];
+                  if (!line) continue;
+                  const isCon = (bk === 'coalUse' || bk === 'waterUse') ? bv > 0 : bv < 0;
+                  tags.push({ line, isCon });
+                }
+                return tags.length ? h('div', { class: 'hsm-pane hsm-bonus-pane' },
                   h('div', { class: 'hsm-pane-lb' }, en ? 'Hull Doctrine Bonuses' : '车体流派加成'),
-                  h('div', { class: 'hsm-bonus-list' }, ...bonusLines.map(line => h('span', { class: 'hsm-bonus-tag' }, `✦ ${line}`)))) : null;
+                  h('div', { class: 'hsm-bonus-list' }, ...tags.map(t => h('span', { class: `hsm-bonus-tag${t.isCon ? ' is-con' : ''}` }, `${t.isCon ? '▾' : '✦'} ${t.line}`)))) : null;
               })(),
               hull.desc ? h('div', { class: 'hsm-pane hsm-desc-pane' },
                 h('div', { class: 'hsm-pane-lb' }, en ? 'Engineering Notes' : '架构简介'),
@@ -3495,14 +3506,14 @@ SA.Editor = (() => {
     const trait = traitId ? armorTraitMeta(traitId) : null;
     const uniqueRule = SA.uniqueRule?.(cell);
     const cvKey = SA.chassisVariantKey?.(cell);
-    const variant = cvKey ? (SA.LEG_VARIANTS || []).find(x => x.key === cvKey)
-      : uniqueRule?.key ? (SA.LEG_VARIANTS || []).find(x => x.key === uniqueRule.key)
-      : (cell?.look ? (SA.LEG_VARIANTS || []).find(x => x.id === id && x.look === cell.look) : null);
+    const variant = (cvKey ? SA.chassisVariantInfo?.(cvKey) : null)
+      || (uniqueRule?.key ? SA.chassisVariantInfo?.(uniqueRule.key) : null)
+      || (cell?.look ? (id === 'track' ? (SA.TRACK_VARIANTS || []) : (SA.LEG_VARIANTS || [])).find(x => x.id === id && x.look === cell.look) : null);
     const variantBonuses = variant?.bonuses && SA.RulesText?.formatBonusLines
       ? SA.RulesText.formatBonusLines(variant.bonuses, en ? 'en' : 'zh')
       : [];
-    const displayDesc = variant?.desc || uniqueRule?.desc || m.desc;
-    const mechNote = uniqueRule?.mechDesc || m.mechDesc || '';
+    const displayDesc = (en && variant?.descEn) ? variant.descEn : (variant?.desc || uniqueRule?.desc || m.desc);
+    const mechNote = variant?.mechDesc || uniqueRule?.mechDesc || m.mechDesc || '';
     const role = trait ? `${trait.pro}（${trait.con}）`.replace('（', en ? ' (' : '（').replace('）', en ? ')' : '）') : modRoleText(id, m);
     const rows = modCoreRows(id, mt, cell);
     const wSizeTxt = SA.weaponSizeLabel?.(id) || '';
@@ -4601,6 +4612,7 @@ SA.Editor = (() => {
       key: 'editor', t, heat: 0.35, water: 1, showWrecks: true,
       dimBody: st.layer === 'side', dimCell: drag && drag.layer === 'body' ? drag : null,
       ghostLegs: !!(st.sel || drag),   // 正在摆放 / 拖动：四足的腿半透明，底盘两侧的格子看得清
+      sponsorLevel: !stageWorkbench() ? (SA.UI?.sponsorPaintLevel?.() || 0) : 0,
     };
     const vc = SA.SPR.renderVehicle(v, opts), whole = wholePreview();
     const moved = whole && whole.ok && whole.dc !== 0;

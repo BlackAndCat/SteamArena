@@ -290,3 +290,5 @@ SA.BUILD_VIS += '+roller-belt-drive-4cell-3cell-wheels-blueprint-zone'; // 重�
 SA.BUILD_VIS += '+roller-single-3cell-toothed-concentric-wheel'; // 重制蒸汽压路巨滚为前部单一3格高硬朗12齿齿轮大轮（多层简洁同心圆盘面+中心圆点，取消密集辐条、传动带与彩灯感小凸点），后段履带统一为双实心同心圆重载履带。
 SA.BUILD_VIS += '+dynamic-hull-load-breakdown-ui'; // 车间载重悬浮提示、车体详情芯片与底盘悬浮属性同步展示黄铜基准承重、底盘材质承重倍率与技能承重加成明细。
 SA.BUILD_VIS += '+hull-minimum-quota-modal-display'; // 车体框架详情弹窗新增「最低编制下限」区块及当前构筑达标/未达标实时状态提示。
+SA.BUILD_VIS += '+chassis-variant-flavor-cards-giant-egg-victorian-sponsor'; // 底盘改装卡片与悬停纸条实装四足/履带变体风味与机制说明；新增巨炮终结举白旗镜像彩蛋、多车员逐舱跳车与面对面斗嘴演出、以及维多利亚赞助商像素油漆贴图与开关。
+SA.BUILD_VIS += '+release-notice-20261227-1'; // 同步 2026-12-27.1 版本公告，汇总自昨晚 2026-12-26.2 以来跨会话全部底盘改装、车体流派、煤水锅炉水箱、经济材质、演出彩蛋、车间音乐与修复。

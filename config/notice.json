@@ -1,29 +1,37 @@
 {
-  "version": "2026-12-26.2",
+  "version": "2026-12-27.1",
   "title": {
     "zh-CN": "版本公告",
     "en": "Release Notes"
   },
   "items": {
     "zh-CN": [
-      "新增猫窝与「猫猫模式」开关：你现在可以选择残忍地把猫赶出你的工作室，或者给它买点猫窝安顿下来。",
-      "新增银行还贷功能，方便随时清偿贷款。",
-      "修正了 Boss 护盾的显示问题，优化受击护盾视觉反馈。",
-      "重做 Boss 战顶部超长血条 UI，下移避开顶部界面重合，并精简多余文字说明。",
-      "修复了火炮射界检查中「大炮叠小炮」的遮挡漏判问题。",
-      "修复了自动生成车辆将铁装甲/甲片贴到履带上、以及将直射火炮装到车尾的合规性问题。",
-      "修复了圣堂压力核心等独特 Boss 物品可以重复获取并安装多件的问题，并自动清理旧存档多余件、全额退还英镑。",
-      "修复了通关与高阶车体阶段商业赛刷出过于简单对手的问题：已击败的冠军赛与精英赛名车加入随机池，按车体阶位匹配对手并克制强化。"
+      "底盘改装大翻新：履带与四足分立升级，新增 5 款独立像素外观的免费履带分支（轻骑突击轮、炮台驻锄、阿基米德螺旋筒、菱形越壕巨履、三格高齿轮「蒸汽压路巨滚」），全部 9 款专属四足随材质进度解锁；取消加固裙板，改为全履带一键升降材、免费切换分支与新装自动同型。",
+      "实装全量 19 款车体架构与全部专属底盘的流派特性加成及风味文案，车体承重改为随底盘材质与技能动态提升，并新增各阶车体「最低编制下限」，告别大车体摆迷你车逃课。",
+      "新增履带分支与车体的差异化煤水消耗倍率：轻型突击车更省煤水，重型巨履与帝国巨舰最高可达 3 倍煤耗，实时影响战中冷却续航与战后补给。",
+      "重做三款常规锅炉的动力密度，大锅炉体积越大出力越澎湃，告别堆叠小锅炉；同时强化水箱尺寸密度与材质扩容曲线，高阶材质水箱最高可装 3 倍冷却用水。",
+      "材质与经济体系重整：开放全部 Boss 与支线唯一件升材；以太合金（6 阶）封顶并自动为旧档 7 阶件退还以太结晶；乌兹钢与以太部件支持一键降级返料且通关前防误售；材料商店重构为三轨平滑限购（通关后无限买），移除无用的「空间扩建师」技能并全额退还技能点。",
+      "新增战斗演出彩蛋：使用巨炮打出致命一击摧毁敌车时，将触发对手爬出残骸举白旗落寞离场的序战镜像彩蛋；多人驾驶舱现已支持阶段性逐舱跳车逃跑，以及双人/多人举白旗面对面斗嘴。",
+      "新增 40 条按对手类型（穷车、贵族豪车、多人车组、单人车手、友谊赛等）精准触发的战败爆车台词。",
+      "「赛场赞助」技能新增维多利亚广告涂装彩蛋：点亮该技能后，车体无侧挂件的大片装甲与水箱会逐渐出现粗犷的复古像素广告油漆；可在右上角设置通过「维多利亚赞助商」开关随时启闭。",
+      "车间新增 4 首风格各异的轻松背景音乐，组成 6 曲洗牌轮换播单，每次进入车间自动换曲缓解听觉疲劳。",
+      "纯代码像素重绘五级维多利亚皇家盾徽与火漆御印，并为巡机轻炮绘制独立纤瘦高脚像素炮身。",
+      "修复了车体在战斗右对齐时丢失车体编号导致车体流派加成未在实战生效的深层 Bug。",
+      "补齐各界面银行/还款快捷入口，修复还贷弹窗崩溃与车间草稿覆盖还贷的问题；增强早期旧档兼容防崩，并优化首屏加载进度条与慢网重试体验。"
     ],
     "en": [
-      "Added Cat Beds and a Cat Mode toggle: you can now cruelly banish cats from your workshop, or buy them cozy cat beds.",
-      "Added Bank Loan Repayment so you can pay off your debt anytime.",
-      "Fixed Boss shield display bugs and refined reactive shield visual feedback.",
-      "Redesigned the Boss top health bar UI: repositioned cleanly below the top HUD with a sleek, uncluttered full-width bar.",
-      "Fixed cannon firing-arc clearance where small guns could stack in front of larger cannons without triggering occlusion.",
-      "Fixed auto-generated vehicles slapping armor plates onto track rows or mounting direct-fire cannons at the rear.",
-      "Fixed unique Boss items (such as the Cathedral Pressure Core) being obtainable and mountable in multiples; duplicate legacy copies are automatically cleaned up with full pound refunds.",
-      "Fixed Commercial Matches spawning overly weak opponents for endgame and high-tier hulls: beaten Champion and Elite vehicles now enter the pool with matched hull tiers and restrained scaling."
+      "Chassis Refit Overhaul: Tracks and Quads now have separate refit trees, adding 5 free Track variants with distinct pixel silhouettes (Assault Wheels, Artillery Spades, Archimedes Screw Drive, Rhomboid Trench Treads, and the 3-cell-tall toothed Colossus Steamroller), while all 9 unique Quads unlock smoothly with material progression. Removed skirt reinforcements in favor of one-click track-wide material upgrades/downgrades, free variant switching, and auto-matching newly placed parts.",
+      "Implemented full doctrine bonuses and flavor lore across all 19 hulls and unique chassis variants. Hull load capacity now scales dynamically with chassis material and skills, and tiered Minimum Build Quotas prevent tiny cheese builds inside huge hulls.",
+      "Added differentiated coal and cooling-water usage multipliers across track variants and hulls: nimble builds run lean, while massive treads and dreadnought hulls can burn up to 3x coal, directly impacting battle endurance and post-match resupply.",
+      "Rebalanced all three standard boilers so larger boilers deliver significantly higher power density per cell instead of stacking small boilers; water tanks also scale in both size density and material capacity (up to 3x water at Aether Alloy).",
+      "Material & Economy Overhaul: All Boss and side-quest uniques can now be upgraded; Aether Alloy (Tier 6) is now the cap with automatic crystal refunds for legacy Tier 7 items; Wootz and Aether parts support one-click downgrade material refunds and pre-clear anti-sell protection; the Material Shop now uses smooth three-track quotas (unlimited after clearing the final boss); removed the obsolete Space Expansion skill with full point refunds.",
+      "New Battle Easter Eggs & Crew Animations: Finishing an enemy with a Giant Cannon triggers a mirror-image white-flag surrender walk-off; multi-crew cockpits now bail out per destroyed cabin and bicker face-to-face when raising the white flag.",
+      "Added 40 defeat bailout barks tailored by opponent archetype (budget rigs, noble luxury cars, multi-crew teams, solo pilots, and friendly duels).",
+      "Arena Sponsorship Paint Easter Egg: Unlocking Arena Sponsorship gradually paints gaudy vintage pixel ads onto bare armor plates and water tanks without side attachments, toggleable anytime via 'Victorian Sponsors' in Settings.",
+      "Added 4 relaxed new workshop BGM tracks for a 6-track shuffle playlist that rotates on every workshop visit.",
+      "Redrew all five Victorian Royal Crests and wax seals in crisp code-rendered pixel art, and gave the Patrol Light Cannon its own slender high-mount sprite.",
+      "Fixed a deep combat bug where right-aligning a vehicle into battle dropped its hull ID, preventing hull doctrine bonuses from applying in combat.",
+      "Added quick Bank/Repayment access across all screens, fixed bank repayment crashes and workshop draft overwrites, improved legacy save recovery, and upgraded startup loading progress and retry handling."
     ]
   }
 }

@@ -1060,7 +1060,7 @@ SA.S = (() => {
         if (node && typeof val === 'number' && val > 0) {
           d.upgrades[branch][id] = Math.min(node.maxLv || 5, Math.floor(val));
         } else {
-          refundedLegacy += 1;
+          refundedLegacy += typeof val === 'number' && val > 0 ? Math.floor(val) : 1;
         }
       }
     }
@@ -2157,11 +2157,13 @@ SA.S = (() => {
       chargedReplays.add(res.opts);
     }
     const stock = d.supplies ||= { coal: 0, water: 0, charge: 0 };
-    const coal = Math.min(1 - stock.coal, used.fuel / Math.max(1, used.bunker));
+    const fuelRatio = used.fuel / Math.max(1, used.bunker);
+    const coal = Math.min(1 - stock.coal, fuelRatio);
     const water = Math.min(1 - stock.water, used.water / Math.max(1, used.tank));
     stock.coal += coal;
     stock.water += water;
-    stock.charge = Math.min(50, stock.charge + coal * (used.bunker / 1120) ** 1.45 + water * used.tank / 28);
+    const billedFuel = Math.min(3.5, Math.max(coal, fuelRatio));
+    stock.charge = Math.min(120, stock.charge + billedFuel * (used.bunker / 1120) ** 1.45 + water * used.tank / 28);
   }
   // 赛会把报废件拖回车间时只做应急固定。保留一点耐久，没钱也能带伤再战。
   function raceDamage(res) {

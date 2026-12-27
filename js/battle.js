@@ -270,6 +270,8 @@ SA.Battle = (() => {
     const aimRate = (1 + Math.min(1.5, Math.max(0, playerUpgrade('aimRate')))) * (1 + (bb.aimRate || 0));
     const steamSupply = (1 + Math.min(0.9, Math.max(0, playerUpgrade('steamSupply')))) * (1 + (bb.steamSupply || 0));
     const coolRate = (1 + Math.min(0.9, Math.max(0, playerUpgrade('coolRate')))) * (1 + (bb.coolRate || 0));
+    s.coalUseMul = Math.max(0.5, 1 + (bb.coalUse || 0));
+    s.waterUseMul = Math.max(0.5, 1 + (bb.waterUse || 0));
     supply *= steamSupply;
     cool *= coolRate;
     dryCool *= coolRate;
@@ -1167,7 +1169,7 @@ SA.Battle = (() => {
   // 视觉事件总线：战斗逻辑提交事件，画面层负责画出粒子和飘字。
   function emit(type, data = {}) {
     // 诊断只订阅战斗事实，不记录粒子、飘字等高频表现。普通模拟和真人对局均不安装回调。
-    if (B.onEvent && (type === 'fire' || type === 'impact' || type === 'ricochet' || type === 'ram' || type === 'hit' || type === 'break' || type === 'final' || type === 'frame' || type === 'flatten' || type === 'nearMiss' || type === 'salvo' || type === 'ovation' || type === 'boss_shield_hit' || type === 'boss_shield_break' || type === 'boss_collapse' || type === 'vent_burst' || type === 'surge_burst'))
+    if (B.onEvent && (type === 'fire' || type === 'impact' || type === 'ricochet' || type === 'ram' || type === 'hit' || type === 'break' || type === 'final' || type === 'frame' || type === 'flatten' || type === 'nearMiss' || type === 'salvo' || type === 'ovation' || type === 'boss_shield_hit' || type === 'boss_shield_break' || type === 'boss_collapse' || type === 'vent_burst' || type === 'surge_burst' || type === 'giantFinisher'))
       B.onEvent(type, data, B.t);
     if (type === 'part' || type === 'text') { if (!B.headless && view) view.emit(type, data); return; }
     if (type === 'boom') {
@@ -2868,7 +2870,7 @@ SA.Battle = (() => {
       weaponKw: s.mistAmbientKw || 0,
       cool: s.cool * (1 - (T.MIST_COOL_CUT ?? 0.45) * mist),
       dryCool: s.dryCool * (1 - (T.MIST_DRY_COOL_CUT ?? 0.4) * mist),
-      waterSave: s.waterSave, capacity: s.heatCapacity,
+      waterSave: s.waterSave * (s.waterUseMul || 1), capacity: s.heatCapacity,
     };
     const result = SA.Phys.thermalStep(s.heat, s.water, dt, s.thermalIdleInput);
     // 等玩家摸索操作时不消耗双方冷却资源，防止放下手机后还没开炮就烧毁锅炉。
@@ -2877,7 +2879,7 @@ SA.Battle = (() => {
       // 只累计热循环实际带走的能量，打掉水罐时溢出的水并没有降温。
       s.waterCooled += result.cooled;
       if (s.bunker && !B.ending && s === B.p) {
-        s.fuelUsed = (s.fuelUsed || 0) + (s.thermalIdleInput.heatKw + result.shaftKw) * dt;
+        s.fuelUsed = (s.fuelUsed || 0) + (s.thermalIdleInput.heatKw + result.shaftKw) * (s.coalUseMul || 1) * dt;
         s.waterUsed = (s.waterUsed || 0) + Math.max(0, waterBeforeCooling - result.water);
       }
     }
@@ -4289,6 +4291,8 @@ SA.Battle = (() => {
           const broken = burst ? [] : null;
           const before = B.trial?.arenaShow && sh.from === B.p && !sh.to.dead && direct.sourceId === 'cannon_heavy'
             ? { dealt: B.p.dealt, destroyed: B.p.events.destroyed, quitting: !!quitReason(sh.to, B.p), helpless: helpless(sh.to) } : null;
+          // 仅在玩家巨炮命中存活敌主车时记一次事件判断，避免每帧扫描武器或状态。
+          const giantCheck = !B.opening && sh.from === B.p && sh.to === B.e && direct.sourceId === 'cannon_giant' && !sh.to.dead;
           const loss = damage(sh.to, sh.from, direct, budget, broken);
           shellFollowThrough(sh, direct, budget, loss);
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), car: true, w: sh.weaponCell.id,
@@ -4301,6 +4305,9 @@ SA.Battle = (() => {
               damage(sh.to, sh.from, area, projectileDamage(sh.to, sh.from, area, area.amount, sh.weapon), broken);
             }
             if (broken) for (const part of broken) destroy(sh.to, sh.from, part);
+          }
+          if (giantCheck && sh.to.dead && !B.p.dead && !B.draw) {
+            B.giantKill = { at: B.t, wreckX: (span(sh.to)[0] + span(sh.to)[1]) / 2 };
           }
           if (before) scoreShell(before, direct.strike);
           // 喷火 / 蒸汽喷射的升温效果与伤害分开结算：命中时在受击车前生成滚烫白雾，
@@ -4369,8 +4376,14 @@ SA.Battle = (() => {
             B.ending = 2.6;
             if (B.p.dead) emit('defeat', { reason: B.p.reason });
           } else if (!B.p.dead && B.e.dead) {
-            B.victoryFlag = { at: B.t, anchor: surrenderAnchor(B.e) };
-            B.ending = 5.5;
+            if (B.giantKill && (!B.enemies || B.enemies.length === 1)) {
+              B.giantFinisher = { impact: B.t, wreckX: B.giantKill.wreckX, delay: 1.1 };
+              B.ending = 11.8;
+              emit('giantFinisher', B.giantFinisher);
+            } else {
+              B.victoryFlag = { at: B.t, anchor: surrenderAnchor(B.e) };
+              B.ending = 5.5;
+            }
           } else if (B.p.dead && !B.e.dead && ['campaign', 'side', 'street', 'tournament'].includes(B.opts.mode)) {
             B.defeatFlag = { at: B.t, anchor: surrenderAnchor(B.p) };
             B.ending = 3;
@@ -4393,7 +4406,9 @@ SA.Battle = (() => {
   }
   function shiftVeh(v, k) {
     if (!k) return v;
-    const out = SA.V.create(v.name);
+    const out = SA.V.create(v.name, SA.V.hullOf?.(v)?.id || v.hullId);
+    if (v.hullLegacy) out.hullLegacy = true;
+    if (v.isEnemy) out.isEnemy = true;
     SA.V.each(v, (cell, r, c, layer) => { if (c + k >= 0 && c + k < K.COLS) out[layer][r][c + k] = cell; });
     return out;
   }
@@ -4441,7 +4456,7 @@ SA.Battle = (() => {
     if (s.water !== s.waterMax || s.fuelFactor !== 1) refresh(s);
     s.startSupply = s.supply;
   }
-  const consumption = s => s.bunker ? { fuel: s.fuelUsed || 0, water: s.waterUsed || 0, bunker: s.bunker, tank: s.tank } : null;
+  const consumption = s => s.bunker ? { fuel: s.fuelUsed || 0, water: s.waterUsed || 0, bunker: s.bunker, tank: s.tank, coalMul: s.coalUseMul || 1, waterMul: s.waterUseMul || 1 } : null;
 
   function startState(opts) {
     SA.go('battle');

@@ -828,7 +828,7 @@ SA.BattleView.create = function createBattleView(api) {
     const w = {
       ...item,
       kind,
-      persist: !(B.opening?.impact && item.p),
+      persist: !(B.opening?.impact && item.p) && !(B.giantFinisher && !item.p),
       squash: 0,
       targetSquash: 0,
       crushStage: 0,
@@ -1096,10 +1096,13 @@ SA.BattleView.create = function createBattleView(api) {
     }
     const liveCars = _liveCarsBuf;
     for (const p of feel.wrecks) {
-      // 序战落地后由成堆的残骸接住镜头。飞脱的完整模块要在小手探出时淡去，避免挡住拨板动作。
+      // 序战落地或巨炮终结彩蛋后由成堆残骸接住镜头。飞脱的完整模块要在小手探出时淡去，避免挡住拨板动作。
       if (B.opening?.impact && p.p) {
         p.persist = false;
         p.life = Math.min(p.life, 1.1 - (B.t - B.opening.impact));
+      } else if (B.giantFinisher && !p.p) {
+        p.persist = false;
+        p.life = Math.min(p.life, 1.1 - (B.t - B.giantFinisher.impact));
       }
       // 正常战斗落地残骸永久留在战场地面等待碾压（除非超过上限被标记淘汰）
       if (!B.watching && (!p.down || !p.persist)) p.life -= dt;
@@ -1322,6 +1325,16 @@ SA.BattleView.create = function createBattleView(api) {
         feel.pause = 0.085;
       }
     }
+    if (type === 'break' && !data.p && !data.detached && SA.isCockpit(data.id) && !B.opening && !B.giantFinisher && (!B.trial || B.opts.friendlyId)) {
+      spawnCockpitEscapers(data);
+    }
+    if (type === 'giantFinisher') {
+      if (feel.escapers) feel.escapers.length = 0;
+      if (effectsOn()) {
+        jolt(26, 0.065, 0.52);
+        feel.pause = 0.28;
+      }
+    }
     if (RV && RV.event(type, data)) return;
     // 弹丸按逐件实扣合计，保留不足半点的余量。此类命中的逐格整数通知不再重复绘制。
     if (type === 'hit' && data.strike) collectStrike(data);
@@ -1440,7 +1453,7 @@ SA.BattleView.create = function createBattleView(api) {
     // 判胜后把留场时间交给乡野围观者，按同一节拍回应掌声。场景缓存与开战参数不保存这场的结果。
     // 天空单独抵消追炮镜头的缩放，地面仍严格随战场相机移动。
     const opts = { ...B.opts, skyZoom: B.cam.z };
-    if (BD === 'rural' && B.victoryFlag) opts.cheerAge = B.t - B.victoryFlag.at;
+    if (BD === 'rural' && (B.victoryFlag || B.giantFinisher)) opts.cheerAge = B.t - (B.victoryFlag ? B.victoryFlag.at : B.giantFinisher.impact);
     const cars = _carsBuf;
     cars.length = 0;
     if (B.allies) { for (let i = 0; i < B.allies.length; i++) if (B.allies[i]) cars.push(B.allies[i]); }
@@ -2709,8 +2722,10 @@ SA.BattleView.create = function createBattleView(api) {
     g = dg;
     // 先画纵深较远的车辆，允许同阵营车辆重叠时仍能分辨轮廓。B.p/B.e 继续作为旧 HUD 的默认主车和首敌车。
     const drawCars = _drawCarsBuf;
+    let drawCount = 0;
     for (let index = 0; index < cars.length; index++) {
       const s = cars[index];
+      if (B.giantFinisher && s === B.e) continue;
       const side = s.side || (s === B.p ? 'p' : 'e');
       const depth = s === B.p ? 0 : side === 'p' ? 6 + index * 3 : -4 - index * 3;
       const heldCar = s === B.e ? held : null;
@@ -2718,21 +2733,27 @@ SA.BattleView.create = function createBattleView(api) {
         motion: motionOf(s),
         hideCrew: side === 'e' && opponentLeaving(sur),
         dimSide: !!(B.trial?.arenaShow && aimT && s.occS[aimT.hitR]?.[aimT.hitC]),
+        sponsorLevel: side === 'p' && !B.opening && !B.trial ? (SA.UI?.sponsorPaintLevel?.() || 0) : 0,
         ...(heldCar ? { occ: heldCar.occ } : null),
         ...(sur && ((side === 'p' && s === B.p) || (side === 'e' && s === B.e)) ? { crewExpr: sur.crewExpression } : null),
         ...introCar(s),
       }));
       if (s === B.e) enemyCanvas = cvs;
-      const item = drawCars[index] || (drawCars[index] = {});
+      const item = drawCars[drawCount] || (drawCars[drawCount] = {});
       item.s = s; item.cvs = cvs; item.depth = depth; item.hl = s === B.e && !heldCar ? aimT : null;
+      drawCount++;
     }
-    drawCars.length = cars.length;
+    drawCars.length = drawCount;
     drawCars.sort((a, b) => a.depth - b.depth);
     for (const car of drawCars) { bipedAir(car.s); drawVehicle(car.s, car.cvs, car.hl, Z, car.depth); }
     // 废墟与幸存者在真实地面，置于尚未散去的钢片、烟尘后方。
     if (B.opening?.impact) {
       const { wreckX, impact } = B.opening;
       SA.SPR.openingSurvivor(g, wreckX, groundAt(wreckX), B.t - impact, wreckX - 478, B.opening.outroDuration || 0);
+    } else if (B.giantFinisher) {
+      const { wreckX, impact, delay } = B.giantFinisher;
+      SA.SPR.openingSurvivor(g, wreckX, groundAt(wreckX), B.t - impact, wreckX + 478, delay || 0,
+        { mirror: true, pilot: SA.Coal.pilotOf(B.e.v) });
     }
 
     // 第 3 层：炮弹、粒子、伤害数字（世界像素，透明底）
@@ -3057,6 +3078,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 只锁世界层。命中立即放开出膛峰值，避免在近距离盖住第一件受击。
   function draw(worldOnly = false) {
     if (B.opening?.pinned) siegeCamera(B.opening);
+    else if (B.giantFinisher) giantFinisherCamera(B.giantFinisher);
     const t = B.t + feel.tail + (B.intro?.reel ? B.intro.clock : 0), cam = B.cam, Z = cam.z * DPX, sur = api.surrenderState();
     // 升旗会停住战斗时钟，拒降恢复战斗时不能再闪上一轮的命中。
     if (sur) hud.hits?.clear();
@@ -3137,6 +3159,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (B.watching || B.trial?.arenaShow || sur.phase === 'victory' || B.ending) drawWhiteFlag(sur);
       else flagSpotlight(sur, ec, Z);
     }
+    if (feel?.escapers?.length) drawCockpitEscapers();
     if (opponentLeaving(sur)) drawOpponentExit(sur);
     g = wc.getContext('2d');
     dg.setTransform(DPX, 0, 0, DPX, 0, 0);   // 屏幕空间（W × H）
@@ -3962,29 +3985,280 @@ SA.BattleView.create = function createBattleView(api) {
   // 规则层给出锚点（残存模块最高顶边中点，世界坐标）和两段进度；画面只读不写。
   // 旗杆 2px 暗铁 + 黄铜杆头，底下一块卡座；白旗朝车尾方向飘（敌车车尾在右），逐列正弦起伏，暗列做褶皱
   const easeOut = (k) => 1 - (1 - k) * (1 - k);
-  // 前三场保留原来的白旗演出；各场最后一座驾驶舱被打爆时，从实际损毁点跳车。
-  const cabBurst = () => B.e?.dead && !B.e.cockpits && B.e.exitSeat && !B.opening && (!B.trial || B.opts.friendlyId);
-  function opponentLeaving(sur) {
-    return !!cabBurst() || (!!sur && sur.side !== 'p' && B.opts.mode === 'campaign' && /^0,[012]$/.test(B.opts.storyKey || B.opts.stageKey));
+  // 前三场保留原来的单人白旗演出；多人车组在任意关卡举白旗时跳下斗嘴；驾驶舱被打爆时阶段性跳下对应数量车员逃跑。
+  // 巨炮终结彩蛋使用序战镜像残骸演出，不叠加普通跳车逃跑。
+  const ESCAPE_CAT_BY_KEY = {
+    battle_escape_c21: 'any', battle_escape_c22: 'solo', battle_escape_c23: 'crew',
+    battle_escape_c24: 'any', battle_escape_c25: 'crew', battle_escape_c26: 'any',
+    battle_escape_c27: 'crew', battle_escape_c28: 'any', battle_escape_c29: 'any',
+    battle_escape_c30: 'poor', battle_escape_c31: 'poor', battle_escape_c32: 'poor',
+    battle_escape_c33: 'poor', battle_escape_c34: 'solo', battle_escape_c35: 'poor',
+    battle_escape_c36: 'poor', battle_escape_c37: 'poor', battle_escape_c38: 'poor',
+    battle_escape_c39: 'poor', battle_escape_c40: 'any', battle_escape_c41: 'any',
+    battle_escape_c42: 'noble', battle_escape_c43: 'any', battle_escape_c44: 'noble',
+    battle_escape_c45: 'noble', battle_escape_c46: 'noble', battle_escape_c47: 'noble',
+    battle_escape_c48: 'noble', battle_escape_c49: 'noble', battle_escape_c50: 'crew',
+    battle_escape_c51: 'any', battle_escape_c52: 'any', battle_escape_c53: 'crew',
+    battle_escape_c54: 'crew', battle_escape_c55: 'any', battle_escape_c56: 'friendly',
+    battle_escape_c57: 'solo', battle_escape_c58: 'any', battle_escape_c59: 'solo',
+    battle_escape_c60: 'solo',
+  };
+  const NOBLE_PILOTS = new Set(['wode', 'harr', 'isabella', 'martha', 'vic', 'whit']);
+  const BANTER_PREFERRED = ['battle_escape_c50', 'battle_escape_c54', 'battle_escape_c23', 'battle_escape_c27', 'battle_escape_c53', 'battle_escape_c25'];
+
+  // 每场首次需要时一次性采样敌方车辆与车手画像，避免逐帧扫描模块。
+  function enemyEscapeProfile() {
+    if (feel?.enemyProfile) return feel.enemyProfile;
+    const e = B?.e;
+    if (!e) return { value: 0, maxMt: 1, drivers: 1, cockpits: 1, multiCar: false, pilot: null, isPoor: false, isNoble: false, isCrew: false, isSolo: true, isFriendly: false, hasRef: true, hasBeard: false, hasHair: false };
+    const snap = e.respawnVehicle || e.v;
+    let value = 0, maxMt = 1, drivers = 0, cockpits = 0;
+    SA.V.each(snap, cell => {
+      value += SA.cellValue ? SA.cellValue(cell) : 0;
+      maxMt = Math.max(maxMt, cell.mt || 1);
+      if (SA.isCockpit(cell.id)) {
+        cockpits++;
+        drivers += Math.max(1, SA.driversOf ? SA.driversOf(cell.id) : 1);
+      }
+    });
+    if (!drivers) drivers = Math.max(1, e.drivers || 1);
+    const pilot = SA.Coal?.pilotOf ? SA.Coal.pilotOf(e.v) : null;
+    const accIds = new Set((pilot?.acc || []).map(a => a[0]));
+    const hasBeard = accIds.has('walrus') || accIds.has('handlebar') || accIds.has('beard');
+    const hasHair = !!pilot?.wig;
+    const multiCar = (B.enemies?.length || 1) > 1;
+    const name = e.name || '';
+    const nobleName = /公爵|女王|皇家|贵族|绅士|圣堂|寿辰|爵/.test(name);
+    const noblePilot = !!(pilot && NOBLE_PILOTS.has(pilot.id));
+    const isPoor = !noblePilot && !nobleName && value <= 2000 && maxMt <= 2;
+    const isNoble = !isPoor && (value >= 6000 || maxMt >= 5 || nobleName || noblePilot);
+    const isCrew = drivers >= 2 || multiCar;
+    const isSolo = drivers <= 1 && !multiCar;
+    const isFriendly = B.opts.mode === 'friendly' || !!B.opts.replay;
+    const hasRef = B.opts.mode !== 'side';
+    const prof = { value, maxMt, drivers, cockpits, multiCar, pilot, isPoor, isNoble, isCrew, isSolo, isFriendly, hasRef, hasBeard, hasHair };
+    if (feel) feel.enemyProfile = prof;
+    return prof;
   }
-  let cryIndex = 0;
+
+  function escapeKeyAllowed(key, prof) {
+    const cat = ESCAPE_CAT_BY_KEY[key] || 'any';
+    if (cat === 'poor') return prof.isPoor;
+    if (cat === 'noble') {
+      if (key === 'battle_escape_c44') return prof.isNoble || prof.hasBeard;
+      if (key === 'battle_escape_c46') return prof.isNoble || prof.hasHair;
+      return prof.isNoble;
+    }
+    if (cat === 'crew') return prof.isCrew;
+    if (cat === 'solo') return prof.isSolo;
+    if (cat === 'friendly') return prof.isFriendly;
+    if (key === 'battle_escape_c58') return prof.hasRef;
+    return true;
+  }
+
+  let recentEscapes = [];
+  function pickEscapeCry(opts = {}) {
+    const msgs = SA.Config.get('ui')?.messages || {};
+    const prof = enemyEscapeProfile();
+    const exclude = opts.exclude instanceof Set ? opts.exclude : new Set(opts.exclude ? [opts.exclude] : []);
+    const allKeys = Object.keys(msgs).filter(k => k.startsWith('battle_escape_') && String(msgs[k] || '').trim() && !exclude.has(k) && escapeKeyAllowed(k, prof));
+    if (!allKeys.length) return null;
+    const pickFrom = pool => {
+      if (!pool.length) return null;
+      const fresh = pool.filter(k => !recentEscapes.includes(k));
+      const list = fresh.length ? fresh : pool;
+      const key = list[Math.floor(Math.random() * list.length)];
+      recentEscapes.push(key);
+      if (recentEscapes.length > 12) recentEscapes.shift();
+      return { key, text: SA.Config.text(key) };
+    };
+    if (opts.banter) {
+      const preferred = BANTER_PREFERRED.filter(k => allKeys.includes(k));
+      const crewOrTrait = allKeys.filter(k => (ESCAPE_CAT_BY_KEY[k] || 'any') !== 'any');
+      return pickFrom(preferred) || pickFrom(crewOrTrait) || pickFrom(allKeys);
+    }
+    const special = allKeys.filter(k => (ESCAPE_CAT_BY_KEY[k] || 'any') !== 'any');
+    const general = allKeys.filter(k => (ESCAPE_CAT_BY_KEY[k] || 'any') === 'any');
+    if (special.length && (!general.length || Math.random() < 0.76)) return pickFrom(special);
+    return pickFrom(general.length ? general : allKeys);
+  }
+
+  const cabBurst = () => B.e?.dead && !B.e.cockpits && B.e.exitSeat && !B.opening && !B.giantFinisher && (!B.trial || B.opts.friendlyId);
+  function opponentLeaving(sur) {
+    if (B.giantFinisher || B.opening) return false;
+    if (cabBurst()) return !feel?.escapers?.length;
+    if (!sur || sur.side === 'p') return false;
+    const prof = enemyEscapeProfile();
+    if (prof.drivers >= 2) return true;
+    return B.opts.mode === 'campaign' && /^0,[012]$/.test(B.opts.storyKey || B.opts.stageKey);
+  }
+
+  function drawSpeechBubble(x, y, text, alpha, unit) {
+    if (!text || alpha <= 0.01) return;
+    g.save();
+    g.translate(x, Math.max(B.cam.y + 38 * unit, y));
+    g.scale(unit, unit);
+    g.globalAlpha = clamp(alpha, 0, 1);
+    g.font = 'bold 17px "Microsoft YaHei", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const w = Math.ceil(g.measureText(text).width / 2) + 10;
+    const cx = clamp(0, (B.cam.x - x) / unit + w + 4, (B.cam.x + W / B.cam.z - x) / unit - w - 4);
+    g.fillStyle = '#261909'; g.fillRect(cx - w, -35, w * 2, 29);
+    g.fillRect(-5, -7, 10, 5); g.fillRect(-3, -2, 6, 3);
+    g.fillStyle = '#fff2ce'; g.fillRect(cx - w + 2, -33, w * 2 - 4, 25); g.fillRect(-3, -8, 6, 4);
+    g.fillStyle = '#321a0e'; g.fillText(text, cx, -20);
+    g.restore();
+  }
+
+  // 阶段性多车员跳车：打爆敌方任意一座驾驶舱，立刻按座舱人数跳出对应数量小人飞快跑出场外。
+  function spawnCockpitEscapers(data) {
+    if (!feel || !B?.e || !SA.Coal) return;
+    feel.escapers ||= [];
+    const count = Math.max(1, SA.driversOf ? SA.driversOf(data.id) : 1);
+    const now = performance.now() / 1000;
+    const x0 = Number.isFinite(data.x) ? data.x : (B.e.exitSeat?.[0] ?? B.e.x + VW / 2);
+    const y0 = Number.isFinite(data.y) ? data.y : (B.e.exitSeat?.[1] ?? GROUND - 40);
+    const dir = B.cam.x + W / B.cam.z - x0 > 120 ? 1 : -1;
+    const isLastCab = !B.e.cockpits;
+    const usedKeys = new Set();
+    for (let i = 0; i < count; i++) {
+      const seq = (feel.escSeq = (feel.escSeq || 0) + 1);
+      const pilot = (isLastCab && i === 0)
+        ? SA.Coal.pilotOf(B.e.v)
+        : SA.Coal.crew(`${B.e.v.name || 'foe'}-cab-${seq}`);
+      let cry = null;
+      if (i === 0 || (count >= 4 && i === 2)) {
+        const picked = pickEscapeCry({ exclude: usedKeys });
+        if (picked) { usedKeys.add(picked.key); cry = picked.text; }
+      }
+      const jump = SA.Coal.draw(pilot, { size: 'scene', pose: 'cheer', expr: 'panic', look: dir, item: false });
+      const run = SA.Coal.draw(pilot, { size: 'scene', pose: 'duck', expr: 'panic', look: dir, item: false });
+      feel.escapers.push({
+        x0: x0 + (i - (count - 1) / 2) * 8,
+        y0: y0 - (i % 2) * 5,
+        dir,
+        at: now + i * 0.09,
+        jumpDur: 0.44 + (i % 3) * 0.05,
+        jumpDist: 44 + (i % 4) * 14,
+        arcH: 46 + (i % 3) * 12,
+        speed: 195 + (i % 4) * 26,
+        cry,
+        cryDelay: i === 2 ? 0.22 : 0,
+        jump,
+        run,
+      });
+    }
+  }
+
+  function drawCockpitEscapers() {
+    const list = feel?.escapers;
+    if (!list?.length) return;
+    const now = performance.now() / 1000;
+    const leftBound = B.cam.x - 90, rightBound = B.cam.x + W / B.cam.z + 90;
+    const size = clamp(.7 * hud.heatUnit / B.cam.z, 1, 2.2);
+    const unit = Math.max(1, hud.heatUnit * .85) / B.cam.z;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const e = list[i], t = now - e.at;
+      if (t < 0) continue;
+      const jump = clamp(t / e.jumpDur, 0, 1);
+      const runT = Math.max(0, t - e.jumpDur);
+      const x = e.x0 + e.dir * (jump * e.jumpDist + runT * e.speed);
+      if (x < leftBound || x > rightBound || t > 6.5) {
+        list.splice(i, 1);
+        continue;
+      }
+      const ground = groundAt(x);
+      const stride = runT > 0 ? Math.abs(Math.sin(runT * Math.PI * 6.5)) : 0;
+      const y = e.y0 + (ground - 13 * size - e.y0) * jump - 4 * jump * (1 - jump) * e.arcH - 6 * stride;
+      const frame = jump < 1 ? e.jump : e.run;
+      g.save();
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.fillRect(Math.round(x) - 11, Math.round(ground) - 3, 22, 3);
+      g.translate(Math.round(x), Math.round(y));
+      g.scale(size, size);
+      g.rotate(e.dir * (jump < 1 ? 0.24 : stride * 0.2));
+      g.drawImage(frame, -28, -34);
+      g.restore();
+      if (e.cry) {
+        const ct = t - e.cryDelay;
+        if (ct >= 0 && ct < 1.85) {
+          drawSpeechBubble(x, y - 27 * size - 6 * Math.min(ct, 1.1) * unit, e.cry, (1.85 - ct) / .25, unit);
+        }
+      }
+    }
+  }
+
   function drawOpponentExit(sur) {
     // 投降时战斗时钟会冻结，用白旗出现后的墙钟驱动画面，不额外延长结算或改变判定。
     const now = performance.now() / 1000;
+    const prof = enemyEscapeProfile();
     if (!feel.opponentExit) {
       let seat = B.e.exitSeat;
       SA.V.each(B.e.v, (cell, r, c, layer) => {
         if (!seat && SA.isCockpit(cell.id)) seat = modCenter(B.e, layer, r, c);
       });
       const [x, y] = seat || [sur.anchor.x, sur.anchor.y];
-      const dir = B.cam.x + W / B.cam.z - x > 160 ? 1 : -1;
+      const dir = B.cam.x + W / B.cam.z - x > 180 ? 1 : -1;
       const pilot = SA.Coal.pilotOf(B.e.v);
-      const cry = cabBurst() ? SA.Config.text('battle_escape_c' + (21 + cryIndex++ % 5)) : null;
-      const pose = (pose, expr) => SA.Coal.draw(pilot, { size: 'scene', pose, expr, look: dir, item: cry ? false : undefined });
-      feel.opponentExit = { x, y, dir, at: now, cry, jump: pose('cheer', 'panic'),
-        run: cry ? pose('duck', 'panic') : pose('hold', 'sad'), rest: pose('idle', 'sad') };
+      const burst = cabBurst();
+      if (!burst && prof.drivers >= 2) {
+        // 多人驾驶舱举白旗：跳下两名车员面对面互相甩锅斗嘴（4人以上其余同伴顺带抱头溜走）。
+        const mate = SA.Coal.crew(`${B.e.v.name || 'foe'}-mate`);
+        const first = pickEscapeCry({ banter: true });
+        const second = pickEscapeCry({ banter: true, exclude: first?.key });
+        const mkFrames = (ch, faceDir) => ({
+          jump: SA.Coal.draw(ch, { size: 'scene', pose: 'cheer', expr: 'panic', look: dir, item: false }),
+          argue: SA.Coal.draw(ch, { size: 'scene', pose: 'point', expr: 'panic', look: faceDir, item: false }),
+          sulk: SA.Coal.draw(ch, { size: 'scene', pose: 'hold', expr: 'sad', look: faceDir, item: false }),
+          idle: SA.Coal.draw(ch, { size: 'scene', pose: 'idle', expr: 'sad', look: faceDir, item: false }),
+        });
+        const centerX = clamp(x + dir * 74, B.cam.x + 64, B.cam.x + W / B.cam.z - 64);
+        feel.opponentExit = {
+          mode: 'banter', x, y, dir, at: now,
+          a: { tx: centerX - 27, cry: first?.text || null, ...mkFrames(pilot, 1) },
+          b: { tx: centerX + 27, cry: second?.text || null, ...mkFrames(mate, -1) },
+        };
+        if (prof.drivers >= 4) {
+          spawnCockpitEscapers({ id: 'cockpit_pair', x: x + dir * 10, y });
+        }
+      } else {
+        const picked = burst ? pickEscapeCry() : null;
+        const cry = picked?.text || null;
+        const pose = (p, expr) => SA.Coal.draw(pilot, { size: 'scene', pose: p, expr, look: dir, item: cry ? false : undefined });
+        feel.opponentExit = { mode: 'solo', x, y, dir, at: now, cry, jump: pose('cheer', 'panic'),
+          run: cry ? pose('duck', 'panic') : pose('hold', 'sad'), rest: pose('idle', 'sad') };
+      }
     }
     const exit = feel.opponentExit, t = now - exit.at;
+    const unit = Math.max(1, hud.heatUnit * .85) / B.cam.z;
+    if (exit.mode === 'banter') {
+      const size = clamp(.66 * hud.heatUnit / B.cam.z, 1, 1.9);
+      const drawMate = (m, delay, turnStart, turnEnd, faceDir) => {
+        const mt = Math.max(0, t - delay);
+        const jump = clamp(mt / 0.52, 0, 1);
+        const mx = exit.x + (m.tx - exit.x) * jump;
+        const ground = groundAt(mx);
+        const talking = t >= turnStart && t < turnEnd;
+        const hop = talking ? Math.abs(Math.sin((t - turnStart) * Math.PI * 5.2)) * 5 : 0;
+        const my = exit.y + (ground - 13 * size - exit.y) * jump - 4 * jump * (1 - jump) * 48 - hop;
+        const frame = jump < 1 ? m.jump : talking ? m.argue : (t >= turnEnd ? m.sulk : m.idle);
+        g.save();
+        g.fillStyle = 'rgba(0,0,0,0.35)';
+        g.fillRect(Math.round(mx) - 10, Math.round(ground) - 3, 20, 3);
+        g.translate(Math.round(mx), Math.round(my));
+        g.scale(size, size);
+        g.rotate(jump < 1 ? exit.dir * 0.2 : talking ? faceDir * Math.sin((t - turnStart) * 24) * 0.14 : 0);
+        g.drawImage(frame, -28, -34);
+        g.restore();
+        if (m.cry && talking) {
+          const left = turnEnd - t;
+          drawSpeechBubble(mx, my - 28 * size - 4 * unit, m.cry, Math.min((t - turnStart) / 0.14, left / 0.24, 1), unit);
+        }
+      };
+      drawMate(exit.a, 0, 0.62, 2.25, 1);
+      drawMate(exit.b, 0.12, 2.05, 3.85, -1);
+      return;
+    }
     const jump = clamp(t / 0.62, 0, 1), run = clamp((t - 0.62) / 1.3, 0, 1);
     const size = exit.cry ? clamp(.7 * hud.heatUnit / B.cam.z, 1, 2.4) : 1;
     const x = clamp(exit.x + exit.dir * (jump * 67 + run * 136), B.cam.x + 22 * size, B.cam.x + W / B.cam.z - 22 * size);
@@ -3999,22 +4273,8 @@ SA.BattleView.create = function createBattleView(api) {
     g.rotate(exit.dir * (jump < 1 ? 0.22 : stride * 0.18));
     g.drawImage(frame, -28, -34);
     g.restore();
-    if (exit.cry && t < 1.15) {
-      // 气泡跟着车手走；文字按屏幕缩放，尾尖留在头顶，贴边时只移动纸面。
-      const unit = Math.max(1, hud.heatUnit * .85) / B.cam.z;
-      g.save();
-      g.translate(x, Math.max(B.cam.y + 38 * unit, y - 27 * size - 6 * t * unit));
-      g.scale(unit, unit);
-      g.globalAlpha = clamp((1.15 - t) / .18, 0, 1);
-      g.font = 'bold 17px "Microsoft YaHei", sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      const w = Math.ceil(g.measureText(exit.cry).width / 2) + 10;
-      const cx = clamp(0, (B.cam.x - x) / unit + w + 4, (B.cam.x + W / B.cam.z - x) / unit - w - 4);
-      g.fillStyle = '#261909'; g.fillRect(cx - w, -35, w * 2, 29);
-      g.fillRect(-5, -7, 10, 5); g.fillRect(-3, -2, 6, 3);
-      g.fillStyle = '#fff2ce'; g.fillRect(cx - w + 2, -33, w * 2 - 4, 25); g.fillRect(-3, -8, 6, 4);
-      g.fillStyle = '#321a0e'; g.fillText(exit.cry, cx, -20);
-      g.restore();
+    if (exit.cry && t < 1.85) {
+      drawSpeechBubble(x, y - 27 * size - 6 * Math.min(t, 1.15) * unit, exit.cry, (1.85 - t) / .25, unit);
     }
   }
 
@@ -4081,7 +4341,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 白旗与胜利留场一直复用右下角操作位。提示在顶部中央静止显示，不使用闪烁或悬停代接受。
   function updateSurrenderAction() {
     if (!hud.dash || B.trial || B.opening || isRoute()) return;
-    const offer = !B.ending && ['raising', 'asked'].includes(B.surrender), victory = !!B.victoryFlag;
+    const offer = !B.ending && ['raising', 'asked'].includes(B.surrender), victory = !!B.victoryFlag || !!B.giantFinisher;
     // 接受牌替代计时器和两侧车名，窄屏不叠字。切枪教学不能盖住胜负动画。
     if (hud.top) hud.top.style.display = offer || victory ? 'none' : '';
     if ((offer || B.ending) && hud.switchLesson) clearWeaponLesson();
@@ -5874,6 +6134,16 @@ SA.BattleView.create = function createBattleView(api) {
     camAt((shell.x + lag) * (1 - fall) + (x + 14) * fall, z,
       Math.min(707, shell.y + offset + 58 * fall));
   }
+  // 巨炮终结对手彩蛋：镜像复刻序战击毁后的镜头推进与跟拍，跟随对面车手举白旗向右悲伤离去。
+  function giantFinisherCamera(run) {
+    const x = run.wreckX;
+    const elapsed = B.t - run.impact, delay = run.delay || 0;
+    const age = elapsed < 0.7 ? elapsed : 0.7 + Math.max(0, elapsed - 0.7 - delay);
+    if (feel.reduced) camAt(x + 76, 1.62, GROUND + 74);
+    else camAt(...keyCam([[0, x - 14, 1.93, 707], [0.7, x - 28, 1.76, 723],
+      [2.85, x + 6, 3.02, 704], [5.45, x + 17, 3.16, 706],
+      [10, x + 162, 2.85, 705]], age));
+  }
   function introStep(dt) {
     const I = B.intro;
     I.clock += dt;
@@ -6576,7 +6846,7 @@ SA.BattleView.create = function createBattleView(api) {
     B = api.getState();
     // 每场按车间装配顺序定一次键位。战损后保留空出的号，驾驶员分工仍按现存武器实时计算。
     hud = { hadTank: B.p.waterMax > 0, lossLead: '', immobile: false, weaponSlots: B.p.groups.slice() };
-    feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, tail: 0, flashes: [], wrecks: [], contact: [],
+    feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, tail: 0, flashes: [], wrecks: [], contact: [], escapers: [], escSeq: 0, enemyProfile: null,
       flash: 0, flashCol: '#fff2cc', afterBlasts: [], scorches: [], perf: 0, perfEma: 0.0167, perfBad: 0, perfGood: 0,
       reduced: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
     // 开场时备好小纹理和峰值画布，出膛与爆炸首帧不逐像素计算噪声。

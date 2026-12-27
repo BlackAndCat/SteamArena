@@ -315,7 +315,7 @@ SA.Audio = (() => {
 
   // 配乐给开火与命中声留出空间，实际输出仍遵守玩家设置的总音量与静音。
   // 一场战役持有一个配乐控制器。预取不阻塞开战，暂停留住播放头，离场撤销载入和所有媒体连接。
-  function campaignMusic(name, start = 0) {
+  function campaignMusic(name, start = 0, onEnded = null) {
     if (!window.Audio) return null;
     const clip = name === 'Grand Exhibition' && openingMusic ? openingMusic : new Audio();
     if (clip === openingMusic) openingMusic = null;
@@ -428,7 +428,11 @@ SA.Audio = (() => {
       clip.currentTime = Math.min(start, Math.max(0, clip.duration - 0.01));
       volume(); play();
     };
-    clip.onended = () => { clip.currentTime = start; play(); };
+    clip.onended = () => {
+      if (disposed) return;
+      if (typeof onEnded === 'function') { onEnded(); return; }
+      clip.currentTime = start; play();
+    };
     clip.onerror = dispose;
     clip.addEventListener?.('playing', startQueuedFade);
     document.addEventListener('visibilitychange', visibility);

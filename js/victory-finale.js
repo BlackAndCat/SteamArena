@@ -82,7 +82,7 @@ SA.VictoryFinale = (() => {
     try {
       const v = SA.S?.d?.vehicle;
       if (!v || !SA.SPR?.renderVehicle) return null;
-      const raw = SA.SPR.renderVehicle(v, { key: 'victory-finale', t: 0, heat: 0.4, water: 1, showWrecks: false });
+      const raw = SA.SPR.renderVehicle(v, { key: 'victory-finale', t: 0, heat: 0.4, water: 1, showWrecks: false, sponsorLevel: SA.UI?.sponsorPaintLevel?.() || 0 });
       const C = SA.K?.CELL || 32;
       let c0 = SA.K?.COLS || 10, c1 = -1, r0 = SA.K?.ROWS || 10;
       SA.V?.each?.(v, (cell, r, c) => {

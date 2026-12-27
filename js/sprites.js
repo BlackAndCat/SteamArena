@@ -4034,6 +4034,197 @@ SA.SPR = (() => {
     if (f.width !== cv.width || f.height !== cv.height) { f.width = cv.width; f.height = cv.height; }
     return f;
   }
+  // ---------- 赛场赞助彩蛋：在空白大片装甲与水箱上刷满大红大绿大蓝的抽象丑像素广告油漆 ----------
+  const SPONSOR_CANVAS_IDS = new Set(['plate', 'armor', 'armor_heavy', 'tank_s', 'tank_tall', 'water', 'water_l', 'condenser']);
+  const SPONSOR_MAX_SLOTS = [0, 1, 2, 3, 4, 6];
+  function sponsorPaintSlots(veh, O, level, onLeg, mechRoles) {
+    const lv = Math.max(0, Math.min(5, Math.floor(Number(level) || 0)));
+    const maxSlots = SPONSOR_MAX_SLOTS[lv] || 0;
+    if (!maxSlots || !veh || !O) return [];
+    const rows = K.ROWS, cols = K.COLS;
+    const sideOcc = Array.from({ length: rows }, () => new Uint8Array(cols));
+    eachCell(veh.side, (cell, r, c) => {
+      if (cell.hp <= 0 || (onLeg && onLeg.has(cell))) return;
+      const f = SA.fp(cell.id);
+      for (let rr = r; rr < Math.min(rows, r + f.h); rr++)
+        for (let cc = c; cc < Math.min(cols, c + f.w); cc++) sideOcc[rr][cc] = 1;
+    });
+    const free = Array.from({ length: rows }, () => new Uint8Array(cols));
+    let freeCount = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const oCell = O[r]?.[c];
+        if (!oCell || oCell.cell.hp <= 0) continue;
+        if (!SPONSOR_CANVAS_IDS.has(oCell.cell.id)) continue;
+        if (mechRoles && mechRoles[`${oCell.r},${oCell.c}`]) continue;
+        if (sideOcc[r][c]) continue;
+        free[r][c] = 1;
+        freeCount++;
+      }
+    }
+    if (freeCount < 2) return [];
+    const rects = [];
+    for (let k = 0; k < maxSlots; k++) {
+      let best = null;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (!free[r][c]) continue;
+          let maxW = 0;
+          while (maxW < 4 && c + maxW < cols && free[r][c + maxW]) maxW++;
+          let curW = maxW;
+          for (let h = 1; h <= 3 && r + h - 1 < rows; h++) {
+            let rowW = 0;
+            while (rowW < curW && free[r + h - 1][c + rowW]) rowW++;
+            curW = rowW;
+            if (!curW) break;
+            const area = curW * h;
+            if (area < 2) continue;
+            // 优先寻找大片连续空间（2×2 及以上），再覆盖 2×1 / 1×2 条幅位。
+            const score = area * 12 + (Math.min(curW, h) >= 2 ? 20 : 0) - (r * 0.01) - (c * 0.001);
+            if (!best || score > best.score) best = { r, c, w: curW, h, area, score };
+          }
+        }
+      }
+      if (!best) break;
+      for (let rr = best.r; rr < best.r + best.h; rr++)
+        for (let cc = best.c; cc < best.c + best.w; cc++) free[rr][cc] = 0;
+      best.seed = (best.r * 31 + best.c * 17 + best.w * 7 + best.h * 13) >>> 0;
+      rects.push(best);
+    }
+    return rects;
+  }
+
+  function drawSponsorPaint(g, veh, O, cx, cy, bd, level, onLeg, mechRoles) {
+    const rects = sponsorPaintSlots(veh, O, level, onLeg, mechRoles);
+    if (!rects.length) return;
+    const old = ctx;
+    ctx = g;
+    // 故意选高饱和大红/大绿/大蓝/刺眼黄/死亡品红撞色，营造廉价土味油漆广告的反差喜感。
+    const RED = '#e22222', RED2 = '#ff4b36', GRN = '#16b834', GRN2 = '#4ef244';
+    const BLU = '#174ee0', BLU2 = '#2996ff', YEL = '#ffe624', MAG = '#e624b8', WHT = '#f6f6ec', INK = '#151218';
+    const hash = (s, n) => (((s * 2654435761 + n * 1597334677) >>> 0) % 1000) / 1000;
+    const drawPixelBlob = (px, py, pw, ph, style, seed) => {
+      // 1. 粗刷锯齿底漆 + 底部油漆流挂滴泪
+      const bgColors = [RED, GRN, BLU, YEL, MAG, BLU];
+      const bg = bgColors[style];
+      R(px + 1, py, pw - 2, ph, bg);
+      R(px, py + 1, pw, ph - 2, bg);
+      // 手刷不平整的边缘毛刺
+      for (let i = 0; i < Math.max(3, Math.floor(pw / 6)); i++) {
+        const dx = 2 + Math.floor(hash(seed, i + 11) * Math.max(1, pw - 6));
+        const drip = 2 + Math.floor(hash(seed, i + 31) * 4);
+        R(px + dx, py + ph - 1, 2, drip, bg);
+        if (i % 2 === 0) R(px + dx + 1, py + ph - 1 + drip, 1, 1, bg);
+      }
+      // 2. 六种抽象土味像素涂鸦（让人看不出画的是啥，但一眼就是丑丑的赞助广告）
+      const mx = px + Math.floor(pw / 2), my = py + Math.floor(ph / 2);
+      if (style === 0) {
+        // 大红底 + 荧光黄锯齿边框 + 刺眼大绿怪星 + 蓝白抽象假字横条
+        for (let x = px + 1; x < px + pw - 2; x += 4) { R(x, py + 1, 3, 2, YEL); R(x + 1, py + ph - 3, 3, 2, YEL); }
+        for (let y = py + 1; y < py + ph - 2; y += 4) { R(px + 1, y, 2, 3, YEL); R(px + pw - 3, y + 1, 2, 3, YEL); }
+        const sr = Math.max(4, Math.min(Math.floor(pw * 0.24), Math.floor(ph * 0.34)));
+        const sx = px + Math.max(sr + 3, Math.floor(pw * 0.28));
+        R(sx - sr, my - Math.floor(sr / 2), sr * 2, sr, GRN2);
+        R(sx - Math.floor(sr / 2), my - sr, sr, sr * 2, GRN2);
+        R(sx - sr + 2, my - sr + 2, sr * 2 - 4, sr * 2 - 4, YEL);
+        R(sx - 2, my - 2, 4, 4, BLU);
+        // 乱码假字方块横幅
+        const tx0 = sx + sr + 3, tw = px + pw - 4 - tx0;
+        if (tw >= 6) {
+          for (let row = 0; row < 2; row++) {
+            let x = tx0;
+            const yy = py + Math.floor(ph * (row === 0 ? 0.28 : 0.58));
+            while (x < px + pw - 5) {
+              const seg = 2 + Math.floor(hash(seed, x * 7 + row) * 5);
+              R(x, yy, Math.min(seg, px + pw - 5 - x), 3, row === 0 ? WHT : BLU2);
+              x += seg + 2;
+            }
+          }
+        }
+      } else if (style === 1) {
+        // 大绿底 + 电光蓝斜条框 + 品红亮黄歪同心大圈 + 乱码折线
+        for (let x = px + 1; x < px + pw - 2; x += 6) { R(x, py + 1, 4, 3, BLU); R(x + 2, py + ph - 4, 4, 3, BLU); }
+        const cr = Math.max(4, Math.min(Math.floor(pw * 0.26), Math.floor(ph * 0.36)));
+        const cx0 = px + Math.floor(pw * 0.35);
+        R(cx0 - cr, my - cr, cr * 2, cr * 2, MAG);
+        R(cx0 - cr + 2, my - cr + 2, Math.max(2, cr * 2 - 4), Math.max(2, cr * 2 - 4), YEL);
+        R(cx0 - 2, my - 2, 4, 4, RED);
+        // 莫名其妙的粗蓝大折线箭头
+        const ax = cx0 + cr + 2;
+        if (px + pw - ax >= 8) {
+          R(ax, my - 4, px + pw - ax - 4, 3, BLU2);
+          R(ax + 2, my + 2, Math.max(3, px + pw - ax - 6), 3, RED2);
+          R(px + pw - 6, my - 6, 3, 7, WHT);
+        }
+      } else if (style === 2) {
+        // 电光蓝底 + 红黄上下土味波浪 + 荧光绿怪异涂鸦剪影
+        for (let x = px + 1; x < px + pw - 2; x += 4) {
+          R(x, py + 1 + ((x >> 2) & 1), 3, 2, RED2);
+          R(x, py + ph - 4 + (((x >> 2) + 1) & 1), 3, 2, YEL);
+        }
+        const bw = Math.max(6, Math.floor(pw * 0.26)), bh = Math.max(8, Math.floor(ph * 0.56));
+        R(mx - Math.floor(bw / 2), my - Math.floor(bh / 2) + 2, bw, bh - 2, GRN2);
+        R(mx - Math.floor(bw / 3), my - Math.floor(bh / 2) - 1, Math.max(2, Math.floor(bw * 0.66)), 3, WHT);
+        R(mx - Math.floor(bw / 2) + 1, my - 1, Math.max(2, bw - 2), 3, RED);
+        R(px + 3, my - 3, 3, 6, YEL);
+        R(px + pw - 6, my - 2, 3, 5, MAG);
+      } else if (style === 3) {
+        // 刺眼亮黄底 + 大红大蓝棋盘格土味边框 + 蓝红抽象大色块
+        for (let x = px + 1; x < px + pw - 2; x += 3) {
+          R(x, py + 1, 2, 2, ((x / 3) | 0) % 2 ? RED : BLU);
+          R(x, py + ph - 3, 2, 2, ((x / 3) | 0) % 2 ? BLU : RED);
+        }
+        for (let y = py + 3; y < py + ph - 3; y += 3) {
+          R(px + 1, y, 2, 2, ((y / 3) | 0) % 2 ? BLU : RED);
+          R(px + pw - 3, y, 2, 2, ((y / 3) | 0) % 2 ? RED : BLU);
+        }
+        R(px + 5, py + 5, Math.max(4, pw - 10), Math.max(3, Math.floor((ph - 10) * 0.45)), BLU);
+        R(px + 7, py + 6, Math.max(2, Math.floor((pw - 14) * 0.65)), 2, WHT);
+        R(px + 6, my + 2, Math.max(4, pw - 12), Math.max(3, Math.floor((ph - 10) * 0.35)), RED);
+        R(px + 8, my + 3, Math.max(2, Math.floor((pw - 16) * 0.5)), 2, GRN2);
+      } else if (style === 4) {
+        // 死亡品红 + 荧光绿对角斜拼底 + 丑丑大黄歪脸圆饼 + 粗蓝乱码杠
+        for (let yy = 0; yy < ph - 2; yy += 2) {
+          const split = Math.floor((yy / Math.max(1, ph)) * pw);
+          R(px + split, py + 1 + yy, Math.max(0, pw - split - 1), 2, GRN);
+        }
+        const fr = Math.max(4, Math.min(Math.floor(pw * 0.25), Math.floor(ph * 0.35)));
+        R(mx - fr, my - fr, fr * 2, fr * 2, YEL);
+        R(mx - fr + 1, my - fr + 1, 2, 2, INK);
+        R(mx + fr - 3, my - fr + 2, 2, 2, INK);
+        R(mx - fr + 2, my + 1, Math.max(3, fr * 2 - 4), 2, RED);
+        R(px + 3, py + ph - 5, Math.max(4, pw - 6), 2, BLU2);
+      } else {
+        // 红绿蓝三道刺眼横杠 + 中间斜歪黑边假海报纸
+        const h1 = Math.max(2, Math.floor(ph / 3)), h2 = Math.max(2, Math.floor(ph / 3));
+        R(px + 1, py + 1, pw - 2, h1, RED);
+        R(px + 1, py + 1 + h1, pw - 2, h2, GRN2);
+        R(px + 1, py + 1 + h1 + h2, pw - 2, Math.max(1, ph - 2 - h1 - h2), BLU2);
+        const iw = Math.max(8, Math.floor(pw * 0.64)), ih = Math.max(6, Math.floor(ph * 0.62));
+        const ix = mx - Math.floor(iw / 2), iy = my - Math.floor(ih / 2);
+        R(ix - 1, iy - 1, iw + 2, ih + 2, INK);
+        R(ix, iy, iw, ih, WHT);
+        R(ix + 2, iy + 2, Math.max(2, Math.floor(iw * 0.4)), 2, RED);
+        R(ix + 2, iy + Math.max(4, ih - 4), Math.max(3, iw - 4), 2, BLU);
+        R(ix + Math.max(4, iw - 5), iy + 2, 3, Math.max(2, ih - 6), GRN);
+      }
+      // 3. 轻微掉漆斑点，让油漆像糊在铁皮和水箱上的廉价油漆而不是浮层贴图
+      const chips = Math.max(3, Math.floor((pw * ph) / 180));
+      for (let i = 0; i < chips; i++) {
+        const cxp = px + 1 + Math.floor(hash(seed, i * 19 + 5) * Math.max(1, pw - 3));
+        const cyp = py + 1 + Math.floor(hash(seed, i * 23 + 9) * Math.max(1, ph - 3));
+        R(cxp, cyp, 1 + (i & 1), 1, i % 3 === 0 ? P.dark[1] : P.iron[1]);
+      }
+    };
+    rects.forEach((rect, idx) => {
+      const px = cx(rect.c) + 2, py = cy(rect.r) + bd + 2;
+      const pw = rect.w * S - 4, ph = rect.h * S - 4;
+      if (pw < 10 || ph < 10) return;
+      drawPixelBlob(px, py, pw, ph, (idx + rect.seed) % 6, rect.seed + idx * 97);
+    });
+    ctx = old;
+  }
+
   function renderVehicle(veh, o = {}) {
     const cv = vehCanvas(o.key || 'default');
     const g = cv.getContext('2d');
@@ -4206,6 +4397,7 @@ SA.SPR = (() => {
         if (cell.id !== 'quad' && cell.id !== 'biped') scaled(g, x, y, cell.id, (xx, yy) => damage(xx, yy, cell.hp / (cell.max || SA.mod(cell).hp), r * 8 + c));   // 四足的格子大半是腿间空地，裂纹会画在空中
       });
     }
+    if (o.sponsorLevel > 0) drawSponsorPaint(g, veh, O, cx, cy, bd, o.sponsorLevel, onLeg, mechRoles);
     if (o.dimBody) { g.fillStyle = 'rgba(7,8,12,0.55)'; g.fillRect(0, 0, cv.width, cv.height); }
     if (o.dimCell) { const dc = veh.body[o.dimCell.r][o.dimCell.c], f = dc ? SA.fp(dc.id) : { w: 2, h: 2 }; g.fillStyle = 'rgba(7,8,12,0.55)'; g.fillRect(cx(o.dimCell.c), cy(o.dimCell.r) + bd, f.w * S, f.h * S); }
 
@@ -4401,14 +4593,22 @@ SA.SPR = (() => {
 
   // 序战战败后的幸存者演出，只读实时时间，不修改车辆或剧情状态。
   // 世界坐标中的 x 是驾驶舱残骸中心，ground 是地面；人物按既有煤球造型绘制，不增加腿或嘴。
+  // opts.mirror = true 时水平镜像复刻（供巨炮终结对手彩蛋复用），opts.pilot 可替换为对手车手。
   const survivorFrames = {};
-  function openingSurvivor(g, x, ground, elapsed, endX, delay = 0) {
+  const pilotSurvivorFrames = new WeakMap();
+  function openingSurvivor(g, x, ground, elapsed, endX, delay = 0, opts = null) {
+    const mirror = !!opts?.mirror;
     const t = Math.max(0, elapsed - delay), talking = elapsed < delay, sat = n => Math.max(0, Math.min(1, n));
     const smooth = n => { n = sat(n); return n * n * (3 - 2 * n); };
+    const localEndX = mirror ? 2 * x - endX : endX;
     const old = ctx;
     ctx = g;
     g.save();
     g.imageSmoothingEnabled = false;
+    if (mirror) {
+      g.translate(Math.round(x * 2), 0);
+      g.scale(-1, 1);
+    }
 
     // 广播期间只让废墟里传来挣扎，人物等主持人讲完再钻出。
     if (talking) {
@@ -4497,7 +4697,7 @@ SA.SPR = (() => {
       // 前半段身体藏在松动钢板后，先顶开盖板再向前钻出；2.95秒脱离瓦砾，3.55秒才站稳。
       const effort = Math.sin(sat((t - 0.65) / 2.3) * Math.PI * 6) * (1 - climb);
       const stride = walk > 0 && walk < 1 ? Math.sin((t - 5.45) * 9) : 0;
-      const startX = x - 42, px = x - 4 - 38 * climb + (endX - startX) * walk;
+      const startX = x - 42, px = x - 4 - 38 * climb + (localEndX - startX) * walk;
       const py = ground - 33 + 19 * climb + effort * 2 + Math.abs(stride) * 1.3;
       const rise = smooth((t - 3.55) / 1.3), droop = smooth((t - 4.85) / 0.6);
 
@@ -4522,11 +4722,20 @@ SA.SPR = (() => {
       // 复用主角的体色、呆毛和围巾，表情从惊魂未定过渡到低落。缓存三种姿态，避免逐帧生成画布。
       const pose = climb < 0.88 ? 'point' : 'idle', expr = climb < 0.7 ? 'panic' : 'sad';
       const key = pose + expr;
-      if (!survivorFrames[key]) survivorFrames[key] = SA.Coal.draw(SA.Coal.CAST.find(ch => ch.id === 'me'), { size: 'scene', pose, expr, look: -1 });
+      let frame;
+      if (opts?.pilot) {
+        let map = pilotSurvivorFrames.get(opts.pilot);
+        if (!map) { map = {}; pilotSurvivorFrames.set(opts.pilot, map); }
+        if (!map[key]) map[key] = SA.Coal.draw(opts.pilot, { size: 'scene', pose, expr, look: -1 });
+        frame = map[key];
+      } else {
+        if (!survivorFrames[key]) survivorFrames[key] = SA.Coal.draw(SA.Coal.CAST.find(ch => ch.id === 'me'), { size: 'scene', pose, expr, look: -1 });
+        frame = survivorFrames[key];
+      }
       g.save();
       g.rotate((1 - climb) * 0.4 + droop * -0.17 + stride * 0.025);
       g.scale(1.75 * (1 + (1 - climb) * 0.17), 1.75 * (0.56 + climb * 0.44));
-      g.drawImage(survivorFrames[key], -28, -34);
+      g.drawImage(frame, -28, -34);
       g.restore();
       // 抓旗的手盖住杆身，攀爬时另一只手撑住废铁。
       if (t >= 3.55) { disc(20, 6, 5, P.dark[0]); disc(19, 5, 3.2, P.iron[1]); }
@@ -4556,7 +4765,7 @@ SA.SPR = (() => {
   }
 
   return {
-    PADX, drawModule, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound, giantLoader,
+    PADX, drawModule, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, sponsorPaintSlots, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound, giantLoader,
     setMatPass: (fn) => { matPass = fn || null; cache.clear(); },
     useCtx: (c) => { ctx = c; }, R: (...a) => R(...a), disc: (...a) => disc(...a), line: (...a) => line(...a),
   };

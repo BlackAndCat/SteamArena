@@ -12,44 +12,46 @@ SA.K = moduleConfig.K;
 SA.MODULES = moduleConfig.MODULES;
 SA.MODULE_ORDER = moduleConfig.MODULE_ORDER;
 SA.LEG_VARIANTS = moduleConfig.LEG_VARIANTS;
-// 履带专属分支构型（免费自由切换，不改当前材质；每个分支均有鲜明的「特点 + 缺点」取舍且整体强度均衡，升级材质单独花钱/材料一键升级全车履带）。
-SA.TRACK_VARIANTS = [
-  {
-    key: 'track:skirmish', id: 'track', look: 'skirmish', mt: 1,
-    name: '轻骑快链·突击轮', nameEn: 'Assault Wheels',
-    desc: '多轴超大装甲突击车轮配斜置黄铜独立避震；极速与规避突出，但底盘偏脆且冲撞反震更大。',
-    descEn: 'Oversized armored assault wheels with angled brass shocks; blazing speed & evasion at the cost of fragile chassis & heavier ram recoil.',
-    bonuses: { speedMul: 0.22, accelMul: 0.20, evadeAdd: 0.08, chassisHp: -0.15, ramResist: -0.15 },
-  },
-  {
-    key: 'track:gunplatform', id: 'track', look: 'gunplatform', mt: 1,
-    name: '炮台驻锄', nameEn: 'Artillery Spades',
-    desc: '标准履带自带夸张前后液压三齿大犁爪与稳姿梁；射击极稳且火炮增伤，但移动迟缓。',
-    descEn: 'Standard tracks braced by oversized hydraulic spades; ultra-steady cannon platform with slower mobility.',
-    bonuses: { spreadCut: 0.20, recoilCut: 0.22, swayCut: 0.25, directDmg: 0.08, indirectDmg: 0.08, speedMul: -0.18, accelMul: -0.20 },
-  },
-  {
-    key: 'track:screw', id: 'track', look: 'screw', mt: 1,
-    name: '阿基米德螺旋筒', nameEn: 'Archimedes Screw Drive',
-    desc: '巨型旋转螺旋浮筒配破土钻头；泥雪地 100% 满速且极难推翻，但平地略慢且微震影响缩圈。',
-    descEn: 'Giant helical screw pontoons; 100% mud traction and heavy stability, slower on flat ground with slight aim vibration.',
-    bonuses: { mudSpeed: 1.0, swayCut: 0.22, ramResist: 0.22, speedMul: -0.12, aimRate: -0.10 },
-  },
-  {
-    key: 'track:rhomboid', id: 'track', look: 'rhomboid', mt: 1,
-    name: '菱形越壕巨履', nameEn: 'Rhomboid Trench Treads',
-    desc: '高耸全包大菱形链轨配 45° 越壕斜前鼻；底盘厚重护甲高跳弹强，但车速与加速偏慢。',
-    descEn: 'Tall full-wrap rhomboid treads; heavy chassis HP, armor and ricochet at the cost of lower speed and acceleration.',
-    bonuses: { chassisHp: 0.28, armorMul: 0.12, ricochet: 0.10, speedMul: -0.14, accelMul: -0.16 },
-  },
-  {
-    key: 'track:roller', id: 'track', look: 'roller', mt: 1, minCount: 2,
-    name: '蒸汽压路巨滚', nameEn: 'Colossus Steamroller',
-    desc: '需至少 2 节履带成车：最前化为占 3 格高的重型齿轮大滚轮（正上方占格不可放其他部件）；撞击极强但射击散布大。',
-    descEn: 'Requires 2+ tracks: front track becomes a 3-cell-tall toothed gear roller wheel (reserving space directly above it); brutal ram power, poorer accuracy.',
-    bonuses: { ramDmg: 0.45, ramResist: 0.40, chassisHp: 0.35, armorAdd: 8, spreadCut: -0.22, moveSpreadCut: -0.25, speedMul: -0.10 },
-  },
-];
+// 履带专属分支构型（唯一内容源在 config/modules.json 的 TRACK_VARIANTS，此处保留回退基线）。
+SA.TRACK_VARIANTS = Array.isArray(moduleConfig.TRACK_VARIANTS) && moduleConfig.TRACK_VARIANTS.length
+  ? moduleConfig.TRACK_VARIANTS
+  : [
+    {
+      key: 'track:skirmish', id: 'track', look: 'skirmish', mt: 1,
+      name: '轻骑快链·突击轮', nameEn: 'Assault Wheels',
+      desc: '受不了传统履带像蜗牛一样蠕动的赛场急性子，索性把履带板拆了个精光，换上几排夸张的大号装甲车轮和斜插在车侧的黄铜减震簧。跑起来快得连骏马都追不上。与此同时也催生出战车竞赛的新鲜玩法。\n“只要没人追得上我，我就不需要装甲。”——某位狂傲的轻骑车手。',
+      descEn: 'Oversized armored assault wheels with angled brass shocks; blazing speed & evasion at the cost of fragile chassis & heavier ram recoil.',
+      bonuses: { speedMul: 0.22, accelMul: 0.20, evadeAdd: 0.08, chassisHp: -0.15, ramResist: -0.15, coalUse: -0.10, waterUse: -0.05 },
+    },
+    {
+      key: 'track:gunplatform', id: 'track', look: 'gunplatform', mt: 1,
+      name: '炮台驻锄', nameEn: 'Artillery Spades',
+      desc: '据说是从要塞炮兵手里借来的思路——在履带前后硬生生焊上两副夸张的液压三齿大犁爪。开火时铁爪刨进场地，哪怕满膛重炮齐射，车体也能稳如泰山；代价是拖着这身铁耙赶路实在费劲，挪两步就像在替主办方免费翻地。\n场地管理员至今仍在联名抗议这项改装。\n偶尔来观战的农场主对此很感兴趣。',
+      descEn: 'Standard tracks braced by oversized hydraulic spades; ultra-steady cannon platform with slower mobility.',
+      bonuses: { spreadCut: 0.20, recoilCut: 0.22, swayCut: 0.25, directDmg: 0.08, indirectDmg: 0.08, speedMul: -0.18, accelMul: -0.20, coalUse: 0.20, waterUse: 0.15 },
+    },
+    {
+      key: 'track:screw', id: 'track', look: 'screw', mt: 1,
+      name: '阿基米德螺旋筒', nameEn: 'Archimedes Screw Drive',
+      desc: '一位痴迷古希腊几何学的机械师把两根巨大的螺旋推进钻筒装在了车底，本意是用来征服沼泽和冰原。在泥泞烂地里它确实如鱼得水、稳如磐石，可一开上坚硬的竞技场石板，两根大铁麻花便开始发出锯木头般的颤抖，连带着瞄准镜里的十字线也跟着微微发麻。',
+      descEn: 'Giant helical screw pontoons; 100% mud traction and heavy stability, slower on flat ground with slight aim vibration.',
+      bonuses: { mudSpeed: 1.0, swayCut: 0.22, ramResist: 0.22, speedMul: -0.12, aimRate: -0.10, coalUse: 0.35, waterUse: 0.20 },
+    },
+    {
+      key: 'track:rhomboid', id: 'track', look: 'rhomboid', mt: 1,
+      name: '菱形越壕巨履', nameEn: 'Rhomboid Trench Treads',
+      desc: '原为陆军跨越铁丝网与战壕研制的怪异菱形大履带，整圈粗重铁链把底盘从头到脚裹得水泄不通。高高翘起的前斜面极擅长把迎面飞来的炮弹弹向半空，厚实得令人绝望，只是全车沉得像一座移动煤仓，煤水消耗量惊人。\n军方在测试报告里写下的唯一评语是：“很耐打，如果它能赶在战争结束前开到前线的话。”',
+      descEn: 'Tall full-wrap rhomboid treads; heavy chassis HP, armor and ricochet at the cost of lower speed and acceleration.',
+      bonuses: { chassisHp: 0.28, armorMul: 0.12, ricochet: 0.10, speedMul: -0.14, accelMul: -0.16, coalUse: 0.80, waterUse: 0.45 },
+    },
+    {
+      key: 'track:roller', id: 'track', look: 'roller', mt: 1, minCount: 2,
+      name: '蒸汽压路巨滚', nameEn: 'Colossus Steamroller',
+      desc: '市政厅用来压平碎石大道的蒸汽压路机，被某个头脑发热的铁匠拆下前滚筒、刻上硬朗铁齿后直接焊上了战车车头。这尊巨轮滚过去时地动山摇，没人想拿自己的车架去试探它的分量；至于车上的火炮？没有必要存在啦！\n“打偏了没关系，反正待会儿都要从它身上压过去。”',
+      descEn: 'Requires 2+ tracks: front track becomes a 3-cell-tall toothed gear roller wheel (reserving space directly above it); brutal ram power, poorer accuracy.',
+      bonuses: { ramDmg: 0.45, ramResist: 0.40, chassisHp: 0.35, armorAdd: 8, spreadCut: -0.22, moveSpreadCut: -0.25, speedMul: -0.10, coalUse: 1.00, waterUse: 0.55 },
+    },
+  ];
 // 以太合金（6 阶）为最高材质等级，不再设以太+1/+2 进阶档。
 SA.MATS = [...moduleConfig.MATS];
 SA.MAT_MAX = SA.MATS.length - 1;
@@ -296,6 +298,8 @@ SA.fixIdentity = (cell) => {
 // cost：从上一级升到这一级的费用 = 模块原价 × cost；tint / a / lite / dark：换色（'color' 混合保留原图明暗，再提亮 / 压暗）
 // 持续伤害率和单发伤害同样随材料放大；产热和射速仍沿用模块原值。
 const MAT_SCALED = ['hp', 'dmg', 'mineDamage', 'dmgPerSec', 'heatToEnemy', 'mistHeat', 'supply', 'water', 'cool', 'ram', 'punch', 'load', 'tetherStrength'];
+// 高阶材质储水容器耐压扩容倍率（黄铜 ×1.00 → 熟铁 ×1.30 → 钢 ×1.65 → 镀镍 ×2.05 → 乌兹钢 ×2.50 → 以太合金 ×3.00）。
+const WATER_MAT_MUL = [1, 1, 1.3, 1.65, 2.05, 2.5, 3.0];
 const modCache = new Map();
 // 某一格模块按材料放大后的定义：SA.mod(cell) 或 SA.mod(id, mt)
 SA.mod = (x, mt) => {
@@ -309,7 +313,10 @@ SA.mod = (x, mt) => {
     // 新手臂暂借原武器的只读角度；模块表不写视觉数据，视觉侧定稿字段优先。
     if (base.weaponBase) for (const key of ['elev', 'rest'])
       if (m[key] === undefined) m[key] = SA.MODULES[base.weaponBase][key];
-    for (const k of MAT_SCALED) if (base[k]) m[k] = k === 'hp' || k === 'load' ? Math.round(base[k] * mul) : Math.round(base[k] * mul * 10) / 10;
+    for (const k of MAT_SCALED) if (base[k]) {
+      const kMul = (k === 'water' && base.cat === 'cooling') ? (WATER_MAT_MUL[mt] ?? mul) : mul;
+      m[k] = k === 'hp' || k === 'load' ? Math.round(base[k] * kMul) : Math.round(base[k] * kMul * 10) / 10;
+    }
     if (base.armor) {
       const armorMul = SA.MATS[mt].armorMul ?? mul;
       m.armor = Math.round(base.armor * armorMul * 10) / 10;

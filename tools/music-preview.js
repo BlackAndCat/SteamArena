@@ -11,6 +11,10 @@
     ['salvo', 'Salvo at Docks', 29, 0.8],
     ['workshop', 'Clockwork Workshop', 24],
     ['tea', 'Clockwork Tea', 41],
+    ['ragtime', 'Brass & Ragtime', 70],
+    ['shed', 'Sunlit Shed', 45],
+    ['daydream', 'Blueprint Daydream', 28],
+    ['rain', 'Rain on the Iron Roof', 55],
   ];
   const box = document.getElementById('music'), frame = document.getElementById('trial');
   const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');

@@ -5978,6 +5978,9 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   padding: 3px 8px; background: #1c2e26; border: 1.5px solid #59a87a; color: #c7f7d8;
   font: 700 11.5px/1.35 "Microsoft YaHei", sans-serif;
 }
+.hsm-bonus-tag.is-con {
+  background: #331d19; border-color: #9e4b3c; color: #ffb3a1;
+}
 .hsm-desc-txt {
   margin: 4px 0 0; font-size: 12px; line-height: 1.65; color: #e2d5bc; white-space: pre-wrap;
 }
@@ -6030,7 +6033,7 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   background: #241d15; border: 1.5px dashed #7a5c30; font-size: 12px; color: #e8d8ba; cursor: pointer;
 }
 .chup-sec-lb { font-size: 12px; font-weight: 800; color: #e8c77b; letter-spacing: .04em; }
-.chup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 48vh; overflow-y: auto; padding-right: 2px; }
+.chup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 56vh; overflow-y: auto; padding-right: 2px; }
 .chup-card {
   text-align: left; padding: 9px 10px; background: #261f18; border: 2px solid #59462d;
   color: #f0e2c4; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
@@ -6050,6 +6053,8 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
 .chup-card-bonuses { display: flex; flex-wrap: wrap; gap: 4px; }
 .chup-card-bonuses span { font-size: 10.5px; padding: 1px 5px; background: #1a2b22; border: 1px solid #4a8a63; color: #c4f5d6; }
 .chup-card-bonuses span.chup-con { background: #331d19; border-color: #9e4b3c; color: #ffb3a1; }
+.chup-card-mech { font-size: 11px; line-height: 1.5; color: #d8c7a8; background: rgba(16, 13, 9, .45); border-left: 2px solid #8a6c40; padding: 3px 6px; }
+.chup-card-desc { font-size: 11.5px; line-height: 1.55; color: #cbb99a; white-space: pre-wrap; }
 .chup-card-foot { font-size: 11px; font-weight: 700; color: #f0ca7d; border-top: 1px dashed rgba(255, 255, 255, .12); padding-top: 4px; }
 .chup-card.is-locked .chup-card-foot, .chup-card.is-blocked .chup-card-foot { color: #b59a7a; }
 @media (max-width: 640px) { .chup-grid { grid-template-columns: 1fr; } .chup-head { flex-direction: column; align-items: stretch; } }

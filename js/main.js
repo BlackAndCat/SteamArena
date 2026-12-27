@@ -10,7 +10,48 @@ console.info(`蒸汽竞技场 build ${SA.BUILD}`);
 
 SA.current = null;
 // 车间旋律独立于本机环境声。战斗与车间共用音乐总线，进下一场前先撤下旧播放器。
+// 每次进入车间按洗牌袋轮换不同风格的轻松曲目，单曲播完后自动续接下一首，防止听觉疲劳。
+const WORKSHOP_TRACKS = [
+  { name: 'Clockwork Workshop', level: 0.55 },
+  { name: 'Clockwork Tea', level: 0.55 },
+  { name: 'Brass & Ragtime', level: 0.55 },
+  { name: 'Sunlit Shed', level: 0.55 },
+  { name: 'Blueprint Daydream', level: 0.55 },
+  { name: 'Rain on the Iron Roof', level: 0.62 },
+];
 let workshopMusic = null;
+let workshopBag = [];
+let lastWorkshopTrack = null;
+function nextWorkshopTrack() {
+  if (!workshopBag.length) {
+    workshopBag = WORKSHOP_TRACKS.slice();
+    for (let i = workshopBag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [workshopBag[i], workshopBag[j]] = [workshopBag[j], workshopBag[i]];
+    }
+    if (workshopBag.length > 1 && workshopBag[workshopBag.length - 1].name === lastWorkshopTrack) {
+      [workshopBag[0], workshopBag[workshopBag.length - 1]] = [workshopBag[workshopBag.length - 1], workshopBag[0]];
+    }
+  }
+  const track = workshopBag.pop();
+  lastWorkshopTrack = track.name;
+  return track;
+}
+function startWorkshopMusic(fadeIn = 1.8) {
+  const track = nextWorkshopTrack();
+  const handle = SA.Audio?.campaignMusic?.(track.name, 0, () => {
+    if (workshopMusic !== handle) return;
+    workshopMusic = null;
+    handle.dispose?.();
+    if (SA.current === 'garage' || SA.current === 'arena') startWorkshopMusic(1.4);
+  });
+  if (!handle) return null;
+  workshopMusic = handle;
+  workshopMusic.setLevel(0, 0);
+  workshopMusic.setLevel(track.level, fadeIn);
+  workshopMusic.resume();
+  return workshopMusic;
+}
 // 标记当前页面并刷新顶栏；页面自己负责渲染
 SA.go = (name) => {
   // 切页只回收提示。拉杆等明确达成的目标由各自的完成事件确认。
@@ -20,12 +61,8 @@ SA.go = (name) => {
   if (name === 'garage' && SA.current && SA.current !== name) SA.WarAudio?.ui('garage', 3);
   SA.current = name;
   if (name === 'garage' || name === 'arena') {
-    if (!workshopMusic) {
-      workshopMusic = SA.Audio?.campaignMusic?.('Clockwork Workshop');
-      workshopMusic?.setLevel(0, 0);
-      workshopMusic?.setLevel(0.55, 1.8);
-    }
-    workshopMusic?.resume();
+    if (!workshopMusic) startWorkshopMusic(1.8);
+    else workshopMusic.resume();
   } else if (workshopMusic) {
     if (workshopMusic.fadeOut) workshopMusic.fadeOut(1.1);
     else workshopMusic.dispose();

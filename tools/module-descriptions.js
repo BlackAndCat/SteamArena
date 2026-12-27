@@ -4,13 +4,39 @@
   const categories = {
     mobility: '底盘', control: '操控', structure: '结构', energy: '动力',
     cooling: '冷却', firepower: '火力', ram: '撞击', ingot: '稀有材料',
-    quad_variant: '专属四足', trophy_weapon: '定制唯一武器',
+    quad_variant: '专属四足', track_variant: '专属履带', trophy_weapon: '定制唯一武器',
     workshop: '车间线', driver: '车手线',
     T1: 'T1 启蒙制式', T2: 'T2 正规制式', T3: 'T3 皇家主力', T4: 'T4 帝国巨舰', T5: 'T5 终局特许',
+    escape_poor: '低级穷车', escape_noble: '高级豪车 / 贵族', escape_crew: '多人车组 / 车队',
+    escape_solo: '单人车手', escape_friendly: '友谊赛 / 切磋', escape_any: '通用对手',
   };
-  const TAB_KEYS = ['modules', 'uniques', 'hulls', 'skills'];
+  const ESCAPE_CAT_BY_KEY = {
+    battle_escape_c21: 'escape_any', battle_escape_c22: 'escape_solo', battle_escape_c23: 'escape_crew',
+    battle_escape_c24: 'escape_any', battle_escape_c25: 'escape_crew', battle_escape_c26: 'escape_any',
+    battle_escape_c27: 'escape_crew', battle_escape_c28: 'escape_any', battle_escape_c29: 'escape_any',
+    battle_escape_c30: 'escape_poor', battle_escape_c31: 'escape_poor', battle_escape_c32: 'escape_poor',
+    battle_escape_c33: 'escape_poor', battle_escape_c34: 'escape_solo', battle_escape_c35: 'escape_poor',
+    battle_escape_c36: 'escape_poor', battle_escape_c37: 'escape_poor', battle_escape_c38: 'escape_poor',
+    battle_escape_c39: 'escape_poor', battle_escape_c40: 'escape_any', battle_escape_c41: 'escape_any',
+    battle_escape_c42: 'escape_noble', battle_escape_c43: 'escape_any', battle_escape_c44: 'escape_noble',
+    battle_escape_c45: 'escape_noble', battle_escape_c46: 'escape_noble', battle_escape_c47: 'escape_noble',
+    battle_escape_c48: 'escape_noble', battle_escape_c49: 'escape_noble', battle_escape_c50: 'escape_crew',
+    battle_escape_c51: 'escape_any', battle_escape_c52: 'escape_any', battle_escape_c53: 'escape_crew',
+    battle_escape_c54: 'escape_crew', battle_escape_c55: 'escape_any', battle_escape_c56: 'escape_friendly',
+    battle_escape_c57: 'escape_solo', battle_escape_c58: 'escape_any', battle_escape_c59: 'escape_solo',
+    battle_escape_c60: 'escape_solo',
+  };
+  const ESCAPE_RULE_HINT = {
+    escape_poor: '仅低级/廉价对手车（整车价值 ≤ £2,000 且最高材质 ≤ 2 档、非贵族）被打爆时触发。',
+    escape_noble: '仅高级昂贵战车（价值 ≥ £6,000 或材质 ≥ 5 档）或公爵/贵族绅士车手被打爆时触发（胡子/头发类也兼容对应外貌车手）。',
+    escape_crew: '仅多人驾驶舱（双人/四人联合舱）、多座驾驶舱或多辆敌车被打爆跳车 / 举白旗斗嘴时触发。',
+    escape_solo: '仅单人驾驶员（单座驾驶舱且单车对手）被打爆跳车时触发。',
+    escape_friendly: '仅友谊赛或重打切磋场对手被打爆跳车时触发。',
+    escape_any: '通用池：各类对手被打爆跳车时均可抽中（含裁判台词仅在正式竞技场生效）。',
+  };
+  const TAB_KEYS = ['modules', 'uniques', 'hulls', 'skills', 'escapes'];
   const rowsByKey = new Map();
-  const tabRows = { modules: [], uniques: [], hulls: [], skills: [] };
+  const tabRows = { modules: [], uniques: [], hulls: [], skills: [], escapes: [] };
   const saveQueues = new Map(); // 按配置文件名串行写入，避免并发整文件保存互相覆盖
   let activeTab = 'modules';
   let useLegacyApi = false;
@@ -39,13 +65,53 @@
     return res.json();
   }
 
-  // 兼容旧版尚未重启的 tools/serve.py：当 /__copy/catalog 返回 404 时直接读取 config/*.json 组装四页签。
+  function mapTrackVariants(list) {
+    return (list || []).map(v => ({
+      kind: 'track_variant',
+      id: v.key,
+      name: v.name || v.key,
+      cat: 'track_variant',
+      desc: v.desc || '',
+      original: '',
+      minCount: v.minCount || 0,
+      bonuses: v.bonuses || {},
+    }));
+  }
+
+  async function loadTrackVariantsFallback() {
+    const mods = await fetchJson('../config/modules.json');
+    return mapTrackVariants(mods.TRACK_VARIANTS);
+  }
+
+  async function loadEscapesFallback() {
+    const [ui, en] = await Promise.all([
+      fetchJson('../config/ui.json'),
+      fetchJson('../config/lang-en.json').catch(() => ({})),
+    ]);
+    const msgs = ui.messages || {};
+    const enMsgs = en.messages || {};
+    const keys = Object.keys(msgs)
+      .filter(k => k.startsWith('battle_escape_'))
+      .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    return keys.map((key, idx) => ({
+      kind: 'escape',
+      id: key,
+      name: `爆车发言 #${String(idx + 1).padStart(2, '0')}`,
+      cat: ESCAPE_CAT_BY_KEY[key] || 'escape_any',
+      desc: msgs[key] || '',
+      original: '',
+      enRef: enMsgs[key] || '',
+    }));
+  }
+
+  // 兼容旧版尚未重启的 tools/serve.py：当 /__copy/catalog 返回 404 时直接读取 config/*.json 组装五页签。
   async function loadCatalogFallback() {
-    const [mods, hulls, rules, content] = await Promise.all([
+    const [mods, hulls, rules, content, escapesList] = await Promise.all([
       fetchJson('../config/modules.json'),
       fetchJson('../config/hulls.json'),
       fetchJson('../config/rules.json'),
       fetchJson('../config/content.json'),
+      loadEscapesFallback(),
     ]);
     const defaults = mods.factory?.MODULES || {};
     const modulesList = [];
@@ -71,6 +137,7 @@
         desc: v.desc || '', original: '', bonuses: v.bonuses || {},
       });
     }
+    uniquesList.push(...mapTrackVariants(mods.TRACK_VARIANTS));
     for (const line of content.SIDE_LINES || []) {
       for (const ep of line.episodes || []) {
         for (const item of ep.rewardItems || []) {
@@ -104,7 +171,7 @@
         });
       }
     }
-    return { modules: modulesList, uniques: uniquesList, hulls: hullsList, skills: skillsList };
+    return { modules: modulesList, uniques: uniquesList, hulls: hullsList, skills: skillsList, escapes: escapesList };
   }
 
   // 兼容旧版 tools/serve.py 的保存路径：
@@ -122,19 +189,25 @@
       if (!response.ok || !data.ok) throw new Error(data.error || '后台未确认');
       return { ok: true };
     }
-    const cfgName = row.kind === 'hull' ? 'hulls'
+    const cfgName = row.kind === 'escape' ? 'ui'
+      : row.kind === 'hull' ? 'hulls'
       : row.kind === 'skill' ? 'rules'
       : row.kind === 'trophy' ? 'content' : 'modules';
     return enqueueConfigSave(cfgName, async () => {
       const data = await fetchJson(`../config/${cfgName}.json`);
       let target = null;
       let targetField = fieldKey === 'mechDesc' ? 'mechDesc' : 'desc';
-      if (row.kind === 'module') {
+      if (row.kind === 'escape') {
+        target = data.messages;
+        targetField = row.id;
+      } else if (row.kind === 'module') {
         target = data.MODULES?.[row.id];
       } else if (row.kind === 'ingot') {
         target = data.INGOTS?.[row.id];
       } else if (row.kind === 'variant') {
         target = (data.LEG_VARIANTS || []).find(v => v.key === row.id);
+      } else if (row.kind === 'track_variant') {
+        target = (data.TRACK_VARIANTS || []).find(v => v.key === row.id);
       } else if (row.kind === 'trophy') {
         for (const line of data.SIDE_LINES || []) {
           for (const ep of line.episodes || []) {
@@ -181,9 +254,25 @@
         ? { title: '专属四足特性加成（只读 · 来自 config/modules.json）', body: bonusLines.map(x => `• ${x}`).join('\n') }
         : null;
     }
+    if (item.kind === 'track_variant' && rt) {
+      const bonusLines = rt.formatBonusLines(item.bonuses, 'zh');
+      const lines = [
+        ...(item.minCount ? [`• 装车条件：需至少 ${item.minCount} 节履带成车`] : []),
+        ...bonusLines.map(x => `• ${x}`),
+      ];
+      return lines.length
+        ? { title: '专属履带特性加成（只读 · 来自 config/modules.json）', body: lines.join('\n') }
+        : null;
+    }
     if (item.kind === 'trophy' && rt) {
       const tune = rt.formatTrophyTuning(item.tuning, 'zh');
       return tune ? { title: '定制武器数值参数（只读 · 来自 config/content.json）', body: tune } : null;
+    }
+    if (item.kind === 'escape') {
+      return {
+        title: `触发类型：${categories[item.cat] || '通用对手'}（只读 · 来自 config/ui.json）`,
+        body: ESCAPE_RULE_HINT[item.cat] || ESCAPE_RULE_HINT.escape_any,
+      };
     }
     return null;
   }
@@ -391,6 +480,9 @@
         });
         if (response.status === 404) {
           useLegacyApi = true;
+        } else if (response.status === 400 && (row.kind === 'escape' || row.kind === 'track_variant')) {
+          // 旧版 serve.py 未重启时不识别新增 kind，仅该类条目回退至 /__config/save。
+          handled = false;
         } else {
           handled = true;
           const data = await response.json();
@@ -517,9 +609,17 @@
     }
     const details = el.querySelector('details');
     if (item.original) details.querySelector('p').textContent = item.original;
-    else details.hidden = true;
+    else if (item.enRef) {
+      details.querySelector('summary').textContent = '查看英文对照';
+      details.querySelector('p').textContent = item.enRef;
+    } else details.hidden = true;
 
-    descInput.setAttribute('aria-label', `${item.name}风味简介`);
+    if (item.kind === 'escape') {
+      el.querySelector('.field-lb').textContent = '对手被打爆时的气泡发言（可编辑 · 自动保存）';
+      descInput.placeholder = '点击编辑对手被打爆时的短喊气泡（建议 2~12 字）';
+      descInput.style.minHeight = '68px';
+    }
+    descInput.setAttribute('aria-label', `${item.name}${item.kind === 'escape' ? '气泡发言' : '风味简介'}`);
     wireField(row, descField, el.querySelector('.conflict .remote'), el.querySelector('.conflict .mine'));
     if (mechField) {
       wireField(row, mechField, el.querySelector('.mech-conflict .mech-remote'), el.querySelector('.mech-conflict .mech-mine'));
@@ -552,6 +652,13 @@
         } else {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           tabs = (await response.json()).tabs;
+          if (!tabs.escapes) tabs.escapes = await loadEscapesFallback();
+          if (Array.isArray(tabs.uniques) && !tabs.uniques.some(x => x.kind === 'track_variant')) {
+            const trackItems = await loadTrackVariantsFallback();
+            const trophyIdx = tabs.uniques.findIndex(x => x.kind === 'trophy');
+            if (trophyIdx >= 0) tabs.uniques.splice(trophyIdx, 0, ...trackItems);
+            else tabs.uniques.push(...trackItems);
+          }
         }
       }
       if (!tabs) tabs = await loadCatalogFallback();

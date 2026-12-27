@@ -225,3 +225,5 @@ SA.BUILD_SYS += '+roller-4cell-front-3cell-rear-reserved-space'; // 蒸汽压路
 SA.BUILD_SYS += '+roller-single-3cell-gear-wheel-reserved'; // 蒸汽压路巨滚改为单一前3格高齿轮大滚轮，仅锁定最前节履带正上方1×2格为排斥禁放区。
 SA.BUILD_SYS += '+dynamic-hull-load-material-and-skill-scaling'; // 车体骨架改为提供黄铜底盘基准承重，实际承重上限随底盘材质升级（T1 1.00×→T6 2.00×）与结构加固/空间扩建师/精工锻造技能动态提高，并全面兼容全部底盘型号与分支。
 SA.BUILD_SYS += '+hull-minimum-build-quotas'; // 新增各车体分级最低编制下限（T1小车不限、T2中型设基础下限、T3/T4重车与旗舰要求底盘摆满并配齐最低锅炉/武器/装甲，防大车体摆1格小车逃课，兼容双足与自由蓝图）。
+SA.BUILD_SYS += '+track-variants-copy-source-and-flavor-live'; // 将5款履带变体迁入config/modules.json统一数据源并接入文案工作台，同步实装履带与四足变体风味/机制说明展示、按对手类型分池的40条爆车发言、空间扩建移除退点及6曲车间轮换。
+SA.BUILD_SYS += '+coal-water-usage-boiler-scale-water-mat-cap'; // 为5款履带变体与19款车体实装煤水消耗倍率（覆盖0.75×至3.20×，直通战斗耗水/耗煤与战后补给结算），顺带修复shiftVeh右对齐丢失hullId的隐患；三款锅炉改为大尺寸高密度澎湃出力（15/18.5/22.8 per cell）；水箱强化尺寸与材质扩容曲线（黄铜×1至以太×3）。

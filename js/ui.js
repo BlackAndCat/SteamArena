@@ -235,12 +235,24 @@ SA.UI = (() => {
   }
   // 设置：发行包只显示玩家可用的选项；设计模式不能删除正式进度。
   const CAT_MODE_KEY = 'steam_arena_cat_mode';
+  const SPONSOR_PAINT_KEY = 'steam_arena_sponsor_paint';
   function catModeOn() {
     try { return localStorage.getItem(CAT_MODE_KEY) !== '0'; } catch { return true; }
   }
   function setCatMode(on) {
     try { localStorage.setItem(CAT_MODE_KEY, on ? '1' : '0'); } catch { /* ignore */ }
     SA.Editor?.syncCats?.();
+  }
+  function sponsorPaintOn() {
+    try { return localStorage.getItem(SPONSOR_PAINT_KEY) !== '0'; } catch { return true; }
+  }
+  function setSponsorPaint(on) {
+    try { localStorage.setItem(SPONSOR_PAINT_KEY, on ? '1' : '0'); } catch { /* ignore */ }
+    if (SA.current === 'garage') SA.Editor?.refresh?.();
+  }
+  function sponsorPaintLevel() {
+    if (!sponsorPaintOn()) return 0;
+    return Math.max(0, Number(SA.S?.upgradeLevel?.('workshop', 'sponsor')) || 0);
   }
   function settings() {
     const editing = SA.Text && SA.Text.isEditing();
@@ -275,7 +287,28 @@ SA.UI = (() => {
             h('span', { class: 'settings-cat-lb' }, en ? '🐱 Cat Mode' : '🐱 猫猫模式')),
           catDescEl),
         catBedHint);
-      if (!SA.Audio?.settings) return h('div', { class: 'settings-audio' }, catRow);
+      const sponsorCur = sponsorPaintOn();
+      const sponsorDescEl = h('span', { class: 'settings-cat-desc' }, sponsorCur
+        ? (en ? 'Enabled' : '已开启')
+        : (en ? 'Disabled' : '已关闭'));
+      const sponsorInput = h('input', {
+        type: 'checkbox',
+        checked: sponsorCur,
+        onchange: e => {
+          const on = !!e.target.checked;
+          setSponsorPaint(on);
+          sponsorDescEl.textContent = on
+            ? (en ? 'Enabled' : '已开启')
+            : (en ? 'Disabled' : '已关闭');
+        }
+      });
+      const sponsorRow = h('div', { class: 'settings-cat-box' },
+        h('div', { class: 'settings-cat-top' },
+          h('label', { class: 'settings-mute-row settings-cat-row' },
+            sponsorInput,
+            h('span', { class: 'settings-cat-lb' }, en ? '🎨 Victorian Sponsors' : '🎨 维多利亚赞助商')),
+          sponsorDescEl));
+      if (!SA.Audio?.settings) return h('div', { class: 'settings-audio' }, catRow, sponsorRow);
       const cur = SA.Audio.settings();
       const makeSlider = (labelKey, prop, initVal) => {
         const pct = Math.round(Math.max(0, Math.min(1, Number(initVal) || 0)) * 100);
@@ -311,7 +344,8 @@ SA.UI = (() => {
         h('label', { class: 'settings-mute-row' },
           muteInput,
           h('span', {}, SA.Config.text('settings_mute'))),
-        catRow);
+        catRow,
+        sponsorRow);
     })();
     const canBankInSettings = SA.current !== 'battle' && (SA.Camp?.has?.('bank') || (Number(S()?.debt) || 0) > 0);
     dialog(SA.Config.text("home_df3d58c7d84b"), audioBox ? [audioBox] : [], [
@@ -595,7 +629,7 @@ SA.UI = (() => {
         g.fillStyle = P.bg[3]; g.fillRect(0, H - 12, W, 12);
         g.fillStyle = P.bg[4]; g.fillRect(0, H - 12, W, 1);
       }
-      g.drawImage(SA.SPR.renderVehicle(v, { key: 'preview', t, heat: 0.3, water: 1, showWrecks: true }), -sx, -sy);
+      g.drawImage(SA.SPR.renderVehicle(v, { key: 'preview', t, heat: 0.3, water: 1, showWrecks: true, sponsorLevel: v === S()?.vehicle ? sponsorPaintLevel() : 0 }), -sx, -sy);
       // 画在已复制的预览上，不能把标记留在公用车身缓存里。红叉标报废位置，黄线只标重伤。
       if (report === 'damage') SA.V.each(v, (cell, r, c) => {
         if (cell.hp > SA.V.maxHp(cell) / 2) return;
@@ -1597,6 +1631,6 @@ SA.UI = (() => {
     );
   }
 
-  return { toast, openModal, closeModal, hideModal, dialog, smithyRescue, pay, tourRound, raceGoal, medal, topbar, settings, catModeOn, setCatMode, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
+  return { toast, openModal, closeModal, hideModal, dialog, smithyRescue, pay, tourRound, raceGoal, medal, topbar, settings, catModeOn, setCatMode, sponsorPaintOn, setSponsorPaint, sponsorPaintLevel, controls, heatMeter, reloadTip, powerReading, loadReading, loadTip, pxStats, refresh, openBank, statBars, statLine, vehiclePreview, afterBattle, money,
     performanceTip, repairTier, repairFull, repairPips, repairChip, repairList, repairBrief, penTable, newAttrInfo, statsWith: SA.V.statsWith, uniqueBadge, feedbackRow, stampMoment };
 })();

@@ -2,7 +2,7 @@
 
 ## 开发版配乐
 
-2026-12-17，用户提供用 Google Lyria 生成的 9 首 MP3，明确同意随项目入库供跨设备试听。2026-12-18，用户同意将配乐接入开发版主线闯关，发行包仍不含这些 MP3。`music/` 保留原始音频，Clockwork Workshop 与 Iron Clash 采用延长版。下列 WAV 素材的许可不适用于这些配乐。
+2026-12-17，用户提供用 Google Lyria 生成的 9 首 MP3，明确同意随项目入库供跨设备试听。2026-12-18，用户同意将配乐接入开发版主线闯关，发行包仍不含这些 MP3。`music/` 保留原始音频，Clockwork Workshop 与 Iron Clash 采用延长版。2026-12-27，用户新增 4 首车间轻松配乐（`Brass & Ragtime.mp3`、`Sunlit Shed.mp3`、`Blueprint Daydream.mp3`、`Rain on the Iron Roof.mp3`），与 `Clockwork Workshop`、`Clockwork Tea` 一起组成车间与出战页的 6 曲轮换歌单。下列 WAV 素材的许可不适用于这些配乐。
 
 ## 竞技场短曲
 

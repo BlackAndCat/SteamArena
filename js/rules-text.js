@@ -96,6 +96,14 @@ SA.RulesText = (() => {
     mudSpeed: { zh: v => `泥地通过速度保底 ${pct(v)}`, en: v => `Mud speed retention ${pct(v)}` },
     steamSupply: { zh: v => `锅炉蒸汽出力 ${signedPct(v)}`, en: v => `Steam output ${signedPct(v)}` },
     coolRate: { zh: v => `综合散热效率 ${signedPct(v)}`, en: v => `Cooling efficiency ${signedPct(v)}` },
+    coalUse: {
+      zh: v => `煤炭消耗 ${signedPct(v)}（×${Math.max(0.5, 1 + v).toFixed(2)}）`,
+      en: v => `Coal usage ${signedPct(v)} (×${Math.max(0.5, 1 + v).toFixed(2)})`,
+    },
+    waterUse: {
+      zh: v => `冷却水耗 ${signedPct(v)}（×${Math.max(0.5, 1 + v).toFixed(2)}）`,
+      en: v => `Cooling water usage ${signedPct(v)} (×${Math.max(0.5, 1 + v).toFixed(2)})`,
+    },
     loadMul: { zh: v => `车体承重上限 ${signedPct(v)}`, en: v => `Hull load capacity ${signedPct(v)}` },
   };
 
