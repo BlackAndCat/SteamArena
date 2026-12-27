@@ -336,10 +336,64 @@ SA.V = (() => {
     D: 'pressure_chamber', E: 'condenser', I: 'boss_core', Z: 'boss_lens', a: 'mortar_s', b: 'mg2', c: 'steamjet', d: 'periscope', e: 'autoloader', f: 'rangefinder', g: 'gyroscope'
   };
 
+  // 车体动态承重体系：车体骨架只提供「全黄铜底盘」基准承重（hull.loadKg）；
+  // 随底盘材质升级（T1 黄铜 1.00× → T6 以太合金 2.00×）与工坊/驾驶承重技能提升，承重上限动态增长，且全底盘型号完全兼容。
+  const CHASSIS_LOAD_MAT_MUL = [1, 1.00, 1.15, 1.32, 1.52, 1.75, 2.00];
+  const chassisLoadMatMul = (mt = 1) => {
+    const idx = Math.max(1, Math.min(CHASSIS_LOAD_MAT_MUL.length - 1, Math.floor(Number(mt) || 1)));
+    return CHASSIS_LOAD_MAT_MUL[idx] || 1;
+  };
+  function hullLoadInfo(v, options = null) {
+    const hull = options?.hull || hullOf(v);
+    if (hullFree(hull)) {
+      return { free: true, legacy: false, baseKg: null, loadKg: 0, matMul: 1, avgChassisMt: 1, chassisCount: 0, skillBonus: 0, refitBonus: 0, variantBonus: 0 };
+    }
+    let chCount = 0, matMulSum = 0, mtSum = 0, refitSum = 0, legacyLoad = 0;
+    if (v) {
+      each(v, (cell) => {
+        if (!alive(cell)) return;
+        const m = M[cell.id];
+        if (!m || m.layer !== 'chassis') return;
+        const mt = Math.max(1, Math.min(SA.MAT_MAX || 6, Math.floor(Number(cell.mt) || 1)));
+        chCount++;
+        mtSum += mt;
+        matMulSum += chassisLoadMatMul(mt);
+        if (cell.refit > 0) refitSum += cell.refit * 0.1;
+        legacyLoad += (SA.modForVehicle ? SA.modForVehicle(cell, v) : SA.mod(cell)).load || 0;
+      });
+    }
+    const useSkills = options?.includeSkills !== undefined ? !!options.includeSkills : !v?.isEnemy;
+    const skillBonus = useSkills ? Math.min(1.0, Math.max(0, Number(SA.S?.upgradeEffect?.('loadCap')) || 0)) : 0;
+    const bb = options?.buildBonuses || (v ? buildBonuses(v) : null);
+    const variantBonus = Number(bb?.loadMul) || 0;
+    const legacy = !!(v?.hullLegacy || hull?.loadKg == null);
+    if (legacy) {
+      const baseKg = Math.round(legacyLoad);
+      const loadKg = Math.round(baseKg * (1 + skillBonus) * Math.max(0.5, 1 + variantBonus));
+      return {
+        free: false, legacy: true, baseKg, loadKg,
+        matMul: chCount ? +(matMulSum / chCount).toFixed(3) : 1,
+        avgChassisMt: chCount ? Math.round(mtSum / chCount) : 1,
+        chassisCount: chCount, skillBonus, refitBonus: 0, variantBonus,
+      };
+    }
+    const baseKg = Number(hull.loadKg) || 0;
+    const matMul = chCount ? +(matMulSum / chCount).toFixed(3) : 1;
+    const refitBonus = chCount ? +(refitSum / chCount).toFixed(3) : 0;
+    const loadKg = Math.round(baseKg * matMul * (1 + skillBonus) * Math.max(0.5, 1 + refitBonus + variantBonus));
+    return {
+      free: false, legacy: false, baseKg, loadKg,
+      matMul, avgChassisMt: chCount ? Math.round(mtSum / chCount) : 1,
+      chassisCount: chCount, skillBonus, refitBonus, variantBonus,
+    };
+  }
+
   // 严格检测载具在指定车体框架下的七项硬约束（忽略 hullLegacy），供游戏与后台博览馆共用。
   function checkHullStrict(v, hullId = v?.hullId) {
     const hull = HULLS[hullId] || hullOf(v);
     if (!hull) return { ok: false, hullId: null, hullName: '—', issues: ['未知车体框架'] };
+    const dynLoad = hullLoadInfo(v, { hull, includeSkills: false });
+    const effectiveLoadKg = dynLoad.free ? null : dynLoad.loadKg;
     const cells = [];
     let minC = Infinity, maxC = -Infinity, minR = Infinity, chMin = Infinity, chMax = -Infinity;
     let weightKg = 0, cockpits = 0, weapons = 0;
@@ -372,7 +426,7 @@ SA.V = (() => {
       if (cells.some(x => x.c < c0 || x.c + x.w - 1 > c1 || x.r < r0 || x.r + x.h - 1 > r1)) {
         issues.push(`超出包络(${width}×${height} > ${cols}×${rows})`);
       }
-      if (hull.loadKg != null && roundedWeight > hull.loadKg) issues.push(`超重(${roundedWeight}kg>${hull.loadKg}kg)`);
+      if (effectiveLoadKg != null && roundedWeight > effectiveLoadKg) issues.push(`超重(${roundedWeight}kg>${effectiveLoadKg}kg)`);
       const bOrder = ['boiler_s', 'boiler', 'boiler_l'];
       for (const x of cells) {
         const m = M[x.cell.id];
@@ -393,7 +447,7 @@ SA.V = (() => {
       issues: [...new Set(issues)],
       width, height, envCols: hull.envelope?.cols ?? K.COLS, envRows: hull.envelope?.rows ?? K.ROWS,
       chassisSpan, chassisMaxCols: hull.chassisMaxCols ?? K.COLS,
-      weightKg: roundedWeight, loadKg: hull.loadKg ?? null,
+      weightKg: roundedWeight, loadKg: effectiveLoadKg, baseLoadKg: hull.loadKg ?? null,
       weapons, weaponMax: hull.weapon?.max ?? null,
       cockpits, cockpitMax: hull.cockpitMax ?? null,
     };
@@ -1438,9 +1492,13 @@ SA.V = (() => {
       if (m.water || m.cool) { if (m.cat === 'cooling') s.tanks++; s.water += m.water || 0; s.cool += m.cool || 0; }
     });
     s.center = mass ? massX / mass : chassisCenter;
-    // 新车体固定承重与履带、四足完全解耦。无车体字段的旧存档才退回底盘额度，避免旧数据瞬间全部失效。
-    s.load = v.hullLegacy || hull?.loadKg == null ? (hullFree(hull) ? 0 : legacyLoad) : hull.loadKg;
-    if (!hull) s.hullLoad = legacyLoad;
+    // 先汇总车体/底盘流派加成，再统一通过 hullLoadInfo 计算「黄铜车体基准 × 底盘材质倍率 × 技能升级」动态有效承重。
+    const bb = buildBonuses(v);
+    s.buildBonuses = bb;
+    const loadInfo = hullLoadInfo(v, { hull, buildBonuses: bb, includeSkills: options?.includeSkills });
+    s.loadInfo = loadInfo;
+    s.load = loadInfo.free ? 0 : loadInfo.loadKg;
+    s.hullLoad = loadInfo.baseKg;
     // 重心偏移 d 和重心高度都按大格算（true-biped.md §2 的阈值是「格」）；双足从胯层中线量起
     s.d = (s.center - chassisCenter) / 2;
     const hipY = chassisCell && chassisCell.id === 'biped' ? chassisRow('biped') + 1 : CH + 0.5;
@@ -1458,8 +1516,6 @@ SA.V = (() => {
     // 车体架构与专属四足变体加成同步反映到车间纸面数据（极速、稳度、动力、散热、耐久、输出）；
     // 同时保留纯基础耐久/火力基线供 s.rating 评分使用，确保既有 AI 锦标赛与关卡评分排序零回归。
     const baseHpForRating = s.hp, baseEvadeForRating = s.evade, baseDryCoolForRating = s.dryCool;
-    const bb = buildBonuses(v);
-    s.buildBonuses = bb;
     if (bb.speedMul) s.speed = Math.max(10, s.speed * (1 + bb.speedMul));
     if (bb.accelMul) { s.accel *= (1 + bb.accelMul); s.brake *= (1 + bb.accelMul); }
     if (bb.swayCut) s.sway *= Math.max(0.25, 1 - bb.swayCut);
@@ -2007,5 +2063,5 @@ SA.V = (() => {
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
   const hullList = () => HULL_LIST.map(hull => ({ ...hull, envelope: { ...hull.envelope }, weapon: hull.weapon && { ...hull.weapon, allow: hull.weapon.allow && [...hull.weapon.allow] }, bonuses: hull.bonuses ? { ...hull.bonuses } : undefined }));
   const vehicleHullMap = () => ({ ...VEHICLE_HULLS });
-  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, rollerReserved, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
+  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, rollerReserved, CHASSIS_LOAD_MAT_MUL, chassisLoadMatMul, hullLoadInfo, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
 })();

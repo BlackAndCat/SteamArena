@@ -34,6 +34,7 @@ SA.RulesText = (() => {
     aetherReload: { zh: v => `以太合金装填速度 +${pct(v)}`, en: v => `Aether reload speed +${pct(v)}` },
     allDmg: { zh: v => `全武器与撞击伤害 +${pct(v)}`, en: v => `All weapon & ram DMG +${pct(v)}` },
     allHp: { zh: v => `全车部件耐久 +${pct(v)}`, en: v => `All part HP +${pct(v)}` },
+    loadCap: { zh: v => `车体承重上限 +${pct(v)}`, en: v => `Hull load capacity +${pct(v)}`, capZh: '总上限 +100%', capEn: 'cap +100%' },
     coreHp: { zh: v => `非装甲核心件耐久 +${pct(v)}`, en: v => `Core (non-armor) HP +${pct(v)}` },
     armorHp: { zh: v => `装甲耐久 +${pct(v)}`, en: v => `Armor HP +${pct(v)}` },
     armorMul: { zh: v => `等效护甲 +${pct(v)}`, en: v => `Effective armor +${pct(v)}` },
@@ -95,6 +96,7 @@ SA.RulesText = (() => {
     mudSpeed: { zh: v => `泥地通过速度保底 ${pct(v)}`, en: v => `Mud speed retention ${pct(v)}` },
     steamSupply: { zh: v => `锅炉蒸汽出力 ${signedPct(v)}`, en: v => `Steam output ${signedPct(v)}` },
     coolRate: { zh: v => `综合散热效率 ${signedPct(v)}`, en: v => `Cooling efficiency ${signedPct(v)}` },
+    loadMul: { zh: v => `车体承重上限 ${signedPct(v)}`, en: v => `Hull load capacity ${signedPct(v)}` },
   };
 
   function formatPerLvList(perLv, mult = 1, lang = 'zh') {

@@ -2827,7 +2827,19 @@ SA.Editor = (() => {
               h('div', { class: 'hsm-specs' },
                 h('span', { class: 'hull-chip hc-size' }, spec.sizeTxt),
                 h('span', { class: 'hull-chip hc-chassis' }, spec.chassisTxt),
-                h('span', { class: 'hull-chip hc-load' }, SA.Config.text('editor_hull_load', hull.loadKg == null ? spec.unlimTxt : SA.tons(hull.loadKg))),
+                (() => {
+                  const previewLoad = hull.loadKg == null ? null : SA.V.hullLoadInfo?.(veh(), { hull, includeSkills: true });
+                  const baseTxt = hull.loadKg == null ? spec.unlimTxt : SA.tons(hull.loadKg);
+                  const effTxt = previewLoad && !previewLoad.free && previewLoad.loadKg > hull.loadKg
+                    ? (en ? `${baseTxt} → Now ${SA.tons(previewLoad.loadKg)}` : `${baseTxt}（当前 ${SA.tons(previewLoad.loadKg)}）`)
+                    : (hull.loadKg == null ? baseTxt : (en ? `${baseTxt} (Brass base)` : `${baseTxt}（黄铜基准）`));
+                  const loadHint = hull.loadKg == null ? ''
+                    : (en
+                      ? 'Base load capacity at Brass (T1) chassis; scales up with chassis material tier & load skills, compatible with all chassis types.'
+                      : '车体在黄铜底盘下的基础承重上限；随底盘材质升级与承重技能动态提高，兼容全部底盘型号。');
+                  return h('span', { class: 'hull-chip hc-load', title: loadHint },
+                    en ? `Base Load ${effTxt}` : `基础承重 ${effTxt}`);
+                })(),
                 h('span', { class: 'hull-chip hc-boiler' }, SA.Config.text('editor_hull_boiler', spec.boiler)),
                 h('span', { class: 'hull-chip hc-crew' }, SA.Config.text('editor_hull_cockpit', hull.cockpitMax == null ? spec.unlimTxt : hull.cockpitMax)),
                 h('span', { class: 'hull-chip hc-weap' }, SA.Config.text('editor_hull_weapons', spec.weapon)),
@@ -3445,7 +3457,14 @@ SA.Editor = (() => {
     if (m.water) add(en ? 'Water' : '储水', SA.Phys.fmtWater(m.water), 'cool');
     if (m.dryCool) add(en ? 'Cooling' : '散热', SA.Phys.fmtHeatRate(m.dryCool), 'cool');
     if (m.load) {
-      add(en ? 'Capacity' : '承重', SA.tons(m.load), 'wt');
+      const chMt = cell?.mt || mt || 1;
+      const matMul = SA.V.chassisLoadMatMul ? SA.V.chassisLoadMatMul(chMt) : 1;
+      const refitMul = cell?.refit > 0 ? (1 + cell.refit * 0.1) : 1;
+      const totalMul = +(matMul * refitMul).toFixed(2);
+      const mulText = totalMul <= 1.001
+        ? (en ? '×1.00 (Base)' : '×1.00（基准）')
+        : `×${totalMul.toFixed(2)}`;
+      add(en ? 'Load Scale' : '承重倍率', mulText, 'wt');
       add(en ? 'Speed' : '速度', SA.kmh(m.speed), 'cool');
     }
     if (m.drivers) add(en ? 'Crew' : '乘员', String(m.drivers), 'util');

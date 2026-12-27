@@ -1898,10 +1898,11 @@
         ],
         "reqLv": 1,
         "perLv": {
-          "matUpDiscount": 0.1
+          "matUpDiscount": 0.1,
+          "loadCap": 0.03
         },
-        "desc": "大幅优化冶炼工艺，降低全部零件材质升级英镑费用（每级 -10%）。",
-        "descEn": "Cuts material upgrade coin costs by 10% per rank.",
+        "desc": "大幅优化冶炼工艺，降低全部零件材质升级英镑费用（每级 -10%），并强化骨架承重上限（每级 +3%）。",
+        "descEn": "Cuts material upgrade coin costs by 10%/rank and boosts hull load capacity by +3%/rank.",
         "flavor": "升级了风箱、换了更趁手的蒸汽锻锤，还把爱打瞌睡的拉风箱学徒换成了发条机构。炉温终于稳得像伦敦的雨季一样靠谱，重铸零件时省下的冤枉钱，够全工坊多喝半个月麦芽酒。"
       },
       {
@@ -1983,10 +1984,11 @@
         ],
         "reqLv": 1,
         "perLv": {
-          "expandDiscount": 0.1
+          "expandDiscount": 0.1,
+          "loadCap": 0.05
         },
-        "desc": "精湛车体焊接工艺，大幅降低为车体框架扩增空间的英镑费用（每级 -10%）。",
-        "descEn": "Cuts coin cost for expanding hull space by 10% per rank.",
+        "desc": "精湛车体焊接工艺，大幅降低车体扩增空间费用（每级 -10%），并提升车体承重上限（每级 +5%）。",
+        "descEn": "Cuts hull space expansion cost by 10%/rank and raises hull load capacity by +5%/rank.",
         "flavor": "谁说制式车体多焊一格就得掏空家底？经验老到的铆工师傅拿着粉笔和焊枪往铁架上一比划，硬是用边角料就能给你多抻出结实的扩建格位。"
       },
       {
@@ -2346,10 +2348,11 @@
         ],
         "reqLv": 1,
         "perLv": {
-          "coreHp": 0.1
+          "coreHp": 0.1,
+          "loadCap": 0.08
         },
-        "desc": "加固全车非装甲核心件（底盘、锅炉、武器、驾驶舱、水罐）的本体耐久（每级 +10%）。",
-        "descEn": "Reinforces non-armor parts (chassis, boilers, guns, cabs) HP by +10%/rank.",
+        "desc": "加固全车非装甲核心件本体耐久（每级 +10%），并显著提升车体承重上限（每级 +8%）。",
+        "descEn": "Reinforces non-armor core HP by +10%/rank and raises hull load capacity by +8%/rank.",
         "flavor": "实战吃够了亏之后，车组学会了给锅炉、水罐、底盘和座舱这些要命宝贝全套上自制的加强箍与防震垫。哪怕外甲被掀了个底朝天，里面的核心部件依然硬气得像维多利亚老水手。"
       },
       {

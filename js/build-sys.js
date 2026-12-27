@@ -223,3 +223,4 @@ SA.BUILD_SYS += '+track-oneclick-all-free-balanced-refit-auto-sync'; // 履带�
 SA.BUILD_SYS += '+colossus-steamroller-2tracks-remove-scissor'; // 取消液压剪叉高架履；蒸汽压路巨滚改制为至少2节履带成车的重型冲撞巨轮（冲撞+45%/反震-40%/底盘耐久+35%，拆至1节自动退回标准履带）。
 SA.BUILD_SYS += '+roller-4cell-front-3cell-rear-reserved-space'; // 蒸汽压路巨滚严格锁定最前4格高巨轮（上方2×2）与次前最右3格高大驱动轮（上方1×1）为排斥禁放区，禁止其他部件落入并在改装/加长时自动无损退库。
 SA.BUILD_SYS += '+roller-single-3cell-gear-wheel-reserved'; // 蒸汽压路巨滚改为单一前3格高齿轮大滚轮，仅锁定最前节履带正上方1×2格为排斥禁放区。
+SA.BUILD_SYS += '+dynamic-hull-load-material-and-skill-scaling'; // 车体骨架改为提供黄铜底盘基准承重，实际承重上限随底盘材质升级（T1 1.00×→T6 2.00×）与结构加固/空间扩建师/精工锻造技能动态提高，并全面兼容全部底盘型号与分支。

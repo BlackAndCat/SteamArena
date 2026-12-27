@@ -424,9 +424,27 @@ SA.UI = (() => {
   // 与出战判定共用满水承重。开详情才列出水量和余量，键鼠与触屏沿用同一块提示纸。
   function loadTip(el, s) {
     return performanceTip(h('div', { 'data-stat': 'weight' }, el), () => {
+      const en = SA.I18N?.lang === 'en';
       const line = (key, ...args) => h('div', { class: 'tp-ks' }, SA.Config.text(key, ...args));
       const lines = [line('load_full', SA.tons(s.loadKg), SA.tons(s.load))];
       if (s.load) lines.push(s.overloadKg ? line('editor_over_limit', SA.loadMass(s.overloadKg)) : line('load_left', SA.loadMass(s.load - s.loadKg)));
+      const li = s.loadInfo;
+      if (li && !li.free && !li.legacy && li.baseKg) {
+        const matObj = SA.MATS?.[li.avgChassisMt || 1];
+        const matNm = en ? (matObj?.nameEn || matObj?.key || `T${li.avgChassisMt || 1}`) : (matObj?.name || `T${li.avgChassisMt || 1}`);
+        const factors = [];
+        if (li.matMul > 1.001) factors.push(en ? `Chassis ${matNm} ×${li.matMul.toFixed(2)}` : `底盘(${matNm}) ×${li.matMul.toFixed(2)}`);
+        if (li.skillBonus > 0.001) factors.push(en ? `Skills +${Math.round(li.skillBonus * 100)}%` : `技能 +${Math.round(li.skillBonus * 100)}%`);
+        if (li.refitBonus > 0.001) factors.push(en ? `Refit +${Math.round(li.refitBonus * 100)}%` : `改造 +${Math.round(li.refitBonus * 100)}%`);
+        if (Math.abs(li.variantBonus || 0) > 0.001) {
+          const sign = li.variantBonus > 0 ? '+' : '';
+          factors.push(en ? `Frame ${sign}${Math.round(li.variantBonus * 100)}%` : `构型 ${sign}${Math.round(li.variantBonus * 100)}%`);
+        }
+        const detail = factors.length
+          ? (en ? `Base ${SA.tons(li.baseKg)} (Brass) × ${factors.join(' · ')} = ${SA.tons(li.loadKg)}` : `车体基础 ${SA.tons(li.baseKg)}（黄铜基准）· ${factors.join(' · ')} → ${SA.tons(li.loadKg)}`)
+          : (en ? `Base ${SA.tons(li.baseKg)} (Brass) — upgrade chassis material or skills to raise cap` : `车体基础 ${SA.tons(li.baseKg)}（黄铜基准，升级底盘材质或点承重技能可提高上限）`);
+        lines.push(h('div', { class: 'tp-ks' }, detail));
+      }
       if (s.water) lines.push(line('load_water', SA.loadMass(s.water)));
       // 撞击使用整车质量，腿件虽不占底盘承重仍参与撞击；此处只报车重系数。
       lines.push(line('ui_2304a7fe5bed', SA.tons(s.weight), SA.tons(s.dryWeight), SA.ramMul(s.weight).toFixed(2)));
