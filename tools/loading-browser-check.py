@@ -62,6 +62,10 @@ def run_case(name, directory, baseline_ref=None, controlled=False, slow_workshop
         # 历史首页的控件规则可能仍在标题样式内。未拆分标题的版本则没有这份文件。
         if b'css/title.css' in overrides['/index.html']:
             overrides['/css/title.css'] = original('css/title.css')
+        # 绘制脚本与文字画布绑定须来自同一版本，避免单文件时期的首页取到拆分后的控件。
+        for relative in ['js/ui-skins.js', 'js/ui-px.js', 'js/text-manager.js']:
+            if relative.encode() in overrides['/index.html']:
+                overrides['/' + relative] = original(relative)
     if controlled:
         # 受控模型仅隔离 Z 盘读取波动；旧、新入口采用同一份内存资源和每请求 40ms 延迟。
         memory = {'/index.html': (directory / 'index.html').read_bytes()}

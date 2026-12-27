@@ -803,7 +803,9 @@ SA.Text = (() => {
 
   function boot() {
     if (!SA.RELEASE && config.toolbar) createToolbar();
-    wrapCanvasText();
+    // 快速标题只有 DOM 工厂。待完整像素件到达，再给数字和笔迹画布绑定文字来源。
+    if (SA.titlePreview) SA.titlePreview.ready.then(ok => { if (ok) wrapCanvasText(); });
+    else wrapCanvasText();
     if (!SA.RELEASE) {
       document.addEventListener('pointerover', event => {
       if (editing && !isUiElement(event.target)) hovered = event.target;

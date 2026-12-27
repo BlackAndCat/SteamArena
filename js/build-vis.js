@@ -327,3 +327,4 @@ SA.BUILD_VIS += '+third-title'; // 第三胜过渡档先显示继续和重开，
 SA.BUILD_VIS += '+fan-pose'; // 单次散布预览复用目标姿态，旧场只对邻近货箱做精确求交。
 SA.BUILD_VIS += '+boot-controls'; // 首页先提供临时控件皮肤，完整样式接管后移除，无 CSS 分层也可提前进入标题。
 SA.BUILD_VIS += '+async-notice'; // 线上标题独立等待公告，公告断流不阻塞存档和开战。
+SA.BUILD_VIS += '+title-paint'; // 首屏只下载基础画笔和皮肤，完整控件在正式读档前补齐并接入画布文字。

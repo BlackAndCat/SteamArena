@@ -54,7 +54,8 @@ function editor() {
   SA.go = page => { SA.current = page; };
   SA.S.reset();
   // 车间的性能单 / 调速杆 / 换层旋钮用像素界面件（界面重建 v3），和 editor.js 一起加载
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/ui-px.js'), 'utf8'), context);
+  for (const file of ['ui-skins.js', 'ui-px.js'])
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', file), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/editor.js'), 'utf8'), context);
   const tick = () => { const pending = [...frames]; frames.clear(); for (const [, fn] of pending) fn(); };
   for (let i = 0; i < 5; i++) SA.Editor.open();
@@ -127,7 +128,8 @@ function workshopRuntime() {
   SA.go = page => { SA.current = page; };
   SA.S.reset();
   SA.S.addInv('armor', 1, 1); // 新档不预置装甲；本测试单独准备一件库存用于放置交互。
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/ui-px.js'), 'utf8'), context);
+  for (const file of ['ui-skins.js', 'ui-px.js'])
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', file), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/editor.js'), 'utf8'), context);
   SA.Editor.open();
   const cv = elements.find(el => el.tagName === 'CANVAS' && el.dispatch && el._draws && el.width > 100);

@@ -13,7 +13,8 @@ const { loadGame } = require('./game-runtime');
 async function run() {
   const { SA, context } = loadGame();
   // 无界面夹具要载入真实像素 UI 依赖，才能覆盖退出关卡车设计模式的完整路径。
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/ui-px.js'), 'utf8'), context, { filename: 'js/ui-px.js' });
+  for (const file of ['ui-skins.js', 'ui-px.js'])
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', file), 'utf8'), context, { filename: 'js/' + file });
   context.document.documentElement.style.setProperty = () => {};
   // 保存接口只由内存响应，检查真实请求格式而不写项目配置。
   context.fetch = async (url, options) => {

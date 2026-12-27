@@ -34,6 +34,7 @@ if(mode==='legacy')localStorage.setItem('sa-text-fixture-zh-CN',JSON.stringify({
 else if(mode==='dirty')localStorage.setItem('sa-text-fixture-zh-CN',JSON.stringify({...current,dirty:true,values:{'fixture:target':'未保存编辑'}}));
 else if(!localStorage.getItem('sa-text-fixture-zh-CN'))localStorage.setItem('sa-text-fixture-zh-CN',JSON.stringify(current));</script>
 <script src="/js/text-manager.js"></script><script src="/js/palette.js"></script>
+<script src="/js/ui-skins.js"></script>
 <script src="/js/ui-px.js"></script><script>window.showSaveFilePicker=undefined;SA.Text.init({game:'fixture',locale:'zh-CN',page:'fixture'});
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('art').append(SA.PX.ui.img(SA.PX.brush('原题',22,SA.PX.INK,'#b59c6c',3),2));});
 function firstVisible(){if(getComputedStyle(document.body).opacity==='1')window.firstVisibleText=document.getElementById('target').textContent;else requestAnimationFrame(firstVisible)}

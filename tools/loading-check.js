@@ -190,10 +190,12 @@ async function check({ release = false, query = '', stored = null, english, fail
         ready = host.SA.gameReady;
         pending = host.SA.titlePreview?.ready;
         if (preview) {
+          assert(executed.includes('js/ui-skins.js') && !downloaded.includes('js/ui-px.js'), '标题只取基础皮肤');
           assert.strictEqual(host.SA.titlePreview.duel, first);
           assert.strictEqual(host.SA.titlePreview.skip, skip);
         }
       }
+      if (file === 'js/state.js') assert(executed.includes('js/ui-px.js'), '正式读档前须补齐完整像素控件');
       if (resume && file === 'js/state.js') {
         assert(!downloaded.includes('js/editor.js') && !downloaded.includes('js/battle-view.js'));
       }

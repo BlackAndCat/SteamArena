@@ -10,7 +10,8 @@ const evolve = require('./evolve');
 function runtime() {
   const { SA, context } = evolve.loadGame();
   // 无界面夹具仍使用真实像素 UI，供材料回归的设计模式退出路径调用。
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/ui-px.js'), 'utf8'), context, { filename: 'js/ui-px.js' });
+  for (const file of ['ui-skins.js', 'ui-px.js'])
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', file), 'utf8'), context, { filename: 'js/' + file });
   context.document.documentElement.style.setProperty = () => {};
   const memory = new Map();
   context.localStorage = { getItem: key => memory.get(key) || null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) };
