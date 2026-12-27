@@ -285,3 +285,4 @@ SA.BUILD_VIS += '+track-6-variant-sprites-clean-chassis-modal'; // 绘制6款履
 SA.BUILD_VIS += '+track-skirmish-christie-redesign-artillery-spades'; // 重绘轻骑快链为克里斯蒂大轮径楔形上翘流线履带配斜置黄铜避震连杆，强化炮台驻锄前后液压大犁爪与水平稳姿梁，显著拉开履带双分支与标准履带的剪影区分度。
 SA.BUILD_VIS += '+track-6-distinct-silhouettes-assault-spade-screw-rhomboid-roller-scissor'; // 重绘轮式突击车底盘与超夸张外展液压大驻锄，新增阿基米德螺旋推进筒、菱形越壕巨履、蒸汽压路巨滚与液压剪叉高架履四款独立剪影像素底盘并扩充履带画布留边。
 SA.BUILD_VIS += '+chassis-place-immediate-controls-pro-con-cards'; // 履带或四足放上蓝图即刻自动选中并在详情操作栏呈现一键升材、降级、免费改装与拆卸按钮；改装卡片双色区分优点与缺点并标注免费切换。
+SA.BUILD_VIS += '+colossus-steamroller-3_5cell-giant-wheel'; // 重制蒸汽压路巨滚最前方右侧为高达3.4小格（直径80px）的超级铸铁碾压巨轮并提升至车体前景层渲染，配16道滚动压筋、12根工字大辐条与巨型黄铜叉形支架。

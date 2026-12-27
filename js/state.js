@@ -3400,6 +3400,15 @@ SA.S = (() => {
     const variant = unlockedChassisVariants(cell.id).find(v => v.key === variantKey);
     if (!variant) return { ok: false, why: '该构型不适用于当前底盘' };
     if (!variant.unlocked) return { ok: false, why: variant.unlockHint, locked: true, variant };
+    if (variant.minCount && targets.length < variant.minCount) {
+      const en = SA.I18N?.lang === 'en';
+      return {
+        ok: false, targets, variant, needCount: variant.minCount,
+        why: en
+          ? `${variant.nameEn || variant.name} requires at least ${variant.minCount} mounted ${SA.MODULES[cell.id]?.name || cell.id} sections (currently ${targets.length}).`
+          : `【${variant.name}】至少需要装配 ${variant.minCount} 节${SA.MODULES[cell.id]?.name || '履带'}才能组成整车（当前仅 ${targets.length} 节）`,
+      };
+    }
     return { ok: true, targets, cost: 0, ingots: {}, variant };
   }
 
@@ -3638,6 +3647,18 @@ SA.S = (() => {
     if (!res.ok) return res;
     let scrap = 0;
     for (const cell of res.removed) scrap += stashCell(cell);
+    // 拆除底盘后若剩余履带数低于当前改装分支的最低节数（如蒸汽压路巨滚需 ≥ 2 节），自动退回标准履带。
+    if (res.removed.some(x => x.id === 'track')) {
+      const rem = [];
+      SA.V.each(d.vehicle, cell => { if (cell && cell.id === 'track' && cell.hp > 0) rem.push(cell); });
+      for (const cell of rem) {
+        const vInfo = SA.chassisVariantInfo?.(cell);
+        if (vInfo?.minCount && rem.length < vInfo.minCount) {
+          delete cell.chassisVariant;
+          delete cell.look;
+        }
+      }
+    }
     return { ...res, scrap };
   }
   return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, hullExpandCap, hullExpandedList, hullExpandPrice, buyHullExpand, licenseLevel, licenseInfo, licenseCatalog, pendingLicenses, checkLicenseProgress, claimLicense, materialShopList, buyMaterial, rareSellUnlocked, catBedsCount, catBedsDeployed, activeCatBedsCount, catBedPrice, buyCatBed, toggleCatBeds, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, matDownInfo, downgradeMaterial, trackGroupUpInfo, upgradeAllTracks, trackGroupDownInfo, downgradeAllTracks, unlockedChassisVariants, chassisUpgradePlan, applyChassisVariant, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };

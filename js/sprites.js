@@ -3479,80 +3479,80 @@ SA.SPR = (() => {
           return;
         }
         if (o.lk === 'roller') {
-          // 蒸汽压路巨滚：最前端装上直径 32px 的顶天立地实心铸铁压路大滚筒，后段为重型驱动铁轮短履
+          // 蒸汽压路巨滚（双履带成车特化）：最前方右侧化为高达 3.4 小格（直径 80px）的擎天铸铁碾压巨轮，后段为重型驱动铁轮短履。
           const bx0 = L ? x : x + 2, bx1 = Rr ? x + C : x + C - 2;
-          box(bx0, y + 5, bx1 - bx0, 9, IRON);
-          R(bx0 + 1, y + 6, bx1 - bx0 - 2, 2, P.iron[4]);
           if (!Rr) {
-            // 后端短驱动履带/大主动轮托住巨滚
-            const rx0 = L ? x : x + 4;
-            box(rx0, y + 18, 22, 14, IRONL);
-            for (let cx = rx0; cx < rx0 + 22; cx++) { R(cx, y + 42, 1, 3, P.dark[0]); if ((cx + ph) % 4 === 0) px(cx, y + 43, P.iron[4]); }
-            disc(rx0 + 10, y + 34, 9.5, P.dark[0]); disc(rx0 + 10, y + 34, 7.5, P.iron[2]); disc(rx0 + 10, y + 34, 3, P.brass[2]);
-            // 巨型实心压路大滚筒（半径 16.5px，突出至 x+C+12，顶天立地碾压感！）
-            const dcx = x + 41, dcy = y + 29, dr = 16.5;
+            // 连接后方驱动段的厚重底盘梁
+            box(L ? x : x + 4, y + 6, L ? 28 : 24, 10, IRON);
+            R((L ? x : x + 4) + 1, y + 7, (L ? 28 : 24) - 2, 2, P.iron[4]);
+            // 擎天超级压路巨轮：中心 (x+35, y+6)，半径 40px（直径 80px ≈ 3.4 小格高，从 y-34 直压地面 y+46！）
+            const dcx = x + 35, dcy = y + 6, dr = 40;
+            // 外圈厚重铸铁压路滚面（实心巨轮外廓 + 双层明暗金属环）
             disc(dcx, dcy, dr, P.dark[0]);
-            disc(dcx, dcy, dr - 1.5, P.iron[1]);
-            disc(dcx, dcy, dr - 3, P.iron[2]);
-            disc(dcx - 1, dcy - 1, dr - 4.5, P.iron[3]);
-            // 随相位旋转的 12 道重型横向碾压铁筋与大辐板
+            disc(dcx, dcy, dr - 2, P.iron[1]);
+            disc(dcx, dcy, dr - 4, P.iron[2]);
+            disc(dcx - 1, dcy - 1, dr - 6, P.iron[3]);
+            // 随相位旋转的 16 道重型铸铁防滑压路大凸齿
+            for (let i = 0; i < 16; i++) {
+              const a = ang + i * Math.PI * 2 / 16;
+              const tx = Math.round(dcx + Math.cos(a) * (dr - 1));
+              const ty = Math.round(dcy + Math.sin(a) * (dr - 1));
+              R(tx - 2, ty - 2, 4, 4, P.dark[0]);
+              R(tx - 1, ty - 1, 2, 2, i % 2 ? P.iron[4] : P.brass[2]);
+            }
+            // 内腔深沉工业轮盘 + 同心铆接加强大钢环（r = 25）
+            disc(dcx, dcy, dr - 8, P.dark[1]);
+            disc(dcx, dcy, 27, P.iron[0]);
+            disc(dcx, dcy, 25, P.iron[2]);
+            disc(dcx, dcy, 22, P.dark[1]);
+            // 12 根粗壮放射状工字钢重型大辐条
             for (let i = 0; i < 12; i++) {
               const a = ang + i * Math.PI * 2 / 12;
-              line(Math.round(dcx + Math.cos(a) * 5), Math.round(dcy + Math.sin(a) * 5), Math.round(dcx + Math.cos(a) * (dr - 1.5)), Math.round(dcy + Math.sin(a) * (dr - 1.5)), 2, i % 2 ? P.iron[0] : P.iron[4]);
+              const ix = Math.round(dcx + Math.cos(a) * 9), iy = Math.round(dcy + Math.sin(a) * 9);
+              const ox = Math.round(dcx + Math.cos(a) * (dr - 7)), oy = Math.round(dcy + Math.sin(a) * (dr - 7));
+              line(ix, iy, ox, oy, 4, P.dark[0]);
+              line(ix, iy, ox, oy, 2, i % 2 ? P.iron[3] : P.iron[2]);
+              if (i % 2 === 0) line(ix, iy, ox, oy, 1, P.iron[4]);
             }
-            // 粗壮黄铜叉形压路机前牵引大支架 + 中心巨型黄铜轴心
-            line(x + 22, y + 12, dcx, dcy, 5, P.dark[0]);
-            line(x + 22, y + 12, dcx, dcy, 3, P.brass[2]);
-            line(x + 22, y + 12, dcx, dcy, 1, P.brass[3]);
-            disc(dcx, dcy, 5, P.dark[0]); disc(dcx, dcy, 3.6, P.brass[2]); disc(dcx - 0.5, dcy - 0.5, 1.8, P.brass[3]);
+            // 同心大钢环上的黄铜铆钉圈
+            for (let i = 0; i < 12; i++) {
+              const a = ang + i * Math.PI * 2 / 12 + Math.PI / 12;
+              R(Math.round(dcx + Math.cos(a) * 24) - 1, Math.round(dcy + Math.sin(a) * 24) - 1, 2, 2, P.brass[3]);
+            }
+            // 巨型双臂黄铜叉形压轮大支架（上下斜拉牢牢夹住巨轮中心大轴）
+            line(x - 2, y + 10, dcx, dcy, 7, P.dark[0]);
+            line(x - 2, y + 10, dcx, dcy, 4, P.brass[1]);
+            line(x - 2, y + 9, dcx, dcy - 1, 2, P.brass[3]);
+            line(x - 2, y + 26, dcx, dcy, 6, P.dark[0]);
+            line(x - 2, y + 26, dcx, dcy, 3, P.iron[3]);
+            line(x - 2, y + 25, dcx, dcy - 1, 1, P.iron[4]);
+            // 巨型中心黄铜法兰轴承大轴心（r = 9.5）
+            disc(dcx, dcy, 9.5, P.dark[0]);
+            disc(dcx, dcy, 7.8, P.brass[1]);
+            disc(dcx - 0.5, dcy - 0.5, 6, P.brass[2]);
+            disc(dcx - 1, dcy - 1, 3.2, P.brass[3]);
+            for (let i = 0; i < 6; i++) {
+              const a = ang + i * Math.PI / 3;
+              px(Math.round(dcx + Math.cos(a) * 5.8), Math.round(dcy + Math.sin(a) * 5.8), P.dark[0]);
+            }
           } else {
-            // 后段/中段：粗壮蒸汽压路重轮组，与前巨滚浑然一体
+            // 后段与中段：厚重蒸汽压路机后置重载履带与双大驱动铁轮组
+            box(bx0, y + 5, bx1 - bx0, 11, IRON);
+            R(bx0 + 1, y + 6, bx1 - bx0 - 2, 2, P.iron[4]);
             for (let cx = bx0; cx < bx1; cx++) {
               const lit = ((cx + ph) & 3) < 2;
-              R(cx, y + 20, 1, 3, P.dark[0]); R(cx, y + 21, 1, 1, lit ? P.iron[4] : P.iron[2]);
+              R(cx, y + 19, 1, 4, P.dark[0]); R(cx, y + 20, 1, 2, lit ? P.iron[4] : P.iron[2]);
               R(cx, y + 42, 1, 4, P.dark[0]); R(cx, y + 43, 1, 2, lit ? P.iron[3] : P.iron[1]);
             }
             for (const wx of [x + 12, x + 36]) {
-              disc(wx, y + 32, 10.5, P.dark[0]); disc(wx, y + 32, 8.8, P.iron[2]); disc(wx, y + 32, 7.2, P.iron[3]);
-              for (let i = 0; i < 6; i++) {
-                const a = ang + i * Math.PI / 3;
-                line(wx, y + 32, Math.round(wx + Math.cos(a) * 7.5), Math.round(y + 32 + Math.sin(a) * 7.5), 1, P.dark[0]);
+              disc(wx, y + 32, 11.2, P.dark[0]); disc(wx, y + 32, 9.2, P.iron[2]); disc(wx, y + 32, 7.4, P.iron[3]);
+              for (let i = 0; i < 8; i++) {
+                const a = ang + i * Math.PI / 4;
+                line(wx, y + 32, Math.round(wx + Math.cos(a) * 8), Math.round(y + 32 + Math.sin(a) * 8), 1, P.dark[0]);
               }
-              disc(wx, y + 32, 3.2, P.brass[1]); disc(wx, y + 32, 1.8, P.brass[3]);
+              disc(wx, y + 32, 3.6, P.brass[1]); disc(wx, y + 32, 2, P.brass[3]);
             }
           }
-          return;
-        }
-        if (o.lk === 'scissor') {
-          // 液压剪叉高架履：顶托盘 + 大透空双 X 形冷铁剪叉升降臂 + 斜插亮黄铜液压油缸 + 底部纤薄低矮履带
-          const bx0 = L ? x : x + 2, bx1 = Rr ? x + C : x + C - 2;
-          // 顶部承重托盘梁
-          box(bx0, y + 5, bx1 - bx0, 6, IRONL);
-          R(bx0 + 1, y + 6, bx1 - bx0 - 2, 1, P.iron[4]);
-          // 底部极度低矮纤薄的高强履带（y+33..y+45，留出 22px 超高透空剪叉区！）
-          const lx = L ? x : x + 6, rx = Rr ? x + C : x + C - 6;
-          box(lx, y + 33, rx - lx, 11, IRON);
-          for (let cx = lx; cx < rx; cx++) {
-            const lit = ((cx + ph) & 3) < 2;
-            R(cx, y + 32, 1, 2, P.dark[0]); R(cx, y + 32, 1, 1, lit ? P.iron[4] : P.iron[2]);
-            R(cx, y + 43, 1, 3, P.dark[0]); R(cx, y + 44, 1, 1, lit ? P.iron[4] : P.iron[1]);
-          }
-          if (!L) { disc(x + 6, y + 38.5, 5.5, P.dark[0]); disc(x + 6, y + 38.5, 3.8, P.iron[3]); disc(x + 6, y + 38.5, 1.5, P.brass[3]); }
-          if (!Rr) { disc(x + C - 6, y + 38.5, 5.5, P.dark[0]); disc(x + C - 6, y + 38.5, 3.8, P.iron[3]); disc(x + C - 6, y + 38.5, 1.5, P.brass[3]); }
-          for (const wx of [x + 15, x + 24, x + 33]) { disc(wx, y + 39, 3.2, P.dark[0]); disc(wx, y + 39, 1.8, P.iron[3]); }
-          // 超高辨识大透空 X 形交叉液压剪叉升降臂
-          const xArm = (x0, x1) => {
-            line(x0, y + 11, x1, y + 32, 4, P.dark[0]); line(x0, y + 11, x1, y + 32, 2, P.iron[3]);
-            line(x1, y + 11, x0, y + 32, 4, P.dark[0]); line(x1, y + 11, x0, y + 32, 2, P.iron[4]);
-            const mx = Math.round((x0 + x1) / 2), my = y + 21;
-            disc(mx, my, 2.6, P.dark[0]); disc(mx, my, 1.5, P.brass[3]);
-          };
-          xArm(x + 6, x + 23);
-          xArm(x + 25, x + 42);
-          // 中央斜插粗壮亮黄铜液压升降主油缸
-          line(x + 14, y + 32, x + 34, y + 11, 4, P.dark[0]);
-          line(x + 14, y + 32, x + 34, y + 11, 2, P.brass[2]);
-          line(x + 24, y + 21, x + 34, y + 11, 2, P.brass[3]);
           return;
         }
       }
@@ -3673,7 +3673,7 @@ SA.SPR = (() => {
   const BOT = 14;   // 精灵底下留的空：悬挂伸长时轮子 / 脚落到格子下面也画得下
   const LEFT = 16;  // 精灵左边留的空：蜘蛛腿往后张的脚伸到格子外面也画得下
   // 四足整件的腿张得很开（脚离机身 ±步幅 + 伸出量），膝盖也高过机身：画布四周多留边
-  const PAD = { quad: { l: 56, t: 44, r: 64 }, biped: { l: 48, t: 24, r: 56 }, track: { l: 24, t: 20, r: 32, b: 14 }, boiler_s: { l: 16, t: 40, r: 32 }, stabilizer: { l: 16, t: 16, r: 32, b: 50 }, mine_layer: { l: 28, t: 16, r: 32 } };   // 驻锄向下两格，舷门向车尾一格，履带为夸张驻锄/巨滚/钻头留足边缘。
+  const PAD = { quad: { l: 56, t: 44, r: 64 }, biped: { l: 48, t: 24, r: 56 }, track: { l: 24, t: 42, r: 36, b: 14 }, boiler_s: { l: 16, t: 40, r: 32 }, stabilizer: { l: 16, t: 16, r: 32, b: 50 }, mine_layer: { l: 28, t: 16, r: 32 } };   // 驻锄向下两格，舷门向车尾一格，履带为夸张驻锄/3.5格巨滚/钻头留足边缘。
   const padOf = (id) => PAD[id] || { l: LEFT, t: TOP, r: 32 };
   const angQ = (a, rest) => Math.round((a == null ? rest : a) / 2) * 2;   // 仰角按 2° 一档缓存
   // 悬挂偏移按整像素缓存；没有偏移就不写进键里（和原来的缓存一致）
@@ -4146,7 +4146,7 @@ SA.SPR = (() => {
     // 整件四足（pass 3）：甲壳和近侧腿压在整个车身前面（同 tools/chassis-lab.html），膝盖高过机身也不会被模块挡住
     // 撞击件（pass 4）画在四足的腿前面，装在车头的铲斗、撞角不会被腿挡住。
     // o.ghostLegs（改装台正在摆放 / 拖动模块时）：四足的腿画成半透明，看得清底盘两侧的格子
-    const order = (id) => (SA.isRam(id) ? 4 : id === 'quad' || id === 'biped' ? 3 : SA.isWeapon(id) ? 2 : isChassis(id) ? 0 : 1);
+    const order = (cell) => (SA.isRam(cell.id) ? 4 : cell.id === 'quad' || cell.id === 'biped' || (cell.id === 'track' && (cell.look === 'roller' || cell.chassisVariant === 'track:roller')) ? 3 : SA.isWeapon(cell.id) ? 2 : isChassis(cell.id) ? 0 : 1);
     for (const pass of [0, 1, 2, 3, 4]) {
       // 真双足：躯干画完（pass 3 之前）把露在外面的角切成斜角，再把远侧腿垫到最底下（destination-over），切角不会切到腿
       if (pass === 3 && bipC >= 0) {
@@ -4159,7 +4159,7 @@ SA.SPR = (() => {
         g.save(); g.globalCompositeOperation = 'destination-over'; g.drawImage(fl, 0, 0); g.restore(); ctx = g;
       }
       eachCell(veh.body, (cell, r, c) => {
-        if (order(cell.id) !== pass || !O[r][c]) return;
+        if (order(cell) !== pass || !O[r][c]) return;
         const x = cx(c), y = cy(r) + dy(cell.id, r);
         const mo = { ...modOpts(cell, r, c), part: 'near' };
         const f = SA.fp(cell.id);

@@ -43,18 +43,11 @@ SA.TRACK_VARIANTS = [
     bonuses: { chassisHp: 0.28, armorMul: 0.12, ricochet: 0.10, speedMul: -0.14, accelMul: -0.16 },
   },
   {
-    key: 'track:roller', id: 'track', look: 'roller', mt: 1,
-    name: '蒸汽压路巨滚', nameEn: 'Steamroller Drum',
-    desc: '车头前置顶天立地的实心铸铁压路大滚筒；冲撞破甲与减震拉满，但开火散布较差。',
-    descEn: 'Colossal front cast-iron roller drum; devastating ram damage & recoil mitigation, poorer cannon accuracy.',
-    bonuses: { ramDmg: 0.28, ramResist: 0.28, chassisHp: 0.15, spreadCut: -0.15, moveSpreadCut: -0.18 },
-  },
-  {
-    key: 'track:scissor', id: 'track', look: 'scissor', mt: 1,
-    name: '液压剪叉高架履', nameEn: 'Scissor-Lift Treads',
-    desc: '双 X 形液压剪叉升降架抬高视界；瞄准缩圈与火炮伤害大增，但重心偏高车身晃且底盘偏脆。',
-    descEn: 'X-frame hydraulic scissor lifts; faster targeting & higher cannon damage, but higher center of gravity and lighter chassis.',
-    bonuses: { aimRate: 0.20, directDmg: 0.14, indirectDmg: 0.10, swayCut: -0.18, chassisHp: -0.15 },
+    key: 'track:roller', id: 'track', look: 'roller', mt: 1, minCount: 2,
+    name: '蒸汽压路巨滚', nameEn: 'Colossus Steamroller',
+    desc: '需至少 2 节履带成车：最前方右侧化为高达 3.5 格的超级铸铁碾压巨轮，撞击与反震减免极其强悍，但开火散布大且车速略慢。',
+    descEn: 'Requires 2+ tracks: turns the front-right section into a colossal 3.5-cell-tall cast-iron roller drum with brutal ram power, at the cost of cannon spread and speed.',
+    bonuses: { ramDmg: 0.45, ramResist: 0.40, chassisHp: 0.35, armorAdd: 8, spreadCut: -0.22, moveSpreadCut: -0.25, speedMul: -0.10 },
   },
 ];
 // 以太合金（6 阶）为最高材质等级，不再设以太+1/+2 进阶档。

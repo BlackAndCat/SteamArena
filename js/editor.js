@@ -2642,7 +2642,7 @@ SA.Editor = (() => {
 
         grid.append(h('button', {
           type: 'button',
-          class: `chup-card${isActive ? ' is-active' : ''}${!v.unlocked ? ' is-locked' : ''}`,
+          class: `chup-card${isActive ? ' is-active' : ''}${!v.unlocked ? ' is-locked' : !plan.ok ? ' is-blocked' : ''}`,
           onclick: () => {
             if (isActive) return;
             if (!v.unlocked) { say(en ? (v.unlockHintEn || 'Locked') : (v.unlockHint || '尚未解锁'), true); return; }
@@ -2660,13 +2660,15 @@ SA.Editor = (() => {
             h('div', { class: 'chup-card-ico' }, icoEl),
             h('div', { class: 'chup-card-hd' },
               h('b', {}, en ? (v.nameEn || v.name) : v.name),
-              h('small', {}, en ? 'Free refit · keeps current material' : '免费改装 · 保持当前材质')),
+              h('small', {}, v.minCount
+                ? (en ? `Requires ${v.minCount}+ tracks · Free refit` : `需 ≥${v.minCount} 节履带成车 · 免费改装`)
+                : (en ? 'Free refit · keeps current material' : '免费改装 · 保持当前材质'))),
             isActive ? h('span', { class: 'chup-cur-badge' }, en ? 'ACTIVE' : '当前') : null),
           (proTags.length || conTags.length) ? h('div', { class: 'chup-card-bonuses' },
             ...proTags.map(b => h('span', { class: 'chup-pro' }, `✦ ${b}`)),
             ...conTags.map(b => h('span', { class: 'chup-con' }, `▾ ${b}`))) : null,
           h('div', { class: 'chup-card-foot' },
-            isActive ? (en ? 'ACTIVE' : '当前使用') : !v.unlocked ? (en ? v.unlockHintEn : v.unlockHint) : (en ? 'Free Switch' : '免费切换'))));
+            isActive ? (en ? 'ACTIVE' : '当前使用') : !v.unlocked ? (en ? v.unlockHintEn : v.unlockHint) : !plan.ok ? (plan.why || (en ? 'Unavailable' : '暂不满足条件')) : (en ? 'Free Switch' : '免费切换'))));
       }
 
       wrap.append(header, grid);
