@@ -250,7 +250,34 @@ async function check({ release = false, query = '', stored = null, english, fail
   assert.deepStrictEqual(requests.sort(), [...expected].sort(), '语言与基础配置仅下载一次');
 }
 
+// 标题经过数百档后，只保留当前旋转图与战斗鸣炮的静止图。旧画布可回收，重画仍须逐像素相同。
+function checkEmblem() {
+  const { SA, context } = require('./game-runtime').loadGame();
+  const make = context.document.createElement;
+  context.document.createElement = tag => {
+    const el = make(tag);
+    if (tag === 'canvas') {
+      const g = el.getContext('2d');
+      g.createImageData = (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) });
+      g.putImageData = img => { el.pixels = img.data; };
+      el.getContext = () => g;
+    }
+    return el;
+  };
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/story.js'), 'utf8'), context);
+  const icon = SA.Story.emblem, rest = icon(), first = icon(.175);
+  assert.strictEqual(icon(.21875), first);
+  assert.notDeepStrictEqual(first.cv.pixels, rest.cv.pixels);
+  for (let i = 6; i < 480; i++) icon(i / 8 * .35);
+  assert.strictEqual(icon(), rest);
+  const again = icon(.175);
+  assert.notStrictEqual(again.cv, first.cv);
+  assert.deepStrictEqual(again.cv.pixels, first.cv.pixels);
+  assert.deepStrictEqual(again.muzzles, rest.muzzles);
+}
+
 (async () => {
+  checkEmblem();
   await checkShell();
   await checkEntry();
   checkMain('loading');

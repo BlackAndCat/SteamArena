@@ -77,45 +77,8 @@ SA.Story = (() => {
   // 全新存档：还在序章第一场、车间没开
   const isFresh = () => { const C = SA.S.d.camp; return C.ch === 0 && C.st === 0 && !C.done && !SA.Camp.has('garage'); };
 
-  // ---------- 像素画工具 ----------
+  // 剧情与徽记共用的轮廓色。
   const OUT = '#140c0a';
-  // 在 w×h 的色块缓冲里作画，最后按需描一圈黑边，转成画布
-  function raster(w, h2, paint, outline = OUT) {
-    let buf = new Array(w * h2).fill(null);
-    const put = (x, y, col) => { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < w && y < h2) buf[y * w + x] = col; };
-    const get = (x, y) => (x >= 0 && y >= 0 && x < w && y < h2 ? buf[y * w + x] : null);
-    const ell = (cx, cy, rx, ry, col, test) => {
-      for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
-        const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
-        if (dx * dx + dy * dy <= 1 && (!test || test(x, y, dx, dy))) put(x, y, typeof col === 'function' ? col(x, y, dx, dy) : col);
-      }
-    };
-    const rect = (x0, y0, x1, y1, col) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(x, y, col); };
-    const line = (x0, y0, x1, y1, col, th = 0.6) => {
-      const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2);
-      for (let i = 0; i <= n; i++) { const k = i / n, x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k; ell(x, y, th, th, col); put(x, y, col); }
-    };
-    paint({ put, get, ell, rect, line });
-    if (outline) {
-      const o = buf.slice();
-      for (let y = 0; y < h2; y++) for (let x = 0; x < w; x++) {
-        if (buf[y * w + x]) continue;
-        if (get(x - 1, y) || get(x + 1, y) || get(x, y - 1) || get(x, y + 1)) o[y * w + x] = outline;
-      }
-      buf = o;
-    }
-    return toCanvas(w, h2, buf);
-  }
-  const rgbCache = {};
-  const rgb = (hex) => rgbCache[hex] || (rgbCache[hex] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
-  function toCanvas(w, h2, buf) {
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h2;
-    const x = c.getContext('2d'), img = x.createImageData(w, h2);
-    buf.forEach((col, i) => { if (!col) return; const [r, g, b] = rgb(col); img.data.set([r, g, b, 255], i * 4); });
-    x.putImageData(img, 0, 0);
-    return c;
-  }
   // ---------- 角色：碳球（js/coal.js，规则 docs/visual-rules.md §9）----------
   // 远房亲戚 = 阵容里的「远房亲戚」（遮阳盔 + 海象胡 + 单片眼镜 + 金肩章），你 = 「你」（蓝灰碳球 + 呆毛 + 补丁围巾）。
   // 碳球不画嘴：说话时整只上下弹 2 像素（见 portrait），眨眼用 blink 表情
@@ -163,10 +126,39 @@ SA.Story = (() => {
   // 64×64，rot = 齿轮转角；返回 { cv, muzzles: [[x, y, dx, dy]...] }（炮口位置和朝向，开火特效用）
   const EC = [32, 34], EL = 27;
   const EDIR = [[-Math.SQRT1_2, -Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]];
-  const emblemCache = {};
+  // 标题转角随等待时间递增。只保留当前转动帧与战场鸣炮使用的静止帧，角度仍按原档取样。
+  let stillEmblem, spinningEmblem;
   function emblem(rot = 0) {
     const key = Math.round(rot * 20);
-    if (emblemCache[key]) return emblemCache[key];
+    if (!key && stillEmblem) return stillEmblem;
+    if (spinningEmblem?.key === key) return spinningEmblem.image;
+    const icon = emblemParts ||= makeEmblem();
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const g = cv.getContext('2d'), img = g.createImageData(64, 64);
+    const pixels = new Uint32Array(img.data.buffer);
+    pixels.set(icon.fixed);
+    // 仅齿圈外缘受转角影响，炮身、槽口、明暗和炮口位置不变。
+    for (const tooth of icon.rim) {
+      const ph = (((tooth.angle - rot) / icon.pitch) % 1 + 1) % 1;
+      if (Math.abs(ph - 0.5) <= 0.2) pixels[tooth.index] = tooth.color;
+    }
+    // 描边不能从已经描好的相邻像素继续扩散。图案四周均留有透明边距。
+    const raw = pixels.slice();
+    for (let i = 64; i < pixels.length - 64; i++) {
+      if (!raw[i] && (raw[i - 1] || raw[i + 1] || raw[i - 64] || raw[i + 64])) pixels[i] = icon.outline;
+    }
+    g.putImageData(img, 0, 0);
+    const muzzles = EDIR.map(([dx, dy]) => [EC[0] + dx * EL, EC[1] + dy * EL, dx, dy]);
+    const image = { cv, muzzles };
+    if (!key) stillEmblem = image;
+    else spinningEmblem = { key, image };
+    return image;
+  }
+
+  // 徽记的固定部件只算一次。预先记录外缘齿圈每个候选像素的极角和材质色。
+  let emblemParts;
+  function makeEmblem() {
     const B3 = P.brass, IR = P.iron, teeth = 12;
     // 卡隆炮外形：u = 沿炮管（-EL 炮尾 → +EL 炮口），返回半径
     const prof = (u) => (u < -EL - 3.5 ? 0 : u < -EL ? 2.4 : u < -EL + 10 ? 5.4 : u < EL - 5 ? 4.4 - (u - (-EL + 10)) * 0.025 : u < EL ? 4.9 : 0);
@@ -179,24 +171,23 @@ SA.Story = (() => {
       const k = v / r;
       return k < -0.45 ? IR[4] : k < 0.1 ? IR[3] : k < 0.6 ? IR[2] : IR[1];
     };
-    const gear = (x, y) => {
+    const fixed = new Uint32Array(64 * 64), rim = [], pitch = Math.PI * 2 / teeth;
+    const colors = {};
+    const rgba = hex => colors[hex] ||= new Uint32Array(new Uint8Array([
+      parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), 255,
+    ]).buffer)[0];
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      const index = y * 64 + x, barrel = cannon(x, y, EDIR[1]) || cannon(x, y, EDIR[0]);
+      if (barrel) { fixed[index] = rgba(barrel); continue; }
       const px = x + 0.5 - EC[0], py = y + 0.5 - EC[1], r = Math.hypot(px, py);
-      if (r < 7 || r > 27) return null;
-      const a = Math.atan2(py, px) - rot, ph = ((a / (Math.PI * 2 / teeth)) % 1 + 1) % 1;
-      if (r > 21 && Math.abs(ph - 0.5) > 0.2) return null;
+      if (r < 7 || r > 27) continue;
       const lit = (-px - py) / (r * Math.SQRT2);
-      if (r > 12.5 && r < 14.5) return B3[1];                                     // 环槽
-      if (r < 9) return B3[1];
-      return lit > 0.55 && (r > 19 || r < 11) ? B3[3] : lit < -0.45 ? B3[1] : B3[2];
-    };
-    const cv = raster(64, 64, ({ put }) => {
-      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-        const col = cannon(x, y, EDIR[1]) || cannon(x, y, EDIR[0]) || gear(x, y);
-        if (col) put(x, y, col);
-      }
-    });
-    const muzzles = EDIR.map(([dx, dy]) => [EC[0] + dx * EL, EC[1] + dy * EL, dx, dy]);
-    return (emblemCache[key] = { cv, muzzles });
+      const color = rgba(r < 9 || (r > 12.5 && r < 14.5) ? B3[1]
+        : lit > 0.55 && (r > 19 || r < 11) ? B3[3] : lit < -0.45 ? B3[1] : B3[2]);
+      if (r > 21) rim.push({ index, angle: Math.atan2(py, px), color });
+      else fixed[index] = color;
+    }
+    return { fixed, rim, pitch, outline: rgba(OUT) };
   }
 
   // ---------- 场景：黎明的伦敦 + 窝棚 ----------
@@ -213,7 +204,9 @@ SA.Story = (() => {
     }
     return { far, near, chim };
   })();
-  function sky(g, t) {
+  // 标题复用不透明的城市与天空底图。剧情镜头会横向摇动，保留原画法；烟团始终按原时钟叠画。
+  let skyline;
+  function paintCity(g) {
     const bands = [[0, '#1a1614'], [36, '#231a1e'], [62, '#35202a'], [84, '#542a26'], [102, '#7e3c22'], [118, '#a9561e'], [132, '#d27a2c'], [142, '#ee9c3e']];
     bands.forEach(([y, col], i) => { g.fillStyle = col; g.fillRect(0, y, SW, (bands[i + 1] ? bands[i + 1][0] : SH) - y); });
     // 太阳：一圈一圈的像素圆
@@ -226,6 +219,15 @@ SA.Story = (() => {
     g.fillStyle = '#2e1a1a';
     for (const [x, y, w] of CITY.near) g.fillRect(Math.round(x), Math.round(y), Math.ceil(w), SH - Math.round(y));
     for (const [x, y] of CITY.chim) g.fillRect(Math.round(x), Math.round(y), 5, 30);
+  }
+  function sky(g, t, title = false) {
+    if (title && !skyline) {
+      skyline = document.createElement('canvas');
+      skyline.width = SW; skyline.height = SH;
+      paintCity(skyline.getContext('2d', { willReadFrequently: true }));
+    }
+    if (title) g.drawImage(skyline, 0, 0);
+    else paintCity(g);
     // 烟囱冒烟
     CITY.chim.forEach(([x, y], i) => {
       for (let k = 0; k < 4; k++) {
@@ -579,7 +581,7 @@ SA.Story = (() => {
       return c;
     })();
     let raf = 0, t = 0, last = performance.now(), left = false, waiting = false;
-    let warmScene = fresh, warming = false;
+    let warmScene = fresh, warming = false, lastEmblem;
     // 首次输入只接收一次。下载期间保留动态标题与原进度条，不提前退场或写入跳过进度。
     function whenReady(action, afterSave = false) {
       if (left || waiting) return;
@@ -613,7 +615,7 @@ SA.Story = (() => {
       if (edit) edit.hidden = !canEditOpening();
       t += Math.min(0.05, (now - last) / 1000); last = now;
       g.imageSmoothingEnabled = false;
-      sky(g, t);
+      sky(g, t, true);
       const rot = t * 0.12, cx = SW / 2, cy = 118;
       g.save();
       g.translate(cx, cy);
@@ -622,8 +624,12 @@ SA.Story = (() => {
       g.restore();
       g.fillStyle = P.bg[1]; g.fillRect(0, 228, SW, SH - 228);
       g.fillStyle = P.bg[3]; g.fillRect(0, 228, SW, 2);
-      eg.clearRect(0, 0, 64, 64);
-      eg.drawImage(emblem(Math.floor(t * 8) / 8 * 0.35).cv, 0, 0);
+      const icon = emblem(Math.floor(t * 8) / 8 * 0.35).cv;
+      if (lastEmblem !== icon) {
+        eg.clearRect(0, 0, 64, 64);
+        eg.drawImage(icon, 0, 0);
+        lastEmblem = icon;
+      }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
