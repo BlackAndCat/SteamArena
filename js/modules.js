@@ -12,49 +12,21 @@ SA.K = moduleConfig.K;
 SA.MODULES = moduleConfig.MODULES;
 SA.MODULE_ORDER = moduleConfig.MODULE_ORDER;
 SA.LEG_VARIANTS = moduleConfig.LEG_VARIANTS;
-// 履带专属特种改装构型（与四足 LEG_VARIANTS 彻底分立：外观独立叠加在履带精灵上，流派加成直通 buildBonuses）。
+// 履带专属分支构型（标准履带保留 6 阶历史外观，另分出「轻骑快链」与「炮台驻锄」两大分支；两个分支均可自由升级材质至以太合金）。
 SA.TRACK_VARIANTS = [
   {
-    key: 'track:cleat', id: 'track', look: 'cleat', mt: 2,
-    name: '抓地齿轨', nameEn: 'Cleated Tracks',
-    desc: '加焊重型锯齿抓地履板与前伸齿爪，泥地不打滑且冲撞抓地极强。',
-    descEn: 'Heavy serrated grousers and front bite claws for superior mud grip and ramming.',
-    bonuses: { ramDmg: 0.16, ramResist: 0.15, speedMul: 0.10, mudSpeed: 0.85 },
-  },
-  {
-    key: 'track:skirmish', id: 'track', look: 'skirmish', mt: 3,
+    key: 'track:skirmish', id: 'track', look: 'skirmish', mt: 2,
     name: '轻骑快链', nameEn: 'Skirmisher Chain',
-    desc: '轻量化张紧轮组与高弹黄铜卷簧悬架，大幅提升机动与走射稳度。',
-    descEn: 'Lightweight tension idlers and brass coil springs for high-speed skirmishing.',
+    desc: '克里斯蒂大轮径楔形高速履带配斜置黄铜避震杆，轻盈高速且大幅提升走射稳度。',
+    descEn: 'Christie large-wheel sloped high-speed tracks with angled brass shocks for fast skirmishing.',
     bonuses: { speedMul: 0.22, accelMul: 0.20, evadeAdd: 0.08, moveSpreadCut: 0.15 },
   },
   {
-    key: 'track:gunplatform', id: 'track', look: 'gunplatform', mt: 3,
+    key: 'track:gunplatform', id: 'track', look: 'gunplatform', mt: 2,
     name: '炮台驻锄', nameEn: 'Artillery Spades',
-    desc: '双侧液压驻地稳定撑脚与配重钢梁，专为中远程火炮稳姿齐射打造。',
-    descEn: 'Hydraulic stabilizing spades and ballast beam built for steady artillery fire.',
+    desc: '在标准履带基础上自带前后液压驻地大犁爪与水平稳姿钢梁，专为中远程火炮稳姿齐射打造。',
+    descEn: 'Standard tracks equipped with front/rear hydraulic ground spades and stabilizer beam for steady artillery fire.',
     bonuses: { spreadCut: 0.18, moveSpreadCut: 0.22, recoilCut: 0.20, swayCut: 0.25, directDmg: 0.08, indirectDmg: 0.08 },
-  },
-  {
-    key: 'track:bulwark', id: 'track', look: 'bulwark', mt: 4,
-    name: '铁壁裙履', nameEn: 'Bulwark Skirt Tracks',
-    desc: '外侧覆挂三段斜角铆接重护裙甲板，将整条行走机构裹成移动碉堡。',
-    descEn: 'Riveted angled heavy skirt plates shielding the entire running gear.',
-    bonuses: { chassisHp: 0.35, armorMul: 0.14, allHp: 0.10, dmgResist: 0.08 },
-  },
-  {
-    key: 'track:dreadnought', id: 'track', look: 'dreadnought', mt: 5,
-    name: '无畏重履', nameEn: 'Dreadnought Treads',
-    desc: '双层乌兹钢护甲箱与巨型黄铜星形驱动轮，承载陆地战列舰级重压与撞击。',
-    descEn: 'Double-walled Wootz armor boxes and massive brass sprockets for landships.',
-    bonuses: { allHp: 0.20, chassisHp: 0.30, armorAdd: 6, ramDmg: 0.20, ramResist: 0.25, swayCut: 0.18 },
-  },
-  {
-    key: 'track:aetherdrive', id: 'track', look: 'aetherdrive', mt: 6,
-    name: '以太磁浮履', nameEn: 'Aether-Coil Tracks',
-    desc: '全包流线装甲内嵌以太导流磁轨与谐振线圈，兼顾极速、散热与装填增压。',
-    descEn: 'Streamlined armored treads with inlaid Aether resonance rails for speed, cooling and reload.',
-    bonuses: { speedMul: 0.18, allHp: 0.18, reloadMul: 0.12, coolRate: 0.16, steamSupply: 0.12, swayCut: 0.20 },
   },
 ];
 // 以太合金（6 阶）为最高材质等级，不再设以太+1/+2 进阶档。

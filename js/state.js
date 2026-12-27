@@ -3246,22 +3246,25 @@ SA.S = (() => {
     return info;
   }
 
-  // 9 款特殊四足底盘的解锁来源映射（对应主线/支线首胜或唯一持有记录）。
+  // 9 款特殊四足底盘的解锁说明与前置节点（同时随正式材质阶位自动解锁，确保全部四足底盘均可解锁使用）。
   const CHASSIS_VARIANT_SOURCES = {
-    'quad:skirtfort': { side: 'martha.2', hint: '击败支线「重装铲车」解锁', hintEn: 'Defeat side encounter Heavy Loader' },
-    'quad:gren':      { side: 'martha.3', hint: '击败支线「连环掷弹兵」解锁', hintEn: 'Defeat side encounter Chain Grenadier' },
-    'quad:pedrail':   { stage: 14,        hint: '击败第 14 场「棉花包」解锁', hintEn: 'Defeat Stage 14 Cotton Bale' },
-    'quad:knight':    { side: 'garden.5', hint: '击败支线「蒸汽圣骑」解锁', hintEn: 'Defeat side encounter Steam Paladin' },
-    'quad:mantis':    { side: 'garden.3', hint: '击败支线「螳臂捕虫机」解锁', hintEn: 'Defeat side encounter Mantis Catcher' },
-    'quad:centaur':   { side: 'martha.4', hint: '击败支线「半人马冲锋车」解锁', hintEn: 'Defeat side encounter Centaur Charger' },
-    'quad:anchor':    { side: 'deep.2',   hint: '击败支线「锚链潜水钟」解锁', hintEn: 'Defeat side encounter Anchor Bell' },
-    'quad:bigben':    { side: 'martha.5', hint: '击败支线「重甲运煤车」解锁', hintEn: 'Defeat side encounter Armored Coal Wagon' },
-    'quad:dragon':    { stage: 30,        hint: '击败第 30 场「黑龙」解锁', hintEn: 'Defeat Stage 30 Black Dragon' },
+    'quad:skirtfort': { side: 'martha.2', hint: '解锁【熟铁】材质（Ⅰ级证）或击败重装铲车解锁', hintEn: 'Unlock Wrought Iron (License I) or defeat Heavy Loader' },
+    'quad:gren':      { side: 'martha.3', hint: '解锁【钢】材质（Ⅱ级证）或击败连环掷弹兵解锁', hintEn: 'Unlock Steel (License II) or defeat Chain Grenadier' },
+    'quad:pedrail':   { stage: 14,        hint: '解锁【钢】材质（Ⅱ级证）或击败第 14 场棉花包解锁', hintEn: 'Unlock Steel (License II) or defeat Stage 14 Cotton Bale' },
+    'quad:knight':    { side: 'garden.5', hint: '解锁【镀镍】材质（Ⅲ级证）或击败蒸汽圣骑解锁', hintEn: 'Unlock Nickel-Plated (License III) or defeat Steam Paladin' },
+    'quad:mantis':    { side: 'garden.3', hint: '解锁【镀镍】材质（Ⅲ级证）或击败螳臂捕虫机解锁', hintEn: 'Unlock Nickel-Plated (License III) or defeat Mantis Catcher' },
+    'quad:centaur':   { side: 'martha.4', hint: '解锁【乌兹钢】材质（Ⅳ级证）或击败半人马冲锋车解锁', hintEn: 'Unlock Wootz Steel (License IV) or defeat Centaur Charger' },
+    'quad:anchor':    { side: 'deep.2',   hint: '解锁【乌兹钢】材质（Ⅳ级证）或击败锚链潜水钟解锁', hintEn: 'Unlock Wootz Steel (License IV) or defeat Anchor Bell' },
+    'quad:bigben':    { side: 'martha.5', hint: '解锁【以太合金】材质（Ⅴ级证）或击败重甲运煤车解锁', hintEn: 'Unlock Aether Alloy (License V) or defeat Armored Coal Wagon' },
+    'quad:dragon':    { stage: 30,        hint: '解锁【以太合金】材质（Ⅴ级证）或击败第 30 场黑龙解锁', hintEn: 'Unlock Aether Alloy (License V) or defeat Stage 30 Black Dragon' },
   };
 
   function hasChassisVariantOwned(key) {
     if (!d || !key) return false;
     if (hasUnique(key)) return true;
+    const vInfo = SA.chassisVariantInfo?.(key);
+    // 正式版已取消独立支线页签：达到对应材质阶位即自动解锁该阶全部特殊四足，保证所有设计好的四足均可解锁使用。
+    if (vInfo && (SA.Camp?.maxMat?.() || 1) >= (vInfo.mt || 2)) return true;
     const src = CHASSIS_VARIANT_SOURCES[key];
     if (src?.side && d.camp?.side?.won?.[src.side]) return true;
     if (src?.stage && stageNumberBeaten(src.stage)) return true;

@@ -3320,57 +3320,94 @@ SA.SPR = (() => {
       // 车体底板下面到履带顶之间补一层铁板，和上方模块的框架相接
       // 履带后面的车体框：定稿样机（tools/archive/track-tiers.html 的 strip）是先铺一块 y+6～y+36 的 iron[1] 底板、再把履带叠上去的，
       // 链带里面、轮子之间看到的是这块板。游戏里原来只铺到 y+10～19，熟铁那种中间没有侧框的就整个透空了。
+      // 轻骑快链（o.lk === 'skirmish'）：重构为克里斯蒂大轮径楔形高速快链，与标准方履带剪影一眼分明。
+      if (o.lk === 'skirmish' && !th) {
+        const ang = ph / 24 * Math.PI * 2;
+        const fastWheel = (cx, cy, r) => {
+          disc(cx, cy, r, P.dark[0]);
+          disc(cx, cy, r - 1.2, P.iron[1]);
+          disc(cx, cy, r - 2.2, P.iron[3]);
+          disc(cx, cy, r - 3.4, P.dark[1]);
+          for (let i = 0; i < 6; i++) {
+            const a = ang + i * Math.PI / 3;
+            line(Math.round(cx), Math.round(cy), Math.round(cx + Math.cos(a) * (r - 2.6)), Math.round(cy + Math.sin(a) * (r - 2.6)), 1, P.iron[4]);
+          }
+          disc(cx, cy, 2.3, P.brass[1]);
+          disc(cx, cy, 1.3, P.brass[3]);
+        };
+        const bx0 = L ? x : x + 3, bx1 = Rr ? x + C : x + C - 3;
+        box(bx0, y + 6, bx1 - bx0, 6, IRONL);
+        R(bx0 + 1, y + 7, bx1 - bx0 - 2, 1, P.iron[4]);
+        R(bx0 + 2, y + 12, bx1 - bx0 - 4, 2, P.dark[0]);
+        if (!L) { line(x + 3, y + 9, x - 2, y + 17, 3, P.iron[0]); line(x + 3, y + 9, x - 1, y + 16, 1, P.iron[4]); }
+        if (!Rr) { line(x + C - 4, y + 9, x + C + 1, y + 17, 3, P.iron[0]); line(x + C - 4, y + 9, x + C, y + 16, 1, P.iron[4]); }
+        const lx = L ? x : x + 6, rx = Rr ? x + C : x + C - 6;
+        const botL = L ? x : x + 13, botR = Rr ? x + C : x + C - 13;
+        const linkLine = (x0, y0, x1, y1) => {
+          line(x0, y0, x1, y1, 4, P.dark[0]);
+          line(x0, y0, x1, y1, 2, P.iron[2]);
+          const steps = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 4));
+          for (let i = 0; i <= steps; i++) {
+            const u = ((i + (ph % 4) / 4) / steps);
+            if (u > 1) continue;
+            px(Math.round(x0 + (x1 - x0) * u), Math.round(y0 + (y1 - y0) * u), i % 2 ? P.iron[4] : P.brass[2]);
+          }
+        };
+        linkLine(lx, y + 19, rx, y + 19);
+        linkLine(botL, y + 43 + Math.round(g0), botR, y + 43 + Math.round(g1));
+        if (!L) linkLine(x + 4, y + 25, x + 13, y + 43 + Math.round(g0));
+        if (!Rr) linkLine(x + C - 4, y + 25, x + C - 13, y + 43 + Math.round(g1));
+        const strut = (tx, bx, by) => {
+          line(tx, y + 12, bx, by, 4, P.dark[0]);
+          line(tx, y + 12, bx, by, 2, P.brass[1]);
+          for (let k = 1; k <= 4; k++) {
+            const u = k / 5;
+            R(Math.round(tx + (bx - tx) * u) - 1, Math.round(y + 12 + (by - (y + 12)) * u), 2, 1, P.brass[3]);
+          }
+        };
+        const wy0 = y + 36 + Math.round(g0), wy1 = y + 36 + Math.round(g1);
+        const wLx = L ? x + 12 : x + 15, wRx = Rr ? x + 36 : x + 33;
+        strut(wLx + 4, wLx, wy0 - 3);
+        strut(wRx - 4, wRx, wy1 - 3);
+        if (!L) fastWheel(x + 6, y + 24, 5.2);
+        if (!Rr) fastWheel(x + C - 6, y + 24, 5.2);
+        fastWheel(wLx, wy0, 7.2);
+        fastWheel(wRx, wy1, 7.2);
+        return;
+      }
       R(x, y + 5, C, 31, P.iron[1]);
       const drawTrackVariant = (x, y, o, L, Rr, th) => {
         if (!o.lk || th) return;
-        if (o.lk === 'cleat') {
-          // 抓地齿轨：外缘密布锯齿抓地爪 + 端部斜向重型破土齿
-          for (let cx = x + 6; cx <= x + 40; cx += 6) {
-            R(cx, y + 44, 3, 2, P.dark[0]); R(cx + 1, y + 44, 1, 2, P.iron[4]);
-            R(cx, y + 17, 3, 2, P.dark[0]); R(cx + 1, y + 17, 1, 1, P.brass[3]);
+        if (o.lk === 'gunplatform') {
+          // 炮台驻锄：顶部加厚铆接水平稳姿梁 + 中央黄铜水准仪 + 前后外展液压驻地大犁爪
+          const bx0 = L ? x : x + 1, bw = (Rr ? x + C : x + C - 1) - bx0;
+          box(bx0, y + 8, bw, 6, IRONL);
+          R(bx0 + 1, y + 9, bw - 2, 1, P.iron[4]);
+          for (let rx = bx0 + 4; rx < bx0 + bw - 3; rx += 10) rivet(rx, y + 11);
+          R(x + 18, y + 9, 12, 4, P.dark[0]);
+          R(x + 19, y + 10, 10, 2, P.brass[1]);
+          R(x + 21, y + 10, 6, 1, P.brass[3]);
+          if (!L) {
+            line(x + 6, y + 16, x - 4, y + 41, 4, P.dark[0]);
+            line(x + 6, y + 16, x - 4, y + 41, 2, P.iron[3]);
+            line(x + 4, y + 24, x - 1, y + 36, 2, P.brass[3]);
+            R(x - 7, y + 41, 10, 5, P.dark[0]);
+            R(x - 6, y + 42, 8, 3, P.iron[2]);
+            R(x - 6, y + 42, 8, 1, P.brass[2]);
+            R(x - 7, y + 45, 3, 2, P.dark[0]); R(x - 1, y + 45, 3, 2, P.dark[0]);
           }
-          if (!Rr) { R(x + 42, y + 25, 4, 3, P.dark[0]); R(x + 43, y + 26, 2, 1, P.iron[4]); R(x + 43, y + 32, 4, 3, P.dark[0]); R(x + 44, y + 33, 2, 1, P.iron[4]); }
-          if (!L) { R(x + 2, y + 25, 4, 3, P.dark[0]); R(x + 3, y + 26, 2, 1, P.iron[4]); }
-        } else if (o.lk === 'skirmish') {
-          // 轻骑快链：明快黄铜螺旋减震支柱 + 轻量化高位张紧小轮
-          for (const sx of [x + 12, x + 34]) {
-            R(sx - 2, y + 14, 5, 11, P.dark[0]);
-            R(sx - 1, y + 15, 3, 9, P.brass[1]);
-            for (let sy = y + 16; sy <= y + 22; sy += 2) R(sx - 1, sy, 3, 1, P.brass[3]);
+          if (!Rr) {
+            line(x + C - 6, y + 16, x + C + 4, y + 41, 4, P.dark[0]);
+            line(x + C - 6, y + 16, x + C + 4, y + 41, 2, P.iron[3]);
+            line(x + C - 4, y + 24, x + C + 1, y + 36, 2, P.brass[3]);
+            R(x + C - 3, y + 41, 10, 5, P.dark[0]);
+            R(x + C - 2, y + 42, 8, 3, P.iron[2]);
+            R(x + C - 2, y + 42, 8, 1, P.brass[2]);
+            R(x + C - 2, y + 45, 3, 2, P.dark[0]); R(x + C + 4, y + 45, 3, 2, P.dark[0]);
           }
-          disc(x + 24, y + 18, 4, P.dark[0]); disc(x + 24, y + 18, 2.5, P.brass[2]); px(x + 23, y + 17, P.brass[3]);
-        } else if (o.lk === 'gunplatform') {
-          // 炮台驻锄：顶部重型水平稳姿钢梁 + 前后斜撑液压驻锄 + 黄铜水准标
-          box(x + 2, y + 12, 44, 5, IRONL);
-          R(x + 18, y + 13, 12, 3, P.dark[0]); R(x + 19, y + 14, 10, 1, P.brass[3]);
-          if (!L) { R(x + 2, y + 34, 6, 11, P.dark[0]); R(x + 3, y + 35, 4, 9, P.iron[3]); R(x + 1, y + 43, 8, 3, P.dark[0]); R(x + 2, y + 44, 6, 1, P.brass[2]); }
-          if (!Rr) { R(x + 40, y + 34, 6, 11, P.dark[0]); R(x + 41, y + 35, 4, 9, P.iron[3]); R(x + 39, y + 43, 8, 3, P.dark[0]); R(x + 40, y + 44, 6, 1, P.brass[2]); }
-        } else if (o.lk === 'bulwark') {
-          // 铁壁裙履：三段斜切铆接厚护裙甲板覆盖行走机构上中段
-          const sx0 = L ? x : x + 4, sw = (Rr ? x + 48 : x + 44) - sx0;
-          box(sx0, y + 15, sw, 18, IRON);
-          R(sx0 + 1, y + 16, sw - 2, 2, P.iron[4]);
-          R(sx0 + 1, y + 31, sw - 2, 2, P.brass[2]);
-          for (let rx = sx0 + 4; rx < sx0 + sw - 3; rx += 8) { rivet(rx, y + 19); rivet(rx, y + 27); }
-        } else if (o.lk === 'dreadnought') {
-          // 无畏重履：双层装甲厚箱 + 大号黄铜星形驱动轮 + 顶部重型护翼
-          const sx0 = L ? x : x + 3, sw = (Rr ? x + 48 : x + 45) - sx0;
-          box(sx0, y + 13, sw, 20, IRONL);
-          R(sx0 + 2, y + 16, sw - 4, 14, P.iron[1]);
-          R(sx0 + 3, y + 17, sw - 6, 12, P.iron[2]);
-          R(sx0 + 3, y + 17, sw - 6, 2, P.iron[4]);
-          for (let rx = sx0 + 5; rx < sx0 + sw - 4; rx += 10) { R(rx, y + 15, 2, 16, P.dark[0]); R(rx + 1, y + 15, 1, 16, P.brass[2]); }
-          disc(x + 14, y + 33, 6.5, P.dark[0]); disc(x + 14, y + 33, 5, P.brass[2]); disc(x + 14, y + 33, 2.5, P.brass[3]);
-          disc(x + 34, y + 33, 6.5, P.dark[0]); disc(x + 34, y + 33, 5, P.brass[2]); disc(x + 34, y + 33, 2.5, P.brass[3]);
-        } else if (o.lk === 'aetherdrive') {
-          // 以太磁浮履：流线全包护壳 + 发光以太蓝晶导流槽 + 黄铜谐振线圈
-          const sx0 = L ? x : x + 3, sw = (Rr ? x + 48 : x + 45) - sx0;
-          box(sx0, y + 14, sw, 19, IRON);
-          R(sx0 + 2, y + 22, sw - 4, 4, '#102438');
-          R(sx0 + 3, y + 23, sw - 6, 2, '#6ce5ff');
-          R(sx0 + 5, y + 23, sw - 10, 1, '#d4fbff');
-          R(sx0 + 2, y + 39, sw - 4, 2, '#3bb8e8');
-          for (let rx = sx0 + 6; rx < sx0 + sw - 5; rx += 12) { R(rx, y + 16, 3, 15, P.brass[1]); R(rx + 1, y + 16, 1, 15, P.brass[3]); }
+          if (L && Rr) {
+            R(x + 21, y + 14, 6, 10, P.dark[0]); R(x + 22, y + 15, 4, 8, P.brass[2]); R(x + 23, y + 15, 1, 8, P.brass[3]);
+          }
         }
       };
       if (T === 1) { trackT1(x, y, L, Rr, ph, th, g0, g1); drawTrackVariant(x, y, o, L, Rr, th); }

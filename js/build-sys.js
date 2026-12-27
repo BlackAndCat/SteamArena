@@ -217,3 +217,4 @@ SA.BUILD_SYS += '+rules-text-hull-quad-doctrine-material-quota-44-22'; // 统一
 SA.BUILD_SYS += '+chassis-variant-upgrade-mat-downgrade-no-skirt'; // 取消底盘加固裙板强化；乌兹钢/以太合金支持免确认直升与相邻一键降级（返还对应稀有锭/结晶并防原生唯一件刷料）；履带与四足均开放升级/改装已解锁特殊底盘（支持选材同步与流派加成/库存/编解码全链路透传）。
 SA.BUILD_SYS += '+unique-mat-upgrade-aether-cap6-rare-sell-lock'; // 开放全部Boss与支线专属唯一件材质升级并保留读档；取消以太+1（7阶），以太合金（6阶）封顶并自动为旧档7阶件退还以太结晶；击败最终首领前禁止出售或报废变卖乌兹钢与以太合金部件。
 SA.BUILD_SYS += '+track-variants-6-separate-from-quad'; // 彻底分立履带与四足底盘改装体系：履带新增6款专属特种构型（抓地齿轨/轻骑快链/炮台驻锄/铁壁裙履/无畏重履/以太磁浮履）并实装流派加成与独立look，四足保留9款专属特殊四足形态，互不串型。
+SA.BUILD_SYS += '+track-2-branches-quad-all-unlock-aether6'; // 履带精简为标准履带（6阶原貌）+ 轻骑快链/炮台驻锄双分支且均可自由升至以太合金；全部9款特殊四足随材质进度平滑解锁，与材质解耦且全部可升至以太合金。
