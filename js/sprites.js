@@ -3907,7 +3907,10 @@ SA.SPR = (() => {
       const pd = padOf(id);
       cv.width = f.w * S + pd.r + pd.l; cv.height = f.h * S + pd.t + (pd.b || BOT);
       cv.ox = pd.l; cv.oy = pd.t;
-      ctx = cv.getContext('2d');
+      // 着色紧接着读取像素，普通精灵直接用可读缓冲。旋转炮管和两件大型设备
+      // 用原先的光栅化路径，保留斜边取样及半透明像素，战场主画布保持原设置。
+      const readback = !q.a && id !== 'boiler_l' && id !== 'water_l';
+      ctx = cv.getContext('2d', readback ? { willReadFrequently: true } : undefined);
       DRAW[id](pd.l, pd.t, q);
       attach(id, q, f, pd.l, pd.t);
       (matPass || decorate)(cv, SA.MATS[q.mt || 1], pd.l, pd.t, DECOR_SKIP[id], bobAnchor(id, q, f, pd, cv));   // 每个材料（包括 T1 黄铜）都按 SA.PAL.mat 处理
@@ -3922,7 +3925,7 @@ SA.SPR = (() => {
   function bobAnchor(id, q, f, pd, cv) {
     if ((id !== 'quad' && id !== 'biped') || !q.bd || q.part === 'far' || q.part === 'legs') return 0;
     const sh = document.createElement('canvas'); sh.width = cv.width; sh.height = cv.height;
-    const keep = ctx; ctx = sh.getContext('2d');
+    const keep = ctx; ctx = sh.getContext('2d', { willReadFrequently: true });
     DRAW[id](pd.l, pd.t, { ...q, part: 'shell' });
     ctx = keep;
     const a = sh.getContext('2d').getImageData(0, 0, sh.width, sh.height).data, b = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;

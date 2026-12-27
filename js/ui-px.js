@@ -22,9 +22,10 @@ SA.PX = (() => {
   const bay = (x, y) => (BAY[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
   const hash = (x, y, s = 1) => { let v = (x * 374761393 + y * 668265263 + s * 982451653) | 0; v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
 
-  function C(w, h) {
+  function C(w, h, readback = false) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d');
+    // 皮肤绘完马上编码为 CSS 图片，避免每个小控件各等一次显存回读。
+    const g = c.getContext('2d', readback ? { willReadFrequently: true } : undefined);
     const k = { c, g, w, h, p(x, y, col) { if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); } }, r(x, y, ww, hh, col) { g.fillStyle = col; g.fillRect(x, y, ww, hh); }, clr(x, y) { g.clearRect(x, y, 1, 1); } };
     return k;
   }
@@ -126,7 +127,7 @@ SA.PX = (() => {
 
   // ---------- 九宫格皮肤：{ url, c }，CSS 用 border-image: url c fill / (c*2)px repeat ----------
   const SKIN = {};
-  function skin(name, c, m, paint) { const k = C(c * 2 + m, c * 2 + m); paint(k, k.w, k.h); SKIN[name] = { url: k.c.toDataURL(), c }; }
+  function skin(name, c, m, paint) { const k = C(c * 2 + m, c * 2 + m, true); paint(k, k.w, k.h); SKIN[name] = { url: k.c.toDataURL(), c }; }
   function paperFill(k, x0, y0, w, h, R, seed, edge = 0) {
     for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
       const hs = hash(x, y, seed);
@@ -202,7 +203,7 @@ SA.PX = (() => {
 
   // ---------- 齿轮：半径 R、n 个齿；ph = 转角；frames 张帧（转一个齿距）----------
   function gear(R, n, Rm = RAMP.brass, ph = 0, o = {}) {
-    const sz = R * 2 + 1, k = C(sz, sz), c = R + 0.5, hole = o.hole == null ? R * 0.3 : o.hole;
+    const sz = R * 2 + 1, k = C(sz, sz, true), c = R + 0.5, hole = o.hole == null ? R * 0.3 : o.hole;
     const inside = (x, y) => { const dx = x + 0.5 - c, dy = y + 0.5 - c, d = Math.hypot(dx, dy); if (d > R + 0.3) return false; if (d <= R - 1.7) return true; const t = (((Math.atan2(dy, dx) + ph) / (Math.PI * 2)) * n % 1 + 1) % 1; return t < 0.5; };
     for (let y = 0; y < sz; y++) for (let x = 0; x < sz; x++) {
       if (!inside(x, y)) continue;
@@ -220,7 +221,7 @@ SA.PX = (() => {
   }
   // 一整条齿轮帧（横排），给 CSS steps() 动画用
   function gearStrip(R, n, Rm, frames = 3) {
-    const sz = R * 2 + 1, k = C(sz * frames, sz);
+    const sz = R * 2 + 1, k = C(sz * frames, sz, true);
     for (let f = 0; f < frames; f++) k.g.drawImage(gear(R, n, Rm, (Math.PI * 2 / n) * f / frames), f * sz, 0);
     return { url: k.c.toDataURL(), sz, frames };
   }
@@ -408,7 +409,7 @@ SA.PX = (() => {
   }
   // 桌面 / 地板平铺块：两排长木板，接缝错开；只有木纹，没有杂点
   function planks(w = 128, h = 32) {
-    const k = C(w, h), R = { o: '#1a0f08', d: '#291810', b: '#33200f', l: '#3f2814' };
+    const k = C(w, h, true), R = { o: '#1a0f08', d: '#291810', b: '#33200f', l: '#3f2814' };
     woodGrain(k, 0, 0, w, 15, R, 81); woodGrain(k, 0, 16, w, 16, R, 83);
     k.r(0, 15, w, 1, R.o); k.r(0, 31, w, 1, R.o); k.r(Math.round(w * 0.3), 0, 1, 15, R.o); k.r(Math.round(w * 0.78), 16, 1, 15, R.o);
     return k.c;
@@ -425,7 +426,7 @@ SA.PX = (() => {
     GEARS.small = gearStrip(4, 6, RAMP.brass, 3);
     root.style.setProperty('--gear-btn', `url(${GEARS.btn.url})`); root.style.setProperty('--gear-small', `url(${GEARS.small.url})`);
     root.style.setProperty('--px-desk', `url(${planks().toDataURL()})`);
-    const b = C(32, 16);   // 砖墙：两排错缝砖
+    const b = C(32, 16, true);   // 砖墙：两排错缝砖
     for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) { const row = y >> 3, off = row ? 8 : 0, mort = (y % 8 === 7) || ((x + off) % 16 === 15); b.p(x, y, mort ? P.bg[0] : hash((x + off) >> 4, row, 9) < 0.5 ? P.bg[3] : P.bg[2]); if (!mort && (y % 8 === 0)) b.p(x, y, P.bg[4]); }
     root.style.setProperty('--px-brick', `url(${b.c.toDataURL()})`);
   }

@@ -297,3 +297,4 @@ SA.BUILD_VIS += '+workshop-weapon-order-gold-frame-bar'; // 车间顶栏新增�
 SA.BUILD_VIS += '+crosshull-bp-ui-and-mobile-modals-fix'; // 车体详情弹窗新增「存当前为蓝图」与「带入当前布局」按钮，蓝图库支持跨车体「套用本车体」；全面修复移动端横屏资格证证书/档案册/车体弹窗及全站 #modal 弹窗无关闭键与裁切卡死问题。
 SA.BUILD_VIS += '+fire-controls-mobile-workshop'; // 火控按钮、横屏车间抽屉、短屏弹窗与小屏车间猫。
 SA.BUILD_VIS += '+quarry-trial'; // 双坡地层随世界坐标绘制，镜头跟随车架平滑升降。
+SA.BUILD_VIS += '+raster-startup'; // 复用看台静态底图，按行绘制场景并减少界面与精灵的像素回读等待。

@@ -35,16 +35,35 @@ SA.Scenes = (() => {
   // w × h 的画布；wrap = 横向循环（跨过右边界的东西从左边接着画），可平铺纹理都用它
   function Pix(w, h, wrap) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d'), img = x.createImageData(w, h), d = new Uint32Array(img.data.buffer);
+    const x = c.getContext('2d', { willReadFrequently: true }), img = x.createImageData(w, h), d = new Uint32Array(img.data.buffer);
     const put = (px, py, col) => {
       if (col == null) return;
       px = Math.floor(px); py = Math.floor(py);
       if (py < 0 || py >= h) return;
-      if (wrap) px = ((px % w) + w) % w; else if (px < 0 || px >= w) return;
+      if (px < 0 || px >= w) { if (!wrap) return; px = ((px % w) + w) % w; }
       d[py * w + px] = typeof col === 'number' ? col : u32(col);
     };
-    const has = (px, py) => { px = Math.floor(px); py = Math.floor(py); if (py < 0 || py >= h) return false; if (wrap) px = ((px % w) + w) % w; else if (px < 0 || px >= w) return false; return d[py * w + px] !== 0; };
-    const rect = (x0, y0, ww, hh, col) => { for (let yy = Math.round(y0); yy < Math.round(y0 + hh); yy++) for (let xx = Math.round(x0); xx < Math.round(x0 + ww); xx++) put(xx, yy, col); };
+    const has = (px, py) => { px = Math.floor(px); py = Math.floor(py); if (py < 0 || py >= h) return false; if (px < 0 || px >= w) { if (!wrap) return false; px = ((px % w) + w) % w; } return d[py * w + px] !== 0; };
+    // 建筑和看台有大量同色矩形。只做一次调色与裁剪，跨接缝的部分折回行首。
+    const rect = (x0, y0, ww, hh, col) => {
+      if (col == null) return;
+      let left = Math.round(x0), right = Math.round(x0 + ww);
+      const top = Math.max(0, Math.round(y0)), bottom = Math.min(h, Math.round(y0 + hh));
+      if (wrap) {
+        const len = Math.min(w, right - left);
+        if (left < 0 || left >= w) left = ((left % w) + w) % w;
+        right = left + len;
+      } else {
+        left = Math.max(0, left); right = Math.min(w, right);
+      }
+      if (right <= left || top >= bottom) return;
+      const pixel = typeof col === 'number' ? col : u32(col);
+      for (let y = top * w; y < bottom * w; y += w) {
+        if (right === left + 1) d[y + left] = pixel;
+        else d.fill(pixel, y + left, y + Math.min(right, w));
+        if (right > w) d.fill(pixel, y, y + right - w);
+      }
+    };
     const disc = (cx, cy, r, col, ry = r) => {
       for (let yy = Math.floor(cy - ry); yy <= cy + ry; yy++) for (let xx = Math.floor(cx - r); xx <= cx + r; xx++) {
         const dx = (xx + 0.5 - cx) / r, dy = (yy + 0.5 - cy) / ry;
@@ -59,7 +78,11 @@ SA.Scenes = (() => {
     const vgrad = (x0, x1, stops) => {
       for (let i = 0; i < stops.length - 1; i++) {
         const [ya, ca] = stops[i], [yb, cb] = stops[i + 1];
-        for (let yy = ya; yy < yb; yy++) for (let xx = x0; xx < x1; xx++) put(xx, yy, bayer(xx, yy) < (yy - ya) / (yb - ya) ? cb : ca);
+        const lo = u32(ca), hi = u32(cb);
+        for (let yy = ya; yy < yb; yy++) {
+          const mix = (yy - ya) / (yb - ya);
+          for (let xx = x0; xx < x1; xx++) put(xx, yy, bayer(xx, yy) < mix ? hi : lo);
+        }
       }
     };
     // 1px 外轮廓（只描在空白处），col = 描边色
@@ -69,9 +92,9 @@ SA.Scenes = (() => {
       for (const i of mark) d[i] = o;
     };
     const done = () => { x.putImageData(img, 0, 0); return c; };
-    return { c, w, h, put, has, rect, disc, line, vgrad, outline, done };
+    return { c, w, h, put, has, rect, disc, line, vgrad, outline, done, pixels: d };
   }
-  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+  const mk = (w, h, readback = false) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', readback ? { willReadFrequently: true } : undefined)]; };
   const rng = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   // 起伏的山脊线：几组正弦叠加，保证在 TW 周期上首尾相接
   const ridge = (u, base, amps, seed) => amps.reduce((s, [a, k], i) => s + a * Math.sin((u / TW) * TAU * k + seed * (i + 1) * 1.7), base);
@@ -1500,16 +1523,25 @@ SA.Scenes = (() => {
       const y0 = 330, h0 = F0 - y0, Y = (wy) => wy - y0, frames = [];
       const seats = standSeats(round, audienceSeed, S.sparse?.count);
       const flagX = []; for (let x = 60; x < TW; x += 156) flagX.push(x);
+      // 同一组四帧只有观众与彩旗会动。保留一份座席底图，每帧在独立像素副本上绘制。
+      const base = Pix(TW, h0, true);
+      const standTop = Y(406), standBot = Y(494);
+      // 顶棚 + 立柱 + 花边
+      base.rect(0, Y(384), TW, 6, C.wood[2]); base.rect(0, Y(384), TW, 1, C.wood[3]);
+      for (let x = 0; x < TW; x++) { const sc = Y(390) + (x % 12 < 6 ? (x % 6 < 3 ? 2 : 3) : (x % 6 < 3 ? 3 : 2)); base.rect(x, Y(390), 1, sc - Y(390) + 1, Math.floor(x / 12) % 2 ? C.red[1] : C.cream[1]); }
+      for (let x = 0; x < TW; x++) for (let y = Y(394); y < standBot; y++) base.put(x, y, y < standTop ? C.wood[0] : (y - standTop) % 12 < 9 ? (bayer(x, y) < 0.25 ? C.wood[1] : C.wood[0]) : C.wood[1]);   // 看台背板：一排排台阶
+      for (let x = 20; x < TW; x += 104) { base.rect(x, Y(384), 4, standBot - Y(384), C.wood[2]); base.rect(x, Y(384), 1, standBot - Y(384), C.wood[3]); }
+      // 台阶
+      for (let row = 0; row < 6; row++) { const y = standTop + row * 12; base.rect(0, y + 10, TW, 2, C.wood[1]); base.rect(0, y + 10, TW, 1, C.wood[2]); }
+      // 增加 44 世界像素的场后沙地，把看台与实战车道拉开；物理地面与边界保持原坐标。
+      for (let y = standBot; y < h0; y++) for (let x = 0; x < TW; x++) {
+        const k = (y - standBot) / (h0 - standBot);
+        base.put(x, y, bayer(x, y) < k * 0.3 ? C.gnd[3] : C.gnd[2]);
+        if (y > standBot + 7 && y % 7 === 3 && hash(x >> 2, y) < 0.2) base.put(x, y, C.gnd[1]);
+      }
       for (let f = 0; f < 4; f++) {
         const p = Pix(TW, h0, true);
-        const standTop = Y(406), standBot = Y(494);
-        // 顶棚 + 立柱 + 花边
-        p.rect(0, Y(384), TW, 6, C.wood[2]); p.rect(0, Y(384), TW, 1, C.wood[3]);
-        for (let x = 0; x < TW; x++) { const sc = Y(390) + (x % 12 < 6 ? (x % 6 < 3 ? 2 : 3) : (x % 6 < 3 ? 3 : 2)); p.rect(x, Y(390), 1, sc - Y(390) + 1, Math.floor(x / 12) % 2 ? C.red[1] : C.cream[1]); }
-        for (let x = 0; x < TW; x++) for (let y = Y(394); y < standBot; y++) p.put(x, y, y < standTop ? C.wood[0] : (y - standTop) % 12 < 9 ? (bayer(x, y) < 0.25 ? C.wood[1] : C.wood[0]) : C.wood[1]);   // 看台背板：一排排台阶
-        for (let x = 20; x < TW; x += 104) { p.rect(x, Y(384), 4, standBot - Y(384), C.wood[2]); p.rect(x, Y(384), 1, standBot - Y(384), C.wood[3]); }
-        // 台阶
-        for (let row = 0; row < 6; row++) { const y = standTop + row * 12; p.rect(0, y + 10, TW, 2, C.wood[1]); p.rect(0, y + 10, TW, 1, C.wood[2]); }
+        p.pixels.set(base.pixels);
         // 煤球的头身是一颗扁圆球，只有短手短脚。帽子、呆毛和围巾只占少数，双眼在远景仍清楚。
         for (const [x, row, tone, ph, hat, height, energy] of seats) {
           const y = standTop + row * 12 + 9, act = (ph + f) % 4, bob = energy > 0.45 && act === 1 ? 1 : 0, cheer = energy > 0.86 && act < 2;
@@ -1539,12 +1571,6 @@ SA.Scenes = (() => {
         for (let i = 0; i < flagX.length; i++) {
           const a = flagX[i], b = i + 1 < flagX.length ? flagX[i + 1] : flagX[0] + TW;
           for (let x = a; x < b; x++) { const k = (x - a) / (b - a), y = Y(356) + Math.round(Math.sin(k * Math.PI) * 18); p.put(x, y, C.wood[0]); if ((x - a) % 10 === 5) { const sw = (f + Math.floor(x / 10)) % 2; const col = [C.red[2], C.cream[2], C.navy[2]][Math.floor(x / 10) % 3]; for (let k2 = 0; k2 < 5; k2++) p.rect(x - 2 + Math.floor(k2 / 2) + sw * 0, y + 1 + k2, 5 - k2, 1, col); } }
-        }
-        // 增加 44 世界像素的场后沙地，把看台与实战车道拉开；物理地面与边界保持原坐标。
-        for (let y = standBot; y < h0; y++) for (let x = 0; x < TW; x++) {
-          const k = (y - standBot) / (h0 - standBot);
-          p.put(x, y, bayer(x, y) < k * 0.3 ? C.gnd[3] : C.gnd[2]);
-          if (y > standBot + 7 && y % 7 === 3 && hash(x >> 2, y) < 0.2) p.put(x, y, C.gnd[1]);
         }
         // 两圈宽，圆筒采样跨接缝用
         const [c2, x2] = mk(TW * 2, h0); x2.drawImage(p.done(), 0, 0); x2.drawImage(c2, 0, 0, TW, h0, TW, 0, TW, h0);
@@ -3260,11 +3286,10 @@ SA.Scenes = (() => {
     if (bw <= 0 || h <= 0) return;
     const sw = src.width;
     const aImg = dstCtx.getImageData(x0, 0, bw, h);
-    const sCtx = src.getContext('2d');
     const a = aImg.data;
     // 取右侧源图在接缝前向左延续的一条，用 Bayer 抖动平滑过渡，保持像素画锐度。
     const sx0 = ((srcX - (dstX - x0)) % sw + sw) % sw;
-    const [tmpC, tmpG] = mk(bw, h);
+    const [, tmpG] = mk(bw, h, true);
     if (sx0 + bw <= sw) tmpG.drawImage(src, sx0, 0, bw, h, 0, 0, bw, h);
     else {
       const first = sw - sx0;
@@ -3288,7 +3313,8 @@ SA.Scenes = (() => {
     if (!tex || !tex.width || tex.width >= PANO_W) return tex;
     if (tex._pano4) return tex._pano4;
     const sw = tex.width, h = tex.height;
-    const [c, g] = mk(PANO_W, h);
+    // 拼接时每道抖动边需读取像素。在离屏缓冲完成拼接，避免每条缝都等待主画布回读。
+    const [c, g] = mk(PANO_W, h, true);
     const map = [];
     const seams = [];
     const put = (dstX, srcX, len, needSeam) => {
