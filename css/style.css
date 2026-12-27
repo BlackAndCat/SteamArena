@@ -5996,6 +5996,61 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   font-size: 10.5px; color: #f0ca7d; line-height: 1.4;
 }
 
+/* 降级返料按钮 & 履带/四足底盘升级改装弹窗（纯像素硬边风） */
+.mat-down-act { border-color: #a66c44; color: #ffd9b8; background: #332015; }
+.mat-down-act:hover { background: #472c1c; }
+.chup-wrap { display: flex; flex-direction: column; gap: 10px; max-width: 720px; color: #f2e4c8; font-family: "Microsoft YaHei", sans-serif; }
+.chup-head {
+  display: flex; gap: 12px; align-items: center; padding: 10px;
+  background: #231c15; border: 2px solid #8c6a34; box-shadow: 3px 3px 0 #100b06;
+}
+.chup-preview {
+  width: 96px; height: 72px; flex: none; display: grid; place-items: center;
+  background: #17120d; border: 2px solid #594426; image-rendering: pixelated;
+}
+.chup-preview img, .chup-preview canvas { max-width: 90px; max-height: 64px; image-rendering: pixelated; }
+.chup-summary { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.chup-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chup-title-row b { font-size: 15px; color: #ffe6a3; }
+.chup-track-look { font-size: 11px; color: #cbb692; background: #33291d; padding: 1px 6px; border: 1px solid #6b5332; }
+.chup-ingots { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; font-weight: 700; color: #f5d88b; }
+.chup-ingots .ing-w { color: #d9b8ff; }
+.chup-ingots .ing-a { color: #94f0ff; }
+.chup-tiers { display: flex; gap: 4px; flex-wrap: wrap; }
+.chup-tier-pill { font-size: 10.5px; padding: 2px 5px; border: 1px solid #4a3d2d; background: #1a1510; color: #8c7e6a; }
+.chup-tier-pill.is-past { border-color: #6e5938; color: #cbb692; background: #261f16; }
+.chup-tier-pill.is-cur { border-color: #f0c259; color: #fff4cc; background: #4a3514; font-weight: 800; }
+.chup-tier-pill.is-open { border-color: #598569; color: #bfe8cd; background: #19291f; }
+.chup-mat-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.chup-max-tag { font-size: 11.5px; font-weight: 800; color: #ffe07d; }
+.chup-sync-bar {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+  background: #241d15; border: 1.5px dashed #7a5c30; font-size: 12px; color: #e8d8ba; cursor: pointer;
+}
+.chup-sec-lb { font-size: 12px; font-weight: 800; color: #e8c77b; letter-spacing: .04em; }
+.chup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 48vh; overflow-y: auto; padding-right: 2px; }
+.chup-card {
+  text-align: left; padding: 9px 10px; background: #261f18; border: 2px solid #59462d;
+  color: #f0e2c4; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 2px 2px 0 #0e0a06; border-radius: 0;
+}
+.chup-card:hover:not(:disabled) { border-color: #e6b85c; background: #31271c; }
+.chup-card.is-active { border-color: #70d696; background: #1b2e23; cursor: default; }
+.chup-card.is-locked { opacity: .55; filter: grayscale(.6); cursor: not-allowed; }
+.chup-card.is-blocked { opacity: .78; cursor: not-allowed; }
+.chup-card-top { display: flex; align-items: center; gap: 8px; }
+.chup-card-ico { width: 52px; height: 32px; flex: none; display: grid; place-items: center; background: #16120d; border: 1px solid #4a3b28; }
+.chup-card-ico img, .chup-card-ico canvas { max-width: 48px; max-height: 28px; image-rendering: pixelated; }
+.chup-card-hd { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chup-card-hd b { font-size: 13px; color: #fff2cf; }
+.chup-card-hd small, .chup-req-mat { font-size: 11px; color: #c7b28e; }
+.chup-cur-badge { padding: 1px 6px; background: #26593f; border: 1px solid #70d696; color: #d2fce2; font-size: 10.5px; font-weight: 800; }
+.chup-card-bonuses { display: flex; flex-wrap: wrap; gap: 4px; }
+.chup-card-bonuses span { font-size: 10.5px; padding: 1px 5px; background: #1a2b22; border: 1px solid #4a8a63; color: #c4f5d6; }
+.chup-card-foot { font-size: 11px; font-weight: 700; color: #f0ca7d; border-top: 1px dashed rgba(255, 255, 255, .12); padding-top: 4px; }
+.chup-card.is-locked .chup-card-foot, .chup-card.is-blocked .chup-card-foot { color: #b59a7a; }
+@media (max-width: 640px) { .chup-grid { grid-template-columns: 1fr; } .chup-head { flex-direction: column; align-items: stretch; } }
+
 /* 商店「材料」标签页 */
 .mat-shop-wrap { display: flex; flex-direction: column; gap: 10px; padding: 6px 4px; font-family: "Microsoft YaHei", sans-serif; }
 .mat-shop-hd {

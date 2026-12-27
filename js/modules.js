@@ -198,9 +198,22 @@ SA.uniqueByKey = (key) => {
   return SA.CHALLENGE_TROPHIES?.get(key) || SA.LEG_VARIANTS.find(x => x.key === key)
     || (SA.SIDE_ENCOUNTERS || []).map(x => x.reward).find(x => x && x.key === key && x.unique) || null;
 };
+SA.chassisVariantKey = (cell) => {
+  if (!cell || typeof cell !== 'object') return null;
+  if (typeof cell.chassisVariant === 'string' && cell.chassisVariant.startsWith('quad:')) return cell.chassisVariant;
+  if (cell.id === 'quad' && typeof cell.look === 'string' && cell.look) return `quad:${cell.look}`;
+  if (typeof cell.unique === 'string' && cell.unique.startsWith('quad:')) return cell.unique;
+  return null;
+};
+SA.chassisVariantInfo = (cellOrKey) => {
+  const key = typeof cellOrKey === 'string' ? cellOrKey : SA.chassisVariantKey(cellOrKey);
+  return key ? ((SA.LEG_VARIANTS || []).find(v => v.key === key) || null) : null;
+};
 SA.uniqueRule = (x) => {
   if (typeof x === 'string') return SA.MODULES[x]?.unique ? SA.uniqueByKey(x) : null;
   if (!x) return null;
+  // 玩家通过底盘升级页自行改装的 chassisVariant 不强制视为不可升材的唯一锁定件。
+  if (x.chassisVariant && !x.unique) return null;
   const rule = typeof x.unique === 'string' ? SA.uniqueByKey(x.unique)
     : x.look ? SA.LEG_VARIANTS.find(v => v.id === x.id && v.look === x.look) : SA.uniqueRule(x.id);
   return rule && rule.id === x.id ? rule : null;
@@ -212,11 +225,23 @@ SA.rewardRule = (x) => {
   const registered = SA.uniqueByKey(x.key || (typeof x.unique === 'string' ? x.unique : x.id));
   return { ...registered, ...x, key: x.key || registered?.key || x.id, mt: x.mt || registered?.mt || 5, once: x.once !== false, source: x.source || 'salvage' };
 };
-// 校验外观与身份组合；从蓝图读回固定材料，不允许外观字段把普通件伪装成免缴获的唯一件。
+// 校验外观与身份组合；保留玩家通过底盘改造页合法套用的 chassisVariant（四足同步 look，履带只挂流派套件）。
 SA.fixIdentity = (cell) => {
+  if (cell && (cell.id === 'quad' || cell.id === 'track') && cell.chassisVariant) {
+    const v = SA.chassisVariantInfo(cell.chassisVariant);
+    if (v) {
+      if (cell.id === 'quad') cell.look = v.look;
+      else delete cell.look;
+    } else {
+      delete cell.chassisVariant;
+    }
+  }
   const rule = SA.uniqueRule(cell);
   if (rule) { cell.unique = rule.key; if (rule.look) cell.look = rule.look; else delete cell.look; }
-  else { delete cell.unique; delete cell.look; }
+  else {
+    delete cell.unique;
+    if (!(cell && cell.id === 'quad' && cell.chassisVariant)) delete cell.look;
+  }
   return rule;
 };
 

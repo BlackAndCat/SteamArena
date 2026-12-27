@@ -1333,8 +1333,10 @@ SA.S = (() => {
         const restored = SA.newCell(cell.id, cell.mt || 1);
         if (cell.unique) restored.unique = cell.unique;
         if (cell.look) restored.look = cell.look;
+        if (cell.chassisVariant) restored.chassisVariant = cell.chassisVariant;
+        if (cell.armorTrait) restored.armorTrait = cell.armorTrait;
         if (cell.refit) { restored.refit = cell.refit; restored.hp = SA.V.maxHp(restored); }
-        SA.S.addInv(cell.id, 1, cell.mt || 1, SA.isUnique(cell) || cell.refit ? restored : null);
+        SA.S.addInv(cell.id, 1, cell.mt || 1, SA.isUnique(cell) || cell.refit || cell.chassisVariant || cell.armorTrait ? restored : null);
       }
       d().money += p.scrap + p.upgradeRefund;
       d().vehicle = p.target;
@@ -3151,9 +3153,11 @@ SA.S = (() => {
       const stock = SA.newCell(cell.id, cell.mt || 1);
       if (cell.unique) stock.unique = cell.unique;
       if (cell.look) stock.look = cell.look;
-      // 专项改造随实例入库；普通耐久改装仍按原规则拆除并返款。
+      if (cell.chassisVariant) stock.chassisVariant = cell.chassisVariant;
+      if (cell.armorTrait) stock.armorTrait = cell.armorTrait;
+      // 专项改造、特殊底盘改装与重甲分支随实例入库；普通耐久改装仍按原规则拆除并返款。
       if (cell.refit) { stock.refit = cell.refit; stock.hp = SA.V.maxHp(stock); }
-      SA.S.addInv(cell.id, 1, cell.mt || 1, SA.isUnique(cell) || cell.refit ? stock : null);
+      SA.S.addInv(cell.id, 1, cell.mt || 1, SA.isUnique(cell) || cell.refit || cell.chassisVariant || cell.armorTrait ? stock : null);
     }
     d.money += back;
     return back;
@@ -3161,7 +3165,9 @@ SA.S = (() => {
 
   // 晋级解锁材料。乌兹钢还要消耗钢锭，以太合金及其进阶每档另消耗一颗结晶。
   function matUpInfo(cell) {
-    if (SA.isUnique(cell)) return { max: true, why: SA.Config.text("state_8c15ed80eb61") };
+    // 履带与四足底盘（含已套用特殊变体的底盘）允许持续升材；其余原生唯一战利品保持锁定。
+    const isChassis = cell && (cell.id === 'quad' || cell.id === 'track');
+    if (SA.isUnique(cell) && !isChassis) return { max: true, why: SA.Config.text("state_8c15ed80eb61") };
     const to = (cell.mt || 1) + 1;
     if (to > SA.maxMt(cell.id)) return { max: true, why: cell.id === 'steamjet' ? SA.Config.text("state_bf1e5125711d") : '' };
     const mat = SA.MATS[to];
@@ -3183,6 +3189,169 @@ SA.S = (() => {
       return { to, mat, cost, ok: n > 0, why: n > 0 ? '' : SA.Config.text("state_6f8536e8e182", `${SA.INGOTS[mat.ingot].name}`) };
     }
     return { to, mat, cost, ok: true };
+  }
+
+  // 材质降级：乌兹钢（5）/ 以太合金（6）/ 以太+1（7）可往下降 1 档并返还 1 颗对应稀有材料。
+  // 原生高阶唯一战利品不可降到出厂材质以下，彻底防止白嫖刷材料。
+  function matDownInfo(cell) {
+    if (!cell || cell.workshopTrial || !(cell.hp > 0)) return { ok: false };
+    const cur = cell.mt || 1;
+    if (cur < 5) return { ok: false };
+    const to = cur - 1;
+    if (to < SA.minMt(cell.id)) return { ok: false };
+    const uRule = SA.uniqueRule(cell);
+    if (uRule && cur <= (uRule.mt || 5)) return { ok: false };
+    const refundIngot = SA.MATS[cur]?.ingot || (cur >= 6 ? 'aether' : 'wootz');
+    return {
+      ok: true,
+      from: cur,
+      to,
+      mat: SA.MATS[to],
+      refundIngot,
+      refundName: SA.INGOTS?.[refundIngot]?.name || refundIngot,
+    };
+  }
+
+  function downgradeMaterial(cell) {
+    const info = matDownInfo(cell);
+    if (!info.ok) return null;
+    const beforeMax = SA.V.maxHp(cell);
+    const ratio = beforeMax > 0 ? Math.min(1, Math.max(0, cell.hp / beforeMax)) : 1;
+    cell.mt = info.to;
+    // 若底盘套用了高于新材质要求的特殊底盘形态，降级后自动恢复标准形态。
+    if ((cell.id === 'quad' || cell.id === 'track') && cell.chassisVariant) {
+      const v = SA.chassisVariantInfo?.(cell.chassisVariant);
+      if (v && info.to < (v.mt || 2)) {
+        delete cell.chassisVariant;
+        if (!cell.unique) delete cell.look;
+      }
+    }
+    const afterMax = SA.V.maxHp(cell);
+    if (cell.hp > 0) cell.hp = Math.max(1, Math.min(afterMax, Math.round(afterMax * ratio)));
+    if (info.refundIngot) addIngots({ [info.refundIngot]: 1 });
+    save();
+    return info;
+  }
+
+  // 9 款特殊四足底盘的解锁来源映射（对应主线/支线首胜或唯一持有记录）。
+  const CHASSIS_VARIANT_SOURCES = {
+    'quad:skirtfort': { side: 'martha.2', hint: '击败支线「重装铲车」解锁', hintEn: 'Defeat side encounter Heavy Loader' },
+    'quad:gren':      { side: 'martha.3', hint: '击败支线「连环掷弹兵」解锁', hintEn: 'Defeat side encounter Chain Grenadier' },
+    'quad:pedrail':   { stage: 14,        hint: '击败第 14 场「棉花包」解锁', hintEn: 'Defeat Stage 14 Cotton Bale' },
+    'quad:knight':    { side: 'garden.5', hint: '击败支线「蒸汽圣骑」解锁', hintEn: 'Defeat side encounter Steam Paladin' },
+    'quad:mantis':    { side: 'garden.3', hint: '击败支线「螳臂捕虫机」解锁', hintEn: 'Defeat side encounter Mantis Catcher' },
+    'quad:centaur':   { side: 'martha.4', hint: '击败支线「半人马冲锋车」解锁', hintEn: 'Defeat side encounter Centaur Charger' },
+    'quad:anchor':    { side: 'deep.2',   hint: '击败支线「锚链潜水钟」解锁', hintEn: 'Defeat side encounter Anchor Bell' },
+    'quad:bigben':    { side: 'martha.5', hint: '击败支线「重甲运煤车」解锁', hintEn: 'Defeat side encounter Armored Coal Wagon' },
+    'quad:dragon':    { stage: 30,        hint: '击败第 30 场「黑龙」解锁', hintEn: 'Defeat Stage 30 Black Dragon' },
+  };
+
+  function hasChassisVariantOwned(key) {
+    if (!d || !key) return false;
+    if (hasUnique(key)) return true;
+    const src = CHASSIS_VARIANT_SOURCES[key];
+    if (src?.side && d.camp?.side?.won?.[src.side]) return true;
+    if (src?.stage && stageNumberBeaten(src.stage)) return true;
+    // 检查当前车体与库存是否已有该变体实物
+    let found = false;
+    if (d.vehicle) SA.V.each(d.vehicle, c => { if (SA.chassisVariantKey?.(c) === key) found = true; });
+    if (found) return true;
+    if (Array.isArray(d.stockCells) && d.stockCells.some(c => SA.chassisVariantKey?.(c) === key)) return true;
+    return false;
+  }
+
+  function unlockedChassisVariants() {
+    const all = (SA.LEG_VARIANTS || []).filter(v => v.id === 'quad').sort((a, b) => (a.mt || 2) - (b.mt || 2));
+    return all.map(v => {
+      const src = CHASSIS_VARIANT_SOURCES[v.key] || {};
+      return {
+        ...v,
+        minMt: v.mt || 2,
+        unlocked: hasChassisVariantOwned(v.key),
+        unlockHint: src.hint || '推进战役与支线解锁',
+        unlockHintEn: src.hintEn || 'Unlock via campaign or side encounters',
+      };
+    });
+  }
+
+  function chassisTargetCells(cell, applyAll = true) {
+    if (!cell || !d?.vehicle) return [];
+    if (!applyAll) return [cell];
+    const out = [];
+    SA.V.each(d.vehicle, (c) => {
+      if (c && c.id === cell.id && c.hp > 0 && !c.workshopTrial) out.push(c);
+    });
+    return out.length ? out : [cell];
+  }
+
+  // 计算将选中底盘（或整车同类底盘）升级并改装为指定特殊底盘所需的英镑与稀有锭费用。
+  function chassisUpgradePlan(cell, variantKey, applyAll = true) {
+    if (!cell || (cell.id !== 'quad' && cell.id !== 'track')) return { ok: false, why: '仅限履带与四足底盘' };
+    const targets = chassisTargetCells(cell, applyAll);
+    if (!variantKey) return { ok: true, targets, cost: 0, ingots: {}, needMt: 1, variant: null };
+    const variant = unlockedChassisVariants().find(v => v.key === variantKey);
+    if (!variant) return { ok: false, why: '未知底盘形态' };
+    if (!variant.unlocked) return { ok: false, why: variant.unlockHint, locked: true, variant };
+    const needMt = variant.minMt || 2;
+    const maxMat = SA.Camp?.maxMat?.() || 1;
+    if (needMt > maxMat) {
+      const reqLic = LICENSES.find(x => (x.unlockMat || 0) >= needMt) || null;
+      return {
+        ok: false,
+        needMatUnlock: true,
+        needMt,
+        variant,
+        why: reqLic
+          ? `需考取 ${reqLic.roman} 级「${reqLic.name}」或推进晋级赛解锁【${SA.MATS[needMt]?.name}】`
+          : `尚未解锁【${SA.MATS[needMt]?.name}】材质锻造`,
+      };
+    }
+    const matDisc = Math.min(0.5, Math.max(0, upgradeEffect('matUpDiscount')));
+    let cost = 0;
+    const ingots = {};
+    for (const c of targets) {
+      for (let to = (c.mt || 1) + 1; to <= needMt; to++) {
+        cost += Math.max(1, Math.ceil(SA.matUpCost(c.id, to) * (1 - matDisc)));
+        const ing = SA.MATS[to]?.ingot;
+        if (ing) ingots[ing] = (ingots[ing] || 0) + 1;
+      }
+    }
+    for (const [k, need] of Object.entries(ingots)) {
+      if ((d.ingots?.[k] || 0) < need) {
+        return { ok: false, cost, ingots, needMt, variant, why: `${SA.INGOTS?.[k]?.name || k}不足（需 ${need}，当前 ${d.ingots?.[k] || 0}）` };
+      }
+    }
+    if (d.money < cost) {
+      return { ok: false, cost, ingots, needMt, variant, why: `英镑不足（需 £${cost}）` };
+    }
+    return { ok: true, targets, cost, ingots, needMt, variant };
+  }
+
+  function applyChassisVariant(cell, variantKey, applyAll = true) {
+    const plan = chassisUpgradePlan(cell, variantKey, applyAll);
+    if (!plan.ok) return { ok: false, why: plan.why };
+    if (plan.cost > 0) d.money -= plan.cost;
+    for (const [k, need] of Object.entries(plan.ingots || {})) {
+      d.ingots[k] = Math.max(0, (d.ingots[k] || 0) - need);
+    }
+    for (const c of plan.targets) {
+      const beforeMax = SA.V.maxHp(c);
+      if (plan.variant && (c.mt || 1) < plan.needMt) {
+        c.mt = plan.needMt;
+      }
+      if (plan.variant) {
+        c.chassisVariant = plan.variant.key;
+        if (c.id === 'quad') c.look = plan.variant.look;
+      } else {
+        delete c.chassisVariant;
+        if (!c.unique) delete c.look;
+      }
+      const afterMax = SA.V.maxHp(c);
+      if (c.hp > 0 && afterMax > beforeMax) c.hp += afterMax - beforeMax;
+      else if (c.hp > afterMax) c.hp = afterMax;
+    }
+    save();
+    return { ok: true, plan };
   }
 
   // 只在当次自由改装中保留最近 32 步。实物含专属身份、耐久、挂点和炮组顺序，
@@ -3286,8 +3455,8 @@ SA.S = (() => {
     return true;
   }
   function upgradeCell(cell, lv) {
-    // 普通强化不再给武器加炮盾，已有等级不变。材质升级走独立的 upgradeMaterial。
-    if (SA.isWeapon(cell.id)) return false;
+    // 武器与底盘不再开放旧耐久改装（取消加固裙板）。已有旧存档等级保留兼容。
+    if (SA.isWeapon(cell.id) || SA.MODULES[cell.id]?.layer === 'chassis') return false;
     const before = SA.V.maxHp(cell);
     cell.lv = lv;
     if (cell.hp > 0) cell.hp += SA.V.maxHp(cell) - before;
@@ -3367,5 +3536,5 @@ SA.S = (() => {
     for (const cell of res.removed) scrap += stashCell(cell);
     return { ...res, scrap };
   }
-  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, hullExpandCap, hullExpandedList, hullExpandPrice, buyHullExpand, licenseLevel, licenseInfo, licenseCatalog, pendingLicenses, checkLicenseProgress, claimLicense, materialShopList, buyMaterial, catBedsCount, catBedsDeployed, activeCatBedsCount, catBedPrice, buyCatBed, toggleCatBeds, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
+  return { supplies, load, save, restartGame, finishOpeningDuel, canSkipTutorial, skipTutorial, openingReady, ...(!SA.RELEASE ? { reset, replaceWithStarter } : {}), starterVehicle, get d() { return d; }, addInv, invCount, takeBest, stockOptions, takeStock, addIngots, hasUnique, claimUnique, hullList, visibleHullList, hullVisible, hullInfo, hullUnlocked, hullPrice, hullMissingUnlocks, buyHull, unlockHull, switchHull, installHullPreset, buyHullMissing, hullExpandCap, hullExpandedList, hullExpandPrice, buyHullExpand, licenseLevel, licenseInfo, licenseCatalog, pendingLicenses, checkLicenseProgress, claimLicense, materialShopList, buyMaterial, catBedsCount, catBedsDeployed, activeCatBedsCount, catBedPrice, buyCatBed, toggleCatBeds, get LOAN_CAP() { return loanCap(); }, loanCap, interestRate, loanRoom, borrow, buy, repairCost, tourFoe, opponent, betCap, odds, Blueprints, arenaEntries, startRival, commercialTicket, placeBet, cancelBet, settleBattle, stashCell, matUpInfo, matDownInfo, downgradeMaterial, unlockedChassisVariants, chassisUpgradePlan, applyChassisVariant, buyable, setPlayMode, isRouteMode, payAmount, repay, repairCells, freeRepairIfBroke, upgradeMaterial, upgradeCell, refitCell, renameVehicle, sellStockInfo, sellStock, installStock, removeVehicleCell, workshopHistory, withWorkshopDraft, upgradeTree, upgradeLevel, upgradeNodeUnlocked, buyUpgrade, resetDriverUpgrades, resetAllUpgrades, upgradeEffect, upgradePoints, stageUpgradePointReward, claimUpgradePoints };
 })();

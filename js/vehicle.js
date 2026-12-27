@@ -1568,6 +1568,7 @@ SA.V = (() => {
       if (cell.mountOrder) b[layer][r][c].mountOrder = cell.mountOrder;
       if (cell.refit) b[layer][r][c].refit = cell.refit;
       if (cell.armorTrait) b[layer][r][c].armorTrait = cell.armorTrait;
+      if (cell.chassisVariant) b[layer][r][c].chassisVariant = cell.chassisVariant;
       if (cell.look) b[layer][r][c].look = cell.look;
       if (cell.unique) b[layer][r][c].unique = cell.unique;
     });
@@ -1578,7 +1579,7 @@ SA.V = (() => {
   function layout(v) {
     const b = [], s = [];
     each(v, (cell, r, c, layer) => {
-      const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}) };
+      const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}), ...(cell.chassisVariant ? { chassisVariant: cell.chassisVariant } : {}) };
       (layer === 'body' ? b : s).push(Object.keys(variant).length ? [r, c, cell.id, variant] : [r, c, cell.id]);
     });
     return { b, s, g: 2, a: ARMOR_VER, pv: PRESSURE_VER,
@@ -1618,7 +1619,8 @@ SA.V = (() => {
         if (variant != null && (typeof variant !== 'object' || Array.isArray(variant)
           || (variant.look != null && typeof variant.look !== 'string')
           || (variant.unique != null && typeof variant.unique !== 'string')
-          || (variant.armorTrait != null && (id !== 'armor_heavy' || !['slope', 'buffer', 'insulation'].includes(variant.armorTrait))))) return false;
+          || (variant.armorTrait != null && (id !== 'armor_heavy' || !['slope', 'buffer', 'insulation'].includes(variant.armorTrait)))
+          || (variant.chassisVariant != null && typeof variant.chassisVariant !== 'string'))) return false;
         anchors.add(`${r},${c}`);
       }
     }
@@ -1636,6 +1638,7 @@ SA.V = (() => {
             if (variant.look) cell.look = variant.look;
             if (variant.unique) cell.unique = variant.unique;
             if (variant.armorTrait) cell.armorTrait = variant.armorTrait;
+            if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant;
           }
           v[layer][r * k][c * k] = SA.fixCell(cell);
         }
@@ -1656,7 +1659,7 @@ SA.V = (() => {
       if (variant?.refit) { cell.refit = variant.refit; SA.fixCell(cell); cell.hp = maxHp(cell); }
       if (variant?.armorTrait) { cell.armorTrait = variant.armorTrait; SA.fixCell(cell); cell.hp = maxHp(cell); }
       if (lv) { cell.lv = lv; cell.hp = maxHp(cell); }
-      if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; }
+      if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
       v[l ? 'side' : 'body'][r][c] = SA.fixCell(cell);
     }
     v.hullId = inferHullId(v, name);
@@ -1685,7 +1688,7 @@ SA.V = (() => {
   function encode(v) {
     const b = [], s = [];
     each(v, (cell, r, c, layer) => {
-      const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}) };
+      const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}), ...(cell.chassisVariant ? { chassisVariant: cell.chassisVariant } : {}) };
       (layer === 'body' ? b : s).push(Object.keys(variant).length ? [r, c, SA.MODULE_ORDER.indexOf(cell.id), variant] : [r, c, SA.MODULE_ORDER.indexOf(cell.id)]);
     });
     const json = JSON.stringify({ n: v.name, b, s, a: ARMOR_VER, pv: PRESSURE_VER,
@@ -1729,7 +1732,7 @@ SA.V = (() => {
           const id = SA.MODULE_ORDER[i];
           if (!id || !inGrid(r, c)) continue;
           const cell = SA.newCell(SA.liveId(id));
-          if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; }
+          if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
           const layer = layerOf(cell.id), f = fp(cell.id);
           if (fits(r, c, f.w, f.h) && free(v, layer, r, c, f.w, f.h)) v[layer][r][c] = SA.fixCell(cell);
           else v.migrationStock.push(SA.fixCell(cell));
@@ -1745,7 +1748,7 @@ SA.V = (() => {
           if (!id) return false;
           if (!place(v, SA.liveId(id), r, c).ok) return true;
           const cell = v[layerOf(SA.liveId(id))][r][c];
-          if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; }
+          if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
           SA.fixCell(cell);
           return false;
         });
@@ -1757,7 +1760,7 @@ SA.V = (() => {
         const id = SA.liveId(SA.MODULE_ORDER[i]), layer = layerOf(id), f = fp(id);
         if (layer !== 'side' && id !== 'pressure_chamber' && !bipedOnly(id)) continue;
         const cell = SA.newCell(id);
-        if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; }
+        if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
         SA.fixCell(cell);
         if (fits(r, c, f.w, f.h) && free(v, layer, r, c, f.w, f.h)) v[layer][r][c] = cell;
         else v.migrationStock.push(cell);
@@ -1908,8 +1911,7 @@ SA.V = (() => {
     const seenVariants = new Set();
     each(v, (cell) => {
       if (!alive(cell) || M[cell.id]?.layer !== 'chassis') return;
-      const rule = SA.uniqueRule?.(cell);
-      const key = rule?.key || (cell.look ? `${cell.id}:${cell.look}` : null);
+      const key = SA.chassisVariantKey ? SA.chassisVariantKey(cell) : (cell.chassisVariant || (cell.look ? `${cell.id}:${cell.look}` : null));
       if (!key || seenVariants.has(key)) return;
       const variant = (SA.LEG_VARIANTS || []).find(x => x.key === key);
       if (variant?.bonuses) {
