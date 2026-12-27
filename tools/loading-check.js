@@ -21,8 +21,13 @@ assert.strictEqual(new Set(scripts).size, scripts.length);
 assert.strictEqual((html.match(/application\/x-sa-script/g) || []).length, scripts.length);
 assert.deepStrictEqual(scripts.slice(0, 2), ['js/i18n.js', 'js/text-manager.js']);
 assert.strictEqual(scripts.at(-1), 'js/main.js');
-assert.match(html, /<script defer src="js\/config\.js\?v=[^"]+" data-sa-preload>/);
-assert.match(html, /<script defer src="js\/bootstrap\.js\?v=[^"]+">/);
+const initial = [...html.matchAll(/<link rel="preload" as="script" href="([^"]+)" data-sa-entry( data-sa-preload)?>/g)]
+  .map(([, src, flag]) => ({ href: 'https://example.test/' + src, getAttribute: key => key === 'href' ? src : null,
+    hasAttribute: key => flag?.trim() === key }));
+assert.deepStrictEqual(initial.map(e => new URL(e.href).pathname), ['/js/release.js', '/js/orient.js', '/js/config.js']);
+assert(initial.every(e => new URL(e.href).searchParams.has('v')));
+const gateway = html.match(/<script id="sa-entry" defer src="([^"]+)"><\/script>\s*<script>([\s\S]*?)<\/script>/);
+assert.match(gateway[1], /^js\/bootstrap\.js\?v=.+/);
 assert(scripts.indexOf('js/battle-view.js') < scripts.indexOf('js/battle.js'));
 assert(scripts.indexOf('js/war-audio.js') < scripts.indexOf('js/audio.js'));
 assert(scripts.indexOf('js/audio.js') < scripts.indexOf('js/battle-audio.js'));
@@ -57,6 +62,45 @@ async function checkShell() {
   assert.strictEqual(host.SA.gameReady, undefined);
 }
 
+// 最早的引导请求断流时只发一次补取。原请求迟到不能二次启动，预取失败也不得改变三个入口的执行顺序。
+async function checkEntry() {
+  const gate = { src: 'https://example.test/' + gateway[1], dataset: {} };
+  const timers = [], loads = [], executed = [];
+  const host = { SA: {}, addEventListener() {}, removeEventListener() {} };
+  const page = {
+    getElementById: id => id === 'sa-entry' ? gate : null,
+    querySelectorAll: name => name === 'link[data-sa-entry]' ? initial : entries,
+    createElement: tag => ({ tag, relList: { supports: () => true }, setAttribute(k, v) { this[k] = v; } }),
+    head: { append(el) {
+      const url = new URL(el.src || el.href), file = url.pathname;
+      if (file === '/js/bootstrap.js') { loads.push(url); return; }
+      if (el.tag === 'link') {
+        setImmediate(file === '/js/orient.js' ? el.onerror : el.onload);
+        return;
+      }
+      assert.strictEqual(el.async, false);
+      assert.strictEqual(url.searchParams.has('_r'), file === '/js/orient.js');
+      if (file === '/js/orient.js') host.SA_SHELL = {};
+      if (file === '/js/config.js') assert.strictEqual(el['data-sa-preload'], '');
+      executed.push(file);
+      setImmediate(el.onload);
+    } },
+  };
+  const ctx = vm.createContext({ window: host, SA: host.SA, document: page, URL,
+    setTimeout: (fn, ms) => { timers.push([fn, ms]); }, clearTimeout() {} });
+  vm.runInContext(gateway[2], ctx);
+  timers[0][0]();
+  gate.onerror();
+  assert.strictEqual(loads.length, 1);
+  assert(loads[0].searchParams.has('_r'));
+  ctx.setTimeout = (fn, ms) => { if (ms < 1000) setImmediate(fn); };
+  const first = vm.runInContext(bootstrapSource, ctx);
+  await vm.runInContext(bootstrapSource, ctx);
+  await first;
+  assert.deepStrictEqual(executed, initial.map(e => new URL(e.href).pathname));
+  assert.strictEqual(host.SA.gameReady, undefined);
+}
+
 // 配置使用可控异步响应。首批发出后才返回语言清单，避免英文预取误用同步请求。
 async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false, resume = false, skip = first, save = first ? null : '{}', legacyCSS = false } = {}) {
   const requests = [], downloaded = [], executed = [], failures = [], attempts = [];
@@ -87,6 +131,11 @@ async function check({ release = false, query = '', stored = null, english, fail
     send() {
       const name = path.basename(this.url.pathname, '.json');
       requests.push(name);
+      if (preview && display.includes(name) && !this.url.searchParams.has('r')) {
+        assert(this.timeout > 0 && this.timeout < 20000);
+        this.onprogress();
+        assert(this.timeout >= 20000, '仍有数据到达时不能按首包时限中断');
+      }
       setImmediate(() => {
         this.status = name === fail ? 503 : 200;
         this.responseText = JSON.stringify(data[name]);
@@ -111,7 +160,7 @@ async function check({ release = false, query = '', stored = null, english, fail
   if (!legacyCSS) host.CSSLayerBlockRule = class {};
   const page = {
     currentScript: { src: 'https://example.test/js/config.js', hasAttribute: () => true },
-    title: '', querySelectorAll: () => entries, getElementById: id => id.endsWith('-style') ? style(id) : null,
+    title: '', querySelectorAll: name => name === 'link[data-sa-entry]' ? [] : entries, getElementById: id => id.endsWith('-style') ? style(id) : null,
     createElement: tag => ({ tag, relList: { supports: () => true }, remove() {} }),
     head: { append(element) {
       const url = new URL(element.tag === 'link' ? element.href : element.src);
@@ -151,7 +200,7 @@ async function check({ release = false, query = '', stored = null, english, fail
   };
   const context = vm.createContext({ window: host, SA: host.SA, document: page, location,
     URL, URLSearchParams, Map, XMLHttpRequest: Request, localStorage: { getItem: key => key === 'locale' ? stored : save },
-    setTimeout: (callback, ms) => ms < 10000 ? setImmediate(callback) : null, clearTimeout() {} });
+    performance, setTimeout: (callback, ms) => ms < 1000 ? setImmediate(callback) : null, clearTimeout() {} });
   vm.runInContext(configSource, context);
   assert.strictEqual(requests.length, 0, '配置脚本自身不能同步读取标题');
   host.SA.Config.fail = message => failures.push(message);
@@ -199,6 +248,7 @@ async function check({ release = false, query = '', stored = null, english, fail
 
 (async () => {
   await checkShell();
+  await checkEntry();
   checkMain('loading');
   checkMain('complete');
   await check();

@@ -316,3 +316,4 @@ SA.BUILD_VIS += '+resume-duel-title'; // 刷新未完成的序战时提前显示
 SA.BUILD_VIS += '+resume-campaign-title'; // 常规回访先显示继续按钮，正式读档后填回轮次并复核重开与跳过资格。
 SA.BUILD_VIS += '+title-gesture-audio'; // 标题只接收首个解锁手势，音效表与混音器随游戏模块到达并接管同一上下文。
 SA.BUILD_VIS += '+leg-scanlines'; // 腿式底盘按行填充轮廓，直接在像素缓冲着色，保留挂件与起伏机壳的叠画顺序。
+SA.BUILD_VIS += '+entry-retry'; // 首屏入口与标题资源停滞时单独补取，仍在接收的配置不再按总时长中断。

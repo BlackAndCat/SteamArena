@@ -9,6 +9,8 @@
   const preloadPage = page?.currentScript?.hasAttribute?.('data-sa-preload');
   const projectRoot = new URL('../', source);
   const cache = Object.create(null);
+  // 并行连接满时，语言包可能仍在等其它展示配置让出连接。
+  const waitingForData = new Set();
   const renderedKeys = new Map();
   const migrationKey = 'sa-config-migrate=';
   // 旧浏览器关卡车快照不再自动回灌；原 localStorage 内容保留供手工恢复。
@@ -88,7 +90,7 @@
     // 首页启动前并行填充缓存，随后既有脚本仍可用 get 同步取得配置对象。
     // 不改变旧数据迁入的先后关系：执行到这里时，迁移 POST 已经完成。
     // 弱网或代理缓存异常时自动重试，并可选回调实时进度。
-    preload(names, onProgress) {
+    preload(names, onProgress, urgent = false) {
       let done = 0;
       const total = names.length;
       const fetchOne = (name, attempt) => new Promise((resolve, reject) => {
@@ -98,7 +100,21 @@
         if (attempt > 0) params.push('r=' + attempt + '_' + Date.now());
         const suffix = params.length ? '?' + params.join('&') : '';
         request.open('GET', new URL('config/' + name + '.json' + suffix, projectRoot).href, true);
+        // XHR 的 timeout 从 send 起算。首屏首次请求在同批配置都没有进度时才提前重试；
+        // 收到数据后只看自己最后一次进度，避免大文件在慢网下反复下载到一半。
+        const started = performance.now();
+        const extend = () => { request.timeout = performance.now() - started + 6000; };
         request.timeout = 20000;
+        if (urgent && !attempt) {
+          extend();
+          waitingForData.add(extend);
+          request.onloadend = () => waitingForData.delete(extend);
+        }
+        request.onprogress = () => {
+          waitingForData.delete(extend);
+          request.timeout = performance.now() - started + 20000;
+          for (const notify of waitingForData) notify();
+        };
         if (!SA.RELEASE || attempt > 0) request.setRequestHeader('Cache-Control', 'no-cache');
         request.onload = () => {
           if (request.status !== 200) { reject(new Error(`${name}.json：HTTP ${request.status}`)); return; }

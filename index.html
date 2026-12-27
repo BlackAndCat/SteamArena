@@ -46,9 +46,9 @@
   <div id="modal" hidden></div>
   <div id="toast"></div>
 
-  <script defer src="js/release.js?v=20261227-10"></script>
-  <script defer src="js/orient.js?v=20261227-4"></script>
-  <script defer src="js/config.js?v=20261227-4" data-sa-preload></script>
+  <link rel="preload" as="script" href="js/release.js?v=20261227-11" data-sa-entry>
+  <link rel="preload" as="script" href="js/orient.js?v=20261227-4" data-sa-entry>
+  <link rel="preload" as="script" href="js/config.js?v=20261227-11" data-sa-entry data-sa-preload>
   <script src="js/i18n.js" type="application/x-sa-script"></script>
   <script src="js/text-manager.js" type="application/x-sa-script"></script>
   <script src="js/yard-chat.js" type="application/x-sa-script" data-sa-workshop></script>
@@ -92,6 +92,26 @@
   <script src="js/build-sys.js" type="application/x-sa-script" data-sa-workshop></script>
   <script src="js/build-vis.js" type="application/x-sa-script" data-sa-workshop></script>
   <script src="js/main.js" type="application/x-sa-script"></script>
-  <script defer src="js/bootstrap.js?v=20261227-8"></script>
+  <script id="sa-entry" defer src="js/bootstrap.js?v=20261227-11"></script>
+  <script>
+    // 引导文件自身也可能断流。只补取一次，早到和迟到的两份共用同一启动标记。
+    (() => {
+      const entry = document.getElementById('sa-entry');
+      const retry = () => {
+        if (entry.dataset.started || entry.dataset.retried) return;
+        entry.dataset.retried = '1';
+        const next = document.createElement('script');
+        next.src = entry.src + '&_r=' + Date.now();
+        document.head.append(next);
+      };
+      entry.onerror = retry;
+      setTimeout(retry, 6000);
+      setTimeout(() => {
+        if (entry.dataset.started) return;
+        document.getElementById('sa-boot-slow').hidden = false;
+        document.getElementById('sa-boot-retry').onclick = () => location.reload();
+      }, 10000);
+    })();
+  </script>
 </body>
 </html>
