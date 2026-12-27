@@ -59,6 +59,12 @@ function ridge({ SA, debug, g, rig, start, part }) {
       debug.place(side, x(-257 + shift));
       debug.place(other, x(545));
       const aim = part(other, 'cockpit'), gun = b[side].weapons.findIndex(w => w.cell.id === weapon);
+      // 旧瞄点的迫击炮会擦到车顶机枪。保留这条边界，再把四次试射都对准舱内偏下六像素处。
+      if (weapon === 'mortar') {
+        const graze = debug.trace(side, gun, ...aim.xy).hit;
+        assert.equal(graze && b[other].v[graze.layer][graze.r][graze.c].id, 'mg_s');
+      }
+      aim.xy[1] += 6;
       const predicted = debug.trace(side, gun, ...aim.xy);
       const low = weapon === 'mg_s' && !shift;
       if (low) assert.equal(predicted.blocked, 'hill');
@@ -70,6 +76,7 @@ function ridge({ SA, debug, g, rig, start, part }) {
       b.replayDriver = s => {
         if (s.side !== side) return;
         s.target = aim;
+        s.err.y = 6;
         s.sel = weapon;
         s.fireHeld = b.t > 0.9 && s.events.fire < (weapon === 'mg_s' ? 6 : 1);
       };
@@ -100,14 +107,15 @@ function exposure({ SA, debug, part, start, g }) {
     const b = start('quarry', dir > 0 ? high : low, dir > 0 ? low : high);
     const side = dir > 0 ? 'p' : 'e', other = dir > 0 ? 'e' : 'p', car = b[side], from = 640 - dir * 898;
     debug.place(side, from);
-    debug.place(other, 640 - dir * 96);
+    // 留出机枪弹半径的坡顶净空，双方共用同一个固定停车点。
+    debug.place(other, 640 - dir * 104);
     const line = (who, to, id, offset) => {
       const i = b[who].weapons.findIndex(w => w.cell.id === 'mg_s'), target = part(to, id);
       const [x, y] = target.xy, hit = debug.trace(who, i, x, y + offset);
       return { ...hit, target, aim: [x, y + offset] };
     };
     const attack = () => line(side, other, 'cockpit', 0);
-    const defend = () => line(other, side, 'boiler', -15);
+    const defend = () => line(other, side, 'boiler', -16);
     assert.equal(attack().blocked, 'hill');
     assert.equal(defend().blocked, 'hill');
     b.replayDriver = s => { if (s === car) s.dir = (s.pivX - from) * dir < 28 ? dir : 0; };

@@ -17,6 +17,9 @@ SA.Terrain = (() => {
     quarry: () => quarry(), ridge: () => quarry(0, 0), original: () => quarry(2.5, 0.25, 0.75, 1.5),
     // 半格断口供一节四足连续走过。两岸各十二像素，沟深八像素，岸坡与原压力样本相同。
     short: () => quarry(0.5, 1 / 6, 0.25), wide: () => quarry(4, 0.25, 1), deep: () => quarry(2.5, 0.5),
+    // 代表车长两格、高三格，首件矮墙宽半格、高一格半。平直试验段允许最长炮从两侧完全退出。
+    wall: () => ({ id: 'wall', name: SA.TERRAINS.flat.name, frontGap: 36 * g, profile: [[0, 0], [48, 0]],
+      materials: [[8, 40, 'stone']], solids: [{ x: 24, w: 0.5, h: 1.5, kind: 'brick' }] }),
   };
 
   // 地表只改变牵引、制动和滚动阻力。小幅压缩量按脚轮分配，整段同材质时不附加俯仰。
@@ -115,7 +118,15 @@ SA.Terrain = (() => {
       for (const m of materials) if (x >= m.left && x < m.right) return m.material;
       return 'dirt';
     }
-    return { id: typeof spec === 'string' ? spec : def.id, def, len, x0, points, segment, at, gaps, materialAt,
+    // 挡弹截面只描述实心部分，门窗与树冠之间不生成假矩形。坐标以各自的路面为基准。
+    const solids = (def.solids || []).map((piece, i) => {
+      const x = x0 + piece.x * g, w = piece.w * g / 2, base = at(x) - (piece.base || 0) * g;
+      return { x0: x - w, x1: x + w, y0: base - piece.h * g, y1: base,
+        kind: piece.kind || 'brick', key: 'cover-' + (piece.group ?? i) };
+    });
+    const peak = Math.min(...points.map(p => p.y));
+    for (const p of points) p.norm = Math.hypot(1, p.slope);
+    return { id: typeof spec === 'string' ? spec : def.id, def, len, x0, points, segment, at, gaps, materialAt, solids, peak,
       bounds: { left: x0 - 2 * g, right: x0 + len + 2 * g }, frontGap: def.frontGap };
   }
 

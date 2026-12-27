@@ -346,6 +346,8 @@ SA.BattleView.create = function createBattleView(api) {
       spraySteel(d.x, d.y, dir, d.w === 'cannon_heavy' ? 1 : d.big ? 0.53 : 0.13);
     }
     if (type === 'fire') {
+      // 炮管通道受阻只画入射面的弹着。不能让长管的喷焰穿过矮墙。
+      if (d.obstructed) return;
       // 巨炮开火：所有正式战斗统一复用维多利亚女王号同款巨型喷流火焰、浓烟、双环冲击与震撼后坐。
       if (d.id === 'cannon_giant' && effectsOn() && !B.trial?.originalView) {
         feel.mouth = { ...d, scale: 1.7, seed: B.t * 37, at: B.t };
@@ -589,6 +591,16 @@ SA.BattleView.create = function createBattleView(api) {
         }
       }
     } else if (type === 'impact' && !d.car && effectsOn() && !B.trial?.originalView) {
+      if (d.terrain === 'brick' || d.terrain === 'trunk') {
+        // 硬边上只留一个短促亮点与朝入射面飞出的碎片。墙身不抖动，也不留下可射穿的破洞。
+        const wood = d.terrain === 'trunk', dir = d.face || 0;
+        vpart('spark', d.x, d.y, dir * 8, -12, 0.09, '#fff1b4');
+        if (!d.inside) for (let i = 0; i < (d.big ? 7 : 3); i++) {
+          const col = wood ? (i % 2 ? '#916037' : '#d69b59') : (i % 2 ? '#8d422e' : '#d68250');
+          vpart('debris', d.x, d.y, dir ? dir * vr(28, 112) : vr(-73, 73), vr(-135, -32), vr(0.16, 0.42), col);
+        }
+        return;
+      }
       // 炮弹/迫击炮/火箭/子弹命中地面、岩石、隧道顶或木箱：留地面黑焦弹坑、飞溅石土碎屑与低频闷响
       const w = d.w;
       const isExplosive = d.big || /^(cannon_s|cannon_m|cannon|side_cannon|knight_cannon|cannon_heavy|siege_cannon|cannon_giant|mortar_s|mortar|rocket_rack)$/.test(w || '');
@@ -1652,6 +1664,7 @@ SA.BattleView.create = function createBattleView(api) {
       for (let x = after + Math.max(0, Math.floor((start - after) / 256)) * 256; x < end; x += 256)
         g.drawImage(T.flatTile.c, x, 0);
       if (effectsOn()) feel.road?.draw(g, B.t);
+      for (const cover of T.solids) SA.TerrainArt.solid(g, T, cover);
     } else if (len > W && SA.RouteArt) {   // 出征的长路线：切成 1280 宽的块缓存，只画镜头看得到的块
       if (!T.tiles) T.tiles = T.natural && RV ? RV.terrainTiles(T) : SA.RouteArt.terrainTiles(T.ground, T.mud || [], len, H, GROUND);
       // 先用地块宽度判定可见性，避免读取惰性 canvas 时提前生成整条路线。
@@ -1954,6 +1967,34 @@ SA.BattleView.create = function createBattleView(api) {
     x = Math.round(x); y = Math.round(y); r = Math.max(1, Math.round(r));
     for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); g.fillRect(x - w, y + dy, w * 2 + 1, 1); }
   }
+  // 喷流末端的圆团和滞留白雾比单发射线宽。沿实心棱边从雾心投影遮住背面，空窗仍能透出喷流。
+  // 只裁画布。实际伤害、喷射射程与雾心漂移均由战斗层决定。
+  function clipSpray(x, y, radius) {
+    g.save();
+    const l = x - radius, r = x + radius;
+    g.beginPath(); g.moveTo(l, y - radius); g.lineTo(l, groundAt(l));
+    for (const p of B.ter.points) if (p.x > l && p.x < r) g.lineTo(p.x, p.y);
+    g.lineTo(r, groundAt(r)); g.lineTo(r, y - radius); g.closePath(); g.clip();
+    function shade(a, b, c, d) {
+      // 外框已经裁过，偶奇填充只会从可见区域中扣掉这条棱边投下的四边形。
+      // 雾心可能距墙不足一个像素。按到棱边的实际垂距展开，保证投影覆盖整个喷流范围。
+      const k = 2 * radius / Math.abs(a === c ? a - x : b - y);
+      g.beginPath(); g.rect(l, y - radius, radius * 2, radius * 2);
+      g.moveTo(a, b); g.lineTo(c, d);
+      g.lineTo(c + (c - x) * k, d + (d - y) * k);
+      g.lineTo(a + (a - x) * k, b + (b - y) * k);
+      g.closePath(); g.clip('evenodd');
+    }
+    for (const wall of B.ter.solids) {
+      const { x0, y0, x1, y1 } = wall;
+      if (x1 < l || x0 > r || y1 < y - radius || y0 > y + radius) continue;
+      if (x < x0) shade(x0, y0, x0, y1);
+      if (x > x1) shade(x1, y0, x1, y1);
+      if (y < y0) shade(x0, y0, x1, y0);
+      if (y > y1) shade(x0, y1, x1, y1);
+    }
+  }
+
   function steamJets(t) {
     const now = JET_NOW;
     // 当前帧的喷流索引只按武器键变化。清空映射前把索引对象放回池中，
@@ -1988,8 +2029,10 @@ SA.BattleView.create = function createBattleView(api) {
       for (const sample of j.hist) farSample = Math.max(farSample, sample[1]);
       const far = Math.min(j.range, farSample), near = now.has(key) ? Math.max(0, j.min - 64) : far;
       if (far - near < 2) continue;
+      if (B.ter?.points) clipSpray(j.ox, j.oy, far + 80);
       if (j.proj === 'flame') drawFlameJet(j, near, far, t);
       else drawJet(j, near, far, t);
+      if (B.ter?.points) g.restore();
     }
   }
   function drawJet(j, near, far, t) {
@@ -2054,6 +2097,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (fade <= 0.01) continue;
       const gy = groundAt(m.x), rx = m.rx, ry = m.ry, seed = m.seed || 7;
       const baseY = Math.min(gy - 8, m.y + ry * 0.32);
+      if (B.ter?.points) clipSpray(m.x, m.y, rx + ry + 50);
       if (!full) {
         const count = tier >= 2 ? 4 : tier === 1 ? 6 : 7;
         for (let i = 0; i < count; i++) {
@@ -2062,6 +2106,7 @@ SA.BattleView.create = function createBattleView(api) {
           g.fillStyle = i % 3 === 0 ? P.white : P.steam[2];
           jetDisc(m.x + f * rx, baseY - 18 - (i % 3) * 16 + bob, 18 + (i % 3) * 7);
         }
+        if (B.ter?.points) g.restore();
         continue;
       }
       // 1. 底层厚白雾幕：完整覆盖车前区域与地面之间
@@ -2118,6 +2163,7 @@ SA.BattleView.create = function createBattleView(api) {
           g.fillRect(Math.round(px), Math.round(py), 2, 2);
         }
       }
+      if (B.ter?.points) g.restore();
     }
     g.globalAlpha = 1;
   }
@@ -2822,6 +2868,7 @@ SA.BattleView.create = function createBattleView(api) {
       g.restore();
     }
 
+    if (B.ter?.solids) for (const cover of B.ter.solids) SA.TerrainArt.solid(g, B.ter, cover, fxc.cars);
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);
     steamJets(t);
@@ -2830,6 +2877,7 @@ SA.BattleView.create = function createBattleView(api) {
     const report = feel.report, steel = B.trial?.steelImpact && effectsOn();
     for (const sh of B.shots) {
       if (sh.weapon && (sh.weapon.proj === 'steam' || sh.weapon.proj === 'flame' || sh.weapon.proj === 'water')) continue;   // 连续流体由实际喷流路径绘制。
+      if (sh.pending) continue;                               // 延迟排炮尚未离开炮管。
       if (isHarpoon(sh)) continue;                             // 鱼叉弹由 harpoons 画成抓钩 + 铁链
       if (steel) {
         if (!report || sh.from !== B.p || sh.weaponCell.id !== 'cannon_heavy' || t - report.at >= report.hold) {
@@ -4597,7 +4645,7 @@ SA.BattleView.create = function createBattleView(api) {
   const FAN_TAIL = C * 2.5, FAN_STEP = T.PREVIEW_STEP, FAN_BUDGET = 220;
   function fanLaunch(s, w, deg, jit) {
     const shot = launch(s, w, deg, jit);
-    return { x0: shot.x, y0: shot.y, vx: shot.vx, vy: shot.vy, g: shot.g };
+    return { x0: shot.x, y0: shot.y, vx: shot.vx, vy: shot.vy, g: shot.g, shot };
   }
   const fanAt = (L, t) => [L.x0 + L.vx * t, L.y0 + L.vy * t + L.g * t * t / 2];
   // 世界坐标 → 对方车身的格子坐标（u 列、v 行，整数处是格线）：先转回车身平放（绕支点反转倾斜），敌方列号镜像，与 cellAt() 相同
@@ -4612,7 +4660,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 一小段弦（一步 ≈ 7px，弦和抛物线相差不到 0.01px）最先撞到什么：返回 [λ, key]，λ ∈ [0, 1] 是弦上的位置。
   // 模块：在格子坐标里逐格走（DDA），第一个有活模块的格子就是入射点 —— 精确到擦边，不会从角上一穿而过；
   // 货箱：矩形求交；地面：贴近地面时逐像素查；淡出尾巴：法平面往后 FAN_TAIL 的那条线，线性求交。同一位置按 advance() 的优先级
-  function fanSeg(ctx, x0, y0, x1, y1) {
+  function legacyFanHit(ctx, x0, y0, x1, y1) {
     const o = ctx.o;
     let best = Infinity, key = null;
     const [u0, v0] = o ? fanUV(o, x0, y0) : [-1, -1], [u1, v1] = o ? fanUV(o, x1, y1) : [-1, -1];   // 出征路上没有敌车：只算货箱和地面
@@ -4650,13 +4698,22 @@ SA.BattleView.create = function createBattleView(api) {
         if (y0 + dy * t >= groundAt(x0 + dx * t)) { best = t; key = 'g'; break; }
       }
     }
+    return key ? [best, key] : null;
+  }
+  // 新场上的每根偏弹直接询问规则层，包括半径、硬射程与实际受击车。淡出只裁短画面。
+  function fanSeg(ctx, x0, y0, x1, y1, L) {
+    let hit;
+    if (B.ter?.points) {
+      const touch = api.flightContact(L.shot, x0, y0, x1, y1, ctx.targets);
+      if (touch) hit = [touch.t, touch.key, touch.x, touch.y];
+    } else hit = legacyFanHit(ctx, x0, y0, x1, y1);
     const pl = ctx.plane;
     if (pl) {
       const s0 = (x0 - pl.x) * pl.dx + (y0 - pl.y) * pl.dy - FAN_TAIL, s1 = (x1 - pl.x) * pl.dx + (y1 - pl.y) * pl.dy - FAN_TAIL;
       const t = s0 >= 0 ? 0 : s1 > 0 ? s0 / (s0 - s1) : Infinity;
-      if (t < best) { best = t; key = 'tail'; }
+      if (t < (hit?.[0] ?? Infinity)) return [t, 'tail'];
     }
-    return key ? [best, key] : null;
+    return hit;
   }
   // 一条弹道：返回折线点、终点和撞到的东西（'tail' = 淡出尾巴走完，'out' = 飞出画面）
   function fanTrace(ctx, jit) {
@@ -4664,10 +4721,11 @@ SA.BattleView.create = function createBattleView(api) {
     // 第三项记录飞行时间，供相邻弹道按同一时刻拼接；碰撞后的终点仍停在真实入射时刻。
     const pts = [[L.x0, L.y0, 0]];
     let [px, py] = pts[0];
+    if (L.shot?.channel) return { jit, pts, end: [px, py], key: L.shot.channel.key };
     for (let i = 1; i <= T.PREVIEW_STEPS; i++) {
-      const [x, y] = fanAt(L, i * FAN_STEP), hit = fanSeg(ctx, px, py, x, y);
+      const [x, y] = fanAt(L, i * FAN_STEP), hit = fanSeg(ctx, px, py, x, y, L);
       if (hit) {
-        const e = [px + (x - px) * hit[0], py + (y - py) * hit[0]];
+        const e = [hit[2] ?? px + (x - px) * hit[0], hit[3] ?? py + (y - py) * hit[0]];
         const t = (i - 1 + hit[0]) * FAN_STEP;
         if (t > pts[pts.length - 1][2]) pts.push([e[0], e[1], t]);
         return { jit, pts, end: e, key: hit[1] };
@@ -4715,6 +4773,7 @@ SA.BattleView.create = function createBattleView(api) {
     crates.length = 0;
     if (B.ter) for (const crate of B.ter.crates) if (!crate.dead) crates.push(crate);
     const ctx = { s, w, deg, o: B.e, plane: fanPlane(s, w, deg), crates };
+    if (B.ter?.points) ctx.targets = api.projectileTargets(s, B.e, w.m);
     let budget = FAN_BUDGET;
     const trace = (j) => { budget--; return fanTrace(ctx, j); };
     const N = 13, base = typeof _fanBaseBuf === 'undefined' ? [] : _fanBaseBuf;

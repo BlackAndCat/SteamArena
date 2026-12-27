@@ -627,6 +627,98 @@ SA.TerrainArt = (() => {
     g.restore();
   }
 
+  // 挡弹物只在实心截面里落笔。砖墙与树干共用一像素边界，窗口和树冠之间没有额外的可疑轮廓。
+  // 只缓存静态像素，车身掠过时的透明度、受击碎屑都在本帧的世界层处理。
+  const solidTiles = new WeakMap();
+  function solidTile(piece) {
+    const c = document.createElement('canvas');
+    const w = c.width = Math.max(1, Math.round(piece.x1) - Math.round(piece.x0));
+    const h = c.height = Math.max(1, Math.round(piece.y1) - Math.round(piece.y0));
+    const g = c.getContext('2d'), tree = piece.kind === 'trunk';
+    const rect = (x, y, a, b, col) => { g.fillStyle = col; g.fillRect(x, y, a, b); };
+    if (tree) {
+      // 左侧削皮处露出金褐色木质，右侧树皮压暗。断枝的年轮、钉痕与根部苔色不改变挡弹边界。
+      rect(0, 0, w, h, '#513529');
+      for (let x = 1; x < w - 1; x += 4) {
+        const lit = x < w * 0.55;
+        for (let y = 4; y < h; ) {
+          const n = hash(x + piece.x0, y), len = 9 + Math.floor(n * 21);
+          const u = x + (n > 0.56 ? 1 : 0);
+          rect(u, y, 3, len, lit ? '#865436' : '#65402d');
+          rect(u, y, 1, len - 2, lit ? '#af7744' : '#805332');
+          rect(u + 2, y + 4, 1, len - 5, n < 0.5 ? '#613d2b' : '#492e23');
+          y += len;
+        }
+      }
+      rect(1, 1, w - 2, 4, '#a8713f');
+      rect(4, 2, w - 8, 2, '#d29956');
+      for (let y = 18; y + 14 < h; y += 43) {
+        const x = Math.floor(w * (0.25 + hash(y, h) * 0.45));
+        rect(x - 2, y, 5, 10, '#40291f'); rect(x - 3, y + 2, 7, 6, '#40291f');
+        rect(x - 2, y + 2, 5, 5, '#c3874e'); rect(x - 1, y + 3, 3, 3, '#72432c');
+      }
+      for (let x = 2; x < w; x += 3) {
+        const dy = Math.floor(3 + 10 * hash(x, 56));
+        rect(x, h - dy, 2, dy, '#45462c'); rect(x, h - dy, 2, 2, '#7f783f');
+      }
+    } else {
+      // 错缝耐火砖。顶沿磨亮、裂口和暗角固定在砖面，底脚用铁箍和两颗铆钉压在平台上。
+      rect(0, 0, w, h, '#50382f');
+      for (let y = 5, row = 0; y < h - 5; y += 7, row++) {
+        for (let x = 1 - (row % 2) * 6; x < w; x += 12) {
+          const k = hash(x + piece.x0, y);
+          rect(x, y, 11, 6, k > 0.59 ? '#a85437' : k > 0.24 ? '#92472f' : '#803f31');
+          rect(x, y, 10, 1, '#cc8052'); rect(x, y + 1, 1, 4, '#b56743');
+          rect(x + 1, y + 5, 10, 1, '#733829');
+          if (k > 0.72) rect(x + 3, y + 2, 2, 1, '#d08651');
+          if (k < 0.26) rect(x + 7, y + 4, 3, 1, '#62382a');
+        }
+      }
+      rect(w - 5, 5, 4, h - 6, '#512d2b77');
+      rect(1, 1, w - 2, 3, '#be7749'); rect(3, 2, w - 9, 1, '#eaac69');
+      rect(w - 7, 1, 1, 3, '#663d31');
+      rect(1, h - 7, w - 2, 6, '#463b39'); rect(1, h - 6, w - 2, 1, '#86756a');
+      for (const x of [4, w - 7]) {
+        rect(x, h - 5, 3, 3, '#312524'); rect(x, h - 5, 2, 2, '#a88855'); rect(x, h - 5, 1, 1, '#e5be78');
+      }
+    }
+    const outline = tree ? '#30251e' : '#382728';
+    rect(0, 0, 1, h, outline); rect(w - 1, 0, 1, h, outline);
+    rect(0, 0, w, 1, outline); rect(0, h - 1, w, 1, outline);
+    if (w > 3) rect(1, 1, 1, h - 2, tree ? '#c38d4e' : '#df925a');
+    rect(1, 1, w - 2, 1, tree ? '#e0b56b' : '#f5c784');
+    solidTiles.set(piece, c);
+    return c;
+  }
+
+  // 底图完整地画在车后方。车前仅把真正重叠的部分薄薄补一遍，原有炮口、座舱与脚掌始终可见。
+  function solid(g, ter, piece, cars) {
+    const tile = solidTiles.get(piece) || solidTile(piece);
+    const x = Math.round(piece.x0), y = Math.round(piece.y0), w = tile.width, h = tile.height;
+    if (!cars) {
+      if (Math.abs(piece.y1 - ter.at((piece.x0 + piece.x1) / 2)) < 0.1) {
+        g.fillStyle = '#221c1a77'; g.fillRect(x - 4, y + h, w + 13, 3);
+        g.fillStyle = '#211b1bdd'; g.fillRect(x - 1, y + h - 1, w + 4, 2);
+      }
+      g.drawImage(tile, x, y);
+      return;
+    }
+    let overlap = false;
+    for (const box of cars) {
+      if (box.x1 < x || box.x0 > x + w || box.y1 < y || box.y0 > y + h) continue;
+      if (!overlap) { g.save(); g.beginPath(); overlap = true; }
+      g.rect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+    }
+    if (!overlap) return;
+    g.clip();
+    g.globalAlpha = 0.17; g.drawImage(tile, x, y);
+    g.globalAlpha = 0.78;
+    g.drawImage(tile, 0, 0, w, 2, x, y, w, 2);
+    g.drawImage(tile, 0, 2, 2, h - 2, x, y + 2, 2, h - 2);
+    g.drawImage(tile, w - 1, 2, 1, h - 2, x + w - 1, y + 2, 1, h - 2);
+    g.restore();
+  }
+
   // 只读战斗给出的真实支点。每局独立留下一小段车辙，碎屑按世界位置和痕迹年龄绘制，
   // 不回写路况，不占用战斗或武器的随机序列，暂停时也不重复生成。
   function roadTraces() {
@@ -722,5 +814,5 @@ SA.TerrainArt = (() => {
     return { step, draw, rims };
   }
 
-  return { layer, crate, rubble, profileTiles, roadTraces, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
+  return { layer, crate, rubble, profileTiles, roadTraces, solid, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
 })();

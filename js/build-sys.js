@@ -240,3 +240,4 @@ SA.BUILD_SYS += '+slope-support'; // 分段轮廓上按履带接触长度和四�
 SA.BUILD_SYS += '+sustained-push-speed'; // 高重车持续顶推使用参战底盘速度，保持倾覆角速度与实射弹道有效。
 SA.BUILD_SYS += '+contact-material'; // 分段地表按实际载荷混合起步、制动与滚阻，冰泥滑移和实车战斗同一步推进。
 SA.BUILD_SYS += '+preset-chassis-fit'; // 高阶预设按整件续接底盘，狮心王满铺后仍能保留车头铲斗。
+SA.BUILD_SYS += '+terrain-sweep'; // 新场从耳轴到弹着逐段取最早接触，爆风、贯穿、水束、牵引和热雾共用实心截面。
