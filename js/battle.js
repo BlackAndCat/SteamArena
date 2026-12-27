@@ -169,10 +169,11 @@ SA.Battle = (() => {
           if (M[cell.id]?.layer === 'chassis') bonus += chassisHpBonus;
           if ((cell.mt || 1) === 5) bonus += wootzHp;
           else if ((cell.mt || 1) >= 6) bonus += aetherHp;
-          if (!(bonus > 0)) return;
+          // 轻骑履带的减耐久与车体、专精相加后仍可能为负。只跳过净零，带伤出战的活件至少留一点。
+          if (!bonus) return;
           const baseMax = cell.max > 0 ? cell.max : SA.V.maxHp(cell, v);
-          cell.max = Math.round(baseMax * (1 + bonus));
-          cell.hp = Math.round(cell.hp * (1 + bonus));
+          cell.max = Math.max(1, Math.round(baseMax * (1 + bonus)));
+          cell.hp = Math.max(1, Math.round(cell.hp * (1 + bonus)));
         });
       }
     }
@@ -200,10 +201,10 @@ SA.Battle = (() => {
     refresh(s); // 开局按满水质量计算驱动需求与碰撞质量。
     // 开战时每门存活武器都已装满，首次发射后才记录各自的完整装填周期。
     for (const w of s.weapons) s.timers[w.key] = 0;
-    s.startHp = SA.V.maxHp ? SA.V.stats(s.v, { includeSkills: !s.isAI && s.side === 'p', ignoreHullMin: true }).maxHp : 0;
-    // 试驾侧挂只提供功能，不给对手额外的计分耐久。宿主被击毁时也不能靠侧挂再减一份投降门槛。
-    if (B.trial?.arenaShow) SA.V.each(s.v, (cell, r, c, layer) => {
-      if (layer === 'side') s.startHp -= SA.V.maxHp(cell, s.v);
+    // 战斗副本逐件耐久已经完成倍率和取整，不能再经车间估算叠一次车体加成。试驾侧挂仍不计分。
+    s.startHp = 0;
+    SA.V.each(s.v, (cell, r, c, layer) => {
+      if (!B.trial?.arenaShow || layer !== 'side') s.startHp += SA.V.maxHp(cell, s.v);
     });
     s.startSupply = s.supply;
     s.maxHeat = 0;
@@ -226,6 +227,23 @@ SA.Battle = (() => {
     const playerUpgrade = key => isPlayerSide ? (SA.S?.upgradeEffect?.(key) || 0) : 0;
     const bb = (isPlayerSide && SA.V?.buildBonuses) ? SA.V.buildBonuses(s.v) : {};
     s.buildBonuses = bb;
+    // 布雷器是驾驶机关，不占炮组。两条开火路径共用同一份成长倍率，始终从原始材质值计算。
+    function damageMultiplier(cell) {
+      const allDmg = Math.min(0.6, Math.max(0, playerUpgrade('allDmg')));
+      let mul = (1 + allDmg) * (1 + (bb.allDmg || 0));
+      if (SA.V.BUILD_DIRECT_IDS?.has(cell.id) && bb.directDmg) mul *= (1 + bb.directDmg);
+      if (SA.V.BUILD_SPECIAL_IDS?.has(cell.id) && bb.specialDmg) mul *= (1 + bb.specialDmg);
+      if (UP_HEAVY_IDS.has(cell.id)) mul *= (1 + Math.min(0.6, Math.max(0, playerUpgrade('heavyDmg')))) * (1 + (bb.heavyDmg || 0));
+      if (UP_RAPID_IDS.has(cell.id)) mul *= (1 + Math.min(0.5, Math.max(0, playerUpgrade('rapidDmg')))) * (1 + (bb.rapidDmg || 0));
+      if (cell.mt === 5) mul *= 1 + Math.min(1.0, Math.max(0, playerUpgrade('wootzDmg')));
+      else if (cell.mt >= 6) mul *= 1 + Math.min(1.2, Math.max(0, playerUpgrade('aetherDmg')));
+      if (UP_INDIRECT_IDS.has(cell.id)) {
+        // 地雷保留独立的间接专精上限，车体、材质不受这个上限影响。
+        const cap = cell.id === 'mine_layer' ? 0.45 : 0.95;
+        mul *= (1 + Math.min(cap, Math.max(0, playerUpgrade('indirectDmg')))) * (1 + (bb.indirectDmg || 0));
+      }
+      return mul;
+    }
     let supply = 0, equip = 0, heatRate = 0, heatMul = 1, cool = 0, dryCool = 0, waterSave = 1, storeMax = 0, waterMax = 0, ev = 0, acc = 0, ch = 0, sp = 0, cock = 0, kg = 0, rams = 0, minCol = K.COLS, frontCol = -1, prism = false;
     let ak = 0, bk = 0, sw = 0, spk = 0, cop = 0, aimSh = 0, aimSp = 0;
     const chIds = {};
@@ -242,8 +260,10 @@ SA.Battle = (() => {
       if (layer === 'body') frontCol = Math.max(frontCol, c + SA.fp(cell.id).w - 1);
       if (cell.quench > 0) s.cold.push(cell);
       else { supply += m.supply || 0; heatRate += m.heatRate || 0; }
-      if (m.mineDamage || ['flywheel', 'reverse_jet', 'smoke_stack', 'stabilizer', 'buffer_armor'].includes(cell.id))
-        s.gear.push({ cell, r, c, m });
+      if (m.mineDamage || ['flywheel', 'reverse_jet', 'smoke_stack', 'stabilizer', 'buffer_armor'].includes(cell.id)) {
+        const gear = m.mineDamage ? { ...m, mineDamage: m.mineDamage * damageMultiplier(cell) } : m;
+        s.gear.push({ cell, r, c, m: gear });
+      }
       equip += m.power || 0; heatMul = Math.min(heatMul, m.heatMul || 1);
       cool += m.cool || 0; dryCool += m.dryCool || 0; if (m.waterSave) waterSave = Math.max(K.WATER_SAVE_MIN, waterSave * m.waterSave);
       storeMax += m.store || 0; waterMax += m.water || 0; kg += SA.weightOf(cell);
@@ -337,39 +357,28 @@ SA.Battle = (() => {
       const automation = autoloaded ? Math.min(0.85, Math.max(0, playerUpgrade('autoloadReload'))) : 0;
       const allReload = Math.min(0.6, Math.max(0, playerUpgrade('allReload')));
       const allSpreadCut = Math.min(0.6, Math.max(0, playerUpgrade('allSpreadCut')));
-      const allDmg = Math.min(0.6, Math.max(0, playerUpgrade('allDmg')));
       let reloadMul = SA.V.weaponReloadMul(s.v, r, c, layer) / ((1 + automation) * (1 + allReload) * (1 + (bb.reloadMul || 0)));
       let spreadMul = ax.spread * (1 - allSpreadCut) * Math.max(0.45, 1 - (bb.spreadCut || 0));
-      let dmgMul = (1 + allDmg) * (1 + (bb.allDmg || 0));
+      const dmgMul = damageMultiplier(cell);
       let penMul = 1;
-      if (SA.V.BUILD_DIRECT_IDS?.has(cell.id) && bb.directDmg) dmgMul *= (1 + bb.directDmg);
-      if (SA.V.BUILD_SPECIAL_IDS?.has(cell.id) && bb.specialDmg) dmgMul *= (1 + bb.specialDmg);
       if (UP_HEAVY_IDS.has(cell.id)) {
         penMul *= (1 + Math.min(1.0, Math.max(0, playerUpgrade('heavyPen')))) * (1 + (bb.heavyPen || 0));
         reloadMul /= 1 + Math.min(0.75, Math.max(0, playerUpgrade('heavyReload')));
-        dmgMul *= (1 + Math.min(0.6, Math.max(0, playerUpgrade('heavyDmg')))) * (1 + (bb.heavyDmg || 0));
       }
       if (UP_RAPID_IDS.has(cell.id)) {
         reloadMul /= 1 + Math.min(0.85, Math.max(0, playerUpgrade('rapidRate')));
         spreadMul *= 1 - Math.min(0.55, Math.max(0, playerUpgrade('rapidSpread')));
-        dmgMul *= (1 + Math.min(0.5, Math.max(0, playerUpgrade('rapidDmg')))) * (1 + (bb.rapidDmg || 0));
       }
-      if ((cell.mt || 1) === 5) {
-        dmgMul *= 1 + Math.min(1.0, Math.max(0, playerUpgrade('wootzDmg')));
-      } else if ((cell.mt || 1) >= 6) {
-        dmgMul *= 1 + Math.min(1.2, Math.max(0, playerUpgrade('aetherDmg')));
-        reloadMul /= 1 + Math.min(0.5, Math.max(0, playerUpgrade('aetherReload')));
-      }
+      if (cell.mt >= 6) reloadMul /= 1 + Math.min(0.5, Math.max(0, playerUpgrade('aetherReload')));
       if (s.boss && !B.opening && s.bossProfile?.reloadRate) reloadMul /= s.bossProfile.reloadRate;
-      if (UP_INDIRECT_IDS.has(cell.id)) {
-        dmgMul *= (1 + Math.min(0.95, Math.max(0, playerUpgrade('indirectDmg')))) * (1 + (bb.indirectDmg || 0));
-      }
       const adjusted = (reloadMul === 1 && spreadMul === 1 && dmgMul === 1 && penMul === 1) ? m : {
         ...m,
         reload: (m.reload || 0) * reloadMul,
         spread: (m.spread || 0) * spreadMul,
         ...(m.spreadMin != null ? { spreadMin: m.spreadMin * spreadMul } : {}),
         ...(dmgMul !== 1 && m.dmg != null ? { dmg: m.dmg * dmgMul } : {}),
+        // 喷射武器按每秒伤害和真实发射间隔结算，不能只放大未被实弹读取的单发字段。
+        ...(dmgMul !== 1 && m.dmgPerSec != null ? { dmgPerSec: m.dmgPerSec * dmgMul } : {}),
         ...(dmgMul !== 1 && m.damage != null ? { damage: m.damage * dmgMul } : {}),
         ...(dmgMul !== 1 && m.mineDamage != null ? { mineDamage: m.mineDamage * dmgMul } : {}),
         ...(penMul !== 1 && m.penetration != null ? { penetration: m.penetration * penMul } : {}),
@@ -2691,8 +2700,7 @@ SA.Battle = (() => {
           cell.workPhase = age < 1 ? age : 0;
           if (cell.loadedMine && age >= 0.55) {
             const [x,y] = toWorld(s, cellX(s,c) + (isP(s) ? -16 : C + 16), cellY(r,s) + 33);
-            const mineMul = s === B.p ? 1 + Math.min(0.45, Math.max(0, SA.S?.upgradeEffect?.('indirectDmg') || 0)) : 1;
-            B.mines.push({x, y, vy: 0, from: s, life: 15, damage: m.mineDamage * mineMul});
+            B.mines.push({x, y, vy: 0, from: s, life: 15, damage: m.mineDamage});
             cell.loadedMine = false; effect(s, cell.id, 'fire');
           }
           break;

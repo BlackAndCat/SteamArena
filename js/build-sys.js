@@ -231,3 +231,4 @@ SA.BUILD_SYS += '+vehicle-weapon-order-default'; // 新增 SA.V.weaponGroups / s
 SA.BUILD_SYS += '+ram-lowspeed-atten-crosshull-bp-chassis-nocenter-sidecannon-nerf'; // 冲撞接入近距离低速动能衰减与反复蹭撞阻尼（低速无扩散伤害）；支持换车体带入布局与跨车体套用蓝图（不合规处红闪修改）；取消底盘奇偶强制归中解决8格装3履带后卡第4格问题；侧炮伤害27→23、装填2.8→3.2s适度回调。
 SA.BUILD_SYS += '+league-kits-queen-guns-fire-control'; // 冠军补给与旧档补发、女王炮组耐久、自动扳机与全车停火。
 SA.BUILD_SYS += '+quarry-trial'; // 试驾双坡按实车大格落位，规则与模拟读取同一组折点。
+SA.BUILD_SYS += '+battle-hp-jet-mine-growth'; // 负耐久按净值结算，开局总耐久逐件计一次，连续喷射和布雷使用实际伤害倍率。
