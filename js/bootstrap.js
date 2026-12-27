@@ -133,7 +133,9 @@
       } catch { return null; }
     }
     const preview = previewTitle();
-    const display = ['ui', 'text', 'notice'];
+    // 线上公告与标题并行。公告请求失败时仍允许读档和开战，本地编排保持完整配置检查。
+    const optionalNotice = preview && SA.RELEASE;
+    const display = optionalNotice ? ['ui', 'text'] : ['ui', 'text', 'notice'];
     const rules = ['rules', 'modules', 'content', 'stage-cars', 'hulls'];
     const configNames = preview ? display : display.concat(rules);
     let configured = 0;
@@ -152,6 +154,10 @@
     });
     const configuration = Promise.all([language, SA.Config.preload(configNames, progress, !!preview),
       loadStyle('sa-style'), !preview && loadStyle('sa-play-style')]);
+    if (optionalNotice) {
+      SA.noticeReady = SA.Config.preload(['notice'], null, true).then(
+        ([notice]) => !!notice?.version, error => { console.warn(error); return false; });
+    }
 
     // 清单内顺序不变。回访者先完成存档迁移以显示准确轮次、允许重开，然后取其余模块。
     // 序战需要战斗脚本，本机开发面板还可以直接切到车间，只有线上序战能把车间留到开场后。

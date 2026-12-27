@@ -35,11 +35,30 @@ SA.Story = (() => {
   // 版本公告默认收起，只在新版本首次打开时显示小徽标。
   const NOTICE_SEEN = 'steam_arena_release_notice_seen';
   function releaseNotice() {
+    const anchor = h('div', { class: 'release-notice-anchor' });
+    let closed = false, detach;
+    if (SA.noticeReady) {
+      // 保留原锚点和院子附加的定位。标题重建或已经离场时，迟到的公告不再注册外部监听。
+      SA.noticeReady.then(ok => {
+        if (closed || !anchor.isConnected) return;
+        if (ok) detach = mountNotice(anchor);
+        if (!detach) anchor.remove();
+      }).catch(error => { anchor.remove(); console.warn(error); });
+    } else {
+      detach = mountNotice(anchor);
+      if (!detach) return null;
+    }
+    return { anchor, stop() { closed = true; detach?.(); } };
+  }
+
+  // 公告到达后才读取版本和已读状态，不让同步配置请求重新阻塞页面。
+  function mountNotice(anchor) {
     const notice = SA.Config.get('notice');
     if (!notice?.version) return null;
     const en = SA.I18n?.locale === 'en';
     const title = notice.title?.[en ? 'en' : 'zh-CN'] || notice.title?.['zh-CN'] || '';
     const items = notice.items?.[en ? 'en' : 'zh-CN'] || notice.items?.['zh-CN'] || [];
+    if (!Array.isArray(items)) return null;
     let seen = false;
     try { seen = localStorage.getItem(NOTICE_SEEN) === notice.version; } catch { /* 禁用本地存储时仍可查看公告。 */ }
     const badge = h('i', { class: 'release-notice-badge', 'aria-hidden': 'true' });
@@ -58,10 +77,10 @@ SA.Story = (() => {
       }
     };
     button.addEventListener('click', toggle);
-    const anchor = h('div', { class: 'release-notice-anchor' }, button, panel);
+    anchor.append(button, panel);
     const outside = event => { if (!anchor.contains(event.target)) close(); };
     document.addEventListener('pointerdown', outside, true);
-    return { anchor, stop: () => document.removeEventListener('pointerdown', outside, true) };
+    return () => document.removeEventListener('pointerdown', outside, true);
   }
 
   // ---------- 看过的剧情 ----------

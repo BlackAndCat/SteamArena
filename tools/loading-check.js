@@ -102,7 +102,7 @@ async function checkEntry() {
 }
 
 // 配置使用可控异步响应。首批发出后才返回语言清单，避免英文预取误用同步请求。
-async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false, resume = false, skip = first, save = first ? null : '{}', legacyCSS = false, readDenied = false } = {}) {
+async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false, resume = false, skip = first, save = first ? null : '{}', legacyCSS = false, readDenied = false, holdNotice = false } = {}) {
   const requests = [], downloaded = [], executed = [], failures = [], attempts = [];
   const data = Object.fromEntries([...names, 'lang-en'].map(name => [name, { name }]));
   data.ui = { messages: { page_title: '测试标题' } };
@@ -110,6 +110,8 @@ async function check({ release = false, query = '', stored = null, english, fail
   const expected = english ? names.concat('lang-en') : names;
   const display = ['i18n', 'ui', 'text', 'notice'];
   const preview = first || resume, early = preview ? display : names;
+  const optionalNotice = preview && release;
+  let releaseNotice;
   const later = e => !direct && (e.hasAttribute('data-sa-play') || e.hasAttribute('data-sa-workshop') || (preview && e.hasAttribute('data-sa-save')));
   const last = e => resume ? e.hasAttribute('data-sa-play') || e.hasAttribute('data-sa-workshop')
     : first && release && e.hasAttribute('data-sa-workshop');
@@ -136,11 +138,13 @@ async function check({ release = false, query = '', stored = null, english, fail
         this.onprogress();
         assert(this.timeout >= 20000, '仍有数据到达时不能按首包时限中断');
       }
-      setImmediate(() => {
+      const respond = () => {
         this.status = name === fail ? 503 : 200;
         this.responseText = JSON.stringify(data[name]);
         this.onload();
-      });
+      };
+      if (holdNotice && name === 'notice') releaseNotice = respond;
+      else setImmediate(respond);
     }
   }
 
@@ -172,7 +176,7 @@ async function check({ release = false, query = '', stored = null, english, fail
       assert.strictEqual(url.searchParams.get('v'), version);
       if (element.tag === 'link') { downloaded.push(file); setImmediate(element.onload); return; }
       const group = preview && !later(entries.find(e => e.getAttribute('src') === file)) ? display : expected;
-      assert(styles.has('sa-style') && group.every(name => host.SA.Config.get(name)), '必须先准备所需配置和首屏样式');
+      assert(styles.has('sa-style') && group.every(name => (optionalNotice && name === 'notice') || host.SA.Config.get(name)), '必须先准备所需配置和首屏样式');
       assert.strictEqual(styles.has('sa-play-style'), group !== display);
       assert.strictEqual(controls, group === display, '完整样式接管前保留标题控件皮肤');
       if (preview && file === 'js/main.js') {
@@ -223,7 +227,24 @@ async function check({ release = false, query = '', stored = null, english, fail
   assert.strictEqual(downloaded.includes('js/battle.js'), !!direct);
   assert.strictEqual(downloaded.includes('js/war-audio.js'), !!direct);
   assert.strictEqual(downloaded.includes('js/audio.js'), !!direct);
-  await done;
+  if (holdNotice) {
+    // 公告保持在途，不能挡住正式读档和游戏初始化。测试设置时限，防止悬空 Promise 让 Node 提前退出。
+    const limit = setTimeout(() => { throw Error('游戏仍在等待公告'); }, 3000);
+    await done;
+    clearTimeout(limit);
+    assert.strictEqual(await ready, true);
+    data.notice.version = 'test';
+    releaseNotice();
+    assert.strictEqual(await host.SA.noticeReady, true);
+  } else await done;
+  if (optionalNotice && fail === 'notice') {
+    assert.strictEqual(await host.SA.noticeReady, false);
+    assert.strictEqual(requests.filter(name => name === fail).length, 3);
+    assert.deepStrictEqual(failures, []);
+    assert.strictEqual(await ready, true);
+    assert.deepStrictEqual(executed, ordered.map(e => e.getAttribute('src')));
+    return;
+  }
   if (fail) {
     if (preview && names.includes(fail) && !display.includes(fail)) {
       assert.deepStrictEqual(executed, entries.filter(e => !later(e)).map(e => e.getAttribute('src')));
@@ -326,6 +347,9 @@ function checkEmblem() {
   await check({ query: '?feel=1', direct: true });
   await check({ query: '#sandbox=rigs', direct: true });
   await check({ fail: 'i18n' });
+  await check({ first: true, release: true, holdNotice: true });
+  await check({ first: true, release: true, fail: 'notice' });
+  await check({ first: true, fail: 'notice' });
   await check({ first: true, fail: 'rules' });
   await check({ first: true, broken: 'js/editor.js' });
   await check({ first: true, release: true, broken: 'js/editor.js' });

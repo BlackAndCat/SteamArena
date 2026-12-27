@@ -96,6 +96,9 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
             requests.append(relative)
             if slow_workshop and relative == '/js/editor.js':
                 workshop.wait(20)
+            # 首次让公告在离开标题后才到，第二次让它在继续／重开按钮可用后才到。
+            if slow_workshop and relative == '/config/notice.json' and requests.count(relative) <= 2:
+                (workshop if requests.count(relative) == 1 else resume).wait(20)
             if slow_workshop and relative == '/js/state.js' and requests.count(relative) > 1:
                 resume.wait(20)
             body = overrides.get('/index.html' if relative == '/' else relative)
@@ -173,7 +176,8 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                     if evaluate("!!window.loadingProbe?.paintAt"):
                         break
                     time.sleep(.05)
-                evaluate("document.querySelector('.title-go').click()")
+                assert evaluate("!document.querySelector('.release-notice-button') && !!SA.noticeReady")
+                evaluate("loadingProbe.firstTitle=document.querySelector('.title');document.querySelector('.title-go').click()")
                 for _ in range(100):
                     if evaluate("SA.current==='battle' && !!document.querySelector('.bt-canvas-wrap canvas')"):
                         break
@@ -193,7 +197,8 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 state = evaluate('({url:location.href,state:document.readyState,probe:window.loadingProbe})')
                 raise AssertionError((state, requests[:10]))
             if slow_workshop:
-                assert evaluate("SA.current==='garage' && SA.S.d.opening.phase==='build' && !document.querySelector('.opening-comic')")
+                assert evaluate("SA.current==='garage' && SA.S.d.opening.phase==='build' && !document.querySelector('.opening-comic')"
+                                " && !loadingProbe.firstTitle.querySelector('.release-notice-button')")
             assert evaluate("location.href") == target
             metrics = evaluate("""(()=>({
                 title:document.title,titleAt:loadingProbe.titleAt,paintAt:loadingProbe.paintAt,gameAt:loadingProbe.gameAt,errors:loadingProbe.errors,
@@ -256,6 +261,7 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 # 序战退场写入组装档。点重开后先等正式读档，弹窗取消不得改档或吞掉轮次提示。
                 reload_title()
                 assert evaluate("!SA.titlePreview.duel && !document.querySelector('.title-save').textContent"
+                                " && !document.querySelector('.release-notice-button')"
                                 " && !!document.querySelector('.title-skip') && !!document.querySelector('.title-new')")
                 evaluate("document.querySelector('.title-new').click()")
                 assert evaluate("!!document.querySelector('.title-card[aria-busy]') && !document.querySelector('.title-confirm')")
@@ -267,6 +273,10 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 assert evaluate("['.title-confirm','.title-confirm .btn.danger','.title-confirm .panel-body']"
                                 ".every(k=>getComputedStyle(document.querySelector(k)).borderImageSource.includes('data:image/'))")
                 evaluate("document.querySelector('.title-confirm [autofocus]').click()")
+                assert evaluate("document.querySelectorAll('.title .release-notice-button').length===1")
+                evaluate("document.querySelector('.title .release-notice-button').click()")
+                assert evaluate("!document.querySelector('.release-notice-panel').hidden && document.querySelector('.release-notice-badge').hidden")
+                evaluate("document.querySelector('.title .release-notice-button').click()")
                 assert evaluate("!!loadingProbe.gameAt && !loadingProbe.errors.length && !SA.current"
                                 " && !document.querySelector('.title-confirm[open]') && !!document.querySelector('.title-save').textContent"
                                 " && JSON.parse(localStorage.getItem('steam_arena_save_v3')).opening.phase==='build'")
