@@ -19,6 +19,71 @@ SA.Terrain = (() => {
     short: () => quarry(0.5, 1 / 6, 0.25), wide: () => quarry(4, 0.25, 1), deep: () => quarry(2.5, 0.5),
   };
 
+  // 地表只改变牵引、制动和滚动阻力。小幅压缩量按脚轮分配，整段同材质时不附加俯仰。
+  // 干土沿用旧车参数，急反向先制动至零。均匀试验段的长度、两侧助跑和回转净空相同。
+  const surfaces = {
+    dirt:  { pull: 1,    brake: 1,    roll: 1,    sink: 0 },
+    grass: { pull: 0.96, brake: 0.94, roll: 1.08, sink: 0.3, reverse: 0.74 },
+    mud:   { pull: 0.51, brake: 1.23, roll: 3.8,  sink: 2 },
+    stone: { pull: 1.08, brake: 1.21, roll: 0.85, sink: 0 },
+    snow:  { pull: 0.88, brake: 1.04, roll: 2.4,  sink: 1.3 },
+    ice:   { pull: 0.57, brake: 0.39, roll: 0.4,  sink: 0 },
+    marsh: { pull: 0.62, brake: 1.13, roll: 7.2,  sink: 1.6 },
+  };
+  for (const material of Object.keys(surfaces)) {
+    const id = 'lane-' + material;
+    courses[id] = () => ({ id, name: SA.TERRAINS.flat.name, frontGap: 36 * g,
+      profile: [[0, 0], [48, 0]], materials: [[8, 40, material]] });
+  }
+
+  // 每个实接点的载荷总和为一。载荷为零的摆动脚、悬空履带和接触区之外的地表不参与混合。
+  // 悬挂压缩差相对重心作力矩拟合，前脚踏出软土时会先抬起，最后一只后脚离开后逐渐放平。
+  function roadFor(ter, support, mudSpeed) {
+    const { points, coverage, com } = support;
+    let pull = 1, brake = 1, reverse = 1, roll = 1, torque = 0, variance = 0;
+    for (const p of points) {
+      p.material = p.load ? ter.materialAt(p.x) : null;
+      if (!p.load || p.material === 'dirt') continue;
+      const m = surfaces[p.material];
+      // 步行履带和螺旋筒的泥速保底只抵消泥地造成的动力损失。全额保底时驱动恢复干土，
+      // 部分保底按尚未抵消的阻力占比折算，不给坡度、制动和其他材质额外加成。
+      p.pull = p.material === 'mud' ? Math.max(m.pull, mudSpeed) : m.pull;
+      const drag = p.pull === m.pull ? 1 : (1 - p.pull) / (1 - m.pull);
+      pull += p.load * (p.pull - 1);
+      brake += p.load * (m.brake - 1);
+      reverse += p.load * ((m.reverse ?? m.brake) - 1);
+      roll += p.load * (m.roll - 1) * drag;
+      torque += p.load * m.sink * (p.x - com);
+    }
+    if (support.stable && Math.abs(torque) > 1e-6) {
+      for (const p of points) variance += p.load * (p.x - com) ** 2;
+    }
+    const pitch = variance > 1 ? clamp(torque / variance, -0.04, 0.04) : 0;
+    return { top: 1, acc: pull * coverage, grip: pull * coverage, brake: brake * coverage,
+      reverse: reverse * coverage, roll, pitch };
+  }
+
+  // 车体惯性仍由战斗的动力方程处理。打滑只改变脚掌和链条相对路面的行程。
+  // 石板一侧的脚仍锁定，只有实际承重且处于低摩擦面上的脚允许滑动，不能沿滑移跨过台阶。
+  function slip(s, ter, travel, braking, reverse, pulling) {
+    let slide = 0;
+    for (const p of s.support.points) {
+      if (!p.load || p.material === 'dirt') continue;
+      const m = surfaces[p.material];
+      const loss = braking ? Math.max(0, 1 - (reverse ? m.reverse ?? m.brake : m.brake))
+        : pulling ? -0.5 * Math.max(0, 1 - p.pull) : 0;
+      if (!loss) continue;
+      const dx = travel * loss;
+      if (p.spec) {
+        const x = p.x + dx, r = p.spec.r, plane = ter.segment(p.x);
+        if (ter.segment(x - r) !== plane || ter.segment(x + r) !== plane) continue;
+        p.x = x; p.y = ter.at(x);
+      }
+      slide += p.load * dx;
+    }
+    return slide;
+  }
+
   // 轮廓与高度查询只用连续世界坐标。负坐标也属于场内，不能按画布宽度截断。
   function create(spec, center, floor) {
     const def = typeof spec === 'string' && Object.hasOwn(courses, spec) ? courses[spec]() : spec;
@@ -45,7 +110,12 @@ SA.Terrain = (() => {
       return p.y + p.slope * (x - p.x);
     }
     const gaps = (def.gaps || []).map(([l, r]) => ({ left: x0 + l * g, right: x0 + r * g }));
-    return { id: typeof spec === 'string' ? spec : def.id, def, len, x0, points, segment, at, gaps,
+    const materials = (def.materials || []).map(([l, r, material]) => ({ left: x0 + l * g, right: x0 + r * g, material }));
+    function materialAt(x) {
+      for (const m of materials) if (x >= m.left && x < m.right) return m.material;
+      return 'dirt';
+    }
+    return { id: typeof spec === 'string' ? spec : def.id, def, len, x0, points, segment, at, gaps, materialAt,
       bounds: { left: x0 - 2 * g, right: x0 + len + 2 * g }, frontGap: def.frontGap };
   }
 
@@ -331,7 +401,7 @@ SA.Terrain = (() => {
     if (quad) for (const p of points) p.air = p.swing || p.wait;
     const old = s.kw || 0;
     let k = quad ? fit(points, old) : trackSlope(points, com(old), susp.up + susp.down, old);
-    k = clamp(k * susp.follow, -T.SETTLE_TILT_MAX, T.SETTLE_TILT_MAX);
+    k = clamp(k * susp.follow + (s.support?.road.pitch || 0), -T.SETTLE_TILT_MAX, T.SETTLE_TILT_MAX);
     s.kw = old + (k - old) * Math.min(1, dt * T.SETTLE_TILT_RESPONSE);
     const pose = stance(points, origin, facing, center, com, s.kw, susp);
     s.kw = pose.kw;
@@ -395,9 +465,10 @@ SA.Terrain = (() => {
       support.coverage *= !support.air ? clamp(1 - Math.abs(support.offset) / span, 0, 1) : 0;
       support.pivot = facing * (center - origin + (support.edge - center) / co);
     }
+    support.road = roadFor(ter, support, s.buildBonuses?.mudSpeed || 0);
     s.support = support;
     return true;
   }
 
-  return { quarry, create, chassis, settle, has: id => Object.hasOwn(courses, id) };
+  return { quarry, create, chassis, settle, slip, has: id => Object.hasOwn(courses, id) };
 })();

@@ -564,10 +564,7 @@ SA.Battle = (() => {
   // 地形对速度的影响：泥地按底盘减速；上坡慢、下坡快（按车头车尾的高度差）
   function terrainK(s, dir) {
     if (!B.ter) return { top: 1, acc: 1, brake: 1, grip: 1 };
-    if (s.support) {
-      const grip = s.support.coverage;
-      return { top: 1, acc: grip, brake: grip, grip };
-    }
+    if (s.support) return s.support.road;
     const [L, R] = span(s), wd = Math.max(1, R - L);
     let mud = 0, junk = 0;
     for (const [a, b] of B.ter.mud) mud += Math.max(0, Math.min(R, b) - Math.max(L, a));
@@ -1993,8 +1990,14 @@ SA.Battle = (() => {
     // 被撞飞（速度超过自己能开出的最高速度）：履带和脚在地上打滑，急停。正常松手 / 掉头仍按原来的刹车慢慢停
     const own = s.speed * (s.speedMul || 0) * tk.top * s.statMultipliers.speed;
     const skid = braking && Math.abs(s.vx) > own * T.SKID_SPEED_MULT + T.SKID_SPEED_OFFSET;
-    // 制动倍率同时覆盖正常刹车和被撞飞后的打滑减速，不改变起步加速度。
-    let acc = (braking ? Math.max(K.BRAKE * s.brakeK * tk.brake, skid ? K.SKID * tk.brake : 0) * s.statMultipliers.brake : K.ACCEL * s.accelK * tk.acc) * k;
+    // 打滑时沿用原撞击冲量。地表只影响后续制动，草皮反向先滑过一小段，再咬住底土。
+    const brake = reversing && tk.reverse != null ? tk.reverse : tk.brake;
+    let acc = (braking ? Math.max(K.BRAKE * s.brakeK * brake, skid ? K.SKID * brake : 0) * s.statMultipliers.brake : K.ACCEL * s.accelK * tk.acc) * k;
+    if (braking && s.support) {
+      // 原干地刹车已经包含松手阻力，只叠加当前承重地表相对干土的差额。
+      const drag = SA.Phys.GRAVITY * SA.Phys.ROLL * (tk.roll - 1) / SA.Phys.PX_M;
+      acc = Math.max(0, acc + drag * s.support.coverage);
+    }
     // 自主牵引力受本车动力限制；外部绳索提供收绳力，无动力车辆也能被拖动。
     if (!braking && dir) {
       const [left, right] = span(s), front = dir > 0 ? right : left, back = dir > 0 ? left : right;
@@ -2002,11 +2005,14 @@ SA.Battle = (() => {
         (surfaceAt(s, back) - surfaceAt(s, front)) / Math.max(1, right - left);
       const kg = s.mass * 1000, metresPerSec = Math.abs(roadVx) * SA.Phys.PX_M;
       const tractionN = (Math.max(0, s.driveAvailableKw || 0) + (s.wheelBoost || 0)) * 1000 * SA.Phys.TRANSMISSION * tk.grip / Math.max(0.4, metresPerSec);
-      const resistanceN = kg * SA.Phys.GRAVITY * (SA.Phys.ROLL + grade);
-      const physicalAcc = Math.max(0, (tractionN - resistanceN) / kg / SA.Phys.PX_M);
+      const resistanceN = kg * SA.Phys.GRAVITY * (SA.Phys.ROLL * (tk.roll ?? 1) + grade);
+      // 新场上坡和软土可消耗已有惯性。牵引不足只会减到静止，反向仍需真实的换向输入。
+      const net = (tractionN - resistanceN) / kg / SA.Phys.PX_M;
+      const physicalAcc = s.support ? net : Math.max(0, net);
       acc = Math.min(acc * (s.wheelBoost ? 1.6 : 1), physicalAcc);
     }
     if (s.airDuration > 0) s.vx += clamp(dir * s.speed * 0.25 - s.vx, -25 * dt, 25 * dt);
+    else if (acc < 0) s.vx = Math.sign(s.vx) * Math.max(0, Math.abs(s.vx) + acc * dt);
     else s.vx += clamp((reversing ? 0 : top) - s.vx, -acc * dt, acc * dt);
     // 留下未叠加收绳的自由速度和驾驶目标，用于区分相对牵拉与两车共同平移。
     s.freeDriveVx = s.vx; s.driveTargetVx = top;
@@ -2023,7 +2029,7 @@ SA.Battle = (() => {
     // 颠簸：当前速度和「平滑速度」的差（起步、刹车、撞击时大；开火的小后坐几乎不算）
     s.vxs = (s.vxs == null ? s.vx : s.vxs + (s.vx - s.vxs) * Math.min(1, dt * T.SPEED_SMOOTHING));
     if (dt > 0) s.jolt += (Math.min(T.JOLT_MAX, Math.abs(s.vx - s.vxs) / T.JOLT_SPEED_REFERENCE) - s.jolt) * Math.min(1, dt * T.JOLT_SMOOTHING);
-    if (!B.headless && braking && Math.abs(s.vx) > T.BRAKE_DUST_SPEED) {
+    if (!B.headless && !s.support && braking && Math.abs(s.vx) > T.BRAKE_DUST_SPEED) {
       s.brakeT -= dt;
       if (s.brakeT <= 0) {
         s.brakeT = T.BRAKE_DUST_INTERVAL;
@@ -2062,12 +2068,15 @@ SA.Battle = (() => {
       if (x !== nx) { nx = x; s.vx = 0; }
     }
     s.moving = Math.abs(nx - s.x) > T.MOVING_EPSILON;
-    const distance = Math.abs(nx - s.x);
-    s.phase += (nx - s.x) * (isP(s) ? 1 : -1);
+    // 打滑中的脚掌和链条只走未滑掉的那部分行程。位移与刹车仍由同一实车速度控制。
+    const slide = s.support ? SA.Terrain.slip(s, B.ter, nx - s.x, braking, reversing, dir && Math.abs(s.vx) < own) : 0;
+    if (s.support) { s.roadSlip = dt ? slide / dt : 0; s.roadBrake = braking; }
+    const travel = nx - s.x - slide;
+    s.phase += travel * (isP(s) ? 1 : -1);
     if ((s.chassisId === 'biped' || s.chassisId === 'quad') && SA.LEGLAB && SA.LEGLAB.strideFor) {
       // 步态角：每走 4 × 步幅一圈（同 tools/chassis-lab.html）；按车头方向带符号，倒车时步态倒着放，看起来是往后退
       const stride = (s.chassisId === 'quad' ? SA.LEGLAB.quadStride : SA.LEGLAB.strideFor)(Math.abs(s.vx));
-      s.gait += Math.PI * 2 * (nx - s.x) * (isP(s) ? 1 : -1) / (4 * stride);
+      s.gait += Math.PI * 2 * travel * (isP(s) ? 1 : -1) / (4 * stride);
       s.anim.phase = s.gait;   // 腿式步态按走过的距离推进
     } else s.anim.phase = s.phase; // 履带沿用链节相位
     s.x = nx;

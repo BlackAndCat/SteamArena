@@ -305,3 +305,4 @@ SA.BUILD_VIS += '+pose-cache'; // 保留常用姿态，只在本层接地变化�
 SA.BUILD_VIS += '+slope-footprints'; // 四足按真实落点绘制，干土双辙和底层填方沿赛道轮廓铺设。
 SA.BUILD_VIS += '+single-landscape-game'; // 横屏外壳只布局，配置、标题和战场只在内页启动一次。
 SA.BUILD_VIS += '+title-skin'; // 首访标题独立取得皮肤，整站样式与构建标记在标题后到达。
+SA.BUILD_VIS += '+lane-traces'; // 七种地表随轮廓绘制，脚印、车辙与水圈跟随真实接地位置。

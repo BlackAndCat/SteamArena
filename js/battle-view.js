@@ -1053,6 +1053,8 @@ SA.BattleView.create = function createBattleView(api) {
       for (let i = -1; i <= 1; i++) vpart('glance', to.x, to.y, 260 - Math.abs(i) * 92, i * 110 - 38, 0.14);
       if (!to.broken) feel.flashes.push({ ...to, until: B.t + feel.tail + 0.13 });
     }
+    // 分段地表的印痕只附在表现层，重试时随本场特效一起释放。
+    if (B.ter?.points && effectsOn()) (feel.road ||= SA.TerrainArt.roadTraces()).step(allCars, B.t);
     // 恶劣地形动态反馈：雪地与深泥泞中，履带车明显打滑扬雪/溅泥，四足步态稳健仅扬少量干脆碎沫
     if (effectsOn() && !B.trial?.originalView && B.ter && B.parts.length < 235) {
       const T = B.ter;
@@ -1634,7 +1636,9 @@ SA.BattleView.create = function createBattleView(api) {
       // 地形的世界原点可在画布之外。地表图块惰性生成，车、弹道与特写沿用相同的世界横坐标。
       if (!T.tiles) {
         const heights = Float32Array.from({ length: len + 1 }, (_, x) => T.at(T.x0 + x));
-        T.tiles = SA.TerrainArt.profileTiles(heights, len, H + 32, { lazy: true, lane: true });
+        T.tiles = SA.TerrainArt.profileTiles(heights, len, H + 32, {
+          lazy: true, lane: true, materialAt: x => T.materialAt(T.x0 + x),
+        });
         T.flatTile = SA.TerrainArt.profileTiles(new Float32Array(256).fill(GROUND), 255, H + 32, { lazy: true, lane: true })[0];
       }
       for (const tile of T.tiles) {
@@ -1647,6 +1651,7 @@ SA.BattleView.create = function createBattleView(api) {
         g.drawImage(T.flatTile.c, x, 0);
       for (let x = after + Math.max(0, Math.floor((start - after) / 256)) * 256; x < end; x += 256)
         g.drawImage(T.flatTile.c, x, 0);
+      if (effectsOn()) feel.road?.draw(g, B.t);
     } else if (len > W && SA.RouteArt) {   // 出征的长路线：切成 1280 宽的块缓存，只画镜头看得到的块
       if (!T.tiles) T.tiles = T.natural && RV ? RV.terrainTiles(T) : SA.RouteArt.terrainTiles(T.ground, T.mud || [], len, H, GROUND);
       // 先用地块宽度判定可见性，避免读取惰性 canvas 时提前生成整条路线。
@@ -2764,6 +2769,7 @@ SA.BattleView.create = function createBattleView(api) {
     drawCars.length = drawCount;
     drawCars.sort((a, b) => a.depth - b.depth);
     for (const car of drawCars) { bipedAir(car.s); drawVehicle(car.s, car.cvs, car.hl, Z, car.depth); }
+    if (feel.road && effectsOn()) feel.road.rims(g, cars);
     // 废墟与幸存者在真实地面，置于尚未散去的钢片、烟尘后方。
     if (B.opening?.impact) {
       const { wreckX, impact } = B.opening;

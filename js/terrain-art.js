@@ -211,6 +211,80 @@ SA.TerrainArt = (() => {
     }
   }
 
+  // 新场同一条行驶面上的六种铺装。纹理沿赛道横坐标生成，图块拼接处的石缝和冰裂纹不会断开。
+  // d=0 是车真正触地的近缘，负值向远侧展开。石缝、碎草和积雪只占画面，不参与碰撞。
+  function surfaceLane(lx, x, top, sl, put, material) {
+    if (material === 'dirt') { dirtLane(lx, x, top, sl, put); return; }
+    const tuft = hash(x, 237), patch = hash(x >> 3, 51);
+    const grass = material === 'grass', marsh = material === 'marsh';
+    if (grass || marsh) {
+      const high = marsh ? 16 : 7;
+      const n = Math.floor((0.3 + patch) * tuft * high);
+      for (let i = 0; i < n; i++) {
+        const lit = i > n - 3 && tuft > 0.71;
+        put(lx, top - 23 - i, marsh ? lit ? '#ad9250' : '#515d35' : lit ? '#aaad54' : '#536633');
+      }
+    }
+    for (let d = -23; d <= 0; d++) {
+      const r = d + 23, grain = hash(x, d), band = hash(x >> 3, d);
+      let col;
+      if (grass) {
+        const streak = hash(x >> 2, d >> 1);
+        col = d < -17 ? '#667837' : streak < 0.25 ? '#55612d' : '#6e7739';
+        if (d === -14 || d === -5) col = streak < 0.63 ? '#584a2b' : '#434723';
+        else if (d === -13 || d === -4) col = '#8b893f';
+        else if (grain > 0.91) col = '#a4a54e';
+        else if (grain < 0.082) col = '#424f28';
+        if (!d) col = tuft > 0.4 ? '#b2a357' : '#93894a';
+      } else if (material === 'mud') {
+        // 缓慢起伏的湿辙边缘。连续几像素共用一块天光，避免随机白点像火星。
+        const z = d + (patch > 0.68 ? 1 : 0), rut = Math.min(Math.abs(z + 15), Math.abs(z + 6));
+        col = rut < 2 ? '#402f27' : rut === 2 ? '#513b2a' : '#694931';
+        if (rut <= 1 && band > 0.78) col = band > 0.94 ? '#b29a70' : '#796449';
+        else if (rut === 3 && grain > 0.32) col = '#896442';
+        else if (grain < 0.06) col = '#3f3024';
+        if (d === -23 || !d) col = patch < 0.44 ? '#735739' : '#a2794c';
+      } else if (material === 'stone') {
+        const row = Math.floor(r / 8), u = x + row * 13, v = r % 8, k = u % 27;
+        const shade = hash(Math.floor(u / 27), row);
+        col = shade < 0.23 ? '#686666' : shade < 0.66 ? '#757370' : '#817c74';
+        if (!v || !k) col = '#403e40';
+        else if (v === 1 || k === 1) col = grain > 0.12 ? '#b5af9d' : '#86847e';
+        else if (v === 7 || k === 26) col = '#555456';
+        else if (grain < 0.045) col = '#625f5d';
+        if (!d && k) col = '#cac2a7';
+      } else if (material === 'snow') {
+        const rim = Math.floor(3 * patch + 2 * tuft);
+        col = r <= rim || d >= -rim ? '#edf0e2' : '#bcced2';
+        if (d === -14 || d === -5) col = '#8299ad';
+        else if (d === -13 || d === -4) col = '#a2b8c7';
+        else if (grain < 0.11) col = '#dae4df';
+        else if (band > 0.85) col = '#cedce0';
+        if (!d) col = '#fff9e2';
+        if (!r && tuft > 0.42) put(lx, top - 24, '#f6f5e7');
+      } else if (material === 'ice') {
+        // 冰下暗裂纹错向分叉，最上面只留下几条水平反光。
+        const plane = (x + 3 * r) % 83, crack = (x + (r < 13 ? r : 39 - 2 * r)) % 67;
+        col = d < -17 ? '#476e80' : plane < 6 ? '#82b3bc' : plane < 19 ? '#719eae' : '#628e9f';
+        if (crack === 0 || (r > 9 && r < 19 && (x + r * 2 - 10) % 67 === 0)) col = '#345e71';
+        else if (crack === 1) col = '#abcfd1';
+        if ((d === -17 || d === -9 || d === -3) && band > 0.37) col = '#a7d1d4';
+        if (!d || !r) col = '#d0eddf';
+      } else {
+        const wave = hash(x >> 3, d >> 1);
+        col = wave > 0.4 ? '#354d43' : '#283f39';
+        if (band > 0.82 && r > 4) col = band > 0.95 ? '#9caa7e' : '#627960';
+        if (r < 4 && patch > 0.33) col = tuft > 0.7 ? '#78733b' : '#484c2e';
+        if (!d) col = '#718b6f';
+      }
+      put(lx, top + d, col);
+    }
+    if (material === 'stone' || material === 'ice' || material === 'snow') {
+      const face = material === 'stone' ? '#48494d' : material === 'ice' ? '#35576c' : '#8395a9';
+      for (let d = 1; d < 6; d++) put(lx, top + d, x % 27 || material !== 'stone' ? face : '#302e32');
+    }
+  }
+
   function profileTiles(ground, len, H, o = {}, tw = 1280) {
     const gy = (x) => ground[Math.max(0, Math.min(len, x))];
     const within = (list, x) => (list || []).find(r => x >= r.x0 && x <= r.x1);
@@ -237,7 +311,7 @@ SA.TerrainArt = (() => {
           else col = soil(x, y, nat);
           if (col) put(lx, y, col);
         }
-        if (o.lane) dirtLane(lx, x, top, sl, put);
+        if (o.lane) surfaceLane(lx, x, top, sl, put, o.materialAt?.(x) || 'dirt');
         // 驼背桥：桥身砖拱，拱洞里是暗处和运河水
         if (bridge) {
           const mid = (bridge.x0 + bridge.x1) / 2, half = (bridge.x1 - bridge.x0) / 2, span = half * 0.62, archTop = bridge.water - 30;
@@ -553,5 +627,100 @@ SA.TerrainArt = (() => {
     g.restore();
   }
 
-  return { layer, crate, rubble, profileTiles, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
+  // 只读战斗给出的真实支点。每局独立留下一小段车辙，碎屑按世界位置和痕迹年龄绘制，
+  // 不回写路况，不占用战斗或武器的随机序列，暂停时也不重复生成。
+  function roadTraces() {
+    const last = new WeakMap(), marks = [];
+    const colors = { dirt: '#b69464', grass: '#a3a346', mud: '#603e29', stone: '#beb29b',
+      snow: '#ecf6ed', ice: '#d9fdff', marsh: '#97b7a1' };
+    function stamp(car, p, t) {
+      const foot = !!p.spec, key = foot ? p : car, x = Math.round(p.x), y = Math.round(p.y);
+      const prev = last.get(key), kind = p.material;
+      if (prev && prev.kind === kind && Math.abs(x - prev.x) < (foot ? 3 : 6)) return;
+      last.set(key, { x, kind });
+      if (Math.abs(car.vx) < 2 && !foot) return;
+      const skid = Math.abs(car.roadSlip) > 3, brake = car.roadBrake && Math.abs(car.vx) > 25;
+      const start = !brake && car.dir && Math.abs(car.vx) < 55;
+      if (kind === 'stone' && !brake || kind === 'ice' && !skid || kind === 'dirt' && !start && !brake) return;
+      const life = kind === 'marsh' ? 0.72 : kind === 'snow' ? 3.6 : kind === 'dirt' || kind === 'stone' ? 0.32 : 1.65;
+      const dir = Math.sign(car.vx) || 1;
+      marks.push({ x, y, dir, kind, foot, t, life, far: p.index >= 2, burst: skid || brake || foot || start });
+      if (marks.length > 192) marks.shift();
+    }
+    function step(cars, t) {
+      while (marks.length && marks[0].t + marks[0].life < t) marks.shift();
+      for (const car of cars) {
+        if (!car.support || car.dead) continue;
+        let rear;
+        for (const p of car.support.points) {
+          if (p.spec) {
+            if (!p.load) last.delete(p);
+            else stamp(car, p, t);
+          } else if (p.load && (!rear || (p.x - rear.x) * car.vx < 0)) rear = p;
+        }
+        if (rear) stamp(car, rear, t);
+      }
+    }
+
+    function draw(g, t) {
+      g.save();
+      for (const mark of marks) {
+        const { x, y, dir, kind, foot, life } = mark, age = t - mark.t;
+        if (age > life) continue;
+        const fade = Math.min(1, 2 * (1 - age / life)), xx = x - (foot ? 5 : 3);
+        g.globalAlpha = fade;
+        if (kind === 'marsh') {
+          // 两笔弧形水圈，从脚心向外扩张，上下略错开以保持浅水面的透视。
+          const r = Math.round(3 + age * 33);
+          g.fillStyle = '#9eb39a';
+          for (const sign of [-1, 1]) for (let k = 0; k < 4; k++) {
+            const w = Math.round(r * Math.sqrt(1 - (k / 4) ** 2));
+            g.fillRect(x + sign * w - 2, y - 6 + k, 4, 1);
+            g.fillRect(x + sign * w - 2, y - 6 - k, 4, 1);
+          }
+        } else if (kind !== 'dirt' && kind !== 'stone') {
+          // 履带压出双槽，近、远排脚印分别留在自己这一侧。冰上仅在打滑时留下细痕。
+          const w = foot ? 10 : 7;
+          for (const far of [true, false]) {
+            if (foot && far !== mark.far) continue;
+            const h = y - (far ? 14 : 4);
+            g.fillStyle = kind === 'snow' ? '#829caf' : kind === 'grass' ? '#544428'
+              : kind === 'ice' ? '#e4fcff' : '#342620';
+            g.fillRect(xx, h, w, kind === 'ice' ? 1 : 3);
+            g.fillStyle = kind === 'snow' ? '#eaf2ed' : kind === 'grass' ? '#989344'
+              : kind === 'ice' ? '#9dd3df' : '#a37649';
+            g.fillRect(xx, h - 1, w, 1);
+            if (foot) g.fillRect(xx - 1, h, 2, 2);
+            else g.fillRect(xx + 2, h, 1, 2);
+          }
+        }
+        if (age >= 0.26 || !mark.burst) continue;
+        g.fillStyle = colors[kind];
+        g.globalAlpha = (1 - age / 0.26) * (kind === 'dirt' ? 0.45 : 0.94);
+        for (let i = 0; i < 3; i++) {
+          const u = hash(x, i), dx = Math.round(age * dir * (28 + 70 * u));
+          const dy = Math.round(age * (58 + 44 * hash(i, x)) - 285 * age * age);
+          if (dy < 0) continue;
+          const size = kind === 'dirt' ? 2 + Math.floor(age * 12) : 1 + Math.round(u);
+          g.fillRect(x - dx, y - 2 - dy, kind === 'grass' ? 3 : size, size);
+        }
+      }
+      g.restore();
+    }
+
+    // 泥边只贴在仍有载荷的轮缘或脚掌下端，离开泥地即消退，不能把车体其他部分涂黑。
+    function rims(g, cars) {
+      g.save();
+      for (const car of cars) for (const p of car.support?.points || []) {
+        if (!p.load || p.material !== 'mud') continue;
+        const x = Math.round(p.x), y = Math.round(p.y), h = 2 + Math.floor(hash(x >> 2, 57) * 3);
+        g.fillStyle = '#4d301f'; g.fillRect(x - 3, y - h, 6, h);
+        g.fillStyle = '#9a714b'; g.fillRect(x - 2, y - h, 3, 1);
+      }
+      g.restore();
+    }
+    return { step, draw, rims };
+  }
+
+  return { layer, crate, rubble, profileTiles, roadTraces, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
 })();

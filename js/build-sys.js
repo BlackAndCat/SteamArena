@@ -237,3 +237,4 @@ SA.BUILD_SYS += '+staged-web-start'; // 按首访、续档和试驾分组装载�
 SA.BUILD_SYS += '+full-chassis-width'; // 高阶车按独立底盘宽度校验满铺，上装仍受原包络限制。
 SA.BUILD_SYS += '+slope-support'; // 分段轮廓上按履带接触长度和四足锁点承重，支撑越界接入原有倾覆。
 SA.BUILD_SYS += '+sustained-push-speed'; // 高重车持续顶推使用参战底盘速度，保持倾覆角速度与实射弹道有效。
+SA.BUILD_SYS += '+contact-material'; // 分段地表按实际载荷混合起步、制动与滚阻，冰泥滑移和实车战斗同一步推进。
