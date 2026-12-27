@@ -50,13 +50,19 @@
 
   let resolveGame;
   try {
-    // 样式表由 HTML 提前请求。到这里才切换为正式样式，避免它阻塞引导和配置下载。
-    const theme = document.getElementById('sa-style');
-    const styled = theme && new Promise((resolve, reject) => {
-      theme.onload = resolve;
-      theme.onerror = () => reject(new Error(theme.href));
-      theme.rel = 'stylesheet';
-    });
+    // 标题皮肤从 HTML 开始下载。首次访问时等标题挂好，再让完整样式与剩余模块并行。
+    // 旧存档的确认框、文字编辑及直达战斗都需要完整样式，照常在初始化前等待。
+    function loadStyle(id) {
+      const sheet = document.getElementById(id);
+      if (!sheet) return;
+      const loaded = new Promise((resolve, reject) => {
+        sheet.onload = resolve;
+        sheet.onerror = () => reject(new Error(sheet.href));
+        sheet.rel = 'stylesheet';
+        if (sheet.dataset.href) sheet.href = sheet.dataset.href;
+      });
+      return withDeadline(loaded, sheet.href);
+    }
     const url = new URL(location.href);
     const direct = !SA.RELEASE && (url.searchParams.has('feel') || url.hash.startsWith('#sandbox='));
     // 仅确认没有存档时才走首访路径。禁止存储、存在旧档、直接试驾和页面编辑一律先走正式读档。
@@ -64,6 +70,8 @@
     try {
       firstVisit = !direct && !url.searchParams.has('editText') && localStorage.getItem('steam_arena_save_v3') === null;
     } catch { /* 读取权限不明时由存档模块接手。 */ }
+    // 不支持 CSS 层的旧浏览器直接使用完整皮肤，避免临时出现未着色的按钮。
+    const earlyTitle = firstVisit && 'CSSLayerBlockRule' in window;
     const display = ['ui', 'text', 'notice'];
     const rules = ['rules', 'modules', 'content', 'stage-cars', 'hulls'];
     const configNames = firstVisit ? display : display.concat(rules);
@@ -82,7 +90,7 @@
       progress();
     });
     const configuration = Promise.all([language, SA.Config.preload(configNames, progress),
-      styled && withDeadline(styled, theme.href)]);
+      loadStyle('sa-style'), !earlyTitle && loadStyle('sa-play-style')]);
 
     // 试驾及沙盒不经过标题，仍完整按原顺序执行。普通页面只把标记过的模块后移。
     const later = entry => !direct && (entry.hasAttribute('data-sa-play') || (firstVisit && entry.hasAttribute('data-sa-save')));
@@ -163,7 +171,7 @@
     setProgress(32, `正在加载游戏模块 (0/${totalScripts})…`);
     await run(title);
     if (play.length) {
-      const remaining = firstVisit && SA.Config.preload(rules);
+      const remaining = firstVisit && Promise.all([SA.Config.preload(rules), earlyTitle && loadStyle('sa-play-style')]);
       preload(play);
       if (remaining) await remaining;
       await run(play);

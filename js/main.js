@@ -5,8 +5,12 @@ window.SA = window.SA || {};
 SA.Text.init({ game: 'steam-arena', locale: 'zh-CN', page: 'main', toolbar: new URL(location.href).searchParams.has('editText') });
 
 // 版本标记：系统和视觉分别维护，控制台输入 SA.BUILD 可同时核对两条基线。
-SA.BUILD = [SA.BUILD_SYS, SA.BUILD_VIS].filter(Boolean).join(' / ');
-console.info(`蒸汽竞技场 build ${SA.BUILD}`);
+function reportBuild() {
+  SA.BUILD = [SA.BUILD_SYS, SA.BUILD_VIS].filter(Boolean).join(' / ');
+  console.info(`蒸汽竞技场 build ${SA.BUILD}`);
+}
+if (SA.gameReady) SA.gameReady.then(ok => { if (ok) reportBuild(); });
+else reportBuild();
 
 SA.current = null;
 // 车间旋律独立于本机环境声。战斗与车间共用音乐总线，进下一场前先撤下旧播放器。

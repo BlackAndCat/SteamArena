@@ -789,29 +789,11 @@ textarea.code-out { font-family: Consolas, "Courier New", monospace; font-size: 
   button.res, .brass-plate .plate-toggle, .brass-plate .plate-name { min-height: 44px; box-sizing: border-box; }
 }
 
-/* ---------- 剧情：开始界面 / 像素对话框（js/story.js）---------- */
+/* ---------- 剧情：像素对话框（开始界面见 title.css）---------- */
 :root {
   --px-corner: polygon(8px 0, calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px), 0 8px, 4px 8px, 4px 4px, 8px 4px);
   --px-corner-s: polygon(4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px), 0 4px, 4px 4px);
 }
-.title { position: fixed; inset: 0; z-index: 80; background: var(--bg0); display: flex; align-items: center; justify-content: center; overflow: hidden; transition: opacity .4s; }
-.title.out { opacity: 0; pointer-events: none; }
-.title-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.title-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; text-align: center; }
-.title-emblem { width: 192px; height: 192px; filter: drop-shadow(6px 6px 0 rgba(7, 8, 12, .6)); animation: title-bob 2.4s steps(6) infinite alternate; }
-@keyframes title-bob { from { transform: translateY(0); } to { transform: translateY(-6px); } }
-.title-name { margin: 0; font-size: clamp(40px, 8vw, 68px); font-weight: 900; letter-spacing: .18em; padding-left: .18em; color: var(--brass3);
-  text-shadow: 0 4px 0 var(--brass1), 0 8px 0 var(--brass0), 6px 12px 0 rgba(7, 8, 12, .8); }
-.title-sub { font-size: 13px; font-weight: 900; letter-spacing: .6em; padding-left: .6em; color: var(--brass2); text-shadow: 2px 2px 0 var(--dark0); margin-bottom: 14px; white-space: pre; }
-.title-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-.title-actions .btn { min-width: 108px; min-height: 42px; clip-path: var(--px-corner-s); }
-.title-confirm { width: min(440px, 94vw); padding: 0; }
-.title-confirm::backdrop { background: rgba(7, 8, 12, .72); }
-.title-go:focus-visible { outline: none; background: var(--brass3); }
-.title-save { font-size: 12px; color: var(--muted); text-shadow: 1px 1px 0 var(--dark0); }
-/* 横屏模式入口（js/orient.js）：只给手机，竖着拿时才显示；横过来了就不需要 */
-.title-land { margin-top: 6px; }
-@media (orientation: landscape) { .title-land { display: none; } }
 
 .vn { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 16px 16px 20px; cursor: pointer; user-select: none; -webkit-user-select: none; transition: opacity .25s; }
 .vn.out { opacity: 0; pointer-events: none; }
@@ -1307,16 +1289,6 @@ body[data-yard] #screen { min-height: 0; }
 @keyframes yb-dim { from { opacity: 0; } to { opacity: 1; } }
 @keyframes yb-dim-out { from { opacity: 1; } to { opacity: 0; } }
 .home-stage > .yb-keep { z-index: 60; }
-.release-notice-anchor { z-index: 61; }
-.release-notice-button { position: relative; min-width: 74px; padding: 3px 8px; font-size: 12px; }
-.release-notice-badge { position: absolute; right: 3px; top: 2px; width: 6px; height: 6px; border-radius: 50%; background: #b8391b; box-shadow: 0 0 0 1px #fff0bc; }
-.release-notice-panel { position: absolute; right: 0; top: 34px; width: min(380px, calc(100vw - 24px)); max-height: min(62vh, 420px); overflow-y: auto; padding: 10px 14px; color: #2a1a05; background: #fff0bc; box-shadow: 4px 4px 0 rgba(7, 8, 12, .45); font: 12.5px/1.55 "Microsoft YaHei", SimSun, serif; text-align: left; box-sizing: border-box; }
-.release-notice-panel[hidden] { display: none; }
-.release-notice-panel b { display: block; text-align: center; font-size: 14px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px dashed rgba(90, 58, 18, .35); }
-.release-notice-panel div { position: relative; padding-left: 12px; }
-.release-notice-panel div::before { content: "•"; position: absolute; left: 1px; top: 0; color: #8c4c14; font-weight: 900; }
-.release-notice-panel div + div { margin-top: 5px; }
-.title-card > .release-notice-anchor { position: absolute; right: 8px; top: 8px; z-index: 2; }
 .campaign-clear { border: 2px solid #9a6b1d; padding: 6px 10px; background: rgba(255, 240, 188, .45); }
 .campaign-clear b { display: block; }
 .yard-board { position: absolute; left: 36px; top: 58px; width: 1208px; height: 652px; z-index: 55; transform: translateY(-790px); transition: transform .5s cubic-bezier(.3, 1.3, .55, 1); }
@@ -1607,7 +1579,6 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 /* 出征（docs/expedition-plan.md）：驾驶台的煤表、货位格、慢行 / 停车灯；遭遇电报比白旗电报窄 */
 .dash-route { display: flex; align-items: flex-end; gap: 12px; flex: none; }
 .ar-route { display: flex; justify-content: center; margin: 2px 0 6px; }
-.title-route { margin-top: 6px; }
 .ar-tally { display: grid; justify-items: center; gap: 6px; padding: 8px 0; color: #2a1a05; font: 14px/1.5 SimSun, serif; }
 .ar-tally .nt { font-weight: bold; letter-spacing: .2em; margin-top: 6px; }
 .ar-lost { opacity: .55; filter: grayscale(.6); }

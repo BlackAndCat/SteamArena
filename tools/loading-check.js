@@ -56,7 +56,7 @@ async function checkShell() {
 }
 
 // 配置使用可控异步响应。首批发出后才返回语言清单，避免英文预取误用同步请求。
-async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false } = {}) {
+async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false, legacyCSS = false } = {}) {
   const requests = [], downloaded = [], executed = [], failures = [], attempts = [];
   const data = Object.fromEntries([...names, 'lang-en'].map(name => [name, { name }]));
   data.ui = { messages: { page_title: '测试标题' } };
@@ -91,18 +91,23 @@ async function check({ release = false, query = '', stored = null, english, fail
     }
   }
 
-  let styled = false, ready;
-  const theme = { set rel(value) {
-    assert.strictEqual(value, 'stylesheet');
-    setImmediate(() => { styled = true; this.onload(); });
-  } };
+  const styles = new Set();
+  let ready;
+  function style(id) {
+    return { dataset: { href: id === 'sa-play-style' ? 'css/style.css' : '' }, set rel(value) {
+      assert.strictEqual(value, 'stylesheet');
+      assert(!styles.has(id));
+      setImmediate(() => { styles.add(id); this.onload(); });
+    } };
+  }
   const listeners = new Set();
   const host = { SA: { RELEASE: release, RELEASE_VERSION: '加载检查 1' },
     addEventListener(name, fn) { if (name === 'error') listeners.add(fn); },
     removeEventListener(name, fn) { if (name === 'error') listeners.delete(fn); } };
+  if (!legacyCSS) host.CSSLayerBlockRule = class {};
   const page = {
     currentScript: { src: 'https://example.test/js/config.js', hasAttribute: () => true },
-    title: '', querySelectorAll: () => entries, getElementById: id => id === 'sa-style' ? theme : null,
+    title: '', querySelectorAll: () => entries, getElementById: id => id.endsWith('-style') ? style(id) : null,
     createElement: tag => ({ tag, relList: { supports: () => true }, remove() {} }),
     head: { append(element) {
       const url = new URL(element.tag === 'link' ? element.href : element.src);
@@ -110,7 +115,11 @@ async function check({ release = false, query = '', stored = null, english, fail
       assert.strictEqual(url.searchParams.get('v'), version);
       if (element.tag === 'link') { downloaded.push(file); setImmediate(element.onload); return; }
       const group = first && !later(entries.find(e => e.getAttribute('src') === file)) ? display : expected;
-      assert(styled && group.every(name => host.SA.Config.get(name)), '必须先准备所需配置和首屏样式');
+      assert(styles.has('sa-style') && group.every(name => host.SA.Config.get(name)), '必须先准备所需配置和首屏样式');
+      assert.strictEqual(styles.has('sa-play-style'), legacyCSS || group !== display);
+      if (first && file === 'js/main.js') {
+        assert(!downloaded.includes('js/build-sys.js') && !downloaded.includes('js/build-vis.js'));
+      }
       assert.strictEqual(element.async, false);
       assert(downloaded.includes(file));
       attempts.push(file);
@@ -170,6 +179,7 @@ async function check({ release = false, query = '', stored = null, english, fail
   checkMain('complete');
   await check();
   await check({ first: true });
+  await check({ first: true, legacyCSS: true });
   await check({ first: true, release: true, stored: 'en', english: true });
   await check({ release: true, retry: 'js/battle-view.js' });
   await check({ release: true, query: '?lang=en', english: true });

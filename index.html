@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title></title>
-  <link id="sa-style" rel="preload" as="style" href="css/style.css?v=20261227">
+  <link id="sa-play-style" data-href="css/style.css?v=20261227-4">
+  <link id="sa-style" rel="preload" as="style" href="css/title.css?v=20261227-4">
   <style id="sa-text-startup-hide">
     #app,#modal,#toast{opacity:0!important;pointer-events:none!important}
   </style>
@@ -20,7 +21,6 @@
     /* 等待沿用标题原位和进度条。短横屏也要看得到进度，不把操作向画面下方推。 */
     .title-card[aria-busy="true"] > :is(.title-actions,.title-save,.btn),.title-card #sa-boot-slow > div{display:none}
     @media(max-height:500px){
-      .title .title-card[aria-busy="true"]{gap:6px;padding:8px}
       .title .title-card[aria-busy="true"] .title-emblem{width:24vh;height:24vh}
     }
     @media(prefers-reduced-motion:no-preference){
@@ -46,9 +46,9 @@
   <div id="modal" hidden></div>
   <div id="toast"></div>
 
-  <script defer src="js/release.js?v=20261227-3"></script>
-  <script defer src="js/orient.js?v=20261227-3"></script>
-  <script defer src="js/config.js?v=20261227-3" data-sa-preload></script>
+  <script defer src="js/release.js?v=20261227-4"></script>
+  <script defer src="js/orient.js?v=20261227-4"></script>
+  <script defer src="js/config.js?v=20261227-4" data-sa-preload></script>
   <script src="js/i18n.js" type="application/x-sa-script"></script>
   <script src="js/text-manager.js" type="application/x-sa-script"></script>
   <script src="js/yard-chat.js" type="application/x-sa-script" data-sa-play></script>
@@ -89,9 +89,9 @@
   <script src="js/battle-audio.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/battle-view.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/battle.js" type="application/x-sa-script" data-sa-play></script>
-  <script src="js/build-sys.js" type="application/x-sa-script"></script>
-  <script src="js/build-vis.js" type="application/x-sa-script"></script>
+  <script src="js/build-sys.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/build-vis.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/main.js" type="application/x-sa-script"></script>
-  <script defer src="js/bootstrap.js?v=20261227-3"></script>
+  <script defer src="js/bootstrap.js?v=20261227-4"></script>
 </body>
 </html>

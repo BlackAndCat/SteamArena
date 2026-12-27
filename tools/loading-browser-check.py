@@ -30,6 +30,9 @@ addEventListener('unhandledrejection',event=>loadingProbe.errors.push(String(eve
 new MutationObserver(()=>{
   if(loadingProbe.titleAt===null&&document.querySelector('.title-go')&&!document.getElementById('sa-boot-overlay')){
     loadingProbe.titleAt=performance.now();
+    const card=document.querySelector('.title');
+    loadingProbe.styled=getComputedStyle(card).position==='fixed' && document.querySelector('.title-go').offsetWidth>0;
+    loadingProbe.playStylePending=!document.getElementById('sa-play-style')?.sheet;
     requestAnimationFrame(()=>requestAnimationFrame(()=>{loadingProbe.paintAt=performance.now()}));
   }
 }).observe(document,{childList:true,subtree:true});
@@ -46,7 +49,7 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
     """每个场景独立浏览器档案；旧入口通过内存覆写，不改工作区源码。"""
     overrides = {}
     if baseline_ref:
-        for relative in ['index.html', 'js/config.js', 'js/main.js', 'js/bootstrap.js', 'js/story.js', 'js/i18n.js', 'js/release.js']:
+        for relative in ['index.html', 'css/style.css', 'js/orient.js', 'js/config.js', 'js/main.js', 'js/bootstrap.js', 'js/story.js', 'js/i18n.js', 'js/release.js']:
             overrides['/' + relative] = subprocess.check_output(
                 ['git', '-c', f'safe.directory={ROOT.as_posix()}', 'show', baseline_ref + ':' + relative], cwd=ROOT)
     if controlled:
@@ -151,7 +154,9 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
             assert evaluate("location.href") == target
             metrics = evaluate("""(()=>({
                 title:document.title,titleAt:loadingProbe.titleAt,paintAt:loadingProbe.paintAt,gameAt:loadingProbe.gameAt,errors:loadingProbe.errors,
-                requests:loadingProbe.requests,release:SA.RELEASE,
+                requests:loadingProbe.requests,release:SA.RELEASE,styled:loadingProbe.styled,
+                earlyStyle:loadingProbe.playStylePending,fullStyle:!!document.getElementById('sa-play-style')?.sheet,
+                buildReady:!!(SA.BUILD_VIS && SA.BUILD_SYS && SA.BUILD===[SA.BUILD_SYS,SA.BUILD_VIS].join(' / ')),
                 domContentLoaded:performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd,
                 domInteractive:performance.getEntriesByType('navigation')[0].domInteractive,
                 resources:performance.getEntriesByType('resource').filter(e=>/\\/(config|js)\\//.test(e.name))
@@ -162,6 +167,10 @@ def run_case(name, directory, baseline_ref=None, controlled=False):
             assert len(config_gets) == len(CONFIGS) and {pathlib.PurePosixPath(item['url'].split('?')[0]).stem for item in config_gets} == CONFIGS, config_gets
             if not baseline_ref:
                 assert all(item['async'] for item in config_gets), config_gets
+            if not baseline_ref and directory == ROOT:
+                assert metrics['styled'] and metrics['earlyStyle'] and metrics['fullStyle'], metrics
+                assert metrics['buildReady'], metrics
+                assert requests.count('/css/title.css') == requests.count('/css/style.css') == 1, requests
             assert not metrics['errors'], metrics['errors']
             script_counts = {path: requests.count(path) for path in requests if path.startswith('/js/')}
             assert all(count == 1 for count in script_counts.values()), script_counts
