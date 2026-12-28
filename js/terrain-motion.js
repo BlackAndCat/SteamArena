@@ -160,9 +160,51 @@ SA.TerrainMotion = (() => {
     }
     return { cells, edges, step, steer, move: (s, dx) => ledge(s, dx, edges, api.span) };
   }
+  // 矿井货台落平后锁止供车辆进出。只搬动台缘之间的承重面，炮击削去的厚度不随升降复原。
+  function lifts(ter, signal, api) {
+    const G = 2 * SA.K.CELL, period = 12.8;
+    const cells = ter.def.lifts.map(({ l, r, delay }) => {
+      const x0 = ter.x0 + l * G, x1 = ter.x0 + r * G, rest = ter.at(x0);
+      return { x0, x1, x: (x0 + x1) / 2, rest, y: rest, delay, lift: 0 };
+    });
+    const edges = [];
+    function step(b) {
+      edges.length = 0;
+      let moved = false;
+      for (const c of cells) {
+        const t = (b.t + period - c.delay) % period;
+        const warn = t > period - 1.55 || t > 2.54 && t < 3.42;
+        if (warn && !c.warn) signal('steam', c.x, c.y, 'ram');
+        const u = clamp(t / 1.37, 0, 1) - clamp((t - 3.42) / 1.28, 0, 1);
+        const lift = 146 * u * u * (3 - 2 * u), dy = c.lift - lift;
+        c.warn = warn;
+        if (!dy) continue;
+        if (!lift || lift === 146) signal('loose', c.x, c.y, 'ram');
+        c.lift = lift; c.y = c.rest - lift; moved = true;
+        // 破坏层会重建数组，不能缓存旧折点。尚未开坑的地基按首次命中时的真实高度建立。
+        for (const p of ter.points) if (p.x >= c.x0 && p.x <= c.x1) p.y += dy;
+        for (const p of ter.damage?.grid || []) if (p.x >= c.x0 && p.x <= c.x1) p.base += dy;
+      }
+      if (moved) refresh(ter);
+      for (const c of cells) for (const x of [c.x0 - 0.96, c.x1 + 0.96])
+        edges.push({ x, left: { y: ter.at(x - 0.96) }, right: { y: ter.at(x + 0.96) } });
+    }
+    // 货台没有护栏。汽笛预告时按停车距离选择留在台上或驶离，升起后仍可在台上开火。
+    function steer(s) {
+      const stop = s.pivX + s.vx * Math.abs(s.vx) / 285;
+      for (const c of cells) {
+        if (!c.warn && !c.lift || Math.abs(stop - c.x) > 243) continue;
+        const side = Math.sign(stop - c.x), on = Math.abs(stop - c.x) < 120;
+        const goal = on ? c.x : c.x + 223 * side;
+        s.dir = Math.abs(goal - stop) < 16 ? 0 : Math.sign(goal - stop);
+      }
+    }
+    return { cells, step, steer, move: (s, dx) => ledge(s, dx, edges, api.span) };
+  }
   function create(ter, signal, api) {
     if (ter.id === 'balance') return balance(ter, signal);
     if (ter.def.columns) return columns(ter, signal, api);
+    if (ter.def.lifts) return lifts(ter, signal, api);
   }
   return { create };
 })();

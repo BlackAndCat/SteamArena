@@ -87,4 +87,43 @@ for (const quad of [false, true]) {
   debug.step(dt);
   assert.ok(!next.p.windPush && !next.ter.works.rigging);
 }
-console.log('吊具通过 · 双向预瞄、断索、遮挡、砸车开坑、三囊连爆、余火、横风折返与重开');
+// 井口两侧错相。先打低处和打半空中的台面各一次，异地挖坑重建后仍要带着车和弹坑落回。
+for (const quad of [false, true]) for (const right of [false, true]) {
+  const b = start('pithead', rig(quad), rig(quad)), c = b.ter.works.motion.cells[+right], s = right ? b.e : b.p;
+  const x = c.x + 51, shot = () => debug.sweep(c.x0 - 45, c.rest - 70, c.x1 + 45, c.rest - 70, 0);
+  debug.place(right ? 'p' : 'e', right ? -590 : 1760); debug.place(right ? 'e' : 'p', c.x);
+  b.replayDriver = car => { car.dir = 0; };
+  debug.step(1);
+  const yo = s.yo;
+  assert.ok(!shot());
+  if (!right) SA.TerrainDamage.impact(b.ter, 'cannon_heavy', x);
+  debug.step(c.delay - 0.35);
+  assert.ok(c.warn === false && c.lift > 0 && c.lift < 146);
+  if (right) SA.TerrainDamage.impact(b.ter, 'cannon_heavy', x);
+  const depth = b.ter.at(x) - c.y;
+  assert.ok(depth > 12);
+  SA.TerrainDamage.impact(b.ter, 'cannon_heavy', c.x + 189);
+  debug.step(1.27);
+  assert.ok(c.lift === 146 && s.yo < yo - 128 && s.support.points.some(p => p.load > 0));
+  assert.ok(shot()?.result === 'ground' && Math.abs(shot().x - c.x0) < 3);
+  assert.ok(Math.abs(b.ter.at(x) - c.y - depth) < 0.01);
+  debug.step(3.6);
+  assert.ok(!s.dead && Math.abs(s.yo - yo) < 18 && c.lift === 0 && !shot());
+  assert.ok(Math.abs(b.ter.at(x) - c.y - depth) < 0.01);
+}
+// 摆动后的真实索段可点射，击中矿斗外壳不放绳。离索后保留惯性，偏离落点的车辆无伤。
+for (let i = 0; i < 3; i++) {
+  const b = start('pithead', rig(false), rig(false)), w = b.ter.works, q = w.rigging.items[i];
+  assert.ok(Number.isFinite(q.rail) && q.vx === 0);
+  debug.place('e', 1650); debug.step(1);
+  w.impact(b.e, 'cannon_s', aim(q));
+  const hit = aim(q, -77), x = q.x, vx = q.vx;
+  assert.ok(q.hp === 18 && hit.result.cover.role === 'cable' && hit.result.cover.rig === i);
+  debug.place('p', x + vx * 0.6);
+  const before = hp(b.p), other = hp(b.e);
+  w.impact(b.e, 'cannon_s', hit);
+  debug.step(1.6);
+  assert.ok((q.x - x) * vx > 0 && q.landed && q.struck && b.ter.damage.revision);
+  assert.ok(hp(b.p) < before && hp(b.e) === other && w.rigging.items.filter(c => c.landed).length === 1);
+}
+console.log('吊具通过 · 预瞄、断索、遮挡、砸车开坑、三囊连爆、余火、横风、货台、移动弹坑与矿斗');

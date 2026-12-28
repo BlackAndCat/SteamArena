@@ -19,6 +19,17 @@ SA.TerrainRigging = (() => {
           const h = [89, 85, 72, 47][Math.abs(i)];
           piece(q, 'canvas', x + 19 * i, y + h / 2, 19, h);
         }
+      } else if (q.kind === 'skip') {
+        // 矿斗沿天轨往返。吊索分段摆动，扫中真索才能释放，斗口与斗底的宽度分别截弹。
+        q.origin = x; q.rest = y;
+        for (let i = 0; i < 10; i++) {
+          const p = piece(q, 'cable', x, y - 45 - 36 * i, 9, 36);
+          p.u = (i + 0.5) / 10;
+        }
+        q.cable = q.pieces[0];
+        piece(q, 'weight', x, y + 6, 96, 50);
+        piece(q, 'weight', x, y + 39, 74, 33);
+        haul(q, 0, 0);
       } else {
         q.cable = piece(q, 'cable', x, y - 42, 9, 435);
         piece(q, 'weight', x, y + 32, 14, 74);
@@ -26,6 +37,18 @@ SA.TerrainRigging = (() => {
         piece(q, 'weight', x, y - 8, 49, 10);
       }
       items.push(q);
+    }
+    function haul(q, now, dt) {
+      const t = now + q.origin, rail = q.origin + 69 * Math.sin(0.63 * t);
+      const sway = 22 * Math.sin(t * 1.76);
+      const x = rail + sway, y = q.rest - sway * sway / 720 - 19 * Math.cos(t * 0.92);
+      for (const p of q.pieces) {
+        const dx = x - q.x - (p.u || 0) * (sway - (q.sway || 0));
+        p.x0 += dx; p.x1 += dx;
+        p.y0 += y - q.y; p.y1 += y - q.y;
+      }
+      q.vx = dt ? (x - q.x) / dt : 0;
+      q.x = x; q.y = y; q.sway = sway; q.rail = rail;
     }
     // 先拆掉本体再判通路，避免爆风撞上自己的帆布。引燃邻囊留出传播时间，两塔间不会隔空相连。
     function burst(q, from, now, cars) {
@@ -63,6 +86,7 @@ SA.TerrainRigging = (() => {
     // 每步按扫过的下沿比较车顶、掩体和路面。撞车只结算第一件上装；地基形变仍走破坏层。
     function fall(q, cars, dt) {
       q.vy += 730 * dt;
+      if (q.vx) q.x += q.vx * dt;
       const l = q.x - 33, r = q.x + 33, old = q.y + 39;
       let y = at(q.x), hit, victim, wall;
       for (const p of ter.solids) {
@@ -86,6 +110,7 @@ SA.TerrainRigging = (() => {
       }
       q.landed = true;
       signal('fall', q.x, y, q.kind);
+      if (q.kind === 'skip') climate.cloud(q.x, y, 'smoke');
       // 仅复用破坏层的重击开坑强度，不生成炮弹、爆风或额外车辆伤害。
       if (!wall) SA.TerrainDamage?.impact(ter, 'cannon_giant', q.x);
     }
@@ -103,6 +128,7 @@ SA.TerrainRigging = (() => {
           z.fire = 4.6;
           signal('fall', x, z.y, 'tar');
         } else if (q.vy != null && !q.landed) fall(q, cars, dt);
+        else if (q.kind === 'skip' && q.vy == null) haul(q, now, dt);
       }
     }
     return { items, step, hit };

@@ -273,3 +273,4 @@ SA.BUILD_SYS += '+london'; // 巨塔石阶、滚落物和钟楼摆锤，弹道�
 SA.BUILD_SYS += '+brass-engine'; // 差分机柱顶逐个升降，骑缝时按实际载荷给予角冲量。
 SA.BUILD_SYS += '+pressure-main'; // 总管重炮开坑后喷流持续偏弹、遮蔽和烫伤。
 SA.BUILD_SYS += '+mooring'; // 横风按迎风高度施力，储气囊连爆与断链落锚对位。
+SA.BUILD_SYS += '+pithead'; // 矿井错相货台与断索惯性落斗，带动双底盘和破损台面。

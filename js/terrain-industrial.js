@@ -447,7 +447,197 @@ SA.TerrainIndustrial = (() => {
       rod(x, y, x + f * (7 + i % 11), y + 1, i % 3 ? 2 : 1, i % 6 ? '#181c258c' : '#f8a345');
     }
   }
-  const scenes = { engine, artery, mooring }, decks = { engine: rams, artery: pipeline, mooring: skybridge };
+  // 竖井下方的炉火从出铁口透出来。远处只留大明暗，近处的木井架和绞车遮住一部分炉身。
+  function pithead(s) {
+    const { back: b, near: n, width, rnd, mix } = s, p = pen(n.g);
+    const shafts = [189, 1090], mouths = [];
+    function draw() {
+      for (let y = 0; y < 570; y += 3) {
+        const c = mix('#202533', '#905342', Math.min(1, y / 620));
+        b.box(0, y, width, 3, c); s.skyBand.box(0, y, 1, 3, c);
+      }
+      for (let x = 0; x < width; x += 7) {
+        const y = 78 + 40 * sin(x * 0.022) + 33 * cos(x * 0.061) + rnd(29);
+        b.box(x, 0, 7, y, '#252634');
+        if (rnd(6) === 0) b.box(x, y, 3, rnd(92), '#272735');
+      }
+      for (let x = 71; x < width; x += 174 + rnd(143)) {
+        const h = 98 + rnd(212);
+        b.box(x, h, 64, 570, '#423240'); b.box(x + 8, 0, 27, h, '#3e323e');
+        for (let v = h; v < 570; v += 68) {
+          b.box(x - 12, v, 88, 9, '#342d37');
+          for (let j = 0; j < 5; j++) b.box(x + 5 + 11 * j, v + 11, 6, 14, rnd(5) ? '#874538' : '#cb7446');
+        }
+      }
+      for (const x of [610, 1492]) {
+        const y = x === 610 ? 369 : 419;
+        for (let j = 7; j; j--) n.oval(x, y, j * 56, j * 52, '#d4683210');
+        n.box(x - 57, 0, 114, 207, '#3c3035');
+        for (let v = 0; v < 187; v += 33) n.box(x - 64, v, 128, 10, '#272735');
+        for (let u = -177; u < 177; u += 3) {
+          const v = y - 223 + Math.max(0, Math.abs(u) - 61) * 1.19;
+          n.box(x + u, v, 3, 618, mix('#302935', '#713d36', 0.42 + 0.38 * sin(u / 79)));
+        }
+        for (let j = -1; j < 2; j++) {
+          const u = x + j * 104;
+          n.oval(u, y, 40, 62, '#262433'); n.box(u - 40, y, 80, 222, '#262433');
+          n.oval(u, y, 31, 50, '#9c4131'); n.box(u - 31, y, 62, 160, '#9c4131');
+          n.oval(u, y + 9, 26, 46, '#cd6036'); n.box(u - 26, y + 9, 52, 140, '#cd6036');
+          mouths.push([u, y]);
+          for (let k = -1; k <= 1; k++) n.box(u + k * 15, y - 42, 5, 160, '#552f32');
+        }
+        for (const d of [-1, 1]) {
+          const u = x + d * 180;
+          p.rod(u, 6, u, 820, 24, '#312936'); p.rod(u - 6, 6, u - 6, 820, 6, '#5d3d38');
+          p.rod(u, y - 98, x + d * 65, y - 218, 18, '#342c37');
+        }
+        for (const v of [y - 89, y + 63, y + 212]) {
+          n.box(x - 216, v, 432, 20, '#2d2933'); n.box(x - 216, v, 432, 4, '#8b5944');
+          n.box(x - 212, v - 33, 424, 5, '#342e36');
+          for (let i = -5; i <= 5; i++) n.box(x + i * 40, v - 33, 5, 35, '#342e36');
+        }
+      }
+      for (const x of shafts) {
+        for (const d of [-1, 1]) {
+          const u = x + d * 124;
+          p.beam(u, 0, u, 820, 48, worn); p.rod(u + 5, 0, u + 5, 820, 4, '#392831');
+          for (let y = -41; y < 820; y += 237) {
+            p.beam(u, y, u + d * 164, y + 210, 27, worn);
+            p.beam(u, y + 210, u + d * 195, y + 210, 24, worn);
+            p.plate(u + d * 164 - 19, y + 195, 38, 31, iron);
+            p.plate(u - 31, y + 8, 62, 41, iron);
+          }
+        }
+        p.beam(x - 164, 117, x + 164, 117, 42, worn);
+        p.beam(x - 164, 210, x + 164, 210, 17, iron);
+      }
+      n.box(0, 0, width, 820, '#322d3c8e');
+    }
+    function animate(g, t) {
+      const a = pen(g);
+      for (const [x, y] of mouths) {
+        g.globalAlpha = 0.15 + 0.067 * sin(x + 7 * t) + 0.021 * cos(19 * t);
+        a.oval(x, y + 23, 45, 76, '#ff893b');
+      }
+      g.globalAlpha = 0.34;
+      for (const x of shafts) {
+        const v = 421 + 217 * cos(t * 0.61 + x), spin = v / 69;
+        for (const d of [-1, 1]) {
+          const u = x + d * 68;
+          a.rod(u, 116, u, v, 5, iron[0]); a.rod(u, v, u, v + 118, 13, iron[1]);
+          a.beam(u, v, x - d * 68, v + 118, 9, worn);
+        }
+        a.plate(x - 79, v - 7, 158, 17, iron); a.plate(x - 79, v + 112, 158, 19, iron);
+        a.wheel(x, 118, 74, spin, worn, 32); a.wheel(x + 92, 146, 27, -spin * 2.8, iron, 12);
+      }
+      g.globalAlpha = 1;
+    }
+    return { draw, animate, overcast: true };
+  }
+  // 货台卷筒、牵引链与液压杆均读实际行程。升起后在原台面下仍能看见井道。
+  function cage(a, c, t) {
+    const { x, x0, x1, y, rest, lift } = c;
+    // 三片嵌套的铆铁裙随货台伸出，实心挡弹面到井口为止。下方才露出活塞与空井。
+    for (let i = 2; i >= 0; i--) {
+      const v = y + 24 + i * lift / 3;
+      a.plate(x0, v, x1 - x0, 55, iron);
+      a.box(x0 + 5, v + 10, x1 - x0 - 10, 33, '#20262e');
+      for (let j = -2; j <= 2; j++) a.box(x + j * 44, v + 10, 5, 33, '#161b23');
+    }
+    for (const d of [-1, 1]) {
+      const u = x + d * 99;
+      a.beam(u, rest - 533, u, rest + 429, 19, iron);
+      a.rod(u, rest - 517, u, y + 21, 6, iron[0]);
+      a.rod(u - 1, rest - 517, u - 1, y + 19, 2, worn[4]);
+      a.wheel(u, rest - 459, 29, d * lift / 27, worn, 15);
+      a.beam(u, y + 42, x, y + 86, 13, iron);
+      a.plate(u - 13, y - 3, 26, 51, worn);
+      if (c.warn) plume(a, u, y, t, 82, 21, -d * 24, '#ffedbe', 8);
+    }
+    a.beam(x0 - 20, rest - 462, x1 + 20, rest - 462, 15, iron);
+    a.beam(x, y + 69, x, rest + 193, 40, steel);
+    a.plate(x - 35, rest + 121, 70, 264, worn); a.plate(x - 44, rest + 105, 88, 34, iron);
+    a.plate(x0, y + 24, x1 - x0, 24, iron); a.plate(x - 32, y + 64, 64, 24, worn);
+  }
+  function shaft(a, ter, cam, t, front) {
+    const { box, oval, rod, beam, plate } = a, l = Math.floor(cam.x - 64), r = Math.ceil(cam.x + cam.w + 64);
+    const at = ter.at, X = u => ter.x0 + u * G;
+    if (!front) {
+      for (const c of ter.works.motion.cells) if (c.x0 < r && c.x1 > l) cage(a, c, t);
+      for (let x = X(20); x < X(34); x += G * 1.5) {
+        const y = at(x);
+        beam(x, y + 18, x, y + 482, 25, worn);
+        beam(x, y + 178, x + G * 1.5, at(x + G * 1.5) + 31, 17, worn);
+        plate(x - 17, y + 35, 34, 31, iron);
+      }
+      for (let x = l; x <= r; x++) {
+        const y = at(x), u = (x - ter.x0) / G;
+        const bed = ter.def.beds.find(b => u >= b.l && u < b.r);
+        if (ter.works.motion.cells.some(c => x >= c.x0 && x < c.x1)) {
+          box(x, y, 1, 27, iron[1]); box(x, y, 1, 4, '#f0c777'); box(x, y + 6, 1, 8, iron[3]);
+          if (x % 24 === 0) a.bolt(x, y + 13);
+        } else if (bed?.kind === 'rotten') {
+          const k = Math.floor(x / 23), h = 32 + 7 * sin(k * 3.75);
+          box(x, y, 1, h + 11, '#261a1d'); box(x, y, 1, h, x % 23 ? worn[k % 3 ? 2 : 3] : worn[0]);
+          box(x, y, 1, 4, '#c99761'); box(x, y + 9 + 2 * sin(x / 8), 1, 3, '#332126');
+          if (x % 23 === 11) a.bolt(x, y + 12, iron);
+        } else {
+          const h = 17 + 6 * sin(x * 0.067) + 6 * sin(x * 0.31) + 3 * cos(1.35 * x);
+          // 深层断口沿层理交错。炉渣表面只在薄处透火，厚壳能遮住下面的红光。
+          const seam = 84 + 0.34 * (x % 91) + 11 * sin(x / 29) + 7 * cos(x / 8);
+          box(x, y, 1, 560, '#15151e');
+          box(x, y, 1, seam + 123 + 27 * cos(x / 33), '#211e29');
+          box(x, y, 1, seam + 63 + 11 * sin(x / 9), '#2b2430');
+          box(x, y, 1, seam + 18, '#1b1923');
+          if (bed) {
+            const ember = Math.max(0, 7 + 9 * cos(x / 31) + 6 * sin(x / 14));
+            box(x, y, 1, seam, '#261d26'); box(x, y, 1, h + 8, '#39303a');
+            box(x, y + h + 4, 1, ember * 1.8, '#842f24'); box(x, y + h + 4, 1, ember, '#c84d29');
+            box(x, y + h + 4, 1, ember * 0.26, '#f58d49'); box(x, y, 1, 3, '#af8670');
+          } else {
+            box(x, y, 1, 68 + h, '#2e2730'); box(x, y, 1, h + 3, '#54403b');
+            box(x, y, 1, 4, '#be916d');
+          }
+        }
+      }
+      for (let x = X(23) + 6; x < X(31); x += 13) {
+        const y = at(x), u = sin(x * 12.3);
+        const h = 22 + 9 * u;
+        oval(x, y + 48 + u * 12, 11 + 6 * u, h, '#211b25');
+        if (u > 0.35) rod(x, y + 1, x + 5, y + 20, 2, '#de5c30');
+      }
+      for (const q of ter.works.rigging.items) {
+        const { x, y, rail } = q;
+        if (x < l || x > r || q.landed) continue;
+        if (q.vy == null) {
+          beam(q.origin - 114, q.rest - 442, q.origin + 114, q.rest - 442, 28, iron);
+          a.plate(rail - 23, q.rest - 451, 46, 26, worn);
+          rod(rail, q.rest - 429, rail, y - 404, 14, iron[1]);
+          rod(rail, y - 406, x, y - 43, 8, iron[0]); rod(rail - 2, y - 406, x - 2, y - 43, 2, steel[4]);
+          a.wheel(x, y - 42, 12, 0.5, brass);
+        }
+        for (let j = -3; j <= 3; j++) oval(x + j * 12, y - 21, 12, 14 + 7 * cos(j * 8 + q.origin), '#12131b');
+        for (let j = 0; j < 64; j++) {
+          const v = 45 - j * 0.17;
+          box(x - v, y - 25 + j, v * 2, 1, j > 53 ? iron[1] : '#6e3828');
+        }
+        for (const d of [-1, 1]) {
+          beam(x, y - 41, x + d * 41, y - 19, 6, iron);
+          beam(x + d * 34, y - 23, x + d * 25, y + 35, 10, iron);
+          a.bolt(x + d * 34, y - 12, brass);
+        }
+        plate(x - 48, y - 25, 96, 12, brass); plate(x - 37, y + 27, 74, 11, iron);
+      }
+    }
+    // 上升的炉星只在炉坑附近密集，冷煤尘在外圈慢慢沉降。
+    for (let i = front ? 1 : 0; i < 136; i += 2) {
+      const hot = i % 4 < 2, x = hot ? X(23) + i * 2.83 + 28 * sin(i + t) : (i * 371 % 2600) - 660 + sin(t + i) * 26;
+      if (x < l || x > r) continue;
+      const y = hot ? at(x) + 23 - (i * 27 + 55 * t) % 380 : (i * 31 + t * 23) % 760;
+      box(x, y, 2, hot ? 3 : 2, hot ? '#ff9c4bb3' : '#130e16ad');
+    }
+  }
+  const scenes = { engine, artery, mooring, pithead }, decks = { engine: rams, artery: pipeline, mooring: skybridge, pithead: shaft };
   function make(id, s) { return scenes[id]?.(s); }
   function paint(a, ter, cam, t, front) { decks[ter.id]?.(a, ter, cam, t, front); }
   return { make, paint };
