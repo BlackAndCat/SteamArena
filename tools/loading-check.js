@@ -218,7 +218,7 @@ async function check({ release = false, query = '', stored = null, english, fail
         assert(!downloaded.includes('js/editor.js') && !downloaded.includes('js/battle-view.js'));
       }
       if (first && release && file === 'js/battle.js') {
-        for (const name of ['editor', 'medals', 'rules-text', 'crest-px', 'legs', 'terrain', 'terrain-art', 'terrain-scenes', 'story-dev', 'war-audio']) {
+        for (const name of ['editor', 'medals', 'rules-text', 'crest-px', 'legs', 'terrain', 'terrain-art', 'terrain-scenes', 'stage-scenes', 'story-dev', 'war-audio']) {
           assert(!downloaded.includes('js/' + name + '.js'), '首访序战不应与车间、腿式画法及分段地形争用下载带宽');
         }
         // 序战的手势提示和散布讲解仍会查教学配置，必须随战斗脚本一起到达。
@@ -373,6 +373,7 @@ function checkEmblem() {
   await check({ first: true, legacyCSS: true });
   await check({ first: true, release: true, stored: 'en', english: true });
   await check({ release: true, retry: 'js/battle-view.js' });
+  await check({ first: true, release: true, retry: 'js/stage-scenes.js' });
   await check({ release: true, query: '?lang=en', english: true });
   await check({ query: '?lang=zh-CN', stored: 'en' });
   await check({ stored: 'en', english: true });

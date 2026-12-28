@@ -3,6 +3,7 @@
 'use strict';
 const fs = require('fs'), vm = require('vm'), assert = require('assert'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '../js/scenes.js'), 'utf8');
+const stages = fs.readFileSync(path.join(__dirname, '../js/stage-scenes.js'), 'utf8');
 // 正式抽座使用独立种子。重开同一轮也要换座、变人数，常规赛仍保留固定满场。
 const seats = vm.runInNewContext(src.match(/const rng = .*;/)[0] + '\n' +
   src.slice(src.indexOf('    function standSeats('), src.indexOf('    function buildStands(')) + '\nstandSeats', { TW: 1248 });
@@ -82,10 +83,13 @@ function frame(name, z = 1, camx = 0, oy = 0, time = 0) {
     sprite: () => texture('crowd'), t: weather, wk: 'sun', SH: '#111', IN: null,
     smoke: marker('smoke'), sails: marker('sails'), sheet: marker('sheet'),
   };
-  const start = src.indexOf('    S.back =', src.indexOf('function build' + name));
-  const end = src.indexOf('    S.front =', start);
+  const builders = name === 'Qual' ? src : stages;
+  const build = builders.indexOf('function build' + name);
+  assert(build >= 0, '缺少场景构造器 ' + name);
+  const start = builders.indexOf('    S.back =', build);
+  const end = builders.indexOf('    S.front =', start);
   const stands = name === 'Qual' ? src.slice(src.indexOf('    S.drawStands ='), src.indexOf('    S.floor =', src.indexOf('    S.drawStands ='))) : '';
-  vm.runInNewContext(helpers + stands + src.slice(start, end), ctx);
+  vm.runInNewContext(helpers + stands + builders.slice(start, end), ctx);
   S.back(g, 1280 / z, 720 / z, oy, camx, time);
   const animalStart = src.indexOf('  function animalBack('), animalEnd = src.indexOf('  // ---------- 每帧的采样', animalStart);
   vm.runInNewContext(src.slice(animalStart, animalEnd) + `\nanimalBack('${name.toLowerCase()}', S, g, 1280 / S.skyZoom, ${oy}, ${camx}, ${time});`, ctx);
@@ -244,6 +248,10 @@ function prepare(before) {
   assert(!arena.sparse);
   for (const key of ['horizon', 'far', 'bank', 'mid2']) assert(arena[key]._pano4);
   const count = canvases;
+  // 其他场地可以迟到，但接入时不能覆盖已预热的赛场，也不能提前生成额外的画布。
+  vm.runInContext(stages, context);
+  assert.strictEqual(SA.Scenes, scene);
+  assert.equal(scene.looks('waste').length, 3);
   assert.equal(scene.get('qual'), arena);
   scene.prepareSide('qual');
   assert.equal(canvases, count);

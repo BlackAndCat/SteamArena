@@ -335,3 +335,4 @@ SA.BUILD_VIS += '+duel-flat'; // 序战履带与平地先开战，作者改装�
 SA.BUILD_VIS += '+title-scene'; // 标题和徽记先到，剧情分镜随正式读档加载。
 SA.BUILD_VIS += '+ground-spray'; // 分段地面的小弹命中沿真实坡面溅起对应材质的碎屑。
 SA.BUILD_VIS += '+board-prints'; // 名单和对决海报复用本轮车图，按行裁出透明边。
+SA.BUILD_VIS += '+duel-scenes'; // 先下载伦敦序战和共用画笔，其他场地随后接入同一套场景缓存。
