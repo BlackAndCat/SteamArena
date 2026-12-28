@@ -422,11 +422,11 @@ SA.TerrainArt = (() => {
 
   // 铁道的枕木和两条钢轨咬在同一段纵梁上，桥腹透空。仓顶则用铆接肋板包住设备层。
   // 主支座每四跨落地一次，不随镜头重新排布，倾斜段同样保留竖直吊杆和斜撑。
-  function deckColumn(lx, x, top, H, put, rail, girder, clock) {
+  function deckColumn(lx, x, top, H, put, rail, girder) {
     const u = x % 96, joint = Math.min(u, 96 - u), pier = Math.abs((x + 96) % 384 - 192);
     const iron = ['#14161e', '#1c222c', '#303843', '#47505b', '#666864', '#988973', '#c9aa77', '#f2d396'];
     const rust = ['#20191b', '#302024', '#50302b', '#754132', '#995735', '#b67640', '#d49f60', '#f2cb8a'];
-    const p = rail || clock ? iron : rust;
+    const p = rail ? iron : rust;
     const bar = (a, b, c) => { for (let d = a; d <= b; d++) put(lx, top + d, c); };
     if (rail) {
       // 轨背、枕木和轨扣分开受光，近轨的磨亮边压准履带触点。缺口处随实际高程断下去。
@@ -457,7 +457,7 @@ SA.TerrainArt = (() => {
     bar(1, 22, p[1]); bar(4, 16, p[3]); bar(4, 5, p[5]); bar(18, 19, p[4]);
     if (joint < 9) bar(2, 21, p[joint > 6 ? 2 : 4]);
     if (x % 12 < 2) { bar(8, 10, p[1]); bar(8, 8, p[6]); }
-    if (!rail && !clock) {
+    if (!rail) {
       // 深处的百叶和铜管衬在梁架后，管线在交叉钢板的空隙间露出。
       bar(23, H - top - 1, '#1b171c');
       for (let y = 34; y < 168; y += 33) {
@@ -723,10 +723,11 @@ SA.TerrainArt = (() => {
           const material = o.materialAt?.(x) || 'dirt';
           if (o.relief) {
             if (o.vaultAt) cliffColumn(lx, x, Math.round(o.vaultAt(x)), H, put, limestone, true);
-            if (o.relief === 'tower') SA.TerrainLondonArt.ashlar(lx, x, top, H, put, gy, hash);
-            else if (o.relief === 'railway' || o.relief === 'hoist' || o.relief === 'clock') {
+            if (o.relief === 'tower') SA.TerrainLondonArt.ashlar(lx, x, top, H, put, gy);
+            else if (o.relief === 'clock') SA.TerrainLondonArt.deck(lx, x, top, H, put);
+            else if (o.relief === 'railway' || o.relief === 'hoist') {
               const l = x - x % 96, h = gy(l) + (gy(l + 96) - gy(l)) * (x - l) / 96;
-              deckColumn(lx, x, top, H, put, o.relief === 'railway', Math.round(Math.max(top - 7, h)), o.relief === 'clock');
+              deckColumn(lx, x, top, H, put, o.relief === 'railway', Math.round(Math.max(top - 7, h)));
             }
             else if (o.relief === 'parade' || o.relief === 'cutwater') {
               masonry(lx, x, top, H, put, o.relief === 'parade');
