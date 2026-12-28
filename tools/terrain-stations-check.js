@@ -161,4 +161,101 @@ function approach() {
   }
 }
 approach();
+
+// 维修只补缺损量；满车不白白消耗储备，断索后的落物按命中的上装结算一次。
+function repair() {
+  for (const quad of [false, true]) {
+    const { q, p, b } = setup('hoist', 1180, 1650, quad);
+    d.step(2);
+    assert(!q.owner && !q.progress);
+    const intact = health(p), damaged = [];
+    SA.V.each(p.v, c => { if (c.id === 'boiler' || c.id === 'mortar') { c.hp -= 31; damaged.push(c); } });
+    d.step(1);
+    assert(q.weld && q.progress > 0 && health(p) === intact - 62);
+    d.step(1);
+    assert(q.owner === p && health(p) === intact && damaged.every(c => c.hp === c.max));
+    assert(!q.weld && q.ready > b.t);
+    for (const escape of [true, false]) {
+      const { b, q, w, p, e } = setup('hoist', escape ? 1274.52 : 1179.52, 1650, quad);
+      SA.V.each(p.v, c => { if (c.id === 'boiler') c.hp -= 74; });
+      const hp = health(p);
+      d.step(0.6);
+      assert(q.claim === p);
+      strike(w, e, q.cable);
+      assert(q.dead && !q.claim && !q.weld);
+      b.replayDriver = s => { if (s === p && escape) s.dir = 1; };
+      d.step(0.22);
+      assert(!q.fall.landed && health(p) === hp && q.fall.y > q.body.y1);
+      d.step(1.4);
+      assert(q.fall.landed && !q.owner && !!q.fall.struck !== escape);
+      assert(escape ? health(p) === hp : health(p) < hp - 60);
+    }
+  }
+}
+repair();
+
+// 油罐着火后进站补水。底座破裂时另开一局，核对冲坑、漫水方向、真实涉水和局间复原。
+function crane() {
+  const travel = [];
+  for (const quad of [false, true]) {
+    const b = start('railway', vehicle(env, quad, true), rig()), w = b.ter.works;
+    const st = w.stations, [q, oil] = st.items, s = b.p, vents = s.ventCharges;
+    d.place('p', q.x + 20); d.place('e', 1560);
+    s.water = 0; s.heat = s.heatMax * 0.44;
+    d.step(0.1);
+    strike(w, b.e, oil.body, 'cannon_heavy');
+    d.step(0.22);
+    assert(oil.dead && st.fires.some(f => f.s === s));
+    d.step(1.28);
+    assert(q.owner === s && !st.fires.length && s.water > s.waterMax * 0.97 && s.heat < s.heatMax * 0.03);
+    assert.equal(s.ventCharges, vents);
+    const x = (q.body.x0 + q.body.x1) / 2, road = b.ter.at(x);
+    strike(w, b.e, q.body, 'cannon_heavy');
+    assert(q.dead && w.water.pools.length === 1 && b.ter.at(x) > road);
+    d.step(0.1);
+    assert(q.spill.pool.x0 < x && q.spill.pool.x1 > x && q.spill.pool.x1 < s.pivX);
+    d.step(1.6);
+    assert(q.spill.full && s.wet > 20 && !s.dead && !s.submerged);
+    travel.push(w.water.travel(s, 100));
+  }
+  assert(travel[1] > travel[0] + 22);
+  assert.equal(setup('railway').w.water.pools.length, 0);
+}
+crane();
+
+// 同车同时装两门炮，自动装弹机不应跟着船员加速。灭火仅加快可接触的火焰，不消白汽。
+function tea() {
+  const v = rig(false);
+  v.side[8][9] = SA.newCell('autoloader', 1);
+  const b = start('ford', v, rig()), s = b.p, st = b.ter.works.stations;
+  const [manual, auto] = ['mortar', 'cannon_s'].map(id => s.weapons.find(w => w.cell.id === id));
+  assert(!manual.autoloaded && auto.autoloaded);
+  const x = st.items[0].x + 17;
+  d.place('p', x); d.place('e', 1680);
+  const hp = health(s);
+  SA.V.each(s.v, c => { if (c.id === 'boiler') c.hp -= 45; });
+  d.step(0.1);
+  s.timers[manual.key] = s.timers[auto.key] = 28;
+  function rates() {
+    const a = s.timers[manual.key], b = s.timers[auto.key];
+    d.step(0.3);
+    return [(a - s.timers[manual.key]) / 0.3, (b - s.timers[auto.key]) / 0.3];
+  }
+  const low = rates();
+  d.step(0.6);
+  assert(st.items[0].owner === s && s.crewOffset > 0);
+  const flame = { kind: 'flame', x: x + 46, y: b.ter.at(x + 46) - 48, rx: 96, ry: 70, from: b.e,
+    life: 4, density: 0.3, heatRate: 180, vx: 0 };
+  const steam = { ...flame, kind: 'steam' };
+  b.mists = [flame, steam];
+  const high = rates();
+  assert(high[0] > low[0] * 1.65 && Math.abs(high[1] - low[1]) < 0.001);
+  d.step(1);
+  assert(flame.life <= 0 && steam.life > 2.5 && health(s) > hp - 45 && s.patch);
+  d.step(8);
+  const fixed = health(s), offset = s.crewOffset, end = rates();
+  assert.equal(s.crewOffset, offset);
+  assert(Math.abs(end[0] - low[0]) < 0.001 && health(s) === fixed && fixed < hp);
+}
+tea();
 console.log('争夺地标实测通过');

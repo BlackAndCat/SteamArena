@@ -83,7 +83,7 @@ SA.TerrainWorks = (() => {
       gates.push({ ...spec, pieces, shutter, x, floor, travel: floor - pieces[0].rest, down: 0 });
     }
     const flood = def.flood && SA.TerrainWater.pressure(ter, water, api, signal, { hang, remove, gates });
-    const stations = def.stations && SA.TerrainStations.create(ter, api, { add, remove, hurt, exposed, blast, signal, climate });
+    const stations = def.stations && SA.TerrainStations.create(ter, api, { add, remove, hurt, exposed, blast, signal, climate, water });
 
     // 长阶的滚落物与钟楼的摆锤只在各自场内存在。木扣沿用本局实体，钟摆不登记为可破坏掩体。
     const stairs = def.stairs && SA.TerrainLondon.stairs(ter, api, signal);
@@ -339,7 +339,7 @@ SA.TerrainWorks = (() => {
           const force = s.mass * (s.rams ? 1.7 : 1) * (dt * 23 + (first ? 0.175 * Math.abs(s.vx) : 0));
           p.touch = now + 0.14;
           // 顶推作用在整道岩根，和炮击逐柱凿开缺口不同。按同一组传力，避免窄柱叠出数十秒堵车。
-          // 炮座和电报塔的落地柱可顶断。整件共享耐久，不能让车钻进柱内继续隔墙对推。
+          // 炮座的落地柱可顶断，路旁的架空设施可从下方通过。整件共享耐久，不能让车钻进柱内继续隔墙对推。
           if (p.footing) stations.hit(p, s, force);
           else if (p.tier === 3) {
             for (const q of solids.filter(q => q.key === p.key)) fracture(q, force);

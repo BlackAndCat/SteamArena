@@ -191,10 +191,140 @@ SA.TerrainStationArt = (() => {
       box(u, v, 6, 6, steel[0]); box(u + 1, v + 1, 3, 2, steel[3]);
     }
   }
-  const render = { oven: furnace, oil, battery, telegraph, coal };
+
+  // 维修架两端的脚座各自贴合坡面。卷扬机悬一摞备板，左侧的铆接炉向焊臂送汽。
+  function derrick(a, q, t) {
+    const { x, y, weld, fall } = q, { plate, beam, box, wheel, rod } = a;
+    for (const d of [-1, 1]) {
+      const u = x + d * 98, ground = q.floor(u);
+      plate(u - 9, y - 294, 18, ground - y + 292, paint);
+      plate(u - 21, ground - 21, 42, 22, steel);
+      beam(u, y - 198, x + d * 35, y - 291, 14, paint);
+      for (let j = 0; j < 3; j++) plate(u - 12, y - 245 + j * 86, 24, 9, brass);
+    }
+    plate(x - 118, y - 307, 236, 20, paint);
+    plate(x - 32, y - 300, 64, 18, rust);
+    wheel(x, y - 292, 18, q.progress * 5, brass, 13);
+    const left = q.floor(x - 98);
+    plate(x - 123, left - 118, 19, 66, steel);
+    plate(x - 128, left - 67, 54, 61, rust); plate(x - 133, left - 71, 64, 10, steel);
+    box(x - 120, left - 48, 38, 26, steel[0]);
+    for (let i = 0; i < 5; i++) {
+      const h = (weld ? 17 : 7) + 4 * sin(t * 10 + i);
+      box(x - 117 + 7 * i, left - 24 - h, 5, h, weld ? '#ffbb50' : '#b34728');
+    }
+    if (weld) SA.TerrainMachinery.plume(a, x - 113, left - 120, t, 70, 16, 22, '#c9bba3');
+    if (q.dead) {
+      a.chain(x, y - 278, y - 263);
+      if (!fall) return;
+    } else {
+      a.chain(x, y - 278, y - 235);
+      for (const d of [-1, 1]) rod(x, y - 247, x + 39 * d, y - 234, 4, steel[0]);
+      wheel(x, y - 243, 10, 0, brass);
+    }
+    const base = fall ? (fall.landed ? y : fall.y) : q.body.y1;
+    for (let i = 0; i < 3; i++) plate(x - 54 + 2 * i, base - 8 * (i + 1), 108 - 2 * i, 9, steel);
+    for (const d of [-1, 1]) plate(x + d * 36 - 6, base - 26, 12, 27, rust);
+  }
+
+  // 车前只叠窄钳口与飞溅的焊花，不让龙门的立柱盖住驾驶舱。
+  function rivet(a, q, t) {
+    const { x, y } = q.weld, u = q.x - 97, v = q.y - 123;
+    const elbow = (u + x) / 2 + 12, high = Math.min(y, v) - 45 + 3 * sin(13 * t);
+    a.beam(u, v, elbow, high, 13, steel); a.beam(elbow, high, x, y - 6, 9, brass);
+    a.wheel(u, v, 13, q.progress, brass); a.wheel(elbow, high, 10, -q.progress, rust);
+    a.rod(x, y - 9, x, y, 5, steel[0]); sparks(a, x, y, t, 0.81);
+    a.box(x - 3, y - 4, 7, 6, sin(50 * t) > 0 ? '#fff6c3' : '#ff9b3f');
+  }
+
+  // 铸铁水鹤的鹅颈下接活动软管。开阀时让出车顶，破裂后水流从真正的基座缺口喷出。
+  function crane(a, q, t) {
+    const { x, y } = q, { plate, rod, beam, wheel, box, oval } = a, u = x - 69;
+    plate(u - 31, y - 15, 62, 16, steel);
+    if (q.dead) {
+      plate(u - 16, y - 25, 32, 14, paint);
+      const age = t - q.broken;
+      if (age > 2.2) return;
+      for (let j = 0; j < 82; j++) {
+        const time = age - j * 0.017, v = 365 * (1 - j / 98);
+        if (time < 0 || time > 0.81) continue;
+        const dx = (j % 2 ? 1 : -1) * (0.32 + 0.28 * sin(7 * j)) * v;
+        const h = y - 18 - time * v + time * time * 470;
+        if (h < q.spill.pool.y) box(u + dx * time, h, 5, 8, j % 3 ? '#b1d4cfcc' : '#f1f8e9');
+      }
+      return;
+    }
+    const age = t - q.used, open = age < 0.87, angle = Math.min(1, q.progress + (open ? 1 : 0));
+    plate(u - 14, y - 195, 28, 181, paint);
+    plate(u - 21, y - 61, 42, 54, steel);
+    for (const z of [57, 137, 185]) plate(u - 19, y - z, 38, 10, brass);
+    wheel(u, y - 33, 15, angle * 2.8, rust);
+    beam(u, y - 124, x + 9, y - 196, 9, brass);
+    const h = y - 210, outlet = x + 35, throat = h + 34 - 13 * angle;
+    for (const [w, color] of [[22, paint[0]], [17, paint[2]], [7, paint[3]]]) {
+      rod(u, h + 23, u + 12, h, w, color);
+      rod(u + 12, h, outlet - 15, h, w, color);
+      rod(outlet - 15, h, outlet, h + 16, w, color);
+      rod(outlet, h + 16, outlet, throat, w, color);
+    }
+    for (const X of [u + 19, outlet - 28]) plate(X - 5, h - 14, 10, 28, brass);
+    for (let i = 0; i < 5; i++) plate(outlet - 10, throat - 1 + 5 * i, 20, 7, steel);
+    plate(outlet - 15, throat + 22, 30, 9, brass);
+    if (open) {
+      for (let j = 0; j < 18; j++) {
+        const v = (j / 18 + t * 3) % 1;
+        box(outlet + sin(j * 7) * (6 + v * 11), throat + 29 + v * v * 128, 4, 9 + 16 * v,
+          j % 3 ? '#75b0bacc' : '#eef7e7');
+      }
+      SA.TerrainMachinery.plume(a, q.owner.pivX, y - 85, t, 95, 42, 20);
+    } else {
+      const f = (1.2 * t) % 1;
+      oval(outlet, throat + 29 + 132 * f * f, 2, 3, '#c8e2d5');
+    }
+  }
+
+  // 两只木轮分别压在砾脊上。炉膛、侧把、腹部压花和开盖的白汽构成一辆可辨认的野战茶炊车。
+  function tea(a, q, t) {
+    const { x, y } = q, { plate, beam, wheel, box, oval, rod } = a, age = t - q.used;
+    const red = ['#261e20', '#492627', '#743328', '#a1442f', '#cb7143', '#edc68a'];
+    for (const d of [-1, 1]) {
+      const h = q.floor(x + d * 27);
+      beam(x, y - 21, x + d * 27, h - 14, 7, wood);
+      wheel(x + d * 27, h - 14, 14, 0, wood);
+    }
+    plate(x - 44, y - 32, 88, 11, wood);
+    if (q.dead) return;
+    const open = age < 1.17 ? Math.sin(age / 1.17 * Math.PI) : q.progress * 0.34;
+    plate(x - 33, y - 53, 66, 24, red);
+    box(x - 12, y - 46, 24, 11, steel[0]);
+    for (let i = -2; i <= 2; i++) box(x + 4 * i - 1, y - 43, 3, 6, i % 2 ? '#ce542a' : '#ffd76f');
+    for (const d of [-1, 1]) {
+      const u = x + d * 35;
+      beam(x + d * 14, y - 57, u, y - 79, 6, brass);
+      beam(x + d * 12, y - 91, u, y - 88, 6, brass);
+      plate(u - 5, y - 96, 10, 22, wood);
+    }
+    for (const [dx, rx, col] of [[0, 25, 0], [0, 23, 2], [-4, 17, 3], [-12, 6, 4], [-16, 2, 5]])
+      oval(x + dx, y - 76, rx, 14 + rx * 0.43, brass[col]);
+    for (const z of [59, 95]) plate(x - 24, y - z, 48, 8, brass);
+    // 皇冠直接錾在弧面上，随着釜腹的高光明暗变化。
+    oval(x, y - 74, 13, 13, red[1]); oval(x, y - 74, 11, 11, red[2]);
+    for (const d of [-1, 0, 1]) {
+      const h = y - (d ? 78 : 81);
+      rod(x + d * 7, h, x + d * 5, y - 72, 3, brass[4]);
+      oval(x + d * 7, h, 1, 1, brass[5]);
+    }
+    box(x - 6, y - 71, 13, 3, brass[4]);
+    const lid = y - 98 - 10 * open;
+    oval(x, lid, 21, 7, brass[3]); plate(x - 24, lid, 48, 6, brass);
+    oval(x, lid - 9, 5, 5, wood[1]); oval(x - 1, lid - 10, 3, 3, wood[4]);
+    SA.TerrainMachinery.plume(a, x + 13, y - 98, t, 46 + open * 63, 9 + open * 22, 17, '#f4e5c7', 7);
+  }
+  const render = { oven: furnace, oil, battery, telegraph, coal, derrick, crane, tea };
   function draw(a, stations, t, front) {
     if (!front) for (const q of stations.items) render[q.kind](a, q, t);
     if (!front) return;
+    for (const q of stations.items) if (q.weld) rivet(a, q, t);
     for (const q of stations.items) if (q.exhaust && t < q.owner.coalUntil) {
       const { x, y } = q.exhaust;
       fire(a, x, y, t, 1.22);
@@ -202,6 +332,7 @@ SA.TerrainStationArt = (() => {
     }
     for (const p of stations.fires) if (p.x != null) fire(a, p.x, p.y + 6, t, 0.81);
     for (const s of stations.cars) {
+      if (s.patch && t - s.patch.at < 0.17) sparks(a, s.patch.x, s.patch.y, t, 0.44);
       const m = s.hotFlash;
       if (!m || t - m.t > 0.19) continue;
       for (let i = 0; i < 16; i++) {

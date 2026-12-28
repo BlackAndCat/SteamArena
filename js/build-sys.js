@@ -277,3 +277,4 @@ SA.BUILD_SYS += '+pithead'; // 矿井错相货台与断索惯性落斗，带动�
 SA.BUILD_SYS += '+express'; // 装甲列车七节车顶、松煤、热盖与限高横梁。
 SA.BUILD_SYS += '+channel'; // 全程封顶、承压窗、可击破密封箍、间歇推流、集水槽与双气密闸。
 SA.BUILD_SYS += '+stations1'; // 地标共用争夺、红铁弹、要塞巨炮、电报炮群和过载煤斗。
+SA.BUILD_SYS += '+stations2'; // 吊臂焊补与落板、加水鹤泄水、茶炊车乘员效率。

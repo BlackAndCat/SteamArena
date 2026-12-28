@@ -3656,6 +3656,8 @@ SA.Battle = (() => {
       s.timers[w.key] -= dt * effReloadPower;
       loading.push(w);
     }
+    // 士气只加速乘员亲手送弹与协助，自动装弹机仍按动力独立运转。
+    const crewPower = s.teaUntil > B.t ? effReloadPower * 1.7 : effReloadPower;
     const crewWaiting = waiting.filter(w => !w.autoloaded);
     for (let i = 0; i < crew.loaders && crewWaiting.length; i++) {
       let best = -1, chosen = -1, ties = 0;
@@ -3665,11 +3667,11 @@ SA.Battle = (() => {
         else if (progress === best && random() < 1 / ++ties) chosen = j;
       }
       const [w] = crewWaiting.splice(chosen, 1);
-      s.timers[w.key] -= dt * effReloadPower;
+      s.timers[w.key] -= dt * crewPower;
       loading.push(w);
     }
     const crewLoading = loading.filter(w => !w.autoloaded);
-    for (let i = 0; i < Math.min(crew.loaders - crewLoading.length, crewLoading.length); i++) s.timers[crewLoading[i].key] -= dt * effReloadPower * crew.assistRate;
+    for (let i = 0; i < Math.min(crew.loaders - crewLoading.length, crewLoading.length); i++) s.timers[crewLoading[i].key] -= dt * crewPower * crew.assistRate;
     // 画面只读取此帧在装弹或协助的实际人数，不干预驾驶员分配和装填计时。
     s.loadingCrew = s.reloadPower > 0 ? Math.min(crew.loaders, crewLoading.length * 2) : 0;
     const again = rnd(T.SALVO_FACTOR_MIN, T.SALVO_FACTOR_MAX);

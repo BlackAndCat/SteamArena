@@ -2911,7 +2911,9 @@ SA.BattleView.create = function createBattleView(api) {
 
     // 第 2 层：车。车会跟着坡度连续倾斜，在世界像素里最近邻旋转会让像素行断成台阶、每帧还跳来跳去（撕裂 / 闪烁），
     // 所以车直接画在设备分辨率上：车身画布先整数倍最近邻放大，再带着旋转双线性画上去 —— 像素块大小一致，斜边平滑不抖
-    const opts = (s, key, extra) => ({ key, t, loadingCrew: !B.ending && effectsOn() ? s.loadingCrew : 0, scoop: s.scoop, occ: B.trial?.originalView ? null : s.occ, heat: s.heat / s.heatMax, water: s.water / Math.max(1, s.waterMax), dyn: s.anim, elev: s.elev, punch: s.punch, tetherCell: harpoonOut(s), store: s.storeMax > 0 ? s.store / s.storeMax : 0, moving: s.moving, speed: Math.abs(s.vx), gnd: s.gnd, crouch: s.crouch || 0, air: (s.airDuration || 0) > 0, tuck: s.tuck || 0, ...extra });
+    const opts = (s, key, extra) => ({ key, t,
+      crewOffset: s.crewOffset || 0, brisk: !B.ending && effectsOn() && s.teaUntil > B.t,
+      loadingCrew: !B.ending && effectsOn() ? s.loadingCrew : 0, scoop: s.scoop, occ: B.trial?.originalView ? null : s.occ, heat: s.heat / s.heatMax, water: s.water / Math.max(1, s.waterMax), dyn: s.anim, elev: s.elev, punch: s.punch, tetherCell: harpoonOut(s), store: s.storeMax > 0 ? s.store / s.storeMax : 0, moving: s.moving, speed: Math.abs(s.vx), gnd: s.gnd, crouch: s.crouch || 0, air: (s.airDuration || 0) > 0, tuck: s.tuck || 0, ...extra });
     const held = feel.breach?.layers[feel.breach.index];
     let enemyCanvas = null;
     dg.setTransform(Z, 0, 0, Z, (shx - cam.x) * Z, (shy - cam.y) * Z);

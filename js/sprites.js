@@ -4516,7 +4516,7 @@ SA.SPR = (() => {
           loadingCrew -= mo.loading;
           cockpitCrew(g, cell.id, x, y, mo, veh, o);
         }
-        if (cell.id === 'boiler_l') bigStoker(g, x, y, mo);
+        if (cell.id === 'boiler_l') bigStoker(g, x, y, mo, o.crewOffset);
         weaponFx(g, cell.id, x, y, mo);
         if (cell.id !== 'quad' && cell.id !== 'biped') scaled(g, x, y, cell.id, (xx, yy) => damage(xx, yy, cell.hp / (cell.max || SA.mod(cell).hp), r * 8 + c));   // 四足的格子大半是腿间空地，裂纹会画在空中
         if (hinged) g.restore();
@@ -4563,18 +4563,21 @@ SA.SPR = (() => {
     if (!A) return;
     const main = o.pilot ? (typeof o.pilot === 'string' ? SA.Coal && (SA.Coal.byName[o.pilot] || SA.Coal.crew(o.pilot)) : o.pilot) : SA.Coal && SA.Coal.pilotOf(veh);
     const st = SA.stageOf(id, mo.mt || 1), seed = mo.seed || 0;
+    // 只快进舱内动作，轮组和炮闩保持战斗时钟。结束时保留已经走过的相位。
+    const crewTime = (o.t || 0) + (o.crewOffset || 0);
     let i = 0;
     const row = (seats) => {
       if (!SA.Coal) return;
       g.save(); g.beginPath(); g.rect(x + A.win[0], y + A.win[1], A.win[2], A.win[3]); g.clip();
       for (const [sx, sy] of seats) {
         const ch = i === 0 ? main : SA.Coal.crew(`${veh && veh.name}-${i}`);
-        const f = ((Math.floor((o.t || 0) * 1.5 + seed + i) % 4) + 4) % 4, bob = f === 1 || f === 2 ? 1 : 0;
+        const f = ((Math.floor(crewTime * 1.5 + seed + i) % 4) + 4) % 4, bob = f === 1 || f === 2 ? 1 : 0;
         // 每人错开半拍，俯身送弹时铜色弹托沿舱窗滑动，松手后回到原先的坐姿。
         const busy = !o.crewExpr && i < mo.loading;
-        const push = busy ? Math.round(1.5 - 1.5 * Math.cos(13 * o.t + seed + i * 2.4)) : 0;
-        const lean = busy ? push - 1 : 0;
-        g.drawImage(SA.Coal.mini(ch, { blink: !busy && !o.crewExpr && f === 3 && (seed + i) % 2 === 0, expr: o.crewExpr, st }), x + sx - 5 + lean, y + sy - 6 + (busy ? push : o.crewExpr === 'sad' ? 1 : bob));
+        const push = busy ? Math.round(1.5 - 1.5 * Math.cos(13 * crewTime + seed + i * 2.4)) : 0;
+        const stride = o.brisk && !o.crewExpr ? Math.round(3 * Math.sin(5 * crewTime + seed + 1.9 * i)) : 0;
+        const lean = (busy ? push - 1 : 0) + stride;
+        g.drawImage(SA.Coal.mini(ch, { blink: !busy && !o.crewExpr && f === 3 && (seed + i) % 2 === 0, expr: o.crewExpr, st }), x + sx - 5 + lean, y + sy - 6 - (Math.abs(stride) === 2 ? 1 : 0) + (busy ? push : o.crewExpr === 'sad' ? 1 : bob));
         if (busy) {
           g.fillStyle = P.brass[1]; g.fillRect(x + sx + lean, y + sy + 3, 5, 3);
           g.fillStyle = P.brass[3]; g.fillRect(x + sx + lean + 1, y + sy + 3, 3, 1);
@@ -4589,10 +4592,10 @@ SA.SPR = (() => {
   }
 
   // 大锅炉的司炉小工：画在材质处理之后，颜色不被换掉；一铲 60 拍（约 3.6 秒）
-  function bigStoker(g, x, y, mo) {
+  function bigStoker(g, x, y, mo, offset = 0) {
     if (!SA.Coal) return;
     const mini = SA.Coal.mini(SA.Coal.crew('司炉小工'), { st: SA.stageOf('boiler_l', mo.mt || 1) });
-    BIG.stoker(g, x, y, { t: (mo.t || 0) * 16.7 + (mo.seed || 0) * 7 }, mini); ctx = g;
+    BIG.stoker(g, x, y, { t: ((mo.t || 0) + offset) * 16.7 + (mo.seed || 0) * 7 }, mini); ctx = g;
   }
 
   // 火箭架的齐射节奏：战斗里只有「开了第几发」（feed），这里按时间记一轮：0.9 秒打完 → 空 3 秒 → 2 秒里一枚枚装回

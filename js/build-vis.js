@@ -363,3 +363,4 @@ SA.BUILD_VIS += '+channel'; // 海底铸铁拱环、铜框舷窗、鲸影和泄�
 SA.BUILD_VIS += '+side-ground'; // 统一接地侧影，破口不露管线，冰水和喷流从真实断面起画。
 SA.BUILD_VIS += '+stations1'; // 炉门火屑、斜台青铜炮、信号臂与料斗。
 SA.BUILD_VIS += '+landmark-depth'; // 承重冰留白沿，断冰露暗水。地标退到实车与活动机关之后。
+SA.BUILD_VIS += '+stations2'; // 吊臂钢缆与焊钳、铸铁水鹤、茶炊和舱内乘员。
