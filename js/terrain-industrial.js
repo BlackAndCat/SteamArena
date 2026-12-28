@@ -260,7 +260,194 @@ SA.TerrainIndustrial = (() => {
       if (x % 16 === 0) box(x, v + 9, 3, 3, iron[5]);
     }
   }
-  const scenes = { engine, artery }, decks = { engine: rams, artery: pipeline };
+  // 硬式飞艇侧影。沿龙骨计算每一站的肋圈截面，同一张蒙皮、吊舱与尾舵贴图供不同距离的船复用。
+  function airship() {
+    const c = document.createElement('canvas'); c.width = 820; c.height = 312;
+    const a = pen(c.getContext('2d')), { box, rod, oval } = a;
+    const linen = ['#514949','#77665b','#99836b','#b7a383','#d5c39f','#e7d9b6','#ffe9b3'];
+    const radius = x => 115 * Math.sqrt(Math.max(0, 1 - ((x - 386) / 374) ** 2)) * (0.73 + x / 1310);
+    for (const d of [-1, 1]) {
+      for (let x = 49; x <= 190; x++) {
+        const h = Math.min(128, 34 + (x - 49) * 3, 180 - (x - 64) * 0.92);
+        box(x, 139, 1, d * h, x < 80 ? '#894937' : linen[3]);
+        if (x % 12 === 0) box(x, 139, 1, d * h, linen[1]);
+      }
+      rod(86, 139 + d * 127, 204, 139 + d * 58, 5, linen[1]);
+    }
+    for (let x = 13; x < 760; x++) {
+      const r = radius(x), y = 139 - r;
+      box(x, y - 2, 1, r * 2 + 4, linen[0]);
+      let v = y;
+      for (const [j, m] of [[3,-0.86],[5,-0.64],[4,-0.37],[3,0.12],[2,0.46],[1,0.78],[0,1]]) {
+        const end = 139 + r * m;
+        box(x, v, 1, end - v + 1, linen[j]); box(x, end - 1, 1, 2, linen[Math.max(0, j - 1)]); v = end;
+      }
+      if (x > 642 && x < 674 || x > 114 && x < 129) box(x, y, 1, 2 * r, '#91442f91');
+    }
+    for (let j = 1; j < 27; j++) {
+      const x = 386 - 374 * cos(j * PI / 27), h = radius(x);
+      for (let y = -h; y < h; y++) {
+        const dx = (x - 386) * 0.023 * (1 - y * y / (h * h));
+        box(x + dx, 139 + y, 2, 1, '#4439417d'); box(x + dx + 2, 139 + y, 1, 1, '#f3d09a60');
+      }
+    }
+    for (let x = 182; x < 665; x += 38) {
+      rod(x, 139 + radius(x), x + (x < 410 ? 57 : -54), 271, 2, iron[1]);
+      rod(x, 139 + radius(x), x + (x < 410 ? 96 : -93), 263, 1, iron[3]);
+    }
+    a.beam(200, 265, 652, 265, 10, worn); a.plate(302, 264, 244, 20, iron);
+    a.plate(473, 275, 61, 23, worn); a.plate(225, 261, 50, 14, iron);
+    for (let i = 0; i < 20; i++) box(309 + i * 12, 268, 8, 8, i % 4 ? '#f5cc80' : '#533d38');
+    for (const x of [202, 593]) {
+      oval(x, 252, 42, 13, iron[1]); oval(x, 249, 29, 7, worn[3]);
+      rod(x - 39, 222, x - 45, 288, 5, iron[1]); a.bolt(x - 42, 252);
+    }
+    rod(718, 139, 794, 139, 5, iron[1]); oval(756, 139, 11, 19, worn[2]);
+    return c;
+  }
+  function mooring(s) {
+    const { back: b, near: n, width, rnd, mix } = s, ship = airship();
+    function draw() {
+      for (let y = 0; y < 570; y += 4) {
+        const color = mix('#466682', '#f5e1be', Math.min(1, y / 540));
+        s.skyBand.box(0, y, 1, 4, color); b.box(0, y, width, 4, color);
+      }
+      // 细云在远处，底下的山巅露出云海。一排较暗的塔尖把云层压到桥下。
+      for (let i = 0; i < 92; i++) b.oval(rnd(width), 50 + rnd(361), 55 + rnd(164), 2 + rnd(10), '#f7f2da1e');
+      for (let x = 0; x < width; x += 2) {
+        const u = x / width * 2 * PI, h = 484 - 83 * Math.abs(sin(3 * u + 0.4)) + 29 * sin(9 * u) + 8 * sin(24 * u) + rnd(5);
+        b.box(x, h, 2, 570 - h, '#86959a');
+      }
+      for (let x = 81; x < width; x += 294) {
+        const y = 353 + rnd(129);
+        b.box(x - 24, y, 48, 202, '#697b85'); b.box(x - 3, y - 65, 7, 68, '#566976');
+        b.box(x - 31, y, 62, 9, '#687880'); b.box(x - 15, y - 32, 30, 32, '#76868b');
+        for (let k = -1; k <= 1; k++) b.box(x - 2 + k * 11, y - 22, 4, 11, '#e2c17e');
+      }
+      for (let j = 0; j < 4; j++) for (let x = 0; x < width + 80; x += 37 + rnd(43)) {
+        const y = 495 + j * 65 + rnd(75), h = 25 + rnd(54);
+        n.oval(x, y, 113, h, ['#e8e6d6','#c4d2d4','#a4b6bf','#8196a5'][j]);
+      }
+      n.box(0, 738, width, 82, '#8196a5');
+    }
+    function animate(g, t) {
+      for (const [x, y, k, alpha] of [[91,175,0.45,0.39],[1231,271,0.37,0.34],[446,26,0.95,0.61]]) {
+        g.globalAlpha = alpha;
+        g.drawImage(ship, round(x + 22 * sin(t * 0.074 + x)), round(y + 13 * sin(t * 0.32 + x)), round(820 * k), round(312 * k));
+      }
+      g.globalAlpha = 1;
+    }
+    return { draw, animate, overcast: true };
+  }
+  // 每幅旗的展长、垂度和飘向由本帧实风控制。无风时软布自然下垂，不能提前预告尚未反转的风。
+  function pennant(a, x, y, t, f) {
+    for (let i = 0; i < 181; i++) {
+      const u = i / 180, k = Math.abs(f), d = Math.sign(f);
+      const X = x + d * i * Math.sqrt(k) + u * 10 * sin(t * 4 + x) + 13 * sin(PI * u) * (1 - k);
+      const Y = y + i * (1 - Math.sqrt(k)) * 0.72 + u * 12 * sin(i * 0.072 - t * 10 + x);
+      const h = Math.max(0, 39 - 5 * u - (u > 0.76 ? 12 * (1 + sin(i * 0.76)) : 0));
+      a.box(X, Y, 3, h, sin(i * 0.078 - t * 10) > 0 ? '#8e3430' : '#6d2b32');
+      a.box(X, Y + 3, 2, 2, '#d09b55'); a.box(X, Y + h - 4, 2, 2, '#c6924e');
+    }
+  }
+  function anchor(a, x, y) {
+    a.oval(x, y - 37, 10, 11, iron[0]); a.oval(x, y - 37, 5, 5, iron[4]);
+    a.beam(x, y - 31, x, y + 31, 15, iron); a.beam(x - 24, y - 13, x + 24, y - 13, 10, worn);
+    for (const d of [-1, 1]) {
+      a.beam(x, y + 32, x + d * 28, y + 21, 13, iron);
+      a.beam(x + d * 28, y + 21, x + d * 32, y + 11, 10, iron);
+      a.rod(x + d * 21, y + 14, x + d * 33, y + 7, 5, iron[0]);
+      a.rod(x + d * 31, y + 9, x + d * 25, y + 18, 5, iron[3]);
+    }
+    a.bolt(x, y - 13); a.bolt(x, y + 30);
+  }
+  function skybridge(a, ter, cam, t, front) {
+    if (front) return;
+    const { box, rod, oval, beam, bolt, plate } = a, l = Math.floor(cam.x - 108), r = Math.ceil(cam.x + cam.w + 108);
+    const w = ter.works, f = w.climate.wind / ter.def.wind.force;
+    for (const d of [-1, 1]) {
+      const x = 640 + d * 773, y = ter.at(x);
+      if (x < l - 300 || x > r + 300) continue;
+      box(x - 77, y - 368, 154, 1060, '#492b2a');
+      for (let j = 0; j < 67; j++) for (let k = 0; k < 6; k++) {
+        const X = x - 77 + k * 25 + (j % 2 ? 10 : 0), Y = y - 350 + j * 15;
+        box(X, Y, 24, 14, sin(k * 5 + j * 2) > 0.48 ? '#864539' : '#753933');
+        box(X, Y, 23, 2, '#985440');
+      }
+      for (const j of [-1, 0, 1]) {
+        const u = x + j * 43;
+        oval(u, y - 263, 15, 25, iron[1]); box(u - 15, y - 263, 31, 68, iron[1]);
+        for (let v = 0; v < 5; v++) box(u - 9, y - 266 + v * 14, 18, 10, '#ca8a55');
+        rod(u, y - 278, u, y - 193, 4, iron[1]);
+      }
+      for (const j of [-1, 1]) beam(x + j * 74, y - 364, x + j * 74, y + 580, 26, iron);
+      for (const v of [-369,-343,-177,-83,83,234]) plate(x - 96, y + v, 192, 22, v === -343 ? worn : iron);
+      for (const j of [-1, 1]) beam(x + j * 74, y - 373, x, y - 452, 13, worn);
+      beam(x, y - 518, x, y - 357, 13, iron); a.wheel(x, y - 435, 26, t * 0.17, worn, 17);
+      pennant(a, x, y - 516, t, f);
+    }
+    // 铆板上缘逐像素服从损毁后的剖面。下部斜腹杆透出云层，不用实心地块填满桥孔。
+    for (let x = Math.floor(l / 108) * 108; x < r; x += 108) {
+      const y = ter.at(x), v = ter.at(x + 108);
+      beam(x, y + 13, x, y + 98, 11, iron);
+      beam(x, y + 98, x + 108, v + 98, 14, iron);
+      beam(x, y + 16, x + 108, v + 97, 9, iron);
+      beam(x, y + 96, x + 108, v + 17, 8, iron);
+      plate(x - 9, y + 88, 18, 18, worn);
+      if (x % 432 === 0) {
+        beam(x, y + 66, x, y + 249, 8, iron);
+        pennant(a, x, y + 126, t * 0.85, f);
+      }
+    }
+    for (let x = l; x <= r; x++) {
+      const y = ter.at(x);
+      box(x, y, 1, 23, iron[0]); box(x, y, 1, 4, '#efcc7e'); box(x, y + 5, 1, 13, iron[3]);
+      if (x % 23 === 0) bolt(x - 2, y + 10, iron);
+    }
+    for (const q of w.rigging.items) {
+      const { x, y } = q;
+      if (x < l || x > r) continue;
+      if (q.kind === 'anchor') {
+        if (q.landed) continue;
+        if (q.vy == null) a.chain(x, y - 479, y - 36);
+        anchor(a, x, y); continue;
+      }
+      if (q.burst != null) {
+        const u = t - q.burst;
+        if (u < 0 || u > 0.81) continue;
+        // 燃着的碎布先被冲开，轻薄的布条起落较慢。火雨与下方火带共用风向和落点范围。
+        for (let i = 0; i < 39; i++) {
+          const j = sin(i * 13.71 + x), h = 1.4 + 3 * (1 + j);
+          const X = x + (28 + 58 * u) * sin(i * 5.37) + u * f * 51;
+          const Y = y + (ter.at(X) - y) * (u / (0.74 + j * 0.12)) ** 2 + sin(i * 9) * 61;
+          if (Y > ter.at(X)) continue;
+          rod(X, Y, X - 5 * f + j * 3, Y - u * h * 5, h, '#ba4326a9');
+          oval(X, Y, h, h * 1.34, '#df4d22ed'); oval(X, Y + 1, h * 0.63, h * 0.9, '#ffce62');
+        }
+        continue;
+      }
+      for (const d of [-1, 1]) rod(x + d * 45, y - 27, x + d * 89, y - 548, 3, iron[1]);
+      oval(x, y, 68, 46, iron[0]); oval(x, y, 65, 43, '#7a4230'); oval(x, y - 6, 64, 36, '#bd7747');
+      oval(x, y - 17, 55, 21, '#dda969'); oval(x, y - 23, 44, 10, '#f3cf8c');
+      for (let j = -3; j <= 3; j++) {
+        const h = 43 - 2 * j * j, u = x + j * 17;
+        rod(u, y - h, u, y + h, 5, j % 2 ? '#714331' : '#412c2a');
+        rod(u - 1, y - h, u - 1, y + h, 1, '#d09a57'); bolt(u, y + 7, worn);
+      }
+      rod(x - 63, y + 7, x + 63, y + 7, 5, '#51312b');
+      plate(x - 16, y + 37, 32, 12, worn); a.wheel(x, y + 46, 9, 0.3, rust);
+    }
+    // 煤灰的位移对风速积分，换向时不会瞬间跳到视野另一端。
+    const { offset, period } = ter.def.wind, k = (t + offset) * 2 * PI / period;
+    const drift = 81 * (cos(3 * k) / 3 - 3 * cos(k));
+    for (let i = 0; i < 156; i++) {
+      const x = ((i * 133.71 + drift + 4160) % 3584) - 1120;
+      if (x < l || x > r) continue;
+      const y = ((i * 187.13 + t * 14) % 908) - 50;
+      rod(x, y, x + f * (7 + i % 11), y + 1, i % 3 ? 2 : 1, i % 6 ? '#181c258c' : '#f8a345');
+    }
+  }
+  const scenes = { engine, artery, mooring }, decks = { engine: rams, artery: pipeline, mooring: skybridge };
   function make(id, s) { return scenes[id]?.(s); }
   function paint(a, ter, cam, t, front) { decks[ter.id]?.(a, ter, cam, t, front); }
   return { make, paint };

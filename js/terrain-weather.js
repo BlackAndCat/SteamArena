@@ -19,6 +19,7 @@ SA.TerrainWeather = (() => {
   }
   function hazard(a, ter, z, t, front) {
     const { x, y, x0, x1 } = z, { box, oval, rod, g } = a;
+    if (z.kind === 'spill' && z.fire > 0) fire(a, ter, z, t, front);
     if (z.kind === 'mine' && !front) {
       oval(x, y - 2, 15, 13, steel[0]); oval(x - 2, y - 4, 11, 10, steel[2]);
       for (const d of [-1, 0, 1]) {

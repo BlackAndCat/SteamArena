@@ -493,7 +493,7 @@ SA.Battle = (() => {
     if (profile) {
       const ter = { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
       if (profile.def.relief) ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, isP, human: isHuman,
-        boxTime, cornerTime, hullSweep });
+        boxTime, cornerTime, hullSweep, sweep });
       return mount(ter);
     }
     const requested = id && typeof id === 'object' ? id : null;
@@ -2541,6 +2541,8 @@ SA.Battle = (() => {
     if (s.airDuration > 0) s.vx += clamp(dir * s.speed * 0.25 - s.vx, -25 * dt, 25 * dt);
     else if (acc < 0) s.vx = Math.sign(s.vx) * Math.max(0, Math.abs(s.vx) + acc * dt);
     else s.vx += clamp((reversing ? 0 : top) - s.vx, -acc * dt, acc * dt);
+    // 越过牵引极限的横风仍需经过碰撞、阻挡和原本的边界限制。保留惯性，风停后由车轮自行制动。
+    if (s.windPush) s.vx += s.windPush * dt;
     // 留下未叠加收绳的自由速度和驾驶目标，用于区分相对牵拉与两车共同平移。
     s.freeDriveVx = s.vx; s.driveTargetVx = top;
     // 铁链绷紧时快速建立牵引；处于质量/抓地劣势的一方反向倒车会被绳索张力压制打滑，确保重车能拽动轻车。

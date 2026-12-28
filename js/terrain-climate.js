@@ -70,8 +70,9 @@ SA.TerrainClimate = (() => {
     function step(b, cars, dt) {
       now = b.t;
       jets.length = 0;
-      wind = def.wind ? def.wind.force * Math.sin((now + def.wind.offset) * 2 * Math.PI / def.wind.period) : 0;
+      wind = def.wind ? def.wind.force * Math.sin((now + def.wind.offset) * 2 * Math.PI / def.wind.period) ** 3 : 0;
       for (const z of zones) {
+        if (z.kind === 'spill') z.y = at(z.x);
         if (z.rupture) {
           // 坑沿能继续下挖。压力边界、烫伤与绘制都从本帧坑底算起。
           z.y = at(z.x);
@@ -97,6 +98,16 @@ SA.TerrainClimate = (() => {
         if (s.dead) continue;
         const [l, r] = span(s);
         s.smokeBlind = s.fumes = 0; s.oil = false;
+        if (def.wind) {
+          // 以实际尚存的最高部件取迎风高度。悬高的腿架下方也灌风，贴地履带的挡风面积和滑移均小得多。
+          let height = 0;
+          for (const p of s.frame.hull) height = Math.max(height, p.h);
+          const sail = (s.chassisId === 'quad' ? 1 : s.chassisId === 'track' ? 0.086 : 0.54) * height / 144;
+          const gust = wind * sail * 1.54 / Math.max(2.4, s.mass);
+          // 静摩擦能抵住弱风。否则每个固定步都会留下不足一像素的反向速度，令换向蓄汽永远不能结束。
+          const hold = Math.abs(s.vx) < 1 && !s.airDuration ? 70 : 0;
+          s.windPush = Math.abs(gust) <= hold ? 0 : gust * clamp(1 - Math.sign(wind) * s.vx / 225);
+        }
         for (const p of clouds) if (p.x >= l - 63 && p.x <= r + 63)
           s.smokeBlind = Math.max(s.smokeBlind, 0.71 * (1 - (now - p.at) / p.life));
         for (const z of zones) {

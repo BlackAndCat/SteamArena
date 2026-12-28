@@ -41,6 +41,7 @@ SA.TerrainWorks = (() => {
       if (spec.tier) grade(p, spec.tier);
     }
     const climate = SA.TerrainClimate.create(ter, api, { add, remove, exposed, hurt, blast, signal });
+    const rigging = def.rigging && SA.TerrainRigging.create(ter, api, { hang, remove, exposed, hurt, climate, signal });
     // 拱顶以窗框为一跨，斜面拆成首尾相接的窄截面，共用同一扇窗的耐久与破口。
     // 只把薄窗放进挡弹列表。窗口上方没有无限延伸的岩顶，穿出的炮弹仍可能击中另一扇窗。
     const panes = [];
@@ -199,6 +200,7 @@ SA.TerrainWorks = (() => {
     function impact(from, id, contact) {
       const { x, y, result } = contact, p = result.cover, gun = SA.MODULES[id], force = gun?.dmg || 0;
       if (force <= 0 && !gun?.heatToEnemy) return;
+      if (p?.rig != null) return rigging.hit(p, force || 1, from, now);
       climate.ignite(x, y, gun?.splash ? 47 : 4, from);
       // 堡垒仅被重弹和攻城炮有效凿穿。折成多段的石柱只掉命中的一段，弹道下一帧就能穿过缺口。
       if (p?.tier) {
@@ -278,6 +280,7 @@ SA.TerrainWorks = (() => {
       if (falling.length) fall(dt);
       if (stairs) stairs.step(cars, dt);
       if (clock) clock.step(cars, now, dt);
+      rigging?.step(cars, now, dt);
     }
     // 只在跨入一侧边缘时拦车。刚落在车身之上的碎石允许退出，不能生成永久困住车辆的夹缝。
     function move(s, target, dt) {
@@ -342,7 +345,7 @@ SA.TerrainWorks = (() => {
       if (clock) clock.steer(s, now);
       motion?.steer?.(s);
     }
-    return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, step, move, impact, steer };
+    return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, rigging, step, move, impact, steer };
   }
   return { create };
 })();
