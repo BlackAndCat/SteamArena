@@ -1,0 +1,214 @@
+// 补给地标的砖、铜和铆接件都定位在真实基座。驱动杆、余火和弹色读取本帧规则，不用文字提示。
+window.SA = window.SA || {};
+SA.TerrainStationArt = (() => {
+  const { brass, steel, rust } = SA.TerrainMachinery, { sin, cos, round } = Math;
+  const paint = ['#161b20', '#183032', '#2b4b47', '#46665a', '#7b9071', '#b1bf8b'];
+  const wood = ['#261922', '#452722', '#75412f', '#a5623a', '#c68c52', '#fbc984'];
+
+  function sparks(a, x, y, t, size = 1) {
+    for (let j = 0; j < 19; j++) {
+      const k = (j / 19 + t * (0.94 + 0.17 * cos(j))) % 1;
+      const v = x + size * (8 * sin(j * 13) + 16 * k * cos(3 * j + t));
+      a.box(v, y - k * 51 * size, k < 0.65 ? 2 : 1, 2 + 3 * (1 - k), k < 0.16 ? '#fff3ad' : k < 0.46 ? '#ff983d' : '#e94f21');
+    }
+  }
+  function fire(a, x, y, t, size = 1) {
+    for (let j = -9; j <= 9; j++) {
+      const h = (13 + sin(j * 0.87 + t * 17) * 4 + 5 * sin(j * 2.7 - t * 13) - Math.abs(j)) * size;
+      a.box(x + j, y - h * 2, 2, 2 * h, '#ee5319d1'); a.box(x + j, y - h, 1, h, '#ffcc54');
+    }
+    sparks(a, x, y, t, size);
+  }
+  // 实弹只有在装入滑槽弹药时呈白热橙红。尾部氧化铁屑沿已飞过的轨迹脱落。
+  function redIron(g, sh) {
+    g.save(); g.translate(round(sh.x), round(sh.y)); g.rotate(Math.atan2(sh.vy, sh.vx));
+    const len = Math.min(49, Math.hypot(sh.x - sh.originX, sh.y - sh.originY));
+    g.fillStyle = '#f0532477'; g.fillRect(-len, -3, len, 6);
+    g.fillStyle = '#f24614'; g.fillRect(-8, -5, 13, 10); g.fillRect(5, -3, 3, 6);
+    g.fillStyle = '#ffbe43'; g.fillRect(-7, -4, 11, 7);
+    g.fillStyle = '#ffffd1'; g.fillRect(-7, -3, 8, 4); g.restore();
+  }
+  function lever(a, q, t) {
+    const p = q.valve, x = (p.x0 + p.x1) / 2, y = (p.y0 + p.y1) / 2;
+    a.beam(x, y + 28, x, y + (p.dead ? 17 : 0), 9, brass);
+    if (p.dead) return;
+    a.plate(p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0, rust);
+    a.wheel(x, y, 10, t * 0.3, brass);
+    a.box(x - 2, y - 3, 5, 6, '#dc4d23'); a.box(x - 2, y - 3, 5, 2, '#ffb351');
+  }
+  function furnace(a, q, t) {
+    const { x, y } = q, { box, plate, rod, oval } = a;
+    plate(x - 46, y - 12, 92, 13, steel);
+    if (q.dead) {
+      plate(x - 29, y - 22, 52, 11, rust);
+      if (t - q.broken < 2) fire(a, x, y - 17, t, 1.5);
+      return;
+    }
+    plate(x - 19, y - 98, 38, 57, steel);
+    for (let i = 0; i < 10; i++) {
+      const h = y - 12 - 8 * i, w = 34 - Math.max(0, i - 5) * 5;
+      box(x - w, h - 8, w * 2, 9, rust[0]);
+      for (let j = -w; j < w - 2; j += 14) {
+        box(x + j + 1, h - 7, Math.min(13, w - j - 1), 7, (j + i) % 3 ? '#864037' : '#683030');
+        box(x + j + 2, h - 7, Math.min(11, w - j - 2), 1, '#b66343');
+      }
+    }
+    for (const k of [13, 55, 93]) plate(x - (k === 93 ? 23 : 40), y - k, k === 93 ? 46 : 80, 9, steel);
+    oval(x, y - 31, 21, 19, rust[0]); box(x - 21, y - 32, 43, 18, rust[0]);
+    if (q.ready <= t) {
+      oval(x, y - 31, 16, 15, '#ff5415'); box(x - 16, y - 32, 33, 15, '#ff8821');
+      fire(a, x, y - 17, t, 0.78); sparks(a, x - 9, y - 94, t, 0.77);
+      for (let i = -1; i <= 1; i++) oval(x + i * 10, y - 22, 5, 5, '#fff2a0');
+    }
+    const rise = q.progress * 26 + Math.max(0, 1 - (t - q.used) * 1.6) * 24;
+    for (const d of [-1, 1]) {
+      plate(x + d * 32 - 4, y - 61, 8, 52, steel);
+      rod(x + d * 19, y - 40, x + d * 49, y - 20 - rise, 7, brass[3]);
+      a.bolt(x + d * 18, y - 40);
+    }
+    if (t - q.used < 0.78) sparks(a, x, y - 54, t, 1.4);
+    lever(a, q, t);
+  }
+  function oil(a, q, t) {
+    const { x, y } = q;
+    a.plate(x - 35, y - 6, 70, 7, steel);
+    if (q.dead) {
+      if (t - q.broken < 2.2) for (let i = -1; i <= 1; i++) fire(a, x + i * 16, y - 5, t + i, 1.5);
+      return;
+    }
+    a.plate(x - 21, y - 53, 42, 49, paint);
+    a.plate(x - 15, y - 58, 14, 7, brass);
+    for (const h of [11, 43]) a.plate(x - 23, y - h, 46, 8, brass);
+    for (const p of q.parts) if (p.role === 'plank' && !p.dead) {
+      a.plate(p.x0, p.y0, 10, 60, wood);
+      for (const h of [12, 46]) a.bolt(p.x0 + 5, p.y0 + h, steel);
+      if (p.burn != null) fire(a, p.x0 + 5, p.y0 + 27, t);
+    }
+    if (q.ignition) fire(a, x, y - 48, t, 1.4);
+  }
+
+  // 斜城垛上靠下坡侧的砌石加高，铜炮绕耳轴升降。点火、后坐和复进用同一支炮管。
+  function battery(a, q, t) {
+    const { x, y } = q, { plate, beam, box, wheel, oval, g } = a;
+    for (let i = -2; i <= 2; i++) {
+      const u = x + 23 * i, h = q.floor(u) - y + 39;
+      box(u - 11, y - 39, 23, h, '#343037');
+      for (let j = 0; j < h - 3; j += 12) {
+        box(u - 10, y - 38 + j, 21, Math.min(10, h - 1 - j), (i + j) % 3 ? '#786c5d' : '#615951');
+        box(u - 10, y - 38 + j, 18, 2, '#a29274');
+      }
+    }
+    plate(x - 62, y - 45, 124, 12, steel);
+    if (q.dead) { beam(x - 39, y - 50, x + 39, y - 71, 21, paint); return; }
+    const m = q.gun, age = t - (m?.fired ?? -90);
+    const angle = m?.angle ?? -0.44, elev = angle < -Math.PI / 2 ? -Math.PI - angle : angle;
+    const back = 22 * Math.max(0, Math.min(age * 16, 1 - age));
+    const turning = Math.min(1, (t - q.used) * 2.6);
+    plate(x - 50, y - 64, 100, 20, rust);
+    beam(x - 30, y - 55, x - 12, y - 155, 6, brass);
+    if (!q.valve.dead) lever(a, q, t);
+    g.save(); g.translate(round(x), round(y - 87)); g.scale(angle < -Math.PI / 2 ? -1 : 1, 1);
+    g.rotate(-0.44 + (elev + 0.44) * turning); g.translate(-round(back), 0);
+    oval(-28, 0, 26, 26, brass[0]); oval(-29, -1, 22, 22, brass[2]);
+    for (let j = 0; j < 12; j++) {
+      const h = 23 - Math.floor(j * 0.91), u = -31 + j * 12;
+      box(u, -h, 13, h * 2, brass[0]); box(u, 1 - h, 13, h * 2 - 5, brass[2]);
+      box(u, 3 - h, 13, 5, brass[4]); box(u, 11 - h, 13, 5, paint[3]);
+      box(u + j % 6, 2, 4, 3, j % 2 ? paint[2] : brass[1]);
+    }
+    for (const u of [-38, -25, 21, 54, 96, 108]) {
+      const h = u < 40 ? 26 : 18;
+      plate(u, -h, u === 108 ? 13 : 7, h * 2, u === 54 ? paint : brass);
+    }
+    box(118, -11, 4, 22, steel[0]); g.restore();
+    for (const d of [-1, 1]) beam(x + d * 34, y - 54, x, y - 87, 15, steel);
+    wheel(x, y - 87, 22, elev + back * 0.05, paint, 13);
+    wheel(x - 22, y - 60, 12, t < q.ready ? t : 0, brass, 10);
+    if (m && !m.fired) sparks(a, x - 16, y - 118, t);
+    if (age < 2.1 || q.ready > t && q.ready - t < 1.3)
+      SA.TerrainMachinery.plume(a, x + 23, y - 74, t, 108, 22, -15);
+  }
+
+  // 信号臂抬起、铜铃摆动、继电器冒火星。阵地丢失时机械臂落回，断塔只留歪斜底脚。
+  function telegraph(a, q, t) {
+    const { x, y } = q, { plate, beam, rod, box, oval } = a;
+    for (const d of [-1, 1]) {
+      plate(x + d * 35 - 13, y - 11, 26, 13, steel);
+      beam(x + d * 35, y - 7, x + d * 14, y - (q.dead ? 32 : 122), 9, steel);
+    }
+    if (q.dead) { beam(x - 38, y - 27, x + 48, y - 10, 14, rust); return; }
+    plate(x - 17, y - 42, 35, 41, paint);
+    a.wheel(x, y - 23, 12, q.progress * 7, brass);
+    for (const d of [-1, 1]) beam(x + d * 12, y - 39, x + d * 12, y - 175, 5, paint);
+    for (let i = 0; i < 6; i++) {
+      const h = y - 22 * i - 42, d = i % 2 ? 1 : -1;
+      rod(x - 11 * d, h, x + 11 * d, h - 22, 3, steel[2]); rod(x - 14, h, x + 14, h, 2, brass[3]);
+    }
+    plate(x - 35, y - 180, 70, 10, brass);
+    for (const d of [-1, 1]) beam(x + d * 24, y - 176, x + d * 24, y - 219, 6, steel);
+    plate(x - 30, y - 221, 60, 8, paint);
+    const work = q.progress || (t - q.used < 3.4 ? 1 : 0), swing = work ? sin(13 * t) : 0;
+    const u = x + swing * 6, h = y - 198;
+    beam(x, h - 17, u, h, 6, brass);
+    oval(u, h, 14, 13, brass[1]); oval(u - 1, h, 12, 12, brass[3]);
+    box(u - 12, h, 25, 9, brass[3]); box(u - 8, h - 8, 5, 15, brass[4]);
+    plate(u - 17, h + 5, 35, 7, brass); oval(u - 4 * swing, h + 12, 4, 4, brass[4]);
+    for (const d of [-1, 1]) {
+      const k = 1.1 - 1.55 * work + 0.22 * swing * d, z = y - (d > 0 ? 153 : 115);
+      const X = x + d * 79 * cos(k), Y = z + 79 * sin(k);
+      beam(x, z, X, Y, 13, rust); a.wheel(x, z, 11, k, brass);
+      rod(X - d * 17 * cos(k), Y - 17 * sin(k), X - d * 9 * cos(k), Y - 9 * sin(k), 10, '#f4d8a0');
+      if (work) sparks(a, x + d * 14, z - 8, t, 0.61);
+    }
+  }
+
+  // 料斗挂在平车自身的高桁架上。放煤口的两扇钢闸对开，碎煤按下落加速度倾入炉口。
+  function coal(a, q, t) {
+    const { x, y } = q, { plate, beam, box, oval } = a, age = t - q.used;
+    for (const d of [-1, 1]) {
+      plate(x + 79 * d - 8, y - 251, 16, 252, steel);
+      plate(x + 79 * d - 17, y - 20, 34, 21, rust);
+      beam(x + 79 * d, y - 157, x + 39 * d, y - 233, 12, steel);
+    }
+    plate(x - 95, y - 257, 190, 15, rust);
+    if (q.dead) return;
+    for (let i = -8; i <= 8; i++) oval(x + i * 5, y - 249 - 9 * cos(i * 0.2), 7, 6 + 3 * sin(i * 9), steel[i % 2 ? 0 : 1]);
+    plate(x - 47, y - 252, 94, 51, steel);
+    for (let i = 0; i < 7; i++) {
+      const w = 46 - 4 * i;
+      box(x - w, y - 203 + i * 4, w * 2, 4, steel[2]); box(x - w, y - 203 + i * 4, 6, 4, steel[4]);
+    }
+    const open = Math.max(q.progress * 0.39, Math.min(1, Math.max(0, 1.04 - age) * 2));
+    for (const d of [-1, 1]) {
+      plate(x + d * (11 + 13 * open) - 11, y - 178, 22, 10, brass);
+      beam(x + d * 26, y - 175, x + d * 38, y - 219, 6, rust);
+      a.wheel(x + d * 36, y - 223, 13, d * open * 2, brass);
+    }
+    if (age < 1.17) for (let i = 0; i < 46; i++) {
+      const f = (age - i * 0.016) / 0.43;
+      if (f < 0 || f > 1) continue;
+      const u = x + sin(i * 3.5) * (8 + 11 * f), v = y - 169 + 118 * f * f;
+      box(u, v, 6, 6, steel[0]); box(u + 1, v + 1, 3, 2, steel[3]);
+    }
+  }
+  const render = { oven: furnace, oil, battery, telegraph, coal };
+  function draw(a, stations, t, front) {
+    if (!front) for (const q of stations.items) render[q.kind](a, q, t);
+    if (!front) return;
+    for (const q of stations.items) if (q.exhaust && t < q.owner.coalUntil) {
+      const { x, y } = q.exhaust;
+      fire(a, x, y, t, 1.22);
+      SA.TerrainMachinery.plume(a, x, y - 19, t, 81, 22, -43, '#493932');
+    }
+    for (const p of stations.fires) if (p.x != null) fire(a, p.x, p.y + 6, t, 0.81);
+    for (const s of stations.cars) {
+      const m = s.hotFlash;
+      if (!m || t - m.t > 0.19) continue;
+      for (let i = 0; i < 16; i++) {
+        const angle = m.angle + sin(i * 7) * 0.36, d = (t - m.t) * (215 + 124 * cos(i));
+        a.box(m.x + cos(angle) * d, m.y + sin(angle) * d, 4, 2, i % 2 ? '#ff7328' : '#ffee8e');
+      }
+    }
+  }
+  return { paint: draw, redIron };
+})();

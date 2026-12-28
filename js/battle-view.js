@@ -2492,6 +2492,7 @@ SA.BattleView.create = function createBattleView(api) {
 
   // 全系炮弹阶梯重做：按武器口径与弹种区分弹体轮廓、金属光泽、灼热尾焰与烟迹。
   function drawStylizedShot(sh) {
+    if (sh.hot) return SA.TerrainStationArt.redIron(g, sh);
     const id = sh.weaponCell?.id || '';
     const tr = sh.trail || [];
     const ang = Math.atan2(sh.vy, sh.vx);

@@ -83,6 +83,7 @@ SA.TerrainWorks = (() => {
       gates.push({ ...spec, pieces, shutter, x, floor, travel: floor - pieces[0].rest, down: 0 });
     }
     const flood = def.flood && SA.TerrainWater.pressure(ter, water, api, signal, { hang, remove, gates });
+    const stations = def.stations && SA.TerrainStations.create(ter, api, { add, remove, hurt, exposed, blast, signal, climate });
 
     // 长阶的滚落物与钟楼的摆锤只在各自场内存在。木扣沿用本局实体，钟摆不登记为可破坏掩体。
     const stairs = def.stairs && SA.TerrainLondon.stairs(ter, api, signal);
@@ -198,12 +199,13 @@ SA.TerrainWorks = (() => {
           add(p.kind, p.x, at(p.x), p.size, p.size * 0.83, 2);
       }
     }
-    function impact(from, id, contact) {
+    function impact(from, id, contact, hot = false) {
       const { x, y, result } = contact, p = result.cover, gun = SA.MODULES[id], force = gun?.dmg || 0;
       if (force <= 0 && !gun?.heatToEnemy) return;
       flood?.burst(x, y, gun, p);
       if (p?.rig != null) return rigging.hit(p, force || 1, from, now);
       climate.ignite(x, y, gun?.splash ? 47 : 4, from);
+      if (p?.station != null) return stations.hit(p, from, force || 1, hot);
       // 堡垒仅被重弹和攻城炮有效凿穿。折成多段的石柱只掉命中的一段，弹道下一帧就能穿过缺口。
       if (p?.tier) {
         fracture(p, p.tier === 3 && force < 32 ? force * 0.09 : force);
@@ -284,6 +286,7 @@ SA.TerrainWorks = (() => {
       water.step(b, cars, dt);
       climate.step(b, cars, dt);
       for (const a of gates) gateStep(a, dt);
+      stations?.step(b, cars, dt);
       if (falling.length) fall(dt);
       if (stairs) stairs.step(cars, dt);
       if (clock) clock.step(cars, now, dt);
@@ -324,7 +327,7 @@ SA.TerrainWorks = (() => {
       }
       if (s.snag && (!s.snag.piece.hp || !meets(l, r, s.snag))) s.snag = null;
       for (const p of solids) {
-        if (p.role !== 'gate' && (!p.tier || p.role)) continue;
+        if (p.role !== 'gate' && !p.footing && (!p.tier || p.role)) continue;
         const edge = dx > 0 ? p.x0 - r : l - p.x1;
         if (edge < -0.01 || edge >= Math.abs(dx)) continue;
         if (p.role === 'gate') {
@@ -336,10 +339,12 @@ SA.TerrainWorks = (() => {
           const force = s.mass * (s.rams ? 1.7 : 1) * (dt * 23 + (first ? 0.175 * Math.abs(s.vx) : 0));
           p.touch = now + 0.14;
           // 顶推作用在整道岩根，和炮击逐柱凿开缺口不同。按同一组传力，避免窄柱叠出数十秒堵车。
-          if (p.tier === 3) {
+          // 炮座和电报塔的落地柱可顶断。整件共享耐久，不能让车钻进柱内继续隔墙对推。
+          if (p.footing) stations.hit(p, s, force);
+          else if (p.tier === 3) {
             for (const q of solids.filter(q => q.key === p.key)) fracture(q, force);
           } else fracture(p, force);
-          if (!p.hp) { dx *= 0.58; s.vx *= 0.58; continue; }
+          if (p.footing ? p.dead : !p.hp) { dx *= 0.58; s.vx *= 0.58; continue; }
         }
         dx = Math.sign(dx) * Math.max(0, edge); s.vx = 0;
       }
@@ -349,11 +354,12 @@ SA.TerrainWorks = (() => {
       const target = s.breach;
       if (target?.hits >= 2 && target.until > now && target.p.hp > 0)
         s.dir = Math.sign(mid(target.p) - s.pivX);
+      stations?.steer(s);
       water.steer(s);
       if (clock) clock.steer(s, now);
       motion?.steer?.(s);
     }
-    return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, rigging, flood, step, move, impact, steer };
+    return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, rigging, flood, stations, step, move, impact, steer };
   }
   return { create };
 })();

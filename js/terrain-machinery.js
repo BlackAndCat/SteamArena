@@ -271,6 +271,7 @@ SA.TerrainMachinery = (() => {
     g.save();
     verge(a, ter, cam, t, front);
     SA.TerrainHalls.paint(a, ter, cam, t, front);
+    if (w.stations) SA.TerrainStationArt.paint(a, w.stations, t, front);
     if (front && w.stairs) SA.TerrainLondonArt.rolling(a, ter, t);
     if (w.water.pools.length) waterline(a, ter, w.water, animateWater ? t : 0, left, right, front);
     SA.TerrainWeather.paint(a, ter, cam, t, front);

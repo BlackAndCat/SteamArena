@@ -493,7 +493,7 @@ SA.Battle = (() => {
     if (profile) {
       const ter = { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
       if (profile.def.relief) ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, isP, human: isHuman,
-        boxTime, cornerTime, hullSweep, sweep });
+        boxTime, cornerTime, hullSweep, sweep, stationShot, targetVehicle });
       return mount(ter);
     }
     const requested = id && typeof id === 'object' ? id : null;
@@ -1020,6 +1020,17 @@ SA.Battle = (() => {
     list.sort((a, b) => dir * (frontEdge(a) - frontEdge(b)));
     return list.length ? list : (preferred ? [preferred] : []);
   };
+  // 地标火力沿用炮弹的扫掠、掩体、溅射和归属。炮手没有消耗本车弹药，也不触发车载武器的开火技能。
+  function stationShot(from, id, x, y, vx, vy, g) {
+    const to = targetVehicle(from), weapon = M[id];
+    if (!to) return;
+    B.shots.push({ x, y, vx, vy, g, originX: x, originY: y, from, to, weapon, weaponCell: { id },
+      targets: projectileTargets(from, to, weapon), dmg: weapon.dmg, delay: 0, big: true, station: true });
+    if (id === 'cannon_giant') {
+      B.shake = Math.max(B.shake, 5);
+      emit('fire', { p: isP(from), x, y, angle: Math.atan2(vy, vx), id, shell: true });
+    }
+  }
   function preventCrossSideOverlap() {
     const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
     if (allies.length === 1 && enemies.length === 1) return;
@@ -1795,6 +1806,7 @@ SA.Battle = (() => {
       const offset = w.m.pellets ? jit + w.m.fan * (2 * i / (count - 1) - 1) : count > 1 ? gauss() * spread : jit;
       // 延迟排炮在扣扳机时只抽一次偏差，后几发的出膛位置留到实际发射那一帧计算。
       const sh = B.ter?.points && i * gap > 0 ? { pending: { w, offset } } : launch(s, w, barrel(s, w), offset);
+      B.ter?.works?.stations?.load(s, w.m, sh);
       const tick = w.m.reload < 1 && w.m.heatPerSec ? w.m.reload : 1;
       B.shots.push({ ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: (w.m.range || 0) * waterFactor, from: s, to: o, targets: projectileTargets(s, o, w.m), weapon: w.m, weaponCell: w.cell, focusAtFire: charged, dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg) * waterFactor, heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0) * waterFactor, big: w.m.proj === 'shell' });
     }
@@ -2125,7 +2137,7 @@ SA.Battle = (() => {
     const limit = stop ? reach * stop.t : Infinity;
     for (let dist = C / 4; dist <= C * 5 && count < 2 && left >= 1; dist += C / 4) {
       if (hit.zone || hit.armor === 'bounce' || hit.armor === 'stop' || alive(def.v.body[hit.r][hit.c])) break;
-      if (dist >= limit - CONTACT_EPS) return terrainImpact(sh.from, first.sourceId, stop, sh.big);
+      if (dist >= limit - CONTACT_EPS) return terrainImpact(sh.from, first.sourceId, stop, sh.big, false, sh.hot);
       const point = cellAt(def, sh.x + sh.vx * dist / speed, sh.y + sh.vy * dist / speed);
       if (!point) break;
       const next = modAt(def, 'body', point.r, point.c);
@@ -2146,7 +2158,7 @@ SA.Battle = (() => {
     for (const rear of sh.targets.slice(Math.max(0, start)).filter(target => target && !target.dead)) {
       // 后排接触点同样在这条弦上求，避免把后车火花画回前车。
       const touch = B.ter?.points && hullSweep(rear, sh.x, sh.y, endX, endY, shotRadius(sh.weapon), false, stop);
-      if (touch && !touch.target) return terrainImpact(sh.from, first.sourceId, touch, sh.big);
+      if (touch && !touch.target) return terrainImpact(sh.from, first.sourceId, touch, sh.big, false, sh.hot);
       let hit = touch?.result;
       for (let dist = C / 3; !B.ter?.points && dist <= C * 8 && !hit; dist += C / 3) {
         const point = cellAt(rear, sh.x + sh.vx * dist / speed2, sh.y + sh.vy * dist / speed2);
@@ -2164,11 +2176,11 @@ SA.Battle = (() => {
   }
 
   // 受阻的每一发只产生一个弹着。墙根与墙顶的接触点由规则层确定，碎屑方向交给画面。
-  function terrainImpact(from, id, contact, big, nearMiss) {
+  function terrainImpact(from, id, contact, big, nearMiss, hot) {
     const { x, y, key, result } = contact, wall = result.cover || B.ter.crates[result.crate];
     const debris = !wall && !contact.inside && SA.TerrainDamage?.material(B.ter, x);
     from.events.terrainBlock++;
-    B.ter.works?.impact(from, id, contact);
+    B.ter.works?.impact(from, id, contact, hot);
     const face = wall ? (x === wall.x0 ? -1 : x === wall.x1 ? 1 : 0) : 0;
     emit('impact', { x, y, big: !!big, p: isP(from), terrain: wall?.kind || 'ground', blocker: key,
       face, debris, inside: !!contact.inside, w: id, ...(nearMiss ? { nearMiss: true } : {}) });
@@ -3540,13 +3552,15 @@ SA.Battle = (() => {
     const availableSupply = baseSupply + release;
     const util = availableSupply ? Math.min(1, s.demand / availableSupply) : 0;
     s.power = availableSupply <= 0 ? 0 : s.demand ? Math.min(1, availableSupply / s.demand) : 1;
-    s.driveAvailableKw = Math.max(0, availableSupply - s.equip);
+    // 加煤斗只给原本能输出的锅炉增压。缺动力、熄火和损坏仍按本车结算。
+    const stoked = s.coalUntil > B.t;
+    s.driveAvailableKw = Math.max(0, availableSupply - s.equip) * (stoked ? 1.68 : 1);
     // 行走与装填共用全车供需惩罚。动力比仍供射击资格和仪表读取，装填另用非线性倍率。
     const powerFactors = SA.V.powerFactors(s.demand, availableSupply);
     s.reloadPower = powerFactors.reload;
     // 原来的行驶供能与加速器上限保留，再取缺能限速的较小值，避免重复乘上同一惩罚。
     const driveFactor = s.driveKw ? Math.min(s.speedBoost || K.SPEED_BOOST, s.driveAvailableKw / s.driveKw) : 0;
-    s.speedMul = Math.min(driveFactor, powerFactors.speed) * s.armorSpeedFactor * s.loadSpeedFactor;
+    s.speedMul = Math.min(driveFactor, powerFactors.speed) * s.armorSpeedFactor * s.loadSpeedFactor * (stoked ? 1.39 : 1);
     updateBiped(s, dt);
     machinery(s, dt);
     drive(s, dt);
@@ -3631,7 +3645,7 @@ SA.Battle = (() => {
     const waiting = s.weapons.filter(w => s.timers[w.key] > 0);
     const loading = [];
     // 激锋射击与紧急散热冷机增压：短时间内大幅强化装填进度速率。
-    let burstReload = 1;
+    let burstReload = stoked ? 1.62 : 1;
     if (s.useUpgrades) {
       if (s.surgeUntil > B.t) burstReload *= 1 + 0.30 + Math.min(0.85, SA.S?.upgradeEffect?.('surgeBonus') || 0);
       if (s.ventSurgeUntil > B.t) burstReload *= 1 + 0.15 + Math.min(0.5, SA.S?.upgradeEffect?.('ventSurge') || 0);
@@ -5216,7 +5230,7 @@ SA.Battle = (() => {
             if (sh.weapon.splash) terrainSplash(sh);
           }
           // 本发爆风按命中时的坡面遮挡。下一发（包括同帧后续弹）才读到新坑底。
-          terrainImpact(sh.from, sh.weaponCell.id, sh.contact, sh.big, sh.nearMiss);
+          terrainImpact(sh.from, sh.weaponCell.id, sh.contact, sh.big, sh.nearMiss, sh.hot);
         } else if (res.terrainRoof || res.terrainRock) {
           spawnHeatMist(sh, sh.x, sh.y, false);
           sh.from.events.terrainBlock++;
@@ -5260,8 +5274,9 @@ SA.Battle = (() => {
           const before = B.trial?.arenaShow && sh.from === B.p && !sh.to.dead && direct.sourceId === 'cannon_heavy'
             ? { dealt: B.p.dealt, destroyed: B.p.events.destroyed, quitting: !!quitReason(sh.to, B.p), helpless: helpless(sh.to) } : null;
           // 仅在玩家巨炮命中存活敌主车时记一次事件判断，避免每帧扫描武器或状态。
-          const giantCheck = !B.opening && sh.from === B.p && sh.to === B.e && direct.sourceId === 'cannon_giant' && !sh.to.dead;
+          const giantCheck = !sh.station && !B.opening && sh.from === B.p && sh.to === B.e && direct.sourceId === 'cannon_giant' && !sh.to.dead;
           const loss = damage(sh.to, sh.from, direct, budget, broken);
+          if (sh.hot) B.ter.works.stations.contact(sh, direct, tc);
           // 连续扫掠还可能产生后续墙面弹着。新场先通知前车，让回放按真正的接触顺序记录。
           if (!B.ter?.points) shellFollowThrough(sh, direct, budget, loss);
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), car: true, w: sh.weaponCell.id,
