@@ -656,7 +656,18 @@ SA.Battle = (() => {
       b.sole = ramSoles[b.id];
       for (const [dx, height] of b.sole) soles.push({ x: b.x + dx, height, first: dx === 0 });
     }
-    return { rear, nose, hull, dry, water, soles };
+    // 四足的铲斗装在车头底排时，刃口随铰点转动。上层铲斗、旧场和履带继续用原来的安装方式。
+    let bucket;
+    if (B?.ter?.points && s.chassisId === 'quad' && s.rams && nose) {
+      const box = hull.find(b => b.id === 'bucket' && b.x === nose && b.h === b.d);
+      if (box) {
+        box.sole = ramSoles.bucket;
+        const cell = s.v.body[K.ROWS - 2][nose / C];
+        bucket = { x: nose, y: (K.ROWS - 1) * C, cell, angle: s.frame?.bucket?.cell === cell ? s.frame.bucket.angle : 0,
+          soles: box.sole.map(([dx, height]) => ({ x: nose + dx, height, first: dx === 0 })) };
+      }
+    }
+    return { rear, nose, hull, dry, water, soles, bucket };
   }
   function moments(s) {
     const { rear, dry, water } = s.frame, fill = s.waterMax ? s.water / s.waterMax : 0;
@@ -731,9 +742,15 @@ SA.Battle = (() => {
     const forward = s.frame.soles.length && s.tipAxis?.sign === -1;
     const pin = s.tipAxis;
     for (const box of hull) {
-      const sole = forward && box.sole;
+      const hinge = box.sole && s.frame.bucket;
+      const sole = forward && box.sole || hinge;
       for (let i = 0; i < 4; i++) {
-        const x = dir * (box.x - rear + (i & 1 ? box.w : 0)), y = (i & 2 ? box.d : 0) - box.h;
+        let u = box.x + (i & 1 ? box.w : 0), y = (i & 2 ? box.d : 0) - box.h;
+        if (hinge) {
+          [u, y] = SA.Terrain.bucketPoint(hinge, u, y + K.ROWS * C);
+          y -= K.ROWS * C;
+        }
+        const x = dir * (u - rear);
         const wx = s.pivX + x * co - y * si;
         left = Math.min(left, wx); right = Math.max(right, wx);
         if (sole && i >= 2) continue;
@@ -742,6 +759,11 @@ SA.Battle = (() => {
         const rise = py + (x + shift) * si + y * co - groundAt(wx + shift * co);
         lift = Math.max(lift, rise);
       }
+    }
+    // 四足翻起时保留铰点角度，刃口仍可能先于车架碰到坡顶，不能把它当成负重轮。
+    if (s.frame.bucket) {
+      const shoe = SA.Terrain.soleContact(s, B.ter, dir, s.pivX, rear, co, si);
+      lift = Math.max(lift, py - shoe.level);
     }
     if (forward) {
       // 车架已绕前轮旋转，尖峰仍可能从两只负重轮之间顶住腹板，不能只验外框四角。
@@ -977,6 +999,15 @@ SA.Battle = (() => {
   // 模块在世界里的包围盒（敌方镜像：锚点列在世界里是最右边那一列）
   function modBox(s, r, c, id) {
     const f = SA.fp(id), x0 = isP(s) ? cellX(s, c) : cellX(s, c + f.w - 1);
+    // 前铲的接触边、命中特效和断件都要跟随铰点。其余模块保持原来的中心投影。
+    const hinge = s.frame?.bucket;
+    if (hinge && id === 'bucket' && c * C === hinge.x && r === K.ROWS - 2) {
+      const dir = isP(s) ? 1 : -1, a = tiltOf(s) - dir * hinge.angle;
+      const [u, v] = SA.Terrain.bucketPoint(hinge, hinge.x + C, hinge.y);
+      const [cx, cy] = toWorld(s, cellX(s, 0) + (dir < 0 ? C : 0) + dir * u, cellY(0, s) + v);
+      const half = C * (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)));
+      return { x0: cx - half, x1: cx + half, y0: cy - half, y1: cy + half };
+    }
     // 车身倾斜时模块中心跟着转（包围盒大小不变，够画角框、军衔杠、特效用）
     const height = cellY(r + f.h, s) - cellY(r, s);
     const [cx, cy] = toWorld(s, x0 + f.w * C / 2, cellY(r, s) + height / 2);
@@ -995,6 +1026,14 @@ SA.Battle = (() => {
     if (!s) return null; // 空敌时准星、预览与自由炮弹仍可检测地形。
     [x, y] = toFlat(s, x, y);   // 先转回车身平放时的坐标
     let localY = y - VY - (s.yo || 0) - poseOffset(s);
+    const hinge = s.frame?.bucket;
+    if (hinge?.angle) {
+      const u = isP(s) ? x - s.x - PADX : s.x + VW - PADX - x;
+      const [bx, by] = SA.Terrain.bucketPoint(hinge, u, localY, true);
+      const inside = (px, py) => px >= hinge.x && px < hinge.x + 2 * C && py >= hinge.y - C && py < hinge.y + C;
+      if (inside(bx, by)) return { r: Math.floor(by / C), c: Math.floor(bx / C) };
+      if (inside(u, localY)) return null;
+    }
     const legY = bipedLegStart(s) * C;
     if (s.chassisId === 'biped' && localY >= legY) localY = legY + (localY - legY) / (1 - legCompression(s));
     const r = Math.floor(localY / C);
@@ -1318,6 +1357,23 @@ SA.Battle = (() => {
       z = px + bx * c + by * n; w = py - bx * n + by * c;
     }
     const u = (a - origin) * dir, du = (z - a) * dir, dv = w - b;
+    // 转动后的铲尖能伸出原占格。先在铲斗自己的坐标中求交，再与车身和地面的最早接触比较。
+    const hinge = o.frame?.bucket;
+    if (hinge?.angle && (!water || M[hinge.cell.id].armor)) {
+      const [x0, y0] = SA.Terrain.bucketPoint(hinge, u, b - roof, true);
+      const [x1, y1] = SA.Terrain.bucketPoint(hinge, u + du, w - roof, true);
+      const l = hinge.x, top = hinge.y - C;
+      const t = boxTime(x0, y0, x1 - x0, y1 - y0, radius, l, top, l + 2 * C, top + 2 * C);
+      if (Number.isFinite(t) && (!best || t < best.t - CONTACT_EPS)) {
+        const bx = clamp(x0 + (x1 - x0) * t, l, l + 2 * C), by = clamp(y0 + (y1 - y0) * t, top, top + 2 * C);
+        const part = modAt(o, 'body', by >= hinge.y ? K.ROWS - 1 : K.ROWS - 2, bx >= l + C ? l / C + 1 : l / C);
+        if (part) {
+          const [rx, ry] = SA.Terrain.bucketPoint(hinge, bx, by);
+          const [hx, hy] = toWorld(o, origin + dir * rx, roof + ry);
+          best = { t, x: hx, y: hy, result: part, target: o, key: part.layer + part.r + ',' + part.c };
+        }
+      }
+    }
     const first = Math.max(0, Math.floor((Math.min(u, u + du) - radius - CONTACT_EPS) / C));
     const last = Math.min(K.COLS - 1, Math.floor((Math.max(u, u + du) + radius) / C));
     if (first > last) return best;
@@ -1326,6 +1382,7 @@ SA.Battle = (() => {
     for (let r = low; r <= high; r++) for (let c = first; c <= last; c++) {
       const part = water ? waterPart(o, r, c) : frontPart(o, r, c);
       if (!part) continue;
+      if (hinge?.angle && part.layer === 'body' && o.occ[r][c].cell === hinge.cell) continue;
       const l = c * C, top = roof + r * C;
       const t = boxTime(u, b, du, dv, radius, l, top, l + C, top + C);
       if (!Number.isFinite(t) || (best && t >= best.t - CONTACT_EPS)) continue;
@@ -2079,6 +2136,7 @@ SA.Battle = (() => {
       }
     }
     emit('break', { p: isP(def), layer, r, c, x, y, id: cell.id, mt: cell.mt || 1, detached, strike, vx: def.vx,
+      ...(def.frame.bucket?.cell === cell ? { angle: tiltOf(def) - (isP(def) ? 1 : -1) * def.frame.bucket.angle } : {}),
       // 桥面残骸保留当前路线层，供画面层正确贴地。
       routeLayer: def.routeLayer ? 1 : 0 });
     return link;
@@ -2338,7 +2396,8 @@ SA.Battle = (() => {
       acc = Math.max(0, acc + drag * s.support.coverage);
     }
     // 自主牵引力受本车动力限制；外部绳索提供收绳力，无动力车辆也能被拖动。
-    if (!braking && dir) {
+    // 四足全部失载时，脚下没有可传力的坡面。保留水平惯性，重新接地才计算爬坡和滚阻。
+    if (!braking && dir && !(s.chassisId === 'quad' && s.support?.air)) {
       const [left, right] = span(s), front = dir > 0 ? right : left, back = dir > 0 ? left : right;
       const grade = s.support ? -dir * s.kw :
         (surfaceAt(s, back) - surfaceAt(s, front)) / Math.max(1, right - left);
@@ -5448,8 +5507,8 @@ SA.Battle = (() => {
       settle(s, 1);
       camera(1);
     },
-    sweep(x, y, X, Y, radius, side) {
-      return sweep(x, y, X, Y, radius, side ? B[side] : null);
+    sweep(x, y, X, Y, radius, side, water = false) {
+      return sweep(x, y, X, Y, radius, side ? B[side] : null, water);
     },
     trace(side, index, x, y) {
       const s = side === 'e' ? B.e : B.p, o = s === B.p ? B.e : B.p, w = s.weapons[index];

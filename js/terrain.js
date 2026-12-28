@@ -261,16 +261,19 @@ SA.Terrain = (() => {
       const goal = p.joint && side * (rest - mass) < 3 ? mass + side * 3 : rest;
       return landing(p, ter, rest, goal, mass, reach(p));
     };
-    if (!model.walking) {
+    // 全脚悬空时旧锁点已不传力。摆脚继续收回，其他脚按当前髋位找落点，
+    // 避免长车在收步期间被身后的旧锁点和前铲反复撬起。
+    if (!model.walking || (s.support?.air && (!model.step || s.frame.bucket))) {
       const initial = com(hipSlope(ter, feet[0].spec, center) * SA.MODULES.quad.susp.follow);
-      for (const p of feet) {
+      for (const p of feet) if (!p.swing) {
         const rest = world(p.local), x = plant(p, rest, p.joint ? initial : massX);
         p.x = x ?? rest; p.wait = x == null;
         p.lift = p.wait ? 2 : 0; p.y = ter.at(p.x) - p.lift; p.swing = false;
       }
       model.walking = true;
     }
-    const dir = Math.sign(dx);
+    // 全脚失载时的水平余速不算一步。让摆脚按停车时的节奏落回身下，踏实后再按新位移迈步。
+    const dir = s.support?.air ? 0 : Math.sign(dx);
     if (dir && (!model.step || model.step.lower || dir !== model.step.dir)) {
       let pair = model.step?.pair ?? model.nextPair ?? (dir === (s.side === 'p' ? 1 : -1) ? 0 : 1);
       if (!model.step && model.dir && model.dir !== dir) {
@@ -500,9 +503,9 @@ SA.Terrain = (() => {
 
   // 把定长腿的髋点投到世界中。落点与髋点给出水平距离后，勾股关系直接给出
   // 能够到地面的最低车架纵坐标。左右分别至少留一个可承重点，重叠的脚不增加跨度。
-  function stance(points, origin, facing, center, com, kw, susp) {
+  function stance(points, origin, facing, center, com, kw, susp, s, ter, dt) {
     const maxTilt = SA.K.BATTLE.SETTLE_TILT_MAX;
-    let low, high, minY;
+    let low, high, minY, blade;
     for (let i = 0; i < 5; i++) {
       const co = 1 / Math.hypot(1, kw), si = kw * co, mass = com(kw);
       let left = Infinity, right = Infinity, lx, rx, topX;
@@ -523,16 +526,45 @@ SA.Terrain = (() => {
       }
       minY = Math.min(left, right);
       low = Math.max(left, right);
+      // 铲刃比前脚先碰上坡时，把它作为前端的被动支点。后脚仍须够到地面，
+      // 不能按铲刃的高度直接抬起整车，也不能用收起的脚代替实际腿长。
+      const hinge = s.frame.bucket;
+      if (hinge) {
+        const pivot = facing * (center - origin);
+        if (!i && dt) {
+          // 用未弯折的刃口与脚掌平面的高差驱动回弹。单帧只推进一次，最大上抬约七度。
+          const last = hinge.angle;
+          hinge.angle = 0;
+          const level = soleContact(s, ter, facing, center, pivot, co, si).level;
+          const target = Number.isFinite(high) ? clamp((high - susp.up / co - level) / (2 * SA.K.CELL), 0, 0.12) : 0;
+          hinge.angle = last + (target - last) * Math.min(1, dt * 24);
+          if (hinge.angle < 0.0001) hinge.angle = 0;
+        }
+        blade = soleContact(s, ter, facing, center, pivot, co, si);
+        if (blade.level < high) {
+          high = blade.level; topX = blade.x;
+          if (facing > 0) right = Math.min(right, high);
+          else left = Math.min(left, high);
+          low = Math.max(left, right);
+        }
+      }
       // 一侧的腿够不到时，仅按缺少的行程和支点间距补足俯仰，避免换脚瞬间大幅点头。
       if (low <= high || !Number.isFinite(low) || i === 4) break;
       const span = (left > right ? lx : rx) - topX;
       if (Math.abs(span) < 1) break;
       kw = clamp(kw + (low - high + 0.15) / span, -maxTilt, maxTilt);
     }
-    return { kw, low: low <= high ? low : minY, high, minY };
+    return { kw, low: low <= high ? low : minY, high, minY, blade };
   }
 
-  // 把固定刃口投到路面。最低点既可能是刃口顶点，也可能是两个顶点之间的路面折点。
+  // 铲斗绕安装面中点上抬。输入和输出都用车身格网的像素坐标，反变换供射线查回原占格。
+  function bucketPoint(hinge, x, y, inverse = false) {
+    const dx = x - hinge.x, dy = y - hinge.y, co = Math.cos(hinge.angle);
+    const si = (inverse ? -1 : 1) * Math.sin(hinge.angle);
+    return [hinge.x + dx * co + dy * si, hinge.y + dy * co - dx * si];
+  }
+
+  // 把实际刃口投到路面。最低点既可能是刃口顶点，也可能是两个顶点之间的路面折点。
   // level 是刚好接地时旋转轴的纵坐标。local 与 height 保留力臂，x 供轮载和地表计算。
   function soleContact(s, ter, facing, center, pivot, co, si) {
     let best, last;
@@ -540,16 +572,23 @@ SA.Terrain = (() => {
       const level = y - facing * (local - pivot) * si + height * co;
       if (!best || level < best.level) best = { x, local, height, level };
     }
-    for (const p of s.frame.soles) {
-      const x = center + facing * (p.x - pivot) * co + p.height * si;
-      check(p.x, p.height, x, ter.at(x));
+    const hinge = s.frame.bucket;
+    for (const p of hinge?.soles || s.frame.soles) {
+      let local = p.x, height = p.height;
+      if (hinge?.angle) {
+        const bottom = SA.K.ROWS * SA.K.CELL;
+        const pos = bucketPoint(hinge, local, bottom - height);
+        local = pos[0]; height = bottom - pos[1];
+      }
+      const x = center + facing * (local - pivot) * co + height * si;
+      check(local, height, x, ter.at(x));
       if (!p.first && ter.segment(last.x) !== ter.segment(x)) {
         for (const t of ter.points) if ((t.x - last.x) * (t.x - x) < 0) {
           const u = (t.x - last.x) / (x - last.x);
-          check(last.local + u * (p.x - last.local), last.height + u * (p.height - last.height), t.x, t.y);
+          check(last.local + u * (local - last.local), last.height + u * (height - last.height), t.x, t.y);
         }
       }
-      last = { x, local: p.x, height: p.height };
+      last = { x, local, height };
     }
     return best;
   }
@@ -594,9 +633,9 @@ SA.Terrain = (() => {
     let k = quad ? fit(points, old) : trackSlope(points, com(old), susp.up + susp.down, old);
     k = clamp(k * susp.follow + (s.support?.road.pitch || 0), -T.SETTLE_TILT_MAX, T.SETTLE_TILT_MAX);
     s.kw = old + (k - old) * Math.min(1, dt * T.SETTLE_TILT_RESPONSE);
-    const pose = stance(points, origin, facing, center, com, s.kw, susp);
+    const pose = stance(points, origin, facing, center, com, s.kw, susp, s, ter, dt);
     s.kw = pose.kw;
-    const nose = s.frame.soles.length ? noseContact(s, ter, points, origin, facing, center) : null;
+    const nose = s.frame.soles.length ? noseContact(s, ter, points, origin, facing, center) : pose.blade;
     const co = 1 / Math.hypot(1, s.kw), si = s.kw * co;
     const relative = x => ter.at(x) - s.kw * (x - center);
     const footX = (p, base) => facing * ((p.x - center) * co + (p.y - base) * si + center - origin) - p.local;
@@ -660,18 +699,39 @@ SA.Terrain = (() => {
           const foot = p.spec.freeFoot(p.index, x, offsets[p.index] - lift, lift);
           x = foot[0]; offsets[p.index] = foot[1] + lift;
         } else offsets[p.index] = Math.min(offsets[p.index], down + lift);
+        // 伸缩腿缩回横向极限时，脚底已经离开原来的采样点。沿悬挂轴扣掉坡面抬高的部分。
+        if (p.air && !p.joint && x !== localX) {
+          const arm = origin - center + facing * (p.local + x);
+          const px = center + arm * co, py = base + arm * si;
+          let lo = -susp.up - lift, hi = offsets[p.index] - lift;
+          if (py + hi * co > ter.at(px - hi * si)) {
+            // 沟岸可能短于回收行程。按实际折线收脚，不把当前坡段延伸到下一个折点外。
+            for (let i = 0; i < 10; i++) {
+              const d = (lo + hi) / 2;
+              if (py + d * co > ter.at(px - d * si)) hi = d;
+              else lo = d;
+            }
+            offsets[p.index] = lo + lift;
+          }
+        }
         (offsets.feet ||= [])[p.index] = [x, lift];
       }
     }
     const massX = com(s.kw), support = distribute(points, massX);
     support.points = points; support.com = massX; support.center = center;
     support.coverage = quad ? 1 : clamp(belt(points, line, susp.down / co), 0, 1);
-    // 车重在主动履带和刃口之间时，刃口托住越过前轮的部分，不能把这份载荷变成牵引力。
+    // 重心在底盘和刃口之间时，刃口托住超出脚轮的部分，不能把这份载荷变成牵引力。
     if (nose && nose.level - base < 0.001 && !support.air && support.offset * facing > 0 && (nose.x - massX) * facing > 0) {
       const load = support.offset / (nose.x - support.edge);
       support.coverage = Math.min(support.coverage, 1 - load);
       support.brace = { x: nose.x, load };
       support.offset = 0;
+      if (quad) {
+        // 计入被动支点后重心已在支撑区内。脚掌载荷仍由 roadFor 扣去刃口承担的份额。
+        support.stable = true;
+        support.lo = Math.min(support.lo, nose.x); support.hi = Math.max(support.hi, nose.x);
+        support.edge = massX;
+      }
     }
     if (!support.stable) {
       const span = s.frame.nose - s.frame.rear;
@@ -683,5 +743,5 @@ SA.Terrain = (() => {
     return true;
   }
 
-  return { quarry, create, raceProfile, chassis, settle, soleContact, bracedTrack, slip, has: id => Object.hasOwn(courses, id) };
+  return { quarry, create, raceProfile, chassis, settle, soleContact, bucketPoint, bracedTrack, slip, has: id => Object.hasOwn(courses, id) };
 })();

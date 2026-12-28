@@ -4486,6 +4486,11 @@ SA.SPR = (() => {
           else scaled(g, x, y, cell.id, wreck);
           return;
         }
+        // 前铲受坡面挤压时，连同铲臂和裂纹绕安装面中点上抬，角度由接地求解给出。
+        const hinged = o.bucket?.angle && o.bucket.cell === cell;
+        if (hinged) {
+          g.save(); g.translate(x, y + S); g.rotate(-o.bucket.angle); g.translate(-x, -y - S);
+        }
         if ((cell.id === 'quad' || cell.id === 'biped') && o.ghostLegs) {
           drawModule(g, cell.id, x, y, { ...mo, part: 'shell' });
           g.save(); g.globalAlpha = 0.35; drawModule(g, cell.id, x, y, { ...mo, part: 'legs' }); g.restore(); ctx = g;
@@ -4514,6 +4519,7 @@ SA.SPR = (() => {
         if (cell.id === 'boiler_l') bigStoker(g, x, y, mo);
         weaponFx(g, cell.id, x, y, mo);
         if (cell.id !== 'quad' && cell.id !== 'biped') scaled(g, x, y, cell.id, (xx, yy) => damage(xx, yy, cell.hp / (cell.max || SA.mod(cell).hp), r * 8 + c));   // 四足的格子大半是腿间空地，裂纹会画在空中
+        if (hinged) g.restore();
       });
     }
     if (o.sponsorLevel > 0) drawSponsorPaint(g, veh, O, cx, cy, bd, o.sponsorLevel, onLeg, mechRoles);

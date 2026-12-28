@@ -558,13 +558,13 @@ SA.BattleView.create = function createBattleView(api) {
         } else if (effectsOn() && d.id && M[d.id]) {
           const f = SA.fp(d.id);
           pushWreck({ ...d, vx: (d.vx || 0) * 0.4 + dir * vr(75, 195), vy: vr(-265, -145),
-            angle: vr(-0.25, 0.25), spin: dir * vr(3.6, 8.8), w: f.w * C, h: f.h * C,
+            angle: d.angle ?? vr(-0.25, 0.25), spin: dir * vr(3.6, 8.8), w: f.w * C, h: f.h * C,
             life: 4.5, bounces: 0, smoke: 2.2 });
         }
       } else if (effectsOn() && d.id && M[d.id]) {
         const f = SA.fp(d.id), seed = (17 * d.r + 37 * d.c) % 13;
         pushWreck({ ...d, vx: (d.vx || 0) * 0.6 + dir * (65 + seed * 9), vy: -155 - seed * 9,
-          angle: 0, spin: dir * (3.2 + seed * 0.48), w: f.w * C, h: f.h * C, life: 4.5, bounces: 0, smoke: 1.8 });
+          angle: d.angle ?? 0, spin: dir * (3.2 + seed * 0.48), w: f.w * C, h: f.h * C, life: 4.5, bounces: 0, smoke: 1.8 });
       }
     } else if (type === 'impact' && d.car && d.armor !== 'bounce') {
       if (d.big) {
@@ -2824,6 +2824,7 @@ SA.BattleView.create = function createBattleView(api) {
       const depth = s === B.p ? 0 : side === 'p' ? 6 + index * 3 : -4 - index * 3;
       const heldCar = s === B.e ? held : null;
       const cvs = SA.SPR.renderVehicle(heldCar ? heldCar.v : s.v, opts(s, `${side}${index}`, {
+        bucket: s.frame?.bucket,
         motion: motionOf(s),
         hideCrew: side === 'e' && opponentLeaving(sur),
         dimSide: !!(B.trial?.arenaShow && aimT && s.occS[aimT.hitR]?.[aimT.hitC]),
@@ -4057,11 +4058,16 @@ SA.BattleView.create = function createBattleView(api) {
   const hlC = document.createElement('canvas');
   hlC.width = K.ART + 8; hlC.height = K.ART + 8;
   // lx, ly：模块在整车画布里的左上角；w, h：模块像素大小；dx, dy：画到哪（当前坐标系）
-  function highlight(cvs, lx, ly, w, h, dx, dy, hit) {
+  function highlight(cvs, lx, ly, w, h, dx, dy, hit, angle = 0) {
     const x = hlC.getContext('2d');
     x.globalCompositeOperation = 'source-over';
     x.clearRect(0, 0, hlC.width, hlC.height);
-    x.drawImage(cvs, lx - 4, ly - 4, w + 8, h + 8, 0, 0, w + 8, h + 8);
+    if (angle) {
+      // 整车画布里的铲斗已经上抬。先反转回原占格取蒙版，避免裁掉前缘，再连同瞄准框转回去。
+      x.save(); x.translate(4, 4 + h / 2); x.rotate(angle);
+      x.drawImage(cvs, -lx, -ly - h / 2); x.restore();
+      g.save(); g.translate(dx, dy + h / 2); g.rotate(-angle); g.translate(-dx, -dy - h / 2);
+    } else x.drawImage(cvs, lx - 4, ly - 4, w + 8, h + 8, 0, 0, w + 8, h + 8);
     x.globalCompositeOperation = 'source-atop';
     if (hit && B.trial?.steelImpact) {
       // 车体画布的前缘始终在右侧，敌车随整车镜像。只照亮迎弹面，保留后方的铆钉和板缝。
@@ -4078,11 +4084,13 @@ SA.BattleView.create = function createBattleView(api) {
       const rem = clamp((hit.until - B.t - feel.tail) / 0.13, 0, 1);
       g.globalAlpha = rem > 0.63 ? 0.92 : Math.min(0.88, 0.34 + hit.damage / 50) * (rem / 0.63);
       g.drawImage(hlC, 4, 4, w, h, dx, dy, w, h); g.globalAlpha = 1;
+      if (angle) g.restore();
       return;
     }
     const pulse = 0.5 + 0.5 * Math.sin(B.t * 10);
     g.globalAlpha = 0.3 + 0.45 * pulse; g.drawImage(hlC, 0, 0, w + 8, h + 8, dx - 4, dy - 4, w + 8, h + 8); g.globalAlpha = 1;
     g.lineWidth = 2; g.strokeStyle = `rgba(255,255,255,${0.55 + 0.45 * pulse})`; g.strokeRect(dx - 1, dy - 1, w + 2, h + 2);
+    if (angle) g.restore();
   }
 
   // 车身画布按整数倍 n 最近邻放大（每辆车一张缓存画布），再缩回 1/n 用双线性画：旋转也不会出现像素台阶
@@ -4542,7 +4550,7 @@ SA.BattleView.create = function createBattleView(api) {
 
   // 直接沿用敌车的镜像、坡度、悬挂和后坐变换。短刻度贴在受击件内沿，亮段为剩余耐久，
   // 橙段为刚扣除的部分。与上方整发合计数字分开，准星瞄准的另一件依旧读自己的耐久。
-  function drawHitParts(lp, py, own = false) {
+  function drawHitParts(lp, py, own = false, bucket) {
     const now = B.t + feel.tail;
     for (const [cell, hit] of hud.hits) {
       if (hit.own !== own) continue;
@@ -4551,6 +4559,11 @@ SA.BattleView.create = function createBattleView(api) {
       if (age >= life || gone) { hud.hits.delete(cell); continue; }
       const f = SA.fp(cell.id), w = f.w * C, h = f.h * C;
       const x = PADX + hit.c * C - lp + w / 2, y = hit.r * C - py;
+      // 耐久刻度贴着铲斗底边，沿用车架的镜像方向。
+      const hinged = !hit.broken && bucket?.angle && bucket.cell === cell;
+      if (hinged) {
+        g.save(); g.translate(x - w / 2, y + h / 2); g.rotate(-bucket.angle); g.translate(w / 2 - x, -y - h / 2);
+      }
       const left = (hit.broken ? 0.24 : 0.14) - age;
       if (left > 0 && !hit.frame && !own) hitCross(hit, x, y + h / 2, left, 0.55);
       if (hit.broken) continue;
@@ -4563,6 +4576,7 @@ SA.BattleView.create = function createBattleView(api) {
       g.fillStyle = '#ff8654'; g.fillRect(edge - old, bottom - 1, old, 3);
       g.fillStyle = hit.frame ? '#ffcb67' : '#a2ecf0'; g.fillRect(edge - hp, bottom - 1, hp, 3);
       g.restore();
+      if (hinged) g.restore();
     }
   }
 
@@ -4627,17 +4641,20 @@ SA.BattleView.create = function createBattleView(api) {
       }
     }
     if (s.dead && !(s === B.e && feel.breach) && !(B.watching && B.surrender === 'accepted' && s === B.e)) blit('dead', tint(cvs), -lp, -py, n);
+    const bucket = s.frame?.bucket;
     for (const hit of feel?.flashes || []) {
       if (hit.p !== isP(s) || !alive(s.v[hit.layer][hit.r][hit.c])) continue;
       if (((B.allies?.length || 1) > 1 || (B.enemies?.length || 1) > 1) && hit.x != null && Math.abs((s.x + VW / 2) - hit.x) > VW * 0.9) continue;
       const f = SA.fp(hit.id), lx = PADX + hit.c * C, ly = hit.r * C;
-      highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py, hit);
+      const angle = bucket?.cell === s.v[hit.layer][hit.r][hit.c] ? bucket.angle : 0;
+      highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py, hit, angle);
     }
     if (hl) {
       const f = SA.fp(s.v[hl.layer][hl.r][hl.c].id), lx = PADX + hl.c * C, ly = hl.r * C;
-      highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py);   // 本地坐标：跟着车身晃动、倾斜、敌方镜像
+      const angle = bucket?.cell === s.v[hl.layer][hl.r][hl.c] ? bucket.angle : 0;
+      highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py, null, angle);
     }
-    if (hud.hits?.size && !B.ending) drawHitParts(lp, py, isP(s));
+    if (hud.hits?.size && !B.ending) drawHitParts(lp, py, isP(s), bucket);
     const multiAllies = (B.allies?.length || 1) > 1;
     const multiBattle = multiAllies || (B.enemies?.length || 1) > 1;
     // 仅在多车同屏时在主车顶部绘制精致的呼吸青金菱形指针，普通 1v1 保持绝对干净

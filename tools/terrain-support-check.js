@@ -222,9 +222,10 @@ function checkJoints(key, p, x, y, lift) {
 }
 
 // 把精灵使用的脚位投回世界坐标。空中脚不能负重，触地时也不能临时换到另一个点。
-function checkStance(b, s, key, dir, goals) {
-  let total = 0;
-  const co = 1 / Math.hypot(1, s.kw), center = (s.frame.nose + s.frame.rear) / 2;
+function checkStance(b, s, key, dir, goals, expected = 1) {
+  let total = s.support.brace?.load || 0;
+  // 车架绕整车占格中点旋转，前伸的铲斗也占两格。每格宽二十四像素。
+  const co = 1 / Math.hypot(1, s.kw), center = (s.minCol + s.frontCol + 1) * 12;
   for (const p of s.support.points) {
     const pose = s.gnd[p.key], [x, lift] = pose.feet[p.index], y = pose[p.index] - lift;
     checkJoints(key, p, x, y, lift);
@@ -243,7 +244,7 @@ function checkStance(b, s, key, dir, goals) {
       goals.delete(p);
     }
   }
-  assert(Math.abs(total - 1) < 1e-6, key + ' 承重不守恒');
+  assert(Math.abs(total - expected) < 1e-6, key + ' 承重不守恒');
 }
 
 // 从原有试驾车换装真实的四足外观。腿节、脚掌和关节都是对应实车的参数。
@@ -311,6 +312,139 @@ function brakeRuns(env, field, cases) {
   }
   if (field === 'marsh' || field === 'short') assert(shortened > 0, field + ' 未覆盖制动收步');
   return count;
+}
+
+// 双节四足在深沟刹停再起或折返时，可能一只脚也够不到地面。实车仍有水平余速，
+// 但不能靠这段滑行继续迈步，也不能套用坡道阻力。左右交换同一底盘，不带玩家成长。
+function freeFeet(env) {
+  const { SA, debug, rig, sample } = env;
+  const v = quadLook(env, SA.LEGLAB.Q6.SET.find(item => item.key === 'knight'), true);
+  for (const [from, at, reverse] of [[-426.5, -122.375, true], [-383.75, -127.25, false]]) {
+    for (const dir of [1, -1]) {
+      const goals = new Map();
+      let braking = false, restart = false, still = 0, air = 0, speed = 0, lowered = false, done = false;
+      sample('deep', dir, v, rig(false), 777, (b, s, o) => {
+        debug.place(o.side, mid + dir * 546);
+        debug.place(s.side, mid + dir * from);
+        assert.equal(s.runningGear.feet.length, 8);
+        const x = () => dir * (s.pivX - mid);
+        b.replayDriver = a => {
+          a.hold = true;
+          if (a !== s) return;
+          if (x() >= at) braking = true;
+          if (!braking || restart) s.dir = dir;
+          else if (reverse) {
+            s.dir = -dir;
+            restart = x() <= at - 29;
+          } else {
+            s.dir = 0;
+            still = s.vx ? 0 : still + 1;
+            restart = still >= 60;
+          }
+        };
+        return () => {
+          const h = s.support;
+          assert(!b.contact && !s.taken && !s.events.fire && !o.events.fire && !s.tip && h);
+          checkStance(b, s, 'knight', dir, goals, h.air ? 0 : 1);
+          if (air) {
+            assert.equal(s.vx, speed, '失去接地时仍按坡面改变了水平速度');
+            const step = s.runningGear.step;
+            assert(!step || step.lower, '空中余速仍在推进步态');
+            if (step?.lower) lowered = true;
+          }
+          if (h.air) {
+            assert(!h.coverage && !h.road.grip && h.points.every(p => p.air && !p.load));
+            assert(++air <= 8, '摆脚落回身下后仍未恢复接地');
+            speed = s.vx;
+          } else air = 0;
+          if (!restart || x() < 304) return false;
+          assert(lowered && h.stable, '未覆盖失足收脚或未稳定驶出');
+          done = true;
+          return true;
+        };
+      });
+      assert(done);
+    }
+  }
+}
+
+// 狮心王原配的前铲伸出三节四足。两侧都在同一位置松手，停稳一秒再驶出；
+// 另开一局在刃口承重时打断铲斗，不能把已脱落的零件留作支点或受击格。
+function bucketRuns({ SA, api, debug, rig, sample }) {
+  const { V, K } = SA, v = V.create('', 'lionheart'), C = K.CELL;
+  const preset = V.applyHullPreset(v, 'lionheart', {
+    take: id => SA.MODULES[id].layer !== 'chassis' || id === 'quad' ? SA.newCell(id, SA.buyMt(id)) : null,
+  });
+  assert.equal(preset.missing.length, 0);
+  for (const [r, c, id] of [[10, 6, 'quad'], [10, 2, 'quad'], [6, 8, 'boiler'], [7, 6, 'plate'], [7, 7, 'plate']])
+    assert(V.place(v, id, r, c, SA.buyMt(id)).ok);
+  assert(V.checkHullStrict(v).ok && V.stats(v).canDeploy && !V.blockedList(v).length);
+  for (const dir of [1, -1]) for (const destroy of [false, true]) {
+    const goals = new Map();
+    let done = false, braking = false, still = 0, touched = false, broken;
+    sample('quarry', dir, v, rig(false), 777, (b, s, o) => {
+      debug.place(o.side, mid + dir * 885);
+      debug.place(s.side, mid - dir * 420);
+      assert.equal(s.runningGear.feet.length, 12);
+      const x = () => dir * (s.pivX - mid);
+      b.replayDriver = a => {
+        a.hold = true;
+        if (a !== s) return;
+        if (x() >= -121) braking = true;
+        if (braking && still < 60) still = s.vx ? 0 : still + 1;
+        s.dir = !braking || still >= 60 ? dir : 0;
+      };
+      b.onEvent = (type, data) => { if (type === 'break' && data.id === 'bucket') broken = data; };
+      return () => {
+        assert(!b.contact && !s.events.fire && !o.events.fire);
+        const h = s.support, hinge = s.frame.bucket;
+        if (broken) {
+          assert(!hinge && !h?.brace && !debug.targetAt(s.side, broken.x, broken.y), '铲斗损毁后仍在承重或挡弹');
+          done = true;
+          return true;
+        }
+        assert(!s.dead && !s.tip && !s.taken && h && !h.air && hinge && hinge.angle >= 0 && hinge.angle <= 0.12);
+        checkStance(b, s, '原装', dir, goals);
+        const pivot = (s.minCol + s.frontCol + 1) * C / 2;
+        const co = Math.cos(hinge.angle), si = Math.sin(hinge.angle);
+        // 单独按画面上的安装面和转角投影，连同刃口跨过的地形折点一起检查。
+        const world = (u, v) => api.toWorld(s, s.pivX + dir * (14 * C + u - pivot), api.pivY(s) - C + v);
+        const blade = (u, v) => world(u * co + v * si, v * co - u * si);
+        let gap = Infinity, last;
+        for (const p of hinge.soles) {
+          const [px, py] = blade(p.x - hinge.x, C - p.height);
+          gap = Math.min(gap, b.ter.at(px) - py);
+          if (last) for (const t of b.ter.points) if ((t.x - px) * (t.x - last.x) < 0)
+            gap = Math.min(gap, t.y - py - (last.y - py) * (t.x - px) / (last.x - px));
+          last = { x: px, y: py };
+        }
+        assert(gap > -1e-5 && (!h.brace || gap < 0.002), '弯折刃口穿地或隔空承重');
+        if (h.brace) assert(h.road.grip <= 1 - h.brace.load + 1e-6, '铲斗分担的车重产生了牵引');
+        if (!touched && h.brace && hinge.angle > 0.085) {
+          touched = true;
+          // 抬起后铲尖超出原格，右上角的旧位置已经腾空。点查、弹丸和水束必须一致。
+          const tip = blade(40, -23), old = world(47, -20);
+          assert.equal(debug.targetAt(s.side, ...tip)?.hitC, 15);
+          assert(!debug.targetAt(s.side, ...old));
+          for (const water of [false, true]) {
+            const hit = debug.sweep(...blade(40, -32), ...tip, 0, s.side, water);
+            assert(hit?.result.hitR === 10 && hit.result.hitC === 15 && Math.abs(hit.t - 8 / 9) < 1e-6);
+            assert(!debug.sweep(...old, ...old, 0, s.side, water));
+          }
+          if (destroy) {
+            const [cx, cy] = blade(C, 0), angle = api.tiltOf(s) - dir * hinge.angle;
+            debug.damage(s.side, 10, 14, 'body', 10000);
+            assert(broken && Math.abs(broken.angle - angle) < 1e-6 && Math.hypot(broken.x - cx, broken.y - cy) < 1e-6);
+          }
+        }
+        if (x() < 304) return false;
+        assert(touched && still === 60 && h.stable && !hinge.angle && !h.brace, '停车再起后前铲未卸载回正');
+        done = true;
+        return true;
+      };
+    });
+    assert(done);
+  }
 }
 
 // 半格深沟只用于压力试驾。两辆车都不继承玩家成长，左右换边按同一车架位置制动。
@@ -560,6 +694,8 @@ if (require.main === module) {
   damage(env);
   unsupported(env);
   zeroTimeContact(env);
+  freeFeet(env);
+  bucketRuns(env);
   rearSlope(env);
   const looks = variants(env);
   // 从不同步相进沟，覆盖定长后腿落在重心前方、刹停前过早抬脚以及干土上收不完的短步。

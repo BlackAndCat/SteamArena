@@ -337,3 +337,4 @@ SA.BUILD_VIS += '+ground-spray'; // 分段地面的小弹命中沿真实坡面�
 SA.BUILD_VIS += '+board-prints'; // 名单和对决海报复用本轮车图，按行裁出透明边。
 SA.BUILD_VIS += '+duel-scenes'; // 先下载伦敦序战和共用画笔，其他场地随后接入同一套场景缓存。
 SA.BUILD_VIS += '+boot-track'; // 先绘制进度条，再加载标题和场景，按资源进度更新至可操作。
+SA.BUILD_VIS += '+bucket-hinge'; // 前铲、铲臂和裂纹绕安装面上抬，断件继承脱落时的角度。
