@@ -2497,6 +2497,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 全系炮弹阶梯重做：按武器口径与弹种区分弹体轮廓、金属光泽、灼热尾焰与烟迹。
   function drawStylizedShot(sh) {
     if (sh.hot) return SA.TerrainStationArt.redIron(g, sh);
+    if (sh.powder) return SA.TerrainStationArt.powderRound(g, sh);
     const id = sh.weaponCell?.id || '';
     const tr = sh.trail || [];
     const ang = Math.atan2(sh.vy, sh.vx);
@@ -3021,8 +3022,20 @@ SA.BattleView.create = function createBattleView(api) {
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);
     steamJets(t);
+    // 只给真正受到照射的外露件留出透雾光斑。岩壁截光时仍画反光，不揭开其后方的车身。
+    const light = B.ter?.works?.stations?.lamp?.light;
+    if (light?.box) {
+      const p = light.box;
+      g.save(); g.beginPath();
+      g.rect(B.cam.x - W, B.cam.y - H, B.cam.w + 2 * W, B.cam.h + 2 * H);
+      g.moveTo(p.x1, (p.y0 + p.y1) / 2);
+      g.ellipse((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, (p.x1 - p.x0) / 2, (p.y1 - p.y0) / 2, 0, 0, Math.PI * 2);
+      g.clip('evenodd');
+    }
     drawHeatMists(t);
     equipmentWorld(t);
+    if (light?.box) g.restore();
+    if (light) SA.TerrainStationArt.beamLight(g, light);
     const report = feel.report, steel = B.trial?.steelImpact && effectsOn();
     for (const sh of B.shots) {
       if (sh.weapon && (sh.weapon.proj === 'steam' || sh.weapon.proj === 'flame' || sh.weapon.proj === 'water')) continue;   // 连续流体由实际喷流路径绘制。
@@ -5105,7 +5118,7 @@ SA.BattleView.create = function createBattleView(api) {
     else B.fanSp += (sp - B.fanSp) * Math.min(1, dtv * (sp > B.fanSp ? 20 : 4));
     B.fanW = w.key;
     // 水束只画中心路径，不能套用炮弹的遮挡扇区。有偏角时也不标精确落点。
-    const mistBlur = !(w.m.heatToEnemy && w.m.heatPerSec && w.m.range) && (p.mistBlind || 0) > 0.08 ? p.mistBlind : 0;
+    const mistBlur = B.e?.litBy !== p && !(w.m.heatToEnemy && w.m.heatPerSec && w.m.range) && (p.mistBlind || 0) > 0.08 ? p.mistBlind : 0;
     if (sp > 0 && w.m.proj !== 'water' && !B.opening?.spreadLesson)
       drawFan(p, w, cur, B.fanSp, col, mistBlur);
     pr.pts.forEach(([x, y], i) => {

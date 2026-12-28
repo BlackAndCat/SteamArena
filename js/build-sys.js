@@ -280,3 +280,4 @@ SA.BUILD_SYS += '+channel'; // 全程封顶、承压窗、可击破密封箍、�
 SA.BUILD_SYS += '+stations1'; // 地标共用争夺、红铁弹、要塞巨炮、电报炮群和过载煤斗。
 SA.BUILD_SYS += '+stations2'; // 吊臂焊补与落板、加水鹤泄水、茶炊车乘员效率。
 SA.BUILD_SYS += '+stations3'; // 飞艇系泊台收链锁车，总管双踏杆与瞄准铜阀升墙，允许断链、强拆和退让。
+SA.BUILD_SYS += '+stations4'; // 溶洞灯光、工厂侧风、断崖桶爆和限时装药，统一实物拦截

@@ -106,13 +106,20 @@ SA.TerrainWorks = (() => {
       if (part && !s.dead) damage(s, owner, { layer: part.layer, r: part.r, c: part.c, source: 'terrain' }, amount);
     }
     // 爆风按实际距离衰减。掩体坍落和机关伤害均经正式模块损毁入口，车架、火炮和动力会一起重算。
-    function blast(x, y, radius, power, owner) {
+    function blast(x, y, radius, power, owner, screened = false) {
       emit('boom', { x, y, n: Math.min(32, Math.ceil(power / 3)) });
       for (const s of cars) {
         const [a, b] = span(s);
         if (x < a - radius || x > b + radius || s.dead) continue;
-        const part = exposed(s, x - radius, x + radius, y > at(s.pivX) - G);
+        let part = exposed(s, x - radius, x + radius, y > at(s.pivX) - G);
         if (!part) continue;
+        // 火药车旁的石脊能挡下爆风。取最先接触的车体表面，打掉岩柱后下一桶才会穿过缺口。
+        if (screened) {
+          const b = modBox(s, part.r, part.c, part.cell.id);
+          const h = api.sweep(x, y, part.x, (b.y0 + b.y1) / 2, 0, s);
+          if (h?.target !== s) continue;
+          part = { ...h.result, x: h.x, y: h.y };
+        }
         const d = Math.hypot(x - part.x, y - part.y);
         if (d < radius) {
           hurt(s, part, power * (1 - d / radius), s === owner ? null : owner);
@@ -199,8 +206,8 @@ SA.TerrainWorks = (() => {
           add(p.kind, p.x, at(p.x), p.size, p.size * 0.83, 2);
       }
     }
-    function impact(from, id, contact, hot = false) {
-      const { x, y, result } = contact, p = result.cover, gun = SA.MODULES[id], force = gun?.dmg || 0;
+    function impact(from, id, contact, hot = false, gun = SA.MODULES[id]) {
+      const { x, y, result } = contact, p = result.cover, force = gun?.dmg || 0;
       if (force <= 0 && !gun?.heatToEnemy) return;
       flood?.burst(x, y, gun, p);
       if (p?.rig != null) return rigging.hit(p, force || 1, from, now);
@@ -285,8 +292,8 @@ SA.TerrainWorks = (() => {
       motion?.step(b, cars, dt);
       flood?.step(b.t, cars);
       water.step(b, cars, dt);
-      climate.step(b, cars, dt);
       for (const a of gates) gateStep(a, dt);
+      climate.step(b, cars, dt, stations?.air(now));
       stations?.step(b, cars, dt);
       if (falling.length) fall(dt);
       if (stairs) stairs.step(cars, dt);

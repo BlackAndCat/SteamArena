@@ -14,6 +14,9 @@ SA.TerrainStations = (() => {
     tea: { hold: 0.9, cooldown: 17, hp: 42 },
     capstan: { hold: 0.65, reach: 53, cooldown: 14, hp: 54 },
     shield: { cooldown: 14, hp: 274 },
+    lamp: { cooldown: 16, hp: 75 },
+    bellows: { cooldown: 15, hp: 96 },
+    powder: { hold: 1.1, reach: 92, cooldown: Infinity },
   };
 
   function create(ter, api, { add, remove, hurt, exposed, blast, signal, climate, water }) {
@@ -69,8 +72,22 @@ SA.TerrainStations = (() => {
         a.valve = part(a, 'lever', 'iron', -66, 47, 27, 25);
         a.pads = [-128, 128].map(dx => a.x + dx);
         a.floor = ter.at; a.lift = 0;
+      } else if (kind === 'lamp') {
+        a.body = part(a, 'station', 'iron', 0, 0, 41, 36);
+        a.lens = part(a, 'station', 'iron', 0, 265, 58, 48);
+        a.valve = part(a, 'lever', 'iron', 0, 98, 29, 24);
+        a.floor = ter.at;
+      } else if (kind === 'bellows') {
+        a.body = part(a, 'station', 'iron', 0, 234, 120, 60);
+        a.valve = part(a, 'lever', 'iron', 0, 76, 31, 26);
+        a.floor = ter.at;
+      } else if (kind === 'powder') {
+        a.floor = ter.at;
+        a.body = part(a, 'station', 'trunk', 0, 0, 78, 25);
+        a.barrels = [[-18, 25], [18, 25], [0, 56]].map(([dx, h]) => part(a, 'barrel', 'trunk', dx, h, 34, 32));
       }
     }
+    const blower = items.find(a => a.kind === 'bellows');
     function withdraw(a) {
       a.claim = null; a.progress = 0; a.weld = null;
     }
@@ -80,9 +97,14 @@ SA.TerrainStations = (() => {
       if (a.valve) a.valve.dead = true;
       withdraw(a);
       if (a.kind === 'oven') s.hotRounds = 3;
+      if (a.kind === 'powder') {
+        s.powderUntil = now + 9;
+        retire(a);
+      }
       if (a.kind === 'capstan') { s.vx = 0; s.anchorUntil = now + 5; }
       if (a.kind === 'tea') { s.teaUntil = now + 9; s.nextPatch = now + 0.5; }
       if (a.kind === 'battery') aimCannon(a, s);
+      if (a.kind === 'bellows') a.dir = Math.sign(api.targetVehicle(s).pivX - a.x) || (api.isP(s) ? 1 : -1);
       if (a.kind === 'telegraph') { a.salvo = 0; a.next = now + 0.45; }
       if (a.kind === 'coal') s.coalUntil = now + 7;
       if (a.kind === 'crane') {
@@ -161,13 +183,33 @@ SA.TerrainStations = (() => {
       if (f) { f.left = Math.max(duration, f.left); f.from = from; }
       else fires.push({ ...hit, s, from, left: duration });
     }
-    function detonate(a, from) {
-      a.dead = true; a.broken = now;
+    function retire(a) {
+      a.dead = true;
       withdraw(a);
       for (const p of a.parts) { p.dead = true; remove(p); }
+    }
+    // 第一桶按实弹落点引爆。火舌沿相邻的两桶传开，每一下都按当时的车位重算冲击和伤害。
+    function prime(a, p, from) {
+      retire(a);
+      a.broken = now; a.attacker = from; a.next = now + 0.06;
+      const x = p === a.body ? from?.pivX ?? a.x : (p.x0 + p.x1) / 2;
+      a.chain = a.barrels.slice().sort((u, v) => Math.abs(u.x0 + 17 - x) - Math.abs(v.x0 + 17 - x));
+      signal('break', a.x, a.y - 25, 'trunk');
+    }
+    function burst(a) {
+      const p = a.chain.shift(), x = (p.x0 + p.x1) / 2, y = (p.y0 + p.y1) / 2;
+      blast(x, y, 243, 91, a.attacker, true);
+      climate.ignite(x, y, 110, a.attacker);
+      climate.cloud(x, y, 'smoke');
+      a.flash = { x, y, at: now };
+      a.next = now + 0.16;
+    }
+    function detonate(a, from) {
+      retire(a); a.broken = now;
       const y = (a.body.y0 + a.body.y1) / 2;
       signal('break', a.x, y, a.body.kind);
       if (a.kind === 'capstan' && a.owner) a.owner.anchorUntil = now;
+      if (a.kind === 'lamp') darken(a);
       if (a.kind === 'crane') {
         // 水压先冲开基座，再沿轨床向两岸漫开。地形破口与水深分别复用地基和浅水的结算。
         const x = (a.body.x0 + a.body.x1) / 2;
@@ -192,6 +234,7 @@ SA.TerrainStations = (() => {
       const a = items[p.station];
       if (p.dead || a.dead) return;
       if (p === a.valve) { use(a, from); return; }
+      if (a.kind === 'powder') { prime(a, p, from); return; }
       if (p === a.cable) {
         a.fall = { y: a.body.y1, v: 0, from };
         detonate(a, from);
@@ -228,6 +271,20 @@ SA.TerrainStations = (() => {
           m.life = Math.max(0, m.life - time);
       }
     }
+    // 阀杆锁定当时的出风方向。每步从喷嘴扫到第一道实墙，落闸与重开会截断、接续气流。
+    // 只将风柱交给气候结算，不登记为地面危险区，避免挤掉本来能打穿的地下管道。
+    function air(t) {
+      if (!blower) return;
+      const a = blower, age = t - a.used;
+      a.jet = null;
+      if (a.dead || age < 0.28 || age >= 4.48) return;
+      const { x, dir } = a, y = (a.body.y0 + a.body.y1) / 2;
+      const end = dir > 0 ? Math.min(x + 1100, ter.x0 + ter.len) : Math.max(x - 1100, ter.x0);
+      const stop = api.sweep(x + dir * 61, y, end, y)?.x ?? end;
+      a.jet = { x0: Math.min(x, stop), x1: Math.max(x, stop), top: y - 125, bottom: y + 286,
+        ax: dir * 1370, ay: 0 };
+      return a.jet;
+    }
     // 茶水加快乘员的动作和应急工作。半秒一次的小修少于维修架整组铁板的修量。
     function tend(dt) {
       for (const s of cars) if (!s.dead && s.teaUntil > now && s.drivers) {
@@ -244,11 +301,12 @@ SA.TerrainStations = (() => {
       for (let i = fires.length - 1; i >= 0; i--) {
         const f = fires[i], s = f.s;
         if (s.dead || !SA.V.alive(f.cell) || f.left <= 0 || s.wet > 32) { fires.splice(i, 1); continue; }
+        const b = api.modBox(s, f.r, f.c, f.cell.id);
+        f.x = (b.x0 + b.x1) / 2; f.y = b.y0;
+        if (climate.blown(f.x, f.y)) { fires.splice(i, 1); continue; }
         f.left -= dt * (s.teaUntil > now && s.drivers ? 3.6 : 1);
         s.heat += dt * 4.5;
         hurt(s, f, 6.4 * dt, f.from);
-        const b = api.modBox(s, f.r, f.c, f.cell.id);
-        f.x = (b.x0 + b.x1) / 2; f.y = b.y0;
       }
     }
     function dock(a, dt) {
@@ -268,6 +326,41 @@ SA.TerrainStations = (() => {
       if (a.kind === 'telegraph' && (!prev || Math.floor(prev * 3) < Math.floor(a.progress * 3)))
         signal('whistle', a.x, a.y - 185, 'bell');
       if (a.progress >= 1 - 1e-9) use(a, s);
+    }
+    function darken(a) {
+      if (a.light?.target) a.light.target.litBy = null;
+      a.light = null;
+    }
+    // 从透镜边缘照向各存活模块。只认弹道扫掠的首个实物，岩喉、断石与外装甲都能遮光。
+    // 选择残损较重的外露薄件，灯束落在命中面上，整束被挡时只能照亮挡住它的岩壁。
+    function search(a) {
+      darken(a);
+      const age = now - a.used;
+      if (age < 0.38 || age > 6.38) return;
+      const s = api.targetVehicle(a.owner);
+      if (!s || s.dead) return;
+      const x = a.x, y = (a.lens.y0 + a.lens.y1) / 2;
+      let best = Infinity;
+      SA.V.each(s.v, (cell, r, c) => {
+        if (!SA.V.alive(cell)) return;
+        const p = api.modBox(s, r, c, cell.id);
+        const X = (p.x0 + p.x1) / 2, Y = (p.y0 + p.y1) / 2;
+        const n = Math.max(Math.abs(X - x) / 30, Math.abs(Y - y) / 25);
+        if (n <= 1) return;
+        const h = api.sweep(x + (X - x) / n, y + (Y - y) / n, X, Y, 0, cars);
+        if (!h) return;
+        if (h.target !== s) {
+          if (!a.light) a.light = { x, y, X: h.x, Y: h.y };
+          return;
+        }
+        const hit = h.result, m = (hit.layer === 'side' ? s.occS : s.occ)[hit.r][hit.c].cell;
+        const score = m.hp / SA.V.maxHp(m) + m.hp / 360 + (SA.MODULES[m.id].armor ? 1 : 0);
+        if (score >= best) return;
+        best = score;
+        const b = api.modBox(s, hit.r, hit.c, m.id);
+        a.light = { x, y, X: h.x, Y: h.y, box: b, cell: m, target: s };
+        s.litBy = a.owner;
+      });
     }
     // 阀门只开一个短暂的供压窗口。有人站在缝上就先排汽，等车尾让开再顶升，超时直接泄压。
     // 盾面从下向上长出，顶边同时是画面、炮弹扫掠与瞄准的边界。收回后仍保留上一轮的损伤。
@@ -301,6 +394,7 @@ SA.TerrainStations = (() => {
             if (!a.exhaust || b.y0 < a.exhaust.y) a.exhaust = { x: (b.x0 + b.x1) / 2, y: b.y0 };
           });
         }
+        if (a.chain?.length && now >= a.next) burst(a);
         if (a.fall && !a.fall.landed) drop(a, dt);
         if (a.spill && !a.spill.full) {
           const f = a.spill, spread = (now - a.broken) * 276;
@@ -312,6 +406,7 @@ SA.TerrainStations = (() => {
         if (a.ignition <= now) { detonate(a, a.attacker); continue; }
         if (a.kind === 'battery' || a.kind === 'telegraph') artillery(a);
         if (a.kind === 'shield') shield(a, dt);
+        if (a.kind === 'lamp') search(a);
         if (a.ready > now) continue;
         if (a.valve) a.valve.dead = false;
         if (a.hold) dock(a, dt);
@@ -322,24 +417,30 @@ SA.TerrainStations = (() => {
       for (const a of items) {
         if (!a.hold || a.dead || a.ready > now || Math.abs(s.pivX - a.x) > (a.reach || 101) - 6) continue;
         if (cars.some(o => !o.dead && api.isP(o) !== api.isP(s) && Math.abs(o.pivX - a.x) < 195)) continue;
-        if (a.kind === 'oven' && (!s.weapons.some(w => ordinary(w.m)) || s.hotRounds)) continue;
+        if ((a.kind === 'oven' || a.kind === 'powder') && !s.weapons.some(w => ordinary(w.m))) continue;
+        if (a.kind === 'oven' && s.hotRounds) continue;
         if (a.kind === 'derrick' && !worn(s)) continue;
         if (a.kind === 'crane' && s.water >= s.waterMax * 0.78 && s.heat < s.heatMax * 0.27 && !fires.some(f => f.s === s)) continue;
         s.dir = 0; return;
       }
     }
-    // 仅实射创建弹丸的分支调用。机枪、迫击炮、鱼叉和火箭不装入烘烤滑槽。
+    // 只在普通炮弹出膛时装药。预瞄、霰弹、曲射、鱼叉、排炮和固定炮都不参与补给。
     function ordinary(m) {
-      return m.proj === 'shell' && m.arc === 'low' && !m.indirect && !m.tether && !m.salvo;
+      return m.proj === 'shell' && m.arc === 'low' && !m.indirect && !m.tether && !m.salvo && !m.pellets;
     }
     function load(s, m, sh) {
-      if (!ordinary(m)) return;
+      if (!ordinary(m) || sh.pending) return;
+      // 保留这发的装药量、命中归属和原有装甲判定。飞行中到期也不回收弹头，不改炮身的模块表。
+      if (s.powderUntil > now) {
+        sh.powder = true; sh.dmg *= 1.35;
+        sh.weapon = { ...m, dmg: sh.dmg, penetration: m.penetration + 5, splash: { r: 76, k: 0.62 } };
+      }
       if (s.hotRounds > 0) {
         s.hotRounds--; sh.hot = true;
         s.hotFlash = { x: sh.x, y: sh.y, angle: Math.atan2(sh.vy, sh.vx), t: now };
       }
     }
-    return { items, fires, hit, contact, load, step, steer, get cars() { return cars; } };
+    return { items, fires, lamp: items.find(a => a.kind === 'lamp'), hit, contact, load, step, steer, air, get cars() { return cars; } };
   }
   return { create };
 })();

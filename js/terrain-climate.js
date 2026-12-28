@@ -67,9 +67,17 @@ SA.TerrainClimate = (() => {
       });
       return count ? depth / count : 0;
     }
-    function step(b, cars, dt) {
+    // 横风只吹散实际经过的烟、汽和明火。升汽喷口仍按原来的压力周期工作。
+    function blown(x, y) {
+      return jets.some(j => j.ax && x >= j.x0 && x <= j.x1 && y >= j.top && y <= j.bottom);
+    }
+    function step(b, cars, dt, draft) {
       now = b.t;
       jets.length = 0;
+      if (draft) {
+        jets.push(draft);
+        for (const m of b.mists || []) if (blown(m.x, m.y)) m.life = 0;
+      }
       wind = def.wind ? def.wind.force * Math.sin((now + def.wind.offset) * 2 * Math.PI / def.wind.period) ** 3 : 0;
       for (const z of zones) {
         if (z.kind === 'spill') z.y = at(z.x);
@@ -86,27 +94,33 @@ SA.TerrainClimate = (() => {
           if (z.power) jets.push({ x0: z.x0, x1: z.x1, top: z.y - 254 * z.power, bottom: z.y,
             ax: 0, ay: -1870 * z.power });
         }
+        if (draft && intersects(z.x0, z.x1, draft) && z.y >= draft.top && z.y <= draft.bottom) {
+          if (z.kind === 'fume') z.clear = now + 0.82;
+          if (z.kind === 'tar') z.fire = 0;
+        }
         z.fire = Math.max(0, z.fire - dt);
       }
       for (let i = clouds.length - 1; i >= 0; i--) {
         const p = clouds[i];
-        if (now - p.at > p.life) clouds.splice(i, 1);
+        if (now - p.at > p.life || draft && blown(p.x, p.y)) clouds.splice(i, 1);
         else p.x += (22 + wind * 0.18) * dt;
       }
-      if (!zones.length && !def.wind && !clouds.length && !def.rockfall) return;
+      if (!zones.length && !def.wind && !clouds.length && !def.rockfall && !draft) return;
       for (const s of cars) {
         if (s.dead) continue;
         const [l, r] = span(s);
         s.smokeBlind = s.fumes = 0; s.oil = false;
-        if (def.wind) {
+        s.windPush = 0;
+        const force = wind + (draft && blown(s.pivX, at(s.pivX) - 78) ? draft.ax : 0);
+        if (force) {
           // 以实际尚存的最高部件取迎风高度。悬高的腿架下方也灌风，贴地履带的挡风面积和滑移均小得多。
           let height = 0;
           for (const p of s.frame.hull) height = Math.max(height, p.h);
           const sail = (s.chassisId === 'quad' ? 1 : s.chassisId === 'track' ? 0.086 : 0.54) * height / 144;
-          const gust = wind * sail * 1.54 / Math.max(2.4, s.mass);
+          const gust = force * sail * 1.54 / Math.max(2.4, s.mass);
           // 静摩擦能抵住弱风。否则每个固定步都会留下不足一像素的反向速度，令换向蓄汽永远不能结束。
           const hold = Math.abs(s.vx) < 1 && !s.airDuration ? 70 : 0;
-          s.windPush = Math.abs(gust) <= hold ? 0 : gust * clamp(1 - Math.sign(wind) * s.vx / 225);
+          s.windPush = Math.abs(gust) <= hold ? 0 : gust * clamp(1 - Math.sign(force) * s.vx / 225);
         }
         for (const p of clouds) if (p.x >= l - 63 && p.x <= r + 63)
           s.smokeBlind = Math.max(s.smokeBlind, 0.71 * (1 - (now - p.at) / p.life));
@@ -158,7 +172,7 @@ SA.TerrainClimate = (() => {
         return flight(steps[i], t - i / 120);
       };
     }
-    return { zones, jets, clouds, step, area, ignite, cloud, flight, forecast, dig: main ? dig : null,
+    return { zones, jets, clouds, step, area, ignite, cloud, blown, flight, forecast, dig: main ? dig : null,
       mainY: main && at(ter.x0 + ter.len / 2),
       get wind() { return wind; }, get active() { return !!wind || !!jets.length; } };
   }

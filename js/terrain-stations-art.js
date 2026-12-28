@@ -395,7 +395,179 @@ SA.TerrainStationArt = (() => {
       for (const d of [-1, 1]) SA.TerrainMachinery.plume(a, x + d * 30, y - 8, t, 98, 17, 39 * d);
   }
 
-  const render = { oven: furnace, oil, battery, telegraph, coal, derrick, crane, tea, capstan, shield };
+  // 高厅里用双腿铸架挑起灯室，底部绞盘经拉杆转动反射镜。镜头转向实际首个受光面。
+  function lamp(a, q, t) {
+    const { x, y, lens, light } = q, { g, plate, beam, wheel, rod, oval } = a;
+    const z = (lens.y0 + lens.y1) / 2;
+    for (const d of [-1, 1]) {
+      const h = q.floor(x + d * 40);
+      plate(x + 40 * d - 16, h - 12, 32, 14, steel);
+      beam(x + 40 * d, h - 9, x + d * (q.dead ? 33 : 17), q.dead ? h - 43 : z + 33, 13, paint);
+    }
+    if (q.dead) { plate(x - 20, y - 19, 40, 19, rust); return; }
+    for (let j = 0; j < 5; j++) {
+      const d = j % 2 ? -1 : 1, w = 37 - j * 4, h = y - 18 - j * 46;
+      beam(x - d * w, h, x + d * (w - 4), h - 46, 8, steel);
+      rod(x - w, h, x + w, h, 4, brass[2]);
+    }
+    plate(x - 20, y - 36, 40, 36, paint);
+    wheel(x, y - 20, 15, light ? t : 0, brass);
+    plate(x - 22, y - 86, 44, 10, steel); lever(a, q, t);
+    plate(x - 47, z + 34, 94, 11, paint);
+    for (const d of [-1, 1]) beam(x + d * 21, z + 61, x + d * 41, z + 40, 8, steel);
+    plate(x - 24, z + 23, 48, 12, brass);
+    const angle = light ? Math.atan2(light.Y - z, light.X - x) : Math.PI / 2 + 1.22 * sin(t * 0.83);
+    g.save(); g.translate(round(x), round(z)); g.rotate(angle);
+    oval(-9, 0, 24, 24, brass[0]); oval(-8, 0, 22, 22, brass[2]);
+    plate(-12, -24, 36, 48, brass);
+    for (let i = -1; i <= 1; i++) plate(i * 8, -22, 4, 44, steel);
+    oval(24, 0, 9, 25, brass[0]); oval(25, 0, 8, 23, brass[4]);
+    oval(27, 0, 6, 20, light ? '#fffbd1' : '#949c80');
+    oval(28, -4, 4, 12, light ? '#ffffff' : '#edd39a');
+    g.restore();
+    wheel(x, z, 11, angle, steel);
+  }
+  // 光路在车前雾层上显现。以暖色散光复现凹镜照亮的材质，不给目标套描边。
+  function beamLight(g, b) {
+    const dx = b.X - b.x, dy = b.Y - b.y, h = Math.hypot(dx, dy);
+    const w = Math.min(48, h * 0.068 + 16);
+    g.save();
+    g.translate(b.x, b.y); g.rotate(Math.atan2(dy, dx));
+    const grad = g.createLinearGradient(27, 0, Math.max(28, h), 0);
+    grad.addColorStop(0, '#fff5b986'); grad.addColorStop(0.45, '#ffea9d29'); grad.addColorStop(1, '#fff1b84a');
+    g.fillStyle = grad; g.beginPath(); g.moveTo(27, -17); g.lineTo(h, -w);
+    g.lineTo(h, w); g.lineTo(27, 17); g.closePath(); g.fill();
+    g.restore();
+    const p = b.box, x = p ? (p.x0 + p.x1) / 2 : b.X, y = p ? (p.y0 + p.y1) / 2 : b.Y;
+    const r = p ? 48 : 22;
+    g.save();
+    const spot = g.createRadialGradient(x, y, 0, x, y, r);
+    spot.addColorStop(0, '#fff1ac93'); spot.addColorStop(0.43, '#ffe69356'); spot.addColorStop(1, '#efda8c00');
+    g.fillStyle = spot; g.fillRect(x - r, y - r, r * 2, r * 2); g.restore();
+  }
+
+  // 两只铸铁脚架托起水平皮囊。曲轴挤压折皮时，两端换向活门只打开有压力的一侧。
+  function bellows(a, q, t) {
+    const { x, y, body, jet } = q, { beam, plate, wheel, rod, bolt, oval, box } = a;
+    const z = (body.y0 + body.y1) / 2, age = t - q.used;
+    const angle = Math.min(age, 4.48) * 14, stroke = jet ? 10 * cos(angle) : 0;
+    for (const d of [-1, 1]) {
+      const u = x + d * 54, h = q.floor(u);
+      plate(u - 17, h - 14, 34, 15, steel);
+      beam(u, h - 11, x + d * 40, q.dead ? h - 52 : z + 22, 17, paint);
+      plate(u - 11, h - 26, 22, 11, brass);
+    }
+    if (q.dead) {
+      beam(x - 47, y - 23, x + 46, y - 39, 18, rust);
+      wheel(x + 7, y - 24, 21, 2, brass);
+      if (t - q.broken < 1) SA.TerrainMachinery.plume(a, x - 39, y - 32, t, 82, 19, -35);
+      return;
+    }
+    beam(x - 47, z + 33, x + 47, y - 22, 8, steel);
+    beam(x + 47, z + 33, x - 47, y - 22, 8, steel);
+    plate(x - 58, z + 25, 116, 13, paint);
+    beam(x, z + 34, x, y - 62, 11, brass);
+    plate(x - 24, y - 68, 48, 11, brass);
+    lever(a, q, t);
+    for (const d of [-1, 1]) {
+      const end = x + d * 64, open = jet && q.dir === d;
+      plate(x + (d > 0 ? 32 : -62), z - 12, 30, 25, brass);
+      plate(x + d * 45 - 7, z - 24, 14, 49, steel);
+      oval(end, z, 9, 20, brass[0]); oval(end, z, 7, 18, brass[4]);
+      oval(end + d * 2, z, 5, 15, open ? steel[5] : steel[0]);
+      rod(end, z - 13, end + (open ? d * 14 : 0), z + (open ? -19 : 13), 4, paint[3]);
+    }
+    const u = x - 31 + stroke;
+    for (let i = 0; i < 8; i++) {
+      const v = u + (x + 32 - u) * i / 8, w = (x + 32 - u) / 8;
+      const h = 23 + round(5 * sin(Math.PI * (i + 0.5) / 8)) - stroke * 0.17;
+      box(v, z - h, w + 1, h * 2, wood[0]);
+      box(v + 1, z - h + 2, w - 2, h * 2 - 5, '#6b3024');
+      box(v + 1, z - h + 5, 2, h, '#a25b3f');
+      box(v + 2, z - h + 6, w - 3, 2, '#d29254');
+    }
+    for (const v of [u, x + 32]) plate(v - 5, z - 30, 10, 60, brass);
+    const crank = x - 28 + stroke;
+    wheel(x - 28, z + 55, 23, angle, brass, 12);
+    beam(crank, z + 55 + 10 * sin(angle), u, z + 13, 6, steel); bolt(u, z + 13);
+    if (age < 0.28) SA.TerrainMachinery.plume(a, x, y - 83, t, 63, 18, q.dir * 37);
+    if (!jet) return;
+    // 近喷口的汽浪逐渐展宽，远处只卷起煤屑与几缕白汽，遇到关闭的铁闸就停住。
+    const span = jet.x1 - jet.x0 - 69;
+    for (let i = 0; i < 86 && span > 0; i++) {
+      const p = (i / 86 + age * (0.86 + 0.24 * sin(i))) % 1, dist = p * span;
+      const X = x + q.dir * (69 + dist), Y = z + sin(i * 19) * (12 + Math.min(105, dist * 0.38)) + 5 * sin(t * 11 + i);
+      const len = Math.min(span - dist, 14 + 16 * (1 + cos(i * 13)));
+      box(q.dir > 0 ? X : X - len, Y, len, i % 5 ? 1 : 2, i % 5 ? '#edefdb66' : '#fff9d9b0');
+      if (p < 0.24) oval(X, Y, 10 + dist * 0.05, 4 + 4 * p, '#f2f0e628');
+      else if (i % 3 === 0) box(X, Y, 4, 3, '#3e3030ae');
+      if (i % 3 === 0) {
+        const h = q.floor(X) - 7 - 49 * p;
+        box(X, h, 5, 3, '#482f26'); box(X, h - 1, 4, 1, '#b57c4e');
+        box(X - q.dir * 7, h + 2, 10, 1, '#ffe7b468');
+      }
+    }
+  }
+
+  // 三桶火药按真实弹着截面叠放。两道铁箍、一条旧红漆带，木楔与轮缘各自贴住岩肩。
+  function powder(a, q, t) {
+    const { x, y, chain, flash } = q, { box, plate, wheel, rod, oval, bolt } = a;
+    for (const d of [-1, 1]) {
+      const u = x + d * 25, h = q.floor(u);
+      rod(u, h - 9, x, y - 15, 7, wood[0]);
+      wheel(u, h - 11, 12, 0.36 * d, chain ? steel : wood);
+      if (!chain) plate(u + d * 10 - 5, h - 5, 10, 6, wood);
+    }
+    if (chain) {
+      rod(x - 37, y - 9, x + 8, y - 23, 9, wood[1]);
+      rod(x + 7, y - 8, x + 42, y - 14, 8, wood[0]);
+    } else {
+      plate(x - 40, y - 25, 80, 13, wood);
+      rod(x - 65, y - 36, x - 29, y - 17, 6, wood[0]);
+      rod(x - 65, y - 37, x - 29, y - 18, 3, wood[4]);
+      for (const u of [-31, 0, 31]) plate(x + u - 4, y - 29, 8, 18, steel);
+    }
+    if (q.owner) return;
+    for (const p of chain || q.barrels) {
+      const u = (p.x0 + p.x1) / 2, h = (p.y0 + p.y1) / 2;
+      oval(u, h, 17, 16, wood[0]); oval(u, h, 15, 14, '#913426');
+      for (let i = -2; i <= 2; i++) {
+        const v = u + i * 5, r = i * i > 1 ? 10 : 13;
+        box(v - 2, h - r, 4, 2 * r, wood[2 + (i < 0 ? 1 : 0)]);
+        box(v - 2, h - r, 1, 2 * r, wood[4]);
+      }
+      for (const k of [-9, 9]) {
+        box(u - 13, h + k - 2, 27, 5, steel[0]); box(u - 12, h + k - 1, 25, 2, steel[4]);
+      }
+      box(u - 15, h - 4, 31, 9, '#731b20'); box(u - 14, h - 3, 28, 5, '#c23120');
+      box(u - 14, h - 3, 23, 1, '#ff8351'); bolt(u, h, brass);
+    }
+    if (!chain) {
+      const open = 12 * q.progress;
+      for (const d of [-1, 1]) rod(x + d * 35, y - 26, x + d * (14 + open), y - 78 + open, 3, brass[3]);
+    } else if (chain.length) sparks(a, chain[0].x0 + 17, chain[0].y0 + 9, t);
+    if (flash && t - flash.at < 0.69) {
+      const k = 1 - (t - flash.at) / 0.69;
+      fire(a, flash.x, flash.y + 16, t, 3.5 * k);
+      for (let i = 0; i < 16; i++) {
+        const r = 132 * (1 - k), u = flash.x + cos(i * 7) * r, h = flash.y - r * (1.25 + sin(i)) + r * r / 146;
+        if (h < q.floor(u)) box(u, h, i % 3 + 3, 4, i % 2 ? wood[1] : '#ffab48');
+      }
+    }
+  }
+  // 装上火药车弹头后仍沿真实弹道飞行。黑钢弹身、铜尖和两道红色束带与白热红铁弹分开。
+  function powderRound(g, sh) {
+    g.save(); g.translate(round(sh.x), round(sh.y)); g.rotate(Math.atan2(sh.vy, sh.vx));
+    const len = Math.min(39, Math.hypot(sh.x - sh.originX, sh.y - sh.originY));
+    g.fillStyle = '#43363180'; g.fillRect(-len, -3, len, 6);
+    g.fillStyle = '#1b1721'; g.fillRect(-10, -5, 16, 10); g.fillRect(6, -3, 3, 6);
+    g.fillStyle = '#897970'; g.fillRect(-9, -4, 14, 2);
+    g.fillStyle = '#e44622'; g.fillRect(-7, -4, 3, 8); g.fillRect(-2, -4, 2, 8);
+    g.fillStyle = '#f8cf78'; g.fillRect(4, -3, 3, 6); g.fillRect(7, -2, 2, 4);
+    g.restore();
+  }
+
+  const render = { oven: furnace, oil, battery, telegraph, coal, derrick, crane, tea, capstan, shield, lamp, bellows, powder };
   function draw(a, stations, t, front) {
     if (!front) for (const q of stations.items) render[q.kind](a, q, t);
     if (!front) return;
@@ -419,5 +591,5 @@ SA.TerrainStationArt = (() => {
       }
     }
   }
-  return { paint: draw, redIron };
+  return { paint: draw, redIron, powderRound, beamLight };
 })();

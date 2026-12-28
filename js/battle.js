@@ -1163,16 +1163,18 @@ SA.Battle = (() => {
   if (typeof window !== 'undefined') window.shakeOf = shakeOf;
   // 散布随聚焦和车身晃动变化；显式设置下限的抛射炮将当前角度限制在配置区间。
   const spreadDeg = (s, o, w, focus = s.focus) => {
-    const mistBlur = !isHeatJet(w) ? Math.max(s.mistBlind || 0, s.smokeBlind || 0) : 0;
-    const mistExtra = mistBlur > 0 ? mistBlur * (T.MIST_SPREAD_DEG ?? 7.5) : 0;
+    // 灯束只替取得控制权的射手穿雾。保留原烟幕和热汽的计时，离开光路时立即恢复。
+    const lit = o?.litBy === s;
+    const mistBlur = !lit && !isHeatJet(w) ? Math.max(s.mistBlind || 0, s.smokeBlind || 0) : 0;
+    const mistExtra = mistBlur * (T.MIST_SPREAD_DEG ?? 7.5) + (s.litBy && !isHeatJet(w) ? 5.5 : 0);
     if ((w.m.indirect && !w.m.spread) || (s.prism && focus >= 1)) return s.prism && focus >= 1 ? mistExtra * 0.65 : mistExtra;
     let spread = (w.m.spread * (1 - s.acc * T.AIM_ACCEL_SPREAD) + shakeOf(s) * T.AIM_SHAKE_SPREAD) * (1 - s.aimShrink * focus) + (o ? o.evade : 0) * T.AIM_EVADE_SPREAD;
     if (!w.m.indirect && w.m.arc !== 'high' && crouchStable(s)) spread *= 0.75 * s.bipedParts.crouchStability;
     if (s.braced) spread *= 0.6;
     if (s.anchorUntil > B.t) spread *= 0.28;
     if (w.m.indirect && w.m.spreadMin != null) spread = clamp(spread, w.m.spreadMin, w.m.spread);
-    if (mistBlur > 0) spread = spread * (1 + (T.MIST_SPREAD_MUL ?? 0.35) * mistBlur) + mistExtra;
-    return spread + (o?.screen > 0 ? 8 : 0);
+    if (mistBlur > 0) spread *= 1 + (T.MIST_SPREAD_MUL ?? 0.35) * mistBlur;
+    return spread + mistExtra + (!lit && o?.screen > 0 ? 8 : 0);
   };
   // 间接炮的最高仰角限制在世界竖直方向；下坡时允许车身相对角超过 90°。
   // 瞄准与散布发射共用此界，直射炮仍使用模块原射界。
@@ -1807,9 +1809,13 @@ SA.Battle = (() => {
       const offset = w.m.pellets ? jit + w.m.fan * (2 * i / (count - 1) - 1) : count > 1 ? gauss() * spread : jit;
       // 延迟排炮在扣扳机时只抽一次偏差，后几发的出膛位置留到实际发射那一帧计算。
       const sh = B.ter?.points && i * gap > 0 ? { pending: { w, offset } } : launch(s, w, barrel(s, w), offset);
-      B.ter?.works?.stations?.load(s, w.m, sh);
       const tick = w.m.reload < 1 && w.m.heatPerSec ? w.m.reload : 1;
-      B.shots.push({ ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: (w.m.range || 0) * waterFactor, from: s, to: o, targets: projectileTargets(s, o, w.m), weapon: w.m, weaponCell: w.cell, focusAtFire: charged, dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg) * waterFactor, heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0) * waterFactor, big: w.m.proj === 'shell' });
+      const shot = { ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: (w.m.range || 0) * waterFactor,
+        from: s, to: o, targets: projectileTargets(s, o, w.m), weapon: w.m, weaponCell: w.cell, focusAtFire: charged,
+        dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg) * waterFactor,
+        heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0) * waterFactor, big: w.m.proj === 'shell' };
+      B.ter?.works?.stations?.load(s, w.m, shot);
+      B.shots.push(shot);
     }
     s.heat += shotHeat(w) * waterFactor * (1 + (s.mistHeat || 0) * (T.MIST_HEAT_BOOST ?? 0.4));
     // 制退与反作用：炮管后坐（动态模块）、车身被往后推、整车晃一下；越重的车越稳
@@ -2178,14 +2184,14 @@ SA.Battle = (() => {
   }
 
   // 受阻的每一发只产生一个弹着。墙根与墙顶的接触点由规则层确定，碎屑方向交给画面。
-  function terrainImpact(from, id, contact, big, nearMiss, hot) {
+  function terrainImpact(from, id, contact, big, nearMiss, hot, powder) {
     const { x, y, key, result } = contact, wall = result.cover || B.ter.crates[result.crate];
     const debris = !wall && !contact.inside && SA.TerrainDamage?.material(B.ter, x);
     from.events.terrainBlock++;
-    B.ter.works?.impact(from, id, contact, hot);
+    B.ter.works?.impact(from, id, contact, hot, powder);
     const face = wall ? (x === wall.x0 ? -1 : x === wall.x1 ? 1 : 0) : 0;
     emit('impact', { x, y, big: !!big, p: isP(from), terrain: wall?.kind || 'ground', blocker: key,
-      face, debris, inside: !!contact.inside, w: id, ...(nearMiss ? { nearMiss: true } : {}) });
+      face, debris, inside: !!contact.inside, w: id, ...(powder ? { splash: powder.splash.r } : {}), ...(nearMiss ? { nearMiss: true } : {}) });
     if (wall?.post) SA.TerrainDamage.strike(B.ter, id, wall, x);
     else if (!wall && !contact.inside) SA.TerrainDamage?.impact(B.ter, id, x);
   }
@@ -5234,7 +5240,7 @@ SA.Battle = (() => {
             if (sh.weapon.splash) terrainSplash(sh);
           }
           // 本发爆风按命中时的坡面遮挡。下一发（包括同帧后续弹）才读到新坑底。
-          terrainImpact(sh.from, sh.weaponCell.id, sh.contact, sh.big, sh.nearMiss, sh.hot);
+          terrainImpact(sh.from, sh.weaponCell.id, sh.contact, sh.big, sh.nearMiss, sh.hot, sh.powder ? sh.weapon : undefined);
         } else if (res.terrainRoof || res.terrainRock) {
           spawnHeatMist(sh, sh.x, sh.y, false);
           sh.from.events.terrainBlock++;

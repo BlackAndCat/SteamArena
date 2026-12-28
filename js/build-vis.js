@@ -369,3 +369,4 @@ SA.BUILD_VIS += '+stations2'; // 吊臂钢缆与焊钳、铸铁水鹤、茶炊�
 SA.BUILD_VIS += '+london-stone'; // 巨塔券石、钟桥铆板与背光彩窗，踏步和桥面的落点保持不变。
 SA.BUILD_VIS += '+stations3'; // 绘制地锚链钩、双侧压杆、伸缩钢面与液压泄汽。
 SA.BUILD_VIS += '+terrain-music'; // 11 张地标和 12 张扩展场地按实际地形播放专曲。
+SA.BUILD_VIS += '+stations4'; // 探照灯束、皮风箱与红纹火药车随本局状态变化

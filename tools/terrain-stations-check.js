@@ -318,4 +318,178 @@ function shield() {
   assert(q.dead && q.body.dead);
 }
 shield();
+
+// 灯光从两边都能争夺。烟幕、热雾和毒烟按原计时存在，仅受照的一面失去遮蔽优势。
+function lamp() {
+  for (const side of ['p', 'e']) {
+    const { b, w, p, e, q } = setup('karst', 420, 1330);
+    const s = b[side], o = s === p ? e : p;
+    const spread = (a, b) => env.api.spreadDeg(a, b, a.weapons.find(w => w.cell.id === 'cannon_s'), 0);
+    d.step(0.05); strike(w, s, q.valve);
+    d.step(0.24);
+    assert(!o.litBy && !q.light);
+    const dark = spread(o, s), clear = spread(s, o);
+    d.step(0.45);
+    assert(o.litBy === s && q.light.target === o && SA.V.alive(q.light.cell));
+    assert(spread(o, s) > dark + 5);
+    s.smokeBlind = 0.8; s.mistBlind = 0.6; o.screen = 1;
+    assert(Math.abs(spread(s, o) - clear) < 0.01 && s.smokeBlind === 0.8 && o.screen === 1);
+    if (s === e) {
+      d.place('p', 0); d.step(0.1);
+      assert(q.light && !q.light.box && !p.litBy && spread(e, p) > clear + 7);
+      d.place('p', 420); d.step(0.1);
+      assert(p.litBy === e);
+      for (let i = 0; i < 2 && !q.dead; i++) strike(w, p, q.lens, 'cannon_heavy');
+      assert(q.dead && !p.litBy && !q.light);
+    } else {
+      d.step(6.1);
+      assert(!q.light && !o.litBy && q.valve.dead);
+    }
+  }
+}
+lamp();
+
+// 两个方向分别实射逆风曲射弹。只有在同一侧的车和炮弹受力，横风不能沿用到下局。
+function bellows() {
+  for (const quad of [false, true]) for (const dir of [1, -1]) {
+    const b = start('retort', rig(quad), rig(quad)), w = b.ter.works, c = w.climate;
+    const q = w.stations.items.find(p => p.kind === 'bellows');
+    d.place('p', 894); d.place('e', 1360); d.step(0.05);
+    const s = dir > 0 ? b.e : b.p, o = dir > 0 ? b.p : b.e, x = s.pivX;
+    strike(w, o, q.valve); d.step(0.22);
+    assert(!q.jet && !s.windPush);
+    d.step(0.2);
+    assert(q.jet.ax * dir > 0 && !o.windPush && !c.wind);
+    const gun = s.weapons.find(p => p.cell.id === 'mortar');
+    const sh = { x: q.x + dir * 247, y: 333, vx: -dir * 360, vy: -20, g: 460, weapon: gun.m,
+      weaponCell: gun.cell, from: s, to: o, targets: [o], delay: 0, dmg: gun.m.dmg, big: true };
+    const end = c.forecast(sh)(0.4);
+    b.shots.push(sh); d.step(0.4);
+    assert(b.shots.includes(sh) && sh.vx * dir > 140 && Math.abs(sh.x - end.x) < 0.01);
+    d.step(1.82);
+    assert(quad ? (s.pivX - x) * dir > 190 : Math.abs(s.pivX - x) < 8);
+    d.step(2.1);
+    assert(!q.jet && !s.windPush && !c.jets.some(j => j.ax));
+  }
+  // 近侧吹散低雾、明火和汽团，远侧背风处保留。落闸能护住另一槽，抬闸又吹灭油火。
+  const { b, w, st, p, e } = setup('retort', 1050, 1510), c = w.climate;
+  const q = st.items.find(a => a.kind === 'bellows'), tar = c.zones.find(z => z.kind === 'tar');
+  d.step(7.5);
+  assert(p.fumes > 0.5 && w.gates[0].down === 1);
+  const m = { x: 1040, y: 554, rx: 64, ry: 48, kind: 'flame', from: e, life: 7, density: 0.4, heatRate: 0, vx: 0 };
+  const back = { ...m, x: 1320 };
+  b.mists.push(m, { ...m, kind: 'steam' }, back);
+  c.cloud(970, 508, 'smoke'); c.cloud(1420, 531, 'smoke');
+  c.ignite(tar.x, tar.y, 3, e);
+  const v = part('p', 'boiler');
+  st.contact({ hot: true, from: e, to: p }, v, p.v[v.layer][v.r][v.c]);
+  assert(st.fires.length === 1);
+  strike(w, e, q.valve); d.step(0.5);
+  assert(!p.fumes && !st.fires.length && b.mists.length === 1 && b.mists[0] === back && c.clouds.length === 1);
+  assert(q.jet.x0 > w.gates[0].x && tar.fire > 0);
+  d.step(2.9);
+  assert(!tar.fire && q.jet.x0 < tar.x && c.zones.some(z => z.kind === 'vent' && z.power > 0));
+  for (let i = 0; i < 3 && !q.dead; i++) strike(w, p, q.body, 'cannon_heavy');
+  d.step(0.05);
+  assert(q.dead && !q.jet && !c.jets.some(j => j.ax));
+  d.step(1);
+  assert(p.fumes > 0.5);
+}
+bellows();
+
+// 已经取走的三桶不会再被点爆。实弹自带装药副本，到期只影响下一发，不反写车库或其他火炮。
+function powder() {
+  for (const side of ['p', 'e']) {
+    const left = side === 'p', other = left ? 'e' : 'p';
+    const { b, w, st, q } = setup('escarpment', left ? 430 : 204, left ? 898 : 519);
+    const s = b[side], o = b[other], gun = s.weapons.find(v => v.cell.id === 'cannon_s');
+    const pen = gun.m.penetration, stock = SA.MODULES.cannon_s.dmg;
+    d.step(0.62);
+    assert(q.claim === s && !s.powderUntil);
+    d.place(other, q.x + (left ? 87 : -90)); d.step(0.2);
+    assert(!q.progress && !q.claim);
+    d.place(other, left ? 898 : 204); d.step(1.2);
+    assert(q.owner === s && s.powderUntil > b.t + 8 && q.parts.every(p => !b.ter.solids.includes(p)));
+    st.hit(q.barrels[0], o, 100);
+    assert(!q.chain && !o.powderUntil);
+    for (const m of [SA.MODULES.mg_s, SA.MODULES.mortar, SA.MODULES.cannon_giant, SA.MODULES.harpoon,
+      SA.MODULES.rocket_rack, { ...gun.m, pellets: 7 }]) {
+      const sh = { weapon: m, dmg: m.dmg };
+      st.load(s, m, sh);
+      assert(!sh.powder && sh.weapon === m && sh.dmg === m.dmg);
+    }
+    // 去掉岩脊对这轮武器检查的干扰，换到上坡长平台，保留当前战局和真实开火流程。
+    d.place('p', -1034); d.place('e', -751);
+    const target = part(other, 'boiler'), before = [], until = s.powderUntil;
+    SA.V.each(o.v, c => before.push([c, c.hp]));
+    d.trace(side, s.weapons.indexOf(gun), ...target.xy);
+    assert(s.powderUntil === until && !b.shots.length);
+    b.replayDriver = car => {
+      if (car !== s) return;
+      s.target = target; s.sel = 'cannon_s'; s.fireHeld = b.t > 2.1 && !s.events.fire;
+    };
+    let shot;
+    for (let i = 0; i < 155; i++) {
+      d.step(1 / 60);
+      shot ??= b.shots.find(h => h.from === s);
+    }
+    assert(shot?.powder && shot.to === o && shot.weapon !== gun.m && shot.weapon.penetration === pen + 5);
+    assert(shot.dmg > gun.m.dmg && shot.weapon.splash.r === 76 && before.filter(([c, hp]) => hp > c.hp).length > 1);
+    assert(!gun.m.splash && gun.m.penetration === pen && SA.MODULES.cannon_s.dmg === stock);
+    d.step(7);
+    const fresh = { weapon: gun.m, dmg: gun.m.dmg };
+    st.load(s, gun.m, fresh);
+    assert(!fresh.powder && fresh.weapon === gun.m && shot.weapon.splash && !b.done);
+  }
+  // 机枪误击任意一桶都从该桶起爆。正在取货也会中断，三次实伤由引爆方负责，误伤自己不给对手记功。
+  for (const open of [false, true]) for (const i of [0, 1, 2]) {
+    const { b, w, st, q, p, e } = setup('escarpment', 416, 678);
+    // 第一轮保留石脊，第二轮从同一车位打掉岩柱。上桶能越过岩尖，低处的两桶只能穿过缺口。
+    if (open) for (const a of b.ter.solids.filter(r => r.key === 'cover-rock-37.95')) {
+      for (let n = 0; n < 8 && a.hp > 0; n++) w.impact(p, 'siege_cannon', { x: a.x0, y: a.y0, result: { cover: a } });
+      assert(a.hp <= 0);
+    }
+    d.step(0.46);
+    const left = health(p), right = health(e), owner = i === 1 ? e : p;
+    assert(q.claim === p);
+    const first = q.barrels[i];
+    strike(w, owner, first, 'mg_s');
+    st.hit(q.body, e, 90);
+    assert(q.chain[0] === first && !q.claim && q.attacker === owner);
+    for (let j = 0; j < 3; j++) {
+      d.step(j ? 0.16 : 0.08);
+      assert.equal(q.chain.length, 2 - j);
+    }
+    assert(!p.powderUntil && !e.powderUntil && health(p) < left - 100 && p.vx < -40);
+    const loss = right - health(e);
+    assert(open ? loss > 60 && e.vx > 10 : loss > 0 && loss < 35 && Math.abs(e.vx) < 1);
+    assert(owner.dealt > 0 && (owner === p ? e : p).dealt === 0);
+    d.step(0.6);
+    assert(!q.chain.length && b.t > 1.3);
+  }
+}
+powder();
+
+// 从两侧远离地标的真实车位开火。让炮口自行俯仰，弹道经过坡面、石脊和炮口前的全部实体。
+function range() {
+  for (const [id, dx] of [['karst', 245], ['retort', 200], ['escarpment', 190]]) for (const side of ['p', 'e']) {
+    const { b, st } = setup(id), q = st.items.at(-1), u = q.valve || q.barrels[2];
+    const x = (u.x0 + u.x1) / 2, y = (u.y0 + u.y1) / 2;
+    d.place('p', x - (side === 'p' ? dx : 485)); d.place('e', x + (side === 'e' ? dx : 485));
+    d.step(0.1);
+    const s = b[side], other = side === 'p' ? 'e' : 'p';
+    let first;
+    b.onEvent = (type, h) => { if (type === 'impact' && !first) first = h; };
+    b.replayDriver = car => {
+      if (car !== s) return;
+      const t = part(other, 'boiler');
+      s.target = t; s.err.x = x - t.xy[0]; s.err.y = y - t.xy[1];
+      s.sel = 'cannon_s'; s.fireHeld = b.t > 1.5 && !s.events.fire;
+    };
+    d.step(3.8);
+    assert.equal(first?.blocker, u.key, id + ' ' + side);
+    assert(q.valve ? q.owner === s : q.attacker === s && q.dead);
+  }
+}
+range();
 console.log('争夺地标实测通过');
