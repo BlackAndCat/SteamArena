@@ -14,6 +14,19 @@ SA.TerrainFields = (() => {
     return heights.map((h, i) => ({ x: left + (i + 0.5) / 4, w: 0.25, h, kind: 'basalt', tier: 3, group: 'rock-' + left }));
   }
 
+  // 巨塔外阶每级落十二像素，七像素的斜凿边接住履带，余下二十三像素容得下整只机械足。
+  // 两端只留转角用的平接石。扣木安在完整踏面上，打脱后由本场接管滚木。
+  function tower() {
+    const profile = [[0, 10]], pitch = 30, rise = 12;
+    for (let i = 1; i <= 80; i++) {
+      const end = 1 + i * pitch / g, h = 10 - i * rise / g;
+      profile.push([end - 7 / g, h + rise / g], [end, h]);
+    }
+    profile.push([52, -10]);
+    const logs = [21, 53].map(i => ({ x: 1 + (i * pitch + 11) / g, w: 22 / g, h: 27 / g, kind: 'trunk', tier: 1 }));
+    return { ...traverse('tower', 'highland', 32, profile, logs), stairs: { pitch, rise } };
+  }
+
   return {
     // 断崖从上站切过三道岩肩。上肩是背坡掩体，中肩有错落石柱，下肩抬起一道短坎后跌入沟底。
     escarpment: () => traverse('escarpment', 'highland', 56, [
@@ -146,6 +159,7 @@ SA.TerrainFields = (() => {
       zones: [{ kind: 'wire', l: 21.5, r: 22.8 }],
       pools: [{ l: 17, r: 40, level: -0.06, tide: { period: 12.6, height: 0.91, delay: 2, rise: 3.6, high: 1.4, fall: 4.2 } }],
       hazards: [{ kind: 'mine', l: 25.3, r: 26.01 }, { kind: 'mine', l: 30.7, r: 31.41 }] }),
+    tower,
     // 水晶宫。中央横厅低于左右廊道，玻璃窗间保留宽一格的铸铁横梁，梁座宽于一整只脚掌。
     // 屋面分跨，碎窗后该跨两面都能通弹。地板按床层图纸独立承重，不与屋面共用耐久。
     crystal: () => ({ ...traverse('crystal', 'bridge', 34, [
@@ -159,6 +173,9 @@ SA.TerrainFields = (() => {
       canopy: [[0, 10.2], [6, 10.2], [10, 9.7], [13.5, 8.24], [16, 7.7], [18.5, 8.26],
         [21, 10.1], [24, 11.33], [27, 11.72], [30, 11.33], [33, 10.1],
         [35.5, 8.26], [38, 7.7], [40.5, 8.24], [44, 9.7], [48, 10.2], [54, 10.2]] }),
+    // 钟锤直径九格。净空从桥面量到锤缘，低车可过，试驾四足须收膝。两端在摆幅之外。
+    clock: () => ({ ...traverse('clock', 'bridge', 32, [[0, 0], [52, 0]]),
+      sweep: { radius: 4.5, length: 18, clearance: 140 / g, amplitude: 0.82 } }),
     // 配重桥只有一整根刚性桥臂。开局水平，随后两端高度都由轴座力矩决定。
     balance: () => ({ ...traverse('balance', 'bridge', 32, [[0, 0], [52, 0]]),
       openDeck: true, rigidDeck: true }),

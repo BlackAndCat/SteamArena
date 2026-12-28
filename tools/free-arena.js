@@ -114,7 +114,7 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
       const sx = 220 / def.profile.at(-1)[0], sy = 51 / Math.max(7, top - low);
       const x = u => Math.round(u * sx), y = v => 68 - Math.round((v - low) * sy);
       const sky = { parade: '#fff2cb', ford: '#adc19a', cutwater: '#bacad6', floe: '#e3f4ff', salient: '#958469',
-        hadrian: '#75847c', retort: '#b37055', dover: '#c1d4d5', crystal: '#cce1cb', pumphouse: '#875b46' };
+        hadrian: '#75847c', retort: '#b37055', dover: '#c1d4d5', tower: '#c9bfaa', crystal: '#cce1cb', clock: '#624434', pumphouse: '#875b46' };
       g.fillStyle = sky[id] || (def.vault ? '#537376' : def.gate ? '#ce9165' : '#adb3a6');
       g.fillRect(0, 0, 220, 80);
       function face(points, base, color) {
@@ -141,6 +141,21 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
         g.beginPath(); g.arc(110, 51, 8, 0, 2 * Math.PI); g.fillStyle = '#dba350'; g.fill();
       } else face(def.profile, 84, id === 'floe' ? '#55788a' : id === 'parade' ? '#bca381' : '#3d3934');
       const ter = SA.Terrain.create(id, 0, 0);
+      // 巨塔每八级一孔，按实际石阶取券顶。钟桥直接缩放开局锤位，避免水平桥面和其他平地混淆。
+      if (def.stairs) {
+        const span = 8 * def.stairs.pitch, grid = 2 * SA.K.CELL;
+        for (let u = grid + span / 2; u < ter.len - grid; u += span) {
+          const cx = x(u / grid), cy = y(-ter.at(ter.x0 + u) / grid) + 14;
+          g.beginPath(); g.arc(cx, cy, 8, Math.PI, 2 * Math.PI);
+          g.lineTo(cx + 8, 80); g.lineTo(cx - 8, 80); g.fillStyle = '#191e26'; g.fill();
+        }
+      }
+      if (def.sweep) {
+        const { ox, oy, radius, current } = SA.TerrainLondon.clock(ter);
+        const z = (y(0) - 5) / -oy, cx = 110 + (current.x - ox) * z, cy = y(0) + current.y * z;
+        g.beginPath(); g.moveTo(110, 0); g.lineTo(cx, cy); g.strokeStyle = '#efc074'; g.lineWidth = 4; g.stroke();
+        g.beginPath(); g.arc(cx, cy, radius * z, 0, 2 * Math.PI); g.fillStyle = '#b37435'; g.fill(); g.stroke();
+      }
       for (const p of def.beds || []) if (p.kind === 'glass') {
         g.fillStyle = '#8ce5e6';
         g.fillRect(x(p.l), y(-ter.at(ter.x0 + p.l * 48) / 48) - 1, x(p.r) - x(p.l), 5);

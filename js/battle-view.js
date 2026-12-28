@@ -1729,10 +1729,10 @@ SA.BattleView.create = function createBattleView(api) {
         if (T.vault && B.cam.y < 0) {
           g.fillStyle = '#10141c'; g.fillRect(left, Math.floor(B.cam.y) - 8, w, 9 - Math.floor(B.cam.y));
         }
-        if (!T.def.openDeck && T.def.id !== 'railway' && B.cam.y + B.cam.h >= T.tileDepth) {
+        if (!T.def.openDeck && T.def.id !== 'railway' && !T.works?.clock && B.cam.y + B.cam.h >= T.tileDepth) {
           g.fillStyle = T.vault ? '#10141c' : '#1b171c'; g.fillRect(left, T.tileDepth - 1, w, Math.ceil(B.cam.h));
         }
-        feel.landscape?.structure?.(g);
+        feel.landscape?.structure?.(g, B.t);
       }
       for (const tile of T.tiles || []) {
         const x = T.x0 + tile.x;
@@ -4879,10 +4879,12 @@ SA.BattleView.create = function createBattleView(api) {
     return key ? [best, key] : null;
   }
   // 新场上的每根偏弹直接询问规则层，包括半径、硬射程与实际受击车。淡出只裁短画面。
-  function fanSeg(ctx, x0, y0, x1, y1, L) {
+  function fanSeg(ctx, x0, y0, x1, y1, L, index) {
     let hit;
     if (B.ter?.points) {
-      const touch = api.flightContact(L.shot, x0, y0, x1, y1, ctx.targets, ctx.axes);
+      // 同一根偏弹飞到这一段时，钟摆已经转过了相应的时间。每根偏弹都从同一帧起算。
+      const swing = B.ter.works?.clock?.path(B.t + index * FAN_STEP, FAN_STEP);
+      const touch = api.flightContact(L.shot, x0, y0, x1, y1, ctx.targets, ctx.axes, swing);
       if (touch) hit = [touch.t, touch.key, touch.x, touch.y];
     } else hit = legacyFanHit(ctx, x0, y0, x1, y1);
     const pl = ctx.plane;
@@ -4901,7 +4903,7 @@ SA.BattleView.create = function createBattleView(api) {
     let [px, py] = pts[0];
     if (L.shot?.channel) return { jit, pts, end: [px, py], key: L.shot.channel.key };
     for (let i = 1; i <= T.PREVIEW_STEPS; i++) {
-      const [x, y] = fanAt(L, i * FAN_STEP), hit = fanSeg(ctx, px, py, x, y, L);
+      const [x, y] = fanAt(L, i * FAN_STEP), hit = fanSeg(ctx, px, py, x, y, L, i - 1);
       if (hit) {
         const e = [hit[2] ?? px + (x - px) * hit[0], hit[3] ?? py + (y - py) * hit[0]];
         const t = (i - 1 + hit[0]) * FAN_STEP;

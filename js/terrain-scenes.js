@@ -631,7 +631,8 @@ SA.TerrainScenes = (() => {
     if (cave) grotto();
     else atmosphere();
     // 新场复用天空、云雾和两条视差带。只有真实悬臂、桥架等随战斗坐标投影。
-    const place = SA.TerrainPlaces?.make(key, { width, back, near, skyBand, rnd, plumes, hills, mix });
+    const scene = { width, back, near, skyBand, rnd, plumes, hills, mix };
+    const place = SA.TerrainLondonArt?.make(ter, scene, sheet) || SA.TerrainPlaces?.make(key, scene);
     if (place) place.draw();
     else if (railway) valley();
     else if (forest) logging();
@@ -639,7 +640,7 @@ SA.TerrainScenes = (() => {
     else if (winter) canal();
     else if (fen) marsh();
     else if (!cave) quarry();
-    const structure = kind === 'hoist' ? winch() : null;
+    const structure = kind === 'hoist' ? winch() : place?.structure;
 
     // 雾汽只在烟囱口活动，预画少量透明纹理。时间由战斗视图提供，暂停和减少动态效果时不再推进。
     const steam = [];

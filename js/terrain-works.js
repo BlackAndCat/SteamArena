@@ -82,6 +82,10 @@ SA.TerrainWorks = (() => {
       gates.push({ ...def.gate, pieces, shutter, x, floor, travel: floor - pieces[0].rest });
     }
 
+    // 长阶的滚落物与钟楼的摆锤只在各自场内存在。木扣沿用本局实体，钟摆不登记为可破坏掩体。
+    const stairs = def.stairs && SA.TerrainLondon.stairs(ter, api, signal);
+    const clock = def.sweep && SA.TerrainLondon.clock(ter, api, signal);
+
     // 从受力方向找第一件仍装在车上的模块。窄吊物可以擦过车头，不能隔空打到车尾或驾驶舱。
     function exposed(s, l, r, below = false) {
       let best;
@@ -272,6 +276,8 @@ SA.TerrainWorks = (() => {
       climate.step(b, cars, dt);
       for (const a of gates) gateStep(a, dt);
       if (falling.length) fall(dt);
+      if (stairs) stairs.step(cars, dt);
+      if (clock) clock.step(cars, now, dt);
     }
     // 只在跨入一侧边缘时拦车。刚落在车身之上的碎石允许退出，不能生成永久困住车辆的夹缝。
     function move(s, target, dt) {
@@ -333,8 +339,9 @@ SA.TerrainWorks = (() => {
       if (target?.hits >= 2 && target.until > now && target.p.hp > 0)
         s.dir = Math.sign(mid(target.p) - s.pivX);
       water.steer(s);
+      if (clock) clock.steer(s, now);
     }
-    return { zones, falling, gates, scars, panes, water, climate, motion, step, move, impact, steer };
+    return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, step, move, impact, steer };
   }
   return { create };
 })();

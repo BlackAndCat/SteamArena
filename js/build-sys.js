@@ -269,3 +269,4 @@ SA.BUILD_SYS += '+terrain-damage'; // 分层弹坑、薄冰承重、管网与支
 SA.BUILD_SYS += '+arcade-glass'; // 玻璃穹顶按跨截弹与脱落，玻璃雨只落在命中的窗口下方。
 SA.BUILD_SYS += '+moving-deck'; // 配重梁按接地点载荷旋转，车架、脚掌和弹道同步更新。
 SA.BUILD_SYS += '+pump-tide'; // 双渠共用潮位，泵阀鸣响后预判逃生岸线。
+SA.BUILD_SYS += '+london'; // 巨塔石阶、滚落物和钟楼摆锤，弹道按过桥时刻查锤位。

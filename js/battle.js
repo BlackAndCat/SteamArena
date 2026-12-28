@@ -484,7 +484,8 @@ SA.Battle = (() => {
     const profile = SA.Terrain?.create(id, W / 2, GROUND);
     if (profile) {
       const ter = { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
-      if (profile.def.relief) ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, isP, human: isHuman });
+      if (profile.def.relief) ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, isP, human: isHuman,
+        boxTime, cornerTime, hullSweep });
       return mount(ter);
     }
     const requested = id && typeof id === 'object' ? id : null;
@@ -607,7 +608,12 @@ SA.Battle = (() => {
   // 车底放在各点的平均高度，避免超过上收行程。旧场在撞击件底部留 6px 余量，分段场按前伸刃口接地。
   // 画面上整车绕车底中点旋转 atan(kw)，每个接地点的伸缩存进 s.gnd 交给 renderVehicle
   function settle(s, dt) {
+    // 钟锤抛起的车辆暂时卸载所有脚轮。桥面是平的，落地后再按新的水平位置选脚。
     const [L, R] = flatSpan(s), xc = (L + R) / 2;
+    if (s.airDuration && s.chassisId !== 'biped' && B.ter?.works?.clock) {
+      s.pivX = xc; s.support = s.runningGear = null; s.gnd = {};
+      return;
+    }
     const cr = SA.V.chassisRowOf(s.v);   // 底盘锚点行：履带 / 四足在 CH，真双足 2×4 在 ROWS-4
     const forward = s.frame.soles.length && s.tipAxis?.sign === -1;
     if (B.ter?.points && s.chassisId !== 'biped' && (!s.tip || forward) && s.frame.nose) {
@@ -936,7 +942,8 @@ SA.Battle = (() => {
   const lostGrip = s => offWheels(s) && !(s.tipAxis?.brace && s.support?.coverage > 0);
   // 坡度与刚体翻转共同构成姿态；平放坐标和世界坐标的正反变换共用同一角度与支点。
   const tiltOf = (s) => Math.atan(s.kw || 0) - (isP(s) ? 1 : -1) * (s.tipAxis?.sign ?? 1) * s.tip;
-  const poseOffset = (s) => (s.chassisId === 'biped' ? 24 * s.crouch - s.airHeight : 0) - s.tipLift
+  const poseOffset = (s) => (s.chassisId === 'biped' ? 24 * s.crouch - s.airHeight
+    : s.airDuration && B.ter?.works?.clock ? -s.airHeight : 0) - s.tipLift
     + (s.immersion ? 380 * s.immersion ** 2 : 0);
   const pivY = (s) => GROUND + (s.yo || 0) + poseOffset(s);
   function toWorld(s, x, y) {
@@ -1207,6 +1214,8 @@ SA.Battle = (() => {
     const dir = isP(s) ? 1 : -1;
     const wa = a + pitchOf(s) * Math.PI / 180;   // 炮管仰角（相对车身）+ 车身抬头 = 世界里的仰角
     const sh = { x: x0, y: y0, vx: dir * w.m.v * Math.cos(wa), vy: -w.m.v * Math.sin(wa), g: K.GRAVITY * w.m.g };
+    // 钟楼里从实际出膛时刻开始累计飞行时间。延迟齐射按各自出膛帧计时，试射只更新临时弹丸。
+    if (B.ter?.works?.clock) sh.clockAt = B.t;
     if (sweptTerrain()) {
       // 出膛通道只沿真实炮管，散布从炮口开始。长炮跨过一堵薄墙也要停在入射面。
       // 自车装配遮挡仍由 blockedList 处理；外部遮挡照常消耗热量、弹次和装填。
@@ -1436,7 +1445,7 @@ SA.Battle = (() => {
   // 双层桥与分段场共用连续碰撞。旧桥的下层折线独立于上层桥板，轮足仍沿原选路行驶。
   const sweptTerrain = () => B.ter?.points || B.ter?.damage?.bed;
   // 等距时先地面、再掩体、最后车辆。只查遮蔽时不传目标；双方试射、出膛、实弹与爆风共用此路径。
-  function sweep(x, y, X, Y, radius = 0, target = null, water = false, axes) {
+  function sweep(x, y, X, Y, radius = 0, target = null, water = false, axes, swing) {
     const ter = B.ter, dx = X - x, dy = Y - y;
     let hit = groundSweep(ter.damage?.bed || ter, x, y, dx, dy, radius);
     if (ter.damage?.bed) {
@@ -1461,6 +1470,11 @@ SA.Battle = (() => {
       const result = crate >= 0 ? { crate } : { cover };
       hit = { t, x: clamp(x + t * dx, x0, x1), y: clamp(y + t * dy, y0, y1), result, key: cover.key || cover.kind, inside };
     }
+    // 钟锤是圆盘，摆杆随轴倾斜。取它与地表、车体之间最早的实际交点。
+    if (ter.works?.clock) {
+      const touch = ter.works.clock.contact(x, y, dx, dy, radius, swing);
+      if (touch && (!hit || touch.t < hit.t - CONTACT_EPS)) hit = touch;
+    }
     if (Array.isArray(target)) {
       // 仅本次扇面提供与目标同序的姿态。存活、挂件和受击格仍按当前状态查。
       for (let i = 0; i < target.length; i++) hit = hullSweep(target[i], x, y, X, Y, radius, water, hit, axes?.[i]);
@@ -1470,9 +1484,9 @@ SA.Battle = (() => {
 
   // 推进一步并检测命中。预览与实射都不读取准星所在的安装层。
   // 先求本步弦离开硬射程圆的时刻，再取它与实体的最早交点。视图只在此结果上裁剪淡出尾迹。
-  function flightContact(sh, x, y, X, Y, targets, axes) {
+  function flightContact(sh, x, y, X, Y, targets, axes, swing) {
     if (sh.channel) return sh.channel;
-    let hit = sweep(x, y, X, Y, shotRadius(sh.weapon), targets, false, axes);
+    let hit = sweep(x, y, X, Y, shotRadius(sh.weapon), targets, false, axes, swing);
     // 单桥架在旧隧道上时保留顶盖原有的单向拦截。只看从上方落下的高抛炮弹。
     if (B.ter.damage?.bed && sh.weapon?.arc === 'high' && Y > y) for (const roof of B.ter.roofs) {
       const t = (roof.y - y) / (Y - y), px = x + (X - x) * t;
@@ -1493,9 +1507,11 @@ SA.Battle = (() => {
       const air = B.ter.works?.climate;
       const flow = air?.active && air.flight(sh, dt);
       const x = flow ? flow.x : sh.x + sh.vx * dt, y = flow ? flow.y : sh.y + sh.vy * dt + sh.g * dt * dt / 2;
-      const hit = flightContact(sh, sh.x, sh.y, x, y, sh.targets?.length ? sh.targets : def);
+      const hit = flightContact(sh, sh.x, sh.y, x, y, sh.targets?.length ? sh.targets : def, undefined,
+        B.ter.works?.clock?.path(sh.clockAt, dt));
       // 命中瞬间停止积分，入射角不含本步剩余重力。通道内的弹丸没有空中飞行时间。
       const u = sh.channel ? 0 : hit?.t ?? 1;
+      if (sh.clockAt != null) sh.clockAt += u * dt;
       if (flow) sh.vx += (flow.vx - sh.vx) * u;
       sh.vy += (flow ? flow.vy - sh.vy : sh.g * dt) * u;
       sh.x = hit ? hit.x : x; sh.y = hit ? hit.y : y;
@@ -1552,7 +1568,19 @@ SA.Battle = (() => {
     const minZoom = corner || B.ter?.points || B.trial?.terrainTest ? 0 : CAMERA_ZMIN;
     let tz = enemies.length ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), minZoom, lob ? 1.25 : 1.92) : 1;
     // 大落差场把低车的承重面留在画面内，也给两座高台之间的低谷和桥腹留出空间。
-    const relief = B.ter?.def?.relief, apron = relief ? 178 : 0, base = GROUND + (relief ? 0 : 60);
+    const relief = B.ter?.def?.relief, stairs = B.ter?.works?.stairs;
+    const apron = stairs ? 110 : relief ? 178 : 0, base = GROUND + (relief ? 0 : 60);
+    // 长阶上两车的高度差与水平距离同时变化。用现存上装和车身倾角给高侧车顶留出战斗栏净空。
+    if (stairs) {
+      let roof = Infinity, ground = -Infinity;
+      for (const s of [...allies, ...enemies]) {
+        const top = s.frame.hull.reduce((h, p) => Math.max(h, p.h), 0);
+        const tilted = Math.abs(Math.sin(tiltOf(s))) * (s.frontCol - s.minCol + 1) * C / 2;
+        roof = Math.min(roof, pivY(s) - top - tilted);
+        ground = Math.max(ground, GROUND + (s.yo || 0));
+      }
+      if (ground > roof) tz = Math.min(tz, (H - apron - 114) / (ground - roof));
+    }
     // 巨炮接近竖直发射。提前按弹丸下个瞬间的高度拉远，能同时看清弹道顶点与场边残车。
     if (B.opening?.fired) {
       const shell = B.shots.find(sh => sh.from === B.e);
@@ -1773,6 +1801,9 @@ SA.Battle = (() => {
     const elevation = barrel(s, w) * Math.PI / 180;
     const horizontal = push * (up ? T.RECOIL_HIGH_SPEED_FACTOR : Math.max(0, Math.cos(elevation)));
     s.recoil += horizontal;
+    // 只让真实击发的大口径弹壳进入阶道。预瞄、散布扇面和一炮多弹不重复抛壳。
+    if (B.ter?.works?.stairs && w.m.proj === 'shell' && w.m.kick >= M.cannon.kick)
+      B.ter.works.stairs.release('shell', s, ...modCenter(s, w.layer, w.r, w.c));
     if (push && !B.opening && s.chassisId !== 'biped' && s.frame.nose && !offWheels(s)) {
       const [px, py] = w.m.piv || [HALF, HALF];
       const axis = s.tipAxis && pitchAxis(s);
@@ -2162,11 +2193,13 @@ SA.Battle = (() => {
   function splashTargets(sh, first, shield) {
     const def = sh.to, splash = sh.weapon.splash, targets = [];
     const [x, y] = sweptTerrain() || !first.layer ? [sh.x, sh.y] : modCenter(def, first.layer, first.r, first.c);
+    // 击中锤面时沿用交点处的姿态。击中其他物体时也按爆炸时刻查询钟锤遮挡。
+    const swing = sh.contact?.swing || B.ter.works?.clock?.path(sh.clockAt, 0);
     SA.V.each(def.v, (cell, r, c, layer) => {
       if (!alive(cell) || (B.trial?.arenaShow && layer === 'side') || (r === first.r && c === first.c && layer === first.layer)) return;
       const [cx, cy] = modCenter(def, layer, r, c);
       const k = (1 - Math.hypot(cx - x, cy - y) / splash.r) * splash.k;
-      if (!(k > 0) || (sweptTerrain() && sweep(x, y, cx, cy))) return;
+      if (!(k > 0) || (sweptTerrain() && sweep(x, y, cx, cy, 0, null, false, undefined, swing))) return;
       let cover = 0;
       if (shield && layer === 'body' && r > first.hitR) {
         const width = SA.fp(cell.id).w;
@@ -2190,8 +2223,11 @@ SA.Battle = (() => {
       def.lastCockpitFell = detached;
       if (def === B.e && !B.headless) def.exitSeat = detached ? null : modCenter(def, layer, r, c);
     }
-    if (B.headless && !B.onEvent) return;
+    const stairs = B.ter?.works?.stairs;
+    if (B.headless && !B.onEvent && !stairs) return;
     const cell = def.v[layer][r][c], [x, y] = modCenter(def, layer, r, c);
+    // 击毁时只崩出一块铁料，原件和残架仍由车辆系统结算。无画面模拟也要滚落。
+    if (stairs && layer === 'body') stairs.release('scrap', def, x, y);
     // 只在正式对局保留本车的损失顺序。战场向前对齐过车身，战报必须还原到车间列号。
     // 脱落仅记录丢失支撑的事实，不把引发断裂的炮弹写成每个脱落件的直接伤害来源。
     let link;
@@ -3146,8 +3182,19 @@ SA.Battle = (() => {
     return s.chassisId === 'biped' && !s.dead && !s.bipedLegDead && !s.bipedHipDead && s.balance === '平衡'
       && (s.hullFree || s.loadKg <= s.load) && s.bipedParts.spring.length > 0 && s.jumpCooldown <= 0 && !s.airDuration && !s.crouch && !s.crouchHeld;
   }
+  // 弹簧起跳和钟锤击飞都只取这一条抛物线，悬挂和命中共用垂直位移。
+  function airborne(s, dt) {
+    s.airTime += dt;
+    const u = clamp(s.airTime / s.airDuration, 0, 1);
+    s.airHeight = 4 * s.jumpPeak * u * (1 - u); s.tuck = Math.sin(Math.PI * u);
+    if (u >= 1) { s.airDuration = 0; s.airHeight = 0; s.tuck = 0; s.jolt = Math.max(s.jolt, 1); s.events.land = (s.events.land || 0) + 1; }
+  }
   function updateBiped(s, dt) {
-    if (s.chassisId !== 'biped') return;
+    if (s.chassisId !== 'biped') {
+      // 其他场地也会用腾空标记判断冰洞承重，只有钟锤给非双足设置了抛物线。
+      if (s.airDuration && B.ter?.works?.clock) airborne(s, dt);
+      return;
+    }
     s.jumpCooldown = Math.max(0, s.jumpCooldown - dt);
     if (!s.jumpHeld) s.jumpLatch = false;
     if (s.jumpHeld && !s.jumpLatch) {
@@ -3174,12 +3221,7 @@ SA.Battle = (() => {
         }
       }
     }
-    if (s.airDuration > 0) {
-      s.airTime += dt;
-      const u = clamp(s.airTime / s.airDuration, 0, 1);
-      s.airHeight = 4 * s.jumpPeak * u * (1 - u); s.tuck = Math.sin(Math.PI * u);
-      if (u >= 1) { s.airDuration = 0; s.airHeight = 0; s.tuck = 0; s.jolt = Math.max(s.jolt, 1); s.events.land = (s.events.land || 0) + 1; }
-    }
+    if (s.airDuration > 0) airborne(s, dt);
     const want = !s.airDuration && (s.bipedLegDead || s.crouchHeld || s.jumpCharge > 0) ? 1 : 0;
     s.crouch = clamp(s.crouch + clamp(want - s.crouch, -dt / 0.25, dt / 0.25), 0, 1);
   }
@@ -3448,7 +3490,12 @@ SA.Battle = (() => {
   }
 
   function sim(s, o, dt) {
-    if (s.dead) { drive(s, dt); return; }
+    if (s.dead) {
+      // 多车对战仍会继续。飞行中被击毁的车也要落桥，不能停在失去驾驶员的那一帧。
+      if (s.airDuration && B.ter?.works?.clock) airborne(s, dt);
+      drive(s, dt);
+      return;
+    }
     // 熄火只扣这座炉的供能和产热。复燃时重新读取存活件，不能把已毁的炉加回去。
     let relight = false;
     for (const cell of s.cold) {
@@ -3693,7 +3740,9 @@ SA.Battle = (() => {
     // 同时击发只消耗一次地面附着余量。超出部分带动车架滑退，下一帧继续由正常刹车和地形收速。
     if (s.recoil) {
       const skid = Math.max(0, s.recoil - T.RECOIL_GRIP);
-      s.vx -= (isP(s) ? 1 : -1) * (s.recoil + skid * T.RECOIL_SLIDE);
+      const speed = s.recoil + skid * T.RECOIL_SLIDE;
+      const stairs = B.ter?.works?.stairs;
+      s.vx -= (isP(s) ? 1 : -1) * (stairs ? stairs.recoil(s, speed, skid / T.RECOIL_GRIP) : speed);
       s.recoil = 0;
     }
     if (s.kick) { s.focus *= s.kick; s.kick = 0; }   // 后坐力把准星震开（快枪只震掉一点）
@@ -3971,7 +4020,7 @@ SA.Battle = (() => {
     for (let i = 1; i * dt <= 1.2; i++) {
       const t = i * dt, at = forecast?.(t);
       const X = at?.x ?? sh.x + sh.vx * t, Y = at?.y ?? sh.y + sh.vy * t + sh.g * t * t / 2;
-      const hit = flightContact(sh, x, y, X, Y);
+      const hit = flightContact(sh, x, y, X, Y, undefined, undefined, B.ter.works?.clock?.path(sh.clockAt + t - dt, dt));
       if (hit) return (i - 1 + hit.t) * dt;
       x = X; y = Y;
     }
@@ -5138,6 +5187,8 @@ SA.Battle = (() => {
         Object.assign(sh, launch(sh.from, w, barrel(sh.from, w), offset));
         sh.pending = null;
       }
+      // 新弹此刻才到炮口，不能倒扫上一帧锤位。炮管本身撞上摆锤则立即结算。
+      if (sh.clockAt === B.t && !sh.channel) continue;
       for (let i = 0; i < n && !sh.done; i++) {
         const res = advance(sh, sh.to, dt / n);
         if (res === 'range' || (!sweptTerrain() && sh.range && Math.hypot(sh.x - sh.originX, sh.y - sh.originY) > sh.range)) {
