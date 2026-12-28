@@ -1,4 +1,4 @@
-// 用虚拟网络和解码时钟验证短音效调度，不读取录音，也不创建真实扬声器。
+// 用虚拟网络和解码时钟验证短音效与分段配乐调度，不读取录音，也不创建真实扬声器。
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
@@ -219,6 +219,98 @@ test('原生媒体拒绝异步播放后，下次手势重试，离场后不再�
   assert(!handlers.has('pointerdown'));
 });
 test('循环声缺失时限频，恢复后重新起音', missing);
+
+// 用不等长的四段代替录音。手动推进声卡时钟，让暂停恰好落在接缝之后、结束通知之前。
+test('地形曲提前接段、整曲循环，暂停与切窗按实际播放位置恢复', async () => {
+  const nodes = [], events = new Map();
+  let focused = true;
+  const { audio, network, timers } = host(false, false, page => {
+    page.addEventListener = (key, fn) => events.set(key, fn);
+    page.removeEventListener = key => events.delete(key);
+    page.document = { hasFocus: () => focused, addEventListener: page.addEventListener, removeEventListener: page.removeEventListener };
+    page.AudioContext = class extends page.AudioContext {
+      async decodeAudioData(url) { return { url, duration: 17 + Number(url.at(-5)) }; }
+      createBufferSource() {
+        return { ...super.createBufferSource(), start(at, offset) { Object.assign(this, { at, offset }); nodes.push(this); },
+          stop() { this.stopped = true; } };
+      }
+    };
+  });
+  const song = audio.terrainMusic('tower'), c = audio.ctx();
+  assert(!network.length);
+  song.resume();
+  for (let i = 1; i <= 4; i++) {
+    assert.equal(network.length, 1);
+    assert.equal(network[0].url, audio.base + 'music/terrain/tower-' + i + '.ogg');
+    network.shift().done(); await tick();
+    if (i > 1) {
+      const prev = nodes[i - 2];
+      c.currentTime = prev.at + prev.buffer.duration;
+      assert.equal(nodes[i - 1].at, c.currentTime);
+      prev.onended();
+    }
+  }
+  assert.equal(nodes.length, 5);
+  assert.equal(nodes[4].buffer, nodes[0].buffer);
+  assert.equal(nodes[4].at, nodes[3].at + nodes[3].buffer.duration);
+  c.currentTime = nodes[4].at + 2.5;
+  focused = false; events.get('blur')();
+  assert(nodes[3].stopped && nodes[4].stopped && !nodes[4].onended);
+  focused = true; events.get('focus')();
+  assert.equal(nodes[5].offset, 2.5);
+  assert.equal(nodes[6].at, nodes[5].at + nodes[5].buffer.duration - 2.5);
+  c.currentTime = nodes[5].at + 1;
+  song.pause(); events.get('focus')(); assert.equal(nodes.length, 7);
+  song.resume(); assert.equal(nodes[7].offset, 3.5);
+  c.currentTime += 1;
+  song.finish(1); song.fadeOut(1); assert.equal(timers.size, 1);
+  for (const release of timers) release();
+  assert(!events.has('blur') && nodes[8].stopped && !network.length);
+  // 刚入场就退出时，迟到的网络响应不得重新起音或继续下载。
+  const next = audio.terrainMusic('ford');
+  next.resume(); next.fadeOut();
+  assert(network[0].signal.aborted);
+  network.shift().done(); await tick();
+  assert(!network.length && nodes.length === 9);
+  // 下一段预取一度失败，当前段仍可播到结束，真实走到接缝才重取。
+  const retry = audio.terrainMusic('dover');
+  retry.resume(); network.shift().done(); await tick();
+  network.shift().done(false); await tick();
+  assert(!nodes[9].stopped && !network.length);
+  c.currentTime = nodes[9].at + nodes[9].buffer.duration;
+  nodes[9].onended();
+  assert(network[0].url.endsWith('/dover-2.ogg'));
+  network.shift().done(); await tick();
+  assert(nodes[10].buffer.url.endsWith('/dover-2.ogg'));
+  retry.dispose();
+});
+
+test('仅支持原生媒体时地形曲按段循环，失焦和静音仍生效', async () => {
+  const events = new Map();
+  let clip, focused = true;
+  const { audio } = host(true, false, page => {
+    page.addEventListener = (key, fn) => events.set(key, fn);
+    page.removeEventListener = key => events.delete(key);
+    page.document = { hasFocus: () => focused, addEventListener() {}, removeEventListener() {} };
+    page.Audio = class {
+      constructor() { clip = this; this.paused = true; }
+      play() { this.paused = false; }
+      pause() { this.paused = true; }
+      removeAttribute() {}
+      load() {}
+    };
+  });
+  const song = audio.terrainMusic('ford');
+  song.resume(); await tick();
+  for (const i of [1, 2, 3, 4, 1]) {
+    assert(!clip.paused && clip.src.endsWith('/ford-' + i + '.ogg'));
+    clip.paused = true; clip.onended(); await tick();
+  }
+  audio.settings({ mute: true }); assert.equal(clip.volume, 0);
+  focused = false; events.get('blur')(); assert(clip.paused);
+  focused = true; events.get('focus')(); assert(!clip.paused);
+  song.dispose(); assert(clip.paused && !events.has('focus'));
+});
 // 验证真实播放引擎，而非只核对战斗侧传来的声音名称。短音频使用虚拟解码结果。
 test('喷流只点火一次，正常收尾沿用原速，静音不补收阀', async () => {
   const sources = [];

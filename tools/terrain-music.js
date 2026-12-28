@@ -141,7 +141,9 @@
       const parts = t.frames.map((n, i) => i).filter(i => marks[i + 1] > from && marks[i] < end - .00001);
       const chunks = await Promise.all(parts.map(async i => {
         if (t.frames[i] >= rate * 30) throw Error('片段超长');
-        const res = await fetch('terrain-music/' + t.id + '-' + (i + 1) + '.ogg', { signal: s.abort.signal });
+        // 已通过的两组和战场共用原件，基础场地的候选曲只放在试听台。
+        const root = t.group === 0 || t.group === 1 ? '../audio/music/terrain/' : 'terrain-music/';
+        const res = await fetch(root + t.id + '-' + (i + 1) + '.ogg', { signal: s.abort.signal });
         if (!res.ok) throw Error(res.status);
         const data = await context.decodeAudioData(await res.arrayBuffer());
         if (data.duration >= 30 || Math.abs(data.duration - t.frames[i] / rate) > .002) throw Error('时长异常');

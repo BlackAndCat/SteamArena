@@ -241,6 +241,12 @@ SA.Audio.campaignMusic = (name, start) => {
     finish(seconds) { state.ending = seconds; },
     dispose() { state.playing = false; state.disposed = true; } };
 };
+// 地形配乐共用控制器替身，另记地图身份，避免把旧战役选曲误判为新曲。
+SA.Audio.terrainMusic = id => {
+  const control = SA.Audio.campaignMusic(id);
+  music.at(-1).terrain = id;
+  return control;
+};
 function start(scene, mode = 'campaign', release = false, boss = false, deploy = false) {
   loaded.clear(); heard.length = 0; loops.clear(); SA.RELEASE = release;
   if (deploy) {
@@ -635,6 +641,59 @@ for (const [mode, release] of [['friendly', false], ['tournament', false]]) {
   audio.event('fire', { p: true, id: 'mg_s' });
   assert.equal(music.length, count); assert(heard.includes('gun.shot'));
   assert(b.trial == null); audio.stop(); audio.dispose();
+}
+// 目录仅核对身份，不读取录音。批准的地标、扩展图与搁置的十六张旧图必须分开路由。
+{
+  const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'terrain-music/catalog.json'), 'utf8'));
+  const approved = catalog.filter(t => t.group < 2).map(t => t.id);
+  const held = catalog.filter(t => t.group === 2).map(t => t.id);
+  assert.equal(approved.length, 23); assert.equal(held.length, 16);
+  assert.equal(new Set(catalog.map(t => t.id)).size, 39);
+  assert.deepEqual(approved.slice().sort(), Object.keys(SA.TerrainFields).sort());
+  assert.deepEqual(held.slice().sort(), ['logging', 'quarry', 'foundry', 'canal', 'marsh', ...Object.keys(SA.TERRAINS)].sort());
+  function terrainRound(id, mode, extra = {}) {
+    loaded.clear(); heard.length = 0; loops.clear(); SA.RELEASE = false;
+    const stage = SA.Camp.stage(0, 0), count = music.length;
+    const opts = { mode, terrain: id, stageKey: '0,0', storyKey: '0,0', enemyVehicle: stage.vehicle, enemyName: stage.name, ...extra };
+    const b = SA.Battle.startState(opts);
+    const audio = SA.BattleAudio.make({ getB: () => b, scene: 'rural', clockRemaining: () => 30 });
+    return { b, audio, count, song: music.length > count ? music.at(-1) : null };
+  }
+  // 每张批准图都经正式建场，覆盖战役、无号令友谊赛和带试驾参数的入口。
+  for (const id of approved) for (const mode of ['campaign', 'friendly', 'trial']) {
+    const trial = mode === 'trial' ? SA.CampUI.terrainTrial(id, false) : {};
+    const { b, audio, count, song } = terrainRound(id, mode === 'trial' ? 'friendly' : mode, trial);
+    assert.equal(b.ter.id, id); assert(b.ter.def.relief);
+    assert.equal(music.length, count + 1, id + ' 只能持有一份配乐');
+    assert.equal(song?.terrain, id, id + ' 应按实际地图选曲');
+    assert(song.playing);
+    audio.stop(); assert(!song.playing);
+    audio.tick(1 / 60); assert(song.playing, id + ' 暂停后应接回配乐');
+    b.e.dead = true; b.ending = 2;
+    audio.tick(1 / 60);
+    assert(song.ending > 0, id + ' 无号令判胜也应收掉配乐');
+    audio.dispose(); assert(song.disposed && !song.playing);
+  }
+  for (const id of held) for (const mode of ['campaign', 'friendly']) {
+    const { audio, count, song } = terrainRound(id, mode);
+    assert.equal(music.length, count + (mode === 'campaign' ? 1 : 0), id + ' 保留原选曲入口');
+    assert(!song?.terrain, id + ' 尚未批准实装');
+    if (song) assert.equal(song.name, 'Backyard Rumble');
+    audio.dispose();
+  }
+  // 特殊模式可保留同名标签却已换成旧地形对象，不能只凭名称播放；历史试驾也不叠新曲。
+  for (const extra of [{ specialMode: 'flag' }, { specialMode: 'bridge' }, { trial: { version: 'v12', seed: 48 } }]) {
+    const { b, audio, count } = terrainRound('tower', 'friendly', extra);
+    if (extra.specialMode) { assert.equal(b.ter.id, 'tower'); assert(!b.ter.def.relief); }
+    assert.equal(music.length, count);
+    audio.dispose();
+  }
+  // 序幕仍使用电影专曲，即使真实建场指定了已批准的地形。
+  SA.CampUI.openingDuel();
+  const openingOpts = SA.Battle.debug.B.opts;
+  const { audio, song } = terrainRound('tower', 'friendly', { ...openingOpts, terrain: 'tower' });
+  assert.equal(song?.name, 'Grand Exhibition'); assert(!song.terrain);
+  audio.dispose();
 }
 // 两种喷流都用真实命中续期。打空、脱靶、暂停和离场不能留下另一层，也不能叠旧撞甲声。
 for (const enabled of [false, true]) for (const [id, name] of [['flamer', 'jet.fire'], ['steamjet', 'jet.steam']]) {

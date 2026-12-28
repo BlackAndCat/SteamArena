@@ -125,6 +125,12 @@ SA.BattleAudio = (() => {
     else SA.Audio?.menuCue?.(name);
   }
 
+  // 只列已通过试听的地标和扩展场地。基础地貌仍按原场景选曲，游戏不读取试听台目录。
+  const terrainScores = new Set([
+    'tower', 'crystal', 'clock', 'balance', 'pumphouse', 'engine', 'artery', 'mooring', 'pithead', 'express', 'channel',
+    'escarpment', 'hoist', 'railway', 'karst', 'parade', 'ford', 'cutwater', 'floe', 'salient', 'retort', 'hadrian', 'dover'
+  ]);
+
   // 关卡键与重打共用，不依赖可编辑的角色名。没有专曲的场次沿用场地主题，跳过录音的前导静音。
   function campaignTrack(opts, scene) {
     if (opts.openingDuel) return ['Grand Exhibition'];
@@ -437,7 +443,10 @@ SA.BattleAudio = (() => {
         effect('signal.focus', p.pivX, 1, 0.55);
       }
     }
-    const music = campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
+    // 试驾共用乡野背景，特殊赛制又可能只保留同名编号，所以核对实际建成的地形图纸。
+    const scored = b?.ter?.def?.relief && terrainScores.has(b.ter.id) && !b.opts.openingDuel && !b.opts.trial?.version;
+    const music = scored ? SA.Audio.terrainMusic(b.ter.id)
+      : campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
     // 试驾没有拉杆，直接在创建时起奏。正式战斗不在徽章落地或跳过入场时补播。
     if (cues && b.opts.trial && SA.Audio.ready(cues.entry)) SA.Audio.play(cues.entry);
     if (cues) {
@@ -1265,7 +1274,7 @@ SA.BattleAudio = (() => {
         }
       }
       // 致命伤先于判胜帧到达。保留这一拍的实扣到下一次留场更新，双方获胜都使用同一次终结力度。
-      const ending = b.watching || ((campaign || cues) && b.ending > 0);
+      const ending = b.watching || ((campaign || cues || music) && b.ending > 0);
       if (st.musicAt && (ending || audioTime() >= st.musicAt)) {
         st.musicAt = 0;
         if (!ending) startMusic();

@@ -297,6 +297,11 @@ SA.Audio = (() => {
     // 先确认浏览器接受媒体连接，再动音效路由；失败时原生媒体仍可直接播放。
     let source;
     try { source = c.createMediaElementSource(clip); } catch (e) { return null; }
+    return musicMix(c, source);
+  }
+
+  // 原生媒体与分段音源共用同一条音乐总线。分段音源按音频时钟逐个接入本场的增益节点。
+  function musicMix(c, source) {
     if (!buses.music) {
       // 铜管、手风琴的旋律和钢板脆响集中在同一频段。只在音效一侧轻收中高频，保留低频炮声。
       musicEQ = c.createBiquadFilter();
@@ -309,14 +314,14 @@ SA.Audio = (() => {
     }
     // 两首曲目交叠时各自走独立包络，旧曲的淡出不能压低新曲。
     const track = c.createGain();
-    source.connect(track);
+    source?.connect(track);
     track.connect(buses.music);
     mixUsers++;
     let released = false;
-    return { music: track.gain, sfx: buses.sfx.gain, dispose() {
+    return { input: track, music: track.gain, sfx: buses.sfx.gain, dispose() {
       if (released) return;
       released = true;
-      source.disconnect();
+      source?.disconnect();
       track.disconnect();
       if (--mixUsers) return;
       buses.music.disconnect();
@@ -327,13 +332,120 @@ SA.Audio = (() => {
     } };
   }
 
+  // 只为本场解码当前段和紧随的一段。保留本场已解码的独立短段，第四段后按同一时钟回到第一段。
+  function terrainMusic(id) {
+    const urls = [1, 2, 3, 4].map(n => base + 'music/terrain/' + id + '-' + n + '.ogg');
+    const c = ensure();
+    if (!c) return campaignMusic(urls);
+    const mix = musicMix(c), abort = new AbortController(), buffers = [], queue = [];
+    let part = 0, offset = 0, wanted = false, loading = false, first = true, releaseTimer;
+    const active = () => wanted && !abort.signal.aborted && !document.hidden && document.hasFocus();
+
+    // 一次只取一段。首段就绪即可开场，后续下载或解码完成时重新检查暂停、退场和焦点。
+    async function loadPart(i) {
+      loading = true;
+      try {
+        const response = await fetch(urls[i], { signal: abort.signal });
+        if (!response.ok) throw Error(response.status);
+        const bytes = await response.arrayBuffer();
+        if (abort.signal.aborted) return;
+        const data = await c.decodeAudioData(bytes);
+        if (abort.signal.aborted) return;
+        if (!(data.duration > 0 && data.duration < 30)) throw Error('地形配乐分段时长异常');
+        buffers[i] = data;
+        loading = false;
+        schedule();
+      } catch {
+        // 预取失败不截断正在响的这一段。到接缝再取一次，仍失败才释放。退场取消也不打断淡出。
+        loading = false;
+        if (active() && !queue.length) dispose();
+      }
+    }
+    function schedule() {
+      if (!active() || queue.length >= 2) return;
+      const last = queue.at(-1), i = last ? (last.i + 1) % urls.length : part;
+      if (!buffers[i]) {
+        if (!loading) loadPart(i);
+        return;
+      }
+      const node = c.createBufferSource(), from = last ? 0 : offset;
+      node.buffer = buffers[i];
+      node.connect(mix.input);
+      // 交接点由实际解码帧长决定。结束回调只补排再下一段，不负责触发当前接缝。
+      const now = c.currentTime, at = last ? Math.max(now, last.end) : now + 0.015;
+      if (!last) {
+        mix.music.cancelScheduledValues(now);
+        mix.music.setValueAtTime(0, at);
+        mix.music.linearRampToValueAtTime(MUSIC_LEVEL, at + (first ? 1.6 : 0.025));
+        first = false;
+      }
+      queue.push({ node, i, at, from, end: at + node.buffer.duration - from });
+      node.onended = () => {
+        node.disconnect();
+        queue.shift();
+        part = (i + 1) % urls.length;
+        offset = 0;
+        schedule();
+      };
+      node.start(at, from);
+      if (!last) schedule();
+    }
+
+    // 主线程可能比声卡晚一帧处理结束事件。暂停时以真正响到的那一段为准，撤回已排好的下一段。
+    function hold() {
+      const now = c.currentTime;
+      for (const q of queue) {
+        if (now >= q.end) { part = (q.i + 1) % urls.length; offset = 0; }
+        else if (now >= q.at) { part = q.i; offset = q.from + now - q.at; }
+        q.node.onended = null;
+        q.node.stop();
+        q.node.disconnect();
+      }
+      queue.length = 0;
+    }
+    function visibility() { if (active()) schedule(); else hold(); }
+    function resume() { wanted = true; schedule(); }
+    function pause() { wanted = false; hold(); }
+    function dispose() {
+      abort.abort();
+      clearTimeout(releaseTimer);
+      pause();
+      buffers.length = 0;
+      mix.dispose();
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('blur', hold);
+      window.removeEventListener('focus', visibility);
+      window.removeEventListener('pagehide', dispose);
+    }
+    // 判胜即禁止新的起音。仍在等待首段或已经暂停时直接释放，切场不重新抬高正淡出的旧曲。
+    function fadeOut(seconds = 1) {
+      if (abort.signal.aborted) return;
+      if (!active() || !queue.length || c.currentTime < queue[0].at || seconds <= 0) return dispose();
+      abort.abort();
+      const now = c.currentTime, gain = mix.music, level = gain.value;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(level, now);
+      gain.linearRampToValueAtTime(0, now + seconds);
+      releaseTimer = setTimeout(dispose, seconds * 1000 + 30);
+    }
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('blur', hold);
+    window.addEventListener('focus', visibility);
+    window.addEventListener('pagehide', dispose);
+    return { resume, pause, finish: fadeOut, fadeOut, dispose };
+  }
+
   // 配乐给开火与命中声留出空间，实际输出仍遵守玩家设置的总音量与静音。
   // 一场战役持有一个配乐控制器。预取不阻塞开战，暂停留住播放头，离场撤销载入和所有媒体连接。
   function campaignMusic(name, start = 0, onEnded = null) {
     if (!window.Audio) return null;
     const clip = name === 'Grand Exhibition' && openingMusic ? openingMusic : new Audio();
     if (clip === openingMusic) openingMusic = null;
-    const url = base + 'music/' + encodeURIComponent(name) + (name.endsWith('.wav') ? '' : '.mp3');
+    // 无 Web Audio 的浏览器由原生媒体逐段接力，仍走原有音量、手势解锁与退出清理。
+    const parts = Array.isArray(name) ? name : null;
+    let part = 0;
+    const url = parts ? parts[0] : base + 'music/' + encodeURIComponent(name) + (name.endsWith('.wav') ? '' : '.mp3');
+    const hidden = () => document.hidden || (parts && !document.hasFocus());
     let wanted = false, disposed = false, pending = false, blocked = false, mix, level = 1, envelope = null, queuedFade = null;
     const levelAt = (now) => envelope ? envelope.from + (level - envelope.from) * Math.max(0, Math.min(1, (now - envelope.at) / envelope.seconds)) : level;
     const clock = () => mix ? ctx.currentTime : performance.now() / 1000;
@@ -350,7 +462,7 @@ SA.Audio = (() => {
       setLevel(q.to, q.seconds, q.delay);
     }
     function play() {
-      if (disposed || !wanted || pending || blocked || document.hidden || !clip.paused) return;
+      if (disposed || !wanted || pending || blocked || hidden() || !clip.paused) return;
       pending = true;
       let result, interrupted = false;
       try { result = clip.play(); } catch (e) { pending = false; blocked = e.name !== 'AbortError'; return; }
@@ -359,7 +471,7 @@ SA.Audio = (() => {
         blocked = !interrupted;
       }).finally(() => {
         pending = false;
-        if (disposed || !wanted || document.hidden) clip.pause();
+        if (disposed || !wanted || hidden()) clip.pause();
         // 暂停会中止尚未完成的 play；快速继续时旧请求结束后再续播，不等待额外手势。
         else if (interrupted) play();
         else startQueuedFade();
@@ -413,7 +525,7 @@ SA.Audio = (() => {
       releaseTimer = setTimeout(dispose, seconds * 1000 + 30);
     }
     function gesture() { if (!disposed && wanted) { blocked = false; play(); } }
-    function visibility() { if (document.hidden) clip.pause(); else play(); }
+    function visibility() { if (hidden()) clip.pause(); else play(); }
     function dispose() {
       if (disposed) return;
       disposed = true;
@@ -426,6 +538,10 @@ SA.Audio = (() => {
       clip.removeAttribute('src'); clip.load();
       mix?.dispose(); musicVolumes.delete(volume);
       document.removeEventListener('visibilitychange', visibility);
+      if (parts) {
+        window.removeEventListener('blur', visibility);
+        window.removeEventListener('focus', visibility);
+      }
       window.removeEventListener('pointerdown', gesture, true);
       window.removeEventListener('keydown', gesture, true);
       window.removeEventListener('pagehide', dispose);
@@ -445,11 +561,21 @@ SA.Audio = (() => {
     clip.onended = () => {
       if (disposed) return;
       if (typeof onEnded === 'function') { onEnded(); return; }
+      if (parts) {
+        part = (part + 1) % parts.length;
+        clip.src = parts[part];
+        play();
+        return;
+      }
       clip.currentTime = start; play();
     };
     clip.onerror = dispose;
     clip.addEventListener?.('playing', startQueuedFade);
     document.addEventListener('visibilitychange', visibility);
+    if (parts) {
+      window.addEventListener('blur', visibility);
+      window.addEventListener('focus', visibility);
+    }
     window.addEventListener('pointerdown', gesture, true);
     window.addEventListener('keydown', gesture, true);
     window.addEventListener('pagehide', dispose);
@@ -457,7 +583,7 @@ SA.Audio = (() => {
     if (!clip.src) clip.src = url;
     // 预取可能在标题阶段就拿到了元数据，补做一次前导静音定位。
     if (clip.readyState >= 1) clip.onloadedmetadata();
-    return { resume, pause, finish, dispose, fadeOut, setLevel };
+    return { resume, pause, finish: parts ? fadeOut : finish, dispose, fadeOut, setLevel };
   }
 
   // 序幕合成声只由音频时钟调度，不依赖物理倍速。每个控制器持有自己的发声节点，暂停和离场可一次回收。
@@ -1300,5 +1426,5 @@ SA.Audio = (() => {
     noise.start(now);
     noise.stop(now + dur + 0.02);
   }
-  return { BANK, file, base, play, subBoom, steamWhistle, alarmBell, railDraft, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
+  return { BANK, file, base, play, subBoom, steamWhistle, alarmBell, railDraft, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, terrainMusic, victoryMix, cinematic, ctx: () => ctx };
 })();
