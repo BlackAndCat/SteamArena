@@ -15,6 +15,12 @@ const entries = [...html.matchAll(/<script src="([^"]+)" type="application\/x-sa
     hasAttribute: key => later?.trim() === key }));
 const scripts = entries.map(e => e.getAttribute('src'));
 
+// 首屏连外部引导都没有拿到时，已有完整的轨道、填充与基础样式。
+const firstPacket = Buffer.from(html).subarray(0, 1024).toString('utf8');
+assert(firstPacket.includes('#sa-boot-track{') && firstPacket.includes('#sa-boot-bar{'));
+assert(firstPacket.includes('id="sa-boot-bar" role="progressbar"'));
+assert(!firstPacket.includes('<script') && !firstPacket.includes('<link'));
+
 // 分组后不能丢失模块或重复执行。标题先初始化，直接试驾仍走原始顺序。
 assert(scripts.length > 30);
 assert.strictEqual(new Set(scripts).size, scripts.length);
@@ -121,6 +127,13 @@ async function checkEntry(stalled = false) {
 // 配置使用可控异步响应。首批发出后才返回语言清单，避免英文预取误用同步请求。
 async function check({ release = false, query = '', stored = null, english, fail, retry, direct, broken, first = false, resume = false, skip = first, save = first ? null : '{}', legacyCSS = false, readDenied = false, holdNotice = false } = {}) {
   const requests = [], downloaded = [], executed = [], failures = [], attempts = [];
+  const widths = [];
+  const bar = { style: {}, setAttribute(key, value) {
+    if (key !== 'aria-valuenow') return;
+    assert.equal(this.style.width, value + '%');
+    assert(value > (widths.at(-1) || 0) && value <= 100, '补取时进度不得倒退或越界');
+    widths.push(value);
+  } };
   const data = Object.fromEntries([...names, 'lang-en'].map(name => [name, { name }]));
   data.ui = { messages: { page_title: '测试标题' } };
   data.i18n = { storageKey: 'locale', defaultLocale: 'zh-CN', locales: [{ id: 'zh-CN' }, { id: 'en', file: 'lang-en' }] };
@@ -152,7 +165,14 @@ async function check({ release = false, query = '', stored = null, english, fail
       requests.push(name);
       if (preview && !this.url.searchParams.has('r')) {
         assert(this.timeout > 0 && this.timeout < 20000);
-        this.onprogress();
+        if (name === 'ui') {
+          const prior = widths.at(-1);
+          this.onprogress({ lengthComputable: true, loaded: 1, total: 2 });
+          assert(widths.at(-1) > prior, '配置只收到一半时也应更新进度条');
+          const partial = widths.at(-1);
+          this.onprogress({ lengthComputable: true, loaded: 1, total: 4 });
+          assert.equal(widths.at(-1), partial);
+        } else this.onprogress();
         assert(this.timeout >= 20000, '仍有数据到达时不能按首包时限中断');
       }
       const respond = () => {
@@ -183,6 +203,7 @@ async function check({ release = false, query = '', stored = null, english, fail
   const page = {
     currentScript: { src: 'https://example.test/js/config.js', hasAttribute: () => true },
     title: '', querySelectorAll: name => name === 'link[data-sa-entry]' ? [] : entries, getElementById: id => {
+      if (id === 'sa-boot-bar') return bar;
       if (id === 'sa-boot-controls') return { remove() { assert(styles.has('sa-play-style')); controls = false; } };
       return id.endsWith('-style') ? style(id) : null;
     },
@@ -257,6 +278,8 @@ async function check({ release = false, query = '', stored = null, english, fail
     releaseNotice();
     assert.strictEqual(await host.SA.noticeReady, true);
   } else await done;
+  if (broken || (fail && !(optionalNotice && fail === 'notice'))) assert(widths.at(-1) < 100);
+  else assert.strictEqual(widths.at(-1), 100);
   if (optionalNotice && fail === 'notice') {
     assert.strictEqual(await host.SA.noticeReady, false);
     assert.strictEqual(requests.filter(name => name === fail).length, 3);

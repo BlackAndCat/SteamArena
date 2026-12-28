@@ -227,6 +227,12 @@ SA.Story = (() => {
         h('div', { class: 'title-sub' }, 'STEAM  ARENA'),
         h('div', { class: checkingSkip ? 'title-actions check-skip' : 'title-actions' }, go, skip, restart), edit,
         place, land, route, notice?.anchor));
+    // 菜单已经能操作时继续显示实际下载进度，不占标题卡的布局空间。
+    // 读档重建标题或点击进场后，旧回调不能摘掉下一处借用的进度条。
+    if (track && SA.gameReady) {
+      root.append(track);
+      SA.gameReady.then(() => { if (track.parentNode === root) track.remove(); });
+    }
     document.body.append(root);
     const g = bg.getContext('2d'), eg = em.getContext('2d');
     // 背后旋转的大齿轮剪影预绘到离屏画布，避免标题页每帧执行上万次三角函数与 fillRect。

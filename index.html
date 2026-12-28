@@ -4,6 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title></title>
+  <style>
+    #sa-boot-overlay{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#171b22;color:#e8d8b0;font:14px/1.5 "Microsoft YaHei",system-ui,sans-serif}
+    #sa-boot-gear{font:48px/1 serif;color:#d5a855;display:inline-block}
+    #sa-boot-track{width:min(340px,78vw);height:12px;background:#0d1016;border:1px solid #5c4620;overflow:hidden;flex-shrink:0}
+    #sa-boot-bar{width:2%;height:100%;background:linear-gradient(90deg,#9a6b1d,#f5d77a);transition:width .16s linear}
+  </style>
+</head>
+<body>
+  <div id="sa-boot-overlay" role="status" aria-live="polite">
+    <div id="sa-boot-gear" aria-hidden="true">⚙</div>
+    <div id="sa-boot-track"><div id="sa-boot-bar" role="progressbar" aria-valuenow="2"></div></div>
+    <div id="sa-boot-text">正在启动蒸汽竞技场…</div>
+    <div id="sa-boot-slow" hidden>
+      <div>资源较大或网络较慢，请稍候；若长时间无响应可点击刷新重试。</div>
+      <button id="sa-boot-retry" type="button">强制刷新重试</button>
+    </div>
+  </div>
+  <script>
+    // 横屏外壳保留首屏，直到内页也已解析出进度条，不等待整页脚本和样式下载。
+    try { if (parent !== window && parent.SA_SHELL) parent.document.getElementById('sa-boot-overlay')?.remove(); }
+    catch { /* 跨域嵌入没有本游戏的外壳。 */ }
+  </script>
   <!-- 完整游戏样式到达前，先给标题与公告按钮提供通用皮肤。 -->
   <style id="sa-boot-controls">
     :root {
@@ -34,10 +56,8 @@
     #app,#modal,#toast{opacity:0!important;pointer-events:none!important}
   </style>
   <style>
-    #sa-boot-overlay{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#171b22;color:#e8d8b0;font:14px/1.5 "Microsoft YaHei",system-ui,sans-serif}
-    #sa-boot-gear{font:48px/1 serif;color:#d5a855;display:inline-block}
-    #sa-boot-track{width:min(280px,74vw);height:8px;background:#0d1016;border:1px solid #5c4620;overflow:hidden}
-    #sa-boot-bar{width:6%;height:100%;background:linear-gradient(90deg,#9a6b1d,#f5d77a);transition:width .18s ease-out}
+    /* 进度条随标题留在屏幕下沿。点击等待时移入标题卡，战后仍能借用同一根轨道。 */
+    .title > #sa-boot-track{position:absolute;bottom:max(5px,env(safe-area-inset-bottom));height:8px;pointer-events:none}
     #sa-boot-text{font-size:13px;color:#c9b890;letter-spacing:.04em}
     #sa-boot-slow{margin-top:4px;text-align:center;font-size:12px;color:#a89b7e}
     #sa-boot-retry{margin-top:8px;padding:6px 14px;border:1px solid #d5a855;background:#2a2216;color:#f5d77a;cursor:pointer;font-weight:700}
@@ -48,21 +68,14 @@
       .title .title-card[aria-busy="true"] .title-emblem{width:24vh;height:24vh}
     }
     @media(prefers-reduced-motion:no-preference){
+      /* 高光只扫过已完成部分。大文件下载和补取时仍有反馈，不推进实际宽度。 */
+      #sa-boot-bar{overflow:hidden}
+      #sa-boot-bar::after{content:"";display:block;width:100%;height:100%;background:linear-gradient(90deg,transparent 25%,#fff5b9aa 50%,transparent 75%);animation:sa-boot-glint 1.6s linear infinite}
+      @keyframes sa-boot-glint{from{transform:translateX(-80%)}to{transform:translateX(80%)}}
       #sa-boot-gear{animation:sa-boot-spin 2.4s linear infinite}
       @keyframes sa-boot-spin{to{transform:rotate(360deg)}}
     }
   </style>
-</head>
-<body>
-  <div id="sa-boot-overlay" role="status" aria-live="polite">
-    <div id="sa-boot-gear" aria-hidden="true">⚙</div>
-    <div id="sa-boot-track"><div id="sa-boot-bar"></div></div>
-    <div id="sa-boot-text">正在启动蒸汽竞技场…</div>
-    <div id="sa-boot-slow" hidden>
-      <div>资源较大或网络较慢，请稍候；若长时间无响应可点击刷新重试。</div>
-      <button id="sa-boot-retry" type="button">强制刷新重试</button>
-    </div>
-  </div>
   <div id="app">
     <aside id="side"></aside>
     <main id="screen"></main>
@@ -70,9 +83,9 @@
   <div id="modal" hidden></div>
   <div id="toast"></div>
 
-  <link rel="preload" as="script" href="js/release.js?v=20261227-29" data-sa-entry>
-  <link rel="preload" as="script" href="js/orient.js?v=20261227-4" data-sa-entry>
-  <link rel="preload" as="script" href="js/config.js?v=20261227-11" data-sa-entry data-sa-preload>
+  <link rel="preload" as="script" href="js/release.js?v=20261228-30" data-sa-entry>
+  <link rel="preload" as="script" href="js/orient.js?v=20261228-30" data-sa-entry>
+  <link rel="preload" as="script" href="js/config.js?v=20261228-30" data-sa-entry data-sa-preload>
   <script src="js/i18n.js" type="application/x-sa-script"></script>
   <script src="js/text-manager.js" type="application/x-sa-script"></script>
   <script src="js/yard-chat.js" type="application/x-sa-script" data-sa-workshop></script>
@@ -120,7 +133,7 @@
   <script src="js/build-sys.js" type="application/x-sa-script" data-sa-workshop></script>
   <script src="js/build-vis.js" type="application/x-sa-script" data-sa-workshop></script>
   <script src="js/main.js" type="application/x-sa-script"></script>
-  <script id="sa-entry" defer src="js/bootstrap.js?v=20261227-24"></script>
+  <script id="sa-entry" defer src="js/bootstrap.js?v=20261228-30"></script>
   <script>
     // 引导文件自身也可能断流。只补取一次，早到和迟到的两份共用同一启动标记。
     (() => {

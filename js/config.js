@@ -90,7 +90,7 @@
     // 首页启动前并行填充缓存，随后既有脚本仍可用 get 同步取得配置对象。
     // 不改变旧数据迁入的先后关系：执行到这里时，迁移 POST 已经完成。
     // 弱网或代理缓存异常时自动重试，并可选回调实时进度。
-    preload(names, onProgress, urgent = false) {
+    preload(names, onProgress, urgent = false, onTransfer) {
       let done = 0;
       const total = names.length;
       const fetchOne = (name, attempt) => new Promise((resolve, reject) => {
@@ -110,7 +110,9 @@
           waitingForData.add(extend);
           request.onloadend = () => waitingForData.delete(extend);
         }
-        request.onprogress = () => {
+        request.onprogress = event => {
+          // 仅使用服务器明确给出总长的响应。压缩流或分块传输没有总长时，仍以解析完成为准。
+          if (event?.lengthComputable && event.total > 0) onTransfer?.(name, Math.min(1, event.loaded / event.total));
           waitingForData.delete(extend);
           request.timeout = performance.now() - started + 20000;
           for (const notify of waitingForData) notify();

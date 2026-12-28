@@ -9,10 +9,18 @@
   const entries = [...document.querySelectorAll('script[type="application/x-sa-script"][src]')];
   const bootBar = document.getElementById('sa-boot-bar');
   const bootText = document.getElementById('sa-boot-text');
+  // 进度条还会移到菜单和转场。首屏文案离开后继续使用同一个无障碍名称。
+  if (bootBar && bootText) bootBar.setAttribute('aria-label', bootText.textContent);
   const bootSlow = document.getElementById('sa-boot-slow');
   const bootRetry = document.getElementById('sa-boot-retry');
+  // 断流重试沿用该资源已显示的进度。下载和执行都完成后才能填满整条。
+  let shown = 2;
   const setProgress = (pct, text) => {
-    if (bootBar) bootBar.style.width = `${Math.max(4, Math.min(100, Math.round(pct)))}%`;
+    if (bootBar && Math.round(pct) > shown) {
+      shown = Math.min(100, Math.round(pct));
+      bootBar.style.width = shown + '%';
+      bootBar.setAttribute('aria-valuenow', shown);
+    }
     if (bootText && text) bootText.textContent = text;
   };
   if (bootRetry) {
@@ -146,18 +154,27 @@
     let configured = 0;
     const total = configNames.length + 1;
     setProgress(5, `正在加载配置 (0/${total})…`);
-    const progress = () => {
+    // 配置按文件数计，每个文件有总长时再细分。语言清单和实际语言包合算一份。
+    const transfers = new Map();
+    function transfer(name, fraction) {
+      transfers.set(name, Math.max(transfers.get(name) || 0, fraction));
+      let units = 0;
+      for (const value of transfers.values()) units += value;
+      setProgress(5 + units / total * 25);
+    }
+    const progress = name => {
       titleBatch.last = now();
       configured++;
-      setProgress(5 + (configured / total) * 25, `正在加载配置 (${configured}/${total})…`);
+      transfer(name, 1);
+      setProgress(shown, `正在加载配置 (${configured}/${total})…`);
     };
     // 语言清单很小，先发起。所选语言包能与大配置重叠，英文首页无需同步 GET。
     const language = SA.Config.preload(['i18n'], null, true).then(async ([manifest]) => {
       const file = SA.Config.language(manifest).file;
-      if (file) await SA.Config.preload([file], null, true);
-      progress();
+      if (file) await SA.Config.preload([file], null, true, transfer);
+      progress(file || 'i18n');
     });
-    const configuration = Promise.all([language, SA.Config.preload(configNames, progress, !!preview),
+    const configuration = Promise.all([language, SA.Config.preload(configNames, (_, __, name) => progress(name), !!preview, transfer),
       loadStyle('sa-style', preview ? titleBatch : batchClock(6000)), !preview && loadStyle('sa-play-style')]);
     if (optionalNotice) {
       SA.noticeReady = SA.Config.preload(['notice'], null, true).then(
@@ -181,9 +198,10 @@
     if (start.length) SA.gameReady = new Promise(resolve => { resolveGame = resolve; });
 
     // 预取可乱序完成，进度按实际到达的文件前进，不被排在前面的大脚本卡住。
+    let prepared = 0;
     function advance(retrying = false) {
       const completed = (received.size * 3 + loadedCount) / 4;
-      setProgress(32 + (completed / totalScripts) * 66, retrying
+      setProgress(32 + ((completed + prepared) / (totalScripts + (preview ? rules.length : 0))) * 66, retrying
         ? `检测到模块加载中断，正在重试 (${loadedCount + 1}/${totalScripts})…`
         : `正在加载游戏模块 (${loadedCount}/${totalScripts})…`);
     }
@@ -243,7 +261,7 @@
     if (start.length) {
       const batch = batchClock();
       const remaining = preview && Promise.all([
-        SA.Config.preload(rules, () => { batch.last = now(); }, true),
+        SA.Config.preload(rules, done => { batch.last = now(); prepared = done; advance(); }, true),
         loadStyle('sa-play-style', batch),
       ]);
       preload(start, batch);

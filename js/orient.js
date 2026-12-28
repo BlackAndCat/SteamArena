@@ -43,7 +43,7 @@ window.SA = window.SA || {};
   // ---------- 外壳 ----------
   const root = document.documentElement;
   root.classList.add('sa-shell');
-  for (const id of ['sa-text-startup-hide', 'sa-boot-overlay', 'app', 'modal', 'toast']) { const el = document.getElementById(id); if (el) el.remove(); }
+  for (const id of ['sa-text-startup-hide', 'app', 'modal', 'toast']) { const el = document.getElementById(id); if (el) el.remove(); }
   const vp = document.querySelector('meta[name=viewport]');
   if (vp) vp.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
   const css = document.createElement('style');
@@ -82,6 +82,8 @@ window.SA = window.SA || {};
   // iOS 转屏后尺寸要过一会儿才稳定，再补两次
   window.addEventListener('orientationchange', () => { layout(); setTimeout(layout, 250); setTimeout(layout, 700); });
   frame.addEventListener('load', () => {
+    // 内页被浏览器错误页替代时也不要让外层遮罩永久挡住它。
+    document.getElementById('sa-boot-overlay')?.remove();
     layout();
     try { document.title = frame.contentDocument.title || document.title; } catch (e) { /* 同源才读得到 */ }
     try { frame.contentWindow.focus(); } catch (e) { /* 外接键盘才用得到 */ }
