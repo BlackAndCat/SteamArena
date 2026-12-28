@@ -350,3 +350,4 @@ SA.BUILD_VIS += '+arcade-glass'; // 温室花窗、透光甲板、铸铁肋架�
 SA.BUILD_VIS += '+moving-deck'; // 雾谷、活动悬臂桥和链传动配重塔。
 SA.BUILD_VIS += '+pump-tide'; // 地下泵房、砖渠拱桥、往复梁式泵与涨水预警。
 SA.BUILD_VIS += '+london'; // 巨塔外墙、石级与铁栏，钟面、齿轮和桥上铜摆。
+SA.BUILD_VIS += '+brass-engine'; // 巨型滚筒、连杆与缝隙喷汽。

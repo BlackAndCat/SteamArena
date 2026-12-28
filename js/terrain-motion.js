@@ -78,8 +78,91 @@ SA.TerrainMotion = (() => {
     }
     return deck;
   }
-  function create(ter, signal) {
+  // 柱阵和升降台都用柱顶本身挡车，禁止在几乎竖直的折点上用一个水平步长爬完整面墙。
+  // 原地被举起时允许从夹缝往外倒车，支点越过边线的车辆交给接地和倾覆处理。
+  function ledge(s, dx, edges, span) {
+    if (!dx || s.airDuration) return dx;
+    const [l, r] = span(s), d = Math.sign(dx);
+    for (const seam of edges) {
+      const height = d * (seam.left.y - seam.right.y);
+      if (height <= (s.chassisId === 'quad' ? 28 : 12)) continue;
+      const room = d * (seam.x - (d > 0 ? r : l)) - 2;
+      if (room < -0.1 || room >= Math.abs(dx)) continue;
+      s.vx = 0; return d * Math.max(0, room);
+    }
+    return dx;
+  }
+
+  function columns(ter, signal, api) {
+    const G = SA.K.CELL * 2, ground = ter.at(ter.x0), period = 13.8;
+    const cells = ter.def.columns.map((h, i) => {
+      const l = ter.points[2 * i], r = ter.points[2 * i + 1], j = Math.abs(i - 7);
+      return { l, r, x: (l.x + r.x) / 2, h: h * G, y: ground,
+        delay: j < 4 ? 4.8 + j * 0.39 : 9.2 + (6 - j) * 0.54 };
+    });
+    const edges = cells.slice(1).map((right, i) => ({ x: (cells[i].r.x + right.l.x) / 2, left: cells[i], right }));
+    const ease = v => { const t = clamp(v, 0, 1); return t * t * (3 - 2 * t); };
+    // 突升一侧的支承力使车体绕另一侧转动。仅在同一车两侧的轮脚确实承重时施加一次角冲量。
+    function kick(s, seam, d, stroke) {
+      if (s.dead || s.tip || s.tipV || s.airDuration) return;
+      const feet = s.support?.points || s.floorContacts;
+      if (!feet) return;
+      let left = 0, right = 0, pivot, near = Infinity;
+      for (const p of feet) if (p.load && !p.air) {
+        if (p.x < seam.left.l.x || p.x > seam.right.r.x) continue;
+        const arm = p.x - seam.x;
+        if (arm < -1) left += p.load;
+        if (arm > 1) right += p.load;
+        if (d * arm < 0 && Math.abs(arm) < near) { near = Math.abs(arm); pivot = p; }
+      }
+      const share = Math.min(left, right);
+      if (share < 0.075 || !pivot) return;
+      const face = api.isP(s) ? 1 : -1;
+      s.tipAxis = { x: pivot.local ?? (s.frame.rear + s.frame.nose) / 2 + face * (pivot.x - s.pivX), sign: face * d };
+      s.tipV = Math.min(4.4, stroke * (0.42 + 1.8 * share) / Math.max(45, s.frame.nose - s.frame.rear) * 2.14);
+      s.jolt = Math.max(s.jolt, 0.52);
+    }
+    function step(b, cars) {
+      for (const c of cells) {
+        if (!c.h) continue;
+        const f = (b.t + period - c.delay) % period;
+        const warn = f > period - 1.85 || (f > 1.52 && f < 2.59);
+        if (warn && !c.warn) signal('steam', c.l.x, c.y, 'ram');
+        c.warn = warn;
+        const u = ease(f / 0.97) - ease((f - 2.59) / 0.47);
+        c.l.y = c.r.y = c.y = ground - c.h * u;
+        const phase = f < 0.97 ? 1 : f >= 2.59 && f < 3.06 ? -1 : 0;
+        c.start = phase && c.phase !== phase ? phase : 0;
+        if (c.phase && !phase) signal('loose', c.x, c.y, 'ram');
+        c.phase = phase;
+      }
+      refresh(ter);
+      for (const seam of edges) {
+        const { left, right } = seam;
+        const stroke = right.start * right.h - left.start * left.h;
+        if (!stroke) continue;
+        for (const s of cars) if (Math.abs(s.pivX - seam.x) < 222) kick(s, seam, Math.sign(stroke), Math.abs(stroke));
+      }
+    }
+    // 满速履带即便反打也要滑行近半个车长。预警时先估算停车点，再向最近的完整柱顶收车。
+    // 在柱顶留出一段可用的瞄准区，避免原地频繁换向，等两侧高差消失后立即放行。
+    function steer(s) {
+      const stop = s.pivX + s.vx * Math.abs(s.vx) / 300;
+      let dist = Infinity, goal;
+      for (const { left, right, x } of edges) {
+        if (!left.warn && !right.warn && left.y === right.y) continue;
+        if (Math.abs(stop - x) >= dist) continue;
+        dist = Math.abs(stop - x); goal = stop < x ? left : right;
+      }
+      if (!goal || Math.abs(goal.x - stop) > 96) return;
+      const dx = goal.x - stop;
+      s.dir = Math.abs(dx) < 18 ? 0 : Math.sign(dx);
+    }
+    return { cells, edges, step, steer, move: (s, dx) => ledge(s, dx, edges, api.span) };
+  }
+  function create(ter, signal, api) {
     if (ter.id === 'balance') return balance(ter, signal);
+    if (ter.def.columns) return columns(ter, signal, api);
   }
   return { create };
 })();

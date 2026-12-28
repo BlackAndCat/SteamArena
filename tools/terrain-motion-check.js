@@ -69,3 +69,48 @@ for (const d of [-1, 1]) {
   debug.step(5); assert.ok(p.pivX > low + 14 && !p.tip);
 }
 console.log('配重桥实际载荷、换边、锁足、同侧极限角、落弹、滑移及回爬通过。');
+
+// 差分机同一柱顶的轮脚应原地升降。炮弹从墙侧或顶部扫入都先撞到这根柱，落下后原路恢复。
+for (const q of [false, true]) {
+  const { p, ter } = start('engine', rig(q), rig(q)), m = ter.works.motion;
+  const c = m.cells[7], base = c.y;
+  assert.ok(!ter.damage && m.cells.length === 15 && !c.warn);
+  debug.place('p', 640); debug.place('e', 1408);
+  debug.step(3.3); assert.ok(c.warn && c.y === base);
+  let last = p.yo;
+  for (let i = 0; i < 360; i++) {
+    debug.step(1 / 60);
+    assert.ok(Math.abs(last - p.yo) < 12 && !p.dead && !p.tip);
+    last = p.yo;
+    same(debug.sweep(c.x, base - 260, c.x, base + 10, 0).y, c.y);
+    if (i === 176) {
+      same(base - c.y, c.h); same(p.yo, -c.h, 1);
+      const h = debug.sweep(441, base - 167, 732, base - 167, 0);
+      same(h.x, m.edges[6].x, 1.1);
+    }
+  }
+  same(c.y, base); same(p.yo, 0, 0.01);
+  assert.ok(!debug.sweep(441, base - 167, 732, base - 167, 0));
+}
+// 左右两条缝、两侧阵营都要朝低的一端翻。看见喷汽便撤到柱心则脱险，重开不继承上一局姿态。
+for (const q of [false, true]) for (const side of ['p', 'e']) for (const d of [-1, 1]) for (const avoid of [false, true]) {
+  const b = start('engine', rig(q), rig(q)), s = b[side], x = 640 - d * 96;
+  debug.place('p', side === 'p' ? x : -128); debug.place('e', side === 'e' ? x : 1408);
+  debug.step(3.1);
+  if (avoid) b.replayDriver = a => { if (a === s) s.dir = d * (s.pivX - x) < 68 ? d : 0; };
+  debug.step(3);
+  if (avoid) assert.ok(!s.dead && !s.tip && Math.abs(s.pivX - 640) < 46);
+  else {
+    assert.ok(s.dead && s.events.tipped);
+    assert.equal(s.tipAxis.sign, d * (side === 'p' ? 1 : -1));
+  }
+}
+// 高墙升起后不能单步爬到墙顶。待中央柱落下，相同油门不需重按就可驶入。
+for (const q of [false, true]) {
+  const b = start('engine', rig(q), rig(q));
+  debug.place('p', 448); debug.place('e', 1408); debug.step(5.9);
+  b.replayDriver = s => { if (s === b.p) s.dir = 1; };
+  debug.step(1.45); assert.ok(b.p.pivX <= 496 && b.p.pivX > 478);
+  debug.step(2.7); assert.ok(!b.p.tip && b.p.pivX > 640);
+}
+console.log('差分机整柱升降、左右缝隙翻覆和撤离、侧向挡车、落弹及复通通过。');

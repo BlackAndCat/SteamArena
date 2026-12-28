@@ -15,7 +15,7 @@ SA.TerrainWorks = (() => {
     let now = 0, cars = [], serial = 0, rockReady = 0;
     const signal = (action, x, y, kind, force = 1) => emit('terrain', { action, x, y, kind, force });
     const water = SA.TerrainWater.create(ter, api, signal);
-    const motion = SA.TerrainMotion.create(ter, signal);
+    const motion = SA.TerrainMotion.create(ter, signal, api);
     function grade(p, tier) {
       p.tier = tier; p.max = p.hp = durability[tier];
       return p;
@@ -340,6 +340,7 @@ SA.TerrainWorks = (() => {
         s.dir = Math.sign(mid(target.p) - s.pivX);
       water.steer(s);
       if (clock) clock.steer(s, now);
+      motion?.steer?.(s);
     }
     return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, step, move, impact, steer };
   }

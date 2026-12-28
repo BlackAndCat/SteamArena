@@ -189,5 +189,13 @@ SA.TerrainFields = (() => {
     ]), openDeck: true, pools: [{ l: 9, r: 48, level: 0, tide: {
       period: 25, height: 2.33, delay: 10.5, rise: 4.4, high: 4.6, fall: 4.3, warning: 4.5,
     } }] }),
+    // 差分机十五根主轴。每一根的两条上棱各缩进一像素，接缝倒角给承重、弹丸与预瞄共用。
+    // 中间三根依次托出高墙，两翼抬成踏步，再由外向内收回。错开两组凸轮，给对射留出平层。
+    engine: () => {
+      const columns = [0, 1.1, 2.4, 1.62, 0.84, 1.27, 2.65, 4.44, 2.65, 1.27, 0.84, 1.62, 2.4, 1.1, 0];
+      const profile = columns.flatMap((h, i) =>
+        [[4 * i + (i ? 1 / g : 0), 0], [4 * (i + 1) - (i === columns.length - 1 ? 0 : 1 / g), 0]]);
+      return { ...traverse('engine', 'yard', 28, profile), columns, rigidDeck: true, openDeck: true };
+    },
   };
 })();

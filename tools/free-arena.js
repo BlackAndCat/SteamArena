@@ -110,6 +110,8 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
       const def = SA.TerrainFields[id](), c = document.createElement('canvas');
       c.width = 220; c.height = 80; c.style.cssText = 'display:block;width:100%;height:100%;image-rendering:pixelated';
       const g = c.getContext('2d'), lines = [...def.profile, ...(def.vault || def.canopy || [])];
+      // 柱阵的静态剖面取升到顶点时的各柱高度，战斗仍从全平的开局开始。
+      if (def.columns) for (let j = 0; j < def.profile.length; j++) def.profile[j][1] = def.columns[j >> 1];
       const top = Math.max(...lines.map(p => p[1])), low = Math.min(...lines.map(p => p[1]));
       const sx = 220 / def.profile.at(-1)[0], sy = 51 / Math.max(7, top - low);
       const x = u => Math.round(u * sx), y = v => 68 - Math.round((v - low) * sy);
