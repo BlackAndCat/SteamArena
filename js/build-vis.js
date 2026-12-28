@@ -341,3 +341,4 @@ SA.BUILD_VIS += '+bucket-hinge'; // 前铲、铲臂和裂纹绕安装面上抬�
 if (SA.FreeArena) SA.BUILD_VIS += '+dev-free-board'; // 开发黑板恢复自由配置台、预设和战后返回。
 SA.BUILD_VIS += '+championship-no-clock'; // 冠军赛隐藏计时鼓和失炮后的裁决比分。
 SA.BUILD_VIS += '+touch-layout'; // 手机车间、赛事与战斗按横竖屏独立布局，取消触摸不提交操作。
+SA.BUILD_VIS += '+relief-trials'; // 峭壁、矿洞、桁架、地表层理和机械警示按实车位置分层。

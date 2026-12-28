@@ -74,7 +74,7 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
     const style = freeCfg.style ? (freeCfg.style === 'roam' ? null : freeCfg.style) : raw.style;
     const aim = freeCfg.aim ? +freeCfg.aim : (raw.aim ?? 0.8);
     const foeName = (f?.name || v?.name || '').replace(/^.* · /, '').replace('【Boss】', '');
-    const profile = courses.includes(terrain);
+    const profile = courses.includes(terrain) || Object.hasOwn(SA.TerrainFields, terrain);
     const fieldRules = !profile && (freeCfg.player || freeCfg.src === 'rigs') ? SA.RULES.friendly : null;
     // 奇观样车按原车谱出战，只豁免车体最低装配数量。车间自车仍按正常条件检查。
     const stats = SA.V.stats(player, { ignoreHullMin: !!freeCfg.player });
@@ -100,6 +100,61 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
       rating: v ? SA.V.stats(hpMul > 1 ? SA.V.battleCopy(v, hpMul, true) : v).rating : 0 };
   }
 
+  // 自由赛图纸不另起名字。把同一组标高、洞顶、掩体和水位缩成实线横剖面，点图换场。
+  // 只在打开配置台时读本页参数，不能把预设、正式赛或存档的地形悄悄改掉。
+  let requested = true;
+  function reliefPicker(h, select, render) {
+    const key = freeCfg.terrain, all = Object.keys(SA.TerrainFields);
+    const selected = all.includes(key);
+    function card(id, choose) {
+      const def = SA.TerrainFields[id](), c = document.createElement('canvas');
+      c.width = 220; c.height = 80; c.style.cssText = 'display:block;width:100%;height:100%;image-rendering:pixelated';
+      const g = c.getContext('2d'), lines = [...def.profile, ...(def.vault || [])];
+      const top = Math.max(...lines.map(p => p[1])), low = Math.min(...lines.map(p => p[1]));
+      const sx = 220 / def.profile.at(-1)[0], sy = 51 / Math.max(7, top - low);
+      const x = u => Math.round(u * sx), y = v => 68 - Math.round((v - low) * sy);
+      g.fillStyle = def.vault ? '#537376' : def.gate ? '#ce9165' : '#adb3a6';
+      g.fillRect(0, 0, 220, 80);
+      function face(points, base, color) {
+        g.beginPath(); g.moveTo(0, base);
+        for (const [u, v] of points) g.lineTo(x(u), y(v));
+        g.lineTo(220, base); g.fillStyle = color; g.fill();
+        g.lineWidth = 2; g.strokeStyle = '#ebd199'; g.stroke();
+      }
+      if (def.vault) face(def.vault, 0, '#25333a');
+      face(def.profile, 84, '#3d3934');
+      const ter = SA.Terrain.create(id, 0, 0);
+      for (const p of ter.solids) {
+        const u = (p.x0 - ter.x0) / (2 * SA.K.CELL);
+        g.fillStyle = p.kind === 'iron' ? '#7a382a' : '#30272a';
+        g.fillRect(x(u), y(-p.y0 / (2 * SA.K.CELL)), Math.max(2, Math.round((p.x1 - p.x0) * sx / (2 * SA.K.CELL))),
+          Math.max(3, Math.round((p.y1 - p.y0) * sy / (2 * SA.K.CELL))));
+      }
+      const button = h('button', { type: 'button', onclick: choose, 'aria-label': def.name }, c);
+      button.style.cssText = 'cursor:pointer;padding:1px;min-width:0;background:#201a17;border:2px solid ' +
+        (id === key ? '#f6c46a' : '#836844');
+      return button;
+    }
+    // 使用原生弹层处理键盘关闭和焦点恢复。场地增多时只滚动弹层，不把开战拉杆挤到屏外。
+    function open() {
+      const panel = document.createElement('dialog');
+      panel.style.cssText = 'background:#262321;border:2px solid #b0905a;padding:8px;max-height:65vh;width:min(750px,82vw)';
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(146px,100%),1fr))';
+      for (const id of all) grid.append(card(id, () => { panel.close(); freeCfg.terrain = id; render(); }));
+      panel.append(grid);
+      panel.onclick = e => { if (e.target === panel) panel.close(); };
+      panel.onclose = () => panel.remove();
+      document.body.append(panel); panel.showModal();
+    }
+    const current = card(selected ? key : all[0], open);
+    current.style.cssText += ';width:38%;max-width:72px;height:26px';
+    select.style.minWidth = 0;
+    const row = h('div', {}, select, current);
+    row.style.cssText = 'display:flex;gap:3px;align-items:center;min-width:0';
+    return row;
+  }
+
   function freeCustomPoster(cfg, s, contender, render) {
     const h = SA.h;
     const terrainOptions = SA.TERRAIN_ORDER.map(k => [k, SA.TERRAINS[k].name]);
@@ -112,6 +167,8 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
     const styles = [['', SA.Config.text('camp_ui_2c2210ed86d7')], ['roam', SA.Config.text('camp_ui_ddb2fe50fb4b')],
       ...(SA.AI_STYLES || []).filter(item => item.id !== 'wander').map(item => [item.id, item.name])];
     const terr = SA.TERRAINS[cfg.terrain];
+    if (Object.hasOwn(SA.TerrainFields, cfg.terrain)) terrainOptions.push([cfg.terrain, SA.TerrainFields[cfg.terrain]().name]);
+    const terrainSelect = sel([['', SA.Config.text('free_terrain_auto')], ...terrainOptions], freeCfg.terrain, v => { freeCfg.terrain = v; });
     return [
       h('div', { class: 'ar-kick ar-challenge-id' }, SA.Config.text('league_free'), ' · ', freeModeLabel(freeCfg.specialMode)),
       h('div', { class: 'ar-title challenge-title' }, SA.Config.text('free_custom_title')),
@@ -120,7 +177,8 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
           freeCfg.specialMode = v;
           if (v && cfg.profile) freeCfg.terrain = '';
         })),
-        field(SA.Config.text('camp_ui_e1d28b717f1e'), sel([['', SA.Config.text('free_terrain_auto')], ...terrainOptions], freeCfg.terrain, v => { freeCfg.terrain = v; })),
+        h('div', { class: 'free-field' }, h('span', {}, SA.Config.text('camp_ui_e1d28b717f1e')),
+          freeCfg.specialMode ? terrainSelect : reliefPicker(h, terrainSelect, render)),
         field(SA.Config.text('rig_player'), sel([['', SA.Config.text('rig_workshop')], ...cfg.rigs.map(x => [x.key, x.name])], freeCfg.player, v => { freeCfg.player = v; })),
         field(SA.Config.text('camp_ui_11474bd8ffc9'), sel(freeSources(), freeCfg.src, v => { freeCfg.src = v; freeCfg.streetCar = null; freeCfg.foe = (freeFoeList(v)[0] || {}).key || ''; })),
         field(SA.Config.text('camp_ui_4ea064c4d27d'), cfg.list.length
@@ -172,6 +230,11 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
       { key: 'preset:queen', name: en ? 'Queen Victoria Exhibition' : '女王号巅峰演习', terrain: 'dual_highland', stage: queen, boss: true,
         blurb: en ? 'Full-strength sparring match against HMS Queen Victoria.' : '在双高地赛场与满编维多利亚女王号展开无损巅峰演习。' },
     ];
+    if (requested && window.location?.search) {
+      requested = false;
+      const id = new URLSearchParams(window.location.search).get('terrain');
+      if (Object.hasOwn(SA.TerrainFields, id)) freeCfg.terrain = id;
+    }
     const custom = buildFreeCustom();
     const list = [{
       ...custom, mode: 'free', key: 'custom', subGroup: 'custom', freeCustom: true, met: true,

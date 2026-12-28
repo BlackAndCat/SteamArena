@@ -610,13 +610,17 @@ SA.BattleView.create = function createBattleView(api) {
         }
       }
     } else if (type === 'impact' && !d.car && effectsOn() && !B.trial?.originalView) {
-      if (d.terrain === 'brick' || d.terrain === 'trunk') {
+      if (d.terrain === 'brick' || d.terrain === 'trunk' || d.terrain === 'iron' ||
+          d.terrain === 'basalt' || d.terrain === 'vault') {
         // 硬边上只留一个短促亮点与朝入射面飞出的碎片。墙身不抖动，也不留下可射穿的破洞。
         const wood = d.terrain === 'trunk', dir = d.face || 0;
         vpart('spark', d.x, d.y, dir * 8, -12, 0.09, '#fff1b4');
         if (!d.inside) for (let i = 0; i < (d.big ? 7 : 3); i++) {
-          const col = wood ? (i % 2 ? '#916037' : '#d69b59') : (i % 2 ? '#8d422e' : '#d68250');
-          vpart('debris', d.x, d.y, dir ? dir * vr(28, 112) : vr(-73, 73), vr(-135, -32), vr(0.16, 0.42), col);
+          const metal = d.terrain === 'iron', roof = d.terrain === 'vault';
+          const col = wood ? (i % 2 ? '#916037' : '#d69b59') : metal ? P.brass[3]
+            : roof || d.terrain === 'basalt' ? (i % 2 ? '#657075' : '#aaaba0') : (i % 2 ? '#8d422e' : '#d68250');
+          vpart(metal ? 'spark' : 'debris', d.x, d.y, dir ? dir * vr(28, 112) : vr(-73, 73),
+            roof ? vr(25, 116) : vr(-135, -32), vr(0.16, 0.42), col);
         }
         return;
       }
@@ -1333,6 +1337,14 @@ SA.BattleView.create = function createBattleView(api) {
         hud.brokenPart = cell; hud.brokenAt = B.t;
       }
     }
+    if (type === 'terrain' && effectsOn()) {
+      const { action, kind, x, y } = data;
+      const rock = kind === 'basalt' || kind === 'brick';
+      const vent = action === 'steam';
+      const tint = rock ? ['#43383a', '#88776a', '#c7ab84'] : ['#262732', '#795439', '#db9b54'];
+      for (let i = 0; i < (action === 'loose' ? 5 : 14); i++)
+        vpart(vent ? 'steam' : 'debris', x + vr(-9, 9), y, vr(-107, 107), vr(-175, -16), vr(0.31, 0.8), vent ? undefined : tint[i % 3]);
+    }
     if (type === 'flatten' && effectsOn()) {
       const size = SA.fp(data.id), dir = data.p ? -1 : 1;
       const steel = { w: size.w * C, h: size.h * C, dir, loose: data.loose };
@@ -1670,10 +1682,27 @@ SA.BattleView.create = function createBattleView(api) {
       // 地形的世界原点可在画布之外。地表图块惰性生成，车、弹道与特写沿用相同的世界横坐标。
       if (!T.tiles) {
         const heights = Float32Array.from({ length: len + 1 }, (_, x) => T.at(T.x0 + x));
-        T.tiles = SA.TerrainArt.profileTiles(heights, len, H + 32, {
-          lazy: true, lane: true, quarry: T.def.id === 'quarry', materialAt: x => T.materialAt(T.x0 + x),
-        });
-        T.flatTile = SA.TerrainArt.profileTiles(new Float32Array(256).fill(GROUND), 255, H + 32, { lazy: true, lane: true })[0];
+        const relief = T.def.relief && T.def.id, depth = relief ? Math.ceil(T.shotBottom + 240) : H + 32;
+        T.tileDepth = depth;
+        const art = { lazy: true, bleed: !!relief, lane: true, relief, quarry: T.def.id === 'quarry',
+          materialAt: x => T.materialAt(T.x0 + x), vaultAt: T.vault && (x => -T.vault.at(T.x0 + x)) };
+        T.tiles = SA.TerrainArt.profileTiles(heights, len, depth, art);
+        // 场外保持两岸各自的标高。转角展开后，左右高台与顶岩都不能突然掉回原来的平路。
+        const apron = x => SA.TerrainArt.profileTiles(new Float32Array(256).fill(heights[x]), 255, depth,
+          relief ? { ...art, materialAt: () => 'stone', vaultAt: T.vault && (() => art.vaultAt(x)) }
+            : { lazy: true, lane: true })[0];
+        T.flatTile = apron(0);
+        T.rightTile = relief ? apron(len) : T.flatTile;
+      }
+      if (T.def.relief) {
+        const left = Math.floor(B.cam.x) - 8, w = Math.ceil(B.cam.w) + 16;
+        if (T.vault && B.cam.y < 0) {
+          g.fillStyle = '#10141c'; g.fillRect(left, Math.floor(B.cam.y) - 8, w, 9 - Math.floor(B.cam.y));
+        }
+        if (T.def.id !== 'railway' && B.cam.y + B.cam.h >= T.tileDepth) {
+          g.fillStyle = T.vault ? '#10141c' : '#1b171c'; g.fillRect(left, T.tileDepth - 1, w, Math.ceil(B.cam.h));
+        }
+        feel.landscape?.structure?.(g);
       }
       for (const tile of T.tiles) {
         const x = T.x0 + tile.x;
@@ -1684,8 +1713,9 @@ SA.BattleView.create = function createBattleView(api) {
       for (let x = T.x0 + Math.floor((start - T.x0) / 256) * 256; x < Math.min(T.x0, end); x += 256)
         g.drawImage(T.flatTile.c, x, 0);
       for (let x = after + Math.max(0, Math.floor((start - after) / 256)) * 256; x < end; x += 256)
-        g.drawImage(T.flatTile.c, x, 0);
+        g.drawImage(T.rightTile.c, x, 0);
       if (effectsOn()) feel.road?.draw(g, B.t);
+      if (T.works) SA.TerrainMachinery.paint(g, T, B.cam, B.t, false);
       for (const cover of T.solids) SA.TerrainArt.solid(g, T, cover);
     } else if (len > W && SA.RouteArt) {   // 出征的长路线：切成 1280 宽的块缓存，只画镜头看得到的块
       if (!T.tiles) T.tiles = T.natural && RV ? RV.terrainTiles(T) : SA.RouteArt.terrainTiles(T.ground, T.mud || [], len, H, GROUND);
@@ -1997,6 +2027,12 @@ SA.BattleView.create = function createBattleView(api) {
     g.beginPath(); g.moveTo(l, y - radius); g.lineTo(l, groundAt(l));
     for (const p of B.ter.points) if (p.x > l && p.x < r) g.lineTo(p.x, p.y);
     g.lineTo(r, groundAt(r)); g.lineTo(r, y - radius); g.closePath(); g.clip();
+    const roof = B.ter.vault;
+    if (roof) {
+      g.beginPath(); g.moveTo(l, y + radius); g.lineTo(l, -roof.at(l));
+      for (const p of roof.points) if (p.x > l && p.x < r) g.lineTo(p.x, -p.y);
+      g.lineTo(r, -roof.at(r)); g.lineTo(r, y + radius); g.closePath(); g.clip();
+    }
     function shade(a, b, c, d) {
       // 外框已经裁过，偶奇填充只会从可见区域中扣掉这条棱边投下的四边形。
       // 雾心可能距墙不足一个像素。按到棱边的实际垂距展开，保证投影覆盖整个喷流范围。
@@ -2894,6 +2930,7 @@ SA.BattleView.create = function createBattleView(api) {
       g.restore();
     }
 
+    if (B.ter?.works) SA.TerrainMachinery.paint(g, B.ter, B.cam, B.t, true);
     if (B.ter?.solids) for (const cover of B.ter.solids) SA.TerrainArt.solid(g, B.ter, cover, fxc.cars);
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);
@@ -4803,7 +4840,7 @@ SA.BattleView.create = function createBattleView(api) {
         if (t > pts[pts.length - 1][2]) pts.push([e[0], e[1], t]);
         return { jit, pts, end: e, key: hit[1] };
       }
-      if (y > H + 100 || (B.cam && (x < B.cam.x - 200 || x > B.cam.x + B.cam.w + 200))) { pts.push([x, y, i * FAN_STEP]); return { jit, pts, end: [x, y], key: 'out' }; }
+      if (y > (B.ter?.shotBottom ?? H + 100) || (B.cam && (x < B.cam.x - 200 || x > B.cam.x + B.cam.w + 200))) { pts.push([x, y, i * FAN_STEP]); return { jit, pts, end: [x, y], key: 'out' }; }
       if (i % 3 === 0) pts.push([x, y, i * FAN_STEP]);
       px = x; py = y;
     }
@@ -4823,7 +4860,7 @@ SA.BattleView.create = function createBattleView(api) {
     for (let i = 1; i <= T.PREVIEW_STEPS; i++) {
       const t = i * FAN_STEP, [x, y] = fanAt(L, t), d = (x - ax) ** 2 + (y - ay) ** 2;
       if (d < best) { best = d; bt = t; }
-      if (y > H + 100) break;
+      if (y > (B.ter?.shotBottom ?? H + 100)) break;
     }
     // 在最近的采样点两侧三分法求精确最近点：准星移动时法平面连续滑动，不按 7px 一格跳
     let lo = Math.max(0, bt - FAN_STEP), hi = bt + FAN_STEP;
@@ -5574,7 +5611,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (hud.resetTouch) hud.resetTouch();
     if (hud.action) { hud.hover = null; hud.action.style.removeProperty('--fill'); }
   }
-  const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'fire', KeyW: 'jump', ArrowUp: 'jump', KeyS: 'crouch', ArrowDown: 'crouch' };   // 跳 / 蹲只对真双足有效（battle.js updateBiped）
+  const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'fire', KeyW: 'jump', ArrowUp: 'jump', KeyS: 'crouch', ArrowDown: 'crouch' };   // 双足跳蹲，限高场地的四足也能收膝。
   function onKey(e) {
     if (!B || B.done || SA.current !== 'battle') return;
     // 从入场起记录 R 的物理按压，按住跨过教学起点或系统重复事件都不能放行。

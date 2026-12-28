@@ -475,7 +475,11 @@ SA.Battle = (() => {
   function makeTerrain(id) {
     // 新场保留折点，不把浮点坐标截到最近像素。旧坡、泥地及货箱仍走原采样。
     const profile = SA.Terrain?.create(id, W / 2, GROUND);
-    if (profile) return { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
+    if (profile) {
+      const ter = { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
+      if (profile.def.relief) ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, isP, human: isHuman });
+      return ter;
+    }
     const requested = id && typeof id === 'object' ? id : null;
     const generated = requested?.generated || requested?.theme || (typeof id === 'string' && id.startsWith('generated:') ? id.slice(10) : null);
     const key = generated ? `generated:${typeof generated === 'string' ? generated : generated.theme || 'mixed'}` : id && typeof id === 'object' ? id.id : SA.TERRAINS[id] ? id : 'flat';
@@ -1403,6 +1407,13 @@ SA.Battle = (() => {
   function sweep(x, y, X, Y, radius = 0, target = null, water = false, axes) {
     const ter = B.ter, dx = X - x, dy = Y - y;
     let hit = groundSweep(ter, x, y, dx, dy, radius);
+    // 顶岩只在弹道查询时镜像。出膛、上升、下落和爆风都取同一处最早交点，回报真实世界高度。
+    if (ter.vault) {
+      const roof = groundSweep(ter.vault, x, -y, dx, -dy, radius);
+      if (roof && (!hit || roof.t < hit.t - CONTACT_EPS)) {
+        hit = { ...roof, y: -roof.y, key: 'vault', result: { cover: { kind: 'vault', y1: -roof.y } } };
+      }
+    }
     for (const cover of ter.solids) {
       const { x0, x1, y0, y1 } = cover;
       const t = boxTime(x, y, dx, dy, radius, x0, y0, x1, y1);
@@ -1445,7 +1456,7 @@ SA.Battle = (() => {
       }
       // 拉远看高抛或转场时视口会变化。分段场地按本局已经展开的实际场界清理远弹，
       // 保留原有的横向余量，预览、模拟和实机不因取景不同而提前丢掉同一发炮弹。
-      if (sh.y > H + 100 || sh.x < B.bounds.left - 800 || sh.x > B.bounds.right + 800) return 'out';
+      if (sh.y > B.ter.shotBottom || sh.x < B.bounds.left - 800 || sh.x > B.bounds.right + 800) return 'out';
       return null;
     }
     // 匀加速位移与 solve 的解析抛物线一致，避免高抛长航时累积半帧重力误差。
@@ -1489,6 +1500,8 @@ SA.Battle = (() => {
     // 连续转边时对手可以留在原处。只给这种拉长的场地放开远景限制，确保双方始终同屏。
     const minZoom = corner || B.ter?.points || B.trial?.terrainTest ? 0 : CAMERA_ZMIN;
     let tz = enemies.length ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), minZoom, lob ? 1.25 : 1.92) : 1;
+    // 大落差场把低车的承重面留在画面内，也给两座高台之间的低谷和桥腹留出空间。
+    const relief = B.ter?.def?.relief, apron = relief ? 178 : 0, base = GROUND + (relief ? 0 : 60);
     // 巨炮接近竖直发射。提前按弹丸下个瞬间的高度拉远，能同时看清弹道顶点与场边残车。
     if (B.opening?.fired) {
       const shell = B.shots.find(sh => sh.from === B.e);
@@ -1502,8 +1515,8 @@ SA.Battle = (() => {
     if (B.ter?.points) for (const sh of B.shots) {
       if (sh.pending || sh.channel || sh.done || sh.weapon?.arc !== 'high' || !(sh.g > 0)) continue;
       const peak = sh.y - Math.min(0, sh.vy) ** 2 / (2 * sh.g);
-      const height = GROUND + 60 + (cam.lift || 0) - peak;
-      if (height > 0) tz = Math.min(tz, (H - 96) / height);
+      const height = base + (cam.lift || 0) - peak;
+      if (height > 0) tz = Math.min(tz, (H - 96 - apron) / height);
     }
     tz *= 1 - 0.1 * arc;
     tz = Math.max(minZoom, tz);
@@ -1515,10 +1528,13 @@ SA.Battle = (() => {
     cam.x += (tx - cam.x) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * 5.5));
     // 车架的平均高度决定纵向构图。脚掌在短沟内换步时镜头不跟随单脚。
     if (B.ter?.points) {
-      const offset = ((B.p.yo || 0) + (B.e ? B.e.yo || 0 : B.p.yo || 0)) / 2;
+      const a = B.p.yo || 0, b = B.e ? B.e.yo || 0 : a;
+      let offset = relief ? Math.max(a, b) : (a + b) / 2;
+      if (relief) for (const p of B.ter.points)
+        if (p.x >= left && p.x <= right) offset = Math.max(offset, p.y - GROUND);
       cam.lift = (cam.lift || 0) + (offset - (cam.lift || 0)) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * 3));
     }
-    cam.y = GROUND + 60 + (cam.lift || 0) - sh;
+    cam.y = base + (cam.lift || 0) - sh + apron / cam.z;
     cam.w = sw; cam.h = sh;
     // 自动瞄准保留世界坐标，避免下一次镜头更新把准星拉回旧鼠标位置。
     if (!B.autoAim) B.aim = B.aimScreen ? [cam.x + B.aimScreen[0] / cam.z, cam.y + B.aimScreen[1] / cam.z] : null;
@@ -1589,7 +1605,7 @@ SA.Battle = (() => {
   // 视觉事件总线：战斗逻辑提交事件，画面层负责画出粒子和飘字。
   function emit(type, data = {}) {
     // 诊断只订阅战斗事实，不记录粒子、飘字等高频表现。普通模拟和真人对局均不安装回调。
-    if (B.onEvent && (type === 'fire' || type === 'impact' || type === 'ricochet' || type === 'ram' || type === 'hit' || type === 'break' || type === 'final' || type === 'frame' || type === 'flatten' || type === 'nearMiss' || type === 'salvo' || type === 'ovation' || type === 'boss_shield_hit' || type === 'boss_shield_break' || type === 'boss_collapse' || type === 'vent_burst' || type === 'surge_burst' || type === 'giantFinisher'))
+    if (B.onEvent && (type === 'terrain' || type === 'fire' || type === 'impact' || type === 'ricochet' || type === 'ram' || type === 'hit' || type === 'break' || type === 'final' || type === 'frame' || type === 'flatten' || type === 'nearMiss' || type === 'salvo' || type === 'ovation' || type === 'boss_shield_hit' || type === 'boss_shield_break' || type === 'boss_collapse' || type === 'vent_burst' || type === 'surge_burst' || type === 'giantFinisher'))
       B.onEvent(type, data, B.t);
     if (type === 'part' || type === 'text') { if (!B.headless && view) view.emit(type, data); return; }
     if (type === 'boom') {
@@ -2055,6 +2071,7 @@ SA.Battle = (() => {
   function terrainImpact(from, id, contact, big, nearMiss) {
     const { x, y, key, result } = contact, wall = result.cover;
     from.events.terrainBlock++;
+    B.ter.works?.impact(from, id, contact);
     const face = wall ? (x === wall.x0 ? -1 : x === wall.x1 ? 1 : 0) : 0;
     emit('impact', { x, y, big: !!big, p: isP(from), terrain: wall?.kind || 'ground', blocker: key,
       face, inside: !!contact.inside, w: id, ...(nearMiss ? { nearMiss: true } : {}) });
@@ -2466,6 +2483,7 @@ SA.Battle = (() => {
         s.vx = Math.sign(s.vx) * Math.min(Math.abs(s.vx), T.CRATE_PUSH_SPEED_MAX);   // 还没碎：顶着慢慢碾
       }
     }
+    if (B.ter?.works) nx = B.ter.works.move(s, nx, dt);
     // 在接地之前截住本步已经撞到路障的行程，避免同一只脚先越界、再被拉回触发反向步。
     if (s.support && B.bounds) {
       const [left, right] = span(s);
@@ -3573,7 +3591,10 @@ SA.Battle = (() => {
         // 驾驶员、自动扳机和副驾驶都看当前真实炮管。手动射击与录制的外部指令可照常打墙。
         // 预告已经发出后，锁定点不再追车。对手引炮打墙也要完成这一轮动作和装填。
         if (B.ter?.points && !B.replayDriver && (!isHuman(s) || B.autoAim || co) && pt &&
-            !s.heavyAim && !s.hookAim && !s.volleyAim && !(royal && s.royalAim) && lineBlock(s, o, w, pt, barrel(s, w))) continue;
+            !s.heavyAim && !s.hookAim && !s.volleyAim && !(royal && s.royalAim)) {
+          const block = lineBlock(s, o, w, pt, barrel(s, w));
+          if (block && !block.result.cover?.tier) continue;
+        }
         // 扣动一次便锁住本轮蓄压，松手无需再按。仍可跟随准星转炮，断供时停在当前进度。
         if (w.m.chargeTime) w.cell.prime = { elapsed: 0, manual };
       }
@@ -3765,6 +3786,11 @@ SA.Battle = (() => {
       const block = lineBlock(s, o, w, pt, a.a);
       if (!block && a.reach && !a.over) return null;
       if (block && !loading && !stop) stop = { block, w };
+      // 向拱冠爬坡时，枪管可能已经压到头，弹道却从对方车顶越过。交给原换炮、找点和推进逻辑，
+      // 避免双方在两面坡上一直对空扫射。射程外、平地或已能命中前排时不接管驾驶。
+      if (B.ter.def.relief && a.over && a.reach && !w.m.indirect && !loading && !stop &&
+          Math.abs(s.kw) > 0.05 && !predict(s, o, w, a.a, 0, false).hit)
+        stop = { block: { key: 'slope', result: 'ground' }, w };
     }
     return stop;
   }
@@ -3826,6 +3852,7 @@ SA.Battle = (() => {
         const { block, w } = stop;
         if (m.key !== block.key) {
           m.key = block.key; m.since = B.t; m.rest = 0;
+          m.breach = !!block.result.cover?.tier;
         }
         if (B.t - m.since >= Math.max(0.1, w.m.windup * (s.aiWindupScale || 1)) && !(B.t < m.lock)) {
           const choice = firingOpening(s, o, s.err, s.relayGun ? s.sel : null);
@@ -3855,7 +3882,7 @@ SA.Battle = (() => {
     }
     if (m.dir != null) {
       s.dir = m.dir;
-      if (m.key) s.fireHeld = false;
+      if (m.key) s.fireHeld = !!m.breach;
     } else if (!s.charge && (B.t < m.rest || (m.edge != null && s.dir === -fwd && gap > C * 2 && fwd * (s.x - m.edge) < 2 * C))) s.dir = 0;
   }
 
@@ -3911,7 +3938,7 @@ SA.Battle = (() => {
         for (const sh of shots) {
           if (stops && t >= stops.get(sh)) continue;
           const x = sh.x + sh.vx * t - dx, y = sh.y + sh.vy * t + sh.g * t * t / 2;
-          if (y < VY - 180 || y > groundAt(center) + 20) continue;
+          if (y < VY + (B.ter?.def?.relief ? s.yo : 0) - 180 || y > groundAt(center) + 20) continue;
           const dist = Math.abs(x - center);
           if (dist < radius) hits++;
           clearance += Math.min(200, dist);
@@ -4912,6 +4939,7 @@ SA.Battle = (() => {
     }
     // 首发前留足找目标的时间。出膛后即使说明还在显示，实战用时也应计入战报。
     if (!B.gunLesson || B.p.events.fire > 0) B.t += dt;
+    B.ter?.works?.step(B, dt);
     B.ramCd = Math.max(0, B.ramCd - dt);
     B.p.kickCooldown = Math.max(0, B.p.kickCooldown - dt);
     if (B.e) B.e.kickCooldown = Math.max(0, B.e.kickCooldown - dt);
@@ -4942,6 +4970,9 @@ SA.Battle = (() => {
       if (!ally.dead) ai(ally, targetVehicle(ally), dt);
     }
     if (!B.opening && !whiteFlag && !B.gunLesson) for (const enemy of enemies) if (!enemy.dead) ai(enemy, targetVehicle(enemy), dt);
+    // 只让实战驾驶员响应危险区。录制输入和玩家油门始终优先。
+    if (B.ter?.works && !B.replayDriver && !whiteFlag) for (const side of [...allies, ...enemies])
+      if (!isHuman(side) && !side.dead && canDrive(side)) B.ter.works.steer(side);
     // 先刷新白雾分布，再统一结算热循环、散布与绳索。
     updateMists(dt);
     for (const side of allies) { side.tetherPullVx = 0; side.tetherDragShare = 0; }

@@ -715,6 +715,13 @@ SA.BattleAudio = (() => {
           // 刚裂开的钢板已有撕裂声。再次压过旧残架时才补一声更低、更慢的挤压。
           if (!d.strike && !d.loose && st.tearAt !== B().t) snd('trial.steel.tear', d.x, 0.81, 0.22, 0.75, 3520);
           break;
+        case 'terrain': {
+          // 动作本身只响一次。喷汽、棘爪与最终撞击按实际机关相位分开触发。
+          const sound = d.action === 'steam' ? 'steam.hiss' : d.action === 'loose' ? 'mechanism.lock'
+            : d.action === 'fall' ? 'impact.fall' : d.kind === 'basalt' || d.kind === 'brick' ? 'crush.rock' : 'crush.machine';
+          snd(sound, d.x, 0.82, 0, d.action === 'fall' ? 0.82 : 1);
+          break;
+        }
         case 'impact': impact(d); break;
         case 'pierce':
           if (!effect('flight.pierce', d.x, d.broken ? 1 : 0.68, 0.065))

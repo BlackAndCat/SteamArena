@@ -81,13 +81,14 @@ SA.TerrainScenes = (() => {
     const kind = key === 'wall' || key === 'lane-stone' ? 'foundry'
       : key === 'lane-ice' || key === 'lane-snow' ? 'canal'
       : key === 'lane-grass' || key === 'lane-mud' ? 'logging' : key === 'lane-marsh' ? 'marsh' : key;
-    const forest = kind === 'logging', works = kind === 'foundry', winter = kind === 'canal', fen = kind === 'marsh';
+    const forest = kind === 'logging', works = kind === 'foundry' || kind === 'hoist', winter = kind === 'canal', fen = kind === 'marsh';
+    const cave = kind === 'karst', railway = kind === 'railway';
     // 固定各场雾色和逆光方向。树形、窗户与碎石取自局部序列，绝不调用战斗随机源。
-    const sky = works ? mix(iron[2], P.rust[2], 0.2) : winter ? mix(P.glass[1], steel[3], 0.63)
+    const sky = railway ? mix(P.glass[1], iron[2], 0.47) : works ? mix(iron[2], P.rust[2], 0.2) : winter ? mix(P.glass[1], steel[3], 0.63)
       : forest ? mix(steel[2], P.water[1], 0.23) : fen ? mix(iron[2], P.water[1], 0.38) : mix(iron[3], P.glass[1], 0.23);
-    const air = works ? mix(wood[3], P.rust[3], 0.47) : winter ? mix(P.glass[2], P.steam[2], 0.66)
+    const air = railway ? mix(paper[3], P.glass[2], 0.53) : works ? mix(wood[3], P.rust[3], 0.47) : winter ? mix(P.glass[2], P.steam[2], 0.66)
       : forest ? mix(paper[3], steel[4], 0.31) : fen ? mix(wood[4], steel[4], 0.43) : wood[4];
-    const deep = works ? mix(iron[1], P.rust[1], 0.25) : winter ? mix(P.glass[0], iron[2], 0.54)
+    const deep = railway ? mix(iron[1], P.water[0], 0.5) : works ? mix(iron[1], P.rust[1], 0.25) : winter ? mix(P.glass[0], iron[2], 0.54)
       : forest || fen ? mix(P.board[2], P.water[0], 0.32) : mix(P.bg[3], P.rust[1], 0.32);
     const lit = mix(paper[3], air, 0.26), far = mix(deep, air, 0.64), mid = mix(deep, air, 0.43);
     const dark = mix(deep, air, 0.2), trim = mix(deep, air, 0.56), shade = mix(deep, air, 0.32);
@@ -492,12 +493,149 @@ SA.TerrainScenes = (() => {
     }
 
 
-    atmosphere();
-    if (forest) logging();
+    // 两层石帘之间透出冷光和地下瀑布。栈道、矿灯落在第二层岩壁上，退开车辆实际经过的断面。
+    function grotto() {
+      const stone = mix(iron[1], P.water[0], 0.52), mist = mix(P.water[2], paper[3], 0.43);
+      const wash = mix(stone, mist, 0.63), low = mix(stone, mist, 0.28);
+      for (let y = 0; y < 570; y += 6) {
+        const f = 1 - Math.abs(y - 385) / 450;
+        skyBand.box(0, y, 1, 6, mix(stone, mist, Math.max(0, 0.91 * f)));
+      }
+      for (const x of [274, 542, 790, 1041, 1297, 1572]) {
+        back.taper(x, x + 25, 0, x - 76, x + 124, 488, wash);
+        for (let j = 0; j < 10; j++) {
+          const tip = x - 89 + rnd(186), h = 95 + rnd(243);
+          back.taper(tip - 30, tip + 40, 0, tip - 3, tip + 3, h, low);
+          back.taper(tip - 30, tip - 13, 0, tip - 3, tip, h, mix(low, wash, 0.32));
+        }
+        // 下冲水线断续见光，瀑脚藏在薄雾后面。
+        const y = 210 + rnd(124);
+        back.box(x - 20, y, 51, 500 - y, wash);
+        for (let i = 0; i < 90; i++) back.box(x - 20 + rnd(51), y + rnd(480 - y), 1 + rnd(3), 7 + rnd(41), rnd(2) ? mist : low);
+        for (let i = 0; i < 18; i++) back.oval(x - 59 + rnd(117), 486 + rnd(26), 22 + rnd(38), 14, wash);
+      }
+      near.box(0, 491, width, 329, low);
+      for (let i = 0; i < 440; i++) near.box(rnd(width), 493 + rnd(95), 12 + rnd(66), 1 + rnd(2), rnd(3) ? stone : wash);
+      // 水蚀掉一侧的柱身。不同高度的上下尖锥重叠成对柱，洞厅之间有较长的空隙。
+      for (const [x, w] of [[62, 67], [302, 87], [684, 59], [896, 122], [1214, 38], [1418, 81], [1712, 63]]) {
+        const bend = rnd(62) - 31, waist = 160 + rnd(211), throat = 5 + rnd(23);
+        // 水蚀柱并非对接的直锥。柱心随岩层偏移，根部被冲刷出石龛和层层扇形沉积。
+        for (let y = 0; y <= 500; y++) {
+          const f = (y - waist) / (y < waist ? waist : 500 - waist), h = f * f;
+          const axis = x + bend * f + 5 * Math.sin(y * 0.037 + x);
+          const l = axis - throat - (w * 0.9 + 9 * Math.sin(x + y * 0.13)) * h;
+          const r = axis + throat * 0.65 + (w * 0.6 + 10 * Math.sin(y * 0.17)) * h;
+          near.box(l, y, r - l, 1, stone);
+          near.box(l, y, (r - l) * (0.13 + h * 0.12), 1, low);
+          if (y % 39 > 2) near.box(l + (r - l) * 0.31, y, 2, 1, low);
+        }
+        for (let j = 0; j < 9; j++) {
+          const X = x - w + rnd(w * 2), h = 45 + rnd(210), k = 7 + rnd(21);
+          near.taper(X - k, X + k, 0, X - 2, X + 2, h, stone);
+          near.taper(X - k, X - k / 3, 0, X - 2, X, h, low);
+          const H = 6 + rnd(63);
+          near.taper(X - 2, X + 2, 497 - H, X - k * 2, X + k * 2, 502, stone);
+          near.taper(X - 2, X, 497 - H, X - k * 2, X - k, 502, low);
+        }
+      }
+      for (const left of [161, 715, 1319]) {
+        for (let x = left; x < left + 240; x += 48) {
+          near.box(x, 403, 5, 93, stone); near.line(x, 426, x + 48, 486, stone);
+          near.line(x + 48, 426, x, 486, stone);
+        }
+        near.box(left, 408, 241, 2, stone); near.box(left - 5, 422, 249, 6, stone);
+        for (const x of [left + 18, left + 170]) {
+          near.box(x, 390, 3, 32, stone); near.box(x, 390, 15, 3, stone);
+          near.box(x + 9, 393, 6, 10, wood[2]); near.box(x + 10, 394, 3, 7, paper[3]);
+        }
+      }
+    }
+
+    // 对面山腰的石拱桥标出谷宽和铁路的去向，桥下空隙能看到河面。近处钢桁梁在地形层独立绘制。
+    function valley() {
+      hills(263, 54, mix(far, air, 0.39), 0.5);
+      for (const [x, y, w] of [[67, 218, 260], [376, 312, 196], [1128, 277, 298], [1476, 175, 245]])
+        bluff(back, x, y, w, 270, far);
+      hills(362, 57, mid, 1.2);
+      for (let x = 0; x < width; x += 7 + rnd(12)) {
+        const y = 400 + Math.sin(x * tau * 2 / width) * 41;
+        pine(back, x, y, 16 + rnd(53), mid, trim);
+      }
+      bank(506, trim, mix(deep, mid, 0.3), false);
+      const pier = mix(mid, deep, 0.25);
+      for (let x = 0; x < width; x += 128) {
+        near.box(x, 321, 16, 208, pier); near.box(x, 344, 3, 166, trim);
+        for (let j = 0; j < 112; j++) {
+          const h = 15 + 78 * (1 - Math.sqrt(1 - ((j - 56) / 56) ** 2));
+          near.box(x + 16 + j, 328, 1, h, pier);
+          near.box(x + 16 + j, 327 + h, 1, 8, shade);
+        }
+        near.box(x - 3, 409, 22, 6, shade);
+      }
+      near.box(0, 318, width, 12, shade); near.box(0, 317, width, 2, trim);
+      // 背光的列车有连续的轮组、锅炉、烟箱与分节车厢，尺度明显小于正面载具。
+      for (let x = 623; x < 940; x += 63) {
+        near.box(x, 291, 58, 20, shade); near.box(x - 2, 287, 62, 5, pier);
+        for (let a = 0; a < 5; a++) near.box(x + 4 + 11 * a, 294, 6, 9, trim);
+        for (const dx of [9, 19, 43, 51]) near.oval(x + dx, 313, 4, 4, shade);
+      }
+      near.box(939, 279, 30, 33, shade); near.box(935, 276, 37, 5, pier);
+      near.box(952, 284, 10, 10, trim); near.box(966, 289, 48, 21, shade);
+      near.box(998, 274, 9, 17, shade); near.box(996, 272, 13, 5, shade); plumes.push([1002, 270]);
+      for (const x of [951, 972, 991, 1006]) near.oval(x, 310, 7, 7, shade);
+      for (let x = 0; x < width; x += 6) {
+        const y = 317 + 295 * Math.sin(Math.PI * x / width) ** 2;
+        near.box(x, y, 6, 820 - y, dark);
+        if (x % 18 === 0) pine(near, x, y + 24, 42 + rnd(114), dark, shade);
+      }
+    }
+
+    // 卷扬塔固定在世界中的配重正后方。两层斜撑穿过轮毂，在实体横梁处收绳，远近移动都不会漂开。
+    function winch() {
+      const cap = ter.works.gates[0].pieces.at(-1), x = round((cap.x0 + cap.x1) / 2), y = round(cap.y0);
+      const a = sheet(1120, 1120), X = 560, Y = 294;
+      const edge = mix(dark, air, 0.28), rim = mix(wood[4], air, 0.38), soot = mix(deep, mid, 0.26);
+      for (const dir of [-1, 1]) {
+        const foot = X + dir * 442;
+        a.taper(X - 73, X + 73, Y, foot - 93, foot + 93, 1119, soot);
+        a.taper(X - 62, X - 36, Y, foot - 79, foot - 51, 1119, edge);
+        for (let j = 0; j < 8; j++) {
+          const h = 340 + j * 98, cx = X + dir * (h - Y) * 0.535;
+          a.box(cx - 86, h, 172, 15, dark); a.box(cx - 86, h, 172, 3, trim);
+          for (let u = -72; u < 78; u += 23) a.box(cx + u, h + 6, 4, 4, edge);
+        }
+        for (const rope of [58, 72]) {
+          a.box(X + dir * rope, Y, 5, 508 - Y, soot); a.box(X + dir * rope, Y, 1, 508 - Y, trim);
+          for (let j = 419; j < 503; j += 17) a.box(X + dir * rope - 2, j, 9, 6, dark);
+        }
+      }
+      for (let j = 0; j < 48; j++) {
+        const u = j * tau / 48;
+        a.box(X + 181 * Math.cos(u) - 11, Y + 181 * Math.sin(u) - 11, 22, 22, soot);
+      }
+      for (const [r, col] of [[181, soot], [173, edge], [166, dark], [151, trim], [147, soot], [134, mid]]) a.oval(X, Y, r, r, col);
+      for (let j = 0; j < 16; j++) {
+        const u = j * tau / 16, dx = Math.cos(u), dy = Math.sin(u);
+        for (let v = -10; v <= 10; v++)
+          a.line(X - v * dy, Y + v * dx, X + 145 * dx - v * dy, Y + 145 * dy + v * dx, v < -6 ? trim : soot);
+        a.oval(X + 159 * dx, Y + 159 * dy, 5, 5, rim);
+      }
+      for (const [r, col] of [[64, soot], [57, edge], [44, dark], [32, rim], [26, soot], [15, mid]]) a.oval(X, Y, r, r, col);
+      a.box(287, 486, 546, 19, dark); a.box(285, 482, 550, 4, edge);
+      for (let i = 298; i < 837; i += 29) a.box(i, 463, 3, 20, dark);
+      a.box(287, 463, 546, 3, dark);
+      return ctx => ctx.drawImage(a.c, x - X, y - 505);
+    }
+
+    if (cave) grotto();
+    else atmosphere();
+    if (railway) valley();
+    else if (forest) logging();
     else if (works) foundry();
     else if (winter) canal();
     else if (fen) marsh();
-    else quarry();
+    else if (!cave) quarry();
+    const structure = kind === 'hoist' ? winch() : null;
 
     // 雾汽只在烟囱口活动，预画少量透明纹理。时间由战斗视图提供，暂停和减少动态效果时不再推进。
     const steam = [];
@@ -535,13 +673,13 @@ SA.TerrainScenes = (() => {
         for (let x = (start % period + period) % period - period; x < pixels; x += period) {
           if (x + period <= 0) continue;
           ctx.setTransform(scale, 0, 0, scale, x, round(y * scale));
-          if (!close && !face) ctx.drawImage(sun.c, (works ? 1134 : forest ? 864 : winter ? 1038 : 552) - 112, winter ? 45 : 84);
+          if (!close && !face && !cave) ctx.drawImage(sun.c, (works ? 1134 : forest ? 864 : winter ? 1038 : 552) - 112, winter ? 45 : 84);
           ctx.drawImage(strip.c, 0, 0);
           if (close) machinery(ctx, frame);
         }
       }
     }
-    return { paint, fx: { shadow: winter ? 0.39 : 0.49, vig: works ? 0.32 : 0.23 } };
+    return { paint, structure, fx: { shadow: winter ? 0.39 : 0.49, vig: works ? 0.32 : 0.23 } };
   }
   return { make };
 })();

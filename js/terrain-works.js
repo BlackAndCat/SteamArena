@@ -1,0 +1,263 @@
+// 单局战场机关。所有几何都用世界像素；预瞄只查询当下的实体，不推进机构、不消耗战斗随机数。
+window.SA = window.SA || {};
+SA.TerrainWorks = (() => {
+  const G = 2 * SA.K.CELL;
+  const limit = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const mid = p => (p.x0 + p.x1) / 2;
+  const meets = (a, b, p) => a < p.x1 && b > p.x0;
+  const durability = [0, 34, 96, 185];
+
+  // 这里仅建本局的可变状态。此时开战初始化尚未完成，不能读取上局的时间、车辆或镜头。
+  function create(ter, api) {
+    const { def, solids, at } = ter, { span, modBox, damage, emit } = api;
+    const X = u => ter.x0 + u * G;
+    const zones = [], falling = [], scars = [], gates = [];
+    let now = 0, cars = [], serial = 0, rockReady = 0;
+    const signal = (action, x, y, kind, force = 1) => emit('terrain', { action, x, y, kind, force });
+    function grade(p, tier) {
+      p.tier = tier; p.max = p.hp = durability[tier];
+      return p;
+    }
+    function add(kind, x, bottom, w, h, tier, role) {
+      const p = { x0: x - w / 2, x1: x + w / 2, y0: bottom - h, y1: bottom,
+        kind, key: 'work-' + serial++, role };
+      solids.push(p);
+      return tier ? grade(p, tier) : p;
+    }
+    function remove(p) {
+      const i = solids.indexOf(p);
+      if (i >= 0) solids.splice(i, 1);
+    }
+    for (const [i, p] of solids.entries()) {
+      const spec = def.solids[i];
+      if (spec.tier) grade(p, spec.tier);
+    }
+    // 丝网是可点射的低矮截面。坡面上的桩按当地标高打入，不能用整条车道的平面代替。
+    function zone(kind, x0, x1) {
+      const z = { kind, x0, x1, x: (x0 + x1) / 2 };
+      if (kind === 'wire' || kind === 'scrap') {
+        z.piece = add(kind, z.x, at(z.x), x1 - x0, kind === 'wire' ? 19 : 34, 2, 'snare');
+      }
+      zones.push(z);
+      return z;
+    }
+    for (const z of def.zones || []) zone(z.kind, X(z.l), X(z.r));
+    if (def.gate) {
+      const pieces = solids.filter(p => p.key === 'cover-lift');
+      const x = mid(pieces[0]), floor = at(x);
+      for (const p of pieces) {
+        p.role = 'gate'; p.rest = p.y1; p.height = p.y1 - p.y0;
+      }
+      // 横梁下放时，卷在门楣内的厚铁帘跟着展开，不能从两根钢索之间直接平射穿门。
+      const cap = pieces.at(-1);
+      const shutter = add('iron', x, cap.y0, cap.x1 - cap.x0 - 26, 4, 0, 'shutter');
+      gates.push({ ...def.gate, pieces, shutter, x, floor, travel: floor - pieces[0].rest });
+    }
+
+    // 从受力方向找第一件仍装在车上的模块。窄吊物可以擦过车头，不能隔空打到车尾或驾驶舱。
+    function exposed(s, l, r, below = false) {
+      let best;
+      SA.V.each(s.v, (cell, row, col, layer) => {
+        if (!SA.V.alive(cell)) return;
+        const b = modBox(s, row, col, cell.id);
+        if (!meets(l, r, b)) return;
+        const y = below ? b.y1 : b.y0;
+        if (!best || (below ? y > best.y : y < best.y))
+          best = { y, x: mid(b), layer, r: row, c: col, cell };
+      });
+      return best;
+    }
+    function hurt(s, part, amount, owner = null) {
+      if (part && !s.dead) damage(s, owner, { layer: part.layer, r: part.r, c: part.c, source: 'terrain' }, amount);
+    }
+    // 爆风按实际距离衰减。掩体坍落和机关伤害均经正式模块损毁入口，车架、火炮和动力会一起重算。
+    function blast(x, y, radius, power, owner) {
+      emit('boom', { x, y, n: Math.min(32, Math.ceil(power / 3)) });
+      for (const s of cars) {
+        const [a, b] = span(s);
+        if (x < a - radius || x > b + radius || s.dead) continue;
+        const part = exposed(s, x - radius, x + radius, y > at(s.pivX) - G);
+        if (!part) continue;
+        const d = Math.hypot(x - part.x, y - part.y);
+        if (d < radius) {
+          hurt(s, part, power * (1 - d / radius), s === owner ? null : owner);
+          s.vx += Math.sign(s.pivX - x) * (1 - d / radius) * power * 3 / Math.max(1, s.mass);
+        }
+      }
+    }
+    function fracture(p, amount) {
+      if (!p.tier || p.hp <= 0) return;
+      p.hp = Math.max(0, p.hp - amount);
+      if (p.hp) return;
+      remove(p);
+      signal('break', mid(p), p.y0, p.kind, p.tier);
+      const z = zones.findIndex(a => a.piece === p);
+      if (z >= 0) zones.splice(z, 1);
+    }
+    // 砸落前先松动。首次触及上装时扣耐久，落地才生成新的可破坏掩体，避免同一块石头逐帧扣血。
+    function drop(kind, x, y, size, power, delay = 0.56) {
+      falling.push({ kind, x, y, size, power, vy: 0, delay, struck: new Set() });
+      signal('loose', x, y, kind);
+    }
+    function fall(dt) {
+      for (let i = falling.length - 1; i >= 0; i--) {
+        const p = falling[i], w = p.size * 0.5;
+        p.delay -= dt;
+        if (p.delay > 0) continue;
+        p.vy += 730 * dt;
+        const bottom = p.y + w + p.vy * dt;
+        for (const s of cars) {
+          if (s.dead || p.struck.has(s) || !meets(...span(s), { x0: p.x - w, x1: p.x + w })) continue;
+          const part = exposed(s, p.x - w, p.x + w);
+          if (part && part.y <= bottom && p.y - w < at(s.pivX)) {
+            hurt(s, part, p.power); p.struck.add(s);
+          }
+        }
+        // 落石先碰柱顶时沿近侧滚出。不得直接穿过石柱，也不能把悬空的一整摞留在空中。
+        const ledge = solids.find(a => a.tier && !a.role && a.x0 < p.x + w && a.x1 > p.x - w &&
+          a.y0 <= bottom && a.y1 > p.y - w);
+        if (ledge) {
+          p.roll ||= p.x < mid(ledge) ? -1 : 1;
+          p.x += p.roll * 104 * dt;
+          p.y = ledge.y0 - w; p.vy = 0;
+          continue;
+        }
+        p.y = bottom - w;
+        if (bottom < at(p.x)) continue;
+        falling.splice(i, 1);
+        signal('fall', p.x, at(p.x), p.kind);
+        if (!solids.some(a => a.x0 < p.x + w && a.x1 > p.x - w && a.y1 >= at(p.x) - 8))
+          add(p.kind, p.x, at(p.x), p.size, p.size * 0.83, 2);
+      }
+    }
+    function impact(from, id, contact) {
+      const { x, y, result } = contact, p = result.cover, gun = SA.MODULES[id], force = gun?.dmg || 0;
+      if (force <= 0) return;
+      // 堡垒仅被重弹和攻城炮有效凿穿。折成多段的石柱只掉命中的一段，弹道下一帧就能穿过缺口。
+      if (p?.tier) {
+        fracture(p, p.tier === 3 && force < 32 ? force * 0.09 : force);
+        // 机枪连打同一堵厚墙时，按真实弹着决定靠近，不在单次预瞄后接管驾驶。
+        if (from && p.tier === 3 && force < 32) {
+          const old = from.breach;
+          from.breach = { p, until: now + 2, hits: old?.p === p && old.until > now ? old.hits + 1 : 1 };
+        }
+      }
+      if (def.rockfall && force >= 32 && now >= rockReady && (p?.kind === 'vault' || gun.splash)) {
+        rockReady = now + 4.5;
+        drop('basalt', x, -ter.vault.at(x) + 10, 42, 32);
+      }
+      if (!p && force >= 14) {
+        scars.push({ x, y, r: limit(force * 0.45, 8, 25) });
+        if (scars.length > 64) scars.shift();
+      }
+    }
+    // 先解锁、排汽，随后快速落闸。压中上装持续夹持，抬闸前不能靠油门直接穿过去。
+    function gateStep(a, dt) {
+      const phase = (now - a.delay + a.period) % a.period;
+      const u = limit((phase - 1.3) / 0.55), lift = limit((phase - 3.5) / 1.95);
+      const down = u * u - lift * lift * (3 - 2 * lift);
+      const warn = phase < 1.3 || (phase > 3.15 && phase < 3.5);
+      if (warn && !a.warn) signal('steam', a.x, a.floor - a.travel, 'iron');
+      if (down >= 1 && a.down < 1) signal('fall', a.x, a.floor, 'iron');
+      a.warn = warn; a.down = down;
+      for (const p of a.pieces) {
+        p.y1 = p.rest + down * a.travel; p.y0 = p.y1 - p.height;
+      }
+      a.shutter.y1 = a.pieces.at(-1).y0;
+      for (const s of cars) {
+        if (s.dead) continue;
+        for (const p of a.pieces) {
+          if (!meets(...span(s), p)) continue;
+          const part = exposed(s, p.x0, p.x1);
+          if (part && part.y < p.y1) {
+            hurt(s, part, dt * 16);
+            s.pinned = true;
+            break;
+          }
+        }
+      }
+    }
+    // 逐件比较上装跨过的全部洞顶折点。只挡继续挤进岩石的方向，掉件、压腿和原路退出都可解困。
+    function roofLimit(s, dx) {
+      const v = ter.vault;
+      const dy = at(s.pivX + dx) - at(s.pivX);
+      let before = Infinity, after = Infinity;
+      function clearance(x0, x1, y) {
+        let d = Math.min(v.at(x0), v.at(x1));
+        for (const p of v.points) if (p.x > x0 && p.x < x1) d = Math.min(d, p.y);
+        return y + d;
+      }
+      SA.V.each(s.v, (cell, r, c) => {
+        if (!SA.V.alive(cell)) return;
+        const { x0, x1, y0 } = modBox(s, r, c, cell.id);
+        before = Math.min(before, clearance(x0, x1, y0));
+        after = Math.min(after, clearance(x0 + dx, x1 + dx, y0 + dy));
+      });
+      if (after < 1 && after < before - 1e-6) {
+        s.vx = 0; s.ceiling = now + 0.65;
+        return dx * limit((before - 1) / (before - after));
+      }
+      return dx;
+    }
+    function step(b, dt) {
+      now = b.t; cars = [...b.allies, ...b.enemies];
+      for (const s of cars) s.pinned = false;
+      for (const a of gates) gateStep(a, dt);
+      if (falling.length) fall(dt);
+    }
+    // 只在跨入一侧边缘时拦车。刚落在车身之上的碎石允许退出，不能生成永久困住车辆的夹缝。
+    function move(s, target, dt) {
+      if (s.pinned) { s.vx = 0; return s.x; }
+      const [l, r] = span(s), quad = s.chassisId === 'quad';
+      let dx = target - s.x;
+      // 蹲行保留牵引，只占用机械腿已有的收膝行程。压低后的模块、枪口与车影仍走统一姿态。
+      if (quad && (ter.vault || def.sweep)) {
+        const down = s.crouchHeld || (!api.human(s) && s.ceiling > now);
+        s.kneel = limit((s.kneel || 0) + (down ? 4 : -3) * dt);
+        dx *= 1 - s.kneel * 0.46;
+      }
+      if (ter.vault && dx) dx = roofLimit(s, dx);
+      for (const z of zones) {
+        if (!meets(l, r, z) || quad) continue;
+        if (z.kind === 'wire') {
+          if (s.snag !== z) { s.snag = z; s.enter = Math.sign(dx || s.dir); s.tight = now + 1.65; }
+          // 反转主动轮会放松钢丝。保持冲撞也能慢慢绞断，失去火炮后仍有脱困途径。
+          if (s.enter * dx < 0) { s.tight = 0; dx *= 0.78; }
+          else {
+            dx *= now < s.tight ? 0.045 : 0.23;
+            if (s.dir) fracture(z.piece, s.mass * 6 * dt);
+          }
+        }
+      }
+      if (s.snag && !meets(l, r, s.snag)) s.snag = null;
+      for (const p of solids) {
+        if (p.role !== 'gate' && (!p.tier || p.role)) continue;
+        const edge = dx > 0 ? p.x0 - r : l - p.x1;
+        if (edge < -0.01 || edge >= Math.abs(dx)) continue;
+        if (p.role === 'gate') {
+          const top = exposed(s, l, r);
+          if (!top || top.y >= p.y1) continue;
+        } else {
+          // 撞击取进入瞬间的速度，后续只计持续顶推。同一帧不能对一列石柱重复结算整车动能。
+          const first = !(p.touch > now);
+          const force = s.mass * (s.rams ? 1.7 : 1) * (dt * 23 + (first ? 0.175 * Math.abs(s.vx) : 0));
+          p.touch = now + 0.14;
+          // 顶推作用在整道岩根，和炮击逐柱凿开缺口不同。按同一组传力，避免窄柱叠出数十秒堵车。
+          if (p.tier === 3) {
+            for (const q of solids.filter(q => q.key === p.key)) fracture(q, force);
+          } else fracture(p, force);
+          if (!p.hp) { dx *= 0.58; s.vx *= 0.58; continue; }
+        }
+        dx = Math.sign(dx) * Math.max(0, edge); s.vx = 0;
+      }
+      return s.x + dx;
+    }
+    function steer(s) {
+      const target = s.breach;
+      if (target?.hits >= 2 && target.until > now && target.p.hp > 0)
+        s.dir = Math.sign(mid(target.p) - s.pivX);
+    }
+    return { zones, falling, gates, scars, step, move, impact, steer };
+  }
+  return { create };
+})();

@@ -26,6 +26,7 @@ SA.Terrain = (() => {
   }
 
   const courses = {
+    ...SA.TerrainFields,
     // 普通沟和填平对照的内坡各延长四分之一格，保留原射位的坡顶遮挡和反坡射界。
     quarry: () => quarry(), ridge: () => quarry(0, 0),
     // 半格断口留二十像素平底，跨不过的短腿仍能踏实。宽沟出口与断口都用八格内坡。
@@ -151,14 +152,11 @@ SA.Terrain = (() => {
     return slide;
   }
 
-  // 轮廓与高度查询只用连续世界坐标。负坐标也属于场内，不能按画布宽度截断。
-  function create(spec, center, floor) {
-    const def = typeof spec === 'string' && Object.hasOwn(courses, spec) ? courses[spec]() : spec;
-    if (!def?.profile) return null;
-    const len = def.profile.at(-1)[0] * g, x0 = center - len / 2;
+  // 洞顶沿世界水平轴镜像，岩石和地面都落在各自折线的下方，可复用同一套扫掠和折点圆角。
+  function contour(profile, x0, floor, sign) {
     const points = [];
-    for (const [u, h] of def.profile) {
-      const x = x0 + u * g, y = floor - h * g, prev = points.at(-1);
+    for (const [u, h] of profile) {
+      const x = x0 + u * g, y = sign * (floor - h * g), prev = points.at(-1);
       if (prev?.x === x) continue; // 宽沟两端与外坡共用岸点。
       if (prev) prev.slope = (y - prev.y) / (x - prev.x);
       points.push({ x, y, slope: 0 });
@@ -176,6 +174,17 @@ SA.Terrain = (() => {
       const p = segment(x);
       return p.y + p.slope * (x - p.x);
     }
+    for (const p of points) p.norm = Math.hypot(1, p.slope);
+    return { points, segment, at, peak: Math.min(...points.map(p => p.y)) };
+  }
+
+  // 轮廓与高度查询只用连续世界坐标。负坐标也属于场内，不能按画布宽度截断。
+  function create(spec, center, floor) {
+    const def = typeof spec === 'string' && Object.hasOwn(courses, spec) ? courses[spec]() : spec;
+    if (!def?.profile) return null;
+    const len = def.profile.at(-1)[0] * g, x0 = center - len / 2;
+    const ground = contour(def.profile, x0, floor, 1);
+    const vault = def.vault ? contour(def.vault, x0, floor, -1) : null;
     const gaps = (def.gaps || []).map(([l, r]) => ({ left: x0 + l * g, right: x0 + r * g }));
     const materials = (def.materials || []).map(([l, r, material]) => ({ left: x0 + l * g, right: x0 + r * g, material }));
     function materialAt(x) {
@@ -184,13 +193,13 @@ SA.Terrain = (() => {
     }
     // 挡弹截面只描述实心部分，门窗与树冠之间不生成假矩形。坐标以各自的路面为基准。
     const solids = (def.solids || []).map((piece, i) => {
-      const x = x0 + piece.x * g, w = piece.w * g / 2, base = at(x) - (piece.base || 0) * g;
+      const x = x0 + piece.x * g, w = piece.w * g / 2, base = ground.at(x) - (piece.base || 0) * g;
       return { x0: x - w, x1: x + w, y0: base - piece.h * g, y1: base,
         kind: piece.kind || 'brick', key: 'cover-' + (piece.group ?? i) };
     });
-    const peak = Math.min(...points.map(p => p.y));
-    for (const p of points) p.norm = Math.hypot(1, p.slope);
-    return { id: typeof spec === 'string' ? spec : def.id, def, len, x0, points, segment, at, gaps, materialAt, solids, peak,
+    return { id: typeof spec === 'string' ? spec : def.id, def, len, x0, ...ground, vault, gaps, materialAt, solids,
+      // 谷底可能低于初始画布。弹丸仅在越过最低标高后清理，避免低处提前丢弹。
+      shotBottom: Math.max(820, ...ground.points.map(p => p.y + 100)),
       bounds: { left: x0 - 2 * g, right: x0 + len + 2 * g }, frontGap: def.frontGap };
   }
 
@@ -660,7 +669,7 @@ SA.Terrain = (() => {
         limit = Math.min(limit, Math.max(pose.low, to + susp.up / co + (1 - u) * SA.K.CELL));
       }
     }
-    const wanted = Math.min(limit, count ? sum / count : y);
+    const wanted = Math.min(limit, count ? sum / count + (quad && s.kneel ? s.kneel * susp.up : 0) : y);
     // 向上不能滞后穿地，向下不能把车吊在全部悬挂的行程之外。两排脚都能踏实时确保同时够到地面。
     let floorY = count ? pose.low : y;
     // 换脚时若要一次跌过整段收膝行程才能踏上低处，分两步落下。必须至少够到一处实地，

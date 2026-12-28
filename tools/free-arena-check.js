@@ -49,6 +49,25 @@ SA.current = 'arena';
 SA.Arena = { isFree: () => true };
 SA.UI.refresh();
 
+// 每张独立图纸都能从自车配置进入，不泄露开发代号，不再用旧短场边界截掉长坡或谷底。
+context.URLSearchParams = URLSearchParams;
+for (const id of Object.keys(SA.TerrainFields)) {
+  context.location = { search: '?terrain=' + id };
+  register();
+  const [custom] = SA.S.arenaEntries('free');
+  assert.equal(custom.terrain, id);
+  assert.equal(custom.profile, true);
+  custom.start();
+  const b = SA.Battle.debug.B;
+  assert.equal(b.ter.id, id);
+  assert.equal(b.ter.def.name, SA.TerrainFields[id]().name);
+  assert.notEqual(b.ter.def.name, id);
+  assert.ok(b.bounds.left < 0 && b.bounds.right > 1280);
+  assert.notEqual(b.opts.sandboxVehicle, SA.S.d.vehicle);
+  assert.ok(SA.Battle.retreat());
+}
+assert.equal(JSON.stringify(SA.S.d), original);
+
 // 旧黑板的回调不能带着上一个档的车出战。
 SA.S.load({ preview: true });
 for (const entry of entries) assert.equal(entry.start(), false);
