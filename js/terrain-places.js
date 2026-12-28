@@ -460,6 +460,6 @@ SA.TerrainPlaces = (() => {
     return { draw, animate, overcast: true };
   }
   const makers = { parade, cutwater, salient, retort, hadrian, dover };
-  function make(id, s) { return makers[id]?.(s); }
+  function make(id, s) { return makers[id]?.(s) || SA.TerrainHalls?.make(id, s); }
   return { make };
 })();

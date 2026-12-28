@@ -1705,7 +1705,8 @@ SA.BattleView.create = function createBattleView(api) {
     const damageArt = SA.TerrainDamageArt, cut = damageArt?.begin(g, T);
     if (T.points) {
       // 地形的世界原点可在画布之外。地表图块惰性生成，车、弹道与特写沿用相同的世界横坐标。
-      if (!T.tiles) {
+      // 架空的活动甲板和透明走廊逐帧按支点绘制，不能再在下面烘一层固定的实心路面。
+      if (!T.def.openDeck && !T.tiles) {
         // 录像快进可能先炸坑、后出首帧。底图始终用开局图纸，避免破口被烘进底图后再次下沉。
         const original = T.damage?.revision ? SA.Terrain.create(T.def, W / 2, GROUND) : T;
         const heights = Float32Array.from({ length: len + 1 }, (_, x) => original.at(T.x0 + x));
@@ -1727,20 +1728,20 @@ SA.BattleView.create = function createBattleView(api) {
         if (T.vault && B.cam.y < 0) {
           g.fillStyle = '#10141c'; g.fillRect(left, Math.floor(B.cam.y) - 8, w, 9 - Math.floor(B.cam.y));
         }
-        if (T.def.id !== 'railway' && B.cam.y + B.cam.h >= T.tileDepth) {
+        if (!T.def.openDeck && T.def.id !== 'railway' && B.cam.y + B.cam.h >= T.tileDepth) {
           g.fillStyle = T.vault ? '#10141c' : '#1b171c'; g.fillRect(left, T.tileDepth - 1, w, Math.ceil(B.cam.h));
         }
         feel.landscape?.structure?.(g);
       }
-      for (const tile of T.tiles) {
+      for (const tile of T.tiles || []) {
         const x = T.x0 + tile.x;
         if (camSees(x + tile.width / 2, tile.width / 2)) g.drawImage(tile.c, x, 0);
       }
       // 场外和转角展开段都接平路。只遍历镜头内的块，避免多次过弯后沿途补画。
       const start = B.cam.x - 8, end = B.cam.x + B.cam.w + 8, after = T.x0 + len + 1;
-      for (let x = T.x0 + Math.floor((start - T.x0) / 256) * 256; x < Math.min(T.x0, end); x += 256)
+      for (let x = T.x0 + Math.floor((start - T.x0) / 256) * 256; !T.def.openDeck && x < Math.min(T.x0, end); x += 256)
         g.drawImage(T.flatTile.c, x, 0);
-      for (let x = after + Math.max(0, Math.floor((start - after) / 256)) * 256; x < end; x += 256)
+      for (let x = after + Math.max(0, Math.floor((start - after) / 256)) * 256; !T.def.openDeck && x < end; x += 256)
         g.drawImage(T.rightTile.c, x, 0);
       if (effectsOn()) feel.road?.draw(g, B.t);
       damageArt?.paint(g, T, cut, B.cam, effectsOn() ? B.t : 0);

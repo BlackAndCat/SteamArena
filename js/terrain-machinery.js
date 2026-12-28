@@ -273,6 +273,7 @@ SA.TerrainMachinery = (() => {
     verge(a, ter, cam, t, front);
     if (w.water.pools.length) waterline(a, ter, w.water, t, left, right, front);
     SA.TerrainWeather.paint(a, ter, cam, t, front);
+    SA.TerrainHalls.paint(a, ter, cam, t, front);
     if (!front) {
       for (const d of w.scars) {
         if (d.x < left || d.x > right) continue;
@@ -283,6 +284,7 @@ SA.TerrainMachinery = (() => {
       }
       for (const entry of w.gates) gate(a, entry, t, ter);
       for (const p of w.falling) {
+        if (p.kind === 'glass') continue; // 温室按碎片实际位置画出反光面。
         const r = p.size / 2, x = p.x + (p.delay > 0 ? sin(t * 87) * 3 : 0);
         const tint = p.kind === 'chalk' ? ['#495057', '#717d88', '#acb9ae', '#d2d3bb', '#fff6e1'] : steel;
         for (let i = -r; i <= r; i++) {

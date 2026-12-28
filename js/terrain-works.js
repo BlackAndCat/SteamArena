@@ -25,6 +25,12 @@ SA.TerrainWorks = (() => {
       solids.push(p);
       return tier ? grade(p, tier) : p;
     }
+    // 独立吊在屋架上的实体固定在世界高度。地基破口重算净空时，扣掉实时地面到吊点的距离。
+    function hang(kind, x, bottom, w, h, tier, role) {
+      const p = add(kind, x, bottom, w, h, tier, role);
+      Object.defineProperty(p, 'clearance', { get: () => at(mid(p)) - p.y1 });
+      return p;
+    }
     function remove(p) {
       const i = solids.indexOf(p);
       if (i >= 0) solids.splice(i, 1);
@@ -34,6 +40,25 @@ SA.TerrainWorks = (() => {
       if (spec.tier) grade(p, spec.tier);
     }
     const climate = SA.TerrainClimate.create(ter, api, { add, remove, exposed, hurt, blast, signal });
+    // 拱顶以窗框为一跨，斜面拆成首尾相接的窄截面，共用同一扇窗的耐久与破口。
+    // 只把薄窗放进挡弹列表。窗口上方没有无限延伸的岩顶，穿出的炮弹仍可能击中另一扇窗。
+    const panes = [];
+    if (def.canopy) {
+      const base = at(ter.x0) + def.profile[0][1] * G;
+      for (let i = 1; i < def.canopy.length; i++) {
+        const [u, h] = def.canopy[i - 1], [v, k] = def.canopy[i];
+        const x = X(u), y = base - h * G, dx = X(v) - x, dy = (h - k) * G;
+        const pane = { x, y, dx, dy, hp: 26, pieces: [] };
+        const n = Math.max(1, Math.ceil(Math.abs(dy) / 10));
+        for (let j = 0; j < n; j++) {
+          const end = y + (dy * j + Math.max(0, dy)) / n;
+          const p = hang('glass', x + dx * (j + 0.5) / n, end, dx / n, 9 + Math.abs(dy) / n, 1, 'pane');
+          p.key = 'pane-' + i; p.pane = i - 1; p.max = p.hp = pane.hp;
+          pane.pieces.push(p);
+        }
+        panes.push(pane);
+      }
+    }
     // 丝网是可点射的低矮截面。坡面上的桩按当地标高打入，不能用整条车道的平面代替。
     function zone(kind, x0, x1) {
       const z = { kind, x0, x1, x: (x0 + x1) / 2 };
@@ -89,6 +114,22 @@ SA.TerrainWorks = (() => {
     }
     function fracture(p, amount) {
       if (!p.tier || p.hp <= 0) return;
+      if (p.role === 'pane') {
+        const a = panes[p.pane];
+        a.hp = Math.max(0, a.hp - amount);
+        for (const q of a.pieces) q.hp = a.hp;
+        if (a.hp) return;
+        for (const q of a.pieces) remove(q);
+        signal('break', a.x + a.dx / 2, a.y + a.dy / 2, 'glass');
+        // 碎片扇面比原窗窄，落下前先闪亮一拍，留出倒车躲避的时间。每簇只伤最先碰到的模块。
+        const count = Math.ceil(a.dx / 18);
+        for (let j = 0; j < count; j++) {
+          const u = (j + 0.5) / count;
+          falling.push({ kind: 'glass', x: a.x + u * a.dx, y: a.y + u * a.dy, size: 9 + j % 4,
+            power: 9, vy: j % 3 * 31, delay: 0.11 + j * 0.031 % 0.17 });
+        }
+        return;
+      }
       p.hp = Math.max(0, p.hp - amount);
       if (p.hp) return;
       remove(p);
@@ -108,6 +149,23 @@ SA.TerrainWorks = (() => {
         if (p.delay > 0) continue;
         p.vy += 730 * dt;
         const bottom = p.y + w + p.vy * dt;
+        // 玻璃不会穿透第一处接触。按本步扫过的高度比较地面、掩体和车顶，等高时掩体优先。
+        if (p.kind === 'glass') {
+          let y = at(p.x), car, hit;
+          for (const a of solids) if (a.role !== 'pane' && a.y1 > p.y - w &&
+            meets(p.x - w, p.x + w, a)) y = Math.min(y, a.y0);
+          for (const s of cars) {
+            if (s.dead || p.y - w >= at(s.pivX)) continue;
+            const part = exposed(s, p.x - w, p.x + w);
+            if (part && part.y < y && part.y >= p.y - w) { car = s; hit = part; y = part.y; }
+          }
+          p.y = bottom - w;
+          if (bottom >= y) {
+            if (hit) hurt(car, hit, p.power);
+            falling.splice(i, 1);
+          }
+          continue;
+        }
         for (const s of cars) {
           if (s.dead || p.struck.has(s) || !meets(...span(s), { x0: p.x - w, x1: p.x + w })) continue;
           const part = exposed(s, p.x - w, p.x + w);
@@ -273,7 +331,7 @@ SA.TerrainWorks = (() => {
         s.dir = Math.sign(mid(target.p) - s.pivX);
       water.steer(s);
     }
-    return { zones, falling, gates, scars, water, climate, step, move, impact, steer };
+    return { zones, falling, gates, scars, panes, water, climate, step, move, impact, steer };
   }
   return { create };
 })();

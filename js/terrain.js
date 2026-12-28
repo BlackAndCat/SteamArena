@@ -186,6 +186,9 @@ SA.Terrain = (() => {
     const ground = contour(def.profile, x0, floor, 1);
     const vault = def.vault ? contour(def.vault, x0, floor, -1) : null;
     const gaps = (def.gaps || []).map(([l, r]) => ({ left: x0 + l * g, right: x0 + r * g }));
+    // 玻璃下的暖管坑从开局就能看见。机械足优先选梁座，履带仍按玻璃当前的实际标高承重。
+    for (const b of def.beds || []) if (b.kind === 'glass')
+      gaps.push({ left: x0 + b.l * g, right: x0 + b.r * g, beam: true });
     const materials = (def.materials || []).map(([l, r, material]) => ({ left: x0 + l * g, right: x0 + r * g, material }));
     function materialAt(x) {
       for (const m of materials) if (x >= m.left && x < m.right) return m.material;
@@ -212,7 +215,7 @@ SA.Terrain = (() => {
 
   // 只在原定步点和可达的完整小平面上选脚心。跨岸的脚掌离沟沿另留一像素余量。
   // 一节腿不够长时不再搜对岸，按同样步序走近坡、沟底和远坡。
-  function landing(p, ter, rest, target, massX, reach) {
+  function landing(p, ter, rest, target, massX, reach, spanBeams) {
     const { r, limit } = p.spec, lo = rest - reach, hi = rest + reach;
     const grade = ter.segment(rest).slope, height = ter.at(rest);
     let best = null, score = Infinity;
@@ -220,6 +223,8 @@ SA.Terrain = (() => {
       if (px < lo || px > hi) return;
       const y = ter.at(px), tilt = ter.segment(px).slope;
       const gap = ter.gaps.find(d => px + r > d.left && px - r < d.right);
+      // 两组腿交替托住车架时，可以让够不到横梁的脚先悬着。单组腿则保留落到玻璃上的退路。
+      if (spanBeams && gap?.beam) return;
       // 定长腿在连续坡脚可以把整掌放到折点旁，不能为额外余量退到重心另一侧。
       // 沟边仍留足一像素；下沟贴坡或踏底都按真实半掌宽检查。
       const pad = (gap ? px > gap.left && px < gap.right : p.joint) ? r - 1 : r;
@@ -233,13 +238,15 @@ SA.Terrain = (() => {
     };
     test(clamp(target, lo, hi));
     test(clamp(massX + Math.sign(rest - massX) * 3, lo, hi));
+    // 玻璃和铸梁齐平时，折线里没有板缝。只把完整落得下一掌的梁边加入候选，不放宽腿的行程。
+    for (const d of ter.gaps) if (d.beam) { test(d.left - r - 1); test(d.right + r + 1); }
     for (const a of ter.points) if (a.x >= lo - r && a.x <= hi + r) {
       test(a.x - r); test(a.x + r);
       test(a.x - r + 1); test(a.x + r - 1);
     }
     // 找不到完整落点，或定长腿只能踩到重心的另一侧时，再用足弯膝余量找一次。
     if (reach < limit && (best == null || p.joint && (best - massX) * (target - massX) < 0))
-      return landing(p, ter, rest, target, massX, limit);
+      return landing(p, ter, rest, target, massX, limit, spanBeams);
     return best;
   }
 
@@ -268,7 +275,7 @@ SA.Terrain = (() => {
     const plant = (p, rest, mass) => {
       const side = Math.sign(rest - center);
       const goal = p.joint && side * (rest - mass) < 3 ? mass + side * 3 : rest;
-      return landing(p, ter, rest, goal, mass, reach(p));
+      return landing(p, ter, rest, goal, mass, reach(p), feet.length > 4);
     };
     // 全脚悬空时旧锁点已不传力。摆脚继续收回，其他脚按当前髋位找落点，
     // 避免长车在收步期间被身后的旧锁点和前铲反复撬起。
@@ -330,7 +337,7 @@ SA.Terrain = (() => {
         const trailing = dir * (rest - end) < 0;
         const goal = rest + dir * (trailing ? clamp(dir * (mass - rest) - 6, -stride, stride) : stride);
         p.from = p.x; p.fromY = p.y; p.swing = true;
-        const to = landing(p, ter, rest, goal, mass, reach(p));
+        const to = landing(p, ter, rest, goal, mass, reach(p), feet.length > 4);
         p.to = to ?? rest; p.miss = to == null;
       }
     }
