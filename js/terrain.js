@@ -98,6 +98,9 @@ SA.Terrain = (() => {
       profile: [[0, 0], [48, 0]], materials: [[8, 40, material]] });
   }
 
+  // 松煤只铺在运煤斗内，不单列试车跑道。抓地与沉降按每个实接点混合，不套用泥地改装。
+  surfaces.coal = { pull: 0.64, brake: 0.89, roll: 3.2, sink: 2.4 };
+
   // 抓地和踏步预测都按本车真实的泥地保底算，不能让已经抵消滑移的底盘仍然缩步。
   const traction = (id, mudSpeed) => id === 'mud' ? Math.max(surfaces.mud.pull, mudSpeed) : surfaces[id].pull;
   // 每个实接点的载荷总和为一。载荷为零的摆动脚、悬空履带和接触区之外的地表不参与混合。

@@ -512,9 +512,10 @@ SA.TerrainHalls = (() => {
     }
   }
   const halls = { crystal, pumphouse }, decks = { crystal: gallery, balance: cantilever, pumphouse: aqueduct };
-  function make(id, s) { return halls[id]?.(s) || SA.TerrainIndustrial?.make(id, s); }
+  function make(id, s) { return halls[id]?.(s) || SA.TerrainIndustrial?.make(id, s) || SA.TerrainTransit?.make(id, s); }
   function paint(a, ter, cam, t, front) {
     if (decks[ter.id]) decks[ter.id](a, ter, cam, t, front);
+    else if (SA.TerrainTransit?.decks[ter.id]) SA.TerrainTransit.decks[ter.id](a, ter, cam, t, front);
     else SA.TerrainIndustrial?.paint(a, ter, cam, t, front);
   }
   return { make, paint };

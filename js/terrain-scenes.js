@@ -692,7 +692,8 @@ SA.TerrainScenes = (() => {
       ctx.drawImage(skyBand.c, 0, 0, pixels, round(570 * scale));
       for (const strip of [back, near]) {
         const close = strip === near, y = close ? dy : 0;
-        const start = round(pixels / 2 - period / 2 - center * (close ? 0.42 : 0.12) * scale - face * period / 4);
+        const travel = place?.scroll ? time * place.scroll[+close] : 0;
+        const start = round(pixels / 2 - period / 2 - (center * (close ? 0.42 : 0.12) + travel) * scale - face * period / 4);
         for (let x = (start % period + period) % period - period; x < pixels; x += period) {
           if (x + period <= 0) continue;
           ctx.setTransform(scale, 0, 0, scale, x, round(y * scale));

@@ -15,7 +15,7 @@ SA.TerrainWorks = (() => {
     let now = 0, cars = [], serial = 0, rockReady = 0;
     const signal = (action, x, y, kind, force = 1) => emit('terrain', { action, x, y, kind, force });
     const water = SA.TerrainWater.create(ter, api, signal);
-    const motion = SA.TerrainMotion.create(ter, signal, api);
+    const motion = SA.TerrainMotion.create(ter, signal, api, { hang, remove, exposed, hurt });
     function grade(p, tier) {
       p.tier = tier; p.max = p.hp = durability[tier];
       return p;

@@ -201,10 +201,77 @@ SA.TerrainMotion = (() => {
     }
     return { cells, step, steer, move: (s, dx) => ledge(s, dx, edges, api.span) };
   }
-  function create(ter, signal, api) {
+  // 列车沿正向行驶，龙门按世界速度从右向左掠过。灯、汽笛和横梁从同一进站时刻换算。
+  function express(ter, signal, { hang, remove, exposed, hurt }) {
+    const X = u => ter.x0 + u * 2 * SA.K.CELL, deck = ter.at(ter.x0);
+    const joints = ter.def.train.joints.map((u, i) => {
+      const point = ter.points.find(p => p.x === X(u));
+      return { x: point.x, point, rest: point.y, phase: i * 2.39 };
+    });
+    const bunkers = ter.def.train.bunkers.map(X), struck = new Set();
+    const portal = { joints, bunkers, deck, limit: deck - 132, step, move, steer };
+    const start = ter.bounds.right + 92, end = ter.bounds.left - 92, speed = 923;
+    let arrive = 10.6;
+    function step(b, cars) {
+      for (const c of joints) {
+        const a = b.t * 9.8 + c.phase;
+        c.point.y = c.rest + 13 * Math.sin(a) + 4 * Math.sin(2.3 * a);
+      }
+      refresh(ter);
+      const t = b.t - arrive, x = start - speed * t;
+      if (t < -5.6) return;
+      if (!portal.warn) {
+        portal.warn = true;
+        signal('whistle', start, portal.limit, 'train');
+      }
+      if (t < 0) return;
+      if (x < end) {
+        if (portal.beam) remove(portal.beam);
+        portal.beam = null; portal.warn = false; struck.clear(); arrive += 15.8;
+        return;
+      }
+      const p = portal.beam ||= hang('iron', start, portal.limit, 86, 117, 0, 'gantry');
+      const tail = p.x1;
+      p.x0 = x - 43; p.x1 = x + 43;
+      // 比较本步扫过的整段宽度，按迎面接触到的实际上装扣血。车矮或已躲在煤斗里就能穿过。
+      for (const s of cars) {
+        if (s.dead || struck.has(s)) continue;
+        const hit = exposed(s, p.x0, tail);
+        if (!hit || hit.y >= p.y1) continue;
+        struck.add(s);
+        hurt(s, hit, 148);
+        s.vx -= 118 / Math.max(1, s.mass / 2.4);
+        s.jolt = Math.max(0.58, s.jolt);
+        signal('fall', hit.x, p.y1, 'girder');
+      }
+    }
+    // 仅实际压到车钩的履带跳齿一次。摆动脚没有承重，机械腿可以跨过。
+    function move(s, dx) {
+      if (s.chassisId !== 'track' || !s.support || s.support.air) return dx;
+      const c = joints.find(j => s.support.points.some(p => p.load && Math.abs(p.x - j.x) < 27));
+      if (c && c !== s.coupler) {
+        s.vx *= 0.61;
+        s.jolt = Math.max(s.jolt, 0.19);
+      }
+      s.coupler = c;
+      return c ? dx * 0.64 : dx;
+    }
+    // 车顶高于净空才需离开平车。按车的制动距离选择最近的煤斗，横梁已经越过车尾就恢复追击。
+    function steer(s) {
+      if (!portal.warn || portal.beam?.x1 < s.pivX - 147 || struck.has(s)) return;
+      const top = exposed(s, -Infinity, Infinity);
+      if (!top || ter.at(s.pivX) - top.y < 131) return;
+      const [l, r] = bunkers, x = s.pivX < (l + r) / 2 ? l : r;
+      const stop = s.pivX + s.vx * Math.abs(s.vx) / 280;
+      s.dir = Math.abs(x - stop) < 24 ? 0 : Math.sign(x - stop);
+    }
+    return portal;
+  }
+  function create(ter, signal, api, works) {
     if (ter.id === 'balance') return balance(ter, signal);
     if (ter.def.columns) return columns(ter, signal, api);
     if (ter.def.lifts) return lifts(ter, signal, api);
+    if (ter.def.train) return express(ter, signal, works);
   }
   return { create };
 })();

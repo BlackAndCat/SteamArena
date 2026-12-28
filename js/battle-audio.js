@@ -463,6 +463,7 @@ SA.BattleAudio = (() => {
     if (queenMix) cinemaSounds.push('trial.queen.blast', 'trial.queen.wreck');
     // 方向键可立即接管。先保证首炮，再取入场两车实际使用的点火、链节和怠速。
     if (b?.opts?.openingDuel) SA.Audio?.prime?.('trial.blast', ignition(b.p), 'trial.track.link', 'trial.track.idle', ignition(b.e));
+    if (b?.ter?.def?.train) SA.Audio?.prime?.('trial.track.knock', 'trial.track.link');
     const cinemaReady = b?.opts?.openingDuel && SA.Audio?.load(cinemaSounds);
     st.musicAt = music && cues && entryUntil > audioTime() ? entryUntil : 0;
     entryUntil = 0;
@@ -1178,6 +1179,19 @@ SA.BattleAudio = (() => {
       if (!b.done && !b.watching) {
         if (war) focusLock();
         motion?.(b);
+        // 车轴成对碾过轨缝，间隔由车底枕木的移动速度换算。暂停、回放跳帧时只发当前这一拍。
+        if (b.ter?.def?.train && !b.ending && !muted()) {
+          const beat = Math.floor(b.t * 923 / 112);
+          if (beat !== st.rail) {
+            st.rail = beat;
+            if (beat % 5 < 2) {
+              const first = !(beat % 5);
+              snd('trial.track.knock', null, first ? 0.56 : 0.37, 0, first ? 0.71 : 0.88, 3480);
+              if (!first) snd('trial.track.link', null, 0.47, 0, 0.83);
+            }
+            if (beat % 7 === 0) SA.Audio.railDraft(b.ter.works.motion.beam != null);
+          }
+        }
         if (st.flames && !b.ending) for (const side of Object.keys(st.flames)) {
           if (b.t - st.flames[side] < 0.24) continue;
           delete st.flames[side];

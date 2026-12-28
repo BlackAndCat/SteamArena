@@ -356,3 +356,4 @@ SA.BUILD_VIS += '+jet-audio'; // 小炮退壳、火焰与蒸汽分层喷射、�
 SA.BUILD_VIS += '+mooring'; // 飞艇缆塔、风中旗帜、悬锚、帆布囊和坠火。
 SA.BUILD_VIS += '+terrain-finish'; // 受损前景按真实冰床、管压、水位与梁端高度分层绘制。
 SA.BUILD_VIS += '+pithead'; // 暗炉井架、摇摆矿斗、伸缩铁裙和脆壳余烬。
+SA.BUILD_VIS += '+express'; // 荒原铁桥、飞驰车厢、汽笛红灯与成对轨响。

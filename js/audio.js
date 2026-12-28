@@ -1187,6 +1187,28 @@ SA.Audio = (() => {
     tone.onended = () => { voices.delete(tone); tone.disconnect(); g.disconnect(); };
     tone.start();
   }
+  // 列车切风。复用一小段独立噪声，过信号架时气流抬高；每束自行收声，切出比赛不留循环。
+  let railNoise;
+  function railDraft(passing) {
+    if (set.mute || !set.master || !set.sfx) return;
+    const c = ensure();
+    if (!c || c.state !== 'running') return;
+    if (!railNoise) {
+      railNoise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+      const v = railNoise.getChannelData(0);
+      for (let i = 0; i < v.length; i++) v[i] = Math.random() * 2 - 1;
+    }
+    const a = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+    a.buffer = railNoise; f.type = 'bandpass'; f.Q.value = 0.72;
+    f.frequency.setValueAtTime(passing ? 830 : 430, t);
+    f.frequency.exponentialRampToValueAtTime(268, t + 0.99);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(passing ? 0.092 : 0.056, t + 0.16);
+    g.gain.linearRampToValueAtTime(0.038, t + 0.77); g.gain.linearRampToValueAtTime(0, t + 0.99);
+    a.connect(f).connect(g).connect(buses.sfx);
+    a.onended = () => { a.disconnect(); f.disconnect(); g.disconnect(); };
+    a.start(t);
+  }
   // 蒸汽笛开阀时升压，收阀时迅速泄气。两根稍有偏差的共鸣管与一层泛音叠在排汽声上。
   function steamWhistle() {
     if (set.mute || !set.master || !set.sfx) return;
@@ -1262,5 +1284,5 @@ SA.Audio = (() => {
     noise.start(now);
     noise.stop(now + dur + 0.02);
   }
-  return { BANK, file, base, play, subBoom, steamWhistle, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
+  return { BANK, file, base, play, subBoom, steamWhistle, railDraft, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();

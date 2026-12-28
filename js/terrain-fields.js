@@ -27,7 +27,25 @@ SA.TerrainFields = (() => {
     return { ...traverse('tower', 'highland', 32, profile, logs), stairs: { pitch, rise } };
   }
 
+  // 七节装甲车厢。两只敞口运煤斗比平车低近两格，斜端板和煤堆连成能开下去的弧面。
+  // 每道车钩的中点单独颠簸，不能把车厢外墙、低位煤堆和相邻车顶一起抬走。
+  function express() {
+    const joints = [6.45, 13, 23.5, 34.5, 45, 51.55], profile = [[0, 2.2]];
+    const coal = [[1.1, 2.09], [1.84, 1.73], [3.31, 1.01], [3.98, 0.71], [4.65, 0.61],
+      [5.24, 0.68], [5.88, 0.58], [6.56, 0.73], [7.31, 1.05], [9.41, 2.1]];
+    for (const x of joints) {
+      profile.push([x - 0.7, 2.2], [x, 2.08], [x + 0.7, 2.2]);
+      if (x === 13 || x === 34.5) for (const [u, h] of coal) profile.push([x + u, h]);
+    }
+    profile.push([58, 2.2]);
+    return { ...traverse('express', 'bridge', 36, profile), openDeck: true, rigidDeck: true,
+      train: { joints, bunkers: [18.25, 39.75] },
+      materials: [[15.57, 20.95, 'coal'], [37.07, 42.45, 'coal'], [0, 58, 'stone']],
+      hazards: [25.7, 32.3].map(x => ({ kind: 'hotplate', l: x - 0.72, r: x + 0.72, power: 0.89, height: 61 })) };
+  }
+
   return {
+    express,
     // 断崖从上站切过三道岩肩。上肩是背坡掩体，中肩有错落石柱，下肩抬起一道短坎后跌入沟底。
     escarpment: () => traverse('escarpment', 'highland', 56, [
       [0, 12.1], [12, 12.1], [13.3, 11.96], [14.8, 11.39], [19.7, 9.01], [21, 8.54],
