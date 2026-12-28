@@ -211,11 +211,12 @@ SA.BattleView.create = function createBattleView(api) {
     dirt: ['#523321', '#be8a4b', '#f1c783'], grass: ['#383821', '#818337', '#d2cf66'],
     mud: ['#32221e', '#805134', '#c29465'], stone: ['#343238', '#989289', '#ebe1c9'],
     snow: ['#5e7991', '#b8d6e3', '#ffffff'], ice: ['#305e76', '#85c9dc', '#eaffff'],
-    marsh: ['#29423f', '#66a499', '#cde8cc']
+    marsh: ['#29423f', '#66a499', '#cde8cc'], water: ['#204667', '#6eaccb', '#e5ffff'],
+    marble: ['#5a5260', '#c9beb3', '#fffdf1'], slag: ['#31171d', '#953324', '#ff9732']
   };
-  function sprayGround(x, y) {
-    const { slope, norm } = B.ter.segment(x), kind = B.ter.materialAt(x), colors = soilColors[kind];
-    const water = kind === 'marsh';
+  function sprayGround(x, y, kind = B.ter.materialAt(x)) {
+    const { slope, norm } = B.ter.segment?.(x) || { slope: 0, norm: 1 }, colors = soilColors[kind] || soilColors.dirt;
+    const water = kind === 'marsh' || kind === 'water';
     // 先画贴地喷出的细屑，低档余量不足时也保留真实弹着点。三粒飞屑复用原有重力和触地反弹。
     vpart('soil', x, y, 0, 0, 0.16, { slope, norm, colors });
     for (let i = -1; i <= 1; i++) {
@@ -279,7 +280,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
     }
     // 战场焦痕残留：中大爆炸近地时留大弹坑与 2 秒余烟；火箭/轻炮/轻迫直击地面时也留小型焦坑
-    if ((t >= 2 && gy - y < 145 || t === 1 && gy - y < 28) && feel.scorches) {
+    if (!opts.excavated && (t >= 2 && gy - y < 145 || t === 1 && gy - y < 28) && feel.scorches) {
       const r = t >= 4 ? vr(36, 52) : t === 3 ? vr(24, 36) : t === 2 ? vr(14, 22) : vr(8, 13);
       feel.scorches.push({ x, y: gy, r, tier: t, smoke: t >= 3 ? 2.4 : t === 2 ? 1.4 : 0.75, seed: vr(0, 100) });
       if (feel.scorches.length > 28) feel.scorches.shift();
@@ -609,7 +610,27 @@ SA.BattleView.create = function createBattleView(api) {
           if (heavyPellet) B.shake = Math.max(B.shake || 0, w === 'scatter_gun' ? 2.4 : 1.7);
         }
       }
+    } else if (type === 'terrainDamage' && effectsOn()) {
+      const sink = d.action === 'sink', collapse = d.action === 'collapse';
+      if (!collapse && !sink && d.action !== 'fracture') return;
+      const width = Math.min(190, (d.width || 48) * 0.75);
+      const colors = sink ? soilColors.water : d.kind === 'ice' ? soilColors.ice : d.kind === 'chalk' ? soilColors.marble :
+        d.kind === 'timber' ? soilColors.dirt : d.kind === 'pier' || d.kind === 'abutment' ? ['#442128', '#934733', '#ef9363'] : soilColors.stone;
+      // 仅断裂和触地各喷一次，复用原粒子上限。碎石先弹出，扬尘保留到车架着地。
+      const count = (collapse || sink ? 32 : 12) / (perfTier() >= 2 ? 2 : 1);
+      for (let i = 0; i < count; i++) {
+        const x = d.x + vr(-width, width), y = collapse ? groundAt(x) : d.y;
+        vpart(sink ? 'droplet' : 'soilChip', x, y - 2, vr(-155, 155), vr(-270, -75), vr(0.4, 0.95), sink ? colors[i % 3] : colors);
+        if (!sink && d.kind !== 'ice') vpart('dust', x, y - 5, vr(-100, 100), vr(-100, -36), vr(0.5, 1.3));
+      }
+      // 普通战斗复用世界镜头的衰减震动。重击试验的峰值画布只在专用试驾中存在。
+      if (collapse) B.shake = Math.max(B.shake, 8);
     } else if (type === 'impact' && !d.car && effectsOn() && !B.trial?.originalView) {
+      if (d.debris === 'bedrock') {
+        for (let i = 0; i < 7; i++) vpart('spark', d.x, d.y, vr(-155, 155), vr(-184, -45), vr(0.09, 0.29), '#ffe893');
+        return;
+      }
+      if (d.debris === 'water') return sprayGround(d.x, d.y, d.debris);
       if (d.terrain === 'brick' || d.terrain === 'trunk' || d.terrain === 'iron' ||
           d.terrain === 'basalt' || d.terrain === 'vault') {
         // 硬边上只留一个短促亮点与朝入射面飞出的碎片。墙身不抖动，也不留下可射穿的破洞。
@@ -630,14 +651,16 @@ SA.BattleView.create = function createBattleView(api) {
       if (isExplosive) {
         const tier = (w === 'cannon_giant' || w === 'siege_cannon') ? 3
           : (w === 'cannon_heavy' || w === 'mortar' || d.big) ? 2 : 1;
-        blastFx(d.x, d.y, tier, { dir: -dir });
+        blastFx(d.x, d.y, tier, { dir: -dir, excavated: !!d.debris || d.terrain === 'deck' || d.terrain === 'pier' });
         // 补一层泥土与石屑扇形喷溅，让落空炮弹砸出真实战场狼藉感
         const n = tier >= 3 ? 10 : tier === 2 ? 6 : 3;
+        const colors = soilColors[d.debris];
         for (let i = 0; i < n; i++) {
+          if (colors) vpart('soilChip', d.x + vr(-10, 10), d.y - 3, vr(-175, 175), vr(-265, -84), vr(0.28, 0.82), colors);
           vpart('dust', d.x + vr(-12, 12), d.y - 2, vr(-125, 125), vr(-140, -35), vr(0.32, 0.65));
         }
       } else if (B.parts.length < 250) {
-        if (d.terrain === 'ground' && B.ter?.points) return sprayGround(d.x, d.y);
+        if (d.debris || d.terrain === 'ground' && B.ter?.points) return sprayGround(d.x, d.y, d.debris);
         for (let i = 0; i < 3; i++) vpart('dust', d.x + vr(-4, 4), d.y - 2, vr(-65, 65), vr(-75, -20), vr(0.18, 0.36));
         vpart('spark', d.x, d.y - 2, vr(-90, 90), vr(-120, -30), vr(0.1, 0.2), P.brass[3]);
       }
@@ -1358,7 +1381,7 @@ SA.BattleView.create = function createBattleView(api) {
       const ram = type === 'ram' && !data.punch && B.opts.mode === 'campaign';
       BA.event(type, ram ? collisionCue(data) : data);
     }
-    if (type === 'fire' || type === 'hit' || type === 'break' || type === 'impact' || type === 'ram' || type === 'final') battleFx(type, data);
+    if (type === 'fire' || type === 'hit' || type === 'break' || type === 'impact' || type === 'ram' || type === 'final' || type === 'terrainDamage') battleFx(type, data);
     if (B.opening && type === 'fire' && !data.p && data.id === 'cannon_giant') {
       BA?.cue('blast');
       B.opts.previewCue?.('blast');
@@ -1679,14 +1702,18 @@ SA.BattleView.create = function createBattleView(api) {
     const T = B.ter, t = sceneT();
     if (!T) return;
     const len = T.len || W;
+    const damageArt = SA.TerrainDamageArt, cut = damageArt?.begin(g, T);
     if (T.points) {
       // 地形的世界原点可在画布之外。地表图块惰性生成，车、弹道与特写沿用相同的世界横坐标。
       if (!T.tiles) {
-        const heights = Float32Array.from({ length: len + 1 }, (_, x) => T.at(T.x0 + x));
+        // 录像快进可能先炸坑、后出首帧。底图始终用开局图纸，避免破口被烘进底图后再次下沉。
+        const original = T.damage?.revision ? SA.Terrain.create(T.def, W / 2, GROUND) : T;
+        const heights = Float32Array.from({ length: len + 1 }, (_, x) => original.at(T.x0 + x));
+        const materialAt = original.materialAt;
         const relief = T.def.relief && T.def.id, depth = relief ? Math.ceil(T.shotBottom + 240) : H + 32;
         T.tileDepth = depth;
         const art = { lazy: true, bleed: !!relief, lane: true, relief, quarry: T.def.id === 'quarry',
-          materialAt: x => T.materialAt(T.x0 + x), vaultAt: T.vault && (x => -T.vault.at(T.x0 + x)) };
+          materialAt: x => materialAt(T.x0 + x), vaultAt: T.vault && (x => -T.vault.at(T.x0 + x)) };
         T.tiles = SA.TerrainArt.profileTiles(heights, len, depth, art);
         // 场外保持两岸各自的标高。转角展开后，左右高台与顶岩都不能突然掉回原来的平路。
         const apron = x => SA.TerrainArt.profileTiles(new Float32Array(256).fill(heights[x]), 255, depth,
@@ -1716,6 +1743,7 @@ SA.BattleView.create = function createBattleView(api) {
       for (let x = after + Math.max(0, Math.floor((start - after) / 256)) * 256; x < end; x += 256)
         g.drawImage(T.rightTile.c, x, 0);
       if (effectsOn()) feel.road?.draw(g, B.t);
+      damageArt?.paint(g, T, cut, B.cam, effectsOn() ? B.t : 0);
       if (T.works) SA.TerrainMachinery.paint(g, T, B.cam, B.t, false);
       for (const cover of T.solids) SA.TerrainArt.solid(g, T, cover);
     } else if (len > W && SA.RouteArt) {   // 出征的长路线：切成 1280 宽的块缓存，只画镜头看得到的块
@@ -1728,25 +1756,44 @@ SA.BattleView.create = function createBattleView(api) {
     } else {
       if (!T.art && (((T.def && T.def.hills) || []).length || (T.mud || []).length)) {
         const theme = T.id === 'snow' || /雪|snow/i.test(T.def?.name || '') ? 'snow' : '';
-        T.art = SA.TerrainArt.layer(T.ground, T.mud || [], W, H, GROUND, theme);
+        T.art = SA.TerrainArt.layer(T.damage?.original || T.ground, T.mud || [], W, H, GROUND, theme);
       }
       if (T.art) g.drawImage(T.art, 0, 0);
     }
+    if (!T.points) damageArt?.paint(g, T, cut, B.cam, effectsOn() ? B.t : 0);
     // 阶段 4 维多利亚工业像素地形：高架铁桥、爬坡斜道、砖石隧道顶盖、花岗岩巨石、飘动战旗与单桥防线
-    for (const upper of T.upper || []) SA.TerrainArt.viaduct(g, upper, groundAt, GROUND);
-    for (const ramp of T.ramps || []) SA.TerrainArt.ramp(g, ramp, groundAt, GROUND, t);
+    const spans = T.damage?.spans;
+    for (const upper of T.upper || []) {
+      const base = spans?.length ? () => spans[0].a.floor : groundAt;
+      SA.TerrainArt.viaduct(g, upper, base, GROUND, spans?.some(p => p.a.fall || p.b.fall || p.a.y !== p.b.y) ? spans : null);
+    }
+    for (const ramp of T.ramps || []) {
+      if (!spans?.length) { SA.TerrainArt.ramp(g, ramp, groundAt, GROUND, t); continue; }
+      const reverse = ramp.x0 === spans.at(-1).x1, edge = reverse ? ramp.x1 : ramp.x0;
+      const h = groundAt(edge) - surfaceAt(1, reverse ? ramp.x0 : ramp.x1);
+      g.save();
+      if (reverse) { g.translate(ramp.x0 + ramp.x1, 0); g.scale(-1, 1); }
+      SA.TerrainArt.ramp(g, { ...ramp, h }, () => groundAt(edge), GROUND, t);
+      g.restore();
+    }
     for (const roof of T.roofs || []) SA.TerrainArt.tunnelRoof(g, roof, GROUND);
     for (const rock of T.rocks || []) SA.TerrainArt.rock(g, rock);
     if (T.bridge && B.challenge?.mode === 'bridge' && T.upper?.[0]) {
       const lineX = T.upper[0].x0 + 48;
-      SA.TerrainArt.bridgeLine(g, lineX, groundAt(lineX) - T.upper[0].h, t);
+      SA.TerrainArt.bridgeLine(g, lineX, surfaceAt(1, lineX), t);
     }
     for (const flag of T.flags || []) {
       const prog = B.challenge?.flag ? (flag.side === 'e' ? (B.challenge.flag.p || 0) : (B.challenge.flag.e || 0)) / 3 : 0;
       SA.TerrainArt.flag(g, flag, groundAt, t, prog);
     }
+    if (T.damage && damageArt) {
+      damageArt.supports(g, T);
+      damageArt.jets(g, T, effectsOn() ? B.t : 0, false);
+    }
     // 战场焦痕残留：大爆炸在地面留下永久黑焦弹坑与零星暗红余烬
     for (const sc of feel?.scorches || []) {
+      const col = T.damage && SA.TerrainDamage.sample(T.damage, sc.x);
+      if (col?.depth || col?.rubble) continue;
       const sx = Math.round(sc.x), sy = Math.round(sc.y), rx = Math.round(sc.r), ry = Math.max(4, Math.round(sc.r * 0.24));
       g.save();
       g.fillStyle = 'rgba(26,20,16,0.52)';
@@ -2877,7 +2924,19 @@ SA.BattleView.create = function createBattleView(api) {
     }
     drawCars.length = drawCount;
     drawCars.sort((a, b) => a.depth - b.depth);
-    for (const car of drawCars) { bipedAir(car.s); drawVehicle(car.s, car.cvs, car.hl, Z, car.depth); }
+    for (const car of drawCars) {
+      bipedAir(car.s);
+      // 只有真实冰洞承重才会浸水。以当前水线裁去水下部分，脱离窄洞时立即恢复完整车体。
+      const sink = car.s.immersion;
+      if (sink) {
+        g.save(); g.beginPath();
+        const bottom = SA.TerrainDamageArt.waterline(B.ter, car.s.pivX);
+        g.rect(B.cam.x - W, B.cam.y - H, B.cam.w + 2 * W, bottom - B.cam.y + H);
+        g.clip();
+      }
+      drawVehicle(car.s, car.cvs, car.hl, Z, car.depth);
+      if (sink) g.restore();
+    }
     if (feel.road && effectsOn()) feel.road.rims(g, cars);
     // 废墟与幸存者在真实地面，置于尚未散去的钢片、烟尘后方。
     if (B.opening?.impact) {
@@ -2932,6 +2991,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
 
     if (B.ter?.works) SA.TerrainMachinery.paint(g, B.ter, B.cam, B.t, true);
+    if (B.ter?.damage) SA.TerrainDamageArt?.jets(g, B.ter, effectsOn() ? B.t : 0, true);
     if (B.ter?.solids) for (const cover of B.ter.solids) SA.TerrainArt.solid(g, B.ter, cover, fxc.cars);
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);

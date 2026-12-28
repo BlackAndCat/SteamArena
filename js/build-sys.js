@@ -265,3 +265,4 @@ SA.BUILD_SYS += '+street-offers-armed'; // 街头赛只保留能进攻且符合�
 SA.BUILD_SYS += '+relief-trials'; // 长场标高、岩顶、三档掩体、卷扬门与开发自由赛试驾。
 SA.BUILD_SYS += '+riverworks'; // 浅水、深潭、废钢、拒马与两岸实弹试车。
 SA.BUILD_SYS += '+coastal-works'; // 加入双槽工业危害、古墙和拍岸潮汐，预判与实弹同源受风
+SA.BUILD_SYS += '+terrain-damage'; // 分层弹坑、薄冰承重、管网与支撑垮塌共用实战地面。

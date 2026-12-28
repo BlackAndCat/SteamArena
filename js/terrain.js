@@ -629,7 +629,14 @@ SA.Terrain = (() => {
     const cos = 1 / Math.hypot(1, s.kw || 0), world = x => center + (origin + facing * x - center) * cos;
     const points = quad ? model.feet : model.wheels.slice();
     if (!points.length) return false;
-    if (quad) walk(model, s, ter, world, center, com, dt);
+    if (quad) {
+      // 爆坑从承重脚下挖走地面时，锁住横向落点，按新高度检查伸腿行程。摆动脚仍走原步序。
+      if (model.walking && model.terrainRevision !== ter.damage?.revision) {
+        for (const p of points) if (!p.swing && !p.wait) p.y = ter.at(p.x);
+      }
+      model.terrainRevision = ter.damage?.revision;
+      walk(model, s, ter, world, center, com, dt);
+    }
     else {
       for (const p of points) {
         p.x = world(p.local); p.y = ter.at(p.x); p.air = false;

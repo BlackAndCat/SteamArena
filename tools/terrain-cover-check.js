@@ -392,15 +392,22 @@ function slopeBlast(env, dir) {
   const { SA, debug } = env;
   const a = arsenal(env, 'mg_s', dir, 'quarry', -410, -80);
   const x = a.pos(-15), y = a.b.ter.at(x) - 15;
+  // 命中时取旧坡面验证原有切线规则，命中后另验同一位置已经下陷。
+  const original = a.b.onEvent;
+  a.b.onEvent = (type, h, t) => {
+    original(type, h, t);
+    if (type !== 'impact' || h.terrain !== 'ground') return;
+    near(h.y, a.b.ter.at(h.x));
+    assert(!debug.sweep(h.x, h.y, h.x - dir * 35, h.y - 8));
+    assert.equal(debug.sweep(h.x, h.y, h.x + dir * 35, h.y - 8).t, 0);
+  };
   flying(SA, a.b, a.s, a.o, 'cannon_giant', dir, x, y);
   Object.assign(a.b.shots[0], { vx: 0, vy: 300 });
   debug.step(0.15);
   const h = a.hits[0];
   assert.equal(h.terrain, 'ground');
-  near(h.y, a.b.ter.at(h.x));
+  assert(a.b.ter.at(h.x) > h.y);
   assert(a.damage.some(e => e.source === 'splash' && e.damage > 0));
-  assert(!debug.sweep(h.x, h.y, h.x - dir * 35, h.y - 8));
-  assert.equal(debug.sweep(h.x, h.y, h.x + dir * 35, h.y - 8).t, 0);
 }
 
 function run() {

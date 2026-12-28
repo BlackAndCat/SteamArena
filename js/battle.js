@@ -417,12 +417,14 @@ SA.Battle = (() => {
       drive: s.speed > 0 && canDrive(s), supply: s.supply > 0 }, B.t);
   }
 
-  function kill(s, reason) {
+  function kill(s, reason, failure) {
     if (s.dead) return;
     s.dead = true; s.reason = reason; s.failureAt = B.t;
     s.failureType = reason.includes(SA.Config.text("battle_fe1b451306a3")) || reason.includes(SA.Config.text("battle_9ffc666969e6")) ? 'overheat' : (reason.includes(SA.Config.text("battle_327b54d04f71")) ? 'dry' : null);
     s.fireHeldAtFailure = !!s.fireHeld; s.holdAtFailure = !!s.hold; s.ventAtFailure = !!s.vented;
     s.dir = 0; s.fireHeld = false;
+    // 冰水灌入由水花和实际下沉表现，不按锅炉炸裂喷汽，也不改变座舱耐久。
+    if (failure === 'ice') { s.failureType = failure; s.vx = 0; return; }
     // 翻车由着地冲击和尘土表现。直接判负，保留整车耐久，不额外喷汽或炸毁驾驶舱。
     if (s.submerged) { s.vx = 0; return; }
     if (s.events.tipped) { s.failureType = 'topple'; s.vx = 0; return; }
@@ -473,13 +475,16 @@ SA.Battle = (() => {
     }
     return { name: theme, len: W, crates: [{ x: 310 + Math.round(rnd() * 120), w: 48, h: 64, hp: 60 }, { x: 880 + Math.round(rnd() * 120), w: 48, h: 48, hp: 42 }], rocks: [{ x: 590, w: 64, h: 74 }, { x: 690, w: 64, h: 74 }], ...base };
   }
-  function makeTerrain(id) {
+  function makeTerrain(id, opts) {
+    // 实机与模拟都在建场时查原战役编号。序战、前六场和重打沿用旧场，试驾选车不受车型牵连。
+    const n = stageNumber(opts.stageKey);
+    const mount = ter => opts.openingDuel || n > 0 && n <= 6 || !SA.TerrainDamage ? ter : SA.TerrainDamage.attach(ter, emit);
     // 新场保留折点，不把浮点坐标截到最近像素。旧坡、泥地及货箱仍走原采样。
     const profile = SA.Terrain?.create(id, W / 2, GROUND);
     if (profile) {
       const ter = { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
       if (profile.def.relief) ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, isP, human: isHuman });
-      return ter;
+      return mount(ter);
     }
     const requested = id && typeof id === 'object' ? id : null;
     const generated = requested?.generated || requested?.theme || (typeof id === 'string' && id.startsWith('generated:') ? id.slice(10) : null);
@@ -493,12 +498,13 @@ SA.Battle = (() => {
     const crates = (def.props || def.crates || []).map(c => { const y1 = at(c.x); return { kind: c.kind || 'crate', x0: c.x - c.w / 2, x1: c.x + c.w / 2, y0: y1 - c.h, y1, hp: c.hp, max: c.hp, dead: false, shake: 0 }; });
     const rocks = (def.rocks || []).map(c => { const y1 = at(c.x); return { kind: 'rock', x0: c.x - c.w / 2, x1: c.x + c.w / 2, y0: y1 - c.h, y1, hard: true }; });
     const roofs = (def.roofs || []).map(c => ({ ...c, y: at((c.x0 + c.x1) / 2) - c.h }));
-    return { id: key, def, len, ground, mud: def.mud || [], surface: def.surface || null, traction: def.traction || null, upper: def.upper || [], ramps: def.ramps || [], roofs, rocks, flags: def.flags || [], bridge: !!def.bridge, tunnel: !!def.tunnel, highland: !!def.highland, dualHighland: !!def.dualHighland, crates, props: crates };
+    return mount({ id: key, def, len, ground, mud: def.mud || [], surface: def.surface || null, traction: def.traction || null, upper: def.upper || [], ramps: def.ramps || [], roofs, rocks, flags: def.flags || [], bridge: !!def.bridge, tunnel: !!def.tunnel, highland: !!def.highland, dualHighland: !!def.dualHighland, crates, props: crates });
   }
   const groundAt = (x) => B?.ter?.at ? B.ter.at(x) :
     (B?.ter && x >= 0 && x <= B.ter.len ? B.ter.ground[Math.round(x)] : GROUND);
   const upperAt = (x) => {
     const ter = B?.ter; if (!ter) return null;
+    if (ter.damage?.spans.length) return SA.TerrainDamage.upper(ter, x);
     const ramp = ter.ramps.find(r => x >= r.x0 && x <= r.x1);
     if (ramp) return groundAt(x) - ramp.h * (ramp.dir === -1 ? 1 - (x - ramp.x0) / Math.max(1, ramp.x1 - ramp.x0) : (x - ramp.x0) / Math.max(1, ramp.x1 - ramp.x0));
     const upper = ter.upper.find(r => x >= r.x0 && x <= r.x1);
@@ -644,6 +650,11 @@ SA.Battle = (() => {
     s.pivX = xc;
     s.yo = (s.yo || 0) + (want - GROUND - (s.yo || 0)) * Math.min(1, dt * T.SETTLE_HEIGHT_RESPONSE);
     const cs = Math.cos(Math.atan(s.kw)), py = GROUND + s.yo;
+    // 按车身这一刻的真实高度检查悬挂行程。刚炸空、还没落地的脚不受地热，也不给桥墩增加载荷。
+    if (B.ter.damage) {
+      const contacts = s.floorContacts = pts.filter(p => (p.r - py) * cs <= p.down + 0.01);
+      for (const p of contacts) p.load = 1 / contacts.length;
+    }
     s.gnd = {};
     for (const p of pts) if (p.key) (s.gnd[p.key] = s.gnd[p.key] || [0, 0])[p.i] = clamp((p.r - py) * cs, -p.up, p.down);
     if (s.tip) placeTipped(s);
@@ -924,7 +935,8 @@ SA.Battle = (() => {
   const lostGrip = s => offWheels(s) && !(s.tipAxis?.brace && s.support?.coverage > 0);
   // 坡度与刚体翻转共同构成姿态；平放坐标和世界坐标的正反变换共用同一角度与支点。
   const tiltOf = (s) => Math.atan(s.kw || 0) - (isP(s) ? 1 : -1) * (s.tipAxis?.sign ?? 1) * s.tip;
-  const poseOffset = (s) => (s.chassisId === 'biped' ? 24 * s.crouch - s.airHeight : 0) - s.tipLift;
+  const poseOffset = (s) => (s.chassisId === 'biped' ? 24 * s.crouch - s.airHeight : 0) - s.tipLift
+    + (s.immersion ? 380 * s.immersion ** 2 : 0);
   const pivY = (s) => GROUND + (s.yo || 0) + poseOffset(s);
   function toWorld(s, x, y) {
     const a = tiltOf(s);
@@ -1194,7 +1206,7 @@ SA.Battle = (() => {
     const dir = isP(s) ? 1 : -1;
     const wa = a + pitchOf(s) * Math.PI / 180;   // 炮管仰角（相对车身）+ 车身抬头 = 世界里的仰角
     const sh = { x: x0, y: y0, vx: dir * w.m.v * Math.cos(wa), vy: -w.m.v * Math.sin(wa), g: K.GRAVITY * w.m.g };
-    if (B.ter?.points) {
+    if (sweptTerrain()) {
       // 出膛通道只沿真实炮管，散布从炮口开始。长炮跨过一堵薄墙也要停在入射面。
       // 自车装配遮挡仍由 blockedList 处理；外部遮挡照常消耗热量、弹次和装填。
       const [px, py] = w.m.piv || [HALF, HALF];
@@ -1332,7 +1344,8 @@ SA.Battle = (() => {
     if (y > ter.at(x) + CONTACT_EPS) return { t: 0, x, y, result: 'ground', key: 'ground', inside: true };
     const points = ter.points, min = Math.min(x, x + dx) - r, max = Math.max(x, x + dx) + r;
     let best = Infinity, px, key;
-    for (let i = 0; i < points.length; i++) {
+    const first = ter.pixel ? clamp(Math.floor(min) - 1, 0, points.length - 1) : 0;
+    for (let i = first; i < points.length; i++) {
       const p = points[i], l = i ? p.x : -Infinity, h = points[i + 1]?.x ?? Infinity;
       if (l > max) break;
       if (h < min) continue;
@@ -1419,10 +1432,16 @@ SA.Battle = (() => {
     return best;
   }
 
+  // 双层桥与分段场共用连续碰撞。旧桥的下层折线独立于上层桥板，轮足仍沿原选路行驶。
+  const sweptTerrain = () => B.ter?.points || B.ter?.damage?.bed;
   // 等距时先地面、再掩体、最后车辆。只查遮蔽时不传目标；双方试射、出膛、实弹与爆风共用此路径。
   function sweep(x, y, X, Y, radius = 0, target = null, water = false, axes) {
     const ter = B.ter, dx = X - x, dy = Y - y;
-    let hit = groundSweep(ter, x, y, dx, dy, radius);
+    let hit = groundSweep(ter.damage?.bed || ter, x, y, dx, dy, radius);
+    if (ter.damage?.bed) {
+      const deck = SA.TerrainDamage.bridgeHit(ter, x, y, X, Y, radius, boxTime);
+      if (deck && (!hit || deck.t < hit.t - CONTACT_EPS)) hit = deck;
+    }
     // 顶岩只在弹道查询时镜像。出膛、上升、下落和爆风都取同一处最早交点，回报真实世界高度。
     if (ter.vault) {
       const roof = groundSweep(ter.vault, x, -y, dx, -dy, radius);
@@ -1430,12 +1449,16 @@ SA.Battle = (() => {
         hit = { ...roof, y: -roof.y, key: 'vault', result: { cover: { kind: 'vault', y1: -roof.y } } };
       }
     }
-    for (const cover of ter.solids) {
+    // 随机桥的旧货箱、岩石也占用桥孔。货箱原有的破坏和补给仍由 hitCrate 结算。
+    for (const cover of ter.solids || ter.damage?.bed?.solids || []) {
+      if (cover.dead) continue;
       const { x0, x1, y0, y1 } = cover;
       const t = boxTime(x, y, dx, dy, radius, x0, y0, x1, y1);
       if (!Number.isFinite(t) || (hit && t >= hit.t - CONTACT_EPS)) continue;
       const inside = !t && x > x0 + CONTACT_EPS && x < x1 - CONTACT_EPS && y > y0 + CONTACT_EPS && y < y1 - CONTACT_EPS;
-      hit = { t, x: clamp(x + t * dx, x0, x1), y: clamp(y + t * dy, y0, y1), result: { cover }, key: cover.key, inside };
+      const crate = ter.damage?.bed ? ter.crates.indexOf(cover) : -1;
+      const result = crate >= 0 ? { crate } : { cover };
+      hit = { t, x: clamp(x + t * dx, x0, x1), y: clamp(y + t * dy, y0, y1), result, key: cover.key || cover.kind, inside };
     }
     if (Array.isArray(target)) {
       // 仅本次扇面提供与目标同序的姿态。存活、挂件和受击格仍按当前状态查。
@@ -1448,7 +1471,13 @@ SA.Battle = (() => {
   // 先求本步弦离开硬射程圆的时刻，再取它与实体的最早交点。视图只在此结果上裁剪淡出尾迹。
   function flightContact(sh, x, y, X, Y, targets, axes) {
     if (sh.channel) return sh.channel;
-    const hit = sweep(x, y, X, Y, shotRadius(sh.weapon), targets, false, axes);
+    let hit = sweep(x, y, X, Y, shotRadius(sh.weapon), targets, false, axes);
+    // 单桥架在旧隧道上时保留顶盖原有的单向拦截。只看从上方落下的高抛炮弹。
+    if (B.ter.damage?.bed && sh.weapon?.arc === 'high' && Y > y) for (const roof of B.ter.roofs) {
+      const t = (roof.y - y) / (Y - y), px = x + (X - x) * t;
+      if (t < 0 || t > 1 || px < roof.x0 || px > roof.x1 || hit && hit.t <= t) continue;
+      hit = { t, x: px, y: roof.y, result: { terrainRoof: roof }, key: 'roof' };
+    }
     if (sh.range && (X - sh.originX) ** 2 + (Y - sh.originY) ** 2 > sh.range ** 2) {
       const dx = X - x, dy = Y - y, a = dx * dx + dy * dy;
       const u = x - sh.originX, v = y - sh.originY, b = u * dx + v * dy;
@@ -1459,7 +1488,7 @@ SA.Battle = (() => {
   }
 
   function advance(sh, def, dt) {
-    if (B.ter?.points) {
+    if (sweptTerrain()) {
       const air = B.ter.works?.climate;
       const flow = air?.active && air.flight(sh, dt);
       const x = flow ? flow.x : sh.x + sh.vx * dt, y = flow ? flow.y : sh.y + sh.vy * dt + sh.g * dt * dt / 2;
@@ -1476,7 +1505,8 @@ SA.Battle = (() => {
       }
       // 拉远看高抛或转场时视口会变化。分段场地按本局已经展开的实际场界清理远弹，
       // 保留原有的横向余量，预览、模拟和实机不因取景不同而提前丢掉同一发炮弹。
-      if (sh.y > B.ter.shotBottom || sh.x < B.bounds.left - 800 || sh.x > B.bounds.right + 800) return 'out';
+      if (sh.y > (B.ter.shotBottom ?? H + 100) || sh.x < (B.bounds?.left ?? 0) - 800 ||
+          sh.x > (B.bounds?.right ?? B.ter.len) + 800) return 'out';
       return null;
     }
     // 匀加速位移与 solve 的解析抛物线一致，避免高抛长航时累积半帧重力误差。
@@ -1569,7 +1599,7 @@ SA.Battle = (() => {
   // 先查外挂装甲再查主体。只浇到第一座锅炉，已熄火的炉也会挡住后炉。
   function traceWater(s, o, w, deg, jitter) {
     const sh = launch(s, w, deg, jitter), { x, y, vx, vy } = sh, pts = [[x, y]];
-    if (B.ter?.points) {
+    if (sweptTerrain()) {
       const X = x + w.m.range * vx / w.m.v, Y = y + w.m.range * vy / w.m.v;
       const touch = sh.channel || sweep(x, y, X, Y, shotRadius(w.m), projectileTargets(s, o, w.m), true);
       const end = touch ? [touch.x, touch.y] : [X, Y];
@@ -1602,19 +1632,19 @@ SA.Battle = (() => {
   // 只返回开发侧需要的遮挡身份，不把墙体当成车辆模块，也不触发任何玩家提示。
   function prediction(pts, end, contact) {
     const res = contact?.result;
-    const blocked = res?.cover ? 'cover' : res === 'ground' ? 'hill' : null;
+    const blocked = res?.cover || res?.terrainRoof ? 'cover' : res?.crate != null ? 'crate' : res === 'ground' ? 'hill' : null;
     return { pts, end, hit: res?.layer ? res : null, blocked, blocker: blocked && contact.key, contact };
   }
 
   function predict(s, o, w, deg, jitter = 0, sample = true) {
     if (w.m.quenchTime) return traceWater(s, o, w, deg, jitter);
     const sh = { ...launch(s, w, deg, jitter), from: s };
-    if (B.ter?.points) sh.targets = projectileTargets(s, o, w.m);
+    if (sweptTerrain()) sh.targets = projectileTargets(s, o, w.m);
     const startX = sh.x, startY = sh.y;
     const pts = [];
     for (let i = 0; i < T.PREVIEW_STEPS; i++) {
       const res = advance(sh, o, T.PREVIEW_STEP);
-      if (B.ter?.points && res) {
+      if (res && sweptTerrain()) {
         const end = [sh.x, sh.y];
         pts.push(end);
         return prediction(pts, end, sh.contact);
@@ -1631,7 +1661,7 @@ SA.Battle = (() => {
   // 视觉事件总线：战斗逻辑提交事件，画面层负责画出粒子和飘字。
   function emit(type, data = {}) {
     // 诊断只订阅战斗事实，不记录粒子、飘字等高频表现。普通模拟和真人对局均不安装回调。
-    if (B.onEvent && (type === 'terrain' || type === 'fire' || type === 'impact' || type === 'ricochet' || type === 'ram' || type === 'hit' || type === 'break' || type === 'final' || type === 'frame' || type === 'flatten' || type === 'nearMiss' || type === 'salvo' || type === 'ovation' || type === 'boss_shield_hit' || type === 'boss_shield_break' || type === 'boss_collapse' || type === 'vent_burst' || type === 'surge_burst' || type === 'giantFinisher'))
+    if (B.onEvent && (type === 'terrain' || type === 'terrainDamage' || type === 'fire' || type === 'impact' || type === 'ricochet' || type === 'ram' || type === 'hit' || type === 'break' || type === 'final' || type === 'frame' || type === 'flatten' || type === 'nearMiss' || type === 'salvo' || type === 'ovation' || type === 'boss_shield_hit' || type === 'boss_shield_break' || type === 'boss_collapse' || type === 'vent_burst' || type === 'surge_burst' || type === 'giantFinisher'))
       B.onEvent(type, data, B.t);
     if (type === 'part' || type === 'text') { if (!B.headless && view) view.emit(type, data); return; }
     if (type === 'boom') {
@@ -1865,7 +1895,7 @@ SA.Battle = (() => {
     });
     // 微小扣血保留精度与账本，但不发出四舍五入为 0 的伤害数字。
     const rounded = Math.round(dmg), textX = x + fxRnd(-9, 9);
-    if (rounded > 0) emit('text', { str: String(rounded), x: textX, y: y - 18, col: imp.layer === 'side' ? P.magenta : P.white,
+    if (rounded > 0 && imp.source !== 'terrain') emit('text', { str: String(rounded), x: textX, y: y - 18, col: imp.layer === 'side' ? P.magenta : P.white,
       targetP: isP(def), r: imp.r, c: imp.c, strike: imp.strike || 0 });
     for (let i = 0; i < 6; i++) emit('part', { type: 'spark', x: x, y: y + 6, vx: fxRnd(-130, 130), vy: fxRnd(-160, 0), life: fxRnd(0.15, 0.35), col: undefined });
     if (cell.id === 'biped' ? (def.bipedLegDead && def.bipedHipDead) : cell.hp <= 0) {
@@ -2095,12 +2125,15 @@ SA.Battle = (() => {
 
   // 受阻的每一发只产生一个弹着。墙根与墙顶的接触点由规则层确定，碎屑方向交给画面。
   function terrainImpact(from, id, contact, big, nearMiss) {
-    const { x, y, key, result } = contact, wall = result.cover;
+    const { x, y, key, result } = contact, wall = result.cover || B.ter.crates[result.crate];
+    const debris = !wall && !contact.inside && SA.TerrainDamage?.material(B.ter, x);
     from.events.terrainBlock++;
     B.ter.works?.impact(from, id, contact);
     const face = wall ? (x === wall.x0 ? -1 : x === wall.x1 ? 1 : 0) : 0;
     emit('impact', { x, y, big: !!big, p: isP(from), terrain: wall?.kind || 'ground', blocker: key,
-      face, inside: !!contact.inside, w: id, ...(nearMiss ? { nearMiss: true } : {}) });
+      face, debris, inside: !!contact.inside, w: id, ...(nearMiss ? { nearMiss: true } : {}) });
+    if (wall?.post) SA.TerrainDamage.strike(B.ter, id, wall, x);
+    else if (!wall && !contact.inside) SA.TerrainDamage?.impact(B.ter, id, x);
   }
 
   // 墙面与地面的爆风沿原武器伤害、衰减和敌我关系结算。射入实体内部的爆点在调用端截住。
@@ -2127,12 +2160,12 @@ SA.Battle = (() => {
   // 同层与外露侧挂沿用原衰减。下层完全遮住时范围伤害减半，部分覆盖按宽度折算，同一列不重复减免。
   function splashTargets(sh, first, shield) {
     const def = sh.to, splash = sh.weapon.splash, targets = [];
-    const [x, y] = B.ter?.points ? [sh.x, sh.y] : modCenter(def, first.layer, first.r, first.c);
+    const [x, y] = sweptTerrain() || !first.layer ? [sh.x, sh.y] : modCenter(def, first.layer, first.r, first.c);
     SA.V.each(def.v, (cell, r, c, layer) => {
       if (!alive(cell) || (B.trial?.arenaShow && layer === 'side') || (r === first.r && c === first.c && layer === first.layer)) return;
       const [cx, cy] = modCenter(def, layer, r, c);
       const k = (1 - Math.hypot(cx - x, cy - y) / splash.r) * splash.k;
-      if (!(k > 0) || (B.ter?.points && sweep(x, y, cx, cy))) return;
+      if (!(k > 0) || (sweptTerrain() && sweep(x, y, cx, cy))) return;
       let cover = 0;
       if (shield && layer === 'body' && r > first.hitR) {
         const width = SA.fp(cell.id).w;
@@ -2430,7 +2463,8 @@ SA.Battle = (() => {
     s.rock = Math.max(0, s.rock - dt * T.ROCK_DECAY);
     // 最高速度 = 底盘速度 × 动力比（锅炉富余可按 K.SPEED_BOOST 超速）
     // 地形：泥地减速、上坡慢下坡快
-    const tk = s.airDuration > 0 ? { top: 1, acc: 1, brake: 1, grip: 1 } : terrainK(s, dir || Math.sign(s.vx));
+    const road = s.airDuration > 0 ? { top: 1, acc: 1, brake: 1, grip: 1 } : terrainK(s, dir || Math.sign(s.vx));
+    const tk = B.ter?.damage && !s.airDuration ? SA.TerrainDamage.road(B.ter, s, road) : road;
     const top = dir * s.speed * (s.speedMul || 0) * tk.top * s.statMultipliers.speed;
     const k = clamp(Math.sqrt(T.MASS_ACCEL_FACTOR / s.mass), T.MASS_ACCEL_MIN, T.MASS_ACCEL_MAX);
     const braking = s.vx !== 0 && (top === 0 || Math.sign(top) !== Math.sign(s.vx) || Math.abs(top) < Math.abs(s.vx));
@@ -3206,7 +3240,7 @@ SA.Battle = (() => {
           cell.workPhase = age < 1 ? age : 0;
           if (cell.loadedMine && age >= 0.55) {
             const [x,y] = toWorld(s, cellX(s,c) + (isP(s) ? -16 : C + 16), cellY(r,s) + 33);
-            B.mines.push({x, y, vy: 0, from: s, life: 15, damage: m.mineDamage});
+            B.mines.push({x, y, vy: 0, from: s, life: 15, damage: m.mineDamage, routeLayer: s.routeLayer});
             cell.loadedMine = false; effect(s, cell.id, 'fire');
           }
           break;
@@ -3230,6 +3264,7 @@ SA.Battle = (() => {
       s.occ = SA.V.occ(s.v, 'body'); s.occS = SA.V.occ(s.v, 'side');
       s.supported = SA.V.supportedCells(s.v, s.occ);
       s.dead = false; s.reason = ''; s.failureType = null; s.failureAt = null;
+      s.submerged = false; s.immersion = 0; s.nextScald = 0;
       s.dir = 0; s.vx = 0; s.heat = 0; s.water = 0; s.effects = {};
       s.timers = {}; s.reloadTotals = {}; s.tether = null; s.punch = {}; s.punchT = {};
       s.events = { fire: 0, hit: 0, ricochet: 0, chargedHit: 0, ram: 0, kick: 0, knock: 0, terrainBlock: 0, highHit: 0, downhillRam: 0, destroyed: 0 };
@@ -3280,7 +3315,9 @@ SA.Battle = (() => {
     if (B.streams.length) compact(B.streams, v => v.life > 0);
     for (const mine of B.mines) {
       mine.life -= dt;
-      const ground = groundAt(mine.x) - 8;
+      // 按投放瞬间的路线落雷，断梁上的雷跟梁下落，桥下的雷不能隔着桥板引爆。
+      const deck = B.ter.damage?.bed && mine.routeLayer ? upperAt(mine.x) : null;
+      const ground = (deck ?? groundAt(mine.x)) - 8;
       mine.vy += K.GRAVITY * dt;
       mine.y = Math.min(ground, mine.y + mine.vy * dt);
       const def = targetVehicle(mine.from);
@@ -3290,10 +3327,12 @@ SA.Battle = (() => {
         const o = def.occ[r][c];
         if (!o || !alive(o.cell) || M[o.cell.id].layer !== 'chassis') continue;
         if (Math.abs(mine.x - cellX(def, c) - HALF) > HALF + 8) continue;
-        if (B.ter?.points && sweep(mine.x, mine.y, ...modCenter(def, 'body', o.r, o.c))) continue;
+        if (B.ter.damage?.bed && Math.abs(surfaceAt(def, mine.x) - ground - 8) > 12) continue;
+        if (sweptTerrain() && sweep(mine.x, mine.y, ...modCenter(def, 'body', o.r, o.c))) continue;
         const hit = {layer:'body', r:o.r, c:o.c, hitR:r, source:'blast', sourceId:'mine_layer'};
         damage(def, mine.from, hit, SA.armorCut(SA.mod(o.cell), mine.damage));
         effect(mine.from, 'mine_layer', 'hit');
+        if (deck == null) SA.TerrainDamage?.impact(B.ter, 'mine_layer', mine.x);
         emit('boom', {x:mine.x, y:mine.y, n:16});
         mine.life = 0;
         break;
@@ -3782,6 +3821,17 @@ SA.Battle = (() => {
   function lineBlock(s, o, w, pt, deg) {
     const ray = predict(s, o, w, deg, 0, false);
     return ray.blocked && (pt[0] - ray.end[0]) * (isP(s) ? 1 : -1) >= -CONTACT_EPS ? ray.contact : null;
+  }
+
+  // 仅接近冰洞和热渣时试算当前射位。装填期间仍保留射位，没射角、射程不足或打在墙上则放行。
+  function terrainFireLine(s) {
+    const o = targetVehicle(s), pt = o && aiAimPoint(s, o);
+    if (!pt || !s.drivers) return false;
+    return s.weapons.some(w => {
+      if (w.blocked || !alive(w.cell) || w.m.quenchTime || w.m.tether) return false;
+      const a = aimAngle(s, w, ...pt);
+      return a.reach && !a.over && !a.behind && !!predict(s, o, w, a.a, 0, false).hit;
+    });
   }
 
   // 不读下一发偏弹。先验现有高抛，再看其他已装好的枪炮能否打到真正露出的部件。
@@ -4976,6 +5026,7 @@ SA.Battle = (() => {
     if (B.e) B.e.kickCooldown = Math.max(0, B.e.kickCooldown - dt);
     if (B.ter) for (const c of B.ter.crates) { c.shake = Math.max(0, c.shake - dt); c.touch = Math.max(0, (c.touch || 0) - dt); }
     const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
+    const terrainRevision = B.ter.damage?.revision;
     if (B.p.isAI) ai(B.p, targetVehicle(B.p), dt);
     else {
       if (!B.p.dead) B.p.dir = (B.keys.right ? 1 : 0) - (B.keys.left ? 1 : 0);
@@ -5002,8 +5053,12 @@ SA.Battle = (() => {
     }
     if (!B.opening && !whiteFlag && !B.gunLesson) for (const enemy of enemies) if (!enemy.dead) ai(enemy, targetVehicle(enemy), dt);
     // 只让实战驾驶员响应危险区。录制输入和玩家油门始终优先。
-    if (B.ter?.works && !B.replayDriver && !whiteFlag) for (const side of [...allies, ...enemies])
-      if (!isHuman(side) && !side.dead && canDrive(side)) B.ter.works.steer(side);
+    const d = B.ter?.damage, avoid = d && (d.danger.length || d.vents.some(v => v.life > 0));
+    if ((B.ter?.works || avoid) && !B.replayDriver && !whiteFlag) for (const side of [...allies, ...enemies]) {
+      if (isHuman(side) || side.dead || !canDrive(side)) continue;
+      if (avoid) SA.TerrainDamage.steer(B.ter, side, terrainFireLine);
+      B.ter.works?.steer(side);
+    }
     // 先刷新白雾分布，再统一结算热循环、散布与绳索。
     updateMists(dt);
     for (const side of allies) { side.tetherPullVx = 0; side.tetherDragShare = 0; }
@@ -5056,6 +5111,7 @@ SA.Battle = (() => {
     }
     arenaCorner(dt);
     fieldGear(dt);
+    if (B.ter?.damage) SA.TerrainDamage.step(B, dt, { modBox, damage, kill, sweep: sweptTerrain() && sweep });
     // 进化评分只保存时间摘要，不保存逐帧录像；同一帧由双方共享一份距离统计。
     if (B.metrics && B.e) {
       const distance = Math.abs(frontEdge(B.e) - frontEdge(B.p));
@@ -5083,7 +5139,7 @@ SA.Battle = (() => {
       }
       for (let i = 0; i < n && !sh.done; i++) {
         const res = advance(sh, sh.to, dt / n);
-        if (res === 'range' || (!B.ter?.points && sh.range && Math.hypot(sh.x - sh.originX, sh.y - sh.originY) > sh.range)) {
+        if (res === 'range' || (!sweptTerrain() && sh.range && Math.hypot(sh.x - sh.originX, sh.y - sh.originY) > sh.range)) {
           spawnHeatMist(sh, sh.x, sh.y, false);
           sh.done = true; continue;
         }
@@ -5092,23 +5148,28 @@ SA.Battle = (() => {
           continue;
         }
         sh.done = true;
-        if (res.cover || (res === 'ground' && B.ter?.points)) {
-          terrainImpact(sh.from, sh.weaponCell.id, sh.contact, sh.big, sh.nearMiss);
+        if (res.cover || (res === 'ground' && sweptTerrain())) {
           if (!sh.contact.inside) {
             spawnHeatMist(sh, sh.x, sh.y, false);
             if (sh.weapon.splash) terrainSplash(sh);
           }
+          // 本发爆风按命中时的坡面遮挡。下一发（包括同帧后续弹）才读到新坑底。
+          terrainImpact(sh.from, sh.weaponCell.id, sh.contact, sh.big, sh.nearMiss);
         } else if (res.terrainRoof || res.terrainRock) {
           spawnHeatMist(sh, sh.x, sh.y, false);
           sh.from.events.terrainBlock++;
+          SA.TerrainDamage?.strike(B.ter, sh.weaponCell.id, res.terrainRoof || res.terrainRock, sh.x);
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), terrain: res.terrainRoof ? 'roof' : 'rock', w: sh.weaponCell.id });
         } else if (res === 'ground') {
           spawnHeatMist(sh, sh.x, groundAt(sh.x) - 10, false);
           sh.from.events.terrainBlock++;
           const gy = groundAt(sh.x);
-          for (let k = 0; k < 6; k++) emit('part', { type: 'dust', x: sh.x, y: gy, vx: fxRnd(-75, 75), vy: fxRnd(-100, -30), life: fxRnd(0.3, 0.6), col: undefined });
-          if (sh.big) emit('part', { type: 'smoke', x: sh.x, y: gy - 6, vx: 0, vy: -30, life: 0.8, col: undefined });
-          emit('impact', { x: sh.x, y: gy, big: !!sh.big, p: isP(sh.from), w: sh.weaponCell.id, ...(sh.nearMiss ? { nearMiss: true } : {}) });
+          const debris = SA.TerrainDamage?.impact(B.ter, sh.weaponCell.id, sh.x);
+          if (!debris) {
+            for (let k = 0; k < 6; k++) emit('part', { type: 'dust', x: sh.x, y: gy, vx: fxRnd(-75, 75), vy: fxRnd(-100, -30), life: fxRnd(0.3, 0.6), col: undefined });
+            if (sh.big) emit('part', { type: 'smoke', x: sh.x, y: gy - 6, vx: 0, vy: -30, life: 0.8, col: undefined });
+          }
+          emit('impact', { x: sh.x, y: gy, big: !!sh.big, p: isP(sh.from), debris, w: sh.weaponCell.id, ...(sh.nearMiss ? { nearMiss: true } : {}) });
         } else if (res.crate != null) {
           spawnHeatMist(sh, sh.x, sh.y, false);
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), crate: true });
@@ -5172,6 +5233,10 @@ SA.Battle = (() => {
       if (sh.trail.length > 5) sh.trail.shift();
     }
     compact(B.shots, s => !s.done);
+    // 炮击和塌方发生在常规悬挂更新之后。只在轮廓变化的帧重算接地，零步长不重复走步或下沉。
+    if (terrainRevision !== B.ter.damage?.revision) {
+      for (const s of [...allies, ...enemies]) if (!s.dead) settle(s, 0);
+    }
     if (B.p.crushed) dropLooseFrames(B.p);
     if (B.e?.crushed) dropLooseFrames(B.e);
 
@@ -5316,7 +5381,7 @@ SA.Battle = (() => {
     const primaryVehicle = vehicleOf(allyEntries[0]), primaryEnemy = vehicleOf(enemyEntries[0]);
     const pShift = frontShift(primaryVehicle), eShift = frontShift(primaryEnemy);
     const enemyStats = SA.StageCars.statMultipliers(opts.statMultipliers);
-    B = { opts, pShift, eShift, losses: [], bounds: opts.bounds || null, ter: makeTerrain(scenario.terrain), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+    B = { opts, pShift, eShift, losses: [], bounds: opts.bounds || null, ter: makeTerrain(scenario.terrain, opts), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
       allies: [], enemies: [],
       speed: view ? view.gameSpeed() : 1, keys: { left: false, right: false, fire: false, crouch: false, jump: false }, cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null };
     B.challenge = scenario.mode ? { mode: scenario.mode, respawnDelay: opts.respawnDelay || 4, respawns: 0, limit: opts.respawnLimit ?? 1, breakthrough: false, flag: { p: 0, e: 0 } } : null;
@@ -5518,7 +5583,7 @@ SA.Battle = (() => {
     const scenario = challengeEntries(o, vehicleOf, o.p, o.e);
     const allyEntries = scenario.allies, enemyEntries = scenario.enemies;
     const pS = frontShift(vehicleOf(allyEntries[0])), eS = frontShift(vehicleOf(enemyEntries[0]));
-    B = { headless: true, mirror: !!o.mirror, opts: { mode: 'sim', openingAim: o.openingAim }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(scenario.terrain), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
+    B = { headless: true, mirror: !!o.mirror, opts: { mode: 'sim', openingAim: o.openingAim }, pShift: pS, bounds: o.bounds || null, ter: makeTerrain(scenario.terrain, o), t: 0, shots: [], mines: [], streams: [], mists: [], parts: [], texts: [], shake: 0, aim: null, ending: 0, done: false, hudT: 0, ramCd: 0, contact: false,
       allies: [], enemies: [],
       telemetry: o.telemetry ? { p: { distance: 0, speedIntegral: 0 }, e: { distance: 0, speedIntegral: 0 }, seconds: 0 } : null,
       metrics: { distanceSum: 0, samples: 0, nearTime: 0, farTime: 0, noEngageTime: 0 },

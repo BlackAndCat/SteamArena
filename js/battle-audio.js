@@ -722,7 +722,19 @@ SA.BattleAudio = (() => {
           snd(sound, d.x, 0.82, 0, d.action === 'fall' ? 0.82 : 1);
           break;
         }
-        case 'impact': impact(d); break;
+        case 'terrainDamage': {
+          // 挖土沿用本发落点声。失稳、坠地和管网泄压均只响应一次实际状态变化。
+          if (d.action === 'dig') break;
+          const sound = d.action === 'steam' ? 'steam.hiss' : d.action === 'gas' ? 'boom.big'
+            : d.action === 'collapse' || d.action === 'sink' ? 'impact.fall'
+            : d.kind === 'girder' ? 'crush.machine' : 'crush.rock';
+          snd(sound, d.x, 0.86, 0.12, d.action === 'collapse' ? 0.76 : 1);
+          break;
+        }
+        case 'impact':
+          if (d.debris === 'bedrock') snd('trial.steel.glance', d.x, 0.58, 0.06, 1.14);
+          else impact(d);
+          break;
         case 'pierce':
           if (!effect('flight.pierce', d.x, d.broken ? 1 : 0.68, 0.065))
             snd(field ? contact + 'split' : 'trial.split', d.x, d.broken ? 1 : 0.68, 0, d.broken ? 0.93 : 1.1);

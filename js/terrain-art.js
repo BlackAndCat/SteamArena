@@ -598,6 +598,22 @@ SA.TerrainArt = (() => {
     }
   }
 
+  // 局部垮塌只重画断跨。沿用原桥的铆钉、横梁节距和支柱坐标，梁腹随两端实际落差倾斜。
+  function brokenDeck(g, ter, l, r, high, low) {
+    const w = r - l, img = g.createImageData(w, low - high), D = img.data;
+    const put = (x, y, color) => {
+      if (y < high || y >= low) return;
+      const i = ((y - high) * w + x) * 4, c = rgb(color);
+      D[i] = c[0]; D[i + 1] = c[1]; D[i + 2] = c[2]; D[i + 3] = 255;
+    };
+    for (let x = l; x < r; x++) {
+      const u = Math.round(x - ter.x0), top = Math.round(ter.at(x));
+      const left = x - u % 96, k = u % 96 / 96, h = ter.at(left) * (1 - k) + ter.at(left + 96) * k;
+      deckColumn(x - l, u, top, Math.min(low, top + 174), put, ter.id === 'railway', Math.round(Math.max(top - 7, h)));
+    }
+    g.putImageData(img, 6, 0);
+  }
+
   function profileTiles(ground, len, H, o = {}, tw = 1280) {
     const gy = (x) => ground[Math.max(0, Math.min(len, x))];
     const within = (list, x) => (list || []).find(r => x >= r.x0 && x <= r.x1);
@@ -703,16 +719,20 @@ SA.TerrainArt = (() => {
 
   // ---------- 阶段 4 维多利亚工业像素地形（高架、斜坡、山体隧道、巨石、飘动战旗、雪地、单桥界桩）----------
   // 立体高架 / 单桥：受光钢轨顶面 + 铆钉大梁 + 镂空 X 铁桁架 + 红砖桥墩（下层平地通透可见）
-  function viaduct(g, upper, groundAt, GROUND) {
+  function viaduct(g, upper, groundAt, GROUND, spansNow) {
     const x0 = Math.round(upper.x0), x1 = Math.round(upper.x1), w = x1 - x0;
     if (w <= 0) return;
-    const y = Math.round(groundAt((x0 + x1) / 2) - upper.h);
+    const top = Math.round(groundAt((x0 + x1) / 2) - upper.h);
     const R = (x, yy, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, yy, ww, hh); };
     // 1. 砖砌桥墩（两端 + 每 ~180px 一根，落到地面以下 2px）
     const spans = Math.max(1, Math.round(w / 180));
-    for (let i = 0; i <= spans; i++) {
+    for (let i = 0; i <= spans && !upper.beam; i++) {
+      const post = spansNow && (i ? spansNow[i - 1].b : spansNow[0].a);
+      if (post && !post.hp) continue;
+      // 单桥模式叠加坡地时，每个墩顶和墩脚分别读取自己的标高。
+      const y = post ? Math.round(post.y) : top;
       const px = Math.round(x0 + (w - 14) * (i / spans));
-      const floor = Math.round(groundAt(px + 7));
+      const floor = Math.round(post?.floor ?? groundAt(px + 7));
       const ph = Math.max(0, floor - (y + 10));
       if (ph <= 0) continue;
       R(px - 1, y + 10, 16, ph + 2, BRK[0]);
@@ -727,7 +747,18 @@ SA.TerrainArt = (() => {
       R(px - 2, y + 9, 18, 3, CAP[0]);
       R(px - 1, y + 9, 16, 1, CAP[2]);
     }
+    // 断墩后的每跨共用原梁的绘法。只剪切梁面，保留下层的竖直桥墩。
+    if (spansNow) {
+      for (const { a, b, x0, x1 } of spansNow) {
+        const slope = (b.y - a.y) / (x1 - x0);
+        g.save(); g.transform(1, slope, 0, 1, 0, a.y - slope * x0);
+        viaduct(g, { x0, x1, h: 0, beam: true }, () => 0, upper.h);
+        g.restore();
+      }
+      return;
+    }
     // 2. 桥下通透 X 型铁桁架（仅高 18px，不挡下层走车视线）
+    const y = top;
     const trussH = Math.min(20, Math.max(10, GROUND - y - 12));
     const step = 24;
     R(x0, y + 9 + trussH, w, 3, IRN[0]);
@@ -1272,5 +1303,5 @@ SA.TerrainArt = (() => {
     return { step, draw, rims };
   }
 
-  return { layer, crate, rubble, profileTiles, roadTraces, solid, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
+  return { layer, crate, rubble, profileTiles, brokenDeck, roadTraces, solid, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
 })();

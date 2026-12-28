@@ -1,0 +1,582 @@
+// 本局地层。纵轴向下，深度从开战时的地表量起，绝不从上一次的坑底重新量。
+// 只在真实弹着、承重和战斗步中写入。预瞄、试射、接地和绘制都读同一份轮廓。
+window.SA = window.SA || {};
+SA.TerrainDamage = (() => {
+  const G = 2 * SA.K.CELL;
+
+  // 图纸的床层区间用大格，实际接地、弹着和机关使用世界像素。厚冰与薄冰的面材相同。
+  function bedAt(ter, x) {
+    const u = (x - ter.x0) / G;
+    return ter.def.beds?.find(b => u >= b.l && u < b.r)?.kind;
+  }
+
+  // 旧场的坡是逐像素高度，泥带和积雪只在原配置区间内生效。保留原图，不向共享配置写回。
+  function surface(ter, x) {
+    if (ter.materialAt) return ter.materialAt(x);
+    if (ter.mud.some(([a, b]) => x >= a && x <= b)) return ter.id?.endsWith('snow') ? 'snow' : 'mud';
+    if (ter.id === 'yard' || ter.bridge) return 'stone';
+    return 'dirt';
+  }
+
+  // 材质决定露出的下层。厂房两种管道各有独立阀段，炸开一处不会把整条管道反复点燃。
+  function geology(ter, x, skin, bed) {
+    if (skin === 'ice') return !ter.def.beds || bed === 'ice' ? 'deep' : 'frozen';
+    // 潮滩只和海水连通。退潮时露湿沙，坑中是否有水也只读同一条潮线。
+    if (bed === 'sand') return 'sand';
+    if (ter.id === 'mine' && skin !== 'mud' && Math.abs(x - ter.def.hills[0].x) <= ter.def.hills[0].w / 2) return 'slag';
+    if (ter.highland || ter.dualHighland || ter.id === 'quarry' || ter.id === 'ridge') return 'rock';
+    if (skin === 'stone') {
+      // 裂解厂普通地板下有管道。集液槽、烟道和定时喷口各有自己的效果，留出喷柱的半宽。
+      if (ter.id === 'retort') {
+        if (ter.works.climate.zones.some(z => x >= z.x0 - 10 && x <= z.x1 + 10)) return 'rock';
+      } else if (bed !== 'marble' && (ter.def.relief || ter.bridge)) return 'rock';
+      return Math.floor(x / 144) % 2 ? 'gas' : 'steam';
+    }
+    return 'water';
+  }
+
+  // 用原折点划分地基，再按一个足掌以上的间距细分。不随命中次数追加折点或保存弹着历史。
+  // 未挖动的区段不加入实时折线，避免平地多出的假支点干扰脚掌选点和履带载荷。
+  function prepare(ter) {
+    const d = ter.damage, grid = d.grid = [];
+    const anchors = ter.points ? [ter.bounds.left, ...ter.points.map(p => p.x), ter.bounds.right] : [0, ter.len];
+    if (ter.ground) d.original = ter.ground.slice();
+    function add(x, fixed) {
+      const skin = surface(ter, x), bed = bedAt(ter, x), layer = geology(ter, x, skin, bed);
+      const base = ter.points ? ter.at(x) : d.original[Math.round(x)];
+      const hard = skin === 'stone' || layer === 'slag';
+      const limit = skin === 'ice' ? 24 : hard ? 28 : 32;
+      const reveal = layer === 'deep' ? 9 : skin === 'marsh' ? 5 : skin === 'mud' ? 11 : hard ? 15 : 18;
+      grid.push({ x, fixed, skin, bed, base, origin: base, layer, limit, reveal, depth: 0, settled: 0, char: false });
+    }
+    add(anchors[0], true);
+    for (let i = 1; i < anchors.length; i++) {
+      const a = anchors[i - 1], b = anchors[i], n = Math.max(1, Math.round((b - a) / 16));
+      for (let j = 1; j < n; j++) add(a + (b - a) * j / n, false);
+      add(b, true);
+    }
+    // 让未展开的相邻平路仍接在原高度。承重点保留地脚，不能隔着货箱打穿水管，
+    // 也不能从桥孔一侧掏空仍在承重的桥墩。掩体或墩脚倒下以后再放开这几列。
+    for (const p of grid) {
+      if (p === grid[0] || p === grid.at(-1) || ter.rocks.some(c => c.x0 <= p.x + 8 && c.x1 >= p.x - 8)) p.limit = 0;
+      p.footing = (ter.solids || ter.crates).find(c => !c.role && c.y1 >= p.base - 1 && c.x0 <= p.x + 8 && c.x1 >= p.x - 8);
+      if (d.spans.length) p.pier = d.posts.find(q => q.kind === 'pier' && Math.abs(p.x - q.x) <= 15);
+    }
+    if (ter.points) {
+      // 悬空截面保留图纸给定的离地高度。卷扬门另由机关管理，不参与这里的随地移动。
+      for (const c of ter.solids) if (!c.role) c.clearance = ter.at((c.x0 + c.x1) / 2) - c.y1;
+      const old = ter.materialAt;
+      ter.materialAt = x => {
+        const p = sample(d, x);
+        if (!p) return old(x);
+        if (p.rubble) return 'stone';
+        if (p.layer === 'water' && ter.works?.water.depth(x) > 0) return old(x);
+        if (p.exposed && p.layer === 'water') return 'marsh';
+        if (p.depth > 5 && p.layer === 'water') return 'mud';
+        return p.char ? 'dirt' : old(x);
+      };
+    }
+  }
+
+  // 列按真实横坐标查找。陡坡原折点和窄沟可能小于普通列宽。
+  function sample(d, x) {
+    const grid = d.grid;
+    if (!grid || x < grid[0].x || x > grid.at(-1).x) return null;
+    let l = 0, r = grid.length - 1;
+    while (l + 1 < r) {
+      const i = (l + r) >> 1;
+      if (grid[i].x <= x) l = i;
+      else r = i;
+    }
+    return x - grid[l].x < grid[r].x - x ? grid[l] : grid[r];
+  }
+
+  // 从两侧向坑心限坡。连爆也只能在原坡和可爬坡中取较陡者，不能把旧坡重新抬高。
+  // 折点数组由地形查询闭包持有，必须原地更新。扫掠所用的法线和最高点同时重算。
+  function rebuild(ter, force = false) {
+    const d = ter.damage, grid = d.grid;
+    // 斜坡上的墙基不能把沉降坡度再叠到原坡上。碎石先从高处回填，保留窄沟原有的陡边，
+    // 再按这条新地基给炮坑限坡。只在岩肩、桥头或城垛实际塌落的帧做这次回填。
+    if (force && d.posts.some(p => p.members && p.fall)) {
+      const settle = (p, edge) => {
+        const rise = Math.max(Math.abs(p.origin - edge.origin), Math.abs(p.x - edge.x) * 0.42);
+        p.base = Math.min(p.base, edge.base + rise);
+      };
+      for (let i = 1; i < grid.length; i++) settle(grid[i], grid[i - 1]);
+      for (let i = grid.length - 2; i >= 0; i--) settle(grid[i], grid[i + 1]);
+    }
+    const grade = (a, b) => Math.max(Math.abs(a.base - b.base), (b.x - a.x) * 0.29);
+    for (let i = 1; i < grid.length; i++) {
+      const a = grid[i - 1], b = grid[i];
+      b.depth = Math.min(b.depth, a.base + a.depth + grade(a, b) - b.base);
+    }
+    for (let i = grid.length - 2; i >= 0; i--) {
+      const a = grid[i], b = grid[i + 1];
+      a.depth = Math.min(a.depth, b.base + b.depth + grade(a, b) - a.base);
+    }
+    // 贴墙和旧陡坡的深度可能先增大、又被限坡还原。轮廓没变时不丢弃脚点和画面缓存。
+    let changed = force;
+    for (const p of grid) {
+      p.depth = p.depth < 1e-6 ? 0 : p.depth;
+      if (Math.abs(p.depth - p.settled) < 1e-6) p.depth = p.settled;
+      else { changed = true; p.settled = p.depth; }
+    }
+    if (!changed) return false;
+    const line = ter.points ? ter : null;
+    if (line) { line.points.length = 0; line.peak = Infinity; }
+    d.danger.length = 0;
+    for (let i = 0; i < grid.length; i++) {
+      const p = grid[i], a = grid[i - 1];
+      p.exposed = p.depth >= p.reveal;
+      // 同一片冰洞或热渣只留一对边界，范围和轮足取样的相邻列中线相同。
+      if (p.exposed && (p.layer === 'slag' || p.layer === 'deep')) {
+        const prev = d.danger.at(-1), left = (a.x + p.x) / 2, right = (p.x + grid[i + 1].x) / 2;
+        if (prev?.right === left && prev.kind === p.layer) prev.right = right;
+        else d.danger.push({ left, right, kind: p.layer });
+      }
+      if (!ter.points && a) {
+        const da = a.base - a.origin + a.depth, db = p.base - p.origin + p.depth;
+        for (let x = Math.ceil(a.x); x <= p.x; x++)
+          ter.ground[x] = d.original[x] + da + (db - da) * (x - a.x) / (p.x - a.x);
+      }
+      if (line) {
+        if (!p.fixed && !p.depth && !a.depth && !grid[i + 1].depth && !p.rubble && !a.rubble && !grid[i + 1].rubble) continue;
+        const prev = line.points.at(-1), y = p.base + p.depth;
+        if (prev) {
+          prev.slope = (y - prev.y) / (p.x - prev.x);
+          prev.norm = Math.hypot(1, prev.slope);
+        }
+        line.points.push({ x: p.x, y, slope: 0, norm: 1 });
+        line.peak = Math.min(line.peak, y);
+      }
+    }
+    if (d.bed) refreshBridgeBed(ter);
+    // 旧场的岩块、货箱有各自独立的遮挡和受击框。塌方时随所在地面一起下落。
+    for (const c of ter.solids || [...ter.rocks, ...ter.crates]) {
+      if (c.role === 'gate' || c.role === 'shutter') continue;
+      const x = (c.x0 + c.x1) / 2, y = ter.at ? ter.at(x) - (c.clearance || 0) : ter.ground[Math.round(x)];
+      c.y0 += y - c.y1;
+      c.y1 = y;
+    }
+    for (const gate of ter.works?.gates || []) {
+      gate.floor = ter.at(gate.x);
+      gate.travel = gate.floor - gate.pieces[0].rest;
+    }
+    // 地雷的实体、触发点和爆心必须一起落进坑中。槽口、排气口和毒雾同样按新的底面计算。
+    for (const z of ter.works?.climate.zones || []) if (!z.spent) z.y = ter.at(z.x);
+    d.revision++;
+    return true;
+  }
+
+  // 弹着碎屑取自命中前的表面。挖穿普通地基后只留火星，不再继续改写两侧。
+  function material(ter, x) {
+    if (!ter.damage) return;
+    const p = sample(ter.damage, x);
+    if (p?.exposed && p.layer === 'deep') return 'water';
+    if (p && p.depth >= p.limit - 0.01) return 'bedrock';
+    if (p?.rubble) return 'stone';
+    const skin = p?.skin || surface(ter, x);
+    const bed = p ? p.bed : bedAt(ter, x);
+    if (ter.id === 'quarry' || bed === 'marble' || bed === 'chalk') return 'marble';
+    if ((p?.layer || geology(ter, x, skin)) === 'slag') return p?.exposed ? 'slag' : 'stone';
+    return skin;
+  }
+
+  // 轻弹只溅屑。曲射和高爆挖碗，重炮能一发揭开硬路面；热弹与喷火单独处理植被和冰雪。
+  function impact(ter, id, x) {
+    const d = ter.damage, gun = SA.MODULES[id];
+    if (!d) return;
+    // 蓄压破城炮现有的炽热锻钢弹承担红铁弹的地表作用，沿用其装填、弹道和对车伤害。
+    const fire = id === 'siege_cannon' || gun?.proj === 'flame', mine = id === 'mine_layer';
+    const shell = mine || gun?.proj === 'shell' && id !== 'harpoon';
+    const skin = material(ter, x);
+    if (!shell && !fire) return skin;
+    // 先检查承重结构。坡脚可能已经挖到基岩，仍然能用重炮打碎暴露的支座。
+    if (gun?.dmg >= 60) for (const post of d.posts) {
+      if (post.toes?.some(toe => Math.abs(x - toe) <= 45)) fracture(d, post, gun.dmg);
+    }
+    // 炮弹在冰洞中炸开仍可崩裂薄冰边缘，深水本身不再下挖。底层基岩始终只溅火星。
+    if (!d.grid) prepare(ter);
+    const center = sample(d, x);
+    if (!center) return;
+    if (skin === 'bedrock') return skin;
+    // 先查开火前已经裸露的管段。揭开路面的这一炮不能同时打爆下面的管道。
+    if (center.exposed && (center.layer === 'steam' || center.layer === 'gas')) {
+      const section = Math.floor(center.x / 144);
+      if (!d.vents.some(v => v.section === section)) {
+        const gas = center.layer === 'gas';
+        d.vents.push({ section, x: center.x, kind: center.layer, life: gas ? 4.5 : 2.6, height: gas ? 108 : 146 });
+        d.emit('terrainDamage', { action: center.layer, x: center.x, y: center.base + center.depth });
+      }
+    }
+    const heavy = gun.dmg >= 60, he = mine || gun.splash || gun.indirect;
+    const power = heavy ? 24 : he ? 14 : 8;
+    const radius = heavy ? 116 : he ? 82 : shell ? 58 : 37;
+    let changed = false, burned = false;
+    for (const p of d.grid) {
+      const t = Math.abs(x - p.x) / radius;
+      if (t >= 1 || !p.limit || p.pier?.hp) continue;
+      if (p.footing && (ter.solids ? ter.solids.includes(p.footing) : !p.footing.dead)) continue;
+      const frost = p.skin === 'snow' || p.skin === 'ice';
+      if (p.layer === 'deep' && p.exposed && !shell) continue;
+      if (fire && !p.char && (p.skin === 'grass' || p.skin === 'snow')) { p.char = true; burned = true; }
+      if (!shell && !(fire && frost)) continue;
+      const hard = p.skin === 'stone' || p.layer === 'slag' || p.rubble;
+      const dig = shell ? power * (hard ? heavy ? 0.82 : 0.37 : 1) : 0;
+      const depth = Math.min(p.limit, p.depth + (dig + (fire && frost ? 5 : 0)) * (1 - t * t) ** 2);
+      if (depth > p.depth + 0.01) { p.depth = depth; changed = true; }
+    }
+    if ((changed || burned) && rebuild(ter, burned)) {
+      d.emit('terrainDamage', { action: 'dig', x, y: center.base, skin: center.skin, power, fire });
+    }
+    return skin;
+  }
+
+  // 破碎路面的附加阻力只作用于真实承重区。四足能择点，履带连续压过斜面时损失更大。
+  function road(ter, s, road) {
+    const d = ter.damage;
+    if (!d?.grid || s.airHeight > 0) return road;
+    let loss = 0, mud = 0;
+    for (const { x, load } of s.support?.points || s.floorContacts || []) if (load) {
+      const p = sample(d, x);
+      if (!p) continue;
+      if (s.routeLayer) { if (p.rubble) loss += load; continue; }
+      loss += Math.min(1, p.depth / 14 + (p.rubble ? 0.75 : 0)) * load;
+      // 分段场的水洼已按沼泽计算抓地。旧场只补原地带之外新渗出的地下水。
+      if (!s.support && p.exposed && p.layer === 'water' && p.skin !== 'mud') mud += load;
+    }
+    if (!loss) return road;
+    const k = 1 - loss * (s.chassisId === 'track' ? 0.43 : 0.12);
+    return { ...road, top: road.top * k, acc: road.acc * k, grip: road.grip * (1 - mud * 0.28) };
+  }
+
+  // 从井口向上找第一个真实模块，蒸汽和煤气不穿墙、不隔着完整底盘烫驾驶舱。
+  function jetHit(s, vent, y, api) {
+    let hit, bottom = y - vent.height;
+    SA.V.each(s.v, (cell, r, c, layer) => {
+      if (!SA.V.alive(cell)) return;
+      const b = api.modBox(s, r, c, cell.id);
+      if (b.x1 < vent.x - 10 || b.x0 > vent.x + 10 || b.y1 <= bottom || b.y0 > y) return;
+      bottom = b.y1;
+      hit = { layer, r, c, source: 'terrain' };
+    });
+    if (hit && api.sweep && api.sweep(vent.x, y - 1, vent.x, Math.min(y - 1, bottom))) return;
+    return hit;
+  }
+
+  // 冰洞、炉渣只认实载脚轮。横跨洞口和腾空不算掉进水里，刚擦过坑边也能抢救。
+  // 旧场按原底盘的实际占格取样，双足腿区与履带共用原有伤害入口。
+  function contact(s, d) {
+    let wet = 0, slag = null;
+    if (d.danger.length && !s.airDuration && !s.tip && !s.routeLayer) {
+      for (const { x, load, key } of s.support?.points || s.floorContacts || []) {
+        if (!load) continue;
+        const p = sample(d, x);
+        if (!p?.exposed) continue;
+        if (p.layer === 'deep') wet += load;
+        if (p.layer === 'slag' && key && (!slag || slag.load < load)) {
+          const [r, c] = key.split(',').map(Number);
+          slag = { r, c, hitR: SA.K.ROWS - 1, layer: 'body', source: 'terrain', load };
+        }
+      }
+    }
+    return { wet, slag };
+  }
+
+  // 每辆车每个时刻只结算接触最强的热源，避免一条长履带按轮数重复扣血。
+  function step(b, dt, api) {
+    const d = b.ter.damage;
+    if (b.ending) return;
+    if (d.posts.length) structures(b, dt);
+    if (!d.danger.length && !d.vents.some(v => v.life > 0)) return;
+    for (const vent of d.vents) vent.life = Math.max(0, vent.life - dt);
+    for (const s of [...b.allies, ...b.enemies]) {
+      if (s.dead) continue;
+      const { wet, slag } = contact(s, d);
+      s.immersion = wet >= 0.32 ? (s.immersion || 0) + dt : 0;
+      if (s.immersion >= 0.55) {
+        s.immersion = 1;
+        s.submerged = true;
+        api.kill(s, SA.Config.text('vehicle_b0272ae322c9'), 'ice');
+        d.emit('terrainDamage', { action: 'sink', x: s.pivX, y: b.ter.at(s.pivX) });
+        continue;
+      }
+      let hit = slag, heat = slag ? 125 : 0, amount = 5;
+      for (const v of d.vents) if (v.life > 0) {
+        const y = b.ter.at ? b.ter.at(v.x) : b.ter.ground[Math.round(v.x)];
+        const part = jetHit(s, v, y, api);
+        if (!part) continue;
+        hit = part;
+        heat = v.kind === 'gas' ? 235 : 165;
+        amount = v.kind === 'gas' ? 7 : 4;
+        if (v.kind === 'gas') break;
+      }
+      if (!hit) continue;
+      s.heat += heat * dt;
+      if (b.t >= (s.nextScald || 0)) {
+        api.damage(s, null, hit, amount);
+        s.nextScald = b.t + 0.25;
+      }
+    }
+  }
+
+  // 驾驶员只看自己承重的轮足。可开火时在危险带前刹车，已经压上则走较近的一端。
+  // 没有远射手段的车可以硬闯炉渣，喷管泄压后立即恢复原来的行驶目标。
+  function steer(ter, s, canShoot) {
+    const d = ter.damage;
+    if (s.routeLayer || s.airDuration || s.tip || !d.danger.length && !d.vents.length) return;
+    let left = Infinity, right = -Infinity;
+    for (const p of s.support?.points || s.floorContacts || []) if (p.load) {
+      left = Math.min(left, p.x);
+      right = Math.max(right, p.x);
+    }
+    if (left > right) return;
+    const brake = Math.min(80, 14 + Math.abs(s.vx) * 0.48);
+    function avoid(a, b, kind) {
+      if (left <= b && right >= a) {
+        if (kind === 'slag' && s.dir && !canShoot(s)) return;
+        s.dir = right - a < b - left ? -1 : 1;
+        return true;
+      }
+      const near = s.dir > 0 && a > right && a - right < brake || s.dir < 0 && b < left && left - b < brake;
+      if (near && (!kind || canShoot(s))) s.dir = 0;
+    }
+    for (const p of d.danger) if (avoid(p.left, p.right, p.kind)) return;
+    for (const v of d.vents) if (v.life > 0 && avoid(v.x - 10, v.x + 10)) return;
+  }
+
+  // 每个支点只属于本局。桥面两端共用桥墩，一个断口会同时拉低两边的梁。
+  // 坡脚则共用整座台地的承重，不在山体表面另放一堵挡弹墙。
+  function supports(ter) {
+    const d = ter.damage;
+    function post(kind, x, y, max, tons, extra) {
+      const p = { kind, x, y, top: y, max, hp: max, tons, load: 0, strain: 0, fall: 0, ...extra };
+      d.posts.push(p);
+      return p;
+    }
+    for (const upper of ter.upper) {
+      const { x0, x1, h } = upper, w = x1 - x0, n = Math.max(1, Math.round(w / 180));
+      let a;
+      for (let i = 0; i <= n; i++) {
+        const x = Math.round(x0 + (w - 14) * i / n) + 7, floor = ter.ground[x];
+        const b = post('pier', x, floor - h, 126, 7.5, { floor, drop: h - 26 });
+        if (a) d.spans.push({ a, b, x0: i === 1 ? x0 : a.x, x1: i === n ? x1 : b.x });
+        a = b;
+      }
+    }
+    for (const roof of ter.roofs) {
+      const x = (roof.x0 + roof.x1) / 2;
+      post('arch', x, roof.y, 154, 0, { roof, drop: roof.h - 18, toes: [roof.x0 + 9, roof.x1 - 9] });
+    }
+    for (const h of ter.def.hills || []) {
+      if (ter.tunnel || h.h < 40) continue;
+      const mine = ter.id === 'mine', floor = ter.ground[Math.round(h.x)] + h.h;
+      post(mine ? 'timber' : 'bank', h.x, floor - h.h, mine ? 116 : 160, mine ? 7 : 12,
+        { floor, reach: h.w / 2, toes: [h.x - h.w * 0.36, h.x + h.w * 0.36] });
+    }
+    // 采石沟两岸分别失稳。按图纸顶台、内外坡脚定位，保留中间的原沟底和另一侧高地。
+    if (ter.id === 'quarry' || ter.id === 'ridge') {
+      const a = ter.points;
+      for (const i of [2, a.length - 4]) {
+        const x = (a[i].x + a[i + 1].x) / 2, l = a[i - 1].x, r = a[i + 2].x;
+        post('chalk', x, a[i].y, 168, 12, { floor: a[i - 1].y, reach: (r - l) / 2 + 6, toes: [l + 42, r - 42] });
+      }
+    }
+    // 多佛两岸的上平台与坡脚取自各自的白垩剖面。崖肩失稳只向本岸坡脚沉降，沙滩仍由潮水控制。
+    if (ter.id === 'dover') for (const [rim, foot] of [[10, 16.63], [46, 40.8]]) {
+      const x = ter.x0 + rim * G, toe = ter.x0 + foot * G, top = ter.at(x);
+      post('chalk', x, top, 168, 12, { reach: 5 * G, toes: [toe], drop: (ter.at(toe) - top) * 0.5 });
+    }
+    // 断桥两侧的砖券已相互分离。向内的断面是受击点，岸上梁根不动，河心和对岸不随本跨下沉。
+    if (ter.id === 'cutwater') for (const [root, end, lip] of [[16.4, 21.77, 22.67], [32, 27.72, 26.73]]) {
+      const x = ter.x0 + end * G, anchor = ter.x0 + root * G;
+      post('abutment', x, ter.at(x), 146, 8, { anchor, lip: ter.x0 + lip * G, toes: [x], drop: 108 });
+    }
+    // 薄冰分块承重。图纸没划厚冰岸的旧运河按连续薄冰处理。普通车可以快速通过整块冰面。
+    const beds = ter.def.beds || (ter.def.materials || []).filter(m => m[2] === 'ice').map(([l, r]) => ({ l, r, kind: 'ice' }));
+    for (const bed of beds) if (bed.kind === 'ice') {
+      const width = (bed.r - bed.l) * G, count = Math.ceil(width / 200) | 1, reach = width / (count * 2);
+      for (let i = 0; i < count; i++) {
+        const x = ter.x0 + bed.l * G + (i * 2 + 1) * reach;
+        post('ice', x, ter.at(x), 1, 6, { reach });
+      }
+    }
+    // 卷扬引桥、悬轨和岩肩沿用既有机关的实际支柱。命中、顶推与落石都由机关结算一次耐久，
+    // 此处只观察同簇最后一件是否已脱离地面。悬吊的配重、铁帘和丝网不计入基础。
+    if (['railway', 'hoist', 'escarpment', 'hadrian'].includes(ter.id)) {
+      const groups = new Map();
+      for (const c of ter.solids) if (!c.role && c.tier) {
+        if (!groups.has(c.key)) groups.set(c.key, []);
+        groups.get(c.key).push(c);
+      }
+      for (const members of groups.values()) {
+        const x = (members[0].x0 + members.at(-1).x1) / 2, iron = members[0].kind === 'iron';
+        post(iron ? 'girder' : members[0].kind, x, ter.at(x), 1, 0,
+          { members, reach: iron ? 242 : 192, drop: iron ? 50 : 34 });
+      }
+    }
+  }
+
+  // 桥上车轮和桥下射击都取这两根实梁的当前端点，桥面不会随桥下的弹坑起伏。
+  const deckY = (span, x) => span.a.y + (span.b.y - span.a.y) * (x - span.x0) / (span.x1 - span.x0);
+  function upper(ter, x) {
+    const span = ter.damage.spans.find(p => x >= p.x0 && x <= p.x1);
+    if (span) return deckY(span, x);
+    for (const ramp of ter.ramps) if (x >= ramp.x0 && x <= ramp.x1) {
+      const left = ter.damage.spans.find(p => p.x0 === ramp.x1);
+      const end = left ? left.a : ter.damage.spans.find(p => p.x1 === ramp.x0)?.b;
+      if (!end) continue;
+      const base = ter.ground[left ? ramp.x0 : ramp.x1];
+      return base + (end.y - base) * (left ? x - ramp.x0 : ramp.x1 - x) / (ramp.x1 - ramp.x0);
+    }
+    return null;
+  }
+
+  // 把飞行弦减去桥面斜率，再复用原有的矩形扫掠。低射能穿桥孔，高抛能打中梁面。
+  function bridgeHit(ter, x, y, X, Y, r, boxTime) {
+    const d = ter.damage, dx = X - x, dy = Y - y;
+    let best;
+    function test(x0, x1, y0, y1, slope, kind, support) {
+      const t = boxTime(x, y - slope * (x - x0), dx, dy - slope * dx, r, x0, y0, x1, y1);
+      if (!Number.isFinite(t) || best && t >= best.t) return;
+      const px = Math.max(x0, Math.min(x1, x + t * dx)), py = y + t * dy;
+      const post = kind === 'pier' ? support : px < (x0 + x1) / 2 ? support.a : support.b;
+      const cover = { kind, x0, x1, y0, y1, post };
+      best = { t, x: px, y: Math.max(y0 + slope * (px - x0), Math.min(y1 + slope * (px - x0), py)),
+        result: { cover }, key: 'bridge-' + post.x };
+    }
+    for (const p of d.posts) if (p.kind === 'pier' && p.hp > 0)
+      test(p.x - 7, p.x + 7, p.y + 9, p.floor, 0, 'pier', p);
+    for (const span of d.spans) {
+      const { a, b, x0, x1 } = span;
+      test(x0, x1, a.y, a.y + 10, (b.y - a.y) / (x1 - x0), 'deck', span);
+    }
+    return best;
+  }
+
+  // 受力反馈和塌落分开。受损支点降低额定承载，彻底断裂时只发出一次断裂事件。
+  function fracture(d, p, force) {
+    if (!p.hp) return;
+    p.hp = Math.max(0, p.hp - force);
+    if (!p.hp) d.emit('terrainDamage', { action: 'fracture', kind: p.kind, x: p.x, y: p.y });
+  }
+  function strike(ter, id, cover, x) {
+    const d = ter.damage, gun = SA.MODULES[id];
+    if (!d || !(gun?.dmg >= 60)) return;
+    const p = cover.post || d.posts.find(q => q.roof === cover && q.toes.some(toe => Math.abs(toe - x) <= 45));
+    if (p) fracture(d, p, gun.dmg * (cover.kind === 'deck' ? 0.72 : 1));
+  }
+
+  // 水箱余量和模块战损已计入实时吨位。按实载轮足的位置给梁两端分力，短暂冲过与长期压桥分开。
+  function structures(b, dt) {
+    const ter = b.ter, d = ter.damage;
+    for (const p of d.posts) p.load = 0;
+    for (const s of [...b.allies, ...b.enemies]) {
+      if (s.dead || s.airDuration || s.tip) continue;
+      for (const { x, load } of s.support?.points || s.floorContacts || []) if (load) {
+        const tons = s.mass * load;
+        if (s.routeLayer) {
+          const span = d.spans.find(u => x >= u.x0 && x <= u.x1);
+          if (!span) continue;
+          const k = (x - span.x0) / (span.x1 - span.x0);
+          span.a.load += tons * (1 - k);
+          span.b.load += tons * k;
+        } else for (const p of d.posts) {
+          if (p.kind === 'abutment') {
+            const u = (x - p.anchor) / (p.x - p.anchor);
+            if (u > 0 && u <= 1.12) p.load += tons * Math.min(1, u);
+          } else if (p.reach && x >= p.x - p.reach && x < p.x + p.reach) {
+            if (p.kind === 'ice') {
+              const q = sample(d, x);
+              // 炮击和熔冰会先削弱承重。已经打通的冰洞只进入浸水判定，不能继续分担车重。
+              if (!q?.exposed) p.load += tons * (1 + (q ? q.depth / q.reveal : 0));
+            } else p.load += tons;
+          }
+        }
+      }
+    }
+    let update = false, landed;
+    for (const p of d.posts) {
+      if (p.hp && p.members && !p.members.some(c => c.hp > 0)) fracture(d, p, p.hp);
+      if (p.hp && p.tons) {
+        const limit = p.tons * (0.3 + 0.7 * p.hp / p.max);
+        p.strain = Math.max(0, p.strain + dt * (p.load > limit ? p.load / limit - 0.75 : -1));
+        if (p.strain > 0.46) fracture(d, p, p.max);
+      }
+      if (p.hp || p.fall >= 1) continue;
+      if (!d.grid) prepare(ter);
+      update = true;
+      p.fall = Math.min(1, p.fall + dt / (p.kind === 'ice' ? 0.14 : 0.56));
+      const k = p.fall ** 2;
+      if (p.drop) p.y = p.top + p.drop * k;
+      if (p.roof) p.roof.y = p.y;
+      // 断墩和断拱在下层堆起碎砖。土台回落到原坡脚以上，保留一段可翻越的硬质废墟。
+      for (const q of d.grid) {
+        const dx = Math.abs(q.x - p.x);
+        if (p.kind === 'ice') {
+          if (q.layer === 'deep' && dx <= p.reach + 32 && q.limit)
+            q.depth = Math.max(q.depth, Math.min(q.limit, 17 * k));
+          continue;
+        } else if (p.kind === 'abutment') {
+          const u = (q.x - p.anchor) / (p.x - p.anchor);
+          if (u < 0 || (q.x - p.lip) * (p.x - p.anchor) >= 0) continue;
+          const floor = ter.works.water.pools[0].y + 42;
+          q.base = q.origin + Math.max(0, Math.min(p.drop * Math.min(u, 1), floor - q.origin)) * k;
+        } else if (p.members || p.kind === 'chalk' && p.drop) {
+          // 崖顶的后坡收进平台，前坡一直连到受击坡脚。古墙则只在最后一块墙石倒下后沉降。
+          const toe = p.toes?.[0];
+          const reach = p.toes && (toe - p.x) * (q.x - p.x) > 0 ? Math.abs(toe - p.x) : p.reach;
+          if (dx >= reach) continue;
+          q.base = q.origin + p.drop * (1 - dx / reach) * k;
+        } else if (p.reach) {
+          if (dx > p.reach || q.origin >= p.floor - 0.1) continue;
+          q.base = q.origin + (p.floor - q.origin) * 0.72 * k;
+        } else {
+          const dist = p.roof ? Math.max(0, dx - (p.roof.x1 - p.roof.x0) / 2 + 40) : dx;
+          if (dist >= 98) continue;
+          q.base = Math.min(q.base, q.origin - (1 - dist / 98) * 26 * k);
+        }
+        q.rubble = p.kind;
+      }
+      if (p.fall === 1) {
+        if (p.roof) ter.roofs.splice(ter.roofs.indexOf(p.roof), 1);
+        // 相邻半跨随梁落下，冲击只传一跨。完整邻墩能承受，已受创或超载的邻墩可能跟着断。
+        for (const s of d.spans) if (s.a === p || s.b === p) fracture(d, s.a === p ? s.b : s.a, 34 + p.load * 4);
+        (landed ||= []).push(p);
+      }
+    }
+    if (update) rebuild(ter, true);
+    // 回填会改变城垛和桥头的实际落差。碎屑与落地声取回填后的接地线。
+    if (landed) for (const p of landed) {
+      if (p.members) p.y = ter.at(p.x);
+      d.emit('terrainDamage', { action: 'collapse', kind: p.kind, x: p.x, y: p.floor || p.y, width: p.reach || 98 });
+    }
+  }
+
+  // 单桥挑战也能架在旧矿山、土坡和隧道上。保留桥下逐像素原坡，直接按横坐标索引，
+  // 避免空中每一段弹道都从地图左端扫描。桥面仍单独由承重梁决定。
+  function refreshBridgeBed(ter) {
+    const bed = ter.damage.bed;
+    bed.peak = Infinity;
+    for (let x = 0; x <= ter.len; x++) {
+      const p = bed.points[x] ||= { x };
+      p.y = ter.ground[x];
+      p.slope = x < ter.len ? ter.ground[x + 1] - p.y : 0;
+      p.norm = p.slope ? Math.hypot(1, p.slope) : 1;
+      bed.peak = Math.min(bed.peak, p.y);
+    }
+  }
+
+  function attach(ter, emit) {
+    ter.damage = { grid: null, revision: 0, danger: [], vents: [], posts: [], spans: [], emit };
+    supports(ter);
+    if (ter.damage.spans.length) {
+      ter.damage.bed = { pixel: true, points: [], solids: [...ter.rocks, ...ter.crates],
+        at: x => ter.ground[Math.max(0, Math.min(ter.len, Math.round(x)))] };
+      refreshBridgeBed(ter);
+    }
+    return ter;
+  }
+
+  return { attach, impact, sample, road, step, steer, material, upper, bridgeHit, strike };
+})();

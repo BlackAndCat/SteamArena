@@ -151,7 +151,7 @@ SA.TerrainWorks = (() => {
         if (def.rockfall === 'chalk') drop('chalk', x, at(x) - 404, 46, 36);
         else drop('basalt', x, -ter.vault.at(x) + 10, 42, 32);
       }
-      if (!p && force >= 14) {
+      if (!p && !ter.damage && force >= 14) {
         if (ter.id === 'parade') signal('chip', x, y, 'marble');
         scars.push({ x, y, r: limit(force * 0.45, 8, 25) });
         if (scars.length > 64) scars.shift();

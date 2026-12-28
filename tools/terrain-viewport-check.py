@@ -155,6 +155,36 @@ def check(cdp):
         assert not kept, mode
         print('采石坡', mode, '弹着', hit, '喷溅粒子', count)
 
+    # 普通试驾没有重击试验的专用画布。逐帧画过断梁落地的瞬间，并核实远处的坑不会跟着重绘。
+    frames = js("""(() => {
+      SA.Scenes.setFx(true);
+      SA.Battle.start(SA.CampUI.terrainTrial('bridge', false));
+      const d = SA.Battle.debug, b = d.B, t = b.ter, post = t.damage.posts[2];
+      b.intro = null; b.frozen = true; b.replayDriver = () => {}; b.fireMode = 'manual';
+      const g = document.createElement('canvas').getContext('2d');
+      function patches() {
+        const sheet = SA.TerrainDamageArt.begin(g, t);
+        g.restore();
+        return sheet.pieces.map(p => p.c);
+      }
+      for (const x of [150, 1120]) SA.TerrainDamage.impact(t, 'cannon_heavy', x);
+      const far = patches(), weapon = SA.MODULES.cannon_giant;
+      for (let i = 0; i < 2; i++) {
+        b.shots.push({ x: post.x, y: post.y - 6, vx: 0, vy: 960, g: 0, from: b.p, to: b.e,
+          weaponCell: { id: 'cannon_giant' }, weapon, dmg: weapon.dmg, big: true });
+        d.step(1 / 60);
+      }
+      let reused = 0;
+      for (let i = 0; i < 48; i++) {
+        d.step(1 / 60);
+        const now = patches();
+        if (far.every(p => now.includes(p))) reused++;
+      }
+      return [post.fall, far.length, reused];
+    })()""")
+    assert frames == [1, 2, 48], frames
+    print('断桥落地与两处远端弹坑贴图复用通过', frames)
+
 
 def run(checker=check):
     """随机端口与临时档案只属于本轮 Chrome，结束后关闭自己的进程。"""

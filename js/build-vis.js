@@ -345,3 +345,4 @@ SA.BUILD_VIS += '+relief-trials'; // 峭壁、矿洞、桁架、地表层理和�
 SA.BUILD_VIS += '+touch-scroll'; // 矮屏设置分栏，触屏可横滑到自由车体的末组武器。
 SA.BUILD_VIS += '+riverworks'; // 白石、港口、浅滩、冰壳、战壕、剖面选场和水面镜头。
 SA.BUILD_VIS += '+coastal-works'; // 补白垩岸、旧石墙、干馏塔、泄压阀、烟尘和推雪
+SA.BUILD_VIS += '+terrain-damage'; // 破口剖面、材质飞屑、管线喷流、沉陷和断桥残骸。
