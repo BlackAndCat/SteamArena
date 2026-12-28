@@ -266,15 +266,15 @@ SA.TerrainMachinery = (() => {
       else box(x, y, scale * 1.7, scale * 1.4, snow ? '#ffffede0' : i % 2 ? '#18151ea0' : '#d3b39b77');
     }
   }
-  function paint(g, ter, cam, t, front, animateWater = true) {
+  function paint(g, ter, cam, t, front, animate = true) {
     const a = pen(g), w = ter.works, left = cam.x - 220, right = cam.x + cam.w + 220;
     g.save();
     verge(a, ter, cam, t, front);
     SA.TerrainHalls.paint(a, ter, cam, t, front);
     if (w.stations) SA.TerrainStationArt.paint(a, w.stations, t, front);
     if (front && w.stairs) SA.TerrainLondonArt.rolling(a, ter, t);
-    if (w.water.pools.length) waterline(a, ter, w.water, animateWater ? t : 0, left, right, front);
-    SA.TerrainWeather.paint(a, ter, cam, t, front);
+    if (w.water.pools.length) waterline(a, ter, w.water, animate ? t : 0, left, right, front);
+    SA.TerrainWeather.paint(a, ter, cam, t, front, animate);
     if (!front) {
       for (const d of w.scars) {
         if (d.x < left || d.x > right) continue;

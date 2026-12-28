@@ -48,7 +48,7 @@ SA.TerrainIndustrial = (() => {
               a.box(u + k, y + 1, 2, 3, worn[index + 1]);
               a.box(u + k, y + 35, 2, 3, worn[index - 1]);
             }
-            for (let k = -41; k <= 41; k += 6) a.box(u + k, v + 42, 4, 8, worn[2]);
+            for (let k = -39; k <= 39; k += 12) a.box(u + k, v + 42, 7, 7, worn[2]);
             drums.push({ x: u, y: v + 11, phase: rnd(700) / 100, dir: (j + i) % 2 ? 1 : -1 });
           }
           for (const v of [h - 17, h + count * 60 - 8]) a.plate(u - 47, v, 94, 16, iron);
@@ -58,18 +58,18 @@ SA.TerrainIndustrial = (() => {
           for (const d of [-1, 1]) a.beam(x + d * 185, y, x + d * 66, y + 88, 15, worn);
         }
       }
-      n.box(0, 0, width, 820, '#3e302a72');
+      n.box(0, 0, width, 820, '#57474b70');
     }
     function animate(g, t) {
       const p = pen(g);
       // 凸轮先蓄力，越过死点才送进下一齿。相邻滚轮反向，连杆共用同一根偏心轴。
       for (const r of drums) {
         const f = t * 0.67 + r.phase, turn = (Math.floor(f) + Math.min(1, (f % 1) * 3)) * 0.48;
-        for (let i = 0; i < 13; i++) {
-          const k = i * 2 * PI / 13 + turn * r.dir, w = cos(k);
+        for (let i = 0; i < 9; i++) {
+          const k = i * 2 * PI / 9 + turn * r.dir, w = cos(k);
           if (w < 0.1) continue;
           const x = r.x + sin(k) * 41, y = r.y + w * 4;
-          p.box(x - w * 4, y, w * 9, 19, '#42272bb8'); p.box(x - w * 4, y + 19, w * 9, 2, '#cd9f60a8');
+          p.box(x - w * 4, y, w * 9, 19, '#42272b94'); p.box(x - w * 4, y + 19, w * 9, 2, '#cd9f6091');
         }
       }
       for (const r of rods) {
@@ -77,9 +77,10 @@ SA.TerrainIndustrial = (() => {
         p.beam(x, y - 161, x, y + 204, 14, worn);
         p.plate(x - 23, y - 23, 46, 52, worn); p.wheel(x, y, 17, k, worn, 12);
       }
+      // 铜轮在高处显形，行车高度的暗车和升降柱由一片暖灰背光衬出。
       for (let y = 0; y < 820; y += 12) {
-        g.globalAlpha = 0.22 + Math.min(0.55, Math.max(0, y - 110) / 680);
-        p.box(0, y, width, 12, '#232832');
+        g.globalAlpha = 0.09 + Math.min(0.55, Math.max(0, y - 115) / 587);
+        p.box(0, y, width, 12, '#80706a');
       }
       g.globalAlpha = 1;
     }
@@ -177,11 +178,12 @@ SA.TerrainIndustrial = (() => {
         b.box(x, y, 66, 570 - y, c); b.box(x + 9, y - h, 16, h, c);
         b.box(x + 6, y - h - 7, 22, 8, c); b.box(x + 10, y - h + 16, 14, 5, '#bab9aa');
         for (let j = 0; j < 9; j++) b.box(x + 5 + j * 7, y + 11, 4, 13, j % 4 ? '#c6a773' : '#545a62');
-        const drift = 6 + rnd(12), lift = 3 + rnd(6), soot = rnd(3);
-        if (soot) for (let j = 0; j < 11; j++) {
-          const u = x + 15 + j * drift, v = y - h - 14 - 28 * (1 - Math.exp(-j * 0.51)) - j * lift;
-          if (u > width + 40) break;
-          b.oval(u, v + rnd(13), 10 + j * 4, 7 + rnd(6) + j * 2, soot === 1 ? '#68717c31' : '#e7e2d549');
+        // 远烟沿风向拉开，整道只染一次，避免透叠成与前景破口等亮的烟球。
+        const drift = 62 + rnd(76), lift = 46 + rnd(61), soot = rnd(3);
+        if (soot) for (let j = 0; j < lift; j += 3) {
+          const u = j / lift, v = x + 17 + drift * u * u;
+          const w = (6 + u * 24 + 4 * sin(u * 14 + x)) * Math.min(1, 5 * (1 - u));
+          b.box(v - w, y - h - 10 - j, w * 2, 3, soot === 1 ? '#606f7a3c' : '#ebe7d835');
         }
       }
       const a = pen(n.g);
@@ -204,14 +206,19 @@ SA.TerrainIndustrial = (() => {
         if ((x - 112) % 672 === 0) {
           a.plate(x - 30, 251, 60, 110, p);
           a.rod(x, 197, x, 251, 24, p[1]); a.plate(x - 21, 185, 42, 13, p);
-          a.wheel(x, 290, 21, 0.5, p); s.plumes.push([x, 185]);
+          a.wheel(x, 290, 21, 0.5, p);
         }
       }
       for (let y = 203; y < 820; y += 9) n.box(0, y, width, 9, y < 325 ? '#abc2cb29' : y < 505 ? '#aec2cc61' : '#aec2cca6');
     }
     function animate(g, t) {
       const a = pen(g);
-      for (let i = 0; i < 64; i++) {
+      // 砖桥上的低压排气细而横飘，和战斗层竖直的高压白汽分开。
+      for (let x = 112; x < width; x += 672) for (let j = 0; j < 62; j += 2) {
+        const u = j / 62, w = (7 + 15 * u + 4 * sin(13 * u - 3 * t + x)) * Math.min(1, 5 * (1 - u));
+        a.box(x + 83 * u * u - w, 183 - j, w * 2, 2, '#eee5ce55');
+      }
+      for (let i = 0; i < 28; i++) {
         const x = ((i * 173 + t * 10) % (width + 352)) - 176;
         a.oval(x, 284 + (i * 71) % 336 + sin(t * 0.52 + i) * 14, 160, 25, '#f0f4ee0e');
       }
@@ -511,7 +518,8 @@ SA.TerrainIndustrial = (() => {
         p.beam(x - 164, 117, x + 164, 117, 42, worn);
         p.beam(x - 164, 210, x + 164, 210, 17, iron);
       }
-      n.box(0, 0, width, 820, '#322d3c8e');
+      // 井架向深处褪成灰紫色，让近处吊索、矿斗和顶升台的黑铁边连成完整轮廓。
+      n.box(0, 0, width, 820, '#5344508e');
     }
     function animate(g, t) {
       const a = pen(g);
@@ -519,7 +527,7 @@ SA.TerrainIndustrial = (() => {
         g.globalAlpha = 0.15 + 0.067 * sin(x + 7 * t) + 0.021 * cos(19 * t);
         a.oval(x, y + 23, 45, 76, '#ff893b');
       }
-      g.globalAlpha = 0.34;
+      g.globalAlpha = 0.24;
       for (const x of shafts) {
         const v = 421 + 217 * cos(t * 0.61 + x), spin = v / 69;
         for (const d of [-1, 1]) {

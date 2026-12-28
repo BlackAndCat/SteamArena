@@ -17,9 +17,31 @@ SA.TerrainWeather = (() => {
       if (f > 1) a.box(x + f * 6, y - v - 17, 2, 5, '#ffee91');
     }
   }
-  function hazard(a, ter, z, t, front) {
+  // 飞艇落油铺成贴桥的火带。风把车后细烟吹斜，车前仅露一线火根，保留车轮和踏面的接点。
+  function spill(a, ter, z, t, front, animate) {
+    // 关闭动效只冻结烟形与火舌，起火、熄灭和火带宽度仍取当前战斗状态。
+    const h = Math.min(1, z.fire * 1.8), wind = animate ? ter.works.climate.wind / ter.def.wind.force : 0;
+    if (!animate) t = 0;
+    if (!front) for (let x = z.x0 + 32; x < z.x1; x += 83) {
+      const y = ter.at(x), height = h * (132 + 36 * sin(x));
+      for (let j = 12; j < height; j += 3) {
+        const k = j / height, phase = 13 * k - t * 5 + x;
+        const w = (5 + k * 12) * (0.65 + 0.48 * sin(phase) + 0.27 * cos(phase * 2));
+        const u = x + wind * k * j * 0.71 + k * (8 * sin(phase) + 4 * sin(x));
+        if (w > 1) a.box(u - w, y - j, 2 * w, 3, k > 0.58 ? '#483e453d' : '#382e386a');
+      }
+    }
+    for (let x = round(z.x0); x < z.x1; x += 2) {
+      const y = ter.at(x), phase = x * 0.19 - wind * 1.3;
+      const v = h * (front ? 0.17 : 1) * (25 + 13 * sin(phase + t * 5) + 8 * sin(phase * 2.27 - t * 9));
+      a.box(x, y - v, 2, v + 1, '#c23c21');
+      a.box(x, y - v * 0.72, 2, v * 0.72 + 1, '#f8842a');
+      if (v > 3) a.box(x, y - v * 0.32, 2, v * 0.32, '#ffe37c');
+    }
+  }
+  function hazard(a, ter, z, t, front, animate) {
     const { x, y, x0, x1 } = z, { box, oval, rod, g } = a;
-    if (z.kind === 'spill' && z.fire > 0) fire(a, ter, z, t, front);
+    if (z.kind === 'spill' && z.fire > 0) spill(a, ter, z, t, front, animate);
     if (z.kind === 'mine' && !front) {
       oval(x, y - 2, 15, 13, steel[0]); oval(x - 2, y - 4, 11, 10, steel[2]);
       for (const d of [-1, 0, 1]) {
@@ -53,14 +75,25 @@ SA.TerrainWeather = (() => {
       g.globalAlpha = 1;
     }
     if (z.kind === 'vent') {
-      if (!front && z.rupture) {
-        // 破口露出翻卷的热铁皮。裂口跟地基走，不为新喷流画一座完好的定时阀。
-        for (let i = -6; i <= 6; i++) {
-          const u = x + i * 3, v = ter.at(u), h = 4 + Math.abs(sin(i * 7 + x)) * 9;
-          a.rod(u, v, u + i * 1.3, v - h, 4, steel[0]);
-          a.rod(u, v - 2, u + i * 1.3, v - h, 2, i % 3 ? rust[4] : brass[5]);
+      if (z.rupture) {
+        // 总管破口按真实口宽和压力只喷一股，浓汽在车后。两侧裂边贴着受损的桥板。
+        const tick = animate ? Math.floor(t * 20) / 20 : 0;
+        if (!front) {
+          if (z.power) SA.TerrainFinish.steam(a, x, y, z.height * z.power, tick + sin(x) + 1, (x1 - x0) * 0.41);
+          for (const u of [x0, x1]) {
+            const v = ter.at(u);
+            box(u - 4, v - 3, 9, 6, steel[0]);
+            box(u - 3, v - 3, 6, 2, rust[4]);
+          }
+        } else if (z.power) {
+          for (let i = 0; i < 4; i++) {
+            const k = (tick * 1.9 + i * 0.37) % 1;
+            box(x + 13 * sin(i * 4 + x) - 1, y - k * 57 * z.power, 2, 4, '#fffbe8c0');
+          }
         }
-      } else if (!front) {
+        return;
+      }
+      if (!front) {
         for (let u = round(x0); u < x1; u++) {
           const v = ter.at(u);
           box(u, v - 10, 1, 22, steel[0]); box(u, v - 10, 1, 2, brass[4]);
@@ -74,14 +107,12 @@ SA.TerrainWeather = (() => {
       }
       if (z.power) {
         for (let j = -1; j <= 1; j++) {
-          const u = x + j * (x1 - x0) * (z.rupture ? 0.19 : 0.37), v = z.rupture ? z.y - 3 : ter.at(u) - 14;
-          const phase = z.rupture ? (x + 2048) * 0.047 + j * 0.17 : 0;
-          const lean = z.rupture ? 16 * sin(t * 3 + x) + 24 * sin(x * 0.033) : 0;
+          const u = x + j * (x1 - x0) * 0.37, v = ter.at(u) - 14;
           g.globalAlpha = front ? 0.37 : 0.91;
-          plume(a, u, v, t * 2.9 + phase, (z.height || 254) * z.power, z.rupture ? 52 : 35, j * 19 + lean, '#f9f4ea', z.rupture ? 27 : 19);
+          plume(a, u, v, t * 2.9, (z.height || 254) * z.power, 35, j * 19, '#f9f4ea', 19);
           for (let i = 0; i < 14; i++) {
-            const k = (i / 14 + t * 3.6 + phase) % 1, w = 5 + k * 14;
-            const shift = k * (j * 5 + sin(i + t * 9 + phase) * 12 + lean * k * 0.42);
+            const k = (i / 14 + t * 3.6) % 1, w = 5 + k * 14;
+            const shift = k * (j * 5 + sin(i + t * 9) * 12);
             g.globalAlpha = (front ? 0.23 : 0.82) * (1 - k);
             oval(u + shift, v - 167 * k * z.power, w, 13 * z.power, '#fffbf2');
           }
@@ -90,10 +121,10 @@ SA.TerrainWeather = (() => {
       }
     }
   }
-  function paint(a, ter, cam, t, front) {
+  function paint(a, ter, cam, t, front, animate = true) {
     const { climate, water } = ter.works;
     for (const z of climate.zones) if (!z.spent && z.x1 > cam.x - 134 && z.x0 < cam.x + cam.w + 104)
-      hazard(a, ter, z, t, front);
+      hazard(a, ter, z, t, front, animate);
     if (front) for (const p of climate.clouds) {
       const k = Math.max(0, (t - p.at) / p.life);
       a.g.globalAlpha = (1 - Math.min(1, k)) * 0.58;

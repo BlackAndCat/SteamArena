@@ -31,23 +31,23 @@ SA.TerrainHalls = (() => {
   }
   function crystal(s) {
     const { width, near: n, back: b, rnd, mix } = s, a = pen(n.g), far = pen(b.g);
-    const mid = width / 2, rib = '#42625b', shade = '#2c4748', edge = '#859579';
+    const mid = width / 2, rib = '#6d8b7e', shade = '#54736b', edge = '#9da985';
     // 横厅玫瑰窗在车道后方。尽量不用纯黑或纯白，给前面能被打碎的玻璃留出亮边。
     function rose(x, y, radius) {
       for (const [f, c] of [[1, shade], [.96, '#d7b575'], [.94, rib], [.89, '#a2beb2']])
         n.oval(x, y, radius * f, radius * f, c);
-      for (let i = 0; i < 24; i++) {
-        const f = i * tau / 24, dx = cos(f), dy = sin(f);
+      for (let i = 0; i < 12; i++) {
+        const f = i * tau / 12, dx = cos(f), dy = sin(f);
         for (let j = 0; j < 52; j++) {
-          const d = radius * (0.18 + j * 0.0133), w = 0.076 * radius * sin(Math.PI * j / 52);
+          const d = radius * (0.18 + j * 0.0133), w = 0.123 * radius * sin(Math.PI * j / 52);
           a.rod(x + d * dx - w * dy, y + d * dy + w * dx, x + d * dx + w * dy, y + d * dy - w * dx,
             2, glass[[4, 3, 1, 5, 1, 3][i % 6]]);
         }
         const l = x + dx * radius * 0.8, t = y + dy * radius * 0.8;
         n.oval(l, t, radius / 16, radius / 16, rib);
         n.oval(l, t, radius / 23, radius / 23, i % 3 ? '#ecc893' : '#d09269');
-        const u = f + Math.PI / 24;
-        a.rod(x, y, x + cos(u) * radius * 0.91, y + sin(u) * radius * 0.91, i % 3 ? 2 : 5, rib);
+        const u = f + Math.PI / 12;
+        a.rod(x, y, x + cos(u) * radius * 0.91, y + sin(u) * radius * 0.91, 3, rib);
       }
       for (const [f, c] of [[0.3, shade], [0.26, '#af8959'], [0.21, '#ffe8ad']])
         n.oval(x, y, radius * f, radius * f, c);
@@ -55,23 +55,23 @@ SA.TerrainHalls = (() => {
     function draw() {
       for (let y = 0; y < 570; y += 5) s.skyBand.box(0, y, 1, 5, mix('#aec8bd', '#ffedbf', Math.min(1, y / 337)));
       b.box(0, 0, width, 570, '#d8d9b5');
-      for (let x = 0; x < width; x += 28) for (let y = 0; y < 510; y += 42) {
-        b.box(x, y, 27, 41, glass[rnd(4)]); b.box(x + 1, y + 1, 2, 39, '#f7e7ba');
-        b.line(x + 1, y + 27, x + 16, y + 2, '#f6efd08e');
+      for (let x = 0; x < width; x += 56) for (let y = 0; y < 510; y += 84) {
+        b.box(x, y, 55, 83, ['#bfceb2','#c6d4b5','#b7cdb8','#ded4a9'][rnd(4)]);
+        b.line(x + 1, y + 54, x + 32, y + 4, '#f6efd054');
       }
       for (let x = 0; x < width; x += 224) {
         arc(far, x, 384, 112, 237, 10, '#769085'); arc(far, x, 384, 102, 226, 2, '#617e77');
         b.box(x + 106, 380, 12, 164, '#66827b');
       }
-      for (let x = 1; x < width; x += 82) fern(far, x, 554, 83 + rnd(117), ['#7c946d', '#99aa77', '#92a482'], x);
+      for (let x = 1; x < width; x += 138) fern(far, x, 554, 83 + rnd(98), ['#8da387', '#a7b48c', '#92a482'], x);
       for (let x = 0; x <= width; x += 448) {
         const peak = x === mid ? 392 : 314, foot = 417;
         for (const [r, col, w] of [[0, shade, 24], [0, rib, 16], [6, edge, 3], [-34, shade, 8], [-36, edge, 2]])
           arc(a, x, foot, 221 + r, peak + r, w, col);
-        for (let i = 0; i < 35; i++) {
-          const f = (i + 0.5) * Math.PI / 35, u = x - 204 * cos(f), v = foot - (peak - 17) * sin(f);
-          n.oval(u, v, 14, 14, shade); n.oval(u, v, 10, 10, '#a3b69a');
-          n.oval(u, v, 5, 5, i % 3 ? rib : '#af7748');
+        // 只在拱顶和榀架转折处留铜花，长弧本身保持连续。
+        for (const i of [1, 3, 6, 9, 11]) {
+          const f = i * Math.PI / 12, u = x - 204 * cos(f), v = foot - (peak - 17) * sin(f);
+          n.oval(u, v, 12, 12, shade); n.oval(u, v, 7, 7, '#d4b880');
         }
         // 北端横厅独留一扇玫瑰窗。侧廊用三联长窗和压花铅条衬出深进的玻璃温室。
         if (x === mid) rose(x, foot - peak * 0.49, 126);
@@ -111,10 +111,10 @@ SA.TerrainHalls = (() => {
         a.rod(x + 56, 446, x, 481, 2, rib);
       }
       n.box(0, 439, width, 6, rib); n.box(0, 480, width, 7, shade);
-      for (let x = 0; x < width; x += 50 + rnd(101)) {
-        const y = 608 + rnd(61), h = rnd(148);
+      for (let x = 0; x < width; x += 88 + rnd(116)) {
+        const y = 608 + rnd(61), h = rnd(114);
         a.rod(x, y - h, x - h / 9, y + 51, 9, '#3b4738');
-        fern(a, x, y - h, 67 + rnd(111), ['#4d6952', '#778751', '#395e4c'], x);
+        fern(a, x, y - h, 67 + rnd(95), ['#59775f', '#7e9062', '#557465'], x);
       }
       for (const y of [634, 678]) {
         n.box(0, y, width, 31, '#30252a'); n.box(0, y + 2, width, 18, '#974f31');
@@ -205,12 +205,13 @@ SA.TerrainHalls = (() => {
           if (i % 7 < 3) box(x, y - i % 7, 1, 5, i % 2 ? '#719e91' : '#d5ebd2');
           continue;
         }
-        box(x, y - 23, 1, 31, '#a6ecdb83'); box(x, y - 24, 1, 2, '#214c4b');
-        box(x, y, 1, 8, '#447574'); box(x, y, 1, 2, '#f9ffda'); box(x, y + 6, 1, 2, '#162b35');
-        if (i % 31 < 7) rod(x, y - 21, x - 13, y - 1, 1, '#f8ffd46e');
+        // 玻璃的斜光只落在板厚内，白沿与相邻铁梁共用同一条接地线。
+        box(x, y, 1, 20, '#447574'); box(x, y, 1, 3, '#f9ffda'); box(x, y + 18, 1, 2, '#162b35');
+        box(x, y + 3, 1, 11, '#8fcdbd');
+        if (i % 31 < 7) rod(x, y + 3, x - 7, y + 13, 1, '#d4f5d7aa');
         continue;
       }
-      box(x, y - 24, 1, 55, iron[0]); box(x, y - 22, 1, 20, i % 9 ? iron[3] : iron[1]);
+      box(x, y, 1, 31, iron[0]);
       box(x, y, 1, 3, i % 24 ? '#e9c788' : iron[0]); box(x, y + 6, 1, 19, iron[2]);
       box(x, y + 26, 1, 2, iron[4]);
       if (i % 24 === 4) bolt(x, y + 15);
@@ -221,7 +222,7 @@ SA.TerrainHalls = (() => {
       const y = at(x + d * 3);
       beam(x + 11 * d, y + 19, x + 11 * d, y + 100, 15, iron);
       beam(x + 11 * d, y + 78, x + 29 * d, y + 28, 6, iron);
-      a.plate(x - 7, y - 23, 14, 58, iron);
+      a.plate(x - 7, y, 14, 35, iron);
     }
   }
   // 两根固定铆柱落进谷底，塔帽滑轮与配重箱共用钢索。桥身围绕下部轴承转，塔本身保持竖直。
@@ -280,28 +281,21 @@ SA.TerrainHalls = (() => {
     for (const d of [-1, 1]) {
       // 每束钢缆直接拉住各自的节点。顶端固定在滑轮，锚头和桥臂同转。
       for (const u of [398, 785, 1190]) {
-        const U = X(d * u, -16), V = Y(d * u, -16);
+        const U = X(d * u, 9), V = Y(d * u, 9);
         if (Math.max(U, x) < l || Math.min(U, x) > r) continue;
-        for (const j of [0, 12]) {
-          rod(x + d * 98, cap + 2 + j, U, V - j, 6, '#293039');
-          rod(x + d * 98, cap + j, U, V - j - 2, 2, '#828271');
-        }
-        plate(U - 13, V - 22, 26, 39, rust); wheel(U, V - 12, 10, angle, brass);
+        rod(x + d * 98, cap + 6, U, V, 7, '#39464b');
+        rod(x + d * 98, cap + 4, U, V - 2, 2, '#828271');
+        plate(U - 13, V - 18, 26, 32, rust); wheel(U, V - 7, 9, angle, brass);
       }
     }
-    // 对角斜撑由轴向外逐步收窄。上弦铺铆接板，反复使用分色小块表现剥漆、补焊和雨痕。
+    // 对角斜撑由轴向外逐步收窄。铆接板只铺在车轮下，避免高出实测桥面的第二条长边。
     const lower = u => Math.max(54, 148 - Math.abs(u) * .071);
     for (let u = Math.floor((l - x - 162) / co / 156) * 156; X(u) < r + 126; u += 156) {
       const h = lower(u), H = lower(u + 156);
       bar(u, 25, u + 156, H, 14, rust); bar(u, h, u + 156, 25, 12, rust);
       bar(u, 25, u, h, 17, steel); bar(u, h, u + 156, H, 17, rust);
-      bar(u, -27, u + 156, -27, 7, rust);
-      for (let j = 0; j < 156; j += 26) {
-        bar(u + j, -27, u + j, -3, 5, steel);
-        bar(u + j, -13, u + j + 26, -13, 24, j === 0 ? steel : rust);
-      }
       bar(u, 13, u + 156, 13, 27, rust); bar(u, 27, u + 156, 27, 7, steel);
-      for (let j = 8; j < 156; j += 16) {
+      for (let j = 8; j < 156; j += 32) {
         const n = round(7 * sin(u + j * 17));
         rod(X(u + j, 13), Y(u + j, 13), X(u + j + 6 + n, 13), Y(u + j + 6 + n, 13), 4, n > 1 ? '#86412d' : '#51282a');
         bolt(X(u + j, 20), Y(u + j, 20), rust);
@@ -434,15 +428,13 @@ SA.TerrainHalls = (() => {
     g.save(); g.beginPath(); g.moveTo(l, ter.at(l));
     for (const v of ter.points) if (v.x > l && v.x < r) g.lineTo(v.x, v.y);
     g.lineTo(r, ter.at(r)); g.lineTo(r, bottom); g.lineTo(l, bottom); g.closePath(); g.clip();
-    box(l, cam.y, r - l, cam.h + 45, '#342329');
-    for (let x = Math.floor((l - 32) / 64) * 64; x <= r + 32; x += 64) {
-      for (let y = Math.floor((ter.at(x) - 40) / 14) * 14; y < bottom; y += 14) {
-        for (let i = 0; i < 2; i++) {
-          const u = x + i * 32 - (y % 28 ? 16 : 0), k = sin(21 * u + 8 * y);
-          box(u, y, 31, 13, k < -0.6 ? '#642e2a' : k > 0.7 ? '#894734' : '#753b2f');
-          box(u, y, 30, 2, '#9e5840'); box(u, y + 11, 31, 2, '#452329');
-          if (k > 0.79) box(u + 1, y + 2, 12, 4, '#694632');
-        }
+    // 湿砖大面积连色，接缝留在不同标高。退潮后仍能看清拱口和篦子。
+    box(l, cam.y, r - l, cam.h + 45, '#432c2b');
+    for (let x = Math.floor(l / 54) * 54; x <= r + 27; x += 54) {
+      for (let y = Math.floor((ter.at(x) - 54) / 22) * 22; y < bottom; y += 22) {
+        const u = x - (y % 44 ? 27 : 0), k = sin(21 * u + 8 * y);
+        box(u, y, 53, 21, k < -0.6 ? '#60362f' : k > 0.7 ? '#724134' : '#673b31');
+        if (k > 0.52) box(u + 2, y, 33, 2, '#85533e');
       }
     }
     // 渠底的生铁篦子挂着湿苔。斜坡的渗水自压顶缝向下，保留干湿边界，不向上盖住车轮。
@@ -490,7 +482,7 @@ SA.TerrainHalls = (() => {
     g.restore();
     for (let x = l; x < r; x++) {
       const y = ter.at(x), u = round(x - ter.x0 + 4800) % 48;
-      box(x, y - 15, 1, 37, '#241f25'); box(x, y - 13, 1, 12, u % 8 ? '#544239' : '#31262a');
+      box(x, y, 1, 22, '#241f25');
       box(x, y, 1, 3, u < 2 ? '#926344' : '#f2ca82'); box(x, y + 4, 1, 11, u < 2 ? '#3b2526' : '#8c5842');
       box(x, y + 16, 1, 3, '#483e37');
       if (u === 5) a.bolt(x, y + 9);

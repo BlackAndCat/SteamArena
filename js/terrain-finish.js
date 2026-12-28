@@ -5,24 +5,32 @@ SA.TerrainFinish = (() => {
   const { pen, steel, brass } = SA.TerrainMachinery;
 
   // 白汽从裂缝直冲，遇冷才在高处展开。三块实色沿同一条风向卷起，不叠半透明烟球。
-  function steam(a, x, y, h, t) {
-    const { box } = a;
+  function steam(a, x, y, h, t, radius = 2) {
+    const { box, g } = a, main = radius > 2;
     for (let j = 0; j < h; j += 2) {
       const u = j / h, k = u * u, phase = 15 * u + 6 * k - t * 9;
       const bend = u * (4 * sin(phase * 0.5) + 2 * sin(phase * 1.3));
-      const center = x + 22 * k + bend;
-      const w = (2 + u * 5 + 18 * k) * min(1, (1 - u) * 9);
+      let center = x + 22 * k + bend;
+      let w = (2 + u * 5 + 18 * k) * min(1, (1 - u) * 9);
+      if (main) {
+        // 高压破口的汽芯在下半段保持挺直。高处随风扩散，错开相邻两处凝结的节奏。
+        center += k * (24 + 15 * sin(x * 0.035) + 10 * sin(phase * 1.53));
+        w = (radius * 0.58 + 7 * u + 47 * k + 8 * u * sin(phase * 1.83)) * min(1, (1 - u) * 7);
+        g.globalAlpha = min(1, (1 - u) * 1.9) * (0.77 + 0.18 * sin(phase * 1.56));
+      }
       const l = round(center - w * (1 + 0.24 * sin(phase)));
       const r = round(center + w * (1 + 0.32 * sin(phase + 2)));
       const v = y - j - 2, fold = sin(phase * 1.4);
       box(l, v, r - l, 2, '#91b7c5');
       box(l, v, (r - l) * (0.77 + 0.17 * fold), 2, '#d5e9e4');
       if (u < 0.79 && fold > -0.76) box(l, v, (r - l) * (0.32 + 0.16 * fold), 2, '#fffbe8');
+      if (main && u < 0.51) box(x - 2 + u * 5, v, (4 + u * 10) * min(1, (0.51 - u) * 8), 2, '#fffdf0');
     }
+    if (main) g.globalAlpha = 1;
     // 脱离汽柱的零星白絮随风上浮，越接近顶端越短，始终留在真实喷高以内。
     for (let i = 0; i < 5; i++) {
       const u = (t * 1.35 + i * 0.39) % 1, k = 0.47 + 0.5 * u;
-      const dx = 22 * k * k + (i % 2 ? 1 : -1) * k * (18 + 10 * u + 5 * sin(i));
+      const dx = (main ? 46 : 22) * k * k + (i % 2 ? 1 : -1) * (radius - 2 + k * (18 + 10 * u + 5 * sin(i)));
       const w = round(4 * sin(u * Math.PI));
       if (w) box(x + dx, y - k * h, w, w + 2, '#d5e9e4');
     }
@@ -46,7 +54,7 @@ SA.TerrainFinish = (() => {
         if (!side && u < 0.53) box(center - w * 0.44, v, w * (0.95 - 1.7 * u), 2, '#fff2a0');
       }
     }
-    // 破管旁的蓝焰只占火根，暖色外焰和亮芯在不同背景上仍能看清。
+    // 蓝焰只占裂口处的火根，暖色外焰和亮芯在不同背景上仍能看清。
     for (let i = 0; i < 6; i++) box(x - 5 + i, y - 2 * i, 11 - 2 * i, 2, i < 2 ? '#69c6e5' : '#e2f8e8');
     for (let i = 0; i < 7; i++) {
       const u = (i * 0.38 + t * 1.63) % 1;
@@ -139,9 +147,12 @@ SA.TerrainFinish = (() => {
     for (const q of row) {
       const x = q.x, d = min(x - l, r - x - 2);
       a.box(x, y, 2, max(36, q.y - y + 3), '#164058');
-      a.box(x, y, 2, 2, '#64b5ca');
-      // 只在两端留下水下的断冰。内缘向下折断，中央的暗水完整相连。
-      if (d < 7) a.box(x, y + 2, 2, 9 - d, d < 3 ? '#5799b0' : '#306178');
+      // 冰面有整条白边，开水只留深色切口和零星浮光。冰茬向水下折入，两岸长短不同。
+      const h = (x < (l + r) / 2 ? 16 : 11) - d;
+      if (h > 0) {
+        a.box(x, y, 2, h, '#102a42');
+        if (h > 4) a.box(x, y, 2, h - 3, d < 4 ? '#99d4d9' : '#407b95');
+      }
     }
     pools.push({ l, r, y, ice: true });
   }
@@ -150,17 +161,17 @@ SA.TerrainFinish = (() => {
   function driftIce(a, pool, t) {
     const { l, r, y } = pool, w = r - l;
     if (w < 18) return;
-    for (let i = 0; i < floor(w / 23); i++) {
+    for (let i = 0; i < floor(w / 27); i++) {
       const v = (t * 0.53 + i * 0.31) % 1;
-      const x = l + (0.5 + 0.43 * sin(i * 31 + l)) * (w - 9) + 2 * sin(t * 2 + i);
-      a.box(x, y, 4 + 4 * sin(t * 2 + i * 4), 1, '#b9e7e5');
+      const x = l + (0.5 + 0.39 * sin(i * 31 + l)) * (w - 11) + 2 * sin(t * 2 + i);
+      a.box(x, y + i % 3, 6 + 5 * sin(t * 2 + i * 4), 1, '#68b3c3');
       if (i % 2) a.box(x, y + 27 - 22 * v, 2, 2, v < 0.8 ? '#376782' : '#7cabbc');
     }
-    const n = min(4, floor(w / 42));
+    const n = min(3, floor(w / 48));
     for (let i = 0; i < n; i++) {
-      const k = sin(l + 4 * i), size = 10 + 4 * k, dir = i % 2 ? -1 : 1;
-      const x = l + (i + 0.5 + 0.16 * k) / n * w + 4 * sin(t * 0.84 + 3 * i);
-      floe(a, x - dir * size / 2, y + sin(t * 2.8 + i), size, 4 + k, dir);
+      const k = sin(l + 4 * i), size = 16 + 7 * k, dir = i % 2 ? -1 : 1;
+      const x = l + (i + 0.5 + 0.18 * k) / n * w + 4 * sin(t * 0.84 + 3 * i);
+      floe(a, x - dir * size / 2, y + sin(t * 2.8 + i), size, 6 + 3 * k, dir);
     }
   }
 
@@ -477,5 +488,5 @@ SA.TerrainFinish = (() => {
     }
   }
 
-  return { jets, iceEdge, iceHole, driftIce, cracks, splash, ripples, harbor, truss, block, masonry };
+  return { jets, steam, iceEdge, iceHole, driftIce, cracks, splash, ripples, harbor, truss, block, masonry };
 })();

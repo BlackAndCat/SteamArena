@@ -79,7 +79,8 @@ SA.TerrainTransit = (() => {
         n.box(x - 22, 338, 44, 195, '#423b45'); n.box(x - 28, 336, 56, 17, '#554350');
       }
       n.box(0, 535, width, 22, '#343440'); n.box(0, 535, width, 4, '#936955');
-      n.box(0, 0, width, 820, '#9871842e');
+      // 远桥从车背掠过时仍在晚霞里，前方限高梁保留更深的钢色。
+      n.box(0, 0, width, 820, '#b58b8859');
     }
     return { draw, overcast: true, scroll: [43, 336] };
   }
@@ -290,16 +291,17 @@ SA.TerrainTransit = (() => {
         }
       }
       // 舷窗外圈用压板和交错螺母把玻璃锁在钢衬里。内壁上沿比下沿更暗。
-      for (const [r, color] of [[109, iron[0]], [106, iron[4]], [103, iron[1]], [99, brass[4]],
-        [96, brass[1]], [93, brass[3]], [86, brass[5]], [84, brass[0]], [81, iron[1]]]) oval(x, y, r, r, color);
-      for (let i = 0; i < 32; i++) bolt(x + 91 * cos(PI * i / 16), y + 91 * sin(PI * i / 16), brass);
+      for (const [r, color] of [[109, iron[0]], [105, iron[2]], [99, '#b28b59'],
+        [96, '#76533b'], [86, '#b79665'], [84, iron[1]]]) oval(x, y, r, r, color);
+      for (let i = 0; i < 16; i++) bolt(x + 91 * cos(PI * i / 8), y + 91 * sin(PI * i / 8), brass);
       g.save(); g.beginPath(); g.arc(x, y, 79, 0, 2 * PI); g.clip();
-      const sea = g.createLinearGradient(0, y - 80, 0, y + 80);
-      sea.addColorStop(0, '#89dcd8'); sea.addColorStop(0.39, '#308ba3'); sea.addColorStop(1, '#0b314b');
-      box(x - 81, y - 81, 162, 162, sea);
-      for (let i = -4; i < 6; i++) {
-        const b = x + i * 23 + 13 * sin(x * 0.05 + i);
-        rod(b, y - 84, b - 64, y + 69, 3 + round(8 * (1 + sin(x + i))), '#c7f6dc12');
+      // 海面散光分三层。按行落笔，斜光在同一像素只叠一次，避免和迎面冲来的高压水柱等亮。
+      for (let j = -80; j <= 80; j++) {
+        const v = j + 7 * sin(x / 97);
+        box(x - 81, y + j, 162, 1, v < -44 ? '#569da5' : v < 11 ? '#347389' : '#23556d');
+        const b = x - round(j * 0.42) + round(18 * sin(x));
+        box(b, y + j, 24, 1, '#b4efde36');
+        box(b + 31, y + j, 6, 1, '#b4efde2a');
       }
       // 倾斜的断桅和船腹只占窗底，鲸群经过时仍能分出两层距离。
       if (windowIndex === 1 || windowIndex === 5) {
@@ -340,7 +342,7 @@ SA.TerrainTransit = (() => {
       rod(u - 103, v + sway, u - 126, v + sway + 15, 6, ink);
       box(u + 52, v + 3, 2, 2, '#569398');
     }
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 12; i++) {
       const h = (i * 47 + time * (16 + i % 9)) % 162;
       const b = x - 62 + (i * 17) % 117 + 5 * sin(i + h / 17), c = y + 81 - h;
       oval(b, c, i % 4, i % 4, '#9aeded35'); box(b - 1, c - 1, 1, 1, '#d5ffffcc');
