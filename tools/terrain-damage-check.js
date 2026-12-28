@@ -286,6 +286,29 @@ function collapse() {
   }
 }
 
+// 两端车辆退出桥面，先把两根邻墩打到相同残血。中墩落地后不允许按左右遍历顺序先压垮一边。
+function bridgeImpulse() {
+  const b = field('bridge'), [a, left, center, right, z] = b.ter.damage.posts;
+  debug.place('p', 100); debug.place('e', 1180);
+  tick(5);
+  for (const p of [left, right, center, center]) shoot(b, p.x - 20, 'cannon_giant', p.y + 34, 1200, 0);
+  assert(left.hp && left.hp === right.hp && !center.hp);
+  for (let frame = 0; frame < 72; frame++) {
+    tick(1);
+    assert(!left.load && !right.load && !center.load);
+    assert.equal(left.hp, right.hp);
+    assert.equal(left.fall, right.fall, '桥墩连锁下落受遍历方向影响');
+    assert.equal(a.hp, z.hp);
+    if (center.fall < 1) assert(left.hp && a.hp === a.max);
+    if (left.fall < 1) assert.equal(a.hp, a.max);
+  }
+  assert(left.fall === 1 && a.hp > 0 && a.hp < a.max);
+  for (const p of [left, center, right]) {
+    assert.equal(api.surfaceAt(1, p.x), b.ter.ground[p.x]);
+    assert.equal(debug.sweep(p.x, 500, p.x, 670).y, b.ter.ground[p.x]);
+  }
+}
+
 // 大理石下仍是城市管网。薄冰靠实车分力，厚冰岸可以碎裂但不能像河中央一样烧穿。
 function river() {
   let b = field('parade');
@@ -577,6 +600,56 @@ function escapePanels() {
   }
 }
 
+// 货台先升起再挨炮。导轨跟原台缘对齐，爆心不跨高差掏空岸脚，降下后再打远处也不能把旧坑抹平。
+function liftCrater() {
+  for (const i of [0, 1]) for (const dir of [1, -1]) {
+    const heavy = vehicle({ SA, rig }, true, true), side = i ? 'e' : 'p';
+    const b = i ? start('pithead', rig(false), heavy) : start('pithead', heavy, rig(false));
+    const t = b.ter, c = t.works.motion.cells[i];
+    const edge = dir > 0 ? c.x0 : c.x1, bank = edge - dir * 1.92, x = edge + dir * 32;
+    tick(Math.ceil((c.delay + 1.6) / dt));
+    assert.equal(c.lift, 146);
+    shoot(b, edge, 'cannon_giant');
+    assert(!t.damage.grid, '首次命中导轨挖动了邻地');
+    shoot(b, x, 'cannon_giant');
+    const p = column(b, x), depth = p.depth;
+    assert(depth > 0 && depth <= 14 && Math.abs(p.origin - c.rest) < 1e-6);
+    assert.equal(column(b, edge).limit, 0);
+    assert.equal(column(b, bank).limit, 0);
+    assert(!t.damage.grid.some(q => dir * (q.x - edge) < 0 && q.depth), '高台炮坑穿过了下方固定岸');
+    const check = () => {
+      assert(Math.abs(t.at(edge) - c.y) < 1e-6 && Math.abs(t.at(bank) - c.rest) < 1e-6);
+      const y = c.y + depth;
+      assert(Math.abs(t.at(x) - y) < 1e-6 && Math.abs(debug.sweep(x, y - 6, x, y + 6).y - y) < 1e-6);
+    };
+    check();
+    // 从岸边反打，陡坡可能自然回填，平台不能受到隔空爆破。
+    const shore = edge - dir * 32, y = t.at(shore);
+    assert(Math.abs(debug.sweep(shore, y - 6, shore, y + 6).y - y) < 1e-6);
+    shoot(b, shore, 'cannon_giant');
+    check();
+    tick(220);
+    assert(!c.lift);
+    check();
+    const profile = t.damage.grid.filter(q => Math.abs(q.x - edge) < 120).map(q => q.depth);
+    shoot(b, t.x0 + 27 * SA.K.CELL * 2, 'cannon_giant');
+    assert(t.damage.danger.some(z => z.kind === 'slag'));
+    assert.deepEqual(t.damage.grid.filter(q => Math.abs(q.x - edge) < 120).map(q => q.depth), profile);
+    tick(548);
+    assert.equal(c.lift, 146);
+    check();
+    tick(220);
+    assert(!c.lift);
+    check();
+    // 双节四足从台上跨过曾同时挨炮的接缝，车尾也要离开导轨。
+    const s = b[side];
+    debug.place(side, edge + dir * 108); tick(8);
+    b.replayDriver = a => { a.dir = a === s ? -dir : 0; };
+    for (let frame = 0; frame < 390 && dir * (edge - s.pivX) < 169 && !s.dead; frame++) tick(1);
+    assert(dir * (edge - s.pivX) >= 169 && !s.dead && !s.tip, [i, dir]);
+  }
+}
+
 // 补给与炮座按同一基准落位。即使旁边炸出斜坑，拉杆、护板与主体仍保持整套高度差。
 function stationFootings() {
   for (const id of ['salient', 'retort', 'hadrian']) {
@@ -593,6 +666,7 @@ function stationFootings() {
 }
 
 campaign();
+liftCrater();
 stationFootings();
 permissions();
 iceBanks();
@@ -605,6 +679,7 @@ ice();
 routes();
 challenges();
 collapse();
+bridgeImpulse();
 river();
 relief();
 climb();

@@ -45,6 +45,8 @@ SA.TerrainDamage = (() => {
 
   // 首发命中铁梁就只溅火星，不让爆心越过梁座挖开相邻普通路面。
   function fixedDeck(ter, x) {
+    // 货台与岸脚之间留有约两像素宽的钢轨。两端都不能挖，落平时才不会多出一道断坎。
+    if (ter.def.lifts) return ter.works.motion.cells.some(c => Math.abs(x - c.x0) <= 2 || Math.abs(x - c.x1) <= 2);
     return ter.id === 'cutwater' || ter.id === 'crystal' && ter.gaps.some(g => x >= g.left - G / 2 && x <= g.right + G / 2);
   }
   function depthLimit(ter, x, skin, bed, layer) {
@@ -71,7 +73,9 @@ SA.TerrainDamage = (() => {
     for (const b of ter.def.beds || []) if (b.kind === 'ice') {
       edges.set(ter.x0 + b.l * G, 8); edges.set(ter.x0 + b.r * G, 8);
     }
-    if (edges.size) {
+    // 碎砖堆的最高点对齐真实墩心。仅按等距分列时，偏离采样列的断墩会悬在废墟上方。
+    if (d.spans.length) for (const p of d.posts) if (p.kind === 'pier') anchors.push(p.x);
+    if (edges.size || d.spans.length) {
       anchors.push(...edges.keys());
       anchors.sort((a, b) => a - b);
     }
@@ -83,7 +87,10 @@ SA.TerrainDamage = (() => {
       const limit = edges.get(x) ?? depthLimit(ter, x, skin, bed, layer);
       const reveal = panel(bed) ? 1 : bed === 'slag' ? 10 : layer === 'deep' ? 9 :
         skin === 'marsh' ? 5 : skin === 'mud' ? 11 : hard ? 15 : 18;
-      grid.push({ x, fixed, skin, bed, base, origin: base, layer, limit, reveal, depth: 0, settled: 0, char: false });
+      // 首次受击时货台可能已升起。实时地表仍用 base，开战标高须补回这段行程。
+      const platform = ter.def.lifts && ter.works.motion.cells.find(c => x >= c.x0 && x <= c.x1);
+      const origin = base + (platform?.lift || 0);
+      grid.push({ x, fixed, skin, bed, base, origin, platform, layer, limit, reveal, depth: 0, settled: 0, char: false });
     }
     add(anchors[0], true);
     for (let i = 1; i < anchors.length; i++) {
@@ -143,7 +150,11 @@ SA.TerrainDamage = (() => {
       for (let i = grid.length - 2; i >= 0; i--) settle(grid[i], grid[i + 1]);
     }
     // 碎板下有接料格栅，断口比散土陡，仍给车轮留出可反爬的坡。两端的座不会沉。
-    const grade = (a, b) => Math.max(Math.abs(a.base - b.base), (b.x - a.x) * (panel(a.bed) ? 0.54 : 0.29));
+    // 货台及进出各一格内的坑沿再放缓，给跨缝换脚的重四足留出落脚面。保留岸上的原坡。
+    const grade = (a, b) => {
+      const apron = ter.def.lifts && ter.works.motion.cells.some(c => a.x >= c.x0 - G && b.x <= c.x1 + G);
+      return Math.max(Math.abs(a.base - b.base), (b.x - a.x) * (panel(a.bed) ? 0.54 : apron ? 0.24 : 0.29));
+    };
     for (let i = 1; i < grid.length; i++) {
       const a = grid[i - 1], b = grid[i];
       b.depth = Math.min(b.depth, a.base + a.depth + grade(a, b) - b.base);
@@ -258,10 +269,14 @@ SA.TerrainDamage = (() => {
     const heavy = gun.dmg >= 60, he = mine || gun.splash || gun.indirect;
     const power = heavy ? 24 : he ? 14 : 8;
     const radius = heavy ? 116 : he ? 82 : shell ? 58 : 37;
+    const hitY = ter.def.lifts && ter.at(x);
     let changed = false, burned = false;
     for (const p of d.grid) {
-      const t = Math.abs(x - p.x) / radius;
-      if (t >= 1 || !p.limit || panel(p.bed) || p.pier?.hp) continue;
+      const dx = Math.abs(x - p.x);
+      if (dx >= radius || !p.limit || panel(p.bed) || p.pier?.hp) continue;
+      // 跨越升降缝时，爆心到对岸按实际高差衰减。同一台面仍沿用原有的碗形断面。
+      const t = (center.platform === p.platform ? dx : Math.hypot(dx, p.base + p.depth - hitY)) / radius;
+      if (t >= 1) continue;
       if (p.footing && (ter.solids ? ter.solids.includes(p.footing) : !p.footing.dead)) continue;
       const frost = p.skin === 'snow' || p.skin === 'ice';
       if (p.layer === 'deep' && p.exposed && !shell) continue;
@@ -614,14 +629,14 @@ SA.TerrainDamage = (() => {
       }
       if (p.fall === 1) {
         if (p.roof) ter.roofs.splice(ter.roofs.indexOf(p.roof), 1);
-        // 相邻半跨随梁落下，冲击只传一跨。完整邻墩能承受，已受创或超载的邻墩可能跟着断。
-        for (const s of d.spans) if (s.a === p || s.b === p) fracture(d, s.a === p ? s.b : s.a, 34 + p.load * 4);
         (landed ||= []).push(p);
       }
     }
     if (update) rebuild(ter, true);
     // 回填会改变城垛和桥头的实际落差。碎屑与落地声取回填后的接地线。
     if (landed) for (const p of landed) {
+      // 所有梁本步下落完毕后再传一跨冲击。左右邻墩若同时断裂，都从下一步开始垮塌。
+      for (const s of d.spans) if (s.a === p || s.b === p) fracture(d, s.a === p ? s.b : s.a, 34 + p.load * 4);
       if (p.members || panel(p.kind)) p.y = ter.at(p.x);
       d.emit('terrainDamage', { action: 'collapse', kind: p.kind, x: p.x, y: p.floor || p.y, width: p.reach || 98 });
     }
