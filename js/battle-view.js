@@ -1341,7 +1341,8 @@ SA.BattleView.create = function createBattleView(api) {
       const { action, kind, x, y } = data;
       const rock = kind === 'basalt' || kind === 'brick';
       const vent = action === 'steam';
-      const tint = rock ? ['#43383a', '#88776a', '#c7ab84'] : ['#262732', '#795439', '#db9b54'];
+      const tint = kind === 'rail' || kind === 'marble' || kind === 'chalk' ? ['#fff0ce', '#ddd6bd', '#baa88d']
+        : rock ? ['#43383a', '#88776a', '#c7ab84'] : ['#262732', '#795439', '#db9b54'];
       for (let i = 0; i < (action === 'loose' ? 5 : 14); i++)
         vpart(vent ? 'steam' : 'debris', x + vr(-9, 9), y, vr(-107, 107), vr(-175, -16), vr(0.31, 0.8), vent ? undefined : tint[i % 3]);
     }
@@ -1689,7 +1690,7 @@ SA.BattleView.create = function createBattleView(api) {
         T.tiles = SA.TerrainArt.profileTiles(heights, len, depth, art);
         // 场外保持两岸各自的标高。转角展开后，左右高台与顶岩都不能突然掉回原来的平路。
         const apron = x => SA.TerrainArt.profileTiles(new Float32Array(256).fill(heights[x]), 255, depth,
-          relief ? { ...art, materialAt: () => 'stone', vaultAt: T.vault && (() => art.vaultAt(x)) }
+          relief ? { ...art, materialAt: () => art.materialAt(x), vaultAt: T.vault && (() => art.vaultAt(x)) }
             : { lazy: true, lane: true })[0];
         T.flatTile = apron(0);
         T.rightTile = relief ? apron(len) : T.flatTile;

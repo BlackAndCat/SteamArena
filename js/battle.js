@@ -424,6 +424,7 @@ SA.Battle = (() => {
     s.fireHeldAtFailure = !!s.fireHeld; s.holdAtFailure = !!s.hold; s.ventAtFailure = !!s.vented;
     s.dir = 0; s.fireHeld = false;
     // 翻车由着地冲击和尘土表现。直接判负，保留整车耐久，不额外喷汽或炸毁驾驶舱。
+    if (s.submerged) { s.vx = 0; return; }
     if (s.events.tipped) { s.failureType = 'topple'; s.vx = 0; return; }
     // 只为实际失能给出终结反馈；计分、认输和主动撤退没有发生额外爆炸。
     if (!B.timeout && B.surrender !== 'accepted' && (!s.cockpits || s.failureType))
@@ -1530,8 +1531,14 @@ SA.Battle = (() => {
     if (B.ter?.points) {
       const a = B.p.yo || 0, b = B.e ? B.e.yo || 0 : a;
       let offset = relief ? Math.max(a, b) : (a + b) / 2;
-      if (relief) for (const p of B.ter.points)
-        if (p.x >= left && p.x <= right) offset = Math.max(offset, p.y - GROUND);
+      if (relief) {
+        // 隔岸交火时只取水线，深水河床不参与构图。近战再给两车之间的低谷设上限，留住最高处的炮口。
+        const lower = offset;
+        for (const p of B.ter.points) if (p.x >= left && p.x <= right) {
+          const surface = p.y - B.ter.works.water.depth(p.x, p.y);
+          offset = Math.max(offset, Math.min(surface - GROUND, lower + sh * 0.17));
+        }
+      }
       cam.lift = (cam.lift || 0) + (offset - (cam.lift || 0)) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * 3));
     }
     cam.y = base + (cam.lift || 0) - sh + apron / cam.z;

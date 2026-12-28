@@ -487,6 +487,55 @@ SA.TerrainArt = (() => {
     }
   }
 
+  // 石台近面和断桥河堤共用错缝砌法。石板拼花只落在路面，砖缝垂直于重力，不能顺坡弯成波纹。
+  function masonry(lx, x, top, H, put, marble) {
+    const shades = marble ? ['#292931','#474451','#756867','#a79a89','#c9beaa','#ebdec5','#fff5d6']
+      : ['#181c25','#30292c','#543834','#774838','#9a6246','#be8c60','#e5c897'];
+    for (let d = 1; top + d < H; d++) {
+      const y = top + d, row = Math.floor(y / 15), u = (x + (row % 2) * 19) % 38, v = y % 15;
+      const tone = hash(Math.floor((x + (row % 2) * 19) / 38), row) < 0.34 ? 1 : 0;
+      let k = d < 8 ? 4 : d < 14 ? 2 : d < 23 ? 3 : 1;
+      if (d >= 26) {
+        k = !v || !u ? 0 : d > 165 ? 1 : (v === 1 || u === 1 ? 4 : 3) - tone - (d > 78 ? 1 : 0);
+        if (d > 225) k = 0;
+      }
+      if (d === 1 || d === 15) k = 5;
+      if (d === 7 || d === 21 || d === 23 || d === 25) k = 1;
+      if (!u && d < 7) k = 3;
+      put(lx, y, shades[k]);
+    }
+    if (!marble) return;
+    // 斜切浅灰纹路跨过大块石板，雨后的光只挂在朝阳一侧，背光拼缝和青铜镶线留出清晰的脚底线。
+    for (let d = -31; d <= 0; d++) {
+      const v = d + 31, u = (x + (v > 14 ? 33 : 0)) % 76;
+      const vein = (x + d * 2 + Math.floor(4 * Math.sin(x / 6 + v / 8))) % 67;
+      let k = hash(Math.floor(x / 76), Math.floor(v / 16)) < 0.33 ? 4 : 5;
+      if (!v || v === 30 || v === 14 || !u) k = 3;
+      else if (v === 1 || !d || u === 1 || v === 15 || vein === 2) k = 6;
+      else if (!vein || (vein < 6 && hash(x >> 2, v) < 0.14)) k = 4;
+      if (v > 18 && v < 27) {
+        const gem = Math.abs(x % 32 - 16) + Math.abs(v - 22) * 3;
+        if (gem < 11 || v === 19 || v === 25) k = gem < 7 ? 3 : 2;
+      }
+      put(lx, top + d, shades[k]);
+    }
+  }
+  // 薄冰有透过冰壳的深色水层。向岸边逐步增厚，冰舌下的气泡与斜裂纹以实际世界坐标延续。
+  function iceBank(lx, x, top, H, put, snow) {
+    const k = 7 + Math.floor(5 * drift(x, 32, 84) + 3 * hash(x >> 2, 7));
+    const lip = k + (snow ? 31 : x < 960 || x > 1584 ? 17 : 0);
+    for (let d = 1; d < H - top; d++) {
+      const dx = x + Math.floor(d * 0.6);
+      let c = d < 23 ? '#243e50' : d < 52 ? '#172d40' : d < 109 ? '#122334' : '#121a26';
+      if (d <= lip) {
+        c = d < 3 ? '#c6e8e6' : d < k * 0.62 ? '#70a5ae' : d === lip ? '#213a50' : '#457188';
+        if (!(dx % 43)) c = '#9bbebf';
+        if (snow && d < k) c = d < 3 ? '#fbf8e1' : '#a8c6d5';
+      } else if (d < 49 && hash(dx >> 1, d >> 1) > 0.992) c = '#60949f';
+      put(lx, top + d, c);
+    }
+  }
+
   function profileTiles(ground, len, H, o = {}, tw = 1280) {
     const gy = (x) => ground[Math.max(0, Math.min(len, x))];
     const within = (list, x) => (list || []).find(r => x >= r.x0 && x <= r.x1);
@@ -510,7 +559,14 @@ SA.TerrainArt = (() => {
               const l = x - x % 96, h = gy(l) + (gy(l + 96) - gy(l)) * (x - l) / 96;
               deckColumn(lx, x, top, H, put, o.relief === 'railway', Math.round(Math.max(top - 7, h)));
             }
-            else {
+            else if (o.relief === 'parade' || o.relief === 'cutwater') {
+              masonry(lx, x, top, H, put, o.relief === 'parade');
+              if (o.relief === 'cutwater') surfaceLane(lx, x, top, sl, put, 'stone', o.materialAt, false);
+            } else if (o.relief === 'ford' || o.relief === 'salient' || o.relief === 'floe') {
+              if (o.relief === 'floe') iceBank(lx, x, top, H, put, material === 'snow');
+              else earthBank(lx, x, top, H, put, material, o.materialAt);
+              surfaceLane(lx, x, top, sl, put, material, o.materialAt, Math.abs(sl) > 3);
+            } else {
               rockRoad(lx, x, top, sl, H, put, !!o.vaultAt);
               if (material === 'marsh') surfaceLane(lx, x, top, sl, put, material, o.materialAt, false);
             }
@@ -860,6 +916,39 @@ SA.TerrainArt = (() => {
     const h = c.height = Math.max(1, Math.round(piece.y1) - Math.round(piece.y0));
     const g = c.getContext('2d'), tree = piece.kind === 'trunk';
     const rect = (x, y, a, b, col) => { g.fillStyle = col; g.fillRect(x, y, a, b); };
+    // 广场的灯柱、石栏和战壕麻袋依照同一实心轮廓生成。玻璃灯罩只在柱顶亮一小片，绝不另画射界。
+    if (piece.kind === 'lamp' || piece.kind === 'rail' || piece.kind === 'bags') {
+      if (piece.kind === 'lamp') {
+        rect(1, 0, w - 2, h, '#1b2529'); rect(2, 4, 1, h - 6, '#83968a');
+        rect(0, 5, w, 17, '#302d2b'); rect(1, 6, w - 2, 12, '#df9b4e');
+        rect(2, 6, 2, 10, '#fff3b5');
+        for (const y of [3, 20, 24, h - 23, h - 6]) {
+          rect(0, y, w, 4, '#25262b'); rect(1, y, w - 3, 1, '#c79755');
+        }
+        rect(0, h - 18, w, 12, '#223238'); rect(1, h - 18, 2, 12, '#566864');
+      } else if (piece.kind === 'rail') {
+        rect(0, 0, w, h, '#544f4c'); rect(1, 1, w - 2, h - 3, '#978878');
+        for (let u = 2; u < w; u += 11) {
+          rect(u, 4, 7, h - 8, '#ded0aa'); rect(u + 4, 5, 2, h - 11, '#ab9a84');
+          rect(u + 1, 6, 1, h - 11, '#fbebcb');
+        }
+        for (const y of [1, h - 6]) {
+          rect(1, y, w - 2, 4, '#bfa991'); rect(1, y, w - 2, 1, '#fff3d0');
+        }
+      } else {
+        for (let y = h - 10, j = 0; y > -10; y -= 9, j++) {
+          for (let u = -(j % 2) * 11; u < w; u += 23) {
+            const v = Math.max(0, y + (hash(u, j) < 0.4 ? 1 : 0));
+            rect(u + 1, v, 21, 11, '#382c26'); rect(u, v + 2, 23, 7, '#382c26');
+            rect(u + 1, v + 2, 21, 6, '#8e6d49'); rect(u + 3, v + 1, 16, 5, '#b79461');
+            rect(u + 4, v + 1, 12, 1, '#e5bb73'); rect(u + 19, v + 3, 1, 5, '#5c4835');
+            rect(u + 3, v + 4, 5, 1, '#917045'); rect(u + 8, v + 7, 10, 1, '#655039');
+          }
+        }
+      }
+      solidTiles.set(piece, c);
+      return c;
+    }
     if (piece.kind === 'iron' || piece.kind === 'basalt') {
       // 遮挡边界和火控截面等大。岩柱从根部向上劈裂，墩座与悬吊配重共用铸铁外壳和铜质包边。
       if (piece.kind === 'basalt') {

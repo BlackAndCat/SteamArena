@@ -113,7 +113,8 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
       const top = Math.max(...lines.map(p => p[1])), low = Math.min(...lines.map(p => p[1]));
       const sx = 220 / def.profile.at(-1)[0], sy = 51 / Math.max(7, top - low);
       const x = u => Math.round(u * sx), y = v => 68 - Math.round((v - low) * sy);
-      g.fillStyle = def.vault ? '#537376' : def.gate ? '#ce9165' : '#adb3a6';
+      const sky = { parade: '#fff2cb', ford: '#adc19a', cutwater: '#bacad6', floe: '#e3f4ff', salient: '#958469' };
+      g.fillStyle = sky[id] || (def.vault ? '#537376' : def.gate ? '#ce9165' : '#adb3a6');
       g.fillRect(0, 0, 220, 80);
       function face(points, base, color) {
         g.beginPath(); g.moveTo(0, base);
@@ -122,7 +123,11 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
         g.lineWidth = 2; g.strokeStyle = '#ebd199'; g.stroke();
       }
       if (def.vault) face(def.vault, 0, '#25333a');
-      face(def.profile, 84, '#3d3934');
+      for (const p of def.pools || []) {
+        g.fillStyle = '#488491';
+        g.fillRect(x(p.l), y(p.level), x(p.r) - x(p.l), 80);
+      }
+      face(def.profile, 84, id === 'floe' ? '#55788a' : id === 'parade' ? '#bca381' : '#3d3934');
       const ter = SA.Terrain.create(id, 0, 0);
       for (const p of ter.solids) {
         const u = (p.x0 - ter.x0) / (2 * SA.K.CELL);
@@ -148,8 +153,10 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
       document.body.append(panel); panel.showModal();
     }
     const current = card(selected ? key : all[0], open);
-    current.style.cssText += ';width:38%;max-width:72px;height:26px';
+    // 图纸只用剖面表示。旧菜单仍然保留全部原项，选中图纸时收窄到下拉箭头，避免再列一次同名旧场。
+    current.style.cssText += selected ? ';flex:1;height:32px' : ';width:38%;max-width:72px;height:26px';
     select.style.minWidth = 0;
+    if (selected) { select.selectedIndex = -1; select.style.cssText += ';flex:0 0 26px;padding:0'; }
     const row = h('div', {}, select, current);
     row.style.cssText = 'display:flex;gap:3px;align-items:center;min-width:0';
     return row;
@@ -167,7 +174,6 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
     const styles = [['', SA.Config.text('camp_ui_2c2210ed86d7')], ['roam', SA.Config.text('camp_ui_ddb2fe50fb4b')],
       ...(SA.AI_STYLES || []).filter(item => item.id !== 'wander').map(item => [item.id, item.name])];
     const terr = SA.TERRAINS[cfg.terrain];
-    if (Object.hasOwn(SA.TerrainFields, cfg.terrain)) terrainOptions.push([cfg.terrain, SA.TerrainFields[cfg.terrain]().name]);
     const terrainSelect = sel([['', SA.Config.text('free_terrain_auto')], ...terrainOptions], freeCfg.terrain, v => { freeCfg.terrain = v; });
     return [
       h('div', { class: 'ar-kick ar-challenge-id' }, SA.Config.text('league_free'), ' · ', freeModeLabel(freeCfg.specialMode)),

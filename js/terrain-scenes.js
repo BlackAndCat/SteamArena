@@ -78,7 +78,8 @@ SA.TerrainScenes = (() => {
 
   function make(ter) {
     const key = ter.def.id;
-    const kind = key === 'wall' || key === 'lane-stone' ? 'foundry'
+    const kind = key === 'ford' ? 'marsh' : key === 'floe' ? 'canal'
+      : key === 'wall' || key === 'lane-stone' ? 'foundry'
       : key === 'lane-ice' || key === 'lane-snow' ? 'canal'
       : key === 'lane-grass' || key === 'lane-mud' ? 'logging' : key === 'lane-marsh' ? 'marsh' : key;
     const forest = kind === 'logging', works = kind === 'foundry' || kind === 'hoist', winter = kind === 'canal', fen = kind === 'marsh';
@@ -629,7 +630,10 @@ SA.TerrainScenes = (() => {
 
     if (cave) grotto();
     else atmosphere();
-    if (railway) valley();
+    // 新场复用天空、云雾和两条视差带。只有真实悬臂、桥架等随战斗坐标投影。
+    const place = SA.TerrainPlaces?.make(key, { width, back, near, skyBand, rnd, plumes, hills, mix });
+    if (place) place.draw();
+    else if (railway) valley();
     else if (forest) logging();
     else if (works) foundry();
     else if (winter) canal();
@@ -675,7 +679,10 @@ SA.TerrainScenes = (() => {
           ctx.setTransform(scale, 0, 0, scale, x, round(y * scale));
           if (!close && !face && !cave) ctx.drawImage(sun.c, (works ? 1134 : forest ? 864 : winter ? 1038 : 552) - 112, winter ? 45 : 84);
           ctx.drawImage(strip.c, 0, 0);
-          if (close) machinery(ctx, frame);
+          if (close) {
+            machinery(ctx, frame);
+            if (place?.animate) place.animate(ctx, time);
+          }
         }
       }
     }

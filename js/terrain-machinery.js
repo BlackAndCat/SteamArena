@@ -120,9 +120,144 @@ SA.TerrainMachinery = (() => {
       }
     }
   }
+  // 沿实际沟底裁出水面。倒影在车后，近处透明水色只覆盖没入水下的部分，中央露出水面的砾脊自然分开两滩。
+  function waterline(a, ter, water, t, left, right, front) {
+    const { g, box, rod, oval } = a;
+    const brackish = ter.id === 'ford' || ter.id === 'salient', cave = ter.id === 'karst';
+    for (const p of water.pools) {
+      const l = Math.max(p.x0, left), r = Math.min(p.x1, right), y = round(p.y);
+      if (l >= r) continue;
+      g.save(); g.beginPath(); g.moveTo(l, ter.at(l));
+      for (const point of ter.points) if (point.x > l && point.x < r) g.lineTo(point.x, point.y);
+      g.lineTo(r, ter.at(r)); g.lineTo(r, y - 1); g.lineTo(l, y - 1); g.closePath(); g.clip();
+      // 同一条路径伸到水面以上时，额外的矩形防止把山脊也染成水色。
+      const h = Math.max(1, ter.shotBottom - y);
+      g.beginPath(); g.rect(l, y - 1, r - l, h); g.clip();
+      if (!front) {
+        const color = brackish ? ['#7b8771','#535e50','#353f38','#262d2b']
+          : cave ? ['#44787b','#254758','#20313d','#161d2a'] : ['#557b82','#315361','#213541','#131d29'];
+        box(l, y, r - l, h, color[3]);
+        for (const [d, i] of [[95,2],[45,1],[15,0]]) box(l, y, r - l, d, color[i]);
+        for (let x = Math.floor(l / 9) * 9; x < r; x += 9) {
+          const k = sin(x * 7.743), rise = 14 + 12 * sin(x / 29 + t * 0.46);
+          for (let j = 0; j < 3; j++) box(x + sin(t + j + k) * 4, y + 3 + j * 7, 9, rise * (0.5 + j * 0.38),
+            k < -0.23 ? '#15252e32' : '#dfd5a41c');
+        }
+      } else {
+        box(l, y, r - l, h, brackish ? '#504d3691' : '#204c6099');
+        box(l, y + 49, r - l, h, '#111d2c66');
+        box(l, y, r - l, 2, brackish ? '#bbb385' : '#92bbbb');
+        for (let x = Math.floor(l / 21) * 21; x < r; x += 21) {
+          const k = 0.5 + 0.5 * sin(x * 51.13 + t * 1.67);
+          box(x, y - 1 + k, 3 + k * 17, 1, '#ffedc1');
+          box(x + 7 * sin(t + x), y + 3 + 11 * k, 3 + 11 * k, 1, '#ffeab980');
+          box(x - k * 6, y + 17 + k * 24, 14 * k, 2, '#0d162540');
+        }
+        if (ter.id === 'cutwater') for (let i = 0; i < 3; i++) {
+          const x = (p.x0 + p.x1) / 2 + 60 * sin(i * 4.5 + t * 0.19);
+          oval(x, y + 4 + i * 5, 13 + i * 3, 2, '#312d3788');
+          rod(x - 19, y + 4 + i * 5, x + 10, y + 4 + i * 5, 1, '#bb975999');
+          if (i === 1) { box(x - 17, y, 30, 5, '#533d2d'); box(x - 17, y, 27, 1, '#ae8857'); }
+        }
+      }
+      g.restore();
+    }
+    if (front) for (const w of water.wakes) {
+      const k = (t - w.at) / 1.25, y = w.y;
+      if (k < 0 || k >= 1) continue;
+      g.globalAlpha = 1 - k;
+      for (let i = 1; i <= 9; i++) {
+        const u = (k * 2.6 + i * 0.03), x = w.x + w.size * (sin(i * 3.8) * 9 + w.dir * u * 34);
+        if (u < 1) box(x, y - 4 * u * (1 - u) * w.size * (11 + i), 3, 2 + 3 * u, brackish ? '#ead8a8' : '#acdcdb');
+        if (w.sunk) {
+          const d = (i * 0.37 + k * 1.8) % 1, v = y + 82 * (1 - d), X = w.x + 32 * sin(i + k * 4);
+          if (v > ter.at(X)) continue;
+          oval(X, v, 3, 3, '#9ecbd1'); oval(X, v + 1, 2, 2, '#305163');
+        }
+      }
+      for (let i = 0; i < 3; i++) box(w.x - 12 * k + i * 4, y + 1 + 3 * i, k * (35 - 7 * i), 1, '#fcf1c2');
+      g.globalAlpha = 1;
+    }
+  }
+
+  // 拒马三根工字轨共用一块铆钉腹板，废料坑则露出参差的卷边和锯齿。
+  function scrap(a, z, ter) {
+    const { x0, x1, x } = z, y = ter.at(x);
+    if (z.kind === 'hedgehog') {
+      for (const d of [-1, 1]) a.beam(x + 21 * d, y - 41, x - 19 * d, ter.at(x - 19 * d), 9, rust);
+      a.beam(x + 24, y - 15, x - 22, y - 23, 8);
+      a.plate(x - 9, y - 30, 18, 17, rust); a.bolt(x + 3, y - 20);
+    } else {
+      for (let i = x0 + 5; i < x1 - 3; i += 6) {
+        const d = sin(i * 0.88), h = ter.at(i);
+        a.beam(i, h, i + 6 * d, h - 15 - 8 * d, 5, d > 0 ? steel : rust);
+        a.rod(i + d * 6, h - 13 - 8 * d, i + d * 6 - 2, h - 18 - 8 * d, 1, steel[5]);
+      }
+      a.wheel(x, y - 8, 10, 1, rust, 8);
+    }
+  }
+  // 碎料和枯草都只挡住接地点几像素。远近两层颗粒沿镜头边界循环，不读随机流，也不参与弹道。
+  function verge(a, ter, cam, t, front) {
+    const id = ter.id, { box, rod } = a, at = ter.at;
+    const snow = id === 'floe', cold = id === 'cutwater', war = id === 'salient', marsh = id === 'ford';
+    if (front && (marsh || war || cold)) {
+      const origin = Math.floor(cam.x / 107) * 107;
+      for (let base = origin; base < cam.x + cam.w + 75; base += 107) {
+        const x = base + 24 * sin(base * 1.4);
+        if (ter.works.water.depth(x) > 6 || Math.abs(ter.segment(x).slope) > 0.6) continue;
+        if (marsh) {
+          for (let j = 0; j < 12; j++) {
+            const X = x + 3 * j, y = at(X), h = 8 + 15 * (0.5 + 0.5 * sin(X * 32)), d = 6 * sin(t * 1.8 + X * 0.03);
+            rod(X, y + 6, X + d, y - h, 1, j % 2 ? '#51482b' : '#393c26');
+            rod(X, y + 3, X + d - j, y - h * 0.64, 1, '#656032');
+            if (j % 4 === 0) rod(X + d, y - h, X + d + 1, y - h - 6, 2, '#c2a452');
+          }
+        } else if (war) {
+          for (let j = 0; j < 6; j++) {
+            const X = x + j * 5 + 8 * sin(j * 3.3), y = at(X) + 2 + j % 3;
+            rod(X, y, X + 7, y - j % 4, 3, '#31241b'); rod(X, y - 1, X + 6, y - j % 4 - 1, 1, '#bb8842');
+            box(X + 6, y - j % 4 - 2, 2, 2, '#e7bd6a');
+          }
+        } else if (cold && base % 3 === 0) {
+          const y = at(x); a.plate(x - 10, y, 20, 9); a.chain(x, y + 7, y + 53);
+        }
+      }
+    }
+    if (war && !front) for (const gap of ter.gaps) {
+      for (const [x, d] of [[gap.left, -1], [gap.right, 1]]) {
+        const y = at(x);
+        for (let i = 0; i < 3; i++) {
+          const u = x + d * i * 9;
+          a.beam(u, y + 27, u - d * 2, y - 6 - 3 * sin(u), 8, rust);
+          box(u - 2, y + 3, 3, 3, steel[1]); box(u - 1, y + 3, 1, 1, steel[5]);
+        }
+        rod(x - d * 2, y - 6, x + d * 22, y - 8, 4, '#77523a');
+      }
+    }
+    if (id === 'karst' && !front) {
+      for (let x = Math.floor(cam.x / 103) * 103; x < cam.x + cam.w; x += 103) {
+        const roof = -ter.vault.at(x), end = at(x) - ter.works.water.depth(x), u = (t * 0.54 + 1 + sin(x)) % 1;
+        const y = roof + u * u * (end - roof);
+        if (u < 0.95) box(x, y, 1, 2 + u * 6, '#b6ddd798');
+        else box(x - 5, end - 2, 10, 1, '#d6ebddab');
+      }
+    }
+    if (!snow && !war && !cold) return;
+    const n = front ? 39 : 96, scale = front ? 1.42 : 0.72;
+    const w = cam.w + 40, h = cam.h + 44, drift = snow ? 39 : cold ? 80 : 28;
+    for (let i = 0; i < n; i++) {
+      const X = i * 147.23 + t * drift * scale + 12 * sin(t * 1.7 + i) - cam.x * scale;
+      const Y = i * i * 29.86 + t * (snow ? 61 : cold ? -4 : 28) * scale - cam.y * scale;
+      const x = cam.x + (X % w + w) % w - 21, y = cam.y + (Y % h + h) % h - 22;
+      if (cold) box(x, y, 11 + 9 * sin(i), 1, '#eff7ed4e');
+      else box(x, y, scale * 1.7, scale * 1.4, snow ? '#ffffede0' : i % 2 ? '#18151ea0' : '#d3b39b77');
+    }
+  }
   function paint(g, ter, cam, t, front) {
     const a = pen(g), w = ter.works, left = cam.x - 220, right = cam.x + cam.w + 220;
     g.save();
+    verge(a, ter, cam, t, front);
+    if (w.water.pools.length) waterline(a, ter, w.water, t, left, right, front);
     if (!front) {
       for (const d of w.scars) {
         if (d.x < left || d.x > right) continue;
@@ -145,6 +280,7 @@ SA.TerrainMachinery = (() => {
     }
     for (const z of w.zones) if (z.x1 >= left && z.x0 <= right) {
       if (z.kind === 'wire' && front) wire(a, z, t, ter);
+      if ((z.kind === 'scrap' || z.kind === 'hedgehog') && !front) scrap(a, z, ter);
     }
     g.restore();
   }

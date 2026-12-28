@@ -14,6 +14,7 @@ SA.TerrainWorks = (() => {
     const zones = [], falling = [], scars = [], gates = [];
     let now = 0, cars = [], serial = 0, rockReady = 0;
     const signal = (action, x, y, kind, force = 1) => emit('terrain', { action, x, y, kind, force });
+    const water = SA.TerrainWater.create(ter, api, signal);
     function grade(p, tier) {
       p.tier = tier; p.max = p.hp = durability[tier];
       return p;
@@ -35,8 +36,8 @@ SA.TerrainWorks = (() => {
     // 丝网是可点射的低矮截面。坡面上的桩按当地标高打入，不能用整条车道的平面代替。
     function zone(kind, x0, x1) {
       const z = { kind, x0, x1, x: (x0 + x1) / 2 };
-      if (kind === 'wire' || kind === 'scrap') {
-        z.piece = add(kind, z.x, at(z.x), x1 - x0, kind === 'wire' ? 19 : 34, 2, 'snare');
+      if (kind === 'wire' || kind === 'scrap' || kind === 'hedgehog') {
+        z.piece = add(kind, z.x, at(z.x), x1 - x0, kind === 'wire' ? 19 : kind === 'scrap' ? 24 : 43, 2, 'snare');
       }
       zones.push(z);
       return z;
@@ -147,6 +148,7 @@ SA.TerrainWorks = (() => {
         drop('basalt', x, -ter.vault.at(x) + 10, 42, 32);
       }
       if (!p && force >= 14) {
+        if (ter.id === 'parade') signal('chip', x, y, 'marble');
         scars.push({ x, y, r: limit(force * 0.45, 8, 25) });
         if (scars.length > 64) scars.shift();
       }
@@ -202,6 +204,7 @@ SA.TerrainWorks = (() => {
     function step(b, dt) {
       now = b.t; cars = [...b.allies, ...b.enemies];
       for (const s of cars) s.pinned = false;
+      water.step(b, cars, dt);
       for (const a of gates) gateStep(a, dt);
       if (falling.length) fall(dt);
     }
@@ -209,7 +212,7 @@ SA.TerrainWorks = (() => {
     function move(s, target, dt) {
       if (s.pinned) { s.vx = 0; return s.x; }
       const [l, r] = span(s), quad = s.chassisId === 'quad';
-      let dx = target - s.x;
+      let dx = water.travel(s, target - s.x);
       // 蹲行保留牵引，只占用机械腿已有的收膝行程。压低后的模块、枪口与车影仍走统一姿态。
       if (quad && (ter.vault || def.sweep)) {
         const down = s.crouchHeld || (!api.human(s) && s.ceiling > now);
@@ -219,17 +222,24 @@ SA.TerrainWorks = (() => {
       if (ter.vault && dx) dx = roofLimit(s, dx);
       for (const z of zones) {
         if (!meets(l, r, z) || quad) continue;
-        if (z.kind === 'wire') {
-          if (s.snag !== z) { s.snag = z; s.enter = Math.sign(dx || s.dir); s.tight = now + 1.65; }
+        if (z.kind === 'wire' || z.kind === 'scrap' || z.kind === 'hedgehog') {
+          if (s.snag !== z) { s.snag = z; s.enter = 0; s.tight = now + 1.65; }
+          if (!s.enter) s.enter = Math.sign(dx || s.dir || 0);
           // 反转主动轮会放松钢丝。保持冲撞也能慢慢绞断，失去火炮后仍有脱困途径。
-          if (s.enter * dx < 0) { s.tight = 0; dx *= 0.78; }
+          if (s.enter * dx < 0) { s.tight = 0; if (z.kind === 'wire') dx *= 0.78; }
           else {
-            dx *= now < s.tight ? 0.045 : 0.23;
-            if (s.dir) fracture(z.piece, s.mass * 6 * dt);
+            const wire = z.kind === 'wire', jam = z.kind === 'hedgehog';
+            if (!wire && s.dir && dx) {
+              // 只磨压在废钢上的下层模块。反向退车不重复扣血，机械足从铁轨之间落脚。
+              hurt(s, exposed(s, z.x0, z.x1, true), dt * (jam ? 6 : 4));
+              s.jolt = Math.max(s.jolt, jam ? 0.32 : 0.16);
+            }
+            dx *= z.kind === 'scrap' ? 0.43 : now < s.tight ? 0.045 : jam ? 0.14 : 0.23;
+            if (s.dir) fracture(z.piece, s.mass * (wire ? 6 : 8) * dt);
           }
         }
       }
-      if (s.snag && !meets(l, r, s.snag)) s.snag = null;
+      if (s.snag && (!s.snag.piece.hp || !meets(l, r, s.snag))) s.snag = null;
       for (const p of solids) {
         if (p.role !== 'gate' && (!p.tier || p.role)) continue;
         const edge = dx > 0 ? p.x0 - r : l - p.x1;
@@ -256,8 +266,9 @@ SA.TerrainWorks = (() => {
       const target = s.breach;
       if (target?.hits >= 2 && target.until > now && target.p.hp > 0)
         s.dir = Math.sign(mid(target.p) - s.pivX);
+      water.steer(s);
     }
-    return { zones, falling, gates, scars, step, move, impact, steer };
+    return { zones, falling, gates, scars, water, step, move, impact, steer };
   }
   return { create };
 })();
