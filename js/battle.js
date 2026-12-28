@@ -1169,6 +1169,7 @@ SA.Battle = (() => {
     let spread = (w.m.spread * (1 - s.acc * T.AIM_ACCEL_SPREAD) + shakeOf(s) * T.AIM_SHAKE_SPREAD) * (1 - s.aimShrink * focus) + (o ? o.evade : 0) * T.AIM_EVADE_SPREAD;
     if (!w.m.indirect && w.m.arc !== 'high' && crouchStable(s)) spread *= 0.75 * s.bipedParts.crouchStability;
     if (s.braced) spread *= 0.6;
+    if (s.anchorUntil > B.t) spread *= 0.28;
     if (w.m.indirect && w.m.spreadMin != null) spread = clamp(spread, w.m.spreadMin, w.m.spread);
     if (mistBlur > 0) spread = spread * (1 + (T.MIST_SPREAD_MUL ?? 0.35) * mistBlur) + mistExtra;
     return spread + (o?.screen > 0 ? 8 : 0);
@@ -1815,7 +1816,8 @@ SA.Battle = (() => {
     const dir = isP(s) ? 1 : -1, up = w.m.arc === 'high';
     s.anim.gun(w.key, w.m);
     const recoilCut = Math.min(0.7, Math.max(0, s.buildBonuses?.recoilCut || 0));
-    const push = (w.m.kick || 0) / s.mass * (1 - recoilCut) * (s.braced ? 0.25 : 1) * (crouchStable(s) ? 0.5 * s.bipedParts.crouchStability : 1);
+    // 地锚把整个底座的反冲传给栈桥，炮管本身仍按上面的击发动作回缩。
+    const push = s.anchorUntil > B.t ? 0 : (w.m.kick || 0) / s.mass * (1 - recoilCut) * (s.braced ? 0.25 : 1) * (crouchStable(s) ? 0.5 * s.bipedParts.crouchStability : 1);
     // 后坐沿炮轴反向作用。先按每门的力臂积累角冲量，所有同帧炮口都用击发前的姿态。
     // 一束霰弹或一架排炮只取一次底座冲量；俯射更容易抬头，朝天打则主要把车压向地面。
     const elevation = barrel(s, w) * Math.PI / 180;
@@ -2508,7 +2510,7 @@ SA.Battle = (() => {
     // 收绳解除时把已有分量留在实际惯性里，由原 drive 自然制动/加速；不能在断绳帧直接扣掉它。
     const roadVx = s.vx, pull = s.tetherPullVx || 0, previousPull = pull ? s.appliedTetherVx || 0 : 0;
     s.vx -= previousPull;
-    let dir = s.dead || lostGrip(s) || s.crouch > 0 || s.jumpCharge > 0 ? 0 : s.dir;
+    let dir = s.dead || s.anchorUntil > B.t || lostGrip(s) || s.crouch > 0 || s.jumpCharge > 0 ? 0 : s.dir;
     if (s.chassisId === 'biped' && (s.crouch > 0 || s.jumpCharge > 0)) s.vx = 0;
     s.spooling = false;
     // 换向时制动与蓄汽并行。即便低帧率下单帧刹过了零点，也一定先停稳，再用牵引力反向。
@@ -2554,7 +2556,7 @@ SA.Battle = (() => {
     else if (acc < 0) s.vx = Math.sign(s.vx) * Math.max(0, Math.abs(s.vx) + acc * dt);
     else s.vx += clamp((reversing ? 0 : top) - s.vx, -acc * dt, acc * dt);
     // 越过牵引极限的横风仍需经过碰撞、阻挡和原本的边界限制。保留惯性，风停后由车轮自行制动。
-    if (s.windPush) s.vx += s.windPush * dt;
+    if (s.windPush && !(s.anchorUntil > B.t)) s.vx += s.windPush * dt;
     // 留下未叠加收绳的自由速度和驾驶目标，用于区分相对牵拉与两车共同平移。
     s.freeDriveVx = s.vx; s.driveTargetVx = top;
     // 铁链绷紧时快速建立牵引；处于质量/抓地劣势的一方反向倒车会被绳索张力压制打滑，确保重车能拽动轻车。
@@ -3752,7 +3754,7 @@ SA.Battle = (() => {
       if (s.heavyAim) s.heavyAim = null;
       if (winch) { s.hookAim = null; s.hookReady = B.t + 2.65; }
       s.timers[w.key] = s.reloadTotals[w.key] = w.m.reload * (manual ? again : rnd(T.COPILOT_RELOAD_FACTOR_MIN, T.COPILOT_RELOAD_FACTOR_MAX));
-      if (manual) s.kick = w.m.reload < K.FAST_RELOAD ? K.FOCUS_KICK_FAST : K.FOCUS_KICK;
+      if (manual && !(s.anchorUntil > B.t)) s.kick = w.m.reload < K.FAST_RELOAD ? K.FOCUS_KICK_FAST : K.FOCUS_KICK;
     }
     // 同帧的角冲量合并后，先扣除压缩一次悬挂可吸收的能量。轮架已经离地时不能再次减震。
     // 低炮台的小反冲只表现为炮架回弹，高炮台或多炮齐射则有余力抬起整台车。

@@ -294,7 +294,7 @@ SA.TerrainWorks = (() => {
     }
     // 只在跨入一侧边缘时拦车。刚落在车身之上的碎石允许退出，不能生成永久困住车辆的夹缝。
     function move(s, target, dt) {
-      if (s.pinned) { s.vx = 0; return s.x; }
+      if (s.pinned || s.anchorUntil > now) { s.vx = 0; return s.x; }
       const [l, r] = span(s), quad = s.chassisId === 'quad';
       let dx = water.travel(s, target - s.x);
       if (flood) dx += (s.jetSpeed || 0) * dt;
@@ -327,7 +327,7 @@ SA.TerrainWorks = (() => {
       }
       if (s.snag && (!s.snag.piece.hp || !meets(l, r, s.snag))) s.snag = null;
       for (const p of solids) {
-        if (p.role !== 'gate' && !p.footing && (!p.tier || p.role)) continue;
+        if (p.dead || (p.role !== 'gate' && !p.footing && (!p.tier || p.role))) continue;
         const edge = dx > 0 ? p.x0 - r : l - p.x1;
         if (edge < -0.01 || edge >= Math.abs(dx)) continue;
         if (p.role === 'gate') {

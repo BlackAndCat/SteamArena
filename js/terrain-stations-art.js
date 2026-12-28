@@ -320,11 +320,89 @@ SA.TerrainStationArt = (() => {
     oval(x, lid - 9, 5, 5, wood[1]); oval(x - 1, lid - 10, 3, 3, wood[4]);
     SA.TerrainMachinery.plume(a, x + 13, y - 98, t, 46 + open * 63, 9 + open * 22, 17, '#f4e5c7', 7);
   }
-  const render = { oven: furnace, oil, battery, telegraph, coal, derrick, crane, tea };
+  // 地锚的锻铁机座留在车后。近侧的双链先松垂，再绕前后两根车轴拉紧。
+  function capstan(a, q, t) {
+    const { x, y } = q, { plate, wheel, rod } = a;
+    plate(x - 46, y - 9, 92, 11, steel);
+    if (q.dead) { plate(x - 23, y - 15, 38, 8, rust); return; }
+    const u = q.progress + (q.owner?.anchorUntil > t ? 1 : 0);
+    for (const d of [-1, 1]) {
+      plate(x + d * 25 - 6, y - 29, 12, 23, paint);
+      rod(x + 26 * d, y - 21, x + 44 * d, y - 6, 6, steel[0]);
+    }
+    plate(x - 30, y - 32, 60, 20, brass);
+    for (let k = -2; k <= 2; k++) plate(x + k * 8 - 3, y - 34, 6, 25, steel);
+    wheel(x, y - 23, 22, -u * 4.6, brass, 12);
+    if (q.progress || t - q.used < 0.45) SA.TerrainMachinery.plume(a, x + 26, y - 27, t, 58, 12, 26);
+  }
+  function secure(a, q, t) {
+    const s = q.claim || q.owner, k = q.progress || (s?.anchorUntil > t && !s.dead ? 1 : 0);
+    if (!k || q.dead) return;
+    const { x, y } = q, { wheel, rod, oval } = a;
+    const h = y - (s.chassisId === 'quad' ? 53 : 27);
+    for (const d of [-1, 1]) {
+      const end = s.pivX + d * 40, n = Math.ceil(Math.hypot(end - x, h - y) / 6);
+      for (let j = 0; j <= n; j++) {
+        const u = k * j / n, X = x + (end - x) * u, Y = y - 8 + (h - y + 8) * u + 11 * sin(u * Math.PI) * (1 - k);
+        oval(X, Y, 5, 4, steel[0]); oval(X, Y - 1, 3, j % 2 ? 1 : 2, steel[4]);
+        if (j % 2 === 0) oval(X, Y, 1, 1, steel[0]);
+      }
+      const u = x + (end - x) * k, v = y - 8 + (h - y + 8) * k;
+      rod(u - d * 5, v, u + d * 4, v - 5, 6, brass[0]);
+      rod(u - d * 5, v - 1, u + d * 3, v - 6, 3, brass[4]);
+    }
+    wheel(x, y - 11, 10, k * 5, brass);
+  }
+
+  // 盾墙与总管共用检修栈道。开阀时踏板压平，铜活塞沿两侧导轨推起带横肋的厚钢面。
+  function shield(a, q, t) {
+    const { x, y, lift, body } = q, { beam, plate, rod, box, wheel } = a;
+    const active = !q.dead && q.ready > t;
+    for (const u of q.pads) {
+      const h = q.floor(u), d = Math.sign(u - x);
+      rod(u, h - 1, x + d * 18, y - 1, 5, steel[0]);
+      plate(u - 27, h - 7, 54, 8, steel);
+      beam(u - 21 * d, h - 7, u + d * 21, h - (active ? 8 : 17), 7, brass);
+      wheel(u - 21 * d, h - 7, 6, 0, rust);
+    }
+    plate(x - 42, y - 9, 84, 11, steel);
+    if (q.dead) {
+      plate(x - 13, y - 17, 25, 9, rust);
+      if (t - q.broken < 0.8) sparks(a, x, y, t);
+      return;
+    }
+    plate(x - 72, y - 36, 12, 32, paint); plate(x - 76, y - 9, 20, 10, brass);
+    lever(a, q, t);
+    const z = body.y0;
+    if (lift > 2) {
+      plate(x - 18, z, 36, lift, steel);
+      for (const d of [-1, 1]) {
+        const u = x + 15 * d;
+        box(u - 3, z, 6, lift, steel[1]); box(u - 2, z, 2, lift, steel[4]);
+        if (lift > 24) plate(u - 6, y - lift * 0.46, 12, lift * 0.46, brass);
+      }
+      for (let i = 11; i < lift - 8; i += 31) {
+        plate(x - 14, z + i, 28, 8, paint);
+        for (const u of [-9, 7]) box(x + u, z + i + 2, 3, 3, brass[4]);
+      }
+      for (let i = 0; i < (274 - q.hp) / 29 && i * 17 + 13 < lift; i++) {
+        const u = x + sin(i * 17) * 9;
+        box(u, z + i * 17 + 6, 5, 5, steel[0]); box(u + 1, z + i * 17 + 11, 4, 1, steel[5]);
+      }
+    }
+    plate(x - 21, z - 3, 42, 9, rust);
+    if (t - q.used < 0.75 || t >= q.lower && lift > 0)
+      for (const d of [-1, 1]) SA.TerrainMachinery.plume(a, x + d * 30, y - 8, t, 98, 17, 39 * d);
+  }
+
+  const render = { oven: furnace, oil, battery, telegraph, coal, derrick, crane, tea, capstan, shield };
   function draw(a, stations, t, front) {
     if (!front) for (const q of stations.items) render[q.kind](a, q, t);
     if (!front) return;
-    for (const q of stations.items) if (q.weld) rivet(a, q, t);
+    for (const q of stations.items) {
+      if (q.weld) rivet(a, q, t);
+      if (q.kind === 'capstan') secure(a, q, t);
+    }
     for (const q of stations.items) if (q.exhaust && t < q.owner.coalUntil) {
       const { x, y } = q.exhaust;
       fire(a, x, y, t, 1.22);

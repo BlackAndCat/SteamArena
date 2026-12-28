@@ -258,4 +258,64 @@ function tea() {
   assert(Math.abs(end[0] - low[0]) < 0.001 && health(s) === fixed && fixed < hp);
 }
 tea();
+
+// 锁住底座，不冻结上空横风，也不写入随稳固器每帧重置的 braced。断链或泄压后立即可动。
+function capstan() {
+  for (const quad of [false, true]) {
+    const { b, w, p, e, q } = setup('mooring', 601, 1180, quad);
+    const g = p.weapons.find(w => w.cell.id === 'cannon_s');
+    const spread = () => env.api.spreadDeg(p, e, g, 0);
+    d.step(0.16);
+    const base = spread(), x = p.pivX, target = part('e', 'boiler');
+    d.step(0.59);
+    assert(q.owner === p && !p.braced && p.anchorUntil > 5 && spread() < base * 0.3);
+    b.replayDriver = s => {
+      if (s !== p) return;
+      s.target = target; s.sel = 'cannon_s'; s.fireHeld = !s.events.fire; s.dir = -1;
+    };
+    d.step(3.2);
+    assert(p.events.fire === 1 && !p.vx && p.pivX === x && w.climate.wind > 560);
+    if (quad) {
+      assert(p.windPush > 200);
+      strike(w, e, q.body, 'cannon_heavy');
+      assert(q.dead && p.anchorUntil <= b.t);
+      d.step(0.46);
+      assert(p.pivX > x + 5);
+    } else {
+      d.step(2.8);
+      assert(p.anchorUntil < b.t && !q.dead && p.pivX < x - 4 && spread() >= base * 0.99);
+    }
+  }
+}
+capstan();
+
+// 双侧踏板都需要实际接触。盾顶升到射线才截弹，收起后车弹均能穿过，也能提前击毁。
+function shield() {
+  for (const quad of [false, true]) for (const dir of [1, -1]) {
+    const { b, w, q, p } = setup('artery', 80, 1580, quad);
+    const x = q.x, y = q.y - 105;
+    d.place('p', x - dir * 161);
+    const sweep = () => d.sweep(x - dir * 64, y, x + dir * 64, y)?.result.cover;
+    d.step(0.33);
+    assert(q.owner === p && q.lift > 0 && !sweep() && q.valve.dead);
+    d.step(0.52);
+    assert(q.lift === 171 && sweep() === q.body);
+    const goal = p.x + dir * 264;
+    assert(Math.abs(w.move(p, goal, 1 / 60) - p.x) < 130);
+    d.step(4);
+    assert(!q.lift && q.body.dead && !sweep() && !q.dead);
+    assert.equal(w.move(p, goal, 1 / 60), goal);
+    assert(!b.done);
+  }
+  const { w, p, e, q } = setup('artery', 54, 1470);
+  d.place('p', q.x); d.step(0.05);
+  strike(w, e, q.valve);
+  d.step(0.57);
+  assert(!q.lift && q.owner === e);
+  d.place('p', q.x - 210); d.step(0.55);
+  assert(q.lift === 171);
+  for (let i = 0; i < 8 && !q.dead; i++) strike(w, p, q.body, 'cannon_heavy');
+  assert(q.dead && q.body.dead);
+}
+shield();
 console.log('争夺地标实测通过');

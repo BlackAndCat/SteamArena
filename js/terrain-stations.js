@@ -12,6 +12,8 @@ SA.TerrainStations = (() => {
     derrick: { hold: 1.85, cooldown: 16, hp: 150 },
     crane: { hold: 0.85, cooldown: 12, hp: 52 },
     tea: { hold: 0.9, cooldown: 17, hp: 42 },
+    capstan: { hold: 0.65, reach: 53, cooldown: 14, hp: 54 },
+    shield: { cooldown: 14, hp: 274 },
   };
 
   function create(ter, api, { add, remove, hurt, exposed, blast, signal, climate, water }) {
@@ -58,6 +60,15 @@ SA.TerrainStations = (() => {
       } else if (kind === 'tea') {
         a.body = part(a, 'station', 'trunk', 0, 0, 64, 57);
         a.floor = ter.at;
+      } else if (kind === 'capstan') {
+        a.body = part(a, 'station', 'iron', 0, 0, 59, 39);
+      } else if (kind === 'shield') {
+        // 收起时只有铜阀可打。两端踏板独立贴地，不能隔空踩中被炸低的控制杆。
+        a.body = part(a, 'shield', 'iron', 0, 0, 36, 4);
+        a.body.footing = a.body.dead = true;
+        a.valve = part(a, 'lever', 'iron', -66, 47, 27, 25);
+        a.pads = [-128, 128].map(dx => a.x + dx);
+        a.floor = ter.at; a.lift = 0;
       }
     }
     function withdraw(a) {
@@ -69,6 +80,7 @@ SA.TerrainStations = (() => {
       if (a.valve) a.valve.dead = true;
       withdraw(a);
       if (a.kind === 'oven') s.hotRounds = 3;
+      if (a.kind === 'capstan') { s.vx = 0; s.anchorUntil = now + 5; }
       if (a.kind === 'tea') { s.teaUntil = now + 9; s.nextPatch = now + 0.5; }
       if (a.kind === 'battery') aimCannon(a, s);
       if (a.kind === 'telegraph') { a.salvo = 0; a.next = now + 0.45; }
@@ -155,6 +167,7 @@ SA.TerrainStations = (() => {
       for (const p of a.parts) { p.dead = true; remove(p); }
       const y = (a.body.y0 + a.body.y1) / 2;
       signal('break', a.x, y, a.body.kind);
+      if (a.kind === 'capstan' && a.owner) a.owner.anchorUntil = now;
       if (a.kind === 'crane') {
         // 水压先冲开基座，再沿轨床向两岸漫开。地形破口与水深分别复用地基和浅水的结算。
         const x = (a.body.x0 + a.body.x1) / 2;
@@ -239,7 +252,7 @@ SA.TerrainStations = (() => {
       }
     }
     function dock(a, dt) {
-      const near = cars.filter(s => !s.dead && Math.abs(s.pivX - a.x) <= 101);
+      const near = cars.filter(s => !s.dead && Math.abs(s.pivX - a.x) <= (a.reach || 101));
       if (!near.length || near.some(s => api.isP(s) !== api.isP(near[0]))) return withdraw(a);
       const s = near.find(s => !s.dir && !s.airDuration && !s.airHeight && Math.abs(s.vx) < 4 && !s.pinned);
       if (!s) return withdraw(a);
@@ -255,6 +268,25 @@ SA.TerrainStations = (() => {
       if (a.kind === 'telegraph' && (!prev || Math.floor(prev * 3) < Math.floor(a.progress * 3)))
         signal('whistle', a.x, a.y - 185, 'bell');
       if (a.progress >= 1 - 1e-9) use(a, s);
+    }
+    // 阀门只开一个短暂的供压窗口。有人站在缝上就先排汽，等车尾让开再顶升，超时直接泄压。
+    // 盾面从下向上长出，顶边同时是画面、炮弹扫掠与瞄准的边界。收回后仍保留上一轮的损伤。
+    function shield(a, dt) {
+      const p = a.body;
+      if (now >= a.ready) {
+        const s = cars.find(s => !s.dead && s.support?.points.some(pt => pt.load > 0 &&
+          a.pads.some(x => Math.abs(pt.x - x) < 24 && Math.abs(pt.y - ter.at(x)) < 12)));
+        if (s) use(a, s);
+      }
+      const age = now - a.used;
+      if (!a.lift && (age < 0.22 || age > 1.55 || cars.some(s => {
+        if (s.dead) return false;
+        const [l, r] = api.span(s);
+        return r > p.x0 && l < p.x1;
+      }))) return;
+      if (!a.lift) { a.lower = now + 3.6; signal('steam', a.x, a.y, 'iron'); }
+      a.lift = now < a.lower ? Math.min(171, a.lift + dt * 402) : Math.max(0, a.lift - dt * 246);
+      p.y0 = a.y - (a.lift || 4); p.y1 = a.y; p.dead = !a.lift;
     }
     function step(b, list, dt) {
       now = b.t; cars = list; mists = b.mists;
@@ -279,6 +311,7 @@ SA.TerrainStations = (() => {
         if (a.dead) continue;
         if (a.ignition <= now) { detonate(a, a.attacker); continue; }
         if (a.kind === 'battery' || a.kind === 'telegraph') artillery(a);
+        if (a.kind === 'shield') shield(a, dt);
         if (a.ready > now) continue;
         if (a.valve) a.valve.dead = false;
         if (a.hold) dock(a, dt);
@@ -287,7 +320,7 @@ SA.TerrainStations = (() => {
     // 只在已驶到补给区时短暂停车。不会从其他坡头强抢驾驶，也不会在敌我同时进站时互等。
     function steer(s) {
       for (const a of items) {
-        if (!a.hold || a.dead || a.ready > now || Math.abs(s.pivX - a.x) > 95) continue;
+        if (!a.hold || a.dead || a.ready > now || Math.abs(s.pivX - a.x) > (a.reach || 101) - 6) continue;
         if (cars.some(o => !o.dead && api.isP(o) !== api.isP(s) && Math.abs(o.pivX - a.x) < 195)) continue;
         if (a.kind === 'oven' && (!s.weapons.some(w => ordinary(w.m)) || s.hotRounds)) continue;
         if (a.kind === 'derrick' && !worn(s)) continue;
