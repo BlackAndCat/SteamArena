@@ -37,10 +37,17 @@ SA.TerrainWater = (() => {
       const now = b.t;
       for (const p of pools) {
         if (!p.tide) continue;
-        const { period, height, delay, rise, high, fall } = p.tide;
+        const { period, height, delay, rise, high, fall, warning } = p.tide;
         const t = (now + period - delay) % period;
-        const warn = ter.id !== 'dover' && t > period - 1.8;
-        if (warn && !p.warn) signal('steam', (p.x0 + p.x1) / 2, p.y, 'water');
+        const warn = ter.id !== 'dover' && t > period - (warning || 1.8);
+        if (warn && !p.warn) signal(warning ? 'whistle' : 'steam', (p.x0 + p.x1) / 2, p.y, 'water');
+        // 当值泵房先泄压、再开闸。下一轮退潮时立即交还通路，不能继续按洪峰封死低地。
+        if (warning) {
+          const rising = t < rise;
+          p.flood = (warn || t < rise + high) ? zero - (p.level + height) * G : null;
+          if (rising && !p.rising) signal('fall', (p.x0 + p.x1) / 2, p.y, 'water');
+          p.rising = rising;
+        }
         const u = clamp(t / rise) - clamp((t - rise - high) / fall);
         p.y = zero - (p.level + u * u * (3 - 2 * u) * height) * G;
         p.warn = warn;
@@ -88,6 +95,16 @@ SA.TerrainWater = (() => {
     function steer(s) {
       if (!pools.length) return;
       const [l, r] = api.span(s), x = s.pivX;
+      // 汽笛响后沿较近的上坡撤离。左右各自沿真实河床找容得下本车的岸线，避免两个水槽互相误导。
+      for (const p of pools) if (p.flood != null && x > p.x0 && x < p.x1) {
+        const safe = u => ter.at(u) - p.flood < deep - 0.32 * G;
+        if (!safe(x)) {
+          for (let d = G / 4; d <= p.x1 - p.x0; d += G / 4) for (const dir of [-1, 1]) {
+            if (safe(x + dir * d) && safe(x + dir * (d + r - l))) { s.dir = dir; return; }
+          }
+        }
+        if (s.dir && !safe((s.dir > 0 ? r : l) + s.dir * 18 + s.vx * 0.52)) s.dir = 0;
+      }
       for (const dir of [-1, 1]) {
         const edge = dir > 0 ? r : l, run = Math.max(0, dir * s.vx) * 0.58;
         const danger = depth(edge + dir * 12) >= deep || depth(edge + dir * (run + 22)) >= deep;

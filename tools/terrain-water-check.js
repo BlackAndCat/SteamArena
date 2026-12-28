@@ -52,6 +52,29 @@ for (const heavy of [false, true]) {
   }
   assert.ok(distance[1] > distance[0] * 1.45, distance);
 }
+// 双渠共用潮线。原地等到洪峰会沉，听到泄压后从两槽向近岸驶出应能保住轻、重底盘。
+for (const quad of [false, true]) for (const heavy of [false, true]) for (const u of [18, 38.2]) {
+  for (const flee of [false, true]) {
+    const b = start('pumphouse', vehicle(env, quad, heavy), rig(false)), w = b.ter.works.water;
+    const x = b.ter.x0 + u * g, p = w.pools[0], events = [];
+    debug.place('p', x);
+    b.onEvent = (type, e) => { if (type === 'terrain' && e.kind === 'water') events.push(e.action); };
+    b.replayDriver = s => { s.dir = 0; if (flee && s === b.p) w.steer(s); };
+    debug.step(5);
+    assert.ok(!p.warn && !b.p.dead && (u === 18 ? !b.p.wet : b.p.wet > 0));
+    debug.step(2);
+    assert.ok(p.warn && !p.rising && !b.p.dead);
+    debug.step(9);
+    assert.deepEqual(events, ['whistle', 'fall']);
+    assert.equal(!!b.p.submerged, !flee, [u, quad, heavy, flee, b.p.pivX]);
+    if (flee) {
+      assert.ok(!b.p.dead && Math.abs(b.p.pivX - x) > 52 && w.depth(x) > 1.65 * g);
+      assert.equal(w.depth(b.ter.x0 + 28 * g), 0);
+      debug.step(8);
+      assert.ok(!p.flood && !p.rising && w.depth(x) < 0.3 * g);
+    }
+  }
+}
 // 广场全程没有暗坡。前车撞灯后重新开局，应恢复完整赛道，不得复用上一局的灯柱和弹痕。
 {
   const b = start('parade', rig(false), rig(false)), lamp = b.ter.solids[0];
@@ -64,4 +87,4 @@ for (const heavy of [false, true]) {
   assert.equal(ice.materialAt(640), 'ice');
   assert.equal(ice.materialAt(ice.x0), 'snow');
 }
-console.log('涉水阻力、断桥双岸停车和沉没、拒马与废钢退车、广场复原及冰岸通过。');
+console.log('涉水阻力、断桥沉没、双渠两侧涨退潮及撤离、拒马与废钢退车、广场复原及冰岸通过。');

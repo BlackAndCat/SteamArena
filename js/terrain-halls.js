@@ -318,7 +318,200 @@ SA.TerrainHalls = (() => {
       beam(x - 13 * co, y - 13 * si, x + 13 * co, y + 13 * si, 7, brass);
     }
   }
-  const halls = { crystal }, decks = { crystal: gallery, balance: cantilever };
+  // 一对尖拱由两段相交的弧线砌成，内侧保留露出下层回廊的高窗。砖缝和垂苔随场景一次烘好。
+  function pumphouse(s) {
+    const { width, near: n, back: b, mix, rnd } = s, a = pen(n.g);
+    const verdigris = ['#222c2f','#263e3e','#30514b','#3e6758','#9a9465','#c6ad75'];
+    const copper = ['#38282a','#513531','#785239','#9c6841','#bb9256','#edc985'];
+    const piers = [224, 672, 1120, 1568];
+    function draw() {
+      for (let y = 0; y < 570; y += 5) {
+        const c = mix('#31262e', '#99846b', y / 570);
+        s.skyBand.box(0, y, 1, 5, c); b.box(0, y, width, 5, c);
+      }
+      for (let x = 0; x < width; x += 112) {
+        b.box(x, 146, 18, 438, '#503b39');
+        for (const d of [0, 8]) arc(pen(b.g), x + 65, 176, 53 - d, 126 - d, 7, '#584039');
+        for (let j = 0; j < 3; j++) {
+          const X = x + 32 + j * 28, y = j === 1 ? 103 : 147;
+          b.oval(X, y, 10, 32, '#dcb06e'); b.box(X - 10, y, 21, 225 - y, '#bf9866');
+          b.box(X, y - 32, 3, 255 - y, '#69463a');
+          for (let v = y; v < 225; v += 19) b.box(X - 10, v, 20, 2, '#644339');
+        }
+        for (let y = 284; y <= 508; y += 102) {
+          b.box(x, y, 112, 11, '#473b38'); b.box(x, y, 112, 2, '#8b7255');
+          b.line(x, y, x + 112, y + 102, '#51443f'); b.line(x, y + 102, x + 112, y, '#51443f');
+        }
+      }
+      n.box(0, 508, width, 312, '#392e32');
+      for (const x of piers) {
+        for (const d of [-1, 1]) {
+          let U = x, V = 16;
+          for (let i = 1; i <= 45; i++) {
+            const f = i / 45, u = x + d * 181 * f * (2 - f), v = 16 + f * (87 + f * 183);
+            const l = d < 0 ? x - 224 : u;
+            n.box(l, V - 10, 225 - Math.abs(u - x), v - V + 12, '#6a4037');
+            a.rod(U, V, u, v, 30, '#482e2e');
+            a.rod(U, V, u, v, 22, i % 6 === 1 ? '#a57754' : '#8b5543');
+            a.rod(U - 11 * d, V + 7, u - 11 * d, v + 7, 4, '#bc8a5b');
+            if (i % 2) a.rod(u - 15 * d, v + 7, u + 9 * d, v - 6, 2, '#553634');
+            U = u; V = v;
+          }
+        }
+        const l = x - 224;
+        n.box(l - 42, 272, 84, 341, '#583637');
+        for (let y = 0; y < 550; y += 12) for (let i = -1; i <= 1; i++) {
+          const w = 29, u = l + (i - 0.5) * w + (y % 24 ? 7 : -7);
+          n.box(u, y, w - 2, 10, ['#814536','#704037','#633730','#703a30'][rnd(4)]);
+        }
+        for (const h of [-1, 1]) a.beam(l + h * 38, 265, l + h * 38, 580, 13, verdigris);
+        for (const y of [258, 279, 427, 518]) a.plate(l - 57, y, 115, 14, copper);
+        for (let j = 0; j < 22; j++) {
+          const u = l - 45 + rnd(90), end = 282 + rnd(85);
+          a.rod(u, 280, u - 6, end, 2 + rnd(6), ['#344032','#4f5232','#646331'][rnd(3)]);
+        }
+        // 煤气壁灯的外罩和投在潮湿墙面的暖色光斑。
+        for (const y of [175, 403]) {
+          for (const r of [80, 62, 45, 32, 19]) n.oval(l, y, r, r, '#ffab3d11');
+          a.plate(l - 11, y - 20, 22, 41, copper);
+          n.box(l - 8, y - 16, 16, 30, '#f89e47'); n.box(l - 5, y - 12, 10, 24, '#ffdd85');
+          n.box(l - 1, y - 16, 2, 30, '#975032'); n.oval(l, y - 21, 16, 5, '#372931');
+        }
+        // 活塞套筒、轴架和管道没有运动，只在载入时画一次。
+        for (const d of [-1, 1]) a.beam(x, 224, x + d * 78, 533, 22, verdigris);
+        for (let y = 289; y < 515; y += 43) a.beam(x - (y - 224) / 4, y, x + (y - 224) / 4, y, 9, copper);
+        a.plate(x - 161, 347, 91, 171, verdigris);
+        for (let j = 0; j < 6; j++) n.box(x - 150 + j * 14, 363, 6, 139, '#223735');
+        for (const y of [345, 386, 492]) a.plate(x - 169, y, 107, 15, copper);
+        for (const d of [0, 18]) a.beam(x - 146 + d, 523, x - 146 + d, 759, 16, copper);
+        n.box(x - 207, 523, 414, 19, '#262630');
+      }
+      for (const y of [556, 593, 720]) {
+        a.beam(0, y, width, y, 30, verdigris);
+        for (let x = 0; x < width; x += 109) a.plate(x, y - 21, 13, 44, copper);
+      }
+    }
+    function animate(g, t) {
+      const p = pen(g);
+      for (const x of piers) {
+        // 曲柄销沿飞轮转动，右端通过定长连杆牵引横梁。用两圆交点求梁端，左侧十字头只沿缸轴移动。
+        const f = t * 1.95 + x * 0.0047, u = 103 + 42 * cos(f), v = 189 + 42 * sin(f);
+        const arm = 115, rod = 191, r = Math.hypot(u, v);
+        const theta = Math.atan2(v, u) - Math.acos((r * r + arm * arm - rod * rod) / (2 * r * arm));
+        const dx = arm * cos(theta), dy = arm * sin(theta);
+        p.wheel(x + 103, 413, 87, f, verdigris);
+        p.beam(x + dx, 224 + dy, x + u, 224 + v, 12, copper);
+        p.beam(x + 103, 413, x + u, 224 + v, 19, verdigris);
+        p.wheel(x + u, 224 + v, 11, f, copper);
+        const head = 294 - dy;
+        p.beam(x - dx, 224 - dy, x - 115, head, 11, copper);
+        p.beam(x - 115, head, x - 115, 348, 15, steel);
+        p.plate(x - 136, head - 8, 42, 16, copper);
+        p.beam(x - dx, 224 - dy, x + dx, 224 + dy, 29, verdigris);
+        p.beam(x - dx, 224 - dy, x + dx, 224 + dy, 6, copper);
+        for (const d of [-1, 0, 1]) p.wheel(x + d * dx, 224 + d * dy, d ? 14 : 28, theta, copper);
+        plume(p, x - 157, 343, t * 0.43 + x, 91, 29, -32, '#e8d7ad', 7);
+      }
+      p.box(0, 0, width, 820, '#887c6d38');
+      for (let y = 226; y < 702; y += 14) {
+        g.globalAlpha = 0.26 * sin((y - 226) * Math.PI / 484);
+        p.box(0, y, width, 14, '#b9b39f');
+      }
+      g.globalAlpha = 1;
+      for (let i = 0; i < 34; i++) {
+        const x = (i * 121.73 + 28 * sin(t * 0.23 + i)) % width;
+        p.oval(x, 531 + 49 * sin(i * 74 + t * 0.29), 85, 23, '#fce4b90b');
+      }
+    }
+    return { draw, animate, overcast: true };
+  }
+
+  // 车道断面取本局实际标高。水在本层之后画，排水口因而会浸入洪流，爆破后的坑沿也不会悬空。
+  function aqueduct(a, ter, cam, t, front) {
+    if (front) return;
+    const { g, box, rod, plate, wheel, beam } = a, l = Math.floor(cam.x - 8), r = Math.ceil(cam.x + cam.w + 8);
+    const X = u => ter.x0 + u * G, p = ter.works.water.pools[0], bottom = cam.y + cam.h + 45;
+    g.save(); g.beginPath(); g.moveTo(l, ter.at(l));
+    for (const v of ter.points) if (v.x > l && v.x < r) g.lineTo(v.x, v.y);
+    g.lineTo(r, ter.at(r)); g.lineTo(r, bottom); g.lineTo(l, bottom); g.closePath(); g.clip();
+    box(l, cam.y, r - l, cam.h + 45, '#342329');
+    for (let x = Math.floor((l - 32) / 64) * 64; x <= r + 32; x += 64) {
+      for (let y = Math.floor((ter.at(x) - 40) / 14) * 14; y < bottom; y += 14) {
+        for (let i = 0; i < 2; i++) {
+          const u = x + i * 32 - (y % 28 ? 16 : 0), k = sin(21 * u + 8 * y);
+          box(u, y, 31, 13, k < -0.6 ? '#642e2a' : k > 0.7 ? '#894734' : '#753b2f');
+          box(u, y, 30, 2, '#9e5840'); box(u, y + 11, 31, 2, '#452329');
+          if (k > 0.79) box(u + 1, y + 2, 12, 4, '#694632');
+        }
+      }
+    }
+    // 渠底的生铁篦子挂着湿苔。斜坡的渗水自压顶缝向下，保留干湿边界，不向上盖住车轮。
+    for (let x = Math.floor(l / 29) * 29; x < r; x += 29) {
+      const y = ter.at(x), k = sin(x * 13.31);
+      if (k > 0.42) for (let j = 0; j < 9; j++) {
+        const h = (k - 0.42) * (91 + 69 * sin(j * 1.84 + x));
+        box(x + j * 3, y, 4, 26 + h, '#1d252582');
+        box(x + j * 3, y, 3, 23 + h * 0.31, j % 2 ? '#45422f' : '#4e502e');
+      }
+    }
+    for (const u of [18.31, 38.26]) {
+      const x = X(u), y = ter.at(x) + 103;
+      if (x < l - 129 || x > r + 129) continue;
+      for (const [w, c] of [[129,'#311e20'],[124,'#8a5138'],[112,'#422829'],[106,'#161f24']])
+        a.oval(x, y, w, w * 0.53, c);
+      for (let j = -6; j <= 6; j++) {
+        const h = Math.sqrt(1 - (j / 7) ** 2) * 58;
+        beam(x + j * 15, y - h, x + j * 15, y + h, 7, iron);
+      }
+      for (const d of [-1, 1]) beam(x - 107, y + d * 17, x + 107, y + d * 17, 9, iron);
+      for (let j = 0; j < 20; j++) a.bolt(x + 117 * cos(j * tau / 20), y + 62 * sin(j * tau / 20), rust);
+    }
+    for (const u of [1, 7, 28.1, 50, 56]) {
+      const x = X(u), y = ter.at(x) + 176;
+      if (x < l - 143 || x > r + 143) continue;
+      a.oval(x, y, 109, 115, '#1b2327'); box(x - 109, y, 218, 520, '#1b2327');
+      for (let j = 0; j < 4; j++) arc(a, x, y + 18 * j, 88 - 8 * j, 96 - 9 * j, 4, '#293438');
+      a.chain(x, y - 111, y - 27); plate(x - 12, y - 26, 24, 31, brass);
+      box(x - 7, y - 21, 14, 21, '#e89346'); box(x - 4, y - 16, 8, 14, '#ffcf73');
+      for (const w of [29, 47, 63]) a.oval(x, y - 11, w, w, '#ffb84411');
+      for (const d of [-1, 1]) {
+        box(x + d * 115 - 12, y, 25, 520, '#653c32');
+        beam(x + d * 64, y + 265, x + d * 64, y - 58, 24, iron);
+        plate(x + d * 64 - 19, y - 22, 38, 14, brass);
+      }
+      for (const [w, h, q, c] of [[118,124,24,'#542b29'],[118,124,19,'#9c5940'],[106,113,7,'#371f25'],[130,136,4,'#c18150']])
+        arc(a, x, y, w, h, q, c);
+      for (let j = 0; j < 18; j++) {
+        const f = j * Math.PI / 17;
+        rod(x + 110 * cos(f), y - 116 * sin(f), x + 129 * cos(f), y - 135 * sin(f), 3, '#4b2928');
+      }
+      plate(x - 12, y - 145, 24, 44, brass);
+    }
+    g.restore();
+    for (let x = l; x < r; x++) {
+      const y = ter.at(x), u = round(x - ter.x0 + 4800) % 48;
+      box(x, y - 15, 1, 37, '#241f25'); box(x, y - 13, 1, 12, u % 8 ? '#544239' : '#31262a');
+      box(x, y, 1, 3, u < 2 ? '#926344' : '#f2ca82'); box(x, y + 4, 1, 11, u < 2 ? '#3b2526' : '#8c5842');
+      box(x, y + 16, 1, 3, '#483e37');
+      if (u === 5) a.bolt(x, y + 9);
+    }
+    for (const u of [14.7, 21.55, 35.2, 41.23]) {
+      const x = X(u), y = ter.at(x);
+      if (x < l - 83 || x > r + 83) continue;
+      beam(x, y - 60, x, y, 21, iron); plate(x - 19, y - 65, 38, 14, brass);
+      wheel(x, y - 33, 18, p.warn ? 3 * t : 0, rust);
+      if (p.warn || p.rising) plume(a, x, y - 66, t, p.warn ? 126 : 50, p.warn ? 23 : 14, 14);
+      if (p.rising) {
+        // 泄水落点截在实时渠面，到达坡脚前就被水淹住时缩短水柱。
+        const d = u < 18 || (u > 28 && u < 38) ? 1 : -1;
+        for (let i = 0; i < 54; i++) {
+          const v = (i / 54 + t * 1.71) % 1, U = x + d * (8 + v * 119), V = y - 57 + 219 * v * v;
+          if (V < Math.min(p.y, ter.at(U))) box(U, V, 8, 5 + 11 * v, i % 5 ? '#9ba682b0' : '#e4dab1d0');
+        }
+      }
+    }
+  }
+  const halls = { crystal, pumphouse }, decks = { crystal: gallery, balance: cantilever, pumphouse: aqueduct };
   function make(id, s) { return halls[id]?.(s); }
   function paint(a, ter, cam, t, front) { decks[ter.id]?.(a, ter, cam, t, front); }
   return { make, paint };

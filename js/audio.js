@@ -1163,6 +1163,27 @@ SA.Audio = (() => {
     tone.onended = () => { voices.delete(tone); tone.disconnect(); g.disconnect(); };
     tone.start();
   }
+  // 蒸汽笛开阀时升压，收阀时迅速泄气。两根稍有偏差的共鸣管与一层泛音叠在排汽声上。
+  function steamWhistle() {
+    if (set.mute || !set.master || !set.sfx) return;
+    const c = ensure();
+    if (!c || c.state !== 'running') return;
+    const t = c.currentTime;
+    for (const [hz, level] of [[438, 0.078], [444, 0.049], [888, 0.024]]) {
+      const tone = c.createOscillator(), g = c.createGain();
+      tone.frequency.setValueAtTime(hz * 0.72, t);
+      tone.frequency.exponentialRampToValueAtTime(hz, t + 0.13);
+      tone.frequency.linearRampToValueAtTime(hz * 1.025, t + 0.77);
+      tone.frequency.exponentialRampToValueAtTime(hz * 0.68, t + 1.05);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level, t + 0.11);
+      g.gain.linearRampToValueAtTime(level * 0.82, t + 0.78);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.06);
+      tone.connect(g).connect(buses.sfx);
+      tone.onended = () => { tone.disconnect(); g.disconnect(); };
+      tone.start(t); tone.stop(t + 1.07);
+    }
+  }
   // 厚实低频轰鸣层（Sub-bass）：大爆炸与重炮击发叠加潜深次低音 + 低通气浪轰鸣，走 sfx 总线严格遵守静音与音量。
   let subNoiseBuf = null;
   // 音频上下文刚解锁时 currentTime 可能仍小于 45ms，首个重击不能被误判为重复声部。
@@ -1217,5 +1238,5 @@ SA.Audio = (() => {
     noise.start(now);
     noise.stop(now + dur + 0.02);
   }
-  return { BANK, file, base, play, subBoom, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
+  return { BANK, file, base, play, subBoom, steamWhistle, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();

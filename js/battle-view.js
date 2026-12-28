@@ -1360,7 +1360,8 @@ SA.BattleView.create = function createBattleView(api) {
         hud.brokenPart = cell; hud.brokenAt = B.t;
       }
     }
-    if (type === 'terrain' && effectsOn()) {
+    // 汽笛和进水只报声音，阀门与水花已按实际渠口绘制，池心不再凭空冒出破坏碎片。
+    if (type === 'terrain' && data.action !== 'whistle' && !(data.kind === 'water' && data.action === 'fall') && effectsOn()) {
       const { action, kind, x, y } = data;
       const rock = kind === 'basalt' || kind === 'brick' || kind === 'roman';
       const vent = action === 'steam';

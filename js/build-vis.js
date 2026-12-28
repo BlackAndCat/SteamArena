@@ -348,3 +348,4 @@ SA.BUILD_VIS += '+coastal-works'; // 补白垩岸、旧石墙、干馏塔、泄�
 SA.BUILD_VIS += '+terrain-damage'; // 破口剖面、材质飞屑、管线喷流、沉陷和断桥残骸。
 SA.BUILD_VIS += '+arcade-glass'; // 温室花窗、透光甲板、铸铁肋架和落下的碎玻璃。
 SA.BUILD_VIS += '+moving-deck'; // 雾谷、活动悬臂桥和链传动配重塔。
+SA.BUILD_VIS += '+pump-tide'; // 地下泵房、砖渠拱桥、往复梁式泵与涨水预警。

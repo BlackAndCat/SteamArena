@@ -717,6 +717,12 @@ SA.BattleAudio = (() => {
           break;
         case 'terrain': {
           // 动作本身只响一次。喷汽、棘爪与最终撞击按实际机关相位分开触发。
+          if (d.action === 'whistle') {
+            if (!muted()) SA.Audio.steamWhistle();
+            snd('steam.hiss', d.x, 0.88, 0, 1.14);
+            break;
+          }
+          if (d.kind === 'water' && d.action === 'fall' && !muted()) SA.Audio.subBoom(0.67);
           const sound = d.action === 'steam' ? 'steam.hiss' : d.action === 'loose' ? 'mechanism.lock'
             : d.action === 'fall' ? 'impact.fall' : d.kind === 'basalt' || d.kind === 'brick' ? 'crush.rock' : 'crush.machine';
           snd(sound, d.x, 0.82, 0, d.action === 'fall' ? 0.82 : 1);

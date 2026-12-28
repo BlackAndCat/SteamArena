@@ -137,7 +137,7 @@ SA.TerrainMachinery = (() => {
   // 沿实际沟底裁出水面。倒影在车后，近处透明水色只覆盖没入水下的部分，中央露出水面的砾脊自然分开两滩。
   function waterline(a, ter, water, t, left, right, front) {
     const { g, box, rod, oval } = a;
-    const brackish = ter.id === 'ford' || ter.id === 'salient', cave = ter.id === 'karst';
+    const brackish = ter.id === 'ford' || ter.id === 'salient' || ter.id === 'pumphouse', cave = ter.id === 'karst';
     for (const p of water.pools) {
       const l = Math.max(p.x0, left), r = Math.min(p.x1, right), y = round(p.y);
       if (l >= r) continue;
@@ -271,9 +271,9 @@ SA.TerrainMachinery = (() => {
     const a = pen(g), w = ter.works, left = cam.x - 220, right = cam.x + cam.w + 220;
     g.save();
     verge(a, ter, cam, t, front);
+    SA.TerrainHalls.paint(a, ter, cam, t, front);
     if (w.water.pools.length) waterline(a, ter, w.water, t, left, right, front);
     SA.TerrainWeather.paint(a, ter, cam, t, front);
-    SA.TerrainHalls.paint(a, ter, cam, t, front);
     if (!front) {
       for (const d of w.scars) {
         if (d.x < left || d.x > right) continue;

@@ -114,7 +114,7 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
       const sx = 220 / def.profile.at(-1)[0], sy = 51 / Math.max(7, top - low);
       const x = u => Math.round(u * sx), y = v => 68 - Math.round((v - low) * sy);
       const sky = { parade: '#fff2cb', ford: '#adc19a', cutwater: '#bacad6', floe: '#e3f4ff', salient: '#958469',
-        hadrian: '#75847c', retort: '#b37055', dover: '#c1d4d5', crystal: '#cce1cb' };
+        hadrian: '#75847c', retort: '#b37055', dover: '#c1d4d5', crystal: '#cce1cb', pumphouse: '#875b46' };
       g.fillStyle = sky[id] || (def.vault ? '#537376' : def.gate ? '#ce9165' : '#adb3a6');
       g.fillRect(0, 0, 220, 80);
       function face(points, base, color) {
