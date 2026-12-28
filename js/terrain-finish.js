@@ -4,73 +4,27 @@ SA.TerrainFinish = (() => {
   const { round, sin, cos, floor, abs, min, max } = Math;
   const { pen, steel, brass } = SA.TerrainMachinery;
 
-  // 压力刚出裂口时水汽几乎透明。冷凝后团块迎光面变亮，随高度膨胀、失速并飘散。
-  // 喷口的丝流与膨胀的雾团相接。风只带动上端，喷口始终指向原来的受击点。
-  function steam(a, x, y, h, t, pressure) {
-    const { g, box, oval } = a;
-    // 同一股汽流越往上速度越慢。迎光轮廓先向左翻卷，背面扩散后才被风带走。
-    // 每两行沿横截面画一片，保留连贯的负形，避免一串独立的圆球盖住彼此。
-    for (let j = 4; j < h; j += 2) {
-      const k = j / h, v = k * k, u = k * 13 + v * 7 - t * 10;
-      const eddy = sin(u) + 0.4 * sin(2.3 * u + 0.7);
-      const cx = x + v * 23 + k * (4 * sin(0.57 * u) + 2 * cos(u * 1.48));
-      const width = 1.8 + k * (13 + 23 * k) * min(1, (1.04 - k) * 4.7);
-      const l = round(cx - width * (1 + 0.17 * eddy)), r = round(cx + width * (1 + 0.16 * sin(u + 2)));
-      const w = r - l, y0 = y - j;
-      g.globalAlpha = pressure * min(0.84, k * 3.8, (1 - k) * 2.4);
-      box(l, y0, w, 2, '#72949f');
-      box(l, y0, w * (0.74 + 0.13 * sin(u * 0.8)), 2, '#b0cfcd');
-      box(l, y0, w * (0.34 + 0.17 * eddy), 2, '#edf3e1');
-      if (eddy > 0.38) box(l + w * 0.41, y0, w * 0.2 * eddy, 2, '#e5ebd8');
+  // 白汽从裂缝直冲，遇冷才在高处展开。三块实色沿同一条风向卷起，不叠半透明烟球。
+  function steam(a, x, y, h, t) {
+    const { box } = a;
+    for (let j = 0; j < h; j += 2) {
+      const u = j / h, k = u * u, phase = 15 * u + 6 * k - t * 9;
+      const bend = u * (4 * sin(phase * 0.5) + 2 * sin(phase * 1.3));
+      const center = x + 22 * k + bend;
+      const w = (2 + u * 5 + 18 * k) * min(1, (1 - u) * 9);
+      const l = round(center - w * (1 + 0.24 * sin(phase)));
+      const r = round(center + w * (1 + 0.32 * sin(phase + 2)));
+      const v = y - j - 2, fold = sin(phase * 1.4);
+      box(l, v, r - l, 2, '#91b7c5');
+      box(l, v, (r - l) * (0.77 + 0.17 * fold), 2, '#d5e9e4');
+      if (u < 0.79 && fold > -0.76) box(l, v, (r - l) * (0.32 + 0.16 * fold), 2, '#fffbe8');
     }
-    // 湍流把汽柱两边带成翻卷的雾瓣，高处的雾片各自分离。明暗随风向和原来的光面延续。
-    for (let i = 0; i < 12; i++) {
-      const k = (t * 1.17 + i * 0.419) % 1, side = i % 2 ? 1 : -1;
-      const cx = x + k * k * 24 + side * (5 + k * (19 + 11 * sin(i * 8)));
-      const cy = y - h * (0.25 + 0.75 * k), w = 3 + k * (11 + 5 * sin(i * 2));
-      g.globalAlpha = pressure * k * (1 - k) * 2.7;
-      oval(cx, cy, w, w * 0.87, side === 1 ? '#84a6b0' : '#cadcd6');
-      oval(cx - w * 0.29, cy - w * 0.26, w * 0.78, w * 0.65, side === 1 ? '#b9d3d1' : '#eff4e3');
-    }
-    g.globalAlpha = pressure;
-    for (const side of [-1, 1]) {
-      // 收束的喷口留一道暗缝，偶尔甩出的冷凝水滴走抛物线。
-      a.rod(x + side * 2, y - 1, x + side * 4, y - 15, 2, '#e0ece3');
-      for (let j = 0; j < 4; j++) {
-        const u = (t * 2.9 + j * 0.27 + side * 0.12 + 1) % 1;
-        box(x + side * (3 + (17 + j * 6) * u), y - 3 - (20 + j * 6) * 4 * u * (1 - u), 2, 3, '#ddedde');
-      }
-    }
-  }
-
-  // 破管截面固定在缓存中。法兰包在管壁外面，裂口的铜皮朝两侧掀起，泄压后仍能看见黑色内孔。
-  function pipe({ box }, p, x, y, old, vents) {
-    const gas = p.layer === 'gas', c = gas ? ['#2b151a', '#612921', '#a34024', '#ce6932', '#fcae59', '#ffdb89']
-      : ['#15222a', '#203c42', '#30605a', '#548e85', '#82b8a5', '#c8e6c6'];
-    const v = vents.find(v => v.kind === p.layer && abs(x - v.x) < 14);
-    const dx = v ? abs(x - v.x) : Infinity, u = abs((x % 48 + 72) % 48 - 24);
-    const band = dx < 14 ? dx >= 9 : u < 5;
-    if (dx < 9) {
-      const h = 13 + max(0, 7 - abs(dx - 6) * 2);
-      box(x, y - h, 2, h + 5, c[0]);
-      box(x, y - h + 1, 2, 3, dx < 4 ? c[1] : c[4]);
-      if (dx > 4) box(x, y - h + 3, 2, h - 5, c[2]);
-      box(x, y + 1, 2, 2, c[2]);
-      return;
-    }
-    // 管线埋在原路面之下。浅坑只露出管顶，打深后才露出管腹，硬管不跟着弹坑弯成漏斗。
-    const top = old + p.limit - (band ? 19 : 16), metal = band ? brass : c;
-    const h = min(band ? 23 : 18, y + 3 - top);
-    if (h < 1) return;
-    box(x, top - 1, 2, h + 3, c[0]);
-    box(x, top, 2, h, metal[1]);
-    box(x, top + 1, 2, min(h - 1, band ? 14 : 12), metal[2]);
-    box(x, top + 1, 2, min(h - 1, 5), metal[3]);
-    if (h >= 4) box(x, top + 2, 2, 2, metal[5]);
-    if (h > 8) box(x, top + 7, 2, 1, metal[3]);
-    if (h > 9 && band && (dx < 12 || u < 2)) {
-      box(x, top + 6, 2, 4, brass[0]);
-      box(x, top + 6, 2, 2, brass[4]);
+    // 脱离汽柱的零星白絮随风上浮，越接近顶端越短，始终留在真实喷高以内。
+    for (let i = 0; i < 5; i++) {
+      const u = (t * 1.35 + i * 0.39) % 1, k = 0.47 + 0.5 * u;
+      const dx = 22 * k * k + (i % 2 ? 1 : -1) * k * (18 + 10 * u + 5 * sin(i));
+      const w = round(4 * sin(u * Math.PI));
+      if (w) box(x + dx, y - k * h, w, w + 2, '#d5e9e4');
     }
   }
 
@@ -109,7 +63,7 @@ SA.TerrainFinish = (() => {
     const a = pen(g);
     for (const v of ter.damage.vents) {
       if (v.life <= 0) continue;
-      const x = round(v.x), y = round(ter.at ? ter.at(x) : ter.ground[x]) - 9, fire = v.kind === 'gas';
+      const x = round(v.x), y = round(ter.at ? ter.at(v.x) : ter.ground[x]), fire = v.kind === 'gas';
       const pressure = min(1, 0.48 + v.life * 2.6), tick = floor(t * 20) / 20;
       g.save();
       if (front) {
@@ -120,12 +74,11 @@ SA.TerrainFinish = (() => {
           a.box(x + sin(7 * u + j) * (4 + u * 9), y - v.height * u * 0.44, 2, 4, fire ? '#ffe483' : '#ebf4ed');
         }
       } else {
-        // 反光落在断口，泄压后不再发亮。
-        a.oval(x, y, 14, 3, fire ? '#f5802f66' : '#a7cace4d');
-        if (fire) {
-          g.globalAlpha = pressure;
-          gasFire(a, x, y, v.height, tick);
-        } else steam(a, x, y, v.height, tick, pressure);
+        // 危险高度从地面算起。只在实际喷发时点亮裂缝，泄压后仍是原来的地层。
+        g.globalAlpha = pressure;
+        a.box(x - 5, y - 1, 10, 2, fire ? '#ffb72e' : '#d5e9e4');
+        if (fire) gasFire(a, x, y, v.height, tick);
+        else steam(a, x, y, v.height, tick);
       }
       g.restore();
     }
@@ -150,40 +103,22 @@ SA.TerrainFinish = (() => {
     }
   }
 
-  // 冰层破损但仍能承重时，断面沿受力后的高度延续。保留冰蓝色的断层和亮边，不画土坑。
-  function iceEdge(a, x, y, old, depth) {
-    const { box } = a, band = floor(x / 37), u = x - 37 * band;
-    const facet = round(2 * sin(band * 5.2) + (u < 9 ? 4 - u * 0.46 : sin(u * 0.13)));
-    const rim = old - 23, contact = y - 4 - round(2 * sin(x * 0.11));
-    // 延续完整冰板远沿的标高和明暗。只有向前折断的一角下沉，不能随每个切面竖起方柱。
-    box(x, rim, 2, y - rim, '#608fa2');
-    box(x, rim, 2, 4, '#416b80');
-    box(x, rim, 2, 1, '#d8eee3');
-    const cut = rim + 5 + round(0.3 * depth + (37 - u) * 0.38);
-    box(x, cut, 2, contact - cut, '#86b7be');
-    box(x, contact, 2, y - contact, '#548496');
-    if (depth > 2 && u < 25) {
-      const v = contact - round(u * 0.65 + sin(0.4 * u) * 2);
-      box(x, v, 2, 2, '#21455f');
-      box(x, v - 1, 2, 1, '#d8eee3');
-    }
-    box(x, y - 1, 2, 13 + facet, '#1a384e');
-    box(x, y - 1, 2, 10 + facet, '#37677c');
-    box(x, y, 2, 5 + facet, u < 9 ? '#6fabb5' : '#8ebcc6');
-    box(x, y - 1, 2, 2, '#cce8de');
+  // 没打穿时仍有一条连续的雪白承重沿。破损深度只削薄下面的蓝冰，不画远侧坑壁。
+  function iceEdge({ box }, x, y, old, depth) {
+    // 只补切口上部。旧运河的厚冰延伸到岸脚，保留原有冰底可以避免出现横穿实冰的水缝。
+    const h = max(4, 9 - round(depth));
+    box(x, y, 2, h, '#5799b0');
+    box(x, y, 2, min(h, 5), '#99d4d9');
+    box(x, y, 2, 2, '#e9fff7');
   }
 
-  // 裂隙两端的冰唇由折面组成。浮冰和实冰共用同一组顶面、断层和水下暗面。
-  function floe(a, x, y, w, h, dir) {
+  // 水上只露出一角碎冰，底部沉在水里。飞溅时也使用这块有缺角的侧影。
+  function floe({ box }, x, y, w, h, dir) {
     for (let j = 0; j < w; j++) {
       const k = j / w, dx = x + j * dir;
-      const top = round(y - h * (k < 0.22 ? k * 3.9 : 1 - 0.43 * k));
-      const bottom = round(y + h * (k < 0.71 ? 0.34 : 1 - k));
-      const side = round(y - h * (0.17 + 0.23 * k));
-      a.box(dx, top, 1, bottom - top + 2, '#16364d');
-      a.box(dx, top, 1, bottom - top, k < 0.73 ? '#477e97' : '#326178');
-      a.box(dx, top, 1, max(1, side - top), k < 0.75 ? '#a3cfd1' : '#7babb9');
-      a.box(dx, top, 1, 1, '#e3f6e7');
+      const rise = round(h * (k < 0.28 ? k * 3.45 : 1.14 - k));
+      box(dx, y - rise, 1, rise + 2, '#5799b0');
+      box(dx, y - rise, 1, min(2, rise + 1), '#dcf5ef');
     }
   }
 
@@ -197,65 +132,35 @@ SA.TerrainFinish = (() => {
     return round(base) + 5;
   }
 
-  // 近沿负责裁车，后沿露出青色冰壁。开口宽度来自破坏列，不覆盖未破的冰。
+  // 洞口直接透出背景，水线两端贴住真实断裂列。只有未贯穿的冰面具有白色接地线。
   function iceHole(a, row, pools, damage) {
     const l = row[0].x, r = row.at(-1).x + 2;
     const y = iceLevel(damage, damage.danger.find(z => z.kind === 'deep' && l < z.right && r > z.left));
     for (const q of row) {
-      const x = q.x, d = min(x - l, r - x), k = floor(x / 13);
-      // 断层是斜切的板片。长裂面中间穿插较短的缺角，越靠近两端越低。
-      const j = floor(x / 47), u = x - j * 47, bevel = 7 + round(6 * sin(3 * j + 1));
-      const slope = (u < bevel ? 5 - 5 * u / bevel : 2 * sin(j) * (u - bevel) / 25);
-      const back = y - 30 + round(2 * sin(4.7 * j) + slope);
-      const lip = back + 6 + round(2.3 * sin(0.18 * x + j));
-      a.box(x, back, 2, y - back + 6, '#123047');
-      a.box(x, back, 2, lip - back, '#497d92');
-      a.box(x, back, 2, 3, '#8fc0c6');
-      a.box(x, back, 2, 1, k % 4 ? '#d8f0e3' : '#a9d5d4');
-      a.box(x, lip, 2, 3, '#0b2035');
-      a.box(x, lip + 3, 2, y - lip, u < bevel ? '#316478' : '#25566d');
-      a.box(x, y - 7, 2, 8, '#38768a');
-      a.box(x, y, 2, 1, k % 3 ? '#89c3ce' : '#5998ac');
-      a.box(x, y + 2, 2, max(12, q.y - y + 7), '#16364d');
-      // 近沿开口仍以真实断裂列为界，远沿向洞内斜切。两岸一长一短，露出明暗相反的侧面。
-      const left = x - l < r - x, width = min(left ? 26 : 18, (r - l) * 0.36);
-      if (d < width) {
-        const k = d / width, v = y - 28, edge = y - 4 - round(k * 22 + (k < 0.45 ? 0 : 3));
-        a.box(x, v, 2, edge - v, left ? '#86b7be' : '#709fac');
-        a.box(x, v, 2, min(4, edge - v), '#416b80');
-        a.box(x, v, 2, 1, '#d8eee3');
-        a.box(x, edge, 2, 2, '#c2e4dd');
-        a.box(x, edge + 2, 2, 4, left ? '#407588' : '#6498a6');
-        a.box(x, edge + 6, 2, 2, '#15354e');
-        if (d < 10) a.box(x, y + 1, 2, 9 + d, '#245069');
-      }
+      const x = q.x, d = min(x - l, r - x - 2);
+      a.box(x, y, 2, max(36, q.y - y + 3), '#164058');
+      a.box(x, y, 2, 2, '#64b5ca');
+      // 只在两端留下水下的断冰。内缘向下折断，中央的暗水完整相连。
+      if (d < 7) a.box(x, y + 2, 2, 9 - d, d < 3 ? '#5799b0' : '#306178');
     }
-    const w = min(22, floor((r - l) / 4));
-    floe(a, l - 4, y - 3, w, 14, 1);
-    floe(a, l + 5, y + 1, round(w * 0.6), 6, 1);
-    floe(a, r + 1, y - 2, round(w * 0.82), 9, -1);
     pools.push({ l, r, y, ice: true });
   }
 
-  // 微波、漂冰和上浮气泡只在开水范围内活动。世界坐标定初相，停表后不会继续漂动。
+  // 冰片在同一条水线上起伏，中间留出连续空隙，避免几块碎冰连成看似能走的新桥。
   function driftIce(a, pool, t) {
     const { l, r, y } = pool, w = r - l;
-    if (w < 20) return;
-    for (let i = 0; i < w / 13; i++) {
-      const u = sin(i * 31.7 + l), phase = t * 2 + i * 13;
-      const x = l + (0.5 + 0.46 * u) * (w - 12) + 3 * sin(phase);
-      a.box(x, y - 8 + sin(i * 4.2) * 6, 6 + 5 * sin(phase), 1, i % 3 ? '#78b1bd' : '#b4dcdc');
-      if (i % 3) continue;
-      const v = (t * 0.57 + i * 0.19) % 1;
-      a.box(x, y + 24 - 22 * v, 2, 2, v < 0.8 ? '#376782' : '#91bcc1');
+    if (w < 18) return;
+    for (let i = 0; i < floor(w / 23); i++) {
+      const v = (t * 0.53 + i * 0.31) % 1;
+      const x = l + (0.5 + 0.43 * sin(i * 31 + l)) * (w - 9) + 2 * sin(t * 2 + i);
+      a.box(x, y, 4 + 4 * sin(t * 2 + i * 4), 1, '#b9e7e5');
+      if (i % 2) a.box(x, y + 27 - 22 * v, 2, 2, v < 0.8 ? '#376782' : '#7cabbc');
     }
-    const n = min(6, floor(w / 40));
+    const n = min(4, floor(w / 42));
     for (let i = 0; i < n; i++) {
-      const k = sin(l + 4 * i), size = 13 + 7 * k;
-      const x = l + 15 + (i + 0.5) / n * (w - 30) + 5 * sin(t * 0.76 + 3 * i);
-      const v = y - 8 + 4 * sin(9 * i + l) + 1.2 * sin(t * 2.8 + i);
-      const dir = i % 2 ? -1 : 1;
-      floe(a, x - dir * size / 2, v, size, 5 + 2 * k, dir);
+      const k = sin(l + 4 * i), size = 10 + 4 * k, dir = i % 2 ? -1 : 1;
+      const x = l + (i + 0.5 + 0.16 * k) / n * w + 4 * sin(t * 0.84 + 3 * i);
+      floe(a, x - dir * size / 2, y + sin(t * 2.8 + i), size, 4 + k, dir);
     }
   }
 
@@ -273,7 +178,7 @@ SA.TerrainFinish = (() => {
     }
     const x = force ? moment / force : p.x, length = min(1, p.strain / 0.46);
     if (SA.TerrainDamage.sample(ter.damage, x)?.exposed) return;
-    // 车底正好会挡住冰面上的细裂，因此把裂心画到近侧断面，支缝再斜穿到顶面。
+    // 主缝和支缝都留在冰内，车轮压住表面时仍可从侧面读出受力。
     for (const dir of [-1, 1]) {
       const n = (p.reach + dir * (p.x - x)) * length;
       let u = x, y = ter.at(u) + 4;
@@ -287,7 +192,7 @@ SA.TerrainFinish = (() => {
         if (j % 2 === 0 && d < n) {
           const tip = v + dir * min(9, n - d);
           if (!SA.TerrainDamage.sample(ter.damage, tip)?.exposed) {
-            const end = ter.at(tip) + (j % 4 ? 11 : -9);
+            const end = ter.at(tip) + (j % 4 ? 11 : 1);
             a.rod(v, h, tip, end, 2, '#23465e');
             a.rod(v - 1, h, tip - 1, end, 1, '#bfe5dd');
           }
@@ -572,5 +477,5 @@ SA.TerrainFinish = (() => {
     }
   }
 
-  return { jets, pipe, iceEdge, iceHole, driftIce, cracks, splash, ripples, harbor, truss, block, masonry };
+  return { jets, iceEdge, iceHole, driftIce, cracks, splash, ripples, harbor, truss, block, masonry };
 })();
