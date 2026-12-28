@@ -54,18 +54,25 @@ SA.Battle = (() => {
   const UP_RAPID_IDS = new Set(['mg', 'mg_s', 'mg2', 'mg_heavy', 'cannon_s', 'cannon_m', 'cannon', 'side_cannon', 'scatter_gun', 'flamer', 'steamjet', 'water_cannon', 'knight_gun']);
   const UP_INDIRECT_IDS = new Set(['mortar', 'mortar_s', 'rocket_rack', 'mine_layer', 'harpoon']);
 
+  // 只有正式编号关使用章、节坐标。海选、商业与荣誉增补也借用战役模式，不能凭车型判断赛制。
+  function stageNumber(key) {
+    const m = /^(\d+),(\d+)$/.exec(key);
+    return m && SA.CAMPAIGN?.[+m[1]]?.stages?.[+m[2]]?.challenge?.number || 0;
+  }
+  function championship(opts) {
+    return opts.mode === 'campaign' && !opts.openingDuel && SA.RULES.league.camp.includes(stageNumber(opts.stageKey));
+  }
+
   // Boss 隐藏强力数值与差异化特化：不在面板明文暴露，按赛段与定位拉满 Boss 战压迫感。
   function computeBossProfile(opts, side) {
     if (!side?.boss || opts?.openingDuel) return null;
     const key = String(opts?.stageKey || '');
-    let stageNum = 0;
-    const m = /^(\d+),(\d+)$/.exec(key);
-    if (m) stageNum = SA.CAMPAIGN?.[+m[1]]?.stages?.[+m[2]]?.challenge?.number || 0;
-    else if (opts?.honorExtra) {
+    let stageNum = stageNumber(key);
+    if (!stageNum && opts?.honorExtra) {
       const spec = (SA.RULES?.league?.honorExtras || []).find(x => 'honor:' + x.id === key || x.id === opts.honorId);
       stageNum = spec?.after || 28;
-    } else if (opts?.mode === 'tournament') stageNum = 34;
-    else if (opts?.mode === 'side') stageNum = 20;
+    } else if (!stageNum && opts?.mode === 'tournament') stageNum = 34;
+    else if (!stageNum && opts?.mode === 'side') stageNum = 20;
 
     // 阶梯隐藏倍率：海选/初期 → 中期冠军/荣誉 → 后期/女王号
     let hp = 1.65, armorMul = 1.25, damage = 1.20, reloadRate = 1.12, ramDmgMul = 1.20, breakRatio = 0.55;
@@ -4425,7 +4432,7 @@ SA.Battle = (() => {
     } else if (style === 'veteran') {
       // 与超时判定使用同一伤害/耐久比例；临近超时或落后时主动缩短距离。
       const mine = timeScore(s, o), theirs = timeScore(o, s);
-      const urgent = mine < theirs + 0.025 || K.BATTLE_TIME - B.t < 18;
+      const urgent = mine < theirs + 0.025 || (!B.championship && K.BATTLE_TIME - B.t < 18);
       if (urgent || hpFrac(o) < 0.2) s.dir = gap > 130 ? fwd : 0;
       else if (gap < usefulRange * 0.8) s.dir = -fwd;
       else if (gap > usefulRange) s.dir = fwd;
@@ -4476,7 +4483,7 @@ SA.Battle = (() => {
       if (style === 'evade' && B.t < (s.evadeUntil || 0)) st.evade += dt;
       if (style === 'counter' && B.t - (o.lastMainFireAt ?? -Infinity) < 2.2) st.counter += dt;
       if (style === 'burst' && s.burst?.phase === 'burst') st.burst += dt;
-      if (style === 'veteran' && (timeScore(s, o) < timeScore(o, s) || K.BATTLE_TIME - B.t < 18)) st.chase += dt;
+      if (style === 'veteran' && (timeScore(s, o) < timeScore(o, s) || (!B.championship && K.BATTLE_TIME - B.t < 18))) st.chase += dt;
     }
   }
 
@@ -4526,6 +4533,8 @@ SA.Battle = (() => {
   }
   // 计时鼓与裁决共用较早的截止时间。最后一发落地、双方失能后才开始算冲撞余时。
   function clockRemaining() {
+    // 冠军赛没有总时限，也不以双方失能后的短倒数判分。撤退、举旗和实车损毁仍走原结算。
+    if (B.championship) return Infinity;
     if (B.timeout) return 0;
     let left = K.BATTLE_TIME - (B.resultTime ?? B.t);
     if (B.drawT && !B.opening) {
@@ -4619,11 +4628,21 @@ SA.Battle = (() => {
     return true;
   }
 
+  // 冠军赛若双方都已失去攻击手段，等最后的攻击、牵引和高速冲撞结束后，允许对手提出投降。
+  // 仍有蓄汽的武器、可复燃锅炉和能主动接敌的撞击车由 helpless 排除，不能因暂时停火触发。
+  function strandedPair(p, e) {
+    return B.championship && B.allies.length === 1 && B.enemies.length === 1 && helpless(e) &&
+      !B.shots.length && !B.mines.length && !B.streams.length && !B.mists.length &&
+      !p.tether && !e.tether && !p.cold.length && !e.cold.length && !p.airTime && !e.airTime &&
+      B.p.vx - B.e.vx <= T.RAM_SPEED_THRESHOLD;
+  }
+
   function surrender(dt) {
     // 固定车镜像测试只交换出生方位，投降资格仍归挑战对手。真人对局永远由右侧对手举旗。
     const p = B.mirror ? B.e : B.p, e = B.mirror ? B.p : B.e;
     if (B.opening || p.dead || e.dead || B.surrender) return;
-    const why = helpless(p) ? null : quitReason(e, p);
+    const disarmed = helpless(p);
+    const why = disarmed && !strandedPair(p, e) ? null : quitReason(e, p);
     if (!why) {
       if (B.trial?.arenaShow) B.heavyOffer = null;
       B.ramOffer = false;
@@ -4634,7 +4653,9 @@ SA.Battle = (() => {
     // 正式对局中，刚刚失炮但还能移动时留两秒看清残车。开发试驾保留原始对照时序。
     let wait = T.SURRENDER_HOLD_TIME;
     if (!B.trial) {
-      if (!helpless(e)) wait = 4;
+      // 仍可驾驶时保留原有的最后一撞机会。升旗后仍能拒绝，不按时间或得分自动结算。
+      if (disarmed && (canResumeDrive(p) || canResumeDrive(e))) wait = 8;
+      else if (!helpless(e)) wait = 4;
       else if (canDrive(e) && (e.armed || e.startedMelee)) wait = e.startedMelee ? 4 : 2;
     }
     if (B.surT < wait) return;
@@ -5103,7 +5124,7 @@ SA.Battle = (() => {
       // 枪炮、冷却水同时耗尽并不等于舱毁。仍可驾驶时允许最后一次车身对撞，
       // 不能行动的双方只等待在途弹落地。分出高下时沿用同一块比分牌，不按阵营判负。
       const allies = B.allies || [B.p].filter(Boolean), enemies = B.enemies || [B.e].filter(Boolean);
-      const both = allies.every(s => !s.dead && helpless(s)) && enemies.every(s => !s.dead && helpless(s)) && !B.shots.length;
+      const both = !B.championship && allies.every(s => !s.dead && helpless(s)) && enemies.every(s => !s.dead && helpless(s)) && !B.shots.length;
       B.drawT = both ? (B.drawT || 0) + dt : 0;
       if (!B.opening && !B.draw && !B.p.dead && !B.e.dead && clockRemaining() === 0) {
         // 双方失能与时间耗尽共用实时比分，最后一发也以实际扣血为准。
@@ -5235,6 +5256,7 @@ SA.Battle = (() => {
       allies: [], enemies: [],
       speed: view ? view.gameSpeed() : 1, keys: { left: false, right: false, fire: false, crouch: false, jump: false }, cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null };
     B.challenge = scenario.mode ? { mode: scenario.mode, respawnDelay: opts.respawnDelay || 4, respawns: 0, limit: opts.respawnLimit ?? 1, breakthrough: false, flag: { p: 0, e: 0 } } : null;
+    B.championship = championship(opts);
     B.trial = trial;
     if (opts.commercial || opts.qualifier != null) B.ram = { damage: 0, peak: 0, broken: 0, track: false, forced: false };
     if (!trial && ['campaign', 'side', 'tournament'].includes(opts.mode)) B.dealtParts = new Map();
@@ -5422,7 +5444,7 @@ SA.Battle = (() => {
   }
 
   // ---------- 无画面模拟（tools/sim.html 数值自测用）----------
-  // 两边都交给 AI，按固定步长一口气打完，返回 { winner: 'p' | 'e' | 'draw', t, reason, pDealt, eDealt }
+  // 两边都交给 AI。到达离线观察上限仍未分胜负的场次返回 open，不计平局或胜负。
   // o = { p: 载具, e: 载具, pAim, eAim, pStyle, eStyle, eBoss, terrain, dt, seed }
   function simulate(o) {
     const keep = B;
@@ -5441,6 +5463,7 @@ SA.Battle = (() => {
       speed: 1, keys: { left: false, right: false, fire: false, crouch: false, jump: false }, cam: { x: 0, y: 0, z: 1, w: W, h: H }, aimScreen: null };
     B.challenge = scenario.mode ? { mode: scenario.mode, respawnDelay: o.respawnDelay || 4, respawns: 0, limit: o.respawnLimit ?? 1, breakthrough: false, flag: { p: 0, e: 0 } } : null;
     try {
+      B.championship = championship(o);
       if (o.raceReport) {
         B.eShift = eS;
         B.dealtParts = new Map();
@@ -5456,6 +5479,8 @@ SA.Battle = (() => {
           W / 2 - halfGap - PADX - K.COLS * C - index * (VW + C), stats, 'p');
         side.index = index; side.style = normalizeAiStyle(entry?.style || (index === 0 ? o.pStyle : null)); side.aiProfile = o.aiProfile || null;
         side.boss = !!(entry?.boss || (index === 0 && o.pBoss)); supplyStart(side, o.supplies); setTactic(side, entry?.tactic || (index === 0 ? o.pTactic : null));
+        // 战役模拟换边时，完整首领加成跟随挑战对手。
+        if (o.mirror && side.boss && o.stageKey) applyBossProfile(side, o);
         B.allies.push(side);
       });
       enemyEntries.forEach((entry, index) => {
@@ -5475,7 +5500,9 @@ SA.Battle = (() => {
       const dt = B.ter?.points ? 1 / 60 : (o.dt || 1 / 30);
       // 开发侧逐帧旁观无弹、无碰撞的空档。仅凭事件无法判断门边是否连续五秒没有射线。
       const observe = !SA.RELEASE && o.onStep;
-      while (!B.done && B.t < K.BATTLE_TIME + 10) {
+      // 观察上限仅防止批测无限等待，不参与正式赛程的任何判定。
+      const limit = B.championship ? 3600 : K.BATTLE_TIME + 10;
+      while (!B.done && B.t < limit) {
         step(dt);
         if (observe) observe(B);
       }
@@ -5486,7 +5513,7 @@ SA.Battle = (() => {
         B.result.ram = B.ram;
         B.result.dealtParts = damageReport(B.dealtParts);
       }
-      return B.result || { winner: 'draw', t: B.t, reason: SA.Config.text("battle_e512cf016f96"), pDealt: teamDamage(B.p), eDealt: teamDamage(B.e), effectStats: { p: B.p.effects, e: B.e.effects }, events: { p: B.p.events, e: B.e.events }, allies: (B.allies || [B.p]).map(s => ({ name: s.name, x: s.x, dead: s.dead, dealt: s.dealt, taken: s.taken })), enemies: (B.enemies || [B.e]).map(s => ({ name: s.name, x: s.x, dead: s.dead, dealt: s.dealt, taken: s.taken })), metrics: { ...B.metrics }, ...(B.aiStats ? { aiStats: B.aiStats } : {}) };
+      return B.result || { winner: B.championship ? 'open' : 'draw', t: B.t, reason: SA.Config.text("battle_e512cf016f96"), pDealt: teamDamage(B.p), eDealt: teamDamage(B.e), effectStats: { p: B.p.effects, e: B.e.effects }, events: { p: B.p.events, e: B.e.events }, allies: (B.allies || [B.p]).map(s => ({ name: s.name, x: s.x, dead: s.dead, dealt: s.dealt, taken: s.taken })), enemies: (B.enemies || [B.e]).map(s => ({ name: s.name, x: s.x, dead: s.dead, dealt: s.dealt, taken: s.taken })), metrics: { ...B.metrics }, ...(B.aiStats ? { aiStats: B.aiStats } : {}) };
     } finally { B = keep; random = previousRandom; }
   }
 

@@ -64,7 +64,11 @@ SA.Street = (() => {
     const cockpit = unlocked('cockpit', maxMt) ? 'cockpit' : 'helmet';
     if (!unlocked(cockpit, maxMt)) return null;
     v.body[kr][kc] = cell(cockpit);
-    if (!v.body.some(row => row.some(x => x && x.id === 'boiler'))) { const [br, bc] = spots.pop(); v.body[br][bc] = cell('boiler'); }
+    if (!v.body.some(row => row.some(x => x && /^boiler/.test(x.id)))) {
+      const boiler = unlocked('boiler', maxMt) ? 'boiler' : 'boiler_s';
+      if (!unlocked(boiler, maxMt)) return null;
+      const [br, bc] = spots.pop(); v.body[br][bc] = cell(boiler);
+    }
     // 偶尔加点花样：车头铲斗 / 撞角 / 侧炮（侧炮只挂在合法的 2×2 重装甲宿主上）
     if (chassis !== 'biped' && c0 + w < R.gridCols && unlocked('bucket', maxMt) && Math.random() < R.bucketChance) v.body[last][c0 + w] = cell('bucket');
     const r1 = last - 1, fr = v.body[r1].reduce((a, x, c) => (x ? c : a), -1);
@@ -102,6 +106,14 @@ SA.Street = (() => {
   // 街头小车的材料：已解锁的最好材料，或者低一级
   const withMat = (v, mt) => { SA.V.each(v, (cell) => { if (mt > 1) { cell.mt = mt; cell.hp = SA.mod(cell).hp; } SA.fixCell(cell); }); return v; };
   const vehicleOf = (o) => withMat(SA.V.fromLayout(o.name, o.layout), o.mt || 1);
+  // 能出战不代表能进攻。无炮的铲斗、撞角车只要还能行驶，仍是合法街头对手。
+  const canAttack = s => s.weapons > 0 || (s.rams > 0 && s.topSpeed > 0 && s.power > 0);
+  // 旧邀约也遵守本档的解锁和材料范围，清掉旧版兜底或强制补件带来的越级模块。
+  function available(v) {
+    let ok = true;
+    SA.V.each(v, c => { if (!unlocked(c.id, c.mt || 1) || (c.mt || 1) > SA.Camp.maxMat()) ok = false; });
+    return ok;
+  }
 
   // 为第 ti 档生成一个对手：多拼几台，取评分最接近目标的那台（不超过上限）
   function makeOffer(ti, used = []) {
@@ -109,30 +121,38 @@ SA.Street = (() => {
     const base = baseFor(ti);
     const goal = Math.min(top, base * rnd(R.goalMinimum, R.goalMaximum));
     const maxMt = SA.Camp.maxMat();
+    // 大锅炉尚未开放时，大格车反复拼装也不合规。小武器从初始车的真实支撑和炮位出发。
+    const early = !unlocked('boiler', maxMt);
+    const earlyWeapons = early ? pool(['mg_s', 'cannon_s', 'mortar_s'], 1) : [];
     let best = null;
-    for (let k = 0; k < R.offerAttempts; k++) {
-      const mt = Math.max(1, maxMt - (k % 2));
-      const v = build('', goal / SA.MATS[mt].mul > R.largeRatingThreshold && k % 4 < 2, mt);
+    for (let k = 0; k < (early ? Math.min(3, R.offerAttempts) : R.offerAttempts); k++) {
+      const mt = early ? 1 : Math.max(1, maxMt - (k % 2));
+      let v;
+      if (early) {
+        if (!earlyWeapons.length) break;
+        v = SA.S.starterVehicle();
+        v.body[8][8] = SA.newCell(pick(earlyWeapons), 1);
+        if (goal >= 100 && ['track', 'tank_tall', 'tank_s'].every(id => unlocked(id, 1))) {
+          v.body[10][5] = SA.newCell('track', 1);
+          v.body[8][6] = SA.newCell('tank_tall', 1);
+          v.body[9][5] = SA.newCell('tank_s', 1);
+        }
+      } else v = build('', goal / SA.MATS[mt].mul > R.largeRatingThreshold && k % 4 < 2, mt);
       if (!v) continue;
       withMat(v, mt);
       const s = SA.V.stats(v);
-      if (!s.canDeploy || s.blocked.length || s.rating > top || !SA.V.checkAutoCarCompliance(v, { strictFront: true }).ok) continue;
+      if (!s.canDeploy || s.blocked.length || !canAttack(s) || s.rating > top || !SA.V.checkAutoCarCompliance(v, { strictFront: true }).ok) continue;
       const diff = Math.abs(s.rating - goal);
       if (!best || diff < best.diff) best = { diff, v, mt, rating: s.rating };
-      if (diff < goal * R.earlyStopErrorRatio) break;
+      if (early || diff < goal * R.earlyStopErrorRatio) break;
     }
-    if (!best) {   // 兜底使用履带，封存底盘不再参与街头赛。
-      const fallbackCockpit = unlocked('cockpit', SA.Camp.maxMat()) ? 'K' : 'k';
-      const fallbackWeapon = unlocked('cannon', SA.Camp.maxMat()) ? 'C' : 'M';
-      const fallbackChassis = 'T';
-      const fallbackRows = R.fallbackRows.map(row => row.replaceAll('{weapon}', fallbackWeapon).replaceAll('{chassis}', fallbackChassis));
-      // 兜底蓝图中的每个字母都来自当前解锁池；材料不足时 fromAscii 会按 lowAlt 换成合法小炮。
-      fallbackRows[3] = fallbackRows[3].replace('K', fallbackCockpit);
-      const v = SA.V.fromAscii('', fallbackRows);
+    if (!best) {
+      // 初始机枪车有独立副本、无遮挡枪口和完整动力，最低档限分也能容纳；不借用玩家改装。
+      const v = SA.S.starterVehicle();
       best = { v, mt: 1, rating: SA.V.stats(v).rating };
     }
-    const pool = SA.STREET_PILOTS.filter(p => !used.includes(p[0]));
-    const [pilot, name] = pick(pool.length ? pool : SA.STREET_PILOTS);
+    const pilots = SA.STREET_PILOTS.filter(p => !used.includes(p[0]));
+    const [pilot, name] = pick(pilots.length ? pilots : SA.STREET_PILOTS);
     return {
       tier: ti, pilot, name, base, rating: best.rating, aim: +rnd(R.aimMinimum, R.aimMaximum).toFixed(2),
       prize: prizeFor(best.rating),
@@ -148,8 +168,9 @@ SA.Street = (() => {
       const o = st.offers[ti];
       const base = baseFor(ti);
       const existing = o ? vehicleOf(o) : null;
+      const stats = existing ? SA.V.stats(existing) : null;
       // 旧存档中含封存部件或不合新规（如车尾直射炮、履带挂甲）的邀约自动重建。
-      if (force || !o || SA.V.hasParkedParts(existing) || !SA.V.checkAutoCarCompliance(existing, { strictFront: true }).ok || Math.abs(o.base - base) > base * R.reofferRatingChange) {
+      if (force || !o || !stats.canDeploy || stats.blocked.length || !canAttack(stats) || stats.rating > cap(ti) || !available(existing) || SA.V.hasParkedParts(existing) || !SA.V.checkAutoCarCompliance(existing, { strictFront: true }).ok || Math.abs(o.base - base) > base * R.reofferRatingChange) {
         st.offers[ti] = makeOffer(ti, st.offers.filter((x, j) => x && j !== ti).map(x => x.pilot));
       } else o.prize = prizeFor(o.rating);  // 不更换旧邀约的对手，只更新晋级后的报价。
     });

@@ -95,21 +95,27 @@ function reportDetail(root, cls, title) {
   return detail;
 }
 
-// 两车总耐久不同，伤害分仍按同一实伤总量分配。让对局走到裁决帧，再核对战报与原始分数。
+// 荣誉赛仍按实伤与剩余耐久裁决。用第 4 关的真实首战和重赛签位核对战报。
 function checkClockReport() {
   for (const compact of [true, false]) for (const expected of ['win', 'loss', 'draw', 'empty', 'replay']) {
     const { SA, context, play, modal, button } = runtime();
     context.matchMedia = query => ({ matches: compact && query === '(pointer: fine)' });
     SA.S.reset();
-    require('./qualifier-fixture').advance(SA, expected === 'replay' ? 4 : 3);
-    if (expected !== 'replay') require('./qualifier-fixture').qualify(SA);
-    const entry = SA.S.arenaEntries('camp').find(row => expected === 'replay' ? row.replay : row.next);
+    // 荣誉赛结算会在赛程视图预选对手，沙盒保留这个画面层接口。
+    SA.Arena = { select() {} };
+    require('./qualifier-fixture').advance(SA, 3);
+    require('./qualifier-fixture').qualify(SA);
+    if (expected === 'replay') SA.Camp.win(SA.Camp.stage(1, 0));
+    const entry = SA.S.arenaEntries('elite').find(row => row.number === 4 && row.replay === (expected === 'replay'));
+    assert(entry && entry.mode === 'elite', '缺少荣誉赛计分签位');
     const res = play(entry, battle => {
       SA.V.each(battle.p.v, cell => { cell.hp = SA.V.maxHp(cell); });
       battle.p.dealt = expected === 'empty' ? 0 : expected === 'loss' ? 20 : expected === 'draw' ? 40.5 : 60;
       battle.e.dealt = expected === 'empty' ? 0 : 40;
       battle.t = SA.K.BATTLE_TIME - 1 / 120;
     });
+    assert.equal(res.opts.honor, true, '计分夹具误入冠军赛');
+    assert.equal(res.replay, expected === 'replay', '荣誉赛重赛身份不符');
     const score = SA.Battle.debug.B.timeout;
     assert(score && res.timeout === score, '战报未沿用裁决帧的分数');
     const share = expected === 'empty' ? 0.5 : res.dealt / (res.dealt + 40);
@@ -121,6 +127,27 @@ function checkClockReport() {
     assert(!modal.textContent.includes(res.reason), '比分之外又显示了胜负判词');
     assert(!modal.textContent.includes(caption), '战报不应展示内部隐藏的裁决得分');
     assert(!modal.textContent.includes(SA.Config.text('result_clock_rule', 60, 40)), '战报不应展示隐藏计分公式');
+    if (!res.win) assert(button(SA.Config.text('ui_challenge_fixtures')), '失利或打平后未标明返回赛程');
+  }
+}
+
+// 第 6 关保留正常胜败白旗、首胜赠品与重赛操作，不再借用裁决制造结算。
+function checkChampionReport() {
+  for (const compact of [true, false]) for (const expected of ['win', 'loss', 'replay']) {
+    const { SA, context, play, modal, button } = runtime();
+    context.matchMedia = query => ({ matches: compact && query === '(pointer: fine)' });
+    SA.S.reset();
+    require('./qualifier-fixture').advance(SA, expected === 'replay' ? 4 : 3);
+    if (expected !== 'replay') require('./qualifier-fixture').qualify(SA);
+    const entry = SA.S.arenaEntries('camp').find(row => row.number === 6 && row.replay === (expected === 'replay'));
+    assert(entry && entry.mode === 'camp', '缺少第 6 关冠军签位');
+    const res = play(entry, expected === 'loss' ? 'loss' : 'win');
+    const battle = SA.Battle.debug.B;
+    assert(!res.timeout && !battle.timeout, '正常冠军结算误用裁决');
+    assert(expected === 'loss' ? battle.defeatFlag : battle.victoryFlag, '正常冠军胜败缺少白旗');
+    assert.strictEqual(res.win, expected !== 'loss');
+    assert.equal(res.replay, expected === 'replay', '冠军重赛身份不符');
+    SA.UI.afterBattle(res);
     if (compact && expected === 'win') {
       // 64 强海报已明示两门炮。两张实物图都能试射，不再设一次手动揭晓。
       const title = SA.Config.text('module_material_name', SA.MATS[2].name, SA.MODULES.cannon.name);
@@ -129,7 +156,7 @@ function checkClockReport() {
       assert(button(title + ' ×1') && !button(SA.Config.text('result_salvaged', title)), '首胜附赠炮未作为独立实物列出');
       assert(!button(title + ' ×1').disabled && !button(SA.MODULES.mortar.name + ' ×1').disabled, '领到的炮无法操作');
     }
-    if (!res.win) assert(button(SA.Config.text('ui_challenge_fixtures')), '失利或打平后未标明返回赛程');
+    if (!res.win) assert(button(SA.Config.text('ui_challenge_fixtures')), '冠军失利后未标明返回赛程');
     if (compact && res.win) assert.equal(!!button(SA.Config.text('ui_challenge_fixtures')), !res.replay,
       '正式首胜可直接看赛程，复赛保留原操作');
   }
@@ -143,6 +170,7 @@ function checkRetryReport() {
   require('./qualifier-fixture').advance(SA, 3);
   require('./qualifier-fixture').qualify(SA);
   SA.V.each(SA.S.d.vehicle, cell => { cell.hp -= 1; });
+  SA.S.save(); SA.S.load(); // 从同一种读档格式比较旧伤和重试后的实车。
   const before = JSON.stringify(SA.S.d.vehicle);
   for (const outcome of ['loss', 'draw', 'retreat']) {
     // 每局结束后会重新读档，和重开赛程一样使用新档上的出战入口。
@@ -159,7 +187,8 @@ function checkRetryReport() {
   }
   // 寿辰前夜只在首次获胜时免修。紧凑战报没有维修按钮，关闭或刷新前应已完成修复。
   require('./qualifier-fixture').advance(SA, 8);
-  for (let i = 0; i < 4; i++) SA.Camp.win(SA.Camp.stage(5, i));
+  // 本轮先打完荣誉赛 29、30、32，才开放额外赛 31 和 33。
+  for (const i of [0, 1, 3, 2]) SA.Camp.win(SA.Camp.stage(5, i));
   const eve = SA.S.arenaEntries('extra').find(row => row.number === 33);
   const money = SA.S.d.money;
   SA.UI.afterBattle(play(eve, 'win'));
@@ -306,7 +335,9 @@ function checkSalvageReceipt() {
   const v = S.d.vehicle;
   V.mount(v, S.takeStock('mg_s', 1), 5, 8);
   S.buy('tank_tall'); V.mount(v, S.takeStock('tank_tall', 1), 6, 7);
-  assert.equal(V.stats(v).demand, 32.9);
+  // 当前车体自带 6% 车速，行驶需求按增速后的满水总重计算。
+  assert.equal(V.stats(v).demand, 33.4);
+  S.save(); S.load(); // 与下方读档使用相同的车体扩格表示，再比较缴获前后的快照。
   const entry = S.arenaEntries('camp').find(row => row.next);
   const result = play(entry, 'win');
   result.survivors = [{ id: 'boiler_s', mt: 2 }];
@@ -325,7 +356,7 @@ function checkSalvageReceipt() {
     assert(modal.textContent.includes(name) && !button(name), '已领赠品被遗漏或误列为候选');
   }
   const material = SA.invKey('boiler_s', 2), before = JSON.stringify([S.d.vehicle, S.d.money, S.d.ingots]);
-  assert(modal.textContent.includes(Config.text('salvage_repair_swap', '82%', '100%')), '受损的旧锅炉没有标明换装条件和实际装填收益');
+  assert(modal.textContent.includes(Config.text('salvage_repair_swap', '78%', '100%')), '受损的旧锅炉没有标明换装条件和实际装填收益');
   button(Config.text('salvage_skip')).events.click();
   assert.equal(modal.textContent.split(rank).length, 2, '转到战报应保留同一枚晋级章');
   assert.equal(music, 1, '跳过缴获后重复播放了晋级音效');
@@ -338,7 +369,7 @@ function checkSalvageReceipt() {
   const boiler = S.d.vehicle.body[8][7], show = () => SA.Camp.salvageDialog(result.survivors, () => {}, [], true);
   boiler.hp = V.maxHp(boiler);
   show();
-  assert(modal.textContent.includes(Config.text('salvage_swap', '82%', '100%')), '同款完好锅炉应直接比较');
+  assert(modal.textContent.includes(Config.text('salvage_swap', '78%', '100%')), '同款完好锅炉应直接比较');
   boiler.hp = 0;
   show();
   assert(!modal.textContent.includes('→'), '报废件不能作为在役锅炉比较');
@@ -826,6 +857,7 @@ function run() {
   checkCommercialReport();
   checkLeagueReport();
   checkClockReport();
+  checkChampionReport();
   checkSalvageChoice();
   checkSalvageReceipt();
   checkTourSalvage();

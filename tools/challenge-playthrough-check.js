@@ -135,8 +135,10 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       const match = { p: V.clone(d.vehicle), e: opts.enemyVehicle, supplies: S.supplies(),
         pStyle: build.style, pAim: 0.8, eStyle: opts.style, eAim: opts.aim, eBoss: opts.boss, eTactic: opts.tactic,
         eStatMultipliers: opts.statMultipliers, terrain: opts.terrain, bounds: opts.bounds,
+        stageKey: opts.stageKey, mode: opts.mode,
         seed: seed + number * 1000 + i, returnVehicle: true, raceReport: opts.qualifier != null || opts.commercial === true };
       const result = Battle.simulate(match);
+      assert.notEqual(result.winner, 'open', entry.name + ' 观察上限未决，未结算，种子 ' + match.seed);
       lastFight = { winner: result.winner, seconds: result.t, playerRating: V.stats(d.vehicle).rating,
         enemyRating: V.stats(opts.enemyVehicle).rating, cash: d.money, dealt: result.pDealt, received: result.eDealt };
       attempts++;

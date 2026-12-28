@@ -125,7 +125,7 @@ assert(tags.has('ram-only'));
 assert.equal(drive({ melee: false, weapons: [{ blocked: false }], supply: 0, cold: [{}] }), '', '锅炉暂熄不能当成永久失炮');
 assert.equal(drive({ supply: 1, cold: [], hold: true }), '', '暂时停火不改写仪表');
 assert.equal(drive({ hold: false, weapons: [{ blocked: true }] }), 'e');
-for (const key of ['opening', 'ending', 'trial', 'watching', 'surrender']) {
+for (const key of ['opening', 'ending', 'trial', 'watching', 'surrender', 'championship']) {
   probe.B[key] = true;
   assert.equal(drive({}), '', key + ' 不该覆盖当前操作');
   delete probe.B[key];

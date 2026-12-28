@@ -39,7 +39,7 @@ function car(SA, { biped = false, weapon = 'cannon', mat = 6 } = {}) {
 function start(rt, player, enemy, mode = 'campaign') {
   const { SA } = rt;
   SA.S.d.vehicle = player;
-  const B = SA.Battle.startState({ mode, stageKey: '0,0', enemyVehicle: enemy, terrain: 'flat', boss: true });
+  const B = SA.Battle.startState({ mode, stageKey: '0,0', enemyVehicle: enemy, terrain: 'flat', boss: mode === 'campaign' });
   B.p.speed = B.e.speed = 0;
   B.e.aiProfile = { heatHoldHigh: -1, heatHoldLow: -2 };
   return B;
@@ -207,8 +207,10 @@ function enemyGunReport(rt) {
 /** 双方满耐久相同且都存活时，一点实伤不能凭超额炮弹逆转百点实伤。 */
 function timeout(rt) {
   const { SA } = rt, player = car(SA), enemy = car(SA);
+  // 对照比分时两车必须同耐久，排除只给真人车计算的车体被动。
+  SA.V.buildBonuses = () => ({});
   // 提示要跟随实际优势换边。进入平手区时两边都不亮，也不能因读取而改动实伤。
-  const probe = start(rt, car(SA), car(SA)), limits = SA.K.BATTLE;
+  const probe = start(rt, car(SA), car(SA), 'friendly'), limits = SA.K.BATTLE;
   assert.equal(rt.api().clockBreakdown().p.damage, 0.5);
   const edge = 1000 * limits.SCORE_TIE_EPSILON / limits.SCORE_DAMAGE_WEIGHT;
   const split = diff => { probe.p.dealt = (1000 + diff) / 2; probe.e.dealt = 1000 - probe.p.dealt; };
@@ -224,7 +226,7 @@ function timeout(rt) {
   probe.p.dealt = 2052; probe.e.dealt = 825;
   assert.equal(rt.api().clockLead(), 'p', '双方车况相同时实伤高的一方应领先');
   player.body[8][8].hp = 100;
-  const B = start(rt, player, enemy);
+  const B = start(rt, player, enemy, 'friendly');
   assert.strictEqual(B.p.startHp, B.e.startHp, '超时夹具双方最大耐久不等');
   const [pr, pc] = locate(SA, B.p, 'water'), [er, ec] = locate(SA, B.e, 'water');
   B.e.v.body[er][ec].hp = 1;
@@ -247,7 +249,7 @@ function timeout(rt) {
   assert.equal(rt.api().clockLead(), 'e', '停表后应当沿用实际裁决');
   assert(!B.defeatFlag && !rt.api().surrenderState(), '裁决落败不应举起投降旗');
   // 反向验证靠分数胜出。停表读数和战报必须一致，展示期间不产生新的战损。
-  const win = start(rt, car(SA), car(SA));
+  const win = start(rt, car(SA), car(SA), 'friendly');
   win.p.dealt = edge * 3;
   const shown = rt.api().clockScores();
   win.t = SA.K.BATTLE_TIME - 1 / 120;

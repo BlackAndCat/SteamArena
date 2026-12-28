@@ -260,3 +260,5 @@ SA.BUILD_SYS += '+queen-full-strength'; // 女王号取消耐久与伤害折扣�
 SA.BUILD_SYS += '+terrain-free-feet'; // 四足完全失载时收回摆脚，水平惯性不推进步态或承受坡道阻力。
 SA.BUILD_SYS += '+terrain-bucket'; // 四足底排前铲受压让位，按实际刃口承重和转动后的占格受击。
 if (SA.FreeArena) SA.BUILD_SYS += '+dev-free-arena'; // 本地自由赛使用临时车况，直达试车不回写迁移结果。
+SA.BUILD_SYS += '+championship-flags'; // 冠军赛不再限时或按分裁决，首战和重赛共用终局规则。
+SA.BUILD_SYS += '+street-offers-armed'; // 街头赛只保留能进攻且符合当前解锁范围的对手。

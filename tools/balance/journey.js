@@ -106,15 +106,18 @@ function journey({ lucky = false, drawSeed = 20261227, fightSeed = 901000 } = {}
     return { ticket, saved };
   }
 
-  function play(stage, id, maxAttempts = 20) {
+  // 批测可以预先指定每次尝试的种子和打法，战报与成长账本共用同一组实际输入。
+  function play(stage, id, maxAttempts = 20, choose) {
     for (let i = 0; i < maxAttempts; i++) {
       const key = i ? id + '-retry' + i : id;
       const { ticket, saved } = checkpoint(key, stage);
-      const seed = fightSeed + S.d.battles;
-      const { record, report, initial } = lab.fight(ticket, seed, i % 3 === 2 ? 'direct' : 'aim', { lesson: stage === 1 && i === 0 });
-      assert(report && !!report.replay === !!ticket.replay, '观察上限内未正常结束');
+      const { seed, policy, limit } = choose ? choose(i) : { seed: fightSeed + S.d.battles, policy: i % 3 === 2 ? 'direct' : 'aim' };
+      const { record, report, initial } = lab.fight(ticket, seed, policy, { lesson: stage === 1 && i === 0, limit });
       saved.initial = initial;
       attempts.push({ id: key, ...record });
+      // 观察结束时保留快照和输入，不结算、不消耗签位，也不凭空生成一场失败。
+      if (!report) throw Error('观察上限未决 ' + id);
+      assert.equal(!!report.replay, !!ticket.replay, '重赛标记不符');
       const before = S.d.money, points = S.d.upgradePoints;
       const outcome = S.settleBattle(report, { claimVictoryRepair: true });
       assert.equal(S.d.battles, ticket.contract + 1, '战报未按签位入账');

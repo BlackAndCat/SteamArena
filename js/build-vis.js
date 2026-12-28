@@ -339,3 +339,4 @@ SA.BUILD_VIS += '+duel-scenes'; // 先下载伦敦序战和共用画笔，其他
 SA.BUILD_VIS += '+boot-track'; // 先绘制进度条，再加载标题和场景，按资源进度更新至可操作。
 SA.BUILD_VIS += '+bucket-hinge'; // 前铲、铲臂和裂纹绕安装面上抬，断件继承脱落时的角度。
 if (SA.FreeArena) SA.BUILD_VIS += '+dev-free-board'; // 开发黑板恢复自由配置台、预设和战后返回。
+SA.BUILD_VIS += '+championship-no-clock'; // 冠军赛隐藏计时鼓和失炮后的裁决比分。

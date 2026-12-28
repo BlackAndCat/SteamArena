@@ -5209,7 +5209,7 @@ SA.BattleView.create = function createBattleView(api) {
     const stranded = live && B.e && noRanged && api.helpless(p);
     hud.root.classList.toggle('stranded', !!stranded);
     // 炮位空出来后，在原处显示此刻的裁决比分。纯近战、布雷、暂时熄火和试驾仍沿用各自的操作。
-    const earlyScores = stranded && p.armed && !B.trial && !p.cold.length ? api.clockScores() : null;
+    const earlyScores = !B.championship && stranded && p.armed && !B.trial && !p.cold.length ? api.clockScores() : null;
     hud.lossLead = earlyScores ? api.clockLead(earlyScores) : '';
     hud.immobile = !!hud.lossLead && !driveOnly;
     if (hud.simple) { renderKeys(); return; }
@@ -5258,7 +5258,7 @@ SA.BattleView.create = function createBattleView(api) {
       : B.trial && left <= 15 && B.e && (live || B.timeout) ? api.clockLead() : '';
     if (hud.top.dataset.lead !== lead) hud.top.dataset.lead = lead;
     showScores(scores, lead);
-    paint(hud.drum, `${left}`, () => X.drum(String(left).padStart(2, '0')));
+    if (!B.championship) paint(hud.drum, `${left}`, () => X.drum(String(left).padStart(2, '0')));
     // 挑战模式 & 多车同屏顶部极简战术微条（普通 1v1 隐藏，绝不干扰主视野）
     if (hud.chHud) {
       const ch = B.challenge;
@@ -7072,6 +7072,8 @@ SA.BattleView.create = function createBattleView(api) {
     const hasPX = !!(SA.PX && SA.PX.ui);
     if (hasPX) SA.PX.init();
     hud.drum = pxCanvas();
+    // 冠军赛只保留场地与车名，暂停、撤退仍走原来的操作。
+    if (B.championship) hud.drum.style.display = 'none';
     hud.where = `${B.opts.mode === 'side' ? SA.Config.text('battle_view_outside_prefix') : B.opts.replay ? SA.Config.text('battle_view_replay_prefix') : ''}${B.ter.def.name}`;
     // 上方压在画面上：左右两块铁名牌（只有名字）+ 正中计时鼓
     const route = isRoute(), rdef = route ? routeDef() : null;
@@ -7079,7 +7081,7 @@ SA.BattleView.create = function createBattleView(api) {
     hud.top = h('div', { class: B.trial?.arenaShow ? 'bt-top bt-trial-top' : 'bt-top' },
       h('span', { class: 'bt-plate px-sk px-sk-iron' }, SA.Config.text('battle_view_player_name', B.p.name)),
       route ? h('div', { class: 'bt-clock bt-route', 'data-page-key': 'route-strip' }, hud.strip, h('span', {}, (rdef && rdef.name) || ''))
-        : hud.clock = h('button', { class: 'bt-clock', type: 'button', disabled: true, title: SA.Config.text('score_title'), onclick: pauseBattle },
+        : hud.clock = h('button', { class: 'bt-clock', type: 'button', disabled: true, title: B.championship ? '' : SA.Config.text('score_title'), onclick: pauseBattle },
           hud.homeScore = h('b', { class: 'bt-score home' }), hud.drum, hud.awayScore = h('b', { class: 'bt-score away' }),
           hud.place = h('span', {}, hud.where)),
       hud.foePlate = h('span', { class: 'bt-plate px-sk px-sk-iron' }, B.e ? B.e.name : ''));

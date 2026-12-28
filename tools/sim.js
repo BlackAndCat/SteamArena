@@ -176,7 +176,7 @@
       const row = { number, ci, si, o: st, er: rating(st.vehicle), builds: [] };
       for (const variant of [0, 1]) {
         const vehicle = SA.FixedBalance.reference(SA, number, variant);
-        const acc = { ...blank(), name: vehicle.name, rating: rating(vehicle), noOutput: 0, enemyNoOutput: 0 };
+        const acc = { ...blank(), name: vehicle.name, rating: rating(vehicle), noOutput: 0, enemyNoOutput: 0, open: 0 };
         const seed = 20261214 + number * 1000 + variant * 100;
         row.builds.push(acc);
         for (let k = 0; k < n; k++) jobs.push(() => {
@@ -187,7 +187,9 @@
           const result = SA.Battle.simulate({ p: left.v, e: right.v, mirror, seed: seed + Math.floor(k / 2),
             pStyle: left.style, eStyle: right.style, pAim: left.aim, eAim: right.aim, pTactic: left.tactic, eTactic: right.tactic,
             pBoss: left.boss, eBoss: right.boss, pStatMultipliers: left.statMultipliers, eStatMultipliers: right.statMultipliers,
+            mode: 'campaign', stageKey: ci + ',' + si,
             terrain: st.terrain || 'flat', course: st.course, bounds: st.bounds || chapter.bounds });
+          if (result.winner === 'open') { acc.open++; return; }
           const side = mirror ? 'e' : 'p', win = result.winner === side, draw = result.winner === 'draw';
           acc.n++; acc.t += result.t;
           if (win) acc.w++; else if (draw) acc.d++;
@@ -204,16 +206,17 @@
     runJobs(jobs, () => {
       const all = rows.flatMap(row => row.builds), totalN = all.reduce((sum, a) => sum + a.n, 0);
       const totalD = all.reduce((sum, a) => sum + a.d, 0), totalT = all.reduce((sum, a) => sum + a.t, 0);
-      const blocked = rows.filter(row => row.builds.every(a => !a.w)).length;
+      const blocked = rows.filter(row => row.builds.every(a => a.n && !a.w)).length;
       const extreme = all.filter(a => a.w / a.n <= 0.15 || a.w / a.n >= 0.85).length;
       const resultCell = (a) => {
+        if (!a.n) return h('td', { class: 'num' }, '—');
         const w = a.w / a.n;
         return h('td', { class: `num ${w <= 0.15 || w >= 0.85 ? 'bad' : 'ok'}` }, `${pct(w)}（${range(a.w, a.n)}）`);
       };
       out.innerHTML = '';
       out.append(h('h2', {}, '战役关卡检验'),
         h('p', { class: 'muted' }, `每关两种固定手工构筑，每种 ${n} 局，参考车瞄准 ${aim}。同种子换边，装备按当关前的实际领取和商店权限检查。红色标记胜率 ≤15% 或 ≥85% 的极端结果，供复测定位。${n < 50 ? ' 当前样本较少，建议提高到 50 局以上再判断难度。' : ''}${n % 2 ? ' 奇数局数使最后一个种子只有一侧结果。' : ''}`),
-        h('p', { class: 'muted small' }, `共 ${rows.length} 关、${totalN} 局，两种构筑均无胜场的关卡 ${blocked} 场，极端结果 ${extreme}/${all.length} 组。总体平手 ${pct(totalD / Math.max(1, totalN))}，平均用时 ${Math.round(totalT / Math.max(1, totalN))} 秒。场地、瞄准、战术与整车难度均取正式关卡配置。`),
+        h('p', { class: 'muted small' }, `共 ${rows.length} 关、${totalN} 局，未决 ${all.reduce((sum, a) => sum + a.open, 0)} 局，两种构筑均无胜场的关卡 ${blocked} 场，极端结果 ${extreme}/${all.length} 组。总体平手 ${pct(totalD / Math.max(1, totalN))}，平均用时 ${Math.round(totalT / Math.max(1, totalN))} 秒。场地、瞄准、战术与整车难度均取正式关卡配置。`),
         h('table', {},
           h('tr', {}, ['场次', '对手 / 场地', '评分', '构筑一', '胜率（95%区间）', '构筑二', '胜率（95%区间）', '平手（一 / 二）', '用时（一 / 二）', '无输出（我方 / 敌方）', '主要结局（一 / 二）'].map(t => h('th', {}, t))),
           rows.map(r => {
@@ -228,8 +231,8 @@
               h('td', { class: 'num' }, r.er),
               h('td', {}, `${a.name}（${a.rating}）`), resultCell(a),
               h('td', {}, `${b.name}（${b.rating}）`), resultCell(b),
-              h('td', { class: 'num' }, `${pct(a.d / a.n)} / ${pct(b.d / b.n)}`),
-              h('td', { class: 'num' }, `${Math.round(a.t / a.n)} / ${Math.round(b.t / b.n)} 秒`),
+              h('td', { class: 'num' }, `${a.n ? pct(a.d / a.n) : '—'} / ${b.n ? pct(b.d / b.n) : '—'}`),
+              h('td', { class: 'num' }, `${a.n ? Math.round(a.t / a.n) : '—'} / ${b.n ? Math.round(b.t / b.n) : '—'} 秒`),
               h('td', { class: 'num' }, `${a.noOutput + b.noOutput} / ${a.enemyNoOutput + b.enemyNoOutput}`),
               h('td', { class: 'muted small' }, `${top(a)} / ${top(b)}`));
           })),

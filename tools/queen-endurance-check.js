@@ -22,21 +22,21 @@ assert.equal(actual.filter(([id]) => SA.isGun(id)).length, 5);
 
 function sample(ci, si) {
   const e = SA.Camp.stage(ci, si);
-  let wins = 0, elapsed = 0, disarmed = 0, decided = 0, breached = 0;
+  let wins = 0, elapsed = 0, disarmed = 0, breached = 0;
   for (let i = 0; i < 15; i++) {
     let end;
     const r = SA.Battle.simulate({
       p: queen.vehicle, pAim: 0.88, pStyle: 'veteran', pStatMultipliers: { damage: 4, hp: 4 },
       e: e.vehicle, eAim: e.aim, eStyle: e.style, eTactic: e.challenge.tactic, eBoss: e.boss,
-      eStatMultipliers: e.statMultipliers, stageKey: ci + ',' + si, terrain: e.terrain, seed: 76000 + i,
+      eStatMultipliers: e.statMultipliers, mode: 'campaign', stageKey: ci + ',' + si, terrain: e.terrain, seed: 76000 + i,
       onStep(b) { end = b; },
     });
+    assert(end.championship && !r.timeout && r.winner !== 'open', '冠军压力测试必须自然结束');
     if (r.winner === 'p') {
       wins++;
       elapsed += r.t;
-      // 比分裁决和缴械投降都允许发生在破盾前，驾驶舱被直接打穿则必须先破盾。
-      if (r.timeout) decided++;
-      else if (end.surrender === 'accepted') {
+      // 缴械投降允许发生在破盾前，驾驶舱被直接打穿则必须先破盾。
+      if (end.surrender === 'accepted') {
         assert(!end.e.weapons.length || end.e.supply <= 0, '投降时仍有武器和供能');
         disarmed++;
       } else {
@@ -45,8 +45,8 @@ function sample(ci, si) {
       }
     }
   }
-  assert(disarmed + breached > 0, '压力测试车辆应能在裁决前击败首领');
-  console.log(e.name, { wins, disarmed, decided, breached, seconds: +(elapsed / wins).toFixed(1) });
+  assert(disarmed + breached > 0, '压力测试车辆应能击败首领');
+  console.log(e.name, { wins, disarmed, breached, seconds: +(elapsed / wins).toFixed(1) });
   return { seconds: elapsed / wins };
 }
 const previous = sample(4, 5);

@@ -150,7 +150,7 @@ function duel(SA, player, enemy, options = {}) {
   const rows = [], eStyle = stage.style || 'wander', eAim = stage.aim ?? 0.8;
   for (let i = 0; i < samples; i++) for (const mirror of [false, true]) {
     const gameSeed = (seed + i) >>> 0;
-    const common = { terrain: stage.terrain || 'flat', course: stage.course, bounds: options.bounds || stage.bounds || stage.chapter?.bounds, seed: gameSeed };
+    const common = { mode: options.mode || 'campaign', stageKey: options.stageKey, terrain: stage.terrain || 'flat', course: stage.course, bounds: options.bounds || stage.bounds || stage.chapter?.bounds, seed: gameSeed };
     const p = { vehicle: player, style: playerStyle, aim: options.playerAim ?? 0.8, boss: false, multipliers: options.playerStatMultipliers, tactic: options.playerTactic };
     const e = { vehicle: enemy, style: eStyle, aim: eAim, boss: !!stage.boss, multipliers: stage.statMultipliers, tactic: stage.challenge?.tactic || stage.tactic };
     const left = mirror ? e : p, right = mirror ? p : e;
@@ -159,20 +159,22 @@ function duel(SA, player, enemy, options = {}) {
       pBoss: left.boss, eBoss: right.boss, pStatMultipliers: left.multipliers, eStatMultipliers: right.multipliers,
       pTactic: left.tactic, eTactic: right.tactic });
     const side = mirror ? 'e' : 'p', opponent = mirror ? 'p' : 'e';
-    rows.push({ seed: gameSeed, mirror, winner: result.winner === 'draw' ? 'draw' : result.winner === side ? 'player' : 'enemy',
+    rows.push({ seed: gameSeed, mirror, winner: result.winner === side ? 'player' : result.winner === opponent ? 'enemy' : result.winner,
       t: result.t, dealt: side === 'p' ? result.pDealt : result.eDealt, received: side === 'p' ? result.eDealt : result.pDealt,
       playerEvents: result.events?.[side], enemyEvents: result.events?.[opponent], reason: result.reason });
   }
   const n = rows.length, wins = rows.filter(r => r.winner === 'player').length, draws = rows.filter(r => r.winner === 'draw').length;
-  const mean = key => rows.reduce((sum, row) => sum + (row[key] || 0), 0) / n;
+  const ended = rows.filter(r => r.winner !== 'open'), open = n - ended.length;
+  const mean = key => ended.length ? ended.reduce((sum, row) => sum + (row[key] || 0), 0) / ended.length : null;
   const eventCount = (side, test) => rows.filter(r => test(r[side + 'Events'] || {})).length;
-  const winRate = wins / n, warnings = [];
+  const winRate = ended.length ? wins / ended.length : null, warnings = [];
+  if (open) warnings.push(`观察未决${open}局`);
   if (winRate >= 0.85) warnings.push('过易');
-  if (winRate <= 0.15) warnings.push('过难');
+  if (winRate !== null && winRate <= 0.15) warnings.push('过难');
   const noOutput = rows.filter(r => !(r.dealt > 0)).length;
   if (noOutput) warnings.push(`玩家无输出${noOutput}局`);
   if (rows.some(r => !(r.received > 0))) warnings.push('敌方存在无输出局');
-  return { n, wins, draws, losses: n - wins - draws, winRate, seconds: mean('t'), damage: mean('dealt'),
+  return { n, wins, draws, open, losses: ended.length - wins - draws, winRate, seconds: mean('t'), damage: mean('dealt'),
     playerOverheat: eventCount('player', e => e.maxHeat >= e.heatMax && e.heatMax > 0),
     enemyOverheat: eventCount('enemy', e => e.maxHeat >= e.heatMax && e.heatMax > 0),
     playerDry: eventCount('player', e => e.firstWaterEmptyAt != null), enemyDry: eventCount('enemy', e => e.firstWaterEmptyAt != null),
@@ -201,10 +203,11 @@ function run(SA, options = {}) {
   for (const target of targets) for (const variant of [0, 1]) {
     const extraSeed = target.after ? [...target.id].reduce((n, char) => (Math.imul(n, 31) + char.charCodeAt(0)) >>> 0, 500000) : 0;
     const player = reference(SA, target.number, variant, options.mainOnly), seed = ((options.seed ?? 20261214) + target.number * 1000 + variant * 100 + extraSeed) >>> 0;
-    const result = duel(SA, player, target.enemy, { samples: options.samples ?? 2, seed, stage: target.st, bounds: target.st.bounds || target.chapter.bounds });
+    const result = duel(SA, player, target.enemy, { samples: options.samples ?? 2, seed, stage: target.st,
+      stageKey: target.after ? undefined : target.ci + ',' + target.si, mode: target.after ? 'side' : 'campaign', bounds: target.st.bounds || target.chapter.bounds });
     const row = { kind: target.kind, id: target.id, number: target.number, after: target.after, name: target.st.name, variant, player: player.name, playerStyle: player.arenaStyle, ...result };
     results.push(row);
-    if (options.report !== false) console.log(`${row.kind} ${row.id}${row.after ? `（#${row.after}后）` : ''} ${row.name} | ${row.player}(${row.playerStyle}) | ${row.wins}/${row.n}胜 ${(100 * row.winRate).toFixed(0)}% 平${row.draws} | ${row.seconds.toFixed(1)}秒 伤害${row.damage.toFixed(1)} | 过热${row.playerOverheat}/${row.enemyOverheat} 缺水${row.playerDry}/${row.enemyDry}(我/敌) | seed=${seed}..${seed + (options.samples ?? 2) - 1} 各换边 | ${row.warnings.join('、') || '可交战'}`);
+    if (options.report !== false) console.log(`${row.kind} ${row.id}${row.after ? `（#${row.after}后）` : ''} ${row.name} | ${row.player}(${row.playerStyle}) | ${row.wins}/${row.n - row.open}胜 ${row.winRate == null ? "—" : (100 * row.winRate).toFixed(0) + "%"} 平${row.draws} | ${row.seconds?.toFixed(1) ?? "—"}秒 伤害${row.damage?.toFixed(1) ?? "—"} | 过热${row.playerOverheat}/${row.enemyOverheat} 缺水${row.playerDry}/${row.enemyDry}(我/敌) | seed=${seed}..${seed + (options.samples ?? 2) - 1} 各换边 | ${row.warnings.join('、') || '可交战'}`);
   }
   return results;
 }

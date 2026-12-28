@@ -30,14 +30,14 @@ function read(dir, name) { return JSON.parse(zlib.gunzipSync(fs.readFileSync(fil
 function json(dir, name, value) { fs.writeFileSync(path.join(dir, name + '.json'), JSON.stringify(value, null, 2) + '\n'); }
 
 // 用实际加载的配置与脚本内容校验版本，避免只记提交号却混入其他会话的本地改动。
-function provenance() {
+function provenance(extraFiles = []) {
   const sources = {};
   const files = fs.readdirSync(path.join(root, 'config')).filter(x => x.endsWith('.json')).map(x => 'config/' + x);
   const runtime = fs.readFileSync(path.join(root, 'tools/game-runtime.js'), 'utf8');
   for (const m of runtime.matchAll(/'(js\/[^']+\.js|tools\/campaign-map\.js)'/g)) files.push(m[1]);
   files.push('js/build-vis.js', 'tools/game-runtime.js', 'tools/config-node.js', 'tools/fixed-balance.js',
     'tools/balance/duel.js', 'tools/balance/journey.js', 'tools/balance/design.js',
-    'tools/balance/run.js', 'tools/balance/stats.js', 'tools/balance/early.js');
+    'tools/balance/run.js', 'tools/balance/stats.js', 'tools/balance/early.js', ...extraFiles);
   const marks = { SA: {} };
   marks.window = marks;
   for (const file of files.sort()) {
