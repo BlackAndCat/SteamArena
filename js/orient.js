@@ -57,17 +57,24 @@ window.SA = window.SA || {};
   frame.className = 'sa-shell-frame';
   frame.setAttribute('allow', 'fullscreen');
   frame.src = location.pathname + location.search + location.hash;
-  let rot = false;
+  let rot = false, lastTurn = 0;
   function layout() {
     const r = safe.getBoundingClientRect();
     let x = r.left, y = r.top, w = r.width, hh = r.height;
     if (!(w > 0 && hh > 0)) { x = 0; y = 0; w = window.innerWidth; hh = window.innerHeight; }
     x = Math.round(x); y = Math.round(y); w = Math.round(w); hh = Math.round(hh);
     rot = hh > w;
+    // 物理横屏与旋转后的竖屏可能拥有完全相同的内页尺寸。不能只靠内页 resize
+    // 判断方向变化，否则仍按着的摇杆、扳机和装配拖动会在新坐标系继续执行。
+    const turn = rot ? (read(FLIP) === '1' ? -90 : 90) : 0;
+    if (turn !== lastTurn) {
+      lastTurn = turn;
+      frame.contentWindow?.dispatchEvent(new Event('sa-shell-rotate'));
+    }
     const s = frame.style;
     // 默认手机逆时针横过来（顶部朝左，大多数横屏游戏的方向）：画面顶边贴着屏幕右边；翻转 = 顺时针横过来
     if (!rot) { s.width = `${w}px`; s.height = `${hh}px`; s.transform = `translate(${x}px,${y}px)`; }
-    else if (read(FLIP) !== '1') { s.width = `${hh}px`; s.height = `${w}px`; s.transform = `translate(${x + w}px,${y}px) rotate(90deg)`; }
+    else if (turn === 90) { s.width = `${hh}px`; s.height = `${w}px`; s.transform = `translate(${x + w}px,${y}px) rotate(90deg)`; }
     else { s.width = `${hh}px`; s.height = `${w}px`; s.transform = `translate(${x}px,${y + hh}px) rotate(-90deg)`; }
     root.dataset.rot = rot ? '1' : '0';
   }

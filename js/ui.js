@@ -56,6 +56,22 @@ SA.UI = (() => {
 
   // ---------- 弹窗 ----------
   let modalOnClose = null;
+  // 设置与战报共用同一个弹层。保留这一张已经结算的战报，回到它时不能再发一次奖励。
+  let pausedReport = null;
+  function resumeReport() {
+    const m = $('#modal');
+    if (!pausedReport || !m.hidden) return;
+    const { nodes, classes, dismiss, scroll } = pausedReport;
+    pausedReport = null;
+    m.replaceChildren(...nodes);
+    m.className = classes;
+    modalOnClose = dismiss;
+    m.hidden = false;
+    m.querySelector('.panel-body').scrollTop = scroll;
+    // 被设置页暂时摘下的试射卡已停帧。恢复装填和回正，不能把旧的按压带回来。
+    for (const card of m.querySelectorAll('.report-gift.revealed')) card.dispatchEvent(new Event('reportresume'));
+    m.querySelector('.report-settings')?.focus({ preventScroll: true });
+  }
   function openModal(title, body, onClose) {
     SA.WarAudio?.ui('open', 1);
     const m = $('#modal');
@@ -75,10 +91,13 @@ SA.UI = (() => {
     const f = modalOnClose; modalOnClose = null;
     if (f) f();
     refresh();
+    // 操作按钮可能接着打开下一层设置。等它处理完，再判断是否已返回战报。
+    if (pausedReport) queueMicrotask(resumeReport);
   }
   // 页面切换时只撤下当前弹窗并清掉旧回调。导航不应在新页面里迟到地执行上一张战报的 onDismiss。
   // 普通取消、背景点击和 Esc 仍走 closeModal()，继续保留原有回调链路。
   function hideModal() {
+    pausedReport = null;
     const modal = $('#modal');
     if (!modal) { modalOnClose = null; return; }
     if (!modal.hidden) SA.WarAudio?.ui('close', 1);
@@ -1037,6 +1056,7 @@ SA.UI = (() => {
     };
     const wake = () => { if (frame === null) { previous = 0; frame = requestAnimationFrame(animate); } };
     const release = () => { held = false; };
+    card.addEventListener('reportresume', () => { release(); target = m.rest || 0; wake(); });
     card.addEventListener('pointermove', e => {
       if (!revealed || !weapon) return;
       const rect = cv.getBoundingClientRect();
@@ -1171,14 +1191,20 @@ SA.UI = (() => {
 
   // 战报和先出现的缴获窗共用一张现场快照，不在领奖时提前露出下轮的海报。
   function appendReportSettings() {
+    const openSettings = () => {
+      const m = $('#modal');
+      pausedReport = { nodes: [...m.childNodes], classes: m.className, dismiss: modalOnClose,
+        scroll: m.querySelector('.panel-body').scrollTop };
+      settings();
+    };
     const settingsTitle = SA.Config.text('home_df3d58c7d84b');
     const canDrawGear = SA.PX?.ui && typeof SA.PX.ui.btn === 'function' && typeof SA.PX.ui.img === 'function'
       && typeof SA.PX.gear === 'function' && SA.PX.RAMP?.brass;
     const settingsBtn = canDrawGear ? SA.PX.ui.btn(null, {
       title: settingsTitle,
       icon: SA.PX.ui.img(SA.PX.gear(6, 8, SA.PX.RAMP.brass, 0.1)),
-      onclick: () => settings(),
-    }) : h('button', { type: 'button', class: 'btn', title: settingsTitle, onclick: () => settings() }, '⚙');
+      onclick: openSettings,
+    }) : h('button', { type: 'button', class: 'btn', title: settingsTitle, onclick: openSettings }, '⚙');
     settingsBtn.classList.add('report-settings');
     settingsBtn.setAttribute('aria-label', settingsTitle);
     const head = $('#modal .panel-head');
@@ -1201,7 +1227,7 @@ SA.UI = (() => {
     battlefield.className = 'report-battlefield';
     battlefield.setAttribute('aria-hidden', 'true');
     const watch = new MutationObserver(() => {
-      if (!modal.hidden && modal.contains(battlefield)) return;
+      if (pausedReport?.nodes.includes(battlefield) || (!modal.hidden && modal.contains(battlefield))) return;
       battlefield.remove();
       battlefield.className = '';
       watch.disconnect();

@@ -154,11 +154,11 @@ for (const update of [{}, { lossLead: '', immobile: false }]) {
 // 检查实际按钮及键帽，触屏不能把损毁键当成空位隐藏。同一组少一门也要刷新数量。
 keys.hud.switchLesson = null;
 keys.B.p.weapons.push({ cell: { id: 'mg_s' } });
-for (const n of [2, 1, 0]) {
+for (const touch of [false, true]) for (const n of [2, 1, 0]) {
   const p = keys.B.p;
   p.groups = n ? ['mg_s', 'cannon_s'] : ['cannon_s'];
   p.weapons = p.weapons.filter(w => w.cell.id !== 'mg_s').concat(Array.from({ length: n }, () => ({ cell: { id: 'mg_s' } })));
-  keys.touchUI = !n;
+  keys.touchUI = touch;
   rendered.length = 0;
   keys.renderKeys();
   assert.equal(rendered.length, 10);
@@ -168,7 +168,9 @@ for (const n of [2, 1, 0]) {
   assert.equal(rendered[1].children[1].children[0], '小型火炮');
   assert.equal(!!rendered[0].attrs.disabled, !n);
   assert.equal(!!rendered[0].children[2], n > 1);
-  assert.equal(rendered[1].children[0].children[0], 2);
+  // 触屏保留实际炮位、数量和损毁状态，只收起键盘序号。桌面原编号不随损毁改变。
+  if (touch) assert(!rendered[0].children[0] && !rendered[1].children[0]);
+  else assert.equal(rendered[1].children[0].children[0], 2);
   if (!n) assert(rendered[0].attrs.class.includes('lost') && !rendered[0].attrs.class.includes('empty'));
 }
 // 正式比赛亮分期间才可从计时鼓查分。时间到锁定的读数和开场倒计时不拦截战场输入。

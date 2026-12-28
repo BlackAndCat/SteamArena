@@ -7,6 +7,7 @@ window.SA = window.SA || {};
 
 SA.Editor = (() => {
   const h = SA.h, K = SA.K, M = SA.MODULES, P = SA.PAL;
+  const isEn = () => SA.I18n?.locale === 'en' || SA.I18N?.lang === 'en';
   const PADX = SA.SPR.PADX, C = K.CELL;
   const W = K.COLS * C + PADX * 2, H = K.ROWS * C + 12;
   const DRAG_PX = 6;
@@ -17,7 +18,7 @@ SA.Editor = (() => {
   // sel：准备连续放置的库存 / 商店键（id 或 id@材料，见 SA.invKey）；pick：车上选中的格子 { layer, r, c }
   // dock：底部操作栏显示「模块」还是「蓝图库」；bp：展开管理操作的个人蓝图序号
   const st = { layer: 'body', sel: null, pick: null, hover: null, stats: null, tab: 'all', plateOpen: null, press: null, drag: null, msg: null, noClick: false,
-    dock: 'mods', bp: null, shop: false, cat: loadCat(), tradeAbove: false, zoom: 1, panX: 0,
+    dock: 'mods', bp: null, shop: false, cat: loadCat(), tradeAbove: false, zoom: 1, panX: 0, panY: 0,
     // up：升级材质模式（点模块逐件升级）；shift：Shift 是否按着（模式里预览全部升级）；flash：刚升级的模块闪一下金光
     up: false, shift: false, flash: null,
     // weaponOrderOpen：展开武器默认顺序拖动条；weaponOrderHover：条上悬停/拖拽中的武器 id；weaponDrag：拖拽状态
@@ -28,16 +29,22 @@ SA.Editor = (() => {
   // 关卡车工作台共用编辑器，但其分类选择不写入普通游戏车间的偏好。
   const stageWorkbench = () => !!document.querySelector('#assembly-screen > #screen');
   function saveCat() { if (stageWorkbench()) return; try { localStorage.setItem('steam_arena_cat_v1', st.cat || ''); } catch (e) { /* ignore */ } }
-  let cv, g, stage, tipEl, partPopEl, hullTagEl, hullModalEl, licCrestEl, weaponBarEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockTabsEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
+  let cv, g, stage, tipEl, partPopEl, hullTagEl, hullModalEl, licCrestEl, helpEl, weaponBarEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockTabsEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
   // 画布坐标缓存由 fit() 失效，拖拽期间按短时限刷新，避免每个 pointermove 都触发布局读取。
   let cachedRect = null, rectAt = 0;
   // 横屏只搬动既有节点，保留按钮、拖拽事件与选件状态；方向监听在模块初始化时仅注册一次。
   const landscapeQuery = matchMedia('(orientation: landscape) and (max-width: 1100px)');
-  const compactQuery = matchMedia('(max-width: 1100px)');
+  const compactQuery = matchMedia('(max-width: 1100px), (pointer: coarse)');
   const narrowTools = matchMedia('(max-width: 1580px)');
   let editorEl, mainEl, catalogEl, orderEl, landscapeEl, landscapeScrollEl, paneSlotEl, landscapeExitEl, paneButtons, landscapePane = 'parts';
   let leftTabBtn, rightTabBtn, drawerBackdrop;
   const mobileDrawerMode = () => !stageWorkbench() && !st.desktop && compactQuery.matches;
+  const touchPoints = new Map();
+  let touchView = null, touchBlocked = false;
+  // 两倍时默认对齐蓝图底边，手机可向上浏览车顶。绘制、命中和浮层共用同一原点。
+  const panRangeY = () => K.ROWS * C * (st.zoom - 1) - (cv.height - H);
+  const viewY = () => st.panY - panRangeY();
+  const clampPanY = y => Math.round(Math.max(0, Math.min(panRangeY(), y)));
   function setDrawer(side) {
     st.drawer = side === 'left' || side === 'right' ? side : null;
     syncDrawerUI();
@@ -53,10 +60,10 @@ SA.Editor = (() => {
       if (drawerBackdrop) drawerBackdrop.hidden = true;
       return;
     }
-    const leftOpen = st.drawer === 'left', rightOpen = st.drawer === 'right';
+    const leftOpen = !st.dragDrawer && st.drawer === 'left', rightOpen = !st.dragDrawer && st.drawer === 'right';
     editorEl.classList.toggle('drawer-left-open', leftOpen);
     editorEl.classList.toggle('drawer-right-open', rightOpen);
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     if (leftTabBtn) {
       leftTabBtn.hidden = false;
       leftTabBtn.setAttribute('aria-expanded', String(leftOpen));
@@ -78,17 +85,28 @@ SA.Editor = (() => {
     if (drawerBackdrop) drawerBackdrop.hidden = !(leftOpen || rightOpen);
   }
   landscapeQuery.addEventListener('change', syncLandscape);
+  // 物理转屏和游戏内翻转都会改变格子位置，旧的触点只能取消，不能在新坐标上落件。
+  matchMedia('(orientation: landscape)').addEventListener('change', interruptGestures);
+  window.addEventListener('sa-shell-rotate', interruptGestures);
   // 窗口跨过窄屏断点时同步切换桌面/紧凑工单布局，避免高大桌面铭牌塞进矮顶栏裁掉载重条。
   function syncViewportLayout() {
     if (!editorEl?.isConnected) return;
     const nextDesktop = !stageWorkbench() && matchMedia('(pointer: fine)').matches && !compactQuery.matches;
     if (st.desktop !== nextDesktop) {
+      interruptGestures();
       st.desktop = nextDesktop;
+      // 桌面首装引导依赖常驻清单，切换成抽屉时释放原来的限定位置，保留已装实物。
+      if (!st.desktop && st.first) {
+        SA.Guide?.clear?.();
+        st.first = false;
+        st.armor = st.anchor = null;
+        editorEl.classList.remove('first-workshop');
+      }
       editorEl.classList.toggle('desktop-workshop', st.desktop);
       syncLandscape();
-      renderPlate();
-      renderCtx();
+      renderAll();
       fit();
+      return;
     } else {
       syncDrawerUI();
     }
@@ -231,9 +249,12 @@ SA.Editor = (() => {
       let guest = (turn - 1) * 2;
       st.cats = residents.map((id, i) => !turn || i === turn % residents.length ? id : visitors[guest++ % visitors.length]);
     } else st.cats = null;
+    // 拖件时用另一指离开车间，有些浏览器不会向旧节点补发松手事件。
+    cancelPress();
+    resetTouchView();
     const screen = document.querySelector('#screen');
     screen.innerHTML = '';
-    Object.assign(st, { sel: null, pick: null, hover: null, press: null, drag: null, msg: null, zoom: 1, panX: 0, wheelAcc: 0, up: false, shift: false, flash: null, hullInspect: null });
+    Object.assign(st, { sel: null, pick: null, hover: null, press: null, drag: null, msg: null, zoom: 1, panX: 0, panY: 0, wheelAcc: 0, up: false, shift: false, flash: null, hullInspect: null });
     // 桌面新档按实际进度选择教程；工具、触屏、普通旧档继续使用自由装配。
     st.build = d().opening?.phase === 'build';
     if (st.build && !stageWorkbench()) SA.Audio?.load?.(['cue.built']);
@@ -282,9 +303,9 @@ SA.Editor = (() => {
     licCrestEl = h('button', { type: 'button', class: 'ed-lic-crest', hidden: true });
     weaponBarEl = h('section', { class: 'ed-weapon-bar', hidden: true,
       onpointerdown: e => e.stopPropagation(),
-      'aria-label': SA.I18N?.lang === 'en' ? 'Weapon Order' : '默认武器与火炮顺序' });
-    stage = h('div', { class: 'ed-stage' }, cv, licCrestEl, viewEl, weaponBarEl, tipEl, partPopEl, hullTagEl, upCursor,
-      !SA.RELEASE ? h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?') : null);
+      'aria-label': isEn() ? 'Weapon Order' : '默认武器与火炮顺序' });
+    helpEl = !SA.RELEASE ? h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?') : null;
+    stage = h('div', { class: 'ed-stage' }, cv, licCrestEl, viewEl, weaponBarEl, tipEl, partPopEl, hullTagEl, upCursor, helpEl);
     if (st.history) {
       const title = SA.Config.text('editor_undo_layout');
       st.undoButton = h('button', { class: 'ed-help ed-undo', hidden: true, 'data-page-key': 'editor:undo',
@@ -328,7 +349,8 @@ SA.Editor = (() => {
 
     cv.addEventListener('pointerdown', onCanvasDown);
     cv.addEventListener('pointermove', onMove);
-    cv.addEventListener('pointercancel', cancelPress);
+    cv.addEventListener('pointercancel', cancelPointer);
+    cv.addEventListener('lostpointercapture', lostPointer);
     // 蓝图在 pointerup 已完成点选。窄竖屏的工单展开后会移到手指下方，
     // 禁止浏览器再向新位置补发一次点击，避免碰到拆下或出战键。
     cv.addEventListener('touchend', e => e.preventDefault(), { passive: false });
@@ -441,9 +463,9 @@ SA.Editor = (() => {
     return () => {
       const rc = cv.getBoundingClientRect(), f = SA.fp(id);
       const x = (PADX + pos.c * C) * st.zoom + st.panX;
-      const y = pos.r * C * st.zoom + K.ROWS * C * (1 - st.zoom);
-      return new DOMRect(rc.left + x * rc.width / W, rc.top + y * rc.height / H,
-        f.w * C * st.zoom * rc.width / W, f.h * C * st.zoom * rc.height / H);
+      const y = pos.r * C * st.zoom + viewY();
+      return new DOMRect(rc.left + x * rc.width / W, rc.top + y * rc.height / cv.height,
+        f.w * C * st.zoom * rc.width / W, f.h * C * st.zoom * rc.height / cv.height);
     };
   }
 
@@ -644,9 +666,21 @@ SA.Editor = (() => {
     }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && st.pick) { e.preventDefault(); removeAt(st.pick); }
   }
+  // 放弃进行中的手势，保留已选零件和抽屉位置，恢复未提交的炮序。
+  function interruptGestures() {
+    if (!editorEl?.isConnected) return;
+    hideUpgradeTip();
+    resetTouchView();
+    if (st.press) cancelPress();
+    if (st.weaponDrag) {
+      cancelWeaponDrag();
+      st.weaponOrderHover = null;
+      renderWeaponOrderBar();
+    }
+  }
   // Shift 按下 / 松开（弹窗开着也记，免得关窗后状态卡住）；切走窗口一律当松开
   function onShift(e) {
-    if (e.type === 'blur') { st.shift = false; if (st.press) cancelPress(); cancelWeaponDrag(); }
+    if (e.type === 'blur') { st.shift = false; interruptGestures(); }
     else if (e.key === 'Shift') st.shift = e.type === 'keydown';
   }
 
@@ -660,8 +694,12 @@ SA.Editor = (() => {
     const ah = compact ? Math.max(1, stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) : stage.clientHeight - 16;
     let s = Math.min(aw / W, ah / H);
     s = s >= 1 ? Math.floor(s * 4) / 4 : compact ? s : Math.max(0.3, s);
+    // 放大时竖屏还有纵向空间。增加可视行数而不拉伸格子，纸面资源仍用原来的尺寸。
+    const extra = mobileDrawerMode() ? Math.min(K.ROWS * C * (st.zoom - 1), Math.max(0, Math.floor(ah / s) - H)) : 0;
+    if (cv.height !== H + extra) cv.height = H + extra;
+    st.panY = mobileDrawerMode() ? clampPanY(st.panY) : 0;
     cv.style.width = `${Math.round(W * s)}px`;
-    cv.style.height = `${Math.round(H * s)}px`;
+    cv.style.height = `${Math.round(cv.height * s)}px`;
   }
 
   // 鼠标先按画布的 CSS 大小换算，再逆向还原平移与缩放；fr / fc 用于模块中心对准鼠标。
@@ -675,7 +713,7 @@ SA.Editor = (() => {
     const py = y0 - lift;
     if (x0 < rc.left || x0 > rc.right || py < rc.top || py > rc.bottom) return null;
     const x = ((x0 - rc.left) / rc.width * W - st.panX) / st.zoom;
-    const y = ((py - rc.top) / rc.height * H - K.ROWS * C * (1 - st.zoom)) / st.zoom;
+    const y = ((py - rc.top) / rc.height * cv.height - viewY()) / st.zoom;
     const fc = (x - PADX) / C, fr = y / C, c = Math.floor(fc), r = Math.floor(fr);
     return r >= 0 && r < K.ROWS && c >= 0 && c < K.COLS ? { r, c, fr, fc } : null;
   }
@@ -701,22 +739,25 @@ SA.Editor = (() => {
     // 鼠标下的蓝图横坐标不变；纵向始终以地面底线为缩放锚点。
     st.panX = clampPan(x - (x - st.panX) * zoom / st.zoom, zoom);
     st.zoom = zoom;
+    if (mobileDrawerMode()) { fit(); renderView(); }
     st.hover = cellAtXY(e.clientX, e.clientY);
   }
   // 平移夹在蓝图纸里：纸在蓝图坐标 [-MX, W + MX]，画面 [0, W] 必须整个落在纸上；取整，像素不会错位
   function clampPan(p, z = st.zoom) { return Math.round(Math.max(W - z * (W + MX), Math.min(z * MX, p))); }
-  // 打开车间：窄屏触屏默认放大 2 倍居中显示战车（零件更大更好点），桌面保持 1 倍居中。
+  // 打开车间：窄屏小车放大两倍，高车或宽车先完整显示，桌面保持原有居中方式。
   function centerView(forceZoom = null) {
-    let c0 = K.COLS, c1 = -1;
-    SA.V.each(veh(), (cell, r, c) => { c0 = Math.min(c0, c); c1 = Math.max(c1, c + SA.fp(cell.id).w - 1); });
+    let c0 = K.COLS, c1 = -1, r0 = K.ROWS;
+    SA.V.each(veh(), (cell, r, c) => { c0 = Math.min(c0, c); c1 = Math.max(c1, c + SA.fp(cell.id).w - 1); r0 = Math.min(r0, r); });
     const cx = c1 < 0 ? W / 2 : PADX + (c0 + c1 + 1) / 2 * C;
     const mobile = !stageWorkbench() && !st.desktop && compactQuery.matches && window.innerWidth <= 960;
-    const z = forceZoom != null ? forceZoom : (mobile && !st.first ? 2 : 1);
-    st.zoom = z; st.wheelAcc = 0; st.panX = clampPan(W / 2 - cx * z, z);
+    const fitsCloseView = (r0 >= K.ROWS / 2 || window.innerHeight >= window.innerWidth * 1.9) && (c1 - c0 + 1) * C <= W / 2 - C;
+    const z = forceZoom != null ? forceZoom : (mobile && !st.first && fitsCloseView ? 2 : 1);
+    st.zoom = z; st.panY = 0; st.wheelAcc = 0; st.panX = clampPan(W / 2 - cx * z, z);
   }
   function toggleMobileZoom() {
     const next = st.zoom >= 2 ? 1 : 2;
     centerView(next);
+    fit();
     renderView();
     renderPartPop();
   }
@@ -771,6 +812,8 @@ SA.Editor = (() => {
 
   function onContextMenu(e) {
     if (SA.current !== 'garage' || !document.querySelector('#modal').hidden) return;
+    // 部分手机会把长按合成为右键，不能因此拆走手指下的零件。
+    if (e.target === cv && (e.pointerType === 'touch' || st.press?.touch)) { e.preventDefault(); return; }
     if (workshopCats?.isActive?.()) { e.preventDefault(); return; }
     if (st.sel || st.pick || st.press || st.drag || st.up) {
       e.preventDefault();
@@ -787,7 +830,87 @@ SA.Editor = (() => {
     if (layer) { const o = SA.V.at(v, layer, cell.r, cell.c); removeAt({ layer, r: o.r, c: o.c }); }
   }
 
+  // 第二指只接管视图，不提交此前的装配。余下单指抬起前也不恢复装配。
+  function startTouchView() {
+    // 横拖库存件时画布已经露出。接管为缩放手势后保留这片视野，不让抽屉弹回来挡住两指。
+    if (st.dragDrawer) setDrawer(null);
+    cancelPress(true);
+    touchBlocked = true;
+    st.noClick = true;
+    st.hover = null;
+    const points = [...touchPoints.values()].slice(0, 2), rect = canvasRect();
+    const x = (points[0].x + points[1].x) / 2, y = (points[0].y + points[1].y) / 2;
+    touchView = {
+      distance: Math.max(1, Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y)),
+      x: ((x - rect.left) / rect.width * W - st.panX) / st.zoom,
+      y: ((y - rect.top) / rect.height * cv.height - viewY()) / st.zoom,
+      switched: false,
+    };
+    for (const id of touchPoints.keys()) try { cv.setPointerCapture(id); } catch (err) { /* 指针已由系统取消。 */ }
+  }
+  function moveTouchView() {
+    if (!touchView || touchPoints.size < 2) return;
+    const points = [...touchPoints.values()].slice(0, 2), view = touchView;
+    const distance = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
+    // 每次双指接触最多换一档，超过 28% 才切换，避免距离抖动反复缩放。
+    if (!view.switched && ((st.zoom === 1 && distance > view.distance * 1.28) || (st.zoom >= 2 && distance < view.distance / 1.28))) {
+      st.zoom = st.zoom === 1 ? 2 : 1;
+      view.switched = true;
+      fit();
+      renderView();
+    }
+    const rect = canvasRect();
+    const x = ((points[0].x + points[1].x) / 2 - rect.left) / rect.width * W;
+    const y = ((points[0].y + points[1].y) / 2 - rect.top) / rect.height * cv.height;
+    st.panX = clampPan(x - view.x * st.zoom);
+    st.panY = clampPanY(y - view.y * st.zoom + panRangeY());
+  }
+  function endTouchView(e) {
+    if (!touchPoints.has(e.pointerId)) return false;
+    touchPoints.delete(e.pointerId);
+    if (!touchBlocked) return false;
+    e.preventDefault();
+    touchView = null;
+    if (!touchPoints.size) {
+      touchBlocked = false;
+      setTimeout(() => { st.noClick = false; }, 0);
+    }
+    return true;
+  }
+  function resetTouchView() {
+    const ids = [...touchPoints.keys()];
+    touchPoints.clear(); touchView = null; touchBlocked = false;
+    for (const id of ids) try { cv?.releasePointerCapture(id); } catch (err) { /* 视图关闭时捕获可能已释放。 */ }
+    st.noClick = false;
+  }
+  function cancelPointer(e) {
+    const pressed = !!st.press && (!e || st.press.pid === e.pointerId);
+    if (pressed) st.noClick = true;
+    if (e && touchPoints.has(e.pointerId)) {
+      touchPoints.delete(e.pointerId);
+      if (touchBlocked) {
+        touchView = null;
+        if (!touchPoints.size) { touchBlocked = false; setTimeout(() => { st.noClick = false; }, 0); }
+      }
+    }
+    if (!e || st.press?.pid === e.pointerId) cancelPress();
+    if (pressed && e?.type === 'pointercancel') setTimeout(() => { st.noClick = false; }, 0);
+  }
+  function lostPointer(e) {
+    // 图片起拖转给整行、双指接管转给画布时，旧节点的失捕事件仍会冒泡到这一行。
+    // 新目标已持有同一触点，只有真正失去捕获才能取消装配。
+    if (cv?.hasPointerCapture?.(e.pointerId) || st.press?.el?.hasPointerCapture?.(e.pointerId)) return;
+    cancelPointer(e);
+  }
   function onCanvasDown(e) {
+    if (e.pointerType === 'touch' && mobileDrawerMode()) {
+      touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchPoints.size > 1 || touchBlocked) {
+        e.preventDefault();
+        if (touchPoints.size > 1 && !touchView) startTouchView();
+        return;
+      }
+    }
     if (e.button !== 0 || workshopCats?.isActive?.()) return;   // 右键统一在 contextmenu 处理，悬停/拎猫时完全隔离底层操作。
     e.preventDefault();
     if (st.press) return;   // 另一根手指不能接管还没放下的零件。
@@ -796,10 +919,10 @@ SA.Editor = (() => {
     // 升级材质模式：Shift + 点击 = 全部升级；单点在松手时升级指针下的模块，按住拖动仍然平移蓝图（模块不能拖）
     if (st.up) {
       if (e.shiftKey) { upAll(); return; }
-      beginPress(e, { kind: 'pan', cell, panX: st.panX, up: true });
+      beginPress(e, { kind: 'pan', cell, panX: st.panX, panY: st.panY, up: true });
       return;
     }
-    if (!cell) { if (st.sel) { emptyTap(null); return; } beginPress(e, { kind: 'pan', cell: null, panX: st.panX }); return; }
+    if (!cell) { if (st.sel) { emptyTap(null); return; } beginPress(e, { kind: 'pan', cell: null, panX: st.panX, panY: st.panY }); return; }
     const v = veh();
     // Shift 在按下时锁定整车模式；侧挂层也允许从可见的主体模块抓起。
     const so = SA.V.at(v, 'side', cell.r, cell.c), bo = SA.V.at(v, 'body', cell.r, cell.c);
@@ -807,9 +930,23 @@ SA.Editor = (() => {
     // 点选后也要等抬手再落件。拖出蓝图、系统取消触摸或按下 Esc 都不会扣货或扣钱。
     if (st.sel) { beginPress(e, { kind: 'place', key: st.sel }); return; }
     const here = SA.V.at(v, st.layer, cell.r, cell.c);
-    if (here) { beginPress(e, { kind: 'cell', layer: st.layer, r: here.r, c: here.c, id: here.cell.id, key: stockKey(here.cell) }); return; }
+    if (here) {
+      beginPress(e, { kind: 'cell', layer: st.layer, r: here.r, c: here.c, id: here.cell.id, key: stockKey(here.cell) });
+      // 自由改装中按住不动再横拖，复用 Shift 拖整车的预览、边界检查与撤销。
+      // 直接拖仍移动单件。第二指、离页、松手、系统取消都经 cancelPress 释放等待。
+      const press = st.press;
+      if (press.touch && st.freeWorkshop && !st.expandMode && mobileDrawerMode()) {
+        press.wholeHold = setTimeout(() => {
+          if (st.press !== press || st.drag || !cv.isConnected) return;
+          press.src = st.drag = { kind: 'whole', startFc: cell.fc };
+          st.hover = cell;
+          SA.WarAudio?.ui('pick');
+        }, 500);
+      }
+      return;
+    }
     // 空白按压暂不执行点击：超过阈值平移蓝图，否则松手时仍执行原来的空格操作。
-    beginPress(e, { kind: 'pan', cell, panX: st.panX });
+    beginPress(e, { kind: 'pan', cell, panX: st.panX, panY: st.panY });
   }
 
   function emptyTap(cell) {
@@ -820,7 +957,7 @@ SA.Editor = (() => {
       const res = SA.S.buyHullExpand?.(hullId, cell.r, cell.c);
       if (res?.ok) {
         SA.WarAudio?.ui('upgrade');
-        const en = SA.I18N?.lang === 'en';
+        const en = isEn();
         SA.UI.toast(en ? `Space expanded (-${money(res.price)}) · ${res.count}/${res.cap}` : `已扩增空间（-${money(res.price)}）· ${res.count}/${res.cap}`);
         changed();
         return;
@@ -838,6 +975,7 @@ SA.Editor = (() => {
     // 触屏点击库存行可能在原地留下悬浮纸条。下一次碰蓝图时收起，避免盖住报价。
     SA.PX.ui.tipHide();
     const touch = e.pointerType === 'touch';
+    if (touch && mobileDrawerMode()) touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
     st.press = { src, x: e.clientX, y: e.clientY, pid: e.pointerId, el: e.currentTarget, touch };
     // 触屏在零件清单上按压时不抢占指针捕获，避免拦截手机横竖屏列表的纵向滚动。
     if (!(touch && src.kind === 'inv')) {
@@ -846,6 +984,10 @@ SA.Editor = (() => {
   }
 
   function onMove(e) {
+    if (touchPoints.has(e.pointerId)) {
+      touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchView || touchBlocked) { e.preventDefault(); moveTouchView(); return; }
+    }
     if (workshopCats?.isActive?.()) {
       if (!st.hover?.keyboard) st.hover = null;
       return;
@@ -865,7 +1007,11 @@ SA.Editor = (() => {
     if (p.src.kind === 'cell' && fixedPart(veh()[p.src.layer][p.src.r][p.src.c])) return;
     if (p.src.kind === 'pan') {
       if (!st.drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_PX) st.drag = p.src;
-      if (st.drag) st.panX = clampPan(p.src.panX + (e.clientX - p.x) / canvasRect().width * W);
+      if (st.drag) {
+        const rect = canvasRect();
+        st.panX = clampPan(p.src.panX + (e.clientX - p.x) / rect.width * W);
+        if (p.touch && mobileDrawerMode()) st.panY = clampPanY((p.src.panY || 0) + (e.clientY - p.y) / rect.height * cv.height);
+      }
       st.hover = cellAtXY(e.clientX, e.clientY);
       return;
     }
@@ -876,6 +1022,7 @@ SA.Editor = (() => {
         st.drag = p.src;
         SA.WarAudio?.ui('pick');
         makeGhost(p.src.key);
+        if (mobileDrawerMode() && st.drawer === 'right') { st.dragDrawer = true; syncDrawerUI(); }
         try { p.el?.setPointerCapture?.(p.pid); } catch (err) { /* ignore */ }
       }
     } else if (!st.drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_PX) {
@@ -893,6 +1040,7 @@ SA.Editor = (() => {
   }
 
   function onUp(e) {
+    if (endTouchView(e)) return;
     if (SA.current !== 'garage' || e.button !== 0) return;
     // 拖动中右键 / Esc 取消后，仍需抑制这次左键松手产生的 click，随后恢复正常点选。
     if (st.noClick) setTimeout(() => { st.noClick = false; }, 0);
@@ -920,9 +1068,12 @@ SA.Editor = (() => {
     else if (!inside) removeAt(src);
   }
 
-  function cancelPress() {
-    if (st.press && st.press.el) try { st.press.el.releasePointerCapture(st.press.pid); } catch (err) { /* ignore */ }
+  function cancelPress(keepCapture = false) {
+    const press = st.press;
+    if (press?.wholeHold) clearTimeout(press.wholeHold);
     st.press = null; st.drag = null;
+    if (!keepCapture && press?.el) try { press.el.releasePointerCapture(press.pid); } catch (err) { /* ignore */ }
+    if (st.dragDrawer) { st.dragDrawer = false; syncDrawerUI(); }
     dropGhost();
     if (dockEl) dockEl.classList.remove('drop');
   }
@@ -960,7 +1111,7 @@ SA.Editor = (() => {
   // 仅正式落件、拆卸和搬动记入历史。购买后再装车时，起点已经是付清且入库的实物。
   const editLayout = action => st.history ? st.history.edit(action) : action();
   function undoLayout() {
-    if (st.press || st.drag || !st.history?.undo()) return;
+    if (st.press || st.drag || touchBlocked || !st.history?.undo()) return;
     SA.WarAudio?.ui('remove', 3);
     st.sel = st.pick = st.hover = st.offer = st.flash = st.msg = st.bp = null;
     st.up = false;
@@ -1004,6 +1155,8 @@ SA.Editor = (() => {
     st.msg = null;
     if (st.up) { st.sel = st.pick = null; if (st.weaponOrderOpen) { cancelWeaponDrag(); st.weaponOrderOpen = false; st.weaponOrderHover = null; } }
     renderView(); renderWeaponOrderBar(); renderDock();
+    // 横屏的工单会占去左侧工具列底部，退出升材用的原按钮要跟着留在可见范围。
+    if (mobileDrawerMode()) viewEl.querySelector('.material-up')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   // 指针下的模块：侧挂层优先看侧挂，其余先主体（和底部纸条同一规则）
   function upTarget(hv) {
@@ -1108,7 +1261,7 @@ SA.Editor = (() => {
     if (!res) return;
     SA.WarAudio?.ui('remove');
     upFlash(res.targets);
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     say(en
       ? `Downgraded ${res.count} track(s) to ${res.mat.name} (refunded ${res.refundCount}× ${res.refundName})`
       : `已将 ${res.count} 节履带一键降级为【${res.mat.name}】，返还 ${res.refundName} ×${res.refundCount}`);
@@ -1140,7 +1293,7 @@ SA.Editor = (() => {
     if (!res) return;
     SA.WarAudio?.ui('remove');
     upFlash([o]);
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     say(en
       ? `${M[cell.id].name} downgraded to ${res.mat.name} (refunded 1× ${res.refundName})`
       : `${M[cell.id].name} 已降级为【${res.mat.name}】，返还 ${res.refundName} ×1`);
@@ -1287,6 +1440,7 @@ SA.Editor = (() => {
         }
         SA.V.mount(target, cell, r, c);
       });
+      if (dragged && mobileDrawerMode()) setDrawer(null);
       st.offer = { layer, r, c };
       SA.WarAudio?.ui('move');
       st.sel = st.pick = st.hover = st.msg = null; st.up = false;
@@ -1299,7 +1453,9 @@ SA.Editor = (() => {
       else removeAt({ layer, r: plan.same.r, c: plan.same.c });
       return;
     }
-    if (!catBlocksDrop(id, r, c)) installPlacement(plan);
+    if (catBlocksDrop(id, r, c)) return;
+    if (dragged && mobileDrawerMode()) setDrawer(null);
+    installPlacement(plan);
   }
 
   // 货架出售的基础款才能试摆。驾驶舱、专属件、封存件和出征制作仍按原规则处理。
@@ -1333,7 +1489,7 @@ SA.Editor = (() => {
     if (!stageWorkbench() && !S.rareSellUnlocked?.()) {
       const rareWreck = [target, layer === 'body' && v.side?.[r]?.[c]].find(x => x && !x.workshopTrial && x.hp <= 0 && (x.mt || 1) >= 5);
       if (rareWreck) {
-        const en = SA.I18N?.lang === 'en';
+        const en = isEn();
         say(en
           ? 'Cannot scrap Wootz/Aether parts before defeating Queen Victoria. Please repair first.'
           : '击败最终首领「维多利亚女王号」前禁止报废变卖乌兹钢/以太合金部件，请先修理后再拆下或降级返还材料。', true);
@@ -1603,7 +1759,7 @@ SA.Editor = (() => {
     if (!st.quote || !st.quoteItem) return;
     const item = st.quoteItem, rect = cv.getBoundingClientRect(), parent = stage.getBoundingClientRect(), f = SA.fp(item.cell.id);
     const left = rect.left - parent.left + (st.panX + (PADX + (item.c + f.w) * C) * st.zoom) * rect.width / W;
-    const top = rect.top - parent.top + (K.ROWS * C * (1 - st.zoom) + item.r * C * st.zoom) * rect.height / H;
+    const top = rect.top - parent.top + (viewY() + item.r * C * st.zoom) * rect.height / cv.height;
     st.quote.style.left = Math.max(0, Math.min(parent.width - 145, left)) + 'px';
     st.quote.style.top = Math.max(0, Math.min(parent.height - 42, top)) + 'px';
   }
@@ -1678,7 +1834,7 @@ SA.Editor = (() => {
     const showLic = !st.first && !stageWorkbench() && !routeMode() && SA.S.licenseLevel;
     licCrestEl.hidden = !showLic;
     if (!showLic) return;
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const licLv = SA.S.licenseLevel();
     const licInfo = SA.S.licenseInfo(licLv);
     const licPending = SA.S.pendingLicenses?.() || [];
@@ -1703,12 +1859,24 @@ SA.Editor = (() => {
           : (en ? 'No Crest' : '查看盾徽')));
   }
   function renderView() {
+    const hadMobileTools = licCrestEl.parentElement === viewEl;
     viewEl.innerHTML = '';
     if (st.history) st.undoButton.hidden = !st.history.available();
+    const mobile = mobileDrawerMode();
     const compact = !stageWorkbench() && (compactQuery.matches || (bpOpen() && narrowTools.matches));
     viewEl.classList.toggle('compact-tools', compact);
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     renderLicenseCrest();
+    // 盾徽、撤销和原有视图工具共用一条可滑动的工具栏，横竖屏切换不改变点击回调。
+    if (mobile) {
+      viewEl.append(licCrestEl);
+      if (helpEl) viewEl.append(helpEl);
+      if (st.undoButton) viewEl.append(st.undoButton);
+    } else if (hadMobileTools) {
+      stage.insertBefore(licCrestEl, tipEl);
+      if (helpEl) stage.append(helpEl);
+      if (st.undoButton) stage.append(st.undoButton);
+    }
 
     const v = veh(), hull = SA.V.hullOf?.(v);
     const canExpand = !st.first && !stageWorkbench() && !routeMode() && hull && !hull.free && !v.hullLegacy && SA.S.hullExpandCap;
@@ -1745,7 +1913,7 @@ SA.Editor = (() => {
         'aria-pressed': String(st.up), onclick: (e) => (e.shiftKey ? upAll() : setUp(!st.up)) },
         SA.SPR.iconCanvas('upmat', st.up ? '#e4e0d6' : '#f5d77a', 2),
         compact ? SA.Config.text('editor_up_btn') : `${SA.Config.text('editor_up_btn')} · ${SA.MATS[SA.Camp.maxMat()]?.name || ''}`) : null,
-      !st.desktop && !stageWorkbench() && compactQuery.matches ? h('button', { class: `btn small bp-btn ${st.zoom >= 2 ? 'on' : ''}`,
+      !st.desktop && !stageWorkbench() && compactQuery.matches ? h('button', { class: `btn small bp-btn ed-zoom ${st.zoom >= 2 ? 'on' : ''}`,
         type: 'button', onclick: toggleMobileZoom }, st.zoom >= 2 ? '1×' : '2×') : null].filter(Boolean));
   }
 
@@ -1756,6 +1924,8 @@ SA.Editor = (() => {
   function cancelWeaponDrag() {
     const d = st.weaponDrag;
     if (!d) return;
+    clearTimeout(d.hold);
+    if (d.frame) cancelAnimationFrame(d.frame);
     if (d.onMove) window.removeEventListener('pointermove', d.onMove);
     if (d.onUp) { window.removeEventListener('pointerup', d.onUp); window.removeEventListener('pointercancel', d.onUp); }
     d.ghost?.remove();
@@ -1821,12 +1991,15 @@ SA.Editor = (() => {
     for (const node of buildWeaponSlotContent(group, idx, en)) if (node) ghostEl.append(node);
   }
   function startWeaponDrag(e, group, startIdx, orderList, trackEl) {
-    if (e.button !== 0 || orderList.length < 2) return;
-    cancelWeaponDrag();
-    const en = SA.I18N?.lang === 'en';
+    // 炮位会随排序重建，监听放在窗口，只接受起拖的那根手指。
+    if (e.button !== 0 || orderList.length < 2 || st.weaponDrag) return;
+    const en = isEn();
     const slotEl = e.currentTarget;
     const rect = slotEl.getBoundingClientRect();
     const offsetX = e.clientX - rect.left, offsetY = e.clientY - rect.top;
+    // 一屏放得下就直接拖。超宽时先让横滑浏览整列，停留后再拎起排序。
+    const slide = e.pointerType === 'touch' && trackEl.scrollWidth > trackEl.clientWidth + 1;
+    const startScroll = trackEl.scrollLeft;
     const drag = {
       id: group.id,
       group,
@@ -1839,10 +2012,28 @@ SA.Editor = (() => {
       onMove: null,
       onUp: null,
     };
-    const onMove = ev => {
+    // 拎到边缘后，即使手指停住也能排到屏幕外。沿用同一套槽位命中和预览。
+    const scrollEdge = time => {
+      drag.frame = null;
+      if (!trackEl.isConnected || st.weaponDrag !== drag) return;
+      const r = trackEl.getBoundingClientRect(), x = drag.lastMove.clientX;
+      const dir = x < r.left + 32 ? -1 : x > r.right - 32 ? 1 : 0;
+      if (!dir) return;
+      const prev = trackEl.scrollLeft;
+      trackEl.scrollLeft += dir * Math.max(1, Math.min(15, (time - drag.lastTime) * .36));
+      if (trackEl.scrollLeft !== prev) onMove(drag.lastMove);
+    };
+    const onMove = (ev, held = false) => {
+      if (ev.pointerId !== e.pointerId) return;
       const dist = Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY);
       if (!drag.dragging) {
-        if (dist < 5) return;
+        if (!held && dist < 6 && !drag.sliding) return;
+        if (slide && !held) {
+          clearTimeout(drag.hold);
+          drag.sliding = true;
+          trackEl.scrollLeft = startScroll + drag.startX - ev.clientX;
+          return;
+        }
         drag.dragging = true;
         st.weaponOrderHover = drag.id;
         SA.WarAudio?.ui('pick');
@@ -1854,6 +2045,13 @@ SA.Editor = (() => {
       }
       if (drag.ghost) {
         drag.ghost.style.transform = `translate3d(${Math.round(ev.clientX - offsetX)}px, ${Math.round(ev.clientY - offsetY)}px, 0)`;
+      }
+      if (slide && !held) {
+        drag.lastMove = ev;
+        if (!drag.frame) {
+          drag.lastTime = performance.now();
+          drag.frame = requestAnimationFrame(scrollEdge);
+        }
       }
       const slots = [...trackEl.querySelectorAll('.wo-slot')];
       if (slots.length < 2) return;
@@ -1881,25 +2079,29 @@ SA.Editor = (() => {
         renderWeaponOrderTrack(trackEl);
       }
     };
-    const onUp = () => {
+    const onUp = ev => {
+      if (ev.pointerId !== e.pointerId) return;
       const wasDragging = drag.dragging;
       const finalOrder = drag.order.slice();
       const changed = finalOrder.join(',') !== drag.startOrder.join(',');
       cancelWeaponDrag();
       st.weaponOrderHover = null;
-      if (wasDragging && changed) commitWeaponOrder(finalOrder);
+      // 系统手势打断时丢弃预览顺序，只有主动抬手才能写入车辆。
+      if (ev.type === 'pointercancel' && wasDragging) trackEl.scrollLeft = startScroll;
+      if (ev.type === 'pointerup' && wasDragging && changed) commitWeaponOrder(finalOrder);
       else if (wasDragging) renderWeaponOrderBar();
     };
     drag.onMove = onMove;
     drag.onUp = onUp;
     st.weaponDrag = drag;
+    if (slide) drag.hold = setTimeout(() => onMove(e, true), 320);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
   }
   function renderWeaponOrderTrack(trackEl) {
     if (!trackEl) return;
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const groups = currentWeaponGroupsForDisplay();
     const orderIds = groups.map(g => g.id);
     trackEl.innerHTML = '';
@@ -1958,7 +2160,8 @@ SA.Editor = (() => {
       weaponBarEl.hidden = true;
       return;
     }
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
+    const scroll = weaponBarEl.hidden ? 0 : weaponBarEl.querySelector('.wo-track')?.scrollLeft || 0;
     weaponBarEl.hidden = false;
     weaponBarEl.innerHTML = '';
     const trackEl = h('div', { class: 'wo-track', role: 'list' });
@@ -1977,6 +2180,7 @@ SA.Editor = (() => {
           onclick: () => setWeaponOrderOpen(false)
         }, '×')),
       trackEl);
+    trackEl.scrollLeft = scroll;
   }
 
   // ---------- 底部操作栏 ----------
@@ -2028,7 +2232,7 @@ SA.Editor = (() => {
       const isTrack = pk.id === 'track';
       const matUp = upOpen() && pk.hp > 0 ? (isTrack ? S.trackGroupUpInfo?.() : upCheck(pk)) : null;
       const matDown = !st.first && !stageWorkbench() && pk.hp > 0 ? (isTrack ? S.trackGroupDownInfo?.() : S.matDownInfo?.(pk)) : null;
-      const en = SA.I18N?.lang === 'en';
+      const en = isEn();
       const cvInfo = SA.chassisVariantInfo?.(pk);
       if (!st.desktop) ctxEl.append(thumb(pk.id, pk.mt, pk.look),
         h('div', { class: 'info' },
@@ -2320,7 +2524,7 @@ SA.Editor = (() => {
 
   // 车体框架占地位置与蓝图包络可视化（放大高清版：按物理全图 8×6 大格绘制，自由蓝图全格点亮）
   function hullFootprintMap(hull) {
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const isFree = !!hull?.free;
     const totalCols = K.COLS / 2, totalRows = K.ROWS / 2; // 8 × 6 大格
     const envCols = isFree ? K.COLS : Math.min(K.COLS, hull?.envelope?.cols ?? K.COLS);
@@ -2473,7 +2677,7 @@ SA.Editor = (() => {
     if (!pv) {
       const badge = h('div', { class: 'hull-free-mark' },
         h('span', { class: 'hfm-star' }, '★'),
-        h('span', { class: 'hfm-txt' }, SA.I18N?.lang === 'en' ? '8×6 FREE' : '8×6 全图'));
+        h('span', { class: 'hfm-txt' }, isEn() ? '8×6 FREE' : '8×6 全图'));
       return badge;
     }
     const img = SA.UI.vehiclePreview(pv, scale);
@@ -2494,7 +2698,7 @@ SA.Editor = (() => {
   function upgradeEffectText(effect, detailed = false) {
     if (!effect) return '';
     if (SA.RulesText?.formatUpgradeEffect) {
-      return SA.RulesText.formatUpgradeEffect(effect, { lang: SA.I18N?.lang === 'en' ? 'en' : 'zh' });
+      return SA.RulesText.formatUpgradeEffect(effect, { lang: isEn() ? 'en' : 'zh' });
     }
     return '';
   }
@@ -2507,7 +2711,7 @@ SA.Editor = (() => {
   function showUpgradeTip(anchor, { title, badge, totalText, nextText, milestoneText, milestoneActive, scopeText, branch }) {
     hideUpgradeTip();
     if (!anchor || !anchor.isConnected) return;
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const tip = h('div', { class: `utree-tip ${branch === 'driver' ? 'is-driver' : 'is-workshop'}`, role: 'tooltip' },
       h('div', { class: 'utree-tip-hd' },
         h('b', {}, title),
@@ -2531,6 +2735,10 @@ SA.Editor = (() => {
     if (left < pad) left = ar.right + 10;
     if (left + tr.width > window.innerWidth - pad) left = Math.max(pad, window.innerWidth - tr.width - pad);
     let top = ar.top + (ar.height - tr.height) / 2;
+    // 窄屏放不下并排说明时，优先放在手指上方或下方空位更多的一侧。
+    if (mobileDrawerMode() && left < ar.right && left + tr.width > ar.left) {
+      top = ar.top >= window.innerHeight - ar.bottom ? ar.top - tr.height - pad : ar.bottom + pad;
+    }
     top = Math.max(pad, Math.min(window.innerHeight - tr.height - pad, top));
     tip.style.left = `${Math.round(left)}px`;
     tip.style.top = `${Math.round(top)}px`;
@@ -2567,7 +2775,7 @@ SA.Editor = (() => {
     const renderTree = () => {
       hideUpgradeTip();
       wrap.innerHTML = '';
-      const en = SA.I18N?.lang === 'en';
+      const en = isEn();
       const tree = S.upgradeTree(), owned = tree.owned || {};
       const pts = S.upgradePoints ? S.upgradePoints() : 0;
       const wsNodes = tree.workshopNodes || [];
@@ -2655,13 +2863,16 @@ SA.Editor = (() => {
         const msActive = !!(node.milestone && curLv >= (node.milestone.lv || 3));
 
         const tipPayload = { title: `${node.icon || ''} ${title}`, badge, totalText, nextText, milestoneText: msText, milestoneActive: msActive, scopeText: flavor, branch: activeBranch };
+        // 触屏按住节点可读详情。长按后的合成点击只结束查看，普通点按仍按原规则扣点。
+        let touchAt = null, previewOnly = false;
         const btn = h('button', {
           type: 'button',
           class: `utree-hex ${stateCls}${node.x === 2 && node.y === 2 ? ' is-center' : ''}${node.milestone ? ' has-ms' : ''}`,
           disabled: maxed || !unlocked || !afford,
           'aria-label': `${title} Lv.${curLv}/${maxLv}`,
-          onclick: () => {
+          onclick: e => {
             hideUpgradeTip();
+            if (previewOnly && e.detail) return;
             if (!S.buyUpgrade(activeBranch, node.id)) return;
             SA.WarAudio?.ui('upgrade');
             changed();
@@ -2675,8 +2886,14 @@ SA.Editor = (() => {
           class: 'utree-hex-slot',
           style: `grid-column:${node.x + 1};grid-row:${node.y + 1}`,
           onpointerenter: () => showUpgradeTip(slot, tipPayload),
+          onpointerdown: e => {
+            touchAt = e.pointerType === 'touch' ? e.timeStamp : null;
+            previewOnly = false;
+          },
+          onpointerup: e => { previewOnly = touchAt !== null && e.timeStamp - touchAt >= 350; },
+          onpointercancel: hideUpgradeTip,
           onpointerleave: hideUpgradeTip,
-          onfocusin: () => showUpgradeTip(slot, tipPayload),
+          onfocusin: () => { if (touchAt === null) showUpgradeTip(slot, tipPayload); },
           onfocusout: hideUpgradeTip,
         }, btn);
         gridEl.append(slot);
@@ -2775,7 +2992,7 @@ SA.Editor = (() => {
       ? (en ? 'Quadruped Upgrade & Refit' : '四足底盘 · 升材与免费改装')
       : (en ? 'Track Upgrade & Refit' : '履带底盘 · 一键升材与免费改装');
     const renderBody = () => {
-      const en = SA.I18N?.lang === 'en';
+      const en = isEn();
       const isQuad = cell.id === 'quad';
       const isTrack = !isQuad;
       const curMt = cell.mt || 1;
@@ -2932,7 +3149,7 @@ SA.Editor = (() => {
       wrap.append(header, grid);
       return wrap;
     };
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     SA.UI.openModal(modalTitle(cell.id === 'quad', en), renderBody());
   }
 
@@ -2949,10 +3166,14 @@ SA.Editor = (() => {
     st.hullInspect = null;
     SA.WarAudio?.ui('close', 1);
     renderHullModal();
-    if (st.dock === 'hulls') renderInv();
+    // 浏览后返回刚才的车体清单。实际换车走完成回调，仍直接回到蓝图。
+    if (st.dock === 'hulls') {
+      if (mobileDrawerMode()) setDrawer('right');
+      renderInv();
+    }
   }
   function hullSpecMeta(hull) {
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const allowName = id => SA.Config.text(`editor_hull_allow_${id}`) || id;
     const unlimTxt = SA.Config.text('editor_hull_unlimited');
     const totalW = K.COLS / 2, totalH = K.ROWS / 2;
@@ -2986,7 +3207,7 @@ SA.Editor = (() => {
       hullModalEl.innerHTML = '';
       return;
     }
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const TIER_SEAL = ['', 'I', 'II', 'III', 'IV', '★'];
     const hullLabel = item => (en ? (item.nameEn || item.name) : item.name);
     const idx = hulls.indexOf(hull);
@@ -3170,7 +3391,7 @@ SA.Editor = (() => {
 
   // 右侧「车体框架」页签：紧凑列表，点击任意框架即在蓝图区展开占满蓝图页的详情大弹窗。
   function renderHullsCatalog() {
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const current = veh().hullId, missing = veh().hullGhosts || [];
     const TIER_SEAL = ['', 'I', 'II', 'III', 'IV', '★'];
     const hullLabel = hull => (en ? (hull.nameEn || hull.name) : hull.name);
@@ -3226,7 +3447,7 @@ SA.Editor = (() => {
     dockTabsEl.hidden = !show;
     dockTabsEl.innerHTML = '';
     if (!show) return;
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const pts = S.upgradePoints?.() || 0;
     const tabBtns = [
       h('button', {
@@ -3257,7 +3478,7 @@ SA.Editor = (() => {
 
   // ==================== 商店「材料」标签页（凭五级资格证逐级解锁采购） ====================
   function renderMaterialsShop() {
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const lv = SA.S.licenseLevel?.() || 0;
     const curLic = SA.S.licenseInfo?.(lv);
     const items = SA.S.materialShopList?.() || [];
@@ -3400,7 +3621,7 @@ SA.Editor = (() => {
     const lv = pending[0];
     const lic = SA.S.licenseInfo?.(lv);
     if (!lic) return;
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     SA.WarAudio?.ui('confirm', 1);
     const waxUrl = SA.CrestPx ? SA.CrestPx.waxUrl() : 'assets/royal-wax-seal.png';
     const flyer = h('button', {
@@ -3414,7 +3635,9 @@ SA.Editor = (() => {
       h('span', { class: 'lic-env-body' },
         h('b', {}, en ? 'Royal Engineering Dispatch!' : '皇家工程委员会羊皮来函！'),
         h('small', {}, en ? `License ${lic.roman} · ${lic.nameEn} — Click to unseal` : `${lic.roman} 级「${lic.name}」授证函 · 点击拆封`)));
-    document.body.append(flyer);
+    // 来信只用钱包旁的空位，避免让工具按钮横移或在横屏窄栏中截断。余量很小时盾徽仍能拆信。
+    if (mobileDrawerMode()) document.querySelector('#side .top-gap')?.append(flyer);
+    else document.body.append(flyer);
     licFlyEl = flyer;
     // 窄屏来信会盖住盾徽和蓝图。短暂提示后收起，保留未领取状态，仍可点盾徽拆封。
     if (compactQuery.matches) setTimeout(() => {
@@ -3425,7 +3648,7 @@ SA.Editor = (() => {
     clearLicenseOverlay();
     const lic = SA.S.licenseInfo?.(lv);
     if (!lic) return;
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const already = (d()?.license?.claimed || []).includes(lv);
     const rec = d()?.license?.records?.[lv];
     const regNo = d()?.license?.regNo || 6418;
@@ -3565,7 +3788,7 @@ SA.Editor = (() => {
   }
   function openLicenseBookModal() {
     clearLicenseOverlay();
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const catalog = SA.S.licenseCatalog?.() || [];
     const claimed = d()?.license?.claimed || [];
     const pending = SA.S.pendingLicenses?.() || [];
@@ -3604,6 +3827,8 @@ SA.Editor = (() => {
   }
   function renderTools() {
     toolsEl.innerHTML = '';
+    // 材料页自带标题与采购条件，避免再显示模块清单和无关的商店开关。
+    if (mobileDrawerMode() && st.dock === 'materials') return;
     const title = (t, extra) => h('div', { class: 'panel-title' }, h('b', {}, t), extra);
     if (st.dock === 'bps') {
       toolsEl.append(title(SA.Config.text('camp_ui_77209467c816'), h('div', { class: 'bp-codes' },
@@ -3755,7 +3980,7 @@ SA.Editor = (() => {
     biped: 'Fast agile walker with top speed and acceleration',
   };
   function modRoleText(id, m) {
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const map = en ? MOD_ROLE_EN : MOD_ROLE_ZH;
     if (map[id]) return map[id];
     if (m.quenchTime) return en ? 'Quenches enemy boiler to cut power' : '浇熄敌方锅炉，短暂切断动力';
@@ -3769,7 +3994,7 @@ SA.Editor = (() => {
     return '';
   }
   function modCoreRows(id, mt, cell) {
-    const m = SA.mod(cell || id, mt), en = SA.I18N?.lang === 'en';
+    const m = SA.mod(cell || id, mt), en = isEn();
     const f1 = x => String(Math.round(x * 10) / 10);
     const rows = [];
     const add = (label, val, tone) => rows.push({ label, val, tone });
@@ -3806,7 +4031,7 @@ SA.Editor = (() => {
   }
   // 悬浮纸条（精简多色版）：名称/材质（含重甲分支徽章）→ 高亮功能栏 → 精简核心属性行 → 低调简介区
   function modTip(id, mt, cell) {
-    const m = SA.mod(cell || id, mt), mount = SA.V.mountHint(id), en = SA.I18N?.lang === 'en';
+    const m = SA.mod(cell || id, mt), mount = SA.V.mountHint(id), en = isEn();
     const traitId = id === 'armor_heavy' && cell ? SA.armorTrait?.(cell) : null;
     const trait = traitId ? armorTraitMeta(traitId) : null;
     const uniqueRule = SA.uniqueRule?.(cell);
@@ -3903,7 +4128,7 @@ SA.Editor = (() => {
     const baseNodes = modTip(id, mt, cell);
     const targets = collectWeaponCompareTargets(id, mt);
     if (!targets.length) return baseNodes;
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const curMod = SA.mod(cell || id, mt);
     const metrics = [
       { key: 'dmg', label: en ? 'DMG' : '伤害', higherBetter: true },
@@ -4051,12 +4276,13 @@ SA.Editor = (() => {
         if ((st.first && st.build) || (!n && !soldHere)) row.disabled = true;
         row.addEventListener('pointerdown', (e) => { if (e.button === 0) beginPress(e, { kind: 'inv', id, key }); });
         row.addEventListener('pointermove', onMove);
-        row.addEventListener('pointercancel', cancelPress);
+        row.addEventListener('pointercancel', cancelPointer);
+        row.addEventListener('lostpointercapture', lostPointer);
         // 选中模块才展示买卖；教学结束且商店开放后才能交易，按钮不进入拖动事件。
         let trade = null;
         if (activeKey === key && has('shop') && !st.first) {
           const sellInfo = n ? S.sellStockInfo(id, mt, stockIdentity(key)) : null;
-          const en = SA.I18N?.lang === 'en';
+          const en = isEn();
           const actions = h('div', { class: 'inventory-trade', 'data-module-trade': key },
             soldHere ? h('button', { class: 'btn small', 'data-sound': 'pay', onclick: () => buyOne(id) }, buyLabel(id)) : null,
             n ? h('button', {
@@ -4113,7 +4339,7 @@ SA.Editor = (() => {
       if (rc.width > 0 && rc.height > 0 && sr.width > 0) {
         const [cx, cy] = cellXY(r, c), f = SA.fp(pk.id);
         const sx = rc.left - sr.left + (st.panX + (cx + f.w * C) * st.zoom) * rc.width / W;
-        const sy = rc.top - sr.top + (K.ROWS * C * (1 - st.zoom) + cy * st.zoom) * rc.height / H;
+        const sy = rc.top - sr.top + (viewY() + cy * st.zoom) * rc.height / cv.height;
         const pw = partPopEl.offsetWidth || 168, ph = partPopEl.offsetHeight || 68;
         const left = Math.max(8, Math.min(sr.width - pw - 8, sx + 10 > sr.width - pw - 8 ? sx - f.w * C * st.zoom * rc.width / W - pw - 10 : sx + 10));
         const top = Math.max(46, Math.min(sr.height - ph - 8, sy - 6));
@@ -4170,7 +4396,7 @@ SA.Editor = (() => {
 
   function renderBps() {
     const list = SA.Blueprints.mine();
-    const en = SA.I18N?.lang === 'en';
+    const en = isEn();
     const curHullId = veh()?.hullId;
     if (!list.length) invEl.append(h('div', { class: 'empty' }, SA.Config.text('editor_bp_empty')));
     list.forEach((bp, i) => {
@@ -4698,11 +4924,11 @@ SA.Editor = (() => {
 
   // 落件和猫使用同一屏幕投影。驱赶在正式校验通过后执行，首次失败保留手中模块。
   function catBlocksDrop(id, r, c) {
-    if (!workshopCats) return false;
+    if (!workshopCats || mobileDrawerMode()) return false;
     const rc = cv.getBoundingClientRect(), [x, y] = cellXY(r, c), f = SA.fp(id);
     return workshopCats.displace({ x: rc.left + (st.panX + x * st.zoom) * rc.width / W,
-      y: rc.top + (K.ROWS * C * (1 - st.zoom) + y * st.zoom) * rc.height / H,
-      width: f.w * C * st.zoom * rc.width / W, height: f.h * C * st.zoom * rc.height / H });
+      y: rc.top + (viewY() + y * st.zoom) * rc.height / cv.height,
+      width: f.w * C * st.zoom * rc.width / W, height: f.h * C * st.zoom * rc.height / cv.height });
   }
 
   // 猫避开现有实物，选中模板和落件预览不会提前把猫隐藏或赶走。
@@ -4710,9 +4936,9 @@ SA.Editor = (() => {
     if (!workshopCats) return;
     const side = SA.V.occ(veh(), 'side'), rc = cv.getBoundingClientRect();
     // 停留点和避让区都从屏幕像素换算到同一张蓝图上，放大后纸面猫不能跑进侧栏。
-    const sx = st.zoom * rc.width / W, sy = st.zoom * rc.height / H;
+    const sx = st.zoom * rc.width / W, sy = st.zoom * rc.height / cv.height;
     const project = (x, y) => [rc.left + st.panX * rc.width / W + x * sx,
-      rc.top + K.ROWS * C * (1 - st.zoom) * rc.height / H + y * sy];
+      rc.top + viewY() * rc.height / cv.height + y * sy];
     workshopCats.blueprint(W, H, (x, y) => {
       const [px, py] = project(x, y);
       if (px < rc.left + 72 || px > rc.right - 72 || py < rc.top + 114 || py > rc.bottom - 18) return false;
@@ -4748,13 +4974,13 @@ SA.Editor = (() => {
 
   function draw(t) {
     const v = veh();
-    g.clearRect(0, 0, W, H);
+    g.clearRect(0, 0, W, cv.height);
     g.fillStyle = BPC.deep;
-    g.fillRect(0, 0, W, H);
-    // 蓝图、车辆、标记和预览使用同一变换；底线固定，平移只作用于横轴。
+    g.fillRect(0, 0, W, cv.height);
+    // 蓝图、车辆、标记和预览使用同一变换；手机可纵移，桌面仍固定底线。
     g.save();
     g.imageSmoothingEnabled = false;   // 整数倍放大 + 最近邻，像素不糊
-    g.translate(st.panX, K.ROWS * C * (1 - st.zoom));
+    g.translate(st.panX, viewY());
     g.scale(st.zoom, st.zoom);
     g.drawImage(blueprint(v), -MX, 0);
     // 车体已焊接扩展格：无论处于哪个标签页，均以独立亮黄铜双线铆接边框与四角焊点清晰区分原装格！
@@ -4873,16 +5099,16 @@ SA.Editor = (() => {
       }
       // 使用高清矢量 DOM 浮标定位到包络框左上角，彻底避免低分像素画布字体发糊
       if (hullTagEl) {
-        const en = SA.I18N?.lang === 'en';
+        const en = isEn();
         const hName = en ? (activeHull.nameEn || activeHull.name) : activeHull.name;
         const bigW = +(activeHull.envelope.cols / 2).toFixed(1), bigH = +(activeHull.envelope.rows / 2).toFixed(1);
         const tagText = en ? `${hName} · ${bigW}×${bigH}` : `${hName} · ${bigW}×${bigH} 格`;
         if (hullTagEl.textContent !== tagText) hullTagEl.textContent = tagText;
         const sr = stage.getBoundingClientRect(), cr = cv.getBoundingClientRect();
         if (cr.width > 0 && cr.height > 0) {
-          const sx = cr.width / W, sy = cr.height / H;
+          const sx = cr.width / W, sy = cr.height / cv.height;
           const px = (cr.left - sr.left) + (st.panX + bx0 * st.zoom) * sx;
-          const py = (cr.top - sr.top) + (K.ROWS * C * (1 - st.zoom) + by0 * st.zoom) * sy;
+          const py = (cr.top - sr.top) + (viewY() + by0 * st.zoom) * sy;
           hullTagEl.style.left = `${Math.max(4, Math.round(px))}px`;
           hullTagEl.style.top = `${Math.max(4, Math.round(py - 26))}px`;
           hullTagEl.hidden = false;
@@ -5149,11 +5375,14 @@ SA.Editor = (() => {
   const catPartsBuf = [];
   function loop() {
     frame = null;
-    if (SA.current !== 'garage' || !editorEl?.isConnected) { hideUpgradeTip(); workshopCats?.dispose(); workshopCats = null; return; }
+    if (SA.current !== 'garage' || !editorEl?.isConnected) {
+      cancelPress(); resetTouchView(); cancelWeaponDrag(); hideUpgradeTip();
+      workshopCats?.dispose(); workshopCats = null; return;
+    }
     if (document.hidden) { frame = requestAnimationFrame(loop); return; }
     const now = performance.now(), t = now / 1000;
     // 移动端静置非拖拽时按 ~24 FPS 节流重绘蓝图（拖拽/平移/缩放即时满帧），杜绝手机车间耗电发烫
-    const active = !!(st.drag || st.panDrag || st.mouseX != null);
+    const active = !!(st.drag || st.panDrag || touchView || st.mouseX != null);
     const minStep = (!st.desktop && !active) ? 42 : 0;
     if (!minStep || !lastDrawAt || now - lastDrawAt >= minStep) {
       if (workshopCats?.isActive?.() && !st.hover?.keyboard) {
@@ -5169,11 +5398,11 @@ SA.Editor = (() => {
       if (!cachedRect || now - rectAt > 250 || active) { cachedRect = cv.getBoundingClientRect(); rectAt = now; }
       const rect = cachedRect, carParts = catPartsBuf;
       let partCount = 0;
-      const sx = rect.width / W, sy = rect.height / H;
+      const sx = rect.width / W, sy = rect.height / cv.height;
       SA.V.each(veh(), (cell, r, c) => {
         const [x, y] = cellXY(r, c), f = SA.fp(cell.id);
         const left = rect.left + (st.panX + x * st.zoom) * sx;
-        const top = rect.top + (K.ROWS * C * (1 - st.zoom) + y * st.zoom) * sy;
+        const top = rect.top + (viewY() + y * st.zoom) * sy;
         const width = f.w * C * st.zoom * sx, height = f.h * C * st.zoom * sy;
         const part = carParts[partCount] || (carParts[partCount] = {});
         part.id = cell.id; part.left = left; part.top = top; part.right = left + width; part.bottom = top + height;
@@ -5192,10 +5421,20 @@ SA.Editor = (() => {
     const allowed = SA.UI?.catModeOn ? SA.UI.catModeOn() : true;
     if (!allowed || !st.cats || !editorEl?.isConnected || stageWorkbench()) return;
     workshopCats = SA.WorkshopCats?.create(editorEl, st.cats, () =>
-      st.first || st.up || !!st.hullInspect || (mobileDrawerMode() && !!st.drawer) ||
+      st.first || st.up || !!st.hullInspect || (mobileDrawerMode() && (st.weaponOrderOpen || st.expandMode ||
+        !!st.drawer || st.build || st.sel || st.pick || st.press || st.drag || touchPoints.size)) ||
       !!document.querySelector('.guide-focus') || !document.querySelector('#modal')?.hidden, {
+      mobile: mobileDrawerMode,
+      // 第一指恰好按在路过的猫上时，两指仍能接管蓝图。画布外的双触不改变视图。
+      onTouchPair: (first, e) => {
+        if (!overCanvas(first.x, first.y) || !overCanvas(e.clientX, e.clientY)) return false;
+        touchPoints.set(first.id, { x: first.x, y: first.y });
+        touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        startTouchView();
+        return true;
+      },
       getCatBeds: () => SA.S.activeCatBedsCount?.() || 0,
-      isPartBusy: () => !!(st.press || st.drag),
+      isPartBusy: () => !!(st.press || st.drag || touchBlocked),
       onIntercept: (active) => {
         if (active) {
           if (!st.hover?.keyboard) st.hover = null;

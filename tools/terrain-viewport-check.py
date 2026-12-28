@@ -156,7 +156,7 @@ def check(cdp):
         print('采石坡', mode, '弹着', hit, '喷溅粒子', count)
 
 
-def run():
+def run(checker=check):
     """随机端口与临时档案只属于本轮 Chrome，结束后关闭自己的进程。"""
     chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
     with tempfile.TemporaryDirectory(prefix='terrain-view-', ignore_cleanup_errors=True) as profile, \
@@ -188,7 +188,7 @@ def run():
                 raise AssertionError('未找到本次隔离浏览器的试驾页')
             cdp = CDP(page['webSocketDebuggerUrl'])
             try:
-                check(cdp)
+                checker(cdp)
             finally:
                 cdp.close()
         finally:

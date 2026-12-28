@@ -3455,7 +3455,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
     };
     checkOverlay(hud.top);
-    checkOverlay(hud.stage?.querySelector?.('.bt-settings, .bt-settings-fallback'));
+    checkOverlay(hud.root?.querySelector?.('.bt-settings, .bt-settings-fallback'));
     if (touchUI) checkOverlay(hud.root?.querySelector?.('.dash-act'));
     const scaleY = H / cvRect.height;
     const y = overlayBottom > 0 ? Math.round(overlayBottom * scaleY + 14) : 16;
@@ -5085,7 +5085,7 @@ SA.BattleView.create = function createBattleView(api) {
       [{ label: SA.Config.text('route_recall'), primary: true, onClick: () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } }], SA.Config.text('battle_view_continue'));
     hud.leave = route ? () => { if (SA.Route && SA.Route.recall) SA.Route.recall(); else api.retreat(); } : confirmRetreat;
     // 同一组开关同时服务触屏与键盘。再次点亮起的模式就回到手动，序战不接管教学扳机。
-    const fireControls = !hud.simple && !route && !B.opening && !B.trial && !B.watching && (B.p.groups.length || api.canLayMines(B.p))
+    const fireControls = !hud.simple && !hud.touchLesson && !route && !B.opening && !B.trial && !B.watching && (B.p.groups.length || api.canLayMines(B.p))
       ? hud.fireControls = h('div', { class: 'dash-fire-modes' }, ['auto', 'all', 'hold'].map((mode, i) => {
         const label = SA.Config.text('battle_fire_' + mode);
         return h('button', { type: 'button', 'data-mode': mode, 'aria-pressed': 'false',
@@ -5097,7 +5097,7 @@ SA.BattleView.create = function createBattleView(api) {
       route ? PXI().btn(SA.Config.text('route_recall'), { title: SA.Config.text('route_recall_title'), icon: PXI().img(SA.RouteArt ? SA.RouteArt.whistle() : document.createElement('canvas'), 2), onclick: () => { if (!B.p.dead) recall(); } })
         : retreatButton(),
       !SA.RELEASE ? speedSlider() : null);
-    // 手机：左栏 = 车况 + 左圈，右栏 = 泄压 / 撤退 + 武器键 + 右圈待命位，两栏各自从上往下排（css 的 .bt-rail）
+    // 触屏的控件保留同一份 DOM。竖屏由仪表台接住，横屏沿画面边缘摆放，转屏不重建扳机。
     if (touchUI) {
       touchPads();
       return h('div', { class: 'bt-dash px-sk px-sk-iron' },
@@ -5427,9 +5427,9 @@ SA.BattleView.create = function createBattleView(api) {
         const title = n ? SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, (isCo ? SA.Config.text('battle_view_copilot') : '') + autoNote)
           : group.length ? `${M[id].name} · ${SA.Config.text('battle_view_blocked')}` : SA.Config.text('battle_slot_lost', hotkey, M[id].name);
         const label = SA.Config.get('ui').messages['battle_key_' + id] || M[id].name;
-        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${isAuto ? 'auto' : ''} ${teaching ? 'tut-glow' : ''} ${group.length ? '' : 'lost'}`,
+        hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${isAuto ? 'auto' : ''} ${teaching ? 'tut-glow' : ''} ${group.length ? '' : 'lost'}${touchUI && id === 'harpoon' ? ' tether-key' : ''}`,
           title, 'aria-label': title, disabled: !n, onclick: () => { if (id === 'harpoon' && (p.tether || p.sel === 'harpoon') && api.releaseTether?.('p')) return; selectWeapon(id); } },
-          h('span', { 'aria-hidden': 'true', style: 'position:absolute;left:-3px;top:-3px;font:400 12px/1 Arial,sans-serif;text-shadow:none' }, hotkey),
+          !touchUI && h('span', { 'aria-hidden': 'true', style: 'position:absolute;left:-3px;top:-3px;font:400 12px/1 Arial,sans-serif;text-shadow:none' }, hotkey),
           h('span', { class: 't' }, label), n > 1 ? h('span', { class: 'c' }, `×${n}`) : null,
           rlWrap,
           isAuto ? h('span', { class: 'auto-mark', 'aria-hidden': 'true' }, '⚙') : null));
@@ -5480,7 +5480,7 @@ SA.BattleView.create = function createBattleView(api) {
     hud.switchIndex = index;
     hud.switchTo = hud.weaponSlots[index];
     const name = M[hud.switchTo].name;
-    hud.switchLesson = h('span', { class: 'bt-plate px-sk px-sk-iron', role: 'status',
+    hud.switchLesson = h('span', { class: 'bt-plate bt-switch-lesson px-sk px-sk-iron', role: 'status',
       style: 'position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;max-width:90%;text-align:center;pointer-events:none' },
       touchUI ? SA.Config.text('battle_switch_touch', name) : SA.Config.text('battle_switch_keys', 'R', name));
     hud.stage.append(hud.switchLesson);
@@ -5714,8 +5714,8 @@ SA.BattleView.create = function createBattleView(api) {
 
   // ---------- 手机双圈操作（.touchui）：左圈开车、右圈瞄准 + 开火 ----------
   // 左圈固定在左下：按住往右推前进、往左拉倒车（只看横向），松手摇杆回中、车停下。
-  // 右圈不固定：左圈和按钮以外的战斗界面任意一处按下，圈就出现在手指下面、一直跟着手指；
-  //   手指在画面上 = 准星就在手指下（指哪打哪）；在画面外（两侧栏、竖屏下面的空地）= 像触控板一样拖着准星走。
+  // 右圈始终按相对位移瞄准，战场和特写按实际落点瞄准。按下时锁定这一指的坐标系，
+  // 拖出原区域也不跳变。按钮间隙、仪表与提示牌不接管扳机。
   //   按着就是按住开火（准星收紧，收满自动打，机枪一直打），抬手打出去。两个圈可以同时按。
   // 整块战斗界面 touch-action: none（css），浏览器不会把双指 / 双击当成缩放。
   function pxRing(r, w, col, fill) {
@@ -5803,7 +5803,6 @@ SA.BattleView.create = function createBattleView(api) {
       hud.stick.classList.toggle('on', B.keys.left || B.keys.right || B.keys.jump || B.keys.crouch);
     };
     const stickEnd = () => { stick = null; if (B) B.keys.left = B.keys.right = B.keys.jump = B.keys.crouch = false; hud.knob.style.transform = ''; hud.stick.classList.remove('on', 'climbing'); };
-    const inCanvas = (e) => { const rc = cv.getBoundingClientRect(); return e.clientX >= rc.left && e.clientX <= rc.right && e.clientY >= rc.top && e.clientY <= rc.bottom; };
     const aimScope = (e) => {
       const r = hud.scope.getBoundingClientRect(), a = hud.crop;
       if (!a || !r.width || !r.height) return;
@@ -5822,14 +5821,15 @@ SA.BattleView.create = function createBattleView(api) {
         stickMove(e); return;
       }
       if (e.target.closest('button, input, a, select, .vn')) return;   // 武器键、泄压、撤退、对话框照常点
+      const abs = e.target === cv, scope = e.target === hud.scope && !!hud.crop;
+      if (!abs && !scope && !hud.aimHome.contains(e.target)) return;
       e.preventDefault();
-      if (skipEntryPointer(e)) return;
-      if (aim) return;
-      const abs = inCanvas(e);
-      aim = { id: e.pointerId, abs, scope: e.target === hud.scope && !!hud.crop, x: e.clientX, y: e.clientY };
+      if (skipEntryPointer(e) || aim) return;
+      aim = { id: e.pointerId, abs, scope, x: e.clientX, y: e.clientY };
       try { root.setPointerCapture(e.pointerId); } catch (_) { /* 合成事件没有活动指针 */ }
       if (aim.scope) aimScope(e);
       else if (abs) B.aimScreen = toNative(e);
+      else if (!B.aimScreen) B.aimScreen = [W * 0.72, H * 0.62];
       trigger('pointer', true);
       if (!aim.scope) placeAimRing(e.clientX, e.clientY, true);
     });
@@ -6865,6 +6865,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (BA) { BA.dispose(); BA = null; }
     if (typeof window === 'undefined') return;
     window.removeEventListener('blur', clearInput);
+    window.removeEventListener('sa-shell-rotate', clearInput);
     window.removeEventListener('resize', fit);
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('keyup', onKey);
@@ -7101,7 +7102,10 @@ SA.BattleView.create = function createBattleView(api) {
     hud.stage = h('div', { class: 'bt-stage' }, cv, hud.top, hud.chHud, battleSettings);
     wrap = h('div', { class: 'bt-canvas-wrap' }, hud.stage);
     touchUI = hasPX && isTouchUI();
-    hud.simple = !touchUI && !!window.matchMedia?.('(pointer: fine)')?.matches && !!(B.opening || (opts.mode === 'campaign' && !opts.replay && (opts.storyKey || opts.stageKey) === '0,0'));
+    const firstFight = opts.mode === 'campaign' && !opts.replay && (opts.storyKey || opts.stageKey) === '0,0';
+    // 手机第一场先练双指与手动开火。独立控制火控面板，不启用键鼠专属的机枪教学。
+    hud.touchLesson = touchUI && firstFight;
+    hud.simple = !touchUI && !!window.matchMedia?.('(pointer: fine)')?.matches && !!(B.opening || firstFight);
     if (B.opening) B.releaseOnly = hud.simple;
     // 旧档和试验车若没有可用的起步机枪，不能让对手等待不可能完成的教学。
     B.gunLesson = hud.simple && !B.opening && !SA.Guide?.seen?.('battle.pc_mg') && B.p.groups.length === 1 &&
@@ -7111,6 +7115,8 @@ SA.BattleView.create = function createBattleView(api) {
     hud.dash = hasPX ? dashboard() : null;
     const btRoot = h('div', { class: `bt${touchUI ? ' touchui' : ''}` }, wrap, hud.dash || '', hud.aimRing || '');
     hud.root = btRoot;
+    // 设置始终在屏幕安全区，窄战场两边有留白时也不侵占计时牌。
+    if (touchUI) btRoot.append(battleSettings);
     if (B.opening) btRoot.classList.add('bt-prologue');
     if (hud.simple) { btRoot.classList.add('bt-onboarding'); hud.top.hidden = true; }
     if (!B.opening && !B.trial && !route && !hud.simple && B.e) {
@@ -7124,8 +7130,8 @@ SA.BattleView.create = function createBattleView(api) {
       btRoot.append(h('div', { class: 'bt-detail' }, c));
       hud.sizeWatch = new ResizeObserver(entries => {
         if (hud.scope !== c) return;
-        // 横屏两侧仪表与下方纸条影响可用高度，转屏后要按容器重算，不能沿用竖屏画布高度。
-        if (window.innerWidth > window.innerHeight && entries.some(e => e.target === wrap)) fit();
+        // 转屏和安全区变化都可能改变主画布可用空间。
+        if (entries.some(e => e.target === wrap)) fit();
         const entry = entries.find(e => e.target === c);
         if (!entry) return;
         const { width, height } = entry.contentRect;
@@ -7172,6 +7178,7 @@ SA.BattleView.create = function createBattleView(api) {
     window.addEventListener('keyup', onKey);
     window.addEventListener('keydown', onPauseKey, true);
     window.addEventListener('blur', clearInput);
+    window.addEventListener('sa-shell-rotate', clearInput);
     window.addEventListener('resize', fit);
     fit();
     camera(1);
@@ -7375,15 +7382,20 @@ SA.BattleView.create = function createBattleView(api) {
     if (!wrap || !wrap.isConnected) return;
     let aw = wrap.clientWidth - 16;
     let ah = Math.max(240, window.innerHeight - (hud.dash ? hud.dash.offsetHeight : 140) - 28);
-    // 手机布局：横屏时画面占中间一格（两边是仪表栏），竖屏时画面占满宽、控制件排在下面
+    // 横屏战场铺满可用画幅。竖屏先为手指保留控制区，再按容器容纳的最大 16:9 画幅绘制。
     const touch = touchUI && wrap.parentElement && wrap.parentElement.classList.contains('touchui');
     if (touch && hud.aimRing && !hud.aimRing.classList.contains('on')) requestAnimationFrame(() => placeAimRing(null, null, false));
     if (touch) {
+      // 部分手机转屏时没有 pointercancel。沿用旧坐标会让下一次移动跳瞄或继续开车。
+      const horizontal = window.innerWidth > window.innerHeight;
+      if (hud.horizontal != null && hud.horizontal !== horizontal) clearInput();
+      hud.horizontal = horizontal;
       aw = wrap.clientWidth;
       // 极窄触屏的履带离画布底部不到一个字高，把读数移到画布下沿，靶位切换时不再挤动战场。
       const strip = hud.partTag && aw < 560 ? 28 : 0;
+      wrap.style.setProperty('--strip', strip + 'px');
       hud.stage.style.paddingBottom = strip + 'px';
-      ah = window.innerHeight > window.innerWidth ? aw * H / W : wrap.clientHeight - strip;
+      ah = Math.max(1, wrap.clientHeight - strip);
     }
     let s = Math.min(aw / W, ah / H);
     const cw = Math.round(W * s), ch = Math.round(H * s);

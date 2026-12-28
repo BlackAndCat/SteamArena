@@ -1,5 +1,11 @@
 /* 蒸汽竞技场 UI：铁灰面板 + 黄铜交互，语义色与场景一致（见 docs/art-direction.md） */
 :root {
+  /* 保留主要操作的实际触摸面积，设备安全区另占空间。 */
+  --tap: 46px;
+  --edge-t: env(safe-area-inset-top, 0px);
+  --edge-r: env(safe-area-inset-right, 0px);
+  --edge-b: env(safe-area-inset-bottom, 0px);
+  --edge-l: env(safe-area-inset-left, 0px);
   --bg0: #14110f; --bg1: #1a1614; --bg2: #231e1b; --bg3: #2e2723;
   --iron0: #1b2130; --iron1: #2e3647; --iron2: #4a5468; --iron3: #6f7a8e; --iron4: #a3adbd;
   --dark0: #0b0e15; --dark1: #161a24; --dark2: #232937; --dark3: #343c4e;
@@ -1639,8 +1645,6 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 }
 .dash-fire-modes button[aria-pressed=true] { color: #211809; background: #f1bd56; border-color: #ffe7a6; }
 .dash-fire-modes button[data-mode=hold][aria-pressed=true] { color: white; background: #a83529; }
-.bt.touchui .dash-fire-modes { display: flex; }
-.bt.touchui .dash-fire-modes button { font-size: 11px; padding-inline: 5px; min-width: 42px; }
 .dash-vent { display: flex; align-items: center; gap: 6px; }
 /* 泄压只有一次机会。尚可使用时跟随过热仪表亮边，用过后不再招引点击。 */
 .dash-vent .urgent { outline: 2px solid #ffdb7b; outline-offset: 2px; box-shadow: 0 0 14px #fa6119bb; }
@@ -1672,100 +1676,205 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 .dash-keys.tut-glow { animation-name: tut-glow-keys; }
 @keyframes tut-glow-keys { 50% { outline: 4px solid #f5d77a; outline-offset: 3px; } }
 
-/* ---------- 手机布局（触屏设备，js 给 .bt 加 .touchui）----------
-   操作是手游式的两个半透明圆圈（js/battle-view.js 的 touchPads / bindTouch）：左圈开车，右圈跟着手指瞄准、按住开火。
-   横屏：画面占中间，左栏 = 锅炉 / 水 / 装甲 + 左圈（左手），右栏 = 泄压 / 撤退 + 武器键 + 右圈待命位（右手），画面下面是纸条。
-   竖屏：画面占满宽，下面依次是车况、纸条、泄压 / 撤退、武器键，最下面左圈、右圈待命位。
-   横屏把位置留给摇杆，收起警报灯，保留锅炉、水位和装甲仪表。
-   整块战斗界面 touch-action: none：双指、双击都不会让浏览器缩放或滚动页面。 */
-.bt.touchui { display: grid; gap: 6px; box-sizing: border-box; height: 100vh; height: 100dvh; width: 100%;
-  padding: 4px max(6px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
-  grid-template-columns: 124px minmax(0, 1fr) 124px; grid-template-rows: minmax(0, 1fr) auto;
-  grid-template-areas: "l cv r" "l note r";
-  touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.bt.touchui .bt-dash, .bt.touchui .dash-mid { display: contents; }
-.bt-rail { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; }
-.bt-rail.l { grid-area: l; }
-.bt-rail.r { grid-area: r; }
-.bt.touchui .bt-canvas-wrap { grid-area: cv; align-self: stretch; position: relative; padding: 0; min-width: 0; min-height: 0; overflow: hidden; }
-.bt.touchui .dash-car { grid-area: car; flex: none; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 4px 12px; }
-.bt.touchui .dash-hull { justify-items: center; gap: 4px; }
-.bt.touchui .dash-lamps { display: none; }
-.bt.touchui .dash-note { grid-area: note; align-self: center; justify-self: center; min-height: 0; padding: 4px 10px; font-size: 13px; }
-.bt.touchui .dash-note:empty { visibility: hidden; }
-.bt.touchui .dash-note[data-k="alert"] { font-size: 14px; }
-.bt.touchui .dash-keys { grid-area: keys; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; min-height: 0; padding: 2px; position: relative; z-index: 1; flex: 1; }
-.bt.touchui .dash-act { grid-area: act; flex: none; gap: 4px; align-content: start; grid-template-columns: minmax(0, 1fr); }
-/* 横屏右栏宽度固定。长译名允许在按钮内折行，不能把撤退键一起挤出屏幕。 */
-.bt.touchui .dash-vent, .bt.touchui .dash-act .px-btn { min-width: 0; max-width: 100%; }
-.bt.touchui .dash-act .px-btn { min-height: 38px; font-size: 14px; padding: 1px 4px; white-space: normal; line-height: 1.1; letter-spacing: 0; }
-.bt.touchui .dash-act .px-cap, .bt.touchui .bt-speed { display: none; }
-/* 左圈：底座半透明，摇杆头跟着手指左右走；推着时亮一点 */
-.bt-stick { grid-area: move; flex: none; margin-top: auto; align-self: center; justify-self: center; position: relative; width: 108px; height: 108px; opacity: .7; }
-.bt-stick > canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; border: 0; }
-.bt-stick > .bt-knob { left: 30px; top: 30px; }
-.bt-stick.on { opacity: .95; }
-.bt-stick, .bt-aimhome i { border-radius: 50%; }   /* 教程发光跟着圆圈走，不是方框 */
-.bt-stick.tut-glow { opacity: 1; }
+/* ---------- 触屏驾驶台 ----------
+   横屏让战场占满画面，顶部两角各管一组操作，底部留给双拇指。
+   竖屏让战场、敌车特写、武器和火控分别占一行。只改变排布，不复制交互节点。 */
+.bt.touchui {
+  --rim-l: max(10px, var(--edge-l)); --rim-r: max(10px, var(--edge-r));
+  --rim-t: max(5px, var(--edge-t)); --rim-b: max(10px, var(--edge-b));
+  --pad: clamp(88px, 26vmin, 120px);
+  position: fixed; inset: 0; display: block; width: 100%; height: 100vh; height: 100dvh;
+  padding: 0; gap: 0; overflow: hidden; background: #0b0e15;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.bt.touchui :is(.bt-dash,.bt-rail,.dash-mid) { display: contents; }
+.bt.touchui canvas { border: 0; }
+.bt.touchui .bt-canvas-wrap { height: 100%; padding: 0; touch-action: none; }
+.bt.touchui .bt-settings {
+  z-index: 15; top: var(--rim-t); right: var(--rim-r); width: var(--tap); height: var(--tap);
+}
+.bt.touchui .bt-top {
+  position: fixed; top: var(--rim-t); left: 50%; right: auto; transform: translateX(-50%);
+  display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  align-items: center; width: 32%; gap: 6px; z-index: 11;
+}
+.bt.touchui .bt-plate {
+  min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 12px;
+  padding: 2px; letter-spacing: 0; color: #fff4da; text-shadow: 1px 1px 2px #0b0e15;
+}
+.bt.touchui .bt-top .bt-plate { border-image: none; border: none; background: none; }
+.bt.touchui .bt-plate:last-child { text-align: right; }
+.bt.touchui .bt-top .bt-clock { min-height: var(--tap); min-width: var(--tap); align-content: center; }
+.bt.touchui .bt-top .bt-clock.scoring { grid-template-columns: 40px auto 40px; padding-inline: 3px; }
+.bt.touchui .bt-clock.scoring .bt-score { font-size: 13px; }
+.bt.touchui .bt-top .bt-clock.scoring::before, .bt.touchui .bt-top .bt-clock.scoring::after { display: none; }
+.bt.touchui .bt-trial-action { min-height: var(--tap); }
+.bt.touchui :is(.bt-plate,.bt-clock,.bt-part,.bt-ch-hud) { pointer-events: auto; }
+/* 受降时原计时器让出位置，换炮教学放在下一行。清除教学牌的底部定位，避免拉伸遮住整片战场。 */
+.bt.touchui .bt-stage > .bt-plate[role=status] {
+  pointer-events: auto !important; z-index: 12 !important;
+  top: var(--rim-t) !important; bottom: auto !important; line-height: 1.25;
+  max-width: calc(100% - 106px) !important; white-space: normal; text-align: center;
+}
+.bt.touchui .bt-stage > .bt-switch-lesson[role=status] { top: calc(var(--rim-t) + 50px) !important; }
+.bt.touchui .dash-note {
+  position: absolute; top: calc(var(--rim-t) + 52px); left: 50%; transform: translateX(-50%);
+  z-index: 11; max-width: min(70%, 420px); padding: 4px 8px; border: 0; border-image: none;
+  background: #161b26e6; font: bold 13px/1.3 "Microsoft YaHei", sans-serif; color: #ffe0a3;
+}
+.bt.touchui .dash-note:empty, .bt.touchui .dash-note:not([data-k=alert],[data-k=tut]) { display: none; }
+.bt.touchui .dash-note[data-k=alert] { color: #ffa07c; }
+.bt.touchui :is(.dash-lamps,.dash-fig span,.dash-hp span,.bt-aimhome span,.bt-speed,.dash-act .px-cap,.dash-act .px-spin) { display: none; }
+
+/* 仪表的原画是像素图，限制的是显示宽高，不让缩放比例改变它与手指的间距。 */
+.bt.touchui .dash-car {
+  position: absolute; z-index: 7; left: var(--rim-l); top: calc(var(--rim-t) + 58px);
+  display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center;
+  gap: 4px 6px; filter: drop-shadow(1px 2px 2px #08090c);
+}
+.bt.touchui .dash-fig canvas { width: auto !important; height: clamp(48px,15vmin,72px) !important; }
+.bt.touchui .dash-hull { grid-column: 1/-1; gap: 3px; justify-items: center; }
+.bt.touchui .dash-hull > canvas { width: clamp(70px,20vmin,94px) !important; height: auto !important; }
+.bt.touchui .dash-route {
+  position: absolute; top: var(--rim-t); left: var(--rim-l); gap: 4px; z-index: 8;
+}
+.bt.touchui .dash-route .dash-fig canvas { height: 40px !important; }
+
+/* 每组武器保持原尺寸。过多时在炮组条内横滑，不缩成手指点不中的小格。 */
+.bt.touchui .dash-keys {
+  position: absolute; left: calc(var(--rim-l) + var(--pad) + 8px); right: calc(var(--rim-r) + var(--pad) + 8px);
+  bottom: var(--rim-b); z-index: 9; display: flex; align-items: center; gap: 6px; padding: 3px;
+  min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none;
+}
+.bt.touchui .dash-keys::before, .bt.touchui .dash-keys::after { content: ""; margin-inline: auto; }
+.bt.touchui .dash-keys::-webkit-scrollbar { display: none; }
+/* 单组没有切换操作。失去火力和试驾战果仍在同一位置显示，特殊武器保留主动解缆键。 */
+.bt.touchui .dash-keys:not(:has(.dash-key:not(.empty) ~ .dash-key:not(.empty),.dash-loss,[role=status],.tut-glow,.tether-key)) { display: none; }
+.bt.touchui .dash-key {
+  flex: none; width: clamp(62px, 17vmin, 86px); height: 50px; min-height: 50px;
+  padding: 3px 4px 7px; border: 2px solid #98825e; border-image: none;
+  background: linear-gradient(#3a4352f5,#1b202def); color: #fff0cd; text-shadow: 1px 1px #0b0e15;
+  box-shadow: inset 0 0 0 2px #141820, 0 2px #07090c; border-radius: 4px;
+}
+.bt.touchui .dash-key:lang(en) { width: 82px; }
+.bt.touchui .dash-key .t { font: bold 13px/1.12 "Microsoft YaHei", sans-serif; padding-top: 3px; }
+.bt.touchui .dash-key .t:lang(en) { font: bold 12px/1.12 Arial,sans-serif; }
+.bt.touchui .dash-key .c { right: 3px; top: 1px; font: bold 11px/1 monospace; color: #ffe29a; }
+.bt.touchui .dash-key .rl { left: 4px; right: 4px; bottom: 3px; height: 4px; }
+.bt.touchui .dash-key.on {
+  border-color: #ffe49b; background: linear-gradient(#896431,#49311e); color: #fff8de;
+  transform: none; box-shadow: inset 0 0 0 2px #b58639, 0 2px #07090c;
+}
+.bt.touchui .dash-key.off { color: #abb0ba; background: #131720de; border-color: #505764; }
+.bt.touchui .dash-key.lost { border-color: #9a5648; }
+.bt.touchui .dash-loss { flex: 1 0 min(100%,260px); padding: 4px; font-size: 12px; }
+
+/* 同组火控靠左，泄压、撤退与设置靠右。火控状态色沿用桌面，停火的红色不参与普通按压反馈。 */
+.bt.touchui .dash-act {
+  position: absolute; top: var(--rim-t); right: calc(var(--rim-r) + var(--tap) + 6px); z-index: 12;
+  display: flex; align-items: stretch; gap: 6px;
+}
+.bt.touchui .dash-fire-modes { position: fixed; top: var(--rim-t); left: var(--rim-l); display: flex; gap: 3px; }
+.bt.touchui .dash-fire-modes button, .bt.touchui .dash-act .px-btn {
+  flex: 1 1 auto; min-width: var(--tap); min-height: var(--tap); margin: 0;
+  padding: 3px 7px; border: 1px solid #ab905f; border-radius: 3px; border-image: none;
+  font: bold 13px/1.15 "Microsoft YaHei", sans-serif; letter-spacing: 0; white-space: normal;
+  touch-action: manipulation; box-shadow: 0 2px 0 #10131a, inset 0 1px #ffeaac2b; text-wrap: balance;
+}
+.bt.touchui .dash-act :is(.px-btn,button[aria-pressed=false]) { background: #19202eee; color: #ffeac6; text-shadow: 1px 1px #080a10; }
+.bt.touchui .dash-act .px-btn:disabled { color: #a5abbb; border-color: #555c68; }
+.bt.touchui .dash-vent .urgent { border-color: #ffca78; background: #8c371c; color: #fff; }
+.bt.touchui .dash-act .px-btn:lang(en), .bt.touchui .dash-fire-modes button:lang(en) {
+  max-width: 90px; padding-inline: 4px; font: bold 12px/1.12 Arial,sans-serif;
+}
+.bt.touchui .dash-act :enabled:active, .bt.touchui .dash-key:enabled:active { filter: brightness(1.35); }
+
+/* 圈的可见范围就是接触范围。右圈的外框跟随手指，待命热区始终留在右下。 */
+.bt.touchui :is(.bt-stick,.bt-aimhome) {
+  position: absolute; bottom: var(--rim-b); z-index: 10; width: var(--pad); height: var(--pad);
+  border-radius: 50%; touch-action: none; pointer-events: auto;
+}
+.bt.touchui .bt-stick { left: var(--rim-l); opacity: .86; }
+.bt.touchui .bt-stick.on, .bt.touchui .bt-stick.tut-glow { opacity: 1; }
+.bt.touchui .bt-aimhome { right: var(--rim-r); background: radial-gradient(circle,#362c1e55 0 28%,#0b0e1566 30% 62%,transparent 64%); }
+.bt.touchui .bt-aimhome i { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .bt-aimhome.tut-glow { animation: none; }
 .bt-aimhome.tut-glow i { animation: tut-glow .8s steps(2) infinite; }
-/* 右圈待命位：没按时右圈停在这里提示右手放哪；整块不吃事件，按下去由战斗界面接管 */
-.bt-aimhome { grid-area: aim; flex: none; align-self: center; justify-self: center; display: grid; justify-items: center; gap: 2px; pointer-events: none; }
-.bt-aimhome i { width: 92px; height: 92px; }
-.bt-aimhome span { font: bold 12px SimSun, serif; color: #8a8577; text-align: center; }
-@media (orientation: landscape) { .bt.touchui .bt-aimhome span { display: none; } }   /* 横屏右栏太窄，只在竖屏写字 */
-.bt-aimring { position: fixed; left: 0; top: 0; z-index: 20; margin: -46px 0 0 -46px; pointer-events: none; opacity: .3; }
-.bt-aimring canvas { image-rendering: pixelated; display: block; border: 0; }
-.bt-aimring.on { opacity: .75; }
-.bt.touchui .bt-plate { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.bt.touchui .bt-clock { flex: none; margin-inline: 3px; }
-/* 窄竖屏把位置留给车名和分数；名牌与得分已同时标金，不再挤入两侧箭头。 */
-@media (max-width: 410px) {
-  .bt.touchui .bt-top { left: 4px; right: 4px; }
-  .bt.touchui .bt-top .bt-clock.scoring { grid-template-columns: 43px auto 43px; padding-inline: 3px; }
-  .bt.touchui .bt-clock.scoring .bt-score { font-size: 13px; }
-  .bt.touchui .bt-clock.scoring span { letter-spacing: 0; }
-  .bt.touchui .bt-top .bt-clock.scoring::before, .bt.touchui .bt-top .bt-clock.scoring::after { display: none; }
-  .bt.touchui .bt-plate { padding-inline: 1px; letter-spacing: 0; }
-  .bt.touchui .bt-plate:last-child { flex-shrink: .4; }
+.bt-stick > canvas, .bt-aimring canvas { display: block; width: 100% !important; height: 100% !important; image-rendering: pixelated; }
+.bt-stick > .bt-knob { position: absolute; left: 28%; top: 28%; width: 44% !important; height: 44% !important; }
+.bt-aimring {
+  position: fixed; left: 0; top: 0; z-index: 20; pointer-events: none; opacity: .68;
+  width: var(--pad); height: var(--pad); margin: calc(var(--pad) / -2) 0 0 calc(var(--pad) / -2);
 }
+.bt-aimring.on { opacity: .9; }
 .bt-detail { display: none; }
-@media (orientation: portrait) {
-  .bt.touchui { height: auto; min-height: 100vh; min-height: 100dvh; align-content: start;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto auto 1fr;
-    grid-template-areas: "cv cv" "car car" "note note" "act act" "keys keys" "move aim"; }
-  .bt.touchui .bt-canvas-wrap { overflow: visible; z-index: 2; }
-  .bt.touchui .dash-car { flex-wrap: nowrap; }
-  .bt.touchui .dash-lamps { display: flex; }
-  .bt.touchui .dash-act { display: flex; justify-content: center; }
-  .bt.touchui .dash-keys { grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; }
-  .bt.touchui .bt-rail { display: contents; }
-  .bt.touchui .bt-stick, .bt.touchui .bt-aimhome { align-self: end; margin: 0 0 24px; }
-  /* 特写和两只摇杆共享最后一行，只占上部空白。尺寸不足时不画，也不挡住原来的触控板。 */
-  .bt-detail { display: block; grid-column: 1 / -1; grid-row: 6; align-self: stretch; position: relative; min-height: 0; pointer-events: none; }
-  .bt .bt-scope {
-    position: absolute; left: 50%; bottom: 152px; transform: translateX(-50%); visibility: hidden;
-    width: min(90%, 440px); height: clamp(0px, calc(100% - 166px), 252px); border: 0;
-    box-shadow: 0 0 0 3px #0b0e15, 0 0 0 5px #a77e3b, 0 0 0 8px #302923, 0 0 0 10px #0b0e15;
+
+@media (orientation: landscape) {
+  /* 宽屏时让出车名空间，窄屏优先保证计时、得分与有效火控。 */
+  /* 炮组显示时留出底部的操作空间，车头和履带不会钻到按键下面。 */
+  .bt.touchui:has(.dash-keys :is(.dash-key:not(.empty) ~ .dash-key:not(.empty),.dash-loss,[role=status],.tether-key,.tut-glow)) .bt-canvas-wrap {
+    height: calc(100% - max(36px, 54px + var(--rim-b) - 6dvh));
   }
-  .bt-scope.on { visibility: visible; pointer-events: auto; }
+  .bt.touchui .bt-top { width: max(148px, calc(100% - 480px - var(--rim-l) - var(--rim-r))); }
+  .bt.touchui .dash-keys { width: max-content; max-width: calc(100% - 2 * var(--pad) - 16px - var(--rim-l) - var(--rim-r)); margin-inline: auto; }
+  .bt.touchui .bt-part { bottom: calc(var(--rim-b) + 60px); }
+  .bt.touchui .dash-fire-modes button { max-width: 78px; }
+  .bt.touchui .dash-fire-modes button:lang(en) { max-width: 63px; }
+  .bt.touchui .dash-act .px-btn:lang(en) { max-width: 79px; }
 }
-@media (orientation: portrait) and (max-width: 374px) {
-  .bt.touchui { gap: 3px; }
-  .bt.touchui .bt-top { left: 4px; right: 4px; }
-  .bt.touchui .bt-plate { padding-inline: 1px; letter-spacing: 0; }
-  .bt.touchui .dash-car { column-gap: 6px; zoom: .92; }
-  .bt.touchui .dash-lamps { gap: 2px; }
-  .bt.touchui .dash-note { padding: 2px 4px; }
+@media (orientation: landscape) and (max-width: 660px) {
+  .bt.touchui .bt-top .bt-plate { visibility: hidden; }
+  .bt.touchui .dash-act { gap: 3px; }
+  .bt.touchui .dash-fire-modes button, .bt.touchui .dash-act .px-btn { padding-inline: 4px; font-size: 12px; }
+  .bt.touchui .dash-act:lang(en) .px-btn { max-width: 68px; padding-inline: 2px; }
+  .bt.touchui .bt-top:has(.scoring) { top: calc(var(--rim-t) + 48px); }
 }
-/* 矮屏将锅炉与水位并排，给左摇杆留足完整的按压范围。 */
-@media (orientation: landscape) and (max-height: 400px) {
-  .bt.touchui .dash-car { zoom: .8; column-gap: 4px; }
+@media (orientation: portrait) {
+  .bt.touchui {
+    --pad: clamp(86px, 26vw, 120px);
+    display: flex; align-items: stretch; padding: var(--edge-t) var(--edge-r) var(--rim-b) var(--edge-l);
+    background: radial-gradient(ellipse at bottom,#263044,#111620 62%,#080b10);
+  }
+  .bt.touchui .bt-canvas-wrap {
+    order: -3; flex: 0 0 auto; height: calc(56.25vw + var(--strip, 0px)); max-height: 54%;
+  }
+  .bt.touchui .bt-top {
+    left: var(--rim-l); right: calc(var(--rim-r) + var(--tap) + 5px); transform: none;
+    width: auto; gap: 3px;
+  }
+  .bt.touchui .bt-detail {
+    order: -2; display: grid; place-items: center; position: relative; flex: 1 1 0; min-height: 0;
+    margin: 9px 12px; pointer-events: none;
+  }
+  .bt.touchui .bt-scope {
+    position: absolute; visibility: hidden; width: min(100%,620px); height: min(100%,480px);
+    box-shadow: 0 0 0 2px #10131a, 0 0 0 4px #b18b52, 0 0 0 7px #29231d, 0 0 0 9px #10131a;
+  }
+  .bt.touchui .bt-scope.on { visibility: visible; pointer-events: auto; }
+  .bt.touchui .dash-keys {
+    position: static; order: -1; flex: none; margin: 0 4px; padding-block: 5px; gap: 6px;
+  }
+  .bt.touchui .dash-act {
+    position: static; flex: none; display: flex; justify-content: center; align-self: center;
+    width: min(100%,620px); padding: 4px 6px 6px; gap: 5px;
+  }
+  .bt.touchui .dash-fire-modes { position: static; flex: 3 1 auto; }
+  .bt.touchui .dash-act .px-btn, .bt.touchui .dash-fire-modes button { padding-inline: 4px; }
+  .bt.touchui .dash-vent { flex: 1 1 auto; }
+  .bt.touchui .dash-car {
+    position: static; order: 1; flex: 0 0 var(--pad); align-content: center; align-self: center;
+    width: min(36%, 160px); gap: 2px 6px;
+  }
+  .bt.touchui .dash-route { top: auto; bottom: calc(var(--rim-b) + var(--pad) + 64px); }
+  .bt.touchui .bt-stage > .bt-plate[role=status] { max-width: calc(100% - 128px) !important; }
+  .bt.touchui .bt-stage > .bt-plate[role=status] span { white-space: normal !important; }
 }
-@media (orientation: portrait) and (max-height: 610px) {
-  .bt.touchui .dash-car { zoom: .84; }
-  .bt.touchui .dash-key { min-height: 44px; }
+@media (orientation: portrait) and (max-width: 370px) {
+  .bt.touchui .dash-act { padding-inline: 3px; gap: 3px; }
+  .bt.touchui .dash-fire-modes button, .bt.touchui .dash-act .px-btn { padding-inline: 2px; font-size: 12px; }
+  .bt.touchui .dash-act:lang(en) :is(.px-btn,button[aria-pressed]) { padding-inline: 1px; font-size: 11px; }
 }
+
 /* 教程对话框在手机上：头像缩小，只留正在说话的那一位，字有地方排开；竖屏时压在画面下面，不挡车 */
 .vn-touch.vn-battle { padding: 10px 8px 8px; }
 .vn-touch .vn-dock { margin-top: 22px; }
@@ -1828,8 +1937,8 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
   .ed-stage { padding: 5px; border-width: 6px; }
   .ed-stage:has(.ed-view:not(:empty)) { padding-top: 50px; }
   /* 升材只点车上零件，暂收起目录给蓝图让位。退出升材就恢复原目录和滚动位置。 */
-  .ed:has(.ed-dock [data-page-key="upgrade-mode"]) { grid-template-rows: var(--ed-summary) minmax(0, 1fr); }
-  .ed:has(.ed-dock [data-page-key="upgrade-mode"]) .ed-cat { display: none; }
+  .ed:not(.mobile-drawers):has(.ed-dock [data-page-key="upgrade-mode"]) { grid-template-rows: var(--ed-summary) minmax(0, 1fr); }
+  .ed:not(.mobile-drawers):has(.ed-dock [data-page-key="upgrade-mode"]) .ed-cat { display: none; }
   .ed-view { top: 0; bottom: auto; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
   .ed-view > * { flex: none; }
   .ed-dock { flex-direction: column; align-items: stretch; gap: 2px; padding: 2px 4px; border-width: 5px; }
@@ -2138,7 +2247,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .challenge-board .challenge-row { padding: 4px; }
   .challenge-board .challenge-detail { display: none; }
   .challenge-board .challenge-versus { grid-template-columns: minmax(0,1fr) 46px minmax(0,1fr); }
-  :is(.challenge-board, .tour-board) .ar-chalk:has(.ar-garage):not(:has(.ch-tabs)) { padding-top: 30px; }
+  :is(.challenge-board, .tour-board):not(.mobile-arena) .ar-chalk:has(.ar-garage):not(:has(.ch-tabs)) { padding-top: 30px; }
   .challenge-board .challenge-versus { margin: 5px 0; }
   .challenge-car .machine { height: clamp(72px, 12vh, 115px); }
   .challenge-title { font-size: 21px; }
@@ -2655,7 +2764,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
 .preview-warning { color: #a22e12; }
 /* 手机从零件图拖出可跨过竖向清单。名称与价格仍能像往常一样滑动翻页。 */
 @media (pointer: coarse) {
-  .ed-cat .mrow .pic { touch-action: none; }
+  .ed-cat .mrow .pic { touch-action: pan-y; }
 }
 @media (max-width: 1100px) {
   .inventory-trade.preview { gap: 4px; padding: 2px 2px 5px; }
@@ -2663,7 +2772,7 @@ html[lang^="en"] .medal-place { font: bold 11px/1.18 Arial, sans-serif; overflow
   .preview-delta { font-size: 12px; line-height: 1.35; }
 }
 @media (orientation: portrait) and (max-height: 760px) {
-  .ed:has(.inventory-trade.preview) { grid-template-rows: var(--ed-summary) minmax(0, 1fr) 208px; }
+  .ed:not(.mobile-drawers):has(.inventory-trade.preview) { grid-template-rows: var(--ed-summary) minmax(0, 1fr) 208px; }
 }
 /* 性能条只常驻简洁数值，详细热预测与装填数据由悬浮、焦点或轻点展开。 */
 .performance-detail { position: relative; cursor: help; }
@@ -2810,221 +2919,212 @@ body[data-screen=arena] .friendly-board { display: flex; flex-direction: column;
   .friendly-board .blind-draw { gap: 5px; }
   .blind-draw b { font-size: 90px; }
 }
-@media (orientation: portrait) {
-  .bt.touchui:not(.bt-film) .bt-stage { padding-top: 52px; }
-  .bt.touchui .bt-top { top: 1px; align-items: center; }
-  .bt.touchui .bt-plate { max-width: 38vw; }
-  .bt.touchui .dash-note:empty { display: none; }
-  .bt.touchui .dash-keys { justify-content: center; display: flex; flex-wrap: wrap; }
-  .bt.touchui .dash-key { width: 18%; }
-  .bt.touchui .dash-key.empty { display: none; }
-  .bt.touchui .bt-aimhome span { color: #d4c6a6; }
+/* 车间在手机上只常驻蓝图与当前操作。竖屏让抽屉入口在拇指上方相邻，
+   横屏把工具与出战分置两侧。工单有内容才占行，展开抽屉始终留一个完整收起键。 */
+@media (max-width: 1100px), (pointer: coarse) {
+  body[data-screen=garage] #side {
+    min-height: calc(52px + var(--edge-t)); padding: calc(3px + var(--edge-t)) max(6px,var(--edge-r)) 3px max(6px,var(--edge-l));
+    overflow-x: auto; align-items: center; gap: 6px; font-size: 13px;
+  }
+  body[data-screen=garage] #side :is(button,.top-bank-btn) { min-height: var(--tap); min-width: var(--tap); flex-shrink: 0; }
+  body[data-screen=garage] #side .px-drop { padding: 0 3px; border-width: 6px; }
 }
-
-/* ---- 移动端车间：全屏中央蓝图 + 左右独立小箭头折叠抽屉 ---- */
 .ed.mobile-drawers {
-  position: relative;
-  display: block;
-  grid-template-columns: none;
-  grid-template-rows: none;
-  padding: 0;
-  gap: 0;
-  overflow: hidden;
+  --sheet-w: min(360px, 100vw - var(--edge-l) - var(--edge-r) - 56px);
+  --cat-w: min(416px, 100vw - var(--edge-l) - var(--edge-r) - 56px);
+  position: relative; min-height: 0; display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: minmax(0,1fr) auto 48px auto;
+  padding: 4px max(6px,var(--edge-r)) max(6px,var(--edge-b)) max(6px,var(--edge-l)); gap: 5px;
+  overflow: hidden; -webkit-touch-callout: none;
 }
-.ed.mobile-drawers > .ed-main {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-  gap: 4px;
-  box-sizing: border-box;
-}
+.ed.mobile-drawers > .ed-main, .ed.mobile-drawers .ed-dock { display: contents; }
 .ed.mobile-drawers .ed-stage {
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  padding: 4px;
-  border-width: 6px;
+  grid-area: 1/1/2/-1; position: relative; min-width: 0; min-height: 0; padding: 58px 0 5px;
+  grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); place-items: center;
+  border: 0; border-image: none; overflow: hidden;
 }
-.ed.mobile-drawers .ed-dock {
-  flex: none;
-  padding: 4px 6px;
-  gap: 4px;
-  border-width: 4px;
-}
-.ed.mobile-drawers .ed-dock .dock-ctx:empty {
-  display: none;
-}
-.ed.mobile-drawers .ed-dock .dock-ctx {
-  padding: 2px 4px;
-  gap: 6px;
-  max-height: 108px;
-  overflow-y: auto;
-}
-.ed.mobile-drawers .ed-dock .dock-ctx .thumb {
-  max-width: 44px;
-  max-height: 36px;
-  object-fit: contain;
-}
-/* 左右抽屉本体：默认折叠藏于两侧，点击小箭头丝滑滑出，不挤压中央蓝图 */
-.ed.mobile-drawers > .ed-sheet {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 0;
-  width: min(82vw, 304px);
-  max-height: none;
-  z-index: 34;
-  margin: 0;
-  padding: 12px 2px 6px;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-  transform: translateX(-102%);
-  transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s ease;
-  will-change: transform;
-}
-.ed.mobile-drawers.drawer-left-open > .ed-sheet {
-  transform: translateX(0);
-  box-shadow: 6px 0 24px rgba(0, 0, 0, .58);
-}
-.ed.mobile-drawers > .ed-cat {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  right: 0;
-  width: min(86vw, 336px);
-  z-index: 34;
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 3px;
-  transform: translateX(102%);
-  transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s ease;
-  will-change: transform;
-}
-.ed.mobile-drawers.drawer-right-open > .ed-cat {
-  transform: translateX(0);
-  box-shadow: -6px 0 24px rgba(0, 0, 0, .58);
-}
-.ed.mobile-drawers > .ed-cat .ed-panel {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: none;
-  border-width: 6px;
-  display: flex;
-  flex-direction: column;
-}
-.ed.mobile-drawers > .ed-cat .panel-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-  padding: 4px 2px 14px;
-  gap: 6px;
-}
-.ed.mobile-drawers > .ed-cat .ed-tabs {
-  flex: none;
-  flex-flow: row nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  gap: 3px;
-  padding: 2px 4px;
-  margin: 0;
+.ed.mobile-drawers .ed-stage:has(.ed-view:not(:empty)) { padding-top: 58px; }
+.ed.mobile-drawers .ed-stage > canvas { touch-action: none; }
+.ed.mobile-drawers .ed-view {
+  display: flex; flex-flow: row nowrap; align-items: center; justify-content: flex-start;
+  position: absolute; inset: 0 0 auto; width: auto; max-width: none; transform: none; z-index: 12;
+  gap: 5px; padding: 1px 0 3px; overflow: auto hidden; touch-action: pan-x; overscroll-behavior: contain;
   scrollbar-width: none;
 }
-.ed.mobile-drawers > .ed-cat .ed-tabs::-webkit-scrollbar { display: none; }
-.ed.mobile-drawers > .ed-cat .ed-tab,
-.ed.mobile-drawers > .ed-cat .ed-tab.on {
-  flex: none;
-  flex-direction: row;
-  width: auto;
-  min-height: 32px;
-  margin: 0;
-  padding: 3px 7px;
-  gap: 4px;
-  border-width: 4px;
+.ed.mobile-drawers .ed-view > * { flex: none; }
+.ed.mobile-drawers .ed-view > :is(.btn,.ed-help,.px-sk-iron,.ed-lic-crest) {
+  position: static; transform: none; margin: 0; width: auto; min-width: var(--tap); max-width: none; white-space: nowrap;
+  height: var(--tap); min-height: var(--tap); padding: 3px 9px;
+  display: inline-flex; flex-flow: row nowrap; justify-content: center; align-items: center; gap: 4px;
+  font: bold 14px/1.2 "Microsoft YaHei",sans-serif; color: #ffe9be; text-shadow: 1px 1px #0a0e14;
+  background: linear-gradient(#42495a,#222734); border: 2px solid #10131b; border-image: none;
+  box-shadow: inset 0 0 0 1px #828189, inset 0 -4px #171d28, 0 2px #160f09; border-radius: 3px;
 }
-.ed.mobile-drawers > .ed-cat .ed-tab .nm {
-  writing-mode: horizontal-tb;
-  font-size: 12px;
-  letter-spacing: 0;
-  white-space: nowrap;
+.ed.mobile-drawers .ed-view > .on { color: #ffe192; box-shadow: inset 0 0 0 2px #cd9944, inset 0 -4px #171d28; }
+.ed.mobile-drawers .ed-view > .ed-help { font: bold 21px/1 sans-serif; order: 5; }
+.ed.mobile-drawers .ed-view > .ed-undo, .ed.mobile-drawers .ed-view > .ed-zoom { order: -2; }
+.ed.mobile-drawers .ed-view > .ed-lic-crest { order: -3; padding: 0 6px; }
+.ed.mobile-drawers .ed-view .ed-lic-crest :is(.crest-img,.crest-frame) { width: 34px; height: 38px; }
+.ed.mobile-drawers .ed-view .crest-mail-pip { width: 20px; height: 20px; right: -6px; top: -3px; }
+.ed.mobile-drawers .ed-view .crest-ribbon { display: none; }
+.ed.mobile-drawers .ed-view :is(.ed-help,.ed-lic-crest)[hidden] { display: none; }
+#side .top-gap:has(.lic-letter-fly) { container-type: inline-size; min-width: 0; }
+#side .top-gap .lic-letter-fly {
+  position: static; height: var(--tap); padding: 2px 5px; gap: 4px; animation: none;
+  width: fit-content; max-width: 100%; text-align: left; box-shadow: inset 0 0 0 1px #ae8149;
 }
-.ed.mobile-drawers > .ed-cat .ed-tab i { width: 7px; height: 7px; }
-/* 极轻半透明暗幕：轻点任意空白立刻收起抽屉回到车间 */
+#side .lic-env-wax, #side .lic-env-wax img { width: 30px; height: 30px; flex: none; }
+#side .lic-env-flap { display: none; }
+#side .lic-env-body { min-width: 0; gap: 0; }
+#side .lic-env-body :is(b,small) { white-space: normal; font-size: 11px; line-height: 1.15; }
+@container (max-width: 296px) { #side .lic-env-body small { display: none; } }
+@container (max-width: 134px) { #side .lic-env-body { display: none; } }
+@container (max-width: 45px) { #side .top-gap .lic-letter-fly { display: none; } }
+/* 动态工具在猫的绘制与命中层上方，无须等待下一次落脚点扫描。 */
+.ed.mobile-drawers :is(.ed-view,.ed-weapon-bar,.ed-exits,.ed-drawer-tab,.dock-ctx) { z-index: 47; }
+.ed.mobile-drawers .ed-weapon-bar { top: 54px; max-height: calc(100% - 58px); overflow: auto; }
+.ed.mobile-drawers :is(.ed-pop-acts,.ed-trial-quote,.ed-weapon-bar) button { min-height: var(--tap); min-width: var(--tap); }
+.ed.mobile-drawers .ed-exits, .ed.mobile-drawers .ed-exits:has(.ed-repair-button) {
+  grid-area: 4/1/5/-1; display: flex; flex-flow: row nowrap; justify-content: center;
+  align-items: stretch; min-width: 0; gap: 6px; min-height: 50px;
+}
+.ed.mobile-drawers .ed-exits :is(.ed-repair-slot,.ed-lever) { display: contents; }
+.ed.mobile-drawers .ed-exits :is(.ed-repair-button,.px-btn) {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px;
+  padding: 4px 6px; border-width: 6px; font-size: 15px; min-height: 50px;
+  line-height: 1.2; white-space: normal; min-width: 0; height: auto; text-wrap: balance;
+}
+.ed.mobile-drawers .ed-exits .ed-lever > .px-btn { flex-grow: 1.35; font-size: 17px; }
+.ed.mobile-drawers .ed-exits .ed-exit-warn { align-self: center; max-width: 36%; font-size: 12px; overflow-wrap: anywhere; }
+.ed.mobile-drawers .ed-dock > .dock-ctx:empty { display: none; }
+.ed.mobile-drawers .ed-dock > .dock-ctx {
+  grid-area: 2/1/3/-1; display: flex; align-items: center; flex-flow: row wrap; gap: 4px 8px; min-width: 0;
+  min-height: 0; max-height: min(23dvh,148px); padding: 6px 8px; overflow: auto; overscroll-behavior: contain;
+  border: 2px solid #866037; background: #eddaae; color: #2b1c0c; line-height: 1.3;
+}
+.ed.mobile-drawers .dock-ctx .thumb { max-width: 42px; max-height: 42px; object-fit: contain; }
+.ed.mobile-drawers .ed-dock .dock-ctx .info { flex: 1 1 180px; min-width: 0; font-size: 13px; }
+.ed.mobile-drawers .ed-dock .dock-ctx .acts {
+  display: flex; flex: 1 0 100%; justify-content: flex-start; flex-wrap: nowrap; gap: 5px; overflow-x: auto;
+}
+.ed.mobile-drawers .ed-dock .dock-ctx .btn { flex: 1 0 auto; min-height: var(--tap); min-width: var(--tap); padding: 4px 8px; }
+
+/* 抽屉覆盖工具和出战，关闭入口留在遮罩上。滑动中不改零件列表节点，保留原滚动位置。 */
+.ed.mobile-drawers > :is(.ed-sheet,.ed-cat) {
+  position: fixed; top: max(3px,var(--edge-t)); bottom: max(3px,var(--edge-b)); z-index: 84;
+  min-height: 0; height: auto; max-height: none; margin: 0; visibility: hidden; pointer-events: none;
+  transition: transform .18s ease-out, visibility 0s .18s;
+}
+.ed.mobile-drawers > .ed-sheet {
+  left: var(--edge-l); width: var(--sheet-w); padding: 10px 2px 6px;
+  overflow-y: auto; overscroll-behavior: contain; transform: translateX(-105%);
+}
+.ed.mobile-drawers > .ed-cat {
+  right: var(--edge-r); width: var(--cat-w); display: flex; flex-direction: column-reverse;
+  gap: 4px; transform: translateX(105%);
+}
+.ed.mobile-drawers.drawer-left-open > .ed-sheet, .ed.mobile-drawers.drawer-right-open > .ed-cat {
+  visibility: visible; pointer-events: auto; transform: none; transition-delay: 0s;
+  box-shadow: 0 0 22px 5px #0e0a08aa;
+}
 .ed.mobile-drawers .ed-drawer-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 30;
-  background: rgba(12, 9, 6, .42);
-  backdrop-filter: blur(1px);
+  position: fixed; inset: 0; z-index: 80; background: #090c13a6; touch-action: none;
 }
-/* 左右黄铜小箭头折叠拉耳：收起时贴屏幕边缘，展开时精准跟随抽屉外缘 */
 .ed.mobile-drawers .ed-drawer-tab {
-  position: absolute;
-  top: 44%;
-  transform: translateY(-50%);
-  z-index: 36;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 30px;
-  min-height: 74px;
-  padding: 6px 2px;
-  border: 2px solid #2b1a07;
-  background: linear-gradient(180deg, #e7c887 0%, #c69648 52%, #a87630 100%);
-  color: #241504;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, .48), inset 0 1px 0 #fff1c2;
-  cursor: pointer;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  transition: left .22s cubic-bezier(.22, 1, .36, 1), right .22s cubic-bezier(.22, 1, .36, 1), filter .15s;
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 8px;
+  grid-row: 3; height: 48px; min-width: var(--tap); padding: 4px; border: 2px solid #231607;
+  background: linear-gradient(#f2d799,#d7a454 52%,#ac7835); color: #251708;
+  box-shadow: inset 0 0 0 1px #ffd98c,inset 0 -4px #96632f,0 2px #100c09;
+  font: bold 16px/1.2 "Microsoft YaHei",sans-serif; cursor: pointer; touch-action: manipulation; border-radius: 3px;
 }
-.ed.mobile-drawers .ed-drawer-tab:active { filter: brightness(1.12); }
-.ed.mobile-drawers .ed-drawer-tab .ed-arrow {
-  font: 900 13px/1 sans-serif;
-  color: #2b1605;
+.ed.mobile-drawers .ed-drawer-tab-left { grid-column: 1; }
+.ed.mobile-drawers .ed-drawer-tab-right { grid-column: 2; flex-direction: row-reverse; }
+.ed.mobile-drawers .ed-drawer-tab.alert { background: linear-gradient(#cf6041,#81291b); color: #fff6ea; }
+.ed.mobile-drawers .ed-drawer-tab.fresh { outline: 2px solid #ffe08a; }
+.ed.mobile-drawers .ed-drawer-tab:active { filter: brightness(1.15); }
+.ed.mobile-drawers .ed-drawer-tab.open {
+  position: fixed; top: 50%; transform: translateY(-50%); z-index: 86; width: 48px; height: auto;
+  min-height: 94px; flex-direction: column; padding: 5px 0;
 }
-.ed.mobile-drawers .ed-drawer-tab .ed-tab-lb {
-  writing-mode: vertical-rl;
-  font: 800 12px/1.1 "Microsoft YaHei", sans-serif;
-  letter-spacing: .12em;
+.ed.mobile-drawers .ed-drawer-tab.open .ed-tab-lb { writing-mode: vertical-rl; font-size: 14px; }
+.ed.mobile-drawers .ed-drawer-tab-left.open { left: calc(var(--sheet-w) + var(--edge-l)); }
+.ed.mobile-drawers .ed-drawer-tab-right.open { right: calc(var(--cat-w) + var(--edge-r)); }
+.ed.mobile-drawers .ed-sheet-paper {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; padding: 6px; align-items: stretch; font-size: 14px;
 }
-.ed.mobile-drawers .ed-drawer-tab-left {
-  left: 0;
-  border-left: 0;
-  border-radius: 0 8px 8px 0;
+.ed.mobile-drawers .ed-sheet .plate-name { font-size: 16px; min-height: var(--tap); }
+.ed.mobile-drawers .ed-sheet .px-stats { grid-template-columns: minmax(0,1fr); gap: 10px; }
+.ed.mobile-drawers .ed-sheet .px-row { row-gap: 4px; }
+.ed.mobile-drawers > .ed-cat .ed-panel {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; max-height: none; border-width: 6px;
 }
-.ed.mobile-drawers.drawer-left-open .ed-drawer-tab-left {
-  left: min(82vw, 304px);
+.ed.mobile-drawers > .ed-cat .panel-list {
+  flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 3px 2px 12px; gap: 5px; touch-action: pan-y;
 }
-.ed.mobile-drawers .ed-drawer-tab-right {
-  right: 0;
-  border-right: 0;
-  border-radius: 8px 0 0 8px;
+.ed.mobile-drawers .ed-cat .mrow { flex: none; min-height: 60px; grid-template-columns: 54px minmax(0,1fr) auto; gap: 6px; padding: 4px; }
+.ed.mobile-drawers .ed-cat .mrow, .ed.mobile-drawers .ed-cat .mrow :is(.pic,.mid) { touch-action: pan-y; }
+.ed.mobile-drawers .ed-cat .mrow .pic { min-width: 0; min-height: 48px; }
+.ed.mobile-drawers .ed-cat .mrow .pic canvas { max-width: 50px !important; max-height: 50px; object-fit: contain; }
+.ed.mobile-drawers .ed-cat .mrow .nm { font-size: 14px; }
+.ed.mobile-drawers .ed-cat :is(.ed-tabs,.panel-tools,.panel-bottom-tabs) {
+  flex: none; display: flex; flex-flow: row nowrap; align-items: center; justify-content: flex-start;
+  min-width: 0; gap: 4px; margin: 0; padding: 2px 3px;
+  overflow: auto hidden; touch-action: pan-x; overscroll-behavior: contain; scrollbar-width: thin;
 }
-.ed.mobile-drawers.drawer-right-open .ed-drawer-tab-right {
-  right: min(86vw, 336px);
+.ed.mobile-drawers .ed-cat .panel-tools { justify-content: space-between; }
+.ed.mobile-drawers .ed-cat .panel-tools:empty { display: none; }
+.ed.mobile-drawers .ed-cat .panel-tools > * { flex: none; white-space: nowrap; }
+.ed.mobile-drawers .ed-cat .panel-tools .panel-title {
+  display: flex; flex: 1 1 auto; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: flex-start;
+  gap: 2px 6px; white-space: normal;
 }
-.ed.mobile-drawers .ed-drawer-tab.alert {
-  background: linear-gradient(180deg, #f29a76 0%, #cc4c2e 55%, #9e2f18 100%);
-  color: #fff6ea;
-  box-shadow: 0 0 10px rgba(224, 72, 36, .65), 0 3px 10px rgba(0, 0, 0, .45);
+.ed.mobile-drawers .ed-cat .panel-title b { font-size: 14px; letter-spacing: 0; }
+.ed.mobile-drawers .ed-cat .panel-title .muted { color: #604425; }
+/* 蓝图的分享、导入和保存都要能直接点，避免两组按钮互相挤压。 */
+.ed.mobile-drawers .ed-cat .panel-tools:has(.bp-actions) { flex-wrap: wrap; }
+.ed.mobile-drawers .ed-cat .panel-tools:has(.bp-actions) > * { flex: 1 0 auto; justify-content: space-between; }
+.ed.mobile-drawers .ed-cat .panel-row { flex-wrap: nowrap; gap: 4px; }
+.ed.mobile-drawers .ed-cat :is(.ed-tab,.pm-tab,.btn.small,.switch) {
+  flex: none; min-height: var(--tap); min-width: var(--tap); font-size: 13px;
 }
-.ed.mobile-drawers .ed-drawer-tab.alert .ed-arrow { color: #fff6ea; }
-.ed.mobile-drawers .ed-drawer-tab.fresh {
-  box-shadow: 0 0 12px rgba(255, 212, 92, .85), 0 3px 10px rgba(0, 0, 0, .45);
+.ed.mobile-drawers > .ed-cat .ed-tab, .ed.mobile-drawers > .ed-cat .ed-tab.on {
+  flex-direction: row; justify-content: center; width: auto; padding: 3px 8px; border-width: 4px; margin: 0; gap: 5px;
 }
-@media (max-height: 460px) {
-  .ed.mobile-drawers .ed-drawer-tab { min-height: 60px; width: 28px; top: 42%; }
-  .ed.mobile-drawers .ed-dock { padding: 2px 4px; }
+.ed.mobile-drawers .ed-cat .ed-tab .nm { writing-mode: horizontal-tb; font-size: 14px; letter-spacing: 0; white-space: nowrap; }
+.ed.mobile-drawers .ed-cat .ed-tab i { width: 7px; height: 7px; }
+.ed.mobile-drawers .ed-cat .pm-tab { flex: 1 0 auto; padding-inline: 7px; }
+@media (orientation: landscape) {
+  .ed.mobile-drawers {
+    --tools-w: clamp(78px,12vw,110px); --exit-w: clamp(94px,15vw,144px);
+    grid-template-columns: var(--tools-w) minmax(0,1fr) var(--exit-w);
+    grid-template-rows: minmax(0,1fr) 48px auto;
+    padding-block: 2px max(3px,var(--edge-b)); gap: 4px;
+  }
+  .ed.mobile-drawers .ed-stage, .ed.mobile-drawers .ed-stage:has(.ed-view:not(:empty)) {
+    grid-area: 1/1/3/-1; padding: 4px calc(var(--exit-w) + 6px) 4px calc(var(--tools-w) + 6px);
+  }
+  .ed.mobile-drawers .ed-view {
+    inset: 0 auto 52px 0; width: var(--tools-w); flex-direction: column; align-items: stretch;
+    overflow: hidden auto; touch-action: pan-y;
+  }
+  .ed.mobile-drawers .ed-view > :is(.btn,.ed-help,.px-sk-iron,.ed-lic-crest) {
+    padding-inline: 3px; min-width: 0; height: auto; font-size: 13px; white-space: normal; overflow-wrap: anywhere;
+  }
+  .ed.mobile-drawers .ed-view > :is(.bp-switch,.material-up) { flex-direction: column; gap: 1px; }
+  .ed.mobile-drawers .ed-drawer-tab:not(.open) { grid-row: 2; }
+  .ed.mobile-drawers .ed-drawer-tab-right:not(.open) { grid-column: 3; }
+  .ed.mobile-drawers .ed-exits, .ed.mobile-drawers .ed-exits:has(.ed-repair-button) {
+    position: relative; grid-area: 1/3/2/4; flex-direction: column; justify-content: flex-start; gap: 5px;
+    overflow: auto; min-height: 0; padding-block: 1px;
+  }
+  .ed.mobile-drawers .ed-exits :is(.ed-repair-button,.px-btn), .ed.mobile-drawers .ed-exits .ed-lever > .px-btn {
+    flex: none; min-width: 0; padding: 3px; font-size: 14px; overflow-wrap: anywhere;
+  }
+  .ed.mobile-drawers .ed-exits .ed-exit-warn { max-width: 100%; }
+  .ed.mobile-drawers .ed-dock > .dock-ctx { grid-area: 3/1/4/-1; max-height: min(25dvh,108px); gap: 4px; }
+  .ed.mobile-drawers .ed-dock .dock-ctx .acts { flex: 1 1 45%; }
+  .ed.mobile-drawers .ed-weapon-bar { top: 4px; max-width: calc(100% - var(--tools-w) - var(--exit-w) - 14px); }
 }
 
 /* ---- 极简开场文字转场（替代原五格漫画）---- */
@@ -3360,690 +3460,157 @@ body[data-screen=arena] .friendly-board { display: flex; flex-direction: column;
   .royal-invite-body { margin-right: 0; }
 }
 
-/* ---- 移动端战斗 HUD 极简化重做：全屏战场 + 去底色去厚框 + 最左无背景仪表 + 极简武器小方块 ---- */
-.bt.touchui {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  padding: 0;
-  gap: 0;
-  overflow: hidden;
-  background: #0b0e15;
-}
-.bt.touchui .bt-dash,
-.bt.touchui .bt-rail,
-.bt.touchui .dash-mid {
-  display: contents;
-}
-/* 去掉所有厚重铁皮底板、纸条边框与画布黑框 */
-.bt.touchui .bt-dash.px-sk,
-.bt.touchui .bt-dash.px-sk-iron {
-  border: 0 !important;
-  border-image: none !important;
-  background: none !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-}
-.bt.touchui canvas { border: 0; }
-.bt.touchui .bt-canvas-wrap {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 1;
-  padding: 0;
-  overflow: hidden;
-}
-/* 顶栏：只留倒计时牌与极简投影车名，去掉厚重压迫感 */
-.bt.touchui .bt-top {
-  top: max(4px, env(safe-area-inset-top));
-  left: max(8px, env(safe-area-inset-left));
-  right: max(54px, env(safe-area-inset-right));
-  z-index: 12;
-  align-items: center;
-}
-.bt.touchui .bt-plate {
-  background: none !important;
-  border: 0 !important;
-  border-image: none !important;
-  padding: 0 4px;
-  font-size: 12px;
-  color: rgba(242, 236, 222, .88);
-  text-shadow: 0 1px 3px #000, 1px 1px 0 #090b10;
-}
-/* 去掉多余的纸条说明框、警报灯和仪表小字（仅紧急警报以轻浮投影字闪现） */
-.bt.touchui .dash-lamps { display: none !important; }
-.bt.touchui .dash-fig span,
-.bt.touchui .dash-hp span,
-.bt.touchui .bt-aimhome span { display: none !important; }
-.bt.touchui .dash-note {
-  position: absolute;
-  top: max(44px, calc(env(safe-area-inset-top) + 40px));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 11;
-  max-width: min(72vw, 380px);
-  padding: 2px 8px;
-  border: 0 !important;
-  border-image: none !important;
-  background: none !important;
-  box-shadow: none !important;
-  pointer-events: none;
-  font: 700 12px/1.25 "Microsoft YaHei", sans-serif;
-  color: rgba(255, 240, 200, .92);
-  text-shadow: 0 1px 4px #000, 1px 1px 0 #090b10;
-}
-.bt.touchui .dash-note:not([data-k="alert"]):not([data-k="tut"]) {
-  display: none;
-}
-.bt.touchui .dash-note[data-k="alert"] {
-  color: #ff9c78;
-  font-size: 13px;
-}
-
-/* 最左边极简无背景仪表：轻贴左缘，不挡画面也不挡摇杆 */
-.bt.touchui .dash-car {
-  position: absolute;
-  left: max(6px, env(safe-area-inset-left));
-  bottom: max(116px, calc(env(safe-area-inset-bottom) + 112px));
-  z-index: 7;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 0;
-  background: none;
-  border: 0;
-  pointer-events: none;
-  zoom: .74;
-  opacity: .86;
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .75));
-}
-.bt.touchui .dash-hull {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-.bt.touchui .dash-hp { gap: 0; }
-.bt.touchui .dash-route {
-  position: absolute;
-  left: max(6px, env(safe-area-inset-left));
-  top: max(40px, calc(env(safe-area-inset-top) + 36px));
-  z-index: 7;
-  zoom: .72;
-  opacity: .85;
-  pointer-events: none;
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .75));
-}
-
-/* 几个极简无厚框小方块：武器组一字排开浮在底边正中 */
-.bt.touchui .dash-keys {
-  position: absolute;
-  left: 50%;
-  bottom: max(8px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 10;
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: auto;
-  max-width: calc(100vw - 236px);
-  padding: 0;
-  background: none;
-  border: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.bt.touchui .dash-keys::-webkit-scrollbar { display: none; }
-.bt.touchui .dash-key {
-  flex: none;
-  width: 46px;
-  min-width: 42px;
-  height: 40px;
-  min-height: 40px;
-  padding: 2px 3px 5px;
-  border: 1.5px solid rgba(232, 210, 165, .36) !important;
-  border-image: none !important;
-  border-radius: 5px;
-  background: rgba(10, 14, 22, .34);
-  box-shadow: none;
-  color: rgba(242, 236, 222, .9);
-  text-shadow: 0 1px 2px #000;
-  transition: border-color .12s ease, background-color .12s ease, transform .1s ease;
-}
-.bt.touchui .dash-key .px-n { display: none; }
-.bt.touchui .dash-key .t {
-  padding-top: 0;
-  font: 700 10.5px/1.1 "Microsoft YaHei", sans-serif;
-  max-width: 100%;
-  max-height: 2.2em;
-}
-.bt.touchui .dash-key .c {
-  right: 2px;
-  top: 1px;
-  font: 700 10px/1 monospace;
-  color: #ffe29a;
-}
-.bt.touchui .dash-key .rl {
-  left: 3px;
-  right: 3px;
-  bottom: 2px;
-  height: 3px;
-  border-radius: 2px;
-  background: rgba(0, 0, 0, .5);
-}
-.bt.touchui .dash-key.on {
-  border-color: #ffd975 !important;
-  background: rgba(238, 186, 74, .26);
-  color: #fff8de;
-  text-shadow: 0 1px 3px #000;
-  transform: translateY(-1px);
-}
-.bt.touchui .dash-key.off {
-  border-color: rgba(140, 150, 168, .22) !important;
-  background: rgba(10, 14, 22, .2);
-  color: rgba(168, 176, 190, .55);
-}
-.bt.touchui .dash-key.lost {
-  border-color: rgba(224, 96, 72, .3) !important;
-  background: rgba(24, 12, 12, .25);
-  opacity: .55;
-}
-.bt.touchui .dash-loss {
-  position: absolute;
-  left: 50%;
-  bottom: max(54px, calc(env(safe-area-inset-bottom) + 50px));
-  transform: translateX(-50%);
-  z-index: 10;
-  min-height: 0;
-  padding: 2px 8px;
-  background: rgba(14, 18, 26, .48);
-  box-shadow: none;
-  border-radius: 4px;
-  font-size: 12px;
-}
-
-/* 右上角极简透边功能键（泄压 / 撤退）：去厚铁皮框，不占底部视觉 */
-.bt.touchui .dash-act {
-  position: absolute;
-  top: max(54px, calc(env(safe-area-inset-top) + 36px));
-  right: max(8px, env(safe-area-inset-right));
-  max-width: calc(100% - 16px);
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  z-index: 10;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 5px;
-  background: none;
-  border: 0;
-}
-.bt.touchui .dash-act .px-btn {
-  min-height: 28px;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid rgba(232, 210, 165, .38) !important;
-  border-image: none !important;
-  border-radius: 4px;
-  background: rgba(10, 14, 22, .32) !important;
-  box-shadow: none !important;
-  color: rgba(244, 236, 218, .92) !important;
-  font: 700 11.5px/1 "Microsoft YaHei", sans-serif;
-  text-shadow: 0 1px 2px #000;
-  white-space: nowrap;
-}
-.bt.touchui .dash-act .px-btn .px-spin { display: none; }
-.bt.touchui .dash-vent .urgent {
-  border-color: #ff9d47 !important;
-  background: rgba(226, 92, 34, .42) !important;
-  outline: 0;
-  box-shadow: 0 0 10px rgba(255, 118, 42, .65) !important;
-}
-
-/* 左右半透明触控圆圈：轻盈浮在左下 / 右下角 */
-.bt.touchui .bt-stick {
-  position: absolute;
-  left: max(10px, env(safe-area-inset-left));
-  bottom: max(8px, env(safe-area-inset-bottom));
-  z-index: 9;
-  margin: 0;
-  width: 96px;
-  height: 96px;
-  opacity: .56;
-}
-.bt.touchui .bt-stick.on { opacity: .9; }
-.bt.touchui .bt-stick > canvas { width: 96px !important; height: 96px !important; }
-.bt.touchui .bt-stick > .bt-knob { left: 26px; top: 26px; width: 44px !important; height: 44px !important; }
-.bt.touchui .bt-aimhome {
-  position: absolute;
-  right: max(12px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
-  z-index: 8;
-  margin: 0;
-  gap: 0;
-}
-.bt.touchui .bt-aimhome i { width: 84px; height: 84px; }
-
-/* 矮横屏微调：最左仪表更紧凑，确保与左摇杆永不重叠 */
-@media (orientation: landscape) and (max-height: 410px) {
-  .bt.touchui .dash-car {
-    bottom: max(106px, calc(env(safe-area-inset-bottom) + 102px));
-    zoom: .64;
-  }
-  .bt.touchui .bt-stick { width: 86px; height: 86px; }
-  .bt.touchui .bt-stick > canvas { width: 86px !important; height: 86px !important; }
-  .bt.touchui .bt-stick > .bt-knob { left: 23px; top: 23px; width: 40px !important; height: 40px !important; }
-  .bt.touchui .dash-key { width: 42px; min-width: 38px; height: 36px; min-height: 36px; }
-}
-
-/* 竖屏极简布局：顶部沉浸战场 + 中下方无底色单行（最左仪表 + 右侧几个武器小方块）+ 底部双摇杆 */
-@media (orientation: portrait) {
-  .bt.touchui {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-    height: 100dvh;
-    overflow: hidden;
-    padding: 0;
-  }
-  .bt.touchui .bt-canvas-wrap {
-    position: relative;
-    inset: auto;
-    flex: none;
-    width: 100%;
-    height: auto;
-    overflow: visible;
-    z-index: 2;
-  }
-  .bt.touchui:not(.bt-film) .bt-stage { padding-top: 0; }
-  .bt.touchui .bt-top { top: max(4px, env(safe-area-inset-top)); }
-  .bt.touchui .dash-car {
-    position: absolute;
-    left: max(8px, env(safe-area-inset-left));
-    bottom: max(130px, calc(env(safe-area-inset-bottom) + 124px));
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 6px;
-    zoom: .74;
-    opacity: .9;
-  }
-  .bt.touchui .dash-keys {
-    position: absolute;
-    left: auto;
-    right: max(8px, env(safe-area-inset-right));
-    bottom: max(130px, calc(env(safe-area-inset-bottom) + 124px));
-    transform: none;
-    max-width: calc(100vw - 138px);
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 5px;
-  }
-  .bt.touchui .dash-key {
-    width: 46px;
-    min-width: 44px;
-    height: 40px;
-    min-height: 40px;
-  }
-  .bt.touchui .bt-detail {
-    display: block;
-    position: relative;
-    flex: 1 1 auto;
-    width: 100%;
-    min-height: 0;
-    pointer-events: none;
-  }
-  .bt.touchui .bt-stick {
-    left: max(14px, env(safe-area-inset-left));
-    bottom: max(16px, env(safe-area-inset-bottom));
-  }
-  .bt.touchui .bt-aimhome {
-    right: max(16px, env(safe-area-inset-right));
-    bottom: max(18px, env(safe-area-inset-bottom));
-  }
-}
-
 /* ---- 全页面移动端 UI/UX 极简重构套件（P0 出战 / P1 结算 / P2 车间收尾 / P3 战斗微调 / P4 院子竖屏）---- */
 /* P2-a: 车体图鉴 2/4/6/8 大格底盘宽度徽章 */
 .hull-chip.hc-chassis { background: #262e1e; border-color: #7c9a4e; color: #d8f2ae; }
 
-/* P2-b: 车间移动端进一步解放蓝图主体（去厚框底栏与浮层工具条 + 右抽屉顶部瘦身） */
-@media (max-width: 1100px), (pointer: coarse) {
-  body[data-screen="garage"] #side {
-    min-height: 32px;
-    padding: 2px 6px;
-    gap: 6px;
-    font-size: 12px;
-  }
-  .ed.mobile-drawers .ed-stage {
-    padding: 2px;
-    border: 0 !important;
-    border-image: none !important;
-  }
-  .ed.mobile-drawers .ed-stage:has(.ed-view:not(:empty)) {
-    padding-top: 2px;
-  }
-  .ed.mobile-drawers .ed-view {
-    position: absolute;
-    top: 4px;
-    left: 4px;
-    right: 4px;
-    z-index: 12;
-    justify-content: flex-start;
-    gap: 4px;
-    pointer-events: none;
-  }
-  .ed.mobile-drawers .ed-view > * {
-    pointer-events: auto;
-  }
-  .ed.mobile-drawers .ed-view .btn,
-  .ed.mobile-drawers .ed-view > .px-sk-iron {
-    height: 30px;
-    min-height: 30px;
-    padding: 0 7px;
-    border: 1.5px solid rgba(226, 198, 134, .45) !important;
-    border-image: none !important;
-    border-radius: 4px;
-    background: rgba(14, 20, 30, .64) !important;
-    box-shadow: none !important;
-    color: #f4e6c4 !important;
-    font-size: 11.5px;
-    flex-direction: row;
-    gap: 4px;
-  }
-  .ed.mobile-drawers .ed-view > .px-sk-iron > .px-sk-paper {
-    border: 0 !important;
-    border-image: none !important;
-    background: none !important;
-    color: #f4e6c4 !important;
-    padding: 0 4px;
-  }
-  /* 未选中任何模块时，去掉底部厚铁皮工单框，改为极简悬浮底条，把 100% 视野还给蓝图 */
-  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) {
-    position: absolute;
-    left: 6px;
-    right: 6px;
-    bottom: max(4px, env(safe-area-inset-bottom));
-    z-index: 14;
-    padding: 0;
-    border: 0 !important;
-    border-image: none !important;
-    background: none !important;
-    box-shadow: none !important;
-    pointer-events: none;
-  }
-  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) .ed-exits {
-    pointer-events: auto;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) .ed-lever {
-    border: 0;
-    padding: 0;
-    gap: 6px;
-  }
-  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) .px-btn,
-  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) .ed-repair-button {
-    min-height: 34px;
-    padding: 2px 10px;
-    border: 1.5px solid rgba(232, 198, 124, .58) !important;
-    border-image: none !important;
-    border-radius: 5px;
-    background: rgba(20, 24, 34, .76) !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, .45) !important;
-    color: #ffe9b3 !important;
-  }
-  .ed.mobile-drawers .ed-dock:has(> .dock-ctx:empty) .ed-lever .px-btn:last-child {
-    border-color: #f0be59 !important;
-    background: linear-gradient(180deg, rgba(164, 96, 28, .92) 0%, rgba(114, 58, 16, .95) 100%) !important;
-    color: #fff6dc !important;
-  }
-  .ed.mobile-drawers > .ed-cat .panel-tools {
-    padding: 4px 6px;
-    gap: 4px;
-  }
-  .ed.mobile-drawers > .ed-cat .panel-tools .panel-row {
-    gap: 4px;
-    flex-wrap: nowrap;
-  }
-  .ed.mobile-drawers > .ed-cat .panel-tools .btn.small {
-    padding: 3px 6px;
-    font-size: 11.5px;
-    min-height: 28px;
-  }
+/* 手机黑板。独立于 1280×720 院子舞台，不缩放按钮和文字。头尾按内容占位，只有中间能滚动。 */
+.home-stage.mobile-board-stage {
+  transform: none !important; isolation: isolate; width: 100%; height: 100%;
 }
-
-/* P0: 出战页移动端极简重构（顶部横滑赛事胶囊 + 折叠对手抽屉 + 赌博轻浮层 + 底部固定一键开战） */
-.yard-board.mobile-arena-frame {
-  left: 0 !important;
-  top: 42px !important;
-  width: 100% !important;
-  height: calc(100% - 42px) !important;
-  display: flex;
-  flex-direction: column;
+body[data-screen="arena"] .yard-board.mobile-arena-frame {
+  inset: 0; width: 100%; height: 100%; padding: var(--edge-t) var(--edge-r) var(--edge-b) var(--edge-l);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0,1fr) auto;
+  background: #171b23;
 }
-.yard-board.mobile-arena-frame > .yb-face {
-  position: relative;
-  inset: auto;
-  flex: 1 1 auto;
-  min-height: 0;
-  border-width: 4px;
+.mobile-arena-frame > canvas { display: none; }
+.mobile-arena-frame > .yb-face {
+  position: relative; inset: auto; grid-area: 3 / 1 / 4 / -1; min-width: 0; min-height: 0; border-width: 4px;
 }
-.yard-board.mobile-arena-frame > canvas { display: none; }
-/* 顶部横滑赛事胶囊条（释放原本左侧 66px 竖条！） */
+.mobile-arena-frame > .arena-tools {
+  position: static; grid-area: 1 / 1 / 2 / -1; justify-content: end; min-width: 0;
+  gap: 6px; padding: 3px 6px; z-index: auto;
+}
+.mobile-arena-frame .arena-wallet { min-width: 0; margin-right: auto; }
+.mobile-arena-frame .arena-wallet .arena-bank-btn {
+  min-height: var(--tap); white-space: normal; overflow-wrap: anywhere; line-height: 1.2;
+}
+.mobile-arena-frame .arena-tools .px-btn { flex: none; min-height: var(--tap); min-width: var(--tap); }
 .yard-board.mobile-arena-frame .ch-tabs {
-  position: static;
-  order: -1;
-  width: 100%;
-  height: auto;
-  top: auto;
-  bottom: auto;
-  right: auto;
-  display: flex;
-  flex-flow: row nowrap;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 8px;
-  box-sizing: border-box;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  background: rgba(16, 22, 24, .92);
-  border-bottom: 1.5px solid #6e5834;
+  position: relative; inset: auto; grid-area: 2 / 1 / 3 / -1; width: auto; min-width: 0;
+  display: flex; flex-flow: row nowrap; align-items: center; gap: 5px; padding: 3px 6px;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x;
 }
-.yard-board.mobile-arena-frame .ch-tabs::-webkit-scrollbar { display: none; }
 .yard-board.mobile-arena-frame .ch-tabs .ch-tab,
 html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
-  width: auto !important;
-  min-height: 32px !important;
-  height: 32px;
-  margin: 0 !important;
-  padding: 0 10px !important;
-  flex-direction: row !important;
-  gap: 5px;
-  border: 1.5px solid #7d6741 !important;
-  border-radius: 16px !important;
-  font: 700 12.5px/1 "Microsoft YaHei", sans-serif !important;
-  white-space: nowrap;
-  box-shadow: none !important;
+  width: auto; flex: 1 0 auto; min-height: var(--tap); margin: 0; padding: 4px 12px;
+  flex-direction: row; gap: 6px; border: 2px solid #907449; border-radius: 2px;
+  font: 700 14px/1.1 "Microsoft YaHei", sans-serif; white-space: nowrap;
 }
-.yard-board.mobile-arena-frame .ch-tabs .ch-tab canvas {
-  width: 16px !important;
-  max-width: 16px !important;
-  height: 16px !important;
+.yard-board.mobile-arena-frame .ch-tab.on { border-color: #ffe097; }
+.yard-board.mobile-arena-frame .ch-tabs .ch-tab canvas { width: 21px !important; max-width: 21px; height: auto !important; }
+
+/* 竖屏先选签，纸面为实车留出空间。海报内的任务和奖励随整张纸滚动。 */
+body[data-screen="arena"] .yb-in.mobile-arena {
+  display: flex; flex-direction: column; height: 100%; min-height: 0;
+  padding: 8px; gap: 9px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
 }
-/* 移动端出战主容器：主体滚动 + 底部固定单行操作栏 */
-.yb-in.mobile-arena {
-  display: flex !important;
-  flex-direction: column !important;
-  height: 100%;
-  padding: 6px 8px 62px !important;
-  gap: 6px !important;
-  overflow-y: auto !important;
-  -webkit-overflow-scrolling: touch;
-  box-sizing: border-box;
+.mobile-arena :is(.ar-garage,.driver-mutter,.ar-side:empty) { display: none; }
+body[data-screen="arena"] .mobile-arena .ar-chalk {
+  flex: none; max-height: none; padding: 0; overflow: visible;
 }
-.yb-in.mobile-arena .ar-garage,
-.yb-in.mobile-arena .driver-mutter {
-  display: none !important;
-}
-.yb-in.mobile-arena .ar-chalk {
-  flex: none !important;
-  max-height: none !important;
-  padding: 0 !important;
-  overflow: visible !important;
-}
-/* 商业赛 3 档对手横向并排小卡 */
+.mobile-arena .ar-chalk:not([data-page-key="route-chalk"]):not(:has(.m-opp-toggle, .offer-row, .challenge-complete-wrap)) { display: none; }
+.mobile-arena .free-sel { min-height: var(--tap); font-size: 16px; }
 .yb-in.mobile-arena.commercial-board .ch-list {
-  display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px !important;
-  overflow: visible !important;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; overflow: visible;
 }
-.yb-in.mobile-arena.commercial-board .ch-list .challenge-row { grid-column: 1 / -1; }
 .yb-in.mobile-arena.commercial-board .offer-row {
-  display: flex !important;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 0 !important;
-  padding: 5px 4px !important;
-  gap: 2px !important;
-  border: 1.5px solid rgba(232, 214, 172, .25) !important;
-  border-radius: 5px;
-  background: rgba(16, 22, 24, .58);
-  text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  min-height: var(--tap); padding: 6px 3px; gap: 3px; border: 2px solid #a88c575c;
+  border-radius: 2px; background: #10191896; text-align: center;
 }
-.yb-in.mobile-arena.commercial-board .offer-row.on {
-  border-color: #f3ca6c !important;
-  background: rgba(236, 190, 88, .18);
+.yb-in.mobile-arena .offer-row.on {
+  border-color: #f3ca6c; background: #ecbe582e; box-shadow: inset 0 -3px #dfa333;
 }
-.yb-in.mobile-arena.commercial-board .offer-tier {
-  font-size: 12px !important;
-  line-height: 1.15 !important;
-}
-.yb-in.mobile-arena.commercial-board .offer-tier > span {
-  display: none !important;
-}
-.yb-in.mobile-arena.commercial-board .offer-car canvas {
-  max-height: 36px !important;
-}
-.yb-in.mobile-arena.commercial-board .offer-pay {
-  font-size: 12.5px !important;
-  justify-content: center;
-}
-/* 非商业赛：默认只显示当前对手紧凑条，点击展开名单抽屉 */
+.mobile-arena .offer-tier { font-size: 14px; line-height: 1.15; white-space: normal; }
+.mobile-arena .offer-tier > span { display: none; }
+.mobile-arena .offer-car canvas { max-height: clamp(38px, 7dvh, 64px); }
+.mobile-arena .offer-pay { font-size: 14px; justify-content: center; }
+.mobile-arena .offer-pay canvas { width: 17px !important; }
+.mobile-arena .ch-row { min-height: var(--tap); }
 .m-opp-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 10px;
-  border: 1.5px solid #8c7246;
-  border-radius: 5px;
-  background: rgba(20, 28, 28, .85);
-  color: #f6e7c2;
-  font: 700 13px/1.2 "Microsoft YaHei", sans-serif;
-  cursor: pointer;
+  flex: none; width: 100%; min-height: var(--tap); display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 7px 10px; border: 2px solid #8c7246; border-radius: 2px; background: #141c1cd9;
+  color: #f6e7c2; font: 700 14px/1.2 "Microsoft YaHei", sans-serif; cursor: pointer;
 }
-.m-opp-toggle .m-opp-cur {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.m-opp-toggle .m-opp-cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-opp-toggle .m-opp-btn { flex: none; color: #ffd97a; }
+.mobile-arena:not(.commercial-board):not(.mobile-list-open) .ar-chalk .ar-challenge-list { display: none; }
+.mobile-arena.mobile-list-open .ar-chalk .ch-list {
+  display: grid; max-height: 42dvh; overflow-y: auto; margin-top: 4px; padding: 4px;
+  border: 1px solid #6b5635; background: #0e1416f0; overscroll-behavior: contain;
 }
-.m-opp-toggle .m-opp-btn {
-  flex: none;
-  color: #ffd97a;
-  font-size: 12px;
+body[data-screen="arena"] .mobile-arena .ar-mid {
+  flex: 1 0 auto; min-width: 0; padding: 0; overflow: visible; gap: 6px; zoom: 1;
 }
-.yb-in.mobile-arena:not(.commercial-board):not(.mobile-list-open) .ar-chalk .ch-list {
-  display: none !important;
+.mobile-arena .ar-mid .ar-poster { flex: none; margin-block: auto; padding: 12px 10px; overflow: visible; }
+.mobile-arena .ar-poster .challenge-versus { grid-template-columns: minmax(0,1fr) 58px minmax(0,1fr); margin: 10px 0; flex: none; }
+.mobile-arena .ar-poster .challenge-car .machine { height: clamp(88px, 19dvh, 196px); flex: none; }
+.mobile-arena .ar-poster .challenge-car .machine canvas { width: 100% !important; height: 100% !important; object-fit: contain; }
+.mobile-arena .ar-poster .challenge-car .nm { zoom: 1; }
+.mobile-arena .ar-poster .challenge-versus > :nth-child(2) { zoom: .76; }
+.mobile-arena .ar-poster .challenge-title { font-size: 22px; }
+.mobile-arena .ar-side { flex: none; padding: 0; margin: 0; }
+.mobile-arena.friendly-board .blind-draw { margin: auto; }
+.m-arena-warn { padding: 6px 8px; background: #942416d1; color: #ffe8d6; font-size: 13px; text-align: center; }
+
+/* 横屏把可选赛签与对阵海报并排。仅有一个对手的比赛不预占左列。 */
+@media (min-width: 500px) and (orientation: landscape) {
+  .mobile-arena-frame > .arena-tools { grid-column: 2; }
+  .yard-board.mobile-arena-frame .ch-tabs { grid-area: 1 / 1 / 2 / 2; }
+  .mobile-arena-frame .arena-wallet { max-width: 29vw; }
+  body[data-screen="arena"] .mobile-arena:is(.commercial-board,:has(.m-opp-toggle)) {
+    display: grid; grid-template-columns: clamp(184px, 30%, 300px) minmax(0,1fr); grid-template-rows: minmax(0,1fr);
+    align-content: stretch; padding-block: 6px;
+  }
+  body[data-screen="arena"] .mobile-arena:is(.commercial-board,:has(.m-opp-toggle)) .ar-chalk {
+    grid-area: 1 / 1; overflow: auto; min-height: 0;
+  }
+  body[data-screen="arena"] .mobile-arena:is(.commercial-board,:has(.m-opp-toggle)) .ar-mid {
+    grid-area: 1 / 2; min-height: 0; align-self: stretch; overflow-y: auto; overflow-x: hidden;
+  }
+  .yb-in.mobile-arena.commercial-board .ch-list { grid-template-columns: 1fr; flex: 1 0 auto; align-content: stretch; }
+  .yb-in.mobile-arena.commercial-board .offer-row {
+    display: grid; grid-template-columns: minmax(0,1fr) 25% auto; padding: 4px; min-height: 58px;
+  }
+  .mobile-arena .offer-car canvas { max-height: 44px; }
+  .mobile-arena .offer-pay { gap: 2px; }
+  .mobile-arena .offer-tier { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+  /* 英文档次名较长，窄屏把赏金移到名称下，剪影仍单独占右列。 */
+  .yb-in.mobile-arena.commercial-board .offer-row:lang(en) {
+    grid-template-columns: minmax(0,1fr) 28%; grid-template-rows: auto auto; gap: 1px 4px;
+  }
+  .mobile-arena .offer-row:lang(en) .offer-car { grid-area: 1 / 2 / 3 / 3; }
+  .mobile-arena .offer-row:lang(en) .offer-pay { grid-area: 2 / 1; }
+  .mobile-arena .m-opp-toggle { flex-wrap: wrap; justify-content: center; gap: 4px 10px; }
+  .mobile-arena.mobile-list-open .ar-chalk .ch-list { max-height: none; }
+  .mobile-arena .ar-mid .ar-poster { padding: 4px 8px; }
+  .mobile-arena .ar-poster .challenge-car .machine { height: clamp(72px, 21dvh, 176px); }
+  .mobile-arena .ar-poster .challenge-versus { margin: 2px 0; }
+  .mobile-arena .ar-poster .challenge-title { font-size: 18px; }
+  .mobile-arena .ar-poster .ar-kick { margin: 0; }
+  .mobile-arena .ar-poster .ar-prize { margin-block: 2px; padding-top: 2px; }
 }
-.yb-in.mobile-arena.mobile-list-open .ar-chalk .ch-list {
-  display: grid !important;
-  max-height: 44dvh;
-  overflow-y: auto !important;
-  margin-top: 4px;
-  padding: 4px;
-  border: 1px solid #6b5635;
-  border-radius: 5px;
-  background: rgba(14, 20, 22, .94);
-}
-.yb-in.mobile-arena .ar-mid {
-  flex: 1 0 auto;
-  padding-top: 0 !important;
-  gap: 6px !important;
-}
-.yb-in.mobile-arena .ar-side {
-  flex: none;
-  padding: 0 !important;
-  margin: 0 !important;
-}
-.m-arena-warn {
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: rgba(148, 36, 22, .82);
-  color: #ffe8d6;
-  font: 700 12px/1.3 "Microsoft YaHei", sans-serif;
-  text-align: center;
-}
-/* 底部固定极简单行操作条：← 车间 | 🎲 押注 | 🔧 修车 | ⚔ 开战 */
 .m-arena-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 65;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-  background: rgba(14, 18, 22, .92);
-  border-top: 1.5px solid #8a6d3d;
-  backdrop-filter: blur(4px);
+  grid-area: 4 / 1 / 5 / -1; display: flex; align-items: stretch; gap: 6px; padding: 6px 8px;
+  border-top: 2px solid #8a6d3d; background: linear-gradient(#262c37,#14171f);
 }
 .m-bar-btn {
-  height: 40px;
-  padding: 0 10px;
-  border: 1.5px solid #7d6640;
-  border-radius: 6px;
-  background: #232830;
-  color: #f3e4c2;
-  font: 700 13px/1 "Microsoft YaHei", sans-serif;
-  white-space: nowrap;
-  cursor: pointer;
-  flex: 0 1 auto;
+  min-height: 50px; min-width: var(--tap); padding: 4px 9px; border: 2px solid #736044; border-radius: 2px;
+  color: #f3e4c2; background: #2c343e; box-shadow: inset 0 2px #ffffff18, inset 0 -3px #0c111966;
+  font: 700 14px/1.2 "Microsoft YaHei", sans-serif; cursor: pointer; overflow-wrap: anywhere;
 }
-.m-bar-btn.m-bet-btn.lit {
-  border-color: #7cc982;
-  background: #1f3c26;
-  color: #dcffe0;
-}
-.m-bar-btn.m-repair-btn {
-  border-color: #d4893e;
-  background: #3d2614;
-  color: #ffe0a8;
-}
+.m-bar-btn.m-bet-btn.lit { border-color: #7cc982; background: #1f3c26; color: #dcffe0; }
+.m-bar-btn.m-repair-btn { border-color: #d4893e; background: #3d2614; color: #ffe0a8; }
 .m-bar-btn.m-fight-btn {
-  flex: 1 1 auto;
-  border-color: #f4c45c;
-  background: linear-gradient(180deg, #b85b22 0%, #873712 100%);
-  color: #fff8e2;
-  font-size: 15px;
-  letter-spacing: .06em;
-  box-shadow: inset 0 1px 0 rgba(255, 232, 175, .35);
+  flex: 2 1 auto; min-width: 24%; border-color: #ffe4a4; background: linear-gradient(#f2c967,#c68924);
+  color: #301e0a; font-size: 17px; letter-spacing: .04em; box-shadow: inset 0 2px #fff0ae, inset 0 -4px #71401680;
 }
-.m-bar-btn.m-fight-btn.is-disabled {
-  opacity: .55;
-  filter: grayscale(.5);
+.m-bar-btn.m-fight-btn.is-disabled { opacity: .55; filter: grayscale(.5); }
+.m-bar-btn:active, .m-opp-toggle:active { filter: brightness(1.2); box-shadow: inset 0 3px #0a0e1470; }
+@media (max-width: 440px) {
+  .m-arena-bar:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1.4fr 1fr 1.16fr; gap: 4px; padding-inline: 4px; }
+  .m-arena-bar .m-bar-btn { padding-inline: 5px; }
 }
 /* 赌博轻浮筹码面板（点空白秒关，点筹码一步押注） */
 .m-bet-backdrop {
@@ -4054,7 +3621,7 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 10px 10px max(58px, calc(env(safe-area-inset-bottom) + 56px));
+  padding: max(6px,var(--edge-t)) max(10px,var(--edge-r)) calc(var(--edge-b) + 58px) max(10px,var(--edge-l));
   box-sizing: border-box;
 }
 .m-bet-pop {
@@ -4086,8 +3653,9 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
   color: #ffe08a;
 }
 .m-bet-x {
-  width: 28px;
-  height: 28px;
+  width: var(--tap);
+  height: var(--tap);
+  flex: none;
   border: 1px solid #6b8562;
   border-radius: 4px;
   background: #233828;
@@ -4107,6 +3675,8 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
   gap: 2px;
   padding: 8px 4px;
   border: 1.5px solid #82ab72;
@@ -4145,17 +3715,6 @@ html[lang^="en"] .yard-board.mobile-arena-frame .ch-tabs .ch-tab {
   margin-bottom: 6px;
   border-bottom: 1px dashed #a88d58;
   padding-bottom: 5px;
-}
-
-/* P3: 战斗页移动端单武器自动隐藏小方块 + 竖屏瞄准镜防重叠 */
-.bt.touchui .dash-keys:not(:has(.dash-key:not(.empty) ~ .dash-key:not(.empty))) {
-  display: none !important;
-}
-@media (orientation: portrait) {
-  .bt.touchui .bt-scope {
-    bottom: 178px;
-    height: clamp(0px, calc(100% - 190px), 210px);
-  }
 }
 
 /* P4: 院子主页手机竖屏底部极简快捷栏（仅竖屏主页显示） */
@@ -5420,6 +4979,16 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   height: 100%;
   gap: 6px;
 }
+/* 小屏保持五列技能的相对位置，缩短连线和留边，把中央面积留给指尖。 */
+.ed.mobile-drawers .utree-tab { min-height: var(--tap); padding: 5px 3px; gap: 4px; }
+.ed.mobile-drawers .utree-radial-hint, .ed.mobile-drawers .mat-shop-guide { color: #5a4022; font-size: 12px; }
+.ed.mobile-drawers .utree-radial-board { padding: 2px; background-color: #30251c; }
+.ed.mobile-drawers .utree-radial-svg { inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); }
+.ed.mobile-drawers .utree-radial-grid { gap: 3px; }
+.ed.mobile-drawers .utree-hex:disabled { pointer-events: none; }
+body:has(.ed.mobile-drawers) .utree-tip {
+  z-index: 88; padding: 8px 10px; gap: 4px; max-height: calc(100dvh - 20px);
+}
 .utree-hex-slot {
   display: flex;
   align-items: center;
@@ -6389,37 +5958,43 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
 .lic-letter-fly { max-width: calc(100vw - 16px); box-sizing: border-box; }
 .sd-panel { max-height: calc(100vh - 24px); max-height: calc(100dvh - 16px); }
 
-@media (max-height: 560px), (max-width: 780px) {
+@media (max-height: 560px), (max-width: 780px), (pointer: coarse) {
   /* 全站 #modal 矮屏适配：保证头栏关闭键与底栏动作键永不出屏 */
-  #modal { padding: 6px; }
+  #modal, #modal:has(.salvage), .hull-stage-modal, .lic-cert-overlay {
+    padding: max(6px,var(--edge-t)) max(6px,var(--edge-r)) max(6px,var(--edge-b)) max(6px,var(--edge-l));
+  }
   #modal > .panel,
-  #modal > .panel.dialog { max-height: calc(100dvh - 12px); }
+  #modal > .panel.dialog, #modal.battle-report > .panel.dialog, #modal > .panel.dialog:has(.salvage) { max-height: 100%; }
   #modal .panel-head { padding: 6px 10px; gap: 6px; }
   #modal .panel-head h2 { font-size: 14px; }
   #modal .panel-body { padding: 8px 10px; }
+  #modal .panel-head button, #modal .dialog-actions .btn, .hsm-head button, .hsm-foot .btn,
+  .lic-cert-acts .btn, .lic-book-panel button { min-width: var(--tap); min-height: var(--tap); flex-shrink: 0; }
+  .settings-vol-row, .settings-mute-row, .settings-slider { min-height: var(--tap); }
+  .settings-vol-row { grid-template-columns: minmax(max-content, 76px) minmax(0, 1fr) 40px; gap: 6px; }
+  .settings-slider { margin: 0; touch-action: pan-y; }
+  .settings-mute-row input { width: 22px; height: 22px; }
   /* 多行操作不能挤没设置正文，最后一排按钮也应能滚入可点击区域。 */
-  #modal .dialog-actions {
+  #modal .dialog-actions, .hsm-foot {
     padding: 6px 10px; gap: 6px; flex-wrap: wrap; max-height: 38dvh;
     overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
   }
-  #modal .dialog-actions .btn { min-width: 0; max-width: 100%; white-space: normal; }
+  #modal .dialog-actions .btn, .hsm-foot .btn { max-width: 100%; white-space: normal; }
   .lic-letter-fly { right: 8px; }
 
   /* 车体详情大弹窗：移动端改全屏浮层，避免在狭小画布内被挤扁卡死 */
-  .hull-stage-modal { position: fixed; inset: 0; z-index: 1600; padding: 6px; }
+  .hull-stage-modal { position: fixed; inset: 0; z-index: 1600; }
   .hsm-head { padding: 6px 10px; gap: 6px; }
   .hsm-title h2 { font-size: 15px; }
   .hsm-body { padding: 8px 10px; }
   /* 预览改为纵排后让图纸和标准样式各占实际高度，滚动正文时两者不再相互覆盖。 */
   .hsm-main-grid { flex: none; }
   .hsm-map-pane, .hsm-right-col { min-height: auto; }
-  .hsm-foot { padding: 6px 10px; gap: 6px; flex-wrap: wrap; }
 
   /* 资格证颁授证书：手机横屏紧凑吸顶吸底，打开即见关闭键、火漆盖章键与收起键 */
-  .lic-cert-overlay { padding: 6px; }
   .lic-cert-paper {
     width: min(640px, 100%);
-    max-height: calc(100dvh - 12px);
+    max-height: 100%;
     padding: 10px 14px 10px;
   }
   .lic-cert-paper::before, .lic-cert-paper::after { display: none; }
@@ -6428,7 +6003,7 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   .lic-cert-titles small { font-size: 9.5px; }
   .lic-cert-titles h2 { font-size: 16px; margin: 1px 0; }
   .lic-seal-sub { font-size: 11px; }
-  .lic-cert-close { width: 36px; height: 36px; flex: none; font-size: 17px; }
+  .lic-cert-close { width: var(--tap); height: var(--tap); flex: none; font-size: 19px; }
   .lic-cert-body { padding: 8px 2px; }
   .lic-cert-oath { font-size: 12px; line-height: 1.45; margin-bottom: 8px; }
   .lic-cert-gifts { margin-bottom: 8px; }
@@ -6456,7 +6031,7 @@ html[lang^="en"] .panel-bottom-tabs { grid-template-columns: repeat(3, minmax(0,
   .lic-cert-acts { margin-top: 0; flex: none; }
 
   /* 资格证档案册：紧凑吸顶头栏 + 列表独立滚动 */
-  .lic-book-panel { max-height: calc(100dvh - 12px); padding: 10px 12px; }
+  .lic-book-panel { max-height: 100%; padding: 10px 12px; }
   .lic-book-hd { padding-bottom: 6px; }
   .lic-book-hd h3 { font-size: 14px; }
   .lic-book-hd small { display: none; }

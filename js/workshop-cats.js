@@ -5,9 +5,10 @@ window.SA = window.SA || {};
 SA.WorkshopCats = (() => {
   function create(root, ids, blocked, opts = {}) {
     // 手机横竖屏与车间小屏布局同步收小，绘制、触摸、落件避让与停留间距始终用同一比例。
-    let SCALE, RADIUS, BODY_X, BODY_TOP, SIDE, FOOT, HIT_TOP, GAP, MIN_Y;
+    let mobile, SCALE, RADIUS, BODY_X, BODY_TOP, SIDE, FOOT, HIT_TOP, GAP, MIN_Y;
     function sizeCats() {
-      SCALE = innerWidth <= 1100 ? 0.4 : 0.7;
+      mobile = opts.mobile?.() ?? innerWidth <= 1100;
+      SCALE = mobile ? 0.3 : 0.7;
       RADIUS = Math.round(39 * SCALE);
       BODY_X = 57 * SCALE; BODY_TOP = 99 * SCALE;
       SIDE = 78 * SCALE; FOOT = 24 * SCALE; HIT_TOP = 129 * SCALE; GAP = 165 * SCALE;
@@ -75,7 +76,7 @@ SA.WorkshopCats = (() => {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const layer = document.createElement('canvas'), ink = layer.getContext('2d');
     layer.setAttribute('aria-hidden', 'true');
-    // 猫画布与透明命中层独立置于车间最高层（低于全局弹窗 #modal 50），鼠标悬停或拎猫时完全隔离底层模块与按钮。
+    // 猫画布与透明命中层独立叠在蓝图上方，低于全局弹窗和移动端操作栏。
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:45;image-rendering:pixelated';
     root.append(layer);
     const cats = ids.slice(0, 3).map((id, i) => ({
@@ -89,7 +90,10 @@ SA.WorkshopCats = (() => {
     const inRect = (x, y, r, padX = SIDE, padTop = MIN_Y, padBot = FOOT) =>
       x + padX > r.left && x - padX < r.right && y + padBot > r.top && y - padTop < r.bottom;
     const coversForbidden = (x, y) => y < topSafeY || forbiddenAreas.some(r => inRect(x, y, r, SIDE * 0.9, MIN_Y, FOOT));
-    const coversText = (x, y) => coversForbidden(x, y) || protectedAreas.some(r => inRect(x, y, r, SIDE * 0.72, MIN_Y * 0.82, FOOT * 0.8));
+    // 移动端整个触摸框都要让开车辆与工具。路过这些区域时仍会画猫，但不接管点按。
+    const coversWork = (x, y) => mobile && (carParts.some(r => inRect(x, y, r)) || protectedAreas.some(r => inRect(x, y, r)));
+    const coversText = (x, y) => coversForbidden(x, y) || (mobile ? coversWork(x, y) :
+      protectedAreas.some(r => inRect(x, y, r, SIDE * 0.72, MIN_Y * 0.82, FOOT * 0.8)));
     let last = 0, nextPaw = performance.now() / 1000 + 3.5, nextLayout = 0, targets = [], paper = null, press = null, disposed = false;
     let visitor = null, lastButton = null, grab = null, hoveredCat = null, carParts = [];
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -102,6 +106,7 @@ SA.WorkshopCats = (() => {
     function catHitRect(cat) {
       if (!cat.visible || cat.thrown) return null;
       const hx = cat.drawX || cat.x, hy = cat.drawY || cat.y;
+      if (coversWork(hx, hy) && grab?.cat !== cat) return null;
       let l = hx - SIDE, r = hx + SIDE, tp = hy - HIT_TOP, bt = hy + FOOT;
       if (cat.peeking?.host?.isConnected) {
         const hr = cat.peeking.host.getBoundingClientRect();
@@ -249,7 +254,7 @@ SA.WorkshopCats = (() => {
       hit.pauseUntil = 0;
       SA.Audio?.meow?.(cats.indexOf(hit));
       grab = {
-        cat: hit, id: e.pointerId, startX: e.clientX, startY: e.clientY,
+        cat: hit, id: e.pointerId, touch: e.pointerType === 'touch', startX: e.clientX, startY: e.clientY,
         x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: now,
         vx: 0, vy: 0, downAt: now, lifted: false, captureEl,
       };
@@ -274,11 +279,23 @@ SA.WorkshopCats = (() => {
       }
       if (grab && (e.type === 'pointerdown' || e.type === 'wheel')) {
         stopEvent(e);
+        // 两指捏合优先于拎猫。此时画布已接管两根手指，不能在松手时再把猫扔出去。
+        if (mobile && grab.touch && e.pointerType === 'touch' && grab.id !== e.pointerId &&
+            !blocked() && opts.onTouchPair?.(grab, e)) {
+          grab = null;
+          hideHitBoxes();
+        }
         return;
       }
       if (e.type === 'pointerdown') {
         // 命中层上的点击交由对应 hitEl 自身处理，避免与 root 捕获阶段重复触发。
         if (hitEls.includes(e.target)) return;
+        // 手机上只认实际命中层，圆角外和更高层的工具按钮都归原控件。
+        // 第一指落到画布时立刻让开第二指，不等下一帧才隐藏。
+        if (mobile) {
+          if (e.pointerType === 'touch') hideHitBoxes();
+          return;
+        }
         if (e.button !== 0 || blocked() || isPartBusy() || grab) return;
         const hit = cats.find(cat => {
           const rect = catHitRect(cat);
@@ -372,7 +389,9 @@ SA.WorkshopCats = (() => {
       for (const el of document.querySelectorAll?.('[data-guide-money], .ed-help, .ed-lic-crest, .home-settings, .arena-tools') || []) {
         if (el.getClientRects().length) forbiddenAreas.push(el.getBoundingClientRect());
       }
-      protectedAreas = [...root.querySelectorAll('.panel-tools,.panel-bottom-tabs,.cat-head,.mrow,.ed-tabs,.ed-sheet-paper > *,.ed-exits button,.ed-exit-warn,.dock-ctx,.ed-landscape-panes,.ed-trial-quote,.ed-help')]
+      const protectedSelector = mobile ? '.ed-view,.ed-exits,.ed-drawer-tab,.dock-ctx,.ed-trial-quote,.ed-weapon-bar' :
+        '.panel-tools,.panel-bottom-tabs,.cat-head,.mrow,.ed-tabs,.ed-sheet-paper > *,.ed-exits button,.ed-exit-warn,.dock-ctx,.ed-landscape-panes,.ed-trial-quote,.ed-help';
+      protectedAreas = [...root.querySelectorAll(protectedSelector)]
         .filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect());
 
       const exit = root.querySelector('.ed-landscape-exit')?.getBoundingClientRect();
@@ -381,7 +400,7 @@ SA.WorkshopCats = (() => {
         if (spot.y < topSafeY || spot.y > innerHeight - FOOT) return;
         if (exit && spot.region === 'right' && spot.y > exit.top - 20 * SCALE) return;
         if (spot.kind !== 'peek' && coversText(spot.x, spot.y)) return;
-        if (spot.kind === 'peek' && coversForbidden(spot.x, spot.y)) return;
+        if (spot.kind === 'peek' && (coversForbidden(spot.x, spot.y) || coversWork(spot.x, spot.y))) return;
         targets.push(spot);
       };
 
@@ -422,8 +441,8 @@ SA.WorkshopCats = (() => {
           const cx = part.left + part.width / 2;
           const spots = [
             { x: cx, y: part.top - 2, edge: cx },                                   // 蹲在模块顶上
-            { x: part.left - SIDE * 0.62, y: part.bottom, edge: part.left },        // 蹲在模块左侧
-            { x: part.right + SIDE * 0.62, y: part.bottom, edge: part.right },      // 蹲在模块右侧
+            { x: part.left - SIDE * (mobile ? 1.3 : 0.62), y: part.bottom, edge: part.left },
+            { x: part.right + SIDE * (mobile ? 1.3 : 0.62), y: part.bottom, edge: part.right },
           ];
           const chosen = spots[Math.floor(Math.random() * spots.length)];
           pushSpot({ x: chosen.x, y: chosen.y, region: 'car', kind: 'carPart', edge: chosen.edge, partId: part.id });
@@ -572,7 +591,7 @@ SA.WorkshopCats = (() => {
 
     function choose(cat, t, fleeing = false, avoid = null) {
       const occupied = region => cats.filter(other => other !== cat && other.target?.region === region).length;
-      let choices = targets.filter(point => occupied(point.region) < 2 && (!fleeing || point.region !== 'paper') &&
+      let choices = targets.filter(point => !coversWork(point.x, point.y) && occupied(point.region) < 2 && (!fleeing || point.region !== 'paper') &&
         (!avoid || point.x + BODY_X <= avoid.x || point.x - BODY_X >= avoid.x + avoid.width || point.y <= avoid.y || point.y - BODY_TOP >= avoid.y + avoid.height) &&
         !crowded(cat, point));
       // 尽量挑一个与当前位置有距离的新点，鼓励满屏到处窜。
@@ -754,7 +773,7 @@ SA.WorkshopCats = (() => {
 
         let point = cat.target;
         if (point?.region === 'paper') point = project(point);
-        if (resized && point && crowded(cat, point)) point = null;
+        if (point && ((resized && crowded(cat, point)) || coversWork(point.x, point.y))) point = null;
         // 允许最多两只猫同时自由乱跑，车间充满生机。
         if (!point || (t >= cat.next && walkers() < 2)) {
           if (!choose(cat, t) && !point) cat.target = null;

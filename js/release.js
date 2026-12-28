@@ -13,4 +13,4 @@ const localPreview = typeof location !== 'undefined' && location.protocol === 'f
 SA.RELEASE = !localPreview;
 SA.LOCAL_PREVIEW = localPreview;
 SA.RELEASE_CHAPTERS = 6;
-SA.RELEASE_VERSION = '20261228-30';
+SA.RELEASE_VERSION = '20261228-31';

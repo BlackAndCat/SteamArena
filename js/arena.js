@@ -43,7 +43,8 @@ SA.Arena = (() => {
   };
   const saveMode = () => { try { localStorage.setItem('steam_arena_board_mode_v1', st.mode); } catch (e) { /* ignore */ } };
   const st = { mode: loadMode(), pick: {}, bet: null, listOpen: false, betOpen: false };
-  const mobileArena = () => typeof matchMedia === 'function' && (matchMedia('(max-width: 800px)').matches || (matchMedia('(pointer: coarse)').matches && innerWidth <= 960));
+  // 触摸屏的黑板、页签和操作栏始终用同一套坐标。宽度只决定内容并排还是上下排。
+  const mobileArena = () => typeof matchMedia === 'function' && (matchMedia('(max-width: 800px)').matches || matchMedia('(pointer: coarse)').matches);
   let root = null;
   // 每次拉下黑板只抽一次。切换签位、修车和重绘都保留这句话。
   let remaining = [], mutterKey;
@@ -115,6 +116,10 @@ SA.Arena = (() => {
     if (e.target.closest && e.target.closest('input, textarea, select, button, .vn, #sa-text-manager')) return;
     const thr = root.querySelector('.ar-go .px-thr');
     if (thr && thr.pull) { e.preventDefault(); thr.pull('r'); }
+    else if (mobileArena() && !root.querySelector('.m-bet-backdrop')) {
+      const fight = root.closest('.yard-board').querySelector('.m-fight-btn');
+      if (fight) { e.preventDefault(); fight.click(); }
+    }
   });
 
   // 这一场赢了能拿到的唯一件；claimed = 这个存档已经拿过。
@@ -139,7 +144,7 @@ SA.Arena = (() => {
   }
   const challengeMode = () => ['camp', 'qualifier', 'elite', 'commercial', 'friendly', 'free'].includes(st.mode);
   // 桌面挑战页统一采用精简目录与预览，教学锁定由 Guide 另外控制。
-  const desktopChallenge = () => challengeMode() && typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+  const desktopChallenge = () => challengeMode() && !mobileArena() && typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
   // ---------- 页面（界面重建 v3）：左黑板赛程 · 中对决海报 · 右对手档案 + 下注凭单 + 调速杆 ----------
   function render() {
     if (!root || !root.isConnected) return;
@@ -152,6 +157,7 @@ SA.Arena = (() => {
     // 页签装在木框外侧，独立于内部的名单和窄屏滚动区。出征页也共用同一条侧栏。
     const frame = root.closest('.yard-board'), tabs = tabsEl();
     frame.querySelector('.ch-tabs')?.remove();
+    frame.querySelector('.m-arena-bar')?.remove();
     frame.classList.toggle('has-league', !!tabs);
     root.classList.toggle('league-board', !!tabs);
     root.classList.toggle('commercial-board', st.mode === 'commercial');
@@ -159,6 +165,11 @@ SA.Arena = (() => {
     root.classList.toggle('mobile-arena', isMob);
     root.classList.toggle('mobile-list-open', isMob && !!st.listOpen);
     frame.classList.toggle('mobile-arena-frame', isMob);
+    // 手机的上栏、滚动内容、下栏各占一行。保留原来的钱袋和设置节点，回到桌面时归位。
+    const stage = frame.parentElement, host = stage.parentElement;
+    stage.classList.toggle('mobile-board-stage', isMob);
+    const tools = host.querySelector('.arena-tools');
+    if (tools && tools.parentElement !== (isMob ? frame : host)) (isMob ? frame : host).append(tools);
     if (tabs) frame.append(tabs);
     root.classList.toggle('free-board', st.mode === 'free');
     if (st.mode === 'route') { root.classList.remove('friendly-board', 'friendly-with-list'); renderRoute(); focusRow(); return; }
@@ -197,6 +208,8 @@ SA.Arena = (() => {
   }
   window.addEventListener('resize', () => {
     if (!root?.isConnected) return;
+    // 跨过桌面断点时换控件，沿用当前对手、赛种和押注，不能重新走进入赛场的流程。
+    if (root.classList.contains('mobile-arena') !== mobileArena()) { render(); return; }
     focusRow();
   });
   // 只提示被截住的那一端，选中对手、缩放窗口和直接滚动都使用当前的可见范围。
@@ -207,7 +220,10 @@ SA.Arena = (() => {
   function focusRow() {
     // 仅滚动侧栏本身，保持当前比赛页签可见。
     const tab = root.closest('.yard-board').querySelector('.ch-tabs .on');
-    if (tab && tab.offsetTop + tab.offsetHeight > tab.parentNode.clientHeight)
+    if (tab && mobileArena()) {
+      const strip = tab.parentNode;
+      strip.scrollLeft = tab.offsetLeft - strip.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2;
+    } else if (tab && tab.offsetTop + tab.offsetHeight > tab.parentNode.clientHeight)
       tab.parentNode.scrollTop = tab.offsetTop + tab.offsetHeight - tab.parentNode.clientHeight;
     const row = root.querySelector('.ch-row.on');
     if (row) {
@@ -460,6 +476,10 @@ SA.Arena = (() => {
       SA.Route.startWhenReady(r.id, { isCurrent: () => SA.current === 'arena' && st.mode === 'route'
         && st.pick.route === r.id && card.isConnected }).catch(error => SA.UI.toast(error.message));
     };
+    if (mobileArena()) {
+      mobileBar(h('button', { type: 'button', class: `m-bar-btn m-fight-btn${why ? ' is-disabled' : ''}`, onclick: go }, SA.Config.text('route_go')));
+      return [card, ...readiness(s), why ? h('div', { class: 'm-arena-warn' }, why) : null];
+    }
     return [
       card,
       ...readiness(s),
@@ -570,7 +590,13 @@ SA.Arena = (() => {
   function poster(e, s) {
     const D = d(), UI = SA.PX.ui, X = SA.PX;
     if (!e) return h('p', {}, SA.Config.text("arena_7bd3bb3555fd"));
-    if (e.freeCustom) return free.poster(e, s, contender, render);
+    if (e.freeCustom) return free.poster(e, s, contender, () => {
+      // 配置变更后沿用当前滚动位置。竖屏整页滚动，横屏只滚动右侧海报。
+      const y = root.scrollTop, mid = root.querySelector('.ar-mid').scrollTop;
+      render();
+      root.scrollTop = y;
+      root.querySelector('.ar-mid').scrollTop = mid;
+    });
     const simple = desktopChallenge();
     const isOffer = e.commercialTier != null;
     const isTour = e.subGroup === 'tour';
@@ -802,11 +828,6 @@ SA.Arena = (() => {
         });
       }
     }, `🔧 ${money(repairCost)}`) : null;
-    const garageBtn = SA.Camp.has('garage') ? h('button', {
-      type: 'button',
-      class: 'm-bar-btn m-garage-btn',
-      onclick: () => SA.nav('garage')
-    }, `← ${SA.Config.text('home_98d39d5eed3f')}`) : null;
     const fightBtn = h('button', {
       type: 'button',
       class: `m-bar-btn m-fight-btn${why ? ' is-disabled' : ''}`,
@@ -814,11 +835,17 @@ SA.Arena = (() => {
     }, `⚔ ${label}`);
     const warnLine = s.problems.length && !repairOnly
       ? h('div', { class: 'm-arena-warn' }, s.problems.join('；')) : null;
-    return [
-      warnLine,
-      betPop,
-      h('div', { class: 'm-arena-bar' }, garageBtn, betBtn, repairBtn, fightBtn),
-    ].filter(Boolean);
+    mobileBar(betBtn, repairBtn, fightBtn);
+    return [warnLine, betPop].filter(Boolean);
+  }
+  // 出征和比赛共用底栏，保留车间出口。长译文、维修和押注让正文自然让位。
+  function mobileBar(...buttons) {
+    const garageBtn = SA.Camp.has('garage') ? h('button', {
+      type: 'button',
+      class: 'm-bar-btn m-garage-btn',
+      onclick: () => SA.nav('garage')
+    }, `← ${SA.Config.text('home_98d39d5eed3f')}`) : null;
+    root.closest('.yard-board').append(h('div', { class: 'm-arena-bar' }, garageBtn, ...buttons));
   }
   // 下注凭单：印好的金额，押哪个就用红笔圈哪个；连败只绑定当前签位，基础封顶 ×2。
   function betSlip(e) {

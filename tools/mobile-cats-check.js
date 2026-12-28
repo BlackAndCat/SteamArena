@@ -16,14 +16,18 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/workshop-cats.js'), 
 const cats = SA.WorkshopCats.create(root, ['plan'], () => false);
 const hit = root.children.find(el => el.className === 'workshop-cat-hit');
 cats.blueprint(240, 180, () => true, () => [160, 180]);
-for (const [width, height, radius, hitWidth] of [[1200, 800, 27, 109], [320, 568, 16, 62], [568, 320, 16, 62], [1200, 800, 27, 109]]) {
+for (const [width, height, radius, hitWidth] of [[1200, 800, 27, 109], [320, 568, 12, 47], [568, 320, 12, 47], [1200, 800, 27, 109]]) {
   context.innerWidth = width;
   context.innerHeight = height;
   cat = null;
-  cats.frame(0, null);
+  cats.frame(0, null, []);
   assert.equal(cat.radius, radius);
   assert.equal(hit.style.width, hitWidth + 'px');
-  if (radius === 16) assert(!cats.displace({ x: cat.x + 30, y: cat.y - 18, width: 1, height: 1 }));
+  if (radius === 12) {
+    assert(!cats.displace({ x: cat.x + 30, y: cat.y - 18, width: 1, height: 1 }));
+    cats.frame(.1, null, [{ left: 0, right: width, top: 0, bottom: height, width, height }]);
+    assert.equal(hit.style.display, 'none', '猫不能拦截已占用模块的触摸');
+  }
 }
 cats.dispose();
-console.log('手机横竖屏猫半径 16、命中宽 62，恢复桌面后半径 27、命中宽 109。');
+console.log('手机横竖屏猫半径 12、命中宽 47，避开已装模块。桌面半径 27、命中宽 109。');
