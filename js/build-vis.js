@@ -355,6 +355,7 @@ SA.BUILD_VIS += '+pressure-main'; // 红砖热渠、检修道、巨管铆箍与�
 SA.BUILD_VIS += '+jet-audio'; // 小炮退壳、火焰与蒸汽分层喷射、车间机械圆舞曲。
 SA.BUILD_VIS += '+mooring'; // 飞艇缆塔、风中旗帜、悬锚、帆布囊和坠火。
 SA.BUILD_VIS += '+terrain-finish'; // 受损前景按真实冰床、管压、水位与梁端高度分层绘制。
+SA.BUILD_VIS += '+surface-shards'; // 玻璃和朽木按材质溅屑，矿渣热边贴合破口。
 SA.BUILD_VIS += '+crater-outline'; // 坑沿贴合实际接地线，断土、碎石和渗水按材料分色，喷发从地表裂口出现。
 SA.BUILD_VIS += '+pithead'; // 暗炉井架、摇摆矿斗、伸缩铁裙和脆壳余烬。
 SA.BUILD_VIS += '+express'; // 荒原铁桥、飞驰车厢、汽笛红灯与成对轨响。

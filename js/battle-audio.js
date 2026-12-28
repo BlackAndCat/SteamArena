@@ -766,6 +766,14 @@ SA.BattleAudio = (() => {
         case 'terrainDamage': {
           // 挖土沿用本发落点声。失稳、坠地和管网泄压均只响应一次实际状态变化。
           if (d.action === 'dig') break;
+          // 单块弱板先裂、再落到托架。两下都比整跨落地轻，玻璃优先用已就绪的碎窗声。
+          if (d.kind === 'glass' || d.kind === 'rotten') {
+            const glass = d.kind === 'glass', broken = d.action === 'fracture';
+            if (glass && broken && effect('hit.glass', d.x, 0.82, 0.06, 1.1)) break;
+            const name = glass ? 'crush.plate' : broken ? 'crush.splinter' : 'crush.wood';
+            snd(name, d.x, broken ? 0.82 : 0.5, 0.06, glass ? 1.24 : 0.94);
+            break;
+          }
           const sound = d.action === 'steam' ? 'steam.hiss' : d.action === 'gas' ? 'boom.big'
             : d.action === 'collapse' || d.action === 'sink' ? 'impact.fall'
             : d.kind === 'girder' ? 'crush.machine' : 'crush.rock';

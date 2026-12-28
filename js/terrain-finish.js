@@ -96,9 +96,10 @@ SA.TerrainFinish = (() => {
   function slag(a, ter, zone, t) {
     const l = Math.ceil(zone.left), r = floor(zone.right);
     for (let x = l; x < r; x += 2) {
-      const y = ter.ground[x], d = min(x - l, r - x), h = min(1, (d + 3) / 14);
+      // 旧矿丘保留逐像素地面，竖井渣床随本局轮廓下陷。热边从实际接触面向下铺开。
+      const y = ter.at ? round(ter.at(x)) : ter.ground[x], d = min(x - l, r - x), h = min(1, (d + 3) / 14);
       const k = 0.5 + 0.5 * sin(x * 0.33 + sin(x * 0.81)), hot = sin(t * 4 - x * 0.14);
-      const v = round(y - h * (3 + 4 * k));
+      const v = ter.at ? y : round(y - h * (3 + 4 * k));
       a.box(x, v - 1, 2, 13 * h, '#4a191c');
       a.box(x, v, 2, 10 * h, '#a7341c');
       a.box(x, v + 1, 2, (2 + 4 * k) * h, hot > 0.5 ? '#ff922e' : '#ed581b');

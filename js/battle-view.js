@@ -212,7 +212,9 @@ SA.BattleView.create = function createBattleView(api) {
     mud: ['#32221e', '#805134', '#c29465'], stone: ['#343238', '#989289', '#ebe1c9'],
     snow: ['#5e7991', '#b8d6e3', '#ffffff'], ice: ['#305e76', '#85c9dc', '#eaffff'],
     marsh: ['#29423f', '#66a499', '#cde8cc'], water: ['#204667', '#6eaccb', '#e5ffff'],
-    marble: ['#5a5260', '#c9beb3', '#fffdf1'], slag: ['#31171d', '#953324', '#ff9732']
+    marble: ['#5a5260', '#c9beb3', '#fffdf1'], slag: ['#31171d', '#953324', '#ff9732'],
+    sandstone: ['#493936', '#ab8057', '#ddbb80'], glass: ['#214a56', '#7cd6ce', '#f2ffec'],
+    rotten: ['#341e1b', '#9e5c37', '#edb76d']
   };
   function sprayGround(x, y, kind = B.ter.materialAt(x)) {
     const { slope, norm } = B.ter.segment?.(x) || { slope: 0, norm: 1 }, colors = soilColors[kind] || soilColors.dirt;
@@ -280,7 +282,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
     }
     // 战场焦痕残留：中大爆炸近地时留大弹坑与 2 秒余烟；火箭/轻炮/轻迫直击地面时也留小型焦坑
-    if (!opts.excavated && (t >= 2 && gy - y < 145 || t === 1 && gy - y < 28) && feel.scorches) {
+    if (!opts.excavated && !B.ter?.def?.rigidDeck && (t >= 2 && gy - y < 145 || t === 1 && gy - y < 28) && feel.scorches) {
       const r = t >= 4 ? vr(36, 52) : t === 3 ? vr(24, 36) : t === 2 ? vr(14, 22) : vr(8, 13);
       feel.scorches.push({ x, y: gy, r, tier: t, smoke: t >= 3 ? 2.4 : t === 2 ? 1.4 : 0.75, seed: vr(0, 100) });
       if (feel.scorches.length > 28) feel.scorches.shift();
@@ -618,25 +620,27 @@ SA.BattleView.create = function createBattleView(api) {
         return;
       }
       if (!collapse && !sink && d.action !== 'fracture') return;
-      const width = Math.min(190, (d.width || 48) * 0.75);
-      const colors = sink ? soilColors.water : d.kind === 'ice' ? soilColors.ice : d.kind === 'chalk' ? soilColors.marble :
+      // 弱板只飞本板的碎屑。收窄喷溅与震动，玻璃和断木的缺口不会被整跨垮塌的尘团盖住。
+      const board = d.kind === 'glass' || d.kind === 'rotten';
+      const width = Math.min(190, (d.width || (board ? 22 : 48)) * 0.75);
+      const colors = sink ? soilColors.water : board || d.kind === 'ice' ? soilColors[d.kind] : d.kind === 'chalk' ? soilColors.marble :
         d.kind === 'timber' ? soilColors.dirt : d.kind === 'pier' || d.kind === 'abutment' ? ['#442128', '#934733', '#ef9363'] : soilColors.stone;
       // 仅断裂和触地各喷一次，复用原粒子上限。碎石先弹出，扬尘保留到车架着地。
-      const count = (collapse || sink ? 32 : 12) / (perfTier() >= 2 ? 2 : 1);
+      const count = (board ? 8 : collapse || sink ? 32 : 12) / (perfTier() >= 2 ? 2 : 1);
       for (let i = 0; i < count; i++) {
         const x = d.x + vr(-width, width), y = collapse ? groundAt(x) : d.y;
         vpart(sink ? 'droplet' : 'soilChip', x, y - 2, vr(-155, 155), vr(-270, -75), vr(0.4, 0.95), sink ? colors[i % 3] : colors);
-        if (!sink && d.kind !== 'ice') vpart('dust', x, y - 5, vr(-100, 100), vr(-100, -36), vr(0.5, 1.3));
+        if (!board && !sink && d.kind !== 'ice') vpart('dust', x, y - 5, vr(-100, 100), vr(-100, -36), vr(0.5, 1.3));
       }
       // 普通战斗复用世界镜头的衰减震动。重击试验的峰值画布只在专用试驾中存在。
-      if (collapse) B.shake = Math.max(B.shake, 8);
+      if (collapse) B.shake = Math.max(B.shake, board ? 2 : 8);
     } else if (type === 'impact' && !d.car && effectsOn() && !B.trial?.originalView) {
       if (d.debris === 'bedrock') {
         for (let i = 0; i < 7; i++) vpart('spark', d.x, d.y, vr(-155, 155), vr(-184, -45), vr(0.09, 0.29), '#ffe893');
         return;
       }
-      if (d.debris === 'ice' || d.debris === 'water') {
-        // 炮弹保留爆心的一闪，弹着处飞起冰屑或水沫。黑烟、土尘与铆钉会盖住真实的裂口。
+      if (d.debris === 'ice' || d.debris === 'water' || d.debris === 'glass' || d.debris === 'rotten') {
+        // 炮弹保留爆心的一闪，弹着处只飞起冰屑、水沫或本板碎片，留出真实裂口。
         if (d.big) vpart('blast_core', d.x, d.y, 0, -20, 0.14, { r: 22, tier: 1, seed: vr(0, 6.28) });
         return sprayGround(d.x, d.y, d.debris);
       }
@@ -998,7 +1002,7 @@ SA.BattleView.create = function createBattleView(api) {
       bump = 148; tiltImpulse = 1.85; jitter = 4.2;
       p.charred = 1;
       p.smoke = Math.max(p.smoke || 0, 2.2);
-      if (feel.scorches) {
+      if (feel.scorches && !B.ter?.def?.rigidDeck) {
         feel.scorches.push({ x: p.x, y: gy, r: vr(12, 19), tier: 2, smoke: 1.5, seed: vr(0, 100) });
         if (feel.scorches.length > 32) feel.scorches.shift();
       }
@@ -1804,7 +1808,7 @@ SA.BattleView.create = function createBattleView(api) {
       SA.TerrainArt.flag(g, flag, groundAt, t, prog);
     }
     if (T.damage && damageArt) {
-      damageArt.supports(g, T, _carsBuf);
+      damageArt.supports(g, T, _carsBuf, B.cam);
       damageArt.jets(g, T, effectsOn() ? B.t : 0, false);
     }
     // 战场焦痕残留：大爆炸在地面留下永久黑焦弹坑与零星暗红余烬
