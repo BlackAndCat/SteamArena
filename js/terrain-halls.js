@@ -1,7 +1,7 @@
 // 奇观场地的远中景与战斗层。远处建筑在本局入场时绘制，路面、破窗和运动件只读世界坐标。
 window.SA = window.SA || {};
 SA.TerrainHalls = (() => {
-  const { pen, brass, steel, plume } = SA.TerrainMachinery;
+  const { pen, brass, steel, rust, plume } = SA.TerrainMachinery;
   const G = SA.K.CELL * 2, sin = Math.sin, cos = Math.cos, round = Math.round, tau = 2 * Math.PI;
   const iron = ['#101c22', '#172d30', '#24504a', '#407065', '#86a080', '#ecce8d'];
   const glass = ['#b8cfbc', '#c8dbbf', '#9db9ad', '#ecd8a0', '#e5b37d', '#84a6a2', '#be8b6e'];
@@ -224,7 +224,101 @@ SA.TerrainHalls = (() => {
       a.plate(x - 7, y - 23, 14, 58, iron);
     }
   }
-  const halls = { crystal }, decks = { crystal: gallery };
+  // 两根固定铆柱落进谷底，塔帽滑轮与配重箱共用钢索。桥身围绕下部轴承转，塔本身保持竖直。
+  function cantilever(a, ter, cam, t, front) {
+    const { x, y, angle, depth } = ter.works.motion, { box, beam, plate, rod, wheel, bolt, oval } = a;
+    const co = cos(angle), si = sin(angle), l = cam.x - 64, r = cam.x + cam.w + 64;
+    const X = (u, v = 0) => x + u * co - (v - depth) * si;
+    const Y = (u, v = 0) => y + u * si + (v - depth) * co;
+    const bar = (u, v, U, V, w, p) => beam(X(u, v), Y(u, v), X(U, V), Y(U, V), w, p);
+    const cap = y - 585;
+    if (front) {
+      // 近边只压住铆钉下缘。标高恰好沿实车采样线，桥面抬起时也不盖住整条履带。
+      for (let u = Math.floor((l - x) / co / 156) * 156; X(u) < r; u += 156) {
+        bar(u, 5, u + 156, 5, 9, rust);
+        for (let j = 9; j < 156; j += 28) bolt(X(u + j, 5), Y(u + j, 5), steel);
+      }
+      return;
+    }
+    const patina = ['#223138', '#314347', '#445957', '#758274', '#9c9b74', '#ead194'];
+    if (r > x - 256 && l < x + 256) {
+      for (let i = 0; i < 10; i++) for (const d of [-1, 1]) {
+        const u = x + d * (84 + i * 8), v = cap + 15 + i * 104;
+        beam(u, v, x * 2 - u - 8 * d, v + 104, 12, patina);
+        beam(u, v, u + 8 * d, v + 104, 25, patina);
+        if (d === 1) beam(2 * x - u, v, u, v, 11, patina);
+      }
+      for (const d of [-1, 1]) {
+        const u = x + d * 84;
+        beam(u, cap, u, y + 586, 21, steel);
+        beam(u + 32 * d, cap + 25, u + 116 * d, y + 556, 22, patina);
+        for (let i = 0; i < 8; i++) plate(u - 18, cap + 69 + i * 121, 37, 22, patina);
+        // 回程链条和配重箱反向运动。黑铁块之间用薄铜片分隔，可从远处看出质量和行程。
+        const z = cap + 236 - 255 * d * si;
+        for (const q of [31, 60]) a.chain(x + d * q, cap + 34, z);
+        for (let j = 0; j < 6; j++) {
+          plate(x + d * 46 - 28, z + 17 * j, 56, 18, j === 0 || j === 5 ? brass : steel);
+          box(x + d * 46 - 16, z + 17 * j + 5, 33, 8, '#131d25');
+        }
+        plate(u - 23, cap - 28, 46, 91, rust);
+        wheel(u, cap + 9, 37, angle * d * 8, brass, 19);
+        beam(u, cap - 31, x, cap - 77, 11, patina);
+        rod(u, cap - 61, u, cap - 27, 5, steel[0]); oval(u, cap - 61, 6, 7, brass[4]);
+        plume(a, u + 22 * d, cap + 103, t * .44 + d, 87, 28, 43, '#efe6ca', 7);
+      }
+      beam(x - 117, cap + 49, x + 117, cap + 49, 21, rust);
+      wheel(x, cap + 24, 52, -angle * 5.2, brass, 24); wheel(x, cap + 24, 19, angle, steel);
+      rod(x, cap - 111, x, cap - 27, 8, steel[0]); oval(x, cap - 108, 10, 13, brass[3]);
+      // 两侧蒸汽油缸下端铰接在塔脚，上端终止在桥臂下缘。活塞杆随俯仰伸缩。
+      for (const d of [-1, 1]) {
+        const u = x + 122 * d, v = y + 315, U = X(322 * d, 115), V = Y(322 * d, 115);
+        beam(u, v, U, V, 19, steel);
+        beam(u, v, (u + U) / 2, (v + V) / 2, 38, brass);
+        wheel(u, v, 26, 0, steel);
+      }
+    }
+    for (const d of [-1, 1]) {
+      // 每束钢缆直接拉住各自的节点。顶端固定在滑轮，锚头和桥臂同转。
+      for (const u of [398, 785, 1190]) {
+        const U = X(d * u, -16), V = Y(d * u, -16);
+        if (Math.max(U, x) < l || Math.min(U, x) > r) continue;
+        for (const j of [0, 12]) {
+          rod(x + d * 98, cap + 2 + j, U, V - j, 6, '#293039');
+          rod(x + d * 98, cap + j, U, V - j - 2, 2, '#828271');
+        }
+        plate(U - 13, V - 22, 26, 39, rust); wheel(U, V - 12, 10, angle, brass);
+      }
+    }
+    // 对角斜撑由轴向外逐步收窄。上弦铺铆接板，反复使用分色小块表现剥漆、补焊和雨痕。
+    const lower = u => Math.max(54, 148 - Math.abs(u) * .071);
+    for (let u = Math.floor((l - x - 162) / co / 156) * 156; X(u) < r + 126; u += 156) {
+      const h = lower(u), H = lower(u + 156);
+      bar(u, 25, u + 156, H, 14, rust); bar(u, h, u + 156, 25, 12, rust);
+      bar(u, 25, u, h, 17, steel); bar(u, h, u + 156, H, 17, rust);
+      bar(u, -27, u + 156, -27, 7, rust);
+      for (let j = 0; j < 156; j += 26) {
+        bar(u + j, -27, u + j, -3, 5, steel);
+        bar(u + j, -13, u + j + 26, -13, 24, j === 0 ? steel : rust);
+      }
+      bar(u, 13, u + 156, 13, 27, rust); bar(u, 27, u + 156, 27, 7, steel);
+      for (let j = 8; j < 156; j += 16) {
+        const n = round(7 * sin(u + j * 17));
+        rod(X(u + j, 13), Y(u + j, 13), X(u + j + 6 + n, 13), Y(u + j + 6 + n, 13), 4, n > 1 ? '#86412d' : '#51282a');
+        bolt(X(u + j, 20), Y(u + j, 20), rust);
+      }
+      plate(X(u, h) - 10, Y(u, h) - 9, 20, 20, brass);
+    }
+    if (x > l - 93 && x < r + 93) {
+      wheel(x, y, 86, angle, steel, 35); wheel(x, y, 72, angle, brass);
+      for (let i = 0; i < 16; i++) {
+        const f = angle + i / 16 * tau;
+        bolt(x + cos(f) * 61, y + sin(f) * 61, steel);
+      }
+      wheel(x, y, 38, angle * -3, steel, 15); oval(x, y, 22, 22, brass[3]); oval(x, y, 14, 14, brass[1]);
+      beam(x - 13 * co, y - 13 * si, x + 13 * co, y + 13 * si, 7, brass);
+    }
+  }
+  const halls = { crystal }, decks = { crystal: gallery, balance: cantilever };
   function make(id, s) { return halls[id]?.(s); }
   function paint(a, ter, cam, t, front) { decks[ter.id]?.(a, ter, cam, t, front); }
   return { make, paint };

@@ -15,6 +15,7 @@ SA.TerrainWorks = (() => {
     let now = 0, cars = [], serial = 0, rockReady = 0;
     const signal = (action, x, y, kind, force = 1) => emit('terrain', { action, x, y, kind, force });
     const water = SA.TerrainWater.create(ter, api, signal);
+    const motion = SA.TerrainMotion.create(ter, signal);
     function grade(p, tier) {
       p.tier = tier; p.max = p.hp = durability[tier];
       return p;
@@ -266,6 +267,7 @@ SA.TerrainWorks = (() => {
     function step(b, dt) {
       now = b.t; cars = [...b.allies, ...b.enemies];
       for (const s of cars) s.pinned = false;
+      motion?.step(b, cars, dt);
       water.step(b, cars, dt);
       climate.step(b, cars, dt);
       for (const a of gates) gateStep(a, dt);
@@ -276,6 +278,7 @@ SA.TerrainWorks = (() => {
       if (s.pinned) { s.vx = 0; return s.x; }
       const [l, r] = span(s), quad = s.chassisId === 'quad';
       let dx = water.travel(s, target - s.x);
+      if (motion) dx = motion.move(s, dx, dt);
       // 蹲行保留牵引，只占用机械腿已有的收膝行程。压低后的模块、枪口与车影仍走统一姿态。
       if (quad && (ter.vault || def.sweep)) {
         const down = s.crouchHeld || (!api.human(s) && s.ceiling > now);
@@ -331,7 +334,7 @@ SA.TerrainWorks = (() => {
         s.dir = Math.sign(mid(target.p) - s.pivX);
       water.steer(s);
     }
-    return { zones, falling, gates, scars, panes, water, climate, step, move, impact, steer };
+    return { zones, falling, gates, scars, panes, water, climate, motion, step, move, impact, steer };
   }
   return { create };
 })();

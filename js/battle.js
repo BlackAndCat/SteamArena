@@ -478,7 +478,8 @@ SA.Battle = (() => {
   function makeTerrain(id, opts) {
     // 实机与模拟都在建场时查原战役编号。序战、前六场和重打沿用旧场，试驾选车不受车型牵连。
     const n = stageNumber(opts.stageKey);
-    const mount = ter => opts.openingDuel || n > 0 && n <= 6 || !SA.TerrainDamage ? ter : SA.TerrainDamage.attach(ter, emit);
+    // 整座运转的刚性巨构只有活动面掌握轮廓，避免再按初始地基挖坑、重建出第二套标高。
+    const mount = ter => opts.openingDuel || n > 0 && n <= 6 || ter.def?.rigidDeck || !SA.TerrainDamage ? ter : SA.TerrainDamage.attach(ter, emit);
     // 新场保留折点，不把浮点坐标截到最近像素。旧坡、泥地及货箱仍走原采样。
     const profile = SA.Terrain?.create(id, W / 2, GROUND);
     if (profile) {
@@ -651,7 +652,7 @@ SA.Battle = (() => {
     s.yo = (s.yo || 0) + (want - GROUND - (s.yo || 0)) * Math.min(1, dt * T.SETTLE_HEIGHT_RESPONSE);
     const cs = Math.cos(Math.atan(s.kw)), py = GROUND + s.yo;
     // 按车身这一刻的真实高度检查悬挂行程。刚炸空、还没落地的脚不受地热，也不给桥墩增加载荷。
-    if (B.ter.damage) {
+    if (B.ter.damage || B.ter.works?.motion) {
       const contacts = s.floorContacts = pts.filter(p => (p.r - py) * cs <= p.down + 0.01);
       for (const p of contacts) p.load = 1 / contacts.length;
     }

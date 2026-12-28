@@ -267,3 +267,4 @@ SA.BUILD_SYS += '+riverworks'; // 浅水、深潭、废钢、拒马与两岸实�
 SA.BUILD_SYS += '+coastal-works'; // 加入双槽工业危害、古墙和拍岸潮汐，预判与实弹同源受风
 SA.BUILD_SYS += '+terrain-damage'; // 分层弹坑、薄冰承重、管网与支撑垮塌共用实战地面。
 SA.BUILD_SYS += '+arcade-glass'; // 玻璃穹顶按跨截弹与脱落，玻璃雨只落在命中的窗口下方。
+SA.BUILD_SYS += '+moving-deck'; // 配重梁按接地点载荷旋转，车架、脚掌和弹道同步更新。

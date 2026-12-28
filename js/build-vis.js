@@ -347,3 +347,4 @@ SA.BUILD_VIS += '+riverworks'; // 白石、港口、浅滩、冰壳、战壕、�
 SA.BUILD_VIS += '+coastal-works'; // 补白垩岸、旧石墙、干馏塔、泄压阀、烟尘和推雪
 SA.BUILD_VIS += '+terrain-damage'; // 破口剖面、材质飞屑、管线喷流、沉陷和断桥残骸。
 SA.BUILD_VIS += '+arcade-glass'; // 温室花窗、透光甲板、铸铁肋架和落下的碎玻璃。
+SA.BUILD_VIS += '+moving-deck'; // 雾谷、活动悬臂桥和链传动配重塔。

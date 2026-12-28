@@ -129,7 +129,17 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
         g.fillStyle = '#488491';
         g.fillRect(x(p.l), y(p.level + (p.tide?.height || 0)), x(p.r) - x(p.l), 80);
       }
-      face(def.profile, 84, id === 'floe' ? '#55788a' : id === 'parade' ? '#bca381' : '#3d3934');
+      if (id === 'balance') {
+        // 预览以一侧压低的桥臂和固定轴心区分水平开局的活动场。
+        g.fillStyle = '#354452'; g.fillRect(99, 8, 22, 72);
+        for (const d of [-1, 1]) for (const arm of [46, 91]) {
+          g.beginPath(); g.moveTo(110, 10); g.lineTo(110 + arm * d, 45 + arm * d / 5);
+          g.strokeStyle = '#394247'; g.stroke();
+        }
+        g.beginPath(); g.moveTo(0, 23); g.lineTo(220, 67);
+        g.strokeStyle = '#783224'; g.lineWidth = 8; g.stroke();
+        g.beginPath(); g.arc(110, 51, 8, 0, 2 * Math.PI); g.fillStyle = '#dba350'; g.fill();
+      } else face(def.profile, 84, id === 'floe' ? '#55788a' : id === 'parade' ? '#bca381' : '#3d3934');
       const ter = SA.Terrain.create(id, 0, 0);
       for (const p of def.beds || []) if (p.kind === 'glass') {
         g.fillStyle = '#8ce5e6';

@@ -459,7 +459,67 @@ SA.TerrainPlaces = (() => {
     }
     return { draw, animate, overcast: true };
   }
-  const makers = { parade, cutwater, salient, retort, hadrian, dover };
+  // 配重桥后方是逐层没入水汽的峡谷。谷口的老线高架比近处桁架小一整级，给钢缆留出天光。
+  function balance(s) {
+    const { width, back: b, near: n, rnd, mix } = s, a = pen(n.g);
+    function draw() {
+      overcast(s, '#45576a', '#8ca9b0', '#f6e4bc');
+      const mid = width / 2;
+      for (let i = 0; i < 4; i++) b.oval(mid + 289, 209, 89 - i * 19, 89 - i * 19, i === 3 ? '#fff0bf' : '#ffe5af24');
+      for (let k = 0; k < 3; k++) {
+        let chips = 0;
+        const tint = ['#9daea9', '#849797', '#5e7579'][k];
+        for (let u = 0; u < width; u += 3) {
+          const x = u - mid, rise = Math.abs(sin(x * 0.0018)) ** 1.6;
+          chips = chips * .91 + (rnd(7) - 3);
+          const y = 305 + k * 92 - rise * (107 + 35 * k) + 22 * sin(0.011 * x + k * 4)
+            + 10 * sin(0.028 * x - k * 5) + chips - rnd(6);
+          b.box(u, y, 3, 571 - y, tint);
+          if (k && rnd(7) === 2) b.box(u, y, 3, 12 + rnd(47), '#d8d6bd35');
+        }
+        for (let y = 266 + k * 96; y < 571; y += 4) b.box(0, y, width, 4, mix(tint, '#dfd8bd', Math.min(.81, (y - 266 - k * 96) / 141)) + '78');
+      }
+      // 铁路穿过两侧悬崖的小镇。明暗面交错的砖墩消失在云底，烟囱和窗灯保持远景尺度。
+      n.box(0, 516, width, 307, '#a7b3ae');
+      const dark = '#556a70', edge = '#82918c';
+      for (let x = mid % 184 - 184; x < width; x += 184) {
+        for (let i = 0; i < 184; i++) {
+          const h = 107 - Math.sqrt(Math.max(0, 1 - ((i - 92) / 76) ** 2)) * 85;
+          n.box(x + i, 386, 1, h, dark); n.box(x + i, 379 + h, 1, 4, edge);
+        }
+        n.box(x - 16, 459, 32, 168, dark); n.box(x - 12, 453, 8, 174, edge);
+        n.box(x - 22, 470, 45, 6, '#657f80'); n.box(x - 20, 478, 39, 2, edge);
+        n.box(x, 382, 184, 4, '#425965'); n.box(x, 375, 184, 2, dark);
+        for (let k = 0; k < 184; k += 8) n.box(x + k, 376, 2, 8, dark);
+      }
+      for (const d of [-1, 1]) {
+        for (let j = 0; 432 + j * 34 < mid - 8; j++) {
+          const x = mid + d * (432 + j * 34), y = 292 + 225 * Math.exp(-j / 6) + rnd(37) + 19 * sin(j * 0.77);
+          n.box(x - 22, y, 48, 698 - y, '#475e66');
+          n.taper(x - 21, x + 24, y, x - 13, x + 7, y - rnd(24), '#354e58');
+          n.box(x - 18, y + 4, 5, 197, '#587077');
+          for (let i = 0; i < 5; i++) n.box(x - 15 + i * 7, y + 7, 3, 6, rnd(5) ? '#263f50' : '#e8c583');
+          if (j % 4 === 2) {
+            const h = 49 + rnd(95);
+            n.box(x, y - h, 14, h, '#4b6066'); n.box(x + 3, y - h, 4, h, '#758282');
+            n.box(x - 3, y - h, 20, 7, '#344c55'); s.plumes.push([x + 6, y - h]);
+          }
+        }
+      }
+      for (let y = 351; y < 820; y += 5) n.box(0, y, width, 5, mix('#dae3c7', '#89a5a3', Math.min(1, (y - 351) / 409))
+        + Math.min(255, 16 + Math.floor((y - 351) * .84)).toString(16));
+      for (let i = 0; i < 340; i++) a.oval(rnd(width), 513 + rnd(218), 34 + rnd(161), rnd(22), '#dee3cf13');
+    }
+    function animate(g, t) {
+      const p = pen(g);
+      for (let i = 0; i < 31; i++) {
+        const x = (i * 379 + t * (12 + i % 11)) % (width + 408) - 204, y = 487 + 97 * sin(i * 23.21);
+        p.oval(x, y, 103 + i * 3, 4 + i % 12, '#f3eacc21');
+      }
+    }
+    return { draw, animate, overcast: true };
+  }
+  const makers = { parade, cutwater, salient, retort, hadrian, dover, balance };
   function make(id, s) { return makers[id]?.(s) || SA.TerrainHalls?.make(id, s); }
   return { make };
 })();

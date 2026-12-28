@@ -289,7 +289,8 @@ SA.Terrain = (() => {
       model.walking = true;
     }
     // 全脚失载时的水平余速不算一步。让摆脚按停车时的节奏落回身下，踏实后再按新位移迈步。
-    const dir = s.support?.air ? 0 : Math.sign(dx);
+    // 活动桥面将脚和车架分别投影回世界坐标，浮点尾差不应让停住的机械足假走一步。
+    const dir = s.support?.air || (ter.works?.motion && Math.abs(dx) < 1e-8) ? 0 : Math.sign(dx);
     if (dir && (!model.step || model.step.lower || dir !== model.step.dir)) {
       let pair = model.step?.pair ?? model.nextPair ?? (dir === (s.side === 'p' ? 1 : -1) ? 0 : 1);
       if (!model.step && model.dir && model.dir !== dir) {
@@ -638,7 +639,7 @@ SA.Terrain = (() => {
     if (!points.length) return false;
     if (quad) {
       // 爆坑从承重脚下挖走地面时，锁住横向落点，按新高度检查伸腿行程。摆动脚仍走原步序。
-      if (model.walking && model.terrainRevision !== ter.damage?.revision) {
+      if (model.walking && (ter.works?.motion || model.terrainRevision !== ter.damage?.revision)) {
         for (const p of points) if (!p.swing && !p.wait) p.y = ter.at(p.x);
       }
       model.terrainRevision = ter.damage?.revision;
