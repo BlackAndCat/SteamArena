@@ -23,6 +23,15 @@ SA.TerrainClimate = (() => {
       return z;
     }
     for (const spec of def.hazards || []) area(spec);
+    // 总管位于维修道正下方。重炮开坑时才撕开管壁，同一破口加深不叠加多股热流。
+    const main = def.beds?.find(b => b.kind === 'steamMain');
+    function dig({ x, power }) {
+      const u = (x - ter.x0) / G;
+      if (power < 24 || u < main.l || u > main.r || zones.some(z => z.rupture && Math.abs(x - z.x) < 36)) return;
+      const z = area({ kind: 'vent', l: u - 0.43, r: u + 0.43, rupture: true });
+      z.power = 1; z.height = 372;
+      signal('steam', x, z.y, 'steamMain');
+    }
 
     // 落地瞬间的碎屑遮蔽留在原位，之后随风散开。白垩尘和油烟不占用实体截面。
     function cloud(x, y, kind) {
@@ -63,7 +72,11 @@ SA.TerrainClimate = (() => {
       jets.length = 0;
       wind = def.wind ? def.wind.force * Math.sin((now + def.wind.offset) * 2 * Math.PI / def.wind.period) : 0;
       for (const z of zones) {
-        if (z.kind === 'vent') {
+        if (z.rupture) {
+          // 坑沿能继续下挖。压力边界、烫伤与绘制都从本帧坑底算起。
+          z.y = at(z.x);
+          jets.push({ x0: z.x0, x1: z.x1, top: z.y - z.height, bottom: z.y, ax: 0, ay: -2460 });
+        } else if (z.kind === 'vent') {
           const t = (now + z.period - z.delay) % z.period;
           const warm = t > z.period - 0.78;
           if (warm && !z.warn) signal('steam', z.x, z.y, 'vent');
@@ -87,6 +100,9 @@ SA.TerrainClimate = (() => {
         for (const p of clouds) if (p.x >= l - 63 && p.x <= r + 63)
           s.smokeBlind = Math.max(s.smokeBlind, 0.71 * (1 - (now - p.at) / p.life));
         for (const z of zones) {
+          // 隔着白汽瞄准也有散布，不能仅给压在裂口上的车施加遮蔽。多股汽柱取最强一股。
+          if (z.rupture && cars.some(o => !o.dead && o.side !== s.side && (o.pivX - z.x) * (s.pivX - z.x) < 0))
+            s.smokeBlind = Math.max(s.smokeBlind, 0.36);
           if (z.spent || !intersects(l, r, z)) continue;
           if (z.kind === 'fume') {
             if (!(z.clear > now)) s.fumes = Math.max(s.fumes, exposure(s, z));
@@ -97,7 +113,7 @@ SA.TerrainClimate = (() => {
           const heat = z.power || (z.fire > 0 ? 0.86 : 0);
           if (!heat) continue;
           const part = exposed(s, z.x0, z.x1, true);
-          if (part && part.y > z.y - (z.fire ? 78 : 254 * heat)) {
+          if (part && part.y > z.y - (z.fire ? 78 : z.height || 254 * heat)) {
             hurt(s, part, dt * 8.4 * heat);
             s.heat += dt * 5 * heat;
             s.smokeBlind = Math.max(s.smokeBlind, heat * 0.62);
@@ -131,7 +147,8 @@ SA.TerrainClimate = (() => {
         return flight(steps[i], t - i / 120);
       };
     }
-    return { zones, jets, clouds, step, area, ignite, cloud, flight, forecast,
+    return { zones, jets, clouds, step, area, ignite, cloud, flight, forecast, dig: main ? dig : null,
+      mainY: main && at(ter.x0 + ter.len / 2),
       get wind() { return wind; }, get active() { return !!wind || !!jets.length; } };
   }
   return { create, drift };

@@ -271,3 +271,4 @@ SA.BUILD_SYS += '+moving-deck'; // 配重梁按接地点载荷旋转，车架、
 SA.BUILD_SYS += '+pump-tide'; // 双渠共用潮位，泵阀鸣响后预判逃生岸线。
 SA.BUILD_SYS += '+london'; // 巨塔石阶、滚落物和钟楼摆锤，弹道按过桥时刻查锤位。
 SA.BUILD_SYS += '+brass-engine'; // 差分机柱顶逐个升降，骑缝时按实际载荷给予角冲量。
+SA.BUILD_SYS += '+pressure-main'; // 总管重炮开坑后喷流持续偏弹、遮蔽和烫伤。

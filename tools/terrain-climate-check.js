@@ -8,6 +8,30 @@ const env = lab(), { SA, start, rig, debug } = env;
 const battle = id => start(id, rig(false), rig(true));
 const dt = 1 / 60;
 
+// 高架总管只听地基确认的重炮弹坑。小炮、机枪及同一位置的重复落弹不能额外开一条缝。
+for (const quad of [false, true]) {
+  const b = start('artery', rig(quad), rig(false)), { ter } = b, c = ter.works.climate;
+  const hit = (w, x) => SA.TerrainDamage.impact(ter, w, x);
+  const hp = () => { let sum = 0; SA.V.each(b.p.v, m => { sum += m.hp || 0; }); return sum; };
+  debug.place('p', 640); debug.place('e', 1090);
+  const health = hp();
+  hit('mg_s', 640); hit('cannon_s', 640); debug.step(dt); assert.equal(c.jets.length, 0);
+  hit('cannon_heavy', 640); debug.step(dt); const old = c.jets[0].bottom;
+  hit('cannon_heavy', 641); debug.step(2);
+  assert.ok(c.jets.length === 1 && c.jets[0].bottom > old && !ter.damage.vents.length);
+  assert.equal(c.jets[0].bottom, ter.at(640));
+  assert.ok(hp() < health - 12 && hp() > health - 20 && b.p.smokeBlind > 0.6);
+  debug.place('p', 190); hit('siege_cannon', 853); debug.step(11);
+  assert.ok(c.jets.length === 2 && b.p.smokeBlind && b.e.smokeBlind);
+  for (const dir of [-1, 1]) {
+    let shot = { x: 640 - 72 * dir, y: 376, vx: 720 * dir, vy: 0, g: 120, weapon: SA.MODULES.cannon_heavy };
+    const end = c.forecast(shot)(0.2);
+    for (let i = 0; i < 12; i++) shot = c.flight(shot, dt);
+    assert.ok(shot.vy < -40 && Math.abs(shot.y - end.y) < 0.1 && Math.abs(shot.vy - end.vy) < 0.01);
+  }
+  assert.ok(!battle('artery').ter.works.climate.zones.length);
+}
+
 // 同一布置的轻车、相同舱位和一秒装填。高进气管离开雾带，不应和履带舱底吃满同样的惩罚。
 for (const quad of [false, true]) {
   const progress = [];

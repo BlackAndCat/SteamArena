@@ -479,7 +479,15 @@ SA.Battle = (() => {
     // 实机与模拟都在建场时查原战役编号。序战、前六场和重打沿用旧场，试驾选车不受车型牵连。
     const n = stageNumber(opts.stageKey);
     // 整座运转的刚性巨构只有活动面掌握轮廓，避免再按初始地基挖坑、重建出第二套标高。
-    const mount = ter => opts.openingDuel || n > 0 && n <= 6 || ter.def?.rigidDeck || !SA.TerrainDamage ? ter : SA.TerrainDamage.attach(ter, emit);
+    function mount(ter) {
+      if (opts.openingDuel || n > 0 && n <= 6 || ter.def?.rigidDeck || !SA.TerrainDamage) return ter;
+      // 只有地基真正挖开才通知管道。两种实弹触地和地雷共用这条回调，不借画面或监听器改变结果。
+      const dig = ter.works?.climate.dig;
+      return SA.TerrainDamage.attach(ter, !dig ? emit : (type, data) => {
+        if (type === 'terrainDamage' && data.action === 'dig') dig(data);
+        emit(type, data);
+      });
+    }
     // 新场保留折点，不把浮点坐标截到最近像素。旧坡、泥地及货箱仍走原采样。
     const profile = SA.Terrain?.create(id, W / 2, GROUND);
     if (profile) {

@@ -139,7 +139,128 @@ SA.TerrainIndustrial = (() => {
       }
     }
   }
-  const scenes = { engine }, decks = { engine: rams };
+  // 红砖高架渠。跨中的拱券由逐层缩进的砖带砌出，桥孔留空，能从两道拱下看到山谷与厂区。
+  function arch(a, x, y, r, depth, p) {
+    const { box, rod } = a;
+    for (let j = -r; j < r; j += 2) {
+      const h = r - Math.sqrt(r * r - j * j);
+      box(x + j, y, 2, h + 28, p[2]);
+    }
+    for (const d of [-1, 1]) {
+      const u = x + d * (r - 12);
+      box(u - 12, y + r, 24, depth, p[1]); box(u - 5, y + r + 20, 12, depth, p[2]);
+      box(u - 15, y + r + 8, 30, 19, p[3]); box(u - 18, y + r + 12, 36, 6, p[4]);
+    }
+    for (let j = 0; j < 72; j++) {
+      const f = (j + 0.5) * PI / 72, u = cos(f), v = sin(f);
+      const X = x + (r - 5) * u, Y = y + r + 19 - (r - 5) * v;
+      rod(X + u, Y - v, X - 22 * u, Y + 22 * v, Math.ceil(r * 0.046) + 1, p[j % 4 ? 3 : 2]);
+      rod(X - 22 * u, Y + 22 * v, X - 29 * u, Y + 29 * v, Math.ceil(r * 0.046) + 1, p[0]);
+    }
+    box(x - 9, y + 13, 19, 43, p[4]); box(x - 7, y + 15, 13, 36, p[3]);
+    box(x - r, y - 8, 2 * r, 19, p[1]); box(x - r, y - 7, 2 * r, 5, p[4]);
+  }
+  function artery(s) {
+    const { back: b, near: n, width, mix, rnd } = s;
+    const p = ['#41474d', '#59494b', '#78514a', '#965f4d', '#b18364'];
+    function draw() {
+      for (let y = 0; y < 570; y += 5) {
+        const c = mix('#738d9a', '#e8ddbe', Math.min(1, y / 378));
+        s.skyBand.box(0, y, 1, 5, c); b.box(0, y, width, 5, c);
+      }
+      for (let j = 0; j < 3; j++) for (let x = 0; x < width; x += 3) {
+        const u = 2 * PI * x / width, h = 236 + 50 * j + 62 * sin(2 * u + j) + 26 * sin(7 * u - j) + rnd(7);
+        b.box(x, h, 3, 570 - h, ['#acb6b6','#94a4aa','#81929a'][j]);
+      }
+      for (let x = 8; x < width - 55; x += 32 + rnd(48)) {
+        const y = 371 + rnd(74), h = 45 + rnd(176), c = x % 3 ? '#737b7e' : '#767572';
+        b.box(x, y, 66, 570 - y, c); b.box(x + 9, y - h, 16, h, c);
+        b.box(x + 6, y - h - 7, 22, 8, c); b.box(x + 10, y - h + 16, 14, 5, '#bab9aa');
+        for (let j = 0; j < 9; j++) b.box(x + 5 + j * 7, y + 11, 4, 13, j % 4 ? '#c6a773' : '#545a62');
+        const drift = 6 + rnd(12), lift = 3 + rnd(6), soot = rnd(3);
+        if (soot) for (let j = 0; j < 11; j++) {
+          const u = x + 15 + j * drift, v = y - h - 14 - 28 * (1 - Math.exp(-j * 0.51)) - j * lift;
+          if (u > width + 40) break;
+          b.oval(u, v + rnd(13), 10 + j * 4, 7 + rnd(6) + j * 2, soot === 1 ? '#68717c31' : '#e7e2d549');
+        }
+      }
+      const a = pen(n.g);
+      // 两座远岸吊架的桁梁横跨烟囱群。垂下的空钩只在远景，和车道上的阀闸错开。
+      for (const [x, y, d] of [[492, 157, -1], [1380, 205, 1]]) {
+        const far = pen(b.g), tint = ['#667781','#75848a','#768289','#808987','#969d96'];
+        for (const j of [-1, 1]) far.beam(x + j * 38, 517, x + j * 8, y, 11, tint);
+        far.beam(x - d * 48, y, x + d * 165, y, 12, tint);
+        far.beam(x, y - 55, x, y + 12, 9, tint);
+        far.rod(x - d * 42, y, x, y - 55, 3, tint[1]); far.rod(x + d * 158, y, x, y - 55, 3, tint[1]);
+        far.rod(x + d * 149, y, x + d * 149, y + 66, 2, tint[0]);
+        far.oval(x + d * 149, y + 69, 4, 7, tint[0]);
+        for (let k = 0; k < 6; k++) far.rod(x - 11 - 4 * k, y + k * 44, x + 14 + 4 * k, y + 44 + k * 44, 5, tint[1]);
+      }
+      for (let x = 112; x < width; x += 224) {
+        arch(a, x, 358, 112, 377, p);
+        a.beam(x - 112, 333, x + 112, 333, 23, p);
+        for (let j = -103; j <= 95; j += 18) a.rod(x + j, 295, x + j, 320, 3, p[0]);
+        a.rod(x - 112, 295, x + 112, 295, 3, p[0]);
+        if ((x - 112) % 672 === 0) {
+          a.plate(x - 30, 251, 60, 110, p);
+          a.rod(x, 197, x, 251, 24, p[1]); a.plate(x - 21, 185, 42, 13, p);
+          a.wheel(x, 290, 21, 0.5, p); s.plumes.push([x, 185]);
+        }
+      }
+      for (let y = 203; y < 820; y += 9) n.box(0, y, width, 9, y < 325 ? '#abc2cb29' : y < 505 ? '#aec2cc61' : '#aec2cca6');
+    }
+    function animate(g, t) {
+      const a = pen(g);
+      for (let i = 0; i < 64; i++) {
+        const x = ((i * 173 + t * 10) % (width + 352)) - 176;
+        a.oval(x, 284 + (i * 71) % 336 + sin(t * 0.52 + i) * 14, 160, 25, '#f0f4ee0e');
+      }
+    }
+    return { draw, animate, overcast: true };
+  }
+  // 冷凝水珠沿红铜管背向下淌。大管和砖座不随弹坑凹陷，顶部栈道和被掀开的铁皮才读现时剖面。
+  function pipeline(a, ter, cam, t, front) {
+    if (front) return;
+    const { box, rod, bolt, plate, wheel } = a;
+    const l = Math.floor(cam.x - 32), r = Math.ceil(cam.x + cam.w + 32);
+    const y = Math.round(ter.works.climate.mainY) + 41;
+    for (let x = Math.floor((l - 160) / 320) * 320; x < r + 160; x += 320) arch(a, x, y + 105, 160, 620, rust);
+    for (let x = Math.floor(l / 80) * 80; x < r; x += 80) {
+      const v = ter.at(x);
+      if (v < y - 22) {
+        a.beam(x, v + 8, x, y + 18, 11, iron);
+        a.beam(x, v + 12, x + 80, y + 21, 7, iron);
+      }
+    }
+    box(l, y, r - l, 108, '#201b23');
+    for (const [v, h, color] of [[3, 98, '#52282b'], [6, 79, '#70342b'], [10, 60, '#994a32'],
+      [12, 38, '#b5623b'], [19, 12, '#d18c59'], [20, 3, '#f5cb86'], [90, 3, '#7e4141']])
+      box(l, y + v, r - l, h, color);
+    for (let x = Math.floor(l / 14) * 14; x < r; x += 14) {
+      const h = sin(x * 3.16);
+      box(x, y + 7, 3 + h * 2, 12 + 21 * (h + 1), '#40252a3a');
+      box(x, y + 60, 7, 3, '#6a352e');
+      if (h > 0.51) box(x + 5, y + (t * 19 + x + 2000) % 85, 2, 4, '#fee1b49e');
+    }
+    for (let x = Math.floor((l - 50) / 192) * 192; x < r + 50; x += 192) {
+      plate(x - 15, y - 6, 30, 120, iron);
+      for (const d of [-1, 1]) {
+        rod(x + d * 16, y, x + d * 16, y + 107, 6, worn[3]);
+        for (let v = 4; v < 108; v += 15) bolt(x + d * 15, y + v, worn);
+      }
+      if (x % 576 === 0) {
+        plate(x - 52, y + 24, 104, 59, iron);
+        wheel(x, y + 52, 38, 0.31, rust); wheel(x, y + 52, 12, 0, brass);
+      }
+    }
+    for (let x = l; x < r; x++) {
+      const v = round(ter.at(x));
+      box(x, v, 1, 21, iron[0]); box(x, v, 1, 3, '#fee3a9');
+      box(x, v + 4, 1, 11, x % 8 ? iron[3] : iron[1]); box(x, v + 18, 1, 2, worn[4]);
+      if (x % 16 === 0) box(x, v + 9, 3, 3, iron[5]);
+    }
+  }
+  const scenes = { engine, artery }, decks = { engine: rams, artery: pipeline };
   function make(id, s) { return scenes[id]?.(s); }
   function paint(a, ter, cam, t, front) { decks[ter.id]?.(a, ter, cam, t, front); }
   return { make, paint };

@@ -351,3 +351,4 @@ SA.BUILD_VIS += '+moving-deck'; // 雾谷、活动悬臂桥和链传动配重塔
 SA.BUILD_VIS += '+pump-tide'; // 地下泵房、砖渠拱桥、往复梁式泵与涨水预警。
 SA.BUILD_VIS += '+london'; // 巨塔外墙、石级与铁栏，钟面、齿轮和桥上铜摆。
 SA.BUILD_VIS += '+brass-engine'; // 巨型滚筒、连杆与缝隙喷汽。
+SA.BUILD_VIS += '+pressure-main'; // 红砖热渠、检修道、巨管铆箍与破口汽柱。
