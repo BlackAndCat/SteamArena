@@ -194,6 +194,12 @@ SA.WarAudio.enabled = false;
   now = 400; frame();
   assert.equal(clip.volume, 0);
   release(); assert(clip.paused && !clip.src);
+  // 车间选中的短曲沿用媒体控制器，曲终只通知轮换一次。
+  let next = 0;
+  const waltz = SA.Audio.campaignMusic('mechanical-waltz.wav', 0, () => next++);
+  const short = clips.at(-1);
+  assert(short.src.endsWith('music/mechanical-waltz.wav'));
+  waltz.resume(); short.onended(); assert.equal(next, 1); waltz.dispose();
   Object.assign(context, { requestAnimationFrame, setTimeout, clearTimeout, performance });
   // 用与正式配乐相同的连接读取音效总线。重复应用设置不能累积增益，滑杆最高一段也要有效。
   SA.Audio.ctx().createMediaElementSource = () => ({ connect() {}, disconnect() {} });
@@ -264,8 +270,8 @@ const reactions = () => heard.filter(name => /^trial\.(crowd|venue)\./.test(name
 const cues = () => heard.filter(name => name.startsWith('cue.'));
 const scores = Object.keys(SA.Audio.BANK).filter(n => n.startsWith('cue.'));
 assert.equal(scores.length, 12);
-function checkClip(name, variant, bits, min, max) {
-  const p = path.join(__dirname, '..', 'audio', SA.Audio.file(name, variant));
+function checkClip(name, variant, bits, min, max, rate = 48000) {
+  const p = path.join(__dirname, '..', 'audio', name.endsWith('.wav') ? name : SA.Audio.file(name, variant));
   const fd = fs.openSync(p, 'r'), header = Buffer.alloc(44);
   try { assert.equal(fs.readSync(fd, header), 44); } finally { fs.closeSync(fd); }
   assert.equal(header.toString('ascii', 0, 4), 'RIFF', p);
@@ -273,14 +279,18 @@ function checkClip(name, variant, bits, min, max) {
   assert.equal(header.toString('ascii', 36, 40), 'data');
   const stride = 2 * bits / 8;
   assert.deepEqual([20, 22, 32, 34].map(i => header.readUInt16LE(i)), [1, 2, stride, bits], p);
-  assert.equal(header.readUInt32LE(24), 48000);
-  const seconds = header.readUInt32LE(40) / (stride * 48000);
+  assert.equal(header.readUInt32LE(24), rate);
+  const seconds = header.readUInt32LE(40) / (stride * rate);
   assert(seconds >= min && seconds <= max, p);
   assert.equal(fs.statSync(p).size, 44 + header.readUInt32LE(40));
   if (name === 'cue.victory') assert.equal(require('node:crypto').createHash('sha256')
     .update(fs.readFileSync(p)).digest('hex'), '8125a1a8a5a25838d4f3ff81e4272449f250de98c65314fe657f4b3361391dab');
 }
 for (const name of scores) checkClip(name, 0, 24, 1, 5);
+checkClip('music/mechanical-waltz.wav', 0, 16, 18, 18, 32000);
+checkClip('cannon.eject', 0, 16, 1.46, 1.46, 32000);
+for (const name of ['jet.fire', 'jet.fire.hit', 'jet.steam', 'jet.steam.hit'])
+  checkClip(name, 0, 16, 2.4, 2.6, 32000);
 // 本机验收要求每个变体都在正式入口所指的位置；无参考库的环境仍能跑下方的事件测试。
 if (process.argv.includes('--installed')) {
   const files = new Set(), groups = Object.entries(SA.WarAudio.bank);
@@ -625,6 +635,34 @@ for (const [mode, release] of [['friendly', false], ['tournament', false]]) {
   audio.event('fire', { p: true, id: 'mg_s' });
   assert.equal(music.length, count); assert(heard.includes('gun.shot'));
   assert(b.trial == null); audio.stop(); audio.dispose();
+}
+// 两种喷流都用真实命中续期。打空、脱靶、暂停和离场不能留下另一层，也不能叠旧撞甲声。
+for (const enabled of [false, true]) for (const [id, name] of [['flamer', 'jet.fire'], ['steamjet', 'jet.steam']]) {
+  SA.WarAudio.enabled = enabled;
+  const { b, audio } = start('rural');
+  const car = SA.V.fromCells('试射', [[0, 8, 4, id, id === 'flamer' ? 4 : 3], [0, 8, 6, 'cannon_s', 1]]);
+  SA.BattleAudio.prepareWar(car);
+  for (const key of ['cannon.eject', name, name + '.hit']) assert(loaded.has(key), key + ' 应按装车预载');
+  const jets = () => [...loops.values()].filter(n => n.startsWith('jet.')).sort();
+  const fire = p => audio.event('fire', { id, p, x: p ? 100 : 500 });
+  const hit = { w: id, id: 'armor', car: true, p: true, damage: 0, x: 500, armor: 'bounce' };
+  audio.event('fire', { id: 'cannon_s', p: true, x: 100 });
+  fire(true); fire(false); fire(true);
+  audio.event('impact', { ...hit, car: false });
+  assert.deepEqual(jets(), [name, name]);
+  audio.event('ricochet', hit); audio.event('impact', hit);
+  assert.deepEqual(jets(), [name, name, name + '.hit']);
+  assert.deepEqual(heard, ['cannon.eject']);
+  for (let i = 0; i < 3; i++) { b.t += 0.1; fire(true); audio.tick(0.1); }
+  assert.deepEqual(jets(), [name], '敌方停火、我方脱靶时只剩我方喷口');
+  b.t += 0.3; audio.tick(0.1);
+  assert.deepEqual(jets(), []);
+  assert(!heard.includes('war.signal.extinguish'));
+  fire(true); audio.event('impact', hit); audio.stop(); audio.tick(0.01);
+  assert.deepEqual(jets(), []);
+  fire(true); b.p.dead = true; audio.tick(0.01);
+  assert.deepEqual(jets(), []);
+  audio.dispose();
 }
 // 本机混音不入库。替身只记录分派名，未安装素材的机器也能覆盖全部模块和回退路径。
 {

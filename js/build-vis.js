@@ -352,3 +352,4 @@ SA.BUILD_VIS += '+pump-tide'; // 地下泵房、砖渠拱桥、往复梁式泵�
 SA.BUILD_VIS += '+london'; // 巨塔外墙、石级与铁栏，钟面、齿轮和桥上铜摆。
 SA.BUILD_VIS += '+brass-engine'; // 巨型滚筒、连杆与缝隙喷汽。
 SA.BUILD_VIS += '+pressure-main'; // 红砖热渠、检修道、巨管铆箍与破口汽柱。
+SA.BUILD_VIS += '+jet-audio'; // 小炮退壳、火焰与蒸汽分层喷射、车间机械圆舞曲。

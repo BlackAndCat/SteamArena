@@ -9,7 +9,9 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 function host(native = false, starting = false, beforeAudio) {
   const timers = new Set(), network = [], decoding = [], played = [];
   let now = 0;
-  const node = () => ({ connect(to) { return to; }, disconnect() {}, gain: { setTargetAtTime() {} }, frequency: {}, Q: {} });
+  // 静音也会复位战场的增益与低通包络。
+  const param = () => ({ setTargetAtTime() {}, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} });
+  const node = () => ({ connect(to) { return to; }, disconnect() {}, gain: param(), frequency: param(), Q: {} });
   const test = {
     SA: { RELEASE: true }, performance: { now: () => now }, addEventListener() {},
     setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn),
@@ -217,6 +219,48 @@ test('原生媒体拒绝异步播放后，下次手势重试，离场后不再�
   assert(!handlers.has('pointerdown'));
 });
 test('循环声缺失时限频，恢复后重新起音', missing);
+// 验证真实播放引擎，而非只核对战斗侧传来的声音名称。短音频使用虚拟解码结果。
+test('喷流只点火一次，正常收尾沿用原速，静音不补收阀', async () => {
+  const sources = [];
+  const { audio, network, decoding } = host(false, false, page => {
+    page.AudioContext = class extends page.AudioContext {
+      createBufferSource() {
+        const src = super.createBufferSource();
+        src.start = (at, offset) => { src.offset = offset; sources.push(src); };
+        src.stop = () => { src.stopped = true; };
+        return src;
+      }
+    };
+  });
+  const name = 'jet.steam.hit', ready = audio.load([name]);
+  await tick(); network.shift().done(); await tick(); decoding.shift().done(); await ready;
+  for (let i = 0; i < 30; i++) audio.loop(name, 'hit', { vol: 0.75 });
+  assert.equal(sources.length, 1);
+  const [jet] = sources;
+  assert(jet.loop && jet.offset === 0 && jet.loopStart > 0.3 && jet.loopEnd < 1.9 && jet.loopEnd - jet.loopStart > 1);
+  audio.stop('hit', true);
+  assert(jet.stopped && sources.length === 2);
+  assert.equal(sources[1].offset, audio.BANK[name].tail);
+  assert.equal(sources[1].playbackRate.value, 1);
+  audio.loop(name, 'hit'); audio.settings({ mute: true }); audio.stop('hit', true);
+  assert(sources.length === 3 && sources.every(src => src.stopped));
+});
+test('原生媒体喷射复用同一条录音，脱靶后立即释放', async () => {
+  let plays = 0, stops = 0;
+  const { audio, network, advance } = host(true, false, page => {
+    page.Audio = class extends page.Audio {
+      play() { plays++; }
+      pause() { stops++; }
+    };
+  });
+  const ready = audio.load(['jet.fire']);
+  await tick(); network.shift().done(); await ready;
+  for (let i = 0; i < 10; i++) { audio.loop('jet.fire', 'jet'); advance(100); }
+  audio.stop('jet', true);
+  assert.deepEqual([plays, stops], [1, 1]);
+  audio.loop('jet.fire', 'jet'); audio.stopEffects();
+  assert.deepEqual([plays, stops], [2, 2]);
+});
 test('旧解码超时后即使返回，也不能覆盖重试结果或额外释放名额', async () => {
   const { audio, timers, network, decoding, advance } = host();
   const names = ['trial.track.idle'];

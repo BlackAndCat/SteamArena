@@ -43,17 +43,24 @@ SA.BattleAudio = (() => {
     'trial.yard.split': 0.18, 'trial.yard.tear': 0.22, 'trial.yard.glance': 0.19, 'trial.burst': 0.37, 'boom.big': 0.3,
   };
   const GAP = { flamer: 0.2, steamjet: 0.2, water_cannon: 0.3 };   // 连续喷射：至少隔这么久才再响一次
+  // 旧分组继续决定弹种、命中档位和缺音时的回退。新录音也供战报实物试射使用。
+  const JET = { flamer: 'jet.fire', steamjet: 'jet.steam' };
   function prepareWar(vehicle, enemy) {
     const war = !SA.RELEASE && SA.WarAudio?.enabled && SA.WarAudio;
-    if (!war || !SA.Audio) return;
+    if (!SA.Audio) return;
     const names = new Set();
     for (const v of [vehicle, enemy]) if (v) SA.V.each(v, cell => {
+      if (cell.id === 'cannon_s') names.add('cannon.eject');
+      const jet = JET[cell.id];
+      if (jet) { names.add(jet); names.add(jet + '.hit'); }
+      if (!war) return;
       if (war.fire[cell.id]) names.add(war.fire[cell.id]);
       if (war.hit[cell.id]) names.add(war.hit[cell.id]);
       if (war.broken[cell.id]) names.add(war.broken[cell.id]);
       if (war.ram[cell.id]) names.add(war.ram[cell.id]);
     });
     SA.Audio.load([...names]);
+    if (!war) return;
     const extra = ['war.ram.body'];
     for (const name of Object.keys(war.bank)) if (/^war\.(flight|load|drive|power|wreck|signal)\./.test(name)) extra.push(name);
     SA.Audio.load(extra);
@@ -491,6 +498,21 @@ SA.BattleAudio = (() => {
     const contact = steel ? 'trial.steel.' : stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';
     // 按本车组别保留声音实例，敌方开火不会覆盖它。
     const reports = new Map();
+    // 喷口随真实击发续期，车体随接触续期。同侧同种喷流合声，敌我及两层各自独立。
+    const jets = new Map();
+    function spray(d, hit) {
+      const jet = JET[hit ? d.w : d.id];
+      if (!jet || b.trial?.version) return false;
+      const name = hit ? jet + '.hit' : jet;
+      if (!local(name)) { SA.Audio?.prime?.(name); return false; }
+      if (muted() || b.done || b.watching || b.ending) return true;
+      const side = d.p ? 'p' : 'e', key = 'bt-' + side + '-' + name;
+      jets.set(key, { side, at: b.t });
+      SA.Audio.loop(name, key, { x: pan(d.x), vol: d.p ? 1 : hit ? 0.8 : 0.5, lp: d.p || hit ? undefined : 3600 });
+      // 若开头缺音走过旧通路，接管之后只保留新录音自己的收阀。
+      if (!hit && d.id === 'flamer' && st.flames) delete st.flames[side];
+      return true;
+    }
     let crowdDip = 0;
     const isRoute = () => { const b = B(); return !!(b && b.opts && b.opts.mode === 'route'); };
     // 出征里按 F 切到「灰盒」时，战斗声也一起关掉（js/route-view.js 的打击感实验）
@@ -652,6 +674,7 @@ SA.BattleAudio = (() => {
           break;
         case 'fire': {
           if (war && d.p && d.id === b.p.sel) focusLock();
+          if (spray(d, false)) break;
           if (war && d.id === 'flamer') {
             const side = d.p ? 'p' : 'e';
             (st.flames ||= {})[side] = b.t;
@@ -659,7 +682,8 @@ SA.BattleAudio = (() => {
           const queenShot = b.opts.openingDuel && !d.p && d.id === 'cannon_giant';
           // 缺车毁轨时回退到旧的炮声和程序耳鸣；其他试听档也不能再叠一条自带耳鸣的炮声。
           const splitQueen = queenShot && queenMix && SA.Audio?.ctx?.() && SA.Audio.ready('trial.queen.wreck');
-          const shotName = !queenShot || splitQueen ? local(war?.fire[d.id]) : null;
+          const eject = d.id === 'cannon_s' && !b.trial?.version && local('cannon.eject');
+          const shotName = eject || ((!queenShot || splitQueen) ? local(war?.fire[d.id]) : null);
           // 在近处保留第一声爆点和低频尾巴。刚进场若尚未解码完，仍能听到原本的开火声。
           const heavy = campaign ? GRADE[FIRE[d.id]] === 'heavy' : d.p && d.id === 'cannon_heavy' && heavyAudio;
           // 在出膛当帧决定整套声音。任一素材未就绪就完整沿用原方案，不在弹道中途换声。
@@ -759,6 +783,7 @@ SA.BattleAudio = (() => {
           break;
         case 'ricochet':
           // 跳走的主弹只在这里发声，后到的 impact 不再重播。溅射各格不重复发出完整撞甲声。
+          if (JET[d.w] && !b.trial?.version && local(JET[d.w] + '.hit')) break;
           if (war && d.source === 'splash') break;
           if (effect('flight.glance', d.x, d.p ? 0.82 : 0.6, 0.075, GRADE[FIRE[d.w]] === 'mg' ? 1.21 : 1)) break;
           if (d.source !== 'splash' && local(war?.hit[d.id])) {
@@ -840,6 +865,8 @@ SA.BattleAudio = (() => {
 
     // 每发只播一次车体接触。跳弹用擦过声，地面和木箱沿用各自素材，后续破口另由 pierce 触发。
     function impact(d) {
+      // 擦甲、弹开或未造成实扣也属于接触，地面和障碍物不触发车体声。
+      if (d.car && spray(d, true)) return;
       const report = stand && d.p && reports.get(d.w);
       if (report) reports.delete(d.w);
       if (d.car && d.armor === 'bounce') return;
@@ -1141,6 +1168,13 @@ SA.BattleAudio = (() => {
     function tick(dt) {
       const b = B();
       if (!b || !b.p || !SA.Audio) return;
+      // 每 0.1 秒一束，容许一束落空。战斗中断时不补播收阀或热胀尾响。
+      for (const [key, jet] of jets) {
+        const interrupted = b.done || b.watching || b.ending || b[jet.side].dead || muted();
+        if (!interrupted && b.t - jet.at < 0.22) continue;
+        SA.Audio.stop(key, !interrupted);
+        jets.delete(key);
+      }
       if (!b.done && !b.watching) {
         if (war) focusLock();
         motion?.(b);
@@ -1281,6 +1315,9 @@ SA.BattleAudio = (() => {
     }
     function stop() {
       if (st.dog) { clearInterval(st.dog); st.dog = 0; }
+      for (const key of jets.keys()) SA.Audio?.stop(key);
+      jets.clear();
+      st.flames = null;
       if (!st.on || !SA.Audio) return;
       st.on = false;
       SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul'); SA.Audio.stop('bt-press');
@@ -1324,5 +1361,5 @@ SA.BattleAudio = (() => {
     return { event, observe: crowd?.observe, tick, entryTick, stop: silence, dispose, cue, vent, harpoon };
   }
 
-  return { make, deploy, prepare, prepareCampaign, prepareWar, report };
+  return { make, deploy, prepare, prepareCampaign, prepareWar, report, jets: JET };
 })();

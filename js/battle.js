@@ -2101,9 +2101,9 @@ SA.Battle = (() => {
     if (trait?.id === 'slope') effect(def, cell.id, 'hit');
     if (att) att.events.ricochet++;
     const [x, y] = modCenter(def, imp.layer, imp.r, imp.c);
-    // 跳弹先于实扣和落点通知，随事件带上弹源，避免靠上一次开火猜测交错射击的枪炮。
+    // 跳弹先于实扣和落点通知。各模式的喷流都要带上弹源，避免在接触声前再响一次擦弹。
     emit('ricochet', { x: x, y: y, id: cell.id, back: att && att.x < def.x ? -1 : 1,
-      ...(B.trial?.contactAudio || (!B.headless && B.opts.mode === 'campaign')
+      ...(B.trial?.contactAudio || (!B.headless && (B.opts.mode === 'campaign' || weapon.proj === 'flame' || weapon.proj === 'steam'))
         ? { w: imp.sourceId, p: att === B.p, source: imp.source } : {}) });
     return trait?.id === 'slope' && chance === 1 ? 0 : dmg * T.RICOCHET_DAMAGE;
   }

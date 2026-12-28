@@ -10,6 +10,11 @@
     'steam-hit': ['车体', '铺面湿嘶', '钢壳共振', '冷凝水滴'],
     music: ['配乐', '机械圆舞曲', '铜管进行曲', '工厂低弦与管道'],
   };
+  // 已选版本与游戏共用同一份原始录音。原声按钮仍保留改动前的对照。
+  const installed = {
+    'cannon-c': 'cannon-eject-0', 'fire-c': 'jet-fire-0', 'fire-hit-c': 'jet-fire-hit-0',
+    'steam-c': 'jet-steam-0', 'steam-hit-b': 'jet-steam-hit-0', 'music-a': 'music/mechanical-waltz',
+  };
   const decoder = new OfflineAudioContext(2, 1, 48000);
   const selected = new Map();
   const effects = { slider: $('#effects'), voices: [] }, score = { slider: $('#score'), voices: [] };
@@ -28,7 +33,7 @@
     return decoder.decodeAudioData(bytes);
   }
 
-  // 用普通入口的音源重现两秒近场喷射。固定一组音高偏移，复听时撞击节奏和尾音保持一致。
+  // 用原版音源重现两秒近场喷射。固定一组音高偏移，复听时撞击节奏和尾音保持一致。
   // 两种喷流原本都按目标材质选音，这里共用轻装甲。发射每 0.2 秒，接触每 0.1 秒并遵守并发上限。
   async function original(key) {
     const { bank, fire, hit } = SA.WarAudio;
@@ -191,8 +196,9 @@
       button.setAttribute('aria-label', label + (old || music ? '' : ' ' + title));
       row.append(button);
       try {
+        const take = key + '-' + code.toLowerCase();
         const buffer = await (old ? key.endsWith('-hit') ? armor : original(key)
-          : wav('audio-compare/' + key + '-' + code.toLowerCase() + '.wav'));
+          : wav((installed[take] ? '../audio/' + installed[take] : 'audio-compare/' + take) + '.wav'));
         draw(button.querySelector('canvas'), buffer);
         button.querySelector('small').textContent = buffer.duration.toFixed(1) + 's';
         const item = { key, code, weapon, section, label, button, buffer };
@@ -208,7 +214,8 @@
     }));
     const available = items.filter(Boolean);
     if (music || !available.length) return;
-    if (!selected.has(key)) choose(available[0]);
+    // 重开页面即可合听实装组合，缺文件时仍能改听其余候选。
+    if (!selected.has(key)) choose(available.find(item => installed[key + '-' + item.code.toLowerCase()]) || available[0]);
     const series = row.querySelector('.series');
     series.disabled = false;
     series.setAttribute('aria-label', weapon + layer + '依次试听');

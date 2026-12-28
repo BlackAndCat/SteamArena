@@ -1004,7 +1004,11 @@ SA.UI = (() => {
     }
     let revealed = false, angle = m.rest || 0, target = angle, firedAt = -Infinity;
     let previous = 0, frame = null, held = false, loaded = true;
-    const sounds = weapon ? [m.quenchTime ? 'steam.hiss' : m.reload < 1 ? 'gun.shot' : item.id === 'cannon_s' || item.id === 'mortar_s' ? 'cannon.light' : 'cannon.fire', 'mechanism.feed', 'mechanism.lock'] : [];
+    // 试射没有命中目标。每张卡独立保留一条喷口声，避免每 0.1 秒重复供弹、闭锁和点火。
+    const jet = SA.BattleAudio?.jets?.[item.id], jetKey = jet && Symbol(jet);
+    const report = m.quenchTime ? 'steam.hiss' : m.reload < 1 ? 'gun.shot'
+      : item.id === 'cannon_s' ? 'cannon.eject' : item.id === 'mortar_s' ? 'cannon.light' : 'cannon.fire';
+    const sounds = !weapon ? [] : jet ? [jet] : [report, 'mechanism.feed', 'mechanism.lock'];
     SA.Audio?.load?.(['scrap.pickup', ...sounds]);
     const draw = () => {
       const elapsed = performance.now() - firedAt, recoil = Math.max(0, 1 - elapsed / 240);
@@ -1037,18 +1041,26 @@ SA.UI = (() => {
       const now = performance.now();
       if (!revealed || !weapon || now - firedAt < m.reload * 1000) return;
       firedAt = now; loaded = false;
+      if (jet) { SA.Audio?.loop(jet, jetKey, { x: 0.5, vol: 0.65 }); return; }
       SA.Audio?.play?.(sounds[0], { x: 0.5, vol: 0.65 });
       SA.Audio?.play?.('mechanism.feed', { x: 0.5, vol: 0.45 });
     };
     const animate = now => {
       frame = null;
-      if (!cv.isConnected || $('#modal').hidden) return;
+      if (!cv.isConnected || $('#modal').hidden) {
+        if (jet) SA.Audio?.stop(jetKey);
+        return;
+      }
       const dt = previous ? Math.min(0.05, (now - previous) / 1000) : 0; previous = now;
       angle += Math.max(-(m.slew || 0) * dt, Math.min((m.slew || 0) * dt, target - angle));
       if (revealed && weapon) {
         const remaining = Math.max(0, m.reload - (now - firedAt) / 1000);
-        if (!loaded && !remaining) { loaded = true; SA.Audio?.play?.('mechanism.lock', { x: 0.5, vol: 0.45 }); }
+        if (!loaded && !remaining) {
+          loaded = true;
+          if (!jet) SA.Audio?.play?.('mechanism.lock', { x: 0.5, vol: 0.45 });
+        }
         if (held) fire();
+        else if (jet && loaded) SA.Audio?.stop(jetKey, true);
         status.textContent = remaining ? SA.Config.text('editor_4c4721f23bca', remaining.toFixed(1)) : fireHint;
       }
       draw();

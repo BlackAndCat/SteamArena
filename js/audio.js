@@ -1,11 +1,15 @@
 // 音效与战斗配乐引擎（docs/feel-audio-plan.md §3）。
-// 音效在 audio/，整曲 MP3 和 48 kHz、24 位立体声短曲在 audio/music/，来源和授权见 audio/LICENSES.md。
+// 音效在 audio/，配乐和战役短曲在 audio/music/，来源和授权见 audio/LICENSES.md。
 // 机械动作和撞击由 tools/arena-foley.py、tools/heavy-foley.py 离线剪辑和混合。
 // 用法：SA.Audio.play('crush.wood', { x: 0～1 屏幕横向位置, vol, pitch })；第一次点击 / 按键之后才会出声（浏览器规定）。
 // 音量设置存在单独的 localStorage 键 sa-audio，不碰存档。
 window.SA = window.SA || {};
 
 SA.Audio = (() => {
+  // 喷流从开阀开始，只循环中段。双声道近零接缝和收阀起点按原文件帧号标定，
+  // 转成秒后交给浏览器，即使声卡用 44.1 或 48 kHz 也落在同一位置。
+  const jet = (start, end, tail) => ({ n: 1, vol: 0.62, bus: 'sfx', fixedPitch: true,
+    loopStart: start / 32000, loopEnd: end / 32000, tail: tail / 32000 });
   // 名字 → 变体数 n（文件 audio/<名字里的点换成横线>-<序号>.wav）、基础音量、音高随机幅度、同时最多几个
   const BANK = {
     'crush.wood': { n: 4, vol: 0.8, pitch: 0.06, limit: 4 },     // 撞碎木箱（碎裂声）
@@ -41,6 +45,11 @@ SA.Audio = (() => {
     'mechanism.feed': { n: 2, vol: 0.27, pitch: 0.035, limit: 1 },
     'mechanism.lock': { n: 2, vol: 0.48, pitch: 0.03, limit: 1 },
     'cannon.light': { n: 2, vol: 0.79, pitch: 0.045, limit: 3 },
+    'cannon.eject': { n: 1, vol: 0.82, fixedPitch: true, limit: 4 }, // 小炮保留原速退壳和两次落地
+    'jet.fire': jet(13214, 58503, 64000),
+    'jet.fire.hit': jet(12292, 56147, 63179),
+    'jet.steam': jet(14531, 58419, 63874),
+    'jet.steam.hit': jet(15261, 54145, 62794),
     'cannon.heavy': { n: 2, vol: 0.97, pitch: 0.025, limit: 2 },
     'impact.punch': { n: 2, vol: 0.78, pitch: 0.06, limit: 3 },
     'impact.tear': { n: 2, vol: 0.82, pitch: 0.045, limit: 2 },
@@ -324,7 +333,7 @@ SA.Audio = (() => {
     if (!window.Audio) return null;
     const clip = name === 'Grand Exhibition' && openingMusic ? openingMusic : new Audio();
     if (clip === openingMusic) openingMusic = null;
-    const url = base + 'music/' + encodeURIComponent(name) + '.mp3';
+    const url = base + 'music/' + encodeURIComponent(name) + (name.endsWith('.wav') ? '' : '.mp3');
     let wanted = false, disposed = false, pending = false, blocked = false, mix, level = 1, envelope = null, queuedFade = null;
     const levelAt = (now) => envelope ? envelope.from + (level - envelope.from) * Math.max(0, Math.min(1, (now - envelope.at) / envelope.seconds)) : level;
     const clock = () => mix ? ctx.currentTime : performance.now() / 1000;
@@ -444,7 +453,7 @@ SA.Audio = (() => {
     window.addEventListener('pointerdown', gesture, true);
     window.addEventListener('keydown', gesture, true);
     window.addEventListener('pagehide', dispose);
-    // 浏览器按需读取压缩音频。普通 HTTP 响应同样可播放，无需等待完整文件。
+    // 浏览器按需读取配乐。普通 HTTP 响应同样可播放，无需等待完整文件。
     if (!clip.src) clip.src = url;
     // 预取可能在标题阶段就拿到了元数据，补做一次前导静音定位。
     if (clip.readyState >= 1) clip.onloadedmetadata();
@@ -844,7 +853,8 @@ SA.Audio = (() => {
   }
 
   // 仍按调用者的组和变体顺序返回全部结果，显式等待时也要等到最后一条解码完成。
-  function load(names = Object.keys(BANK).filter(name => !/^(trial|war)\./.test(name) && BANK[name].bus !== 'score')) {
+  // 四条喷流只在双方装有相应武器或战报提供试射时读取。
+  function load(names = Object.keys(BANK).filter(name => !/^(trial|war|jet)\./.test(name) && BANK[name].bus !== 'score')) {
     return Promise.all(names.flatMap(n => BANK[n] ? Array.from({ length: BANK[n].n },
       (_, i) => fetchBuf(n, i, i ? 2 : names.length === 1 ? 0 : 1)) : []));
   }
@@ -909,7 +919,7 @@ SA.Audio = (() => {
     const now = c ? c.currentTime : performance.now() / 1000;
     // 同侧多门齐射仍合成一声。双方同时开火时保留左右两处起音。
     const r = recent.get(name);
-    if (r && now - r.t < 0.03 && !(b.bus === 'ui' && o.delay > 0) && !(/^(war\.|trial\.(blast$|field\.|yard\.|stand\.|steel\.|track\.))/.test(name) && Math.abs(r.x - o.x) > 0.2)) {
+    if (r && now - r.t < 0.03 && !(b.bus === 'ui' && o.delay > 0) && !(/^(cannon\.eject$|jet\.|war\.|trial\.(blast$|field\.|yard\.|stand\.|steel\.|track\.))/.test(name) && Math.abs(r.x - o.x) > 0.2)) {
       if (r.g) r.g.gain.value = Math.min(r.g.gain.value * 1.25, r.max);
       return null;
     }
@@ -963,8 +973,10 @@ SA.Audio = (() => {
     const combatVary = !sample && !score && !audition && b.bus !== 'ui' && b.bus !== 'cinema'
       && !/^(war\.voice|trial\.crowd|trial\.venue|cue\.|engine\.|track\.roll)/.test(name);
     const pitchSpread = combatVary ? Math.max(b.pitch || 0, 0.1) : (b.pitch || 0);
-    src.playbackRate.value = sample || score ? 1 : (o.pitch || 1) * (audition ? 1 : 1 + (Math.random() * 2 - 1) * pitchSpread);
+    src.playbackRate.value = sample || score || b.fixedPitch ? 1 : (o.pitch || 1) * (audition ? 1 : 1 + (Math.random() * 2 - 1) * pitchSpread);
     const g = c.createGain(); g.gain.value = vol;
+    // 停喷时让尾段与仍在淡出的气柱短暂交叠，保留录音里的回弹和关阀声。
+    if (b.tail && o.offset) { g.gain.value = 0; g.gain.setTargetAtTime(vol, now, 0.01); }
     // 巨炮装填的机械录音必须在闭锁后的停顿前收尽，连降调后被拉长的尾巴也不能跨过这一拍。
     if (o.stopIn > 0) {
       g.gain.setValueAtTime(vol, now + Math.max(o.delay || 0, o.stopIn - 0.09));
@@ -1024,13 +1036,20 @@ SA.Audio = (() => {
   function loop(name, key, o = {}) {
     if (loops.has(key)) { setLoop(key, o); return; }
     const b = BANK[name], c = ensure();
+    // 原生媒体不能指定环点。复用预载的一次声，下一次实际喷射才允许重新起音。
+    if (!c && b?.tail) {
+      const clip = play(name, o);
+      if (clip) { loops.set(key, { clip }); voices.get(clip).key = key; }
+      return;
+    }
     if (!b || !c || c.state !== 'running' || set.mute) return;
     const buf = buffers.get(`${name}#0`);
     if (!buf) { fetchBuf(name, 0); return; }
     const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.playbackRate.value = o.rate || 1;
+    if (b.loopEnd) { src.loopStart = b.loopStart; src.loopEnd = b.loopEnd; }
     // 循环声每帧会更新，首次起音和后续调速共用同一份基准音量。
     const base = b.vol * previewGain(name);
-    const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(base * (o.vol == null ? 1 : o.vol), c.currentTime, 0.06);
+    const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(base * (o.vol == null ? 1 : o.vol), c.currentTime, b.loopEnd ? 0.003 : 0.06);
     // 低通（o.lp，Hz）：去掉刺耳的高频，听着更暖
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = o.lp || 20000; lp.Q.value = 0.5;
     let node = g; src.connect(lp); lp.connect(g);
@@ -1044,23 +1063,27 @@ SA.Audio = (() => {
       if (loops.get(key)?.src === src) loops.delete(key);
     };
     src.start(0, varyStart && (SA.RELEASE || !SA.queenPreview) ? Math.random() * buf.duration : 0);
-    loops.set(key, { src, g, pan, lp, base });
+    loops.set(key, { src, g, pan, lp, base, name, options: o });
   }
   // 实时调一条循环：音量、播放速度、左右位置都平滑过渡（不咔哒）
   function setLoop(key, o = {}) {
     const L = loops.get(key);
     if (!L || !ctx) return;
+    if (BANK[L.name].tail) L.options = o;
     const t = ctx.currentTime;
     if (o.vol != null) L.g.gain.setTargetAtTime(L.base * o.vol, t, 0.06);
     if (o.rate != null) L.src.playbackRate.setTargetAtTime(Math.max(0.3, Math.min(3, o.rate)), t, 0.08);
     if (o.x != null && L.pan) L.pan.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)), t, 0.08);
     if (o.lp != null && L.lp) L.lp.frequency.setTargetAtTime(o.lp, t, 0.1);
   }
-  function stop(key) {
+  // 只有正常松手或脱靶才接录好的尾段。暂停、静音与离场统一直接淡出。
+  function stop(key, release = false) {
     const L = loops.get(key);
-    if (!L || !ctx) return;
+    if (!L) return;
+    if (L.clip) { stopClip(L.clip); return; }
     L.g.gain.setTargetAtTime(0, ctx.currentTime, 0.018); L.src.stop(ctx.currentTime + 0.1);
     loops.delete(key);
+    if (release && BANK[L.name].tail) play(L.name, { ...L.options, offset: BANK[L.name].tail });
   }
   const stopAll = () => { for (const k of [...loops.keys()]) stop(k); };
   // 原生媒体在暂停时不会自动触发 ended，必须同时释放名额，防止下一场被旧声部挡住。
@@ -1069,6 +1092,7 @@ SA.Audio = (() => {
     if (!info) return;
     clip.onended = null;
     clip.pause();
+    if (info.key) loops.delete(info.key);
     voices.delete(clip);
     live.set(info.name, live.get(info.name) - 1);
   }

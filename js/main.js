@@ -16,6 +16,7 @@ SA.current = null;
 // 车间旋律独立于本机环境声。战斗与车间共用音乐总线，进下一场前先撤下旧播放器。
 // 每次进入车间按洗牌袋轮换不同风格的轻松曲目，单曲播完后自动续接下一首，防止听觉疲劳。
 const WORKSHOP_TRACKS = [
+  { name: 'mechanical-waltz.wav', level: 0.55 },
   { name: 'Clockwork Workshop', level: 0.55 },
   { name: 'Clockwork Tea', level: 0.55 },
   { name: 'Brass & Ragtime', level: 0.55 },
@@ -29,11 +30,14 @@ let lastWorkshopTrack = null;
 function nextWorkshopTrack() {
   if (!workshopBag.length) {
     workshopBag = WORKSHOP_TRACKS.slice();
+    // 首次进入先听完机械圆舞曲，余下六首照常洗牌。以后每轮七首一起轮换。
+    const first = !lastWorkshopTrack && workshopBag.shift();
     for (let i = workshopBag.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [workshopBag[i], workshopBag[j]] = [workshopBag[j], workshopBag[i]];
     }
-    if (workshopBag.length > 1 && workshopBag[workshopBag.length - 1].name === lastWorkshopTrack) {
+    if (first) workshopBag.push(first);
+    else if (workshopBag.length > 1 && workshopBag[workshopBag.length - 1].name === lastWorkshopTrack) {
       [workshopBag[0], workshopBag[workshopBag.length - 1]] = [workshopBag[workshopBag.length - 1], workshopBag[0]];
     }
   }
