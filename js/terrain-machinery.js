@@ -136,11 +136,16 @@ SA.TerrainMachinery = (() => {
   }
   // 沿实际沟底裁出水面。倒影在车后，近处透明水色只覆盖没入水下的部分，中央露出水面的砾脊自然分开两滩。
   function waterline(a, ter, water, t, left, right, front) {
-    const { g, box, rod, oval } = a;
+    const { g, box, oval } = a;
     const brackish = ter.id === 'ford' || ter.id === 'salient' || ter.id === 'pumphouse', cave = ter.id === 'karst';
     for (const p of water.pools) {
       const l = Math.max(p.x0, left), r = Math.min(p.x1, right), y = round(p.y);
       if (l >= r) continue;
+      // 港口的水还延伸到两段拱腹下，和河心按同一个标高绘制。实车激起的浪仍由下方统一处理。
+      if (ter.id === 'cutwater' && ter.damage && SA.TerrainFinish) {
+        SA.TerrainFinish.harbor(a, ter, p, t, front);
+        continue;
+      }
       g.save(); g.beginPath(); g.moveTo(l, ter.at(l));
       for (const point of ter.points) if (point.x > l && point.x < r) g.lineTo(point.x, point.y);
       g.lineTo(r, ter.at(r)); g.lineTo(r, y - 1); g.lineTo(l, y - 1); g.closePath(); g.clip();
@@ -166,12 +171,6 @@ SA.TerrainMachinery = (() => {
           box(x, y - 1 + k, 3 + k * 17, 1, '#ffedc1');
           box(x + 7 * sin(t + x), y + 3 + 11 * k, 3 + 11 * k, 1, '#ffeab980');
           box(x - k * 6, y + 17 + k * 24, 14 * k, 2, '#0d162540');
-        }
-        if (ter.id === 'cutwater') for (let i = 0; i < 3; i++) {
-          const x = (p.x0 + p.x1) / 2 + 60 * sin(i * 4.5 + t * 0.19);
-          oval(x, y + 4 + i * 5, 13 + i * 3, 2, '#312d3788');
-          rod(x - 19, y + 4 + i * 5, x + 10, y + 4 + i * 5, 1, '#bb975999');
-          if (i === 1) { box(x - 17, y, 30, 5, '#533d2d'); box(x - 17, y, 27, 1, '#ae8857'); }
         }
       }
       g.restore();
@@ -267,13 +266,13 @@ SA.TerrainMachinery = (() => {
       else box(x, y, scale * 1.7, scale * 1.4, snow ? '#ffffede0' : i % 2 ? '#18151ea0' : '#d3b39b77');
     }
   }
-  function paint(g, ter, cam, t, front) {
+  function paint(g, ter, cam, t, front, animateWater = true) {
     const a = pen(g), w = ter.works, left = cam.x - 220, right = cam.x + cam.w + 220;
     g.save();
     verge(a, ter, cam, t, front);
     SA.TerrainHalls.paint(a, ter, cam, t, front);
     if (front && w.stairs) SA.TerrainLondonArt.rolling(a, ter, t);
-    if (w.water.pools.length) waterline(a, ter, w.water, t, left, right, front);
+    if (w.water.pools.length) waterline(a, ter, w.water, animateWater ? t : 0, left, right, front);
     SA.TerrainWeather.paint(a, ter, cam, t, front);
     if (!front) {
       for (const d of w.scars) {

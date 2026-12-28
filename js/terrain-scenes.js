@@ -76,7 +76,15 @@ SA.TerrainScenes = (() => {
     return frames;
   }
 
-  function make(ter) {
+  // 只给已交接的布景收窄明暗。远处轮廓融入天色，中景保留当地冷暖，实车、可打物和接地面随后单画。
+  // 在建场时按原图透明度调色。窗洞和树隙仍然透光，转角复用同一张图，逐帧不做滤镜或缩放。
+  const distance = {
+    foundry: ['#a07f68', '#866d63', 0.20], logging: ['#a9ac91', '#89947c', 0.28],
+    canal: ['#b4c7cb', '#97afb7', 0.24], floe: ['#b4c7cb', '#97afb7', 0.24],
+    quarry: ['#c1a68a', '#af9072', 0.19], cutwater: ['#b3a895', '#8e9793', 0.33],
+    parade: ['#b5aba0', '#858284', 0.42], salient: ['#a4947c', '#908474', 0.36],
+  };
+  function make(ter, original = false) {
     const key = ter.def.id;
     const kind = key === 'ford' ? 'marsh' : key === 'floe' ? 'canal'
       : key === 'wall' || key === 'lane-stone' ? 'foundry'
@@ -641,6 +649,16 @@ SA.TerrainScenes = (() => {
     else if (fen) marsh();
     else if (!cave) quarry();
     const structure = kind === 'hoist' ? winch() : place?.structure;
+    const tone = !original && distance[key];
+    if (tone) for (const band of [back, near]) {
+      const { g, c } = band;
+      g.save();
+      g.globalCompositeOperation = 'source-atop';
+      g.globalAlpha = band === near ? tone[2] : tone[2] + 0.09;
+      g.fillStyle = band === near ? tone[1] : tone[0];
+      g.fillRect(0, 0, c.width, c.height);
+      g.restore();
+    }
 
     // 雾汽只在烟囱口活动，预画少量透明纹理。时间由战斗视图提供，暂停和减少动态效果时不再推进。
     const steam = [];
@@ -682,7 +700,11 @@ SA.TerrainScenes = (() => {
           ctx.drawImage(strip.c, 0, 0);
           if (close) {
             machinery(ctx, frame);
-            if (place?.animate) place.animate(ctx, time);
+            if (place?.animate) {
+              if (tone) ctx.globalAlpha = 1 - tone[2];
+              place.animate(ctx, time);
+              ctx.globalAlpha = 1;
+            }
           }
         }
       }

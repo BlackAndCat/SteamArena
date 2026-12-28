@@ -612,6 +612,11 @@ SA.BattleView.create = function createBattleView(api) {
       }
     } else if (type === 'terrainDamage' && effectsOn()) {
       const sink = d.action === 'sink', collapse = d.action === 'collapse';
+      // 仅物理层确认的开水、沉没和桥台触水才有余波。冰面与桥台各画一次，不再复用陆地的尘团。
+      if (!B.trial?.originalView && SA.TerrainFinish?.splash(feel, B.ter, d, B.t)) {
+        if (collapse) B.shake = Math.max(B.shake, 8);
+        return;
+      }
       if (!collapse && !sink && d.action !== 'fracture') return;
       const width = Math.min(190, (d.width || 48) * 0.75);
       const colors = sink ? soilColors.water : d.kind === 'ice' ? soilColors.ice : d.kind === 'chalk' ? soilColors.marble :
@@ -630,7 +635,11 @@ SA.BattleView.create = function createBattleView(api) {
         for (let i = 0; i < 7; i++) vpart('spark', d.x, d.y, vr(-155, 155), vr(-184, -45), vr(0.09, 0.29), '#ffe893');
         return;
       }
-      if (d.debris === 'water') return sprayGround(d.x, d.y, d.debris);
+      if (d.debris === 'ice' || d.debris === 'water') {
+        // 炮弹保留爆心的一闪，弹着处飞起冰屑或水沫。黑烟、土尘与铆钉会盖住真实的裂口。
+        if (d.big) vpart('blast_core', d.x, d.y, 0, -20, 0.14, { r: 22, tier: 1, seed: vr(0, 6.28) });
+        return sprayGround(d.x, d.y, d.debris);
+      }
       if (d.terrain === 'brick' || d.terrain === 'trunk' || d.terrain === 'iron' ||
           d.terrain === 'basalt' || d.terrain === 'vault') {
         // 硬边上只留一个短促亮点与朝入射面飞出的碎片。墙身不抖动，也不留下可射穿的破洞。
@@ -1569,6 +1578,11 @@ SA.BattleView.create = function createBattleView(api) {
       opts.turning = !!cam.turn;
       if (feel.landscape) feel.landscape.paint(ctx, cam, face, feel.reduced ? 0 : B.t);
       else SA.Scenes.back(BD, ctx, vw, vh, RV && RV.profile() ? RV.backOy(cam) : oy, cam.x, now, opts);
+      // 旧桥和露天矿同用田野看台。只在后景上收窄栅栏和观众的反差，桥墩、热渣与车身不吃这层雾色。
+      if (!B.trial?.originalView && (B.ter?.id === 'bridge' || B.ter?.id === 'mine')) {
+        ctx.fillStyle = B.ter.id === 'bridge' ? '#a4aa9143' : '#ad967849';
+        ctx.fillRect(0, 0, vw, vh);
+      }
       ctx.restore();
     };
     if (!cam.turn) { paint(dg, side, feel.yaw); return; }
@@ -1715,6 +1729,8 @@ SA.BattleView.create = function createBattleView(api) {
         const relief = T.def.relief && T.def.id, depth = relief ? Math.ceil(T.shotBottom + 240) : H + 32;
         T.tileDepth = depth;
         const art = { lazy: true, bleed: !!relief, lane: true, relief, quarry: T.def.id === 'quarry',
+          ice: T.def.beds?.find(b => b.kind === 'ice'),
+          quay: relief === 'cutwater' && T.damage && { posts: T.damage.posts, origin: T.x0, water: Math.round(T.works.water.pools[0].y) },
           materialAt: x => materialAt(T.x0 + x), vaultAt: T.vault && (x => -T.vault.at(T.x0 + x)) };
         T.tiles = SA.TerrainArt.profileTiles(heights, len, depth, art);
         // 场外保持两岸各自的标高。转角展开后，左右高台与顶岩都不能突然掉回原来的平路。
@@ -1746,7 +1762,7 @@ SA.BattleView.create = function createBattleView(api) {
         g.drawImage(T.rightTile.c, x, 0);
       if (effectsOn()) feel.road?.draw(g, B.t);
       damageArt?.paint(g, T, cut, B.cam, effectsOn() ? B.t : 0);
-      if (T.works) SA.TerrainMachinery.paint(g, T, B.cam, B.t, false);
+      if (T.works) SA.TerrainMachinery.paint(g, T, B.cam, B.t, false, effectsOn());
       for (const cover of T.solids) SA.TerrainArt.solid(g, T, cover);
     } else if (len > W && SA.RouteArt) {   // 出征的长路线：切成 1280 宽的块缓存，只画镜头看得到的块
       if (!T.tiles) T.tiles = T.natural && RV ? RV.terrainTiles(T) : SA.RouteArt.terrainTiles(T.ground, T.mud || [], len, H, GROUND);
@@ -1766,8 +1782,7 @@ SA.BattleView.create = function createBattleView(api) {
     // 阶段 4 维多利亚工业像素地形：高架铁桥、爬坡斜道、砖石隧道顶盖、花岗岩巨石、飘动战旗与单桥防线
     const spans = T.damage?.spans;
     for (const upper of T.upper || []) {
-      const base = spans?.length ? () => spans[0].a.floor : groundAt;
-      SA.TerrainArt.viaduct(g, upper, base, GROUND, spans?.some(p => p.a.fall || p.b.fall || p.a.y !== p.b.y) ? spans : null);
+      SA.TerrainArt.viaduct(g, upper, groundAt, GROUND, spans?.length ? spans : null);
     }
     for (const ramp of T.ramps || []) {
       if (!spans?.length) { SA.TerrainArt.ramp(g, ramp, groundAt, GROUND, t); continue; }
@@ -1789,7 +1804,7 @@ SA.BattleView.create = function createBattleView(api) {
       SA.TerrainArt.flag(g, flag, groundAt, t, prog);
     }
     if (T.damage && damageArt) {
-      damageArt.supports(g, T);
+      damageArt.supports(g, T, _carsBuf);
       damageArt.jets(g, T, effectsOn() ? B.t : 0, false);
     }
     // 战场焦痕残留：大爆炸在地面留下永久黑焦弹坑与零星暗红余烬
@@ -2992,8 +3007,9 @@ SA.BattleView.create = function createBattleView(api) {
       g.restore();
     }
 
-    if (B.ter?.works) SA.TerrainMachinery.paint(g, B.ter, B.cam, B.t, true);
+    if (B.ter?.works) SA.TerrainMachinery.paint(g, B.ter, B.cam, B.t, true, effectsOn());
     if (B.ter?.damage) SA.TerrainDamageArt?.jets(g, B.ter, effectsOn() ? B.t : 0, true);
+    if (feel.ripples?.length && effectsOn()) SA.TerrainFinish.ripples(g, feel.ripples, B.t + feel.tail);
     if (B.ter?.solids) for (const cover of B.ter.solids) SA.TerrainArt.solid(g, B.ter, cover, fxc.cars);
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);
@@ -7166,7 +7182,7 @@ SA.BattleView.create = function createBattleView(api) {
       feel.peak = document.createElement('canvas');
     }
     BD = SA.Scenes.pick(opts);
-    if (B.ter?.points) feel.landscape = SA.TerrainScenes.make(B.ter);
+    if (B.ter?.points) feel.landscape = SA.TerrainScenes.make(B.ter, B.trial?.originalView);
     SA.Scenes.beginAnimals?.();
     RV = isRoute() && SA.RouteView ? SA.RouteView.make({ getB: () => B, groundAt, frontEdge, GROUND, W, H }) : null;
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];

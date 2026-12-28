@@ -354,3 +354,4 @@ SA.BUILD_VIS += '+brass-engine'; // 巨型滚筒、连杆与缝隙喷汽。
 SA.BUILD_VIS += '+pressure-main'; // 红砖热渠、检修道、巨管铆箍与破口汽柱。
 SA.BUILD_VIS += '+jet-audio'; // 小炮退壳、火焰与蒸汽分层喷射、车间机械圆舞曲。
 SA.BUILD_VIS += '+mooring'; // 飞艇缆塔、风中旗帜、悬锚、帆布囊和坠火。
+SA.BUILD_VIS += '+terrain-finish'; // 受损前景按真实冰床、管压、水位与梁端高度分层绘制。
