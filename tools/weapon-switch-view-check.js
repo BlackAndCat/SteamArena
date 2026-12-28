@@ -161,7 +161,7 @@ for (const touch of [false, true]) for (const n of [2, 1, 0]) {
   keys.touchUI = touch;
   rendered.length = 0;
   keys.renderKeys();
-  assert.equal(rendered.length, 10);
+  assert.equal(rendered.length, touch ? keys.hud.weaponSlots.length : 10);
   assert.equal(rendered[0].tag, 'button');
   assert.equal(rendered[0].children[1].children[0], '车载机枪');
   assert(rendered[0].attrs.title.includes('车载机枪全名'));
@@ -172,6 +172,32 @@ for (const touch of [false, true]) for (const n of [2, 1, 0]) {
   if (touch) assert(!rendered[0].children[0] && !rendered[1].children[0]);
   else assert.equal(rendered[1].children[0].children[0], 2);
   if (!n) assert(rendered[0].attrs.class.includes('lost') && !rendered[0].attrs.class.includes('empty'));
+}
+// 自由车体按开战组数保留每个触屏入口，数字键区固定十位。末组也需要实际的装填读数。
+const many = ['cannon', 'cannon_m', 'mortar', 'mortar_s', 'mg', 'mg2', 'cannon_s', 'rocket_rack', 'harpoon', 'flamer', 'mg_s', 'water_cannon'];
+keys.hud.weaponSlots = keys.B.p.groups = many;
+keys.B.p.weapons = many.map(id => ({ cell: { id } }));
+for (const id of many) keys.M[id] ||= { name: id };
+for (const touch of [false, true]) {
+  keys.touchUI = touch;
+  keys.hud.keySig = null;
+  rendered.length = 0;
+  keys.renderKeys();
+  assert.equal(rendered.length, touch ? many.length : 10);
+  if (touch) {
+    assert.equal(rendered.at(-1).children[1].children[0], keys.M.water_cannon.name);
+    assert.equal(keys.hud.bars.water_cannon[0].style.width, '100%');
+    assert.equal(rendered.at(-1).attrs['aria-label'], keys.M.water_cannon.name + ' ×1');
+    // 同一末组从被挡到损毁时，保留组号和原有状态说明，不能只剩名称。
+    keys.B.p.weapons.at(-1).blocked = true;
+    rendered.length = 0;
+    keys.renderKeys();
+    assert(rendered.at(-1).attrs['aria-label'].includes('battle_view_blocked'));
+    keys.B.p.weapons.pop();
+    rendered.length = 0;
+    keys.renderKeys();
+    assert.deepEqual(rendered.at(-1).attrs['aria-label'], ['battle_slot_lost', 12, keys.M.water_cannon.name]);
+  }
 }
 // 正式比赛亮分期间才可从计时鼓查分。时间到锁定的读数和开场倒计时不拦截战场输入。
 const clockAttrs = new Map();

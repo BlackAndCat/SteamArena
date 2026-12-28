@@ -5419,6 +5419,8 @@ SA.BattleView.create = function createBattleView(api) {
   }
   function renderKeys() {
     const p = B.p, co = p.coGroups || [], stop = cantFire(p);
+    // 桌面键盘有十个数字位。触屏可横滑，保留自由车体的每一组和各自的装填条。
+    const slotCount = touchUI ? hud.weaponSlots.length : 10;
     // 青色副驾驶灯在高温停火时转为橙色，保留原按钮和切组操作。
     hud.keys.classList.toggle('co-hot', !p.isAI && p.heat > p.heatMax * T.HEAT_ALERT);
     const off = (id) => stop || !p.weapons.some(w => w.cell.id === id && !w.blocked);
@@ -5435,7 +5437,7 @@ SA.BattleView.create = function createBattleView(api) {
           h('b', {}, SA.Config.text(p.weapons.some(w => !w.blocked) ? 'battle_view_alert_no_power' : 'battle_guns_unavailable')),
           hud.immobile ? h('b', {}, SA.Config.text('battle_immobile')) : null, h('span', {}, pointsLabel(hud.lossLead))));
       }
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < slotCount; i++) {
         const id = hud.weaponSlots[i];
         if (!id) { if (!hud.simple) hud.keys.append(h('span', { class: 'dash-key empty' })); continue; }
         const group = p.weapons.filter(w => w.cell.id === id);
@@ -5460,9 +5462,11 @@ SA.BattleView.create = function createBattleView(api) {
         }
         const rlWrap = h('b', { class: `rl${segCount > 1 ? ' rl-multi' : ''}` }, ...rlChildren);
         hud.bars[id] = segBars;
-        const autoNote = isAuto ? SA.Config.text('battle_key_autoload') : '';
-        const title = n ? SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, (isCo ? SA.Config.text('battle_view_copilot') : '') + autoNote)
-          : group.length ? `${M[id].name} · ${SA.Config.text('battle_view_blocked')}` : SA.Config.text('battle_slot_lost', hotkey, M[id].name);
+        // 触屏读屏沿用原有名称、数量和状态，不朗读键盘快捷键；损毁提示使用实际组号。
+        const note = (isCo ? SA.Config.text('battle_view_copilot') : '') + (isAuto ? SA.Config.text('battle_key_autoload') : '');
+        const title = n
+          ? touchUI ? `${M[id].name} ×${n}${note}` : SA.Config.text('battle_view_weapon_title', hotkey, M[id].name, n, note)
+          : group.length ? `${M[id].name} · ${SA.Config.text('battle_view_blocked')}` : SA.Config.text('battle_slot_lost', touchUI ? i + 1 : hotkey, M[id].name);
         const label = SA.Config.get('ui').messages['battle_key_' + id] || M[id].name;
         hud.keys.append(h('button', { class: `dash-key ${sel ? 'on' : ''} ${off(id) ? 'off' : ''} ${isCo ? 'co' : ''} ${isAuto ? 'auto' : ''} ${teaching ? 'tut-glow' : ''} ${group.length ? '' : 'lost'}${touchUI && id === 'harpoon' ? ' tether-key' : ''}`,
           title, 'aria-label': title, disabled: !n, onclick: () => { if (id === 'harpoon' && (p.tether || p.sel === 'harpoon') && api.releaseTether?.('p')) return; selectWeapon(id); } },
@@ -5472,7 +5476,7 @@ SA.BattleView.create = function createBattleView(api) {
           isAuto ? h('span', { class: 'auto-mark', 'aria-hidden': 'true' }, '⚙') : null));
       }
     }
-    for (const id of hud.weaponSlots.slice(0, 10)) {
+    for (const id of hud.weaponSlots.slice(0, slotCount)) {
       const segs = hud.bars[id];
       if (!segs || !segs.length) continue;
       const liveGroup = p.weapons.filter(w => w.cell.id === id && !w.blocked);

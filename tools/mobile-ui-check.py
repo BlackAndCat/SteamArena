@@ -291,6 +291,23 @@ def check(cdp):
     def settings():
         tap('.bt-settings')
         sizes('#modal .dlg-head-close')
+        if height == 320:
+            # 矮横屏左栏纸边也能起滑，触摸右栏浏览命令时不能误点或带走左栏。
+            body = sizes('#modal .panel-body')[0]
+            actions = sizes('#modal .dialog-actions')[0]
+            assert body['h'] >= 160 and actions['x'] >= body['x'] + body['w'] - 1, '设置正文被压扁'
+            sizes('.settings-slider')
+            for item, selector in ((body, '.panel-body'), (actions, '.dialog-actions')):
+                x, y = item['x'] + 9, item['y'] + item['h'] - 22
+                touch('touchStart', [(1, x, y)])
+                for step in range(1, 7):
+                    touch('touchMove', [(1, x, y-step*17)])
+                    time.sleep(.035)
+                touch('touchEnd')
+                time.sleep(.32)
+                scroll = js("document.querySelector('#modal " + selector + "').scrollTop")
+                assert scroll > 8, f'设置起滑失败 {selector} {scroll}'
+            sizes('#modal .dlg-head-close')
         tap('#modal .dlg-head-close')
         assert js("document.querySelector('#modal').hidden"), '战斗设置无法关闭'
 
