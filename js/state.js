@@ -50,7 +50,8 @@ SA.S = (() => {
     };
   }
 
-  function load() {
+  // 直达自由赛时只在内存中整理车况，不让预览触发旧存档的封存或恢复写入。
+  function load({ preview = false } = {}) {
     let rawText = null;
     try { rawText = localStorage.getItem(KEY); unreadable = false; } catch { unreadable = true; }
     try { d = rawText ? JSON.parse(rawText) : null; } catch { d = null; }
@@ -108,15 +109,15 @@ SA.S = (() => {
       // 放不下的旧加压舱保留材料、耐久和改装后入库；清空待退清单，刷新不重复补偿。
       if (!parked?.vehicle) for (const cell of d.vehicle.migrationStock || []) addInv(cell.id, 1, cell.mt || 1, cell);
       delete d.vehicle.migrationStock;
-      if (parked) finishBipedArchive(parked);
+      if (parked) finishBipedArchive(parked, preview);
     } catch (err) {
-      console.error('旧存档迁移失败，已备份原档并自动恢复安全存档：', err);
-      if (rawText) {
+      console.error(preview ? '旧存档迁移失败，使用临时试车存档' : '旧存档迁移失败，已备份原档并自动恢复安全存档：', err);
+      if (rawText && !preview) {
         try { localStorage.setItem(KEY + '_legacy_backup', rawText); } catch { /* ignore */ }
       }
       d = fresh();
       d.opening = { phase: 'duel' };
-      save();
+      if (!preview) save();
       if (SA.S) SA.S.recoveredLegacySave = true;
     }
     return d;
@@ -538,7 +539,7 @@ SA.S = (() => {
 
   // 封存不卖件、不维修、不退升级款；通用件按完整实例返库，起步履带车只补一次。
   // 与封存副本一起写入同一正式存档，写入失败也不会先覆盖浏览器里的旧资产。
-  function finishBipedArchive(parked) {
+  function finishBipedArchive(parked, preview) {
     const stock = [];
     for (const cell of d.stockCells) {
       if (!SA.isParkedPart(cell)) { stock.push(cell); continue; }
@@ -559,7 +560,7 @@ SA.S = (() => {
       d.vehicle.name = name;
     }
     Object.assign(d.uniqueClaims, parked.uniqueClaims);
-    save();
+    if (!preview) save();
   }
   // 模块表改动后的旧存档修正：副驾驶 → 联合驾驶舱；低于最低材料的（黄铜直射火炮）补到最低材料；开局的新模块补进商店
   function fixModules(s) {
@@ -2734,70 +2735,8 @@ SA.S = (() => {
             terrain: meta.terrain || 'flat', bounds: rules.bounds, frontGap: rules.frontGap });
         } }];
     }
-    /* 自由赛及特殊比赛入口已注释停用：
-    // 自由赛：打完冠军赛、拿到维多利亚女王号（SA.Camp.done()）后解锁。
-    // 包含 1 座「自由配置台」+ 10 座涵盖 4 种多车特殊模式与全部核心地形的预设台。
-    if (mode === 'free') {
-      if (!SA.Camp.done()) return [];
-      const player = SA.V.repairedCopy(D.vehicle);
-      const safeStage = (ci, si) => SA.Camp.stage(ci, si) || SA.Camp.stage(0, 0);
-      const queen = safeStage(5, 5), widow = safeStage(1, 2), duke = safeStage(2, 5), tank = safeStage(3, 5), bastion = safeStage(4, 5);
-      const en = SA.I18N?.lang === 'en';
-      const presetDefs = [
-        { key: 'preset:flag', name: en ? 'Twin Highlands CTF' : '夺旗双高地', specialMode: 'flag', terrain: 'dual_highland', allyCount: 2, enemyCount: 2, stage: duke,
-          blurb: en ? '2v2 Capture the Flag across twin highlands with respawns.' : '双高地 2v2 夺旗混战：阵亡可复活，率先冲抵敌方旗帜取胜。' },
-        { key: 'preset:bridge', name: en ? 'Iron Bridge Defense' : '单桥守卫战', specialMode: 'bridge', terrain: 'bridge', stage: bastion,
-          blurb: en ? 'Hold or break the elevated Victorian iron bridge line.' : '高架铁桥双层路线攻防：抢占桥面制高点或突破防线。' },
-        { key: 'preset:swarm', name: en ? 'Snowfield Swarm' : '雪原蜂群冲锋', specialMode: 'swarm', terrain: 'snow', swarmCount: 4, stage: widow,
-          blurb: en ? 'Survive a 4-rig rushing swarm across slippery snow.' : '深雪低抓地荒原：迎战四台高速冲锋战车的蜂群围攻。' },
-        { key: 'preset:castle', name: en ? 'Highland Castle Siege' : '高地远征攻城', specialMode: 'castle', terrain: 'highland', allyCount: 3, stage: queen,
-          blurb: en ? 'Lead 3 rigs uphill against a triple-HP mobile fortress.' : '率三台战车仰攻孤峰高地，围攻三倍耐久的超级移动城堡。' },
-        { key: 'preset:tunnel', name: en ? 'Masonry Tunnel Ambush' : '砖石隧道伏击', terrain: 'tunnel', stage: tank,
-          blurb: en ? 'Low-ceiling masonry tunnel duel favoring direct fire.' : '砖石穹顶隧道对决：顶棚限高，正面直射火力贴脸交锋。' },
-        { key: 'preset:snow', name: en ? 'Frost & Mud Tug-of-War' : '风雪泥泞拉锯', terrain: 'snow', stage: duke,
-          blurb: en ? 'Slippery frost and slush testing chassis traction.' : '积雪湿滑路面拉锯战：考验履带与机械腿的牵引稳定度。' },
-        { key: 'preset:bridge_duel', name: en ? 'Viaduct Two-Tier Duel' : '高架铁桥对决', terrain: 'bridge', stage: bastion,
-          blurb: en ? '1v1 across upper iron deck and lower road.' : '1v1 高架铁桥对决：沿斜坡冲上桥面俯射，或从桥底绕突。' },
-        { key: 'preset:highland', name: en ? 'Ridge Artillery Clash' : '孤峰高地炮战', terrain: 'highland', stage: duke,
-          blurb: en ? 'Steep central ridge duel testing elevation and mortars.' : '中央陡坡高地阵地争夺：考验车体俯仰角与高抛炮弹道。' },
-        { key: 'preset:mine', name: en ? 'Mine & Crates Skirmish' : '矿道货箱混战', terrain: 'mine', stage: tank,
-          blurb: en ? 'Crates, slopes and mine timber cover.' : '矿道斜坡与碎木货箱掩体交火，拆毁障碍打开射界。' },
-        { key: 'preset:queen', name: en ? 'Queen Victoria Exhibition' : '女王号巅峰演习', terrain: 'dual_highland', stage: queen, boss: true,
-          blurb: en ? 'Full-strength sparring match against HMS Queen Victoria.' : '在双高地赛场与满编维多利亚女王号展开无损巅峰演习。' },
-      ];
-      const list = [{
-        mode: 'free', key: 'custom', subGroup: 'custom', freeCustom: true, met: true,
-        name: SA.Config.text('free_custom_title'), blurb: SA.Config.text('free_custom_sub'),
-        player, v: SA.V.clone(queen.vehicle), rating: SA.V.stats(queen.vehicle).rating,
-        terrain: 'flat', prize: 0, gifts: [],
-        start: () => false,
-      }];
-      for (const p of presetDefs) {
-        const foeV = SA.V.clone(p.stage.vehicle);
-        list.push({
-          mode: 'free', key: p.key, subGroup: 'presets', met: true, freePreset: true,
-          name: p.name, blurb: p.blurb, specialMode: p.specialMode || null,
-          terrain: p.terrain || 'flat', player, v: foeV, raw: foeV,
-          rating: SA.V.stats(foeV).rating, boss: !!p.boss || p.specialMode === 'castle',
-          prize: 0, gifts: [],
-          start: () => {
-            if (D !== d || !SA.V.stats(player).canDeploy) return false;
-            return SA.Battle.start({
-              mode: 'friendly', freeArena: true, freeKey: p.key,
-              specialMode: p.specialMode || undefined,
-              swarmCount: p.swarmCount, allyCount: p.allyCount, enemyCount: p.enemyCount,
-              sandboxVehicle: player, enemyVehicle: SA.V.clone(foeV), enemyName: p.name,
-              aim: p.stage.aim ?? 0.8, style: p.stage.style, tactic: p.stage.challenge?.tactic,
-              terrain: p.terrain || 'flat', boss: !!p.boss || p.specialMode === 'castle',
-              statMultipliers: p.specialMode === 'castle' ? undefined : p.stage.statMultipliers,
-              hpMul: 1, bounds: { left: 0, right: 1280 },
-            });
-          },
-        });
-      }
-      return list;
-    }
-    */
+    // 开发工具独立加载，正式站点和普通模拟器均不生成自由赛签位。
+    if (mode === 'free') return !SA.RELEASE && SA.FreeArena ? SA.FreeArena.entries() : [];
     if (['camp', 'elite', 'extra', 'side'].includes(mode)) return buildCampaignEntries(mode);
     if (mode === 'tour') return buildTourEntries().map(e => ({ ...e, key: e.tourRound }));
     if (mode === 'street') return buildStreetEntries().map(e => ({ ...e, key: e.streetIndex }));

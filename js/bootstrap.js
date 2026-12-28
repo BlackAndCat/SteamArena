@@ -66,7 +66,6 @@
     const requests = new Map();
     const received = new Set();
     let loadedCount = 0;
-    const totalScripts = entries.length;
     // 同组的网络请求已经在途。每次只执行下一份脚本，失败时不会让后续模块抢跑或重复初始化。
     const execute = (entry, retry = '') => new Promise((resolve, reject) => {
       const script = document.createElement('script');
@@ -94,6 +93,14 @@
     }
     if (window.SA_SHELL || !SA.Config) return;
     starting = false;
+    // 只给本地开发清单插入自由赛。正式域名不预取工具脚本，首页的静态依赖也不包含它。
+    if (SA.LOCAL_PREVIEW && !SA.RELEASE) {
+      const free = document.createElement('script');
+      free.src = 'tools/free-arena.js';
+      free.setAttribute('data-sa-workshop', '');
+      entries.unshift(free);
+    }
+    const totalScripts = entries.length;
 
     // 标题皮肤从 HTML 开始下载。能提前显示菜单时，完整样式和剩余模块在标题挂好后才下载。
     // 文字编辑及直达战斗仍需在初始化前取得完整样式。

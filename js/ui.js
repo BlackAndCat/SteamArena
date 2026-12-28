@@ -754,7 +754,9 @@ SA.UI = (() => {
   // 关掉弹窗后刷新当前页面
   function refresh() {
     // 临时试驾的暂停、投降和重试也共用弹窗。关窗时不把内存里的旧档迁移结果写回正式进度。
-    if (SA.current === 'battle' && SA.Battle?.debug?.B?.trial) return;
+    const battle = SA.current === 'battle' && SA.Battle?.debug?.B;
+    // 战报的返回回调会先打开黑板，重试回调则在关窗后才开战。两条路径都保留正式存档。
+    if (battle?.trial || battle?.opts?.freeArena || (SA.current === 'arena' && SA.Arena?.isFree?.())) return;
     SA.Editor?.syncWallet?.();
     SA.S.save();
     topbar();

@@ -4688,7 +4688,8 @@ SA.Battle = (() => {
     if (!B.trial?.arenaShow && (B.surrender === 'raising' || B.surrender === 'asked')) return false;
     B.retreated = true;
     kill(B.p, SA.Config.text("battle_114d47b4788d"));
-    if (B.trial) finish();   // 已主动确认撤退，不再要求多按一次才能离场。
+    // 自由赛夺旗会复活，攻城也可能仍有队友。主动撤退直接结算，避免等队友打完。
+    if (B.trial || B.opts.freeArena) finish();
     return true;
   }
 
@@ -5269,6 +5270,7 @@ SA.Battle = (() => {
   }
 
   function start(opts) {
+    if (opts?.freeArena && (SA.RELEASE || !SA.FreeArena || opts.mode !== 'friendly')) return false;
     if (opts?.mode === 'route') return false; // 已退役的入口不得进入普通对战。
     // 额外挑战只允许手动选择已经开放的关卡，拒绝旧版自动遭遇请求。
     if (opts?.mode === 'side' && !SA.Side?.canStart(opts)) return false;

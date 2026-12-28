@@ -7345,11 +7345,8 @@ SA.BattleView.create = function createBattleView(api) {
     if (cardStyle && !reasons.length) lines.push(h('p', { class: 'friendly-result-reason muted' }, SA.Config.text('friendly_result_reason'), ' · ', SA.Config.text('friendly_result_none')));
     SA.UI.dialog(freeArena ? SA.Config.text('league_free') : friendly ? SA.Config.text('friendly_result_title') : trialResult(win, draw), lines,
       actions, cardStyle ? SA.Config.text('ui_challenge_fixtures') : SA.Config.text('ui_3fd47edce45b'), () => {
-        /* 自由赛入口已注释停用：
-        if (B.opts.freeArena) {
-          return SA.Arena.open('free', true);
-        }
-        */
+        // 回到刚才的预设或配置台，保留当前选择以便连续换场。
+        if (freeArena && SA.FreeArena) return SA.Arena.open('free', true);
         if (B.opts.friendlyId) {
           return SA.Arena.open('friendly', true);
         }

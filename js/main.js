@@ -196,6 +196,7 @@ function initializeGame() {
     else prepareAudio();
     // 开发试驾不补发旧档物品、不写进度。异形车入口只选内置装配，不从网址接收载具数据。
     const rigs = !SA.RELEASE && location.hash === '#sandbox=rigs';
+    const free = !SA.RELEASE && SA.FreeArena && location.hash === '#sandbox=free';
     const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(new URL(location.href).searchParams.get('feel'));
     // 提前显示的标题不自行构造存档。所有进场和跳过操作都在同一个正式读档、补发流程完成后执行。
     const preview = SA.titlePreview;
@@ -222,14 +223,14 @@ function initializeGame() {
       if (preview.duel) preview.duelReady = preview.ready.then(ok => ok && openingReady);
     } else {
       SA.PX.init();
-      SA.S.load();
+      SA.S.load({ preview: !!free });
     }
     // 巨炮试听页只运行固定种子的独立序战片段，不补发物品、不结算战役。
     if (!SA.RELEASE && new URL(location.href).searchParams.get('feel') === 'queen') {
       SA.queenPreview = SA.BattleView.queenAudition();
       return;
     }
-    if (!preview && !trial && !rigs) SA.Camp.backfill();
+    if (!preview && !trial && !rigs && !free) SA.Camp.backfill();
     // 在标题与院子停留期间提前准备默认路线；列表展示不再猜测上一次出征的路线。
     queueMicrotask(() => { const id = Object.keys(SA.ROUTES || {})[0]; if (id) SA.Route?.preload(id); });
     document.querySelector('#modal').addEventListener('pointerdown', (e) => {
@@ -247,6 +248,7 @@ function initializeGame() {
       return;
     }
     if (rigs) { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('rigs'); return; }
+    if (free) { history.replaceState(null, '', location.pathname + location.search); SA.Arena.open('free', true); return; }
     // 从进化报告页（tools/evolve.html）跳过来：直接打开试驾场，对手来源选"进化报告"
     if (!SA.RELEASE && location.hash === '#sandbox=evolve') { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }
     // 只有新档进入序战；中途读档按上次已经保存的阶段恢复。
