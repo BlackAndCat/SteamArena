@@ -33,6 +33,7 @@ SA.TerrainWorks = (() => {
       const spec = def.solids[i];
       if (spec.tier) grade(p, spec.tier);
     }
+    const climate = SA.TerrainClimate.create(ter, api, { add, remove, exposed, hurt, blast, signal });
     // 丝网是可点射的低矮截面。坡面上的桩按当地标高打入，不能用整条车道的平面代替。
     function zone(kind, x0, x1) {
       const z = { kind, x0, x1, x: (x0 + x1) / 2 };
@@ -127,13 +128,15 @@ SA.TerrainWorks = (() => {
         if (bottom < at(p.x)) continue;
         falling.splice(i, 1);
         signal('fall', p.x, at(p.x), p.kind);
+        if (p.kind === 'chalk') climate.cloud(p.x, at(p.x), 'chalk');
         if (!solids.some(a => a.x0 < p.x + w && a.x1 > p.x - w && a.y1 >= at(p.x) - 8))
           add(p.kind, p.x, at(p.x), p.size, p.size * 0.83, 2);
       }
     }
     function impact(from, id, contact) {
       const { x, y, result } = contact, p = result.cover, gun = SA.MODULES[id], force = gun?.dmg || 0;
-      if (force <= 0) return;
+      if (force <= 0 && !gun?.heatToEnemy) return;
+      climate.ignite(x, y, gun?.splash ? 47 : 4, from);
       // 堡垒仅被重弹和攻城炮有效凿穿。折成多段的石柱只掉命中的一段，弹道下一帧就能穿过缺口。
       if (p?.tier) {
         fracture(p, p.tier === 3 && force < 32 ? force * 0.09 : force);
@@ -143,9 +146,10 @@ SA.TerrainWorks = (() => {
           from.breach = { p, until: now + 2, hits: old?.p === p && old.until > now ? old.hits + 1 : 1 };
         }
       }
-      if (def.rockfall && force >= 32 && now >= rockReady && (p?.kind === 'vault' || gun.splash)) {
+      if (def.rockfall && force >= 32 && now >= rockReady && (p?.kind === 'vault' || gun.splash || def.rockfall === 'chalk')) {
         rockReady = now + 4.5;
-        drop('basalt', x, -ter.vault.at(x) + 10, 42, 32);
+        if (def.rockfall === 'chalk') drop('chalk', x, at(x) - 404, 46, 36);
+        else drop('basalt', x, -ter.vault.at(x) + 10, 42, 32);
       }
       if (!p && force >= 14) {
         if (ter.id === 'parade') signal('chip', x, y, 'marble');
@@ -205,6 +209,7 @@ SA.TerrainWorks = (() => {
       now = b.t; cars = [...b.allies, ...b.enemies];
       for (const s of cars) s.pinned = false;
       water.step(b, cars, dt);
+      climate.step(b, cars, dt);
       for (const a of gates) gateStep(a, dt);
       if (falling.length) fall(dt);
     }
@@ -268,7 +273,7 @@ SA.TerrainWorks = (() => {
         s.dir = Math.sign(mid(target.p) - s.pivX);
       water.steer(s);
     }
-    return { zones, falling, gates, scars, water, step, move, impact, steer };
+    return { zones, falling, gates, scars, water, climate, step, move, impact, steer };
   }
   return { create };
 })();

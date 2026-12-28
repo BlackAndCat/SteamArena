@@ -80,6 +80,20 @@ SA.TerrainMachinery = (() => {
     const { x, pieces, warn, travel } = gate;
     const cap = pieces.at(-1), top = cap.rest - cap.height, width = (cap.x1 - cap.x0) / 2;
     const curtain = gate.shutter;
+    // 卷扬场有整座机房。独立建在路面的闸门由两脚承托，后方钢架不额外占用射界。
+    if (ter.id !== 'hoist') {
+      for (const d of [-1, 1]) {
+        const u = x + d * (width + 23), y = ter.at(u);
+        a.beam(u, y, u, top - 139, 31);
+        a.beam(u, top - 38, x + d * 41, top - 124, 9, rust);
+        a.plate(u - 27, y - 33, 54, 37);
+        a.plate(u - 23, top - 72, 46, 57, rust);
+        for (let v = top - 5; v < y - 45; v += 58) a.plate(u - 19, v, 38, 12);
+        a.wheel(u, top - 55, 29, d * gate.down * 3.3, brass, 16);
+      }
+      a.plate(x - width - 55, top - 148, 2 * width + 110, 33);
+      a.beam(x - width - 43, top - 152, x + width + 43, top - 152, 9, brass);
+    }
     for (let v = cap.y0; v > curtain.y0; v -= 29) {
       const h = Math.min(29, v - curtain.y0);
       if (h > 5) a.plate(curtain.x0, v - h, curtain.x1 - curtain.x0, h);
@@ -258,6 +272,7 @@ SA.TerrainMachinery = (() => {
     g.save();
     verge(a, ter, cam, t, front);
     if (w.water.pools.length) waterline(a, ter, w.water, t, left, right, front);
+    SA.TerrainWeather.paint(a, ter, cam, t, front);
     if (!front) {
       for (const d of w.scars) {
         if (d.x < left || d.x > right) continue;
@@ -269,11 +284,12 @@ SA.TerrainMachinery = (() => {
       for (const entry of w.gates) gate(a, entry, t, ter);
       for (const p of w.falling) {
         const r = p.size / 2, x = p.x + (p.delay > 0 ? sin(t * 87) * 3 : 0);
+        const tint = p.kind === 'chalk' ? ['#495057', '#717d88', '#acb9ae', '#d2d3bb', '#fff6e1'] : steel;
         for (let i = -r; i <= r; i++) {
           const d = Math.abs(i) / r, k = (1 - d * d) * r * 0.7;
-          a.box(x - k - r * 0.29, p.y + i, 2 * k + r * 0.53, 1, steel[0]);
-          a.box(x - k - r * 0.24, p.y + i, k * 1.55 + r * 0.38, 1, steel[i < -r * 0.62 ? 4 : 2]);
-          a.box(x - k, p.y + i, k * 0.67, 1, steel[3]);
+          a.box(x - k - r * 0.29, p.y + i, 2 * k + r * 0.53, 1, tint[0]);
+          a.box(x - k - r * 0.24, p.y + i, k * 1.55 + r * 0.38, 1, tint[i < -r * 0.62 ? 4 : 2]);
+          a.box(x - k, p.y + i, k * 0.67, 1, tint[3]);
         }
         a.oval(p.x, ter.at(p.x) - 2, r, 3, '#13161d99');
       }

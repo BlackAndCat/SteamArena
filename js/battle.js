@@ -579,7 +579,12 @@ SA.Battle = (() => {
   // 地形对速度的影响：泥地按底盘减速；上坡慢、下坡快（按车头车尾的高度差）
   function terrainK(s, dir) {
     if (!B.ter) return { top: 1, acc: 1, brake: 1, grip: 1 };
-    if (s.support) return s.support.road;
+    if (s.support) {
+      const road = s.support.road;
+      if (!s.oil) return road;
+      // 油膜不改脚轮的支承高度。换向和松油门时先滑行，离开油洼立即恢复原有路面。
+      return { ...road, grip: road.grip * 0.72, acc: road.acc * 0.62, brake: 0.28, reverse: 0.24 };
+    }
     const [L, R] = span(s), wd = Math.max(1, R - L);
     let mud = 0, junk = 0;
     for (const [a, b] of B.ter.mud) mud += Math.max(0, Math.min(R, b) - Math.max(L, a));
@@ -1088,11 +1093,20 @@ SA.Battle = (() => {
   }
 
   // ---------- 弹道 ----------
-  function solve(x0, y0, tx, ty, v, gr, high) {
+  function solve(x0, y0, tx, ty, v, gr, high, ax = 0) {
     if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(tx) || !Number.isFinite(ty) || !(v > 0) || !(gr > 0)) {
       return { a: 0, reach: false };
     }
     const dx = Math.max(1, Math.abs(tx - x0)), dy = y0 - ty, v2 = v * v;
+    // 横风和重力共同决定飞行时间。先求时间平方的两根，代回出膛方向；只有当前风速可见。
+    if (ax) {
+      const a = ax * Math.sign(tx - x0), d = dx * dx + dy * dy, k = v2 + dx * a - dy * gr;
+      const q = gr * gr + a * a, disc = k * k - q * d;
+      if (k <= 0 || disc < 0) return { a: Math.PI / 4, reach: false };
+      const u = k + Math.sqrt(disc), t2 = high ? 2 * u / q : 2 * d / u;
+      const horizontal = dx - a * t2 / 2;
+      return { a: Math.atan2(dy + gr * t2 / 2, horizontal), reach: horizontal >= 0 };
+    }
     const disc = v2 * v2 - gr * (gr * dx * dx + 2 * dy * v2);
     if (!Number.isFinite(disc) || disc < 0) return { a: Math.PI / 4, reach: false };
     const sq = Math.sqrt(disc);
@@ -1110,7 +1124,7 @@ SA.Battle = (() => {
   if (typeof window !== 'undefined') window.shakeOf = shakeOf;
   // 散布随聚焦和车身晃动变化；显式设置下限的抛射炮将当前角度限制在配置区间。
   const spreadDeg = (s, o, w, focus = s.focus) => {
-    const mistBlur = !isHeatJet(w) ? (s.mistBlind || 0) : 0;
+    const mistBlur = !isHeatJet(w) ? Math.max(s.mistBlind || 0, s.smokeBlind || 0) : 0;
     const mistExtra = mistBlur > 0 ? mistBlur * (T.MIST_SPREAD_DEG ?? 7.5) : 0;
     if ((w.m.indirect && !w.m.spread) || (s.prism && focus >= 1)) return s.prism && focus >= 1 ? mistExtra * 0.65 : mistExtra;
     let spread = (w.m.spread * (1 - s.acc * T.AIM_ACCEL_SPREAD) + shakeOf(s) * T.AIM_SHAKE_SPREAD) * (1 - s.aimShrink * focus) + (o ? o.evade : 0) * T.AIM_EVADE_SPREAD;
@@ -1135,7 +1149,8 @@ SA.Battle = (() => {
       // 水束没有弹道下坠，不能走重力为零时会除零的抛物线求解。
       sol = w.m.quenchTime
         ? { a: Math.atan2(y0 - ty, Math.abs(tx - x0)), reach: Math.hypot(tx - x0, ty - y0) <= w.m.range }
-        : solve(x0, y0, tx, ty, w.m.v, K.GRAVITY * w.m.g, w.m.arc === 'high');
+        : solve(x0, y0, tx, ty, w.m.v, K.GRAVITY * w.m.g, w.m.arc === 'high',
+          B.ter?.works?.climate.wind && B.ter.works.climate.wind * SA.TerrainClimate.drift(w.m));
       raw = sol.a * 180 / Math.PI - pitchOf(s);
       a = clamp(raw, lo, hi);
     }
@@ -1445,10 +1460,14 @@ SA.Battle = (() => {
 
   function advance(sh, def, dt) {
     if (B.ter?.points) {
-      const x = sh.x + sh.vx * dt, y = sh.y + sh.vy * dt + sh.g * dt * dt / 2;
+      const air = B.ter.works?.climate;
+      const flow = air?.active && air.flight(sh, dt);
+      const x = flow ? flow.x : sh.x + sh.vx * dt, y = flow ? flow.y : sh.y + sh.vy * dt + sh.g * dt * dt / 2;
       const hit = flightContact(sh, sh.x, sh.y, x, y, sh.targets?.length ? sh.targets : def);
       // 命中瞬间停止积分，入射角不含本步剩余重力。通道内的弹丸没有空中飞行时间。
-      sh.vy += sh.g * dt * (sh.channel ? 0 : hit?.t ?? 1);
+      const u = sh.channel ? 0 : hit?.t ?? 1;
+      if (flow) sh.vx += (flow.vx - sh.vx) * u;
+      sh.vy += (flow ? flow.vy - sh.vy : sh.g * dt) * u;
       sh.x = hit ? hit.x : x; sh.y = hit ? hit.y : y;
       if (hit) {
         sh.contact = hit;
@@ -3520,7 +3539,7 @@ SA.Battle = (() => {
       if (s.surgeUntil > B.t) burstReload *= 1 + 0.30 + Math.min(0.85, SA.S?.upgradeEffect?.('surgeBonus') || 0);
       if (s.ventSurgeUntil > B.t) burstReload *= 1 + 0.15 + Math.min(0.5, SA.S?.upgradeEffect?.('ventSurge') || 0);
     }
-    const effReloadPower = s.reloadPower * burstReload;
+    const effReloadPower = s.reloadPower * burstReload * (1 - 0.48 * (s.fumes || 0));
     // 轻武器装上装弹机后独立完成装填，不占驾驶员。每门武器仍只认一台装弹机。
     for (const w of waiting.filter(x => x.autoloaded)) {
       s.timers[w.key] -= dt * effReloadPower;
@@ -3895,11 +3914,12 @@ SA.Battle = (() => {
 
   // 躲弹只推演当前确实还在飞的弹。按实弹子步找出墙面、短坡或硬射程先截住它的时刻，
   // 后续三种驾驶方向共用该上限，避免把已经打上树干的弹计成车身风险。
-  function threatEnd(sh) {
+  function threatEnd(sh, forecast) {
     const dt = T.PREVIEW_STEP;
     let x = sh.x, y = sh.y;
     for (let i = 1; i * dt <= 1.2; i++) {
-      const t = i * dt, X = sh.x + sh.vx * t, Y = sh.y + sh.vy * t + sh.g * t * t / 2;
+      const t = i * dt, at = forecast?.(t);
+      const X = at?.x ?? sh.x + sh.vx * t, Y = at?.y ?? sh.y + sh.vy * t + sh.g * t * t / 2;
       const hit = flightContact(sh, x, y, X, Y);
       if (hit) return (i - 1 + hit.t) * dt;
       x = X; y = Y;
@@ -3912,12 +3932,15 @@ SA.Battle = (() => {
   function evadeAction(s, o) {
     const shots = B.shots.filter(sh => sh.from === o && sh.to === s && sh.delay <= 0 && !sh.pending && !sh.done);
     if (!shots.length) return null;
-    const stops = B.ter?.points ? new Map(shots.map(sh => [sh, threatEnd(sh)])) : null;
+    const air = B.ter?.works?.climate;
+    const paths = air?.active ? new Map(shots.map(sh => [sh, air.forecast(sh)])) : null;
+    const stops = B.ter?.points ? new Map(shots.map(sh => [sh, threatEnd(sh, paths?.get(sh))])) : null;
     if (s.chassisId === 'biped') {
       // 蹲跳只应对直射；高抛和间接火力继续进入下方的横向规避评分。
       for (const sh of shots.filter(sh => sh.weapon?.arc !== 'high' && !sh.weapon?.indirect)) for (let t = 0.2; t <= 0.7; t += 0.05) {
         if (stops && t >= stops.get(sh)) break;
-        const x = sh.x + sh.vx * t, y = sh.y + sh.vy * t + sh.g * t * t / 2;
+        const at = paths?.get(sh)(t);
+        const x = at?.x ?? sh.x + sh.vx * t, y = at?.y ?? sh.y + sh.vy * t + sh.g * t * t / 2;
         const hit = targetAt(s, x - s.vx * t, y);
         if (!hit) continue;
         if ((hit.zone === 'leg' || hit.r >= bipedLegStart(s)) && canJump(s)) return { dir: 0, jump: true };
@@ -3944,7 +3967,8 @@ SA.Battle = (() => {
         if (B.bounds) dx = clamp(dx, B.bounds.left - left, B.bounds.right - right);
         for (const sh of shots) {
           if (stops && t >= stops.get(sh)) continue;
-          const x = sh.x + sh.vx * t - dx, y = sh.y + sh.vy * t + sh.g * t * t / 2;
+          const at = paths?.get(sh)(t);
+          const x = (at?.x ?? sh.x + sh.vx * t) - dx, y = at?.y ?? sh.y + sh.vy * t + sh.g * t * t / 2;
           if (y < VY + (B.ter?.def?.relief ? s.yo : 0) - 180 || y > groundAt(center) + 20) continue;
           const dist = Math.abs(x - center);
           if (dist < radius) hits++;
@@ -5091,6 +5115,8 @@ SA.Battle = (() => {
           hitCrate(res.crate, sh.dmg);
         } else if (res !== 'out') {
           // 护甲：每发先减掉固定伤害（机枪打装甲只冒火星）
+          if (sh.weapon.splash || sh.heatToEnemy)
+            B.ter.works?.climate.ignite(sh.x, sh.y, sh.weapon.splash ? 47 : 18, sh.from);
           const tc = sh.to.v[res.layer][res.r][res.c];
           effect(sh.from, sh.weaponCell.id, 'hit');
           sh.from.events.hit++;

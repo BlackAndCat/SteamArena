@@ -113,7 +113,8 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
       const top = Math.max(...lines.map(p => p[1])), low = Math.min(...lines.map(p => p[1]));
       const sx = 220 / def.profile.at(-1)[0], sy = 51 / Math.max(7, top - low);
       const x = u => Math.round(u * sx), y = v => 68 - Math.round((v - low) * sy);
-      const sky = { parade: '#fff2cb', ford: '#adc19a', cutwater: '#bacad6', floe: '#e3f4ff', salient: '#958469' };
+      const sky = { parade: '#fff2cb', ford: '#adc19a', cutwater: '#bacad6', floe: '#e3f4ff', salient: '#958469',
+        hadrian: '#75847c', retort: '#b37055', dover: '#c1d4d5' };
       g.fillStyle = sky[id] || (def.vault ? '#537376' : def.gate ? '#ce9165' : '#adb3a6');
       g.fillRect(0, 0, 220, 80);
       function face(points, base, color) {
@@ -125,7 +126,7 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
       if (def.vault) face(def.vault, 0, '#25333a');
       for (const p of def.pools || []) {
         g.fillStyle = '#488491';
-        g.fillRect(x(p.l), y(p.level), x(p.r) - x(p.l), 80);
+        g.fillRect(x(p.l), y(p.level + (p.tide?.height || 0)), x(p.r) - x(p.l), 80);
       }
       face(def.profile, 84, id === 'floe' ? '#55788a' : id === 'parade' ? '#bca381' : '#3d3934');
       const ter = SA.Terrain.create(id, 0, 0);
@@ -134,6 +135,12 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
         g.fillStyle = p.kind === 'iron' ? '#7a382a' : '#30272a';
         g.fillRect(x(u), y(-p.y0 / (2 * SA.K.CELL)), Math.max(2, Math.round((p.x1 - p.x0) * sx / (2 * SA.K.CELL))),
           Math.max(3, Math.round((p.y1 - p.y0) * sy / (2 * SA.K.CELL))));
+      }
+      for (const z of def.hazards || []) {
+        const h = z.kind === 'vent' ? 19 : z.kind === 'fume' ? 7 : 3;
+        g.fillStyle = z.kind === 'vent' ? '#fff7da' : z.kind === 'fume' ? '#afa248' : '#2f2830';
+        const u = (z.l + z.r) / 2;
+        g.fillRect(x(z.l), y(-ter.at(ter.x0 + u * 48) / 48) - h, Math.max(2, x(z.r) - x(z.l)), h);
       }
       const button = h('button', { type: 'button', onclick: choose, 'aria-label': def.name }, c);
       button.style.cssText = 'cursor:pointer;padding:1px;min-width:0;background:#201a17;border:2px solid ' +

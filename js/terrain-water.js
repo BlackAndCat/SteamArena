@@ -5,7 +5,10 @@ SA.TerrainWater = (() => {
   const clamp = x => Math.max(0, Math.min(1, x));
   function create(ter, api, signal) {
     const zero = ter.at(ter.x0) + ter.def.profile[0][1] * G;
-    const pools = [], wakes = [];
+    const pools = [], wakes = [], sand = [];
+    // 潮线以下的松沙会在重车脚下堆成沙脊。这里仅计算车轮和脚掌受到的阻力，床层破坏另行结算。
+    const shoals = (ter.def.beds || []).filter(p => p.kind === 'sand')
+      .map(p => ({ x0: ter.x0 + p.l * G, x1: ter.x0 + p.r * G }));
     // 干渠也预留河床范围，潮水和漏水只改水位，不替换承重地表。
     function add(p) {
       const pool = { ...p, x0: ter.x0 + p.l * G, x1: ter.x0 + p.r * G, y: zero - p.level * G };
@@ -36,17 +39,28 @@ SA.TerrainWater = (() => {
         if (!p.tide) continue;
         const { period, height, delay, rise, high, fall } = p.tide;
         const t = (now + period - delay) % period;
-        const warn = t > period - 1.8;
+        const warn = ter.id !== 'dover' && t > period - 1.8;
         if (warn && !p.warn) signal('steam', (p.x0 + p.x1) / 2, p.y, 'water');
         const u = clamp(t / rise) - clamp((t - rise - high) / fall);
         p.y = zero - (p.level + u * u * (3 - 2 * u) * height) * G;
         p.warn = warn;
       }
       while (wakes.length && now - wakes[0].at > 1.25) wakes.shift();
+      sand.length = 0;
       for (const s of cars) {
         if (s.dead) continue;
         const prev = s.wet || 0;
         s.wet = wet(s);
+        if (shoals.length) {
+          const feet = s.support?.points || [];
+          const load = s.airHeight > 0 ? 0 : feet.reduce((v, p) => v +
+            (p.load && shoals.some(a => p.x >= a.x0 && p.x <= a.x1) ? p.load : 0), 0);
+          const sink = load * clamp((s.mass - 4) / (s.chassisId === 'quad' ? 1.6 : 3));
+          // 放慢压实，快速松脱。车头离岸或只跨过一只脚时不会整车突然减速。
+          s.sandSink = (s.sandSink || 0) + (sink - (s.sandSink || 0)) * Math.min(1, dt * (load ? 1.5 : 7));
+          if (!b.headless && s.sandSink > 0.04 && load)
+            sand.push({ span: api.span(s), level: s.sandSink, speed: s.vx });
+        }
         if (s.wet <= 1) continue;
         const sunk = s.wet >= deep;
         // 水花留在产生的位置，不会跟着镜头或倒退的车辆移动。模拟局跳过纯表现记录。
@@ -65,9 +79,10 @@ SA.TerrainWater = (() => {
     }
     // 涉水时驱动轮还在空转，前进量跟实际浸深走。倒车初段仍给出足够行程退出浅滩。
     function travel(s, dx) {
-      if (!s.wet || s.airHeight > 0) return dx;
-      const k = clamp(s.wet / G);
-      return dx * (1 - k * (s.chassisId === 'quad' ? 0.22 : 0.76));
+      if (s.airHeight > 0) return dx;
+      // 涨潮后沙脊会被冲散，不能把同一次车轮空转按涉水和陷沙重复相乘。
+      const water = clamp((s.wet || 0) / G) * (s.chassisId === 'quad' ? 0.22 : 0.76);
+      return dx * (1 - Math.max(water, (s.sandSink || 0) * 0.49));
     }
     // 预估惯性和半车长之后的河床。只禁止 AI 朝深水冲，不拦玩家，炮击和绳索仍能把车推进水里。
     function steer(s) {
@@ -82,7 +97,7 @@ SA.TerrainWater = (() => {
         return;
       }
     }
-    return { pools, wakes, step, travel, steer, add, depth };
+    return { pools, wakes, sand, step, travel, steer, add, depth };
   }
   return { create };
 })();

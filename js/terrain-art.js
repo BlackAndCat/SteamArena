@@ -521,17 +521,79 @@ SA.TerrainArt = (() => {
     }
   }
   // 薄冰有透过冰壳的深色水层。向岸边逐步增厚，冰舌下的气泡与斜裂纹以实际世界坐标延续。
-  function iceBank(lx, x, top, H, put, snow) {
+  function iceBank(lx, x, top, H, put, at) {
+    const snow = at(x) === 'snow';
+    // 雪舌伸向冰面，边缘按风纹退开。只把松雪盖到冰上，不挪动抓地力变化的分界。
+    const bank = Math.max(0, ...[-1, 1].map(dir => {
+      for (let n = 0; n < 68; n += 4) if (at(x + n * dir) === 'snow') return 1 - n / 68;
+      return 0;
+    }));
     const k = 7 + Math.floor(5 * drift(x, 32, 84) + 3 * hash(x >> 2, 7));
-    const lip = k + (snow ? 31 : x < 960 || x > 1584 ? 17 : 0);
+    const lip = k + Math.round(bank * 15 + 16 * Math.min(1, Math.max(0, Math.abs(x - 1272) - 281) / 49));
     for (let d = 1; d < H - top; d++) {
       const dx = x + Math.floor(d * 0.6);
       let c = d < 23 ? '#243e50' : d < 52 ? '#172d40' : d < 109 ? '#122334' : '#121a26';
       if (d <= lip) {
         c = d < 3 ? '#c6e8e6' : d < k * 0.62 ? '#70a5ae' : d === lip ? '#213a50' : '#457188';
-        if (!(dx % 43)) c = '#9bbebf';
-        if (snow && d < k) c = d < 3 ? '#fbf8e1' : '#a8c6d5';
+        if (!(Math.floor(dx + 6 * Math.sin(x / 34) + 3 * Math.sin(d * 0.21)) % 59) && d > 4) c = '#86aaaf';
+        if (d < k * bank) c = d < 3 ? '#fbf8e1' : '#a8c6d5';
       } else if (d < 49 && hash(dx >> 1, d >> 1) > 0.992) c = '#60949f';
+      put(lx, top + d, c);
+    }
+    if (snow || !bank) return;
+    for (let d = -23; d <= 0; d++) {
+      const t = bank * (0.7 + 0.28 * Math.cos(0.34 * d + x * 0.06)) + hash(x >> 1, d >> 1) * 0.23;
+      if (t > 0.55) put(lx, top + d, t > 0.73 || !d ? '#e1e8dd' : '#b0cad3');
+    }
+  }
+
+  // 潮线两侧是白垩切面，中央一段转为混有燧石和贝壳的湿沙。沉积带横向贯通，裂缝向海面倾斜。
+  function beach(lx, x, top, H, put, sand) {
+    const lip = Math.floor(9 + 17 * drift(x, 41, 63) + hash(x, 77) * 3);
+    const ledge = drift(x, 65, 12), level = Math.floor(11 * ledge);
+    for (let d = -27; d < H - top; d++) {
+      const y = top + d, driftX = x + Math.floor(d / 4 + 2 * Math.sin(d * 0.19 + ledge));
+      const seam = (y + level + 1554) % 37, grain = hash(x >> 1, y >> 1);
+      let c;
+      if (d <= 0) {
+        c = sand ? grain < 0.07 ? '#907656' : grain < 0.48 ? '#b49870' : '#bda37b'
+          : grain < 0.15 ? '#989785' : grain < 0.77 ? '#cdc8ae' : '#e0dbc1';
+        if (d === -27 || d === 0) c = d ? '#645d52' : '#f8e2ad';
+        else if (grain > 0.95) c = grain > 0.983 ? '#f3e7d0' : '#4b5556';
+        else if (sand && (d + level) % 9 === 0 && hash(x >> 4, y >> 1) > 0.24) c = '#e1c999';
+      // 沙层沿着崖脚堆积成楔，石缝里夹着碎砾。深处也留一条不规则的侵蚀面。
+      } else if (d < lip || (x > 20 * 48 - 0.45 * d + 13 * Math.sin(d * 0.11) + 6 * grain &&
+          x < 37 * 48 + 0.37 * d - 12 * Math.sin(d * 0.09) - 9 * grain)) {
+        c = d < 4 ? '#7a5b41' : d < lip ? (grain > 0.8 ? '#b89c6e' : '#907754')
+          : d < 58 ? '#564639' : d < 99 ? '#383432' : '#21232a';
+        if (grain > 0.924 && d < 66) c = d < lip ? '#5f5749' : '#70634b';
+        if (d === 1) c = '#e0c78f';
+      } else {
+        const rift = (driftX + 3 * Math.floor(ledge * 13)) % 67;
+        c = d < 51 ? '#d1cebb' : d < 95 ? '#aeb4a8' : d < 148 ? '#788889' : d < 242 ? '#4d5b62' : '#2a323c';
+        if (d < 162) {
+          if (seam < 3 && grain < 0.85) c = '#737e78';
+          else if (rift < 4 || (seam < 7 && grain < 0.3)) c = '#85908b';
+          else if (rift < 11 && d < 86) c = '#f0e9ce';
+          if (d < lip + 3) c = '#565d55';
+        }
+      }
+      put(lx, y, c);
+    }
+  }
+  // 集液槽上是有孔的铸铁格栅；路缘下方每隔一段露出一圈合缝的回油管箍。
+  function grating(lx, x, top, put) {
+    const joint = x % 87, lip = joint < 8 || joint > 82;
+    for (let d = -28; d < 29; d++) {
+      let c = '#272932';
+      if (d <= 0) {
+        if (lip || d % 11 === 0 || (x + d) % 9 < 4) c = '#5c5050';
+        if (d === 0 || d === -26 || joint === 7 || joint === 83) c = '#ca8e5c';
+        if (lip && (d === -6 || d === -19) && joint % 5 < 2) c = '#d8b073';
+      } else if (d >= 5 && d < 22) {
+        c = d < 7 ? '#976040' : d < 10 ? '#bc7c4d' : d < 15 ? '#784030' : '#482929';
+        if (lip) c = joint === 3 ? '#b0a48a' : joint === 5 || joint === 2 ? '#685e58' : '#413d40';
+      } else if (d === 25) c = '#786459';
       put(lx, top + d, c);
     }
   }
@@ -562,10 +624,15 @@ SA.TerrainArt = (() => {
             else if (o.relief === 'parade' || o.relief === 'cutwater') {
               masonry(lx, x, top, H, put, o.relief === 'parade');
               if (o.relief === 'cutwater') surfaceLane(lx, x, top, sl, put, 'stone', o.materialAt, false);
-            } else if (o.relief === 'ford' || o.relief === 'salient' || o.relief === 'floe') {
-              if (o.relief === 'floe') iceBank(lx, x, top, H, put, material === 'snow');
-              else earthBank(lx, x, top, H, put, material, o.materialAt);
+            } else if (o.relief === 'dover') {
+              beach(lx, x, top, H, put, material === 'dirt');
+            } else if (o.relief === 'retort') {
+              masonry(lx, x, top, H, put, false);
+              grating(lx, x, top, put);
+            } else if (o.relief === 'ford' || o.relief === 'salient' || o.relief === 'floe' || o.relief === 'hadrian') {
+              if (o.relief !== 'floe') earthBank(lx, x, top, H, put, material, o.materialAt);
               surfaceLane(lx, x, top, sl, put, material, o.materialAt, Math.abs(sl) > 3);
+              if (o.relief === 'floe') iceBank(lx, x, top, H, put, o.materialAt);
             } else {
               rockRoad(lx, x, top, sl, H, put, !!o.vaultAt);
               if (material === 'marsh') surfaceLane(lx, x, top, sl, put, material, o.materialAt, false);
@@ -949,6 +1016,23 @@ SA.TerrainArt = (() => {
       solidTiles.set(piece, c);
       return c;
     }
+    if (piece.kind === 'roman' || piece.kind === 'chalk') {
+      const old = piece.kind === 'roman', seed = Math.floor(piece.x0);
+      rect(0, 0, w, h, old ? '#2b2b25' : '#4d5454');
+      for (let y = 1; y < h - 1; y++) {
+        const row = (h - y) % 11, chip = Math.floor(4 * drift(y, 8, seed));
+        const k = hash(seed, Math.floor((h - y) / 11));
+        if (!row && old) continue;
+        rect(1, y, w - 2, 1, old ? k < 0.6 ? '#777365' : '#605d51' : '#adb3a8');
+        rect(1, y, chip + 2, 1, old ? '#968b70' : '#edead0');
+        rect(w - chip - 2, y, chip + 1, 1, old ? '#464941' : '#717f7c');
+        if (old && row === 10) rect(1, y, w - chip - 2, 1, '#b1aa8e');
+        if (y < 4 + chip) rect(1, y, w - 2, 1, old ? y < 3 ? '#9b9d58' : '#556032' : '#fff5d5');
+        if (!old) rect(11 + chip + (y >> 2), y, 2, 1, '#868e88');
+      }
+      solidTiles.set(piece, c);
+      return c;
+    }
     if (piece.kind === 'iron' || piece.kind === 'basalt') {
       // 遮挡边界和火控截面等大。岩柱从根部向上劈裂，墩座与悬吊配重共用铸铁外壳和铜质包边。
       if (piece.kind === 'basalt') {
@@ -1079,7 +1163,7 @@ SA.TerrainArt = (() => {
   // 只读战斗给出的真实支点。每局独立留下一小段车辙，碎屑按世界位置和痕迹年龄绘制，
   // 不回写路况，不占用战斗或武器的随机序列，暂停时也不重复生成。
   function roadTraces() {
-    const last = new WeakMap(), marks = [];
+    const last = new WeakMap(), marks = [], bows = [];
     const colors = { dirt: '#b69464', grass: '#a3a346', mud: '#603e29', stone: '#beb29b',
       snow: '#ecf6ed', ice: '#d9fdff', marsh: '#97b7a1' };
     function stamp(car, p, t) {
@@ -1098,21 +1182,38 @@ SA.TerrainArt = (() => {
     }
     function step(cars, t) {
       while (marks.length && marks[0].t + marks[0].life < t) marks.shift();
+      bows.length = 0;
       for (const car of cars) {
         if (!car.support || car.dead) continue;
-        let rear;
+        let rear, nose;
         for (const p of car.support.points) {
           if (p.spec) {
             if (!p.load) last.delete(p);
             else stamp(car, p, t);
-          } else if (p.load && (!rear || (p.x - rear.x) * car.vx < 0)) rear = p;
+          } else if (p.load) {
+            if (!rear || (p.x - rear.x) * car.vx < 0) rear = p;
+            if (!nose || (p.x - nose.x) * car.vx > 0) nose = p;
+          }
         }
         if (rear) stamp(car, rear, t);
+        if (nose?.material === 'snow' && Math.abs(car.vx) > 8)
+          bows.push({ x: nose.x, y: nose.y, dir: Math.sign(car.vx), size: Math.min(1, Math.abs(car.vx) / 100) });
       }
     }
 
     function draw(g, t) {
       g.save();
+      // 迎雪侧从当前承重的第一只轮子推开一卷雪。倒车时跟着换侧，脚掌仍只留下单独的脚印。
+      for (const { x, y, dir, size } of bows) {
+        for (let i = 0; i < 22; i++) {
+          const k = i / 22, rise = Math.round((12 + 3 * Math.sin(t * 24 + i)) * size * (1 - k * k));
+          const u = Math.round(x + dir * i * size), v = Math.round(y) - rise;
+          g.fillStyle = '#a2bece'; g.fillRect(u, v, 2, rise + 1);
+          g.fillStyle = '#fffdf0'; g.fillRect(u, v, 2, 3);
+          const fly = (t * 3.7 + 0.137 * i) % 1;
+          g.fillRect(Math.round(u + dir * fly * 14 * size), v - Math.round(46 * fly * (1 - fly) * size), 2, 2);
+        }
+      }
       for (const mark of marks) {
         const { x, y, dir, kind, foot, life } = mark, age = t - mark.t;
         if (age > life) continue;

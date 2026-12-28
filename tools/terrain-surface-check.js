@@ -139,7 +139,36 @@ function shot(env, id, paint) {
   return { fire, loading, impacts, x: s.pivX, water: s.water, heat: s.heat };
 }
 
+// 只开一炮，不给油。对照同车同炮的最大后退、制动时间和实际滑动量。
+function recoil(env, id, quad) {
+  const { start, debug, rig, part } = env;
+  const b = start('lane-' + id, vehicle(env, quad, true), rig(true)), s = b.p;
+  debug.place('p', 440); debug.place('e', 840);
+  const aim = part('e', 'boiler').xy;
+  b.replaySeat = s;
+  b.replayDriver = z => {
+    if (z !== s) return;
+    z.sel = 'cannon_heavy'; b.aim = aim;
+    z.fireHeld = b.t > 1 && !s.events.fire; z.dir = 0;
+  };
+  let min = 440, last = 0, fire = 0, slip = 0;
+  for (let i = 0; i < 650; i++) {
+    debug.step(dt);
+    if (!s.events.fire) continue;
+    if (!fire) fire = b.t;
+    min = Math.min(min, s.pivX);
+    if (Math.abs(s.vx) > 0.1) last = b.t;
+    slip = Math.max(slip, Math.abs(s.roadSlip));
+  }
+  assert(s.events.fire === 1 && Math.abs(s.vx) < 0.1);
+  return { distance: 440 - min, braking: last - fire, slip };
+}
+
 function checkFire(env) {
+  for (const quad of [false, true]) {
+    const dirt = recoil(env, 'dirt', quad), ice = recoil(env, 'ice', quad);
+    assert(ice.distance > 2 * dirt.distance && ice.braking > 2 * dirt.braking && ice.slip > 3 && !dirt.slip);
+  }
   const control = shot(env, 'dirt', false);
   for (const id of materials) {
     const base = shot(env, id, false);

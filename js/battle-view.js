@@ -1339,7 +1339,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     if (type === 'terrain' && effectsOn()) {
       const { action, kind, x, y } = data;
-      const rock = kind === 'basalt' || kind === 'brick';
+      const rock = kind === 'basalt' || kind === 'brick' || kind === 'roman';
       const vent = action === 'steam';
       const tint = kind === 'rail' || kind === 'marble' || kind === 'chalk' ? ['#fff0ce', '#ddd6bd', '#baa88d']
         : rock ? ['#43383a', '#88776a', '#c7ab84'] : ['#262732', '#795439', '#db9b54'];
@@ -4750,9 +4750,14 @@ SA.BattleView.create = function createBattleView(api) {
   const FAN_TAIL = C * 2.5, FAN_STEP = T.PREVIEW_STEP, FAN_BUDGET = 220;
   function fanLaunch(s, w, deg, jit) {
     const shot = launch(s, w, deg, jit);
-    return { x0: shot.x, y0: shot.y, vx: shot.vx, vy: shot.vy, g: shot.g, shot };
+    const air = B.ter?.works?.climate;
+    return { x0: shot.x, y0: shot.y, vx: shot.vx, vy: shot.vy, g: shot.g, shot,
+      path: air?.active ? air.forecast(shot) : null };
   }
-  const fanAt = (L, t) => [L.x0 + L.vx * t, L.y0 + L.vy * t + L.g * t * t / 2];
+  const fanAt = (L, t) => {
+    if (L.path) { const p = L.path(t); return [p.x, p.y]; }
+    return [L.x0 + L.vx * t, L.y0 + L.vy * t + L.g * t * t / 2];
+  };
   // 一小段弦（一步 ≈ 7px，弦和抛物线相差不到 0.01px）最先撞到什么：返回 [λ, key]，λ ∈ [0, 1] 是弦上的位置。
   // 模块：在格子坐标里逐格走（DDA），第一个有活模块的格子就是入射点 —— 精确到擦边，不会从角上一穿而过；
   // 货箱：矩形求交；地面：贴近地面时逐像素查；淡出尾巴：法平面往后 FAN_TAIL 的那条线，线性求交。同一位置按 advance() 的优先级
@@ -4874,7 +4879,8 @@ SA.BattleView.create = function createBattleView(api) {
     const prevTA = Number.isFinite(B.fanTA) ? B.fanTA : bt;
     B.fanTA = B.fanPW !== w.key ? bt : prevTA + (bt - prevTA) * Math.min(1, Math.max(0, dt) * 12);
     B.fanPW = w.key;
-    const [x, y] = fanAt(L, B.fanTA), vx = L.vx, vy = L.vy + L.g * B.fanTA, n = Math.hypot(vx, vy) || 1;
+    const [x, y] = fanAt(L, B.fanTA), end = L.path?.(B.fanTA);
+    const vx = end?.vx ?? L.vx, vy = end?.vy ?? L.vy + L.g * B.fanTA, n = Math.hypot(vx, vy) || 1;
     return { x, y, dx: vx / n, dy: vy / n };
   }
   function drawFan(s, w, deg, S, col, mist = 0) {

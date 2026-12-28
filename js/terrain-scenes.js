@@ -677,7 +677,7 @@ SA.TerrainScenes = (() => {
         for (let x = (start % period + period) % period - period; x < pixels; x += period) {
           if (x + period <= 0) continue;
           ctx.setTransform(scale, 0, 0, scale, x, round(y * scale));
-          if (!close && !face && !cave) ctx.drawImage(sun.c, (works ? 1134 : forest ? 864 : winter ? 1038 : 552) - 112, winter ? 45 : 84);
+          if (!close && !face && !cave && !place?.overcast) ctx.drawImage(sun.c, (works ? 1134 : forest ? 864 : winter ? 1038 : 552) - 112, winter ? 45 : 84);
           ctx.drawImage(strip.c, 0, 0);
           if (close) {
             machinery(ctx, frame);

@@ -244,7 +244,222 @@ SA.TerrainPlaces = (() => {
     }
     return { draw, animate };
   }
-  const makers = { parade, cutwater, salient };
+  // 北境的背光云团。低云边沿留一道银光，断墙只与坡面轮廓对齐，不和近处可轰碎的垛口重叠。
+  function overcast(s, dark, mid, air) {
+    sky(s, dark, air);
+    const { rnd, back: b, width } = s;
+    b.g.clearRect(0, 0, width, 570);
+    for (let i = 0; i < 93; i++) {
+      const x = rnd(width), y = rnd(159), w = 49 + rnd(257), h = 12 + rnd(48);
+      const c = s.mix(dark, mid, Math.min(1, y / 162 + rnd(18) * 0.01));
+      // 同一片云底用几层低反差碎边合出，防止细亮描线在低分辨率下变成成串圆环。
+      for (let u = -w; u < w; u += 3) {
+        const lift = Math.sqrt(1 - u * u / (w * w));
+        const fringe = lift * (h + 5 * sin(u * 0.071 + x) + 3 * sin(u * 0.17 + y));
+        b.box(x + u, y - h * lift, 3, h * lift + fringe, c);
+      }
+    }
+  }
+  function hadrian(s) {
+    const { near: n, width, rnd } = s, a = pen(n.g);
+    const fort = ['#2f3838','#414945','#52594e','#707364','#949281','#bdac85'];
+    const ridge = x => 331 + 55 * cos(x * 0.00701) - 42 * sin(x * 0.01052) + 12 * sin(x * 0.03156);
+    function tower(x, high) {
+      const y = ridge(x), h = high ? 163 : 112;
+      for (let j = -41; j <= 41; j++) {
+        const cut = high ? 0 : Math.max(0, (j + 12) * 0.66 + 4 * sin(j * 0.48));
+        n.box(x + j, y - h + cut, 1, h + 6 - cut, fort[0]);
+      }
+      for (let i = 0; i < h + 4; i += 8) {
+        const w = 39 + i * 0.09, Y = y - h + i;
+        for (let j = -w; j < w - 6; j += 14) {
+          const top = Math.max(0, (j + 12) * 0.66) + 4 * sin(j * 0.48);
+          if (!high && i < top) continue;
+          n.box(x + j, Y, 13, 7, fort[(j < 13 ? 2 : 1) + rnd(2)]);
+          n.box(x + j, Y, 11, 1, '#c6b68741');
+        }
+      }
+      for (let j = -28; j <= 26; j += 25) n.box(x + j, y - h + 41, 5, 23, '#20292d');
+      if (!high) return;
+      // 加建的煤气哨所搭在老塔石基上，水箱由侧架撑起，接一条垂下的细蒸汽管。
+      a.rod(x - 42, y - h, x + 42, y - h, 9, fort[0]);
+      n.box(x - 32, y - h - 41, 64, 40, fort[1]);
+      n.taper(x - 18, x + 15, y - h - 55, x - 41, x + 41, y - h - 35, '#43332c');
+      for (let j = -24; j < 28; j += 14) n.box(x + j, y - h - 30, 8, 13, j < 0 ? '#b57846' : '#25282a');
+      n.box(x + 11, y - h - 80, 7, 39, fort[0]); s.plumes.push([x + 14, y - h - 80]);
+      a.rod(x + 38, y - h + 82, x + 67, y - h + 36, 5, fort[0]);
+      a.rod(x + 39, y - h + 36, x + 69, y - h + 36, 5, fort[0]);
+      a.plate(x + 40, y - h + 1, 26, 35, fort);
+      a.rod(x + 55, y - h + 36, x + 55, y + 7, 3, '#926243');
+    }
+    function draw() {
+      overcast(s, '#3c4952', '#78817c', '#cdc7a8');
+      s.hills(248, 36, '#91988a', 2); s.hills(295, 43, '#738378', 1);
+      for (let x = 0; x < width; x++) {
+        const y = ridge(x), drop = Math.min(61, Math.max(0, 86 - Math.abs(x - 763) * 0.74, 77 - Math.abs(x - 1133)));
+        const lip = round(y - 71 + drop + Math.floor(3 * sin((x >> 4) * 17)) + rnd(4));
+        n.box(x, y - 4, 1, 820 - y, '#444a3d');
+        for (let v = lip; v < y + 3; v++) {
+          const row = v >> 3, u = x + (row % 2) * 9;
+          const k = (row * 621 + (u >> 4) * 237) % 11;
+          const col = v < lip + 5 ? '#84854f' : v % 8 === 0 || u % 16 < 1 ? fort[1] : fort[k < 5 ? 2 : k < 10 ? 3 : 4];
+          n.box(x, v, 1, 1, col);
+        }
+        n.box(x, y - rnd(8), 1, 19 + rnd(4), '#59603f');
+      }
+      for (const x of [139, 469, 1007, 1421]) tower(x, x === 469 || x === 1421);
+      for (let i = 0; i < 2700; i++) {
+        const x = rnd(width), y = ridge(x) + rnd(219);
+        n.box(x, y, rnd(6) + 1, rnd(4) + 1, i % 2 ? '#a39a6144' : '#162d2b44');
+      }
+    }
+    return { draw, overcast: true };
+  }
+
+  // 海岬切成不等宽的燧石断面。炮眼凿在亮面内，突出炮管下的煤灰流痕与潮沟垂直落下。
+  function dover(s) {
+    const { near: n, back: b, width, rnd } = s, a = pen(n.g);
+    const blue = '#577782', dark = '#464f52';
+    function draw() {
+      overcast(s, '#688797', '#99afb1', '#e9dfc3');
+      b.box(0, 321, width, 249, '#7b9a9a'); b.box(0, 321, width, 2, '#b4bbb0');
+      for (let i = 0; i < 610; i++) b.box(rnd(width), 325 + rnd(174), rnd(39), 2, i % 3 ? '#cbdbca57' : '#52757f77');
+      // 两侧岬角相向伸入海峡，正中让出开阔天光。崖头草皮向背阴面斜搭。
+      for (const [u, dir, end] of [[0, 1, 724], [width - 1, -1, 642]]) {
+        let height = 87, step = 0, col = '', shade = '';
+        for (let i = 0; i <= end; i++) {
+          const x = u + dir * i;
+          if (i >= step) {
+            const k = i / end, shadow = rnd(5) === 1;
+            step = i + (shadow ? 16 : 52) + rnd(69);
+            height = round(36 + k * k * 146 + 33 * sin(0.016 * i) + (dir < 0 ? -3 : 11) + rnd(15));
+            col = shadow ? '#919f9f' : ['#c8c6ac','#ded9c3','#e7e0c9','#ced3c0'][rnd(4)];
+            shade = s.mix(col, blue, 0.27);
+          }
+          const y = height + round(5 * sin(x * 0.083) + 9 * sin(x * 0.029)) + rnd(3);
+          const rift = 11 + 7 * sin(x * 0.113) + 11 * sin(x * 0.035);
+          for (let v = y; v < 399; v += 2) {
+            const k = v - y, groove = Math.sin((i + 0.05 * v) * 0.39) + 0.53 * sin(x * 0.1 + v * 0.09);
+            const wall = v > 351 ? '#809493' : groove > 1.06 || (step - i) < k * 0.027 || k < rift ? shade : col;
+            const c = k < 9 ? '#546240' : k < 14 ? '#8a985e' : (v + (x >> 4) + round(7 * sin(x * 0.03))) % 48 < 2 ? '#94948880' : wall;
+            n.box(x, v, 1, 2, c);
+          }
+          const foot = 354 + 6 * sin(i * 0.011) + 2 * sin(x * 0.081) + rnd(2);
+          n.box(x, foot, 1, 460, '#607f84');
+          if (rnd(19) < 3) n.box(x, foot - 1, 3 + rnd(19), 1 + rnd(3), '#bed0c0');
+          if (i < end - 14 && rnd(73) < 2) {
+            n.oval(x - 11 * dir, foot + 7, 4 + rnd(11), 2 + rnd(4), '#85958d');
+            n.box(x - dir * 11 - 9, foot + 10, 18, 2, '#cbd9c4');
+          }
+        }
+        const battery = dir > 0 ? [[252, 156], [436, 214], [561, 201]] : [[381, 177], [533, 263]];
+        for (const [i, y] of battery) {
+          const x = u + dir * i;
+          n.oval(x, y, 34, 27, '#888b7c'); n.box(x - 34, y, 69, 21, '#888b7c');
+          n.oval(x, y, 27, 23, dark); n.box(x - 27, y, 55, 20, dark);
+          n.box(x - 26, y + 18, 54, 6, '#a5977d');
+          a.rod(x, y + 1, x + 62 * dir, y - 13, 9, '#3c4648');
+          a.rod(x, y - 2, x + 62 * dir, y - 16, 2, '#777978');
+          n.box(x + 61 * dir - 3, y - 20, 7, 13, '#343c41');
+          for (let j = 0; j < 14; j++) n.box(x - 25 + rnd(45), y + 24, 3, 6 + rnd(65), '#4f524724');
+        }
+      }
+      for (let x = 0; x < width; x += 2) {
+        const y = 389 + 2 * sin(x * 0.02) + sin(x * 0.17) + rnd(2);
+        n.box(x, y, 2, 430, '#456872');
+        if (x > 726 && x < 1148 && rnd(12) === 0) n.box(x, y - 1, rnd(17), 2, '#a4bbaf');
+      }
+      for (let i = 0; i < 590; i++) n.box(rnd(width), 389 + rnd(152), 2 + rnd(28), 2, i % 3 ? '#749599' : '#a6b8ac');
+    }
+    function animate(g, t) {
+      const a = pen(g);
+      for (let i = 0; i < 10; i++) {
+        const x = 936 + 287 * sin(t * 0.17 + i * 5.2) + i * 13, y = 123 + sin(t * 0.43 + i) * 51 + i * 9;
+        const w = i % 3 + 4, dy = 5 * sin(t * 3.2 + i * 8);
+        for (const d of [-1, 1]) a.rod(x, y, x + d * w, y - dy, 2, i % 2 ? '#f4eed9' : '#455764');
+      }
+      for (let i = 0; i < 60; i++) {
+        const x = (i * 229 + t * 30) % width, y = 418 + i * i % 83;
+        a.box(x, y, 8 + 11 * sin(i + t * 2), 1, '#d9e9da');
+      }
+    }
+    return { draw, animate, overcast: true };
+  }
+
+  // 干馏炉两边是不同高度的冷凝罐，通廊压在弧形炉门上。热光从炉膛投到钢筒下沿。
+  function retort(s) {
+    const { back: b, near: n, width, rnd } = s, a = pen(n.g);
+    const coal = '#24232b', dark = '#353039', ash = '#514449', hot = '#b96742';
+    const tips = [], doors = [];
+    function column(x, y, w) {
+      n.oval(x, y, w, w * 0.77, coal);
+      for (let j = -w; j < w; j++) {
+        const lit = Math.cos(1.9 * j / w + 0.68);
+        n.box(x + j, y - Math.sqrt(w * w - j * j) * 0.69, 1, 603,
+          s.mix(coal, '#805b4a', Math.max(0, 0.55 * lit + rnd(8) * 0.01)));
+      }
+      n.box(x - 7, y - w - 56, 14, 76, dark);
+      n.box(x - 6, y - w - 56, 3, 66, hot);
+      const top = y - w - 56;
+      n.box(x - 9, top, 18, 6, ash); tips.push([x, top]);
+      for (let h = y; h < 450; h += 57) {
+        n.box(x - w - 6, h, w * 2 + 12, 9, coal); n.box(x - w - 4, h, w * 2 + 9, 2, '#956b54');
+        for (let j = -w; j < w; j += 11) n.box(x + j, h + 3, 2, 2, ash);
+        n.box(x - w - 14, h + 17, w * 2 + 28, 4, dark);
+        for (let j = -w - 13; j <= w + 16; j += 18) n.box(x + j, h + 17, 2, 40, dark);
+      }
+      n.box(x - w - 8, y + 11, 6, 400, coal); n.box(x - w - 6, y + 11, 2, 400, hot);
+      n.box(x - w - 7, y + 11, w + 5, 7, dark);
+    }
+    function draw() {
+      overcast(s, '#272b37', '#554044', '#df8651');
+      for (let x = 5; x < width; x += 22 + rnd(68)) {
+        const h = 86 + rnd(197);
+        b.taper(x, x + 9, h, x - 9, x + 21, 440, '#594047');
+        b.box(x - 3, h, 15, 5, '#382c31');
+        b.box(x, 287 + rnd(65), 93, 210, '#49383f');
+      }
+      for (let i = 0; i < 350; i++) b.box(rnd(width), 332 + rnd(144), 4, 2, '#e5965b');
+      for (const part of [[26,204,43], [227,172,56], [393,251,38], [587,139,67],
+        [715,198,49], [1089,192,41], [1250,161,54], [1393,258,36], [1576,143,57], [1710,214,46]]) column(...part);
+      for (const y of [267, 357]) {
+        n.box(0, y, width, 12, coal); n.box(0, y, width, 2, ash);
+        n.box(0, y - 19, width, 2, dark);
+        for (let x = 0; x < width; x += 32) {
+          n.box(x, y - 19, 2, 19, coal);
+          a.rod(x, y + 10, x + 16, y + 29, 3, coal);
+          a.rod(x + 16, y + 29, x + 32, y + 10, 3, coal);
+        }
+        n.box(0, y + 27, width, 7, coal); n.box(0, y + 29, width, 1, '#7a4e43');
+      }
+      n.box(0, 392, width, 428, coal);
+      for (let x = 0; x < width; x += 112) {
+        n.box(x - 7, 294, 15, 125, coal); n.box(x - 7, 294, 3, 117, ash);
+        const u = x + 56;
+        n.oval(u, 415, 47, 53, coal); n.oval(u, 415, 42, 48, ash);
+        n.oval(u, 418, 33, 40, '#572e2b'); n.box(u - 33, 418, 67, 61, '#572e2b');
+        n.oval(u, 419, 28, 34, hot); n.box(u - 28, 418, 57, 31, hot);
+        doors.push(u);
+      }
+      for (let j = 0; j < 1100; j++) n.box(rnd(width), 465 + rnd(157), 13 + rnd(23), 2, j % 2 ? '#b555383a' : '#16192377');
+    }
+    function animate(g, t) {
+      const a = pen(g);
+      for (const [x, y] of tips) {
+        plume(a, x, y, t * 0.34, 139, 39, 88, '#292731', 10);
+        const h = 11 + 7 * sin(x + t * 13);
+        a.oval(x, y - h / 2, 5, h, '#ed733b'); a.oval(x, y - 3, 2, 7, '#ffcc6e');
+      }
+      for (const x of doors) {
+        a.oval(x, 421, 26, 19 + sin(x + t * 6.4) * 5, '#ec8b48');
+        a.oval(x, 431, 25, 12 + sin(x + t * 11) * 4, '#ffcc71');
+        for (let u = -24; u <= 24; u += 8) a.box(x + u, 385, 4, 65, coal);
+        a.box(x - 32, 413, 65, 4, coal);
+      }
+    }
+    return { draw, animate, overcast: true };
+  }
+  const makers = { parade, cutwater, salient, retort, hadrian, dover };
   function make(id, s) { return makers[id]?.(s); }
   return { make };
 })();
