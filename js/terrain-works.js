@@ -220,7 +220,8 @@ SA.TerrainWorks = (() => {
         if (def.rockfall === 'chalk') drop('chalk', x, at(x) - 404, 46, 36);
         else drop('basalt', x, -ter.vault.at(x) + 10, 42, 32);
       }
-      if (!p && !ter.damage && force >= 14) {
+      // 旧场的临时弹痕不盖到刚性台阶或活动甲板上，防止一条接地线看成两层。
+      if (!p && !ter.damage && !def.rigidDeck && force >= 14) {
         if (ter.id === 'parade') signal('chip', x, y, 'marble');
         scars.push({ x, y, r: limit(force * 0.45, 8, 25) });
         if (scars.length > 64) scars.shift();

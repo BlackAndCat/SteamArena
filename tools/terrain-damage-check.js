@@ -426,7 +426,178 @@ function coast() {
   assert.equal(water.depth(x), low);
 }
 
+// 机关独占标高的场地不挂挖坑层。断桥仅允许砖券失稳，其他硬地允许浅损，不能挖成深井。
+function permissions() {
+  for (const id of ['tower', 'clock', 'pumphouse', 'balance', 'engine', 'express', 'channel']) {
+    const b = field(id);
+    assert(!b.ter.damage, id);
+    assert.equal(D.material(b.ter, mid), 'bedrock', id);
+    for (const gun of ['flamer', 'mortar', 'cannon_giant']) shoot(b, mid, gun);
+    assert(!b.ter.damage && !b.ter.works.scars.length, id);
+  }
+  const bridge = field('cutwater');
+  for (let i = 0; i < 4; i++) shoot(bridge, mid, 'cannon_giant');
+  assert.equal(bridge.ter.damage.revision, 0);
+  for (const id of ['hoist', 'railway', 'mooring', 'escarpment', 'karst', 'hadrian', 'dover']) {
+    const b = field(id), t = b.ter, x = t.x0 + 6 * SA.K.CELL * 2;
+    // 长城第一个城垛脚下是石基，外坡仍须能在松土里掘深。
+    const stone = id === 'hadrian' ? t.x0 + 19.4 * SA.K.CELL * 2 : x;
+    for (let i = 0; i < 8; i++) D.impact(t, 'cannon_giant', stone);
+    assert.equal(column(b, stone).limit, 14, id);
+    if (stone === x) assert.equal(t.at(x) - column(b, x).origin, 14, id);
+    else assert.equal(column(b, x).limit, 32);
+  }
+  // 同一沟谷图纸的宽度、坡脚试验不能把暖砂岩意外换成渗水土层。
+  for (const id of ['quarry', 'ridge', 'short', 'wide', 'original', 'notch', 'deep']) {
+    const b = field(id), t = b.ter, x = t.x0 + 6 * SA.K.CELL;
+    assert.equal(D.material(t, x), 'sandstone', id);
+    for (let i = 0; i < 4; i++) shoot(b, x, 'cannon_heavy');
+    assert.equal(column(b, x).layer, 'rock');
+    assert.equal(column(b, x).depth, 32);
+    assert.equal(t.damage.posts.length, id === 'quarry' || id === 'ridge' ? 2 : 0);
+  }
+}
+
+// 厚冰两岸的浅坑允许两种底盘原地起步。贴边轰击可波及薄冰，但冰洞不能跨过图纸边线。
+function iceBanks() {
+  const G = 2 * SA.K.CELL;
+  for (const u of [20, 33]) {
+    const b = field('floe'), t = b.ter, x = t.x0 + u * G;
+    shoot(b, x, 'siege_cannon');
+    assert(t.damage.danger.length && t.damage.danger.every(z => z.left >= t.x0 + 20 * G && z.right <= t.x0 + 33 * G));
+    assert(t.at(x) - column(b, x).origin <= 8);
+  }
+  for (const u of [18.1, 34.9]) for (const dir of [-1, 1]) for (const quad of [false, true]) {
+    const b = start('floe', vehicle({ SA, rig }, quad, true), rig(false)), s = b.p, t = b.ter, x = t.x0 + u * G;
+    for (let i = 0; i < 10; i++) shoot(b, x, 'siege_cannon');
+    assert.equal(column(b, x).depth, 8);
+    assert(!t.damage.danger.length);
+    debug.place('e', x + 515); debug.place('p', x);
+    b.replayDriver = a => { a.dir = a === s ? dir : 0; };
+    for (let n = 0; n < 480 && dir * (s.pivX - x) < 130 && !s.dead; n++) tick(1);
+    assert(dir * (s.pivX - x) >= 130 && !s.dead && !s.tip && !s.immersion, [u, dir, quad]);
+  }
+}
+
+// 玻璃与朽木按实际分力逐块开裂。双组腿踏梁，履带横压邻板。重开后没有上一局的断板。
+function panels() {
+  const G = SA.K.CELL * 2;
+  for (const [id, station, count] of [['crystal', 17.5, 6], ['pithead', 21.5, 2], ['pithead', 32.5, 2]]) {
+    for (const heavy of [false, true]) for (const quad of [false, true]) {
+      const b = start(id, vehicle({ SA, rig }, quad, heavy), rig(false));
+      const t = b.ter, posts = t.damage.posts;
+      assert.equal(posts.length, count);
+      assert(posts.every(p => p.hp === p.max));
+      debug.place('p', t.x0 + station * G);
+      tick(140);
+      assert.equal(posts.filter(p => p.fall === 1).length, heavy && !quad ? 1 : 0, [id, station, quad, heavy]);
+      assert(!b.p.dead && !b.p.immersion);
+    }
+    const b = field(id), t = b.ter, glass = id === 'crystal';
+    const i = station === 32.5 ? 1 : 0, p = t.damage.posts[i], y = t.at(p.x);
+    const ray = () => debug.sweep(p.x, y - 40, p.x, y + 40).y;
+    const seats = [p.x - p.reach, p.x + p.reach], before = seats.map(t.at);
+    if (glass) {
+      for (const x of [seats[0] - 1, seats[1], seats[1] + 1]) shoot(b, x, 'cannon_giant');
+      assert.equal(t.damage.revision, 0, '铁梁命中穿透了邻板');
+    }
+    shoot(b, p.x, 'mg_s');
+    assert.equal(p.hp, p.max);
+    shoot(b, p.x, 'cannon_s');
+    assert(p.hp > 0 && p.hp < p.max && ray() === y);
+    shoot(b, p.x, 'cannon_heavy');
+    tick(20);
+    assert.equal(p.fall, 1);
+    assert(t.at(p.x) > y + 10 && ray() === t.at(p.x));
+    assert.equal(D.material(t, p.x), 'bedrock');
+    assert.deepEqual(seats.map(t.at), before);
+    assert(t.damage.posts.every(q => q === p || q.hp === q.max));
+    assert(!t.damage.vents.length && t.damage.danger.every(z => z.kind === p.kind));
+    const revision = t.damage.revision;
+    for (let j = 0; j < 50; j++) D.impact(t, 'cannon_giant', p.x);
+    assert.equal(t.damage.revision, revision);
+  }
+  // 从右廊最短的一块开始逐块击碎，梁座始终保持原高。刃口分担的三成重量只压它撑住的那块。
+  const hall = field('crystal'), glass = hall.ter.damage.posts;
+  tick(6);
+  const support = hall.p.support;
+  hall.p.support = { points: [{ x: glass[0].x - 64, load: 0.7 }], brace: { x: glass[0].x, load: 0.3 } };
+  D.step(hall, dt, api);
+  hall.p.support = support;
+  assert.equal(glass[0].load, hall.p.mass * 0.3);
+  assert(glass.slice(1).every(p => !p.load));
+  for (const p of [...glass].reverse()) {
+    const l = p.x - p.reach, r = p.x + p.reach, seats = [l, r].map(hall.ter.at);
+    shoot(hall, p.x, 'cannon_giant');
+    tick(12);
+    assert.equal(p.fall, 1);
+    assert.deepEqual([l, r].map(hall.ter.at), seats);
+    assert(glass.every(q => q.x >= p.x || q.hp === q.max));
+  }
+  // 同样的火焰能烧断朽木，不能烧穿玻璃。静置在破口不产生行程磨损。
+  for (const id of ['crystal', 'pithead']) {
+    const b = field(id), p = b.ter.damage.posts[0];
+    for (let i = 0; i < 20; i++) shoot(b, p.x, 'flamer');
+    tick(12);
+    assert.equal(p.hp, id === 'pithead' ? 0 : p.max);
+    if (p.hp) shoot(b, p.x, 'cannon_giant');
+    tick(15);
+    debug.place('p', p.x); tick(50);
+    const hp = b.p.v.body[10].map(c => c?.hp);
+    tick(120);
+    assert.deepEqual(b.p.v.body[10].map(c => c?.hp), hp);
+  }
+  const b = field('pithead'), t = b.ter, x = t.x0 + 26.5 * G;
+  shoot(b, x, 'mortar');
+  assert(!t.damage.danger.length);
+  shoot(b, x, 'cannon_heavy');
+  assert(t.damage.danger.some(z => z.kind === 'slag' && z.left <= x && z.right >= x));
+  debug.place('p', x);
+  const cell = b.p.v.body[10][12], hp = cell.hp;
+  tick(45);
+  assert(cell.hp < hp && b.p.heat > b.e.heat);
+}
+
+// 实车压过碎片按行程磨损，停住或倒车不磨。矿井两侧允许等货台一个升降周期，不能困在断面。
+function escapePanels() {
+  for (const [id, u, side] of [['crystal', 16.25, 'p'], ['crystal', 38.25, 'e'], ['pithead', 21.5, 'p'], ['pithead', 32.5, 'e']]) {
+    for (const dir of [-1, 1]) for (const quad of [false, true]) {
+      const v = vehicle({ SA, rig }, quad, true);
+      const left = side === 'p', b = left ? start(id, v, rig(false)) : start(id, rig(false), v);
+      const s = b[side], t = b.ter, x = t.x0 + u * SA.K.CELL * 2;
+      const hp = () => s.v.body[10].reduce((a, c) => a + (c?.hp || 0), 0);
+      debug.place(left ? 'e' : 'p', left ? 1690 : -170); debug.place(side, x - dir * 140);
+      shoot(b, x, 'cannon_giant'); tick(30);
+      const before = hp();
+      b.replayDriver = a => { a.dir = a === s ? dir : 0; };
+      for (let n = 0; n < 960 && dir * (s.pivX - x) < 132 && !s.dead; n++) tick(1);
+      assert(dir * (s.pivX - x) >= 132 && !s.dead && !s.tip, [id, u, dir, quad]);
+      assert.equal(hp() < before, dir === (left ? 1 : -1) && !(quad && id === 'crystal'), [id, u, dir, quad]);
+    }
+  }
+}
+
+// 补给与炮座按同一基准落位。即使旁边炸出斜坑，拉杆、护板与主体仍保持整套高度差。
+function stationFootings() {
+  for (const id of ['salient', 'retort', 'hadrian']) {
+    const b = field(id), t = b.ter;
+    for (const a of t.works.stations.items) {
+      const y = a.y, offsets = a.parts.map(p => p.y1 - y);
+      for (let i = 0; i < 3; i++) D.impact(t, 'cannon_heavy', a.x - 17);
+      tick(2);
+      if (a.kind === 'telegraph' || a.kind === 'oven') assert(a.y > y);
+      assert.equal(a.y, t.at(a.x));
+      a.parts.forEach((p, i) => assert(Math.abs(p.y1 - a.y - offsets[i]) < 1e-6, a.kind));
+    }
+  }
+}
+
 campaign();
+stationFootings();
+permissions();
+iceBanks();
+panels();
+escapePanels();
 ground();
 barrage();
 layers();

@@ -139,7 +139,7 @@ SA.TerrainHalls = (() => {
     return { draw, animate, overcast: true };
   }
 
-  // 玻璃与梁都用实际承重点定位。板下的管线比行驶面低一层，透过完整玻璃仍能看到管箍和荆棘。
+  // 屋顶落片与地板承重分别读各自的破坏状态。完整玻璃、碎片和梁座共用一条行驶线。
   function gallery(a, ter, cam, t, front) {
     const { box, rod, beam, bolt } = a, { at, works } = ter, l = cam.x - 8, r = cam.x + cam.w + 8;
     if (front) {
@@ -175,37 +175,29 @@ SA.TerrainHalls = (() => {
       }
       a.plate(p.x - 6, p.y - 31, 12, 35, iron); bolt(p.x, p.y - 6);
     }
-    for (let x = ter.x0 + Math.floor((l - ter.x0) / 144) * 144; x < r + 144; x += 144) {
-      const y = at(x), end = at(x + 144);
-      rod(x, y + 111, x + 144, end + 111, 19, '#241c1b');
-      beam(x, y + 105, x + 144, end + 105, 16, brass);
-      rod(x, y + 102, x + 144, end + 102, 2, '#ebae60');
-      beam(x, y + 126, x + 144, end + 126, 10, steel);
-      a.plate(x - 7, y + 91, 14, 45, iron);
-      for (const d of [-12, 9]) a.plate(x + d, y + 94, 5, 22, brass);
-      bolt(x, y + 100); bolt(x, y + 126, steel);
-      if ((x - ter.x0) % 432 === 0) {
-        beam(x, y + 96, x, y + 67, 10, brass);
-        a.wheel(x, y + 65, 13, x, brass);
-        plume(a, x - 4, y + 61, t * 0.54 + x * 0.01, 58, 14, -18, '#e3d9b4', 7);
-      }
-      for (let i = 0; i < 28; i++) {
-        const u = x + i * 5, v = y + (end - y) * i / 29 + 99;
-        rod(u, v, u + sin(u) * 9, v - 5 - 18 * Math.abs(cos(u)), 2, i % 2 ? '#353b2b' : '#636335');
-      }
+    // 地板下是透空铁架。接料格栅两端钉在原梁上，不跟着板心变形。
+    for (const gap of ter.gaps) {
+      if (gap.right < l || gap.left > r) continue;
+      const y = at(gap.left) + 61;
+      box(gap.left, y, gap.right - gap.left, 6, iron[0]);
+      for (let x = gap.left + 4; x < gap.right; x += 12) box(x, y + 1, 6, 2, iron[3]);
     }
-    // 只绘制当前视野的承重点。不会把重车压出的缺口覆盖回原高。
     for (let x = Math.floor(l); x <= r; x++) {
-      const y = at(x), u = (x - ter.x0) / G, i = (x - ter.x0 + 96 * 40) % 96;
-      const pane = ter.def.beds.find(b => u >= b.l && u < b.r);
-      if (pane) {
-        // 压碎或炸凹的玻璃仍有实际坑底。碎片伏在新表面，浅坑也能看清履带的着力点。
-        if (y > at(ter.x0 + pane.l * G - 1) + 6) {
-          box(x, y, 1, 9, '#233332'); box(x, y, 1, 2, '#b6d7c3');
-          if (i % 7 < 3) box(x, y - i % 7, 1, 5, i % 2 ? '#719e91' : '#d5ebd2');
+      const y = round(at(x)), i = (x - ter.x0 + 96 * 40) % 96;
+      const j = ter.gaps.findIndex(b => x >= b.left && x < b.right);
+      if (j >= 0) {
+        // 每块玻璃与图纸中的承重段同序。开裂时还撑得住车，断后亮边分成几片，露出深色缺口。
+        const p = ter.damage?.posts[j];
+        if (p?.fall) {
+          const u = x - ter.gaps[j].left, k = u % 15, flip = Math.floor(u / 15) % 2;
+          const tip = flip ? k : 14 - k;
+          box(x, y, 1, 11, '#10232b');
+          box(x, y, 1, 2, k < 11 ? '#ecfff4' : '#56888f');
+          if (tip < 11) box(x, y + 2, 1, 10 - tip * 0.84, tip < 3 ? '#b2f1e6' : '#478e99');
+          if (k < 4) box(x, y + 8, 1, k + 2, '#78b3b2');
           continue;
         }
-        // 玻璃的斜光只落在板厚内，白沿与相邻铁梁共用同一条接地线。
+        // 完好板的斜光止于板厚，不向背景和履带一侧延伸。
         box(x, y, 1, 20, '#447574'); box(x, y, 1, 3, '#f9ffda'); box(x, y + 18, 1, 2, '#162b35');
         box(x, y + 3, 1, 11, '#8fcdbd');
         if (i % 31 < 7) rod(x, y + 3, x - 7, y + 13, 1, '#d4f5d7aa');
@@ -215,6 +207,18 @@ SA.TerrainHalls = (() => {
       box(x, y, 1, 3, i % 24 ? '#e9c788' : iron[0]); box(x, y + 6, 1, 19, iron[2]);
       box(x, y + 26, 1, 2, iron[4]);
       if (i % 24 === 4) bolt(x, y + 15);
+    }
+    // 缺口先从受压处折向两边。卸载后应力裂纹消退，炮伤留下的裂纹保留到该板断落。
+    for (const p of ter.damage?.posts || []) {
+      if (p.fall || p.x + p.reach < l || p.x - p.reach > r || p.hp === p.max && !p.strain) continue;
+      const x = p.x, y = at(x), w = Math.min(p.reach - 8, 8 + 20 * Math.max(1 - p.hp / p.max, p.strain * 2));
+      rod(x - 3, y, x + 3, y + 6, 3, iron[0]);
+      rod(x + 3, y + 6, x - 5, y + 10, 2, iron[0]);
+      rod(x - 5, y + 10, x - 2, y + 18, 2, iron[0]);
+      for (const d of [-1, 1]) {
+        rod(x, y + 8, x + d * w, y + 11 + d * 6, 3, '#eaffea');
+        rod(x, y + 8, x + d * w, y + 11 + d * 6, 1, iron[1]);
+      }
     }
     for (const p of ter.def.beds) for (const edge of [p.l, p.r]) {
       const x = ter.x0 + edge * G, d = edge === p.l ? -1 : 1;

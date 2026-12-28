@@ -14,6 +14,7 @@ SA.TerrainFields = (() => {
     return heights.map((h, i) => ({ x: left + (i + 0.5) / 4, w: 0.25, h, kind: 'basalt', tier: 3, group: 'rock-' + left }));
   }
 
+  // 阶高、钟锤净空和泵站撤离台均固定。只关闭地面形变，扣木和各自的机关仍照常响应。
   // 巨塔外阶每级落十二像素，七像素的斜凿边接住履带，余下二十三像素容得下整只机械足。
   // 两端只留转角用的平接石。扣木安在完整踏面上，打脱后由本场接管滚木。
   function tower() {
@@ -24,7 +25,7 @@ SA.TerrainFields = (() => {
     }
     profile.push([52, -10]);
     const logs = [21, 53].map(i => ({ x: 1 + (i * pitch + 11) / g, w: 22 / g, h: 27 / g, kind: 'trunk', tier: 1 }));
-    return { ...traverse('tower', 'highland', 32, profile, logs), stairs: { pitch, rise } };
+    return { ...traverse('tower', 'highland', 32, profile, logs), rigidDeck: true, stairs: { pitch, rise } };
   }
 
   // 七节装甲车厢。两只敞口运煤斗比平车低近两格，斜端板和煤堆连成能开下去的弧面。
@@ -217,7 +218,7 @@ SA.TerrainFields = (() => {
         [35.5, 8.26], [38, 7.7], [40.5, 8.24], [44, 9.7], [48, 10.2], [54, 10.2]] }),
     // 钟锤直径九格。净空从桥面量到锤缘，低车可过，试驾四足须收膝。两端在摆幅之外。
     clock: () => ({ ...traverse('clock', 'bridge', 32, [[0, 0], [52, 0]]),
-      sweep: { radius: 4.5, length: 18, clearance: 140 / g, amplitude: 0.82 } }),
+      rigidDeck: true, sweep: { radius: 4.5, length: 18, clearance: 140 / g, amplitude: 0.82 } }),
     // 配重桥只有一整根刚性桥臂。开局水平，随后两端高度都由轴座力矩决定。
     balance: () => ({ ...traverse('balance', 'bridge', 32, [[0, 0], [52, 0]]),
       openDeck: true, rigidDeck: true }),
@@ -228,7 +229,7 @@ SA.TerrainFields = (() => {
       [19.2, 0.38], [19.77, 0.38], [20.22, 0.51], [25.6, 3.05], [26.27, 3.19], [29.92, 3.19],
       [30.61, 3.02], [36.94, -0.03], [37.8, -0.18], [38.94, -0.18], [39.94, 0.08],
       [43, 1.54], [43.62, 1.73], [46.37, 3.04], [47.2, 3.23], [57.2, 3.23],
-    ]), openDeck: true, pools: [{ l: 9, r: 48, level: 0, tide: {
+    ]), openDeck: true, rigidDeck: true, pools: [{ l: 9, r: 48, level: 0, tide: {
       period: 25, height: 2.33, delay: 10.5, rise: 4.4, high: 4.6, fall: 4.3, warning: 4.5,
     } }] }),
     // 差分机十五根主轴。每一根的两条上棱各缩进一像素，接缝倒角给承重、弹丸与预瞄共用。

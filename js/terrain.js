@@ -189,7 +189,7 @@ SA.Terrain = (() => {
     const ground = contour(def.profile, x0, floor, 1);
     const vault = def.vault ? contour(def.vault, x0, floor, -1) : null;
     const gaps = (def.gaps || []).map(([l, r]) => ({ left: x0 + l * g, right: x0 + r * g }));
-    // 玻璃下的暖管坑从开局就能看见。机械足优先选梁座，履带仍按玻璃当前的实际标高承重。
+    // 玻璃分段与承重板共用图纸边界。机械足优先选梁座，履带按玻璃当前的实际标高承重。
     for (const b of def.beds || []) if (b.kind === 'glass')
       gaps.push({ left: x0 + b.l * g, right: x0 + b.r * g, beam: true });
     const materials = (def.materials || []).map(([l, r, material]) => ({ left: x0 + l * g, right: x0 + r * g, material }));

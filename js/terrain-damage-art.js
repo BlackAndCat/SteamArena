@@ -32,7 +32,8 @@ SA.TerrainDamageArt = (() => {
   const peat = ['#181a1e', '#2c2524', '#463629', '#936940', '#c99d62'];
   const sand = ['#352c29', '#564337', '#896949', '#b1966d', '#e6cd94'];
   function fractureColor(t, p) {
-    if (t.id === 'quarry') return grit;
+    if (t.def.id === 'quarry') return grit;
+    if (t.id === 'railway' || t.id === 'hoist') return iron;
     if (p.bed === 'sand') return sand;
     if (t.id === 'cutwater' || t.id === 'retort') return brick;
     if (p.skin === 'mud' || p.skin === 'marsh') return peat;
@@ -176,7 +177,7 @@ SA.TerrainDamageArt = (() => {
           brush.rod(foot.x + 4 * dir, foot.y + 2, x - 3 * dir, y, 1, wood[1]);
           brush.rod(x - 4 * dir, y, x + 4 * dir, y - 5, 2, wood[4]);
         }
-      } else if (ter.id === 'quarry') {
+      } else if (ter.def.id === 'quarry') {
         // 从同一层暖砂岩崩下的石片。沿坡留出几段裸土，细片埋进坡脚，不能排成白色路缘。
         const k = grain(a.x, 37), w = round((b.x - a.x) * (0.54 + 0.43 * k));
         const h = 4 + round(6 * k), y = rows[j + (count >> 1)].y;
@@ -223,7 +224,8 @@ SA.TerrainDamageArt = (() => {
   // 将旧地表和车辙一起裁到当前接地线。图块、洞顶和建筑仍走原有缓存，俯仰与命中不查询画布。
   function begin(g, ter) {
     const d = ter.damage;
-    if (!d?.revision) return;
+    // 通透的甲板逐帧按实际高度铺面。通用坑贴图会填实板下的空隙，在升降时还会留在原位。
+    if (!d?.revision || ter.def.openDeck) return;
     let last = cache.get(ter);
     if (!last || last.revision !== d.revision) {
       const mask = new Path2D(), pieces = [], grid = d.grid;
@@ -260,9 +262,22 @@ SA.TerrainDamageArt = (() => {
   }
 
   // 残存承重处的裂纹由耐久直接决定。木架落在渣丘切面内，桥墩落在下层地面。
-  function supports(g, ter, cars) {
+  function supports(g, ter, cars, cam) {
+    // 甲板凹下时，擦掉局部亮沿，留下铁茬。只读新标高，不把甲板下的支杆和空气填成岩土。
+    if (ter.def.openDeck && ter.damage.grid) for (const p of ter.damage.grid) {
+      if (p.x < cam.x - 9) continue;
+      if (p.x > cam.x + cam.w + 4) break;
+      if (p.layer !== 'rock' || p.depth < 3) continue;
+      const x = round(p.x), chip = grain(x, 19);
+      if (chip < 0.29) continue;
+      for (let j = -2; j <= 6 * chip; j += 2) {
+        const y = round(ter.at(x + j));
+        rect(g, x + j, y, 2, j === 0 ? 7 : 4, j < 2 ? iron[1] : iron[3]);
+        if (j === 0 && chip > 0.63) rect(g, x + j, y + 4, 2, 3, iron[4]);
+      }
+    }
     for (const p of ter.damage.posts) {
-      if (p.fall >= 1 || p.members) continue;
+      if (p.fall >= 1 || p.members || p.kind === 'glass' || p.kind === 'rotten') continue;
       if (p.kind === 'timber' && p.hp) for (const x of p.toes) {
         const y = ter.ground[round(x)], a = SA.TerrainMachinery.pen(g);
         for (const side of [-1, 1]) {

@@ -585,10 +585,26 @@ SA.TerrainIndustrial = (() => {
           box(x, y, 1, 27, iron[1]); box(x, y, 1, 4, '#f0c777'); box(x, y + 6, 1, 8, iron[3]);
           if (x % 24 === 0) a.bolt(x, y + 13);
         } else if (bed?.kind === 'rotten') {
+          const p = ter.damage?.posts.find(q => x >= q.x - q.reach && x < q.x + q.reach);
           const k = Math.floor(x / 23), h = 32 + 7 * sin(k * 3.75);
-          box(x, y, 1, h + 11, '#261a1d'); box(x, y, 1, h, x % 23 ? worn[k % 3 ? 2 : 3] : worn[0]);
-          box(x, y, 1, 4, '#c99761'); box(x, y + 9 + 2 * sin(x / 8), 1, 3, '#332126');
-          if (x % 23 === 11) a.bolt(x, y + 12, iron);
+          if (p?.fall) {
+            // 断板留两头残桩。中间仅余格栅上的劈裂木条，沿实际下陷曲线露出浅色断茬。
+            const j = x % 23, edge = p.reach - Math.abs(x - p.x);
+            const split = (j * 3 + k * 7) % 13, torn = k % 2 ? j : 22 - j;
+            const length = edge < 18 ? 31 - edge * 0.52 + split * 0.5 : 4 + k * 7 % 11 + torn * 0.32;
+            box(x, y, 1, length + 4, '#191520');
+            box(x, y, 1, length, j < 20 ? '#673321' : '#3e2523');
+            box(x, y, 1, 2 + split * 0.38, j < 19 ? '#ecb474' : '#aba07e');
+            if (j === 6 || j === 13) box(x, y + 4, 2, length * 0.6, '#291a1e');
+          } else {
+            box(x, y, 1, h + 11, '#261a1d'); box(x, y, 1, h, x % 23 ? worn[k % 3 ? 2 : 3] : worn[0]);
+            box(x, y, 1, 4, '#c99761'); box(x, y + 9 + 2 * sin(x / 8), 1, 3, '#332126');
+            if (x % 23 === 11) a.bolt(x, y + 12, iron);
+            if (p && (p.hp < p.max || p.strain)) {
+              const v = Math.abs(x - p.x), n = Math.max(1 - p.hp / p.max, p.strain * 2);
+              if (v <= 9 + 43 * n) box(x, y + 0.45 * v + 2 * sin(v * 0.35), 1, 4, '#1d131b');
+            }
+          }
         } else {
           const h = 17 + 6 * sin(x * 0.067) + 6 * sin(x * 0.31) + 3 * cos(1.35 * x);
           // 深层断口沿层理交错。炉渣表面只在薄处透火，厚壳能遮住下面的红光。

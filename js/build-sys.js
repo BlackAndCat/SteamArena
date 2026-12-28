@@ -274,6 +274,7 @@ SA.BUILD_SYS += '+brass-engine'; // 差分机柱顶逐个升降，骑缝时按�
 SA.BUILD_SYS += '+pressure-main'; // 总管重炮开坑后喷流持续偏弹、遮蔽和烫伤。
 SA.BUILD_SYS += '+mooring'; // 横风按迎风高度施力，储气囊连爆与断链落锚对位。
 SA.BUILD_SYS += '+pithead'; // 矿井错相货台与断索惯性落斗，带动双底盘和破损台面。
+SA.BUILD_SYS += '+terrain-permits'; // 分区限深、玻璃和朽木承重、炉渣破壳与底盘磨损。
 SA.BUILD_SYS += '+express'; // 装甲列车七节车顶、松煤、热盖与限高横梁。
 SA.BUILD_SYS += '+channel'; // 全程封顶、承压窗、可击破密封箍、间歇推流、集水槽与双气密闸。
 SA.BUILD_SYS += '+stations1'; // 地标共用争夺、红铁弹、要塞巨炮、电报炮群和过载煤斗。
