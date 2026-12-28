@@ -10,6 +10,10 @@
 
 2026-12-24 保留 `victory` 原录音。`call`、`muster`、`crown`、`ledger` 重新编排，新增 `built`、`league`、`defeat`、`draw`、`qualified`、`rank`、`champion`。这 11 首的乐谱、单音路径和混音参数见 [生成脚本](../tools/build-arena-cues.py)。战争参考库及 `generated/war/` 的本机混音未用于短曲，再分发许可尚未核实，不随仓库分发。
 
+## 地形配乐试听
+
+[场景配乐试听台](../tools/terrain-music.html) 的 39 首原创器乐曲使用上列 VSCO 2 Community Edition 的 CC0 单音，并由项目合成簧风琴、钢片琴、金属和蒸汽等声部。每首拆为四段 48 kHz 双声道 Ogg Opus，存于 `tools/terrain-music/`。封面取自项目地形画面。
+
 ## 音效录音
 
 前三批 WAV 由 `tools/audio-prep.js` 和 `node tools/audio-export.mjs` 解码、混成单声道、剪辑并重采样到 22.05 kHz。第一批全是 **CC0**，第二、三批有 **Mixkit**，授权见下。第四至第六批为 32 kHz 的分层混音，独立制作方法和逐项来源见对应小节。
