@@ -24,6 +24,8 @@ for (const [id, cells] of Object.entries(SA.BOSS_FITTINGS)) {
     main++;
   } else {
     const ep = SA.Side.find(id).ep;
+    // 正式支线会按遭遇编号绑定车体，预期布局也要带上相同的车体身份。
+    SA.V.assignHull(expected, 'side:' + id);
     actual = SA.Side.vehicle(ep);
     side++;
   }

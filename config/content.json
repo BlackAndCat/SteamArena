@@ -9725,10 +9725,6 @@
       "drop": {
         "wootz": 2,
         "aether": 2
-      },
-      "statMultipliers": {
-        "hp": 0.5,
-        "damage": 0.48
       }
     }
   }

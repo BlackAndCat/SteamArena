@@ -70,7 +70,7 @@ SA.Battle = (() => {
     // 阶梯隐藏倍率：海选/初期 → 中期冠军/荣誉 → 后期/女王号
     let hp = 1.65, armorMul = 1.25, damage = 1.20, reloadRate = 1.12, ramDmgMul = 1.20, breakRatio = 0.55;
     if (stageNum >= 28 || key.includes('tour:5') || side.tactic === 'queen') {
-      hp = side.tactic === 'queen' ? 3.40 : 2.95;
+      hp = side.tactic === 'queen' ? 4.50 : 2.95;
       armorMul = 1.65; damage = 1.45; reloadRate = 1.28; ramDmgMul = 1.38; breakRatio = 0.45;
     } else if (stageNum >= 10 || opts?.honorExtra) {
       hp = stageNum >= 20 ? 2.45 : 2.05;
@@ -120,12 +120,9 @@ SA.Battle = (() => {
     SA.V.each(side.v, (cell) => {
       if (!alive(cell)) return;
       const baseMax = cell.max > 0 ? cell.max : SA.V.maxHp(cell, side.v);
-      // 决赛的五门炮全部外露，整车半血倍率会使女王在舱盾尚完好时就被缴械。
-      // 仅抵消炮组的关卡耐久折扣，保留原有火力、车体耐久和失去全部武器后的投降规则。
-      const hp = side.tactic === 'queen' && SA.isGun(cell.id)
-        ? prof.hp / Math.min(1, side.statMultipliers.hp || 1) : prof.hp;
-      cell.max = Math.max(1, Math.round(baseMax * hp));
-      cell.hp = Math.max(1, Math.round(cell.hp * hp));
+      // 决赛已取消整车耐久折扣，炮组与车体统一应用一次首领耐久倍率。
+      cell.max = Math.max(1, Math.round(baseMax * prof.hp));
+      cell.hp = Math.max(1, Math.round(cell.hp * prof.hp));
     });
     side.statMultipliers = { ...side.statMultipliers, damage: (side.statMultipliers?.damage || 1) * prof.damage };
     refresh(side);

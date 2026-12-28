@@ -256,3 +256,4 @@ SA.BUILD_SYS += '+terrain-push-step'; // 顶推分离保留摆脚与锁点，下
 SA.BUILD_SYS += '+terrain-quarry-bank'; // 普通采石沟保留深度，放缓双节四足出沟时的岸坡。
 SA.BUILD_SYS += '+hull-fit'; // 自动推断车体只统计一次装配，按原优先级找到合规框架后停止试配。
 SA.BUILD_SYS += '+terrain-rear-slope'; // 翘头时按底盘后缘判断靠坡，越过沟岸的炮塔不会把车反复拉回半立。
+SA.BUILD_SYS += '+queen-full-strength'; // 女王号取消耐久与伤害折扣，正式战全车统一为 4.5 倍耐久。

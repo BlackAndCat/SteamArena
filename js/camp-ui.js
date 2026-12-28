@@ -358,7 +358,7 @@ SA.CampUI = (() => {
     // 独立对局只取女王号的整车副本，不走正式挑战的解锁、奖励、损伤及重试入口。
     const queen = stage(5, 5);
     trial.pace = 1;
-    // 序战巨炮按额定威力收尾。冠军赛为可战胜而下调的伤害倍率不能让序战留下完整车体。
+    // 序战巨炮固定按额定威力收尾，独立于正式关卡的伤害倍率。
     SA.Battle.start({ mode: 'friendly', openingDuel: true, trial, boss: true, scene: 'qual',
       terrain: 'flat', bounds: queen.chapter.bounds, enemyVehicle: queen.vehicle,
       enemyName: queen.name, statMultipliers: { ...queen.statMultipliers, damage: 1 } });
