@@ -364,3 +364,4 @@ SA.BUILD_VIS += '+side-ground'; // 统一接地侧影，破口不露管线，冰
 SA.BUILD_VIS += '+stations1'; // 炉门火屑、斜台青铜炮、信号臂与料斗。
 SA.BUILD_VIS += '+landmark-depth'; // 承重冰留白沿，断冰露暗水。地标退到实车与活动机关之后。
 SA.BUILD_VIS += '+stations2'; // 吊臂钢缆与焊钳、铸铁水鹤、茶炊和舱内乘员。
+SA.BUILD_VIS += '+london-stone'; // 巨塔券石、钟桥铆板与背光彩窗，踏步和桥面的落点保持不变。

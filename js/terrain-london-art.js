@@ -4,50 +4,99 @@ SA.TerrainLondonArt = (() => {
   const { pen, brass, steel } = SA.TerrainMachinery;
   const { sin, cos, round, PI } = Math, tau = 2 * PI;
 
-  // 踏面只留侧影，从真实高度向下整列填实。三道大券退到墙身暗部，券顶远离脚下，
-  // 左右平接段和转角不用另起一排券。整幅墙沿用全场坐标，分块接缝处不会重排。
-  function ashlar(lx, x, top, H, put, gy) {
-    const u = x % 832 - 416, edge = Math.abs(u);
-    const arch = edge < 326 && gy(x - 416) !== gy(x + 416)
-      ? round(gy(x - u) + 149 + 296 * (1 - Math.sqrt(1 - ((edge + 124) / 450) ** 2))) : H;
+  // 场外用 256 列的平段反复拼接。场内把同一节距均分为整跨，首尾与平段连续；
+  // 只换算石缝、铆板和梁的位置，阶沿与拱心仍按原图纸取样。
+  function bay(x, len) {
+    const spans = round((len + 1) / 256);
+    return (x * spans % (len + 1)) * 256 / (len + 1);
+  }
+
+  // 横砌石块只分大面，灰缝在墙身上断续露出。行列取全场坐标，分块重叠处也能咬合。
+  const blocks = ['#39414a', '#41464d', '#3d444d', '#393f48', '#41474e', '#3c424b', '#3b424c'];
+  function ashlar(lx, x, top, H, put, gy, len) {
+    const u = x % 832 - 416, edge = Math.abs(u), course = round(bay(x, len));
+    // 一座尖拱由两段椭圆合成。拱脚以下按直柱算，曲面与竖面共用同一套石线脚。
+    // 两端平接段高度不变，只续墙面，不能从缓存块的起点再生一扇拱。
+    const foot = round(gy(x - u)) + 414;
+    const radius = gy(x - 416) !== gy(x + 416) ? 450 ** 2 - (edge + 124) ** 2 : -1;
     for (let y = top; y < H; y++) {
-      const inset = Math.min(y - arch, 326 - edge);
-      put(lx, y, inset < 0 ? '#37404a' : inset < 25 ? '#323b46' : inset < 59 ? '#2a333f' : '#28303b');
+      const rise = Math.max(0, foot - y) * 450 / 296;
+      const inset = (radius - rise * rise) / 900;
+      let c;
+      if (inset < 0) {
+        const row = Math.floor(y / 52), a = (course + row * 61) % 256, col = Math.floor(a / 128);
+        c = blocks[(col * 3 + row * 2) % blocks.length];
+        // 路沿不描边，横缝和竖缝都在踏面下方收住，留出完整的阶梯侧影。
+        if (y - top > 32 && ((y % 52 < 2 && col) || (a % 128 < 2 && row % 3))) c = '#333b45';
+      } else {
+        // 深券只在拱顶嵌入三块楔石，拱脚由横向挑出的柱头承接。腹内留暗。
+        c = inset < 5 ? '#605f5b' : inset < 23 ? '#494c50' : inset < 29 ? '#262e39'
+          : inset < 41 ? '#353d47' : inset < 56 ? '#252c37' : '#202733';
+        if (edge < 94 && inset < 23) {
+          const joint = edge + inset * 0.32;
+          c = joint < 32 ? '#70695e' : joint < 36 || joint > 93 ? '#343945' : '#565655';
+        }
+        if (edge > 271 && y >= foot - 16 && y < foot + 17)
+          c = y < foot - 10 ? '#656058' : y < foot + 8 ? '#484b4f' : '#2c323c';
+      }
+      put(lx, y, c);
     }
   }
 
   // 钟桥只在真实承重点压一条磨亮的轨面。横梁下用宽跨三角桁架，桥下传动从空隙透出。
-  function deck(lx, x, top, H, put) {
-    const u = Math.abs(x % 256 - 128), y = round(28 + u * 0.69);
+  function deck(lx, x, top, H, put, len) {
+    const u = round(Math.abs(bay(x, len) - 128)), y = round(28 + u * 0.69);
     function bar(a, b, color) {
       for (let d = a; d <= b; d++) put(lx, top + d, color);
     }
     bar(0, 3, '#d5bd8c'); bar(4, 28, '#202631'); bar(6, 20, '#404852');
-    if (u < 15) bar(5, 25, '#55565a');
-    bar(y - 3, y + 12, '#1b202a'); bar(y, y + 7, '#41454a');
+    bar(y - 3, y + 12, '#1b202a'); bar(y, y + 7, '#535155');
+    bar(y, y + 2, '#82715e');
     bar(114, 129, '#202631'); bar(115, 120, '#495059');
-    if (u > 110) bar(110, 131, '#393f49');
-    if (u > 105) bar(132, H - top - 1, u > 119 ? '#2e353f' : '#222934');
+    if (u > 105) bar(130, H - top - 1, u > 119 ? '#3c4048' : '#222934');
+    // 只在上下弦受力处压一块切角铆板，梁跨中间保持透空。
+    const upper = u < 24, v = upper ? u : 128 - u;
+    if (v < 24) {
+      const t = upper ? 5 : 95, cut = Math.max(0, v - 13);
+      bar(t + cut, t + 37 - cut, '#232932');
+      bar(t + cut + 3, t + 31 - cut, '#575458');
+      bar(t + cut + 3, t + cut + 5, '#86745f');
+      if (Math.abs(v - 10) <= 3) {
+        bar(t + 14, t + 22, '#292c36'); bar(t + 14, t + 18, '#b4976b');
+      }
+    }
   }
 
   // 河岸受晨雾遮蔽，远处只画屋脊的大轮廓。用两层视差和窄色阶交代距离，
   // 不在战斗画布上做模糊，避免连带软化车辆、阶沿或炮弹。
   function tower(scene) {
     const { width, back: b, near: n, skyBand, rnd, mix, plumes } = scene;
-    const slate = '#6f7f88', wall = '#8b9492', shade = '#7d8a8c', glass = '#748286', trim = '#a2a49a';
+    const slate = '#596d77', wall = '#89918e', shade = '#6d7d81', glass = '#536871', trim = '#b1ab98';
 
     // 窗洞用一整片背光色，保留拱尖和朝阳一侧的窗棂。
     function windowBay(x, y, r, h) {
       n.taper(x, x, y, x - r, x + r, y + 2 * r, glass);
       n.box(x - r, y + 2 * r, 2 * r + 1, h - 2 * r, glass);
-      n.box(x - r + 2, y + 2 * r, r - 3, h - 2 * r, '#aaa897');
+      n.box(x - r + 2, y + 2 * r, r - 3, h - 2 * r, '#c0ac85');
+      n.box(x + 2, y + 2 * r, r - 4, h - 2 * r, '#828c89');
       n.box(x - 1, y + r, 3, h - r, shade);
+      if (r > 15) {
+        for (const d of [-1, 1]) n.oval(x + d * 8, y + 31, 5, 5, '#c3ad81');
+        n.oval(x, y + 19, 5, 5, '#b7a484');
+        n.box(x - r, y + h - 7, 2 * r, 7, shade);
+      }
     }
     function turret(x, y, w, h) {
       n.box(x - w, y, 2 * w, 820 - y, shade);
       n.box(x - w, y, w * 1.24, 820 - y, wall);
       n.taper(x, x, y - h, x - w - 5, x + w + 5, y, slate);
-      n.taper(x, x, y - h, x - w - 5, x + 3, y, '#889599');
+      n.taper(x, x, y - h, x - w - 5, x + 3, y, '#839192');
+      n.box(x - w, y, 4, 820 - y, trim);
+      n.box(x + w - 5, y, 4, 820 - y, slate);
+      for (const k of [0.48, 0.8]) {
+        const r = (w + 5) * k;
+        n.box(x - r, y - h * (1 - k), 2 * r, 3, '#65777b');
+      }
       n.box(x - 1, y - h - 13, 3, 15, slate);
       n.oval(x, y - h - 6, 3, 3, '#ac9d81');
       for (let v = y; v < 654; v += 154) {
@@ -59,7 +108,7 @@ SA.TerrainLondonArt = (() => {
     function draw() {
       // 天光和水面都留在同一组灰蓝与淡麦色之间，逆光只落在雾里。
       b.g.clearRect(0, 0, width, 570);
-      for (let y = 0; y < 570; y += 6) skyBand.box(0, y, 1, 6, mix('#84989f', '#d2c6af', Math.min(y / 326, 1)));
+      for (let y = 0; y < 570; y += 6) skyBand.box(0, y, 1, 6, mix('#758f9c', '#e4cba4', Math.min(y / 352, 1)));
       for (let i = 0; i < 18; i++) {
         const x = 124 + rnd(width - 248), y = 65 + rnd(195);
         b.oval(x, y, 50 + rnd(74), 3 + rnd(7), '#f8e6c52d');
@@ -70,6 +119,8 @@ SA.TerrainLondonArt = (() => {
         const c = i < 60 ? '#b9b8ab' : '#a7afaa';
         b.box(x, y, w, h, c);
         b.taper(x + 10, x + w - 10, y - 14, x - 1, x + w, y, c);
+        if (i > 60 && i % 3 === 0)
+          for (let j = 4; j < w - 5; j += 10) b.box(x + j, y + 7, 5, 9, '#d2bf9d');
         if (i % 7 === 1) {
           b.taper(x, x + 9, y - 67, x - 5, x + 13, y, c);
           b.box(x - 3, y - 67, 15, 5, c);
@@ -87,8 +138,9 @@ SA.TerrainLondonArt = (() => {
 
       // 工厂留在拱腹后，烟道落入屋脊，烟羽跟着烟口移动。
       for (const [x, y] of [[1008, 326], [1065, 266], [1302, 311]]) {
-        n.taper(x - 7, x + 7, y, x - 16, x + 16, 566, '#a2a79e');
-        n.box(x - 10, y, 20, 8, '#989f99'); plumes.push([x, y]);
+        n.taper(x - 7, x + 7, y, x - 16, x + 16, 566, '#8d8e86');
+        n.taper(x - 7, x - 3, y, x - 16, x - 9, 566, '#afa58e');
+        n.box(x - 10, y, 20, 8, '#737e7d'); plumes.push([x, y]);
       }
       for (const [x, w] of [[943, 185], [1244, 135]]) {
         n.box(x, 551, w, 269, shade);
@@ -120,15 +172,15 @@ SA.TerrainLondonArt = (() => {
       for (let x = 501; x < 743; x += 32) n.box(x, 174, 18, 14, wall);
       for (const x of [500, 744]) turret(x, 178, 34, 86);
       // 越接近水线，雾层越厚。宽色带只烘入中景，不盖住近处的可交互物。
-      for (let j = 0; j < 46; j++) n.box(0, 176 + j * 14, width, 14, '#d2d0bc' + (8 + j * 3).toString(16).padStart(2, '0'));
+      for (let j = 0; j < 46; j++) n.box(0, 176 + j * 14, width, 14, '#d2d0bc' + (8 + round(j * 2.5)).toString(16).padStart(2, '0'));
     }
     return { draw, overcast: true };
   }
 
-  // 传动轮与钟盘分开运动。保留齿距和啮合方向，只用背光轮廓、轮辐与轴心三个大面。
+  // 传动轮与钟盘分开运动。旧铜色只沿轮缘和辐条一侧露出，不逐齿描亮。
   function gear(sheet, teeth) {
     const r = teeth * 5, w = r + 10, a = sheet(2 * w, 2 * w);
-    const iron = '#484852', edge = '#605b5c', side = '#515058';
+    const iron = '#35323b', edge = '#a5845d', side = '#65524a';
     a.g.translate(w, w);
     for (let i = 0; i < teeth; i++) {
       a.g.save(); a.g.rotate(i * tau / teeth);
@@ -136,8 +188,9 @@ SA.TerrainLondonArt = (() => {
       a.g.restore();
     }
     a.oval(0, 0, r - 5, r - 5, iron);
-    a.oval(0, 0, r - 12, r - 12, edge);
-    a.oval(0, 0, r - 17, r - 17, side);
+    a.oval(0, 0, r - 9, r - 9, edge);
+    a.oval(0, 0, r - 14, r - 14, side);
+    a.oval(0, 0, r - 24, r - 24, iron);
     a.g.globalCompositeOperation = 'destination-out';
     a.oval(0, 0, r - 29, r - 29, iron);
     a.g.globalCompositeOperation = 'source-over';
@@ -145,6 +198,8 @@ SA.TerrainLondonArt = (() => {
       a.g.save(); a.g.rotate(i * tau / 6);
       a.taper(-16, 16, 0, -12, 12, r - 24, iron);
       a.taper(-11, 11, 0, -9, 9, r - 23, side);
+      a.box(-9, 0, 4, r - 24, edge);
+      a.oval(0, r - 17, 6, 6, iron); a.oval(0, r - 19, 3, 3, edge);
       a.g.restore();
     }
     for (const [size, color] of [[43, iron], [34, edge], [27, side], [16, iron]]) a.oval(0, 0, size, size, color);
@@ -154,24 +209,29 @@ SA.TerrainLondonArt = (() => {
   // 单扇彩窗保留十二道铅条、时标与长短针。窗外的散射光比铜摆暗，铸铁架之间留出一整片交战区域。
   function dial(scene) {
     const { width, near: n, back: b, mix } = scene, g = b.g;
-    const ink = '#656067', metal = '#81736c', rim = '#948374', glass = '#b19b7e';
-    b.box(0, 0, width, 570, '#605a61');
-    for (let x = 0; x < width; x += 112) b.box(x + 8, 0, 85, 570, '#665f64');
+    const ink = '#514c58', metal = '#705952', rim = '#927459', glass = '#dec18c';
+    b.box(0, 0, width, 570, '#504952');
+    for (let x = 0; x < width; x += 112) b.box(x + 8, 0, 85, 570, '#5b5055');
     g.save(); g.translate(width / 2 - 62, 186);
-    for (const [r, c] of [[441, '#57545d'], [411, metal], [398, ink], [376, rim], [360, glass],
-      [305, metal], [295, '#a58f78'], [275, '#b7a083']]) b.oval(0, 0, r, r, c);
+    for (const [r, c] of [[441, '#49434d'], [411, metal], [398, ink], [376, rim], [360, glass],
+      [305, metal], [296, '#b4926a'], [282, rim], [276, '#d2b27f'], [163, '#dfc18d']]) b.oval(0, 0, r, r, c);
     for (let i = 0; i < 12; i++) {
       g.save(); g.rotate(i * tau / 12);
       b.box(-7, -359, 14, 50, ink);
       for (let j = 1; j < 5; j++) {
         g.save(); g.rotate(j * tau / 60); b.box(-2, -359, 4, 14, rim); g.restore();
       }
+      // 相邻两瓣只共用一根铅条。菱窗两半分别取背光和透光色，内环接到指针轴座。
       b.box(-3, -294, 6, 285, rim);
+      b.line(-66, -265, 0, -58, '#b29168'); b.line(66, -265, 0, -58, '#b29168');
       b.taper(0, 0, -274, -29, 29, -214, rim);
       b.taper(-29, 29, -214, 0, 0, -154, rim);
-      const c = i % 2 ? '#989584' : '#ad8970';
+      const c = i % 2 ? '#839787' : '#b77b56';
       b.taper(0, 0, -261, -22, 22, -214, c);
       b.taper(-22, 22, -214, 0, 0, -168, c);
+      const light = i % 2 ? '#abba95' : '#d59862';
+      b.taper(0, 0, -261, -22, 0, -214, light);
+      b.taper(-22, 0, -214, 0, 0, -168, light);
       g.restore();
     }
     for (const [angle, len] of [[-0.94, 196], [1.1, 298]]) {
@@ -180,7 +240,8 @@ SA.TerrainLondonArt = (() => {
       b.box(-7, -len + 39, 15, len + 13, ink);
       b.oval(0, 51, 14, 14, ink); g.restore();
     }
-    b.oval(0, 0, 33, 33, ink); b.oval(0, 0, 21, 21, metal);
+    for (const [r, c] of [[42, ink], [36, '#bf925d'], [30, metal], [20, ink], [11, rim]])
+      b.oval(0, 0, r, r, c);
     g.restore();
     // 近侧机架用冷灰面。桥面高度附近降低反差，桥下才逐步落入暗井。
     for (let y = 330; y < 820; y += 5) {
@@ -188,9 +249,13 @@ SA.TerrainLondonArt = (() => {
         : mix('#746965', '#343743', Math.min(1, (y - 490) / 228)));
     }
     for (const x of [128, 420, 1372, 1664]) {
-      n.box(x - 39, 0, 78, 820, '#514f59');
+      n.box(x - 39, 0, 78, 820, '#423f49');
       n.box(x - 32, 0, 14, 820, '#655e62');
-      for (let y = 60; y < 640; y += 228) n.box(x - 45, y, 90, 20, '#4d4d57');
+      n.box(x - 19, 0, 4, 820, '#877367');
+      for (let y = 60; y < 640; y += 228) {
+        n.box(x - 45, y, 90, 20, '#383843');
+        n.box(x - 45, y, 90, 4, '#816d5b');
+      }
     }
     for (const [x, w] of [[483, 62], [565, 14], [840, 93], [948, 27]])
       n.taper(x, x + w, 0, x + 238, x + 238 + w, 595, '#f6d39b10');
@@ -255,7 +320,7 @@ SA.TerrainLondonArt = (() => {
     }
     function animate(g, t) {
       const a = t * 0.062;
-      g.save(); g.globalAlpha = 0.48;
+      g.save(); g.globalAlpha = 0.64;
       for (const x of [274, 1322]) {
         wheel(g, large, x, 478, a); wheel(g, small, x + 304, 250, -a * 48 / 28 + phase);
       }
@@ -270,7 +335,7 @@ SA.TerrainLondonArt = (() => {
     function structure(g, t) {
       const { ox, oy, current, length, half } = work, a = t * -0.09;
       // 轮齿始终藏在桥腹里，避免向上穿过桥沿，让人误判为脚下障碍。
-      g.save(); g.globalAlpha = 0.35;
+      g.save(); g.globalAlpha = 0.48;
       for (let x = ox - 1140; x <= ox + 1140; x += 760) {
         wheel(g, large, x, top + 326, a);
         wheel(g, small, x + 380, top + 326, -a * 48 / 28 + PI / 28);

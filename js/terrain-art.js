@@ -559,8 +559,8 @@ SA.TerrainArt = (() => {
           const material = o.materialAt?.(x) || 'dirt';
           if (o.relief) {
             if (o.vaultAt) cliffColumn(lx, x, Math.round(o.vaultAt(x)), H, put, limestone, true);
-            if (o.relief === 'tower') SA.TerrainLondonArt.ashlar(lx, x, top, H, put, gy);
-            else if (o.relief === 'clock') SA.TerrainLondonArt.deck(lx, x, top, H, put);
+            if (o.relief === 'tower') SA.TerrainLondonArt.ashlar(lx, x, top, H, put, gy, len);
+            else if (o.relief === 'clock') SA.TerrainLondonArt.deck(lx, x, top, H, put, len);
             else if (o.relief === 'railway' || o.relief === 'hoist') {
               const l = x - x % 96, h = gy(l) + (gy(l + 96) - gy(l)) * (x - l) / 96;
               deckColumn(lx, x, top, H, put, o.relief === 'railway', Math.round(Math.max(top - 7, h)));
