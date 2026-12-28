@@ -116,5 +116,57 @@ SA.TerrainWater = (() => {
     }
     return { pools, wakes, sand, step, travel, steer, add, depth };
   }
-  return { create };
+  // 舷窗嵌在侧壁，不占用平射空间。密封箍悬在拱顶下，只有打中实物或近处的重爆破才会破裂。
+  // 每个破口只登记一次。首个破口启动共用排水泵与两端气密闸，后续破口不能重置关闸倒计时。
+  function pressure(ter, water, api, signal, { hang, remove, gates }) {
+    const pool = water.pools[0], dry = pool.y, period = gates[0].period, crest = dry - 2.09 * G;
+    const sites = [], jets = [];
+    let now = 0, start = null;
+    for (const [kind, points] of Object.entries(ter.def.flood)) for (const u of points) {
+      const x = ter.x0 + u * G, roof = -ter.vault.at(x), pipe = kind === 'seals';
+      const y = pipe ? roof + 40 : (roof + ter.at(x)) / 2;
+      const piece = pipe ? hang('iron', x, y + 12, 38, 53, 0, 'seal') : null;
+      sites.push({ x, y, piece, dir: x <= (pool.x0 + pool.x1) / 2 ? 1 : -1, broken: null });
+    }
+    function burst(x, y, gun, cover) {
+      if (!(gun?.dmg >= 32 && (gun.splash || gun.dmg >= 60))) return;
+      for (const p of sites) {
+        if (p.broken != null) continue;
+        const reach = (p.piece ? 16 : 79) + (gun.splash?.r || 34);
+        if (p.piece !== cover && Math.hypot(x - p.x, y - p.y) > reach) continue;
+        if (p.piece) remove(p.piece);
+        p.broken = now;
+        if (start == null) {
+          start = now;
+          for (const a of gates) a.delay = now + 2.1;
+        }
+        signal('break', p.x, p.y, p.piece ? 'iron' : 'glass');
+        signal('fall', p.x, p.y, 'water');
+      }
+    }
+    function step(t, cars) {
+      now = t;
+      if (start == null) return;
+      const phase = (now - start) % period;
+      const u = clamp(phase / 5.35) - clamp((phase - 6) / 3.3);
+      pool.y = dry + (crest - dry) * u * u * (3 - 2 * u);
+      pool.flood = phase < 6 ? crest : null;
+      jets.length = 0;
+      for (const s of cars) s.jetSpeed = 0;
+      for (const p of sites) {
+        if (p.broken == null) continue;
+        // 破口初开时及排水泵下一次回压时形成急流。细流只灌水，不持续强制搬运车辆。
+        const age = Math.min(t - p.broken, phase), power = clamp((1.94 - age) / 0.72);
+        if (!power) continue;
+        const { x, y, dir } = p, end = x + 565 * dir, bottom = y + (p.piece ? 365 : 174);
+        const hit = api.sweep(x, y, end, bottom, 12, cars);
+        const k = hit?.t ?? 1;
+        jets.push({ x, y, dx: (end - x) * k, dy: (bottom - y) * k, power });
+        // 取第一处实车或闸门接触。水压也要经过行车的门槛、夹持和净空限位，不能隔车冲到后排。
+        if (hit?.target) hit.target.jetSpeed += dir * power * 915 / Math.max(2, hit.target.mass);
+      }
+    }
+    return { sites, jets, burst, step };
+  }
+  return { create, pressure };
 })();

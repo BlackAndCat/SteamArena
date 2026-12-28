@@ -224,6 +224,194 @@ SA.TerrainTransit = (() => {
       box(x, y - 255 + 48 * cos(i * 4.65) + 142 * u, 4 + i % 8, 2, '#ffab54b0');
     }
   }
-  const scenes = { express }, decks = { express: rollingStock };
+  // 远离拱环的剖面沉入暗处。拱壁与铜框按世界坐标烘焙，转动镜头不能让破口滑出舷窗。
+  const linings = new WeakMap();
+  const iron = ['#0b141e', '#13232f', '#1d3441', '#32505a', '#527278', '#80a49c'];
+  function channel(s) {
+    function draw() {
+      s.back.box(0, 0, s.width, 920, iron[0]); s.skyBand.box(0, 0, 1, 920, iron[0]);
+    }
+    return { draw, overcast: true };
+  }
+  function lining(ter) {
+    const c = document.createElement('canvas'), x0 = ter.x0 - 480;
+    c.width = ter.len + 960; c.height = 1090;
+    const g = c.getContext('2d'), a = pen(g), { box, plate, rod, beam, bolt, oval } = a;
+    g.translate(-x0, 120);
+    const roof = x => -ter.vault.at(x);
+    box(x0, -120, c.width, c.height, iron[0]);
+    // 外套筒的纵向加强筋和泄压管。铜框之间显出拱环向内收窄的侧面。
+    for (let x = x0; x < x0 + c.width; x += 116) {
+      const u = x + 116, y = roof(x), v = roof(u);
+      for (let i = 0; i < 6; i++) {
+        const h = y - i * 62, k = v - i * 62;
+        beam(x, h - 29, u, k - 29, 61, iron);
+        if (i > 1) box(x, Math.min(h, k) - 58, 116, 62, '#0914218c');
+        bolt(x + 6, h - 12, iron); bolt(x + 6, h - 48, iron);
+      }
+      beam(x, y - 392, x, y, 15, iron);
+      for (const k of [105, 142, 167]) {
+        const w = k === 105 ? 43 : 19;
+        beam(x, y - k, u, v - k, w, k === 142 ? brass : steel);
+        plate(x - 7, y - k - w / 2 - 4, 14, w + 8, iron);
+      }
+    }
+    const shadow = g.createLinearGradient(0, -40, 0, 250);
+    shadow.addColorStop(0, '#050d18ed'); shadow.addColorStop(1, '#050d1800');
+    box(x0, -120, c.width, 370, shadow);
+    for (let x = x0; x < x0 + c.width; x++) {
+      const y = roof(x), f = ter.at(x), d = (x - x0) % 48;
+      box(x, y, 1, f - y, d === 0 ? '#1e3c48' : '#284858');
+      box(x, y, 1, 31, '#10203091');
+      box(x, f - 47, 1, 49, '#142734');
+      for (const [h, n, p] of [[y - 37, 37, iron], [y - 50, 11, brass], [f, 27, steel], [f + 27, 76, iron],
+        [f + 53, 13, brass], [f + 104, 12, steel]]) {
+        box(x, h, 1, n, p[0]); box(x, h + 2, 1, n - 6, p[d < 2 ? 1 : 2]);
+        box(x, h + 2, 1, 2, p[4]);
+      }
+      box(x, f, 1, 2, d < 2 ? brass[2] : '#e9bc72');
+      if (!(d % 24)) for (const q of [y - 22, f + 13, f + 89]) bolt(x, q, steel);
+    }
+    const windows = ter.works.flood.sites.filter(p => !p.piece);
+    for (const [windowIndex, p] of windows.entries()) {
+      const { x, y } = p;
+      for (const d of [-1, 1]) {
+        const u = x + d * 113, f = ter.at(u), h = roof(u);
+        beam(u, h - 72, u, f + 103, 21, iron);
+        for (const [b, dir] of [[h, 1], [f, -1]]) {
+          for (let j = 0; j < 7; j++) {
+            const at = j * PI / 14, to = (j + 1) * PI / 14;
+            const v = x + d * (36 + 77 * sin(at)), w = x + d * (36 + 77 * sin(to));
+            const l = b + dir * (1 - cos(at)) * 81, r = b + dir * (1 - cos(to)) * 81;
+            beam(v, l, w, r, 14, iron);
+            if (j % 2) bolt(v, l, steel);
+          }
+          plate(u - 16, b - 12, 32, 24, iron);
+        }
+      }
+      // 舷窗外圈用压板和交错螺母把玻璃锁在钢衬里。内壁上沿比下沿更暗。
+      for (const [r, color] of [[109, iron[0]], [106, iron[4]], [103, iron[1]], [99, brass[4]],
+        [96, brass[1]], [93, brass[3]], [86, brass[5]], [84, brass[0]], [81, iron[1]]]) oval(x, y, r, r, color);
+      for (let i = 0; i < 32; i++) bolt(x + 91 * cos(PI * i / 16), y + 91 * sin(PI * i / 16), brass);
+      g.save(); g.beginPath(); g.arc(x, y, 79, 0, 2 * PI); g.clip();
+      const sea = g.createLinearGradient(0, y - 80, 0, y + 80);
+      sea.addColorStop(0, '#89dcd8'); sea.addColorStop(0.39, '#308ba3'); sea.addColorStop(1, '#0b314b');
+      box(x - 81, y - 81, 162, 162, sea);
+      for (let i = -4; i < 6; i++) {
+        const b = x + i * 23 + 13 * sin(x * 0.05 + i);
+        rod(b, y - 84, b - 64, y + 69, 3 + round(8 * (1 + sin(x + i))), '#c7f6dc12');
+      }
+      // 倾斜的断桅和船腹只占窗底，鲸群经过时仍能分出两层距离。
+      if (windowIndex === 1 || windowIndex === 5) {
+        const ink = '#153954';
+        rod(x - 29, y + 68, x - 43, y + 12, 3, ink);
+        rod(x - 57, y + 33, x - 20, y + 27, 3, ink);
+        rod(x - 43, y + 13, x + 12, y + 54, 1, ink);
+        rod(x - 79, y + 72, x + 27, y + 51, 17, ink);
+        for (let i = -3; i < 4; i++) box(x + i * 8, y + 53 - i * 1.6, 3, 2, '#35617b');
+      } else for (let i = 0; i < 23; i++) {
+        const b = x - 72 + i * 7, h = 12 * sin(i * 0.37 + x) + 7 * sin(x + i);
+        box(b, y + 58 + h, 7, 51, '#112d456e');
+        if (i % 4 === 1) rod(b, y + h + 73, b + 6 * cos(i), y + h + 33, 2, '#104054b2');
+      }
+      g.restore();
+    }
+    const image = { c, x0 };
+    linings.set(ter, image);
+    return image;
+  }
+
+  // 腹部与胸鳍先于尾柄入窗，尾鳍随推进摆动。整条鲸在各个窗后连续游过。
+  function seascape(a, p, time) {
+    const { g, box, oval, rod } = a, { x, y } = p;
+    g.save(); g.beginPath(); g.arc(x, y, 79, 0, PI * 2); g.clip();
+    const k = (x + 3250 - time * 53 % 1540) % 1540 - 770, u = x - k, v = y - 15 + sin(u / 169 + time) * 11;
+    if (Math.abs(k) < 242) {
+      const ink = '#102d43ce', sway = 12 * sin(time * 2.45);
+      for (let i = -106; i <= 79; i++) {
+        const r = (i + 106) / 185, h = 27 * Math.pow(r, 0.78) * Math.pow(1 - r, 0.33) * 1.95;
+        const bend = v + sway * (1 - r) ** 3;
+        box(u + i, bend - h, 1, 2 * h + 3, ink);
+        if (i < -80) box(u + i, bend - (i + 80) * 0.67, 1, 7, ink);
+        if (i > -46 && i < -25) box(u + i, bend - h - (i + 46) * 0.39, 1, 10, ink);
+      }
+      rod(u + 24, v + 12, u - 11, v + 40 + sway * 0.25, 9, ink);
+      rod(u - 103, v + sway, u - 134, v + sway - 13, 6, ink);
+      rod(u - 103, v + sway, u - 126, v + sway + 15, 6, ink);
+      box(u + 52, v + 3, 2, 2, '#569398');
+    }
+    for (let i = 0; i < 24; i++) {
+      const h = (i * 47 + time * (16 + i % 9)) % 162;
+      const b = x - 62 + (i * 17) % 117 + 5 * sin(i + h / 17), c = y + 81 - h;
+      oval(b, c, i % 4, i % 4, '#9aeded35'); box(b - 1, c - 1, 1, 1, '#d5ffffcc');
+    }
+    if (p.broken != null) for (let i = 0; i < 13; i++) {
+      const v = i * 2.4, b = x + 34 * cos(v), c = y + 38 * sin(v);
+      rod(x, y, b, c, 2, '#d7f7ff'); rod(b, c, x + 81 * cos(v + 0.23), y + 81 * sin(v + 0.23), 1, '#bef2ff');
+    }
+    g.restore();
+  }
+
+  function tunnel(a, ter, cam, t, front) {
+    const { g, box, plate, rod, oval } = a, { flood, gates } = ter.works;
+    if (!front) {
+      const image = linings.get(ter) || lining(ter);
+      g.drawImage(image.c, image.x0, -120);
+      for (const p of flood.sites) {
+        const { x, y } = p;
+        if (x < cam.x - 120 || x > cam.x + cam.w + 120) continue;
+        if (!p.piece) seascape(a, p, t);
+        else {
+          plate(x - 31, y - 61, 62, 25, steel); plate(x - 16, y - 40, 32, 34, brass);
+          if (p.broken == null) {
+            plate(x - 19, y - 11, 38, 23, rust); plate(x - 8, y - 15, 16, 29, brass);
+          }
+        }
+        if (p.broken != null) {
+          oval(x, y, 13, 10, iron[0]);
+          if (t - p.broken > 1.75) for (let i = 0; i < 38; i++) {
+            const k = (i / 38 + t * 1.45) % 1, v = Math.sqrt(k), h = ter.at(x + 51 * p.dir) - y;
+            const b = x + (51 * v + sin(i * 13) * (5 + 12 * k)) * p.dir;
+            rod(b, y + h * k, b + p.dir, y + h * Math.min(1, k + 0.08), 2, '#7cdaefac');
+          }
+        }
+      }
+      for (const door of gates) {
+        const { x, floor, warn, down, shutter } = door, top = floor - door.travel;
+        for (const d of [-1, 1]) {
+          plate(x + 38 * d - 10, top - 37, 20, door.travel + 57, iron);
+          a.wheel(x + d * 43, top - 64, 26, d * down * 6, brass, 14);
+        }
+        if (down > 0) {
+          const { x0, x1, y0, y1 } = shutter;
+          plate(x0, y0, x1 - x0, y1 - y0, steel);
+          for (let v = y1 - 13; v > y0 + 4; v -= 19) plate(x0, v, x1 - x0, 11, iron);
+        }
+        plate(x - 67, top - 46, 134, 25, iron);
+        lantern(a, x, top - 63, warn && t % 0.34 < 0.19);
+        const clapper = warn ? 7 * sin(t * 23) : 0;
+        oval(x, top - 113, 15, 18, brass[3]); plate(x - 20, top - 108, 40, 9, brass);
+        oval(x + clapper, top - 97, 5, 5, brass[4]);
+      }
+    }
+    // 主水束在车后，近侧只留高速水丝与冲击飞沫，避免把被冲走的上装画没。
+    for (const jet of flood.jets) {
+      const { x, y, dx, dy, power } = jet;
+      g.globalAlpha = power;
+      if (!front) for (let i = 0; i < 22; i++) {
+        const k = i / 22, v = (i + 1) / 22, h = 8 + round(15 * k + 4 * sin(i - t * 39));
+        rod(x + dx * k, y + dy * k, x + dx * v, y + dy * v, h, '#61b7de84');
+      }
+      for (let i = 0; i < 52; i++) {
+        const k = (i / 52 + t * 2.4) % 1, h = cos(i * 11.741) * (9 + k * 16);
+        const end = Math.min(1, k + 0.062);
+        rod(x + dx * k, y + dy * k + h, x + dx * end, y + dy * end + h + 4 * sin(i), 2, front ? '#e1ffff94' : '#adf2ffcb');
+        const r = (i / 52 + t * 3) % 1;
+        box(x + dx + 58 * r * sin(i * 7), y + dy - 145 * r * (1 - r) + 21 * r * cos(i), 3, 4, '#d2fcffce');
+      }
+      g.globalAlpha = 1;
+    }
+  }
+  const scenes = { express, channel }, decks = { express: rollingStock, channel: tunnel };
   return { make: (id, s) => scenes[id]?.(s), decks };
 })();

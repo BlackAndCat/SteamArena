@@ -275,3 +275,4 @@ SA.BUILD_SYS += '+pressure-main'; // 总管重炮开坑后喷流持续偏弹、�
 SA.BUILD_SYS += '+mooring'; // 横风按迎风高度施力，储气囊连爆与断链落锚对位。
 SA.BUILD_SYS += '+pithead'; // 矿井错相货台与断索惯性落斗，带动双底盘和破损台面。
 SA.BUILD_SYS += '+express'; // 装甲列车七节车顶、松煤、热盖与限高横梁。
+SA.BUILD_SYS += '+channel'; // 全程封顶、承压窗、可击破密封箍、间歇推流、集水槽与双气密闸。

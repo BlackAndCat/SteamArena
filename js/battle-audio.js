@@ -743,6 +743,7 @@ SA.BattleAudio = (() => {
         case 'terrain': {
           // 动作本身只响一次。喷汽、棘爪与最终撞击按实际机关相位分开触发。
           if (d.action === 'whistle') {
+            if (d.kind === 'bell') { if (!muted()) SA.Audio.alarmBell(); break; }
             if (!muted()) SA.Audio.steamWhistle();
             snd('steam.hiss', d.x, 0.88, 0, 1.14);
             break;

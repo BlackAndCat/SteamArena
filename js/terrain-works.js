@@ -71,8 +71,8 @@ SA.TerrainWorks = (() => {
       return z;
     }
     for (const z of def.zones || []) zone(z.kind, X(z.l), X(z.r));
-    if (def.gate) {
-      const pieces = solids.filter(p => p.key === 'cover-lift');
+    for (const spec of def.gates || (def.gate ? [def.gate] : [])) {
+      const pieces = solids.filter(p => p.key === 'cover-' + (spec.group || 'lift'));
       const x = mid(pieces[0]), floor = at(x);
       for (const p of pieces) {
         p.role = 'gate'; p.rest = p.y1; p.height = p.y1 - p.y0;
@@ -80,8 +80,9 @@ SA.TerrainWorks = (() => {
       // 横梁下放时，卷在门楣内的厚铁帘跟着展开，不能从两根钢索之间直接平射穿门。
       const cap = pieces.at(-1);
       const shutter = add('iron', x, cap.y0, cap.x1 - cap.x0 - 26, 4, 0, 'shutter');
-      gates.push({ ...def.gate, pieces, shutter, x, floor, travel: floor - pieces[0].rest });
+      gates.push({ ...spec, pieces, shutter, x, floor, travel: floor - pieces[0].rest, down: 0 });
     }
+    const flood = def.flood && SA.TerrainWater.pressure(ter, water, api, signal, { hang, remove, gates });
 
     // 长阶的滚落物与钟楼的摆锤只在各自场内存在。木扣沿用本局实体，钟摆不登记为可破坏掩体。
     const stairs = def.stairs && SA.TerrainLondon.stairs(ter, api, signal);
@@ -200,6 +201,7 @@ SA.TerrainWorks = (() => {
     function impact(from, id, contact) {
       const { x, y, result } = contact, p = result.cover, gun = SA.MODULES[id], force = gun?.dmg || 0;
       if (force <= 0 && !gun?.heatToEnemy) return;
+      flood?.burst(x, y, gun, p);
       if (p?.rig != null) return rigging.hit(p, force || 1, from, now);
       climate.ignite(x, y, gun?.splash ? 47 : 4, from);
       // 堡垒仅被重弹和攻城炮有效凿穿。折成多段的石柱只掉命中的一段，弹道下一帧就能穿过缺口。
@@ -224,11 +226,15 @@ SA.TerrainWorks = (() => {
     }
     // 先解锁、排汽，随后快速落闸。压中上装持续夹持，抬闸前不能靠油门直接穿过去。
     function gateStep(a, dt) {
+      if (a.delay == null || now < a.delay) return;
       const phase = (now - a.delay + a.period) % a.period;
       const u = limit((phase - 1.3) / 0.55), lift = limit((phase - 3.5) / 1.95);
       const down = u * u - lift * lift * (3 - 2 * lift);
       const warn = phase < 1.3 || (phase > 3.15 && phase < 3.5);
-      if (warn && !a.warn) signal('steam', a.x, a.floor - a.travel, 'iron');
+      if (warn && !a.warn) {
+        if (!a.sealed) signal('steam', a.x, a.floor - a.travel, 'iron');
+        else if (phase < 1.3 && a === gates[0]) signal('whistle', a.x, a.floor - a.travel, 'bell');
+      }
       if (down >= 1 && a.down < 1) signal('fall', a.x, a.floor, 'iron');
       a.warn = warn; a.down = down;
       for (const p of a.pieces) {
@@ -274,6 +280,7 @@ SA.TerrainWorks = (() => {
       now = b.t; cars = [...b.allies, ...b.enemies];
       for (const s of cars) s.pinned = false;
       motion?.step(b, cars, dt);
+      flood?.step(b.t, cars);
       water.step(b, cars, dt);
       climate.step(b, cars, dt);
       for (const a of gates) gateStep(a, dt);
@@ -287,6 +294,7 @@ SA.TerrainWorks = (() => {
       if (s.pinned) { s.vx = 0; return s.x; }
       const [l, r] = span(s), quad = s.chassisId === 'quad';
       let dx = water.travel(s, target - s.x);
+      if (flood) dx += (s.jetSpeed || 0) * dt;
       if (motion) dx = motion.move(s, dx, dt);
       // 蹲行保留牵引，只占用机械腿已有的收膝行程。压低后的模块、枪口与车影仍走统一姿态。
       if (quad && (ter.vault || def.sweep)) {
@@ -345,7 +353,7 @@ SA.TerrainWorks = (() => {
       if (clock) clock.steer(s, now);
       motion?.steer?.(s);
     }
-    return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, rigging, step, move, impact, steer };
+    return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, rigging, flood, step, move, impact, steer };
   }
   return { create };
 })();

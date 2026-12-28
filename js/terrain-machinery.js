@@ -247,7 +247,7 @@ SA.TerrainMachinery = (() => {
         rod(x - d * 2, y - 6, x + d * 22, y - 8, 4, '#77523a');
       }
     }
-    if (id === 'karst' && !front) {
+    if ((id === 'karst' || id === 'channel') && !front) {
       for (let x = Math.floor(cam.x / 103) * 103; x < cam.x + cam.w; x += 103) {
         const roof = -ter.vault.at(x), end = at(x) - ter.works.water.depth(x), u = (t * 0.54 + 1 + sin(x)) % 1;
         const y = roof + u * u * (end - roof);
@@ -282,7 +282,7 @@ SA.TerrainMachinery = (() => {
           a.box(x, ter.at(x) - 1 - h, 1, h + 2, '#201a20bb');
         }
       }
-      for (const entry of w.gates) gate(a, entry, t, ter);
+      for (const entry of w.gates) if (!entry.sealed) gate(a, entry, t, ter);
       for (const p of w.falling) {
         if (p.kind === 'glass') continue; // 温室按碎片实际位置画出反光面。
         const r = p.size / 2, x = p.x + (p.delay > 0 ? sin(t * 87) * 3 : 0);

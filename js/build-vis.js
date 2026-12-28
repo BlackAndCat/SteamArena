@@ -358,3 +358,4 @@ SA.BUILD_VIS += '+terrain-finish'; // 受损前景按真实冰床、管压、水
 SA.BUILD_VIS += '+pithead'; // 暗炉井架、摇摆矿斗、伸缩铁裙和脆壳余烬。
 SA.BUILD_VIS += '+express'; // 荒原铁桥、飞驰车厢、汽笛红灯与成对轨响。
 SA.BUILD_VIS += '+london-depth'; // 巨塔连续阶墙、河雾与钟楼分层，桥面按真实落脚线绘制。
+SA.BUILD_VIS += '+channel'; // 海底铸铁拱环、铜框舷窗、鲸影和泄漏飞水，双闸共用一组预警铜铃。

@@ -5240,6 +5240,7 @@ SA.Battle = (() => {
           // 护甲：每发先减掉固定伤害（机枪打装甲只冒火星）
           if (sh.weapon.splash || sh.heatToEnemy)
             B.ter.works?.climate.ignite(sh.x, sh.y, sh.weapon.splash ? 47 : 18, sh.from);
+          B.ter.works?.flood?.burst(sh.x, sh.y, sh.weapon);
           const tc = sh.to.v[res.layer][res.r][res.c];
           effect(sh.from, sh.weaponCell.id, 'hit');
           sh.from.events.hit++;

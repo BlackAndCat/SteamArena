@@ -1209,6 +1209,22 @@ SA.Audio = (() => {
     a.onended = () => { a.disconnect(); f.disconnect(); g.disconnect(); };
     a.start(t);
   }
+  // 同一面铜铃的两次短击。高频撞击先消失，低频钟体留下一点颤动。
+  function alarmBell() {
+    if (set.mute || !set.master || !set.sfx) return;
+    const c = ensure();
+    if (!c || c.state !== 'running') return;
+    for (const delay of [0, 0.33]) for (const [hz, level, tail] of [[685, 0.081, 0.74], [1411, 0.05, 0.59],
+      [1440, 0.025, 0.48], [2432, 0.033, 0.22], [3541, 0.017, 0.12]]) {
+      const t = c.currentTime + delay, tone = c.createOscillator(), g = c.createGain();
+      tone.frequency.value = hz;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + tail);
+      tone.connect(g).connect(buses.sfx);
+      tone.onended = () => { tone.disconnect(); g.disconnect(); };
+      tone.start(t); tone.stop(t + tail);
+    }
+  }
   // 蒸汽笛开阀时升压，收阀时迅速泄气。两根稍有偏差的共鸣管与一层泛音叠在排汽声上。
   function steamWhistle() {
     if (set.mute || !set.master || !set.sfx) return;
@@ -1284,5 +1300,5 @@ SA.Audio = (() => {
     noise.start(now);
     noise.stop(now + dur + 0.02);
   }
-  return { BANK, file, base, play, subBoom, steamWhistle, railDraft, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
+  return { BANK, file, base, play, subBoom, steamWhistle, alarmBell, railDraft, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, victoryMix, cinematic, ctx: () => ctx };
 })();
