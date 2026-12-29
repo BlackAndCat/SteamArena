@@ -436,9 +436,9 @@ function chalkSight() {
     const foot = left ? t.points[inner ? 4 : 1] : t.points.at(inner ? -5 : -2);
     const toe = foot.x + (inner ? -42 : 42) * (left ? 1 : -1);
     assert(p.toes.includes(toe));
-    const aim = () => {
+    const aim = (x = 545) => {
       debug.place(side, left ? -257 : 1537);
-      debug.place(other, left ? 545 : 735);
+      debug.place(other, left ? x : 1280 - x);
       return part(other, 'mg_s');
     };
     assert.equal(debug.trace(side, gun, ...aim().xy).blocked, 'hill');
@@ -447,7 +447,10 @@ function chalkSight() {
     shoot(b, toe, 'cannon_giant'); shoot(b, toe, 'cannon_giant');
     tick(50);
     assert(p.fall === 1 && far.hp === far.max && t.at(far.x) === far.top && t.at(mid) === bed);
-    const a = aim(), ray = debug.trace(side, gun, ...a.xy), ready = b.t + 0.9;
+    // 原停车点拆坡后不再挡弹，但对岸仍在机枪射程外。让靶车靠近再验证六发实射。
+    const distant = debug.trace(side, gun, ...aim().xy);
+    assert(!distant.blocked && !distant.hit && distant.contact?.key === 'range');
+    const a = aim(330), ray = debug.trace(side, gun, ...a.xy), ready = b.t + 0.9;
     assert(ray.hit?.r === a.r && ray.hit.c === a.c);
     const dealt = s.dealt;
     b.replayDriver = v => {

@@ -205,7 +205,10 @@ function streams(env) {
     }
     // 排炮同一轮扣扳机，仍按原间隔逐发出膛，四发均需独立落地。
     const rack = arsenal(env, 'rocket_rack', dir);
-    rack.shoot(4);
+    // 增程延长高抛飞行，仍等齐完整转炮、四发间隔和最大航时后核对逐发命中。
+    const duration = Math.max(6, (90 - rack.w.m.elev[0]) / rack.w.m.slew + rack.w.m.windup +
+      2 * rack.w.m.v / (SA.K.GRAVITY * rack.w.m.g) + 3 * rack.w.m.salvoGap + 0.5);
+    rack.shoot(4, duration);
     assert.equal(rack.fire.length, 1);
     assert.equal(rack.hits.length, 4);
     assert(rack.hits.every((hit, i) => hit.car && (!i || hit.t > rack.hits[i - 1].t)));
@@ -338,7 +341,8 @@ function contact(env) {
 function movingSalvo(env, dir) {
   const spec = env.SA.Terrain.create('wall', mid, floor).def;
   spec.solids[0].h = 3;
-  const a = arsenal(env, 'rocket_rack', dir, spec, 375, 1030);
+  // 增程后相同近靶的仰角更大，靶车后移以保留首发撞近侧、末发命中的几何条件。
+  const a = arsenal(env, 'rocket_rack', dir, spec, 375, 1180);
   const prev = a.b.replayDriver;
   a.b.replayDriver = car => { prev(car); if (car === a.s) car.dir = dir; };
   a.shoot(4, 8);

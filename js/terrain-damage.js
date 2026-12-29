@@ -282,7 +282,7 @@ SA.TerrainDamage = (() => {
   }
 
   // 轻弹只溅屑。曲射和高爆挖碗，重炮能一发揭开硬路面；热弹与喷火单独处理植被和冰雪。
-  function impact(ter, id, x) {
+  function impact(ter, id, x, strength = 1) {
     const d = ter.damage, gun = SA.MODULES[id];
     if (!d) return;
     // 蓄压破城炮现有的炽热锻钢弹承担红铁弹的地表作用，沿用其装填、弹道和对车伤害。
@@ -292,11 +292,11 @@ SA.TerrainDamage = (() => {
     if ((!shell && !fire) || outside(ter, x)) return skin;
     // 先检查承重结构。坡脚可能已经挖到基岩，仍然能用重炮打碎暴露的支座。
     if (gun?.dmg >= 60) for (const post of d.posts) {
-      if (post.toes?.some(toe => Math.abs(x - toe) <= 45)) fracture(ter, post, gun.dmg);
+      if (post.toes?.some(toe => Math.abs(x - toe) <= 45)) fracture(ter, post, gun.dmg * strength);
     }
     // 一击只落在命中板上，不能隔着铁梁把邻板也掏空。轻弹不伤板，火焰只烧朽木。
     if (plate) {
-      if (plate.hp && (shell || skin === 'rotten' && fire)) fracture(ter, plate, mine ? 38 : gun.dmg);
+      if (plate.hp && (shell || skin === 'rotten' && fire)) fracture(ter, plate, (mine ? 38 : gun.dmg) * strength);
       return skin;
     }
     if (skin === 'bedrock') return skin;
@@ -314,7 +314,8 @@ SA.TerrainDamage = (() => {
       }
     }
     const heavy = gun.dmg >= 60, he = mine || gun.splash || gun.indirect;
-    const power = heavy ? 24 : he ? 14 : 8;
+    // 弹种决定能否破坏支座和爆坑宽度，剩余威力只折算掉血、入土深度和融冰量。
+    const power = (heavy ? 24 : he ? 14 : 8) * strength;
     const radius = heavy ? 116 : he ? 82 : shell ? 58 : 37;
     // 先记下弹着处当下的地面，坡上或复击时，最近一列的初始地基并不在炮弹落点上。
     const hitY = groundY(ter, x);
@@ -335,7 +336,7 @@ SA.TerrainDamage = (() => {
       if (!shell && !(fire && frost)) continue;
       const hard = p.skin === 'stone' || p.layer === 'slag' || p.rubble;
       const dig = shell ? power * (hard ? heavy ? 0.82 : 0.37 : 1) : 0;
-      const depth = Math.min(p.limit, p.depth + (dig + (fire && frost ? 5 : 0)) * (1 - t * t) ** 2);
+      const depth = Math.min(p.limit, p.depth + (dig + (fire && frost ? 5 * strength : 0)) * (1 - t * t) ** 2);
       if (depth > p.depth + 0.01) { p.depth = depth; changed = true; }
     }
     if ((changed || burned) && rebuild(ter, burned)) {
@@ -635,11 +636,11 @@ SA.TerrainDamage = (() => {
     }
     d.emit('terrainDamage', { action: 'fracture', kind: p.kind, x: p.x, y, integrity: 0, width: p.reach || 98 });
   }
-  function strike(ter, id, cover, x) {
+  function strike(ter, id, cover, x, strength = 1) {
     const d = ter.damage, gun = SA.MODULES[id];
     if (!d || !(gun?.dmg >= 60)) return;
     const p = cover.post || d.posts.find(q => q.roof === cover && q.toes.some(toe => Math.abs(toe - x) <= 45));
-    if (p) fracture(ter, p, gun.dmg * (cover.kind === 'deck' ? 0.72 : 1));
+    if (p) fracture(ter, p, gun.dmg * strength * (cover.kind === 'deck' ? 0.72 : 1));
   }
 
   // 只缩小单个支点写入地基的范围。断桥台和白崖两侧不等宽，断拱还要算上整个拱顶。

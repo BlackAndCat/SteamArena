@@ -80,22 +80,37 @@ function shelter(field, dir, quad) {
   const b = start(field, rig(dir > 0 && quad), rig(dir < 0 && quad));
   const s = dir > 0 ? b.p : b.e, o = s === b.p ? b.e : b.p;
   const i = o.weapons.findIndex(w => w.cell.id === 'mg_s');
-  const line = id => debug.trace(o.side, i, ...part(s.side, id).xy);
+  // 此段只比较坡体遮挡。复制同炮位的机枪并延长测试射程，避免把远端失效误作山坡遮住车顶。
+  // 下方 advance 仍用正式机枪的射程、伤害和真实油门验证接近后的实弹命中。
+  const gun = o.weapons[i], probe = { ...gun, m: { ...gun.m, range: 4000 } };
+  const line = id => {
+    const xy = part(s.side, id).xy, aim = api.aimAngle(o, probe, ...xy);
+    return api.predict(o, s, probe, aim.a);
+  };
   for (const dx of [-4, 0, 4]) {
     debug.place(s.side, mid + dir * dx * g);
     if (field === 'basin' || !dx) assert.equal(line('boiler').blocked, 'hill');
     else if (dx < 0) assert(line('boiler').hit);
     const hit = line('mortar').hit;
     assert.equal(hit && s.v[hit.layer][hit.r][hit.c].id, 'mortar', '车顶不能跟着锅炉一起隐去');
+    const xy = part(s.side, 'mortar').xy, natural = debug.trace(o.side, i, ...xy);
+    const mouth = api.muzzle(o, gun, natural.aim.a);
+    if (Math.hypot(xy[0] - mouth[0], xy[1] - mouth[1]) > gun.m.range) {
+      assert.equal(natural.contact?.key, 'range', '已露出的远端车顶仍应受正式机枪射程限制');
+      assert(!natural.hit);
+    }
   }
 }
 
 // 真实油门接近。同一瞄点第一次出现可命中的弹道就松手，用实弹记录制动后首次伤害。
-function advance(field, dir, quad, bottom) {
+function advance(field, dir, quad, bottom, geometry = false) {
   let result;
   sample(field, dir, rig(quad), rig(false), 48, (b, s, o) => {
     if (bottom) debug.place(s.side, mid);
     const from = s.pivX, aim = part(o.side, 'boiler').xy, index = s.weapons.findIndex(w => w.cell.id === 'mg_s');
+    // 原坡形对照需要在同一出生位置比较遮挡何时打开，只延长这辆临时战斗车的机枪射程。
+    // 正式射程另跑一次，避免把轻弹消散造成的额外接近距离混入峰顶与盆地的几何差异。
+    if (geometry) s.weapons[index].m = { ...s.weapons[index].m, range: 4000 };
     let open, when;
     b.replaySeat = s;
     b.replayDriver = a => {
@@ -146,12 +161,14 @@ for (const field of ['spur', 'basin']) {
 
 for (const quad of [false, true]) for (const dir of [1, -1]) {
   for (const id of ['basin', 'quarry']) shelter(id, dir, quad);
-  const peak = advance('spur', dir, quad, false);
-  const valley = advance('basin', dir, quad, true);
-  const old = advance('quarry', dir, quad, true);
+  const peak = advance('spur', dir, quad, false, true);
+  const valley = advance('basin', dir, quad, true, true);
+  const old = advance('quarry', dir, quad, true, true);
   assert(peak.distance > 10 * g);
   assert(dir > 0 ? peak.stop < 712 : peak.stop >= 712 && peak.stop <= 856);
   assert(valley.distance > old.distance + 2 * g);
+  for (const [field, bottom] of [['spur', false], ['basin', true], ['quarry', true]])
+    advance(field, dir, quad, bottom);
   console.log(quad ? '四足' : '履带', dir, '单峰', peak, '盆底', valley, '旧沟', old);
 }
 framing('spur', -100, 780);

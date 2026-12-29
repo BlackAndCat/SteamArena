@@ -48,6 +48,19 @@ function run() {
     assert(raw >= 3 && raw <= 12 && raw > 0, `${id} 默认散布不在区间内`);
     B.p.jolt = 100;
     near(api.spreadDeg(B.p, B.e, w, 0), 12);
+    // 增程后同样的角误差会把近射落点拉远。按世界仰角检查，斜坡和水平车的结果应一致。
+    for (const slope of [0, 0.15, -0.15]) {
+      B.p.kw = slope;
+      const pitch = -Math.atan(slope) * 180 / Math.PI;
+      B.p.elev[w.key] = 60 - pitch;
+      near(api.spreadDeg(B.p, B.e, w, 0), 12);
+      B.p.elev[w.key] = 75 - pitch;
+      near(api.spreadDeg(B.p, B.e, w, 0), 12 * Math.cos(75 * Math.PI / 180) * 2);
+      B.p.elev[w.key] = 89 - pitch;
+      near(api.spreadDeg(B.p, B.e, w, 0), 3);
+    }
+    B.p.kw = 0;
+    B.p.elev[w.key] = w.m.rest;
     B.p.jolt = 0;
     B.p.aimShrink = 1;
     near(api.spreadDeg(B.p, B.e, w, 1), 3);
@@ -73,7 +86,8 @@ function run() {
       shotState.B.aim = point;
       shotState.B.p.elev[shotState.w.key] = aim.a;
       shotState.B.p.lastSel = shotState.B.p.sel;
-      shotState.B.p.release = true;
+      // 从正式输入消费路径触发点射，不能设置随后会被更新覆盖的车辆临时 release。
+      shotState.B.keys.tap = true;
       const spreadAtFire = api.spreadDeg(shotState.B.p, shotState.B.e, shotState.w);
       api.step(1 / 60);
       const shot = shotState.B.shots.find(q => q.from === shotState.B.p);

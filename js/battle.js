@@ -383,8 +383,13 @@ SA.Battle = (() => {
       }
       if (cell.mt >= 6) reloadMul /= 1 + Math.min(0.5, Math.max(0, playerUpgrade('aetherReload')));
       if (s.boss && !B.opening && s.bossProfile?.reloadRate) reloadMul /= s.bossProfile.reloadRate;
-      const adjusted = (reloadMul === 1 && spreadMul === 1 && dmgMul === 1 && penMul === 1) ? m : {
+      // 只有衰减至零的轻弹需要截停。把终点交给已有的射程、试射和自动接敌逻辑，
+      // 保留中重炮的完整弹道，不给车间原件和同材缓存写入战斗属性。
+      const falloff = T.DAMAGE_FALLOFF[m.weaponBase || cell.id];
+      const limit = falloff && !falloff.min && falloff.end;
+      const adjusted = (!limit && reloadMul === 1 && spreadMul === 1 && dmgMul === 1 && penMul === 1) ? m : {
         ...m,
+        ...(limit ? { range: limit } : {}),
         reload: (m.reload || 0) * reloadMul,
         spread: (m.spread || 0) * spreadMul,
         ...(m.spreadMin != null ? { spreadMin: m.spreadMin * spreadMul } : {}),
@@ -1194,13 +1199,24 @@ SA.Battle = (() => {
     if (!w.m.indirect && w.m.arc !== 'high' && crouchStable(s)) spread *= 0.75 * s.bipedParts.crouchStability;
     if (s.braced) spread *= 0.6;
     if (s.anchorUntil > B.t) spread *= 0.28;
-    if (w.m.indirect && w.m.spreadMin != null) spread = clamp(spread, w.m.spreadMin, w.m.spread);
+    if (w.m.indirect && w.m.spreadMin != null) {
+      spread = clamp(spread, w.m.spreadMin, w.m.spread);
+      // 增程后，近射时同一角误差能把落点拉回车前。超过世界仰角 60° 后，
+      // 按水平初速相对 60° 的比例连续收窄两种臼炮的散布，保留原下限和封顶场的旧装药手感。
+      if (!B.ter?.vault) {
+        const angle = (barrel(s, w) + pitchOf(s)) * Math.PI / 180;
+        spread = Math.max(w.m.spreadMin, spread * Math.min(1, 2 * Math.cos(angle)));
+      }
+    }
     if (mistBlur > 0) spread *= 1 + (T.MIST_SPREAD_MUL ?? 0.35) * mistBlur;
     return spread + mistExtra + (!lit && o?.screen > 0 ? 8 : 0);
   };
   // 间接炮的最高仰角限制在世界竖直方向；下坡时允许车身相对角超过 90°。
   // 瞄准与散布发射共用此界，直射炮仍使用模块原射界。
   const aimLimits = (s, w) => [w.m.elev[0], w.m.indirect ? w.m.elev[1] - pitchOf(s) : w.m.elev[1]];
+  // 全程封顶的隧道和溶洞沿用原装药，避免增程后近射也打在头顶。普通墙、门和局部顶盖仍按实体截弹。
+  // 试射、实弹、偏弹及镜头只读同一档初速，不随抽出的散布、移动的炮口或瞄准目标跳变。
+  const launchSpeed = w => w.m.indirect && B.ter?.vault ? w.m.v * 0.8 : w.m.v;
   // 瞄准点 → 炮管该抬到的仰角（度），受射界限制
   function aimAngle(s, w, tx, ty) {
     let a = barrel(s, w), sol, raw, behind;
@@ -1213,7 +1229,7 @@ SA.Battle = (() => {
       // 水束没有弹道下坠，不能走重力为零时会除零的抛物线求解。
       sol = w.m.quenchTime
         ? { a: Math.atan2(y0 - ty, Math.abs(tx - x0)), reach: Math.hypot(tx - x0, ty - y0) <= w.m.range }
-        : solve(x0, y0, tx, ty, w.m.v, K.GRAVITY * w.m.g, w.m.arc === 'high',
+        : solve(x0, y0, tx, ty, launchSpeed(w), K.GRAVITY * w.m.g, w.m.arc === 'high',
           B.ter?.works?.climate.wind && B.ter.works.climate.wind * SA.TerrainClimate.drift(w.m));
       raw = sol.a * 180 / Math.PI - pitchOf(s);
       a = clamp(raw, lo, hi);
@@ -1236,25 +1252,47 @@ SA.Battle = (() => {
   // 间接火力必须有可达目标，并能在本帧完成转炮才开火；齐射与副驾驶共用此条件。
   // 直射武器保留原来的提前松手射击规则，巨炮等慢转高抛炮不会横着浪费首发。
   function indirectReady(s, w, pt, dt) {
-    if (s.isAI && w.m.range && !heatJetReach(s, w, pt)) return false;
+    if (s.isAI && !B.replayDriver && w.m.range && !inGunRange(s, w, pt)) return false;
     if (!w.m.indirect) return true;
     if (!pt) return false;
     const aim = aimAngle(s, w, pt[0], pt[1]);
     return aim.reach && !aim.over && !aim.behind && Math.abs(aim.a - barrel(s, w)) <= w.m.slew * dt;
   }
-  // 连续升温喷射按真实炮口到目标的距离判断，不能用车头距离替代实际有效射程。
+  // 有限射程按真实炮口到目标的距离判断。空水罐只保留低压喷射能到达的那段。
   const isHeatJet = w => !!(w.m.heatToEnemy && w.m.heatPerSec && w.m.range);
-  function heatJetReach(s, w, pt) {
+  const closeWeapon = w => isHeatJet(w) || w.m.quenchTime || w.m.pellets;
+  function inGunRange(s, w, pt) {
     if (!pt) return false;
     const aim = aimAngle(s, w, pt[0], pt[1]), [x, y] = muzzle(s, w, aim.a);
-    return aim.reach && !aim.over && !aim.behind && Math.hypot(pt[0] - x, pt[1] - y) <= w.m.range;
+    // 近身时机枪和小炮压到限位也能打到前排。不能因为瞄点在后排低处，就给贴身车辆下达继续顶推的指令。
+    if (aim.behind || !aim.reach || (aim.over && (w.m.indirect || closeWeapon(w)))) return false;
+    return withinRange(s, w, Math.hypot(pt[0] - x, pt[1] - y));
   }
   // 近身时高炮压不到的目标，低位同型炮仍可能够到。换瞄点与迫近沿用同一组炮位，
   // 不因第一门俯角不足反复重抽驾驶员误差。实际击发时仍逐门核对射程和俯角。
   function groupInRange(s, pt) {
-    return s.weapons.some(w => w.cell.id === s.sel && !w.blocked && alive(w.cell) && heatJetReach(s, w, pt));
+    return s.weapons.some(w => w.cell.id === s.sel && !w.blocked && alive(w.cell) && inGunRange(s, w, pt));
   }
   const waterPower = (s, w) => w.m.waterCost ? clamp((s.water || 0) / w.m.waterCost, w.m.emptyFactor ?? 0.3, 1) : 1;
+  const weaponRange = (s, w) => (w.m.range || 0) * waterPower(s, w);
+
+  // 水束在尽头仍能浇到锅炉。轻弹到达尽头时威力已经归零，瞄准与自动开火都要排除这个点。
+  const withinRange = (s, w, distance) => w.m.quenchTime ? distance <= w.m.range : distance < weaponRange(s, w);
+
+  // 起点前全伤，末端保留 min（轻弹为零）。用平滑阶跃接住两端，避免只差一像素就跳一档。
+  // 只在首次接触时量炮口到弹心的直线距离。高抛不为上升和下降两次扣损，爆风、贯穿共用这次预算。
+  function impactPower(sh) {
+    const curve = T.DAMAGE_FALLOFF[sh.weapon.weaponBase || sh.weaponCell.id];
+    if (!curve || sh.originX == null) return 1;
+    const end = sh.range || curve.end || sh.weapon.range;
+    const start = curve.start * (sh.weapon.waterCost ? end / sh.weapon.range : 1);
+    const distance = sh.distance ?? Math.hypot(sh.x - sh.originX, sh.y - sh.originY);
+    if (distance <= start) return 1;
+    if (distance >= end - CONTACT_EPS) return curve.min || 0;
+    const t = (distance - start) / (end - start);
+    return 1 - (1 - (curve.min || 0)) * t * t * (3 - 2 * t);
+  }
+
   function launch(s, w, deg, jitter) {
     const [x0, y0] = muzzle(s, w, deg);
     // 有散布的抛射件限制偏弹射界；预览和实射共用，避免平射、反向射击或预览扇区越界。
@@ -1262,7 +1300,10 @@ SA.Battle = (() => {
     const a = shotDeg * Math.PI / 180;
     const dir = isP(s) ? 1 : -1;
     const wa = a + pitchOf(s) * Math.PI / 180;   // 炮管仰角（相对车身）+ 车身抬头 = 世界里的仰角
-    const sh = { x: x0, y: y0, vx: dir * w.m.v * Math.cos(wa), vy: -w.m.v * Math.sin(wa), g: K.GRAVITY * w.m.g };
+    // 每发按本次出膛时的炮口记距。延迟排炮尚未出膛时不记原点，车身后坐不会拖走在途弹的起点。
+    const speed = launchSpeed(w);
+    const sh = { x: x0, y: y0, vx: dir * speed * Math.cos(wa), vy: -speed * Math.sin(wa), g: K.GRAVITY * w.m.g,
+      originX: x0, originY: y0, range: weaponRange(s, w) };
     // 钟楼里从实际出膛时刻开始累计飞行时间。延迟齐射按各自出膛帧计时，试射只更新临时弹丸。
     if (B.ter?.works?.clock) sh.clockAt = B.t;
     if (sweptTerrain()) {
@@ -1273,8 +1314,6 @@ SA.Battle = (() => {
       sh.channel = sweep(x, y, x0, y0, shotRadius(w.m));
       if (sh.channel) { sh.x = sh.channel.x; sh.y = sh.channel.y; }
       sh.weapon = w.m;
-      sh.originX = x0; sh.originY = y0;
-      sh.range = (w.m.range || 0) * waterPower(s, w);
     }
     return sh;
   }
@@ -1548,8 +1587,16 @@ SA.Battle = (() => {
     return hit;
   }
 
-  // 推进一步并检测命中。预览与实射都不读取准星所在的安装层。
-  // 先求本步弦离开硬射程圆的时刻，再取它与实体的最早交点。视图只在此结果上裁剪淡出尾迹。
+  // 硬射程约束弹心。基础场、分段场和散布预览都截在本步弦与射程圆的交点。
+  function rangeContact(sh, x, y, X, Y) {
+    if (!sh.range || (X - sh.originX) ** 2 + (Y - sh.originY) ** 2 <= sh.range ** 2) return null;
+    const dx = X - x, dy = Y - y, a = dx * dx + dy * dy;
+    const u = x - sh.originX, v = y - sh.originY, b = u * dx + v * dy;
+    const t = (Math.sqrt(Math.max(0, b * b + a * (sh.range ** 2 - u * u - v * v))) - b) / a;
+    return { t, x: x + t * dx, y: y + t * dy, result: 'range', key: 'range' };
+  }
+
+  // 推进一步并检测命中。预览与实射都不读取准星所在的安装层，恰好压线时保留实体接触。
   function flightContact(sh, x, y, X, Y, targets, axes, swing) {
     if (sh.channel) return sh.channel;
     let hit = sweep(x, y, X, Y, shotRadius(sh.weapon), targets, false, axes, swing);
@@ -1559,13 +1606,8 @@ SA.Battle = (() => {
       if (t < 0 || t > 1 || px < roof.x0 || px > roof.x1 || hit && hit.t <= t) continue;
       hit = { t, x: px, y: roof.y, result: { terrainRoof: roof }, key: 'roof' };
     }
-    if (sh.range && (X - sh.originX) ** 2 + (Y - sh.originY) ** 2 > sh.range ** 2) {
-      const dx = X - x, dy = Y - y, a = dx * dx + dy * dy;
-      const u = x - sh.originX, v = y - sh.originY, b = u * dx + v * dy;
-      const t = (Math.sqrt(Math.max(0, b * b + a * (sh.range ** 2 - u * u - v * v))) - b) / a;
-      if (!hit || t < hit.t - CONTACT_EPS) return { t, x: x + t * dx, y: y + t * dy, result: 'range', key: 'range' };
-    }
-    return hit;
+    const limit = rangeContact(sh, x, y, X, Y);
+    return limit && (!hit || limit.t < hit.t - CONTACT_EPS) ? limit : hit;
   }
 
   function advance(sh, def, dt) {
@@ -1580,6 +1622,8 @@ SA.Battle = (() => {
       if (sh.clockAt != null) sh.clockAt += u * dt;
       if (flow) sh.vx += (flow.vx - sh.vx) * u;
       sh.vy += (flow ? flow.vy - sh.vy : sh.g * dt) * u;
+      // 接触点在物体表面，可能比弹心更远一个半径。伤害和射程都以接触瞬间的弹心为准。
+      if (hit && sh.originX != null) sh.distance = sh.channel ? 0 : Math.hypot(sh.x + (x - sh.x) * u - sh.originX, sh.y + (y - sh.y) * u - sh.originY);
       sh.x = hit ? hit.x : x; sh.y = hit ? hit.y : y;
       if (hit) {
         sh.contact = hit;
@@ -1593,7 +1637,10 @@ SA.Battle = (() => {
       return null;
     }
     // 匀加速位移与 solve 的解析抛物线一致，避免高抛长航时累积半帧重力误差。
+    const x = sh.x, y = sh.y;
     sh.x += sh.vx * dt; sh.y += sh.vy * dt + sh.g * dt * dt / 2; sh.vy += sh.g * dt;
+    const limit = rangeContact(sh, x, y, sh.x, sh.y);
+    if (limit) { sh.x = limit.x; sh.y = limit.y; sh.contact = limit; return 'range'; }
     const roof = sh.weapon?.arc === 'high' ? roofAt(sh.x) : null;
     if (roof && sh.vy > 0 && sh.y >= roof.y) return { terrainRoof: roof };
     const rock = rockAt(sh.x, sh.y);
@@ -1664,6 +1711,16 @@ SA.Battle = (() => {
         const y = shell.y + Math.min(0, shell.vy) * 0.24;
         tz = Math.min(tz, clamp(H / (GROUND + 164 - y), CAMERA_ZMIN, 1.92));
       }
+    }
+    // 炮管抬升时先为预计顶点留空。增程后的慢速高抛无需等出膛才突然拉远，敌方选炮也同样处理。
+    if (B.ter?.points) for (const s of [...allies, ...enemies]) {
+      const w = s.weapons.find(w => w.cell.id === s.sel && !w.blocked && w.m.indirect);
+      if (!w || !(w.m.g > 0)) continue;
+      const deg = barrel(s, w), [, y] = muzzle(s, w, deg), speed = launchSpeed(w);
+      const up = Math.max(0, Math.sin((deg + pitchOf(s)) * Math.PI / 180));
+      const peak = y - (speed * up) ** 2 / (2 * K.GRAVITY * w.m.g);
+      const height = base + (cam.lift || 0) - peak;
+      if (height > 0) tz = Math.min(tz, (H - 96 - apron) / height);
     }
     // 已出膛的高抛弹按当前速度算剩余上升高度。下落后逐渐交还视野，保留车底和上方战斗栏净空。
     // 双方与齐射的每一发共用一个构图，未到出膛时刻的排炮还没有世界坐标。
@@ -1744,16 +1801,14 @@ SA.Battle = (() => {
     if (w.m.quenchTime) return traceWater(s, o, w, deg, jitter);
     const sh = { ...launch(s, w, deg, jitter), from: s };
     if (sweptTerrain()) sh.targets = projectileTargets(s, o, w.m);
-    const startX = sh.x, startY = sh.y;
     const pts = [];
     for (let i = 0; i < T.PREVIEW_STEPS; i++) {
       const res = advance(sh, o, T.PREVIEW_STEP);
-      if (res && sweptTerrain()) {
+      if (res && (sweptTerrain() || res === 'range')) {
         const end = [sh.x, sh.y];
         pts.push(end);
         return prediction(pts, end, sh.contact);
       }
-      if (w.m.pellets && Math.hypot(sh.x - startX, sh.y - startY) > w.m.range) break;
       if (sample && i % T.PREVIEW_SAMPLE_EVERY === 0) pts.push([sh.x, sh.y]);
       // 基础场沿用逐像素弹道，只给实际挡弹的坡体、顶岩补齐绕行所读的接触信息。
       // 平地落弹与可打碎的货箱仍按原先的命中处理，不能因此让车放弃当前射位。
@@ -1869,7 +1924,8 @@ SA.Battle = (() => {
       // 延迟排炮在扣扳机时只抽一次偏差，后几发的出膛位置留到实际发射那一帧计算。
       const sh = B.ter?.points && i * gap > 0 ? { pending: { w, offset } } : launch(s, w, barrel(s, w), offset);
       const tick = w.m.reload < 1 && w.m.heatPerSec ? w.m.reload : 1;
-      const shot = { ...sh, delay: i * gap, originX: sh.x, originY: sh.y, range: (w.m.range || 0) * waterFactor,
+      // 本发的蒸汽压力取扣水之前的余量，与扣动扳机时的预览一致。
+      const shot = { ...sh, delay: i * gap, range: (w.m.range || 0) * waterFactor,
         from: s, to: o, targets: projectileTargets(s, o, w.m), weapon: w.m, weaponCell: w.cell, focusAtFire: charged,
         dmg: (w.m.dmgPerSec ? w.m.dmgPerSec * tick : w.m.dmg) * waterFactor,
         heatToEnemy: (w.m.heatToEnemy ? w.m.heatToEnemy * tick : 0) * waterFactor, big: w.m.proj === 'shell' };
@@ -2204,7 +2260,7 @@ SA.Battle = (() => {
     const limit = stop ? reach * stop.t : Infinity;
     for (let dist = C / 4; dist <= C * 5 && count < 2 && left >= 1; dist += C / 4) {
       if (hit.zone || hit.armor === 'bounce' || hit.armor === 'stop' || alive(def.v.body[hit.r][hit.c])) break;
-      if (dist >= limit - CONTACT_EPS) return terrainImpact(sh.from, first.sourceId, stop, sh.big, false, sh.hot);
+      if (dist >= limit - CONTACT_EPS) return terrainImpact(sh.from, first.sourceId, stop, sh.big, false, sh.hot, undefined, sh.power);
       const point = cellAt(def, sh.x + sh.vx * dist / speed, sh.y + sh.vy * dist / speed);
       if (!point) break;
       const next = modAt(def, 'body', point.r, point.c);
@@ -2225,7 +2281,7 @@ SA.Battle = (() => {
     for (const rear of sh.targets.slice(Math.max(0, start)).filter(target => target && !target.dead)) {
       // 后排接触点同样在这条弦上求，避免把后车火花画回前车。
       const touch = B.ter?.points && hullSweep(rear, sh.x, sh.y, endX, endY, shotRadius(sh.weapon), false, stop);
-      if (touch && !touch.target) return terrainImpact(sh.from, first.sourceId, touch, sh.big, false, sh.hot);
+      if (touch && !touch.target) return terrainImpact(sh.from, first.sourceId, touch, sh.big, false, sh.hot, undefined, sh.power);
       let hit = touch?.result;
       for (let dist = C / 3; !B.ter?.points && dist <= C * 8 && !hit; dist += C / 3) {
         const point = cellAt(rear, sh.x + sh.vx * dist / speed2, sh.y + sh.vy * dist / speed2);
@@ -2243,16 +2299,16 @@ SA.Battle = (() => {
   }
 
   // 受阻的每一发只产生一个弹着。墙根与墙顶的接触点由规则层确定，碎屑方向交给画面。
-  function terrainImpact(from, id, contact, big, nearMiss, hot, powder) {
+  function terrainImpact(from, id, contact, big, nearMiss, hot, powder, power = 1) {
     const { x, y, key, result } = contact, wall = result.cover || B.ter.crates[result.crate];
     const debris = !wall && !contact.inside && SA.TerrainDamage?.material(B.ter, x);
     from.events.terrainBlock++;
-    B.ter.works?.impact(from, id, contact, hot, powder);
+    B.ter.works?.impact(from, id, contact, hot, powder, power);
     const face = wall ? (x === wall.x0 ? -1 : x === wall.x1 ? 1 : 0) : 0;
     emit('impact', { x, y, big: !!big, p: isP(from), terrain: wall?.kind || 'ground', blocker: key,
       face, debris, inside: !!contact.inside, w: id, ...(powder ? { splash: powder.splash.r } : {}), ...(nearMiss ? { nearMiss: true } : {}) });
-    if (wall?.post) SA.TerrainDamage.strike(B.ter, id, wall, x);
-    else if (!wall && !contact.inside) SA.TerrainDamage?.impact(B.ter, id, x);
+    if (wall?.post) SA.TerrainDamage.strike(B.ter, id, wall, x, power);
+    else if (!wall && !contact.inside) SA.TerrainDamage?.impact(B.ter, id, x, power);
   }
 
   // 墙面与地面的爆风沿原武器伤害、衰减和敌我关系结算。射入实体内部的爆点在调用端截住。
@@ -3481,7 +3537,9 @@ SA.Battle = (() => {
     const kind = sh.weapon.proj;
     const ownerSide = isP(sh.from) ? 'p' : 'e';
     const maxLife = T.MIST_DURATION ?? 4.2;
-    const heatRate = sh.weapon.mistHeat || (kind === 'flame' ? 185 : 130);
+    // 射程尽头保留一团看得见的冷雾。雾的热量与视觉浓度分开，冷雾不能续热或放大升温。
+    const power = sh.power ?? 1;
+    const heatRate = (sh.weapon.mistHeat || (kind === 'flame' ? 185 : 130)) * power;
     let mx = x, my = y;
     if (directHit && sh.to && !sh.to.dead) {
       const faceDir = isP(sh.to) ? 1 : -1;
@@ -3506,7 +3564,7 @@ SA.Battle = (() => {
     const targetRx = directHit ? 114 : 84;
     const targetRy = directHit ? 84 : 62;
     const driftVx = (isP(sh.from) ? 1 : -1) * (directHit ? 16 : 30);
-    const existing = B.mists.find(m => m.ownerSide === ownerSide && Math.abs(m.x - mx) < 92 &&
+    const existing = B.mists.find(m => m.ownerSide === ownerSide && (m.power === 0) === (power === 0) && Math.abs(m.x - mx) < 92 &&
       (!B.ter?.points || !sweep(m.x, m.y, mx, my)));
     if (existing) {
       existing.x += (mx - existing.x) * 0.35;
@@ -3516,7 +3574,8 @@ SA.Battle = (() => {
       existing.density = Math.min(1, existing.density + densityAdd);
       existing.life = maxLife;
       existing.maxLife = maxLife;
-      existing.heatRate = Math.max(existing.heatRate, heatRate);
+      existing.heatRate += (heatRate - existing.heatRate) * 0.35;
+      existing.power = (existing.power ?? 1) * 0.65 + power * 0.35;
       if (kind === 'flame') existing.kind = 'flame';
       existing.vx = driftVx * 0.5;
       return;
@@ -3524,7 +3583,7 @@ SA.Battle = (() => {
     B.mists.push({
       x: mx, y: my, rx: targetRx * 0.86, ry: targetRy * 0.86,
       density: directHit ? 0.44 : 0.28, life: maxLife, maxLife,
-      kind, heatRate, from: sh.from, ownerSide, vx: driftVx,
+      kind, heatRate, power, from: sh.from, ownerSide, vx: driftVx,
       seed: ((B.mists.length + 1) * 131 + Math.round(mx)) & 1023,
     });
     if (B.mists.length > 8) B.mists.shift();
@@ -3560,7 +3619,7 @@ SA.Battle = (() => {
           const dx = m.x < x0 - 24 ? (x0 - 24) - m.x : m.x > x1 + 24 ? m.x - (x1 + 24) : 0;
           const cover = clamp(1 - dx / Math.max(48, m.rx), 0, 1);
           const imm = cover * fade;
-          if (imm > heat) heat = imm;
+          heat = Math.max(heat, imm * (m.power ?? 1));
           if (imm * m.heatRate > ambient) ambient = imm * m.heatRate;
         }
         const dFront = Math.abs(m.x - (nose + faceDir * 22));
@@ -3793,7 +3852,7 @@ SA.Battle = (() => {
       if (isHuman(s) && B.autoAim && mine && !w.cell.prime && !autoReach(s, w, aim, pt)) continue;
       if (!w.cell.prime) {
         const trigger = mine ? firing && (ready(w) || (isHuman(s) && w.m.chargeTime && !B.releaseOnly))
-          : co && pt && Math.abs(want - cur) < T.AIM_TURN_THRESHOLD && (!w.m.range || heatJetReach(s, w, pt));
+          : co && pt && Math.abs(want - cur) < T.AIM_TURN_THRESHOLD && (!w.m.range || inGunRange(s, w, pt));
         if (!trigger) continue;
         // 斜坡上的喷口可能够得到岩肩，够不到瞄准的岩心。只按实际转到的炮管试射，沿用出膛通道、
         // 喷射距离和余水限制。车身还在晃动或炮口没压到石面时，保留瞄准，不提前耗掉这一发。
@@ -3901,7 +3960,7 @@ SA.Battle = (() => {
   // 自动主炮沿用驾驶员的选点和误差，独立计时，不占用副驾驶的目标。
   function autoReach(s, w, aim, pt) {
     return aim?.reach && !aim.over && !aim.behind && Math.abs(aim.a - barrel(s, w)) < T.AIM_TURN_THRESHOLD &&
-      (!w.m.range || heatJetReach(s, w, pt));
+      (!w.m.range || inGunRange(s, w, pt));
   }
   function autoTrigger(s, o, dt) {
     if (!o || o.dead || s.dead) return null;
@@ -3952,7 +4011,7 @@ SA.Battle = (() => {
       if (error) { pt[0] += error.x; pt[1] += error.y; }
       if (w) {
         const a = aimAngle(s, w, pt[0], pt[1]);
-        if (a.behind || !a.reach || a.over || isHeatJet(w) && !heatJetReach(s, w, pt)) score = 0;
+        if (a.behind || !a.reach || a.over || isHeatJet(w) && !inGunRange(s, w, pt)) score = 0;
         else {
           const hit = predict(s, o, w, a.a, 0, false).hit;
           if (!hit || hit.layer !== layer || hit.r !== r || hit.c !== c) {
@@ -4037,7 +4096,7 @@ SA.Battle = (() => {
     const w = s.weapons[0], rear = B.bounds.right - span(s)[1];
     if (!s.cornerPush) {
       if (!B.contact || rear > 0.5 || Math.abs(s.vx) >= 2 || Math.abs(o.vx) >= 2 ||
-          w.m.indirect || w.m.arc === 'high' || w.m.range || w.m.tether ||
+          w.m.indirect || w.m.arc === 'high' || closeWeapon(w) || w.m.tether ||
           predict(s, o, w, w.m.elev[0], 0, false).hit || priorityTarget(s, o, s.style, w, { x: 0, y: 0 }).score) return false;
       s.cornerPush = { x: o.x, limit: B.t + 2 };
     }
@@ -4317,10 +4376,12 @@ SA.Battle = (() => {
       if (s.tether) s.releaseAt = now + 1.85;
       const hook = s.weapons.find(w => w.cell.id === 'harpoon' && !w.blocked && alive(w.cell));
       // 对方已无炮且不能再起步，自己也退到场边时，反复倒车无法扩大间距，
-      // 还会在 1.15 秒时取消 1.35 秒的鱼叉预告。接触或失去鱼叉后仍按原节拍撤步。
+      // 还会在 1.15 秒时取消 1.35 秒的鱼叉预告。
       const noRetreat = hook && gap < 145 && !B.contact && !o.weapons.length && !canResumeDrive(o) && B.bounds &&
         (isP(s) ? span(s)[0] <= B.bounds.left + 1 : span(s)[1] >= B.bounds.right - 1);
-      if (now < s.withdrawUntil || (gap >= 145 && !B.contact) || noRetreat) s.pressUntil = 0;
+      // 鱼叉失效后交还普通追击。继续执行收绳后的撤步会让剩下的喷火器刚进入射程就再次离开。
+      if (!hook) s.withdrawUntil = s.pressUntil = 0;
+      else if (now < s.withdrawUntil || (gap >= 145 && !B.contact) || noRetreat) s.pressUntil = 0;
       else if (!s.pressUntil) s.pressUntil = now + 1.15;
       else if (now >= s.pressUntil) { s.withdrawUntil = now + 2.65; s.pressUntil = 0; }
       if (now < s.withdrawUntil) {
@@ -4379,7 +4440,7 @@ SA.Battle = (() => {
       if (!jet) return;
       // 过热时先退出喷射范围，留一段回冲距离。持续倒车会把双方拉出射程，缺水时甚至退到终场。
       if (s.hold) { phase(s, 'ventBack'); s.dir = gap < jet.m.range * 2 ? -fwd : 0; }
-      else if (heatJetReach(s, jet, aiAimPoint(s, o))) {
+      else if (inGunRange(s, jet, aiAimPoint(s, o))) {
         phase(s, 'jetClose'); s.sel = jet.cell.id; s.dir = gap > 80 ? fwd : 0;
       } else { phase(s, 'pursue'); s.dir = fwd; }
     } else if (tactic === 'widow') {
@@ -4774,8 +4835,11 @@ SA.Battle = (() => {
       }
       if (!s.hesitant.acting) { s.dir = 0; s.fireHeld = false; }
     }
-    // 有硬射程的喷射和霰弹武器先迫近，进入有效射程后按原性格开火。
-    if (selected?.m.range && !groupInRange(s, aiAimPoint(s, o))) { s.dir = fwd; s.fireHeld = false; }
+    // 硬射程外先接敌，进入有效距离后按原性格开火。贴身时保留退让和换射位的方向。
+    if (selected?.m.range && !groupInRange(s, aiAimPoint(s, o))) {
+      if (gap > 0 && !lob?.behind) s.dir = fwd;
+      s.fireHeld = false;
+    }
     if (s.chassisId === 'biped') {
       if (style === 'turtle' && !s.dir) s.crouchHeld = true;
       if (style === 'rush' && gap > 100 && gap < 350 && s.dir === fwd && canJump(s)) s.jumpHeld = true;
@@ -5346,32 +5410,39 @@ SA.Battle = (() => {
       if (sh.clockAt === B.t && !sh.channel) continue;
       for (let i = 0; i < n && !sh.done; i++) {
         const res = advance(sh, sh.to, dt / n);
-        if (res === 'range' || (!sweptTerrain() && sh.range && Math.hypot(sh.x - sh.originX, sh.y - sh.originY) > sh.range)) {
-          spawnHeatMist(sh, sh.x, sh.y, false);
-          sh.done = true; continue;
-        }
         if (!res) {
           if (sh.big && (B.trial?.arenaShow || (!B.headless && B.opts.mode === 'campaign'))) passHull(sh);
           continue;
         }
         sh.done = true;
+        if (res === 'out') continue;
+        // 只结算一次飞行损耗。物理接触恰好与耗尽重合时仍画弹着，不触发起火、爆风或受击技能。
+        sh.power = res === 'range' ? 0 : impactPower(sh);
+        sh.dmg *= sh.power;
+        if (sh.heatToEnemy) sh.heatToEnemy *= sh.power;
+        if (!sh.power) {
+          spawnHeatMist(sh, sh.x, sh.y, false);
+          if (res !== 'range') emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), w: sh.weaponCell.id,
+            car: !!res.layer, terrain: res.cover?.kind || (res === 'ground' ? 'ground' : undefined), damage: 0 });
+          continue;
+        }
         if (res.cover || (res === 'ground' && sweptTerrain())) {
           if (!sh.contact.inside) {
             spawnHeatMist(sh, sh.x, sh.y, false);
             if (sh.weapon.splash) terrainSplash(sh);
           }
           // 本发爆风按命中时的坡面遮挡。下一发（包括同帧后续弹）才读到新坑底。
-          terrainImpact(sh.from, sh.weaponCell.id, sh.contact, sh.big, sh.nearMiss, sh.hot, sh.powder ? sh.weapon : undefined);
+          terrainImpact(sh.from, sh.weaponCell.id, sh.contact, sh.big, sh.nearMiss, sh.hot, sh.powder ? sh.weapon : undefined, sh.power);
         } else if (res.terrainRoof || res.terrainRock) {
           spawnHeatMist(sh, sh.x, sh.y, false);
           sh.from.events.terrainBlock++;
-          SA.TerrainDamage?.strike(B.ter, sh.weaponCell.id, res.terrainRoof || res.terrainRock, sh.x);
+          SA.TerrainDamage?.strike(B.ter, sh.weaponCell.id, res.terrainRoof || res.terrainRock, sh.x, sh.power);
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), terrain: res.terrainRoof ? 'roof' : 'rock', w: sh.weaponCell.id });
         } else if (res === 'ground') {
           spawnHeatMist(sh, sh.x, groundAt(sh.x) - 10, false);
           sh.from.events.terrainBlock++;
           const gy = groundAt(sh.x);
-          const debris = SA.TerrainDamage?.impact(B.ter, sh.weaponCell.id, sh.x);
+          const debris = SA.TerrainDamage?.impact(B.ter, sh.weaponCell.id, sh.x, sh.power);
           if (!debris) {
             for (let k = 0; k < 6; k++) emit('part', { type: 'dust', x: sh.x, y: gy, vx: fxRnd(-75, 75), vy: fxRnd(-100, -30), life: fxRnd(0.3, 0.6), col: undefined });
             if (sh.big) emit('part', { type: 'smoke', x: sh.x, y: gy - 6, vx: 0, vy: -30, life: 0.8, col: undefined });
@@ -5381,7 +5452,7 @@ SA.Battle = (() => {
           spawnHeatMist(sh, sh.x, sh.y, false);
           emit('impact', { x: sh.x, y: sh.y, big: !!sh.big, p: isP(sh.from), crate: true });
           hitCrate(res.crate, sh.dmg);
-        } else if (res !== 'out') {
+        } else {
           // 护甲：每发先减掉固定伤害（机枪打装甲只冒火星）
           if (sh.weapon.splash || sh.heatToEnemy)
             B.ter.works?.climate.ignite(sh.x, sh.y, sh.weapon.splash ? 47 : 18, sh.from);
@@ -5395,7 +5466,7 @@ SA.Battle = (() => {
           const direct = { ...res, angle: Math.atan2(sh.vy, sh.vx), source: 'projectile', sourceId: sh.weaponCell.id, strike: B.nextStrike = (B.nextStrike || 0) + 1 };
           if (sh.weapon.meltArmor && tc.armor) {
             tc.meltUntil = B.t + (sh.weapon.meltDuration || 3);
-            tc.meltFactor = sh.weapon.meltArmor;
+            tc.meltFactor = 1 - (1 - sh.weapon.meltArmor) * sh.power;
           }
           const budget = projectileDamage(sh.to, sh.from, direct, sh.dmg, sh.weapon);
           // 顶棚减免比例只在开发试驾中对照，正式车与战役模拟继续用原结算时序。
@@ -5427,7 +5498,7 @@ SA.Battle = (() => {
             const insulation = SA.armorTrait(tc) === 'insulation' ? (SA.armorTraitInfo(tc)?.heatMul || 0.5) : 1;
             sh.to.heat += sh.heatToEnemy * boost * insulation;
           }
-          if (sh.weapon && sh.weapon.knock) shove(sh.from, sh.to, sh.weapon.knock * T.WEAPON_KNOCK_FACTOR);
+          if (sh.weapon.knock) shove(sh.from, sh.to, sh.weapon.knock * T.WEAPON_KNOCK_FACTOR * sh.power);
           if (sh.weapon && sh.weapon.tether) {
             sh.from.tether = { layer: res.layer, r: res.r, c: res.c, cell: sh.weaponCell, target: sh.to, time: T.TETHER_TIMEOUT };
             // 钩头掠过窗沿能击中车辆时，拉直后的缆绳仍可能被窗框挡住。
@@ -5890,7 +5961,7 @@ SA.Battle = (() => {
     constants: { h, K, T, M, P, C, PADX, W, H, GROUND, VY, VW, HALF },
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, rnd, gauss, isP, cellX, cellY, frontEdge, groundAt,
     surfaceAt: surfaceAtLayer, crateAt, modCenter, modAt, frontPart, cellAt,
-    muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, flightContact, projectileTargets, hullAxes, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState, releaseTether,
+    muzzle, targetAt, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, flightContact, rangeContact, withinRange, projectileTargets, hullAxes, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState, releaseTether,
     availablePower, canDrive, offWheels, canMelee, canLayMines, helpless, clockScores, clockRemaining, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   });

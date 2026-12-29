@@ -375,7 +375,8 @@ for (const quad of [false, true]) for (const at of [1.85, 2.25]) {
 }
 
 // 同一辆车、同一瞄点，分别赶上横扫和空窗。连续预瞄不能推进战斗或把摆锤当成可打坏的柱子。
-for (const fireAt of [0.3, 3]) {
+// 增程后过桥时间延长，提前扣扳机才能在锤头回扫前穿过空窗。
+for (const fireAt of [0.3, 2.1]) {
   const b = start('clock', rig(false), rig(false)), clock = b.ter.works.clock;
   debug.place('p', 290); debug.place('e', 990);
   const goal = part('e', 'boiler'), gun = b.p.weapons.findIndex(w => w.cell.id === 'mortar'), hits = [];

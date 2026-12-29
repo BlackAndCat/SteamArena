@@ -8,7 +8,9 @@ const env = lab(), { SA, start, debug, rig, part } = env;
 // 同一门高抛炮瞄同一辆车。第一发破掉整跨，第二发穿过缺口。预瞄、其他跨和重开均不受损。
 {
   const b = start('crystal', rig(true), rig(false)), { ter } = b;
-  debug.place('p', 534); debug.place('e', 1036);
+  // 增程后的高弧线改用近距车位，让出顶、入顶仍经过同一跨玻璃；两车之间保留实体间隙。
+  debug.place('p', 628); debug.place('e', 820);
+  assert(env.api.frontEdge(b.e) > env.api.frontEdge(b.p) && !b.contact);
   const goal = part('e', 'boiler'), i = b.p.weapons.findIndex(a => a.cell.id === 'mortar');
   const { panes, falling } = ter.works, count = ter.solids.length, hits = [];
   for (let n = 0; n < 12; n++) assert.equal(debug.trace('p', i, ...goal.xy).blocked, 'cover');

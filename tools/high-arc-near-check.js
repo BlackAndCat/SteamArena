@@ -66,7 +66,7 @@ function nearArcs(SA, api, id) {
     side.kw = 0;
     const mouth = api.muzzle(side, gun);
     assert(api.aimAngle(side, gun, mouth[0] - dir * 20, mouth[1]).behind, `${id} 炮口后方误判可射`);
-    assert(!api.aimAngle(side, gun, mouth[0] + dir * 1600, mouth[1]).reach, `${id} 超远目标误判可射`);
+    assert(!api.aimAngle(side, gun, mouth[0] + dir * (gun.m.v ** 2 / (SA.K.GRAVITY * gun.m.g) * 1.5), mouth[1]).reach, `${id} 超远目标误判可射`);
   }
   return { cases, maxError };
 }

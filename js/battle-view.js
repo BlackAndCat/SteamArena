@@ -4905,7 +4905,7 @@ SA.BattleView.create = function createBattleView(api) {
   //    入射点连续变化，擦过模块角 / 顶面的弹道也不会时有时无；
   // ② 相邻两条弹道撞的东西不同（或终点离得远）就在中间补一条再比，直到角度差极小 ——
   //    扇区边缘因此落在「刚好擦过模块角」的那条弹道上，对方移动时边缘跟着角点平滑滑动；
-  // ③ 穿过准星以后的部分沿弹道方向淡出（准星处的法平面往后 FAN_TAIL 像素），漏过缝隙的弹道只留一段渐隐的尾巴。
+  // ③ 高抛按世界坐标一直画到真实落点。直射穿过准星以后的部分沿弹道方向淡出（准星处的法平面往后 FAN_TAIL 像素），漏过缝隙的弹道只留一段渐隐的尾巴。
   // 发射参数与 battle.js 的 launch() 一致（出膛点、偏弹射界限制、车身俯仰），只用于画面。
   const FAN_TAIL = C * 2.5, FAN_STEP = T.PREVIEW_STEP, FAN_BUDGET = 220;
   function fanLaunch(s, w, deg, jit) {
@@ -4981,10 +4981,15 @@ SA.BattleView.create = function createBattleView(api) {
     let hit;
     if (B.ter?.points) {
       // 同一根偏弹飞到这一段时，钟摆已经转过了相应的时间。每根偏弹都从同一帧起算。
-      const swing = B.ter.works?.clock?.path(B.t + index * FAN_STEP, FAN_STEP);
+      const swing = B.ter.works?.clock?.path(B.t + index * ctx.step, ctx.step);
       const touch = api.flightContact(L.shot, x0, y0, x1, y1, ctx.targets, ctx.axes, swing);
       if (touch) hit = [touch.t, touch.key, touch.x, touch.y];
-    } else hit = legacyFanHit(ctx, x0, y0, x1, y1);
+    } else {
+      hit = legacyFanHit(ctx, x0, y0, x1, y1);
+      // 基础场的弹孔和地面仍由原来的逐格求交决定，轻弹在有效距离处与实射一起收住。
+      const end = L.shot.range && api.rangeContact(L.shot, x0, y0, x1, y1);
+      if (end && (!hit || end.t < hit[0])) hit = [end.t, end.key, end.x, end.y];
+    }
     const pl = ctx.plane;
     if (pl) {
       const s0 = (x0 - pl.x) * pl.dx + (y0 - pl.y) * pl.dy - FAN_TAIL, s1 = (x1 - pl.x) * pl.dx + (y1 - pl.y) * pl.dy - FAN_TAIL;
@@ -5000,16 +5005,22 @@ SA.BattleView.create = function createBattleView(api) {
     const pts = [[L.x0, L.y0, 0]];
     let [px, py] = pts[0];
     if (L.shot?.channel) return { jit, pts, end: [px, py], key: L.shot.channel.key };
-    for (let i = 1; i <= T.PREVIEW_STEPS; i++) {
-      const [x, y] = fanAt(L, i * FAN_STEP), hit = fanSeg(ctx, px, py, x, y, L, i - 1);
+    // 高抛完整飞行使用 1/60 秒弦，同一时刻的最大曲线误差小于 0.03px；直射保留原步长。
+    const step = ctx.step || FAN_STEP, steps = Math.ceil(T.PREVIEW_STEPS * FAN_STEP / step);
+    for (let i = 1; i <= steps; i++) {
+      const [x, y] = fanAt(L, i * step), hit = fanSeg(ctx, px, py, x, y, L, i - 1);
       if (hit) {
         const e = [hit[2] ?? px + (x - px) * hit[0], hit[3] ?? py + (y - py) * hit[0]];
-        const t = (i - 1 + hit[0]) * FAN_STEP;
+        const t = (i - 1 + hit[0]) * step;
         if (t > pts[pts.length - 1][2]) pts.push([e[0], e[1], t]);
         return { jit, pts, end: e, key: hit[1] };
       }
-      if (y > (B.ter?.shotBottom ?? H + 100) || (B.cam && (x < B.cam.x - 200 || x > B.cam.x + B.cam.w + 200))) { pts.push([x, y, i * FAN_STEP]); return { jit, pts, end: [x, y], key: 'out' }; }
-      if (i % 3 === 0) pts.push([x, y, i * FAN_STEP]);
+      // 高抛落点属于世界坐标，缩放和移镜头不得截短射界。直射仍按原相机余量收尾。
+      const beyond = ctx.lob
+        ? x < (B.bounds?.left ?? 0) - 800 || x > (B.bounds?.right ?? B.ter?.len ?? W) + 800
+        : B.cam && (x < B.cam.x - 200 || x > B.cam.x + B.cam.w + 200);
+      if (y > (B.ter?.shotBottom ?? H + 100) || beyond) { pts.push([x, y, i * step]); return { jit, pts, end: [x, y], key: 'out' }; }
+      if (i % 3 === 0) pts.push([x, y, i * step]);
       px = x; py = y;
     }
     return { jit, pts, end: [px, py], key: 'out' };
@@ -5051,7 +5062,9 @@ SA.BattleView.create = function createBattleView(api) {
     const crates = typeof _fanCratesBuf === 'undefined' ? [] : _fanCratesBuf;
     crates.length = 0;
     if (B.ter) for (const crate of B.ter.crates) if (!crate.dead) crates.push(crate);
-    const ctx = { s, w, deg, o: B.e, plane: fanPlane(s, w, deg), crates };
+    // 高抛不使用准星切面。落点的前后两段都需要完整保留，镜头移出后也照常计算遮挡。
+    const lob = !!w.m.indirect;
+    const ctx = { s, w, deg, o: B.e, lob, step: lob ? FAN_STEP * 2 : FAN_STEP, plane: lob ? null : fanPlane(s, w, deg), crates };
     // 所有偏弹在本次绘制内共用目标姿态，不跨帧保留。旧场仍只查当前对手。
     if (B.ter?.points) {
       ctx.targets = api.projectileTargets(s, B.e, w.m);
@@ -5059,30 +5072,36 @@ SA.BattleView.create = function createBattleView(api) {
     } else if (B.e) ctx.axes = api.hullAxes(B.e);
     let budget = FAN_BUDGET;
     const trace = (j) => { budget--; return fanTrace(ctx, j); };
-    const N = 13, base = typeof _fanBaseBuf === 'undefined' ? [] : _fanBaseBuf;
+    const N = lob ? 17 : 13, base = typeof _fanBaseBuf === 'undefined' ? [] : _fanBaseBuf;
     base.length = 0;
     for (let i = 0; i < N; i++) base.push(trace(-S + 2 * S * i / (N - 1)));
     const rays = typeof _fanRaysBuf === 'undefined' ? [] : _fanRaysBuf;
     rays.length = 0; rays.push(base[0]);
-    const far = (a, b) => Math.hypot(a.end[0] - b.end[0], a.end[1] - b.end[1]) > 6;
     const refine = (a, b, depth) => {
-      // 撞的东西不同：一直细分到擦边（角度差 ≈ 散布 / 3000）；同一个东西只是终点远（掠地的浅角）：补两层就够平滑
-      if (budget <= 0 || (a.key === b.key ? depth > 1 || !far(a, b) : depth > 9)) return;
+      // 高抛的两根偏弹可能越过同一条山脊，落在相距很远的两个坡面，按落点距离继续细分。
+      const same = a.key === b.key, gap = Math.hypot(a.end[0] - b.end[0], a.end[1] - b.end[1]);
+      if (budget <= 0) return;
+      if (lob) {
+        if (depth > 10 || b.jit - a.jit < 0.008 || same && gap <= 8) return;
+      } else if (same ? depth > 1 || gap <= 6 : depth > 9) return;
       const m = trace((a.jit + b.jit) / 2);
       refine(a, m, depth + 1); rays.push(m); refine(m, b, depth + 1);
     };
     for (let i = 0; i < N - 1; i++) { refine(base[i], base[i + 1], 0); rays.push(base[i + 1]); }
     // 整条弹道闭合成条带会在高抛轨迹交叉处产生正负绕数，相互抵消后漏掉中间弹道。
     // 按飞行时间拆片，连续同向的片合并成一条边界；转向处统一绕向后一次填满，重叠处仍不叠深。
-    // 填充用沿弹道方向的渐变：准星法平面之前是正常浓度，之后 FAN_TAIL 像素内淡到 0
-    const pl = ctx.plane;
-    if (!pl || !Number.isFinite(pl.x) || !Number.isFinite(pl.y) || !Number.isFinite(pl.dx) || !Number.isFinite(pl.dy)) return;
-    const gr = g.createLinearGradient(pl.x, pl.y, pl.x + pl.dx * FAN_TAIL, pl.y + pl.dy * FAN_TAIL);
-    gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(244,247,238,0)');
+    // 高抛保持整条弹道同样的透明度，直射仍在准星后淡出。
+    let fill = col;
+    if (!lob) {
+      const pl = ctx.plane;
+      if (!pl || !Number.isFinite(pl.x) || !Number.isFinite(pl.y) || !Number.isFinite(pl.dx) || !Number.isFinite(pl.dy)) return;
+      fill = g.createLinearGradient(pl.x, pl.y, pl.x + pl.dx * FAN_TAIL, pl.y + pl.dy * FAN_TAIL);
+      fill.addColorStop(0, col); fill.addColorStop(1, 'rgba(244,247,238,0)');
+    }
     // 教学只提高当前真实弹道扇区的亮度，边界仍由同一散布与碰撞计算得到。
     const teaching = B.opening?.spreadLesson;
     const mistAlpha = mist > 0 ? 0.16 + 0.08 * mist + 0.025 * Math.sin(B.t * 9) * mist : 0.16;
-    g.save(); g.globalAlpha *= teaching ? 0.32 + 0.12 * Math.sin(performance.now() / 170) : mistAlpha; g.fillStyle = gr; g.beginPath();
+    g.save(); g.globalAlpha *= teaching ? 0.32 + 0.12 * Math.sin(performance.now() / 170) : mistAlpha; g.fillStyle = fill; g.beginPath();
     const triangle = (a, b, c) => {
       const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
       if (Math.abs(cross) < 0.001) return;
@@ -5110,10 +5129,12 @@ SA.BattleView.create = function createBattleView(api) {
         }
         g.closePath(); sign = 0;
       };
-      while (ai < a.length - 1 || bi < b.length - 1) {
+      // 高抛只连接相邻偏弹都在空中的时段。先撞墙的轨迹在接触时收口，不能拉到另一发的远端。
+      const stop = lob ? Math.min(a[a.length - 1][2], b[b.length - 1][2]) : Infinity;
+      while (stop > 0 && (ai < a.length - 1 || bi < b.length - 1)) {
         const at = ai < a.length - 1 ? a[ai + 1][2] : Infinity;
         const bt = bi < b.length - 1 ? b[bi + 1][2] : Infinity;
-        const t = Math.min(at, bt);
+        const t = Math.min(at, bt, stop);
         if (at === t) ai++;
         if (bt === t) bi++;
         const a1 = fanPoint(a, ai, t), b1 = fanPoint(b, bi, t);
@@ -5127,6 +5148,7 @@ SA.BattleView.create = function createBattleView(api) {
           if (sign !== next) { flush(); sign = next; as.length = 0; bs.length = 0; as.push(a0); bs.push(b0); }
           as.push(a1); bs.push(b1);
         } else flush();
+        if (t === stop) break;
         a0 = a1; b0 = b1;
       }
       flush();
@@ -5159,10 +5181,10 @@ SA.BattleView.create = function createBattleView(api) {
     if (!w) { info.blocked = p.weapons.some(x => x.cell.id === p.sel); return; }
     const want = aimAngle(p, w, B.aim[0], B.aim[1]), cur = barrel(p, w);
     info.reach = want.reach || (!w.m.indirect && w.m.g < 1);
-    // 喷射器和霰弹有硬射程。无下坠的水束也必须按实际炮口距离给出超距提示。
+    // 轻弹按实际炮口测距。低压蒸汽会提前散尽，有限射程以本发的余水为准。
     if (w.m.range) {
       const [x, y] = muzzle(p, w, want.a);
-      info.reach = want.reach && Math.hypot(B.aim[0] - x, B.aim[1] - y) <= w.m.range;
+      info.reach = want.reach && api.withinRange(p, w, Math.hypot(B.aim[0] - x, B.aim[1] - y));
     }
     info.over = want.over;
     info.slewing = Math.abs(want.a - cur) > 1;

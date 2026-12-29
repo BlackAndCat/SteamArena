@@ -281,8 +281,9 @@ SA.TerrainWorks = (() => {
           add(p.kind, p.x, floor, p.size, p.size * 0.83, 2);
       }
     }
-    function impact(from, id, contact, hot = false, gun = SA.MODULES[id]) {
-      const { x, y, result } = contact, p = result.cover, force = gun?.dmg || 0;
+    // 机关沿用各弹种原本的破坏力基准，只按本发飞到接触面时剩余的比例扣减。
+    function impact(from, id, contact, hot = false, gun = SA.MODULES[id], power = 1) {
+      const { x, y, result } = contact, p = result.cover, force = (gun?.dmg || 0) * power;
       // 水束只冲蚀断崖的两块硬岩，三次直接命中冲开裂隙，不给水炮增加对车或整墙的伤害。
       if (p?.strikeOnly && gun?.quenchTime) return fracture(p, 12);
       if (force <= 0 && !gun?.heatToEnemy) return;
@@ -292,9 +293,9 @@ SA.TerrainWorks = (() => {
       if (p?.station != null) return stations.hit(p, from, force || 1, hot);
       // 堡垒仅被重弹和攻城炮有效凿穿。折成多段的石柱只掉命中的一段，弹道下一帧就能穿过缺口。
       if (p?.tier) {
-        fracture(p, p.tier === 3 && force < 32 ? force * 0.09 : force);
+        fracture(p, p.tier === 3 && gun.dmg < 32 ? force * 0.09 : force);
         // 机枪连打同一堵厚墙时，按真实弹着决定靠近，不在单次预瞄后接管驾驶。
-        if (from && p.tier === 3 && force < 32) {
+        if (from && p.tier === 3 && gun.dmg < 32) {
           const old = from.breach;
           from.breach = { p, until: now + 2, hits: old?.p === p && old.until > now ? old.hits + 1 : 1 };
         }

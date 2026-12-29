@@ -45,11 +45,12 @@ function lab() {
   return { SA, api, debug, g, rig, start, part, sample };
 }
 
-// 第一轮固定机枪、炮和高抛火炮的位置。车架前移半个车身，目标驾驶舱仍处在原世界位置。
+// 第一轮固定机枪、炮和高抛火炮的位置。机枪前移半车身后先验远弹消散，再把目标移入正式射程。
 function ridge({ SA, debug, g, rig, start, part }) {
   const shooter = rig(false);
+  // 顶枪是靶车唯一的武器。用三级材料承受一次高抛直击，避免首发打落顶枪后举旗中断整轮。
   const target = SA.V.fromCells('', [[8, 6, 'boiler'], [8, 8, 'cockpit'], [7, 9, 'mg_s'],
-    [10, 6, 'track'], [10, 8, 'track']].map(p => [0, ...p, 2]));
+    [10, 6, 'track'], [10, 8, 'track']].map(p => [0, ...p, p[2] === 'mg_s' ? 3 : 2]));
   for (const v of [shooter, target, rig(true)]) assert(SA.V.stats(v).canDeploy, SA.V.stats(v).problems.join('、'));
   // 宽场对照沿用原平地采样。两组试驾从同一点出发，保留同样的倒车转角余地。
   const field = id => {
@@ -75,11 +76,20 @@ function ridge({ SA, debug, g, rig, start, part }) {
       assert.equal(b.ter.at(b.e.pivX), 648);
       debug.place(side, x(-257 + shift));
       debug.place(other, x(545));
+      if (shift) {
+        const distant = part(other, 'cockpit'), i = b[side].weapons.findIndex(w => w.cell.id === weapon);
+        distant.xy[1] += 6;
+        const ray = debug.trace(side, i, ...distant.xy);
+        assert.equal(ray.contact?.key, 'range', '越过山脊后，远端机枪弹仍应在正式射程处消散');
+        assert(!ray.hit && !ray.blocked);
+        debug.place(other, x(330));
+      }
       const aim = part(other, 'cockpit'), gun = b[side].weapons.findIndex(w => w.cell.id === weapon);
-      // 旧瞄点的迫击炮会擦到车顶机枪。保留这条边界，再把四次试射都对准舱内偏下六像素处。
+      // 旧瞄点的迫击炮仍会擦到车顶机枪。增程后的下落更陡，向舱内近侧偏十八像素避开顶枪。
       if (weapon === 'mortar') {
         const graze = debug.trace(side, gun, ...aim.xy).hit;
         assert.equal(graze && b[other].v[graze.layer][graze.r][graze.c].id, 'mg_s');
+        aim.xy[0] -= (left ? 1 : -1) * 18;
       }
       aim.xy[1] += 6;
       const predicted = debug.trace(side, gun, ...aim.xy);
@@ -89,18 +99,23 @@ function ridge({ SA, debug, g, rig, start, part }) {
         assert.equal(predicted.hit?.r, aim.r, weapon + ' 未瞄中驾驶舱所在行');
         assert.equal(predicted.hit?.c, aim.c);
       }
-      // 机枪朝固定点连打六发，高位和高抛各打一发。实弹保留散布，独立检查真实命中。
+      // 机枪朝固定点连打六发，小炮一发，高抛三发。实弹保留原有散布，不要求每发恰好落进驾驶舱。
+      const count = weapon === 'mg_s' ? 6 : weapon === 'mortar' ? 3 : 1;
       b.replayDriver = s => {
         if (s.side !== side) return;
         s.target = aim;
         s.err.y = 6;
+        s.err.x = weapon === 'mortar' ? -(left ? 1 : -1) * 18 : 0;
         s.sel = weapon;
-        s.fireHeld = b.t > 0.9 && s.events.fire < (weapon === 'mg_s' ? 6 : 1);
+        s.fireHeld = b.t > 0.9 && s.events.fire < count;
       };
       const hits = [];
       b.onEvent = (type, d) => { if (type === 'impact') hits.push(d); };
-      debug.step(4);
-      assert(b[side].events.fire > 0 && hits.length, '未发射或没有弹着');
+      const w = b[side].weapons[gun];
+      const duration = weapon === 'mortar'
+        ? 1 + (count - 1) * w.m.reload + 90 / w.m.slew + 2 * w.m.v / (SA.K.GRAVITY * w.m.g) : 4;
+      debug.step(duration);
+      assert(b[side].events.fire === count && hits.length, '未发射完整轮次或没有弹着');
       if (low) {
         assert(hits.every(h => !h.car));
         assert(hits.some(h => Math.abs(h.y - b.ter.at(h.x)) < 0.1 && h.y < 600));
@@ -113,7 +128,7 @@ function ridge({ SA, debug, g, rig, start, part }) {
 }
 
 // 重排同一套上装，把小炮挪到锅炉上方，正面留出可被回击的锅炉边缘。
-// 车架从原位开半车身，核对双方同一瞄点的判定变化，再让其中一方用实装机枪开火。
+// 车架从原位开半车身，核对双方同一瞄点由遮挡变成超距，再继续接近让实装机枪互相回击。
 function exposure({ SA, debug, part, start, g }) {
   const make = parts => SA.V.fromCells('', [[10, 6, 'track'], [10, 8, 'track'], ...parts].map(p => [0, ...p, 2]));
   const high = make([[8, 7, 'boiler'], [9, 6, 'helmet'], [9, 9, 'mg_s'], [7, 8, 'cannon_s'], [6, 6, 'mortar']]);
@@ -138,6 +153,16 @@ function exposure({ SA, debug, part, start, g }) {
     b.replayDriver = s => { if (s === car) s.dir = (s.pivX - from) * dir < 28 ? dir : 0; };
     debug.step(2);
     assert(!car.vx && Math.abs((car.pivX - from) * dir - g) < 1);
+    // 原来的半车身位已经越过坡沿，但远端机枪仍会散尽。这里必须保留真实射程判定。
+    for (const ray of [attack(), defend()]) {
+      assert.equal(ray.contact?.key, 'range');
+      assert(!ray.blocked && !ray.hit);
+    }
+    // 继续用真实油门进入双方的可反击位置，停车后再逐个核对原瞄点和实际受伤模块。
+    const exposed = () => [attack(), defend()].every(ray => ray.hit?.r === ray.target.r && ray.hit.c === ray.target.c);
+    b.replayDriver = s => { if (s === car) s.dir = exposed() ? 0 : dir; };
+    for (let i = 0; i < 600 && (car.vx || !exposed()); i++) debug.step(1 / 60);
+    assert(!car.vx && !b.contact && exposed(), '未能在进入双方真实射程后停车反击');
     for (const ray of [attack(), defend()]) {
       assert.equal(ray.hit?.r, ray.target.r);
       assert.equal(ray.hit?.c, ray.target.c);

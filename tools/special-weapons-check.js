@@ -111,7 +111,7 @@ function rocket(SA, api) {
     const origin = api.muzzle(s, gun);
     const near = api.aimAngle(s, gun, origin[0] + dir * 20, origin[1]);
     assert(near.reach && !near.over && !near.behind, '抛射架仍把前方近目标判成盲区');
-    assert(!api.aimAngle(s, gun, origin[0] + dir * 1600, origin[1]).reach);
+    assert(!api.aimAngle(s, gun, origin[0] + dir * (gun.m.v ** 2 / (SA.K.GRAVITY * gun.m.g) * 1.5), origin[1]).reach);
   }
   assert(cases >= 14);
   B.p.prism = false;
@@ -142,7 +142,7 @@ function rocket(SA, api) {
   const shots = scattered.B.shots.filter(sh => sh.from === scattered.B.p);
   assert.strictEqual(shots.length, 4);
   assert(shots.every(sh => sh.vx > 0 && sh.vy < 0));
-  for (const [distance, direction] of [[90, 1], [1600, 1]]) {
+  for (const [distance, direction] of [[90, 1], [w.m.v ** 2 / (SA.K.GRAVITY * w.m.g) * 1.5, 1]]) {
     const scene = start(SA, api, 'rocket_rack');
     scene.B.p.isAI = true; scene.B.p.target = { layer: 'body', r: scene.ew.r, c: scene.ew.c };
     scene.B.p.retarget = 100; scene.B.p.moveT = 100; scene.B.p.charge = true;
