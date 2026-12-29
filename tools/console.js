@@ -144,6 +144,7 @@
     modules: { name: '模块属性', url: 'module-editor.html', old: true, desc: '改模块的文字与玩法属性，保存到模块数据' },
     'yard-legacy': { name: '院子聊天（旧版）', url: 'yard-chat-editor.html', old: true, desc: '旧版院子聊天工作台' },
     current: { name: '当前开发', url: 'current.html', desc: '正在开发、等你确认的东西' },
+    'terrain-exhibit': { name: '地形展览室', url: 'terrain-exhibit.html', desc: '逐场查看地形校样、实装进度，选择副本和底盘试驾' },
     armory: { name: '装备造型选稿', url: 'armory.html', desc: '十件装备，各五稿。看剪影、实车与材质，挑选机械结构。' },
     candidates: { name: '模块造型 · 全部进度', url: 'module-candidates.html', desc: '全部模块的定稿、候选和占位' },
     spritesheet: { name: '精灵表', url: 'spritesheet.html', desc: '全部模块按材料排成表' },
@@ -174,6 +175,7 @@
     ] },
     { group: '视觉', items: [
       { id: 'current', name: '当前开发', path: 'open/current' },
+      { id: 'terrain-exhibit', name: '地形展览室', path: 'open/terrain-exhibit', tag: 'new' },
       { id: 'audio-compare', name: '音效与配乐试听', url: 'audio-compare.html' },
       { id: 'armory', name: '装备造型选稿', path: 'open/armory', tag: 'new' },
       { id: 'candidates', name: '模块造型 · 全部进度', path: 'open/candidates' },

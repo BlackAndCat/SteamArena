@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>地形展览室 · 蒸汽竞技场后台</title>
+  <link rel="stylesheet" href="terrain-exhibit.css">
+</head>
+<body data-yard-chat-editor>
+  <!-- 展览只读取本页的校样。试驾单独打开，保留当前展品和看片位置。 -->
+  <main>
+    <header>
+      <div><p class="edition">蒸汽竞技场　／　12 月 28 日夜间制作</p><h1>地形展览室</h1></div>
+      <div class="pager">
+        <button id="prev" aria-label="上一场" title="上一场（←）">←</button>
+        <span id="count"></span>
+        <button id="next" aria-label="下一场" title="下一场（→）">→</button>
+      </div>
+    </header>
+    <section class="exhibit" aria-label="当前展品">
+      <figure>
+        <div id="media"></div>
+        <figcaption><span id="caption"></span><a id="full" target="_blank" rel="noopener">看原幅 ↗</a></figcaption>
+      </figure>
+      <article>
+        <div class="name" aria-live="polite"><h2 id="title"></h2><span id="status"></span></div>
+        <p id="done"></p>
+        <div class="notes">
+          <p><b>已验证</b><span id="proof"></span></p>
+          <p><b>待收尾</b><span id="open"></span></p>
+        </div>
+        <div class="trial">
+          <label>试驾版本<select id="source"></select></label>
+          <div class="drive"><a id="track">履带试驾 ↗</a><a id="legs">四足试驾 ↗</a></div>
+          <div id="offline" hidden>
+            这个版本的服务未连上。可换版本，或在本机运行下方命令后重试。
+            <code id="command"></code><button id="retry">重新连接</button>
+          </div>
+        </div>
+      </article>
+    </section>
+    <nav id="rail" aria-label="选择地形"></nav>
+    <div class="guide">
+      <p>点缩略图或按 ← → 换场。试驾使用固定对手和种子 48，以 1 倍速开战。</p>
+      <p>画面取自当晚校样。四份副本各有改动，合测画面可能同时包含多份成果。选择「主仓」可对照当前游戏。</p>
+    </div>
+    <!-- 收尾顺序放在开发后台，不向战斗场景写入提示或检查标记。 -->
+    <details>
+      <summary>收尾顺序　P0 — P3</summary>
+      <ol>
+        <li><b>P0　合到同一版</b>四份副本已分别备份。以共同版本 3829e6e 为起点，按场地、车辆、破坏、画面逐项合入。先在海底隧道核对过闸、夹伤与水线，再验流冰河、断桥、首关开火和全战役。</li>
+        <li><b>P1　排除战斗阻断</b>复测巨塔上阶、钟桥停战、海底火箭射界、矿井左岸翻车。保留失败车型与种子，换边复打，检查能否接敌、开火并结算。</li>
+        <li><b>P2　场景逐张验收</b>核定矿井冷壳承重和水晶宫破板规则。复看配重桥、列车龙门、长城炮位与泥地辨识度，按实车 1 倍速和手机尺寸审图。</li>
+        <li><b>P3　测量后再优化</b>在同一版记录密集喷汽和远景的帧耗时，按瓶颈优化。最后复算高低侧胜率，再决定是否调整场地。</li>
+      </ol>
+    </details>
+  </main>
+  <script src="terrain-exhibit-data.js"></script>
+  <script src="terrain-exhibit.js"></script>
+</body>
+</html>
