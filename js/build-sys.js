@@ -263,6 +263,7 @@ if (SA.FreeArena) SA.BUILD_SYS += '+dev-free-arena'; // 本地自由赛使用临
 SA.BUILD_SYS += '+championship-flags'; // 冠军赛不再限时或按分裁决，首战和重赛共用终局规则。
 SA.BUILD_SYS += '+street-offers-armed'; // 街头赛只保留能进攻且符合当前解锁范围的对手。
 SA.BUILD_SYS += '+relief-trials'; // 长场标高、岩顶、三档掩体、卷扬门与开发自由赛试驾。
+SA.BUILD_SYS += '+terrain-catalog-tips'; // 正式地形目录登记与出战页可选地形提示字段。
 SA.BUILD_SYS += '+riverworks'; // 浅水、深潭、废钢、拒马与两岸实弹试车。
 SA.BUILD_SYS += '+coastal-works'; // 加入双槽工业危害、古墙和拍岸潮汐，预判与实弹同源受风
 SA.BUILD_SYS += '+terrain-damage'; // 分层弹坑、薄冰承重、管网与支撑垮塌共用实战地面。

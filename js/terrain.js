@@ -19,7 +19,7 @@ SA.Terrain = (() => {
   function arena(id, name, profile, materials, gaps = [], solids = []) {
     const half = (640 - 2 * g) / g;
     const shift = ([l, r, ...rest]) => [half + l, half + r, ...rest];
-    return { id, name: SA.TERRAINS[name].name,
+    return { id, name: SA.TERRAINS[id]?.name || SA.TERRAINS[name].name,
       profile: [[0, 0], ...profile.map(([x, h]) => [half + x, h]), [2 * half, 0]],
       materials: materials.map(shift), gaps: gaps.map(shift),
       solids: solids.map(piece => ({ ...piece, x: half + piece.x })) };

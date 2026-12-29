@@ -203,8 +203,13 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
 
   function freeCustomPoster(cfg, s, contender, render) {
     const h = SA.h;
-    const terrainOptions = SA.TERRAIN_ORDER.map(k => [k, SA.TERRAINS[k].name]);
-    if (!freeCfg.specialMode) for (const key of courses) terrainOptions.push([key, key]);
+    // 特殊玩法只显示可直接转换成该玩法目标的基础场地。正式长场在普通自由赛中使用原始图纸。
+    const terrainOptions = (SA.TERRAIN_FREE_ORDER || SA.TERRAIN_ORDER)
+      .filter(k => !freeCfg.specialMode || !Object.hasOwn(SA.TerrainFields, k))
+      .map(k => [k, SA.TERRAINS[k].name]);
+    if (!freeCfg.specialMode) for (const key of courses) {
+      if (!terrainOptions.some(([id]) => id === key)) terrainOptions.push([key, SA.TERRAINS[key]?.name || key]);
+    }
     const sel = (opts, curVal, onChange) => h('select', {
       class: 'free-sel',
       onchange: (ev) => { onChange(ev.target.value); render(); },
@@ -240,8 +245,10 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
         contender(cfg.v, true, cfg.rating, true)) : null,
       h('div', { class: 'free-preset-meta' },
         h('span', { class: 'free-chip' }, freeModeLabel(freeCfg.specialMode)),
-        terr ? h('span', { class: 'free-chip terr' }, `${terr.name} · ${terr.desc || ''}`) : null,
+        terr ? h('span', { class: 'free-chip terr' }, [terr.name, terr.desc].filter(Boolean).join(' · ')) : null,
         freeCfg.src === 'street' ? h('button', { type: 'button', class: 'btn small', onclick: () => { freeCfg.streetCar = null; render(); } }, SA.Config.text('camp_ui_2f07427ad654')) : null),
+      terr?.tip?.trim() ? h('div', { class: 'terrain-note', role: 'note' },
+        h('b', {}, terr.name), h('span', { class: 'muted' }, terr.tip.trim())) : null,
       h('div', { class: 'free-no-record' }, SA.Config.text('free_no_record')),
     ];
   }

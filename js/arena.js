@@ -652,6 +652,8 @@ SA.Arena = (() => {
           h('span', { class: 'free-chip' }, free.modeLabel(e.specialMode)),
           SA.TERRAINS[e.terrain] ? h('span', { class: 'free-chip terr' }, SA.TERRAINS[e.terrain].name) : null),
         e.blurb ? h('div', { class: 'free-preset-desc' }, e.blurb) : null,
+        SA.TERRAINS[e.terrain]?.tip?.trim() ? h('div', { class: 'terrain-note', role: 'note' },
+          h('b', {}, SA.TERRAINS[e.terrain].name), h('span', { class: 'muted' }, SA.TERRAINS[e.terrain].tip.trim())) : null,
         h('div', { class: 'free-no-record' }, SA.Config.text('free_no_record'))) : null,
       e.change ? h('button', { class: 'btn small', onclick: () => { e.change(); render(); } }, SA.Config.text('league_change')) : null,
     ];

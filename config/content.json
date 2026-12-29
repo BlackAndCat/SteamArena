@@ -2797,6 +2797,114 @@
       ],
       "dualHighland": true,
       "desc": "两座高地分别插旗，夺旗时可在高地之间推进。"
+    },
+    "salient": {
+      "name": "战壕与弹坑",
+      "tip": ""
+    },
+    "retort": {
+      "name": "工业废墟",
+      "tip": ""
+    },
+    "ford": {
+      "name": "涉水滩",
+      "tip": ""
+    },
+    "karst": {
+      "name": "溶洞",
+      "tip": ""
+    },
+    "escarpment": {
+      "name": "断崖",
+      "tip": ""
+    },
+    "channel": {
+      "name": "海底隧道",
+      "tip": ""
+    },
+    "parade": {
+      "name": "皇家大理石广场",
+      "tip": ""
+    },
+    "pithead": {
+      "name": "深渊矿井",
+      "tip": ""
+    },
+    "floe": {
+      "name": "流冰河",
+      "tip": ""
+    },
+    "cutwater": {
+      "name": "断桥水道",
+      "tip": ""
+    },
+    "pumphouse": {
+      "name": "泰晤士泵站",
+      "tip": ""
+    },
+    "clock": {
+      "name": "大本钟",
+      "tip": ""
+    },
+    "tower": {
+      "name": "伦敦巨塔",
+      "tip": ""
+    },
+    "crystal": {
+      "name": "水晶宫",
+      "tip": ""
+    },
+    "engine": {
+      "name": "差分机",
+      "tip": ""
+    },
+    "balance": {
+      "name": "配重铁桥",
+      "tip": ""
+    },
+    "artery": {
+      "name": "热力大动脉",
+      "tip": ""
+    },
+    "mooring": {
+      "name": "飞艇栈桥",
+      "tip": ""
+    },
+    "express": {
+      "name": "装甲火车",
+      "tip": ""
+    },
+    "dover": {
+      "name": "多佛白崖",
+      "tip": ""
+    },
+    "hoist": {
+      "name": "卷扬巨构",
+      "tip": ""
+    },
+    "railway": {
+      "name": "山地铁路",
+      "tip": ""
+    },
+    "hadrian": {
+      "name": "哈德良长城",
+      "tip": ""
+    },
+    "logging": {
+      "name": "林场",
+      "tip": ""
+    },
+    "foundry": {
+      "name": "裂解厂",
+      "tip": ""
+    },
+    "canal": {
+      "name": "冰渠",
+      "tip": ""
+    },
+    "marsh": {
+      "name": "涉水泥沼",
+      "tip": ""
     }
   },
   "TERRAIN_ORDER": [
@@ -2811,6 +2919,42 @@
     "snow",
     "bridge",
     "dual_highland"
+  ],
+  "TERRAIN_FREE_ORDER": [
+    "flat",
+    "crates",
+    "mud",
+    "hills",
+    "yard",
+    "mine",
+    "highland",
+    "tunnel",
+    "snow",
+    "bridge",
+    "dual_highland",
+    "salient",
+    "retort",
+    "ford",
+    "karst",
+    "escarpment",
+    "channel",
+    "parade",
+    "pithead",
+    "floe",
+    "cutwater",
+    "pumphouse",
+    "clock",
+    "tower",
+    "crystal",
+    "engine",
+    "balance",
+    "artery",
+    "mooring",
+    "express",
+    "dover",
+    "hoist",
+    "railway",
+    "hadrian"
   ],
   "CAMP_START": {
     "feat": [],

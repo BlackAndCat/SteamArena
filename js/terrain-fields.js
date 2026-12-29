@@ -5,7 +5,7 @@ SA.TerrainFields = (() => {
   // 长场两端的高台直接延伸到固定止挡。车头间距单独指定，按图纸原有的平段出生。
   // 岩床、铆接甲板和枕木都按硬地承重，只有明确标出的软沟使用其他地表。
   function traverse(id, name, gap, profile, solids = []) {
-    return { id, name: SA.TERRAINS[name].name, frontGap: gap * g, profile, solids,
+    return { id, name: SA.TERRAINS[id]?.name || SA.TERRAINS[name].name, frontGap: gap * g, profile, solids,
       relief: true, materials: [[-2, profile.at(-1)[0] + 2, 'stone']] };
   }
 
