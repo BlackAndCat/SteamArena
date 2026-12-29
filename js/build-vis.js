@@ -439,3 +439,4 @@ SA.BUILD_VIS += '+breach-ripples'; // 入水余波沿洞口收笔，气泡和回
 SA.BUILD_VIS += '+support-view'; // 木架按支脚、冰裂纹按承重块、受损支点按实际裂口随震屏选取。
 SA.BUILD_VIS += '+truss-frame'; // 桥梁和下弦接地点稳定后复用整桥像素，塌落与小数震屏逐跨绘制。
 SA.BUILD_VIS += '+terrain-long-29'; // 通管观景廊、铺地与前景、受击碎屑和分场环境声。
+SA.BUILD_VIS += '+terrain-rubble'; // 战壕残屋、工业断拱、崩坡和林场堆木，破坏碎片跟随实时地面。

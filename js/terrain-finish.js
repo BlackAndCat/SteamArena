@@ -733,5 +733,675 @@ SA.TerrainFinish = (() => {
     }
   }
 
-  return { jets, steam, iceEdge, iceHole, driftIce, loadCenter, cracks, splash, ripples, harbor, truss, block, masonry };
+
+  // 静态景物只保存表现贴片，不登记碰撞，也不调用规则随机数。
+  // 后层压低明暗差，前层永远裁在真实地面以下，弹坑扩大后不会留下悬空的假挡墙。
+  const sceneryFrames = new WeakMap();
+  const sceneryKinds = new Set(['salient', 'retort', 'spur', 'logging', 'ford', 'karst', 'escarpment']);
+  function scenery(g, ter, front = false) {
+    if (!sceneryKinds.has(ter.id) || !ter.at) return;
+    let state = sceneryFrames.get(ter);
+    if (!state) {
+      // 留住开场剖面供静态布景取景。后续凿坑仅更新裁剪，不重新生成整幅山壁或废墟。
+      const left = floor(ter.x0), right = Math.ceil(ter.x0 + ter.len), ground = [];
+      for (let x = left; x <= right; x++) ground.push(round(ter.at(x)));
+      const at = x => ground[max(0, min(ground.length - 1, round(x) - left))];
+      state = { left, right, at, tiles: [new Map(), new Map()] };
+      sceneryFrames.set(ter, state);
+    }
+    const m = g.getTransform?.(), width = 640;
+    // 镜头可能缩到很远，按横轴逆变换挑选缓存。旋转画布时保守保留整场。
+    const axis = m && m.a > 0 && !m.b && !m.c;
+    const l = axis ? max(state.left, -m.e / m.a) : state.left;
+    const r = axis ? min(state.right, (g.canvas.width - m.e) / m.a) : state.right;
+    const tiles = state.tiles[front ? 1 : 0];
+    for (let x = state.left + max(0, floor((l - state.left) / width)) * width; x < r; x += width) {
+      let tile = tiles.get(x);
+      if (!tile) {
+        const end = min(state.right, x + width), pad = 8;
+        let high = Infinity, low = -Infinity;
+        for (let u = x - pad; u <= end + pad; u += 4) {
+          high = min(high, state.at(u)); low = max(low, state.at(u));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = end - x + pad * 2; canvas.height = low - high + 456;
+        const y = high - 212, brush = pen(canvas.getContext('2d'));
+        brush.g.translate(pad - x, -y);
+        drawScenery(brush, ter, state.at, front, x - pad, end + pad);
+        tile = { canvas, x: x - pad, y, end: end + pad, bottom: y + canvas.height, revision: null };
+        tiles.set(x, tile);
+      }
+      if (front) {
+        const revision = ter.damage?.revision || 0;
+        if (tile.revision !== revision) {
+          // 每块只在地表变化时重取剖面，裁好的前景继续按整张贴片复用，平时不逐帧扫地面。
+          if (!tile.clipped) {
+            tile.clipped = document.createElement('canvas');
+            tile.clipped.width = tile.canvas.width; tile.clipped.height = tile.canvas.height;
+            tile.brush = tile.clipped.getContext('2d'); tile.brush.translate(-tile.x, -tile.y);
+          }
+          const b = tile.brush;
+          b.globalCompositeOperation = 'source-over';
+          b.clearRect(tile.x, tile.y, tile.canvas.width, tile.canvas.height);
+          b.drawImage(tile.canvas, tile.x, tile.y);
+          b.globalCompositeOperation = 'destination-in';
+          b.beginPath(); b.moveTo(tile.x, ter.at(tile.x) + 5);
+          for (let u = tile.x + 2; u < tile.end; u += 2) b.lineTo(u, ter.at(u) + 5);
+          b.lineTo(tile.end, ter.at(tile.end) + 5);
+          b.lineTo(tile.end, tile.bottom); b.lineTo(tile.x, tile.bottom); b.closePath(); b.fill();
+          tile.revision = revision;
+        }
+      }
+      // 两边的缓冲只用于烘焙斜梁和轮廓，合成时只取本块，避免重画相邻的半透明边。
+      const src = front ? tile.clipped : tile.canvas, span = min(state.right - x, width);
+      g.drawImage(src, x - tile.x, 0, span, src.height, x, tile.y, span, src.height);
+    }
+  }
+
+  // 构图使用少数不等距主簇；碎料从主簇向两侧衰减，不铺等距重复的小图案。
+  function drawScenery(a, ter, at, front, left, right) {
+    const { box, rod, g } = a, unit = 2 * SA.K.CELL;
+    const world = n => ter.x0 + n * unit;
+    const polygon = (points, color) => {
+      g.fillStyle = color; g.beginPath();
+      points.forEach(([x, y], i) => i ? g.lineTo(round(x), round(y)) : g.moveTo(round(x), round(y)));
+      g.closePath(); g.fill();
+    };
+    const near = (x, w) => x + w >= left && x - w <= right;
+    const timber = (x, y, X, Y, w, wet = false) => {
+      rod(x, y, X, Y, w, wet ? '#242c28' : '#302a24');
+      rod(x, y - 1, X, Y - 1, max(1, w - 3), wet ? '#434b38' : '#574635');
+      rod(x + 2, y - w / 3, X - 3, Y - w / 3, 1, wet ? '#636a4b' : '#79634a');
+    };
+    // 碎料压进地表，几块较大的断面带出材质，细屑只在簇心附近出现。
+    const debris = (center, radius, seed, wood = false) => {
+      if (!near(center, radius + 25)) return;
+      for (let i = 0; i < 29; i++) {
+        const v = sin(i * 13.17 + seed), k = cos(i * 7.31 + seed);
+        const x = center + v * radius * (0.38 + 0.62 * abs(k));
+        const y = at(x) + (front ? 9 + abs(k) * 35 : 1 - abs(k) * 7);
+        const w = 5 + (i % 5) * 3, h = 3 + i % 4;
+        if (wood && i % 3 === 0) timber(x, y, x + 19 + k * 26, y + v * 8, 4 + i % 3);
+        else {
+          polygon([[x, y + 2], [x + w * 0.3, y - h], [x + w, y], [x + w - 3, y + h]],
+            wood ? '#494532' : ter.id === 'karst' ? '#60605a' : '#574b3b');
+          rod(x + 2, y, x + w * 0.7, y - h + 2, 1, wood ? '#6c6546' : '#81745b');
+        }
+      }
+    };
+    // 民房、断炉和扭架分别保留自己的大轮廓。碎砖只聚在墙脚，不把整面残墙铺成透视网格。
+    const ruin = (n, w, h, dir, factory = false) => {
+      const x = world(n), y = at(x) + 12;
+      if (!near(x, w + 50)) return;
+      const dark = factory ? '#393632' : '#423b32';
+      const wall = factory ? '#725240' : '#79634b';
+      const light = factory ? '#9a6d4b' : '#a38b65';
+      // 洞口的背墙保持暗色，断窗下沿接一点天光；门框残边各不完整，不画成完好新房。
+      const opening = (X, Y, W, H, door = false) => {
+        polygon([[X, Y + 7], [X + 7, Y + 7], [X + 7, Y], [X + W - 9, Y],
+          [X + W - 9, Y + 4], [X + W, Y + 4], [X + W, Y + H], [X, Y + H]], dark);
+        box(X - 4, Y + 6, 4, H - 7, light);
+        box(X + 4, Y + H - 5, W - 4, 5, factory ? '#aa8052' : '#b39c72');
+        box(X + W - 5, Y + 11, 5, H - 21, '#544639');
+        if (!door) {
+          timber(X + W * 0.51, Y + 5, X + W * 0.43, Y + H - 9, 4);
+          rod(X + 7, Y + H - 10, X + W * 0.35, Y + H - 19, 2, '#8c795a');
+        }
+      };
+      // 只有局部剥落处露出砖层。短横缝和错开的竖断面留出大块有重量的墙皮。
+      const brickPatch = (X, Y, rows, cols) => {
+        for (let row = 0; row < rows; row++) for (let col = 0; col < cols - row % 2; col++) {
+          const u = X + col * 22 + row % 2 * 9, v = Y + row * 11;
+          box(u, v, 19, 8, (row + col) % 3 ? wall : light);
+          box(u, v + 8, 20, 2, dark);
+        }
+      };
+      if (!front) {
+        if (!factory && dir > 0) {
+          // 主屋是被炸去右半边的宽山墙，左侧仍留破屋檐，门洞和楼窗形成两级尺度。
+          polygon([[x - w * 0.49, at(x - w * 0.49) + 27], [x - w * 0.49, y - h * 0.58],
+            [x - w * 0.43, y - h * 0.58], [x - w * 0.43, y - h * 0.91],
+            [x - w * 0.30, y - h], [x - w * 0.17, y - h * 0.86],
+            [x - w * 0.13, y - h * 0.86], [x - w * 0.13, y - h * 0.74],
+            [x + w * 0.08, y - h * 0.74], [x + w * 0.08, y - h * 0.65],
+            [x + w * 0.17, y - h * 0.65], [x + w * 0.17, y - h * 0.39],
+            [x + w * 0.25, y - h * 0.39], [x + w * 0.25, y - h * 0.22],
+            [x + w * 0.42, y - h * 0.18], [x + w * 0.45, at(x + w * 0.45) + 30]], wall);
+          polygon([[x - w * 0.49, y - h * 0.58], [x - w * 0.43, y - h * 0.58],
+            [x - w * 0.43, y + 29], [x - w * 0.49, y + 29]], '#574939');
+          polygon([[x - w * 0.39, y - h * 0.79], [x - w * 0.23, y - h * 0.8],
+            [x - w * 0.19, y - h * 0.63], [x - w * 0.35, y - h * 0.58]], '#8a7658');
+          opening(x - w * 0.32, y - 109, 43, 108, true);
+          opening(x - w * 0.08, y - 127, 49, 64);
+          opening(x - w * 0.33, y - 170, 27, 34);
+          brickPatch(x - w * 0.43, y - 64, 4, 2);
+          brickPatch(x + w * 0.1, y - 57, 3, 2);
+          timber(x - w * 0.45, y - h * 0.93, x - w * 0.29, y - h - 1, 9);
+          timber(x - w * 0.29, y - h, x - w * 0.16, y - h * 0.86, 8);
+          // 断屋檐只有短短一截，斜梁由高处折入门旁砖堆，不再横拉过整条坡面。
+          timber(x + w * 0.03, y - h * 0.72, x + w * 0.12, y - 94, 11);
+          polygon([[x + w * 0.11, y - 98], [x + w * 0.15, y - 85],
+            [x + w * 0.12, y - 89], [x + w * 0.13, y - 80], [x + w * 0.1, y - 93]], '#9c8155');
+          // 中梁在半空折断，落下的一段偏向窗下，梁脚用集中的砖堆接住。
+          timber(x + w * 0.19, y - 54, x + w * 0.3, at(x + w * 0.3) + 8, 10);
+          timber(x + w * 0.22, at(x + w * 0.22) + 2, x + w * 0.36, at(x + w * 0.36) + 12, 6);
+          rod(x - w * 0.15, y - h * 0.71, x - w * 0.13, y - 88, 3, dark);
+        } else if (!factory) {
+          // 副屋只剩横向侧墙和一段短烟囱，右侧门洞被斜落的楼板割开，与主屋轮廓不同。
+          polygon([[x - w * 0.48, at(x - w * 0.48) + 25], [x - w * 0.48, y - h * 0.43],
+            [x - w * 0.34, y - h * 0.45], [x - w * 0.34, y - h * 0.65],
+            [x - w * 0.07, y - h * 0.65], [x - w * 0.07, y - h * 0.82],
+            [x + w * 0.03, y - h * 0.82], [x + w * 0.03, y - h],
+            [x + w * 0.17, y - h], [x + w * 0.17, y - h * 0.55],
+            [x + w * 0.4, y - h * 0.37], [x + w * 0.47, at(x + w * 0.47) + 28]], '#695743');
+          opening(x - w * 0.21, y - 68, 42, 65, true);
+          opening(x + w * 0.16, y - 45, 29, 39);
+          // 侧墙断口露出厚度，窗边砖头错开，不再只有一片单色剪影。
+          polygon([[x + w * 0.17, y - h * 0.55], [x + w * 0.23, y - h * 0.5],
+            [x + w * 0.23, y - 48], [x + w * 0.17, y - 51]], '#4e4437');
+          box(x + w * 0.15, y - 49, 13, 5, '#a28a64');
+          box(x + w * 0.26, y - 44, 10, 6, '#8b7452');
+          timber(x + w * 0.18, y - 42, x + w * 0.24, y - 16, 3);
+          brickPatch(x - w * 0.46, y - 42, 3, 2);
+          brickPatch(x + w * 0.06, y - h + 4, 2, 1);
+          timber(x - w * 0.33, y - h * 0.65, x - w * 0.54, at(x - w * 0.54) + 5, 9);
+          timber(x - w * 0.1, y - 42, x + w * 0.31, at(x + w * 0.31) + 10, 7);
+        } else if (dir > 0) {
+          // 近处炉房炸掉屋顶，留下半截厚炉墙与黑炉膛。右侧压塌的烟道只露出弯折的一段。
+          polygon([[x - w * 0.47, at(x - w * 0.47) + 31], [x - w * 0.47, y - h * 0.68],
+            [x - w * 0.4, y - h * 0.68], [x - w * 0.4, y - h * 0.9],
+            [x - w * 0.31, y - h * 0.9], [x - w * 0.31, y - h],
+            [x - w * 0.19, y - h], [x - w * 0.19, y - h * 0.83],
+            [x + w * 0.01, y - h * 0.83], [x + w * 0.01, y - h * 0.7],
+            [x + w * 0.12, y - h * 0.7], [x + w * 0.12, y - h * 0.42],
+            [x + w * 0.23, y - h * 0.42], [x + w * 0.31, at(x + w * 0.31) + 26]], wall);
+          polygon([[x - w * 0.43, y - h * 0.61], [x - w * 0.36, y - h * 0.73],
+            [x - w * 0.28, y - h * 0.76], [x - w * 0.16, y - h * 0.62],
+            [x - w * 0.16, y + 11], [x - w * 0.43, y + 11]], '#302f2b');
+          polygon([[x - w * 0.39, y - 25], [x - w * 0.23, y - 39],
+            [x - w * 0.17, y + 5], [x - w * 0.4, y + 9]], '#94744c');
+          // 残券逐块转折，右半边已经掉落，没有完整而规则的拱廊。
+          for (let i = 0; i < 7; i++) {
+            const angle = 3.12 + i * 0.31;
+            const X = x - w * 0.29 + cos(angle) * 58, Y = y - 44 + sin(angle) * 77;
+            box(X - 6, Y - 5, 16, 10, i % 2 ? '#a27751' : '#895c42');
+            box(X - 5, Y - 5, 14, 2, '#b18b5b');
+          }
+          brickPatch(x - w * 0.45, y - h * 0.86, 3, 2);
+          brickPatch(x - 5, y - 62, 4, 2);
+          rod(x + w * 0.03, y - 114, x + w * 0.31, at(x + w * 0.31) - 4, 26, '#373a35');
+          rod(x + w * 0.04, y - 117, x + w * 0.31, at(x + w * 0.31) - 8, 17, '#66675a');
+          rod(x + w * 0.07, y - 112, x + w * 0.3, at(x + w * 0.3) - 8, 3, '#97917a');
+          for (let i = 0; i < 3; i++) {
+            const u = i / 3, X = x + w * (0.08 + u * 0.22), Y = y - 99 + u * 88;
+            rod(X - 8, Y + 6, X + 12, Y - 7, 4, '#41433b');
+          }
+        } else {
+          // 东端炉房只剩矮砖脚与扭断钢桁架，空三角和短立柱打破另一侧厚墙的重复感。
+          polygon([[x - w * 0.49, at(x - w * 0.49) + 27], [x - w * 0.49, y - 31],
+            [x - w * 0.33, y - 31], [x - w * 0.33, y - 52], [x - w * 0.12, y - 52],
+            [x - w * 0.12, y - 28], [x + w * 0.31, y - 21],
+            [x + w * 0.48, at(x + w * 0.48) + 25]], wall);
+          brickPatch(x - w * 0.46, y - 28, 3, 3);
+          rod(x - w * 0.34, y - 28, x - w * 0.19, y - h, 10, '#373d37');
+          rod(x - w * 0.19, y - h, x + w * 0.39, at(x + w * 0.39) + 7, 10, '#4e5449');
+          rod(x - w * 0.25, y - h + 18, x + w * 0.42, at(x + w * 0.42) + 20, 7, '#3b4039');
+          rod(x - w * 0.18, y - h + 2, x + w * 0.38, at(x + w * 0.38) + 5, 2, '#8c8b70');
+          for (const [u, v] of [[0.08, 0.3], [0.34, 0.56], [0.6, 0.81]]) {
+            rod(x - w * 0.22 + w * u * 0.64, y - h + 18 + u * h,
+              x - w * 0.19 + w * v * 0.61, y - h + v * h, 3, '#74725c');
+          }
+          rod(x + w * 0.22, y - 24, x + w * 0.23, y - 73, 8, '#4a4b40');
+        }
+      }
+      // 墙脚大块优先于细屑，随实际坡面沉到土里；前层只留短断梁，避免贯穿山体的长横条。
+      const foot = x + (factory ? 0.08 : 0.17) * w;
+      if (factory) debris(foot, w * 0.49, n);
+      else {
+        debris(x + w * 0.28, w * 0.19, n);
+        debris(x - w * 0.14, w * 0.13, n + 3);
+      }
+      for (let i = 0; i < 8; i++) {
+        const X = factory ? foot + sin(i * 7.8 + n) * w * 0.4 :
+          x + (i < 5 ? 0.28 + sin(i * 7.8 + n) * 0.14 : -0.14 + sin(i * 7.8 + n) * 0.09) * w;
+        const Y = at(X) + (front ? 13 : 2);
+        const W = 12 + i % 3 * 6, H = 7 + i % 4 * 3;
+        polygon([[X - W / 2, Y + H], [X - W / 2, Y - 2], [X + 2, Y - H],
+          [X + W / 2, Y - H + 3], [X + W / 2, Y + H]], factory ? '#654b3a' : '#68563f');
+        rod(X - W / 2 + 2, Y - 2, X + 2, Y - H + 1, 2, light);
+      }
+      if (front) {
+        timber(x + w * 0.13, at(x + w * 0.13) + 12,
+          x + w * 0.36, at(x + w * 0.36) + 26, 9);
+        timber(x - w * 0.18, at(x - w * 0.18) + 19,
+          x - w * 0.06, at(x - w * 0.06) + 34, 6);
+      }
+    };
+
+    if (ter.id === 'salient') {
+      ruin(19.3, 440, 204, 1); ruin(39.4, 264, 121, -1);
+      // 半埋的屋梁从坑沿倒向土脊，只露出上半截，地下暗面接回同一处断层。
+      const x = world(22.95), X = world(24.7);
+      if (near((x + X) / 2, 67)) {
+        timber(x, at(x) + (front ? 14 : 2), X, at(X) + (front ? 28 : -6), front ? 12 : 10);
+        if (!front) timber(x + 28, at(x + 28) + 1, x + 42, at(x + 42) - 11, 4);
+      }
+    } else if (ter.id === 'retort') {
+      // 两个主簇分别靠西槽前缘与东端炉房，中央闸门、双喷口和风箱留空。
+      ruin(14.2, 394, 192, 1, true); ruin(46.7, 286, 124, -1, true);
+    } else if (ter.id === 'spur' || ter.id === 'karst' || ter.id === 'escarpment') {
+      const spur = ter.id === 'spur', cave = ter.id === 'karst';
+      // 取图纸上的落石源，清障后坡脚的崩落带与剖面仍留在原地。
+      const rocks = ter.id === 'escarpment' && ter.def.solids.filter(p => p.strikeOnly);
+      // 风蚀岩塔立在远处的坡肩，塔顶和台地断口相接。前方的实车、碎石与炮口仍有自己的明暗轮廓。
+      if (spur && !front) {
+        for (const [n, r, h, tilt] of [[12.7, 91, 70, 0.24], [14.05, 66, 147, -0.16], [17.05, 74, 38, 0.23]]) {
+          const x = world(n), y = at(x);
+          if (!near(x, r + 44)) continue;
+          for (let j = 0; j < h + r * 0.6; j++) {
+            const t = j / h, u = x + j * tilt, seam = 3 * sin(j * 0.13 + n) + 2 * sin(j * 0.04);
+            const w = r * (0.29 + 0.19 * t + max(0, t - 0.54) * 0.81 + (j < h * 0.14 ? 0.07 : 0));
+            // 主柱一边削肩、一边留突出的岩檐，顶部和腰部不再左右镜像。
+            const main = n === 14.05, shoulder = main && t > 0.26 && t < 0.47 ? 8 : 0;
+            const l = round(u - w * (main && t < 0.58 ? 0.7 : 1) + seam + max(0, 11 - j) + shoulder);
+            const end = round(u + w * (main && t < 0.23 ? 1.2 : main && t < 0.65 ? 0.7 : 1) + sin(j * 0.23) * 2 - max(0, 6 - j));
+            const v = y - h + j, lit = j < 3 || abs(j - h * (0.26 + 0.14 * sin(n))) < 1;
+            box(l, v, end - l, 1, lit ? '#c39972' : '#745952');
+            box(l, v, round(w * 0.7 + seam), 1, lit ? '#e4b77e' : j < h * 0.12 ? '#ae8563' : '#a47b5a');
+            if (w > 12) box(u - w * 0.21, v, w * 0.57 + 2 * cos(j * 0.32), 1, sin(j * 0.09 + n) + sin(j * 0.23) > 1.62 ? '#75534a' : '#8c6855');
+          }
+        }
+        // 东侧沿用风蚀柱的厚岩块画法：顶面平钝崩缺，腰部偏蚀，两侧厚度不同，不用大三角纸片。
+        for (const [n, radius, h, lean] of [[27.62, 91, 51, -0.12], [29.45, 69, 98, 0.16],
+          [31.15, 93, 62, -0.08], [33.6, 61, 28, 0.21]]) {
+          const x = world(n), y = at(x) + 12;
+          if (!near(x, radius + 36)) continue;
+          for (let j = 0; j < h + 34; j++) {
+            const t = j / h, center = x + j * lean;
+            const foot = max(0, t - 0.64) * radius * 0.63;
+            const base = radius * (0.37 + t * 0.13);
+            const erode = 3 * sin(j * 0.18 + n) + 2 * sin(j * 0.53 + n * 2);
+            const notch = t > 0.23 && t < 0.43 ? 9 : 0;
+            const l = round(center - base * 0.71 - foot + erode + notch + max(0, 6 - j));
+            const r = round(center + base + foot * 0.6 + 2 * sin(j * 0.11) - max(0, 4 - j));
+            const Y = y - h + j, light = round(center - base * 0.08 + erode * 0.5);
+            box(l, Y, r - l, 1, '#72584b');
+            box(l, Y, max(1, light - l), 1, j < 4 ? '#b08d65' : '#997451');
+            box(light, Y, max(1, r - light - 4), 1, '#82624f');
+            if (j > h * 0.13 && j < h * 0.75) box(light + 2 + round(sin(j * 0.07) * 3), Y, 3, 1, '#57453c');
+            // 裂缝只横断局部暗面，各块错开标高，不能连成连续的亮色梯级。
+            if (abs(j - h * (0.33 + 0.12 * sin(n))) < 1 || abs(j - h * 0.79) < 1)
+              box(light + 4, Y, max(1, (r - light) * 0.72), 1, '#5f493e');
+          }
+        }
+
+      }
+      if (!front && !spur && !cave) {
+        // 右硬岩前后只叠低矮断石，露出的高度远低于硬核，不能把真实靶面藏进假掩体。
+        for (const [n, w, h] of [[54.1, 39, 23], [55.98, 27, 13]]) {
+          const x = world(n), y = at(x) + 4;
+          if (!near(x, w + 10)) continue;
+          polygon([[x - w, at(x - w) + 8], [x - w * 0.52, y - h * 0.7],
+            [x + w * 0.13, y - h], [x + w * 0.6, y - h * 0.56], [x + w, at(x + w) + 11]], '#665348');
+          rod(x - w * 0.49, y - h * 0.7, x + w * 0.13, y - h, 2, '#ad8a63');
+          rod(x + w * 0.1, y - h + 3, x + w * 0.3, y + 3, 2, '#433832');
+        }
+      }
+      if (!front && cave) {
+        // 西侧石喉外只有这一处坍塌坡，粗块挤在暗石帘脚下，向坑底变细；东侧高厅继续留空。
+        const x = world(16.1), y = at(x) + 10;
+        if (near(x, 184)) {
+          polygon([[x - 164, at(x - 164) + 18], [x - 121, y - 28], [x - 98, y - 71],
+            [x - 73, y - 91], [x - 48, y - 84], [x - 29, y - 50],
+            [x + 47, y - 17], [x + 173, at(x + 173) + 16]], '#2d4650');
+          polygon([[x - 121, y - 28], [x - 98, y - 71], [x - 73, y - 91],
+            [x - 69, y - 38], [x - 14, y + 8]], '#47636a');
+          rod(x - 72, y - 84, x - 59, y - 21, 3, '#213842');
+          rod(x - 100, y - 58, x - 94, y - 5, 2, '#617d7c');
+          for (let i = 0; i < 20; i++) {
+            const u = i / 19, X = x - 116 + u * 273 + 9 * sin(i * 4.2);
+            const W = (1 - u) * 20 + 4, Y = at(X) + 4, H = W * (0.45 + 0.2 * sin(i));
+            polygon([[X - W, Y + 5], [X - W * 0.6, Y - H * 0.72],
+              [X + W * 0.1, Y - H], [X + W, Y - H * 0.12], [X + W * 0.83, Y + 6]],
+              i % 3 ? '#39515a' : '#2b434e');
+            if (i < 13) rod(X - W * 0.58, Y - H * 0.7, X + W * 0.1, Y - H, 1, '#718682');
+          }
+        }
+      }
+      if (!front && !spur && !cave) {
+        // 两道硬核的碎落路径顺长坡向右延伸，近源大而密，远端只余小片，轮廓始终低于硬核。
+        for (const [n, length, width] of [[rocks[0].x, 443, 29], [rocks[1].x, 319, 23]]) {
+          const start = world(n) + 27;
+          if (!near(start + length / 2, length / 2 + 31)) continue;
+          for (let i = 0; i < 24; i++) {
+            const u = i / 23, X = start + length * u + sin(i * 5.6 + n) * 12;
+            if (i % 5 === 3 || u > 0.65 && i % 2) continue;
+            const W = width * (1 - u) ** 1.3 + 3, H = W * (0.35 + 0.3 * abs(sin(i * 2.1)));
+            const Y = at(X) + 5;
+            polygon([[X - W, Y + 7], [X - W * 0.71, Y - H * 0.62],
+              [X - W * 0.08, Y - H], [X + W * 0.61, Y - H * 0.57], [X + W, Y + 6]], '#625246');
+            rod(X - W * 0.69, Y - H * 0.6, X - W * 0.07, Y - H, 1, '#a08362');
+            if (i < 9) rod(X + W * 0.1, Y - H * 0.65, X + W * 0.25, Y + 3, 2, '#443b34');
+          }
+        }
+      }
+      if (!front) return;
+      // 以真实坡面逐列压入断续的岩脉。厚度向两端收敛，错台下层保留原有岩色与裂隙。
+      const colors = spur ? ['#402b2c', '#5d3b32', '#7d4934', '#a86843', '#cc9157']
+        : cave ? ['#1c2735', '#263a49', '#334c5b', '#436371', '#648886']
+        : ['#271e25', '#402a2e', '#593934', '#81503d', '#ab7756'];
+      const veins = spur ? [[16.2, 366, 81], [22.58, 202, 67], [29.2, 275, 108], [35.8, 124, 43]]
+        : cave ? [[14.9, 120, 34], [21.55, 82, 51], [32.4, 61, 19]]
+        : [[20.5, 224, 76], [38.6, 126, 91], [55.1, 193, 63], [63.7, 99, 36]];
+      for (const [n, r, depth] of veins) {
+        const x = world(n);
+        if (!near(x, r + 15)) continue;
+        for (let j = -r; j <= r; j++) {
+          const u = round(x + j), k = 1 - (j / r) ** 2, grain = sin(u * 0.24) + sin(u * 0.741);
+          const y = at(u) + 9 + round(4 * sin(u * 0.041) + grain + 8 * (1 - k));
+          const d = round(k * (depth * (0.64 + 0.2 * cos(u * 0.037) + 0.12 * sin(u * 0.067 + n)) + 2 * grain));
+          if (d < 3) continue;
+          box(u, y, 1, d, colors[1]);
+          box(u, y, 1, d * 0.58, colors[2]);
+          box(u, y + d * 0.68, 1, max(1, d * 0.08), colors[0]);
+          if (cos(u * 0.063 + n) + sin(u * 0.11) > -0.57) box(u, y, 1, d * 0.13, colors[3]);
+          if (k > 0.65 && grain > 0.43) box(u, y, 1, 2, colors[4]);
+        }
+        // 节理在层内折返，大小不一的崩片只沉在断层附近，不横穿整张剖面。
+        for (let j = 0; j < r / (cave ? 10 : 7); j++) {
+          if (j % 4 === 2) continue;
+          const u = x + r * 0.87 * sin(j * 7.51 + n), k = 1 - ((u - x) / r) ** 2;
+          const y = at(u) + 11 + k * depth * abs(cos(j * 6.7 + n)) * 0.45, w = min(r / 5, 4 + j % 7 * 3);
+          const h = 2 + k * w * 0.45, slope = sin(j + n) * 0.29;
+          if (cave || j % 3) {
+            // 断边有平段和缺角，大片暗底在簇间连通。洞底只留稀疏的扁崩片。
+            polygon([[u - w, y + 2], [u - w * 0.63, y - h * 0.49],
+              [u + w * 0.12, y - h * 0.58], [u + w * 0.29, y - h * 0.19],
+              [u + w, y + w * slope * 0.4], [u + w * 0.54, y + h * 0.39]], colors[j % 3]);
+            rod(u - w * 0.61, y - h * 0.48, u + w * 0.11, y - h * 0.57, 1, colors[j % 3 + 1]);
+          } else {
+            polygon([[u - w, y], [u, y - h], [u + w, y + w * slope], [u + w * 0.17, y + h]], colors[j % 3]);
+            rod(u - w + 1, y, u, y - h, 1, colors[j % 3 + 1]);
+          }
+        }
+      }
+      if (spur) {
+        // 斜沟切入山体剖面，开口宽窄和走向不一。沟底仍在真实地表下，不向天空画假裂口。
+        for (const [n, run, depth, width] of [[21.1, -71, 96, 14], [26.2, 47, 122, 20],
+          [30.25, 104, 108, 24], [33.35, 78, 69, 12]]) {
+          const x = world(n), y = at(x) + 13;
+          if (!near(x + run / 2, abs(run) + 35)) continue;
+          polygon([[x - width, y], [x + width * 0.25, y + 5], [x + run * 0.51, y + depth * 0.47],
+            [x + run + width * 0.39, y + depth], [x + run - width * 0.34, y + depth - 9],
+            [x + run * 0.31 - width, y + depth * 0.42]], '#3e3030');
+          rod(x - width + 3, y + 4, x + run * 0.31 - width + 3, y + depth * 0.42, 3, '#95603e');
+          // 沟内不再等步摆亮石，只在末端留一片半埋暗石，斜岩脉仍由周围连续地层承担。
+          const X = x + run + width * 0.42, Y = y + depth - 2;
+          polygon([[X - 17, Y + 4], [X - 11, Y - 5], [X + 2, Y - 7],
+            [X + 14, Y + 3], [X + 5, Y + 8]], '#513b32');
+        }
+      }
+      if (!spur && !cave) {
+        // 斜向崩落带在地表下接成断续的嵌岩，而非沿长坡等距摆一排石头。
+        for (const [n, length, depth] of [[22.15, 386, 59], [55.75, 287, 47]]) {
+          const start = world(n);
+          if (!near(start + length / 2, length / 2 + 25)) continue;
+          for (let i = 0; i < 16; i++) {
+            if (i % 5 === 2) continue;
+            const u = i / 15, X = start + length * u + 13 * sin(i * 5.7), Y = at(X) + 12 + depth * (0.23 + 0.5 * abs(sin(i * 2.8)));
+            const W = 27 * (1 - u) + 5;
+            polygon([[X - W, Y], [X - W * 0.63, Y - W * 0.42], [X + W * 0.09, Y - W * 0.49],
+              [X + W, Y + 3], [X + W * 0.27, Y + W * 0.53]], '#695044');
+            rod(X - W * 0.6, Y - W * 0.4, X + W * 0.08, Y - W * 0.47, 2, '#8a6750');
+          }
+        }
+      }
+      if (!spur && !cave) {
+        // 主断面沉在硬核底下，斜面一明一暗，前沿只在地表以下露出，不遮车辆与硬岩截面。
+        const x = world(rocks[1].x), y = at(x) + 8;
+        if (near(x, 93)) {
+          polygon([[x - 91, at(x - 91) + 9], [x - 46, y + 2], [x + 29, y + 11],
+            [x + 61, at(x + 61) + 29], [x + 8, y + 53], [x - 67, y + 35]], '#665042');
+          polygon([[x - 91, at(x - 91) + 9], [x - 46, y + 2], [x + 29, y + 11],
+            [x + 9, y + 20], [x - 57, y + 16]], '#9e7854');
+          rod(x - 45, y + 4, x - 27, y + 32, 3, '#44372f');
+          rod(x + 5, y + 15, x - 4, y + 42, 2, '#4e3c31');
+        }
+      }
+    } else if (ter.id === 'logging') {
+      // 粗根在根颈最厚，转折后逐渐埋进同色的土层，不再用均匀细线画地下根系。
+      for (const [n, dir, size] of [[10.94, 1, 1], [16.45, -1, 0.74]]) {
+        const x = world(n), y = at(x) + (front ? 9 : 1);
+        if (!near(x, 112)) continue;
+        if (front) {
+          polygon([[x - 15, y - 3], [x + 14, y - 3], [x + 21, y + 16],
+            [x + 9, y + 24], [x - 18, y + 17]], '#53452f');
+          for (const [side, reach, depth] of [[-1, 49, 21], [1, 42, 28], [dir, 24, 37]]) {
+            const X = x + side * reach * size, Y = y + depth * size;
+            polygon([[x + side * 4, y + 3], [x + side * 14, y + 7],
+              [X, Y], [X - side * 14, Y + 2], [x + side * 5, y + 17]], '#5b4a31');
+            polygon([[x + side * 7, y + 5], [x + side * 12, y + 7],
+              [X - side * 12, Y - 2], [X - side * 20, Y - 2]], '#786144');
+            // 尖端改成埋入土中的短暗面，不留发亮的箭头和长线。
+            polygon([[X - side * 17, Y - 3], [X + side * 5, Y + 1],
+              [X + side * 2, Y + 8], [X - side * 16, Y + 5]], '#4a3d2e');
+          }
+          box(x - 16, y + 19, 10, 4, '#4a3d2e');
+          box(x + 7, y + 22, 14, 5, '#4a3d2e');
+        } else {
+          // 根部保留圆钝的老皮瘤；右侧腐桩顶面低矮平钝，不做尖冠状锯齿。
+          a.oval(x, y + 2, 21 * size, 7 * size, '#4a422d');
+          if (n > 12) {
+            polygon([[x - 15, y + 3], [x - 13, y - 9], [x - 7, y - 12],
+              [x - 1, y - 10], [x + 8, y - 12], [x + 14, y - 6], [x + 17, y + 5]], '#51472f');
+            a.oval(x + 1, y - 8, 11, 4, '#857044');
+            a.oval(x + 1, y - 8, 6, 2, '#4c432f');
+            box(x - 10, y - 5, 3, 9, '#70603d');
+          }
+          // 矮蕨与灌草只在两侧根盘附近成簇，叶片从共同叶轴长出，路中不另铺草墙。
+          for (const [dx, height, lean] of [[-62, 12, -1], [-39, 17, 1], [47, 10, 1], [66, 14, -1]]) {
+            const X = x + dx * size, Y = at(X) + 2, H = height * size;
+            rod(X, Y, X + lean * 5, Y - H, 2, '#4b5635');
+            for (let j = 1; j < 4; j++) {
+              const v = j / 4, u = X + lean * v * 5, V = Y - H * v;
+              rod(u, V, u - (8 - j) * size, V - 2, 2, '#667044');
+              rod(u + 1, V - 2, u + (7 - j) * size, V - 5, 2, '#59653c');
+            }
+          }
+          timber(x - 26, at(x - 26) + 2, x - 41, at(x - 41) - 3, 3);
+          // 锯末只是一小撮色点，混在断枝周围，避免沿车道均匀撒满。
+          for (let i = 0; i < 17; i++) {
+            const X = x + sin(i * 7.9 + n) * 37, Y = at(X) + (i % 3 ? 1 : -1);
+            box(X, Y, i % 4 ? 2 : 4, 1, i % 3 ? '#938152' : '#6f6940');
+          }
+        }
+      }
+      if (!front) {
+        // 斜断木用深色底腹、粗皮脊和朝向一致的裂缝表现圆木厚度，右端露出椭圆年轮。
+        const x = world(11.55), y = at(x) + 4, X = x + 103, Y = at(x + 103) - 33;
+        if (near(x + 40, 120)) {
+          // 另一根半埋的横木托住翘起的一端。散枝被碾碎后，斜木仍有支点。
+          const base = at(X - 16);
+          timber(X - 27, base + 2, X + 8, base - 4, 14);
+          a.oval(X - 16, base - 7, 14, 13, '#3c3528');
+          a.oval(X - 16, base - 7, 10, 10, '#80663f');
+          a.oval(X - 16, base - 7, 6, 6, '#5c4930');
+          polygon([[x - 6, y - 7], [X - 6, Y - 14], [X + 5, Y + 9],
+            [x + 2, y + 12], [x - 6, y + 7]], '#332d24');
+          polygon([[x - 3, y - 7], [X - 7, Y - 12], [X + 2, Y + 2],
+            [x + 1, y + 6]], '#71543a');
+          for (let i = 0; i < 7; i++) {
+            const u = i / 7, v = Math.min(0.96, u + 0.17), dy = i % 3 * 4 - 5;
+            rod(x + 103 * u, y + (Y - y) * u + dy,
+              x + 103 * v, y + (Y - y) * v + dy - (i % 2 ? 1 : -1), 2,
+              i % 3 ? '#9b7548' : '#473a2b');
+          }
+          rod(x + 8, y + 6, X - 5, Y + 6, 3, '#44372a');
+          // 枝杈由主干的节疤长出，粗细递减，断头露一点浅木心。
+          a.oval(x + 42, y + (Y - y) * 0.4 - 2, 6, 4, '#4a3929');
+          timber(x + 42, y - 15, x + 50, y - 43, 8);
+          timber(x + 50, y - 42, x + 67, y - 52, 4);
+          box(x + 65, y - 54, 4, 3, '#a0804e');
+          timber(x + 18, y - 6, x + 12, y - 18, 4);
+          // 端面横向收窄、纵向展开，分层实色年轮保留像素轮廓，不用平板形三角断面。
+          a.oval(X, Y - 1, 8, 13, '#443524');
+          a.oval(X + 1, Y - 2, 6, 10, '#b18d55');
+          a.oval(X + 1, Y - 2, 4, 8, '#89643b');
+          a.oval(X + 1, Y - 2, 3, 6, '#b79a60');
+          a.oval(X + 1, Y - 2, 1, 3, '#785433');
+          rod(X - 2, Y + 3, X - 4, Y + 9, 1, '#5f452e');
+          polygon([[x + 80, at(x + 80) + 1], [x + 103, at(x + 103) - 5],
+            [x + 97, at(x + 97) + 3]], '#8b714a');
+        }
+      }
+      if (!front) {
+        // 斜木一侧的锯屑被拖成偏东的扇面，另一侧只有暗压痕，保留大片干净路面。
+        const x = world(12.15);
+        if (near(x, 131)) {
+          for (let i = 0; i < 49; i++) {
+            const u = (i % 17) / 16, X = x + u * 112 + 9 * sin(i * 6.3), Y = at(X) + 1 - abs(sin(i * 2.7)) * 3;
+            box(X, Y, i % 7 ? 2 : 5, 1, i % 3 ? '#8b7848' : '#ae9055');
+          }
+          for (const [dx, length] of [[-53, 25], [-30, 19], [79, 31], [109, 17]]) {
+            const X = x + dx, Y = at(X) + 1;
+            rod(X, Y, X + length, at(X + length) + 2, 2, '#4a5037');
+            rod(X + 4, Y - 1, X + 15, Y - 4, 1, '#697044');
+          }
+        }
+      }
+    } else if (ter.id === 'ford') {
+      // 西岸十二至十七格留一片被水流拉长的厚泥舌，东岸缩为小块，轮廓不作左右对称。
+      for (const [n, r, depth, wet] of [[12.24, 91, 33, true], [15.32, 158, 53, true],
+        [22.88, 112, 29, true], [36.85, 54, 13, false]]) {
+        const x = world(n);
+        if (!near(x, r + 30)) continue;
+        if (front) {
+          for (let j = -r; j <= r; j++) {
+            const X = x + j, v = j / r, k = max(0, 1 - v * v), Y = at(X) + 5;
+            const d = k * (depth + 9 * sin(X * 0.071 + n) + 5 * sin(X * 0.19)) * (v < 0 ? 0.77 : 1);
+            if (d < 2) continue;
+            box(X, Y, 1, d, wet ? '#3d3c30' : '#4a4033');
+            box(X, Y, 1, d * (0.54 + 0.1 * sin(X * 0.034)), wet ? '#545940' : '#655a44');
+            if (wet && sin(X * 0.13) + cos(X * 0.047) > 0.4) box(X, Y + 4, 1, 2, '#7b8460');
+            if (wet && sin(X * 0.063) > 0.5) box(X, Y + d * 0.58, 1, 2, '#687453');
+          }
+          // 短水痕依附泥面自身的起伏，只用微亮灰绿，避开真实水面最亮的水平线。
+          if (wet && n < 17) for (let i = 0; i < 7; i++) {
+            const X = x + sin(i * 7.3 + n) * r * 0.7, Y = at(X) + 9 + i % 3 * 5;
+            rod(X, Y, X + 9 + i % 3 * 7, Y + (i % 2 ? 1 : -1), 1, '#858968');
+          }
+          continue;
+        }
+        for (let j = 0; j < (n < 17 ? 3 : 1); j++) {
+          const u = x + sin(j * 12.08 + n) * r * 0.78;
+          for (let i = 0; i < 7; i++) {
+            const X = u + 11 * sin(j + 7.87 * i), Y = at(X) + 2;
+            const dx = i * 2 - 6, H = (wet ? 13 : 10) * (0.4 + abs(sin(i + n)));
+            rod(X, Y, X + dx, Y - H, 2, i % 2 ? '#4d5c38' : '#737346');
+            if (i % 3 === 0) rod(X + dx, Y - H + 1, X + dx + 7, Y - H - 1, 2, '#777447');
+          }
+        }
+      }
+      if (!front) {
+        // 主簇放在西岸入水前的干湿交界，露出水面的轮廓由短湿岸、根盘和倾倒枝干连成，不向槽心铺满。
+        const shore = world(12.45), water = at(world(13.3));
+        if (near(shore + 18, 137)) {
+          const l = world(11.72), r = world(13.16);
+          for (let X = round(l); X <= r; X++) {
+            const u = (X - l) / (r - l), height = max(0, sin(u * Math.PI)) * (7 + 3 * sin(X * 0.16));
+            const Y = at(X);
+            box(X, Y - height, 1, height + 7, '#48543d');
+            if (sin(X * 0.23) > 0.25) box(X, Y - height, 1, 2, '#79805a');
+          }
+          const y = at(shore) + 3;
+          // 根盘厚而偏斜，只有少数断根高出泥面；圆钝土团压住底端，避免画成整齐的齿冠。
+          polygon([[shore - 37, y + 6], [shore - 29, y - 6], [shore - 17, y - 11],
+            [shore - 11, y - 25], [shore - 2, y - 30], [shore + 6, y - 25],
+            [shore + 10, y - 15], [shore + 24, y - 6], [shore + 43, y + 7]], '#414b35');
+          polygon([[shore - 23, y - 4], [shore - 12, y - 17], [shore - 3, y - 22],
+            [shore + 3, y - 16], [shore + 14, y - 2], [shore + 26, y + 5]], '#6b6a48');
+          timber(shore - 7, y - 9, shore + 64, water - 7, 11, true);
+          timber(shore - 13, y - 6, shore - 25, y - 33, 6, true);
+          timber(shore - 24, y - 31, shore - 42, y - 40, 3, true);
+          timber(shore + 23, y - 5, shore + 40, y - 25, 4, true);
+          rod(shore - 8, y - 10, shore + 54, water - 10, 2, '#88815a');
+          a.oval(shore - 7, y - 10, 5, 7, '#958159');
+          a.oval(shore - 7, y - 10, 2, 4, '#58523a');
+          for (const [dx, h, lean] of [[-61, 14, 7], [-47, 23, 9], [28, 12, 12], [48, 17, 8]]) {
+            const X = shore + dx, Y = at(X) + 2;
+            for (let i = 0; i < 5; i++) {
+              const top = h * (0.55 + 0.39 * sin(i * 2.4 + dx));
+              rod(X + i * 2, Y, X + i * 2 + lean, Y - top, 2, i % 2 ? '#727648' : '#4f6040');
+            }
+          }
+          for (const [dx, w, h] of [[-50, 13, 8], [-34, 17, 11], [30, 11, 5]]) {
+            const X = shore + dx, Y = at(X) + 3;
+            polygon([[X - w, Y + 4], [X - w * 0.6, Y - h], [X + w * 0.2, Y - h - 2],
+              [X + w, Y], [X + w * 0.6, Y + 6]], '#5b6149');
+          }
+        }
+        // 西槽冲积砾滩只有一处宽密核心，向水中拖成长而低的尾巴；岛西湿泥与它遥相呼应。
+        for (const [n, span, count, wet] of [[14.15, 241, 47, true], [23.58, 127, 21, false]]) {
+          const x = world(n);
+          if (!near(x + span * 0.29, span * 0.81)) continue;
+          for (let i = 0; i < count; i++) {
+            const u = i / (count - 1), X = x - span * 0.42 + span * 1.23 * u + 13 * sin(i * 7.2);
+            if (u > 0.65 && i % 3) continue;
+            const W = (wet ? 16 : 10) * (1 - u * 0.76) + i % 3 * 2;
+            const Y = at(X) + 3, H = (wet ? 0.63 : 0.45) * W;
+            polygon([[X - W, Y + 4], [X - W * 0.63, Y - H * 0.7], [X + W * 0.1, Y - H],
+              [X + W * 0.91, Y - H * 0.21], [X + W, Y + 5]], i % 3 ? '#5b6450' : '#475344');
+            if (i % 2) rod(X - W * 0.6, Y - H * 0.68, X + W * 0.09, Y - H, 1, '#939476');
+          }
+          for (const [dx, length, rise] of [[-46, 103, 8], [14, 77, -6], [61, 66, 4]]) {
+            const X = x + dx, Y = at(X) + 3;
+            timber(X, Y, X + length, at(X + length) + rise, wet ? 10 : 7, true);
+            timber(X + 21, Y - 1, X + 34, Y - 17, 3, true);
+          }
+          for (let i = 0; i < (wet ? 8 : 4); i++) {
+            const X = x - 53 + i * 21 + 11 * sin(i * 4.1), Y = at(X) + 3;
+            for (let j = 0; j < 5; j++) {
+              const H = 8 + (j + i) % 4 * 4, lean = 5 + j * 2;
+              rod(X + j * 2, Y, X + j * 2 + lean, Y - H, 2, j % 2 ? '#657048' : '#4a5a3d');
+            }
+          }
+        }
+        // 长横木一端压入西岸，另一端半浸在十三点三格的实际水线，不横跨整段低洼地。
+        const x = world(12.65), X = world(16.5), y = at(world(13.3)) - 3;
+        if (near((x + X) / 2, (X - x) / 2 + 36)) {
+          timber(x, y - 1, X, y + 3, 13, true);
+          rod(x + 12, y - 4, X - 8, y, 2, '#7b7752');
+          rod(x + 41, y - 1, x + 61, y - 22, 5, '#454b36');
+          rod(x + 60, y - 21, x + 79, y - 28, 3, '#636545');
+          rod(X - 45, y + 1, X - 24, y - 12, 3, '#4a5039');
+          a.oval(X, y + 3, 4, 6, '#8d8156');
+          a.oval(X + 1, y + 3, 2, 4, '#575b3d');
+        }
+        // 两簇低石在泥舌上错开，东岸只留一小簇，所有石块都低于车轮上沿。
+        for (const [n, spread, count] of [[12.28, 31, 5], [16.28, 22, 4], [37.16, 19, 3]]) {
+          const x = world(n);
+          if (!near(x, spread + 19)) continue;
+          for (let i = 0; i < count; i++) {
+            const u = x + sin(i * 8.2 + n) * spread, v = at(u) + 3;
+            const w = 5 + i % 3 * 3, h = 4 + i % 2 * 4;
+            polygon([[u - w, v + 3], [u - w * 0.63, v - h * 0.63],
+              [u + w * 0.17, v - h], [u + w, v - 2], [u + w * 0.81, v + 4]], '#535a45');
+            rod(u - w * 0.6, v - h * 0.62, u + w * 0.16, v - h, 1, '#8a8b65');
+          }
+        }
+      }
+    }
+    // 不可挖的床岩在软土下露出一条带断面的硬层，表面的实体仍能被炮火打掉。
+    if (front) for (const bed of ter.def.beds || []) {
+      if (bed.kind !== 'bedrock') continue;
+      const l = world(bed.l), r = world(bed.r), blue = ter.id === 'karst';
+      for (let u = l; u < r; u++) {
+        const y = at(u) + 5, d = 8 + 12 * (1 - abs((u - l) * 2 / (r - l) - 1)) + sin(u * 0.32) * 3;
+        box(u, y, 1, d, blue ? '#44616b' : '#695644');
+        if (sin(u * 0.17) < 0.79) box(u, y, 1, 4, blue ? '#84a8a4' : '#a28a64');
+      }
+    }
+  }
+
+  return { scenery, jets, steam, iceEdge, iceHole, driftIce, loadCenter, cracks, splash, ripples, harbor, truss, block, masonry };
 })();

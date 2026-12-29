@@ -2,7 +2,7 @@
 // 视觉事件类型：part、text、particles、boom、ricochet、shatter、surrender-start、surrender。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2026-12-29-slope-plant';
+SA.RULES_VERSION = '2026-12-29-terrain-rubble';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -512,7 +512,8 @@ SA.Battle = (() => {
     const profile = SA.Terrain?.create(id, W / 2, GROUND);
     if (profile) {
       const ter = { ...profile, mud: [], crates: [], props: [], upper: [], ramps: [], roofs: [], rocks: [], flags: [] };
-      if (profile.def.relief) ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, isP, human: isHuman,
+      // 林场的树桩和原木也要接收弹着与轮压，仍沿用短场的边界和转角。
+      if (profile.def.relief || profile.def.id === 'logging') ter.works = SA.TerrainWorks.create(ter, { span, modBox, damage, kill, emit, isP, human: isHuman,
         boxTime, cornerTime, hullSweep, sweep, stationShot, targetVehicle });
       return mount(ter);
     }
@@ -1510,9 +1511,20 @@ SA.Battle = (() => {
     // 随机桥的旧货箱、岩石也占用桥孔。货箱原有的破坏和补给仍由 hitCrate 结算。
     for (const cover of ter.solids || ter.damage?.bed?.solids || []) {
       if (cover.dead) continue;
-      const { x0, x1, y0, y1 } = cover;
-      const t = boxTime(x, y, dx, dy, radius, x0, y0, x1, y1);
+      let { x0, x1, y0, y1 } = cover;
+      let t = boxTime(x, y, dx, dy, radius, x0, y0, x1, y1);
       if (!Number.isFinite(t) || (hit && t >= hit.t - CONTACT_EPS)) continue;
+      // 外框只供快速排除。削过的岩肩、断砖和劈茬按真实截面找第一处切点，弹着也落在这一面。
+      if (cover.faces) {
+        t = Infinity;
+        for (const f of cover.faces) {
+          const top = cover.y0 + f.top, bottom = cover.y0 + f.bottom;
+          const time = boxTime(x, y, dx, dy, radius, f.x0, top, f.x1, bottom);
+          if (time >= t) continue;
+          t = time; x0 = f.x0; x1 = f.x1; y0 = top; y1 = bottom;
+        }
+        if (!Number.isFinite(t) || (hit && t >= hit.t - CONTACT_EPS)) continue;
+      }
       const inside = !t && x > x0 + CONTACT_EPS && x < x1 - CONTACT_EPS && y > y0 + CONTACT_EPS && y < y1 - CONTACT_EPS;
       const crate = ter.damage?.bed ? ter.crates.indexOf(cover) : -1;
       const result = crate >= 0 ? { crate } : { cover };
@@ -3663,7 +3675,8 @@ SA.Battle = (() => {
       kill(s, SA.Config.text("battle_39f68a635696")); return;
     }
     // 已经预告的攻击锁定当时的世界坐标。对手开走后，不能再追着车修正这一轮。
-    const aimPt = isHuman(s) ? B.aim : o ? (s.heavyAim?.point || s.hookAim?.point || s.volleyAim?.main || aiAimPoint(s, o)) : null;
+    const aimPt = isHuman(s) ? B.aim : o ? (s.heavyAim?.point || s.hookAim?.point || s.volleyAim?.main ||
+      (!B.replayDriver && s.coverMove?.rock?.hp && s.coverMove.point) || aiAimPoint(s, o)) : null;
     // 机枪入门提示尚未完成时，对手主炮和副驾驶都等玩家首发，避免教学中受袭。
     // 商业赛的重火力车先展开、找射角。只延后对手第一次扣扳机，
     // 期间可以驾驶、瞄准和被拆炮，炮弹出膛后的威力及后续装填周期不变。
@@ -3781,10 +3794,16 @@ SA.Battle = (() => {
       if (!w.cell.prime) {
         const trigger = mine ? firing && (ready(w) || (isHuman(s) && w.m.chargeTime && !B.releaseOnly))
           : co && pt && Math.abs(want - cur) < T.AIM_TURN_THRESHOLD && (!w.m.range || heatJetReach(s, w, pt));
-        if (!trigger || !indirectReady(s, w, pt, dt)) continue;
+        if (!trigger) continue;
+        // 斜坡上的喷口可能够得到岩肩，够不到瞄准的岩心。只按实际转到的炮管试射，沿用出膛通道、
+        // 喷射距离和余水限制。车身还在晃动或炮口没压到石面时，保留瞄准，不提前耗掉这一发。
+        const rock = s.isAI && !w.m.indirect && !B.replayDriver && pt === s.coverMove?.point && s.coverMove?.rock;
+        if (rock) {
+          if (predict(s, o, w, barrel(s, w), 0, false).contact?.result.cover !== rock) continue;
+        } else if (!indirectReady(s, w, pt, dt)) continue;
         // 驾驶员、自动扳机和副驾驶都看当前真实炮管。手动射击与录制的外部指令可照常打墙。
         // 预告已经发出后，锁定点不再追车。对手引炮打墙也要完成这一轮动作和装填。
-        if (usesCoverAI() && !B.replayDriver && (!isHuman(s) || B.autoAim || co) && pt &&
+        if (!rock && usesCoverAI() && !B.replayDriver && (!isHuman(s) || B.autoAim || co) && pt &&
             !s.heavyAim && !s.hookAim && !s.volleyAim && !(royal && s.royalAim)) {
           const block = lineBlock(s, o, w, pt, barrel(s, w), aim);
           if (block && !block.result.cover?.tier) continue;
@@ -4040,6 +4059,38 @@ SA.Battle = (() => {
     return true;
   }
 
+  // 硬岩不能靠持续顶推清除。驶近时先试射岩肩，只有实际弹道先打中这块岩石才换炮。
+  // 过近压不下炮口时向后让出射角；照常转炮、装填和散热，清障后立刻交回原驾驶。
+  function clearRock(s, o, m, fwd, gap) {
+    const nose = frontEdge(s);
+    for (const p of B.ter.works.rocks) {
+      const x = (p.x0 + p.x1) / 2, distance = fwd * (x - nose);
+      if (!p.hp || distance < 0 || distance > Math.min(gap, 240)) continue;
+      let reach = 0;
+      for (const w of s.weapons.slice().sort((a, b) => !!a.m.indirect - !!b.m.indirect)) {
+        if (w.blocked || !alive(w.cell) || (!w.m.dmg && !w.m.quenchTime) || (w.m.tether && (s.tether || s.tactic === 'winch')) ||
+            (s.relayGun && s.relayGun !== w.key)) continue;
+        // 空水罐时蒸汽射程只有正常值的三成，先靠到实际喷得到岩壁的位置再找射角。
+        const range = w.m.range ? w.m.range * waterPower(s, w) : Infinity;
+        reach = Math.max(reach, range);
+        // 岩心用于压低炮管。短喷口的射程由试射最先碰到的岩面决定，不必穿过整块岩石。
+        for (const h of [0.32, 0.12, 0.65, 0.035]) {
+          const point = [x, p.y0 + (p.y1 - p.y0) * h], a = aimAngle(s, w, ...point);
+          if (w.m.indirect && (!a.reach || a.over || a.behind)) continue;
+          if (predict(s, o, w, a.a, 0, false).contact?.result.cover !== p) continue;
+          s.sel = m.group = w.cell.id;
+          s.retarget = Math.max(s.retarget, w.m.windup + 0.45);
+          m.point = point; m.dir = 0; m.rock = p;
+          return;
+        }
+      }
+      // 长履带在东坡需要退过坡折才能压下炮口。已进入清障范围时保持找角，不把车在坡中途交还冲锋。
+      if (reach && canDrive(s)) {
+        m.rock = p; m.dir = distance >= reach * 0.6 ? fwd : -fwd; m.point = null;
+      }
+    }
+  }
+
   // 只在实车上计算射线，约六帧复查一次。绕过遮挡后记下第一处射线畅通的车位，
   // 退守或拉距离时在这里收油，给履带与支撑脚留一点滑行余地。近身、躲弹及换炮另作判断。
   function passCover(s, o) {
@@ -4052,6 +4103,14 @@ SA.Battle = (() => {
     const car = o.index;
     if (!s.coverMove || s.coverMove.car !== car || s.coverMove.group !== s.sel) s.coverMove = { car, group: s.sel, next: 0 };
     const m = s.coverMove;
+    if (B.ter.works?.rocks?.length && !B.replayDriver) {
+      if (B.t >= m.next || m.rock?.hp === 0) {
+        if (m.rock) { m.rock = null; m.dir = null; m.key = null; m.next = 0; }
+        clearRock(s, o, m, fwd, gap);
+        if (m.rock) m.next = B.t + 0.095;
+      }
+      if (m.rock) { s.dir = m.dir; s.fireHeld = !!m.point; return; }
+    }
     if (B.t >= m.next) {
       m.next = B.t + 0.095;
       const stop = groupBlock(s, o, aiAimPoint(s, o));
@@ -5253,6 +5312,7 @@ SA.Battle = (() => {
     if (B.ter?.points) {
       for (const side of allies) if (side.support && side.pivX !== side.support.center) settle(side, 0);
       for (const side of enemies) if (side.support && side.pivX !== side.support.center) settle(side, 0);
+      B.ter.works?.crush();
     }
     arenaCorner(dt);
     fieldGear(dt);

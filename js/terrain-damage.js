@@ -54,7 +54,7 @@ SA.TerrainDamage = (() => {
   }
   function depthLimit(ter, x, skin, bed, layer) {
     if (panel(bed)) return bed === 'glass' ? 18 : 22;
-    if (fixedDeck(ter, x)) return 0;
+    if (bed === 'bedrock' || fixedDeck(ter, x)) return 0;
     if (layer === 'frozen') return 8;
     if (layer === 'deep') return 24;
     if (layer === 'rock' && ter.def.relief && bed !== 'steamMain') return 14;
@@ -75,6 +75,10 @@ SA.TerrainDamage = (() => {
     // 断桥梁根可能位于长直段中间。把梁根和河床边界单列，避免跨界插值把岸上或河底带低。
     for (const p of d.posts) if (p.kind === 'abutment') {
       edges.set(p.anchor, 0); edges.set(p.lip, 0);
+    }
+    // 裸岩两端直接固定在图纸边界，邻接软土被掏开后不把整段岩台带低。
+    for (const b of ter.def.beds || []) if (b.kind === 'bedrock') {
+      edges.set(ter.x0 + b.l * G, 0); edges.set(ter.x0 + b.r * G, 0);
     }
     // 流冰两岸交界按厚冰限深。让未穿的支点正好落在图纸边线上，冰洞半列宽也不能伸进厚冰。
     for (const b of ter.def.beds || []) if (b.kind === 'ice') {
@@ -125,7 +129,7 @@ SA.TerrainDamage = (() => {
     // 也不能从桥孔一侧掏空仍在承重的桥墩。掩体或墩脚倒下以后再放开这几列。
     for (const p of grid) {
       if (p === grid[0] || p === grid.at(-1) || ter.rocks.some(c => c.x0 <= p.x + 8 && c.x1 >= p.x - 8)) p.limit = 0;
-      p.footing = (ter.solids || ter.crates).find(c => !c.role && c.y1 >= p.base - 1 && c.x0 <= p.x + 8 && c.x1 >= p.x - 8);
+      p.footing = (ter.solids || ter.crates).find(c => !c.role && !c.loose && c.y1 >= p.base - 1 && c.x0 <= p.x + 8 && c.x1 >= p.x - 8);
       if (d.spans.length) p.pier = d.posts.find(q => q.kind === 'pier' && Math.abs(p.x - q.x) <= 15);
     }
     if (ter.points) {
@@ -262,7 +266,7 @@ SA.TerrainDamage = (() => {
     if (!ter.damage) return ter.def.rigidDeck ? 'bedrock' : undefined;
     if (plate) return plate.hp ? plate.kind : 'bedrock';
     // 钢轨、梁座和岩块按实物边界挡弹。限深为零的采样列托住地基，不把保护区扩到邻近半列。
-    if (fixedDeck(ter, x) || ter.rocks.some(c => x >= c.x0 && x <= c.x1)) return 'bedrock';
+    if (bedAt(ter, x) === 'bedrock' || fixedDeck(ter, x) || ter.rocks.some(c => x >= c.x0 && x <= c.x1)) return 'bedrock';
     if (outside(ter, x)) return ter.id === 'dover' ? 'marble' : ter.damage.bank || 'bedrock';
     // 只有受损区才从网格取破坏状态。未动的地面仍按实际弹着点分材质，首炮不能挪动远处的交界。
     const q = sample(ter.damage, x), p = q && (q.depth || q.rubble || q.char) ? q : null;
@@ -561,7 +565,8 @@ SA.TerrainDamage = (() => {
     // 此处只观察同簇最后一件是否已脱离地面。悬吊的配重、铁帘和丝网不计入基础。
     if (['railway', 'hoist', 'escarpment', 'hadrian'].includes(ter.id)) {
       const groups = new Map();
-      for (const c of ter.solids) if (!c.role && c.tier) {
+      // 崖上的孤石和松散岩屑不承受整段岩肩的重量。
+      for (const c of ter.solids) if (!c.role && c.tier && !c.loose && !c.strikeOnly) {
         if (!groups.has(c.key)) groups.set(c.key, []);
         groups.get(c.key).push(c);
       }

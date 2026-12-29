@@ -1118,10 +1118,106 @@ SA.TerrainArt = (() => {
     g.restore();
   }
 
+  // 横木一端留锯口与年轮，另一端保存长短不齐的劈茬。只在贴片首次生成时逐行刻树皮。
+  function logTile(rect, piece, w) {
+    const seed = Math.round(piece.x0), flip = piece.sawRight, h = piece.faces.length, radius = Math.ceil(h * 0.29);
+    for (let y = 0; y < h; y++) {
+      const t = y / (h - 1), strand = hash(seed, Math.floor(y / 2));
+      const l = Math.round(piece.faces[y].x0) - seed, r = w + seed - Math.round(piece.faces[y].x1);
+      const edge = flip ? r : l, bite = flip ? l : r;
+      const run = (x, n, col) => rect(flip ? w - x - n : x, y, n, 1, col);
+      run(edge, w - edge - bite, '#32231e');
+      if (!y || y === h - 1) continue;
+      run(edge + 1, w - edge - bite - 2, t > 0.73 ? '#533323' : strand > 0.56 ? '#8e5532' : '#703f28');
+      const end = radius * 2 - edge;
+      run(edge + 1, end - edge - 1, t < 0.55 ? '#e1ad66' : '#bb7c43');
+      run(end, 1, '#432a20');
+      if (y % 3 === 1) run(end + 1, Math.floor((w - end - bite - 3) * strand), t < 0.45 ? '#cb8b4a' : '#3c291f');
+      if (t > 0.2 && t < 0.8) {
+        const ring = Math.round(radius * 0.58 * Math.sqrt(1 - ((t - 0.5) / 0.3) ** 2));
+        for (const x of [radius - ring, radius + ring]) run(x, 1, '#95552e');
+      }
+      if (strand > 0.48) run(w - bite - 4, 3, '#e1ad66');
+    }
+  }
+
+  // 断块保留足够宽的受击面。岩层按节理分出亮面和背光面，废砖的灰缝在断边处错开。
+  function chunkTile(rect, piece, ter, w, h, cracks) {
+    const seed = Math.round(piece.x0), brick = piece.kind === 'brick';
+    const c = brick ? ['#382527', '#693831', '#a25137', '#ba6947', '#ecac70']
+      : ter.id === 'spur' ? ['#3b2826', '#6c4036', '#975839', '#b7784b', '#e5b574']
+      : ter.id === 'karst' ? ['#222331', '#383c4b', '#505864', '#758386', '#b0bfae']
+      : ['#272429', '#443d41', '#625b55', '#877d6c', '#c0b192'];
+    // 高砖墙的缺口按砖行退台；散砖只留两三层，不让沿路的砖堆排成一根根立柱。
+    if (brick) {
+      for (const [row, f] of piece.faces.entries()) {
+        const y = f.top, step = piece.loose ? 5 : 7;
+        const l = Math.round(f.x0) - seed, r = Math.round(f.x1) - seed;
+        rect(l, y, r - l, step, c[0]);
+        for (let u = l - (row % 2) * 6; u < r; u += 13) {
+          const x = Math.max(l + 1, u), end = Math.min(r - 1, u + 12);
+          if (end <= x) continue;
+          const tone = hash(u + seed, row);
+          rect(x, y + 1, end - x, step - 1, c[tone < 0.3 ? 1 : 2]);
+          rect(x, y + 1, end - x, 1, c[tone > 0.87 || !row ? 4 : 3]);
+          if (tone > 0.5) rect(x, y + 2, 1, step - 3, c[3]);
+        }
+      }
+      return;
+    }
+    // 石顶偏心，肩部按两道不同方向的节理削低；底部的暗色三角面把轮廓压入同一块地基。
+    const crown = 0.21 + hash(seed, 18) * 0.56, split = 0.33 + 0.26 * hash(seed, 4);
+    const lean = hash(seed, 27) > 0.5 ? 1 : -1;
+    for (const f of piece.faces) for (let x = Math.round(f.x0) - seed; x < Math.round(f.x1) - seed; x++) {
+      const u = x / (w - 1), d = Math.abs(u - crown) / (u < crown ? crown : 1 - crown);
+      const top = f.top, chip = hash(seed, Math.floor(x / 4)) * 0.05;
+      rect(x, top, 1, h - top, c[0]);
+      if (!x || x === w - 1) continue;
+      const lit = Math.round(h * (0.12 + d * 0.05 + chip));
+      for (let y = top + 1; y < h - 1; y++) {
+        const t = y / h, edge = split + lean * (0.22 * t + 0.025 * Math.sin(y * 0.38));
+        const seam = Math.abs(u - edge), base = t + 0.23 * d + 0.04 * Math.sin(8 * u);
+        let tone = u < edge ? 3 : u > edge + 0.21 ? 1 : 2;
+        if (base > 0.98) tone = Math.max(1, tone - 1);
+        if (y < top + lit) tone = u < edge + 0.17 ? 4 : 3;
+        if (seam < 1.1 / w && t > 0.15 && t < 0.82) tone = 1;
+        if (piece.strikeOnly) {
+          // 主节理在受击后张开，再沿岩肩和下半段分叉。只在岩体内部着色，不把裂痕画到天空里。
+          const gap = t - 0.42 - lean * (u - 0.2) * 0.31;
+          const fissure = u - 0.46 + 0.36 * gap - 0.055 * Math.sin(0.33 * y) - 0.025 * Math.sin(0.76 * y);
+          const seam = Math.abs(gap) * h < 1 + 0.34 * cracks && d < 0.87;
+          const branch = cracks && gap > -0.19 * cracks && gap < 0.14 * cracks && Math.abs(fissure) * w < 0.55 + cracks * 0.35;
+          const fork = cracks >= 2 && gap > 0.04 && gap < 0.13 * cracks && Math.abs(fissure - 1.24 * (gap - 0.05)) * w < 1;
+          if (seam || branch || fork) tone = 0;
+          else if (cracks && gap < 0 && Math.abs(gap) * h < 2 + 0.34 * cracks) tone = 4;
+        }
+        rect(x, y, 1, 1, c[tone]);
+      }
+    }
+  }
+
+  // 炸散或压碎的残片不再进入碰撞列表。弹坑、沉降或积水变化后，逐片回到当前地面。
+  function remnants(g, ter, left, right) {
+    if (!ter.works?.remnants?.length) return;
+    for (const p of ter.works.remnants) {
+      if (p.x0 > right + 12 || p.x1 < left - 12) continue;
+      const seed = Math.round(p.x0), wood = p.kind === 'trunk' || p.kind === 'log';
+      const count = Math.min(13, Math.ceil((p.x1 - p.x0) / 5) + 2);
+      for (let i = 0; i < count; i++) {
+        const x = Math.round(p.x0 - 7 + hash(seed, i) * (p.x1 - p.x0 + 14));
+        const y = Math.round(ter.at(x)), h = 2 + Math.floor(hash(i, seed) * (wood ? 2 : 5)), w = wood ? h * 4 : h + 2;
+        g.fillStyle = '#2b211f'; g.fillRect(x, y - h + 1, w, h);
+        g.fillStyle = wood ? '#a66b3e' : p.kind === 'brick' ? '#9d5940' : '#726962';
+        g.fillRect(x + 1, y - h, w - 2, h - 1);
+        g.fillStyle = wood ? '#e5ac65' : '#bba37c'; g.fillRect(x + 1, y - h, Math.ceil(w / 3), 1);
+      }
+    }
+  }
+
   // 挡弹物只在实心截面里落笔。砖墙与树干共用一像素边界，窗口和树冠之间没有额外的可疑轮廓。
   // 只缓存静态像素，车身掠过时的透明度、受击碎屑都在本帧的世界层处理。
   const solidTiles = new WeakMap();
-  function solidTile(piece, ter) {
+  function solidTile(piece, ter, cracks) {
     const c = document.createElement('canvas');
     const w = c.width = Math.max(1, Math.round(piece.x1) - Math.round(piece.x0));
     const h = c.height = Math.max(1, Math.round(piece.y1) - Math.round(piece.y0));
@@ -1133,6 +1229,13 @@ SA.TerrainArt = (() => {
       return c;
     }
     const rect = (x, y, a, b, col) => { g.fillStyle = col; g.fillRect(x, y, a, b); };
+    if (piece.faces) {
+      if (piece.kind === 'log') logTile(rect, piece, w);
+      else chunkTile(rect, piece, ter, w, h, cracks);
+      c.cracks = cracks;
+      solidTiles.set(piece, c);
+      return c;
+    }
     // 广场的灯柱、石栏和战壕麻袋依照同一实心轮廓生成。玻璃灯罩只在柱顶亮一小片，绝不另画射界。
     if (piece.kind === 'lamp' || piece.kind === 'rail' || piece.kind === 'bags') {
       if (piece.kind === 'lamp') {
@@ -1293,18 +1396,27 @@ SA.TerrainArt = (() => {
   function solid(g, ter, piece, cars) {
     // 铁丝空隙与机关的活动件在各自的世界层绘制，不能再铺一块实心砖墙。
     if (piece.role && piece.role !== 'gate') return;
-    const tile = solidTiles.get(piece) || solidTile(piece, ter);
+    // 硬岩只在第一次受击、低于六成、低于三成时重绘一次，其他障碍沿用静态缓存。
+    const cracks = !piece.strikeOnly || piece.hp === piece.max ? 0 : piece.hp < piece.max * 0.3 ? 3 : piece.hp < piece.max * 0.6 ? 2 : 1;
+    const cached = solidTiles.get(piece);
+    const tile = !cached || piece.strikeOnly && cached.cracks !== cracks ? solidTile(piece, ter, cracks) : cached;
     const x = Math.round(piece.x0), y = Math.round(piece.y0), w = tile.width, h = tile.height;
     if (!cars) {
       if (Math.abs(piece.y1 - ter.at((piece.x0 + piece.x1) / 2)) < 0.1) {
         groundRuns(ter, x - 4, x + w + 9, (l, r, top) => {
+          // 斜坡上的断块用暗面接至实际坡脚，防止下坡一端露出悬空细缝。
+          if (piece.tier && top > y + h && l < x + w && r > x) {
+            const a = Math.max(l, x), b = Math.min(r, x + w);
+            g.fillStyle = piece.kind === 'log' ? '#483223' : '#383033';
+            g.fillRect(a, y + h - 1, b - a, top - y - h + 1);
+          }
           g.fillStyle = '#221c1a77'; g.fillRect(l, top, r - l, 3);
           const a = Math.max(l, x - 1), b = Math.min(r, x + w + 3);
           if (a < b) { g.fillStyle = '#211b1bdd'; g.fillRect(a, top - 1, b - a, 2); }
         });
       }
       g.drawImage(tile, x, y);
-      if (piece.hp < piece.max * 0.78) {
+      if (!piece.strikeOnly && piece.hp < piece.max * 0.78) {
         const depth = Math.floor(h * (1 - piece.hp / piece.max));
         for (let i = 0; i < depth; i++) {
           const u = Math.floor(w / 2 + Math.sin(i * 0.27) * Math.min(w / 4, 4) - i % 3);
@@ -1453,5 +1565,5 @@ SA.TerrainArt = (() => {
     return { step, draw, rims };
   }
 
-  return { layer, crate, rubble, profileTiles, brokenDeck, roadTraces, solid, groundRuns, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
+  return { layer, crate, rubble, profileTiles, brokenDeck, roadTraces, solid, remnants, groundRuns, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
 })();

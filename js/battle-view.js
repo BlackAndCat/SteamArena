@@ -228,6 +228,26 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
+  // 碎块从障碍原来的高度分层飞出。车轮把低处的碎料往行驶方向带，炮击则让岩肩向两侧崩落。
+  // 木头沿纹理裂成长刺，整砖和硬岩保留较厚的暗面。全部复用表现粒子的预算、重力和落地回弹。
+  function scatterCover({ x, y, width, height, push, kind }, colors, wood) {
+    const stone = kind === 'basalt', high = height > 42;
+    const rows = Math.min(4, Math.max(1, Math.round(height / 21)));
+    const carry = clamp(push * 0.72, -90, 90);
+    for (let i = 0; i < rows; i++) {
+      const cols = Math.round(clamp(width / vr(15, 27), 2, 4));
+      if (high) vpart('smoke_billow', x + vr(-9, 9), y + (i + 0.5) * height / rows,
+        vr(-38, 38), -26, vr(0.36, 0.52), { r: vr(15, 27), dark: false });
+      for (let j = 0; j < cols; j++) {
+        const u = (j + vr(0.07, 0.93)) / cols - 0.5, v = (i + vr(0.13, 0.87)) / rows;
+        const w = Math.round(clamp(width / cols * vr(0.5, 1.24), 6, wood ? 26 : 21));
+        const h = Math.round(clamp(height / rows * vr(0.36, 1.07), 4, wood ? 6 : 23));
+        const vx = u * vr(120, 265) + carry + vr(-36, 36), vy = vr(-165, -38) + v * 31;
+        vpart('rubble', x + width * u, y + height * v, vx, vy, 0.93, { colors, w, h, wood, stone, angle: vr(-0.65, 0.65) });
+      }
+    }
+  }
+
   // 分级爆炸表现（tier 1=重击闪爆 2=模块直毁 3=锅炉殉爆/高爆重击 4=战车终结连爆）。
   // 纯视觉与屏幕反馈层：仅使用 vr() 表现随机数，绝不干涉战斗判定或规则随机序列。
   function blastFx(x, y, tier, opts = {}) {
@@ -1391,11 +1411,17 @@ SA.BattleView.create = function createBattleView(api) {
     if (type === 'terrain' && data.action !== 'whistle' && !(data.kind === 'water' && data.action === 'fall') && effectsOn()) {
       const { action, kind, x, y } = data;
       const rock = kind === 'basalt' || kind === 'brick' || kind === 'roman';
+      const wood = kind === 'log' || kind === 'trunk';
       const vent = action === 'steam';
       const tint = kind === 'rail' || kind === 'marble' || kind === 'chalk' ? ['#fff0ce', '#ddd6bd', '#baa88d']
+        : wood ? ['#75432b', '#c68a4a', '#ecc37c'] : kind === 'brick' ? ['#764637', '#ab6245', '#d39c68']
+        : rock && B.ter.id === 'karst' ? ['#242734', '#68767e', '#b0bfae']
         : rock ? ['#43383a', '#88776a', '#c7ab84'] : ['#262732', '#795439', '#db9b54'];
-      for (let i = 0; i < (action === 'loose' ? 5 : 14); i++)
-        vpart(vent ? 'steam' : 'debris', x + vr(-9, 9), y, vr(-107, 107), vr(-175, -16), vr(0.31, 0.8), vent ? undefined : tint[i % 3]);
+      const split = action === 'break' && data.width && (wood || rock);
+      if (split) scatterCover(data, tint, wood);
+      for (let i = 0; i < (action === 'loose' ? 5 : split ? 8 : 14); i++)
+        vpart(vent ? 'steam' : wood && i % 3 ? 'shard' : 'debris', x + vr(-9, 9),
+          y + (split ? vr(0, data.height) : 0), vr(-107, 107), vr(-175, -16), vr(0.31, 0.8), vent ? undefined : tint[i % 3]);
     }
     if (type === 'flatten' && effectsOn()) {
       const size = SA.fp(data.id), dir = data.p ? -1 : 1;
@@ -1774,6 +1800,8 @@ SA.BattleView.create = function createBattleView(api) {
         }
         feel.landscape?.structure?.(g, B.t, B.cam, shx, shy);
       }
+      // 墙后的残屋和坡岸倒木让实心路面自然遮掉下沿。短场林道也共用这一层。
+      SA.TerrainFinish.scenery(g, T);
       // 场外和转角展开段都接平路。只遍历镜头内的块，避免多次过弯后沿途补画。
       for (let x = T.x0 + Math.floor((start - T.x0) / 256) * 256; !T.def.openDeck && x < Math.min(T.x0, end); x += 256)
         g.drawImage(T.flatTile.c, x + T.flatTile.x, T.flatTile.y || 0);
@@ -1784,9 +1812,11 @@ SA.BattleView.create = function createBattleView(api) {
         const x = T.x0 + tile.x;
         if (x + tile.width > start && x < end) g.drawImage(tile.c, x, tile.y || 0);
       }
+      SA.TerrainFinish.scenery(g, T, true);
       // 普通路面受破口遮罩裁切。运煤斗本身由活动甲板绘制，必须在斗面完成后再落印。
       if (!T.def.openDeck && effectsOn()) feel.road?.draw(g, B.t);
       damageArt?.paint(g, T, cut, B.cam, effectsOn() ? B.t : 0, shx);
+      SA.TerrainArt.remnants(g, T, start, end);
       if (T.works) SA.TerrainMachinery.paint(g, T, B.cam, B.t, false, effectsOn());
       if (T.def.openDeck && effectsOn()) feel.road?.draw(g, B.t);
       for (const cover of T.solids) SA.TerrainArt.solid(g, T, cover);
@@ -3227,6 +3257,29 @@ SA.BattleView.create = function createBattleView(api) {
           g.fillStyle = k > 0.7 ? '#fff1ba' : colors[2]; g.fillRect(x - w, y - 2, w, 2);
         }
         g.globalAlpha = 1;
+        continue;
+      }
+      if (p.type === 'rubble') {
+        const { colors, w, h, wood, stone, angle } = p.col, bevel = wood ? 1 : Math.ceil(Math.min(w, h) * 0.16);
+        g.save(); g.translate(Math.round(p.x), Math.round(p.y)); g.rotate(angle);
+        g.translate(-Math.floor(w / 2), -Math.floor(h / 2));
+        g.globalAlpha = Math.min(1, k * 3);
+        if (stone) {
+          // 偏心断面随石片一起翻转，避免一整块山岩碎成同样大的方砖。
+          const ridge = Math.round(w * (p.spin / 32));
+          g.fillStyle = colors[0]; g.beginPath(); g.moveTo(0, h * 0.44); g.lineTo(ridge, 0);
+          g.lineTo(w, bevel); g.lineTo(w - 1, h * 0.68); g.lineTo(w * 0.57, h); g.lineTo(1, h - bevel); g.fill();
+          g.fillStyle = colors[1]; g.beginPath(); g.moveTo(1, h * 0.44); g.lineTo(ridge, 1); g.lineTo(w - 1, bevel);
+          g.lineTo(ridge + 1, h - 2); g.lineTo(2, h - bevel - 1); g.fill();
+          g.fillStyle = colors[2]; g.beginPath(); g.moveTo(1, h * 0.44); g.lineTo(ridge, 1); g.lineTo(w - 1, bevel);
+          g.lineTo(ridge, bevel + 1); g.fill();
+        } else {
+          g.fillStyle = colors[0]; g.fillRect(0, bevel, w, h - bevel); g.fillRect(bevel, 0, w - 2 * bevel, h);
+          g.fillStyle = colors[1]; g.fillRect(1, bevel, w - 2, h - bevel - 1); g.fillRect(bevel, 1, w - 2 * bevel, bevel);
+          g.fillStyle = colors[2]; g.fillRect(bevel, 1, w - 2 * bevel, wood ? 1 : 2);
+          if (wood) g.fillRect(w - 4, h - 2, 7, 1);
+        }
+        g.restore();
         continue;
       }
       if (p.type === 'soilChip') {
@@ -6072,14 +6125,19 @@ SA.BattleView.create = function createBattleView(api) {
           BA?.event('land', { x: p.x });
         }
       }
-      if (p.type === 'shard' && !B.trial?.originalView) {
+      if (p.type === 'rubble' || p.type === 'shard' && !B.trial?.originalView) {
         // 细片比整件更轻，首次触地后短弹两下再停稳。尚未落地时不在空中淡没。
         if (!p.down) {
           p.vy += 760 * dt;
-          const floor = groundAt(p.x) - 1;
+          const chunk = p.type === 'rubble';
+          if (chunk) p.col.angle += Math.sign(p.vx) * p.spin * 0.55 * dt;
+          const floor = groundAt(p.x) - (chunk ? p.col.h / 2 : 1);
           if (p.y >= floor && p.vy >= 0) {
             p.y = floor; p.vy *= -0.34; p.vx *= 0.5;
-            if (Math.abs(p.vy) < 36) { p.down = true; p.vx = p.vy = 0; }
+            if (Math.abs(p.vy) < 36) {
+              p.down = true; p.vx = p.vy = 0;
+              if (chunk) p.col.angle = 0;
+            }
           }
           p.life = Math.max(0.45, p.life);
         }

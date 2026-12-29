@@ -7,6 +7,48 @@ SA.TerrainWorks = (() => {
   const meets = (a, b, p) => a < p.x1 && b > p.x0;
   const durability = [0, 34, 96, 185];
 
+  // 缺角不挡弹。只在建场时展开一次实体轮廓，整件仍共用一份耐久和一个碰撞键。
+  // 横向是世界坐标，纵向取相对顶面的距离，受弹坑影响时整块会随地面下沉。
+  function rubbleFaces(p) {
+    const seed = Math.round(p.x0), w = Math.round(p.x1) - seed;
+    const h = Math.round(p.y1) - Math.round(p.y0), faces = [];
+    // 断边按图纸位置固定，不消耗开战、散布和驾驶的随机序列。
+    const sample = i => {
+      let n = (seed * 374761393 + i * 668265263) | 0;
+      n = Math.imul(n ^ (n >>> 13), 1274126177);
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+    };
+    const band = (l, top, r, bottom) => faces.push({ x0: l ? seed + l : p.x0, x1: r === w ? p.x1 : seed + r,
+      top, bottom: bottom >= h ? p.y1 - p.y0 : bottom });
+    if (p.kind === 'log') {
+      // 锯口略圆，劈茬每两行改变一次长度。
+      p.sawRight = sample(9) < 0.5;
+      for (let y = 0; y < h; y++) {
+        const t = y / (h - 1), arc = Math.sqrt(4 * t * (1 - t));
+        const edge = Math.round(Math.ceil(h * 0.29) * (1 - arc)), bite = Math.floor(sample(y >> 1) * w * 0.14);
+        band(p.sawRight ? bite : edge, y, w - (p.sawRight ? edge : bite), y + 1);
+      }
+    } else if (p.kind === 'brick') {
+      const flip = sample(41) > 0.5, step = p.loose ? 5 : 7;
+      for (let y = 0; y < h; y += step) {
+        const cut = Math.round(w * Math.max(0, 0.44 - y / h * 0.81) * (0.82 + 0.37 * sample(y / step)));
+        band(flip ? cut : 0, y, flip ? w : w - cut, y + step);
+      }
+    } else {
+      // 岩顶偏心，两肩斜率不同。等高的相邻列合在一起，射线只复查穿过外框的实体。
+      const crown = 0.21 + sample(18) * 0.56, lean = sample(27) > 0.5 ? 1 : -1;
+      for (let x = 0; x < w; x++) {
+        const u = x / (w - 1), d = Math.abs(u - crown) / (u < crown ? crown : 1 - crown);
+        const cut = d * (lean * (u - crown) < 0 ? 0.19 : 0.41) + Math.max(0, d - 0.69) * 0.65;
+        const top = Math.max(0, Math.floor((cut + sample(x >> 2) * 0.05 - 0.05) * h));
+        const last = faces.at(-1);
+        if (last?.top === top) last.x1 = x + 1 === w ? p.x1 : seed + x + 1;
+        else band(x, top, x + 1, h);
+      }
+    }
+    return faces;
+  }
+
   // 这里仅建本局的可变状态。此时开战初始化尚未完成，不能读取上局的时间、车辆或镜头。
   function create(ter, api) {
     const { def, solids, at } = ter, { span, modBox, damage, emit } = api;
@@ -39,7 +81,14 @@ SA.TerrainWorks = (() => {
     for (const [i, p] of solids.entries()) {
       const spec = def.solids[i];
       if (spec.tier) grade(p, spec.tier);
+      // 松动的砖木只剩一层断面，低位机枪也能很快扫开；整堵墙仍按原有分级承伤。
+      if (spec.loose) { p.loose = true; p.max = p.hp = 12; }
+      if (spec.strikeOnly) p.strikeOnly = true;
+      if (p.loose || p.strikeOnly || p.kind === 'brick' && (ter.id === 'salient' || ter.id === 'retort') ||
+          p.kind === 'basalt' && p.tier === 3 && (ter.id === 'karst' || ter.id === 'escarpment')) p.faces = rubbleFaces(p);
     }
+    // 只保留图纸里的散件引用，发射物和落石不会往这里追加。炮击和轮压共用同一份耐久。
+    const loose = solids.filter(p => p.loose), rocks = solids.filter(p => p.strikeOnly), remnants = [];
     const climate = SA.TerrainClimate.create(ter, api, { add, remove, exposed, hurt, blast, signal });
     const rigging = def.rigging && SA.TerrainRigging.create(ter, api, { hang, remove, exposed, hurt, climate, signal });
     // 拱顶以窗框为一跨，斜面拆成首尾相接的窄截面，共用同一扇窗的耐久与破口。
@@ -134,7 +183,7 @@ SA.TerrainWorks = (() => {
         }
       }
     }
-    function fracture(p, amount) {
+    function fracture(p, amount, push = 0) {
       if (!p.tier || p.hp <= 0) return;
       if (p.role === 'pane') {
         const a = panes[p.pane];
@@ -155,7 +204,13 @@ SA.TerrainWorks = (() => {
       p.hp = Math.max(0, p.hp - amount);
       if (p.hp) return;
       remove(p);
-      signal('break', mid(p), p.y0, p.kind, p.tier);
+      // 留下的碎片只供画面查询。每件已出列的图纸障碍至多记一次，不能再挡弹或承重。
+      if (loose.length && !p.role && p.key.startsWith('cover-')) {
+        remnants.push(p);
+        // 只报一次破坏事件。带上破坏前的截面和碾过时的车速，画面可以沿整块断面分散碎片。
+        emit('terrain', { action: 'break', x: mid(p), y: p.y0, kind: p.kind, force: p.tier,
+          width: p.x1 - p.x0, height: p.y1 - p.y0, push });
+      } else signal('break', mid(p), p.y0, p.kind, p.tier);
       const z = zones.findIndex(a => a.piece === p);
       if (z >= 0) zones.splice(z, 1);
     }
@@ -228,6 +283,8 @@ SA.TerrainWorks = (() => {
     }
     function impact(from, id, contact, hot = false, gun = SA.MODULES[id]) {
       const { x, y, result } = contact, p = result.cover, force = gun?.dmg || 0;
+      // 水束只冲蚀断崖的两块硬岩，三次直接命中冲开裂隙，不给水炮增加对车或整墙的伤害。
+      if (p?.strikeOnly && gun?.quenchTime) return fracture(p, 12);
       if (force <= 0 && !gun?.heatToEnemy) return;
       flood?.burst(x, y, gun, p);
       if (p?.rig != null) return rigging.hit(p, force || 1, from, now);
@@ -335,6 +392,51 @@ SA.TerrainWorks = (() => {
       if (clock) clock.step(cars, now, dt);
       rigging?.step(cars, now, dt);
     }
+    // 在本帧驱动、碰撞和贴地全部完成后检查。履带轮点相距八像素，脚掌按真实半宽落压，
+    // 车头、炮管或抬起的脚越过散件都不算。一次踩中一堆也只给底盘一次短促的阻力。
+    function crush() {
+      if (!loose.length) return;
+      for (const s of cars) {
+        if (s.dead || s.airDuration || s.airHeight > 0 || s.tip || !s.support?.points) continue;
+        let pressed = false;
+        for (const p of loose) {
+          if (!p.hp) continue;
+          for (const foot of s.support.points) {
+            if (!(foot.load > 0) || foot.air || foot.swing || foot.wait) continue;
+            const r = foot.spec?.r ?? 4;
+            if (!meets(foot.x - r, foot.x + r, p) || foot.y < p.y0 - 1 || foot.y > p.y1 + r + 1) continue;
+            fracture(p, p.hp, s.vx);
+            pressed = true;
+            break;
+          }
+        }
+        if (pressed) {
+          // 静止落脚只传递重量。车速越高，压过碎石引起的短暂瞄准晃动越明显。
+          s.jolt = Math.max(s.jolt, Math.min(0.12, Math.abs(s.vx) * 0.0015));
+          s.vx *= 0.9;
+        }
+      }
+    }
+    // 车头高低件各自探到相应的岩面。高位炮座可以越过缺角，缩在别的模块后方的撞角不能隔空破岩。
+    function rockContact(s, p, dx) {
+      let gap = Infinity, ram = Infinity;
+      SA.V.each(s.v, (cell, row, col) => {
+        if (!SA.V.alive(cell)) return;
+        const b = modBox(s, row, col, cell.id);
+        if (b.y0 >= p.y1 || b.y1 <= p.y0) return;
+        // 固定件的包围盒只旋转了中心，斜坡上还要算迎面一角的投影。铰接铲斗本身已有旋转包围盒。
+        const reach = s.frame?.bucket && cell.id === 'bucket' ? 0 : Math.abs(Math.sin(s.kw)) * (b.y1 - b.y0) / 2;
+        for (let i = 0; i < p.faces.length; i++) {
+          const f = p.faces[dx > 0 ? i : p.faces.length - i - 1];
+          if (b.y1 <= p.y0 + f.top) continue;
+          const d = Math.max(0, (dx > 0 ? f.x0 - b.x1 : b.x0 - f.x1) - reach);
+          gap = Math.min(gap, d);
+          if (s.rams && SA.modForVehicle(cell, s.v).ram) ram = Math.min(ram, d);
+          break;
+        }
+      });
+      return { gap, ram: ram <= gap + 1 && Number.isFinite(ram) };
+    }
     // 只在跨入一侧边缘时拦车。刚落在车身之上的碎石允许退出，不能生成永久困住车辆的夹缝。
     function move(s, target, dt) {
       if (s.pinned || s.anchorUntil > now) { s.vx = 0; return s.x; }
@@ -370,8 +472,14 @@ SA.TerrainWorks = (() => {
       }
       if (s.snag && (!s.snag.piece.hp || !meets(l, r, s.snag))) s.snag = null;
       for (const p of solids) {
-        if (p.dead || (p.role !== 'gate' && !p.footing && (!p.tier || p.role))) continue;
-        let edge = dx > 0 ? p.x0 - r : l - p.x1;
+        if (p.dead || p.loose || (p.role !== 'gate' && !p.footing && (!p.tier || p.role))) continue;
+        let edge = dx > 0 ? p.x0 - r : l - p.x1, ram = false;
+        if (p.strikeOnly && !s.tippedSpan) {
+          // 只限制朝岩体行驶的位移。即便炮座已经探入原外框，反向倒车也能立刻退出。
+          if ((mid(p) - s.pivX) * dx <= 0 || edge > Math.abs(dx) + SA.K.CELL + Math.abs(s.kw) * SA.K.ROWS * SA.K.CELL) continue;
+          const contact = rockContact(s, p, dx);
+          edge = contact.gap; ram = contact.ram;
+        }
         // 海底闸梁悬起时只拦实际抵梁的高件。闭闸还要封住平放车宽，取两者中更早的接触。
         if (p.role === 'gate' && flood) {
           if (!dx) continue;
@@ -405,6 +513,14 @@ SA.TerrainWorks = (() => {
         if (p.role === 'gate' && !flood) {
           const top = exposed(s, l, r);
           if (!top || top.y >= p.y1) continue;
+        } else if (p.strikeOnly) {
+          // 沿用撞墙的瞬时动能，不叠加持续油门。停在岩前的近战车要先倒出距离才能再撞。
+          const dir = api.isP(s) ? 1 : -1;
+          if (ram && dir * dx > 0) {
+            if (s.vx * dir > SA.K.BATTLE.RAM_SPEED_THRESHOLD) fracture(p, s.mass * 1.7 * 0.175 * Math.abs(s.vx));
+            if (!p.hp) { dx *= 0.58; s.vx *= 0.58; continue; }
+            s.rockRunUp = p;
+          }
         } else if (p.role !== 'gate') {
           // 撞击取进入瞬间的速度，后续只计持续顶推。同一帧不能对一列石柱重复结算整车动能。
           const first = !(p.touch > now);
@@ -430,8 +546,16 @@ SA.TerrainWorks = (() => {
       water.steer(s);
       if (clock) clock.steer(s, now);
       motion?.steer?.(s);
+      if (s.rockRunUp) {
+        const p = s.rockRunUp, forward = api.isP(s);
+        const gap = forward ? p.x0 - span(s)[1] : span(s)[0] - p.x1;
+        // 坡上平置车宽与撞角的真实投影有偏差。只要岩石还在车架前面，就允许从岩肩倒出助跑。
+        const behind = forward ? mid(p) <= s.pivX : mid(p) >= s.pivX;
+        if (!p.hp || !s.rams || gap >= 120 || behind || s.coverMove?.point) s.rockRunUp = null;
+        else s.dir = forward ? -1 : 1;
+      }
     }
-    return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, rigging, flood, stations, step, placeGate, move, impact, steer };
+    return { zones, falling, gates, scars, panes, remnants, rocks, water, climate, motion, stairs, clock, rigging, flood, stations, step, crush, placeGate, move, impact, steer };
   }
   return { create };
 })();

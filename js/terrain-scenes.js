@@ -265,50 +265,59 @@ SA.TerrainScenes = (() => {
         }
       }
       hills(326, 42, mix(mid, air, 0.19), 0.3);
+      // 观测站退到松林背后。按整数像素画完整建筑，一次缩印进雾层，避免斜镜筒逐帧漏点。
+      const site = sheet(572, 482);
+      site.g.translate(-770, 0);
       const copper = mix(P.water[0], air, 0.43), edge = mix(P.rust[3], air, 0.6);
-      near.taper(816, 1287, 302, 781, 1322, 330, shade);
-      near.box(794, 329, 514, 137, mid);
+      site.taper(816, 1287, 302, 781, 1322, 330, shade);
+      site.box(794, 329, 514, 137, mid);
       for (let x = 804; x < 1305; x += 16) {
-        near.oval(x, 344, 4, 5, shade);
-        near.box(x - 4, 344, 9, 21, shade);
-        near.box(x - 3, 346, 3, 15, trim);
+        site.oval(x, 344, 4, 5, shade);
+        site.box(x - 4, 344, 9, 21, shade);
+        site.box(x - 3, 346, 3, 15, trim);
       }
       for (const [x, y, r] of [[854, 286, 46], [1272, 277, 55], [1098, 239, 109]]) {
-        near.box(x - r, y, 2 * r + 1, 453 - y, mid);
-        near.box(x + r * 0.44, y, r * 0.56, 453 - y, shade);
+        site.box(x - r, y, 2 * r + 1, 453 - y, mid);
+        site.box(x + r * 0.44, y, r * 0.56, 453 - y, shade);
         for (let i = -3; i <= 3; i++) {
           const a = x + i * r * 0.26, w = r * 0.054;
-          near.oval(a, y + r * 0.35, w, w * 1.3, dark);
-          near.box(a - w, y + r * 0.35, 2 * w + 1, r * 0.27, dark);
-          near.box(a - w, y + r * 0.35, 2, r * 0.27, trim);
+          site.oval(a, y + r * 0.35, w, w * 1.3, dark);
+          site.box(a - w, y + r * 0.35, 2 * w + 1, r * 0.27, dark);
+          site.box(a - w, y + r * 0.35, 2, r * 0.27, trim);
         }
         // 各弧肋在天顶汇合，穹顶下沿由整圈走廊承托。小穹顶保持关闭。
         for (let j = 0; j <= r; j++) {
           const a = Math.sqrt(r * r - j * j), v = y - j;
-          near.box(x - a, v, 2 * a + 1, 1, copper);
-          near.box(x + a * 0.41, v, a * 0.59, 1, shade);
-          for (const f of [-0.88, -0.51, -0.03, 0.42, 0.84]) near.box(x + a * f, v, 2, 1, f < 0 ? trim : mid);
+          site.box(x - a, v, 2 * a + 1, 1, copper);
+          site.box(x + a * 0.41, v, a * 0.59, 1, shade);
+          for (const f of [-0.88, -0.51, -0.03, 0.42, 0.84]) site.box(x + a * f, v, 2, 1, f < 0 ? trim : mid);
         }
-        near.box(x - r - 5, y - 4, 2 * r + 11, 12, shade);
-        near.box(x - r - 6, y - 4, 2 * r + 13, 2, edge);
-        near.box(x - r - 2, y + 15, 2 * r + 5, 4, shade);
-        near.box(x - r, y + r * 0.69, 2 * r + 1, 3, shade);
-        for (let u = x - r; u < x + r; u += 10) near.box(u, y + 4, 4, 7, copper);
+        site.box(x - r - 5, y - 4, 2 * r + 11, 12, shade);
+        site.box(x - r - 6, y - 4, 2 * r + 13, 2, edge);
+        site.box(x - r - 2, y + 15, 2 * r + 5, 4, shade);
+        site.box(x - r, y + r * 0.69, 2 * r + 1, 3, shade);
+        for (let u = x - r; u < x + r; u += 10) site.box(u, y + 4, 4, 7, copper);
         if (r < 60) continue;
-        near.taper(x - 19, x - 4, y - r, x - r, x - r + 58, y - 8, dark);
-        near.oval(x - 55, y - 33, 26, 25, shade);
+        site.taper(x - 19, x - 4, y - r, x - r, x - r + 58, y - 8, dark);
+        site.oval(x - 55, y - 33, 26, 25, shade);
         // 反查每个像素在筒身上的轴向距离和横截面位置。相邻斜线逐根叠画会漏出针孔。
         for (let i = -10; i <= 224; i++) for (let j = -31; j <= 31; j++) {
           const v = round(i * 0.59) + j, u = (i + 0.59 * v) / (1 + 0.59 ** 2), d = v - 0.59 * i;
           const rim = u > 185 || u % 49 < 5, h = u > 185 ? 23 : (rim ? 16 : 11) + Math.floor(u / 66);
           if (u < 0 || u > 208 || Math.abs(d) > h) continue;
-          near.box(x - 49 - i, y - 34 - v, 1, 1, u > 203 || d < -h * 0.48 ? dark
+          site.box(x - 49 - i, y - 34 - v, 1, 1, u > 203 || d < -h * 0.48 ? dark
             : d > h * 0.67 ? (rim ? edge : trim) : rim ? shade : mid);
         }
-        near.line(x - 101, y - 89, x - 179, y - 135, shade);
-        near.line(x - 101, y - 88, x - 179, y - 134, shade);
-        for (const i of [112, 163]) near.box(x - i, y - 29 - i * 0.59, 3, 14, shade);
+        site.line(x - 101, y - 89, x - 179, y - 135, shade);
+        site.line(x - 101, y - 88, x - 179, y - 134, shade);
+        for (const i of [112, 163]) site.box(x - i, y - 29 - i * 0.59, 3, 14, shade);
       }
+      site.g.globalCompositeOperation = 'source-atop';
+      site.box(770, 0, 572, 482, air + '42');
+      near.g.save();
+      near.g.imageSmoothingEnabled = false;
+      near.g.drawImage(site.c, 983, 138, 388, 327);
+      near.g.restore();
       for (let x = 10; x < width - 10; x += 6 + rnd(16)) {
         const h = 12 + rnd(44) + 44 * (1 + Math.sin(3 * tau * x / width));
         pine(near, x, 452 + rnd(21), h + rnd(32), shade, mid);
@@ -452,14 +461,22 @@ SA.TerrainScenes = (() => {
       near.line(628, 315, 628, 387, shade); near.line(631, 315, 631, 387, shade);
       near.oval(629, 387, 5, 6, dark);
       bank(464, mix(leaf, air, 0.31), mix(leaf, deep, 0.59), true);
-      for (const x of [170, 540, 1264, 1543]) for (let row = 0; row < 4; row++) {
-        for (let k = 0; k < 6 - row; k++) {
+      // 吊杆下只剩两层待装的短垛，锯房边从右端取过料。上层的每根木头仍搁在下层两根之间。
+      for (const [x, rows] of [[170, [5, 4, 2]], [540, [7, 3]], [1264, [6, 5, 4, 2, 1]], [1543, [4, 3]]]) {
+        for (let row = 0; row < rows.length; row++) for (let k = 0; k < rows[row]; k++) {
           const X = x + row * 12 + k * 24, y = 467 - row * 19;
-          near.box(X, y - 10, 34, 21, shade); near.box(X, y - 10, 34, 2, mid);
+          const length = 28 + (x + 7 * row + 3 * k) % 17;
+          near.box(X, y - 10, length, 21, shade); near.box(X, y - 10, length, 2, mid);
           near.oval(X, y, 12, 11, dark); near.oval(X - 1, y - 1, 10, 9, mix(wood[2], air, 0.26));
           near.oval(X, y, 6, 6, mid); near.oval(X, y, 5, 5, trim); near.oval(X, y, 1, 1, shade);
         }
       }
+      // 横吊一根带皮原木，吊索接到原有滑车，锯切面朝向空出来的右半垛。
+      near.line(628, 391, 596, 413, shade); near.line(631, 391, 660, 413, shade);
+      near.box(580, 408, 100, 15, dark); near.box(581, 409, 99, 9, mid);
+      near.box(581, 410, 92, 2, trim); near.box(612, 416, 34, 1, shade);
+      for (const x of [595, 659]) near.box(x, 407, 4, 17, shade);
+      near.oval(680, 415, 6, 8, shade); near.oval(680, 415, 4, 6, trim);
       for (let x = 0; x < width; x += 3 + rnd(11)) {
         const y = 485 + rnd(52);
         near.line(x, y, x - 4, y - 4 - rnd(9), rnd(2) ? leaf : shade);

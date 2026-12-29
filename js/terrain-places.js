@@ -561,11 +561,37 @@ SA.TerrainPlaces = (() => {
     return { draw, animate, overcast: true };
   }
 
-  // 干馏炉两边是不同高度的冷凝罐，通廊压在弧形炉门上。热光从炉膛投到钢筒下沿。
+  // 两处冷凝罐被撕开，垮掉的通廊只在桥墩和罐体上留下残跨。前方实机的铁闸仍独立运转。
   function retort(s) {
     const { back: b, near: n, width, rnd } = s, a = pen(n.g);
     const coal = '#24232b', dark = '#353039', ash = '#514449', hot = '#b96742';
     const tips = [], doors = [];
+    // 扯断的钢筒露出烧黑的背板。一侧铆接环随罐身歪斜，另一侧有半截输气管悬在缺口外。
+    function shell(x, y, w, lean) {
+      const end = x + (392 - y) * lean;
+      // 西筒仅裂去半边圆顶，东筒则只剩斜卧的下半截。前后两片弧口共用同一条倾斜轴线。
+      const tall = lean < 0;
+      for (let j = -w; j < w; j++) {
+        const u = j / w, arc = Math.sqrt(1 - u * u), tear = Math.max(0, 1 - Math.abs(u - 0.32) * 1.8);
+        const top = round(y - j * lean - arc * (tall ? 43 : 14) + (tall ? tear * 30 : 4 * sin(j * 0.18)) + rnd(4));
+        const lip = round(y - j * lean + arc * (tall ? 10 : 18) + (tall ? tear * 67 : 4 * sin(j * 0.4)) + rnd(5));
+        const tint = s.mix(coal, '#96664b', Math.max(0, 0.56 * cos(2.3 * u + 0.76) + rnd(9) * 0.01));
+        // 逐行对齐断面，避免逐条斜线四舍五入后，透出天空的亮色针孔。
+        for (let v = top; v < 393; v++)
+          n.box(x + j + round((392 - v) * lean), v, 1, 1, v < lip ? coal : v < lip + 3 ? '#956b54' : tint);
+      }
+      for (let h = y + (tall ? 97 : 38); h < 390; h += 59) {
+        const u = x + (392 - h) * lean;
+        for (const [k, d, c] of [[0, 8, coal], [-3, 2, '#805649']])
+          a.rod(u - w - 4, h + w * lean + k, u + w + 4, h - w * lean + k, d, c);
+        for (let k = -w; k < w; k += 14) n.box(u + k, h - k * lean, 2, 2, ash);
+      }
+      if (!tall) return;
+      const d = Math.sign(lean), bx = end + (w - 13) * d;
+      a.rod(bx - 65 * lean, y + 69, bx + 20 * lean, y - 18, 9, dark);
+      a.rod(bx + 20 * lean, y - 18, bx + d * 42, y - 31, 9, dark);
+      a.rod(bx + d * 39, y - 37, bx + d * 45, y - 26, 4, ash);
+    }
     function column(x, y, w) {
       n.oval(x, y, w, w * 0.77, coal);
       for (let j = -w; j < w; j++) {
@@ -576,7 +602,8 @@ SA.TerrainPlaces = (() => {
       n.box(x - 7, y - w - 56, 14, 76, dark);
       n.box(x - 6, y - w - 56, 3, 66, hot);
       const top = y - w - 56;
-      n.box(x - 9, top, 18, 6, ash); tips.push([x, top]);
+      n.box(x - 9, top, 18, 6, ash);
+      if (x === 227 || x === 715 || x === 1576) tips.push([x, top]);
       for (let h = y; h < 450; h += 57) {
         n.box(x - w - 6, h, w * 2 + 12, 9, coal); n.box(x - w - 4, h, w * 2 + 9, 2, '#956b54');
         for (let j = -w; j < w; j += 11) n.box(x + j, h + 3, 2, 2, ash);
@@ -585,6 +612,25 @@ SA.TerrainPlaces = (() => {
       }
       n.box(x - w - 8, y + 11, 6, 400, coal); n.box(x - w - 6, y + 11, 2, 400, hot);
       n.box(x - w - 7, y + 11, w + 5, 7, dark);
+    }
+    // 沿折断的桥面排桁架。断端先折向下，再垂出两截松弛的电缆，所有线都在远景缓存中画一次。
+    function gallery(l, r, y, drop) {
+      const edge = drop > 0 ? r : l, d = Math.sign(drop), nBay = Math.round((r - l) / 32);
+      const deck = x => y + Math.max(0, 1 - Math.abs(x - edge) / 88) * Math.abs(drop);
+      for (let i = 0; i < nBay; i++) {
+        const x = l + (r - l) * i / nBay, u = x + (r - l) / nBay, h = deck(x), k = deck(u);
+        a.rod(x, h, u, k, 10, coal); a.rod(x, h - 4, u, k - 4, 2, ash);
+        a.rod(x, h + 23, u, k + 23, 5, coal);
+        a.rod(x, h + 4, (x + u) / 2, (h + k) / 2 + 23, 3, coal);
+        if (Math.abs(u - edge) > 25) a.rod((x + u) / 2, (h + k) / 2 + 23, u, k + 4, 3, coal);
+        const bend = Math.abs(x - edge) < 67 ? d * (6 + rnd(12)) : 0;
+        a.rod(x, h, x + bend, h - 23, 2, dark);
+        if (!bend) a.rod(x, h - 23, u, k - 23, 2, dark);
+      }
+      const h = deck(edge);
+      a.rod(edge, h, edge + d * 24, h + 17, 4, coal);
+      for (let i = 0; i < 70; i++)
+        n.box(edge - d * (i * 0.95 + 9 * sin(i * 0.09)), h + 3 + 0.63 * i + 23 * sin(i * 0.045), 2, 2, coal);
     }
     function draw() {
       overcast(s, '#272b37', '#554044', '#df8651');
@@ -595,21 +641,26 @@ SA.TerrainPlaces = (() => {
         b.box(x, 287 + rnd(65), 93, 210, '#49383f');
       }
       for (let i = 0; i < 93; i++) b.box(rnd(width), 332 + rnd(144), 6, 3, '#b37854');
-      for (const part of [[26,204,43], [227,172,56], [393,251,38], [587,139,67],
-        [715,198,49], [1089,192,41], [1250,161,54], [1393,258,36], [1576,143,57], [1710,214,46]]) column(...part);
-      for (const y of [267, 357]) {
-        n.box(0, y, width, 12, coal); n.box(0, y, width, 2, ash);
-        n.box(0, y - 19, width, 2, dark);
-        for (let x = 0; x < width; x += 32) {
-          n.box(x, y - 19, 2, 19, coal);
-          a.rod(x, y + 10, x + 16, y + 29, 3, coal);
-          a.rod(x + 16, y + 29, x + 32, y + 10, 3, coal);
-        }
-        n.box(0, y + 27, width, 7, coal); n.box(0, y + 29, width, 1, '#7a4e43');
-      }
+      for (const part of [[26,204,43], [227,172,56], [393,251,38], [715,198,49],
+        [1089,192,41], [1393,258,36], [1576,143,57], [1710,214,46]]) column(...part);
+      shell(587, 157, 67, -0.23); shell(1236, 270, 57, 0.64);
+      for (const part of [[0,447,267,51], [583,789,267,-20], [982,1190,267,84], [1366,width,267,-31],
+        [0,318,357,15], [461,756,357,40], [913,1158,357,-32], [1311,width,357,-18]]) gallery(...part);
       n.box(0, 392, width, 428, coal);
       for (let x = 0; x < width; x += 112) {
-        n.box(x - 7, 294, 15, 125, coal); n.box(x - 7, 294, 3, 117, ash);
+        if ([336, 448, 784, 896, 1120, 1232].includes(x)) {
+          // 拱顶落回炉膛，半截桥墩压住砖堆。破口错开实景中央的闸梁。
+          const top = 331 + rnd(52);
+          a.rod(x, 405, x + 15, top, 13, coal);
+          a.rod(x + 3, top + 9, x + 95, 404, 8, dark);
+          for (let i = 0; i < 43; i++) {
+            const u = rnd(109), v = 407 - rnd(23) - Math.max(0, 41 - Math.abs(u - 31)) * 0.66;
+            n.box(x + u, v, 7 + rnd(21), 5 + rnd(7), [dark, coal, ash][i % 3]);
+          }
+          continue;
+        }
+        const top = x === 560 || x === 1344 ? 357 : 290;
+        n.box(x - 7, top, 15, 419 - top, coal); n.box(x - 7, top, 3, 411 - top, ash);
         const u = x + 56;
         n.oval(u, 415, 47, 53, coal); n.oval(u, 415, 42, 48, ash);
         n.oval(u, 418, 33, 40, '#572e2b'); n.box(u - 33, 418, 67, 61, '#572e2b');

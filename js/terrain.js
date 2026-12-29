@@ -34,9 +34,16 @@ SA.Terrain = (() => {
     // 原稿、八像素尖底断口与半格深沟仍可在试驾中逐个重放。
     original: () => quarry(2.5, 0.25, 0.75, 1.5, 6), notch: () => quarry(0.5, 1 / 6, 0.25, 1.8, 6),
     deep: () => quarry(2.5, 0.5, 0.75, 1.8, 6),
-    // 两段干土试驾与采石沟同宽、同出生间距。单峰西坡长十六格，东坡九格，峰顶留三格抢停。
+    // 西肩露出能停车的岩台，东肩在长陡坡下另落一级。峰顶保留低炮制动和反击的距离。
     spur: () => ({ id: 'spur', name: SA.TERRAINS.hills.name, relief: true, frameHull: true, frontGap: 36 * g,
-      profile: [[0, 0], [9.5, 0], [25.5, 3.375], [28.5, 3.375], [37.5, 0], [48, 0]] }),
+      profile: [[0, 0], [7.25, 0], [13.25, 2.65], [17.25, 2.65], [23.25, 5.1875], [28.25, 5.1875],
+        [35.25, 1.625], [38.25, 1.625], [41.25, 0], [48, 0]],
+      beds: [{ kind: 'bedrock', l: 15.25, r: 17.25 }],
+      solids: [{ x: 14.62, w: 0.52, h: 0.38, kind: 'basalt', tier: 1, loose: true },
+        { x: 15.57, w: 1.08, h: 0.64, kind: 'basalt', tier: 1, loose: true },
+        { x: 16.29, w: 0.29, h: 0.28, kind: 'basalt', tier: 1, loose: true },
+        { x: 35.8, w: 0.66, h: 0.4, kind: 'basalt', tier: 1, loose: true },
+        { x: 38.67, w: 0.98, h: 0.62, kind: 'basalt', tier: 1, loose: true }] }),
     // 十格盆底给低位车辆横移。两端土肩拦住低射线，露出的车顶仍能被瞄准。
     basin: () => ({ id: 'basin', name: SA.TERRAINS.hills.name, relief: true, frameHull: true, frontGap: 36 * g,
       profile: [[0, 0], [6.5, 0], [11, 1.625], [13, 1.625], [19, -0.625], [29, -0.625],
@@ -44,11 +51,16 @@ SA.Terrain = (() => {
     // 代表车长两格、高三格，首件矮墙宽半格、高一格半。平直试验段允许最长炮从两侧完全退出。
     wall: () => ({ id: 'wall', name: SA.TERRAINS.flat.name, frontGap: 36 * g, profile: [[0, 0], [48, 0]],
       materials: [[8, 40, 'stone']], solids: [{ x: 24, w: 0.5, h: 1.5, kind: 'brick' }] }),
-    // 运木道的两段坡错开，树根落在平段上。树顶仍挡低炮，双炮车推到坡上能把上炮带出树干。
-    // 干草道从西侧接近，树后是一小段泥。
-    logging: () => arena('logging', 'mud', [[-3.9, 0], [-1.45, 0.42], [0.55, 0.42], [3.75, 0]],
+    // 伐倒的树身横在树桩西侧，东侧散落劈开的枝段。中间老桩可顶断，两头的木料不拦住转角。
+    logging: () => arena('logging', 'mud', [[-3.9, 0], [-2.15, 0.42], [1.45, 0.42], [3.75, 0]],
       [[-8, -0.05, 'grass'], [-0.05, 1.5, 'mud'], [1.5, 8, 'grass']], [],
-      [{ x: -0.4, w: 0.6, h: 1.4, kind: 'trunk' }]),
+      [{ x: -0.4, w: 0.6, h: 1.3, kind: 'trunk', tier: 2 },
+        { x: -1.47, w: 1.31, h: 0.48, kind: 'log', tier: 1, loose: true },
+        { x: 0.26, w: 0.63, h: 0.32, kind: 'log', tier: 1, loose: true },
+        { x: 1.02, w: 0.72, h: 0.21, kind: 'log', tier: 1, loose: true },
+        { x: -10.25, w: 1.32, h: 0.39, kind: 'log', tier: 1, loose: true },
+        { x: -9.21, w: 0.61, h: 0.27, kind: 'log', tier: 1, loose: true },
+        { x: 9.89, w: 1.66, h: 0.52, kind: 'log', tier: 1, loose: true }]),
     // 厂房正中矮墙两侧各有 444 像素石台，完整十六子格车身和最长炮管一起退出也有余量。
     // 维修道留在平台外，短下坡和出口都接回原场高。实车矮墙降至 60 像素，仍能拦住贴地枪位。
     foundry: () => arena('foundry', 'yard',

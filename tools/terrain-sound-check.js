@@ -187,6 +187,14 @@ function checkRouting() {
       assert(music.every(t => !t.n.startsWith('terrain:')), id + '/' + mode + ' 不得接入待定专曲');
       const expectedMusic = extra.openingDuel ? ['Grand Exhibition'] : extra.mode === 'campaign' ? ['Backyard Rumble'] : [];
       assert.deepEqual(music.map(t => t.n), expectedMusic, id + '/' + mode + ' 必须保留原有选曲');
+      // 林场的倒木和老桩在普通对局也能打断。旧声音分支应沿用木料碎响，不能回落到机械解体声。
+      if (id === 'logging' && ['试驾', '普通友谊赛', '战役'].includes(mode)) {
+        for (const kind of ['log', 'trunk']) {
+          now += 500; heard.length = 0;
+          a.event('terrain', { action: 'break', kind, x: b.p.pivX });
+          assert.equal(heard.at(-1)?.n, enabled ? 'terrain.wood.fracture' : 'crush.wood', mode + '/' + kind);
+        }
+      }
       if (enabled) {
         assert.equal(loops.get('bt-crowd'), undefined); assert.equal(music.length, 0);
         a.stop(); assert.equal(loops.size, 0); a.tick(1 / 60); assert(loops.has('bt-terrain-air'));

@@ -802,8 +802,10 @@ SA.BattleAudio = (() => {
             SA.Audio.prime?.(name);
             if (local(name)) { snd(name, d.x, 0.8, 0.1); break; }
           }
+          // 沿用战役原声的林场同样有倒木和树桩，断裂时取木料短音，不切换底声或配乐。
           const sound = d.action === 'steam' ? 'steam.hiss' : d.action === 'loose' ? 'mechanism.lock'
-            : d.action === 'fall' ? 'impact.fall' : d.kind === 'basalt' || d.kind === 'brick' ? 'crush.rock' : 'crush.machine';
+            : d.action === 'fall' ? 'impact.fall' : d.kind === 'basalt' || d.kind === 'brick' ? 'crush.rock'
+            : d.kind === 'log' || d.kind === 'trunk' ? 'crush.wood' : 'crush.machine';
           snd(sound, d.x, 0.82, 0, d.action === 'fall' ? 0.82 : 1);
           break;
         }
