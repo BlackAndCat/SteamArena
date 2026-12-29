@@ -122,18 +122,22 @@ SA.TerrainWater = (() => {
     const pool = water.pools[0], dry = pool.y, period = gates[0].period, crest = dry - 2.09 * G;
     const sites = [], jets = [];
     let now = 0, start = null;
-    for (const [kind, points] of Object.entries(ter.def.flood)) for (const u of points) {
-      const x = ter.x0 + u * G, roof = -ter.vault.at(x), pipe = kind === 'seals';
-      const y = pipe ? roof + 40 : (roof + ter.at(x)) / 2;
+    // 同一圆口决定可受压的玻璃面积与透光边界。密封箍独立挡弹，保留原先的近爆半径。
+    function site(u, radius, pipe, height) {
+      // 车道上方的舷窗与阀门仍在近爆和水枪射界内。阀高按集水槽定，升高外壳不抬高喷流。
+      const x = ter.x0 + u * G;
+      const y = pipe ? dry - 292 : ter.at(x) - height;
       const piece = pipe ? hang('iron', x, y + 12, 38, 53, 0, 'seal') : null;
-      sites.push({ x, y, piece, dir: x <= (pool.x0 + pool.x1) / 2 ? 1 : -1, broken: null });
+      sites.push({ x, y, radius, piece, dir: x <= (pool.x0 + pool.x1) / 2 ? 1 : -1, broken: null });
     }
+    for (const u of ter.def.flood.seals) site(u, 16, true);
+    for (const [u, r, h] of ter.def.flood.windows) site(u, r, false, h);
     function burst(x, y, gun, cover) {
       if (!(gun?.dmg >= 32 && (gun.splash || gun.dmg >= 60))) return;
       for (const p of sites) {
         if (p.broken != null) continue;
-        const reach = (p.piece ? 16 : 79) + (gun.splash?.r || 34);
-        if (p.piece !== cover && Math.hypot(x - p.x, y - p.y) > reach) continue;
+        const reach = p.radius + (gun.splash?.r || 34);
+        if ((!p.piece || p.piece !== cover) && Math.hypot(x - p.x, y - p.y) > reach) continue;
         if (p.piece) remove(p.piece);
         p.broken = now;
         if (start == null) {
@@ -166,7 +170,9 @@ SA.TerrainWater = (() => {
         if (hit?.target) hit.target.jetSpeed += dir * power * 915 / Math.max(2, hit.target.mass);
       }
     }
-    return { sites, jets, burst, step };
+    // 外壳尺寸由图纸确定，镜头与静态画笔共享，不随积水、坡道或玻璃破损抖动。
+    const top = -ter.vault.at(ter.x0) - 94, bottom = dry - 0.35 * G + 92;
+    return { sites, jets, burst, step, top, bottom };
   }
   return { create, pressure };
 })();

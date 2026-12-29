@@ -736,4 +736,4 @@ if (require.main === module) {
   console.log(JSON.stringify({ trips: journeys.reduce((n, r) => n + r[4], 0), widths, shortWidths, limit, widest,
     turns, repeat, looks, dry, tandem, wet, reach, aim, impacts, swaps }));
 }
-module.exports = { vehicle, drive, median, opening, alignment };
+module.exports = { vehicle, drive, median, opening, alignment, checkStance };

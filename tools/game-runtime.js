@@ -10,9 +10,12 @@ const ROOT = path.resolve(__dirname, '..');
 function noop() {}
 
 function context2d() {
-  // 新材质读取会取画布像素；测试环境只需提供等长的透明像素缓冲。
-  const base = { canvas: null, measureText: () => ({ width: 0 }), createLinearGradient: () => ({ addColorStop: noop }),
-    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) };
+  // 地形静态层直接写像素，材质还会取样。无画面宿主只需提供同尺寸的透明像素缓冲。
+  const createImageData = (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) });
+  // 炮口亮光和玻璃在有像素缓冲时也会创建径向渐变，沿用线性渐变的空画笔。
+  const gradient = () => ({ addColorStop: noop });
+  const base = { canvas: null, measureText: () => ({ width: 0 }), createLinearGradient: gradient, createRadialGradient: gradient,
+    createImageData, getImageData: (x, y, w, h) => createImageData(w, h) };
   return new Proxy(base, {
     get(target, key) {
       if (key in target) return target[key];

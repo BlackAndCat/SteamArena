@@ -28,19 +28,45 @@ SA.TerrainLondon = (() => {
       const drop = Math.max(0, Math.min(rise, ter.at(s.pivX + pitch) - ter.at(s.pivX)));
       return speed + Math.sqrt(2 * gravity * drop) * Math.min(1, slip);
     }
+    // 台阶只向右下行，滚落物半径小于踏面宽。圆心左侧至多有一道斜凿边能比正下方先托住圆。
+    // 若斜面切点越过上端，就用阶角与圆的交点。切点越过下端时，下一级平面自然更高。
+    function floorY(x, r) {
+      let edge = ter.segment(x);
+      const floor = edge.y + (x - edge.x) * edge.slope - r;
+      if (!edge.slope) {
+        if (x - edge.x >= r || edge.x === ter.x0) return floor;
+        edge = ter.segment(edge.x - 1);
+      }
+      const dx = Math.min(x - edge.x, r * edge.slope / edge.norm);
+      return Math.min(floor, edge.y + (x - edge.x - dx) * edge.slope - Math.sqrt(r * r - dx * dx));
+    }
+    // 两根等重木料在同一条阶道上追及。只在圆缘相交时沿行进方向分开，悬空越过的间隙不算碰撞。
+    function bump(back, front) {
+      const dx = front.x - back.x, dy = front.y - back.y, size = front.r + back.r;
+      if (dx * dx + dy * dy >= size * size) return;
+      const shift = (Math.sqrt(size * size - dy * dy) - dx) / 2;
+      front.x += shift;
+      back.x -= shift;
+      back.y = Math.min(back.y, floorY(back.x, back.r));
+      // 两木均分接近速度，再按落阶的回弹比例分开。分离中的木料不重复传力。
+      const impulse = Math.max(0, back.vx - front.vx) * (1 + 0.28) / 2;
+      back.vx -= impulse;
+      front.vx += impulse;
+    }
     // 踏面间按重力飞落。落差把一部分势能转为滚速，其余在磕碰中耗散；只在实际踏面上反弹。
     function step(cars, dt) {
       for (let i = locks.length - 1; i >= 0; i--) if (locks[i].hp <= 0) {
         const [p] = locks.splice(i, 1);
         release('trunk', null, (p.x0 + p.x1) / 2, p.y0 + 11);
       }
-      for (let i = rolling.length - 1; i >= 0; i--) {
-        const p = rolling[i], x = p.x, y = p.y;
+      let log;
+      for (const p of rolling) {
+        p.fromX = p.x;
+        p.fromY = p.y;
         p.x += p.vx * dt;
-        p.angle += (p.x - x) / p.r;
         p.y += (p.vy + gravity * dt * 0.5) * dt;
         p.vy += gravity * dt;
-        const floor = ter.at(p.x) - p.r;
+        const floor = floorY(p.x, p.r);
         if (p.y >= floor) {
           // 扣掉本步穿入踏面的虚假落高，避免在平地上每帧凭空加速。
           const impact = Math.sqrt(Math.max(0, p.vy ** 2 - 2 * gravity * (p.y - floor)));
@@ -48,6 +74,18 @@ SA.TerrainLondon = (() => {
           p.vx = Math.min(265, Math.hypot(p.vx, impact * 0.65));
           p.vy = impact > 54 ? -impact * 0.28 : 0;
         }
+        if (p.kind === 'trunk') {
+          if (log) {
+            if (log.fromX < p.fromX) bump(log, p);
+            else bump(p, log);
+          }
+          log = p;
+        }
+      }
+      // 两木都到达本步终点后再扫车辆和未断的扣，避免穿过前木先给下游车辆结算伤害。
+      for (let i = rolling.length - 1; i >= 0; i--) {
+        const p = rolling[i], x = p.fromX, y = p.fromY;
+        p.angle += (p.x - x) / p.r;
         // 铁料取自真正掉落的那一件。通过本车时不反打自己，其他车辆只结算最先接触的一个模块。
         let hit;
         for (const s of cars) if (s !== p.owner && !s.dead)
@@ -66,13 +104,15 @@ SA.TerrainLondon = (() => {
         if (hit || p.x > ter.x0 + ter.len + p.r) rolling.splice(i, 1);
       }
     }
-    return { rolling, release, recoil, step };
+    // 炮击可发生在本步机关更新之后。保留原扣引用供画面交接，下一步照原时序松脱。
+    return { locks, rolling, release, recoil, step };
   }
 
   // 支点固定，摆长量到圆盘中心。用大振幅单摆周期的一阶修正，读战斗秒而非绘制帧数。
   function clock(ter, api, signal) {
     const spec = ter.def.sweep, length = spec.length * grid, radius = spec.radius * grid, half = 13;
-    const ox = ter.x0 + ter.len / 2, oy = ter.at(ox) - spec.clearance * grid - radius - length;
+    const clearance = spec.clearance * grid;
+    const ox = ter.x0 + ter.len / 2, oy = ter.at(ox) - clearance - radius - length;
     const omega = Math.sqrt(gravity / length) / (1 + spec.amplitude ** 2 / 16);
     const iron = { kind: 'iron', key: 'pendulum' }, struck = new Map();
     function pose(time) {
@@ -134,8 +174,10 @@ SA.TerrainLondon = (() => {
     // 四足驾驶员在锤到桥心前预留半秒收膝。人工驾驶和回放不调用此项。
     function steer(s, now) {
       if (s.chassisId !== 'quad' || s.airDuration) return;
-      // 只看尚在车上的上装。以站立高度判断，已收膝的高车不会在锤缘来回起伏。
-      if (!s.frame.hull.some(p => p.h >= spec.clearance * grid)) return;
+      // 镂空框架参与承重，摆盘却会穿过。按剩余实物的站高判断，收到底也躲不开时保持车速。
+      let height = 0;
+      for (const p of s.frame.hull) if (p.id !== 'open_frame') height = Math.max(height, p.h);
+      if (height < clearance || height - SA.MODULES.quad.susp.up >= clearance) return;
       const [l, r] = api.span(s), ahead = pose(now + 0.5);
       if (Math.min(current.x, ahead.x) < r + radius && Math.max(current.x, ahead.x) > l - radius)
         s.ceiling = now + 0.45;

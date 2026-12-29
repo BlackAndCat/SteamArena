@@ -100,9 +100,11 @@ function check(originalSource, currentSource, paletteSource, scenesSource) {
   const canvas = create('canvas');
   canvas.width = 1280; canvas.height = 720;
   const g = canvas.getContext('2d', { willReadFrequently: true });
-  for (const id of ['quarry', 'logging', 'foundry', 'canal', 'marsh']) {
+  for (const id of ['quarry', 'logging', 'foundry', 'canal', 'marsh', 'escarpment', 'hoist']) {
     canvases = 0;
-    const make = () => SA.TerrainScenes.make({ def: { id } });
+    // 只给世界坐标中的卷扬架提供横梁锚点。轮架、远壁和谷雾均须在移动镜头前完成建图。
+    const works = id === 'hoist' && { gates: [{ pieces: [{ x0: 614.8, x1: 818.8, y0: 104.16 }] }] };
+    const make = () => SA.TerrainScenes.make({ def: { id }, works });
     const scene = make(), cached = canvases;
     const paint = (s, face, x, z, time) => {
       g.clearRect(0, 0, canvas.width, canvas.height);
@@ -114,7 +116,9 @@ function check(originalSource, currentSource, paletteSource, scenesSource) {
       return pixels;
     };
     const still = paint(scene, 0, 0, 1, 0);
-    for (const z of [0.55, 1.92]) for (let side = 0; side < 4; side++) {
+    // 断崖开局的整图远景比其余长场更远，四面都要覆盖主画布。
+    const scales = id === 'escarpment' ? [0.374, 0.55, 1.92] : [0.55, 1.92];
+    for (const z of scales) for (let side = 0; side < 4; side++) {
       paint(scene, side, side * 712 - 1188, z, side + 1.45);
     }
     // 手机和桌面的实际画布通常不是整数倍；缩放后相邻两幅图也不能露出一列底色。

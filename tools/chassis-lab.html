@@ -55,10 +55,12 @@
 
   // ---------- 地形：地面高度表 + 泥地区间 + 货箱（货箱在这里当成能踩上去的硬块，看腿怎么跨过去） ----------
   const bell = (g, x0, w, h) => { for (let x = Math.max(0, Math.floor(x0 - w / 2)); x <= Math.min(W, Math.ceil(x0 + w / 2)); x++) g[x] -= h * 0.5 * (1 + Math.cos(Math.PI * (x - x0) / (w / 2))); };
+  // 正式坡形共用世界像素采样；搓衣板仍保留原来的连续小包压力样例。
+  const hill = (g, hl) => { for (let x = 0; x <= W; x++) g[x] -= SA.hillHeight(hl, x); };
   const TERR = {
     flat: { name: '平地', make: () => {} },
-    hills: { name: '土坡', make: (g) => bell(g, 360, 300, 44) },
-    mine: { name: '矿坑（陡坡）', make: (g) => bell(g, 360, 220, 58) },
+    hills: { name: '土坡', make: (g) => { for (const hl of SA.TERRAINS.hills.hills) hill(g, { ...hl, x: 360 }); } },
+    mine: { name: '矿坑（陡坡）', make: (g) => { for (const hl of SA.TERRAINS.mine.hills) hill(g, { ...hl, x: 360 }); } },
     step: { name: '台阶', make: (g) => { for (let x = 0; x <= W; x++) { const up = Math.max(0, Math.min(1, (x - 250) / 12)), dn = Math.max(0, Math.min(1, (x - 470) / 12)); g[x] -= 24 * (up - dn); } } },
     wash: { name: '搓衣板', make: (g) => { for (let x = 200; x <= 540; x += 48) bell(g, x, 40, 9); } },
     crates: { name: '货箱', crates: [{ x: 300, w: 48, h: 30 }, { x: 420, w: 48, h: 46 }], make: () => {} },
@@ -79,7 +81,7 @@
     g.fillStyle = P.bg[5]; g.fillRect(0, GY, W, 1);
     for (let x = 0; x < W; x += 24) { g.fillStyle = P.bg[1]; g.fillRect(x, GY + 1, 1, 6); }
     const hillsOnly = new Float32Array(W + 1).fill(GY); T.make(hillsOnly);
-    g.drawImage(SA.TerrainArt.layer(hillsOnly, mud, W, H, GY), 0, 0);
+    g.drawImage(SA.TerrainArt.layer(hillsOnly, mud, W, H, GY, key), 0, 0);
     for (const c of crates) SA.TerrainArt.crate(g, c.x0, GY - c.h, c.w, c.h, 1);
     return (terCache[key] = { ground, mud, img });
   }

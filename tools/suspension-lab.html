@@ -53,9 +53,11 @@
 
   // ---------- 地形 ----------
   const bell = (g, x0, w, h) => { for (let x = Math.max(0, Math.floor(x0 - w / 2)); x <= Math.min(W, Math.ceil(x0 + w / 2)); x++) g[x] -= h * 0.5 * (1 + Math.cos(Math.PI * (x - x0) / (w / 2))); };
+  // 正式坡形共用世界像素采样；搓衣板仍保留原来的连续小包压力样例。
+  const hill = (g, hl) => { for (let x = 0; x <= W; x++) g[x] -= SA.hillHeight(hl, x); };
   const TERR = {
-    hills: { name: '土坡', make: (g) => { for (const hl of SA.TERRAINS.hills.hills) bell(g, hl.x, hl.w, hl.h); } },
-    mine: { name: '矿坑（陡坡）', make: (g) => { for (const hl of SA.TERRAINS.mine.hills) bell(g, hl.x, hl.w, hl.h); } },
+    hills: { name: '土坡', make: (g) => { for (const hl of SA.TERRAINS.hills.hills) hill(g, hl); } },
+    mine: { name: '矿坑（陡坡）', make: (g) => { for (const hl of SA.TERRAINS.mine.hills) hill(g, hl); } },
     wash: { name: '搓衣板（连续小包）', make: (g) => { for (let x = 380; x <= 900; x += 64) bell(g, x, 56, 9); } },
     step: { name: '台阶', make: (g) => { for (let x = 0; x <= W; x++) { const up = Math.max(0, Math.min(1, (x - 600) / 26)), dn = Math.max(0, Math.min(1, (x - 860) / 26)); g[x] -= 22 * (up - dn); } } },
   };
@@ -70,7 +72,7 @@
     g.fillStyle = P.bg[2]; g.fillRect(0, GROUND, W, H - GROUND);
     g.fillStyle = P.bg[4]; g.fillRect(0, GROUND, W, 1);
     for (let i = 0; i < W; i += 48) { g.fillStyle = P.bg[1]; g.fillRect(i, GROUND + 18, 30, 4); }
-    g.drawImage(SA.TerrainArt.layer(ground, [], W, H, GROUND), 0, 0);
+    g.drawImage(SA.TerrainArt.layer(ground, [], W, H, GROUND, key), 0, 0);
     return (cache[key] = { ground, img: c });
   }
   const gAt = (ground, x) => (x < 0 || x > W ? GROUND : ground[Math.round(x)]);

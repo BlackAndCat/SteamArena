@@ -114,7 +114,7 @@ function shot(env, id, paint) {
   debug.place('p', mid - 200);
   debug.place('e', mid + 200);
   const aim = part('e', 'boiler').xy, gun = s.weapons.find(w => w.cell.id === 'cannon_heavy');
-  const fx = paint && SA.TerrainArt.roadTraces(), ctx = { save() {}, restore() {}, fillRect() {} };
+  const fx = paint && SA.TerrainArt.roadTraces(b.ter), ctx = { save() {}, restore() {}, fillRect() {} };
   const loading = [], impacts = [];
   let fire, braking = false;
   b.replaySeat = s;
@@ -206,6 +206,60 @@ function slopes(env, quad, heavy, dir) {
   assert(back && slide && !s.dead && distance() < -2 * g, '没有在冰坡反向并返回对岸');
 }
 
+// 无界面检查也要逐笔核实画面。每笔明确选色，暂停复画一致，旧雪印不能横在新坑上。
+function impressions({ SA, start, debug, rig }) {
+  const dots = [], ctx = { save() {}, restore() {}, fillRect(x, y, w, h) {
+    assert.match(this.fillStyle, /^#[0-9a-f]{6}$/i, '地表碎屑沿用了上一次画笔');
+    assert([x, y, w, h].every(Number.isInteger) && w > 0 && h > 0);
+    dots.push([x, y, w, h, this.fillStyle, this.globalAlpha]);
+  } };
+  for (const coal of [true, false]) {
+    const b = start(coal ? 'express' : 'lane-snow', rig(false), rig(true));
+    const t = b.ter, fx = SA.TerrainArt.roadTraces(t), s = b.p;
+    const x = coal ? t.x0 + 18 * SA.K.CELL * 2 : mid;
+    debug.place('p', x);
+    b.replayDriver = a => { a.dir = a === s ? 1 : 0; };
+    debug.step(0.82);
+    const rear = s.support.points.filter(p => p.load).sort((a, b) => a.x - b.x)[0];
+    assert(rear && rear.material === (coal ? 'coal' : 'snow') && s.vx > 2);
+    const draw = age => {
+      dots.length = 0; ctx.globalAlpha = 1;
+      fx.draw(ctx, b.t + age);
+      return dots.slice();
+    };
+    fx.step([s], b.t);
+    const a = draw(0.05);
+    assert(a.length);
+    fx.step([s], b.t);
+    assert.deepEqual(draw(0.05), a);
+    fx.step([], b.t + 0.4);
+    const print = draw(0.4);
+    assert(print.length, '落屑结束后仍应留下压痕');
+    for (const [x, y] of print) {
+      assert.equal(t.materialAt(x), rear.material);
+      assert(y >= Math.round(t.at(x)) && y <= Math.round(t.at(x)) + 3, '压痕没有贴坡');
+    }
+    if (!coal) {
+      SA.TerrainDamage.impact(t, 'cannon_heavy', rear.x);
+      assert(t.at(rear.x) > rear.y + 3);
+      assert.equal(draw(0.4).length, 0, '旧印悬在新坑上');
+    }
+    assert.equal(draw(4).length, 0, '旧印未消退');
+    SA.TerrainArt.roadTraces(t).draw(ctx, b.t);
+    assert.equal(dots.length, 0, '重试继承了旧印');
+  }
+  // 浅滩已有水层和入水事件，即使水下的真实脚点落在湿地也不应再起一层平地短波。
+  const b = start('ford', rig(false), rig(true)), t = b.ter, fx = SA.TerrainArt.roadTraces(t);
+  debug.place('p', t.x0 + 19 * SA.K.CELL * 2);
+  b.replayDriver = a => { a.dir = a === b.p ? 1 : 0; };
+  debug.step(0.82);
+  const loaded = b.p.support.points.filter(p => p.load);
+  assert(loaded.length && b.p.vx > 2 && loaded.every(p => t.works.water.depth(p.x, p.y) > 0));
+  fx.step([b.p], b.t);
+  fx.draw(ctx, b.t); fx.rims(ctx, [b.p]);
+  assert.equal(dots.length, 0, '水下重复画痕');
+}
+
 function samples(env, quad, dir) {
   const rows = {};
   for (const id of materials) {
@@ -230,6 +284,7 @@ function samples(env, quad, dir) {
 
 if (require.main === module) {
   const env = lab();
+  impressions(env);
   checkFire(env);
   for (const quad of [false, true]) {
     const left = samples(env, quad, 1), right = samples(env, quad, -1);

@@ -41,7 +41,7 @@ SA.TerrainMotion = (() => {
       const co = Math.cos(deck.angle), si = Math.sin(deck.angle);
       const project = u => x + (u - x - depth * Math.sin(a)) * co / Math.cos(a) + depth * si;
       const surface = u => y - depth / co + (u - x) * si / co;
-      // 场边转角会展开退路。两端留足整车余量，弹道在场界外仍能回落到同一根梁上。
+      // 两端止挡之外留足整车余量，弹道在场界外仍能回落到同一根梁上。
       ter.points[0].x = b.bounds.left - 240;
       ter.points[1].x = b.bounds.right + 240;
       for (const p of ter.points) p.y = surface(p.x);
@@ -129,7 +129,9 @@ SA.TerrainMotion = (() => {
         const warn = f > period - 1.85 || (f > 1.52 && f < 2.59);
         if (warn && !c.warn) signal('steam', c.l.x, c.y, 'ram');
         c.warn = warn;
-        const u = ease(f / 0.97) - ease((f - 2.59) / 0.47);
+        const up = ease(f / 0.97), u = up - ease((f - 2.59) / 0.47);
+        // 只在上行时给镜头预留接下来 0.24 秒的升程。实际接地和翻车仍取本步的柱顶。
+        c.riseAhead = c.h * (ease((f + 0.24) / 0.97) - up);
         c.l.y = c.r.y = c.y = ground - c.h * u;
         const phase = f < 0.97 ? 1 : f >= 2.59 && f < 3.06 ? -1 : 0;
         c.start = phase && c.phase !== phase ? phase : 0;
@@ -165,7 +167,7 @@ SA.TerrainMotion = (() => {
     const G = 2 * SA.K.CELL, period = 12.8;
     const cells = ter.def.lifts.map(({ l, r, delay }) => {
       const x0 = ter.x0 + l * G, x1 = ter.x0 + r * G, rest = ter.at(x0);
-      return { x0, x1, x: (x0 + x1) / 2, rest, y: rest, delay, lift: 0 };
+      return { x0, x1, x: (x0 + x1) / 2, rest, y: rest, delay, lift: 0, refuges: new WeakMap() };
     });
     const edges = [];
     function step(b) {
@@ -173,6 +175,7 @@ SA.TerrainMotion = (() => {
       let moved = false;
       for (const c of cells) {
         const t = (b.t + period - c.delay) % period;
+        c.until = period - t;
         const warn = t > period - 1.55 || t > 2.54 && t < 3.42;
         if (warn && !c.warn) signal('steam', c.x, c.y, 'ram');
         const u = clamp(t / 1.37, 0, 1) - clamp((t - 3.42) / 1.28, 0, 1);
@@ -191,11 +194,26 @@ SA.TerrainMotion = (() => {
     }
     // 货台没有护栏。汽笛预告时按停车距离选择留在台上或驶离，升起后仍可在台上开火。
     function steer(s) {
-      const stop = s.pivX + s.vx * Math.abs(s.vx) / 285;
+      // 用本车质量、制动件和当前接地估计刹停位置。长足重车不能套用短车的固定刹车常数，
+      // 停车所需时间长于鸣笛提前量时，按货台的重复行程更早收车，防止刹到一半被抬起。
+      const K = SA.K, T = K.BATTLE, road = s.support?.road;
+      const mass = clamp(Math.sqrt(T.MASS_ACCEL_FACTOR / s.mass), T.MASS_ACCEL_MIN, T.MASS_ACCEL_MAX);
+      const grip = Math.min(road?.brake ?? 1, road?.reverse ?? 1);
+      const brake = Math.max(1, K.BRAKE * s.brakeK * grip * s.statMultipliers.brake * mass);
+      const stop = s.pivX + s.vx * Math.abs(s.vx) / (2 * brake), seconds = Math.abs(s.vx) / brake;
+      const [left, right] = api.span(s);
+      const contacts = s.support?.points || [];
+      const reach = Math.max(s.pivX - left, right - s.pivX,
+        ...contacts.map(p => Math.abs(p.x - s.pivX) + (p.spec?.r || 0))) + 12;
       for (const c of cells) {
-        if (!c.warn && !c.lift || Math.abs(stop - c.x) > 243) continue;
-        const side = Math.sign(stop - c.x), on = Math.abs(stop - c.x) < 120;
-        const goal = on ? c.x : c.x + 223 * side;
+        if (!c.warn && !c.lift && c.until > seconds + 1.55) { c.refuges.delete(s); continue; }
+        if (!c.refuges.has(s) && Math.abs(stop - c.x) > 120 + reach + Math.abs(s.vx) * 0.35) continue;
+        // 预计停点进入台面内侧才留台；车头刚擦到台缘仍应驶离，不能反向追回台心。
+        const on = stop >= c.x0 + 32 && stop <= c.x1 - 32;
+        const side = Math.sign(stop - c.x) || Math.sign(s.pivX - c.x) || 1;
+        // 一次升降期间固定避让目标，防止刹车中车头跨界后反复换边。
+        const goal = c.refuges.get(s) ?? (on ? c.x : side > 0 ? c.x1 + reach + 24 : c.x0 - reach - 24);
+        c.refuges.set(s, goal);
         s.dir = Math.abs(goal - stop) < 16 ? 0 : Math.sign(goal - stop);
       }
     }
@@ -211,7 +229,8 @@ SA.TerrainMotion = (() => {
     const bunkers = ter.def.train.bunkers.map(X), struck = new Set();
     const portal = { joints, bunkers, deck, limit: deck - 132, step, move, steer };
     const start = ter.bounds.right + 92, end = ter.bounds.left - 92, speed = 923;
-    let arrive = 10.6;
+    // 两侧车厢向外接长，龙门提前进入远端，首次经过出生台的时刻保持不变。
+    let arrive = 10.6 - (ter.bounds.right - ter.x0 - ter.len - 4 * SA.K.CELL) / speed;
     function step(b, cars) {
       for (const c of joints) {
         const a = b.t * 9.8 + c.phase;

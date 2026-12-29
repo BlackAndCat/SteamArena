@@ -5,22 +5,32 @@
   const scenes = EXHIBIT.scenes;
   const rail = $('rail'), source = $('source');
   const links = [$('track'), $('legs')];
+  const heavy = $('heavy');
   const availability = new Map();
   let current = -1, probeVersion = 0;
 
-  // 校样只挂载当前一项。切走前暂停视频，避免后台继续播放。
-  function showMedia(scene) {
+  // 主仓与归档共用单个媒体节点。切走前暂停旧视频，画面选择与试驾来源互不改写。
+  function showMedia(scene, mode = 'current') {
     $('media').querySelector('video')?.pause();
-    const video = /\.(webm|mp4)(?:[?#]|$)/i.test(scene.asset);
+    const record = scene[mode] || scene;
+    const asset = record.asset || record.poster;
+    const video = /\.(webm|mp4)(?:[?#]|$)/i.test(asset);
     const media = document.createElement(video ? 'video' : 'img');
     if (video) {
-      media.poster = scene.poster;
+      media.poster = record.poster || scene.poster;
       media.controls = media.autoplay = media.muted = media.loop = media.playsInline = true;
       media.preload = 'metadata';
     } else media.alt = scene.title;
-    media.src = scene.asset;
+    media.src = asset;
     $('media').replaceChildren(media);
-    $('full').href = scene.asset;
+    $('full').href = asset;
+    $('caption').textContent = record.caption || '';
+    $('media-switch').hidden = !scene.archive && !scene.replay;
+    for (const key of ['current', 'replay', 'archive']) {
+      const button = $(key + '-media');
+      button.hidden = key !== 'current' && !scene[key];
+      button.setAttribute('aria-pressed', String(mode === key));
+    }
   }
 
   // 探测使用各副本现有的同一张小图，跨端口无需开放跨域接口。
@@ -51,13 +61,16 @@
     $('command').textContent = selected.command || '';
     $('offline').hidden = true;
     $('retry').disabled = true;
-    for (const link of links) {
+    // 重车只供主仓两张承重场景使用；换场或切副本时先撤掉旧入口。
+    heavy.hidden = true;
+    for (const link of [...links, heavy]) {
       link.removeAttribute('href');
       link.setAttribute('aria-disabled', 'true');
       link.target = '_blank';
       link.rel = 'noopener';
     }
-    const online = await probe(origin, fresh);
+    // 当前页面就是主仓服务。只探测独立启停的旧副本，避免一张无关的试听台缩图阻止试驾。
+    const online = !selected.port || await probe(origin, fresh);
     if (version !== probeVersion) return;
     $('offline').hidden = online;
     $('retry').disabled = false;
@@ -69,6 +82,11 @@
       link.href = url.href;
       link.removeAttribute('aria-disabled');
     });
+    if (source.value === 'main' && ['floe', 'pithead'].includes(scene.id)) {
+      heavy.href = '/?feel=1&terrain=' + scene.id + '&heavy=1';
+      heavy.hidden = false;
+      heavy.removeAttribute('aria-disabled');
+    }
   }
 
   // 仅移动缩略图轨道，避免选中项把整页或父级后台滚到别处。
@@ -83,7 +101,7 @@
     current = index;
     const scene = scenes[index];
     $('count').textContent = String(index + 1).padStart(2, '0') + ' / ' + String(scenes.length).padStart(2, '0');
-    for (const field of ['title', 'caption', 'done', 'open', 'proof', 'status']) $(field).textContent = scene[field] || '';
+    for (const field of ['title', 'done', 'open', 'proof', 'status', 'sound']) $(field).textContent = scene[field] || '';
     Array.from(rail.children).forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
     source.replaceChildren(...scene.sources.map(key => {
       const option = document.createElement('option');
@@ -91,6 +109,8 @@
       option.textContent = EXHIBIT.sources[key].label;
       return option;
     }));
+    // 每次换场回到统一主仓，仍允许开发者独立选择旧副本试驾。
+    if (scene.sources.includes('main')) source.value = 'main';
     showMedia(scene);
     keepVisible(rail.children[index]);
     updateSource();
@@ -128,6 +148,9 @@
   $('next').addEventListener('click', () => select(current + 1));
   source.addEventListener('change', () => updateSource());
   $('retry').addEventListener('click', () => updateSource(true));
+  for (const key of ['current', 'replay', 'archive']) {
+    $(key + '-media').addEventListener('click', () => showMedia(scenes[current], key));
+  }
   window.addEventListener('hashchange', locate);
   window.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

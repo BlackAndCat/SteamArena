@@ -1270,7 +1270,8 @@ SA.Scenes = (() => {
     g.globalCompositeOperation = 'lighter';
     for (const L of S.fxLights) if (full || L.r <= 120) drawLight(g, c, L);
     g.globalCompositeOperation = 'source-over';
-    // 车底软影：贴着地面的一团扁椭圆，车越宽影子越长
+    // 软影跟随车和路面的震动。只平移这层画笔，保留原地面取样、竖屏特写与触点使用的车框。
+    if (c.shx || c.shy) g.translate(c.shx * Z, c.shy * Z);
     const sh = glowTex('#000000');
     for (const car of c.cars) {
       const x0 = (car.x0 - c.camx) * Z, x1 = (car.x1 - c.camx) * Z, w = (x1 - x0) * 1.25, h = 22 * Z;

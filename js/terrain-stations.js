@@ -400,6 +400,9 @@ SA.TerrainStations = (() => {
           const f = a.spill, spread = (now - a.broken) * 276;
           f.pool.x0 = Math.max(f.l, f.x - spread); f.pool.x1 = Math.min(f.r, f.x + spread);
           f.pool.y = Math.max(f.top, f.pool.y - dt * 60);
+          // 两个泄水口离断管的距离不同。记下各自到水的模拟时刻，镜头移回时从当前水程续画。
+          if (f.pool.x0 === f.l) f.leftAt ??= now;
+          if (f.pool.x1 === f.r) f.rightAt ??= now;
           f.full = f.pool.x0 === f.l && f.pool.x1 === f.r && f.pool.y === f.top;
         }
         if (a.dead) continue;

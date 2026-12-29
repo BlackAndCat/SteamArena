@@ -75,6 +75,25 @@ for (const quad of [false, true]) for (const heavy of [false, true]) for (const 
     }
   }
 }
+// 鸣笛后立刻手动撤离。两槽各向外岸和中台跑一遍，重履带可能要等到退潮才能完全离水。
+// 只在到达平顶后结束试验，保留实车在斜坡上的涉水阻力和整段洪峰。
+for (const [u, index] of [[18, 0], [18, 4], [38.2, 4], [38.2, 8]]) {
+  for (const quad of [false, true]) for (const heavy of [false, true]) for (const side of ['p', 'e']) {
+    const v = vehicle(env, quad, heavy), spare = rig(false);
+    const b = start('pumphouse', side === 'p' ? v : spare, side === 'e' ? v : spare);
+    const s = b[side], x = b.ter.x0 + u * g, w = b.ter.works.water, pool = w.pools[0];
+    const l = b.ter.points[index], r = b.ter.points[index + 1], dir = Math.sign(l.x - x);
+    assert.equal(l.y, r.y);
+    debug.place(side === 'p' ? 'e' : 'p', side === 'p' ? b.bounds.right - 84 : b.bounds.left + 84);
+    debug.place(side, x);
+    debug.step(6 + 1 / 60);
+    assert(pool.warn && l.y < pool.flood);
+    b.replayDriver = a => { if (a === s) a.dir = dir; };
+    const clear = () => s.pivX > l.x && s.pivX < r.x && !s.wet && s.support?.stable;
+    while (b.t < 30 && !s.dead && !b.done && !clear()) debug.step(1 / 60);
+    assert(clear() && !s.dead && !s.tip, ['双渠撤离', u, index, quad, heavy, side, s.pivX]);
+  }
+}
 // 广场全程没有暗坡。前车撞灯后重新开局，应恢复完整赛道，不得复用上一局的灯柱和弹痕。
 {
   const b = start('parade', rig(false), rig(false)), lamp = b.ter.solids[0];

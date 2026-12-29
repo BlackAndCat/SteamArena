@@ -141,18 +141,89 @@ SA.TerrainMachinery = (() => {
     for (const p of water.pools) {
       const l = Math.max(p.x0, left), r = Math.min(p.x1, right), y = round(p.y);
       if (l >= r) continue;
-      // 港口的水还延伸到两段拱腹下，和河心按同一个标高绘制。实车激起的浪仍由下方统一处理。
-      if (ter.id === 'cutwater' && ter.damage && SA.TerrainFinish) {
+      // 拱下的倒影由港口自己画。车轮激起的水纹仍只落在本帧实际没入水中的桥口。
+      const harbor = ter.id === 'cutwater' && ter.damage && SA.TerrainFinish;
+      if (harbor) {
         SA.TerrainFinish.harbor(a, ter, p, t, front);
-        continue;
+        if (!front || !water.wakes.length) continue;
       }
-      g.save(); g.beginPath(); g.moveTo(l, ter.at(l));
-      for (const point of ter.points) if (point.x > l && point.x < r) g.lineTo(point.x, point.y);
-      g.lineTo(r, ter.at(r)); g.lineTo(r, y - 1); g.lineTo(l, y - 1); g.closePath(); g.clip();
-      // 同一条路径伸到水面以上时，额外的矩形防止把山脊也染成水色。
       const h = Math.max(1, ter.shotBottom - y);
-      g.beginPath(); g.rect(l, y - 1, r - l, h); g.clip();
-      if (!front) {
+      g.save(); g.beginPath();
+      if (ter.id === 'pumphouse') {
+        // 两渠之间是干的高台。水色和余波按砖沿同一列的标高止笔，免得斜线的半透明边盖住压顶。
+        const end = Math.ceil(r);
+        let bed = y - 1;
+        for (let x = Math.floor(l); x <= end; x++) {
+          const v = x === end ? y : round(ter.at(x)), edge = v > y ? v : y - 1;
+          if (edge === bed) continue;
+          if (bed > y) g.lineTo(x, bed);
+          else g.moveTo(x, y - 1);
+          g.lineTo(x, edge);
+          if (edge < y) g.closePath();
+          bed = edge;
+        }
+      } else {
+        g.moveTo(l, ter.at(l));
+        for (const point of ter.points) if (point.x > l && point.x < r) g.lineTo(point.x, point.y);
+        g.lineTo(r, ter.at(r)); g.lineTo(r, y - 1); g.lineTo(l, y - 1); g.closePath(); g.clip();
+        // 同一条路径伸到水面以上时，额外的矩形防止把山脊也染成水色。
+        g.beginPath(); g.rect(l, y - 1, r - l, h);
+      }
+      g.clip();
+      if (ter.id === 'railway') SA.TerrainHalls.railFront(a, ter, p, y, front);
+      if (ter.id === 'channel') {
+        // 舷窗外的海在远处。舱内积水只在实际洼地形成一条亮沿，车轮和没入水中的闸脚仍可辨认。
+        if (!front) {
+          box(l, y, r - l, h, '#2b596c');
+          box(l, y, r - l, 48, '#326e80');
+          box(l, y, r - l, 13, '#508995');
+          // 窗光只投在后层，越深越短。各处反光随同一水面起伏，不横穿车体。
+          for (const site of ter.works.flood.sites) {
+            const radius = site.radius ?? 79;
+            if (site.piece || site.x < l - radius || site.x > r + radius) continue;
+            for (let i = 0; i < 13; i++) {
+              const a = sin(t * 2.6 + i * 2.3 + site.x), b = cos(t * 1.2 + i * 1.3);
+              const w = radius * (1.06 - 0.06 * i + 0.2 * b);
+              box(site.x + 9 * a - w / 2, y + 3 + 6 * i, w, 6, i < 5 ? '#71b9c12b' : '#508b981f');
+              box(site.x - 38 + 37 * b, y + 4 + 6 * i, 17 + a * 13, 2, '#7ecbd021');
+            }
+          }
+        } else {
+          box(l, y, r - l, h, '#16667738');
+          box(l, y + 54, r - l, h, '#071e3014');
+          box(l, y, r - l, 2, '#84ccce');
+          for (let x = Math.floor(l / 47) * 47; x < r; x += 47) {
+            const k = sin(t * 1.9 + x * 1.17);
+            box(x + k * 6, y - 1, 23 + k * 13, 2, '#d2f9e9');
+            box(x + 12 - k * 8, y + 5 + 2 * k, 13 + k * 7, 1, '#8dd2d692');
+          }
+        }
+      } else if (ter.id === 'pumphouse') {
+        // 两道砖渠共用实水位。高窗倒影留在车后，越深越碎，前层只留一条明亮的水边。
+        if (!front) {
+          box(l, y, r - l, h, '#233337');
+          for (const [d, c] of [[97,'#2d4140'],[68,'#35504b'],[46,'#405c52'],[25,'#4b685b'],[9,'#60755d']])
+            box(l, y, r - l, d, c);
+          for (let x = Math.floor(l / 97) * 97 - 97; x < r + 61; x += 97) {
+            const k = sin(x * 3.12), mid = x + k * 19, phase = t * 1.42 + x;
+            for (let j = 0; j < 6; j++) {
+              const v = sin(phase + j * 2.49), w = (51 + k * 13 + v * 21) * (1 - j / 8);
+              const top = y + 2 + j * (6 + j) + round(2 * v);
+              box(mid + 6 * v - w / 2, top, w, 3 + j, j < 3 ? '#e6c4742b' : '#e2b77316');
+              box(mid + w / 2 + v * 11, top + 4, w * .83, 5 + j, '#14283221');
+            }
+          }
+        } else {
+          box(l, y, r - l, h, '#38696055');
+          box(l, y, r - l, 2, '#bbc292');
+          for (let x = Math.floor(l / 54) * 54 - 54; x < r + 14; x += 54) {
+            const k = sin(x * 19.3 + 1.78 * t), v = cos(x * 3.31 - 1.32 * t);
+            box(x + 8 * v, y - 1, 21 + 15 * k, 2, '#ffe9b1');
+            box(x + 16 - 10 * k, y + 5 + v * 2, 9 + v * 7, 1, '#ffe4a666');
+            box(x + 6 + 8 * v, y + 13 + k * 4, 11 + v * 10, 2, '#b0bf9140');
+          }
+        }
+      } else if (!front) {
         const color = brackish ? ['#7b8771','#535e50','#353f38','#262d2b']
           : cave ? ['#44787b','#254758','#20313d','#161d2a'] : ['#557b82','#315361','#213541','#131d29'];
         box(l, y, r - l, h, color[3]);
@@ -162,7 +233,7 @@ SA.TerrainMachinery = (() => {
           for (let j = 0; j < 3; j++) box(x + sin(t + j + k) * 4, y + 3 + j * 7, 9, rise * (0.5 + j * 0.38),
             k < -0.23 ? '#15252e32' : '#dfd5a41c');
         }
-      } else {
+      } else if (!harbor) {
         box(l, y, r - l, h, brackish ? '#504d3691' : '#204c6099');
         box(l, y + 49, r - l, h, '#111d2c66');
         box(l, y, r - l, 2, brackish ? '#bbb385' : '#92bbbb');
@@ -173,23 +244,34 @@ SA.TerrainMachinery = (() => {
           box(x - k * 6, y + 17 + k * 24, 14 * k, 2, '#0d162540');
         }
       }
-      g.restore();
-    }
-    if (front) for (const w of water.wakes) {
-      const k = (t - w.at) / 1.25, y = w.y;
-      if (k < 0 || k >= 1) continue;
-      g.globalAlpha = 1 - k;
-      for (let i = 1; i <= 9; i++) {
-        const u = (k * 2.6 + i * 0.03), x = w.x + w.size * (sin(i * 3.8) * 9 + w.dir * u * 34);
-        if (u < 1) box(x, y - 4 * u * (1 - u) * w.size * (11 + i), 3, 2 + 3 * u, brackish ? '#ead8a8' : '#acdcdb');
-        if (w.sunk) {
-          const d = (i * 0.37 + k * 1.8) % 1, v = y + 82 * (1 - d), X = w.x + 32 * sin(i + k * 4);
-          if (v > ter.at(X)) continue;
-          oval(X, v, 3, 3, '#9ecbd1'); oval(X, v + 1, 2, 2, '#305163');
+      // 退波只记入水的横坐标。水面随潮汐升降，波纹和气泡沿用河床裁切，不能停在旧潮线上。
+      if (front) for (const w of water.wakes) {
+        const k = (t - w.at) / 1.25;
+        if (k < 0 || k >= 1 || w.x < p.x0 || w.x > p.x1) continue;
+        g.globalAlpha = 1 - k;
+        const spread = k * (w.sunk ? 53 : 29), width = 3 + 12 * k;
+        box(w.x - w.dir * spread - width / 2, y + 1, width, 1, '#fcf1c2');
+        box(w.x + w.dir * spread * 0.64 - width * 0.36, y + 4, width * 0.72, 1, '#fcf1c2');
+        if (w.sunk) for (let i = 1; i <= 7; i++) {
+          const d = (i * 0.37 + k * 1.8) % 1, v = y + 4 + 78 * (1 - d), x = w.x + 32 * sin(i + k * 4);
+          const radius = i % 3 === 0 ? 2 : 3;
+          oval(x, v, radius, radius, '#9ecbd1'); oval(x, v + 1, radius - 1, radius - 1, '#305163');
         }
       }
-      for (let i = 0; i < 3; i++) box(w.x - 12 * k + i * 4, y + 1 + 3 * i, k * (35 - 7 * i), 1, '#fcf1c2');
-      g.globalAlpha = 1;
+      g.restore();
+      // 已离水的飞珠继续从起浪时的高度飞出。潮头追上或落到岸上时结束，不受水下遮罩限制。
+      if (front) for (const w of water.wakes) {
+        const k = (t - w.at) / 1.25;
+        if (k < 0 || k >= 0.39 || w.x < p.x0 || w.x > p.x1) continue;
+        for (let i = 1; i <= (w.sunk ? 9 : 5); i++) {
+          const u = k * 2.6 + i * 0.035;
+          if (u >= 1) break;
+          const x = w.x + w.dir * w.size * (sin(i * 3.8) * 9 + u * 32);
+          const v = round(w.y - 4 * u * (1 - u) * w.size * (10 + i));
+          const h = Math.min(2 + 3 * u, y - v, round(ter.at(x)) - v);
+          if (h > 0) box(x, v, i % 3 ? 2 : 4, h, brackish ? '#ead8a8' : '#acdcdb');
+        }
+      }
     }
   }
 
@@ -266,16 +348,142 @@ SA.TerrainMachinery = (() => {
       else box(x, y, scale * 1.7, scale * 1.4, snow ? '#ffffede0' : i % 2 ? '#18151ea0' : '#d3b39b77');
     }
   }
+  // 危岩摇动、下落、落成掩体共用一张断面。崩角只削去边角，底边仍压在真实支点上。
+  // 冷青岩沿斜节理裂开，白垩的暖白外壳下留一道夹层和几枚深色燧石。
+  const chalk = ['#474e4e', '#747f7d', '#afb4a7', '#dcdac3', '#fff2cd'];
+  const basalt = ['#101f2c', '#263746', '#425565', '#687e83', '#a5b6a0'];
+  function boulder({ box }, kind, x, y, w, h) {
+    const pale = kind === 'chalk', c = pale ? chalk : basalt;
+    for (let j = 0; j < h; j++) {
+      const u = j / h;
+      // 下沿两处崩角留下窄腹，正压石心的承重点。左右斜面不再露出一整段水平底座。
+      const notch = pale ? Math.max(0, 2 - Math.abs(j - 23)) : Math.max(0, Math.min(4, j - 7, 17 - j));
+      const l = notch + round(w * Math.max(0, 0.32 - u * 1.1, (u - 0.65) * 0.44, (u - 0.84) * 2.3));
+      const r = w - round(w * Math.max(0, 0.44 - u * 2.3, 0.14 - u * 0.24, (u - 0.72) * 0.92, (u - 0.9) * 4.4));
+      const seam = round(w * (0.56 - u * 0.23)) + (u < 0.34 ? 0 : u < 0.5 ? 4 : 2);
+      box(x + l, y + j, r - l, 1, c[0]);
+      if (!j || j === h - 1) continue;
+      const edge = l + 1, end = r - 1;
+      box(x + edge, y + j, end - edge, 1, c[1]);
+      if (j >= h - 2) continue;
+      const shoulder = Math.min(end, round(w * (u < 0.48 ? 0.82 - u * 0.38 : 0.79 - u * 0.12)));
+      box(x + edge, y + j, shoulder - edge, 1, c[2]);
+      box(x + edge, y + j, seam - edge, 1, c[3]);
+      if (j < 4 || l > 0 && u < 0.26) box(x + edge, y + j, j < 4 ? shoulder - edge : 3, 1, c[4]);
+      if (u > 0.08 && u < 0.71) box(x + seam, y + j, u < 0.5 ? 2 : 1, 1, c[1]);
+    }
+    if (pale) {
+      box(x + 4, y + 23, 7, 2, c[1]); box(x + 10, y + 22, 4, 2, c[2]);
+      box(x + 17, y + 21, 3, 2, c[1]); box(x + 28, y + 18, 4, 2, c[0]);
+    } else {
+      box(x + 5, y + 15, 9, 2, c[1]); box(x + 13, y + 13, 6, 2, c[1]);
+      box(x + 5, y + 17, 6, 2, c[4]);
+    }
+  }
+  // 固定边的挡面紧贴车辆限位。长图可能有负世界坐标、深谷和转动的配重桥，
+  // 所以左右各取自己的实际高度与斜率，在甲板和外壳画完以后再画，不沿用短场的木栅。
+  function buffers(a, ter, cam) {
+    const { g, box, plate, beam, bolt } = a;
+    const pale = ter.id === 'floe' || ter.id === 'dover' || ter.id === 'parade';
+    for (const d of [-1, 1]) {
+      const edge = d < 0 ? ter.bounds.left : ter.bounds.right;
+      if (edge < cam.x - 132 || edge > cam.x + cam.w + 132) continue;
+      g.save(); g.translate(edge, ter.at(edge)); g.rotate(Math.atan(ter.segment(edge).slope)); g.scale(d, 1);
+      beam(18, -88, 100, -10, 24, steel);
+      plate(2, -12, 118, 18, steel); plate(9, -123, 33, 120, steel);
+      for (const y of [-102, -60, -29]) {
+        plate(0, y, 48, 18, rust); bolt(18, y + 8, brass);
+      }
+      for (let i = 0; i < 4; i++) a.rod(54 + i * 14, -10, 48 + i * 14, -4, 4, '#e4b05c');
+      plate(4, -132, 43, 15, steel); box(15, -147, 20, 15, steel[0]);
+      box(18, -144, 14, 11, '#d84d2a'); box(20, -142, 5, 7, '#ffdf8e');
+      if (pale) {
+        box(6, -132, 41, 4, '#f3eee0'); box(41, -12, 77, 3, '#d5dce0');
+      }
+      g.restore();
+    }
+  }
+
+  // 近处沿河、广场和矿井各用不同的遮挡。锚定在世界坐标，随镜头略快地移动；
+  // 中心射界留空，冰脊和石栏不跨过车轮，井链从上方伸进来，绝不画成另一副货台。
+  function foreground(a, ter, cam, t) {
+    const { box, beam, oval, chain, plate, wheel } = a;
+    const ice = ter.id === 'floe', plaza = ter.id === 'parade', mine = ter.id === 'pithead';
+    if (!ice && !plaza && !mine) return;
+    const shift = 0.17 * (cam.x + cam.w / 2 - 640), step = mine ? 917 : plaza ? 692 : 516;
+    const first = Math.ceil((cam.x + shift - 460) / step);
+    for (let i = first; 240 + i * step - shift < cam.x + cam.w + 220; i++) {
+      const x = round(240 + i * step - shift);
+      if (mine) {
+        // 近景吊架从顶梁探出，铰轮与链坠都接在实处。下缘始终退在两座可升降的货台上方。
+        const y = round(cam.y + Math.min(0.08 * cam.h, 76) + 17 * sin(i * 7.4));
+        for (const side of [-1, 1]) {
+          beam(x + side * 162, cam.y - 27, x + side * 16, y, 27);
+          beam(x + side * 61, cam.y - 27, x + side * 55, y - 19, 16);
+        }
+        plate(x - 95, y - 20, 190, 23);
+        const end = round(y + 96 + 9 * sin(i + 0.57 * t));
+        for (const dx of [-31, 31]) chain(x + dx, y + 5, end);
+        wheel(x, y + 12, 41, 0.15 * sin(t * 0.57 + i), steel);
+        plate(x - 13, y - 18, 26, 41); a.bolt(x, y + 12);
+        plate(x - 43, end - 6, 86, 21); plate(x - 28, end + 10, 56, 17, rust);
+      } else if (plaza) {
+        // 深色常绿篱置于带铜线的整石花槽内。栏柱接至底座，露出上方白石踏步及可打断的矮栏。
+        const y = round(ter.at(x)) + 138;
+        box(x - 134, y + 6, 268, 48, '#1c302e');
+        for (let j = 0; j < 15; j++) {
+          const u = x - 126 + 18 * j, v = round(y + 4 + 10 * sin(j * 1.32 + i) + 6 * sin(j * 2.08));
+          oval(u, v + 11, 21, 24, '#21372f');
+          oval(u - 4, v, 16, 12, j % 3 ? '#344d39' : '#46583f');
+          box(u - 9, v - 9, 9, 3, '#65704c');
+          if ((i + j) % 3 === 0) {
+            oval(u, v + 6, 8, 6, '#743334'); oval(u - 2, v + 3, 5, 4, '#ac4b41');
+            box(u - 3, v, 4, 3, '#e7a063');
+          }
+        }
+        box(x - 129, y + 43, 258, 108, '#756e6d'); box(x - 122, y + 49, 242, 76, '#b7b0a2');
+        box(x - 143, y + 32, 286, 18, '#827974'); box(x - 143, y + 32, 286, 7, '#e8e2d1');
+        box(x - 135, y + 40, 270, 3, '#bf9657');
+        for (let j = -2; j <= 2; j++) {
+          const u = x + 47 * j;
+          box(u - 18, y + 61, 36, 48, '#837e78'); box(u - 15, y + 64, 33, 45, '#9b968b');
+          box(u - 17, y + 109, 36, 3, '#d4cdbd');
+        }
+        box(x - 139, y + 126, 278, 15, '#a79f91'); box(x - 139, y + 126, 278, 4, '#ded7c8');
+        box(x - 132, y + 141, 264, 94, '#504c53');
+      } else if (Math.abs(240 + i * step - 640) > 475) {
+        // 远岸的冰盖有完整雪边。近处只露出几块互相错开的断面，暗部接入画幅底部，不覆盖薄冰。
+        const base = round(Math.max(ter.at(x) + 95, cam.y + cam.h * 0.89));
+        for (let j = 0; j < 3; j++) {
+          const u = x + j * 97 - 98, y = base + round(22 * sin(i * 4 + j * 2)) + j * 14;
+          const tilt = sin(i + j * 3.1) * 0.24;
+          for (let k = -84; k < 84; k += 3) {
+            const cut = Math.max(0, Math.abs(k) - 53), v = y + round(k * tilt + cut * 0.83);
+            const lip = round(13 + (84 - Math.abs(k)) * 0.12);
+            box(u + k, v, 4, lip, '#90b7c0'); box(u + k, v, 4, 4, '#c0d9dc');
+            box(u + k, v + lip, 4, 129, k < 39 - j * 18 ? '#33576b' : '#243e55');
+            box(u + k, v + lip + 23 + round((k + 84) * 0.13), 4, 115, '#182f43');
+          }
+        }
+      }
+    }
+  }
+
   function paint(g, ter, cam, t, front, animate = true) {
     const a = pen(g), w = ter.works, left = cam.x - 220, right = cam.x + cam.w + 220;
     g.save();
     verge(a, ter, cam, t, front);
-    SA.TerrainHalls.paint(a, ter, cam, t, front);
-    if (w.stations) SA.TerrainStationArt.paint(a, w.stations, t, front);
+    SA.TerrainHalls.paint(a, ter, cam, t, front, animate);
+    if (!front && ter.def.relief) buffers(a, ter, cam);
+    if (front) foreground(a, ter, cam, animate ? t : 0);
+    // 高架总管的白汽从检修道内侧冲出，不能盖住仍可命中的铜阀和升起的盾面。
+    const shield = !front && ter.id === 'artery' && w.stations;
+    if (w.stations && !shield) SA.TerrainStationArt.paint(a, w.stations, t, front, animate);
     if (front && w.stairs) SA.TerrainLondonArt.rolling(a, ter, t);
     if (w.water.pools.length) waterline(a, ter, w.water, animate ? t : 0, left, right, front);
     SA.TerrainWeather.paint(a, ter, cam, t, front, animate);
     if (!front) {
+      if (shield) SA.TerrainStationArt.paint(a, shield, t, false, animate);
       for (const d of w.scars) {
         if (d.x < left || d.x > right) continue;
         for (let i = -d.r; i <= d.r; i++) {
@@ -286,15 +494,16 @@ SA.TerrainMachinery = (() => {
       for (const entry of w.gates) if (!entry.sealed) gate(a, entry, t, ter);
       for (const p of w.falling) {
         if (p.kind === 'glass') continue; // 温室按碎片实际位置画出反光面。
-        const r = p.size / 2, x = p.x + (p.delay > 0 ? sin(t * 87) * 3 : 0);
-        const tint = p.kind === 'chalk' ? ['#495057', '#717d88', '#acb9ae', '#d2d3bb', '#fff6e1'] : steel;
-        for (let i = -r; i <= r; i++) {
-          const d = Math.abs(i) / r, k = (1 - d * d) * r * 0.7;
-          a.box(x - k - r * 0.29, p.y + i, 2 * k + r * 0.53, 1, tint[0]);
-          a.box(x - k - r * 0.24, p.y + i, k * 1.55 + r * 0.38, 1, tint[i < -r * 0.62 ? 4 : 2]);
-          a.box(x - k, p.y + i, k * 0.67, 1, tint[3]);
-        }
-        a.oval(p.x, ter.at(p.x) - 2, r, 3, '#13161d99');
+        const r = p.size / 2, x = p.x + (animate && p.delay > 0 ? sin(t * 87) * 3 : 0);
+        const bottom = p.y + r, y = round(bottom - p.size * 0.83);
+        // 顶部松动只是岩块自身的抖动。下方投影沿实际落点收在坡面内，滚出柱顶时才随石心横移。
+        const l = round(p.x - r), end = l + p.size;
+        SA.TerrainArt.groundRuns(ter, l, end, (u, v, top) => {
+          a.box(u, top, v - u, 2, '#13161d99');
+          const edge = Math.max(u, l + 6), stop = Math.min(v, end - 6);
+          if (edge < stop) a.box(edge, top + 2, stop - edge, 2, '#13161d62');
+        });
+        boulder(a, p.kind, round(x - r), y, p.size, round(bottom) - y);
       }
     }
     for (const z of w.zones) if (z.x1 >= left && z.x0 <= right) {
@@ -303,5 +512,5 @@ SA.TerrainMachinery = (() => {
     }
     g.restore();
   }
-  return { paint, pen, plume, brass, rust, steel };
+  return { paint, pen, plume, boulder, brass, rust, steel };
 })();

@@ -34,6 +34,13 @@ SA.Terrain = (() => {
     // 原稿、八像素尖底断口与半格深沟仍可在试驾中逐个重放。
     original: () => quarry(2.5, 0.25, 0.75, 1.5, 6), notch: () => quarry(0.5, 1 / 6, 0.25, 1.8, 6),
     deep: () => quarry(2.5, 0.5, 0.75, 1.8, 6),
+    // 两段干土试驾与采石沟同宽、同出生间距。单峰西坡长十六格，东坡九格，峰顶留三格抢停。
+    spur: () => ({ id: 'spur', name: SA.TERRAINS.hills.name, relief: true, frameHull: true, frontGap: 36 * g,
+      profile: [[0, 0], [9.5, 0], [25.5, 3.375], [28.5, 3.375], [37.5, 0], [48, 0]] }),
+    // 十格盆底给低位车辆横移。两端土肩拦住低射线，露出的车顶仍能被瞄准。
+    basin: () => ({ id: 'basin', name: SA.TERRAINS.hills.name, relief: true, frameHull: true, frontGap: 36 * g,
+      profile: [[0, 0], [6.5, 0], [11, 1.625], [13, 1.625], [19, -0.625], [29, -0.625],
+        [35, 1.625], [37, 1.625], [41.5, 0], [48, 0]] }),
     // 代表车长两格、高三格，首件矮墙宽半格、高一格半。平直试验段允许最长炮从两侧完全退出。
     wall: () => ({ id: 'wall', name: SA.TERRAINS.flat.name, frontGap: 36 * g, profile: [[0, 0], [48, 0]],
       materials: [[8, 40, 'stone']], solids: [{ x: 24, w: 0.5, h: 1.5, kind: 'brick' }] }),
@@ -193,9 +200,13 @@ SA.Terrain = (() => {
     for (const b of def.beds || []) if (b.kind === 'glass')
       gaps.push({ left: x0 + b.l * g, right: x0 + b.r * g, beam: true });
     const materials = (def.materials || []).map(([l, r, material]) => ({ left: x0 + l * g, right: x0 + r * g, material }));
+    // 长场的初始战区保留原宽，两头各接十二格退路。管道另留两座更长的装卸区。
+    // 延伸段继承岸上的整幅底材，泥沟、玻璃、煤斗等局部材质仍先按原图纸命中。
+    const apron = (def.relief ? def.runout ?? 12 : 2) * g;
+    const bank = def.relief && materials.find(m => m.left <= x0 && m.right >= x0 + len);
     function materialAt(x) {
       for (const m of materials) if (x >= m.left && x < m.right) return m.material;
-      return 'dirt';
+      return bank ? bank.material : 'dirt';
     }
     // 挡弹截面只描述实心部分，门窗与树冠之间不生成假矩形。坐标以各自的路面为基准。
     const solids = (def.solids || []).map((piece, i) => {
@@ -206,7 +217,7 @@ SA.Terrain = (() => {
     return { id: typeof spec === 'string' ? spec : def.id, def, len, x0, ...ground, vault, gaps, materialAt, solids,
       // 谷底可能低于初始画布。弹丸仅在越过最低标高后清理，避免低处提前丢弹。
       shotBottom: Math.max(820, ...ground.points.map(p => p.y + 100)),
-      bounds: { left: x0 - 2 * g, right: x0 + len + 2 * g }, frontGap: def.frontGap };
+      bounds: { left: x0 - apron, right: x0 + len + apron }, frontGap: def.frontGap };
   }
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -263,6 +274,12 @@ SA.Terrain = (() => {
     return (height(center + span / 2) - height(center - span / 2)) / span;
   }
 
+  // 髋踝总长小于髋高的单节短腿，伸直后仍要收膝降车身。铲刃另有被动支点。
+  function shortStairLeg(ter, feet, s) {
+    const joint = feet[0].joint;
+    return ter.def.stairs && feet.length === 4 && joint && joint.length < joint.dy && !s.frame.bucket;
+  }
+
   // 按实际位移交替移动两组对角脚。下一对脚的可支撑距离由腿长和重心共同限制，
   // 上坡时后腿缩步，车架不能先越过尚未换下的前脚。换向只重算空中腿的目的地。
   function walk(model, s, ter, world, center, com, dt) {
@@ -273,19 +290,25 @@ SA.Terrain = (() => {
     model.lastX = center;
     const kw = s.kw || 0, co = 1 / Math.hypot(1, kw), massX = com(kw);
     // 定长腿要为坡口的高差留出弯膝余量，伸缩腿只预留一个模拟步的位移。
-    const reach = p => (p.joint ? p.spec.limit * 0.65 : p.spec.limit - 2) * co;
+    const reach = (p, cosine = co) => (p.joint ? p.spec.limit * 0.65 : p.spec.limit - 2) * cosine;
     // 停车和初次着地时，坡度会使重心偏离两髋中点。短腿若正好收在重心下，优先向本侧多探三像素。
-    const plant = (p, rest, mass) => {
+    const plant = (p, rest, mass, slope = kw) => {
       const side = Math.sign(rest - center);
-      const goal = p.joint && side * (rest - mass) < 3 ? mass + side * 3 : rest;
+      const goal = side * (rest - mass) < (p.joint ? 3 : 0) ? mass + side * 3 : rest;
+      // 陡坡上伸缩腿的后髋也可能越过重心。首次落脚时车架还没倾转，
+      // 把髋位和横向行程一起投到预计坡面上，避免把踩不到的远处折点选作支脚。
+      if (!p.joint && goal !== rest) {
+        const c = 1 / Math.hypot(1, slope);
+        return landing(p, ter, center + (rest - center) * c / co, goal, mass, reach(p, c), feet.length > 4);
+      }
       return landing(p, ter, rest, goal, mass, reach(p), feet.length > 4);
     };
     // 全脚悬空时旧锁点已不传力。摆脚继续收回，其他脚按当前髋位找落点，
     // 避免长车在收步期间被身后的旧锁点和前铲反复撬起。
     if (!model.walking || (s.support?.air && (!model.step || s.frame.bucket))) {
-      const initial = com(hipSlope(ter, feet[0].spec, center) * SA.MODULES.quad.susp.follow);
+      const slope = hipSlope(ter, feet[0].spec, center) * SA.MODULES.quad.susp.follow, initial = com(slope);
       for (const p of feet) if (!p.swing) {
-        const rest = world(p.local), x = plant(p, rest, p.joint ? initial : massX);
+        const rest = world(p.local), x = plant(p, rest, initial, slope);
         p.x = x ?? rest; p.wait = x == null;
         p.lift = p.wait ? 2 : 0; p.y = ter.at(p.x) - p.lift; p.swing = false;
       }
@@ -311,6 +334,11 @@ SA.Terrain = (() => {
         }
         if (massX < lo || massX > hi) return;
       }
+      // 跨阶时若另一对的后脚已超出水平行程、前脚还够不到踏面，就先留住原支脚。
+      // 只在靠近已对准的锁点时等。双脚都未落准、越过锁点或已开始摆脚时照常换步。
+      if (!model.step && shortStairLeg(ter, feet, s) && feet.some(p => p.pair === pair && !p.air) &&
+          feet.some(p => p.pair !== pair && dir * (world(p.local) - p.x) > p.spec.limit) &&
+          feet.some(p => p.pair !== pair && !p.wait && p.air && dir * (p.x - world(p.local)) > 0)) return;
       model.dir = dir;
       let stride = SA.LEGLAB.quadStride(Math.abs(s.vx)), length = Infinity, front = -Infinity;
       let braced = false;
@@ -523,11 +551,36 @@ SA.Terrain = (() => {
 
   // 把定长腿的髋点投到世界中。落点与髋点给出水平距离后，勾股关系直接给出
   // 能够到地面的最低车架纵坐标。左右分别至少留一个可承重点，重叠的脚不增加跨度。
-  function stance(points, origin, facing, center, com, kw, susp, s, ter, dt) {
-    const maxTilt = SA.K.BATTLE.SETTLE_TILT_MAX;
+  function stance(points, origin, facing, center, com, target, susp, s, ter, dt) {
+    const T = SA.K.BATTLE, maxTilt = T.SETTLE_TILT_MAX;
+    const old = s.kw || 0, response = Math.min(1, dt * T.SETTLE_TILT_RESPONSE);
+    let split, turn = Infinity;
+    // 短腿跨两级台阶时，直接跟随阶面会把重心带过后脚。其他腿保留原行程。
+    if (shortStairLeg(ter, points, s)) {
+      let lo = Infinity, hi = -Infinity;
+      for (const p of points) if (!p.air) {
+        lo = Math.min(lo, p.x); hi = Math.max(hi, p.x);
+      }
+      const flat = com(0);
+      if (lo < flat && flat < hi) {
+        // 只在两排落脚夹住平车重心时，按脚心内一像素估算回正目标。
+        const mass = com(target);
+        if (mass < lo || mass > hi) {
+          const edge = mass < lo ? Math.min(lo + 1, flat) : Math.max(hi - 1, flat);
+          target *= (edge - flat) / (mass - flat);
+        }
+        // 回正途中仍要分前后排求腿长。仅在拟合时使用这个分界，分配载荷和倾覆均取实际重心。
+        const next = com(old + (target - old) * response);
+        if (next < lo || next > hi) split = flat;
+      }
+      // 换脚时相邻两级可能同时够不到。限制跟坡后额外补偿的幅度，避免反复点头。
+      if (s.support) turn = maxTilt * response;
+    }
+    let kw = old + (target - old) * response;
+    const lower = Math.max(-maxTilt, kw - turn), upper = Math.min(maxTilt, kw + turn);
     let low, high, minY, blade;
     for (let i = 0; i < 5; i++) {
-      const co = 1 / Math.hypot(1, kw), si = kw * co, mass = com(kw);
+      const co = 1 / Math.hypot(1, kw), si = kw * co, mass = split ?? com(kw);
       let left = Infinity, right = Infinity, lx, rx, topX;
       high = Infinity;
       for (const p of points) if (!p.swing && !p.wait) {
@@ -572,7 +625,7 @@ SA.Terrain = (() => {
       if (low <= high || !Number.isFinite(low) || i === 4) break;
       const span = (left > right ? lx : rx) - topX;
       if (Math.abs(span) < 1) break;
-      kw = clamp(kw + (low - high + 0.15) / span, -maxTilt, maxTilt);
+      kw = clamp(kw + (low - high + 0.15) / span, lower, upper);
     }
     return { kw, low: low <= high ? low : minY, high, minY, blade };
   }
@@ -659,8 +712,7 @@ SA.Terrain = (() => {
     const old = s.kw || 0;
     let k = quad ? fit(points, old) : trackSlope(points, com(old), susp.up + susp.down, old);
     k = clamp(k * susp.follow + (s.support?.road.pitch || 0), -T.SETTLE_TILT_MAX, T.SETTLE_TILT_MAX);
-    s.kw = old + (k - old) * Math.min(1, dt * T.SETTLE_TILT_RESPONSE);
-    const pose = stance(points, origin, facing, center, com, s.kw, susp, s, ter, dt);
+    const pose = stance(points, origin, facing, center, com, k, susp, s, ter, dt);
     s.kw = pose.kw;
     const nose = s.frame.soles.length ? noseContact(s, ter, points, origin, facing, center) : pose.blade;
     const co = 1 / Math.hypot(1, s.kw), si = s.kw * co;
@@ -726,8 +778,9 @@ SA.Terrain = (() => {
           const foot = p.spec.freeFoot(p.index, x, offsets[p.index] - lift, lift);
           x = foot[0]; offsets[p.index] = foot[1] + lift;
         } else offsets[p.index] = Math.min(offsets[p.index], down + lift);
-        // 伸缩腿缩回横向极限时，脚底已经离开原来的采样点。沿悬挂轴扣掉坡面抬高的部分。
-        if (p.air && !p.joint && x !== localX) {
+        // 伸缩腿限位和定长腿屈膝都会改变空脚横坐标。按收回后的脚心避开上阶角，
+        // 只调整空脚的显示高度，保留原定落点、承重和步相。
+        if (p.air && x !== localX) {
           const arm = origin - center + facing * (p.local + x);
           const px = center + arm * co, py = base + arm * si;
           let lo = -susp.up - lift, hi = offsets[p.index] - lift;

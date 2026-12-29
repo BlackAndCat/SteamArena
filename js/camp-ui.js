@@ -289,13 +289,19 @@ SA.CampUI = (() => {
       SA.Battle.start({ mode: 'friendly', enemyVehicle: st.vehicle, enemyName: st.name, aim: st.aim, style: st.style, terrain, statMultipliers: st.statMultipliers, hpMul: 1, trial, scene: trial?.audienceScene });
   }
 
-  // 仅供开发试驾。两种底盘各占四个子格，保留相同的上装、对手和种子，换场不动存档。
-  function terrainTrial(field, quad) {
+  // 仅供开发试驾。普通履带与四足共用上装。承重试驾只在两张可压穿的地图上换装重甲。
+  function terrainTrial(field, quad, heavy = false) {
+    const loadTest = heavy && !quad && (field === 'floe' || field === 'pithead');
     const chassis = quad ? [[10, 6, 'quad']] : [[10, 6, 'track'], [10, 8, 'track']];
-    const parts = [...chassis, [8, 6, 'boiler'], [9, 8, 'helmet'], [9, 9, 'mg_s'], [6, 6, 'mortar'], [8, 9, 'cannon_s']];
-    const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(p => [0, ...p, 2]));
+    const parts = loadTest
+      ? [...chassis, [8, 4, 'armor_heavy'], [8, 6, 'armor_heavy'], [8, 8, 'boiler'],
+        [6, 6, 'armor_heavy'], [6, 8, 'armor_heavy'], [5, 7, 'helmet'], [5, 8, 'mg_s']]
+      : [...chassis, [8, 6, 'boiler'], [9, 8, 'helmet'], [9, 9, 'mg_s'], [6, 6, 'mortar'], [8, 9, 'cannon_s']];
+    const vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, parts.map(p => [0, ...p, loadTest ? 1 : 2]));
     const foe = stage(1, 1);
+    // 6.72 吨重车从薄冰或炉底的近侧起步。静止时分散承重，前进后由真实触地点决定何时压穿。
     return { mode: 'friendly', terrain: field, scene: 'rural', enemyVehicle: foe.vehicle, enemyName: foe.name,
+      frontGap: loadTest ? 448 : undefined,
       aim: foe.aim, style: foe.style, statMultipliers: foe.statMultipliers,
       trial: { vehicle, seed: 48, selected: 'mg_s', pace: 1, terrainTest: true } };
   }

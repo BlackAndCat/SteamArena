@@ -39,7 +39,7 @@ SA.TerrainPlaces = (() => {
   }
   function parade(s) {
     const { width, back: b, near: n, rnd } = s, mid = width / 2;
-    const pale = '#eadab5', shadow = '#77736c', body = '#bbae96', rim = '#fcf0d0';
+    const pale = '#f2ede0', shadow = '#6f7478', body = '#d1ccc1', rim = '#fffdf0';
     function draw() {
       sky(s, '#7196a7', '#f7e6c5');
       // 远处穹顶和尖塔通过拱廊的空处露出。柱身不用纯白，以免和炮烟抢亮度。
@@ -93,8 +93,8 @@ SA.TerrainPlaces = (() => {
       const a = pen(n.g);
       for (const side of [-1,1]) {
         const x = mid + 252 * side;
-        n.box(x - 63, 448, 126, 43, '#71695f'); n.box(x - 60, 449, 114, 34, '#ae9d85');
-        n.box(x - 68, 441, 136, 9, pale); n.box(x - 70, 482, 140, 9, '#d1bc98');
+        n.box(x - 63, 448, 126, 43, '#807b79'); n.box(x - 60, 449, 114, 34, '#e3ded2');
+        n.box(x - 68, 441, 136, 9, rim); n.box(x - 70, 482, 140, 9, '#ede7db');
         lion(a, x, 440, -side);
       }
       // 三层水盘的背唇先铺入全景带，水帘和盘沿留待逐帧覆盖。
@@ -113,132 +113,287 @@ SA.TerrainPlaces = (() => {
         n.taper(x, x + w, 0, x - 305, x + w - 220, 537, '#fff5cc20');
       }
     }
-    function animate(g, t) {
+    function animate(g, t, left, right) {
       const a = pen(g);
-      for (const x of [182,636,1156,1610]) banner(a, x - 18, 233, t, 37, 117, 17);
+      // 旗布从横杆左侧 18 像素开始，尾端顺风最多再伸 22 像素，同时收窄 4 像素。
+      for (const x of [182,636,1156,1610]) {
+        if (x + 38 < left || x - 19 > right) continue;
+        banner(a, x - 18, 233, t, 37, 117, 17);
+      }
       for (const [y, w] of [[476,151],[413,83],[351,44]]) {
+        // 水弧从盘心向外展开，落水涟漪再占左右各六列。换面时保留刚伸进画幅的弧尾。
+        if (mid + w < left || mid - w > right) continue;
         for (let i = 0; i < 10; i++) {
           const d = (i % 2 ? 1 : -1), r = (0.46 + (i >> 1) * 0.1) * w;
+          const end = mid + d * r;
+          if (Math.max(end, mid) + 7 < left || Math.min(end, mid) - 7 > right) continue;
+          g.fillStyle = '#ebf2df9e';
           for (let j = 0; j < 24; j++) {
             const u = (j / 24 + t * 0.74 + i * 0.71) % 1;
-            a.box(mid + d * r * u, y - (1 - u) * (53 + u * 136), 2, 3, '#ebf2df9e');
+            g.fillRect(round(mid + d * r * u), round(y - (1 - u) * (53 + u * 136)), 2, 3);
           }
-          a.oval(mid + d * r, y + 2 * sin(i + t * 5), 6, 1, '#ebf2df');
+          a.oval(end, y + 2 * sin(i + t * 5), 6, 1, '#ebf2df');
         }
       }
     }
     return { draw, animate };
   }
 
-  // 飘烟的军港和河对岸的吊车都在远处，断桥口的蒸汽拖船低于直射线。
+  // 军港中央留出航道。弯臂吊和船台压在后岸，船壳沿龙骨收起，炮线与正在断裂的砖券前不悬货箱。
   function cutwater(s) {
-    const { width, near: n, back: b, plumes, rnd } = s;
+    const { width, near: n, back: b, plumes, rnd } = s, a = pen(n.g);
+    const dark = '#313940', face = '#50575a', edge = '#928b79', quay = '#686867';
+    // 弯臂由一列变截面的铆接铁箱组成。两侧蒙皮随同一条中线转弯，主索越过头轮再垂落。
+    function crane() {
+      const x = 326, y = 301;
+      n.taper(x - 70, x + 70, y - 57, x - 97, x + 97, y + 46, face);
+      n.box(x - 76, y - 64, 152, 13, dark); n.box(x - 76, y - 65, 152, 3, edge);
+      for (let j = -2; j <= 2; j++) {
+        n.oval(x + 28 * j, y - 21, 9, 9, dark); n.box(x + 28 * j - 9, y - 21, 19, 59, dark);
+      }
+      // 内外弧逐行铺实，再沿角度分段铆接。先画完整蒙皮，斜板接头就不会擦伤相邻铁箱。
+      const cx = x + 310, cy = y - 60;
+      for (const [r, h, col] of [[361, 188, dark], [353, 182, face]]) {
+        for (let v = 0; v <= h; v++) {
+          const outer = round(r * Math.sqrt(1 - (v / h) ** 2));
+          const inner = round((620 - r) * Math.sqrt(Math.max(0, 1 - (v / (344 - h)) ** 2)));
+          n.box(cx - outer, cy - v, outer - inner + 1, 1, col);
+        }
+      }
+      for (let j = 0; j <= 90; j++) {
+        const u = j * Math.PI / 180, dx = cos(u), dy = sin(u);
+        if (j % 12 === 0) a.rod(cx - 360 * dx, cy - 186 * dy, cx - 260 * dx, cy - 157 * dy, 5, dark);
+        if (j % 2 === 0) {
+          n.box(cx - 357 * dx, cy - 185 * dy, 3, 2, edge);
+          n.box(cx - 262 * dx, cy - 158 * dy, 3, 2, edge);
+        }
+      }
+      for (const [X, Y, r] of [[x - 17, 203, 26], [x + 310, 69, 23], [x + 320, 151, 11]]) {
+        n.oval(X, Y, r, r, dark); n.oval(X, Y, r - 5, r - 5, edge); n.oval(X, Y, r - 9, r - 9, face);
+        n.oval(X, Y, 4, 4, dark);
+      }
+      a.rod(x + 333, 69, x + 330, 152, 2, dark); a.rod(x + 303, 87, x + 310, 152, 2, dark);
+      a.rod(x + 320, 158, x + 320, 170, 5, dark);
+      for (let j = 0; j <= 24; j++) n.box(x + 318 + 11 * sin(j * 0.18), 178 - 9 * cos(j * 0.18), 5, 5, dark);
+    }
+    // 右岸船台从半铺板的船首逐跨过渡到透空的肋骨。船首后退到外围，给近处四足的脚和炮口留出亮水。
+    function slipway() {
+      const x = 1530, top = j => 164 + round(j * 2.7 - j * j * 0.66);
+      // 龙骨托在斜木墩上。肋骨一直伸到舷缘，未封的空隙里露出右侧库房。
+      for (let j = -6; j <= 6; j++) {
+        const X = x + j * 33, y = 304 - 0.81 * j * j, h = top(j);
+        a.rod(X, y - 14, X - 19, 331, 8, face); a.rod(X, y - 16, X + 21, 331, 6, quay);
+        a.rod(X, y, X + j * 6, h, 7, face);
+        a.rod(X + 3, y, X + j * 6 + 3, h, 2, edge);
+        if (j < 6) {
+          a.rod(X + j * 6, h, X + j * 6 + 39, top(j + 1), 6, face);
+          a.rod(X + j * 6, h + 23, X + j * 6 + 39, top(j + 1) + 23, 3, quay);
+        }
+      }
+      // 船壳在艏柱处向上翻起，铁板逐带露出底下的红丹底漆。
+      for (let j = -247; j <= 219; j++) {
+        const u = j / 247, y = round(309 - 133 * u ** 8);
+        const t = Math.max(0, Math.min(1, (j + 170) / 200)), lip = round(140 + 23 * u + 103 * t);
+        n.box(x + j, lip, 1, y - lip, j < -203 ? '#696c69' : face); n.box(x + j, lip, 1, 4, edge);
+        if (lip + 24 < y - 31) n.box(x + j, lip + 18, 1, 4, '#656968');
+        if (j % 49 === 0) n.box(x + j, lip + 4, 2, y - lip - 36, '#6c6b64');
+        n.box(x + j, y - 28, 1, 28, '#804d38'); n.box(x + j, y - 32, 1, 5, dark);
+        if (j % 16 === 0) n.box(x + j, lip + 7, 2, 2, edge);
+      }
+      // 锚链从导链孔穿出，斜收进艏侧的承座，链眼和锚爪下保留投影。
+      for (let j = -169; j < -81; j += 25) {
+        const h = 163 + (j + 169) * 0.53;
+        n.oval(x + j, h, 7, 7, edge); n.oval(x + j, h, 5, 5, dark);
+      }
+      n.oval(x - 214, 160, 13, 11, edge); n.oval(x - 214, 160, 10, 8, dark);
+      for (let j = 0; j < 5; j++) {
+        const X = x - 214 + j * 3, Y = 161 + 5 * j;
+        n.oval(X, Y, j % 2 ? 3 : 5, 5, dark); n.oval(X, Y, 1, 2, edge);
+      }
+      for (const [dx, dy, col] of [[4, 3, '#3e4548'], [0, 0, '#343d45']]) {
+        const X = x - 202 + dx, Y = 181 + dy;
+        a.rod(X, Y, X + 35, Y + 41, 8, col); a.rod(X + 8, Y + 49, X + 35, Y + 41, 8, col);
+        a.rod(X + 35, Y + 41, X + 45, Y + 16, 8, col);
+        n.taper(X + 39, X + 41, Y + 10, X + 36, X + 52, Y + 21, col);
+        n.taper(X + 1, X + 17, Y + 42, X + 8, X + 13, Y + 55, col);
+      }
+      a.rod(x - 204, 181, x - 171, 221, 2, edge);
+    }
     function draw() {
       sky(s, '#5b7888', '#d1c3a5');
-      s.hills(313, 28, '#887f74', 1.3);
-      for (let x = 0; x < width; x += 54) {
-        const y = 291 + rnd(42);
-        b.box(x, y, 58, 135, '#776d62'); b.taper(x + 13, x + 43, y - 25, x, x + 56, y, '#6b6562');
-        b.box(x + 18, y - 48, 10, 26, '#6b6562');
-        for (let j = 7; j < 49; j += 12) b.box(x + j, y + 7, 7, 19, '#ae9673');
+      s.hills(295, 26, '#a69a85', 1.3);
+      // 码头后面是成组的仓库和高低错落的干船坞，屋脊之间透出远山。
+      for (let x = 0; x < width; ) {
+        const y = 233 + rnd(31), w = 59 + rnd(92), wall = rnd(2) ? '#918678' : '#9e9280';
+        b.box(x, y, w, 178, wall);
+        if (w > 97) {
+          for (let j = 0; j < 3; j++) {
+            const X = x + j * w / 3;
+            b.taper(X, X + 4, y - 21, X, X + w / 3, y, '#867b70');
+          }
+        } else {
+          b.taper(x + 13, x + w - 26, y - 19, x - 2, x + w + 2, y, '#81796f');
+          b.box(x + 18, y - 37 - rnd(23), 9, 42, '#81796f');
+        }
+        for (let j = 9; j < w - 12; j += 22) {
+          b.oval(x + j + 6, y + 17, 6, 6, '#b0a187'); b.box(x + j, y + 17, 13, 26, '#b0a187');
+        }
+        x += w + rnd(16);
       }
-      n.box(0, 352, width, 468, '#364e55'); n.box(0, 353, width, 132, '#617877');
-      for (let i = 0; i < 750; i++) n.box(rnd(width), 356 + rnd(245), rnd(37) + 4, 1 + rnd(3), i % 2 ? '#c2c3a62b' : '#14172033');
-      const a = pen(n.g), dark = '#2c343d', face = '#54514d', edge = '#938670';
-      for (const [x, dir] of [[315,1],[1260,-1],[1480,1]]) {
-        for (let u = -84; u <= 84; u += 42) {
-          a.rod(x + u, 378, x + u, 420, 9, dark);
-          if (u < 84) a.rod(x + u, 417, x + u + 42, 383, 4, face);
-          n.box(x + u - 13, 420, 34, 2, '#a1aa91');
-        }
-        n.box(x - 96, 373, 193, 12, dark); n.box(x - 96, 372, 193, 2, edge);
-        n.box(x - 43, 322, 89, 61, dark); n.box(x - 36, 326, 76, 44, face);
-        for (const d of [-1,1]) {
-          a.rod(x + 29 * d, 320, x + 9 * d, 169, 12, dark);
-          a.rod(x + 29 * d - 3, 320, x + 9 * d - 3, 169, 2, edge);
-          a.rod(x + 7 * d, 173, x + dir * 163, 114 + 6 * d, 5, dark);
-          a.rod(x - dir * 44, 249, x + dir * 163, 114 + 5 * d, 4, face);
-        }
-        for (let i = 0; i < 5; i++) {
-          const d = i % 2 ? -1 : 1;
-          a.rod(x + d * (10 + i * 3), 174 + i * 30, x - d * (13 + i * 3), 204 + i * 30, 5, dark);
-        }
-        a.rod(x - 38 * dir, 185, x + 11 * dir, 120, 3, dark); a.rod(x + 11 * dir, 120, x + 163 * dir, 110, 2, dark);
-        a.rod(x + 163 * dir, 113, x + 163 * dir, 254, 2, dark);
-        n.box(x + 163 * dir - 18, 255, 37, 32, '#695546'); n.box(x - 46, 164, 86, 31, dark);
-        n.box(x - 39, 169, 70, 9, '#b69870');
+      // 水岸上下跟镜头移动，窗脚下渐隐。屋脊始终高过视差带上移后的最高水面。
+      for (let y = 269; y < 412; y += 4) {
+        b.g.globalAlpha = Math.min(0.82, (y - 269) / 94);
+        b.box(0, y, width, 4, '#a69a85');
       }
-      for (const [x, y] of [[360,415],[835,391],[1473,451]]) {
-        n.taper(x - 163, x + 175, y - 39, x - 131, x + 134, y, dark);
-        n.taper(x - 148, x + 146, y - 12, x - 131, x + 134, y, '#874a36');
-        for (let j = -120; j < 129; j += 16) n.oval(x + j, y - 27, 3, 3, edge);
-        n.box(x - 88, y - 77, 151, 41, face); n.box(x - 45, y - 101, 69, 30, '#8c7966');
-        for (let j = -38; j < 20; j += 16) n.box(x + j, y - 94, 8, 11, '#493d39');
-        n.box(x + 32, y - 145, 24, 72, dark); n.box(x + 32, y - 131, 24, 14, '#955339');
-        n.box(x + 28, y - 149, 32, 7, face); plumes.push([x + 44, y - 149]);
-        for (const u of [-111,91]) {
-          n.box(x + u, y - 186, 5, 150, face);
-          n.line(x + u, y - 176, x, y - 82, dark); n.line(x + u, y - 184, x + u * 1.37, y - 40, dark);
-        }
-        n.box(x - 147, y, 301, 3, '#b5b69b');
+      b.g.globalAlpha = 1;
+      // 航道只作浅色反光，不用横穿缺口的整条暗带冒充沉没水位。
+      for (let y = 325; y < 820; y += 5) n.box(0, y, width, 5, s.mix('#91a09c', '#435d66', Math.min(1, (y - 325) / 323)));
+      for (let i = 0; i < 820; i++) n.box(rnd(width), 327 + rnd(266), rnd(37) + 4, 1 + rnd(2), i % 2 ? '#dbd6a831' : '#30445324');
+      crane(); slipway();
+      for (const [l, r] of [[0, 498], [1188, width]]) {
+        n.box(l, 330, r - l, 24, quay); n.box(l, 329, r - l, 4, face);
+        for (let x = l + 8; x < r; x += 32) n.box(x, 326, 8, 32, face);
+        for (let i = 0; i < 153; i++) n.box(l + rnd(r - l - 22), 354 + rnd(33), 9 + rnd(18), 2, '#4d5c594a');
       }
+      // 留一艘低矮的拖船驶在堤外。锅炉和缆桩的暗色只在船体之上，露出两岸车脚后的亮水。
+      const x = 791, y = 341;
+      n.taper(x - 99, x + 119, y - 23, x - 83, x + 93, y, face);
+      n.box(x - 99, y - 23, 218, 3, edge);
+      n.box(x - 57, y - 49, 98, 26, quay); n.box(x + 1, y - 66, 39, 23, face);
+      n.box(x - 4, y - 68, 49, 4, face);
+      for (let j = 5; j <= 31; j += 9) n.box(x + j, y - 61, 6, 10, '#b3a58a');
+      n.box(x - 38, y - 90, 16, 44, face); n.box(x - 38, y - 82, 16, 11, '#985b3c');
+      n.box(x - 41, y - 93, 22, 5, face); plumes.push([x - 30, y - 94]);
+      a.rod(x + 62, y - 25, x + 62, y - 106, 3, face);
+      n.line(x + 62, y - 100, x + 106, y - 22, face); n.line(x + 62, y - 97, x - 13, y - 46, quay);
+      for (let i = 0; i < 70; i++) n.box(x - 93 + rnd(166), y + rnd(18), 5 + rnd(32), 2, '#41495153');
     }
     return { draw };
   }
 
-  // 工事被掀开的阴面和烟柱错开，远处尖拱保留缺齿，遮蔽只来自实战层的沙袋和铁丝。
-  function salient(s) {
-    const { width, near: n, back: b, rnd } = s, black = '#363437', ash = '#665e54';
-    function draw() {
-      sky(s, '#504e51', '#b8a17f');
-      s.hills(311, 36, '#82766b', 2.4);
-      const a = pen(n.g);
-      for (let i = 0; i < 23; i++) {
-        const x = rnd(width), y = 238 + rnd(112);
-        b.box(x, y, 19, 204, ash); b.box(x - 3, y, 25, 6, ash);
-        for (let j = 0; j < 20; j++) b.oval(x + j * 6 + rnd(9), y - j * 3 - rnd(26), j * 1.7 + 13, 9 + j, '#4b45442b');
-      }
-      n.box(0, 392, width, 428, '#4a423b');
-      for (let j = 0; j < 180; j++) {
-        const x = rnd(width), y = 418 + rnd(105);
-        n.oval(x, y, 78 + rnd(52), 15 + rnd(57), j < 90 ? '#615649' : '#403c37');
-      }
-      for (const x of [248,915,1478]) {
-        n.box(x - 35, 188, 68, 226, '#554b44'); n.box(x - 35, 188, 13, 216, ash);
-        for (let j = -35; j < 29; j += 8) n.box(x + j, 165 + rnd(25), 9, 33, ash);
-        n.box(x - 40, 223, 80, 6, black);
-        for (let j = -18; j <= 18; j += 17) {
-          n.taper(x + j, x + j, 246, x + j - 6, x + j + 6, 258, black);
-          n.box(x + j - 6, 258, 13, 35, black);
-        }
-        for (let i = 0; i < 7; i++) {
-          const y = 285 + rnd(60), u = x + 36 + i * 17;
-          n.box(u, y, 17, 414 - y, '#514942'); n.box(u + 3, y + 19, 8, 28, '#302c2e');
-        }
-      }
-      for (let i = 0; i < 38; i++) {
-        const x = rnd(width), y = 381 + rnd(126), h = 46 + rnd(119);
-        a.rod(x, y, x - 10, y - h, 7, black);
-        a.rod(x - 7, y - h * 0.52, x + 17, y - h * 0.77, 3, black);
-        a.rod(x - 8, y - h * 0.75, x - 29, y - h * 0.94, 3, black);
-        for (let j = 1; j <= 7; j++) n.box(x + rnd(24), y + rnd(23), 19, 2, '#726252');
-      }
-      for (let x = 0; x < width; x += 52) {
-        const y = 469 + 21 * sin(x * 0.013);
-        a.rod(x, y + 14, x + 11, y - 42, 5, '#27262a');
-        for (let i = 0; i < 52; i++)
-          n.box(x + i, 446 + 21 * sin((x + i) * 0.013) + sin(i * 0.36) * 7, 1, 2, '#29272a');
-      }
+  // 烟团沿用机械画笔的风偏、相位和消散曲线。每种烟只预画一片最大椭圆，缩放时仍按整数落点贴图。
+  function smokeBrush(s, spread, color) {
+    const w = spread + 2, h = round(w * 0.73), stamp = s.sheet(w * 2 + 1, h * 2 + 1);
+    // 浮灰外缘留出软边，在缓存里叠完，不让连续的圆环压住钟铃。
+    for (const [u, v, a, b, alpha] of [[0, 0, 1, 0.8, 0.22], [-0.23, 0.09, 0.62, 0.78, 0.28],
+      [0.18, -0.14, 0.69, 0.86, 0.27], [0, 0.16, 0.55, 0.52, 0.39]]) {
+      stamp.g.globalAlpha = alpha;
+      stamp.oval(w + u * w, h + v * h, a * w, b * h, color);
     }
-    function animate(g,t) {
-      const a = pen(g);
-      for (const x of [119,789,1263]) {
-        plume(a, x, 388, t * 0.22, 247, 68, 137, '#29272d', 16);
-        plume(a, x, 384, t, 65, 23, 30, '#b96b40', 11);
-        for (let j = -9; j <= 9; j++) {
-          const h = 7 + (1 - Math.abs(j) / 10) * (13 + 11 * sin(t * 11 + j * 3.7));
-          a.box(x + j * 2, 402 - h, 2, h, '#bf6439');
-          a.box(x + j * 2, 401 - h * 0.66, 2, h * 0.65, '#f5a74c');
+    return g => ({
+      g, oval(x, y, rx, ry) {
+        const a = round(rx), b = round(ry);
+        g.drawImage(stamp.c, round(x) - a, round(y) - b, 2 * a + 1, 2 * b + 1);
+      },
+    });
+  }
+
+  // 战壕后方只留一处炸开的长堂，拱窗透出天光。真正能缠车的铁丝、拒马和沙袋由近处实体绘制。
+  function salient(s) {
+    const { width, near: n, back: b, rnd } = s, a = pen(n.g);
+    const black = '#393638', wall = '#534c49', ash = '#74675b', ridge = '#695b4d';
+    function ridgeY(x) {
+      const u = x * Math.PI * 2 / width;
+      return round(375 - 22 * sin(u * 3) - 11 * cos(u * 8) - 4 * sin(u * 14));
+    }
+    const fires = [176, 533, 1514].map(x => [x, ridgeY(x) - 2]);
+    const smoke = smokeBrush(s, 68, '#29272d'), ember = smokeBrush(s, 23, '#a45c38');
+    // 倒塌的屋架露出侧廊。窗洞用留白砌出，后方烟柱和晚霞可从缺口穿过。
+    function abbey() {
+      const left = 1070, y = 278;
+      for (let j = 0; j < 5; j++) {
+        const x = left + j * 54, top = [251, 249, 215, 196, 222][j];
+        n.box(x, top, 13, 412 - top, wall); n.box(x, top, 4, 404 - top, ash);
+        n.box(x - 5, y + 19, 23, 6, black);
+        if (j === 4) continue;
+        for (let k = 0; k < 41; k++) {
+          const h = top + Math.floor(k / 7) * (j === 1 ? -5 : 2) - rnd(3);
+          const edge = y - 12 + 0.086 * (k - 20) ** 2;
+          n.box(x + k + 13, h, 1, edge - h, wall);
+          n.box(x + k + 13, edge - 6, 1, 6, black);
+        }
+        n.box(x + 32, y + 4, 3, 97, ash);
+        a.rod(x + 34, y + 12, x + 14, y - 1, 3, ash);
+        a.rod(x + 34, y + 12, x + 53, y - 1, 3, ash);
+        n.box(x, 358, 59, 55, wall);
+      }
+      const x = left + 221;
+      for (let j = 0; j < 89; j += 5) {
+        const top = 118 + rnd(18) + Math.floor(j / 13) * 9;
+        n.box(x + j, top, 5, 410 - top, wall); n.box(x + j, top, 5, 8, ash);
+      }
+      for (const u of [x + 19, x + 44, x + 69]) {
+        n.taper(u, u, 196, u - 8, u + 8, 217, black); n.box(u - 8, 217, 17, 44, black);
+        n.box(u - 3, 218, 2, 37, ash);
+      }
+      for (const u of [x - 4, x + 84]) {
+        n.box(u, 164, 11, 235, black); n.box(u, 164, 3, 198, ash);
+        n.taper(u - 3, u + 14, 283, u - 12, u + 23, 399, wall);
+      }
+      for (const v of [180, 268]) {
+        n.box(x - 8, v, 106, 7, black); n.box(x - 8, v, 106, 2, ash);
+      }
+      a.rod(1087, 263, 1141, 206, 7, black); a.rod(1114, 223, 1176, 230, 5, black);
+      a.rod(1137, 212, 1151, 247, 4, wall);
+      for (let j = 0; j < 52; j++) n.box(x + rnd(83), 278 + rnd(71), 2 + rnd(14), 2 + rnd(4), rnd(3) ? '#49433f' : ash);
+    }
+    function draw() {
+      sky(s, '#494953', '#c5a072');
+      s.hills(289, 32, '#9a8169', 2.4);
+      // 隔河的窑厂只冒两股长烟，厂房没入远坡，避免烟囱悬在空中。
+      for (const x of [184, 276, 387, 1317, 1453, 1534]) {
+        const y = 174 + rnd(108);
+        b.taper(x - 8, x + 8, y, x - 14, x + 14, 394, ash);
+        b.box(x - 10, y, 21, 6, ash); b.box(x - 51, 284, 108, 116, ash);
+        if (x === 276 || x === 1317)
+          for (let j = 0; j < 29; j++) b.oval(x + j * 6 + rnd(9), y - j * 3 - rnd(15), j * 1.6 + 13, 9 + j, '#4b45442b');
+      }
+      s.hills(349, 42, '#897365', 1);
+      abbey();
+      // 缺口朝向各不相同，残墙脚都压入土垄。接近地面处收拢冷暖反差，留给车轮与触地铁丝。
+      for (let i = 0; i < 28; i++) {
+        const x = 128 + 17 * i, h = 326 - Math.max(0, 102 - 0.6 * Math.abs(x - 398)) + rnd(51);
+        n.box(x, h, 17, 438 - h, wall); n.box(x, h, 17, 5, ash);
+        if (i % 2) n.box(x + 1, h + 18, 9, 34, black);
+      }
+      for (let i = 0; i < 17; i++) {
+        const x = (i < 8 ? 74 : 1247) + rnd(426), y = 394 + rnd(40), h = 62 + rnd(119), d = rnd(45) - 22;
+        a.rod(x, y, x + d, y - h, 7, black);
+        a.rod(x + d * 0.51, y - h * 0.51, x + 31, y - h * 0.74, 3, black);
+        a.rod(x + d * 0.73, y - h * 0.73, x - 23, y - h * 0.95, 3, black);
+      }
+      for (let x = 0; x < width; x += 2) {
+        const u = x * Math.PI * 2 / width, y = ridgeY(x) + rnd(3);
+        n.box(x, y, 2, 820 - y, ridge);
+        n.box(x, y + 46 + sin(u * 5) * 11, 2, 436, '#554b45');
+        n.box(x, 488 - 17 * sin(u * 4) - 8 * cos(u * 9), 2, 392, '#62554a');
+      }
+      // 遮掉旧壕口的一部分护板。断木顺着堑壕下降，车后不铺一整排假铁丝。
+      for (const [x, dir, size] of [[95, 1, 11], [624, -1, 8], [1045, 1, 6], [1556, -1, 12]]) {
+        for (let i = 0; i < size; i++) {
+          const u = x + i * 14 * dir, y = ridgeY(u) + 13 + i * 4, h = 43 - i * 2;
+          n.box(u, y + rnd(4), 13, h, '#51443a'); n.box(u + 1, y + 3, 4, h - 6, '#746250');
+          n.box(u - 1, y + 12, 16, 4, '#4d4037');
+        }
+      }
+      for (const [x, y] of fires) {
+        n.oval(x, y + 14, 42, 13, ridge);
+        a.rod(x - 32, y + 16, x + 29, y, 6, black);
+        a.rod(x - 18, y - 3, x + 31, y + 15, 7, wall);
+      }
+      for (let i = 0; i < 186; i++) n.box(rnd(width - 38), 451 + rnd(166), 7 + rnd(31), 1 + rnd(2), rnd(3) ? '#504942' : '#665b51');
+    }
+    function animate(g, t, left, right) {
+      const dark = smoke(g), light = ember(g);
+      for (const [x, y] of fires) {
+        // 黑烟最大半径 70，横摆约 52，顺风再飘 137。忽略整柱都在视野外的火堆。
+        if (x + 259 < left || x - 122 > right) continue;
+        plume(dark, x, y, t * 0.22 + x * 0.05, 247, 68, 137, null, 16);
+        plume(light, x, y, t + x * 0.05, 65, 23, 30);
+        g.fillStyle = '#c98044';
+        for (let j = -6; j <= 6; j++) {
+          const h = round(3 + (1 - Math.abs(j) / 7) * (10 + 7 * sin(t * 11 + j * 3.7 + x)));
+          g.fillRect(x + j * 2, y + 8 - h, 2, h);
         }
       }
     }
@@ -316,60 +471,80 @@ SA.TerrainPlaces = (() => {
     return { draw, overcast: true };
   }
 
-  // 海岬切成不等宽的燧石断面。炮眼凿在亮面内，突出炮管下的煤灰流痕与潮沟垂直落下。
+  // 白垩岬从草顶断落到潮蚀平台，中央留出海峡。远炮台嵌在崖壁里，和沙滩上的真机关分开。
   function dover(s) {
-    const { near: n, back: b, width, rnd } = s, a = pen(n.g);
-    const blue = '#577782', dark = '#464f52';
+    const { near: n, width, rnd } = s, a = pen(n.g);
+    // 各折点给出距画幅边缘的距离、崖顶和迎光面。两端海拔与颜色相同，转面经过接缝时仍是一座山。
+    function cape(dir, points) {
+      const chalk = ['#d5d5c1', '#b9bfb2', '#e6e0c9', '#96aaaa', '#c7cec2'];
+      const sea = i => 368 - 0.049 * i + 3 * sin(i * 0.042) + 1.6 * sin(i * 0.019);
+      for (let j = 0; j < points.length - 1; j++) {
+        const [start, high, k] = points[j], [end, low] = points[j + 1];
+        const color = chalk[k], shadow = s.mix(color, '#647e83', 0.28), light = s.mix(color, '#f0eed6', 0.47);
+        for (let i = start; i < end; i++) {
+          const x = dir > 0 ? i : width - 1 - i, p = (i - start) / (end - start);
+          const y = round(high + p * (low - high) + 4 * sin(i / 24) + 2 * sin(i / 10));
+          const foot = round(sea(i) + rnd(3)), h = foot - y;
+          n.box(x, y, 1, h, color);
+          // 雨沟顺白垩裂隙成片收窄，燧石带只偶尔露出，不给整壁加等距横线。
+          const rift = sin(x / 13) + 0.57 * sin(x / 6) + 0.28 * sin(x / 4);
+          const flint = 0.055 * i + 3 * sin(x / 37);
+          if (rift > 0.83) {
+            const tip = Math.min(0.7 * h, 12 + rnd(3) + (x % 71) + (rift > 1.24 ? 28 : 0));
+            n.box(x, y + 5, 1, tip, shadow);
+          } else if (rift < -1.14) {
+            const ledge = round(0.4 * h) + x % 26;
+            n.box(x, foot - ledge, 1, ledge, light);
+          }
+          for (const z of [166, 245, 287]) {
+            const v = round(z - flint + 4 * sin(x / 63 + z));
+            if (v > y + 24 && v < foot - 16 && sin(x / 47 + z) + 0.35 * sin(x / 7) > 0.29)
+              n.box(x, v, 1, 1 + rnd(2), shadow);
+          }
+          const turf = 5 + round(2 * sin(i / 18)) + rnd(2);
+          n.box(x, y - rnd(3), 1, turf + 2, '#647554'); n.box(x, y + turf, 1, 4, '#98a074');
+          // 岬脚的碎石坡有长短，退入海中的最后一段只留一条浅潮痕。
+          const talus = round((0.41 + sin(x / 28) + 0.55 * sin(x / 12)) * 11) + rnd(3);
+          if (talus > 2) n.box(x, foot - talus, 1, talus, shadow);
+          n.box(x, foot - 4 - rnd(3), 1, 7, '#859692');
+          if (rnd(13) === 0) n.box(x - 6, foot + 2, rnd(25) + 7, 2, '#c2d1c4');
+        }
+      }
+    }
+    // 两个凿进岸壁的炮室。厚混凝土门楣和底座压住炮身，暗洞避开实车高度。
+    function battery(x, y, dir) {
+      n.taper(x - 31, x + 31, y - 20, x - 45, x + 45, y + 15, '#9b9e90');
+      n.box(x - 33, y - 18, 67, 3, '#c9c7ad');
+      n.box(x - 27, y - 10, 55, 21, '#637272'); n.box(x - 24, y - 7, 49, 16, '#526265');
+      n.box(x - 34, y + 12, 69, 5, '#808879');
+      for (let i = 0; i < 9; i++) n.box(x - 26 + rnd(49), y + 17, 3 + rnd(5), 6 + rnd(37), '#67757329');
+      a.rod(x, y + 2, x + 64 * dir, y - 9, 8, '#465455');
+      a.rod(x, y - 1, x + 64 * dir, y - 12, 2, '#7d8782');
+      n.box(x + dir * 64 - 4, y - 14, 9, 11, '#4a595a');
+    }
     function draw() {
       overcast(s, '#688797', '#99afb1', '#e9dfc3');
-      b.box(0, 321, width, 249, '#7b9a9a'); b.box(0, 321, width, 2, '#b4bbb0');
-      for (let i = 0; i < 610; i++) b.box(rnd(width), 325 + rnd(174), rnd(39), 2, i % 3 ? '#cbdbca57' : '#52757f77');
-      // 两侧岬角相向伸入海峡，正中让出开阔天光。崖头草皮向背阴面斜搭。
-      for (const [u, dir, end] of [[0, 1, 724], [width - 1, -1, 642]]) {
-        let height = 87, step = 0, col = '', shade = '';
-        for (let i = 0; i <= end; i++) {
-          const x = u + dir * i;
-          if (i >= step) {
-            const k = i / end, shadow = rnd(5) === 1;
-            step = i + (shadow ? 16 : 52) + rnd(69);
-            height = round(36 + k * k * 146 + 33 * sin(0.016 * i) + (dir < 0 ? -3 : 11) + rnd(15));
-            col = shadow ? '#919f9f' : ['#c8c6ac','#ded9c3','#e7e0c9','#ced3c0'][rnd(4)];
-            shade = s.mix(col, blue, 0.27);
-          }
-          const y = height + round(5 * sin(x * 0.083) + 9 * sin(x * 0.029)) + rnd(3);
-          const rift = 11 + 7 * sin(x * 0.113) + 11 * sin(x * 0.035);
-          for (let v = y; v < 399; v += 2) {
-            const k = v - y, groove = Math.sin((i + 0.05 * v) * 0.39) + 0.53 * sin(x * 0.1 + v * 0.09);
-            const wall = v > 351 ? '#809493' : groove > 1.06 || (step - i) < k * 0.027 || k < rift ? shade : col;
-            const c = k < 9 ? '#546240' : k < 14 ? '#8a985e' : (v + (x >> 4) + round(7 * sin(x * 0.03))) % 48 < 2 ? '#94948880' : wall;
-            n.box(x, v, 1, 2, c);
-          }
-          const foot = 354 + 6 * sin(i * 0.011) + 2 * sin(x * 0.081) + rnd(2);
-          n.box(x, foot, 1, 460, '#607f84');
-          if (rnd(19) < 3) n.box(x, foot - 1, 3 + rnd(19), 1 + rnd(3), '#bed0c0');
-          if (i < end - 14 && rnd(73) < 2) {
-            n.oval(x - 11 * dir, foot + 7, 4 + rnd(11), 2 + rnd(4), '#85958d');
-            n.box(x - dir * 11 - 9, foot + 10, 18, 2, '#cbd9c4');
-          }
-        }
-        const battery = dir > 0 ? [[252, 156], [436, 214], [561, 201]] : [[381, 177], [533, 263]];
-        for (const [i, y] of battery) {
-          const x = u + dir * i;
-          n.oval(x, y, 34, 27, '#888b7c'); n.box(x - 34, y, 69, 21, '#888b7c');
-          n.oval(x, y, 27, 23, dark); n.box(x - 27, y, 55, 20, dark);
-          n.box(x - 26, y + 18, 54, 6, '#a5977d');
-          a.rod(x, y + 1, x + 62 * dir, y - 13, 9, '#3c4648');
-          a.rod(x, y - 2, x + 62 * dir, y - 16, 2, '#777978');
-          n.box(x + 61 * dir - 3, y - 20, 7, 13, '#343c41');
-          for (let j = 0; j < 14; j++) n.box(x - 25 + rnd(45), y + 24, 3, 6 + rnd(65), '#4f524724');
-        }
+      // 从岬角后连续铺到海峡，岸脚只画到本列潮痕。水色不随两侧崖壁的裁切线竖直断开。
+      n.box(0, 316, width, 3, '#bec8b9');
+      for (let y = 319; y < 403; y += 7) n.box(0, y, width, 7, s.mix('#8ba8a6', '#496e79', (y - 319) / 84));
+      n.box(0, 403, width, 417, '#496e79');
+      for (let i = 0; i < 137; i++) {
+        const x = rnd(width), y = 322 + rnd(225), w = 14 + rnd(53);
+        n.box(x, y, w, 2, i % 3 ? '#bed3c629' : '#34596243');
+        if (i % 4 === 0) n.box(x + 7, y - 2, w / 2, 2, '#9bb7b164');
       }
-      for (let x = 0; x < width; x += 2) {
-        const y = 389 + 2 * sin(x * 0.02) + sin(x * 0.17) + rnd(2);
-        n.box(x, y, 2, 430, '#456872');
-        if (x > 726 && x < 1148 && rnd(12) === 0) n.box(x, y - 1, rnd(17), 2, '#a4bbaf');
+      // 侧向眺望，远处岬尖隔着海雾退成一块剪影，留出两岸之间的光。
+      for (let i = 0; i < 115; i++) {
+        const y = 244 + round(6 * sin(i / 15) + 0.35 * i) + (i < 72 ? 0 : 21);
+        n.box(686 + i, y, 1, 320 - y, i < 71 ? '#b3bfba' : '#bfc9be');
+        const v = 254 + round(5 * sin(i / 16) + 0.38 * i) + (i < 53 ? 0 : 15);
+        n.box(1168 - i, v, 1, 320 - v, '#bcc6bd');
       }
-      for (let i = 0; i < 590; i++) n.box(rnd(width), 389 + rnd(152), 2 + rnd(28), 2, i % 3 ? '#749599' : '#a6b8ac');
+      cape(1, [[0,77,0],[126,54,1],[171,69,2],[352,78,0],[411,93,3],[420,134,2],
+        [553,154,1],[575,151,0],[612,148,3],[629,217,4],[660,235,1],[698,228,3],[708,302]]);
+      cape(-1, [[0,77,0],[109,107,1],[128,111,3],[147,83,2],[272,64,0],[450,106,1],
+        [473,119,3],[483,178,4],[520,181,1],[588,156,3],[600,262,4],[639,281,3],[653,319]]);
+      battery(493, 203, 1); battery(width - 341, 151, -1);
     }
     function animate(g, t) {
       const a = pen(g);
@@ -378,9 +553,9 @@ SA.TerrainPlaces = (() => {
         const w = i % 3 + 4, dy = 5 * sin(t * 3.2 + i * 8);
         for (const d of [-1, 1]) a.rod(x, y, x + d * w, y - dy, 2, i % 2 ? '#f4eed9' : '#455764');
       }
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 23; i++) {
         const x = (i * 229 + t * 30) % width, y = 418 + i * i % 83;
-        a.box(x, y, 8 + 11 * sin(i + t * 2), 1, '#d9e9da');
+        a.box(x, y, 10 + 9 * sin(i + t * 2), 2, '#91aca7');
       }
     }
     return { draw, animate, overcast: true };
@@ -419,7 +594,7 @@ SA.TerrainPlaces = (() => {
         b.box(x - 3, h, 15, 5, '#382c31');
         b.box(x, 287 + rnd(65), 93, 210, '#49383f');
       }
-      for (let i = 0; i < 350; i++) b.box(rnd(width), 332 + rnd(144), 4, 2, '#e5965b');
+      for (let i = 0; i < 93; i++) b.box(rnd(width), 332 + rnd(144), 6, 3, '#b37854');
       for (const part of [[26,204,43], [227,172,56], [393,251,38], [587,139,67],
         [715,198,49], [1089,192,41], [1250,161,54], [1393,258,36], [1576,143,57], [1710,214,46]]) column(...part);
       for (const y of [267, 357]) {
@@ -438,10 +613,16 @@ SA.TerrainPlaces = (() => {
         const u = x + 56;
         n.oval(u, 415, 47, 53, coal); n.oval(u, 415, 42, 48, ash);
         n.oval(u, 418, 33, 40, '#572e2b'); n.box(u - 33, 418, 67, 61, '#572e2b');
-        n.oval(u, 419, 28, 34, hot); n.box(u - 28, 418, 57, 31, hot);
-        doors.push(u);
+        // 废厂只剩少数炉膛未冷，开口亮度避开同高度的车身与铁闸。
+        if (x % 224 === 0) {
+          n.oval(u, 419, 28, 34, '#965439'); n.box(u - 28, 418, 57, 31, '#965439');
+          doors.push(u);
+        } else {
+          n.oval(u, 419, 28, 34, dark); n.box(u - 28, 418, 57, 31, dark);
+          n.box(u - 27, 414, 55, 4, coal);
+        }
       }
-      for (let j = 0; j < 1100; j++) n.box(rnd(width), 465 + rnd(157), 13 + rnd(23), 2, j % 2 ? '#b555383a' : '#16192377');
+      for (let j = 0; j < 175; j++) n.box(rnd(width), 465 + rnd(157), 24 + rnd(48), 3, '#b555382b');
     }
     function animate(g, t) {
       const a = pen(g);
@@ -451,11 +632,17 @@ SA.TerrainPlaces = (() => {
         a.oval(x, y - h / 2, 5, h, '#ed733b'); a.oval(x, y - 3, 2, 7, '#ffcc6e');
       }
       for (const x of doors) {
-        a.oval(x, 421, 26, 19 + sin(x + t * 6.4) * 5, '#ec8b48');
-        a.oval(x, 431, 25, 12 + sin(x + t * 11) * 4, '#ffcc71');
-        for (let u = -24; u <= 24; u += 8) a.box(x + u, 385, 4, 65, coal);
+        a.oval(x, 421, 26, 19 + sin(x + t * 6.4) * 5, '#d97b45');
+        a.oval(x, 431, 25, 12 + sin(x + t * 11) * 4, '#efb25e');
+        for (let u = -21; u <= 21; u += 14) a.box(x + u, 385, 5, 65, coal);
         a.box(x - 32, 413, 65, 4, coal);
       }
+      // 暖灰煤烟压住炉栅的明暗反差，脚下实体机关仍在这层之后绘制。
+      for (let y = 120; y < 820; y += 12) {
+        g.globalAlpha = Math.min(0.55, (y - 120) / 570);
+        a.box(0, y, width, 12, '#83665d');
+      }
+      g.globalAlpha = 1;
     }
     return { draw, animate, overcast: true };
   }
@@ -519,7 +706,155 @@ SA.TerrainPlaces = (() => {
     }
     return { draw, animate, overcast: true };
   }
-  const makers = { parade, cutwater, salient, retort, hadrian, dover, balance };
+  // 冻河沿山谷延伸。远处雪岭合围一段灰蓝航道，破冰船搁在浮冰边，冰排和近处的承重面分开。
+  function floe(s) {
+    const { width, back: b, near: n, rnd } = s;
+    // 每一列在两条折线间填实色。山脊和背光面共用起伏，在背面跨过画带接缝。
+    function range() {
+      s.hills(242, 26, '#b6cbd3', 1.4);
+      s.hills(273, 27, '#9ebac6', 2.2);
+      function ridge(col, points) {
+        for (let j = 1; j < points.length; j++) {
+          const [a, y, foot = 328] = points[j - 1], [z, Y, end = 328] = points[j];
+          for (let i = a; i < z; i += 2) {
+            const x = (i + width) % width, u = (i - a) / (z - a);
+            const rock = 3 * sin(i * .08) + 1.4 * cos(i * .26) + sin(i * .93);
+            const top = round(y + (Y - y) * u + rock);
+            b.box(x, top, 2, round(foot + (end - foot) * u + rock) - top, col);
+          }
+        }
+      }
+      // 低谷横切背面。左岸山顶是凿开的陡面，右岸冰斗向河面扇开，给船桅留天。
+      ridge('#cfdedc', [[-174,315],[-50,205],[8,195],[84,163],[114,180],[174,189],[286,312]]);
+      ridge('#9bb5c1', [[-118,309],[34,218],[84,163],[114,180],[174,189],[286,312]]);
+      ridge('#86a7b7', [[-166,316],[-30,240],[14,226],[58,205],[66,232],[104,211],[200,243],[300,316]]);
+      ridge('#e0ebe3', [[102,316],[242,223],[308,202],[376,136],[402,135],[444,91],[478,111],[538,175],[586,208],[620,183],[752,309]]);
+      ridge('#a9c3cf', [[254,309],[384,214],[428,146],[444,91],[478,111],[538,175],[586,208],[620,183],[752,309]]);
+      ridge('#86a5b5', [[132,315],[278,231],[354,165],[366,223],[440,311]]);
+      ridge('#7c9aab', [[188,312],[342,225],[386,165],[404,170],[436,111],[450,158],[486,193],[494,226],[526,211],[614,309]]);
+      ridge('#d4e4e1', [[218,299,299],[306,238,266],[358,191,201],[386,157,157]]);
+      ridge('#b4cbd3', [[320,300,300],[384,225,241],[404,170,207],[436,111,111]]);
+      ridge('#a3bfcb', [[446,124,124],[458,154,198],[498,191,243],[540,220,291],[592,310,310]]);
+      ridge('#93adbb', [[288,287,287],[364,217,254],[406,196,218],[424,152,152]]);
+      ridge('#adc7d0', [[340,290,290],[382,247,266],[406,242,244],[416,214,214]]);
+      ridge('#809faf', [[466,140,140],[480,161,198],[508,198,213],[540,250,250]]);
+      ridge('#d4e4e1', [[510,299,299],[556,235,286],[586,208,249],[620,183,183]]);
+      ridge('#d9e7e2', [[1044,312],[1168,249],[1224,190],[1278,173],[1310,142],[1376,130],[1420,165],[1456,151],[1570,248],[1692,310]]);
+      ridge('#9dbac6', [[1178,312],[1306,218],[1376,130],[1420,165],[1456,151],[1570,248],[1692,310]]);
+      ridge('#7f9eaf', [[1056,314],[1172,269],[1228,221],[1262,210],[1298,166],[1332,169],[1350,149],[1382,202],[1404,216],[1446,174],[1504,252],[1586,310]]);
+      ridge('#c3d8d8', [[1142,293,293],[1216,260,284],[1282,222,246],[1332,169,169]]);
+      ridge('#9bb8c5', [[1254,305,305],[1340,232,264],[1386,191,233],[1446,174,174]]);
+      ridge('#89a8b6', [[1372,265,265],[1446,197,249],[1468,224,276],[1560,301,301]]);
+      for (let y = 195; y < 326; y += 5) b.box(0, y, width, 5, '#c4d6d8' + (16 + Math.floor((y - 195) * 1.57)).toString(16));
+      s.hills(297, 11, '#99b5bf', 4.3);
+      s.hills(317, 8, '#7898a5', 2.8);
+    }
+    // 高艏和弯曲的吃水线让船头可以爬到冰上。桅索落在同一条甲板线上，烟汽从后倾的烟囱口起。
+    function breaker(x0) {
+      const hull = '#334852', steel = '#597480', cabin = '#9db1b1', ice = '#d6e1d7';
+      const deck = i => round(311 - 22 * Math.exp(-i / 68) - 6 * (i / 356) ** 6);
+      n.g.save(); n.g.translate(x0, 0);
+      for (const [x, h, left, right] of [[67,188,10,118],[316,222,265,351]]) {
+        n.line(left, deck(left), x, h + 6, steel); n.line(x, h + 8, right, deck(right), steel);
+        n.taper(x, x + 1, h, x - 2, x + 3, 311, hull);
+        n.box(x - 16, h + 24, 34, 2, hull); n.box(x - 7, h + 36, 16, 6, steel);
+        n.line(x, h + 10, x - 12, h + 24, steel); n.line(x, h + 10, x + 12, h + 24, steel);
+      }
+      for (const x of [181,247]) {
+        n.taper(x - 9, x + 12, 226, x - 17, x + 4, 282, hull);
+        n.taper(x - 8, x + 6, 226, x - 16, x - 2, 282, '#af855d');
+        n.box(x - 11, 224, 27, 8, hull); n.box(x - 13, 246, 22, 5, hull);
+        s.plumes.push([x0 + x + 2, 222]);
+      }
+      n.box(88, 279, 196, 33, cabin); n.box(81, 275, 211, 5, steel);
+      n.box(101, 251, 50, 24, cabin); n.box(96, 247, 61, 5, hull);
+      n.box(96, 245, 61, 2, ice); n.box(103, 255, 45, 8, hull);
+      for (let x = 111; x < 147; x += 9) n.box(x, 255, 2, 8, cabin);
+      for (let x = 99; x < 273; x += 15) n.box(x, 286, 6, 9, steel);
+      for (const x of [185,253]) {
+        for (const d of [-1,1]) {
+          n.box(x + d * 24, 269, 2, 36, steel);
+          n.line(x + d * 24, 269, x + d * 15, 287, hull);
+        }
+        n.taper(x - 21, x + 20, 286, x - 14, x + 12, 296, hull);
+        n.box(x - 22, 284, 44, 2, ice);
+      }
+      for (let i = 0; i <= 356; i++) {
+        const y = deck(i), bottom = Math.min(351, round(290 + i * .71 + .0037 * i * i), round(312 + (356 - i) * 1.74));
+        n.box(i, y, 1, bottom - y, hull);
+        if (bottom > 337) n.box(i, 337, 1, bottom - 337, '#824c3c');
+        if (bottom > 346) n.box(i, 346, 1, bottom - 346, '#664440');
+        if (i > 57 && i % 31 === 0 && i < 322) n.box(i, y + 9, 5, 3, cabin);
+        n.box(i, y, 1, 2, ice);
+      }
+      n.oval(32, 308, 5, 4, steel); n.oval(32, 308, 2, 2, hull);
+      n.line(30, 310, 49, 324, steel); n.line(53, 315, 44, 326, steel);
+      // 艏下冰水深，船身的暗影被碎冰和反光切开。
+      n.box(42, 351, 299, 3, '#405f6f');
+      n.box(47, 354, 87, 2, '#557789'); n.box(148, 355, 167, 2, '#557789');
+      n.box(35, 349, 37, 3, ice); n.box(285, 350, 78, 2, '#b9d2d3');
+      n.g.restore();
+    }
+    // 水平冰排的雪面很薄，挤起的碎板只在断头露出深蓝色。水线截住下半片，留出板间暗水。
+    function plate(x, y, w, rise, thick) {
+      const length = Math.abs(w), side = Math.sign(w), cut = length - Math.min(17, thick);
+      for (let i = 0; i < length; i++) {
+        const v = Math.min(i / cut, 1), u = x + side * i;
+        const top = y - round(thick * .29 + rise * v + sin(i * .065 + x) * 1.3 - Math.max(0, i - cut) * .52);
+        const base = Math.min(y, top + thick + round(1.7 * cos(i * .2 + x)));
+        if (base < y) n.box(u, base, 1, y - base, '#4c7283');
+        n.box(u, top, 1, base - top + 1, i >= cut ? '#55869c' : '#82b0c1');
+        n.box(u, top, 1, Math.min(base - top + 1, i >= cut ? 1 : 3 + round(3 * v)), '#dceae3');
+      }
+    }
+    function draw() {
+      range();
+      n.box(0, 329, width, 491, '#7293a2');
+      for (let i = 0; i < 100; i++) {
+        const x = rnd(width - 132), y = 330 + rnd(57);
+        n.box(x, y, 25 + rnd(104), 1 + rnd(3), i % 4 ? '#adc8ce' : '#5d8391');
+      }
+      breaker(675);
+      // 挤冰脊由几片相背的冰板咬合，靠船头的碎块最密，航道中间留暗水。
+      for (const slab of [[32,348,228,15,16],[288,348,-101,34,27],[355,350,-133,14,14],
+        [129,355,113,11,9],[204,358,184,5,10],[490,344,147,8,9],[580,352,-114,5,8],
+        [694,348,-62,19,16],[626,352,89,28,20],[750,355,-63,9,9],[655,356,52,5,8],
+        [1198,344,-148,5,8],[1282,348,229,24,21],[1570,352,-88,45,33],[1424,350,62,9,22],
+        [1514,356,196,8,9],[1610,359,-211,8,10],[1376,361,-127,4,10],[1703,339,74,4,7]]) plate(...slab);
+      for (let i = 0; i < 31; i++) {
+        const x = 595 + rnd(522), y = 352 + rnd(12);
+        n.box(x, y, 4 + rnd(36), 1 + rnd(3), i % 3 ? '#c2d6d6' : '#567888');
+      }
+      // 近岸整冰向船身伸出几道岬角。浅裂在车辆后方收低对比，避开真正的受力白沿。
+      n.box(0, 408, width, 412, '#94b2bc');
+      for (let i = 0; i < 8; i++) {
+        // 末片连斜角一起收在画带内，跨缝的第一片在另一端补齐。
+        const x = i * 224 - 66, y = 364 + rnd(23), w = 61 + rnd(111);
+        for (const a of i ? [x] : [x, width + x]) {
+          n.taper(a, a + w, y, a - 121, a + w + 118, 408, '#94b2bc');
+          n.box(a, y, w, 3, '#c1d3d4');
+        }
+      }
+      for (let i = 0; i < 31; i++) {
+        const x = rnd(width - 211), y = 395 + rnd(118), w = 58 + rnd(93);
+        n.taper(x + 45, x + w, y, x, x + w + 51, y + 4 + rnd(6), i % 3 ? '#a5c0c9' : '#86a9b6');
+        n.box(x + 44, y, w - 33, 1, '#bdd1d5');
+      }
+    }
+    // 船被大块岸冰卡住，只有舷边小冰碴顺暗水慢漂。减动与暂停沿用场景时钟。
+    const chips = [0, 42, 91, 131, 234, 291, 380, 512];
+    function animate(g, t) {
+      const a = pen(g);
+      for (let i = 0; i < chips.length; i++) {
+        const u = (t * 9 + chips[i]) % 536, x = 600 + u;
+        const w = Math.min(10 + i % 3 * 7, u, 536 - u);
+        const y = 356 + i * 7 % 5 + round(sin(t * 1.9 + i));
+        a.box(x, y, w, 3, '#6090a2'); a.box(x, y, w, 2, '#dbe9e3');
+      }
+    }
+    return { draw, animate };
+  }
+  const makers = { parade, cutwater, floe, salient, retort, hadrian, dover, balance };
   function make(id, s) { return makers[id]?.(s) || SA.TerrainHalls?.make(id, s); }
   return { make };
 })();

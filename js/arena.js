@@ -407,9 +407,9 @@ SA.Arena = (() => {
   function routeSketch(r, W = 236) {
     const X = SA.PX, INK = X.INK, RED = X.RED, k = X.C(W, 64), len = Math.max(1, routeEnd(r) || r.len || 1), G = 48;
     const sx = (x) => Math.round(x / len * (W - 14)) + 4;
-    // 起伏路线按 profile 控制点线性插值（缩 9 倍），否则按土坡
+    // 起伏路线按 profile 控制点线性插值（缩 9 倍），否则共用世界像素丘形采样。
     const prof = (x) => { const P = r.profile; let i = 1; while (i < P.length - 1 && P[i][0] < x) i++; const a = P[i - 1], b = P[i], k = Math.max(0, Math.min(1, (x - a[0]) / Math.max(1, b[0] - a[0]))); return a[1] + (b[1] - a[1]) * k; };
-    const yAt = (x) => { if (r.profile && r.profile.length > 1) return G - Math.round(prof(x) / 9); let y = 0; for (const hl of r.hills || []) { const d0 = Math.abs(x - hl.x); if (d0 < hl.w / 2) y = Math.max(y, hl.h * 0.5 * (1 + Math.cos(Math.PI * d0 / (hl.w / 2)))); } return G - Math.round(y / 4); };
+    const yAt = (x) => { if (r.profile && r.profile.length > 1) return G - Math.round(prof(x) / 9); let y = 0; for (const hl of r.hills || []) y = Math.max(y, SA.hillHeight(hl, x)); return G - Math.round(y / 4); };
     for (let px = 0; px < W - 6; px++) { const x = (px - 4) / (W - 14) * len; if (X.hash(px, 3, 7) > 0.08) k.p(px, yAt(x), INK); }
     for (const [a, b] of r.mud || []) for (let px = sx(a); px < sx(b); px += 3) k.p(px, G + 2, '#7a6a3a');
     const at = (o) => (o.x != null ? o.x : (o.x0 + o.x1) / 2);

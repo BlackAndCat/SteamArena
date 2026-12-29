@@ -281,7 +281,7 @@ SA.BattleView.create = function createBattleView(api) {
         vpart('dust', x + s * vr(8, 28), gy - vr(2, 8), s * vr(75, 175 + t * 35), vr(-55, -15), vr(0.32, 0.65));
       }
     }
-    // 战场焦痕残留：中大爆炸近地时留大弹坑与 2 秒余烟；火箭/轻炮/轻迫直击地面时也留小型焦坑
+    // 未开坑的近爆留下浅焦痕，足迹宽度和余烟时间沿用原有爆炸级别。
     if (!opts.excavated && !B.ter?.def?.rigidDeck && (t >= 2 && gy - y < 145 || t === 1 && gy - y < 28) && feel.scorches) {
       const r = t >= 4 ? vr(36, 52) : t === 3 ? vr(24, 36) : t === 2 ? vr(14, 22) : vr(8, 13);
       feel.scorches.push({ x, y: gy, r, tier: t, smoke: t >= 3 ? 2.4 : t === 2 ? 1.4 : 0.75, seed: vr(0, 100) });
@@ -617,6 +617,16 @@ SA.BattleView.create = function createBattleView(api) {
       // 仅物理层确认的开水、沉没和桥台触水才有余波。冰面与桥台各画一次，不再复用陆地的尘团。
       if (!B.trial?.originalView && SA.TerrainFinish?.splash(feel, B.ter, d, B.t)) {
         if (collapse) B.shake = Math.max(B.shake, 8);
+        return;
+      }
+      // 掉血但未断裂时仅在接触点崩几粒碎屑。连续火力共用受力件的冷却，不抢走整块断裂的反馈。
+      if (d.action === 'chip' && !B.trial?.originalView) {
+        if (B.parts.length > 250) return;
+        const colors = soilColors[d.kind] || (d.kind === 'chalk' ? soilColors.marble :
+          d.kind === 'timber' ? soilColors.rotten : soilColors.stone);
+        const count = perfTier() >= 2 ? 3 : d.integrity < 0.35 ? 8 : 5;
+        for (let i = 0; i < count; i++)
+          vpart('soilChip', d.x + vr(-5, 5), d.y - 2, vr(-112, 112), vr(-154, -48), vr(0.2, 0.54), colors);
         return;
       }
       if (!collapse && !sink && d.action !== 'fracture') return;
@@ -1105,12 +1115,16 @@ SA.BattleView.create = function createBattleView(api) {
       const nb = feel.afterBlasts.shift();
       blastFx(nb.x, nb.y, nb.tier, { dir: nb.dir, chain: true });
     }
-    // 刚炸出的战场焦坑持续冒 2 秒余烟
+    // 潮水没过着火点时熄烟，已在空中的烟继续散尽。
     for (const sc of feel.scorches || []) {
       if (!(sc.smoke > 0)) continue;
       sc.smoke -= dt;
+      const water = B.ter?.works?.water;
+      if (water?.depth(sc.x, groundAt(sc.x)) > 0) { sc.smoke = 0; continue; }
       if (effectsOn() && B.parts.length < 240 && vr(0, 1) < dt * (sc.tier >= 3 ? 6.5 : 3.8)) {
-        vpart('smoke_billow', sc.x + vr(-sc.r * 0.55, sc.r * 0.55), sc.y - vr(2, 8),
+        const x = sc.x + vr(-sc.r * 0.55, sc.r * 0.55), y = groundAt(x);
+        if (water?.depth(x, y) > 0) continue;
+        vpart('smoke_billow', x, y - vr(2, 8),
           vr(-14, 14), vr(-44, -22), vr(0.55, 0.95), { r: vr(7, 13), dark: true });
       }
     }
@@ -1126,7 +1140,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (!to.broken) feel.flashes.push({ ...to, until: B.t + feel.tail + 0.13 });
     }
     // 分段地表的印痕只附在表现层，重试时随本场特效一起释放。
-    if (B.ter?.points && effectsOn()) (feel.road ||= SA.TerrainArt.roadTraces()).step(allCars, B.t);
+    if (B.ter?.points && effectsOn()) (feel.road ||= SA.TerrainArt.roadTraces(B.ter)).step(allCars, B.t);
     // 恶劣地形动态反馈：雪地与深泥泞中，履带车明显打滑扬雪/溅泥，四足步态稳健仅扬少量干脆碎沫
     if (effectsOn() && !B.trial?.originalView && B.ter && B.parts.length < 235) {
       const T = B.ter;
@@ -1637,9 +1651,10 @@ SA.BattleView.create = function createBattleView(api) {
       SA.Scenes.barriers(BD, g, { left: turn.edge, right: turn.edge + turn.length }, groundAt, sceneT());
       g.restore();
     }
-    if (B.bounds) {
+    if (B.bounds && !B.ter?.def?.relief) {
       g.save();
       if (turn) g.globalAlpha = Math.max(0, easeIO(turn.t) * 2 - 1);
+      // 短场沿用转角路障。长场的止挡由场地画笔放在甲板和管壁上面。
       SA.Scenes.barriers(BD, g, B.bounds, groundAt, sceneT());
       g.restore();
     }
@@ -1717,7 +1732,7 @@ SA.BattleView.create = function createBattleView(api) {
 
   // ---------- 绘制 ----------
   // 地形：土坡填满到地面、泥地一层湿泥、货箱（木板 + 铁包角，越破裂纹越多）
-  function drawTerrain() {
+  function drawTerrain(shx, shy) {
     const T = B.ter, t = sceneT();
     if (!T) return;
     const len = T.len || W;
@@ -1732,41 +1747,48 @@ SA.BattleView.create = function createBattleView(api) {
         const materialAt = original.materialAt;
         const relief = T.def.relief && T.def.id, depth = relief ? Math.ceil(T.shotBottom + 240) : H + 32;
         T.tileDepth = depth;
-        const art = { lazy: true, bleed: !!relief, lane: true, relief, quarry: T.def.id === 'quarry',
+        const art = { lazy: true, bleed: true, lane: true, relief, quarry: T.def.id === 'quarry',
           ice: T.def.beds?.find(b => b.kind === 'ice'),
           quay: relief === 'cutwater' && T.damage && { posts: T.damage.posts, origin: T.x0, water: Math.round(T.works.water.pools[0].y) },
           materialAt: x => materialAt(T.x0 + x), vaultAt: T.vault && (x => -T.vault.at(T.x0 + x)) };
         T.tiles = SA.TerrainArt.profileTiles(heights, len, depth, art);
-        // 场外保持两岸各自的标高。转角展开后，左右高台与顶岩都不能突然掉回原来的平路。
+        // 场外保持两岸各自的标高。退到尽头，左右高台与顶岩仍需接在对应高度。
         const apron = x => SA.TerrainArt.profileTiles(new Float32Array(256).fill(heights[x]), 255, depth,
-          relief ? { ...art, materialAt: () => art.materialAt(x), vaultAt: T.vault && (() => art.vaultAt(x)) }
-            : { lazy: true, lane: true })[0];
+          relief ? { ...art, apron: true, bankX: x,
+            materialAt: () => art.materialAt(x), vaultAt: T.vault && (() => art.vaultAt(x)) }
+            : { lazy: true, lane: true, apron: true })[0];
         T.flatTile = apron(0);
         T.rightTile = relief ? apron(len) : T.flatTile;
       }
+      // 世界画布已经随炮击平移。把镜头反移到本帧地表坐标，主块和两岸共用同一对边界。
+      const start = B.cam.x - shx - 8, end = B.cam.x + B.cam.w - shx + 8, after = T.x0 + len + 1;
       if (T.def.relief) {
-        const left = Math.floor(B.cam.x) - 8, w = Math.ceil(B.cam.w) + 16;
-        if (T.vault && B.cam.y < 0) {
-          g.fillStyle = '#10141c'; g.fillRect(left, Math.floor(B.cam.y) - 8, w, 9 - Math.floor(B.cam.y));
+        const left = Math.floor(start), w = Math.ceil(end) - left;
+        const top = Math.floor(B.cam.y - shy) - 8, bottom = Math.ceil(B.cam.y + B.cam.h - shy) + 8;
+        // 岩洞顶上是实心岩层，海底通管的外壁上方则要透出海水。
+        if (T.vault && !T.works?.flood && top < 0) {
+          g.fillStyle = '#10141c'; g.fillRect(left, top, w, 1 - top);
         }
-        if (!T.def.openDeck && T.def.id !== 'railway' && !T.works?.clock && B.cam.y + B.cam.h >= T.tileDepth) {
-          g.fillStyle = T.vault ? '#10141c' : '#1b171c'; g.fillRect(left, T.tileDepth - 1, w, Math.ceil(B.cam.h));
+        if (!T.def.openDeck && T.def.id !== 'railway' && !T.works?.clock && bottom >= T.tileDepth) {
+          g.fillStyle = T.vault ? '#10141c' : '#1b171c'; g.fillRect(left, T.tileDepth - 1, w, bottom - T.tileDepth + 1);
         }
-        feel.landscape?.structure?.(g, B.t);
-      }
-      for (const tile of T.tiles || []) {
-        const x = T.x0 + tile.x;
-        if (camSees(x + tile.width / 2, tile.width / 2)) g.drawImage(tile.c, x, 0);
+        feel.landscape?.structure?.(g, B.t, B.cam, shx, shy);
       }
       // 场外和转角展开段都接平路。只遍历镜头内的块，避免多次过弯后沿途补画。
-      const start = B.cam.x - 8, end = B.cam.x + B.cam.w + 8, after = T.x0 + len + 1;
       for (let x = T.x0 + Math.floor((start - T.x0) / 256) * 256; !T.def.openDeck && x < Math.min(T.x0, end); x += 256)
-        g.drawImage(T.flatTile.c, x, 0);
+        g.drawImage(T.flatTile.c, x + T.flatTile.x, T.flatTile.y || 0);
       for (let x = after + Math.max(0, Math.floor((start - after) / 256)) * 256; !T.def.openDeck && x < end; x += 256)
-        g.drawImage(T.rightTile.c, x, 0);
-      if (effectsOn()) feel.road?.draw(g, B.t);
-      damageArt?.paint(g, T, cut, B.cam, effectsOn() ? B.t : 0);
+        g.drawImage(T.rightTile.c, x + T.rightTile.x, T.rightTile.y || 0);
+      // 主图末端的桥柱、石缝不一定与循环贴片同相。主图压在补边上，保留真实两岸的轮廓。
+      for (const tile of T.tiles || []) {
+        const x = T.x0 + tile.x;
+        if (x + tile.width > start && x < end) g.drawImage(tile.c, x, tile.y || 0);
+      }
+      // 普通路面受破口遮罩裁切。运煤斗本身由活动甲板绘制，必须在斗面完成后再落印。
+      if (!T.def.openDeck && effectsOn()) feel.road?.draw(g, B.t);
+      damageArt?.paint(g, T, cut, B.cam, effectsOn() ? B.t : 0, shx);
       if (T.works) SA.TerrainMachinery.paint(g, T, B.cam, B.t, false, effectsOn());
+      if (T.def.openDeck && effectsOn()) feel.road?.draw(g, B.t);
       for (const cover of T.solids) SA.TerrainArt.solid(g, T, cover);
     } else if (len > W && SA.RouteArt) {   // 出征的长路线：切成 1280 宽的块缓存，只画镜头看得到的块
       if (!T.tiles) T.tiles = T.natural && RV ? RV.terrainTiles(T) : SA.RouteArt.terrainTiles(T.ground, T.mud || [], len, H, GROUND);
@@ -1777,12 +1799,12 @@ SA.BattleView.create = function createBattleView(api) {
       }
     } else {
       if (!T.art && (((T.def && T.def.hills) || []).length || (T.mud || []).length)) {
-        const theme = T.id === 'snow' || /雪|snow/i.test(T.def?.name || '') ? 'snow' : '';
+        const theme = T.id === 'snow' || /雪|snow/i.test(T.def?.name || '') ? 'snow' : T.id;
         T.art = SA.TerrainArt.layer(T.damage?.original || T.ground, T.mud || [], W, H, GROUND, theme);
       }
       if (T.art) g.drawImage(T.art, 0, 0);
     }
-    if (!T.points) damageArt?.paint(g, T, cut, B.cam, effectsOn() ? B.t : 0);
+    if (!T.points) damageArt?.paint(g, T, cut, B.cam, effectsOn() ? B.t : 0, shx);
     // 阶段 4 维多利亚工业像素地形：高架铁桥、爬坡斜道、砖石隧道顶盖、花岗岩巨石、飘动战旗与单桥防线
     const spans = T.damage?.spans;
     for (const upper of T.upper || []) {
@@ -1808,27 +1830,12 @@ SA.BattleView.create = function createBattleView(api) {
       SA.TerrainArt.flag(g, flag, groundAt, t, prog);
     }
     if (T.damage && damageArt) {
-      damageArt.supports(g, T, _carsBuf, B.cam);
+      damageArt.supports(g, T, _carsBuf, B.cam, shx);
       damageArt.jets(g, T, effectsOn() ? B.t : 0, false);
     }
-    // 战场焦痕残留：大爆炸在地面留下永久黑焦弹坑与零星暗红余烬
+    // 只留贴地的烧蚀和余烬。挖坑、塌肩、地面积水归同一份实时断面处理。
     for (const sc of feel?.scorches || []) {
-      const col = T.damage && SA.TerrainDamage.sample(T.damage, sc.x);
-      if (col?.depth || col?.rubble) continue;
-      const sx = Math.round(sc.x), sy = Math.round(sc.y), rx = Math.round(sc.r), ry = Math.max(4, Math.round(sc.r * 0.24));
-      g.save();
-      g.fillStyle = 'rgba(26,20,16,0.52)';
-      g.beginPath(); g.ellipse(sx, sy + 1, rx + 5, ry + 2, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = 'rgba(10,9,10,0.78)';
-      g.beginPath(); g.ellipse(sx, sy + 1, rx, ry, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = 'rgba(4,4,6,0.88)';
-      g.beginPath(); g.ellipse(sx, sy + 1, Math.max(4, rx * 0.58), Math.max(2, ry * 0.58), 0, 0, Math.PI * 2); g.fill();
-      if (sc.smoke > 0.2) {
-        g.fillStyle = `rgba(255,108,34,${Math.min(0.85, sc.smoke * 0.4)})`;
-        g.fillRect(sx - Math.round(rx * 0.28), sy, 3, 2);
-        g.fillRect(sx + Math.round(rx * 0.18), sy + 1, 2, 2);
-      }
-      g.restore();
+      if (camSees(sc.x, sc.r)) damageArt?.scorch(g, T, sc, groundAt);
     }
     // 泥泞雨天柔和细雨丝（非雪地且含泥泞区时渲染，轻量确定性轨迹）
     if (T.id !== 'snow' && T.surface !== 'snow' && (T.mud?.length || 0) > 0 && effectsOn() && perfTier() < 2) {
@@ -2884,7 +2891,7 @@ SA.BattleView.create = function createBattleView(api) {
     const shy = Math.round(0.48 * shake * Math.sin(t * 56 + 0.6) - 0.35 * Math.abs(kick));
     g.save();
     g.translate(shx, shy);
-    drawTerrain();
+    drawTerrain(shx, shy);
     if (RV) RV.drawWorld(g);
     g.restore();
     g.restore();
@@ -2892,7 +2899,7 @@ SA.BattleView.create = function createBattleView(api) {
     present(vw, vh, ox, oy, fit);
     // 氛围（js/scenes.js，设备分辨率、平滑）：车后面一层雾、灯光、车底软影；车前面一层薄雾、调色、超近景虚化剪影、暗角
     const fxc = { W: cv.width, H: cv.height, Z: cam.z * DPX, dpx: DPX, zoom: cam.z, camx: cam.x, camy: cam.y, ox, oy, vw, vh, t: sceneT(), opts: B.opts, face: cam.turn || cam.side, aim: B.aim,
-      landscape: feel.landscape,
+      landscape: feel.landscape, shx, shy,
       // 新版把镁光灯留给高光获胜时的连拍；原场次仍按场景自带的概率闪光。
       photos: B.intro?.shook.queen && !B.intro.shook.host && effectsOn() ? 7 :
         B.trial?.arenaShow ? (feel.show?.photos && effectsOn() ? 4 + 6 * Math.max(0, B.ending - 3.5) : 0) : null,
@@ -3366,6 +3373,8 @@ SA.BattleView.create = function createBattleView(api) {
       if (pulse) shakeFrame(frame, pulse, elapsed);
       else dg.drawImage(frame, 0, 0);
     } else ec = drawWorld(t, cam, Z, aimT, sur);
+    // 近侧玻璃留在屏幕上。等震屏和竖屏特写都合成后再画，准星与数字仍在玻璃之外。
+    if (B.ter?.id === 'channel') SA.TerrainGlass.paint(dg, B.t, effectsOn());
 
     // 电影镜头只保留世界层，不能把战斗伤害数字、准星或弹道预览叠在人物脸上。
     if (worldOnly || B.intro?.reel || B.opening?.pinned) return;

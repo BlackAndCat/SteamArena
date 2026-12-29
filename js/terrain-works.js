@@ -76,6 +76,8 @@ SA.TerrainWorks = (() => {
       const x = mid(pieces[0]), floor = at(x);
       for (const p of pieces) {
         p.role = 'gate'; p.rest = p.y1; p.height = p.y1 - p.y0;
+        // 气密闸按实物记住这一轮从上面压住的模块。两道闸、两辆车都不能互相续夹。
+        if (spec.sealed) p.pressed = new Set();
       }
       // 横梁下放时，卷在门楣内的厚铁帘跟着展开，不能从两根钢索之间直接平射穿门。
       const cap = pieces.at(-1);
@@ -90,12 +92,17 @@ SA.TerrainWorks = (() => {
     const clock = def.sweep && SA.TerrainLondon.clock(ter, api, signal);
 
     // 从受力方向找第一件仍装在车上的模块。窄吊物可以擦过车头，不能隔空打到车尾或驾驶舱。
-    function exposed(s, l, r, below = false) {
+    function exposed(s, l, r, below = false, beam) {
       let best;
       SA.V.each(s.v, (cell, row, col, layer) => {
         if (!SA.V.alive(cell)) return;
         const b = modBox(s, row, col, cell.id);
-        if (!meets(l, r, b)) return;
+        if (beam) {
+          // 先筛出梁底实际扫到、尚未脱离的件，再取其中最高的一件。侧抵的高甲不能替下方的炮挨伤。
+          if (!meets(l, r, b) || b.y0 >= beam.y1 - 1e-7) { beam.pressed.delete(cell); return; }
+          if (b.y0 >= beam.before - 1e-7) beam.pressed.add(cell);
+          else if (!beam.pressed.has(cell)) return;
+        } else if (!meets(l, r, b)) return;
         const y = below ? b.y1 : b.y0;
         if (!best || (below ? y > best.y : y < best.y))
           best = { y, x: mid(b), layer, r: row, c: col, cell };
@@ -164,11 +171,23 @@ SA.TerrainWorks = (() => {
         if (p.delay > 0) continue;
         p.vy += 730 * dt;
         const bottom = p.y + w + p.vy * dt;
-        // 玻璃不会穿透第一处接触。按本步扫过的高度比较地面、掩体和车顶，等高时掩体优先。
-        if (p.kind === 'glass') {
-          let y = at(p.x), car, hit;
-          for (const a of solids) if (a.role !== 'pane' && a.y1 > p.y - w &&
-            meets(p.x - w, p.x + w, a)) y = Math.min(y, a.y0);
+        // 先找石块或碎片下方最高的实体。一步可扫过几道相邻柱顶和车顶，不能按图纸先后决定命中。
+        const glass = p.kind === 'glass', floor = at(p.x);
+        let y = floor, ledge;
+        for (const a of solids) {
+          if (glass ? a.role === 'pane' : !a.tier || a.role) continue;
+          if (a.y0 > y || a.y1 <= p.y - w || !meets(p.x - w, p.x + w, a)) continue;
+          // 同高时取石心下最近的柱子，正压缝线时取左柱。埋在地面以下的截面不吃冲击。
+          if (a.y0 === y) {
+            if (!ledge) continue;
+            const da = Math.abs(mid(a) - p.x), db = Math.abs(mid(ledge) - p.x);
+            if (da > db || da === db && a.x0 >= ledge.x0) continue;
+          }
+          y = a.y0; ledge = a;
+        }
+        // 玻璃碰到第一处接触面就碎掉，等高时掩体优先。
+        if (glass) {
+          let car, hit;
           for (const s of cars) {
             if (s.dead || p.y - w >= at(s.pivX)) continue;
             const part = exposed(s, p.x - w, p.x + w);
@@ -184,26 +203,27 @@ SA.TerrainWorks = (() => {
         for (const s of cars) {
           if (s.dead || p.struck.has(s) || !meets(...span(s), { x0: p.x - w, x1: p.x + w })) continue;
           const part = exposed(s, p.x - w, p.x + w);
-          if (part && part.y <= bottom && p.y - w < at(s.pivX)) {
+          if (part && part.y < y && part.y <= bottom && part.y >= p.y - w) {
             hurt(s, part, p.power); p.struck.add(s);
           }
         }
-        // 落石先碰柱顶时沿近侧滚出。不得直接穿过石柱，也不能把悬空的一整摞留在空中。
-        const ledge = solids.find(a => a.tier && !a.role && a.x0 < p.x + w && a.x1 > p.x - w &&
-          a.y0 <= bottom && a.y1 > p.y - w);
+        // 只有第一次砸中柱顶才传递冲击。柱子挡住就向近侧滚，砸穿后从破口继续下坠。
+        p.y = bottom - w;
+        if (bottom < y) continue;
         if (ledge) {
-          p.roll ||= p.x < mid(ledge) ? -1 : 1;
-          p.x += p.roll * 104 * dt;
-          p.y = ledge.y0 - w; p.vy = 0;
+          if (!p.roll) {
+            p.roll = p.x < mid(ledge) ? -1 : 1;
+            fracture(ledge, p.power);
+          }
+          if (ledge.hp) p.x += p.roll * 104 * dt;
+          p.y = y - w; p.vy = 0;
           continue;
         }
-        p.y = bottom - w;
-        if (bottom < at(p.x)) continue;
         falling.splice(i, 1);
-        signal('fall', p.x, at(p.x), p.kind);
-        if (p.kind === 'chalk') climate.cloud(p.x, at(p.x), 'chalk');
-        if (!solids.some(a => a.x0 < p.x + w && a.x1 > p.x - w && a.y1 >= at(p.x) - 8))
-          add(p.kind, p.x, at(p.x), p.size, p.size * 0.83, 2);
+        signal('fall', p.x, floor, p.kind);
+        if (p.kind === 'chalk') climate.cloud(p.x, floor, 'chalk');
+        if (!solids.some(a => meets(p.x - w, p.x + w, a) && a.y1 >= floor - 8))
+          add(p.kind, p.x, floor, p.size, p.size * 0.83, 2);
       }
     }
     function impact(from, id, contact, hot = false, gun = SA.MODULES[id]) {
@@ -234,8 +254,8 @@ SA.TerrainWorks = (() => {
         if (scars.length > 64) scars.shift();
       }
     }
-    // 先解锁、排汽，随后快速落闸。压中上装持续夹持，抬闸前不能靠油门直接穿过去。
-    function gateStep(a, dt) {
+    // 先解锁、排汽，随后快速落闸。急流扫掠前就要把活动梁和铁帘移到本帧位置。
+    function gateStep(a) {
       if (a.delay == null || now < a.delay) return;
       const phase = (now - a.delay + a.period) % a.period;
       const u = limit((phase - 1.3) / 0.55), lift = limit((phase - 3.5) / 1.95);
@@ -246,16 +266,30 @@ SA.TerrainWorks = (() => {
         else if (phase < 1.3 && a === gates[0]) signal('whistle', a.x, a.floor - a.travel, 'bell');
       }
       if (down >= 1 && a.down < 1) signal('fall', a.x, a.floor, 'iron');
+      // 仅推进时钟时保存上一帧梁底。重画闸位和复查弹道都不应改变夹持关系。
+      if (a.sealed) for (const p of a.pieces) {
+        p.before = p.y1;
+        if (!down && a.down) p.pressed.clear();
+      }
       a.warn = warn; a.down = down;
+      placeGate(a);
+    }
+    // 只同步几何。炮弹重塑闸底时仍用本步开度，不推进时钟，也不重复发出落闸信号或夹伤。
+    function placeGate(a) {
       for (const p of a.pieces) {
-        p.y1 = p.rest + down * a.travel; p.y0 = p.y1 - p.height;
+        p.y1 = p.rest + a.down * a.travel; p.y0 = p.y1 - p.height;
       }
       a.shutter.y1 = a.pieces.at(-1).y0;
+    }
+    // 排水和沉没仍先于夹伤结算。压住上装的车在抬闸前不能靠油门直接穿过。
+    function pinch(a, dt) {
+      if (a.delay == null || now < a.delay || (a.sealed && !a.down)) return;
       for (const s of cars) {
         if (s.dead) continue;
         for (const p of a.pieces) {
-          if (!meets(...span(s), p)) continue;
-          const part = exposed(s, p.x0, p.x1);
+          // 斜置上装可以伸出平放车宽。梁边排除浮点擦边，已停住或上升的空闸不再夹新车。
+          if (a.sealed ? p.before >= p.y1 && !p.pressed.size : !meets(...span(s), p)) continue;
+          const part = a.sealed ? exposed(s, p.x0 + 1e-7, p.x1 - 1e-7, false, p) : exposed(s, p.x0, p.x1);
           if (part && part.y < p.y1) {
             hurt(s, part, dt * 16);
             s.pinned = true;
@@ -290,9 +324,10 @@ SA.TerrainWorks = (() => {
       now = b.t; cars = [...b.allies, ...b.enemies];
       for (const s of cars) s.pinned = false;
       motion?.step(b, cars, dt);
+      for (const a of gates) gateStep(a);
       flood?.step(b.t, cars);
       water.step(b, cars, dt);
-      for (const a of gates) gateStep(a, dt);
+      for (const a of gates) pinch(a, dt);
       climate.step(b, cars, dt, stations?.air(now));
       stations?.step(b, cars, dt);
       if (falling.length) fall(dt);
@@ -336,12 +371,41 @@ SA.TerrainWorks = (() => {
       if (s.snag && (!s.snag.piece.hp || !meets(l, r, s.snag))) s.snag = null;
       for (const p of solids) {
         if (p.dead || (p.role !== 'gate' && !p.footing && (!p.tier || p.role))) continue;
-        const edge = dx > 0 ? p.x0 - r : l - p.x1;
+        let edge = dx > 0 ? p.x0 - r : l - p.x1;
+        // 海底闸梁悬起时只拦实际抵梁的高件。闭闸还要封住平放车宽，取两者中更早的接触。
+        if (p.role === 'gate' && flood) {
+          if (!dx) continue;
+          const reach = Math.abs(s.kw || 0) * SA.K.ROWS * SA.K.CELL + 1;
+          // 刚开始倾覆时，车身旧跨度可能还没有计入这一帧的翻转。此时直接检查模块。
+          if (!s.tip && !s.frame?.bucket && (edge >= Math.abs(dx) + reach || edge < l - r - reach)) continue;
+          const raised = p.y1 < at(mid(p)) - 1e-6;
+          // 升降途中车头可能已钻过梁底，后排高件随车架贴坡也会前伸。
+          const tilted = raised && p.y1 > p.rest && Math.abs(s.kw || 0) > 1e-7;
+          if (raised || edge < -0.01) edge = Math.abs(dx);
+          let left = false, right = false, blocked = false;
+          SA.V.each(s.v, (cell, row, col) => {
+            if (!SA.V.alive(cell)) return;
+            const b = modBox(s, row, col, cell.id);
+            if (b.y0 >= p.y1) return;
+            blocked = true;
+            const gap = dx > 0 ? p.x0 - b.x1 : b.x0 - p.x1;
+            // 横移后还会贴地，给外伸件和升降途中的倾斜上装留一像素净空。
+            const overhang = dx > 0 ? b.x1 > r + 1e-7 : b.x0 < l - 1e-7;
+            if (gap >= 0) edge = Math.min(edge, Math.max(0, gap - (overhang || tilted ? 1 : 0)));
+            if (meets(b.x0, b.x1, p)) {
+              left ||= b.x0 < p.x0;
+              right ||= b.x1 > p.x1;
+            }
+          });
+          // 整车都在梁底以下时不拦。接地后高件已压入一侧时只拦继续挤入，跨在两侧仍留退路。
+          if (!blocked) continue;
+          if (left !== right && (dx > 0 ? left : right)) edge = 0;
+        }
         if (edge < -0.01 || edge >= Math.abs(dx)) continue;
-        if (p.role === 'gate') {
+        if (p.role === 'gate' && !flood) {
           const top = exposed(s, l, r);
           if (!top || top.y >= p.y1) continue;
-        } else {
+        } else if (p.role !== 'gate') {
           // 撞击取进入瞬间的速度，后续只计持续顶推。同一帧不能对一列石柱重复结算整车动能。
           const first = !(p.touch > now);
           const force = s.mass * (s.rams ? 1.7 : 1) * (dt * 23 + (first ? 0.175 * Math.abs(s.vx) : 0));
@@ -367,7 +431,7 @@ SA.TerrainWorks = (() => {
       if (clock) clock.steer(s, now);
       motion?.steer?.(s);
     }
-    return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, rigging, flood, stations, step, move, impact, steer };
+    return { zones, falling, gates, scars, panes, water, climate, motion, stairs, clock, rigging, flood, stations, step, placeGate, move, impact, steer };
   }
   return { create };
 })();

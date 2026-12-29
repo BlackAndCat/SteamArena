@@ -176,6 +176,78 @@ SA.Audio = (() => {
     call: 0.59, muster: 0.59, victory: 0.49, crown: 0.49, ledger: 0.49, defeat: 0.51, draw: 0.5,
     built: 0.48, league: 0.46, qualified: 0.48, rank: 0.49, champion: 0.5,
   })) BANK['cue.' + id] = { n: 1, vol, limit: 1, bus: 'score' };
+  // 地形声音在本机生成短时非音乐音效，不读取外部录音。每组独立缓存，统一经过现有音效总线。
+  // 环境为六秒循环，受击与断裂最长一点六秒，均低于音频片段的三十秒硬上限。
+  const TERRAIN_AIR = {
+    pressure: [0.075, 0.016, 0.5], cavern: [0.045, 0.009, 0.72], water: [0.08, 0.11, 0.18],
+    ice: [0.058, 0.025, 0.9], wind: [0.06, 0.055, 0.14], glasshouse: [0.043, 0.018, 0.5],
+    clockwork: [0.056, 0.013, 0.88], foundry: [0.068, 0.043, 0.55], railway: [0.065, 0.024, 0.8],
+    timber: [0.045, 0.058, 0.25], courtyard: [0.035, 0.038, 0.12],
+  };
+  for (const id of Object.keys(TERRAIN_AIR)) BANK['terrain.amb.' + id] = {
+    n: 1, vol: 0.34, bus: 'ambient', fixedPitch: true, synth: { id, seconds: 6, ambient: true },
+  };
+  for (const material of ['ice', 'glass', 'metal', 'wood', 'stone', 'water']) {
+    for (const action of ['chip', 'fracture', 'strain']) BANK[`terrain.${material}.${action}`] = {
+      n: 1, vol: action === 'chip' ? 0.26 : action === 'strain' ? 0.35 : 0.58,
+      // 三档预警会在首段尾音结束前响完。为每档留一个声部，断裂和落地仍只叠两声。
+      limit: action === 'fracture' ? 2 : 3, fixedPitch: true,
+      synth: { id: material, action, seconds: action === 'chip' ? 0.38 : action === 'strain' ? 1.25 : 1.6 },
+    };
+  }
+
+  // 用独立的整数噪声源构造气流、水流和非等谐振动，绝不消耗战斗的随机序列。
+  // 模态频率为材料振动，事件只有非周期的短包络，没有旋律、节拍或配乐声部。
+  function terrainBuffer(c, name, spec) {
+    const rate = 24000, size = Math.round(rate * spec.seconds), fade = Math.round(rate * 0.12);
+    const buffer = c.createBuffer(spec.ambient ? 2 : 1, size, rate);
+    let seed = 2166136261;
+    for (let i = 0; i < name.length; i++) seed = Math.imul(seed ^ name.charCodeAt(i), 16777619);
+    const noise = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 2147483648 - 1; };
+    const modes = { ice: [169, 491, 1361], glass: [973, 2311, 5107], metal: [113, 347, 971],
+      wood: [181, 523, 1087], stone: [89, 271, 743], water: [71, 239, 683] };
+    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+      const data = buffer.getChannelData(ch), temp = new Float32Array(size + (spec.ambient ? fade : 0));
+      let low = 0, soft = 0, slow = 0, grit = 0, pulse = 0, pulseAt = -10;
+      let next = 0.6 + (noise() + 1) * 0.8;
+      const profile = TERRAIN_AIR[spec.id], modal = modes[spec.id];
+      for (let i = 0; i < temp.length; i++) {
+        const t = i / rate, n = noise();
+        low += 0.008 * (n - low); soft += 0.13 * (n - soft); slow += 0.00006 * (n - slow);
+        if (spec.ambient) {
+          // 持续声保留宽带流动。短促机械与滴落的间隔由独立噪声决定，不形成固定拍子。
+          const sway = 0.72 + Math.min(0.45, Math.abs(slow) * 30);
+          if (t > next) { pulse = 0.55 + (noise() + 1) * 0.22; pulseAt = t; next = t + 0.7 + (noise() + 1) * 1.3; }
+          pulse *= spec.id === 'cavern' || spec.id === 'glasshouse' ? 0.9984 : 0.9996;
+          grit += 0.022 * (n - grit);
+          const knock = spec.id === 'cavern' || spec.id === 'glasshouse' ? (soft - low) * pulse * 0.15
+            : ['clockwork', 'railway', 'ice'].includes(spec.id) ? (n - soft) * pulse * 0.016 : 0;
+          // 滴水只有短小、下滑的腔体共振。两声道各自间隔，井道内的滴落不会变成固定音符。
+          const age = t - pulseAt, drip = ['cavern', 'glasshouse'].includes(spec.id) && age < 0.2
+            ? Math.sin(2 * Math.PI * (1267 - 1300 * age) * age) * Math.exp(-age * 34) * Math.min(1, age * 900) * 0.024 : 0;
+          temp[i] = ((low * 5.3 * profile[0] + soft * profile[1]) * sway + grit * pulse * profile[2] * 0.045 + knock + drip);
+        } else {
+          const strain = spec.action === 'strain', chip = spec.action === 'chip';
+          const attack = Math.min(1, t / (strain ? 0.045 : 0.003));
+          const decay = Math.exp(-t * (chip ? 15 : strain ? 3.2 : 4.8));
+          const chatter = strain ? 0.2 + Math.max(0, Math.sin(t * 31.7) * Math.sin(t * 19.1)) : 1;
+          let body = 0;
+          for (let m = 0; m < modal.length; m++) body += Math.sin(t * modal[m] * Math.PI * 2 * (strain ? 0.57 : 1))
+            * Math.exp(-t * (m * 4 + (spec.id === 'glass' ? 7 : 13))) / (m + 2);
+          const flow = spec.id === 'water';
+          const rough = ['ice', 'stone', 'wood'].includes(spec.id) ? soft * 0.7 + n * 0.12 : soft * 0.3;
+          temp[i] = attack * decay * chatter * (flow ? low * 4 + soft * 0.3 : body * (strain ? 0.24 : 0.55) + rough);
+          temp[i] *= Math.min(1, (temp.length - i) / (rate * 0.03));
+        }
+      }
+      if (spec.ambient) {
+        // 头部和多出的尾段交接，使缓冲首尾连续。循环点不会产生剪切爆音。
+        for (let i = 0; i < fade; i++) { const w = i / fade; temp[i] = temp[size + i] * (1 - w) + temp[i] * w; }
+      }
+      data.set(temp.subarray(0, size));
+    }
+    return buffer;
+  }
   if (SA.WarAudio?.enabled) Object.assign(BANK, SA.WarAudio.bank);
   const file = (name, i) => name.startsWith('cue.') ? `music/cue-${name.slice(4)}.wav`
     : `${BANK[name]?.path || name.replace(/\./g, '-')}-${i}.wav`;
@@ -965,7 +1037,15 @@ SA.Audio = (() => {
       if (performance.now() < retryAfter.get(key)) return unavailable;
       retryAfter.delete(key);
     }
-    if (!ensure() && !window.Audio) return unavailable;
+    const c = ensure();
+    if (BANK[name]?.synth) {
+      // 无 Web Audio 的兼容端保留原有录音，避免将合成条目误当作不存在的 WAV 请求。
+      if (!c?.createBuffer) return unavailable;
+      const buf = terrainBuffer(c, name, BANK[name].synth);
+      buffers.set(key, buf);
+      return Promise.resolve(buf);
+    }
+    if (!c && !window.Audio) return unavailable;
     const task = { key, url: base + file(name, i), rank };
     task.promise = new Promise(resolve => { task.resolve = resolve; });
     loading.set(key, task);
@@ -980,7 +1060,7 @@ SA.Audio = (() => {
 
   // 仍按调用者的组和变体顺序返回全部结果，显式等待时也要等到最后一条解码完成。
   // 四条喷流只在双方装有相应武器或战报提供试射时读取。
-  function load(names = Object.keys(BANK).filter(name => !/^(trial|war|jet)\./.test(name) && BANK[name].bus !== 'score')) {
+  function load(names = Object.keys(BANK).filter(name => !/^(trial|war|jet|terrain)\./.test(name) && BANK[name].bus !== 'score')) {
     return Promise.all(names.flatMap(n => BANK[n] ? Array.from({ length: BANK[n].n },
       (_, i) => fetchBuf(n, i, i ? 2 : names.length === 1 ? 0 : 1)) : []));
   }
@@ -1183,7 +1263,7 @@ SA.Audio = (() => {
     if (pan) { pan.pan.value = o.x != null ? Math.max(-0.8, Math.min(0.8, (o.x - 0.5) * 1.6)) : 0; g.connect(pan); node = pan; }
     node.connect(buses[b.bus || 'ambient']);
     // 履带与看台从随机位置切入，避免两车同步刮擦或每次进场总听见相同的一段人群声。
-    const varyStart = name.startsWith('war.amb.') || name === 'trial.yard.tread' || name === 'trial.track.roll' || name === 'trial.track.idle' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed';
+    const varyStart = name.startsWith('terrain.amb.') || name.startsWith('war.amb.') || name === 'trial.yard.tread' || name === 'trial.track.roll' || name === 'trial.track.idle' || name === 'trial.stand.crowd' || name === 'trial.crowd.alley.bed';
     src.onended = () => {
       try { src.disconnect(); lp.disconnect(); g.disconnect(); pan?.disconnect(); } catch (_) { /* 结束回收允许节点已经断开。 */ }
       if (loops.get(key)?.src === src) loops.delete(key);

@@ -67,112 +67,161 @@ SA.TerrainLondonArt = (() => {
     }
   }
 
-  // 河岸受晨雾遮蔽，远处只画屋脊的大轮廓。用两层视差和窄色阶交代距离，
-  // 不在战斗画布上做模糊，避免连带软化车辆、阶沿或炮弹。
-  function tower(scene) {
-    const { width, back: b, near: n, skyBand, rnd, mix, plumes } = scene;
-    const slate = '#596d77', wall = '#89918e', shade = '#6d7d81', glass = '#536871', trim = '#b1ab98';
+  // 贴近白塔的外墙仰看。用同一面墙向塔角两侧投影，远端的窗列和垛口逐渐缩短。
+  // 透视、砌石和空气色都在建场时烘入中景，镜头移动时只贴原有的视差带。
+  function tower(scene, sheet) {
+    const { width, back: b, near: n, skyBand, rnd, mix } = scene;
+    const light = '#e0cba3', stone = '#b9b59f', grey = '#879393', shade = '#657681', deep = '#505f6d';
 
-    // 窗洞用一整片背光色，保留拱尖和朝阳一侧的窗棂。
-    function windowBay(x, y, r, h) {
-      n.taper(x, x, y, x - r, x + r, y + 2 * r, glass);
-      n.box(x - r, y + 2 * r, 2 * r + 1, h - 2 * r, glass);
-      n.box(x - r + 2, y + 2 * r, r - 3, h - 2 * r, '#c0ac85');
-      n.box(x + 2, y + 2 * r, r - 4, h - 2 * r, '#828c89');
-      n.box(x - 1, y + r, 3, h - r, shade);
-      if (r > 15) {
-        for (const d of [-1, 1]) n.oval(x + d * 8, y + 31, 5, 5, '#c3ad81');
-        n.oval(x, y + 19, 5, 5, '#b7a484');
-        n.box(x - r, y + h - 7, 2 * r, 7, shade);
+    // 大片石灰岩只在局部断开灰缝。砌块大小不一，墙面明暗仍服从整座建筑。
+    function masonry(a, top) {
+      for (let y = top; y < a.c.height; y += 30) {
+        for (let x = -rnd(65); x < a.c.width;) {
+          const w = 42 + rnd(75);
+          if (rnd(4)) a.box(x, y, w - 1, 29, ['#fff3ce14', '#625d5410', '#6469670a'][rnd(3)]);
+          if (!rnd(6)) a.box(x, y, w, 2, '#766f641c');
+          x += w;
+        }
       }
     }
-    function turret(x, y, w, h) {
-      n.box(x - w, y, 2 * w, 820 - y, shade);
-      n.box(x - w, y, w * 1.24, 820 - y, wall);
-      n.taper(x, x, y - h, x - w - 5, x + w + 5, y, slate);
-      n.taper(x, x, y - h, x - w - 5, x + 3, y, '#839192');
-      n.box(x - w, y, 4, 820 - y, trim);
-      n.box(x + w - 5, y, 4, 820 - y, slate);
-      for (const k of [0.48, 0.8]) {
-        const r = (w + 5) * k;
-        n.box(x - r, y - h * (1 - k), 2 * r, 3, '#65777b');
+
+    // 诺曼式圆拱深窗。厚外券包住一对窄窗，窗台下留一片完整的投影。
+    function windows(a, x, y, sill = light) {
+      function arch(cx, cy, r, base, color) {
+        a.oval(cx, cy, r, r, color);
+        a.box(cx - r, cy, 2 * r + 1, base - cy, color);
       }
-      n.box(x - 1, y - h - 13, 3, 15, slate);
-      n.oval(x, y - h - 6, 3, 3, '#ac9d81');
-      for (let v = y; v < 654; v += 154) {
-        n.box(x - w - 4, v, 2 * w + 8, 8, slate);
-        n.box(x - w - 4, v, 2 * w + 8, 2, trim);
-        for (const d of [-1, 1]) windowBay(x + d * w * 0.4, v + 27, w * 0.21, 83);
+      const base = y + 136;
+      arch(x, y, 86, base, light); arch(x - 3, y + 2, 82, base, '#a49f8d');
+      arch(x, y, 68, base, shade); arch(x - 5, y, 60, base, '#798585');
+      for (const d of [-30, 30]) {
+        arch(x + d, y + 14, 27, base, '#b6af96');
+        arch(x + d, y + 15, 22, base, deep);
+        arch(x + d - 4, y + 21, 15, base - 5, '#697980');
+        if (rnd(3)) a.box(x + d - 15, y + 21, 7, 99, '#cfae78');
+        a.box(x + d - 21, y + 56, 43, 6, deep);
+      }
+      a.oval(x, y - 25, 13, 13, '#a29f92'); a.oval(x, y - 25, 9, 9, deep);
+      for (const d of [-75, 75]) {
+        a.box(x + d - 13, y - 4, 27, 12, light);
+        a.box(x + d - 13, y + 8, 27, 6, grey);
+      }
+      a.box(x - 91, base, 183, 11, sill); a.box(x - 91, base + 11, 183, 12, grey);
+    }
+    // 透视投影会多次取相邻的单列。先截一段窄图，避免每列都让画布后端复制整张塔墙。
+    // 转向时也按原列号选段。用覆盖模式保留窗外的透明区域，不让前一段的垛口留在天空中。
+    function project(a) {
+      const w = 32, h = a.c.height, band = sheet(w, h);
+      let start = -w;
+      band.g.globalCompositeOperation = 'copy';
+      return (x, col, y, height) => {
+        if (col < start || col >= start + w) {
+          start = col - col % w;
+          band.g.drawImage(a.c, -start, 0);
+        }
+        n.g.drawImage(band.c, col - start, 0, 1, h, x, y, 1, height);
+      };
+    }
+
+    function keep() {
+      const a = sheet(1280, 880);
+      a.box(0, 72, 1280, 808, stone);
+      for (let x = 0; x < 1280; x += 104) {
+        a.box(x, 16, 67, 57, stone); a.box(x, 16, 13, 57, grey);
+        a.box(x - 2, 12, 71, 8, light); a.box(x + 32, 34, 7, 31, shade);
+        a.box(x + 24, 43, 23, 5, shade);
+      }
+      masonry(a, 72);
+      for (const y of [101, 457]) {
+        a.box(0, y, 1280, 31, '#8e958e'); a.box(0, y, 1280, 8, light);
+        a.box(0, y + 18, 1280, 7, '#737f82');
+        for (let x = 158; x < 1280; x += 296) windows(a, x, y + 141);
+      }
+      // 扶壁背光侧压在窗间，向下加宽。石灰岩的浅面留在右手一侧。
+      for (let x = 10; x < 1280; x += 296) {
+        a.taper(x - 33, x, 135, x - 110, x, 880, '#68767c60');
+        a.box(x - 25, 128, 50, 752, '#a29f91'); a.box(x - 10, 128, 37, 752, '#d0c2a1');
+        for (let y = 152; y < 880; y += 76) a.box(x - 11, y, 39, 30, '#dfcdac');
+      }
+      // 保持近处塔角与圆塔对齐。背光墙从远角绕过图带末端接回左侧，转到背面也有连续的墙身。
+      n.g.imageSmoothingEnabled = false;
+      const drawColumn = project(a), corner = 572, lit = 1120, rear = corner + lit;
+      for (let x = 0; x < width; x++) {
+        const d = x - corner - (x >= rear ? width : 0), u = Math.abs(d) / (d < 0 ? width - lit : lit);
+        // 第十二个垛口的压石到 1212，扶壁到 1221。取齿间空隙合拢，避免将半枚箭眼拼到远角。
+        const k = 1 - u * 0.34, col = Math.floor(1228 * u * 0.66 / k);
+        drawColumn(x, col, round(38 + 206 * u), round(880 * k));
+      }
+      n.g.globalCompositeOperation = 'source-atop';
+      n.box(0, 0, corner, 820, '#435f7470');
+      n.box(rear, 0, width - rear, 820, '#435f7470');
+      n.g.globalCompositeOperation = 'source-over';
+    }
+
+    // 白塔的铅皮葱顶、石垛和深挑檐。最近的圆塔伸出画幅，远角方塔保留完整顶饰作为尺度参照。
+    function turret(x, y, size, roundWall) {
+      const a = sheet(452, 1140), cx = 226;
+      a.box(cx - 4, 7, 8, 102, shade); a.oval(cx, 21, 10, 10, '#d6b270');
+      a.box(cx - 45, 41, 91, 5, shade); a.taper(cx + 14, cx + 31, 30, cx + 28, cx + 48, 56, '#ba9666');
+      for (let j = 0; j <= 164; j++) {
+        const t = j / 164, r = round(12 + 181 * t * t * (3 - 2 * t) + 9 * Math.sin(2 * PI * t));
+        a.box(cx - r, 73 + j, 2 * r, 1, deep);
+        a.box(cx - r * 0.54, 73 + j, 1.42 * r, 1, shade);
+        a.box(cx + r * 0.18, 73 + j, 0.5 * r, 1, grey);
+        for (const f of [-0.78, -0.26, 0.18, 0.69]) a.box(cx + f * r, 73 + j, 4, 1, '#95a09a');
+      }
+      a.box(22, 237, 408, 903, stone);
+      for (let j = 0; j < 6; j++) {
+        const u = j * 76;
+        a.box(u, 194, 58, 54, stone); a.box(u, 194, 12, 50, grey);
+        a.box(u, 194, 58, 7, light);
+      }
+      a.box(0, 241, 452, 48, '#c2b99e'); a.box(0, 282, 452, 22, shade);
+      a.box(0, 277, 452, 6, light);
+      for (let i = 14; i < 450; i += 47) {
+        a.taper(i, i + 28, 292, i + 4, i + 23, 321, '#9d9c8e');
+        a.box(i + 12, 292, 15, 23, stone);
+      }
+      for (const v of [457, 819]) {
+        // 圆塔窗台在起步平台后面。上沿用墙面石色，避免亮弧从履带下伸成另一条路。
+        windows(a, cx, v, roundWall ? stone : light);
+        for (const u of [76, 376]) {
+          a.box(u - 9, v - 32, 21, 106, grey); a.box(u - 8, v - 30, 13, 102, deep);
+          a.box(u - 26, v + 4, 50, 11, deep);
+        }
+        a.box(22, v + 197, 408, 22, grey); a.box(22, v + 193, 408, 9, light);
+      }
+      // 用柱面压缩边缘的石列，檐口朝上弯。方塔则在转角处分出两个大明暗面。
+      a.g.globalCompositeOperation = 'source-atop';
+      masonry(a, 325);
+      a.box(0, 0, roundWall ? 121 : 142, 1140, '#425b748a');
+      if (roundWall) {
+        a.box(0, 0, 64, 1140, '#3d586c50'); a.box(121, 0, 49, 1140, '#435d752e');
+        a.box(322, 0, 70, 1140, '#ffe2a929');
+      }
+      const r = round(226 * size), drawColumn = project(a);
+      for (let i = -r; i < r; i++) {
+        const u = i / r, arc = roundWall ? 1 - u * u : 1 - Math.abs(u + 0.36);
+        const col = cx + Math.floor(225 * (roundWall ? Math.asin(u) * 2 / PI : u));
+        drawColumn(x + i, col, y - round(arc * r * 0.16), round(size * 1140));
       }
     }
     function draw() {
-      // 天光和水面都留在同一组灰蓝与淡麦色之间，逆光只落在雾里。
       b.g.clearRect(0, 0, width, 570);
-      for (let y = 0; y < 570; y += 6) skyBand.box(0, y, 1, 6, mix('#758f9c', '#e4cba4', Math.min(y / 352, 1)));
-      for (let i = 0; i < 18; i++) {
-        const x = 124 + rnd(width - 248), y = 65 + rnd(195);
-        b.oval(x, y, 50 + rnd(74), 3 + rnd(7), '#f8e6c52d');
-        b.oval(x + 27, y - 9, 27 + rnd(35), 7 + rnd(6), '#f8e6c51b');
+      for (let y = 0; y < 570; y += 6) skyBand.box(0, y, 1, 6, mix('#7c98aa', '#ffe0aa', Math.min(1, y / 260)));
+      for (let i = 0; i < 20; i++) b.oval(145 + rnd(width - 290), 36 + rnd(184), 35 + rnd(105), 4 + rnd(9), '#fff0d031');
+      for (let y = 364; y < 570; y += 8) b.box(0, y, width, 8, mix('#dfcca8', '#9ba6a2', Math.min(1, (y - 364) / 185)));
+      n.box(0, 452, width, 368, '#9ba6a2');
+      keep();
+      turret(180, 78, 0.67, false);
+      turret(1488, 54, 0.7, false);
+      turret(564, -172, 1.03, true);
+      // 墙根接住河雾，车顶附近收窄明暗范围。雾在后景内结束，不扫到踏面、木扣和车身。
+      for (let y = 0; y < 820; y += 8) {
+        n.g.globalAlpha = 0.075 + 0.57 * Math.min(1, Math.max(0, (y - 174) / 472));
+        n.box(0, y, width, 8, '#bac2bc');
       }
-      for (let i = 0; i < 92; i++) {
-        const x = rnd(width), h = 21 + rnd(88), w = 20 + rnd(45), y = 407 - h;
-        const c = i < 60 ? '#b9b8ab' : '#a7afaa';
-        b.box(x, y, w, h, c);
-        b.taper(x + 10, x + w - 10, y - 14, x - 1, x + w, y, c);
-        if (i > 60 && i % 3 === 0)
-          for (let j = 4; j < w - 5; j += 10) b.box(x + j, y + 7, 5, 9, '#d2bf9d');
-        if (i % 7 === 1) {
-          b.taper(x, x + 9, y - 67, x - 5, x + 13, y, c);
-          b.box(x - 3, y - 67, 15, 5, c);
-        }
-      }
-      b.box(0, 407, width, 163, '#b6b9ae');
-      for (let x = 0; x < width; x += 224) {
-        b.box(x - 10, 398, 20, 62, '#9ba6a4');
-        for (let j = 0; j < 224; j++)
-          b.box(x + j, 393, 1, 12 + 38 * (1 - Math.sqrt(1 - ((j - 112) / 112) ** 2)), '#9ba6a4');
-      }
-      for (let i = 0; i < 95; i++) b.box(rnd(width), 431 + rnd(133), 24 + rnd(157), 3, '#ebe0c533');
-      for (let y = 496; y < 820; y += 6)
-        n.box(0, y, width, 6, mix('#b6b9ae', '#7e9096', Math.min(1, (y - 496) / 250)));
-
-      // 工厂留在拱腹后，烟道落入屋脊，烟羽跟着烟口移动。
-      for (const [x, y] of [[1008, 326], [1065, 266], [1302, 311]]) {
-        n.taper(x - 7, x + 7, y, x - 16, x + 16, 566, '#8d8e86');
-        n.taper(x - 7, x - 3, y, x - 16, x - 9, 566, '#afa58e');
-        n.box(x - 10, y, 20, 8, '#737e7d'); plumes.push([x, y]);
-      }
-      for (const [x, w] of [[943, 185], [1244, 135]]) {
-        n.box(x, 551, w, 269, shade);
-        n.taper(x + 20, x + w - 26, 530, x - 4, x + w + 4, 552, slate);
-      }
-      // 飞扶壁向下接到两端石塔，取消贴着阶道的栏杆与第二条斜线。
-      for (const [x, y, dir] of [[625, 112, 1], [628, 112, -1], [1402, 213, -1]]) {
-        for (let j = 0; j < 271; j++) {
-          const v = y + 111 + j * 0.68, arch = v + 22 + 130 * (1 - Math.sqrt(1 - (j / 271) ** 2));
-          n.box(x + j * dir, v, 1, arch - v, wall);
-          n.box(x + j * dir, v - 5, 1, 6, shade);
-          n.box(x + j * dir, arch - 6, 1, 13, shade);
-        }
-        if (x === 1402) {
-          turret(1133, 350, 29, 122);
-          turret(1402, 294, 49, 166);
-        } else turret(x + 273 * dir, y + 245, 24, 108);
-      }
-      // 高侧开局留出双塔尖上方的天光，塔基仍延至视差带底端。
-      n.box(497, 188, 246, 632, wall);
-      for (const y of [188, 424, 660]) {
-        n.box(497, y, 246, 12, shade);
-        n.box(497, y, 246, 3, trim);
-        for (const x of [566, 622, 678]) {
-          windowBay(x, y + 32, 21, 169);
-          n.box(x - 21, y + 116, 43, 4, shade);
-        }
-      }
-      for (let x = 501; x < 743; x += 32) n.box(x, 174, 18, 14, wall);
-      for (const x of [500, 744]) turret(x, 178, 34, 86);
-      // 越接近水线，雾层越厚。宽色带只烘入中景，不盖住近处的可交互物。
-      for (let j = 0; j < 46; j++) n.box(0, 176 + j * 14, width, 14, '#d2d0bc' + (8 + round(j * 2.5)).toString(16).padStart(2, '0'));
+      n.g.globalAlpha = 1;
     }
     return { draw, overcast: true };
   }
@@ -266,7 +315,14 @@ SA.TerrainLondonArt = (() => {
     const tile = sheet(2 * r + 2, 2 * r + 2), g = tile.g, a = pen(g), c = r + 1;
     const colors = ['#2d2024', '#503026', '#6d4026', '#854c28', '#a2622b', '#b97734', '#cc9242',
       '#e3ac53', '#f3c56e', '#ffe096', '#fff1c2'];
-    g.translate(c, c);
+    // 铜盘底色有近十五万个实色点，先将十一阶铜色拆成通道，再把整张底图一次交给画布。
+    // 像素写入不随画笔平移，手动加上盘心偏移。圆外保留透明，卷叶和铆钉仍按原次序压上去。
+    const base = g.createImageData(tile.c.width, tile.c.height);
+    const pixels = new Uint32Array(base.data.buffer, base.data.byteOffset, base.width * base.height);
+    const palette = colors.map(hex => {
+      const n = parseInt(hex.slice(1), 16);
+      return new Uint32Array(Uint8ClampedArray.of(n >> 16, n >> 8 & 255, n & 255, 255).buffer)[0];
+    });
     for (let j = -r; j <= r; j++) {
       const span = Math.floor(Math.sqrt(r * r - j * j));
       for (let i = -span; i <= span; i++) {
@@ -275,9 +331,11 @@ SA.TerrainLondonArt = (() => {
           depth < 21 ? 2 : depth < 41 ? 5 + 2 * light : depth < 47 ? 6 - 3 * light :
           depth < 52 ? 1 : depth < 59 ? 6 + 3 * light : depth < 122 ? 3 + light : 5 + 3 * light;
         const grain = 0.23 * sin(2.46 * d) + 0.24 * sin(i * 4.85 + j * 3.3);
-        tile.box(i, j, 1, 1, colors[Math.min(10, round(bevel + grain))]);
+        pixels[(j + c) * base.width + i + c] = palette[Math.min(10, round(bevel + grain))];
       }
     }
+    g.putImageData(base, 0, 0);
+    g.translate(c, c);
     for (let i = 0; i < 12; i++) {
       g.save(); g.rotate(i * tau / 12);
       tile.box(-1, -r + 20, 2, 23, colors[2]);
@@ -325,51 +383,91 @@ SA.TerrainLondonArt = (() => {
         wheel(g, large, x, 478, a); wheel(g, small, x + 304, 250, -a * 48 / 28 + phase);
       }
       // 铜尘只在窗光里缓慢下沉，避开桥面与弹道附近的高亮短线。
+      g.fillStyle = '#ffe3a987';
       for (let i = 0; i < 23; i++) {
         const u = (i * 0.381966 + t * 0.039) % 1;
-        g.fillStyle = '#ffe3a987';
         g.fillRect(round(487 + i * 227 % 465 + 165 * u + sin(i + t) * 8), round(u * 408), 2, 2);
       }
       g.restore();
     }
-    function structure(g, t) {
+    function structure(g, t, cam, shx = 0, shy = 0) {
       const { ox, oy, current, length, half } = work, a = t * -0.09;
+      // 镜头取整与世界缓冲各有少量外沿。把本帧震动反投回去，场外和转角远景也沿用同一组界限。
+      // 独立画笔预览没有相机，仍画完整剖面。
+      const left = cam ? cam.x - shx - 8 : -Infinity, right = cam ? cam.x + cam.w - shx + 8 : Infinity;
+      const ceiling = cam ? cam.y - shy - 8 : -Infinity, bottom = cam ? cam.y + cam.h - shy + 8 : Infinity;
       // 轮齿始终藏在桥腹里，避免向上穿过桥沿，让人误判为脚下障碍。
-      g.save(); g.globalAlpha = 0.48;
-      for (let x = ox - 1140; x <= ox + 1140; x += 760) {
-        wheel(g, large, x, top + 326, a);
-        wheel(g, small, x + 380, top + 326, -a * 48 / 28 + PI / 28);
+      const y = top + 326, big = large.width / 2, little = small.width / 2;
+      if (bottom >= y - big && ceiling <= y + big) {
+        g.save(); g.globalAlpha = 0.48;
+        for (let x = ox - 1140; x <= ox + 1140; x += 760) {
+          if (x + big >= left && x - big <= right) wheel(g, large, x, y, a);
+          if (bottom >= y - little && ceiling <= y + little && x + 380 + little >= left && x + 380 - little <= right)
+            wheel(g, small, x + 380, y, -a * 48 / 28 + PI / 28);
+        }
+        g.restore();
       }
-      g.restore();
+      // 摆盘出画时杆身仍可能横过屏幕，必须把悬点和盘心一并纳入包围框。
+      const r = disc.width / 2;
+      if (current.y + r < ceiling || Math.min(ox - half, current.x - r) > right ||
+          Math.max(ox + half, current.x + r) < left) return;
       g.save(); g.translate(ox, oy); g.rotate(-current.angle);
       const p = pen(g);
       p.box(-half, 0, 2 * half, length, brass[0]);
       for (const [x, w, k] of [[-10, 19, 3], [-9, 3, 5], [-3, 5, 1], [6, 2, 4]])
         p.box(x, 0, w, length, brass[k]);
       for (let y = length - work.radius - 20; y > 0; y -= 102) {
+        // 铆板宽 26、高 17，旋转后四角和螺帽都在距板心 16 像素内。往悬点走只会更高。
+        const cx = ox + (y + 9) * current.sin, cy = oy + (y + 9) * current.cos;
+        if (cy + 16 < ceiling) break;
+        if (cx + 16 < left || cx - 16 > right || cy - 16 > bottom) continue;
         p.plate(-half, y, 2 * half, 17, brass);
         p.bolt(0, y + 9, steel);
       }
-      g.drawImage(disc, -disc.width / 2, length - disc.height / 2);
+      if (current.x + r >= left && current.x - r <= right && current.y - r <= bottom)
+        g.drawImage(disc, -r, length - r);
       g.restore();
     }
     return { draw: () => dial(scene), animate, structure, overcast: true };
   }
 
-  // 木扣未断时把原木托高五像素。松脱后用相同的端面和木纹转动，便于追踪下一个落点。
+  // 木扣和滚木共用同一张端面。以像素中心取偶数直径的木纹，固定的右沿不被裁掉，转动时也不偏心。
+  let endGrain;
   function log(a, r, locked) {
-    for (const [size, color] of [[r, '#271a1d'], [r - 2, '#b87942'], [r - 4, '#633a27'], [r - 5, '#d89a56'], [3, '#693f2c']])
-      a.oval(0, 0, size, size, color);
-    a.rod(2, 2, 7, 6, 2, '#382527');
+    if (!endGrain || endGrain.width !== 2 * r) {
+      endGrain = document.createElement('canvas');
+      endGrain.width = endGrain.height = 2 * r;
+      const p = pen(endGrain.getContext('2d'));
+      for (const [size, color] of [[r, '#271a1d'], [r - 2, '#d69451'], [r - 4, '#673721'], [r - 5, '#ebb367'], [3, '#864326']])
+        for (let y = -size; y < size; y++) {
+          const half = round(Math.sqrt(size * size - (y + 0.5) ** 2));
+          p.box(r - half, r + y, 2 * half, 1, color);
+        }
+      // 端面的一道径向裂缝随木料转过，远镜头也能从明暗变化辨认滚动方向。
+      p.rod(r + 1, r + 1, r + 7, r + 5, 3, '#382527');
+      p.rod(r - 6, r - 5, r - 3, r - 7, 2, '#ffdc92');
+    }
+    a.g.drawImage(endGrain, -r, -r);
     if (locked) {
       a.plate(-r, r - 1, 2 * r, 6, steel);
-      for (const d of [-1, 1]) a.rod(d * (r - 2), 3, d * (r - 4), r + 2, 4, steel[1]);
+      for (const x of [-r, r - 4]) {
+        a.box(x, 1, 4, r + 1, steel[0]);
+        a.box(x + 1, 2, 2, r - 4, steel[4]);
+      }
     }
   }
 
   // 三类滚落物用同一批位置和自转角，轮廓落在各自碰撞半径内。弹壳背面的余焰不参与判定。
   function rolling(a, ter, t) {
-    for (const p of ter.works.stairs.rolling) {
+    const stairs = ter.works.stairs;
+    // 实弹在机关步之后打断木扣时，底座已移除。只在松脱位置补画木料，下一步由滚动实体接手。
+    for (const p of stairs.locks) if (p.hp <= 0) {
+      const r = (p.x1 - p.x0) / 2;
+      a.g.save(); a.g.translate(p.x0 + r, p.y0 + r);
+      log(a, r, false);
+      a.g.restore();
+    }
+    for (const p of stairs.rolling) {
       const { x, y, r, angle, kind } = p;
       a.oval(x, ter.at(x), r, 2, '#15182188');
       if (kind === 'shell') for (let i = 0; i < 5; i++)
@@ -385,7 +483,7 @@ SA.TerrainLondonArt = (() => {
     }
   }
   function make(ter, scene, sheet) {
-    if (ter.works?.stairs) return tower(scene);
+    if (ter.works?.stairs) return tower(scene, sheet);
     if (ter.works?.clock) return clock(ter, scene, sheet);
   }
   return { make, ashlar, deck, rolling, log };

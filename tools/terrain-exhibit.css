@@ -27,20 +27,27 @@ h2 { font-size: clamp(22px, 2vw, 28px); }
 figure { display: flex; flex-direction: column; min-width: 0; background: #100f0e; }
 #media { position: relative; flex: 1; min-height: 0; width: 100%; aspect-ratio: 16/9; }
 #media > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.media-switch { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 14px; background: #211b17; }
+.media-switch[hidden] { display: none; }
+.media-switch button { min-height: 44px; min-width: 112px; padding: 7px 16px; }
+.media-switch [aria-pressed="true"] { color: var(--ink); background: var(--brass); border-color: var(--brass); font-weight: bold; }
 figcaption { padding: 9px 14px; color: #cbbda6; background: #2e251f; font-size: 12px; }
 #full { color: var(--brass); white-space: nowrap; text-decoration: none; }
 article { display: flex; flex-direction: column; padding: clamp(16px, 1.7vw, 26px); background: var(--paper); color: var(--ink); }
 #status { color: #754321; border: 1px solid #af8651; padding: 1px 7px; white-space: nowrap; font-size: 12px; }
 #done { margin: 12px 0; }
 .notes { border-block: 1px solid #c9b590; margin-bottom: 14px; padding: 10px 0; color: #534128; font-size: 13px; }
-.notes p { display: grid; grid-template-columns: 3.6em 1fr; gap: 6px; }
+.notes p { display: grid; grid-template-columns: 4.2em 1fr; gap: 6px; }
 .notes p + p { margin-top: 7px; }
 .notes b { color: #35644f; }
-.notes p + p b { color: #98421e; }
+.notes p:nth-child(2) b { color: #98421e; }
 .trial { margin-top: auto; }
 label { font-size: 13px; font-weight: 600; }
 select { flex: 1; min-width: 0; border: 1px solid #b2986d; background: #f9f1dc; padding: 6px; color-scheme: light; }
 .drive { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 10px; }
+/* 重履带沿用试驾按钮外观，单独占用两列下方的整行。 */
+.drive #heavy { grid-column: 1 / -1; background: #584433; }
+.drive a[hidden] { display: none; }
 .drive a, #retry { font-weight: bold; text-align: center; background: #7d351b; color: #fff2cf; text-decoration: none; padding: 9px; }
 .drive a + a { background: #304e49; }
 .drive a[aria-disabled] { opacity: .45; cursor: default; }
@@ -71,4 +78,8 @@ li b { color: var(--brass); margin-right: 1em; }
   .edition { max-width: 15em; }
   .name { gap: 6px; }
   h2 { font-size: 21px; }
+  .media-switch { padding-inline: 10px; }
+  .media-switch button { flex: 1; min-width: 0; padding-inline: 2px; }
+  .drive a { min-height: 44px; display: grid; align-items: center; }
+  select { min-height: 44px; }
 }

@@ -143,13 +143,13 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
         g.beginPath(); g.arc(110, 51, 8, 0, 2 * Math.PI); g.fillStyle = '#dba350'; g.fill();
       } else face(def.profile, 84, id === 'floe' ? '#55788a' : id === 'parade' ? '#bca381' : '#3d3934');
       const ter = SA.Terrain.create(id, 0, 0);
-      // 巨塔每八级一孔，按实际石阶取券顶。钟桥直接缩放开局锤位，避免水平桥面和其他平地混淆。
+      // 巨塔三跨石券按所在平台取高。钟桥直接缩放开局锤位，避免水平桥面和其他平地混淆。
       if (def.stairs) {
-        const span = 8 * def.stairs.pitch, grid = 2 * SA.K.CELL;
-        for (let u = grid + span / 2; u < ter.len - grid; u += span) {
-          const cx = x(u / grid), cy = y(-ter.at(ter.x0 + u) / grid) + 14;
-          g.beginPath(); g.arc(cx, cy, 8, Math.PI, 2 * Math.PI);
-          g.lineTo(cx + 8, 80); g.lineTo(cx - 8, 80); g.fillStyle = '#191e26'; g.fill();
+        const span = ter.len / 3, grid = 2 * SA.K.CELL;
+        for (let u = span / 2; u < ter.len; u += span) {
+          const cx = x(u / grid), cy = y(-ter.at(ter.x0 + u) / grid) + 30;
+          g.beginPath(); g.arc(cx, cy, 23, Math.PI, 2 * Math.PI);
+          g.lineTo(cx + 23, 84); g.lineTo(cx - 23, 84); g.fillStyle = '#191e26'; g.fill();
         }
       }
       if (def.sweep) {

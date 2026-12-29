@@ -2,7 +2,7 @@
 // 视觉事件类型：part、text、particles、boom、ricochet、shatter、surrender-start、surrender。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2026-12-27-terrain';
+SA.RULES_VERSION = '2026-12-29-slope-plant';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -473,7 +473,27 @@ SA.Battle = (() => {
       base.surface = { track: 0.72, quad: 0.94, biped: 0.88 };
       base.traction = { track: 0.7, quad: 1.05, biped: 0.94 };
     }
-    return { name: theme, len: W, crates: [{ x: 310 + Math.round(rnd() * 120), w: 48, h: 64, hp: 60 }, { x: 880 + Math.round(rnd() * 120), w: 48, h: 48, hp: 42 }], rocks: [{ x: 590, w: 64, h: 74 }, { x: 690, w: 64, h: 74 }], ...base };
+    const crates = [{ x: 310 + Math.round(rnd() * 120), w: 48, h: 64, hp: 60 }, { x: 880 + Math.round(rnd() * 120), w: 48, h: 48, hp: 42 }];
+    const rocks = [{ x: 590, w: 64, h: 74 }, { x: 690, w: 64, h: 74 }];
+    if (base.hills) {
+      // 双峰之间留出一格射口。岩石宽度收进谷底平地，避免封住夺旗车从坡底瞄向峰顶的射线。
+      const first = base.hills[0], last = base.hills[base.hills.length - 1];
+      const left = Math.floor(first.x - first.w / 2), right = Math.ceil(last.x + last.w / 2);
+        if (base.dualHighland) {
+        const mid = (first.x + last.x) / 2;
+        rocks[0].w = rocks[1].w = 40;
+        rocks[0].x = mid - 32; rocks[1].x = mid + 32;
+      } else {
+          // 单峰保留原来的两岩间距。混合场顶台太窄时，分别退到两侧坡脚外。
+          const half = rocks[0].w / 2, fits = first.w / 2 - SA.slopeRun(first.w) >= 50 + half;
+          rocks[0].x = fits ? first.x - 50 : left - half;
+          rocks[1].x = fits ? first.x + 50 : right + half;
+      }
+      // 箱底全宽落在外侧平地。岩箱间至少空一子格，避免同一列同时命中两件掩体。
+      crates[0].x = Math.min(crates[0].x, Math.min(left, rocks[0].x - rocks[0].w / 2 - C) - crates[0].w / 2);
+      crates[1].x = Math.max(crates[1].x, Math.max(right, rocks[1].x + rocks[1].w / 2 + C) + crates[1].w / 2);
+    }
+    return { name: theme, len: W, crates, rocks, ...base };
   }
   function makeTerrain(id, opts) {
     // 实机与模拟都在建场时查原战役编号。序战、前六场和重打沿用旧场，试驾选车不受车型牵连。
@@ -486,7 +506,7 @@ SA.Battle = (() => {
       return SA.TerrainDamage.attach(ter, !dig ? emit : (type, data) => {
         if (type === 'terrainDamage' && data.action === 'dig') dig(data);
         emit(type, data);
-      });
+      }, terrainSweep);
     }
     // 新场保留折点，不把浮点坐标截到最近像素。旧坡、泥地及货箱仍走原采样。
     const profile = SA.Terrain?.create(id, W / 2, GROUND);
@@ -503,7 +523,7 @@ SA.Battle = (() => {
     const ground = new Float32Array(len + 1).fill(GROUND);
     for (const hl of def.hills || [])
       for (let x = Math.max(0, Math.floor(hl.x - hl.w / 2)); x <= Math.min(len, Math.ceil(hl.x + hl.w / 2)); x++)
-        ground[x] -= hl.h * 0.5 * (1 + Math.cos(Math.PI * (x - hl.x) / (hl.w / 2)));
+        ground[x] -= SA.hillHeight(hl, x);
     const at = (x) => ground[Math.max(0, Math.min(len, Math.round(x)))];
     const crates = (def.props || def.crates || []).map(c => { const y1 = at(c.x); return { kind: c.kind || 'crate', x0: c.x - c.w / 2, x1: c.x + c.w / 2, y0: y1 - c.h, y1, hp: c.hp, max: c.hp, dead: false, shake: 0 }; });
     const rocks = (def.rocks || []).map(c => { const y1 = at(c.x); return { kind: 'rock', x0: c.x - c.w / 2, x1: c.x + c.w / 2, y0: y1 - c.h, y1, hard: true }; });
@@ -548,10 +568,11 @@ SA.Battle = (() => {
   // 正方形赛道沿行驶方向展开。车、飞弹、地雷、绳索和原地形都保留世界坐标，只把对手身后的
   // 空路转到车尾。两端保留机动余地，避免每转一次就把交战距离放大一倍或把对手移走。
   const AI_CORNER_LIMIT = 2;
-  const canTurnAI = s => !B.p.isAI && B.bounds && (s.events.corner || 0) < AI_CORNER_LIMIT && B.t >= (s.nextCorner || 0);
+  const canTurnAI = s => !B.ter?.def?.relief && !B.p.isAI && B.bounds && (s.events.corner || 0) < AI_CORNER_LIMIT && B.t >= (s.nextCorner || 0);
   function arenaCorner(dt) {
     const { p, e, cam, bounds } = B;
-    if (!bounds || !e || p.isAI || B.opening) return;
+    // 长场两端都是实际尽头。即使玩家一直倒车，镜头和对手也留在同一幅图内。
+    if (!bounds || !e || p.isAI || B.opening || B.ter?.def?.relief) return;
     if (cam.turn) {
       cam.turn.t = Math.min(1, cam.turn.t + dt / 1.05);
       if (cam.turn.t === 1) {
@@ -1227,6 +1248,11 @@ SA.Battle = (() => {
     const aim = aimAngle(s, w, pt[0], pt[1]), [x, y] = muzzle(s, w, aim.a);
     return aim.reach && !aim.over && !aim.behind && Math.hypot(pt[0] - x, pt[1] - y) <= w.m.range;
   }
+  // 近身时高炮压不到的目标，低位同型炮仍可能够到。换瞄点与迫近沿用同一组炮位，
+  // 不因第一门俯角不足反复重抽驾驶员误差。实际击发时仍逐门核对射程和俯角。
+  function groupInRange(s, pt) {
+    return s.weapons.some(w => w.cell.id === s.sel && !w.blocked && alive(w.cell) && heatJetReach(s, w, pt));
+  }
   const waterPower = (s, w) => w.m.waterCost ? clamp((s.water || 0) / w.m.waterCost, w.m.emptyFactor ?? 0.3, 1) : 1;
   function launch(s, w, deg, jitter) {
     const [x0, y0] = muzzle(s, w, deg);
@@ -1466,9 +1492,9 @@ SA.Battle = (() => {
 
   // 双层桥与分段场共用连续碰撞。旧桥的下层折线独立于上层桥板，轮足仍沿原选路行驶。
   const sweptTerrain = () => B.ter?.points || B.ter?.damage?.bed;
-  // 等距时先地面、再掩体、最后车辆。只查遮蔽时不传目标；双方试射、出膛、实弹与爆风共用此路径。
-  function sweep(x, y, X, Y, radius = 0, target = null, water = false, axes, swing) {
-    const ter = B.ter, dx = X - x, dy = Y - y;
+  // 遮挡由传入的场地决定。工具切到另一局再查看旧喷口时，闸板和掩体仍取原场的实时位置。
+  function terrainSweep(ter, x, y, X, Y, radius = 0, swing) {
+    const dx = X - x, dy = Y - y;
     let hit = groundSweep(ter.damage?.bed || ter, x, y, dx, dy, radius);
     if (ter.damage?.bed) {
       const deck = SA.TerrainDamage.bridgeHit(ter, x, y, X, Y, radius, boxTime);
@@ -1497,6 +1523,12 @@ SA.Battle = (() => {
       const touch = ter.works.clock.contact(x, y, dx, dy, radius, swing);
       if (touch && (!hit || touch.t < hit.t - CONTACT_EPS)) hit = touch;
     }
+    return hit;
+  }
+
+  // 等距时先地面、再掩体、最后车辆。双方试射、出膛、实弹与爆风共用此路径。
+  function sweep(x, y, X, Y, radius = 0, target = null, water = false, axes, swing) {
+    let hit = terrainSweep(B.ter, x, y, X, Y, radius, swing);
     if (Array.isArray(target)) {
       // 仅本次扇面提供与目标同序的姿态。存活、挂件和受击格仍按当前状态查。
       for (let i = 0; i < target.length; i++) hit = hullSweep(target[i], x, y, X, Y, radius, water, hit, axes?.[i]);
@@ -1591,14 +1623,24 @@ SA.Battle = (() => {
     let tz = enemies.length ? clamp((W - 60) / (er - pr + (lob ? 360 : 272)), minZoom, lob ? 1.25 : 1.92) : 1;
     // 大落差场把低车的承重面留在画面内，也给两座高台之间的低谷和桥腹留出空间。
     const relief = B.ter?.def?.relief, stairs = B.ter?.works?.stairs;
-    const apron = stairs ? 110 : relief ? 178 : 0, base = GROUND + (relief ? 0 : 60);
-    // 长阶上两车的高度差与水平距离同时变化。用现存上装和车身倾角给高侧车顶留出战斗栏净空。
-    if (stairs) {
-      let roof = Infinity, ground = -Infinity;
+    const columns = B.ter?.def?.columns && B.ter.works.motion.cells;
+    const balance = B.ter?.id === 'balance';
+    const apron = stairs ? 110 : balance ? 144 : relief ? 178 : 0, base = GROUND + (relief ? 0 : 60);
+    // 两车之间最低的可见路面同时影响缩放与垂直跟随。水下仍只跟水线，不能把深水河床算进构图。
+    let lowRoad = -Infinity;
+    // 配重桥只有两个场外折点。取两车占用区间内较低的一端，车头与车尾随梁下沉时仍留出脚下空间。
+    if (balance) lowRoad = Math.max(groundAt(left), groundAt(right));
+    else if (relief) for (const p of B.ter.points) if (p.x >= left && p.x <= right)
+      lowRoad = Math.max(lowRoad, p.y - B.ter.works.water.depth(p.x, p.y));
+    // 长阶和陡坡近战都可能把高车推到战斗栏里。图纸用 frameHull 沿用长阶的上装与倾角限幅。
+    // 差分机以固定机座为下沿。两车一起抬起再快速落下时，画面仍能看见下一段落脚处。
+    if (stairs || B.ter?.def?.frameHull || columns || balance) {
+      let roof = Infinity, ground = stairs ? -Infinity : columns ? GROUND : lowRoad;
       for (const s of [...allies, ...enemies]) {
         const top = s.frame.hull.reduce((h, p) => Math.max(h, p.h), 0);
         const tilted = Math.abs(Math.sin(tiltOf(s))) * (s.frontCol - s.minCol + 1) * C / 2;
-        roof = Math.min(roof, pivY(s) - top - tilted);
+        const cell = columns?.find(c => c.l.x <= s.pivX && s.pivX <= c.r.x);
+        roof = Math.min(roof, pivY(s) - top - tilted - (cell?.riseAhead || 0));
         ground = Math.max(ground, GROUND + (s.yo || 0));
       }
       if (ground > roof) tz = Math.min(tz, (H - apron - 114) / (ground - roof));
@@ -1619,6 +1661,9 @@ SA.Battle = (() => {
       const height = base + (cam.lift || 0) - peak;
       if (height > 0) tz = Math.min(tz, (H - 96 - apron) / height);
     }
+    // 海底隧道按钢壳内顶、外侧铆板和固定底梁取景。常规交战占九成画高，远离时优先容纳两车。
+    const tube = B.ter?.works?.flood;
+    if (tube) tz = Math.min(tz, 0.9 * H / (tube.bottom - tube.top));
     tz *= 1 - 0.1 * arc;
     tz = Math.max(minZoom, tz);
     cam.z += (tz - cam.z) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * (tz < cam.z ? 4.8 : 2.6)));
@@ -1630,18 +1675,14 @@ SA.Battle = (() => {
     // 车架的平均高度决定纵向构图。脚掌在短沟内换步时镜头不跟随单脚。
     if (B.ter?.points) {
       const a = B.p.yo || 0, b = B.e ? B.e.yo || 0 : a;
-      let offset = relief ? Math.max(a, b) : (a + b) / 2;
-      if (relief) {
-        // 隔岸交火时只取水线，深水河床不参与构图。近战再给两车之间的低谷设上限，留住最高处的炮口。
-        const lower = offset;
-        for (const p of B.ter.points) if (p.x >= left && p.x <= right) {
-          const surface = p.y - B.ter.works.water.depth(p.x, p.y);
-          offset = Math.max(offset, Math.min(surface - GROUND, lower + sh * 0.17));
-        }
-      }
-      cam.lift = (cam.lift || 0) + (offset - (cam.lift || 0)) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * 3));
+      let offset = columns ? 0 : relief ? Math.max(a, b) : (a + b) / 2;
+      // 低谷最多把镜头往下带画幅的 17%，高车的炮口仍在画内。
+      // 两车同在桥头时一秒能下沉近三百像素，跟住梁面能避免低车驶出画面。
+      if (balance) offset = lowRoad - GROUND;
+      else if (relief) offset = Math.max(offset, Math.min(lowRoad - GROUND, offset + sh * 0.17));
+      cam.lift = (cam.lift || 0) + (offset - (cam.lift || 0)) * (dt >= 1 ? 1 : 1 - Math.exp(-dt * (balance ? 10 : 3)));
     }
-    cam.y = base + (cam.lift || 0) - sh + apron / cam.z;
+    cam.y = tube ? (tube.top + tube.bottom - sh) / 2 : base + (cam.lift || 0) - sh + apron / cam.z;
     cam.w = sw; cam.h = sh;
     // 自动瞄准保留世界坐标，避免下一次镜头更新把准星拉回旧鼠标位置。
     if (!B.autoAim) B.aim = B.aimScreen ? [cam.x + B.aimScreen[0] / cam.z, cam.y + B.aimScreen[1] / cam.z] : null;
@@ -1702,6 +1743,12 @@ SA.Battle = (() => {
       }
       if (w.m.pellets && Math.hypot(sh.x - startX, sh.y - startY) > w.m.range) break;
       if (sample && i % T.PREVIEW_SAMPLE_EVERY === 0) pts.push([sh.x, sh.y]);
+      // 基础场沿用逐像素弹道，只给实际挡弹的坡体、顶岩补齐绕行所读的接触信息。
+      // 平地落弹与可打碎的货箱仍按原先的命中处理，不能因此让车放弃当前射位。
+      if (res && B.ter?.def?.hills?.length && (res.terrainRock || res === 'ground' && sh.y < GROUND - 1)) {
+        const rock = res.terrainRock;
+        return prediction(pts, [sh.x, sh.y], { key: rock ? 'rock-' + rock.x0 : 'hill', result: rock ? { cover: rock } : res });
+      }
       if (res) return { pts, hit: res.layer ? res : null, blocked: res.crate != null ? 'crate' : res === 'ground' && sh.y < GROUND - 1 ? 'hill' : null, end: [sh.x, sh.y] };
     }
     return { pts, hit: null, end: [sh.x, sh.y] };
@@ -3737,9 +3784,9 @@ SA.Battle = (() => {
         if (!trigger || !indirectReady(s, w, pt, dt)) continue;
         // 驾驶员、自动扳机和副驾驶都看当前真实炮管。手动射击与录制的外部指令可照常打墙。
         // 预告已经发出后，锁定点不再追车。对手引炮打墙也要完成这一轮动作和装填。
-        if (B.ter?.points && !B.replayDriver && (!isHuman(s) || B.autoAim || co) && pt &&
+        if (usesCoverAI() && !B.replayDriver && (!isHuman(s) || B.autoAim || co) && pt &&
             !s.heavyAim && !s.hookAim && !s.volleyAim && !(royal && s.royalAim)) {
-          const block = lineBlock(s, o, w, pt, barrel(s, w));
+          const block = lineBlock(s, o, w, pt, barrel(s, w), aim);
           if (block && !block.result.cover?.tier) continue;
         }
         // 扣动一次便锁住本轮蓄压，松手无需再按。仍可跟随准星转炮，断供时停在当前进度。
@@ -3901,10 +3948,17 @@ SA.Battle = (() => {
     cands.sort((a, b) => b.score - a.score);
     return { target: cands[0]?.score > 0 ? cands[0].t : obstruction || cands[0]?.t || null, score: cands[0]?.score || 0 };
   }
+  // 基础坡沿用自己的接地和弹道，驾驶和扳机共用分段场的遮挡判断。
+  const usesCoverAI = () => B.ter?.points || B.ter?.def?.hills?.length;
   // 只认目标前方的实心遮挡。落在对手身后的偏弹仍由原有瞄准误差和散布处理。
-  function lineBlock(s, o, w, pt, deg) {
+  function lineBlock(s, o, w, pt, deg, aim) {
     const ray = predict(s, o, w, deg, 0, false);
-    return ray.blocked && (pt[0] - ray.end[0]) * (isP(s) ? 1 : -1) >= -CONTACT_EPS ? ray.contact : null;
+    if (ray.blocked && (pt[0] - ray.end[0]) * (isP(s) ? 1 : -1) >= -CONTACT_EPS) return ray.contact;
+    // 双高地出生时车头已经上仰。直射炮压到底仍越过车顶时先换位，避免连发重置装填，
+    // 使驾驶员每次检查都以为还没有可用炮。前排有实际命中时照常开火。
+    if (B.ter.def.hills?.length && aim?.over && aim.reach && !w.m.indirect && Math.abs(s.kw) > 0.05 && !ray.hit)
+      return { key: 'slope', result: 'ground' };
+    return null;
   }
 
   // 仅接近冰洞和热渣时试算当前射位。装填期间仍保留射位，没射角、射程不足或打在墙上则放行。
@@ -3943,7 +3997,7 @@ SA.Battle = (() => {
       if (loading && s.weapons.length === 1) continue;
       const a = aimAngle(s, w, ...pt);
       if (a.behind) continue;
-      const block = lineBlock(s, o, w, pt, a.a);
+      const block = lineBlock(s, o, w, pt, a.a, a);
       if (!block && a.reach && !a.over) return null;
       if (block && !loading && !stop) stop = { block, w };
       // 向拱冠爬坡时，枪管可能已经压到头，弹道却从对方车顶越过。交给原换炮、找点和推进逻辑，
@@ -4028,7 +4082,10 @@ SA.Battle = (() => {
             const other = o.coverMove, yieldWay = block.result.cover && other?.key === m.key && other.dir === -fwd && canDrive(o);
             // 车头已经顶住静止对手时，低速硬推可能让两门炮一直埋在墙里。
             // 只借通常倒车和起步攒一次撞速；对手若也在让路，维持原来的通过次序。
-            const stuck = block.result.cover && !other?.key && gap < C / 4 && Math.abs(s.vx) < 12;
+            // 坡顶岩石会同时遮住两门低炮。只让一侧退开，对手已在退远时继续前进，别让两边都退下坡。
+            const rock = B.ter.def.hills?.length && block.result.cover?.kind === 'rock';
+            const stuck = block.result.cover && (rock ? !yieldWay && o.vx * fwd < 12 : !other?.key) &&
+              gap < C / 4 && Math.abs(s.vx) < 12;
             if (stuck && m.dir === fwd && !(B.t < m.retry)) {
               m.dir = -fwd; m.lock = B.t + 1.3; m.retry = B.t + 4;
             } else {
@@ -4199,14 +4256,18 @@ SA.Battle = (() => {
       // 公爵先收绳贴身，留出一轮锤撞和喷火，然后两名驾驶员一起停火、倒车重整。
       // 绳索仍按真实的质量、动力与断绳条件受力。被顶住也按时收手，不等车距拉开。
       if (s.tether) s.releaseAt = now + 1.85;
-      if (now < s.withdrawUntil || (gap >= 145 && !B.contact)) s.pressUntil = 0;
+      const hook = s.weapons.find(w => w.cell.id === 'harpoon' && !w.blocked && alive(w.cell));
+      // 对方已无炮且不能再起步，自己也退到场边时，反复倒车无法扩大间距，
+      // 还会在 1.15 秒时取消 1.35 秒的鱼叉预告。接触或失去鱼叉后仍按原节拍撤步。
+      const noRetreat = hook && gap < 145 && !B.contact && !o.weapons.length && !canResumeDrive(o) && B.bounds &&
+        (isP(s) ? span(s)[0] <= B.bounds.left + 1 : span(s)[1] >= B.bounds.right - 1);
+      if (now < s.withdrawUntil || (gap >= 145 && !B.contact) || noRetreat) s.pressUntil = 0;
       else if (!s.pressUntil) s.pressUntil = now + 1.15;
       else if (now >= s.pressUntil) { s.withdrawUntil = now + 2.65; s.pressUntil = 0; }
       if (now < s.withdrawUntil) {
         phase(s, 'regroup'); s.dir = -fwd; s.fireHeld = false; s.hookAim = null;
         return;
       }
-      const hook = s.weapons.find(w => w.cell.id === 'harpoon' && !w.blocked && alive(w.cell));
       if (!hook || s.hold || s.tether || availablePower(s) <= 0) s.hookAim = null;
       if (s.tether) { phase(s, 'reelIn'); s.dir = fwd; }
       else if (now < s.releaseAt) { phase(s, 'unhook'); s.dir = -fwd; }
@@ -4427,7 +4488,7 @@ SA.Battle = (() => {
     s.retarget -= dt;
     // 主控武器损毁或喷射目标拉出射程时立即重新分配，不能继续占用单驾驶员的火力位。
     const current = s.weapons.find(w => w.cell.id === s.sel && !w.blocked && alive(w.cell));
-    if (!current || isHeatJet(current) && !heatJetReach(s, current, aiAimPoint(s, o))) s.retarget = 0;
+    if (!current || isHeatJet(current) && !groupInRange(s, aiAimPoint(s, o))) s.retarget = 0;
     // 鱼叉发射后立即让出单驾驶员的主控位；连接期间不等待鱼叉装填再换炮。
     if (s.sel === 'harpoon' && (s.tether || !s.weapons.some(w => w.cell.id === 'harpoon' && !w.blocked && alive(w.cell) && !(s.timers[w.key] > 0)))) s.retarget = 0;
     if (current?.m.quenchTime && s.timers[current.key] > 0 && s.groups.length > 1) s.retarget = 0;
@@ -4511,7 +4572,7 @@ SA.Battle = (() => {
         s.dir = choices[Math.floor(random() * choices.length)];
         novice.driveT = s.dir === -fwd ? rnd(...T.AI_ROOKIE_DRIVE_BACK) : rnd(...T.AI_ROOKIE_DRIVE_OTHER);
       }
-      if (B.ter?.points) passCover(s, o);
+      if (usesCoverAI()) passCover(s, o);
       if (B.aiStats) {
         const st = B.aiStats[isP(s) ? 'p' : 'e'], fwd = isP(s) ? 1 : -1;
         if (s.fireHeld) st.fireIntent += dt;
@@ -4655,13 +4716,13 @@ SA.Battle = (() => {
       if (!s.hesitant.acting) { s.dir = 0; s.fireHeld = false; }
     }
     // 有硬射程的喷射和霰弹武器先迫近，进入有效射程后按原性格开火。
-    if (selected?.m.range && !heatJetReach(s, selected, aiAimPoint(s, o))) { s.dir = fwd; s.fireHeld = false; }
+    if (selected?.m.range && !groupInRange(s, aiAimPoint(s, o))) { s.dir = fwd; s.fireHeld = false; }
     if (s.chassisId === 'biped') {
       if (style === 'turtle' && !s.dir) s.crouchHeld = true;
       if (style === 'rush' && gap > 100 && gap < 350 && s.dir === fwd && canJump(s)) s.jumpHeld = true;
     }
     if (s.tactic) bossAction(s, o, gap, fwd);
-    if (B.ter?.points) passCover(s, o);
+    if (usesCoverAI()) passCover(s, o);
     // 撞锤刚被拆掉但仍有动力时，退开一点再用车头冲最后一次。只能靠真实速度造成伤害。
     if (!B.trial && s.startedMelee && !canMelee(s) && !s.weapons.length && !canLayMines(s) && canDrive(s)) {
       s.lastChargeAt ??= B.t + (gap < 90 ? 0.8 : 0);
@@ -5195,7 +5256,7 @@ SA.Battle = (() => {
     }
     arenaCorner(dt);
     fieldGear(dt);
-    if (B.ter?.damage) SA.TerrainDamage.step(B, dt, { modBox, damage, kill, sweep: sweptTerrain() && sweep });
+    if (B.ter?.damage) SA.TerrainDamage.step(B, dt, { modBox, damage, kill });
     // 进化评分只保存时间摘要，不保存逐帧录像；同一帧由双方共享一份距离统计。
     if (B.metrics && B.e) {
       const distance = Math.abs(frontEdge(B.e) - frontEdge(B.p));

@@ -16,13 +16,32 @@ SA.TerrainArt = (() => {
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
-    const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    // 这层只有实色像素。按原顺序写进地表附近的窄带，免去每个石粒、泥点各调一次画笔。
+    // 最厚积雪和顶边共占上方五行，向下留出九行泥层和底边，长路线也不申请整幅像素缓冲。
+    let peak = GROUND, bottom = GROUND;
+    for (let x = 0; x < W; x++) {
+      if (ground[x] < peak) peak = ground[x];
+      if (ground[x] > bottom) bottom = ground[x];
+    }
+    const y0 = Math.max(0, Math.round(peak) - 5), y1 = Math.min(H, Math.round(bottom) + 10);
+    const strip = g.createImageData(W, y1 - y0), data = strip.data;
+    function px(x, y, col, w = 1, h = 1) {
+      const v = rgb(col);
+      for (let row = y; row < y + h; row++) for (let u = x; u < x + w; u++) {
+        // 坡脚轮廓和泥滴可以伸出画幅。越界列不得绕回相邻行。
+        if (u < 0 || u >= W || row < y0 || row >= y1) continue;
+        const i = ((row - y0) * W + u) * 4;
+        data[i] = v[0]; data[i + 1] = v[1]; data[i + 2] = v[2]; data[i + 3] = 255;
+      }
+    }
     const top = (x) => Math.round(ground[Math.max(0, Math.min(W, x))]);
 
     // ---- 土坡：矿渣堆 ----
     // 表层：1px 描边（最暗阶）→ 1px 受光边 → 亮层 → 抖动过渡 → 深层；顺着坡面每隔 7px 一道抖动的地层线
     // 朝左上的坡（往右升高）和坡顶受光，朝右下的坡背光暗一阶；受光判断用平滑地面 ±3 列的坡度，避免缓坡上一列亮一列暗
     const gy = (x) => ground[Math.max(0, Math.min(W, x))];
+    // 土坡、矿坑低处与跑道同色。仅在朝光坡和平台内侧提亮两行，保留原有暗轮廓和背坡。
+    const brightRim = theme === 'hills' || theme === 'mine';
     for (let x = 0; x < W; x++) {
       const t = top(x);
       if (t >= GROUND) continue;
@@ -34,6 +53,7 @@ SA.TerrainArt = (() => {
         const ramp = bayer(x, y) < k ? SHADE : LIT;
         const d = y - t;
         let col = d === 0 ? ramp[0] : d === 1 ? ramp[1] : d < 5 ? ramp[2] : d < 9 ? ((x + y) & 1 ? ramp[2] : ramp[3]) : ramp[3];
+        if (brightRim && sl <= 0 && d < 2) col = d ? B[6] : '#998367';
         if (d > 6 && (d - 2) % 7 === 0 && (x & 1)) col = ramp[4];   // 地层线：跟着坡面起伏的一道虚线
         if (GROUND - y <= 2) col = B[2];          // 和平地接缝处压暗，像是埋进地里
         px(x, y, col);
@@ -73,6 +93,7 @@ SA.TerrainArt = (() => {
           if (hash(x >> 2, 7) < 0.35 && e > 6) px(x, s + 2, '#9eb7cb');
         }
       }
+      g.putImageData(strip, 0, y0);
       return c;
     }
     // ---- 泥地：一滩湿泥，微微鼓出地面 ----
@@ -101,6 +122,7 @@ SA.TerrainArt = (() => {
           px(sx, sy, L[1], 2, 1); px(sx, sy + 1, B[0], 2, 1);
         }
     }
+    g.putImageData(strip, 0, y0);
     return c;
   }
 
@@ -159,6 +181,16 @@ SA.TerrainArt = (() => {
   const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
   const RGB = new Map();
   const rgb = (c) => { if (!RGB.has(c)) RGB.set(c, hex(c)); return RGB.get(c); };
+  // 按宿主的字节顺序缓存不透明色，贴片逐点写入时不用拆成四个通道。镂空处仍保留全零。
+  const opaque = new Map();
+  function ink32(col) {
+    let value = opaque.get(col);
+    if (value === undefined) {
+      value = new Uint32Array(Uint8ClampedArray.of(...rgb(col), 255).buffer)[0];
+      opaque.set(col, value);
+    }
+    return value;
+  }
   // 表土和下面的水平岩层（nat = 原地面的 y）：表土 18px，再往下按世界 y 取岩层，越深越暗
   function soil(x, y, nat) {
     if (y - nat < 18) return y - nat === 0 ? MARL[3] : y - nat === 17 && bayer(x, y) < 0.5 ? MARL[0] : (hash(x, y) < 0.015 ? MARL[3] : MARL[2]);
@@ -219,18 +251,59 @@ SA.TerrainArt = (() => {
   }
 
   // 上层保留材质识别色，下面只用两块厚薄不同的土层。草根垂下，干土断成块，湿泥较平。
-  function earthBank(lx, x, top, H, put, material) {
+  function earthBank(lx, x, top, H, put, material, wave = drift) {
     const grass = material === 'grass', mud = material === 'mud', snow = material === 'snow';
-    const lip = Math.round(grass ? 6 + 7 * drift(x, 8, 27) + 3 * hash(x >> 2, 7)
-      : snow ? 8 + 7 * drift(x, 24, 65) : 5 + 5 * drift(x, 18, 27));
-    const seam = Math.round(15 + 15 * drift(x, 45, 93) + 4 * hash(x >> 4, 16));
-    const base = Math.round(35 + 34 * drift(x, 91, 13) + 7 * drift(x, 18, 25));
+    const lip = Math.round(grass ? 6 + 7 * wave(x, 8, 27) + 3 * hash(x >> 2, 7)
+      : snow ? 8 + 7 * wave(x, 24, 65) : 5 + 5 * wave(x, 18, 27));
+    const seam = Math.round(15 + 15 * wave(x, 45, 93) + 4 * hash(x >> 4, 16));
+    const base = Math.round(35 + 34 * wave(x, 91, 13) + 7 * wave(x, 18, 25));
     const edge = grass ? '#526433' : mud ? '#583b2b' : snow ? '#a3bdcb' : '#705039';
     for (let d = 1; d < H - top; d++) {
       const col = d < lip ? edge : d < lip + 2 ? '#282326' : d < seam ? (mud ? '#4c352c' : '#513a2b')
         : d < base ? '#332826' : '#211e21';
       put(lx, top + d, col);
     }
+  }
+
+  // 干土长坡的剖面。薄土壳贴着实测坡面，下面的沉积层向低处增厚，峰顶则露出较深的风化带。
+  // 土砾按原始横坐标分组。每列独立求交，跨贴片只画同一颗砾石，挖坑仍由破坏层整列裁掉。
+  function dryBank(lx, x, top, sl, H, put, peak, rise, len) {
+    // 主图和平接块都只在末两格向起点前的同一段地层收拢。中段取样不变，跨内部贴片不回绕。
+    const t = Math.max(0, 1 - (len - x) / 96);
+    const stratum = (span, seed) => {
+      const a = drift(x, span, seed);
+      return t ? a + (drift(x - len - 1, span, seed) - a) * t : a;
+    };
+    const chip = stratum(8, 96), fold = stratum(29, 37), bowl = stratum(119, 73);
+    const lip = Math.round(6 + 6 * chip + 3 * fold);
+    const clay = Math.round(18 + 13 * fold + 6 * bowl + 3 * chip - 0.035 * rise);
+    const silt = Math.round(clay + 9 + 24 * stratum(62, 51) + 5 * chip);
+    const bed = Math.round(68 + 48 * bowl + 16 * fold + rise * 0.18);
+    const lens = Math.round(56 + 33 * stratum(83, 705) + 4 * chip + 0.27 * rise);
+    const thick = Math.round(27 * stratum(59, 244) - 13);
+    const lit = sl < 0.45, shade = peak ? '#30272a' : '#392825', seam = peak ? '#483430' : '#523629';
+    for (let d = 4; d < H - top; d++) {
+      let col = '#1b171c';
+      if (d < lip) col = lit ? '#92633e' : '#745038';
+      else if (d < lip + 2) col = '#38272a';
+      else if (d < clay) col = lit ? '#68442f' : '#56392d';
+      else if (d < silt) col = d < clay + 3 && fold > 0.57 ? '#714932' : seam;
+      else if (d < bed) col = d >= lens && d < lens + thick ? (d < lens + 2 ? seam : '#292125') : shade;
+      else if (d < bed + 21 + 14 * chip) col = '#241e22';
+      put(lx, top + d, col);
+    }
+    for (let row = 0; row < 4; row++) {
+      const w = 22 + 15 * row, u = x + row * 11, key = Math.floor(u / w);
+      const r = hash(key, 718 + row);
+      if (r < 0.49) continue;
+      const a = 2 + Math.floor(w * 0.16 * r), dx = u - key * w - Math.floor(w * (0.25 + hash(key, row) * 0.5));
+      if (Math.abs(dx) > a || x - dx - a < 0 || x - dx + a > len) continue;
+      const y = top + 14 + row * 17 + Math.round(hash(key, row + 17) * 23 - dx * 0.17);
+      const h = Math.round((1 - Math.abs(dx / a) ** 1.6) * (1.5 + row));
+      for (let j = -h; j <= h; j++) put(lx, y + j, j === -h && dx < 0 ? (row ? '#644734' : '#a3744e')
+        : j === h ? '#231d20' : row ? '#44312c' : '#50312a');
+    }
+    earthLane(lx, x, top, sl, put, 'dirt');
   }
 
   // 材质靠侧边形状区分。冰的透光切面、雪冠、石块的拼缝都从真实着地点开始。
@@ -265,44 +338,40 @@ SA.TerrainArt = (() => {
     }
   }
 
-  // 大落差岩壁按世界标高分层，近处是斜切的断面和崩开的薄片。顶岩倒过来从同一条碰撞线起画，
-  // 石笋、悬牙的长度完全由图纸决定，边缘只在岩石内部换色。
+  // 断崖取砂岩沉积层的长短错断，洞壁取石灰岩的溶槽和短水痕。顶岩从同一条碰撞线反向生长，
+  // 石笋、悬牙的长度完全由图纸决定，最亮的一线只留给实际边缘。
   const sandstone = ['#1b171c', '#262026', '#36292c', '#463236', '#5c3d38', '#764d40', '#956044', '#b8794e', '#d09860', '#f1c786'];
   const limestone = ['#10141c', '#161d29', '#1d2836', '#243644', '#324957', '#41616a', '#507e80', '#68a097', '#91bca5', '#c9d6b0'];
   function cliffColumn(lx, x, top, H, put, colors, roof) {
     const wet = colors === limestone, step = roof ? -1 : 1;
-    const large = drift(x, 197, 92), shelf = drift(x, 49, 890), chip = drift(x, 9, 356);
-    const bevel = 4 + 6 * chip + 9 * shelf, depth = 136 + 138 * large + 58 * shelf;
-    // 不同长度的褶皱斜穿地表，裂隙在硬层中止或错开。溶蚀面沿水流留下细长的冷光。
-    const tilt = x * (wet ? -0.105 : 0.21) + 64 * large - 14 * shelf + 3 * chip;
-    const drip = wet && chip > 0.58 ? 26 + (chip - 0.58) * 261 : 0;
+    const large = drift(x, 197, 92), shelf = drift(x, 59, 890), chip = drift(x, 11, 356);
+    const depth = 143 + 86 * large + 36 * shelf;
+    const tilt = x * (wet ? -0.083 : 0.17) + 42 * large - 13 * shelf + 3 * chip;
+    const seep = wet ? Math.max(0, (shelf - 0.45) * 151 + 14 * chip) : 0;
     const count = roof ? top + 1 : H - top;
     for (let i = 0; i < count; i++) {
       const y = top + step * i;
-      if (i > depth + 85) { put(lx, y, colors[0]); continue; }
-      const z = y + tilt + 3 * drift(x + (y >> 2), 13, 131);
-      const fold = z - 151 * Math.floor(z / 151);
-      const lamina = fold < 17 ? fold : fold < 23 ? fold - 17 : fold < 68 ? fold - 23
-        : fold < 96 ? fold - 68 : fold < 106 ? fold - 96 : fold - 106;
-      const u = x + y * (wet ? 0.16 : -0.56) + 7 * drift(y, 47, 54) + 11 * large + 2 * chip;
-      const face = drift(u, 47, 211), cut = drift(u + z * 0.16, 17, 719);
-      const grain = hash(x >> 2, y >> 1);
-      let tone = 3 + Math.floor(2.8 * face) - (fold > 68 && fold < 106 ? 1 : 0);
-      if (face > 0.66 && cut > 0.46) tone++;
-      if (cut < 0.21 && face < 0.58 || fold < 6) tone--;
-      if (lamina < 1.8 && (!wet || cut < 0.57)) tone -= 2;
-      else if (lamina < 4 && cut > 0.35 || lamina < 8 && face > 0.59) tone++;
-      if (cut < 0.066 + 0.025 * grain && lamina > 4) tone -= 2;
-      if (i < bevel) tone += i < 3 ? 2 : 1;
-      if (i < drip && grain > 0.32) tone++;
-      if (i > depth * 0.25) tone--;
-      if (i > depth * 0.47) tone--;
-      if (i > depth * 0.72) tone--;
-      if (i > depth) tone -= 2;
-      if (i > depth + 36) tone -= 2;
-      if (i < 90 && grain > 0.95) tone++;
+      if (i > depth) { put(lx, y, colors[0]); continue; }
+      // 按世界标高分层，陡坡仍能切开层面。每层的短裂缝只延伸到下一层，避免整屏竖条。
+      const z = y + tilt, bed = Math.floor(z / 149), band = z - 149 * bed;
+      const split = 38 + shelf * 31, upper = band < split;
+      const seam = upper ? band : band - split;
+      const cut = x + bed * 87 + (upper ? 29 : 0), block = Math.floor(cut / 151);
+      const splitAt = hash(block, bed * 2 + (upper ? 1 : 0));
+      const joint = cut - 151 * block - 47 - splitAt * 58 + chip * 4
+        + Math.min(44, seam) * (wet ? splitAt - 0.4 : -0.64) + Math.max(0, seam - 21) * 0.38;
+      let tone = i < depth * 0.24 ? 4 : i < depth * 0.56 ? 3 : i < depth * 0.83 ? 2 : 1;
+      if (upper && !wet) tone--;
+      if (seam < 2 + 2 * chip && (!wet || shelf < 0.33)) tone--;
+      else if (seam < 7 + 5 * large && !wet && shelf > 0.33) tone++;
+      if (joint >= 0 && joint < 5 - seam * 0.1 && seam < 11 + splitAt * 35 && (!wet || shelf < 0.36)) tone--;
+      if (wet && i < seep * (0.4 + chip)) {
+        tone++;
+        if (chip > 0.72 && i < seep * 0.81) tone++;
+      }
+      if (i < 6 + 11 * chip) tone = i < 3 ? 7 : 5;
       if (!i) tone = roof ? 8 : 9;
-      put(lx, y, colors[Math.max(0, Math.min(9, tone))]);
+      put(lx, y, colors[Math.max(0, tone)]);
     }
   }
 
@@ -366,18 +435,26 @@ SA.TerrainArt = (() => {
 
   // 石台近面和断桥河堤共用错缝砌法。石板拼花只落在路面，砖缝垂直于重力，不能顺坡弯成波纹。
   function masonry(lx, x, top, H, put, marble) {
-    const shades = marble ? ['#292931','#474451','#756867','#a79a89','#c9beaa','#ebdec5','#fff5d6']
-      : ['#181c25','#30292c','#543834','#774838','#9a6246','#be8c60','#e5c897'];
-    for (let d = 1; top + d < H; d++) {
-      // 广场的承台由大块阴面石材下接，上方另画连续的石板边。
-      if (marble) {
-        if (d < 26) continue;
-        const row = Math.floor(d / 23), u = (x + (row % 2) * 39) % 78;
-        const seam = d % 23 === 0 || !u;
-        const k = d > 149 ? 0 : d > 83 ? 1 : 2;
-        put(lx, top + d, !k ? shades[0] : seam ? shades[k - 1] : shades[k]);
-        continue;
+    if (marble) {
+      // 两道大理石踏步用上下错缝的大块料石。石英脉跨过整块板，铜边和深凹槽将白地面从车后分开。
+      const tones = ['#302f3b', '#504b54', '#857d79', '#b2aaa0', '#d2cec5', '#ebeae3', '#fffcf0'];
+      for (let d = 0; top + d < H; d++) {
+        const row = Math.floor((d - 8) / 39), v = (d + 31) % 39, tile = x + 64 * (row & 1);
+        const slab = Math.floor(tile / 128), u = tile - slab * 128;
+        const seam = u < 2 || v < 2, edge = u < 4 || v < 4;
+        // 邻石的脉线不连续，阶面深处只保留砌缝。向左延伸到负坐标时也采用相同的分块。
+        const vein = d < 86 && Math.abs(u - 20 - 74 * hash(slab, row) +
+          (v - 19) * (slab % 3 ? 1.3 : -0.85) + 5 * Math.sin(d * 0.24 + slab)) < 1.3;
+        const k = d < 8 ? (d < 3 ? 6 : d < 6 ? 5 : 3)
+          : d < 86 ? (seam ? 3 : edge ? 6 : vein ? (row ? 3 : 4) : row ? 4 : 5)
+          : d < 91 ? 5 : d < 98 ? 2 : d < 107 ? 4 : d < 116 ? 3 : d < 162 ? (seam ? 1 : 2) : d < 190 ? 1 : 0;
+        const fillet = d === 92 || d === 93;
+        put(lx, top + d, fillet ? '#c69a55' : tones[k]);
       }
+      return;
+    }
+    const shades = ['#181c25','#30292c','#543834','#774838','#9a6246','#be8c60','#e5c897'];
+    for (let d = 1; top + d < H; d++) {
       const y = top + d, row = Math.floor(y / 15), u = (x + (row % 2) * 19) % 38, v = y % 15;
       const tone = hash(Math.floor((x + (row % 2) * 19) / 38), row) < 0.34 ? 1 : 0;
       let k = d < 8 ? 4 : d < 14 ? 2 : d < 23 ? 3 : 1;
@@ -389,14 +466,6 @@ SA.TerrainArt = (() => {
       if (d === 7 || d === 21 || d === 23 || d === 25) k = 1;
       if (!u && d < 7) k = 3;
       put(lx, y, shades[k]);
-    }
-    if (!marble) return;
-    // 大理石侧剖只露出整块板边和一道压暗的铜嵌线，石面与地面齐平。
-    for (let d = 0; d < 26; d++) {
-      const joint = x % 84 < 2, vein = (x + 2 * d) % 113;
-      const k = d < 2 ? 6 : d < 12 ? (joint ? 2 : vein < 3 ? 4 : 5)
-        : d < 15 ? 3 : d < 17 ? 4 : d < 23 ? 2 : 1;
-      put(lx, top + d, shades[k]);
     }
   }
   // 断桥两侧各留一段砖券。用支座与断唇确定椭圆半径，按极角给楔石分缝。
@@ -450,28 +519,94 @@ SA.TerrainArt = (() => {
     }
   }
 
-  // 河面从接地线向下画。真实薄冰只有一层短蓝边，两岸厚冰的底缘更深，雪岸盖住冰芯。
-  // 冰下留成片暗水，只在冰底积少量气泡。运河靠岸处保留原先的冻土斜坡。
-  function iceBank(lx, x, top, H, put, at, bed) {
-    const snow = at(x) === 'snow';
+  // 河心的透冰只容得下受力裂纹。两侧岸冰在冰床边界立即加厚，雪下冰芯则楔进岸石。
+  // x 已是图纸内坐标。床端受保护的采样点和负重后的实际洞宽仍由破坏层绘制。
+  function riverBank(lx, x, top, H, put, at, bed, wave, bankX) {
+    const unit = 2 * SA.K.CELL, left = bed.l * unit, right = bed.r * unit;
+    // 平接块从所在一岸接续，块内零点并非图纸左端。雪层波形和深层岩缝均跨过块边。
+    const bank = bankX ?? x, joint = bankX == null ? x : bankX + Math.round(x * 141 / 128);
+    const thin = bank >= left && bank < right, out = Math.max(left - bank, bank - right);
+    const snow = at(x) === 'snow', roll = wave(x, 73, 39), chip = wave(x, 14, 14);
+    const shelf = Math.max(0, Math.min(1, (212 - out) / 115));
+    const lip = thin ? 11 + Math.round(2 * chip) :
+      Math.round(18 + 9 * roll + 4 * chip + 17 * shelf - Math.max(0, 11 - out * 0.82));
+    let cap = snow ? 8 + Math.round(7 * chip) : 0;
+    if (snow) for (let n = 2; n < 36; n += 3) {
+      if (at(x - n) !== 'snow' || at(x + n) !== 'snow') { cap = Math.min(cap, 3 + Math.floor(n / 3)); break; }
+    }
+    // 白浊的夹层沿岸冰底缘错开，短亮边留在厚冰内。河心不画装饰裂纹。
+    const block = Math.floor(out / 87), tint = hash(block, bank < left ? 41 : 39);
+    const edge = out - block * 87 - Math.floor(24 + 40 * tint);
+    const mist = Math.round(7 + 7 * roll + 4 * chip);
+    const foot = 145 - out + Math.round(21 * roll - 13 * chip);
+    const stratum = Math.round(24 * wave(x, 109, 81) + 4 * chip + top * 0.27);
+    const deep = Math.round(58 + 24 * wave(x, 160, 78) + 6 * roll);
+    const bend = bank < left ? 71 : 97, shelfEnd = 40 + 12 * chip;
+    const tide = Math.round(78 + 17 * roll + 16 * chip);
+    // 每列只在冰层和迎水石面求纹理；深处只剩同一条斜向石脚，首次生成图块时不必逐点求折角。
+    const waterBase = deep + 54 + 21 * roll, slope = (bend + shelfEnd) * 0.42;
+    const base = Math.max(waterBase, lip + 112, bend + shelfEnd);
+    for (let d = 1; d < H - top; d++) {
+      let c;
+      if (d >= base) c = 0.86 * d + 21 - slope < foot ? '#10253a' : '#1a202d';
+      else if (d <= cap) c = d <= 4 ? '#fffbea' : '#c5dce1';
+      else if (d <= lip) {
+        const v = edge + Math.floor(d * (0.48 + 0.47 * tint));
+        const fleck = v >= 0 && v < 2 + (d < 19 ? 2 : 0) && d < 13 + 18 * tint;
+        c = d <= 2 ? '#e9fff7' : d < 5 ? '#99d4d9'
+          : d > lip - 3 ? '#306178' : thin ? '#5799b0'
+          : out < 139 && fleck ? '#99d4d9' : d < mist ? '#83c4cf'
+          : d < lip - 5 - 6 * chip ? '#5799b0' : '#407b95';
+      } else {
+        // 岸石沿层面断成几块，临水处留一小段冲蚀台。湿色沿石脚转冷，最深处并入暗水。
+        const step = d - bend;
+        const toe = 0.44 * d + (step < 0 ? 0 : step < 11 ? step * 2 : 21) +
+          (step > shelfEnd ? (step - shelfEnd) * 0.42 : 0) - foot;
+        if (toe < 0) {
+          c = d < lip + 4 ? '#102a42' : d < deep ? '#164058' : d < waterBase ? '#123149' : '#10253a';
+        } else if (d - lip > 111) c = '#1a202d';
+        else {
+          const depth = d - lip, u = (d + stratum) % 57;
+          const split = (joint + 2 * u + Math.floor((d + stratum) / 57) * 39) % 141;
+          const shade = u < 3 || split < 3 && u < 31;
+          c = depth < 4 ? '#1a2935' : toe < 26 + 0.27 * d && depth < tide ?
+            (shade || depth > 36 ? '#192a38' : '#293e49')
+            : depth > 58 ? (shade ? '#222732' : '#282f3a')
+            : shade ? '#242834' : depth < 14 + 15 * roll && u > 8 ? '#484d50' : '#393d44';
+        }
+      }
+      put(lx, top + d, c);
+    }
+    if (!thin) return;
+    // 少量冰下气泡压成短扁团，与露出水面后向上浮的圆泡区分。
+    const cell = Math.floor(x / 179), u = x - cell * 179 - Math.floor(24 + 110 * hash(cell, 37));
+    const y = top + lip + 5 + Math.floor(7 * hash(cell, 17));
+    if ((u >= 0 && u < 8) || (u >= 14 && u < 17)) put(lx, y, '#48819a');
+    if (u >= 9 && u < 12) put(lx, y + 4, '#326982');
+  }
+
+  // 旧运河和训练冰道沿用冻土斜坡，岸边积少量气泡。
+  function iceBank(lx, x, top, H, put, at, bed, wave = drift, bankX) {
+    if (bed) return riverBank(lx, x, top, H, put, at, bed, wave, bankX);
     let bank = 0;
     for (let n = 0; n < 68; n += 4) {
       if (at(x - n) === 'snow' || at(x + n) === 'snow') { bank = 1 - n / 68; break; }
     }
-    const thick = bed ? Math.min(1, Math.max(0, bed.l * 2 * SA.K.CELL - x, x - bed.r * 2 * SA.K.CELL) / 36) : bank;
-    const foot = !bed && bank ? Math.round(13 + 122 * (1 - bank) + 9 * drift(x, 17, 47)) : Infinity;
-    const lip = Math.round(11 + 5 * drift(x, 28, 84) + 12 * bank + 15 * thick);
-    const snowDepth = snow ? 8 + Math.round(7 * drift(x, 18, 14)) : 0;
-    const deep = 62 + Math.round(18 * drift(x, 113, 27));
+    const foot = bank ? Math.round(13 + 122 * (1 - bank) + 9 * wave(x, 17, 47)) : Infinity;
+    const lip = Math.round(11 + 5 * wave(x, 28, 84) + 27 * bank);
+    const seam = Math.floor(x / 148), skew = hash(seam, 19);
+    const dx = x - seam * 148 - Math.round(40 + 70 * hash(seam, 29));
+    const vein = 7 + Math.round((lip - 7) * (0.23 + 0.74 * hash(seam, 62)));
+    const cloud = 5 + Math.round(4 * wave(x, 39, 21) + 2 * wave(x, 13, 16));
+    const deep = 62 + Math.round(18 * wave(x, 113, 27));
     for (let d = 1; d < H - top && d <= foot; d++) {
       let c;
       if (d > foot - 6) c = '#25313b';
-      else if (d <= snowDepth) c = d <= 4 ? '#fffbea' : '#c5dce1';
       else if (d <= lip) {
-        const u = x + Math.floor(d * 0.74), j = Math.floor(u / 103);
-        const crack = u - j * 103 - Math.floor(15 + hash(j, 29) * 69);
-        c = d <= 2 ? '#e9fff7' : d < 6 || crack >= 0 && crack < 5 ? '#99d4d9'
-          : d >= lip - 2 ? '#306178' : '#5799b0';
+        const v = dx + Math.floor((d - 5) * (skew < 0.24 ? -0.7 : 0.44 + skew * 0.55));
+        const seamLight = d < vein && v >= 0 && v < (d < vein * 0.65 ? 4 : 2);
+        c = d <= 2 ? '#e9fff7' : d < 5 || seamLight ? '#99d4d9'
+          : d >= lip - 2 ? '#306178' : d < cloud ? '#70b3c5' : '#5799b0';
       } else c = d < lip + 4 ? '#102a42' : d < deep ? '#164058' : d < deep + 56 ? '#123149' : '#10253a';
       put(lx, top + d, c);
     }
@@ -484,28 +619,39 @@ SA.TerrainArt = (() => {
   }
 
   // 潮线两侧是白垩切面，中央一段转为混有燧石和贝壳的湿沙。沉积带横向贯通，裂缝向海面倾斜。
-  function beach(lx, x, top, H, put, sand) {
-    const lip = Math.floor(9 + 17 * drift(x, 41, 63) + hash(x, 77) * 3);
-    const ledge = drift(x, 65, 12), level = Math.floor(11 * ledge);
+  const leftShore = [], rightShore = [];
+  function beach(lx, x, top, H, put, sand, wave = drift, bankX) {
+    // 平接段宽 256 列，排满两个裂隙周期并接回本岸相位。沙楔仍按原图位置取样。
+    const jointX = bankX == null ? x : bankX + Math.round(x * 133 / 128);
+    const lip = Math.floor(9 + 17 * wave(x, 41, 63) + hash(x >> 2, 77) * 3);
+    const ledge = wave(x, 65, 12), level = Math.floor(11 * ledge);
+    // 沙楔两沿只随接地线下的深度变化，各深度算一次。碎砾偏移仍逐像素取原世界坐标。
+    for (let d = leftShore.length; d < H - top; d++) {
+      leftShore[d] = 20 * 48 - 0.45 * d + 13 * Math.sin(d * 0.11);
+      rightShore[d] = 37 * 48 + 0.37 * d - 12 * Math.sin(d * 0.09);
+    }
     for (let d = 0; d < H - top; d++) {
-      const y = top + d, driftX = x + Math.floor(d / 4 + 2 * Math.sin(d * 0.19 + ledge));
-      const seam = (y + level + 1554) % 37, grain = hash(x >> 1, y >> 1);
+      const y = top + d, grain = hash(x >> 2, y >> 1);
       let c;
       if (d < 4) {
         c = sand ? d < 2 ? '#f6db9d' : '#b69660' : d < 2 ? '#fff7dc' : '#c9cab5';
       // 沙层沿着崖脚堆积成楔，石缝里夹着碎砾。深处也留一条不规则的侵蚀面。
-      } else if (d < lip || (x > 20 * 48 - 0.45 * d + 13 * Math.sin(d * 0.11) + 6 * grain &&
-          x < 37 * 48 + 0.37 * d - 12 * Math.sin(d * 0.09) - 9 * grain)) {
+      } else if (d < lip || (x > leftShore[d] + 6 * grain && x < rightShore[d] - 9 * grain)) {
         c = d < lip ? (grain > 0.8 ? '#b89c6e' : '#907754')
           : d < 58 ? '#564639' : d < 99 ? '#383432' : '#21232a';
         if (grain > 0.924 && d < 66) c = d < lip ? '#5f5749' : '#70634b';
       } else {
-        const rift = (driftX + 3 * Math.floor(ledge * 13)) % 67;
         c = d < 51 ? '#d1cebb' : d < 95 ? '#aeb4a8' : d < 148 ? '#788889' : d < 242 ? '#4d5b62' : '#2a323c';
+        // 深层石壁没有裂隙，湿沙也不需要计算节理。
         if (d < 162) {
-          if (seam < 3 && grain < 0.85) c = '#737e78';
-          else if (rift < 4 || (seam < 7 && grain < 0.3)) c = '#85908b';
-          else if (rift < 11 && d < 86) c = '#f0e9ce';
+          const driftX = jointX + Math.floor(d / 4 + 2 * Math.sin(d * 0.19 + ledge));
+          const seam = (y + level + 1554) % 57;
+          // 白垩崖只有局部张裂，较硬的燧石沿层面断续露出，不把整片崖壁切成石砖。
+          const cell = Math.floor(driftX / 133), shift = hash(cell, 98);
+          const rift = driftX - cell * 133 - Math.floor(27 + shift * 76);
+          if (seam < 3 && ledge < 0.72 && grain < 0.84) c = '#737e78';
+          else if (rift >= 0 && rift < 5 - d / 23 && d < 40 + 78 * shift) c = '#85908b';
+          else if (rift >= 0 && rift < 12 - d / 8 && d < 71) c = '#f0e9ce';
           if (d < lip + 3) c = '#565d55';
         }
       }
@@ -513,7 +659,7 @@ SA.TerrainArt = (() => {
     }
   }
   // 踏面只露一条磨亮的棱，格栅的孔从侧面透暗，底下是一整根铆接梁。
-  function grating(lx, x, top, put) {
+  function grating(lx, x, top, H, put) {
     const joint = x % 87;
     for (let d = 0; d < 26; d++) {
       let c = d < 2 ? '#dba76b' : d < 5 ? '#745448' : d < 13 && x % 12 > 4 ? '#151923'
@@ -521,6 +667,14 @@ SA.TerrainArt = (() => {
       if (joint < 8 && d > 2 && d < 23) c = joint < 2 ? '#26202a'
         : joint < 5 && (d === 6 || d === 17) ? '#b68658' : '#584b43';
       put(lx, top + d, c);
+    }
+    // 炉座用大块暗耐火砖，缝隙向下隐入烟灰。桥墩仍用原来的小红砖。
+    for (let d = 26; top + d < H; d++) {
+      const y = top + d, row = Math.floor(y / 26), u = x + (row & 1) * 34;
+      const seam = y % 26 === 0 || u % 68 === 0;
+      const c = d > 184 ? '#211e25' : d > 96 ? (seam ? '#2a2329' : '#36292d')
+        : seam ? '#36292d' : hash(Math.floor(u / 68), row) < 0.31 ? '#50332f' : '#604038';
+      put(lx, y, c);
     }
   }
 
@@ -543,14 +697,44 @@ SA.TerrainArt = (() => {
   function profileTiles(ground, len, H, o = {}, tw = 1280) {
     const gy = (x) => ground[Math.max(0, Math.min(len, x))];
     const within = (list, x) => (list || []).find(r => x >= r.x0 && x <= r.x1);
-    const tiles = [];
+    const tiles = [], compact = !!(o.lazy && o.lane && o.bleed);
+    // 场外循环块从同一岸端向两侧取样。两端接回岸边的层高，中部混合两次起伏，
+    // 既不把冰床和沙滩搬到岸外，也不把倾斜的节理镜像成连续的菱形。
+    const wave = o.bankX == null ? drift : (x, span, seed) => {
+      const t = x / (len + 1), u = o.bankX + x;
+      return drift(u, span, seed) * (1 - t) + drift(u - len - 1, span, seed) * t;
+    };
     // 每块沿用完整像素算法；惰性模式只把生成时机推迟到该块首次进入镜头。
-    const render = (tx, w) => {
-      const c = document.createElement('canvas'); c.width = w; c.height = H;
-      const g = c.getContext('2d'), img = g.createImageData(w, H), D = img.data;
-      const put = (x, y, col) => { if (y < 0 || y >= H) return; const i = (y * w + x) * 4, v = rgb(col); D[i] = v[0]; D[i + 1] = v[1]; D[i + 2] = v[2]; D[i + 3] = 255; };
+    const render = (tx, w, tile) => {
+      const c = document.createElement('canvas'); c.width = w;
+      if (!compact) c.height = H;
+      // 过绘列和循环块两侧也可能出现最高点。无顶岩时，地面以上只有草束和芦苇，
+      // 最高 13 行，再留 8 行透明边。顶岩则一直画到世界第零行。
+      const column = lx => o.apron ? (tx + lx + len + 1) % (len + 1) : tx + lx;
+      let origin = 0;
+      if (compact && !o.vaultAt) {
+        let highest = H;
+        for (let lx = 0; lx < w; lx++) highest = Math.min(highest, gy(column(lx)));
+        origin = Math.max(0, Math.round(highest) - 13 - 8);
+      }
+      const g = c.getContext('2d'), img = g.createImageData(w, H - origin);
+      const pixels = new Uint32Array(img.data.buffer, img.data.byteOffset, w * (H - origin));
+      let first = H, last = -1, ink, value;
+      // 只记录实际写入的行；拱顶、护栏等高于地面的像素同样保留，不从接地线猜裁框。
+      const put = (x, y, col) => {
+        if (y < 0 || y >= H) return;
+        // 同列连续的岩层与深水通常同色，只在换色时查表。
+        if (col !== ink) { ink = col; value = ink32(col); }
+        pixels[(y - origin) * w + x] = value;
+        if (compact) {
+          if (y < first) first = y;
+          if (y > last) last = y;
+        }
+      };
       for (let lx = 0; lx < w; lx++) {
-        const x = tx + lx, top = Math.round(gy(x)), sl = gy(x + 3) - gy(x - 3);
+        // 场外平接段重复铺设。两侧过绘列回绕到同一跨的另一端，不能改变石缝和铆板的节距。
+        const x = column(lx);
+        const top = Math.round(gy(x)), sl = gy(x + 3) - gy(x - 3);
         const fill = within(o.fill, x), bridge = within(o.bridge, x), rub = within(o.rubble, x), span = within(o.span, x);
         // 架空桁架桥：桥面 + 铁桁架，桥下镂空（透出后面的田野），沟底照常画土层；两头砖桥墩
         if (span) { spanColumn(lx, x, top, span, put); continue; }
@@ -570,14 +754,15 @@ SA.TerrainArt = (() => {
               if (o.quay) quayColumn(lx, x, top, H, put, o.quay);
               if (o.relief === 'cutwater') surfaceLane(lx, x, top, sl, put, 'stone');
             } else if (o.relief === 'dover') {
-              beach(lx, x, top, H, put, material === 'dirt');
+              beach(lx, x, top, H, put, material === 'dirt', wave, o.bankX);
             } else if (o.relief === 'retort') {
-              masonry(lx, x, top, H, put, false);
-              grating(lx, x, top, put);
+              grating(lx, x, top, H, put);
+            } else if (o.relief === 'spur' || o.relief === 'basin') {
+              dryBank(lx, x, top, sl, H, put, o.relief === 'spur', gy(0) - top, len);
             } else if (o.relief === 'ford' || o.relief === 'salient' || o.relief === 'floe' || o.relief === 'hadrian') {
-              if (o.relief !== 'floe') earthBank(lx, x, top, H, put, material);
+              if (o.relief !== 'floe') earthBank(lx, x, top, H, put, material, material === 'grass' ? wave : drift);
               surfaceLane(lx, x, top, sl, put, material);
-              if (o.relief === 'floe') iceBank(lx, x, top, H, put, o.materialAt, o.ice);
+              if (o.relief === 'floe') iceBank(lx, x, top, H, put, o.materialAt, o.ice, wave, o.bankX);
             } else {
               rockRoad(lx, x, top, sl, H, put, !!o.vaultAt);
               if (material === 'marsh') surfaceLane(lx, x, top, sl, put, material);
@@ -629,17 +814,27 @@ SA.TerrainArt = (() => {
           }
         }
       }
-      g.putImageData(img, 0, 0);
+      if (compact) {
+        // 上下各留八行透明出血，缩绘时仍在原来的透明像素内采样；世界底界不随缓存变短。
+        const top = last < 0 ? 0 : Math.max(0, first - 8);
+        const bottom = last < 0 ? 1 : Math.min(H, last + 9);
+        c.height = bottom - top; tile.y = top;
+        // 让画布边界直接裁去透明部分，不再为同一批像素分配第二份缓冲。
+        g.putImageData(img, 0, origin - top);
+      } else g.putImageData(img, 0, 0);
       return c;
     };
     for (let tx = 0; tx <= len; tx += tw) {
       const w = Math.min(tw, len - tx + 1);
       if (o.lazy) {
         let c;
-        // 画面缩到一半以下时，给相邻画布留两列完全相同的过绘区，避免分数像素透出一条背景。
-        const paintWidth = o.bleed ? Math.min(len - tx + 1, w + 2) : w;
-        // 捕获未加边缘偏移的 tx；调用方调整 tile.x 时不会改变像素的世界坐标。
-        tiles.push({ x: tx, width: w, get c() { return c || (c = render(tx, paintWidth)); } });
+        // 连续转角时世界缓存可缩到约 0.15 倍。多绘八列让接缝仍有一整像素，逻辑间距不变。
+        const bleed = 8, paintWidth = o.bleed ? Math.min(len - tx + 1, w + bleed) : w;
+        // 场外只有一块循环贴片，左右两端都要跨过原图边界。
+        const pad = o.apron ? bleed : 0;
+        const tile = { x: tx - pad, width: w, y: 0,
+          get c() { return c || (c = render(tx - pad, paintWidth + 2 * pad, tile)); } };
+        tiles.push(tile);
       } else tiles.push({ x: tx, c: render(tx, w) });
     }
     return tiles;
@@ -971,19 +1166,24 @@ SA.TerrainArt = (() => {
       solidTiles.set(piece, c);
       return c;
     }
-    if (piece.kind === 'roman' || piece.kind === 'chalk') {
-      const old = piece.kind === 'roman', seed = Math.floor(piece.x0);
-      rect(0, 0, w, h, old ? '#2b2b25' : '#4d5454');
+    // 只把落地后新建的危岩接回下落时的画法。图纸上成组的玄武岩柱仍按原有全高遮挡。
+    if (piece.kind === 'chalk' || piece.kind === 'basalt' && piece.key?.startsWith('work-')) {
+      SA.TerrainMachinery.boulder(SA.TerrainMachinery.pen(g), piece.kind, 0, 0, w, h);
+      solidTiles.set(piece, c);
+      return c;
+    }
+    if (piece.kind === 'roman') {
+      const seed = Math.floor(piece.x0);
+      rect(0, 0, w, h, '#2b2b25');
       for (let y = 1; y < h - 1; y++) {
         const row = (h - y) % 11, chip = Math.floor(4 * drift(y, 8, seed));
         const k = hash(seed, Math.floor((h - y) / 11));
-        if (!row && old) continue;
-        rect(1, y, w - 2, 1, old ? k < 0.6 ? '#777365' : '#605d51' : '#adb3a8');
-        rect(1, y, chip + 2, 1, old ? '#968b70' : '#edead0');
-        rect(w - chip - 2, y, chip + 1, 1, old ? '#464941' : '#717f7c');
-        if (old && row === 10) rect(1, y, w - chip - 2, 1, '#b1aa8e');
-        if (y < 4 + chip) rect(1, y, w - 2, 1, old ? y < 3 ? '#9b9d58' : '#556032' : '#fff5d5');
-        if (!old) rect(11 + chip + (y >> 2), y, 2, 1, '#868e88');
+        if (!row) continue;
+        rect(1, y, w - 2, 1, k < 0.6 ? '#777365' : '#605d51');
+        rect(1, y, chip + 2, 1, '#968b70');
+        rect(w - chip - 2, y, chip + 1, 1, '#464941');
+        if (row === 10) rect(1, y, w - chip - 2, 1, '#b1aa8e');
+        if (y < 4 + chip) rect(1, y, w - 2, 1, y < 3 ? '#9b9d58' : '#556032');
       }
       solidTiles.set(piece, c);
       return c;
@@ -1077,6 +1277,18 @@ SA.TerrainArt = (() => {
     return c;
   }
 
+  // 掩体和落石的投影都取本帧世界坐标。相邻同高列只画一次，跨沟时只留下两侧实地的影子。
+  function groundRuns(ter, left, right, paint) {
+    let start = left, y = null;
+    for (let x = left; x <= right; x++) {
+      const gap = ter.gaps.length && ter.gaps.some(d => x > d.left && x < d.right);
+      const next = x === right || gap ? null : Math.round(ter.at(x));
+      if (next === y) continue;
+      if (y !== null) paint(start, x, y);
+      start = x; y = next;
+    }
+  }
+
   // 底图完整地画在车后方。车前仅把真正重叠的部分薄薄补一遍，原有炮口、座舱与脚掌始终可见。
   function solid(g, ter, piece, cars) {
     // 铁丝空隙与机关的活动件在各自的世界层绘制，不能再铺一块实心砖墙。
@@ -1085,8 +1297,11 @@ SA.TerrainArt = (() => {
     const x = Math.round(piece.x0), y = Math.round(piece.y0), w = tile.width, h = tile.height;
     if (!cars) {
       if (Math.abs(piece.y1 - ter.at((piece.x0 + piece.x1) / 2)) < 0.1) {
-        g.fillStyle = '#221c1a77'; g.fillRect(x - 4, y + h, w + 13, 3);
-        g.fillStyle = '#211b1bdd'; g.fillRect(x - 1, y + h - 1, w + 4, 2);
+        groundRuns(ter, x - 4, x + w + 9, (l, r, top) => {
+          g.fillStyle = '#221c1a77'; g.fillRect(l, top, r - l, 3);
+          const a = Math.max(l, x - 1), b = Math.min(r, x + w + 3);
+          if (a < b) { g.fillStyle = '#211b1bdd'; g.fillRect(a, top - 1, b - a, 2); }
+        });
       }
       g.drawImage(tile, x, y);
       if (piece.hp < piece.max * 0.78) {
@@ -1117,22 +1332,25 @@ SA.TerrainArt = (() => {
 
   // 只读战斗给出的真实支点。每局独立留下一小段车辙，碎屑按世界位置和痕迹年龄绘制，
   // 不回写路况，不占用战斗或武器的随机序列，暂停时也不重复生成。
-  function roadTraces() {
+  function roadTraces(ter) {
     const last = new WeakMap(), marks = [], bows = [];
     const colors = { dirt: '#b69464', grass: '#a3a346', mud: '#603e29', stone: '#beb29b',
-      snow: '#ecf6ed', ice: '#d9fdff', marsh: '#97b7a1' };
+      snow: '#ecf6ed', ice: '#d9fdff', marsh: '#b2cbb0', coal: '#353647' };
+    const pressed = { snow: '#88a6ba', grass: '#504527', ice: '#4a8fa6', mud: '#392721', coal: '#141621' };
     function stamp(car, p, t) {
       const foot = !!p.spec, key = foot ? p : car, x = Math.round(p.x), y = Math.round(p.y);
       const prev = last.get(key), kind = p.material;
       if (prev && prev.kind === kind && Math.abs(x - prev.x) < (foot ? 3 : 6)) return;
-      last.set(key, { x, kind });
-      if (Math.abs(car.vx) < 2 && !foot) return;
+      // 真水道由入水事件画浪花。空转、未踩实和仍在水下的支点都不盖一层地印。
+      if ((!foot && Math.abs(car.vx) < 2) || ter.works?.water.depth(p.x, p.y) > 0) return;
       const skid = Math.abs(car.roadSlip) > 3, brake = car.roadBrake && Math.abs(car.vx) > 25;
       const start = !brake && car.dir && Math.abs(car.vx) < 55;
       if (kind === 'stone' && !brake || kind === 'ice' && !skid || kind === 'dirt' && !start && !brake) return;
       const life = kind === 'marsh' ? 0.72 : kind === 'snow' ? 3.6 : kind === 'dirt' || kind === 'stone' ? 0.32 : 1.65;
-      const dir = Math.sign(car.vx) || 1;
-      marks.push({ x, y, dir, kind, foot, t, life, burst: skid || brake || foot || start });
+      last.set(key, { x, kind });
+      // 打滑方向由接地点与路面的相对位移给出。起步向后抛，锁住履带制动时向前推。
+      const dir = skid ? Math.sign(car.roadSlip) : (brake ? 1 : -1) * Math.sign(car.vx);
+      marks.push({ x, y, dir, kind, foot, t, life, burst: skid || brake || start || (foot && Math.abs(car.vx) > 2) });
       if (marks.length > 192) marks.shift();
     }
     function step(cars, t) {
@@ -1150,7 +1368,7 @@ SA.TerrainArt = (() => {
             if (!nose || (p.x - nose.x) * car.vx > 0) nose = p;
           }
         }
-        if (rear) stamp(car, rear, t);
+        if (rear) stamp(car, car.roadBrake && Math.abs(car.vx) > 25 ? nose : rear, t);
         if (nose?.material === 'snow' && Math.abs(car.vx) > 8)
           bows.push({ x: nose.x, y: nose.y, dir: Math.sign(car.vx), size: Math.min(1, Math.abs(car.vx) / 100) });
       }
@@ -1160,31 +1378,50 @@ SA.TerrainArt = (() => {
       g.save();
       // 迎雪侧从当前承重的第一只轮子推开一卷雪。倒车时跟着换侧，脚掌仍只留下单独的脚印。
       for (const { x, y, dir, size } of bows) {
-        for (let i = 0; i < 22; i++) {
-          const k = i / 22, rise = Math.round((12 + 3 * Math.sin(t * 24 + i)) * size * (1 - k * k));
-          const u = Math.round(x + dir * i * size), v = Math.round(y) - rise;
-          g.fillStyle = '#a2bece'; g.fillRect(u, v, 2, rise + 1);
-          g.fillStyle = '#fffdf0'; g.fillRect(u, v, 2, 3);
-          const fly = (t * 3.7 + 0.137 * i) % 1;
-          g.fillRect(Math.round(u + dir * fly * 14 * size), v - Math.round(46 * fly * (1 - fly) * size), 2, 2);
+        const span = Math.round(18 * size);
+        let edge = 0;
+        for (let i = 0; i < span; i++) {
+          const u = Math.round(x) + dir * i, v = Math.round(ter.at(u));
+          if (ter.materialAt(u) !== 'snow' || Math.abs(v - y) > 5) break;
+          const rise = Math.ceil(size * (i < span * 0.42 ? 9 : i < span * 0.72 ? 6 : 3));
+          g.fillStyle = '#94b0c4'; g.fillRect(u, v - rise, 1, rise);
+          g.fillStyle = '#f8fff6'; g.fillRect(u, v - rise, 1, Math.min(2, rise));
+          edge++;
+        }
+        for (let i = 0; i < 3 && edge >= 5; i++) {
+          const fly = (t * 3.7 + 0.37 * i) % 1;
+          const u = Math.round(x + dir * edge * (0.35 + fly)), v = Math.round(y - size * (9 + 34 * fly * (1 - fly)));
+          g.fillStyle = i === 0 ? '#c8e4ea' : '#f8fff6';
+          g.fillRect(u, v + i * 2, i === 0 ? 4 : 2, 2);
         }
       }
       for (const mark of marks) {
         const { x, y, dir, kind, foot, life } = mark, age = t - mark.t;
         if (age > life) continue;
-        const fade = Math.min(1, 2 * (1 - age / life)), xx = x - (foot ? 5 : 3);
-        g.globalAlpha = fade;
+        // 炮击后旧地表已经不存在。煤斗随车厢颠动，压痕要留在当下的煤面上。
+        if (ter.damage?.revision && (ter.materialAt(x) !== kind || Math.abs(ter.at(x) - y) > 1)) continue;
+        g.globalAlpha = Math.min(1, 2 * (1 - age / life));
         if (kind === 'marsh') {
-          // 两道波峰沿当前水线分开，越向两侧越平。
+          // 湿地的两道短波沿受压处散开，到干岸即止。
           const r = Math.round(3 + age * 33);
-          g.fillStyle = '#9eb39a';
-          for (const sign of [-1, 1]) g.fillRect(x + sign * r - 3, y, 6, age < 0.3 ? 2 : 1);
+          g.fillStyle = colors.marsh;
+          for (const sign of [-1, 1]) {
+            const u = x + sign * r;
+            if (ter.materialAt(u) === kind && Math.abs(ter.at(u) - y) < 2) g.fillRect(u - 3, y, 6, age < 0.3 ? 2 : 1);
+          }
         } else if (kind !== 'dirt' && kind !== 'stone') {
-          // 轮迹与脚印只压在实际接地沿的下面，避免转坡时在空中留痕。
-          g.fillStyle = kind === 'snow' ? '#829caf' : kind === 'grass' ? '#544428'
-            : kind === 'ice' ? '#b5e9ed' : '#342620';
-          g.fillRect(xx, y + 2, foot ? 9 : 6, kind === 'ice' ? 1 : 2);
-          if (foot) g.fillRect(xx + 1, y + 4, 2, 1);
+          // 逐列贴坡，保留最上方的接地亮沿。脚掌压出宽头，履带只留短齿，冰上只擦一线。
+          const half = foot ? 4 : 3, soft = kind === 'snow' || kind === 'mud';
+          g.fillStyle = pressed[kind];
+          for (let u = x - half; u <= x + half; u++) {
+            if (ter.materialAt(u) !== kind) continue;
+            const top = Math.round(ter.at(u));
+            if (kind !== 'coal' && Math.abs(top - y) > half) continue;
+            // 松软的深色压痕有连贯的底，无须再排一条等距亮缝。
+            const core = Math.abs(u - x) < (foot ? 3 : 2);
+            const h = kind === 'ice' ? 1 : core ? (foot ? 3 : 2) : 1;
+            g.fillRect(u, top + (kind === 'ice' ? 3 : soft ? 2 : 1), 1, h);
+          }
         }
         if (age >= 0.26 || !mark.burst) continue;
         g.fillStyle = colors[kind];
@@ -1193,8 +1430,8 @@ SA.TerrainArt = (() => {
           const u = hash(x, i), dx = Math.round(age * dir * (28 + 70 * u));
           const dy = Math.round(age * (58 + 44 * hash(i, x)) - 285 * age * age);
           if (dy < 0) continue;
-          const size = kind === 'dirt' ? 2 + Math.floor(age * 12) : 1 + Math.round(u);
-          g.fillRect(x - dx, y - 2 - dy, kind === 'grass' ? 3 : size, size);
+          const size = kind === 'dirt' ? 2 + Math.floor(age * 12) : kind === 'coal' ? 2 + Math.round(u) : 1 + Math.round(u);
+          g.fillRect(x + dx, y - 2 - dy, kind === 'grass' ? 3 : size, size);
         }
       }
       g.restore();
@@ -1205,14 +1442,16 @@ SA.TerrainArt = (() => {
       g.save();
       for (const car of cars) for (const p of car.support?.points || []) {
         if (!p.load || p.material !== 'mud') continue;
-        const x = Math.round(p.x), y = Math.round(p.y), h = 2 + Math.floor(hash(x >> 2, 57) * 3);
-        g.fillStyle = '#4d301f'; g.fillRect(x - 3, y - h, 6, h);
-        g.fillStyle = '#9a714b'; g.fillRect(x - 2, y - h, 3, 1);
+        const x = Math.round(p.x), y = Math.round(p.y), wet = hash(x >> 4, 57);
+        if ((!p.spec && wet < 0.46) || ter.works?.water.depth(p.x, p.y) > 0) continue;
+        const h = 1 + Math.round(wet * 3);
+        g.fillStyle = '#503120'; g.fillRect(x - 3, y - h, p.spec ? 7 : 5, h);
+        g.fillStyle = '#aa774b'; g.fillRect(x - 2, y - h, 2, 1);
       }
       g.restore();
     }
     return { step, draw, rims };
   }
 
-  return { layer, crate, rubble, profileTiles, brokenDeck, roadTraces, solid, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
+  return { layer, crate, rubble, profileTiles, brokenDeck, roadTraces, solid, groundRuns, viaduct, ramp, tunnelRoof, rock, flag, bridgeLine };
 })();

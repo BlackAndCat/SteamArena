@@ -238,13 +238,13 @@ SA.TerrainStationArt = (() => {
   }
 
   // 铸铁水鹤的鹅颈下接活动软管。开阀时让出车顶，破裂后水流从真正的基座缺口喷出。
-  function crane(a, q, t) {
+  function crane(a, q, t, animate) {
     const { x, y } = q, { plate, rod, beam, wheel, box, oval } = a, u = x - 69;
     plate(u - 31, y - 15, 62, 16, steel);
     if (q.dead) {
       plate(u - 16, y - 25, 32, 14, paint);
       const age = t - q.broken;
-      if (age > 2.2) return;
+      if (!animate || age > 2.2) return;
       for (let j = 0; j < 82; j++) {
         const time = age - j * 0.017, v = 365 * (1 - j / 98);
         if (time < 0 || time > 0.81) continue;
@@ -272,12 +272,12 @@ SA.TerrainStationArt = (() => {
     plate(outlet - 15, throat + 22, 30, 9, brass);
     if (open) {
       for (let j = 0; j < 18; j++) {
-        const v = (j / 18 + t * 3) % 1;
+        const v = (j / 18 + (animate ? t * 3 : 0)) % 1;
         box(outlet + sin(j * 7) * (6 + v * 11), throat + 29 + v * v * 128, 4, 9 + 16 * v,
           j % 3 ? '#75b0bacc' : '#eef7e7');
       }
-      SA.TerrainMachinery.plume(a, q.owner.pivX, y - 85, t, 95, 42, 20);
-    } else {
+      if (animate) SA.TerrainMachinery.plume(a, q.owner.pivX, y - 85, t, 95, 42, 20);
+    } else if (animate) {
       const f = (1.2 * t) % 1;
       oval(outlet, throat + 29 + 132 * f * f, 2, 3, '#c8e2d5');
     }
@@ -360,7 +360,15 @@ SA.TerrainStationArt = (() => {
     const active = !q.dead && q.ready > t;
     for (const u of q.pads) {
       const h = q.floor(u), d = Math.sign(u - x);
-      rod(u, h - 1, x + d * 18, y - 1, 5, steel[0]);
+      // 踏板和盾座保持水平。深坑里只露出两端的短承脚，传动杆收在桥板内。
+      for (const v of [u - 21 * d, u + 21 * d, x + 36 * d]) {
+        const top = Math.abs(v - x) < 42 ? y : h, floor = q.floor(v);
+        if (floor > top + 1) rod(v, top - 1, v, floor, 5, steel[0]);
+      }
+      for (let k = 27; k < 87; k += 3) {
+        const v = round(u) - d * k;
+        box(v - 1, q.floor(v) + 4, 3, 2, steel[1]);
+      }
       plate(u - 27, h - 7, 54, 8, steel);
       beam(u - 21 * d, h - 7, u + d * 21, h - (active ? 8 : 17), 7, brass);
       wheel(u - 21 * d, h - 7, 6, 0, rust);
@@ -371,7 +379,10 @@ SA.TerrainStationArt = (() => {
       if (t - q.broken < 0.8) sparks(a, x, y, t);
       return;
     }
-    plate(x - 72, y - 36, 12, 32, paint); plate(x - 76, y - 9, 20, 10, brass);
+    // 铜阀随盾座升沉，底脚抵住杆下的实坡。只伸缩支柱，不挪动可击阀门。
+    const foot = round(q.floor(x - 66));
+    plate(x - 72, y - 36, 12, 32 + foot - round(y), paint);
+    plate(x - 76, foot - 9, 20, 10, brass);
     lever(a, q, t);
     const z = body.y0;
     if (lift > 2) {
@@ -568,8 +579,8 @@ SA.TerrainStationArt = (() => {
   }
 
   const render = { oven: furnace, oil, battery, telegraph, coal, derrick, crane, tea, capstan, shield, lamp, bellows, powder };
-  function draw(a, stations, t, front) {
-    if (!front) for (const q of stations.items) render[q.kind](a, q, t);
+  function draw(a, stations, t, front, animate = true) {
+    if (!front) for (const q of stations.items) render[q.kind](a, q, t, animate);
     if (!front) return;
     for (const q of stations.items) {
       if (q.weld) rivet(a, q, t);

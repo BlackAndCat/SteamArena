@@ -40,8 +40,26 @@ SA.TerrainDamageArt = (() => {
     return colors(p);
   }
 
+  // 多佛塌肩仍是一整层浅色白垩。节理剥开的短岩片半埋在坡里，岩片之间露出平整的承重沿。
+  function chalkFall(g, x, y, u) {
+    const n = Math.floor(u / 86), offset = u - n * 86, k = grain(n, 57);
+    const w = 12 + round(18 * grain(n, 31)), d = offset - round(6 + 27 * k);
+    const chip = grain(u >> 3, 13);
+    const rise = Math.max(0, Math.min(round(4 + 5 * k), Math.floor(d * 0.65), Math.floor(w - d)));
+    rect(g, x, y, 2, 8 + round(6 * chip), '#969e94');
+    rect(g, x, y, 2, 5 + round(5 * k + 2 * chip), '#c2c2af');
+    rect(g, x, y, 2, 2, chip < 0.18 ? '#a1a596' : '#eee7cf');
+    if (rise) {
+      rect(g, x, y - rise, 2, rise + 3, '#737c76');
+      rect(g, x, y - rise, 2, rise + 1, d > w * 0.72 ? '#a5aa9e' : '#d8d4be');
+      rect(g, x, y - rise, 2, 1, '#fff4d9');
+    } else if (offset > 63 && offset < 75 && k > 0.43) {
+      rect(g, x, y - 2, 2, 4, offset > 70 ? '#808a83' : '#d4d2bd');
+    }
+  }
+
   // 侧视只有一条接地线。土团短、石片长，裂隙与残片固定在地层里，复击后不会整体换位。
-  function face(g, t, p, x, y, old, depth) {
+  function face(g, t, p, x, y, w, old, depth) {
     const c = fractureColor(t, p), u = x - (t.x0 || 0);
     const loose = c === soil || c === peat || c === sand;
     const span = loose ? 16 : 32, n = Math.floor(u / span);
@@ -50,47 +68,47 @@ SA.TerrainDamageArt = (() => {
     const h = Math.max(old - y + 2, round(5 + 3 * k + 3 * chip));
     if (p.limit && depth >= p.limit - 0.4) {
       // 基岩到顶后只留短短的冷灰断纹。喷发和热渣另按战斗时钟绘制。
-      rect(g, x, y, 2, h - 1, '#262632');
-      rect(g, x, y, 2, 2, joint < 3 ? '#4c4a55' : '#76737b');
+      rect(g, x, y, w, h - 1, '#262632');
+      rect(g, x, y, w, 2, joint < 3 ? '#4c4a55' : '#76737b');
       return;
     }
     if (p.char && p.skin === 'grass' && depth < 0.6 && !p.rubble) {
-      rect(g, x, y, 2, h + 2, '#422c22');
-      rect(g, x, y, 2, round(2 + 4 * chip), k > 0.78 ? '#91502c' : '#1e191b');
+      rect(g, x, y, w, h + 2, '#422c22');
+      rect(g, x, y, w, round(2 + 4 * chip), k > 0.78 ? '#91502c' : '#1e191b');
       return;
     }
 
     // 湿泥扁而暗。翻土露出断续的红褐色土块，只有坑肩留草根。雪遇热只融化，不留草灰。
-    rect(g, x, y, 2, h, c[1]);
+    rect(g, x, y, w, h, c[1]);
     if (loose) {
       const turf = p.skin === 'grass' && depth < 5 && !p.char;
       const clod = grain(u >> 3, 4);
-      rect(g, x, y, 2, round(3 + 4 * clod), c[2]);
+      rect(g, x, y, w, round(3 + 4 * clod), c[2]);
       if (turf) {
-        rect(g, x, y, 2, 3, '#87903f');
-        if (joint >= 0 && joint < 2) rect(g, x, y + 3, 2, 4, '#bc8b49');
+        rect(g, x, y, w, 3, '#87903f');
+        if (joint >= 0 && joint < 2) rect(g, x, y + 3, w, 4, '#bc8b49');
       } else if (c === peat) {
-        rect(g, x, y, 2, 3, k < 0.38 ? '#917252' : '#302524');
+        rect(g, x, y, w, 3, k < 0.38 ? '#917252' : '#302524');
       } else {
-        rect(g, x, y, 2, clod < 0.25 ? 4 : 2, clod < 0.25 ? c[0] : k > 0.46 ? c[4] : c[3]);
+        rect(g, x, y, w, clod < 0.25 ? 4 : 2, clod < 0.25 ? c[0] : k > 0.46 ? c[4] : c[3]);
       }
       return;
     }
 
     // 砂岩横向崩落，石板斜劈。地基击穿后板缝加深，喷汽和燃气从破口冒出。
     const broken = p.exposed && (p.layer === 'gas' || p.layer === 'steam');
-    rect(g, x, y, 2, round(3 + 4 * chip), c[2]);
+    rect(g, x, y, w, round(3 + 4 * chip), c[2]);
     if (c === grit) {
-      rect(g, x, y, 2, chip > 0.52 ? 4 : 2, chip > 0.52 ? '#492e28' : '#c3834a');
-      if (k > 0.67 && chip < 0.72) rect(g, x, y + 4, 2, 2, '#e7ad66');
+      rect(g, x, y, w, chip > 0.52 ? 4 : 2, chip > 0.52 ? '#492e28' : '#c3834a');
+      if (k > 0.67 && chip < 0.72) rect(g, x, y + 4, w, 2, '#e7ad66');
     } else if (c === frost) {
-      rect(g, x, y, 2, depth > 6 ? 2 : 4, chip < 0.42 ? c[3] : c[4]);
+      rect(g, x, y, w, depth > 6 ? 2 : 4, chip < 0.42 ? c[3] : c[4]);
       return;
     } else if (joint >= 0 && joint < (broken ? 7 : 4)) {
-      rect(g, x, y, 2, joint < 2 ? h : 4, c[0]);
+      rect(g, x, y, w, joint < 2 ? h : 4, c[0]);
     } else {
       const rim = broken && chip < 0.64 ? c[0] : chip > 0.52 ? c[4] : c[3];
-      rect(g, x, y, 2, chip > 0.76 ? 4 : 2, rim);
+      rect(g, x, y, w, chip > 0.76 ? 4 : 2, rim);
     }
     // 斜缝向左右错开，止于下一层。雪和浮土没有这种硬质断纹。
     if (joint >= 0 && joint < 2 && (broken || k > 0.55)) {
@@ -108,14 +126,14 @@ SA.TerrainDamageArt = (() => {
       // 水平面不能高过任意一岸，水色向泥里浸入两行，露出的土脊保持本色。
       const h = a.y - y;
       if (h >= 0) {
-        rect(g, a.x, y, 2, h + 2, '#31666b');
-        rect(g, a.x, y, 2, h ? 2 : 1, '#9bd0c1');
+        rect(g, a.x, y, a.w, h + 2, '#31666b');
+        rect(g, a.x, y, a.w, h ? 2 : 1, '#9bd0c1');
       }
       // 流光最深可到水下第四行，整段都要留够五行水。
       if (h < 5) { wave = null; continue; }
       if (!wave) wave = { l: a.x, y };
-      wave.r = a.x + 2;
-      if (wave.r - wave.l === 6) pools.push(wave);
+      wave.r = a.x + a.w;
+      if (a.x - wave.l < 6 && wave.r - wave.l >= 6) pools.push(wave);
     }
   }
 
@@ -126,7 +144,9 @@ SA.TerrainDamageArt = (() => {
     const rows = [], pools = [];
     const beam = ter.id === 'railway' || ter.id === 'hoist';
     const high = Math.floor(Math.min(...pts.map(p => Math.min(p.origin, p.base)))) - 44;
-    const low = Math.ceil(Math.max(...pts.map(p => Math.max(p.origin, p.base + p.depth)))) + (beam ? 176 : 26);
+    let low = Math.ceil(Math.max(...pts.map(p => Math.max(p.origin, p.base + p.depth)))) + (beam ? 176 : 26);
+    // 刚贯穿的浅洞也要容下完整水色。水线比原冰面低五行，向下再画三十六行。
+    for (const p of pts) if (p.exposed && p.layer === 'deep') low = Math.max(low, round(p.origin) + 5 + 36);
     const c = document.createElement('canvas');
     c.width = r - l + 12; c.height = low - high;
     const g = c.getContext('2d');
@@ -134,30 +154,57 @@ SA.TerrainDamageArt = (() => {
     const brush = SA.TerrainMachinery.pen(g);
     let i = 1;
     if (beam) SA.TerrainArt.brokenDeck(g, ter, l, r, high, low);
-    for (let x = l; x < r; x += 2) {
+    const height = x => round(ter.at ? ter.at(x) : ter.ground[x]);
+    const wet = p => p.skin === 'ice' || p.exposed && p.layer === 'water';
+    const thinIce = x => ter.damage.posts.some(q => q.kind === 'ice' && x >= q.x0 && x < q.x1);
+    for (let x = l, w; x < r; x += w) {
       while (i < pts.length - 1 && pts[i].x < x) i++;
       const a = pts[i - 1], b = pts[i], f = Math.max(0, (x - a.x) / (b.x - a.x));
-      const p = f < 0.5 ? a : b;
+      const p = x < (a.x + b.x) / 2 ? a : b;
       const old = round(a.origin + f * (b.origin - a.origin));
-      const y = round(ter.at ? ter.at(x) : ter.ground[x]);
+      const y = height(x);
+      // 平缓处仍用两像素一笔。水边必须按本列定高、分清左右，泥水不能跨上相邻的高地。
+      // 沼泽岸脚有间隔仅 1.2 像素的折点，下一列可能已经跨过 b 的右边界。
+      const next = p === a ? b : pts[i + 1];
+      const cut = next && x + 1 >= (p.x + next.x) / 2 && (wet(p) || wet(next));
+      // 拆开一对后从下一个双列起点恢复合笔，不偏移后方干地的纹理。
+      // 冰带最右半列可能已经取到岸材。逐列判断是否还露着原冰，岸土不能多盖住一列受力面。
+      const bank = a.layer === 'deep' && b.layer !== 'deep';
+      w = (x - l) % 2 || cut || bank || x + 1 >= r || wet(p) && height(x + 1) !== y ? 1 : 2;
       const depth = a.depth * (1 - f) + b.depth * f;
       if (!p.char && !p.rubble && depth < 0.3 && y === old) continue;
-      if (p.skin === 'ice') {
-        if (!p.exposed || p.layer !== 'deep') SA.TerrainFinish.iceEdge(brush, x, y, old, depth);
+      if (p.skin === 'snow' && ter.id === 'floe' && !p.exposed) {
+        // ???????????????????????????????????
+        const h = Math.max(0, 10 - round(depth));
+        rect(g, x, y, w, Math.max(h + 3, old + 16 - y), '#5799b0');
+        rect(g, x, y, w, h + 1, h > 4 ? '#c5dce1' : '#99d4d9');
+        rect(g, x, y, w, h > 6 ? 4 : 2, h > 4 ? '#fffbea' : '#e9fff7');
+      } else if (p.rubble === 'chalk' && depth < 0.3) {
+        chalkFall(g, x, y, x - ter.x0);
+      } else if (p.skin === 'ice') {
+        if (!p.exposed || p.layer !== 'deep') {
+          // 短冰茬只画在实际承重的薄冰上，厚冰岸保留原色。
+          const thin = p.layer === 'deep' && thinIce(x);
+          if (w === 2 && p.layer === 'deep' && thin !== thinIce(x + 1)) w = 1;
+          SA.TerrainFinish.iceEdge(brush, x, y, old, depth, thin, w);
+        }
       } else {
-        face(g, ter, p, x, y, old, depth);
+        face(g, ter, p, x, y, w, old, depth);
       }
       // 河道水线由场景按实时河床统一绘制。已经没入河水的地面不再盖第二层地下水。
-      rows.push({ x, y, p, flooded: ter.works?.water.depth(x, y) > 0 });
+      // 铁路水鹤破裂后水面会向两岸扩散。折梁和枕木仍留在原位，后画的水层自然遮住浸水部分。
+      rows.push({ x, y, w, p, flooded: !ter.def.spill && ter.works?.water.depth(x, y) > 0 });
     }
     // 大件先就地搁在废墟上，小件遮根。只画缓存内有同类落料的区段，避免跨过河口或完好桥脚。
-    for (let j = 0; j < rows.length;) {
-      const a = rows[j], kind = a.p.rubble;
-      if (!kind || a.flooded) { j++; continue; }
+    // 破口仍按原来的双列取样放置落料，水边拆成两笔不能抹掉梁端或改变石块的落点。
+    const debris = pts.some(p => p.rubble) ? rows.filter(a => (a.x - l) % 2 === 0) : [];
+    for (let j = 0; j < debris.length;) {
+      const a = debris[j], kind = a.p.rubble;
+      if (!kind || kind === 'chalk' || a.flooded) { j++; continue; }
       const seed = Math.floor(grain(a.x, 4) * 53);
       const bar = kind === 'timber' || kind === 'girder';
       const count = bar ? 14 + seed % 10 : 5 + seed % 8;
-      const b = rows[j + count];
+      const b = debris[j + count];
       if (b?.p.rubble !== kind || b.flooded || b.x - a.x !== count * 2) { j++; continue; }
       if (bar) {
         // 长材一端埋入坍塌面，另一端朝上折断。卷扬架留锈色，铁路保留压断的枕木和轨扣。
@@ -165,7 +212,7 @@ SA.TerrainDamageArt = (() => {
         const dir = seed % 3 ? 1 : -1, foot = dir > 0 ? a : b, tip = dir > 0 ? b : a;
         const x = tip.x - 4 * dir, y = tip.y - 3 - seed % 10;
         if (ter.id === 'railway') {
-          const middle = rows[j + (count >> 1)];
+          const middle = debris[j + (count >> 1)];
           brush.beam(middle.x - dir * 5, middle.y - 18, middle.x + dir * 3, middle.y, 8, wood);
           brush.rod(foot.x, foot.y - 10, middle.x + 5, middle.y - 15, 3, iron[3]);
         }
@@ -180,7 +227,7 @@ SA.TerrainDamageArt = (() => {
       } else if (ter.def.id === 'quarry') {
         // 从同一层暖砂岩崩下的石片。沿坡留出几段裸土，细片埋进坡脚，不能排成白色路缘。
         const k = grain(a.x, 37), w = round((b.x - a.x) * (0.54 + 0.43 * k));
-        const h = 4 + round(6 * k), y = rows[j + (count >> 1)].y;
+        const h = 4 + round(6 * k), y = debris[j + (count >> 1)].y;
         if (k > 0.25) SA.TerrainFinish.block(brush, a.x, y - h + seed % 6, w, h, grit, seed);
         if (k > 0.68) SA.TerrainFinish.block(brush, b.x - 6, b.y - 3, 9, 4, grit, seed + 2);
       } else {
@@ -201,7 +248,7 @@ SA.TerrainDamageArt = (() => {
       const a = rows[j], kind = a.p.layer;
       if (a.flooded || !a.p.exposed || (kind !== 'water' && kind !== 'deep')) continue;
       const start = j;
-      while (rows[j + 1]?.p.exposed && !rows[j + 1].flooded && rows[j + 1].p.layer === kind && rows[j + 1].x - rows[j].x <= 2) j++;
+      while (rows[j + 1]?.p.exposed && !rows[j + 1].flooded && rows[j + 1].p.layer === kind && rows[j + 1].x === rows[j].x + rows[j].w) j++;
       const row = rows.slice(start, j + 1);
       if (kind === 'deep') SA.TerrainFinish.iceHole(brush, row, pools, ter.damage);
       else pool(g, row, pools);
@@ -213,8 +260,8 @@ SA.TerrainDamageArt = (() => {
         mask.lineTo(r, ter.at(r) + 167);
         mask.lineTo(r, high); mask.closePath();
       } else {
-        // 两像素一列，裁口和填色共用整数台阶，跨过未损的地脊时不连线。
-        for (const a of rows) mask.rect(a.x, high, 2, a.y - high);
+        // 裁口和填色共用同一列宽与整数高度，跨过未损的地脊时不连线。
+        for (const a of rows) mask.rect(a.x, high, a.w, a.y - high);
       }
     }
     return { c, x: l - 6, y: high, pools, mask, first, last,
@@ -261,12 +308,39 @@ SA.TerrainDamageArt = (() => {
     return y;
   }
 
+  // 冷壳从轮下向两侧开裂，折点钉在岩面上。先裂开表皮，再露出灰白断边，最后向下分叉。
+  // 顶面只在个别裂口处断开，亮热芯仍由揭穿后的热渣画笔绘制。
+  function slagCracks(g, ter, p, cars, l, r) {
+    if (p.x1 <= l || p.x0 >= r) return;
+    const wear = Math.min(1, Math.max(1 - p.hp / p.max, p.strain / 0.46));
+    const center = SA.TerrainFinish.loadCenter(ter, cars, p.x0, p.x1) ?? p.x;
+    const start = Math.max(l, center - (center - p.x0) * wear);
+    const end = Math.min(r, center + (p.x1 - center) * wear);
+    const split = wear >= 0.2 / 0.46, open = wear >= 0.34 / 0.46;
+    for (let x = Math.ceil(start); x < end; x++) {
+      if (SA.TerrainDamage.sample(ter.damage, x)?.exposed) continue;
+      // 同一段内按两端深浅插值。支缝沿反方向切进表皮，避免缩小后只剩一条平行灰线。
+      const k = Math.floor(x / 15), u = x - k * 15, y = round(ter.at(x));
+      const a = 1 + round(9 * grain(k, 31)), b = 1 + round(9 * grain(k + 1, 31));
+      const depth = Math.max(1, round(a + (b - a) * u / 15 + grain(x >> 2, 7) - 0.5));
+      const wide = open && Math.abs(x - center) < p.reach * 0.6;
+      if (split) rect(g, x, y + depth - 1, 1, wide ? 6 : 4, wide ? '#ccc4b8' : '#938b8a');
+      rect(g, x, y + depth, 1, wide ? 4 : 2, '#120f19');
+      if (split && k % 3 === 0 && u < 10) {
+        const tip = round(a + (open ? 15 - a : -a) * u / 9);
+        rect(g, x, y + tip, 1, open ? 3 : 2, '#17131f');
+      }
+      if (wide && depth <= 3) rect(g, x, y, 1, depth + 1, '#17131f');
+    }
+  }
+
   // 残存承重处的裂纹由耐久直接决定。木架落在渣丘切面内，桥墩落在下层地面。
-  function supports(g, ter, cars, cam) {
+  function supports(g, ter, cars, cam, shx = 0) {
+    const left = cam.x - shx, right = left + cam.w;
     // 甲板凹下时，擦掉局部亮沿，留下铁茬。只读新标高，不把甲板下的支杆和空气填成岩土。
     if (ter.def.openDeck && ter.damage.grid) for (const p of ter.damage.grid) {
-      if (p.x < cam.x - 9) continue;
-      if (p.x > cam.x + cam.w + 4) break;
+      if (p.x < left - 9) continue;
+      if (p.x > right + 4) break;
       if (p.layer !== 'rock' || p.depth < 3) continue;
       const x = round(p.x), chip = grain(x, 19);
       if (chip < 0.29) continue;
@@ -276,9 +350,12 @@ SA.TerrainDamageArt = (() => {
         if (j === 0 && chip > 0.63) rect(g, x + j, y + 4, 2, 3, iron[4]);
       }
     }
+    // 取景跟随后坐，和破口贴片一样留八列。木架两脚可能分居镜头两侧，逐脚算上横梁的末列。
+    const l = left - 8, r = right + 8;
     for (const p of ter.damage.posts) {
       if (p.fall >= 1 || p.members || p.kind === 'glass' || p.kind === 'rotten') continue;
       if (p.kind === 'timber' && p.hp) for (const x of p.toes) {
+        if (x + 22 < l || x - 22 > r) continue;
         const y = ter.ground[round(x)], a = SA.TerrainMachinery.pen(g);
         for (const side of [-1, 1]) {
           a.beam(x + side * 17, y + 30, x + side * 13, y + 4, 9, wood);
@@ -289,25 +366,38 @@ SA.TerrainDamageArt = (() => {
       }
       if (p.hp === p.max && !p.strain) continue;
       if (p.kind === 'ice') {
-        SA.TerrainFinish.cracks(g, ter, p, cars);
+        // 一块冰只要有一端入镜，就保留整块的轮足与刃口合力，避免裂心跟着镜头移动。
+        if (p.x1 >= l && p.x0 <= r) SA.TerrainFinish.cracks(g, ter, p, cars);
+        continue;
+      }
+      if (p.kind === 'slag') {
+        slagCracks(g, ter, p, cars, l, r);
         continue;
       }
       for (const x of p.toes || [p.x]) {
+        if (x + 8 < l || x - 3 > r) continue;
         const y = p.kind === 'pier' ? p.y + 12 : ter.at ? ter.at(x) : ter.ground[round(x)];
-        for (let i = 0; i < 4 + 15 * (1 - p.hp / p.max); i++) {
+        // 木纤维、铁材折痕和石材崩边沿用各自的实物色。冷渣尚未露底时只显灰裂，不能提前发热发光。
+        const worn = Math.max(1 - p.hp / p.max, Math.min(1, p.strain / 0.46));
+        const timber = p.kind === 'timber', metal = p.kind === 'girder';
+        const dark = timber ? '#29201b' : metal ? '#19232c' : p.kind === 'slag' ? '#221e25' : '#21171b';
+        const light = timber ? '#a58b60' : metal ? '#8d9b99' : p.kind === 'slag' ? '#8b8c91' : '#cca079';
+        for (let i = 0; i < 4 + 15 * worn; i++) {
           const dx = (i % 6 < 3 ? i % 6 : 6 - i % 6) * 2 - 3;
-          rect(g, x + dx, y + i * 2, 4, 2, '#21171b');
-          rect(g, x + dx + 4, y + i * 2, 1, 2, '#cca079');
+          rect(g, x + dx, y + i * 2, timber ? 2 : 4, timber ? 3 : 2, dark);
+          rect(g, x + dx + (timber ? 2 : 4), y + i * 2, 1, 2, light);
         }
       }
     }
   }
 
-  function paint(g, ter, sheet, cam, t) {
+  function paint(g, ter, sheet, cam, t, shx = 0) {
     if (!sheet) return;
     g.restore();
+    // 世界层已经平移。反向移动取景范围，和底图一样为缩绘两侧各留八列，不再挪动破口本身。
+    const left = cam.x - shx - 8, right = cam.x + cam.w - shx + 8;
     for (const patch of sheet.pieces) {
-      if (patch.x > cam.x + cam.w || patch.x + patch.c.width < cam.x) continue;
+      if (patch.x > right || patch.x + patch.c.width < left) continue;
       g.drawImage(patch.c, patch.x, patch.y);
       for (const a of patch.pools) {
         if (a.ice) {
@@ -323,5 +413,57 @@ SA.TerrainDamageArt = (() => {
     }
   }
 
-  return { begin, paint, jets: SA.TerrainFinish.jets, supports, waterline };
+  // 没有挖开地面的近爆只熏黑表皮。逐列避开新坑和涨潮淹没的沙床，顶沿仍标出实车落点。
+  function burn(g, ter, sc, at, l, r) {
+    const seed = round(sc.seed * 17);
+    for (let x = l; x <= r; x++) {
+      const k = 1 - Math.abs(x - sc.x) / sc.r, c = grain(x >> 2, seed);
+      if (k < 0.48 * c) continue;
+      const y = at(x);
+      if (ter.works?.water.depth(x, y) > 0) continue;
+      const p = ter.damage?.grid && SA.TerrainDamage.sample(ter.damage, x);
+      if (p?.depth || p?.rubble) continue;
+      const material = ter.materialAt?.(x) || ter.id;
+      const cold = material === 'ice' || material === 'snow';
+      const h = 1 + round(k * (1 + 4 * c));
+      rect(g, x, y + 1, 1, h, cold ? '#7199a9' : c < 0.42 ? '#614438' : '#382e2b');
+      if (!cold && k > 0.56 && c > 0.54) rect(g, x, y + 1, 1, 2, '#261f20');
+      if (!cold && sc.smoke > 0.2 && k > 0.5 && grain(x >> 1, seed + 7) > 0.88)
+        rect(g, x, y + 1, 1, 1, sc.smoke > 0.9 ? '#f1a04d' : '#ae592e');
+    }
+  }
+
+  // 余烬熄灭后只复用这一小块干地。遇到新破口按修订号重绘，潮带与活动台面始终读本帧高度。
+  const soot = new WeakMap();
+  function scorch(g, ter, sc, at) {
+    const col = ter.damage && SA.TerrainDamage.sample(ter.damage, sc.x);
+    if (col?.depth || col?.rubble) return;
+    const l = Math.ceil(sc.x - sc.r), r = Math.floor(sc.x + sc.r);
+    if (sc.smoke > 0.2 || ter.def?.openDeck || ter.works?.water.pools.some(p => p.x0 <= r && p.x1 >= l)) {
+      g.save();
+      burn(g, ter, sc, at, l, r);
+      g.restore();
+      return;
+    }
+    let patch = soot.get(sc);
+    const revision = ter.damage?.revision;
+    if (!patch || patch.revision !== revision) {
+      let top = Infinity, bottom = -Infinity;
+      for (let x = l; x <= r; x++) {
+        const y = round(at(x));
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+      const c = document.createElement('canvas');
+      c.width = r - l + 1; c.height = bottom - top + 7;
+      const brush = c.getContext('2d');
+      brush.translate(-l, -top);
+      burn(brush, ter, sc, at, l, r);
+      patch = { c, top, revision };
+      soot.set(sc, patch);
+    }
+    g.drawImage(patch.c, l, patch.top);
+  }
+
+  return { begin, paint, jets: SA.TerrainFinish.jets, supports, waterline, scorch };
 })();

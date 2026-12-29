@@ -30,7 +30,7 @@
 <li>土坡分层：受光边 → 亮层 → 棋盘抖动过渡 → 深层，每隔 7px 一道跟着坡面起伏的地层虚线；和平地接缝处压暗，像埋进地里。</li>
 </ol></div>
 
-<h2>场地（世界 x 280–1000 这一段）</h2>
+<h2>场地（世界 x 200–1080 这一段）</h2>
 <div class="cards" id="terrains"></div>
 <h2>货箱：完好 → 裂开 → 重伤 → 碎木</h2>
 <div class="row" id="crates"></div>
@@ -41,14 +41,14 @@
 <script src="../js/vehicle.js"></script><script src="../js/content.js"></script><script src="../js/stage-cars.js"></script><script src="../js/terrain-art.js"></script>
 <script>
 (() => {
-  const P = SA.PAL, W = 1280, H = 720, GROUND = 648, X0 = 280, X1 = 1000, Y0 = 470, Y1 = 700;
+  const P = SA.PAL, W = 1280, H = 720, GROUND = 648, X0 = 200, X1 = 1080, Y0 = 440, Y1 = 700;
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.className = 'px'; return c; };
-  // 和战斗里一样的地面高度表
+  // 和战斗共用丘形采样，生成同一份世界像素地面高度表。
   function groundOf(def) {
     const ground = new Float32Array(W + 1).fill(GROUND);
     for (const hl of def.hills || [])
       for (let x = Math.max(0, Math.floor(hl.x - hl.w / 2)); x <= Math.min(W, Math.ceil(hl.x + hl.w / 2)); x++)
-        ground[x] -= hl.h * 0.5 * (1 + Math.cos(Math.PI * (x - hl.x) / (hl.w / 2)));
+        ground[x] -= SA.hillHeight(hl, x);
     return ground;
   }
   function floor(g) {
@@ -63,7 +63,21 @@
     const def = SA.TERRAINS[key], ground = groundOf(def);
     const world = mk(W, H), g = world.getContext('2d');
     floor(g);
-    g.drawImage(SA.TerrainArt.layer(ground, def.mud || [], W, H, GROUND), 0, 0);
+    // 复用战斗画法和同一列地高。截取范围包括桥坡全长、岩石顶部与隧道顶帽。
+    const at = x => ground[Math.round(x)], art = SA.TerrainArt;
+    g.drawImage(art.layer(ground, def.mud || [], W, H, GROUND, key), 0, 0);
+    for (const upper of def.upper || []) art.viaduct(g, upper, at, GROUND);
+    for (const ramp of def.ramps || []) {
+      // 右侧接坡的高端朝左。与实战桥跨相同，镜像整段坡面及下方支架。
+      const reverse = ramp.x0 === def.upper?.at(-1).x1;
+      g.save();
+      if (reverse) { g.translate(ramp.x0 + ramp.x1, 0); g.scale(-1, 1); }
+      art.ramp(g, ramp, () => at(reverse ? ramp.x1 : ramp.x0), GROUND);
+      g.restore();
+    }
+    for (const roof of def.roofs || []) art.tunnelRoof(g, { ...roof, y: at((roof.x0 + roof.x1) / 2) - roof.h }, GROUND);
+    for (const { x, w, h } of def.rocks || []) art.rock(g, { x0: x - w / 2, x1: x + w / 2, y0: at(x) - h, y1: at(x) });
+    for (const flag of def.flags || []) art.flag(g, flag, at);
     for (const c of def.crates || []) SA.TerrainArt.crate(g, c.x - c.w / 2, ground[c.x] - c.h, c.w, c.h, 1);
     const out = mk(X1 - X0, Y1 - Y0);
     out.getContext('2d').drawImage(world, X0, Y0, X1 - X0, Y1 - Y0, 0, 0, X1 - X0, Y1 - Y0);
@@ -86,13 +100,14 @@
     const d = document.createElement('div'); d.className = 'it'; d.append(c, '碎木（开过去减速）'); CR.append(d); }
   // 坡上的车：和战斗里一样，整车绕车底中点旋转 atan(坡度)
   const SL = document.getElementById('slopes');
-  const v = SA.V.fromAscii('原型机', SA.STARTER);
+  // 与战役开局使用同一车体布局和子格，避免把整张配置表当作图纸行传入。
+  const v = SA.V.fromAscii('原型机', SA.STARTER.rows, [], 1, [], SA.STARTER.subs);
   const src = SA.SPR.renderVehicle(v, { key: 'lab', heat: 0.3, water: 1 });
   for (const [xc, label] of [[520, '上坡：车头抬起'], [640, '坡顶：架在坡顶上'], [760, '下坡：车头压低']]) {
     const def = SA.TERRAINS.hills, ground = groundOf(def);
     const world = mk(W, H), g = world.getContext('2d');
     floor(g);
-    g.drawImage(SA.TerrainArt.layer(ground, [], W, H, GROUND), 0, 0);
+    g.drawImage(SA.TerrainArt.layer(ground, [], W, H, GROUND, 'hills'), 0, 0);
     // 车底这一段：左右边缘的高度差 → 坡度；整条线抬到不插进地面
     let L = W, R = 0;
     SA.V.each(v, (cell, r, c) => { L = Math.min(L, c); R = Math.max(R, c + SA.fp(cell.id).w); });

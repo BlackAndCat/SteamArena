@@ -10,7 +10,7 @@
   <!-- 展览只读取本页的校样。试驾单独打开，保留当前展品和看片位置。 -->
   <main>
     <header>
-      <div><p class="edition">蒸汽竞技场　／　12 月 28 日夜间制作</p><h1>地形展览室</h1></div>
+      <div><p class="edition">蒸汽竞技场　／　12 月 29 日合并验收</p><h1>地形展览室</h1></div>
       <div class="pager">
         <button id="prev" aria-label="上一场" title="上一场（←）">←</button>
         <span id="count"></span>
@@ -20,6 +20,11 @@
     <section class="exhibit" aria-label="当前展品">
       <figure>
         <div id="media"></div>
+        <div id="media-switch" class="media-switch" hidden>
+          <button id="current-media" type="button" aria-pressed="true">当前主仓</button>
+          <button id="replay-media" type="button" aria-pressed="false">机关实录</button>
+          <button id="archive-media" type="button" aria-pressed="false">昨夜校样</button>
+        </div>
         <figcaption><span id="caption"></span><a id="full" target="_blank" rel="noopener">看原幅 ↗</a></figcaption>
       </figure>
       <article>
@@ -27,11 +32,12 @@
         <p id="done"></p>
         <div class="notes">
           <p><b>已验证</b><span id="proof"></span></p>
-          <p><b>待收尾</b><span id="open"></span></p>
+          <p><b>试驾看点</b><span id="open"></span></p>
+          <p><b>试驾声音</b><span id="sound"></span></p>
         </div>
         <div class="trial">
           <label>试驾版本<select id="source"></select></label>
-          <div class="drive"><a id="track">履带试驾 ↗</a><a id="legs">四足试驾 ↗</a></div>
+          <div class="drive"><a id="track">履带试驾 ↗</a><a id="legs">四足试驾 ↗</a><a id="heavy" hidden>重履带试驾 ↗</a></div>
           <div id="offline" hidden>
             这个版本的服务未连上。可换版本，或在本机运行下方命令后重试。
             <code id="command"></code><button id="retry">重新连接</button>
@@ -41,17 +47,17 @@
     </section>
     <nav id="rail" aria-label="选择地形"></nav>
     <div class="guide">
-      <p>点缩略图或按 ← → 换场。试驾使用固定对手和种子 48，以 1 倍速开战。</p>
-      <p>画面取自当晚校样。四份副本各有改动，合测画面可能同时包含多份成果。选择「主仓」可对照当前游戏。</p>
+      <p>点缩略图或按 ← → 换场。按 A、D 行驶，空格开火。流冰河和深渊矿井可选重履带，开局按住 D 就能压穿地面。试驾使用临时车、固定对手和种子 48，初始 1 倍速，不改存档。</p>
+      <p>23 张长场各有专曲，2 张干土试验场和林场只配环境声与音效。12 场可看昨夜校样。机关实录无声，进入试驾后按键或点一下画面即可听声。</p>
     </div>
     <!-- 收尾顺序放在开发后台，不向战斗场景写入提示或检查标记。 -->
     <details>
       <summary>收尾顺序　P0 — P3</summary>
       <ol>
-        <li><b>P0　合到同一版</b>四份副本已分别备份。以共同版本 3829e6e 为起点，按场地、车辆、破坏、画面逐项合入。先在海底隧道核对过闸、夹伤与水线，再验流冰河、断桥、首关开火和全战役。</li>
-        <li><b>P1　排除战斗阻断</b>复测巨塔上阶、钟桥停战、海底火箭射界、矿井左岸翻车。保留失败车型与种子，换边复打，检查能否接敌、开火并结算。</li>
-        <li><b>P2　场景逐张验收</b>核定矿井冷壳承重和水晶宫破板规则。复看配重桥、列车龙门、长城炮位与泥地辨识度，按实车 1 倍速和手机尺寸审图。</li>
-        <li><b>P3　测量后再优化</b>在同一版记录密集喷汽和远景的帧耗时，按瓶颈优化。最后复算高低侧胜率，再决定是否调整场地。</li>
+        <li><b>P0　合并与开战</b>四份副本已留档并合入主仓。25 张长场固定两端，首关开火和战役 34 关、136 局均已跑通。</li>
+        <li><b>P1　通行与受击</b>海底隧道已拉直扩高，火箭可命中。矿井改缓坡，冷壳和流冰河薄冰均有三级裂纹和预警声。五处场景各增两件实弹可击碎的掩体。</li>
+        <li><b>P2　试驾复核</b>先看钟摆远抛后的回追、弱动力车逆坡和配重桥轴座。再对照手机上的冰裂预警、近景遮挡与环境声响度。</li>
+        <li><b>P3　平衡与性能</b>海底火箭车 40 局全败，需与更多平地对局对照。破窗、冰裂、货台与喷汽的短时测试已通过，长时间帧率还要在实际设备上复测。</li>
       </ol>
     </details>
   </main>

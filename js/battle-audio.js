@@ -131,6 +131,36 @@ SA.BattleAudio = (() => {
     'escarpment', 'hoist', 'railway', 'karst', 'parade', 'ford', 'cutwater', 'floe', 'salient', 'retort', 'hadrian', 'dover'
   ]);
 
+  // 主题只由实际建成的地图决定。每场只留一条持续声，近处受力与机关仍由真实事件触发。
+  // 数组依次是空气类型、相对音量、低通和播放速率。远风、水流、机械房各自保留空间特征。
+  const TERRAIN_AMBIENCE = {
+    spur: ['wind', 0.88, 2700, 1.02], basin: ['wind', 0.62, 1700, 0.78],
+    tower: ['wind', 0.86, 2200, 0.82], crystal: ['glasshouse', 0.92, 4200, 1],
+    clock: ['clockwork', 0.85, 2800, 0.86], balance: ['wind', 0.8, 1600, 0.74],
+    pumphouse: ['water', 0.86, 1700, 0.7], engine: ['clockwork', 0.92, 3600, 1.18],
+    artery: ['foundry', 0.9, 2400, 0.81], mooring: ['wind', 1.03, 3900, 1.13],
+    pithead: ['cavern', 1.03, 1500, 0.8], express: ['railway', 0.94, 2400, 1.13],
+    channel: ['pressure', 1.12, 950, 0.84], escarpment: ['wind', 0.91, 2900, 1.04],
+    hoist: ['cavern', 0.84, 2200, 1.1], railway: ['railway', 0.74, 2100, 0.84],
+    karst: ['cavern', 0.9, 3400, 1.15], parade: ['courtyard', 0.9, 3400, 1],
+    ford: ['water', 1.03, 4500, 1.08], cutwater: ['water', 0.84, 2900, 0.88],
+    floe: ['ice', 1.06, 2800, 0.91], salient: ['wind', 0.65, 1100, 0.69],
+    retort: ['foundry', 0.84, 1900, 0.93], hadrian: ['wind', 0.97, 3200, 0.96],
+    dover: ['water', 1, 2600, 0.76], logging: ['timber', 0.85, 3900, 0.88],
+    quarry: ['wind', 0.72, 1800, 0.87], foundry: ['foundry', 0.84, 2500, 1.05],
+    canal: ['water', 0.74, 2900, 0.82], marsh: ['water', 0.65, 2400, 0.74],
+  };
+  // 旧地貌只在明确的地形试驾入口试听环境声。普通战役、演示与录制回放仍使用原有声音。
+  const TERRAIN_TRIAL_AMBIENCE = new Set(['logging', 'quarry', 'foundry', 'canal', 'marsh']);
+  function terrainMaterial(kind) {
+    if (kind === 'ice') return 'ice';
+    if (kind === 'glass') return 'glass';
+    if (['rotten', 'wood', 'timber', 'log', 'trunk', 'bag', 'bags'].includes(kind)) return 'wood';
+    if (['girder', 'steel', 'iron', 'metal', 'deck', 'gate', 'ram', 'rail', 'lamp', 'skip', 'anchor'].includes(kind)) return 'metal';
+    if (['water', 'deep', 'tar'].includes(kind)) return 'water';
+    return 'stone';
+  }
+
   // 关卡键与重打共用，不依赖可编辑的角色名。没有专曲的场次沿用场地主题，跳过录音的前导静音。
   function campaignTrack(opts, scene) {
     if (opts.openingDuel) return ['Grand Exhibition'];
@@ -445,6 +475,13 @@ SA.BattleAudio = (() => {
     }
     // 试驾共用乡野背景，特殊赛制又可能只保留同名编号，所以核对实际建成的地形图纸。
     const scored = b?.ter?.def?.relief && terrainScores.has(b.ter.id) && !b.opts.openingDuel && !b.opts.trial?.version;
+    const oldTerrainTrial = b?.opts?.trial?.terrainTest && b.opts.mode === 'friendly' && !b.opts.replay &&
+      TERRAIN_TRIAL_AMBIENCE.has(b.ter?.id);
+    // 声场许可与正式专曲名单分开，接入试驾环境声不能顺带放行待定配乐。
+    const terrainProfile = (b?.ter?.def?.relief || oldTerrainTrial) && !b.opts.openingDuel &&
+      !b.opts.trial?.version && TERRAIN_AMBIENCE[b.ter.id];
+    const terrainAir = terrainProfile && 'terrain.amb.' + terrainProfile[0];
+    if (terrainAir) SA.Audio.prime?.(terrainAir);
     const music = scored ? SA.Audio.terrainMusic(b.ter.id)
       : campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
     // 试驾没有拉杆，直接在创建时起奏。正式战斗不在徽章落地或跳过入场时补播。
@@ -758,14 +795,41 @@ SA.BattleAudio = (() => {
             break;
           }
           if (d.kind === 'water' && d.action === 'fall' && !muted()) SA.Audio.subBoom(0.67);
+          if (terrainProfile && !['steam', 'whistle'].includes(d.action)) {
+            const material = d.kind === 'water' ? 'water' : terrainMaterial(d.kind);
+            const action = d.action === 'loose' ? 'strain' : ['fall', 'break'].includes(d.action) ? 'fracture' : 'chip';
+            const name = `terrain.${material}.${action}`;
+            SA.Audio.prime?.(name);
+            if (local(name)) { snd(name, d.x, 0.8, 0.1); break; }
+          }
           const sound = d.action === 'steam' ? 'steam.hiss' : d.action === 'loose' ? 'mechanism.lock'
             : d.action === 'fall' ? 'impact.fall' : d.kind === 'basalt' || d.kind === 'brick' ? 'crush.rock' : 'crush.machine';
           snd(sound, d.x, 0.82, 0, d.action === 'fall' ? 0.82 : 1);
           break;
         }
         case 'terrainDamage': {
+          // 使用真实的材料受击和承重阶段，不为声音另算耐久，也不把每一帧载荷当成一次撞击。
+          if (terrainProfile && ['chip', 'strain', 'fracture', 'collapse', 'sink'].includes(d.action)) {
+            const material = d.action === 'sink' ? 'water' : terrainMaterial(d.kind);
+            const action = d.action === 'chip' || d.action === 'strain' ? d.action : 'fracture';
+            const name = `terrain.${material}.${action}`;
+            SA.Audio.prime?.(name);
+            if (local(name)) {
+              const stage = Math.max(1, Math.min(3, d.stage || 1));
+              const level = d.action === 'chip' ? Math.min(0.7, 0.22 + (d.damage || 0) / 45)
+                : d.action === 'strain' ? 0.4 + stage * 0.19 : d.action === 'collapse' ? 0.86 : 1;
+              snd(name, d.x, level, d.action === 'chip' ? 0.08 : 0.12, 1, material === 'water' ? 3800 : undefined);
+              break;
+            }
+          }
           // 挖土沿用本发落点声。失稳、坠地和管网泄压均只响应一次实际状态变化。
           if (d.action === 'dig') break;
+          if (d.action === 'chip' || d.action === 'strain') {
+            const name = d.kind === 'ice' || d.kind === 'glass' ? 'hit.ping'
+              : d.kind === 'girder' ? 'mechanism.lock' : d.kind === 'rotten' ? 'crush.splinter' : 'crush.rock';
+            snd(name, d.x, d.action === 'chip' ? 0.22 : 0.34, 0.12, 0.78, 3400);
+            break;
+          }
           // 单块弱板先裂、再落到托架。两下都比整跨落地轻，玻璃优先用已就绪的碎窗声。
           if (d.kind === 'glass' || d.kind === 'rotten') {
             const glass = d.kind === 'glass', broken = d.action === 'fracture';
@@ -1312,7 +1376,14 @@ SA.BattleAudio = (() => {
       // 看台是一整片远景，不跟车移动。大声响只让它短暂变暗，随后从同一段人群声中逐渐浮起。
       if (show) crowdStep(dt / pace);
       const buzz = crowd ? crowd.step(b, dt / pace, ending) : 0;
-      const backdrop = local(environment) || (stand && local(bed));
+      const fieldAir = terrainAir && local(terrainAir);
+      if (fieldAir) {
+        // 地图专用底声接管通用看台循环，避免深井、水下和冰河同时响露天人群。
+        if (st.bed) { SA.Audio.stop('bt-crowd'); st.bed = null; }
+        SA.Audio.loop(fieldAir, 'bt-terrain-air', { vol: terrainProfile[1] * (ending ? 0.65 : 1),
+          lp: terrainProfile[2], rate: terrainProfile[3] });
+      }
+      const backdrop = !fieldAir && (local(environment) || (stand && local(bed)));
       if (backdrop) {
         // 本机录音晚于原声就绪时，只换一次底声；同一场景始终只留一个循环。
         if (st.bed && st.bed !== backdrop) SA.Audio.stop('bt-crowd');
@@ -1346,6 +1417,8 @@ SA.BattleAudio = (() => {
       if (!st.dog) st.dog = setInterval(() => { if (performance.now() - st.last > 500) stop(); }, 250);
     }
     function stop() {
+      // 即使在首帧起音后立即退出，也必须回收唯一的地形循环。
+      SA.Audio?.stop('bt-terrain-air');
       if (st.dog) { clearInterval(st.dog); st.dog = 0; }
       for (const key of jets.keys()) SA.Audio?.stop(key);
       jets.clear();
