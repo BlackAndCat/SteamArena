@@ -2081,6 +2081,21 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
   text-shadow: none; border-color: #fff0ad; box-shadow: inset 2px 2px #fff7dd, inset 0 -4px #8b591839, 0 3px #53330d; }
 .has-league .ch-tabs .ch-tab:is(:hover, :focus-visible) { filter: brightness(1.2); }
 .league-board .ch-list { min-height: 0; overflow: auto; align-content: start; }
+/* 荣誉赛只切换左栏赛单，名牌与选择框复用黑板和纸张各自的明暗关系。 */
+.gauntlet-tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; flex: none; margin-bottom: 6px; }
+.gauntlet-tracks button {
+  padding: 5px 3px; border: 1px solid #aa966b; color: #ede3c9; background: #14201e;
+  font: bold 15px/1.2 "Microsoft YaHei", sans-serif; cursor: pointer;
+}
+.gauntlet-tracks button[aria-pressed="true"] { color: #2c1c10; background: #edcb81; box-shadow: inset 0 -3px #ac793e; }
+.gauntlet-tracks button:focus-visible, .gauntlet-tracks button:hover { outline: 1px solid #fff1b7; outline-offset: -3px; }
+.gauntlet-wing { display: flex; align-items: center; gap: 8px; margin: 6px auto; max-width: 94%; color: #3c291c; font-weight: bold; }
+.gauntlet-wing select {
+  flex: 1; min-width: 0; max-width: 230px; min-height: 34px; padding: 2px 5px; text-overflow: ellipsis;
+  font: bold 15px/1.2 "Microsoft YaHei", sans-serif; color: #36241a; background: #f7e3b5; border: 2px solid #7c552f;
+}
+.mobile-arena .gauntlet-tracks button, .mobile-arena .gauntlet-wing select { min-height: var(--tap); font-size: 14px; }
+.mobile-arena .gauntlet-wing { margin-block: 2px; }
 .league-board .challenge-row.lock { opacity: .82; cursor: pointer; }
 .league-board .ar-go .px-cap { font-size: 15px; color: #ffe2a1; }
 .league-board .ar-slip .stub { display: none; }
@@ -3509,10 +3524,17 @@ body[data-screen="arena"] .yb-in.mobile-arena {
 body[data-screen="arena"] .mobile-arena .ar-chalk {
   flex: none; max-height: none; padding: 0; overflow: visible;
 }
-.mobile-arena .ar-chalk:not([data-page-key="route-chalk"]):not(:has(.m-opp-toggle, .offer-row, .challenge-complete-wrap)) { display: none; }
+.mobile-arena .ar-chalk:not([data-page-key="route-chalk"]):not(:has(.m-opp-toggle, .offer-row, .gauntlet-tracks, .challenge-complete-wrap)) { display: none; }
 .mobile-arena .free-sel { min-height: var(--tap); font-size: 16px; }
 .yb-in.mobile-arena.commercial-board .ch-list {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; overflow: visible;
+}
+@media (orientation: portrait) {
+  .yb-in.mobile-arena.commercial-board .ch-list:has(.offer-row:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .yb-in.mobile-arena.commercial-board .ch-list:has(.offer-row:nth-child(4)) .offer-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 35%; gap: 1px;
+  }
+  .mobile-arena.commercial-board .ch-list:has(.offer-row:nth-child(4)) .offer-car { grid-area: 1 / 2 / 3 / 3; }
 }
 .yb-in.mobile-arena.commercial-board .offer-row {
   display: flex; flex-direction: column; align-items: center; justify-content: space-between;
@@ -3559,14 +3581,14 @@ body[data-screen="arena"] .mobile-arena .ar-mid {
   .mobile-arena-frame > .arena-tools { grid-column: 2; }
   .yard-board.mobile-arena-frame .ch-tabs { grid-area: 1 / 1 / 2 / 2; }
   .mobile-arena-frame .arena-wallet { max-width: 29vw; }
-  body[data-screen="arena"] .mobile-arena:is(.commercial-board,:has(.m-opp-toggle)) {
+  body[data-screen="arena"] .mobile-arena:is(.commercial-board,:has(.m-opp-toggle,.gauntlet-tracks)) {
     display: grid; grid-template-columns: clamp(184px, 30%, 300px) minmax(0,1fr); grid-template-rows: minmax(0,1fr);
     align-content: stretch; padding-block: 6px;
   }
-  body[data-screen="arena"] .mobile-arena:is(.commercial-board,:has(.m-opp-toggle)) .ar-chalk {
+  body[data-screen="arena"] .mobile-arena:is(.commercial-board,:has(.m-opp-toggle,.gauntlet-tracks)) .ar-chalk {
     grid-area: 1 / 1; overflow: auto; min-height: 0;
   }
-  body[data-screen="arena"] .mobile-arena:is(.commercial-board,:has(.m-opp-toggle)) .ar-mid {
+  body[data-screen="arena"] .mobile-arena:is(.commercial-board,:has(.m-opp-toggle,.gauntlet-tracks)) .ar-mid {
     grid-area: 1 / 2; min-height: 0; align-self: stretch; overflow-y: auto; overflow-x: hidden;
   }
   .yb-in.mobile-arena.commercial-board .ch-list { grid-template-columns: 1fr; flex: 1 0 auto; align-content: stretch; }
@@ -3987,6 +4009,32 @@ body[data-screen="arena"] .mobile-arena .ar-mid {
 .dash-key .rl.rl-multi .rl-seg { flex: 1 1 0; height: 100%; background: #1c232d; overflow: hidden; }
 .dash-key .rl.rl-multi .rl-seg i { display: block; height: 100%; width: 0; background: #d9a441; }
 .dash-key .rl.rl-multi .rl-seg i.ok { background: #6fcf6a; }
+/* 炮向和操作者分占铭牌上缘与指示灯。装弹机沿用原来的左下角齿轮。 */
+.fire-control-actions { display: flex; flex: 0 0 auto; gap: 3px; align-items: center; }
+.fire-control-actions .fire-control-btn { min-width: 31px; min-height: 32px; padding: 0 6px; touch-action: manipulation; }
+.fire-control-btn.on { color: #ffe6a2; box-shadow: inset 0 0 0 2px #e1a84b; }
+/* 靠近主车名牌布置三档僚机拨杆，横屏给右上角设置和底部手柄留出空间。 */
+.wing-orders { position: absolute; display: flex; gap: 3px; left: 10px; top: 52px; z-index: 9; pointer-events: auto; }
+.wing-orders[hidden] { display: none; }
+.wing-orders button {
+  width: 38px; height: 34px; padding: 0; border: 2px solid #827153; color: #e7dfca;
+  background: #181d25ec; font: 700 19px/1 Arial, sans-serif; cursor: pointer;
+}
+.wing-orders button[aria-pressed="true"] { background: #e3b155; color: #251b12; border-color: #ffe5a5; }
+.bt.touchui .wing-orders { position: fixed; top: calc(var(--rim-t) + 50px); right: var(--rim-r); left: auto; }
+.bt.touchui .wing-orders button { height: var(--tap); width: var(--tap); }
+@media (orientation: portrait) {
+  .bt.touchui .wing-orders { position: static; flex: none; order: -2; margin: 0 auto 4px; }
+}
+.bt.touchui .dash-key .gun-control { top: 1px; }
+.bt.touchui .dash-key:has(.gun-control) .t { padding-top: 9px; }
+.dash-key .gun-control { position: absolute; top: -3px; left: 50%; transform: translateX(-50%); font: bold 10px/1 Arial,sans-serif; color: #e9d6ad; pointer-events: none; white-space: nowrap; }
+.dash-key .gun-control::before { content: ''; display: inline-block; width: 4px; height: 4px; margin-right: 2px; vertical-align: 2px; border-radius: 50%; background: #564e44; }
+.dash-key .gun-control.manual { color: #301f0b; }
+.gun-control.manual::before { background: #fff3ad; }
+.gun-control.copilot::before { background: #73d7ff; }
+.gun-control.guard::before { background: #9ce8ae; }
+.dash-key.guard-shot { box-shadow: inset 0 0 8px #95e7ec99, 0 0 6px #96ece96e; transition: box-shadow .15s; }
 .dash-key .auto-mark { position: absolute; left: -3px; bottom: 2px; font: 700 10px/1 Arial, sans-serif; color: #7fe0a2; text-shadow: 0 1px 0 #0b0e15; pointer-events: none; }
 .dash-key.on .auto-mark { color: #204d2c; text-shadow: 0 1px 0 #f5d77a; }
 .bt-ch-hud { position: absolute; left: 50%; top: max(54px, calc(env(safe-area-inset-top, 0px) + 46px)); transform: translateX(-50%); z-index: 5; pointer-events: none; max-width: calc(100% - 16px); display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 8px; padding: 3px 10px; border-radius: 3px; background: rgba(12, 16, 22, 0.72); border: 1px solid rgba(210, 168, 92, 0.45); color: #f2e8d4; font: 700 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; letter-spacing: .04em; }

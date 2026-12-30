@@ -86,7 +86,7 @@
     if (ui) next.messages = ui.messages;
     const response = await fetch('/__config/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: language.file, data: next }),
+      body: JSON.stringify({ name: language.file, data: next, expected: pack }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);

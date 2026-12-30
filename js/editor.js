@@ -632,6 +632,21 @@ SA.Editor = (() => {
     if (SA.current !== 'garage' || !document.querySelector('#modal').hidden) return;
     if (workshopCats?.isActive?.()) { e.preventDefault(); return; }
     if (e.target.isContentEditable || (e.target.matches && e.target.matches('input, textarea, select'))) return;
+    if (e.target === cv || e.target === document.body) {
+      const key = e.key?.toLowerCase();
+      const cell = st.pick && !st.first && !stageWorkbench() && !routeMode() && veh()[st.pick.layer]?.[st.pick.r]?.[st.pick.c];
+      if (cell && SA.isGun(cell.id)) {
+        if ((key === 'f' || key === 'r') && !e.repeat) {
+          e.preventDefault(); setFireControl('facing'); return;
+        }
+        if (/^[123]$/.test(e.key) && !e.repeat) {
+          e.preventDefault(); setFireControl('group', Number(e.key)); return;
+        }
+        if (key === 'a' && !e.repeat) {
+          e.preventDefault(); setFireControl('autoDefend'); return;
+        }
+      }
+    }
     if (st.history && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key?.toLowerCase() === 'z') {
       // 页面管理工具和其他浮层有自己的焦点，不接管它们的编辑操作。
       if (e.target !== document.body && !editorEl.contains(e.target)) return;
@@ -1142,6 +1157,26 @@ SA.Editor = (() => {
     SA.UI.topbar();
     renderAll();
     guideWorkshop(installed);
+  }
+
+  // 炮控属性属于已安装武器本身。所有入口都经同一条历史和保存路径，首车教学与关卡车不开放写入。
+  function setFireControl(kind, value) {
+    if (!st.pick || st.first || stageWorkbench() || routeMode()) return;
+    const v = veh(), { layer, r, c } = st.pick, cell = v[layer]?.[r]?.[c];
+    if (!cell || !SA.isGun(cell.id)) return;
+    editLayout(() => {
+      const target = v[layer][r][c];
+      if (kind === 'facing') {
+        if (SA.V.facingOf(target) < 0) delete target.facing;
+        else target.facing = -1;
+      } else if (kind === 'group') {
+        if (target.group === value) delete target.group;
+        else target.group = value;
+      } else if (kind === 'autoDefend') target.autoDefend = !SA.V.autoDefendOf(target);
+      SA.V.setWeaponOrder(v, SA.V.weaponGroups(v).map(group => group.id));
+    });
+    SA.WarAudio?.ui('click');
+    changed();
   }
 
   // 拆下来的模块：完好的连同材料回库存，报废的按总价值 10% 回收；改装件拆掉按一半折价回收
@@ -1670,7 +1705,8 @@ SA.Editor = (() => {
     return out;
   }
   // 小炮装好即揭示装填行。讲解结束或已推进到下一场后，即使换炮也保留。
-  const showReload = s => !d().opening || lessonStage() >= 2 || SA.Guide.seen('garage.reload') ||
+  // 关卡拼装台始终展示完整性能，不加载玩家教程，也不依赖正式档的教学进度。
+  const showReload = s => stageWorkbench() || !d().opening || lessonStage() >= 2 || SA.Guide.seen('garage.reload') ||
     !!SA.V.countIds(veh()).cannon_s || (s.boilers && s.demand >= s.supply * 1.5);
 
   // 性能单只常驻驾驶员人数，分工规则留在悬停说明中。
@@ -1970,7 +2006,8 @@ SA.Editor = (() => {
   }
   function buildWeaponSlotContent(group, idx, en) {
     const isDefault = idx === 0;
-    const icon = SA.SPR.moduleCanvas(group.id, 0.72, group.mt, group.look);
+    const icon = SA.SPR.moduleCanvas(group.moduleId, 0.72, group.mt, group.look);
+    if (group.facing < 0) icon.style.transform = 'scaleX(-1)';
     icon.classList.add('wo-icon');
     return [
       isDefault ? h('span', { class: 'wo-def-tag' }, en ? '★ 1ST' : '★ 默认') : null,
@@ -1979,7 +2016,7 @@ SA.Editor = (() => {
         icon,
         group.count > 1 ? h('span', { class: 'wo-cnt' }, `×${group.count}`) : null,
         group.allBlocked ? h('span', { class: 'wo-blk', title: en ? 'Line of fire blocked' : '射界被挡' }, '!') : null),
-      h('span', { class: 'wo-name' }, weaponShortName(group.id)),
+      h('span', { class: 'wo-name' }, weaponShortName(group.moduleId)),
       h('span', { class: 'wo-grip', 'aria-hidden': 'true' }, '⋮⋮'),
     ];
   }
@@ -2191,6 +2228,22 @@ SA.Editor = (() => {
   const partNotes = id => M[id].desc ? h('details', { class: 'part-notes' },
     h('summary', {}, SA.Config.text('editor_4262c45dc797')),
     h('div', { class: 'part-description' }, M[id].desc)) : null;
+  function fireControlActions(v, cell) {
+    if (st.first || stageWorkbench() || routeMode() || !cell || !SA.isGun(cell.id)) return null;
+    const gunCount = SA.V.weaponGroups(v).reduce((sum, group) => sum + group.count, 0);
+    if (gunCount < 2 && SA.V.facingOf(cell) > 0) return null;
+    const facing = SA.V.facingOf(cell), slot = cell.group || 0, defend = SA.V.autoDefendOf(cell);
+    return h('div', { class: 'fire-control-actions' },
+      h('button', { type: 'button', class: `btn small fire-control-btn${facing < 0 ? ' on' : ''}`,
+        title: SA.Config.text('gun_flip'), 'aria-label': SA.Config.text('gun_flip'),
+        onclick: e => { e.stopPropagation(); setFireControl('facing'); } }, '⇄'),
+      ...[1, 2, 3].map(group => h('button', { type: 'button', class: `btn small fire-control-btn${slot === group ? ' on' : ''}`,
+        title: SA.Config.text('gun_group', group), 'aria-label': SA.Config.text('gun_group', group),
+        'aria-pressed': String(slot === group), onclick: e => { e.stopPropagation(); setFireControl('group', group); } }, String(group))),
+      h('button', { type: 'button', class: `btn small fire-control-btn${defend ? ' on' : ''}`,
+        title: SA.Config.text('gun_defense'), 'aria-label': SA.Config.text('gun_defense'),
+        'aria-pressed': String(defend), onclick: e => { e.stopPropagation(); setFireControl('autoDefend'); } }, '⚙'));
+  }
   function renderCtx() {
     ctxEl.innerHTML = '';
     if (st.first) return;
@@ -2246,7 +2299,9 @@ SA.Editor = (() => {
       if (st.desktop && refitInfo) ctxEl.append(h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`));
       const upMulti = isTrack && (matUp?.count || 0) > 1;
       const downMulti = isTrack && (matDown?.count || 0) > 1;
+      const fireControls = fireControlActions(v, pk);
       ctxEl.append(h('div', { class: 'acts' },
+          fireControls,
           matUp && !matUp.max ? h('button', {
             type: 'button',
             class: `btn small mat-up-act${matUp.ok ? ' primary' : ''}`,
@@ -4395,7 +4450,8 @@ SA.Editor = (() => {
   }
 
   function renderBps() {
-    const list = SA.Blueprints.mine();
+    // 手工条目排在前面并沿用原索引，自动记忆和开发者样车只读，应用仍走统一采购与装配校验。
+    const list = SA.S.Blueprints.candidates().map(entry => ({ ...entry.layout, name: entry.name, source: entry.source }));
     const en = isEn();
     const curHullId = veh()?.hullId;
     if (!list.length) invEl.append(h('div', { class: 'empty' }, SA.Config.text('editor_bp_empty')));
@@ -4411,9 +4467,10 @@ SA.Editor = (() => {
       // 缺少不能补买的零件时不报半截价格。点按钮仍能看到具体原因。
       const quote = p.blocked.length ? SA.Config.text('blueprints_257e2665f40c') :
         p.cost ? SA.Config.text('editor_7bb3a181404c', money(p.cost)) : SA.Config.text('editor_f76c83a5a0ec');
-      const row = h('div', { class: 'bp-item', 'data-page-key': `blueprint:m${bp.at || i}` },
+      const row = h('div', { class: 'bp-item', 'data-page-key': `blueprint:${bp.source}:${bp.at || i}` },
         h('button', { class: 'bprow' + (open ? ' sel' : ''), title: bp.name, 'aria-expanded': String(open),
           onclick: () => {
+            if (bp.source !== 'mine') { equipBlueprint(bp, defaultKeep ? { keepHull: true } : null); return; }
             st.bp = open ? null : i; renderInv();
             invEl.children[i].querySelector('.bprow').focus({ preventScroll: true });
             if (!open) invEl.querySelector('.bp-actions').scrollIntoView({ block: 'nearest' });
@@ -4421,7 +4478,7 @@ SA.Editor = (() => {
         pic, h('span', { class: 'mid' },
           h('span', { class: 'nm' }, bp.name),
           h('span', { class: 'ks' }, h('span', {}, bpHullTag ? `${bpHullTag} · ${quote}` : quote)),
-          h('span', { class: 'bp-edit' }, SA.Config.text('editor_bp_manage'), open ? ' ▴' : ' ▾'))),
+          bp.source === 'mine' && h('span', { class: 'bp-edit' }, SA.Config.text('editor_bp_manage'), open ? ' ▴' : ' ▾'))),
         h('div', { class: 'bp-row-btns' },
           h('button', { class: 'btn small bp-apply' + (p.blocked.length ? '' : ' primary'),
             onclick: () => equipBlueprint(bp, defaultKeep ? { keepHull: true } : null) },
@@ -4431,7 +4488,7 @@ SA.Editor = (() => {
             title: en ? 'Copy this blueprint into your current hull (invalid parts will flash red to adjust)' : '将此蓝图复制到当前车体，超出规范的部位会标红闪烁供你修改',
             onclick: () => equipBlueprint(bp, { keepHull: true })
           }, en ? 'To This Hull' : '套用本车体') : null));
-      if (open) row.append(blueprintActions(bp, i, p.target));
+      if (open && bp.source === 'mine') row.append(blueprintActions(bp, i, p.target));
       invEl.append(row);
     });
   }
@@ -5295,6 +5352,23 @@ SA.Editor = (() => {
         g.strokeRect(x + pad, y + pad, w - pad * 2, h - pad * 2);
       }
       g.restore();
+    }
+    // 只在多炮或反向配置上标出炮向与组号。角标和旧的默认武器排序层互斥，避免盖住首车教学。
+    if (!st.first && !moved && !st.weaponOrderOpen && !stageWorkbench() && !routeMode()) {
+      const groups = SA.V.weaponGroups(v);
+      if (groups.some(group => group.facing < 0 || group.count > 1) || groups.length > 1) {
+        g.save();
+        g.font = 'bold 9px Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
+        for (const group of groups) for (const { cell, layer, r, c } of group.cells) {
+          const [x, y, width] = boxOf(v, layer, r, c);
+          const auto = SA.V.autoDefendOf(cell), dir = SA.V.facingOf(cell);
+          const label = (dir < 0 ? '←' : '→') + (cell.group || (auto ? '⚙' : ''));
+          const w = label.length > 1 ? 19 : 12, left = dir < 0 ? x : x + width - w;
+          g.fillStyle = '#181b25ed'; g.fillRect(left, y, w, 11);
+          g.fillStyle = auto ? '#8cdeea' : '#ffe4a0'; g.fillText(label, left + w / 2, y + 6);
+        }
+        g.restore();
+      }
     }
     // 展开「默认武器」顺序拖动条时，在蓝图实车每门炮上同步标出 1..N 序号，并为 1 号默认武器套上醒目金框。
     if (st.weaponOrderOpen && !moved && SA.V.weaponGroups) {

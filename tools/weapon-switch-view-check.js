@@ -134,13 +134,19 @@ probe.B.surrender = 'refused';
 assert.equal(drive({}), 'e', '拒绝白旗后应能继续判断局面');
 // 第二场在仪表首次更新之前就可能显示教学。首次渲染和炮组重建后，目标炮位都要保持黄色外框。
 const rendered = [], classList = { toggle() {} };
+// 炮位标记使用正式车辆模块的朝向和防卫规则，避免给测试宿主另造一套默认值。
+context.SA.V = require('./game-runtime').loadGame().SA.V;
 const keys = vm.createContext({
   h: (tag, attrs, ...children) => ({ tag, attrs, children, style: {}, classList }),
   B: { p: { groups: ['mg_s', 'cannon_s'], weapons: [{ cell: { id: 'mg_s' } }, { cell: { id: 'cannon_s' } }] } },
   hud: { weaponSlots: ['mg_s', 'cannon_s'], switchLesson: {}, switchIndex: 1, switchTo: 'cannon_s', keys: { classList, append: el => rendered.push(el) } },
   SA: context.SA, M: { mg_s: { name: '车载机枪全名' }, cannon_s: context.M.cannon_s }, T: {}, keyOf: i => i + 1, cantFire: () => false,
-  touchUI: false, groupReload: () => 1,
+  touchUI: false, groupReload: () => 1, weaponGroup: w => w.group || w.cell.id,
+  groupHas: (p, group, id) => p.weapons.some(w => (w.group || w.cell.id) === group && w.cell.id === id),
 });
+// 与正式开场一样保存每组代表炮。整组销毁后仍须显示开场名称、方向和槽位。
+const rememberSlots = () => { keys.hud.slotGuns = new Map(keys.B.p.weapons.map(w => [keys.weaponGroup(w), w])); };
+rememberSlots();
 vm.runInContext(section('  const pointsLabel =', '  function showScores(') +
   section('  function renderKeys()', '  function clearWeaponLesson()'), keys);
 for (const update of [{}, { lossLead: '', immobile: false }]) {
@@ -177,6 +183,7 @@ for (const touch of [false, true]) for (const n of [2, 1, 0]) {
 const many = ['cannon', 'cannon_m', 'mortar', 'mortar_s', 'mg', 'mg2', 'cannon_s', 'rocket_rack', 'harpoon', 'flamer', 'mg_s', 'water_cannon'];
 keys.hud.weaponSlots = keys.B.p.groups = many;
 keys.B.p.weapons = many.map(id => ({ cell: { id } }));
+rememberSlots();
 for (const id of many) keys.M[id] ||= { name: id };
 for (const touch of [false, true]) {
   keys.touchUI = touch;
@@ -228,7 +235,7 @@ const focus = vm.createContext({
 vm.runInContext(section('  function showPart(', '  function drawLobShadow('), focus);
 const hover = (t, layer, flag) => {
   focus.B.t = t;
-  focus.showPart(layer && { layer, r: 0, c: 0 }, flag);
+  focus.showPart(layer && { car: focus.B.e, layer, r: 0, c: 0 }, flag);
   return tag.hidden ? '' : focus.hud.partName.textContent + ' ' + focus.hud.partHp.textContent;
 };
 assert.equal(hover(1, 'body'), '');
@@ -240,6 +247,7 @@ const sight = vm.createContext({
   reticleGroup: [],
   B: { p: { sel: 'mg2', focus: 0, weapons: [{ key: 'a', cell: { id: 'mg2' }, m: { reload: 0.2 } }],
     anim: { feedOf: () => 0, flashOf: () => 0 } } },
+  weaponGroup: w => w.group || w.cell.id,
   SA: context.SA, P: {}, g: { fillText: text => captions.push(text) },
   cantFire: () => false, reloadFrac: () => null, gearReticle() {},
 });
@@ -266,6 +274,7 @@ assert.equal(focus.noteOf()[0], 'warn');
 // 瞄准车体也只计算一条中心轨迹。散布交给扇区，固定七管不得因棱镜收稳而合并成精确落点。
 const preview = vm.createContext({
   B: { t: 1, aim: [100, 100], p: { sel: 'test' }, e: {} },
+  weaponGroup: w => w.group || w.cell.id,
   SA: { SPR: { useCtx() {}, line() { preview.cross++; } } }, g: { fillRect() {} }, P: { water: [] },
   barrel: () => 0, aimAngle: () => ({ a: 0, reach: true }), spreadDeg: () => preview.spread,
   predict() { preview.predictions++; return { pts: [[0, 0]], end: [100, 100] }; },
@@ -282,15 +291,15 @@ focus.B.previewInfo = null;
 cannon.hp = 0.1;
 assert.equal(hover(1.8, 'body'), '小型火炮 1/53');
 assert.equal(hover(1.9, null), '');
-Object.assign(focus.hud, { brokenPart: mount, brokenAt: 2 });
+Object.assign(focus.hud, { brokenPart: mount, brokenCar: focus.B.e, brokenAt: 2 });
 assert.equal(hover(2.4, null, { phase: 'raising', elapsed: 0.1 }), '装弹机 0/21');
 assert(tag.broken);
 // 升白旗时战斗停表，击毁牌仍按演出时间收回。拒降后也不再重现。
 assert.equal(hover(2.4, null, { phase: 'raising', elapsed: 0.6 }), '');
 assert.equal(hover(2.4, null), '');
-Object.assign(focus.hud, { brokenPart: mount, brokenAt: 2.5 });
+Object.assign(focus.hud, { brokenPart: mount, brokenCar: focus.B.e, brokenAt: 2.5 });
 assert.equal(hover(2.5, null, { phase: 'asked' }), '');
-Object.assign(focus.hud, { brokenPart: mount, brokenAt: 2 });
+Object.assign(focus.hud, { brokenPart: mount, brokenCar: focus.B.e, brokenAt: 2 });
 assert.equal(hover(3.1, null), '');
 // 鼠标指向车后部，真实扣血在车头。命中叉只能在受击格上，不能跟着准星飘走。
 // 镜像绘制以车体局部坐标为准，连击保留最近一串的起点；侧挂和主体分账。
@@ -298,7 +307,8 @@ const plates = [], strokes = [];
 Object.assign(focus, { feel: { tail: 0 }, PADX: 12, alive: c => c.hp > 0,
   g: { save() {}, restore() {}, fillRect(...rect) { plates.push(rect); } } });
 focus.SA.fp = () => ({ w: 1, h: 1 });
-vm.runInContext(section('  function markHit(', '  function battleFx(') +
+focus.isP = car => car === focus.B.p;
+vm.runInContext(section('  function eventCar(', '  function battleFx(') +
   section('  function drawHitParts(', '  function drawVehicle('), focus);
 focus.hitCross = (hit, x, y) => strokes.push([hit.hp, x, y]);
 focus.B.aim = [1010, 480];
@@ -308,7 +318,7 @@ assert(!focus.hud.hits);
 cannon.hp = 40;
 focus.markHit(hit);
 assert(!focus.feel.mark, '准星位置不应伪造命中');
-focus.drawHitParts(5, 7);
+focus.drawHitParts(5, 7, focus.B.e);
 assert.deepStrictEqual(strokes, [[40, 19, 5]]);
 assert(plates[1][2] > plates[2][2]);
 focus.B.t += 0.2;
@@ -324,10 +334,10 @@ assert.equal(hover(3.32, 'side'), '装弹机 19/21');
 hover(3.35, 'body');
 assert.equal(hover(3.6, 'body'), '小型火炮 37/53');
 mount.hp = 0;
-focus.drawHitParts(5, 7);
+focus.drawHitParts(5, 7, focus.B.e);
 assert(!focus.hud.hits.has(mount), '支撑脱落后不能再画余量');
 focus.B.t += 0.8;
-focus.drawHitParts(5, 7);
+focus.drawHitParts(5, 7, focus.B.e);
 assert.equal(focus.hud.hits.size, 0);
 // 我方铲斗在承受反震时只在己方车身显示剩余耐久，不能在敌车或准星上画第二次。
 const bucket = { id: 'bucket', hp: 182, max: 215 };
@@ -335,9 +345,9 @@ focus.SA.isRam = id => id === 'bucket';
 focus.B.p.v = { body: [[bucket]] };
 plates.length = strokes.length = 0;
 focus.markHit({ ...hit, p: true, id: 'bucket', attackerP: null, source: 'recoil' });
-focus.drawHitParts(5, 7);
+focus.drawHitParts(5, 7, focus.B.e);
 assert.equal(plates.length, 0);
-focus.drawHitParts(5, 7, true);
+focus.drawHitParts(5, 7, focus.B.p);
 assert.equal(plates.length, 3);
 assert.equal(strokes.length, 0);
 focus.hud.hits.clear();

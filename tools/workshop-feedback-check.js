@@ -7,12 +7,15 @@ const vm = require('vm');
 const { loadGame } = require('./game-runtime');
 
 /** 重用既有无画面交互宿主，仅在本检查内导出宿主，不改生产接口或已有测试文件。 */
-function workshopRuntime() {
+function workshopRuntime(fresh = false) {
   const file = path.join(__dirname, 'visual-audit-check.js');
   const source = fs.readFileSync(file, 'utf8').replace('module.exports = { run };', 'module.exports = { workshopRuntime };');
   const isolated = { exports: {} };
   vm.runInThisContext('(function(require, module, __dirname) {\n' + source + '\n})', { filename: file })(require, isolated, __dirname);
-  return isolated.exports.workshopRuntime();
+  const host = isolated.exports.workshopRuntime();
+  // 公共宿主已用 reset 保存了普通整车。测试跳过教程时，先清掉本次 VM 的合成档，按首次启动读档。
+  if (fresh) host.context.localStorage.removeItem('steam_arena_save_v3');
+  return host;
 }
 
 /** 同时核对返回值、现金和库存，拒绝出售不能只在界面上隐藏按钮。 */
@@ -146,7 +149,7 @@ function cooling() {
 
 /** 走真实商店行和蓝图指针。只把付款停在确认前，模拟玩家在贷款窗口停留和取消。 */
 function preview(desktop = false, overloaded = false) {
-  const { SA, doc, elements, frames, flushTimers, context } = workshopRuntime();
+  const { SA, doc, elements, frames, flushTimers, context } = workshopRuntime(true);
   const create = doc.createElement;
   doc.createElement = tag => {
     const el = create(tag);
@@ -275,7 +278,7 @@ function preview(desktop = false, overloaded = false) {
 /** 复现寡妇战后拆掉两门小炮试装新炮。退回每一步都应保留实物、顺序和库存，不靠蓝图。 */
 function undoLayout() {
   const { SA } = loadGame(), { S, V } = SA;
-  S.load(); S.skipTutorial();
+  S.load(); assert(S.skipTutorial());
   const d = S.d;
   d.vehicle = V.fromCells('试装', [
     [0, 5, 8, 'cannon_s', 1], [0, 6, 7, 'tank_tall', 1], [0, 6, 8, 'tank_s', 1], [0, 7, 8, 'cannon_s', 1],
@@ -325,9 +328,9 @@ function undoLayout() {
 
 /** 码头首胜后连续更换底盘。换下的履带不能把玩家要接装的第二组四足挤走。 */
 function chassisRows() {
-  const { SA, doc, elements, frames, flushTimers } = workshopRuntime();
+  const { SA, doc, elements, frames, flushTimers } = workshopRuntime(true);
   SA.Guide = { seen: () => true, clear() {}, stepText: () => '' };
-  SA.S.load(); SA.S.skipTutorial();
+  SA.S.load(); assert(SA.S.skipTutorial());
   SA.S.addInv('track', 1, 3); SA.S.addInv('quad', 3, 3);
   SA.Editor.open();
   const v = SA.S.d.vehicle;
@@ -410,7 +413,7 @@ function chassisRows() {
 function blueprintPositions() {
   const { SA } = loadGame();
   const { S, V } = SA;
-  S.load(); S.skipTutorial();
+  S.load(); assert(S.skipTutorial());
   const d = S.d;
   d.vehicle = V.fromCells('原位换装', [
     [0, 6, 6, 'plate', 1], [0, 6, 7, 'plate', 3], [0, 6, 8, 'plate', 2],

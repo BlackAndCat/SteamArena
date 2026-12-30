@@ -241,6 +241,11 @@ async function check() {
   const battleSource = fs.readFileSync(path.join(root, 'js/battle.js'), 'utf8');
   const recording = battleSource.slice(battleSource.indexOf('  function recordHumanBattle(input) {'), battleSource.indexOf('  // ---------- 无画面模拟'));
   vm.runInContext(recording + '\nthis.recordForTest = recordHumanBattle;', en.context);
+  // 本宿主只加载语言包与记录函数。先走试驾分支验证零写入，再按正式战役验证中英标签。
+  SA.S = { previewOnly: true };
+  assert.equal(en.context.recordForTest({ events: {}, metrics: {}, time: 1 }), undefined);
+  assert.equal(en.context.localStorage.getItem('steam_arena_human_battles_v1'), null);
+  SA.S.previewOnly = false;
   const recordId = en.context.recordForTest({ events: {}, metrics: {}, time: 1 });
   assert.ok(recordId);
   assert.equal(SA.HUMAN_BATTLES.feedback(recordId, SA.Config.text('battle_21c3183d825b')), true);

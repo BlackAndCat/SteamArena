@@ -106,7 +106,8 @@ SA.WorkshopCats = (() => {
     function catHitRect(cat) {
       if (!cat.visible || cat.thrown) return null;
       const hx = cat.drawX || cat.x, hy = cat.drawY || cat.y;
-      if (coversWork(hx, hy) && grab?.cat !== cat) return null;
+      // 桌面猫从工具栏旁经过时，透明抓取框也会盖住蓝图按钮边缘。避开控件，已拎起的猫仍能拖动。
+      if (grab?.cat !== cat && (coversWork(hx, hy) || forbiddenAreas.some(r => inRect(hx, hy, r)))) return null;
       let l = hx - SIDE, r = hx + SIDE, tp = hy - HIT_TOP, bt = hy + FOOT;
       if (cat.peeking?.host?.isConnected) {
         const hr = cat.peeking.host.getBoundingClientRect();
@@ -386,7 +387,7 @@ SA.WorkshopCats = (() => {
       } else {
         topSafeY = MIN_Y + 6;
       }
-      for (const el of document.querySelectorAll?.('[data-guide-money], .ed-help, .ed-lic-crest, .home-settings, .arena-tools') || []) {
+      for (const el of document.querySelectorAll?.('[data-guide-money], .ed-help, .ed-lic-crest, .home-settings, .arena-tools, .ed-view, .fire-control-actions') || []) {
         if (el.getClientRects().length) forbiddenAreas.push(el.getBoundingClientRect());
       }
       const protectedSelector = mobile ? '.ed-view,.ed-exits,.ed-drawer-tab,.dock-ctx,.ed-trial-quote,.ed-weapon-bar' :
@@ -469,7 +470,8 @@ SA.WorkshopCats = (() => {
           });
         }
         // 模块清单底部上方边缘探头（如果面板没贴满底部）
-        if (pr.top > topSafeY + 12) {
+        // 收起到屏外的侧栏仍有布局尺寸，不能把它的顶边夹回视口充作探头落点。
+        if (pr.top > topSafeY + 12 && pr.left < innerWidth && pr.right > 0) {
           pushSpot({
             x: clamp(pr.left + pr.width * (0.28 + Math.random() * 0.44), SIDE, innerWidth - SIDE),
             y: pr.top + RADIUS * 0.6,
@@ -640,7 +642,8 @@ SA.WorkshopCats = (() => {
         cat.drawX = cat.x; cat.drawY = cat.y;
         return;
       }
-      const breath = 0.5 + 0.5 * Math.sin(t * 1.85 + cat.seed);
+      // 减少动效时探头的位置也要静止，否则画面和透明命中框仍会跟着呼吸左右摆动。
+      const breath = 0.5 + 0.5 * Math.sin((reduce.matches ? 0 : t) * 1.85 + cat.seed);
       const poke = 0.36 + breath * 0.34; // 0.36 -> 0.70 缓缓探出来再微缩
       let px = cat.x, py = cat.y, angle = 0;
       if (point.side === 'left') {
@@ -680,14 +683,16 @@ SA.WorkshopCats = (() => {
         layout(t);
         for (const cat of cats) {
           const old = cat.target;
-          if (old?.kind === 'peek') {
+          if (resized) {
+            // 切换横竖屏时控件可能已折叠，仍连接着的旧面板也可能移到屏外。
+            // 纸面坐标可以重新投影，其余落点只从新布局中选择。
+            cat.target = old?.region === 'paper' ? project(old) : null;
+            cat.run = null; cat.waypoints = [];
+          } else if (old?.kind === 'peek') {
             if (!old.host?.isConnected) cat.target = null;
           } else if (old?.selector) {
             cat.target = targets.find(point => point.selector === old.selector && point.el === old.el) || old;
-          } else if (resized && old) {
-            cat.target = old.region === 'paper' ? project(old) : null;
           }
-          if (resized) { cat.run = null; cat.waypoints = []; }
         }
       }
       if (grab && !grab.lifted && t - grab.downAt >= 0.16) {
