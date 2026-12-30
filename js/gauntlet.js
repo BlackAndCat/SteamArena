@@ -37,7 +37,7 @@ SA.Gauntlet = (() => {
       const wing = api.bounds(b.wingman);
       api.place(b.wingman, api.bounds(b.p).left - 32 - (wing.right - wing.left) / 2);
     }
-    Object.assign(g, { row, ticket, act: 0, wave: 0, since: 0, limit: config.limit,
+    Object.assign(g, { row, ticket, act: 0, nextPack: 0.55, nextSupply: 13 + api.random() * 5, limit: config.limit,
       start, end: right - 360, progress: 0, front: left, nextFall: 11, warning: 0 });
     if (row.crises.includes('fracture')) {
       g.panels = b.ter.damage.posts.filter(p => ['rotten', 'glass', 'ice'].includes(p.kind)).sort((a, b) => a.x - b.x);
@@ -53,20 +53,69 @@ SA.Gauntlet = (() => {
       g.water.x0 = g.water.x1 = lip.x - 48;
       g.datum = g.water.y;
     }
-    waves(b, api);
+    // 首批等镜头跟到车队再发，避免把建场时的默认画幅当成首帧。
+    g.support = Object.entries(row.support);
+    g.weight = g.support.reduce((sum, pair) => sum + pair[1], 0);
+    g.rank = clamp(row.tier - 1 + Math.max(0, ticket.stars - 1), 0, 5);
+    g.budget = config.horde[0].budget;
   }
 
-  // 波次使用相对幕首的秒数、兵种、数量、来向。空气中的吊舱和扑翼机仍由杂兵模块裁剪净空。
+  // 每张地图沿用自己的主力与支援兵种。高档另有低空和绕后小队，封闭通管与溶洞不从岩顶空降。
+  function reinforcement(g, random) {
+    if (g.rank >= 2 && random() < 0.13 * g.rank) {
+      if (g.row.field !== 'karst' && g.row.field !== 'channel' && random() < 0.6)
+        return random() < 0.55 ? 'gyro_drone' : 'paratroop_pod';
+      return random() < 0.5 ? 'sapper_hound' : 'flank_spider';
+    }
+    let r = random() * g.weight;
+    for (const [kind, weight] of g.support) if ((r -= weight) < 0) return kind;
+  }
+
+  // 只存正在入场的一簇，不排未来波表。车队推进立即提档，停车时先锋和压轴仍会带来下一轮攻势。
+  // 固定步、路程和在场实体决定补位，绝不把帧耗、绘制回调或声音并发计入压力。
   function waves(b, api) {
-    const g = b.gauntlet, list = g.row.waves[g.act], p = api.bounds(b.p);
-    while (g.wave < list.length && b.t - g.since >= list[g.wave][0]) {
-      const [, kind, count = 1, side] = list[g.wave++];
-      const left = side === 'left', pod = kind === 'paratroop_pod';
-      const distance = pod ? 160 : kind === 'supply_cart' ? 165 : left ? 492 : 460;
-      for (let i = 0; i < count; i++) {
-        const dx = distance + i * (kind === 'soldier' ? 33 : 58);
-        api.spawnMob({ kind, spawnSide: side, x: left ? p.left - dx : p.right + dx });
-      }
+    const g = b.gauntlet, random = api.random, stages = config.horde;
+    const phase = Math.max(g.act, g.progress >= stages[2].progress ? 2 : g.progress >= stages[1].progress ? 1 : 0);
+    const stage = stages[phase], rank = g.rank;
+    if (phase !== g.phase) {
+      g.phase = phase;
+      g.nextPack = Math.min(g.nextPack, b.t + 0.55);
+    }
+    if (b.t < g.nextPack) return;
+    // 多辆精英、在飞的雷弹和地雷也占预算。打空前一排以后可在短间隔内再次补满。
+    const load = b.enemies.reduce((n, s) => n + (s.dead ? 0 : 1), 0) + Math.floor((b.mobShots.length + b.mobMines.length) / 6);
+    g.budget = Math.round(stage.budget + rank * (phase || 0.5) + g.progress * 3 - load);
+    if (b.mobs.length >= g.budget) { g.nextPack = b.t + 0.24; return; }
+    if (!g.pack) {
+      const [lo, hi] = stage.pack, count = lo + Math.floor(random() * (hi - lo + 1));
+      const flank = phase && random() < 0.07 + 0.05 * rank;
+      g.pack = { left: count, flank, troop: flank ? 'flank_spider' : random() < 0.6 ? 'soldier' : g.row.troop };
+    }
+    const q = g.pack;
+    let kind = q.troop;
+    if (b.t >= g.nextSupply) kind = 'supply_cart';
+    else if (phase && (q.left === 1 || random() < 0.13 + 0.04 * rank)) kind = reinforcement(g, random);
+    // 首次上冰前先派爬车，避免正面首轮滚桶必在车轮下炸穿必经冰皮。过岸后仍按原池抽桶。
+    if (kind === 'barrel' && g.panels?.[0]?.kind === 'ice' && api.bounds(b.p).left < g.panels.at(-1).x1)
+      kind = 'crawler';
+    // 厚甲与自爆单位是队形中的压力点，不能挤满道路或替代整群步兵。
+    const cap = kind === 'cauldron' || kind === 'mortar_cart' ? 1 :
+      kind === 'barrel' || kind === 'flank_spider' || kind === 'steam_imp' ? 2 + phase : 0;
+    if (cap && b.mobs.filter(m => m.kind === kind).length >= cap) kind = 'soldier';
+    // 前方被整车堵住时把独立补给改由后方送进来，避免整场都藏在压轴车后。
+    const rear = kind === 'supply_cart' ? b.enemies.some(s => !s.dead && s.pivX > b.p.pivX)
+      : q.flank || (kind === 'sapper_hound' || kind === 'flank_spider') && random() < 0.62;
+    // 一侧被涨水或实体封死时再试另一侧。两侧都不通就把名额让给下一小队，避免补给堵住整轮增援。
+    const m = api.spawnMob({ kind, edge: true, spawnSide: rear ? 'left' : 'right' }) ||
+      api.spawnMob({ kind, edge: true, spawnSide: rear ? 'right' : 'left' });
+    if (kind === 'supply_cart') g.nextSupply = b.t + (m ? 12 + random() * 6 : 1.5);
+    if (--q.left) g.nextPack = b.t + 0.07 + random() * (phase === 2 ? 0.14 : 0.29);
+    else {
+      g.pack = null;
+      const [min, max] = stage.gap;
+      // 连续短促的波峰间偶尔拉开半拍。晚期即使喘息也不等前浪清零。
+      const gap = (min + random() * (max - min)) * (random() < 0.24 ? 1.32 : 0.84);
+      g.nextPack = b.t + gap / (g.ticket.difficulty + 0.055 * rank + 0.12 * g.progress);
     }
   }
 
@@ -193,20 +242,20 @@ SA.Gauntlet = (() => {
   // 路程只记到达过的最远点。时间上界保证停车也会遇敌，不提供自动胜利。主车失能和同帧互杀由战斗统一结算。
   function step(b, dt, api) {
     const g = b.gauntlet, cars = g.ticket.vehicles;
-    const front = Math.max(...b.allies.filter(s => !s.dead).map(s => api.bounds(s).right));
+    const front = b.p.pivX;
     g.progress = Math.max(g.progress, clamp((front - g.start) / (g.end - g.start), 0, 1));
     const due = phase => b.t >= phase.latest || b.t >= phase.at && g.progress >= phase.progress;
     if (g.act === 0 && due(config.vanguard)) {
-      g.act = 1; g.since = b.t; g.wave = 0;
+      g.act = 1;
       // 双车签分两幕进场，三车压力签保留整支车队，静场之后同时从两侧夹击。
       if (cars.length === 2) g.arrivals = [{ car: cars[0], boss: false }];
     }
-    if (g.act === 1 && !g.quiet && due(config.final) && !g.arrivals?.length && g.wave === g.row.waves[1].length && b.enemies.every(s => s.dead)) {
-      g.quiet = true; g.clearAt = b.t;
+    if (g.act === 1 && !g.quiet && due(config.final) && !g.arrivals?.length && b.enemies.every(s => s.dead)) {
+      g.quiet = true; g.clearAt = b.t; g.pack = null;
       api.emit('gauntlet', { action: 'quiet', x: b.p.pivX });
     }
     if (g.quiet && b.t - g.clearAt >= config.quiet) {
-      g.act = 2; g.since = b.t; g.wave = 0; g.quiet = false;
+      g.act = 2; g.quiet = false; g.nextPack = b.t;
       api.emit('gauntlet', { action: 'whistle', x: b.p.pivX });
       g.arrivals = [{ car: cars.at(-1), boss: true }];
       if (cars.length === 3) g.arrivals.push({ car: cars[0], flank: true }, { car: cars[1] });
@@ -251,13 +300,16 @@ SA.Gauntlet = (() => {
   // 仅在推进战使用队形构图。阵亡车辆留在路上，不能把后半场的镜头一直钉在先锋残骸上。
   function camera(b, frame) {
     const g = b.gauntlet, p = b.p.pivX;
-    let left = p - 235 - 320 * g.warning, right = p + 515;
+    let left = p - 235 - 320 * g.warning, right = p + 515, last = p;
     for (const s of [...b.allies, ...b.enemies]) if (!s.dead) {
       const box = b.bridge.bounds(s);
+      last = Math.max(last, box.right);
       left = Math.min(left, box.left - 115); right = Math.max(right, box.right + 115);
     }
-    const z = Math.min(frame.width / (right - left), 1.36, frame.zoom);
-    return { center: (left + right) / 2, zoom: z * (g.quiet ? 0.83 : 1) };
+    const zoom = Math.min(frame.width / (right - left), 1.36, frame.zoom) * (g.quiet ? 0.83 : 1);
+    // 接近终点时优先利用车后的空地，给右岸留一小段屏外引道。不能为刷兵裁掉已入场的车辆。
+    const half = frame.width / (2 * zoom);
+    return { center: Math.min((left + right) / 2, Math.max(last + 90, b.bounds.right - 215) - half), zoom };
   }
 
   return { fields, byField, plan, init, step, steer, camera };

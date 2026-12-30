@@ -78,6 +78,8 @@ function exercise(SA, api) {
     const b = start(4, 12, 'tower'), m = b.bridge.spawnMob({ kind: 'cauldron', x: 260 });
     assert(m && Math.abs(m.angle) > 0.02);
     const trace = (u, v, U, V, r = 2) => {
+      // 沿同一底图位置取样，厚唇、腔深和过宽弹丸随本只锅的真实倍率一起变化。
+      u *= m.zoom; v *= m.zoom; U *= m.zoom; V *= m.zoom; r *= m.zoom;
       const c = Math.cos(m.angle), s = Math.sin(m.angle);
       return b.mobSystem.trace(m.x + u * c - v * s, m.y + u * s + v * c,
         m.x + U * c - V * s, m.y + U * s + V * c, r)?.result;

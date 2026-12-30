@@ -86,7 +86,17 @@ SA.TerrainTransit = (() => {
   }
 
   // 手提信号灯挂在车厢边缘。汽笛预告后同一列车的红玻璃依次亮灭，过门才熄灯。
+  const lights = [];
   function lantern(a, x, y, lit) {
+    const i = lit ? 1 : 0;
+    if (!lights[i]) {
+      const c = lights[i] = document.createElement('canvas');
+      c.width = 115; c.height = 103;
+      lampGlass(pen(c.getContext('2d')), 57, 51, lit);
+    }
+    a.g.drawImage(lights[i], round(x) - 57, round(y) - 51);
+  }
+  function lampGlass(a, x, y, lit) {
     a.box(x - 13, y - 22, 26, 46, steel[0]); a.plate(x - 17, y - 27, 34, 10, brass);
     a.oval(x, y, 15, 15, brass[1]); a.oval(x, y, 12, 12, lit ? '#e63016' : '#622229');
     if (lit) {
@@ -94,72 +104,136 @@ SA.TerrainTransit = (() => {
       a.oval(x - 2, y - 3, 7, 6, '#ffdea2');
     }
   }
+  // 八辐车轮每转 45 度重复一次。只烘这一段的 64 帧，轮缘误差小于三分之一像素。
+  const wheels = [];
+  function wheelFrame(angle) {
+    const i = round(angle * 256 / PI) & 63;
+    if (!wheels[i]) {
+      const c = wheels[i] = document.createElement('canvas');
+      c.width = c.height = 95;
+      const p = pen(c.getContext('2d'));
+      p.wheel(47, 47, 47, i * PI / 256, wine);
+      p.oval(47, 47, 15, 15, steel[2]);
+    }
+    return wheels[i];
+  }
+
   // 车底转向架和连杆。两节机车的曲柄要跟车轮同相，不以摄像机的速度或当前帧率作基准。
   function bogie(a, x, y, t) {
     const angle = t * 923 / 45;
     a.plate(x - 106, y - 66, 212, 26, green);
-    for (const u of [x - 55, x + 55]) {
-      a.wheel(u, y, 47, angle, wine); a.oval(u, y, 15, 15, steel[2]);
-    }
+    const wheel = wheelFrame(angle);
+    for (const u of [x - 55, x + 55]) a.g.drawImage(wheel, round(u) - 47, round(y) - 47);
     const cx = x + 26 * cos(angle), cy = y + 26 * sin(angle);
     a.beam(cx - 60, cy, cx + 60, cy, 11, steel);
     for (const u of [cx - 55, cx + 55]) a.bolt(u, cy);
   }
   // 煤斗的两端枕在活动车钩旁。端板内各留六列随支点颠簸，斗心的块煤与耐磨斜板只烘一次。
-  const bunkerFaces = new WeakMap();
-  function coalFace(a, ter, joint, x0, x1, y) {
-    const left = x0 + 6, right = x1 - 6, top = round(y);
+  function bunkerEnds(a, ter, x0, x1) {
     for (let i = 0; i < 6; i++) for (const x of [x0 + i, x1 - 1 - i]) {
       const h = ter.at(x);
       a.box(x, h, 1, 18, wine[1]); a.box(x, h, 1, 3, '#ab7758');
     }
-    let c = bunkerFaces.get(joint);
-    if (!c) {
-      c = document.createElement('canvas'); c.width = right - left; c.height = 96;
-      const g = c.getContext('2d'), { box } = pen(g);
-      g.translate(-left, -top);
-      // 先铺深色衬底。斜板上的旧铜色卷边只到松煤边界，落脚面不额外垫高。
-      for (let x = left; x < right; x++) {
-        const h = round(ter.at(x)), coal = ter.materialAt(x) === 'coal';
-        box(x, h, 1, top + 96 - h, '#171822');
-        if (!coal) {
-          box(x, h, 1, 11, '#382b31'); box(x, h, 1, 6, '#734438'); box(x, h, 1, 2, '#d89c67');
-        }
+  }
+  function coalFace({ box }, ter, x0, x1, y) {
+    const left = x0 + 6, right = x1 - 6, top = round(y);
+    // 先铺深色衬底。斜板上的旧铜色卷边只到松煤边界，落脚面不额外垫高。
+    for (let x = left; x < right; x++) {
+      const h = round(ter.at(x)), coal = ter.materialAt(x) === 'coal';
+      box(x, h, 1, top + 96 - h, '#171822');
+      if (!coal) {
+        box(x, h, 1, 11, '#382b31'); box(x, h, 1, 6, '#734438'); box(x, h, 1, 2, '#d89c67');
       }
-      // 各层断口错开，保留暗缝。块煤顶点按各列胎面下移两像素，避免碎块突出走面。
-      let seed = left | 0;
-      const pick = n => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 15) % n;
-      const dark = ['#23232f', '#292c3d', '#3b3c50', '#2b3042'];
-      for (const row of [19, 9, 1]) {
-        for (let x = left; x < right;) {
-          const w = 6 + pick(16), h = 5 + pick(8), turn = 1 + pick(w - 2), tilt = pick(5);
-          const cap = round(ter.at(x + w / 2)) + row + pick(6), shade = dark[pick(dark.length)];
-          const glint = row === 1 && pick(3) === 0 ? '#99909d' : '#60677a';
-          if (ter.materialAt(x + w / 2) !== 'coal') { x += w; continue; }
-          for (let j = 0; j < w && x + j < right; j++) {
-            const bevel = j < turn ? (turn - j) * (0.12 + tilt * 0.12) : (j - turn) * (0.65 - tilt * 0.11);
-            const v = Math.max(cap + round(bevel), round(ter.at(x + j)) + 2);
-            const depth = cap + h + Math.min(j, w - j, 3) - v;
-            if (depth < 2) continue;
-            box(x + j, v, 1, depth, shade);
-            if (j <= turn && row < 19 && j + 6 >= turn) box(x + j, v, 1, 1, glint);
-          }
-          x += w + pick(3);
-        }
-      }
-      // 被轮足碾过的细煤亮边沿整段坡连续，深处只见错落断口。
-      for (let x = left; x < right; x++) if (ter.materialAt(x) === 'coal') {
-        const h = round(ter.at(x));
-        box(x, h, 1, 2, '#888493'); box(x, h + 2, 1, 1 + pick(2), '#47485b');
-      }
-      bunkerFaces.set(joint, c);
     }
-    a.g.drawImage(c, left, top);
+    // 各层断口错开，保留暗缝。块煤顶点按各列胎面下移两像素，避免碎块突出走面。
+    let seed = left | 0;
+    const pick = n => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 15) % n;
+    const dark = ['#23232f', '#292c3d', '#3b3c50', '#2b3042'];
+    for (const row of [19, 9, 1]) {
+      for (let x = left; x < right;) {
+        const w = 6 + pick(16), h = 5 + pick(8), turn = 1 + pick(w - 2), tilt = pick(5);
+        const cap = round(ter.at(x + w / 2)) + row + pick(6), shade = dark[pick(dark.length)];
+        const glint = row === 1 && pick(3) === 0 ? '#99909d' : '#60677a';
+        if (ter.materialAt(x + w / 2) !== 'coal') { x += w; continue; }
+        for (let j = 0; j < w && x + j < right; j++) {
+          const bevel = j < turn ? (turn - j) * (0.12 + tilt * 0.12) : (j - turn) * (0.65 - tilt * 0.11);
+          const v = Math.max(cap + round(bevel), round(ter.at(x + j)) + 2);
+          const depth = cap + h + Math.min(j, w - j, 3) - v;
+          if (depth < 2) continue;
+          box(x + j, v, 1, depth, shade);
+          if (j <= turn && row < 19 && j + 6 >= turn) box(x + j, v, 1, 1, glint);
+        }
+        x += w + pick(3);
+      }
+    }
+    // 被轮足碾过的细煤亮边沿整段坡连续，深处只见错落断口。
+    for (let x = left; x < right; x++) if (ter.materialAt(x) === 'coal') {
+      const h = round(ter.at(x));
+      box(x, h, 1, 2, '#888493'); box(x, h + 2, 1, 1 + pick(2), '#47485b');
+    }
+  }
+
+  // 车钩、煤斗端沿、排汽与轮组仍在当帧绘制。每场只保存七块固定车厢，场地释放时一起回收。
+  const carriages = new WeakMap();
+  function carriage(ter, i, x0, x1, y, coal, boiler) {
+    if (!carriages.has(ter)) carriages.set(ter, []);
+    const frames = carriages.get(ter);
+    if (frames[i]) return frames[i];
+    const c = frames[i] = document.createElement('canvas');
+    const w = x1 - x0, palette = coal ? wine : boiler ? steel : green;
+    c.width = Math.ceil(w) + 20; c.height = 172;
+    const p = pen(c.getContext('2d')), { box, beam, oval, plate, bolt } = p;
+    p.g.translate(10 - round(x0), -round(y));
+    plate(x0, y + 87, w, 83, palette); plate(x0 - 8, y + 148, w + 16, 23, steel);
+    for (let x = x0 + 9; x < x1 - 36; x += 59) {
+      box(x, y + 100, 33, 37, palette[1]); box(x + 3, y + 103, 27, 28, palette[2]);
+      if (!coal) for (let j = 0; j < 3; j++) box(x + 8, y + 108 + j * 7, 17, 3, brass[j === 0 ? 3 : 2]);
+    }
+    if (boiler) {
+      for (let j = 0; j < 121; j++) box(x0, y + j, w, 1, green[1 + round(2 * sin(j * PI / 121))]);
+      for (let x = x0 + 11; x < x1; x += 85) beam(x, y + 6, x, y + 119, 16, steel);
+      for (const v of [58, 81]) beam(x0, y + v, x1, y + v, 13, brass);
+      for (const z of ter.works.climate.zones) {
+        const u = z.x;
+        plate(z.x0, y, z.x1 - z.x0, 40, rust);
+        for (let j = -2; j <= 2; j++) {
+          box(u + j * 12 - 4, y + 3, 8, 28, '#43191a');
+          box(u + j * 12 - 3, y + 1, 6, 24, '#fa6427'); box(u + j * 12 - 3, y, 6, 8, '#ffe093');
+        }
+      }
+    } else if (coal) {
+      coalFace(p, ter, x0, x1, y);
+      for (let x = x0 + 26; x < x1; x += 83) beam(x, y + 93, x + 9, y + 143, 11, steel);
+      for (const [x, d] of [[x0, 1], [x1, -1]]) {
+        for (let j = 0; j < 95; j++) box(x + d * j, y + 19 + 0.73 * j, 1, 75 - 0.73 * j, wine[1]);
+        beam(x, y + 16, x + d * 99, y + 90, 14, wine);
+        for (let j = 0; j < 5; j++) bolt(x + d * (j * 20 + 9), y + 23 + j * 15, steel);
+      }
+    } else {
+      plate(x0, y + 4, w, 94, palette);
+      for (let x = x0 + 17; x < x1 - 44; x += 71) {
+        plate(x, y + 29, 52, 49, steel); oval(x + 26, y + 53, 15, 15, brass[3]);
+        oval(x + 26, y + 53, 11, 11, green[0]); box(x + 18, y + 50, 16, 4, '#ffb54e');
+      }
+    }
+    return c;
+  }
+
+  // 链环只烘形状，中心仍按车钩的连续高度逐环定位。
+  let link;
+  function chainLink() {
+    if (!link) {
+      link = document.createElement('canvas');
+      link.width = 15; link.height = 11;
+      const p = pen(link.getContext('2d'));
+      p.oval(7, 5, 7, 5, steel[4]); p.oval(7, 5, 4, 3, steel[0]);
+    }
+    return link;
   }
 
   // 七段车身由钩位分开，低斗的煤面、端斜板和上方车轮共同读取连续的实际轮廓。
   function rollingStock(a, ter, cam, t, front) {
-    const { box, rod, beam, oval, plate, bolt } = a, m = ter.works.motion, { deck: y, joints } = m;
+    const { box, rod, beam, plate, bolt } = a, m = ter.works.motion, { deck: y, joints } = m;
     const l = Math.floor(cam.x - 85), r = Math.ceil(cam.x + cam.w + 85), bottom = cam.y + cam.h;
     const flash = m.warn && t % 0.54 < 0.33;
     if (!front) {
@@ -180,45 +254,15 @@ SA.TerrainTransit = (() => {
       for (let i = 0; i <= joints.length; i++) {
         const x0 = i ? joints[i - 1].x + 28 : ter.bounds.left - 240, x1 = i === joints.length ? ter.bounds.right + 240 : joints[i].x - 28;
         if (x1 < l || x0 > r) continue;
-        const coal = i === 2 || i === 4, boiler = i === 3, palette = coal ? wine : boiler ? steel : green;
+        const coal = i === 2 || i === 4, boiler = i === 3;
         const w = x1 - x0;
         if (bottom > y + 155) {
           if (w < 424) bogie(a, (x0 + x1) / 2, y + 217, t);
           else for (const x of [x0 + 109, x1 - 109]) bogie(a, x, y + 217, t);
         }
-        plate(x0, y + 87, w, 83, palette); plate(x0 - 8, y + 148, w + 16, 23, steel);
-        for (let x = x0 + 9; x < x1 - 36; x += 59) {
-          box(x, y + 100, 33, 37, palette[1]); box(x + 3, y + 103, 27, 28, palette[2]);
-          if (!coal) for (let j = 0; j < 3; j++) box(x + 8, y + 108 + j * 7, 17, 3, brass[j === 0 ? 3 : 2]);
-        }
-        if (boiler) {
-          for (let j = 0; j < 121; j++) box(x0, y + j, w, 1, green[1 + round(2 * sin(j * PI / 121))]);
-          for (let x = x0 + 11; x < x1; x += 85) beam(x, y + 6, x, y + 119, 16, steel);
-          for (const v of [58, 81]) beam(x0, y + v, x1, y + v, 13, brass);
-          for (const z of ter.works.climate.zones) {
-            const u = z.x;
-            plate(z.x0, y, z.x1 - z.x0, 40, rust);
-            for (let j = -2; j <= 2; j++) {
-              box(u + j * 12 - 4, y + 3, 8, 28, '#43191a');
-              box(u + j * 12 - 3, y + 1, 6, 24, '#fa6427'); box(u + j * 12 - 3, y, 6, 8, '#ffe093');
-            }
-            plume(a, u, y, t + u, 62, 17, -64, '#fff2c4');
-          }
-        } else if (coal) {
-          coalFace(a, ter, joints[i - 1], x0, x1, y);
-          for (let x = x0 + 26; x < x1; x += 83) beam(x, y + 93, x + 9, y + 143, 11, steel);
-          for (const [x, d] of [[x0, 1], [x1, -1]]) {
-            for (let j = 0; j < 95; j++) box(x + d * j, y + 19 + 0.73 * j, 1, 75 - 0.73 * j, wine[1]);
-            beam(x, y + 16, x + d * 99, y + 90, 14, wine);
-            for (let j = 0; j < 5; j++) bolt(x + d * (j * 20 + 9), y + 23 + j * 15, steel);
-          }
-        } else {
-          plate(x0, y + 4, w, 94, palette);
-          for (let x = x0 + 17; x < x1 - 44; x += 71) {
-            plate(x, y + 29, 52, 49, steel); oval(x + 26, y + 53, 15, 15, brass[3]);
-            oval(x + 26, y + 53, 11, 11, green[0]); box(x + 18, y + 50, 16, 4, '#ffb54e');
-          }
-        }
+        if (coal) bunkerEnds(a, ter, x0, x1);
+        a.g.drawImage(carriage(ter, i, x0, x1, y, coal, boiler), round(x0) - 10, round(y));
+        if (boiler) for (const { x } of ter.works.climate.zones) plume(a, x, y, t + x, 62, 17, -64, '#fff2c4');
         if (!coal) { box(x0, y, w, 4, '#f5d393'); box(x0, y + 6, w, 8, brass[2]); }
         for (const x of [x0, x1]) plate(x - 6, y + 3, 13, 154, steel);
       }
@@ -230,7 +274,7 @@ SA.TerrainTransit = (() => {
           beam(x + d * 34, y + 7, x, h + 7, 15, brass);
           for (let j = 0; j < 5; j++) {
             const u = x + d * j * 8, v = h + 75 - j * j * 2 + (y - h) * j / 4;
-            oval(u, v, 7, 5, steel[4]); oval(u, v, 4, 3, steel[0]);
+            a.g.drawImage(chainLink(), round(u) - 7, round(v) - 5);
           }
         }
         bolt(x, h + 7);

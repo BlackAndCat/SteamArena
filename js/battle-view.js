@@ -671,7 +671,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
       // 普通战斗复用世界镜头的衰减震动。重击试验的峰值画布只在专用试驾中存在。
       if (collapse) B.shake = Math.max(B.shake, board ? 2 : 8);
-    } else if (type === 'impact' && !d.car && effectsOn() && !B.trial?.originalView) {
+    } else if (type === 'impact' && !d.car && !d.mobHit && effectsOn() && !B.trial?.originalView) {
       if (d.debris === 'bedrock') {
         for (let i = 0; i < 7; i++) vpart('spark', d.x, d.y, vr(-155, 155), vr(-184, -45), vr(0.09, 0.29), '#ffe893');
         return;
@@ -1498,7 +1498,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
     }
     if (type === 'mob' && effectsOn()) {
-      SA.GauntletView.event(data, vpart, B);
+      SA.GauntletView.event(data, vpart, B, feel, jolt);
       if (data.action === 'hit') B.shake = Math.max(B.shake, data.deflect ? 1.9 : 0.65);
     }
     if (RV && RV.event(type, data)) return;
@@ -3019,7 +3019,8 @@ SA.BattleView.create = function createBattleView(api) {
       const depth = s === B.p ? 0 : side === 'p' ? 6 + index * 3 : -4 - index * 3;
       const heldCar = s === B.e ? held : null;
       const cvs = SA.SPR.renderVehicle(heldCar ? heldCar.v : s.v, opts(s, `${side}${index}`, {
-        bucket: s.frame?.bucket, distant: cam.z <= 0.5,
+        // 五车混战拉远后复用双像素悬挂帧，避免坡面履带挤掉整队的炮组缓存。
+        bucket: s.frame?.bucket, distant: cam.z <= 0.5 || (B.gauntlet && cars.length >= 5 && cam.z < 1),
         motion: motionOf(s),
         hideCrew: side === 'e' && opponentLeaving(sur),
         dimSide: !!(B.trial?.arenaShow && aimT && s.occS[aimT.hitR]?.[aimT.hitC]),
@@ -3357,7 +3358,10 @@ SA.BattleView.create = function createBattleView(api) {
         const down = p.y >= groundAt(p.x) - 1, fw = down ? 5 : 1 + Math.round(5 * Math.abs(Math.cos(p.spin * p.life))), fh = 2;
         if (p.col?.piece) {
           const piece = SA.MobArt.piece(p.col.piece, down ? 0 : Math.floor((p.max - p.life) * p.spin));
-          g.globalAlpha = Math.min(1, k * 3); putArt(piece, p.x, p.y - (down ? 2 : 0)); g.globalAlpha = 1;
+          const size = Math.round(8 * (p.col.zoom ?? 1));
+          g.globalAlpha = Math.min(1, k * 3);
+          g.drawImage(piece.c, Math.round(p.x - size / 2), Math.round(p.y - size / 2 - (down ? 2 : 0)), size, size);
+          g.globalAlpha = 1;
           continue;
         }
         if (p.col?.tile) {

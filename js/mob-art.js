@@ -25,7 +25,7 @@ SA.MobArt = (() => {
   const art = new Map();
   const cached = (k, make) => { if (!art.has(k)) art.set(k, make()); return art.get(k); };
   // ---------- 小机械（docs/expedition-plan.md §12）：拾荒爬车 · 滚桶炸弹 · 发条步兵 · 步哨炮车 ----------
-  // 都朝左画（迎着往右开的玩家），世界像素 1:1；mob(kind, frame) 返回 { c, ax, ay }（落地点 = 底边中点），按帧缓存
+  // 都朝左画（迎着往右开的玩家），原画按像素绘制，世界倍率交给战场画笔；mob(kind, frame) 返回 { c, ax, ay }（落地点 = 底边中点），按帧缓存
   const TIN = ['#2a2d33', '#454a52', '#6a707a', '#9aa1aa', '#c8ced4'];   // 镀锡铁皮（发条兵的脸、肚子）
   const COAT = ['#3a1712', '#5e241a', '#7e3424', '#9c4a34'];            // 褪色的红军装
   function crawler(f) {
@@ -176,6 +176,7 @@ SA.MobArt = (() => {
     q.box(2, 15, 58, 5, IR); q.box(6, 30, 50, 5, IR);
     for (const y of [16, 31]) for (let x = y === 16 ? 6 : 10; x < 61 - (y === 16 ? 3 : 8); x += 9) q.R(x, y, 2, 2, BR[2]);
     q.box(0, 5, 62, 7, BR); q.R(5, 3, 52, 5, ink[0]); q.R(6, 7, 50, 2, ember[1]);
+    q.R(6, 2, 50, 1, BR[3]); q.R(6, 9, 50, 1, BR[3]);
     for (const x of [0, 56]) q.box(x, 0, 6, 9, BR);
     for (let i = 0; i < 9; i++) {
       const x = 7 + i * 5, h = (i * 3 + f) % 4;
@@ -244,7 +245,13 @@ SA.MobArt = (() => {
     cauldron: { draw: cauldron, frames: 4 }, gyro_drone: { draw: drone, frames: 4 },
     paratroop_pod: { draw: pod, frames: 4 }, sapper_hound: { draw: hound, frames: 4 } };
 
-  const mob = (kind, frame = 0) => { const m = MOBS[kind]; return m ? cached(`mob:${kind}:${frame % m.frames}`, () => m.draw(frame % m.frames)) : null; };
+  // 每种只存有限个基准帧。体型与镜头都只在合成时缩放，重复取帧不分配键或画布。
+  function mob(kind, frame = 0) {
+    const m = MOBS[kind];
+    if (!m) return null;
+    const i = Math.abs(Math.trunc(frame)) % m.frames;
+    return (m.images ??= [])[i] ??= m.draw(i);
+  }
   // 散架的碎件（翻滚：按 90° 转四个朝向，像素画不旋转）；scrap = 飞上车的金属片
   const PIECES = {
     gear: (q) => q.disc(3.5, 3.5, 3.4, (u, v) => { const d = Math.hypot(u, v), a = Math.atan2(v, u); return d < 0.3 ? null : d > 0.75 && Math.cos(a * 6) < 0 ? null : u + v < 0 ? BR[3] : BR[1]; }),

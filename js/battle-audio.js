@@ -825,9 +825,19 @@ SA.BattleAudio = (() => {
           if (d.action === 'mine' || d.action === 'death' && (d.critical || d.kind === 'barrel' || d.kind === 'flank_spider'))
             snd('boom', d.x, d.critical ? 0.94 : 0.55, 0.125, d.critical ? 0.77 : 1.13);
           if (d.action === 'death' || d.action === 'crash') {
-            snd('crush.machine', d.x, d.cause === 'crush' ? 0.68 : 0.45, 0.092);
+            // 密集碾压压低机件声的音高和高频，每个短窗最多一组重击，铁皮余响再隔一次。
+            if (d.cause === 'crush') {
+              const now = B().t;
+              st.crushRun = now < st.crushTail ? Math.min(4, st.crushRun + 1) : 1;
+              st.crushTail = now + 0.38;
+              const pitch = 1.02 - st.crushRun * 0.055 - ((d.sizeScale || 1) - 1) * 0.26;
+              snd('crush.machine', d.x, 0.66, 0.115, pitch, 4100);
+              snd('crush.plate', d.x, 0.47, 0.24, pitch * 0.94, 3200);
+            } else {
+              snd('crush.machine', d.x, 0.43, 0.115);
+              if (d.critical) snd('crush.plate', d.x, 0.6, 0.2);
+            }
             if (d.kind === 'supply_cart') snd('steam.hiss', d.x, 0.61, 0.18, 0.78);
-            else if (d.critical || d.cause === 'crush') snd('crush.plate', d.x, 0.6, 0.16);
           }
           break;
         }

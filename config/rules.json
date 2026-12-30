@@ -1662,114 +1662,71 @@
       "quiet": 5,
       "limit": 125,
       "pressure": [{ "prize": 1.5, "repair": 60 }, { "prize": 2, "repair": 90 }, { "prize": 2.5, "repair": 120 }],
+      "horde": [
+        { "progress": 0, "budget": 6, "pack": [2, 3], "gap": [3.4, 5.8] },
+        { "progress": 0.3, "budget": 15, "pack": [4, 7], "gap": [1.9, 3.1] },
+        { "progress": 0.7, "budget": 26, "pack": [5, 9], "gap": [0.65, 1.45] }
+      ],
       "fields": [
         {
           "field": "parade", "after": 7, "mainAfter": 10, "tier": 1, "difficulty": 0.77, "prize": 190,
           "crises": [], "vanguard": 5, "final": 20, "escort": "soldier",
-          "waves": [
-            [[0,"soldier",4], [5,"sentry"], [10,"cauldron"], [15,"paratroop_pod"], [19,"supply_cart"]],
-            [[1,"soldier",3], [6,"flank_spider",1,"left"], [10,"supply_cart"], [15,"sentry"], [19,"paratroop_pod"], [24,"soldier",3]],
-            [[2,"soldier",3], [8,"supply_cart"], [15,"paratroop_pod"]]
-          ]
+          "troop": "soldier", "support": {"sentry": 4, "cauldron": 2, "paratroop_pod": 3, "flank_spider": 1}
         },
         {
           "field": "floe", "after": 10, "mainAfter": 16, "tier": 1, "difficulty": 0.8, "prize": 240,
           "crises": ["fracture"], "vanguard": 7, "final": 8, "escort": "crawler",
-          "waves": [
-            [[0,"crawler",2], [2,"barrel"], [8,"soldier",2,"left"], [15,"gyro_drone"], [19,"supply_cart"]],
-            [[1,"barrel",2], [6,"crawler",1,"left"], [10,"supply_cart"], [15,"gyro_drone"], [19,"barrel"], [24,"crawler",2]],
-            [[2,"barrel"], [8,"supply_cart"], [15,"gyro_drone"]]
-          ]
+          "troop": "crawler", "support": {"barrel": 5, "gyro_drone": 3, "crawler": 2}
         },
         {
           "field": "tower", "after": 11, "tier": 1, "difficulty": 0.83, "prize": 260,
           "crises": ["barrage"], "vanguard": 5, "final": 15, "escort": "barrel",
-          "waves": [
-            [[0,"barrel",2], [5,"soldier",2], [10,"sentry"], [15,"cauldron"], [19,"supply_cart"]],
-            [[1,"flank_spider",1,"left"], [6,"barrel",2], [10,"supply_cart"], [15,"sentry"], [19,"flank_spider",1,"left"], [24,"barrel"]],
-            [[2,"soldier",2], [8,"supply_cart"], [15,"flank_spider",1,"left"]]
-          ]
+          "troop": "barrel", "support": {"flank_spider": 3, "sentry": 3, "cauldron": 2, "barrel": 2}
         },
         {
           "field": "clock", "after": 13, "tier": 2, "difficulty": 0.85, "prize": 280,
           "crises": [], "vanguard": 7, "final": 24, "escort": "soldier",
-          "waves": [
-            [[0,"soldier",4], [5,"sentry"], [10,"cauldron"], [15,"paratroop_pod",1,"left"], [19,"supply_cart"]],
-            [[1,"soldier",3], [6,"paratroop_pod"], [10,"supply_cart"], [15,"cauldron"], [19,"soldier",3], [24,"paratroop_pod",1,"left"]],
-            [[2,"supply_cart"], [8,"paratroop_pod"], [15,"sentry"]]
-          ]
+          "troop": "soldier", "support": {"paratroop_pod": 4, "sentry": 2, "cauldron": 3, "steam_imp": 1}
         },
         {
           "field": "crystal", "after": 15, "tier": 2, "difficulty": 0.87, "prize": 315,
           "crises": ["fracture","barrage"], "vanguard": 5, "final": 12, "escort": "paratroop_pod",
-          "waves": [
-            [[0,"mortar_cart"], [5,"soldier",3], [10,"gyro_drone"], [15,"crawler"], [19,"supply_cart"]],
-            [[1,"gyro_drone"], [8,"mortar_cart"], [15,"supply_cart"], [22,"flank_spider",1,"left"], [29,"soldier",2], [36,"gyro_drone"]],
-            [[2,"mortar_cart"], [8,"supply_cart"], [15,"gyro_drone"]]
-          ]
+          "troop": "crawler", "support": {"mortar_cart": 4, "gyro_drone": 4, "flank_spider": 2}
         },
         {
           "field": "channel", "after": 16, "mainAfter": 22, "tier": 2, "difficulty": 0.9, "prize": 350,
           "crises": ["flood"], "vanguard": 8, "final": 20, "escort": "crawler",
-          "waves": [
-            [[0,"crawler",2], [5,"steam_imp"], [10,"sapper_hound",1,"left"], [15,"soldier",2], [19,"supply_cart"]],
-            [[1,"steam_imp",2], [6,"crawler",1,"left"], [10,"supply_cart"], [15,"sapper_hound",1,"left"], [19,"steam_imp"], [24,"crawler",2]],
-            [[2,"supply_cart"], [8,"steam_imp"], [15,"sapper_hound",1,"left"]]
-          ]
+          "troop": "crawler", "support": {"steam_imp": 5, "sapper_hound": 3, "sentry": 2}
         },
         {
           "field": "express", "after": 18, "mainAfter": 28, "tier": 3, "difficulty": 0.92, "prize": 400,
           "crises": ["smoke"], "vanguard": 5, "final": 21, "escort": "soldier",
-          "waves": [
-            [[0,"soldier",3], [5,"steam_imp"], [10,"barrel",2], [15,"gyro_drone"], [19,"supply_cart"]],
-            [[1,"paratroop_pod",1,"left"], [6,"steam_imp",2], [10,"supply_cart"], [15,"gyro_drone"], [19,"barrel"], [24,"soldier",3]],
-            [[2,"paratroop_pod",1,"left"], [8,"supply_cart"], [15,"steam_imp"]]
-          ]
+          "troop": "steam_imp", "support": {"barrel": 3, "paratroop_pod": 3, "gyro_drone": 3, "steam_imp": 2}
         },
         {
           "field": "pumphouse", "after": 20, "tier": 3, "difficulty": 0.95, "prize": 450,
           "crises": ["flood"], "vanguard": 5, "final": 26, "escort": "crawler",
-          "waves": [
-            [[0,"crawler",2], [5,"mortar_cart"], [10,"soldier",3], [15,"crawler",1,"left"], [19,"supply_cart"]],
-            [[1,"mortar_cart"], [6,"crawler",2], [10,"supply_cart"], [15,"paratroop_pod",1,"left"], [19,"mortar_cart"], [24,"barrel"]],
-            [[2,"crawler",2], [8,"supply_cart"], [15,"mortar_cart"]]
-          ]
+          "troop": "crawler", "support": {"mortar_cart": 4, "barrel": 3, "paratroop_pod": 2, "cauldron": 1}
         },
         {
           "field": "pithead", "after": 22, "tier": 3, "difficulty": 0.97, "prize": 510,
           "crises": ["fracture"], "vanguard": 5, "final": 17, "escort": "soldier",
-          "waves": [
-            [[0,"steam_imp",2], [5,"barrel"], [10,"supply_cart"], [15,"soldier",3], [19,"crawler"]],
-            [[1,"barrel",2], [6,"steam_imp",1,"left"], [10,"supply_cart"], [15,"soldier",2], [19,"barrel"], [24,"steam_imp"]],
-            [[2,"supply_cart"], [8,"cauldron"], [15,"steam_imp"]]
-          ]
+          "troop": "steam_imp", "support": {"cauldron": 3, "barrel": 4, "crawler": 2, "mortar_cart": 2, "gyro_drone": 2}
         },
         {
           "field": "karst", "after": 24, "tier": 4, "difficulty": 1, "prize": 580,
           "crises": ["barrage"], "vanguard": 13, "final": 15, "escort": "flank_spider",
-          "waves": [
-            [[0,"sapper_hound"], [5,"flank_spider",1,"left"], [10,"mortar_cart"], [15,"soldier",3], [19,"supply_cart"]],
-            [[1,"flank_spider",1,"left"], [6,"sapper_hound"], [10,"supply_cart"], [15,"mortar_cart"], [19,"flank_spider"], [24,"sapper_hound",1,"left"]],
-            [[2,"mortar_cart"], [8,"supply_cart"], [15,"flank_spider",1,"left"]]
-          ]
+          "troop": "flank_spider", "support": {"sapper_hound": 4, "mortar_cart": 4, "flank_spider": 3}
         },
         {
           "field": "retort", "after": 26, "tier": 4, "difficulty": 1.02, "prize": 650,
           "crises": ["smoke"], "vanguard": 5, "final": 30, "escort": "steam_imp",
-          "waves": [
-            [[0,"steam_imp"], [5,"sentry"], [10,"paratroop_pod"], [15,"barrel"], [19,"supply_cart"]],
-            [[1,"steam_imp",2], [6,"paratroop_pod",1,"left"], [10,"supply_cart"], [15,"sentry"], [19,"steam_imp",1,"left"], [24,"sapper_hound"]],
-            [[2,"supply_cart"], [8,"paratroop_pod"], [15,"steam_imp"]]
-          ]
+          "troop": "steam_imp", "support": {"sentry": 4, "barrel": 3, "paratroop_pod": 4, "sapper_hound": 2}
         },
         {
           "field": "dover", "after": 28, "tier": 4, "difficulty": 1.05, "prize": 750,
           "crises": ["flood","barrage"], "vanguard": 8, "final": 22, "escort": "flank_spider",
-          "waves": [
-            [[0,"soldier",4], [5,"sentry"], [10,"barrel",2], [15,"gyro_drone"], [19,"supply_cart"]],
-            [[1,"flank_spider",1,"left"], [6,"cauldron"], [10,"supply_cart"], [15,"paratroop_pod",1,"left"], [19,"sapper_hound"], [24,"mortar_cart"]],
-            [[2,"crawler",2], [8,"supply_cart"], [15,"steam_imp",2]]
-          ]
+          "troop": "crawler", "support": {"barrel": 3, "sentry": 2, "steam_imp": 3, "cauldron": 2, "mortar_cart": 2, "gyro_drone": 3, "paratroop_pod": 3, "sapper_hound": 2, "flank_spider": 2}
         }
       ]
     },

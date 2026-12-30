@@ -44,6 +44,7 @@ SA.GauntletView = (() => {
   // 运动相位只由出生时间、速度和真实击发时刻给出。向右追车的单位绕锚点镜像，炮口与落地点一起反向。
   function back(g, b, t, groundAt) {
     g.save();
+    g.imageSmoothingEnabled = false;
     if (b.gauntlet) smoke(g, b, t, groundAt);
     for (const p of b.mobMines) {
       if (!visible(b.cam, p.x, 16)) continue;
@@ -59,15 +60,17 @@ SA.GauntletView = (() => {
       if (m.dead || !visible(b.cam, m.x, m.w)) continue;
       const x = Math.round(m.x), y = Math.round(m.y), floor = m.airborne ? Math.round(groundAt(x)) : y;
       const elapsed = t - m.fired, moving = Math.abs(m.vx) > 2;
-      const phase = Math.floor((t - m.born) * 10);
+      const phase = Math.floor((t - m.born) * (moving ? 7 + Math.min(10, Math.abs(m.vx) / 14) : 10));
       const frame = m.kind === 'sentry' || m.kind === 'mortar_cart' ? elapsed < 0.1 ? 1 : elapsed < 0.21 ? 2 : 0
         : m.falling ? 2 : moving || m.airborne || m.kind === 'cauldron' || m.kind === 'supply_cart' ? phase : 0;
       const art = A.mob(m.kind, frame);
       g.fillStyle = m.airborne ? '#120e1b45' : '#10111c88';
-      g.fillRect(x - Math.floor(m.w / 2), floor - 2, m.w, 3);
+      const shadow = Math.round(m.w);
+      g.fillRect(x - Math.floor(shadow / 2), floor - 2, shadow, Math.round(2.5 * m.zoom));
       g.save(); g.translate(x, y);
       if (m.angle) g.rotate(m.angle);
-      if (m.dir > 0) g.scale(-1, 1);
+      // 同一落点缩放整套画笔，吊舱断绳后的裁片、枪焰与引信仍使用原画局部坐标。
+      g.scale(m.dir > 0 ? -m.zoom : m.zoom, m.zoom);
       if (m.falling && m.kind === 'paratroop_pod') {
         // 断绳后仅兵箱坠落，伞面在受击地点已经碎开。
         g.drawImage(art.c, 10, 40, 22, 20, -11, -20, 22, 20);
@@ -83,7 +86,7 @@ SA.GauntletView = (() => {
         g.fillStyle = phase % 2 ? '#ff331b' : P.fire[3]; g.fillRect(-3, -16, 6, 6);
       }
       if (elapsed < 0.08 && m.kind !== 'steam_imp') {
-        g.fillStyle = P.fire[3]; g.fillRect(-Math.round(m.w / 2) - 3, -Math.round(m.h * 0.65), 6, 3);
+        g.fillStyle = P.fire[3]; g.fillRect(-Math.round(m.w / (2 * m.zoom)) - 3, -Math.round(m.h * 0.65 / m.zoom), 6, 3);
       }
       g.restore();
       if (m.falling) {
@@ -140,8 +143,8 @@ SA.GauntletView = (() => {
   }
 
   // 一次事实只触发一簇表现。用局部编号打散速度，连续热伤、落水和埋雷都不逐帧堆积碎件。
-  function event(d, part, b) {
-    const { action, kind, x, y, id, dir } = d;
+  function event(d, part, b, feel, jolt) {
+    const { action, kind, x, y, id, dir, sizeScale = 1, zoom = 1 } = d;
     if (action === 'death') flashes.get(b)?.delete(id);
     if (action === 'hit' && b) {
       let hits = flashes.get(b);
@@ -152,27 +155,37 @@ SA.GauntletView = (() => {
       // 锅沿挡弹时沿来弹一侧斜向上飞溅，普通命中只留短火星。顶口暴击仍走死亡分支。
       const back = Math.sign(px - x) || dir;
       if (d.deflect) part('glance', px, py, back * 250, -170, 0.19);
-      for (let i = 0; i < (d.deflect ? 7 : 3); i++)
+      for (let i = 0; i < Math.round((d.deflect ? 7 : 3) * sizeScale); i++)
         part('spark', px, py, back * (45 + i * 22), -30 - (i * 71 % 135), 0.12 + i * 0.012, i % 2 ? P.white : P.brass[3]);
     }
+    const t = b.t;
+    // 在表现侧按战斗时间合并连续接触，保留每轮第一声的完整碎片和手感，后续只撒少量特征件。
+    const dense = t < feel.mobBurstUntil;
+    if (action === 'death' && !dense) feel.mobBurstUntil = t + 0.12;
+    if (d.cause === 'crush' && action === 'death' && !feel.jolt && !feel.reduced && !(t < feel.crushUntil)) {
+      feel.crushUntil = t + 0.18;
+      jolt(2.4 * sizeScale, 0.018, 0.12);
+    }
     if (action === 'fire' && d.style === 'steamjet') {
-      for (let i = 0; i < 8; i++) part('steam', x, y - 16, dir * (170 + 31 * i), -25 - i * 5, 0.25 + 0.016 * i);
+      for (let i = 0; i < 8; i++) part('steam', x, y - 16 * zoom, dir * (170 + 31 * i), -25 - i * 5, 0.25 + 0.016 * i);
     }
     if (action === 'impact' || action === 'mine' || action === 'crash' || action === 'death') {
       const burst = action === 'mine' || kind === 'flank_spider' || kind === 'barrel' || d.critical;
-      const n = d.critical ? 30 : burst ? 14 : 4;
+      const n = Math.round(sizeScale * (d.critical ? 24 : dense ? 2 : burst ? 12 : 4));
       for (let i = 0; i < n; i++) {
         const a = i * 2.4 + (id || 0);
-        const lift = d.critical ? 55 : 6, speed = burst ? 195 : 72;
+        const lift = (d.critical ? 55 : 6) * zoom, speed = burst ? 195 : 72;
         part(burst ? 'fire' : 'spark', x, y - lift, speed * Math.cos(a),
           speed * (Math.sin(a) - (d.critical ? 1.5 : 0.65)), burst ? 0.28 + i % 6 * 0.05 : 0.18);
       }
     }
     if (action === 'death') {
-      let i = 0;
-      for (const piece of A.DEBRIS[kind]) {
-        const a = id + i++ * 2.4;
-        part('shard', x, y - (d.critical ? 49 : 11), Math.cos(a) * 145, Math.sin(a) * 70 - 171, 0.94, { piece });
+      const pieces = A.DEBRIS[kind], crush = d.cause === 'crush';
+      const count = Math.round(sizeScale * (dense && !d.critical ? 2 : pieces.length + 1));
+      for (let i = 0; i < count; i++) {
+        const a = id + i * 2.4;
+        part('shard', x, y - (d.critical ? 49 : 11) * zoom, Math.cos(a) * 145 - (crush ? dir * 78 : 0),
+          Math.sin(a) * 70 - (crush ? 215 : 171), 0.94, { piece: pieces[i % pieces.length], zoom });
       }
     }
     if (action === 'cool' || action === 'death' && kind === 'supply_cart') {
