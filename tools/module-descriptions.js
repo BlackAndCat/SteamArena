@@ -10,22 +10,6 @@
     escape_poor: '低级穷车', escape_noble: '高级豪车 / 贵族', escape_crew: '多人车组 / 车队',
     escape_solo: '单人车手', escape_friendly: '友谊赛 / 切磋', escape_any: '通用对手',
   };
-  const ESCAPE_CAT_BY_KEY = {
-    battle_escape_c21: 'escape_any', battle_escape_c22: 'escape_solo', battle_escape_c23: 'escape_crew',
-    battle_escape_c24: 'escape_any', battle_escape_c25: 'escape_crew', battle_escape_c26: 'escape_any',
-    battle_escape_c27: 'escape_crew', battle_escape_c28: 'escape_any', battle_escape_c29: 'escape_any',
-    battle_escape_c30: 'escape_poor', battle_escape_c31: 'escape_poor', battle_escape_c32: 'escape_poor',
-    battle_escape_c33: 'escape_poor', battle_escape_c34: 'escape_solo', battle_escape_c35: 'escape_poor',
-    battle_escape_c36: 'escape_poor', battle_escape_c37: 'escape_poor', battle_escape_c38: 'escape_poor',
-    battle_escape_c39: 'escape_poor', battle_escape_c40: 'escape_any', battle_escape_c41: 'escape_any',
-    battle_escape_c42: 'escape_noble', battle_escape_c43: 'escape_any', battle_escape_c44: 'escape_noble',
-    battle_escape_c45: 'escape_noble', battle_escape_c46: 'escape_noble', battle_escape_c47: 'escape_noble',
-    battle_escape_c48: 'escape_noble', battle_escape_c49: 'escape_noble', battle_escape_c50: 'escape_crew',
-    battle_escape_c51: 'escape_any', battle_escape_c52: 'escape_any', battle_escape_c53: 'escape_crew',
-    battle_escape_c54: 'escape_crew', battle_escape_c55: 'escape_any', battle_escape_c56: 'escape_friendly',
-    battle_escape_c57: 'escape_solo', battle_escape_c58: 'escape_any', battle_escape_c59: 'escape_solo',
-    battle_escape_c60: 'escape_solo',
-  };
   const ESCAPE_RULE_HINT = {
     escape_poor: '仅低级/廉价对手车（整车价值 ≤ £2,000 且最高材质 ≤ 2 档、非贵族）被打爆时触发。',
     escape_noble: '仅高级昂贵战车（价值 ≥ £6,000 或材质 ≥ 5 档）或公爵/贵族绅士车手被打爆时触发（胡子/头发类也兼容对应外貌车手）。',
@@ -37,9 +21,7 @@
   const TAB_KEYS = ['modules', 'uniques', 'hulls', 'skills', 'escapes'];
   const rowsByKey = new Map();
   const tabRows = { modules: [], uniques: [], hulls: [], skills: [], escapes: [] };
-  const saveQueues = new Map(); // 按配置文件名串行写入，避免并发整文件保存互相覆盖
   let activeTab = 'modules';
-  let useLegacyApi = false;
   const rowKey = item => `${item.kind}:${item.id}`;
   const fieldPending = f => f && (f.busy || f.conflict || f.input.value !== f.base);
   const rowPending = row => fieldPending(row.descField) || fieldPending(row.mechField);
@@ -49,194 +31,6 @@
   const pageKey = draftPrefix + crypto.randomUUID() + ':';
   const legacyKey = 'steam-arena-module-desc-edits-v1';
   let loading = false, loadError = '', revision = 0, savedAt = '';
-
-  const modDesc = m => (m && (m.desc !== undefined ? m.desc : (m.descTemplate || ''))) || '';
-
-  function enqueueConfigSave(cfgName, fn) {
-    const prev = saveQueues.get(cfgName) || Promise.resolve();
-    const next = prev.catch(() => {}).then(fn);
-    saveQueues.set(cfgName, next);
-    return next;
-  }
-
-  async function fetchJson(url) {
-    const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
-  }
-
-  function mapTrackVariants(list) {
-    return (list || []).map(v => ({
-      kind: 'track_variant',
-      id: v.key,
-      name: v.name || v.key,
-      cat: 'track_variant',
-      desc: v.desc || '',
-      original: '',
-      minCount: v.minCount || 0,
-      bonuses: v.bonuses || {},
-    }));
-  }
-
-  async function loadTrackVariantsFallback() {
-    const mods = await fetchJson('../config/modules.json');
-    return mapTrackVariants(mods.TRACK_VARIANTS);
-  }
-
-  async function loadEscapesFallback() {
-    const [ui, en] = await Promise.all([
-      fetchJson('../config/ui.json'),
-      fetchJson('../config/lang-en.json').catch(() => ({})),
-    ]);
-    const msgs = ui.messages || {};
-    const enMsgs = en.messages || {};
-    const keys = Object.keys(msgs)
-      .filter(k => k.startsWith('battle_escape_'))
-      .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-    return keys.map((key, idx) => ({
-      kind: 'escape',
-      id: key,
-      name: `爆车发言 #${String(idx + 1).padStart(2, '0')}`,
-      cat: ESCAPE_CAT_BY_KEY[key] || 'escape_any',
-      desc: msgs[key] || '',
-      original: '',
-      enRef: enMsgs[key] || '',
-    }));
-  }
-
-  // 兼容旧版尚未重启的 tools/serve.py：当 /__copy/catalog 返回 404 时直接读取 config/*.json 组装五页签。
-  async function loadCatalogFallback() {
-    const [mods, hulls, rules, content, escapesList] = await Promise.all([
-      fetchJson('../config/modules.json'),
-      fetchJson('../config/hulls.json'),
-      fetchJson('../config/rules.json'),
-      fetchJson('../config/content.json'),
-      loadEscapesFallback(),
-    ]);
-    const defaults = mods.factory?.MODULES || {};
-    const modulesList = [];
-    for (const key of mods.MODULE_ORDER || []) {
-      const m = mods.MODULES?.[key];
-      if (!m || m.retired || m.knight || key.startsWith('leg_') || key === 'biped' || key === 'mech_helm') continue;
-      modulesList.push({
-        kind: 'module', id: key, name: m.name, cat: m.cat,
-        desc: modDesc(m), original: modDesc(defaults[key]), mech: m.mechDesc || '', hasMech: 'mechDesc' in m,
-      });
-    }
-    for (const [key, info] of Object.entries(mods.INGOTS || {})) {
-      modulesList.push({
-        kind: 'ingot', id: key, name: info.name || key, cat: 'ingot',
-        desc: info.desc || '', original: '', mech: info.mechDesc || '', hasMech: true,
-      });
-    }
-    const uniquesList = [];
-    for (const v of mods.LEG_VARIANTS || []) {
-      if (v.id !== 'quad') continue;
-      uniquesList.push({
-        kind: 'variant', id: v.key, name: v.name || v.key, cat: 'quad_variant',
-        desc: v.desc || '', original: '', bonuses: v.bonuses || {},
-      });
-    }
-    uniquesList.push(...mapTrackVariants(mods.TRACK_VARIANTS));
-    for (const line of content.SIDE_LINES || []) {
-      for (const ep of line.episodes || []) {
-        for (const item of ep.rewardItems || []) {
-          if (!item.tuning) continue;
-          uniquesList.push({
-            kind: 'trophy', id: item.key, name: item.name || item.key, cat: 'trophy_weapon',
-            desc: item.desc || '', original: '', mech: item.mechDesc || '', hasMech: true, tuning: item.tuning || {},
-          });
-        }
-      }
-    }
-    const hullsList = (hulls.hulls || []).map(hull => {
-      const env = hull.envelope || {};
-      const loadStr = hull.loadKg ? `${(hull.loadKg / 1000).toFixed(1)} t` : '无限制';
-      return {
-        kind: 'hull', id: hull.id, name: hull.name || hull.id, nameEn: hull.nameEn || '',
-        cat: `T${hull.tier || 1}`, faction: hull.faction || '',
-        spec: `T${hull.tier || 1} · ${env.cols || 0}×${env.rows || 0} 格 · 承重 ${loadStr}`,
-        desc: hull.desc || '', original: '', bonuses: hull.bonuses || {},
-      };
-    });
-    const skillsList = [];
-    const tree = rules.upgradeTree || {};
-    for (const [branch, lk] of [['workshop', 'workshopNodes'], ['driver', 'driverNodes']]) {
-      for (const node of tree[lk] || []) {
-        skillsList.push({
-          kind: 'skill', branch, id: node.id,
-          name: `${node.icon || ''} ${node.name || node.id}`.trim(),
-          cat: branch, desc: node.flavor || '', original: node.desc || '',
-          node: { maxLv: node.maxLv || 5, perLv: node.perLv || {}, milestone: node.milestone || null },
-        });
-      }
-    }
-    return { modules: modulesList, uniques: uniquesList, hulls: hullsList, skills: skillsList, escapes: escapesList };
-  }
-
-  // 兼容旧版 tools/serve.py 的保存路径：
-  // 注意：不传 keepalive:true，避免超过浏览器 64KB keepalive 限制导致 Failed to fetch！
-  async function saveViaLegacy(row, fieldKey, value, expected) {
-    if (row.kind === 'module' && fieldKey === 'desc') {
-      const bodyStr = JSON.stringify({ id: row.id, expectedDesc: expected, changes: { desc: value } });
-      const response = await fetch('/__modules/save', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: bodyStr,
-        signal: AbortSignal.timeout(12000),
-      });
-      const data = await response.json();
-      if (response.status === 409) return { conflict: true, remote: data.desc };
-      if (!response.ok || !data.ok) throw new Error(data.error || '后台未确认');
-      return { ok: true };
-    }
-    const cfgName = row.kind === 'escape' ? 'ui'
-      : row.kind === 'hull' ? 'hulls'
-      : row.kind === 'skill' ? 'rules'
-      : row.kind === 'trophy' ? 'content' : 'modules';
-    return enqueueConfigSave(cfgName, async () => {
-      const data = await fetchJson(`../config/${cfgName}.json`);
-      let target = null;
-      let targetField = fieldKey === 'mechDesc' ? 'mechDesc' : 'desc';
-      if (row.kind === 'escape') {
-        target = data.messages;
-        targetField = row.id;
-      } else if (row.kind === 'module') {
-        target = data.MODULES?.[row.id];
-      } else if (row.kind === 'ingot') {
-        target = data.INGOTS?.[row.id];
-      } else if (row.kind === 'variant') {
-        target = (data.LEG_VARIANTS || []).find(v => v.key === row.id);
-      } else if (row.kind === 'track_variant') {
-        target = (data.TRACK_VARIANTS || []).find(v => v.key === row.id);
-      } else if (row.kind === 'trophy') {
-        for (const line of data.SIDE_LINES || []) {
-          for (const ep of line.episodes || []) {
-            for (const it of ep.rewardItems || []) if (it.key === row.id) target = it;
-          }
-        }
-      } else if (row.kind === 'hull') {
-        target = (data.hulls || []).find(h => h.id === row.id);
-      } else if (row.kind === 'skill') {
-        targetField = fieldKey === 'mechDesc' ? 'mechDesc' : 'flavor';
-        for (const lk of ['workshopNodes', 'driverNodes']) {
-          for (const node of data.upgradeTree?.[lk] || []) if (node.id === row.id) target = node;
-        }
-      }
-      if (!target) throw new Error('目标条目不存在');
-      const cur = target[targetField] || '';
-      if (cur === value) return { ok: true };
-      if (cur !== expected) return { conflict: true, remote: cur };
-      target[targetField] = value;
-      const res = await fetch('/__config/save', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: cfgName, data }),
-        signal: AbortSignal.timeout(15000),
-      });
-      const out = await res.json();
-      if (!res.ok || !out.ok) throw new Error(out.error || '后台未确认');
-      return { ok: true };
-    });
-  }
 
   function autoRuleSummary(item) {
     const rt = window.SA?.RulesText;
@@ -471,42 +265,21 @@
     f.error = '';
     showField(row, f);
     try {
-      let handled = false;
-      if (!useLegacyApi) {
-        const response = await fetch('/__copy/save', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: row.kind, id: row.id, field: f.fieldKey, expectedDesc: f.base, desc: value }),
-          signal: AbortSignal.timeout(12000),
-        });
-        if (response.status === 404) {
-          useLegacyApi = true;
-        } else if (response.status === 400 && (row.kind === 'escape' || row.kind === 'track_variant')) {
-          // 旧版 serve.py 未重启时不识别新增 kind，仅该类条目回退至 /__config/save。
-          handled = false;
-        } else {
-          handled = true;
-          const data = await response.json();
-          if (response.status === 409) {
-            f.remote = data.desc;
-            f.conflict = f.input.value !== f.remote;
-            if (!f.conflict) f.base = f.remote;
-          } else {
-            if (!response.ok || !data.ok || data.id !== row.id) throw new Error(data.error || '后台未确认');
-            f.base = value;
-            savedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
-          }
-        }
-      }
-      if (!handled) {
-        const res = await saveViaLegacy(row, f.fieldKey, value, f.base);
-        if (res.conflict) {
-          f.remote = res.remote;
-          f.conflict = f.input.value !== f.remote;
-          if (!f.conflict) f.base = f.remote;
-        } else {
-          f.base = value;
-          savedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
-        }
+      // 只提交当前字段及编辑前的值。旧服务、断网或拒写时保留本页草稿，不能回写整份配置。
+      const response = await fetch('/__copy/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: row.kind, id: row.id, field: f.fieldKey, expectedDesc: f.base, desc: value }),
+        signal: AbortSignal.timeout(12000),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 409 && typeof data.desc === 'string') {
+        f.remote = data.desc;
+        f.conflict = f.input.value !== f.remote;
+        if (!f.conflict) f.base = f.remote;
+      } else {
+        if (!response.ok || !data.ok || data.id !== row.id) throw new Error(data.error || '后台未确认');
+        f.base = value;
+        savedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
       }
     } catch (error) {
       f.error = `${error.message} · ${f.noBackup ? '未保存，请勿关闭' : '仅浏览器暂存'}`;
@@ -644,24 +417,11 @@
     loading = true;
     const start = revision;
     try {
-      let tabs = null;
-      if (!useLegacyApi) {
-        const response = await fetch('/__copy/catalog', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-        if (response.status === 404) {
-          useLegacyApi = true;
-        } else {
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          tabs = (await response.json()).tabs;
-          if (!tabs.escapes) tabs.escapes = await loadEscapesFallback();
-          if (Array.isArray(tabs.uniques) && !tabs.uniques.some(x => x.kind === 'track_variant')) {
-            const trackItems = await loadTrackVariantsFallback();
-            const trophyIdx = tabs.uniques.findIndex(x => x.kind === 'trophy');
-            if (trophyIdx >= 0) tabs.uniques.splice(trophyIdx, 0, ...trackItems);
-            else tabs.uniques.push(...trackItems);
-          }
-        }
-      }
-      if (!tabs) tabs = await loadCatalogFallback();
+      // 展示和保存使用同一套服务端目录，避免页面猜测字段归属。
+      const response = await fetch('/__copy/catalog', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { tabs } = await response.json();
+      if (!TAB_KEYS.every(key => Array.isArray(tabs?.[key]))) throw new Error('后台未确认');
       loadError = '';
       if (!rowsByKey.size) {
         for (const tab of TAB_KEYS) {

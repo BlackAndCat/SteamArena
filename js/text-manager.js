@@ -474,44 +474,17 @@ SA.Text = (() => {
     return text;
   }
 
+  // 选字时沿用本轮扫描结果。路径只用来识别旧稿，不能在点击时重算，否则会丢失
+  // 已匹配的旧路径和 ui: 语义键。父子元素各自选中，避免改到同键的另一处控件。
   function findEntry(target, preferAttribute = false) {
-    let node = target && target.nodeType === Node.ELEMENT_NODE ? target : target && target.parentElement;
-    while (node && node !== document.body) {
-      if (node.tagName === 'CANVAS' && canvasSource.has(node)) {
-        const entries = keyEntries.get(`canvas:${removalPath(node)}`);
-        if (entries?.size) return [...entries][0];
-      }
-      const direct = directTextNodes(node);
-      const attributeEntry = () => {
-        for (const attr of editableAttributes(node)) {
-          const key = attr === 'title' && node.dataset.textKey ? `${node.dataset.textKey}.${attr}` : manualBindings.get(node)?.get(attr) || attrKey(node, attr);
-          const setOfEntries = keyEntries.get(key);
-          if (setOfEntries && setOfEntries.size) return Array.from(setOfEntries).find(entry => entry.target === node) || Array.from(setOfEntries)[0];
-        }
-        return null;
-      };
-      if (preferAttribute) {
-        const entry = attributeEntry();
-        if (entry) return entry;
-      }
-      if (direct.length) {
-        const key = node.dataset.textKey || textKey(node, 0);
-        const setOfEntries = keyEntries.get(key);
-        if (setOfEntries && setOfEntries.size) return Array.from(setOfEntries).find(entry => entry.target === node) || Array.from(setOfEntries)[0];
-      }
-      if (!preferAttribute) {
-        const entry = attributeEntry();
-        if (entry) return entry;
-      }
-      const child = node.querySelector && node.querySelector('[data-sa-text-editable]');
-      if (child && directTextNodes(child).length) {
-        const key = child.dataset.textKey || textKey(child, 0);
-        const setOfEntries = keyEntries.get(key);
-        if (setOfEntries && setOfEntries.size) return Array.from(setOfEntries)[0];
-      }
-      node = node.parentElement;
+    let text, attribute;
+    for (const entry of allEntries) {
+      if (entry.target !== target) continue;
+      if (entry.kind === 'canvas') return entry;
+      if (entry.kind === 'text' && entry.textNode.parentElement === target) text ??= entry;
+      if (entry.kind === 'attr' && target.hasAttribute(entry.attr)) attribute ??= entry;
     }
-    return null;
+    return preferAttribute ? attribute || text : text || attribute;
   }
 
   function createToolbar() {
@@ -779,7 +752,9 @@ SA.Text = (() => {
         return { ok: true, file: fileName(), revision: serverRevision, pending: dirty || uiDirty, document: payload };
       }
       if (saveText) {
-        const response = await fetch(config.saveUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        // 编辑器的临时输入与最后确认的正式稿分开提交。服务端在写锁内比较，冲突时本页仍保留草稿。
+        const response = await fetch(config.saveUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, expected: sourceDocument }) });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           throw new Error(data.error || `HTTP ${response.status}`);
@@ -790,7 +765,7 @@ SA.Text = (() => {
       }
       if (saveUi) {
         const response = await fetch('/__config/save', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: 'ui', data: uiPayload }) });
+          body: JSON.stringify({ name: 'ui', data: uiPayload, expected: { ...uiPayload, messages: savedUiMessages } }) });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           throw new Error(data.error || `HTTP ${response.status}`);

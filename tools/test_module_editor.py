@@ -32,14 +32,14 @@ class ModuleEditorSaveTest(unittest.TestCase):
         serve.MODULES_FILE = self.original_path
         self.folder.cleanup()
 
-    def request(self, payload, origin=True):
+    def request(self, payload, origin=True, endpoint='/__modules/save'):
         port = self.server.server_port
         host = f'127.0.0.1:{port}'
         headers = {'Host': host, 'Content-Type': 'application/json'}
         if origin:
             headers['Origin'] = f'http://{host}'
         connection = http.client.HTTPConnection('127.0.0.1', port)
-        connection.request('POST', '/__modules/save', json.dumps(payload).encode(), headers)
+        connection.request('POST', endpoint, json.dumps(payload).encode(), headers)
         response = connection.getresponse()
         result = response.status, json.loads(response.read())
         connection.close()
@@ -52,7 +52,8 @@ class ModuleEditorSaveTest(unittest.TestCase):
     def test_sequential_save_preserves_other_module_and_original_source(self):
         expected = json.loads(self.read())
         self.assertEqual(200, self.request({'id': 'track', 'changes': {'name': '测试履带', 'hp': 220, 'susp': {'up': 6}}})[0])
-        self.assertEqual(200, self.request({'id': 'boiler', 'changes': {'desc': '测试锅炉'}})[0])
+        self.assertEqual(200, self.request({'id': 'boiler', 'expectedDesc': expected['MODULES']['boiler']['desc'],
+                                            'changes': {'desc': '测试锅炉'}})[0])
         expected['MODULES']['track'].update(name='测试履带', hp=220)
         expected['MODULES']['track']['susp']['up'] = 6
         expected['MODULES']['boiler']['desc'] = '测试锅炉'
@@ -79,8 +80,26 @@ class ModuleEditorSaveTest(unittest.TestCase):
         self.assertEqual(200, self.request(payload)[0])
         self.assertEqual('另一个窗口', json.loads(self.read())['MODULES']['quad']['desc'])
 
+    def test_module_editor_cannot_overwrite_copy_editor(self):
+        """文案台先保存，属性台的过期请求连同本次数值一起拒绝，核对新稿后才能继续。"""
+        old = json.loads(self.read())['MODULES']['track']['desc']
+        copy = {'kind': 'module', 'id': 'track', 'expectedDesc': old, 'desc': '文案台先存'}
+        self.assertEqual(200, self.request(copy, endpoint='/__copy/save')[0])
+        saved = self.read()
+        edits = {'id': 'track', 'changes': {'desc': '属性台后存', 'hp': 220}}
+        self.assertEqual(400, self.request(edits)[0])
+        self.assertEqual(409, self.request({**edits, 'expectedDesc': old})[0])
+        self.assertEqual(saved, self.read())
+        self.assertEqual(200, self.request({**edits, 'expectedDesc': copy['desc']})[0])
+        track = json.loads(self.read())['MODULES']['track']
+        self.assertEqual(('属性台后存', 220), (track['desc'], track['hp']))
+
     def test_template_round_trip(self):
-        template = json.loads(self.read())['MODULES']['condenser']['descTemplate']
+        """在临时副本构造动态模板，不依赖某个正式模块恰好还有占位符。"""
+        original = json.loads(self.read())['MODULES']['condenser']
+        template = '测试 {BATTLE.STORE_RELEASE_PER_SEC}'
+        self.assertEqual(200, self.request({'id': 'condenser', 'expectedDesc': serve._description(original),
+                                            'changes': {'desc': template}})[0])
         updated = template + '\n新的一行'
         payload = {'id': 'condenser', 'expectedDesc': template, 'changes': {'desc': updated}}
         self.assertEqual(200, self.request(payload)[0])
@@ -92,7 +111,8 @@ class ModuleEditorSaveTest(unittest.TestCase):
 
     def test_text_and_field_constraints(self):
         original = self.read()
-        self.assertEqual(200, self.request({'id': 'track', 'changes': {'name': '模块1', 'desc': 'HP 200\n比例 1/2'}})[0])
+        self.assertEqual(200, self.request({'id': 'track', 'expectedDesc': json.loads(original)['MODULES']['track']['desc'],
+                                            'changes': {'name': '模块1', 'desc': 'HP 200\n比例 1/2'}})[0])
         saved = self.read()
         self.assertNotEqual(original, saved)
         invalid = [

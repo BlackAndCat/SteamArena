@@ -112,7 +112,8 @@ SA.StoryDev = (() => {
       h('div', { class: 'panel sd-panel' },
         h('div', { class: 'panel-head' }, h('h2', {}, `剧情编辑 · ${label(id)}`), h('code', { class: 'sd-id muted' }, id)),
         h('div', { class: 'panel-body' }, list,
-          h('button', { class: 'btn small sd-add', onclick: () => { rows.push({ text: '', who: rows.length ? rows[rows.length - 1].who : 'uncle' }); draw(); list.lastChild.querySelector('textarea').focus(); } }, '+ 添加一句')),
+          // 空稿的第一句沿用下拉框选中的旁白，后续句子沿用上一行的说话人。
+          h('button', { class: 'btn small sd-add', onclick: () => { rows.push({ text: '', who: rows[rows.length - 1]?.who }); draw(); list.lastChild.querySelector('textarea').focus(); } }, '+ 添加一句')),
         h('div', { class: 'dialog-actions sd-foot' }, status,
           h('button', { class: 'btn', onclick: () => save() }, '保存', h('kbd', {}, 'Ctrl+S')),
           h('button', { class: 'btn primary', onclick: async () => { if (await save()) { close(true); play(id, id === 'opening' ? () => editor(id, { ...o, restoreText }) : o.cont || (() => {})); } } }, o.cont ? '保存并播放后继续' : '保存并试播'),

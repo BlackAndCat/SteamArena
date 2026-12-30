@@ -43,6 +43,10 @@ class DescriptionConflict(ValueError):
         self.current = {'desc': desc}
 
 
+class ConfigConflict(ValueError):
+    """整份稿件已在别处更改。拒绝过期页面，不把完整作者配置回传给错误提示。"""
+
+
 class StageBudgetConflict(ValueError):
     """预算比较失败时携带最新值，供编辑器刷新，避免旧页面覆盖新设置。"""
 
@@ -494,6 +498,8 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             elif endpoint == '/__config/save': result = self._save_config(payload)
             else: result = self._migrate(payload)
             self._json(200, {'ok': True, **result})
+        except ConfigConflict as error:
+            self._json(409, {'error': str(error)})
         except (StageBudgetConflict, DescriptionConflict) as error:
             self._json(409, {'error': str(error), **error.current})
         except (OSError, UnicodeError, ValueError, KeyError, TypeError) as error:
@@ -550,17 +556,19 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                                                '// MODULE_EDITOR_SCHEMA_END', 'SA.MODULE_EDITOR_SCHEMA')
             _validate_module_overrides(schema['fields'], changes, module_id, set(data['MODULE_ORDER']))
             current = data['MODULES'][module_id]
-            # 文案工作台只提交一条说明，在同一把写锁内核对编辑前的原文。
-            if 'expectedDesc' in payload:
-                if set(changes) != {'desc'} or not isinstance(payload['expectedDesc'], str):
+            # 文案台和模块属性台共用同一把写锁。后者还可同时改数值，说明冲突时整次拒绝。
+            if 'desc' in changes or 'expectedDesc' in payload:
+                if 'desc' not in changes or not isinstance(payload.get('expectedDesc'), str):
                     raise ValueError('文案保存请求不合法')
-                if _description(current) == changes['desc']:
+                original = _description(current)
+                if original == changes['desc'] and len(changes) == 1:
                     return {'id': module_id, 'file': 'config/modules.json'}
-                if _description(current) != payload['expectedDesc']:
-                    raise DescriptionConflict(_description(current))
+                if original != payload['expectedDesc'] and original != changes['desc']:
+                    raise DescriptionConflict(original)
                 # 保留动态数值的绑定，避免把占位符作为普通说明显示给玩家。
                 if re.search(r'\{[A-Z][A-Z0-9_.]*\}', changes['desc']):
-                    changes = {'descTemplate': changes['desc']}
+                    changes = dict(changes)
+                    changes['descTemplate'] = changes.pop('desc')
                     current.pop('desc', None)
             _merge_fields(current, changes)
             if 'desc' in changes:
@@ -825,20 +833,36 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             raise ValueError('隐藏元素路径不合法')
         with MODULE_SAVE_LOCK:
             data = _json_file(TEXT_FILE)
+            # 只比较本次会写入的字段，忽略服务端生成的时间戳。丢失响应后重试同稿可直接确认。
+            expected = payload.get('expected')
+            if not isinstance(expected, dict):
+                raise ValueError('缺少编辑前的文本稿')
+            fields = [k for k in ('values', 'removedElements', 'storyMeta') if k in payload]
+            if all(data.get(k) == payload[k] for k in fields):
+                return {'file': 'config/text.json', 'revision': data.get('updatedAt')}
+            if any(data.get(k) != expected.get(k) for k in fields):
+                raise ConfigConflict('文本稿已在别处修改，请核对后再保存')
             data.update(values=values, removedElements=hidden, updatedAt=datetime.now(timezone.utc).isoformat(), edited=True)
             if 'storyMeta' in payload: data['storyMeta'] = payload['storyMeta']
             _write_json(TEXT_FILE, data)
         return {'file': 'config/text.json', 'revision': data['updatedAt']}
 
     def _save_config(self, payload):
-        """薄通用入口供新增参数编辑器写整份已存在的配置。"""
+        """整文件编辑必须持有打开时的快照。比较与替换同锁，不能覆盖刚保存的单字段。"""
         name, data = payload.get('name'), payload.get('data')
         if not isinstance(name, str) or not SAFE_PART.fullmatch(name) or not isinstance(data, dict):
             raise ValueError('配置名称或内容不合法')
+        expected = payload.get('expected')
+        if not isinstance(expected, dict):
+            raise ValueError('缺少编辑前的配置')
         path = os.path.join(CONFIG_ROOT, name + '.json')
         if not os.path.isfile(path): raise ValueError('配置不存在')
         with MODULE_SAVE_LOCK:
-            _write_json(path, data)
+            current = _json_file(path)
+            if current != data:
+                if current != expected:
+                    raise ConfigConflict('配置已在别处修改，请核对后再保存')
+                _write_json(path, data)
         return {'file': 'config/' + name + '.json'}
 
     def _migrate(self, payload):

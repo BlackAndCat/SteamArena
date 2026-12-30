@@ -62,6 +62,11 @@
   </div>
   <script src="../js/palette.js"></script>
   <script src="../js/config.js"></script>
+  <script>
+    // 运行规则会把模板替换为数值，并给部分模块追加说明。属性台编辑和并发比较都要用配置原文。
+    const editorDescriptions = Object.entries(SA.Config.get('modules').MODULES)
+      .map(([id, item]) => [id, item.desc ?? item.descTemplate]);
+  </script>
   <script src="../js/modules.js"></script>
   <script src="module-editor-schema.js"></script>
   <script src="../js/module-art.js"></script>

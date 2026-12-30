@@ -24,6 +24,7 @@ async function run() {
     writes++;
     if (fail) return { ok: false, status: 500, json: async () => ({ error: '模拟失败' }) };
     const payload = JSON.parse(options.body);
+    assert.deepStrictEqual(payload.expected, files.get(payload.name), '必须携带用户打开时的版本');
     files.set(payload.name, payload.data);
     return { ok: true, json: async () => ({ file: `config/${payload.name}.json` }) };
   };

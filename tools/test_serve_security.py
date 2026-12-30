@@ -6,6 +6,7 @@ import json
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -86,7 +87,8 @@ class WriteSecurityTests(unittest.TestCase):
 
     def payloads(self):
         return {
-            '/__text/save': {'game': 'steam-arena', 'locale': 'zh-CN', 'values': {'title': '新文本'}, 'removedElements': []},
+            '/__text/save': {'game': 'steam-arena', 'locale': 'zh-CN', 'values': {'title': '新文本'}, 'removedElements': [],
+                             'expected': json.loads(self.text_original)},
             '/__stage-cars/save': {'workbenchVersion': 1, 'target': {'kind': 'stage', 'id': '0:1'},
                                    'record': {'id': '0:1', 'source': 'manual', 'cells': [], 'name': '测试关'}},
             '/__evolve/budget/save': {'chapter': 0, 'stage': 0, 'budget': 400,
@@ -152,10 +154,39 @@ class WriteSecurityTests(unittest.TestCase):
                 self.assertEqual(self.post('/__stage-cars/save', payload, {'Origin': origin}), 400)
                 self.assertEqual(self.stage_file.read_bytes(), self.stage_original)
 
+    def test_copy_and_config_concurrency(self):
+        """两页同时保存不同字段都保留，同字段只接受一个版本。旧整文件入口不能越过字段检查。"""
+        path = Path(self.module.CONFIG_ROOT) / 'ui.json'
+        self.module.UI_FILE = str(path)
+        first = {'messages': {'battle_escape_c21': '甲', 'battle_escape_c22': '乙'}, 'extra': True}
+        path.write_text(json.dumps(first), encoding='utf-8')
+
+        def edit(key, old, new):
+            return self.post('/__copy/save', {'kind': 'escape', 'id': 'battle_escape_c' + key,
+                                              'expectedDesc': old, 'desc': new})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(edit, '21', '甲', '甲二'), pool.submit(edit, '22', '乙', '乙二')]
+            self.assertEqual([job.result() for job in jobs], [200, 200])
+            jobs = [pool.submit(edit, '21', '甲二', text) for text in ('甲三', '甲四')]
+            self.assertEqual(sorted(job.result() for job in jobs), [200, 409])
+        now = json.loads(path.read_bytes())
+        self.assertIn(now['messages']['battle_escape_c21'], ('甲三', '甲四'))
+        self.assertEqual(now['messages']['battle_escape_c22'], '乙二')
+        self.assertTrue(now['extra'])
+        stale = {'name': 'ui', 'data': {**first, 'extra': False}}
+        self.assertEqual(self.post('/__config/save', stale), 400)
+        self.assertEqual(self.post('/__config/save', {**stale, 'expected': first}), 409)
+        self.assertEqual(json.loads(path.read_bytes()), now)
+        updated = {'name': 'ui', 'expected': now, 'data': {**now, 'extra': False}}
+        self.assertEqual(self.post('/__config/save', updated), 200)
+        self.assertEqual(self.post('/__config/save', updated), 200)
+        self.assertEqual(json.loads(path.read_bytes()), updated['data'])
+
     def test_element_deletion_round_trip_and_invalid_list(self):
         """旧版文案协议可附带页面删除清单，非法路径不能覆盖已保存文件。"""
         payload = {'version': 1, 'game': 'steam-arena', 'locale': 'zh-CN', 'values': {'title': ''},
-                   'removedElements': ['/index.html::screen:arena::div#screen/div:n1']}
+                   'removedElements': ['/index.html::screen:arena::div#screen/div:n1'], 'expected': json.loads(self.text_original)}
         self.assertEqual(self.post('/__text/save', payload), 200)
         saved = json.loads(self.text_file.read_text(encoding='utf-8'))
         self.assertEqual(saved['values']['title'], '')
@@ -167,7 +198,7 @@ class WriteSecurityTests(unittest.TestCase):
     def test_text_history_round_trip_and_legacy_file(self):
         """当前文本稿直接覆盖旧值；历史字段不能把旧值重新回放。"""
         old = {'version': 1, 'game': 'steam-arena', 'locale': 'zh-CN', 'values': {'title': '旧版'},
-               'removedElements': []}
+               'removedElements': [], 'expected': json.loads(self.text_original)}
         self.assertEqual(self.post('/__text/save', old), 200)
         legacy = json.loads(self.text_file.read_text(encoding='utf-8'))
         self.assertNotIn('history', legacy)
@@ -176,8 +207,9 @@ class WriteSecurityTests(unittest.TestCase):
                     'values': {'title': '历史后项', 'kept': '后项'}, 'removedElements': ['main::global::div#hint']},
                    {'id': 'v1-early', 'at': '2026-09-29T00:00:00Z',
                     'values': {'title': '历史前项', 'first': '前项'}, 'removedElements': []}]
-        newer = {**old, 'values': {'title': '新版'}, 'activeVersion': current, 'history': history}
+        newer = {**old, 'values': {'title': '新版'}, 'activeVersion': current, 'history': history, 'expected': legacy}
         self.assertEqual(self.post('/__text/save', newer), 200)
+        self.assertEqual(self.post('/__text/save', old), 409)
         saved = json.loads(self.text_file.read_text(encoding='utf-8'))
         self.assertEqual(saved['values'], {'title': '新版'})
         self.assertEqual(saved['removedElements'], [])

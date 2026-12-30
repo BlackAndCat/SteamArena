@@ -45,7 +45,8 @@ async function run() {
   conflict = false; currentBudget = null;
   const consoleContext = { fetch, el: element, garageApi: () => ({ reloadBudget() { refreshes++; } }) };
   vm.createContext(consoleContext);
-  const source = fs.readFileSync(require.resolve('./console'), 'utf8');
+  // 切片终点跨两行。与 Git 检出使用的 LF 或 CRLF 无关，避免截到整个控制台的闭包尾部。
+  const source = fs.readFileSync(require.resolve('./console'), 'utf8').replace(/\r\n/g, '\n');
   vm.runInContext('var budgetCatalogRequest = null;\n' + source.slice(source.indexOf('  function budgetCatalog('), source.indexOf('  try {\n    const channel = new BroadcastChannel(\'steam-arena-evolve-budget\')')), consoleContext);
   const root = consoleContext.budgetEditor(1, 5);
   await new Promise(resolve => setImmediate(resolve));

@@ -151,17 +151,21 @@
     if (!valid.ok) { notice((valid.errors || []).join('\n') || '属性校验未通过。', 'bad'); return; }
     saving = true; updateDirty();
     try {
-      const response = await fetch('/__modules/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, changes: edits }) });
+      const payload = { id, changes: copy(edits) };
+      if (Object.hasOwn(edits, 'desc')) payload.expectedDesc = SA.MODULES[id].desc;
+      const paths = [...touched];
+      const response = await fetch('/__modules/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.error || `保存失败（HTTP ${response.status}）`);
-      // 服务端成功后再更新内存和浏览器展示；失败时控件内容可直接重试。
-      for (const path of touched) {
-        const read = controls.get(path);
-        if (read) put(SA.MODULES[id], path, read());
+      // 等待响应时可能继续输入或已换选。只接纳本次实际发送的值，保留后来的输入和脏标记。
+      for (const path of paths) {
+        const value = at(payload.changes, path);
+        if (value !== undefined) put(SA.MODULES[id], path, value);
       }
       if (Object.hasOwn(edits, 'desc')) delete SA.MODULES[id].descTemplate;
       SA.Config.clear('modules');
-      touched.clear();
+      if (selected !== id) return;
+      if (!changed()) touched.clear();
       notice(`${SA.MODULES[id].name} 已保存到 config/modules.json。重新打开的游戏页面会使用新属性。`, 'ok');
       $('hero').querySelector('h2').textContent = SA.MODULES[id].name;
       filterList();
@@ -170,6 +174,7 @@
     } finally { saving = false; updateDirty(); }
   }
   async function init() {
+    for (const [id, desc] of editorDescriptions) if (typeof desc === 'string') put(SA.MODULES[id], 'desc', desc);
     if (!Object.keys(schema).length || !SA.validateModuleOverrides) {
       notice('模块字段规则尚未加载，无法编辑。', 'bad'); $('save').disabled = true; return;
     }

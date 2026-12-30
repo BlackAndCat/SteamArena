@@ -62,7 +62,8 @@
   // 工具页没有游戏主入口：车间里的导航按钮不跳页
   if (!SA.go) SA.go = (name) => { SA.current = name; document.body.dataset.screen = name; if (SA.Camp?.syncLim) SA.Camp.syncLim(); };
   if (!SA.nav) SA.nav = () => {};
-  try { SA.S.load(); SA.Camp.backfill(); } catch (e) { console.warn('拼装台没有正式存档，用原始关卡数据', e); }
+  // 设计模式建立之前也不能回写正式档。读到异常旧档时只为本页构造临时车况。
+  SA.S.load({ preview: true });
   SA.PX.init();
   SA.Camp.dev.designMode();
 

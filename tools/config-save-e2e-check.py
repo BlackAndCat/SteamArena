@@ -1,6 +1,5 @@
-"""在临时项目副本验证正式配置写入、旧文本迁移与发行包字节一致性。"""
+"""在临时项目副本验证正式配置写入、旧文本迁移与游戏加载配置的字节一致性。"""
 import copy
-import hashlib
 import http.client
 import json
 import os
@@ -11,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import zipfile
 
 
 SOURCE = Path(__file__).resolve().parent.parent
@@ -76,14 +74,14 @@ def check(root, port):
     text_before = read(root, 'text')
     values = {**text_before['values'], 'e2e:save': '临时端到端文字'}
     expect_saved(port, '/__text/save', {'game': 'steam-arena', 'locale': 'zh-CN',
-                 'values': values, 'removedElements': text_before['removedElements']})
+                 'values': values, 'removedElements': text_before['removedElements'], 'expected': text_before})
     assert read(root, 'text')['values']['e2e:save'] == '临时端到端文字'
 
     # UI 与通用参数均通过受限的整份配置入口写入；原有键保持不变。
     for name in ('ui', 'rules'):
         before = read(root, name)
         changed = {**before, 'e2eProbe': f'临时端到端{name}'}
-        expect_saved(port, '/__config/save', {'name': name, 'data': changed})
+        expect_saved(port, '/__config/save', {'name': name, 'data': changed, 'expected': before})
         assert read(root, name) == changed
 
     # 非法请求不写盘，也不会转入浏览器 localStorage：服务没有此类回退通道。
@@ -103,7 +101,7 @@ def check(root, port):
     # 迁入后正式保存的新稿优先；相同旧哈希不能在刷新后再次覆盖它。
     newer = {**migrated['values'], 'e2e:legacy': '正式新稿'}
     expect_saved(port, '/__text/save', {'game': 'steam-arena', 'locale': 'zh-CN',
-                 'values': newer, 'removedElements': migrated['removedElements']})
+                 'values': newer, 'removedElements': migrated['removedElements'], 'expected': migrated})
     assert not expect_saved(port, '/__config/migrate', payload)['migrated']
     assert read(root, 'text')['values']['e2e:legacy'] == '正式新稿'
     # 历史跳转片段里即使带旧关卡车，也绝不回灌覆盖新版正式记录。
@@ -119,32 +117,27 @@ def check(root, port):
     assert all((root / 'config' / f'{name}.json').read_bytes() == before_archive[name] for name in CONFIG_NAMES)
 
 
-def package_check(root, output):
-    """发行 ZIP 中的每份正式配置必须与临时项目中的原文件逐字节相同。"""
-    version = 'config-save-e2e'
-    command = [sys.executable, str(root / 'tools' / 'package-release.py'),
-               '--source-root', str(root), '--output-root', str(output), '--version', version]
-    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
-    archive_path = output / f'release-{version}.zip'
-    assert archive_path.is_file(), archive_path
-    with zipfile.ZipFile(archive_path) as archive:
-        for name in CONFIG_NAMES:
-            relative = f'config/{name}.json'
-            entries = [entry for entry in archive.namelist() if entry.endswith(relative)]
-            assert len(entries) == 1, (relative, entries)
-            expected = (root / relative).read_bytes()
-            actual = archive.read(entries[0])
-            assert hashlib.sha256(actual).digest() == hashlib.sha256(expected).digest(), relative
+def served_config_check(root, port):
+    """发行流程取消后，按游戏实际加载的静态地址逐字节核对六份配置。"""
+    for name in CONFIG_NAMES:
+        relative = f'config/{name}.json'
+        connection = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        try:
+            connection.request('GET', '/' + relative)
+            response = connection.getresponse()
+            assert response.status == 200, (relative, response.status)
+            assert response.read() == (root / relative).read_bytes(), relative
+        finally:
+            connection.close()
 
 
 def main():
     with tempfile.TemporaryDirectory(prefix='sa-config-e2e-') as temporary:
         root = Path(temporary) / 'project'
-        shutil.copytree(SOURCE, root, ignore=shutil.ignore_patterns('.git', '__pycache__', 'out', '.config-migration-state.json'))
-        # 构包清单需要 Git 修订号；只在临时副本建立空提交，不接触真实仓库。
-        subprocess.run(['git', 'init', '-q', str(root)], check=True)
-        subprocess.run(['git', '-C', str(root), '-c', 'user.name=Config E2E',
-                        '-c', 'user.email=config-e2e@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'test fixture'], check=True)
+        # 只复制真实服务和配置依赖，不把音频、素材、战报和无关工作文件打进夹具。
+        for folder in ('config', 'tools', 'js'):
+            shutil.copytree(SOURCE / folder, root / folder,
+                            ignore=shutil.ignore_patterns('__pycache__', 'out', 'balance-runs', '.config-migration-state.json'))
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
@@ -167,7 +160,7 @@ def main():
             else:
                 raise TimeoutError('临时服务未启动')
             check(root, port)
-            package_check(root, Path(temporary) / 'release')
+            served_config_check(root, port)
         finally:
             server.terminate()
             try:
@@ -175,7 +168,7 @@ def main():
             except subprocess.TimeoutExpired:
                 server.kill()
                 server.wait(timeout=5)
-    print('正式配置六域保存、失败不写盘、仅文本缓存迁移、发行包同字节：通过')
+    print('正式配置六域保存、失败不写盘、仅文本缓存迁移、六份配置 HTTP 回读同字节全部通过')
 
 
 if __name__ == '__main__':

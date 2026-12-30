@@ -52,7 +52,7 @@
       const end = document.getElementById('end');
       let vn = null, stage = null, last = null;
       try { SA.PX.init(); } catch (e) { /* 像素界面件可缺省 */ }
-      try { SA.S.load(); } catch (e) { /* 没有存档时开场不画战车 */ }
+      try { SA.S.load({ preview: true }); } catch (e) { /* 无可用车况时开场不画战车 */ }
       function stop() {
         if (vn) { const v = vn; vn = null; v.cancel(); }
         if (stage) { stage.remove(); stage = null; }
