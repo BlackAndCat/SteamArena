@@ -10,10 +10,30 @@ S.load();
 assert.equal(S.arenaEntries('friendly').length, 0);
 assert(S.skipTutorial());
 const car = id => V.showpiece(rigs.find(spec => spec.id === id));
+// 后坐的支点和齐射对照使用无减震加成的自由车体，保留实装锚点，排除布鲁内尔型的 35% 后坐削减。
+const recoilCar = (id, mt) => V.showpiece({ ...rigs.find(spec => spec.id === id), hullId: 'royal_free_frame', mt });
 
-// 首胜补给由教学进度发放。两种旧档各补一次，售出后即使重新读档也不能再领。
+// 教学结束时还没有镂空框架。完成海选后推进实际冠军游标，直到第 28 场才解锁并发放两件。
+const key = 'steam_arena_save_v3', tutorial = memory.get(key);
+S.d.camp.qualifiers = { wins: SA.RULES.league.qualifiers.length };
+for (const number of [6, 10, 16, 22, 28]) {
+  // 章节间若已签发主线突围，先用同一胜场接口销签，再进入下一轮冠军赛。
+  const gauntlet = SA.Camp.mainGauntlet();
+  if (gauntlet) SA.Camp.winGauntlet(gauntlet.field);
+  SA.Camp.backfill();
+  assert.equal(SA.Camp.current().challenge.number, number);
+  assert.equal(S.invCount('open_frame'), 0);
+  assert(!S.buyable('open_frame'));
+  SA.Camp.win();
+}
+assert.equal(S.invCount('open_frame'), 2);
+assert(S.buyable('open_frame'));
+const cleared = JSON.stringify(S.d);
+// 分组和线性旧档分别从同一轮次回填，售出后即使重新读档也不能再领。
 for (const legacy of [false, true]) {
+  memory.set(key, cleared); S.load();
   if (legacy) delete S.d.camp.rivals;
+  delete S.d.camp.openFrameGranted;
   S.d.camp.mods = S.d.camp.mods.filter(id => id !== 'open_frame');
   delete S.d.inv.open_frame;
   SA.Camp.backfill();
@@ -23,16 +43,24 @@ for (const legacy of [false, true]) {
   assert.equal(S.invCount('open_frame'), 0);
   assert(S.buyable('open_frame'));
 }
+memory.set(key, tutorial); S.load();
 
 // 实际车谱没有丢件、重叠、悬空或非法材料。导出再导入后每个锚点与原图相同。
 assert.equal(new Set(rigs.map(r => r.id)).size, 10);
 for (const spec of rigs) {
-  const v = car(spec.id), code = V.encode(v);
-  assert(V.validLayout(V.layout(v)) && V.stats(v).canDeploy, v.name);
-  assert.equal(V.issues(v).length, 0, v.name);
+  const v = car(spec.id), code = V.encode(v), imported = V.decode(code);
+  // 战时对手免玩家车体最低编制，导入同一车谱后仍受约束。原有遮挡只禁对应炮位。
+  const stats = V.stats(v, { ignoreHullMin: true });
+  assert(V.validLayout(V.layout(v)) && stats.canDeploy, v.name);
+  const blocked = { fort: [[2, 12], [4, 11], [6, 12]], nest: [[8, 9]] }[spec.id] || [];
+  assert.deepEqual(Array.from(stats.blocked, w => [w.r, w.c]), blocked, v.name);
+  assert(stats.issues.every(x => x.reason === SA.Config.text('vehicle_armory_direct_front')), v.name);
   assert.equal(V.supportedCells(v, V.occ(v)).size, spec.b.length, v.name);
   V.each(v, cell => assert.equal(cell.mt, Math.max(spec.mt, SA.minMt(cell.id)), v.name));
-  assert.equal(V.encode(V.decode(code)), code, v.name);
+  assert.equal(JSON.stringify(V.layout(imported)), JSON.stringify(V.layout(v)), v.name);
+  assert.deepEqual(V.weaponGroups(imported).map(g => g.id), V.weaponGroups(v).map(g => g.id), v.name);
+  assert.deepEqual(V.stats(imported).hullMinIssues, V.stats(v).hullMinIssues, v.name);
+  assert.equal(V.encode(imported), code, v.name);
 }
 
 // 正式友谊赛从报废车生成临时满耐久副本。逐一走完胜、负和双翻的实战结算，不能触碰账本或原车。
@@ -46,8 +74,11 @@ assert(!list[0].v && list[0].key === 'random');
 assert(list.every(e => e.prize === 0 && !e.gifts && !e.gift));
 let opts;
 SA.Battle.start = o => { opts = o; };
-list[0].start();
-assert(rigs.some(spec => spec.id === opts.friendlyId));
+// 随机池还含街头、支线和锦标赛。只固定本次抽签与选材，战斗仍使用原本的种子。
+const math = context.Math;
+context.Math = Object.assign(Object.create(math), { random: () => 0 });
+try { list[0].start(); } finally { context.Math = math; }
+assert.equal(opts.friendlyId, rigs[0].id);
 assert.equal(opts.frontGap, frontGap);
 assert(frontGap > 400 && bounds.right - bounds.left > 1280);
 for (const loser of ['p', 'e', 'both']) {
@@ -89,7 +120,7 @@ function duel(player, enemy = 'viper', extra = {}) {
 
 // 同重、同炮位、同一发炮弹。补一段后履带能把支点后移，只加在车头则仍会侧倒。
 for (const col of [5, 9]) {
-  const wide = car('stilts');
+  const wide = recoilCar('stilts', 4);
   assert(V.place(wide, 'track', 10, col, 4).ok && V.stats(wide).canDeploy);
   const b = duel('stilts', 'bull', { sandboxVehicle: wide });
   b.keys.tap = true;
@@ -103,7 +134,7 @@ for (const col of [5, 9]) {
 
 // 同一台车只改变已装好的炮数。四人必须同时推进四条装填计时，不能把一门炮的后坐重复计算。
 function salvo(count) {
-  const b = duel('fist', 'bull'), { p } = b, x = p.x;
+  const b = duel('fist', 'bull', { sandboxVehicle: recoilCar('fist', 1) }), { p } = b, x = p.x;
   for (const w of p.weapons.slice(count)) p.timers[w.key] = 99;
   b.keys.tap = true;
   frame();
@@ -141,7 +172,8 @@ assert(noseKick(30) < free && free < noseKick(0));
   b.keys.fire = true;
   debug.step(7);
   assert.equal(b.p.weapons.length, 10);
-  assert(b.p.weapons.every(w => b.p.reloadTotals[w.key] > 0));
+  assert.equal(b.p.weapons.filter(w => w.blocked).length, 3);
+  assert(b.p.weapons.every(w => w.blocked ? !b.p.reloadTotals[w.key] : b.p.reloadTotals[w.key] > 0));
   assert(b.p.events.fire > 10 && b.p.dealt > 0 && b.p.dealt > b.p.taken && b.p.taken >= 0);
 }
 
@@ -152,7 +184,8 @@ assert(noseKick(30) < free && free < noseKick(0));
     assert(V.place(v, ...part).ok);
   assert(!V.canPlace(v, 'plate', 7, 7).ok);
   assert.equal(V.supportLosses(v, 6, 6).length, 2);
-  const b = duel('viper', 'nest'), { p, e } = b, w = p.weapons[0];
+  // 正式友谊赛没有首领护盾和塌落托底。击断支架应让上方的普通驾驶舱和装甲一起脱落。
+  const b = duel('viper', 'nest', { boss: false }), { p, e } = b, w = p.weapons[0];
   const [x, cy] = debug.cellCenter('e', 6, 10), y = cy - 24;
   const steel = e.v.body[6][10], tank = e.v.body[6][9], hp = tank.hp;
   assert.equal(steel.id, 'open_frame');
@@ -161,8 +194,9 @@ assert(noseKick(30) < free && free < noseKick(0));
   debug.step(0.4);
   assert.equal(steel.hp, steel.max);
   assert.equal(tank.hp, hp - 19);
+  const cabin = e.v.body[4][10], armor = e.v.body[4][11];
   debug.damage('e', 6, 10, 'body', 10000);
-  assert(!e.v.body[2][10].hp && !e.v.body[0][10].hp && e.dead);
+  assert(!cabin.hp && !armor.hp && e.dead);
 }
 
 // 两侧都能铲。高速撞断对方最后一段履带仍能带起车头，慢推须持续给油，不附赠撞击伤害。
@@ -211,7 +245,11 @@ for (const speed of [0, 92, 185]) {
 
 // 只相差一公斤存水时也按接触当帧的整车质量裁定。重铲刚好跨过 1.35 倍门槛才可楔入。
 for (const extra of [0, 1]) {
-  const b = duel('bull', 'fist');
+  // 当前四炮车满配比铲举临界质量多约 1.6 吨。拆下一节后履带和一台锅炉，令临界点回到水箱容量内。
+  const target = car('fist');
+  assert(V.remove(target, 'body', 10, 4).ok && V.remove(target, 'body', 8, 6).ok);
+  assert(V.stats(target, { ignoreHullMin: true }).canDeploy);
+  const b = duel('bull', 'fist', { enemyVehicle: target });
   b.e.water = Math.floor(b.p.mass * 1000 / 1.35 - b.e.dryKg) + extra;
   assert(b.e.water > 0 && b.e.water <= b.e.waterMax);
   b.p.x += 400; b.p.vx = 97;
@@ -299,6 +337,12 @@ for (const [light, heavy, gap, flips] of [
 ]) {
   const b = duel(light, heavy, { frontGap: gap });
   b.keys.right = true; b.e.dir = -1;
+  // 一像素间隔测轻触，首次贴合后收油，避免把后续八秒的持续顶推也算进撞击。
+  if (gap === 1) {
+    for (let i = 0; i < 60 && !b.contact; i++) frame();
+    assert(b.contact);
+    b.keys.right = false; b.e.dir = 0;
+  }
   debug.step(8);
   assert.equal(!!b.p.events.tipped, flips);
   assert.equal(!!b.p.impactLift, flips);

@@ -192,15 +192,23 @@ function prunerRush({ SA, api }) {
   const stopped = impact(0).t, back = impact(3), retreat = back.t;
   assert.equal(back.corners, 0);
   assert(stopped > 4 && stopped < 6 && retreat > stopped + 1.8, '修枝机没有给出有效的退让窗口');
-  const turn = impact(18, 18);
+  // 持续倒车时轻四足在直道上比追车快。分别检查一弯后的原 18 秒追击窗口、
+  // 按满 18 秒转过两弯后松键的实际追上时间，避免把松键帧当作追击截止帧。
+  const turn = impact(9, 18), sustained = impact(18, 24);
   assert(turn.corners > 0 && turn.t > retreat, '持续倒车未能转边拉开距离');
-  return { stopped, retreat, turn };
+  assert(sustained.corners >= 2 && sustained.t > turn.t, '连续两弯未拉开车距或停止后失去追击');
+  return { stopped, retreat, turn, sustained };
 }
 
 /** 双方都没了炮和撞角但还有动力，留一次车身冲撞的时间，再按实际比分决出胜负。 */
 function noAttackDraw(rt) {
   const disarm = () => {
-    const B = scene(rt, 'p');
+    // 玩家有车体耐久加成，首领另有强化。用普通镜像车补齐相同倍率，拉开出生点以隔离碰撞扣血。
+    const v = car(rt.SA);
+    const B = rt.SA.Battle.startState({ mode: 'friendly', sandboxVehicle: v, enemyVehicle: v, terrain: 'flat',
+      hpMul: 1 + rt.SA.V.buildBonuses(v).allHp, frontGap: 1200 });
+    B.headless = true;
+    assert.equal(B.p.startHp, B.e.startHp);
     for (const side of ['p', 'e']) rt.SA.Battle.debug.damage(side, 8, 14, 'body', 100000);
     return B;
   };
@@ -229,9 +237,12 @@ function tailScene(rt, kind) {
   else cells.push([8, 9, 'armor'], [10, 10, kind]);
   if (kind === 'piston') cells.push([6, 6, 'armor_heavy'], [6, 4, 'boiler_s']);
   const v = SA.V.fromCells('尾局检查车', cells.map(([r, c, id]) => [0, r, c, id, 1, 0]));
+  // 同车同耐久，不引入玩家装甲强化或敌方首领倍率，保证失去同一件后分数仍完全一致。
+  v.hullId = 'flatbed';
   assert(SA.V.stats(v).canDeploy, '尾局检查车不能正常参赛');
   SA.S.d.vehicle = v;
-  const B = SA.Battle.debug.startSeeded({ mode: 'friendly', terrain: 'flat', enemyVehicle: v, boss: true, style: 'rush' }, 90021);
+  const B = SA.Battle.debug.startSeeded({ mode: 'friendly', terrain: 'flat', enemyVehicle: v, style: 'rush' }, 90021);
+  assert.equal(B.p.startHp, B.e.startHp);
   B.headless = true;
   for (const side of ['p', 'e']) {
     if (kind !== 'piston') B[side].store = 500;
@@ -308,6 +319,8 @@ function lastShot(rt) {
 /** 水炮暂熄锅炉的时间比快判窗口长。存活的机枪要等到复燃后继续开火。 */
 function relight(rt) {
   const B = scene(rt, 'e', true);
+  // 让机枪与驾驶舱的实际距离落在硬射程内，隔离复燃前后的供汽变化。
+  B.e.x -= 260; B.e.pivX -= 260;
   for (const side of ['p', 'e']) {
     B[side].v.body[8][4].quench = rt.SA.mod('water_cannon', 4).quenchTime;
     rt.SA.Battle.debug.damage(side, 8, 14, 'body', 100000);

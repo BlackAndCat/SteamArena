@@ -125,7 +125,8 @@ SA.Battle.startState({ mode: 'friendly', enemyVehicle: vehicle(1, []), terrain: 
 const volley = SA.Battle.debug.B;
 volley.headless = true;
 volley.aim = [500, 200];
-volley.p.release = true;
+// 逐帧输入会重算 release，通过真人点按入口触发单次齐射。
+volley.keys.tap = true;
 SA.Battle.debug.step(1 / 60);
 assert.strictEqual(volley.p.events.fire, 5, '首轮五门炮没有同时开火');
 assert(volley.p.weapons.every(w => volley.p.reloadTotals[w.key] === volley.p.timers[w.key] && volley.p.timers[w.key] > 0), '齐射后未记录真实周期');
@@ -134,7 +135,7 @@ const beforeReload = volley.p.weapons.map(w => volley.p.timers[w.key]);
 SA.Battle.debug.step(1 / 60);
 volley.p.weapons.forEach((w, i) => assert(i === 0 ? volley.p.timers[w.key] < beforeReload[i] : volley.p.timers[w.key] === beforeReload[i]));
 volley.p.timers[volley.p.weapons[0].key] = 0;
-volley.p.release = true;
+volley.keys.tap = true;
 volley.aim = [500, 200];
 SA.Battle.debug.step(1 / 60);
 assert.strictEqual(volley.p.events.fire, 6, '先装好的单炮未独立开火');
@@ -251,7 +252,8 @@ for (const sample of [bottom, crossing]) {
 // 真人不扣扳机时，低温自动组照常射击。热量进入警戒区只停副驾驶，手操、换组和装填仍然可用。
 const hotPair = vehicle(2, ['mortar_s', 'mg']);
 SA.S.reset(); SA.S.d.vehicle = hotPair;
-const coBattle = SA.Battle.debug.startSeeded({ mode: 'friendly', enemyVehicle: vehicle(1, ['mg']), terrain: 'flat', boss: true }, 61037);
+// 机枪有硬射程。缩短两车初始间距，确保副驾驶的后排瞄点也在射程内，避免把超距停火误作高温停火。
+const coBattle = SA.Battle.debug.startSeeded({ mode: 'friendly', enemyVehicle: vehicle(1, ['mg']), terrain: 'flat', boss: true, frontGap: 180 }, 61037);
 coBattle.headless = true;
 const driver = coBattle.p, autoGun = driver.weapons.find(w => w.cell.id === 'mg');
 driver.sel = 'mortar_s';

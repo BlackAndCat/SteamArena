@@ -74,10 +74,12 @@ Object.assign(context, {
   clamp: (n, a, b) => Math.max(a, Math.min(b, n)), groundAt: () => 720,
   modCenter: () => [700, 570],
 });
-context.SA.V = { each: (v, fn) => { if (v.seat) fn({ id: 'cockpit' }, 0, 0, 'body'); } };
+context.SA.V = { each: (v, fn) => { if (v.seat) fn({ id: 'cockpit', hp: 1 }, 0, 0, 'body'); } };
 context.SA.isCockpit = id => id === 'cockpit';
 context.SA.Coal = { pilotOf: v => v.pilot, draw: (pilot, pose) => { pilots.push(pilot); return pose; } };
-vm.runInContext(section('  const cabBurst =', '  function drawWhiteFlag('), context);
+// 正式退场按车组挑选台词，测试池只放一条通用项，避免随机抽取干扰显示时长断言。
+context.SA.Config.get = name => name === 'ui' ? { messages: { battle_escape_c21: 'battle_escape_c21' } } : null;
+vm.runInContext(section('  const ESCAPE_CAT_BY_KEY =', '  function drawWhiteFlag('), context);
 for (let i = 0; i < 3; i++) {
   context.B.opts.stageKey = '0,' + i;
   context.B.e = { v: { pilot: 'pilot-' + i, seat: i > 0 } };
@@ -93,7 +95,8 @@ for (let i = 0; i < 3; i++) {
   assert(pilots.slice(-3).every(pilot => pilot === 'pilot-' + i), '车手身份错误');
 }
 context.B.opts.stageKey = '0,3';
-assert(!context.opponentLeaving({ side: 'e' }), '普通举旗仍只在前三场离车');
+context.feel = {};
+assert(!context.opponentLeaving({ side: 'e' }), '单人举旗仍只在前三场离车');
 assert(!context.opponentLeaving({ side: 'p' }));
 assert.equal(cries.length, 0, '普通举旗不应惊呼');
 context.feel = {};
@@ -104,13 +107,13 @@ enemy.dead = true; enemy.cockpits = 0;
 assert(!context.opponentLeaving(null), '驾驶舱失去支撑脱落不算爆舱');
 enemy.exitSeat = [810, 480]; enemy.cockpits = 1;
 assert(!context.opponentLeaving(null), '另一座驾驶舱尚存');
-enemy.cockpits = 0;
+enemy.cockpits = 0; enemy.v.seat = false;
 assert(context.opponentLeaving(null));
 now = 0; context.drawOpponentExit(null);
 assert.deepEqual(positions.at(-2), [810, 480], '应从最后被打爆的座舱跳出');
 now = 800; context.drawOpponentExit(null);
 assert.equal(context.feel.opponentExit.run.pose, 'duck');
-now = 1200; context.drawOpponentExit(null);
+now = 1850; context.drawOpponentExit(null);
 assert.deepEqual(cries, ['battle_escape_c21', 'battle_escape_c21'], '同一次惊呼保持到奔跑，随后收起');
 
 // 序战快进复用正式的输入分流，检查字幕空档、长按重复、略过的声音与末句放行。

@@ -153,6 +153,8 @@ function checkProgressAndShop(SA) {
         require('./qualifier-fixture').qualify(SA);
         for (const qualifier of SA.RULES.league.qualifiers) if (rewardIdSet.has(qualifier.gift)) expectedInventory[qualifier.gift]++;
       }
+      // 章间突围不占原车号，销签后再核对本场的解锁与实物。
+      require('./qualifier-fixture').clearGauntlet(SA);
       const category = SA.Camp.category(n), progress = SA.Camp.crownWins();
       const entry = SA.S.arenaEntries(category).find(e => e.number === n);
       // 额外赛按指定荣誉节点开放。主路线尚未开放时只能缺少独立赛票，不能静默跳过主线或荣誉赛。

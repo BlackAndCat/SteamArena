@@ -98,15 +98,19 @@ function endOfVolley(version) {
     if (kind === 'ovation') cheers.push([d.broken, d.damage, d.tips]);
   };
   debug.step(1 / 60);
+  let inbound = false;
   for (let i = 1; i <= 960 && !b.ending; i++) {
-    b.aimScreen = i < 345 ? [988, 499] : [1000, 538];
+    // 先扫上层甲片，再击中水罐和锅炉。旧的第二个瞄点已能直接击毁驾驶舱。
+    b.aimScreen = i < 345 ? [988, 480] : [1000, i < 620 ? 525 : 520];
     b.keys.fire = i >= 18;
+    inbound = b.shots.some(sh => sh.from === b.e && !sh.done && !sh.delay);
     debug.step(1 / 60);
   }
   assert.equal(rounds.length, 3);
+  assert(inbound, '终结前一帧没有敌方在途弹');
   assert(b.e.dead && !b.p.dead && b.watching && !b.shots.length);
   // 同时核对终结弹的击破数、实扣与彩头，避免仅对上总额却混入前两发的战果。
-  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13', 'v14', 'v15'].includes(version) ? [[5, 207, 121]] : []);
+  assert.deepEqual(cheers, !version || ['v10', 'v11', 'v12', 'v13', 'v14', 'v15'].includes(version) ? [[2, 252, 100]] : []);
   const state = () => [b.t, b.p.dealt, b.e.dealt, b.p.taken, b.e.taken];
   const final = state();
   debug.step(0.8);
@@ -134,19 +138,25 @@ assert(skim[0].clearance > 0 && skim[0].clearance < SA.K.CELL);
 for (const y of [380, 456]) assert(!arenaShot(y).events.some(e => e.type === 'nearMiss' && e.p));
 assert(!arenaShot(448, 'v9').events.some(e => e.type === 'nearMiss'));
 
-// 在真实挂点上瞄准，命中底下的炮或钢甲。宿主损坏后不能残留功能，也没有第二次命中、脱落或飞散事件。
+// 原图在中炮挂有旧装填机。现行挂载表不允许该组合，组车时只留下钢甲上的测距仪，不能污染原图。
+const design = () => Array.from(SA.STAGE_CARS.records['1:3'].cells.filter(a => a[0] === 1), a => a[3]);
+assert.deepEqual(design(), ['rangefinder', 'autoloader']);
 for (const version of [undefined, 'v9']) {
   const { e } = start(version);
-  let mounts = 0, bodyHp = 0;
+  let mounts = 0, bodyHp = 0, sideHp = 0;
   SA.V.each(e.v, (m, r, c, layer) => {
     if (layer !== 'side') { bodyHp += SA.V.maxHp(m); return; }
     const chosen = debug.targetAt('e', ...debug.cellCenter('e', r, c, layer));
     assert.equal(chosen.layer, 'body');
     assert.equal(e.occ[r][c].cell, e.v.body[chosen.r][chosen.c]);
-    mounts++;
+    assert.equal(m.id, 'rangefinder');
+    assert.deepEqual([r, c, chosen.r, chosen.c], [8, 14, 7, 14]);
+    mounts++; sideHp += SA.V.maxHp(m);
   });
-  assert.equal(mounts, 2);
-  assert.equal(e.startHp, version ? SA.V.stats(e.v).maxHp : bodyHp);
+  assert.equal(mounts, 1);
+  assert(!e.v.side[9][14] && !e.occS[9][14]);
+  assert.deepEqual(design(), ['rangefinder', 'autoloader']);
+  assert.equal(e.startHp, bodyHp + (version ? sideHp : 0));
 }
 const { b: pierced, events: chain } = arenaShot(480);
 const flat = chain.filter(e => e.type === 'flatten' && !e.p);
@@ -156,10 +166,12 @@ assert(flat.every(e => !pierced.e.occ[e.r][e.c] && pierced.e.v.body[e.r][e.c].hp
 assert.equal(pierced.p.dealt, 80 + 36 + 36);
 assert.equal(pierced.p.events.destroyed, 3);
 assert.deepEqual(chain.filter(e => e.type === 'salvo').map(e => e.broken), [3]);
-assert(!chain.some(e => e.layer === 'side'));
+// 母甲击碎后测距仪同步失效，不单独产生伤害、脱落和破坏事件。
+assert.equal(pierced.e.v.side[8][14].hp, 0);
+assert(!pierced.e.occS[8][14] && !chain.some(e => e.layer === 'side'));
 // 继续两发，先由锅炉殉爆留下空水罐，再打掉下方支点。残架只落一次，不补第二份破坏。
-// 瞄点 538 会直接扫掉水罐残架，542 刚好从残架下通过并击中支点。
-pierced.keys.fire = true; debug.step(0.75); pierced.aimScreen = [1000, 542]; debug.step(9);
+// 现行耐久和衰减下，旧瞄点 542 会直接扫掉残架。向下瞄准支点让残架自行脱落。
+pierced.keys.fire = true; debug.step(0.75); pierced.aimScreen = [1000, 550]; debug.step(9);
 const falling = chain.filter(e => e.type === 'flatten' && e.loose);
 assert.deepEqual(falling.map(e => e.id), ['tank_s']);
 assert(!pierced.e.occ[falling[0].r][falling[0].c] && pierced.e.dead);
@@ -168,7 +180,7 @@ assert.equal(pierced.tips, 116); // 终结弹击破四件、实扣 230，不含�
 
 const { b: offer, events: flag } = arenaShot(547);
 const gun = flag.find(e => e.type === 'hit' && e.id === 'cannon_m' && e.attackerP);
-assert(gun.broken && !offer.e.occS[gun.r][gun.c] && !offer.e.v.side[gun.r][gun.c].hp);
+assert(gun.broken && !offer.e.occS[gun.r][gun.c] && !offer.e.v.side[gun.r][gun.c]);
 assert(!flag.some(e => e.layer === 'side'));
 debug.step(0.6);
 assert.equal(offer.surrender, 'asked');
@@ -194,11 +206,17 @@ function ramFinish(restart) {
     if (type === 'flatten') crushed.push(d);
     if (type === 'hit' && d.broken && d.source === 'melee' && !d.p) blows.push(d);
   };
-  ram.aimScreen = [987, 539];
-  for (let i = 0; i < 1000 && !ram.surrender; i++) {
-    ram.keys.right = (ram.t >= 0.03 && ram.t < 5.65) || (ram.t >= 7.25 && ram.t < 10.45) || ram.t >= restart;
+  for (let i = 0; i < 1300 && !ram.surrender && !ram.ending; i++) {
+    // 先扫下排，再跟着上排机枪瞄。两次对照只改变第三次起步时刻，最后统一刹车避免把敌车顶翻。
+    if (ram.t < 6.36) ram.aimScreen = [987, 566];
+    else {
+      const [x, y] = debug.cellCenter('e', 8, 15);
+      ram.aimScreen = [(x - ram.cam.x) * ram.cam.z, (y - ram.cam.y) * ram.cam.z - 12];
+    }
+    ram.keys.right = (ram.t >= 0.03 && ram.t < 5.65) || (ram.t >= 7.25 && ram.t < 10.45)
+      || (ram.t >= restart && ram.t < 16.52);
     ram.keys.left = ram.t >= 5.65 && !ram.keys.right;
-    ram.keys.fire = ram.t >= 0.3 && ram.t < 6.16;
+    ram.keys.fire = ram.t >= 0.3 && ram.t < 9.15;
     debug.step(1 / 60);
   }
   return { ram, crushed, blows };
@@ -207,7 +225,7 @@ const tap = ramFinish(11.1), weak = tap.blows[0];
 assert.equal(tap.blows.length, 1);
 assert(weak.id === 'mg_s' && weak.damage < 2 && tap.ram.e.occ[weak.r][weak.c].cell.hp === 0);
 assert.equal(tap.crushed.length, 0);
-const hit = ramFinish(11.85);
+const hit = ramFinish(12.6);
 assert.equal(hit.blows.length, 2);
 assert(hit.blows.some(d => d.r === weak.r && d.c === weak.c && d.damage === weak.damage));
 assert.equal(hit.crushed.length, 2);
@@ -219,7 +237,7 @@ SA.CampUI.feelTrial(1);
 const mg = debug.B, bounces = [];
 // 从实际对射收集跳弹。音效分派需要原弹武器、射手和来源，才能与溅射区分。
 mg.onEvent = (type, d) => { if (type === 'ricochet') bounces.push(d); };
-mg.aimScreen = [988, 543]; debug.step(0.3); mg.keys.fire = true;
+mg.aimScreen = [988, 550]; debug.step(0.3); mg.keys.fire = true;
 for (let i = 0; i < 2100 && !mg.surrender; i++) debug.step(1 / 60);
 assert(mg.p.events.fire > 40 && mg.surrender === 'asked' && !mg.e.weapons.length);
 assert(bounces.some(d => d.w === 'mg_s' && typeof d.p === 'boolean' && d.source === 'projectile'));

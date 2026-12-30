@@ -167,11 +167,11 @@ function roofTrial(SA, covered, roofCover) {
     if (type === 'hit' && d.attackerP) hits.push(d);
     if (type === 'impact' && d.p) impact = { t, x: d.x, y: d.y };
   };
-  // 两车都靠前对齐，目标从原第 9 列移至第 13 列；瞄准开局位置，不在飞行中修正。
+  // 增程后臼炮飞行约 4.47 秒。按靶车左行预留 36 像素，三组共用同一瞄点，不在飞行中修正。
   const [x, y] = SA.Battle.debug.cellCenter('e', 7, 13);
   b.keys.fire = true;
   for (let i = 0; i < 270 && !impact; i++) {
-    b.aimScreen = [(x - b.cam.x) * b.cam.z, (y - b.cam.y) * b.cam.z];
+    b.aimScreen = [(x - 36 - b.cam.x) * b.cam.z, (y - b.cam.y) * b.cam.z];
     SA.Battle.debug.step(1 / 60);
   }
   const loss = (r, c, source) => hits.find(h => h.r === r && h.c === c && h.source === source)?.damage;

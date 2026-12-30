@@ -171,12 +171,14 @@ function run({ seed = 20261215, ids = null } = {}) {
   let sameFrameControl = null;
   if (!ids) {
     const dense = enemies.find(enemy => enemy.key === 'dense');
-    const opts = { p: dense.v, e: dense.v, seed, dt: 1 / 30, pStyle: dense.style, eStyle: dense.style, pAim: dense.aim, eAim: dense.aim,
+    // 该阳性对照的种子独立于模块矩阵，防止指定另一组抽样种子后不再命中同一帧。
+    const controlSeed = 20261216;
+    const opts = { p: dense.v, e: dense.v, seed: controlSeed, dt: 1 / 30, pStyle: dense.style, eStyle: dense.style, pAim: dense.aim, eAim: dense.aim,
       pTactic: dense.tactic, eTactic: dense.tactic, pBoss: dense.boss, eBoss: dense.boss,
       pStatMultipliers: dense.statMultipliers, eStatMultipliers: dense.statMultipliers, terrain: dense.terrain, bounds: dense.bounds };
     const { observation } = traceBattle(SA, opts, 'mortar_s');
     assert(observation.multiStrikeMoments > 0, '固定同级样本未覆盖同帧多发，不能证明单发统计隔离');
-    sameFrameControl = { scenarioKind: '固定同级统计夹具，非战役进程或真人逆转', seed, observation };
+    sameFrameControl = { scenarioKind: '固定同级统计夹具，非战役进程或真人逆转', seed: controlSeed, observation };
   }
   return { schema: 4, seed, rules: SA.RULES_VERSION, build: SA.BUILD_SYS,
     evidence: '固定构筑与固定种子的规则对战，逐局完整结算与无回调一致；不是实际战役推进或真人逆转证据，不能代替一倍速实机和试听',

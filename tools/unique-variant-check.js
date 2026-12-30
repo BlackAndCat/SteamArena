@@ -189,7 +189,10 @@ function checkPatrolGun(SA, play) {
   const { settlement } = play(entry(), 'win', key);
   assert.strictEqual(settlement.received.filter(x => x.key === key).length, 1);
   const [gift] = copies(SA, key);
-  assert(gift && gift.mt === 2 && SA.S.matUpInfo(gift).max);
+  assert(gift && gift.mt === 2);
+  // 唯一件也能升至已解锁的材料，不能因为专属身份被判为满级。
+  const upgrade = SA.S.matUpInfo(gift);
+  assert(upgrade.ok && upgrade.to === 3 && !upgrade.max);
   assert.strictEqual(SA.mod(gift).reload, special.reload);
   const replay = play(entry(), 'win');
   assert(!replay.settlement.pre.length && copies(SA, key).length === 1);
@@ -267,7 +270,7 @@ function checkIdentityLifecycle(SA, play) {
   const epic = SA.S.d.vehicle.body[10][4];
   const mt = epic.mt;
   const changed = SA.S.upgradeMaterial(epic, { to: mt + 1, mat: SA.MATS[mt + 1] || SA.MATS[mt] });
-  assert.strictEqual(changed, false, '唯一件允许升级材料');
+  assert.strictEqual(changed, false, '唯一件绕过了尚未解锁的材料门槛');
   assert.strictEqual(epic.mt, mt, '拒绝升级后材料仍被改变');
   assert(SA.S.sellStock('quad', 3, a.key) > 0, '明确指定身份后无法出售唯一件');
   assert(!SA.S.stockOptions('quad', 3).some(x => x.unique === a.key), '指定出售后唯一实例仍在库存');

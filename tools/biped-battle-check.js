@@ -1,9 +1,10 @@
-// 双足真实战斗回归：夹具走状态更新与实弹命中路径，不依赖画面。
+// 封存双足的旧车兼容回归：仅在隔离设计台运行，夹具走状态更新与实弹命中路径。
 'use strict';
 const assert = require('node:assert/strict');
 const { loadGame } = require('./evolve');
 function run() {
   const { SA } = loadGame(); SA.S.load(); SA.go = () => {};
+  SA.Camp.dev.designMode();
   function vehicle(spring = true, weapon = null, look = null) {
     const v = SA.V.create('双足战斗检查');
     v.body[8][6] = SA.newCell('biped', 3);
@@ -16,8 +17,8 @@ function run() {
   function state(v = vehicle(), enemy = v, style = 'wander') {
     SA.S.d.vehicle = v;
     const B = SA.Battle.startState({ enemyVehicle: enemy, enemyName: '回归目标', terrain: 'flat', style });
-    // 只延后胜负判定。画面模式下进入结算会冻结输入，动作检查必须走无画面的物理步进。
-    B.headless = true; B.ending = 999; return B;
+    // 保持双方存活，结算态会在物理步进前直接结束对局。
+    B.headless = true; return B;
   }
   const tick = seconds => SA.Battle.debug.step(seconds);
   const anchor = (s, id) => { let out; SA.V.each(s.v, (cell, r, c, layer) => { if (cell.id === id) out = { cell, r, c, layer }; }); return out; };
@@ -42,7 +43,7 @@ function run() {
   }
   // 头部平射真实脱靶；压缩后的腿与腿件仍通过同一实弹路径受击。
   {
-    const B = state(); B.e.dead = true;
+    const B = state(); B.e.speed = 0;
     const head = anchor(B.p, 'helmet'), [x, y] = SA.Battle.debug.cellCenter('p', head.r, head.c);
     B.keys.crouch = true; B.keys.right = true; tick(0.3);
     assert.equal(B.p.crouch, 1); assert.equal(B.p.vx, 0);
@@ -66,7 +67,7 @@ function run() {
   // 每一种门禁单独走公开的战斗判定；蓄力中毁件走真实刷新路径取消。
   {
     let B = state(vehicle(false)); assert.equal(SA.Battle.debug.canJump(), false);
-    B = state(); B.e.dead = true; B.keys.crouch = true; tick(.3); assert.equal(SA.Battle.debug.canJump(), false);
+    B = state(); B.e.speed = 0; B.keys.crouch = true; tick(.3); assert.equal(SA.Battle.debug.canJump(), false);
     B.keys.crouch = false; tick(.3);
     for (const [key, value] of [['balance', '失衡'], ['bipedHipDead', true], ['bipedLegDead', true], ['loadKg', B.p.load + 1]]) {
       const old = B.p[key]; B.p[key] = value; assert.equal(SA.Battle.debug.canJump(), false, key); B.p[key] = old;
@@ -99,7 +100,7 @@ function run() {
   }
   // 强制跪地禁止跳与移动；蹲射和冲锋AI使用真实动作状态。
   {
-    let B = state(); B.e.dead = true; const a = anchor(B.p, 'biped');
+    let B = state(); B.e.speed = 0;
     // 在已确认的腿区落一发足量实弹，验证腿毁而胯仍活。
     const spring = anchor(B.p, 'leg_spring'), [x, y] = SA.Battle.debug.cellCenter('p', spring.r, spring.c, 'side');
     bullet(B, B.p, x, y); B.shots.at(-1).dmg = 100000; tick(1 / 60);
@@ -137,7 +138,7 @@ function run() {
   {
     const peaks = [];
     for (const look of ['stilt', null, 'skirt']) {
-      const B = state(vehicle(true, null, look)); B.e.dead = true;
+      const B = state(vehicle(true, null, look)); B.e.speed = 0;
       B.p.dryLoadKg = B.p.load * .5; B.keys.jump = true; tick(.2); peaks.push(B.p.jumpPeak);
     }
     assert(peaks[0] > peaks[1] && peaks[1] > peaks[2]);
@@ -146,7 +147,7 @@ function run() {
   for (const id of ['knight_cannon', 'knight_gun']) {
     const B = state(vehicle(true, id)); const w = B.p.weapons[0];
     assert([w.m.reload, w.m.spread, w.m.slew, w.m.v, w.m.g, w.m.rest].every(Number.isFinite), id);
-    B.aim = SA.Battle.debug.cellCenter('e', 7, anchor(B.e, 'helmet').c); B.keys.fire = true; B.p.release = true; tick(.2);
+    B.aim = SA.Battle.debug.cellCenter('e', 7, anchor(B.e, 'helmet').c); B.keys.tap = true; tick(.2);
     assert(B.p.events.fire > 0, id + '未实射'); assert(Number.isFinite(B.p.heat));
   }
   {

@@ -39,6 +39,8 @@ function play(seed, moving) {
   SA.go = () => {};
   const B = SA.Battle.startState({ mode: 'friendly', enemyVehicle: enemy.vehicle, enemyName: enemy.name,
     terrain: enemy.terrain || 'flat', aim: enemy.aim, style: enemy.style, boss: enemy.boss });
+  // 逐帧输入仍由下方的玩家代理提供。无界面时走模拟器的正式受降流程，避免举旗后停在确认框。
+  B.headless = true;
   const control = seeded(seed + 99001);
   const bias = [(control() - 0.5) * 30, (control() - 0.5) * 24];
   let aim = [0, 0], nextAim = 0, frames = 0, lastX = B.e.x, lastDir = 0, stopped = 0, forward = 0, backward = 0;
@@ -72,8 +74,9 @@ function play(seed, moving) {
     frames++;
   }
   longestPause = Math.max(longestPause, pause);
-  return { seed, moving, winner: B.e.dead && !B.p.dead ? 'player' : B.p.dead && !B.e.dead ? 'enemy' : 'draw',
-    reason: B.p.reason || '', seconds: B.t, enemyDamage: B.e.dealt, enemyShots: B.e.events.fire,
+  if (!B.result) throw new Error(`种子 ${seed} 未生成正式战果`);
+  return { seed, moving, winner: B.result.winner === 'p' ? 'player' : B.result.winner === 'e' ? 'enemy' : 'draw',
+    reason: B.result.reason, seconds: B.t, enemyDamage: B.e.dealt, enemyShots: B.e.events.fire,
     heldSeconds: held / 60, pauseSeconds: longestPause / 60, forwardFrames: forward,
     backwardFrames: backward, directionChanges: stopped };
 }

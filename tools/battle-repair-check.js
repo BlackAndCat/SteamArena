@@ -28,6 +28,8 @@ function car(SA, weapons = ['mg_s']) {
   for (let c = 0; c <= 12; c += 2) v.body[10][c] = SA.newCell('track', 6);
   v.body[8][0] = SA.newCell('boiler', 6);
   v.body[7][2] = SA.newCell('helmet', 6);
+  // 空罐只剩低压射程，110 像素已在其范围外。给蒸汽喷射夹具装上真实水箱。
+  if (weapons.includes('steamjet')) v.body[8][10] = SA.newCell('water', 3);
   const spots = [[7, 4], [6, 8], [7, 12]];
   weapons.forEach((id, i) => { const [r, c] = id === 'steamjet' || id === 'flamer' ? [7, 12] : spots[i]; v.body[r][c] = SA.newCell(id, id === 'steamjet' ? 3 : 6); });
   return v;
@@ -42,16 +44,18 @@ function scene(rt, v) {
   return B;
 }
 
-/** 顶板下的高抛炮仍应进入备选。AI 可按距离和射角自行选炮。 */
+/** 顶板遮挡时停炮，顶板被击毁后恢复备选。AI 可按距离和射角自行选炮。 */
 function selection(rt) {
   const { SA, api } = rt, v = car(SA, ['mortar_s', 'mg_s']);
   v.body[5][4] = SA.newCell('armor', 6);
   const B = scene(rt, v);
   SA.V.each(B.e.v, cell => { cell.hp *= 1e6; }); B.e.startHp *= 1e6;
-  assert(B.p.weapons.some(w => w.cell.id === 'mortar_s' && !w.blocked), '顶板误禁用高抛炮');
+  assert(B.p.weapons.some(w => w.cell.id === 'mortar_s' && w.blocked), '高抛炮没有识别正上方顶板');
+  SA.Battle.debug.damage('p', 5, 4 + B.pShift, 'body', 100000);
+  assert(B.p.weapons.some(w => w.cell.id === 'mortar_s' && !w.blocked), '顶板被毁后高抛炮没有恢复射界');
   for (let i = 0; i < 600 && !B.p.dead && !B.e.dead; i++) api.step(1 / 60);
   const shots = B.p.effects.mortar_s?.fire || 0;
-  assert(shots > 1, '高抛炮装在顶板下时未持续射击');
+  assert(shots > 1, '顶板被毁后高抛炮未持续射击');
   // 另起同底座的机枪对照，防止高抛炮独自开火掩盖机枪选组或连射故障。
   const gun = scene(rt, car(SA));
   for (let i = 0; i < 300 && !gun.ending; i++) api.step(1 / 60);
@@ -106,7 +110,11 @@ function pursuit(rt) {
   assert(B.e.hold && B.e.dir > 0, '过热时未主动脱离近战');
   const start = B.e.x;
   SA.Battle.debug.step(6);
-  assert(B.e.hold && !B.e.dir && B.e.x > start && B.e.x < B.e.homeX, '烟囱在停火期间一直退到场地边界');
+  // 出生点距车头 400 像素，双倍喷射射程已达 430。按实际车头间距及制动余量检查停车，不把出生点当作边界。
+  const range = B.e.weapons.find(w => w.cell.id === 'steamjet').m.range;
+  const gap = api.frontEdge(B.e) - api.frontEdge(B.p);
+  assert(B.e.hold && !B.e.dir && B.e.x > start && !B.e.vx && gap >= 2 * range && gap < 2 * range + 2 * SA.K.CELL,
+    '烟囱未在退出喷射距离后及时刹停');
   const distance = B.e.x - start;
   // 撤销专用温控，自然降到正常喷射车下一轮可以出击的温度。
   B.e.aiProfile = null;
@@ -241,8 +249,19 @@ function hookBreak(rt) {
     bounds: stage.chapter.bounds, style: stage.style, tactic: stage.challenge.tactic, boss: true,
     aim: stage.aim, statMultipliers: stage.statMultipliers }, 153248);
   B.headless = true;
+  // 贴身错位时不能越过俯角开火。撤步中若后排进入射界，逐发核对开火时的真实瞄点与炮口距离。
+  B.onEvent = (type, data) => {
+    if (type !== 'fire' || data.p) return;
+    const jet = B.e.weapons[0], target = B.e.target;
+    const [x, y] = api.modCenter(B.p, target.layer, target.r, target.c);
+    const pt = [x + B.e.err.x, y + B.e.err.y];
+    const aim = api.aimAngle(B.e, jet, ...pt), mouth = api.muzzle(B.e, jet, aim.a);
+    assert(!B.contact && aim.reach && !aim.over && !aim.behind
+      && Math.hypot(pt[0] - mouth[0], pt[1] - mouth[1]) < jet.m.range, '错位接敌时喷口越过了真实射界');
+  };
   for (let i = 0; i < 10 * 60 && !B.contact; i++) api.step(1 / 60);
   assert(B.contact && B.contactRowsE.every(r => r >= 10) && B.e.pistons.length, '未复现仅底盘接触的错位撞锤');
+  assert.strictEqual(B.e.events.fire, 0, '错位接敌时喷口越过了真实射界');
   const first = B.e.dealt;
   let separated = false;
   for (let i = 0; i < 12 * 60 && !B.ending; i++) {
@@ -251,7 +270,6 @@ function hookBreak(rt) {
     if (separated && B.contact && B.e.dealt > first) break;
   }
   assert(separated && B.contact && B.e.dealt > first, '失去鱼叉后顶住底盘，没有撤步再撞');
-  assert.strictEqual(B.e.events.fire, 0, '错位接敌时喷口越过了真实射界');
   // 回冲后若连最后的喷口也被拆，反击型驾驶员依然要继续接近，不能停在远处等失炮的玩家开火。
   const second = B.e.dealt, jet = B.e.weapons[0];
   SA.Battle.debug.damage('e', jet.r, jet.c, jet.layer, 100000);

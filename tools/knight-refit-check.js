@@ -84,7 +84,9 @@ function run() {
     v.body[8][6].refit = level;
     const st = SA.V.stats(v, { deferHeat: true });
     assert.strictEqual(st.load, scaled(initial.load, level, 0.2, true));
-    assert.strictEqual(st.speed, initial.speed * (1 - level * 0.05));
+    // 车体加速和改造降速的乘法顺序不同，只允许浮点末位的舍入误差。
+    const speed = initial.speed * (1 - level * 0.05);
+    assert(Math.abs(st.speed - speed) <= Number.EPSILON * speed, `改造 ${level} 级速度不符：${st.speed} / ${speed}`);
   }
   const full = SA.V.fromCells('改造盾', [[0, 8, 6, 'biped', 3], [1, 6, 6, 'knight_shield', 3, 1, { refit: 2 }]]);
   const s = full.side[6][6];

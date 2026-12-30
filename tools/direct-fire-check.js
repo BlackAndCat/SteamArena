@@ -15,7 +15,8 @@ const conflictingSide = SA.V.canPut(viper, 'side_cannon', 9, 11);
 assert(conflictingSide.ok && !conflictingSide.fit && !conflictingSide.fireConflict, '直射炮警示不能放宽侧挂件自身的结构限制');
 const blockedVehicle = SA.V.clone(viper);
 blockedVehicle.body[9][11] = SA.newCell('plate', 3);
-const blockedStats = SA.V.stats(blockedVehicle);
+// 友谊赛奇观车不受玩家车体最低编制限制，结构、承重和射界仍按正式规则检查。
+const blockedStats = SA.V.stats(blockedVehicle, { ignoreHullMin: true });
 assert(blockedStats.canDeploy, '只有直射炮被遮挡时车辆仍可出战');
 assert.equal(blockedStats.blocked.length, 1, '被遮挡的直射炮应记录为一门失能武器');
 assert.equal(blockedStats.problems.length, 0, '直射炮遮挡不应再作为结构错误');
@@ -26,7 +27,7 @@ assert.equal(SA.Battle.debug.B.p.weapons.filter(w => w.blocked).length, 1, '战�
 // 双炮只露一门，留一名驾驶员验证备用机枪确实由玩家接管。
 const reserve = SA.V.clone(blockedVehicle);
 reserve.body[9][7] = SA.newCell('plate', 3);
-assert(SA.V.place(reserve, 'mg_s', 7, 3).ok && SA.V.stats(reserve).canDeploy);
+assert(SA.V.place(reserve, 'mg_s', 7, 3).ok && SA.V.stats(reserve, { ignoreHullMin: true }).canDeploy);
 const debug = SA.Battle.debug;
 const duel = debug.startSeeded({ mode: 'friendly', sandboxVehicle: reserve, enemyVehicle: viper, terrain: 'flat' }, 122413);
 duel.headless = true;
@@ -53,7 +54,10 @@ assert(SA.V.issues(legacy).some(issue => issue.r === 9 && issue.c === 11), '旧�
 
 const mortarRig = SA.V.showpiece(SA.RULES.friendly.rigs.find(spec => spec.id === 'barge'));
 assert(SA.V.canPlace(mortarRig, 'plate', 3, 11).ok, '高抛炮自己的前方可以继续搭模块');
-assert(SA.V.canPut(mortarRig, 'plate', 3, 11).fireWarning, '高抛炮前方应返回黄色射界警示');
+assert(!SA.V.canPut(mortarRig, 'plate', 3, 11).fireWarning, '高抛炮同排前方不应误报顶板遮挡');
+// 原奇观车的炮已紧贴车体上沿。扩高一排后才有合法空间放入实际遮挡炮口的顶板。
+mortarRig.hullId = 'great_eastern';
+assert(SA.V.canPut(mortarRig, 'plate', 2, 10).fireWarning, '高抛炮正上方应返回黄色射界警示');
 assert.equal(SA.V.stats(mortarRig).blocked.length, 0, '高抛炮前方遮挡不应标为失能直射炮');
 
 const memory = new Map();
@@ -62,21 +66,26 @@ SA.go = () => {};
 SA.S.load();
 assert(SA.S.skipTutorial());
 SA.Camp.backfill();
+// 先生成正式邀约，避免街头车首次拼装消耗下面专门用于抽签和选材的两个随机值。
+SA.Street.offers(false);
 const before = JSON.stringify(SA.S.d);
 const first = SA.S.arenaEntries('friendly');
 assert(first.length === 1 && !first[0].v && !first[0].rating, '友谊赛不应提前公布对手');
 let varied = false;
 const rigs = SA.RULES.friendly.rigs;
+// 展示车仍在随机池开头，抽签分母还包含支线、街头名单和锦标赛对手。
+const poolSize = rigs.length + SA.SIDE_LINES.reduce((n, line) => n + line.episodes.length, 0)
+  + SA.Street.offers(false, { preview: true }).length + SA.OPPONENTS.length;
 for (const [i, spec] of rigs.entries()) {
   let opts;
   SA.Battle.start = o => { opts = o; };
-  const rolls = [(i + 0.5) / rigs.length, 0.7];
+  const rolls = [(i + 0.5) / poolSize, 0.7];
   context.Math = Object.create(Math);
   context.Math.random = () => rolls.shift() ?? 0.6;
   first[0].start();
   assert.equal(opts.friendlyId, spec.id);
   const base = SA.V.showpiece(spec);
-  assert(SA.V.stats(opts.enemyVehicle).canDeploy);
+  assert(SA.V.stats(opts.enemyVehicle, { ignoreHullMin: true }).canDeploy);
   SA.V.each(opts.enemyVehicle, (cell, r, c, layer) => {
     if ((cell.mt || 1) !== (base[layer][r][c]?.mt || 1)) varied = true;
   });

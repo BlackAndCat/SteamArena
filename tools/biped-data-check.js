@@ -24,7 +24,9 @@ function run() {
   for (const [look, kind] of [[null, 'standard'], ['crystal', 'standard'], ['stilt', 'light'], ['blade', 'light'], ['panto', 'light'], ['bellows', 'light'], ['skirt', 'heavy'], ['mail', 'heavy'], ['steamman', 'heavy'], ['templar', 'heavy']]) {
     const v = biped(look), s = stats(v), rule = SA.K.BIPED_CLASSES[kind], cell = v.body[8][6];
     assert.strictEqual(s.bipedClass, kind);
-    assert.strictEqual(s.speed, SA.MODULES.biped.speed * rule.speed);
+    // 斯蒂芬森车体另加 6% 极速，不能误计为腿型专精或在叠装提速件时重复计算。
+    assert.strictEqual(SA.V.hullOf(v).id, 'rocket');
+    assert.strictEqual(s.speed, SA.MODULES.biped.speed * rule.speed * 1.06);
     assert.strictEqual(s.load, SA.uniqueRule(cell)?.load ?? Math.round(SA.mod(cell).load * rule.load));
     assert.strictEqual(s.evade, rule.evade);
     assert.strictEqual(s.speedBoost, 1.4);
@@ -161,11 +163,12 @@ function run() {
   SA.S.repairCells([cell]);
   assert.strictEqual(cell.hp, canonical);
   assert.strictEqual(SA.S.repairCost(cell), 0);
-  // 普通模块携带赛季倍耐久时维持历史直接回写路径。
+  // 普通模块也按战时剩余比例折回库存，临时双倍耐久不能在战后变成永久修复。
   const ordinary = shield.body[7][7], enhanced = SA.V.battleCopy(shield, 2);
   enhanced.body[7][7].hp = 123;
   SA.S.settleBattle({ mode: 'test', opts: {}, playerVehicle: enhanced });
-  assert.strictEqual(ordinary.hp, 123);
+  assert.strictEqual(enhanced.body[7][7].max, SA.V.maxHp(ordinary) * 2);
+  assert.strictEqual(ordinary.hp, 123 / 2);
   return { ok: true, classes: 10, knightModules: 6, settlement: true };
 }
 if (require.main === module) console.log(JSON.stringify(run()));

@@ -11,11 +11,11 @@ function run(validation = false) {
   const { SA } = loadGame();
   SA.S.load(); SA.go = () => {};
   const debug = SA.Battle.debug, tick = () => debug.step(1 / 60);
-  // 使用正式车的副本。双足按真实挂件确认有弹簧，不强制赋予跳跃能力。
+  // 截取在役履带与四足的真实来弹。双足和弹簧已封存，正式战役的规避车靠横移躲弹。
   const cars = SA.CAMPAIGN.flatMap((ch, ci) => ch.stages.map((_, si) => SA.Camp.stage(ci, si).vehicle)).filter(v => SA.V.stats(v).canDeploy);
-  const tracked = id => cars.find(v => !SA.V.bipedOf(v) && SA.V.countIds(v)[id]);
-  const targets = [tracked('cannon_m'), cars.find(v => SA.V.bipedParts(v).spring.length)];
-  assert(targets.every(Boolean), '缺少可出战的履带或带弹簧双足车');
+  const tracked = id => cars.find(v => SA.V.countIds(v).track && SA.V.countIds(v)[id]);
+  const targets = [tracked('cannon_m'), cars.find(v => SA.V.countIds(v).quad)];
+  assert(targets.every(Boolean), '缺少可出战的履带或四足车');
   function state(style, p, e, seed) {
     SA.S.d.vehicle = SA.V.clone(p);
     const b = debug.startSeeded({ enemyVehicle: SA.V.clone(e), enemyName: e.name, style, terrain: 'flat' }, seed);
@@ -47,7 +47,8 @@ function run(validation = false) {
     b.e.vx = motion * b.e.speed * 0.5;
     b.e.moveT = 100; b.e.goalX = b.e.x + motion * 500;
     for (const s of [b.p, b.e]) for (const w of s.weapons) s.timers[w.key] = 100000;
-    b.shots.push({ ...sample.shot, from: b.p, to: b.e, trail: [] });
+    // 连续碰撞也会查询 targets。丢弃采样局的车体引用，让战斗按回放局双方重新选定命中对象。
+    b.shots.push({ ...sample.shot, from: b.p, to: b.e, targets: null, trail: [] });
     let damage = 0, cockpit = 0, weapon = 0, reacted = false;
     b.onEvent = (type, data) => {
       if (type !== 'hit' || data.p) return;

@@ -39,7 +39,8 @@ function car(SA, { biped = false, weapon = 'cannon', mat = 6 } = {}) {
 function start(rt, player, enemy, mode = 'campaign') {
   const { SA } = rt;
   SA.S.d.vehicle = player;
-  const B = SA.Battle.startState({ mode, stageKey: '0,0', enemyVehicle: enemy, terrain: 'flat', boss: mode === 'campaign' });
+  // 这组检查要核对准确扣血。借用第一关的结算凭据，不给无关的测试车套教学首领倍率。
+  const B = SA.Battle.startState({ mode, stageKey: '0,0', enemyVehicle: enemy, terrain: 'flat' });
   B.p.speed = B.e.speed = 0;
   B.e.aiProfile = { heatHoldHigh: -1, heatHoldLow: -2 };
   return B;
@@ -78,7 +79,9 @@ function biped(rt) {
   const B = start(rt, player, car(SA, { weapon: null }), 'campaign');
   const [br, bc] = locate(SA, B.p, 'biped');
   const first = hit(rt, B, B.e, B.p, br, bc, 1, { y: 25 });
-  assert.strictEqual(first.after, 9, '双足 10 HP 受 1 点伤害应为 9');
+  // 车体装配在入场时将这件残血双足从 10 加至 11。分区应平分战斗耐久，离场时再按比例折回。
+  assert.strictEqual(first.before, 11);
+  assert.strictEqual(first.after, first.before - 1, '双足受击实扣不符');
   assert.strictEqual(first.dealt, 1);
   const leg = B.p.bipedLegHp, hip = B.p.bipedHipHp;
   hit(rt, B, B.e, B.p, br, bc, leg + 50, { y: 25 });
@@ -103,9 +106,9 @@ function biped(rt) {
   const [hr, hc] = locate(SA, H.p, 'biped');
   hit(rt, H, H.e, H.p, hr, hc, 50, { y: -25 });
   assert.strictEqual(H.p.bipedHipHp, 0, '髋区超伤没有封顶');
-  assert.strictEqual(H.p.bipedLegHp, 5, '髋区超伤跨区扣到腿');
-  assert.strictEqual(H.p.v.body[hr][hc].hp, 5);
-  return { initial: 10, first: first.after, persisted, hipOverkill: H.p.v.body[hr][hc].hp };
+  assert.strictEqual(H.p.bipedLegHp, first.before / 2, '髋区超伤跨区扣到腿');
+  assert.strictEqual(H.p.v.body[hr][hc].hp, first.before / 2);
+  return { initial: first.before, first: first.after, persisted, hipOverkill: H.p.v.body[hr][hc].hp };
 }
 
 /** 用真实命中校验伤害账本、溅射、爆炸及超时判胜。 */
@@ -346,10 +349,12 @@ function widow(rt) {
     assert(shot?.weapon.indirect && b.ter.crates.length === 2);
     const launch = [shot.x, shot.y, shot.vx, shot.vy];
     b.keys.right = drive;
-    step(3.6);
+    // 高抛增程后不再假定 3.6 秒已越箱。在实弹越过箱沿的第一帧检查高度，并保持两种驾驶输入同一时长。
+    while (!b.done && b.t < 4.5 && shot.x >= b.ter.crates[0].x0) rt.api().step(1 / 60);
     assert(shot.x < b.ter.crates[0].x0 && shot.y < b.ter.crates[0].y0, '必须从箱顶越过');
     step(4.5); b.keys.right = false;
-    step(5);
+    while (!b.done && !shot.done && b.t < 9) rt.api().step(1 / 60);
+    assert(shot.done, '第一发未能在第二轮前落地');
     const hits = b.e.events.highHit;
     assert.equal(b.e.events.fire, 1);
     step(9);
@@ -453,7 +458,8 @@ function bastion(rt) {
   // 复现圣堂被压在墙边，面前只剩低矮的履带与驾驶舱。车头分开后仍须重新测距，不能补发瞬发炮。
   const vehicle = SA.S.d.vehicle;
   const wreck = SA.V.create('残车');
-  wreck.body[10][7] = SA.newCell('track', 3);
+  // 五段底盘托住低矮残车。单段履带在第一轮顶推中就会侧翻，无法验证退开后再次测距。
+  for (const c of [3, 5, 7, 9, 11]) wreck.body[10][c] = SA.newCell('track', 3);
   wreck.body[9][8] = SA.newCell('helmet', 1);
   SA.S.d.vehicle = wreck;
   const { cellX, frontEdge, constants: { C } } = rt.api();

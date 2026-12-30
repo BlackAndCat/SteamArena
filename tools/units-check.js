@@ -7,8 +7,9 @@ const { SA } = loadGame();
 const P = SA.Phys;
 const near = (a, b, eps = 1e-6) => assert(Math.abs(a - b) <= eps, `${a} 与 ${b} 不符`);
 
-// 标准锅炉额定轴功率 60 kW，约 81.6 公制马力。
-near(SA.MODULES.boiler.supply, 60);
+// 标准锅炉现为 74 kW。另保留原 60 kW 的换算样本，避免把额定功率和换算系数混为一项。
+near(SA.MODULES.boiler.supply, 74);
+near(P.kwToPs(SA.MODULES.boiler.supply), 100.61199968048892);
 near(P.kwToPs(60), 81.57729703823426);
 
 // 开局车只有锅炉、武器、驾驶舱和底盘：供汽不应凭空生成储水。
@@ -127,4 +128,4 @@ assert(firstFight.events.p.fire > 0 || firstFight.events.e.fire > 0, '战役第�
 const dryFirstFight = SA.Battle.simulate({ p: dryStarter, e: firstStage.vehicle, terrain: firstStage.terrain || 'flat', dt: 1 / 60, seed: 8 });
 assert(dryFirstFight.events.p.fire > 0 && dryFirstFight.events.e.fire > 0, '双方零储水的战役第一关未能交火');
 require('./battle-armor-speed-cache-check')(SA);
-console.log(`单位检查通过：标准锅炉 ${P.kwToPs(60).toFixed(1)} PS；无储水仍可开火，${stageCount} 关初始水量正确；样车满水 ${SA.tons(stats.weight)}。`);
+console.log(`单位检查通过：标准锅炉 ${P.kwToPs(SA.MODULES.boiler.supply).toFixed(1)} PS；无储水仍可开火，${stageCount} 关初始水量正确；样车满水 ${SA.tons(stats.weight)}。`);
