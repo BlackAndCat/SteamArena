@@ -2,7 +2,18 @@
 
 [协作规则](collab.md) · [前期体验与战斗手感计划](early-game-plan.md) · [教学需求与验收](early-game-plan.md#tutorials)
 
-## 当前工作 · 2026-12-29
+## 当前工作 · 2026-12-30
+
+**本机验收**　[逐项复核、实测数字与限制](review-20261230.md)。开工基线 `2159097d`，另有 180 个未提交路径已备份。试驾隔离、迁移保护、字段冲突、弹道与破管、成长隔离、整场通行和第 16 关僵局已复验。现行 141 个 Node 检查及 11 个兼容检查通过，数值页 136 局、固定构筑 3400 局均无未决。三视口在独立 Chrome 验收，移动端为触摸仿真。
+
+**突围交付**　[原始规格](gauntlet-plan.md)。原 34 场编号不动。新胜第 10、16、22、28 场分别穿插皇家广场、流冰河、海底通管和蒸汽快车。连续通关含 13 额外挑战、3 海选和 4 穿插，54 胜、债务 0。12 场荣誉与商业共 1008 局，52 局按时限判负，未决 0。工业废墟连续 1800 帧主循环 P90 为 11.6 毫秒，音频峰值 18 路。真人试听、手机硬件、冷启动波动和极端构筑难度仍需分开评价。按本次指令仅本地提交。
+
+## 2026-12-29 · 交接记录
+
+**荣誉突围联调**　[完整规格](gauntlet-plan.md)。会话 1 正在写入，其余会话保持只读。开工前的战斗规则、模拟工具和其他未提交改动保持原样。固定种子 136 局开工参照为玩家 65 胜、敌方 71 胜、合计 5497.55 秒。第六战煤灰寡妇连续通关、商业补给、停用件旧档和战役音频场地清单在开工前已有失败，分别跟踪。
+
+- 推进层用 `SA.Gauntlet.init(B, opts.gauntlet, bridge)`、`step(B, dt, bridge)`，状态在 `B.gauntlet`，含 `pending / quiet / limit`。开战传入参考压轴车，推进层按波次调 `bridge.spawnEnemy({vehicle, x, spawnSide, style, boss, escortSpawns})`、`spawnMob({kind, x, y, spawnSide, tier, stars, difficulty})`，坐标是世界像素，车以实车中心为准。提供 `bridge.damage(side, hit, amount)`、`heat(side, 摄氏度)`、`bounds(side)`、`place(side, x)`、`groundAt(x)`、`hpFrac(side)`、`random()`、`emit(type, data)`。
+- 蓝图接口为 `SA.S.Blueprints.candidates()`，每项含 `name / layout / source`，来源为 `mine / recent / dev`。传 `opts.wingman` 为候选项，`opts.wingMode` 与 `SA.Battle.setWingMode(mode)` 取 `rush / guard / rear`，默认护背。炮组键取 `SA.V.groupKey(cell)`，战中 `w.group`、`w.guardMode` 分别为组键与控制状态。
 
 **唯一版本**　发行版已取消。所有人都从主仓 `main` 的当前源码[启动游戏](../README.md#运行)，在同一版本上开发、编辑、测试和验收。旧包和旧站不再更新，历史发布记录不再作为任务或验收条件。
 
