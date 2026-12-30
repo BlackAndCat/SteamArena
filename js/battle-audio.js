@@ -795,10 +795,18 @@ SA.BattleAudio = (() => {
           if (!d.strike && !d.loose && st.tearAt !== B().t) snd('trial.steel.tear', d.x, 0.81, 0.22, 0.75, 3520);
           break;
         case 'gauntlet':
-          // 汽笛只由静场结束触发一次，三车同时入场也不叠三声。整场沿用同一个地形配乐句柄。
-          if (d.action === 'whistle' && !muted()) {
+          // 远景炮口的低通爆鸣与前景落点分开。停火先收阀，重新接敌只鸣一次笛。
+          // 压轴车的方向由重锁声交代，三车同帧到达也不会叠三次。
+          if (d.action === 'battery') {
+            snd('cannon.fire', d.x, 0.51, 0.55, 0.79, 1600);
+          } else if (d.action === 'quiet') {
+            snd('mechanism.feed', d.x, 0.6, 0.24, 0.78, 3300);
+            snd('steam.hiss', d.x, 0.64, 0.32, 0.74, 3700);
+          } else if (d.action === 'whistle' && !muted()) {
             SA.Audio.steamWhistle();
             snd('steam.hiss', d.x, 0.56, 0.2, 0.92);
+          } else if (d.action === 'arrive' && d.boss) {
+            snd('mechanism.lock', d.x, 0.78, 0.24, 0.69, 4300);
           }
           break;
         case 'contact': {

@@ -398,7 +398,7 @@ SA.TerrainHalls = (() => {
   function gallery(a, ter, cam, t, front) {
     const { box, rod, bolt } = a, { at, works } = ter, l = cam.x - 8, r = cam.x + cam.w + 8;
     if (front) {
-      for (const p of works.falling) if (p.kind === 'glass') {
+      for (const p of works.falling) if (p.kind === 'glass' && !p.source) {
         const u = sin(t * 14 + p.x), x = p.x + 3 * u;
         for (let i = 0; i < 5; i++) {
           const y = p.y + 12 * sin(i * 6.7 + p.x);
@@ -412,8 +412,11 @@ SA.TerrainHalls = (() => {
     galleryFloor(a, ter, l, r, cam.y + cam.h + 80);
     // 缺口先从受压处折向两边。卸载后应力裂纹消退，炮伤留下的裂纹保留到该板断落。
     for (const p of ter.damage?.posts || []) {
-      if (p.fall || p.x + p.reach < l || p.x - p.reach > r || p.hp === p.max && !p.strain) continue;
-      const x = p.x, y = at(x), w = Math.min(p.reach - 8, 8 + 20 * Math.max(1 - p.hp / p.max, p.strain * 2));
+      if (p.fall || p.x + p.reach < l || p.x - p.reach > r || p.hp === p.max && !p.strain && !p.cracks) continue;
+      // 预裂按每扇窗的净宽分三次延长。末跨较短，固定步长会让后两次在梁座前重合。
+      const wear = Math.max(1 - p.hp / p.max, p.strain * 2);
+      const extent = Math.max(20 * wear, (p.reach - 16) * (p.cracks || 0) / 3);
+      const x = p.x, y = at(x), w = Math.min(p.reach - 8, 8 + extent);
       rod(x - 3, y, x + 3, y + 6, 3, iron[0]);
       rod(x + 3, y + 6, x - 5, y + 10, 2, iron[0]);
       rod(x - 5, y + 10, x - 2, y + 18, 2, iron[0]);

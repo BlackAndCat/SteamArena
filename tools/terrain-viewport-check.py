@@ -1,5 +1,4 @@
 """用 python tools/terrain-viewport-check.py 检查主画布与竖屏特写的真实指针和同种子弹着。"""
-import http.server
 import json
 import pathlib
 import shutil
@@ -12,7 +11,7 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 from html5_game_mcp import CDP
-from serve import NoCache
+from serve import NoCache, PreviewServer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -22,6 +21,13 @@ class Static(NoCache):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def do_GET(self):
+        try:
+            super().do_GET()
+        except ConnectionError:
+            # 切换试驾场地时，浏览器会取消上一页仍在下载的资源。
+            pass
 
     def do_POST(self):
         self.send_error(405)
@@ -190,7 +196,7 @@ def run(checker=check):
     """随机端口与临时档案只属于本轮 Chrome，结束后关闭自己的进程。"""
     chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
     with tempfile.TemporaryDirectory(prefix='terrain-view-', ignore_cleanup_errors=True) as profile, \
-            http.server.ThreadingHTTPServer(('127.0.0.1', 0), Static) as server:
+            PreviewServer(('127.0.0.1', 0), Static) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         # 直接启动试驾页，避免从空白页跳转时浏览器替换调试目标，导致旧连接等不到响应。
         url = f'http://127.0.0.1:{server.server_port}/?feel=1&terrain=foundry&warAudio=0'

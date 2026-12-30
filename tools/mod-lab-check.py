@@ -221,10 +221,14 @@ def verify_selection(client):
         return read.call(this);
       };
     })()""")
+    # 上一轮突围的主炮也是 mg_s，终局时间也大于零。必须等新普通局真正接管后再放行慢包。
+    evaluate(client, 'audit.before = ModLab.current; true')
     drop('ironworks')
     wait('!!audit.release')
     drop('brassworks')
-    wait("ModLab.current?.state.p.weapons[0].cell.id === 'mg_s' && ModLab.current.state.t > 0")
+    wait("""ModLab.current && ModLab.current !== audit.before && !ModLab.current.done &&
+      !ModLab.current.state.gauntlet && ModLab.current.state.p.weapons[0].cell.id === 'mg_s' &&
+      ModLab.current.state.t > 0""")
     evaluate(client, 'audit.latest = ModLab.current; audit.release()')
     wait('audit.finished && ModLab.current.state.t > 0.4')
     assert evaluate(client, 'audit.latest === ModLab.current')

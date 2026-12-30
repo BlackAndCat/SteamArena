@@ -327,6 +327,25 @@ SA.CampUI = (() => {
       trial: { vehicle, seed: 48, selected: 'mg_s', pace: 1, terrainTest: true } };
   }
 
+  // 突围直达页复用十二场正式签位、编队和危机。只传内建车型，在隔离试驾中结算。
+  function convoyTrial(field, quad) {
+    const pair = SA.S.Blueprints.previewConvoy(quad);
+    if (!pair || !SA.Gauntlet.byField(field)) return null;
+    const gauntlet = SA.Gauntlet.plan(field);
+    const finale = gauntlet.vehicles.at(-1);
+    const first = SA.V.weaponGroups(pair.primary).find(group => !group.autoDefend && !group.allBlocked);
+    return {
+      mode: 'friendly',
+      terrain: field,
+      enemyVehicle: finale.vehicle,
+      enemyName: finale.name,
+      allies: [{ vehicle: pair.primary }, { vehicle: pair.wingman, wingman: true }],
+      wingman: true,
+      gauntlet,
+      trial: { vehicle: pair.primary, seed: 20261230, selected: first.id, pace: 1, terrainTest: true },
+    };
+  }
+
   // 序战玩家固定驾驶履带车。女王号可由工作台重配，用与开战相同的关卡副本核对两层模块。
   // 机甲头盔、骑士手臂与腿部挂件也使用腿式画笔，不能只看底盘或剩余耐久。
   function openingNeedsLegs() {
@@ -394,6 +413,6 @@ SA.CampUI = (() => {
   return {
     salvageDialog, unlockDialog, matChip, openingNeedsLegs,
     openingDuel: () => feelTrial(2, undefined, true),
-    ...(!SA.RELEASE && { devPanel, sandbox, workbenchTrial, feelTrial, terrainTrial }),
+    ...(!SA.RELEASE && { devPanel, sandbox, workbenchTrial, feelTrial, terrainTrial, convoyTrial }),
   };
 })();

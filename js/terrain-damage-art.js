@@ -364,7 +364,7 @@ SA.TerrainDamageArt = (() => {
         a.beam(x - 21, y + 3, x + 21, y + 3, 8, wood);
         for (const dx of [-13, 13]) a.bolt(x + dx, y + 3);
       }
-      if (p.hp === p.max && !p.strain) continue;
+      if (p.hp === p.max && !p.strain && !p.cracks) continue;
       if (p.kind === 'ice') {
         // 一块冰只要有一端入镜，就保留整块的轮足与刃口合力，避免裂心跟着镜头移动。
         if (p.x1 >= l && p.x0 <= r) SA.TerrainFinish.cracks(g, ter, p, cars);

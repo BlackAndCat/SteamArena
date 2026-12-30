@@ -156,11 +156,80 @@ SA.TerrainMachinery = (() => {
       }
     }
   }
+  // 合流处只沿实际水面铺一层水色。图纸的自然池仍在规则里升降，不能再单独叠画一遍。
+  // 每段等高的水面和河床合并成一笔，整条坡只裁一次。干地不进路径，渠间高台不会染色。
+  const floodInk = {
+    channel: ['#28546a', '#397486', '#508995', '#16667748', '#91d7d6', '#d2f9e9'],
+    pumphouse: ['#273c3b', '#405c52', '#60755d', '#38696055', '#bbc292', '#ffe9b1'],
+    dover: ['#213541', '#315361', '#557b82', '#204c6099', '#92bbbb', '#fffce1'],
+  };
+  function floodLine(a, ter, water, t, left, right, front) {
+    const { g, box } = a;
+    const ink = floodInk[ter.id];
+    const end = Math.ceil(right);
+    let start = Math.floor(left), y = null, bed = 0;
+    // 裁切也供下游的轮迹与气泡使用。水下反光和水上飞沫分别在裁切内外绘制。
+    for (let x = start; x <= end; x++) {
+      const level = x === end ? null : water.surfaceAt(x);
+      const top = level == null ? null : round(level);
+      const floor = top == null ? 0 : round(ter.at(x));
+      if (top === y && floor === bed) continue;
+      if (y != null && bed > y) {
+        const w = x - start, h = bed - y;
+        g.rect(start, y, w, h);
+        if (front) {
+          box(start, y, w, h, ink[3]);
+          box(start, y, w, Math.min(2, h), ink[4]);
+        } else {
+          box(start, y, w, h, ink[0]);
+          box(start, y, w, Math.min(50, h), ink[1]);
+          box(start, y, w, Math.min(12, h), ink[2]);
+        }
+      }
+      start = x;
+      y = top;
+      bed = floor;
+    }
+    g.clip();
+    // 反射带锁在灯窗和地面上。折光随水位和时间变化，不随镜头移动而换相。
+    if (!front && ter.id === 'channel') {
+      for (const site of ter.works.flood.sites) {
+        if (site.piece || site.x < left - 100 || site.x > right + 100) continue;
+        const level = water.surfaceAt(site.x);
+        if (level == null) continue;
+        for (let i = 0; i < 9; i++) {
+          const w = site.radius * (0.95 - i * 0.08);
+          const drift = 9 * sin(2.6 * t + 2.3 * i + site.x);
+          box(site.x + drift - w / 2, level + 3 + 6 * i, w, 5, '#71b9c136');
+        }
+      }
+    }
+    const step = front ? 23 : 41;
+    for (let x = Math.floor(left / step) * step; x < right; x += step) {
+      const level = water.surfaceAt(x);
+      if (level == null) continue;
+      const k = sin(t * 1.7 + x * 0.63);
+      if (front) {
+        box(x + k * 4, level, 10 + k * 9, 1, ink[5]);
+        box(x - 8 + k * 7, level + 4 + k * 2, 8 + 6 * k, 1, ink[5] + '82');
+      } else {
+        for (let i = 0; i < 5; i++) {
+          const u = sin(t * 1.4 + x + i * 2.49);
+          const w = (33 + k * 13 + u * 17) * (1 - i / 7);
+          const v = level + 2 + i * (5 + i) + u * 2;
+          box(x + u * 9 - w / 2, v, w, 4 + i, ink[5] + '25');
+          box(x + w / 2, v + 4, w * 0.81, 5 + i, '#1428322e');
+        }
+      }
+    }
+  }
+
   // 沿实际沟底裁出水面。倒影在车后，近处透明水色只覆盖没入水下的部分，中央露出水面的砾脊自然分开两滩。
   function waterline(a, ter, water, t, left, right, front) {
     const { g, box, oval } = a;
     const brackish = ter.id === 'ford' || ter.id === 'salient' || ter.id === 'railway' || ter.id === 'pumphouse', cave = ter.id === 'karst';
-    for (const p of water.pools) {
+    const pools = water.surge ? [{ x0: left, x1: right, y: 0 }] : water.pools;
+    for (const p of pools) {
       const l = Math.max(p.x0, left), r = Math.min(p.x1, right), y = round(p.y);
       if (l >= r) continue;
       // 拱下的倒影由港口自己画。车轮激起的水纹仍只落在本帧实际没入水中的桥口。
@@ -170,8 +239,9 @@ SA.TerrainMachinery = (() => {
         if (!front || !water.wakes.length) continue;
       }
       const h = Math.max(1, ter.shotBottom - y);
-      g.save(); g.beginPath();
-      if (ter.id === 'pumphouse') {
+      g.save();
+      g.beginPath();
+      if (!water.surge && ter.id === 'pumphouse') {
         // 两渠之间是干的高台。水色和余波按砖沿同一列的标高止笔，免得斜线的半透明边盖住压顶。
         const end = Math.ceil(r);
         let bed = y - 1;
@@ -184,16 +254,18 @@ SA.TerrainMachinery = (() => {
           if (edge < y) g.closePath();
           bed = edge;
         }
-      } else {
+      } else if (!water.surge) {
         g.moveTo(l, ter.at(l));
         for (const point of ter.points) if (point.x > l && point.x < r) g.lineTo(point.x, point.y);
         g.lineTo(r, ter.at(r)); g.lineTo(r, y - 1); g.lineTo(l, y - 1); g.closePath(); g.clip();
         // 同一条路径伸到水面以上时，额外的矩形防止把山脊也染成水色。
         g.beginPath(); g.rect(l, y - 1, r - l, h);
       }
-      g.clip();
+      if (!water.surge) g.clip();
       if (ter.id === 'railway') SA.TerrainHalls.railFront(a, ter, p, y, front);
-      if (ter.id === 'channel') {
+      if (water.surge) {
+        floodLine(a, ter, water, t, l, r, front);
+      } else if (ter.id === 'channel') {
         // 舷窗外的海在远处。舱内积水只在实际洼地形成一条亮沿，车轮和没入水中的闸脚仍可辨认。
         if (!front) {
           box(l, y, r - l, h, '#2b596c');
@@ -270,12 +342,14 @@ SA.TerrainMachinery = (() => {
       if (front) for (const w of water.wakes) {
         const k = (t - w.at) / 1.25;
         if (k < 0 || k >= 1 || w.x < p.x0 || w.x > p.x1) continue;
+        const surface = water.surge ? water.surfaceAt(w.x) : y;
+        if (surface == null) continue;
         g.globalAlpha = 1 - k;
         const spread = k * (w.sunk ? 53 : 29), width = 3 + 12 * k;
-        box(w.x - w.dir * spread - width / 2, y + 1, width, 1, '#fcf1c2');
-        box(w.x + w.dir * spread * 0.64 - width * 0.36, y + 4, width * 0.72, 1, '#fcf1c2');
+        box(w.x - w.dir * spread - width / 2, surface + 1, width, 1, '#fcf1c2');
+        box(w.x + w.dir * spread * 0.64 - width * 0.36, surface + 4, width * 0.72, 1, '#fcf1c2');
         if (w.sunk) for (let i = 1; i <= 7; i++) {
-          const d = (i * 0.37 + k * 1.8) % 1, v = y + 4 + 78 * (1 - d), x = w.x + 32 * sin(i + k * 4);
+          const d = (i * 0.37 + k * 1.8) % 1, v = surface + 4 + 78 * (1 - d), x = w.x + 32 * sin(i + k * 4);
           const radius = i % 3 === 0 ? 2 : 3;
           oval(x, v, radius, radius, '#9ecbd1'); oval(x, v + 1, radius - 1, radius - 1, '#305163');
         }
@@ -290,7 +364,8 @@ SA.TerrainMachinery = (() => {
           if (u >= 1) break;
           const x = w.x + w.dir * w.size * (sin(i * 3.8) * 9 + u * 32);
           const v = round(w.y - 4 * u * (1 - u) * w.size * (10 + i));
-          const h = Math.min(2 + 3 * u, y - v, round(ter.at(x)) - v);
+          const surface = water.surge ? water.surfaceAt(x) ?? Infinity : y;
+          const h = Math.min(2 + 3 * u, surface - v, round(ter.at(x)) - v);
           if (h > 0) box(x, v, i % 3 ? 2 : 4, h, brackish ? '#ead8a8' : '#acdcdb');
         }
       }
@@ -515,7 +590,7 @@ SA.TerrainMachinery = (() => {
       }
       for (const entry of w.gates) if (!entry.sealed) drawGate(g, a, entry, t, ter);
       for (const p of w.falling) {
-        if (p.kind === 'glass') continue; // 温室按碎片实际位置画出反光面。
+        if (p.source || p.kind === 'glass') continue; // 突围落物和普通温室碎片各由专用画笔负责。
         const r = p.size / 2, x = p.x + (animate && p.delay > 0 ? sin(t * 87) * 3 : 0);
         const bottom = p.y + r, y = round(bottom - p.size * 0.83);
         // 顶部松动只是岩块自身的抖动。下方投影沿实际落点收在坡面内，滚出柱顶时才随石心横移。

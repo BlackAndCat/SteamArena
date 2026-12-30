@@ -1088,7 +1088,9 @@ SA.TerrainIndustrial = (() => {
 
   // 木栈桥的应变和余血变化不一定重建地面。逐板读取真支点，受压裂缝、断茬和下陷在同一步出现。
   function trestle(a, p, at) {
-    const { box } = a, n = Math.max(1 - p.hp / p.max, p.strain * 2);
+    // 木梁预裂沿木纹扩大，真正断落后只画下陷和断茬。
+    const { box } = a;
+    const n = Math.max(1 - p.hp / p.max, p.strain * 2, (p.cracks || 0) / 3);
     for (let x = p.x - p.reach; x < p.x + p.reach; x++) {
       const y = at(x), v = Math.abs(x - p.x);
       const k = Math.floor(x / 23), j = x % 23, h = 32 + 7 * sin(k * 3.75);

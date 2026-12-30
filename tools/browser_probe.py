@@ -8,10 +8,11 @@ import subprocess
 import tempfile
 import threading
 import time
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
 from urllib.parse import urlsplit
 
 from html5_game_mcp import CDP
+from serve import PreviewServer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -102,7 +103,7 @@ def laboratory(root=ROOT):
         def log_message(self, *args):
             pass
 
-    with ThreadingHTTPServer(('127.0.0.1', 0), Assets) as server:
+    with PreviewServer(('127.0.0.1', 0), Assets) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             with browser() as client:

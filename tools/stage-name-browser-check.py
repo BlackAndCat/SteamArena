@@ -66,7 +66,7 @@ def run():
         cars = pathlib.Path(directory, 'stage-cars.json')
         cars.write_bytes((ROOT / 'config/stage-cars.json').read_bytes())
         with patch.object(serve, 'STAGE_CARS_FILE', str(cars)):
-            server = serve.http.server.ThreadingHTTPServer(('127.0.0.1', 0), IsolatedHandler)
+            server = serve.PreviewServer(('127.0.0.1', 0), IsolatedHandler)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1', 0))

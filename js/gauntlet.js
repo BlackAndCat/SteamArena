@@ -36,10 +36,88 @@ SA.Gauntlet = (() => {
   // 普通场一辆先锋、一辆压轴。压力赛入场方向和车型随签位锁定，重试不得再次抽取。
   function plan(field, stars = 0, lineup) {
     const row = byField(field);
-    const order = stars === 1 ? [row.final] : stars === 3
-      ? [row.vanguard === 5 ? 7 : 5, row.vanguard, row.final] : [row.vanguard, row.final];
+    const order = [row.final];
+    if (stars !== 1) order.unshift(row.vanguard);
+    if (stars === 3) order.unshift(row.vanguard === 5 ? 7 : 5);
     const vehicles = (lineup || order).map(opponent);
     return { field, tier: row.tier, difficulty: row.difficulty, stars, vehicles };
+  }
+
+  // 只在签位副本上为坡肩、坡脚倒圆。用相邻直线的二次曲线截取过渡面，
+  // 每段尽量留够一只脚掌的宽度，避免细碎折点让四足找不到完整的落脚面。
+  function roundedRoad(def) {
+    // 整座炉台、油罐和灯座都有平底。把与它们相邻的倒角收进坡道，不削平台两端。
+    const profile = def.profile.map(([x, y]) => ({ x, y }));
+    const road = profile.map((point, index) => {
+      const previous = profile[index - 1];
+      const next = profile[index + 1];
+      if (!previous || !next || !def.stations || def.train) return point;
+      const { x, y } = point;
+      const platform = def.stations.some(station =>
+        previous.y === y && station.x > previous.x && station.x < x ||
+        next.y === y && station.x > x && station.x < next.x);
+      if (!platform) return point;
+      return { x: x + (previous.y === y ? 0.375 : -0.375), y, anchored: true };
+    });
+    const result = [road[0]];
+    for (let index = 1; index < road.length - 1; index++) {
+      const { x, y, anchored } = road[index];
+      const previous = road[index - 1];
+      const next = road[index + 1];
+      const enter = (y - previous.y) / (x - previous.x);
+      const leave = (next.y - y) / (next.x - x);
+      // 跳动的车钩和两边的压板合成一组。升降台两端钢轨共线，不能移动端点。
+      const coupler = def.train?.joints.some(u => Math.abs(u - x) <= 0.701);
+      const span = Math.min(x - previous.x, next.x - x);
+      if (coupler || enter === leave || def.lifts && span < def.liftBuffer) {
+        if (x > result.at(-1).x + 1e-6) result.push(road[index]);
+        continue;
+      }
+      // 窄脊至少留半宽的平面。煤斗紧邻车钩压板，过渡面直接从固定板缘开始。
+      let radius = span < 1.5 ? span / 4 : Math.min(1.5, (span - 0.5) / 2);
+      if (def.train && span < 0.5) radius = span;
+      if (anchored) radius = 0.375;
+      // 不把低廊的弧面延长到玻璃床内。每跨两端的承重横梁必须齐平。
+      for (const bed of def.beds || []) {
+        if (bed.kind !== 'glass') continue;
+        radius = Math.min(radius, Math.abs(bed.l - x), Math.abs(bed.r - x));
+      }
+      const segments = Math.max(1, Math.floor(2 * radius / 0.5));
+      for (let step = 0; step <= segments; step++) {
+        const u = step / segments;
+        const px = x + radius * (2 * u - 1);
+        if (px <= result.at(-1).x + 1e-6) continue;
+        const py = y + radius * (leave * u * u - enter * (1 - u) ** 2);
+        result.push({ x: px, y: py });
+      }
+    }
+    result.push(road.at(-1));
+    return result.map(point => [point.x, point.y]);
+  }
+
+  // 每次开局由原图纸工厂新建，普通场、重赛和工作台看不到这些突围专用改动。
+  function terrain(id) {
+    const row = byField(id);
+    if (!row) return id;
+    const def = SA.TerrainFields[id]();
+    def.gauntlet = true;
+    def.surge = row.crises.includes('flood');
+    if (def.id === 'dover') {
+      // 保留两岸原始崖肩和坡脚的横距。倒圆后折点会增多，破坏层不能再按折点序号寻找受力点。
+      const positions = def.profile.map(([x]) => x);
+      def.chalkBanks = [
+        { rim: positions[1], toe: positions[2] },
+        { rim: positions.at(-2), toe: positions.at(-3) },
+      ];
+      for (const p of def.solids) if (p.kind === 'trunk') {
+        p.kind = 'log';
+        p.loose = true;
+        p.h = p.w * 0.65;
+        p.w = 0.94;
+      }
+    }
+    if (!def.stairs) def.profile = roundedRoad(def);
+    return def;
   }
 
   function init(b, ticket, api) {
@@ -52,29 +130,32 @@ SA.Gauntlet = (() => {
     const { left, right } = b.bounds;
     const start = left + 420;
     api.place(b.p, start);
-    if (b.wingman) {
-      const wing = api.bounds(b.wingman);
-      api.place(b.wingman, api.bounds(b.p).left - 32 - (wing.right - wing.left) / 2);
-    }
+    if (b.wingman) SA.Convoy.deploy(b, api);
     Object.assign(g, { row, ticket, act: 0, nextPack: 0.55, nextSupply: 13 + api.random() * 5, limit: config.limit,
       start, end: right - 360, progress: 0, front: left, nextFall: 11, warning: 0 });
     if (row.crises.includes('fracture')) {
       g.panels = b.ter.damage.posts.filter(p => ['rotten', 'glass', 'ice'].includes(p.kind)).sort((a, b) => a.x - b.x);
     }
-    if (row.crises.includes('flood')) {
-      const water = b.ter.works.water;
-      // 入口高堤与低渠分别蓄水。不能把高堤的水面整块平移进低渠，导致刚进场的车直接没顶。
-      const lip = b.ter.points.find(p => p.y > api.groundAt(left) + 1);
-      g.inlet = water.add({ l: 0, r: 0, level: 0 });
-      g.inlet.x0 = g.inlet.x1 = left;
-      g.inlet.y = api.groundAt(left);
-      g.water = water.add({ l: 0, r: 0, level: 0 });
-      g.water.x0 = g.water.x1 = lip.x - 48;
-      g.datum = g.water.y;
+    if (row.crises.includes('flood')) g.water = b.ter.works.water;
+    if (row.crises.includes('smoke')) {
+      // 列车按车钩、厂房按实际管道与炉座布置排口。追击从入口管起，依次接通沿途支管。
+      const ter = b.ter;
+      const vents = ter.works.climate.zones.filter(z => z.kind === 'vent' || z.kind === 'hotplate');
+      const ports = [left, ...vents.map(z => z.x)];
+      if (ter.def.train) {
+        for (const joint of ter.works.motion.joints) ports.push(joint.x);
+      } else {
+        for (const station of ter.works.stations.items) if (station.kind === 'oven') ports.push(station.x);
+      }
+      ports.sort((a, b) => a - b);
+      g.smoke = {
+        kind: ter.def.train ? 'exhaust' : 'furnace', front: left, height: 170,
+        ports: ports.map(x => ({ x, y: ter.at(x) - 18 })), sourceX: left, sourceY: ter.at(left) - 18,
+      };
     }
     // 首批等镜头跟到车队再发，避免把建场时的默认画幅当成首帧。
-    g.support = Object.entries(row.support);
-    g.weight = g.support.reduce((sum, pair) => sum + pair[1], 0);
+    g.support = Object.entries(row.support).map(([kind, weight]) => ({ kind, weight }));
+    g.weight = g.support.reduce((sum, unit) => sum + unit.weight, 0);
     g.rank = clamp(row.tier - 1 + Math.max(0, ticket.stars - 1), 0, 5);
     g.horde = wave?.phases || config.horde;
     g.budget = g.horde[0].budget;
@@ -88,7 +169,7 @@ SA.Gauntlet = (() => {
       return random() < 0.5 ? 'sapper_hound' : 'flank_spider';
     }
     let r = random() * g.weight;
-    for (const [kind, weight] of g.support) if ((r -= weight) < 0) return kind;
+    for (const { kind, weight } of g.support) if ((r -= weight) < 0) return kind;
   }
 
   // 只存正在入场的一簇，不排未来波表。车队推进立即提档，停车时先锋和压轴仍会带来下一轮攻势。
@@ -142,26 +223,33 @@ SA.Gauntlet = (() => {
   }
 
   // 入场时使用车队真实外沿，避免僚机已经冲到主车前方时与其重叠。满速冲到右止挡会改从后方追入。
-  function deploy(b, api, row, boss, flank = false) {
-    const g = b.gauntlet, stars = g.ticket.stars, scale = g.ticket.difficulty;
-    const allies = b.allies.filter(s => !s.dead).map(api.bounds);
-    const occupied = allies.concat(b.enemies.filter(s => !s.dead).map(api.bounds));
-    const left = Math.min(...allies.map(v => v.left)), right = Math.max(...allies.map(v => v.right));
-    const anchor = g.start + (g.end - g.start) * (boss ? 0.86 : 0.48);
+  function entrySite(b, api, row, boss, flank = false) {
+    const lead = api.bounds(b.p);
+    const allies = b.allies.filter(car => !car.dead);
+    const hulls = allies.map(api.bounds);
+    const occupied = hulls.concat(b.enemies.filter(car => !car.dead).map(api.bounds));
+    const convoyLeft = Math.min(...hulls.map(box => box.left));
+    const convoyRight = Math.max(...hulls.map(box => box.right));
     // 整车静置要能托住底盘。满速贴着止挡、前方淹没或被另一辆入场车占用时，改从另一边驶入。
-    let lo = Infinity, hi = -Infinity, height = 0;
-    SA.V.each(row.vehicle, (cell, r, c) => {
-      lo = Math.min(lo, c);
-      hi = Math.max(hi, c + SA.fp(cell).w);
-      height = Math.max(height, (SA.K.ROWS - r) * SA.K.CELL);
+    let firstColumn = Infinity;
+    let lastColumn = -Infinity;
+    let height = 0;
+    SA.V.each(row.vehicle, (cell, line, column) => {
+      firstColumn = Math.min(firstColumn, column);
+      lastColumn = Math.max(lastColumn, column + SA.fp(cell).w);
+      height = Math.max(height, (SA.K.ROWS - line) * SA.K.CELL);
     });
-    const half = (hi - lo) * SA.K.CELL / 2, roof = b.ter.vault;
-    function road(rear) {
+    const half = (lastColumn - firstColumn) * SA.K.CELL / 2;
+    const roof = b.ter.vault;
+    function road(rear, inside = false) {
+      // 先沿整支车队外沿排阵。钟摆等机关可能让僚机落后半张图，这时再查主车旁的空路。
+      const left = inside ? lead.left : convoyLeft;
+      const right = inside ? lead.right : convoyRight;
       const min = rear ? b.bounds.left + half + 4 : right + half + 28;
       const max = rear ? left - half - 28 : b.bounds.right - half - 4;
       if (max < min) return null;
-      // 低顶区不能隔着两道石喉架炮。把来车放在相邻洞厅内，保留原有车高和弹道的净空限制。
-      const goal = clamp(rear ? left - 510 : clamp(anchor, right + 480, right + (roof ? 620 : 920)), min, max);
+      const spacing = boss ? 362 : 425;
+      const goal = clamp(rear ? lead.left - half - spacing : lead.right + half + spacing, min, max);
       let best = null, distance = Infinity;
       for (let u = min; u <= max; u += 12) {
         if (Math.abs(u - goal) >= distance) continue;
@@ -173,13 +261,39 @@ SA.Gauntlet = (() => {
             roof.points.some(p => Math.abs(p.x - u) < half && y + p.y < height))) continue;
         if (b.ter.damage?.posts.some(p => p.reach && Math.abs(u - p.x) < p.reach + half && (p.kind === 'ice' || !p.hp))) continue;
         if ([u - half, u, u + half].some(xx => b.ter.works.water.depth(xx) > 36 || Math.abs(api.groundAt(xx) - y) > 49)) continue;
-        best = { x: u, rear }; distance = Math.abs(u - goal);
+        const gap = rear ? lead.left - u - half : u - half - lead.right;
+        best = { x: u, rear, gap };
+        distance = Math.abs(u - goal);
       }
       return best;
     }
-    const place = road(flank) || road(!flank);
-    if (!place) return false;
+    // 不因短暂并线强行拆开编队。只有外侧完全失去接战距离时，才允许敌车从两车的真实空档切入。
+    let place = road(flank) || road(!flank);
+    if ((!place || place.gap > 650) && allies.length > 1 && !b.convoy?.lane) {
+      for (const rear of [flank, !flank]) {
+        const slot = road(rear, true);
+        if (slot && (!place || slot.gap < place.gap)) place = slot;
+        if (place && place.gap <= 650) break;
+      }
+    }
+    if (!place) return null;
     const { x, rear } = place;
+    return { x, rear, half, height, split: x > convoyLeft && x < convoyRight };
+  }
+
+  // 灯与烟只预示来车方向。实际入场当步重新查验全部空位，不能用静场时的旧车位压住玩家。
+  function approach(b) {
+    const route = b.gauntlet;
+    if (!route.quiet || route.quietUntil - b.t > 1.25) return null;
+    return entrySite(b, b.bridge, route.ticket.vehicles.at(-1), true);
+  }
+
+  function deploy(b, api, row, boss, flank = false) {
+    const site = entrySite(b, api, row, boss, flank);
+    if (!site) return false;
+    const { x, rear, half, height, split } = site;
+    const g = b.gauntlet;
+    const { stars, difficulty: scale } = g.ticket;
     const escortSpawns = [{ kind: g.row.escort, at: 3, every: boss ? 9 : 10, limit: 4 }];
     if (boss) escortSpawns.push({ kind: 'supply_cart', hpBelow: 0.55 });
     // 重装冠军的实装总耐久相差数倍。按本幕可承受的总装甲量封顶，保留各格相对强弱与原车构型。
@@ -189,7 +303,13 @@ SA.Gauntlet = (() => {
     const s = api.spawnEnemy({ ...row, boss, x, spawnSide: rear ? 'left' : 'right', escortSpawns,
       aim: 0.58 + g.row.tier * 0.035, hpMul: armor * scale * (1 + stars * 0.05),
       statMultipliers: { damage: (boss ? 0.38 : 0.36) * scale * (1 + stars * 0.04) } });
-    api.emit('gauntlet', { action: 'arrive', x: s.pivX, y: api.groundAt(s.pivX), boss, rear, unit: s.unitId });
+    // 入场时一次锁定每一对车的相对顺序。落单僚机能从另一面夹击，敌车被击毁前双方仍受实体阻挡。
+    if (split) {
+      s.formationSides = new Map(b.allies.map(ally => [ally.unitId, x < ally.pivX ? 'left' : 'right']));
+    }
+    api.emit('gauntlet', {
+      action: 'arrive', x: s.pivX, y: api.groundAt(s.pivX), half, height, boss, rear, unit: s.unitId,
+    });
     return true;
   }
 
@@ -197,8 +317,8 @@ SA.Gauntlet = (() => {
   function crack(b, api, g) {
     for (const p of g.panels) {
       if (!p.hp || p.x > g.front + 115) continue;
-      p.crackAt ??= b.t;
-      const elapsed = b.t - p.crackAt;
+      p.crackAt ??= g.elapsed;
+      const elapsed = g.elapsed - p.crackAt;
       if (elapsed >= 1.5) SA.TerrainDamage.fracture(b.ter, p, p.hp);
       else {
         const stage = Math.floor(elapsed / 0.5) + 1;
@@ -210,13 +330,34 @@ SA.Gauntlet = (() => {
     }
   }
 
-  // 浸水按模块实盒判定。轮足阻力、淹没和水花由同一个水体处理，离水后锅炉沿用水炮的复燃计时。
+  // 机关结算之前推进一次。预警、追水与热烟共用扣除静场的时间，原有闸门、潮汐和在途弹仍按战斗秒运行。
+  function advance(b) {
+    const g = b.gauntlet;
+    if (g.quiet) return;
+    const time = b.t - (g.act === 2 ? config.quiet : 0);
+    g.elapsed = time;
+    const left = b.bounds.left;
+    g.front = left + (g.end - left) * clamp((time - 6) / 97, 0, 1);
+    if (g.water) {
+      const surge = g.water.surge;
+      surge.front = g.front;
+      surge.bank = clamp((time - 8) * 1.65, 0, 66);
+      surge.basin = clamp((time - 9) * 0.68, 0, 60);
+    }
+    if (g.smoke) {
+      const smoke = g.smoke;
+      smoke.front = g.front;
+      for (const port of smoke.ports) {
+        if (port.x > g.front) break;
+        smoke.sourceX = port.x;
+        smoke.sourceY = port.y;
+      }
+    }
+  }
+
+  // 浸水按模块实盒判定。锅炉两端和中心分别取合并水面，跨过坡肩时不会误用另一侧的水位。
   function inundate(b, api, g, dt) {
-    const water = g.water, works = b.ter.works;
-    g.inlet.x1 = Math.min(water.x0, g.front);
-    g.inlet.y = api.groundAt(b.bounds.left) - clamp((b.t - 8) * 1.65, 0, 66);
-    water.x1 = Math.max(water.x0, g.front);
-    water.y = g.datum - clamp((b.t - 9) * 0.68, 0, 60);
+    const works = b.ter.works;
     if (works.flood) for (const site of works.flood.sites) {
       if (!site.piece && site.broken == null && site.x <= g.front + 24)
         works.flood.burst(site.x, site.y, SA.MODULES.cannon_heavy);
@@ -227,8 +368,8 @@ SA.Gauntlet = (() => {
       SA.V.each(s.v, (cell, r, c, layer) => {
         if (!SA.V.alive(cell) || !SA.MODULES[cell.id].supply) return;
         const box = api.modBox(s, r, c, cell);
-        const pool = box.x0 < water.x0 ? g.inlet : water;
-        if (box.x0 >= pool.x1 || box.y1 - 5 <= pool.y) return;
+        const wet = x => x < g.front && g.water.depth(x, box.y1) > 5;
+        if (!wet(box.x0) && !wet((box.x0 + box.x1) / 2) && !wet(box.x1)) return;
         if (!cell.quench) changed = true;
         cell.quench = Math.max(cell.quench || 0, 1.2);
         api.damage(s, { layer, r, c, source: 'terrain' }, 4 * dt);
@@ -239,25 +380,29 @@ SA.Gauntlet = (() => {
 
   // 危机追的是路程，不跟踪某一发炮的目标。撤退能回到已经漫水或断裂的区域，不能倒车重置场景。
   function crisis(b, api, g, dt) {
-    const { left } = b.bounds, works = b.ter.works;
-    const advance = clamp((b.t - 6 - (g.act === 2 ? config.quiet : 0)) / 97, 0, 1);
-    g.front = left + (g.end - left) * advance;
+    const works = b.ter.works;
     if (g.panels) crack(b, api, g);
     if (g.water) inundate(b, api, g, dt);
-    if (g.row.crises.includes('smoke')) {
+    if (g.smoke) {
       for (const s of [...b.allies, ...b.enemies]) {
         if (s.dead) continue;
-        const box = api.bounds(s), amount = clamp((g.front - box.left) / (box.right - box.left), 0, 1);
-        if (amount) api.heat(s, dt * 8 * amount);
+        const box = api.bounds(s);
+        if (box.left >= g.front || box.bottom < api.groundAt(s.pivX) - g.smoke.height) continue;
+        const amount = clamp((g.front - box.left) / (box.right - box.left), 0, 1);
+        api.heat(s, dt * 8 * amount);
       }
-      for (const m of b.mobs) if (m.x < g.front) b.mobSystem.strike(m, 7 * dt, 'heat');
+      for (const m of b.mobs) {
+        if (m.x < g.front && m.y > api.groundAt(m.x) - g.smoke.height) b.mobSystem.strike(m, 7 * dt, 'heat');
+      }
     }
-    if (g.row.crises.includes('barrage') && b.t >= g.nextFall) {
-      const x = clamp(g.front + 625, g.start, g.end);
-      g.nextFall = b.t + (g.act === 2 ? 4.5 : 6.5);
-      const kind = g.row.field === 'crystal' ? 'glass' : g.row.field === 'dover' ? 'chalk' : 'basalt';
-      const y = b.ter.vault ? -b.ter.vault.at(x) + 24 : api.groundAt(x) - 415;
-      works.drop(kind, x, y, kind === 'glass' ? 13 : 34, kind === 'glass' ? 4 : 15, 0.9);
+    // 预警和两轮间隔都按实际追击秒数计，静场结束不会补发错过的炮弹。
+    if (g.row.crises.includes('barrage') && g.elapsed >= g.nextFall) {
+      // 开阔处的第一轮炮火先切断冲锋路线，再渐次把火力收回到推进的追击线前方。
+      // 瞄准由炮兵自己的时钟决定，无论玩家加速、后退或转身，已经亮起的落点绝不追车。
+      const recede = clamp((g.elapsed - 17.5) / 37.5, 0, 1);
+      const range = works.batteries.length ? 1536 + (625 - 1536) * recede : 625;
+      works.barrage(clamp(g.front + range, g.start, g.end));
+      g.nextFall = g.elapsed + (g.act === 2 ? 4.5 : 6.5);
     }
   }
 
@@ -273,11 +418,16 @@ SA.Gauntlet = (() => {
       if (cars.length === 2) g.arrivals = [{ car: cars[0], boss: false }];
     }
     if (g.act === 1 && !g.quiet && due(config.final) && !g.arrivals?.length && b.enemies.every(s => s.dead)) {
-      g.quiet = true; g.clearAt = b.t; g.pack = null;
+      g.quiet = true;
+      g.clearAt = b.t;
+      g.quietUntil = b.t + config.quiet;
+      g.pack = null;
       api.emit('gauntlet', { action: 'quiet', x: b.p.pivX });
     }
     if (g.quiet && b.t - g.clearAt >= config.quiet) {
-      g.act = 2; g.quiet = false; g.nextPack = b.t;
+      g.act = 2;
+      g.quiet = false;
+      g.nextPack = b.t;
       api.emit('gauntlet', { action: 'whistle', x: b.p.pivX });
       g.arrivals = [{ car: cars.at(-1), boss: true }];
       if (cars.length === 3) g.arrivals.push({ car: cars[0], flank: true }, { car: cars[1] });
@@ -293,9 +443,31 @@ SA.Gauntlet = (() => {
       waves(b, api);
     }
     const tail = api.bounds(b.p).left;
-    const danger = entity => !entity.dead && !entity.falling && entity.x < tail && entity.x > tail - 610;
+    const danger = entity => !entity.dead && !entity.falling && !entity.withdraw &&
+      entity.kind !== 'supply_cart' && entity.x < tail && entity.x > tail - 610;
     const rear = b.mobs.some(danger) || b.enemies.some(s => !s.dead && s.pivX < tail && s.pivX > tail - 850);
     g.warning = clamp(g.warning + dt * (rear ? 4 : -2), 0, 1);
+  }
+
+  // 只有整车交给电脑驾驶的突围才会自行判断转向。玩家即使开启自动射击也始终握着方向。
+  // 尾炮若能持续压制就继续开路。最后的守将失驱且车尾多次未打伤它，才回头让主炮接手。
+  function turnForStranded(b, target) {
+    const primary = b.p;
+    if (!primary.isAI || primary.turn || b.replayDriver) return false;
+    const route = b.gauntlet;
+    const behind = target && target.pivX < primary.pivX;
+    if (!behind || target.speed > 0 || b.enemies.some(car => !car.dead && car.pivX > primary.pivX)) {
+      route.standoff = null;
+      return primary.facing < 0 && (!behind || route.quiet);
+    }
+    if (primary.facing < 0) return false;
+    if (!primary.weapons.some(gun => !gun.blocked && SA.V.facingOf(gun.cell) > 0)) return false;
+    const saved = route.standoff;
+    if (saved?.unit !== target.unitId || saved.taken !== target.taken) {
+      route.standoff = { unit: target.unitId, taken: target.taken, since: b.t };
+      return false;
+    }
+    return b.t - saved.since >= 3.6;
   }
 
   // 车队只读真实承重板与追击前沿。驶上薄冰后不在桥心驻停交火，重炮在过河前也不向自己要走的冰面开坑。
@@ -304,14 +476,24 @@ SA.Gauntlet = (() => {
     const g = b.gauntlet, box = b.bridge.bounds(s);
     if (g.panels?.length && g.panels[0].kind === 'ice') {
       const start = g.panels[0].x0, end = g.panels.at(-1).x1;
-      if (box.left < end + 96 && box.right > start - 650) {
-        s.dir = 1;
+      // 领车须为后车留出下桥宽度。后车在岸上错开一块承重板再出发，避免同时压住同一块冰。
+      const partner = s === b.p ? b.wingman : b.p;
+      const companion = partner && !partner.dead ? b.bridge.bounds(partner) : null;
+      const leading = companion && box.right > companion.right;
+      const runout = leading ? companion.right - companion.left + 110 : 96;
+      if (box.left < end + runout && box.right > start - 650) {
+        const plate = g.panels[0].x1 - start;
+        const wait = companion && !leading && box.right < start && box.right > start - 96 &&
+          companion.left - box.right < plate + 44;
+        if (wait) s.dir = 0;
+        else if (s !== b.wingman || !b.convoy.target || b.convoy.target > 0 || box.right >= start) s.dir = 1;
         const gun = s.weapons.find(w => !w.blocked && SA.V.groupKey(w.cell) === s.sel);
         if (gun?.m.proj === 'shell') s.fireHeld = false;
       }
     }
     // 追击危机临近时先驶离，防止 AI 在已起火的车顶反复后退寻找常规单挑间距。
-    if (g.row.crises.length && box.left < g.front + 260 && g.front < g.end - 200) {
+    const backtracking = s === b.p && s.facing < 0 && !g.smoke && !g.panels && !g.water;
+    if (!backtracking && g.row.crises.length && box.left < g.front + 260 && g.front < g.end - 200) {
       // 护背和殿后位跟在主车外沿后方。热墙追到车尾时也不能把整台僚机塞进主车。
       if (!s.wingMode || s.wingMode === 'rush' || box.right + 12 < b.bridge.bounds(b.p).left) s.dir = 1;
     }
@@ -319,20 +501,125 @@ SA.Gauntlet = (() => {
     if (g.water) b.ter.works.water.steer(s);
   }
 
-  // 仅在推进战使用队形构图。阵亡车辆留在路上，不能把后半场的镜头一直钉在先锋残骸上。
-  function camera(b, frame) {
-    const g = b.gauntlet, p = b.p.pivX;
-    let left = p - 235 - 320 * g.warning, right = p + 515, last = p;
-    for (const s of [...b.allies, ...b.enemies]) if (!s.dead) {
-      const box = b.bridge.bounds(s);
-      last = Math.max(last, box.right);
-      left = Math.min(left, box.left - 115); right = Math.max(right, box.right + 115);
+  // 高抛僚机能在坡顶就打到冰面，副炮也可能独立选点。只限制本方自动扳机瞄向尚需通行的冰。
+  // 玩家亲自射击、对手炮火和超载依旧会真实开洞。全部幸存车辆过桥后，火力可以回头封路。
+  function protectIce(b, weapon, point, shot) {
+    const panels = b.gauntlet.panels;
+    if (panels?.[0]?.kind !== 'ice' || !point) return false;
+    if (weapon.m.proj !== 'shell' || weapon.cell.id === 'harpoon') return false;
+    const start = panels[0].x0;
+    const end = panels.at(-1).x1;
+    if (!b.allies.some(car => !car.dead && b.bridge.bounds(car).left < end + 24)) return false;
+
+    // 瞄在岸上也可能凿穿桥头。按真实炮口取中线和两侧极限，计算弹心降至承重面时的横距。
+    // 不抽取实弹偏差，也不假设飞行期间移动的目标一定会替冰面挡住这一炮。
+    const { shooter, angle, spread } = shot;
+    const [aimX] = point;
+    const margin = weapon.m.dmg >= 60 ? 95 : 66;
+    let left = aimX;
+    let right = aimX;
+    for (const offset of [-spread, 0, spread]) {
+      const shell = b.bridge.launch(shooter, weapon, angle, offset);
+      const drop = panels[0].y - shell.y;
+      const speedSquared = shell.vy ** 2 + 2 * shell.g * drop;
+      if (speedSquared < 0 || shell.g <= 0) continue;
+      const time = (Math.sqrt(speedSquared) - shell.vy) / shell.g;
+      if (time < 0) continue;
+      const x = shell.x + time * shell.vx;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
     }
-    const zoom = Math.min(frame.width / (right - left), 1.36, frame.zoom) * (g.quiet ? 0.83 : 1);
-    // 接近终点时优先利用车后的空地，给右岸留一小段屏外引道。不能为刷兵裁掉已入场的车辆。
-    const half = frame.width / (2 * zoom);
-    return { center: Math.min((left + right) / 2, Math.max(last + 90, b.bounds.right - 215) - half), zoom };
+    return left <= end + margin && right >= start - margin;
   }
 
-  return { fields, byField, plan, customPlan, init, step, steer, camera };
+  // 突围战随车构图。准星、屏外补位和画面都用这一份固定步视口，不读设备尺寸与画面帧率。
+  // 远端来车由边缘警戒指向，只有驶近的车才会逐步争取更多可视空间。
+  function camera(b, { width, height, dt }) {
+    const { cam, bridge, gauntlet, p, bounds } = b;
+    const body = bridge.bounds(p);
+    const center = (body.left + body.right) / 2;
+    const facing = p.facing;
+    const rearPressure = gauntlet.warning;
+    const look = clamp(p.vx * 0.38, -58, 58);
+    let left = body.left - 316 - 176 * rearPressure;
+    let right = body.right + 316;
+    if (facing > 0) right += 184;
+    else left -= 184;
+    if (p.weapons.some(weapon => !weapon.blocked && weapon.m.indirect && SA.V.groupKey(weapon.cell) === p.sel)) {
+      left -= 76;
+      right += 76;
+    }
+    // 在近景和画外之间留一个连续过渡区，避免同一辆跟车反复出入视野时抽动镜头。
+    const minZoom = 0.94;
+    const centerTravel = 0.22;
+    const reach = 0.5 + centerTravel;
+    const maxReach = width * reach / minZoom;
+    let duel = null;
+    let lowGround = body.bottom;
+    let rightLimit = Math.max(bounds.right - 195, body.right + 130);
+    function follow(car) {
+      if (car.dead || car === p) return;
+      const other = bridge.bounds(car);
+      const separation = Math.max(body.left - other.right, other.left - body.right);
+      let weight = clamp((885 - separation) / 285, 0, 1);
+      // 主将或单独来车进入可兼顾的距离后，尽量留出前半台车和炮口。不为远车继续缩小主车。
+      // 超过极限视野时平滑交回边标，不能把镜头一直拉到一侧，或让后方一名散兵遮住前方重炮。
+      if (car.side === 'e' && (car.boss || b.enemies.length === 1)) {
+        const direction = other.left > body.right ? 1 : -1;
+        const nose = direction > 0 ? other.left - center : center - other.right;
+        const room = maxReach - nose;
+        if (room > 0 && separation > 0) {
+          const emphasis = clamp(room / 128, 0, 1);
+          const margin = Math.min(128, (other.right - other.left) / 2);
+          const distance = nose + Math.min(room, margin);
+          duel = { direction, distance, emphasis };
+          weight = Math.max(weight, emphasis);
+        }
+      }
+      if (weight <= 0) return;
+      left = Math.min(left, center + (other.left - 106 - center) * weight);
+      right = Math.max(right, center + (other.right + 106 - center) * weight);
+      lowGround = Math.max(lowGround, body.bottom + (other.bottom - body.bottom) * weight);
+      // 尾车被前车顶在止挡时，原先留给刷兵的边带不能把正在开火的敌人长久藏在镜外。
+      if (car.side === 'e') rightLimit = Math.max(rightLimit, center + (other.right + 42 - center) * weight);
+    }
+    for (const car of b.allies) follow(car);
+    for (const car of b.enemies) follow(car);
+
+    // 平缓后拉、再压向来车。只给邻近战场留高度，不受远端峭壁、深水底和高抛弹顶点牵制。
+    const breath = gauntlet.quiet ? Math.sin(Math.PI * clamp((b.t - gauntlet.clearAt) / config.quiet, 0, 1)) : 0;
+    const apron = Math.min(78, lowGround - body.bottom);
+    const roof = body.top - 0.5 * (body.right - body.left) * Math.abs(Math.sin(p.kw || 0));
+    const fitHeight = (height - 250) / Math.max(1, body.bottom + apron - roof);
+    const target = Math.min(width / (right - left), fitHeight, 1.36) * (1 - breath * 0.1);
+    const zoom = clamp(target, minZoom, 1.36);
+    const blend = rate => dt >= 1 ? 1 : 1 - Math.exp(-dt * rate);
+    const zoomStep = blend(zoom < cam.z ? 4.8 : 2.6);
+    cam.z = Math.max(minZoom, cam.z + (zoom - cam.z) * zoomStep);
+    const span = width / cam.z;
+    const rise = height / cam.z;
+    // 止挡前尽量给兵线预留画外入口。主车已经驶到尽头时，始终保住整车外沿和近身空间。
+    const desired = (left + right) / 2 + look + breath * 54;
+    const ahead = clamp(desired - center, -span * 0.155, span * 0.155);
+    let goal = Math.min(center + ahead, rightLimit - span / 2);
+    if (duel) {
+      const { direction, distance, emphasis } = duel;
+      const available = span / 2 + direction * (goal - center);
+      const shortage = Math.max(0, distance - available);
+      goal += direction * shortage * emphasis;
+    }
+    const focus = cam.x + cam.w / 2;
+    const next = focus + (goal - focus) * blend(5.5);
+    const safeCenter = clamp(next, center - span * centerTravel, center + span * centerTravel);
+    const targetBottom = body.bottom + apron + 156 / cam.z;
+    const bottom = cam.y + cam.h;
+    const floor = bottom + (targetBottom - bottom) * blend(4.8);
+    const safeBottom = clamp(floor, body.bottom + 104 / cam.z, roof + rise - 82 / cam.z);
+    cam.x = safeCenter - span / 2;
+    cam.y = safeBottom - rise;
+    cam.w = span;
+    cam.h = rise;
+  }
+
+  return { fields, byField, plan, customPlan, terrain, init, advance, step, steer, protectIce, camera, approach, turnForStranded };
 })();

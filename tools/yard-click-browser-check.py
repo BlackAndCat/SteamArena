@@ -12,6 +12,7 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 from html5_game_mcp import CDP
+from serve import PreviewServer
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -37,7 +38,7 @@ def run():
     baseline = '--baseline' in sys.argv
     chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
     with tempfile.TemporaryDirectory(prefix='yard-click-', ignore_cleanup_errors=True) as profile:
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        server = PreviewServer(('127.0.0.1', 0), Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         port = 19000 + server.server_port % 20000
         browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu', '--window-size=1600,900',

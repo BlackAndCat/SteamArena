@@ -1348,10 +1348,8 @@ SA.S = (() => {
       return writeLibrary(snapshot) ? vehicle : false;
     }
 
-    // 八辆试验车按子格组装。只在开发者主动解锁或进入设计模式后创建，不混入可改名、删除的玩家列表。
-    // 用现有模块名标识各样车，跟随当前语言。图纸本身不携带强化、耐久或库存。
-    function presets() {
-      if (SA.RELEASE || !SA.dev?.garageEnabled) return [];
+    // 预览和车间复用同一组试验车。图纸本身不携带强化、耐久或库存，也不能写入玩家列表。
+    function testLayouts() {
       const back = { facing: -1, group: 2, autoDefend: true };
       const sky = { group: 3, autoDefend: true };
       const frame = [[8, 3, 'water'], [8, 5, 'boiler'], [9, 7, 'helmet'], [10, 4, 'track'], [10, 6, 'track'], [10, 8, 'track']];
@@ -1374,6 +1372,22 @@ SA.S = (() => {
     }
 
     // 来源只属于候选列表，不允许进入可分享的布局。
+    function presets() {
+      if (SA.RELEASE || !SA.dev?.garageEnabled) return [];
+      return testLayouts();
+    }
+
+    // 直达试驾只拿两辆独立副本。不得解锁车间、导入个人档或签出有奖比赛。
+    function previewConvoy(quad) {
+      if (SA.RELEASE || !previewOnly) return null;
+      const plans = testLayouts();
+      const copy = plan => SA.V.fromLayout(plan.name, plan.layout);
+      return {
+        primary: copy(quad ? plans[0] : plans[4]),
+        wingman: copy(quad ? plans[4] : plans[3]),
+      };
+    }
+
     function candidates() {
       const manual = mine().map(layout => ({ name: layout.name, layout, source: 'mine' }));
       const automatic = recent().map(layout => ({ name: layout.name, layout, source: 'recent' }));
@@ -1568,7 +1582,7 @@ SA.S = (() => {
 
     return {
       mine, save: saveBlueprint, overwrite, del: deleteBlueprint, rename,
-      importCode, share, recent, remember, presets, candidates, wingman,
+      importCode, share, recent, remember, presets, candidates, wingman, previewConvoy,
       plan, applyPlan,
     };
   })();

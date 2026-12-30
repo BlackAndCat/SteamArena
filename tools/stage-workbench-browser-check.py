@@ -11,6 +11,7 @@ import time
 import urllib.request
 
 from html5_game_mcp import CDP
+from serve import PreviewServer
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -27,10 +28,6 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
     def log_message(self, *_args):
         pass
-
-
-class Server(http.server.ThreadingHTTPServer):
-    request_queue_size = 64
 
 
 def evaluate(cdp, expression):
@@ -58,7 +55,7 @@ def wait(cdp, expression):
 
 def run():
     chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    server = Server(('127.0.0.1', 0), QuietHandler)
+    server = PreviewServer(('127.0.0.1', 0), QuietHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory(prefix='stage-workbench-') as directory:
         with socket.socket() as sock:

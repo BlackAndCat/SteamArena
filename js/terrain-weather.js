@@ -110,6 +110,18 @@ SA.TerrainWeather = (() => {
       }
     }
     if ((z.kind === 'spill' || z.kind === 'tar') && z.fire > 0) fire(a, ter, z, t, front, animate);
+    if (z.kind === 'fume' && !front && ter.def.gauntlet) {
+      // 槽底破管接住黄雾。风箱清空毒雾时留下裂开的管道，放散的气流随毒雾同时消失。
+      for (const u of [x0 + 44, x1 - 48]) {
+        const floor = ter.at(u);
+        const dir = u < x ? 1 : -1;
+        a.beam(u - 22 * dir, floor - 3, u, floor - 3, 12, rust);
+        a.beam(u, floor - 3, u, floor - 17, 10, rust);
+        a.plate(u - 8, floor - 21, 16, 6, brass);
+        box(u - 5, floor - 21, 10, 3, steel[0]);
+        if (!(z.clear > t)) SA.TerrainMachinery.plume(a, u, floor - 21, tick, 54, 15, 18 * dir, '#dfc95e', 8);
+      }
+    }
     if (z.kind === 'fume' && !(z.clear > t)) {
       // 重雾沉在低处，上缘沿进气危险高度起伏。车前的薄雾只扫过履带，不挡住驾驶室。
       for (let u = round(x0); u < x1; u += 3) {
@@ -208,7 +220,18 @@ SA.TerrainWeather = (() => {
     }
     // 潮位和沙脊始终随本局升降，停用动效只停止浪尖闪动与飘落物。
     if (!animate) t = 0;
-    if (shore && front) for (const p of water.pools) {
+    if (shore && front && water.surge) {
+      // 白浪从合并水面取高，细泡在浅滩收窄。两股水交叠处不能再沿旧海平面画第二条线。
+      const end = cam.x + cam.w + 8;
+      for (let x = Math.floor(cam.x / 4) * 4 - 4; x < end; x += 4) {
+        const y = water.surfaceAt(x);
+        if (y == null || water.surfaceAt(x + 3) == null) continue;
+        const depth = ter.at(x) - y;
+        const k = sin(x * 0.046 + t * 4) + 0.56 * sin(x * 0.123 - t * 2);
+        if (depth > 2 && (k > 0.18 || depth < 11)) a.box(x, y - 1 - k, 4, 2 + k, '#fffce1d9');
+        if (depth > 2 && depth < 7) a.box(x, y - 6 * Math.abs(k), 2, 2, '#f4f6dd');
+      }
+    } else if (shore && front) for (const p of water.pools) {
       for (let x = p.x0; x < p.x1; x += 6) {
         const v = water.depth(x);
         if (v < 2) continue;

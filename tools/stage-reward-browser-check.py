@@ -36,10 +36,6 @@ class IsolatedHandler(serve.NoCache):
         pass
 
 
-class Server(serve.http.server.ThreadingHTTPServer):
-    request_queue_size = 64
-
-
 def evaluate(cdp, expression):
     result = cdp.call('Runtime.evaluate', {'expression': expression, 'returnByValue': True, 'awaitPromise': True})
     if 'exceptionDetails' in result:
@@ -64,7 +60,7 @@ def run():
         cars = pathlib.Path(directory, 'stage-cars.json')
         cars.write_bytes((ROOT / 'config/stage-cars.json').read_bytes())
         with patch.object(serve, 'STAGE_CARS_FILE', str(cars)):
-            server = Server(('127.0.0.1', 0), IsolatedHandler)
+            server = serve.PreviewServer(('127.0.0.1', 0), IsolatedHandler)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1', 0))

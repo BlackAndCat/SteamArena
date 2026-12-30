@@ -17,6 +17,7 @@ python -B tools/serve.py
 - **第一次玩**　序战退场和两句转场结束后，用四件库存搭出首车。桌面用 A/D 或左右键行驶，鼠标瞄准，左键或空格开火。重炮在序战松手发射，机枪按住连射。触屏可同时驾驶与瞄准。
 - **继续游戏**　主档只认 `steam_arena_save_v4`，个人蓝图库只认 `steam_arena_blueprints_v2`，分享码只认 `SA3:`。旧测试档和旧码不迁移。读到坏档时保留原件，主动恢复须先完成备份。试驾、自由赛、作者草稿和 MOD 演练均与正式结算隔离。
 - **核对语言**　可打开[简体中文](http://localhost:5173/?lang=zh-CN)或[英文](http://localhost:5173/?lang=en)验证。现行语言登记见 [i18n.json](config/i18n.json)。语言偏好独立于游戏进度。
+- **试驾双车突围**　[履带过多佛白崖](http://localhost:5173/?feel=1&terrain=dover&convoy=1)或[四足下巨塔长阶](http://localhost:5173/?feel=2&terrain=tower&convoy=1)。用左上原有的编队键让僚机开路、护背或殿后，向右推进看远炮和终点信号。换 `terrain` 可试[全部十二场](docs/ARCHITECTURE.md#突围编队和场地)。试驾不写主档。
 
 ## 两个独立演示
 

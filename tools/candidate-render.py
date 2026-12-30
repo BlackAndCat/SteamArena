@@ -10,6 +10,7 @@ import threading
 import time
 
 from browser_probe import ROOT, browser, evaluate
+from serve import PreviewServer
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -56,7 +57,7 @@ def main():
     results = []
     rendered_images = []
     # 共用临时静音浏览器。独立静态服务仅在本次渲染期间提供工作台页面与游戏脚本。
-    with browser() as cdp, http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, contextlib.ExitStack() as cleanup:
+    with browser() as cdp, PreviewServer(('127.0.0.1', 0), Handler) as server, contextlib.ExitStack() as cleanup:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cleanup.callback(server.shutdown)
         cdp.sock.settimeout(60)

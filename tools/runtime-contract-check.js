@@ -63,11 +63,34 @@ assert.equal(typeof modLab.Battle.debug.playback, 'function');
 assert.equal(typeof modLab.ModView.create, 'function');
 assert.throws(() => execute(['js/mod-runtime.js']), /必须在/);
 
+for (const runtime of [browser, returned, direct, opening, modLab]) {
+  assert.equal(typeof runtime.GauntletSites.draw, 'function');
+  assert.equal(typeof runtime.GauntletView.warning, 'function');
+  assert.equal(typeof runtime.GauntletView.lanePose, 'function');
+  assert.equal(typeof runtime.GauntletView.posts, 'function');
+  assert.equal(typeof runtime.GauntletView.arrive, 'function');
+  assert.equal(typeof runtime.GauntletView.threats, 'function');
+}
+// 序战和车库不需要突围。突围运行链只在车间装入后完整，规则载入时不向这个延后分组取值。
+assert.throws(() => execute(['js/gauntlet.js']), /必须在/);
+assert.throws(() => execute(['js/gauntlet-view.js']), /必须在/);
 const headless = loadGame().SA;
+for (const runtime of [browser, returned, direct, opening, simulated, headless, modLab]) {
+  assert.equal(typeof runtime.Convoy.deploy, 'function');
+  assert.equal(typeof runtime.Convoy.steer, 'function');
+  assert.equal(typeof runtime.Convoy.resolve, 'function');
+  assert.equal(typeof runtime.Convoy.escort, 'function');
+  assert.equal(typeof runtime.Gauntlet.camera, 'function');
+  assert.equal(typeof runtime.Gauntlet.protectIce, 'function');
+  assert.equal(typeof runtime.Gauntlet.approach, 'function');
+  assert.equal(typeof runtime.Gauntlet.turnForStranded, 'function');
+}
 for (const runtime of [browser, returned, direct, opening, simulated, headless]) {
   assert.equal(typeof runtime.Battle.simulate, 'function');
   assert.equal(typeof runtime.V.fromAscii, 'function');
   assert.equal(typeof runtime.S.Blueprints.mine, 'function');
+  assert.equal(typeof runtime.S.Blueprints.previewConvoy, 'function');
+  assert.equal(typeof runtime.CampUI.convoyTrial, 'function');
   for (const id of runtime.MODULE_ORDER) assert(runtime.MODULES[id], '没有登记模块 ' + id);
   runtime.S.load();
   assert.equal(runtime.S.d.opening.phase, 'duel');

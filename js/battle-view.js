@@ -1696,6 +1696,9 @@ SA.BattleView.create = function createBattleView(api) {
         feel.pause = 0.28;
       }
     }
+    if (type === 'gauntlet' && data.action === 'arrive' && effectsOn() && !feel.reduced) {
+      SA.GauntletView.arrive(B, data);
+    }
     if (type === 'mob' && effectsOn()) {
       SA.GauntletView.event(data, vpart, B, feel, jolt);
       if (data.action === 'hit') B.shake = Math.max(B.shake, data.deflect ? 1.9 : 0.65);
@@ -3084,7 +3087,8 @@ SA.BattleView.create = function createBattleView(api) {
     g.save();
     g.translate(shx, shy);
     drawTerrain(shx, shy);
-    if (B.mobSystem) SA.GauntletView.back(g, B, t, groundAt);
+    const lane = B.convoy && SA.GauntletView.lanePose(B);
+    if (B.mobSystem) SA.GauntletView.back(g, B, t, groundAt, effectsOn() && !feel.reduced, lane);
     if (effectsOn()) feel.depth.draw(g, 'far');
     g.restore();
     g.restore();
@@ -3108,6 +3112,20 @@ SA.BattleView.create = function createBattleView(api) {
           // 竖屏特写从这一份车框裁图并反解触点，复用对象时必须同步两个方向的中心。
           box.x0 = b.x0 + ix; box.x1 = b.x1 + ix; box.cx = b.cx + ix;
           box.y0 = b.y0; box.y1 = b.y1; box.cy = b.cy; box.ground = surfaceAt(!!s.routeLayer, b.cx + ix);
+          if (lane?.amount && s === B.wingman) {
+            // 车底阴影、灯光与竖屏特写共享车身投影的枢轴，以免换位后脚下多出一台车的影子。
+            const pivotX = s.pivX;
+            const pivotY = pivY(s);
+            const offsetX = pivotX * (1 - lane.scale);
+            const offsetY = pivotY * (1 - lane.scale) - lane.rise;
+            box.x0 = box.x0 * lane.scale + offsetX;
+            box.x1 = box.x1 * lane.scale + offsetX;
+            box.cx = box.cx * lane.scale + offsetX;
+            box.y0 = box.y0 * lane.scale + offsetY;
+            box.y1 = box.y1 * lane.scale + offsetY;
+            box.cy = box.cy * lane.scale + offsetY;
+            box.ground = box.ground * lane.scale + offsetY;
+          }
           sceneCount++;
         }
         sceneCars.length = sceneCount;
@@ -3147,14 +3165,17 @@ SA.BattleView.create = function createBattleView(api) {
     let enemyCanvas = null;
     dg.setTransform(Z, 0, 0, Z, (shx - cam.x) * Z, (shy - cam.y) * Z);
     g = dg;
-    // 先画纵深较远的车辆，允许同阵营车辆重叠时仍能分辨轮廓。B.p/B.e 继续作为旧 HUD 的默认主车和首敌车。
+    // 并行时先画让行的远侧僚机，主车保持前景。车顶标记与整车共用同一投影。
     const drawCars = _drawCarsBuf;
     let drawCount = 0;
     for (let index = 0; index < cars.length; index++) {
       const s = cars[index];
       if (B.giantFinisher && s === B.e) continue;
       const side = s.side || (s === B.p ? 'p' : 'e');
-      const depth = s === B.p ? 0 : side === 'p' ? 6 + index * 3 : -4 - index * 3;
+      let depth = 0;
+      if (side === 'e') depth = -4 - index * 3;
+      else if (s !== B.p) depth = 6 + index * 3;
+      if (lane?.amount && s === B.wingman) depth = -24;
       const heldCar = s === B.e ? held : null;
       const cvs = SA.SPR.renderVehicle(heldCar ? heldCar.v : s.v, opts(s, `${side}${index}`, {
         // 五车混战拉远后复用双像素悬挂帧，避免坡面履带挤掉整队的炮组缓存。
@@ -3183,7 +3204,17 @@ SA.BattleView.create = function createBattleView(api) {
         g.rect(B.cam.x - W, B.cam.y - H, B.cam.w + 2 * W, bottom - B.cam.y + H);
         g.clip();
       }
+      const passing = lane?.amount && car.s === B.wingman;
+      if (passing) {
+        const x = car.s.pivX;
+        const y = pivY(car.s);
+        g.save();
+        g.translate(x, y - lane.rise);
+        g.scale(lane.scale, lane.scale);
+        g.translate(-x, -y);
+      }
       drawVehicle(car.s, car.cvs, car.hl, Z, car.depth);
+      if (passing) g.restore();
       if (sink) g.restore();
     }
     if (feel.road && effectsOn()) feel.road.rims(g, cars);
@@ -3203,7 +3234,7 @@ SA.BattleView.create = function createBattleView(api) {
     g.clearRect(0, 0, vw, vh);
     g.save();
     g.translate(shx - ox, shy - oy);
-    if (B.mobSystem) SA.GauntletView.front(g, B, t);
+    if (B.mobSystem) SA.GauntletView.front(g, B, t, effectsOn() && !feel.reduced);
     for (const p of feel?.wrecks || []) {
       const gy = wreckGround(p);
       const alpha = p.persist ? (p.squash > 0.4 ? 0.88 : 0.96) : Math.min(p.down ? 0.8 : 1, p.life * 1.7);
@@ -3560,7 +3591,10 @@ SA.BattleView.create = function createBattleView(api) {
     }
     SA.Scenes.fxFront(BD, dg, fxc);   // HUD（准星、伤害数字、标签）画在它上面，不被调色和遮挡影响
     if (B.gauntlet) SA.GauntletView.warning(dg, B, effectsOn() && !feel.reduced);
-    if (hud.scope) drawScope(!B.intro && !B.opening?.pinned && (!sur || B.trial?.arenaShow) && (fxc.cars.find(car => car.target) || (B.gauntlet ? mobScope() : fxc.cars[1])));
+    if (hud.scope) {
+      const available = !B.intro && !B.opening?.pinned && (!sur || B.trial?.arenaShow);
+      drawScope(available && scopeTarget(fxc.cars));
+    }
     return enemyCanvas;
   }
 
@@ -6247,11 +6281,20 @@ SA.BattleView.create = function createBattleView(api) {
   // 竖屏只用仪表与摇杆之间的剩余空间。截取同一帧、同一镜头的原图，不把伤害数字和大准星再放大一遍。
   // 裁框以主画面的逻辑像素保存，点按时反解到原画面的同一点。敌车移动不改写玩家准星。
   // 空场不把同阵营第二辆车当敌车放大。只跟踪位于镜内的近身目标，静场时收起特写。
-  function mobScope() {
+  function scopeTarget(cars) {
+    if (!B.gauntlet) return cars.find(car => car.target) || cars[1];
     if (!hud.scopeFits || B.gauntlet.quiet) return null;
+    const cam = B.cam;
+    const inside = (x, y) => x > cam.x && x < cam.x + cam.w && y > cam.y && y < cam.y + cam.h;
+    let visibleCar;
+    for (const car of cars) {
+      if (!car.target || !inside(car.cx, car.cy)) continue;
+      if (!visibleCar || Math.abs(car.cx - B.p.pivX) < Math.abs(visibleCar.cx - B.p.pivX)) visibleCar = car;
+    }
+    if (visibleCar) return visibleCar;
     let nearest = null;
     for (const m of B.mobs) {
-      if (m.falling || m.dead || !camSees(m.x, 0)) continue;
+      if (m.falling || m.dead || m.withdraw || m.kind === 'supply_cart' || !inside(m.x, m.y - m.h / 2)) continue;
       if (!nearest || Math.abs(m.x - B.p.pivX) < Math.abs(nearest.x - B.p.pivX)) nearest = m;
     }
     if (!nearest) return null;

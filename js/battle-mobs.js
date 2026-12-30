@@ -483,9 +483,19 @@ SA.BattleMobs = (() => {
         m.vx = -side * Math.max(98, speed);
       } else if (m.kind === 'cauldron') {
         if (contact) {
-          // 铸铁锅挡住履带，只消解朝向锅身的速度，不拦截退车。
-          if (s.vx * side < 0) s.vx = 0;
-          if (distance < 0) api.shiftSide(s, -side * distance);
+          // 车队压住锅身时只退回本步驶入的距离。敌车或机关造成的深重叠由锅身向外挪，
+          // 仍经正常移动处理坡面与障碍。不能按半个锅宽连续弹动车身，更不能阻拦主动退车。
+          const closing = Math.max(0, -s.vx * side);
+          if (closing > 0) s.vx = 0;
+          if (distance < 0) {
+            const correction = B.convoy ? Math.min(-distance, closing * dt) : -distance;
+            api.shiftSide(s, side * correction);
+            if (B.convoy) {
+              const edge = side > 0 ? b.left - m.w / 2 : b.right + m.w / 2;
+              const remaining = side * (m.x - edge) - correction;
+              m.vx = -side * limit(remaining / dt, 0, 160);
+            }
+          }
           if (ready) { hurt(s, m.x, m.y - 22, m.power, true); m.ready = B.t + m.cycle; }
         } else if (distance > 12) m.vx = side * speed;
       } else if (contact && crushes(s, m, side)) {

@@ -278,7 +278,7 @@ SA.TerrainFinish = (() => {
 
   // 按真实冰洞分开剩下的冰面。两组履带分别压着洞沿时，整块冰的合力点可能恰在水里。
   function cracks(g, ter, p, cars) {
-    if (!p.strain) return;
+    if (!p.strain && !p.cracks) return;
     const a = pen(g);
     let l = p.x0;
     for (const z of ter.damage.danger) {
@@ -319,10 +319,12 @@ SA.TerrainFinish = (() => {
   // 完整冰块卸载时让余纹收回。开洞后只在仍有实载的冰沿上画，两侧按实际列界收笔。
   function crackRun({ box }, ter, p, cars, l, r) {
     const center = loadCenter(ter, cars, l, r);
-    if (center === null && (l !== p.x0 || r !== p.x1)) return;
+    if (!p.cracks && center === null && (l !== p.x0 || r !== p.x1)) return;
     const lo = Math.ceil(l), hi = Math.ceil(r) - 1;
     if (lo > hi) return;
-    const x = min(hi, max(lo, round(center ?? p.x))), length = min(1, p.strain / 0.46);
+    // 预裂逐级延伸到板边。只读真实载荷和危机阶段，移车不能抹去已经压白的裂口。
+    const length = min(1, max(p.strain / 0.46, (p.cracks || 0) / 3));
+    const x = min(hi, max(lo, round(center ?? p.x)));
     // 裂心恰在首列时仍用首列和右邻列插值，右端点不属于本段。
     const grid = ter.damage.grid, mid = grid?.findIndex(q => q.x > x);
     // 折角固定在冰层中。先画裂心，再向两侧扩展，车轮移动时不带着整条裂缝平移。

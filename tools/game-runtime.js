@@ -94,7 +94,7 @@ function loadGame({ contextify = false, battleView } = {}) {
     'js/camp.js', 'js/street.js', 'js/camp-ui.js', 'js/terrain-fields.js', 'js/terrain-london.js',
     'js/terrain-water.js', 'js/terrain-climate.js', 'js/terrain.js', 'js/terrain-motion.js', 'js/terrain-rigging.js',
     'js/terrain-stations.js', 'js/terrain-works.js', 'js/terrain-damage.js', 'js/terrain-art.js',
-    'js/battle-mobs.js', 'js/gauntlet.js', 'js/mod-media.js', 'js/mods.js', 'js/battle-effects.js', 'js/mod-runtime.js', 'js/battle.js'];
+    'js/battle-mobs.js', 'js/convoy.js', 'js/gauntlet.js', 'js/mod-media.js', 'js/mods.js', 'js/battle-effects.js', 'js/mod-runtime.js', 'js/battle.js'];
   for (const file of files) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), context, { filename: file });
   return { context, SA: context.SA };
 }
@@ -117,6 +117,7 @@ function browserEntry() {
       ['platform', 'state'], ['platform', 'story'], ['title', 'story'],
       ['config', 'modules'], ['modules', 'vehicle'], ['vehicle', 'state'], ['stage-cars', 'state'],
       ['turn-view', 'battle-view'], ['battle-depth', 'battle-view'],
+      ['convoy', 'gauntlet'], ['gauntlet-sites', 'gauntlet-view'],
       ['dynamics', 'battle'], ['state', 'camp'], ['battle-view', 'battle'], ['mod-media', 'mods'], ['mods', 'mod-runtime'], ['battle-effects', 'mod-runtime'],
     ]) {
       const first = files.indexOf('js/' + provider + '.js');

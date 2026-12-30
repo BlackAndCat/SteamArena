@@ -104,6 +104,7 @@ def check(cdp):
     js(SETUP + """
       const raf=window.requestAnimationFrame.bind(window), times=[], intervals=[], fired=new WeakSet(), proto=CanvasRenderingContext2D.prototype;
       const get=proto.getImageData, stop=1800;
+      let peakVisible = 0;
       let loop, b, peak=0, visible=0, convoy=0, rounds=0, shots=0, hit=0, bad=0, reads=0, prev=0;
       proto.getImageData=function(...args) {
         reads++;
@@ -117,9 +118,19 @@ def check(cdp):
         return raf(t=>{
           if (!b || d.B!==b || times.length>=stop) return;
           const n=times.length;
-          for (let j=0;j<90&&b.mobs.length<80;j++) b.bridge.spawnMob({
-            kind:['soldier','sentry','mortar_cart','cauldron','gyro_drone','supply_cart'][j%6],
-            x:b.p.pivX+186+(j*67)%940, delay:2});
+          // 随车镜头不会拉远去包住整段战场。把相同的六种单位布在主车前方到右边缘之间，
+          // 保持真实交战压力。只在补兵时定位，已出生的单位完全由正式规则驱动。
+          const start = b.p.pivX + 186;
+          const ahead = b.cam.x + b.cam.w - 84 - start;
+          const span = Math.min(480, Math.max(0, ahead));
+          for (let j = 0; j < 90 && b.mobs.length < 80; j++) {
+            const fraction = (j * 67 % 940) / 940;
+            b.bridge.spawnMob({
+              kind: ['soldier', 'sentry', 'mortar_cart', 'cauldron', 'gyro_drone', 'supply_cart'][j % 6],
+              x: start + span * fraction,
+              delay: 2,
+            });
+          }
           for(const car of [...b.allies,...b.enemies]) SA.V.each(car.v,c=>{if(c.hp>0)c.hp=Math.max(10000,c.hp)});
           d.aimWorld(b.p.pivX+660+Math.sin(n/23)*360,b.ter.at(b.p.pivX+550)-60+Math.cos(n/36)*110);
           b.keys.fire=true;
@@ -129,7 +140,9 @@ def check(cdp):
           if(prev) intervals.push(t-prev);
           prev=t;
           if (b.allies.length>=2 && b.enemies.filter(s=>!s.dead).length>=2) convoy++;
-          visible+=b.mobs.filter(m=>m.x>=b.cam.x&&m.x<b.cam.x+b.cam.w).length;
+          const onScreen = b.mobs.filter(mob => mob.x >= b.cam.x && mob.x < b.cam.x + b.cam.w).length;
+          peakVisible = Math.max(peakVisible, onScreen);
+          visible += onScreen;
           for(const sh of b.shots) if(sh.weaponCell?.id==='rocket_rack'&&!fired.has(sh)){fired.add(sh);rounds++}
           peak=Math.max(peak,b.parts.length);
           if (times.length===stop || b.done) window.finished=true;
@@ -147,7 +160,7 @@ def check(cdp):
         return [.5,.9,.99,1].map(q=>+sorted[Math.floor(q*(sorted.length-1))]?.toFixed(2));
       };
       window.report=()=>({n:times.length,t:b.t,done:b.done,shots,rounds,peak,hit,reads,bad,
-        convoy,visible:visible/times.length,ms:percentiles(times),intervals:percentiles(intervals),
+        convoy,peakVisible,visible:visible/times.length,ms:percentiles(times),intervals:percentiles(intervals),
         spikes:times.flatMap((ms,i)=>ms>=16.67?[[i,+ms.toFixed(2)]]:[]).slice(0,20),
         steady:percentiles(times.slice(120)),slow:times.slice(120).filter(ms=>ms>=16.67).length,heap:performance.memory?.usedJSHeapSize});
     })()""")
@@ -155,6 +168,7 @@ def check(cdp):
     perf = js("report()")
     print('正式战斗循环，分位数依次为中位、九成、九成九、最长',perf,flush=True)
     assert perf['n'] == 1800 and perf['shots'] >= 4 and perf['rounds'] >= 16 and perf['visible'] > 75
+    assert perf['peakVisible'] == 80, perf
     assert perf['convoy'] >= 900 and perf['bad'] == 0 and perf['hit'] > 0 and perf['ms'][1] < 8
 
     # 仅在临时档案关闭会随机走到炮位并接管鼠标的猫。按当前蓝图检查悬停和选中两种状态。

@@ -103,10 +103,14 @@ DENSE = r"""
 (() => {
   const q = probe, b = SA.Battle.debug.B, {bridge,gauntlet:g} = b, ice = b.ter.id === 'floe';
   // 钟锤下、深井和泵站低渠都不能作为长期驻车点，车队改在外侧平台交火。
-  const x = ({floe:1240, clock:1780, channel:1530, karst:1170, pithead:1870, pumphouse:1870, dover:1230, crystal:1120})[b.ter.id] ?? 640;
+  const x = ({floe:1810, clock:1780, channel:1530, karst:1170, pithead:1870, pumphouse:1870, dover:1230, crystal:1120})[b.ter.id] ?? 640;
   b.fireMode = 'all'; b.t = 40; g.act = 2; g.progress = 0.8; g.limit = 180; b.mobs.length = 0;
-  bridge.place(b.p, x); bridge.place(b.wingman, x - (ice ? 1080 : 265));
-  const offsets = ['clock', 'pithead', 'pumphouse'].includes(b.ter.id) ? [265, -500, 535] : [440, ice ? -1340 : -660, 825];
+  bridge.place(b.p, x); bridge.place(b.wingman, x - (ice ? 320 : 265));
+  // 兵潮镜头不再为远端车辆无限拉远。压缩五辆实车的站位，流冰场全队压在右岸平台。
+  const tight = ['clock', 'pithead', 'pumphouse'].includes(b.ter.id);
+  let offsets = [298, -546, 571];
+  if (tight) offsets = [265, -500, 535];
+  if (ice) offsets = [235, -580, 506];
   for (const [i,dx] of offsets.entries())
     bridge.spawnEnemy({...g.ticket.vehicles[i], x:x+dx, spawnSide:dx<0?'left':'right', aim:0.82, boss:i===2, hpMul:1});
   const cars = [...b.allies,...b.enemies], stops = cars.map(s => s.pivX), kinds = Object.keys(SA.BattleMobs.types);
@@ -120,11 +124,12 @@ DENSE = r"""
       if (Math.abs(s.pivX - stops[i]) > 58) bridge.place(s, stops[i]);
       if (q.frames.length % 4 === 0) SA.V.each(s.v, c => { if (c.hp>0) c.hp = SA.V.maxHp(c,s.v)*4; });
     }
-    const near = m => !m.dead && Math.abs(m.x-x)<745 && m.y>b.cam.y;
-    const need = 19 - b.mobs.filter(near).length;
+    // 近处维持 26 名杂兵，避免在原先的画外远端补兵。连续帧内的可见数、声源与帧耗门槛不放宽。
+    const near = m => !m.dead && Math.abs(m.x-x)<509 && m.y>b.cam.y;
+    const need = 26 - b.mobs.filter(near).length;
     for (let i=0; i<need; i++) {
       const n = serial++, left = n%4===0;
-      bridge.spawnMob({kind:kinds[n%kinds.length], spawnSide:left?'left':'right', x:x+(left?-1:1)*(185+n*97%465)});
+      bridge.spawnMob({kind:kinds[n%kinds.length], spawnSide:left?'left':'right', x:x+(left?-1:1)*(158+n*97%241)});
     }
     if (b.t < next) return;
     next += 0.56;

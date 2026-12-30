@@ -12,7 +12,7 @@ const ROOT = path.resolve(__dirname, '..');
 // 指纹只纳入规则和配置文件，画面脚本不影响结果。
 const RULE_FILES = [
   'js/modules.js', 'js/vehicle.js', 'js/content.js', 'js/stage-cars.js', 'js/state.js', 'js/camp.js',
-  'js/dynamics.js', 'js/battle-mobs.js', 'js/gauntlet.js', 'js/battle-effects.js', 'js/battle.js',
+  'js/dynamics.js', 'js/battle-mobs.js', 'js/convoy.js', 'js/gauntlet.js', 'js/battle-effects.js', 'js/battle.js',
   'tools/campaign-map.js', 'tools/evolve-stage-rules.json', 'tools/evolve-config.js',
   ...fs.readdirSync(path.join(ROOT, 'config')).filter(name => name.endsWith('.json')).sort().map(name => `config/${name}`)];
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));

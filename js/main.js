@@ -263,9 +263,14 @@ function initializeGame() {
     if (trial) {
       // 原试驾不带地形参数时保持原样。仅接受内置样本，1 为履带、2 为四足。
       const params = new URL(location.href).searchParams, field = params.get('terrain');
-      if (!trial[2] && (field === 'flat' || SA.Terrain.has(field)))
-        SA.Battle.start(SA.CampUI.terrainTrial(field, trial[1] === '2', params.get('heavy') === '1'));
-      else SA.CampUI.feelTrial(+trial[1], trial[2]);
+      const quad = trial[1] === '2';
+      if (!trial[2] && params.get('convoy') === '1' && SA.Gauntlet.byField(field)) {
+        SA.Battle.start(SA.CampUI.convoyTrial(field, quad));
+      } else if (!trial[2] && (field === 'flat' || SA.Terrain.has(field))) {
+        SA.Battle.start(SA.CampUI.terrainTrial(field, quad, params.get('heavy') === '1'));
+      } else {
+        SA.CampUI.feelTrial(+trial[1], trial[2]);
+      }
       return;
     }
     if (rigs || workbench) {

@@ -9,7 +9,7 @@
 | 可继续演进 | 首选入口 | 改动时需要守住 |
 |---|---|---|
 | 零件间的过热、超压、连锁殉爆、后坐推进 | [零件](../js/modules.js)、[战斗步](../js/battle.js)、[命中反应](../js/battle-effects.js) | 用真实零件和施加来源结算，明确先后、终止条件及归因。已有直击、爆风、支撑脱落只算一次 |
-| 12 场突围的目标、危机、波次与配合 | [签位与节奏](../js/gauntlet.js)、[杂兵](../js/battle-mobs.js)、`initLongBattle`、`convoyAim` | 增援从画外进场，保留前后夹击、五秒喘息和补给。兵力、弹量、车数和机关一起压测 |
+| 12 场突围的目标、危机、波次与配合 | [签位与节奏](../js/gauntlet.js)、[杂兵](../js/battle-mobs.js)、`initLongBattle`、`convoyAim` | 杂兵增援从画外进场，精英车须在可承重空地部署。保留前后夹击、五秒喘息和补给。兵力、弹量、车数和机关一起压测 |
 | 僚机与多车协同 | `allies`、`enemies`、`unitId`、`setWingMode` 及 [突围画面](../js/gauntlet-view.js) | 每车有自己的朝向、驾驶席、武器组与接地。阵营只决定敌我，不能拿主车替其他车算受击、渲染或结算 |
 | 转身与纵深 | `requestTurn`、`stepTurn`、[转身投影](../js/turn-view.js)、[车壳与碎片](../js/battle-depth.js) | 转身只在固定步中点换一次朝向。射界、支撑、碰撞和在途炮弹分别验证。绘制角度与 Z 轴景深不参与命中 |
 | 新场地、新模式 | `challengeEntries`、`createBattle`、`evaluateObjectives`、[地形](../js/terrain.js)与[破坏](../js/terrain-damage.js) | 场地提供几何，模式提供阵容与目标，弹道、碰撞和结算复用现役入口 |
@@ -76,6 +76,18 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 
 **画面**　[转身样机](../tools/turn-lab.html) 取 `garden.4` 和 `deep.1` 的正式装配，与实战共用 `TurnView.draw`。调用方先移到车轴、转至坡度，画笔按出发方向和连续进度逐件投影车身、炮管、差速链条与换步腿脚，不能再做一次外层镜像。样机放慢到六秒，独立于战斗和存档。`BattleDepth` 按活车架缓存固定车壳切面，控制入挡、过中、锁止音和刨土，钢片朝镜头飞近或退到车后，按当前地表与水线消散。每场独立取样，普通最多 32 片钢片，降档最多 14 片，含刨土总数最多 36 片。粒子不占碰撞层或规则随机流。
 
+### 突围、编队和场地
+
+[多佛履带试驾](http://localhost:5173/?feel=1&terrain=dover&convoy=1)和[巨塔四足试驾](http://localhost:5173/?feel=2&terrain=tower&convoy=1)使用正式签位与实装蓝图副本。把 `terrain` 换成 `rules.league.gauntlet.fields` 中的场地即可。试驾用固定种子和隔离档，不签正式票，也不发奖。
+
+| 调整目标 | 接线与约束 |
+|---|---|
+| 地形与危机 | `Gauntlet.terrain` 新建本局图纸。圆坡要保住承台、玻璃梁、车钩和升降平台。`advance` 先推进扣除静场的危机时间，`TerrainWater.surfaceAt` 统一提供局部水位。打出冰洞、压垮桥板和退潮均由真实地形驱动 |
+| 远炮与落物 | [机关](../js/terrain-works.js)记录发源点、预警、发射和落地时刻。炮弹固定横向落点，纵向跟随地面破坏。静场撤掉未点火的预警，已出膛实弹继续。[画笔](../js/gauntlet-sites.js)使用同一条抛物线和同一块破裂的窗，不抽取战斗随机数 |
+| 僚机与敌车 | [编队](../js/convoy.js)按每车真实外沿部署、制动和排队。主僚同道留 9 像素，侧移 0.46 秒，完全进入侧道才能并行，越过 25 像素才可并回。横移时僚机停火，失驱后不能发起换道。倾车因换支点改变外沿时，以零步长重算接地和净距。主僚被截开时 `formationSides` 固定各对车的左右顺序，不能用一次掉头或本帧的中心位置重排 |
+| 驾驶和火力 | 自动炮按瞄点、炮口和实际散布避开待过的冰桥。超载、手动射击、敌弹和地雷仍会破冰。全电脑驾驶遇到后方失驱守将且连续 3.6 秒无法造成伤害时，可按原耗时回头。玩家自动开火不接管驾驶，掉头由玩家决定 |
+| 镜头与提示 | 规则步的 `Gauntlet.camera` 保持 0.94～1.36 倍，供手动准星与增援同时读取。实际车队、近敌与后方压力决定留白。主车中心最多偏移画幅的 22%，在这段视距内优先让压轴车的炮口入镜。[突围画面](../js/gauntlet-view.js)处理固定路肩、承重投影、线路灯、边缘警戒和压轴灯雾。竖屏只放大已入镜的威胁，补给和空场不占目标 |
+
 ## 存储与平台契约
 
 当前主档和个人蓝图库是两个独立槽。`SA.Platform.storage` 在网页使用本机存储。桌面宿主可只为这两个槽提供同步镜像，其他偏好与作者资料留在本机。
@@ -140,6 +152,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 | 新档和状态 | `opening-state-check.js`、`opening-duel-check.js`、`first-stage-fix-check.js`、`league-rewards-check.js`、`save-isolation-check.js`、`share-audit-check.js`、`platform-check.js`、`release-check.js`，浏览器实际开火、重载和六场衔接 |
 | 战斗规则与赛程 | `boss-challenge-check.js`、`challenge-playthrough-check.js`、`tools/sim.html` 的 34 关 136 局、`gauntlet-sim-check.js` 的 1008 局、`gauntlet-horde-check.js` 的 63 局。核对所有战报字段、超时、未决、非数值及同种子音画开关 |
 | 车辆和画面 | `chassis-motion-check.js`、`drive-motion-check.js`、`terrain-support-check.js`、`mobs-and-firecontrol-check.js`、`battle-visual-effects-check.js`、`battle-depth-check.js`、`turn-battle-check.js`、`turn-controls-check.py`，实车入场、反向、刹停、坡面和双节锁足，图集、试驾、`turn-lab-check.py` |
+| 突围场景与车队 | `gauntlet-terrain-check.js` 双向过坡、水位、炮源和静场。`convoy-check.js` 检查止挡、截击、换位和冰桥。`convoy-browser-check.py` 核对鼠标下令、试驾存储隔离、屏边警戒和竖屏取景 |
 | 密集战斗 | `battle-performance-check.py` 四车 80 兵与 `gauntlet-horde-browser-check.py` 12 图五车。P90 须远低于 16.67 ms，单列冷启动、最长帧与工况 |
 | MOD 公开协议 | `mod-check.js`、`mod-media-check.js`、`mod-runtime-check.js`、`mod-mechanics-check.js`、`mod-media-browser-check.py`、`mod-lab-check.py`。外部作者只读公开材料构包，覆盖坏包、重名、越界、缺字段、资源、运行异常、异步换包及主档原串 |
 | 编辑器与服务 | 用临时副本跑 Python 服务测试与工作台浏览器专项。核对编辑、撤销、断网重试、冲突、跨页和原件保护。提交前另查 Git 暂存路径 |

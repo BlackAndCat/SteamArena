@@ -12,6 +12,7 @@ import urllib.request
 
 sys.dont_write_bytecode = True
 from html5_game_mcp import CDP
+from serve import PreviewServer
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -82,7 +83,7 @@ def run():
     """验证默认继承、编排、切换草稿、快捷保存、刷新及失败保留。"""
     chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
     with tempfile.TemporaryDirectory(prefix='yard-chat-editor-', ignore_cleanup_errors=True) as profile:
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        server = PreviewServer(('127.0.0.1', 0), Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         debug_port = 19000 + (server.server_port % 20000)
         browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',

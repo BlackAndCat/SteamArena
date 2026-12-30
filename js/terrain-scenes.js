@@ -85,6 +85,22 @@ SA.TerrainScenes = (() => {
     quarry: ['#c1a68a', '#af9072', 0.19], cutwater: ['#b3a895', '#8e9793', 0.33],
     parade: ['#b5aba0', '#858284', 0.42], salient: ['#a4947c', '#908474', 0.36],
   };
+  // 突围的远景和中景各取当地天空与雾色。只有两条视差带参加调色，
+  // 可击穿的顶窗、车道、机关、炮口及桥板仍按世界坐标保留原材质和明度。
+  const courseDistance = {
+    parade: ['#d5c4a9', '#a6a19b', 0.34],
+    floe: ['#c9dde0', '#a5bfc9', 0.18],
+    tower: ['#abbfc8', '#9eacaf', 0.23],
+    clock: ['#6b5a56', '#695858', 0.25],
+    crystal: ['#cad5c1', '#9daf9f', 0.22],
+    channel: ['#1f465a', '#27566b', 0.14],
+    express: ['#c6a198', '#936d68', 0.17],
+    pumphouse: ['#94715b', '#8c705d', 0.16],
+    pithead: ['#64515a', '#554350', 0.20],
+    karst: ['#527c86', '#476773', 0.15],
+    retort: ['#865b50', '#765050', 0.19],
+    dover: ['#cadae0', '#acc0c4', 0.16],
+  };
   function make(ter, original = false) {
     const key = ter.def.id;
     const kind = key === 'ford' ? 'marsh' : key === 'floe' ? 'canal'
@@ -1066,7 +1082,8 @@ SA.TerrainScenes = (() => {
     if (cave) grotto();
     else atmosphere();
     // 新场复用天空、云雾和两条视差带。只有真实悬臂、桥架等随战斗坐标投影。
-    const scene = { width, back, near, skyBand, rnd, plumes, hills, mix, sheet };
+    const gauntlet = ter.def.gauntlet === true;
+    const scene = { width, back, near, skyBand, rnd, plumes, hills, mix, sheet, gauntlet };
     const place = SA.TerrainLondonArt?.make(ter, scene, sheet) || SA.TerrainPlaces?.make(key, scene);
     if (place) place.draw();
     else if (kind === 'spur') observatory();
@@ -1080,7 +1097,7 @@ SA.TerrainScenes = (() => {
     else if (fen) marsh();
     else if (!cave) quarry();
     const structure = kind === 'hoist' ? winch() : place?.structure;
-    const tone = !original && distance[key];
+    const tone = !original && (gauntlet ? courseDistance[key] : distance[key]);
     if (tone) for (const band of [back, near]) {
       const { g, c } = band;
       g.save();

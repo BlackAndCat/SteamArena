@@ -1,7 +1,6 @@
 """用隔离 Chrome 和临时 HTTP 服务验证真实首页加载，不读取用户存档。"""
 import argparse
 import http.client
-import http.server
 import json
 import pathlib
 import shutil
@@ -14,7 +13,7 @@ import urllib.parse
 
 sys.dont_write_bytecode = True
 from html5_game_mcp import CDP
-from serve import NoCache
+from serve import NoCache, PreviewServer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIGS = {'rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'hulls', 'i18n', 'notice'}
@@ -134,7 +133,7 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
 
     chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
     with tempfile.TemporaryDirectory(prefix='loading-check-', ignore_cleanup_errors=True) as profile:
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        server = PreviewServer(('127.0.0.1', 0), Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         target = f'http://127.0.0.1:{server.server_port}/'
         active = pathlib.Path(profile, 'DevToolsActivePort')

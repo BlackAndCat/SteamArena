@@ -54,7 +54,16 @@ SA.TerrainWorks = (() => {
     const { def, solids, at } = ter, { span, modBox, damage, emit } = api;
     const X = u => ter.x0 + u * G;
     const zones = [], falling = [], scars = [], gates = [];
-    let now = 0, cars = [], serial = 0, rockReady = 0;
+    let now = 0, cars = [], serial = 0, rockReady = 0, gauntlet;
+    // 露天炮位固定在远侧城墙和岸防线，按当地地势定炮口。镜头、车辆和绘制开关都不能改变射向。
+    const batteries = [];
+    if (def.gauntlet && (def.stairs || def.rockfall === 'chalk')) {
+      const height = def.stairs ? 184 : 232;
+      for (let i = 0; i <= 6; i++) {
+        const x = X(i * 10 - 3);
+        batteries.push({ x, y: at(x) - height, dir: i % 2 ? -1 : 1 });
+      }
+    }
     const signal = (action, x, y, kind, force = 1) => emit('terrain', { action, x, y, kind, force });
     const water = SA.TerrainWater.create(ter, api, signal);
     const motion = SA.TerrainMotion.create(ter, signal, api, { hang, remove, exposed, hurt });
@@ -162,12 +171,12 @@ SA.TerrainWorks = (() => {
       if (part && !s.dead) damage(s, owner, { layer: part.layer, r: part.r, c: part.c, source: 'terrain' }, amount);
     }
     // 爆风按实际距离衰减。掩体坍落和机关伤害均经正式模块损毁入口，车架、火炮和动力会一起重算。
-    function blast(x, y, radius, power, owner, screened = false) {
+    function blast(x, y, radius, power, owner, screened = false, contact) {
       emit('boom', { x, y, n: Math.min(32, Math.ceil(power / 3)) });
       for (const s of cars) {
         const [a, b] = span(s);
         if (x < a - radius || x > b + radius || s.dead) continue;
-        let part = exposed(s, x - radius, x + radius, y > at(s.pivX) - G);
+        let part = contact ? contact(s, x, y) : exposed(s, x - radius, x + radius, y > at(s.pivX) - G);
         if (!part) continue;
         // 火药车旁的石脊能挡下爆风。取最先接触的车体表面，打掉岩柱后下一桶才会穿过缺口。
         if (screened) {
@@ -216,14 +225,105 @@ SA.TerrainWorks = (() => {
     }
     // 砸落前先松动。首次触及上装时扣耐久，落地才生成新的可破坏掩体，避免同一块石头逐帧扣血。
     function drop(kind, x, y, size, power, delay = 0.56) {
-      falling.push({ kind, x, y, size, power, vy: 0, delay, struck: new Set() });
+      const p = { kind, x, y, size, power, vy: 0, delay, struck: new Set() };
+      falling.push(p);
       signal('loose', x, y, kind);
+      return p;
     }
-    function fall(dt) {
+
+    // 追击与重击诱发的二次险情共用真实发源点。屋顶只从仍然完整的窗跨剥落，
+    // 洞顶取本列岩面，远景火炮按既有朝向挑选能照到落点的炮口。
+    function barrage(x, triggered = false) {
+      if (gauntlet?.quiet) return;
+      let source, y, piece;
+      if (batteries.length) {
+        let gun, best = Infinity;
+        for (const a of batteries) {
+          const distance = (x - a.x) * a.dir;
+          if (distance <= 0) continue;
+          const score = Math.abs(distance - 460);
+          if (score < best) {
+            gun = a;
+            best = score;
+          }
+        }
+        // 只允许从朝向落点的现存炮口发射。工坊地形可能只保留单侧炮位。
+        if (!gun) return;
+        source = 'battery';
+        piece = drop('shell', gun.x, gun.y, 14, triggered ? 36 : 24, 0.65);
+        piece.radius = 92;
+        piece.arc = 440;
+      } else if (def.canopy) {
+        x = limit(x, panes[0].x + 8, panes.at(-1).x + panes.at(-1).dx - 8);
+        const pane = panes.find(p => p.hp && x >= p.x && x < p.x + p.dx);
+        if (!pane) return;
+        source = 'pane';
+        y = pane.y + pane.dy * (x - pane.x) / pane.dx;
+        piece = drop('glass', x, y, 13, 4, 0.9);
+        piece.pane = pane;
+      } else {
+        if (!ter.vault) return;
+        source = 'vault';
+        // 前沿到达终点后不在同一列反复垒墙。原岩块被打碎或滚开后才允许再次松脱。
+        if (solids.some(p => p.kind === 'basalt' && p.tier === 2 && Math.abs(mid(p) - x) < 42)) return;
+        y = -ter.vault.at(x);
+        piece = drop('basalt', x, y, triggered ? 42 : 34, triggered ? 32 : 15, 0.9);
+      }
+      const targetY = at(x);
+      const fireAt = now + piece.delay;
+      const flight = source === 'battery' ? 1.25 : Math.sqrt(2 * Math.max(0, targetY - y - piece.size / 2) / 730);
+      Object.assign(piece, {
+        source, sourceX: piece.x, sourceY: piece.y, targetX: x, targetY,
+        at: now, fireAt, impactAt: fireAt + flight,
+      });
+    }
+
+    // 台阶上最低的履带可能离爆心最远。按真实模块盒的最近边计算爆风衰减，
+    // 每辆车只结算一次，避免同一发炮弹按零件数量重复扣血。
+    function shellContact(s, x, y) {
+      let best, distance = Infinity;
+      SA.V.each(s.v, (cell, r, c, layer) => {
+        if (!SA.V.alive(cell)) return;
+        const box = modBox(s, r, c, cell);
+        const u = limit(x, box.x0, box.x1);
+        const v = limit(y, box.y0, box.y1);
+        const d = (u - x) ** 2 + (v - y) ** 2;
+        if (d >= distance) return;
+        best = { layer, r, c, x: u, y: v };
+        distance = d;
+      });
+      return best;
+    }
+
+    // 远侧炮弹在景深中飞行，到达车道才爆炸，途中不能穿过后景去撞前景车辆。
+    // 从发射到命中都锁定同一横坐标。若途中地面被打低，炸点和最后一段弧线一起下移。
+    function shell(p, mobs) {
+      const u = limit((now - p.fireAt) / (p.impactAt - p.fireAt));
+      p.targetY = at(p.targetX);
+      p.x = p.sourceX + u * (p.targetX - p.sourceX);
+      p.y = p.sourceY + u * (p.targetY - p.sourceY) - p.arc * u * (1 - u);
+      if (u < 1) return false;
+      blast(p.x, p.y, p.radius, p.power, null, false, shellContact);
+      mobs?.blast(p.x, p.y, p.radius, p.power);
+      if (def.rockfall === 'chalk') climate.cloud(p.x, p.y, 'chalk');
+      return true;
+    }
+    function fall(dt, mobs) {
       for (let i = falling.length - 1; i >= 0; i--) {
         const p = falling[i], w = p.size * 0.5;
-        p.delay -= dt;
+        // 静场撤回尚未发出的预警，已离膛或松脱的物体继续。被先打碎的窗跨只落原来那一扇。
+        const waiting = p.delay > 0;
+        if (waiting && p.source && (gauntlet?.quiet || p.pane?.hp === 0)) {
+          falling.splice(i, 1);
+          continue;
+        }
+        p.delay = p.source ? p.fireAt - now : p.delay - dt;
         if (p.delay > 0) continue;
+        if (p.source === 'battery') {
+          if (waiting) emit('gauntlet', { action: 'battery', x: p.sourceX, y: p.sourceY });
+          if (shell(p, mobs)) falling.splice(i, 1);
+          continue;
+        }
         p.vy += 730 * dt;
         const bottom = p.y + w + p.vy * dt;
         // 先找石块或碎片下方最高的实体。一步可扫过几道相邻柱顶和车顶，不能按图纸先后决定命中。
@@ -310,7 +410,8 @@ SA.TerrainWorks = (() => {
       }
       if (def.rockfall && force >= 32 && now >= rockReady && (p?.kind === 'vault' || gun.splash || def.rockfall === 'chalk')) {
         rockReady = now + 4.5;
-        if (def.rockfall === 'chalk') drop('chalk', x, at(x) - 404, 46, 36);
+        if (def.gauntlet) barrage(x, true);
+        else if (def.rockfall === 'chalk') drop('chalk', x, at(x) - 404, 46, 36);
         else drop('basalt', x, -ter.vault.at(x) + 10, 42, 32);
       }
       // 旧场的临时弹痕不盖到刚性台阶或活动甲板上，防止一条接地线看成两层。
@@ -391,6 +492,7 @@ SA.TerrainWorks = (() => {
       return dx;
     }
     function step(b, dt) {
+      gauntlet = b.gauntlet;
       now = b.t; cars = [...b.allies, ...b.enemies];
       for (const s of cars) s.pinned = false;
       motion?.step(b, cars, dt);
@@ -404,7 +506,7 @@ SA.TerrainWorks = (() => {
       for (const a of gates) pinch(a, dt);
       climate.step(b, cars, dt, stations?.air(now));
       stations?.step(b, cars, dt);
-      if (falling.length) fall(dt);
+      if (falling.length) fall(dt, b.mobSystem);
       if (stairs) stairs.step(cars, dt);
       if (clock) clock.step(cars, now, dt);
       rigging?.step(cars, now, dt);
@@ -574,7 +676,7 @@ SA.TerrainWorks = (() => {
         else s.dir = forward ? -1 : 1;
       }
     }
-    return { zones, falling, drop, gates, scars, panes, remnants, rocks, water, climate, motion, stairs, clock, rigging, flood, stations, step, crush, placeGate, move, impact, steer };
+    return { zones, falling, drop, barrage, batteries, gates, scars, panes, remnants, rocks, water, climate, motion, stairs, clock, rigging, flood, stations, step, crush, placeGate, move, impact, steer };
   }
   return { create };
 })();

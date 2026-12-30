@@ -530,7 +530,14 @@ SA.TerrainDamage = (() => {
     }
     // 两岸从外平台向潮滩取点。直坡在第一个内侧折点接平，旧白崖多一段短肩，第二点才是坡脚。
     // 裂纹、重炮命中范围和本岸沉降都跟随同一个坡脚，潮线仍由水面控制。
-    if (ter.id === 'dover') {
+    if (ter.def.chalkBanks) {
+      // 突围圆坡的实际高度取自本局接地线，受击纵深仍量到原岸脚。
+      for (const { rim, toe } of ter.def.chalkBanks) {
+        const x = ter.x0 + rim * G;
+        const end = ter.x0 + toe * G;
+        post('chalk', x, ter.at(x), 168, 12, { reach: 5 * G, toes: [end], drop: (ter.at(end) - ter.at(x)) * 0.5 });
+      }
+    } else if (ter.id === 'dover') {
       const a = ter.points;
       for (const [rim, edge, next] of [[a[1], a[2], a[3]], [a.at(-2), a.at(-3), a.at(-4)]]) {
         const toe = edge.y === next.y ? edge : next;

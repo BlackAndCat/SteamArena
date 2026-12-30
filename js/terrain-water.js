@@ -16,7 +16,47 @@ SA.TerrainWater = (() => {
       return pool;
     }
     for (const p of ter.def.pools || []) add(p);
+    // 追击水顺着开战时的下坡泄入低渠。取沿途最低标高，水到对岸时不会倒爬上回车台。
+    // 只保存初始泄流线，弹坑和崖体塌落改变实际水深，不会带着整片水面一起下沉。
+    const surge = ter.def.surge
+      ? { front: ter.bounds.left, bank: 0, basin: 0, path: [] } : null;
+    if (surge) {
+      const inlet = ter.at(ter.bounds.left);
+      let floor = inlet;
+      for (const point of ter.points) {
+        floor = Math.min(zero, Math.max(floor, point.y));
+        surge.path.push({ x: point.x, y: floor, mix: (floor - inlet) / (zero - inlet) });
+      }
+    }
+    // 同一处只取自然潮、破窗积水和追击水中最高的水面。前沿三格逐渐浅到零，
+    // 即使车在坡脚反复进退，也不会碰到两片恒高水池之间的竖直断面。
+    function surfaceAt(x) {
+      const bed = ter.at(x);
+      let y = bed;
+      for (const p of pools) if (x >= p.x0 && x <= p.x1) y = Math.min(y, p.y);
+      if (surge && x < surge.front) {
+        const path = surge.path;
+        let lo = 0, hi = path.length - 1;
+        while (hi - lo > 1) {
+          const mid = (hi + lo) >> 1;
+          if (path[mid].x > x) hi = mid;
+          else lo = mid;
+        }
+        const a = path[lo], b = path[hi];
+        const u = clamp((x - a.x) / (b.x - a.x));
+        const base = a.y + (b.y - a.y) * u;
+        const mix = a.mix + (b.mix - a.mix) * u;
+        const line = base - surge.bank - (surge.basin - surge.bank) * mix;
+        const edge = clamp((surge.front - x) / (3 * G));
+        y = Math.min(y, bed + (line - bed) * edge);
+      }
+      return y < bed ? y : null;
+    }
     function depth(x, y = ter.at(x)) {
+      if (surge) {
+        const line = surfaceAt(x);
+        return line == null ? 0 : Math.max(0, y - line);
+      }
       let d = 0;
       for (const p of pools) if (x >= p.x0 && x <= p.x1) d = Math.max(d, y - p.y);
       return Math.max(0, d);
@@ -82,8 +122,8 @@ SA.TerrainWater = (() => {
         if (!b.headless && (sunk || ((prev < 2 || Math.abs(s.vx) > 6) && !(s.wakeAt > now)))) {
           const dir = Math.sign(s.vx || s.dir || 1), edge = api.span(s)[dir > 0 ? 1 : 0];
           const x = !sunk && depth(edge) > 0 ? edge : s.pivX;
-          const p = pools.find(p => x >= p.x0 && x <= p.x1 && ter.at(x) > p.y);
-          if (p) wakes.push({ x, y: p.y, at: now, dir, sunk, size: sunk ? 3 : 0.3 + clamp(Math.abs(s.vx) / 95) });
+          const y = surge ? surfaceAt(x) : pools.find(p => x >= p.x0 && x <= p.x1 && ter.at(x) > p.y)?.y;
+          if (y != null) wakes.push({ x, y, at: now, dir, sunk, size: sunk ? 3 : 0.3 + clamp(Math.abs(s.vx) / 95) });
           s.wakeAt = now + 0.13;
         }
         if (sunk) {
@@ -123,7 +163,7 @@ SA.TerrainWater = (() => {
         return;
       }
     }
-    return { pools, wakes, sand, step, travel, steer, add, depth };
+    return { pools, wakes, sand, step, travel, steer, add, depth, surge, surfaceAt };
   }
   // 舷窗嵌在侧壁，不占用平射空间。密封箍悬在拱顶下，只有打中实物或近处的重爆破才会破裂。
   // 每个破口只登记一次。首个破口启动共用排水泵与两端气密闸，后续破口不能重置关闸倒计时。
