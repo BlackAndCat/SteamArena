@@ -15,7 +15,7 @@ const stageRules = require('./evolve-stage-rules.json');
 
 const ROOT = path.resolve(__dirname, '..');
 // 指纹只纳入后台规则文件；视觉拆分文件不会让候选车报告失效。
-const RULE_FILES = ['js/modules.js', 'js/vehicle.js', 'js/content.js', 'js/state.js', 'js/camp.js', 'js/battle.js', 'tools/campaign-map.js', 'tools/evolve-stage-rules.json', 'tools/evolve-config.js',
+const RULE_FILES = ['js/modules.js', 'js/vehicle.js', 'js/content.js', 'js/state.js', 'js/camp.js', 'js/battle-mobs.js', 'js/gauntlet.js', 'js/battle.js', 'tools/campaign-map.js', 'tools/evolve-stage-rules.json', 'tools/evolve-config.js',
   ...fs.readdirSync(path.join(ROOT, 'config')).filter(name => name.endsWith('.json')).sort().map(name => `config/${name}`)];
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 

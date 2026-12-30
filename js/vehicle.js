@@ -14,6 +14,28 @@ SA.V = (() => {
   const GROUP_ORDER = ['cannon', 'cannon_m', 'mortar', 'mortar_s', 'mg', 'mg2', 'side_cannon',
     'cannon_s', 'cannon_heavy', 'cannon_giant', 'rocket_rack', 'harpoon', 'flamer', 'steamjet', 'mg_s', 'mg_heavy', 'knight_cannon', 'knight_gun',
     'siege_cannon', 'scatter_gun', 'water_cannon'];
+  // 炮向相对于车头。未记录字段的旧件始终朝前，后向炮的默认防卫可被显式关闭。
+  const facingOf = cell => cell?.facing === -1 || cell?.f === -1 ? -1 : 1;
+  const autoDefendOf = cell => typeof cell?.autoDefend === 'boolean' ? cell.autoDefend : facingOf(cell) < 0;
+  // 手操槽可混合不同型号，但前后炮永不混组。旧车仍直接使用模块 ID，保留原键位。
+  const groupKey = cell => Number.isInteger(cell?.group) && cell.group >= 1 && cell.group <= 3
+    ? `group${cell.group}${facingOf(cell) < 0 ? '_rear' : ''}` : `${cell.id}${facingOf(cell) < 0 ? '_rear' : ''}`;
+  const groupModule = (weapons, key) => weapons.find(w => groupKey(w.cell) === key)?.cell.id || (M[key] ? key : key?.replace(/_rear$/, ''));
+  const validGroupKey = key => typeof key === 'string' && (GROUP_ORDER.includes(key)
+    || /^group[1-3](?:_rear)?$/.test(key) || key.endsWith('_rear') && GROUP_ORDER.includes(key.slice(0, -5)));
+  // 各种蓝图和参战副本共用白名单。朝前不写 f，防止旧分享码因缺省值改变。
+  function fireControl(cell, packed = false) {
+    if (!cell) return {};
+    return { ...(facingOf(cell) < 0 ? packed ? { f: -1 } : { facing: -1 } : {}),
+      ...(Number.isInteger(cell.group) && cell.group >= 1 && cell.group <= 3 ? { group: cell.group } : {}),
+      ...(typeof cell.autoDefend === 'boolean' ? { autoDefend: cell.autoDefend } : {}) };
+  }
+  // 换装复用的是实物，操作指令来自蓝图，必须先清除旧实物上遗留的指令。
+  function applyFireControl(target, source) {
+    delete target.f; delete target.facing; delete target.group; delete target.autoDefend;
+    if (SA.isGun(target.id)) Object.assign(target, fireControl(source));
+    return target;
+  }
   const grid = () => Array.from({ length: K.ROWS }, () => Array(K.COLS).fill(null));
   // 全部车间统一开放物理底图：返回独立的大格尺寸对象，不扩充底层子格数组。
   const fullGrid = () => ({ cols: K.COLS / 2, rows: K.ROWS / 2 });
@@ -977,7 +999,7 @@ SA.V = (() => {
   // 主体层武器共用同一套遮挡规则。车间提示和战斗失能都从这里取结果，避免画面与实战分叉。
   const fireGunKind = (id, cell = null) => {
     const live = cell?.id || id, m = M[live];
-    if (!m || m.layer !== 'body' || !SA.isGun(live)) return null;
+    if (!m || (m.layer !== 'body' && !(m.layer === 'side' && facingOf(cell) < 0)) || !SA.isGun(live)) return null;
     if (m.arc === 'low') return 'direct';
     if (m.arc === 'high' && m.indirect) return 'indirect';
     return null;
@@ -1003,19 +1025,27 @@ SA.V = (() => {
     });
     // 新装模块落进已有直射炮的任意占用行前方，或落进已有抛射炮的正上方任何高度，均判为遮挡。
     for (let rr = r; rr < r + f.h; rr++) for (let cc = c; cc < c + f.w; cc++)
-      for (let gr = 0; gr < K.ROWS; gr++) for (let gc = 0; gc < K.COLS; gc++) {
-        const gun = v.body[gr][gc], kind = gun && fireGunKind(gun.id, gun);
-        if (!kind || !alive(gun)) continue;
-        const gf = fp(gun.id), rows = gunClearRows(gun.id, gr);
-        if (kind === 'direct' && rows.includes(rr) && cc >= gc + gf.w) add(kind, rr, gc + gf.w, cc, gun);
-        if (kind === 'indirect' && rr < gr && cc >= gc && cc < gc + gf.w) add(kind, rr, cc, cc + 1, gun);
-      }
+      for (let gr = 0; gr < K.ROWS; gr++) for (let gc = 0; gc < K.COLS; gc++)
+        for (const gun of [v.body[gr][gc], v.side[gr][gc]]) {
+          const kind = gun && fireGunKind(gun.id, gun);
+          if (!kind || !alive(gun)) continue;
+          const gf = fp(gun.id), rows = gunClearRows(gun.id, gr);
+          if (kind === 'direct' && rows.includes(rr) && (facingOf(gun) < 0 ? cc < gc : cc >= gc + gf.w))
+            add(kind, rr, facingOf(gun) < 0 ? cc : gc + gf.w, facingOf(gun) < 0 ? gc : cc, gun);
+          if (kind === 'indirect' && rr < gr && cc >= gc && cc < gc + gf.w) add(kind, rr, cc, cc + 1, gun);
+        }
     // 新装火炮自身的炮管行前方已有模块。
     const ownKind = fireGunKind(id, cell);
     if (ownKind === 'direct') {
       for (const barrelRow of gunClearRows(id, r)) {
-        const end = occupiedAhead(barrelRow, c + f.w);
-        if (end >= 0) add(ownKind, barrelRow, c + f.w, end, { id, r, c });
+        if (facingOf(cell) < 0) {
+          for (let cc = c - 1; cc >= 0; cc--) if ([body[barrelRow][cc], side[barrelRow][cc]].some(o => o && o.cell !== cell && alive(o.cell))) {
+            add(ownKind, barrelRow, cc, c, { id, r, c }); break;
+          }
+        } else {
+          const end = occupiedAhead(barrelRow, c + f.w);
+          if (end >= 0) add(ownKind, barrelRow, c + f.w, end, { id, r, c });
+        }
       }
     } else if (ownKind === 'indirect') {
       for (let rr = 0; rr < r; rr++) for (let cc = c; cc < c + f.w; cc++) {
@@ -1039,7 +1069,8 @@ SA.V = (() => {
     if (fireGunKind(id, cell) !== 'direct') return null;
     const f = fp(id), body = occ(v, 'body'), side = occ(v, 'side');
     for (const row of gunClearRows(id, r)) {
-      for (let cc = c + f.w; cc < K.COLS; cc++) {
+      const dir = facingOf(cell);
+      for (let cc = dir < 0 ? c - 1 : c + f.w; cc >= 0 && cc < K.COLS; cc += dir) {
         const refs = [body[row][cc], side[row][cc]].filter(Boolean);
         const blocker = refs.find(o => o.cell !== cell && alive(o.cell));
         if (blocker) return { blocker, reason: SA.Config.text('vehicle_armory_direct_front') };
@@ -1535,7 +1566,7 @@ SA.V = (() => {
   function blockedList(v) {
     const out = [];
     each(v, (cell, r, c, layer) => {
-      if (layer !== 'body' || !alive(cell)) return;
+      if ((layer !== 'body' && facingOf(cell) > 0) || !alive(cell)) return;
       const blocked = fireBlocked(v, cell.id, r, c, cell);
       if (blocked) out.push({ id: cell.id, r, c, layer, reason: blocked.reason });
     });
@@ -1543,6 +1574,17 @@ SA.V = (() => {
   }
 
   function sortWeaponGroupIds(weapons, weaponOrder) {
+    if (weapons.some(w => groupKey(w.cell) !== w.cell.id)) {
+      const groups = [...new Set(weapons.map(w => groupKey(w.cell)))];
+      const order = Array.isArray(weaponOrder) ? weaponOrder : [];
+      const rank = key => order.includes(key) ? order.indexOf(key) : 100;
+      const mount = key => Math.min(...weapons.filter(w => groupKey(w.cell) === key).map(w => w.cell.mountOrder || 0));
+      groups.sort((a, b) => rank(a) - rank(b) || mount(a) - mount(b)
+        || (Number(/^group([1-3])/.exec(a)?.[1] || 4) - Number(/^group([1-3])/.exec(b)?.[1] || 4))
+        || GROUP_ORDER.indexOf(groupModule(weapons, a)) - GROUP_ORDER.indexOf(groupModule(weapons, b))
+        || Number(a.endsWith('_rear')) - Number(b.endsWith('_rear')));
+      return groups;
+    }
     const groups = GROUP_ORDER.filter(id => weapons.some(w => w.cell.id === id));
     if (groups.length <= 1) return groups;
     const hasExplicit = Array.isArray(weaponOrder) && weaponOrder.length > 0;
@@ -1580,11 +1622,13 @@ SA.V = (() => {
     });
     const ids = sortWeaponGroupIds(weapons, v.weaponOrder);
     return ids.map(id => {
-      const cells = weapons.filter(w => w.cell.id === id);
+      const cells = weapons.filter(w => groupKey(w.cell) === id);
       const rep = cells.reduce((best, cur) => (!best || (cur.cell.mt || 1) > (best.cell.mt || 1) ? cur : best), null);
       const blockedCount = cells.filter(w => w.blocked).length;
       return {
         id,
+        moduleId: rep.cell.id, facing: facingOf(rep.cell), slot: rep.cell.group || null,
+        autoDefend: cells.some(w => autoDefendOf(w.cell)),
         count: cells.length,
         blocked: blockedCount,
         allBlocked: blockedCount >= cells.length,
@@ -1609,7 +1653,7 @@ SA.V = (() => {
     else delete v.weaponOrder;
     const rank = new Map(next.map((id, i) => [id, i + 1]));
     each(v, cell => {
-      if (SA.isGun(cell.id) && rank.has(cell.id)) cell.mountOrder = rank.get(cell.id);
+      if (SA.isGun(cell.id) && rank.has(groupKey(cell))) cell.mountOrder = rank.get(groupKey(cell));
     });
     return next;
   }
@@ -1618,13 +1662,15 @@ SA.V = (() => {
   function crewPlan(weapons, drivers, selected, weaponOrder = null) {
     const groups = sortWeaponGroupIds(weapons, weaponOrder);
     // 同组最后一门可射炮被毁时，剩下的遮挡炮仍占原键位，扳机交给可用组。
-    const usable = id => weapons.some(w => w.cell.id === id && !w.blocked);
+    const usable = id => weapons.some(w => groupKey(w.cell) === id && !w.blocked);
     let sel = groups.includes(selected) ? selected : groups[0] || null;
     if (sel && !usable(sel)) sel = groups.find(usable) || sel;
-    const automatic = groups.filter(id => weapons.some(w => w.cell.id === id && w.autoloaded && !w.blocked));
+    // 自动装弹机的既有组控沿用原行为；自动防卫则保留到逐炮筛选，不能把同组其他炮一并打开。
+    const automatic = groups.filter(id => weapons.some(w => groupKey(w.cell) === id && w.autoloaded && !w.blocked));
     const crewGroups = groups.filter(id => id !== sel && usable(id)).slice(0, Math.max(0, drivers - 1));
     const autoGroups = [...new Set([...automatic, ...crewGroups])];
-    return { groups, selected: sel, autoGroups, automatic, loaders: Math.max(0, drivers), assistRate: 0.5 };
+    const guardWeapons = weapons.filter(w => !w.blocked && autoDefendOf(w.cell));
+    return { groups, selected: sel, autoGroups, automatic, crewGroups, guardWeapons, loaders: Math.max(0, drivers), assistRate: 0.5 };
   }
 
   // 超额需求按锅炉实际供给计算。供能充足不封顶加速器，超出一半时停车、装填降至 5%。
@@ -1954,6 +2000,7 @@ SA.V = (() => {
         ? cell.hp / maxHp(cell) * max : Math.round(cell.hp * maxHp(cell, v) / maxHp(cell) * hpMul);
       b[layer][r][c] = { id: cell.id, mt: cell.mt || 1, lv: cell.lv || 0, hp: fullHp ? max : Math.min(max, hp), max };
       if (cell.mountOrder) b[layer][r][c].mountOrder = cell.mountOrder;
+      Object.assign(b[layer][r][c], fireControl(cell));
       if (cell.refit) b[layer][r][c].refit = cell.refit;
       if (cell.armorTrait) b[layer][r][c].armorTrait = cell.armorTrait;
       if (cell.chassisVariant) b[layer][r][c].chassisVariant = cell.chassisVariant;
@@ -1967,7 +2014,7 @@ SA.V = (() => {
   function layout(v) {
     const b = [], s = [];
     each(v, (cell, r, c, layer) => {
-      const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}), ...(cell.chassisVariant ? { chassisVariant: cell.chassisVariant } : {}) };
+      const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}), ...(cell.chassisVariant ? { chassisVariant: cell.chassisVariant } : {}), ...fireControl(cell, true) };
       (layer === 'body' ? b : s).push(Object.keys(variant).length ? [r, c, cell.id, variant] : [r, c, cell.id]);
     });
     const wo = weaponGroups(v).map(g => g.id);
@@ -2016,15 +2063,19 @@ SA.V = (() => {
           || (variant.look != null && typeof variant.look !== 'string')
           || (variant.unique != null && typeof variant.unique !== 'string')
           || (variant.armorTrait != null && (id !== 'armor_heavy' || !['slope', 'buffer', 'insulation'].includes(variant.armorTrait)))
-          || (variant.chassisVariant != null && typeof variant.chassisVariant !== 'string'))) return false;
+          || (variant.chassisVariant != null && typeof variant.chassisVariant !== 'string')
+          || (variant.f != null && variant.f !== -1 && variant.f !== 1)
+          || (variant.group != null && (!Number.isInteger(variant.group) || variant.group < 1 || variant.group > 3))
+          || (variant.autoDefend != null && typeof variant.autoDefend !== 'boolean')
+          || ((variant.f != null || variant.group != null || variant.autoDefend != null) && !SA.isGun(SA.liveId(id))))) return false;
         anchors.add(`${r},${c}`);
       }
     }
     if (L.wo != null) {
-      if (!Array.isArray(L.wo) || L.wo.length > GROUP_ORDER.length) return false;
+      if (!Array.isArray(L.wo) || L.wo.length > GROUP_ORDER.length * 2 + 6) return false;
       for (const item of L.wo) {
-        const id = indexed ? (Number.isInteger(item) && SA.MODULE_ORDER[item]) : item;
-        if (typeof id !== 'string' || !Object.hasOwn(M, SA.liveId(id)) || !SA.isGun(SA.liveId(id))) return false;
+        const id = indexed && typeof item !== 'string' ? (Number.isInteger(item) && SA.MODULE_ORDER[item]) : item;
+        if (typeof id !== 'string' || !(validGroupKey(id) || (Object.hasOwn(M, SA.liveId(id)) && SA.isGun(SA.liveId(id))))) return false;
       }
     }
     return L.ms == null || (Array.isArray(L.ms) && L.ms.length <= K.ROWS * K.COLS && L.ms.every(validStockCell));
@@ -2038,6 +2089,7 @@ SA.V = (() => {
         if (M[id] && inGrid(r * k, c * k) && (layerOf(SA.liveId(id)) === layer || (layer === 'body' && MOVED_TO_SIDE.has(SA.liveId(id))))) {
           const cell = SA.newCell(id);
           if (variant) {
+            applyFireControl(cell, variant);
             if (variant.look) cell.look = variant.look;
             if (variant.unique) cell.unique = variant.unique;
             if (variant.armorTrait) cell.armorTrait = variant.armorTrait;
@@ -2050,7 +2102,7 @@ SA.V = (() => {
     // 蓝图来自玩家或外部分享。失效装弹机保留到迁移库存，交给车间的库存归并流程处理。
     if (hullId) v.hullId = hullId;
     const out = migratePressure(normalizeAutoloaders(migrateSide(normalizeHull(normalizeChassis(L.a === ARMOR_VER ? v : widenArmor(v)))), true));
-    if (Array.isArray(L.wo) && L.wo.length) setWeaponOrder(out, L.wo.map(id => SA.liveId(id)));
+    if (Array.isArray(L.wo) && L.wo.length) setWeaponOrder(out, L.wo.map(id => validGroupKey(id) ? id : SA.liveId(id)));
     return out;
   }
   // 完整模块清单 [层(0 主体 / 1 侧挂), 行, 列, id, 材料, 改装等级] → 载具（进化报告用；分享码不记材料和改装）
@@ -2064,7 +2116,7 @@ SA.V = (() => {
       if (variant?.refit) { cell.refit = variant.refit; SA.fixCell(cell); cell.hp = maxHp(cell); }
       if (variant?.armorTrait) { cell.armorTrait = variant.armorTrait; SA.fixCell(cell); cell.hp = maxHp(cell); }
       if (lv) { cell.lv = lv; cell.hp = maxHp(cell); }
-      if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
+      if (variant) { applyFireControl(cell, variant); if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
       v[l ? 'side' : 'body'][r][c] = SA.fixCell(cell);
     }
     v.hullId = inferHullId(v, name);
@@ -2093,10 +2145,10 @@ SA.V = (() => {
   function encode(v) {
     const b = [], s = [];
     each(v, (cell, r, c, layer) => {
-      const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}), ...(cell.chassisVariant ? { chassisVariant: cell.chassisVariant } : {}) };
+      const variant = { ...(cell.look ? { look: cell.look } : {}), ...(cell.unique ? { unique: cell.unique } : {}), ...(cell.armorTrait ? { armorTrait: cell.armorTrait } : {}), ...(cell.chassisVariant ? { chassisVariant: cell.chassisVariant } : {}), ...fireControl(cell, true) };
       (layer === 'body' ? b : s).push(Object.keys(variant).length ? [r, c, SA.MODULE_ORDER.indexOf(cell.id), variant] : [r, c, SA.MODULE_ORDER.indexOf(cell.id)]);
     });
-    const wo = weaponGroups(v).map(g => SA.MODULE_ORDER.indexOf(g.id)).filter(i => i >= 0);
+    const wo = weaponGroups(v).map(g => M[g.id] ? SA.MODULE_ORDER.indexOf(g.id) : g.id);
     const json = JSON.stringify({ n: v.name, b, s, a: ARMOR_VER, pv: PRESSURE_VER,
       ...(v.hullLegacy ? {} : { hullId: hullOf(v)?.id || DEFAULT_HULL }),
       ...(wo.length > 1 && (Array.isArray(v.weaponOrder) || weaponsHaveMountOrder(v)) ? { wo } : {}),
@@ -2140,14 +2192,14 @@ SA.V = (() => {
           const id = SA.MODULE_ORDER[i];
           if (!id || !inGrid(r, c)) continue;
           const cell = SA.newCell(SA.liveId(id));
-          if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
+          if (variant) { applyFireControl(cell, variant); if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
           const layer = layerOf(cell.id), f = fp(cell.id);
           if (fits(r, c, f.w, f.h) && free(v, layer, r, c, f.w, f.h)) v[layer][r][c] = SA.fixCell(cell);
           else v.migrationStock.push(SA.fixCell(cell));
         }
         const out = migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(v)), true));
       if (Array.isArray(d.wo) && d.wo.length) {
-        setWeaponOrder(out, d.wo.map(i => SA.liveId(SA.MODULE_ORDER[i])).filter(Boolean));
+        setWeaponOrder(out, d.wo.map(i => typeof i === 'string' ? i : SA.liveId(SA.MODULE_ORDER[i])).filter(validGroupKey));
       }
       return out;
       }
@@ -2158,10 +2210,17 @@ SA.V = (() => {
         const next = pending.filter(([r, c, i, variant]) => {
           const id = SA.MODULE_ORDER[i];
           if (!id) return false;
-          if (!place(v, SA.liveId(id), r, c).ok) return true;
-          const cell = v[layerOf(SA.liveId(id))][r][c];
-          if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
-          SA.fixCell(cell);
+          // 分享的是车间构筑。炮口被挡只影响实战射界，不能在拼装次序不同的导入途中删枪或删掉遮挡物。
+          // 仍检查支撑、占格、车体和专属件。先恢复炮向，避免把尾炮按朝前火炮校验。
+          const cell = applyFireControl(SA.newCell(SA.liveId(id)), variant);
+          if (!canPlace(v, cell.id, r, c, cell, { allowFireConflict: true }).ok) return true;
+          if (variant?.look) cell.look = variant.look;
+          if (variant?.unique) cell.unique = variant.unique;
+          if (variant?.armorTrait) cell.armorTrait = variant.armorTrait;
+          if (variant?.chassisVariant) cell.chassisVariant = variant.chassisVariant;
+          // 自底向上的还原次序不代表玩家的装炮顺序。无 wo 的旧车沿用默认武器组，
+          // 带 wo 的分享码等所有锚点就位后再统一恢复组序。
+          v[layerOf(cell.id)][r][c] = SA.fixCell(cell);
           return false;
         });
         if (next.length === pending.length) break;
@@ -2172,14 +2231,14 @@ SA.V = (() => {
         const id = SA.liveId(SA.MODULE_ORDER[i]), layer = layerOf(id), f = fp(id);
         if (layer !== 'side' && id !== 'pressure_chamber' && !bipedOnly(id)) continue;
         const cell = SA.newCell(id);
-        if (variant) { if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
+        if (variant) { applyFireControl(cell, variant); if (variant.look) cell.look = variant.look; if (variant.unique) cell.unique = variant.unique; if (variant.armorTrait) cell.armorTrait = variant.armorTrait; if (variant.chassisVariant) cell.chassisVariant = variant.chassisVariant; }
         SA.fixCell(cell);
         if (fits(r, c, f.w, f.h) && free(v, layer, r, c, f.w, f.h)) v[layer][r][c] = cell;
         else v.migrationStock.push(cell);
       }
       const out = migratePressure(normalizeAutoloaders(migrateSide(normalizeChassis(v)), true));
       if (Array.isArray(d.wo) && d.wo.length) {
-        setWeaponOrder(out, d.wo.map(i => SA.liveId(SA.MODULE_ORDER[i])).filter(Boolean));
+        setWeaponOrder(out, d.wo.map(i => typeof i === 'string' ? i : SA.liveId(SA.MODULE_ORDER[i])).filter(validGroupKey));
       }
       return out;
     } catch (e) { return null; }
@@ -2360,5 +2419,5 @@ SA.V = (() => {
   const chassisRowOf = (v) => { const a = chassisAnchors(v)[0]; return a ? a.r : CH; };
   const hullList = () => HULL_LIST.map(hull => ({ ...hull, envelope: { ...hull.envelope }, weapon: hull.weapon && { ...hull.weapon, allow: hull.weapon.allow && [...hull.weapon.allow] }, bonuses: hull.bonuses ? { ...hull.bonuses } : undefined }));
   const vehicleHullMap = () => ({ ...VEHICLE_HULLS });
-  return { groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, weaponGroups, setWeaponOrder, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, rollerReserved, CHASSIS_LOAD_MAT_MUL, chassisLoadMatMul, hullLoadInfo, hullMinimums, hullMinimumStatus, formatHullMinimums, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
+  return { facingOf, autoDefendOf, groupKey, groupModule, fireControl, applyFireControl, groupHeat, fullGrid, helmBottom, widenArmor, chassisRow, chassisRowOf, bipedOf, bipedParts, legMount, bipedWaist, floorRow, endArmorSide, armorSpeedFactor, sideHost, mountHint, isAutoloaded, weaponReloadMul, create, fromAscii, fromBig, migrate, region, inRegion, boxInRegion, occ, at, CH, each, hasParkedParts, canPlace, place, mount, canPut, remove, move, translate, issues, supportedCells, supportLosses, layout, fromLayout, fromCells, showpiece, repairedCopy, countIds, blockedList, directFireBlocked, indirectFireBlocked, fireBlocked, weaponGroups, setWeaponOrder, crewPlan, powerFactors, stats, clone, battleCopy, encode, decode, validLayout, validStockCell, layerOf, maxHp, alive, editorSpot, placeCheck, chassisClash, statsWith, installThermalPredictions, thermalPrediction, clearThermalPredictions, thermalSummary, fireFrontClearance, hullOf, hullBounds, inHull, boxInHull, hullExpandCandidates, hullList, hullWeaponIssue, hullModuleIssue, applyHullPreset, checkHullStrict, assignHull, inferHullId, vehicleHullMap, checkAutoCarCompliance, buildBonuses, isExposedFrontArmor, rollerReserved, CHASSIS_LOAD_MAT_MUL, chassisLoadMatMul, hullLoadInfo, hullMinimums, hullMinimumStatus, formatHullMinimums, BUILD_ARMOR_IDS, BUILD_DIRECT_IDS, BUILD_HEAVY_IDS, BUILD_RAPID_IDS, BUILD_INDIRECT_IDS, BUILD_SPECIAL_IDS };
 })();

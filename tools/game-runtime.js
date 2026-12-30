@@ -60,12 +60,14 @@ function createGameContext(contextify = false) {
   // 使用普通全局对象，让战斗循环中的 Math / SA 访问可被 V8 优化。
   // 仍在独立 VM 内逐文件加载原规则；旧 Node 缺少该常量时沿用默认上下文。
   const context = vm.createContext(contextify ? {} : vm.constants?.DONT_CONTEXTIFY);
+  // 正式档保存会比对上一次读取的字节。每个无画面宿主独占一份内存槽，不接触浏览器或其他种子。
+  const memory = new Map();
   Object.assign(context, {
     addEventListener: noop, removeEventListener: noop, console, document, window: null, globalThis: null,
     // 界面初始化会读取视口尺寸；无画面模拟只提供固定尺寸，不执行界面交互。
     innerWidth: 1000, innerHeight: 600,
     matchMedia: media => ({ media, matches: false, addEventListener: noop, removeEventListener: noop }),
-    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    localStorage: { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, String(value)), removeItem: key => memory.delete(key) },
     sessionStorage: { getItem: () => null, setItem: noop }, requestAnimationFrame: noop, cancelAnimationFrame: noop,
     performance: { now: () => 0 }, Image: function Image() {}, navigator: {}, location: { href: 'http://localhost:5173/tools/sim.html' },
     setTimeout, clearTimeout, setInterval, clearInterval, URL, JSON, Date, Array, Object, Number, String, Boolean,
@@ -88,7 +90,7 @@ function loadGame({ contextify = false, battleView } = {}) {
   // Node 诊断只需要规则层；不加载 battle-view，避免 debug.step 的无画面检查误触发精灵绘制。
   // 浏览器页面仍按 index / tools/sim.html 的脚本顺序加载 battle-view.js。
   const files = ['js/palette.js', 'js/medals.js', 'js/modules.js', 'js/module-art.js', 'js/dynamics.js', 'js/sprites.js', 'js/legs.js', 'js/vehicle.js',
-    'js/content.js', 'tools/campaign-map.js', 'js/build-sys.js', 'js/stage-cars.js', 'js/state.js', 'js/ui.js', 'js/camp.js', 'js/street.js', 'js/camp-ui.js', 'js/terrain-fields.js', 'js/terrain-london.js', 'js/terrain-water.js', 'js/terrain-climate.js', 'js/terrain.js', 'js/terrain-motion.js', 'js/terrain-rigging.js', 'js/terrain-stations.js', 'js/terrain-works.js', 'js/terrain-damage.js', 'js/terrain-art.js', 'js/battle.js'];
+    'js/content.js', 'tools/campaign-map.js', 'js/build-sys.js', 'js/stage-cars.js', 'js/state.js', 'js/ui.js', 'js/camp.js', 'js/street.js', 'js/camp-ui.js', 'js/terrain-fields.js', 'js/terrain-london.js', 'js/terrain-water.js', 'js/terrain-climate.js', 'js/terrain.js', 'js/terrain-motion.js', 'js/terrain-rigging.js', 'js/terrain-stations.js', 'js/terrain-works.js', 'js/terrain-damage.js', 'js/terrain-art.js', 'js/battle-mobs.js', 'js/gauntlet.js', 'js/battle.js'];
   for (const file of files) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), context, { filename: file });
   return { context, SA: context.SA };
 }
