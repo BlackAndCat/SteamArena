@@ -31,7 +31,13 @@ SA.TerrainWater = (() => {
         d += depth(p.x, p.y) * p.load;
         total += p.load;
       }
-      return total > 0 ? d / total : 0;
+      // 掉落中的车底已能穿过水面。只量实际车底的浸深，不把未触及的河床当成落脚点。
+      if (total > 0) return d / total;
+      if (!s.support.air || !pools.length) return 0;
+      const { center, base } = s.support;
+      const reach = (s.frame.nose - s.frame.rear) / (2 * Math.hypot(1, s.kw));
+      return Math.max(depth(center, base), depth(center - reach, base - reach * s.kw),
+        depth(center + reach, base + reach * s.kw));
     }
     function step(b, cars, dt) {
       const now = b.t;
@@ -60,8 +66,10 @@ SA.TerrainWater = (() => {
         s.wet = wet(s);
         if (shoals.length) {
           const feet = s.support?.points || [];
-          const load = s.airHeight > 0 ? 0 : feet.reduce((v, p) => v +
-            (p.load && shoals.some(a => p.x >= a.x0 && p.x <= a.x1) ? p.load : 0), 0);
+          let load = 0;
+          if (!(s.airHeight > 0)) for (const p of feet) if (p.load) {
+            for (const a of shoals) if (p.x >= a.x0 && p.x <= a.x1) { load += p.load; break; }
+          }
           const sink = load * clamp((s.mass - 4) / (s.chassisId === 'quad' ? 1.6 : 3));
           // 放慢压实，快速松脱。车头离岸或只跨过一只脚时不会整车突然减速。
           s.sandSink = (s.sandSink || 0) + (sink - (s.sandSink || 0)) * Math.min(1, dt * (load ? 1.5 : 7));
@@ -88,7 +96,8 @@ SA.TerrainWater = (() => {
     function travel(s, dx) {
       if (s.airHeight > 0) return dx;
       // 涨潮后沙脊会被冲散，不能把同一次车轮空转按涉水和陷沙重复相乘。
-      const water = clamp((s.wet || 0) / G) * (s.chassisId === 'quad' ? 0.22 : 0.76);
+      // 失去河床支撑后车体直接撞水，四足不再享有踩水底行进时的优势。
+      const water = clamp((s.wet || 0) / G) * (s.chassisId === 'quad' && !s.support?.air ? 0.22 : 0.76);
       return dx * (1 - Math.max(water, (s.sandSink || 0) * 0.49));
     }
     // 预估惯性和半车长之后的河床。只禁止 AI 朝深水冲，不拦玩家，炮击和绳索仍能把车推进水里。

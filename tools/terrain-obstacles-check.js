@@ -36,7 +36,7 @@ function climb(n, full) {
   return { n, full, from, atLimit, rear: round(rear()), time: round(b.t) };
 }
 
-// 只在本局恢复原来的起步牵引上限。验证旧挡原地失速、新挡可从坡中静止重启，炸掉锅炉后仍会停住。
+// 只在本局恢复原来的起步牵引上限。验证旧挡原地失速、新挡可从坡中静止重启，炸掉锅炉后由坡向重力带回坡脚。
 function restart(n) {
   const old = drive(n);
   old.ter.def.stairs.crawl = 0.4;
@@ -48,10 +48,11 @@ function restart(n) {
   assert(s.pivX < old.e.pivX - 20 && s.kw > 0 && s.vx < 0);
   const boiler = part('e', 'boiler_s');
   debug.damage('e', boiler.r, boiler.c, boiler.layer, 10000);
-  debug.step(2);
   const stop = s.pivX;
-  debug.step(2);
-  assert(!b.done && s.dir < 0 && s.driveAvailableKw === 0 && s.vx === 0 && s.pivX === stop);
+  // 只量断汽后一秒，避免后续失能投降暂停物理步。
+  debug.step(1);
+  assert(!b.done && !s.dead && !s.tip && s.dir < 0 && s.driveAvailableKw === 0);
+  assert(s.kw > 0 && s.vx > 0 && s.pivX > stop + 5);
 }
 
 // 右车在同一段陡阶上朝下倒车。两种传动配置下比较逐帧实车位移，核对低挡不会改变下坡速度。

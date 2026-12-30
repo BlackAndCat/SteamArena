@@ -133,6 +133,29 @@ function checkRouting() {
     const a = SA.BattleAudio.make({ getB: () => b, scene: 'rural' });
     return { b, a };
   }
+  // 实际声音出口同名限流。不同材料不互相压掉，换局后第一声不能沿用上一局冷却。
+  for (let round = 0; round < 2; round++) {
+    const { b, a } = start('pithead'), x = b.p.pivX;
+    for (const [kind, name] of [['land', 'impact.fall'], ['wire', 'mechanism.lock'], ['gate', 'hit.metal.heavy'],
+      ['wreck', 'crush.machine'], ['brick', 'ram.thud'], ['crate', 'hit.thud']]) {
+      const before = heard.length;
+      for (let i = 0; i < 10; i++) a.event('contact', { kind, x, speed: 100, mass: 3 });
+      assert.equal(heard.length, before + 1);
+      assert.equal(heard.at(-1).n, name);
+      assert(bank[name]);
+    }
+    for (const [kind, name] of [['sentry', 'hit.metal.light'], ['cauldron', 'hit.ricochet']]) {
+      const before = heard.length;
+      for (let i = 0; i < 10; i++) {
+        a.event('mob', { action: 'hit', cause: 'bullet', x, kind, deflect: kind === 'cauldron' });
+        a.event('impact', { x, mobHit: true });
+      }
+      assert.equal(heard.length, before + 1);
+      assert.equal(heard.at(-1).n, name);
+      assert(bank[name]);
+    }
+    a.dispose();
+  }
   for (const row of catalog.filter(t => t.group < 2)) {
     const { b, a } = start(row.id, SA.CampUI.terrainTrial(row.id, false));
     assert.equal(music.length, 1); assert.equal(music[0].n, 'terrain:' + row.id);

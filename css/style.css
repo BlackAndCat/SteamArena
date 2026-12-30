@@ -3825,6 +3825,13 @@ body[data-screen="arena"] .mobile-arena .ar-mid {
 .commercial-board .ar-slip .ar-bet-note { font-size: 12px; line-height: 1.25; }
 
 /* 2. 车间蓝图包络高清矢量铭牌（不再在低分像素画布上画糊字） */
+.ed-gun-tags { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.ed-gun-tags span {
+  position: absolute; left: 0; top: 0; padding: 0 3px; border-radius: 3px;
+  color: #ffe4a0; background: #181b25ed; font: bold 14px/17px Arial, sans-serif;
+  white-space: nowrap;
+}
+.ed-gun-tags span.auto { color: #8cdeea; }
 .ed-hull-tag {
   position: absolute;
   z-index: 10;

@@ -65,7 +65,7 @@ SA.SPR = (() => {
     // 两个色道存从 1 开始的行优先编号，0 表示透明。只在第一次使用时生成源图。
     if (!gunMaps.size) {
       gunIndex.width = barrel.width; gunIndex.height = barrel.height;
-      const g = gunIndex.getContext('2d'), img = g.createImageData(barrel.width, barrel.height);
+      const g = gunIndex.getContext('2d', { willReadFrequently: true }), img = g.createImageData(barrel.width, barrel.height);
       for (let i = 0; i < img.data.length; i += 4) {
         const n = i / 4 + 1;
         img.data[i] = n & 255; img.data[i + 1] = n >> 8; img.data[i + 3] = 255;
@@ -73,7 +73,7 @@ SA.SPR = (() => {
       g.putImageData(img, 0, 0);
     }
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    const g = cv.getContext('2d');
+    const g = cv.getContext('2d', { willReadFrequently: true });
     g.imageSmoothingEnabled = false;
     g.translate(px, py); g.rotate(-a * Math.PI / 180); g.drawImage(gunIndex, -40, -32);
     const d = g.getImageData(0, 0, w, h).data, map = new Uint16Array(w * h);
@@ -85,7 +85,7 @@ SA.SPR = (() => {
   }
   function turn(px, py, a, draw) {
     const main = ctx, mapped = main.canvas.mapGun;
-    const lg = mapped ? barrel.getContext('2d', { willReadFrequently: true }) : gunLayer.getContext('2d');
+    const lg = mapped ? barrel.getContext('2d', { willReadFrequently: true }) : gunLayer.getContext('2d', { willReadFrequently: true });
     lg.clearRect(0, 0, 112, 64);
     ctx = lg;
     draw(40 - px, 32 - py);          // 画的时候支点落在离屏 (40, 32)
@@ -1656,7 +1656,7 @@ SA.SPR = (() => {
       roundSprite = document.createElement('canvas');
       roundSprite.width = 12; roundSprite.height = 19;
       const old = ctx;
-      ctx = roundSprite.getContext('2d'); gShell(6, 0); ctx = old;
+      ctx = roundSprite.getContext('2d', { willReadFrequently: true }); gShell(6, 0); ctx = old;
     }
     g.drawImage(roundSprite, -12, -18, 24, 38);
   }
@@ -2089,7 +2089,7 @@ SA.SPR = (() => {
   // 转动：先在离屏按「水平」画好（支点落在 (60,50)），再绕支点转到仰角 a（度，向上为正）贴回来；最近邻，保持像素风（和游戏 sprites.js turn 一样）
   const layer = document.createElement('canvas'); layer.width = 140; layer.height = 100;
   function turn(px0, py0, a, fn) {
-    const main = g, lg = layer.getContext('2d'); lg.clearRect(0, 0, 140, 100); g = lg; fn(60, 50); g = main;
+    const main = g, lg = layer.getContext('2d', { willReadFrequently: true }); lg.clearRect(0, 0, 140, 100); g = lg; fn(60, 50); g = main;
     main.save(); main.imageSmoothingEnabled = false; main.translate(Math.round(px0), Math.round(py0)); main.rotate(-(a || 0) * Math.PI / 180); main.drawImage(layer, -60, -50); main.restore();
   }
   // 炮组上 (u, v) 点（沿炮管 u、垂直 v，向下为正）在世界里的位置
@@ -2337,7 +2337,7 @@ SA.SPR = (() => {
       fx(x, y, o) { const S = shotsOf(o); if (!(o.s > 0) || S.n >= 4 || S.p >= 1 || o.game) return; const k = S.n, cx = x + 4 + k * 6 + 16, cy = y + 20 + k * 6 - 16; if (S.p < 0.9) flyBomb(cx - 5, cy + 1, 45, 6 + S.p * 30); } },
     { key: 'T4a', tier: 4, name: '气压抛射管', draw(x, y, o) {
         box(x + 4, y + 40, 40, 8, IRON); const S = shotsOf(o), tilt = (50 + (o.a || 0) * 0.4) * Math.PI / 180;
-        htube(x + 6, y + 36, 36, 4, IRONL); gauge(x + 40, y + 33, 3, S.fire ? 0.3 : 0.8);
+        htube(x + 6, y + 36, 36, 4, IRONL); gauge(x + 40, y + 33, 3, o.pressure || S.fire ? 0.3 : 0.8);
         for (let k = 0; k < 4; k++) {
           const bx = x + 10 + k * 8, by = y + 37, L = 16 + (k % 2) * 5, ex = bx + Math.cos(tilt) * L, ey = by - Math.sin(tilt) * L;
           line(bx, by, ex, ey, 6, P.iron[0]); line(bx, by, ex, ey, 4, P.iron[2]); line(bx - 1, by - 1, ex - 1, ey - 1, 1, P.iron[4]);
@@ -2588,6 +2588,7 @@ SA.SPR = (() => {
     steamjetFx(c, x, y, o) { g = c; STEAM[0].fx(x, y, o); },
     flamer(c, x, y, o) { g = c; FLAME2[0].draw(x, y, o); },
     flamerFx(c, x, y, o) { g = c; FLAME2[0].fx(x, y, o); },
+    shotsOf,
     rocket(c, x, y, o, tier) { g = c; ROCKET6[Math.max(0, Math.min(5, tier - 1))].draw(x, y, o); },
     rocketFx(c, x, y, o, tier) { g = c; const e = ROCKET6[Math.max(0, Math.min(5, tier - 1))]; if (e.fx) e.fx(x, y, { ...o, game: true }); },
     boiler(c, x, y, o) { g = c; BOILER4[0].draw(x, y, o); },
@@ -3251,7 +3252,7 @@ SA.SPR = (() => {
     harpoon(x, y, q) { BIG.harpoon(ctx, x, y, { a: q.a, k: (q.k || 0) / 8, out: !!q.out, t: (q.fr || 0) * 4 }); },
     steamjet(x, y, q) { BIG.steamjet(ctx, x, y, { a: q.a, on: !!q.on, t: 0 }); },
     flamer(x, y, q) { BIG.flamer(ctx, x, y, { a: q.a, t: 0 }); },
-    rocket_rack(x, y, q) { BIG.rocket(ctx, x, y, { a: q.a, n: q.n, s: q.s / 18, t: 0 }, q.st || 1); },   // 六档六种样式（q.st = 材料档）
+    rocket_rack(x, y, q) { BIG.rocket(ctx, x, y, { a: q.a, n: q.n, s: q.s / 18, pressure: q.pressure, t: 0 }, q.st || 1); },   // 六档六种样式（q.st = 材料档）
     mg_s(x, y, q) { mgS(x, y, q); },
     mg_heavy(x, y, q) { mgH(x, y, q); },
     // 臼炮 2×2（高抛火炮，2026-09-27 定稿，样机 tools/gun-family-lab.html 臼炮 v1）：参考 19 世纪攻城 / 岸防臼炮——
@@ -3714,7 +3715,7 @@ SA.SPR = (() => {
   };
 
   // ---------- 缓存：量化参数 → 离屏精灵 ----------
-  const cache = new Map(), CACHE_LIMIT = 800, footCache = new Map();
+  const cache = new Map(), CACHE_LIMIT = 800, footCache = new Map(), rackCache = new Map(), springCache = new Map();
   const TOP = 16;
   const BOT = 14;   // 精灵底下留的空：悬挂伸长时轮子 / 脚落到格子下面也画得下
   const LEFT = 16;  // 精灵左边留的空：蜘蛛腿往后张的脚伸到格子外面也画得下
@@ -3725,11 +3726,15 @@ SA.SPR = (() => {
   // 履带悬挂按整像素缓存。掉链后贴地，原生三档的端轮也不随无相邻链节的一侧升降。
   function trackOffsets(q, o, stage) {
     if (!o.gnd || q.th) return;
-    const fixedEnds = stage === 3 && !q.lk;
-    const a = fixedEnds && !q.connL ? 0 : Math.round(o.gnd[0] || 0);
-    const b = fixedEnds && !q.connR ? 0 : Math.round(o.gnd[1] || 0);
-    const l = Math.round(o.gL || 0), r = Math.round(o.gR || 0);
+    // 远景半分辨率以下，相邻世界像素落在同一屏幕像素内，悬挂按两像素分档。
+    // 二档链带的无邻节端轮固定在圆弧切点，偏移不进入图像。
+    const snap = v => o.distant ? 2 * Math.round((v || 0) / 2) : Math.round(v || 0);
+    const fixedEnds = (stage === 2 || stage === 3) && !q.lk;
+    const a = fixedEnds && !q.connL ? 0 : snap(o.gnd[0]);
+    const b = fixedEnds && !q.connR ? 0 : snap(o.gnd[1]);
     if (a || b) { q.g0 = a; q.g1 = b; }
+    if (stage === 1 && !q.lk) return; // 独立脚板轮没有跨格链带，只取本格两只轮的高度。
+    const l = snap(o.gL), r = snap(o.gR);
     if (l && q.connL) q.gL = l;
     if (r && q.connR) q.gR = r;
   }
@@ -3794,18 +3799,31 @@ SA.SPR = (() => {
       case 'harpoon': q.a = angQ(o.a, 0); q.k = SA.Dyn.quant(o.recoil, 8); if (o.out) { q.out = 1; q.fr = Math.floor((o.t || 0) * 8) % 8; } break;   // 射出后绞盘放缆：8 帧
       case 'steamjet': q.a = angQ(o.a, 0); if (o.flash > 0) q.on = 1; break;
       case 'flamer': q.a = angQ(o.a, 0); break;
-      case 'rocket_rack': q.a = angQ(o.a, 20); q.n = o.rn == null ? 4 : o.rn; q.s = Math.round((o.rs || 0) * 18); break;   // 架上几枚 + 一轮开火进度 18 档
+      case 'rocket_rack': {
+        // 前三档机架不随瞄准转动。投臂只看动作相位，后三档只看剩弹和气压表。
+        // 火焰、飞弹和汽流仍由 weaponFx 读取连续进度，不写入整张精灵的键。
+        const phase = Math.round((o.rs || 0) * 18), n = o.rn ?? 4;
+        if (stage >= 4) q.a = angQ(o.a, 20);
+        if (stage <= 2) { q.s = phase; q.n = phase ? 4 : n; }
+        else {
+          const load = BIG.shotsOf({ s: phase / 18, n });
+          q.n = load.n; q.s = 0;
+          if (stage === 4 && load.fire) q.pressure = true;
+        }
+        break;
+      }
       case 'boiler_l': q.fr = Math.floor((o.t || 0) * 6) % 13; q.ht = Math.max(0, Math.min(2, Math.round((o.heat || 0) * 2))); break;
       case 'water_l': q.lv = Math.round(29 * Math.max(0, Math.min(1, o.water == null ? 1 : o.water))); q.fr = Math.floor((o.t || 0) * 4) % 8; break;
       case 'water': case 'tank_s': case 'tank_tall': q.lv = Math.round(29 * Math.max(0, Math.min(1, o.water == null ? 1 : o.water))); q.fr = Math.floor((o.t || 0) * 4) % 4; break;
       case 'copilot': q.lv = Math.floor((o.t || 0) * 1.5 + (o.seed || 0)) % 4; break;
-      case 'cockpit': case 'cockpit_pair': case 'helmet': if (o.layer) { q.layer = o.layer; q.fr = Math.floor((o.t || 0) * 10) % 60; } break;   // 舱体静止；中层 / 前层的操纵件 6 秒一轮
+      case 'cockpit': case 'cockpit_pair': case 'helmet': if (o.layer) { q.layer = o.layer; if (o.layer === 'front') q.fr = Math.floor((o.t || 0) * 10) % 60; } break;   // 舱体静止；前层的操纵件 6 秒一轮
       case 'cannon': case 'cannon_m': case 'cannon_s': case 'cannon_heavy': case 'side_cannon': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 0); if (id === 'cannon_s' && o.look) q.lk = o.look; break;
       case 'mortar': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 55); break;
       case 'cannon_giant': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 75); break;   // 没有仰角（车间、图标）时按静止 75° 画
       case 'mg': case 'mg2': case 'mg_s': case 'mg_heavy': q.k = SA.Dyn.quant(o.recoil, 8); q.f = SA.Dyn.frame(o.feed, 12); q.a = angQ(o.a, 0); break;
       case 'track':
         q.ph = o.thrown ? 0 : SA.Dyn.frame(o.phase, 24);
+        if (o.distant) q.ph -= q.ph % 2;
         q.connL = !!o.connL; q.connR = !!o.connR; q.top = !!o.top; q.th = !!o.thrown; q.sn = !!o.snap;
         if (o.look) q.lk = o.look;
         // 仅二档整条排布板链与负重轮，其余各档的同形中间节可以共用一张图。
@@ -3820,6 +3838,11 @@ SA.SPR = (() => {
         if (stage >= 6 || o.look) q.tt = Math.floor((o.t || 0) * 2) % 8;   // T6 的彩窗 / 旗帜要随时间动，8 档一轮；其余档不按时间缓存
         if ((o.ri || 0) % 2) q.odd = true;
         q.g4 = legGround(o.g4, q.part, o.feet ? 1 : 2);
+        // 锁足覆盖了步态角，带旋转连杆或摆动装饰的外观仍须保留独立相位。
+        const look = q.lk || QUAD_LOOK()[stage - 1];
+        if (o.feet && ['mk2', 'truss', 'skirtfort', 'leaf', 'pedrail', 'knight', 'mantis', 'centaur', 'gothic', 'dragon'].includes(look)) {
+          q.ga = 0; delete q.odd;
+        }
         if (o.feet && q.part !== 'shell') {
           // 近排迈步时复用远排精灵，反之亦然。整件绘制仍保留全部脚位。
           q.feet = o.feet.map(([x, lift], i) => {
@@ -3852,7 +3875,7 @@ SA.SPR = (() => {
       case 'armor_heavy': if (o.armorTrait) q.at = o.armorTrait; break;
     }
     // 仅战斗传入量化后的动作帧，原版、车间和图鉴仍用各自的静态画法。
-    if (o.motion) Object.assign(q, o.motion);
+    if (o.motion && id !== 'rocket_rack') Object.assign(q, o.motion);
     if (q.k != null) shotPose(id, q);
     if (o.hs && id === 'mech_helm') q.hs = o.hs;   // 样机页指定头盔方案
     if (ARM_END[id]) {   // 骑士手臂：步伐摆动、近战出手、仰角、后坐
@@ -4034,8 +4057,11 @@ SA.SPR = (() => {
   // 画布按占格放大：右边留 32px 给伸出去的炮管，左边留 LEFT 给往后张的腿，上面留 TOP 给抬起的炮管，下面留 BOT 给伸长的悬挂
   function sprite(id, q, f = { w: 2, h: 2 }) {
     const key = id + JSON.stringify(q);
-    // 连续落脚姿态单独限量，两个缓存都只在到达上限时淘汰最久未用的那一张。
-    const pool = q.feet ? footCache : cache, limit = q.feet ? 96 : CACHE_LIMIT;
+    // 只把实际变形的履带单独限量，避免多车越坡时悬挂和链节相位的组合淘汰炮、舱和平地履带。
+    // 同尺寸画布在池内循环使用，回到平地后仍能命中原姿态。
+    const sprung = id === 'track' && (q.g0 || q.g1 || q.gL || q.gR);
+    const pool = sprung ? springCache : q.feet ? footCache : id === 'rocket_rack' ? rackCache : cache;
+    const limit = sprung ? 256 : q.feet ? 96 : pool === rackCache ? 384 : CACHE_LIMIT;
     let cv = pool.get(key);
     if (cv) pool.delete(key);
     else {
@@ -4045,12 +4071,12 @@ SA.SPR = (() => {
       // 独立样机、特殊武器和两件大型设备继续走原先的光栅化路径，战场主画布保持原设置。
       const mapGun = !!q.a && !matPass && (['mg', 'mg_s', 'mg_heavy', 'mg2', 'cannon', 'cannon_s', 'cannon_m', 'side_cannon'].includes(id)
         || (id === 'cannon_heavy' && rcPx(id, q.k) < 11));
-      const readback = mapGun || (!q.a && id !== 'boiler_l' && id !== 'water_l');
+      // 旋转采样与材质回读是两条路径。所有离屏模块都可能进入 decorate，首次取上下文就指定 CPU 读写。
       if (pool.size >= limit) {
         const oldest = pool.keys().next().value, old = pool.get(oldest);
         pool.delete(oldest);
         // 已淘汰画布没有外部引用；样机自定义材质除外。只在尺寸与光栅方式相同时重用。
-        if (readback && !matPass && old.reusable && old.width === w && old.height === h) {
+        if (!matPass && old.reusable && old.width === w && old.height === h) {
           cv = old;
           ctx = cv.getContext('2d');
           ctx.reset();
@@ -4059,8 +4085,8 @@ SA.SPR = (() => {
       if (!cv) {
         cv = document.createElement('canvas');
         cv.width = w; cv.height = h;
-        ctx = cv.getContext('2d', readback ? { willReadFrequently: true } : undefined);
-        cv.reusable = readback && !!ctx.reset && !matPass;
+        ctx = cv.getContext('2d', { willReadFrequently: true });
+        cv.reusable = !!ctx.reset && !matPass;
       }
       cv.ox = pd.l; cv.oy = pd.t;
       cv.mapGun = mapGun;
@@ -4477,7 +4503,7 @@ SA.SPR = (() => {
             store: o.store,   // 蓄压罐：全车存量 0～1
             a: o.elev ? o.elev[`${r},${c},${m.layer === 'side' ? 's' : 'b'}`] : undefined,   // 炮管仰角（度）：战斗里跟着鼠标转
             punch: o.punch ? (o.punch[`${r},${c}`] || 0) : 0,
-            phase, gait: phase, stride, runK, mech: mechRoles[`${r},${c}`], hs: cell.id === 'mech_helm' ? o.helmStyle : undefined,
+            phase, gait: phase, stride, runK, distant: o.distant, mech: mechRoles[`${r},${c}`], hs: cell.id === 'mech_helm' ? o.helmStyle : undefined,
             g4: cell.id === 'quad' && o.gnd ? o.gnd[`${r},${c}`] || null : null,
             feet: cell.id === 'quad' ? o.gnd?.[`${r},${c}`]?.feet : null,
             g2: cell.id === 'biped' && o.gnd ? o.gnd[`${r},${c}`] || null : null,
@@ -4952,7 +4978,7 @@ SA.SPR = (() => {
 
   return {
     PADX, drawModule, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, sponsorPaintSlots, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound, giantLoader,
-    setMatPass: (fn) => { matPass = fn || null; cache.clear(); footCache.clear(); },
+    setMatPass: (fn) => { matPass = fn || null; cache.clear(); footCache.clear(); rackCache.clear(); springCache.clear(); },
     useCtx: (c) => { ctx = c; }, R: (...a) => R(...a), disc: (...a) => disc(...a), line: (...a) => line(...a),
   };
 })();

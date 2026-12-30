@@ -29,7 +29,7 @@ SA.Editor = (() => {
   // 关卡车工作台共用编辑器，但其分类选择不写入普通游戏车间的偏好。
   const stageWorkbench = () => !!document.querySelector('#assembly-screen > #screen');
   function saveCat() { if (stageWorkbench()) return; try { localStorage.setItem('steam_arena_cat_v1', st.cat || ''); } catch (e) { /* ignore */ } }
-  let cv, g, stage, tipEl, partPopEl, hullTagEl, hullModalEl, licCrestEl, helpEl, weaponBarEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockTabsEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
+  let cv, g, stage, tipEl, partPopEl, hullTagEl, gunTagsEl, hullModalEl, licCrestEl, helpEl, weaponBarEl, upCursor, viewEl, ctxEl, toolsEl, invEl, dockTabsEl, dockEl, tabsEl, plateEl, ghost, ro, frame = null, sheetEl = null, leverEl = null, exitsEl = null, repairEl = null;
   // 画布坐标缓存由 fit() 失效，拖拽期间按短时限刷新，避免每个 pointermove 都触发布局读取。
   let cachedRect = null, rectAt = 0;
   // 横屏只搬动既有节点，保留按钮、拖拽事件与选件状态；方向监听在模块初始化时仅注册一次。
@@ -299,13 +299,14 @@ SA.Editor = (() => {
     repairEl = h('div', { class: 'ed-repair-slot' });
     exitsEl = h('div', { class: 'ed-exits' }, repairEl, leverEl);
     partPopEl = h('div', { class: 'ed-part-pop', hidden: true });
+    gunTagsEl = h('div', { class: 'ed-gun-tags', 'aria-hidden': 'true' });
     hullTagEl = h('div', { class: 'ed-hull-tag', hidden: true });
     licCrestEl = h('button', { type: 'button', class: 'ed-lic-crest', hidden: true });
     weaponBarEl = h('section', { class: 'ed-weapon-bar', hidden: true,
       onpointerdown: e => e.stopPropagation(),
       'aria-label': isEn() ? 'Weapon Order' : '默认武器与火炮顺序' });
     helpEl = !SA.RELEASE ? h('button', { class: 'ed-help', title: SA.Config.text('controls_title'), 'aria-label': SA.Config.text('controls_title'), onclick: () => SA.UI.controls() }, '?') : null;
-    stage = h('div', { class: 'ed-stage' }, cv, licCrestEl, viewEl, weaponBarEl, tipEl, partPopEl, hullTagEl, upCursor, helpEl);
+    stage = h('div', { class: 'ed-stage' }, cv, licCrestEl, viewEl, weaponBarEl, tipEl, partPopEl, hullTagEl, gunTagsEl, upCursor, helpEl);
     if (st.history) {
       const title = SA.Config.text('editor_undo_layout');
       st.undoButton = h('button', { class: 'ed-help ed-undo', hidden: true, 'data-page-key': 'editor:undo',
@@ -5353,23 +5354,29 @@ SA.Editor = (() => {
       }
       g.restore();
     }
-    // 只在多炮或反向配置上标出炮向与组号。角标和旧的默认武器排序层互斥，避免盖住首车教学。
-    if (!st.first && !moved && !st.weaponOrderOpen && !stageWorkbench() && !routeMode()) {
-      const groups = SA.V.weaponGroups(v);
-      if (groups.some(group => group.facing < 0 || group.count > 1) || groups.length > 1) {
-        g.save();
-        g.font = 'bold 9px Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
-        for (const group of groups) for (const { cell, layer, r, c } of group.cells) {
-          const [x, y, width] = boxOf(v, layer, r, c);
-          const auto = SA.V.autoDefendOf(cell), dir = SA.V.facingOf(cell);
-          const label = (dir < 0 ? '←' : '→') + (cell.group || (auto ? '⚙' : ''));
-          const w = label.length > 1 ? 19 : 12, left = dir < 0 ? x : x + width - w;
-          g.fillStyle = '#181b25ed'; g.fillRect(left, y, w, 11);
-          g.fillStyle = auto ? '#8cdeea' : '#ffe4a0'; g.fillText(label, left + w / 2, y + 6);
-        }
-        g.restore();
+    // 角标用舞台的 CSS 像素定位。仅复用当前可见的几个节点，空闲时不读布局。
+    let used = 0;
+    if (!st.first && !moved && !st.drag && !st.weaponOrderOpen && !stageWorkbench() && !routeMode()) {
+      const pick = st.pick, hover = !st.sel && st.hover;
+      const at = hover && (st.layer === 'body' ? O : SA.V.occ(v, st.layer))[hover.r]?.[hover.c];
+      let sr, cr;
+      for (const group of SA.V.weaponGroups(v)) for (const { cell, layer, r, c } of group.cells) {
+        const selected = pick?.layer === layer && pick.r === r && pick.c === c;
+        const over = layer === st.layer && at?.r === r && at.c === c;
+        const dir = SA.V.facingOf(cell), auto = SA.V.autoDefendOf(cell);
+        if (!selected && !over && dir > 0 && !cell.group && cell.autoDefend !== true) continue;
+        sr ||= stage.getBoundingClientRect(); cr ||= cv.getBoundingClientRect();
+        const [x, y, width] = boxOf(v, layer, r, c);
+        const left = cr.left - sr.left + (st.panX + (x + (dir > 0 ? width : 0)) * st.zoom) * cr.width / W;
+        const top = cr.top - sr.top + (viewY() + y * st.zoom) * cr.height / cv.height;
+        const tag = gunTagsEl.children[used++] || gunTagsEl.appendChild(h('span'));
+        const label = (dir < 0 ? '←' : '→') + (cell.group || (auto ? '⚙' : ''));
+        if (tag.textContent !== label) tag.textContent = label;
+        tag.classList.toggle('auto', auto);
+        tag.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px) translateX(${dir > 0 ? '-100%' : '0'})`;
       }
     }
+    while (gunTagsEl.childElementCount > used) gunTagsEl.lastChild.remove();
     // 展开「默认武器」顺序拖动条时，在蓝图实车每门炮上同步标出 1..N 序号，并为 1 号默认武器套上醒目金框。
     if (st.weaponOrderOpen && !moved && SA.V.weaponGroups) {
       const groups = currentWeaponGroupsForDisplay();

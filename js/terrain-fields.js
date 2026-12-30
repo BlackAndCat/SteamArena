@@ -313,6 +313,8 @@ SA.TerrainFields = (() => {
       { x: 41.26, w: 0.36, h: 0.88, kind: 'iron', tier: 1 },
     ]), openDeck: true, beds: [{ l: 20, r: 23, kind: 'rotten' }, { l: 23, r: 31, kind: 'slag' },
       { l: 31, r: 34, kind: 'rotten' }],
+      // 导轨仍和炮坑共用真实端点。两边各留半格承载缓冲区，车辆跨缝时先让轮足通过。
+      liftBuffer: 0.5,
       lifts: [{ l: 13, r: 18, delay: 4.6 }, { l: 36, r: 41, delay: 5.9 }],
       rigging: [{ kind: 'skip', x: 21.1, h: 5.31 }, { kind: 'skip', x: 28.28, h: 5.82 },
         { kind: 'skip', x: 33.52, h: 5.5 }] }),

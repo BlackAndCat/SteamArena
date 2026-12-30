@@ -326,3 +326,4 @@ SA.BUILD_SYS += '+terrain-long-29'; // 固定长场退路、加高海底通管�
 SA.BUILD_SYS += '+terrain-rubble'; // 实体碎砖和断木按轮足承重压碎，断崖独石挡车，硬岩台限制弹坑。
 SA.BUILD_SYS += '+weapon-falloff+lob-range'; // 轻弹远端失效，中重炮保留远伤，高抛在开阔场地增程，全程封顶处保留短装药。
 SA.BUILD_SYS += '+save-guard+shot-contact+gauntlet'; // 隔离试车与存档迁移，共用弹道接触，接入突围赛程、僚机和炮组。
+SA.BUILD_SYS += '+ground-contact+mob-sweep'; // 二次支撑、溜坡和落地，货台联锁、材质接触与密集兵群扫掠。

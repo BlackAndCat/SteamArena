@@ -448,7 +448,8 @@ function bucketRuns({ SA, api, debug, rig, sample }) {
 }
 
 // 半格深沟只用于压力试驾。两辆车都不继承玩家成长，左右换边按同一车架位置制动。
-// 高炮塔不能凭水平投影支住整车；能靠底盘后缘挡住的轻微翘头也必须保留。
+// 坡折换脚不再要求强制翻死。核实停车或倒车、重新踏实、恢复直立与通过远岸。
+  // 高窄车越过临界角后的倒地结算另由 chassis-motion-check 覆盖。
 function rearSlope(env) {
   const { SA, rig, debug, sample } = env;
   for (const [key, from, at] of [['knight', -524, -51], ['dragon', -563, -61], ['pedrail', -257, -87]]) {
@@ -480,10 +481,11 @@ function rearSlope(env) {
           assert(last - s.tip < 0.1, key + ' 碰到坡面后倾角突退 ' + [dir, last, s.tip]);
           peak = Math.max(peak, s.tip);
           last = s.tip;
-          if (!s.dead && x() < 304 && b.t < 15) return false;
-          assert(peak > 0.08, key + ' 未覆盖后倾');
-          if (key === 'pedrail') assert(!s.dead && !s.tip && restart && x() >= 304 && s.support.stable);
-          else assert(s.dead && s.events.tipped && s.tip === Math.PI / 2, key + ' 未按倾覆结算');
+          for (const p of s.support.points) if (p.load) assert(!p.air && !p.wait && !p.swing);
+          assert(!s.dead && !s.events.tipped && peak < Math.PI / 2, key);
+          if (x() < 304 && b.t < 18) return false;
+          if (key === 'knight') assert(peak > 0.08, key + ' 未覆盖后倾回落');
+          assert(!s.tip && restart && x() >= 304 && s.support.stable, key + ' 未恢复支撑驶离 ' + x());
           done = true;
           return true;
         };

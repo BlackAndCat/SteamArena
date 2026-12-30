@@ -80,14 +80,15 @@ SA.TerrainMotion = (() => {
   }
   // 柱阵和升降台都用柱顶本身挡车，禁止在几乎竖直的折点上用一个水平步长爬完整面墙。
   // 原地被举起时允许从夹缝往外倒车，支点越过边线的车辆交给接地和倾覆处理。
-  function ledge(s, dx, edges, span) {
+  function ledge(s, dx, edges, api) {
     if (!dx || s.airDuration) return dx;
-    const [l, r] = span(s), d = Math.sign(dx);
+    const [l, r] = api.span(s), d = Math.sign(dx);
     for (const seam of edges) {
       const height = d * (seam.left.y - seam.right.y);
       if (height <= (s.chassisId === 'quad' ? 28 : 12)) continue;
       const room = d * (seam.x - (d > 0 ? r : l)) - 2;
       if (room < -0.1 || room >= Math.abs(dx)) continue;
+      api.contact(s, 'ledge', seam.x, Math.max(seam.left.y, seam.right.y));
       s.vx = 0; return d * Math.max(0, room);
     }
     return dx;
@@ -160,7 +161,7 @@ SA.TerrainMotion = (() => {
       const dx = goal.x - stop;
       s.dir = Math.abs(dx) < 18 ? 0 : Math.sign(dx);
     }
-    return { cells, edges, step, steer, move: (s, dx) => ledge(s, dx, edges, api.span) };
+    return { cells, edges, step, steer, move: (s, dx) => ledge(s, dx, edges, api) };
   }
   // 矿井货台落平后锁止供车辆进出。只搬动台缘之间的承重面，炮击削去的厚度不随升降复原。
   function lifts(ter, signal, api) {
@@ -169,8 +170,8 @@ SA.TerrainMotion = (() => {
       const x0 = ter.x0 + l * G, x1 = ter.x0 + r * G, rest = ter.at(x0);
       return { x0, x1, x: (x0 + x1) / 2, rest, y: rest, delay, lift: 0, refuges: new WeakMap() };
     });
-    const edges = [];
-    function step(b) {
+    const edges = [], buffer = ter.def.liftBuffer * G;
+    function step(b, cars, dt) {
       edges.length = 0;
       let moved = false;
       for (const c of cells) {
@@ -178,8 +179,16 @@ SA.TerrainMotion = (() => {
         c.until = period - t;
         const warn = t > period - 1.55 || t > 2.54 && t < 3.42;
         if (warn && !c.warn) signal('steam', c.x, c.y, 'ram');
-        const u = clamp(t / 1.37, 0, 1) - clamp((t - 3.42) / 1.28, 0, 1);
-        const lift = 146 * u * u * (3 - 2 * u), dy = c.lift - lift;
+        // 升程受跨缝载荷约束。车身压着导轨时不从下方顶起单侧，离开后按限速续升，
+        // 不补跳已错过的行程。降台仍跟随原相位，已经抬高的台沿只阻挡从低侧撞入的车辆。
+        const u = clamp(t / 1.55, 0, 1) - clamp((t - 3.42) / 1.5, 0, 1);
+        const target = 146 * u * u * (3 - 2 * u);
+        const crossing = target > c.lift && c.lift < 12 && cars.some(s => {
+          if (s.dead || s.airDuration || s.support?.air) return false;
+          const [l, r] = api.span(s);
+          return l < c.x0 && r > c.x0 - buffer || l < c.x1 + buffer && r > c.x1;
+        });
+        const lift = crossing ? c.lift : Math.min(target, c.lift + 144 * dt), dy = c.lift - lift;
         c.warn = warn;
         if (!dy) continue;
         if (!lift || lift === 146) signal('loose', c.x, c.y, 'ram');
@@ -217,7 +226,7 @@ SA.TerrainMotion = (() => {
         s.dir = Math.abs(goal - stop) < 16 ? 0 : Math.sign(goal - stop);
       }
     }
-    return { cells, step, steer, move: (s, dx) => ledge(s, dx, edges, api.span) };
+    return { cells, step, steer, move: (s, dx) => ledge(s, dx, edges, api) };
   }
   // 列车沿正向行驶，龙门按世界速度从右向左掠过。灯、汽笛和横梁从同一进站时刻换算。
   function express(ter, signal, { hang, remove, exposed, hurt }) {

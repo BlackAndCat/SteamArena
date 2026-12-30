@@ -85,7 +85,7 @@ SA.BattleMobs = (() => {
           const b = bounds(s);
           return !s.dead && m.x + w / 2 > b.left && m.x - w / 2 < b.right && m.y > b.top && m.y - h < b.bottom;
         })) continue;
-        mobs.push(m); stats.spawned++;
+        mobs.push(m); indexed = false; stats.spawned++;
         if (m.escortOwner != null) stats.escort++;
         notice(m, 'spawn', { spawnSide: side });
         return m;
@@ -145,7 +145,9 @@ SA.BattleMobs = (() => {
       const loss = top ? amount * 3 : hard ? Math.max(amount * 0.075, amount - m.armor) *
         (m.kind === 'cauldron' ? 0.19 : 1) : amount;
       m.hp -= loss;
-      if (m.hp > 0 && !top) { notice(m, 'hit', { cause, damage: loss }); return loss; }
+      if (m.hp > 0 && !top) { notice(m, 'hit', { cause, damage: loss,
+        deflect: cause === 'bullet' && m.kind === 'cauldron',
+        hitX: cause === 'bullet' ? shot?.x : undefined, hitY: cause === 'bullet' ? shot?.y : undefined }); return loss; }
       m.hp = 0; m.dead = true;
       const who = shot?.from, cell = shot?.weaponCell;
       const group = cell && SA.V.groupKey(cell), facing = SA.V.facingOf(cell);
@@ -183,10 +185,34 @@ SA.BattleMobs = (() => {
       return loss;
     }
 
+    // 只给密集兵群建立横向宽阶段。固定步或新生后首次查询才重建，桶内严格保留出生顺序。
+    // 每侧多留 32 像素接纳常规短弦及弹径，长弦直接回退原扫描，不改变等时碰撞优先级。
+    const lanes = new Map();
+    let indexed = false;
+    function rebuildLanes() {
+      for (const list of lanes.values()) list.length = 0;
+      for (const m of mobs) {
+        if (m.dead || m.falling) continue;
+        const reach = m.w + m.h + 32;
+        for (let k = Math.floor((m.x - reach) / 96); k <= Math.floor((m.x + reach) / 96); k++) {
+          let list = lanes.get(k);
+          if (!list) lanes.set(k, list = []);
+          list.push(m);
+        }
+      }
+      indexed = true;
+    }
+
     // 把弦段反转到单位切线坐标。锅的两侧是实体厚唇，锅腔在顶面以下。
     // 只在向下穿过开口时触发殉爆，弹心和弹丸半径都必须在两唇之间，先命中侧壁的弹丸不算。
     function trace(x, y, X, Y, radius, best = null) {
-      for (const m of mobs) {
+      let candidates = mobs;
+      if (mobs.length >= 12 && Math.abs(X - x) + radius <= 32) {
+        if (!indexed) rebuildLanes();
+        candidates = lanes.get(Math.floor(x / 96));
+        if (!candidates) return best;
+      }
+      for (const m of candidates) {
         if (m.dead || m.falling || Math.abs(m.x - x) > Math.abs(X - x) + m.w + radius ||
             Math.abs(m.y - y) > Math.abs(Y - y) + m.h + m.w + radius) continue;
         const c = Math.cos(m.angle), s = Math.sin(m.angle), half = m.w / 2;
@@ -214,7 +240,7 @@ SA.BattleMobs = (() => {
         const m = result.mob;
         strike(m, sh.dmg * (sh.from.statMultipliers?.damage || 1), result.rim ? 'rim' : 'bullet', sh);
         sh.from.events.hit++;
-        emit('impact', { x: sh.x, y: sh.y, w: sh.weaponCell.id, p: true, big: sh.big, damage: sh.dmg });
+        emit('impact', { x: sh.x, y: sh.y, w: sh.weaponCell.id, p: true, big: sh.big, damage: sh.dmg, mobHit: true });
       }
       const splash = sh.weapon.splash;
       if (splash?.r && sh.from?.side === 'p' && !sh.contact?.inside)
@@ -441,6 +467,7 @@ SA.BattleMobs = (() => {
       if (!quiet) escorts();
       const n = mobs.length;
       for (let i = 0; i < n; i++) if (!mobs[i].dead) advance(mobs[i], dt, quiet);
+      indexed = false;
       ordnance(dt);
       compact(mobs);
     }

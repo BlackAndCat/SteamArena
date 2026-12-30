@@ -443,3 +443,4 @@ SA.BUILD_VIS += '+terrain-long-29'; // 通管观景廊、铺地与前景、受�
 SA.BUILD_VIS += '+terrain-rubble'; // 战壕残屋、工业断拱、崩坡和林场堆木，破坏碎片跟随实时地面。
 SA.BUILD_VIS += '+lob-envelope'; // 高抛射界沿完整弹道绘制，在各自的真实接触点收束。
 SA.BUILD_VIS += '+gauntlet+vehicle-cache'; // 多车与杂兵分层、炮组操作和逐车战报，复用车体旋转采样。
+SA.BUILD_VIS += '+fan-cache+impact+gun-tags'; // 高抛扇区与离屏材质缓存，车间浮标、分级接触和杂兵跳弹。

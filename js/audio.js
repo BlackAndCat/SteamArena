@@ -196,6 +196,36 @@ SA.Audio = (() => {
     };
   }
 
+  // 短材质声可能第一次出现在齐射命中帧。三个阻尼正弦的频率与衰减率在整段内不变，
+  // 用相邻两点递推，避免断裂瞬间为每个样本求三次正弦和四次指数。保留原采样率和噪声顺序。
+  function materialSamples(data, rate, spec, modal, noise) {
+    const strain = spec.action === 'strain', chip = spec.action === 'chip';
+    const flow = spec.id === 'water', coarse = ['ice', 'stone', 'wood'].includes(spec.id);
+    const drop = Math.exp(-(chip ? 15 : strain ? 3.2 : 4.8) / rate);
+    const modes = modal.map((hz, m) => {
+      const omega = hz * Math.PI * 2 * (strain ? 0.57 : 1) / rate;
+      const r = Math.exp(-(m * 4 + (spec.id === 'glass' ? 7 : 13)) / rate);
+      return { a: 2 * r * Math.cos(omega), b: r * r, prev: 0, next: r * Math.sin(omega) / (m + 2) };
+    });
+    let low = 0, soft = 0, decay = 1;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / rate, n = noise();
+      low += 0.008 * (n - low); soft += 0.13 * (n - soft);
+      let body = 0;
+      if (!flow) for (let j = 0; j < modes.length; j++) {
+        const m = modes[j], value = m.a * m.next - m.b * m.prev;
+        body += m.prev;
+        m.prev = m.next; m.next = value;
+      }
+      const attack = Math.min(1, t / (strain ? 0.045 : 0.003));
+      const chatter = strain ? 0.2 + Math.max(0, Math.sin(t * 31.7) * Math.sin(t * 19.1)) : 1;
+      const rough = coarse ? soft * 0.7 + n * 0.12 : soft * 0.3;
+      data[i] = attack * decay * chatter * (flow ? low * 4 + soft * 0.3 : body * (strain ? 0.24 : 0.55) + rough);
+      data[i] *= Math.min(1, (data.length - i) / (rate * 0.03));
+      decay *= drop;
+    }
+  }
+
   // 用独立的整数噪声源构造气流、水流和非等谐振动，绝不消耗战斗的随机序列。
   // 模态频率为材料振动，事件只有非周期的短包络，没有旋律、节拍或配乐声部。
   function terrainBuffer(c, name, spec) {
@@ -206,44 +236,34 @@ SA.Audio = (() => {
     const noise = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 2147483648 - 1; };
     const modes = { ice: [169, 491, 1361], glass: [973, 2311, 5107], metal: [113, 347, 971],
       wood: [181, 523, 1087], stone: [89, 271, 743], water: [71, 239, 683] };
+    if (!spec.ambient) {
+      noise(); // 与环境声旧共用循环的首次间隔采样一致。
+      materialSamples(buffer.getChannelData(0), rate, spec, modes[spec.id], noise);
+      return buffer;
+    }
     for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-      const data = buffer.getChannelData(ch), temp = new Float32Array(size + (spec.ambient ? fade : 0));
+      const data = buffer.getChannelData(ch), temp = new Float32Array(size + fade);
       let low = 0, soft = 0, slow = 0, grit = 0, pulse = 0, pulseAt = -10;
       let next = 0.6 + (noise() + 1) * 0.8;
-      const profile = TERRAIN_AIR[spec.id], modal = modes[spec.id];
+      const profile = TERRAIN_AIR[spec.id], cave = spec.id === 'cavern' || spec.id === 'glasshouse';
+      const machine = ['clockwork', 'railway', 'ice'].includes(spec.id);
       for (let i = 0; i < temp.length; i++) {
         const t = i / rate, n = noise();
         low += 0.008 * (n - low); soft += 0.13 * (n - soft); slow += 0.00006 * (n - slow);
-        if (spec.ambient) {
-          // 持续声保留宽带流动。短促机械与滴落的间隔由独立噪声决定，不形成固定拍子。
-          const sway = 0.72 + Math.min(0.45, Math.abs(slow) * 30);
-          if (t > next) { pulse = 0.55 + (noise() + 1) * 0.22; pulseAt = t; next = t + 0.7 + (noise() + 1) * 1.3; }
-          pulse *= spec.id === 'cavern' || spec.id === 'glasshouse' ? 0.9984 : 0.9996;
-          grit += 0.022 * (n - grit);
-          const knock = spec.id === 'cavern' || spec.id === 'glasshouse' ? (soft - low) * pulse * 0.15
-            : ['clockwork', 'railway', 'ice'].includes(spec.id) ? (n - soft) * pulse * 0.016 : 0;
-          // 滴水只有短小、下滑的腔体共振。两声道各自间隔，井道内的滴落不会变成固定音符。
-          const age = t - pulseAt, drip = ['cavern', 'glasshouse'].includes(spec.id) && age < 0.2
-            ? Math.sin(2 * Math.PI * (1267 - 1300 * age) * age) * Math.exp(-age * 34) * Math.min(1, age * 900) * 0.024 : 0;
-          temp[i] = ((low * 5.3 * profile[0] + soft * profile[1]) * sway + grit * pulse * profile[2] * 0.045 + knock + drip);
-        } else {
-          const strain = spec.action === 'strain', chip = spec.action === 'chip';
-          const attack = Math.min(1, t / (strain ? 0.045 : 0.003));
-          const decay = Math.exp(-t * (chip ? 15 : strain ? 3.2 : 4.8));
-          const chatter = strain ? 0.2 + Math.max(0, Math.sin(t * 31.7) * Math.sin(t * 19.1)) : 1;
-          let body = 0;
-          for (let m = 0; m < modal.length; m++) body += Math.sin(t * modal[m] * Math.PI * 2 * (strain ? 0.57 : 1))
-            * Math.exp(-t * (m * 4 + (spec.id === 'glass' ? 7 : 13))) / (m + 2);
-          const flow = spec.id === 'water';
-          const rough = ['ice', 'stone', 'wood'].includes(spec.id) ? soft * 0.7 + n * 0.12 : soft * 0.3;
-          temp[i] = attack * decay * chatter * (flow ? low * 4 + soft * 0.3 : body * (strain ? 0.24 : 0.55) + rough);
-          temp[i] *= Math.min(1, (temp.length - i) / (rate * 0.03));
-        }
+        // 持续声保留宽带流动。短促机械与滴落的间隔由独立噪声决定，不形成固定拍子。
+        const sway = 0.72 + Math.min(0.45, Math.abs(slow) * 30);
+        if (t > next) { pulse = 0.55 + (noise() + 1) * 0.22; pulseAt = t; next = t + 0.7 + (noise() + 1) * 1.3; }
+        pulse *= cave ? 0.9984 : 0.9996;
+        grit += 0.022 * (n - grit);
+        const knock = cave ? (soft - low) * pulse * 0.15
+          : machine ? (n - soft) * pulse * 0.016 : 0;
+        // 滴水只有短小、下滑的腔体共振。两声道各自间隔，井道内的滴落不会变成固定音符。
+        const age = t - pulseAt, drip = cave && age < 0.2
+          ? Math.sin(2 * Math.PI * (1267 - 1300 * age) * age) * Math.exp(-age * 34) * Math.min(1, age * 900) * 0.024 : 0;
+        temp[i] = ((low * 5.3 * profile[0] + soft * profile[1]) * sway + grit * pulse * profile[2] * 0.045 + knock + drip);
       }
-      if (spec.ambient) {
-        // 头部和多出的尾段交接，使缓冲首尾连续。循环点不会产生剪切爆音。
-        for (let i = 0; i < fade; i++) { const w = i / fade; temp[i] = temp[size + i] * (1 - w) + temp[i] * w; }
-      }
+      // 头部和多出的尾段交接，使缓冲首尾连续。循环点不会产生剪切爆音。
+      for (let i = 0; i < fade; i++) { const w = i / fade; temp[i] = temp[size + i] * (1 - w) + temp[i] * w; }
       data.set(temp.subarray(0, size));
     }
     return buffer;

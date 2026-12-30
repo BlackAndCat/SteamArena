@@ -172,4 +172,25 @@ assert.notEqual(image('track', { ...track, thrown: true }), mid);
 assert.notEqual(image('track', { ...track, look: 'roller' }), mid);
 assert.notEqual(image('track', { ...track, mt: 2 }), image('track', { ...track, mt: 2, ri: 4 }));
 assert.equal(image('track', { ...track, connL: false, gnd: [2, 0] }), image('track', { ...track, connL: false }));
+// 抛射架第五档只随仰角和实弹数量换图。扫完整射界和齐射相位后，常用角及装甲仍命中。
+const rack = (a, phase, rn = 4) => image('rocket_rack', { mt: 5, a, rn, rs: phase / 18, motion: { k: phase % 5 } });
+const first = rack(18, 0), plainArmor = image('plate');
+const images = new Set();
+for (let a = 18; a <= 90; a += 2) {
+  for (let i = 0; i < 19; i++) images.add(rack(a, i));
+  for (let n = 0; n <= 4; n++) images.add(rack(a, 0, n));
+}
+assert.equal(images.size, 37 * 5);
+const wheels = { ...track, mt: 1, gnd: [3, 1] };
+assert.equal(image('track', wheels), image('track', { ...wheels, gL: 2, gR: -4 }));
+assert.notEqual(image('track', wheels), image('track', { ...wheels, gnd: [0, 1] }));
+// 900 种变形组合不能把平地履带和装甲逐出普通池。
+for (let i = 0; i < 900; i++) image('track', { ...track, phase: i % 24,
+  gnd: [1 + Math.floor(i / 24) % 6, Math.floor(i / 144) - 3] });
+assert.equal(mid, image('track', track));
+assert.equal(first, rack(18, 0));
+assert.equal(plainArmor, image('plate'));
+assert.notEqual(rack(18, 0), rack(18, 0, 1));
+for (const id of ['cockpit', 'cockpit_pair', 'helmet'])
+  assert.equal(image(id, { layer: 'mid', t: 0 }), image(id, { layer: 'mid', t: 1.2 }));
 console.log('精灵热项复用、旧姿态淘汰、材质切换与分层悬挂通过');

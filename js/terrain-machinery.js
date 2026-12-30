@@ -76,6 +76,28 @@ SA.TerrainMachinery = (() => {
     }
     a.g.globalAlpha = alpha;
   }
+  // 静止闸门的数千次描点只做一次。闸板行程、预警白汽及地脚标高变化时立即重画。
+  // 每个机关至多保留一张贴图，整数世界坐标下烘焙，镜头缩放不进入键。
+  const gateImages = new WeakMap();
+  function drawGate(g, a, entry, t, ter) {
+    if (entry.warn || entry.down > 0 && entry.down < 1) return gate(a, entry, t, ter);
+    const cap = entry.pieces.at(-1), curtain = entry.shutter, revision = ter.damage?.revision;
+    let img = gateImages.get(entry);
+    if (!img || img.down !== entry.down || img.y !== cap.y0 || img.edge !== curtain.y0 || img.revision !== revision) {
+      const half = (cap.x1 - cap.x0) / 2, x = Math.floor(entry.x - half - 68);
+      const y = Math.floor(Math.min(cap.rest - cap.height - 164, curtain.y0 - 4));
+      const bottom = Math.max(cap.y1, ter.at(entry.x - half - 23), ter.at(entry.x + half + 23),
+        ter.at(entry.x - half - 47), ter.at(entry.x + half + 47));
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(2 * half + 138); cv.height = Math.ceil(bottom - y + 12);
+      const ctx = cv.getContext('2d');
+      ctx.translate(-x, -y);
+      gate(pen(ctx), entry, t, ter);
+      img = { cv, x, top: y, down: entry.down, y: cap.y0, edge: curtain.y0, revision };
+      gateImages.set(entry, img);
+    }
+    g.drawImage(img.cv, img.x, img.top);
+  }
   function gate(a, gate, t, ter) {
     const { x, pieces, warn, travel } = gate;
     const cap = pieces.at(-1), top = cap.rest - cap.height, width = (cap.x1 - cap.x0) / 2;
@@ -491,7 +513,7 @@ SA.TerrainMachinery = (() => {
           a.box(x, ter.at(x) - 1 - h, 1, h + 2, '#201a20bb');
         }
       }
-      for (const entry of w.gates) if (!entry.sealed) gate(a, entry, t, ter);
+      for (const entry of w.gates) if (!entry.sealed) drawGate(g, a, entry, t, ter);
       for (const p of w.falling) {
         if (p.kind === 'glass') continue; // 温室按碎片实际位置画出反光面。
         const r = p.size / 2, x = p.x + (animate && p.delay > 0 ? sin(t * 87) * 3 : 0);

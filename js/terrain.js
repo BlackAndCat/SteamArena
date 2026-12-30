@@ -337,6 +337,18 @@ SA.Terrain = (() => {
         for (const p of feet) if (!p.air) ahead[p.pair] = Math.max(ahead[p.pair], dir * (p.x - massX));
         pair = ahead[0] > ahead[1] ? 1 : 0;
       }
+      // 坡折处若计划留地的一对脚只能单边承重，优先交换摆动对。找不到完整落掌时
+      // 仍按原步序探脚，不能把等待中的脚当作支撑，也不能让整车永久停在棱上。
+      if (!model.step && feet.some(p => p.wait) && !s.support?.stable) {
+        const holds = pair => {
+          let lo = Infinity, hi = -Infinity;
+          for (const p of feet) if (p.pair === pair && !p.air && !p.wait) {
+            lo = Math.min(lo, p.x - p.spec.r); hi = Math.max(hi, p.x + p.spec.r);
+          }
+          return lo <= massX && massX <= hi;
+        };
+        if (!holds(1 - pair) && holds(pair)) pair = 1 - pair;
+      }
       // 刹车末段每帧移动不足半个最短步时，若另一对脚还托不住重心，就先保留四脚站姿。
       // 只延后下一次提脚，已经离地的脚照常走完，锁在地上的脚不随车架前移。
       if (!model.step && s.roadBrake && Math.abs(dx) <= 0.25 && s.support?.stable) {
@@ -566,7 +578,9 @@ SA.Terrain = (() => {
   function stance(points, origin, facing, center, com, target, susp, s, ter, dt) {
     const T = SA.K.BATTLE, maxTilt = T.SETTLE_TILT_MAX;
     const old = s.kw || 0, response = Math.min(1, dt * T.SETTLE_TILT_RESPONSE);
-    let split, turn = Infinity;
+    // 离开台沿后，远处的地面不能隔空扭动车架。保持离地姿态，首次接地后再拟合。
+    const falling = s.support?.air && s.vy > 0;
+    let split, turn = falling ? 0 : Infinity;
     // 短腿跨两级台阶时，直接跟随阶面会把重心带过后脚。其他腿保留原行程。
     if (shortStairLeg(ter, points, s)) {
       let lo = Infinity, hi = -Infinity;
@@ -588,7 +602,7 @@ SA.Terrain = (() => {
       // 换脚时相邻两级可能同时够不到。限制跟坡后额外补偿的幅度，避免反复点头。
       if (s.support) turn = maxTilt * response;
     }
-    let kw = old + (target - old) * response;
+    let kw = falling ? old : old + (target - old) * response;
     const lower = Math.max(-maxTilt, kw - turn), upper = Math.min(maxTilt, kw + turn);
     let low, high, minY, blade;
     for (let i = 0; i < 5; i++) {
@@ -763,13 +777,17 @@ SA.Terrain = (() => {
     }
     let base = Math.min(limit, Math.max(floorY, y + (wanted - y) * Math.min(1, dt * T.SETTLE_HEIGHT_RESPONSE)));
     if (nose?.touch) base = limit;
-    if (quad && (!count || s.support?.air)) {
-      // 连一只完整脚掌都放不下时车架应自由下落，直到重新踏实或由腹板托底。空中不分配牵引。
-      model.fall = (model.fall || 0) + dt * SA.Phys.GRAVITY / SA.Phys.PX_M;
-      const stop = Math.min(limit, relative(a) + 21, relative(b) + 21);
-      base = Math.min(stop, y + dt * model.fall);
-      if (base === stop) model.fall = 0;
-    } else model.fall = 0;
+    // 最近的真实支点也超出伸长行程时，车架携带竖直速度落下。重摆、开局定位时
+    // 不凭空制造落差；同帧位置修正不能再次积分。触地冲量只压缩悬挂，不抛高车身。
+    const stop = quad ? Math.min(limit, relative(a) + 21, relative(b) + 21) : limit;
+    const gap = Math.min(stop, pose.minY) - y;
+    if (s.support && (s.vy > 0 || gap > susp.up + susp.down || quad && (!count || s.support.air))) {
+      const speed = (s.vy || 0) + dt * SA.Phys.GRAVITY / SA.Phys.PX_M;
+      const landing = count ? Math.min(stop, wanted + Math.min(susp.up, speed * 0.025)) : stop;
+      base = Math.min(landing, y + dt * speed);
+      s.vy = base < landing ? speed : 0;
+      if (!s.vy && speed > 24) s.landSpeed = speed;
+    } else s.vy = 0;
     s.pivX = center; s.yo = base - floor;
     const line = x => base + s.kw * (x - center);
     s.gnd = { planted: quad };
@@ -810,7 +828,20 @@ SA.Terrain = (() => {
       }
     }
     const massX = com(s.kw), support = distribute(points, massX);
-    support.points = points; support.com = massX; support.center = center;
+    support.points = points; support.com = massX; support.center = center; support.base = base;
+    // 载荷仍按各脚心分配。重心落在最后一只完整脚掌内时，足底压力中心可移到脚趾，
+    // 只让越过脚掌外沿的剩余力臂参与倾覆。摆脚和悬空脚没有支反力。
+    if (quad && support.offset) {
+      let edge = support.edge;
+      for (const p of points) if (!p.air && p.load) {
+        const toe = p.x + Math.sign(support.offset) * p.spec.r;
+        // 必须与脚心所在踏面共面。阶沿外的落差即使小于悬挂行程，也不能托住刚性脚趾。
+        if (Math.abs(ter.at(toe) - p.y - (toe - p.x) * ter.segment(p.x).slope) <= 0.01)
+          edge = support.offset > 0 ? Math.max(edge, toe) : Math.min(edge, toe);
+      }
+      support.edge = clamp(massX, Math.min(edge, support.edge), Math.max(edge, support.edge));
+      support.offset = massX - support.edge;
+    }
     support.coverage = quad ? 1 : clamp(belt(points, line, susp.down / co), 0, 1);
     // 重心在底盘和刃口之间时，刃口托住超出脚轮的部分，不能把这份载荷变成牵引力。
     if (nose && nose.level - base < 0.001 && !support.air && support.offset * facing > 0 && (nose.x - massX) * facing > 0) {

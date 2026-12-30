@@ -148,7 +148,7 @@ SA.TerrainClimate = (() => {
     }
 
     // 本步横跨边缘时只计进入喷流的时间。用分段匀加速，飞弹、扇面和避弹共用位移与末速。
-    function flight(sh, dt) {
+    function flight(sh, dt, out = {}) {
       const k = drift(sh.weapon), dx = sh.vx * dt;
       let ax = k * wind, ay = sh.g;
       for (const j of jets) {
@@ -159,8 +159,11 @@ SA.TerrainClimate = (() => {
         const f = k * Math.abs(b - a);
         ax += j.ax * f; ay += j.ay * f;
       }
-      return { x: sh.x + dx + ax * dt * dt / 2, y: sh.y + sh.vy * dt + ay * dt * dt / 2,
-        vx: sh.vx + ax * dt, vy: sh.vy + ay * dt, weapon: sh.weapon, g: sh.g };
+      // 预瞄只向前逐步走时允许覆写前一位置。实弹和需要回查的预测仍各自取得独立结果。
+      out.x = sh.x + dx + ax * dt * dt / 2; out.y = sh.y + sh.vy * dt + ay * dt * dt / 2;
+      out.vx = sh.vx + ax * dt; out.vy = sh.vy + ay * dt;
+      out.weapon = sh.weapon; out.g = sh.g;
+      return out;
     }
     // 一条曲线只算一次过流段。扇面法平面回查较早的时刻时从前面的采样点继续。
     function forecast(sh) {

@@ -155,7 +155,7 @@ SA.BattleAudio = (() => {
   function terrainMaterial(kind) {
     if (kind === 'ice') return 'ice';
     if (kind === 'glass') return 'glass';
-    if (['rotten', 'wood', 'timber', 'log', 'trunk', 'bag', 'bags'].includes(kind)) return 'wood';
+    if (['rotten', 'wood', 'crate', 'timber', 'log', 'trunk', 'bag', 'bags'].includes(kind)) return 'wood';
     if (['girder', 'steel', 'iron', 'metal', 'deck', 'gate', 'ram', 'rail', 'lamp', 'skip', 'anchor'].includes(kind)) return 'metal';
     if (['water', 'deep', 'tar'].includes(kind)) return 'water';
     return 'stone';
@@ -797,8 +797,23 @@ SA.BattleAudio = (() => {
             snd('steam.hiss', d.x, 0.56, 0.2, 0.92);
           }
           break;
+        case 'contact': {
+          if (b.trial?.originalView) break;
+          // 击碎音由破坏事件单独负责。未碎接触只报一声短音，沿用同名限流和总并发预算。
+          const material = terrainMaterial(d.kind), force = Math.min(1, d.speed * Math.sqrt(d.mass / 3) / 105);
+          const name = d.kind === 'land' ? 'impact.fall' : d.kind === 'wreck' ? 'crush.machine'
+            : ['wire', 'scrap', 'hedgehog'].includes(d.kind) ? 'mechanism.lock'
+            : ['ledge', 'wall', 'gate'].includes(d.kind) || material === 'metal' ? (force > 0.6 ? 'hit.metal.heavy' : 'hit.metal.light')
+            : material === 'wood' ? 'hit.thud' : 'ram.thud';
+          snd(name, d.x, 0.34 + 0.52 * force, 0.13, 1.1 - 0.3 * force);
+          break;
+        }
         case 'mob': {
           // 只报短促且可定位的动作。排枪、连爆和碾过整列步兵按同名限流，不逐兵压过主车。
+          if (d.action === 'hit') {
+            const name = d.deflect ? 'hit.ricochet' : d.kind === 'soldier' || d.kind === 'barrel' ? 'hit.thud' : 'hit.metal.light';
+            snd(name, d.hitX ?? d.x, d.deflect ? 0.78 : 0.43, d.deflect ? 0.1 : 0.075, d.deflect ? 1.14 : 1);
+          }
           if (d.action === 'warn' || d.action === 'lay') snd('mechanism.lock', d.x, 0.92, 0.15, 1.46);
           if (d.action === 'cool') snd('scrap.pickup', d.x, 0.72, 0.23, 1.08);
           if (d.action === 'fire') {
@@ -835,8 +850,8 @@ SA.BattleAudio = (() => {
           // 沿用战役原声的林场同样有倒木和树桩，断裂时取木料短音，不切换底声或配乐。
           const sound = d.action === 'steam' ? 'steam.hiss' : d.action === 'loose' ? 'mechanism.lock'
             : d.action === 'fall' ? 'impact.fall' : d.kind === 'basalt' || d.kind === 'brick' ? 'crush.rock'
-            : d.kind === 'log' || d.kind === 'trunk' ? 'crush.wood' : 'crush.machine';
-          snd(sound, d.x, 0.82, 0, d.action === 'fall' ? 0.82 : 1);
+            : d.kind === 'log' || d.kind === 'trunk' || d.kind === 'crate' ? 'crush.wood' : 'crush.machine';
+          snd(sound, d.x, 0.82, 0.09, d.action === 'fall' ? 0.82 : 1);
           break;
         }
         case 'terrainDamage': {
@@ -877,6 +892,7 @@ SA.BattleAudio = (() => {
           break;
         }
         case 'impact':
+          if (d.mobHit) break; // 实弹另有杂兵自身的材质声，避免同一发叠两次。
           if (d.debris === 'bedrock') snd('trial.steel.glance', d.x, 0.58, 0.06, 1.14);
           else impact(d);
           break;

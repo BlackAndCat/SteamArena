@@ -273,6 +273,7 @@ focus.B.previewInfo = { reach: false };
 assert.equal(focus.noteOf()[0], 'warn');
 // 瞄准车体也只计算一条中心轨迹。散布交给扇区，固定七管不得因棱镜收稳而合并成精确落点。
 const preview = vm.createContext({
+  fanPool: { bins: [] },
   B: { t: 1, aim: [100, 100], p: { sel: 'test' }, e: {} },
   weaponGroup: w => w.group || w.cell.id,
   SA: { SPR: { useCtx() {}, line() { preview.cross++; } } }, g: { fillRect() {} }, P: { water: [] },

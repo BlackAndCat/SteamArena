@@ -357,6 +357,9 @@ SA.TerrainWorks = (() => {
           if (a.sealed ? p.before >= p.y1 && !p.pressed.size : !meets(...span(s), p)) continue;
           const part = a.sealed ? exposed(s, p.x0 + 1e-7, p.x1 - 1e-7, false, p) : exposed(s, p.x0, p.x1);
           if (part && part.y < p.y1) {
+            // 停车时闸梁也能从上方压中车体。只在梁底首次越过该件时传递垂直冲击。
+            if (a.dropSpeed > 0 && p.y1 - a.dropSpeed * dt <= part.y)
+              api.contact(s, 'gate', mid(p), part.y, a.dropSpeed);
             hurt(s, part, dt * 16);
             s.pinned = true;
             break;
@@ -381,6 +384,7 @@ SA.TerrainWorks = (() => {
         after = Math.min(after, clearance(x0 + dx, x1 + dx, y0 + dy));
       });
       if (after < 1 && after < before - 1e-6) {
+        api.contact(s, 'vault', s.pivX + dx, -v.at(s.pivX + dx));
         s.vx = 0; s.ceiling = now + 0.65;
         return dx * limit((before - 1) / (before - after));
       }
@@ -390,7 +394,11 @@ SA.TerrainWorks = (() => {
       now = b.t; cars = [...b.allies, ...b.enemies];
       for (const s of cars) s.pinned = false;
       motion?.step(b, cars, dt);
-      for (const a of gates) gateStep(a);
+      for (const a of gates) {
+        const before = a.down;
+        gateStep(a);
+        a.dropSpeed = dt ? (a.down - before) * a.travel / dt : 0;
+      }
       flood?.step(b.t, cars);
       water.step(b, cars, dt);
       for (const a of gates) pinch(a, dt);
@@ -463,7 +471,7 @@ SA.TerrainWorks = (() => {
       for (const z of zones) {
         if (!meets(l, r, z) || quad) continue;
         if (z.kind === 'wire' || z.kind === 'scrap' || z.kind === 'hedgehog') {
-          if (s.snag !== z) { s.snag = z; s.enter = 0; s.tight = now + 1.65; }
+          if (s.snag !== z) { api.contact(s, z.kind, mid(z), at(mid(z))); s.snag = z; s.enter = 0; s.tight = now + 1.65; }
           if (!s.enter) s.enter = Math.sign(dx || s.dir || 0);
           // 反转主动轮会放松钢丝。保持冲撞也能慢慢绞断，失去火炮后仍有脱困途径。
           if (s.enter * dx < 0) { s.tight = 0; if (z.kind === 'wire') dx *= 0.78; }
@@ -522,7 +530,9 @@ SA.TerrainWorks = (() => {
         if (p.role === 'gate' && !flood) {
           const top = exposed(s, l, r);
           if (!top || top.y >= p.y1) continue;
-        } else if (p.strikeOnly) {
+        }
+        api.contact(s, p.role === 'gate' ? 'gate' : p.kind, dx > 0 ? p.x0 : p.x1, Math.min(p.y1, at(mid(p)) - 8));
+        if (p.strikeOnly) {
           // 沿用撞墙的瞬时动能，不叠加持续油门。停在岩前的近战车要先倒出距离才能再撞。
           const dir = api.facesRight(s) ? 1 : -1;
           if (ram && dir * dx > 0) {
