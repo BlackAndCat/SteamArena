@@ -1,17 +1,12 @@
 """隔离浏览器验证两个新关草稿的槽位、车辆及定向保存互不串写。"""
 import json
 import pathlib
-import shutil
-import socket
-import subprocess
 import tempfile
-import threading
 import time
-import urllib.request
 from unittest.mock import patch
 
 import serve
-from html5_game_mcp import CDP
+from browser_probe import browser, preview_server, saved_records
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -59,8 +54,7 @@ def wait(cdp, expression):
 
 
 def run():
-    chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='stage-create-', ignore_cleanup_errors=True) as directory:
+    with tempfile.TemporaryDirectory(prefix='stage-create-') as directory:
         files = {}
         for key, source in {'content': 'config/content.json', 'cars': 'config/stage-cars.json',
                             'rules': 'tools/evolve-stage-rules.json'}.items():
@@ -79,26 +73,8 @@ def run():
         with patch.object(serve, 'CONTENT_FILE', str(files['content'])), \
                 patch.object(serve, 'STAGE_CARS_FILE', str(files['cars'])), \
                 patch.object(serve, 'STAGE_RULES_FILE', str(files['rules'])):
-            server = serve.PreviewServer(('127.0.0.1', 0), IsolatedHandler)
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            with socket.socket() as sock:
-                sock.bind(('127.0.0.1', 0))
-                debug = sock.getsockname()[1]
-            browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',
-                '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
-                '--remote-allow-origins=*', f'--remote-debugging-port={debug}',
-                f'--user-data-dir={directory}/chrome'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            try:
-                for _ in range(120):
-                    try:
-                        pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug}/json', timeout=1))
-                        page = next(row for row in pages if row.get('type') == 'page')
-                        break
-                    except Exception:
-                        time.sleep(.1)
-                else:
-                    raise AssertionError('隔离 Chrome 启动失败')
-                cdp = CDP(page['webSocketDebuggerUrl'])
+            with preview_server(IsolatedHandler, wait_for_writes=True) as server, \
+                    browser(hide_scrollbars=False, software=True) as cdp:
                 cdp.sock.settimeout(45)
                 url = f'http://127.0.0.1:{server.server_port}/tools/console.html'
                 cdp.call('Page.navigate', {'url': url + '#/stage/1,4/build'})
@@ -148,14 +124,14 @@ def run():
                   name.value='草稿甲B';name.dispatchEvent(new Event('input',{bubbles:true}));})()''')
                 evaluate(cdp, f'{frame}.contentWindow.__release()')
                 for _ in range(200):
-                    if '1:5' in json.loads(files['cars'].read_text(encoding='utf-8'))['records']:
+                    if '1:5' in saved_records(files['cars']):
                         break
                     time.sleep(.1)
                 else:
                     raise AssertionError('甲关没有写入隔离配置')
                 wait(cdp, 'document.querySelector("#status")?.dataset.state === "error"')
                 time.sleep(.5)
-                records = json.loads(files['cars'].read_text(encoding='utf-8'))['records']
+                records = saved_records(files['cars'])
                 assert '1:5' in records and '1:6' not in records, records.keys()
                 assert records['1:5']['vehicleName'] == '草稿甲'
                 assert evaluate(cdp, '!!ConsoleNewStage.get(1,6)')
@@ -164,7 +140,7 @@ def run():
                 # 再次保存必须走已存在关卡的更新协议，而非重复创建。
                 evaluate(cdp, 'document.querySelector("#status").click()')
                 for _ in range(200):
-                    records = json.loads(files['cars'].read_text(encoding='utf-8'))['records']
+                    records = saved_records(files['cars'])
                     if records['1:5']['vehicleName'] == '草稿甲B':
                         break
                     time.sleep(.1)
@@ -195,13 +171,8 @@ def run():
                 assert candidate == {'id': candidate_id, 'name': '候选改', 'favorite': True,
                                      'style': 'rush', 'needsEvaluation': True}, candidate
                 assert files['cars'].read_bytes() == stage_bytes
-                cdp.close()
                 return {'drafts': ['1:5', '1:6'], 'cars': [len(first), len(second)],
                         'saved': '1:5', 'resavedName': records['1:5']['vehicleName'], 'candidate': candidate}
-            finally:
-                browser.terminate()
-                browser.wait(timeout=10)
-                server.shutdown()
 
 
 if __name__ == '__main__':

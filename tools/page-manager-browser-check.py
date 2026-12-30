@@ -3,16 +3,12 @@ import http.server
 import json
 import os
 import pathlib
-import shutil
-import subprocess
 import tempfile
-import threading
 import time
-import urllib.request
 from unittest.mock import patch
 
 import serve
-from html5_game_mcp import CDP
+from browser_probe import browser, preview_server
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -98,8 +94,7 @@ class Handler(serve.NoCache):
 
 def run():
     """正式配置只读作底稿，写入副本和浏览器存储相互隔离。"""
-    chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='page-manager-', ignore_cleanup_errors=True) as folder, \
+    with tempfile.TemporaryDirectory(prefix='page-manager-') as folder, \
             patch.object(serve, 'TEXT_FILE', os.path.join(folder, 'text.json')):
         def prepare(values, removed=()):
             """只替换本项需要的字段，保留当前完整的剧情和角色配置。"""
@@ -109,25 +104,8 @@ def run():
             pathlib.Path(serve.TEXT_FILE).write_text(json.dumps(source, ensure_ascii=False), encoding='utf-8')
 
         prepare({'fixture:target': '选中版本'})
-        server = serve.PreviewServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        profile = pathlib.Path(folder, 'profile')
-        active = profile / 'DevToolsActivePort'
-        browser = subprocess.Popen([chrome, '--headless=new', '--mute-audio', '--remote-debugging-port=0',
-            f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check', 'about:blank'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(100):
-                try:
-                    port = int(active.read_text().splitlines()[0])
-                    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json', timeout=1))
-                    page = next(item for item in pages if item.get('type') == 'page' and item.get('url') == 'about:blank')
-                    break
-                except (OSError, ValueError, IndexError, StopIteration):
-                    time.sleep(.1)
-            else:
-                raise RuntimeError('隔离 Chrome 启动失败')
-            cdp = CDP(page['webSocketDebuggerUrl'])
+        with preview_server(Handler, wait_for_writes=True) as server, \
+                browser(hide_scrollbars=False) as cdp:
             cdp.sock.settimeout(45)
             cdp.call('Page.enable')
 
@@ -363,11 +341,6 @@ def run():
                 arena_check[label] = arena
             value['arena_first_open'] = arena_check
             print(json.dumps(value, ensure_ascii=False))
-        finally:
-            browser.terminate()
-            browser.wait(timeout=10)
-            server.shutdown()
-            server.server_close()
 
 
 if __name__ == '__main__':

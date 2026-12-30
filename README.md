@@ -55,6 +55,19 @@ node tools/mod-play.js modding/examples/swarm flight wasp --report
 
 本机作者工具保存会修改正式配置。打开页面不会迁入旧缓存。提交时会核对原始快照，冲突或保存失败时先保留编辑内容，检查文件差异。场次名、车名、奖励与预算各有数据来源，详见工作台说明。用隔离的浏览器资料和临时目录做自动化，避免写入真实配置或玩家档。
 
+## 发售前只读体检
+
+从仓库根目录运行。命令只做审计，没有清理或发布动作。
+
+| 检查 | 命令 | 怎么读结果 |
+|---|---|---|
+| 原版媒体 | `node tools/release-media-audit.js --json` | `whitelist` 是正式入口的媒体相对路径。`files` 逐项列出字节、登记来源和是否在预取探针中请求。预取覆盖序战、34 关、车间曲库与地形专曲。仅登记、依赖低频事件的音效及绘图失败回退用的 PNG 都保留 |
+| 发行体积 | `node tools/release-media-audit.js` | `release` 为未打包字节。`developmentAndOriginals` 可不进正式包，含开发视频。`optionalExamples` 可单独发给作者，`localOnly` 是未入库的预览混音，不能重复算作仓库瘦身。`review` 须先查明来源。原件和许可证继续保留 |
+| 语言接入 | `node tools/locale-audit.js --json` | 核对语言登记、实际回退、占位符、配置指针、教学触发和嵌套对白。`slots` 逐项定位候选，`code` 列嵌字和 CSS 约束。候选数不能直接当翻译工作量，数字差异与裁切需对照原稿、截图核实 |
+| 桌面实机 | `python -B tools/desktop-experience-check.py --full` | 临时静音 Chrome 用真实按键和指针检查中英文、四档桌面尺寸、焦点、遮挡与切窗释放。去掉 `--full` 可快检。加 `--out <仓外目录>` 另存审计 JSON 和截图，默认不写报告 |
+
+媒体审计只看原版入口、官方示例和报告列出的目录，不扫描玩家订阅文件夹。遇到缺件、大小写漂移、链接、容器标识异常或未归类媒体，先查 `issues`，有异常时不交付白名单。容器检查只读文件头尾，播放质量、授权和客户端安装体积另验。全新检出可整组缺少忽略的本机混音。语言与体积两项去掉 `--json` 只打印概要。
+
 ## 回归入口
 
 Node.js 直接运行 `tools/` 下的脚本。浏览器专项使用 Python 3 与本机 Chrome。以下命令覆盖最常改动的边界，完整放行要求见[架构文档](docs/ARCHITECTURE.md#checks)与[协作规则](docs/collab.md)。
@@ -65,6 +78,8 @@ node tools/platform-check.js
 node tools/save-isolation-check.js
 node tools/share-audit-check.js
 node tools/i18n-check.js
+node tools/locale-audit-check.js
+node tools/release-media-check.js
 node tools/first-stage-fix-check.js
 node tools/boss-challenge-check.js
 node tools/challenge-playthrough-check.js
@@ -84,7 +99,7 @@ python -B tools/mod-media-browser-check.py
 python -B tools/mod-lab-check.py
 python -B tools/mod-workshop-check.py
 python -B tools/turn-lab-check.py
-python -B -m unittest tools/test_module_editor.py tools/test_serve_security.py
+python -B -m unittest tools/test_module_editor.py tools/test_serve_security.py tools/test_browser_probe.py
 ```
 
 34 关换边对照在修改前执行 `node tools/campaign-baseline.js --write <仓外新文件>`，修改后用相同版本的 Node 执行 `node tools/campaign-baseline.js --compare <同一文件>`。136 局逐项比较完整战报。浏览器另用数值页的同引擎基线。

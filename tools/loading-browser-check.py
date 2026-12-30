@@ -1,19 +1,16 @@
 """用隔离 Chrome 和临时 HTTP 服务验证真实首页加载，不读取用户存档。"""
 import argparse
-import http.client
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.parse
 
 sys.dont_write_bytecode = True
-from html5_game_mcp import CDP
-from serve import NoCache, PreviewServer
+from browser_probe import browser, preview_server
+from serve import NoCache
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIGS = {'rules', 'ui', 'text', 'modules', 'content', 'stage-cars', 'hulls', 'i18n', 'notice'}
@@ -131,35 +128,9 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
             # 验收使用生产静态服务与缓存头，但不开放任何作者写接口。
             self.send_error(405)
 
-    chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='loading-check-', ignore_cleanup_errors=True) as profile:
-        server = PreviewServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+    with preview_server(Handler) as server, browser(hide_scrollbars=False) as cdp:
         target = f'http://127.0.0.1:{server.server_port}/'
-        active = pathlib.Path(profile, 'DevToolsActivePort')
-        browser = subprocess.Popen([chrome, '--headless=new', '--remote-debugging-port=0',
-            f'--user-data-dir={profile}', '--mute-audio', '--no-first-run', '--no-default-browser-check', 'about:blank'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            # 只连接该进程在临时档案中公布的本机端口，并按精确网址核对标签页。
-            for _ in range(150):
-                if browser.poll() is not None:
-                    raise RuntimeError(f'隔离 Chrome 意外退出 {browser.returncode}')
-                try:
-                    port = int(active.read_text().splitlines()[0])
-                    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=1)
-                    try:
-                        conn.request('GET', '/json/list')
-                        pages = json.load(conn.getresponse())
-                    finally:
-                        conn.close()
-                    page = next(item for item in pages if item.get('type') == 'page' and item.get('url') == 'about:blank')
-                    break
-                except (OSError, ValueError, IndexError, StopIteration, http.client.HTTPException):
-                    time.sleep(.1)
-            else:
-                raise RuntimeError(f'未找到隔离首页 {target}，收到首页请求 {requests.count("/")}')
-            cdp = CDP(page['webSocketDebuggerUrl'])
             # 冷启动调试器自身可能比普通点击耗时更久，导航后仍单独核对页面的实际时间点。
             cdp.sock.settimeout(45)
             cdp.call('Page.enable')
@@ -351,12 +322,6 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
         finally:
             resume.set()
             workshop.set()
-            if "cdp" in locals():
-                cdp.close()
-            browser.terminate()
-            browser.wait(timeout=10)
-            server.shutdown()
-            server.server_close()
 
 
 if __name__ == '__main__':

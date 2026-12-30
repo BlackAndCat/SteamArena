@@ -2,16 +2,9 @@
 import http.server
 import json
 import pathlib
-import shutil
-import socket
-import subprocess
-import tempfile
-import threading
 import time
-import urllib.request
 
-from html5_game_mcp import CDP
-from serve import PreviewServer
+from browser_probe import browser, preview_server
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -54,28 +47,8 @@ def wait(cdp, expression):
 
 
 def run():
-    chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    server = PreviewServer(('127.0.0.1', 0), QuietHandler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(prefix='stage-workbench-') as directory:
-        with socket.socket() as sock:
-            sock.bind(('127.0.0.1', 0))
-            debug = sock.getsockname()[1]
-        browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',
-            '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
-            '--remote-allow-origins=*', f'--remote-debugging-port={debug}',
-            f'--user-data-dir={directory}/chrome'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(120):
-                try:
-                    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug}/json', timeout=1))
-                    page = next(item for item in pages if item.get('type') == 'page')
-                    break
-                except Exception:
-                    time.sleep(.1)
-            else:
-                raise AssertionError('隔离 Chrome 启动失败')
-            cdp = CDP(page['webSocketDebuggerUrl'])
+    with preview_server(QuietHandler) as server:
+        with browser(hide_scrollbars=False, software=True) as cdp:
             cdp.sock.settimeout(45)
             cdp.call('Page.enable', {})
             cdp.call('Runtime.enable', {})
@@ -148,12 +121,7 @@ def run():
                 assert evaluate(cdp, f'{frame}.contentWindow.Garage.info().cells.length') == 3, edited
                 results[f'{width}x{height}'] = {'modules': before['ids'], 'canvas': [before['width'], before['height']],
                     'imported': result, 'returned': returned['count'], 'afterEditorRemove': edited['after']}
-            cdp.close()
             return results
-        finally:
-            browser.terminate()
-            browser.wait(timeout=10)
-            server.shutdown()
 
 
 if __name__ == '__main__':

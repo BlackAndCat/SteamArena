@@ -3,16 +3,11 @@
 """
 import json
 import pathlib
-import shutil
-import subprocess
 import sys
-import tempfile
-import threading
 import time
-import urllib.request
 from functools import partial
-from html5_game_mcp import CDP
-from serve import NoCache, PreviewServer
+from browser_probe import browser, preview_server
+from serve import NoCache
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIELDS = json.loads((ROOT / 'config/rules.json').read_text(encoding='utf-8'))['league']['gauntlet']['fields']
@@ -210,52 +205,15 @@ def check(c, url, field):
 
 def run(field, url):
     """每图只连接自己启动的浏览器，退出时回收临时档。"""
-    chrome = shutil.which('chrome') or shutil.which('google-chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='sa-horde-', ignore_cleanup_errors=True) as profile:
-        p = subprocess.Popen([chrome, '--headless=new', '--mute-audio', '--no-first-run', '--remote-debugging-port=0',
-                              '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            # Windows 下 Chrome 建好文件后仍可能独占写入，要等端口和调试地址都落盘。
-            port = pathlib.Path(profile) / 'DevToolsActivePort'
-            for _ in range(160):
-                time.sleep(.1)
-                try:
-                    lines = port.read_text().splitlines()
-                except (FileNotFoundError, PermissionError):
-                    continue
-                if len(lines) >= 2:
-                    break
-            else:
-                raise TimeoutError('隔离浏览器未就绪')
-            with urllib.request.urlopen('http://127.0.0.1:' + lines[0] + '/json/list', timeout=5) as data:
-                tab = next(t for t in json.load(data) if t['type'] == 'page')
-            c = CDP(tab['webSocketDebuggerUrl'])
-            c.sock.settimeout(60)
-            try:
-                c.call('Page.enable')
-                c.call('Emulation.setDeviceMetricsOverride', dict(width=1280, height=800, deviceScaleFactor=1, mobile=False))
-                c.call('Page.addScriptToEvaluateOnNewDocument', {'source': PROBE})
-                check(c, url, field)
-            finally:
-                try:
-                    c.call('Browser.close')
-                finally:
-                    c.close()
-        finally:
-            try:
-                p.wait(timeout=8)
-            except subprocess.TimeoutExpired:
-                p.terminate()
-                p.wait(timeout=30)
+    with browser(hide_scrollbars=False) as client:
+        client.sock.settimeout(60)
+        client.call('Page.enable')
+        client.call('Emulation.setDeviceMetricsOverride', dict(width=1280, height=800, deviceScaleFactor=1, mobile=False))
+        client.call('Page.addScriptToEvaluateOnNewDocument', {'source': PROBE})
+        check(client, url, field)
 
 
 if __name__ == '__main__':
-    server = PreviewServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT)))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        for name in sys.argv[1:] or [f['field'] for f in FIELDS]:
-            run(name, 'http://127.0.0.1:' + str(server.server_port))
-    finally:
-        server.shutdown()
-        server.server_close()
+    with preview_server(partial(Local, directory=str(ROOT))) as server:
+        for name in sys.argv[1:] or [field['field'] for field in FIELDS]:
+            run(name, f'http://127.0.0.1:{server.server_port}')

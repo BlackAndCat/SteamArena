@@ -103,7 +103,8 @@ function loadGame({ contextify = false, battleView } = {}) {
 function browserEntry() {
   const assert = require('node:assert/strict');
   const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
-  const html = read('index.html');
+  const { documentSource } = require('./audit-source');
+  const html = documentSource(read('index.html'), true);
   const gateway = [...html.matchAll(/<link\b[^>]*data-sa-entry[^>]*>/g)].map(match => match[0].match(/\bhref="([^"?]+)/)[1]);
   const modules = [...html.matchAll(/<script\b[^>]*\btype="application\/x-sa-script"[^>]*>/g)].map(match => ({
     file: match[0].match(/\bsrc="([^"?]+)/)[1],
@@ -111,7 +112,7 @@ function browserEntry() {
   }));
 
   /** 按 HTML 的实际脚本次序执行。只注入本地配置和空页面，异步网络与交互由 loading-check 覆盖。 */
-  function execute(files, { url = 'http://localhost:5173/', bridge, storage } = {}) {
+  function executeContext(files, { url = 'http://localhost:5173/', bridge, storage } = {}) {
     // 这些脚本在文件顶层读服务或仅注册一次，顺序错误即使有可选链也会悄悄丢失能力。
     for (const [provider, consumer] of [
       ['platform', 'state'], ['platform', 'story'], ['title', 'story'],
@@ -140,9 +141,14 @@ function browserEntry() {
         if (name.endsWith('.json')) context.SA.Config.replace(name.slice(0, -5), JSON.parse(read('config/' + name)));
       }
     }
-    return context.SA;
+    return context;
   }
-  return { gateway, modules, execute };
+
+  // 常规检查只取公开游戏接口。媒体审计还需要用内存播放器记录真实请求的地址。
+  function execute(files, options) {
+    return executeContext(files, options).SA;
+  }
+  return { gateway, modules, execute, executeContext };
 }
 
 module.exports = { loadGame, createGameContext, get entry() { return browserEntry(); } };

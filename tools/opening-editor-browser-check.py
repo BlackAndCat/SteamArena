@@ -2,17 +2,13 @@
 import http.server
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
-import tempfile
-import threading
 import time
-import urllib.request
 
 sys.dont_write_bytecode = True
 import serve
-from html5_game_mcp import CDP
+from browser_probe import browser, preview_server
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -77,26 +73,8 @@ def run():
     if old:
         Handler.old_story = subprocess.check_output(['git', '-c',
             f'safe.directory={ROOT.as_posix()}', 'show', 'HEAD:js/story.js'], cwd=ROOT)
-    chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='opening-editor-', ignore_cleanup_errors=True) as profile:
-        server = serve.PreviewServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        active = pathlib.Path(profile, 'DevToolsActivePort')
-        browser = subprocess.Popen([chrome, '--headless=new', '--mute-audio', '--remote-debugging-port=0',
-            f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check', 'about:blank'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(60):
-                try:
-                    port = int(active.read_text().splitlines()[0])
-                    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json', timeout=1))
-                    page = next(item for item in pages if item.get('type') == 'page' and item.get('url') == 'about:blank')
-                    break
-                except Exception:
-                    time.sleep(.1)
-            else:
-                raise RuntimeError('隔离 Chrome 启动失败')
-            cdp = CDP(page['webSocketDebuggerUrl'])
+    with preview_server(Handler) as server:
+        with browser(hide_scrollbars=False) as cdp:
             cdp.sock.settimeout(45)
             cdp.call('Page.enable')
             cdp.call('Page.navigate', {'url': f'http://127.0.0.1:{server.server_port}/?editText'})
@@ -181,11 +159,6 @@ def run():
             until("location.search==='?editText&reload' && !!window.SA?.StoryDev && !SA.gameReady")
             assert evaluate("SA.StoryData.get('opening')[0].text==='开场编排隔离测试' && !SA.Story.seen('opening')"), '重新载入未读到保存稿或误标记开场'
             print('开场编排隔离浏览器检查通过')
-        finally:
-            browser.terminate()
-            browser.wait(timeout=10)
-            server.shutdown()
-            server.server_close()
 
 
 if __name__ == '__main__':

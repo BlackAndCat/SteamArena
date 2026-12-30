@@ -1,17 +1,12 @@
 """在临时关卡配置副本中验证新版控制台奖励录入、校验、保存和刷新。"""
 import json
 import pathlib
-import shutil
-import socket
-import subprocess
 import tempfile
-import threading
 import time
-import urllib.request
 from unittest.mock import patch
 
 import serve
-from html5_game_mcp import CDP
+from browser_probe import browser, preview_server, saved_records
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -55,31 +50,12 @@ def wait(cdp, expression):
 
 
 def run():
-    chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='stage-reward-', ignore_cleanup_errors=True) as directory:
+    with tempfile.TemporaryDirectory(prefix='stage-reward-') as directory:
         cars = pathlib.Path(directory, 'stage-cars.json')
         cars.write_bytes((ROOT / 'config/stage-cars.json').read_bytes())
         with patch.object(serve, 'STAGE_CARS_FILE', str(cars)):
-            server = serve.PreviewServer(('127.0.0.1', 0), IsolatedHandler)
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            with socket.socket() as sock:
-                sock.bind(('127.0.0.1', 0))
-                debug = sock.getsockname()[1]
-            browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',
-                '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
-                '--remote-allow-origins=*', f'--remote-debugging-port={debug}',
-                f'--user-data-dir={directory}/chrome'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            try:
-                for _ in range(120):
-                    try:
-                        pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug}/json', timeout=1))
-                        page = next(item for item in pages if item.get('type') == 'page')
-                        break
-                    except Exception:
-                        time.sleep(.1)
-                else:
-                    raise AssertionError('隔离 Chrome 启动失败')
-                cdp = CDP(page['webSocketDebuggerUrl'])
+            with preview_server(IsolatedHandler, wait_for_writes=True) as server, \
+                    browser(hide_scrollbars=False, software=True) as cdp:
                 cdp.sock.settimeout(45)
                 url = f'http://127.0.0.1:{server.server_port}/tools/console.html#/stage/0,1/text'
                 cdp.call('Page.navigate', {'url': url})
@@ -115,7 +91,7 @@ def run():
                 })()''')
                 assert invalid
                 wait(cdp, 'document.querySelector("#toast")?.textContent.includes("数量要是正整数")')
-                assert json.loads(cars.read_text(encoding='utf-8'))['records']['0:1']['rewardItems'] != [
+                assert saved_records(cars)['0:1']['rewardItems'] != [
                     {'id': 'plate', 'count': 3, 'mt': 1}, {'id': 'tank_s', 'count': 2, 'mt': 1}]
                 evaluate(cdp, '''(()=>{
                   const input=document.querySelector('.stage-body .ritem input[type=number]');
@@ -123,7 +99,7 @@ def run():
                   document.querySelector('.stage-head .btn.primary').click();return true;
                 })()''')
                 for _ in range(200):
-                    record = json.loads(cars.read_text(encoding='utf-8'))['records']['0:1']
+                    record = saved_records(cars)['0:1']
                     if record.get('rewardItems') == [{'id': 'plate', 'count': 3, 'mt': 1},
                                                      {'id': 'tank_s', 'count': 2, 'mt': 1}]:
                         break
@@ -148,7 +124,7 @@ def run():
                   document.querySelector('.stage-head .btn.primary').click();return true;
                 })()''')
                 for _ in range(200):
-                    if json.loads(cars.read_text(encoding='utf-8'))['records']['0:1'].get('rewardItems') == []:
+                    if saved_records(cars)['0:1'].get('rewardItems') == []:
                         break
                     time.sleep(.1)
                 else:
@@ -156,12 +132,7 @@ def run():
                       status:document.querySelector('#status')?.title,rows:document.querySelectorAll('.stage-body .ritem').length,
                       frame:document.querySelector('#garage-layer iframe')?.contentWindow?.Garage?.info()?.target})''')
                     raise AssertionError(f'清空奖励未保存：{detail}')
-                cdp.close()
                 return {'saved': record['rewardItems'], 'restored': restored['items'], 'cleared': []}
-            finally:
-                browser.terminate()
-                browser.wait(timeout=10)
-                server.shutdown()
 
 
 if __name__ == '__main__':

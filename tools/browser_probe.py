@@ -12,7 +12,7 @@ from http.server import SimpleHTTPRequestHandler
 from urllib.parse import urlsplit
 
 from html5_game_mcp import CDP
-from serve import PreviewServer
+from serve import MODULE_SAVE_LOCK, PreviewServer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -44,43 +44,152 @@ def wait_for_lab(cdp, name, timeout=45):
     raise AssertionError((name, '页面加载超时', state))
 
 
-def page_target(folder):
-    """浏览器写入调试端口时页面可能尚未建立，等实际页面出现再返回。"""
-    active = pathlib.Path(folder) / 'DevToolsActivePort'
-    for _ in range(120):
-        try:
-            port = int(active.read_text().splitlines()[0])
-            with contextlib.closing(http.client.HTTPConnection('127.0.0.1', port, timeout=3)) as client:
-                client.request('GET', '/json/list')
-                pages = json.load(client.getresponse())
-            for page in pages:
-                if page['type'] == 'page':
-                    return page['webSocketDebuggerUrl']
-        except (OSError, IndexError, ValueError, http.client.HTTPException):
-            pass
-        time.sleep(0.1)
-    raise AssertionError('隔离浏览器未启动')
+def saved_records(file):
+    """读取工作台的临时写入结果时沿用服务端互斥锁，避免在文件原子替换时抢读。"""
+    with MODULE_SAVE_LOCK:
+        return json.loads(file.read_text(encoding='utf-8'))['records']
 
 
 @contextlib.contextmanager
-def browser():
-    """仅操作本次启动的 Chrome，静音来自这个临时进程，离线音频仍可读取采样。"""
+def _on_exit(cleanup):
+    """单独的清理失败必须报错。若测试已经失败，则把清理失败附在首个异常上。"""
+    try:
+        yield
+    except BaseException as original:
+        try:
+            cleanup()
+        except Exception as secondary:
+            if hasattr(original, 'add_note'):
+                original.add_note(f'收尾同时失败 {secondary!r}')
+            else:
+                raise original from secondary
+        raise
+    else:
+        cleanup()
+
+
+def _remove_profile(profile):
+    """等待退出中的临时缓存释放文件句柄。持续拒绝访问时保留错误和路径。"""
+    for delay in (0.05, 0.15, 0.4, 1):
+        try:
+            profile.cleanup()
+            return
+        except PermissionError:
+            time.sleep(delay)
+    profile.cleanup()
+
+
+def _targets(port, path):
+    """使用本次 Chrome 给出的 IPv4 回环端口，避免将调试请求发给系统代理。"""
+    with contextlib.closing(http.client.HTTPConnection('127.0.0.1', port, timeout=2)) as client:
+        client.request('GET', path)
+        response = client.getresponse()
+        if response.status != 200:
+            raise http.client.HTTPException(f'{path} 返回 {response.status}')
+        return json.load(response)
+
+
+def page_target(folder, process, url):
+    """双重核对档案的浏览器标识与启动页，不能误连恰好重用了同一个端口的页面。"""
+    active = pathlib.Path(folder) / 'DevToolsActivePort'
+    deadline = time.monotonic() + 18
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f'隔离 Chrome 意外退出 {process.returncode}')
+        try:
+            # Windows 刚建好文件时可能仍被独占，或尚未写完第二行。
+            lines = active.read_text().splitlines()
+            port = int(lines[0])
+            endpoint = f'ws://127.0.0.1:{port}'
+            identity = lines[1]
+            if not identity.startswith('/devtools/browser/'):
+                raise ValueError('调试标识不完整')
+            info = _targets(port, '/json/version')
+            if info.get('webSocketDebuggerUrl') != endpoint + identity:
+                raise RuntimeError('调试端口与临时浏览器身份不一致')
+            for page in _targets(port, '/json/list'):
+                if page.get('type') != 'page' or page.get('url') != url:
+                    continue
+                target = page.get('webSocketDebuggerUrl', '')
+                if not target.startswith(endpoint + '/devtools/page/'):
+                    raise RuntimeError('目标页不在本次调试端口')
+                return target
+        except (OSError, IndexError, ValueError, http.client.HTTPException):
+            pass
+        time.sleep(0.1)
+    raise AssertionError(f'未找到本次隔离浏览器的页面 {url}')
+
+
+def _stop_browser(process, client):
+    """先让 Chrome 刷完缓存并自行释放文件，失联时只终止本次 Popen 持有的进程。"""
+    def reap():
+        if client is not None:
+            try:
+                process.wait(timeout=8)
+                return
+            except subprocess.TimeoutExpired:
+                pass
+        if process.poll() is None:
+            process.terminate()
+        process.wait(timeout=30)
+
+    if client is None:
+        reap()
+        return
+
+    # 即使握手收到未知格式或测试被中断，也要先回收本次句柄，再释放连接。保留首个异常。
+    with _on_exit(client.close), _on_exit(reap):
+        if process.poll() is not None:
+            return
+        try:
+            client.sock.settimeout(3)
+            client.call('Browser.close')
+        except (OSError, RuntimeError, ValueError):
+            # Chrome 可能在关闭响应或 JSON 帧发完前先断开，以实际退出状态为准。
+            pass
+
+
+@contextlib.contextmanager
+def browser(url='about:blank', *, hide_scrollbars=True, software=False, window_size=None):
+    """仅操作本次启动的临时静音 Chrome。对需要精确目标的页面直接传入启动地址。"""
     chrome = shutil.which('chrome') or shutil.which('google-chrome') or shutil.which('chromium')
     chrome = chrome or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='sa-probe-', ignore_cleanup_errors=True) as folder:
-        process = subprocess.Popen([
-            chrome, '--headless=new', '--hide-scrollbars', '--mute-audio', '--no-first-run',
-            '--no-default-browser-check', '--disable-background-networking', '--remote-debugging-port=0',
-            '--user-data-dir=' + folder, 'about:blank',
-        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            with contextlib.closing(CDP(page_target(folder))) as client:
-                # 冷启动并行拉取全部场景时，导航本身也可能先于页面探针超时。
-                client.sock.settimeout(50)
-                yield client
-        finally:
-            process.terminate()
-            process.wait(timeout=10)
+    flags = ['--headless=new', '--mute-audio', '--no-first-run', '--no-default-browser-check',
+             '--disable-background-networking', '--remote-debugging-port=0']
+    if hide_scrollbars:
+        flags.append('--hide-scrollbars')
+    if software:
+        flags.extend(['--disable-gpu', '--disable-dev-shm-usage'])
+    if window_size:
+        width, height = window_size
+        flags.append(f'--window-size={width},{height}')
+    profile = tempfile.TemporaryDirectory(prefix='sa-probe-')
+    with _on_exit(lambda: _remove_profile(profile)):
+        process = subprocess.Popen([chrome, *flags, '--user-data-dir=' + profile.name, url],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        client = None
+        with _on_exit(lambda: _stop_browser(process, client)):
+            client = CDP(page_target(profile.name, process, url))
+            client.sock.settimeout(50)
+            yield client
+
+
+@contextlib.contextmanager
+def preview_server(handler, *, wait_for_writes=False):
+    """无论浏览器在启动、断言或退出阶段失败，先让服务循环结束，再关闭监听套接字。"""
+    with PreviewServer(('127.0.0.1', 0), handler) as server:
+        # 工作台会在外层退出时撤下临时文件重定向。必须先等其处理线程全部离场。
+        if wait_for_writes:
+            server.daemon_threads = False
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
+
+        def stop():
+            server.shutdown()
+            thread.join()
+
+        thread.start()
+        with _on_exit(stop):
+            yield server
 
 
 @contextlib.contextmanager
@@ -103,10 +212,5 @@ def laboratory(root=ROOT):
         def log_message(self, *args):
             pass
 
-    with PreviewServer(('127.0.0.1', 0), Assets) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            with browser() as client:
-                yield client, f'http://127.0.0.1:{server.server_port}'
-        finally:
-            server.shutdown()
+    with preview_server(Assets) as server, browser() as client:
+        yield client, f'http://127.0.0.1:{server.server_port}'

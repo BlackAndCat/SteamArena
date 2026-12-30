@@ -1,17 +1,12 @@
 """用 python tools/terrain-viewport-check.py 检查主画布与竖屏特写的真实指针和同种子弹着。"""
 import json
 import pathlib
-import shutil
-import subprocess
 import sys
-import tempfile
-import threading
 import time
-import urllib.request
 
 sys.dont_write_bytecode = True
-from html5_game_mcp import CDP
-from serve import NoCache, PreviewServer
+from browser_probe import browser, preview_server
+from serve import NoCache
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -194,43 +189,11 @@ def check(cdp):
 
 def run(checker=check):
     """随机端口与临时档案只属于本轮 Chrome，结束后关闭自己的进程。"""
-    chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='terrain-view-', ignore_cleanup_errors=True) as profile, \
-            PreviewServer(('127.0.0.1', 0), Static) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        # 直接启动试驾页，避免从空白页跳转时浏览器替换调试目标，导致旧连接等不到响应。
+    with preview_server(Static) as server:
+        # 从空页跳转可能替换调试目标，直接等到本次试驾页才接管。
         url = f'http://127.0.0.1:{server.server_port}/?feel=1&terrain=foundry&warAudio=0'
-        browser = subprocess.Popen([chrome, '--headless=new', '--mute-audio', '--no-first-run',
-            '--no-default-browser-check', '--remote-debugging-port=0', f'--user-data-dir={profile}', url],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            port_file = pathlib.Path(profile) / 'DevToolsActivePort'
-            for _ in range(80):
-                time.sleep(.1)
-                # Windows 下 Chrome 刚建文件时仍可能独占写入。等它写完端口和调试地址，
-                # 继续使用同一个临时档案及原有启动时限，不能误连其他浏览器。
-                try:
-                    lines = port_file.read_text().splitlines()
-                except (FileNotFoundError, PermissionError):
-                    continue
-                if len(lines) < 2:
-                    continue
-                port = int(lines[0])
-                with urllib.request.urlopen(f'http://127.0.0.1:{port}/json/list', timeout=3) as response:
-                    page = next((p for p in json.load(response) if p['type'] == 'page' and p['url'] == url), None)
-                if page:
-                    break
-            else:
-                raise AssertionError('未找到本次隔离浏览器的试驾页')
-            cdp = CDP(page['webSocketDebuggerUrl'])
-            try:
-                checker(cdp)
-            finally:
-                cdp.close()
-        finally:
-            browser.terminate()
-            browser.wait(timeout=10)
-            server.shutdown()
+        with browser(url, hide_scrollbars=False) as cdp:
+            checker(cdp)
 
 
 if __name__ == '__main__':

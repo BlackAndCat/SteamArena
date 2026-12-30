@@ -2,17 +2,12 @@
 import http.server
 import json
 import pathlib
-import shutil
-import subprocess
 import sys
-import tempfile
 import threading
 import time
-import urllib.request
 
 sys.dont_write_bytecode = True
-from html5_game_mcp import CDP
-from serve import PreviewServer
+from browser_probe import browser, preview_server
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -81,26 +76,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 def run():
     """验证默认继承、编排、切换草稿、快捷保存、刷新及失败保留。"""
-    chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='yard-chat-editor-', ignore_cleanup_errors=True) as profile:
-        server = PreviewServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        debug_port = 19000 + (server.server_port % 20000)
-        browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',
-            f'--remote-debugging-port={debug_port}', '--remote-allow-origins=*',
-            f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(60):
-                try:
-                    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug_port}/json', timeout=1))
-                    page = next(item for item in pages if item.get('type') == 'page')
-                    break
-                except Exception:
-                    time.sleep(.1)
-            else:
-                raise RuntimeError('隔离 Chrome 启动失败')
-            cdp = CDP(page['webSocketDebuggerUrl'])
+    with preview_server(Handler) as server:
+        url = f'http://127.0.0.1:{server.server_port}/tools/yard-chat-editor.html?scope=stage:0:0'
+        with browser(url, hide_scrollbars=False, software=True) as cdp:
             cdp.sock.settimeout(45)
 
             def evaluate(expression):
@@ -117,15 +95,6 @@ def run():
                 detail = evaluate("JSON.stringify({url:location.href,ready:document.readyState,notice:document.querySelector('#notice')?.textContent,scope:document.querySelector('#scope')?.value})")
                 raise AssertionError(f'等待失败：{expression}；页面状态：{detail}')
 
-            url = f'http://127.0.0.1:{server.server_port}/tools/yard-chat-editor.html?scope=stage:0:0'
-            try:
-                cdp.call('Page.navigate', {'url': url})
-            except (TimeoutError, ConnectionResetError):
-                # 首次导航可能重置 CDP 连接，页面仍会加载，重新连接当前页。
-                time.sleep(1)
-                pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug_port}/json', timeout=3))
-                page = next(item for item in pages if item.get('type') == 'page')
-                cdp = CDP(page['webSocketDebuggerUrl'])
             until("document.querySelector('#notice')?.textContent.includes('Ctrl+S')")
             assert evaluate("document.querySelector('#scope').value==='stage:0:0'"), '初始关卡未定位'
             assert evaluate("document.querySelector('#source').textContent.includes('内置默认')"), '默认聊天继承未显示'
@@ -242,10 +211,6 @@ def run():
                 assert evaluate("document.querySelector('#modal .panel-body').textContent") == local_line, '点击人物未读取编辑原文'
                 assert not evaluate("!!document.querySelector('#modal .panel-body img')"), '点击对话被当作 HTML 执行'
             print('院子聊天工作台：三人物点击对话、空值、多范围闲谈、延迟保存竞态、刷新、继承、失败重试及跨页真实点击通过')
-        finally:
-            browser.terminate()
-            browser.wait(timeout=10)
-            server.shutdown()
 
 
 if __name__ == '__main__':

@@ -1,17 +1,12 @@
 """在隔离配置和浏览器中验证新版工作台的关卡名、车名保存与游戏显示。"""
 import json
 import pathlib
-import shutil
-import socket
-import subprocess
 import tempfile
-import threading
 import time
-import urllib.request
 from unittest.mock import patch
 
 import serve
-from html5_game_mcp import CDP
+from browser_probe import browser, preview_server, saved_records
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -61,31 +56,12 @@ def wait(cdp, expression):
 
 
 def run():
-    chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='stage-name-', ignore_cleanup_errors=True) as directory:
+    with tempfile.TemporaryDirectory(prefix='stage-name-') as directory:
         cars = pathlib.Path(directory, 'stage-cars.json')
         cars.write_bytes((ROOT / 'config/stage-cars.json').read_bytes())
         with patch.object(serve, 'STAGE_CARS_FILE', str(cars)):
-            server = serve.PreviewServer(('127.0.0.1', 0), IsolatedHandler)
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            with socket.socket() as sock:
-                sock.bind(('127.0.0.1', 0))
-                debug = sock.getsockname()[1]
-            browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',
-                '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
-                '--remote-allow-origins=*', f'--remote-debugging-port={debug}',
-                f'--user-data-dir={directory}/chrome'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            try:
-                for _ in range(120):
-                    try:
-                        pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug}/json', timeout=1))
-                        page = next(item for item in pages if item.get('type') == 'page')
-                        break
-                    except Exception:
-                        time.sleep(.1)
-                else:
-                    raise AssertionError('隔离 Chrome 启动失败')
-                cdp = CDP(page['webSocketDebuggerUrl'])
+            with preview_server(IsolatedHandler, wait_for_writes=True) as server, \
+                    browser(hide_scrollbars=False, software=True) as cdp:
                 cdp.sock.settimeout(45)
                 base = f'http://127.0.0.1:{server.server_port}'
                 cdp.call('Page.navigate', {'url': base + '/tools/console.html#/stage/0,1/text'})
@@ -100,7 +76,7 @@ def run():
                   document.querySelector('.stage-head button[title^="保存全部"]')?.click();
                 })()''')
                 wait(cdp, 'document.querySelector("#status")?.dataset.state === "clean"')
-                saved = json.loads(cars.read_text(encoding='utf-8'))['records']['0:1']
+                saved = saved_records(cars)['0:1']
                 assert (saved['name'], saved['vehicleName']) == ('测试关卡名', '测试车辆名'), saved
                 # 旧浏览器快照必须不能覆盖已经写入正式配置的记录。
                 evaluate(cdp, '''localStorage.setItem('steam_arena_stage_cars_local_v1',
@@ -118,12 +94,7 @@ def run():
                 })()''')
                 assert result == {'name': '测试关卡名', 'vehicleName': '测试车辆名',
                                   'entryVehicle': '测试车辆名', 'title': challenge, 'poster': challenge}, result
-                cdp.close()
                 return result
-            finally:
-                browser.terminate()
-                browser.wait(timeout=10)
-                server.shutdown()
 
 
 if __name__ == '__main__':

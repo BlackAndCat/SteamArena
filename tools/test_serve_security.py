@@ -48,6 +48,7 @@ class WriteSecurityTests(unittest.TestCase):
         self.rules_original = self.rules_file.read_bytes()
 
         module = self.module
+        parsed = self.parsed = threading.Event()
 
         class TestHandler(module.NoCache):
             """仅在测试中模拟非回环客户端地址。"""
@@ -56,6 +57,18 @@ class WriteSecurityTests(unittest.TestCase):
                 if self.headers.get('X-Test-Foreign-Client') == '1':
                     self.client_address = ('192.0.2.1', self.client_address[1])
                 super().do_POST()
+
+            def _request_json(self):
+                parsed.set()
+                return super()._request_json()
+
+            def _json(self, status, data):
+                super()._json(status, data)
+                if self.command == 'POST' and status in (403, 404) and not parsed.is_set():
+                    # 正式接口先拒绝，不解析正文。仅在测试服务发送完拒绝响应后收完在途字节，
+                    # 防止 Windows 因套接字仍有未读数据而复位连接，掩盖本应核验的 HTTP 状态。
+                    self.connection.settimeout(3)
+                    self.rfile.read(int(self.headers['Content-Length']))
 
             def log_message(self, format, *args):
                 pass
@@ -111,6 +124,7 @@ class WriteSecurityTests(unittest.TestCase):
             for headers in rejected_headers:
                 with self.subTest(endpoint=endpoint, headers=headers):
                     self.assertEqual(self.post(endpoint, payload, headers), 403)
+                    self.assertFalse(self.parsed.is_set(), '拒绝前不应解析请求正文')
                     self.assertEqual(self.text_file.read_bytes(), self.text_original)
                     self.assertEqual(self.stage_file.read_bytes(), self.stage_original)
                     self.assertEqual(self.content_file.read_bytes(), self.content_original)
@@ -132,6 +146,7 @@ class WriteSecurityTests(unittest.TestCase):
         payload = {'workbenchVersion': 1, 'target': {'kind': 'stage', 'id': '0:1'},
                    'record': {'id': '0:1', 'source': 'manual', 'cells': [], 'name': '新关名'}}
         self.assertEqual(self.post('/__stage-cars/save', payload, {'Origin': origin}), 200)
+        self.assertTrue(self.parsed.is_set(), '正常请求应进入正文解析')
         saved = json.loads(self.stage_file.read_text(encoding='utf-8'))
         self.assertEqual(saved['records']['0:1']['name'], '新关名')
         self.assertEqual(saved['records']['0:0'], before['records']['0:0'])

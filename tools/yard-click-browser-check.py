@@ -1,18 +1,11 @@
 """在隔离 Chrome 中用真实指针检查院子人物对话框与遮挡。"""
 import http.server
-import json
 import pathlib
-import shutil
-import subprocess
 import sys
-import tempfile
-import threading
 import time
-import urllib.request
 
 sys.dont_write_bytecode = True
-from html5_game_mcp import CDP
-from serve import PreviewServer
+from browser_probe import browser, preview_server
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -36,34 +29,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 def run():
     """检查室外和室内各人物点击、关闭重开、编辑后的即时文本与 HTML 安全性。"""
     baseline = '--baseline' in sys.argv
-    chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-    with tempfile.TemporaryDirectory(prefix='yard-click-', ignore_cleanup_errors=True) as profile:
-        server = PreviewServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        port = 19000 + server.server_port % 20000
-        browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu', '--window-size=1600,900',
-            f'--remote-debugging-port={port}', '--remote-allow-origins=*',
-            f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(60):
-                try:
-                    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json', timeout=1))
-                    page = next(item for item in pages if item.get('type') == 'page')
-                    break
-                except Exception:
-                    time.sleep(.1)
-            else:
-                raise RuntimeError('隔离 Chrome 启动失败')
-            cdp = CDP(page['webSocketDebuggerUrl'])
+    with preview_server(Handler) as server:
+        url = f'http://127.0.0.1:{server.server_port}/'
+        with browser(url, hide_scrollbars=False, software=True, window_size=(1600, 900)) as cdp:
             cdp.sock.settimeout(45)
-            try:
-                cdp.call('Page.navigate', {'url': f'http://127.0.0.1:{server.server_port}/'})
-            except (TimeoutError, ConnectionResetError):
-                time.sleep(1)
-                pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json', timeout=3))
-                page = next(item for item in pages if item.get('type') == 'page')
-                cdp = CDP(page['webSocketDebuggerUrl'])
 
             def evaluate(expression):
                 result = cdp.call('Runtime.evaluate', {'expression': expression, 'returnByValue': True})
@@ -123,10 +92,6 @@ def run():
             assert evaluate("document.querySelector('#modal .panel-body')?.textContent === '<img src=x onerror=alert(1)>即时台词'"), '编辑后点击未即时读取文本'
             assert evaluate("document.querySelector('#modal .panel-body img') === null"), '台词被解释成 HTML'
             print('院子点击：三人物晴天、雨天、夜里真实点击、关闭、即时编辑和 HTML 安全性通过')
-        finally:
-            browser.terminate()
-            browser.wait(timeout=10)
-            server.shutdown()
 
 
 if __name__ == '__main__':
