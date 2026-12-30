@@ -37,8 +37,16 @@ Object.assign(SA.Story, (() => {
   let flags = {};
   try { flags = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { flags = {}; }
   const seen = (k) => !!flags[k];
-  function mark(k) { flags[k] = 1; try { localStorage.setItem(KEY, JSON.stringify(flags)); } catch (e) { /* 隐私模式：只在本页记住 */ } }
-  function reset() { flags = {}; pipStoryActive = false; try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } }
+  function mark(k) {
+    flags[k] = 1;
+    if (SA.S?.previewOnly) return;
+    try { localStorage.setItem(KEY, JSON.stringify(flags)); } catch (e) { /* 隐私模式：只在本页记住 */ }
+  }
+  function reset() {
+    flags = {}; pipStoryActive = false;
+    if (SA.S?.previewOnly) return;
+    try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+  }
   // 皮普是否在车上只看当前实际装配；库存中的双人舱不改变院子人物。
   const pipInVehicle = () => !!SA.S?.d?.vehicle && !!SA.V.countIds(SA.S.d.vehicle).cockpit_pair;
   let pipStoryActive = false;

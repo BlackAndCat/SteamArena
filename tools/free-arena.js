@@ -3,6 +3,12 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
   const d = () => SA.S.d;
   // 分段场直接使用图纸代号和图纸自己的场界。特殊玩法仍需要原场的旗帜或桥面。
   const courses = ['logging', 'marsh', 'quarry', 'foundry', 'canal'];
+  // 下拉框和直达链接共用同一份目录。脚本比场地配置更早加载，等到打开配置台再取值。
+  function terrainIds(special = '') {
+    const order = SA.TERRAIN_FREE_ORDER || SA.TERRAIN_ORDER;
+    if (special) return order.filter(id => !Object.hasOwn(SA.TerrainFields, id));
+    return [...new Set([...order, ...courses])];
+  }
   // 自由赛配置台状态：保留本轮已选玩法模式、地形、对手与强度。
   const freeCfg = { specialMode: '', src: 'camp', foe: '1,1', player: '', terrain: '', mt: 0, style: '', aim: '', scene: '', bounds: '1', streetCar: null };
   const FREE_MODE_OPTS = () => [
@@ -77,7 +83,7 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
     const profile = courses.includes(terrain) || Object.hasOwn(SA.TerrainFields, terrain);
     const fieldRules = !profile && (freeCfg.player || freeCfg.src === 'rigs') ? SA.RULES.friendly : null;
     // 奇观样车按原车谱出战，只豁免车体最低装配数量。车间自车仍按正常条件检查。
-    const stats = SA.V.stats(player, { ignoreHullMin: !!freeCfg.player });
+    const stats = SA.V.stats(player, { ignoreHullMin: !!freeCfg.player, includeSkills: false });
     const start = () => {
       if (D !== d() || !v || !stats.canDeploy) return false;
       return SA.Battle.start({
@@ -204,12 +210,8 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
   function freeCustomPoster(cfg, s, contender, render) {
     const h = SA.h;
     // 特殊玩法只显示可直接转换成该玩法目标的基础场地。正式长场在普通自由赛中使用原始图纸。
-    const terrainOptions = (SA.TERRAIN_FREE_ORDER || SA.TERRAIN_ORDER)
-      .filter(k => !freeCfg.specialMode || !Object.hasOwn(SA.TerrainFields, k))
-      .map(k => [k, SA.TERRAINS[k].name]);
-    if (!freeCfg.specialMode) for (const key of courses) {
-      if (!terrainOptions.some(([id]) => id === key)) terrainOptions.push([key, SA.TERRAINS[key]?.name || key]);
-    }
+    const terrainOptions = terrainIds(freeCfg.specialMode)
+      .map(id => [id, id === 'quarry' ? SA.Terrain.quarry().name : SA.TERRAINS[id].name]);
     const sel = (opts, curVal, onChange) => h('select', {
       class: 'free-sel',
       onchange: (ev) => { onChange(ev.target.value); render(); },
@@ -285,7 +287,7 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
     if (requested && window.location?.search) {
       requested = false;
       const id = new URLSearchParams(window.location.search).get('terrain');
-      if (Object.hasOwn(SA.TerrainFields, id)) freeCfg.terrain = id;
+      if (terrainIds().includes(id)) freeCfg.terrain = id;
     }
     const custom = buildFreeCustom();
     const list = [{
@@ -302,7 +304,7 @@ if (SA.LOCAL_PREVIEW && !SA.RELEASE) SA.FreeArena = (() => {
         rating: SA.V.stats(foeV).rating, boss: !!p.boss || p.specialMode === 'castle',
         prize: 0, gifts: [],
         start: () => {
-          if (D !== d() || !SA.V.stats(player).canDeploy) return false;
+          if (D !== d() || !SA.V.stats(player, { includeSkills: false }).canDeploy) return false;
           return SA.Battle.start({
             mode: 'friendly', freeArena: true, freeKey: p.key,
             specialMode: p.specialMode || undefined,

@@ -162,8 +162,10 @@ SA.Street = (() => {
   }
 
   // 当前的街头赛邀约：玩家评分变化超过 15% 的那一档重新配对手
-  function offers(force) {
-    const st = d().street || (d().street = { offers: [] });
+  function offers(force, { preview = false } = {}) {
+    // 友谊赛只借用邀约。替换失效车辆和更新报价都在副本中进行，不改正式街头赛的名单。
+    const st = preview ? { offers: (d().street?.offers || []).map(o => o && { ...o }) }
+      : d().street || (d().street = { offers: [] });
     SA.STREET_TIERS.forEach((tier, ti) => {
       const o = st.offers[ti];
       const base = baseFor(ti);
@@ -174,7 +176,7 @@ SA.Street = (() => {
         st.offers[ti] = makeOffer(ti, st.offers.filter((x, j) => x && j !== ti).map(x => x.pilot));
       } else o.prize = prizeFor(o.rating);  // 不更换旧邀约的对手，只更新晋级后的报价。
     });
-    SA.S.save();
+    if (!preview) SA.S.save();
     return st.offers;
   }
 

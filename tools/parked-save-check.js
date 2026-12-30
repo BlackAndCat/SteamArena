@@ -114,12 +114,19 @@ function run() {
   for (const [i] of SA.OPPONENTS.entries()) assert(!SA.V.hasParkedParts(SA.S.opponent(i).vehicle));
   // 自存和分享码导入走玩家实际使用的两条路径，不依赖预置车辆。
   SA.S.Blueprints.save('封存后自存');
-  const shared = SA.S.Blueprints.importCode(SA.V.encode(SA.S.opponent(2).vehicle));
+  const shared = SA.S.Blueprints.importCode(SA.V.encode(SA.S.d.vehicle));
   const saved = SA.S.Blueprints.mine()[1];
   for (const v of [SA.S.opponent(3).vehicle, SA.V.fromLayout(saved.name, saved), shared]) {
     const stats = SA.V.stats(v);
     assert(stats.canDeploy && !stats.blocked.length && !SA.V.hasParkedParts(v), v.name);
   }
+  // 敌车专用的最低编制豁免不随分享码转移。黄铜公爵只有五节履带，不能借分享绕过八节要求。
+  const duke = SA.S.opponent(2).vehicle;
+  const imported = SA.S.Blueprints.importCode(SA.V.encode(duke));
+  assert.deepEqual(SA.V.layout(imported).b, SA.V.layout(duke).b);
+  assert.deepEqual(SA.V.layout(imported).s, SA.V.layout(duke).s);
+  assert(!SA.V.hasParkedParts(imported));
+  assert(!SA.V.stats(imported).canDeploy && SA.V.stats(imported).hullMinIssues.length);
   // 隔离设计模式继续允许工程数据，正式读取不得在设计会话里迁移。
   const isDesignMode = SA.Camp.isDesignMode;
   SA.Camp.isDesignMode = () => true;

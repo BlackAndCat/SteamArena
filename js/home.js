@@ -171,6 +171,8 @@ SA.Home = (() => {
     SA.nav('garage');
   }
   document.addEventListener('keydown', (e) => {
+    // 原生场地选择框由浏览器处理 Esc，不能让同一次按键继续收起下方黑板。
+    if (e.defaultPrevented || (e.key === 'Escape' && document.querySelector('dialog[open]'))) return;
     if (e.key === 'Escape' && SA.current === 'arena' && document.body.dataset.yard && document.querySelector('#modal').hidden && SA.Camp.has('garage')) closeBoard();
   });
 
@@ -345,7 +347,8 @@ SA.Home = (() => {
     // 提示是空的（作者清空了）就不弹空对话框
     for (const k of present) who[k].box.addEventListener('click', () => {
       const tip = SA.YardChat.clickTips()[k];
-      if (tip) SA.UI.dialog(NAME[k], tip);
+      // 人物台词已有独立键。不要让院子通用对话框的旧位置文案覆盖三个人的原文。
+      if (tip) SA.UI.dialog(NAME[k], h('span', { 'data-text-key': 'home:tip:' + k }, tip));
     });
     if (timer) clearInterval(timer);
     timer = setInterval(step, 100);

@@ -86,8 +86,23 @@ SA.go = (name) => {
   document.body.dataset.screen = name;
   SA.UI.topbar();
 };
+// 直达试车没有先前的正式页面，退出时重新走正常启动和迁移，不能直接解锁临时数据。
+SA.leavePreview = () => {
+  if (!SA.S.previewOnly) return true;
+  if (SA.S.leaveFree()) {
+    SA.Home?.refreshWallet?.();
+    SA.UI.topbar();
+    return true;
+  }
+  const url = new URL(location.href);
+  url.searchParams.delete('feel');
+  url.hash = '';
+  location.replace(url);
+  return false;
+};
 // 新档从车间组装直接进入乡野首战，旧档按原进度解锁。战后弹窗用 quiet 暂缓章节开场。
 SA.nav = (name, arg, quiet) => {
+  if (arg !== 'free' && !SA.leavePreview()) return;
   // 导航时清掉旧弹窗及其 onDismiss，避免战报/修车卡的迟到回调落到新页面。
   if (SA.UI?.hideModal) SA.UI.hideModal();
   else {
@@ -120,6 +135,15 @@ SA.nav = (name, arg, quiet) => {
   else SA.Editor.open(arg);
 };
 
+// 直达试车在读档前就确定权限。随后弹层、重试和地址栏清理都不改变本页的身份。
+const entryUrl = new URL(location.href);
+const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(entryUrl.searchParams.get('feel'));
+const audition = !SA.RELEASE && entryUrl.searchParams.get('feel') === 'queen';
+const rigs = !SA.RELEASE && entryUrl.hash === '#sandbox=rigs';
+const evolve = !SA.RELEASE && entryUrl.hash === '#sandbox=evolve';
+const free = !SA.RELEASE && SA.FreeArena && entryUrl.hash === '#sandbox=free';
+const previewOnly = !!(trial || audition || free || rigs || evolve);
+
 function showBootRecovery(err) {
   document.getElementById('sa-text-startup-hide')?.remove();
   document.getElementById('sa-boot-overlay')?.remove();
@@ -136,7 +160,8 @@ function showBootRecovery(err) {
   p.textContent = '可能是浏览器缓存了旧版本文件，或早期实验版旧存档格式不兼容。你可以先尝试清除缓存重新加载；若仍无法进入，可备份旧档后重置启动。';
   p.style.cssText = 'margin:0 0 10px;color:#d6cbb5';
   const detail = document.createElement('pre');
-  detail.textContent = String(err?.stack || err?.message || err || 'Unknown error').slice(0, 420);
+  // 解析异常可能把原存档片段带进错误信息，恢复页不展示这些数据。
+  detail.textContent = SA.S?.d ? String(err?.stack || err?.message || err || 'Unknown error').slice(0, 420) : '';
   detail.style.cssText = 'margin:0 0 14px;padding:8px 10px;background:#12161e;border:1px solid #394152;color:#f29b7e;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto';
   const row = document.createElement('div');
   row.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px';
@@ -154,18 +179,14 @@ function showBootRecovery(err) {
   resetBtn.textContent = '备份旧档并重置启动';
   resetBtn.style.cssText = 'padding:8px 14px;border:2px solid #0b0e15;background:#59261c;color:#ffe9d2;font-weight:700;cursor:pointer';
   resetBtn.onclick = () => {
-    try {
-      const old = localStorage.getItem('steam_arena_save_v3');
-      if (old) localStorage.setItem('steam_arena_save_v3_legacy_backup', old);
-      localStorage.removeItem('steam_arena_save_v3');
-      localStorage.removeItem('steam_arena_story_v1');
-      localStorage.removeItem('steam_arena_board_mode_v1');
-    } catch { /* ignore */ }
+    if (previewOnly || !SA.S?.backupAndReset()) return;
+    try { sessionStorage.setItem('steam_arena_recovered', '1'); } catch { /* 仅影响重载后的提示。 */ }
     const u = new URL(location.href);
     u.searchParams.set('_reload', String(Date.now()));
     location.replace(u.href);
   };
-  row.append(reloadBtn, resetBtn);
+  row.append(reloadBtn);
+  if (!previewOnly && SA.S) row.append(resetBtn);
   card.append(h, p, detail, row);
   box.append(card);
   document.body.append(box);
@@ -198,10 +219,6 @@ function initializeGame() {
     }
     if (SA.gameReady) SA.gameReady.then(ok => { if (ok) prepareAudio(); });
     else prepareAudio();
-    // 开发试驾不补发旧档物品、不写进度。异形车入口只选内置装配，不从网址接收载具数据。
-    const rigs = !SA.RELEASE && location.hash === '#sandbox=rigs';
-    const free = !SA.RELEASE && SA.FreeArena && location.hash === '#sandbox=free';
-    const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(new URL(location.href).searchParams.get('feel'));
     // 提前显示的标题不自行构造存档。所有进场和跳过操作都在同一个正式读档、补发流程完成后执行。
     const preview = SA.titlePreview;
     if (preview) {
@@ -212,8 +229,7 @@ function initializeGame() {
         if (!ok) return false;
         try {
           SA.PX.init();
-          SA.S.load();
-          SA.Camp.backfill();
+          SA.S.load({ backfill: true });
           // 有些作者会替换序战女王号。读档后再检查两层装配，异常仍走同一恢复入口。
           if (preview.duel && SA.S.d.opening?.phase === 'duel' && !SA.LEGLAB && SA.CampUI.openingNeedsLegs())
             openingReady = SA.gameReady;
@@ -227,21 +243,24 @@ function initializeGame() {
       if (preview.duel) preview.duelReady = preview.ready.then(ok => ok && openingReady);
     } else {
       SA.PX.init();
-      SA.S.load({ preview: !!free });
+      SA.S.load({ preview: previewOnly, backfill: !previewOnly });
     }
     // 巨炮试听页只运行固定种子的独立序战片段，不补发物品、不结算战役。
-    if (!SA.RELEASE && new URL(location.href).searchParams.get('feel') === 'queen') {
+    if (audition) {
       SA.queenPreview = SA.BattleView.queenAudition();
       return;
     }
-    if (!preview && !trial && !rigs && !free) SA.Camp.backfill();
     // 在标题与院子停留期间提前准备默认路线；列表展示不再猜测上一次出征的路线。
     queueMicrotask(() => { const id = Object.keys(SA.ROUTES || {})[0]; if (id) SA.Route?.preload(id); });
     document.querySelector('#modal').addEventListener('pointerdown', (e) => {
       if (e.target.id === 'modal') SA.UI.closeModal();
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !document.querySelector('#modal').hidden) SA.UI.closeModal();
+      // 分批载入时黑板监听可能晚于此处安装，同一次 Esc 只能关闭最上层窗口。
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('#modal').hidden) {
+        e.preventDefault();
+        SA.UI.closeModal();
+      }
     });
     if (trial) {
       // 原试驾不带地形参数时保持原样。仅接受内置样本，1 为履带、2 为四足。
@@ -254,7 +273,7 @@ function initializeGame() {
     if (rigs) { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('rigs'); return; }
     if (free) { history.replaceState(null, '', location.pathname + location.search); SA.Arena.open('free', true); return; }
     // 从进化报告页（tools/evolve.html）跳过来：直接打开试驾场，对手来源选"进化报告"
-    if (!SA.RELEASE && location.hash === '#sandbox=evolve') { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }
+    if (evolve) { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }
     // 只有新档进入序战；中途读档按上次已经保存的阶段恢复。
     SA.Story.title(() => {
       // 铁铲号领奖后尚未进过正式赛场，续玩仍从车间开始。打开赛程后不再因库存里有水罐而折返。
@@ -265,7 +284,11 @@ function initializeGame() {
     }, preview);
     // 延后读档时迁移结果也会稍晚才确定，仍按正式读档结果告知原有的备份状态。
     function reportRecovery() {
-      if (SA.S?.recoveredLegacySave) SA.UI?.toast?.('检测到早期旧版损坏存档，已备份原档并开启新档。');
+      try {
+        if (!sessionStorage.getItem('steam_arena_recovered')) return;
+        sessionStorage.removeItem('steam_arena_recovered');
+      } catch { return; }
+      SA.UI?.toast?.('检测到早期旧版损坏存档，已备份原档并开启新档。');
     }
     if (preview) preview.ready.then(ok => { if (ok) reportRecovery(); });
     else reportRecovery();

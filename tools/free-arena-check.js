@@ -32,11 +32,14 @@ SA.LOCAL_PREVIEW = true;
 register();
 const entries = SA.S.arenaEntries('free');
 assert.equal(entries.length, 11);
+SA.S.d.upgrades.driver = { dr_core: 5, emergency_vent: 5 };
 const original = JSON.stringify(SA.S.d);
 for (const entry of entries) {
   entry.start();
   const b = SA.Battle.debug.B;
   assert.equal(b.opts.freeKey, entry.key);
+  assert.equal(b.p.useUpgrades, false);
+  assert.equal(b.p.ventCharges, 1);
   assert.equal(b.ter.id, entry.terrain);
   assert.notEqual(b.opts.sandboxVehicle, SA.S.d.vehicle);
   SA.UI.refresh();
@@ -51,22 +54,33 @@ SA.UI.refresh();
 
 // 每张独立图纸都能从自车配置进入，不泄露开发代号，不再用旧短场边界截掉长坡或谷底。
 context.URLSearchParams = URLSearchParams;
-for (const id of Object.keys(SA.TerrainFields)) {
+const courses = ['logging', 'marsh', 'quarry', 'foundry', 'canal'];
+const allowed = new Set([...SA.TERRAIN_FREE_ORDER, ...courses]);
+assert.equal(allowed.size, 39);
+for (const id of allowed) {
   context.location = { search: '?terrain=' + id };
   register();
   const [custom] = SA.S.arenaEntries('free');
   assert.equal(custom.terrain, id);
-  assert.equal(custom.profile, true);
+  const long = Object.hasOwn(SA.TerrainFields, id);
+  assert.equal(custom.profile, long || courses.includes(id));
   custom.start();
   const b = SA.Battle.debug.B;
   assert.equal(b.ter.id, id);
-  assert.equal(b.ter.def.name, SA.TerrainFields[id]().name);
-  assert.notEqual(b.ter.def.name, id);
-  assert.ok(b.bounds.left < 0 && b.bounds.right > 1280);
+  if (long) {
+    assert.equal(b.ter.def.name, SA.TerrainFields[id]().name);
+    assert.notEqual(b.ter.def.name, id);
+    assert.ok(b.bounds.left < 0 && b.bounds.right > 1280);
+  }
   assert.notEqual(b.opts.sandboxVehicle, SA.S.d.vehicle);
   assert.ok(SA.Battle.retreat());
 }
 assert.equal(JSON.stringify(SA.S.d), original);
+for (const id of ['__proto__', 'ridge', 'unknown']) {
+  context.location = { search: '?terrain=' + id };
+  register();
+  assert.notEqual(SA.S.arenaEntries('free')[0].terrain, id);
+}
 
 // 旧黑板的回调不能带着上一个档的车出战。
 SA.S.load({ preview: true });

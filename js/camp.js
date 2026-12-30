@@ -123,9 +123,22 @@ SA.Camp = (() => {
     const lastElite = [...league.elite].reverse().find(eNum => eNum > prevCamp && eNum < nextCamp);
     return lastElite ?? null;
   }
+  // 冠军轮次和作者关号原样保留，章节间的突围只在赢下对应节点时签发。
+  // 旧档没有待战签就沿用原进度，不能从已过的轮次倒推关卡让玩家补打。
+  function mainGauntlet(C = c()) {
+    if (!C.nextGauntlet || C.done || C.gauntletWon?.[C.nextGauntlet]) return null;
+    const last = league.camp[crownWins(C) - 1];
+    return league.gauntlet.fields.find(f => f.mainAfter === last && f.field === C.nextGauntlet) || null;
+  }
+  // 荣誉与主线共用首胜，按场地销签。比赛失败、商业赛和重打不走这里。
+  function winGauntlet(field) {
+    const C = c();
+    (C.gauntletWon ||= {})[field] = true;
+    if (C.nextGauntlet === field) delete C.nextGauntlet;
+  }
   function available(ci, si, C = c()) {
     if (ci > 0 && !qualified(C) && !beaten(ci, si, C)) return false;
-    if (!passed(ci, si, C)) return ci === C.ch && si === C.st && !C.done;
+    if (!passed(ci, si, C)) return ci === C.ch && si === C.st && !C.done && !mainGauntlet(C);
     const n = SA.CAMPAIGN[ci].stages[si].challenge.number;
     // 荣誉赛按自身列表前序解锁（跳过已并入商业赛的 extra 编号 18/25/26/31/33），防止链式锁死；
     // 旧档通过 backfill() 设置的 openThrough 保留历史全开放，新档仍保持组内逐场揭晓。
@@ -299,6 +312,11 @@ SA.Camp = (() => {
     const merged = SA.StageCars ? SA.StageCars.merge(base, ci, si) : { ...base, source: 'original', locked: false, stageCar: null };
     if (!merged.vehicle) merged.vehicle = SA.V.fromAscii(merged.name, merged.rows, merged.sides || [], merged.mt || 1, merged.elite || [], merged.subs || []);
     merged.vehicle.lim = grid();
+    // 刚登记的设计稿只有关卡车记录，未获正式赛程编号。保存校验应读原稿，不套用晋级或首胜规则。
+    if (!challenge && isDesignMode()) {
+      merged.vehicle.isEnemy = true;
+      return { ...merged, ci, si, chapter: ch };
+    }
     // 只给指定的普通正赛签附带分段场。原地形键继续供目录、译名、旧票据和回退使用。
     const course = { 7: 'logging', 8: 'marsh', 9: 'canal' }[challenge.number];
     if (course && !merged.boss) merged.course = course;
@@ -311,6 +329,11 @@ SA.Camp = (() => {
     // 冠军路线自给应战所需的车组和基础套件。作者额外配置的同款实物不叠发。
     const kit = league.kits[challenge.number];
     if (kit) {
+      // 首胜锭与证书赠材、购买配额分账。套件只补足保底，作者配置的更多掉落照常保留。
+      if (kit.drop) {
+        merged.drop = { ...merged.drop };
+        for (const [id, n] of Object.entries(kit.drop)) merged.drop[id] = Math.max(merged.drop[id] || 0, n);
+      }
       merged.rewardItems.push(...kit.items.filter(item => !merged.rewardItems.some(x => !x.key && x.id === item.id)));
       merged.unlock.mods = [...new Set([...merged.unlock.mods, ...kit.items.map(x => x.id), ...(kit.shop || [])])];
       merged.unlock.feat = [...new Set([...merged.unlock.feat, ...(kit.feat || [])])];
@@ -558,6 +581,8 @@ SA.Camp = (() => {
       else { C.ch++; C.st = 0; }
     }
     skipOptional(C);
+    const next = league.gauntlet.fields.find(f => f.mainAfter === number);
+    if (next && !C.gauntletWon?.[next.field]) C.nextGauntlet = next.field;
     return finish();
   }
 
@@ -711,16 +736,9 @@ SA.Camp = (() => {
     if (!current?.vehicle) return check;
     const baseline = SA.StageCars.makeRecord(chapter, stageIndex, current, current.vehicle, record);
     const original = SA.StageCars.validate(baseline, chapter, stageIndex, current.vehicle);
-    // 原关卡车自身不合规时，仅允许模块清单完全不变、错误也完全相同的资料修改。
-    const layoutOf = code => {
-      if (!code) return null;
-      const vehicle = SA.V.decode(code);
-      return vehicle ? JSON.stringify(SA.V.layout(vehicle)) : null;
-    };
-    const recordLayout = layoutOf(record.code), currentLayout = JSON.stringify(SA.V.layout(current.vehicle));
-    const sameVehicle = (recordLayout && recordLayout === currentLayout)
-      || JSON.stringify(record.cells) === JSON.stringify(SA.StageCars.cellsOf(current.vehicle));
-    console.log('DEBUG_LAYOUT', { sameVehicle, sameErrors: JSON.stringify(check.errors) === JSON.stringify(original.errors), recordLayout, currentLayout });
+    // 分享码不含材料和改造，解码还会过滤悬空件。直接核对原车清单和布局，只有构筑与错误均未变才能沿用。
+    const sameVehicle = JSON.stringify(record.cells) === JSON.stringify(baseline.cells)
+      && JSON.stringify(SA.V.layout(vehicle)) === JSON.stringify(SA.V.layout(current.vehicle));
     if (!original.ok && sameVehicle && JSON.stringify(check.errors) === JSON.stringify(original.errors)) {
       return { ...check, ok: true, warnings: [...check.warnings, `沿用原关卡车已有问题：${check.errors.join('；')}`] };
     }
@@ -750,9 +768,12 @@ SA.Camp = (() => {
     return { record, stats: check.stats, warnings: check.warnings, response: response.status, filePersisted: true };
   }
 
+  let devGarage = null;
   const dev = {
+    get garageEnabled() { return !!devGarage && devGarage === SA.S.d || isDesignMode(); },
     goto(ci) {
       const C = c();
+      delete C.nextGauntlet;
       for (let i = 0; i < ci && i < SA.CAMPAIGN.length; i++) {
         for (let si = 0; si < SA.CAMPAIGN[i].stages.length; si++) applyUnlock(stage(i, si)?.unlock || SA.CAMPAIGN[i].stages[si].unlock);
         applyUnlock(SA.CAMPAIGN[i].unlock);
@@ -767,6 +788,8 @@ SA.Camp = (() => {
     },
     // 关卡删减后章节奖励发不全：全部解锁直接开放全部功能、模块、材料和满格改装台，进度停在最远位置
     unlockAll() {
+      // 预设只随本次主动解锁的存档对象生效，换档后不会由进度反推开发权限。
+      devGarage = SA.S.d;
       dev.goto(SA.CAMPAIGN.length);
       applyUnlock({ feat: Object.keys(SA.FEATURES || {}), mods: Object.keys(M).filter(id => !M[id].retired), mat: Math.max(1, (SA.MATS || []).length - 1), grid: { cols: 8, rows: 6 } }, true);
       const hulls = SA.S.hullList?.() || [];
@@ -775,9 +798,12 @@ SA.Camp = (() => {
         if (!SA.S.d.hulls.unlocked.includes(hull.id)) SA.S.d.hulls.unlocked.push(hull.id);
         if (!SA.S.d.hulls.purchased.includes(hull.id)) SA.S.d.hulls.purchased.push(hull.id);
       }
+      // 双人舱属于限购件。只给开发者补足一件，重复解锁不累积，也不放宽普通蓝图的采购校验。
+      if (!SA.S.invCount('cockpit_pair') && !SA.V.countIds(SA.S.d.vehicle).cockpit_pair) SA.S.addInv('cockpit_pair', 1, 1);
       // 开发者解锁保留 100 点，契合百点派系取舍体系验收，并直接授予五级皇家金印资格证。
       SA.S.d.upgradePoints = Math.max(100, Number(SA.S.d.upgradePoints) || 0);
       SA.S.d.upgradePointSources = [...new Set(SA.S.d.upgradePointSources || [])];
+      SA.S.checkLicenseProgress();
       for (let lv = 1; lv <= 5; lv++) SA.S.claimLicense?.(lv);
       SA.S.d.camp.qualifiers = { ...(SA.S.d.camp.qualifiers || {}), wins: league.qualifiers.length, draws: [] };
       SA.S.d.money = Math.max(999999, Number(SA.S.d.money) || 0);
@@ -796,7 +822,7 @@ SA.Camp = (() => {
     resetVehicle: () => SA.S.replaceWithStarter(),
   };
 
-  return { category, sideCategory, crownWins, qualified, beaten, available, inPasture, migrateStageIndex, migrateEvolutionReport, backfill, owns, stockMaterial, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
+  return { category, sideCategory, crownWins, mainGauntlet, winGauntlet, qualified, beaten, available, inPasture, migrateStageIndex, migrateEvolutionReport, backfill, owns, stockMaterial, reserved, eligibleSalvage, salvageOptions, has, hasMod, shopMods, maxMat, grid, chapterCount, done, chIndex, plannedStages, unfinished, frontier, pending, clampProgress, syncLim, stage, current, prepareTrialVehicle, win, giveItems, applyUnlock, unlockLines, takeIntro, claimSalvage, claimReward, salvageDialog, unlockDialog, introIfNew, matChip, isDesignMode, ...(!SA.RELEASE ? { dev } : {}) };
 })();
 // 额外挑战只在指定主线首胜后开放。玩家自行选择是否参加，支线只记录首胜。
 SA.Side = (() => {
