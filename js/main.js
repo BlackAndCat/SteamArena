@@ -265,7 +265,7 @@ function initializeGame() {
       const params = new URL(location.href).searchParams, field = params.get('terrain');
       const quad = trial[1] === '2';
       if (!trial[2] && params.get('convoy') === '1' && SA.Gauntlet.byField(field)) {
-        SA.Battle.start(SA.CampUI.convoyTrial(field, quad));
+        SA.Battle.start(SA.CampUI.convoyTrial(field, quad, params.get('steam')));
       } else if (!trial[2] && (field === 'flat' || SA.Terrain.has(field))) {
         SA.Battle.start(SA.CampUI.terrainTrial(field, quad, params.get('heavy') === '1'));
       } else {

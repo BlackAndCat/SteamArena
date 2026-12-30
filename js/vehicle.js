@@ -296,6 +296,17 @@ SA.V = (() => {
     return out.filter(([rr, cc]) => inGrid(rr, cc));
   };
 
+  // 共边按实车占格。长边触及同一部件多次，只返回一个具名锚点，不把侧挂或对角算入管路。
+  function edgeContacts(occupied, anchor) {
+    const size = fp(anchor.cell);
+    const contacts = new Set();
+    for (const [row, col] of ring(anchor.r, anchor.c, size.w, size.h)) {
+      const neighbor = occupied[row][col];
+      if (neighbor && alive(neighbor.cell)) contacts.add(neighbor);
+    }
+    return [...contacts];
+  }
+
   // 占格表：每个子格 → { cell, r, c }（盖住它的模块和锚点），没有就是 null
   function occ(v, layer = 'body') {
     const g = grid(), L = v[layer];
@@ -2257,7 +2268,7 @@ SA.V = (() => {
     create, fromAscii, fromStreetGrid, fromPreset, fromCells, showpiece,
     clone, battleCopy, repairedCopy, layout, validLayout, fromLayout, encode, decode,
     // 占格、车间操作和失去支撑后的脱落。
-    CH, fullGrid, region, inRegion, boxInRegion, occ, at, each, layerOf, maxHp, alive, countIds,
+    CH, fullGrid, region, inRegion, boxInRegion, occ, at, edgeContacts, each, layerOf, maxHp, alive, countIds,
     hasParkedParts, editorSpot, placeCheck, canPlace, canPut, place, mount, remove, move, translate,
     issues, supportedCells, supportLosses, chassisClash, chassisRow, chassisRowOf, floorRow, helmBottom,
     bipedOf, bipedParts, legMount, bipedWaist, sideHost, mountHint, endArmorSide, armorSpeedFactor,

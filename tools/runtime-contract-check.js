@@ -64,6 +64,7 @@ assert.equal(typeof modLab.ModView.create, 'function');
 assert.throws(() => execute(['js/mod-runtime.js']), /必须在/);
 
 for (const runtime of [browser, returned, direct, opening, modLab]) {
+  assert.equal(typeof runtime.SteamView.create, 'function');
   assert.equal(typeof runtime.GauntletSites.draw, 'function');
   assert.equal(typeof runtime.GauntletView.warning, 'function');
   assert.equal(typeof runtime.GauntletView.lanePose, 'function');
@@ -73,6 +74,7 @@ for (const runtime of [browser, returned, direct, opening, modLab]) {
 }
 // 序战和车库不需要突围。突围运行链只在车间装入后完整，规则载入时不向这个延后分组取值。
 assert.throws(() => execute(['js/gauntlet.js']), /必须在/);
+assert.throws(() => execute(['js/convoy.js', 'js/gauntlet.js']), /steam-circuit/);
 assert.throws(() => execute(['js/gauntlet-view.js']), /必须在/);
 const headless = loadGame().SA;
 for (const runtime of [browser, returned, direct, opening, simulated, headless, modLab]) {
@@ -80,6 +82,8 @@ for (const runtime of [browser, returned, direct, opening, simulated, headless, 
   assert.equal(typeof runtime.Convoy.steer, 'function');
   assert.equal(typeof runtime.Convoy.resolve, 'function');
   assert.equal(typeof runtime.Convoy.escort, 'function');
+  assert.equal(typeof runtime.V.edgeContacts, 'function');
+  assert.equal(typeof runtime.SteamCircuit.create, 'function');
   assert.equal(typeof runtime.Gauntlet.camera, 'function');
   assert.equal(typeof runtime.Gauntlet.protectIce, 'function');
   assert.equal(typeof runtime.Gauntlet.approach, 'function');

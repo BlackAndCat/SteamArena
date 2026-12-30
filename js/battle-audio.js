@@ -448,6 +448,8 @@ SA.BattleAudio = (() => {
     const B = o.getB, st = { sndT: {}, dist: { p: 0, e: 0 }, last: 0, on: false, dog: 0, reload: null, hot: false };
     // 同一个部件只在动作开始时响一次。表只属于当前声音实例，不写入战斗副本。
     const equipment = new WeakMap();
+    // 同一台车的两道喷口可能交错点火。阀声只标记开喷，连喷沿用已有的持续声。
+    const lastJet = new Map();
     let lastMines = new Set();
     const b = B(), campaign = !!(b?.opts?.mode === 'campaign' || b?.opts?.openingDuel);
     const cues = battleCues(b?.opts);
@@ -793,6 +795,23 @@ SA.BattleAudio = (() => {
         case 'flatten':
           // 刚裂开的钢板已有撕裂声。再次压过旧残架时才补一声更低、更慢的挤压。
           if (!d.strike && !d.loose && st.tearAt !== B().t) snd('trial.steel.tear', d.x, 0.81, 0.22, 0.75, 3520);
+          break;
+        case 'steam':
+          if (d.action === 'jet') {
+            const last = lastJet.get(d.unit) ?? -Infinity;
+            lastJet.set(d.unit, b.t);
+            if (b.t - last > 0.45) snd('mechanism.feed', d.x, 0.74, 0.18, 1.22, 5200);
+          } else if (d.action === 'shell') {
+            snd('steam.hiss', d.x, 0.45, 0.28, 1.24, 3900);
+          } else if (d.action === 'thrust') {
+            snd('mechanism.lock', d.x, 0.82, 0.2, 0.75, 3300);
+            if (!effect('power.vent', d.x, 0.78, 0.32)) snd('steam.hiss', d.x, 0.85, 0.32, 0.72);
+          } else if (d.action === 'spill') {
+            // 金属罐的破裂仍由原破坏事件发声，这里只补热炉淬水的短嘶声。
+            snd('steam.hiss', d.x, 0.34 + d.strength * 0.45, 0.28, 1.38, 5600);
+          } else if (d.action === 'flash') {
+            snd('boom.big', d.x, 0.32 + d.strength * 0.3, 0.26, 0.77, 2150);
+          }
           break;
         case 'gauntlet':
           // 远景炮口的低通爆鸣与前景落点分开。停火先收阀，重新接敌只鸣一次笛。

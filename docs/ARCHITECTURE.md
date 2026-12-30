@@ -8,7 +8,7 @@
 
 | 可继续演进 | 首选入口 | 改动时需要守住 |
 |---|---|---|
-| 零件间的过热、超压、连锁殉爆、后坐推进 | [零件](../js/modules.js)、[战斗步](../js/battle.js)、[命中反应](../js/battle-effects.js) | 用真实零件和施加来源结算，明确先后、终止条件及归因。已有直击、爆风、支撑脱落只算一次 |
+| 零件间的过热、超压、连锁殉爆、后坐推进 | [蒸汽回路](../js/steam-circuit.js)、[战斗步](../js/battle.js)、[命中反应](../js/battle-effects.js) | 用真实零件和施加来源结算，明确先后、终止条件及归因。已有直击、爆风、支撑脱落只算一次 |
 | 12 场突围的目标、危机、波次与配合 | [签位与节奏](../js/gauntlet.js)、[杂兵](../js/battle-mobs.js)、`initLongBattle`、`convoyAim` | 杂兵增援从画外进场，精英车须在可承重空地部署。保留前后夹击、五秒喘息和补给。兵力、弹量、车数和机关一起压测 |
 | 僚机与多车协同 | `allies`、`enemies`、`unitId`、`setWingMode` 及 [突围画面](../js/gauntlet-view.js) | 每车有自己的朝向、驾驶席、武器组与接地。阵营只决定敌我，不能拿主车替其他车算受击、渲染或结算 |
 | 转身与纵深 | `requestTurn`、`stepTurn`、[转身投影](../js/turn-view.js)、[车壳与碎片](../js/battle-depth.js) | 转身只在固定步中点换一次朝向。射界、支撑、碰撞和在途炮弹分别验证。绘制角度与 Z 轴景深不参与命中 |
@@ -88,6 +88,18 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 | 驾驶和火力 | 自动炮按瞄点、炮口和实际散布避开待过的冰桥。超载、手动射击、敌弹和地雷仍会破冰。全电脑驾驶遇到后方失驱守将且连续 3.6 秒无法造成伤害时，可按原耗时回头。玩家自动开火不接管驾驶，掉头由玩家决定 |
 | 镜头与提示 | 规则步的 `Gauntlet.camera` 保持 0.94～1.36 倍，供手动准星与增援同时读取。实际车队、近敌与后方压力决定留白。主车中心最多偏移画幅的 22%，在这段视距内优先让压轴车的炮口入镜。[突围画面](../js/gauntlet-view.js)处理固定路肩、承重投影、线路灯、边缘警戒和压轴灯雾。竖屏只放大已入镜的威胁，补给和空场不占目标 |
 
+### 蒸汽回路
+
+[正式签位](../js/gauntlet.js)给本局建立一份 `battle.circuit`。只在十二场原版突围和对应试驾中生效，主车、僚机、敌车共用规则。普通战役、教学、单挑和工坊自定义波次不接入。改装试驾从八套预设取副本，名称沿用原车，不发奖也不进蓝图库。
+
+| 构筑和入口 | 发生条件 | 结算边界 |
+|---|---|---|
+| [双喷口](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=jet)与直射炮 | 供汽、有水且够当次喷射。活炉、蓄压罐、炮头依次共边且全车储压严格过半时优先走罐。否则整车达 80℃，紧贴活炉的直射炮与喷口可走余热。弧射炮必须接罐 | 增压使火焰和蒸汽射程及衰减段延长 26%～52%，实弹炮整轮增伤 16%～32%。每次扳机只付一笔额外热量，罐路另付储压。真人车的自动保护按余水、热雾和回路预估本次实热，手动仍可越限 |
+| [反装抛射架](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=ram)与反装重炮 | 接通罐路，底盘有驱动且接地，未锁锚、蓄跳或转身。朝后安装的炮头只取推进 | 一轮付 220 kJ，4% 按整车质量、车速、炮轴和制退换算牵引，沿当前车头方向单步至多增加 56 px/s。不再乘一次滑退系数，也不重复施加抬头力矩 |
+| [高温炉与双水箱](http://localhost:5173/?feel=1&terrain=dover&convoy=1&steam=spill) | 整车达 90℃ 时击毁燃烧的锅炉或装填就绪的抛射架。水箱实破后，只有超过幸存库容的水能淋到邻炉或着火件 | 热爆在原四邻爆风上增加 28%～70%，每个实物只受这一圈一次伤害。泼水每箱至多降 14℃，可灭邻火，破裂前已达 80℃ 才额外停炉，最长一秒。脱落件不补爆、不补水。溢水不计主动用水或热循环散热 |
+
+**从占格到表现**　`V.edgeContacts` 按现有占格去重，不穿对角和侧挂。`feed` 和 `visit` 只读，瞄准不能预扣资源。`fire` 固定本轮射程和伤害，`discharge` 在击发后结账。击毁时 `destroy` 按原有装填、爆风与支撑顺序处理每个实物。`steam` 事件携带本车标识、实物中心、动作和实际数值。[画笔](../js/steam-view.js)按侧道和车身姿态投影，双箱飞溅在爆焰后绘制。[音响](../js/battle-audio.js)按事件限频，两者都不抽取规则随机数。
+
 ## 存储与平台契约
 
 当前主档和个人蓝图库是两个独立槽。`SA.Platform.storage` 在网页使用本机存储。桌面宿主可只为这两个槽提供同步镜像，其他偏好与作者资料留在本机。
@@ -153,6 +165,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 | 战斗规则与赛程 | `boss-challenge-check.js`、`challenge-playthrough-check.js`、`tools/sim.html` 的 34 关 136 局、`gauntlet-sim-check.js` 的 1008 局、`gauntlet-horde-check.js` 的 63 局。核对所有战报字段、超时、未决、非数值及同种子音画开关 |
 | 车辆和画面 | `chassis-motion-check.js`、`drive-motion-check.js`、`terrain-support-check.js`、`mobs-and-firecontrol-check.js`、`battle-visual-effects-check.js`、`battle-depth-check.js`、`turn-battle-check.js`、`turn-controls-check.py`，实车入场、反向、刹停、坡面和双节锁足，图集、试驾、`turn-lab-check.py` |
 | 突围场景与车队 | `gauntlet-terrain-check.js` 双向过坡、水位、炮源和静场。`convoy-check.js` 检查止挡、截击、换位和冰桥。`convoy-browser-check.py` 核对鼠标下令、试驾存储隔离、屏边警戒和竖屏取景 |
+| 蒸汽反应 | `steam-circuit-check.js` 检查占格、整轮付费、雾中自动停火、殉爆与失驱。`steam-circuit-browser-check.py` 走三条试驾网址并对照音画回调、逐弹轨迹和主档原串 |
 | 密集战斗 | `battle-performance-check.py` 四车 80 兵与 `gauntlet-horde-browser-check.py` 12 图五车。P90 须远低于 16.67 ms，单列冷启动、最长帧与工况 |
 | MOD 公开协议 | `mod-check.js`、`mod-media-check.js`、`mod-runtime-check.js`、`mod-mechanics-check.js`、`mod-media-browser-check.py`、`mod-lab-check.py`。外部作者只读公开材料构包，覆盖坏包、重名、越界、缺字段、资源、运行异常、异步换包及主档原串 |
 | 编辑器与服务 | 用临时副本跑 Python 服务测试与工作台浏览器专项。核对编辑、撤销、断网重试、冲突、跨页和原件保护。提交前另查 Git 暂存路径 |

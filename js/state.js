@@ -1349,7 +1349,7 @@ SA.S = (() => {
     }
 
     // 预览和车间复用同一组试验车。图纸本身不携带强化、耐久或库存，也不能写入玩家列表。
-    function testLayouts() {
+    function testFleet() {
       const back = { facing: -1, group: 2, autoDefend: true };
       const sky = { group: 3, autoDefend: true };
       const frame = [[8, 3, 'water'], [8, 5, 'boiler'], [9, 7, 'helmet'], [10, 4, 'track'], [10, 6, 'track'], [10, 8, 'track']];
@@ -1365,26 +1365,65 @@ SA.S = (() => {
         ['cannon_heavy', [...pair, [8, 8, 'cannon_heavy', { group: 1 }], [8, 1, 'mg2', back], [6, 8, 'mg2', sky],
           [6, 6, 'mortar', { group: 1 }], [5, 3, 'boiler_l'], [10, 2, 'armor_heavy'], [10, 10, 'bucket']]],
       ];
-      return rows.map(([id, rowsForCar], index) => ({
-        name: (index + 1) + ' · ' + SA.MODULES[id].name, source: 'dev',
-        layout: SA.V.layout(SA.V.fromPreset('', rowsForCar, 'royal_free_frame')),
-      }));
+      const fleet = {};
+      for (const [index, [id, rowsForCar]] of rows.entries()) {
+        fleet[id] = {
+          name: (index + 1) + ' · ' + SA.MODULES[id].name, source: 'dev',
+          layout: SA.V.layout(SA.V.fromPreset('', rowsForCar, 'royal_free_frame')),
+        };
+      }
+      return fleet;
     }
 
     // 来源只属于候选列表，不允许进入可分享的布局。
     function presets() {
       if (SA.RELEASE || !SA.dev?.garageEnabled) return [];
-      return testLayouts();
+      return Object.values(testFleet());
     }
 
     // 直达试驾只拿两辆独立副本。不得解锁车间、导入个人档或签出有奖比赛。
-    function previewConvoy(quad) {
+    function previewConvoy(quad, steam) {
       if (SA.RELEASE || !previewOnly) return null;
-      const plans = testLayouts();
+      const plans = testFleet();
       const copy = plan => SA.V.fromLayout(plan.name, plan.layout);
+      // 直接改本次生成的开发蓝图副本，既有名称、底盘和炮组沿用各自来源。真实战斗不接收这些参数。
+      if (steam === 'jet') {
+        const primary = plans.steamjet;
+        const cells = primary.layout.cells;
+        Object.assign(cells.find(item => item.part === 'cockpit_pair'), { row: 6, col: 5 });
+        cells.push({ row: 6, col: 3, part: 'boiler' }, { row: 8, col: 7, part: 'pressure_tank' });
+        return { primary: copy(primary), wingman: copy(plans.mortar), selected: 'steamjet' };
+      }
+      if (steam === 'ram') {
+        const primary = plans.cockpit_pair;
+        const cells = primary.layout.cells;
+        cells.find(item => item.part === 'water').row = 6;
+        cells.find(item => item.part === 'mg2').part = 'rocket_rack';
+        cells.push(
+          { row: 8, col: 3, part: 'pressure_tank' },
+          { row: 8, col: 4, part: 'boiler_s' },
+          { row: 10, col: 10, part: 'bucket' },
+        );
+        return { primary: copy(primary), wingman: copy(plans.bucket), selected: 'group2_rear' };
+      }
+      if (steam === 'spill') {
+        const primary = plans.mortar;
+        const cells = primary.layout.cells;
+        Object.assign(cells.find(item => item.part === 'mortar'), { row: 6, part: 'flamer' });
+        Object.assign(cells.find(item => item.part === 'helmet'), { row: 8, col: 5, part: 'cockpit_pair' });
+        cells.find(item => item.part === 'boiler').col = 6;
+        cells.find(item => item.part === 'water').part = 'boiler';
+        cells.push(
+          { row: 7, col: 8, part: 'flamer' },
+          { row: 8, col: 9, part: 'boiler_s' },
+          { row: 8, col: 8, part: 'tank_s' },
+          { row: 9, col: 8, part: 'tank_s' },
+        );
+        return { primary: copy(primary), wingman: copy(plans.steamjet), selected: 'flamer', wingMode: 'rear' };
+      }
       return {
-        primary: copy(quad ? plans[0] : plans[4]),
-        wingman: copy(quad ? plans[4] : plans[3]),
+        primary: copy(quad ? plans.quad : plans.mg2),
+        wingman: copy(quad ? plans.mg2 : plans.mortar),
       };
     }
 

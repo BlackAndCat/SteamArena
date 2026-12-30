@@ -328,8 +328,8 @@ SA.CampUI = (() => {
   }
 
   // 突围直达页复用十二场正式签位、编队和危机。只传内建车型，在隔离试驾中结算。
-  function convoyTrial(field, quad) {
-    const pair = SA.S.Blueprints.previewConvoy(quad);
+  function convoyTrial(field, quad, steam) {
+    const pair = SA.S.Blueprints.previewConvoy(quad, steam);
     if (!pair || !SA.Gauntlet.byField(field)) return null;
     const gauntlet = SA.Gauntlet.plan(field);
     const finale = gauntlet.vehicles.at(-1);
@@ -341,8 +341,9 @@ SA.CampUI = (() => {
       enemyName: finale.name,
       allies: [{ vehicle: pair.primary }, { vehicle: pair.wingman, wingman: true }],
       wingman: true,
+      wingMode: pair.wingMode,
       gauntlet,
-      trial: { vehicle: pair.primary, seed: 20261230, selected: first.id, pace: 1, terrainTest: true },
+      trial: { vehicle: pair.primary, seed: 20261230, selected: pair.selected ?? first.id, pace: 1, terrainTest: true },
     };
   }
 

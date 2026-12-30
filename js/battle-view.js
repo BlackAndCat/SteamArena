@@ -1696,6 +1696,13 @@ SA.BattleView.create = function createBattleView(api) {
         feel.pause = 0.28;
       }
     }
+    if (type === 'steam') {
+      feel.steam.emit(data, B.t);
+      if (data.action === 'thrust' && data.unit === B.p.unitId && effectsOn() && !feel.reduced) {
+        // 后喷与炮身回座共用一个方向明确的短促冲量，仪表和准星仍留在屏幕坐标。
+        jolt(data.facing * Math.min(11, data.boost * 0.28), 0, 0.16);
+      }
+    }
     if (type === 'gauntlet' && data.action === 'arrive' && effectsOn() && !feel.reduced) {
       SA.GauntletView.arrive(B, data);
     }
@@ -3288,7 +3295,14 @@ SA.BattleView.create = function createBattleView(api) {
       g.ellipse((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, (p.x1 - p.x0) / 2, (p.y1 - p.y0) / 2, 0, 0, Math.PI * 2);
       g.clip('evenodd');
     }
-    drawHeatMists(t);
+    // 共用车身姿态和侧道投影。管路随车体着色，箱体破裂的水弧留到爆焰之后再画。
+    const steamOptions = feel.steam && {
+      full: effectsOn() && !feel.reduced,
+      tier: perfTier(),
+      lane, clipSpray, groundAt, introDx, tiltOf, pivY, toWorld, VW,
+    };
+    if (feel.steam) feel.steam.draw(g, B, steamOptions);
+    else drawHeatMists(t);
     equipmentWorld(t);
     if (light?.box) g.restore();
     if (light) SA.TerrainStationArt.beamLight(g, light);
@@ -3571,6 +3585,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (steel) drawPlume(report, Math.max(0, t - report.at - report.hold));
       else drawReport(report, t - report.at);
     }
+    if (feel.steam) feel.steam.drawSpill(g, B, steamOptions);
     if (effectsOn()) feel.depth.draw(g, 'near');
     if (feel.breach && effectsOn()) drawBreach(feel.breach, impactTime(t));
     // Boss 未破盾前，在驾驶舱外围绘制发着冷金光泽的铆钉防爆护甲罩，让玩家直观读出保护状态。
@@ -7599,6 +7614,7 @@ SA.BattleView.create = function createBattleView(api) {
     feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, tail: 0, flashes: [], wrecks: [], contact: [], escapers: [], escSeq: 0, enemyProfile: null,
       flash: 0, flashCol: '#fff2cc', afterBlasts: [], scorches: [], perf: 0, perfEma: 0.0167, perfBad: 0, perfGood: 0,
       reduced: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
+    if (B.circuit) feel.steam = SA.SteamView.create();
     feel.depth = SA.BattleDepth.create({
       groundAt,
       waterAt: (x, y) => B.ter?.works?.water?.depth(x, y) || 0,

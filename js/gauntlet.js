@@ -127,6 +127,8 @@ SA.Gauntlet = (() => {
     const wave = customWaves.get(ticket);
     const row = wave && field ? { ...field, troop: wave.troop, support: wave.support } : field;
     if (!row || row.field !== b.ter.id || !ticket.vehicles.length) throw Error('突围图纸与签位不符');
+    // 仅原版签位接入实车管路。自定义波次保持 v1 工坊的战斗合同，外部字段不能替换此判断。
+    if (!customWaves.has(ticket)) b.circuit = SA.SteamCircuit.create(b, api);
     const { left, right } = b.bounds;
     const start = left + 420;
     api.place(b.p, start);

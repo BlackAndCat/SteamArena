@@ -610,7 +610,8 @@ SA.BattleMobs = (() => {
       const direction = s.facing * mount;
       const guard = mode !== 'main';
       const mechanical = mode === 'mechanical';
-      const [x, y] = api.muzzle(s, w), range = Math.min(w.m.range || 1500, mechanical ? 514 : 1800);
+      const [x, y] = api.muzzle(s, w);
+      const range = Math.min(api.alertRange(s, w) || 1500, mechanical ? 514 : 1800);
       let best, score = Infinity;
       for (const m of mobs) {
         if (m.dead || m.falling || direction * (m.x - x) < 1 || Math.abs(m.x - x) > range) continue;
