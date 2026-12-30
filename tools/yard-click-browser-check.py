@@ -21,16 +21,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     """只提供本仓库静态文件，不接入用户浏览器或存档。"""
 
     def do_GET(self):
-        if self.path.startswith('/__text/load'):
-            body = json.dumps({'version': 1, 'game': 'steam-arena', 'locale': 'zh-CN',
-                'values': {}, 'removedElements': []}).encode()
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Content-Length', str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        else:
-            super().do_GET()
+        if self.path.startswith('/audio/'):
+            return self.send_error(404)
+        super().do_GET()
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -62,6 +55,7 @@ def run():
             else:
                 raise RuntimeError('隔离 Chrome 启动失败')
             cdp = CDP(page['webSocketDebuggerUrl'])
+            cdp.sock.settimeout(45)
             try:
                 cdp.call('Page.navigate', {'url': f'http://127.0.0.1:{server.server_port}/'})
             except (TimeoutError, ConnectionResetError):
@@ -77,7 +71,7 @@ def run():
                 return result.get('result', {}).get('value')
 
             def until(expression):
-                for _ in range(80):
+                for _ in range(450):
                     if evaluate(expression):
                         return
                     time.sleep(.1)
@@ -90,10 +84,13 @@ def run():
                         'buttons': 1 if event == 'mousePressed' else 0,
                         'clickCount': 1 if event != 'mouseMoved' else 0})
 
-            until('!!window.SA?.Home && !!SA.YardChat && !!document.querySelector("#modal")')
-            evaluate("document.querySelector('.title')?.remove(); document.querySelector('#modal').hidden=true; SA.Home.open('sun')")
+            # 标题先于院子和存档加载。正式配置的三条点击提示已留空，仅在本页内存放入不同的探针值。
+            until('!!window.SA?.Home && !!SA.YardChat && !!SA.S?.d && !SA.gameReady && !!document.querySelector("#modal")')
+            evaluate("""document.querySelector('.title')?.remove(); document.querySelector('#modal').hidden=true;
+              for (const key of ['rel','tom','tim']) SA.Text.set('home:tip:'+key, key);""")
             for weather in ('sun', 'rain', 'night'):
                 evaluate(f"SA.Home.open('{weather}')")
+                until("!!document.querySelector('.home-stage')?.style.transform")
                 for index, key, name in ((0, 'rel', '远房亲戚'), (1, 'tom', '铁匠 老汤姆'), (2, 'tim', '学徒 皮普')):
                     probe = evaluate("(()=>{const e=[...document.querySelectorAll('.home-stage > .ab.px-hot')].filter(x=>!x.classList.contains('home-vane'))[" + str(index) + "];const r=e.getBoundingClientRect(),cv=e.querySelector('canvas');let x=Math.floor(r.left+r.width/2),y=Math.floor(r.top+r.height/2),pixel=null;if(cv){const a=cv.getContext('2d').getImageData(0,0,56,56).data;let best=1e9;for(let py=12;py<49;py++)for(let px=18;px<38;px++){if(a[(py*56+px)*4+3]<20)continue;const score=(px-28)**2+(py-26)**2;if(score<best){best=score;pixel=[px,py]}}if(pixel){const cr=cv.getBoundingClientRect();x=Math.floor(cr.left+(pixel[0]+.5)*cr.width/56);y=Math.floor(cr.top+(pixel[1]+.5)*cr.height/56)}}const t=document.elementFromPoint(x,y);return {x,y,pixel,hit:e===t||e.contains(t),target:t?.className,tag:t?.tagName,outer:t?.outerHTML?.slice(0,240),actor:e.className,rect:[r.left,r.top,r.width,r.height]}})()")
                     pointer(probe['x'], probe['y'])
@@ -119,6 +116,7 @@ def run():
             if baseline:
                 return
             evaluate("SA.Home.open('sun'); SA.Text.set('home:tip:tom', '<img src=x onerror=alert(1)>即时台词')")
+            until("!!document.querySelector('.home-stage')?.style.transform")
             probe = evaluate("(()=>{const r=[...document.querySelectorAll('.home-stage > .ab.px-hot')].filter(x=>!x.classList.contains('home-vane'))[1].getBoundingClientRect();return {x:Math.floor(r.left+r.width/2),y:Math.floor(r.top+r.height/2)}})()")
             pointer(probe['x'], probe['y'])
             assert evaluate("document.querySelector('#modal .panel-body')?.textContent === '<img src=x onerror=alert(1)>即时台词'"), '编辑后点击未即时读取文本'

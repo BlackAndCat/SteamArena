@@ -21,6 +21,18 @@ class IsolatedHandler(serve.NoCache):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
+    def do_POST(self):
+        # 仅开放下方已重定向到临时副本的写入接口，拒绝正式配置的其他保存入口。
+        if self.path != '/__stage-cars/save':
+            return self.send_error(403)
+        super().do_POST()
+
+    def do_GET(self):
+        # 只验收关卡信息，游戏主页也不读取或播放音频文件。
+        if self.path.startswith('/audio/'):
+            return self.send_error(404)
+        super().do_GET()
+
     def translate_path(self, path):
         if path.split('?')[0] == '/config/stage-cars.json':
             return serve.STAGE_CARS_FILE
@@ -59,7 +71,7 @@ def run():
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1', 0))
                 debug = sock.getsockname()[1]
-            browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu', '--no-sandbox',
+            browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',
                 '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
                 '--remote-allow-origins=*', f'--remote-debugging-port={debug}',
                 f'--user-data-dir={directory}/chrome'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -74,6 +86,7 @@ def run():
                 else:
                     raise AssertionError('隔离 Chrome 启动失败')
                 cdp = CDP(page['webSocketDebuggerUrl'])
+                cdp.sock.settimeout(45)
                 base = f'http://127.0.0.1:{server.server_port}'
                 cdp.call('Page.navigate', {'url': base + '/tools/console.html#/stage/0,1/text'})
                 wait(cdp, 'document.querySelectorAll(".stage-body .fgrid label.field input").length >= 3')
@@ -93,15 +106,18 @@ def run():
                 evaluate(cdp, '''localStorage.setItem('steam_arena_stage_cars_local_v1',
                   JSON.stringify({version:1,records:{'0:1':{name:'旧名',vehicleName:'旧车'}}}))''')
                 cdp.call('Page.navigate', {'url': base + '/index.html'})
-                wait(cdp, '!!window.SA?.Arena?.open && !!SA.S?.d && !!SA.StageCars')
+                wait(cdp, '!!window.SA?.Arena?.open && !!SA.S?.d && !!SA.StageCars && !SA.gameReady')
+                # 正式赛程按编排给挑战命名，原稿和车辆铭牌仍应分别取刚保存的值。
+                challenge = json.loads((ROOT / 'config/content.json').read_text(encoding='utf-8'))['CAMPAIGN'][0]['stages'][1]['challenge']['name']
                 result = evaluate(cdp, '''(()=>{
-                  SA.S.d.camp.ch=0;SA.S.d.camp.st=1;SA.Arena.open();
-                  return {name:SA.Camp.stage(0,1).name,vehicleName:SA.Camp.stage(0,1).vehicle.name,
-                    title:document.querySelector('.ch-row[data-page-key="arena:camp:0,1"] .nm')?.textContent,
-                    dossier:[...document.querySelectorAll('.ar-dossier .f')].find(n=>n.textContent.startsWith('座驾'))?.textContent};
+                  SA.S.d.camp.ch=0;SA.S.d.camp.st=1;SA.Arena.open('camp',true);
+                  const entry=SA.S.arenaEntries('camp').find(e=>e.key==='0,1');
+                  return {name:SA.StageCars.get(0,1).name,vehicleName:SA.Camp.stage(0,1).vehicle.name,
+                    entryVehicle:entry.v.name,title:document.querySelector('.ch-row.on[data-page-key="arena:camp:0,1"] .nm')?.textContent,
+                    poster:document.querySelector('.ar-poster .challenge-title')?.textContent};
                 })()''')
                 assert result == {'name': '测试关卡名', 'vehicleName': '测试车辆名',
-                                  'title': '测试关卡名', 'dossier': '座驾测试车辆名'}, result
+                                  'entryVehicle': '测试车辆名', 'title': challenge, 'poster': challenge}, result
                 cdp.close()
                 return result
             finally:

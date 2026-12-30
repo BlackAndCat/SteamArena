@@ -48,7 +48,12 @@ def wait(cdp, expression):
         except RuntimeError:
             pass
         time.sleep(.1)
-    raise AssertionError(f'页面状态超时：{expression}')
+    detail = evaluate(cdp, '''(() => {
+      const w = document.querySelector('#garage-layer iframe')?.contentWindow;
+      return {errors:[...__errors, ...(w?.__errors || [])], target:w?.Garage?.info()?.target,
+        view:document.querySelector('#view-root')?.innerText.slice(-320), toast:document.querySelector('#toast')?.textContent};
+    })()''')
+    raise AssertionError(f'页面状态超时：{expression}，{detail}')
 
 
 def run():
@@ -59,7 +64,7 @@ def run():
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             debug = sock.getsockname()[1]
-        browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu', '--no-sandbox',
+        browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',
             '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
             '--remote-allow-origins=*', f'--remote-debugging-port={debug}',
             f'--user-data-dir={directory}/chrome'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -74,6 +79,7 @@ def run():
             else:
                 raise AssertionError('隔离 Chrome 启动失败')
             cdp = CDP(page['webSocketDebuggerUrl'])
+            cdp.sock.settimeout(45)
             cdp.call('Page.enable', {})
             cdp.call('Runtime.enable', {})
             cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source':

@@ -3,7 +3,6 @@ import copy
 import http.client
 import json
 import pathlib
-import shutil
 import sys
 import tempfile
 import threading
@@ -11,7 +10,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import serve
-from evolve_service import EvolutionService
 
 
 def check():
@@ -19,15 +17,16 @@ def check():
     source = pathlib.Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory() as directory:
         root = pathlib.Path(directory)
-        for folder in ('config', 'js', 'tools'):
-            destination = root / folder
-            destination.mkdir()
-            for path in (source / folder).iterdir():
-                if path.is_file() and path.suffix in ('.js', '.json'):
-                    shutil.copyfile(path, destination / path.name)
-        content = root / 'config/content.json'
-        cars = root / 'config/stage-cars.json'
-        rules = root / 'tools/evolve-stage-rules.json'
+        content = root / 'content.json'
+        cars = root / 'stage-cars.json'
+        rules = root / 'evolve-stage-rules.json'
+        # 正式第二章已有车辆和预算。仅在临时副本还原计划空位，保留其余关卡及作者表顺序。
+        campaign = json.loads((source / 'config/content.json').read_text(encoding='utf-8'))
+        campaign['CAMPAIGN'][2]['stages'][0] = {'stageRef': '2:0', 'unfinished': True}
+        content.write_text(json.dumps(campaign), encoding='utf-8')
+        cars.write_bytes((source / 'config/stage-cars.json').read_bytes())
+        rows = json.loads((source / 'tools/evolve-stage-rules.json').read_text(encoding='utf-8'))
+        serve._write_rules(str(rules), [row for row in rows if (row['chapter'], row['stage']) != (2, 0)])
         paths = (content, cars, rules)
         snapshot = lambda: tuple(path.read_bytes() for path in paths)
         original = snapshot()
@@ -45,7 +44,10 @@ def check():
                 connection = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=10)
                 headers = {'Content-Type': 'application/json',
                            'Origin': origin or f'http://127.0.0.1:{server.server_port}'}
-                connection.request('POST', route, json.dumps(payload), headers)
+                if payload is None:
+                    connection.request('GET', route, headers=headers)
+                else:
+                    connection.request('POST', route, json.dumps(payload), headers)
                 response = connection.getresponse()
                 result = response.status, json.loads(response.read())
                 connection.close()
@@ -78,8 +80,9 @@ def check():
                 assert status == 403 and snapshot() == saved
                 # 第一章计划尾关即使没有登记车，也能独立调预算。
                 cars_data = json.loads(cars.read_text(encoding='utf-8'))
-                cars_data['records'].pop('1:6', None)
-                cars_data['targets'] = [key for key in cars_data['targets'] if key != '1:6']
+                for key in ('1:6', '2:0'):
+                    cars_data['records'].pop(key, None)
+                cars_data['targets'] = [key for key in cars_data['targets'] if key not in ('1:6', '2:0')]
                 cars.write_text(json.dumps(cars_data), encoding='utf-8')
                 old_tail = next(row['budget'] for row in before if (row['chapter'], row['stage']) == (1, 6))
                 status, _ = request({'chapter': 1, 'stage': 6, 'budget': old_tail + 1, 'expectedBudget': old_tail})
@@ -97,8 +100,9 @@ def check():
                 status, result = request(missing)
                 assert status == 409 and result['budget'] == 1200 and snapshot() == saved
                 assert cars.read_bytes() == unchanged_cars and content.read_bytes() == original[0]
-                # 新 Node 目录读取实际保存的表，预算不依赖车或完整生成规格。
-                catalog = EvolutionService(str(root)).catalog()
+                # 工作台现由本机服务直接读取预算目录，不启动已停用的生成服务。
+                status, catalog = request(None, route='/__evolve/config')
+                assert status == 200, catalog
                 budgets = {(row['chapter'], row['stage']): row['budget'] for row in catalog['budgets']}
                 assert budgets[(0, 0)] == budget + 1 and budgets[(1, 6)] == old_tail + 1 and budgets[(2, 0)] == 1200
                 first = catalog['chapters'][0]['stages'][0]

@@ -21,6 +21,12 @@ class IsolatedHandler(serve.NoCache):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
+    def do_POST(self):
+        # 仅开放下方已重定向到临时副本的写入接口，拒绝正式配置的其他保存入口。
+        if self.path != '/__stage-cars/save':
+            return self.send_error(403)
+        super().do_POST()
+
     def translate_path(self, path):
         if path.split('?')[0] == '/config/stage-cars.json':
             return serve.STAGE_CARS_FILE
@@ -63,7 +69,7 @@ def run():
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1', 0))
                 debug = sock.getsockname()[1]
-            browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu', '--no-sandbox',
+            browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',
                 '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
                 '--remote-allow-origins=*', f'--remote-debugging-port={debug}',
                 f'--user-data-dir={directory}/chrome'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -78,6 +84,7 @@ def run():
                 else:
                     raise AssertionError('隔离 Chrome 启动失败')
                 cdp = CDP(page['webSocketDebuggerUrl'])
+                cdp.sock.settimeout(45)
                 url = f'http://127.0.0.1:{server.server_port}/tools/console.html#/stage/0,1/text'
                 cdp.call('Page.navigate', {'url': url})
                 wait(cdp, '!![...document.querySelectorAll(".stage-body .fs")].find(n=>n.querySelector("h3")?.textContent==="过关奖励")')

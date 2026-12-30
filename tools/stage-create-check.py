@@ -23,7 +23,6 @@ def check():
         rules_file = pathlib.Path(directory, 'evolve-stage-rules.json')
         content_file.write_bytes((root / 'config/content.json').read_bytes())
         cars_file.write_bytes((root / 'config/stage-cars.json').read_bytes())
-        rules_file.write_bytes((root / 'tools/evolve-stage-rules.json').read_bytes())
         # 本专项需要两个计划空位；只整理临时副本，不依赖作者当前是否已完成独角兽设计。
         fixture_content = json.loads(content_file.read_text(encoding='utf-8'))
         fixture_content['CAMPAIGN'][1]['stages'] = fixture_content['CAMPAIGN'][1]['stages'][:5]
@@ -33,7 +32,12 @@ def check():
         for key in ('1:5', '1:6'):
             fixture_cars['records'].pop(key, None)
         cars_file.write_text(json.dumps(fixture_cars, ensure_ascii=False), encoding='utf-8')
-        old_rules = json.loads(rules_file.read_text(encoding='utf-8'))
+        old_rules = json.loads((root / 'tools/evolve-stage-rules.json').read_text(encoding='utf-8'))
+        # 固定旧预演的预算和附加模块，验证登记时完整沿用，避免作者后续调价改变本例的前提。
+        preview = next(row for row in old_rules if (row['chapter'], row['stage']) == (1, 5))
+        preview.update(budget=830, status='preview', addMods=['biped', 'pressure_chamber'])
+        # 与服务端逐关单行的格式不同，即使重写相同数据，后续字节断言也能发现。
+        rules_file.write_text(json.dumps(old_rules, ensure_ascii=False, indent=2), encoding='utf-8')
         files = (content_file, cars_file, rules_file)
         snapshot = lambda: tuple(path.read_bytes() for path in files)
         old = json.loads(cars_file.read_text(encoding='utf-8'))
@@ -58,7 +62,7 @@ def check():
             assert content['CAMPAIGN'][1]['stages'][5] == {'stageRef': '1:5'}
             assert cars['records']['1:5'] == record and cars['targets'].count('1:5') == 1
             assert all(cars['records'][key] == value for key, value in old['records'].items())
-            # 真实独角兽预演已有 £830 规则，新增奖励仅登记关卡，不覆盖预算或重写文件。
+            # 临时独角兽预演已有 £830 规则，新增奖励仅登记关卡，不覆盖预算或重写文件。
             rules = json.loads(rules_file.read_text(encoding='utf-8'))
             existing = next(row for row in old_rules if (row['chapter'], row['stage']) == (1, 5))
             assert existing['budget'] == 830 and existing['status'] == 'preview'

@@ -22,6 +22,12 @@ class IsolatedHandler(serve.NoCache):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
+    def do_POST(self):
+        # 仅开放下方已重定向到临时副本的写入接口，拒绝正式配置的其他保存入口。
+        if self.path not in ('/__stage-cars/save', '/__stage-cars/create'):
+            return self.send_error(403)
+        super().do_POST()
+
     def translate_path(self, path):
         file = path.split('?')[0]
         if file == '/config/content.json':
@@ -64,6 +70,15 @@ def run():
                             'rules': 'tools/evolve-stage-rules.json'}.items():
             files[key] = pathlib.Path(directory, key + '.json')
             files[key].write_bytes((ROOT / source).read_bytes())
+        # 当前战役已排满。仅在临时副本里还原本章末尾两个计划空位，原有关卡和预算不落盘修改。
+        content = json.loads(files['content'].read_text(encoding='utf-8'))
+        cars = json.loads(files['cars'].read_text(encoding='utf-8'))
+        del content['CAMPAIGN'][1]['stages'][5:7]
+        for key in ('1:5', '1:6'):
+            cars['records'].pop(key)
+            cars['targets'].remove(key)
+        files['content'].write_text(json.dumps(content, ensure_ascii=False), encoding='utf-8')
+        files['cars'].write_text(json.dumps(cars, ensure_ascii=False), encoding='utf-8')
         original = tuple(path.read_bytes() for path in files.values())
         with patch.object(serve, 'CONTENT_FILE', str(files['content'])), \
                 patch.object(serve, 'STAGE_CARS_FILE', str(files['cars'])), \
@@ -73,7 +88,7 @@ def run():
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1', 0))
                 debug = sock.getsockname()[1]
-            browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu', '--no-sandbox',
+            browser = subprocess.Popen([chrome, '--headless=new', '--disable-gpu',
                 '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
                 '--remote-allow-origins=*', f'--remote-debugging-port={debug}',
                 f'--user-data-dir={directory}/chrome'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -88,6 +103,7 @@ def run():
                 else:
                     raise AssertionError('隔离 Chrome 启动失败')
                 cdp = CDP(page['webSocketDebuggerUrl'])
+                cdp.sock.settimeout(45)
                 url = f'http://127.0.0.1:{server.server_port}/tools/console.html'
                 cdp.call('Page.navigate', {'url': url + '#/stage/1,4/build'})
                 wait(cdp, '!!document.querySelector("aside.tree .st-add[data-slot=\'1,5\']")')

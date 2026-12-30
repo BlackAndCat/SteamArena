@@ -365,11 +365,11 @@ def check(cdp):
         return clean
 
     ready()
-    # 仅替换本次空白档案内的存储接口。正式用户的档案不在这个浏览器进程中。
+    # 共用宿主从只读试驾启动。换上内存存储后显式读这份新档，再进入需要正式结算的黑板。
     js('''(()=>{const m=new Map();Storage.prototype.getItem=function(k){return m.get(k)??null};
       Storage.prototype.setItem=function(k,v){m.set(String(k),String(v))};
       Storage.prototype.removeItem=function(k){m.delete(k)};Storage.prototype.clear=function(){m.clear()};
-      SA.S.d.opening={phase:'duel'};SA.S.skipTutorial();})()''')
+      SA.S.load();SA.S.skipTutorial();})()''')
     cdp.call('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
     for width, height in VIEWPORTS:
         cdp.call('Emulation.setDeviceMetricsOverride', {

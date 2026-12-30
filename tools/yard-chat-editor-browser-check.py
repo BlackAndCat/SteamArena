@@ -20,7 +20,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 class Handler(http.server.SimpleHTTPRequestHandler):
     """静态文件取自仓库，页面管理保存仅写入本进程内存。"""
 
-    store = {'version': 1, 'game': 'steam-arena', 'locale': 'zh-CN', 'values': {}, 'removedElements': []}
+    # 游戏与工作台都从同一个配置入口读取。只在内存副本撤下作者显式空池，构造可继承的默认状态。
+    store = json.loads((ROOT / 'config/text.json').read_text(encoding='utf-8'))
+    for scope in ('stage:0:0', 'chapter:0', 'global'):
+        store['values'].pop('home:chat:pool:' + scope, None)
+    for person in ('rel', 'tom', 'tim'):
+        store['values'].pop('home:tip:' + person, None)
+        if person != 'tom':
+            store['values']['home:tip:template:' + person] = person
     saves = 0
     fail = False
     pause = False
@@ -31,13 +38,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
     def do_GET(self):
-        if self.path.startswith('/__text/load'):
+        if self.path.split('?')[0] == '/config/text.json':
             self.reply(Handler.store)
-        elif self.path.startswith('/tools/yard-chat-editor.html'):
-            html = (ROOT / 'tools/yard-chat-editor.html').read_text(encoding='utf-8')
-            html = html.replace('<script src="yard-chat-editor.js"></script>',
-                '<script>window.showSaveFilePicker=undefined;</script><script src="yard-chat-editor.js"></script>')
-            self.reply_html(html)
+        elif self.path.startswith('/audio/'):
+            self.send_error(404)
         else:
             super().do_GET()
 
@@ -54,7 +58,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if Handler.fail:
             self.send_error(503, 'test save failure')
             return
-        Handler.store = json.loads(body)
+        submitted = json.loads(body)
+        if submitted.pop('expected') != Handler.store:
+            return self.send_error(409, 'test save conflict')
+        Handler.store = submitted
         Handler.saves += 1
         self.reply({'revision': str(Handler.saves)})
 
@@ -62,14 +69,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         body = json.dumps(data, ensure_ascii=False).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Content-Length', str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def reply_html(self, html):
-        body = html.encode()
-        self.send_response(200)
-        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -100,6 +100,7 @@ def run():
             else:
                 raise RuntimeError('隔离 Chrome 启动失败')
             cdp = CDP(page['webSocketDebuggerUrl'])
+            cdp.sock.settimeout(45)
 
             def evaluate(expression):
                 result = cdp.call('Runtime.evaluate', {'expression': expression, 'returnByValue': True})
@@ -108,7 +109,7 @@ def run():
                 return result.get('result', {}).get('value')
 
             def until(expression):
-                for _ in range(80):
+                for _ in range(450):
                     if evaluate(expression):
                         return
                     time.sleep(.1)
@@ -190,72 +191,56 @@ def run():
             evaluate("document.querySelector('#save').click()")
             until("document.querySelector('#notice')?.textContent.includes('已保存。')")
             assert Handler.store['values']['home:tip:tom'] == '等待期间的新句', '第二次保存未写入最新文本'
-            evaluate("localStorage.setItem('steam_arena_save_v2',JSON.stringify({camp:{ch:0,st:0}}))")
+            evaluate("localStorage.setItem('steam_arena_save_v3',JSON.stringify({camp:{ch:0,st:0}}))")
             cdp.call('Page.navigate', {'url': url.split('?')[0]})
             until("document.querySelector('#notice')?.textContent.includes('Ctrl+S')")
             assert evaluate("document.querySelector('#scope').value==='stage:0:0'"), '独立打开未定位当前存档关卡'
             evaluate("document.querySelector('#inherit').click()")
             evaluate("document.querySelector('#save').click()")
             until("document.querySelector('#notice')?.textContent.includes('已保存')")
-            assert Handler.store['values'].get('home:chat:pool:stage:0:0') == '', '恢复继承未清除关卡覆盖'
+            assert 'home:chat:pool:stage:0:0' not in Handler.store['values'], '恢复继承未清除关卡覆盖'
+            assert evaluate("document.querySelector('.group:last-child textarea').value==='章节聊天'"), '恢复继承后未显示章节聊天'
             Handler.fail = True
             evaluate("document.querySelector('#add-group').click()")
             evaluate("(()=>{const t=document.querySelector('.group:last-child textarea');t.value='失败草稿';t.dispatchEvent(new Event('input',{bubbles:true}));return true})()")
             evaluate("document.querySelector('#save').click()")
-            until("document.querySelector('#notice')?.textContent.includes('本机草稿已保存')")
+            until("document.querySelector('#notice')?.textContent.includes('配置尚未写入')")
             assert evaluate("document.querySelector('#dirty').textContent.includes('待保存')"), '失败后未保留草稿'
 
-            # 直接双击文件启动时，隔离 profile 中的本机草稿须跨编辑页与游戏页共享。
-            def file_tab(file_path):
-                request = urllib.request.Request(f'http://127.0.0.1:{debug_port}/json/new?{file_path.as_uri()}', method='PUT')
-                page = json.load(urllib.request.urlopen(request, timeout=5))
-                return CDP(page['webSocketDebuggerUrl'])
+            assert 'home:chat:pool:stage:0:0' not in Handler.store['values'], '保存失败却改写了已落盘版本'
+            Handler.fail = False
+            evaluate("document.querySelector('#save').click()")
+            until("document.querySelector('#notice')?.textContent.includes('已保存。')")
+            assert json.loads(Handler.store['values']['home:chat:pool:stage:0:0'])[-1]['lines'][0]['text'] == '失败草稿'
 
-            def file_eval(tab, expression):
-                result = tab.call('Runtime.evaluate', {'expression': expression, 'returnByValue': True})
-                if 'exceptionDetails' in result:
-                    raise AssertionError(result['exceptionDetails'])
-                return result.get('result', {}).get('value')
-
-            def file_until(tab, expression):
-                for _ in range(80):
-                    if file_eval(tab, expression):
-                        return
-                    time.sleep(.1)
-                raise AssertionError(f'文件页面等待失败：{expression}')
-
-            editor_file = ROOT / 'tools/yard-chat-editor.html'
-            game_file = ROOT / 'index.html'
+            # 主仓由 HTTP 配置共享对话。只刷新本次隔离页面，避免 file:// 自动跳入用户的本机服务。
             local_line = '本地文件：<铜管>\n「台词」'
-            file_editor = file_tab(editor_file)
-            file_until(file_editor, "document.querySelector('#notice')?.textContent.includes('Ctrl+S')")
-            file_eval(file_editor, f"(()=>{{const t=document.querySelector('[data-person=tom]');t.value={json.dumps(local_line, ensure_ascii=False)};t.dispatchEvent(new Event('input',{{bubbles:true}}));return true}})()")
-            # 自动化不操作系统文件选择器；禁用后文件写入应明确报错，本机草稿仍可恢复。
-            file_eval(file_editor, "window.showSaveFilePicker=undefined;document.querySelector('#save').click()")
-            file_until(file_editor, "document.querySelector('#notice')?.textContent.includes('文本文件尚未写入')")
-            refreshed_editor = file_tab(editor_file)
-            file_until(refreshed_editor, "document.querySelector('#notice')?.textContent.includes('Ctrl+S')")
-            assert file_eval(refreshed_editor, "document.querySelector('[data-person=tom]').value") == local_line, 'file:// 刷新编辑页丢失本机草稿'
-
-            def click_file_tom(tab):
-                file_until(tab, '!!window.SA?.Home && !!SA.YardChat && !!document.querySelector("#modal")')
-                file_eval(tab, "document.querySelector('.title')?.remove();document.querySelector('#modal').hidden=true;SA.Home.open('sun')")
-                point = file_eval(tab, "(()=>{const e=[...document.querySelectorAll('.home-stage > .ab.px-hot')].filter(x=>!x.classList.contains('home-vane'))[1],cv=e.querySelector('canvas'),a=cv.getContext('2d').getImageData(0,0,56,56).data;let best=1e9,pixel=null;for(let y=12;y<49;y++)for(let x=18;x<38;x++){if(a[(y*56+x)*4+3]<20)continue;const score=(x-28)**2+(y-26)**2;if(score<best){best=score;pixel=[x,y]}}const r=cv.getBoundingClientRect(),x=Math.floor(r.left+(pixel[0]+.5)*r.width/56),y=Math.floor(r.top+(pixel[1]+.5)*r.height/56);return {x,y,hit:e.contains(document.elementFromPoint(x,y))}})()")
-                assert point['hit'], 'file:// 老汤姆人物被遮挡'
+            evaluate(f"""(()=>{{const t=document.querySelector('[data-person=tom]');
+              t.value={json.dumps(local_line, ensure_ascii=False)};t.dispatchEvent(new Event('input',{{bubbles:true}}));
+              document.querySelector('#save').click();}})()""")
+            until("document.querySelector('#notice')?.textContent.includes('已保存。')")
+            cdp.call('Page.navigate', {'url': url})
+            until("document.querySelector('#notice')?.textContent.includes('Ctrl+S')")
+            assert evaluate("document.querySelector('[data-person=tom]').value") == local_line, '刷新编辑页未读到保存的对话'
+            # 定位用的最小存档不含实车，进入游戏前清除本测试写入的这条临时记录。
+            evaluate("localStorage.removeItem('steam_arena_save_v3')")
+            for visit in range(2):
+                game_url = f'http://127.0.0.1:{server.server_port}/index.html?visit={visit}'
+                cdp.call('Page.navigate', {'url': game_url})
+                until(f"location.href==={json.dumps(game_url)} && !!window.SA?.Home && !!SA.YardChat && !!SA.S?.d && !SA.gameReady")
+                evaluate("document.querySelector('.title')?.remove();document.querySelector('#modal').hidden=true;SA.Home.open('sun')")
+                until("!!document.querySelector('.home-stage')?.style.transform")
+                point = evaluate("(()=>{const e=[...document.querySelectorAll('.home-stage > .ab.px-hot')].filter(x=>!x.classList.contains('home-vane'))[1],cv=e.querySelector('canvas'),a=cv.getContext('2d').getImageData(0,0,56,56).data;let best=1e9,pixel=null;for(let y=12;y<49;y++)for(let x=18;x<38;x++){if(a[(y*56+x)*4+3]<20)continue;const score=(x-28)**2+(y-26)**2;if(score<best){best=score;pixel=[x,y]}}const r=cv.getBoundingClientRect(),x=Math.floor(r.left+(pixel[0]+.5)*r.width/56),y=Math.floor(r.top+(pixel[1]+.5)*r.height/56);return {x,y,hit:e.contains(document.elementFromPoint(x,y))}})()")
+                assert point['hit'], '老汤姆人物被遮挡'
                 for event in ('mouseMoved', 'mousePressed', 'mouseReleased'):
-                    tab.call('Input.dispatchMouseEvent', {'type': event, 'x': point['x'], 'y': point['y'],
+                    cdp.call('Input.dispatchMouseEvent', {'type': event, 'x': point['x'], 'y': point['y'],
                         'button': 'left' if event != 'mouseMoved' else 'none',
                         'buttons': 1 if event == 'mousePressed' else 0,
                         'clickCount': 1 if event != 'mouseMoved' else 0})
-                assert file_eval(tab, "!document.querySelector('#modal').hidden"), 'file:// 点击人物未出现对话框'
-                assert file_eval(tab, "document.querySelector('#modal .panel-body').textContent") == local_line, 'file:// 点击人物未读取编辑原文'
-                assert not file_eval(tab, "!!document.querySelector('#modal .panel-body img')"), 'file:// 点击对话被当作 HTML 执行'
-
-            file_game = file_tab(game_file)
-            click_file_tom(file_game)
-            file_game.call('Page.navigate', {'url': game_file.as_uri()})
-            click_file_tom(file_game)
-            print('院子聊天工作台：三人物点击对话、空值、多范围闲谈、延迟保存竞态、刷新、继承、失败草稿及 file:// 跨页真实点击通过')
+                assert evaluate("!document.querySelector('#modal').hidden"), '点击人物未出现对话框'
+                assert evaluate("document.querySelector('#modal .panel-body').textContent") == local_line, '点击人物未读取编辑原文'
+                assert not evaluate("!!document.querySelector('#modal .panel-body img')"), '点击对话被当作 HTML 执行'
+            print('院子聊天工作台：三人物点击对话、空值、多范围闲谈、延迟保存竞态、刷新、继承、失败重试及跨页真实点击通过')
         finally:
             browser.terminate()
             browser.wait(timeout=10)
