@@ -650,7 +650,10 @@ for (const [mode, release] of [['friendly', false], ['tournament', false]]) {
   assert.equal(approved.length, 23); assert.equal(held.length, 16);
   assert.equal(new Set(catalog.map(t => t.id)).size, 39);
   assert.deepEqual(approved.slice().sort(), Object.keys(SA.TerrainFields).sort());
-  assert.deepEqual(held.slice().sort(), ['logging', 'quarry', 'foundry', 'canal', 'marsh', ...Object.keys(SA.TERRAINS)].sort());
+  // 普通场地目录已经包含全部新长场及四张旧扩展图。采石场仍借用丘陵名称，单列一次。
+  const ordinary = ['quarry', ...Object.keys(SA.TERRAINS)];
+  assert.deepEqual(held.slice().sort(), ordinary.filter(id => !SA.TerrainFields[id]).sort());
+  assert.deepEqual(catalog.map(t => t.id).sort(), ordinary.sort());
   function terrainRound(id, mode, extra = {}) {
     loaded.clear(); heard.length = 0; loops.clear(); SA.RELEASE = false;
     const stage = SA.Camp.stage(0, 0), count = music.length;

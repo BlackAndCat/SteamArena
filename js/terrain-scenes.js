@@ -93,6 +93,8 @@ SA.TerrainScenes = (() => {
       : key === 'lane-grass' || key === 'lane-mud' ? 'logging' : key === 'lane-marsh' ? 'marsh' : key;
     const forest = kind === 'logging', works = kind === 'foundry' || kind === 'hoist', winter = kind === 'canal', fen = kind === 'marsh';
     const cave = kind === 'karst', railway = kind === 'railway';
+    // 两条材质道分别借用林场和水泵房。只改试车道的天光和后岸，母场、接地与涉水滩沿用原色。
+    const mudLane = key === 'lane-mud', marshLane = key === 'lane-marsh';
     // 固定各场雾色和逆光方向。树形、窗户与碎石取自局部序列，绝不调用战斗随机源。
     const sky = kind === 'spur' ? mix(iron[2], P.glass[1], 0.42) : kind === 'basin' ? mix(iron[3], P.rust[3], 0.48)
       : railway ? mix(P.glass[1], iron[2], 0.47) : works ? mix(iron[2], P.rust[2], 0.2) : winter ? mix(P.glass[1], steel[3], 0.63)
@@ -100,6 +102,7 @@ SA.TerrainScenes = (() => {
     const air = kind === 'spur' ? mix(P.glass[2], P.steam[2], 0.65) : kind === 'basin' ? mix(wood[4], paper[4], 0.58)
       : kind === 'escarpment' ? mix(paper[3], P.steam[2], 0.43)
       : railway ? mix(paper[3], P.glass[2], 0.53) : works ? mix(wood[3], P.rust[3], 0.47) : winter ? mix(P.glass[2], P.steam[2], 0.66)
+      : mudLane ? mix(wood[4], paper[3], 0.42) : marshLane ? mix(P.glass[2], P.steam[2], 0.47)
       : forest ? mix(paper[3], steel[4], 0.31) : fen ? mix(wood[4], steel[4], 0.43) : wood[4];
     const deep = kind === 'spur' ? mix(iron[2], P.glass[0], 0.58)
       : railway ? mix(iron[1], P.water[0], 0.5) : works ? mix(iron[1], P.rust[1], 0.25) : winter ? mix(P.glass[0], iron[2], 0.54)
@@ -460,7 +463,17 @@ SA.TerrainScenes = (() => {
       near.line(744, 312, 625, 313, mid); near.line(744, 313, 808, 460, mid);
       near.line(628, 315, 628, 387, shade); near.line(631, 315, 631, 387, shade);
       near.oval(629, 387, 5, 6, dark);
-      bank(464, mix(leaf, air, 0.31), mix(leaf, deep, 0.59), true);
+      if (mudLane) {
+        // 林场地面留下翻起的湿泥和断续积水，窄亮边只落在远处浅洼里，不画到车道上。
+        const clay = mix(wood[1], shade, 0.46), rut = mix(wood[0], deep, 0.51);
+        bank(464, clay, rut, true);
+        for (let i = 0; i < 43; i++) {
+          const x = 72 + rnd(width - 144), y = 481 + rnd(109), w = 14 + rnd(54);
+          near.oval(x, y, w, 2 + rnd(4), mix(clay, rut, 0.64));
+          near.oval(x, y - 1, w * 0.85, 2, mix(clay, trim, 0.59));
+          near.box(x - w * 0.6, y - 2, w * 0.7, 1, mix(clay, air, 0.48));
+        }
+      } else bank(464, mix(leaf, air, 0.31), mix(leaf, deep, 0.59), true);
       // 吊杆下只剩两层待装的短垛，锯房边从右端取过料。上层的每根木头仍搁在下层两根之间。
       for (const [x, rows] of [[170, [5, 4, 2]], [540, [7, 3]], [1264, [6, 5, 4, 2, 1]], [1543, [4, 3]]]) {
         for (let row = 0; row < rows.length; row++) for (let k = 0; k < rows[row]; k++) {
@@ -750,6 +763,11 @@ SA.TerrainScenes = (() => {
         back.box(0, y, width, 130, col);
       }
       bank(376, mix(P.water[1], trim, 0.65), mix(deep, mid, 0.36), false);
+      // 沼泥道的水面接住低云，芦洲前后都留出横向碎光，远离水车的转角也能辨出水岸。
+      if (marshLane) for (let i = 0; i < 148; i++) {
+        const y = 384 + rnd(185), x = rnd(width - 64);
+        near.box(x, y, 8 + rnd(54), 1 + rnd(2), mix(trim, P.water[1], (y - 380) / 310));
+      }
       for (let j = 0; j < 84; j++) {
         const y = 377 + rnd(134);
         near.box(548 + rnd(y - 292) - (y - 292) / 2, y, 4 + rnd(38), 1 + rnd(2), far);

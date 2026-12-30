@@ -482,6 +482,9 @@ SA.BattleAudio = (() => {
       !b.opts.trial?.version && TERRAIN_AMBIENCE[b.ter.id];
     const terrainAir = terrainProfile && 'terrain.amb.' + terrainProfile[0];
     if (terrainAir) SA.Audio.prime?.(terrainAir);
+    // 杂兵只复用短音效。开场预热，不在弹着帧集中发起解码，也不改变原单挑的加载清单。
+    if (b.mobSystem) for (const name of ['crush.machine', 'crush.plate', 'hit.metal.light', 'scrap.pickup',
+      'boom', 'cannon.small', 'gun.shot', 'steam.hiss', 'mechanism.lock']) SA.Audio.prime?.(name);
     const music = scored ? SA.Audio.terrainMusic(b.ter.id)
       : campaign ? SA.Audio.campaignMusic(...campaignTrack(b.opts, o.scene)) : null;
     // 试驾没有拉杆，直接在创建时起奏。正式战斗不在徽章落地或跳过入场时补播。
@@ -545,7 +548,8 @@ SA.BattleAudio = (() => {
     const contact = steel ? 'trial.steel.' : stand ? 'trial.stand.' : yard ? 'trial.yard.' : 'trial.field.';
     // 按本车组别保留声音实例，敌方开火不会覆盖它。
     const reports = new Map();
-    // 喷口随真实击发续期，车体随接触续期。同侧同种喷流合声，敌我及两层各自独立。
+    // 喷口与击中声随各自的实车续期。压轴先退场时，夹击车的喷流不能跟着一起消失。
+    const sourceCar = d => d.unit ? (d.p ? b.allies : b.enemies).find(s => s.unitId === d.unit) : d.p ? b.p : b.e;
     const jets = new Map();
     function spray(d, hit) {
       const jet = JET[hit ? d.w : d.id];
@@ -553,8 +557,8 @@ SA.BattleAudio = (() => {
       const name = hit ? jet + '.hit' : jet;
       if (!local(name)) { SA.Audio?.prime?.(name); return false; }
       if (muted() || b.done || b.watching || b.ending) return true;
-      const side = d.p ? 'p' : 'e', key = 'bt-' + side + '-' + name;
-      jets.set(key, { side, at: b.t });
+      const side = d.unit || (d.p ? 'p' : 'e'), key = 'bt-' + side + '-' + name;
+      jets.set(key, { car: sourceCar(d), at: b.t });
       SA.Audio.loop(name, key, { x: pan(d.x), vol: d.p ? 1 : hit ? 0.8 : 0.5, lp: d.p || hit ? undefined : 3600 });
       // 若开头缺音走过旧通路，接管之后只保留新录音自己的收阀。
       if (!hit && d.id === 'flamer' && st.flames) delete st.flames[side];
@@ -723,8 +727,8 @@ SA.BattleAudio = (() => {
           if (war && d.p && d.id === b.p.sel) focusLock();
           if (spray(d, false)) break;
           if (war && d.id === 'flamer') {
-            const side = d.p ? 'p' : 'e';
-            (st.flames ||= {})[side] = b.t;
+            const side = d.unit || (d.p ? 'p' : 'e');
+            (st.flames ||= {})[side] = { car: sourceCar(d), at: b.t };
           }
           const queenShot = b.opts.openingDuel && !d.p && d.id === 'cannon_giant';
           // 缺车毁轨时回退到旧的炮声和程序耳鸣；其他试听档也不能再叠一条自带耳鸣的炮声。
@@ -786,6 +790,32 @@ SA.BattleAudio = (() => {
           // 刚裂开的钢板已有撕裂声。再次压过旧残架时才补一声更低、更慢的挤压。
           if (!d.strike && !d.loose && st.tearAt !== B().t) snd('trial.steel.tear', d.x, 0.81, 0.22, 0.75, 3520);
           break;
+        case 'gauntlet':
+          // 汽笛只由静场结束触发一次，三车同时入场也不叠三声。整场沿用同一个地形配乐句柄。
+          if (d.action === 'whistle' && !muted()) {
+            SA.Audio.steamWhistle();
+            snd('steam.hiss', d.x, 0.56, 0.2, 0.92);
+          }
+          break;
+        case 'mob': {
+          // 只报短促且可定位的动作。排枪、连爆和碾过整列步兵按同名限流，不逐兵压过主车。
+          if (d.action === 'warn' || d.action === 'lay') snd('mechanism.lock', d.x, 0.92, 0.15, 1.46);
+          if (d.action === 'cool') snd('scrap.pickup', d.x, 0.72, 0.23, 1.08);
+          if (d.action === 'fire') {
+            if (d.style === 'steamjet') snd('steam.hiss', d.x, 0.39, 0.32, 1.16);
+            else if (d.style === 'mortar' || d.style === 'sentry') snd('cannon.small', d.x, 0.45, 0.14, 1.14);
+            else if (d.style !== 'drop') snd('gun.shot', d.x, 0.44, 0.095, 1.22);
+          }
+          if (d.action === 'impact') snd('hit.metal.light', d.x, 0.38, 0.12);
+          if (d.action === 'mine' || d.action === 'death' && (d.critical || d.kind === 'barrel' || d.kind === 'flank_spider'))
+            snd('boom', d.x, d.critical ? 0.94 : 0.55, 0.125, d.critical ? 0.77 : 1.13);
+          if (d.action === 'death' || d.action === 'crash') {
+            snd('crush.machine', d.x, d.cause === 'crush' ? 0.68 : 0.45, 0.092);
+            if (d.kind === 'supply_cart') snd('steam.hiss', d.x, 0.61, 0.18, 0.78);
+            else if (d.critical || d.cause === 'crush') snd('crush.plate', d.x, 0.6, 0.16);
+          }
+          break;
+        }
         case 'terrain': {
           // 动作本身只响一次。喷汽、棘爪与最终撞击按实际机关相位分开触发。
           if (d.action === 'whistle') {
@@ -1255,14 +1285,16 @@ SA.BattleAudio = (() => {
       if (!b || !b.p || !SA.Audio) return;
       // 每 0.1 秒一束，容许一束落空。战斗中断时不补播收阀或热胀尾响。
       for (const [key, jet] of jets) {
-        const interrupted = b.done || b.watching || b.ending || b[jet.side].dead || muted();
+        const interrupted = b.done || b.watching || b.ending || jet.car.dead || muted();
         if (!interrupted && b.t - jet.at < 0.22) continue;
         SA.Audio.stop(key, !interrupted);
         jets.delete(key);
       }
+      // 只采样已经入场的实车。各自保留活塞行程、履带距离和设备上次状态，不给候场图纸发声。
+      const cars = b.gauntlet ? b.allies.concat(b.enemies) : [b.p, b.e];
       if (!b.done && !b.watching) {
         if (war) focusLock();
-        motion?.(b);
+        motion?.(b, cars);
         // 车轴成对碾过轨缝，间隔由车底枕木的移动速度换算。暂停、回放跳帧时只发当前这一拍。
         if (b.ter?.def?.train && !b.ending && !muted()) {
           const beat = Math.floor(b.t * 923 / 112);
@@ -1277,11 +1309,12 @@ SA.BattleAudio = (() => {
           }
         }
         if (st.flames && !b.ending) for (const side of Object.keys(st.flames)) {
-          if (b.t - st.flames[side] < 0.24) continue;
+          const { car, at } = st.flames[side];
+          if (b.t - at < 0.24) continue;
           delete st.flames[side];
-          if (!b[side].dead) effect('signal.extinguish', b[side].pivX, side === 'p' ? 1 : 0.55);
+          if (!car.dead) effect('signal.extinguish', car.pivX, car === b.p ? 1 : 0.55);
         }
-        for (const s of [b.p, b.e].filter(Boolean)) SA.V.each(s.v, cell => {
+        for (const s of cars) if (s && !s.dead) SA.V.each(s.v, cell => {
           if (!SA.V.alive(cell)) return;
           const q = cell.workPhase || 0;
           const active = cell.id === 'reverse_jet' ? q >= 0.35 && q <= 0.65
@@ -1317,8 +1350,11 @@ SA.BattleAudio = (() => {
         }
       }
       st.last = performance.now();
-      for (const [key, s] of [['p', b.p], ['e', b.e]]) {
+      for (const s of cars) {
+        const key = s === b.p ? 'p' : b.gauntlet ? s.unitId : 'e';
+        st.dist[key] ??= 0;
         if (yard) {
+          if (pistons) pistons[key] ??= pistonState();
           tread(b, key, s, dt);
           // 场地版的履带已单独处理，不再叠通用底盘的零散敲击。
           if (s?.chassisId === 'track') continue;
@@ -1371,7 +1407,7 @@ SA.BattleAudio = (() => {
       }
       // 使用留场的实时时钟，暂停不会推进，提前进战报也不会留下延时回调。
       if (st.winAfter > 0 && (st.winAfter -= dt / pace) <= 0) SA.Audio.play(cues.win);
-      if (crowd && !ending && (b.p.dead || b.e.dead)) return;
+      if (crowd && !ending && (b.p.dead || !b.gauntlet && b.e.dead)) return;
       // 留场保留存活车辆的怠速、观众和已有余音。胜负已定，不再触发新一轮供弹或过热提示。
       const p = ending && b.p.dead ? b.e : b.p;
       if (p.dead || b.done || muted()) { stop(); return; }
@@ -1382,7 +1418,7 @@ SA.BattleAudio = (() => {
       if (fieldAir) {
         // 地图专用底声接管通用看台循环，避免深井、水下和冰河同时响露天人群。
         if (st.bed) { SA.Audio.stop('bt-crowd'); st.bed = null; }
-        SA.Audio.loop(fieldAir, 'bt-terrain-air', { vol: terrainProfile[1] * (ending ? 0.65 : 1),
+        SA.Audio.loop(fieldAir, 'bt-terrain-air', { vol: terrainProfile[1] * (ending ? 0.65 : b.gauntlet?.quiet ? 1.18 : 1),
           lp: terrainProfile[2], rate: terrainProfile[3] });
       }
       const backdrop = !fieldAir && (local(environment) || (stand && local(bed)));
@@ -1429,7 +1465,7 @@ SA.BattleAudio = (() => {
       st.on = false;
       SA.Audio.stop('bt-slew'); SA.Audio.stop('bt-haul'); SA.Audio.stop('bt-press');
       SA.Audio.stop('bt-eng-idle'); SA.Audio.stop('bt-eng-run'); SA.Audio.stop('bt-trk-roll');
-      if (yard) { SA.Audio.stop('bt-trk-p'); SA.Audio.stop('bt-trk-e'); }
+      if (yard) for (const key of Object.keys(st.dist)) SA.Audio.stop('bt-trk-' + key);
       if (stand || st.bed) { SA.Audio.stop('bt-crowd'); st.bed = null; crowdDip = 0; reports.clear(); }
     }
     // 泄压按钮：一大股蒸汽

@@ -793,7 +793,7 @@ function posterArt() {
   SA.Coal = { pilotOf: () => ({ id: pilot }) };
   // 仅在测试沙盒开放内部画图函数，网页的竞技场接口不变。
   const code = fs.readFileSync(path.join(__dirname, '../js/arena.js'), 'utf8');
-  vm.runInContext(code.replace('return { open, render, unmount, select }', 'return { carArt, unmount }'), context);
+  vm.runInContext(code.replace('return { open, render, unmount, select', 'return { carArt, open, render, unmount, select'), context);
   const { carArt } = SA.Arena, player = SA.S.d.vehicle;
   const offer = { body: [[{ id: 'track', hp: 50, mt: 1 }]] };
   const full = carArt(offer, true);

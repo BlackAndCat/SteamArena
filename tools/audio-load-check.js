@@ -10,7 +10,7 @@ function host(native = false, starting = false, beforeAudio) {
   const timers = new Set(), network = [], decoding = [], played = [];
   let now = 0;
   // 静音也会复位战场的增益与低通包络。
-  const param = () => ({ setTargetAtTime() {}, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} });
+  const param = () => ({ setTargetAtTime() {}, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
   const node = () => ({ connect(to) { return to; }, disconnect() {}, gain: param(), frequency: param(), Q: {} });
   const test = {
     SA: { RELEASE: true }, performance: { now: () => now }, addEventListener() {},
@@ -336,6 +336,74 @@ test('喷流只点火一次，正常收尾沿用原速，静音不补收阀', as
   assert.equal(sources[1].playbackRate.value, 1);
   audio.loop(name, 'hit'); audio.settings({ mute: true }); audio.stop('hit', true);
   assert(sources.length === 3 && sources.every(src => src.stopped));
+});
+// 以音频时钟上的起止区间计数，能发现「旧声仍在淡出，名额已被重用」的重叠。
+// 一条持续环境声、普通一次声与高优先级声同时争抢，长曲另占一条通路。
+test('密集战斗共享声部，抢占不在旧声收尾前响起，结束后归还名额', async () => {
+  const sources = [];
+  const { audio, network, decoding } = host(false, false, page => {
+    page.AudioContext = class extends page.AudioContext {
+      createBufferSource() {
+        const src = super.createBufferSource();
+        src.start = at => { src.startAt = at; src.endAt = Infinity; sources.push(src); };
+        src.stop = at => { src.endAt = at; };
+        return src;
+      }
+    };
+  });
+  const name = 'trial.track.idle', loaded = audio.load([name]);
+  await tick(); network.shift().done(); await tick(); decoding.shift().done(); await loaded;
+  audio.BANK[name].limit = 64;
+  audio.loop(name, 'field');
+  for (let i = 0; i < 24; i++) {
+    audio.ctx().currentTime += 0.04;
+    audio.play(name, { priority: i < 20 ? 0 : 3 });
+  }
+  assert(sources.some(s => s.endAt < Infinity), '重要声没有替换次要声');
+  for (const { startAt } of sources) {
+    const active = sources.filter(s => s.startAt <= startAt && startAt < s.endAt);
+    assert(active.length + 1 <= 18, '含音乐在内实际并发 ' + (active.length + 1));
+  }
+  audio.stop('field');
+  for (const src of sources) src.onended();
+  audio.ctx().currentTime += 1;
+  assert(audio.play(name, { priority: 0 }));
+});
+// 音源 stop 调用会替换旧的截止时间。重复暂停既不能延长短泛音，也不能让排到未来的第二声继续响。
+test('暂停收回战场合成声和延时气浪，保留界面揭晓音并归还名额', () => {
+  const notes = [];
+  const { audio } = host(false, false, page => {
+    page.AudioContext = class extends page.AudioContext {
+      createBuffer(channels, length) { return { getChannelData: () => new Float32Array(length) }; }
+      createBufferSource() {
+        const src = super.createBufferSource();
+        src.start = at => { src.at = at; src.end = Infinity; notes.push(src); };
+        src.stop = at => { src.end = at; };
+        return src;
+      }
+      createOscillator() { return this.createBufferSource(); }
+    };
+  });
+  audio.alarmBell(); audio.railDraft(true); audio.subBoom(1, 0.4);
+  assert.equal(notes.length, 13);
+  const ends = notes.map(s => s.end);
+  audio.rewardChime();
+  assert.equal(notes.length, 17);
+  const ui = notes.slice(13).map(s => s.end);
+  audio.ctx().currentTime = 0.11;
+  audio.stopEffects();
+  const stopped = notes.slice(0, 13).map(s => s.end);
+  assert(stopped.every((t, i) => t <= Math.min(0.18, ends[i]) + 1e-8), '战场余响、风声或延时合成声未截断');
+  audio.ctx().currentTime = 0.12;
+  audio.stopEffects();
+  assert.deepEqual(notes.slice(0, 13).map(s => s.end), stopped);
+  assert.deepEqual(notes.slice(13).map(s => s.end), ui);
+  for (const src of notes) src.onended();
+  audio.ctx().currentTime = 0.2;
+  audio.steamWhistle(); audio.subBoom(1);
+  assert.equal(notes.length, 22, '上场名额或延时重击抑制串进下一场');
+  audio.stopEffects();
+  assert(notes.slice(17).every(s => s.end <= 0.271));
 });
 test('原生媒体喷射复用同一条录音，脱靶后立即释放', async () => {
   let plays = 0, stops = 0;

@@ -25,10 +25,11 @@ SA.LEGLAB = (() => {
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     // 无画面检查的假画布没有 createImageData：自建等长缓冲，画法照常走（putImageData 在那里是空操作）
     const cx2 = cv.getContext('2d'), img = cx2.createImageData(W, H) || { data: new Uint8ClampedArray(W * H * 4) }, buf = new Uint32Array(img.data.buffer);
-    const m = new Uint8Array(W * H), cuts = [];
+    // 遮罩四周各留一格恒为零的边。描边时可直接读八邻点，首列不会误读上一行末列。
+    // 真正的像素缓冲仍是原来的 W × H，坐标、裁切和输出尺寸不变。
+    const pitch = W + 2, m = new Uint8Array(pitch * (H + 2)), cuts = [];
     let s = 1, ox = 0, oy = 0, bx0 = W, by0 = H, bx1 = -1, by1 = -1;
     const PX = (u) => (u + ox) * s, PY = (u) => (u + oy) * s;
-    const has = (i, j) => i >= 0 && j >= 0 && i < W && j < H && m[j * W + i] === 1;
     const put = (i, j, c) => { if (i >= 0 && j >= 0 && i < W && j < H) buf[j * W + i] = c; };
     function area(ux0, uy0, ux1, uy1, test) {
       const i0 = Math.max(0, Math.floor(PX(ux0)) - 1), i1 = Math.min(W - 1, Math.ceil(PX(ux1)) + 1);
@@ -37,7 +38,7 @@ SA.LEGLAB = (() => {
         const uy = (j + 0.5) / s - oy;
         for (let i = i0; i <= i1; i++) {
           if (!test((i + 0.5) / s - ox, uy)) continue;
-          m[j * W + i] = 1;
+          m[(j + 1) * pitch + i + 1] = 1;
           if (i < bx0) bx0 = i; if (i > bx1) bx1 = i; if (j < by0) by0 = j; if (j > by1) by1 = j;
         }
       }
@@ -88,7 +89,8 @@ SA.LEGLAB = (() => {
             }
             if (!(t & 1)) start = i;
             else if (start < i) {
-              m.fill(1, j * W + start, j * W + i);
+              const row = (j + 1) * pitch + 1;
+              m.fill(1, row + start, row + i);
               if (start < bx0) bx0 = start; if (i > bx1) bx1 = i - 1;
               if (j < by0) by0 = j; if (j > by1) by1 = j;
             }
@@ -100,23 +102,28 @@ SA.LEGLAB = (() => {
       paint(ramp, o = {}) {
         if (bx1 < 0) return pen;
         const ol = o.outline !== false, bev = o.bevel === undefined ? 'ls' : o.bevel, bw = o.bw || 1;
-        const c = ramp.map(col);
+        const c = ramp.map(col), light = bev.includes('l'), shadow = bev.includes('s');
         const ci0 = o.clip ? Math.round(PX(o.clip[0])) : -1e9, ci1 = o.clip ? Math.round(PX(o.clip[1])) : 1e9;
         const i0 = Math.max(0, bx0 - 1, ci0), i1 = Math.min(W - 1, bx1 + 1, ci1 - 1), j0 = Math.max(0, by0 - 1), j1 = Math.min(H - 1, by1 + 1);
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-          if (!has(i, j)) {
-            if (ol && (has(i - 1, j) || has(i + 1, j) || has(i, j - 1) || has(i, j + 1) ||
-              has(i - 1, j - 1) || has(i + 1, j - 1) || has(i - 1, j + 1) || has(i + 1, j + 1))) buf[j * W + i] = c[0];
+          const p = (j + 1) * pitch + i + 1;
+          if (!m[p]) {
+            if (ol && (m[p - 1] || m[p + 1] || m[p - pitch] || m[p + pitch] ||
+              m[p - pitch - 1] || m[p - pitch + 1] || m[p + pitch - 1] || m[p + pitch + 1])) buf[j * W + i] = c[0];
             continue;
           }
           let k = 1, v = c[2];
+          // 从近到远逐圈查，越界前必先遇到空边。同一圈仍先取左上亮边，再取右下暗边。
           for (; k <= bw; k++) {
-            if (bev.includes('l') && (!has(i - k, j) || !has(i, j - k))) { v = c[3]; break; }
-            if (bev.includes('s') && (!has(i + k, j) || !has(i, j + k))) { v = c[1]; break; }
+            if (light && (!m[p - k] || !m[p - k * pitch])) { v = c[3]; break; }
+            if (shadow && (!m[p + k] || !m[p + k * pitch])) { v = c[1]; break; }
           }
           buf[j * W + i] = v;
         }
-        for (let j = by0; j <= by1; j++) m.fill(0, j * W + bx0, j * W + bx1 + 1);
+        for (let j = by0; j <= by1; j++) {
+          const row = (j + 1) * pitch + 1;
+          m.fill(0, row + bx0, row + bx1 + 1);
+        }
         bx0 = W; by0 = H; bx1 = by1 = -1;
         return pen;
       },

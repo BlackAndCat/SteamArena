@@ -54,12 +54,53 @@ SA.SPR = (() => {
   // 可转动的炮组：先在离屏按「水平」画好，再以耳轴为支点转到仰角 a（度，向上为正）贴回来；最近邻缩放保持像素风
   const gunLayer = document.createElement('canvas');
   gunLayer.width = 112; gunLayer.height = 64;
+  // 同一仰角的不同供弹、后坐和材料共用采样位置。让浏览器按原画法转一次编号图，
+  // 避免自行计算最近邻时，斜边上恰好靠近两格分界的像素与原炮管相差一格。
+  const gunMaps = new Map(), gunIndex = document.createElement('canvas');
+  const barrel = document.createElement('canvas'), rotated = document.createElement('canvas');
+  barrel.width = gunLayer.width; barrel.height = gunLayer.height;
+  function gunMap(w, h, px, py, a) {
+    const key = [w, h, px, py, a].join();
+    if (gunMaps.has(key)) return gunMaps.get(key);
+    // 两个色道存从 1 开始的行优先编号，0 表示透明。只在第一次使用时生成源图。
+    if (!gunMaps.size) {
+      gunIndex.width = barrel.width; gunIndex.height = barrel.height;
+      const g = gunIndex.getContext('2d'), img = g.createImageData(barrel.width, barrel.height);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const n = i / 4 + 1;
+        img.data[i] = n & 255; img.data[i + 1] = n >> 8; img.data[i + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+    }
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.translate(px, py); g.rotate(-a * Math.PI / 180); g.drawImage(gunIndex, -40, -32);
+    const d = g.getImageData(0, 0, w, h).data, map = new Uint16Array(w * h);
+    // 编号图最外圈可能只有部分覆盖，色道已被透明度舍入。这里的炮管四周留白，不读取这些编号。
+    for (let i = 0; i < map.length; i++) if (d[i * 4 + 3] === 255) map[i] = d[i * 4] | (d[i * 4 + 1] << 8);
+    if (gunMaps.size >= 96) gunMaps.delete(gunMaps.keys().next().value);
+    gunMaps.set(key, map);
+    return map;
+  }
   function turn(px, py, a, draw) {
-    const main = ctx, lg = gunLayer.getContext('2d');
+    const main = ctx, mapped = main.canvas.mapGun;
+    const lg = mapped ? barrel.getContext('2d', { willReadFrequently: true }) : gunLayer.getContext('2d');
     lg.clearRect(0, 0, 112, 64);
     ctx = lg;
     draw(40 - px, 32 - py);          // 画的时候支点落在离屏 (40, 32)
     ctx = main;
+    if (mapped) {
+      // 整个像素连同透明度一起搬运。仍由画布将炮管叠在炮座上，后续耳轴、挂件、着色顺序不变。
+      const { width: w, height: h } = main.canvas, map = gunMap(w, h, px, py, a);
+      const src = new Uint32Array(lg.getImageData(0, 0, barrel.width, barrel.height).data.buffer);
+      const g = rotated.getContext('2d', { willReadFrequently: true }), img = g.createImageData(w, h);
+      const dst = new Uint32Array(img.data.buffer);
+      for (let i = 0; i < map.length; i++) if (map[i]) dst[i] = src[map[i] - 1];
+      g.putImageData(img, 0, 0);
+      main.drawImage(rotated, 0, 0, w, h, 0, 0, w, h);
+      return;
+    }
     main.save();
     main.imageSmoothingEnabled = false;
     main.translate(px, py); main.rotate(-(a || 0) * Math.PI / 180);
@@ -3849,7 +3890,8 @@ SA.SPR = (() => {
   // 不在调色板里的颜色（旋转贴图的边缘等）：灰的按明度归到最近的冷铁阶，有颜色的保留
   function pxSrc(r, g, b) {
     const k = k3(r, g, b);
-    if (SRC_PX.has(k)) return SRC_PX.get(k);
+    const src = SRC_PX.get(k);
+    if (src) return src;
     if (KEEP_PX.has(k)) return null;
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     if (mx === 0 || (mx - mn) / mx >= 0.28) return null;
@@ -3950,7 +3992,9 @@ SA.SPR = (() => {
     for (let k = 0; k < count; k++) {
       const i = active[k], c = src[i]; if (!c || c.kind !== 'iron') continue;
       const x = i % W, y = Math.floor(i / W);
-      const lx = x - ox, ly = y - oy - (typeof tdy === 'number' ? tdy : tdy[i]), face = c.lv === 2 || c.lv === 3, fl = face && flat(x, y);
+      const lx = x - ox, ly = y - oy - (typeof tdy === 'number' ? tdy : tdy[i]), face = c.lv === 2 || c.lv === 3;
+      // 只有纹理或描线要检查相邻金属，纯瓷漆与反光不需要重复判断六个邻点。
+      const fl = face && (M.lineC || M.tex) && flat(x, y);
       if (M.spec === 'matte' && c.lv === 4) out[i] = M.ironC[3];   // 哑光：亮边压一阶
       else if (M.spec === 'crisp' && c.lv === 4 && !isM(x, y - 1) && !isM(x - 1, y)) out[i] = highlight;   // 受光角一个亮点
       else if (M.spec === 'soft' && c.lv === 4 && (lx + ly) % 2) out[i] = highlight;   // 柔和：亮边隔一个像素压半阶
@@ -3961,10 +4005,11 @@ SA.SPR = (() => {
     if (PIN_HEAD[M.pin]) {
       const found = [];
       for (let k = 0; k < count; k++) {
-        const i = active[k], x = i % W, y = Math.floor(i / W);
+        const i = active[k], c = src[i];
+        if (c?.kind !== 'iron' || c.lv < 3) continue;
+        const x = i % W, y = Math.floor(i / W);
         if (x >= W - 2 || y >= H - 2) continue;
-        const a = lvAt(x, y);
-        if (a < 3 || lvAt(x + 1, y) !== a || lvAt(x, y + 1) !== a || lvAt(x + 1, y + 1) !== 2 || lvAt(x + 2, y + 1) !== 0) continue;
+        if (lvAt(x + 1, y) !== c.lv || lvAt(x, y + 1) !== c.lv || lvAt(x + 1, y + 1) !== 2 || lvAt(x + 2, y + 1) !== 0) continue;
         found.push([x, y]);
       }
       let use = found;
@@ -3996,9 +4041,11 @@ SA.SPR = (() => {
     else {
       const pd = padOf(id);
       const w = f.w * S + pd.r + pd.l, h = f.h * S + pd.t + (pd.b || BOT);
-      // 着色紧接着读取像素，普通精灵直接用可读缓冲。旋转炮管和两件大型设备
-      // 用原先的光栅化路径，保留斜边取样及半透明像素，战场主画布保持原设置。
-      const readback = !q.a && id !== 'boiler_l' && id !== 'water_l';
+      // 只给普通旋转炮组复用采样表。重炮后坐到炮尾紧贴左沿时仍须保留裁切的半透明像素。
+      // 独立样机、特殊武器和两件大型设备继续走原先的光栅化路径，战场主画布保持原设置。
+      const mapGun = !!q.a && !matPass && (['mg', 'mg_s', 'mg_heavy', 'mg2', 'cannon', 'cannon_s', 'cannon_m', 'side_cannon'].includes(id)
+        || (id === 'cannon_heavy' && rcPx(id, q.k) < 11));
+      const readback = mapGun || (!q.a && id !== 'boiler_l' && id !== 'water_l');
       if (pool.size >= limit) {
         const oldest = pool.keys().next().value, old = pool.get(oldest);
         pool.delete(oldest);
@@ -4016,6 +4063,7 @@ SA.SPR = (() => {
         cv.reusable = readback && !!ctx.reset && !matPass;
       }
       cv.ox = pd.l; cv.oy = pd.t;
+      cv.mapGun = mapGun;
       // 腿式光栅器已有原生像素。无需先画挂件、比对起伏机壳或走样机自定义材质时，直接在这份缓冲上色。
       const walker = id === 'quad' || id === 'biped';
       const anchor = walker && q.bd && q.part !== 'far' && q.part !== 'legs';
@@ -4070,10 +4118,16 @@ SA.SPR = (() => {
   }
   // 有自己画的模块按原生大小贴；借用大模块精灵的小模块（1×1、1×2）暂时缩小画，以后再重画
   function drawModule(c2d, id, x, y, o = {}) {
-    if (SA.MODULES[id].placeholder) { placeholderModule(c2d, id, x, y, o); ctx = c2d; return; }
-    const f = SA.fp(id), img = modSprite(id, o);
-    if (!SA.MODULES[id].art || (f.w === 2 && f.h === 2)) c2d.drawImage(img, x - img.ox, y - img.oy);
-    else c2d.drawImage(img, img.ox, img.oy, C, C, x, y, f.w * S, f.h * S);
+    const f = SA.fp(id);
+    const mirror = SA.isGun(id) && o.facing === -1;
+    if (mirror) { c2d.save(); c2d.translate(2 * x + f.w * S, 0); c2d.scale(-1, 1); }
+    if (SA.MODULES[id].placeholder) placeholderModule(c2d, id, x, y, o);
+    else {
+      const img = modSprite(id, o);
+      if (!SA.MODULES[id].art || (f.w === 2 && f.h === 2)) c2d.drawImage(img, x - img.ox, y - img.oy);
+      else c2d.drawImage(img, img.ox, img.oy, C, C, x, y, f.w * S, f.h * S);
+    }
+    if (mirror) c2d.restore();
     ctx = c2d;
   }
   // 按 48px 设计的叠加层（裂纹、残骸）缩放到模块的实际大小
@@ -4409,7 +4463,7 @@ SA.SPR = (() => {
           let above = null;
           if (r > 0) for (let k = c; k < c + w; k++) { const a = O[r - 1][k]; if (a && !SA.isRam(a.cell.id)) above = a.cell; }
           return {
-            t, heat: o.heat || 0, water: o.water, moving: o.moving, seed: r * 3 + c, bd, mt: cell.mt, up: cell.lv || 0, look: ['quad', 'biped', 'cannon_s', 'track'].includes(cell.id) ? (cell.look || SA.uniqueRule?.(cell)?.look) : undefined,
+            t, heat: o.heat || 0, water: o.water, moving: o.moving, seed: r * 3 + c, bd, mt: cell.mt, up: cell.lv || 0, facing: SA.V.facingOf(cell), look: ['quad', 'biped', 'cannon_s', 'track'].includes(cell.id) ? (cell.look || SA.uniqueRule?.(cell)?.look) : undefined,
             workPhase: cell.workPhase || 0, quench: cell.quench || 0,   // 战斗状态只用于机构动作及熄火表现。
             armorTrait: cell.id === 'armor_heavy' ? (SA.armorTrait?.(cell) || '') : '',
             gnd: o.gnd && m.layer === 'chassis' ? o.gnd[`${r},${c}`] || [0, 0] : null,   // 悬挂：每格两个接地点各自上下（像素，正 = 往下伸）
@@ -4529,8 +4583,9 @@ SA.SPR = (() => {
     // 侧挂层：硬阴影 + 本体，明确“在另一个平面”
     eachCell(veh.side, (cell, r, c) => {
       if (cell.hp <= 0 || onLeg.has(cell)) return;
-      const img = modSprite(cell.id, modOpts(cell, r, c));
+      const mo = modOpts(cell, r, c), img = modSprite(cell.id, mo), f = SA.fp(cell.id);
       g.save();
+      if (SA.isGun(cell.id) && mo.facing === -1) { g.translate(2 * cx(c) + f.w * S, 0); g.scale(-1, 1); }
       g.globalAlpha = o.dimSide ? 0.35 : 1;
       g.filter = 'brightness(0) opacity(0.55)';
       g.drawImage(img, cx(c) + 3 - img.ox, cy(r) + 3 + bd - img.oy);
@@ -4612,13 +4667,16 @@ SA.SPR = (() => {
   // 特殊武器的汽 / 火（材质处理之后逐帧画，颜色不被换掉）
   function weaponFx(g, id, x, y, mo) {
     const T = (mo.t || 0) * 16.7, a = mo.a == null ? 0 : mo.a;
+    const f = SA.fp(id), mirror = SA.isGun(id) && mo.facing === -1;
+    if (mirror) { g.save(); g.translate(2 * x + f.w * S, 0); g.scale(-1, 1); }
     if (id === 'piston') BIG.ramFx(g, id, x, y, { mt: SA.stageOf('piston', mo.mt || 1) >= 2 ? 5 : 1, c: pistonCharge(mo.punch || 0), hit: pistonHit(mo.punch || 0), t: T });
     else if (id === 'boss_core' || id === 'boss_lens') BIG.bossFx(g, id, x, y, { t: T });
     else if (id === 'pressure_tank' || id === 'rangefinder') BIG.auxFx(g, id, x, y, { t: T, lv: mo.store == null ? 0.6 : mo.store });
     else if (id === 'steamjet') BIG.steamjetFx(g, x, y, { a, t: T, on: mo.flash > 0, game: true });
     else if (id === 'flamer') BIG.flamerFx(g, x, y, { a, t: T, on: mo.flash > 0 });
     else if (id === 'rocket_rack') BIG.rocketFx(g, x, y, { a: mo.a == null ? 20 : mo.a, t: T, n: mo.rn == null ? 4 : mo.rn, s: mo.rs || 0 }, SA.stageOf('rocket_rack', mo.mt || 1));
-    else return;
+    else { if (mirror) g.restore(); return; }
+    if (mirror) g.restore();
     ctx = g;
   }
 

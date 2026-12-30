@@ -276,6 +276,34 @@ SA.Audio = (() => {
   }
   let ambientFilter = null, fieldFilter = null, hearingFilter = null, duckUntil = 0, duckDepth = 0;
   const voices = new Map();
+  // 播放中的循环、合成音和一次声共用实际声源名额。淡出的声源仍会发声，直到 ended 才能复用。
+  // 分段配乐虽预排两段，但只在接缝交接同一路。两首交叠时按独立混音器分别预留。
+  const effects = new Map();
+  const roomFor = (n = 1) => effects.size + n <= 18 - Math.max(1, mixUsers);
+  function startEffect(src, at, offset = 0, synth = null) {
+    const release = src.onended;
+    effects.set(src, synth);
+    src.onended = () => { effects.delete(src); release?.(); };
+    src.start(at, offset);
+  }
+  // 记录合成战场声的自然终点和增益。界面揭晓旋律没有这个标记，不受战场暂停影响。
+  function startFieldTone(src, g, at, end) {
+    startEffect(src, at, 0, { gain: g.gain, at, end });
+    src.stop(end);
+  }
+  // 只有一次声能让位。给换入者同一个起音时刻，避免刚删掉计数就在原声淡出期间多响一路。
+  function reserveEffect(priority) {
+    if (roomFor()) return ctx.currentTime;
+    let victim = null, lowest = priority;
+    for (const [old, info] of voices) if (info.priority < lowest) { lowest = info.priority; victim = old; }
+    if (!victim) return null;
+    const at = ctx.currentTime + 0.012;
+    voices.get(victim).g.gain.setTargetAtTime(0, ctx.currentTime, 0.0025);
+    victim.stop(Math.min(at, voices.get(victim).end ?? Infinity));
+    voices.delete(victim);
+    effects.delete(victim);
+    return at;
+  }
   const buffers = new Map(), loading = new Map(), live = new Map(), lastVar = new Map(), recent = new Map(), loops = new Map();
 
   let nativeOnly = false;
@@ -1151,16 +1179,15 @@ SA.Audio = (() => {
     if (!c && voices.has(buf)) return null;
     if (score) stopScore();
     lastVar.set(name, v);
-    // 同时最多保留 18 条一次声。重击、装填与界面确认可换掉低优先级声，循环单独管理。
+    // 原生媒体没有音频时钟，仍以六个播放元素为限，旧元素立即暂停再换入。
     const priority = b.bus === 'ui' || score ? 3 : o.priority ?? 1;
-    if (voices.size >= (c ? 18 : 6)) {
+    const slot = c ? reserveEffect(priority) : now;
+    if (slot == null) return null;
+    if (!c && voices.size >= 6) {
       let victim = null, lowest = priority;
       for (const [old, info] of voices) if (info.priority < lowest) { lowest = info.priority; victim = old; }
       if (!victim) return null;
-      if (c) {
-        voices.get(victim).g.gain.setTargetAtTime(0, now, 0.004);
-        victim.stop(now + 0.02); voices.delete(victim);
-      } else stopClip(victim);
+      stopClip(victim);
     }
     const vol = b.vol * (o.vol == null ? 1 : o.vol) * previewGain(name);
     // 无 Web Audio 时只播预载完成的一次声。每份录音复用一个元素，不做循环、声像或动态滤波。
@@ -1233,8 +1260,12 @@ SA.Audio = (() => {
       for (const item of nodes) { try { item.disconnect(); } catch (_) { /* 已断开的节点无需再次处理。 */ } }
     };
     // 分镜的闭锁和看台跟声可提前排在音频时钟上。暂停会和普通一次声一起取消它们。
-    src.start(now + Math.max(0, o.delay || 0), o.offset || 0);
-    if (o.stopIn > 0) src.stop(now + o.stopIn + 0.01);
+    startEffect(src, Math.max(slot, now + Math.max(0, o.delay || 0)), o.offset || 0);
+    if (o.stopIn > 0) {
+      const end = now + o.stopIn + 0.01;
+      voices.get(src).end = end;
+      src.stop(end);
+    }
     recent.set(name, { t: now, x: o.x, g, max: Math.min(1.6, vol * 1.8) });
     return src;
   }
@@ -1251,6 +1282,8 @@ SA.Audio = (() => {
     if (!b || !c || c.state !== 'running' || set.mute) return;
     const buf = buffers.get(`${name}#0`);
     if (!buf) { fetchBuf(name, 0); return; }
+    const slot = reserveEffect(2);
+    if (slot == null) return;
     const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.playbackRate.value = o.rate || 1;
     if (b.loopEnd) { src.loopStart = b.loopStart; src.loopEnd = b.loopEnd; }
     // 循环声每帧会更新，首次起音和后续调速共用同一份基准音量。
@@ -1268,7 +1301,7 @@ SA.Audio = (() => {
       try { src.disconnect(); lp.disconnect(); g.disconnect(); pan?.disconnect(); } catch (_) { /* 结束回收允许节点已经断开。 */ }
       if (loops.get(key)?.src === src) loops.delete(key);
     };
-    src.start(0, varyStart && (SA.RELEASE || !SA.queenPreview) ? Math.random() * buf.duration : 0);
+    startEffect(src, slot, varyStart && (SA.RELEASE || !SA.queenPreview) ? Math.random() * buf.duration : 0);
     loops.set(key, { src, g, pan, lp, base, name, options: o });
   }
   // 实时调一条循环：音量、播放速度、左右位置都平滑过渡（不咔哒）
@@ -1313,6 +1346,18 @@ SA.Audio = (() => {
     stopAll();
     duck(0);
     const now = ctx.currentTime;
+    // 未起音的直接取消。已起音的快速收束，重复暂停也不能用第二次 stop 延长原来的截止时间。
+    lastSubAt = -Infinity;
+    for (const [src, synth] of effects) {
+      if (!synth) continue;
+      const end = now < synth.at ? now : now + 0.06;
+      if (end >= synth.end) continue;
+      if (synth.gain.cancelAndHoldAtTime) synth.gain.cancelAndHoldAtTime(now);
+      else synth.gain.cancelScheduledValues(now);
+      synth.gain.setTargetAtTime(0, now, 0.008);
+      src.stop(end);
+      synth.end = end;
+    }
     // 淡出后丢弃这场的响应，恢复时新建空的卷积器，旧尾音不会重新响起来。
     if (yard) {
       const oldYard = yard;
@@ -1323,7 +1368,7 @@ SA.Audio = (() => {
     for (const [src, info] of voices) {
       if (BANK[info.name].bus === 'ui') continue;
       info.g.gain.setTargetAtTime(0, now, 0.012);
-      src.stop(now + 0.07);
+      src.stop(Math.min(now + 0.07, info.end ?? Infinity));
       voices.delete(src);
       recent.delete(info.name);
     }
@@ -1334,7 +1379,9 @@ SA.Audio = (() => {
     if (!c || set.mute) return;
     const now = c.currentTime;
     [784, 988, 1175, 1568].forEach((hz, i) => {
-      const at = now + i * 0.09, end = at + (i === 3 ? 0.48 : 0.22);
+      const slot = reserveEffect(3);
+      if (slot == null) return;
+      const at = Math.max(slot, now + i * 0.09), end = at + (i === 3 ? 0.48 : 0.22);
       const tone = c.createOscillator(), gain = c.createGain();
       tone.frequency.value = hz;
       gain.gain.setValueAtTime(0, at);
@@ -1343,7 +1390,7 @@ SA.Audio = (() => {
       tone.connect(gain).connect(buses.ui);
       // 短音结束后主动断开节点，避免频繁揭晓奖励时把已结束的节点链留到 GC 扫描。
       tone.onended = () => { try { tone.disconnect(); gain.disconnect(); } catch (_) {} };
-      tone.start(at); tone.stop(end);
+      startEffect(tone, at); tone.stop(end);
     });
   }
   // 三种叫法：短促招呼、拖长尾音、先低后扬。逐段改变鼻音、开口和收口的共振峰。
@@ -1383,7 +1430,7 @@ SA.Audio = (() => {
   function meow(cat = 0) {
     if (set.mute || !set.master || !set.sfx) return;
     const c = ensure(), name = 'workshop.meow';
-    if (!c || c.state !== 'running' || [...voices.values()].some(v => v.name === name)) return;
+    if (!c || c.state !== 'running' || !roomFor() || [...voices.values()].some(v => v.name === name)) return;
     const tone = c.createBufferSource(), g = c.createGain();
     tone.buffer = catVoice(c, call++ % calls.length);
     tone.playbackRate.value = [1.06, 0.92, 1][cat] || 1;
@@ -1391,12 +1438,12 @@ SA.Audio = (() => {
     tone.connect(g).connect(buses.sfx);
     voices.set(tone, { name, g, priority: 1, started: c.currentTime });
     tone.onended = () => { voices.delete(tone); tone.disconnect(); g.disconnect(); };
-    tone.start();
+    startEffect(tone, c.currentTime);
   }
   // 列车切风。复用一小段独立噪声，过信号架时气流抬高；每束自行收声，切出比赛不留循环。
   let railNoise;
   function railDraft(passing) {
-    if (set.mute || !set.master || !set.sfx) return;
+    if (set.mute || !set.master || !set.sfx || !roomFor()) return;
     const c = ensure();
     if (!c || c.state !== 'running') return;
     if (!railNoise) {
@@ -1413,7 +1460,7 @@ SA.Audio = (() => {
     g.gain.linearRampToValueAtTime(0.038, t + 0.77); g.gain.linearRampToValueAtTime(0, t + 0.99);
     a.connect(f).connect(g).connect(buses.sfx);
     a.onended = () => { a.disconnect(); f.disconnect(); g.disconnect(); };
-    a.start(t);
+    startFieldTone(a, g, t, t + 1);
   }
   // 同一面铜铃的两次短击。高频撞击先消失，低频钟体留下一点颤动。
   function alarmBell() {
@@ -1422,13 +1469,16 @@ SA.Audio = (() => {
     if (!c || c.state !== 'running') return;
     for (const delay of [0, 0.33]) for (const [hz, level, tail] of [[685, 0.081, 0.74], [1411, 0.05, 0.59],
       [1440, 0.025, 0.48], [2432, 0.033, 0.22], [3541, 0.017, 0.12]]) {
-      const t = c.currentTime + delay, tone = c.createOscillator(), g = c.createGain();
+      // 两次敲击都保留钟体基音，繁忙时按余量叠加高频泛音。
+      const slot = reserveEffect(hz === 685 ? 3 : 0);
+      if (slot == null) continue;
+      const t = slot + delay, tone = c.createOscillator(), g = c.createGain();
       tone.frequency.value = hz;
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + 0.003);
       g.gain.exponentialRampToValueAtTime(0.0001, t + tail);
       tone.connect(g).connect(buses.sfx);
       tone.onended = () => { tone.disconnect(); g.disconnect(); };
-      tone.start(t); tone.stop(t + tail);
+      startFieldTone(tone, g, t, t + tail);
     }
   }
   // 蒸汽笛开阀时升压，收阀时迅速泄气。两根稍有偏差的共鸣管与一层泛音叠在排汽声上。
@@ -1436,8 +1486,9 @@ SA.Audio = (() => {
     if (set.mute || !set.master || !set.sfx) return;
     const c = ensure();
     if (!c || c.state !== 'running') return;
-    const t = c.currentTime;
     for (const [hz, level] of [[438, 0.078], [444, 0.049], [888, 0.024]]) {
+      const t = reserveEffect(hz === 438 ? 3 : 1);
+      if (t == null) break;
       const tone = c.createOscillator(), g = c.createGain();
       tone.frequency.setValueAtTime(hz * 0.72, t);
       tone.frequency.exponentialRampToValueAtTime(hz, t + 0.13);
@@ -1449,7 +1500,7 @@ SA.Audio = (() => {
       g.gain.exponentialRampToValueAtTime(0.0001, t + 1.06);
       tone.connect(g).connect(buses.sfx);
       tone.onended = () => { tone.disconnect(); g.disconnect(); };
-      tone.start(t); tone.stop(t + 1.07);
+      startFieldTone(tone, g, t, t + 1.07);
     }
   }
   // 厚实低频轰鸣层（Sub-bass）：大爆炸与重炮击发叠加潜深次低音 + 低通气浪轰鸣，走 sfx 总线严格遵守静音与音量。
@@ -1461,7 +1512,8 @@ SA.Audio = (() => {
     const c = ensure();
     if (!c || c.state !== 'running') return;
     const now = c.currentTime + Math.max(0, delay || 0);
-    if (now - lastSubAt < 0.045) return; // 防止同帧多爆叠加过载破音
+    // 气浪和次低音是同一次重击的两个声源，余量不足时保留真实炮声。
+    if (now - lastSubAt < 0.045 || !roomFor(2)) return;
     lastSubAt = now;
     const amt = Math.max(0.25, Math.min(1.5, Number(intensity) || 1));
     const dur = 0.34 + amt * 0.28;
@@ -1477,8 +1529,7 @@ SA.Audio = (() => {
     oscGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
     osc.connect(oscGain).connect(buses.sfx);
     osc.onended = () => { try { osc.disconnect(); oscGain.disconnect(); } catch (_) {} };
-    osc.start(now);
-    osc.stop(now + dur + 0.02);
+    startFieldTone(osc, oscGain, now, now + dur + 0.02);
     // 2. 低通轰鸣气浪尾音（95~140Hz 滚滚低频余震）
     if (!subNoiseBuf) {
       const len = Math.ceil(c.sampleRate * 0.75);
@@ -1503,8 +1554,7 @@ SA.Audio = (() => {
     nGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
     noise.connect(lp).connect(nGain).connect(buses.sfx);
     noise.onended = () => { try { noise.disconnect(); lp.disconnect(); nGain.disconnect(); } catch (_) {} };
-    noise.start(now);
-    noise.stop(now + dur + 0.02);
+    startFieldTone(noise, nGain, now, now + dur + 0.02);
   }
   return { BANK, file, base, play, subBoom, steamWhistle, alarmBell, railDraft, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, terrainMusic, victoryMix, cinematic, ctx: () => ctx };
 })();

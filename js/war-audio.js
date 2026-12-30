@@ -199,7 +199,7 @@ SA.WarAudio = (() => {
   // 只读真实弹道与机械状态；暂停没有 tick，不用定时器预测命中、起跳或装填。
   function observeMotion(play) {
     const passed = new WeakSet(), states = new WeakMap();
-    return b => {
+    return (b, cars = [b.p, b.e]) => {
       if (b.watching || b.ending || b.done || b.opening?.fired) return;
       for (const shot of b.shots || []) {
         if (!shot.big || shot.done || shot.delay > 0 || passed.has(shot)) continue;
@@ -212,7 +212,7 @@ SA.WarAudio = (() => {
         passed.add(shot);
         play(drop ? 'flight.drop' : 'flight.heavy', shot.x, shot.from === b.p ? 0.72 : 1, 0.27);
       }
-      for (const s of [b.p, b.e]) {
+      for (const s of cars) {
         if (!s || s.dead) continue;
         const v = Math.abs(s.vx), x = s.pivX, heat = s.heat / s.heatMax;
         const prev = states.get(s) || {};
