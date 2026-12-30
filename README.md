@@ -26,6 +26,7 @@ python -B tools/serve.py
 |---|---|
 | 履带反拧、四足换步、车头正面与另一侧轮廓 | [转身样机](http://localhost:5173/tools/turn-lab.html) 会自动轮播两台正式车辆。进入[实战试驾](http://localhost:5173/?feel=1&terrain=quarry)后按 `E` 或点击铜色回转箭头掉头，`A`、`D` 仍向屏幕左、右行驶 |
 | 自制装甲、帧动画炮弹、爆炸、声音和波次 | [MOD 试验场](http://localhost:5173/tools/mod-lab.html) 默认载入 `ironworks`。单击画布开始或重播，可在支持目录拖放的 Chromium 浏览器中拖入整个 MOD 目录。加载诊断在开发者控制台 |
+| 官方作品手操 | [反应重甲与子母炮](http://localhost:5173/tools/mod-lab.html?pack=rivetstorm&play=1) · [连发炮破甲](http://localhost:5173/tools/mod-lab.html?pack=rivetstorm&stage=forge&player=breaker&play=1) · [坡地四足](http://localhost:5173/tools/mod-lab.html?pack=aurora&play=1) · [蜂群突围](http://localhost:5173/tools/mod-lab.html?pack=swarm&play=1)。`A/D` 行驶、鼠标瞄准开火、`E` 掉头、`G` 全组自动、`Enter` 重开。去掉 `&play=1` 可看自动对战 |
 
 两个页面只加载各自需要的脚本，均不初始化主存档或剧情。离线作者可用 Node.js 直接校验和演练。字段、示例、错误格式与限制以 [MOD v1 公开规范](modding/README.md) 为准。
 
@@ -34,6 +35,9 @@ node tools/mod-validate.js --catalog
 node tools/mod-validate.js modding/examples/ironworks
 node tools/mod-play.js modding/examples/ironworks duel anvil
 node tools/mod-play.js modding/examples/brassworks advance scout
+node tools/mod-play.js modding/examples/rivetstorm duel bastion --report
+node tools/mod-play.js modding/examples/aurora rift drift --report
+node tools/mod-play.js modding/examples/swarm flight wasp --report
 ```
 
 ## 开发入口
@@ -74,8 +78,11 @@ node tools/mod-check.js
 node tools/mod-media-check.js
 node tools/mod-runtime-check.js
 node tools/mod-mechanics-check.js
+node tools/mod-armor-check.js
+node tools/mod-report-check.js
 python -B tools/mod-media-browser-check.py
 python -B tools/mod-lab-check.py
+python -B tools/mod-workshop-check.py
 python -B tools/turn-lab-check.py
 python -B -m unittest tools/test_module_editor.py tools/test_serve_security.py
 ```

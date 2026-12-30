@@ -278,6 +278,8 @@ const modCache = new Map();
 // 工坊变体只属于通过本局校验的实物。用对象身份关联，普通 JSON、存档和分享码
 // 都无法伪造这个关联。数值在装车时计算一次，原版材料缓存和模块序号始终不变。
 const partVariants = new WeakMap();
+// 定义和纹理可以共享，装药消耗属于参战副本。未参战的装配预览不依赖战斗模块就能读取外观。
+const chargesLeft = new WeakMap();
 // 公开字段只在此处翻译一次。属性先取模板的合法材料数值，再覆盖绝对值，最后应用倍率。
 // 不展开作者输入，规则结构、媒体句柄和文件名彼此隔离。
 const partFields = Object.freeze({
@@ -289,7 +291,7 @@ const partFields = Object.freeze({
 
 function buildPartDefinition(cell, part) {
   // 纯外观保留模板身份，材料和倍率查找继续走正式路径。绑定媒体不能修改火力或装填。
-  if (!part || !(part.stats || part.effects || part.hpScale || part.damageScale || part.reloadScale)) return;
+  if (!part || !(part.stats || part.effects || part.reactive || part.hpScale || part.damageScale || part.reloadScale)) return;
   const base = SA.mod(cell);
   const definition = { ...base };
   const stats = part.stats || {};
@@ -326,6 +328,10 @@ function buildPartDefinition(cell, part) {
   if (part?.damageScale != null) definition.dmg *= part.damageScale;
   if (part?.reloadScale != null) definition.reload *= part.reloadScale;
   if (part?.effects?.length) definition.effects = part.effects;
+  if (part.reactive) {
+    const { charges, absorb, threshold = 0 } = part.reactive;
+    definition.reactive = Object.freeze({ charges, absorb, threshold });
+  }
   return Object.freeze(definition);
 }
 
@@ -340,7 +346,7 @@ SA.barrelLength = (definition, radians) => {
 SA.PartVariants = Object.freeze({
   bind(cell, part, view) {
     const definition = buildPartDefinition(cell, part);
-    partVariants.set(cell, Object.freeze({ definition, weight: part?.stats?.weight, view }));
+    partVariants.set(cell, Object.freeze({ id: part?.id, definition, weight: part?.stats?.weight, view }));
     if (definition) cell.hp = definition.hp;
   },
   copy(source, target) {
@@ -350,8 +356,22 @@ SA.PartVariants = Object.freeze({
   has(cell) {
     return partVariants.has(cell);
   },
+  // 作者战报按派生件标识分组。安装点单独上漆仍属于原型，不从位置或译名猜测身份。
+  idOf(cell) {
+    return partVariants.get(cell)?.id;
+  },
   view(cell) {
     return partVariants.get(cell)?.view;
+  },
+  // 返回扣除后的余量，零表示刚刚用完。没有反应层或之前已耗尽时返回 null。
+  takeCharge(cell) {
+    const remaining = chargesLeft.get(cell) ?? partVariants.get(cell)?.definition?.reactive?.charges;
+    if (!remaining) return null;
+    chargesLeft.set(cell, remaining - 1);
+    return remaining - 1;
+  },
+  isSpent(cell) {
+    return chargesLeft.get(cell) === 0;
   },
 });
 // 某一格模块按材料放大后的定义：SA.mod(cell) 或 SA.mod(id, mt)

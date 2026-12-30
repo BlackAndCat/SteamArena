@@ -3103,7 +3103,7 @@ SA.BattleView.create = function createBattleView(api) {
     present(vw, vh, ox, oy, fit);
     // 氛围（js/scenes.js，设备分辨率、平滑）：车后面一层雾、灯光、车底软影；车前面一层薄雾、调色、超近景虚化剪影、暗角
     const fxc = { W: cv.width, H: cv.height, Z: cam.z * DPX, dpx: DPX, zoom: cam.z, camx: cam.x, camy: cam.y, ox, oy, vw, vh, t: sceneT(), opts: B.opts, face: cam.turn || cam.side, aim: B.aim,
-      landscape: feel.landscape, shx, shy,
+      landscape: feel.landscape, quality: feel.quality, shx, shy,
       // 新版把镁光灯留给高光获胜时的连拍；原场次仍按场景自带的概率闪光。
       photos: B.intro?.shook.queen && !B.intro.shook.host && effectsOn() ? 7 :
         B.trial?.arenaShow ? (feel.show?.photos && effectsOn() ? 4 + 6 * Math.max(0, B.ending - 3.5) : 0) : null,
@@ -4534,6 +4534,11 @@ SA.BattleView.create = function createBattleView(api) {
   hlC.width = K.ART + 8; hlC.height = K.ART + 8;
   // lx, ly：模块在整车画布里的左上角；w, h：模块像素大小；dx, dy：画到哪（当前坐标系）
   function highlight(cvs, lx, ly, w, h, dx, dy, hit, angle = 0) {
+    // 蒙版按实物占格扩展。只增长一次，受击与瞄准交替时不反复分配画布。
+    if (hlC.width < w + 8) hlC.width = w + 8;
+    if (hlC.height < h + 8) hlC.height = h + 8;
+    lx += cvs.originX || 0;
+    ly += cvs.originY || 0;
     const x = hlC.getContext('2d');
     x.globalCompositeOperation = 'source-over';
     x.clearRect(0, 0, hlC.width, hlC.height);
@@ -5076,7 +5081,9 @@ SA.BattleView.create = function createBattleView(api) {
     if (!B.opening && !B.trial?.originalView && !s.dead && perfTier() < 2) {
       feel.depth.drawHull(g, s, cvs, lp, py);
     }
-    blit(s, cvs, -lp, -py, n);
+    const imageX = -lp - (cvs.originX || 0);
+    const imageY = -py - (cvs.originY || 0);
+    blit(s, cvs, imageX, imageY, n);
     // 被浇熄的独立炉膛覆为湿煤色，炉门边框与栅条仍清楚，另一座锅炉保持原火色。
     SA.V.each(s.v, (cell, r, c) => {
       if (!alive(cell) || !(cell.quench > 0) || !M[cell.id].supply) return;
@@ -5102,12 +5109,14 @@ SA.BattleView.create = function createBattleView(api) {
         SA.SPR.giantLoader(g, PADX + gun.c * C - lp, gun.r * C - py, barrel(s, gun), age);
       }
     }
-    if (s.dead && !(s === B.e && feel.breach) && !(B.watching && B.surrender === 'accepted' && s === B.e)) blit(cvs, tint(cvs), -lp, -py, n);
+    if (s.dead && !(s === B.e && feel.breach) && !(B.watching && B.surrender === 'accepted' && s === B.e)) blit(cvs, tint(cvs), imageX, imageY, n);
     const bucket = s.frame?.bucket;
     for (const hit of feel?.flashes || []) {
       if (hit.p !== isP(s) || !alive(s.v[hit.layer][hit.r][hit.c])) continue;
       if (((B.allies?.length || 1) > 1 || (B.enemies?.length || 1) > 1) && hit.x != null && Math.abs((s.x + VW / 2) - hit.x) > VW * 0.9) continue;
-      const f = SA.fp(hit.id), lx = PADX + hit.c * C, ly = hit.r * C;
+      const f = SA.fp(s.v[hit.layer][hit.r][hit.c]);
+      const lx = PADX + hit.c * C;
+      const ly = hit.r * C;
       const angle = bucket?.cell === s.v[hit.layer][hit.r][hit.c] ? bucket.angle : 0;
       highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py, hit, angle);
     }
@@ -7645,12 +7654,28 @@ SA.BattleView.create = function createBattleView(api) {
     prepareWorld(B.opts);
     bindCanvas(canvas);
     DPX = cv.width / W;
+    feel.quality = SA.Scenes.createQuality();
     const mods = feel.mods = SA.ModView.create();
     return {
       get pause() { return mods.pause; },
       traceShot,
       consume() { mods.consume(B, effectsOn()); },
-      draw() { draw(true); },
+      draw() {
+        draw(true);
+        // 试验场复用正式准星、蓄力与装填节奏。不挂载主界面、剧情和文字浮层。
+        if (B.p.isAI || !B.aim || B.p.dead || B.ending || B.done) return;
+        const [x, y] = B.aim;
+        const zoom = DPX * B.cam.z;
+        const size = 1 / Math.max(1, B.cam.z * 0.93);
+        g = dg;
+        g.save();
+        g.setTransform(zoom, 0, 0, zoom, -B.cam.x * zoom, -B.cam.y * zoom);
+        g.translate(x, y);
+        g.scale(size, size);
+        g.translate(-x, -y);
+        reticle(x, y);
+        g.restore();
+      },
       dispose() { mods.dispose(); },
     };
   }

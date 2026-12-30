@@ -80,7 +80,8 @@ def projection(cdp):
       const bands = await (await fetch(root + 'textures/bands.json')).text();
       pack.parts.push(
         { id: 'longgun', template: 'cannon_s', stats: { width: 16, height: 1 }, paint: 'banded' },
-        { id: 'wideplate', template: 'armor_heavy', stats: { width: 4, height: 2 }, paint: 'banded' });
+        { id: 'wideplate', template: 'armor_heavy', stats: { width: 4, height: 2 }, paint: 'banded',
+          reactive: { charges: 1, absorb: 25, spentPaint: 'banded' } });
       const cells = Array.from({ length: 8 }, (_, i) => ({ row: 10, col: i * 2, part: 'track' }));
       cells.push({ row: 8, col: 4, part: 'boiler' }, { row: 8, col: 6, part: 'cockpit' },
         { row: 8, col: 8, part: 'wideplate' }, { row: 7, col: 0, part: 'longgun' });
@@ -89,6 +90,9 @@ def projection(cdp):
       if (!session.ok) throw Error(JSON.stringify(session.diagnostics));
       const v = session.vehicle({ packId: pack.id, blueprintId: 'mixed' });
       if (SA.fp(v.body[7][0]).w !== 16 || SA.fp(v.body[8][8]).w !== 4) throw Error('工坊实物尺寸丢失');
+      // 转身工具只挂载装配，不需要战斗、地层或命中服务，也不能凭空消耗反应层。
+      if (SA.Battle || SA.TerrainDamage || SA.BattleEffects) throw Error('轻量投影不应装载战斗');
+      if (!SA.SPR.paintOf(v.body[8][8]) || SA.PartVariants.isSpent(v.body[8][8])) throw Error('静态装甲外观丢失');
       const mixed = { car: { v, elev: { '7,0,b': 0 } }, canvas: SA.SPR.renderVehicle(v, { key: 'mixed' }) };
       cars.push(mixed);
 
@@ -107,7 +111,10 @@ def projection(cdp):
           clear();
           g.save();
           g.scale(p ? -from : from, 1);
-          g.drawImage(item.canvas, -pivotX, -k.ROWS * k.CELL);
+          // 极限工坊炮会在固定装配画布外补透明边。按正式战斗的装配原点逐像素比对。
+          const { originX, originY } = item.canvas;
+          if (item !== mixed && (originX || originY)) throw Error('普通车装配原点发生变化');
+          g.drawImage(item.canvas, -pivotX - originX, -k.ROWS * k.CELL - originY);
           g.restore();
           const raw = read();
           clear();

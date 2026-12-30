@@ -4,6 +4,22 @@ window.SA = window.SA || {};
 SA.BattleEffects = (() => {
   'use strict';
 
+  // 一块装甲只随这次参战的实物消耗。每次装车、重赛、复制蓝图都会拿到独立实物，
+  // 不把余量写入零件定义或存档。低于阈值、跳弹、爆风、贯穿余波和烧伤不消耗反应层。
+  function intercept(shot, impact, plate, amount, emit) {
+    const rule = SA.mod(plate).reactive;
+    if (!rule || impact.armor === 'bounce' || amount <= 0 || amount < rule.threshold || !(plate.hp > 0)) return amount;
+    const remaining = SA.PartVariants.takeCharge(plate);
+    if (remaining === null) return amount;
+    const absorbed = Math.min(amount, rule.absorb);
+    const event = {
+      kind: 'reactive', x: shot.x, y: shot.y, p: shot.to.side === 'p',
+      r: impact.r, c: impact.c, absorbed, remaining, fragment: !!shot.fragment,
+    };
+    emit('reaction', event);
+    return amount - absorbed;
+  }
+
   // 一局只有一份持续状态，键是实物而非格子坐标。重击刷新，掉件、复活和换幕都不会继承旧火。
   function create(battle, { damage, impulse, emit }) {
     const fires = new Map();
@@ -126,5 +142,5 @@ SA.BattleEffects = (() => {
 
   // 只给扩展火力设在途容量，已出膛弹丸和延时连发共用。装填或分裂不能堆出无限等待队列。
   const maxInFlight = 2048;
-  return Object.freeze({ create, maxInFlight });
+  return Object.freeze({ create, maxInFlight, intercept });
 })();

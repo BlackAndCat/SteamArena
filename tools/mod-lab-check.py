@@ -79,8 +79,84 @@ def capture(client, endpoint, out):
     assert report['sounds'] > report['loops'] > 0 and report['stops'] == report['loops']
     assert report['save'] == 'probe' and not report['errors']
     verify_isolation(client)
+    verify_projection(client)
     verify_expedition(client, save)
     verify_selection(client)
+
+
+def verify_projection(client):
+    """拿正式起步车换一门 16×1 的长炮。核对朝向、实际像素、混合两端和复用画布的原点。"""
+    report = evaluate(client, r"""
+    (async () => {
+      const data = await (await fetch('../modding/examples/brassworks/mod.json')).json();
+      const scout = data.blueprints[0];
+      const gun = { row: 7, col: 0, part: 'longbarrel' };
+      const hull = {
+        id: 'carrier',
+        cells: [
+          gun,
+          { row: 8, col: 5, part: 'boiler' },
+          { row: 8, col: 7, part: 'cockpit_pair' },
+          { row: 8, col: 8, part: 'boiler' },
+          { row: 8, col: 10, part: 'water' },
+          ...[4, 6, 8, 10].map(col => ({ row: 10, col, part: 'track' })),
+        ],
+      };
+      const pack = {
+        formatVersion: 1, id: 'wide', version: '1.0.0',
+        parts: [{ id: gun.part, template: 'cannon_s', stats: { width: 16, height: 1 } }],
+        blueprints: [hull, scout],
+        enemies: [{ ...data.enemies[0], blueprint: scout.id }],
+        stages: [data.stages[0]],
+      };
+      const screen = document.createElement('canvas');
+      screen.width = 1200;
+      screen.height = 600;
+      const pen = screen.getContext('2d', { willReadFrequently: true });
+      pen.translate(600, 450);
+      const frames = [];
+      const normal = [];
+      for (const facing of [1, -1]) {
+        gun.facing = facing;
+        const issues = await ModLab.load({ manifest: JSON.stringify(pack), files: {} });
+        if (issues.length) throw Error(JSON.stringify(issues));
+        const { p, e } = ModLab.current.state;
+        const weapon = p.weapons[0];
+        p.elev[weapon.key] = 0;
+        const canvas = SA.SPR.renderVehicle(p.v, { key: 'wide', elev: p.elev });
+        const reach = SA.barrelLength(weapon.m, 0);
+        for (const progress of [0, 0.01, 0.03, 0.05, 0.5, 0.95, 0.97, 0.99, 1]) {
+          pen.clearRect(-600, -450, screen.width, screen.height);
+          const frame = SA.TurnView.draw(pen, p, { pivotX: 220, time: 0, progress, fromFacing: 1, canvas });
+          const pixels = pen.getImageData(0, 0, screen.width, screen.height).data;
+          let left = Infinity;
+          let right = -Infinity;
+          for (let alpha = 3; alpha < pixels.length; alpha += 4) {
+            if (pixels[alpha] < 12) continue;
+            const x = Math.floor(alpha / 4) % screen.width - 600;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+          }
+          frames.push({ facing, progress, left, right, reach, inside: frame.inside });
+        }
+        const view = SA.SPR.renderVehicle(e.v, { key: 'wide' });
+        normal.push({ width: view.width, height: view.height, x: view.originX, y: view.originY });
+      }
+      return { frames, normal, errors: audit.errors };
+    })()
+    """)
+    assert not report['errors'] and len(report['frames']) == 18, report
+    for frame in report['frames']:
+        assert frame['inside'] and frame['left'] < 0 < frame['right'], frame
+        assert frame['reach'] == 384, frame
+        if frame['progress'] == .5:
+            assert frame['right'] - frame['left'] < 120, frame
+        else:
+            facing = frame['facing'] if frame['progress'] < .5 else -frame['facing']
+            end = frame['right'] if facing == 1 else -frame['left']
+            assert end >= frame['reach'] - 2, frame
+    assert report['normal'] == [{'width': 440, 'height': 302, 'x': 0, 'y': 0}] * 2, report['normal']
+    print('正反装长炮 18 帧实际投影与普通车画布复用通过', flush=True)
 
 
 def verify_expedition(client, capture_frame):

@@ -91,6 +91,21 @@ for (const part of listing.parts) {
   assert.equal(part.width, footprint.w);
   assert.equal(part.height, footprint.h);
   assert.equal(part.fireControl, SA.isGun(part.id));
+  const cell = SA.newCell(part.id);
+  const spec = SA.mod(cell);
+  assert.equal(part.reactive, ['plate', 'armor', 'armor_heavy'].includes(part.id));
+  assert.equal(part.defaults.hp, cell.hp);
+  assert.equal(part.defaults.weight, SA.weightOf(cell));
+  if (part.fireControl) {
+    assert.equal(part.defaults.damage, spec.dmg || 0);
+    assert.equal(part.defaults.heatUnit, spec.heatPerSec ? 'kJ/s' : 'kJ');
+    assert.equal(part.defaults.burst, spec.pellets || spec.salvo || 1);
+    assert.equal(part.defaults.recoil, spec.kick || 0);
+    if (spec.piv) {
+      assert.equal(part.defaults.pivot.x, spec.piv[0]);
+      assert.equal(part.defaults.pivot.y, spec.piv[1]);
+    }
+  }
   assert.ok(!SA.isParkedPart(part.id) && !officialPart.unique && !officialPart.retired);
   if (part.template && part.fireControl) {
     assert.ok(Number.isFinite(officialPart.dmg) && officialPart.dmg > 0);
@@ -98,6 +113,17 @@ for (const part of listing.parts) {
   }
 }
 assert.equal(listing.fields.length, 12);
+assert.equal(listing.terrainOptions.length, listing.terrains.length);
+assert.ok(Object.isFrozen(listing.terrainOptions));
+for (const scene of listing.terrainOptions) {
+  assert.ok(listing.terrains.includes(scene.id));
+  assert.equal(scene.wave, listing.fields.includes(scene.id));
+  assert.equal(scene.airborne, scene.wave && !['karst', 'channel'].includes(scene.id));
+  assert.equal(scene.sculpt, SA.Battle.terrainSupportsSculpt(scene.id, false));
+  assert.equal(scene.waveSculpt, scene.wave && SA.Battle.terrainSupportsSculpt(scene.id, true));
+}
+assert.ok(listing.terrainOptions.find(row => row.id === 'escarpment').sculpt);
+assert.equal(listing.terrainOptions.find(row => row.id === 'tower').waveSculpt, false);
 assert.ok(!JSON.stringify(listing).includes(catalog.messages.unit_kilograms));
 assert.deepEqual(listing.parts.filter(part => part.template).map(part => part.id).sort(),
   [...Mods.schema.properties.parts.items.properties.template.enum].sort());
@@ -175,7 +201,9 @@ reject(change(data => { data.blueprints[1].cells[0].paint = 'missing'; }), '$.bl
 reject(change(data => { data.blueprints[1].cells[1].facing = 0; }), '$.blueprints[1].cells[1].facing');
 reject(change(data => { data.blueprints[1].cells[1].autoDefend = 1; }), '$.blueprints[1].cells[1].autoDefend');
 reject(change(data => { data.blueprints[0].cells[0].row = 11; }), '$.blueprints[0].cells[0]');
-reject(change(data => { data.blueprints[0].cells[1].col = 7; }), '$.blueprints[0].cells[1]');
+const overlap = reject(change(data => { data.blueprints[0].cells[1].col = 7; }), '$.blueprints[0].cells[1]');
+assert.match(overlap.expected, /body.*row=8.*col=7/);
+assert.match(overlap.reason, /mg_s.*cells\[0\].*boiler_s/);
 reject(change(data => { data.blueprints[0].cells[0].part = 'biped'; }), '$.blueprints[0].cells[0].part');
 reject(change(data => { data.blueprints[0].cells[0].part = 'boss_core'; }), '$.blueprints[0].cells[0].part');
 reject(change(data => { data.blueprints[0].cells[0].part = 'missing'; }), '$.blueprints[0].cells[0].part');
@@ -240,6 +268,31 @@ const gun = {
   ],
 };
 const functional = { id: 'test_tank', template: 'water', stats: { supply: 4, power: 2, water: 30, cooling: 2, dryCooling: 1 } };
+// 装甲反应和单层破片只能挂到支持的原型和效果上。嵌套错误也要准确指出作者该改哪一项。
+const plate = { id: 'test_plate', template: 'plate', reactive: { charges: 65535, threshold: 1000000, absorb: 0.01 } };
+const cluster = { ...gun, fragment: { sounds: {}, explosion: { radius: 0 }, projectile: gun.projectile } };
+assert.ok(Mods.parse(partsOnly([plate, cluster]), catalog).ok);
+const badPart = (entry, path) => reject(partsOnly([entry]), '$.parts[0].' + path);
+const missingCharge = badPart({ ...plate, reactive: { absorb: 1 } }, 'reactive.charges');
+assert.equal(missingCharge.mod, 'probe');
+assert.match(missingCharge.expected, /整数.*1.*65535/);
+badPart({ ...plate, reactive: { charges: 1 } }, 'reactive.absorb');
+badPart({ ...gun, reactive: plate.reactive }, 'reactive');
+badPart({ ...functional, fragment: {} }, 'fragment');
+badPart({ ...cluster, effects: [{ kind: 'cool', amount: 25 }] }, 'fragment');
+for (const [key, value] of Object.entries({
+  charges: 65536, absorb: 0, threshold: -1, spentPaint: 'unknown', effects: [],
+})) {
+  badPart({ ...plate, reactive: { ...plate.reactive, [key]: value } }, 'reactive.' + key);
+}
+badPart({ ...plate, reactive: { charges: '2', absorb: 2 } }, 'reactive.charges');
+badPart({ ...plate, reactive: { ...plate.reactive, explosion: { texture: 'unknown' } } }, 'reactive.explosion.texture');
+badPart({ ...gun, fragment: { effects: gun.effects } }, 'fragment.effects');
+badPart({ ...gun, fragment: { projectile: { texture: 'unknown' } } }, 'fragment.projectile.texture');
+badPart({ ...gun, fragment: { sounds: { fire: 'unknown' } } }, 'fragment.sounds.fire');
+badPart({ ...gun, fragment: { sounds: { hit: 'unknown' } } }, 'fragment.sounds.hit');
+badPart({ ...gun, fragment: { explosion: { shake: -1 } } }, 'fragment.explosion.shake');
+
 const creative = Mods.parse(partsOnly([gun, functional]), catalog);
 assert.ok(creative.ok, JSON.stringify(creative.diagnostics));
 assert.deepEqual(creative.pack.parts, [gun, functional]);
@@ -294,6 +347,12 @@ function inspectSource(edit) {
   const files = Object.fromEntries([...data.textures, ...data.sounds].map(row => [row.file, new Uint8Array(1)]));
   return mediaBrowser.SA.Mods.parse({ manifest: JSON.stringify(data), files }, catalog);
 }
+const numberOfFrames = inspectSource(data => { data.textures[0].frames = 17; }).diagnostics[0];
+assert.equal(numberOfFrames.mod, 'media');
+assert.equal(numberOfFrames.file, 'mod.json');
+assert.equal(numberOfFrames.path, '$.textures[0].frames');
+assert.match(numberOfFrames.expected, /textures\/shot\.webp.*4096/);
+assert.match(numberOfFrames.reason, /17/);
 const inspected = inspectSource();
 assert.ok(inspected.ok, JSON.stringify(inspected.diagnostics));
 assert.equal(inspected.pack.textures[0].width, 4096);

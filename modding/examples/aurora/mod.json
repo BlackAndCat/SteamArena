@@ -1,0 +1,464 @@
+{
+  "formatVersion": 1,
+  "id": "aurora",
+  "version": "1.0.0",
+  "parts": [
+    {
+      "id": "flux",
+      "template": "cannon",
+      "stats": {
+        "weight": 370,
+        "hp": 230,
+        "armor": 8,
+        "power": 12,
+        "damage": 43,
+        "penetration": 38,
+        "speed": 670,
+        "gravity": 0.36,
+        "burst": 2,
+        "burstGap": 0.29,
+        "spread": 0.65,
+        "recoil": 7,
+        "heat": 42,
+        "reload": 2.6,
+        "blastRadius": 17
+      },
+      "projectile": {
+        "color": "#5ff8ed",
+        "radius": 9,
+        "trail": 33,
+        "texture": "ring"
+      },
+      "explosion": {
+        "color": "#72faee",
+        "radius": 47,
+        "shake": 1.25,
+        "hitStop": 0.018,
+        "texture": "rime"
+      },
+      "effects": [
+        {
+          "kind": "impulse",
+          "force": -90
+        },
+        {
+          "kind": "terrain",
+          "radius": 78,
+          "depth": -14
+        },
+        {
+          "kind": "cool",
+          "amount": 1200
+        }
+      ],
+      "paint": "flux",
+      "sounds": {
+        "fire": "launch",
+        "explode": "fracture"
+      }
+    },
+    {
+      "id": "dynamo",
+      "template": "boiler",
+      "stats": {
+        "weight": 290,
+        "hp": 255,
+        "supply": 145,
+        "armor": 8,
+        "cooling": 14,
+        "dryCooling": 4
+      },
+      "paint": "dynamo"
+    },
+    {
+      "id": "sump",
+      "template": "water",
+      "stats": {
+        "weight": 80,
+        "hp": 185,
+        "water": 105,
+        "armor": 6
+      },
+      "paint": "sump"
+    },
+    {
+      "id": "shield",
+      "template": "armor",
+      "stats": {
+        "weight": 140,
+        "hp": 245,
+        "armor": 18
+      },
+      "paint": "shield"
+    },
+    {
+      "id": "kiln",
+      "template": "cannon_heavy",
+      "stats": {
+        "weight": 720,
+        "hp": 310,
+        "armor": 12,
+        "power": 18,
+        "damage": 65,
+        "penetration": 48,
+        "speed": 520,
+        "gravity": 0.66,
+        "spread": 1.35,
+        "recoil": 24,
+        "heat": 2050,
+        "reload": 3.85,
+        "blastRadius": 35
+      },
+      "projectile": {
+        "color": "#ff9a2f",
+        "radius": 11,
+        "trail": 24,
+        "texture": "coal"
+      },
+      "explosion": {
+        "color": "#ffab36",
+        "radius": 58,
+        "shake": 2.6,
+        "hitStop": 0.04,
+        "texture": "bloom"
+      },
+      "effects": [
+        {
+          "kind": "burn",
+          "damage": 7,
+          "duration": 2.4,
+          "heat": 26
+        },
+        {
+          "kind": "impulse",
+          "force": 45
+        }
+      ],
+      "paint": "kiln",
+      "sounds": {
+        "fire": "ram",
+        "explode": "slag"
+      }
+    },
+    {
+      "id": "bellows",
+      "template": "boiler",
+      "stats": {
+        "weight": 520,
+        "hp": 280,
+        "supply": 152,
+        "armor": 10,
+        "cooling": 11,
+        "dryCooling": 5
+      },
+      "paint": "bellows"
+    },
+    {
+      "id": "cask",
+      "template": "water",
+      "stats": {
+        "weight": 130,
+        "hp": 180,
+        "water": 125,
+        "armor": 10
+      },
+      "paint": "cask"
+    },
+    {
+      "id": "keel",
+      "template": "armor",
+      "stats": {
+        "weight": 210,
+        "hp": 250,
+        "armor": 18
+      },
+      "paint": "keel"
+    }
+  ],
+  "blueprints": [
+    {
+      "id": "drift",
+      "cells": [
+        {
+          "row": 10,
+          "col": 4,
+          "part": "quad"
+        },
+        {
+          "row": 10,
+          "col": 8,
+          "part": "quad"
+        },
+        {
+          "row": 10,
+          "col": 12,
+          "part": "bucket"
+        },
+        {
+          "row": 8,
+          "col": 4,
+          "part": "sump"
+        },
+        {
+          "row": 8,
+          "col": 6,
+          "part": "dynamo"
+        },
+        {
+          "row": 8,
+          "col": 8,
+          "part": "cockpit",
+          "paint": "canopy"
+        },
+        {
+          "row": 8,
+          "col": 10,
+          "part": "shield"
+        },
+        {
+          "row": 6,
+          "col": 8,
+          "part": "flux",
+          "group": 1
+        },
+        {
+          "row": 6,
+          "col": 7,
+          "part": "pressure_tank",
+          "paint": "coil"
+        }
+      ]
+    },
+    {
+      "id": "slag",
+      "cells": [
+        {
+          "row": 10,
+          "col": 4,
+          "part": "track"
+        },
+        {
+          "row": 10,
+          "col": 6,
+          "part": "track"
+        },
+        {
+          "row": 10,
+          "col": 8,
+          "part": "track"
+        },
+        {
+          "row": 10,
+          "col": 10,
+          "part": "track"
+        },
+        {
+          "row": 8,
+          "col": 4,
+          "part": "cask"
+        },
+        {
+          "row": 8,
+          "col": 6,
+          "part": "bellows"
+        },
+        {
+          "row": 8,
+          "col": 8,
+          "part": "cockpit",
+          "paint": "bridge"
+        },
+        {
+          "row": 8,
+          "col": 10,
+          "part": "keel"
+        },
+        {
+          "row": 8,
+          "col": 11,
+          "part": "keel"
+        },
+        {
+          "row": 6,
+          "col": 8,
+          "part": "kiln",
+          "group": 1
+        }
+      ]
+    }
+  ],
+  "enemies": [
+    {
+      "id": "smelter",
+      "blueprint": "slag",
+      "style": "counter"
+    }
+  ],
+  "stages": [
+    {
+      "id": "rift",
+      "terrain": "escarpment",
+      "enemy": "smelter"
+    }
+  ],
+  "textures": [
+    {
+      "id": "flux",
+      "file": "textures/flux.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "dynamo",
+      "file": "textures/dynamo.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "sump",
+      "file": "textures/sump.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "shield",
+      "file": "textures/shield.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "canopy",
+      "file": "textures/canopy.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "coil",
+      "file": "textures/coil.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "kiln",
+      "file": "textures/kiln.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "bellows",
+      "file": "textures/bellows.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "cask",
+      "file": "textures/cask.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "keel",
+      "file": "textures/keel.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "bridge",
+      "file": "textures/bridge.png",
+      "frames": 8,
+      "fps": 10
+    },
+    {
+      "id": "ring",
+      "file": "textures/ring.png",
+      "frames": 8,
+      "fps": 24
+    },
+    {
+      "id": "rime",
+      "file": "textures/rime.png",
+      "frames": 14,
+      "fps": 36
+    },
+    {
+      "id": "coal",
+      "file": "textures/coal.png",
+      "frames": 8,
+      "fps": 24
+    },
+    {
+      "id": "bloom",
+      "file": "textures/bloom.png",
+      "frames": 14,
+      "fps": 36
+    }
+  ],
+  "paints": [
+    {
+      "id": "flux",
+      "texture": "flux"
+    },
+    {
+      "id": "dynamo",
+      "texture": "dynamo"
+    },
+    {
+      "id": "sump",
+      "texture": "sump"
+    },
+    {
+      "id": "shield",
+      "texture": "shield"
+    },
+    {
+      "id": "canopy",
+      "texture": "canopy"
+    },
+    {
+      "id": "coil",
+      "texture": "coil"
+    },
+    {
+      "id": "kiln",
+      "texture": "kiln"
+    },
+    {
+      "id": "bellows",
+      "texture": "bellows"
+    },
+    {
+      "id": "cask",
+      "texture": "cask"
+    },
+    {
+      "id": "keel",
+      "texture": "keel"
+    },
+    {
+      "id": "bridge",
+      "texture": "bridge"
+    }
+  ],
+  "sounds": [
+    {
+      "id": "launch",
+      "file": "sounds/launch.wav",
+      "volume": 0.41
+    },
+    {
+      "id": "fracture",
+      "file": "sounds/fracture.wav",
+      "volume": 0.35
+    },
+    {
+      "id": "ram",
+      "file": "sounds/ram.wav",
+      "volume": 0.52
+    },
+    {
+      "id": "slag",
+      "file": "sounds/slag.wav",
+      "volume": 0.47
+    }
+  ]
+}

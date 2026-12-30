@@ -53,6 +53,21 @@
     object({ kind: { const: 'terrain' }, radius: number(1, 2048), depth: number(-2048, 2048) }),
   ];
   const soundSlots = object({ fire: identifier, flight: identifier, hit: identifier, explode: identifier, interact: identifier }, []);
+  // 母弹、碎弹和装甲反应共用图片与爆心的定义。碎弹只替换表现，无法再声明分裂或凭空开火。
+  const projectile = object({
+    texture: identifier, color, radius: number(0.1, 256), trail: number(0, 2048),
+  }, []);
+  const explosion = object({
+    texture: identifier, color, radius: number(0, 2048), shake: number(0, 128), hitStop: number(0, 2),
+  }, []);
+  const fragment = object({
+    projectile, explosion, sounds: object({ flight: identifier, hit: identifier, explode: identifier }, []),
+  }, []);
+  const armorTemplates = ['armor', 'armor_heavy', 'plate'];
+  const reactive = object({
+    charges: integer(1, 65535), threshold: amount, absorb: number(0.01, 1000000),
+    spentPaint: identifier, explosion,
+  }, ['charges', 'absorb']);
   const kinds = ['soldier', 'barrel', 'sentry', 'crawler', 'mortar_cart', 'steam_imp', 'flank_spider',
     'cauldron', 'gyro_drone', 'paratroop_pod', 'sapper_hound'];
   const cell = object({
@@ -68,8 +83,7 @@
     parts: list(256, object({
       id: identifier, template: { enum: templates }, hpScale: scale, damageScale: scale, reloadScale: scale,
       paint: identifier, stats, sounds: soundSlots, effects: list(effects.length, { oneOf: effects }),
-      projectile: object({ texture: identifier, color, radius: number(0.1, 256), trail: number(0, 2048) }, []),
-      explosion: object({ texture: identifier, color, radius: number(0, 2048), shake: number(0, 128), hitStop: number(0, 2) }, []),
+      projectile, explosion, fragment, reactive,
     }, ['id', 'template'])),
     materials: list(128, object({ id: identifier, colors: list(16, color) })),
     textures: list(limits.textures, object({
@@ -330,7 +344,10 @@
           Object.assign(entry, { duration, channels, sampleRate });
         } else {
           const { width, height } = info;
-          if (width % (entry.frames || 1)) fail(path + '.frames', '图片宽度可整除的帧数', '帧宽不是整数');
+          if (width % (entry.frames || 1)) {
+            const expected = entry.file + ' 宽 ' + width + ' 像素，帧数须整除图宽';
+            fail(path + '.frames', expected, '填入 ' + entry.frames + ' 帧，单帧宽度不是整数');
+          }
           pixels += width * height;
           if (pixels > limits.pixels) fail(path + '.file', limits.pixels + ' 像素以内', '解码图片超出预算');
           Object.assign(entry, { width, height });
@@ -372,7 +389,7 @@
   // 尺寸可按单轴覆盖，层仍由模板决定。供能、承重、底盘和射界由宿主正式出战检查复核。
   function checkLayout(blueprint, tablesById, catalog, path) {
     if (blueprint.hull && !catalog.hulls.some(row => row.id === blueprint.hull)) fail(path + '.hull', '当前车体', '车体不存在');
-    const used = new Set();
+    const used = new Map();
     blueprint.cells.forEach((entry, index) => {
       const at = path + '.cells[' + index + ']';
       const derived = tablesById.parts.get(entry.part);
@@ -391,8 +408,13 @@
       for (let row = entry.row; row < endRow; row++) {
         for (let col = entry.col; col < endCol; col++) {
           const key = layer + '/' + row + '/' + col;
-          if (used.has(key)) fail(at, '同层占格互斥', '零件重叠');
-          used.add(key);
+          if (used.has(key)) {
+            const first = used.get(key);
+            const previous = path + '.cells[' + first + ']';
+            const expected = layer + ' 层的 row=' + row + '、col=' + col + ' 只能由一件占用';
+            fail(at, expected, entry.part + ' 与 ' + previous + ' 的 ' + blueprint.cells[first].part + ' 重叠');
+          }
+          used.set(key, index);
         }
       }
     });
@@ -430,27 +452,47 @@
     const part = moduleOf(catalog, entry.template, path + '.template');
     const weapon = Number.isFinite(part.dmg) && part.dmg > 0 && Number.isFinite(part.reload) && part.reload > 0;
     if (!weapon) {
-      for (const key of ['damageScale', 'reloadScale', 'projectile', 'explosion', 'effects']) {
+      for (const key of ['damageScale', 'reloadScale', 'projectile', 'explosion', 'effects', 'fragment']) {
         if (own(entry, key)) fail(path + '.' + key, '炮械模板', '模板不支持该字段');
       }
       for (const key of Object.keys(entry.stats || {})) {
         if (own(ballistics, key)) fail(path + '.stats.' + key, '炮械模板', '模板不支持弹道属性');
       }
     }
-    if (entry.paint) lookup(byId.paints, entry.paint, path + '.paint');
-    for (const slot of ['projectile', 'explosion']) {
-      const id = entry[slot]?.texture;
-      if (!id) continue;
-      const at = path + '.' + slot + '.texture';
-      if (lookup(byId.textures, id, at).rows) fail(at, 'PNG 或 WebP 贴图', '此处没有像素调色表');
+    // 按字段逐个定位，嵌套的弹片和装甲反应也能精确指出是哪张资源未声明。
+    function checkMedia(style, prefix) {
+      for (const slot of ['projectile', 'explosion']) {
+        const id = style[slot]?.texture;
+        if (!id) continue;
+        const at = prefix + '.' + slot + '.texture';
+        if (lookup(byId.textures, id, at).rows) fail(at, 'PNG 或 WebP 贴图', '此处没有像素调色表');
+      }
+      for (const [key, id] of Object.entries(style.sounds || {})) {
+        const at = prefix + '.sounds.' + key;
+        if (!weapon && key !== 'interact') fail(at, '交互音效 interact', '模板不支持炮械音效');
+        lookup(byId.sounds, id, at);
+      }
     }
-    for (const [key, id] of Object.entries(entry.sounds || {})) {
-      const at = path + '.sounds.' + key;
-      if (!weapon && key !== 'interact') fail(at, '交互音效 interact', '模板不支持炮械音效');
-      lookup(byId.sounds, id, at);
+    if (entry.paint) lookup(byId.paints, entry.paint, path + '.paint');
+    checkMedia(entry, path);
+    if (entry.reactive) {
+      if (!armorTemplates.includes(entry.template)) {
+        fail(path + '.reactive', armorTemplates.join(' | '), '只有装甲模板可装反应层');
+      }
+      const spent = entry.reactive.spentPaint;
+      if (spent) lookup(byId.paints, spent, path + '.reactive.spentPaint');
+      checkMedia(entry.reactive, path + '.reactive');
+    }
+    if (entry.fragment) {
+      if (!entry.effects?.some(effect => effect.kind === 'split')) {
+        fail(path + '.fragment', 'effects 包含 split', '本炮没有分裂子弹');
+      }
+      checkMedia(entry.fragment, path + '.fragment');
     }
     if (entry.effects) indexRows(entry.effects, path + '.effects', 'kind');
   }
+
+  const permitsAirborne = id => id !== 'karst' && id !== 'channel';
 
   // 所有引用验证通过后才交给宿主。自定义模板不写官方目录，材质配色也不参与质量、耐久或材料分级。
   function checkReferences(pack, catalog) {
@@ -481,7 +523,7 @@
       if (!stage.wave) return;
       const wave = lookup(byId.waves, stage.wave, path + '.wave');
       if (!catalog.fields.some(row => row.field === stage.terrain)) fail(path + '.terrain', '突围场地', '该场地不支持波次');
-      if (['karst', 'channel'].includes(stage.terrain)
+      if (!permitsAirborne(stage.terrain)
           && [wave.troop, ...wave.support.map(row => row.kind)].some(kind => ['gyro_drone', 'paratroop_pod'].includes(kind))) {
         fail(path + '.wave', '封闭场地的地面支援', '该场地不支持空降');
       }
@@ -568,7 +610,8 @@
     return freeze({ ok: !diagnostics.length, diagnostics, packs, sourceIndices });
   }
 
-  // 作者只需查标识、占格与语言参数。查询结果不携带战斗公式、车辆、原文或任何宿主引用。
+  // 目录同时列出装配、场地和语言能力。只有显式查询目录的开发工具才创建独立样场。
+  // 标识数组保留原顺序，供简单选择器和只查场地存在性的工具继续直接使用。
   function describe(catalog) {
     const parts = [];
     for (const [id, part] of Object.entries(catalog.modules)) {
@@ -576,15 +619,25 @@
       parts.push({
         id, width: part.w || 2, height: part.h || 2, layer: part.layer === 'side' ? 'side' : 'body',
         fireControl: !!part.dmg || part.proj === 'water', template: templates.includes(id),
+        reactive: armorTemplates.includes(id), defaults: catalog.partDefaults(id),
       });
     }
     const messages = [];
     for (const [key, value] of Object.entries(catalog.messages)) {
       if (typeof value === 'string' && !forbidden.has(key)) messages.push({ key, parameters: parameters(value) });
     }
+    const terrains = Object.keys(catalog.terrains);
+    const fields = catalog.fields.map(row => row.field);
+    const terrainOptions = terrains.map(id => {
+      const wave = fields.includes(id);
+      return {
+        id, wave, airborne: wave && permitsAirborne(id),
+        sculpt: catalog.supportsSculpt(id, false),
+        waveSculpt: wave && catalog.supportsSculpt(id, true),
+      };
+    });
     return freeze({
-      parts, hulls: catalog.hulls.map(row => row.id), terrains: Object.keys(catalog.terrains),
-      fields: catalog.fields.map(row => row.field), messages,
+      parts, hulls: catalog.hulls.map(row => row.id), terrains, terrainOptions, fields, messages,
     });
   }
 

@@ -12,8 +12,10 @@ function run() {
     api = value;
     return { get effects() { return brush.effects; }, emit() {}, gameSpeed: () => 1 };
   } });
-  for (const file of ['turn-view', 'battle-depth', 'battle-view']) {
-    vm.runInContext(fs.readFileSync(require.resolve('../js/' + file + '.js'), 'utf8'), context);
+  // 场景选择与独立画质必须一起挂载。使用正式入口，避免测试替身漏掉新接口。
+  for (const name of ['scenes', 'turn-view', 'battle-depth', 'mod-view', 'battle-view']) {
+    const filename = require.resolve('../js/' + name + '.js');
+    vm.runInContext(fs.readFileSync(filename, 'utf8'), context, { filename });
   }
   brush = SA.BattleView.create(api);
   let draws = 0;
@@ -94,8 +96,6 @@ function run() {
   assert.equal(draws, baseline);
 
   // 为独立画布接入真实预览和工坊画笔，只通过公共回调记录在途位置，不访问画笔内部的历史数组。
-  vm.runInContext(fs.readFileSync(require.resolve('../js/mod-view.js'), 'utf8'), context);
-  SA.Scenes = { pick: () => ({}) };
   const createView = SA.BattleView.create;
   let positions = 0;
   SA.BattleView.create = value => ({

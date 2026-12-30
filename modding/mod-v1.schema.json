@@ -423,6 +423,166 @@
             },
             "required": [],
             "additionalProperties": false
+          },
+          "fragment": {
+            "type": "object",
+            "properties": {
+              "projectile": {
+                "type": "object",
+                "properties": {
+                  "texture": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-z0-9_-]*$"
+                  },
+                  "color": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 7,
+                    "pattern": "^#[a-fA-F0-9]{6}$"
+                  },
+                  "radius": {
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 256
+                  },
+                  "trail": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2048
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "explosion": {
+                "type": "object",
+                "properties": {
+                  "texture": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-z0-9_-]*$"
+                  },
+                  "color": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 7,
+                    "pattern": "^#[a-fA-F0-9]{6}$"
+                  },
+                  "radius": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2048
+                  },
+                  "shake": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 128
+                  },
+                  "hitStop": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "sounds": {
+                "type": "object",
+                "properties": {
+                  "flight": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-z0-9_-]*$"
+                  },
+                  "hit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-z0-9_-]*$"
+                  },
+                  "explode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-z0-9_-]*$"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "reactive": {
+            "type": "object",
+            "properties": {
+              "charges": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "threshold": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "absorb": {
+                "type": "number",
+                "minimum": 0.01,
+                "maximum": 1000000
+              },
+              "spentPaint": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48,
+                "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-z0-9_-]*$"
+              },
+              "explosion": {
+                "type": "object",
+                "properties": {
+                  "texture": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "pattern": "^(?!(?:constructor|prototype)$)[a-z][a-z0-9_-]*$"
+                  },
+                  "color": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 7,
+                    "pattern": "^#[a-fA-F0-9]{6}$"
+                  },
+                  "radius": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2048
+                  },
+                  "shake": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 128
+                  },
+                  "hitStop": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "charges",
+              "absorb"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

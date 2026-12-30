@@ -2,7 +2,7 @@
 // 战斗事实提供给回放与画面。零件碎片、飘字和弹迹由各自的画笔在发生时采样。
 window.SA = window.SA || {};
 // 规则指纹的手工版本；战斗规则改动时必须递增，进化候选会因此被标记为需要复核。
-SA.RULES_VERSION = '2026-12-31-steam-circuit';
+SA.RULES_VERSION = '2026-12-31-workshop-grip';
 
 SA.Battle = (() => {
   const h = SA.h, K = SA.K, T = K.BATTLE, M = SA.MODULES, P = SA.PAL, C = K.CELL, PADX = SA.SPR.PADX;
@@ -583,6 +583,11 @@ SA.Battle = (() => {
     const roofs = (def.roofs || []).map(c => ({ ...c, y: at((c.x0 + c.x1) / 2) - c.h }));
     return mount({ id: key, def, len, ground, peak, mud: def.mud || [], surface: def.surface || null, traction: def.traction || null, upper: def.upper || [], ramps: def.ramps || [], roofs, rocks, flags: def.flags || [], bridge: !!def.bridge, tunnel: !!def.tunnel, highland: !!def.highland, dualHighland: !!def.dualHighland, crates, props: crates });
   }
+  // 作者目录只取得场地能力标志。用独立样场测地层，不触发机关、不泄露战局，也不依赖调试接口。
+  function terrainSupportsSculpt(id, gauntlet) {
+    return SA.TerrainDamage.hasLooseSoil(makeTerrain(id, { gauntlet }));
+  }
+
   const groundAt = (x) => B?.ter?.at ? B.ter.at(x) :
     (B?.ter && x >= 0 && x <= B.ter.len ? B.ter.ground[Math.round(x)] : GROUND);
   const upperAt = (x) => {
@@ -3589,9 +3594,22 @@ SA.Battle = (() => {
   }
 
   // 不能借掉头落回地面、脱离锚定或抵消外力造成的翻覆。正常行驶中按下会自然制动。
-  function turnGrip(s) {
-    return canDrive(s) && s.loadSpeedFactor > 0 && !(s.anchorUntil > B.t) &&
-      !s.airDuration && !s.support?.air && !s.tip && !s.tipV && !s.crouch && !s.jumpCharge;
+  function turnFooting(car) {
+    return canDrive(car) && car.loadSpeedFactor > 0 && !(car.anchorUntil > B.t) &&
+      !car.airDuration && !car.support?.air && !car.tip && !car.crouch && !car.jumpCharge;
+  }
+
+  function turnGrip(car) {
+    return !car.tipV && turnFooting(car);
+  }
+
+  // 弹着在悬挂结算之后。若只留下尚未积分的角速度，已开始掉头的真人可等一次真实接地结果。
+  // 长场按承重区判断，固定平场只在启用地表接触时才记录轮足列表。
+  function canSettleTurn(car) {
+    if (car.turn.settling && car.tipV) return false;
+    if (car.isAI || car.tipAxis || car.lean || car.immersion) return false;
+    if (car.support) return car.support.stable && car.support.coverage > 0;
+    return car.floorContacts?.length !== 0;
   }
 
   // 车体按前缘对齐在编辑网格中，画布中心通常不在车身中央。翻向时只补偿画布原点，
@@ -3623,7 +3641,10 @@ SA.Battle = (() => {
     if (car.chassisId === 'quad') chassisDelay = -0.18;
     if (car.chassisId === 'track') chassisDelay = 0.16;
     const duration = clamp(0.43 + width * 0.055 + car.mass * 0.064 + chassisDelay, 0.65, 2.4);
-    car.turn = { fromFacing: car.facing, targetFacing: -car.facing, progress: 0, elapsed: 0, duration };
+    car.turn = {
+      fromFacing: car.facing, targetFacing: -car.facing,
+      progress: 0, elapsed: 0, duration, settling: false,
+    };
     car.focus = 0;
     car.heldT = 0;
     // 未完成的蓄压与尚未出膛的排炮不能在转后打向另一侧。装填、耗热和在途实弹照常结算。
@@ -3651,9 +3672,16 @@ SA.Battle = (() => {
     const turn = s.turn;
     if (!turn) return;
     // 换向后新的轮足可能短暂颠簸。换向已落地，此时仍要付足剩余制动和停火时间。
-    if (s.facing === turn.fromFacing && !turnGrip(s)) {
-      s.turn = null;
-      return;
+    if (s.facing === turn.fromFacing) {
+      // 观察步保持原方向、进度、制动和停火，让 rockChassis 照常积分。不能用固定角速度
+      // 阈值替代不同车重、支点及步长下的受力，也不能借连续命中无限延长观察。
+      const checkContact = s.tipV || turn.settling;
+      if (!turnFooting(s) || (checkContact && !canSettleTurn(s))) {
+        s.turn = null;
+        return;
+      }
+      turn.settling = !!s.tipV;
+      if (turn.settling) return;
     }
     turn.elapsed = Math.min(turn.duration, turn.elapsed + dt);
     turn.progress = turn.elapsed / turn.duration;
@@ -6108,7 +6136,15 @@ SA.Battle = (() => {
         tc.meltUntil = B.t + (sh.weapon.meltDuration || 3);
         tc.meltFactor = 1 - (1 - sh.weapon.meltArmor) * sh.power;
       }
-      const budget = projectileDamage(sh.to, sh.from, direct, sh.dmg, sh.weapon);
+      // 只有实际弹体正面接触才试耗反应层。穿深与跳弹先行，后续贯穿和战报共用剩余伤害。
+      let budget = projectileDamage(sh.to, sh.from, direct, sh.dmg, sh.weapon);
+      if (SA.PartVariants.has(tc)) {
+        const remaining = SA.BattleEffects.intercept(sh, direct, tc, budget, emit);
+        if (remaining < budget && B.presentation) {
+          B.presentation.push({ type: 'reactive', x: sh.x, y: sh.y, cell: tc });
+        }
+        budget = remaining;
+      }
       // 顶棚减免比例只在开发试驾中对照，正式车与战役模拟继续用原结算时序。
       const burst = sh.weapon.splash && B.trial?.roofCover;
       const targets = burst ? splashTargets(sh, direct, true) : null;
@@ -6898,6 +6934,50 @@ SA.Battle = (() => {
     return B.result;
   }
 
+  // 仅开发侧手操预览使用。消费屏幕坐标和动作快照，与正式战斗共用下一步的瞄准、
+  // 刹车和掉头规则。拒绝外部对象直接替换按键表、驾驶员、阵营或射界。
+  function previewInput(input) {
+    const keys = B.keys;
+    const pilot = B.p;
+    keys.left = input.left === true;
+    keys.right = input.right === true;
+    keys.jump = input.jump === true;
+    keys.crouch = input.crouch === true;
+    keys.fire = input.fire === true;
+    keys.tap = input.tap === true;
+    if (Number.isFinite(input.x) && Number.isFinite(input.y)) {
+      B.aimScreen = [clamp(input.x, 0, W), clamp(input.y, 0, H)];
+    } else if (keys.fire || keys.tap) {
+      B.aimScreen = [W * 0.72, H * 0.62];
+    } else {
+      B.aimScreen = null;
+    }
+    // 一帧内可以连续切换两次。保留动作顺序，不用一个布尔位吞掉第二次按下。
+    for (const action of input.actions || []) {
+      if (action === 'turn') requestTurn();
+      if (action === 'next' && !B.ending) {
+        const start = pilot.groups.indexOf(pilot.sel);
+        for (let offset = 1; offset < pilot.groups.length; offset++) {
+          const group = pilot.groups[(start + offset) % pilot.groups.length];
+          if (!pilot.weapons.some(gun => weaponGroup(gun) === group && !gun.blocked)) continue;
+          pilot.sel = group;
+          break;
+        }
+      }
+      if (action === 'auto' || action === 'all' || action === 'hold') {
+        B.fireMode = B.fireMode === action ? null : action;
+        pilot.fireHeld = false;
+        pilot.release = false;
+      }
+    }
+    // 取消捕获、失焦和换窗口不视为松开扳机，不补发蓄力弹。
+    if (input.cancel) {
+      pilot.fireHeld = false;
+      pilot.release = false;
+      keys.tap = false;
+    }
+  }
+
   // 可视预览每次只借用一个固定步的上下文。场外保留自己的随机流、物理状态和画笔，
   // 从不初始化真人界面、读取奖励或调用正式结算，渲染出错也会归还原局。
   function playback(options) {
@@ -6920,6 +7000,11 @@ SA.Battle = (() => {
       const timing = beginSimulation(options);
       state = B;
       state.presentation = [];
+      if (options.manual === true) {
+        // 装配依旧来自隔离副本。只交出驾驶权，不授予主存档的升级和技能。
+        state.p.isAI = false;
+        camera(1);
+      }
       return timing;
     });
     const ended = () => state.done || state.t >= limit;
@@ -6933,9 +7018,10 @@ SA.Battle = (() => {
         renderer?.dispose();
         renderer = within(() => SA.BattleView.create(viewApi).preview(canvas));
       },
-      step() {
+      step(input) {
         if (ended()) return;
         within(() => {
+          if (options.manual === true) previewInput(input || {});
           state.presentation.length = 0;
           // 预览独立记录弹迹，不借用真人对局的画笔。未挂载画布时不采样。
           step(dt, renderer?.traceShot);
@@ -6996,7 +7082,7 @@ SA.Battle = (() => {
   if (SA.BattleView?.create) view = SA.BattleView.create(viewApi);
   return {
     // 正式操控与对局观察。演练只返回战报，调试工具不能从发行接口取得战局对象。
-    start, setWingMode, canScoopOver, stableVolley, scoreDuel: simulate,
+    start, setWingMode, canScoopOver, stableVolley, scoreDuel: simulate, terrainSupportsSculpt,
     aiStyles, normalizeAiStyle, reloadProgress, ricochetChance, emit, tetherState, releaseTether, vent,
     retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult,
     ...(!SA.RELEASE ? { startState, simulate, debug, constants } : {}),

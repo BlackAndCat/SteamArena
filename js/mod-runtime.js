@@ -9,23 +9,33 @@ SA.ModRuntime = (() => {
 
   // 每件实物只保留绑定过的颜色、纹理及音效。贴图时间随战斗时间推进，离线计算无需解码。
   function appearance(pack, part, paintId, media) {
-    let paint = null;
-    if (paintId) {
-      const record = byId(pack.paints, paintId);
+    function paintFor(id) {
+      if (!id) return null;
+      const record = byId(pack.paints, id);
       const material = byId(pack.materials, record.material);
       const texture = byId(pack.textures, record.texture);
-      paint = Object.freeze({ colors: material?.colors, rows: texture.rows, texture, media });
+      return Object.freeze({ colors: material?.colors, rows: texture.rows, texture, media });
     }
     function artwork(style) {
       if (!style) return null;
       const texture = byId(pack.textures, style.texture);
       return Object.freeze({ ...style, texture });
     }
+    const projectile = artwork(part?.projectile);
+    const explosion = artwork(part?.explosion);
+    const fragment = part?.fragment;
+    // 子弹未指定的一整组表现沿用母弹。空音效表可显式关闭密集破片的重复声。
     return Object.freeze({
-      paint, media,
-      projectile: artwork(part?.projectile),
-      explosion: artwork(part?.explosion),
+      paint: paintFor(paintId), media, projectile, explosion,
       sounds: part?.sounds,
+      spentPaint: paintFor(part?.reactive?.spentPaint),
+      reactive: part?.reactive && artwork(part.reactive.explosion || {}),
+      fragment: fragment && Object.freeze({
+        media,
+        projectile: artwork(fragment.projectile) || projectile,
+        explosion: artwork(fragment.explosion) || explosion,
+        sounds: fragment.sounds || part.sounds,
+      }),
     });
   }
 
@@ -72,6 +82,40 @@ SA.ModRuntime = (() => {
     return null;
   }
 
+  // 目录按作者实际取得的最低材料档列数值，给出定型所需的物理量。
+  // 只拣公开字段，不暴露配置对象、模板脚本、翻译、成本或升级公式。
+  function partDefaults(id) {
+    const cell = SA.newCell(id);
+    const spec = SA.mod(cell);
+    const stats = {
+      hp: cell.hp, weight: SA.weightOf(cell), armor: spec.armor || 0,
+      power: spec.power || 0, supply: spec.supply || 0, water: spec.water || 0,
+      cooling: spec.cool || 0, dryCooling: spec.dryCool || 0,
+    };
+    if (spec.layer === 'chassis') {
+      stats.load = spec.load;
+      stats.travelSpeed = spec.speed;
+    }
+    if (SA.isGun(id)) {
+      stats.damage = spec.dmg || 0;
+      stats.heat = spec.heat || 0;
+      stats.heatUnit = spec.heatPerSec ? 'kJ/s' : 'kJ';
+      stats.burst = spec.pellets || spec.salvo || 1;
+      stats.burstGap = spec.salvoGap || 0;
+      stats.spread = spec.spread || 0;
+      stats.recoil = spec.kick || 0;
+      stats.reload = spec.reload;
+      stats.speed = spec.v;
+      stats.gravity = spec.g;
+      stats.penetration = spec.penetration || 0;
+      stats.blastRadius = spec.splash?.r || 0;
+      if (spec.elev) stats.elevation = { min: spec.elev[0], max: spec.elev[1] };
+      if (spec.piv) stats.pivot = { x: spec.piv[0], y: spec.piv[1] };
+      if (spec.blen != null) stats.barrelLength = spec.blen;
+    }
+    return stats;
+  }
+
   // 这里读取本次发行目标实际拥有的目录。外部包不能要求加载被裁去的配置或原版脚本。
   function catalog() {
     return {
@@ -80,7 +124,14 @@ SA.ModRuntime = (() => {
       terrains: SA.TERRAINS,
       fields: SA.Gauntlet.fields,
       messages: SA.Config.get('ui').messages,
-      checkBlueprint,
+      checkBlueprint, partDefaults,
+      // 只装车和画转身的宿主不加载战斗。仅完整目录查询需要实景地层，缺服务时明确失败。
+      supportsSculpt(id, wave) {
+        if (typeof SA.Battle?.terrainSupportsSculpt !== 'function' || typeof SA.TerrainDamage?.hasLooseSoil !== 'function') {
+          throw new Error('查询场地地层需要战斗与地形服务');
+        }
+        return SA.Battle.terrainSupportsSculpt(id, wave);
+      },
     };
   }
 
@@ -273,7 +324,7 @@ SA.ModRuntime = (() => {
         get state() { return player.state; },
         get hitStop() { return player.hitStop; },
         attach(canvas) { invoke('attach', canvas); },
-        step() { invoke('step'); },
+        step(input) { invoke('step', input); },
         draw() { invoke('draw'); },
         dispose() {
           if (!playbacks.delete(handle)) return;
@@ -301,7 +352,10 @@ SA.ModRuntime = (() => {
       },
       ...(!SA.RELEASE && {
         preview(request) {
-          return run(request, preview);
+          return run(request, (options, pack, stage) => {
+            options.manual = request.manual === true;
+            return preview(options, pack, stage);
+          });
         },
       }),
     });

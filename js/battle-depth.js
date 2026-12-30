@@ -21,7 +21,9 @@ SA.BattleDepth = (() => {
       const y = baseY - (SA.K.ROWS - row) * unit;
       const width = size.w * unit;
       const height = size.h * unit;
-      pen.drawImage(sprite, x, y, width, height, x, y, width, height);
+      const sourceX = x + (sprite.originX || 0);
+      const sourceY = y + (sprite.originY || 0);
+      pen.drawImage(sprite, sourceX, sourceY, width, height, x, y, width, height);
     });
     // 同一份遮罩沿厚度方向叠印，暗边、顶面受光和车身接缝共用一份位图。
     pen.globalCompositeOperation = 'source-in';

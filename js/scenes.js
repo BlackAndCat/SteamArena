@@ -989,30 +989,58 @@ SA.Scenes = (() => {
   // 参考：低视角横版游戏「前景遮挡 + 体积光 + 雾」的做法。设置里能关（localStorage steam_arena_scene_fx = off），关掉就是纯像素画面
   // =====================================================================
   const FXKEY = 'steam_arena_scene_fx';
-  let fxOn = (() => { try { return localStorage.getItem(FXKEY) !== 'off'; } catch (e) { return true; } })();
-  function setFx(on) { fxOn = !!on; fxLevel = 2; try { sessionStorage.removeItem(LVKEY); } catch (e) { /* ignore */ } try { localStorage.setItem(FXKEY, fxOn ? 'on' : 'off'); } catch (e) { /* 不记也行 */ } }
-  // 自动降档：整帧掉到 30 帧以下持续 1.5 秒就降一档（2 全开 → 1 精简：不要颗粒、调色、暗角、泛光、镁光灯 → 0 关），本次打开游戏内不再升回去。
-  // 没有显卡加速的环境（软件渲染）里全屏混合很贵，有显卡时这一层只占一两毫秒
-  // 定下来的档位记在 sessionStorage：同一次打开游戏，后面的战斗直接从这一档开始，不再卡一下
   const LVKEY = 'steam_arena_scene_fx_level';
-  const isMobileDev = () => typeof window !== 'undefined' && !!(window.matchMedia && (matchMedia('(pointer: coarse)').matches || matchMedia('(max-width: 960px)').matches));
-  // 移动端默认以精简高帧率档起步（跳过昂贵全屏 overlay 颗粒与整屏混合，保留核心灯光/阴影/超近景）
-  let fxLevel = (() => {
-    const def = isMobileDev() ? 1 : 2;
-    try { const v = +sessionStorage.getItem(LVKEY); return v >= 0 && v <= 2 && sessionStorage.getItem(LVKEY) != null ? Math.min(v, def) : def; } catch (e) { return def; }
-  })();
-  const perf = { ema: 0, last: 0, slow: 0, warm: 0 };
-  function watch(t) {
-    const dt = perf.last ? t - perf.last : 0; perf.last = t;
-    if (!dt || dt > 1) { perf.slow = 0; return; }   // 切到后台 / 暂停回来的那一帧不算
-    perf.warm += dt; perf.ema = perf.ema ? perf.ema * 0.90 + dt * 0.10 : dt;
-    if (perf.warm < 0.45) return;
-    perf.slow = perf.ema > 1 / 42 ? perf.slow + dt : Math.max(0, perf.slow - dt * 0.5);
-    if ((perf.slow > 0.8 || perf.ema > 1 / 18) && fxLevel > 0) {   // 慢到 12 帧以下立刻降，30 帧以下撑 1 秒再降
-      fxLevel--; perf.slow = 0; perf.warm = 0; perf.ema = 0;
-      try { sessionStorage.setItem(LVKEY, String(fxLevel)); } catch (e) { /* ignore */ }
-      if (window.console) console.info(SA.Config.text("scenes_e1e81ed466fe", `${fxLevel}`));
+  let fxOn = (() => { try { return localStorage.getItem(FXKEY) !== 'off'; } catch (e) { return true; } })();
+  let sessionQuality;
+
+  // 每个预览拥有自己的慢帧计数和画质档位。起始档由设备决定，关闭氛围的显式偏好仍然优先。
+  function createQuality() {
+    const mobile = window.matchMedia && (matchMedia('(pointer: coarse)').matches || matchMedia('(max-width: 960px)').matches);
+    return { level: mobile ? 1 : 2, ema: 0, last: 0, slow: 0, warm: 0 };
+  }
+
+  // 仅当正式画面首次需要氛围层时读取会话偏好。工坊预览不能把临时的负载波动带回主游戏。
+  function gameQuality() {
+    if (sessionQuality) return sessionQuality;
+    sessionQuality = createQuality();
+    try {
+      const stored = sessionStorage.getItem(LVKEY);
+      const level = Number(stored);
+      if (stored !== null && Number.isInteger(level) && level >= 0 && level <= 2) {
+        sessionQuality.level = Math.min(level, sessionQuality.level);
+      }
+    } catch { /* 禁用浏览器存储时按设备档位继续。 */ }
+    return sessionQuality;
+  }
+
+  function setFx(on) {
+    fxOn = !!on;
+    gameQuality().level = 2;
+    try { sessionStorage.removeItem(LVKEY); } catch { /* 当前页仍立即生效。 */ }
+    try { localStorage.setItem(FXKEY, fxOn ? 'on' : 'off'); } catch { /* 偏好不跨页。 */ }
+  }
+
+  // 观察真实帧间隔。预热后持续低于 42 帧或平均低于 18 帧就降一档，长时间切后台不计。
+  function watch(quality, time) {
+    const dt = quality.last ? time - quality.last : 0;
+    quality.last = time;
+    if (!dt || dt > 1) {
+      quality.slow = 0;
+      return;
     }
+    quality.warm += dt;
+    quality.ema = quality.ema ? quality.ema * 0.90 + dt * 0.10 : dt;
+    if (quality.warm < 0.45) return;
+    quality.slow = quality.ema > 1 / 42 ? quality.slow + dt : Math.max(0, quality.slow - dt * 0.5);
+    if (!quality.level || (quality.slow <= 0.8 && quality.ema <= 1 / 18)) return;
+    quality.level--;
+    quality.slow = 0;
+    quality.warm = 0;
+    quality.ema = 0;
+    if (quality !== sessionQuality) return;
+    const fxLevel = quality.level;
+    try { sessionStorage.setItem(LVKEY, String(fxLevel)); } catch { /* 本轮继续使用当前档位。 */ }
+    if (window.console) console.info(SA.Config.text("scenes_e1e81ed466fe", `${fxLevel}`));
   }
   const can = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
   const rgbaS = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
@@ -1237,9 +1265,10 @@ SA.Scenes = (() => {
   // c = { W, H 设备画布, Z 设备像素 / 世界像素, camx, camy, ox, oy 视口左上角（世界）, vw, vh, t, opts, cars: [{ x0, x1, y0, y1, ground }], aim: [x, y] 世界 }
   function fxBack(id, g, c) {
     if (!fxOn) return;
-    watch(c.t);
-    if (!fxLevel) return;
-    const full = fxLevel > 1;   // 精简档：只留超近景、小灯、光锥、车底影子和少量飘浮物，不画整屏的雾和大光晕
+    const quality = c.quality || gameQuality();
+    watch(quality, c.t);
+    if (!quality.level) return;
+    const full = quality.level > 1;   // 精简档：只留超近景、小灯、光锥、车底影子和少量飘浮物，不画整屏的雾和大光晕
     const S = c.landscape || get(id), F = S.fx;
     if (!F) return;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1280,8 +1309,10 @@ SA.Scenes = (() => {
     g.restore();
   }
   function fxFront(id, g, c) {
-    if (!fxOn || !fxLevel) return;
-    const full = fxLevel > 1;
+    if (!fxOn) return;
+    const quality = c.quality || gameQuality();
+    if (!quality.level) return;
+    const full = quality.level > 1;
     const S = c.landscape || get(id), F = S.fx;
     if (!F) return;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
@@ -2066,5 +2097,5 @@ SA.Scenes = (() => {
   // 样机页挑色调用：废土的 A / B / C（游戏里不调用，默认 A）
   const looks = (id) => (id === 'waste' ? Object.entries(stages.WASTE).map(([k, o]) => ({ id: k, name: o.name })) : []);
   function setLook(id, k) { if (id === 'waste' && stages.WASTE[k]) wasteLook = k; }
-  return { pick, get, back, floor, front, fxBack, fxFront, barriers, beginAnimals, prepareSide, prepareOpening, installStages, fxOn: () => fxOn, fxLevel: () => fxLevel, setFx, looks, setLook, NAMES };
+  return { pick, get, back, floor, front, fxBack, fxFront, barriers, beginAnimals, prepareSide, prepareOpening, installStages, fxOn: () => fxOn, fxLevel: () => gameQuality().level, createQuality, setFx, looks, setLook, NAMES };
 })();

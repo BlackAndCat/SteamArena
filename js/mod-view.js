@@ -173,9 +173,15 @@ SA.ModView = (() => {
     let shake = 0;
     let previousTime = 0;
 
+    function shotView(shot) {
+      const view = SA.PartVariants.view(shot.weaponCell);
+      if (shot.fragment && view?.fragment) return view.fragment;
+      return view;
+    }
+
     function launch(event, time) {
       const { shot, x, y } = event;
-      const view = SA.PartVariants.view(shot.weaponCell);
+      const view = shotView(shot);
       if (!view) return;
       if (!shot.fragment) {
         play(view, 'fire');
@@ -198,14 +204,29 @@ SA.ModView = (() => {
       flying.delete(shot);
     }
 
+    // 爆风、碎弹与反应甲共用有界的播放队列。吸收成功的反应层只响一次交互声，
+    // 耗尽或门槛未到时只保留入射炮弹本身的声音。
     function impact(event, time, effectsOn) {
       const { shot, x, y, cell } = event;
-      const view = SA.PartVariants.view(shot.weaponCell);
+      const view = shotView(shot);
       stop(shot);
-      if (cell) play(SA.PartVariants.view(cell), 'interact');
+      const target = SA.PartVariants.view(cell);
+      if (!target?.reactive) play(target, 'interact');
       play(view, 'hit');
       play(view, 'explode');
-      const style = view?.explosion;
+      // 只替换音效或弹身时，程序爆炸仍用原来的碎弹半径。显式填写的爆炸使用作者尺寸。
+      const inherited = shot.fragment && view?.explosion === SA.PartVariants.view(shot.weaponCell)?.explosion;
+      const small = inherited && !view?.explosion?.texture;
+      burst(view?.explosion, view?.media, x, y, time, effectsOn, small);
+    }
+
+    function discharge(event, time, effectsOn) {
+      const view = SA.PartVariants.view(event.cell);
+      play(view, 'interact');
+      burst(view?.reactive, view?.media, event.x, event.y, time, effectsOn, false);
+    }
+
+    function burst(style, media, x, y, time, effectsOn, small) {
       if (!style) return;
       if (effectsOn) {
         shake = Math.max(shake, style.shake || 0);
@@ -217,8 +238,8 @@ SA.ModView = (() => {
       const duration = texture?.frames > 1 ? texture.frames / (texture.fps || 12) : 0.4;
       if (blasts.length >= 128) blasts.shift();
       blasts.push({
-        x, y, start: time, style, media: view.media, duration,
-        radius: shot.fragment && !texture ? radius * 0.43 : radius,
+        x, y, start: time, style, media, duration,
+        radius: small ? radius * 0.43 : radius,
         colors: palette(style.color || '#ff9344'), phase: (x * 0.171 + y * 0.389) % (Math.PI * 2),
       });
     }
@@ -231,6 +252,10 @@ SA.ModView = (() => {
       for (const event of battle.presentation) {
         if (event.type === 'launch') launch(event, battle.t);
         if (event.type === 'impact') impact(event, battle.t, effectsOn);
+      }
+      // 反应层在入射火球外侧起爆，最后叠印，避免小口径命中遮住装药耗尽的反馈。
+      for (const event of battle.presentation) {
+        if (event.type === 'reactive') discharge(event, battle.t, effectsOn);
       }
       // 换幕清空整组炮弹时可能没有逐颗弹着通知，需按真实在途清单停声。
       inFlight.clear();

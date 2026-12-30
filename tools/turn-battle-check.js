@@ -130,6 +130,60 @@ for (const n of [1, 2, 5, 8]) {
 }
 assert(durations[1] < durations[2] && durations[2] < durations[8]);
 
+// 已经开始的转身遇到一笔未积分的角冲量。与静止车同一物理步对照，由真实支撑判定是否回稳。
+function impulseAtHalfway(quad, stationarySteps) {
+  const vehicle = SA.CampUI.terrainTrial('quarry', quad).trial.vehicle;
+  const battle = start(vehicle);
+  const pilot = battle.p;
+  let steps = stationarySteps;
+  if (stationarySteps === undefined) {
+    assert.ok(api.requestTurn());
+    steps = 0;
+    do {
+      tick();
+      steps++;
+      assert.ok(pilot.turn && steps < 100);
+    } while (pilot.turn.elapsed + dt < pilot.turn.duration / 2);
+  } else tick(steps);
+  pilot.tipV = 0.025;
+  assert.ok(!api.requestTurn());
+  tick();
+  const posture = { tip: pilot.tip, velocity: pilot.tipV };
+  assert.equal(pilot.facing, 1);
+  tick();
+  return { posture, steps, facing: pilot.facing, active: !!pilot.turn };
+}
+
+for (const quad of [false, true]) {
+  const turning = impulseAtHalfway(quad);
+  const still = impulseAtHalfway(quad, turning.steps);
+  assert.deepEqual(turning.posture, still.posture);
+  // 同一冲量在这台四足上能造成真实抬升，在履带上则被悬挂吸收。
+  assert.equal(still.posture.tip > 0, quad);
+  assert.equal(turning.active, !quad);
+  assert.equal(turning.facing, quad ? 1 : -1);
+}
+
+// 驾驶资格、支撑和锚定始终优先。持续受力不能把一次等待续成无限制动。
+for (const reason of ['anchor', 'air', 'disabled', 'repeat', 'computer']) {
+  const battle = start(2);
+  const pilot = battle.p;
+  assert.ok(api.requestTurn());
+  tick(4);
+  if (reason === 'anchor') pilot.anchorUntil = battle.t + 1;
+  if (reason === 'air') pilot.airDuration = 0.1;
+  if (reason === 'disabled') pilot.speed = 0;
+  if (reason === 'computer') pilot.isAI = true;
+  if (reason === 'repeat') {
+    pilot.tipV = 0.01;
+    tick();
+    assert.ok(pilot.turn);
+  }
+  pilot.tipV = 0.01;
+  tick();
+  assert.ok(!pilot.turn && pilot.facing === 1, reason);
+}
+
 // 保持高速行驶时请求制动。中点不能把整幅画布的偏移记入里程，转后按住左右仍按屏幕方向行驶。
 for (const n of [1, 2]) {
   const b = start(n), s = b.p;

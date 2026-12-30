@@ -64,6 +64,7 @@ assert.equal(typeof modLab.ModView.create, 'function');
 assert.throws(() => execute(['js/mod-runtime.js']), /必须在/);
 
 for (const runtime of [browser, returned, direct, opening, modLab]) {
+  assert.equal(typeof runtime.Scenes.createQuality, 'function');
   assert.equal(typeof runtime.SteamView.create, 'function');
   assert.equal(typeof runtime.GauntletSites.draw, 'function');
   assert.equal(typeof runtime.GauntletView.warning, 'function');
@@ -76,8 +77,58 @@ for (const runtime of [browser, returned, direct, opening, modLab]) {
 assert.throws(() => execute(['js/gauntlet.js']), /必须在/);
 assert.throws(() => execute(['js/convoy.js', 'js/gauntlet.js']), /steam-circuit/);
 assert.throws(() => execute(['js/gauntlet-view.js']), /必须在/);
+// 观察两台独立画笔与正式档的分界。工坊即使掉到最低档也不能读取、覆盖或重置正式档位。
+function checkSceneQuality() {
+  const { context, SA } = loadGame();
+  const key = 'steam_arena_scene_fx_level';
+  const preference = new Map([[key, '1']]);
+  const accesses = [];
+  context.sessionStorage = {
+    getItem(name) {
+      accesses.push(name);
+      return preference.get(name) ?? null;
+    },
+    setItem(name, value) {
+      accesses.push(name);
+      preference.set(name, value);
+    },
+    removeItem(name) {
+      accesses.push(name);
+      preference.delete(name);
+    },
+  };
+  context.console = { ...console, info() {} };
+  vm.runInContext(read('js/scenes.js'), context, { filename: 'js/scenes.js' });
+  const scenes = SA.Scenes;
+  const first = scenes.createQuality();
+  const second = scenes.createQuality();
+  function slowFrames(quality) {
+    // 只走画质观察。没有氛围贴图的独立场景仍使用完全相同的降档条件。
+    for (let frame = 1; frame <= 14; frame++) {
+      scenes.fxBack('forge', null, { quality, t: frame / 10, landscape: {} });
+    }
+  }
+  slowFrames(first);
+  assert.equal(first.level, 0);
+  assert.equal(second.level, 2);
+  assert.deepEqual(accesses, []);
+  assert.equal(scenes.fxLevel(), 1);
+  slowFrames(undefined);
+  assert.equal(scenes.fxLevel(), 0);
+  assert.equal(preference.get(key), '0');
+  scenes.setFx(true);
+  assert.equal(scenes.fxLevel(), 2);
+  assert.equal(preference.has(key), false);
+  assert.equal(first.level, 0);
+}
+checkSceneQuality();
+
 const headless = loadGame().SA;
 for (const runtime of [browser, returned, direct, opening, simulated, headless, modLab]) {
+  assert.equal(typeof runtime.PartVariants.takeCharge, 'function');
+  assert.equal(typeof runtime.PartVariants.isSpent, 'function');
+  assert.equal(typeof runtime.Battle.terrainSupportsSculpt, 'function');
+  assert.equal(typeof runtime.TerrainDamage.hasLooseSoil, 'function');
   assert.equal(typeof runtime.Convoy.deploy, 'function');
   assert.equal(typeof runtime.Convoy.steer, 'function');
   assert.equal(typeof runtime.Convoy.resolve, 'function');

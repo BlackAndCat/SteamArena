@@ -837,6 +837,19 @@ SA.TerrainDamage = (() => {
     return ter;
   }
 
+  // 公开目录从独立样场取可塑地面，实弹也使用同一个承重条件。
+  function looseSoil(ter, column) {
+    if (!column.limit || column.pier?.hp || column.platform || panel(column.bed)) return false;
+    if (!column.footing) return true;
+    if (ter.solids) return !ter.solids.includes(column.footing);
+    return !!column.footing.dead;
+  }
+  function hasLooseSoil(ter) {
+    if (!ter.damage) return false;
+    if (!ter.damage.grid) prepare(ter);
+    return ter.damage.grid.some(column => looseSoil(ter, column));
+  }
+
   // 可组合的地形作用使用现有地基、坡度和承重点。正深度先削去堆土，再开挖到本场地层上限。
   // 负深度先填坑，余量成为隆起。只改变本局地表副本，不能撬开固定梁、桥墩或仍承重的基础。
   function sculpt(ter, x, y, radius, depth) {
@@ -847,8 +860,7 @@ SA.TerrainDamage = (() => {
     const center = sample(soil, x);
     if (!center) return false;
     for (const column of soil.grid) {
-      if (!column.limit || column.pier?.hp || column.platform || panel(column.bed)) continue;
-      if (column.footing && (ter.solids ? ter.solids.includes(column.footing) : !column.footing.dead)) continue;
+      if (!looseSoil(ter, column)) continue;
       const distance = Math.hypot(column.x - x, column.base + column.depth - y);
       if (distance >= radius) continue;
       const shape = (1 - (distance / radius) ** 2) ** 2;
@@ -879,5 +891,5 @@ SA.TerrainDamage = (() => {
     return true;
   }
 
-  return { attach, impact, sculpt, sample, road, step, steer, material, upper, bridgeHit, strike, fracture, jetTop };
+  return { attach, impact, sculpt, hasLooseSoil, sample, road, step, steer, material, upper, bridgeHit, strike, fracture, jetTop };
 })();

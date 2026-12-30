@@ -1,0 +1,542 @@
+{
+  "formatVersion": 1,
+  "id": "swarm",
+  "version": "1.0.0",
+  "parts": [
+    {
+      "id": "comb",
+      "template": "boiler",
+      "stats": {
+        "weight": 465,
+        "hp": 390,
+        "armor": 4,
+        "supply": 215,
+        "water": 170,
+        "cooling": 345,
+        "dryCooling": 110
+      },
+      "paint": "comb"
+    },
+    {
+      "id": "veil",
+      "template": "armor",
+      "stats": {
+        "weight": 168,
+        "hp": 350,
+        "armor": 7,
+        "ricochet": 0.1
+      },
+      "paint": "veil",
+      "sounds": {
+        "interact": "ratchet"
+      }
+    },
+    {
+      "id": "spinner",
+      "template": "mg2",
+      "stats": {
+        "weight": 290,
+        "hp": 320,
+        "armor": 3,
+        "power": 23,
+        "damage": 9,
+        "speed": 1120,
+        "gravity": 0.17,
+        "burst": 4,
+        "burstGap": 0.069,
+        "spread": 3.1,
+        "penetration": 4,
+        "recoil": 13,
+        "heat": 76,
+        "reload": 0.93,
+        "blastRadius": 14
+      },
+      "effects": [
+        {
+          "kind": "impulse",
+          "force": 10
+        }
+      ],
+      "paint": "spinner",
+      "projectile": {
+        "texture": "dart",
+        "color": "#ffc547",
+        "radius": 6,
+        "trail": 42
+      },
+      "explosion": {
+        "texture": "bloom",
+        "color": "#ffc547",
+        "radius": 17,
+        "shake": 0.32
+      },
+      "sounds": {
+        "fire": "ratchet"
+      }
+    },
+    {
+      "id": "sting",
+      "template": "cannon_m",
+      "stats": {
+        "weight": 285,
+        "hp": 350,
+        "armor": 4,
+        "power": 25,
+        "damage": 21,
+        "speed": 805,
+        "gravity": 0.6,
+        "burst": 2,
+        "burstGap": 0.18,
+        "spread": 2.8,
+        "penetration": 7,
+        "recoil": 49,
+        "heat": 175,
+        "reload": 2.5,
+        "blastRadius": 33
+      },
+      "effects": [
+        {
+          "kind": "split",
+          "count": 3,
+          "spread": 96,
+          "damageScale": 0.24
+        }
+      ],
+      "paint": "sting",
+      "projectile": {
+        "texture": "seed",
+        "color": "#ce86fc",
+        "radius": 8.5,
+        "trail": 35
+      },
+      "explosion": {
+        "texture": "arc",
+        "color": "#ce86fc",
+        "radius": 30,
+        "shake": 1.1
+      },
+      "sounds": {
+        "fire": "piston",
+        "explode": "casing"
+      }
+    },
+    {
+      "id": "spur",
+      "template": "mg_s",
+      "stats": {
+        "weight": 108,
+        "hp": 158,
+        "power": 10,
+        "damage": 10,
+        "speed": 880,
+        "gravity": 0.14,
+        "burst": 3,
+        "burstGap": 0.12,
+        "spread": 4,
+        "penetration": 4,
+        "recoil": 11,
+        "heat": 49,
+        "reload": 1.04,
+        "blastRadius": 12
+      },
+      "effects": [
+        {
+          "kind": "impulse",
+          "force": 23
+        }
+      ],
+      "projectile": {
+        "texture": "dart",
+        "color": "#ffdc78",
+        "radius": 5,
+        "trail": 30
+      },
+      "explosion": {
+        "texture": "bloom",
+        "color": "#ffdc78",
+        "radius": 14,
+        "shake": 0.2
+      },
+      "sounds": {
+        "fire": "ratchet"
+      }
+    },
+    {
+      "id": "crown",
+      "template": "mortar",
+      "stats": {
+        "weight": 480,
+        "hp": 480,
+        "power": 31,
+        "damage": 32,
+        "speed": 575,
+        "gravity": 0.96,
+        "burst": 3,
+        "burstGap": 0.26,
+        "spread": 5,
+        "penetration": 8,
+        "recoil": 56,
+        "heat": 198,
+        "reload": 3.35,
+        "blastRadius": 55
+      },
+      "effects": [
+        {
+          "kind": "burn",
+          "duration": 1.6,
+          "damage": 3,
+          "heat": 30
+        }
+      ],
+      "projectile": {
+        "texture": "seed",
+        "color": "#bc75f5",
+        "radius": 10,
+        "trail": 64
+      },
+      "explosion": {
+        "texture": "arc",
+        "color": "#bc75f5",
+        "radius": 50,
+        "shake": 2.2
+      },
+      "sounds": {
+        "fire": "piston",
+        "explode": "casing"
+      }
+    },
+    {
+      "id": "jaw",
+      "template": "cannon",
+      "stats": {
+        "weight": 510,
+        "hp": 520,
+        "power": 27,
+        "damage": 31,
+        "speed": 790,
+        "gravity": 0.7,
+        "burst": 2,
+        "burstGap": 0.2,
+        "spread": 3.4,
+        "penetration": 11,
+        "recoil": 89,
+        "heat": 227,
+        "reload": 2.3,
+        "blastRadius": 36
+      },
+      "effects": [
+        {
+          "kind": "impulse",
+          "force": 61
+        }
+      ],
+      "projectile": {
+        "texture": "dart",
+        "color": "#ffab35",
+        "radius": 9,
+        "trail": 55
+      },
+      "explosion": {
+        "texture": "bloom",
+        "color": "#ffab35",
+        "radius": 34,
+        "shake": 1.4
+      },
+      "sounds": {
+        "fire": "piston",
+        "explode": "casing"
+      }
+    }
+  ],
+  "blueprints": [
+    {
+      "id": "wasp",
+      "cells": [
+        {
+          "row": 6,
+          "col": 7,
+          "part": "spinner",
+          "group": 1
+        },
+        {
+          "row": 7,
+          "col": 5,
+          "part": "spur",
+          "group": 3,
+          "facing": -1,
+          "autoDefend": true
+        },
+        {
+          "row": 8,
+          "col": 4,
+          "part": "comb"
+        },
+        {
+          "row": 8,
+          "col": 6,
+          "part": "cockpit"
+        },
+        {
+          "row": 8,
+          "col": 8,
+          "part": "veil"
+        },
+        {
+          "row": 8,
+          "col": 9,
+          "part": "sting",
+          "group": 2,
+          "autoDefend": true
+        },
+        {
+          "row": 9,
+          "col": 9,
+          "part": "plate"
+        },
+        {
+          "row": 9,
+          "col": 10,
+          "part": "plate"
+        },
+        {
+          "row": 10,
+          "col": 4,
+          "part": "track"
+        },
+        {
+          "row": 10,
+          "col": 6,
+          "part": "track"
+        },
+        {
+          "row": 10,
+          "col": 8,
+          "part": "track"
+        },
+        {
+          "row": 10,
+          "col": 10,
+          "part": "track"
+        }
+      ]
+    },
+    {
+      "id": "regent",
+      "cells": [
+        {
+          "row": 6,
+          "col": 5,
+          "part": "crown",
+          "group": 1
+        },
+        {
+          "row": 8,
+          "col": 3,
+          "part": "comb"
+        },
+        {
+          "row": 8,
+          "col": 6,
+          "part": "cockpit"
+        },
+        {
+          "row": 8,
+          "col": 8,
+          "part": "veil"
+        },
+        {
+          "row": 8,
+          "col": 9,
+          "part": "jaw",
+          "group": 2,
+          "autoDefend": true
+        },
+        {
+          "row": 10,
+          "col": 4,
+          "part": "track"
+        },
+        {
+          "row": 10,
+          "col": 6,
+          "part": "track"
+        },
+        {
+          "row": 10,
+          "col": 8,
+          "part": "track"
+        },
+        {
+          "row": 10,
+          "col": 10,
+          "part": "track"
+        },
+        {
+          "row": 8,
+          "col": 5,
+          "part": "cockpit_pair"
+        },
+        {
+          "row": 6,
+          "col": 8,
+          "part": "comb"
+        },
+        {
+          "row": 6,
+          "col": 7,
+          "part": "veil"
+        }
+      ]
+    }
+  ],
+  "enemies": [
+    {
+      "id": "queen",
+      "blueprint": "regent",
+      "style": "burst"
+    }
+  ],
+  "stages": [
+    {
+      "id": "flight",
+      "terrain": "parade",
+      "enemy": "queen",
+      "wave": "brood"
+    }
+  ],
+  "waves": [
+    {
+      "id": "brood",
+      "troop": "gyro_drone",
+      "support": [
+        {
+          "kind": "paratroop_pod",
+          "weight": 5
+        },
+        {
+          "kind": "crawler",
+          "weight": 7
+        },
+        {
+          "kind": "sapper_hound",
+          "weight": 3
+        },
+        {
+          "kind": "flank_spider",
+          "weight": 2
+        }
+      ],
+      "phases": [
+        {
+          "progress": 0,
+          "budget": 14,
+          "minPack": 2,
+          "maxPack": 4,
+          "minGap": 2.2,
+          "maxGap": 3.4
+        },
+        {
+          "progress": 0.31,
+          "budget": 28,
+          "minPack": 3,
+          "maxPack": 6,
+          "minGap": 1.65,
+          "maxGap": 2.55
+        },
+        {
+          "progress": 0.68,
+          "budget": 42,
+          "minPack": 6,
+          "maxPack": 9,
+          "minGap": 1.15,
+          "maxGap": 1.85
+        }
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "id": "comb",
+      "file": "textures/comb.png",
+      "frames": 12,
+      "fps": 14
+    },
+    {
+      "id": "veil",
+      "file": "textures/veil.png",
+      "frames": 9,
+      "fps": 9
+    },
+    {
+      "id": "spinner",
+      "file": "textures/spinner.png",
+      "frames": 12,
+      "fps": 21
+    },
+    {
+      "id": "sting",
+      "file": "textures/sting.png",
+      "frames": 8,
+      "fps": 15
+    },
+    {
+      "id": "dart",
+      "file": "textures/dart.png",
+      "frames": 8,
+      "fps": 28
+    },
+    {
+      "id": "seed",
+      "file": "textures/seed.png",
+      "frames": 12,
+      "fps": 26
+    },
+    {
+      "id": "bloom",
+      "file": "textures/bloom.png",
+      "frames": 10,
+      "fps": 32
+    },
+    {
+      "id": "arc",
+      "file": "textures/arc.png",
+      "frames": 10,
+      "fps": 31
+    }
+  ],
+  "paints": [
+    {
+      "id": "comb",
+      "texture": "comb"
+    },
+    {
+      "id": "veil",
+      "texture": "veil"
+    },
+    {
+      "id": "spinner",
+      "texture": "spinner"
+    },
+    {
+      "id": "sting",
+      "texture": "sting"
+    }
+  ],
+  "sounds": [
+    {
+      "id": "ratchet",
+      "file": "sounds/ratchet.wav",
+      "volume": 0.24
+    },
+    {
+      "id": "piston",
+      "file": "sounds/piston.wav",
+      "volume": 0.45
+    },
+    {
+      "id": "casing",
+      "file": "sounds/casing.wav",
+      "volume": 0.29
+    }
+  ]
+}

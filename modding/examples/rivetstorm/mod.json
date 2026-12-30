@@ -1,0 +1,182 @@
+{
+  "formatVersion": 1,
+  "id": "rivetstorm",
+  "version": "1.0.0",
+  "textures": [
+    {"id": "ox_boiler", "file": "textures/ox_boiler.png", "frames": 10, "fps": 10},
+    {"id": "ox_water", "file": "textures/ox_water.png", "frames": 8, "fps": 7},
+    {"id": "ox_collar", "file": "textures/ox_collar.png", "frames": 8, "fps": 10},
+    {"id": "ox_cabin", "file": "textures/ox_cabin.png"},
+    {"id": "hound_boiler", "file": "textures/hound_boiler.png", "frames": 10, "fps": 10},
+    {"id": "hound_water", "file": "textures/hound_water.png", "frames": 8, "fps": 7},
+    {"id": "hound_collar", "file": "textures/hound_collar.png", "frames": 8, "fps": 10},
+    {"id": "hound_cabin", "file": "textures/hound_cabin.png"},
+    {"id": "breech", "file": "textures/breech.png", "frames": 12, "fps": 15},
+    {"id": "needles", "file": "textures/needles.png", "frames": 12, "fps": 16},
+    {"id": "rail", "file": "textures/rail.png"},
+    {"id": "charges", "file": "textures/charges.png", "frames": 10, "fps": 11},
+    {"id": "scars", "file": "textures/scars.png"},
+    {"id": "sabot", "file": "textures/sabot.png", "frames": 8, "fps": 32},
+    {"id": "shard", "file": "textures/shard.png", "frames": 6, "fps": 34},
+    {"id": "bolt", "file": "textures/bolt.png", "frames": 8, "fps": 32},
+    {"id": "shellfire", "file": "textures/shellfire.png", "frames": 16, "fps": 32},
+    {"id": "blowback", "file": "textures/blowback.png", "frames": 14, "fps": 32},
+    {"id": "flash", "file": "textures/flash.png", "frames": 10, "fps": 35},
+    {"id": "sparks", "file": "textures/sparks.png", "frames": 9, "fps": 36}
+  ],
+  "sounds": [
+    {"id": "thunder", "file": "sounds/thunder.wav", "volume": 0.72},
+    {"id": "breach", "file": "sounds/breach.wav", "volume": 0.64},
+    {"id": "eject", "file": "sounds/eject.wav", "volume": 0.58},
+    {"id": "lance", "file": "sounds/lance.wav", "volume": 0.405},
+    {"id": "chip", "file": "sounds/chip.wav", "volume": 0.239}
+  ],
+  "paints": [
+    {"id": "charges", "texture": "charges"},
+    {"id": "scars", "texture": "scars"},
+    {"id": "breech", "texture": "breech"},
+    {"id": "needles", "texture": "needles"},
+    {"id": "rail", "texture": "rail"},
+    {"id": "ox_collar", "texture": "ox_collar"},
+    {"id": "ox_boiler", "texture": "ox_boiler"},
+    {"id": "ox_cabin", "texture": "ox_cabin"},
+    {"id": "ox_water", "texture": "ox_water"},
+    {"id": "hound_boiler", "texture": "hound_boiler"},
+    {"id": "hound_cabin", "texture": "hound_cabin"},
+    {"id": "hound_collar", "texture": "hound_collar"},
+    {"id": "hound_water", "texture": "hound_water"}
+  ],
+  "parts": [
+    {
+      "id": "cassette",
+      "template": "armor_heavy",
+      "stats": {"weight": 1285, "hp": 295, "armor": 8, "ricochet": 0},
+      "reactive": {
+        "charges": 3,
+        "threshold": 14,
+        "absorb": 100,
+        "explosion": {"color": "#a8fff1", "radius": 58, "shake": 5.5, "hitStop": 0.056, "texture": "blowback"},
+        "spentPaint": "scars"
+      },
+      "paint": "charges",
+      "sounds": {"interact": "eject"}
+    },
+    {
+      "id": "riveter",
+      "template": "cannon_heavy",
+      "stats": {
+        "width": 4,
+        "height": 2,
+        "hp": 465,
+        "armor": 5,
+        "weight": 1825,
+        "power": 46,
+        "damage": 83,
+        "speed": 665,
+        "gravity": 0.52,
+        "spread": 1.5,
+        "recoil": 240,
+        "penetration": 26,
+        "heat": 675,
+        "reload": 3.3,
+        "blastRadius": 36
+      },
+      "projectile": {"color": "#ff912a", "radius": 9, "trail": 114, "texture": "sabot"},
+      "explosion": {"color": "#ea4c2b", "radius": 73, "shake": 4, "hitStop": 0.038, "texture": "shellfire"},
+      "fragment": {
+        "projectile": {"color": "#ffd862", "radius": 4, "trail": 56, "texture": "shard"},
+        "explosion": {"color": "#ffb01a", "radius": 18, "texture": "sparks"},
+        "sounds": {}
+      },
+      "effects": [{"kind": "split", "count": 7, "spread": 210, "damageScale": 0.135}, {"kind": "impulse", "force": 15}],
+      "paint": "breech",
+      "sounds": {"fire": "thunder", "explode": "breach"}
+    },
+    {
+      "id": "repeater",
+      "template": "cannon_m",
+      "stats": {
+        "width": 3,
+        "height": 1,
+        "hp": 440,
+        "weight": 800,
+        "power": 42,
+        "armor": 4,
+        "damage": 65,
+        "speed": 845,
+        "gravity": 0.13,
+        "penetration": 23,
+        "spread": 1.8,
+        "heat": 295,
+        "burst": 3,
+        "burstGap": 0.23,
+        "recoil": 98,
+        "reload": 2.9,
+        "blastRadius": 0
+      },
+      "projectile": {"color": "#97f6be", "radius": 6, "trail": 76, "texture": "bolt"},
+      "explosion": {"color": "#90f7d3", "radius": 36, "shake": 2.5, "hitStop": 0.012, "texture": "flash"},
+      "effects": [{"kind": "impulse", "force": 57}],
+      "paint": "needles",
+      "sounds": {"fire": "lance", "hit": "chip"}
+    },
+    {
+      "id": "citadel",
+      "template": "armor_heavy",
+      "stats": {"height": 1, "width": 3, "weight": 1080, "hp": 365, "armor": 7, "ricochet": 0},
+      "paint": "rail"
+    },
+    {
+      "id": "furnace",
+      "template": "boiler",
+      "stats": {"hp": 330, "weight": 705, "armor": 4, "supply": 210, "water": 130, "cooling": 160, "dryCooling": 45}
+    },
+    {
+      "id": "reserve",
+      "template": "water",
+      "stats": {"hp": 300, "weight": 510, "water": 205, "cooling": 294, "dryCooling": 60, "armor": 5}
+    }
+  ],
+  "blueprints": [
+    {
+      "id": "bastion",
+      "cells": [
+        {"row": 6, "col": 7, "part": "riveter"},
+        {"row": 6, "col": 6, "part": "pressure_tank", "paint": "ox_collar"},
+        {"row": 7, "col": 5, "part": "plate"},
+        {"row": 8, "col": 4, "part": "furnace", "paint": "ox_boiler"},
+        {"row": 8, "col": 6, "part": "cockpit", "paint": "ox_cabin"},
+        {"row": 8, "col": 8, "part": "reserve", "paint": "ox_water"},
+        {"row": 8, "col": 10, "part": "cassette"},
+        {"row": 10, "col": 4, "part": "track"},
+        {"row": 10, "col": 6, "part": "track"},
+        {"row": 10, "col": 8, "part": "track"},
+        {"row": 10, "col": 10, "part": "track"}
+      ]
+    },
+    {
+      "id": "breaker",
+      "cells": [
+        {"row": 8, "col": 9, "part": "repeater"},
+        {"row": 9, "col": 9, "part": "citadel"},
+        {"row": 8, "col": 4, "part": "furnace", "paint": "hound_boiler"},
+        {"row": 8, "col": 6, "part": "cockpit", "paint": "hound_cabin"},
+        {"row": 8, "col": 8, "part": "pressure_chamber", "paint": "hound_collar"},
+        {"row": 6, "col": 6, "part": "reserve", "paint": "hound_water"},
+        {"row": 7, "col": 5, "part": "plate"},
+        {"row": 10, "col": 4, "part": "track"},
+        {"row": 10, "col": 6, "part": "track"},
+        {"row": 10, "col": 8, "part": "track"},
+        {"row": 10, "col": 10, "part": "track"}
+      ]
+    }
+  ],
+  "enemies": [
+    {"id": "lancer", "blueprint": "breaker", "style": "burst"},
+    {"id": "fortress", "blueprint": "bastion", "style": "turtle"}
+  ],
+  "stages": [
+    {"id": "duel", "terrain": "tunnel", "enemy": "lancer"},
+    {"id": "forge", "terrain": "foundry", "enemy": "fortress"}
+  ]
+}

@@ -4185,11 +4185,17 @@ SA.SPR = (() => {
     context.scale(scale.widthScale, scale.heightScale);
     context.translate(-x, -y);
   }
+  // 同一块反应甲在常态、受击与转身途中共用耗尽判断。掉头不重置装药。
+  function paintOf(cell) {
+    const view = SA.PartVariants.view(cell);
+    if (view?.spentPaint && SA.PartVariants.isSpent(cell)) return view.spentPaint;
+    return view?.paint;
+  }
   function moduleSize(cell, options) {
     if (!SA.PartVariants.has(cell)) return options;
     const template = SA.fp(cell.id);
     const actual = SA.fp(cell);
-    options.paint = cell.hp > 0 && SA.PartVariants.view(cell)?.paint;
+    options.paint = cell.hp > 0 && paintOf(cell);
     if (template.w === actual.w && template.h === actual.h) return options;
     const widthScale = actual.w / template.w;
     const heightScale = actual.h / template.h;
@@ -4276,14 +4282,57 @@ SA.SPR = (() => {
   }
 
   // ---------- 整车渲染 ----------
-  const pool = {};
-  function vehCanvas(key) {
-    if (!pool[key]) {
-      pool[key] = document.createElement('canvas');
-      pool[key].width = K.COLS * S + PADX * 2;
-      pool[key].height = K.ROWS * S + BOT;   // 底下留边给伸长的悬挂
+  // 战斗使用固定装配坐标。工坊零件缩放时，只在离屏位图外增补透明边，
+  // 不移动装配格、炮口和物理支点。已挂载的拼装不会换位，战损也不回收留边。
+  const canvasPool = new Map();
+  const layouts = new WeakMap();
+  const sideWidth = K.COLS * S + PADX * 2;
+  const sideHeight = K.ROWS * S + BOT;
+  function measureVehicle(vehicle) {
+    let left = 0;
+    let right = 0;
+    let top = 0;
+    let bottom = 0;
+    SA.V.each(vehicle, (cell, row, col, layer) => {
+      if (!SA.PartVariants.has(cell)) return;
+      const original = SA.fp(cell.id);
+      const size = SA.fp(cell);
+      if (size.w === original.w && size.h === original.h) return;
+      const horizontal = size.w / original.w;
+      const vertical = size.h / original.h;
+      const pad = padOf(cell.id);
+      const reversed = SA.isGun(cell.id) && SA.V.facingOf(cell) < 0;
+      const shadow = layer === 'side' ? 3 : 0;
+      const before = reversed ? pad.r + shadow : pad.l;
+      const after = reversed ? pad.l : pad.r + shadow;
+      const x = PADX + col * S;
+      const y = row * S;
+      left = Math.max(left, Math.ceil(before * horizontal) - x);
+      right = Math.max(right, x + size.w * S + Math.ceil(after * horizontal) - sideWidth);
+      top = Math.max(top, Math.ceil(pad.t * vertical) - y);
+      bottom = Math.max(bottom, y + size.h * S + Math.ceil(((pad.b || BOT) + shadow) * vertical) - sideHeight);
+    });
+    // 双足疾跑时按整行倾斜。上边补齐到整格，原有各行的挪动量与分界线保持不变。
+    top = Math.ceil(top / S) * S;
+    return { left, top, width: sideWidth + left + right, height: sideHeight + top + bottom };
+  }
+
+  function vehCanvas(key, vehicle) {
+    let canvas = canvasPool.get(key);
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      canvasPool.set(key, canvas);
     }
-    return pool[key];
+    let layout = layouts.get(vehicle);
+    if (!layout) {
+      layout = measureVehicle(vehicle);
+      layouts.set(vehicle, layout);
+    }
+    if (canvas.width !== layout.width) canvas.width = layout.width;
+    if (canvas.height !== layout.height) canvas.height = layout.height;
+    canvas.originX = layout.left;
+    canvas.originY = layout.top;
+    return canvas;
   }
 
   // 双足远侧腿单独画在一层上（同尺寸），再垫到车体下面
@@ -4486,12 +4535,13 @@ SA.SPR = (() => {
   }
 
   function renderVehicle(veh, o = {}) {
-    const cv = vehCanvas(o.key || 'default');
+    const cv = vehCanvas(o.key || 'default', veh);
     const g = cv.getContext('2d');
     ctx = g;
     g.clearRect(0, 0, cv.width, cv.height);
     const t = o.t || 0;
-    const cx = (c) => PADX + c * S, cy = (r) => r * S;
+    const cx = column => cv.originX + PADX + column * S;
+    const cy = row => cv.originY + row * S;
     // 实战占格保留被打穿的框架，已经脱落的部件则整块留空。图鉴和车间仍按装车清单画。
     const O = o.occ || SA.V.occ(veh, 'body');
     // 底盘锚点行：履带 / 四足在倒数第二行，真双足 2×4 在倒数第四行
@@ -4622,7 +4672,10 @@ SA.SPR = (() => {
     for (const pass of [0, 1, 2, 3, 4]) {
       // 真双足：躯干画完（pass 3 之前）把露在外面的角切成斜角，再把远侧腿垫到最底下（destination-over），切角不会切到腿
       if (pass === 3 && bipC >= 0) {
-        g.save(); g.translate(0, bd); SA.LEGLAB.torsoCuts(g, veh, bipC, PADX); g.restore();
+        g.save();
+        g.translate(cv.originX, cv.originY + bd);
+        SA.LEGLAB.torsoCuts(g, veh, bipC, PADX);
+        g.restore();
         const fl = farLayer(cv), cell = base[bipC], fg = fl.getContext('2d');
         fg.clearRect(0, 0, fl.width, fl.height);
         fg.save(); if (o.ghostLegs) fg.globalAlpha = 0.35; if (cell.hp <= 0) fg.filter = 'brightness(0.45)';
@@ -4705,7 +4758,7 @@ SA.SPR = (() => {
     // 真双足跑起来躯干前倾（49eb83a:docs/true-biped.md §3.5「姿态靠整行错位」）：胯以上整体往车头错开，每高一大格多 1px（跑满），
     // 画完再整块挪，模块、车体框、切角、驾驶员一起动，不会对不上
     if (hasBiped && runK > 0) {
-      const top = CH * S + bd, tmp = farLayer(cv), tg = tmp.getContext('2d');
+      const top = cy(CH) + bd, tmp = farLayer(cv), tg = tmp.getContext('2d');
       tg.clearRect(0, 0, tmp.width, tmp.height); tg.drawImage(cv, 0, 0, cv.width, top, 0, 0, cv.width, top);
       g.clearRect(0, 0, cv.width, top);
       for (let y0 = 0; y0 < top; y0 += S) {
@@ -5058,7 +5111,7 @@ SA.SPR = (() => {
   }
 
   return {
-    PADX, drawModule, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, sponsorPaintSlots, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound, giantLoader,
+    PADX, drawModule, paintOf, MECH_HELMS, cockpitCrew, bigStoker, weaponFx, renderVehicle, sponsorPaintSlots, outline, iconCanvas, moduleCanvas, text, decorate, openingSurvivor, giantRound, giantLoader,
     setMatPass: (fn) => { matPass = fn || null; cache.clear(); footCache.clear(); rackCache.clear(); springCache.clear(); },
     useCtx: (c) => { ctx = c; }, R: (...a) => R(...a), disc: (...a) => disc(...a), line: (...a) => line(...a),
   };

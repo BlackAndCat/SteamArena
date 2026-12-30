@@ -8,21 +8,63 @@
   let active;
   let frameId;
   let generation = 0;
+  let pendingDrop;
 
-  // 唯一可联网读取的包是随项目发布的固定示例。拖入包的任何字符串都不能参与 URL 拼接。
+  // 随本仓库发布的静态清单。查询参数只挑一个已有键，未注册的 id 回到 ironworks。
+  // 清单内的文件名、拖入目录和输入值均不参与拼接网络请求。
+  const examples = new Map([
+    ['aurora', [
+      'sounds/fracture.wav', 'sounds/launch.wav', 'sounds/ram.wav',
+      'sounds/slag.wav', 'textures/bellows.png', 'textures/bloom.png',
+      'textures/bridge.png', 'textures/canopy.png', 'textures/cask.png',
+      'textures/coal.png', 'textures/coil.png', 'textures/dynamo.png',
+      'textures/flux.png', 'textures/keel.png', 'textures/kiln.png',
+      'textures/rime.png', 'textures/ring.png', 'textures/shield.png',
+      'textures/sump.png',
+    ]],
+    ['brassworks', [
+      'textures/bands.json',
+    ]],
+    ['ironworks', [
+      'sounds/fire.wav', 'sounds/flight.ogg', 'sounds/impact.mp3',
+      'textures/metal.webp', 'textures/shot.png',
+    ]],
+    ['rivetstorm', [
+      'sounds/breach.wav', 'sounds/chip.wav', 'sounds/eject.wav',
+      'sounds/lance.wav', 'sounds/thunder.wav', 'textures/blowback.png',
+      'textures/bolt.png', 'textures/breech.png', 'textures/charges.png',
+      'textures/flash.png', 'textures/hound_boiler.png', 'textures/hound_cabin.png',
+      'textures/hound_collar.png', 'textures/hound_water.png', 'textures/needles.png',
+      'textures/ox_boiler.png', 'textures/ox_cabin.png', 'textures/ox_collar.png',
+      'textures/ox_water.png', 'textures/rail.png', 'textures/sabot.png',
+      'textures/scars.png', 'textures/shard.png', 'textures/shellfire.png',
+      'textures/sparks.png',
+    ]],
+    ['swarm', [
+      'sounds/casing.wav', 'sounds/piston.wav', 'sounds/ratchet.wav',
+      'textures/arc.png', 'textures/bloom.png', 'textures/comb.png',
+      'textures/dart.png', 'textures/seed.png', 'textures/spinner.png',
+      'textures/sting.png', 'textures/veil.png',
+    ]],
+  ]);
+  // 关卡与车名只在已加载的数据表内精确匹配，无权决定资源路径。
+  const search = new URLSearchParams(location.search);
+  let official;
+  const manual = search.get('play') === '1';
   async function example() {
+    const [pack, assets] = Array.from(examples).find(([id]) => id === search.get('pack')) ||
+      ['ironworks', examples.get('ironworks')];
     const files = Object.create(null);
     let manifest;
-    const paths = ['mod.json', 'textures/shot.png', 'textures/metal.webp',
-      'sounds/fire.wav', 'sounds/flight.ogg', 'sounds/impact.mp3'];
-    await Promise.all(paths.map(async file => {
-      const response = await fetch('../modding/examples/ironworks/' + file, { redirect: 'error' });
+    await Promise.all(['mod.json', ...assets].map(async file => {
+      const response = await fetch('../modding/examples/' + pack + '/' + file, { redirect: 'error' });
       if (!response.ok) throw new Error('示例文件读取失败 ' + file);
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (file === 'mod.json') manifest = decode(bytes);
-      else files[file] = bytes;
+      else files[file] = file.endsWith('.json') ? decode(bytes) : bytes;
     }));
-    return { manifest, files };
+    official = { manifest, files };
+    return official;
   }
 
   // 浏览器只交付用户主动拖入的目录能力。仅枚举两层，检查子句柄确属所选目录，
@@ -104,7 +146,7 @@
         if (now >= holdUntil) {
           accumulated += Math.min(0.1, Math.max(0, now - Math.max(previous, holdUntil)) / 1000);
           while (!playback.done && accumulated >= playback.dt) {
-            playback.step();
+            playback.step(driver?.sample());
             accumulated -= playback.dt;
             if (playback.hitStop) {
               holdUntil = now + playback.hitStop * 1000;
@@ -145,13 +187,21 @@
       if (ticket !== generation) return [];
       if (!session.ok) return session.diagnostics;
       const [pack] = session.packs;
-      const stageId = pack.stages[0]?.id;
-      const playerId = pack.blueprints[0]?.id;
+      // 从链接进入可直接试另一张图或换边。拖进自己的包时总是从第一关和第一辆开始。
+      function select(rows, name) {
+        if (source === official) {
+          const id = search.get(name);
+          if (rows.some(row => row.id === id)) return id;
+        }
+        return rows[0]?.id;
+      }
+      const stageId = select(pack.stages, 'stage');
+      const playerId = select(pack.blueprints, 'player');
       if (!stageId || !playerId) {
         return [{ mod: pack.id, file: 'mod.json', path: stageId ? '$.blueprints' : '$.stages',
           expected: '可预览的首关和主车', reason: '包中没有完整对局' }];
       }
-      playback = session.preview({ packId: pack.id, stageId, playerId });
+      playback = session.preview({ packId: pack.id, stageId, playerId, manual });
       if (!playback) return session.diagnostics;
       playback.attach(canvas);
       playback.draw();
@@ -160,7 +210,7 @@
         return session.diagnostics;
       }
       stop();
-      active = { source, session, playback };
+      active = { source, session, playback, running: playNow };
       if (playNow) play();
       return [];
     } catch (error) {
@@ -188,9 +238,124 @@
     }
   }
 
+  // 手操只读取本次手势。方向与扳机持续采样，点射、换组与掉头仅交给一个固定步。
+  function bindDriver() {
+    const held = new Set();
+    const actions = new Map([
+      ['KeyE', 'turn'], ['KeyR', 'next'], ['KeyF', 'auto'], ['KeyG', 'all'], ['KeyX', 'hold'],
+    ]);
+    const bindings = new Set(['KeyA', 'KeyD', 'KeyS', 'KeyW', 'ArrowLeft', 'ArrowRight', 'ArrowDown',
+      'ArrowUp', 'Space', 'Enter', ...actions.keys()]);
+    let steering;
+    let pointer;
+    let aim;
+    let pulses = { actions: [] };
+    let starting = false;
+
+    function reset() {
+      held.clear();
+      steering = null;
+      pointer = null;
+      aim = null;
+      pulses = { actions: [], cancel: true };
+    }
+
+    function sample() {
+      // 重播和换包需要异步解码。旧对局在此期间只收到取消信号，不能先取走新对局的第一枪。
+      if (starting || pendingDrop) return { cancel: true };
+      const dx = steering ? steering.x - steering.start : 0;
+      const input = {
+        ...pulses,
+        left: dx < -20 || held.has('KeyA') || held.has('ArrowLeft'),
+        right: dx > 20 || held.has('KeyD') || held.has('ArrowRight'),
+        crouch: held.has('KeyS') || held.has('ArrowDown'),
+        jump: held.has('KeyW') || held.has('ArrowUp'),
+        fire: pointer != null || held.has('Space'),
+        x: aim?.x,
+        y: aim?.y,
+      };
+      pulses = { actions: [] };
+      return input;
+    }
+
+    // 首次手势解锁声音。按住第一枪等待解码时保留输入，后续点射不会重新开局。
+    async function start(replay = false) {
+      if (starting || pendingDrop || (!replay && active?.running && !active.playback.done)) return;
+      starting = true;
+      const source = active?.source || initial;
+      try {
+        await show(unlock().then(() => source), true);
+      } finally {
+        starting = false;
+      }
+    }
+
+    function keyboard(event) {
+      if (!bindings.has(event.code)) return;
+      if (event.type === 'keyup') {
+        if (held.delete(event.code) && event.code === 'Space' && pointer == null) pulses.tap = true;
+        return;
+      }
+      if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+      event.preventDefault();
+      if (event.code === 'Enter') reset();
+      if (event.code === 'Space') pulses.cancel = false;
+      held.add(event.code);
+      if (actions.has(event.code)) pulses.actions.push(actions.get(event.code));
+      start(event.code === 'Enter');
+    }
+
+    function point(event) {
+      const box = canvas.getBoundingClientRect();
+      return {
+        x: (event.clientX - box.left) * canvas.width / box.width,
+        y: (event.clientY - box.top) * canvas.height / box.height,
+      };
+    }
+
+    // 触屏左下拖动行驶，左上轻触掉头，其余区域瞄准并按住射击。不同手指单独捕获。
+    canvas.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const position = point(event);
+      if (event.pointerType === 'touch' && position.x < canvas.width * 0.28) {
+        if (position.y < canvas.height * 0.4) pulses.actions.push('turn');
+        else if (!steering) steering = { pointer: event.pointerId, x: position.x, start: position.x };
+      } else if (pointer == null) {
+        pulses.cancel = false;
+        pointer = event.pointerId;
+        aim = position;
+      }
+      canvas.setPointerCapture(event.pointerId);
+      start();
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (steering?.pointer === event.pointerId) steering.x = point(event).x;
+      else if (event.pointerId === pointer || (pointer == null && event.pointerType === 'mouse')) aim = point(event);
+    });
+    function release(event) {
+      if (event.pointerId === steering?.pointer) steering = null;
+      if (event.pointerId !== pointer) return;
+      pointer = null;
+      if (held.has('Space')) return;
+      if (event.type === 'pointerup') pulses.tap = true;
+      else pulses.cancel = true;
+    }
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+    canvas.addEventListener('lostpointercapture', release);
+    window.addEventListener('keydown', keyboard);
+    window.addEventListener('keyup', keyboard);
+    window.addEventListener('blur', reset);
+    document.addEventListener('visibilitychange', reset);
+    return { sample, reset };
+  }
+
   const initial = example();
+  const driver = manual ? bindDriver() : null;
   const ready = show(initial, false);
-  canvas.addEventListener('click', () => {
+  if (!manual) canvas.addEventListener('click', () => {
+    if (pendingDrop) return;
     const selected = active?.source || initial;
     show(unlock().then(() => selected), true);
   });
@@ -201,11 +366,18 @@
     if (items.length !== 1) return;
     const handle = items[0].getAsFileSystemHandle?.();
     if (!handle) return;
+    driver?.reset();
     const selected = Promise.all([handle.then(readDirectory), unlock()]).then(([source]) => source);
-    show(selected, true);
+    // 大目录解码期间的点击不能重播旧示例并抢走最新选择。第二次拖入仍然优先。
+    pendingDrop = selected;
+    show(selected, true).finally(() => {
+      if (pendingDrop === selected) pendingDrop = null;
+    });
   });
   window.addEventListener('pagehide', () => {
     generation++;
+    pendingDrop = null;
+    driver?.reset();
     stop();
     audioContext?.close();
     audioContext = null;

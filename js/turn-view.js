@@ -145,7 +145,7 @@ SA.TurnView = (() => {
     const { id, cell, width, height, damage, facing } = part;
     const wheel = id === 'track';
     const fire = id.startsWith('boiler');
-    const paint = SA.PartVariants.view(cell)?.paint;
+    const paint = SA.SPR.paintOf(cell);
     if (paint && !paints.has(paint)) paints.set(paint, ++paintId);
     let frame = 0;
     if (wheel) frame = SA.Dyn.frame(phase, 24);
@@ -703,17 +703,20 @@ SA.TurnView = (() => {
   function drawSide(ctx, canvas, pivotX, facing) {
     ctx.save();
     ctx.scale(facing, 1);
-    ctx.drawImage(canvas, -pivotX, -baseY);
+    ctx.drawImage(canvas, -pivotX - (canvas.originX || 0), -baseY - (canvas.originY || 0));
     ctx.restore();
   }
 
   // 混合范围取原车和投影的并集。工坊长炮可以超出普通装配画布左右的留白。
   function blendSide(ctx, canvas, pivotX, facing, frame, amount) {
     const { x, y, w, h, left, top } = frame;
-    const origin = facing > 0 ? pivotX : canvas.width - pivotX;
-    const ox = ceil(max(origin, -x)), oy = max(baseY, -y);
+    const anchorX = pivotX + (canvas.originX || 0);
+    const anchorY = baseY + (canvas.originY || 0);
+    const origin = facing > 0 ? anchorX : canvas.width - anchorX;
+    const ox = ceil(max(origin, -x));
+    const oy = max(anchorY, -y);
     const width = ceil(ox + max(canvas.width - origin, x + w));
-    const height = oy + max(canvas.height - baseY, y + h);
+    const height = oy + max(canvas.height - anchorY, y + h);
     if (blend.width < width) blend.width = ceil(width / 64) * 64;
     if (blend.height < height) blend.height = ceil(height / 64) * 64;
     const weight = amount * amount * (3 - 2 * amount);

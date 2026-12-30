@@ -1421,7 +1421,10 @@ SA.LEGLAB = (() => {
     };
     SA.V.each(v, (cell, r, c, layer) => {
       if (layer !== 'body' || SA.isRam(cell.id)) return;
-      const f = SA.fp(cell.id), b = r + f.h - 1, x0 = padx + c * S, x1 = padx + (c + f.w) * S;
+      const f = SA.fp(cell);
+      const b = r + f.h - 1;
+      const x0 = padx + c * S;
+      const x1 = padx + (c + f.w) * S;
       if (b >= K.ROWS - 6 && b <= K.ROWS - 3) {
         const n = b === K.ROWS - 3 ? 12 : 9;
         if (!has(b + 1, c) && !has(b, c - 1)) cut(x0, (b + 1) * S, -1, n);
