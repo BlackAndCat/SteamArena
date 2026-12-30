@@ -12,7 +12,7 @@ function stages(SA) {
     const chapter = SA.CAMPAIGN[ci];
     for (let si = 0; si < chapter.stages.length; si++) {
       const number = out.length + 1, st = SA.Camp.stage(ci, si);
-      out.push({ number, ci, si, st, chapter });
+      out.push({ number, ci, si, stageKey: ci + ',' + si, st, chapter });
     }
   }
   return out;
@@ -144,20 +144,28 @@ function reference(SA, number, variant = 0, crownOnly = false) {
   return vehicle;
 }
 
+/** 构造共用模拟参数，关号、战术和倍率始终随各自车辆换边。场地属于整场比赛。 */
+function matchOptions(player, enemy, { mirror = false, ...common } = {}) {
+  const left = mirror ? enemy : player, right = mirror ? player : enemy;
+  return { ...common, mirror, p: left.v, e: right.v,
+    pStyle: left.style, eStyle: right.style, pAim: left.aim, eAim: right.aim,
+    pBoss: !!left.boss, eBoss: !!right.boss, pTactic: left.tactic, eTactic: right.tactic,
+    pStatMultipliers: left.statMultipliers, eStatMultipliers: right.statMultipliers,
+    pStageKey: left.stageKey, eStageKey: right.stageKey };
+}
+
 // 保存每一局的种子和原始结果，镜像时所有参数随实际车辆换阵营。
 function duel(SA, player, enemy, options = {}) {
   const { samples = 2, seed = 20261214, playerStyle = player.arenaStyle || 'wander', stage = {} } = options;
   const rows = [], eStyle = stage.style || 'wander', eAim = stage.aim ?? 0.8;
   for (let i = 0; i < samples; i++) for (const mirror of [false, true]) {
     const gameSeed = (seed + i) >>> 0;
-    const common = { mode: options.mode || 'campaign', stageKey: options.stageKey, terrain: stage.terrain || 'flat', course: stage.course, bounds: options.bounds || stage.bounds || stage.chapter?.bounds, seed: gameSeed };
-    const p = { vehicle: player, style: playerStyle, aim: options.playerAim ?? 0.8, boss: false, multipliers: options.playerStatMultipliers, tactic: options.playerTactic };
-    const e = { vehicle: enemy, style: eStyle, aim: eAim, boss: !!stage.boss, multipliers: stage.statMultipliers, tactic: stage.challenge?.tactic || stage.tactic };
-    const left = mirror ? e : p, right = mirror ? p : e;
-    const result = SA.Battle.simulate({ ...common, mirror, p: left.vehicle, e: right.vehicle,
-      pStyle: left.style, eStyle: right.style, pAim: left.aim, eAim: right.aim,
-      pBoss: left.boss, eBoss: right.boss, pStatMultipliers: left.multipliers, eStatMultipliers: right.multipliers,
-      pTactic: left.tactic, eTactic: right.tactic });
+    const common = { mode: options.mode || 'campaign', stageKey: options.stageKey, terrain: stage.terrain || 'flat', course: stage.course,
+      bounds: options.bounds || stage.bounds || stage.chapter?.bounds, seed: gameSeed };
+    const p = { v: player, style: playerStyle, aim: options.playerAim ?? 0.8, boss: false, statMultipliers: options.playerStatMultipliers, tactic: options.playerTactic };
+    const e = { v: enemy, style: eStyle, aim: eAim, boss: !!stage.boss, statMultipliers: stage.statMultipliers,
+      tactic: stage.challenge?.tactic || stage.tactic, stageKey: options.stageKey };
+    const result = SA.Battle.simulate(matchOptions(p, e, { ...common, mirror }));
     const side = mirror ? 'e' : 'p', opponent = mirror ? 'p' : 'e';
     rows.push({ seed: gameSeed, mirror, winner: result.winner === side ? 'player' : result.winner === opponent ? 'enemy' : result.winner,
       t: result.t, dealt: side === 'p' ? result.pDealt : result.eDealt, received: side === 'p' ? result.eDealt : result.pDealt,
@@ -198,13 +206,14 @@ function run(SA, options = {}) {
     if (selected && !selected.has(after.number)) continue;
     const mode = SA.Camp.sideCategory(ep.id);
     if (options.extraOnly && mode !== 'extra') continue;
-    targets.push({ kind: kinds[mode], id: ep.id, number: after.number + 1, after: after.number, st: ep, enemy: SA.Side.vehicle(ep), chapter: all.find(x => x.number === after.number + 1)?.chapter || after.chapter });
+    targets.push({ kind: kinds[mode], mode: 'side', id: ep.id, number: after.number + 1, after: after.number, st: ep,
+      enemy: SA.Side.vehicle(ep), chapter: all.find(x => x.number === after.number + 1)?.chapter || after.chapter });
   }
   for (const target of targets) for (const variant of [0, 1]) {
     const extraSeed = target.after ? [...target.id].reduce((n, char) => (Math.imul(n, 31) + char.charCodeAt(0)) >>> 0, 500000) : 0;
     const player = reference(SA, target.number, variant, options.mainOnly), seed = ((options.seed ?? 20261214) + target.number * 1000 + variant * 100 + extraSeed) >>> 0;
     const result = duel(SA, player, target.enemy, { samples: options.samples ?? 2, seed, stage: target.st,
-      stageKey: target.after ? undefined : target.ci + ',' + target.si, mode: target.after ? 'side' : 'campaign', bounds: target.st.bounds || target.chapter.bounds });
+      stageKey: target.stageKey, mode: target.mode, bounds: target.st.bounds || target.chapter.bounds });
     const row = { kind: target.kind, id: target.id, number: target.number, after: target.after, name: target.st.name, variant, player: player.name, playerStyle: player.arenaStyle, ...result };
     results.push(row);
     if (options.report !== false) console.log(`${row.kind} ${row.id}${row.after ? `（#${row.after}后）` : ''} ${row.name} | ${row.player}(${row.playerStyle}) | ${row.wins}/${row.n - row.open}胜 ${row.winRate == null ? "—" : (100 * row.winRate).toFixed(0) + "%"} 平${row.draws} | ${row.seconds?.toFixed(1) ?? "—"}秒 伤害${row.damage?.toFixed(1) ?? "—"} | 过热${row.playerOverheat}/${row.enemyOverheat} 缺水${row.playerDry}/${row.enemyDry}(我/敌) | seed=${seed}..${seed + (options.samples ?? 2) - 1} 各换边 | ${row.warnings.join('、') || '可交战'}`);
@@ -229,7 +238,7 @@ function cli() {
   run(SA, options);
 }
 // 数值页只使用手工指定的参考车和对战函数，浏览器不接触 Node 宿主。
-const fixedBalance = { reference, duel, run, stages, availability };
+const fixedBalance = { reference, duel, run, stages, availability, matchOptions };
 if (typeof module === 'undefined') window.SA.FixedBalance = fixedBalance;
 else {
   module.exports = fixedBalance;

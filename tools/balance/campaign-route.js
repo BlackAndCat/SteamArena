@@ -4,11 +4,9 @@ const assert = require('node:assert/strict');
 const { reference } = require('../fixed-balance');
 const { journey, vehicle } = require('./journey');
 
-/** 固定种子驱动一条路线。预期的重试耗尽记为卡点，断言和编程错误继续抛出。 */
-function campaign(seed = 20261227) {
-  assert(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff, '路线种子须为非负32位整数');
-  const j = journey({ drawSeed: seed, fightSeed: seed }), { lab } = j, { SA } = lab, { S, V, Camp } = SA;
-  let blocked = null, error = null;
+/** 连续挑战和成长抽样都从同一份手工蓝图报价。只改变真实库存和点数，不改固定对打基准车。 */
+function garage(j) {
+  const { SA } = j.lab, { S, V, Camp } = SA;
 
   // 固定训练顺序。不能购买时保留现有点数，后段预留15点供以太材料资格。
   function train(n) {
@@ -22,14 +20,14 @@ function campaign(seed = 20261227) {
   }
 
   // 手工路线蓝图只提供摆放与目标材质，实物全部由报价、库存和合法升材得到。
-  function equip(n) {
+  function equip(n, heavy = false) {
     let cells, target;
     if (n <= 6) target = reference(SA, n <= 3 ? n : 4, n <= 3 ? 1 : 0, true);
     else if (n < 10) cells = [[10,5,'track'],[10,7,'track'],[10,9,'track'],[8,5,'boiler'],[8,7,'tank_tall'],
       [9,8,'helmet'],[8,8,'plate'],[7,8,'plate'],[7,7,'tank_s'],[8,9,'cannon']];
     else if (n === 10) cells = [[10,3,'track'],[10,5,'track'],[10,7,'track'],[10,9,'track'],
       [8,3,'tank_tall'],[9,4,'helmet'],[8,4,'plate'],[7,4,'plate'],[8,5,'boiler'],[8,7,'tank_tall'],[8,8,'tank_tall'],[8,9,'cannon_s']];
-    else if (n < 28) cells = [[10,4,'track'],[10,6,'track'],[10,8,'track'],[10,10,'track'],
+    else if (n < 23) cells = [[10,4,'track'],[10,6,'track'],[10,8,'track'],[10,10,'track'],
       [8,4,'boiler'],[8,6,'boiler'],[8,8,'tank_tall'],[9,9,'helmet'],[8,9,'plate'],[7,9,'plate'],
       [6,9,'plate'],[6,8,'tank_tall'],[8,10,'cannon'],[6,10,'cannon']];
     else cells = [[10,2,'track'],[10,4,'track'],[10,6,'track'],[10,8,'track'],[10,10,'track'],[10,12,'track'],
@@ -37,11 +35,18 @@ function campaign(seed = 20261227) {
       [6,5,'boiler'],[6,7,'water'],[8,9,'cockpit'],[8,11,'armor'],[6,11,'armor'],[4,11,'armor'],
       [4,10,'boss_core'],[8,12,'cannon'],[6,12,'cannon'],[4,12,'cannon']];
     if (cells) target = V.fromCells(S.d.vehicle.name, cells.map(([r,c,id]) => [0,r,c,id,SA.minMt(id),0]));
-    if (n >= 28) target.side[4][11] = SA.newCell('rangefinder', SA.minMt('rangefinder'));
+    // 公爵之后才开放重炮。提前实购路线用上层炮位试装，直冲未拿到的测距仪不列入采购。
+    if (heavy && n > 16 && n <= 22) {
+      // 纳尔逊型才允许重炮，按其最低编制补满八段履带和第四块装甲。
+      for (const c of [0, 2, 12, 14]) target.body[10][c] = SA.newCell('track', 1);
+      target.body[6][7] = SA.newCell('plate', 1);
+      target.body[6][10] = SA.newCell('cannon_heavy', 4);
+    }
+    if (n >= 23 && S.buyable('rangefinder')) target.side[4][11] = SA.newCell('rangefinder', SA.minMt('rangefinder'));
     const desired = [];
     V.each(target, (cell, r, c, layer) => desired.push({ r, c, layer, mt: n === 10 ? 2 : n <= 6 ? cell.mt :
-      SA.isWeapon(cell.id) || SA.isCockpit(cell.id) ? Math.min(n >= 28 ? 5 : n > 10 ? 4 : SA.minMt(cell.id), Camp.maxMat()) :
-      ['armor','plate'].includes(cell.id) && n > 10 ? Math.min(4,Camp.maxMat()) : cell.id === 'track' && n >= 28 ? 3 : SA.minMt(cell.id) }));
+      SA.isWeapon(cell.id) || SA.isCockpit(cell.id) ? Math.min(n >= 23 ? 5 : n > 10 ? 4 : SA.minMt(cell.id), Camp.maxMat()) :
+      ['armor','plate'].includes(cell.id) && n > 10 ? Math.min(4,Camp.maxMat()) : cell.id === 'track' && n >= 23 ? 3 : SA.minMt(cell.id) }));
     // 车体选型按目标材质验算承重和供能，真正的采购与升级仍由后续正式接口支付。
     for (const p of desired) {
       const cell = target[p.layer][p.r][p.c];
@@ -74,10 +79,39 @@ function campaign(seed = 20261227) {
     j.post('material', { stage:n, vehicle:vehicle(SA) });
   }
 
+  // 决赛首败后按同一预算改装，六门中炮沿用原车承重、供能与三块前甲。
+  function refitFinal() {
+    const v = V.clone(S.d.vehicle);
+    for (let r = 4; r < 10; r++) v.body[r][12] = SA.newCell('cannon_m', SA.minMt('cannon_m'));
+    j.assemble(v, v.hullId);
+    j.train({ mat_aether: 5 });
+    j.upgrade(c => SA.isGun(c.id) || SA.isCockpit(c.id) || c.id === 'boss_core', 6);
+  }
+  // 主赛程车体仍按实际采购与库存换装。广场用下一章双炮，流冰河改回轻车并强化履带。
+  function prepareGauntlet() {
+    const row = Camp.mainGauntlet();
+    if (!row) return null;
+    if (row.field === 'parade') equip(11);
+    if (row.field === 'floe') {
+      equip(7);
+      j.upgrade(cell => cell.id === 'track', 3);
+    }
+    return 'gauntlet:' + row.field;
+  }
+  return { train, equip, refitFinal, prepareGauntlet };
+}
+
+/** 固定种子驱动一条路线。预期的重试耗尽记为卡点，断言和编程错误继续抛出。 */
+function campaign(seed = 20261227) {
+  assert(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff, '路线种子须为非负32位整数');
+  const j = journey({ drawSeed: seed, fightSeed: seed }), { lab } = j, { SA } = lab, { S, Camp } = SA;
+  const { train, equip, refitFinal, prepareGauntlet } = garage(j);
+  let blocked = null, error = null;
   function play(stage, id, mandatory = true, limit = 12) {
-    const number = Number.isInteger(stage) ? stage : 4;
+    // 穿插签与挂靠它的主赛共用场号，和单步进度器保持同一套种子。
+    const number = Number.isInteger(stage) ? stage : stage === 'qualifier' ? 4 : Camp.mainGauntlet().mainAfter;
     const choose = attempt => ({ seed: (seed + S.d.battles * 1009 + number * 65537) >>> 0,
-      policy: ['aim', 'direct', 'distance'][attempt % 3], limit: 3600 });
+      policy: number === 16 ? 'standoff' : ['aim', 'direct', 'distance', 'standoff'][attempt % 4], limit: 3600 });
     try { j.play(stage, id, limit, choose); return true; }
     catch (cause) {
       if (cause.message !== '未能通过 ' + id) throw cause;
@@ -108,16 +142,16 @@ function campaign(seed = 20261227) {
       equip(n);
       if (n !== 34) {
         if (!play(n, current, mode === 'camp') && mode === 'camp') return finish();
+        const field = prepareGauntlet();
+        if (field) {
+          current = field;
+          if (!play(field, field)) return finish();
+        }
         continue;
       }
       if (play(n, 'camp-34-normal', false, 1)) break;
-      // 决赛首败后用已有预算改装，六门中炮沿用原车承重、供能与三块前甲。
       current = 'camp-34-invested';
-      const v = V.clone(S.d.vehicle);
-      for (let r = 4; r < 10; r++) v.body[r][12] = SA.newCell('cannon_m', SA.minMt('cannon_m'));
-      j.assemble(v, v.hullId);
-      j.train({ mat_aether: 5 });
-      j.upgrade(c => SA.isGun(c.id) || SA.isCockpit(c.id) || c.id === 'boss_core', 6);
+      refitFinal();
       if (!play(n, current)) return finish();
     }
     assert.equal(Camp.crownWins(), SA.RULES.league.camp.length, '终点缺少冠军签位');
@@ -136,4 +170,4 @@ function campaign(seed = 20261227) {
   }
   return finish();
 }
-module.exports = { campaign };
+module.exports = { campaign, garage };

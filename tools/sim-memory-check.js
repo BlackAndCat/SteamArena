@@ -39,7 +39,7 @@ function boot(storage, unavailable = false) {
   const context = { SA: { h, MODULES: { plate: { name: '甲片', hp: 10 } }, MODULE_ORDER: ['plate'],
     K: { FAST_RELOAD: 1 }, MATS: [null, { name: '木材' }, { name: '熟铁' }],
     TERRAIN_ORDER: ['flat', 'hills'], TERRAINS: { flat: { name: '平地' }, hills: { name: '丘陵' } },
-    mod: () => ({ hp: 10 }), cellValue: () => 5, weightOf: () => 1000,
+    V: { hasParkedParts: () => false }, mod: () => ({ hp: 10 }), cellValue: () => 5, weightOf: () => 1000,
   }, document: { querySelector: selector => nodes[selector.slice(1)] },
   localStorage: { getItem(name) { if (unavailable) throw new Error('禁止存储'); return storage[name] || null; },
     setItem(name, value) { if (unavailable) throw new Error('禁止存储'); storage[name] = value; } },
@@ -47,7 +47,9 @@ function boot(storage, unavailable = false) {
   vm.runInNewContext(source, context);
   return { nodes, context };
 }
-const storage = { steam_arena_save_v2: JSON.stringify({ vehicle: { name: '存档车' } }), blueprint: '保留' };
+// 数值页仅读取当前挑战档的实装层和侧挂层，保留旧档作隔离对照。
+const savedCar = JSON.stringify({ vehicle: { name: '存档车', body: [[{ id: 'plate' }]], side: [[null]] } });
+const storage = { steam_arena_save_v3: savedCar, steam_arena_save_v2: JSON.stringify({ vehicle: { name: '旧档车' } }), blueprint: '保留' };
 let page = boot(storage);
 assert.ok(page.nodes.out.textContent.includes('模块性价比'));
 page.nodes.games.value = '100'; page.nodes.aim.value = '0.65'; page.nodes.ter.value = 'hills';
@@ -74,5 +76,6 @@ page = boot(storage);
 assert.equal(page.nodes.games.value, '50'); assert.equal(page.nodes.aim.value, '0.8'); assert.equal(page.nodes.pool.value, 'ref');
 assert.ok(!page.nodes.out.textContent.includes('执行注入'));
 storage[key] = '{损坏'; assert.doesNotThrow(() => boot(storage)); assert.doesNotThrow(() => boot(storage, true));
-assert.equal(storage.blueprint, '保留'); assert.equal(JSON.parse(storage.steam_arena_save_v2).vehicle.name, '存档车');
+assert.equal(storage.blueprint, '保留'); assert.equal(JSON.parse(storage.steam_arena_save_v2).vehicle.name, '旧档车');
+assert.equal(storage.steam_arena_save_v3, savedCar);
 console.log('自测记忆通过：设置与完成结果恢复、不重跑、合法性校验、注入拒绝、损坏/禁用存储降级、游戏存档不变。');

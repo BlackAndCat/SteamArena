@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { laboratory } = require('./balance/duel');
-const { stages } = require('./fixed-balance');
+const { stages, reference, duel } = require('./fixed-balance');
 const { SA, api } = laboratory();
 const { Battle, K, S } = SA;
 S.d.vehicle = S.starterVehicle();
@@ -90,6 +90,15 @@ for (const mirror of [false, true]) {
     } });
   assert.equal(initial[0], 47999);
   assert(Math.abs(initial[1] - 1.769) < 1e-9);
+}
+
+// 公爵贴墙对失炮、超载的残车不能一直倒车耗水。这两局过去均跑满 3600 秒，换边亦须靠真实交战决出胜负。
+const duke = all.find(x => x.number === 16);
+for (const seed of [20277232, 20277235]) {
+  const { rows } = duel(SA, reference(SA, 16, 0), duke.st.vehicle,
+    { samples: 1, seed, stage: duke.st, stageKey: duke.stageKey, bounds: duke.st.bounds || duke.chapter.bounds });
+  for (const r of rows) assert(r.t < 180 && r.reason !== '超时' && ['player', 'enemy'].includes(r.winner),
+    '公爵未能完成实战 ' + JSON.stringify(r));
 }
 
 // 模拟观察到上限也不能报平局或生成胜负。让两台有炮的车停火，验证对局能越过 100 秒。

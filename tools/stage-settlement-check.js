@@ -148,6 +148,7 @@ function checkChampionReport() {
     assert.strictEqual(res.win, expected !== 'loss');
     assert.equal(res.replay, expected === 'replay', '冠军重赛身份不符');
     SA.UI.afterBattle(res);
+    assert(!modal.textContent.includes(SA.Config.text('arena_challenge_complete')), '第 6 关首胜、失败或重打误报夺冠');
     if (compact && expected === 'win') {
       // 64 强海报已明示两门炮。两张实物图都能试射，不再设一次手动揭晓。
       const title = SA.Config.text('module_material_name', SA.MATS[2].name, SA.MODULES.cannon.name);
@@ -534,6 +535,8 @@ function checkLeagueReport() {
     assert(button(fixtures));
   }
   for (let rank = 4; rank <= 9; rank++) {
+    // 本段只核普通晋级章。先结清途中挂出的突围签，突围本身不发轮次章。
+    require('./qualifier-fixture').clearGauntlet(SA);
     const next = SA.S.arenaEntries('camp').find(row => row.next);
     SA.UI.afterBattle(play(next, 'win'));
     assert.equal(find(modal, 'report-medal'), 1);
@@ -944,6 +947,7 @@ function run() {
   money = SA.S.d.money;
   result = play(entry, 'win');
   SA.UI.afterBattle(result);
+  assert(!modal.textContent.includes(SA.Config.text('arena_challenge_complete')), '序章误报夺冠');
   assert.strictEqual(SA.S.d.money, money, '序章胜利仍获得奖金');
   assert(button('免费全部修理'), '免费修理按钮未显示');
   assert(modal.textContent.includes('免费修理') && modal.textContent.includes('修理 免费'), '免费修理明细或净收支未显示');

@@ -133,7 +133,8 @@ function checkService() {
 function checkFuel() {
   const { SA } = host(), { S, V, Battle } = SA;
   S.skipTutorial();
-  for (const [id, low, high] of [[null, 1, 2], ['fist', 5, 10], ['fort', 20, 50]]) {
+  // 连射烧掉超过一仓的煤仍需付费。固定三车的整镑账单，另核对实际煤水用量对应的未取整费用。
+  for (const [id, expected] of [[null, 1], ['fist', 20], ['fort', 37]]) {
     if (id) S.d.vehicle = V.showpiece(SA.RULES.friendly.rigs.find(r => r.id === id));
     const opts = start(SA, 0);
     const b = Battle.debug.startSeeded({ ...opts, frontGap: 9000, bounds: null }, 12);
@@ -143,7 +144,9 @@ function checkFuel() {
     assert(s.events.fire && s.waterUsed > 0 && s.fuelUsed > 0);
     settle(SA, opts, false, false, { consumption: { fuel: s.fuelUsed, bunker: s.bunker, water: s.waterUsed, tank: s.tank } });
     const { cost } = S.supplies();
-    assert(cost >= low && cost <= high, `${s.name} 补给 £${cost}`);
+    const charge = s.fuelUsed / s.bunker * (s.bunker / 1120) ** 1.45 + s.waterUsed / 28;
+    assert(Math.abs(S.d.supplies.charge - charge) < 1e-8, `${s.name} 补给未按实耗计费`);
+    assert.equal(cost, expected, `${s.name} 补给 £${cost}`);
     S.repairCells([], true);
   }
 }

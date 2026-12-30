@@ -28,6 +28,8 @@ async function run() {
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   };
   SA.S.reset();
+  // 晋级战会临时提升出场副本的材料。构造和读取原稿都在设计台内完成，避免把升材误当作资料修改。
+  SA.Camp.dev.designMode();
   // 在内存里把末关换成一台带悬空甲片、有熟铁件的原车，复现「原车已有构筑问题」
   const keys = SA.StageCars.targetKeys(), [ci, si] = keys[keys.length - 1].split(':').map(Number);
   const brokenCar = SA.V.clone(SA.Camp.stage(ci, si).vehicle);
@@ -43,7 +45,6 @@ async function run() {
   const baseline = SA.StageCars.makeRecord(ci, si, original, original.vehicle);
   assert(!SA.StageCars.validate(baseline, ci, si, original.vehicle).ok, '末关原始车应能复现已有构筑问题');
 
-  SA.Camp.dev.designMode();
   SA.S.d.vehicle = SA.V.clone(original.vehicle);
   SA.S.d.vehicle.name = '独立车名回归';
   const saved = await SA.Camp.dev.saveStageCar(ci, si, { name: '末关资料回归', vehicleName: '独立车名回归', pilot: '测试驾驶员', style: 'rookie', repairFree: true });

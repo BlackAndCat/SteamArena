@@ -20,9 +20,10 @@ function layout(SA, route) {
 
 // 车间硬校验和战斗开局分别留档。没有给旧蓝图的豁免，不把纸面可购当成已经持有。
 function vehicle(SA) {
-  const { S, V } = SA, v = S.d.vehicle, s = V.stats(v), check = V.checkHullStrict(v);
+  const { S, V } = SA, v = S.d.vehicle, s = V.stats(v);
   assert(S.hullUnlocked(v.hullId) && !v.hullLegacy && !v.isEnemy, '未绑定实际解锁的车体');
-  assert(check.ok, check.issues.join('、'));
+  // 出战检查包含已经购买的车体扩格；展车归类不能替代玩家实际拥有的权限。
+  assert.deepEqual(copy(v.hullExpanded || []), copy(S.hullExpandedList(v.hullId)), '扩格与购买记录不符');
   assert(s.canDeploy && !V.blockedList(v).length, '不能正常开火或出战 ' + s.problems.join('、'));
   assert(s.crewedGroups && s.supply > 0 && s.power > 0, '没有驾驶人手或动力');
   const { rating, value, loadKg, load, supply, demand, power, cool, water, heatGen, heatMax, drivers,
@@ -34,7 +35,7 @@ function vehicle(SA) {
 function wallet(SA) {
   const { S, Camp } = SA, d = S.d;
   return copy({ money: d.money, debt: d.debt, inv: d.inv, ingots: d.ingots, battles: d.battles, wins: d.wins,
-    points: d.upgradePoints, tree: d.upgrades, license: S.licenseLevel(), hulls: d.hulls.unlocked, mat: Camp.maxMat(),
+    points: d.upgradePoints, tree: d.upgrades, crowns: Camp.crownWins(), license: S.licenseLevel(), hulls: d.hulls.unlocked, mat: Camp.maxMat(),
     shop: Object.keys(SA.MODULES).filter(id => S.buyable(id)), supplies: S.supplies() });
 }
 
@@ -90,6 +91,13 @@ function journey({ lucky = false, drawSeed = 20261227, fightSeed = 901000 } = {}
   }
 
   function entryFor(stage) {
+    // 支线既有单独列出的，也有并入额外挑战的。读档重建签位后，用线路键定位同一个对手。
+    if (typeof stage === 'string' && stage.startsWith('gauntlet:'))
+      return S.arenaEntries('camp').find(e => e.next && e.gauntlet && e.key === stage);
+    if (typeof stage === 'string' && stage.startsWith('side:')) {
+      const key = stage.slice(5);
+      return S.arenaEntries(Camp.sideCategory(key)).find(e => e.key === key && e.next && !e.lock);
+    }
     const mode = Number.isInteger(stage) ? Camp.category(stage) : stage;
     return S.arenaEntries(mode).find(e => !e.lock && (Number.isInteger(stage) ? e.number === stage && e.next
       : stage === 'commercial' ? e.rank === 1 : !e.replay));
@@ -99,11 +107,44 @@ function journey({ lucky = false, drawSeed = 20261227, fightSeed = 901000 } = {}
     lab.load(snapshot);
     assert.deepEqual(wallet(SA), before, '读档改变库存、经济或成长');
     assert.deepEqual(vehicle(SA), car, '读档改变实装');
-    const entry = entryFor(stage), ticket = lab.enter(entry);
+    const entry = entryFor(stage);
+    // 只带本路线实战自动保存的蓝图。流冰河不用重车压板，找不到轻车就独自出发。
+    const wing = entry?.gauntlet ? S.Blueprints.candidates().find(bp => {
+      const v = S.Blueprints.wingman(bp);
+      return v && (entry.terrain !== 'floe' || V.stats(v).loadKg < 5500);
+    }) : undefined;
+    const ticket = lab.enter(entry, wing);
     // 将出战签位和开战状态一并保存，回放不再抽签。实际推进时仍在原签上结算。
     const saved = { id, stage, mode: entry.mode, name: entry.name, car, before, snapshot: lab.save(), ticket: copy(ticket) };
     saves[id] = saved;
     return { ticket, saved };
+  }
+
+  // 单局真实结算与维修共用入口，让批量路线能够在每次尝试后立即保存进度。
+  function settle(report, id, record) {
+    const before = wallet(SA), ticket = report.opts;
+    const outcome = S.settleBattle(report, { claimVictoryRepair: true });
+    if (ticket) assert.equal(S.d.battles, ticket.contract + 1, '战报未按签位入账');
+    const offered = outcome.pre?.find(x => x.kind === 'salvage')?.survivors || [];
+    const picked = lucky && offered.length ? offered[0] : null;
+    if (picked) assert(Camp.claimSalvage(picked));
+    post('settle', { id, seed: record.seed, winner: record.winner, why: record.why, seconds: record.seconds,
+      award: S.d.money - before.money, points: S.d.upgradePoints - before.points,
+      received: outcome.received || [], offered, picked, repairFree: !!outcome.repairFree });
+    S.checkLicenseProgress();
+    for (const level of S.pendingLicenses()) {
+      const money0 = S.d.money;
+      const { lic } = S.claimLicense(level);
+      post('license', { level, award: S.d.money - money0, gift: lic.giftHull, ingots: lic.ingots });
+    }
+    const hurt = [];
+    V.each(S.d.vehicle, cell => { if (cell.hp < V.maxHp(cell)) hurt.push(cell); });
+    const repair = hurt.reduce((sum, cell) => sum + S.repairCost(cell), 0);
+    const refill = S.supplies()?.cost || 0;
+    pay(repair + refill);
+    S.repairCells(hurt, true);
+    post('service', { id, repair, refill });
+    return { award: S.d.money + repair + refill - before.money, repair, refill, received: outcome.received || [] };
   }
 
   // 批测可以预先指定每次尝试的种子和打法，战报与成长账本共用同一组实际输入。
@@ -118,29 +159,10 @@ function journey({ lucky = false, drawSeed = 20261227, fightSeed = 901000 } = {}
       // 观察结束时保留快照和输入，不结算、不消耗签位，也不凭空生成一场失败。
       if (!report) throw Error('观察上限未决 ' + id);
       assert.equal(!!report.replay, !!ticket.replay, '重赛标记不符');
-      const before = S.d.money, points = S.d.upgradePoints;
-      const outcome = S.settleBattle(report, { claimVictoryRepair: true });
+      const ledgerAt = ledger.length;
+      settle(report, key, record);
+      Object.assign(ledger[ledgerAt], { stage, name: saved.name, mode: saved.mode });
       assert.equal(S.d.battles, ticket.contract + 1, '战报未按签位入账');
-      const offered = outcome.pre?.find(x => x.kind === 'salvage')?.survivors || [];
-      const picked = lucky && offered.length ? offered[0] : null;
-      if (picked) assert(Camp.claimSalvage(picked));
-      post('settle', { id: key, stage, name: saved.name, mode: saved.mode, seed, winner: record.winner, why: record.why,
-        seconds: record.seconds, award: S.d.money - before, points: S.d.upgradePoints - points,
-        received: outcome.received || [], offered, picked, repairFree: !!outcome.repairFree });
-      // 只认规则检查放进待领队列的证件，不能直接按目标等级发证。
-      S.checkLicenseProgress();
-      for (const level of S.pendingLicenses()) {
-        const money0 = S.d.money;
-        const { lic } = S.claimLicense(level);
-        post('license', { level, award: S.d.money - money0, gift: lic.giftHull, ingots: lic.ingots });
-      }
-      const hurt = [];
-      V.each(S.d.vehicle, cell => { if (cell.hp < V.maxHp(cell)) hurt.push(cell); });
-      const repair = hurt.reduce((sum, cell) => sum + S.repairCost(cell), 0);
-      const refill = S.supplies()?.cost || 0;
-      pay(repair + refill);
-      S.repairCells(hurt, true);
-      post('service', { id: key, repair, refill });
       if (report.win) return;
     }
     throw Error('未能通过 ' + id);
@@ -175,6 +197,6 @@ function journey({ lucky = false, drawSeed = 20261227, fightSeed = 901000 } = {}
       assert.equal(saves[route + '-' + n].ticket.boss, false, '关卡已变为特殊场，请重新选普通组');
     }
   }
-  return { lab, ledger, saves, attempts, post, pay, assemble, upgrade, train, fit, checkpoint, play, tutorials, routeToNine };
+  return { lab, ledger, saves, attempts, post, pay, assemble, upgrade, train, fit, checkpoint, settle, play, tutorials, routeToNine };
 }
 module.exports = { journey, routes, vehicle, wallet, layout };

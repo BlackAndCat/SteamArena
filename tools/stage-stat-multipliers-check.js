@@ -12,8 +12,8 @@ function run() {
   SA.BattleView = { create(value) { api = value; return null; } };
   // 仅测试插入局部函数入口与初始化快照，避免为自动检查扩充正式战斗接口。
   const source = fs.readFileSync(path.join(__dirname, '../js/battle.js'), 'utf8');
-  const instrumented = source.replace('  function damage(def, att, imp, dmg) {',
-    '  window.__statsTest = { damage, distributeDamage, drive, refresh };\n  function damage(def, att, imp, dmg) {')
+  const instrumented = source.replace('  function damage(',
+    '  window.__statsTest = { damage, meleeDamage, drive };\n  function damage(')
     .replace(/    return s;\r?\n  }/, '    window.__sideSnapshots.push({ hp: s.startHp, stats: { ...s.statMultipliers } });\n    return s;\n  }');
   assert.notStrictEqual(instrumented, source);
   context.__sideSnapshots = [];
@@ -32,9 +32,13 @@ function run() {
   };
   const close = (a, b) => assert(Math.abs(a - b) < 1e-7, `${a} != ${b}`);
   let B = start(multipliers);
-  const baseline = SA.V.stats(original).maxHp;
-  let scaled = 0;
-  SA.V.each(original, cell => { scaled += Math.max(1, Math.round(SA.V.maxHp(cell) * 1.2)); });
+  // 开战耐久按实装部件逐件取整，车间面板的整车构筑加成不再重复计入。
+  let baseline = 0, scaled = 0;
+  SA.V.each(original, cell => {
+    const max = SA.V.maxHp(cell, original);
+    baseline += max;
+    scaled += Math.max(1, Math.round(max * 1.2));
+  });
   assert.strictEqual(B.e.startHp, scaled);
   assert.strictEqual(start(multipliers).e.startHp, scaled, '连续开战不得叠乘');
   B = start(multipliers);
@@ -47,9 +51,15 @@ function run() {
   context.__statsTest.damage(B.p, null, p, 0.1);
   assert(!B.texts.some(t => t.str === '0'));
   close(B.p.taken, 11.1);
-  // 全车分摊倍率只乘一次，返回实际伤害；自伤的空来源不再次应用输出倍率。
-  B = start(multipliers);
-  close(context.__statsTest.distributeDamage(B.p, B.e, find(B.p), 10), 11);
+  // 两块相邻甲片承受一次冲撞，首件扣八成，唯一邻件扣一成二。两份伤害各只乘一次倍率。
+  const pair = SA.V.fromCells('倍率检查', [[0, 8, 4, 'plate'], [0, 8, 5, 'plate']]);
+  B = SA.Battle.startState({ mode: 'friendly', sandboxVehicle: pair, enemyVehicle: original, terrain: 'flat', statMultipliers: multipliers });
+  const hit = find(B.p), neighbor = B.p.v.body[hit.r][hit.c + 1];
+  const beforeHit = hit.cell.hp, beforeNeighbor = neighbor.hp;
+  close(context.__statsTest.meleeDamage(B.p, B.e, { ...hit, source: 'melee' }, 10), (8 + 1.2) * 1.1);
+  close(beforeHit - hit.cell.hp, 8 * 1.1);
+  close(beforeNeighbor - neighbor.hp, 1.2 * 1.1);
+  // 自伤的空来源不再次应用输出倍率。
   close(context.__statsTest.damage(B.e, null, find(B.e), 10), 10);
   // 双足腿区损毁后仍可打髋区；命中空腿区的实际零扣血不产生零数字。
   const biped = SA.V.create('双足倍率检查');

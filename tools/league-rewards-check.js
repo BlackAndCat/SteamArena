@@ -2,16 +2,24 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { loadGame } = require('./game-runtime');
-const { qualify } = require('./qualifier-fixture');
+const { qualify, clearGauntlet } = require('./qualifier-fixture');
 const { SA } = loadGame();
 SA.S.load();
 const C = SA.S.d.camp;
 const active = Object.keys(SA.MODULES).filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id));
 const owned = id => SA.Camp.owns(id, 1);
-const route = [];
+const route = [], gauntlets = [];
 for (;;) {
   const next = SA.S.arenaEntries('elite').find(x => x.number && !x.replay) ||
     SA.S.arenaEntries('camp').find(x => !x.replay);
+  // 穿插场与普通关卡共用黑板，只有当轮待战签可以放行下一场冠军赛。
+  if (next?.gauntlet) {
+    assert(next.next && !gauntlets.includes(next.terrain), '突围赛程未推进');
+    assert.equal(next.terrain, SA.Camp.mainGauntlet().field);
+    clearGauntlet(SA);
+    gauntlets.push(next.terrain);
+    continue;
+  }
   assert(next && !route.includes(next.number), '赛程未推进');
   if (next.number === 34) break;
   const stage = SA.Camp.stage(...next.key.split(',').map(Number));
@@ -20,6 +28,7 @@ for (;;) {
   if (next.number === 3) qualify(SA);
   if (next.number === 6) assert(owned('spike'), '首次晋级必须先拿到撞角');
 }
+assert.deepEqual(gauntlets, Array.from(SA.RULES.league.gauntlet.fields.filter(row => row.mainAfter), row => row.field));
 assert.deepEqual(active.filter(id => !owned(id)), ['cannon_giant']);
 assert(!SA.Camp.hasMod('cannon_giant'));
 assert(!SA.Camp.shopMods().has('cannon_giant'));

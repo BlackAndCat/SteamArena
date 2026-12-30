@@ -154,7 +154,8 @@
   // a 对 b 打 n 局，结果累加到 acc
   function duel(acc, a, b) {
     return () => {
-      const r = SA.Battle.simulate({ p: a.v, e: b.v, pStatMultipliers: a.statMultipliers, eStatMultipliers: b.statMultipliers, pAim: a.aim, eAim: b.aim, pStyle: a.style, eStyle: b.style, pTactic: a.tactic, eTactic: b.tactic, seed: 41000 + acc.n, pBoss: a.boss, eBoss: b.boss, terrain: b.terrain || a.terrain || $('#ter').value || 'flat', course: b.course, bounds: b.bounds });
+      const r = SA.Battle.simulate(SA.FixedBalance.matchOptions(a, b, {
+        seed: 41000 + acc.n, terrain: b.terrain || a.terrain || $('#ter').value || 'flat', course: b.course, bounds: b.bounds }));
       acc.n++; acc.t += r.t;
       if (r.winner === 'p') acc.w++; else if (r.winner === 'draw') acc.d++;
       const who = r.winner === 'p' ? '对方' : r.winner === 'e' ? '我方' : '平手';
@@ -182,13 +183,11 @@
         for (let k = 0; k < n; k++) jobs.push(() => {
           const mirror = k % 2 === 1;
           const player = { v: vehicle, style: vehicle.arenaStyle, aim };
-          const enemy = { v: st.vehicle, style: st.style, aim: st.aim ?? 0.8, tactic: st.challenge?.tactic, boss: !!st.boss, statMultipliers: st.statMultipliers };
-          const left = mirror ? enemy : player, right = mirror ? player : enemy;
-          const result = SA.Battle.simulate({ p: left.v, e: right.v, mirror, seed: seed + Math.floor(k / 2),
-            pStyle: left.style, eStyle: right.style, pAim: left.aim, eAim: right.aim, pTactic: left.tactic, eTactic: right.tactic,
-            pBoss: left.boss, eBoss: right.boss, pStatMultipliers: left.statMultipliers, eStatMultipliers: right.statMultipliers,
+          const enemy = { v: st.vehicle, style: st.style, aim: st.aim ?? 0.8, tactic: st.challenge?.tactic,
+            boss: !!st.boss, statMultipliers: st.statMultipliers, stageKey: ci + ',' + si };
+          const result = SA.Battle.simulate(SA.FixedBalance.matchOptions(player, enemy, { mirror, seed: seed + Math.floor(k / 2),
             mode: 'campaign', stageKey: ci + ',' + si,
-            terrain: st.terrain || 'flat', course: st.course, bounds: st.bounds || chapter.bounds });
+            terrain: st.terrain || 'flat', course: st.course, bounds: st.bounds || chapter.bounds }));
           if (result.winner === 'open') { acc.open++; return; }
           const side = mirror ? 'e' : 'p', win = result.winner === side, draw = result.winner === 'draw';
           acc.n++; acc.t += result.t;
@@ -251,16 +250,20 @@
     const k = $('#pool').value;
     const list = [];
     if (k === 'ref' || k === 'mix') REF.forEach(r => list.push({ name: r.name, v: refVeh(r), style: r.style }));
-    if (['boss', 'mix', 'all'].includes(k)) for (const { st } of SA.FixedBalance.stages(SA)) {
+    if (['boss', 'mix', 'all'].includes(k)) for (const { st, stageKey } of SA.FixedBalance.stages(SA)) {
       if (st && (k === 'all' || st.boss)) list.push({ name: st.name, v: st.vehicle, style: st.style,
-        boss: st.boss, tactic: st.challenge?.tactic, statMultipliers: st.statMultipliers });
+        boss: st.boss, tactic: st.challenge?.tactic, statMultipliers: st.statMultipliers, stageKey });
     }
     const mine = myCar();
     if ($('#mine').checked && mine) list.unshift({ name: `我的车 · ${mine.name}`, v: mine });
     return list;
   }
   function myCar() {
-    try { const d = JSON.parse(localStorage.getItem('steam_arena_save_v2')); return d && d.vehicle ? d.vehicle : null; } catch (e) { return null; }
+    // 只取当前挑战档的实装副本。数值页不启动正式迁移，也不把旧版本或封存件带入矩阵。
+    try {
+      const v = JSON.parse(localStorage.getItem('steam_arena_save_v3'))?.vehicle;
+      return v?.body && v.side && !SA.V.hasParkedParts(v) ? v : null;
+    } catch (e) { return null; }
   }
   function matrix() {
     const { n, aim } = opt();
@@ -437,7 +440,7 @@
       const pool = buildCandidates(ci, budget, SA.FixedBalance.availability(SA, stages[0].number));
       const rows = pool.map(c => ({ c, acc: blank() }));
       // 初选与复赛共用战役副本，晋级车的材质、战术和整车倍率都来自正式出战配置。
-      const enemies = stages.map(({ st }) => ({ v: st.vehicle, statMultipliers: st.statMultipliers, aim: st.aim,
+      const enemies = stages.map(({ st, stageKey }) => ({ v: st.vehicle, statMultipliers: st.statMultipliers, aim: st.aim, stageKey,
         style: st.style, tactic: st.challenge?.tactic, boss: st.boss, terrain: $('#ter').value || st.terrain || 'flat', course: $('#ter').value ? undefined : st.course, bounds: st.bounds || ch.bounds }));
       enemies.forEach(e => rows.forEach(row => {
         for (let k = 0; k < n; k++) jobs.push(duel(row.acc, { v: row.c.v, aim, style: row.c.style }, e));

@@ -37,12 +37,39 @@ function laboratory(seed = 20261227) {
     draw = snapshot.draw;
     S.load();
   }
-  function enter(entry) {
+  function enter(entry, wingman) {
     assert(entry && !entry.lock && (!entry.replay || entry.mode === 'commercial'), '只从当前开放的正式签位出发');
     opts = null;
-    entry.start();
+    entry.start(wingman);
     assert(opts && (!opts.replay || opts.commercial) && opts.contract === S.d.battles, '正式开战被拒 ' + entry.name);
     return opts;
+  }
+
+  // 突围有空场、三幕和多辆目标，不能拿单挑的固定敌车做输入。只操作油门、全自动与泄压，
+  // 薄冰段通过前不停车，火力、伴生车、追赶危机与胜负全部由正式步进决定。
+  function convoy(b, seed, policy) {
+    const g = b.gauntlet, p = b.p;
+    const initial = { x: p.pivX, kg: p.mass * 1000, wing: b.wingman?.name || null };
+    const ice = (b.ter.damage?.posts || []).filter(post => post.kind === 'ice');
+    const exit = Math.max(-Infinity, ...ice.map(post => post.x + post.reach));
+    b.fireMode = 'all';
+    for (let tick = 0; tick < 8000 && !b.done; tick++) {
+      if (!b.ending && tick % 12 === 0) {
+        const front = b.enemies.find(v => !v.dead && v.pivX >= p.pivX);
+        const min = g.start + (g.end - g.start) * (g.act === 0 ? .36 : g.quiet ? .79 : .67);
+        const chase = front ? front.pivX - p.pivX > (policy === 'direct' ? 460 : 610) : p.pivX < min;
+        const danger = b.mobs.some(m => !m.dead && m.kind === 'steam_imp' && Math.abs(m.x - p.pivX) < 270);
+        b.keys.right = b.bridge.bounds(p).left < exit + 65 || chase || danger ||
+          (g.row.crises.length > 0 && p.pivX - g.front < 420 && g.front < g.end - 170);
+        if (p.heat > p.heatMax * .84 && p.ventCharges) Battle.vent();
+      }
+      api.step(1 / FPS);
+      if (b.ending && !b.done) Battle.skipResult();
+    }
+    assert(b.done && report && Number.isFinite(report.time), '主线突围未产生有效战报');
+    const record = { seed, policy, seconds: round(report.time), winner: report.draw ? 'draw' : report.win ? 'p' : 'e',
+      why: report.reason, timeout: !!g.expired, shots: p.events.fire, enemies: b.enemies.length, enemyEvents: {} };
+    return { record, initial, report };
   }
 
   // 与画面相同的首战机枪教学开关。接受白旗和跳过留场只在规则允许时调用。
@@ -55,6 +82,7 @@ function laboratory(seed = 20261227) {
       assert.notEqual(Battle.start(ticket), false, '签位或准入已失效');
       const b = Battle.debug.startSeeded(ticket, seed);
       assert.equal(b.speed, 1);
+      if (ticket.gauntlet) return convoy(b, seed, policy);
       if (lesson) {
         assert.equal(b.p.groups.length, 1);
         assert(b.p.weapons.some(w => !w.blocked && w.cell.id === 'mg_s'));
@@ -194,7 +222,7 @@ function laboratory(seed = 20261227) {
       const terminalHit = loser && lastHits[loser]?.[0] === tick ? lastHits[loser] : null;
       const record = { seed, policy, version: POLICY, lesson, refuse, limit, tick, seconds: seconds(), gameTime: b.t, winner, why,
         timeout: !!report?.timeout, scores: b.timeout ? copy(b.timeout) : null, stats, systems, lastHit, damage: [b.p.dealt, b.e.dealt],
-        idle: intervals, disabled, terminalHit, controls, log };
+        idle: intervals, disabled, terminalHit, enemyEvents: copy(b.e.events), controls, log };
       return { record, initial, report };
     } finally { inBattle = false; }
   }
@@ -218,7 +246,7 @@ function targets(SA, api, s) {
     if (cell.hp <= 0) return;
     const [x, y] = api.modCenter(s, layer, r, c);
     const priority = SA.isCockpit(cell.id) ? 0 : /^boiler/.test(cell.id) ? 1 : SA.isGun(cell.id) ? 2 : 3;
-    out.push({ x, y, priority });
+    out.push({ x, y, priority, id: cell.id });
   });
   return out;
 }
@@ -238,7 +266,8 @@ function firingLine(SA, api, s, other) {
     if (w.blocked) continue;
     if (!points.some(pt => reach(api, s, w, pt) && api.predict(s, other, w, api.aimAngle(s, w, pt.x, pt.y).a).hit)) continue;
     line = 1;
-    if (w.cell.id !== s.sel && !s.coGroups?.includes(w.cell.id)) continue;
+    const group = SA.V.groupKey(w.cell);
+    if (group !== s.sel && !s.coGroups?.includes(group)) continue;
     if (s.hold || s.timers[w.key] > 0 || w.m.chargeTime || s.heavyAim || s.hookAim || s.royalAim) continue;
     if (api.predict(s, other, w, api.barrel(s, w)).hit) return 2;
   }
@@ -248,25 +277,35 @@ function firingLine(SA, api, s, other) {
 // 直接进攻瞄准车身中心附近的实体。精瞄优先驾驶舱和锅炉，失去射角时拉开或靠近。
 // 两者都遵循现有武器分组、装填与副驾驶限制，无法修改敌人、锁定弹道或读取随机流。
 function drive(SA, api, b, policy, tick, last) {
-  const { p, e } = b, careful = policy === 'aim';
+  const { p, e } = b, disarm = policy === 'disarm', careful = policy === 'aim' || disarm;
   const gap = api.frontEdge(e) - api.frontEdge(p);
   const points = targets(SA, api, e);
   const x = points.reduce((n, q) => n + q.x, 0) / points.length;
   const y = points.reduce((n, q) => n + q.y, 0) / points.length;
   const distance = q => Math.hypot(q.x - x, q.y - y);
-  points.sort((a, c) => (careful && a.priority - c.priority) || distance(a) - distance(c));
+  // 打高架小炮时先拆武器，再找驾驶舱。只根据现有模块选点，不提前读命中结果。
+  const rank = q => disarm && q.priority === 2 ? -1 : q.priority;
+  points.sort((a, c) => (careful && rank(a) - rank(c)) || distance(a) - distance(c));
   const guns = p.weapons.filter(w => !w.blocked);
-  const gun = guns.find(w => w.cell.id === 'cannon_s') || guns.find(w => w.cell.id === p.sel) || guns[0];
+  const gun = guns.find(w => w.cell.id === 'cannon_s') || guns.find(w => SA.V.groupKey(w.cell) === p.sel) || guns[0];
   const accessible = gun && points.find(q => reach(api, p, gun, q));
-  const pt = (careful && accessible) || points[0];
+  // 侧面重炮在巨炮下方，压低准星先打横排炮座。射界不足时保持瞄准，扳机仍受实车限制。
+  const pt = (policy === 'battery' && points.find(q => q.id === 'cannon_heavy'))
+    || (careful && accessible) || points[0];
   let dir = gap > 140 ? 1 : 0;
   if (careful && gun) dir = gap < 260 ? -1 : gap > 400 || !accessible ? 1 : 0;
   if (!gun) dir = 1;
   // 两个诊断策略各自只改直接进攻的一处输入。散热对照只拉开距离，失炮对照只改持续顶推。
+  if (policy === 'battery' && gun) dir = gap < 250 ? -1 : gap > 295 ? 1 : 0;
   if (policy === 'distance' && gun) dir = gap < 260 ? -1 : gap > 400 ? 1 : 0;
   if (policy === 'ram-again' && !gun && api.canDrive(p)) dir = gap < 12 || (last?.[1] < 0 && gap < 200) ? -1 : 1;
+  // 远射车对抗鱼叉喷火阵，优先在敌方近战射程以外打车身。只动油门，仍要自己扛住场边的追击。
+  if (policy === 'standoff' && gun) {
+    const far = Math.min(700, (gun.m.range || Infinity) * 0.8);
+    dir = gap < far - 80 ? -1 : gap > far ? 1 : 0;
+  }
   const hot = p.heat > p.heatMax * 0.82;
   const fire = !!(pt && gun && (!careful || accessible) && !hot);
-  return [tick, dir, gun?.cell.id || null, fire, pt?.x ?? null, pt?.y ?? null, !!(hot && p.ventCharges > 0)];
+  return [tick, dir, gun ? SA.V.groupKey(gun.cell) : null, fire, pt?.x ?? null, pt?.y ?? null, !!(hot && p.ventCharges > 0)];
 }
 module.exports = { laboratory, copy, FPS, POLICY };

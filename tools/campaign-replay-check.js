@@ -54,6 +54,16 @@ function snapshot(SA) {
   return saved;
 }
 
+// 直接判负的胜局很短，没有击破敌方零件，也没有己方掉件。按开赛时的目标单独核算现金奖励。
+function goalBonus(entry, result) {
+  if (!result.win || result.draw) return 0;
+  const achieved = ['intactGun', 'quick', 'unhurt', 'blitz', 'noLoss', 'cleanSweep'];
+  if (result.noOverheat) achieved.push('keepCool');
+  if (result.flawless) achieved.push('cockpitIntact');
+  return entry.goals.reduce((sum, g) =>
+    sum + (!g.claimed && g.rewardKind !== 'part' && achieved.includes(g.goal) ? g.bonus : 0), 0);
+}
+
 function run() {
   const { SA, play } = runtime();
   const total = 9; // 三场教程和六次晋级，原关卡坐标保留作稳定身份。
@@ -169,9 +179,10 @@ function run() {
   const crownBefore = SA.Camp.crownWins();
   SA.S.d.bet = { amount: 10, odds: 2 };
   const optionalMoney = SA.S.d.money;
-  play(optional, 'win');
+  const optionalWin = play(optional, 'win'), optionalBonus = goalBonus(optional, optionalWin.result);
+  assert.equal(optionalWin.settlement.bonus, optionalBonus, '荣誉赛额外奖金与开赛目标不符');
   assert.equal(SA.S.d.bet?.amount, 10, '可选赛不能消耗冠军赛的注单');
-  assert.equal(SA.S.d.money, optionalMoney + optional.prize, '可选赛不得结算其他场次的押注');
+  assert.equal(SA.S.d.money, optionalMoney + optional.prize + optionalBonus, '可选赛不得结算其他场次的押注');
   assert.equal(SA.Camp.crownWins(), crownBefore, '可选首胜推进冠军线');
   const saved = snapshot(SA);
   for (const outcome of ['win', 'loss', 'draw']) for (let repeat = 0; repeat < 3; repeat++) {
@@ -195,9 +206,7 @@ function run() {
     const id = rule.stages[slot] || rule.cars[slot - rule.stages.length].name;
     expected.encounters[id] = true;
     expected.battles++;
-    // 直接判负夹具没有击破武器、无伤且用时极短。
-    const bonus = outcome === 'win' ? entry.goals.reduce((n, g) =>
-      n + (g.rewardKind !== 'part' && ['intactGun', 'quick', 'unhurt', 'blitz', 'noLoss', 'cleanSweep'].includes(g.goal) ? g.bonus : 0), 0) : 0;
+    const bonus = goalBonus(entry, result);
     if (outcome === 'win' && settlement.received?.length) {
       for (const item of settlement.received) {
         const k = SA.invKey(item.id, item.mt || 1);
@@ -206,9 +215,21 @@ function run() {
     }
     expected.commercialRecord.since++;
     expected.commercialRecord.results = [...(expected.commercialRecord.results || []), outcome === 'win'].slice(-10);
-    SA.V.each(expected.vehicle, cell => { cell.hp = Math.max(1, cell.hp - 1); });
-    if (outcome === 'win') { expected.commercialRecord.wins++; expected.commercialRecord.streak++; expected.betRecord = { winStreak: (expected.betRecord?.winStreak || 0) + 1, lossStreak: 0 }; }
-    else { expected.commercialRecord.streak = 0; if (outcome === 'loss') expected.betRecord = { winStreak: 0, lossStreak: (expected.betRecord?.lossStreak || 0) + 1 }; }
+    // 出战副本有临时耐久倍率，战后按比例折回，不能借此修复出战前已有的旧伤。
+    SA.V.each(expected.vehicle, (cell, r, c, layer) => {
+      const part = result.playerVehicle[layer][r][c], max = SA.V.maxHp(cell);
+      const hp = part.max === max ? part.hp : part.hp / part.max * max;
+      cell.hp = Math.min(cell.hp, Math.max(1, hp));
+    });
+    // 本轮先胜后负再平。连败只跟踪本档签位，平局完整保留上一场的记录。
+    const targetKey = result.opts.stageKey;
+    if (outcome === 'win') {
+      expected.commercialRecord.wins++; expected.commercialRecord.streak++;
+      expected.betRecord = { winStreak: before.betRecord.winStreak + 1, targetKey, lossByTarget: {} };
+    } else {
+      expected.commercialRecord.streak = 0;
+      if (outcome === 'loss') expected.betRecord = { winStreak: 0, targetKey, lossByTarget: { [targetKey]: 1 } };
+    }
     assert.strictEqual(settlement.bonus, bonus, '商业挑战奖金与开赛目标不符');
     if (outcome === 'win') expected.money += entry.prize + bonus;
     assert.deepStrictEqual(snapshot(SA), expected, '商业赛应按实际战损、胜负、报价和出战次数结算');

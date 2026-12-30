@@ -56,6 +56,7 @@ function run() {
   assert.equal(SA.Camp.has('garage'), false);
   assert.equal(SA.Side.anyOpen(), false);
   const crown = [1, 2, 3, 6, 10, 16, 22, 28, 34], promotions = [6, 10, 16, 22, 28, 34];
+  const mainFields = new Map([[10, 'parade'], [16, 'floe'], [22, 'channel'], [28, 'express']]);
   const byNumber = new Map(stages.map(st => [st.challenge.number, st]));
   assert.deepEqual(Object.fromEntries(['camp', 'elite', 'commercial', 'extra'].map(kind =>
     [kind, stages.filter(st => SA.Camp.category(st.challenge.number) === kind).length])),
@@ -266,6 +267,27 @@ function run() {
     assert.equal(SA.S.arenaEntries('qualifier').filter(entry => entry.replay).length, 3);
   }
 
+  // 晋级后黑板只签出一场突围。正式首胜结算应付一次奖金、解除门禁，并保持原关号和库存。
+  function clearMainGauntlet(field) {
+    const pending = SA.S.arenaEntries('camp').filter(e => e.next);
+    assert.equal(pending.length, 1);
+    const entry = pending[0], before = location(), items = stock(), money = SA.S.d.money, wins = SA.S.d.wins;
+    assert(entry.gauntlet && !entry.replay && entry.key === 'gauntlet:' + field);
+    assert.equal(SA.Camp.mainGauntlet().field, field);
+    assert(entry.start());
+    assert.equal(opts.stageKey, entry.key);
+    const win = result(true);
+    SA.S.settleBattle(win);
+    rejectDuplicate(win);
+    assert.equal(SA.S.d.wins, wins + 1);
+    assert.equal(SA.S.d.money, money + entry.prize);
+    assert.equal(stock(), items);
+    assert.equal(location(), before);
+    assert.equal(SA.Camp.mainGauntlet(), null);
+    const replay = SA.S.arenaEntries('camp').find(e => e.key === entry.key);
+    assert(replay.replay && !replay.next && replay.prize === 0);
+  }
+
   for (const [index, number] of crown.entries()) {
     if (number === 6) { clearQualifiers(); clearOptional(); }
     const st = byNumber.get(number), entry = SA.S.arenaEntries('camp').find(e => e.next);
@@ -274,7 +296,11 @@ function run() {
     assert.equal(SA.Camp.current().challenge.number, number);
     assert.equal(SA.Camp.crownWins(), index);
     assert.equal(SA.S.arenaEntries('tour').length, 0, '夺冠之前不应提前揭晓赛季对手');
-    assert.deepEqual([...SA.S.arenaEntries('camp')].map(e => e.key), crown.slice(number > 3 ? 3 : 0, index + 1).map(n => stageKey(byNumber.get(n))));
+    const expected = crown.slice(number > 3 ? 3 : 0, index + 1).flatMap(n => {
+      const key = stageKey(byNumber.get(n));
+      return n < number && mainFields.has(n) ? [key, 'gauntlet:' + mainFields.get(n)] : [key];
+    });
+    assert.deepEqual([...SA.S.arenaEntries('camp')].map(e => e.key), expected);
     const prev = Math.min(SA.MAT_MAX, 1 + promotions.filter(n => n < number).length), next = Math.min(SA.MAT_MAX, prev + Number(promotions.includes(number)));
     assert.equal(SA.Camp.maxMat(), prev);
     if (number <= 16) assert(!SA.S.buyable('cannon_heavy'), '公爵战前提前卖重炮');
@@ -289,6 +315,7 @@ function run() {
       SA.V.each(opts.enemyVehicle, cell => assert.equal(cell.mt, next, '晋级车材料：' + number));
     }
     clearEntry(entry, st);
+    if (mainFields.has(number)) clearMainGauntlet(mainFields.get(number));
     assert.equal(SA.Camp.crownWins(), index + 1);
     assert.equal(SA.Camp.maxMat(), next);
     assert.equal(SA.Camp.done(), number === 34);
@@ -320,7 +347,7 @@ function run() {
   assert.equal(optional.size, 25);
   assert.equal(sideWon.size, 13);
   const honorExtraCount = (SA.RULES.league?.honorExtras || []).length;
-  assert.equal(SA.S.d.wins, 34 + 13 + 3 + honorExtraCount, '教程、原关卡、支线、新增荣誉赛与独立海选的胜场应分别记入');
+  assert.equal(SA.S.d.wins, 34 + 13 + 3 + honorExtraCount + mainFields.size, '原关卡、支线、海选、荣誉赛与主线突围的胜场应分别记入');
   assert(sides.every(ep => SA.Side.won(ep.id)), '额外挑战未全部完成');
   const active = Object.keys(SA.MODULES).filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id));
   assert.equal(active.length, 56);

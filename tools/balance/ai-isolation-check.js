@@ -46,6 +46,37 @@ for (const mirror of [false, true]) for (const destroy of ['p', 'e', null]) {
 }
 assert.deepEqual([...calls], [], '固定车对打不应读取任何驾驶员或工坊专精');
 
+// 展览室是玩家接管的固定车，仍应保留车体和底盘的加成以及基础泄压。
+// 同种子换两份档，比较开局和毁件重建后的实值，连读取专精的尝试也一并检查。
+function trial(quad, upgraded) {
+  for (const branch of ['driver', 'workshop']) {
+    S.d.upgrades[branch] = upgraded
+      ? Object.fromEntries(SA.RULES.upgradeTree[branch + 'Nodes'].map(n => [n.id, n.maxLv || 5])) : {};
+  }
+  const opts = SA.CampUI.terrainTrial('floe', quad);
+  const b = Battle.debug.startSeeded(opts, opts.trial.seed), s = b.p;
+  assert.deepEqual(s.buildBonuses, V.buildBonuses(s.v));
+  assert(s.buildBonuses.sources.length > 0);
+  function stats() {
+    const parts = [];
+    V.each(s.v, c => parts.push([c.id, c.hp, c.max]));
+    return [parts, s.weapons.map(w => [w.cell.id, w.m.dmg, w.m.reload]), s.supply, s.ventCharges];
+  }
+  const start = stats(), gun = s.weapons[0];
+  s.heat = 3000;
+  assert(Battle.vent());
+  assert.equal(s.ventCharges, 0);
+  assert.equal(s.ventSurgeUntil, 0);
+  Battle.debug.damage('p', gun.r, gun.c, gun.layer, 100000);
+  return [start, stats(), s.ventHeat];
+}
+for (const quad of [false, true]) {
+  const first = trial(quad, false);
+  assert.deepEqual(trial(quad, true), first);
+}
+assert.deepEqual([...calls], [], '固定试车读到了玩家专精');
+S.d.upgrades.workshop = {};
+
 // 再从真人开战，验证正向路径没有因修复 AI 样本而丢失，手动泄压仍正常触发四秒增压。
 S.d.vehicle = V.clone(starter);
 S.d.upgrades.driver = levels;
