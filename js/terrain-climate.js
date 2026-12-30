@@ -25,9 +25,9 @@ SA.TerrainClimate = (() => {
     for (const spec of def.hazards || []) area(spec);
     // 总管位于维修道正下方。重炮开坑时才撕开管壁，同一破口加深不叠加多股热流。
     const main = def.beds?.find(b => b.kind === 'steamMain');
-    function dig({ x, power }) {
+    function dig({ x, rupture }) {
       const u = (x - ter.x0) / G;
-      if (power < 24 || u < main.l || u > main.r || zones.some(z => z.rupture && Math.abs(x - z.x) < 36)) return;
+      if (!rupture || u < main.l || u > main.r || zones.some(z => z.rupture && Math.abs(x - z.x) < 36)) return;
       const z = area({ kind: 'vent', l: u - 0.43, r: u + 0.43, rupture: true });
       z.power = 1; z.height = 372;
       signal('steam', x, z.y, 'steamMain');

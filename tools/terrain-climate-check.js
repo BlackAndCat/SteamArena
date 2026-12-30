@@ -8,6 +8,34 @@ const env = lab(), { SA, start, rig, debug } = env;
 const battle = id => start(id, rig(false), rig(true));
 const dt = 1 / 60;
 
+// 在同一维修道上只移动计距原点，末段用真实实弹结算，排除射角、路障和弹道差异。
+// 破管沿用重炮弹种资格，坑深按衰减计算。没有实际开坑的复击不能再开新口。
+function strikeMain(id, distance) {
+  const b = battle('artery'), { ter } = b, x = 640, y = ter.at(x), weapon = SA.MODULES[id];
+  const shot = { x, y: y - 10, vx: 0, vy: 900, g: 0, from: b.p, to: b.e, big: true,
+    originX: x - distance, originY: y - 3, weapon, weaponCell: { id }, dmg: weapon.dmg };
+  b.shots.push(shot);
+  debug.step(dt);
+  assert(shot.done && shot.contact.result === 'ground' && ter.at(x) > y);
+  const zones = ter.works.climate.zones;
+  assert.equal(zones.length, Number(weapon.dmg >= 60), [id, distance, shot.dmg, ter.at(x) - y].join(' / '));
+  return { ter, zones, depth: ter.at(x) - y };
+}
+const near = strikeMain('cannon_giant', 50), far = strikeMain('cannon_giant', 1127.5);
+assert(far.depth < near.depth && Math.abs(far.depth / near.depth - .935) < 1e-7);
+strikeMain('cannon_heavy', 1600);
+strikeMain('cannon', 50);
+SA.TerrainDamage.impact(far.ter, 'cannon_giant', 675);
+assert.equal(far.zones.length, 1);
+SA.TerrainDamage.impact(far.ter, 'cannon_giant', 604);
+assert.equal(far.zones.length, 2);
+const spent = battle('artery').ter;
+for (let i = 0; i < 20; i++) SA.TerrainDamage.impact(spent, 'cannon_heavy', 640, .82);
+// 先把已有破口移出观测，末发没有新坑时不能靠距离去重掩盖错误的开口请求。
+spent.works.climate.zones.length = 0;
+SA.TerrainDamage.impact(spent, 'cannon_giant', 640);
+assert.equal(spent.works.climate.zones.length, 0);
+
 // 高架总管只听地基确认的重炮弹坑。小炮、机枪及同一位置的重复落弹不能额外开一条缝。
 for (const quad of [false, true]) {
   const b = start('artery', rig(quad), rig(false)), { ter } = b, c = ter.works.climate;

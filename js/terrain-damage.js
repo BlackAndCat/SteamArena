@@ -340,7 +340,9 @@ SA.TerrainDamage = (() => {
       if (depth > p.depth + 0.01) { p.depth = depth; changed = true; }
     }
     if ((changed || burned) && rebuild(ter, burned)) {
-      d.emit('terrainDamage', { action: 'dig', x, y: hitY, skin: center.skin, power, fire });
+      // 总管只接收真正挖开地面的炮弹。入土深度按材质和衰减计算，不再兼任破管门槛。
+      d.emit('terrainDamage', { action: 'dig', x, y: hitY, skin: center.skin, power, fire,
+        rupture: changed && shell && heavy });
     }
     return skin;
   }
@@ -426,7 +428,7 @@ SA.TerrainDamage = (() => {
       if (s.dead) continue;
       const { wet, slag, shard } = contact(s, d);
       // 碎玻璃与断木只磨实际压住碎片、向前碾动的底盘。按行程计一次磨损，停住或倒出不扣血。
-      const forward = s.side === 'p' ? 1 : -1;
+      const forward = api.facesRight(s) ? 1 : -1;
       if (shard && !slag && s.dir === forward && s.vx * forward > 0) {
         s.scrape = (s.scrape || 0) + Math.abs(s.vx) * dt;
         if (s.scrape >= SA.K.CELL) {
@@ -828,5 +830,5 @@ SA.TerrainDamage = (() => {
     return ter;
   }
 
-  return { attach, impact, sample, road, step, steer, material, upper, bridgeHit, strike, jetTop };
+  return { attach, impact, sample, road, step, steer, material, upper, bridgeHit, strike, fracture, jetTop };
 })();

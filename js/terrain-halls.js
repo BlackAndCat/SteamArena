@@ -479,6 +479,13 @@ SA.TerrainHalls = (() => {
     }
     a.beam(-117, cap + 49, 117, cap + 49, 21, rust);
     a.rod(0, cap - 111, 0, cap - 27, 8, steel[0]); a.oval(0, cap - 108, 10, 13, brass[3]);
+    // 轴座固定在两根塔柱之间，斜撑把销心的载荷传到下方横梁。只有前面的齿圈和桥臂跟着桥面转。
+    for (const d of [-1, 1]) {
+      a.beam(0, 0, d * 84, 158, 24, steel);
+      a.plate(d * 84 - 19, 143, 39, 31, patina);
+    }
+    a.beam(-104, 0, 104, 0, 48, steel);
+    for (const d of [-1, 1]) a.plate(d * 91 - 19, -32, 39, 64, patina);
     a.beam(-176, 315, 176, 315, 28, steel);
     a.plate(-224, 504, 448, 27, patina);
     a.box(-230, 530, 460, 9, patina[0]); a.box(-230, 530, 460, 3, patina[3]);
@@ -571,16 +578,18 @@ SA.TerrainHalls = (() => {
           box(0, -6, len, 4, steel[4]); box(0, -4, len, 1, steel[5]);
           g.drawImage(ram.c, ram.x, ram.y); g.restore();
         }
-        // 钢缆的起点不随桥身转，锚座铆在上弦。每根只画暗面和受光的两层钢丝。
+        // 钢缆的起点不随桥身转。末端和锚座共用上弦下两像素的销心，底板始终平行于桥面。
         for (const span of [398, 785, 1190]) {
-          const X = d * span * co + (depth - 9) * si, Y = d * span * si - (depth - 9) * co;
+          const X = d * span * co + (depth - 2) * si, Y = d * span * si - (depth - 2) * co;
           if (Math.max(X, 98 * d) < l || Math.min(X, 98 * d) > r || Y + 16 < top || cap > bottom) continue;
           const i = X - d * 98, j = Y - cap - 6;
           g.save(); g.translate(d * 98, cap + 6); g.rotate(Math.atan2(j, i));
           const length = Math.hypot(i, j);
           box(0, -3, length, 7, '#39464b'); box(0, d > 0 ? -2 : 1, length, 2, '#828271');
           g.restore();
-          plate(X - 13, Y - 18, 26, 32, rust); wheel(X, Y - 7, 9, angle, brass);
+          g.save(); g.translate(X, Y); g.rotate(angle);
+          plate(-13, -11, 26, 32, rust); wheel(0, 0, 9, 0, brass);
+          g.restore();
         }
       }
     }

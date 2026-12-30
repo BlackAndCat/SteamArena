@@ -240,6 +240,14 @@ SA.TerrainWorks = (() => {
           }
           y = a.y0; ledge = a;
         }
+        // 落石和玻璃按本步真实下落弦段扫轻型单位。掩体优先，石块每只只扣一次。
+        const mobHit = api.mobTrace?.(p.x, p.y, p.x, Math.min(bottom, y) - w, w);
+        const mob = mobHit?.result.mob;
+        if (mob && (!p.struck || !p.struck.has(mob))) {
+          api.mobStrike(mob, p.power, p.kind);
+          if (glass) { falling.splice(i, 1); continue; }
+          p.struck.add(mob);
+        }
         // 玻璃碰到第一处接触面就碎掉，等高时掩体优先。
         if (glass) {
           let car, hit;
@@ -516,7 +524,7 @@ SA.TerrainWorks = (() => {
           if (!top || top.y >= p.y1) continue;
         } else if (p.strikeOnly) {
           // 沿用撞墙的瞬时动能，不叠加持续油门。停在岩前的近战车要先倒出距离才能再撞。
-          const dir = api.isP(s) ? 1 : -1;
+          const dir = api.facesRight(s) ? 1 : -1;
           if (ram && dir * dx > 0) {
             if (s.vx * dir > SA.K.BATTLE.RAM_SPEED_THRESHOLD) fracture(p, s.mass * 1.7 * 0.175 * Math.abs(s.vx));
             if (!p.hp) { dx *= 0.58; s.vx *= 0.58; continue; }
@@ -548,7 +556,7 @@ SA.TerrainWorks = (() => {
       if (clock) clock.steer(s, now);
       motion?.steer?.(s);
       if (s.rockRunUp) {
-        const p = s.rockRunUp, forward = api.isP(s);
+        const p = s.rockRunUp, forward = api.facesRight(s);
         const gap = forward ? p.x0 - span(s)[1] : span(s)[0] - p.x1;
         // 坡上平置车宽与撞角的真实投影有偏差。只要岩石还在车架前面，就允许从岩肩倒出助跑。
         const behind = forward ? mid(p) <= s.pivX : mid(p) >= s.pivX;
@@ -556,7 +564,7 @@ SA.TerrainWorks = (() => {
         else s.dir = forward ? -1 : 1;
       }
     }
-    return { zones, falling, gates, scars, panes, remnants, rocks, water, climate, motion, stairs, clock, rigging, flood, stations, step, crush, placeGate, move, impact, steer };
+    return { zones, falling, drop, gates, scars, panes, remnants, rocks, water, climate, motion, stairs, clock, rigging, flood, stations, step, crush, placeGate, move, impact, steer };
   }
   return { create };
 })();

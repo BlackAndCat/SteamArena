@@ -127,14 +127,24 @@ function hardRock() {
 function aiOpening() {
   const records = [], simulate = SA.Battle.simulate;
   for (const i of [0, 2]) {
+    const approach = [false, false];
     let dealt = [0, 0], result;
     // 模拟结束会还原原来的调试战局，必须在正式模拟步中留取双方实伤，不能读结束后的 debug.B。
     SA.Battle.simulate = options => simulate({ ...options, onStep(state) {
       dealt = [state.p.dealt, state.e.dealt];
+      // 硬射程不足时，两辆单机枪车都应在驶近过程中实际开火，且不能隔着半张图先伤车。
+      if (!i) for (const [j, s] of [state.p, state.e].entries()) {
+        const rock = state.ter.works.rocks[j];
+        if (rock.hp > 0 && s.events.fire && (j ? -s.vx : s.vx) > 20 && s.coverMove?.rock === rock) approach[j] = true;
+      }
       options.onStep?.(state);
     } });
     try { result = pair(env, 'escarpment', false, false, i, false); }
     finally { SA.Battle.simulate = simulate; }
+    if (!i) {
+      assert.deepEqual(approach, [true, true], '机枪车停稳后才开始清障');
+      assert(result.first > 5 && result.first < 18, '机枪远端越界或清障后接敌过晚');
+    }
     assert(dealt.every(damage => damage > 0),
       '断崖双 AI 未双方造成实车伤害 ' + JSON.stringify({ i, dealt, result }));
     assert.deepEqual(result.stalls, [], '断崖双 AI 出现长期遮挡 ' + JSON.stringify(result));

@@ -117,7 +117,7 @@ SA.TerrainMotion = (() => {
       }
       const share = Math.min(left, right);
       if (share < 0.075 || !pivot) return;
-      const face = api.isP(s) ? 1 : -1;
+      const face = api.facesRight(s) ? 1 : -1;
       s.tipAxis = { x: pivot.local ?? (s.frame.rear + s.frame.nose) / 2 + face * (pivot.x - s.pivX), sign: face * d };
       s.tipV = Math.min(4.4, stroke * (0.42 + 1.8 * share) / Math.max(45, s.frame.nose - s.frame.rear) * 2.14);
       s.jolt = Math.max(s.jolt, 0.52);

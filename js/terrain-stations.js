@@ -104,7 +104,7 @@ SA.TerrainStations = (() => {
       if (a.kind === 'capstan') { s.vx = 0; s.anchorUntil = now + 5; }
       if (a.kind === 'tea') { s.teaUntil = now + 9; s.nextPatch = now + 0.5; }
       if (a.kind === 'battery') aimCannon(a, s);
-      if (a.kind === 'bellows') a.dir = Math.sign(api.targetVehicle(s).pivX - a.x) || (api.isP(s) ? 1 : -1);
+      if (a.kind === 'bellows') a.dir = Math.sign((api.targetVehicle(s)?.pivX ?? a.x) - a.x) || (api.facesRight(s) ? 1 : -1);
       if (a.kind === 'telegraph') { a.salvo = 0; a.next = now + 0.45; }
       if (a.kind === 'coal') s.coalUntil = now + 7;
       if (a.kind === 'crane') {
@@ -126,8 +126,8 @@ SA.TerrainStations = (() => {
     }
     // 锁定拉火瞬间的敌车位置。炮口按炮耳、炮管长度和高差对齐，目标仍可以在引火后驶离。
     function aimCannon(a, s) {
-      const dir = api.isP(s) ? 1 : -1, target = api.targetVehicle(s);
-      const dx = dir * (target.pivX - a.x) > 150 ? target.pivX - a.x : dir * ter.len * 0.31;
+      const dir = api.facesRight(s) ? 1 : -1, target = api.targetVehicle(s);
+      const dx = target && dir * (target.pivX - a.x) > 150 ? target.pivX - a.x : dir * ter.len * 0.31;
       const time = 0.94 + Math.abs(dx) / 1900, g = 793, y = a.y - 87;
       const rise = ter.at(a.x + dx) - 59 - y - g * time * time / 2;
       const angle = Math.atan2(rise, dx), x0 = Math.cos(angle) * 123, y0 = Math.sin(angle) * 123;
@@ -141,7 +141,7 @@ SA.TerrainStations = (() => {
         m.fired = now;
       }
       if (a.salvo < 12 && now >= a.next) {
-        const dir = api.isP(a.owner) ? 1 : -1, x = ter.x0 + ter.len * (0.5 + dir * (0.472 - a.salvo * 0.04));
+        const dir = api.facesRight(a.owner) ? 1 : -1, x = ter.x0 + ter.len * (0.5 + dir * (0.472 - a.salvo * 0.04));
         api.stationShot(a.owner, 'mortar', x - dir * 92, ter.at(x) - 610, dir * 92, 230, 760);
         a.salvo++; a.next += 0.18;
       }

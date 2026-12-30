@@ -45,7 +45,8 @@ SA.TerrainFields = (() => {
     profile.push([(x + g) / g, h]);
     // 平台各占整数个横距，两根扣木仍在原来的完整踏面上。
     const logs = [21, 53].map(i => ({ x: 1 + (i * pitch + 11) / g, w: 22 / g, h: 27 / g, kind: 'trunk', tier: 1 }));
-    return { ...traverse('tower', 'highland', 32, profile, logs), rigidDeck: true, stairs: { pitch, rise } };
+    // 履带上阶时用低挡，按每秒 0.15 米限制起步牵引力。平段、下阶和四足仍用常规传动。
+    return { ...traverse('tower', 'highland', 32, profile, logs), rigidDeck: true, stairs: { pitch, rise, crawl: 0.15 } };
   }
 
   // 七节装甲车厢。两只敞口运煤斗比平车低近两格，两块斜端板之间留一段平煤面供高车避梁。

@@ -23,7 +23,7 @@ SA.TerrainLondon = (() => {
           floor = p.y;
         }
       }
-      if (s.chassisId !== 'track' || api.isP(s) || !slip) return speed;
+      if (s.chassisId !== 'track' || api.facesRight(s) || !slip) return speed;
       // 只让超出附着上限的后坐带动履带退阶。最多计入一整级的真实落差，刹车仍由底盘结算。
       const drop = Math.max(0, Math.min(rise, ter.at(s.pivX + pitch) - ter.at(s.pivX)));
       return speed + Math.sqrt(2 * gravity * drop) * Math.min(1, slip);
@@ -90,6 +90,8 @@ SA.TerrainLondon = (() => {
         let hit;
         for (const s of cars) if (s !== p.owner && !s.dead)
           hit = api.hullSweep(s, x, y, p.x, p.y, p.r, false, hit);
+        const mobHit = api.mobTrace?.(x, y, p.x, p.y, p.r, hit);
+        if (mobHit) hit = mobHit;
         // 下一道木扣能接住滚落物。只取本步最早的接触，不穿透扣木打到后面的车。
         for (const q of locks) {
           const t = api.boxTime(x, y, p.x - x, p.y - y, p.r, q.x0, q.y0, q.x1, q.y1);
@@ -97,6 +99,7 @@ SA.TerrainLondon = (() => {
             hit = { t, x: x + (p.x - x) * t, y: y + (p.y - y) * t };
         }
         if (hit) {
+          if (hit.result?.mob) api.mobStrike(hit.result.mob, p.power, p.kind);
           // 排壳归开火车辆，断件和木料按环境伤害记账，不把丢失模块当成主动攻击。
           if (hit.target) api.damage(hit.target, p.kind === 'shell' ? p.owner : null, { ...hit.result, source: 'terrain' }, p.power);
           signal('fall', hit.x, hit.y, p.kind === 'trunk' ? 'trunk' : 'iron');
