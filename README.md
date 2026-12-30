@@ -22,7 +22,7 @@ python -B tools/serve.py
 
 | 制作人要确认的内容 | 打开方式 |
 |---|---|
-| 履带反拧、四足换步、车头正面与另一侧轮廓 | [转身样机](http://localhost:5173/tools/turn-lab.html) 会自动轮播两台正式车辆。主战斗没有新增转身操作 |
+| 履带反拧、四足换步、车头正面与另一侧轮廓 | [转身样机](http://localhost:5173/tools/turn-lab.html) 会自动轮播两台正式车辆。进入[实战试驾](http://localhost:5173/?feel=1&terrain=quarry)后按 `E` 或点击铜色回转箭头掉头，`A`、`D` 仍向屏幕左、右行驶 |
 | 自制装甲、帧动画炮弹、爆炸、声音和波次 | [MOD 试验场](http://localhost:5173/tools/mod-lab.html) 默认载入 `ironworks`。单击画布开始或重播，可在支持目录拖放的 Chromium 浏览器中拖入整个 MOD 目录。加载诊断在开发者控制台 |
 
 两个页面只加载各自需要的脚本，均不初始化主存档或剧情。离线作者可用 Node.js 直接校验和演练。字段、示例、错误格式与限制以 [MOD v1 公开规范](modding/README.md) 为准。

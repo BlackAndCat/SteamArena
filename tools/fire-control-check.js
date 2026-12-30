@@ -100,7 +100,7 @@ function checkViewControls() {
   context.cancelAnimationFrame = () => {};
   context.ResizeObserver = class { observe() {} disconnect() {} };
   context.SA.BattleView = {};
-  for (const file of ['ui-skins.js', 'ui-px.js', 'scenes.js', 'stage-scenes.js', 'battle-view.js'])
+  for (const file of ['ui-skins.js', 'ui-px.js', 'scenes.js', 'stage-scenes.js', 'turn-view.js', 'battle-depth.js', 'battle-view.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', file), 'utf8'), context, { filename: file });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/battle.js'), 'utf8'), context, { filename: 'battle.js' });
   viewSA.S.reset();

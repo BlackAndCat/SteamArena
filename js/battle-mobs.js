@@ -423,7 +423,7 @@ SA.BattleMobs = (() => {
       const closing = -s.vx * side;
       if (closing < 13 || s.airHeight > 10) return false;
       let leverage = 1;
-      if (side < 0) {
+      if (side * s.facing < 0) {
         if (s.rams) leverage = 1.65;
         else for (const row of s.occ) {
           const part = row[s.frontCol]?.cell;

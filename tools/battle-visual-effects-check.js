@@ -12,7 +12,9 @@ function run() {
     api = value;
     return { get effects() { return brush.effects; }, emit() {}, gameSpeed: () => 1 };
   } });
-  vm.runInContext(fs.readFileSync(require.resolve('../js/battle-view.js'), 'utf8'), context);
+  for (const file of ['turn-view', 'battle-depth', 'battle-view']) {
+    vm.runInContext(fs.readFileSync(require.resolve('../js/' + file + '.js'), 'utf8'), context);
+  }
   brush = SA.BattleView.create(api);
   let draws = 0;
   context.Math = Object.create(Math);

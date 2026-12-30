@@ -703,6 +703,12 @@ SA.BattleAudio = (() => {
     // 视觉事件：只放声音，不拦截（battle-view 照常往下处理）
     function event(type, d) {
       switch (type) {
+        // 同一回转只有入挡、过中、锁止三处机械声。与主炮装填计时和随机流独立。
+        case 'turn':
+          if (d.phase === 'engage') snd('mechanism.feed', d.x, 0.60, 0, 0.86, 3700);
+          if (d.phase === 'pivot') snd('chain', d.x, 0.48, 0, 0.76, 3200);
+          if (d.phase === 'lock') snd('mechanism.lock', d.x, 0.78, 0, 0.93, 4600);
+          break;
         case 'surrender-start':
           if (!b.opening) effect('signal.flag', b.e.pivX, 1, 0.5);
           break;

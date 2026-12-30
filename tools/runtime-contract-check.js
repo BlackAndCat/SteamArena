@@ -49,6 +49,14 @@ for (const lab of [turnLab, modLab]) {
   assert.equal(typeof lab.V.fromCells, 'function');
   assert.equal(typeof lab.Dyn.drivePose, 'function');
 }
+assert.equal(typeof turnLab.TurnView.draw, 'function');
+for (const page of [browser, returned, direct, opening, garage, simulated, modLab]) {
+  assert.equal(typeof page.TurnView.draw, 'function');
+  assert.equal(typeof page.BattleDepth.create, 'function');
+  assert.equal(typeof page.Battle.debug.canTurn, 'function');
+  assert.equal(typeof page.Battle.debug.requestTurn, 'function');
+}
+assert.throws(() => execute(['js/battle-view.js']), /必须在/);
 assert.equal(turnLab.Battle, undefined, '转身样机不能启动主战斗');
 assert.equal(typeof modLab.ModRuntime.prepare, 'function');
 assert.equal(typeof modLab.Battle.debug.playback, 'function');
@@ -131,7 +139,7 @@ const arity = new Map([
   ['Config.get', 1], ['Config.replace', 2], ['Battle.start', 1],
   ['ModRuntime.mount', 1], ['Mods.candidates', 2], ['ModView.create', 0], ['Dyn.drivePose', 2],
   ['Mods.locate', 2], ['CampUI.matChip', 1], ['CampUI.unlockDialog', 2],
-  ['Battle.startState', 1], ['Battle.simulate', 1], ['Battle.setWingMode', 1],
+  ['TurnView.draw', 3], ['BattleDepth.create', 1], ['Battle.startState', 1], ['Battle.simulate', 1], ['Battle.setWingMode', 1],
 ]);
 const messages = browser.Config.get('ui').messages;
 let calls = 0;

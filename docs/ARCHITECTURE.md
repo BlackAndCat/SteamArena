@@ -11,7 +11,7 @@
 | 零件间的过热、超压、连锁殉爆、后坐推进 | [零件](../js/modules.js)、[战斗步](../js/battle.js)、[命中反应](../js/battle-effects.js) | 用真实零件和施加来源结算，明确先后、终止条件及归因。已有直击、爆风、支撑脱落只算一次 |
 | 12 场突围的目标、危机、波次与配合 | [签位与节奏](../js/gauntlet.js)、[杂兵](../js/battle-mobs.js)、`initLongBattle`、`convoyAim` | 增援从画外进场，保留前后夹击、五秒喘息和补给。兵力、弹量、车数和机关一起压测 |
 | 僚机与多车协同 | `allies`、`enemies`、`unitId`、`setWingMode` 及 [突围画面](../js/gauntlet-view.js) | 每车有自己的朝向、驾驶席、武器组与接地。阵营只决定敌我，不能拿主车替其他车算受击、渲染或结算 |
-| 转身与纵深 | [行驶姿态](../js/dynamics.js)、[车辆绘制](../js/battle-view.js)、[独立转身页](../tools/turn-lab.html) | 先验证轮廓、遮挡和动作。转身耗时、碰撞、射击窗口、输入与跨纵深命中仍待制作人决定 |
+| 转身与纵深 | `requestTurn`、`stepTurn`、[转身投影](../js/turn-view.js)、[车壳与碎片](../js/battle-depth.js) | 转身只在固定步中点换一次朝向。射界、支撑、碰撞和在途炮弹分别验证。绘制角度与 Z 轴景深不参与命中 |
 | 新场地、新模式 | `challengeEntries`、`createBattle`、`evaluateObjectives`、[地形](../js/terrain.js)与[破坏](../js/terrain-damage.js) | 场地提供几何，模式提供阵容与目标，弹道、碰撞和结算复用现役入口 |
 | 创意工坊、玩家素材 | [公开格式](../modding/README.md)、[校验器](../js/mods.js)、[会话](../js/mod-runtime.js) | 每包独立，公开字段、示例、机器契约和可执行检查同时更新 |
 | Electron、Steamworks、试玩裁剪 | [平台边界](../js/platform.js)、[引导](../js/bootstrap.js)、[配置](../js/config.js) | 原版核心可独立保护。主进程只向业务提供必需的数据操作，外部包没有系统能力 |
@@ -70,7 +70,11 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 
 入场画面用 `drivePose(car, { offset, speed })` 将相对停靠点的实际偏移叠加到同一里程。偏移归零后还给实战原姿态，不回写物理坐标。履带链节与轮辐沿同一方向连续取帧。真实打滑、空中悬挂和受撞被推仍按物理表现。
 
-[转身样机](../tools/turn-lab.js) 取 `garden.4` 与 `deep.1` 的正式装配，逐件投影像素侧面、补绘前后面，以局部深度遮挡，六秒转过半圈。它不加载战斗或存档。当前没有把转身中间角写入主战斗。以后如接入，应先确定转身支点和占地，再验证朝向切换帧、炮管遮挡、瞄准与碰撞，最后讨论远景火线。
+**实战操作**　`E`、鼠标或触屏的回转箭头都调用 `requestTurn()`。按键自动重复不排队。序战、首场教学、切炮教学、暂停、举旗、失驱、悬空和收腿等状态禁止受理。`A/D` 和左摇杆仍表示屏幕左右。转身中允许受击、被推、装填和现有弹丸飞行，停止主动驱动和新射击，清除尚未出膛的连发与蓄压。后方自动炮保留持续战斗的价值。
+
+**规则时序**　请求在下一固定步复核。`car.turn` 记录起始与目标朝向、已用时间、总秒数和 0～1 的进度。底盘耗时为 0.43 秒加每格车长 0.055 秒、每吨 0.064 秒，四足再减 0.18 秒，履带再加 0.16 秒，总计限制在 0.65～2.4 秒。中点用现存车体左右沿对齐新旧画布，更新支撑和局部射界。行驶里程、缆绳与已出膛炮弹不跟着翻面。中点前失驱会取消，换向后仍须等锁止。命中和铲击按当下真实朝向判断，不提供无敌帧。
+
+**画面**　[转身样机](../tools/turn-lab.html) 取 `garden.4` 和 `deep.1` 的正式装配，与实战共用 `TurnView.draw`。调用方先移到车轴、转至坡度，画笔按出发方向和连续进度逐件投影车身、炮管、差速链条与换步腿脚，不能再做一次外层镜像。样机放慢到六秒，独立于战斗和存档。`BattleDepth` 按活车架缓存固定车壳切面，控制入挡、过中、锁止音和刨土，钢片朝镜头飞近或退到车后，按当前地表与水线消散。每场独立取样，普通最多 32 片钢片，降档最多 14 片，含刨土总数最多 36 片。粒子不占碰撞层或规则随机流。
 
 ## 存储与平台契约
 
@@ -118,7 +122,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 
 | 时段 | 工程重点 |
 |---|---|
-| 至 2027-01-24 功能冻结 | 优先首玩十五分钟、12 场突围、僚机与零件反应。定稿工坊字段和成就清单，验证最小桌面壳。转身先看样机 |
+| 至 2027-01-24 功能冻结 | 优先首玩十五分钟、12 场突围、僚机与零件反应。定稿工坊字段和成就清单，验证最小桌面壳。复测转身与护尾火控的取舍 |
 | 01-25 至 02-28 内容封板 | 评估字节码、Electron Fuses、受保护规则和必要的核心保护。接入云档、成就与工坊。完整、Playtest 和 Demo 从同一主线按目标物理裁剪，分别核对包清单、授权和截止策略 |
 | 03-01 至 03-03 提审窗口 | 在本机经 Steam 启动，至少运行五分钟，核对初装、离线、退出同步、覆盖更新和坏订阅。预留返修与复审时间，目标 03-26 正式上架 |
 
@@ -135,7 +139,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 | 所有提交 | 改动 JS 逐一 `node --check`，`runtime-contract-check.js`、`i18n-check.js`，检查实际加载、原文、触发、链接及关卡车原字节 |
 | 新档和状态 | `opening-state-check.js`、`opening-duel-check.js`、`first-stage-fix-check.js`、`league-rewards-check.js`、`save-isolation-check.js`、`share-audit-check.js`、`platform-check.js`、`release-check.js`，浏览器实际开火、重载和六场衔接 |
 | 战斗规则与赛程 | `boss-challenge-check.js`、`challenge-playthrough-check.js`、`tools/sim.html` 的 34 关 136 局、`gauntlet-sim-check.js` 的 1008 局、`gauntlet-horde-check.js` 的 63 局。核对所有战报字段、超时、未决、非数值及同种子音画开关 |
-| 车辆和画面 | `chassis-motion-check.js`、`drive-motion-check.js`、`terrain-support-check.js`、`mobs-and-firecontrol-check.js`、`battle-visual-effects-check.js`，实车入场、反向、刹停、坡面和双节锁足，图集、试驾、`turn-lab-check.py` |
+| 车辆和画面 | `chassis-motion-check.js`、`drive-motion-check.js`、`terrain-support-check.js`、`mobs-and-firecontrol-check.js`、`battle-visual-effects-check.js`、`battle-depth-check.js`、`turn-battle-check.js`、`turn-controls-check.py`，实车入场、反向、刹停、坡面和双节锁足，图集、试驾、`turn-lab-check.py` |
 | 密集战斗 | `battle-performance-check.py` 四车 80 兵与 `gauntlet-horde-browser-check.py` 12 图五车。P90 须远低于 16.67 ms，单列冷启动、最长帧与工况 |
 | MOD 公开协议 | `mod-check.js`、`mod-media-check.js`、`mod-runtime-check.js`、`mod-mechanics-check.js`、`mod-media-browser-check.py`、`mod-lab-check.py`。外部作者只读公开材料构包，覆盖坏包、重名、越界、缺字段、资源、运行异常、异步换包及主档原串 |
 | 编辑器与服务 | 用临时副本跑 Python 服务测试与工作台浏览器专项。核对编辑、撤销、断网重试、冲突、跨页和原件保护。提交前另查 Git 暂存路径 |

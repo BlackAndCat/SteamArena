@@ -177,7 +177,9 @@ function run() {
   SA.PX = { init() {}, ui: { btn: () => context.document.createElement('button') } };
   SA.Story = { emblem: () => ({ cv: context.document.createElement('canvas'), muzzles: [] }), tutorial: () => null };
   SA.go = page => { SA.current = page; };
-  vm.runInContext(source('battle-view.js'), context, { filename: 'js/battle-view.js' });
+  for (const file of ['turn-view.js', 'battle-depth.js', 'battle-view.js']) {
+    vm.runInContext(source(file), context, { filename: 'js/' + file });
+  }
   vm.runInContext(source('battle.js'), context, { filename: 'js/battle.js' });
   SA.S.reset();
   // 与 sim.html 一样加载画面脚本但不创建实战场景，模拟结束不能访问镜头、白旗或观众。

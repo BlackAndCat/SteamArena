@@ -116,6 +116,7 @@ function browserEntry() {
     for (const [provider, consumer] of [
       ['platform', 'state'], ['platform', 'story'], ['title', 'story'],
       ['config', 'modules'], ['modules', 'vehicle'], ['vehicle', 'state'], ['stage-cars', 'state'],
+      ['turn-view', 'battle-view'], ['battle-depth', 'battle-view'],
       ['dynamics', 'battle'], ['state', 'camp'], ['battle-view', 'battle'], ['mod-media', 'mods'], ['mods', 'mod-runtime'], ['battle-effects', 'mod-runtime'],
     ]) {
       const first = files.indexOf('js/' + provider + '.js');

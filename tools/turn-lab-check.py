@@ -49,11 +49,106 @@ def capture(cdp, endpoint):
         print(width, json.dumps(samples[2], ensure_ascii=False))
 
 
+def projection(cdp):
+    """两端应与实战贴图逐像素相同。离屏压力采样不计截图、回读和模型构造耗时。"""
+    result = evaluate(cdp, r'''(async () => {
+      const k = SA.K, pivotX = SA.SPR.PADX + 8 * k.CELL;
+      const entries = SA.SIDE_LINES.flatMap(line => line.episodes);
+      const tracks = Array.from({length: 8}, (_, i) => [0, 10, 2 * i, 'track', 4]);
+      const builds = ['garden.4', 'deep.1'].map(id => entries.find(entry => entry.id === id).cells);
+      builds.push([...tracks, [0, 8, 4, 'cockpit', 3], [0, 8, 6, 'boiler', 3],
+        [0, 8, 8, 'armor_heavy', 3], [0, 8, 10, 'cannon', 3],
+        [0, 8, 2, 'cannon', 3, 0, { facing: -1 }], [1, 8, 6, 'side_cannon', 3, 0, { facing: -1 }]],
+        [[0, 10, 4, 'quad', 3], [0, 10, 8, 'quad', 4], [0, 8, 4, 'boiler', 4],
+         [0, 8, 6, 'cockpit', 3], [0, 8, 8, 'water', 2], [0, 8, 10, 'armor_heavy', 3]]);
+      const cars = builds.map((cells, i) => {
+        const v = SA.V.fromCells('', cells), occ = SA.V.occ(v);
+        if (i === 2) {
+          v.body[10][6].hp = 0;
+          v.body[8][8].hp = 0;
+          for (const row of [10, 11]) for (const col of [12, 13]) occ[row][col] = null;
+        }
+        const car = { v, occ, occS: SA.V.occ(v, 'side'), elev: { '8,2,b': 23, '8,6,s': 15 } };
+        return { car, canvas: SA.SPR.renderVehicle(v, { key: 'check' + i, occ, elev: car.elev }) };
+      });
+      // 从公开工坊入口装入极限非等比实物。原示例和正式游戏数据均不改写。
+      for (const name of ['gauntlet', 'mod-media', 'mods', 'mod-runtime']) {
+        await import('../js/' + name + '.js');
+      }
+      const root = '../modding/examples/brassworks/';
+      const pack = await (await fetch(root + 'mod.json')).json();
+      const bands = await (await fetch(root + 'textures/bands.json')).text();
+      pack.parts.push(
+        { id: 'longgun', template: 'cannon_s', stats: { width: 16, height: 1 }, paint: 'banded' },
+        { id: 'wideplate', template: 'armor_heavy', stats: { width: 4, height: 2 }, paint: 'banded' });
+      const cells = Array.from({ length: 8 }, (_, i) => ({ row: 10, col: i * 2, part: 'track' }));
+      cells.push({ row: 8, col: 4, part: 'boiler' }, { row: 8, col: 6, part: 'cockpit' },
+        { row: 8, col: 8, part: 'wideplate' }, { row: 7, col: 0, part: 'longgun' });
+      pack.blueprints.push({ id: 'mixed', cells });
+      const session = SA.ModRuntime.mount([{ manifest: JSON.stringify(pack), files: { 'textures/bands.json': bands } }]);
+      if (!session.ok) throw Error(JSON.stringify(session.diagnostics));
+      const v = session.vehicle({ packId: pack.id, blueprintId: 'mixed' });
+      if (SA.fp(v.body[7][0]).w !== 16 || SA.fp(v.body[8][8]).w !== 4) throw Error('工坊实物尺寸丢失');
+      const mixed = { car: { v, elev: { '7,0,b': 0 } }, canvas: SA.SPR.renderVehicle(v, { key: 'mixed' }) };
+      cars.push(mixed);
+
+      const image = document.createElement('canvas');
+      image.width = 1050; image.height = 440;
+      const g = image.getContext('2d', { willReadFrequently: true });
+      g.translate(525, 335);
+      const clear = () => g.clearRect(-525, -335, image.width, image.height);
+      const read = () => new Uint32Array(g.getImageData(0, 0, image.width, image.height).data.buffer);
+      const draw = ({car, canvas}, fromFacing, progress) =>
+        SA.TurnView.draw(g, car, { pivotX, time: 1, progress, fromFacing, canvas });
+      let matches = 0;
+      const before = JSON.stringify(cars.map(item => item.car));
+      for (const item of cars) for (const from of [1, -1]) {
+        for (const p of [0, 1]) {
+          clear();
+          g.save();
+          g.scale(p ? -from : from, 1);
+          g.drawImage(item.canvas, -pivotX, -k.ROWS * k.CELL);
+          g.restore();
+          const raw = read();
+          clear();
+          draw(item, from, p);
+          if (read().some((v, i) => v !== raw[i])) throw Error('交接像素发生变化');
+          matches++;
+        }
+        for (let i = 1; i < 20; i++) {
+          clear();
+          if (!draw(item, from, i / 20).inside) throw Error('投影超出缓冲区');
+        }
+      }
+      // 极端长炮的理论炮口位于装配图 x=604，超出普通画布。混合层也必须画出管口。
+      for (const from of [-1, 1]) for (const p of [0.01, 0.03, 0.97, 0.99]) {
+        clear();
+        const frame = draw(mixed, from, p);
+        const sign = p < 0.5 ? from : -from;
+        const tip = g.getImageData(525 + sign * 384 - 8, 210, 16, 45).data;
+        if (!frame.inside || !tip.some((v, i) => i % 4 === 3 && v)) throw Error('长炮管口被截断');
+      }
+      if (before !== JSON.stringify(cars.map(item => item.car))) throw Error('转身修改了规则状态');
+      const costs = [];
+      for (let i = 0; i < 120; i++) {
+        const start = performance.now();
+        for (let j = 0; j < 5; j++) draw(cars[j], j % 2 ? -1 : 1, ((i + 13 * j) % 61) / 60);
+        if (i >= 20) costs.push(performance.now() - start);
+      }
+      costs.sort((a, b) => a - b);
+      await session.dispose();
+      return { matches, p90: costs[89] };
+    })()''')
+    assert result['matches'] == 20
+    print('两端像素一致', result['matches'], '五车画笔 P90 毫秒', round(result['p90'], 2))
+
+
 def run():
     if args.out:
         args.out.mkdir(exist_ok=True, parents=True)
     with laboratory(root) as (client, endpoint):
         capture(client, endpoint)
+        projection(client)
 
 
 if __name__ == '__main__':

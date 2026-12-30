@@ -442,6 +442,7 @@ SA.BattleView.create = function createBattleView(api) {
   function blastFx(x, y, tier, opts = {}) {
     if (!feel || !effectsOn() || B.trial?.originalView) return;
     const t = clamp(tier || 1, 1, 4);
+    if (t >= 3 && !B.opening) feel.depth.burst(x, y, t);
     const cap = partCap(); const load = B.parts.length > cap ? 0.35 : B.parts.length > cap * 0.65 ? 0.68 : (perfTier() >= 2 ? 0.55 : touchUI ? 0.78 : 1);
     const dir = opts.dir || 1;
     const coreR = [0, 22, 36, 56, 76][t];
@@ -765,6 +766,7 @@ SA.BattleView.create = function createBattleView(api) {
         }
       }
     } else if (type === 'break') {
+      if (!B.opening && !B.trial?.originalView && effectsOn()) feel.depth.burst(d.x, d.y, 1);
       if (!d.detached) {
         impactBeat(0.044, 5.2, dir);
         const volatile = d.id && /^(boiler|pressure_|boss_core)/.test(d.id);
@@ -3083,6 +3085,7 @@ SA.BattleView.create = function createBattleView(api) {
     g.translate(shx, shy);
     drawTerrain(shx, shy);
     if (B.mobSystem) SA.GauntletView.back(g, B, t, groundAt);
+    if (effectsOn()) feel.depth.draw(g, 'far');
     g.restore();
     g.restore();
     // 第 1 层：赛道和地形仍与车辆共用世界像素。
@@ -3537,6 +3540,7 @@ SA.BattleView.create = function createBattleView(api) {
       if (steel) drawPlume(report, Math.max(0, t - report.at - report.hold));
       else drawReport(report, t - report.at);
     }
+    if (effectsOn()) feel.depth.draw(g, 'near');
     if (feel.breach && effectsOn()) drawBreach(feel.breach, impactTime(t));
     // Boss 未破盾前，在驾驶舱外围绘制发着冷金光泽的铆钉防爆护甲罩，让玩家直观读出保护状态。
     if (B.e && B.e.boss && !B.opening && !B.e.bossShieldBroken && !B.e.dead) {
@@ -3659,7 +3663,7 @@ SA.BattleView.create = function createBattleView(api) {
     }
     B.previewInfo = null;
     // 强光和贯穿期间把预览退到后面，保留准星、沙漏与输入。
-    if (B.aim && !B.p.dead && !api.offWheels(B.p) && (B.gauntlet || (B.e && !B.e.dead))) {
+    if (B.aim && !B.p.turn && !B.p.dead && !api.offWheels(B.p) && (B.gauntlet || (B.e && !B.e.dead))) {
       g.save();
       if (effectsOn() && shot && groupHas(B.p, B.p.sel, 'cannon_heavy')) {
         g.globalAlpha = feel.breach ? 0.12 : clamp((t - shot.at - 0.14) / 0.32, 0, 1);
@@ -5002,27 +5006,10 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
 
-  function drawVehicle(s, cvs, hl, Z, visualDepth = 0) {
-    // 炮管先退，车架只有很短的弹性余震。明显抬头后由物理支点接管，避免附加动画令车身穿地。
-    const w = B.trial?.originalView || !effectsOn() ? s.anim.body.x : clamp(s.anim.body.x * 1.45, -4.5, 4.5);
-    const py = K.ROWS * C;                          // 车身画布底边 = 车底
-    const lp = facesRight(s) ? s.pivX - s.x : s.x + VW - s.pivX;   // 悬挂或翻转支点在车身画布里的 x
-    const n = Math.max(1, Math.floor(Z + 0.001));
-    g.save();
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
-    if (visualDepth !== 0 && s !== B.p && ((B.allies?.length || 1) > 1 || (B.enemies?.length || 1) > 1)) {
-      g.globalAlpha = visualDepth < 0 ? 0.88 : 0.94;
-    }
-    // 新场贴地姿态已含悬挂和脚位。保留炮管后坐、真实冲击与翻转，不再把整条底链随余震移开。
+  // 常态侧视沿用悬挂精灵、受击位置和炮管后坐。局部坐标已经朝向车头。
+  function drawVehicleSide(s, cvs, hl, lp, py, n) {
     const shakeBody = !s.support && effectsOn();
-    const crushY = shakeBody ? (s._crushY || 0) : 0;
-    const crushJit = shakeBody && s._crushJitter > 0.05 ? Math.sin(B.t * 95) * s._crushJitter : 0;
-    const crushTilt = shakeBody ? (s._crushTilt || 0) : 0;
-    g.translate(s.pivX + introDx(s) + crushJit * 0.45, pivY(s) + (s.support ? 0 : visualDepth - s.rock * 2) + crushY + crushJit * 0.25);
-    // 敌车随后会水平镜像。镜像会反转局部水平倾角，先取反才能让车头压上残骸时和玩家车一样抬头。
-    g.rotate(tiltOf(s) + (facesRight(s) ? crushTilt : -crushTilt));
-    if (!facesRight(s)) g.scale(-1, 1);
-    // （撞击件往底盘残骸里挤时以前整车高频抖动；挤残骸已不扣血，2026-10-10 用户要求取消）
+    const w = B.trial?.originalView || !effectsOn() ? s.anim.body.x : clamp(s.anim.body.x * 1.45, -4.5, 4.5);
     // 车头受力后沿各自悬挂回摆，质量小的一侧行程大。只偏转画面，弹道和接触位置不动。
     const pulse = feel.jolt;
     if (pulse?.crash && shakeBody) {
@@ -5037,6 +5024,9 @@ SA.BattleView.create = function createBattleView(api) {
       if (!s.tip) g.rotate(clamp((w + fireKick * 0.75) * 0.013, -0.075, 0.075));
     }
     if (s.support && effectsOn() && s._bumpUntil > B.t) g.translate(clamp(w, -2, 2), 0);
+    if (!B.opening && !B.trial?.originalView && !s.dead && perfTier() < 2) {
+      feel.depth.drawHull(g, s, cvs, lp, py);
+    }
     blit(s, cvs, -lp, -py, n);
     // 被浇熄的独立炉膛覆为湿煤色，炉门边框与栅条仍清楚，另一座锅炉保持原火色。
     SA.V.each(s.v, (cell, r, c) => {
@@ -5078,6 +5068,40 @@ SA.BattleView.create = function createBattleView(api) {
       highlight(cvs, lx, ly, f.w * C, f.h * C, lx - lp, ly - py, null, angle);
     }
     if (hud.hits?.size && !B.ending) drawHitParts(lp, py, s, bucket);
+  }
+
+  function drawVehicle(s, cvs, hl, Z, visualDepth = 0) {
+    const py = K.ROWS * C;                          // 车身画布底边 = 车底
+    const lp = facesRight(s) ? s.pivX - s.x : s.x + VW - s.pivX;   // 悬挂或翻转支点在车身画布里的 x
+    const n = Math.max(1, Math.floor(Z + 0.001));
+    g.save();
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
+    if (visualDepth !== 0 && s !== B.p && ((B.allies?.length || 1) > 1 || (B.enemies?.length || 1) > 1)) {
+      g.globalAlpha = visualDepth < 0 ? 0.88 : 0.94;
+    }
+    // 新场贴地姿态已含悬挂和脚位。保留炮管后坐、真实冲击与翻转，不再把整条底链随余震移开。
+    const shakeBody = !s.support && effectsOn();
+    const crushY = shakeBody ? (s._crushY || 0) : 0;
+    const crushJit = shakeBody && s._crushJitter > 0.05 ? Math.sin(B.t * 95) * s._crushJitter : 0;
+    const crushTilt = shakeBody ? (s._crushTilt || 0) : 0;
+    g.translate(s.pivX + introDx(s) + crushJit * 0.45, pivY(s) + (s.support ? 0 : visualDepth - s.rock * 2) + crushY + crushJit * 0.25);
+    // 世界坡度不随车头方向反相，局部碰撞抬头则必须指向实际车头。
+    g.rotate(tiltOf(s) + (facesRight(s) ? crushTilt : -crushTilt));
+    // 中点切换的是物理朝向。转身画笔从起始方向连续旋转，外层不能再镜像一次。
+    if (s.turn) {
+      SA.TurnView.draw(g, s, {
+        pivotX: lp,
+        time: B.t,
+        progress: s.turn.progress,
+        fromFacing: s.turn.fromFacing,
+        canvas: cvs,
+      });
+    } else {
+      g.save();
+      if (!facesRight(s)) g.scale(-1, 1);
+      drawVehicleSide(s, cvs, hl, lp, py, n);
+      g.restore();
+    }
     const multiAllies = (B.allies?.length || 1) > 1;
     const multiBattle = multiAllies || (B.enemies?.length || 1) > 1;
     // 整张车间图纸有十二行，短车上方常有一半是空格。标记随本车现存外轮廓贴近车顶。
@@ -5106,7 +5130,6 @@ SA.BattleView.create = function createBattleView(api) {
       const frac = maxHp > 0 ? clamp(curHp / maxHp, 0, 1) : 0;
       const bw = 42, by = -roof - 12;
       g.save();
-      if (!facesRight(s)) g.scale(-1, 1);
       g.fillStyle = 'rgba(10,14,20,0.72)';
       g.fillRect(-bw / 2 - 1, by - 1, bw + 2, 5);
       g.fillStyle = isP(s) ? '#6de0a8' : '#ee755a';
@@ -5117,7 +5140,6 @@ SA.BattleView.create = function createBattleView(api) {
     if (s.dead && s.respawnT > 0 && !B.ending) {
       const cy = -py * 0.55;
       g.save();
-      if (!facesRight(s)) g.scale(-1, 1);
       g.fillStyle = 'rgba(12,18,26,0.78)';
       g.beginPath(); g.arc(0, cy, 13, 0, Math.PI * 2); g.fill();
       g.strokeStyle = isP(s) ? '#7de8e0' : '#f28466'; g.lineWidth = 2;
@@ -5488,7 +5510,7 @@ SA.BattleView.create = function createBattleView(api) {
         return h('button', { type: 'button', 'data-mode': mode, 'aria-pressed': 'false',
           onclick: () => toggleFireMode(mode) }, touchUI ? label : label + ' · ' + 'FGX'[i]);
       })) : null;
-    const act = h('div', { class: 'dash-act' },
+    const act = hud.commands = h('div', { class: 'dash-act' },
       touchUI && fireControls,
       h('div', { class: 'dash-vent' }, hud.vent),
       retreatButton(),
@@ -5829,7 +5851,9 @@ SA.BattleView.create = function createBattleView(api) {
       const mark = segs[0]._arrow;
       if (mark) {
         const rep = liveGroup[0] || hud.slotGuns.get(id);
-        const arrow = liveGroup.some(w => w.aimingAir) || rep.m.indirect ? '↑' : rep.cell.facing === -1 ? '←' : '→';
+        const worldFacing = p.facing * SA.V.facingOf(rep.cell);
+        let arrow = worldFacing < 0 ? '←' : '→';
+        if (liveGroup.some(w => w.aimingAir) || rep.m.indirect) arrow = '↑';
         if (mark.textContent !== arrow) mark.textContent = arrow;
       }
       const flashing = liveGroup.some(w => B.t - w.autoFiredAt <= 0.36);
@@ -5897,6 +5921,85 @@ SA.BattleView.create = function createBattleView(api) {
     }
   }
   // ---------- 流程 ----------
+  // 课程锁属于输入层。规则只决定这辆车此刻能否执行动作，按钮和键盘经过同一扇门。
+  function turnInputOpen() {
+    return !!hud.turnButton && !B.intro && !B.opening && !B.ending && !B.done && !B.p.dead &&
+      !B.watching && !B.pcLesson && !B.gunLesson && !hud.switchLesson && !feel.paused &&
+      !['raising', 'asked', 'accepted'].includes(B.surrender);
+  }
+
+  function askToTurn() {
+    if (!turnInputOpen() || document.querySelector('#modal')?.hidden === false) return;
+    api.requestTurn();
+  }
+
+  // 箭头指向目标侧。转身期间固定箭头方向，弧形铜齿随实际进度点亮，锁止后才翻面。
+  function drawTurnDial(canvas, direction, progress) {
+    const pen = canvas.getContext('2d');
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    pen.save();
+    pen.translate(12, 12);
+    pen.scale(direction, 1);
+    const turning = progress >= 0;
+    for (let index = 0; index < 24; index++) {
+      const angle = index * Math.PI / 12 - Math.PI / 2;
+      const bright = turning && index < progress;
+      pen.fillStyle = bright ? '#8ff5ef' : '#786142';
+      pen.fillRect(Math.round(Math.cos(angle) * 10) - 1, Math.round(Math.sin(angle) * 10) - 1, 2, 2);
+    }
+    pen.fillStyle = turning ? '#a3f3e8' : '#ffda83';
+    pen.fillRect(-4, -6, 8, 2);
+    pen.fillRect(-6, -4, 3, 3);
+    pen.fillRect(-7, -2, 3, 5);
+    pen.fillRect(-5, 2, 3, 3);
+    pen.fillRect(-3, 4, 8, 2);
+    for (let column = 0; column < 5; column++) {
+      pen.fillRect(3 + column, -9 + column, 1, 9 - column * 2);
+    }
+    pen.fillStyle = '#fff6d3';
+    pen.fillRect(-4, -6, 6, 1);
+    pen.fillRect(-2, 4, 4, 1);
+    pen.restore();
+  }
+
+  function addTurnControl() {
+    if (!hud.commands || hud.simple || hud.touchLesson || B.opening || B.watching || B.p.isAI) return;
+    const dial = h('canvas', { width: 24, height: 24 });
+    const button = h('button', { type: 'button', class: 'bt-turn', hidden: true, 'aria-keyshortcuts': 'E' }, dial);
+    hud.turnButton = button;
+    hud.turnDial = dial;
+    // 按下立即请求，触控抬起产生的合成单击不再请求第二次。其他手指照常控制行驶和瞄准。
+    button.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.stopPropagation();
+      event.preventDefault();
+      askToTurn();
+    });
+    button.addEventListener('click', event => {
+      if (event.detail === 0) askToTurn();
+    });
+    if (touchUI) hud.commands.append(button);
+    else hud.stage.append(button);
+  }
+
+  function updateTurnControl() {
+    const button = hud.turnButton;
+    if (!button) return;
+    const hidden = !turnInputOpen();
+    if (button.hidden !== hidden) button.hidden = hidden;
+    if (hidden) return;
+    const turn = B.p.turn;
+    const disabled = !api.canTurn();
+    if (button.disabled !== disabled) button.disabled = disabled;
+    const direction = turn?.targetFacing ?? -B.p.facing;
+    const progress = turn ? Math.round(turn.progress * 24) : -1;
+    if (hud.turnDirection === direction && hud.turnProgress === progress) return;
+    hud.turnDirection = direction;
+    hud.turnProgress = progress;
+    button.classList.toggle('turning', !!turn);
+    drawTurnDial(hud.turnDial, direction, progress);
+  }
+
   // 模式归本场战斗所有。仅复位扳机，正在按住的方向键和摇杆继续生效。
   function toggleFireMode(mode) {
     if (!hud.fireControls || B.intro || hud.switchLesson || B.p.dead || B.done || B.ending ||
@@ -5960,6 +6063,7 @@ SA.BattleView.create = function createBattleView(api) {
   }
   function clearInput(event) {
     if (!B) return;
+    B.turnRequested = false;
     hud.entryHold = 0;
     // 切窗可能收不到原来的键松开事件；入场教学主动清空驾驶输入时仍保留长按保护。
     if (event?.type === 'blur') hud.switchRHeld = false;
@@ -6015,6 +6119,14 @@ SA.BattleView.create = function createBattleView(api) {
       e.preventDefault();
       if (e.code === 'Space') trigger('space', e.type === 'keydown');
       if (e.code === 'KeyR' && e.type === 'keydown' && !e.repeat && !rHeld) selectWeapon(hud.switchTo, true);
+      return;
+    }
+    if (e.code === 'KeyE' && e.type === 'keydown' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey &&
+        !e.shiftKey && !e.target?.closest?.('input, textarea, select, [contenteditable]')) {
+      if (turnInputOpen()) {
+        e.preventDefault();
+        askToTurn();
+      }
       return;
     }
     if (hud.fireControls && e.type === 'keydown' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -6295,6 +6407,7 @@ SA.BattleView.create = function createBattleView(api) {
       dt = impactTime(t) - impactTime(Math.max(t - stepTime, feel.jolt.at));
     }
     wreckStep(dt);
+    feel.depth.step(dt, B.p, effectsOn() && !B.trial?.originalView && !B.opening);
     if (BA && !B.intro?.reel) BA.tick(stepTime);
     // 弹体入膛后，两次夯实驱动炮座，第二次闭锁从两侧泄压。只按物理时钟跨点发一次。
     if (B.opening?.pinned && !B.opening.fired && effectsOn()) {
@@ -7443,6 +7556,12 @@ SA.BattleView.create = function createBattleView(api) {
     feel = { pause: 0, nextStop: 0, kick: 0, dir: 1, age: 0, tail: 0, flashes: [], wrecks: [], contact: [], escapers: [], escSeq: 0, enemyProfile: null,
       flash: 0, flashCol: '#fff2cc', afterBlasts: [], scorches: [], perf: 0, perfEma: 0.0167, perfBad: 0, perfGood: 0,
       reduced: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
+    feel.depth = SA.BattleDepth.create({
+      groundAt,
+      waterAt: (x, y) => B.ter?.works?.water?.depth(x, y) || 0,
+      perfTier,
+      sound: (phase, x) => BA?.event('turn', { phase, x }),
+    });
     // 开场时备好小纹理，出膛与爆炸首帧不逐像素计算噪声。
     if (!B.trial?.originalView) feel.gas = reportGas();
     BD = SA.Scenes.pick(opts);
@@ -7535,6 +7654,7 @@ SA.BattleView.create = function createBattleView(api) {
     hud.dash = hasPX ? dashboard() : null;
     const btRoot = h('div', { class: `bt${touchUI ? ' touchui' : ''}` }, wrap, hud.dash || '', hud.aimRing || '');
     hud.root = btRoot;
+    addTurnControl();
     // 设置始终在屏幕安全区，窄战场两边有留白时也不侵占计时牌。
     if (touchUI) btRoot.append(battleSettings);
     // 只有本场带了僚机才占用操作区。同一批按钮响应鼠标、键盘和触控，离场随战斗根节点回收。
@@ -7679,6 +7799,7 @@ SA.BattleView.create = function createBattleView(api) {
         const freezeFrame = !B.intro && feel.pause > 0 && !hitstopStarted;
         if (!freezeFrame) draw();
         introDraw();
+        updateTurnControl();
         hudTick(dt);
       } catch (err) {
         console.error(err);

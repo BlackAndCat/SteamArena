@@ -1491,6 +1491,30 @@ body[data-yard] #screen { min-height: 0; }
    战场上不挂框：上方两块铁名牌 + 正中计时鼓压在画面上；车况、警报、武器、按钮在下面一条铁皮仪表台 */
 .bt { gap: 6px; padding-bottom: 8px; }
 .bt-stage { position: relative; line-height: 0; }
+/* 横屏时掉头键放在摇杆正上方，竖屏归入指令条。主车靠近战场边缘时不压住车头。 */
+.bt-turn {
+  box-sizing: border-box; position: absolute; z-index: 9; left: 12px; bottom: 12px;
+  display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px;
+  padding: 0; border: 2px solid #b69a69; border-radius: 4px;
+  background: linear-gradient(#38404aeb,#151b27f5);
+  box-shadow: inset 0 0 0 2px #141820, inset 0 3px #687483, 0 2px #100e12;
+  cursor: pointer; touch-action: none; pointer-events: auto;
+}
+.bt-turn[hidden] { display: none; }
+.bt-turn canvas { width: 36px !important; height: 36px !important; image-rendering: pixelated; pointer-events: none; }
+.bt-turn:enabled:is(:hover,:focus-visible) { border-color: #ffeeab; background: #574121; }
+.bt-turn:disabled { cursor: default; opacity: .48; }
+.bt-turn.turning { opacity: 1; background: #153237; border-color: #77bdb5; }
+.bt.touchui .bt-turn {
+  position: fixed; left: calc(var(--rim-l) + var(--pad) / 2 - 22px);
+  bottom: calc(var(--rim-b) + var(--pad) + 10px);
+}
+@media (orientation: landscape) and (max-height: 300px) {
+  .bt.touchui .bt-turn { left: calc(var(--rim-l) + var(--pad) + 8px); }
+}
+@media (orientation: portrait) {
+  .bt.touchui .bt-turn { position: static; order: -1; align-self: center; }
+}
 /* 出战页右上角开发者与设置入口固定在屏幕最右上角，与车间顶栏设置同位，绝不遮挡黑板与下注凭单 */
 .arena-tools { position: fixed; top: max(6px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 65; display: flex; align-items: center; gap: 6px; }
 .arena-tools .px-btn { min-height: 44px; }
