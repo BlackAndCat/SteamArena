@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 function runtime(chooseSalvage = false) {
   const { SA, context } = loadGame();
@@ -57,9 +57,8 @@ function runtime(chooseSalvage = false) {
   } };
   SA.nav = () => {};
   SA.Story = null; SA.StoryDev = null;
-  SA.Camp.unlockDialog = (_unlock, next) => next();
-  if (!chooseSalvage) SA.Camp.salvageDialog = (_survivors, next) => next();
-  SA.Camp.introIfNew = () => {};
+  SA.CampUI.unlockDialog = (_unlock, next) => next();
+  if (!chooseSalvage) SA.CampUI.salvageDialog = (_survivors, next) => next();
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/ui.js'), 'utf8'), context);
 
   function play(entry, outcome) {
@@ -367,7 +366,7 @@ function checkSalvageReceipt() {
   assert.equal(JSON.stringify([S.d.vehicle, S.d.money, S.d.ingots]), before, '展开、跳过或读档改变了实车或余额');
   assert.equal(S.d.inv[material] || 0, 0);
   for (const x of entry.gifts) assert.equal(S.d.inv[SA.invKey(x.id, x.mt)], x.count, '首胜赠品数量错误');
-  const boiler = S.d.vehicle.body[8][7], show = () => SA.Camp.salvageDialog(result.survivors, () => {}, [], true);
+  const boiler = S.d.vehicle.body[8][7], show = () => SA.CampUI.salvageDialog(result.survivors, () => {}, [], true);
   boiler.hp = V.maxHp(boiler);
   show();
   assert(modal.textContent.includes(Config.text('salvage_swap', '78%', '100%')), '同款完好锅炉应直接比较');
@@ -405,12 +404,12 @@ function checkTourSalvage() {
   const key = SA.invKey('quad', 5);
   S.load();
   assert.strictEqual(S.d.inv[key], 1);
-  Camp.salvageDialog([{ id: 'quad', mt: 5 }], () => {}, [], true);
+  SA.CampUI.salvageDialog([{ id: 'quad', mt: 5 }], () => {}, [], true);
   assert(modal.textContent.includes(Config.text('salvage_stock', SA.MATS[5].name)), '仓库已有同材质备用件，不能只提示车上低档件');
   S.addInv('mortar', 1, 5);
   const spare = Camp.salvageOptions([{ id: 'mortar', mt: 4 }, { id: 'mortar', mt: 5 }], true);
   assert.deepStrictEqual(Array.from(spare, x => x.mt), [5]);
-  Camp.salvageDialog(spare, () => {}, [], true);
+  SA.CampUI.salvageDialog(spare, () => {}, [], true);
   assert(modal.textContent.includes(Config.text('salvage_stock', SA.MATS[5].name)));
 }
 
@@ -424,7 +423,7 @@ function checkSalvageCards() {
   d.vehicle.body[6][8] = SA.newCell('mortar', 3);
   assert(SA.V.stats(d.vehicle).canDeploy);
   let steps = 0;
-  const show = () => SA.Camp.salvageDialog(items, () => steps++, gifts, true);
+  const show = () => SA.CampUI.salvageDialog(items, () => steps++, gifts, true);
   const descendants = el => [el, ...(el.children || []).flatMap(descendants)];
   const before = JSON.stringify([d.inv, d.ingots, d.money, d.vehicle]);
   show();
@@ -481,7 +480,7 @@ function checkLeagueReport() {
     assert.equal(SA.S.d.money, wallet);
     assert.equal(SA.S.d.camp.qualifiers.wins, i);
     // 让海选在没有额外收入的条件下完赛，固定核对三轮基础奖金与实物。
-    SA.S.d.camp.qualifiers.goals[i] = { goal: 'ramTrack', goalValue: 1, bonus: 20 };
+    SA.S.d.camp.qualifiers.goals[i] = { goal: 'ramDamage', goalValue: 25, bonus: 20 };
     const won = play(SA.S.arenaEntries('qualifier')[0], i ? 'win' : (b, api) => {
       // 首场留一处可核对的实伤，另两场不命中，分别检查折叠入口和空记录。
       let target;

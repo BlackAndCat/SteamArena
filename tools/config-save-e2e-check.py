@@ -1,4 +1,4 @@
-"""在临时项目副本验证正式配置写入、旧文本迁移与游戏加载配置的字节一致性。"""
+"""在临时项目副本验证正式配置写入、下线端点拒写与游戏加载配置的字节一致性。"""
 import copy
 import http.client
 import json
@@ -90,31 +90,11 @@ def check(root, port):
     assert status == 400 and result.get('error')
     assert all((root / 'config' / f'{name}.json').read_bytes() == snapshot[name] for name in CONFIG_NAMES)
 
-    # 迁移只合并旧值；空隐藏列表不能擦除正式隐藏项，重复请求不再迁移。
-    legacy = json.dumps({'values': {'e2e:legacy': '临时迁入'}, 'removedElements': []}, ensure_ascii=False)
-    before_hidden = set(read(root, 'text')['removedElements'])
-    payload = {'sa-text-steam-arena-zh-CN': legacy}
-    assert expect_saved(port, '/__config/migrate', payload)['migrated']
-    migrated = read(root, 'text')
-    assert migrated['values']['e2e:legacy'] == '临时迁入'
-    assert before_hidden <= set(migrated['removedElements'])
-    # 迁入后正式保存的新稿优先；相同旧哈希不能在刷新后再次覆盖它。
-    newer = {**migrated['values'], 'e2e:legacy': '正式新稿'}
-    expect_saved(port, '/__text/save', {'game': 'steam-arena', 'locale': 'zh-CN',
-                 'values': newer, 'removedElements': migrated['removedElements'], 'expected': migrated})
-    assert not expect_saved(port, '/__config/migrate', payload)['migrated']
-    assert read(root, 'text')['values']['e2e:legacy'] == '正式新稿'
-    # 历史跳转片段里即使带旧关卡车，也绝不回灌覆盖新版正式记录。
-    before_stage = (root / 'config/stage-cars.json').read_bytes()
-    old_stage = json.dumps({'records': {key: {**stage_record, 'name': '不应回灌的旧车'}}}, ensure_ascii=False)
-    assert not expect_saved(port, '/__config/migrate', {'steam_arena_stage_cars_local_v1': old_stage})['migrated']
-    assert (root / 'config/stage-cars.json').read_bytes() == before_stage
-
-    # 旧归档接口只有明确的停用响应，不能成为第二条写入路径。
-    before_archive = {name: (root / 'config' / f'{name}.json').read_bytes() for name in CONFIG_NAMES}
-    status, _ = request(port, '/__publish/archive', {'stageRecords': {key: stage_record}})
-    assert status == 410
-    assert all((root / 'config' / f'{name}.json').read_bytes() == before_archive[name] for name in CONFIG_NAMES)
+    # 不允许浏览器缓存或已下线的归档入口覆盖任何现行配置。
+    for endpoint in ('/__config/migrate', '/__publish/archive'):
+        status, _ = request(port, endpoint, {'stageRecords': {key: stage_record}})
+        assert status == 404
+        assert all((root / 'config' / f'{name}.json').read_bytes() == snapshot[name] for name in CONFIG_NAMES)
 
 
 def served_config_check(root, port):
@@ -137,7 +117,7 @@ def main():
         # 只复制真实服务和配置依赖，不把音频、素材、战报和无关工作文件打进夹具。
         for folder in ('config', 'tools', 'js'):
             shutil.copytree(SOURCE / folder, root / folder,
-                            ignore=shutil.ignore_patterns('__pycache__', 'out', 'balance-runs', '.config-migration-state.json'))
+                            ignore=shutil.ignore_patterns('__pycache__', 'out', 'balance-runs'))
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
@@ -168,7 +148,7 @@ def main():
             except subprocess.TimeoutExpired:
                 server.kill()
                 server.wait(timeout=5)
-    print('正式配置六域保存、失败不写盘、仅文本缓存迁移、六份配置 HTTP 回读同字节全部通过')
+    print('正式配置六域保存、失败不写盘、旧缓存拒写、六份配置 HTTP 回读同字节全部通过')
 
 
 if __name__ == '__main__':

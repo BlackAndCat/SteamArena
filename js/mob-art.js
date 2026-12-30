@@ -24,7 +24,7 @@ SA.MobArt = (() => {
   const pen = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return wrap(c); };
   const art = new Map();
   const cached = (k, make) => { if (!art.has(k)) art.set(k, make()); return art.get(k); };
-  // ---------- 小机械（docs/expedition-plan.md §12）：拾荒爬车 · 滚桶炸弹 · 发条步兵 · 步哨炮车 ----------
+  // ---------- 小机械（49eb83a:docs/expedition-plan.md §12）：拾荒爬车 · 滚桶炸弹 · 发条步兵 · 步哨炮车 ----------
   // 都朝左画（迎着往右开的玩家），原画按像素绘制，世界倍率交给战场画笔；mob(kind, frame) 返回 { c, ax, ay }（落地点 = 底边中点），按帧缓存
   const TIN = ['#2a2d33', '#454a52', '#6a707a', '#9aa1aa', '#c8ced4'];   // 镀锡铁皮（发条兵的脸、肚子）
   const COAT = ['#3a1712', '#5e241a', '#7e3424', '#9c4a34'];            // 褪色的红军装

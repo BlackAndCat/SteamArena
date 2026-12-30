@@ -5,8 +5,7 @@ const { loadGame } = require('./game-runtime');
 const { qualify, clearGauntlet } = require('./qualifier-fixture');
 const { SA } = loadGame();
 SA.S.load();
-const C = SA.S.d.camp;
-const active = Object.keys(SA.MODULES).filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id));
+const active = Object.keys(SA.MODULES).filter(id => !SA.MODULES[id].retired && !SA.isParkedPart(id));
 const owned = id => SA.Camp.owns(id, 1);
 const route = [], gauntlets = [];
 for (;;) {
@@ -36,21 +35,17 @@ for (const id of active) {
   if (id === 'cannon_giant' || SA.MODULES[id].unique) continue;
   assert(SA.Camp.hasMod(id), id + ' 实物已到手但解锁仍被拦截');
 }
-// 模拟跳过可选场次的旧档，删去本次新增的全部补给。刷新或售出后都不能重复领。
+// 晋级补给实际入库后可以使用。消耗并反复读档，既不能重复领取，也不能丢掉购买权。
 const supplements = ['spike', 'mg_heavy', 'smoke_stack', 'boiler_l'];
-delete C.leagueKitGranted;
-C.rivals = {};
 for (const id of supplements) {
-  C.mods = C.mods.filter(x => x !== id);
+  assert(owned(id) && SA.Camp.hasMod(id) && SA.Camp.shopMods().has(id));
   while (SA.Camp.stockMaterial(id)) SA.S.takeStock(id, SA.Camp.stockMaterial(id));
 }
-SA.Camp.backfill();
-for (const id of supplements) {
-  assert(owned(id) && SA.Camp.hasMod(id) && SA.Camp.shopMods().has(id), id + ' 旧档未补齐');
-  SA.S.takeStock(id, SA.Camp.stockMaterial(id));
-}
-SA.Camp.backfill();
+assert(SA.S.save());
+SA.S.load();
+SA.S.load();
 assert(!supplements.some(owned), '已领补给不能再次发放');
+assert(supplements.every(id => SA.Camp.shopMods().has(id)));
 SA.Camp.win();
 assert(owned('cannon_giant'), '女王首胜应发巨炮');
-console.log('女王前已领 ' + (active.length - 1) + ' 种，女王首胜后共 ' + active.length + ' 种。旧档补发检查通过。');
+console.log('女王前已领 ' + (active.length - 1) + ' 种，女王首胜后共 ' + active.length + ' 种。读档防重领检查通过。');

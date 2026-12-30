@@ -104,7 +104,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
       if (n === 34) {
         if (!mainOnly) {
           assert.equal(Object.keys(S.d.uniqueClaims).length, 25);
-          const missing = Object.keys(SA.MODULES).filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id) && !Camp.owns(id, 1));
+          const missing = Object.keys(SA.MODULES).filter(id => !SA.MODULES[id].retired && !SA.isParkedPart(id) && !Camp.owns(id, 1));
           assert.deepEqual(missing, ['cannon_giant']);
         }
         queenLoadout();
@@ -149,7 +149,7 @@ function run(seed = 20261214, mainOnly = false, buyHeavy = false) {
   if (buyHeavy) assert(heavyPurchase && usedHeavy, '重炮必须在赠送前真实购买并投入战斗');
   if (!mainOnly) {
     assert.equal(Object.keys(S.d.uniqueClaims).length, 26);
-    for (const id of Object.keys(SA.MODULES)) if (!SA.RETIRED[id] && !SA.isParkedPart(id))
+    for (const id of Object.keys(SA.MODULES)) if (!SA.MODULES[id].retired && !SA.isParkedPart(id))
       assert(Camp.owns(id, 1), '实战通关未获得 ' + id);
   }
   const bills = j.ledger.filter(x => x.action === 'service');

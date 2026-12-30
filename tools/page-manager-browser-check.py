@@ -1,4 +1,4 @@
-"""用独立 Chrome 与临时配置检查文字首帧、画布、F8 悬浮编辑和旧稿迁移。"""
+"""用独立 Chrome 与临时配置检查文字首帧、画布、F8 悬浮编辑、缓存隔离与保存重试。"""
 import http.server
 import json
 import os
@@ -42,8 +42,10 @@ requestAnimationFrame(firstVisible);</script></body></html>'''
 
 
 class Handler(serve.NoCache):
-    """使用真实的文字保存与迁移协议，其他写接口一律关闭。"""
+    """使用真实的文字保存协议，其他写接口一律关闭。"""
     game_delay = .3
+    reject_once = False
+    save_attempts = 0
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -83,18 +85,22 @@ class Handler(serve.NoCache):
         pass
 
     def do_POST(self):
-        if self.path not in ('/__text/save', '/__config/migrate'):
+        if self.path != '/__text/save':
             self.send_error(404)
+            return
+        Handler.save_attempts += 1
+        if Handler.reject_once:
+            Handler.reject_once = False
+            self.send_error(503)
             return
         super().do_POST()
 
 
 def run():
-    """正式配置只读作底稿，保存、迁移记录和浏览器存储相互隔离。"""
+    """正式配置只读作底稿，写入副本和浏览器存储相互隔离。"""
     chrome = shutil.which('chrome') or r'C:\Program Files\Google\Chrome\Application\chrome.exe'
     with tempfile.TemporaryDirectory(prefix='page-manager-', ignore_cleanup_errors=True) as folder, \
-            patch.object(serve, 'TEXT_FILE', os.path.join(folder, 'text.json')), \
-            patch.object(serve, 'MIGRATION_STATE', os.path.join(folder, 'migration.json')):
+            patch.object(serve, 'TEXT_FILE', os.path.join(folder, 'text.json')):
         def prepare(values, removed=()):
             """只替换本项需要的字段，保留当前完整的剧情和角色配置。"""
             source = json.loads((ROOT / 'config/text.json').read_text(encoding='utf-8'))
@@ -217,23 +223,34 @@ def run():
             })()''')
             assert bound['key'].startswith('ui:page_title') and bound['changed'] == '新提示', bound
             assert bound['original'] == bound['before'] == bound['restored'], bound
-            # 当前只迁入旧缓存的顶层稿，历史不参与回放。迁入后的首帧和当前稿都要正确。
-            for mode, expected in [('legacy', '旧版草稿'), ('dirty', '未保存编辑')]:
-                cache = {'version': 1, 'dirty': True, 'values': {'fixture:target': expected}, 'removedElements': []}
+            # 旧缓存不参与首帧和当前稿，打开页面也不得自动提交覆盖正式文件。
+            draft = pathlib.Path(serve.TEXT_FILE)
+            original, attempts = draft.read_bytes(), Handler.save_attempts
+            for mode, stale in [('legacy', '旧版草稿'), ('dirty', '未保存编辑')]:
+                cache = {'version': 1, 'dirty': True, 'values': {'fixture:target': stale}, 'removedElements': []}
                 if mode == 'dirty':
                     cache['history'] = [{'values': {'fixture:target': '原文字'}, 'removedElements': []}]
                 legacy(cache)
                 navigate('/fixture?mode=' + mode)
                 check = evaluate('''({first:window.firstVisibleText,text:document.getElementById('target').textContent,
                                     pending:SA.Text.hasPending()})''')
-                assert check == {'first': expected, 'text': expected, 'pending': False}, (mode, check)
+                assert check == {'first': '选中版本', 'text': '选中版本', 'pending': False}, (mode, check)
+                assert Handler.save_attempts == attempts and draft.read_bytes() == original
                 value[mode] = check
-            # 已迁入的旧缓存仍留在浏览器。再次打开时，不能覆盖迁入后新保存的单稿。
-            assert evaluate("""(async()=>{
-              SA.Text.set('fixture:target','选中版本');return (await SA.Text.save()).ok;
-            })()""")
-            navigate('/fixture?mode=migrated')
-            assert evaluate("window.firstVisibleText==='选中版本' && !SA.Text.hasPending()"), '旧缓存重复覆盖了新保存的文字'
+            # 首次提交失败后保留本页输入，拒绝外来快照；重试成功后带着旧缓存再打开。
+            Handler.reject_once = True
+            failed = evaluate('''(async()=>{
+              SA.Text.set('fixture:target','固定后编辑');
+              const saved=await SA.Text.save(), loaded=await SA.Text.load(SA.Config.get('text'));
+              return {ok:saved.ok,loaded,pending:SA.Text.hasPending(),text:document.getElementById('target').textContent};
+            })()''')
+            assert failed == {'ok': False, 'loaded': False, 'pending': True, 'text': '固定后编辑'}, failed
+            assert Handler.save_attempts == attempts + 1 and draft.read_bytes() == original
+            assert evaluate('''(async()=> (await SA.Text.save()).ok && !SA.Text.hasPending())()''')
+            navigate('/fixture?mode=retry')
+            assert evaluate("window.firstVisibleText==='固定后编辑' && !SA.Text.hasPending()")
+            assert Handler.save_attempts == attempts + 2
+            assert json.loads(draft.read_bytes())['values']['fixture:target'] == '固定后编辑'
             evaluate("localStorage.removeItem('sa-text-steam-arena-zh-CN')")
             # 标题默认跟随界面模板。通过真实的元素删除操作读出两个路径，构造已有的单页覆盖稿。
             prepare({})
@@ -259,8 +276,8 @@ def run():
             })()''')
             assert '.title-name:' in captured.get('title', '') and '.title-sub:' in captured.get('removed', ''), captured
             for mode in ('clean', 'dirty'):
-                expected = '真实入口已编辑' if mode == 'clean' else '真实入口草稿'
-                values = {'dom:' + captured['title'] + '::text:0': expected}
+                expected = '真实入口已编辑' if mode == 'clean' else selected['title']
+                values = {'dom:' + captured['title'] + '::text:0': '真实入口已编辑' if mode == 'clean' else '真实入口草稿'}
                 removed = [captured['removed']]
                 if mode == 'clean':
                     prepare(values, removed)
@@ -268,11 +285,13 @@ def run():
                     prepare({})
                     legacy({'version': 1, 'game': 'steam-arena', 'locale': 'zh-CN',
                             'dirty': True, 'values': values, 'removedElements': removed})
+                original, attempts = draft.read_bytes(), Handler.save_attempts
                 navigate('/?editText&mode=' + mode)
                 actual = evaluate('''({first:window.__firstGameVisible,title:document.querySelector('.title-name')?.textContent,
                   removed:getComputedStyle(document.querySelector('.title-sub')).display==='none',pending:SA.Text.hasPending()})''')
-                assert actual.get('first') == {'title': expected, 'removed': True}, (mode, actual)
-                assert actual['title'] == expected and actual['removed'] and not actual['pending'], (mode, actual)
+                assert actual.get('first') == {'title': expected, 'removed': mode == 'clean'}, (mode, actual)
+                assert actual['title'] == expected and actual['removed'] == (mode == 'clean') and not actual['pending'], (mode, actual)
+                assert Handler.save_attempts == attempts and draft.read_bytes() == original
                 value['game_' + mode] = actual
             evaluate("localStorage.removeItem('sa-text-steam-arena-zh-CN')")
             # 黑板当前使用可选中的场次名、数字画布和奖励栏。由用户实际选字动作取得路径。
@@ -283,34 +302,32 @@ def run():
               await new Promise(requestAnimationFrame); SA.Text.enterEdit();
               const pick=el=>{el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
                 return document.querySelector('#sa-text-manager .sa-text-editor small').textContent};
-              const kick=pick(document.querySelector('.ar-title.challenge-title'));
+              const title=document.querySelector('.ar-title.challenge-title'), originalKick=title.textContent;
+              const kick=pick(title);
               const num=document.querySelector('.ar-poster canvas.px-n[data-sa-text-editable]');
               const canvas=pick(num);
               pick(document.querySelector('.challenge-reward-head'));
               document.querySelector('[data-text-action="remove-element"]').click();
               const saved=await SA.Text.save();
-              return {kick,canvas,removed:saved.document?.removedElements.at(-1),
+              return {kick,originalKick,canvas,removed:saved.document?.removedElements.at(-1),
                 original:num.width,width:SA.PX.ui.num('1234567').width,error:saved.error?.message};
             })()''')
             assert arena_keys.get('removed') and arena_keys['kick'].startswith('dom:') and arena_keys['canvas'].startswith('canvas:'), arena_keys
             assert all('.yard-board.down:' in arena_keys[k] for k in ('kick', 'canvas', 'removed')), arena_keys
             assert arena_keys['original'] != arena_keys['width'], arena_keys
             kick, canvas, removed = (arena_keys[k] for k in ('kick', 'canvas', 'removed'))
-            # 旧页面地址可按唯一的同屏后缀回退，v1 文字还可读无页面前缀的 DOM 路径。
-            # 画布和元素始终按当前页存储；保存了新旧两套键时，以当前键为准。
-            old_kick = kick.replace('dom:main::', 'dom:/index.html::')
-            old_removed = removed.replace('main::', '/index.html::')
-            v1_kick = 'dom:' + kick.split('::', 2)[2]
-            assert old_kick != kick and old_removed != removed and v1_kick != kick, arena_keys
+            # 同一屏的其他页面即使结构完全相同，也不能改字或隐藏当前页面的元素。
+            other_kick = kick.replace('dom:main::', 'dom:fixture::')
+            other_removed = removed.replace('main::', 'fixture::')
+            assert other_kick != kick and other_removed != removed, arena_keys
             current = {kick: '编辑后的场次', canvas: '1234567'}
             arena_check = {}
             for label, delay, values, hidden, expected in [
                 ('instant-load', 0, current, [removed], '编辑后的场次'),
                 ('delayed-load', .3, current, [removed], '编辑后的场次'),
-                ('legacy-path', .3, {old_kick: '编辑后的场次', canvas: '1234567'}, [old_removed], '编辑后的场次'),
-                ('legacy-v1', .3, {v1_kick: '编辑后的场次', canvas: '1234567'}, [removed], '编辑后的场次'),
-                ('mixed-keys', .3, {**current, old_kick: '不应盖掉展开稿', v1_kick: '过期展开稿'}, [removed, old_removed], '编辑后的场次'),
-                ('top-empty-clear', .3, {**current, kick: '', old_kick: '过期展开稿'}, [removed], '')]:
+                ('other-page', .3, {other_kick: '过期展开稿', canvas: '1234567'}, [other_removed], arena_keys['originalKick']),
+                ('mixed-keys', .3, {**current, other_kick: '不应盖掉展开稿'}, [removed, other_removed], '编辑后的场次'),
+                ('top-empty-clear', .3, {**current, kick: '', other_kick: '过期展开稿'}, [removed], '')]:
                 Handler.game_delay = delay
                 prepare(values, hidden)
                 navigate('/?editText&mode=' + label)
@@ -339,10 +356,10 @@ def run():
                 })()''')
                 for phase in ('first', 'afterDown', 'afterSwitch', 'instant'):
                     assert arena[phase]['kick'] == expected, (label, phase, arena)
-                    assert arena[phase]['hidden'] and arena[phase]['canvas'] == arena_keys['width'], (label, phase, arena)
+                    assert arena[phase]['hidden'] == (removed in hidden), (label, phase, arena)
+                    assert arena[phase]['canvas'] == arena_keys['width'], (label, phase, arena)
                 assert not arena['first']['down'] and arena['afterDown']['down'] and arena['instant']['down'], (label, arena)
-                expected_key = {'legacy-path': old_kick, 'legacy-v1': v1_kick}.get(label, kick)
-                assert arena['keys'] == [expected_key] * 4, (label, arena)
+                assert arena['keys'] == [kick] * 4, (label, arena)
                 arena_check[label] = arena
             value['arena_first_open'] = arena_check
             print(json.dumps(value, ensure_ascii=False))

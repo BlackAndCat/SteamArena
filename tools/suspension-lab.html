@@ -47,7 +47,7 @@
 <script src="../js/vehicle.js"></script><script src="../js/content.js"></script><script src="../js/stage-cars.js"></script><script src="../js/terrain-art.js"></script>
 <script>
 (() => {
-  const P = SA.PAL, K = SA.K, CS = K.CELL, PADX = SA.SPR.PADX, CH = SA.V.CH;
+  const P = SA.PAL, K = SA.K, CS = K.CELL, PADX = SA.SPR.PADX;
   const W = 1280, H = 720, GROUND = 648, VW = 440, VH = 260;   // 每张小图看的世界范围：车左右各 220、地面上 200 下 60
   const $ = (s) => document.querySelector(s);
 
@@ -81,15 +81,16 @@
   // 接地点、行程：直接用游戏里底盘模块的 susp（SA.suspPts：每格两个接地点，蜘蛛四足的脚往前后张开）
   const CHASSIS = [
     { id: 'track', name: '履带', rows: ['........', '........', '........', '...KC...', '...OWA..', '...TTT..'] },
-    { id: 'quad', name: '四足', rows: ['........', '........', '........', '...KC...', '...OWA..', '...QQQ..'] },
-    { id: 'biped', name: '双足', rows: ['........', '........', '........', '...KC...', '...OWA..', '...BBB..'] },
+    { id: 'quad', name: '四足', rows: ['........', '........', '........', '...KC...', '...OWA..', '...Q.Q..'] },
+    { id: 'biped', name: '双足', rows: ['........', '........', '...KC...', '...OWA..', '....B...', '........'] },
   ].map(ch => {
-    const v = SA.V.fromAscii(ch.name, ch.rows), sp = SA.MODULES[ch.id].susp;
+    // 双足占四行，整件四足占四列。接地锚点与支撑范围均按实际底盘尺寸取值。
+    const v = SA.V.fromAscii(ch.name, ch.rows), sp = SA.MODULES[ch.id].susp, CH = SA.V.chassisRow(ch.id);
     const cols = [];
     for (let c = 0; c < K.COLS; c++) if (v.body[CH][c]) cols.push(c);
     const contacts = [];
     cols.forEach((c, ri) => SA.suspPts(ch.id, ri, cols.length).forEach((px, i) => contacts.push({ key: `${CH},${c}`, i, lx: PADX + c * CS + px })));
-    const lL = PADX + cols[0] * CS, lR = PADX + (cols[cols.length - 1] + 2) * CS;
+    const lL = PADX + cols[0] * CS, lR = PADX + (cols[cols.length - 1] + SA.fp(ch.id).w) * CS;
     return { ...ch, v, contacts, up: sp.up, down: sp.down, lp: (lL + lR) / 2, half: (lR - lL) / 2 };
   });
   const PY = K.ROWS * CS;   // 车身画布里车底的 y

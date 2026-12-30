@@ -295,13 +295,13 @@ SA.TerrainStations = (() => {
         const p = worn(s);
         if (!p) continue;
         p.cell.hp = Math.min(p.max, p.cell.hp + 2);
-        const b = api.modBox(s, p.r, p.c, p.cell.id);
+        const b = api.modBox(s, p.r, p.c, p.cell);
         s.patch = { x: (b.x0 + b.x1) / 2, y: b.y0, at: now };
       }
       for (let i = fires.length - 1; i >= 0; i--) {
         const f = fires[i], s = f.s;
         if (s.dead || !SA.V.alive(f.cell) || f.left <= 0 || s.wet > 32) { fires.splice(i, 1); continue; }
-        const b = api.modBox(s, f.r, f.c, f.cell.id);
+        const b = api.modBox(s, f.r, f.c, f.cell);
         f.x = (b.x0 + b.x1) / 2; f.y = b.y0;
         if (climate.blown(f.x, f.y)) { fires.splice(i, 1); continue; }
         f.left -= dt * (s.teaUntil > now && s.drivers ? 3.6 : 1);
@@ -318,7 +318,7 @@ SA.TerrainStations = (() => {
       if (a.kind === 'derrick') {
         const p = worn(s);
         if (!p) return withdraw(a);
-        const b = api.modBox(s, p.r, p.c, p.cell.id);
+        const b = api.modBox(s, p.r, p.c, p.cell);
         a.weld = { x: (b.x0 + b.x1) / 2, y: b.y0 };
       }
       const prev = a.progress;
@@ -343,7 +343,7 @@ SA.TerrainStations = (() => {
       let best = Infinity;
       SA.V.each(s.v, (cell, r, c) => {
         if (!SA.V.alive(cell)) return;
-        const p = api.modBox(s, r, c, cell.id);
+        const p = api.modBox(s, r, c, cell);
         const X = (p.x0 + p.x1) / 2, Y = (p.y0 + p.y1) / 2;
         const n = Math.max(Math.abs(X - x) / 30, Math.abs(Y - y) / 25);
         if (n <= 1) return;
@@ -354,10 +354,10 @@ SA.TerrainStations = (() => {
           return;
         }
         const hit = h.result, m = (hit.layer === 'side' ? s.occS : s.occ)[hit.r][hit.c].cell;
-        const score = m.hp / SA.V.maxHp(m) + m.hp / 360 + (SA.MODULES[m.id].armor ? 1 : 0);
+        const score = m.hp / SA.V.maxHp(m) + m.hp / 360 + (SA.mod(m).armor ? 1 : 0);
         if (score >= best) return;
         best = score;
-        const b = api.modBox(s, hit.r, hit.c, m.id);
+        const b = api.modBox(s, hit.r, hit.c, m);
         a.light = { x, y, X: h.x, Y: h.y, box: b, cell: m, target: s };
         s.litBy = a.owner;
       });
@@ -389,8 +389,8 @@ SA.TerrainStations = (() => {
           const s = a.owner;
           a.exhaust = null;
           if (!s.dead) SA.V.each(s.v, (c, r, k) => {
-            if (!SA.V.alive(c) || !SA.MODULES[c.id].supply) return;
-            const b = api.modBox(s, r, k, c.id);
+            if (!SA.V.alive(c) || !SA.mod(c).supply) return;
+            const b = api.modBox(s, r, k, c);
             if (!a.exhaust || b.y0 < a.exhaust.y) a.exhaust = { x: (b.x0 + b.x1) / 2, y: b.y0 };
           });
         }

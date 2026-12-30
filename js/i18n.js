@@ -62,7 +62,7 @@
     return data;
   };
 
-  // 旧存档及后台规划器仍保留原始车辆名；仅翻译模板中的显示参数，不改存档或对象身份。
+  // 存档与后台规划器保留原始车辆名；仅翻译模板中的显示参数，不改存档或对象身份。
   const format = SA.Config.text.bind(SA.Config);
   SA.Config.text = (key, ...args) => format(key, ...args.map(value => translate(value)));
 

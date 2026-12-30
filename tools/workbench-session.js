@@ -30,7 +30,7 @@
     const source = String(text || '').trim();
     if (!source) throw new Error('导入内容是空的');
     let vehicle;
-    if (source.startsWith('SA1.') || source.startsWith('SA2.')) vehicle = SA.V.decode(source);
+    if (source.startsWith('SA3:')) vehicle = SA.V.decode(source);
     else {
       const parsed = JSON.parse(source), cells = Array.isArray(parsed) ? parsed : parsed?.cells;
       if (!Array.isArray(cells) || !cells.length) throw new Error('需要分享码或非空 cells 模块清单');
@@ -38,17 +38,17 @@
       for (const cell of cells) {
         if (!Array.isArray(cell) || cell.length < 4 || cell.length > 7) throw new Error('模块清单包含无效项目');
         const [layer, row, col, id, material = 1, level = 0] = cell;
-        const live = typeof id === 'string' && SA.liveId(id);
         if (![0, 1].includes(layer) || !Number.isInteger(row) || !Number.isInteger(col)
           || row < 0 || row >= SA.K.ROWS || col < 0 || col >= SA.K.COLS
-          || !SA.MODULES[live] || (SA.V.layerOf(live) === 'side') !== !!layer
+          || typeof id !== 'string' || !Object.hasOwn(SA.MODULES, id) || SA.MODULES[id].retired
+          || (SA.V.layerOf(id) === 'side') !== !!layer
           || !Number.isInteger(material) || material < 1 || !Number.isInteger(level) || level < 0)
           throw new Error('模块清单包含无效项目');
         const key = `${layer}:${row}:${col}`;
         if (anchors.has(key)) throw new Error('模块清单包含重复位置');
         anchors.add(key);
       }
-      // 完整工作台种子携带车名；显式传入的工作台车名仍优先，旧模块数组继续使用默认名。
+      // 完整工作台种子携带车名；显式传入的工作台车名仍优先，独立模块数组使用默认名。
       vehicle = SA.V.fromCells(name || (typeof parsed?.name === 'string' && parsed.name) || '导入车辆', cells);
       let count = 0;
       SA.V.each(vehicle, () => { count++; });

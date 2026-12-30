@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { loadGame } = require('./game-runtime');
-const KEY = 'steam_arena_save_v3', BACKUP = KEY + '_legacy_backup';
+const KEY = 'steam_arena_save_v4', BACKUP = KEY + '_recovery';
 const { SA, context } = loadGame(), { S } = SA;
 const data = new Map(), writes = [];
 let rejectBackup = false, refuseRead = false;
@@ -19,15 +19,36 @@ context.localStorage = {
   removeItem(key) { writes.push(key); data.delete(key); },
 };
 
-// 封存、借款、重开和蓝图写入各有独立入口。只比较载入前后两次字节会漏掉中途写回。
+// 预览、借款、重开和蓝图写入各有独立入口。只比较载入前后两次字节会漏掉中途写回。
 const valid = S.reset();
+// 换回车体时只按原布局取件。期间维修、改装与受损均属于库存实物，旧方案无权覆盖。
+{
+  const { SA: other } = loadGame();
+  const garage = other.S;
+  garage.reset();
+  garage.d.hulls.unlocked.push('flatbed');
+  Object.assign(garage.d.vehicle.body[8][8], { group: 2, facing: -1, lv: 3 });
+  assert(garage.switchHull('flatbed', 'empty'));
+  const gun = garage.d.stockCells.find(item => item.id === 'mg_s');
+  Object.assign(gun, { hp: 5, lv: 1, group: 1, facing: 1 });
+  assert(garage.save());
+  garage.load();
+  assert(garage.switchHull('rocket', 'saved'));
+  const fitted = garage.d.vehicle.body[8][8];
+  assert.equal(fitted.hp, 5);
+  assert.equal(fitted.lv, 1);
+  assert.equal(fitted.group, 2);
+  assert.equal(fitted.facing, -1);
+  const saved = garage.d.hullBlueprints.rocket;
+  assert(saved.cells.every(cell => !('hp' in cell) && !('lv' in cell)));
+  assert(garage.save());
+}
 valid.camp.feat.push('bank');
-valid.inv.biped = 1;
 const old = JSON.stringify(valid);
 data.set(KEY, old);
 writes.length = 0;
 S.load({ preview: true });
-assert(S.d.bipedArchive);
+assert.equal(S.d.formatVersion, 4);
 assert(S.borrow(1));
 S.save();
 assert.equal(S.restartGame(), false);
@@ -36,12 +57,32 @@ S.Blueprints.save('试车');
 assert.deepEqual(writes, []);
 assert.equal(data.get(KEY), old);
 
-// JSON 截断、空串、缺失车体与迁移内部异常都必须保留原件，后续自动保存也不得解锁。
+// JSON 截断、空串、缺失车体与版本错误都必须保留原件，后续自动保存也不得解锁。
 const errors = [], report = context.console.error;
 context.console = { ...context.console, error: (...args) => errors.push(args) };
 for (const raw of ['{', '', 'null', '{}', '{"camp":{},"vehicle":{}}',
   ...[[], [[]], [[null]], valid.vehicle.body.slice(1)].map(body => JSON.stringify({ ...valid, vehicle: { body } })),
-  JSON.stringify({ ...valid, hulls: { unlocked: 7 } })]) {
+  JSON.stringify({ ...valid, hulls: { unlocked: 7 } }),
+  JSON.stringify({ ...valid, hullExpansions: { rocket: [[-1, 3]] } }),
+  JSON.stringify({ ...valid, hullExpansions: { missing: [] } }),
+  JSON.stringify({ ...valid, hullExpansions: { rocket: [[4, 2], [4, 2]] } }),
+  JSON.stringify({ ...valid, hullBlueprints: { rocket: valid.vehicle } }),
+  ...[{}, [{ id: 'biped', count: 1 }], [{ id: 'track', count: 0 }], [{ id: 'track', count: 1.5 }],
+    [{ id: 'track', count: Number.MAX_SAFE_INTEGER }], [{ id: 'plate', count: 384 }, { id: 'mg_s', count: 1 }],
+  ].flatMap(missing => [
+    JSON.stringify({ ...valid, vehicle: { ...valid.vehicle, hullGhosts: missing } }),
+    JSON.stringify({ ...valid, hullBlueprints: { rocket: { cells: [], missing } } }),
+  ]),
+  ...[{ max: 987654321 }, { chassisVariant: 'quad:bad' }, { chassisVariant: 1 }].map(attributes => {
+    const invalid = JSON.parse(old);
+    Object.assign(invalid.vehicle.body[8][8], attributes);
+    return JSON.stringify(invalid);
+  }),
+  JSON.stringify({ ...valid, vehicle: { ...valid.vehicle, side: [] } }),
+  JSON.stringify({ ...valid, inv: { unknown: 1 } }),
+  JSON.stringify({ ...valid, inv: { 'steamjet@6': 1 } }),
+  JSON.stringify({ ...valid, upgrades: { workshop: { unknown: true }, driver: {} } }),
+  ...[1, 2, 3, 5].map(formatVersion => JSON.stringify({ ...valid, formatVersion }))]) {
   data.set(KEY, raw);
   writes.length = 0;
   S.load({ preview: true });
@@ -60,12 +101,12 @@ for (const raw of ['{', '', 'null', '{}', '{"camp":{},"vehicle":{}}',
 }
 context.console.error = report;
 
-// 正式启动先封存旧双足，再钳制进度和补发。最后一步读到损坏的旧货架时，前两次保存也必须撤销。
-const badCamp = { ...valid.camp, ch: 3, st: 999, leagueKitGranted: false, legacyParts: 7 };
+// 赛程损坏时也不自动夹回、补钱或覆盖原始字节。
+const badCamp = { ...valid.camp, ch: 3, st: 999 };
 const interrupted = JSON.stringify({ ...valid, camp: badCamp });
 data.set(KEY, interrupted);
 writes.length = 0;
-assert.throws(() => S.load({ backfill: true }), /legacyParts/);
+assert.throws(() => S.load(), /camp\.st/);
 assert.equal(S.save(), false);
 assert.equal(data.get(KEY), interrupted);
 assert.deepEqual(writes, []);
@@ -86,19 +127,19 @@ assert.equal(data.get(BACKUP + '_881'), '同毫秒留下的备份');
 assert([...data].some(([key, raw]) => key.startsWith(BACKUP) && raw === '{'));
 assert(!data.has(KEY));
 
-// 原稿有效时所有补发合并成一次写入。旧大格、序战组装时的全空子格仍然合法。
-data.set(KEY, JSON.stringify({ ...valid, camp: { ...badCamp, legacyParts: [] } }));
+// 合法档读取零写入。序战组装允许全空的两层网格，禁止只传大格或缺失侧挂。
+data.set(KEY, old);
 writes.length = 0;
-S.load({ backfill: true });
-assert.deepEqual(writes, [KEY]);
-assert(JSON.parse(data.get(KEY)).bipedArchive);
-assert(JSON.parse(data.get(KEY)).camp.leagueKitGranted);
-for (const vehicle of [SA.V.create(), { body: Array.from({ length: 6 }, () => Array(8).fill(null)) }]) {
-  data.set(KEY, JSON.stringify({ ...valid, inv: {}, vehicle }));
-  assert.equal(S.load().vehicle.body.length, SA.K.ROWS);
-}
+S.load();
+assert.deepEqual(writes, []);
+data.set(KEY, JSON.stringify({ ...valid, vehicle: SA.V.create() }));
+assert.equal(S.load().vehicle.body.length, SA.K.ROWS);
+assert.deepEqual(writes, []);
+S.d.vehicle.body[0][0] = { id: 'missing', hp: 1 };
+assert.equal(S.save(), false);
+assert.deepEqual(writes, []);
 
-// 权限临时丢失与确无存档是两件事。成功重新载入才可正常封存并继续写入。
+// 权限临时丢失时，恢复访问也不能覆盖尚未读到的正式存档。
 data.set(KEY, old);
 refuseRead = true;
 S.load();
@@ -106,7 +147,7 @@ refuseRead = false;
 assert.equal(S.save(), false);
 assert.equal(data.get(KEY), old);
 S.load();
-assert(JSON.parse(data.get(KEY)).bipedArchive);
+assert.equal(data.get(KEY), old);
 assert(S.borrow(2));
 assert.equal(JSON.parse(data.get(KEY)).debt, 2);
 // 正式黑板中的自由赛不能让内存中的借款和车辆改动被下一次正式保存带回。
@@ -143,8 +184,48 @@ S.load({ preview: true });
 SA.Camp.dev.designMode();
 S.d.vehicle.name = '设计车';
 assert(S.save());
-assert.equal(JSON.parse(data.get('steam_arena_design_v1')).vehicle.name, '设计车');
+assert.equal(JSON.parse(data.get('steam_arena_design_v2')).vehicle.name, '设计车');
 SA.UI.topbar = () => {}; // 无画面宿主不加载顶栏纹理。
 SA.Camp.dev.exitDesign();
 assert.equal(data.get(KEY), old);
-console.log('试车零写入、坏档保护、跨页恢复、正式封存与同页自由赛进退通过');
+
+// 拼装台把当前整车交给试驾页。坏记录只影响试驾候选，不能悄悄删零件或写入正式槽。
+const trial = SA.CampUI.workbenchTrial;
+const trialKey = SA.Platform.keys.trial;
+writes.length = 0;
+for (const { st, number } of require('./fixed-balance').stages(SA)) {
+  trial.store(st.vehicle, { name: st.name, terrain: st.terrain, style: st.style, from: String(number) });
+  const stored = trial.load();
+  assert.equal(stored.name, st.name);
+  assert.equal(JSON.stringify(stored.cells), JSON.stringify(SA.StageCars.cellsOf(st.vehicle)));
+}
+assert.equal(writes.length, 34);
+assert(writes.every(key => key === trialKey));
+const trialRecord = data.get(trialKey);
+for (const change of [
+  record => { delete record.cells; },
+  record => { record.cells[0] = null; },
+  record => { record.cells[0][1] = -1; },
+  record => { record.cells[0][2] = SA.K.COLS; },
+  record => { record.cells[0][3] = 'missing'; },
+  record => { record.cells[0][4] = '1'; },
+  record => { record.cells[0][5] = -1; },
+  record => { record.cells.push(record.cells[0]); },
+  record => { record.terrain = 'missing'; },
+  record => { record.style = 'missing'; },
+]) {
+  const record = JSON.parse(trialRecord);
+  change(record);
+  data.set(trialKey, JSON.stringify(record));
+  assert.equal(trial.load(), null, String(change));
+}
+for (const raw of ['[', '{}', '[{"code":"SA2."}]', 'null']) {
+  data.set(trialKey, raw);
+  assert.equal(trial.load(), null);
+}
+refuseRead = true;
+assert.equal(trial.load(), null);
+refuseRead = false;
+assert.equal(writes.length, 34);
+assert.equal(data.get(KEY), old);
+console.log('试车零写入、坏档保护、跨页恢复、版本拒绝与同页自由赛进退通过');

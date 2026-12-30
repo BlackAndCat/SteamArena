@@ -7,7 +7,7 @@ window.SA = window.SA || {};
 
 SA.Editor = (() => {
   const h = SA.h, K = SA.K, M = SA.MODULES, P = SA.PAL;
-  const isEn = () => SA.I18n?.locale === 'en' || SA.I18N?.lang === 'en';
+  const isEn = () => SA.I18n?.locale === 'en';
   const PADX = SA.SPR.PADX, C = K.CELL;
   const W = K.COLS * C + PADX * 2, H = K.ROWS * C + 12;
   const DRAG_PX = 6;
@@ -163,17 +163,8 @@ SA.Editor = (() => {
   }
   const veh = () => d().vehicle;
   const money = (n) => SA.UI.money(n);
-  // 出征制作使用独立物资钱包；竞技场购买继续显示英镑，不混用余额。
-  const routeMode = () => S.isRouteMode();
-  const partPrice = (id) => routeMode() ? SA.Config.text('route_craft_cost', S.craftPrice(id)) : money(SA.buyPrice(id));
-  const buyLabel = (id) => routeMode() ? SA.Config.text('route_craft_button', S.craftPrice(id)) : SA.Config.text('editor_e328d285d23a', money(SA.buyPrice(id)));
-  function craftPart(id) {
-    const result = S.craft(id);
-    if (!result.ok) { say(SA.Config.text('route_craft_short', result.cost, result.balance), true); return false; }
-    say(SA.Config.text('route_craft_done', M[id].name, result.cost, result.balance));
-    SA.UI.topbar();
-    return true;
-  }
+  const partPrice = id => money(SA.buyPrice(id));
+  const buyLabel = id => SA.Config.text('editor_e328d285d23a', partPrice(id));
   const hurt = (cell) => cell && cell.hp > 0 && cell.hp < SA.V.maxHp(cell);
   const where = (r, c) => SA.Config.text("editor_817a33140466", `${K.ROWS - r}`, `${c + 1}`);   // 子格坐标，从地面往上数
   // 存档仍按模块和材料计数。界面在原键后加专属身份，同材料的普通件与不同底盘可分别选择。
@@ -197,7 +188,7 @@ SA.Editor = (() => {
     return { counts, variants };
   }
   const has = (f) => SA.Camp.has(f);
-  // 教学只跟前三场教程赛走，选打精英、商业赛和旧档章节坐标都不增加教学阶段。
+  // 教学只跟前三场教程赛走，选打精英与商业赛都不增加教学阶段。
   const lessonStage = () => SA.Camp.crownWins();
   // 序战的四件实物只有一套。用实际锚点恢复进度，刷新中途存档也不重复领取。
   const starterOrder = ['track', 'boiler_s', 'helmet', 'mg_s'];
@@ -255,15 +246,15 @@ SA.Editor = (() => {
     const screen = document.querySelector('#screen');
     screen.innerHTML = '';
     Object.assign(st, { sel: null, pick: null, hover: null, press: null, drag: null, msg: null, zoom: 1, panX: 0, panY: 0, wheelAcc: 0, up: false, shift: false, flash: null, hullInspect: null });
-    // 桌面新档按实际进度选择教程；工具、触屏、普通旧档继续使用自由装配。
+    // 桌面新档按实际进度选择教程。工具、触屏与完成教学的档案使用自由装配。
     st.build = d().opening?.phase === 'build';
     if (st.build && !stageWorkbench()) SA.Audio?.load?.(['cue.built']);
     if (SA.Camp.crownWins() === 3 && !d().camp.leagueIntro) SA.Audio?.load?.(['cue.league']);
     st.desktop = !stageWorkbench() && matchMedia('(pointer: fine)').matches && !compactQuery.matches;
-    const intro = st.desktop && !!d().opening && lessonStage() <= 3 && !routeMode();
+    const intro = st.desktop && !!d().opening && lessonStage() <= 3;
     st.armor = intro && armorTarget();
     st.first = intro && (lessonStage() <= 1 || !!st.armor);
-    st.freeWorkshop = !stageWorkbench() && !routeMode() && lessonStage() >= 3;
+    st.freeWorkshop = !stageWorkbench() && lessonStage() >= 3;
     st.history = st.freeWorkshop ? S.workshopHistory() : null;
     st.chassisRows = [];
     st.undoButton = null;
@@ -344,7 +335,7 @@ SA.Editor = (() => {
     landscapeEl = h('aside', { class: 'ed-landscape-controls' }, landscapeScrollEl, landscapeExitEl);
     screen.append(editorEl);
     if (st.cats) mountWorkshopCats();
-    if (!st.first && !stageWorkbench() && !routeMode()) {
+    if (!st.first && !stageWorkbench()) {
       setTimeout(() => { if (SA.current === 'garage') maybeShowLicenseFlyer(); }, 220);
     }
 
@@ -434,7 +425,7 @@ SA.Editor = (() => {
     return !!d().opening && matchMedia('(pointer: fine)').matches && !!(armorTarget() || heatTarget());
   }
 
-  // 新档只认中央参考位；已在旧版装过履带的存档沿用原来那一列。
+  // 首车按中央参考位组装。读档续装时，已安装的每件都必须匹配同一套参考坐标。
   function prepareStep() {
     const placed = {};
     SA.V.each(veh(), (cell, r, c) => { placed[cell.id] = { r, c }; });
@@ -446,9 +437,8 @@ SA.Editor = (() => {
     }
     const reference = {};
     SA.V.each(st.reference, (cell, r, c) => { reference[cell.id] = { r, c }; });
-    const dx = placed.track ? placed.track.c - reference.track.c : 0;
     const matches = starterOrder.every(id => !placed[id] ||
-      (placed.track && placed[id].r === reference[id].r && placed[id].c === reference[id].c + dx));
+      (placed.track && placed[id].r === reference[id].r && placed[id].c === reference[id].c));
     if (!matches || (pending ? !S.invCount(pending) : !S.openingReady(st.stats))) {
       st.first = false;
       return;
@@ -456,7 +446,7 @@ SA.Editor = (() => {
     // 完成当前零件说明之前不选下一件，也不画下一张虚影。
     st.sel = null;
     st.pending = pending;
-    st.anchor = pending && { r: reference[pending].r, c: reference[pending].c + dx };
+    st.anchor = pending && { r: reference[pending].r, c: reference[pending].c };
   }
 
   // 由蓝图实际变换反算屏幕矩形。指引落在零件本身，缩放或调整窗口后仍与虚影重合。
@@ -635,7 +625,7 @@ SA.Editor = (() => {
     if (e.target.isContentEditable || (e.target.matches && e.target.matches('input, textarea, select'))) return;
     if (e.target === cv || e.target === document.body) {
       const key = e.key?.toLowerCase();
-      const cell = st.pick && !st.first && !stageWorkbench() && !routeMode() && veh()[st.pick.layer]?.[st.pick.r]?.[st.pick.c];
+      const cell = st.pick && !st.first && !stageWorkbench() && veh()[st.pick.layer]?.[st.pick.r]?.[st.pick.c];
       if (cell && SA.isGun(cell.id)) {
         if ((key === 'f' || key === 'r') && !e.repeat) {
           e.preventDefault(); setFireControl('facing'); return;
@@ -968,7 +958,7 @@ SA.Editor = (() => {
   function emptyTap(cell) {
     if (!cell) { if (st.pick) { st.pick = null; renderDock(); } return; }
     // 车体扩格模式：点击外围紧邻的虚线槽位直接花费英镑焊接扩展格
-    if (st.expandMode && !st.first && !stageWorkbench() && !routeMode()) {
+    if (st.expandMode && !st.first && !stageWorkbench()) {
       const v = veh(), hullId = v?.hullId;
       const res = SA.S.buyHullExpand?.(hullId, cell.r, cell.c);
       if (res?.ok) {
@@ -1162,7 +1152,7 @@ SA.Editor = (() => {
 
   // 炮控属性属于已安装武器本身。所有入口都经同一条历史和保存路径，首车教学与关卡车不开放写入。
   function setFireControl(kind, value) {
-    if (!st.pick || st.first || stageWorkbench() || routeMode()) return;
+    if (!st.pick || st.first || stageWorkbench()) return;
     const v = veh(), { layer, r, c } = st.pick, cell = v[layer]?.[r]?.[c];
     if (!cell || !SA.isGun(cell.id)) return;
     editLayout(() => {
@@ -1265,7 +1255,7 @@ SA.Editor = (() => {
     const diff = [[SA.Config.text("editor_5ad0c596f2dc"), 'hp'], [SA.Config.text("editor_30e1196888bd"), 'dmg'], [SA.Config.text("editor_c9f16bb1e9d3"), 'supply'], [SA.Config.text("battle_327b54d04f71"), 'water'], [SA.Config.text("editor_6cac16b39789"), 'cool'], [SA.Config.text("editor_2a28bc59be31"), 'ram'], [SA.Config.text("editor_d1cffb2453cb"), 'punch'], [SA.Config.text("editor_6fd9e54a0016"), 'load'], [SA.Config.text("editor_c18d8f09cb26"), 'armor']]
       .filter(([, k]) => m0[k]).map(([n, k]) => `${n} ${value(m0, cell, k)} → ${value(m1, next, k)}`);
     if (m1.water > m0.water) diff.push(SA.Config.text('editor_up_water_load', SA.loadMass(m1.water - m0.water)));
-    return [h('div', { class: 'dlg-item' }, SA.SPR.moduleCanvas(cell.id, 1, u.to), h('div', {}, h('b', {}, M[cell.id].name), ' ', SA.Camp.matChip(u.to),
+    return [h('div', { class: 'dlg-item' }, SA.SPR.moduleCanvas(cell.id, 1, u.to), h('div', {}, h('b', {}, M[cell.id].name), ' ', SA.CampUI.matChip(u.to),
       h('div', { class: 'muted' }, diff.join(' · ')))),
       u.mat.ingot ? h('p', { class: 'muted' }, SA.Config.text("editor_285778663729", `${SA.INGOTS[u.mat.ingot].name}`, `${(d().ingots[u.mat.ingot] || 0) - 1}`)) : null,
       h('p', { class: 'muted' }, SA.Config.text("editor_c71321d5beac"))];
@@ -1494,8 +1484,8 @@ SA.Editor = (() => {
     installPlacement(plan);
   }
 
-  // 货架出售的基础款才能试摆。驾驶舱、专属件、封存件和出征制作仍按原规则处理。
-  const canPreview = key => !st.first && !stageWorkbench() && !routeMode() && !stockIdentity(key)
+  // 货架出售的基础款才能试摆。驾驶舱、专属件和封存件仍按原规则处理。
+  const canPreview = key => !st.first && !stageWorkbench() && !stockIdentity(key)
     && kmt(key) === SA.buyMt(kid(key)) && buyable(kid(key));
 
   function installPlacement({ key, v, r, c, cur, clash }) {
@@ -1592,7 +1582,6 @@ SA.Editor = (() => {
   // 单买只入库；蓝图报价购买已摆好的试装件，整批交易使用同一个付款快照。
   function buyOne(id) {
     if (!buyable(id)) return;
-    if (routeMode()) { if (craftPart(id)) refresh(); return; }
     pay({ title: fullName(id, SA.buyMt(id)), amount: SA.buyPrice(id), okLabel: SA.Config.text('editor_buy_one'), confirm: false,
       onPaid: () => { S.addInv(id, 1, SA.buyMt(id)); changed(); } });
   }
@@ -1673,7 +1662,7 @@ SA.Editor = (() => {
       // 移动端选中准备安装的零件后自动收起右侧零件抽屉，把一整块中央蓝图留给手指落件。
       if (mobileDrawerMode() && st.drawer === 'right') setDrawer(null);
       // 选中清单部件时立即预检当前车体框架硬限制（武器位满/不许可/锅炉超阶/无近战位），直接于右上角响警报提示原因。
-      if (!st.first && !stageWorkbench() && !routeMode()) {
+      if (!st.first && !stageWorkbench()) {
         const hullErr = SA.V.hullModuleIssue?.(veh(), kid(key), stockCell(key));
         if (hullErr) say(hullErr, true, true);
       }
@@ -1773,7 +1762,7 @@ SA.Editor = (() => {
       m.quenchTime ? detail('ui_armory_quench_label', `${m.quenchTime} s`) : null,
       detail('editor_5ad0c596f2dc', hpReading(item) + '/' + SA.V.maxHp(item)),
       st.first ? null : detail('editor_weight', SA.tons(SA.weightOf(item))),
-      SA.Camp.matChip(item.mt || 1),
+      SA.CampUI.matChip(item.mt || 1),
       st.first ? null : ctxEl,
       m.desc ? h('div', { class: 'part-description' }, m.desc) : null));
   }
@@ -1868,7 +1857,7 @@ SA.Editor = (() => {
   }
   function renderLicenseCrest() {
     if (!licCrestEl) return;
-    const showLic = !st.first && !stageWorkbench() && !routeMode() && SA.S.licenseLevel;
+    const showLic = !st.first && !stageWorkbench() && SA.S.licenseLevel;
     licCrestEl.hidden = !showLic;
     if (!showLic) return;
     const en = isEn();
@@ -1916,7 +1905,7 @@ SA.Editor = (() => {
     }
 
     const v = veh(), hull = SA.V.hullOf?.(v);
-    const canExpand = !st.first && !stageWorkbench() && !routeMode() && hull && !hull.free && !v.hullLegacy && SA.S.hullExpandCap;
+    const canExpand = !st.first && !stageWorkbench() && hull && !hull.free && !v.unframed && SA.S.hullExpandCap;
     const expCnt = canExpand ? (SA.S.hullExpandedList(hull.id).length) : 0;
     const expCap = canExpand ? SA.S.hullExpandCap() : 0;
     const expBtn = canExpand ? h('button', {
@@ -1927,7 +1916,7 @@ SA.Editor = (() => {
       onclick: () => { st.expandMode = !st.expandMode; if (st.expandMode) { cancelWeaponDrag(); st.weaponOrderOpen = false; st.weaponOrderHover = null; } st.sel = st.pick = null; st.up = false; renderAll(); }
     }, `⊞ ${en ? 'Expand Space' : '扩增空间'} ${expCnt}/${expCap}`) : null;
 
-    const wGroups = (!st.first && !stageWorkbench() && !routeMode() && SA.V.weaponGroups) ? SA.V.weaponGroups(v) : [];
+    const wGroups = (!st.first && !stageWorkbench() && SA.V.weaponGroups) ? SA.V.weaponGroups(v) : [];
     const weaponOrderBtn = wGroups.length ? h('button', {
       type: 'button',
       class: `btn small bp-btn weapon-order-btn${st.weaponOrderOpen ? ' on' : ''}`,
@@ -1969,7 +1958,7 @@ SA.Editor = (() => {
     st.weaponDrag = null;
   }
   function setWeaponOrderOpen(on) {
-    const groups = (!st.first && !stageWorkbench() && !routeMode() && SA.V.weaponGroups) ? SA.V.weaponGroups(veh()) : [];
+    const groups = (!st.first && !stageWorkbench() && SA.V.weaponGroups) ? SA.V.weaponGroups(veh()) : [];
     const next = !!on && groups.length > 0;
     cancelWeaponDrag();
     st.weaponOrderOpen = next;
@@ -2191,7 +2180,7 @@ SA.Editor = (() => {
   }
   function renderWeaponOrderBar() {
     if (!weaponBarEl) return;
-    const groups = (!st.first && !stageWorkbench() && !routeMode() && SA.V.weaponGroups) ? SA.V.weaponGroups(veh()) : [];
+    const groups = (!st.first && !stageWorkbench() && SA.V.weaponGroups) ? SA.V.weaponGroups(veh()) : [];
     const show = st.weaponOrderOpen && groups.length > 0;
     if (!show) {
       if (st.weaponOrderOpen && !groups.length) { st.weaponOrderOpen = false; st.weaponOrderHover = null; cancelWeaponDrag(); }
@@ -2230,7 +2219,7 @@ SA.Editor = (() => {
     h('summary', {}, SA.Config.text('editor_4262c45dc797')),
     h('div', { class: 'part-description' }, M[id].desc)) : null;
   function fireControlActions(v, cell) {
-    if (st.first || stageWorkbench() || routeMode() || !cell || !SA.isGun(cell.id)) return null;
+    if (st.first || stageWorkbench() || !cell || !SA.isGun(cell.id)) return null;
     const gunCount = SA.V.weaponGroups(v).reduce((sum, group) => sum + group.count, 0);
     if (gunCount < 2 && SA.V.facingOf(cell) > 0) return null;
     const facing = SA.V.facingOf(cell), slot = cell.group || 0, defend = SA.V.autoDefendOf(cell);
@@ -2255,8 +2244,8 @@ SA.Editor = (() => {
       const n = stockList().counts[key] || 0, canBuy = !rule && mt === SA.buyMt(id) && buyable(id);
       if (!st.desktop || !n) ctxEl.append(thumb(id, mt, rule?.look),
         h('div', { class: 'info' },
-          h('div', {}, h('b', {}, rule?.name || M[id].name), ' ', SA.UI.uniqueBadge(stockCell(key) || id), ' ', SA.Camp.matChip(mt), ' ', SA.UI.repairChip({ id, mt }), ' ',
-            n ? h('span', { class: 'chip' }, SA.Config.text("editor_990f4dd8bc60", `${n}`)) : canBuy ? h('span', { class: 'chip buy' }, routeMode() ? SA.Config.text('route_craft_cost', S.craftPrice(id)) : SA.Config.text('editor_9916d8c2dbd0')) : h('span', { class: 'chip no' }, SA.isUnique(id) ? SA.Config.text("editor_d0de8bf9232c") : SA.Config.text("editor_c7f346912802"))),
+          h('div', {}, h('b', {}, rule?.name || M[id].name), ' ', SA.UI.uniqueBadge(stockCell(key) || id), ' ', SA.CampUI.matChip(mt), ' ', SA.UI.repairChip({ id, mt }), ' ',
+            n ? h('span', { class: 'chip' }, SA.Config.text("editor_990f4dd8bc60", `${n}`)) : canBuy ? h('span', { class: 'chip buy' }, SA.Config.text('editor_9916d8c2dbd0')) : h('span', { class: 'chip no' }, SA.isUnique(id) ? SA.Config.text("editor_d0de8bf9232c") : SA.Config.text("editor_c7f346912802"))),
           partNotes(id)));
 
       return;
@@ -2281,7 +2270,7 @@ SA.Editor = (() => {
       const fix = [pk, layer === 'body' && v.side[r][c]].filter(x => x && x.hp < SA.V.maxHp(x));
       const cost = fix.reduce((a, x) => a + S.repairCost(x), 0);
       const canArmor = has('upgrade') && !SA.isWeapon(pk.id) && m.layer !== 'chassis';
-      const isChassisUp = !st.first && !stageWorkbench() && !routeMode() && pk.hp > 0 && (pk.id === 'quad' || pk.id === 'track');
+      const isChassisUp = !st.first && !stageWorkbench() && pk.hp > 0 && (pk.id === 'quad' || pk.id === 'track');
       const lv = pk.lv || 0, upName = canArmor && SA.upName(pk.id), refitInfo = SA.Camp.isDesignMode() && SA.refitKind(pk.id) ? SA.refitInfo(pk) : null;
       const isTrack = pk.id === 'track';
       const matUp = upOpen() && pk.hp > 0 ? (isTrack ? S.trackGroupUpInfo?.() : upCheck(pk)) : null;
@@ -2290,7 +2279,7 @@ SA.Editor = (() => {
       const cvInfo = SA.chassisVariantInfo?.(pk);
       if (!st.desktop) ctxEl.append(thumb(pk.id, pk.mt, pk.look),
         h('div', { class: 'info' },
-          h('div', {}, h('b', {}, cvInfo ? (pk.id === 'track' ? `${m.name}·${cvInfo.name}` : cvInfo.name) : (SA.uniqueRule(pk)?.name || m.name)), ' ', SA.UI.uniqueBadge(pk), ' ', SA.Camp.matChip(pk.mt || 1), ' ', h('span', { class: 'chip' }, pk.hp <= 0 ? SA.Config.text("editor_226b03150244") : SA.Config.text("editor_16f931d2b61c", `${hpReading(pk)}`, `${max}`)), ' ', SA.UI.repairChip(pk), ' ',
+          h('div', {}, h('b', {}, cvInfo ? (pk.id === 'track' ? `${m.name}·${cvInfo.name}` : cvInfo.name) : (SA.uniqueRule(pk)?.name || m.name)), ' ', SA.UI.uniqueBadge(pk), ' ', SA.CampUI.matChip(pk.mt || 1), ' ', h('span', { class: 'chip' }, pk.hp <= 0 ? SA.Config.text("editor_226b03150244") : SA.Config.text("editor_16f931d2b61c", `${hpReading(pk)}`, `${max}`)), ' ', SA.UI.repairChip(pk), ' ',
             canArmor ? h('span', { class: `chip rank ${lv ? 'on' : ''}`, title: SA.Config.text("editor_7c2e257c34bf", `${upName}`, `${lv}`, `${SA.K.UP_MAX}`) }, `${upName} ${'▲'.repeat(lv)}${'△'.repeat(SA.K.UP_MAX - lv)}`) : null, ' ',
             h('span', { class: 'muted' }, `${SA.Config.text('ui_db0892bbc48e', SA.tons(SA.weightOf(pk)))} · ${where(r, c)}`)),
           // 改造等级和代价在低高度窗口也必须可见，不能被通用 sub 样式隐藏。
@@ -2365,7 +2354,7 @@ SA.Editor = (() => {
   // ---------- 右侧面板：页签 + 「商店」开关 / 个人蓝图 ----------
   // 第三胜可以直接逛店。桌面尚未看过热量时，商店开关旁不再同时招呼。
   function shopHint() {
-    if (st.first || st.shop || !d().opening || stageWorkbench() || routeMode() || !has('shop')) return '';
+    if (st.first || st.shop || !d().opening || stageWorkbench() || !has('shop')) return '';
     const wins = lessonStage();
     if (wins === 3 && st.desktop && !SA.Guide.seen('garage.heat')) return '';
     return (wins === 3 || wins === 4) && !SA.Guide.seen('garage.shop') ? SA.Guide.stepText('garage.shop') : '';
@@ -2373,7 +2362,7 @@ SA.Editor = (() => {
   // 空仓按钮和开关共用入口。只在主动开店后记住已读，关店取消待购买件时也要同步开关外观。
   function setShop(open) {
     const focused = toolsEl.querySelector('.switch input:focus-visible');
-    if (open && d().opening && !stageWorkbench() && !routeMode() && !SA.Guide.seen('garage.shop')) SA.Story.mark('guide:garage.shop');
+    if (open && d().opening && !stageWorkbench() && !SA.Guide.seen('garage.shop')) SA.Story.mark('guide:garage.shop');
     st.shop = open;
     renderTools();
     if (!open && st.sel && !stockCell(st.sel)) cancelSelection();
@@ -2851,7 +2840,7 @@ SA.Editor = (() => {
         disabled: !totalSpent,
         onclick: () => {
           hideUpgradeTip();
-          if (!(S.resetAllUpgrades ? S.resetAllUpgrades() : S.resetDriverUpgrades())) return;
+          if (!S.resetAllUpgrades()) return;
           SA.WarAudio?.ui('confirm', 1);
           changed();
           if (!inline) renderTree();
@@ -2978,7 +2967,7 @@ SA.Editor = (() => {
     invEl.append(wrap);
   }
   function upgradeDialog() {
-    if (stageWorkbench() || routeMode() || st.first) return;
+    if (stageWorkbench() || st.first) return;
     setDock('workshop');
   }
 
@@ -3117,7 +3106,7 @@ SA.Editor = (() => {
         h('div', { class: 'chup-summary' },
           h('div', { class: 'chup-title-row' },
             h('b', {}, curVar ? `${M[cell.id].name} · ${en ? (curVar.nameEn || curVar.name) : curVar.name}` : M[cell.id].name),
-            SA.Camp.matChip(curMt),
+            SA.CampUI.matChip(curMt),
             !curVar && baseLookName ? h('span', { class: 'chup-track-look' }, baseLookName) : null),
           h('div', { class: 'chup-ingots' },
             h('span', {}, `£ ${d().money}`),
@@ -3258,7 +3247,7 @@ SA.Editor = (() => {
     if (!hullModalEl) return;
     const hulls = (SA.S.visibleHullList ? SA.S.visibleHullList() : SA.S.hullList?.()) || [];
     const hull = st.hullInspect ? hulls.find(x => x.id === st.hullInspect) : null;
-    if (!hull || st.first || stageWorkbench() || routeMode()) {
+    if (!hull || st.first || stageWorkbench()) {
       hullModalEl.hidden = true;
       hullModalEl.innerHTML = '';
       return;
@@ -3492,14 +3481,14 @@ SA.Editor = (() => {
     invEl.append(listWrap);
   }
   function hullDialog() {
-    if (st.first || stageWorkbench() || routeMode()) return;
+    if (st.first || stageWorkbench()) return;
     setDock('hulls');
     const vis = SA.S.visibleHullList ? SA.S.visibleHullList() : SA.S.hullList();
     openHullModal(veh().hullId || vis[0]?.id);
   }
   function renderModeTabs() {
     if (!dockTabsEl) return;
-    const show = st.dock !== 'bps' && !st.first && !stageWorkbench() && !routeMode();
+    const show = st.dock !== 'bps' && !st.first && !stageWorkbench();
     dockTabsEl.hidden = !show;
     dockTabsEl.innerHTML = '';
     if (!show) return;
@@ -3671,7 +3660,7 @@ SA.Editor = (() => {
     licModalEl?.remove(); licModalEl = null;
   }
   function maybeShowLicenseFlyer() {
-    if (licFlyEl || licModalEl || st.first || stageWorkbench() || routeMode()) return;
+    if (licFlyEl || licModalEl || st.first || stageWorkbench()) return;
     const pending = SA.S.pendingLicenses?.() || [];
     if (!pending.length) return;
     const lv = pending[0];
@@ -3910,14 +3899,13 @@ SA.Editor = (() => {
     const owned = Object.values(d().inv).reduce((a, n) => a + n, 0), hint = shopHint();
     const picked = st.pick && veh()[st.pick.layer]?.[st.pick.r]?.[st.pick.c];
     toolsEl.append(title(SA.Config.text("editor_7d9c9bca7baf"), h('span', { class: 'muted' }, SA.Config.text("editor_a96bcf971039", `${owned}`))));
-    if (picked?.id === 'armor_heavy' && !st.first && !stageWorkbench() && !routeMode()) {
+    if (picked?.id === 'armor_heavy' && !st.first && !stageWorkbench()) {
       toolsEl.append(h('div', { class: 'panel-row' },
         h('button', { class: 'btn small', onclick: () => armorTraitDialog(picked) }, SA.Config.text('editor_armor_trait'))));
     }
     if (has('shop') && !st.first) {
       toolsEl.append(h('div', { class: hint ? 'panel-row shop-invite' : 'panel-row' },
-        routeMode() ? h('span', { class: 'muted' }, SA.Config.text('route_craft_wallet', d().route.materials || 0))
-          : h('span', {}, hint),
+        h('span', {}, hint),
         h('label', { class: `switch ${st.shop ? 'on' : ''}`, title: (hint ? hint + ' ' : '') + SA.Config.text("editor_66a163f614e7") },
           h('input', { type: 'checkbox', checked: st.shop, onchange: e => setShop(e.target.checked) }),
           h('span', { class: 'knob' }), SA.Config.text("editor_61f96c6aac6a"))));
@@ -4107,7 +4095,7 @@ SA.Editor = (() => {
     const displayTitle = variant ? (id === 'track' ? `${fullName(id, mt)} · ${variant.name}` : variant.name) : (uniqueRule?.name || fullName(id, mt));
     return [
       h('div', { class: 'tp-nm' }, displayTitle),
-      h('div', { class: 'tp-mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id), ' ',
+      h('div', { class: 'tp-mt' }, SA.CampUI.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id), ' ',
         h('span', { class: 'tp-cat cat-' + (m.cat || 'other') }, SA.CAT[m.cat] ? catName(m.cat) : ''),
         wSizeTxt ? ' ' : null,
         wSizeTxt ? h('span', { class: 'wsize-tag' }, wSizeTxt) : null,
@@ -4221,7 +4209,7 @@ SA.Editor = (() => {
         h('div', { class: 'tp-cmp-hd' },
           h('span', { class: 'tp-cmp-nm' }, SA.uniqueRule(t.cell)?.name || M[t.id].name),
           h('span', { class: 'tp-cmp-badges' },
-            SA.Camp.matChip(t.mt),
+            SA.CampUI.matChip(t.mt),
             wSize ? h('span', { class: 'wsize-tag' }, wSize) : null,
             h('span', { class: `tp-cmp-src ${t.source}` }, t.source === 'mounted' ? (en ? 'Mounted' : '车上') : (en ? 'Stock' : '库存')))),
         h('div', { class: 'tp-cmp-grid' }, stats));
@@ -4317,11 +4305,11 @@ SA.Editor = (() => {
         h('span', { class: 'pic' }, bigPic(id, mt, cell?.look)),
         h('span', { class: 'mid' },
           h('span', { class: 'nm' }, SA.uniqueRule(cell)?.name || m.name),
-          h('span', { class: 'mt' }, SA.Camp.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id),
+          h('span', { class: 'mt' }, SA.CampUI.matChip(mt), ' ', SA.UI.uniqueBadge(cell || id),
             wSizeLabel ? h('span', { class: 'wsize-tag' }, wSizeLabel) : null)),
         !n && !soldHere && picked ? h('span', { class: 'cnt' }, h('small', {}, SA.Config.text('editor_installed')))
           : n || !soldHere ? h('span', { class: 'cnt' }, h('b', {}, `×${n}`), h('small', {}, SA.Config.text("editor_780c5fd5b105")))
-          : h('span', { class: 'cnt buy' }, h('b', {}, partPrice(id)), h('small', {}, routeMode() ? SA.Config.text('route_craft_verb') : SA.Config.text("editor_cc6f86bd41a6"))));
+          : h('span', { class: 'cnt buy' }, h('b', {}, partPrice(id)), h('small', {}, SA.Config.text("editor_cc6f86bd41a6"))));
         if (n && !shop && (st.rewards?.has(key) || d().opening?.phase === 'build')) row.classList.add('earned');
         // 触屏松手会重排清单。蓝图选件和报价期间，不让落回原货架的悬停纸条挡住图纸和操作键。
         const isWeaponRow = m.cat === 'firepower' || m.cat === 'ram';
@@ -4452,12 +4440,14 @@ SA.Editor = (() => {
 
   function renderBps() {
     // 手工条目排在前面并沿用原索引，自动记忆和开发者样车只读，应用仍走统一采购与装配校验。
-    const list = SA.S.Blueprints.candidates().map(entry => ({ ...entry.layout, name: entry.name, source: entry.source }));
+    const list = SA.S.Blueprints.candidates();
     const en = isEn();
     const curHullId = veh()?.hullId;
     if (!list.length) invEl.append(h('div', { class: 'empty' }, SA.Config.text('editor_bp_empty')));
-    list.forEach((bp, i) => {
-      const diffHull = !!(bp.hullId && curHullId && bp.hullId !== curHullId && !veh().hullLegacy);
+    list.forEach(({ layout, name, source }, i) => {
+      // 来源由当前列表决定，绝不写进可分享数据或让外部图纸声明管理权限。
+      const bp = { ...layout, name };
+      const diffHull = !!(bp.hullId && curHullId && bp.hullId !== curHullId && !veh().unframed);
       const bpHullUnlocked = !bp.hullId || SA.S.hullUnlocked?.(bp.hullId);
       const defaultKeep = diffHull && !bpHullUnlocked;
       const p = SA.Blueprints.plan(bp, defaultKeep ? { keepHull: true } : null), open = st.bp === i;
@@ -4468,10 +4458,10 @@ SA.Editor = (() => {
       // 缺少不能补买的零件时不报半截价格。点按钮仍能看到具体原因。
       const quote = p.blocked.length ? SA.Config.text('blueprints_257e2665f40c') :
         p.cost ? SA.Config.text('editor_7bb3a181404c', money(p.cost)) : SA.Config.text('editor_f76c83a5a0ec');
-      const row = h('div', { class: 'bp-item', 'data-page-key': `blueprint:${bp.source}:${bp.at || i}` },
+      const row = h('div', { class: 'bp-item', 'data-page-key': `blueprint:${source}:${bp.at || i}` },
         h('button', { class: 'bprow' + (open ? ' sel' : ''), title: bp.name, 'aria-expanded': String(open),
           onclick: () => {
-            if (bp.source !== 'mine') { equipBlueprint(bp, defaultKeep ? { keepHull: true } : null); return; }
+            if (source !== 'mine') { equipBlueprint(bp, defaultKeep ? { keepHull: true } : null); return; }
             st.bp = open ? null : i; renderInv();
             invEl.children[i].querySelector('.bprow').focus({ preventScroll: true });
             if (!open) invEl.querySelector('.bp-actions').scrollIntoView({ block: 'nearest' });
@@ -4479,7 +4469,7 @@ SA.Editor = (() => {
         pic, h('span', { class: 'mid' },
           h('span', { class: 'nm' }, bp.name),
           h('span', { class: 'ks' }, h('span', {}, bpHullTag ? `${bpHullTag} · ${quote}` : quote)),
-          bp.source === 'mine' && h('span', { class: 'bp-edit' }, SA.Config.text('editor_bp_manage'), open ? ' ▴' : ' ▾'))),
+          source === 'mine' && h('span', { class: 'bp-edit' }, SA.Config.text('editor_bp_manage'), open ? ' ▴' : ' ▾'))),
         h('div', { class: 'bp-row-btns' },
           h('button', { class: 'btn small bp-apply' + (p.blocked.length ? '' : ' primary'),
             onclick: () => equipBlueprint(bp, defaultKeep ? { keepHull: true } : null) },
@@ -4489,7 +4479,7 @@ SA.Editor = (() => {
             title: en ? 'Copy this blueprint into your current hull (invalid parts will flash red to adjust)' : '将此蓝图复制到当前车体，超出规范的部位会标红闪烁供你修改',
             onclick: () => equipBlueprint(bp, { keepHull: true })
           }, en ? 'To This Hull' : '套用本车体') : null));
-      if (open && bp.source === 'mine') row.append(blueprintActions(bp, i, p.target));
+      if (open && source === 'mine') row.append(blueprintActions(bp, i, p.target));
       invEl.append(row);
     });
   }
@@ -4803,14 +4793,13 @@ SA.Editor = (() => {
         if (sp.hits.length > 1) return { text: SA.Config.text("editor_f48c28de1e1e"), err: true };
         return { text: cur ? SA.Config.text("editor_a462c4d4dd7e", `${M[dragCell.id].name}`, `${M[cur.id].name}`) : SA.Config.text("editor_d0d9887d9d2f", `${where(sp.r, sp.c)}`) };
       }
-      const buy = !stockCell(key) && routeMode() ? `${buyLabel(id)} · ` : '';
       if (sp.hits.length > 1) return { text: SA.Config.text("editor_3c28233de0ef"), err: true };
       if (cur && stockKey(cur) === key) return { text: SA.Config.text("editor_57e9347b20fa", `${M[id].name}`) };
       if (cur && hurt(cur)) return { text: SA.Config.text("editor_3d2872b94543", `${M[cur.id].name}`), err: true };
-      if (cur) return { text: SA.Config.text("editor_43c7ad13af38", `${buy}`, `${M[cur.id].name}`, `${M[id].name}`) };
+      if (cur) return { text: SA.Config.text("editor_43c7ad13af38", '', `${M[cur.id].name}`, `${M[id].name}`) };
       const chk = SA.V.placeCheck(v, id, sp.r, sp.c, stockCell(key), { allowFireConflict: true }), clash = M[id].layer === 'chassis' ? SA.V.chassisClash(v, id, null) : [];
-      if (chk.ok && clash.length) return { text: SA.Config.text("editor_a5d71e9795eb", `${buy}`, `${M[clash[0].cell.id].name}`, `${M[id].name}`) };
-      return chk.ok ? { text: SA.Config.text("editor_ce8ff20e77b5", `${buy}`, `${M[id].name}`, `${where(sp.r, sp.c)}`) } : { text: SA.Config.text("editor_13e430cf8e22", `${buy}`, `${M[id].name}`, `${chk.reason}`), err: true };
+      if (chk.ok && clash.length) return { text: SA.Config.text("editor_a5d71e9795eb", '', `${M[clash[0].cell.id].name}`, `${M[id].name}`) };
+      return chk.ok ? { text: SA.Config.text("editor_ce8ff20e77b5", '', `${M[id].name}`, `${where(sp.r, sp.c)}`) } : { text: SA.Config.text("editor_13e430cf8e22", '', `${M[id].name}`, `${chk.reason}`), err: true };
     }
     const so = SA.V.at(v, 'side', hv.r, hv.c), bo = SA.V.at(v, 'body', hv.r, hv.c);
     const o = (st.layer === 'side' && so) || bo || so;
@@ -5042,7 +5031,7 @@ SA.Editor = (() => {
     g.scale(st.zoom, st.zoom);
     g.drawImage(blueprint(v), -MX, 0);
     // 车体已焊接扩展格：无论处于哪个标签页，均以独立亮黄铜双线铆接边框与四角焊点清晰区分原装格！
-    const curHull = !st.first && !stageWorkbench() && !routeMode() && !v.hullLegacy && SA.V.hullOf?.(v);
+    const curHull = !st.first && !stageWorkbench() && !v.unframed && SA.V.hullOf?.(v);
     if (curHull && !curHull.free) {
       const expList = SA.S.hullExpandedList?.(curHull.id) || v.hullExpanded || [];
       if (expList.length) {
@@ -5356,7 +5345,7 @@ SA.Editor = (() => {
     }
     // 角标用舞台的 CSS 像素定位。仅复用当前可见的几个节点，空闲时不读布局。
     let used = 0;
-    if (!st.first && !moved && !st.drag && !st.weaponOrderOpen && !stageWorkbench() && !routeMode()) {
+    if (!st.first && !moved && !st.drag && !st.weaponOrderOpen && !stageWorkbench()) {
       const pick = st.pick, hover = !st.sel && st.hover;
       const at = hover && (st.layer === 'body' ? O : SA.V.occ(v, st.layer))[hover.r]?.[hover.c];
       let sr, cr;

@@ -23,7 +23,6 @@
 /* 横屏模式入口（js/orient.js）：只给手机，竖着拿时才显示；横过来了就不需要 */
 .title-land { margin-top: 6px; }
 @media (orientation: landscape) { .title-land { display: none; } }
-.title-route { margin-top: 6px; }
 
 .release-notice-anchor { z-index: 61; }
 .release-notice-button { position: relative; min-width: 74px; padding: 3px 8px; font-size: 12px; }

@@ -1,4 +1,4 @@
-// 进化擂台的本机候选库：与正式关卡、设计存档和临时运行报告分别保存。
+// 工作台本机候选库与正式关卡、设计存档分别保存。
 // 收藏保存原始构筑，手工编辑后清除旧战绩；只有重新实测才能恢复分数。
 (() => {
   'use strict';
@@ -8,16 +8,7 @@
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
     const data = JSON.parse(raw);
-    if (data.version !== 1 || !Array.isArray(data.records)) throw new Error('进化擂台候选库格式不正确，请先导出备份');
-    if ((data.campaignLayout || 1) < SA.CAMPAIGN_LAYOUT) for (const row of data.records) {
-      const sp = row.record?.spec;
-      if (sp) sp.stage = SA.StageCars.migrateStageIndex(sp.chapter, sp.stage, data.campaignLayout);
-      if (row.parentKey) {
-        const parent = JSON.parse(row.parentKey);
-        parent[1] = SA.StageCars.migrateStageIndex(parent[0], parent[1], data.campaignLayout);
-        row.parentKey = JSON.stringify(parent);
-      }
-    }
+    if (data.version !== 1 || data.campaignLayout !== SA.CAMPAIGN_LAYOUT || !Array.isArray(data.records)) throw new Error('进化擂台候选库格式不正确，请先导出备份');
     return data.records;
   }
   function write(records) {
@@ -31,14 +22,7 @@
     const cells = rec.cells?.map(row => [...row]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
     return JSON.stringify([rec.spec?.chapter, rec.spec?.stage, cells || rec.code]);
   }
-  function find(rec) { const k = key(rec); return read().find(row => key(row.record) === k); }
   function get(id) { return read().find(row => row.id === id) || null; }
-  // 收藏与手工草稿可以继续保留；按当前关卡定义检查奖励，不能借旧报告规格绕过要求。
-  function missingReward(rec) {
-    const sp = rec.spec || {}, stage = SA.CAMPAIGN[sp.chapter]?.stages[sp.stage];
-    const reward = stage ? stage.spec?.reward : sp.rewardModule;
-    return reward && !rec.cells?.some(cell => cell[3] === reward) ? reward : null;
-  }
   function remember(rec, changes = {}) {
     const records = read(), existing = records.find(row => key(row.record) === key(rec));
     const row = existing || { id: crypto.randomUUID(), record: clone(rec), favorite: false, manual: false, participate: true, parentKey: key(rec) };
@@ -71,38 +55,5 @@
     const editedAt = new Date().toISOString();
     return original ? update(id, { record, manual: true, participate: true, editedAt }) : remember(record, { manual: true, editedAt });
   }
-  // 历史报告保持只读；展示时加入收藏，并用手工版本替换它在候选列表里的原始记录。
-  // 关卡的「进化选出」不再被收藏 / 手工版本顶掉：游戏里用哪辆车只看关卡车（config/stage-cars.json），
-  // 擂台库里的车只是候选（2026-10-04 用户要求只保留一种保存）。
-  function merge(report) {
-    const result = clone(SA.Camp.migrateEvolutionReport(report)), protectedRows = read().filter(row => row.favorite || row.manual);
-    result.candidates ||= []; result.chapters ||= [];
-    for (const row of protectedRows) {
-      const sp = row.record.spec;
-      if (!Number.isInteger(sp?.chapter) || !Number.isInteger(sp?.stage)) continue;
-      const matches = rec => key(rec) === key(row.record) || (row.manual && key(rec) === row.parentKey);
-      const measuredStage = result.chapters.find(ch => ch.chapter === sp.chapter)?.stages.find(item => item.spec?.stage === sp.stage);
-      const measuredAt = measuredStage?.generatedAt || result.generatedAt;
-      const measured = result.candidates.find(rec => key(rec) === key(row.record) && rec.rules && !rec.needsEvaluation &&
-        (!row.manual || (rec.style === row.record.style && rec.evaluationStyle === row.record.style &&
-          Date.parse(measuredAt || '') >= Date.parse(row.editedAt || row.updatedAt))));
-      // 新报告确实测过同一构筑时可展示新战绩，原车的模块仍来自独立候选库。
-      const record = { ...row.record, ...(measured || {}), name: row.record.name, cells: row.record.cells, code: row.record.code,
-        style: row.record.style, needsEvaluation: measured ? false : row.record.needsEvaluation,
-        arenaId: row.id, favorite: row.favorite, manual: row.manual, participate: row.participate };
-      result.candidates = result.candidates.filter(rec => !matches(rec)); result.candidates.push(record);
-      let ch = result.chapters.find(item => item.chapter === sp.chapter);
-      if (!ch) { ch = { chapter: sp.chapter, name: SA.CAMPAIGN[sp.chapter]?.name, stages: [] }; result.chapters.push(ch); }
-      let stage = ch.stages.find((item, index) => (item.spec?.stage ?? index) === sp.stage);
-      if (!stage) { stage = { spec: { ...sp, name: SA.CAMPAIGN[sp.chapter]?.stages[sp.stage]?.name }, top: [], selected: null }; ch.stages.push(stage); }
-      stage.top = (stage.top || []).filter(rec => !matches(rec)); stage.top.push(record);
-      // 选出的车本身被收藏时只标上收藏，成绩和硬条件照报告原样
-      if (stage.selected && key(stage.selected) === key(row.record))
-        stage.selected = { ...stage.selected, arenaId: row.id, favorite: row.favorite, manual: row.manual, participate: row.participate };
-      ch.stages.sort((a, b) => a.spec.stage - b.spec.stage);
-    }
-    result.chapters.sort((a, b) => a.chapter - b.chapter);
-    return result;
-  }
-  SA.EvolveArena = { KEY, read, key, find, get, missingReward, remember, update, saveEdited, merge };
+  SA.EvolveArena = { KEY, read, get, saveEdited };
 })();

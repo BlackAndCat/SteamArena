@@ -1,14 +1,14 @@
 /*
  * 战斗常量回归检查：确认蓄压罐释放上限、车间说明和跳弹公式共用同一份规则。
- * 该脚本只通过 evolve.loadGame 加载真实游戏代码，不修改生产接口。
+ * 该脚本只通过 loadGame 加载真实游戏代码，不修改生产接口。
  */
 'use strict';
 
 const assert = require('assert');
-const evolve = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 function checkStoreRelease(SA) {
-  // evolve.loadGame 不加载 main.js；补上 start 所需的最小场景切换钩子。
+  // loadGame 不加载 main.js；补上 start 所需的最小场景切换钩子。
   SA.go = () => { SA.current = 'battle'; };
   const tankVehicle = SA.V.fromAscii('蓄压检查', ['........', '........', '...K....', '...ON...', '...OWA..', '...TTT..'], [], 1);
   const enemy = SA.V.fromAscii('蓄压检查敌车', SA.STARTER.rows, SA.STARTER.sides || [], 1, [], SA.STARTER.subs);
@@ -65,7 +65,7 @@ function checkDescriptionsAndRicochet(SA) {
 }
 
 function run() {
-  const { SA } = evolve.loadGame();
+  const { SA } = loadGame();
   return { store: checkStoreRelease(SA), formula: checkDescriptionsAndRicochet(SA) };
 }
 

@@ -285,7 +285,7 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 evaluate("document.querySelector('.title .release-notice-button').click()")
                 assert evaluate("!!loadingProbe.gameAt && !loadingProbe.errors.length && !SA.current"
                                 " && !document.querySelector('.title-confirm[open]') && !!document.querySelector('.title-save').textContent"
-                                " && JSON.parse(localStorage.getItem('steam_arena_save_v3')).opening.phase==='build'")
+                                " && JSON.parse(localStorage.getItem('steam_arena_save_v4')).opening.phase==='build'")
 
                 # 采用游戏实际第三胜的赛程，置于尚未看完教学的阶段。先继续或重开不必等待赛程判定，
                 # 跳过必须等正式读档，确认时不能挪动玩家正要点击的按钮。
@@ -333,7 +333,7 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 reload_title()
                 assert evaluate("SA.titlePreview.duel && !!document.querySelector('.title-skip')")
                 assert evaluate("""(() => {
-                    const key='steam_arena_save_v3', data=JSON.parse(localStorage.getItem(key));
+                    const key='steam_arena_save_v4', data=JSON.parse(localStorage.getItem(key));
                     document.querySelector('.title-skip').click();
                     if(data.opening.phase!=='duel'||!document.querySelector('.title-card[aria-busy]')) return false;
                     data.opening.skipped=true;

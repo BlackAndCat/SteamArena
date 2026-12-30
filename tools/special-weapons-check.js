@@ -1,14 +1,15 @@
-/* 特殊武器回归：真实战斗逐帧验收抛射、鱼叉目标坐标，以及喷射武器的材料、库存和旧档闭环。 */
+/* 特殊武器回归：真实战斗逐帧验收抛射、鱼叉目标坐标，以及喷射武器的材料、库存和存读闭环。 */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { loadGame } = require('./game-runtime');
 const evolve = require('./evolve');
 
 /** 捕获生产画面接口，所有战斗状态仍由正式 battle.js 更新。 */
 function runtime() {
-  const { SA, context } = evolve.loadGame();
+  const { SA, context } = loadGame();
   // 无界面夹具仍使用真实像素 UI，供材料回归的设计模式退出路径调用。
   for (const file of ['ui-skins.js', 'ui-px.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', file), 'utf8'), context, { filename: 'js/' + file });
@@ -239,16 +240,22 @@ function materials(SA) {
   SA.S.takeStock('flamer', 4);
   D.camp.mat = 3;
   // 当前库存有一件喷火器，允许复用；另一个蓝图缺件必须重新受材料门槛约束。
-  bp.b.push([6, 6, 'flamer']);
+  bp.cells.push({ row: 6, col: 6, part: 'flamer' });
   assert(SA.S.Blueprints.plan(bp).blocked.length);
-  D.inv = { 'steamjet@6': 2, 'flamer@2': 3 };
-  D.stockCells = [{ id: 'steamjet', mt: 6, lv: 2, hp: 100 }];
-  D.vehicle.body[7][8] = { id: 'flamer', mt: 2, lv: 1, hp: 50 };
-  SA.S.save(); SA.S.load();
-  assert.strictEqual(SA.S.d.inv['flamer@6'], 2); assert.strictEqual(SA.S.d.inv['steamjet@2'], 3);
+  // 材料转换在取得零件时完成，聚合数量与实例使用同一个键。读档只验证，不重新配件。
+  D.inv = {};
+  D.stockCells = [];
+  SA.S.addInv('steamjet', 2, 6, { id: 'steamjet', mt: 6, lv: 2, hp: 100 });
+  SA.S.addInv('flamer', 3, 2);
+  D.vehicle.body[7][8] = SA.fixCell({ id: 'flamer', mt: 2, lv: 1, hp: 50 });
+  assert(SA.S.save());
+  const saved = JSON.stringify(SA.S.d);
+  SA.S.load();
+  assert.strictEqual(SA.S.d.inv['flamer@6'], 2);
+  assert.strictEqual(SA.S.d.inv['steamjet@2'], 3);
   assert.strictEqual(SA.S.d.stockCells[0].id, 'flamer');
   assert.strictEqual(SA.S.d.vehicle.body[7][8].id, 'steamjet');
-  SA.S.save(); const saved = JSON.stringify(SA.S.d); SA.S.load(); assert.strictEqual(JSON.stringify(SA.S.d), saved);
+  assert.strictEqual(JSON.stringify(SA.S.d), saved);
   let generationPools = 0, authoredStages = 0;
   for (let ci = 0; ci < SA.CAMPAIGN.length; ci++) for (let si = 0; si < SA.CAMPAIGN[ci].stages.length; si++) {
     if (SA.CAMPAIGN[ci].stages[si].unfinished) continue;   // 跳过去先做后面的关时留下的占位空关
@@ -271,7 +278,7 @@ function materials(SA) {
   for (let mt = 1; mt <= 6; mt++) assert(SA.S.d.inv[SA.invKey(mt < 4 ? 'flamer' : 'steamjet', mt)] == null);
   SA.dev.exitDesign();
   if (previousExtras === undefined) delete chapter.shopExtras; else chapter.shopExtras = previousExtras;
-  return { materialCases: 12, oldSave: true, blueprintGate: true, campaignPool: true, authoredStages, generationPools };
+  return { materialCases: 12, roundTrip: true, blueprintGate: true, campaignPool: true, authoredStages, generationPools };
 }
 
 function run() {

@@ -86,7 +86,7 @@ SA.go = (name) => {
   document.body.dataset.screen = name;
   SA.UI.topbar();
 };
-// 直达试车没有先前的正式页面，退出时重新走正常启动和迁移，不能直接解锁临时数据。
+// 直达试车没有先前的正式页面，退出时重新走正常启动和读档，不能直接解锁临时数据。
 SA.leavePreview = () => {
   if (!SA.S.previewOnly) return true;
   if (SA.S.leaveFree()) {
@@ -100,7 +100,7 @@ SA.leavePreview = () => {
   location.replace(url);
   return false;
 };
-// 新档从车间组装直接进入乡野首战，旧档按原进度解锁。战后弹窗用 quiet 暂缓章节开场。
+// 新档从车间组装直接进入乡野首战，续玩按已保存的进度解锁。战后弹窗用 quiet 暂缓章节开场。
 SA.nav = (name, arg, quiet) => {
   if (arg !== 'free' && !SA.leavePreview()) return;
   // 导航时清掉旧弹窗及其 onDismiss，避免战报/修车卡的迟到回调落到新页面。
@@ -140,9 +140,9 @@ const entryUrl = new URL(location.href);
 const trial = !SA.RELEASE && /^([12])(?:-(base|rules|motion|prev|v2|v3|v4|v5|v6|v7|v8|v9|v10|v11|v12|v13|v14|v15))?$/.exec(entryUrl.searchParams.get('feel'));
 const audition = !SA.RELEASE && entryUrl.searchParams.get('feel') === 'queen';
 const rigs = !SA.RELEASE && entryUrl.hash === '#sandbox=rigs';
-const evolve = !SA.RELEASE && entryUrl.hash === '#sandbox=evolve';
+const workbench = !SA.RELEASE && entryUrl.hash === '#sandbox=workbench';
 const free = !SA.RELEASE && SA.FreeArena && entryUrl.hash === '#sandbox=free';
-const previewOnly = !!(trial || audition || free || rigs || evolve);
+const previewOnly = !!(trial || audition || free || rigs || workbench);
 
 function showBootRecovery(err) {
   document.getElementById('sa-text-startup-hide')?.remove();
@@ -219,7 +219,7 @@ function initializeGame() {
     }
     if (SA.gameReady) SA.gameReady.then(ok => { if (ok) prepareAudio(); });
     else prepareAudio();
-    // 提前显示的标题不自行构造存档。所有进场和跳过操作都在同一个正式读档、补发流程完成后执行。
+    // 提前显示的标题不自行构造存档。所有进场和跳过操作都在同一个正式读档流程完成后执行。
     const preview = SA.titlePreview;
     if (preview) {
       // 首屏只绘按钮和公告。正式读档后可以立即重开，须先补齐弹窗、齿轮与界面纹理。
@@ -229,7 +229,7 @@ function initializeGame() {
         if (!ok) return false;
         try {
           SA.PX.init();
-          SA.S.load({ backfill: true });
+          SA.S.load();
           // 有些作者会替换序战女王号。读档后再检查两层装配，异常仍走同一恢复入口。
           if (preview.duel && SA.S.d.opening?.phase === 'duel' && !SA.LEGLAB && SA.CampUI.openingNeedsLegs())
             openingReady = SA.gameReady;
@@ -243,15 +243,13 @@ function initializeGame() {
       if (preview.duel) preview.duelReady = preview.ready.then(ok => ok && openingReady);
     } else {
       SA.PX.init();
-      SA.S.load({ preview: previewOnly, backfill: !previewOnly });
+      SA.S.load({ preview: previewOnly });
     }
     // 巨炮试听页只运行固定种子的独立序战片段，不补发物品、不结算战役。
     if (audition) {
       SA.queenPreview = SA.BattleView.queenAudition();
       return;
     }
-    // 在标题与院子停留期间提前准备默认路线；列表展示不再猜测上一次出征的路线。
-    queueMicrotask(() => { const id = Object.keys(SA.ROUTES || {})[0]; if (id) SA.Route?.preload(id); });
     document.querySelector('#modal').addEventListener('pointerdown', (e) => {
       if (e.target.id === 'modal') SA.UI.closeModal();
     });
@@ -270,10 +268,16 @@ function initializeGame() {
       else SA.CampUI.feelTrial(+trial[1], trial[2]);
       return;
     }
-    if (rigs) { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('rigs'); return; }
-    if (free) { history.replaceState(null, '', location.pathname + location.search); SA.Arena.open('free', true); return; }
-    // 从进化报告页（tools/evolve.html）跳过来：直接打开试驾场，对手来源选"进化报告"
-    if (evolve) { history.replaceState(null, '', location.pathname); SA.Camp.dev.sandbox('evolve'); return; }
+    if (rigs || workbench) {
+      history.replaceState(null, '', location.pathname);
+      SA.CampUI.sandbox(rigs ? 'rigs' : 'workbench');
+      return;
+    }
+    if (free) {
+      history.replaceState(null, '', location.pathname + location.search);
+      SA.Arena.open('free', true);
+      return;
+    }
     // 只有新档进入序战；中途读档按上次已经保存的阶段恢复。
     SA.Story.title(() => {
       // 铁铲号领奖后尚未进过正式赛场，续玩仍从车间开始。打开赛程后不再因库存里有水罐而折返。
@@ -282,7 +286,7 @@ function initializeGame() {
       else if (SA.S.d.opening?.phase === 'build' || firstRefit || SA.Editor.needsWorkshopLesson?.()) SA.nav('garage');
       else SA.Arena.open(SA.UI.raceGoal().mode, false);
     }, preview);
-    // 延后读档时迁移结果也会稍晚才确定，仍按正式读档结果告知原有的备份状态。
+    // 延后读档时，待正式读档完成再告知原有的备份状态。
     function reportRecovery() {
       try {
         if (!sessionStorage.getItem('steam_arena_recovered')) return;

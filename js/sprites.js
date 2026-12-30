@@ -233,7 +233,7 @@ SA.SPR = (() => {
     if (!p) { p = SA.LEGLAB.Pen(cv.width, cv.height); pens.set(k, p); }
     return p.at(1, 0, 0);
   }
-  // ---------- 真双足的机甲外观（机甲套件 v4，用户 2026-10-05 全部通过；docs/biped-plan.md §6）----------
+  // ---------- 真双足的机甲外观（机甲套件 v4，用户 2026-10-05 全部通过；49eb83a:docs/biped-plan.md §6）----------
   // 现有模块装在双足躯干上的特定位置时换成机甲外观，只换画面、数值不变：
   //   甲片在躯干顶角 = 肩甲；竖式锅炉 / 小水罐 / 加压舱在躯干最后一列 = 背负锅炉 / 背水罐 / 喷汽背包。
   // 位置由 renderVehicle 的 mechRoles 判断。画法照 tools/archive/mech-kit-v4.js 原样搬来（加压舱从 1×1 拉成 1×2）；
@@ -2719,12 +2719,14 @@ SA.SPR = (() => {
     for (const k of (style === 'steel' ? [0, TAUT / 3, 2 * TAUT / 3] : [0])) px(rdT(wx + Math.cos(a + k) * (r - 1.6) - 0.5), rdT(wy + Math.sin(a + k) * (r - 1.6) - 0.5), P.iron[4]);
   }
   // T1 博伊德尔铰接脚板轮：每格两只大黄铜辐轮（圆心 x+12 / x+36，跟悬挂 g0 / g1 上下），轮缘挂 9 块铰接铁脚板，转到最下面放平压地；轴梁 + 黄铜车台串起来
+  // 脚板接触半径 13px。缓存按一整圈取整，不让脚板和辐条各转一个速度。
+  const PLATE_WHEEL_PERIOD = Math.round(13 * TAUT);
   function trackT1(x, y, L, Rr, ph, th, g0, g1) {
     const xa = x + (L ? 0 : 2), xb = x + (Rr ? C : C - 2);
     tPlate(xa, y + 12, xb - xa, 4, BRASST); R(xa, y + 16, xb - xa, 2, P.iron[0]); R(xa, y + 16, xb - xa, 1, P.iron[3]);
     for (let k = xa + 2; k < xb - 2; k++) if (((k - x) % 8 + 8) % 8 === 4) tBolt(k, y + 13);
     [12, 36].forEach((lx, i) => {
-      const cx = x + lx, r = 12, cy = y + 33 + (i ? g1 : g0), wa = ph / 24 * TAUT / 9 + lx * 0.04;
+      const cx = x + lx, r = 12, cy = y + 33 + (i ? g1 : g0), wa = ph / PLATE_WHEEL_PERIOD * TAUT + lx * 0.04;
       R(cx - 1, y + 18, 3, cy - y - 18, P.iron[0]); R(cx, y + 18, 1, cy - y - 18, P.iron[3]);   // 吊杆（悬挂伸缩时跟着变长）
       if (!th) for (let k = 0; k < 9; k++) {
         const a = wa + k * TAUT / 9 + Math.PI / 2, rr = r + 1;
@@ -2733,7 +2735,7 @@ SA.SPR = (() => {
         px(rdT(cx + Math.cos(a + 0.36) * (rr + 0.3)), rdT(cy + Math.sin(a + 0.36) * (rr + 0.3)), P.brass[3]);
       }
       disc(cx, cy, r - 1.2, BRASST[0]); disc(cx, cy, r - 2.2, BRASST[2]); disc(cx - 0.5, cy - 0.5, r - 3, BRASST[3]); disc(cx, cy, r - 4, BRASST[1]);
-      for (let k = 0; k < 8; k++) { const a = wa * 3 + k * TAUT / 8; line(rdT(cx), rdT(cy), rdT(cx + Math.cos(a) * (r - 4)), rdT(cy + Math.sin(a) * (r - 4)), 1, BRASST[3]); }
+      for (let k = 0; k < 8; k++) { const a = wa + lx * 0.08 + k * TAUT / 8; line(rdT(cx), rdT(cy), rdT(cx + Math.cos(a) * (r - 4)), rdT(cy + Math.sin(a) * (r - 4)), 1, BRASST[3]); }
       disc(cx, cy, 2.4, P.iron[0]); disc(cx, cy, 1.6, P.brass[2]); px(rdT(cx - 1), rdT(cy - 1), P.brass[3]);
     });
     if (th) {   // 脚板掉在地上摊成一排
@@ -2779,9 +2781,11 @@ SA.SPR = (() => {
         else if (sp < 2 * fl + Math.PI * rb) { X = cxR - (sp - fl - Math.PI * rb); Y = cy + rb + off(rdT(X)); a = Math.PI; bot = true; }
         else { const t = Math.PI / 2 + (sp - 2 * fl - Math.PI * rb) / rb; X = cxL + rb * Math.cos(t); Y = cy + rb * Math.sin(t); a = t + Math.PI / 2; }
         tSeg(X, Y, a + Math.PI / 2, 4.2, 3, P.iron[0]);
-        tSeg(X, Y, a + Math.PI / 2, 3.2, 2, i % 2 ? P.iron[2] : P.iron[3]);
-        if (i % 3 === 0) tSeg(X, Y, a + Math.PI / 2, 4.2, 1, P.iron[4]);
-        if (bot && i % 2) px(rdT(X), rdT(Y + 2), P.iron[0]);
+        // 板条走满一节后，抓地条、铆钉和交替材色继续跟着同一块板走。
+        const linkIndex = i - Math.floor(ph / 4);
+        tSeg(X, Y, a + Math.PI / 2, 3.2, 2, linkIndex % 2 ? P.iron[2] : P.iron[3]);
+        if (linkIndex % 3 === 0) tSeg(X, Y, a + Math.PI / 2, 4.2, 1, P.iron[4]);
+        if (bot && linkIndex % 2) px(rdT(X), rdT(Y + 2), P.iron[0]);
       }
     } else trackGround(2, x, y, L, Rr, sn);
     // 下梁：驱动轮轴到诱导轮轴，两头压在大轮后面
@@ -3822,7 +3826,7 @@ SA.SPR = (() => {
       case 'cannon_giant': q.k = SA.Dyn.quant(o.recoil, 8); q.a = angQ(o.a, 75); break;   // 没有仰角（车间、图标）时按静止 75° 画
       case 'mg': case 'mg2': case 'mg_s': case 'mg_heavy': q.k = SA.Dyn.quant(o.recoil, 8); q.f = SA.Dyn.frame(o.feed, 12); q.a = angQ(o.a, 0); break;
       case 'track':
-        q.ph = o.thrown ? 0 : SA.Dyn.frame(o.phase, 24);
+        q.ph = o.thrown ? 0 : SA.Dyn.frame(o.phase, stage === 1 ? PLATE_WHEEL_PERIOD : 24);
         if (o.distant) q.ph -= q.ph % 2;
         q.connL = !!o.connL; q.connR = !!o.connR; q.top = !!o.top; q.th = !!o.thrown; q.sn = !!o.snap;
         if (o.look) q.lk = o.look;
@@ -4142,10 +4146,69 @@ SA.SPR = (() => {
     c2d.fillText(label, x + w / 2, y + h / 2);
     c2d.restore();
   }
+  // 二进制贴图来自本次会话已解码的位图。可选的像素行按涂装分别缓存，
+  // 同一张像素图可以被多块甲板配成不同颜色，不写官方精灵键或访问外部网址。
+  const paintImages = new WeakMap();
+  function drawPaint(context, paint, x, y, footprint, seconds) {
+    if (!paint.rows) {
+      const width = footprint.w * S;
+      const height = footprint.h * S;
+      const frame = Math.floor((seconds || 0) * (paint.texture.fps || 12));
+      paint.media?.draw(context, paint.texture.id, x + width / 2, y + height / 2, { width, height, frame });
+      return;
+    }
+    let image = paintImages.get(paint);
+    if (!image) {
+      image = document.createElement('canvas');
+      image.width = paint.rows[0].length;
+      image.height = paint.rows.length;
+      const pixels = image.getContext('2d');
+      paint.rows.forEach((row, line) => {
+        for (let column = 0; column < row.length; column++) {
+          if (row[column] === '.') continue;
+          pixels.fillStyle = paint.colors[parseInt(row[column], 16)];
+          pixels.fillRect(column, line, 1, 1);
+        }
+      });
+      paintImages.set(paint, image);
+    }
+    context.save();
+    context.imageSmoothingEnabled = false;
+    context.globalCompositeOperation = 'source-atop';
+    context.drawImage(image, x, y, footprint.w * S, footprint.h * S);
+    context.restore();
+  }
+
+  // 工坊实物可以改变模板占格。图像围绕锚点变换，原生画笔、损坏层和侧挂阴影仍各画一次。
+  function sizeTransform(context, x, y, scale) {
+    context.translate(x, y);
+    context.scale(scale.widthScale, scale.heightScale);
+    context.translate(-x, -y);
+  }
+  function moduleSize(cell, options) {
+    if (!SA.PartVariants.has(cell)) return options;
+    const template = SA.fp(cell.id);
+    const actual = SA.fp(cell);
+    options.paint = cell.hp > 0 && SA.PartVariants.view(cell)?.paint;
+    if (template.w === actual.w && template.h === actual.h) return options;
+    const widthScale = actual.w / template.w;
+    const heightScale = actual.h / template.h;
+    options.scale = { widthScale, heightScale };
+    if (Number.isFinite(options.a)) {
+      const radians = options.a * Math.PI / 180;
+      options.a = Math.atan2(Math.sin(radians) / heightScale, Math.cos(radians) / widthScale) * 180 / Math.PI;
+    }
+    return options;
+  }
+
   // 有自己画的模块按原生大小贴；借用大模块精灵的小模块（1×1、1×2）暂时缩小画，以后再重画
   function drawModule(c2d, id, x, y, o = {}) {
     const f = SA.fp(id);
     const mirror = SA.isGun(id) && o.facing === -1;
+    if (o.scale) {
+      c2d.save();
+      sizeTransform(c2d, x, y, o.scale);
+    }
     if (mirror) { c2d.save(); c2d.translate(2 * x + f.w * S, 0); c2d.scale(-1, 1); }
     if (SA.MODULES[id].placeholder) placeholderModule(c2d, id, x, y, o);
     else {
@@ -4153,12 +4216,14 @@ SA.SPR = (() => {
       if (!SA.MODULES[id].art || (f.w === 2 && f.h === 2)) c2d.drawImage(img, x - img.ox, y - img.oy);
       else c2d.drawImage(img, img.ox, img.oy, C, C, x, y, f.w * S, f.h * S);
     }
+    if (o.paint) drawPaint(c2d, o.paint, x, y, f, o.t);
     if (mirror) c2d.restore();
+    if (o.scale) c2d.restore();
     ctx = c2d;
   }
   // 按 48px 设计的叠加层（裂纹、残骸）缩放到模块的实际大小
-  function scaled(g, x, y, id, fn) {
-    const f = SA.fp(id);
+  function scaled(g, x, y, cell, fn) {
+    const f = SA.fp(cell);
     if (f.w === 2 && f.h === 2) { fn(x, y); return; }
     g.save(); g.translate(x, y); g.scale(f.w / 2, f.h / 2); fn(0, 0); g.restore(); ctx = g;
   }
@@ -4240,7 +4305,7 @@ SA.SPR = (() => {
     const sideOcc = Array.from({ length: rows }, () => new Uint8Array(cols));
     eachCell(veh.side, (cell, r, c) => {
       if (cell.hp <= 0 || (onLeg && onLeg.has(cell))) return;
-      const f = SA.fp(cell.id);
+      const f = SA.fp(cell);
       for (let rr = r; rr < Math.min(rows, r + f.h); rr++)
         for (let cc = c; cc < Math.min(cols, c + f.w); cc++) sideOcc[rr][cc] = 1;
     });
@@ -4438,16 +4503,28 @@ SA.SPR = (() => {
     const amp = base.some(x => x && x.id === 'track') ? 0 : Math.max(0, ...base.map(x => (x && x.hp > 0 && BOB[x.id]) || 0));
     const dyn = o.dyn || null;   // SA.Dyn.animator：战斗里提供行驶相位、后坐、供弹；改装台 / 预览不传就是静止
     const phase = dyn ? dyn.phase : (o.phase || 0);
-    // 整件四足：dyn.phase 是步态角（战斗里按走过的距离 ÷ (4 × 步幅) 推进一圈），步幅跟着车速变；机身起伏按 quadBob
+    // 战斗给出稳定的步幅和脚尖采样；独立美术工具可以单独预览不同速度的步幅。
     const hasQuad = base.some(x => x && x.id === 'quad' && x.hp > 0), bipC = base.findIndex(x => x && x.id === 'biped'), hasBiped = bipC >= 0 && base[bipC].hp > 0;
     // 序战履带不使用步幅，腿式画法尚在下载时也能直接绘制。毁损底盘仍沿用原有步幅。
-    const stride = hasQuad ? SA.LEGLAB.quadStride(o.speed || 0) : SA.LEGLAB?.strideFor(o.speed || 0) ?? 0;
+    let stride = o.stride;
+    if (stride == null) {
+      if (hasQuad) stride = SA.LEGLAB.quadStride(o.speed || 0);
+      else stride = SA.LEGLAB?.strideFor(o.speed || 0) ?? 0;
+    }
     const gaitA = Math.round(phase / (Math.PI * 2 / 12)) * (Math.PI * 2 / 12);
     const runK = hasBiped && o.moving ? Math.round(SA.LEGLAB.bipedRun(o.speed || 0) * 4) / 4 : 0;   // 真双足：车速快了从走过渡到跑（4 档）
     // 逐脚支撑已经移动整个车架；旧场按步态下沉，新场的炮口和髋不再额外偏离规则坐标。
-    const bd = o.gnd?.planted ? 0 : hasQuad ? SA.LEGLAB.quadBob({ mv: !!o.moving, a: gaitA, stride: Math.round(stride / 4) * 4 })
-      : hasBiped ? SA.LEGLAB.bipedBob({ mv: !!o.moving, a: gaitA, stride: Math.round(stride / 2) * 2, run: runK })
-      : amp - Math.round(Math.abs(Math.sin((o.moving ? gfOf(phase) : 0) / 12 * Math.PI * 2)) * amp);
+    let bd = 0;
+    if (hasQuad && !o.gnd?.planted) {
+      const scale = o.liftScale ?? (o.moving ? 1 : 0);
+      const pose = { mv: scale > 0, a: gaitA, stride: Math.round(stride / 4) * 4 };
+      bd = Math.round(scale * SA.LEGLAB.quadBob(pose));
+    } else if (hasBiped) {
+      bd = SA.LEGLAB.bipedBob({ mv: !!o.moving, a: gaitA, stride: Math.round(stride / 2) * 2, run: runK });
+    } else if (!hasQuad) {
+      const angle = (o.moving ? gfOf(phase) : 0) / 12 * Math.PI * 2;
+      bd = amp - Math.round(Math.abs(Math.sin(angle)) * amp);
+    }
     const isChassis = (id) => SA.MODULES[id].layer === 'chassis';
     const dy = (id, r) => (isChassis(id) ? 0 : bd);   // 底盘自己处理下沉，其余整体随之起伏
     // 双足的腰挂位（胯层左右各一大格）上有没有模块：有就让胯伸出法兰板压住
@@ -4465,7 +4542,7 @@ SA.SPR = (() => {
       const torso = (r, c) => r >= 0 && r < CH && c >= 0 && c < K.COLS && O[r][c] && !SA.isRam(O[r][c].cell.id) && !isChassis(O[r][c].cell.id);
       eachCell(veh.body, (cell, r, c) => {
         if (r >= CH || cell.hp <= 0) return;
-        const f = SA.fp(cell.id);
+        const f = SA.fp(cell);
         if (MECH_OF[cell.id]) {
           // 只检查模块覆盖的行，直接循环避免每个双足模块每帧分配行号数组。
           let behind = false, front = false;
@@ -4483,7 +4560,7 @@ SA.SPR = (() => {
     }
     const modOpts = (cell, r, c) => {
           const m = SA.MODULES[cell.id];
-          const row = veh.body[r], w = SA.fp(cell.id).w;
+          const row = veh.body[r], w = SA.fp(cell).w;
           const same = (k) => k >= 0 && k < K.COLS && row[k] && row[k].id === cell.id;
           // 正上方紧贴着（非撞击件的）模块：底盘据此画出承托
           let above = null;
@@ -4556,14 +4633,14 @@ SA.SPR = (() => {
       eachCell(veh.body, (cell, r, c) => {
         if (order(cell) !== pass || !O[r][c]) return;
         const x = cx(c), y = cy(r) + dy(cell.id, r);
-        const mo = { ...modOpts(cell, r, c), part: 'near' };
-        const f = SA.fp(cell.id);
+        const mo = moduleSize(cell, { ...modOpts(cell, r, c), part: 'near' });
+        const f = SA.fp(cell);
         if (cell.hp <= 0) {
           ctx = g;
-          if (cell.id === 'track') { drawModule(g, cell.id, x, y, mo); scaled(g, x, y, cell.id, (xx, yy) => damage(xx, yy, 0, r * 8 + c)); }
+          if (cell.id === 'track') { drawModule(g, cell.id, x, y, mo); scaled(g, x, y, cell, (xx, yy) => damage(xx, yy, 0, r * 8 + c)); }
           else if (cell.id === 'quad' || cell.id === 'biped') dead(() => drawModule(g, cell.id, x, y, mo));
-          else if (isChassis(cell.id) || SA.isRam(cell.id)) { dead(() => drawModule(g, cell.id, x, y, mo)); scaled(g, x, y, cell.id, (xx, yy) => damage(xx, yy, 0, r * 8 + c)); }
-          else scaled(g, x, y, cell.id, wreck);
+          else if (isChassis(cell.id) || SA.isRam(cell.id)) { dead(() => drawModule(g, cell.id, x, y, mo)); scaled(g, x, y, cell, (xx, yy) => damage(xx, yy, 0, r * 8 + c)); }
+          else scaled(g, x, y, cell, wreck);
           return;
         }
         // 前铲受坡面挤压时，连同铲臂和裂纹绕安装面中点上抬，角度由接地求解给出。
@@ -4598,30 +4675,34 @@ SA.SPR = (() => {
         }
         if (cell.id === 'boiler_l') bigStoker(g, x, y, mo, o.crewOffset);
         weaponFx(g, cell.id, x, y, mo);
-        if (cell.id !== 'quad' && cell.id !== 'biped') scaled(g, x, y, cell.id, (xx, yy) => damage(xx, yy, cell.hp / (cell.max || SA.mod(cell).hp), r * 8 + c));   // 四足的格子大半是腿间空地，裂纹会画在空中
+        if (cell.id !== 'quad' && cell.id !== 'biped') scaled(g, x, y, cell, (xx, yy) => damage(xx, yy, cell.hp / (cell.max || SA.mod(cell).hp), r * 8 + c));   // 四足的格子大半是腿间空地，裂纹会画在空中
         if (hinged) g.restore();
       });
     }
     if (o.sponsorLevel > 0) drawSponsorPaint(g, veh, O, cx, cy, bd, o.sponsorLevel, onLeg, mechRoles);
     if (o.dimBody) { g.fillStyle = 'rgba(7,8,12,0.55)'; g.fillRect(0, 0, cv.width, cv.height); }
-    if (o.dimCell) { const dc = veh.body[o.dimCell.r][o.dimCell.c], f = dc ? SA.fp(dc.id) : { w: 2, h: 2 }; g.fillStyle = 'rgba(7,8,12,0.55)'; g.fillRect(cx(o.dimCell.c), cy(o.dimCell.r) + bd, f.w * S, f.h * S); }
+    if (o.dimCell) { const dc = veh.body[o.dimCell.r][o.dimCell.c], f = dc ? SA.fp(dc) : { w: 2, h: 2 }; g.fillStyle = 'rgba(7,8,12,0.55)'; g.fillRect(cx(o.dimCell.c), cy(o.dimCell.r) + bd, f.w * S, f.h * S); }
 
     // 侧挂层：硬阴影 + 本体，明确“在另一个平面”
     eachCell(veh.side, (cell, r, c) => {
       if (cell.hp <= 0 || onLeg.has(cell)) return;
-      const mo = modOpts(cell, r, c), img = modSprite(cell.id, mo), f = SA.fp(cell.id);
+      const mo = moduleSize(cell, modOpts(cell, r, c));
+      const img = modSprite(cell.id, mo);
+      const f = SA.fp(cell.id);
       g.save();
+      if (mo.scale) sizeTransform(g, cx(c), cy(r) + bd, mo.scale);
       if (SA.isGun(cell.id) && mo.facing === -1) { g.translate(2 * cx(c) + f.w * S, 0); g.scale(-1, 1); }
       g.globalAlpha = o.dimSide ? 0.35 : 1;
       g.filter = 'brightness(0) opacity(0.55)';
       g.drawImage(img, cx(c) + 3 - img.ox, cy(r) + 3 + bd - img.oy);
       g.filter = 'none';
       g.drawImage(img, cx(c) - img.ox, cy(r) + bd - img.oy);
+      if (mo.paint) drawPaint(g, mo.paint, cx(c), cy(r) + bd, f, t);
       g.restore();
       ctx = g;
-      scaled(g, cx(c), cy(r) + bd, cell.id, (xx, yy) => damage(xx, yy, cell.hp / (cell.max || SA.mod(cell).hp), r * 8 + c + 3));
+      scaled(g, cx(c), cy(r) + bd, cell, (xx, yy) => damage(xx, yy, cell.hp / (cell.max || SA.mod(cell).hp), r * 8 + c + 3));
     });
-    // 真双足跑起来躯干前倾（docs/true-biped.md §3.5「姿态靠整行错位」）：胯以上整体往车头错开，每高一大格多 1px（跑满），
+    // 真双足跑起来躯干前倾（49eb83a:docs/true-biped.md §3.5「姿态靠整行错位」）：胯以上整体往车头错开，每高一大格多 1px（跑满），
     // 画完再整块挪，模块、车体框、切角、驾驶员一起动，不会对不上
     if (hasBiped && runK > 0) {
       const top = CH * S + bd, tmp = farLayer(cv), tg = tmp.getContext('2d');

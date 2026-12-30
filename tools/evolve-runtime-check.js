@@ -2,12 +2,47 @@
 'use strict';
 const assert = require('assert');
 const vm = require('vm');
+const { loadGame } = require('./game-runtime');
 const evolve = require('./evolve');
+const { budgetShortfall, incompatibleSpec, stageSources } = require('./evolve-coverage');
+
+/** 预算等于下界时仍须走随机生成。预览预算可由工作台调整，回归用副本验证临界值。 */
+function checkPressureBudgets(SA) {
+  const stages = stageSources(SA);
+  for (const row of stages) {
+    assert.strictEqual(row.randomSpec, row.shortfall || row.incompatible ? null : row.spec);
+    if (!row.spec) { assert.strictEqual(row.shortfall, null); assert.strictEqual(row.incompatible, null); continue; }
+    const floor = budgetShortfall(SA, { ...row.spec, budget: 0 });
+    assert(floor, '必需件应能从当前允许的材料和模块中计价');
+    assert.strictEqual(floor.minimum, floor.parts.reduce((sum, part) => sum + SA.cellValue(part), 0));
+    assert.strictEqual(budgetShortfall(SA, { ...row.spec, budget: floor.minimum }), null);
+    assert.strictEqual(!!row.shortfall, row.spec.budget < floor.minimum);
+    if (row.shortfall) assert.strictEqual(row.shortfall.deficit, floor.minimum - row.spec.budget);
+  }
+  // 多块窄甲不能拼成一个挂点。开放一件完整重甲后，必须恢复原规格的随机生成资格。
+  const side = stages.find(row => row.spec?.requiredModules.includes('slope_armor'));
+  assert.deepStrictEqual(side.incompatible.missingHosts, [{ id: 'slope_armor', hosts: ['armor_heavy'] }]);
+  assert.strictEqual(incompatibleSpec(SA, { ...side.spec, availableMods: [...side.spec.availableMods, 'armor_heavy'] }), null);
+  // 装弹机要配轻武器。侧炮即使有足够预算，仍不能装在两块并排的窄甲上。
+  const gun = stages.find(row => row.spec?.requiredModules.includes('side_cannon'));
+  assert.deepStrictEqual(gun.incompatible.missingHosts, [{ id: 'side_cannon', hosts: ['armor_heavy'] }]);
+  assert.strictEqual(incompatibleSpec(SA, { ...gun.spec, availableMods: ['armor_heavy', 'cannon_m', 'mg_s'] }), null);
+  assert.strictEqual(incompatibleSpec(SA, { ...gun.spec, availableMods: ['armor_heavy', 'cannon_m'] }).missingHosts[0].id, 'autoloader');
+  // 首关奖励小炮不能替换成便宜的机枪。中炮不能承载装弹机，第二组还要计入轻武器。
+  for (const [chapter, stage, ids] of [[0, 0, ['cannon_s', 'track', 'helmet', 'boiler_s']],
+    [1, 3, ['cannon_m', 'armor', 'autoloader', 'side_cannon', 'track', 'helmet', 'boiler_s', 'mg_s']]]) {
+    const spec = evolve.stageSpec(SA, chapter, stage);
+    const floor = budgetShortfall(SA, { ...spec, budget: 0 });
+    assert.deepStrictEqual(floor.parts.map(part => part.id).sort(), ids.sort());
+  }
+}
+
 
 /** 用四台锦标赛车覆盖全部章节和地形，比较伤害、事件和模块效果在内的完整战斗摘要。 */
 function run(full = false) {
-  const old = evolve.loadGame({ contextify: true }), current = evolve.loadGame();
+  const old = loadGame({ contextify: true }), current = loadGame();
   const oldSA = old.SA, SA = current.SA;
+  checkPressureBudgets(SA);
   assert.notStrictEqual(SA, oldSA, '不同运行环境不能共享游戏状态');
   assert(vm.runInContext('window === globalThis && SA === window.SA', current.context), '浏览器全局别名不一致');
   assert.strictEqual(evolve.ruleFingerprint(SA), evolve.ruleFingerprint(oldSA), '运行环境不能修改规则指纹');
@@ -18,7 +53,7 @@ function run(full = false) {
   for (let chapter = 0; chapter < SA.CAMPAIGN.length; chapter++) {
     for (let stage = 0; stage < SA.CAMPAIGN[chapter].stages.length; stage++) {
       if (SA.CAMPAIGN[chapter].stages[stage].unfinished) continue;   // 跳过去先做后面的关时留下的占位空关
-      const a = evolve.stageFor(oldSA, chapter, stage), b = evolve.stageFor(SA, chapter, stage);
+      const a = oldSA.Camp.stage(chapter, stage), b = SA.Camp.stage(chapter, stage);
       assert.strictEqual(JSON.stringify(oldSA.V.stats(a.vehicle)), JSON.stringify(SA.V.stats(b.vehicle)), '车辆统计发生变化');
       vehicleChecks++;
       const players = full ? cars : [cars[(chapter + stage) % cars.length]];

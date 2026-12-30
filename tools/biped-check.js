@@ -8,7 +8,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const evolve = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 提取原有稳定结算字段，排除不影响战斗的新统计接口。 */
 function outcome(result) {
@@ -18,7 +18,7 @@ function outcome(result) {
 
 /** 只在对照环境摘掉双足挂件加成和逐帧姿态处理，保留两边相同的现行火炮、地形和结算规则。 */
 function trackedControl() {
-  const { SA, context } = evolve.loadGame();
+  const { SA, context } = loadGame();
   for (const [file, pattern, replacement] of [
     ['vehicle', /  function bipedParts\(v\) \{[\s\S]*?\n  \}/, '  function bipedParts() { return { kind: null, speedBoost: 1 }; }'],
     ['battle', '    updateBiped(s, dt);', ''],
@@ -37,8 +37,8 @@ function trackedControl() {
 function campaignRegression(source) {
   const fixture = require('./biped-baseline-fixtures.json');
   const old = source === '--historical' ? null : source
-    ? require(path.resolve(source, 'tools/evolve.js')).loadGame().SA : trackedControl();
-  const current = evolve.loadGame().SA;
+    ? require(path.resolve(source, 'tools/game-runtime.js')).loadGame().SA : trackedControl();
+  const current = loadGame().SA;
   // 此专项只隔离双足机制对旧履带战果的影响，不评估全局速度调参。
   // 在本函数独立 VM 中锁旧基础速度并同步已生成的材料缓存；正式 track=96 由 route-check 验证。
   for (const game of [current, old].filter(Boolean)) {

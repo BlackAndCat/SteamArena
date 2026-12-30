@@ -1,19 +1,18 @@
 /**
  * 直接 f32 WebGPU 热预测与当前游戏热循环的硬件差分诊断。
- * 用法：node tools/evolve-gpu-heat-f32-check.js；整次运行有 30 秒看门狗。
+ * 用法：node tools/evolve-gpu-heat-f32-check.js [--static] [--output=报告路径]，默认只打印摘要。
  * 步数不一致逐项报告，不以容差掩盖；f32 结果不属于认证结果。
  */
 'use strict';
 
-const evolve = require('./evolve');
-const { createGpuHeatRuntime, currentHeatRuleSHA256 } = require('./evolve-gpu-heat');
+const { loadGame } = require('./game-runtime');
+const { createGpuHeatRuntime, resolveCertifiedHeat, currentHeatRuleSHA256, SUPPORTED_HEAT_RULE_SHA256 } = require('./evolve-gpu-heat');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const staticOnly = process.argv.includes('--static');
-const output = process.argv.find(arg => arg.startsWith('--output='))?.slice(9)
-  || 'Z:\\AI\\CodexTemp\\evolve-gpu-hybrid-heat-20261004.json';
+const output = process.argv.find(arg => arg.startsWith('--output='))?.slice(9);
 
 const watchdog = setTimeout(() => {
   console.error('f32 热核差分测试超过 30 秒');
@@ -112,22 +111,45 @@ function packingRegression(input) {
 }
 
 function saveReport(report) {
-  fs.writeFileSync(output, JSON.stringify(report, null, 2) + '\n', 'utf8');
+  if (output) fs.writeFileSync(output, JSON.stringify(report, null, 2) + '\n', 'utf8');
   console.log(JSON.stringify({ status: report.status, mode: report.mode, count: report.count,
-    exact: report.exact, mismatches: report.mismatches?.length, fallback: report.fallback?.length, output }));
+    exact: report.exact, mismatches: report.mismatches?.length, fallback: report.fallback?.length,
+    certified: report.verified?.certified, cpuFallbacks: report.verified?.cpuFallbacks,
+    finalExact: report.verified?.exact, output }));
+}
+
+/** 用认证核重新判断同一批输入。保留原 f32 偏差，逐项核对认证或 CPU 重算的最终步数。 */
+async function checkCertified(SA, rows, cpu) {
+  const runtime = await createGpuHeatRuntime();
+  try {
+    if (!runtime.available) throw new Error(`硬件 GPU 不可用：${runtime.reason}`);
+    const inputs = rows.map(row => row.input);
+    const result = await runtime.predict(inputs);
+    const resolved = resolveCertifiedHeat(inputs, result, input => cpuSteps(SA, input));
+    const certified = resolved.filter(row => row.source === 'gpu').length;
+    assert.ok(certified > 0 && certified === result.telemetry.certified, '认证批次缺少有效证明');
+    for (let i = 0; i < rows.length; i++)
+      assert.equal(resolved[i].steps, cpu[i].steps, `认证或回退结果不符：${rows[i].label}`);
+    return { certified, cpuFallbacks: rows.length - certified, exact: rows.length,
+      steps: resolved.map(row => row.steps), sources: resolved.map(row => row.source) };
+  } finally { await runtime.close(); }
 }
 
 async function main() {
-  const { SA } = evolve.loadGame();
+  assert.equal(currentHeatRuleSHA256(), SUPPORTED_HEAT_RULE_SHA256, '现行热量规则与 GPU 核的支持指纹不一致');
+  const { SA } = loadGame();
   const rows = fixtures(SA);
-  const packing = packingRegression(rows[0].input);
+  const normal = rows.find(row => row.label === '正常积热').input;
+  const packing = packingRegression(normal);
   const cpu = rows.map(row => ({ label: row.label, ...cpuForecast(SA, row.input) }));
-  assert.ok(cpu[1].water < rows[1].input.water, '真实 oracle 必须覆盖耗水');
-  assert.equal(cpu[2].time, 'Infinity', '稳定夹具必须完整走完 600 步');
-  assert.equal(cpu[4].time, 'Infinity', '容量 0.5 的夹具必须按真实被动散热完整运行');
-  const invalid = [-1, Infinity, NaN].map(water => ({ ...rows[0].input, water }));
+  // 夹具顺序可变，按场景名称核对 CPU 参考值。
+  const depleted = rows.find(row => row.label === '水量耗尽').input;
+  assert.ok(cpu.find(row => row.label === '水量耗尽').water < depleted.water, '真实热循环必须覆盖耗水');
+  assert.equal(cpu.find(row => row.label === '持续稳定').time, 'Infinity', '稳定夹具必须完整走完 600 步');
+  assert.equal(cpu.find(row => row.label === '小于 1 的热容量').time, 'Infinity', '容量 0.5 的夹具必须按真实被动散热完整运行');
+  const invalid = [-1, Infinity, NaN].map(water => ({ ...normal, water }));
   const wrongRule = await createGpuHeatRuntime({ precision: 'f32', expectedRuleVersion: 'wrong' });
-  const guard = await wrongRule.predict([rows[0].input]);
+  const guard = await wrongRule.predict([normal]);
   if (wrongRule.available || guard.steps[0] !== -1) throw new Error('规则指纹不符时未回退');
   await wrongRule.close();
   if (staticOnly) {
@@ -136,6 +158,7 @@ async function main() {
     return;
   }
 
+  const verified = await checkCertified(SA, rows, cpu);
   const runtime = await createGpuHeatRuntime({ precision: 'f32' });
   try {
     if (!runtime.available) throw new Error(`硬件 GPU 不可用：${runtime.reason}`);
@@ -153,15 +176,15 @@ async function main() {
       throw new Error('f32 遥测错误地声明为认证结果');
     const mismatches = [], fallback = [];
     for (let i = 0; i < rows.length; i++) {
-      if (steps[i] === -1) fallback.push(rows[i].label);
-      else {
-        if (steps[i] !== cpu[i].steps) mismatches.push({ label: rows[i].label, gpu: steps[i],
-          cpu: cpu[i], input: rows[i].input });
-      }
+      const { label, input } = rows[i];
+      const gpu = steps[i];
+      if (gpu === -1) fallback.push(label);
+      else if (gpu !== cpu[i].steps) mismatches.push({ label, gpu, cpu: cpu[i], input });
     }
+    assert.ok(fallback.length < rows.length, '近似核未返回任何可比较的步数');
     saveReport({ status: 'ok', mode: 'hardware-f32', rule: currentHeatRuleSHA256(), count: rows.length,
       exact: rows.length - fallback.length - mismatches.length,
-      packing, cpu, gpuSteps: steps, mismatches, fallback, invalid: invalidResult.telemetry,
+      packing, cpu, verified, gpuSteps: steps, mismatches, fallback, invalid: invalidResult.telemetry,
       batches: [first.telemetry, second.telemetry].map(({ reasonCodes, ...rest }) => rest) });
   } finally { await runtime.close(); }
 }

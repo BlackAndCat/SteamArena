@@ -44,12 +44,13 @@ function boot(storage, unavailable = false) {
   localStorage: { getItem(name) { if (unavailable) throw new Error('禁止存储'); return storage[name] || null; },
     setItem(name, value) { if (unavailable) throw new Error('禁止存储'); storage[name] = value; } },
   window: { addEventListener() {} }, performance: { now: () => 0 }, setTimeout: () => { throw new Error('不应异步运行战斗'); } };
+  context.SA.Platform = require('../js/platform')(context);
   vm.runInNewContext(source, context);
   return { nodes, context };
 }
 // 数值页仅读取当前挑战档的实装层和侧挂层，保留旧档作隔离对照。
 const savedCar = JSON.stringify({ vehicle: { name: '存档车', body: [[{ id: 'plate' }]], side: [[null]] } });
-const storage = { steam_arena_save_v3: savedCar, steam_arena_save_v2: JSON.stringify({ vehicle: { name: '旧档车' } }), blueprint: '保留' };
+const storage = { steam_arena_save_v4: savedCar, steam_arena_save_v2: JSON.stringify({ vehicle: { name: '旧档车' } }), blueprint: '保留' };
 let page = boot(storage);
 assert.ok(page.nodes.out.textContent.includes('模块性价比'));
 page.nodes.games.value = '100'; page.nodes.aim.value = '0.65'; page.nodes.ter.value = 'hills';
@@ -77,5 +78,5 @@ assert.equal(page.nodes.games.value, '50'); assert.equal(page.nodes.aim.value, '
 assert.ok(!page.nodes.out.textContent.includes('执行注入'));
 storage[key] = '{损坏'; assert.doesNotThrow(() => boot(storage)); assert.doesNotThrow(() => boot(storage, true));
 assert.equal(storage.blueprint, '保留'); assert.equal(JSON.parse(storage.steam_arena_save_v2).vehicle.name, '旧档车');
-assert.equal(storage.steam_arena_save_v3, savedCar);
+assert.equal(storage.steam_arena_save_v4, savedCar);
 console.log('自测记忆通过：设置与完成结果恢复、不重跑、合法性校验、注入拒绝、损坏/禁用存储降级、游戏存档不变。');

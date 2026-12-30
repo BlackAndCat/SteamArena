@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 收集战斗向画面层提供的正式接口，不增加测试专用生产出口。 */
 function runtime() {

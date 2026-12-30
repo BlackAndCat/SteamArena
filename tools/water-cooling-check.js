@@ -1,7 +1,7 @@
 /* 湿冷回归：运行真实共享热循环，核对流量上限、高温效率、库存边界及预测一致性。 */
 'use strict';
 const assert = require('assert');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 const { SA } = loadGame();
 const P = SA.Phys;
 const near = (a, b, eps = 1e-8) => assert(Math.abs(a - b) <= eps, `${a} 与 ${b} 不符`);

@@ -3,15 +3,8 @@ window.SA = window.SA || {};
 SA.STAGE_CARS = SA.Config.get('stage-cars');
 SA.StageCars = (() => {
   const data = SA.STAGE_CARS;
-  // 每关只有一条最终记录；手工作者字段与原始关卡字段已在迁移时合并。
+  // 每个作者坐标只对应一条正式记录。
   const keyOf = (chapter, stage) => `${chapter}:${stage}`;
-  // 历史布局的关卡索引换算是纯规则，候选库在不加载玩家存档的后台页也要使用。
-  function migrateStageIndex(chapter, stage, layout) {
-    const from = layout || 1;
-    if (from < 2 && chapter === 0 && stage === 1) stage = 2;
-    if (from < 3 && chapter >= 3 && chapter <= 5 && stage === 2) stage = 3;
-    return stage;
-  }
   // 前十五台来自作者工作台。后续固定构筑单独登记，工作台以后保存的新车仍然优先。
   const fixed = SA.BOSS_CARS || {};
   const targetKeys = () => [...new Set([...(data.targets || []), ...Object.keys(fixed)])];
@@ -136,7 +129,6 @@ SA.StageCars = (() => {
       if (!ref || ref.stageRef !== key) throw new Error('关卡引用与配置不匹配：' + key);
       SA.CAMPAIGN[chapter].stages[stage] = merge(ref, chapter, stage);
     }
-    SA.PROLOGUE_PLATE_STAGE = { ...SA.CAMPAIGN[0].stages[1] };
   }
   function makeRecord(chapter, stage, base, vehicleValue, meta = {}) {
     const stats = SA.V.stats(vehicleValue);
@@ -150,6 +142,8 @@ SA.StageCars = (() => {
       preserved.rewardUpdatedAt = meta.rewardItems === undefined ? preserved.rewardUpdatedAt || preserved.updatedAt : updatedAt;
     return {
       ...preserved,
+      // 铭牌与关名分别保存。原件只由作者工作台明确保存时写回。
+      vehicleName: String(meta.vehicleName || vehicleValue.name || meta.name || base.name).trim(),
       version: 1, id: keyOf(chapter, stage), cells: cellsOf(vehicleValue), code: SA.V.encode(vehicleValue),
       statMultipliers: statMultipliers(meta.statMultipliers ?? base.statMultipliers),
       style: meta.style ?? base.style ?? 'wander', aim: Number.isFinite(+meta.aim) ? +meta.aim : (base.aim ?? 0.8), terrain: meta.terrain || base.terrain || 'flat', boss: meta.boss === undefined ? !!base.boss : !!meta.boss,
@@ -190,5 +184,5 @@ SA.StageCars = (() => {
     return out;
   }
   applyToCampaign();
-  return { data, keyOf, migrateStageIndex, targetKeys, get, isLocked, merge, applyToCampaign, vehicle, cellsOf, makeRecord, validate, ruleFingerprint, statMultipliers };
+  return { data, keyOf, targetKeys, get, isLocked, merge, applyToCampaign, vehicle, cellsOf, makeRecord, validate, ruleFingerprint, statMultipliers };
 })();

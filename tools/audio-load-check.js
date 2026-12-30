@@ -145,7 +145,7 @@ test('标题手势立即解锁，后到的音效库复用上下文并撤下临�
   let first, created = 0, resumed = 0;
   const { audio, finish } = host(false, true, page => {
     Object.assign(page.SA, { Text: { init() {} }, PX: { init() {} }, S: { load() {} },
-      Camp: { backfill() {} }, Story: { title() {} } });
+      Camp: {}, Story: { title() {} } });
     Object.assign(page, {
       URL, queueMicrotask, location: new URL('https://example.test/'),
       document: { readyState: 'complete', addEventListener() {}, querySelector: () => ({ addEventListener() {} }) },

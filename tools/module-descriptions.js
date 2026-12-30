@@ -29,7 +29,6 @@
     || !!(row.mechField && row.mechField.edited);
   const draftPrefix = 'steam-arena:desc:pending:';
   const pageKey = draftPrefix + crypto.randomUUID() + ':';
-  const legacyKey = 'steam-arena-module-desc-edits-v1';
   let loading = false, loadError = '', revision = 0, savedAt = '';
 
   function autoRuleSummary(item) {
@@ -81,36 +80,32 @@
     } catch { f.noBackup = true; }
   }
 
+  // 未保存的草稿以页面标识隔离。只接收本工具实际写入的行键，不从 URL 导入内容。
   function recover() {
     const drafts = [];
-    function legacy(raw) {
-      try {
-        for (const [id, value] of Object.entries(JSON.parse(raw))) drafts.push({ keyStr: `module:${id}`, fieldKey: 'desc', value });
-      } catch {}
-    }
-    if (location.hash.startsWith('#recover=')) {
-      try { legacy(decodeURIComponent(location.hash.slice(9))); } catch {}
-      history.replaceState(null, '', location.pathname + location.search);
-    }
     try {
-      legacy(localStorage.getItem(legacyKey) || '{}');
       for (const key of Object.keys(localStorage)) {
-        if (key.startsWith(draftPrefix)) {
-          const rest = key.slice(draftPrefix.length);
-          const idx = rest.indexOf(':');
-          let idPart = idx >= 0 ? rest.slice(idx + 1) : rest;
-          let fieldKey = 'desc';
-          if (idPart.endsWith(':mech')) { fieldKey = 'mechDesc'; idPart = idPart.slice(0, -5); }
-          const keyStr = idPart.includes(':') ? idPart : `module:${idPart}`;
-          drafts.push({ keyStr, fieldKey, value: localStorage.getItem(key), storageKey: key });
-        }
+        if (!key.startsWith(draftPrefix)) continue;
+        const rest = key.slice(draftPrefix.length);
+        const separator = rest.indexOf(':');
+        if (separator <= 0) continue;
+        const field = rest.slice(separator + 1);
+        const mechanism = field.endsWith(':mech');
+        const keyStr = mechanism ? field.slice(0, -5) : field;
+        if (!rowsByKey.has(keyStr)) continue;
+        drafts.push({
+          keyStr,
+          fieldKey: mechanism ? 'mechDesc' : 'desc',
+          value: localStorage.getItem(key),
+          storageKey: key,
+        });
       }
-    } catch {}
+    } catch { /* 存储被禁用时，仍可正常打开当前配置。 */ }
     const seen = new Set();
     for (const { keyStr, fieldKey, value, storageKey } of drafts) {
       const row = rowsByKey.get(keyStr);
-      const f = row ? (fieldKey === 'mechDesc' ? row.mechField : row.descField) : null;
-      if (!row || !f || typeof value !== 'string') continue;
+      const f = fieldKey === 'mechDesc' ? row.mechField : row.descField;
+      if (!f || typeof value !== 'string') continue;
       if (value === f.base) {
         if (storageKey) localStorage.removeItem(storageKey);
         continue;

@@ -1,6 +1,6 @@
 // 剧情、开场分镜、对话和过关提示。标题及共享画法见 title.js。
 // 画面都是程序化像素画；台词从 config/text.json 读取。
-// 看过哪些剧情单独记在 localStorage（steam_arena_story_v1），不动存档格式；SA.reset() 时一起清掉。
+// 看过哪些剧情单独记在平台的剧情槽，不动主存档；SA.reset() 时一起清掉。
 window.SA = window.SA || {};
 
 // 正式剧情、角色和教程目标都由统一配置提供；已读进度仍留在玩家本机。
@@ -33,19 +33,19 @@ Object.assign(SA.Story, (() => {
   const { SW, SH, WALL, FLOOR, OUT, sky, circle, track, retry, canEditOpening } = SA.Story.scene;
 
   // ---------- 看过的剧情 ----------
-  const KEY = 'steam_arena_story_v1';
+  const KEY = SA.Platform.keys.story;
   let flags = {};
-  try { flags = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { flags = {}; }
+  try { flags = JSON.parse(SA.Platform.storage.getItem(KEY)) || {}; } catch (e) { flags = {}; }
   const seen = (k) => !!flags[k];
   function mark(k) {
     flags[k] = 1;
     if (SA.S?.previewOnly) return;
-    try { localStorage.setItem(KEY, JSON.stringify(flags)); } catch (e) { /* 隐私模式：只在本页记住 */ }
+    try { SA.Platform.storage.setItem(KEY, JSON.stringify(flags)); } catch (e) { /* 隐私模式：只在本页记住 */ }
   }
   function reset() {
     flags = {}; pipStoryActive = false;
     if (SA.S?.previewOnly) return;
-    try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+    try { SA.Platform.storage.removeItem(KEY); } catch (e) { /* ignore */ }
   }
   // 皮普是否在车上只看当前实际装配；库存中的双人舱不改变院子人物。
   const pipInVehicle = () => !!SA.S?.d?.vehicle && !!SA.V.countIds(SA.S.d.vehicle).cockpit_pair;
@@ -436,7 +436,7 @@ Object.assign(SA.Story, (() => {
 
   // 取消开场漫画：改用极简两句转场，点击或按键立即进入车间从零装车。
   function playOpeningComic(done) {
-    const en = SA.I18N?.lang === 'en';
+    const en = SA.I18n?.locale === 'en';
     const line1 = en ? 'I lost the qualifiers.' : '我输掉了海选赛，';
     const line2 = en ? 'Time to start over.' : '现在又要重新开始了。';
     const card = h('div', { class: 'opening-card' },

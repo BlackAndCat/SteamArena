@@ -100,10 +100,10 @@ function checkRigIdentity() {
   assert(found, '自然轮换未出现初级奇观签');
   const firstTicket = (found.start(), game.opts);
   const original = { name: found.name, rating: found.rating, cells: copy(SA.StageCars.cellsOf(found.v)),
-    style: firstTicket.style, aim: firstTicket.aim, hullLegacy: found.v.hullLegacy, isEnemy: found.v.isEnemy };
+    style: firstTicket.style, aim: firstTicket.aim, unframed: found.v.unframed, isEnemy: found.v.isEnemy };
   assert.equal(original.name, '贴地蛇');
   assert.equal(original.isEnemy, true);
-  assert.equal(original.hullLegacy, false);
+  assert.equal(original.unframed, false);
   assert.equal(original.style, 'kite');
   assert.equal(S.d.battles, 10);
   S.save();
@@ -114,7 +114,7 @@ function checkRigIdentity() {
   assert.equal(restored.rating, original.rating);
   assert.deepEqual(copy(SA.StageCars.cellsOf(restored.v)), original.cells);
   assert.equal(restored.v.isEnemy, true);
-  assert.equal(restored.v.hullLegacy, false);
+  assert.equal(restored.v.unframed, false);
   const ticket = (restored.start(), game.opts);
   assert.equal(ticket.enemyName, original.name);
   assert.equal(ticket.enemyVehicle.isEnemy, true);

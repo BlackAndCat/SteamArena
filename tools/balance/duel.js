@@ -26,7 +26,7 @@ function laboratory(seed = 20261227) {
   S.load();
   assert(S.finishOpeningDuel());
   assert.equal(S.d.money, 0);
-  // 快照只含实验自身的存档。恢复时调用正常读档迁移，重建闭包和车辆引用。
+  // 快照只含实验自身的存档。恢复时调用正式读档校验，重建闭包和车辆引用。
   function save() {
     S.save();
     return { draw, memory: [...memory] };

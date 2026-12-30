@@ -2,6 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const createPlatform = require('../js/platform');
 
 function install(context, root = path.resolve(__dirname, '..')) {
   const dir = path.join(root, 'config');
@@ -33,6 +34,7 @@ function install(context, root = path.resolve(__dirname, '..')) {
     keyForText(rendered) { return renderedKeys.get(String(rendered)) || null; },
   };
   context.SA = context.SA || {};
+  context.SA.Platform = createPlatform(context);
   context.SA.Config = api;
   return api;
 }

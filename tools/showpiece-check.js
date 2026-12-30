@@ -14,13 +14,13 @@ const car = id => V.showpiece(rigs.find(spec => spec.id === id));
 const recoilCar = (id, mt) => V.showpiece({ ...rigs.find(spec => spec.id === id), hullId: 'royal_free_frame', mt });
 
 // 教学结束时还没有镂空框架。完成海选后推进实际冠军游标，直到第 28 场才解锁并发放两件。
-const key = 'steam_arena_save_v3', tutorial = memory.get(key);
+const key = 'steam_arena_save_v4', tutorial = memory.get(key);
 S.d.camp.qualifiers = { wins: SA.RULES.league.qualifiers.length };
 for (const number of [6, 10, 16, 22, 28]) {
   // 章节间若已签发主线突围，先用同一胜场接口销签，再进入下一轮冠军赛。
   const gauntlet = SA.Camp.mainGauntlet();
   if (gauntlet) SA.Camp.winGauntlet(gauntlet.field);
-  SA.Camp.backfill();
+
   assert.equal(SA.Camp.current().challenge.number, number);
   assert.equal(S.invCount('open_frame'), 0);
   assert(!S.buyable('open_frame'));
@@ -28,21 +28,15 @@ for (const number of [6, 10, 16, 22, 28]) {
 }
 assert.equal(S.invCount('open_frame'), 2);
 assert(S.buyable('open_frame'));
-const cleared = JSON.stringify(S.d);
-// 分组和线性旧档分别从同一轮次回填，售出后即使重新读档也不能再领。
-for (const legacy of [false, true]) {
-  memory.set(key, cleared); S.load();
-  if (legacy) delete S.d.camp.rivals;
-  delete S.d.camp.openFrameGranted;
-  S.d.camp.mods = S.d.camp.mods.filter(id => id !== 'open_frame');
-  delete S.d.inv.open_frame;
-  SA.Camp.backfill();
-  assert.equal(S.invCount('open_frame'), 2);
-  assert(S.sellStock('open_frame', 1) && S.sellStock('open_frame', 1));
-  S.save(); S.load(); SA.Camp.backfill();
-  assert.equal(S.invCount('open_frame'), 0);
-  assert(S.buyable('open_frame'));
-}
+// 正式读档后仍有两件。售出后可另购，但不能通过刷新再领。
+assert(S.save());
+S.load();
+assert.equal(S.invCount('open_frame'), 2);
+assert(S.sellStock('open_frame', 1) && S.sellStock('open_frame', 1));
+assert(S.save());
+S.load();
+assert.equal(S.invCount('open_frame'), 0);
+assert(S.buyable('open_frame'));
 memory.set(key, tutorial); S.load();
 
 // 实际车谱没有丢件、重叠、悬空或非法材料。导出再导入后每个锚点与原图相同。

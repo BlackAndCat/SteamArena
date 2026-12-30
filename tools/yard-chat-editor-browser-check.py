@@ -191,7 +191,7 @@ def run():
             evaluate("document.querySelector('#save').click()")
             until("document.querySelector('#notice')?.textContent.includes('已保存。')")
             assert Handler.store['values']['home:tip:tom'] == '等待期间的新句', '第二次保存未写入最新文本'
-            evaluate("localStorage.setItem('steam_arena_save_v3',JSON.stringify({camp:{ch:0,st:0}}))")
+            evaluate("localStorage.setItem('steam_arena_save_v4',JSON.stringify({camp:{ch:0,st:0}}))")
             cdp.call('Page.navigate', {'url': url.split('?')[0]})
             until("document.querySelector('#notice')?.textContent.includes('Ctrl+S')")
             assert evaluate("document.querySelector('#scope').value==='stage:0:0'"), '独立打开未定位当前存档关卡'
@@ -223,7 +223,7 @@ def run():
             until("document.querySelector('#notice')?.textContent.includes('Ctrl+S')")
             assert evaluate("document.querySelector('[data-person=tom]').value") == local_line, '刷新编辑页未读到保存的对话'
             # 定位用的最小存档不含实车，进入游戏前清除本测试写入的这条临时记录。
-            evaluate("localStorage.removeItem('steam_arena_save_v3')")
+            evaluate("localStorage.removeItem('steam_arena_save_v4')")
             for visit in range(2):
                 game_url = f'http://127.0.0.1:{server.server_port}/index.html?visit={visit}'
                 cdp.call('Page.navigate', {'url': game_url})

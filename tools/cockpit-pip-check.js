@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 模拟商店已开、所有模块列入作者白名单且材料已解锁，验证驾驶舱仍不能购买。 */
 function cockpitPurchaseCheck() {

@@ -112,7 +112,7 @@ SA.VictoryFinale = (() => {
 
   function play(done) {
     if (activeCleanup) { activeCleanup(); activeCleanup = null; }
-    const en = SA.I18N?.lang === 'en';
+    const en = SA.I18n?.locale === 'en';
     const d = SA.S?.d || {};
     const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const trophy = buildTrophySprite();

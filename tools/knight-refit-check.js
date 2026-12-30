@@ -1,7 +1,8 @@
 /* 骑士专项改造的数值、逐级费用、库存及战斗副本回归；运行 node tools/knight-refit-check.js。 */
 'use strict';
 const assert = require('assert');
-const { loadGame, createDuelCache } = require('./evolve');
+const { loadGame } = require('./game-runtime');
+const { createDuelCache } = require('./evolve');
 
 function run() {
   const { SA } = loadGame();
@@ -91,9 +92,13 @@ function run() {
   const full = SA.V.fromCells('改造盾', [[0, 8, 6, 'biped', 3], [1, 6, 6, 'knight_shield', 3, 1, { refit: 2 }]]);
   const s = full.side[6][6];
   assert.strictEqual(s.hp, SA.V.maxHp(s));
-  assert(SA.V.validStockCell(s));
-  assert(!SA.V.validStockCell({ ...s, refit: 4 }));
-  assert(!SA.V.validStockCell({ ...SA.newCell('armor'), refit: 1 }));
+  // 专项改造属于实物。蓝图只保留位置和型号，外部记录不能注入任何改造等级。
+  const layout = SA.V.layout(full);
+  assert(layout.cells.every(cell => !('refit' in cell)));
+  for (const refit of [1, 4]) {
+    const cells = layout.cells.map(cell => cell.part === 'knight_shield' ? { ...cell, refit } : cell);
+    assert(!SA.V.validLayout({ ...layout, cells }));
+  }
   s.hp /= 2;
   const battle = SA.V.battleCopy(full);
   assert.strictEqual(battle.side[6][6].refit, 2);

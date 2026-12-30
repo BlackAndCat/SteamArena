@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
-const { loadGame } = require(path.join(ROOT, 'tools/evolve'));
+const { loadGame } = require('./game-runtime');
 
 /** 建立无画面战斗，保留生产规则的开始、结束和结算链。 */
 function runtime() {
@@ -95,28 +95,6 @@ function checkOrdinaryModules(SA) {
   if (previous === undefined) delete chapter.shopExtras; else chapter.shopExtras = previous;
 }
 
-/** 取消支线后仍保留旧档的资金、奖励实例和完成记录，但不按旧记录补发。 */
-function checkLegacyPreserved(SA, context) {
-  SA.S.reset();
-  SA.S.d.camp.sideWins.dock_patrol = { at: 1 };
-  SA.S.d.camp.sideWins.factory_escort = { at: 1 };
-  SA.S.d.orders = ['farmer'];
-  SA.S.d.ordersDone = ['post'];
-  SA.S.d.money = 777;
-  SA.S.d.stockCells = [{ ...SA.newCell('periscope', 2), unique: 'side:dock_patrol' }];
-  const before = plain(SA.S.d);
-  let saved = JSON.stringify(SA.S.d);
-  context.localStorage.getItem = () => saved;
-  context.localStorage.setItem = (key, value) => { saved = value; };
-  SA.S.load(); SA.Camp.backfill(); SA.S.save();
-  assert.deepStrictEqual(plain(SA.S.d.camp.sideWins), before.camp.sideWins);
-  assert.deepStrictEqual(plain(SA.S.d.orders), before.orders);
-  assert.deepStrictEqual(plain(SA.S.d.ordersDone), before.ordersDone);
-  assert.strictEqual(SA.S.d.money, before.money);
-  assert.strictEqual(copies(SA, 'side:dock_patrol').length, 1);
-  assert.strictEqual(copies(SA, 'side:factory_escort').length, 0, '旧完成记录不应补发已取消的奖励');
-}
-
 /** 蓝图没有指定唯一实物时必须拒绝组装，不能用普通同类库存顶替。 */
 function checkBlueprintBlock(SA) {
   SA.S.reset();
@@ -131,41 +109,46 @@ function checkBlueprintBlock(SA) {
   assert.deepStrictEqual(plain(SA.S.d), before, '被阻止的蓝图修改了存档');
 }
 
-/** 旧档唯一件纠正材料时必须同步聚合库存，避免原材料留下可重复领取的普通件。 */
-function checkStockMaterialMigration(SA, context) {
+/** 唯一件在领取时绑定出厂材料。正式读档不升档、不维修，也不能在出售后复制奖励。 */
+function checkStockIdentity(SA) {
   SA.S.reset();
-  SA.S.d.inv = { quad: 1 };
-  SA.S.d.stockCells = [{ ...SA.newCell('quad', 1), unique: 'quad:centaur', look: 'centaur' }];
-  let saved = JSON.stringify(SA.S.d);
-  context.localStorage.getItem = () => saved;
-  context.localStorage.setItem = (key, value) => { saved = value; };
-  SA.S.load(); SA.S.save(); SA.S.load();
-  assert.strictEqual(SA.S.d.inv.quad, undefined, '材料纠正后旧库存键仍有残留');
-  assert.strictEqual(SA.S.d.inv['quad@5'], 1, '材料纠正后新库存数量错误');
+  assert(SA.S.claimUnique('quad:centaur', 5));
+  SA.S.addInv('quad', 1, 5, { ...SA.newCell('quad', 5), unique: 'quad:centaur' });
+  assert(SA.S.save());
+  SA.S.load();
+  assert.strictEqual(SA.S.d.inv.quad, undefined);
+  assert.strictEqual(SA.S.d.inv['quad@5'], 1);
   const cell = SA.S.takeStock('quad', 5, 'quad:centaur');
-  assert(cell && cell.mt === 5, '纠正材料后的唯一件无法取出');
-  assert.strictEqual(SA.S.invCount('quad'), 0, '唯一件取出后还有残留或非法数量');
-  assert.strictEqual(SA.S.d.stockCells.length, 0, '唯一件取出后实例仍在库存');
+  assert(cell && cell.mt === 5);
+  assert.strictEqual(SA.S.invCount('quad'), 0);
+  assert.strictEqual(SA.S.d.stockCells.length, 0);
 
-  // 野兔的旧奖品与普通熟铁机枪可能共用一个库存键。升档只移动带奖品身份的这一件。
-  const key = 'trophy:4:2', gun = { ...SA.newCell('mg_s', 2), unique: key };
-  SA.S.d.inv = { 'mg_s@2': 2 };
-  SA.S.d.stockCells = [gun];
-  SA.S.save(); SA.S.load(); SA.S.save(); SA.S.load();
+  const key = 'trophy:4:2';
+  SA.S.addInv('mg_s', 1, 2);
+  assert(SA.S.claimUnique(key, 4));
+  SA.S.addInv('mg_s', 1, 4, { ...SA.newCell('mg_s', 4), unique: key });
+  assert(SA.S.save());
+  SA.S.load();
   assert.deepStrictEqual(plain(SA.S.d.inv), { 'mg_s@2': 1, 'mg_s@4': 1 });
   assert(SA.S.sellStock('mg_s', 4, key) > 0);
-  SA.S.save(); SA.S.load(); SA.Camp.backfill();
-  assert.strictEqual(copies(SA, key).length, 0, '卖过的野兔机枪被重新补发');
+  assert(SA.S.save());
+  SA.S.load();
+  assert.strictEqual(copies(SA, key).length, 0);
   assert(!SA.S.claimUnique(key, 4), '卖掉后丢失了唯一领取记录');
 
-  // 已装在车上的旧件只换材料，受损比例沿用存档，不能靠读档修好。
   SA.S.reset();
-  const hp = Math.floor(gun.hp / 2);
-  SA.V.each(SA.S.d.vehicle, cell => { if (cell.id === gun.id) Object.assign(cell, gun, { hp }); });
-  SA.S.save(); SA.S.load(); SA.S.save(); SA.S.load();
+  const gun = { ...SA.newCell('mg_s', 4), unique: key };
+  gun.hp = Math.floor(gun.hp / 2);
+  SA.V.each(SA.S.d.vehicle, installed => {
+    if (installed.id === gun.id) Object.assign(installed, gun);
+  });
+  assert(SA.S.save());
+  SA.S.load();
   let mounted;
-  SA.V.each(SA.S.d.vehicle, cell => { if (cell.unique === key) mounted = cell; });
-  assert(mounted && mounted.mt === 4 && mounted.hp === Math.round(SA.mod('mg_s', 4).hp * hp / gun.hp));
+  SA.V.each(SA.S.d.vehicle, installed => {
+    if (installed.unique === key) mounted = installed;
+  });
+  assert(mounted && mounted.mt === 4 && mounted.hp === gun.hp);
 }
 
 /** 高跷巡机把两门同材小炮装在不同高度。车上的快炮、战后实物和旧蓝图共用同一个身份。 */
@@ -281,11 +264,10 @@ function run() {
   SA.S.reset();
   checkCatalog(SA);
   checkOrdinaryModules(SA);
-  checkLegacyPreserved(SA, context);
-  checkStockMaterialMigration(SA, context);
+  checkStockIdentity(SA);
   checkBlueprintBlock(SA);
   checkIdentityLifecycle(SA, play);
-  return { variants: SA.LEG_VARIANTS.length, ordinaryBuyable: true, legacyPreserved: true, stockMaterialMigration: true, blueprintBlock: true, identityLifecycle: true };
+  return { variants: SA.LEG_VARIANTS.length, ordinaryBuyable: true, stockIdentity: true, blueprintBlock: true, identityLifecycle: true };
 }
 
 module.exports = { run };

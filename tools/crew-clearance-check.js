@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { execFileSync } = require('child_process');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 function run() {
 // 战斗脚本加载时捕获随机函数；测试可固定并列进度的抽签结果。
 const nativeRandom = Math.random;
@@ -25,10 +25,11 @@ if (process.argv.includes('--baseline')) {
 }
 // 仅在测试 VM 中开放两个画面层局部函数，验证沙漏与组装填条读到的同一状态。
 const viewSource = fs.readFileSync(path.join(__dirname, '../js/battle-view.js'), 'utf8');
-const testViewSource = viewSource.replace(/  return \{\r?\n    supportsSurrenderAnimation:/, '  return { reloadFrac, groupReload,\n    supportsSurrenderAnimation:');
+const testViewSource = viewSource.replace(/function createBattleView\(api\)\s*\{/, '$&\n  Object.assign(api, { reloadFrac, groupReload });');
 assert.notStrictEqual(testViewSource, viewSource, '装填提示测试入口失效');
 vm.runInContext(testViewSource, context);
-const view = SA.BattleView.create({});
+const view = { constants: SA.Battle.constants };
+SA.BattleView.create(view);
 
 /** 用相同的供能底座构造不同驾驶员和武器数量，避免装填比较混入动力差异。 */
 function vehicle(drivers, weapons) {
@@ -209,8 +210,9 @@ assert.deepStrictEqual(groupCounts(vehicle(1, ['mortar_s', 'mg'])), [1, 1, 2]);
 assert.deepStrictEqual(groupCounts(mixed), [2, 1, 2]);
 assert.deepStrictEqual(groupCounts(vehicle(4, ['mortar_s', 'mortar_s'])), [4, 1, 1]);
 const sideGun = vehicle(2, ['mortar_s', 'armor_heavy', 'piston']);
-assert(SA.V.canPut(sideGun, 'side_cannon', 5, 6, 'side').fit, '侧炮没有合法的装甲挂点');
-sideGun.side[5][6] = SA.newCell('side_cannon', 3);
+const sideCannon = SA.newCell('side_cannon', 3);
+assert(SA.V.canPut(sideGun, 'side_cannon', 5, 6, sideCannon).fit, '侧炮没有合法的装甲挂点');
+sideGun.side[5][6] = sideCannon;
 assert.deepStrictEqual(groupCounts(sideGun), [2, 1, 2], '侧炮应独立成组，撞锤不分配驾驶员');
 sideGun.side[5][6].hp = 0;
 assert.deepStrictEqual(groupCounts(sideGun), [2, 1, 1], '损毁的侧炮仍占用炮组');

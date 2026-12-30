@@ -1,7 +1,7 @@
-/* 侧挂单件承托、装弹机定向效果及旧布局保件回归。 */
+/* 侧挂单件承托、装弹机定向效果及蓝图占格回归。 */
 'use strict';
 const assert = require('assert');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 function run() {
   const { SA } = loadGame();
@@ -82,24 +82,22 @@ function run() {
   assert.strictEqual(SA.V.weaponReloadMul(v, 7, 4), 1);
   assert(Math.abs(SA.V.stats(v).salvoDps - base.salvoDps) < 1e-9, '损毁后纸面恢复原速');
 
-  // 历史主体件迁至侧挂原位；相同位置已有挂件则完整退库，分享码不会吞掉标红旧件。
-  const old = vehicle(); old.body[4][4] = cell('periscope');
-  assert(SA.V.migrate(old).side[4][4]?.id === 'periscope');
-  const conflict = vehicle(); conflict.body[4][4] = cell('autoloader'); conflict.side[4][4] = cell('gyroscope');
-  assert(SA.V.migrate(conflict).migrationStock.some(x => x.id === 'autoloader'));
-  const legacy = { g: 2, a: 2, pv: 2, b: [[4, 4, 'periscope']], s: [] };
-  assert(SA.V.validLayout(legacy));
-  assert(SA.V.fromLayout('旧蓝图', legacy).side[4][4]?.id === 'periscope');
-  const oldConflict = SA.V.fromLayout('旧蓝图冲突', { ...legacy, s: [[4, 4, 'gyroscope']] });
-  assert(oldConflict.side[4][4]?.id === 'gyroscope' && oldConflict.migrationStock.some(x => x.id === 'periscope'));
-  assert(SA.V.fromCells('旧清单', [[0, 4, 4, 'periscope', 6, 0]]).side[4][4]?.id === 'periscope');
-  const code = 'SA2.' + Buffer.from(JSON.stringify({ n: '旧分享码', a: 2, pv: 2,
-    b: [[4, 4, SA.MODULE_ORDER.indexOf('periscope')]], s: [[5, 5, SA.MODULE_ORDER.indexOf('side_cannon')]] })).toString('base64');
-  const imported = SA.V.decode(code);
-  assert(imported?.side[4][4]?.id === 'periscope');
-  assert(imported?.side[5][5]?.id === 'side_cannon');
-  assert(SA.V.issues(imported).some(x => x.layer === 'side'), '旧车标红等待调整');
-  return { hostRules: true, targetedReload: true, legacyPreserved: true };
+  // 侧挂与主体可共用坐标。布局按型号决定层，只拒绝同层重叠，不擅自调整缺少承托的草稿。
+  armor.side[4][4] = cell('side_cannon');
+  const layout = SA.V.layout(armor);
+  for (const car of [SA.V.fromLayout('侧炮', layout), SA.V.decode(SA.V.encode(armor))]) {
+    assert.strictEqual(car.body[4][4]?.id, 'armor_heavy');
+    assert.strictEqual(car.side[4][4]?.id, 'side_cannon');
+    assert(!SA.V.issues(car).some(x => x.layer === 'side'));
+  }
+  const conflict = { ...layout, cells: [...layout.cells, { row: 5, col: 5, part: 'periscope' }] };
+  assert(!SA.V.validLayout(conflict));
+  assert.strictEqual(SA.V.fromLayout('重合侧挂', conflict), null);
+  const draft = SA.V.fromCells('悬空草图', [[1, 4, 4, 'periscope', 6, 0]]);
+  const imported = SA.V.decode(SA.V.encode(draft));
+  assert.strictEqual(imported.side[4][4]?.id, 'periscope');
+  assert(SA.V.issues(imported).some(x => x.layer === 'side' && x.r === 4 && x.c === 4));
+  return { hostRules: true, targetedReload: true, sideLayout: true };
 }
 
 module.exports = { run };

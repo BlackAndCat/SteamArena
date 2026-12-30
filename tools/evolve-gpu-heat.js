@@ -1,6 +1,6 @@
 /**
  * 当前热量预测的保守 WebGPU 区间核。GPU 只认证确定步数；-1 必须交给原 CPU 规则。
- * 每次进化任务持有一个独立 Node host、Chrome profile 与 WebGPU device；父进程失联时 host 自清理。
+ * 每个诊断实例持有一个独立 Node host、Chrome profile 与 WebGPU device；父进程失联时 host 自清理。
  */
 'use strict';
 
@@ -11,7 +11,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { fork, spawn, spawnSync } = require('node:child_process');
 
-const SUPPORTED_HEAT_RULE_SHA256 = 'f9495fd8d4933d4dcb7956ccb05e07257e1e7f5ea38cd34a828e9beace395f6c';
+const SUPPORTED_HEAT_RULE_SHA256 = '445eec1875dfdf627cdbf34104beec12338aee683f6e3f0d00a6a84d633ba45b';
 const chromePath = [path.join(process.env.PROGRAMFILES || 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
   path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Google', 'Chrome', 'Application', 'chrome.exe')]
   .find(file => fs.existsSync(file));
@@ -19,8 +19,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // 只锁定真正参与预测的原函数和600步循环，不受 stats 的缓存/包装改动影响。
 function currentHeatRuleSHA256() {
-  const modules = fs.readFileSync(path.join(__dirname, '../js/modules.js'), 'utf8');
-  const vehicle = fs.readFileSync(path.join(__dirname, '../js/vehicle.js'), 'utf8');
+  // Git 检出可能转换行尾。仅统一 CRLF，仍逐字校验公式及预测循环。
+  const modules = fs.readFileSync(path.join(__dirname, '../js/modules.js'), 'utf8').replace(/\r\n/g, '\n');
+  const vehicle = fs.readFileSync(path.join(__dirname, '../js/vehicle.js'), 'utf8').replace(/\r\n/g, '\n');
   const parts = {
     temp: modules.match(/  temp: \(heat, cap\) =>[^\r\n]*/)?.[0],
     thermal: modules.match(/  thermalStep: \(heat, water, dt, p\) => \{[\s\S]*?\r?\n  \},/)?.[0],
@@ -33,6 +34,40 @@ function currentHeatRuleSHA256() {
   };
   if (Object.values(parts).some(part => !part)) return null;
   return crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+/**
+ * 先检查整批精度、长度与逐行证明，再核对认证总数。
+ * 只要一处不一致，就不能将这批读回中的任何步数当作精确预测。
+ */
+function certifiedHeatSteps(result, count) {
+  const { steps, telemetry } = result || {};
+  if (telemetry?.precision !== 'certified' || telemetry.approximate !== false) return null;
+  if (!Array.isArray(steps) || steps.length !== count || telemetry.count !== count) return null;
+  const { reasonCodes } = telemetry;
+  if (!Array.isArray(reasonCodes) || reasonCodes.length !== count) return null;
+
+  // -1 对应负诊断码。0 表示未过热，1 至 600 是首次过热步数，两者的诊断码均为 0。
+  let uncertain = 0;
+  for (const [index, step] of steps.entries()) {
+    const reason = reasonCodes[index];
+    if (step === -1 && reason < 0) {
+      uncertain++;
+      continue;
+    }
+    if (!Number.isInteger(step) || step < 0 || step > 600 || reason !== 0) return null;
+  }
+  if (telemetry.uncertain !== uncertain || telemetry.certified !== count - uncertain) return null;
+  return steps;
+}
+
+/** 证明异常或近似精度整批重算，合法批次只重算不确定项，并保留实际来源。 */
+function resolveCertifiedHeat(inputs, result, cpuSteps) {
+  const steps = certifiedHeatSteps(result, inputs.length);
+  return inputs.map((input, index) => {
+    if (!steps || steps[index] === -1) return { input, steps: cpuSteps(input), source: 'cpu' };
+    return { input, steps: steps[index], source: 'gpu' };
+  });
 }
 
 function fallback(inputs, reason, precision = 'certified') {
@@ -194,7 +229,7 @@ async function heatHost() {
     phase = 'Chrome 启动';
     const stdout = fs.openSync(path.join(runDir, 'chrome.stdout.log'), 'w');
     const stderr = fs.openSync(path.join(runDir, 'chrome.stderr.log'), 'w');
-    try { browser = spawn(chromePath, ['--headless=new', '--no-first-run', `--user-data-dir=${profile}`,
+    try { browser = spawn(chromePath, ['--headless=new', '--mute-audio', '--no-first-run', `--user-data-dir=${profile}`,
       '--remote-debugging-port=0', `http://127.0.0.1:${port}/`],
     { windowsHide: true, stdio: ['ignore', stdout, stderr] }); }
     finally { fs.closeSync(stdout); fs.closeSync(stderr); }
@@ -220,7 +255,7 @@ async function heatHost() {
   }
 }
 
-/** 创建一次进化任务内可复用的 GPU 热量核；任何不可认证结果都返回 -1。 */
+/** 创建可复用的 GPU 热量核。认证核将不确定项标为 -1，显式 f32 只供差分诊断。 */
 async function createGpuHeatRuntime(options = {}) {
   const precision = options.precision || 'certified';
   if (precision !== 'certified' && precision !== 'f32') return coldRuntime('未知热量计算精度', precision);
@@ -279,4 +314,4 @@ async function createGpuHeatRuntime(options = {}) {
 }
 
 if (process.argv[2] === '--heat-host') heatHost().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
-else module.exports = { createGpuHeatRuntime, currentHeatRuleSHA256, SUPPORTED_HEAT_RULE_SHA256 };
+else module.exports = { createGpuHeatRuntime, resolveCertifiedHeat, currentHeatRuleSHA256, SUPPORTED_HEAT_RULE_SHA256 };

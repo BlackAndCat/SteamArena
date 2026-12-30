@@ -172,7 +172,7 @@ SA.BattleMobs = (() => {
         let best = Infinity;
         SA.V.each(s.v, (cell, r, c, layer) => {
           if (!SA.V.alive(cell) || cell.id === 'open_frame') return;
-          const b = api.modBox(s, r, c, cell.id);
+          const b = api.modBox(s, r, c, cell);
           const score = (x - limit(x, b.x0, b.x1)) ** 2 + (y - limit(y, b.y0, b.y1)) ** 2 +
             (under && SA.MODULES[cell.id].layer !== 'chassis' ? 100000 : 0);
           if (score < best) { best = score; part = { layer, r, c }; }
@@ -552,6 +552,12 @@ SA.BattleMobs = (() => {
           if (ahead > 0 && ahead < (m.w + o.w) * 0.42) m.vx = side * Math.max(0, Math.min(side * m.vx, side * o.vx));
         }
       }
+      // 命中冲量在本步自主行走决策之后叠加。沿用同一条坡面、墙体和车辆碰撞路径。
+      if (m.knockSpeed) {
+        m.vx += m.knockSpeed;
+        m.knockSpeed *= Math.exp(-9 * dt);
+        if (Math.abs(m.knockSpeed) < 1) m.knockSpeed = 0;
+      }
       const old = m.x, queued = !m.vx;
       move(m, dt);
       // 久困于高墙或滞留远端的队伍从原路撤出，只在画幅以外回收，不在视野中凭空消失。
@@ -576,16 +582,30 @@ SA.BattleMobs = (() => {
       compact(mobs);
     }
 
+    // 数值越小越先处理，同档再比较实际距离。尾炮优先截住已经绕后的自爆单位。
+    function targetPriority(kind, pot, danger, mount) {
+      if (pot) return -2;
+      if (kind === 'gyro_drone') return 0;
+      if (kind === 'paratroop_pod') return 1;
+      if (danger) return mount < 0 ? 0 : 2;
+      if (kind === 'sapper_hound' || kind === 'crawler') return 4;
+      return 5;
+    }
+
     // 警戒索敌与主炮自动选敌共用方向和射程。近身引信优先于绕后敌车，普通步兵让位给反向战车。
     function aim(s, w, mode) {
       if (s.side !== 'p') return null;
-      const face = SA.V.facingOf(w.cell), guard = mode !== 'main', mechanical = mode === 'mechanical';
+      // 哨戒分工看安装位置，目标是否在射界内则看炮口在世界中指向哪边。
+      const mount = SA.V.facingOf(w.cell);
+      const direction = s.facing * mount;
+      const guard = mode !== 'main';
+      const mechanical = mode === 'mechanical';
       const [x, y] = api.muzzle(s, w), range = Math.min(w.m.range || 1500, mechanical ? 514 : 1800);
       let best, score = Infinity;
       for (const m of mobs) {
-        if (m.dead || m.falling || face * (m.x - x) < 1 || Math.abs(m.x - x) > range) continue;
+        if (m.dead || m.falling || direction * (m.x - x) < 1 || Math.abs(m.x - x) > range) continue;
         if (m.airborne && !w.antiAir || m.kind === 'supply_cart' && (guard || Math.abs(m.x - x) > 138)) continue;
-        if (guard && face > 0 && (!w.antiAir || !m.airborne && Math.abs(m.x - x) > 285)) continue;
+        if (guard && mount > 0 && (!w.antiAir || !m.airborne && Math.abs(m.x - x) > 285)) continue;
         const t = limit(Math.abs(m.x - x) / w.m.v, 0, 1);
         const pot = m.kind === 'cauldron' && w.m.indirect;
         let px = m.x + m.vx * t, py = m.y - m.h * 0.55 + m.vy * t;
@@ -600,15 +620,18 @@ SA.BattleMobs = (() => {
           px = mouth + m.vx * (Math.sqrt(disc) - shot.vy) / shot.g;
         }
         const d = Math.hypot(px - x, py - y);
-        if (d > range || face * (px - x) < 0) continue;
+        if (d > range || direction * (px - x) < 0) continue;
         const danger = m.kind === 'flank_spider' || m.kind === 'barrel';
-        const weight = pot ? -2 : m.kind === 'gyro_drone' ? 0 : m.kind === 'paratroop_pod' ? 1 :
-          danger ? (face < 0 ? 0 : 2) : m.kind === 'sapper_hound' || m.kind === 'crawler' ? 4 : 5;
+        const weight = targetPriority(m.kind, pot, danger, mount);
         const rank = weight * 2000 + d;
         if (rank >= score) continue;
         const a = api.aimAngle(s, w, px, py, m.airborne);
         if (!a.reach || a.behind || a.over) continue;
-        best = [px, py]; best.air = m.airborne; best.mob = m; best.urgent = danger || m.airborne; score = rank;
+        best = [px, py];
+        best.air = m.airborne;
+        best.mob = m;
+        best.urgent = danger || m.airborne;
+        score = rank;
       }
       return best || null;
     }

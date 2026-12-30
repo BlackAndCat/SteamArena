@@ -6,21 +6,12 @@
 <style>
   body { padding: 16px; overflow-y: auto; }
   h1 { color: var(--brass2); font-size: 20px; margin: 0 0 8px; letter-spacing: 2px; }
-  h2 { color: var(--brass2); font-size: 16px; margin: 28px 0 6px; letter-spacing: 1px; }
-  .lead, .note { color: var(--muted); max-width: 1100px; line-height: 1.65; }
+  .note { color: var(--muted); max-width: 1100px; line-height: 1.65; }
   .note { font-size: 13px; margin: 6px 0 0; }
-  .lead b, .note b { color: var(--text, #e8e0cc); }
-  canvas.px { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
-  .stage { max-width: 1280px; position: relative; }
-  .stage canvas { width: 100%; height: auto; background: #111; }
+  .note b { color: var(--text, #e8e0cc); }
   .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; max-width: 1280px; }
   .bar input[type=range] { flex: 1; min-width: 200px; }
-  .bar .tag, .bar label { color: var(--muted); font-size: 13px; }
   .bar label { display: inline-flex; gap: 4px; align-items: center; }
-  .chart { max-width: 1280px; border: 2px solid #3a2f27; background: #1d2621; }
-  .chart canvas { width: 100%; height: auto; }
-  .sheet { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-end; max-width: 1280px; background: #3b4136; padding: 14px; border: 2px solid #3a2f27; }
-  .sheet figure { margin: 0; text-align: center; color: #d8d2c0; font-size: 12px; }
   .bench { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; max-width: 1280px; }
   .snd { background: #1d1916; border: 1px solid #3a2f27; padding: 8px; color: var(--muted); font-size: 13px; }
   .snd b { color: var(--brass2); }
@@ -28,45 +19,7 @@
 </style></head>
 <body>
 <p><a href="armory.html" style="color:var(--brass2)"><b>装备造型选稿　十件装备 · 五十款结构 →</b></a></p>
-<h1>当前开发 · 出征 v2：起伏地形、小机械、撞击反馈、音效</h1>
-<p class="lead">计划见 <code>docs/expedition-plan.md</code> §12、§13 和 <code>docs/feel-audio-plan.md</code> v0.2。这一页<b>只是样机</b>：地形、机械、撞击都是摆拍，规则以 astra 的实现为准。
-<b>要你看的</b>：① 起伏地形像不像 19 世纪的黑乡、坡度和镜头跟随舒不舒服，废土背景挑 A / B / C 哪套色调；② 四种小机械的造型；③ 撞上去够不够爽（顿帧、镜头冲一下、散架、金属飞上车，可以逐项开关对比）；④ 音效（<b>先点一下页面</b>，浏览器才让出声）。
-背景是另一个会话做的废土场景，有 A / B / C 三套色调，在卷轴预览上面切换着挑一个。</p>
-
-<h2>① 起伏地形 · 参考真实世界（英格兰黑乡）</h2>
-<div class="chart"><canvas class="px" id="chart" width="1280" height="230"></canvas></div>
-<p class="note">真实高程：欧洲 25 m 数字高程模型（EU-DEM，经 OpenTopoData），沿 <b>达德利城堡岭 → 内瑟顿 → 风车端（运河谷底）→ 罗利山 → 罗利里吉斯</b> 取样 100 个点，全长 6.05 km、海拔 125～221 m、最陡 10.8%。
-换算到游戏：横向压进 7680 px，竖向夸张 3 倍，高低差约 365 px，最陡约 32%（车身最大倾角约 24°）。谷底的科布抽水机房（1831 年）是真实的遗迹。</p>
-
-<h2>② 卷轴预览 · 镜头跟着地形上下走</h2>
-<div class="bar">
-  <button class="btn small" id="play">暂停</button>
-  <button class="btn small" id="restart">从头开</button>
-  <span class="tag">速度</span>
-  <button class="btn small" data-speed="1">×1</button><button class="btn small" data-speed="2">×2</button><button class="btn small" data-speed="4">×4</button>
-  <input type="range" id="scrub" min="0" max="7680" step="1" value="0">
-  <span class="tag" id="where">0 m</span>
-</div>
-<div class="bar">
-  <span class="tag">撞击反馈：</span>
-  <label><input type="checkbox" id="fbStop" checked>顿帧</label>
-  <label><input type="checkbox" id="fbCam" checked>镜头冲撞</label>
-  <label><input type="checkbox" id="fbRecoil" checked>车头反冲</label>
-  <label><input type="checkbox" id="fbDebris" checked>散架碎件</label>
-  <label><input type="checkbox" id="fbScrap" checked>金属飞上车</label>
-  <label><input type="checkbox" id="fbSound" checked>音效</label>
-  <span class="tag" id="metal">金属 0</span>
-</div>
-<div class="bar" id="looks"><span class="tag">废土场景色调（挑一个）：</span></div>
-<div class="stage"><canvas class="px" id="view" width="1280" height="720"></canvas></div>
-<p class="note">一路：岭上出发 → 下坡撞一队发条步兵 → 谷底一群拾荒爬车、驼背桥过运河、科布抽水机房 → 上罗利山时滚桶炸弹从坡上滚下来 → 山顶步哨炮车、路堑（两边砖砌挡土墙）→ 矿井架。
-地面整块画出来：煤渣路、红泥表土、下面是水平岩层，坡面和路堑把地层剖面露出来，黑色那条是黑乡出名的「厚煤层」。</p>
-
-<h2>③ 小机械 · 四种</h2>
-<div class="sheet" id="mobs"></div>
-<p class="note">都朝左（迎着往右开的车），比车小得多（车宽 6～8 格，它们 1～1.5 格）。从左到右：拾荒爬车（履带 + 抓钳 + 背着破烂筐）、滚桶炸弹（引信冒火星，滚动 8 帧）、发条步兵（背后的钥匙在转，走路 4 帧）、步哨炮车（开火那一帧炮管后坐）。最右是散架时飞出去的碎件和金属片。</p>
-
-<h2>④ 音效试听台（CC0 素材，已经处理好放在 <code>audio/</code>）</h2>
+<h1>音效试听台（CC0 素材，已经处理好放在 <code>audio/</code>）</h1>
 <p><a href="audio-compare.html">小炮、火焰、蒸汽与新配乐对比</a>　<a href="war-reference-audition.html">当前音效与短曲全集</a></p>
 <div id="music"></div>
 <div class="bar">
@@ -77,11 +30,7 @@
 <div class="bench" id="bench"></div>
 <p class="note">每个名字是游戏里用的一类声音，下面的数字是变体（游戏里随机挑一个、音高随机微调，不会机械重复）。哪个不对味告诉我名字和序号，我再换素材。来源和授权见 <code>audio/LICENSES.md</code>。</p>
 
-<script src="../js/palette.js"></script><script src="../js/config.js"></script><script src="../js/coal.js"></script>
-<script src="../js/animals.js"></script>
-<script src="../js/modules.js"></script><script src="../js/module-art.js"></script><script src="../js/dynamics.js"></script><script src="../js/sprites.js"></script>
-<script src="../js/vehicle.js"></script><script src="../js/content.js"></script><script src="../js/legs.js"></script><script src="../js/stage-cars.js"></script>
-<script src="../js/terrain-art.js"></script><script src="../js/scenes.js"></script><script src="../js/stage-scenes.js"></script><script src="../js/route-art.js"></script><script src="../js/audio.js"></script>
+<script src="../js/audio.js"></script>
 <script src="current.js"></script><script src="labs.js"></script>
 <script src="music-preview.js"></script>
 </body></html>

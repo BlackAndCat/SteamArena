@@ -38,6 +38,8 @@ async function run() {
   context.window = context;
   context.SA = { RELEASE: false, h() {}, Config: { get: name => name === 'text' ? source : ui,
     text: (key, ...args) => ui.messages[key].replace(/{{(\d+)}}/g, (_, i) => String(args[+i])) } };
+  // 真实宿主约定下，剧情已读标记和正在编辑的配置使用不同通道。
+  context.SA.Platform = require('../js/platform')(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/text-manager.js'), 'utf8'), context);
   context.SA.Text.init({ toolbar: false });
   await context.SA.Text.ready;
@@ -77,13 +79,14 @@ async function run() {
     document: { readyState: 'loading', body: null, head: null, addEventListener() {}, getElementById: () => null } });
   refreshed.window = refreshed;
   refreshed.SA = { RELEASE: false, h() {}, Config: { get: () => saved }, CAMPAIGN: context.SA.CAMPAIGN };
+  refreshed.SA.Platform = require('../js/platform')(refreshed);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/text-manager.js'), 'utf8'), refreshed);
   refreshed.SA.Text.init({ toolbar: false });
   await refreshed.SA.Text.ready;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/title.js'), 'utf8'), refreshed);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/story.js'), 'utf8'), refreshed);
   assert.strictEqual(refreshed.SA.StoryData.get('opening')[0].text, '刷新后仍能读到正式剧情');
-  console.log('作者文案迁移、唯一配置读取、HTTP 写入与失败重试：通过');
+  console.log('作者配置读取、HTTP 写入与失败重试通过');
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });

@@ -4,14 +4,14 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const evolve = require('./evolve');
+const { loadGame } = require('./game-runtime');
 const copy = value => JSON.parse(JSON.stringify(value));
 const source = file => fs.readFileSync(file === 'text-manager.js' && process.env.TEXT_MANAGER_SOURCE
   ? process.env.TEXT_MANAGER_SOURCE : path.join(__dirname, '../js', file), 'utf8');
 
 /** 新档、已有档与主动换车分别验证，退库必须保留有损伤、有改装的唯一件实例。 */
 function starterCheck() {
-  const { SA, context } = evolve.loadGame(), memory = new Map();
+  const { SA, context } = loadGame(), memory = new Map();
   context.localStorage = { getItem: key => memory.get(key) || null, setItem: (key, value) => memory.set(key, value) };
   SA.S.reset();
   const counts = copy(SA.V.countIds(SA.S.d.vehicle));
@@ -45,7 +45,7 @@ function starterCheck() {
 
 /** 演出期间战斗完全停止；自然结束和跳过都只询问一次，旧画面仍可直接确认。 */
 function surrenderCheck() {
-  const { SA, context } = evolve.loadGame();
+  const { SA, context } = loadGame();
   let api;
   const events = [], view = { supportsSurrenderAnimation: true, gameSpeed: () => 1,
     emit: (type, data) => events.push({ type, data }), draw() {}, hudTick() {}, tick() {} };
@@ -104,7 +104,7 @@ async function storyCheck() {
     return { ok: true, json: async () => ({ revision: String(posts) }) };
   };
   async function page() {
-    const { SA, context } = evolve.loadGame();
+    const { SA, context } = loadGame();
     SA.Config.replace('text', copy(stored));
     const memory = new Map();
     context.localStorage = { getItem: key => memory.get(key) || null,

@@ -1,6 +1,6 @@
-// 战斗音效（所有战斗：竞技场、支线、出征；docs/feel-audio-plan.md §3）：开火按武器分声音、炮弹落地、爆炸、模块挨打、跳弹、撞击（按重量、速度、撞击件种类），
+// 战斗音效（竞技场与突围）：开火按武器分声音、炮弹落地、爆炸、模块挨打、跳弹、撞击（按重量、速度、撞击件种类），
 // 发动机（怠速轰鸣 + 行驶时的蒸汽喷吐，喷吐的快慢和音高跟着车速走）、履带（每过一节履带板低沉地咚一下，底下垫一条滚动循环）、腿式底盘的脚步。
-// 声音素材和播放引擎在 js/audio.js（SA.Audio）；出征特有的声音（小机械、拾取、撞碎）在 js/route-view.js。
+// 声音素材和播放引擎在 js/audio.js（SA.Audio）。
 // js/battle-view.js 每场 make() 一份，挂在视觉事件、tick 和 teardown 上；只读战斗状态，不改规则。
 window.SA = window.SA || {};
 
@@ -565,9 +565,7 @@ SA.BattleAudio = (() => {
       return true;
     }
     let crowdDip = 0;
-    const isRoute = () => { const b = B(); return !!(b && b.opts && b.opts.mode === 'route'); };
-    // 出征里按 F 切到「灰盒」时，战斗声也一起关掉（js/route-view.js 的打击感实验）
-    const muted = () => !SA.Audio || (isRoute() && SA.RouteView && SA.RouteView.feel && SA.RouteView.feel() === 0);
+    const muted = () => !SA.Audio;
     const pan = (x) => { const c = B() && B().cam; if (!c || !Number.isFinite(x) || !Number.isFinite(c.x) || !Number.isFinite(c.w)) return 0.5; return Math.max(0, Math.min(1, (x - c.x) / Math.max(1, c.w))); };
     function snd(name, x, vol = 1, gap = 0, pitch, lp, v, tailOf) {
       if (muted()) return;

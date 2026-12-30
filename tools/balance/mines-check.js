@@ -10,7 +10,7 @@ const failures = [], samples = [];
 let passed = 0;
 function check(name, fn) { try { fn(); passed++; } catch (error) { failures.push({ name, reason: error.message }); } }
 function car(mt, hull = 'rocket') {
-  const v = SA.V.create('诊断车', hull); v.hullLegacy = true;
+  const v = SA.V.create('诊断车', hull); v.unframed = true;
   for (const c of [4, 6, 8, 10]) assert.ok(SA.V.place(v, 'track', 10, c).ok);
   for (const [id, r, c] of [['mine_layer', 8, 4], ['boiler', 8, 8], ['helmet', 7, 8]])
     assert.ok(SA.V.place(v, id, r, c, id === 'mine_layer' ? mt : 1).ok);

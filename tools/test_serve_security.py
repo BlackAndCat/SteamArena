@@ -184,9 +184,9 @@ class WriteSecurityTests(unittest.TestCase):
         self.assertEqual(json.loads(path.read_bytes()), updated['data'])
 
     def test_element_deletion_round_trip_and_invalid_list(self):
-        """旧版文案协议可附带页面删除清单，非法路径不能覆盖已保存文件。"""
+        """页面编辑器按现行页面键提交删除清单，非法路径不能覆盖已保存文件。"""
         payload = {'version': 1, 'game': 'steam-arena', 'locale': 'zh-CN', 'values': {'title': ''},
-                   'removedElements': ['/index.html::screen:arena::div#screen/div:n1'], 'expected': json.loads(self.text_original)}
+                   'removedElements': ['main::screen:arena::div#screen/div:n1'], 'expected': json.loads(self.text_original)}
         self.assertEqual(self.post('/__text/save', payload), 200)
         saved = json.loads(self.text_file.read_text(encoding='utf-8'))
         self.assertEqual(saved['values']['title'], '')

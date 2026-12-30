@@ -190,11 +190,11 @@ SA.Story = (() => {
   function title(onStart, preview) {
     const bg = h('canvas', { class: 'px title-bg', width: SW, height: SH });
     const em = h('canvas', { class: 'px title-emblem', width: 64, height: 64 });
-    // 序战本身随时可以从头开始。已进车间或没有序战标记的旧档都保留独立的继续入口。
+    // 序战本身随时可以从头开始。已进车间的玩家档和无序战的工具档都保留独立的继续入口。
     const fresh = preview ? preview.duel : SA.S.d.opening?.phase === 'duel';
     const canSkip = preview ? preview.skip : SA.S.canSkipTutorial();
     const checkingSkip = canSkip === null;
-    // 原位置先留一行给存档。轮次只取正式迁移后的赛程，并让文本管理器照常应用翻译与作者覆盖。
+    // 原位置先留一行给存档。轮次只取正式读档后的赛程，并让文本管理器照常应用翻译与作者覆盖。
     const place = h('div', { class: 'title-save' });
     function showPlace() {
       const goal = !fresh && SA.UI.raceGoal(), savePlace = goal && [goal.round, goal.name].filter(Boolean).join(' · ');
@@ -203,7 +203,7 @@ SA.Story = (() => {
     if (!preview || fresh) showPlace();
     const go = h('button', { class: 'btn primary title-go', type: 'button' }, fresh ? '开始游戏' : SA.Config.text('title_continue'));
     // 跳过是独立选择。默认焦点和回车仍走正常开始或继续，写档失败时留在标题。
-    // 第三胜后的旧档先开放继续和重开。给待核对的跳过按钮留位，避免它突然挪到指尖下方。
+    // 已取得第三胜的存档先开放继续和重开。给待核对的跳过按钮留位，避免它突然挪到指尖下方。
     const skip = canSkip || checkingSkip ? h('button', {
       class: checkingSkip ? 'btn title-skip-slot' : 'btn title-skip', type: 'button', 'data-page-key': 'title-skip', disabled: checkingSkip,
       onclick: () => whenReady(() => {
@@ -217,16 +217,13 @@ SA.Story = (() => {
     // 手机竖着拿时才出现（css .title-land）：浏览器不肯转屏也能横着玩，见 js/orient.js；放在最后，不挪动作者文本按位置记的 key
     const land = SA.Orient && SA.Orient.touch() && !SA.Orient.on()
       ? h('button', { class: 'btn small title-land', type: 'button', 'data-page-key': 'title-land', onclick: () => SA.Orient.enter() }, SA.Config.text('orient_title_enter')) : null;
-    // 出征样板路线的额外入口（docs/expedition-plan.md V1）：js/route.js 加载了才出现；放在最后，同样不挪按位置记的 key
-    const route = !SA.RELEASE && SA.Route && SA.Route.start
-      ? h('button', { class: 'btn small title-route', type: 'button', 'data-page-key': 'title-route', onclick: () => start(() => SA.nav('arena', 'route', true)) }, SA.Config.text('route_title_enter')) : null;
     const notice = releaseNotice();
     const root = h('div', { class: 'title', role: 'dialog', 'aria-label': '蒸汽竞技场' }, bg,
       h('div', { class: 'title-card' }, em,
         h('h1', { class: 'title-name' }, '蒸汽竞技场'),
         h('div', { class: 'title-sub' }, 'STEAM  ARENA'),
         h('div', { class: checkingSkip ? 'title-actions check-skip' : 'title-actions' }, go, skip, restart), edit,
-        place, land, route, notice?.anchor));
+        place, land, notice?.anchor));
     // 菜单已经能操作时继续显示实际下载进度，不占标题卡的布局空间。
     // 读档重建标题或点击进场后，旧回调不能摘掉下一处借用的进度条。
     if (track && SA.gameReady) {
@@ -315,17 +312,17 @@ SA.Story = (() => {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    // 开场音乐仍等正式音效库到齐。旧档重开会刷新页面，不在旧页面构建看台。
+    // 开场音乐仍等正式音效库到齐。已有档案重开会刷新页面，不在旧页面构建看台。
     function prepareOpening() {
       if (SA.gameReady) { SA.gameReady.then(ok => { if (ok) prepareOpening(); }); return; }
       if (left) return;
       SA.Audio?.preloadOpeningMusic?.();
     }
-    // 正式读档如恢复了损坏存档，或其他标签页改变了进度和跳过资格，放弃排队输入并重建标题。
+    // 读档失败时恢复页接管。其他标签页改变进度或跳过资格时，放弃排队输入并重建标题。
     if (preview) preview.ready.then(ok => {
       if (!ok) return;
       const allowed = SA.S.canSkipTutorial();
-      if (!SA.S.recoveredLegacySave && fresh === (SA.S.d.opening?.phase === 'duel') &&
+      if (fresh === (SA.S.d.opening?.phase === 'duel') &&
           (checkingSkip || canSkip === allowed) && !SA.Camp.isDesignMode()) {
         if (checkingSkip && allowed) { skip.classList.replace('title-skip-slot', 'title-skip'); skip.disabled = false; }
         if (!fresh) showPlace();
@@ -367,7 +364,7 @@ SA.Story = (() => {
       window.removeEventListener('keydown', onKey, true);
     }
     function start(alt) {
-      // 跳过教学、继续旧档及其他入口可能立即访问车间，只有新档正常开场可提前放行。
+      // 跳过教学、继续进度及其他入口可能立即访问车间，只有新档正常开场可提前放行。
       whenReady(() => {
         closeTitle();
         root.classList.add('out');

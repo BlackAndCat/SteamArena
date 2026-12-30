@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 补足无画面 Canvas 的像素缓冲；绘制选择和缓存仍全部执行生产代码。 */
 function runtime() {
@@ -302,7 +302,7 @@ function workshopLoad() {
   ]);
   // 这份满载构筑模拟旧档的过渡兼容车体，沿用旧底盘承载算法而非当前正式车体限重。
   d.vehicle.hullId = 'royal_sovereign';
-  d.vehicle.hullLegacy = true;
+  d.vehicle.unframed = true;
   SA.Editor.refresh();
   const v = d.vehicle, stats = () => SA.V.stats(v), snapshot = () => JSON.stringify([v, d.ingots, d.money]);
   assert(stats().canDeploy && stats().loadKg === stats().load);
@@ -581,7 +581,7 @@ function moduleTips() {
   const { SA } = runtime();
   let count = 0;
   for (const id of Object.keys(SA.MODULES)) {
-    if (SA.RETIRED[id]) continue;
+    if (SA.MODULES[id].retired) continue;
     for (let mt = SA.minMt(id); mt <= SA.maxMt(id); mt++) {
       const text = SA.UI.statLine(id, mt);
       assert(text && !/NaN|Infinity|undefined|\{\{\d/.test(text), id + ' 属性说明异常：' + text);

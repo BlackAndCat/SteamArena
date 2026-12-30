@@ -14,7 +14,7 @@ function workshopRuntime(fresh = false) {
   vm.runInThisContext('(function(require, module, __dirname) {\n' + source + '\n})', { filename: file })(require, isolated, __dirname);
   const host = isolated.exports.workshopRuntime();
   // 公共宿主已用 reset 保存了普通整车。测试跳过教程时，先清掉本次 VM 的合成档，按首次启动读档。
-  if (fresh) host.context.localStorage.removeItem('steam_arena_save_v3');
+  if (fresh) host.context.localStorage.removeItem('steam_arena_save_v4');
   return host;
 }
 
@@ -423,9 +423,9 @@ function blueprintPositions() {
   v.body[6][7].hp -= 3;
   const matches = V.layout(v);
   assert(S.Blueprints.applyPlan(S.Blueprints.plan(matches)));
-  for (const [r, c] of matches.b) assert.strictEqual(d.vehicle.body[r][c], v.body[r][c], '同图换装移动了原有实物');
+  for (const { row, col } of matches.cells) assert.strictEqual(d.vehicle.body[row][col], v.body[row][col], '同图换装移动了原有实物');
   // 减少一块甲片时仍按旧规则选材料最好的两块。先保留原位，不能让第一格提前取走第二格的件。
-  matches.b = matches.b.filter(([r, c]) => r !== 6 || c !== 8);
+  matches.cells = matches.cells.filter(({ row, col }) => row !== 6 || col !== 8);
   const plan = S.Blueprints.plan(matches);
   assert.equal(plan.cost, 0);
   assert(S.Blueprints.applyPlan(plan));

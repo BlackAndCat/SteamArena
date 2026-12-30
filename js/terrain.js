@@ -92,7 +92,7 @@ SA.Terrain = (() => {
       let left = SA.K.COLS, right = 0;
       SA.V.each(v, (cell, r, c) => {
         left = Math.min(left, c);
-        right = Math.max(right, c + SA.fp(cell.id).w);
+        right = Math.max(right, c + SA.fp(cell).w);
       });
       if ((right - left) * SA.K.CELL > 9.5 * g - 200) return null;
     }
@@ -451,7 +451,7 @@ SA.Terrain = (() => {
         spec.x.forEach((px, i) => feet.push({ local: x + px, key, index: i, spec, joint: spec.anchors?.[i % 2],
           pair: +(i === 1 || i === 2) ^ ((c - first) / 4 & 1) }));
       } else if (SA.isRam(cell.id) && !s.frame.hull.some(b => b.sole && b.x === x))
-        rigid.push(x, x + SA.fp(cell.id).w * SA.K.CELL);
+        rigid.push(x, x + SA.fp(cell).w * SA.K.CELL);
     });
     // 底盘战损后保留幸存脚的步序、锁点和正在进行的半步，不能把它们重置到车架正下方。
     if (previous?.walking && feet.length) {

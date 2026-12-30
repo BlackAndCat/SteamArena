@@ -223,7 +223,7 @@ SA.TerrainDamage = (() => {
           ter.ground[x] = d.original[x] + da + (db - da) * (x - a.x) / (p.x - a.x);
       }
       if (line) {
-        if (!p.fixed && !p.depth && !a.depth && !grid[i + 1].depth && !p.rubble && !a.rubble && !grid[i + 1].rubble) continue;
+        if (!p.fixed && !p.mound && !a.mound && !grid[i + 1].mound && !p.depth && !a.depth && !grid[i + 1].depth && !p.rubble && !a.rubble && !grid[i + 1].rubble) continue;
         const prev = line.points.at(-1), y = p.base + p.depth;
         if (prev) {
           prev.slope = (y - prev.y) / (p.x - prev.x);
@@ -376,7 +376,7 @@ SA.TerrainDamage = (() => {
   function jetBoxes(s, api) {
     const boxes = [];
     SA.V.each(s.v, (cell, r, c, layer) => {
-      if (SA.V.alive(cell)) boxes.push({ b: api.modBox(s, r, c, cell.id), r, c, layer });
+      if (SA.V.alive(cell)) boxes.push({ b: api.modBox(s, r, c, cell), r, c, layer });
     });
     return boxes;
   }
@@ -830,5 +830,47 @@ SA.TerrainDamage = (() => {
     return ter;
   }
 
-  return { attach, impact, sample, road, step, steer, material, upper, bridgeHit, strike, fracture, jetTop };
+  // 可组合的地形作用使用现有地基、坡度和承重点。正深度先削去堆土，再开挖到本场地层上限。
+  // 负深度先填坑，余量成为隆起。只改变本局地表副本，不能撬开固定梁、桥墩或仍承重的基础。
+  function sculpt(ter, x, y, radius, depth) {
+    const soil = ter.damage;
+    if (!soil || !depth || outside(ter, x)) return false;
+    if (!soil.grid) prepare(ter);
+    let changed = false;
+    const center = sample(soil, x);
+    if (!center) return false;
+    for (const column of soil.grid) {
+      if (!column.limit || column.pier?.hp || column.platform || panel(column.bed)) continue;
+      if (column.footing && (ter.solids ? ter.solids.includes(column.footing) : !column.footing.dead)) continue;
+      const distance = Math.hypot(column.x - x, column.base + column.depth - y);
+      if (distance >= radius) continue;
+      const shape = (1 - (distance / radius) ** 2) ** 2;
+      const original = column.base + (column.mound || 0);
+      const offset = column.depth - (column.mound || 0) + depth * shape;
+      const excavation = Math.min(column.limit, Math.max(0, offset));
+      // 隆起不能挤出场景顶界，邻列在下一段按可承载斜率回填。
+      const mound = Math.max(0, Math.min(original - G, -offset));
+      if (mound === (column.mound || 0) && excavation === column.depth) continue;
+      column.base = original - mound;
+      column.mound = mound;
+      column.depth = excavation;
+      changed = true;
+    }
+    if (!changed) return false;
+    function settleMound(column, edge) {
+      if (!column.mound) return;
+      const slope = Math.max(Math.abs(column.origin - edge.origin), Math.abs(column.x - edge.x) * 0.54);
+      const fill = Math.min(column.mound, Math.max(0, edge.base - column.base - slope));
+      column.mound -= fill;
+      column.base += fill;
+    }
+    const grid = soil.grid;
+    for (let index = 1; index < grid.length; index++) settleMound(grid[index], grid[index - 1]);
+    for (let index = grid.length - 2; index >= 0; index--) settleMound(grid[index], grid[index + 1]);
+    rebuild(ter, true);
+    soil.emit('terrainDamage', { action: 'sculpt', x, y, radius, depth, skin: center.skin });
+    return true;
+  }
+
+  return { attach, impact, sculpt, sample, road, step, steer, material, upper, bridgeHit, strike, fracture, jetTop };
 })();

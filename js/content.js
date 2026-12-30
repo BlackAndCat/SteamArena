@@ -1,7 +1,17 @@
 // 赛事、地形、订单和战役编排的唯一内容源是 config/content.json。
 window.SA = window.SA || {};
 const contentConfig = SA.Config.get('content');
-for (const [key, value] of Object.entries(contentConfig)) if (key !== 'ORDERS' && key !== 'PROLOGUE_PLATE_STAGE') SA[key] = value;
+// 只登记本版承诺的内容表。配表拼错时在来源处报错，禁止配置键覆盖平台、规则或存档接口。
+const contentTables = [
+  'BOSS_FITTINGS', 'BOSS_FITTING_BASELINES', 'BOSS_CARS',
+  'STARTER', 'OPPONENTS', 'TERRAINS', 'TERRAIN_ORDER', 'TERRAIN_FREE_ORDER',
+  'CAMP_START', 'FEATURES', 'SIDE_ENCOUNTERS', 'SIDE_LINES', 'CAMPAIGN_LAYOUT',
+  'STREET_TIERS', 'STREET_PILOTS', 'CAMPAIGN'
+];
+for (const key of contentTables) {
+  if (!Object.hasOwn(contentConfig, key)) throw new Error('content.json 缺少 ' + key);
+  SA[key] = contentConfig[key];
+}
 
 // 本场地、生成场地与开发样机共用相同的像素尺寸。足宽先留一大格平顶，两侧等分，
 // 单侧取能放下的最长整子格，最多五格。小于标准尺寸的自定义丘也不能把两坡交叉。
@@ -29,8 +39,6 @@ SA.CHALLENGE_TROPHIES = new Map([
   item.key,
   { ...item, ...(TROPHY_LOOKS[item.key] ? { look: TROPHY_LOOKS[item.key] } : {}), once: true, source: 'challenge' },
 ]));
-// 旧存档迁移使用的甲片关在 stage-cars.js 根据同一条最终记录建立。
-SA.PROLOGUE_PLATE_STAGE = null;
 // JSON 条件只描述数据来源和比较方式；订单的公开 req 接口仍返回函数。
 function orderCondition([kind, field, limit]) {
   if (kind === 'byId') return stats => stats.byId[field] || 0;

@@ -188,7 +188,7 @@ SA.Guide = (() => {
     });
   }
 
-  // 首胜互动蓝图揭晓实物后保留原已读标记，兼容旧档先领取小水罐的顺序。
+  // 首胜互动蓝图按本场实际领取的实物登记已读状态。重打与普通战报不参与。
   function afterResult({ replay, received, firstReport } = {}) {
     if (replay || !firstReport) return;
     if (received?.some(item => item.id === 'cannon_s')) mark('result.first_cannon');

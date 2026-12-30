@@ -56,6 +56,8 @@ function settleF32(record) {
   const want = lo <= hi ? clamp(mean, lo, hi) : hi;
   const yo = add(yo0, mul(sub(sub(want, ground), yo0), Math.min(f(1), mul(dt, heightResponse))));
   const cs = f(Math.cos(f(Math.atan(kw)))), py = add(ground, yo), gnd = {};
+  // 交回相对高度与车身姿态，后续实际接触点和载荷仍由战斗脚本更新。
+  record.onPose?.(rs, cs, py);
   for (let i = 0; i < n; i++) {
     const p = pts[i];
     if (p.key) (gnd[p.key] = gnd[p.key] || [0, 0])[p.i] =
@@ -69,17 +71,28 @@ function installSettleF32(context) {
   const file = path.join(__dirname, '../js/battle.js');
   const source = fs.readFileSync(file, 'utf8');
   const begin = '    const n = pts.length, mx = pts.reduce((a, p) => a + p.x, 0) / n, my = pts.reduce((a, p) => a + p.y, 0) / n;';
+  const pose = '    const cs = Math.cos(Math.atan(s.kw)), py = GROUND + s.yo;';
   const end = '    for (const p of pts) if (p.key) (s.gnd[p.key] = s.gnd[p.key] || [0, 0])[p.i] = clamp((p.r - py) * cs, -p.up, p.down);';
-  for (const marker of [begin, end]) assert.equal(source.split(marker).length, 2, `settle f32 源码锚点变化：${marker}`);
-  const first = source.indexOf(begin), last = source.indexOf(end) + end.length;
-  assert(first < last, 'settle f32 数值段锚点顺序错误');
+  for (const marker of [begin, pose, end]) assert.equal(source.split(marker).length, 2, `settle f32 源码锚点变化：${marker}`);
+  const first = source.indexOf(begin), last = source.indexOf(pose) + pose.length;
+  assert(first < last && last < source.indexOf(end), 'settle f32 数值段锚点顺序错误');
   const replacement = `    const follow = (SA.MODULES[s.chassisId] && SA.MODULES[s.chassisId].susp || { follow: 1 }).follow;
+    let cs, py;
     const __f32 = window.__settleF32({ dt, xc, kw0: s.kw, yo0: s.yo, follow, pts,
-      rigid: rigid.map(x => ({ x })), sampleRigid: x => groundAt(x), onKw: kw => { s.kw = kw; },
+      rigid: rigid.map(x => ({ x })),
+      sampleRigid: x => surfaceAt(s, x),
+      onKw: kw => { s.kw = kw; },
+      onPose: (heights, cosine, y) => {
+        cs = cosine;
+        py = y;
+        pts.forEach((point, i) => { point.r = heights[i]; });
+      },
       constants: { tiltMax: T.SETTLE_TILT_MAX, tiltResponse: T.SETTLE_TILT_RESPONSE,
         heightResponse: T.SETTLE_HEIGHT_RESPONSE, rigidClearance: T.SETTLE_RIGID_CLEARANCE, ground: GROUND } });
-    s.kw = __f32.kw; s.yo = __f32.yo; s.pivX = __f32.pivX; s.gnd = __f32.gnd;`;
-  const altered = source.slice(0, first) + replacement + source.slice(last);
+    s.kw = __f32.kw;
+    s.yo = __f32.yo;
+    s.pivX = __f32.pivX;`;
+  const altered = source.slice(0, first) + replacement + source.slice(last).replace(end, '    s.gnd = __f32.gnd;');
   context.__settleF32 = settleF32;
   vm.runInContext(altered, context, { filename: 'js/battle.js#settle-f32-reference' });
   return { sourceSha256: crypto.createHash('sha256').update(source).digest('hex'),

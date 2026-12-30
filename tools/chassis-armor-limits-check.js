@@ -1,7 +1,7 @@
 /* 底盘端部挂甲与场地边界回归：检查摆放、出战检查、纸面车速和真实战斗刷新。 */
 'use strict';
 const assert = require('assert');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 function run() {
   const { SA } = loadGame();

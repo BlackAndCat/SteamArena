@@ -17,7 +17,7 @@ const { loadGame } = require('./game-runtime');
     const row = next()[0];
     assert(!row.gauntlet && row.number === n);
     Camp.win();
-    assert(S.save()); S.load({ backfill: true });
+    assert(S.save()); S.load();
     if (n === 6) { assert(!S.arenaEntries('camp').some(e => e.gauntlet)); continue; }
     const field = four.find(pair => pair[0] === n)[1];
     assert.deepEqual(Array.from(next(), e => e.terrain), [field], '主线未穿插 ' + field);
@@ -34,13 +34,13 @@ const { loadGame } = require('./game-runtime');
     };
     const failed = sign(next()[0]);
     S.settleBattle({ opts: failed, mode: 'campaign', replay: false, win: false, retreated: true });
-    S.load({ backfill: true });
+    S.load();
     assert.equal(next()[0].terrain, field);
     const opts = sign(n === 16 ? S.gauntletEntries('elite').find(e => e.terrain === field) : next()[0]);
     const money = S.d.money;
     const report = { opts, mode: 'campaign', replay: false, win: true };
     S.settleBattle(report); S.settleBattle(report);
-    S.load({ backfill: true });
+    S.load();
     assert.equal(S.d.money, money + opts.prize);
     assert.equal(Camp.crownWins(), before);
     assert.deepEqual(Array.from(next(), e => e.number), [after.challenge.number]);
@@ -61,7 +61,7 @@ const { S, V, Battle } = SA;
 const memory = new Map();
 context.localStorage = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: k => memory.delete(k) };
 SA.nav = SA.go = SA.UI.topbar = () => {};
-const key = 'steam_arena_save_v3';
+const key = 'steam_arena_save_v4';
 const entries = group => S.gauntletEntries(group);
 const snapshot = () => JSON.stringify(S.d);
 const inventory = () => JSON.stringify([S.d.inv, S.d.stockCells, S.d.ingots, S.d.uniqueClaims]);
@@ -84,7 +84,7 @@ function begin(entry, helper = null) {
   assert.throws(() => { opts.enemyVehicle.body[0][0] = null; }, TypeError);
   if (helper) {
     assert.notEqual(opts.wingman.layout, helper.layout);
-    assert.throws(() => { opts.wingman.layout.b.length = 0; }, TypeError);
+    assert.throws(() => { opts.wingman.layout.cells.length = 0; }, TypeError);
   }
   const b = Battle.debug.startSeeded(opts, 48);
   assert.equal(b.speed, 1);
@@ -117,8 +117,9 @@ assert.equal(presets.length, 8);
 assert(S.Blueprints.applyPlan(S.Blueprints.plan(presets[7].layout)));
 S.Blueprints.save();
 assert(S.save());
-// 无突围字段的 v3 旧档正常重载。已通关不代表仍处于开发者模式。
+// 当前档尚未参加过突围，重载不能自动写入战绩。已通关不代表仍处于开发者模式。
 const original = JSON.parse(memory.get(key));
+assert.equal(original.formatVersion, 4);
 assert(!original.pressureDraw && !original.camp.gauntletWon);
 S.load();
 assert.equal(S.Blueprints.presets().length, 0);

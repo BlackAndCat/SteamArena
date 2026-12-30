@@ -27,6 +27,45 @@ function exercise(SA, api) {
   }
   function tick(b, count) { for (let n = 0; n < count && !b.done; n++) api.step(1 / 60); }
 
+  // 同阵营可以各自朝向。车身反向后，正装炮打左、反装炮打右，哨戒仍按炮在车上的安装位置分工。
+  {
+    const primary = car(5);
+    const ally = car(2);
+    const enemy = car(2);
+    const roster = {
+      allies: [{ vehicle: primary, facing: -1 }, { vehicle: ally, facing: 1 }],
+      enemies: [{ vehicle: enemy, facing: 1 }],
+    };
+    const state = debug.startSeeded({ mode: 'friendly', terrain: 'flat', mobs: [], ...roster }, 48);
+    assert.equal(state.p.facing, -1);
+    assert.equal(state.allies[1].facing, 1);
+    assert.equal(state.e.facing, 1);
+    assert(api.isP(state.p) && api.isP(state.allies[1]) && !api.isP(state.e));
+    debug.place('p', 700);
+    debug.place('e', 2100);
+    for (const mount of [-1, 1]) {
+      const weapon = state.p.weapons.find(item => !item.blocked && SA.V.facingOf(item.cell) === mount);
+      const shot = api.launch(state.p, weapon, 0, 0);
+      const direction = state.p.facing * mount;
+      assert.equal(Math.sign(shot.vx), direction);
+      assert(!api.aimAngle(state.p, weapon, shot.x + 370 * direction, shot.y).behind);
+      assert(api.aimAngle(state.p, weapon, shot.x - 370 * direction, shot.y).behind);
+    }
+    const rearGun = state.p.weapons.find(item => item.cell.facing === -1);
+    const right = state.bridge.bounds(state.p).right;
+    const soldier = state.bridge.spawnMob({ kind: 'soldier', x: right + 360, spawnSide: 'right' });
+    assert(soldier);
+    assert.equal(state.mobSystem.aim(state.p, rearGun, 'mechanical')?.mob, soldier);
+    const replay = debug.playback({ p: primary, e: enemy, seed: 48, terrain: 'flat', ...roster });
+    assert.equal(replay.state.p.facing, -1);
+    assert.equal(replay.state.allies[1].facing, 1);
+    assert.equal(replay.state.e.facing, 1);
+    replay.dispose();
+    assert.throws(() => debug.playback({
+      p: primary, e: enemy, seed: 48, allies: [{ vehicle: primary, facing: 0 }],
+    }), /facing/);
+  }
+
   // 全车只有一门反装炮。先放尾部装甲验证遮挡，再卸下装甲实射，检查炮弹和车体沿相反方向运动。
   for (const sign of [-1, 1]) {
     const v = car(2);
@@ -212,31 +251,28 @@ function run() {
   const saved = SA.V.battleCopy(v), layout = SA.V.layout(v);
   const controlAt = car => car.body[8][6];
   assert.deepEqual(SA.V.fireControl(controlAt(saved)), { facing: -1, group: 2, autoDefend: false });
-  assert.deepEqual(layout.b.find(x => x[2] === 'mg_s')[3], { f: -1, group: 2, autoDefend: false });
+  assert.deepEqual(layout.cells.find(x => x.part === 'mg_s'),
+    { row: 8, col: 6, part: 'mg_s', facing: -1, group: 2, autoDefend: false });
   assert.deepEqual(SA.V.fireControl(controlAt(SA.V.fromLayout('布局', layout))), { facing: -1, group: 2, autoDefend: false });
   assert.deepEqual(SA.V.fireControl(controlAt(SA.V.decode(SA.V.encode(v)))), { facing: -1, group: 2, autoDefend: false });
   assert.deepEqual(SA.V.fireControl(controlAt(SA.V.fromCells('完整清单', [[0, 8, 6, 'mg_s', 1, 0, { f: -1, group: 2, autoDefend: false }]]))),
     { facing: -1, group: 2, autoDefend: false });
 
-  // SA1 使用旧大格坐标，变体仍可带新白名单字段；缺字段旧码仍默认朝前。
-  const index = SA.MODULE_ORDER.indexOf('side_cannon');
-  const sa1 = data => 'SA1.' + Buffer.from(JSON.stringify(data)).toString('base64');
-  const oldCell = { n: '旧前炮', b: [], s: [[4, 4, index]], a: 2, pv: 0 };
-  const oldCar = SA.V.decode(sa1(oldCell));
-  assert(oldCar && SA.V.facingOf(oldCar.side[8][8]) === 1, '无控制字段的 SA1 码必须默认朝前');
-  const rearCell = { n: '旧格式后炮', b: [], s: [[4, 3, index, { f: -1, group: 3, autoDefend: false }]], a: 2, pv: 0 };
-  const rearCar = SA.V.decode(sa1(rearCell));
-  assert(rearCar && SA.V.facingOf(rearCar.side[8][6]) === -1, 'SA1 坐标/炮向未正确迁移');
-  assert.deepEqual(SA.V.fireControl(SA.V.decode(SA.V.encode(rearCar)).side[8][6]), { facing: -1, group: 3, autoDefend: false });
-  assert.strictEqual(rearCar.side[8][6].group, 3);
-  assert.strictEqual(rearCar.side[8][6].autoDefend, false);
-  assert.strictEqual(SA.V.decode(sa1({ ...oldCell, b: [[4, 4, SA.MODULE_ORDER.indexOf('boiler_s'), { f: -1 }]] })), null,
-    '非武器模块不能携带炮控字段');
+  // 独立构造新码，侧炮按型号自行选层。缺字段时默认朝前，显式关闭的后炮防卫须原样保留。
+  const sa3 = cells => 'SA3:' + Buffer.from(JSON.stringify({ name: '侧炮', cells })).toString('base64');
+  const front = { row: 8, col: 8, part: 'side_cannon' };
+  const rear = { ...front, col: 6, facing: -1, group: 3, autoDefend: false };
+  const pair = SA.V.decode(sa3([front, rear]));
+  assert(pair && SA.V.facingOf(pair.side[8][8]) === 1);
+  assert.deepEqual(SA.V.fireControl(pair.side[8][6]), { facing: -1, group: 3, autoDefend: false });
+  assert.deepEqual(SA.V.fireControl(SA.V.decode(SA.V.encode(pair)).side[8][6]),
+    { facing: -1, group: 3, autoDefend: false });
+  assert.strictEqual(SA.V.decode(sa3([{ ...rear, part: 'boiler_s' }])), null, '非武器模块不能携带炮控字段');
 
-  // 朝前旧炮不应膨胀序列化字段，朝前/朝后同型号必须占用不同组键。
+  // 默认朝前的武器不带额外字段，朝前和朝后同型号必须占用不同组键。
   const plain = SA.S.starterVehicle(), plainData = JSON.parse(Buffer.from(SA.V.encode(plain).slice(4), 'base64').toString());
-  const plainVariant = plainData.b.find(x => x[2] === SA.MODULE_ORDER.indexOf('mg_s'))[3];
-  assert(!plainVariant || !('f' in plainVariant || 'group' in plainVariant || 'autoDefend' in plainVariant));
+  const plainVariant = plainData.cells.find(x => x.part === 'mg_s');
+  assert(!('facing' in plainVariant || 'group' in plainVariant || 'autoDefend' in plainVariant));
   const sameType = [
     { cell: { id: 'mg_s' }, blocked: false },
     { cell: { id: 'mg_s', facing: -1 }, blocked: false },
@@ -252,8 +288,8 @@ function run() {
   const mg = (() => { let found; SA.V.each(live, (cell, r, c, layer) => { if (cell.id === 'mg_s') found = { cell, r, c, layer }; }); return found; })();
   mg.cell.facing = -1; mg.cell.group = 3; mg.cell.autoDefend = false;
   const target = SA.V.layout(live);
-  const item = target.b.find(x => x[2] === 'mg_s');
-  if (item[3]) { delete item[3].f; delete item[3].group; delete item[3].autoDefend; if (!Object.keys(item[3]).length) item.length = 3; }
+  const item = target.cells.find(x => x.part === 'mg_s');
+  delete item.facing; delete item.group; delete item.autoDefend;
   const plan = SA.S.Blueprints.plan(target);
   assert(!plan.blocked.length && SA.S.Blueprints.applyPlan(plan), '清除旧炮控字段的蓝图未能应用');
   let applied;
@@ -281,10 +317,10 @@ function run() {
   assert(!catalog.remember(catalog.wingman(dev)));
   SA.S.reset();
   assert(!catalog.wingman(dev) && !catalog.wingman({ ...dev, source: 'mine' }));
-  assert(!catalog.wingman({ layout: { b: [[7, 7, 'mg_s', { group: 6 }]] }, name: '' }));
+  assert(!catalog.wingman({ layout: { cells: [{ row: 7, col: 7, part: 'mg_s', group: 6 }] }, name: '' }));
   SA.dev.unlockAll();
   const matrix = exercise(SA, api);
-  return { matrix, sa1: true, sa2: true, layout: true, fromCells: true, copy: true, groupKeys: crew.groups, blueprintCleared: true };
+  return { matrix, sa3: true, layout: true, fromCells: true, copy: true, groupKeys: crew.groups, blueprintCleared: true };
 }
 module.exports = { run };
 if (require.main === module) {

@@ -1,4 +1,4 @@
-// 音效与战斗配乐引擎（docs/feel-audio-plan.md §3）。
+// 音效与战斗配乐引擎（49eb83a:docs/feel-audio-plan.md §3）。
 // 音效在 audio/，配乐和战役短曲在 audio/music/，来源和授权见 audio/LICENSES.md。
 // 机械动作和撞击由 tools/arena-foley.py、tools/heavy-foley.py 离线剪辑和混合。
 // 用法：SA.Audio.play('crush.wood', { x: 0～1 屏幕横向位置, vol, pitch })；第一次点击 / 按键之后才会出声（浏览器规定）。

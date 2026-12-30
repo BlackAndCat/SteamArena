@@ -8,7 +8,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 捕获正式战斗结果；胜负由现有战斗接口触发，不直接调用战役通关作为结算。 */
 function runtime() {
@@ -57,7 +57,7 @@ function snapshot(SA) {
 // 直接判负的胜局很短，没有击破敌方零件，也没有己方掉件。按开赛时的目标单独核算现金奖励。
 function goalBonus(entry, result) {
   if (!result.win || result.draw) return 0;
-  const achieved = ['intactGun', 'quick', 'unhurt', 'blitz', 'noLoss', 'cleanSweep'];
+  const achieved = ['intactGun', 'quick', 'blitz', 'noLoss', 'cleanSweep'];
   if (result.noOverheat) achieved.push('keepCool');
   if (result.flawless) achieved.push('cockpitIntact');
   return entry.goals.reduce((sum, g) =>
@@ -147,7 +147,7 @@ function run() {
     if (!i) assert.equal(firstGuns, 1, '首签应只有一门升材武器');
     const before = snapshot(SA);
     play(entry, 'loss');
-    SA.S.load(); SA.Camp.backfill();
+    SA.S.load();
     const same = SA.S.arenaEntries('qualifier')[0];
     assert.equal(same.name, entry.name);
     assert(same.met, '海选败后重新读档仍把打过的对手画成剪影');
@@ -170,7 +170,7 @@ function run() {
   assert(SA.Camp.has('shop') && SA.Camp.has('bank'), '首场晋级后商店与银行贷款应可用');
   // 旧档已取得首轮晋级，自动保留资格，不会收到额外的海选礼物。
   delete SA.S.d.camp.qualifiers;
-  SA.S.save(); SA.S.load(); SA.Camp.backfill();
+  SA.S.save(); SA.S.load();
   assert(SA.Camp.qualified() && SA.S.arenaEntries('qualifier').length === 0);
   // 同一固定车变成可选挑战后，首胜和重打仍必须保留原结算意义。
   const category = SA.Camp.category(5);

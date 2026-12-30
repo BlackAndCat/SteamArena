@@ -31,7 +31,7 @@ function checkInference() {
   assert(!V.checkHullStrict(v, 'rocket').ok);
   verify('wellington', 6);
   v.body[10][4] = v.body[10][10] = null;
-  v.hullLegacy = false;
+  v.unframed = false;
   v.body[10][6].hp = 0;
   verify('rocket', 4);
   v.body[0][0] = SA.newCell('rocket_rack', 1);
@@ -79,7 +79,7 @@ function check(hull, chassis) {
   }
   function verify() {
     const current = S.d.vehicle, stats = V.stats(current), strict = V.checkHullStrict(current);
-    assert(!current.hullLegacy && strict.ok, strict.issues.join('、'));
+    assert(!current.unframed && strict.ok, strict.issues.join('、'));
     assert.equal(strict.chassisSpan, 16);
     assert(stats.canDeploy && !V.blockedList(current).length, stats.problems.join('、'));
     assert.deepEqual(SA.StageCars.cellsOf(current), before, '换车丢失底盘或上装');

@@ -3,7 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame, healthCheck } = require('./evolve');
+const { loadGame } = require('./game-runtime');
+const { healthCheck } = require('./evolve');
 
 /** K9 早期近战夹具：固定铲斗车与动力车，统计胜率、用时和结局原因。 */
 function k9(SA, games = 20) {

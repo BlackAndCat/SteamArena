@@ -5,7 +5,13 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const source = fs.readFileSync(path.join(__dirname, '../js/battle-view.js'), 'utf8');
-const section = (from, to) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
+// 任一边界消失时直接报告失效的测试入口，避免把剩余整个工厂当成局部函数执行。
+function section(from, to) {
+  const begin = source.indexOf(from);
+  const end = source.indexOf(to, begin);
+  assert(begin >= 0 && end > begin, '视图测试段不存在 ' + from + ' / ' + to);
+  return source.slice(begin, end);
+}
 const inputFunctions = section('  function clearWeaponLesson()', '  // ---------- 流程 ----------') +
   section('  function toggleFireMode(', '  // Esc 暂停');
 const context = vm.createContext({
@@ -112,7 +118,7 @@ const probe = vm.createContext({
     canLayMines: p => p.mine, helpless: p => !p.mine && !p.melee,
     clockScores: () => ({ p: .3, e: .6 }), clockLead: scores => scores.p < scores.e ? 'e' : 'p' },
 });
-vm.runInContext(section('  function updDash()', '  function updRoute('), probe);
+vm.runInContext(section('  function updDash()', '  const keyOf ='), probe);
 const drive = patch => { Object.assign(probe.B.p, patch); probe.updDash(); return probe.hud.lossLead; };
 assert.equal(drive({}), 'e');
 assert(tags.has('drive-only') && tags.has('stranded') && !probe.hud.immobile);

@@ -11,7 +11,7 @@ SA.Home = (() => {
   const d = () => SA.S.d;
   const ab = (x, y, ...kids) => h('div', { class: 'ab', style: `left:${x}px;top:${y}px` }, ...kids);
   let timer = null, ro = null, live = null, stopChat = null, stopNotice = null, yardWalletEl = null, arenaWalletEl = null;
-  const isEn = () => SA.I18n?.locale === 'en' || SA.I18N?.lang === 'en';
+  const isEn = () => SA.I18n?.locale === 'en';
   function renderYardWallet() {
     if (!yardWalletEl || !yardWalletEl.isConnected) return;
     const UI = X.ui, D = d(), has = SA.Camp.has;
@@ -107,8 +107,8 @@ SA.Home = (() => {
       const mobileGear = X.ui.btn(null, { title: mobileTitle, icon: X.ui.img(X.gear(6, 8, X.RAMP.brass, 0.1)), onclick: () => SA.UI?.settings?.() });
       mobileGear.classList.add('hmt-btn');
       mobileGear.setAttribute('aria-label', mobileTitle);
-      const mobileDev = !SA.RELEASE && SA.Camp?.dev?.panel
-        ? h('button', { type: 'button', class: 'hmt-btn hmt-dev', title: SA.Config.text('camp_ui_cf048cf5e66b'), 'aria-label': SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.Camp.dev.panel() }, '⚒')
+      const mobileDev = !SA.RELEASE && SA.CampUI?.devPanel
+        ? h('button', { type: 'button', class: 'hmt-btn hmt-dev', title: SA.Config.text('camp_ui_cf048cf5e66b'), 'aria-label': SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.CampUI.devPanel() }, '⚒')
         : null;
       root.append(h('div', { class: 'home-mobile-tools' }, mobileDev, mobileGear));
     }
@@ -155,8 +155,8 @@ SA.Home = (() => {
     const settingsBtn = UI.btn(null, { title: settingsTitle, icon: UI.img(X.gear(6, 8, X.RAMP.brass, 0.1)), onclick: () => SA.UI?.settings?.() });
     settingsBtn.setAttribute('aria-label', settingsTitle);
     settingsBtn.style.padding = '0 2px';
-    const devBtn = !SA.RELEASE && SA.Camp?.dev?.panel
-      ? UI.btn(SA.Config.text('camp_ui_cf048cf5e66b'), { sm: true, kind: 'pri', title: SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.Camp.dev.panel() })
+    const devBtn = !SA.RELEASE && SA.CampUI?.devPanel
+      ? UI.btn(SA.Config.text('camp_ui_cf048cf5e66b'), { sm: true, kind: 'pri', title: SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.CampUI.devPanel() })
       : null;
     arenaWalletEl = h('div', { class: 'arena-wallet' });
     host.append(h('div', { class: 'arena-tools yb-keep' }, arenaWalletEl, devBtn, settingsBtn));
@@ -289,8 +289,8 @@ SA.Home = (() => {
     gearBtn.setAttribute('aria-label', settingsTitle);
     gearBtn.style.padding = '0 2px';
     // 本地开发版把开发者入口放在院子右上角，避免只能依赖控制台或设置弹窗寻找“解锁全部”。
-    const devBtn = !SA.RELEASE && SA.Camp?.dev?.panel
-      ? UI.btn(SA.Config.text('camp_ui_cf048cf5e66b'), { sm: true, kind: 'pri', title: SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.Camp.dev.panel() })
+    const devBtn = !SA.RELEASE && SA.CampUI?.devPanel
+      ? UI.btn(SA.Config.text('camp_ui_cf048cf5e66b'), { sm: true, kind: 'pri', title: SA.Config.text('camp_ui_cf048cf5e66b'), onclick: () => SA.CampUI.devPanel() })
       : null;
     yardWalletEl = h('div', { class: 'ab yb-keep', style: 'left:300px;top:14px' });
     stage.append(...[

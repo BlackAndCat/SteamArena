@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 const source = name => fs.readFileSync(path.join(__dirname, '../js', name), 'utf8');
 
 function run() {
@@ -34,7 +34,7 @@ function run() {
   assert(!SA.S.buyable('cannon_s') && !SA.Camp.has('shop'), '首胜提前开放商店');
   assert(!SA.Camp.claimSalvage({ id: 'tank_s', mt: 1 }, result.received), '可以提前缴获第三场的水罐');
   assert.deepStrictEqual(Array.from(result.received, x => x.id), ['cannon_s'], '未领取的物品进入结算图纸');
-  SA.S.save(); SA.S.load(); SA.Camp.backfill(); SA.Camp.backfill();
+  SA.S.save(); SA.S.load();
   assert.strictEqual(SA.S.d.inv.cannon_s, 1, '刷新后重复发首关奖励');
 
   // 重打是友谊赛结算，不会调用 Camp.win() 发固定奖励。
@@ -135,40 +135,23 @@ function run() {
   assert(SA.Camp.has('blueprints'));
   for (const id of ['water', 'mg', 'radiator', 'condenser']) assert(SA.S.buyable(id) && !SA.S.invCount(id), id + ' 只开放选购');
 
-  // 旧版本已经拿过水罐，即使卖出或装车也按当时的承诺在第三场补小炮。
-  SA.S.reset();
-  Object.assign(SA.S.d.camp, { roster: 2, st: 1 });
-  SA.S.addInv('tank_s', 1, 1);
-  SA.S.save(); SA.S.load(); SA.Camp.backfill();
-  assert.equal(SA.Camp.stage(0, 0).rewardItems[0].id, 'tank_s');
-  assert.equal(SA.Camp.stage(0, 2).rewardItems[1].id, 'cannon_s');
-  SA.Camp.win(); SA.Camp.win(); SA.S.save(); SA.S.load(); SA.Camp.backfill();
-  assert.deepStrictEqual({ ...SA.S.d.inv }, { tank_s: 1, plate: 2, bucket: 1, cannon_s: 1 });
-
-  // 只按进度迁移。领过并装上的水罐已经不在仓库里，不能据此重发，第三胜仍能拿到小炮。
-  SA.S.reset();
-  Object.assign(SA.S.d.camp, { roster: 2, st: 1 });
-  SA.S.addInv('tank_s', 1, 1);
-  SA.S.installStock(SA.S.d.vehicle, 'tank_s', 7, 7, 1, 'body', null, [], null);
-  assert.equal(SA.S.d.vehicle.body[7][7].id, 'tank_s');
-  SA.S.save(); SA.S.load(); SA.Camp.backfill();
-  SA.Camp.win(); SA.Camp.win(); SA.S.save(); SA.S.load(); SA.Camp.backfill();
-  assert.equal(SA.V.countIds(SA.S.d.vehicle).tank_s, 1);
-  assert.equal(SA.S.invCount('tank_s'), 0);
-  assert.equal(SA.S.invCount('cannon_s'), 1);
-
-  // 更早的档没有奖励版本号。首胜前可以切到新顺序，首胜后即便水罐已经卖掉，也不能重复补发。
-  for (const won of [false, true]) {
+  // 当前首胜奖励只有一份。试验原地装车与从仓库取走两条路径，重读不能靠背包数量补发。
+  for (const install of [true, false]) {
     SA.S.reset();
-    delete SA.S.d.camp.roster;
-    SA.S.d.camp.st = won ? 1 : 0;
-    SA.S.save(); SA.S.load(); SA.Camp.backfill();
-    assert.equal(SA.S.d.camp.roster, won ? 2 : 3);
-    assert.equal(SA.S.invCount('tank_s') + SA.S.invCount('cannon_s'), 0);
-    if (!won) SA.Camp.win();
-    SA.Camp.win(); SA.Camp.win(); SA.S.save(); SA.S.load(); SA.Camp.backfill();
-    assert.equal(SA.S.invCount('cannon_s'), 1);
-    assert.equal(SA.S.invCount('tank_s'), won ? 0 : 1);
+    SA.Camp.win();
+    if (install) SA.S.installStock(SA.S.d.vehicle, 'cannon_s', 7, 8, 1, 'body', null, [], null);
+    else assert(SA.S.takeStock('cannon_s', 1));
+    assert(SA.S.save());
+    SA.S.load();
+    assert.equal(SA.Camp.stage(0, 0).rewardItems[0].id, 'cannon_s');
+    assert.equal(SA.Camp.stage(0, 2).rewardItems[1].id, 'tank_s');
+    SA.Camp.win();
+    SA.Camp.win();
+    assert(SA.S.save());
+    SA.S.load();
+    assert.equal(SA.S.invCount('cannon_s'), 0);
+    assert.equal(SA.V.countIds(SA.S.d.vehicle).cannon_s || 0, Number(install));
+    assert.equal(SA.S.invCount('tank_s'), 1);
   }
 
   const starterIds = SA.V.countIds(SA.S.starterVehicle());

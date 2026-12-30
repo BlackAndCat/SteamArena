@@ -2,9 +2,24 @@
 // 此模块没有 DOM、声音或绘制依赖。镜头和事件只读取本帧的事实，不消耗战斗随机数。
 window.SA = window.SA || {};
 SA.Gauntlet = (() => {
-  const config = SA.RULES.league.gauntlet;
+  // 只依赖本次交付的规则表。作者试验场也能运行波次，不必为此初始化存档服务。
+  const config = SA.Config.get('rules').league.gauntlet;
   const fields = config.fields;
   const byField = id => fields.find(row => row.field === id);
+  // 扩展只凭本次创建的签位对象生效，读档中的同名属性不能修改原版调度。
+  const customWaves = new WeakMap();
+  function customPlan(field, opponent, wave) {
+    const rules = byField(field);
+    const ticket = {
+      field,
+      tier: rules.tier,
+      difficulty: rules.difficulty,
+      stars: 0,
+      vehicles: [opponent],
+    };
+    customWaves.set(ticket, wave);
+    return ticket;
+  }
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
   // 在开签时从现行战役读取实车，固定整张票的装配。此后仅复制战斗副本，不改关卡车或玩家库存。
@@ -28,7 +43,11 @@ SA.Gauntlet = (() => {
   }
 
   function init(b, ticket, api) {
-    const row = byField(ticket.field), g = b.gauntlet;
+    const field = byField(ticket.field);
+    const g = b.gauntlet;
+    // 自定义签位只替换本场的兵种与三段预算。危机、计时、补给、随机抽样仍走相同调度。
+    const wave = customWaves.get(ticket);
+    const row = wave && field ? { ...field, troop: wave.troop, support: wave.support } : field;
     if (!row || row.field !== b.ter.id || !ticket.vehicles.length) throw Error('突围图纸与签位不符');
     const { left, right } = b.bounds;
     const start = left + 420;
@@ -57,7 +76,8 @@ SA.Gauntlet = (() => {
     g.support = Object.entries(row.support);
     g.weight = g.support.reduce((sum, pair) => sum + pair[1], 0);
     g.rank = clamp(row.tier - 1 + Math.max(0, ticket.stars - 1), 0, 5);
-    g.budget = config.horde[0].budget;
+    g.horde = wave?.phases || config.horde;
+    g.budget = g.horde[0].budget;
   }
 
   // 每张地图沿用自己的主力与支援兵种。高档另有低空和绕后小队，封闭通管与溶洞不从岩顶空降。
@@ -74,7 +94,9 @@ SA.Gauntlet = (() => {
   // 只存正在入场的一簇，不排未来波表。车队推进立即提档，停车时先锋和压轴仍会带来下一轮攻势。
   // 固定步、路程和在场实体决定补位，绝不把帧耗、绘制回调或声音并发计入压力。
   function waves(b, api) {
-    const g = b.gauntlet, random = api.random, stages = config.horde;
+    const g = b.gauntlet;
+    const random = api.random;
+    const stages = g.horde;
     const phase = Math.max(g.act, g.progress >= stages[2].progress ? 2 : g.progress >= stages[1].progress ? 1 : 0);
     const stage = stages[phase], rank = g.rank;
     if (phase !== g.phase) {
@@ -130,7 +152,7 @@ SA.Gauntlet = (() => {
     let lo = Infinity, hi = -Infinity, height = 0;
     SA.V.each(row.vehicle, (cell, r, c) => {
       lo = Math.min(lo, c);
-      hi = Math.max(hi, c + SA.fp(cell.id).w);
+      hi = Math.max(hi, c + SA.fp(cell).w);
       height = Math.max(height, (SA.K.ROWS - r) * SA.K.CELL);
     });
     const half = (hi - lo) * SA.K.CELL / 2, roof = b.ter.vault;
@@ -204,7 +226,7 @@ SA.Gauntlet = (() => {
       let changed = false;
       SA.V.each(s.v, (cell, r, c, layer) => {
         if (!SA.V.alive(cell) || !SA.MODULES[cell.id].supply) return;
-        const box = api.modBox(s, r, c, cell.id);
+        const box = api.modBox(s, r, c, cell);
         const pool = box.x0 < water.x0 ? g.inlet : water;
         if (box.x0 >= pool.x1 || box.y1 - 5 <= pool.y) return;
         if (!cell.quench) changed = true;
@@ -312,5 +334,5 @@ SA.Gauntlet = (() => {
     return { center: Math.min((left + right) / 2, Math.max(last + 90, b.bounds.right - 215) - half), zoom };
   }
 
-  return { fields, byField, plan, init, step, steer, camera };
+  return { fields, byField, plan, customPlan, init, step, steer, camera };
 })();

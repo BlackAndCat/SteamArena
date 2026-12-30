@@ -102,17 +102,29 @@ function run() {
   S.d.vehicle = originalVehicle;
   S.d.camp.qualifiers = { wins: 0, draws: [] };
   // 票据覆盖全部目标的正反例；败局兑现后原签重试不能再领挑战奖金。
-  const goals = { topple: { win: true, toppled: true }, unhurt: { win: true, taken: 0 }, damage: { dealt: 25 },
+  const goals = {
+    topple: { win: true, toppled: true },
+    damage: { dealt: 25 },
     gun: { win: false, dealtParts: [{ id: 'mg_s', destroyed: true }] },
-    intactGun: { win: true, dealtParts: [] }, quick: { win: true, time: 5 }, ramDamage: { ram: { damage: 1000 } },
-    ramPeak: { ram: { peak: 1000 } }, ramTrack: { ram: { track: true } },
-    ramParts: { ram: { broken: 5 } }, ramForced: { ram: { forced: true } } };
+    intactGun: { win: true, dealtParts: [] },
+    breakParts: { dealtParts: [{ id: 'plate', destroyed: true }] },
+    quick: { win: true, time: 5 },
+    blitz: { win: true, time: 1 },
+    noLoss: { win: true, losses: [] },
+    keepCool: { win: true, noOverheat: true },
+    cockpitIntact: { win: true, flawless: true },
+    forceSurrender: { win: true, surrendered: true },
+    cleanSweep: { win: true, time: 1, losses: [] },
+    ramDamage: { ram: { damage: 1000 } },
+    ramPeak: { ram: { peak: 1000 } },
+    ramParts: { ram: { broken: 5 } },
+    ramForced: { ram: { forced: true } },
+  };
   for (const [goal, result] of Object.entries(goals)) {
     S.d.commercialRecord = undefined;
     S.d.money = 0;
     S.arenaEntries('commercial')[0].start();
-    delete S.d.commercialTicket.goals; // 旧签兼容
-    Object.assign(S.d.commercialTicket, { goal, goalValue: goal === 'quick' ? 25 : 1, bonus: 35 });
+    S.d.commercialTicket.goals = [{ goal, goalValue: goal === 'quick' ? 25 : 1, bonus: 35 }];
     const before = S.d.money, out = settle(game, result);
     assert.equal(out.bonus, 35, goal);
     assert.equal(S.d.money, before + out.basePrize + 35);
@@ -130,7 +142,7 @@ function run() {
   S.d.commercialRecord = undefined;
   S.arenaEntries('commercial')[0].start();
   S.d.commercialTicket.goals = [{ goal: 'ramDamage', goalValue: 25, bonus: 20 },
-    { goal: 'quick', goalValue: 50, bonus: 20 }, { goal: 'unhurt', bonus: 35 }];
+    { goal: 'quick', goalValue: 50, bonus: 20 }, { goal: 'noLoss', bonus: 35 }];
   const lost = settle(game, { ram: { damage: 25 } });
   assert.equal(lost.bonus, 20);
   lost.retryCommercial();
@@ -155,7 +167,8 @@ function run() {
     rounds.push({ name: entry.name, vehicle: JSON.stringify(entry.v) });
     entry.start();
     const ticket = S.d.qualifierTicket;
-    Object.assign(ticket, { goal: 'ramDamage', goalValue: 10, bonus: 30 });
+    assert.equal(ticket.goals.length, 1);
+    ticket.goals = [{ goal: 'ramDamage', goalValue: 10, bonus: 30 }];
     const loss = settle(game, { ram: { damage: 20 } });
     assert.equal(loss.bonus, 30);
     assert.equal(S.arenaEntries('qualifier').find(e => e.next).bonus, 0);

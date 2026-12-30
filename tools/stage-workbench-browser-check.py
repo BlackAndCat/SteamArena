@@ -14,7 +14,7 @@ from html5_game_mcp import CDP
 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CODE = 'SA2.eyJuIjoi5L+d5bqV5YCZ6YCJwrcyLTTCt+WPmOW8gjkwNzM5IiwiYiI6W1s4LDMsNF0sWzksMiwxNl0sWzksNSwyMF0sWzEwLDIsMF1dLCJzIjpbXSwiYSI6MiwicHYiOjIsIm1zIjpbXX0='
+CODE = 'SA3:eyJuYW1lIjoi5L+d5bqV5YCZ6YCJwrcyLTTCt+WPmOW8gjkwNzM5IiwiY2VsbHMiOlt7InJvdyI6OCwiY29sIjozLCJwYXJ0IjoiYm9pbGVyIn0seyJyb3ciOjksImNvbCI6MiwicGFydCI6ImhlbG1ldCJ9LHsicm93Ijo5LCJjb2wiOjUsInBhcnQiOiJjYW5ub25fbSJ9LHsicm93IjoxMCwiY29sIjoyLCJwYXJ0IjoidHJhY2sifV19'
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -83,7 +83,7 @@ def run():
             cdp.call('Page.enable', {})
             cdp.call('Runtime.enable', {})
             cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source':
-                'window.__errors=[];addEventListener("error",e=>__errors.push(e.message));'})
+                'window.__errors=[];addEventListener("error",e=>__errors.push(e.error?.stack || e.message));'})
             results = {}
             for width, height in ((1280, 800), (1920, 1080)):
                 cdp.call('Emulation.setDeviceMetricsOverride', {

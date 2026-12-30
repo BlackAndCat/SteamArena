@@ -3,7 +3,7 @@
  */
 'use strict';
 const assert = require('assert/strict');
-const { loadGame } = require('./evolve.js');
+const { loadGame } = require('./game-runtime');
 const Workbench = require('./workbench-session.js');
 const { SA } = loadGame();
 

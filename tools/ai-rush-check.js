@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 固定冲锋判定的随机结果，同时保留战斗的真实逐帧物理。 */
 function runtime() {

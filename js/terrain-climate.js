@@ -59,7 +59,7 @@ SA.TerrainClimate = (() => {
       let depth = 0, count = 0;
       SA.V.each(s.v, (cell, r, c) => {
         if (!SA.V.alive(cell) || !SA.isCockpit(cell.id)) return;
-        const b = modBox(s, r, c, cell.id);
+        const b = modBox(s, r, c, cell);
         // 履带车从舱底进气，机械足的通气管从舱顶探出。四足主动收膝或被掀歪也会吸到烟。
         const intake = s.chassisId === 'quad' ? b.y0 - 5 : b.y1;
         if (intersects(b.x0, b.x1, z)) depth += clamp((intake - z.y + 78) / 28);

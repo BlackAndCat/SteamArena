@@ -177,8 +177,8 @@ def check(c, url, field):
 
     c.call('Page.navigate', {'url': url + '/?feel=1&terrain=channel'})
     wait('!!window.SA?.Battle?.debug?.B')
-    js("""const d=structuredClone(SA.S.d); d.opening={phase:'complete',skipped:true}; d.camp.intro=0;
-        localStorage.setItem('steam_arena_save_v3',JSON.stringify(d));""")
+    js("""const d=structuredClone(SA.S.d); d.opening={phase:'complete',skipped:true};
+        localStorage.setItem('steam_arena_save_v4',JSON.stringify(d));""")
     c.call('Page.navigate', {'url': url + '/'})
     wait("!!window.SA?.S?.d && !!document.querySelector('.title-go')")
     js("document.querySelector('.title-go').click()")

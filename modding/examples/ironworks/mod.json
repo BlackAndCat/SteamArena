@@ -1,0 +1,98 @@
+{
+  "formatVersion": 1,
+  "id": "ironworks",
+  "version": "1.0.0",
+  "textures": [
+    { "id": "shot", "file": "textures/shot.png", "frames": 8, "fps": 12 },
+    { "id": "metal", "file": "textures/metal.webp" }
+  ],
+  "sounds": [
+    { "id": "fire", "file": "sounds/fire.wav", "volume": 0.6 },
+    { "id": "flight", "file": "sounds/flight.ogg", "volume": 0.27, "loop": true },
+    { "id": "impact", "file": "sounds/impact.mp3", "volume": 0.52 }
+  ],
+  "paints": [
+    { "id": "rivets", "texture": "metal" }
+  ],
+  "parts": [
+    {
+      "id": "kiln",
+      "template": "boiler",
+      "stats": { "supply": 280, "water": 200, "cooling": 280, "dryCooling": 100, "hp": 580 }
+    },
+    {
+      "id": "mantle",
+      "template": "armor",
+      "stats": { "width": 2, "height": 2, "weight": 460, "hp": 470, "armor": 7, "ricochet": 0.2 },
+      "paint": "rivets",
+      "sounds": { "interact": "impact" }
+    },
+    {
+      "id": "comet",
+      "template": "cannon",
+      "stats": {
+        "width": 3, "height": 2, "weight": 650, "hp": 395, "power": 30, "heat": 240,
+        "damage": 52, "speed": 680, "gravity": 0.65, "spread": 3, "recoil": 108,
+        "reload": 3.2, "burst": 2, "burstGap": 0.28, "penetration": 10, "blastRadius": 64
+      },
+      "projectile": { "texture": "shot", "color": "#ffb453", "radius": 9, "trail": 88 },
+      "explosion": { "color": "#ff7438", "radius": 63, "shake": 5, "hitStop": 0.045 },
+      "sounds": { "fire": "fire", "flight": "flight", "explode": "impact" },
+      "effects": [
+        { "kind": "burn", "damage": 9, "heat": 240, "duration": 2.5 },
+        { "kind": "impulse", "force": 112 },
+        { "kind": "split", "count": 4, "spread": 140, "damageScale": 0.18 },
+        { "kind": "terrain", "radius": 102, "depth": 16 }
+      ]
+    },
+    {
+      "id": "frost",
+      "template": "cannon_m",
+      "stats": {
+        "width": 3, "height": 2, "weight": 565, "hp": 468,
+        "damage": 32, "speed": 850, "gravity": 0, "spread": 1.8,
+        "reload": 1.25, "recoil": 46, "penetration": 12, "heat": 80
+      },
+      "projectile": { "color": "#8befff", "radius": 5, "trail": 132 },
+      "explosion": { "color": "#8de8ff", "radius": 38, "shake": 2 },
+      "sounds": { "fire": "fire", "hit": "impact" },
+      "effects": [
+        { "kind": "cool", "amount": 280 },
+        { "kind": "impulse", "force": -60 },
+        { "kind": "terrain", "radius": 62, "depth": -8 }
+      ]
+    }
+  ],
+  "blueprints": [
+    {
+      "id": "anvil",
+      "cells": [
+        { "row": 6, "col": 7, "part": "comet" },
+        { "row": 8, "col": 5, "part": "kiln" },
+        { "row": 8, "col": 7, "part": "cockpit" },
+        { "row": 8, "col": 9, "part": "mantle" },
+        { "row": 10, "col": 5, "part": "track" },
+        { "row": 10, "col": 7, "part": "track" },
+        { "row": 10, "col": 9, "part": "track" }
+      ]
+    },
+    {
+      "id": "tundra",
+      "cells": [
+        { "row": 6, "col": 7, "part": "frost" },
+        { "row": 8, "col": 5, "part": "kiln" },
+        { "row": 8, "col": 7, "part": "cockpit" },
+        { "row": 8, "col": 9, "part": "mantle" },
+        { "row": 10, "col": 5, "part": "track" },
+        { "row": 10, "col": 7, "part": "track" },
+        { "row": 10, "col": 9, "part": "track" }
+      ]
+    }
+  ],
+  "enemies": [
+    { "id": "glacier", "blueprint": "tundra", "style": "sniper" }
+  ],
+  "stages": [
+    { "id": "duel", "terrain": "flat", "enemy": "glacier" }
+  ]
+}

@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const evolve = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 留有充足动力的混合武装，驾驶舱只有一件，确保不能依赖副驾驶发射。 */
 function vehicle(SA) {
@@ -242,7 +242,7 @@ function duke(SA, api) {
 }
 
 function run() {
-  const { SA, context } = evolve.loadGame();
+  const { SA, context } = loadGame();
   // 捕获已有画面接口只读弹道，不新增生产调试接口或遥测。
   let api;
   SA.BattleView = { create(value) { api = value; return null; } };

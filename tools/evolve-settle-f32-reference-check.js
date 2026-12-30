@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const evolve = require('./evolve');
+const { loadGame } = require('./game-runtime');
 const { settleF32, installSettleF32 } = require('./evolve-settle-f32-reference');
 
 const boundary = { dt: 1, xc: 1, kw0: 0, yo0: 0, follow: 1,
@@ -18,25 +18,38 @@ const sampled = [];
 const withRawRigid = settleF32({ ...boundary, rigid: [{ x: rawRigidX }],
   sampleRigid: x => { sampled.push(x); return 0; } });
 const withQuantizedRigid = settleF32({ ...boundary, rigid: [{ x: Math.fround(rawRigidX), y: 0 }] });
-assert.deepEqual(sampled, [rawRigidX], 'groundAt 必须收到原始双精度 x');
+assert.deepEqual(sampled, [rawRigidX], 'surfaceAt 必须收到原始双精度 x');
 assert.deepEqual(withRawRigid, withQuantizedRigid, '刚性点后续数值必须采用 f32 x');
 
 const traceFile = process.argv[2];
+let checkedTraceRows = 0;
 if (traceFile) {
   const trace = JSON.parse(fs.readFileSync(traceFile, 'utf8'));
-  const rows = [trace.records[0], trace.records[6255], trace.records[9190], trace.records.at(-1)];
-  for (const row of rows) {
+  assert.equal(trace.kind, 'settle-real-input-trace');
+  assert.ok(trace.records?.length, '缺少实战采样');
+  // 输入长度由实战决定。逐条核对原先的回归点及其余采样，无需依赖固定序号。
+  for (const row of trace.records) {
     const result = settleF32(row);
     for (const value of [result.kw, result.yo, result.pivX, ...Object.values(result.gnd).flat()])
       assert.ok(Number.isFinite(value) && Math.fround(value) === value, 'f32 输出含非有限或未舍入值');
+    checkedTraceRows++;
   }
 }
 const battleFile = path.join(__dirname, '../js/battle.js');
 const before = fs.readFileSync(battleFile);
-const { SA, context } = evolve.loadGame();
+const { SA, context } = loadGame();
 const installed = installSettleF32(context);
 assert.equal(typeof SA.Battle.simulate, 'function');
+// 让刚性铲斗与悬挂在可破坏桥面上实际走一帧，防止替换数值段时吞掉接地和载荷更新。
+const playback = SA.Battle.debug.playback({ p: SA.Camp.stage(0, 2).vehicle, e: SA.Camp.stage(0, 1).vehicle,
+  terrain: 'bridge', seed: 20261006 });
+try {
+  playback.step();
+  const contacts = playback.state.p.floorContacts;
+  assert.ok(contacts?.length && contacts.every(p => Number.isFinite(p.r) && p.load === 1 / contacts.length),
+    'f32 参考替换后未按原规则更新接触点载荷');
+} finally { playback.dispose(); }
 assert.deepEqual(fs.readFileSync(battleFile), before, '安装测试核不得改写生产文件');
 assert.equal(typeof installed.sourceSha256, 'string');
 console.log(JSON.stringify({ valid: true, sourceSha256: installed.sourceSha256,
-  alteredSha256: installed.alteredSha256, checkedTraceRows: traceFile ? 4 : 0 }));
+  alteredSha256: installed.alteredSha256, checkedTraceRows }));

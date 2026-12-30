@@ -65,7 +65,6 @@ context.localStorage = { getItem: key => memory.get(key) ?? null, setItem: (key,
 SA.go = () => {};
 SA.S.load();
 assert(SA.S.skipTutorial());
-SA.Camp.backfill();
 // 先生成正式邀约，避免街头车首次拼装消耗下面专门用于抽签和选材的两个随机值。
 SA.Street.offers(false);
 const before = JSON.stringify(SA.S.d);

@@ -86,12 +86,14 @@
       document.head.append(script);
     });
 
-    // HTML 已经并行预取三个入口。沿用同一套脚本顺序和断流恢复，横屏外壳与本地文件跳转到此为止。
+    // HTML 已经并行预取入口。沿用同一套脚本顺序和断流恢复，横屏外壳与本地文件跳转到此为止。
     if (initial.length) {
       preload(initial, batchClock(6000));
       await run(initial);
     }
     if (window.SA_SHELL || !SA.Config) return;
+    // 桌面壳先处理本地镜像与云端版本，再让标题预读和正式读档看到同一份数据。
+    if (SA.Platform.ready) await SA.Platform.ready;
     starting = false;
     // 只给本地开发清单插入自由赛。正式域名不预取工具脚本，首页的静态依赖也不包含它。
     if (SA.LOCAL_PREVIEW && !SA.RELEASE) {
@@ -135,17 +137,17 @@
       // 浏览器拒绝读取时，正式读档会从临时序战开始。这里沿用同一入口，仍要在操作前
       // 重新读档校验，避免权限恢复后把回访玩家当成新玩家。
       let raw;
-      try { raw = localStorage.getItem('steam_arena_save_v3'); }
+      try { raw = SA.Platform.storage.getItem(SA.Platform.keys.save); }
       catch { raw = null; }
       if (raw === null) return { duel: true, skip: true };
       try {
         const save = JSON.parse(raw), camp = save?.camp, opening = save?.opening;
-        if (!Array.isArray(save?.vehicle?.body) || !camp || typeof camp !== 'object' || Array.isArray(camp)) return null;
+        if (save?.formatVersion !== SA.Platform.saveVersion || !Array.isArray(save.vehicle?.body) || !camp || typeof camp !== 'object' || Array.isArray(camp)) return null;
         if (opening?.phase === 'duel') return !opening.skipped && camp.ch === 0 && camp.st === 0 && !camp.done
           ? { duel: true, skip: true } : null;
         if (opening && opening.phase !== 'build' && opening.phase !== 'complete') return null;
         if (!opening || opening.skipped) return { duel: false, skip: false };
-        // 早期存档的章节号可能要由正式读档归一化。可确定是续玩时先显示入口，不提前开放跳过。
+        // 赛程字段不完整时不提前开放跳过，正式读档负责校验所有字段。
         if (!Number.isInteger(camp.ch) || !Number.isInteger(camp.st)) return { duel: false, skip: null };
         if (camp.ch === 0) return { duel: false, skip: true };
         return { duel: false, skip: camp.leagueIntro ? false : null };
@@ -153,7 +155,7 @@
     }
     const preview = previewTitle();
     const titleBatch = batchClock(preview ? 6000 : 20000);
-    // 线上即使要先恢复旧档也不等公告。作者入口与本地编排仍检查完整配置。
+    // 线上即使要先核对存档也不等公告。作者入口与本地编排仍检查完整配置。
     const optionalNotice = SA.RELEASE && !url.searchParams.has('editText');
     const display = optionalNotice ? ['ui', 'text'] : ['ui', 'text', 'notice'];
     const rules = ['rules', 'modules', 'content', 'stage-cars', 'hulls'];
@@ -188,7 +190,7 @@
         ([notice]) => !!notice?.version, error => { console.warn(error); return false; });
     }
 
-    // 清单内顺序不变。回访者先完成存档迁移以显示准确轮次、允许重开，然后取其余模块。
+    // 清单内顺序不变。回访者先完成存档校验以显示准确轮次、允许重开，然后取其余模块。
     // 序战需要战斗脚本，本机开发面板还可以直接切到车间，只有线上序战能把车间留到开场后。
     const title = [], start = [], later = [];
     for (const entry of entries) {
@@ -285,6 +287,8 @@
       delete SA.gameReady;
       resolveGame(true);
     }
+    // 订阅是独立会话。网络延迟、坏包或取消订阅都不阻塞开战，不向原版目录写任何记录。
+    if (SA.Platform.workshopAvailable) SA.workshopReady = SA.ModRuntime.fromSubscriptions();
     setProgress(100, '正在启动车间…');
   } catch (error) {
     if (starting) {

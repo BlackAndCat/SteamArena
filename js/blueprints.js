@@ -12,7 +12,7 @@ SA.Blueprints = (() => {
       SA.UI.dialog(SA.Config.text("blueprints_257e2665f40c"), p.blocked.map(reason => h('p', {}, reason)));
       return;
     }
-    const en = SA.I18N?.lang === 'en';
+    const en = SA.I18n?.locale === 'en';
     const run = () => {
       if (!SA.S.Blueprints.applyPlan(p)) { SA.UI.toast(SA.Config.text('blueprints_257e2665f40c')); return; }
       if (p.keepHull && p.targetIssues > 0) {
@@ -25,7 +25,7 @@ SA.Blueprints = (() => {
       if (done) done();
     };
     // 只移动已有零件时，点选换装就完成。涉及补买、维修、报废或拆掉升级时仍先显示账单。
-    if (!p.cost && !p.scrap && !p.upgradeRefund && bp.b?.length) { run(); return; }
+    if (!p.cost && !p.scrap && !p.upgradeRefund && bp.cells?.length) { run(); return; }
     const lines = [
       h('p', {}, SA.Config.text("blueprints_3f1f91257f45", `${bp.name}`)),
       p.keepHull && p.targetIssues > 0 ? h('p', { class: 'muted' }, en

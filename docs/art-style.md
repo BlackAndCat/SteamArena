@@ -172,7 +172,7 @@
 给 Claude Code / Codex 等写代码的代理用。把尖括号里的内容换掉。
 
 ```text
-你要给「蒸汽竞技场」画一个新模块的像素精灵，代码写在 js/sprites.js 的 DRAW 表里（DRAW.<模块id>(x, y, q)），外观字段写在 js/module-art.js。开工前先读 docs/art-style.md 和 docs/art-direction.md §2、§9。
+你要给「蒸汽竞技场」画一个新模块的像素精灵，代码写在 js/sprites.js 的 DRAW 表里（DRAW.<模块id>(x, y, q)），外观字段写在 config/modules.json。开工前先读 docs/art-style.md 和 docs/art-direction.md §2、§9。
 
 模块：<名称>，类别 <火力 / 能源 / 冷却 / 结构 / 控制 / 底盘 / 撞击>，占 <w×h> 个 24px 子格（整格 = 48×48 原生像素）。
 功能和造型要点：<它干什么、剪影母题、必须有的特征>。

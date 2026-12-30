@@ -1,5 +1,4 @@
-// 战役界面：缴获与解锁弹窗、章节介绍、开发者面板、试驾场。
-// 视觉与交互原样从 camp.js 搬移；战役规则通过 SA.Camp 调用。
+// 战役界面负责缴获与解锁弹窗、开发者面板和试驾场。各面板只通过 SA.Camp 查询和提交规则。
 window.SA = window.SA || {};
 
 SA.CampUI = (() => {
@@ -120,18 +119,6 @@ SA.CampUI = (() => {
     ], [{ label: SA.Config.text("camp_ui_f867f3417859"), primary: true, onClick: next }], false, next);
   }
 
-  // 章节开场：进入出战页时，新章节先弹一次介绍
-  function introIfNew() {
-    const ch = SA.Camp.takeIntro();
-    if (!ch) return false;
-    SA.UI.dialog(ch.name, [
-      ch.blurb ? h('p', { style: 'margin-top:0' }, ch.blurb) : null,
-      h('div', { class: 'unlocks' }, ch.stages.map((s, i) => s.unfinished ? null : h('div', { class: 'warn', style: 'border-left-color:var(--brass2)' },
-        h('b', {}, SA.Config.text("camp_ui_0f586f7648f7", `${i + 1}`, `${s.name}`)), s.boss ? ' 【Boss】' : '', h('span', { class: 'muted' }, ` · ${s.pilot}`)))),
-    ], [{ label: SA.Config.text("camp_ui_efdc22fca1c6"), primary: true, onClick: () => {} }], false);
-    return true;
-  }
-
   const matChip = (mt) => h('span', { class: 'chip mat', style: `--mat:${SA.MATS[mt].chip}` }, SA.MATS[mt].rank ? `${SA.MATS[mt].rank} · ${SA.MATS[mt].name}` : SA.MATS[mt].name);
 
   // ---------- 调试（控制台）----------
@@ -167,7 +154,7 @@ SA.CampUI = (() => {
       h('span', { class: 'muted' }, SA.Config.text("camp_ui_fc390fa4f462"))),
       SA.StoryDev ? h('h3', { class: 'help-h' }, SA.Config.text("camp_ui_bcb19f0a0cb3")) : null,
       SA.StoryDev && row(h('button', { class: 'btn primary', onclick: () => { SA.UI.closeModal(); SA.StoryDev.browser(); } }, SA.Config.text("camp_ui_e1a951389c80")),
-        SA.VictoryFinale ? h('button', { class: 'btn', onclick: () => { SA.UI.closeModal(); SA.VictoryFinale.play(); } }, SA.I18N?.lang === 'en' ? '🏆 Preview Victory Finale' : '🏆 预览夺冠结局动画') : null,
+        SA.VictoryFinale ? h('button', { class: 'btn', onclick: () => { SA.UI.closeModal(); SA.VictoryFinale.play(); } }, SA.I18n?.locale === 'en' ? '🏆 Preview Victory Finale' : '🏆 预览夺冠结局动画') : null,
         h('label', { class: 'dev-check' }, h('input', { type: 'checkbox', checked: SA.StoryDev.enabled(), onchange: (e) => SA.StoryDev.setEnabled(e.target.checked) }), SA.Config.text("camp_ui_521ea8b0bbb7"))) || null,
       h('h3', { class: 'help-h' }, SA.Config.text("camp_ui_f95dcccbb04f")),
       row(h('button', { class: 'btn primary', onclick: sandbox }, SA.Config.text("camp_ui_ab9a20e4e946")), h('span', { class: 'muted' }, SA.Config.text("camp_ui_e0759ef96ec8")))));
@@ -175,21 +162,48 @@ SA.CampUI = (() => {
 
   // ---------- 试驾场：任选场地和对手 ----------
   // 对手来源：战役各关 / 终局锦标赛 / 我的蓝图 / 随机街头车 / 奇观车；可以改材料、AI 性格、枪法。
-  const SB = { /* specialMode: '', */ src: 'camp', foe: '1,0', player: '', terrain: '', mt: 0, style: '', aim: '', scene: '', bounds: '1' };   // 记住上一次的选择
-  /* 特殊比赛玩法入口已注释停用：
-  const SPECIAL_MODES = () => [
-    ['', SA.Config.text('free_mode_duel')],
-    ['flag', SA.Config.text('free_mode_flag')],
-    ['bridge', SA.Config.text('free_mode_bridge')],
-    ['swarm', SA.Config.text('free_mode_swarm')],
-    ['castle', SA.Config.text('free_mode_castle')],
-  ];
-  */
-  const SRC = [['camp', SA.Config.text("camp_ui_aef74652a522")], ['tour', SA.Config.text("camp_ui_481666d112b2")], ['mine', SA.Config.text("camp_ui_77209467c816")], ['evolve', SA.Config.text("camp_ui_82481210220a")], ['street', SA.Config.text("camp_ui_61da76cd5798")]];
+  const SB = { src: 'camp', foe: '1,0', player: '', terrain: '', mt: 0, style: '', aim: '', scene: '', bounds: '1' };   // 记住上一次的选择
+  const SRC = [['camp', SA.Config.text("camp_ui_aef74652a522")], ['tour', SA.Config.text("camp_ui_481666d112b2")], ['mine', SA.Config.text("camp_ui_77209467c816")], ['workbench', SA.Config.text("camp_ui_82481210220a")], ['street', SA.Config.text("camp_ui_61da76cd5798")]];
   SRC.push(['rigs', SA.Config.text('rig_source')]);
   // 试驾选择框在打开时读取战斗规则目录；空值沿用对手性格，roam 仍表示默认游走。
   const STYLES = () => [['', SA.Config.text("camp_ui_2c2210ed86d7")], ['roam', SA.Config.text("camp_ui_ddb2fe50fb4b")],
     ...SA.AI_STYLES.filter(item => item.id !== 'wander').map(item => [item.id, `${item.name} · ${['初级', '中级', '高级'][item.tier - 1]}${item.training ? ' · 教学' : ''}`])];
+  // 试驾只交接工作台当前这一台车。读回时用同一套作者清单核对尺寸、材料和实物身份。
+  // 损坏、越界或指向封存件的记录整体丢弃，不让半辆车进入对局，也不改动玩家的任何槽位。
+  const workbenchTrial = Object.freeze({
+    store(vehicle, { name, terrain, style, from }) {
+      const record = { name, terrain, style, from, cells: SA.StageCars.cellsOf(vehicle) };
+      SA.Platform.storage.setItem(SA.Platform.keys.trial, JSON.stringify(record));
+    },
+    load() {
+      let record;
+      try {
+        const raw = SA.Platform.storage.getItem(SA.Platform.keys.trial);
+        if (!raw) return null;
+        record = JSON.parse(raw);
+      } catch {
+        return null;
+      }
+      if (typeof record?.name !== 'string' || typeof record.from !== 'string') return null;
+      if (record.terrain && (typeof record.terrain !== 'string' || !Object.hasOwn(SA.TERRAINS, record.terrain))) return null;
+      if (record.style && !SA.AI_STYLES.some(style => style.id === record.style)) return null;
+      const cells = record.cells;
+      if (!Array.isArray(cells) || !cells.length || cells.length > SA.K.ROWS * SA.K.COLS * 2) return null;
+      for (const entry of cells) {
+        if (!Array.isArray(entry)) return null;
+        const [layer, row, col, id, material, level] = entry;
+        if (!SA.isActivePart(id) || layer !== Number(SA.V.layerOf(id) === 'side')) return null;
+        if (!Number.isInteger(row) || !Number.isInteger(col)) return null;
+        if (!Number.isInteger(material) || material < 1 || material > SA.MAT_MAX) return null;
+        if (!Number.isInteger(level) || level < 0 || level > SA.K.UP_MAX) return null;
+      }
+      const vehicle = SA.V.fromCells(record.name, cells);
+      if (SA.V.hasParkedParts(vehicle) || !SA.V.validLayout(SA.V.layout(vehicle))) return null;
+      if (JSON.stringify(SA.StageCars.cellsOf(vehicle)) !== JSON.stringify(cells)) return null;
+      return record;
+    },
+  });
+
   // 某个来源的对手列表：{ key, name, make() → { v, aim, style, terrain, boss } }
   function sourceFoes(src) {
     if (src === 'rigs') return SA.RULES.friendly.rigs.map(spec => ({
@@ -200,21 +214,28 @@ SA.CampUI = (() => {
     if (src === 'tour') return SA.OPPONENTS.map((_, i) => ({ key: String(i), name: SA.Config.text("state_f98b29d88349", `${i + 1}`, SA.S.tourFoe(i).name),
       make: () => { const op = SA.S.opponent(i); return { v: op.vehicle, aim: op.aim, style: op.style, tactic: op.tactic, hpMul: op.hpMul, terrain: op.terrain, boss: i === SA.OPPONENTS.length - 1 }; } }));
     if (src === 'mine') return SA.Blueprints.mine().map((b, i) => ({ key: String(i), name: b.name, make: () => ({ v: SA.V.fromLayout(b.name, b), aim: 0.8 }) }));
-    // 进化报告页（tools/evolve.html）点"去试驾场和它打一场"时存进来的车，最新的在前
-    if (src === 'evolve') {
-      let picks = [];
-      try { picks = JSON.parse(localStorage.getItem('steam_arena_evolve_picks')) || []; } catch (e) { picks = []; }
-      return picks.map((p, i) => ({ key: String(i), name: p.from ? `${p.name}（${p.from}）` : p.name,
-        make: () => ({ v: p.cells ? SA.V.fromCells(p.name, p.cells) : SA.V.decode(p.code), aim: 0.8, style: p.style && p.style !== 'wander' ? p.style : null, terrain: p.terrain }) }));
+    if (src === 'workbench') {
+      const trial = workbenchTrial.load();
+      if (!trial) return [];
+      return [{
+        key: '0',
+        name: trial.from ? trial.name + '（' + trial.from + '）' : trial.name,
+        make: () => ({
+          v: SA.V.fromCells(trial.name, trial.cells),
+          aim: 0.8,
+          style: trial.style && trial.style !== 'wander' ? trial.style : null,
+          terrain: trial.terrain,
+        }),
+      }];
     }
     return [{ key: 'rand', name: SA.Config.text("camp_ui_52f8d5a7fc8e"), make: () => { let v = null; for (let k = 0; k < SA.RULES.street.trialAttempts && !v; k++) v = SA.Street.build(SA.Config.text("camp_ui_77d99f34e0ae"), Math.random() < SA.RULES.street.trialBigChance); return { v, aim: SA.RULES.street.trialAim }; } }];
   }
-  // 只检查可能来自旧存档的试驾选项，保留蓝图及进化缓存。正式关卡已有现役编排，街头车按需随机生成。
+  // 只检查来自蓝图和工作台的试驾车。正式关卡已有现役编排，街头车按需随机生成。
   function foeList(src) {
     const list = sourceFoes(src);
-    return ['mine', 'evolve'].includes(src) ? list.filter(f => !SA.V.hasParkedParts(f.make().v)) : list;
+    return src === 'mine' ? list.filter(f => !SA.V.hasParkedParts(f.make().v)) : list;
   }
-  // src：直接打开某个对手来源（进化报告页跳过来时用 'evolve'，并选中最新的那台）
+  // 工作台直达试驾场时，选中拼装台刚送来的车。
   function sandbox(src) {
     if (src && SRC.some(([k]) => k === src)) { SB.src = src; SB.foe = '0'; }
     if (src === 'rigs') { SB.player = 'stilts'; SB.foe = 'bull'; }
@@ -241,7 +262,7 @@ SA.CampUI = (() => {
       const fieldRules = SB.player || SB.src === 'rigs' ? SA.RULES.friendly : null;
       const field = (label, el) => h('label', { class: 'sb-field' }, h('span', { class: 'muted' }, label), el);
       body.append(h('div', { class: 'sb-grid' },
-        // field(SA.Config.text('free_mode_label'), sel(SPECIAL_MODES(), SB.specialMode, v => { SB.specialMode = v; })), // 特殊比赛玩法入口已注释停用
+
         field(SA.Config.text('rig_player'), sel([['', SA.Config.text('rig_workshop')], ...rigs.map(x => [x.key, x.name])], SB.player, v => { SB.player = v; })),
         field(SA.Config.text("camp_ui_11474bd8ffc9"), sel(SRC, SB.src, (v) => { SB.src = v; SB.foe = (foeList(v)[0] || {}).key; })),
         field(SA.Config.text("camp_ui_4ea064c4d27d"), L.length ? sel(L.map(f => [f.key, f.name]), SB.foe, (v) => { SB.foe = v; }) : h('span', { class: 'muted' }, SA.Config.text("camp_ui_a3fe69faec8c"))),
@@ -270,7 +291,7 @@ SA.CampUI = (() => {
           h('button', { class: 'btn primary', disabled: !me.canDeploy, onclick: () => {
             starting = true;
             SA.UI.closeModal();
-            SA.Battle.start({ mode: 'friendly', /* specialMode: SB.specialMode || undefined, */ sandboxVehicle: player, enemyVehicle: foe.v, enemyName: foe.name, aim: foe.aim, style: foe.style, tactic: SB.style ? undefined : foe.tactic, terrain: SB.terrain || foe.terrain, boss: foe.boss, statMultipliers: foe.statMultipliers, hpMul: foe.hpMul || 1, scene: SB.scene || undefined,
+            SA.Battle.start({ mode: 'friendly', sandboxVehicle: player, enemyVehicle: foe.v, enemyName: foe.name, aim: foe.aim, style: foe.style, tactic: SB.style ? undefined : foe.tactic, terrain: SB.terrain || foe.terrain, boss: foe.boss, statMultipliers: foe.statMultipliers, hpMul: foe.hpMul || 1, scene: SB.scene || undefined,
               frontGap: fieldRules?.frontGap, bounds: SB.bounds ? fieldRules?.bounds || { left: 0, right: 1280 } : undefined });
           } }, SA.Config.text("camp_ui_308605e6e972")),
           SB.src === 'street' ? h('button', { class: 'btn', onclick: () => draw() }, SA.Config.text("camp_ui_2f07427ad654")) : null));
@@ -370,5 +391,9 @@ SA.CampUI = (() => {
       enemyName: queen.name, statMultipliers: { ...queen.statMultipliers, damage: 1 } });
   }
 
-  return { salvageDialog, unlockDialog, introIfNew, matChip, openingNeedsLegs, openingDuel: () => feelTrial(2, undefined, true), ...(!SA.RELEASE ? { devPanel, sandbox, drive, feelTrial, terrainTrial } : {}) };
+  return {
+    salvageDialog, unlockDialog, matChip, openingNeedsLegs,
+    openingDuel: () => feelTrial(2, undefined, true),
+    ...(!SA.RELEASE && { devPanel, sandbox, workbenchTrial, feelTrial, terrainTrial }),
+  };
 })();

@@ -1,0 +1,63 @@
+{
+  "formatVersion": 1,
+  "id": "brassworks",
+  "version": "1.0.0",
+  "materials": [
+    { "id": "copper", "colors": ["#463023", "#ae6931", "#efbd67", "#fff0a4"] }
+  ],
+  "textures": [
+    { "id": "bands", "file": "textures/bands.json" }
+  ],
+  "paints": [
+    { "id": "banded", "material": "copper", "texture": "bands" }
+  ],
+  "parts": [
+    { "id": "brass_mg", "template": "mg_s", "hpScale": 1.5, "damageScale": 2, "reloadScale": 1, "paint": "banded" }
+  ],
+  "blueprints": [
+    {
+      "id": "scout",
+      "cells": [
+        { "row": 8, "col": 7, "part": "boiler_s" },
+        { "row": 8, "col": 8, "part": "mg_s" },
+        { "row": 9, "col": 8, "part": "helmet" },
+        { "row": 10, "col": 7, "part": "track" }
+      ]
+    },
+    {
+      "id": "guard",
+      "hull": "rocket",
+      "cells": [
+        { "row": 8, "col": 7, "part": "boiler_s", "paint": "banded" },
+        { "row": 8, "col": 8, "part": "brass_mg", "facing": 1, "group": 1, "autoDefend": false },
+        { "row": 9, "col": 8, "part": "helmet" },
+        { "row": 10, "col": 7, "part": "track" }
+      ]
+    }
+  ],
+  "enemies": [
+    { "id": "rival", "blueprint": "guard", "style": "rush" }
+  ],
+  "stages": [
+    { "id": "duel", "terrain": "flat", "enemy": "rival" },
+    { "id": "advance", "terrain": "parade", "enemy": "rival", "wave": "patrol" }
+  ],
+  "waves": [
+    {
+      "id": "patrol",
+      "troop": "crawler",
+      "support": [
+        { "kind": "sentry", "weight": 2 },
+        { "kind": "crawler", "weight": 1 }
+      ],
+      "phases": [
+        { "progress": 0, "budget": 4, "minPack": 1, "maxPack": 2, "minGap": 4, "maxGap": 6 },
+        { "progress": 0.3, "budget": 8, "minPack": 2, "maxPack": 4, "minGap": 2, "maxGap": 4 },
+        { "progress": 0.7, "budget": 16, "minPack": 4, "maxPack": 6, "minGap": 1, "maxGap": 2 }
+      ]
+    }
+  ],
+  "languages": [
+    { "id": "units", "locale": "en", "messages": [{ "key": "unit_kilograms", "value": "{{0}} kg" }] }
+  ]
+}

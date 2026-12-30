@@ -7,27 +7,19 @@ const path = require('node:path');
 const page = fs.readFileSync(path.join(__dirname, 'evolve-gpu-settle-page.html'), 'utf8');
 const script = page.match(/<script>([\s\S]*?)<\/script>/)?.[1];
 assert.ok(script, '测试页脚本缺失');
-const sections = [
-  /  function cpuSettle\(row, centeredMatrix = false\) \{[\s\S]*?(?=  function compare\()/,
-  /  function pack\(rows\) \{[\s\S]*?(?=  function gpuObjects\()/,
-  /  function unpack\(rows, gpu\) \{[\s\S]*?(?=  function constructedBoundary\()/,
-  /  function constructedBoundary\(\) \{[\s\S]*?(?=  function sampleRows\()/,
-  /  function sampleRows\(records, count\) \{[\s\S]*?(?=  function sceneCounts\()/,
-  /  function originalExpected\(row\) \{[\s\S]*?(?=  async function runBenchmark\()/,
-].map(pattern => {
-  const body = script.match(pattern)?.[0];
-  assert.ok(body, `测试页接口缺失：${pattern}`);
-  return body;
-});
-const helpers = new Function('clamp', sections.join('\n') +
-  '; return { cpuSettle, pack, unpack, constructedBoundary, sampleRows, originalExpected };')(
-  (x, a, b) => Math.max(a, Math.min(b, x)));
+// 在页面公开入口处返回实际函数。避免依赖私有函数的声明顺序，也不启动页面的网络和硬件测试。
+const entry = 'window.runBenchmark = runBenchmark;';
+assert.equal(script.split(entry).length, 2, '地面测试页入口已变化');
+const helpers = {};
+new Function('window', script.replace(entry,
+  'Object.assign(window, { validateTrace, cpuSettle, pack, unpack, constructedBoundary, sampleRows, originalExpected }); return;'))(helpers);
 const tracePath = process.argv[2];
-assert.ok(tracePath && path.isAbsolute(tracePath), '请传入真实 trace 绝对路径');
-const trace = JSON.parse(fs.readFileSync(tracePath, 'utf8'));
-assert.equal(trace.kind, 'settle-real-input-trace');
+if (tracePath) assert.ok(path.isAbsolute(tracePath), '请传入真实 trace 绝对路径');
+const trace = tracePath ? JSON.parse(fs.readFileSync(tracePath, 'utf8')) : require('./evolve-gpu-settle-trace').captureTrace();
+helpers.validateTrace(trace);
 for (const count of [1, 28, 4096, trace.records.length, 4096, 4096]) {
-  const rows = helpers.sampleRows(trace.records, count), packed = helpers.pack(rows);
+  const rows = helpers.sampleRows(trace.records, count);
+  const packed = helpers.pack(rows);
   const expected = rows.map(helpers.originalExpected);
   const points = rows.reduce((sum, row) => sum + row.pts.length, 0);
   assert.equal(packed.cases.length, count * 16);
@@ -45,18 +37,20 @@ assert.equal(helpers.pack([boundary]).points.length, boundary.pts.length * 4);
 const started = performance.now();
 let originalMismatchCount = 0, centeredMatrixMismatchCount = 0;
 const firstMismatches = [];
+// 直接比较车身姿态和各接地点的悬挂值。字段路径只用于报告，不参与寻址。
 function check(expected, actual, variant, index) {
-  const fields = ['kw', 'yo', 'pivX'];
-  for (const key of Object.keys(expected.gnd))
-    for (let i = 0; i < expected.gnd[key].length; i++) fields.push(`gnd.${key}[${i}]`);
-  for (const field of fields) {
-    const value = data => field.startsWith('gnd.')
-      ? data.gnd[field.slice(4, field.lastIndexOf('['))]?.[Number(field.slice(field.lastIndexOf('[') + 1, -1))]
-      : data[field];
-    if (value(expected) === value(actual)) continue;
-    if (variant === 'original') originalMismatchCount++; else centeredMatrixMismatchCount++;
-    if (firstMismatches.length < 8) firstMismatches.push({ index, variant, field,
-      expected: value(expected), actual: value(actual) });
+  function compare(field, before, after) {
+    if (before === after) return;
+    if (variant === 'original') originalMismatchCount++;
+    else centeredMatrixMismatchCount++;
+    if (firstMismatches.length < 8)
+      firstMismatches.push({ index, variant, field, expected: before, actual: after });
+  }
+  for (const field of ['kw', 'yo', 'pivX']) compare(field, expected[field], actual[field]);
+  for (const [key, heights] of Object.entries(expected.gnd)) {
+    for (const [i, height] of heights.entries()) {
+      compare(`gnd.${key}[${i}]`, height, actual.gnd[key]?.[i]);
+    }
   }
 }
 for (let i = 0; i < trace.records.length; i++) {
@@ -64,7 +58,7 @@ for (let i = 0; i < trace.records.length; i++) {
   check(row.expected, original, 'original', i);
   check(row.expected, helpers.cpuSettle(row, true), 'centeredMatrix', i);
 }
-const report = { kind: 'settle-node-number-static-check', trace: tracePath,
+const report = { kind: 'settle-node-number-static-check', trace: tracePath || 'Battle.simulate',
   records: trace.records.length, originalMismatchCount, centeredMatrixMismatchCount,
   firstMismatches, elapsedMs: performance.now() - started };
 if (process.argv[3]) fs.writeFileSync(process.argv[3], JSON.stringify(report, null, 2) + '\n');

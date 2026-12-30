@@ -15,7 +15,7 @@ const parts = [[6, 8, 'tank_tall', 1], [6, 9, 'plate', 4], [6, 10, 'cannon', 4],
   [8, 10, 'cannon', 4], [9, 9, 'helmet', 4], ...[4, 6, 8, 10].map(c => [10, c, 'track', 3])];
 S.d.vehicle = V.fromCells(S.d.vehicle.name, parts.map(cell => [0, ...cell, 0]));
 S.d.vehicle.hullId = 'wellington';
-delete S.d.vehicle.hullLegacy; // 使用现行承重，不能套用旧蓝图免检的速度。
+delete S.d.vehicle.unframed; // 使用现行承重，不能套用旧蓝图免检的速度。
 S.d.upgrades.driver = { dr_core: 5, precision: 3, rapid: 4, armor: 3, steam: 2 };
 assert(V.stats(S.d.vehicle).canDeploy);
 

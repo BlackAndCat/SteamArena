@@ -15,7 +15,7 @@ from html5_game_mcp import CDP
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-CODE = 'SA2.eyJuIjoi5L+d5bqV5YCZ6YCJwrcyLTTCt+WPmOW8gjkwNzM5IiwiYiI6W1s4LDMsNF0sWzksMiwxNl0sWzksNSwyMF0sWzEwLDIsMF1dLCJzIjpbXSwiYSI6MiwicHYiOjIsIm1zIjpbXX0='
+CODE = 'SA3:eyJuYW1lIjoi5L+d5bqV5YCZ6YCJwrcyLTTCt+WPmOW8gjkwNzM5IiwiY2VsbHMiOlt7InJvdyI6OCwiY29sIjozLCJwYXJ0IjoiYm9pbGVyIn0seyJyb3ciOjksImNvbCI6MiwicGFydCI6ImhlbG1ldCJ9LHsicm93Ijo5LCJjb2wiOjUsInBhcnQiOiJjYW5ub25fbSJ9LHsicm93IjoxMCwiY29sIjoyLCJwYXJ0IjoidHJhY2sifV19'
 
 
 class IsolatedHandler(serve.NoCache):
@@ -178,11 +178,14 @@ def run():
                       current:document.querySelector('#garage-layer iframe')?.contentWindow?.Garage?.info()?.target})''')
                     raise AssertionError(f'飞行期间的新修改未能作为既有关保存：{detail}')
                 assert '1:6' not in records and evaluate(cdp, '!!ConsoleNewStage.get(1,6)')
-                # 进化报告使用的候选路由只写同一候选 ID，不能落到关卡保存接口。
+                # 工作台候选路由只写同一候选 ID，不能落到关卡保存接口。
                 candidate_id = evaluate(cdp, f'''(()=>{{const G={frame}.contentWindow.Garage;
                   const cells=G.info().cells,vehicle=SA.V.fromCells('候选甲',cells);
-                  return SA.EvolveArena.remember({{name:'候选甲',cells,code:SA.V.encode(vehicle),
-                    spec:{{chapter:1,stage:5,terrain:'flat'}},style:'rush'}},{{favorite:true}}).id;
+                  const row=SA.EvolveArena.saveEdited(null,vehicle,{{chapter:1,stage:5,terrain:'flat',style:'rush'}});
+                  // 隔离浏览器中只放一条已收藏的候选，核对编辑时仍保留原身份与收藏标志。
+                  localStorage.setItem(SA.EvolveArena.KEY,JSON.stringify({{version:1,campaignLayout:SA.CAMPAIGN_LAYOUT,
+                    records:[{{...row,favorite:true}}]}}));
+                  return row.id;
                 }})()''')
                 stage_bytes = files['cars'].read_bytes()
                 evaluate(cdp, f'(location.hash="#/candidate/{candidate_id}/build",true)')

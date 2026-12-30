@@ -8,11 +8,12 @@
 </head>
 <!-- data-yard-chat-editor：和旧院子聊天工作台一样，让页面文字管理（js/text-manager.js）不扫描、不接管后台自己的界面文字 -->
 <body data-yard-chat-editor>
-  <!-- 蒸汽竞技场 · 后台：全部工作台、剧情、院子闲聊、视觉样机和游戏调试的统一入口（界面归 Opus，数据接口归后台）。 -->
+  <!-- 后台汇总工作台、剧情、院子闲聊、视觉样机和游戏调试。剧情头像需要平台的本机已读槽。 -->
   <div id="app" class="app"></div>
   <div id="palette" class="palette" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="../js/platform.js"></script>
   <script src="../js/config.js"></script>
   <script src="../js/text-manager.js"></script>
   <script src="../js/yard-chat.js"></script>

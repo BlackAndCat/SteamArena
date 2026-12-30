@@ -90,9 +90,57 @@ function loadGame({ contextify = false, battleView } = {}) {
   // Node 诊断只需要规则层；不加载 battle-view，避免 debug.step 的无画面检查误触发精灵绘制。
   // 浏览器页面仍按 index / tools/sim.html 的脚本顺序加载 battle-view.js。
   const files = ['js/palette.js', 'js/medals.js', 'js/modules.js', 'js/module-art.js', 'js/dynamics.js', 'js/sprites.js', 'js/legs.js', 'js/vehicle.js',
-    'js/content.js', 'tools/campaign-map.js', 'js/build-sys.js', 'js/stage-cars.js', 'js/state.js', 'js/ui.js', 'js/camp.js', 'js/street.js', 'js/camp-ui.js', 'js/terrain-fields.js', 'js/terrain-london.js', 'js/terrain-water.js', 'js/terrain-climate.js', 'js/terrain.js', 'js/terrain-motion.js', 'js/terrain-rigging.js', 'js/terrain-stations.js', 'js/terrain-works.js', 'js/terrain-damage.js', 'js/terrain-art.js', 'js/battle-mobs.js', 'js/gauntlet.js', 'js/battle.js'];
+    'js/content.js', 'tools/campaign-map.js', 'js/build-sys.js', 'js/stage-cars.js', 'js/state.js', 'js/ui.js',
+    'js/camp.js', 'js/street.js', 'js/camp-ui.js', 'js/terrain-fields.js', 'js/terrain-london.js',
+    'js/terrain-water.js', 'js/terrain-climate.js', 'js/terrain.js', 'js/terrain-motion.js', 'js/terrain-rigging.js',
+    'js/terrain-stations.js', 'js/terrain-works.js', 'js/terrain-damage.js', 'js/terrain-art.js',
+    'js/battle-mobs.js', 'js/gauntlet.js', 'js/mod-media.js', 'js/mods.js', 'js/battle-effects.js', 'js/mod-runtime.js', 'js/battle.js'];
   for (const file of files) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), context, { filename: file });
   return { context, SA: context.SA };
 }
 
-module.exports = { loadGame };
+// 入口审计按需解析 HTML，规则批测不额外读取首页，也不维护第二套浏览器依赖顺序。
+function browserEntry() {
+  const assert = require('node:assert/strict');
+  const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const html = read('index.html');
+  const gateway = [...html.matchAll(/<link\b[^>]*data-sa-entry[^>]*>/g)].map(match => match[0].match(/\bhref="([^"?]+)/)[1]);
+  const modules = [...html.matchAll(/<script\b[^>]*\btype="application\/x-sa-script"[^>]*>/g)].map(match => ({
+    file: match[0].match(/\bsrc="([^"?]+)/)[1],
+    group: match[0].match(/\bdata-sa-(save|play|workshop)\b/)?.[1] || 'title',
+  }));
+
+  /** 按 HTML 的实际脚本次序执行。只注入本地配置和空页面，异步网络与交互由 loading-check 覆盖。 */
+  function execute(files, { url = 'http://localhost:5173/', bridge, storage } = {}) {
+    // 这些脚本在文件顶层读服务或仅注册一次，顺序错误即使有可选链也会悄悄丢失能力。
+    for (const [provider, consumer] of [
+      ['platform', 'state'], ['platform', 'story'], ['title', 'story'],
+      ['config', 'modules'], ['modules', 'vehicle'], ['vehicle', 'state'], ['stage-cars', 'state'],
+      ['dynamics', 'battle'], ['state', 'camp'], ['battle-view', 'battle'], ['mod-media', 'mods'], ['mods', 'mod-runtime'], ['battle-effects', 'mod-runtime'],
+    ]) {
+      const first = files.indexOf('js/' + provider + '.js');
+      const second = files.indexOf('js/' + consumer + '.js');
+      if (second >= 0) assert(first >= 0 && first < second, consumer + ' 必须在 ' + provider + ' 之后加载');
+    }
+    const context = createGameContext();
+    context.document.readyState = 'loading';
+    context.document.getElementById = () => null;
+    context.document.body.querySelectorAll = () => [];
+    context.console = { ...console, info() {} };
+    context.location = new URL(url);
+    if (bridge) context.SA_STEAM = bridge;
+    if (storage) context.localStorage = storage;
+    for (const file of files) {
+      context.document.currentScript = { src: new URL(file, context.location).href, hasAttribute: () => true };
+      vm.runInContext(read(file), context, { filename: file });
+      if (file !== 'js/config.js' || bridge?.readConfig) continue;
+      for (const name of fs.readdirSync(path.join(ROOT, 'config'))) {
+        if (name.endsWith('.json')) context.SA.Config.replace(name.slice(0, -5), JSON.parse(read('config/' + name)));
+      }
+    }
+    return context.SA;
+  }
+  return { gateway, modules, execute };
+}
+
+module.exports = { loadGame, createGameContext, get entry() { return browserEntry(); } };

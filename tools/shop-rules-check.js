@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('assert');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 拒售必须同时挡住列表查询和直接购买，且不能扣款或改变库存。 */
 function denied(SA, id) {

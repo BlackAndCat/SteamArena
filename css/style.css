@@ -1582,14 +1582,6 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 .dash-lamp span { font-size: 12px; color: #8a8577; }
 .dash-lamp span.on { color: #ffd36b; }
 .dash-lamp span.crit { color: #ff8a5c; }
-/* 出征（docs/expedition-plan.md）：驾驶台的煤表、货位格、慢行 / 停车灯；遭遇电报比白旗电报窄 */
-.dash-route { display: flex; align-items: flex-end; gap: 12px; flex: none; }
-.ar-route { display: flex; justify-content: center; margin: 2px 0 6px; }
-.ar-tally { display: grid; justify-items: center; gap: 6px; padding: 8px 0; color: #2a1a05; font: 14px/1.5 SimSun, serif; }
-.ar-tally .nt { font-weight: bold; letter-spacing: .2em; margin-top: 6px; }
-.ar-lost { opacity: .55; filter: grayscale(.6); }
-.ar-tally-go { display: grid; gap: 8px; margin-top: auto; padding-bottom: 8px; }
-.bt-tel { min-width: 200px; }
 .dash-lamp { cursor: help; }
 .dash-mid { flex: 1; min-width: 420px; display: grid; gap: 6px; align-content: center; }
 .dash-note { min-height: 20px; padding: 0 8px; display: flex; align-items: center; justify-content: center; text-align: center; font: bold 14px SimSun, serif; color: #5a4426; letter-spacing: .04em; line-height: 1.3; }
@@ -1735,11 +1727,6 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
 .bt.touchui .dash-fig canvas { width: auto !important; height: clamp(48px,15vmin,72px) !important; }
 .bt.touchui .dash-hull { grid-column: 1/-1; gap: 3px; justify-items: center; }
 .bt.touchui .dash-hull > canvas { width: clamp(70px,20vmin,94px) !important; height: auto !important; }
-.bt.touchui .dash-route {
-  position: absolute; top: var(--rim-t); left: var(--rim-l); gap: 4px; z-index: 8;
-}
-.bt.touchui .dash-route .dash-fig canvas { height: 40px !important; }
-
 /* 每组武器保持原尺寸。过多时在炮组条内横滑，不缩成手指点不中的小格。 */
 .bt.touchui .dash-keys {
   position: absolute; left: calc(var(--rim-l) + var(--pad) + 8px); right: calc(var(--rim-r) + var(--pad) + 8px);
@@ -1865,7 +1852,6 @@ button.bt-clock:enabled:is(:hover, :focus-visible) { outline: 2px solid #ffdb7b;
     position: static; order: 1; flex: 0 0 var(--pad); align-content: center; align-self: center;
     width: min(36%, 160px); gap: 2px 6px;
   }
-  .bt.touchui .dash-route { top: auto; bottom: calc(var(--rim-b) + var(--pad) + 64px); }
   .bt.touchui .bt-stage > .bt-plate[role=status] { max-width: calc(100% - 128px) !important; }
   .bt.touchui .bt-stage > .bt-plate[role=status] span { white-space: normal !important; }
 }
@@ -3524,7 +3510,7 @@ body[data-screen="arena"] .yb-in.mobile-arena {
 body[data-screen="arena"] .mobile-arena .ar-chalk {
   flex: none; max-height: none; padding: 0; overflow: visible;
 }
-.mobile-arena .ar-chalk:not([data-page-key="route-chalk"]):not(:has(.m-opp-toggle, .offer-row, .gauntlet-tracks, .challenge-complete-wrap)) { display: none; }
+.mobile-arena .ar-chalk:not(:has(.m-opp-toggle, .offer-row, .gauntlet-tracks, .challenge-complete-wrap)) { display: none; }
 .mobile-arena .free-sel { min-height: var(--tap); font-size: 16px; }
 .yb-in.mobile-arena.commercial-board .ch-list {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; overflow: visible;

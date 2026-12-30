@@ -1,7 +1,7 @@
 // 序章教学对手回归：用真实战斗逐帧驱动朴素玩家，检查胜率与可见的开火、驾驶节奏。
 'use strict';
 
-const { loadGame, stageFor } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 const originalRandom = Math.random;
 const seeded = seed => {
   let state = seed >>> 0 || 1;
@@ -11,7 +11,7 @@ const seeded = seed => {
 // 正式首关必须启用教学新手 AI，并保留作者配置的低命中率。
 {
   const { SA } = loadGame();
-  const stage = stageFor(SA, 0, 0), author = SA.StageCars.get(0, 0);
+  const stage = SA.Camp.stage(0, 0), author = SA.StageCars.get(0, 0);
   if (stage.style !== author.style || stage.aim !== author.aim || stage.pilot !== author.pilot)
     throw new Error('正式首关 AI 参数与作者记录不一致');
   if (stage.style !== 'rookie' || stage.aim > 0.15)
@@ -28,7 +28,7 @@ function play(seed, moving) {
   Math.random = seeded(seed);
   let SA;
   try { ({ SA } = loadGame()); } finally { Math.random = originalRandom; }
-  const enemy = stageFor(SA, 0, 0);
+  const enemy = SA.Camp.stage(0, 0);
   // 教学对手的 AI 参数以正式作者关卡记录为准，不在检查脚本里另造一套数值。
   const author = SA.StageCars.get(0, 0);
   if (enemy.style !== author.style || enemy.aim !== author.aim || enemy.pilot !== author.pilot)

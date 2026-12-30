@@ -5,19 +5,19 @@ const { createHash } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const evolve = require(path.join(root, 'tools/evolve'));
+const { loadGame } = require('./game-runtime');
 // 行为夹具中的实弹轨迹固定种子，模拟对照另用 simulate(seed) 的独立随机源。
 const originalRandom = Math.random;
 let fixtureSeed = 71329;
 Math.random = () => ((fixtureSeed = (fixtureSeed * 1664525 + 1013904223) >>> 0) / 4294967296);
-const { SA } = evolve.loadGame();
+const { SA } = loadGame();
 Math.random = originalRandom;
 const IDS = ['rookie', 'clumsy', 'misjudge', 'hesitant', 'wander', 'turtle', 'rush', 'kite', 'sniper', 'assassin', 'evade', 'counter', 'burst', 'disruptor', 'veteran'];
 const REFS = ['wander', 'rush', 'kite', 'turtle'];
 
 function fixture(chapter, stage, weapon) {
   // 使用当前已存在的出战车；计划中的 T3 尚无正式车辆，不能伪称为 T3 样本。
-  const source = evolve.stageFor(SA, chapter, stage)?.vehicle;
+  const source = SA.Camp.stage(chapter, stage)?.vehicle;
   assert(source, `${weapon} 缺少关卡车`);
   const vehicle = JSON.parse(JSON.stringify(source));
   const stats = SA.V.stats(vehicle);
@@ -81,7 +81,7 @@ function behavior() {
 
   // 侧挂目标的类别检查只改目标车夹具：用现有关卡车侧挂槽替换为侧炮，不参加合法构筑评级。
   {
-    const sideVehicle = evolve.stageFor(SA, 1, 2).vehicle;
+    const sideVehicle = SA.Camp.stage(1, 2).vehicle;
     let replaced = false;
     SA.V.each(sideVehicle, (cell, r, c, layer) => {
       if (layer === 'side' && !replaced) { sideVehicle.side[r][c] = SA.newCell('side_cannon', 1); replaced = true; }

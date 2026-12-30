@@ -30,7 +30,7 @@ function setup(lang = 'zh', gameReady) {
   const context = { h, track, retry, document: { body,
     addEventListener: (kind, handler) => keys.set(kind, handler),
     removeEventListener: kind => keys.delete(kind) },
-    SA: { I18N: { lang }, gameReady },
+    SA: { I18n: { locale: lang }, gameReady },
     setTimeout: (fn, ms) => { timers.set(fn, ms); return fn; },
     clearTimeout: fn => timers.delete(fn),
   };

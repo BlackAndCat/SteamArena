@@ -8,7 +8,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 捕获现有画面接口，避免为检查脚本向生产代码添加测试专用出口。 */
 function runtime() {

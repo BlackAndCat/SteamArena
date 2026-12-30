@@ -1,4 +1,4 @@
-// 腿部套件：游戏里的双足 / 四足底盘（sprites.js 的 biped / quad）和样机页（biped-lab、biped-v2、mech-kit）共用。
+// 腿部套件：游戏里的双足 / 四足底盘（sprites.js 的 biped / quad）和样机页（mech-kit-v4、biped-v8）共用。
 // 双足：六档腿型 + 探索版（DESIGNS），游戏按外观阶段选用；四足：蜘蛛腿（spiderLeg + carapace，SPIDERS 是各型号的腿形参数）。
 // 每个设计都在 48 单位的格子坐标里描述，由一个小光栅器按任意像素密度画出来（1× = 48px 原生，2× = 96px 精细）：
 // 形状先写进遮罩，再统一按「描边 / 暗面 / 固有色 / 亮面」四阶上色（光源左上），两种密度共用同一份造型代码，
@@ -1042,7 +1042,7 @@ SA.LEGLAB = (() => {
   const quadStride = (v) => Math.max(14, Math.min(24, 14 + v * 0.12));
   // 机身起伏（2026-09-29）：对角两腿交替着地时（双支撑）最低、一对腿撑在胯正下方时最高，每步两次；幅度 2～3px 跟步幅变（o.amp 可覆盖，半人马 4.5）
   const quadBob = (o) => (o.mv ? Math.round((o.amp != null ? o.amp : 2 + ((o.stride || 14) - 14) / 10) * (1 - Math.abs(Math.sin(o.a || 0)))) : 0);
-  // ---------- 真双足步态（2026-10-05 重做，见 docs/biped-plan.md §3.1）----------
+  // ---------- 真双足步态（2026-10-05 重做，见 49eb83a:docs/biped-plan.md §3.1）----------
   // 参考生物力学和动画关键帧：
   //   走 = 倒立摆：着地腿在胯正下方时重心最高；着地占一圈的 60%，有双脚同时着地的一段；
   //   跑 = 弹簧-质量（SLIP）：着地中段压到最低（下压姿势），两脚都离地时最高（腾空）；着地只占 36%，
@@ -1334,7 +1334,7 @@ SA.LEGLAB = (() => {
     H.draw(pn, cx, Y, o);
   }
 
-  // ---------- 双足专属部件（用户 2026-10-05 选定，docs/biped-plan.md §5.1）----------
+  // ---------- 双足专属部件（用户 2026-10-05 选定，49eb83a:docs/biped-plan.md §5.1）----------
   // 跳跃件 = 弹簧蹬缸（小腿位，legPart 用）；提速件 = 双缸增压器（胯位，hipPart 用）。模块数据接好以后由 sprites.js 按车上装没装来传。
   function partCoil(pn, A, B, turns, amp, ramp) {
     const BB = bone(...A, ...B), n = turns * 2;
@@ -1371,7 +1371,7 @@ SA.LEGLAB = (() => {
   // 真双足 · 2×4（48×96）：上两行是胯，下两行是一对长腿。腿型沿用 DESIGNS 的六档，以胯为支点放大到地面（胯关节到地面 67px，约 2 倍），
   // 仍是原生像素；步幅按放大倍数折算，脚踩实地不打滑。远侧腿压暗、往右 8px 上 3px，画在躯干后面。
   // o：{ mv, a, stride（步幅，世界像素）, bd（起伏，见 bipedBob）, g: [近侧脚, 远侧脚], legs: DESIGNS 的 id, wL, wR, phase, t, tilt, wob }
-  // 2026-10-05 双足强化（docs/biped-plan.md）新增，都可省略：
+  // 2026-10-05 双足强化（49eb83a:docs/biped-plan.md）新增，都可省略：
   //   crouch 0～1：下蹲。调用方把整车画低 24 × crouch px，这里地面相对胯升高同样多、两脚前后分开站稳，膝盖自然弯下去；
   //   air + tuck 0～1：空中。脚不再找地面，按 tuck 收腿（0 = 蹬直，1 = 收到最紧），一只脚在前一只在后；
   //   run 0～1：跑步程度（SA.LEGLAB.bipedRun(车速)），脚的轨迹和起伏见 bipedFoot / bipedBob，按车速从走平滑过渡到跑；

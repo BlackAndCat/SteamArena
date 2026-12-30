@@ -5,20 +5,20 @@ const { loadGame } = require('./game-runtime');
 const { SA, context } = loadGame(), memory = new Map();
 context.localStorage = { getItem: key => memory.get(key) || null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) };
 
-// 旧档即使没有战绩也沿用其车辆和资产，只有存档缺失及玩家明确重开才进入序战。
+// 数值工具用 reset 创建无序战的当前档。重载必须保留车辆与资产，不能触发教程跳过奖励。
 SA.S.reset();
 SA.S.d.money = 17; SA.S.save(); SA.S.load();
 assert.equal(SA.S.d.money, 17);
 assert.equal(SA.S.d.opening, undefined);
-assert.equal(SA.S.skipTutorial(), false, '没有序战标记的旧档不能被改写');
+assert.equal(SA.S.skipTutorial(), false, '工具档没有可跳过的序战');
 assert.equal(SA.S.finishOpeningDuel(), false);
 assert.equal(SA.Camp.stage(0, 0).rewardMoney, false);
 
 // 有些浏览器允许写入却暂时拒绝读取。临时序战、跳过与补发都不能覆盖未读取的正式进度。
-const key = 'steam_arena_save_v3', saved = memory.get(key), getItem = context.localStorage.getItem;
+const key = 'steam_arena_save_v4', saved = memory.get(key), getItem = context.localStorage.getItem;
 const denyRead = () => { throw Error('拒绝读取'); };
 context.localStorage.getItem = denyRead;
-SA.S.load(); SA.Camp.backfill();
+SA.S.load();
 assert.equal(SA.S.d.opening.phase, 'duel');
 assert.equal(SA.S.save(), false);
 assert.equal(SA.S.skipTutorial(), false);
@@ -62,7 +62,7 @@ assert.deepEqual(Object.keys(SA.V.countIds(SA.S.d.vehicle)), []);
 assert.deepEqual(Object.fromEntries(Object.entries(SA.S.d.inv)), { boiler_s: 1, mg_s: 1, helmet: 1, track: 1 });
 const inventory = JSON.stringify(SA.S.d.inv);
 assert.equal(SA.S.finishOpeningDuel(), false);
-SA.S.save(); SA.S.load(); SA.Camp.backfill();
+SA.S.save(); SA.S.load();
 assert.equal(JSON.stringify(SA.S.d.inv), inventory);
 assert.equal(SA.S.d.money, 0);
 
@@ -115,7 +115,7 @@ const secondPrize = opts.prize;
 assert(secondPrize > 0);
 SA.S.settleBattle(result({ win: true }));
 assert.equal(SA.S.d.money, firstPrize + secondPrize);
-SA.S.save(); SA.S.load(); SA.Camp.backfill();
+SA.S.save(); SA.S.load();
 assert.equal(SA.S.d.money, firstPrize + secondPrize);
 assert.equal(SA.S.invCount('cannon_s'), 1);
 assert.equal(SA.S.d.opening.phase, 'complete');
@@ -159,7 +159,7 @@ SA.S.settleBattle(widow);
 assert.equal(SA.S.invCount('armor_heavy'), 0);
 assert(SA.S.buy('armor_heavy'));
 SA.S.settleBattle(widow);
-SA.S.save(); SA.S.load(); SA.Camp.backfill();
+SA.S.save(); SA.S.load();
 assert.equal(SA.S.d.money, balance + widow.prize - SA.buyPrice('armor_heavy'));
 assert.equal(SA.S.invCount('armor_heavy'), 1);
 assert.equal(SA.S.skipTutorial(), false, '正式比赛后不能重新领取教程奖励');
@@ -178,7 +178,7 @@ for (const step of [-1, 0, 1, 2]) {
     SA.S.settleBattle(result({ win: true }));
   }
   assert(SA.S.skipTutorial());
-  SA.S.load(); SA.Camp.backfill();
+  SA.S.load();
   assert.deepStrictEqual(assets(), earned);
   if (step >= 0) assert.equal(SA.S.d.vehicle.name, '快进回归');
   assert.equal(SA.S.d.wins, Math.max(0, step));
@@ -202,4 +202,4 @@ context.localStorage.setItem = setItem;
 assert.equal(SA.S.restartGame(), true);
 assert.equal(SA.S.d.opening.phase, 'duel');
 assert(SA.S.canSkipTutorial() && !SA.S.d.opening.skipped);
-console.log(JSON.stringify({ openingState: true, assembly: true, firstPrize, secondPrize, replaySafe: true, legacySafe: true }));
+console.log(JSON.stringify({ openingState: true, assembly: true, firstPrize, secondPrize, replaySafe: true, fixtureSafe: true }));

@@ -78,7 +78,7 @@ SA.Street = (() => {
       const [sr, sc] = pick(sideHosts);
       v.side[sr][sc] = cell('side_cannon');
     }
-    const out = withMat(SA.V.fromBig(name, v.body, v.side), maxMt);
+    const out = withMat(SA.V.fromStreetGrid(name, v.body, v.side), maxMt);
     // 1 行高的矮件（如中炮、小头盔）若上方没有承重件且下方空着，则顺势贴实下层甲板，避免悬空半格。
     for (let r = SA.K.ROWS - 3; r >= 0; r -= 2) {
       for (let c = 0; c < SA.K.COLS; c++) {
@@ -104,11 +104,27 @@ SA.Street = (() => {
   // 材料依次从黄铜到以太合金 +1。以太车的维修费增长快于评分，最后两档单独提高报价。
   const prizeFor = rating => Math.round(rating * R.prizeRatingFactors[SA.Camp.maxMat() - 1] / R.prizeStep) * R.prizeStep;
   // 街头小车的材料：已解锁的最好材料，或者低一级
-  const withMat = (v, mt) => { SA.V.each(v, (cell) => { if (mt > 1) { cell.mt = mt; cell.hp = SA.mod(cell).hp; } SA.fixCell(cell); }); return v; };
-  const vehicleOf = (o) => withMat(SA.V.fromLayout(o.name, o.layout), o.mt || 1);
+  // 邀约保存装配与统一材料。损坏的图纸只作废对应签位，不影响其他对手和正式车辆。
+  function withMat(vehicle, material) {
+    if (!vehicle) return null;
+    SA.V.each(vehicle, cell => {
+      if (material > 1) {
+        cell.mt = material;
+        cell.hp = SA.mod(cell).hp;
+      }
+      SA.fixCell(cell);
+    });
+    return vehicle;
+  }
+
+  function vehicleOf(offer) {
+    if (!offer || !Number.isInteger(offer.mt) || offer.mt < 1 || offer.mt > SA.MAT_MAX) return null;
+    return withMat(SA.V.fromLayout(offer.name, offer.layout), offer.mt);
+  }
+
   // 能出战不代表能进攻。无炮的铲斗、撞角车只要还能行驶，仍是合法街头对手。
   const canAttack = s => s.weapons > 0 || (s.rams > 0 && s.topSpeed > 0 && s.power > 0);
-  // 旧邀约也遵守本档的解锁和材料范围，清掉旧版兜底或强制补件带来的越级模块。
+  // 再次使用邀约前按当前商店与材料范围校验。
   function available(v) {
     let ok = true;
     SA.V.each(v, c => { if (!unlocked(c.id, c.mt || 1) || (c.mt || 1) > SA.Camp.maxMat()) ok = false; });
@@ -161,20 +177,30 @@ SA.Street = (() => {
     };
   }
 
+  function validOffer(offer, index) {
+    const vehicle = vehicleOf(offer);
+    if (!vehicle || SA.V.hasParkedParts(vehicle)) return false;
+    const stats = SA.V.stats(vehicle);
+    if (!stats.canDeploy || stats.blocked.length || !canAttack(stats)) return false;
+    if (stats.rating > cap(index) || !available(vehicle)) return false;
+    if (!SA.V.checkAutoCarCompliance(vehicle, { strictFront: true }).ok) return false;
+    const base = baseFor(index);
+    return Math.abs(offer.base - base) <= base * R.reofferRatingChange;
+  }
+
   // 当前的街头赛邀约：玩家评分变化超过 15% 的那一档重新配对手
   function offers(force, { preview = false } = {}) {
     // 友谊赛只借用邀约。替换失效车辆和更新报价都在副本中进行，不改正式街头赛的名单。
     const st = preview ? { offers: (d().street?.offers || []).map(o => o && { ...o }) }
       : d().street || (d().street = { offers: [] });
-    SA.STREET_TIERS.forEach((tier, ti) => {
-      const o = st.offers[ti];
-      const base = baseFor(ti);
-      const existing = o ? vehicleOf(o) : null;
-      const stats = existing ? SA.V.stats(existing) : null;
-      // 旧存档中含封存部件或不合新规（如车尾直射炮、履带挂甲）的邀约自动重建。
-      if (force || !o || !stats.canDeploy || stats.blocked.length || !canAttack(stats) || stats.rating > cap(ti) || !available(existing) || SA.V.hasParkedParts(existing) || !SA.V.checkAutoCarCompliance(existing, { strictFront: true }).ok || Math.abs(o.base - base) > base * R.reofferRatingChange) {
-        st.offers[ti] = makeOffer(ti, st.offers.filter((x, j) => x && j !== ti).map(x => x.pilot));
-      } else o.prize = prizeFor(o.rating);  // 不更换旧邀约的对手，只更新晋级后的报价。
+    SA.STREET_TIERS.forEach((tier, index) => {
+      const offer = st.offers[index];
+      if (force || !validOffer(offer, index)) {
+        const pilots = st.offers.filter((row, other) => row && other !== index).map(row => row.pilot);
+        st.offers[index] = makeOffer(index, pilots);
+        return;
+      }
+      offer.prize = prizeFor(offer.rating);
     });
     if (!preview) SA.S.save();
     return st.offers;

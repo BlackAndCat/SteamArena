@@ -18,6 +18,33 @@ function stages(SA) {
   return out;
 }
 
+// 数值页与离线战报共用同一个对局入口。每对比赛交换左右出生边，共用构筑和种子。
+// 只读取正式签位的地形、战术、属性和边界，不能把页面上其他模式的覆盖项带进来。
+function campaignTrial(SA, { stage, vehicle, variant, aim, round }) {
+  const { st, chapter, stageKey, number } = stage;
+  const mirror = round % 2 === 1;
+  const seed = 20261214 + number * 1000 + variant * 100 + Math.floor(round / 2);
+  const player = { v: vehicle, style: vehicle.arenaStyle, aim };
+  const enemy = {
+    v: st.vehicle,
+    style: st.style,
+    aim: st.aim ?? 0.8,
+    tactic: st.challenge?.tactic,
+    boss: !!st.boss,
+    statMultipliers: st.statMultipliers,
+    stageKey,
+  };
+  const options = matchOptions(player, enemy, {
+    mirror, seed, stageKey,
+    mode: 'campaign',
+    terrain: st.terrain || 'flat',
+    course: st.course,
+    bounds: st.bounds || chapter.bounds,
+  });
+  const result = SA.Battle.simulate(options);
+  return { number, stageKey, variant, mirror, seed, result };
+}
+
 // 用测试关卡的进度读取正式目录，驾驶舱和唯一件只计算初始车及已通关的固定赠品。
 function availability(SA, number, crownOnly = false) {
   const all = stages(SA), item = all[number - 1];
@@ -238,7 +265,7 @@ function cli() {
   run(SA, options);
 }
 // 数值页只使用手工指定的参考车和对战函数，浏览器不接触 Node 宿主。
-const fixedBalance = { reference, duel, run, stages, availability, matchOptions };
+const fixedBalance = { reference, duel, run, stages, availability, matchOptions, campaignTrial };
 if (typeof module === 'undefined') window.SA.FixedBalance = fixedBalance;
 else {
   module.exports = fixedBalance;

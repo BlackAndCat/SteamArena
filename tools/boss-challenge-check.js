@@ -169,7 +169,7 @@ function run() {
     SA.S.settleBattle(replayWin);
     assert.equal(SA.S.d.money, onceMoney, '同一重打结算多发钱');
     const afterReplay = stock();
-    SA.S.save(); SA.S.load(); SA.Camp.backfill();
+    SA.S.save(); SA.S.load();
     assert.equal(stock(), afterReplay, '读档多发物品');
     return beforeLocation;
   }
@@ -259,7 +259,7 @@ function run() {
       assert.equal(SA.S.d.camp.qualifiers.wins, round + 1);
       assert.equal(location(), before, '海选不能推进冠军游标');
       rejectDuplicate(report);
-      const paid = stock(); SA.S.load(); SA.Camp.backfill();
+      const paid = stock(); SA.S.load();
       assert.equal(stock(), paid, '海选奖励读档重复发放');
     }
     assert(SA.Camp.qualified());
@@ -349,7 +349,7 @@ function run() {
   const honorExtraCount = (SA.RULES.league?.honorExtras || []).length;
   assert.equal(SA.S.d.wins, 34 + 13 + 3 + honorExtraCount + mainFields.size, '原关卡、支线、海选、荣誉赛与主线突围的胜场应分别记入');
   assert(sides.every(ep => SA.Side.won(ep.id)), '额外挑战未全部完成');
-  const active = Object.keys(SA.MODULES).filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id));
+  const active = Object.keys(SA.MODULES).filter(id => !SA.MODULES[id].retired && !SA.isParkedPart(id));
   assert.equal(active.length, 56);
   assert.deepEqual([...acquired].sort(), active.sort(), '全通关后仍缺模块种类');
   // 打完原 34 台车可以领齐基础模块，不依赖另 13 场的专属型号。
@@ -515,106 +515,24 @@ function run() {
   assert.equal(memory.get('steam_arena_blueprints_v1'), library);
   assert.equal(SA.Camp.current().stageRef, '0:0');
   assert.equal(Object.keys(SA.S.d.inv).length, 0);
-  const freshSave = JSON.parse(JSON.stringify(SA.S.d));
-
-  // 原九场赛制已通过寡妇的存档曾经看到第 4、5、7、8、9 场。保留这些对手和已售
-  // 配件的购买权。下一批仍按新节奏开放，移到后面的旧赠品不能再预告或发第二次。
-  const prior = JSON.parse(JSON.stringify(freshSave));
-  const dock = byNumber.get(10);
-  Object.assign(prior.camp, { ch: dock.ci, st: dock.si, mat: 2, rivals: { 4: 1 }, armoryGranted: true });
-  delete prior.camp.openThrough;
-  prior.opening.phase = 'complete';
-  prior.money = 391;
-  memory.set('steam_arena_save_v3', JSON.stringify(prior));
-  SA.S.load(); SA.Camp.backfill();
-  const priorStock = stock();
-  for (const n of [4, 5, 7, 8, 9]) {
-    const row = SA.S.arenaEntries(SA.Camp.category(n)).find(e => e.number === n);
-    assert(row && row.replay === (n === 4), '旧赛程或可选胜场丢失：' + n);
-  }
-  for (const id of ['scatter_gun', 'slope_armor']) {
-    assert.equal(SA.S.invCount(id), 0, '旧档补发已售配件：' + id);
-    assert(SA.S.buyable(id), '旧档已售配件不能重购：' + id);
-  }
-  const former = SA.S.arenaEntries('elite').find(e => e.number === 9);
-  assert(!former.gifts.some(item => item.id === 'scatter_gun'), '旧档再次预告散射炮');
-  SA.S.load(); SA.Camp.backfill();
-  assert.equal(stock(), priorStock);
-  assert.equal(SA.S.d.money, 391);
-  SA.S.arenaEntries('elite').find(e => e.number === 9).start();
-  SA.S.settleBattle(result(true));
-  assert.equal(SA.S.d.camp.rivals[9], 1);
-  assert.equal(SA.S.invCount('scatter_gun'), 0, '旧档再次领取已售散射炮');
-  SA.Camp.win();
-  assert(SA.S.arenaEntries('elite').some(e => e.number === 11 && e.next));
-  assert(!SA.S.arenaEntries('elite').some(e => e.number === 12), '旧档迁移后提前看到未来整组比赛');
-
-  // 线性旧档保留已胜可选赛及资产。迁移只能跳过尚未打的可选节点，不能把它们标成获胜。
-  for (const nextNumber of byNumber.keys()) {
-    const old = JSON.parse(JSON.stringify(freshSave)), nextStage = byNumber.get(nextNumber);
-    Object.assign(old.camp, { ch: nextStage.ci, st: nextStage.si, done: false, mat: 1,
-      feat: ['garage', 'shop', 'season'], roster: 3 });
-    delete old.camp.rivals;
-    delete old.camp.openThrough;
-    delete old.camp.armoryGranted;
-    old.money = 321; old.ingots = { wootz: 2, aether: 1 };
-    // 模拟已出售的原固定赠品。库存为空也不能让迁移重复补发。
-    old.inv = {}; old.stockCells = []; old.uniqueClaims = {};
-    memory.set('steam_arena_save_v3', JSON.stringify(old));
-    SA.S.load(); SA.Camp.backfill();
-    assert.equal(SA.Camp.current().challenge.number, crown.find(n => n >= nextNumber));
-    assert.equal(SA.Camp.crownWins(), crown.filter(n => n < nextNumber).length);
-    assert.equal(SA.Camp.maxMat(), Math.min(SA.MAT_MAX, 1 + promotions.filter(n => n < nextNumber).length));
-    for (const st of stages.filter(s => !crown.includes(s.challenge.number)))
-      assert.equal(SA.Camp.beaten(st.ci, st.si), st.challenge.number < nextNumber, '旧档可选胜场映射');
-    assert.equal(SA.S.d.money, 321, '旧档迁移改变金币');
-    assert.equal(SA.S.d.ingots.wootz, 2, '旧档迁移重发锭');
-    assert.equal(SA.S.d.ingots.aether, 1, '旧档迁移重发结晶');
-    assert.equal(SA.S.invCount('cannon_m'), 0, '迁移不能补发已取消赠送或已经售出的中炮');
-    // 线性赛制在棉花包送过普通四足。只向已过码头、尚未领过该底盘的档补发晋级套件。
-    assert.equal(SA.S.invCount('quad'), nextNumber > 10 && nextNumber <= 14 ? 3 : 0, '旧档普通四足补发时点：' + nextNumber);
-    // 同时缺少两份领取记录时，只按原进度补旧赛制中已经击败的车，不提前补开放但没打的比赛。
-    for (const [n, id] of [[6, 'scatter_gun'], [10, 'mine_layer'], [14, 'water_cannon'], [18, 'flywheel'], [22, 'siege_cannon']])
-      assert.equal(SA.S.invCount(id), Number(n < nextNumber), '旧档新装备补发时点：' + id);
-    const migrated = stock();
-    SA.S.save(); SA.S.load(); SA.Camp.backfill(); SA.Camp.backfill();
-    assert.equal(stock(), migrated, '旧档迁移补给不幂等');
-    assert(SA.Camp.has('season'), '迁移删除旧档既得权限');
-  }
-
-  // 早期十五关版本会曾以 done 标记结尾，扩充后仍应续打公爵；已售水罐不能再次发放。
-  const oldFifteen = JSON.parse(JSON.stringify(freshSave));
-  Object.assign(oldFifteen.camp, { ch: 2, st: 5, done: true, mat: 3, feat: ['garage', 'shop', 'season'] });
-  delete oldFifteen.camp.roster; delete oldFifteen.camp.rivals;
-  memory.set('steam_arena_save_v3', JSON.stringify(oldFifteen));
-  SA.S.load(); SA.Camp.backfill();
-  assert.equal(SA.Camp.current().challenge.number, 16);
-  assert.equal(SA.Camp.done(), false);
-  assert.equal(SA.S.invCount('tank_s'), 0, '十五关迁移重发已售水罐');
-  const oldMigrated = stock();
-  SA.S.save(); SA.S.load(); SA.Camp.backfill();
-  assert.equal(stock(), oldMigrated, '十五关迁移不幂等');
-
-  // 旧线性全通档没有 rivals 表，迁移仍需保留所有原赛胜场，且不能重发套件。
-  const oldComplete = JSON.parse(JSON.stringify(completed));
-  delete oldComplete.camp.rivals;
-  memory.set('steam_arena_save_v3', JSON.stringify(oldComplete));
-  SA.S.load();
-  const completeStock = stock();
-  SA.Camp.backfill();
-  assert.equal(stock(), completeStock, '旧全通档重发套件');
-  assert.equal(SA.Camp.crownWins(), 9);
-  assert(stages.every(st => SA.Camp.beaten(st.ci, st.si)), '旧全通档丢失原胜场');
+  // 已通关的新档丢失独立胜场表时拒绝读档，不能猜测已领取的可选奖励或改写原件。
+  const partial = structuredClone(completed);
+  delete partial.camp.rivals;
+  const raw = JSON.stringify(partial);
+  memory.set(SA.Platform.keys.save, raw);
+  assert.throws(() => SA.S.load(), /camp/);
+  assert.equal(SA.S.save(), false);
+  assert.equal(memory.get(SA.Platform.keys.save), raw);
 
   // 完整通关档刷新后仍停在结尾，旧版本存档与蓝图库原样保留。
-  memory.set('steam_arena_save_v3', JSON.stringify(completed));
-  SA.S.load(); SA.Camp.backfill();
+  memory.set('steam_arena_save_v4', JSON.stringify(completed));
+  SA.S.load();
   assert(SA.Camp.done());
   assert.equal(SA.Camp.crownWins(), 9);
   assert.equal(memory.get('steam_arena_save_v2'), legacy);
   assert.equal(memory.get('steam_arena_blueprints_v1'), library);
   return { main: 34, crown: 9, qualifiers: 3, optional: optional.size, side: sideWon.size, modules: active.length,
-    unique: 26, migration: true, rewardOnce: true, commercialReplay: true };
+    unique: 26, rejectPartial: true, rewardOnce: true, commercialReplay: true };
 }
 
 module.exports = { run };

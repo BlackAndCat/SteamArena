@@ -3,24 +3,26 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { loadGame } = require('./game-runtime');
 const evolve = require('./evolve');
 const Workbench = require('./workbench-session');
 
 function run() {
-  const { SA, context } = evolve.loadGame();
+  const { SA, context } = loadGame();
   const plain = value => JSON.parse(JSON.stringify(value));
   const full = { cols: 8, rows: 6 };
   const checkGrid = value => assert.deepEqual(plain(value), full);
   const configFile = path.join(__dirname, '../config/stage-cars.json'), before = fs.readFileSync(configFile);
 
-  // 新档、重开、旧档的小车间和旧车辆 lim 都在规则加载时归一，不依赖打开编辑器。
+  // 新档、存读和重开都使用完整网格，无需打开车间。
   SA.S.load();
-  checkGrid(SA.S.d.camp.grid); checkGrid(SA.S.d.vehicle.lim);
-  const saved = plain(SA.S.d);
-  saved.camp.grid = { cols: 4, rows: 3 }; saved.vehicle.lim = { cols: 5, rows: 3 };
-  context.localStorage.getItem = () => JSON.stringify(saved);
+  checkGrid(SA.S.d.camp.grid);
+  checkGrid(SA.S.d.vehicle.lim);
+  assert(SA.S.save());
   SA.S.load();
-  checkGrid(SA.S.d.camp.grid); checkGrid(SA.S.d.vehicle.lim); checkGrid(SA.Camp.grid());
+  checkGrid(SA.S.d.camp.grid);
+  checkGrid(SA.S.d.vehicle.lim);
+  checkGrid(SA.Camp.grid());
   const modules = plain(SA.S.d.camp.mods), material = SA.S.d.camp.mat;
   SA.Camp.applyUnlock({ grid: { cols: 5, rows: 4 } }, true);
   checkGrid(SA.S.d.camp.grid); checkGrid(SA.S.d.vehicle.lim);
@@ -90,11 +92,13 @@ function run() {
   const broken = SA.V.fromCells('无动力夹具', cells.filter(cell => cell[3] !== 'boiler_s'));
   assert(!evolve.constructionConditions(SA, broken, spec).construction);
 
-  // 底层显式限位仍可供工具负例使用，实际加载与工作台输入则解除旧限位。
-  const legacy = SA.V.clone(edge); legacy.lim = { cols: 4, rows: 3 };
-  assert(!SA.V.stats(legacy).canDeploy);
-  checkGrid(SA.V.migrate(legacy).lim);
-  assert(SA.V.stats(legacy).canDeploy);
+  // 工具可用显式限位制造负例，分享码不允许把这个局部限制带进玩家车间。
+  const limited = SA.V.clone(edge);
+  limited.lim = { cols: 4, rows: 3 };
+  assert(!SA.V.stats(limited).canDeploy);
+  const imported = SA.V.decode(SA.V.encode(limited));
+  checkGrid(imported.lim);
+  assert(SA.V.stats(imported).canDeploy);
   checkGrid(Workbench.parseVehicle(JSON.stringify({ name: edge.name, cells, lim: { cols: 5, rows: 3 } }), '', SA).lim);
   // 使用当前开发版的序章首关，所有工作台操作仅发生在测试 VM 内。
   SA.Camp.dev.loadStageCar(0, 0); checkGrid(SA.S.d.camp.grid); checkGrid(SA.S.d.vehicle.lim);
@@ -103,7 +107,7 @@ function run() {
   assert(before.equals(fs.readFileSync(configFile)), '不能改写用户手工关卡数据');
   assert.equal(SA.K.COLS, 16); assert.equal(SA.K.ROWS, 12);
   return { grid: full, subgrid: [16, 12], stages, planned, unconfigured, missingRules,
-    excessMaterialRejected: true, oldSave: true,
+    excessMaterialRejected: true, saveGrid: true,
     legacyReward: true, edgeLegal: true, physicalOverflowRejected: true, otherRulesPreserved: true };
 }
 

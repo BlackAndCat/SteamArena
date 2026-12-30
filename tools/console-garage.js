@@ -4,7 +4,6 @@
 // 父页面通过 window.Garage 调用；这里只做「把哪一关的车放上拼装台」和把结果交回去。
 (() => {
   'use strict';
-  const PICKS = 'steam_arena_evolve_picks';
   const session = SA.WorkbenchSession.create();
   const current = () => session.current();
   let opened = false;
@@ -62,7 +61,7 @@
   // 工具页没有游戏主入口：车间里的导航按钮不跳页
   if (!SA.go) SA.go = (name) => { SA.current = name; document.body.dataset.screen = name; if (SA.Camp?.syncLim) SA.Camp.syncLim(); };
   if (!SA.nav) SA.nav = () => {};
-  // 设计模式建立之前也不能回写正式档。读到异常旧档时只为本页构造临时车况。
+  // 设计模式建立之前也不能回写正式档。读到异常存档时只为本页构造临时车况。
   SA.S.load({ preview: true });
   SA.PX.init();
   SA.Camp.dev.designMode();
@@ -235,13 +234,13 @@
       grid: check.grid, problems: s.problems || [], warnings: s.warnings || [], issues: check.issues, pen, thick }));
   }
 
-  // 导入：SA1 / SA2 分享码，或 [[层,行,列,id,材料,改装等级],…] 模块清单
+  // 导入：SA3 分享码，或 [[层,行,列,id,材料,改装等级],…] 模块清单
   function importText(text, name) {
     const v = SA.WorkbenchSession.parseVehicle(text, name, SA);
     put(v);
     return info();
   }
-  // 正式候选库是唯一候选来源；PICKS 只用于试驾场的一次性交接。
+  // 正式候选库是唯一候选来源；试驾车使用独立本机槽交接。
   const candidates = () => SA.EvolveArena.read().map((p) => ({ id: p.id, name: p.record?.name || '未命名候选', from: p.record?.spec?.name || '' }));
   function useCandidate(id) {
     const p = SA.EvolveArena.get(id), rec = p?.record;
@@ -279,9 +278,14 @@
     return { rate, lo: (centre - spread) / den, hi: (centre + spread) / den, total, avg: time / Math.max(1, total), counts, refs: Math.min(4, refs.length) };
   }
 
-  // 试驾：把这台车交给游戏的试驾场（来源「进化报告」）
-  function drivePick(f) {
-    localStorage.setItem(PICKS, JSON.stringify([{ name: car().name || '手工关卡车', cells: cellsOf(car()), terrain: f.terrain, style: f.style, from: `后台 · ${f.name}` }]));
+  // 拼装台和游戏共用同一个本机试驾槽。场地、驾驶方式和车名只供本次试驾使用。
+  function drivePick(foe) {
+    SA.CampUI.workbenchTrial.store(car(), {
+      name: car().name || '手工关卡车',
+      terrain: foe.terrain,
+      style: foe.style,
+      from: '后台 · ' + foe.name,
+    });
   }
 
   // ---------- 车间清单：设计存档里全部模块都在库存，去掉商店开关，加一个搜索框 ----------

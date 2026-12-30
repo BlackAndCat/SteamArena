@@ -1,7 +1,7 @@
 /* 履带连续性回归：隔空的两段不能通过摆放或出战检查，车身桥接也不能替代履带连接。 */
 'use strict';
 const assert = require('assert');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 function run() {
   const { SA } = loadGame(), row = SA.V.chassisRow('track');
@@ -17,11 +17,26 @@ function run() {
   // 上层跨过空缺且两段都连接到主体，也必须报告底盘本身断开。
   vehicle.body[row - 2][8] = SA.newCell('armor', 1);
   assert(SA.V.issues(vehicle).some(issue => issue.reason.includes('首尾相连')), '主体桥接绕过了履带连接规则');
-  const decoded = SA.V.decode(SA.V.encode(vehicle));
-  assert.strictEqual(SA.V.countIds(decoded).track, 1, '分享码导入不应保留无法合法摆放的隔空履带');
+  // 保留本地草图的所有锚点。手工编码外来布局，独立验证导入端也会整张拒绝。
+  const draft = SA.V.layout(vehicle);
+  SA.S.reset();
+  SA.S.d.vehicle = vehicle;
+  const library = SA.S.Blueprints;
+  assert.strictEqual(library.save(vehicle.name), vehicle.name);
+  const saved = library.mine();
+  assert.deepStrictEqual(SA.V.layout(SA.V.fromLayout(vehicle.name, saved[0])), draft);
+  assert.strictEqual(library.share(saved[0]), null);
+  assert.strictEqual(SA.V.encode(vehicle), null, '断链草图不能直接分享');
+  const external = 'SA3:' + Buffer.from(JSON.stringify({ name: vehicle.name, ...draft })).toString('base64');
+  assert.strictEqual(SA.V.decode(external), null, '导入断链车辆时不能删除部分履带');
+  assert.strictEqual(library.importCode(external), null);
+  assert.deepStrictEqual(library.mine(), saved, '拒绝外来断链车辆不得改写本地图库');
+  assert.deepStrictEqual(SA.V.layout(vehicle), draft);
   vehicle.body[row][6] = SA.newCell('track', 1);
   assert(!SA.V.issues(vehicle).some(issue => issue.reason.includes('首尾相连')), '填补履带空缺后仍报断开');
   assert(SA.V.stats(vehicle).canDeploy, '连续履带车应可出战');
+  const decoded = library.importCode(SA.V.encode(vehicle));
+  assert.deepStrictEqual(SA.V.layout(decoded), SA.V.layout(vehicle), '补齐履带后分享应完整保留各件');
   SA.V.remove(vehicle, 'body', row, 6);
   assert(!SA.V.stats(vehicle).canDeploy, '拆除中段后未重新拦截');
   return { placementRejectsGap: true, deploymentRejectsGap: true, bodyBridgeRejected: true, importedGapRejected: true, continuousAccepted: true, removalRechecked: true };

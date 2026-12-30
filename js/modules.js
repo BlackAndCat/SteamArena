@@ -12,46 +12,9 @@ SA.K = moduleConfig.K;
 SA.MODULES = moduleConfig.MODULES;
 SA.MODULE_ORDER = moduleConfig.MODULE_ORDER;
 SA.LEG_VARIANTS = moduleConfig.LEG_VARIANTS;
-// 履带专属分支构型（唯一内容源在 config/modules.json 的 TRACK_VARIANTS，此处保留回退基线）。
-SA.TRACK_VARIANTS = Array.isArray(moduleConfig.TRACK_VARIANTS) && moduleConfig.TRACK_VARIANTS.length
-  ? moduleConfig.TRACK_VARIANTS
-  : [
-    {
-      key: 'track:skirmish', id: 'track', look: 'skirmish', mt: 1,
-      name: '轻骑快链·突击轮', nameEn: 'Assault Wheels',
-      desc: '受不了传统履带像蜗牛一样蠕动的赛场急性子，索性把履带板拆了个精光，换上几排夸张的大号装甲车轮和斜插在车侧的黄铜减震簧。跑起来快得连骏马都追不上。与此同时也催生出战车竞赛的新鲜玩法。\n“只要没人追得上我，我就不需要装甲。”——某位狂傲的轻骑车手。',
-      descEn: 'Oversized armored assault wheels with angled brass shocks; blazing speed & evasion at the cost of fragile chassis & heavier ram recoil.',
-      bonuses: { speedMul: 0.22, accelMul: 0.20, evadeAdd: 0.08, chassisHp: -0.15, ramResist: -0.15, coalUse: -0.10, waterUse: -0.05 },
-    },
-    {
-      key: 'track:gunplatform', id: 'track', look: 'gunplatform', mt: 1,
-      name: '炮台驻锄', nameEn: 'Artillery Spades',
-      desc: '据说是从要塞炮兵手里借来的思路——在履带前后硬生生焊上两副夸张的液压三齿大犁爪。开火时铁爪刨进场地，哪怕满膛重炮齐射，车体也能稳如泰山；代价是拖着这身铁耙赶路实在费劲，挪两步就像在替主办方免费翻地。\n场地管理员至今仍在联名抗议这项改装。\n偶尔来观战的农场主对此很感兴趣。',
-      descEn: 'Standard tracks braced by oversized hydraulic spades; ultra-steady cannon platform with slower mobility.',
-      bonuses: { spreadCut: 0.20, recoilCut: 0.22, swayCut: 0.25, directDmg: 0.08, indirectDmg: 0.08, speedMul: -0.18, accelMul: -0.20, coalUse: 0.20, waterUse: 0.15 },
-    },
-    {
-      key: 'track:screw', id: 'track', look: 'screw', mt: 1,
-      name: '阿基米德螺旋筒', nameEn: 'Archimedes Screw Drive',
-      desc: '一位痴迷古希腊几何学的机械师把两根巨大的螺旋推进钻筒装在了车底，本意是用来征服沼泽和冰原。在泥泞烂地里它确实如鱼得水、稳如磐石，可一开上坚硬的竞技场石板，两根大铁麻花便开始发出锯木头般的颤抖，连带着瞄准镜里的十字线也跟着微微发麻。',
-      descEn: 'Giant helical screw pontoons; 100% mud traction and heavy stability, slower on flat ground with slight aim vibration.',
-      bonuses: { mudSpeed: 1.0, swayCut: 0.22, ramResist: 0.22, speedMul: -0.12, aimRate: -0.10, coalUse: 0.35, waterUse: 0.20 },
-    },
-    {
-      key: 'track:rhomboid', id: 'track', look: 'rhomboid', mt: 1,
-      name: '菱形越壕巨履', nameEn: 'Rhomboid Trench Treads',
-      desc: '原为陆军跨越铁丝网与战壕研制的怪异菱形大履带，整圈粗重铁链把底盘从头到脚裹得水泄不通。高高翘起的前斜面极擅长把迎面飞来的炮弹弹向半空，厚实得令人绝望，只是全车沉得像一座移动煤仓，煤水消耗量惊人。\n军方在测试报告里写下的唯一评语是：“很耐打，如果它能赶在战争结束前开到前线的话。”',
-      descEn: 'Tall full-wrap rhomboid treads; heavy chassis HP, armor and ricochet at the cost of lower speed and acceleration.',
-      bonuses: { chassisHp: 0.28, armorMul: 0.12, ricochet: 0.10, speedMul: -0.14, accelMul: -0.16, coalUse: 0.80, waterUse: 0.45 },
-    },
-    {
-      key: 'track:roller', id: 'track', look: 'roller', mt: 1, minCount: 2,
-      name: '蒸汽压路巨滚', nameEn: 'Colossus Steamroller',
-      desc: '市政厅用来压平碎石大道的蒸汽压路机，被某个头脑发热的铁匠拆下前滚筒、刻上硬朗铁齿后直接焊上了战车车头。这尊巨轮滚过去时地动山摇，没人想拿自己的车架去试探它的分量；至于车上的火炮？没有必要存在啦！\n“打偏了没关系，反正待会儿都要从它身上压过去。”',
-      descEn: 'Requires 2+ tracks: front track becomes a 3-cell-tall toothed gear roller wheel (reserving space directly above it); brutal ram power, poorer accuracy.',
-      bonuses: { ramDmg: 0.45, ramResist: 0.40, chassisHp: 0.35, armorAdd: 8, spreadCut: -0.22, moveSpreadCut: -0.25, speedMul: -0.10, coalUse: 1.00, waterUse: 0.55 },
-    },
-  ];
+// 材质、构型和说明只用已加载的正式表。缺表时立即指出文件和字段，不能回退到硬编码旧副本。
+if (!Array.isArray(moduleConfig.TRACK_VARIANTS)) throw new TypeError('modules.json 缺少 TRACK_VARIANTS');
+SA.TRACK_VARIANTS = moduleConfig.TRACK_VARIANTS;
 // 以太合金（6 阶）为最高材质等级，不再设以太+1/+2 进阶档。
 SA.MATS = [...moduleConfig.MATS];
 SA.MAT_MAX = SA.MATS.length - 1;
@@ -85,7 +48,7 @@ function applyStoreReleaseDescriptions(table) {
       get() {
         const release = SA.K?.BATTLE?.STORE_RELEASE_PER_SEC || 0;
         const power = SA.Phys?.fmtPower ? SA.Phys.fmtPower(release) : `${release}`;
-        return `${base}\n${SA.I18N?.lang === 'en' ? `Supplies up to ${power} when power runs short.` : `动力不足时最多补充 ${power}。`}`;
+        return `${base}\n${SA.I18n?.locale === 'en' ? `Supplies up to ${power} when power runs short.` : `动力不足时最多补充 ${power}。`}`;
       },
     });
   }
@@ -112,22 +75,33 @@ applyDescTemplates(SA.MODULE_DEFAULTS);
 SA.repairRate = (id) => (SA.MODULES[id].repairRate || 0.05) * 0.7;
 
 
+// 已退役件不再能装车或流通。封存实验件仍存在于官方目录，只在正式玩法入口另行过滤。
+SA.isActivePart = id => typeof id === 'string' && Object.hasOwn(SA.MODULES, id) && !SA.MODULES[id].retired;
+
 // 水炮没有直接伤害，仍需驾驶员、射界、瞄准、装填和选组。布雷器则由倒车机构联动。
 SA.isGun = id => !!SA.MODULES[id]?.dmg || SA.MODULES[id]?.proj === 'water';
 SA.isWeapon = id => SA.isGun(id) || !!(SA.MODULES[id]?.knight && SA.MODULES[id]?.punch);
-// 占格：w×h 个子格（默认 2×2）
-SA.fp = (id) => { const m = SA.MODULES[id]; return m ? { w: m.w || 2, h: m.h || 2 } : { w: 2, h: 2 }; };
+// 车间模板按编号查询，已装车的碰撞、承重和绘制按实物查询。默认两格见正式模块表。
+// 未绑定工坊身份的普通对象只能选择已登记的模板，不能从存档伪造宽高或属性。
+SA.fp = reference => {
+  const definition = typeof reference === 'string'
+    ? SA.MODULES[reference]
+    : partVariants.get(reference)?.definition || SA.MODULES[reference?.id];
+  return { w: definition?.w || 2, h: definition?.h || 2 };
+};
 SA.isCockpit = (id) => !!SA.MODULES[id]?.cockpit;
 SA.driversOf = (id) => SA.MODULES[id]?.drivers || 0;
-// 已取消的模块 → 替代品（旧存档、旧分享码、旧蓝图读进来时换掉）
-SA.RETIRED = { copilot: 'cockpit' };
-SA.liveId = (id) => SA.RETIRED[id] || id;
 SA.minMt = (id) => SA.MODULES[id]?.minMt || 1;
 SA.maxMt = (id) => SA.MODULES[id]?.maxMt || SA.MAT_MAX;
 // 指定材料的旧件、敌车和库存统一到对应喷射武器；无材料的蓝图仍按原 id 创建最低合法档。
 SA.materialId = (id, mt) => id === 'flamer' && mt < 4 ? 'steamjet' : id === 'steamjet' && mt > 3 ? 'flamer' : id;
 // 模块重量（kg）：基础重量（按面积折算）+ 自身重量 + 改装加重
-SA.weightOf = (cell) => { const f = SA.fp(cell.id); return SA.K.WEIGHT_BASE * f.w * f.h / 4 + (SA.MODULES[cell.id].kg || 0) + (cell.lv || 0) * SA.K.UP_KG; };
+SA.weightOf = cell => {
+  const variant = partVariants.get(cell);
+  if (variant?.weight != null) return variant.weight;
+  const { w, h } = SA.fp(cell);
+  return SA.K.WEIGHT_BASE * w * h / 4 + (SA.MODULES[cell.id].kg || 0) + (cell.lv || 0) * SA.K.UP_KG;
+};
 // 选件和主条按吨保留至多两位，承重、碰撞和存档仍使用原始千克值。
 SA.tons = (kg, digits = 2) => SA.Config.text('unit_tonnes', +(kg / 1000).toFixed(digits));
 // 小额余量用公斤，避免轻微超重显示成零吨。
@@ -206,7 +180,7 @@ SA.armorTraitInfo = (cell) => {
 };
 SA.isBipedOnly = (cell) => !!(SA.MODULES[cell?.id]?.knight || cell?.id === 'mech_helm'
   || (SA.refitKind(cell?.id) === 'knight' && SA.refitLevel(cell) > 0));
-// 封存保留原编号和外观，旧车仍可解码。普通锅炉、水箱和冷却件只封存做过骑士改造的实例。
+// 工作台与实验室保留双足原稿。普通锅炉、水箱和冷却件只封存做过骑士改造的实例。
 SA.isParkedPart = (part) => {
   const cell = typeof part === 'string' ? { id: part } : part;
   return cell?.id === 'biped' || !!SA.MODULES[cell?.id]?.legPart || SA.isBipedOnly(cell);
@@ -228,7 +202,7 @@ SA.coolRate = (cool, heat, cap = 50) => SA.Phys.waterCoolingPower(cool, heat, ca
 SA.isRam = (id) => SA.MODULES[id]?.layer === 'ram';
 
 // 唯一腿部外观：材料取造型原档，每种独立缴获一次。半人马同材料的速度、动力、重量均与普通四足一致。
-// chapter 为战役数组序号（0=序章）。双足变体只供旧档、蓝图和实验室识别。
+// chapter 为战役数组序号（0=序章）。双足变体只供工作台和实验室识别。
 
 // 只有模块自身声明 unique 才封禁整类购买。普通观察镜 / 重装甲的支线奖励仅给那一件实例标身份。
 SA.uniqueByKey = (key) => {
@@ -301,8 +275,89 @@ const MAT_SCALED = ['hp', 'dmg', 'mineDamage', 'dmgPerSec', 'heatToEnemy', 'mist
 // 高阶材质储水容器耐压扩容倍率（黄铜 ×1.00 → 熟铁 ×1.30 → 钢 ×1.65 → 镀镍 ×2.05 → 乌兹钢 ×2.50 → 以太合金 ×3.00）。
 const WATER_MAT_MUL = [1, 1, 1.3, 1.65, 2.05, 2.5, 3.0];
 const modCache = new Map();
+// 工坊变体只属于通过本局校验的实物。用对象身份关联，普通 JSON、存档和分享码
+// 都无法伪造这个关联。数值在装车时计算一次，原版材料缓存和模块序号始终不变。
+const partVariants = new WeakMap();
+// 公开字段只在此处翻译一次。属性先取模板的合法材料数值，再覆盖绝对值，最后应用倍率。
+// 不展开作者输入，规则结构、媒体句柄和文件名彼此隔离。
+const partFields = Object.freeze({
+  width: 'w', height: 'h', hp: 'hp', armor: 'armor', ricochet: 'deflectChance',
+  supply: 'supply', water: 'water', cooling: 'cool', dryCooling: 'dryCool', power: 'power',
+  damage: 'dmg', speed: 'v', gravity: 'g', burst: 'salvo', burstGap: 'salvoGap',
+  spread: 'spread', recoil: 'kick', heat: 'heat', reload: 'reload', penetration: 'penetration',
+});
+
+function buildPartDefinition(cell, part) {
+  // 纯外观保留模板身份，材料和倍率查找继续走正式路径。绑定媒体不能修改火力或装填。
+  if (!part || !(part.stats || part.effects || part.hpScale || part.damageScale || part.reloadScale)) return;
+  const base = SA.mod(cell);
+  const definition = { ...base };
+  const stats = part.stats || {};
+  // 显式连发在实际离膛时重新取炮口。其余武器保留模板的出膛时机与随机序列。
+  if (stats.burst != null || stats.burstGap != null) definition.customBurst = true;
+  if (definition.customBurst || stats.reload != null || part.reloadScale != null ||
+      stats.speed != null || part.effects?.some(effect => effect.kind === 'split')) {
+    definition.customFire = true;
+  }
+  for (const [field, internal] of Object.entries(partFields)) {
+    if (stats[field] != null) definition[internal] = stats[field];
+  }
+  // 只有弹速或重力实际改变时才允许跨格扫掠。原值覆写与纯外观仍沿用模板的弹心采样。
+  if (definition.v !== base.v || definition.g !== base.g) definition.customTrajectory = true;
+  if (stats.blastRadius != null) {
+    if (stats.blastRadius > 0) {
+      definition.splash = Object.freeze({ r: stats.blastRadius, k: base.splash?.k ?? 1 });
+    } else {
+      delete definition.splash;
+    }
+  }
+  if (stats.spread != null) {
+    definition.spreadMin = Math.min(base.spreadMin || 0, stats.spread);
+  }
+  // 画笔与炮口使用同一个缩放中心。炮管独立旋转，长度按横向比例伸缩。
+  if (base.piv && (stats.width != null || stats.height != null)) {
+    const widthScale = (definition.w || 2) / (base.w || 2);
+    const heightScale = (definition.h || 2) / (base.h || 2);
+    const [pivotX, pivotY] = base.piv;
+    definition.piv = Object.freeze([pivotX * widthScale, pivotY * heightScale]);
+    definition.barrelScale = Object.freeze({ widthScale, heightScale });
+  }
+  if (part?.hpScale != null) definition.hp = Math.max(1, Math.round(definition.hp * part.hpScale));
+  if (part?.damageScale != null) definition.dmg *= part.damageScale;
+  if (part?.reloadScale != null) definition.reload *= part.reloadScale;
+  if (part?.effects?.length) definition.effects = part.effects;
+  return Object.freeze(definition);
+}
+
+// 非等比拉伸时，原图中的方向要先乘逆缩放再归一化。这样图上的炮管和实际弹道仍然共线。
+SA.barrelLength = (definition, radians) => {
+  const length = definition.blen || SA.K.CELL / 2;
+  const scale = definition.barrelScale;
+  if (!scale) return length;
+  return length / Math.hypot(Math.cos(radians) / scale.widthScale, Math.sin(radians) / scale.heightScale);
+};
+
+SA.PartVariants = Object.freeze({
+  bind(cell, part, view) {
+    const definition = buildPartDefinition(cell, part);
+    partVariants.set(cell, Object.freeze({ definition, weight: part?.stats?.weight, view }));
+    if (definition) cell.hp = definition.hp;
+  },
+  copy(source, target) {
+    const variant = partVariants.get(source);
+    if (variant) partVariants.set(target, variant);
+  },
+  has(cell) {
+    return partVariants.has(cell);
+  },
+  view(cell) {
+    return partVariants.get(cell)?.view;
+  },
+});
 // 某一格模块按材料放大后的定义：SA.mod(cell) 或 SA.mod(id, mt)
 SA.mod = (x, mt) => {
+  const variant = partVariants.get(x);
+  if (variant?.definition) return variant.definition;
   const id = typeof x === 'object' ? x.id : x;
   mt = Math.max(1, Math.min(SA.MAT_MAX, (typeof x === 'object' ? x.mt : mt) || 1));
   const key = `${id}@${mt}`;
@@ -355,22 +410,22 @@ SA.modForVehicle = (cell, v) => {
     if (m[key]) out[key] = Math.round(m[key] * mul * 10) / 10;
   return out;
 };
-SA.newCell = (id, mt = SA.minMt(SA.liveId(id))) => {
-  id = SA.materialId(SA.liveId(id), mt); mt = Math.max(mt, SA.minMt(id));
+SA.newCell = (id, mt = SA.minMt(id)) => {
+  id = SA.materialId(id, mt);
+  mt = Math.max(mt, SA.minMt(id));
   return mt > 1 ? { id, mt, hp: SA.mod(id, mt).hp } : { id, hp: SA.MODULES[id].hp };
 };
-// 旧数据修正：退役件替代、喷射器按原材料换种类，其余模块补最低材料；保留含改装的耐久比例。
+// 装配或升材时按材料决定喷射器种类，保留含改装的耐久比例。
 SA.fixCell = (cell) => {
   if (!cell) return cell;
-  const live = SA.liveId(cell.id);
-  if (!SA.MODULES[live]) return null;
+  if (!SA.isActivePart(cell.id)) return null;
   // 不适用的字段删除；非法、负数和超上限等级在存档入口归一，缓存定义不受实例影响。
   const refit = SA.refitLevel(cell);
   const armorTrait = SA.armorTrait(cell);
   if (refit) cell.refit = refit; else delete cell.refit;
   const unique = SA.fixIdentity(cell);
-  const id = SA.materialId(live, cell.mt || 1);
-  if (!SA.MODULES[id]) return null;
+  const id = SA.materialId(cell.id, cell.mt || 1);
+  if (!SA.isActivePart(id)) return null;
   if (id === 'armor_heavy' && armorTrait) cell.armorTrait = armorTrait;
   else delete cell.armorTrait;
   // 专属唯一件保底为出厂材质（unique.mt），并允许自由向上升级至最高材质（SA.MAT_MAX）。
@@ -386,13 +441,6 @@ SA.fixCell = (cell) => {
   if (cell.max != null) cell.max = after;
   if (cell.aux && !SA.isCockpit(id)) delete cell.aux;
   return cell;
-};
-// 库存键修正：同上（未知旧模块键返回 null 供上层忽略）
-SA.fixKey = (k) => {
-  const p = SA.parseKey(k), live = SA.liveId(p.id), id = SA.materialId(live, p.mt);
-  if (!SA.MODULES[id]) return null;
-  const clamped = Math.min(SA.maxMt(id), Math.max(p.mt, SA.minMt(id)));
-  return SA.invKey(id, clamped);
 };
 // 买一个新模块：材料至少是它的最低材料，价格按那一级的总价值算
 SA.buyMt = (id) => SA.minMt(id);

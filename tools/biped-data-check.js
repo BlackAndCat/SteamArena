@@ -1,7 +1,7 @@
 /* 双足类别、腿件摆放与承重、骑士上下文属性的最小规则回归。 */
 'use strict';
 const assert = require('assert');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 function run() {
   const { SA } = loadGame();
@@ -81,15 +81,14 @@ function run() {
     const conflict = biped(); conflict.side[r][c] = SA.newCell(id, 3);
     assert(!SA.V.canPlace(conflict, 'knight_fist', 7, 6).ok, `手臂不能覆盖 ${id}`);
     conflict.side[7][6] = SA.newCell('knight_fist', 3);
-    const imported = SA.V.fromLayout('重合蓝图', SA.V.layout(conflict));
-    for (const vehicle of [conflict, imported]) {
-      assert(vehicle);
-      const bad = SA.V.issues(vehicle).filter(x => x.layer === 'side');
-      assert(bad.some(x => x.r === r && x.c === c), `${id} 重合双方都要标红`);
-      assert(bad.some(x => x.r === 7 && x.c === 6), '重合手臂也要标红');
-    }
-    const shared = SA.V.decode(SA.V.encode(conflict));
-    assert(shared && shared.migrationStock.length === 1, '分享码重合件应沿用退库规则，不能丢失');
+    const bad = SA.V.issues(conflict).filter(x => x.layer === 'side');
+    assert(bad.some(x => x.r === r && x.c === c), `${id} 重合双方都要标红`);
+    assert(bad.some(x => x.r === 7 && x.c === 6), '重合手臂也要标红');
+    // 车间中的冲突由玩家调整。外部图纸不允许重叠占格，不能据此凭空造出库存。
+    const layout = SA.V.layout(conflict);
+    assert(!SA.V.validLayout(layout));
+    assert.strictEqual(SA.V.fromLayout('重合蓝图', layout), null);
+    assert.strictEqual(SA.V.encode(conflict), null);
   }
   const floating = biped();
   assert(!SA.V.canPlace(floating, 'knight_fist', 5, 0).ok, '手臂仍须贴住主体');

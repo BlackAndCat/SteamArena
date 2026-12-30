@@ -298,7 +298,7 @@
   window.ConsoleNewStage = { get: (ci, si) => newStageDrafts.get(`${ci},${si}`) || null };
   const carJson = (v) => { try { return v ? JSON.stringify(SA.StageCars.cellsOf(v)) : ''; } catch (e) { return ''; } };
 
-  // 正式关卡配置是唯一来源；旧本机快照只由配置层执行一次性迁移。
+  // 正式关卡配置是唯一来源，切换记录时同步重建车辆剪影。
   const silCache = new Map();   // 战役地图上车的剪影，关卡车一换就作废
   function applyStageCars(records, replace = false) {
     if (!SA.STAGE_CARS || !SA.StageCars || !records) return;
@@ -1203,7 +1203,7 @@
           modalItems.push({
             canvas: beforeCv, tag: '改造前旧貌', title: `${item.name}（${item.uid}）`,
             sub: `${item.beforeMetrics.width}×${item.beforeMetrics.height} · ${item.beforeMetrics.weightKg}kg`,
-            note: item.beforeIssues.length ? `旧版冲突：${item.beforeIssues.join('；')}` : `旧版归类：${item.beforeHull}（hullLegacy 绕过）`,
+            note: item.beforeIssues.length ? `旧版冲突：${item.beforeIssues.join('；')}` : `旧版归类：${item.beforeHull}（unframed 绕过）`,
           });
           const idxAfter = modalItems.length;
           modalItems.push({
@@ -1366,12 +1366,8 @@
   const MAP_KIND = { normal: '普通关', easy: '爽关', boss: '擂主 ★', champ: '区冠军 ★★', gate: '通关' };
   const matName = (mt) => SA.MATS?.[mt]?.name || `T${mt}`;
   const ingotName = (k) => SA.INGOTS?.[k]?.name || k;
-  // 关卡键按设计稿迁移以后（每章计划关数一样，关卡布局 4 起）按编号对，之前按 now 对
-  const mapMigrated = (plan) => plan.chapters.length === SA.CAMPAIGN.length && plan.chapters.every((ch, i) => Math.max(SA.CAMPAIGN[i].stages.length, SA.CAMPAIGN[i].plannedStages || 0) === ch.stages.length);
-  function mapLink(plan, p) {
-    if (mapMigrated(plan)) { const [c, s] = p.code.split('-').map(Number); const k = `${c},${s - 1}`; return SA.CAMPAIGN[c]?.stages[s - 1] && !SA.CAMPAIGN[c].stages[s - 1].unfinished ? k : null; }
-    return p.now && validKey(p.now) && !newStageDrafts.has(p.now) ? p.now : null;
-  }
+  // 地图条目直接来自战役，now 已是对应的零基关卡键。未保存草稿不算正式关卡。
+  const mapLink = p => validKey(p.now) && !newStageDrafts.has(p.now) ? p.now : null;
   const storySlotsOf = (key) => [['before', `before.${key}`, '战前'], ['win', `stage.${key}.win`, '胜利'], ['lose', `stage.${key}.lose`, '失败'], ['after', `after.${key}`, '战后']];
   function trimCanvas(src) {
     const w = src.width, h = src.height, d = src.getContext('2d').getImageData(0, 0, w, h).data;
@@ -1492,7 +1488,7 @@
     // 预览只按结构化解锁表累计；支线只经过当前集及其前置集，不顺带领取别的支线。
     const plannedMods = (entry) => entry?.unlockMods || [];
     const stageMods = (p) => {
-      const key = mapLink(plan, p);
+      const key = mapLink(p);
       if (!key) return plannedMods(p);
       const [ci, si] = key.split(',').map(Number);
       return stageDrafts.get(key)?.fields.unlock?.mods || stageData(ci, si)?.unlock?.mods || [];
@@ -1574,7 +1570,7 @@
     // 章头
     grid.append(el('div.mcorner', null, el('b', { text: '设计稿' }), el('small', { text: `v${plan.version}` })));
     plan.chapters.forEach((ch, c) => {
-      const now = [...new Set(ch.stages.map((p) => mapLink(plan, p)).filter(Boolean).map((k) => SA.CAMPAIGN[+k.split(',')[0]].name))];
+      const now = [...new Set(ch.stages.map((p) => mapLink(p)).filter(Boolean).map((k) => SA.CAMPAIGN[+k.split(',')[0]].name))];
       const nowText = now.length ? `游戏里：${now.join('、')}` : '游戏里还没有这一章';
       grid.append(el(`div.mhead${c % 2 ? '.alt' : ''}`, { title: `${ch.code} · ${ch.name}\n${ch.theme} · ${ch.days}\n${nowText}` },
         el('div.mh-t', null, el('b', { text: ch.code }), ch.name),
@@ -1588,7 +1584,7 @@
       const col = el(`div.mcol${c % 2 ? '.alt' : ''}`, { dataset: { col: c } });
       colEls[c] = col;
       ch.stages.forEach((p, i) => {
-        const key = mapLink(plan, p), kind = mapKind(p.role);
+        const key = mapLink(p), kind = mapKind(p.role);
         const st = key ? stageData(...key.split(',').map(Number)) : null;
         if (key) { done++; linkedKeys.add(key); }
         const marks = [];
@@ -1797,7 +1793,7 @@
       out.push(el('div.mc-top', null, el('div.mc-h', null, chip(ch.code), chip(d.c === lastCol ? '全部通关' : '通关', '.k-gate')), el('h3.mc-title', { text: d.title })));
       out.push(el('div.mc-plan', null, el('b', { text: '设计稿：' }), ch.clear));
       // 游戏里现在：设计稿这一章最后一关正好是游戏里某一章的最后一关时，把那一章的通关奖励摆出来
-      const lk = mapLink(plan, ch.stages[ch.stages.length - 1]);
+      const lk = mapLink(ch.stages[ch.stages.length - 1]);
       if (lk) {
         const [ci, si] = lk.split(',').map(Number), gch = SA.CAMPAIGN[ci];
         if (si === gch.stages.length - 1 && gch.unlock) {
@@ -2150,7 +2146,7 @@
     const importButton = el('button.btn.sm', { type: 'button', on: { click: () => {
       panel.hidden = !panel.hidden;
       if (!panel.hidden) {
-        const input = el('textarea', { rows: 3, class: 'mono', placeholder: 'SA2.… 分享码，或模块清单' });
+        const input = el('textarea', { rows: 3, class: 'mono', placeholder: 'SA3:… 分享码，或模块清单' });
         panel.replaceChildren(input, el('button.btn.sm.primary', { type: 'button', on: { click: async () => {
           try {
             const G = await candidateOpen(id);
@@ -2219,7 +2215,7 @@
     const togglePanel = () => {
       panel.hidden = !panel.hidden;
       if (!panel.hidden) {
-        const ta = el('textarea', { rows: 3, class: 'mono', placeholder: '完整车辆种子 JSON、SA2.… 分享码，或 [[层,行,列,id,材料,改装等级],…] 模块清单' });
+        const ta = el('textarea', { rows: 3, class: 'mono', placeholder: '完整车辆种子 JSON、SA3:… 分享码，或 [[层,行,列,id,材料,改装等级],…] 模块清单' });
         panel.replaceChildren(el('label.field', null, '粘贴分享码或模块清单', ta), el('div.row', null,
           el('button.btn.sm.primary', { type: 'button', on: { click: withGarage((G) => { G.importText(ta.value, f.vehicleName); panel.hidden = true; changed('已换上导入的车，记得保存'); requestAnimationFrame(placeGarage); }) } }, '换上这台车'),
           el('button.btn.sm.ghost', { type: 'button', on: { click: () => { panel.hidden = true; requestAnimationFrame(placeGarage); } } }, '取消')));
@@ -2586,7 +2582,7 @@
   VIEWS.game = (rest, m) => {
     const textMode = rest[0] === 'text', drive = rest[0] === 'drive';
     setTitle(textMode ? '页面文字' : drive ? '试驾' : '游戏');
-    const url = drive ? '../index.html#sandbox=evolve' : '../index.html';
+    const url = drive ? '../index.html#sandbox=workbench' : '../index.html';
     const frame = el('iframe', { src: url, title: '游戏' });
     const G = () => { try { return frame.contentWindow && frame.contentWindow.SA; } catch (e) { return null; } };
     const call = (label, fn, reload) => () => {

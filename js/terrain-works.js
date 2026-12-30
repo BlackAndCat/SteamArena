@@ -145,7 +145,7 @@ SA.TerrainWorks = (() => {
       let best;
       SA.V.each(s.v, (cell, row, col, layer) => {
         if (!SA.V.alive(cell)) return;
-        const b = modBox(s, row, col, cell.id);
+        const b = modBox(s, row, col, cell);
         if (beam) {
           // 先筛出梁底实际扫到、尚未脱离的件，再取其中最高的一件。侧抵的高甲不能替下方的炮挨伤。
           if (!meets(l, r, b) || b.y0 >= beam.y1 - 1e-7) { beam.pressed.delete(cell); return; }
@@ -171,7 +171,7 @@ SA.TerrainWorks = (() => {
         if (!part) continue;
         // 火药车旁的石脊能挡下爆风。取最先接触的车体表面，打掉岩柱后下一桶才会穿过缺口。
         if (screened) {
-          const b = modBox(s, part.r, part.c, part.cell.id);
+          const b = modBox(s, part.r, part.c, part.cell);
           const h = api.sweep(x, y, part.x, (b.y0 + b.y1) / 2, 0, s);
           if (h?.target !== s) continue;
           part = { ...h.result, x: h.x, y: h.y };
@@ -379,7 +379,7 @@ SA.TerrainWorks = (() => {
       }
       SA.V.each(s.v, (cell, r, c) => {
         if (!SA.V.alive(cell)) return;
-        const { x0, x1, y0 } = modBox(s, r, c, cell.id);
+        const { x0, x1, y0 } = modBox(s, r, c, cell);
         before = Math.min(before, clearance(x0, x1, y0));
         after = Math.min(after, clearance(x0 + dx, x1 + dx, y0 + dy));
       });
@@ -439,7 +439,7 @@ SA.TerrainWorks = (() => {
       let gap = Infinity, ram = Infinity;
       SA.V.each(s.v, (cell, row, col) => {
         if (!SA.V.alive(cell)) return;
-        const b = modBox(s, row, col, cell.id);
+        const b = modBox(s, row, col, cell);
         if (b.y0 >= p.y1 || b.y1 <= p.y0) return;
         // 固定件的包围盒只旋转了中心，斜坡上还要算迎面一角的投影。铰接铲斗本身已有旋转包围盒。
         const reach = s.frame?.bucket && cell.id === 'bucket' ? 0 : Math.abs(Math.sin(s.kw)) * (b.y1 - b.y0) / 2;
@@ -510,7 +510,7 @@ SA.TerrainWorks = (() => {
           let left = false, right = false, blocked = false;
           SA.V.each(s.v, (cell, row, col) => {
             if (!SA.V.alive(cell)) return;
-            const b = modBox(s, row, col, cell.id);
+            const b = modBox(s, row, col, cell);
             if (b.y0 >= p.y1) return;
             blocked = true;
             const gap = dx > 0 ? p.x0 - b.x1 : b.x0 - p.x1;

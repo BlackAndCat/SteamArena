@@ -4,11 +4,11 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const evolve = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 装入正式规则层，并截获战斗画面公开的规则入口。 */
 function runtime() {
-  const { SA, context } = evolve.loadGame();
+  const { SA, context } = loadGame();
   const memory = new Map();
   context.localStorage = { getItem: k => memory.get(k) || null, setItem: (k, v) => memory.set(k, v), removeItem: k => memory.delete(k) };
   let api, result;
@@ -160,13 +160,15 @@ function accounting(rt) {
 
 /** 瞄准同格装弹机仍命中正面炮身。旧侧射标记不能绕过正面，反震等无攻击者的损伤只改变剩余值。 */
 function reportLayers(rt) {
-  const { SA } = rt, enemy = car(SA);
+  // 单格轻炮与装弹机完全重合，正面、侧挂瞄准和反震都在同一格验证。
+  const { SA } = rt, enemy = car(SA, { weapon: 'cannon_s' });
   enemy.side[6][4] = SA.newCell('autoloader', 6);
+  assert.equal(SA.V.sideHost(enemy, 'autoloader', 6, 4)?.cell, enemy.body[6][4]);
   assert(SA.V.stats(enemy).canDeploy);
   SA.S.d.vehicle = car(SA);
   for (const mode of ['tournament', 'side']) {
     const B = SA.Battle.startState({ mode, replay: true, enemyVehicle: enemy, terrain: 'flat', hpMul: 1.3 });
-    const [r, c] = locate(SA, B.e, 'cannon');
+    const [r, c] = locate(SA, B.e, 'cannon_s');
     const gun = hit(rt, B, B.p, B.e, r, c, 12);
     const aid = hit(rt, B, B.p, B.e, r, c, 7, { layer: 'side' });
     SA.Battle.debug.damage('e', r, c, 'body', 3);
@@ -633,7 +635,7 @@ function heatReport(rt) {
   return { ventAt, emptyAt, shutdownAt: log.at };
 }
 
-/** 汇总各项真实战斗断言，供命令行和 evolve-check 调用。 */
+/** 汇总各项真实战斗断言，供命令行独立检查。 */
 function run(section) {
   const cases = { biped, accounting, reportLayers, enemyGunReport, timeout, auxiliaries, flamer, widow, broadside, bastion, engine, lossChains, heatReport };
   if (section) return cases[section](runtime());

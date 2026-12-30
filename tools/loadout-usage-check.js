@@ -11,7 +11,7 @@ const report = SA.LoadoutUsage.report(SA.Camp.stage);
 
 // 直接遍历底盘和侧挂的锚点，不复用报告的逐件统计实现；多格占位不算新件。
 const cells = vehicle => ['body', 'side'].flatMap(layer => vehicle[layer].flat().filter(Boolean));
-const eligible = SA.MODULE_ORDER.filter(id => !SA.RETIRED[id] && !SA.isParkedPart(id));
+const eligible = SA.MODULE_ORDER.filter(id => !SA.MODULES[id].retired && !SA.isParkedPart(id));
 const expected = new Map(eligible.map(id => [id, { main: 0, side: 0, tour: 0, pieces: 0, where: [] }]));
 const vehicles = [];
 SA.CAMPAIGN.forEach((chapter, ci) => chapter.stages.forEach((base, si) => {

@@ -6,7 +6,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { loadGame, ruleFingerprint } = require('./evolve');
+const { loadGame } = require('./game-runtime');
+const { ruleFingerprint } = require('./evolve');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out');
@@ -24,10 +25,11 @@ function buildRepresentatives(SA) {
   const rows = {
     track: ['........', '........', '...P....', '..KOH...', '..WAAAA.', '..TTTT..'],
     quad:  ['........', '........', '...P....', '..KOH...', '..WAAAA.', '..Q.....'],
-    biped: ['........', '........', '...P....', '..KOH...', '..WAAAA.', '..B.....'],
+    // 真双足占两层，胯位在倒数第二行，整车重心须落在两脚可支撑的范围内。
+    biped: ['........', '...P....', '..KOH...', '..WAAAA.', '........', '........'],
   };
   return Object.entries(rows).flatMap(([chassis, data]) => stylesOf(SA).map(style => ({
-    chassis, style, v: SA.V.fromAscii(`${chassis}-${style}`, data, [], 1, [], [[7, 7, 'helmet']]),
+    chassis, style, v: SA.V.fromAscii(`${chassis}-${style}`, data, [], 1, [], chassis === 'biped' ? [[5, 7, 'helmet'], [8, 7, 'biped']] : [[7, 7, 'helmet']]),
   })));
 }
 function invert(r) {
@@ -118,14 +120,21 @@ function waterMarginal(SA) {
 }
 function withParameter(SA, key, factor, fn) {
   const oldK = SA.K[key], oldMod = SA.mod;
-  if (Object.prototype.hasOwnProperty.call(SA.K, key)) SA.K[key] = oldK * factor;
+  // 水罐容量、武器产热只覆盖模块；退出试验时不向常量表写入原本不存在的键。
+  const isConstant = Object.hasOwn(SA.K, key);
+  if (isConstant) SA.K[key] = oldK * factor;
   // SA.mod 可能被缓存：返回浅副本，避免污染原模块定义。
   SA.mod = (x, mt) => { const m = { ...oldMod(x, mt) }; if (key === 'FIRE_HEAT') for (const k of ['heat', 'heatPerSec', 'heatToEnemy']) if (m[k] != null) m[k] *= factor; if (key === 'WATER_CAPACITY' && m.water) m.water *= factor; return m; };
-  try { return fn(); } finally { SA.K[key] = oldK; SA.mod = oldMod; }
+  try {
+    return fn();
+  } finally {
+    if (isConstant) SA.K[key] = oldK;
+    SA.mod = oldMod;
+  }
 }
 function sensitivity(SA) {
   const base = buildRepresentatives(SA)[0].v, opp = buildRepresentatives(SA)[1].v,
-    keys = ['IDLE_HEAT', 'DISSIPATE', 'COOL_FULL', 'WATER_PER_HEAT', 'WATER_CAPACITY', 'FIRE_WATER', 'FIRE_HEAT', 'BATTLE_TIME'];
+    keys = ['IDLE_HEAT', 'DISSIPATE', 'COOL_FULL', 'WATER_PER_HEAT', 'WATER_CAPACITY', 'FIRE_HEAT', 'BATTLE_TIME'];
   const out = {};
   for (const key of keys) out[key] = [-.2, .2].map(delta => withParameter(SA, key, 1 + delta, () => {
     const r = duel(SA, base, opp, 'flat', 'wander', 'wander', 72100);
@@ -151,13 +160,13 @@ function meanCI95(rows) {
   return [Math.max(0, mean - half), mean + half];
 }
 function combinationSearch(SA) {
-  const keys = ['IDLE_HEAT','DISSIPATE','COOL_FULL','WATER_PER_HEAT','WATER_CAPACITY','FIRE_HEAT','FIRE_WATER','BATTLE_TIME'], base = buildRepresentatives(SA)[0].v, opp = buildRepresentatives(SA)[1].v, groups = [], factors = [0.8, 0.9, 1.1, 1.2];
+  const keys = ['IDLE_HEAT','DISSIPATE','COOL_FULL','WATER_PER_HEAT','WATER_CAPACITY','FIRE_HEAT','BATTLE_TIME'], base = buildRepresentatives(SA)[0].v, opp = buildRepresentatives(SA)[1].v, groups = [], factors = [0.8, 0.9, 1.1, 1.2];
   const vector = i => Object.fromEntries(keys.map((k, j) => [k, factors[(i * 3 + j * 5) % factors.length]]));
   const runVec = (vec, n, offset) => { const rows = []; for (let j = 0; j < n; j++) { const simulate = () => SA.Battle.simulate({ p: base, e: opp, terrain: TERRAIN_KEYS[(offset + j) % TERRAIN_KEYS.length], pStyle: 'wander', eStyle: 'wander', seed: 48000 + offset + j }); const r = keys.reduceRight((fn, k) => () => withParameter(SA, k, vec[k], fn), simulate)(); rows.push(r); } return rows; };
   const summary = rows => { const dry = rows.filter(r => r.events?.p?.minWater <= 1e-6).length / rows.length, water = rows.filter(r => r.events?.p?.firstWaterEmptyAt != null).length / rows.length, heat = rows.filter(r => r.events?.p?.firstHeatMaxAt != null).length / rows.length, draw = rows.filter(r => r.winner === 'draw').length / rows.length, timeout = rows.filter(r => r.timeout || r.reason === '超时').length / rows.length; return { n: rows.length, dryRate: dry, dryCI95: ci95(dry, rows.length), waterEmptyRate: water, heatMaxRate: heat, drawRate: draw, drawCI95: ci95(draw, rows.length), timeoutRate: timeout, avgSeconds: rows.reduce((s,r)=>s+(r.t||0),0)/rows.length, avgSecondsCI95: meanCI95(rows) }; };
   for (let i = 0; i < 24; i++) { const factorsMap = vector(i), s = summary(runVec(factorsMap, 72, i * 1000)); groups.push({ index: i, factors: factorsMap, ...s, distance: Math.abs(s.dryRate - .2) + Math.abs(s.drawRate - .05) + Math.abs(s.timeoutRate - .1) }); }
   const top = groups.slice().sort((a,b)=>a.distance-b.distance).slice(0,3).map(g => ({ index: g.index, factors: g.factors, search: g, validation: summary(runVec(g.factors, 288, 200000 + g.index * 10000)) }));
-  return { groups, count: groups.length, samplePerGroup: 72, top3: top, baseline: summary(runVec(Object.fromEntries(keys.map(k=>[k,1])), 288, 300000)), note: '24 个八参数向量共享固定种子矩阵；前三名各独立验证288局。' };
+  return { groups, count: groups.length, samplePerGroup: 72, top3: top, baseline: summary(runVec(Object.fromEntries(keys.map(k=>[k,1])), 288, 300000)), note: '24 组七参数试验共享固定种子矩阵；前三名各独立验证288局。' };
 }
 function k9(SA) {
   const bucket = SA.V.fromAscii('K9铲斗动力', ['........', '........', '...K....', '...O....', '..WOA...', '..TTT...'], [], 1, [], [[10, 10, 'bucket']]);

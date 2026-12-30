@@ -73,7 +73,7 @@
     { name: '序章 · 原型机', grid: [4, 3], mt: 1, rows: ['........', '........', '........', '...KC...', '...OWA..', '...TTT..'] },
     { name: '一章 · 装甲炮车', grid: [5, 3], mt: 1, rows: ['........', '........', '........', '...KC...', '..WOAA..', '..TTTT..'], subs: [[5, 6, 'cannon_s']] },
     { name: '二章 · 熟铁四层', grid: [5, 4], mt: 2, rows: ['........', '........', '...C....', '..KAM...', '.WOOHH..', '.Q......'], subs: [[2, 6, 'tank_tall'], [8, 12, 'periscope'], [8, 13, 'autoloader']] },
-    { name: '三章 · 钢撞角双足', grid: [6, 4], mt: 3, style: 'rush', rows: ['........', '........', '...C....', '..KAM...', '..OWAHX.', '..B.....'], subs: [[3, 5, 'condenser'], [1, 5, 'pressure_chamber'], [6, 10, 'mortar_s']] },
+    { name: '三章 · 钢撞角双足', grid: [6, 4], mt: 3, style: 'rush', rows: ['........', '...C....', '..KAM...', '..OWAH..', '........', '........'], subs: [[0, 4, 'pressure_chamber'], [1, 5, 'condenser'], [4, 10, 'mortar_s'], [8, 7, 'biped'], [8, 9, 'spike']] },
     { name: '四章 · 镀镍炮垒', grid: [6, 5], mt: 4, style: 'rush', rows: ['........', '...P....', '..KAC...', '.WOAHH..', '.WOOHAY.', '.TTTTTT.'], sides: [[3, 3], [3, 4]], subs: [[6, 12, 'steamjet'], [8, 14, 'gyroscope'], [8, 15, 'rangefinder']] },
     { name: '五章 · 镀镍 + 史诗', grid: [7, 5], mt: 4, rows: ['........', '...P....', '..VKAC..', 'WWOAHH..', 'WOOHHAY.', 'TTTTTTT.'], lateRows: ['........', '...P....', '..VKAb..', 'WWOAH...', 'WOOHHAY.', 'TTTTTTT.'], sides: [[3, 3], [3, 4], [4, 3]], elite: [[2, 5, 5], [1, 3, 5]], subs: [[0, 6, 'pressure_tank'], [0, 4, 'radiator'], [4, 12, 'rocket_rack'], [6, 14, 'flamer'], [8, 14, 'harpoon']] },
   ];
@@ -173,21 +173,15 @@
     const { n, aim } = opt();
     effectTotals = Object.fromEntries(SA.MODULE_ORDER.map(id => [id, { active: 0, fire: 0, hit: 0, tether: 0, energy: 0, waterSaved: 0, dryCool: 0 }]));
     const rows = [], jobs = [];
-    for (const { number, ci, si, st, chapter } of SA.FixedBalance.stages(SA)) {
+    for (const stage of SA.FixedBalance.stages(SA)) {
+      const { number, ci, si, st } = stage;
       const row = { number, ci, si, o: st, er: rating(st.vehicle), builds: [] };
       for (const variant of [0, 1]) {
         const vehicle = SA.FixedBalance.reference(SA, number, variant);
         const acc = { ...blank(), name: vehicle.name, rating: rating(vehicle), noOutput: 0, enemyNoOutput: 0, open: 0 };
-        const seed = 20261214 + number * 1000 + variant * 100;
         row.builds.push(acc);
-        for (let k = 0; k < n; k++) jobs.push(() => {
-          const mirror = k % 2 === 1;
-          const player = { v: vehicle, style: vehicle.arenaStyle, aim };
-          const enemy = { v: st.vehicle, style: st.style, aim: st.aim ?? 0.8, tactic: st.challenge?.tactic,
-            boss: !!st.boss, statMultipliers: st.statMultipliers, stageKey: ci + ',' + si };
-          const result = SA.Battle.simulate(SA.FixedBalance.matchOptions(player, enemy, { mirror, seed: seed + Math.floor(k / 2),
-            mode: 'campaign', stageKey: ci + ',' + si,
-            terrain: st.terrain || 'flat', course: st.course, bounds: st.bounds || chapter.bounds }));
+        for (let round = 0; round < n; round++) jobs.push(() => {
+          const { mirror, result } = SA.FixedBalance.campaignTrial(SA, { stage, vehicle, variant, aim, round });
           if (result.winner === 'open') { acc.open++; return; }
           const side = mirror ? 'e' : 'p', win = result.winner === side, draw = result.winner === 'draw';
           acc.n++; acc.t += result.t;
@@ -261,7 +255,7 @@
   function myCar() {
     // 只取当前挑战档的实装副本。数值页不启动正式迁移，也不把旧版本或封存件带入矩阵。
     try {
-      const v = JSON.parse(localStorage.getItem('steam_arena_save_v3'))?.vehicle;
+      const v = JSON.parse(SA.Platform.storage.getItem(SA.Platform.keys.save))?.vehicle;
       return v?.body && v.side && !SA.V.hasParkedParts(v) ? v : null;
     } catch (e) { return null; }
   }

@@ -8,8 +8,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const evolve = require('./evolve');
-const { createGpuHeatRuntime } = require('./evolve-gpu-heat');
+const { loadGame } = require('./game-runtime');
+const { createGpuHeatRuntime, resolveCertifiedHeat } = require('./evolve-gpu-heat');
 
 const deadline = setTimeout(() => {
   console.error('GPU 差分测试超过 45 秒硬上限');
@@ -17,19 +17,21 @@ const deadline = setTimeout(() => {
 }, 45000);
 
 function fixture() {
-  const { SA, context } = evolve.loadGame();
+  const { SA, context } = loadGame();
   const source = fs.readFileSync(path.join(__dirname, '../js/vehicle.js'), 'utf8');
   const patched = source.replace('  function stats(v, options = null) {',
     '  SA.heatReference = overheatTime;\n  function stats(v, options = null) {');
   if (patched === source) throw new Error('无法导出原始热循环，车辆源码接口已变化');
   vm.runInContext(patched, context, { filename: 'js/vehicle.js' });
 
-  const rows = [], labels = [], groups = [];
-  function add(group, label, input) { rows.push(input); labels.push(label); groups.push(group); }
+  const cases = [];
+  function add(group, label, input) {
+    cases.push({ group, label, input });
+  }
   // 对正式关卡车只读取结构统计；不写回手工关卡数据。
   for (let ch = 0; ch < SA.CAMPAIGN.length; ch++) {
     for (let st = 0; st < SA.CAMPAIGN[ch].stages.length; st++) {
-      const stage = evolve.stageFor(SA, ch, st);
+      const stage = SA.Camp.stage(ch, st);
       if (!stage?.vehicle || stage.unfinished) continue;
       SA.V.stats(stage.vehicle, { captureThermalInput: input => add('真实关卡车', `关卡 ${ch + 1}-${st + 1}`, input) });
     }
@@ -89,44 +91,54 @@ function fixture() {
     else { input.water = random() * 150; input.cool = random() * 500; }
     add(group, `固定种子 ${i}`, input);
   }
-  return { rows, labels, groups, expected };
+  return { cases, expected };
+}
+
+/** 快速诊断保留关卡车、手工边界、参数快照、第一步临界值和各组固定种子。 */
+function diagnosticCase({ group, label }) {
+  if (['真实关卡车', '手工边界', '热参数快照'].includes(group)) return true;
+  if (group === '首次过热临界') return label.includes(' 1 步');
+  return ['固定种子 0', '固定种子 100', '固定种子 512', '固定种子 1024', '固定种子 1536'].includes(label);
 }
 
 async function main() {
-  let { rows, labels, groups, expected } = fixture();
-  if (process.argv.includes('--diagnose')) {
-    const selected = rows.map((_, i) => i).filter(i => groups[i] === '真实关卡车' ||
-      groups[i] === '手工边界' || groups[i] === '热参数快照' || groups[i] === '首次过热临界' && labels[i].includes(' 1 步') ||
-      labels[i] === '固定种子 0' || labels[i] === '固定种子 100' ||
-      labels[i] === '固定种子 512' || labels[i] === '固定种子 1024' ||
-      labels[i] === '固定种子 1536');
-    rows = selected.map(i => rows[i]); labels = selected.map(i => labels[i]); groups = selected.map(i => groups[i]);
-  }
+  const { cases, expected } = fixture();
+  const selected = process.argv.includes('--diagnose') ? cases.filter(diagnosticCase) : cases;
+  const rows = selected.map(row => row.input);
   const runtime = await createGpuHeatRuntime();
   try {
     if (!runtime.available) throw new Error(`硬件 GPU 不可用：${runtime.reason}`);
     const result = await runtime.predict(rows);
     if (!Array.isArray(result.steps) || result.steps.length !== rows.length)
       throw new Error('GPU 返回的步数数组长度不正确');
+    const resolved = resolveCertifiedHeat(rows, result, expected);
     let certified = 0, uncertain = 0;
     const mismatches = [];
     const byGroup = {};
     for (let i = 0; i < rows.length; i++) {
-      const cpu = expected(rows[i]);
-      const step = result.steps[i], group = byGroup[groups[i]] ||= {
+      const { input, label, group: name } = selected[i];
+      const cpu = expected(input);
+      const { steps: step, source } = resolved[i];
+      const group = byGroup[name] ||= {
         total: 0, cpuOverheat: 0, certified: 0, certifiedOverheat: 0, certifiedNoOverheat: 0, uncertain: 0, reasons: {} };
       group.total++;
       if (cpu) group.cpuOverheat++;
-      if (step === -1) {
-        uncertain++; group.uncertain++;
+      if (source === 'cpu') {
+        if (step !== cpu) throw new Error('CPU 回退与原始热循环不符');
+        uncertain++;
+        group.uncertain++;
         const code = result.telemetry.reasonCodes?.[i] ?? -1;
         group.reasons[code] = (group.reasons[code] || 0) + 1;
         continue;
       }
-      certified++; group.certified++;
-      if (step) group.certifiedOverheat++; else group.certifiedNoOverheat++;
-      if (step !== cpu) mismatches.push({ label: labels[i], gpu: step, cpu, input: rows[i] });
+      certified++;
+      group.certified++;
+      if (step) group.certifiedOverheat++;
+      else group.certifiedNoOverheat++;
+      if (step !== cpu) mismatches.push({ label, gpu: step, cpu, input });
     }
+    if (!certified || certified !== result.telemetry.certified)
+      throw new Error('硬件差分缺少有效认证，不能以 CPU 全量回退代替核验');
     const { reasonCodes, ...telemetry } = result.telemetry;
     console.log(JSON.stringify({ total: rows.length, certified, uncertain,
       certificationRate: certified / rows.length, byGroup, telemetry, mismatches }, null, 2));

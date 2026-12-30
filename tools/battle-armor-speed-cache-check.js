@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 function run(SA) {
   // 只保留一块履带前端装甲，使其被真实伤害击毁时罚速必然从 0.7 恢复到 1。

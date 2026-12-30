@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 const source = name => fs.readFileSync(path.join(__dirname, '../js', name), 'utf8');
 
 // 用真实规则副本锁定胜利，确认默认留场停表、自动完成且只结算一次。
@@ -61,7 +61,7 @@ const viewSA = { K: SA.K, SPR: { PADX: 0 }, PAL: SA.PAL, Config: SA.Config, MODU
 windowStub.SA = viewSA;
 const viewContext = vm.createContext({ window: windowStub, SA: viewSA, document: documentStub, requestAnimationFrame: fn => frames.push(fn), setTimeout: fn => timers.push(fn) });
 vm.runInContext(source('battle-view.js'), viewContext);
-const view = viewSA.BattleView.create({});
+const view = viewSA.BattleView.create({ constants: SA.Battle.constants });
 const beforeDoor = canvases.length;
 view.presentResult({ win: true });
 view.presentResult({ win: true });

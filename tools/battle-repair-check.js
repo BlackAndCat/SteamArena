@@ -5,8 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { execFileSync } = require('child_process');
-const { loadGame } = require('./evolve');
-const evolve = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 仅测试 VM 开放驾驶/受力入口，不增加正式游戏调试接口。 */
 function runtime() {
@@ -95,7 +94,7 @@ function jets(rt) {
 /** 喷射车过热后应退开火线，不应把整个散热过程都花在倒车，远离双方武器的有效距离。 */
 function pursuit(rt) {
   const { SA, api } = rt;
-  const stage = evolve.stageFor(SA, 2, 0);
+  const stage = SA.Camp.stage(2, 0);
   SA.S.d.vehicle = SA.S.starterVehicle();
   const B = SA.Battle.debug.startSeeded({ mode: 'campaign', stageKey: '2,0', enemyVehicle: stage.vehicle,
     aim: stage.aim, style: stage.style, terrain: stage.terrain, boss: stage.boss, tactic: stage.challenge.tactic,
@@ -168,7 +167,7 @@ function tension(rt) {
 
 /** 正式烟囱车长战复现热恢复渐近死锁；只增耐久以免伤亡中断热状态观察。 */
 function heat(rt) {
-  const { SA, api, forces } = rt, stage = evolve.stageFor(SA, 2, 0);
+  const { SA, api, forces } = rt, stage = SA.Camp.stage(2, 0);
   const oldTime = SA.K.BATTLE_TIME;
   SA.K.BATTLE_TIME = 181;
   try {
@@ -207,7 +206,7 @@ function heat(rt) {
 }
 /** 码头齐射失去机枪和小锅炉后还剩可用火炮。水尽但仍可降温时，不能把半场耗在等恢复线上。 */
 function drySalvo(rt) {
-  const { SA, api } = rt, stage = evolve.stageFor(SA, 1, 6);
+  const { SA, api } = rt, stage = SA.Camp.stage(1, 6);
   SA.S.d.vehicle = SA.S.starterVehicle();
   const B = SA.Battle.debug.startSeeded({ mode: 'campaign', stageKey: '1,6', enemyVehicle: stage.vehicle,
     aim: stage.aim, style: stage.style, terrain: stage.terrain, boss: stage.boss, tactic: stage.challenge.tactic,
@@ -235,7 +234,7 @@ function drySalvo(rt) {
 
 /** 鱼叉车只剩低位喷口时，碰上长底盘仍须拉开距离再次冲击，不能在边界一直顶住。 */
 function hookBreak(rt) {
-  const { SA, api } = rt, stage = evolve.stageFor(SA, 2, 5);
+  const { SA, api } = rt, stage = SA.Camp.stage(2, 5);
   const v = SA.V.create('长底盘四足');
   for (const [r, c, id] of [[8, 3, 'boiler'], [8, 5, 'plate'], [8, 6, 'water'], [9, 5, 'helmet'],
     [10, 3, 'quad'], [10, 7, 'quad'], [10, 11, 'quad']]) v.body[r][c] = SA.newCell(id, 3);

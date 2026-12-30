@@ -1,22 +1,18 @@
 /*
- * 新模块族回归：使用真实模块接口检查图标 / 属性提示、旧分享码、摆放、属性、解锁和武器组。
+ * 新模块族回归：使用真实模块接口检查图标 / 属性提示、具名分享码、摆放、属性、解锁和武器组。
  * 机枪仰角由视觉侧配置；字段未交付时验收明确失败，不以跳过实射冒充通过。
  */
 'use strict';
 
 const assert = require('assert');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
-const OLD_ORDER = ['track', 'quad', 'biped', 'cockpit', 'boiler', 'water',
-  'armor', 'armor_heavy', 'cannon', 'mortar', 'mg', 'side_cannon', 'bucket', 'spike', 'piston',
-  'copilot', 'helmet', 'plate', 'tank_s', 'tank_tall', 'cannon_m',
-  'cannon_s', 'cannon_heavy', 'cannon_giant', 'pressure_tank', 'pressure_chamber', 'cockpit_pair',
-  'radiator', 'condenser', 'rocket_rack', 'harpoon', 'flamer',
-  'boss_core', 'boss_lens', 'boss_ram', 'mortar_s', 'mg2', 'steamjet', 'periscope', 'autoloader', 'rangefinder', 'gyroscope'];
-// 此码由新增模块前的索引 0/4/10/16 独立生成，不能用当前编码器自证兼容。
-const OLD_MG_CODE = 'SA2.eyJuIjoi5pen5py654KuIiwiYiI6W1sxMCw2LDBdLFs4LDYsNF0sWzgsOCwxMF0sWzcsOCwxNl1dLCJzIjpbXX0=';
+// 独立构造具名图纸，解码时无需知道模块在目录中的序号。
+const MG_CODE = 'SA3:' + Buffer.from(JSON.stringify({ name: '机炮', cells: [
+  { row: 10, col: 6, part: 'track' }, { row: 8, col: 6, part: 'boiler' },
+  { row: 8, col: 8, part: 'mg' }, { row: 7, col: 8, part: 'helmet' },
+] })).toString('base64');
 const NEW_IDS = ['mg_s', 'mg_heavy', 'boiler_s', 'boiler_l', 'water_l'];
-// 旧索引 0～55 已随分享码发布，十件车载装备只能追加在末尾。
 const ARMORY_IDS = ['siege_cannon', 'scatter_gun', 'mine_layer', 'water_cannon', 'flywheel',
   'reverse_jet', 'smoke_stack', 'stabilizer', 'slope_armor', 'buffer_armor'];
 
@@ -51,20 +47,23 @@ function fullVehicle(SA) {
   return v;
 }
 
-function checkOrderAndOldCode(SA, context) {
-  assert.strictEqual(OLD_ORDER.length, 42);
-  OLD_ORDER.forEach((id, i) => assert.strictEqual(SA.MODULE_ORDER[i], id, `旧模块序号 ${i} 改变`));
-  assert.deepStrictEqual(Array.from(SA.MODULE_ORDER.slice(42, 42 + NEW_IDS.length)), NEW_IDS);   // 之后还可以追加新模块（机甲头盔 mech_helm）
-  assert.strictEqual(SA.MODULE_ORDER[47], 'mech_helm', '远端已发布的机甲头盔编号不能被本地新增模块挤占');
-  assert.deepStrictEqual(Array.from(SA.MODULE_ORDER.slice(48, 56)), ['leg_spring', 'leg_booster', 'knight_shield', 'knight_fist', 'knight_hammer', 'knight_sword', 'knight_cannon', 'knight_gun'], '已发布的骑士件序号改变');
-  assert.deepStrictEqual(Array.from(SA.MODULE_ORDER.slice(56, 66)), ARMORY_IDS, '车载装备没有追加在旧编号末尾');
+function checkCatalogAndCode(SA, context) {
   const config = require('../config/modules.json');
+  assert.deepStrictEqual(Array.from(SA.MODULE_ORDER), config.MODULE_ORDER);
+  assert.strictEqual(new Set(SA.MODULE_ORDER).size, SA.MODULE_ORDER.length, '模块目录中存在重复型号');
+  for (const id of [...NEW_IDS, ...ARMORY_IDS]) assert(SA.MODULE_ORDER.includes(id));
   // 正式模块描述允许使用玩家可见的长文案；恢复出厂只需保持机械字段一致。
   const mechanical = value => Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'desc'));
   for (const id of ARMORY_IDS) assert.deepStrictEqual(mechanical(config.MODULES[id]), mechanical(config.factory.MODULES[id]), `${id} 的恢复出厂机械配置不一致`);
-  const v = SA.V.decode(OLD_MG_CODE);
-  assert(v, '旧分享码无法读回');
-  assert.strictEqual(v.body[8][8]?.id, 'mg', '旧索引 10 未读回原机炮');
+  // 隔离 VM 内暂时颠倒目录，验证分享接口与展示次序解耦，随后立即恢复。
+  const order = SA.MODULE_ORDER;
+  let v;
+  try {
+    SA.MODULE_ORDER = [...order].reverse();
+    v = SA.V.decode(MG_CODE);
+  } finally { SA.MODULE_ORDER = order; }
+  assert(v, '具名分享码无法读回');
+  assert.strictEqual(v.body[8][8]?.id, 'mg');
   assert.strictEqual(v.body[7][8]?.id, 'helmet');
   assert.strictEqual(SA.MODULES.mg.name, '机炮');
   assert(SA.MODULES.mg2, '双联机枪定义丢失');
@@ -80,22 +79,16 @@ function checkOrderAndOldCode(SA, context) {
   const starterIds = SA.V.countIds(SA.S.starterVehicle());
   for (const id of ['helmet', 'track', 'boiler_s', 'mg_s'])
     assert(starterIds[id] > 0, `初始车缺少 ${id}`);
-  // 旧版 2×2 铁装甲改为并排两件 1×2；无 av 的旧车触发库存数量换算。
-  fresh.vehicle = SA.V.create('旧档空车');
-  delete fresh.vehicle.av;
-  delete fresh.vehicle.pv;
-  fresh.inv = { armor: 2, mg: 1 };
-  delete fresh.stockCells;
-  delete fresh.uniqueClaims;
-  SA.S.save();
+  // 当前库存按实物数量直接存取，连续读写既不扩格，也不增发。
+  SA.S.addInv('armor', 2);
+  SA.S.addInv('mg');
   for (let reload = 1; reload <= 2; reload++) {
+    assert(SA.S.save());
     SA.S.load();
-    SA.Camp.backfill();
-    assert.strictEqual(SA.S.d.inv.mg, 1, `旧档第 ${reload} 次读取后机炮库存丢失`);
-    assert.strictEqual(SA.S.d.inv.armor, 4, `旧档第 ${reload} 次读取后装甲库存迁移数量错误`);
-    SA.S.save();
+    assert.strictEqual(SA.S.invCount('mg'), 1);
+    assert.strictEqual(SA.S.invCount('armor'), 2);
   }
-  return { oldCount: OLD_ORDER.length, decoded: v.body[8][8].id };
+  return { catalog: order.length, decoded: v.body[8][8].id };
 }
 
 function checkLayoutAndStats(SA) {
@@ -194,33 +187,19 @@ function checkProgressAndShop(SA) {
       assert.strictEqual(SA.S.invCount(id), expectedInventory[id], `${id} 原第${n}场的累计实物数量错误`);
     }
   }
-  // 已首胜的旧档补回起步及可选模块权限，但不会把实物再发一遍。
+  // 连续读档只能恢复本次赛程实际领取的实物与权限，不能再次发放奖励。
   const inventory = JSON.stringify(d.inv);
-  d.camp.mods = d.camp.mods.filter(id => ![...NEW_IDS, ...ARMORY_IDS].includes(id));
-  SA.Camp.backfill();
-  SA.Camp.backfill();
-  assert.strictEqual(JSON.stringify(d.inv), inventory, '补解锁重复发放首胜实物');
-  for (const id of [...NEW_IDS, ...ARMORY_IDS]) assert(SA.Camp.hasMod(id) && SA.S.buyable(id), `${id} 通关存档未补解锁`);
-  // 重建已通关的旧版档，移除十件新增实物及其旧发放账本。只补十件旧军械库物品与新开通的镂空框架。
-  d.camp.done = true;
-  delete d.camp.rivals;
-  delete d.camp.openThrough;
-  delete d.camp.leagueKitGranted;
-  delete d.camp.legacyParts;
-  delete d.camp.armoryGranted;
-  for (const key of Object.keys(d.inv)) if (ARMORY_IDS.includes(SA.parseKey(key).id)) delete d.inv[key];
-  d.stockCells = (d.stockCells || []).filter(cell => !ARMORY_IDS.includes(cell.id));
-  const beforeMigration = { ...d.inv };
-  SA.Camp.backfill();
-  for (const id of ARMORY_IDS) assert.strictEqual(SA.S.invCount(id), 1, `旧档迁移没有准确补发 ${id}`);
-  for (const [key, count] of Object.entries(beforeMigration)) if (!ARMORY_IDS.includes(SA.parseKey(key).id)) {
-    const expected = key === 'open_frame' ? 2 : count;
-    assert.strictEqual(d.inv[key], expected, `旧档迁移改写了 ${key}`);
+  for (let reload = 0; reload < 2; reload++) {
+    assert(SA.S.save());
+    SA.S.load();
+    assert.strictEqual(JSON.stringify(SA.S.d.inv), inventory);
+    for (const id of rewardIds) assert(SA.Camp.hasMod(id) && SA.S.buyable(id));
   }
-  assert.strictEqual(d.inv.open_frame, 2, '旧档未补发已通关解锁的镂空车体');
-  assert(SA.S.sellStock('water_cannon', 3) > 0);
-  SA.S.save(); SA.S.load(); SA.Camp.backfill();
-  assert.strictEqual(SA.S.invCount('water_cannon'), 0, '重读存档后重复补发已卖水炮');
+  const cannon = SA.S.invCount('water_cannon');
+  assert(cannon > 0 && SA.S.sellStock('water_cannon', 3) > 0);
+  assert(SA.S.save());
+  SA.S.load();
+  assert.strictEqual(SA.S.invCount('water_cannon'), cannon - 1, '重读存档后重复发放已卖水炮');
   const restored = SA.S.d;
   restored.money = 10000;
   for (const id of [...NEW_IDS, ...ARMORY_IDS]) {
@@ -229,7 +208,7 @@ function checkProgressAndShop(SA) {
     assert.strictEqual(SA.S.invCount(id), before + 1);
     assert.strictEqual(restored.money, money - SA.buyPrice(id));
   }
-  return { backfilled: NEW_IDS.length + ARMORY_IDS.length, bought: NEW_IDS.length + ARMORY_IDS.length };
+  return { reloaded: rewardIds.length, bought: rewardIds.length };
 }
 
 function checkWeapons(SA) {
@@ -255,7 +234,7 @@ function checkWeapons(SA) {
 
 function run() {
   const { SA, context } = loadGame();
-  return { display: checkDisplay(SA), compatibility: checkOrderAndOldCode(SA, context), layout: checkLayoutAndStats(SA), shop: checkProgressAndShop(SA), weapons: checkWeapons(SA) };
+  return { display: checkDisplay(SA), catalog: checkCatalogAndCode(SA, context), layout: checkLayoutAndStats(SA), shop: checkProgressAndShop(SA), weapons: checkWeapons(SA) };
 }
 
 module.exports = { run };

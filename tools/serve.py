@@ -2,7 +2,6 @@
 # 普通 http.server 不发缓存头，浏览器会凭经验缓存 JS，git pull 之后刷新页面可能还在跑旧代码。
 # 用法（仓库根目录）：python tools/serve.py        端口默认 5173，可传参数改：python tools/serve.py 8000
 import http.server
-import hashlib
 import json
 import math
 import os
@@ -30,7 +29,6 @@ RULES_FILE = os.path.join(CONFIG_ROOT, 'rules.json')
 UI_FILE = os.path.join(CONFIG_ROOT, 'ui.json')
 LANG_EN_FILE = os.path.join(CONFIG_ROOT, 'lang-en.json')
 TEXT_FILE = os.path.join(CONFIG_ROOT, 'text.json')
-MIGRATION_STATE = os.path.join(ROOT, 'tools', '.config-migration-state.json')
 MODULE_SCHEMA_FILE = os.path.join(ROOT, 'tools', 'module-editor-schema.js')
 MODULE_SAVE_LOCK = threading.Lock()
 SAFE_PART = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
@@ -377,15 +375,6 @@ def _write_rules(path, rows):
     _atomic_bytes(path, ('[\n' + ',\n'.join('  ' + line(row) for row in rows) + '\n]\n').encode('utf-8'))
 
 
-def _migrate_text(current, raw):
-    payload = json.loads(raw)
-    if not isinstance(payload, dict) or not isinstance(payload.get('values'), dict):
-        raise ValueError('旧文字缓存格式不合法')
-    values = {**current.get('values', {}), **payload['values']}
-    hidden = sorted(set(current.get('removedElements', [])) | set(payload.get('removedElements', [])))
-    return {**current, 'values': values, 'removedElements': hidden}
-
-
 def _atomic_bytes(path, content):
     """同目录临时文件替换，出错时不留下半份正式文件。"""
     temporary = None
@@ -478,14 +467,11 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         endpoint = urlparse(self.path).path
         allowed = ('/__text/save', '/__stage-cars/save', '/__stage-cars/create', '/__modules/save', '/__copy/save', '/__battle-speed/save', '/__config/save',
-                   '/__config/migrate', '/__evolve/budget/save', '/__publish/archive')
+                   '/__evolve/budget/save')
         if endpoint not in allowed:
             self._json(404, {'error': '接口不存在'})
             return
         if not self._allow_local_write(): return
-        if endpoint == '/__publish/archive':
-            self._json(410, {'error': '旧归档写入已停用；作者数据现由配置文件直接保存'})
-            return
         try:
             payload = self._request_json()
             if endpoint == '/__modules/save': result = self._save_modules(payload)
@@ -495,8 +481,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             elif endpoint == '/__stage-cars/create': result = self._create_stage_car(payload)
             elif endpoint == '/__evolve/budget/save': result = self._save_stage_budget(payload)
             elif endpoint == '/__text/save': result = self._save_text(payload)
-            elif endpoint == '/__config/save': result = self._save_config(payload)
-            else: result = self._migrate(payload)
+            else: result = self._save_config(payload)
             self._json(200, {'ok': True, **result})
         except ConfigConflict as error:
             self._json(409, {'error': str(error)})
@@ -864,36 +849,6 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                     raise ConfigConflict('配置已在别处修改，请核对后再保存')
                 _write_json(path, data)
         return {'file': 'config/' + name + '.json'}
-
-    def _migrate(self, payload):
-        """按稳定哈希只迁一次旧作者缓存，避免刷新后旧稿重新覆盖新文件。"""
-        keys = ('sa-text-steam-arena-zh-CN',)
-        # 历史跳转片段可能带旧关卡缓存；接收但完全忽略，避免影响正式配置。
-        ignored = ('steam_arena_stage_cars_local_v1',)
-        if any(key not in keys + ignored + ('__shadow', '__returnHash') for key in payload):
-            raise ValueError('迁移请求包含未知数据')
-        raw = {key: payload[key] for key in keys if key in payload}
-        shadow = payload.get('__shadow', {})
-        if not isinstance(shadow, dict) or any(key not in keys + ignored for key in shadow):
-            raise ValueError('旧作者缓存来源不合法')
-        if not raw: return {'migrated': False}
-        if any(not isinstance(value, str) or len(value) > MAX_BODY for value in list(raw.values()) + list(shadow.values())):
-            raise ValueError('旧作者数据格式不合法')
-        with MODULE_SAVE_LOCK:
-            seen = _json_file(MIGRATION_STATE) if os.path.isfile(MIGRATION_STATE) else {}
-            if not isinstance(seen, dict): raise ValueError('迁移状态格式不合法')
-            pending = {key: value for key, value in raw.items()
-                       if hashlib.sha256(value.encode('utf-8')).hexdigest() not in seen.get(key, [])}
-            if not pending and not shadow: return {'migrated': False}
-            text_data = _migrate_text(_json_file(TEXT_FILE), pending[keys[0]]) if keys[0] in pending else None
-            if text_data is not None: _write_json(TEXT_FILE, text_data)
-            for source in (raw, shadow):
-                for key, value in source.items():
-                    hashes = seen.setdefault(key, [])
-                    digest = hashlib.sha256(value.encode('utf-8')).hexdigest()
-                    if digest not in hashes: hashes.append(digest)
-            _write_json(MIGRATION_STATE, seen)
-        return {'migrated': True, 'keys': list(pending)}
 
 class PreviewServer(http.server.ThreadingHTTPServer):
     """试驾切场会并行取脚本和成批录音，给浏览器的短连接留出等待接受的空间。"""

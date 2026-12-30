@@ -168,7 +168,7 @@
   }
 
   // ⓪ 走 / 跑
-  const car = SA.V.fromAscii('双足样车', ['........','........','..CA....','..KA....','..OW....','..B.....']);
+  const car = SA.V.fromAscii('双足样车', ['........','..CA....','..KA....','..OW....','........','........'], [], 1, [], [[8, 5, 'biped']]);
   const gc = document.getElementById('gamecar'); gc.width = 440; gc.height = 262; gc.style.width = 880 + 'px';
   const sp = document.getElementById('speed'), spv = document.getElementById('speedv');
   const showSpeed = () => { const v = +sp.value, r = SA.LEGLAB.bipedRun(v); spv.textContent = `${v} px/s · ${r <= 0 ? '走' : r >= 1 ? '跑' : '走 → 跑 ' + Math.round(r * 100) + '%'} · 步幅 ${SA.LEGLAB.strideFor(v).toFixed(1)}`; };

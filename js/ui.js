@@ -202,7 +202,7 @@ SA.UI = (() => {
     const chIdx = Math.max(0, Math.min((SA.CAMPAIGN?.length || 1) - 1, SA.Camp.chIndex()));
     return { mode: 'camp', round: SA.CAMPAIGN[chIdx]?.name || '', name: '' };
   }
-  const isEn = () => SA.I18n?.locale === 'en' || SA.I18N?.lang === 'en';
+  const isEn = () => SA.I18n?.locale === 'en';
   // 车间顶栏在库存、修理和余额变化后一起刷新。
   function topbar() {
     const d = S(), UI = SA.PX.ui;
@@ -386,8 +386,8 @@ SA.UI = (() => {
       } : null,
       !SA.RELEASE ? { label: SA.Config.text('controls_title'), onClick: controls } : null,
       ...(SA.I18n?.locales?.() || []).filter(l => !l.current).map(l => ({ label: l.label, onClick: () => SA.I18n.setLocale(l.id) })),
-      !SA.RELEASE && SA.Camp?.dev?.panel ? { label: SA.Config.text("ui_38084d301e3f"), onClick: () => SA.Camp.dev.panel() } : null,
-      SA.Scenes ? { label: SA.Config.text("ui_ca3bf7a57916", `${SA.Scenes.fxOn() ? SA.Config.text("ui_39eae64cfc41") : SA.Config.text("ui_5d0ae622f61f")}`), onClick: () => { SA.Scenes.setFx(!SA.Scenes.fxOn()); SA.toast && SA.toast(SA.Config.text("ui_0729b8049e2d", `${SA.Scenes.fxOn() ? SA.Config.text("ui_c771248e511f") : SA.Config.text("ui_3fd47edce45b")}`)); } } : null,
+      !SA.RELEASE && SA.CampUI?.devPanel ? { label: SA.Config.text("ui_38084d301e3f"), onClick: () => SA.CampUI.devPanel() } : null,
+      SA.Scenes ? { label: SA.Config.text("ui_ca3bf7a57916", `${SA.Scenes.fxOn() ? SA.Config.text("ui_39eae64cfc41") : SA.Config.text("ui_5d0ae622f61f")}`), onClick: () => { SA.Scenes.setFx(!SA.Scenes.fxOn()); } } : null,
       // 横屏模式（js/orient.js）：手机浏览器转不过来时把整个游戏转 90° 显示；只给手机 / 平板看
       SA.Orient?.can() ? { label: SA.Config.text(SA.Orient.on() ? "orient_exit" : "orient_enter"), onClick: () => (SA.Orient.on() ? SA.Orient.exit() : SA.Orient.enter()) } : null,
       SA.Orient?.rotated() ? { label: SA.Config.text("orient_flip"), onClick: () => SA.Orient.flip() } : null,
@@ -488,12 +488,12 @@ SA.UI = (() => {
   // 与出战判定共用满水承重。开详情才列出水量和余量，键鼠与触屏沿用同一块提示纸。
   function loadTip(el, s) {
     return performanceTip(h('div', { 'data-stat': 'weight' }, el), () => {
-      const en = SA.I18N?.lang === 'en';
+      const en = SA.I18n?.locale === 'en';
       const line = (key, ...args) => h('div', { class: 'tp-ks' }, SA.Config.text(key, ...args));
       const lines = [line('load_full', SA.tons(s.loadKg), SA.tons(s.load))];
       if (s.load) lines.push(s.overloadKg ? line('editor_over_limit', SA.loadMass(s.overloadKg)) : line('load_left', SA.loadMass(s.load - s.loadKg)));
       const li = s.loadInfo;
-      if (li && !li.free && !li.legacy && li.baseKg) {
+      if (li && !li.free && !li.usesChassisLoad && li.baseKg) {
         const matObj = SA.MATS?.[li.avgChassisMt || 1];
         const matNm = en ? (matObj?.nameEn || matObj?.key || `T${li.avgChassisMt || 1}`) : (matObj?.name || `T${li.avgChassisMt || 1}`);
         const factors = [];
@@ -782,7 +782,7 @@ SA.UI = (() => {
 
   // 关掉弹窗后刷新当前页面
   function refresh() {
-    // 临时试驾的暂停、投降和重试也共用弹窗。关窗时不把内存里的旧档迁移结果写回正式进度。
+    // 临时试驾的暂停、投降和重试也共用弹窗。关窗时不把临时战局写回正式进度。
     const battle = SA.current === 'battle' && SA.Battle?.debug?.B;
     // 战报的返回回调会先打开黑板，重试回调则在关窗后才开战。两条路径都保留正式存档。
     if (battle?.trial || battle?.opts?.freeArena || (SA.current === 'arena' && SA.Arena?.isFree?.())) return;
@@ -1263,8 +1263,6 @@ SA.UI = (() => {
 
   // ---------- 战后结算 ----------
   function afterBattle(res, battlefield = null) {
-    // 出征（卷轴路线）不走竞技场结算：交给清点黑板（js/expedition-ui.js），入档由 SA.Route.settle 做
-    if (res && res.mode === 'route' && SA.ExpeditionUI) { SA.ExpeditionUI.afterRoute(res); return; }
     const d = S();
     // 战役、锦标赛的触屏和桌面共用可滚动战报，重试、改车和维修按钮留在票面下方。
     const tour = res.mode === 'tournament';
@@ -1286,7 +1284,6 @@ SA.UI = (() => {
     const playedKey = tour ? res.opts.round : res.opts?.sideId || res.opts?.stageKey || res.opts?.storyKey;
     const backToBoard = () => {
       if (challenge && (!res.win || res.replay)) SA.Arena.select(playedKey);
-      SA.Camp.introIfNew();
     };
     const dismissLabel = hasRepair => garageOnly ? false :
       SA.Config.text(challenge ? 'ui_challenge_fixtures' : hasRepair ? 'ui_99845832ed7f' : 'ui_7c9691192f1b');
@@ -1403,7 +1400,7 @@ SA.UI = (() => {
         : cleared ? 'qualified' : promoted ? 'rank' : 'ledger');
     };
     // 冠军首胜只展示学院邀请函。常驻夺冠提示由赛程黑板根据通关状态展示，普通战报不重复宣告。
-    const enLang = SA.I18N?.lang === 'en';
+    const enLang = SA.I18n?.locale === 'en';
     const campaignClear = finalWin ? h('div', { class: 'report-next campaign-clear royal-invite' },
       h('div', { class: 'royal-invite-crest' }, enLang ? 'ROYAL COLLEGE OF ENGINEERING · LONDON' : '伦敦 · 皇家工程学院'),
       h('div', { class: 'royal-invite-title' }, enLang ? 'Letter of Invitation' : '皇家工程学院邀请函'),
@@ -1427,11 +1424,11 @@ SA.UI = (() => {
     let presented = false;
     const pre = pending.filter(p => !reportOnly || p.kind === 'salvage').map(p => p.kind === 'salvage'
       ? (next) => {
-        const shown = SA.Camp.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced), [ribbon]);
+        const shown = SA.CampUI.salvageDialog(p.survivors, next, received, compactReport, received?.filter(announced), [ribbon]);
         if (!shown || !compactReport) return;
         reportField(battlefield);
         if (ribbon) { presented = true; reportSound(); }
-      } : (next) => SA.Camp.unlockDialog(p.unlock, next));
+      } : (next) => SA.CampUI.unlockDialog(p.unlock, next));
     // 击败大奖赛终局 Boss 赢得总冠军时，先播放山呼海啸的夺冠举杯大结局与华丽通关视觉奖励，再无缝衔接自由畅玩与结算。
     if (finalWin && SA.VictoryFinale?.play) {
       pre.unshift((next) => SA.VictoryFinale.play(next));
@@ -1506,7 +1503,7 @@ SA.UI = (() => {
           // 同场入库的实物在同一张图纸上并排展示。教程仍保留逐件揭晓。
           (() => {
             const isMob = typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (pointer: coarse)').matches;
-            const en = SA.I18N?.lang === 'en';
+            const en = SA.I18n?.locale === 'en';
             const art = received?.length ? giftGallery(received, reportOnly && at?.ci > 0, announced) : challenge ? resultArt(received, res) : null;
             if (isMob && art && !received?.length && art.classList?.contains('with-losses')) {
               return h('details', { class: 'm-report-fold' },
@@ -1521,7 +1518,7 @@ SA.UI = (() => {
             const box = h('div', { class: 'rp-sum' }, repairList(hurt, 5, freeRepair));
             const isMob = typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (pointer: coarse)').matches;
             if (!isMob) return box;
-            const en = SA.I18N?.lang === 'en';
+            const en = SA.I18n?.locale === 'en';
             return h('details', { class: 'm-report-fold' },
               h('summary', {}, en ? `▸ Repair Details (${hurt.length})` : `▸ 修理明细（${hurt.length} 件受损）`),
               box);
@@ -1557,7 +1554,7 @@ SA.UI = (() => {
     run(0);
   }
 
-  // ---------- 修理费呈现（W2，docs/campaign-direction.md §5）----------
+  // ---------- 修理费呈现（W2，49eb83a:docs/campaign-direction.md §5）----------
   // 修理费比例（SA.repairRate，astra 定）分四档给玩家看：越精密越贵。"修满" = 这一件（含材料和改装）从报废修到满耐久的钱
   const RP_LABELS = [SA.Config.text("ui_303a288691f8"), SA.Config.text("ui_91e25f4ddc6f"), SA.Config.text("ui_1f13c5c40e9e"), SA.Config.text("ui_a1d6ce790593")];
   const RP_TIERS = [...SA.RULES.economy.repairTierLimits, Infinity].map((limit, i) => [limit, RP_LABELS[i]]);
@@ -1585,7 +1582,7 @@ SA.UI = (() => {
       const max = SA.V.maxHp(c), lost = c.hp <= 0 ? SA.Config.text("ui_d392529f3b02") : SA.Config.text("ui_24612fe74a25", `${Math.round((1 - c.hp / max) * 100)}`), t = repairTier(c.id);
       const pic = SA.SPR.moduleCanvas(c.id, 0.5, c.mt); pic.classList.add('px');
       return h('div', { class: `rp-row rp-${t.n}`, style: `--f:${(cost / Math.max(1, total) * 100).toFixed(1)}%` },
-        h('span', { class: 'pic' }, pic), h('span', { class: 'nm' }, SA.MODULES[c.id].name, ' ', SA.Camp.matChip(c.mt || 1)),
+        h('span', { class: 'pic' }, pic), h('span', { class: 'nm' }, SA.MODULES[c.id].name, ' ', SA.CampUI.matChip(c.mt || 1)),
         h('span', { class: `lost ${c.hp <= 0 ? 'dead' : ''}` }, lost), repairPips(c.id), h('b', {}, free ? SA.Config.text("ui_649a0fc7237e") : money(cost)));
     };
     return h('div', { class: 'rp-list' }, rows.slice(0, top).map(row),
@@ -1657,7 +1654,7 @@ SA.UI = (() => {
     return h('span', { class: `chip uniq ${opts.big ? 'big' : ''}`, title: SA.Config.text("ui_35dcb25b8be7", `${mt ? SA.Config.text("ui_a05866272c7b", `${mt.name}`) : ''}`, `${r && r.once ? SA.Config.text("ui_d631e71b71f0") : ''}`) }, SA.Config.text("camp_ui_b98b7fd2b55b"));
   }
 
-  // ---------- 战后一键评价（docs/evolve-plan.md §11，数据由 SA.HUMAN_BATTLES 记录）----------
+  // ---------- 战后一键评价（49eb83a:docs/evolve-plan.md §11，数据由 SA.HUMAN_BATTLES 记录）----------
   // 三个按钮，点一下就记下，可以改选；记录失败（隐私模式等）就不显示
   const FEEL = [[SA.Config.text("battle_21c3183d825b"), 'fun'], [SA.Config.text("battle_43932aa17701"), 'dull'], [SA.Config.text("battle_c42008a148a6"), 'unfair']];
   function feedbackRow(id) {

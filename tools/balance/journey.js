@@ -21,7 +21,7 @@ function layout(SA, route) {
 // 车间硬校验和战斗开局分别留档。没有给旧蓝图的豁免，不把纸面可购当成已经持有。
 function vehicle(SA) {
   const { S, V } = SA, v = S.d.vehicle, s = V.stats(v);
-  assert(S.hullUnlocked(v.hullId) && !v.hullLegacy && !v.isEnemy, '未绑定实际解锁的车体');
+  assert(S.hullUnlocked(v.hullId) && !v.unframed && !v.isEnemy, '未绑定实际解锁的车体');
   // 出战检查包含已经购买的车体扩格；展车归类不能替代玩家实际拥有的权限。
   assert.deepEqual(copy(v.hullExpanded || []), copy(S.hullExpandedList(v.hullId)), '扩格与购买记录不符');
   assert(s.canDeploy && !V.blockedList(v).length, '不能正常开火或出战 ' + s.problems.join('、'));

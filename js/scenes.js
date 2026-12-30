@@ -19,7 +19,6 @@ SA.Scenes = (() => {
     if (opts.openingDuel) return 'qual';
     if (opts.scene && NAMES[opts.scene]) return opts.scene;
     if (opts.mode === 'side') return 'wild';
-    if (opts.mode === 'route') return opts.routeData && NAMES[opts.routeData.scene] ? opts.routeData.scene : 'wild';   // 出征：路线数据指定场景（黑乡路线用废土），没写就借野地
     if (opts.mode === 'campaign' && /^0,/.test(opts.storyKey || opts.stageKey || '')) return 'rural';
     if (opts.mode === 'campaign' && /^1,/.test(opts.storyKey || '')) return 'alley';   // 第一章 · 白教堂后巷
     if (opts.mode === 'campaign' && /^2,/.test(opts.storyKey || '')) return 'suburb';  // 第二章 · 伦敦郊区
@@ -899,7 +898,7 @@ SA.Scenes = (() => {
   // g 已经平移到镜头（世界坐标）；groundAt(x) = 地面高度；t = 秒
   function barriers(id, g, bounds, groundAt, t) {
     if (!bounds) return;
-    const b = barricade(id), gl = Math.round(groundAt(Math.max(0, bounds.left))), gr = Math.round(groundAt(bounds.right));   // 出征路线右端越界时回平地
+    const b = barricade(id), gl = Math.round(groundAt(Math.max(0, bounds.left))), gr = Math.round(groundAt(bounds.right));   // 右端越界时回平地
     // 乡野木栏向两侧继续铺出最远镜头的可见范围，边缘不再突然截断。
     const sections = id === 'rural' ? 12 : 1;
     for (let i = 0; i < sections; i++) {

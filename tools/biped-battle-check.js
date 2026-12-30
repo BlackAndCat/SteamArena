@@ -1,7 +1,7 @@
 // 封存双足的旧车兼容回归：仅在隔离设计台运行，夹具走状态更新与实弹命中路径。
 'use strict';
 const assert = require('node:assert/strict');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 function run() {
   const { SA } = loadGame(); SA.S.load(); SA.go = () => {};
   SA.Camp.dev.designMode();

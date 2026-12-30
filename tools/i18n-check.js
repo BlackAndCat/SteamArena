@@ -51,7 +51,7 @@ function start({ href = 'https://example.test/', stored, blocked = false, docume
   const fixtures = Object.fromEntries(['i18n', 'lang-en', 'ui', 'text', 'modules', 'content', 'rules', 'stage-cars'].map(name => [name, load(name)]));
   Object.assign(fixtures, documents);
   const before = JSON.stringify(fixtures);
-  const saved = new Map([['steam_arena_save_v3', '{"money":1234,"wins":2}']]);
+  const saved = new Map([['steam_arena_save_v4', '{"money":1234,"wins":2}']]);
   if (stored) saved.set(manifest.storageKey, stored);
   const elements = [], events = new Map(), windowEvents = new Map(), requests = [], observers = [];
   // 选择器使用真实父子结构；保留节点属性、焦点与事件，以验证点击不会误切下一语言。
@@ -156,7 +156,7 @@ async function check() {
   menu.children[0].click();
   assert.equal(new URL(choosing.context.location.destination).searchParams.get('lang'), 'zh-CN');
   assert.equal(choosing.saved.get(manifest.storageKey), 'zh-CN');
-  assert.equal(choosing.saved.get('steam_arena_save_v3'), '{"money":1234,"wins":2}');
+  assert.equal(choosing.saved.get('steam_arena_save_v4'), '{"money":1234,"wins":2}');
   trigger.click();
   choosing.context.SA.current = 'battle';
   choosing.observers[0].callback();
@@ -215,9 +215,9 @@ async function check() {
   en.context.confirm = () => false;
   assert.equal(SA.I18n.toggle(), false, '取消放弃草稿时保留当前语言');
   SA.Text.hasPending = () => false;
-  const gameSave = en.saved.get('steam_arena_save_v3');
+  const gameSave = en.saved.get('steam_arena_save_v4');
   assert.equal(SA.I18n.toggle(), true);
-  assert.equal(en.saved.get('steam_arena_save_v3'), gameSave);
+  assert.equal(en.saved.get('steam_arena_save_v4'), gameSave);
   assert.equal(en.saved.get(manifest.storageKey), 'zh-CN');
   const destination = new URL(en.context.location.destination);
   assert.equal(destination.searchParams.get('lang'), 'zh-CN');

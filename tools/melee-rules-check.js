@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { execFileSync } = require('child_process');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 
 /** 截取正式画面接口，所有伤害仍走 battle.js 的逐帧更新。 */
 function runtime() {

@@ -21,11 +21,6 @@ SA.Text = (() => {
     toolbar: true,
   };
   const values = Object.create(null);
-  // 只有旧稿使用以 / 开头的入口地址。同一份稿件只筛一次，增删键时再取新列表。
-  let oldValuePaths = null;
-  function legacyPaths() {
-    return oldValuePaths ??= Object.keys(values).filter(key => key.startsWith('dom:/'));
-  }
   let uiDocument = null, savedUiMessages = null;
   function uiConfig() {
     if (!uiDocument) { uiDocument = SA.Config.get('ui'); savedUiMessages = { ...uiDocument.messages }; }
@@ -75,7 +70,6 @@ SA.Text = (() => {
   function replaceSnapshot(data) {
     Object.keys(values).forEach(key => delete values[key]);
     Object.assign(values, data.values || {});
-    oldValuePaths = null;
     removedElements.clear();
     (data.removedElements || []).forEach(path => removedElements.add(path));
     restoreElements();
@@ -181,7 +175,6 @@ SA.Text = (() => {
     if (!(key in defaults)) defaults[key] = Array.from(keyEntries.get(key) || []).find(entry => entry.auto)?.fallback ?? next;
     if (values[key] === next && key in values) return next;
     values[key] = next;
-    oldValuePaths = null;
     dirty = true;
     changeRevision++;
     applyKey(key);
@@ -195,7 +188,6 @@ SA.Text = (() => {
     if (!safeKey(key)) throw new Error('SA.Text.remove 需要有效 key');
     if (!(key in values)) return;
     delete values[key];
-    oldValuePaths = null;
     delete defaults[key];
     dirty = true;
     changeRevision++;
@@ -206,12 +198,12 @@ SA.Text = (() => {
 
   function entryValue(entry) {
     if (entry.key.startsWith('ui:')) return SA.Config.text(entry.key.slice(3), ...(entry.uiArgs || []));
-    const oldPathKey = entry.auto && !entry.semantic ? uniqueOldPathKey(entry.key, legacyPaths(), 'dom:') : null;
-    return entry.key in values ? values[entry.key]
-      : oldPathKey ? values[oldPathKey]
-        : entry.legacyKey && entry.legacyKey in values ? values[entry.legacyKey]
-        : entry.semantic && keyEntries.get(entry.key)?.size && Array.from(keyEntries.get(entry.key)).some(item => item.explicit)
-          ? get(entry.key, entry.fallback) : SA.I18n?.translate(entry.fallback) ?? entry.fallback;
+    if (entry.key in values) return values[entry.key];
+    const bindings = entry.semantic && keyEntries.get(entry.key);
+    if (bindings?.size && Array.from(bindings).some(item => item.explicit)) {
+      return get(entry.key, entry.fallback);
+    }
+    return SA.I18n?.translate(entry.fallback) ?? entry.fallback;
   }
 
   function applyEntry(entry) {
@@ -264,7 +256,7 @@ SA.Text = (() => {
   // 自动 key 不读取文案本身，所以修改后 key 不会漂移；正式接入仍建议使用 bindText 的语义 key。
   function elementPath(el, keyed = false, cache) {
     if (!el || el.nodeType !== Node.ELEMENT_NODE || el === document.body) return '';
-    const paths = keyed ? cache?.keyed : cache?.legacy;
+    const paths = cache?.paths;
     if (paths?.has(el)) return paths.get(el);
     const parent = elementPath(el.parentElement, keyed, cache);
     let part = el.tagName.toLowerCase();
@@ -301,30 +293,6 @@ SA.Text = (() => {
     return `dom:${removalPath(el, cache)}::attr:${attr}`;
   }
 
-  // 旧 v1 路径只作读取回退，新编辑始终写入页面与稳定行标识完整的新 key。
-  const legacyTextKey = (el, index, cache) => `dom:${elementPath(el, false, cache)}::text:${index}`;
-  const legacyAttrKey = (el, attr, cache) => `dom:${elementPath(el, false, cache)}::attr:${attr}`;
-
-  // 稳定页面 ID 只用于覆盖路径；旧入口路径仅在相同画面和元素后缀唯一时读取，避免误套其他页面。
-  function uniqueOldPathKey(current, candidates, prefix = '') {
-    if (!config.page || !candidates.length) return null;
-    const scoped = current.slice(prefix.length);
-    const marker = scoped.indexOf('::screen:') >= 0 ? scoped.indexOf('::screen:') : scoped.indexOf('::global::');
-    if (marker < 0) return null;
-    const suffix = scoped.slice(marker);
-    const matches = candidates.filter(candidate => candidate.startsWith(prefix) && candidate !== current
-      && candidate.slice(prefix.length, candidate.length - suffix.length).startsWith('/') && candidate.endsWith(suffix));
-    return matches.length === 1 ? matches[0] : null;
-  }
-
-  // 已保存的页面路径就是作者字段；UI 语义模板只接管尚无作者覆盖的元素。
-  function savedPathKey(current, legacy) {
-    if (current in values) return current;
-    const old = uniqueOldPathKey(current, legacyPaths(), 'dom:');
-    if (old) return old;
-    return legacy in values ? legacy : null;
-  }
-
   // #screen 与弹窗按游戏页面隔离；侧栏等公共区域属于全局，避免同构重绘误删别页。
   function removalPath(el, cache) {
     const screen = el.closest('#screen, #modal') ? `screen:${document.body.dataset.screen || ''}` : 'global';
@@ -355,11 +323,10 @@ SA.Text = (() => {
 
   function applyRemoved(elements, cache) {
     if (!removedElements.size) return;
-    const oldPaths = [...removedElements].filter(path => path.startsWith('/'));
     for (const el of elements) {
       if (!canRemove(el)) continue;
       const path = removalPath(el, cache);
-      if (removedElements.has(path) || uniqueOldPathKey(path, oldPaths)) hideElement(el);
+      if (removedElements.has(path)) hideElement(el);
     }
   }
 
@@ -370,12 +337,26 @@ SA.Text = (() => {
     });
   }
 
+  // 文本和属性共享一个优先级。显式语义键优先，当前页面的作者覆盖优先于通用界面模板。
+  function resolveBinding(path, explicit, binding) {
+    const authored = path in values;
+    const useTemplate = !authored && !!binding;
+    let key = path;
+    if (explicit) key = explicit;
+    else if (useTemplate) key = 'ui:' + binding.key;
+    return {
+      key,
+      uiArgs: useTemplate ? binding.args || [] : [],
+      semantic: !!explicit || useTemplate,
+    };
+  }
+
   function scan(root = document.body) {
     if (!root || !document.body) return;
     restoreElements(true);
     removeAutoEntries();
     // 路径仅在本轮重用。切屏、换行、重排或编辑后，下一轮按当前结构重新计算。
-    const cache = { keyed: new Map(), legacy: new Map(), order: new Map() };
+    const cache = { paths: new Map(), order: new Map() };
     const elements = [root, ...root.querySelectorAll('*')];
     elements.forEach(el => {
       if (el === document.body || isUiElement(el) || ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName)) return;
@@ -385,35 +366,31 @@ SA.Text = (() => {
         nodes.forEach((node, index) => {
           const raw = node.data;
           const binding = uiBindingFor(raw.trim());
-          const path = textKey(el, index, cache), legacy = legacyTextKey(el, index, cache);
-          const authored = savedPathKey(path, legacy);
-          const key = el.dataset.textKey && index === 0 ? el.dataset.textKey
-            : authored || (binding ? `ui:${binding.key}` : path);
+          const explicit = index === 0 && el.dataset.textKey;
+          const source = resolveBinding(textKey(el, index, cache), explicit, binding);
           node.saTextManaged = true;
           if (!nodeDefaults.has(node)) nodeDefaults.set(node, {
             fallback: raw.trim(), prefix: (raw.match(/^\s*/) || [''])[0], suffix: (raw.match(/\s*$/) || [''])[0],
           });
           const original = nodeDefaults.get(node);
           // 扫描得到的绑定每次重绘都重新建立；显式 bindText 保留自己的语义 key。
-          addEntry({ key, uiArgs: authored ? [] : binding?.args || [], legacyKey: el.dataset.textKey && index === 0 ? null : legacy, semantic: !!(el.dataset.textKey && index === 0) || (!!binding && !authored),
+          addEntry({ ...source,
             kind: 'text', target: el, textNode: node, nodeIndex: index, fallback: original.fallback,
             prefix: original.prefix, suffix: original.suffix, auto: true });
         });
       }
       editableAttributes(el).forEach(attr => {
         const manual = manualBindings.get(el)?.get(attr);
-        const semantic = !!manual || (attr === 'title' && !!el.dataset.textKey);
+        const titleKey = attr === 'title' && el.dataset.textKey && el.dataset.textKey + '.title';
         const binding = uiBindingFor(el.getAttribute(attr));
-        const path = attrKey(el, attr, cache), legacy = legacyAttrKey(el, attr, cache);
-        const authored = savedPathKey(path, legacy);
-        const key = manual || (attr === 'title' && el.dataset.textKey ? `${el.dataset.textKey}.${attr}` : authored || (binding ? `ui:${binding.key}` : path));
+        const source = resolveBinding(attrKey(el, attr, cache), manual || titleKey, binding);
         if (!el.saTextAttrs) el.saTextAttrs = new Set();
         el.saTextAttrs.add(attr);
         if (!attrDefaults.has(el)) attrDefaults.set(el, new Map());
         const originals = attrDefaults.get(el);
         if (!originals.has(attr)) originals.set(attr, el.getAttribute(attr));
         el.dataset.saTextEditable = '1';
-        addEntry({ key, uiArgs: authored ? [] : binding?.args || [], legacyKey: semantic ? null : legacy, semantic: semantic || (!!binding && !authored),
+        addEntry({ ...source,
           kind: 'attr', attr, target: el, fallback: originals.get(attr), auto: true });
       });
       if (el.tagName === 'CANVAS' && canvasSource.has(el)) {
@@ -474,8 +451,7 @@ SA.Text = (() => {
     return text;
   }
 
-  // 选字时沿用本轮扫描结果。路径只用来识别旧稿，不能在点击时重算，否则会丢失
-  // 已匹配的旧路径和 ui: 语义键。父子元素各自选中，避免改到同键的另一处控件。
+  // 选字沿用本轮扫描的作者路径或界面模板键。父子元素各自选中，避免改到同键的另一处控件。
   function findEntry(target, preferAttribute = false) {
     let text, attribute;
     for (const entry of allEntries) {
@@ -843,7 +819,7 @@ SA.Text = (() => {
     if (started) return api;
     started = true;
     if (document.head) {
-      // 首页在脚本下载前已设遮罩；沿用它，待本地和文件覆盖均应用后再显示。
+      // 首页在脚本下载前已设遮罩，等待正式配置应用完毕再显示。
       startupStyle = document.getElementById('sa-text-startup-hide') || document.createElement('style');
       if (!startupStyle.textContent) startupStyle.textContent = 'body{opacity:0!important}';
       if (!startupStyle.isConnected) document.head.append(startupStyle);

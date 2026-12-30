@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { loadGame } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 /** 在独立运行时中验证倍率、伤害数字与原车隔离。 */
 function run() {
   const { SA, context } = loadGame();

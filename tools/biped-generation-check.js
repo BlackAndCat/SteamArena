@@ -2,10 +2,11 @@
 'use strict';
 
 const assert = require('assert');
+const { loadGame } = require('./game-runtime');
 const evolve = require('./evolve');
 
 function run() {
-  const { SA } = evolve.loadGame();
+  const { SA } = loadGame();
   // 第二章诊断池显式开放新件；正式战役的模块池与奖励不因此变化。
   const ids = ['leg_spring', 'leg_booster', 'knight_shield', 'knight_fist', 'knight_hammer',
     'knight_sword', 'knight_cannon', 'knight_gun', 'mech_helm'];

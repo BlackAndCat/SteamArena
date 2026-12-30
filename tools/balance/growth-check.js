@@ -13,7 +13,7 @@ const cells = (v, id) => { const out = []; SA.V.each(v, cell => { if (!id || cel
 function car(id = 'cannon_s', hull = 'rocket', variant = null, mt = 1) {
   const v = SA.V.create('诊断车', hull);
   // 兼容包络只隔离摆放限制，仍保留指定车体的真实加成。
-  v.hullLegacy = true;
+  v.unframed = true;
   for (const [part, r, c] of [['track', 10, 4], ['track', 10, 6], ['track', 10, 8], ['track', 10, 10],
     ['boiler', 8, 4], ['helmet', 7, 4], ['plate', 9, 7], ['tank_tall', 8, 8], [id, 9, 10]]) {
     assert.ok(SA.V.place(v, part, r, c, part === id ? mt : 1).ok, '诊断件摆放失败：' + part);

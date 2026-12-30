@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('assert');
-const { loadGame, stageFor } = require('./evolve');
+const { loadGame } = require('./game-runtime');
 const { SA } = loadGame();
 const P = SA.Phys;
 const near = (a, b, eps = 1e-6) => assert(Math.abs(a - b) <= eps, `${a} 与 ${b} 不符`);
@@ -58,7 +58,7 @@ checkSideWater(fight.p, SA.MODULES.water.water);
 let stageCount = 0;
 for (let ci = 0; ci < SA.CAMPAIGN.length; ci++) for (let si = 0; si < SA.CAMPAIGN[ci].stages.length; si++) {
   if (SA.CAMPAIGN[ci].stages[si].unfinished) continue;   // 跳过去先做后面的关时留下的占位空关
-  const stage = stageFor(SA, ci, si);
+  const stage = SA.Camp.stage(ci, si);
   assert(stage?.vehicle, `关卡 ${ci}:${si} 未能加载`);
   let explicitWater = 0;
   SA.V.each(stage.vehicle, cell => { if (SA.V.alive(cell)) explicitWater += SA.mod(cell).water || 0; });
@@ -113,7 +113,7 @@ SA.Battle.debug.damage('p', target.r, target.c, target.layer, SA.V.maxHp(target.
 assert(side.heatCapacity < beforeCap);
 near(P.temp(side.heat, side.heatCapacity), beforeTemp);
 
-// 旧分享码仍按原模块 ID 解码；真实固定帧对局在两种帧长下均无 NaN。
+// 现行分享码按模块 ID 往返；真实固定帧对局在两种帧长下均无 NaN。
 const decoded = SA.V.decode(SA.V.encode(starter));
 assert(SA.V.stats(decoded).count === stats.count);
 for (const dt of [1 / 30, 1 / 60]) {
@@ -121,7 +121,7 @@ for (const dt of [1 / 30, 1 / 60]) {
   assert(Number.isFinite(result.t) && result.t > 0 && result.winner);
   assert(result.events.p.fire > 0 && result.events.e.fire > 0, '真实逐帧战斗未能开火');
 }
-const firstStage = stageFor(SA, 0, 0);
+const firstStage = SA.Camp.stage(0, 0);
 assert(firstStage?.vehicle, '战役第一关未能加载');
 const firstFight = SA.Battle.simulate({ p: starter, e: firstStage.vehicle, terrain: firstStage.terrain || 'flat', dt: 1 / 60, seed: 8 });
 assert(firstFight.events.p.fire > 0 || firstFight.events.e.fire > 0, '战役第一关未能开火');

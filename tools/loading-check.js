@@ -30,7 +30,7 @@ assert.strictEqual(scripts.at(-1), 'js/main.js');
 const initial = [...html.matchAll(/<link rel="preload" as="script" href="([^"]+)" data-sa-entry( data-sa-preload)?>/g)]
   .map(([, src, flag]) => ({ href: 'https://example.test/' + src, getAttribute: key => key === 'href' ? src : null,
     hasAttribute: key => flag?.trim() === key }));
-assert.deepStrictEqual(initial.map(e => new URL(e.href).pathname), ['/js/release.js', '/js/orient.js', '/js/config.js']);
+assert.deepStrictEqual(initial.map(e => new URL(e.href).pathname), ['/js/release.js', '/js/orient.js', '/js/platform.js', '/js/config.js']);
 assert(initial.every(e => new URL(e.href).searchParams.has('v')));
 const gateway = html.match(/<script id="sa-entry" defer src="([^"]+)"><\/script>\s*<script>([\s\S]*?)<\/script>/);
 assert.match(gateway[1], /^js\/bootstrap\.js\?v=.+/);
@@ -42,7 +42,7 @@ assert(scripts.indexOf('js/audio.js') < scripts.indexOf('js/battle-audio.js'));
 function checkMain(readyState) {
   let starts = 0, listener;
   const SA = { Text: { init() {} }, PX: { init() {} }, S: { load() {} },
-    Camp: { backfill() {} }, Story: { title() { starts++; } } };
+    Camp: {}, Story: { title() { starts++; } } };
   const page = { readyState, body: { dataset: {} }, addEventListener() {},
     querySelector: () => ({ addEventListener() {} }) };
   const host = { SA, addEventListener(event, callback, options) {
@@ -87,7 +87,7 @@ async function checkEntry(stalled = false) {
         return;
       }
       assert.strictEqual(el.async, false);
-      assert.strictEqual(url.searchParams.has('_r'), file === '/js/orient.js' || stalled && file === '/js/config.js');
+      assert.strictEqual(url.searchParams.has('_r'), file === '/js/orient.js' || stalled && ['/js/platform.js', '/js/config.js'].includes(file));
       // 第一份原预取刚好在补取执行时到达，不能让下一份失联的请求重新等六秒。
       if (stalled && file === '/js/orient.js') delayed[0].onload();
       if (file === '/js/orient.js') host.SA_SHELL = {};
@@ -115,9 +115,9 @@ async function checkEntry(stalled = false) {
   await vm.runInContext(bootstrapSource, ctx);
   await first;
   if (stalled) {
-    assert.strictEqual(delayed.length, 2);
-    assert(elapsed >= 6000 && elapsed < 8000, '同一批两份断流不能重复等待首包时限');
-    delayed[1].onload();
+    assert.strictEqual(delayed.length, initial.length - 1);
+    assert(elapsed >= 6000 && elapsed < 8000, '同一批多份断流不能重复等待首包时限');
+    for (const late of delayed.slice(1)) late.onload();
     await new Promise(resolve => setImmediate(resolve));
   }
   assert.deepStrictEqual(executed, initial.map(e => new URL(e.href).pathname));
@@ -258,6 +258,7 @@ async function check({ release = false, query = '', stored = null, english, fail
       return key === 'locale' ? stored : save;
     } },
     performance, setTimeout: (callback, ms) => ms < 1000 ? setImmediate(callback) : null, clearTimeout() {} });
+  host.SA.Platform = require('../js/platform')(context);
   vm.runInContext(configSource, context);
   assert.strictEqual(requests.length, 0, '配置脚本自身不能同步读取标题');
   host.SA.Config.fail = message => failures.push(message);
@@ -366,7 +367,7 @@ function checkEmblem() {
   await check({ release: true, first: true, readDenied: true });
   await check({ release: true, first: true, readDenied: true, query: '?lang=en', english: true });
   // 序战中刷新和重开后的标题与无档相同。无法确认序战阶段时仍先正式读档。
-  const duel = { opening: { phase: 'duel' }, vehicle: { body: [] }, camp: { ch: 0, st: 0 } };
+  const duel = { formatVersion: 4, opening: { phase: 'duel' }, vehicle: { body: [] }, camp: { ch: 0, st: 0 } };
   const save = JSON.stringify(duel);
   await check({ release: true, first: true, save });
   await check({ query: '?editText', save });
@@ -381,7 +382,7 @@ function checkEmblem() {
   const complete = JSON.stringify({ ...duel, opening: { phase: 'complete', skipped: true } });
   await check({ resume: true, skip: true, save: build });
   await check({ release: true, resume: true, skip: null, save: JSON.stringify({ ...JSON.parse(build), camp: { ch: '0', st: '1' } }) });
-  await check({ release: true, resume: true, skip: false, save: JSON.stringify({ vehicle: { body: [] }, camp: {} }) });
+  await check({ release: true, save: JSON.stringify({ vehicle: { body: [] }, camp: {} }) });
   await check({ release: true, save: JSON.stringify({ ...duel, camp: { ch: '0', st: '0' } }) });
   await check({ resume: true, release: true, save: complete, stored: 'en', english: true });
   await check({ resume: true, save: JSON.stringify({ ...duel, opening: undefined }) });

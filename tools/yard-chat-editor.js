@@ -36,7 +36,7 @@
   // 独立打开工具页时读取当前存档位置；开发者面板传入的 scope 仍优先。
   function savedScope() {
     try {
-      const camp = JSON.parse(localStorage.getItem('steam_arena_save_v3'))?.camp;
+      const camp = JSON.parse(SA.Platform.storage.getItem(SA.Platform.keys.save))?.camp;
       const ci = camp?.ch, si = camp?.st;
       if (Number.isInteger(ci) && SA.CAMPAIGN[ci])
         return Number.isInteger(si) && SA.CAMPAIGN[ci].stages[si] ? `stage:${ci}:${si}` : `chapter:${ci}`;

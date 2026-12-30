@@ -1,7 +1,7 @@
 // 可编辑内容统一从 config/*.json 加载；首页先异步预取，工具页保留同步读取接口。
 (function () {
   const host = typeof window === 'undefined' ? self : window;
-  // 强制横屏时，外层只管理 iframe，不迁移本地配置或启动第二份游戏。
+  // 强制横屏时，外层只管理 iframe，不启动第二份游戏。
   if (host.SA_SHELL) return;
   const page = typeof document === 'undefined' ? null : document;
   const SA = host.SA = host.SA || {};
@@ -12,18 +12,6 @@
   // 并行连接满时，语言包可能仍在等其它展示配置让出连接。
   const waitingForData = new Set();
   const renderedKeys = new Map();
-  const migrationKey = 'sa-config-migrate=';
-  // 旧浏览器关卡车快照不再自动回灌；原 localStorage 内容保留供手工恢复。
-  const legacyKeys = ['sa-text-steam-arena-zh-CN'];
-
-  function legacy() {
-    const data = {};
-    for (const key of legacyKeys) {
-      try { const value = localStorage.getItem(key); if (value) data[key] = value; }
-      catch { /* 禁用本地存储时仍可读取正式配置。 */ }
-    }
-    return data;
-  }
   function fail(message) {
     host.SA_CONFIG_ERROR = message;
     if (!page) throw new Error(message);
@@ -39,44 +27,13 @@
     if (page.body) show(); else page.addEventListener('DOMContentLoaded', show, { once: true });
     throw new Error(message);
   }
-  // file 页面无法可靠写回 JSON；把旧作者缓存连同原路径交给本机服务一次迁入。
-  if (page && location.protocol === 'file:') {
+  // 普通文件页只重定向本机预览，保留原有查询和锚点，不读取或上传浏览器缓存。
+  if (page && location.protocol === 'file:' && !SA.Platform?.readConfig) {
     if (SA.RELEASE) fail('发行包请通过发布网址或 HTTP 服务打开。');
     if (!location.href.startsWith(projectRoot.href)) fail('开发页面不在项目目录内。');
     const relative = location.href.slice(projectRoot.href.length).split(/[?#]/)[0];
-    const payload = legacy();
-    if (Object.keys(payload).length) payload.__returnHash = location.hash;
-    const fragment = Object.keys(payload).length ? '#' + migrationKey + encodeURIComponent(JSON.stringify(payload)) : location.hash;
-    location.replace('http://localhost:5173/' + relative + location.search + fragment);
+    location.replace('http://localhost:5173/' + relative + location.search + location.hash);
     return;
-  }
-  // 与 release.js 共用同一回环判断。SA.LOCAL_PREVIEW 已由主入口设置，独立工具页
-  // 没有加载 release.js 时再按地址兜底，避免 127.0.0.2 / IPv6 本地预览漏掉迁移。
-  const localPreview = SA.LOCAL_PREVIEW === true || (SA.LOCAL_PREVIEW == null && (() => {
-    const host = String(location.hostname || '').toLowerCase();
-    const privateV4 = /^(10|192\.168)\./.test(host)
-      || /^172\.(?:1[6-9]|2\d|3[0-1])\./.test(host);
-    return location.protocol === 'file:' || host === 'localhost' || host === '::1' || host === '[::1]'
-      || (/^127(?:\.\d{1,3}){3}$/.test(host) && host.split('.').every(part => Number(part) <= 255))
-      || privateV4 || host.endsWith('.local');
-  })());
-  if (page && !SA.RELEASE && localPreview) {
-    const incoming = location.hash.startsWith('#' + migrationKey) ? location.hash.slice(migrationKey.length + 1) : '';
-    const httpLegacy = legacy();
-    let payload = httpLegacy;
-    if (incoming) {
-      try { payload = { ...JSON.parse(decodeURIComponent(incoming)), __shadow: httpLegacy }; }
-      catch { fail('旧作者数据片段无法解析。'); }
-    }
-    if (Object.keys(payload).length) {
-      const request = new XMLHttpRequest();
-      request.open('POST', '/__config/migrate', false);
-      request.setRequestHeader('Content-Type', 'application/json');
-      try { request.send(JSON.stringify(payload)); }
-      catch (error) { fail('旧作者数据迁入失败：' + error.message); }
-      if (request.status !== 200) fail('旧作者数据迁入失败：' + (request.responseText || request.status));
-      if (incoming) history.replaceState(null, '', location.pathname + location.search + (payload.__returnHash || ''));
-    }
   }
   SA.Config = {
     // 首页预取与工具页同步读取共用同一种语言选择顺序，避免先取错误的包再同步补读。
@@ -88,7 +45,6 @@
       return find(new URL(location.href).searchParams.get('lang')) || find(remembered) || find(manifest.defaultLocale);
     },
     // 首页启动前并行填充缓存，随后既有脚本仍可用 get 同步取得配置对象。
-    // 不改变旧数据迁入的先后关系：执行到这里时，迁移 POST 已经完成。
     // 弱网或代理缓存异常时自动重试，并可选回调实时进度。
     preload(names, onProgress, urgent = false, onTransfer) {
       let done = 0;
@@ -131,6 +87,13 @@
       return Promise.all(names.map(async name => {
         if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('非法配置名：' + name);
         if (cache[name]) { done++; onProgress?.(done, total, name); return cache[name]; }
+        // 受保护的包与网页共享缓存、语言覆盖及进度回调，缺件不得退回网络取完整版。
+        if (SA.Platform?.readConfig) {
+          cache[name] = SA.Platform.readConfig(name);
+          done++;
+          onProgress?.(done, total, name);
+          return cache[name];
+        }
         let lastErr;
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
@@ -151,6 +114,10 @@
     get(name) {
       if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('非法配置名：' + name);
       if (cache[name]) return cache[name];
+      if (SA.Platform?.readConfig) {
+        cache[name] = SA.Platform.readConfig(name);
+        return cache[name];
+      }
       const request = new XMLHttpRequest();
       const suffix = SA.RELEASE && SA.RELEASE_VERSION ? '?v=' + encodeURIComponent(SA.RELEASE_VERSION) : '';
       request.open('GET', new URL('config/' + name + '.json' + suffix, projectRoot).href, false);
