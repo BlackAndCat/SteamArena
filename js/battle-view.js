@@ -299,21 +299,19 @@ SA.BattleView.create = function createBattleView(api) {
   let feel;
   const effectsOn = () => !feel?.reduced && SA.Scenes?.fxOn?.() !== false;
   // 档位沿用精灵原有的八分之一行程。仅重映射显示帧，车速、瞄准和弹道仍由原弹簧与战斗规则决定。
-  // 全 22 种远程/流体/布雷武器的统一手感配置（覆盖 config/modules.json 全部非近战武器，无一遗漏）。
+  // 在役远程、流体和布雷武器的手感配置。
   // travel/curve 控制炮管精灵后缩帧；flare/kick/bodyKick/shake/stop/sub/casing/ring/style 控制纯表现层打击反馈。
   const STROKE = {
-    // 机枪与连射轻武器（5）
+    // 机枪与连射轻武器（4）
     mg_s:         { travel: 12, curve: 1.6, flare: 13, kick: 0.4, bodyKick: 0.9,  shake: 0.85, stop: 0,     sub: 0,    casing: 1, smoke: 0, style: 'mg' },
     mg:           { travel: 10, curve: 1.5, flare: 16, kick: 0.5, bodyKick: 1.15, shake: 1.05, stop: 0,     sub: 0,    casing: 1, smoke: 1, style: 'mg' },
     mg2:          { travel: 10, curve: 1.5, flare: 20, kick: 0.6, bodyKick: 1.45, shake: 1.3,  stop: 0,     sub: 0,    casing: 2, smoke: 1, style: 'mg' },
     mg_heavy:     { travel: 10, curve: 1.3, flare: 26, kick: 1.1, bodyKick: 2.4,  shake: 1.9,  stop: 0,     sub: 0.24, casing: 1, smoke: 2, style: 'mg_heavy' },
-    knight_gun:   { travel: 8,  curve: 1.5, flare: 18, kick: 0.6, bodyKick: 1.3,  shake: 1.15, stop: 0,     sub: 0,    casing: 1, smoke: 1, style: 'mg' },
-    // 中小口径直射炮与侧炮（5）
+    // 中小口径直射炮与侧炮（4）
     cannon_s:     { travel: 10, curve: 1.9, flare: 22, kick: 0.9, bodyKick: 3.4,  shake: 2.3,  stop: 0,     sub: 0.32, casing: 1, smoke: 2, style: 'cannon' },
     cannon_m:     { travel: 12, curve: 1.1, flare: 32, kick: 1.9, bodyKick: 4.8,  shake: 3.4,  stop: 0,     sub: 0.46, casing: 0, smoke: 3, ring: 28, style: 'cannon' },
     cannon:       { travel: 11, curve: 1.1, flare: 36, kick: 2.2, bodyKick: 5.5,  shake: 4.0,  stop: 0,     sub: 0.54, casing: 0, smoke: 3, ring: 34, style: 'cannon' },
     side_cannon:  { travel: 8,  curve: 1.3, flare: 26, kick: 1.4, bodyKick: 3.6,  shake: 2.8,  stop: 0,     sub: 0.38, casing: 0, smoke: 2, ring: 24, style: 'cannon' },
-    knight_cannon:{ travel: 9,  curve: 1.2, flare: 30, kick: 1.7, bodyKick: 4.2,  shake: 3.2,  stop: 0,     sub: 0.44, casing: 0, smoke: 3, ring: 28, style: 'cannon' },
     // 重炮 / 破城炮 / 巨炮（3）
     cannon_heavy: { travel: 10, curve: 0.8, flare: 54, kick: 4.2, bodyKick: 8.8,  shake: 7.2,  stop: 0.034, sub: 0.82, casing: 0, smoke: 5, ring: 54, style: 'heavy' },
     siege_cannon: { travel: 12, curve: 1.0, flare: 62, kick: 4.8, bodyKick: 10.5, shake: 8.8,  stop: 0.040, sub: 0.98, casing: 0, smoke: 6, ring: 66, style: 'siege' },
@@ -331,14 +329,11 @@ SA.BattleView.create = function createBattleView(api) {
     // 布雷器（1）
     mine_layer:   { travel: 4,  curve: 1.4, flare: 0,  kick: 0.4, bodyKick: 1.5,  shake: 1.2,  stop: 0,     sub: 0.25, casing: 0, smoke: 2, style: 'mine' },
   };
-  // 全 7 种近战/冲撞/骑士臂件的专属撞击打击感配置（覆盖 config/modules.json 全部近战件）
+  // 撞锤、活塞、撞角和铲斗共用撞击出口，各自保留冲击强度与特效。
   const MELEE_FEEL = {
     boss_ram:      { pri: 7, stop: 0.056, kick: 8.6, shake: 9.2, bodyKick: 8.5, sub: 1.05, ring: 78, sparks: 22, style: 'crush' },
-    knight_hammer: { pri: 6, stop: 0.052, kick: 7.8, shake: 8.4, bodyKick: 7.5, sub: 0.96, ring: 70, sparks: 20, style: 'crush' },
     piston:        { pri: 5, stop: 0.044, kick: 6.4, shake: 6.8, bodyKick: 6.2, sub: 0.82, ring: 58, sparks: 16, style: 'piston' },
-    knight_fist:   { pri: 4, stop: 0.040, kick: 5.8, shake: 6.2, bodyKick: 5.6, sub: 0.70, ring: 52, sparks: 15, style: 'punch' },
     spike:         { pri: 3, stop: 0.038, kick: 5.4, shake: 5.6, bodyKick: 4.8, sub: 0.62, ring: 42, sparks: 18, style: 'pierce' },
-    knight_sword:  { pri: 2, stop: 0.036, kick: 5.0, shake: 5.2, bodyKick: 4.4, sub: 0.56, ring: 44, sparks: 16, style: 'slash' },
     bucket:        { pri: 1, stop: 0.034, kick: 5.2, shake: 5.4, bodyKick: 5.0, sub: 0.58, ring: 46, sparks: 14, style: 'scoop' },
   };
   // 一门一个进度，切组后保留正在装填的机械位置。没有分配到驾驶员时，进度和滑块一起停住。
@@ -564,7 +559,7 @@ SA.BattleView.create = function createBattleView(api) {
       through: d.armor === 'through' || d.source === 'through' || (same && feel.mark.through) };
   }
 
-  // 冲击波、命中叉和受击高光都由实际受击事件驱动。全 29 种武器/近战件、地面弹坑与流体反馈统一走此纯表现出口。
+  // 冲击波、命中叉和受击高光都由实际受击事件驱动。在役武器和近战件、地面弹坑与流体反馈统一走此纯表现出口。
   function nearestCar(sideP, x) {
     let first = null, nearest = null, distance = Infinity;
     const scan = list => {
@@ -681,7 +676,7 @@ SA.BattleView.create = function createBattleView(api) {
       const shooter = d.unit ? eventCar(d) : nearestCar(d.p, d.x);
       const load = B.parts.length > 260 ? 0.45 : B.parts.length > 180 ? 0.72 : 1;
       const style = shot.style;
-      // 1. 车身后挫 + 分级震屏 + 顿帧 + 低频轰鸣（全 22 种远程/流体/布雷武器各自独立分级，绝不提前跳过！）
+      // 1. 车身后挫 + 分级震屏 + 顿帧 + 低频轰鸣（远程/流体/布雷武器各自独立分级，绝不提前跳过！）
       if (shooter && shot.bodyKick > 0) {
         if (style === 'mg' || style === 'flamer' || style === 'steamjet' || style === 'water') {
           shooter._fireRecoil = Math.min(3.4, Math.max(shooter._fireRecoil || 0, shot.bodyKick) + shot.bodyKick * 0.28);
@@ -937,7 +932,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
       // 炮弹/迫击炮/火箭/子弹命中地面、岩石、隧道顶或木箱：留地面黑焦弹坑、飞溅石土碎屑与低频闷响
       const w = d.w;
-      const isExplosive = d.big || /^(cannon_s|cannon_m|cannon|side_cannon|knight_cannon|cannon_heavy|siege_cannon|cannon_giant|mortar_s|mortar|rocket_rack)$/.test(w || '');
+      const isExplosive = d.big || /^(cannon_s|cannon_m|cannon|side_cannon|cannon_heavy|siege_cannon|cannon_giant|mortar_s|mortar|rocket_rack)$/.test(w || '');
       if (isExplosive) {
         const tier = (w === 'cannon_giant' || w === 'siege_cannon') ? 3
           : (w === 'cannon_heavy' || w === 'mortar' || d.big) ? 2 : 1;
@@ -970,7 +965,7 @@ SA.BattleView.create = function createBattleView(api) {
           vpart('grit', d.x, ground - 5, sign * (53 + 123 * f), -12, 0.25 + f * 0.56, 0.4 + f);
         }
       } else if (effectsOn() && !B.trial?.originalView) {
-        // 全 7 种近战件（boss_ram / knight_hammer / piston / knight_fist / spike / knight_sword / bucket）与整车猛撞分级反馈
+        // 取在场撞击件的最高优先级，没有专属件时使用整车碰撞反馈。
         let best = null;
         for (const id of (d.kinds || [])) {
           const m = MELEE_FEEL[id];
@@ -995,7 +990,7 @@ SA.BattleView.create = function createBattleView(api) {
           }
           // 近战专属签名表现
           if (best.style === 'crush') {
-            // 重型撞锤 / 骑士大锤：爆裂星芒 + 地面烟浪 + 飞溅金属块
+            // 重型撞锤：爆裂星芒 + 地面烟浪 + 飞溅金属块
             vpart('ping', d.x, d.y, 0, 0, 0.22);
             const gy = groundAt(d.x);
             for (const s of [-1, 1]) for (let i = 0; i < 3; i++) vpart('dust', d.x + s * vr(6, 22), gy - 4, s * vr(85, 195), vr(-60, -18), vr(0.32, 0.62));
@@ -1003,11 +998,11 @@ SA.BattleView.create = function createBattleView(api) {
           } else if (best.style === 'piston') {
             // 蒸汽撞锤：撞击瞬间两侧高压白汽喷涌
             for (const s of [-1, 1]) for (let i = 0; i < 4; i++) vpart('steam', d.x + s * 6, d.y, s * vr(65, 165), vr(-95, -20), vr(0.24, 0.48));
-          } else if (best.style === 'pierce' || best.style === 'slash') {
-            // 穿甲撞角 / 骑士长剑：锋利银白撕裂曳光 + 脆亮星芒
+          } else if (best.style === 'pierce') {
+            // 穿甲撞角：锋利银白撕裂曳光 + 脆亮星芒
             vpart('ping', d.x, d.y, 0, 0, 0.2);
             for (let i = 0; i < 5; i++) {
-              const a = best.style === 'slash' ? vr(-1.35, -0.35) : vr(-0.9, 0.2);
+              const a = vr(-0.9, 0.2);
               const v = vr(260, 440);
               vpart('glance', d.x, d.y, (i % 2 ? 1 : -1) * Math.cos(a) * v, Math.sin(a) * v, vr(0.14, 0.26));
             }
@@ -1016,10 +1011,6 @@ SA.BattleView.create = function createBattleView(api) {
             const gy = groundAt(d.x);
             for (let i = 0; i < 7; i++) vpart('dust', d.x + vr(-14, 14), gy - 3, vr(-120, 140), vr(-155, -45), vr(0.34, 0.68));
             for (let i = 0; i < 4; i++) vpart('shard', d.x, gy - 6, vr(-110, 130), vr(-210, -80), vr(0.65, 1.1), P.rust[2]);
-          } else if (best.style === 'punch') {
-            // 骑士铁拳：脆亮十字拳芒 + 冲击尘
-            vpart('ping', d.x, d.y, 0, 0, 0.18);
-            for (let i = 0; i < 4; i++) vpart('ember', d.x, d.y, vr(-180, 180), vr(-190, -40), vr(0.18, 0.34), '#fff3b8');
           }
         } else if (spd >= 45 || d.punch || d.topple) {
           // 通用整车猛撞 / 翻车砸地
@@ -1168,7 +1159,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (m.supply || m.explode || /^(boiler|pressure_|boss_core|radiator)/.test(id)) return 'boiler';
     if (m.water || /^(tank|water_|condenser)/.test(id)) return 'water';
     if (m.cockpit || /^(cockpit|periscope|rangefinder|gyro)/.test(id)) return 'glass';
-    if ((m.mass || 0) >= 2.2 || /^(armor|boss_ram|cannon_heavy|siege_cannon|cannon_giant|knight_hammer)/.test(id)) return 'heavy_metal';
+    if ((m.mass || 0) >= 2.2 || /^(armor|boss_ram|cannon_heavy|siege_cannon|cannon_giant)/.test(id)) return 'heavy_metal';
     if (SA.isWeapon?.(id) || SA.isRam?.(id) || m.dmg || m.dmgPerSec || m.proj || m.autoload) return 'weapon';
     return 'plate';
   }
@@ -1665,7 +1656,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 立即反馈与逐层释放共用同一出口，延后的通知不能再次进入收集阶段。
   function presentEvent(type, data) {
     if (B.trial?.steelImpact) {
-      if (type === 'hit' && (data.source === 'melee' || data.source === 'recoil') && data.sourceId !== 'biped') contactHit(data);
+      if (type === 'hit' && (data.source === 'melee' || data.source === 'recoil')) contactHit(data);
       if (type === 'ram' && !data.punch) data = collisionCue(data);
       if (type === 'text' && !data.strike && DMG_RE.test(data.str)) {
         const last = feel.lastContact;
@@ -2930,9 +2921,9 @@ SA.BattleView.create = function createBattleView(api) {
       return;
     }
 
-    // 2) 直射火炮 / 中炮 / 侧炮 / 小炮 / 骑士炮臂：按口径分档的黄铜尖头炮弹 + 锐利拖尾
-    if (sh.big || /^(cannon|side_cannon|knight_cannon)/.test(id)) {
-      const med = id === 'cannon' || id === 'cannon_m' || id === 'knight_cannon';
+    // 2) 直射火炮 / 中炮 / 侧炮 / 小炮：按口径分档的黄铜尖头炮弹 + 锐利拖尾
+    if (sh.big || /^(cannon|side_cannon)/.test(id)) {
+      const med = id === 'cannon' || id === 'cannon_m';
       const len = med ? 10 : 8, halfH = med ? 3 : 2;
       for (let i = 0; i < trail.length - 1; i++) {
         const u = i / Math.max(1, trail.length - 1);
@@ -5804,7 +5795,7 @@ SA.BattleView.create = function createBattleView(api) {
       ? SA.Config.text('ui_armory_quench', Math.ceil(Math.min(...s.cold.map(cell => cell.quench))))
       : api.availablePower(s) > 0 ? SA.Config.text('battle_view_power_stored', SA.Phys.fmtStore(s.store)) : SA.Config.text('battle_view_alert_no_power')]);
     if (s.thrown) out.push(['track', SA.Config.text('battle_view_alert_track')]);
-    // 纯撞击、踢击和布雷车本就没有火炮。原本带炮的车仍要报告全毁或被挡，方便判断为什么停火。
+    // 纯撞击和布雷车本就没有火炮。原本带炮的车仍要报告全毁或被挡，方便判断为什么停火。
     if (!s.weapons.some(w => !w.blocked) && (s.armed || (!api.canMelee(s) && !api.canLayMines(s))))
       out.push(['gun', SA.Config.text('battle_view_alert_no_weapon')]);
     return out;
@@ -6343,13 +6334,13 @@ SA.BattleView.create = function createBattleView(api) {
       hud.switchFireHeld.pointer = false;
     }
     for (const key of Object.keys(B.keys)) B.keys[key] = false;
-    // 失焦时下一帧可能暂时不跑规则更新，立即清掉缓存方向，避免四足 / 双足在恢复窗口后继续倒车。
+    // 失焦时下一帧可能暂时不跑规则更新，立即清掉缓存方向，避免四足在恢复窗口后继续倒车。
     B.p.dir = 0;
     B.p.fireHeld = B.p.release = false;
     if (hud.resetTouch) hud.resetTouch();
     if (hud.action) { hud.hover = null; hud.action.style.removeProperty('--fill'); }
   }
-  // 双足跳蹲，限高场地的四足也能收膝。动作可有多个来源，松开其中一个不能卸掉另一个。
+  // 上行进入匝道，下行让四足在限高场地收膝。动作可有多个来源，松开其中一个不能卸掉另一个。
   const KEYMAP = Object.freeze({
     KeyA: 'left', ArrowLeft: 'left',
     KeyD: 'right', ArrowRight: 'right',
@@ -6674,7 +6665,7 @@ SA.BattleView.create = function createBattleView(api) {
       driveInput('left', 'stick', dx < -R * 0.22);
       driveInput('right', 'stick', dx > R * 0.22);
       const climbThresh = B.ter?.ramps?.length ? 0.34 : 0.55;
-      // 上推跳跃或爬坡，下拉收膝。
+      // 上推进入匝道，下拉收膝。
       driveInput('jump', 'stick', dy < -R * climbThresh);
       driveInput('crouch', 'stick', dy > R * 0.55);
       hud.stick.classList.toggle('climbing', !!(B.ter?.ramps?.length && B.keys.jump));

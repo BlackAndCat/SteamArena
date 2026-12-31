@@ -6,12 +6,19 @@
   body { padding: 16px; overflow-y: auto; }
   h1 { color: var(--brass2); font-size: 20px; margin: 0 0 4px; letter-spacing: 2px; }
   .lead { color: var(--muted); max-width: 920px; line-height: 1.6; margin: 0 0 12px; }
-  .bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 12px;
+  .bar { position: sticky; top: 0; z-index: 5; height: auto; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 12px;
     background: var(--dark1); border: 2px solid var(--dark0); box-shadow: inset 0 -2px 0 var(--dark3); margin-bottom: 12px; }
   .seg { display: inline-flex; border: 2px solid var(--dark0); }
   .seg button { background: var(--dark2); border: 0; padding: 4px 10px; cursor: pointer; }
   .seg button.on { background: var(--brass1); color: var(--text); }
-  .bar label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+  .bar label { display: inline-flex; flex-wrap: wrap; white-space: nowrap; gap: 6px; align-items: center; color: var(--muted); }
+  #speed { width: 128px; }
+  @media (max-width: 900px), (max-height: 540px) {
+    .bar { position: static; }
+  }
+  @media (max-width: 600px) {
+    body { padding-top: 52px; }
+  }
   .bar select { background: var(--dark2); color: var(--text); border: 2px solid var(--dark0); padding: 3px 6px; font: inherit; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 660px), 1fr)); gap: 16px; }
   .card { background: var(--dark1); border: 2px solid var(--dark0); box-shadow: inset 2px 2px 0 var(--dark3); padding: 12px; }
@@ -128,20 +135,18 @@
     const p = document.createElement('p'); p.className = 'note'; p.textContent = b.note;
     card.append(hd, cv, meter, p); CARDS.append(card);
     const local = document.createElement('canvas'); local.width = LW; local.height = LH;
-    const torso = document.createElement('canvas');
-    views.push({ cv, meter, b, local, torso, pn: LL.Pen(LW, LH), key: `chassis-lab-${i}` });
+    views.push({ cv, meter, b, local, pn: LL.Pen(LW, LH), key: `chassis-lab-${i}` });
   });
   const applyZoom = () => { for (const v of views) v.cv.style.width = `${W * st.zoom}px`; };
-  const showStride = () => { document.getElementById('strideV').textContent = Math.round(LL.strideFor(st.speed)); };
+  const showStride = () => { document.getElementById('strideV').textContent = Math.round(LL.quadStride(st.speed)); };
 
   // ---------- 摆姿态：地面的最小二乘拟合 × 跟坡比例；车底放在各脚地面的平均高度，但不让哪只脚插地超过上收行程（同 battle.js 的 settle） ----------
   function pose(b, T, X) {
     const ty = TYPES[b.type], x0 = PADX + b.c * S, lp = x0 + ty.w * S / 2;
     const pts = ty.feet.map(([fx]) => { const x = X + (x0 + fx - lp); return { x, y: gAt(T, x) }; });
-    const fit = pts;
-    const n = pts.length, m = fit.length, mx = fit.reduce((a, p) => a + p.x, 0) / m, my = fit.reduce((a, p) => a + p.y, 0) / m;
+    const n = pts.length, mx = pts.reduce((a, p) => a + p.x, 0) / n, my = pts.reduce((a, p) => a + p.y, 0) / n;
     let sxy = 0, sxx = 0;
-    for (const p of fit) { sxy += (p.x - mx) * (p.y - my); sxx += (p.x - mx) ** 2; }
+    for (const p of pts) { sxy += (p.x - mx) * (p.y - my); sxx += (p.x - mx) ** 2; }
     const k = Math.max(-0.45, Math.min(0.45, (sxx ? sxy / sxx : 0) * ty.follow));
     const r = pts.map(p => p.y - k * (p.x - X));
     const lo = Math.max(...r) - ty.down, hi = Math.min(...r) + ty.up;
@@ -150,13 +155,13 @@
   }
 
   function draw(view) {
-    const { cv, b, pn, local, torso, meter } = view, g = cv.getContext('2d'), ty = TYPES[b.type];
+    const { cv, b, pn, local, meter } = view, g = cv.getContext('2d'), ty = TYPES[b.type];
     const T = terrain(st.ter);
     g.imageSmoothingEnabled = false;
     g.drawImage(T.img, 0, 0);
     // 车在世界里的位置（车底中点）：从左往右走，走出画面从左边重新进来
     const span = W + 400, X = ((st.x % span) + span) % span - 200;
-    const stride = LL.strideFor(st.speed), a = st.smooth ? st.a : Math.round(st.a / (TAU / 12)) * (TAU / 12);
+    const stride = LL.quadStride(st.speed), a = st.smooth ? st.a : Math.round(st.a / (TAU / 12)) * (TAU / 12);
     const o = { mv: st.mv, a, stride, phase: st.x, t: st.t, top: b.top, look: st.look || b.look };
     o.bd = LL.quadBob(o);
     const ps = pose(b, T, X), cs = Math.cos(ps.th);
@@ -175,9 +180,7 @@
     if (st.far) art(pn, cx0, cy0, o, 'far');
     pn.flush(lg);
     const src = SA.SPR.renderVehicle(b.v, { key: view.key, t: st.t, heat: 0.4, water: 0.8 });
-    torso.width = src.width; torso.height = src.height;
-    const tg = torso.getContext('2d'); tg.clearRect(0, 0, torso.width, torso.height); tg.drawImage(src, 0, 0);
-    lg.drawImage(torso, 0, o.bd);
+    lg.drawImage(src, 0, o.bd);
     art(pn, cx0, cy0, o, 'near');
     pn.flush(lg);
     if (st.grid) {
@@ -196,8 +199,7 @@
     ty.feet.forEach(([fx, ph], i) => {
       const gg = o.mv ? LL.U.plantGait(o, ph, stride, 1) : { x: 0, lift: 0 };
       if (gg.lift > 0) return;
-      const lx = ps.x0 + fx + gg.x - ps.lp, want = gnd[i];
-      const reach = want;
+      const lx = ps.x0 + fx + gg.x - ps.lp, reach = gnd[i];
       const wx = X + lx * cs - reach * Math.sin(ps.th), wy = ps.py + lx * Math.sin(ps.th) + reach * cs;
       const gap = gAt(T, wx) + (inMud(T, wx) ? 3 : 0) - wy;
       worst = Math.max(worst, gap);
@@ -217,7 +219,7 @@
   function tick(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     st.t += dt;
-    if (st.mode === 'walk') { const dx = st.speed * dt; st.x += dx; st.a += TAU * dx / (4 * LL.strideFor(st.speed)); }
+    if (st.mode === 'walk') { const dx = st.speed * dt; st.x += dx; st.a += TAU * dx / (4 * LL.quadStride(st.speed)); }
     for (const v of views) if (vis.has(v.cv)) draw(v);
     requestAnimationFrame(tick);
   }

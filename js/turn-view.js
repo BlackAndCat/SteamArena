@@ -166,7 +166,7 @@ SA.TurnView = (() => {
     const key = [id, width, height, cell.mt, cell.lv, look, armorTrait, paints.get(paint), facing, damage,
       part.mount?.a, part.mount?.k, frame, paintFrame, heat, water, !!cell.quench, part.connL, part.connR, thrown, part.ri, part.rn].join('/');
     return face(key, width, height, (g, { rect, line }) => {
-      if (!wheel && id !== 'quad' && id !== 'biped' && !part.side && !SA.isRam(id)) {
+      if (!wheel && id !== 'quad' && !part.side && !SA.isRam(id)) {
         rect(0, 0, width, height, P.dark[0]);
         rect(1, 1, width - 2, height - 2, P.iron[1]);
         rect(1, 1, width - 2, 1, P.iron[3]);
@@ -194,7 +194,7 @@ SA.TurnView = (() => {
           ri: part.ri, rn: part.rn, thrown, snap: damage === 3,
         });
       }
-      if (id === 'quad' || id === 'biped') options.part = 'shell';
+      if (id === 'quad') options.part = 'shell';
       SA.SPR.drawModule(g, id, 0, 0, options);
       if (SA.isCockpit(id)) {
         SA.SPR.cockpitCrew(g, id, 0, 0, options, null, { pilot: SA.Coal.crew(id), t: 0 });
