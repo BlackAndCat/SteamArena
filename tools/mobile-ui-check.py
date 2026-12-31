@@ -276,7 +276,7 @@ def check(cdp):
         tap('.wo-close')
 
     def battle():
-        # 普通友谊赛显示火控。试驾票据和序战会主动隐藏火控，不用于此检查。
+        # 普通友谊赛实测后期多炮组和火控。序战仍只允许教学操作。
         js('''(()=>{SA.UI.hideModal();SA.Battle.start({mode:'friendly',
           sandboxVehicle:SA.Camp.stage(5,5).vehicle,enemyVehicle:SA.Camp.stage(5,5).vehicle});
           const b=SA.Battle.debug.B;b.intro=null;b.frozen=true;

@@ -70,6 +70,7 @@ def check(client):
         assert js("saved === localStorage.getItem('steam_arena_save_v4')")
 
     def order(mode):
+        js("""document.querySelector('[data-panel="skills"]').click()""")
         button = js("""(() => {
           const button = document.querySelector('.wing-orders button[data-order="' + %s + '"]');
           const rect = button.getBoundingClientRect();

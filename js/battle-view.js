@@ -5448,6 +5448,136 @@ SA.BattleView.create = function createBattleView(api) {
     SA.UI.dialog(SA.Config.text('battle_view_retreat_title_short'), message,
       [{ label: SA.Config.text('battle_view_retreat'), primary: true, onClick: () => { endIntro(); api.retreat(); } }], SA.Config.text('battle_view_continue'));
   }
+  // 只在正常交火接管新指令。弹窗、编辑框和教学仍由原有的焦点导航处理。
+  function commandOpen() {
+    if (!hud.deck || B.intro || B.opening || B.watching || B.done || B.ending || B.p.dead ||
+        B.gunLesson || B.pcLesson || hud.switchLesson || (B.surrender && B.surrender !== 'refused')) return false;
+    if (document.querySelector('#modal')?.hidden === false) return false;
+    return !Array.from(document.querySelectorAll?.('dialog[open],[aria-modal="true"],[role="dialog"],[role="alertdialog"]') || [])
+      .some(el => el.getClientRects().length);
+  }
+
+  // 页签没有新增字稿。炮管、指挥旗、齿轮都在同一张小像素网格上绘制。
+  function commandIcon(index) {
+    const c = h('canvas', { width: 16, height: 16, 'aria-hidden': 'true' });
+    const pen = c.getContext('2d');
+    const rows = [
+      [0,0,0,0x007e,0x07fe,0x7ff0,0x7ff0,0x7fe0,0x3fc0,0x0f00,0x1f80,0x3fc0,0x7ff0],
+      [0,0x3000,0x3f00,0x3ffc,0x3ffc,0x3ff8,0x3ffc,0x3ffc,0x30fc,0x3000,0x3000,0x3000,0x3000,0x3000,0x7800],
+      [0,0x03c0,0x13c8,0x3ffc,0x1ff8,0x1c38,0x781e,0x781e,0x781e,0x1c38,0x1ff8,0x3ffc,0x13c8,0x03c0],
+    ][index];
+    pen.fillStyle = '#ffda8b';
+    rows.forEach((bits, y) => {
+      for (let x = 0; x < 16; x++) if (bits & (0x8000 >> x)) pen.fillRect(x, y, 1, 1);
+    });
+    return c;
+  }
+
+  // 只认在同一卡片内抬起的原触点。滑出、切页、失焦和系统取消都不消费合成 click。
+  function commandButton(props, use, ...art) {
+    const button = h('button', { type: 'button', ...props,
+      onpointerdown(e) {
+        if (e.button !== 0 || !commandOpen()) return;
+        hud.pressed = { button, id: e.pointerId };
+        button.setPointerCapture(e.pointerId);
+      },
+      onpointerup(e) {
+        if (hud.pressed?.button !== button || hud.pressed.id !== e.pointerId) return;
+        hud.pressed = null;
+        if (button.contains(document.elementFromPoint(e.clientX, e.clientY)) && commandOpen()) use();
+      },
+      onlostpointercapture(e) { if (hud.pressed?.id === e.pointerId) hud.pressed = null; },
+      onclick(e) { if (!e.detail && commandOpen()) use(); },
+    }, ...art);
+    return button;
+  }
+
+  function showPage(index) {
+    hud.pressed = null;
+    hud.page = index;
+    hud.pages.forEach((page, i) => {
+      page.hidden = i !== index;
+      hud.tabs[i].setAttribute('aria-pressed', String(i === index));
+    });
+  }
+
+  // 原炮组槽保持独立。另两页只替换中间的可操作卡片，翻页不写驾驶、扳机或瞄点。
+  function commandDeck() {
+    if (hud.simple || hud.touchLesson || B.opening || B.watching || B.p.isAI || B.trial?.arenaShow) return hud.keys;
+    const order = mode => {
+      if (!SA.Battle.setWingMode(mode)) return;
+      updateDeck();
+    };
+    hud.skills = [];
+    if (B.wingman) {
+      hud.skills = ['rush', 'guard', 'rear'].map((mode, i) => commandButton({
+        'data-order': mode, 'aria-keyshortcuts': 'F' + (i + 1),
+        'aria-pressed': String(B.wingman.wingMode === mode),
+      }, () => order(mode), ['»', '◈', '«'][i]));
+      hud.orders = h('div', { class: 'wing-orders', role: 'group', 'aria-label': SA.Config.text('wingman') }, hud.skills);
+    }
+    hud.bank = 0;
+    hud.pilots = hud.weaponSlots.map((id, i) => {
+      const { cell } = hud.slotGuns.get(id);
+      return commandButton({ 'aria-keyshortcuts': 'F' + (1 + i % 4), 'aria-pressed': 'false', hidden: i >= 4 },
+        () => { if (SA.Battle.assignGroup(id)) updateDeck(); },
+        SA.SPR.moduleCanvas(cell.id, 1, cell.mt, cell.look), h('span', { class: 'crew-dots' }));
+    });
+    // 第五组起翻看同类的下一排，数字键仍指向原始炮位。
+    const more = hud.pilots.length > 4 && commandButton({ class: 'deck-next' }, () => {
+      hud.bank = (hud.bank + 1) % Math.ceil(hud.pilots.length / 4);
+      hud.pilots.forEach((button, i) => { button.hidden = Math.floor(i / 4) !== hud.bank; });
+    });
+    hud.pages = [hud.keys, h('div', { class: 'deck-skills' }, hud.orders),
+      h('div', { class: 'deck-crew' }, hud.pilots, more)];
+    hud.tabs = ['guns', 'skills', 'crew'].map((name, i) =>
+      commandButton({ 'data-panel': name }, () => showPage(i), commandIcon(i)));
+    hud.current = h('div', { class: 'deck-current' });
+    hud.deck = h('div', { class: 'dash-deck' }, hud.current,
+      h('div', { class: 'deck-tabs' }, hud.tabs), ...hud.pages);
+    showPage(0);
+    return hud.deck;
+  }
+
+  // 照实显示本组装填和每一门炮的控制来源。指定边框与实际岗位分开，命令在途取自编队记录。
+  function updateDeck() {
+    const p = B.p, sel = p.sel, work = B.convoy?.order;
+    const phase = work && work.phase !== 'done' ? work.phase : '';
+    if (hud.deckPhase !== phase) {
+      hud.deckPhase = phase;
+      hud.deck.dataset.phase = phase;
+    }
+    if (hud.orders) for (const btn of hud.skills) {
+      const active = btn.dataset.order === B.wingman.wingMode;
+      if (btn.disabled !== B.wingman.dead) btn.disabled = !!B.wingman.dead;
+      if (btn.getAttribute('aria-pressed') !== String(active)) btn.setAttribute('aria-pressed', String(active));
+    }
+    if (hud.currentGroup !== sel) {
+      hud.currentGroup = sel;
+      const cell = hud.slotGuns.get(sel)?.cell;
+      hud.current.replaceChildren(...(cell ? [SA.SPR.moduleCanvas(cell.id, 1, cell.mt, cell.look)] : []));
+    }
+    const fill = sel ? Math.round(groupReload(p, sel) * 100) : 0;
+    if (hud.loaded !== fill) {
+      hud.loaded = fill;
+      hud.current.style.setProperty('--loaded', fill + '%');
+    }
+    const control = B.fireMode === 'hold' ? 'hold' : B.autoAim ? 'auto' : 'manual';
+    if (hud.control !== control) { hud.control = control; hud.current.dataset.control = control; }
+    const sig = hud.keySig + '|' + sel + '|' + p.crewPriority + '|' + p.copilots;
+    if (hud.crewSig === sig) return;
+    hud.crewSig = sig;
+    hud.pilots.forEach((button, i) => {
+      const id = hud.weaponSlots[i], pinned = !!p.crewPriority?.includes(id);
+      const guns = p.weapons.filter(w => weaponGroup(w) === id && !w.blocked);
+      button.disabled = !pinned && (sel === id || !p.copilots || !guns.length);
+      button.setAttribute('aria-pressed', String(pinned));
+      button.lastElementChild.replaceChildren(...guns.map(w => h('i', {
+        class: (w.guardMode || '') + (w.autoloaded ? ' loader' : ''),
+      })));
+    });
+  }
+
   function dashboard() {
     const fig = (c, label, cls = '') => h('div', { class: `dash-fig ${cls}` }, c, label ? h('span', {}, label) : null);
     hud.gauge = pxCanvas(); hud.tube = pxCanvas(); hud.hpNum = pxCanvas(); hud.plates = pxCanvas();
@@ -5484,7 +5614,8 @@ SA.BattleView.create = function createBattleView(api) {
     }
     hud.leave = confirmRetreat;
     // 同一组开关同时服务触屏与键盘。再次点亮起的模式就回到手动，序战不接管教学扳机。
-    const fireControls = !hud.simple && !hud.touchLesson && !B.opening && !B.trial && !B.watching && (B.p.groups.length || api.canLayMines(B.p))
+    const deck = commandDeck();
+    const fireControls = !hud.simple && !hud.touchLesson && !B.opening && !B.trial?.arenaShow && !B.watching && !B.p.isAI && (B.p.groups.length || api.canLayMines(B.p))
       ? hud.fireControls = h('div', { class: 'dash-fire-modes' }, ['auto', 'all', 'hold'].map((mode, i) => {
         const label = SA.Config.text('battle_fire_' + mode);
         return h('button', { type: 'button', 'data-mode': mode, 'aria-pressed': 'false',
@@ -5501,10 +5632,10 @@ SA.BattleView.create = function createBattleView(api) {
       return h('div', { class: 'bt-dash px-sk px-sk-iron' },
         h('div', { class: 'bt-rail l' }, car, hud.stick),
         h('div', { class: 'dash-mid' }, hud.note),
-        h('div', { class: 'bt-rail r' }, act, hud.keys, hud.aimHome));
+        h('div', { class: 'bt-rail r' }, act, deck, hud.aimHome));
     }
     return h('div', { class: 'bt-dash px-sk px-sk-iron' }, car,
-      h('div', { class: 'dash-mid' }, hud.note, hud.keys),
+      h('div', { class: 'dash-mid' }, hud.note, deck),
       fireControls, act, driveButtons());
   }
   // 你的车现在的警报（按紧急程度）：亮哪几盏灯 + 纸条上的红字
@@ -5658,7 +5789,7 @@ SA.BattleView.create = function createBattleView(api) {
         hud.foePlate.style.visibility = foe ? '' : 'hidden';
       }
     }
-    if (hud.orders && B.wingman.dead) hud.orders.hidden = true;
+    if (hud.deck && !B.watching) updateDeck();
     // 上方：计时鼓 + 场地
     const left = Math.ceil(api.clockRemaining());
     // 正式交火到最后半分钟才亮分。失去全部进攻手段时提前显示，开发试驾保留原有计时指向。
@@ -5877,6 +6008,7 @@ SA.BattleView.create = function createBattleView(api) {
     hud.switchFireHeld = { pointer: !!B.keys.pointer, space: !!B.keys.space };
     clearInput();
     BA?.stop();
+    if (hud.deck) showPage(0);
     hud.switchIndex = index;
     hud.switchTo = hud.weaponSlots[index];
     const name = M[p.weapons.find(w => (w.group || w.cell.id) === hud.switchTo)?.cell.id]?.name || hud.switchTo;
@@ -5892,6 +6024,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (hud.switchLesson && (id !== hud.switchTo || (!touchUI && !lessonKey))) return;
     if (B.p.sel !== id) SA.WarAudio?.ui('switch');
     B.p.sel = id;
+    if (hud.deck) updateDeck();
     if (hud.switchLesson && id === hud.switchTo) {
       SA.Story?.mark?.('guide:battle.weapon_switch');
       // 切组这一刻收回旧组的扳机，必须松开后重新按下才能向新组传递开火。
@@ -5958,7 +6091,7 @@ SA.BattleView.create = function createBattleView(api) {
     button.addEventListener('click', event => {
       if (event.detail === 0) askToTurn();
     });
-    if (touchUI) hud.commands.append(button);
+    if (touchUI || hud.deck) hud.commands.append(button);
     else hud.stage.append(button);
   }
 
@@ -6045,6 +6178,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (!B) return;
     B.turnRequested = false;
     hud.entryHold = 0;
+    hud.pressed = null;
     hud.driveInputs = null;
     // 切窗可能收不到原来的松键。清除教学拦下的旧扳机，下一次真实按下即可开炮。
     // 教学开始和切组时主动清键仍保留长按保护，转屏只会丢失触点。
@@ -6105,6 +6239,22 @@ SA.BattleView.create = function createBattleView(api) {
       return;
     }
     if (!SA.Input.canStart(event) || document.querySelector('#modal')?.hidden === false) return;
+
+    // 在切炮教学等会消费普通按键的分支之前归还 Tab。只拦截正在交火的裸按键。
+    if (code === 'Tab' || /^F[1-4]$/.test(code)) {
+      if (event.shiftKey || !hud.deck || SA.Input.editing(document.activeElement) || !commandOpen()) return;
+      if (code === 'Tab') {
+        event.preventDefault();
+        if (!repeat) showPage((hud.page + 1) % hud.pages.length);
+      } else if (hud.page) {
+        const i = Number(code[1]) - 1;
+        const button = hud.page === 1 ? hud.skills[i] : hud.pilots[hud.bank * 4 + i];
+        if (!button) return;
+        event.preventDefault();
+        if (!repeat && !button.disabled) button.click();
+      }
+      return;
+    }
 
     // 从入场起记录 R 的物理按压，按住跨过教学起点或系统重复事件都不能放行。
     const rHeld = hud.switchRHeld;
@@ -7756,18 +7906,6 @@ SA.BattleView.create = function createBattleView(api) {
     addTurnControl();
     // 设置始终在屏幕安全区，窄战场两边有留白时也不侵占计时牌。
     if (touchUI) btRoot.append(battleSettings);
-    // 只有本场带了僚机才占用操作区。同一批按钮响应鼠标、键盘和触控，离场随战斗根节点回收。
-    if (B.wingman) {
-      hud.orders = h('div', { class: 'wing-orders', role: 'group', 'aria-label': SA.Config.text('wingman') },
-        ['rush', 'guard', 'rear'].map((mode, i) => h('button', {
-          type: 'button', 'data-order': mode, 'aria-pressed': String(B.wingman.wingMode === mode),
-          onclick: () => {
-            if (!SA.Battle.setWingMode(mode)) return;
-            for (const btn of hud.orders.children) btn.setAttribute('aria-pressed', String(btn.dataset.order === B.wingman.wingMode));
-          },
-        }, ['»', '◈', '«'][i])));
-      (touchUI ? btRoot : hud.stage).append(hud.orders);
-    }
     if (B.opening) btRoot.classList.add('bt-prologue');
     if (hud.simple) { btRoot.classList.add('bt-onboarding'); hud.top.hidden = true; }
     if (!B.opening && !B.trial && !hud.simple && B.e) {

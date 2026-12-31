@@ -4035,18 +4035,93 @@ body[data-screen="arena"] .mobile-arena .ar-mid {
 .fire-control-actions { display: flex; flex: 0 0 auto; gap: 3px; align-items: center; }
 .fire-control-actions .fire-control-btn { min-width: 31px; min-height: 32px; padding: 0 6px; touch-action: manipulation; }
 .fire-control-btn.on { color: #ffe6a2; box-shadow: inset 0 0 0 2px #e1a84b; }
-/* 靠近主车名牌布置三档僚机拨杆，横屏给右上角设置和底部手柄留出空间。 */
-.wing-orders { position: absolute; display: flex; gap: 3px; left: 10px; top: 52px; z-index: 9; pointer-events: auto; }
-.wing-orders[hidden] { display: none; }
-.wing-orders button {
-  width: 38px; height: 34px; padding: 0; border: 2px solid #827153; color: #e7dfca;
-  background: #181d25ec; font: 700 19px/1 Arial, sans-serif; cursor: pointer;
+/* 常驻当前炮位和三枚页签。页面切换不改变仪表台高度，长炮列在同一行滚动。 */
+.dash-deck, .deck-tabs, .deck-skills, .deck-crew, .wing-orders {
+  display: flex; align-items: center; gap: 4px; min-width: 0;
 }
-.wing-orders button[aria-pressed="true"] { background: #e3b155; color: #251b12; border-color: #ffe5a5; }
-.bt.touchui .wing-orders { position: fixed; top: calc(var(--rim-t) + 50px); right: var(--rim-r); left: auto; }
-.bt.touchui .wing-orders button { height: var(--tap); width: var(--tap); }
+.dash-deck { height: 62px; isolation: isolate; }
+.deck-tabs,.wing-orders { flex: none; }
+.dash-deck [hidden], .bt.touchui .dash-deck [hidden] { display: none !important; }
+.dash-deck :is(.deck-skills,.deck-crew,.dash-keys) {
+  flex: 1; display: flex; align-items: center; overflow-x: auto; scrollbar-width: thin;
+  scrollbar-color: #927349 transparent; gap: 5px; padding: 4px;
+}
+.bt:not(.touchui) .dash-deck .dash-key:not(.empty) { flex: 1 0 64px; max-width: 114px; }
+.dash-deck .dash-key.empty { display: none; }
+.deck-current, .dash-deck button:not(.dash-key) {
+  box-sizing: border-box; position: relative; border: 2px solid #78644c; border-radius: 3px;
+  width: 44px; height: 46px; flex: none; display: grid; place-items: center; padding: 0;
+  color: #ffdf9a; background: linear-gradient(#333a43,#181c25);
+  box-shadow: inset 0 2px #ffffff1a,inset 0 -3px #0d1019,0 2px #0f0b09; font: 700 22px/1 Arial,sans-serif;
+}
+.dash-deck button:not(.dash-key) { cursor: pointer; touch-action: manipulation; }
+.dash-deck button:not(.dash-key):disabled { cursor: default; opacity: .54; }
+.dash-deck button:not(.dash-key):is(:hover,:focus-visible):enabled { border-color: #ffe6af; }
+.dash-deck button[aria-pressed=true]:not(.dash-key) {
+  background: linear-gradient(#773f20,#512817); border-color: #ffc46b; box-shadow: inset 0 -4px #a7692e;
+}
+.dash-deck canvas { image-rendering: pixelated; pointer-events: none; }
+.deck-tabs canvas { width: 25px !important; height: 25px !important; }
+.deck-current { width: 55px; height: 50px; background: #101722; border-color: #5d5346; }
+.deck-current canvas,.deck-crew canvas { width: 94% !important; height: 32px !important; object-fit: contain; }
+.deck-current::after, .dash-deck:is([data-phase=waiting],[data-phase=approach],[data-phase=passing],[data-phase=merging]) [data-panel=skills]::after {
+  content: ""; position: absolute; bottom: 1px; left: 0; width: var(--loaded,100%); height: 4px; background: #ffe28b;
+}
+.deck-current[data-control=auto]::after { background: #77dafa; }
+.deck-current[data-control=hold]::after { background: #e94e35; }
+.dash-deck[data-phase=waiting] [data-panel=skills]::after { width: 20%; }
+.dash-deck[data-phase=approach] [data-panel=skills]::after { width: 40%; }
+.dash-deck[data-phase=passing] [data-panel=skills]::after { width: 65%; }
+.dash-deck[data-phase=merging] [data-panel=skills]::after { width: 85%; }
+.dash-deck .deck-crew button { width: 54px; }
+.crew-dots { position: absolute; bottom: 3px; display: flex; gap: 2px; }
+.crew-dots i { width: 5px; height: 5px; background: #716655; }
+.crew-dots i.manual { background: #ffe291; }
+.crew-dots i.copilot { background: #76d5ff; }
+.crew-dots i.mechanical { background: #85e7ac; }
+.crew-dots i.loader { outline: 1px solid #ece5d3; }
+.deck-next::after { content: ""; width: 12px; height: 12px; transform: rotate(45deg); border: solid #efc987; border-width: 3px 3px 0 0; }
+.bt:not(.touchui) .dash-act .bt-turn { position: static; grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.bt:not(.touchui) .dash-mid:has(.dash-deck) { min-width: min(318px,100%); grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(40px,auto) 62px; position: relative; }
+.bt:not(.touchui) .dash-deck { grid-row: 2; }
+/* 窄桌面的英文仪表较宽。先收紧表间距，给三组炮位都留出一整块铭牌。 */
+.bt:not(.touchui) .bt-dash:has(.dash-deck) { container-type: inline-size; gap: 6px; }
+@container (max-width: 1090px) {
+  .bt:not(.touchui) .dash-act .px-btn:lang(en) { font: bold 14px/1.1 Arial,sans-serif; letter-spacing: 0; }
+  .bt:not(.touchui) .bt-dash:has(.dash-deck) :is(.dash-car,.dash-lamps) { gap: 3px; }
+  .bt:not(.touchui) .dash-deck .deck-current { width: 46px; }
+  .bt:not(.touchui) .dash-deck .dash-key:not(.empty) { flex-basis: 62px; }
+}
+.bt:not(.touchui) .dash-mid:has(.dash-deck) .dash-note { margin-left: 150px; min-height: 40px; }
+.bt:not(.touchui) .dash-deck .deck-tabs { position: absolute; top: 2px; left: 0; }
+.bt:not(.touchui) .dash-deck .deck-tabs button { height: 40px; }
+.bt.touchui .dash-deck { position: absolute; left: calc(var(--rim-l) + var(--pad) + 8px); right: calc(var(--rim-r) + var(--pad) + 8px); bottom: var(--rim-b); z-index: 9; }
+.bt.touchui .dash-deck .dash-keys:not([hidden]) {
+  position: static; display: flex; margin: 0; width: auto; max-width: none; padding: 4px; order: 0;
+}
+.bt.touchui .dash-deck :is(.deck-skills,.deck-crew,.dash-keys) { scrollbar-width: none; touch-action: pan-x; }
+@media (orientation: landscape) {
+  .bt.touchui:has(.dash-deck) .bt-canvas-wrap { height: calc(100% - max(40px,60px + var(--rim-b) - 6dvh)); }
+}
 @media (orientation: portrait) {
-  .bt.touchui .wing-orders { position: static; flex: none; order: -2; margin: 0 auto 4px; }
+  .bt.touchui .dash-deck {
+    position: static; flex: none; order: -1; margin: 0 auto; width: min(100%,620px);
+    padding: 0 4px; box-sizing: border-box;
+  }
+}
+@media (orientation: portrait) and (max-width: 540px), (orientation: landscape) and (max-width: 660px) {
+  .bt.touchui .dash-deck { flex-wrap: wrap; height: 116px; justify-content: center; }
+  .bt.touchui .dash-deck :is(.deck-skills,.deck-crew,.dash-keys) { flex: 0 0 100%; box-sizing: border-box; justify-content: safe center; }
+  .bt.touchui:has(.dash-deck) .bt-canvas-wrap { max-height: calc(100% - 175px - var(--pad) - var(--rim-b)); }
+}
+@media (orientation: landscape) and (max-width: 660px) {
+  .bt.touchui:has(.dash-deck) .bt-canvas-wrap { max-height: calc(100% - 112px - var(--rim-b)); }
+}
+@media (orientation: portrait) and (max-width: 464px), (orientation: landscape) and (max-width: 660px) {
+  .bt.touchui .dash-deck { gap: 2px; }
+  .bt.touchui .dash-deck :is(.deck-tabs,.deck-skills,.deck-crew,.wing-orders) { gap: 2px; }
+  .bt.touchui .dash-deck .deck-current { width: 42px; }
+  .bt.touchui .dash-deck button:not(.dash-key) { width: 44px; }
 }
 .bt.touchui .dash-key .gun-control { top: 1px; }
 .bt.touchui .dash-key:has(.gun-control) .t { padding-top: 9px; }
