@@ -50,7 +50,7 @@
     }
     .px-sk-note { border: 10px solid transparent; border-image: var(--sk-note) 5 fill / 10px repeat; image-rendering: pixelated; image-rendering: crisp-edges; }
   </style>
-  <link id="sa-play-style" data-href="css/style.css?v=20261231-5">
+  <link id="sa-play-style" data-href="css/style.css?v=20261231-6">
   <link id="sa-style" rel="preload" as="style" href="css/title.css?v=20261227-19">
   <style id="sa-text-startup-hide">
     #app,#modal,#toast{opacity:0!important;pointer-events:none!important}
@@ -83,10 +83,10 @@
   <div id="modal" hidden></div>
   <div id="toast"></div>
 
-  <link rel="preload" as="script" href="js/release.js?v=20261231-5" data-sa-entry>
-  <link rel="preload" as="script" href="js/orient.js?v=20261231-5" data-sa-entry>
-  <link rel="preload" as="script" href="js/platform.js?v=20261231-5" data-sa-entry>
-  <link rel="preload" as="script" href="js/config.js?v=20261231-5" data-sa-entry data-sa-preload>
+  <link rel="preload" as="script" href="js/release.js?v=20261231-6" data-sa-entry>
+  <link rel="preload" as="script" href="js/orient.js?v=20261231-6" data-sa-entry>
+  <link rel="preload" as="script" href="js/platform.js?v=20261231-6" data-sa-entry>
+  <link rel="preload" as="script" href="js/config.js?v=20261231-6" data-sa-entry data-sa-preload>
   <script src="js/i18n.js" type="application/x-sa-script"></script>
   <script src="js/text-manager.js" type="application/x-sa-script"></script>
   <script src="js/input.js" type="application/x-sa-script"></script>
@@ -147,7 +147,10 @@
   <script src="js/terrain-places.js" type="application/x-sa-script" data-sa-workshop></script>
   <script src="js/terrain-finish.js" type="application/x-sa-script" data-sa-workshop></script>
   <script src="js/terrain-damage-art.js" type="application/x-sa-script" data-sa-workshop></script>
-  <script src="js/war-audio.js" type="application/x-sa-script" data-sa-workshop></script>
+  <script src="js/audio-mix.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/audio-actions.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/audio-lab.js" type="application/x-sa-script" data-sa-play></script>
+  <script src="js/war-audio.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/audio.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/battle-audio.js" type="application/x-sa-script" data-sa-play></script>
   <script src="js/battle-mobs.js" type="application/x-sa-script" data-sa-workshop></script>
@@ -171,7 +174,7 @@
   <script src="js/build-sys.js" type="application/x-sa-script" data-sa-workshop></script>
   <script src="js/build-vis.js" type="application/x-sa-script" data-sa-workshop></script>
   <script src="js/main.js" type="application/x-sa-script"></script>
-  <script id="sa-entry" defer src="js/bootstrap.js?v=20261231-5"></script>
+  <script id="sa-entry" defer src="js/bootstrap.js?v=20261231-6"></script>
   <script>
     // 引导文件自身也可能断流。只补取一次，早到和迟到的两份共用同一启动标记。
     (() => {

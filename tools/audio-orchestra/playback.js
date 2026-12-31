@@ -211,7 +211,7 @@ window.Orchestra = (() => {
         check(scene.fresh, '缺候选派发');
         const host = document.createElement('iframe');
         host.hidden = true;
-        host.src = new URL('tools/audio-orchestra/host.html?audioLab=1', root);
+        host.src = new URL('tools/audio-orchestra/host.html', root);
         await new Promise((ok, fail) => {
           host.onload = ok; host.onerror = fail;
           document.body.append(host);
@@ -225,19 +225,14 @@ window.Orchestra = (() => {
         old = clock(ctx, oldGain, group, bag, true);
         fresh = clock(ctx, newGain, group, bag, false);
         frame.SA = { RELEASE: true, current: 'battle', earlyAudioContext: old.facade };
-        frame.fetch = url => {
-          for (const id of ['sfx', 'music']) if (String(url) === new URL('tools/audio-orchestra/' + id + '.json', root).href)
-            return Promise.resolve({ ok: true, json: () => lib[id] });
-          return get(url);
-        };
+        frame.fetch = get;
         await script(frame, 'audio');
         audio = frame.SA.Audio;
         audio.unlock();
-        frame.SA.RELEASE = false;
         frame.SA.AudioMix = { ...mix, prepare: () => mix.prepare(ctx),
           create: () => mix.create(ctx, { destination: newGain, space: scene.space }) };
         await script(frame, 'audio-lab');
-        lab = frame.SA.AudioLab(audio, () => fresh.facade, () => {});
+        lab = frame.SA.AudioLab(audio, () => fresh.facade, () => {}, null, lib);
         await lab.setup;
         check(lab.mix, '未创建混音图');
         bag.push(() => lab.mix.dispose());

@@ -268,7 +268,8 @@ SA.Audio = (() => {
     }
     return buffer;
   }
-  if (SA.WarAudio?.enabled) Object.assign(BANK, SA.WarAudio.bank);
+  // 七轨只借用动作映射。隔离的旧声对照才可以把本机参考录音挂到旧播放器。
+  if (!SA.AudioLab && SA.WarAudio?.enabled) Object.assign(BANK, SA.WarAudio.bank);
   const file = (name, i) => name.startsWith('cue.') ? `music/cue-${name.slice(4)}.wav`
     : `${BANK[name]?.path || name.replace(/\./g, '-')}-${i}.wav`;
   const base = (() => { try { return new URL('../audio/', document.currentScript.src).href; } catch (e) { return 'audio/'; } })();
@@ -277,7 +278,7 @@ SA.Audio = (() => {
   const OUTPUT_TRIM = 0.9;
   // 默认音效 0.70 × 0.82 = 0.574，配乐 0.34。只在混音时应用，不改玩家滑杆。
   const SFX_BOOST = 0.82;
-  // 这 121 段统一预留了 8 dB 编码余量。原混音还原一次，七轨候选另用清单增益。
+  // 这 121 段统一预留了 8 dB 编码余量。原生媒体还原一次，七轨按清单应用增益。
   const MUSIC_LEVEL = 0.34 * 10 ** (8 / 20);
   const set = { master: 1, music: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
@@ -444,7 +445,7 @@ SA.Audio = (() => {
       for (const [clip, info] of voices) clip.volume = clipVolume(info);
       return;
     }
-    // 候选只保留原序战与压力辅助层，统一总音量和音效滑杆在共用图中各应用一次。
+    // 七轨保留原序战与压力辅助层，总音量和音效滑杆在共用图中各应用一次。
     if (SA.AudioLab) return;
     out.gain.value = set.mute ? 0 : set.master;
     buses.sfx.gain.value = buses.cinema.gain.value = set.sfx * SFX_BOOST;
@@ -458,8 +459,10 @@ SA.Audio = (() => {
       set.master = clampVol(set.master, 1); set.music = clampVol(set.music, 1); set.sfx = clampVol(set.sfx, 0.7); set.ui = clampVol(set.ui, 0.6);
       try { localStorage.setItem(KEY, JSON.stringify(set)); } catch (e) { /* 存不了就只在本次生效 */ }
       apply();
-      if (patch.mute) stopEffects();
-      else if (patch.mute === false) SA.WarAudio?.room?.();
+      if (!SA.AudioLab?.menu) {
+        if (patch.mute) stopEffects();
+        else if (patch.mute === false) SA.WarAudio?.room?.();
+      }
     }
     return { ...set };
   }
@@ -533,7 +536,13 @@ SA.Audio = (() => {
     const mix = musicMix(c), abort = new AbortController(), buffers = [], queue = [];
     let part = 0, offset = start, wanted = false, loading = false, first = true, releaseTimer;
     let level = 1, entry = 1.6, entryDelay = 0;
-    const after = i => onEnded ? i + 1 : (i + 1) % urls.length;
+    // 战役按原选段循环。首轮换算成片号和片内秒数后，预排、暂停和结束回调共用同一接缝。
+    let loopPart = 0, loopOffset = 0;
+    const after = i => !onEnded && i + 1 === urls.length ? loopPart : i + 1;
+    function advance(i) {
+      part = after(i);
+      offset = part === loopPart ? loopOffset : 0;
+    }
     const active = () => wanted && !abort.signal.aborted && !document.hidden && document.hasFocus();
 
     // 一次只取一段。首段就绪即可开场，后续下载或解码完成时重新检查暂停、退场和焦点。
@@ -578,7 +587,8 @@ SA.Audio = (() => {
         if (++part >= urls.length) return dispose();
         return schedule();
       }
-      const node = c.createBufferSource(), from = last ? 0 : offset;
+      if (first) { loopPart = i; loopOffset = offset; }
+      const node = c.createBufferSource(), from = !last ? offset : i === loopPart ? loopOffset : 0;
       node.buffer = buffers[i];
       node.connect(mix.input);
       // 交接点由实际解码帧长决定。结束回调只补排再下一段，不负责触发当前接缝。
@@ -595,8 +605,7 @@ SA.Audio = (() => {
       node.onended = () => {
         node.disconnect();
         queue.shift();
-        part = after(i);
-        offset = 0;
+        advance(i);
         schedule();
       };
       node.start(at, from);
@@ -607,7 +616,7 @@ SA.Audio = (() => {
     function hold() {
       const now = c.currentTime;
       for (const q of queue) {
-        if (now >= q.end) { part = after(q.i); offset = 0; }
+        if (now >= q.end) advance(q.i);
         else if (now >= q.at) { part = q.i; offset = q.from + now - q.at; }
         q.node.onended = null;
         q.node.stop();
@@ -670,7 +679,7 @@ SA.Audio = (() => {
     // 无 Web Audio 的浏览器由原生媒体逐段接力，仍走原有音量、手势解锁与退出清理。
     if (!window.Audio) return null;
     const clip = preload && !preload.then ? preload : new Audio();
-    let part = 0;
+    let part = 0, loopPart = 0;
     const hidden = () => document.hidden || document.hasFocus?.() === false;
     let wanted = false, disposed = false, pending = false, blocked = false, mix, level = 1, envelope = null, queuedFade = null;
     const levelAt = (now) => envelope ? envelope.from + (level - envelope.from) * Math.max(0, Math.min(1, (now - envelope.at) / envelope.seconds)) : level;
@@ -774,21 +783,27 @@ SA.Audio = (() => {
     // 在开始按钮的原生手势里先接好媒体与音频总线，播放请求可等待首段数据。
     mix = trialMix(clip);
     if (mix) mix.music.value = MUSIC_LEVEL * level;
-    clip.onloadedmetadata = () => {
+    function seekStart() {
       if (disposed) return;
       if (start >= clip.duration && part + 1 < parts.length) {
         start -= clip.duration;
         clip.src = parts[++part];
         return;
       }
+      // 首次定位后 start 已是片内秒数，回环直接取这一片，避免再下载被跳过的前几片。
+      loopPart = part;
       clip.onloadedmetadata = null;
       clip.currentTime = Math.min(start, Math.max(0, clip.duration - 0.01));
       volume(); play();
-    };
+    }
+    clip.onloadedmetadata = seekStart;
     clip.onended = () => {
       if (disposed) return;
-      part = (part + 1) % parts.length;
-      if (!part && onEnded) { clip.onended = null; onEnded(); return; }
+      if (++part === parts.length) {
+        if (onEnded) { clip.onended = null; onEnded(); return; }
+        part = loopPart;
+        if (start) clip.onloadedmetadata = seekStart;
+      }
       clip.src = parts[part];
       play();
     };
@@ -1238,6 +1253,7 @@ SA.Audio = (() => {
 
   // 某一条变体就绪即可用本组。和静音、合并、声部已满分开判断，限流时不补播另一个声音。
   function ready(name) {
+    if (!BANK[name]) return false;
     for (let i = 0; i < BANK[name].n; i++) if (buffers.has(`${name}#${i}`)) return true;
     return false;
   }
@@ -1700,14 +1716,13 @@ SA.Audio = (() => {
     startFieldTone(noise, nGain, now, now + dur + 0.02);
   }
   const api = { BANK, file, base, play, subBoom, steamWhistle, alarmBell, railDraft, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, terrainMusic, victoryMix, cinematic, ctx: () => ctx };
-  if (!SA.AudioLab) return api;
+  // 唯一试听台的原声侧和没有 Web Audio 的宿主仍能使用原生媒体能力。
+  if (!SA.AudioLab || !ensure()) return api;
   // 在任何音源起动之前收回旧直达输出，准备失败时也不能漏声或回退到整曲。
-  if (ensure()) {
-    out.disconnect();
-    hearingFilter.disconnect();
-    buses.sfx.disconnect();
-    buses.sfx.connect(out);
-  }
+  out.disconnect();
+  hearingFilter.disconnect();
+  buses.sfx.disconnect();
+  buses.sfx.connect(out);
   let candidateDesk;
   return SA.AudioLab(api, ensure, desk => { candidateDesk = desk; out.connect(desk.input('feedback')); },
     { input: sceneGate, output: hearingFilter });

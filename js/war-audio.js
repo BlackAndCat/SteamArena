@@ -1,11 +1,11 @@
-// 本机战争参考混音。试听台和战斗共用分组、变体数与文件名；没有本地音源时沿用原声。
+// 战斗、车间与试听台共用动作分组。七轨按键从授权清单取样，不读取本机参考库。
 window.SA = window.SA || {};
 SA.WarAudio = (() => {
   const search = window.location?.search || '';
   // 普通入口默认使用已通过的混音。保留原声对照开关，旧版试驾和独立巨炮比稿仍按原方案播放。
   const comparison = /[?&]feel=(?:queen|[12]-(?:base|rules|motion|prev|v\d+))(?:&|$)/.test(search);
-  // 正式版部署不附带本机忽略的 audio/generated/war 参考库，避免静态托管出现 404 请求。
-  const enabled = !SA.RELEASE && !/[?&]warAudio=0(?:&|$)/.test(search) && (!comparison || /[?&]warAudio=1(?:&|$)/.test(search));
+  // 主线始终派发相同的动作。只有单独加载本文件的旧声对照才读取历史试听参数。
+  const enabled = !!SA.AudioLab || (!SA.RELEASE && !/[?&]warAudio=0(?:&|$)/.test(search) && (!comparison || /[?&]warAudio=1(?:&|$)/.test(search)));
   const fire = {}, hit = {}, broken = {}, ram = {}, bank = {};
   const routes = { weapon: fire, hit, break: broken, ram };
   function group(kind, key, ids, vol, limit, n = 1) {
@@ -168,7 +168,7 @@ SA.WarAudio = (() => {
     if (!enabled) return;
     SA.Audio.load(Object.keys(bank).filter(name => name.startsWith('war.ui.')));
     SA.Audio.load(['war.amb.garage', 'war.amb.yard']);
-    document.addEventListener('visibilitychange', room);
+    if (!SA.AudioLab?.menu) document.addEventListener('visibilitychange', room);
     document.addEventListener('click', e => {
       const button = e.target.closest?.('button,[role="button"]');
       if (!button || !e.isTrusted || button.matches(':disabled,[aria-disabled="true"]')) return;

@@ -88,7 +88,8 @@ function registerSounds(game, list, preview = false) {
     let category = name.startsWith('cue.') ? 'cue' : 'sound';
     if (preview) category = 'preview';
     for (let index = 0; index < definition.n; index++) {
-      const relative = game.Audio.file(name, index);
+      // 本机参考表只做磁盘盘点，绝不挂进主线播放器。
+      const relative = preview ? definition.path + '-' + index + '.wav' : game.Audio.file(name, index);
       const source = (preview ? 'js/war-audio.js ' : 'js/audio.js ') + name + '#' + index;
       list.add('audio/' + relative, category, source);
     }
@@ -96,7 +97,7 @@ function registerSounds(game, list, preview = false) {
   return synth;
 }
 
-/** 用没有网络、声卡或播放能力的媒体对象收集真实 URL。加载成功回调仅推进内存中的调度队列。 */
+/** 用无声卡宿主复验原生媒体降级路径。七轨长播另由 rotation.js 按实际时钟及头表逐片核对。 */
 async function probeMusic(context, list, disk) {
   const game = context.SA;
   const audio = game.Audio;
@@ -164,7 +165,7 @@ async function probeMusic(context, list, disk) {
   // 逐条对照曲名、片号、顺序和循环，防止未来开发候选意外混入发行名单。
   const source = 'tools/audio-orchestra/music.json';
   const { tracks: rows, pools } = parse(disk.read(source), source);
-  const core = rows.filter(t => t.group === 'legacy' || t.group === 'lyria4');
+  const core = rows.filter(t => !t.auditionOnly && (t.group === 'legacy' || t.group === 'lyria4'));
   const byId = new Map(core.map(t => [t.id, t]));
   const first = new Map(core.map(t => [t.parts[0].file, t.id]));
   assert.equal(first.size, 23);
@@ -209,19 +210,70 @@ async function probeMusic(context, list, disk) {
     assert(row && active.has(row.category), '探针收到未登记地址 ' + file);
     row.requested = true;
   }
-  return { stages, workshop: workshop.length, tracks: tracks.size, terrain: terrain.size, requested: requested.size };
+  return { stages, workshop: workshop.length, tracks: tracks.size, terrain: terrain.size };
+}
+
+/** 让游戏七轨按实际键预载，逐一核对清单、变体、请求和授权范围。只交给解码桩登记时长。 */
+async function probeSounds(game, list, disk) {
+  const dir = 'tools/audio-orchestra/';
+  const read = name => parse(disk.read(dir + name + '.json'), name);
+  const sfx = read('sfx'), music = read('music'), heads = read('headers');
+  const expected = new Set(), requested = new Set(), warnings = [];
+  for (const [key, spec] of Object.entries(sfx.sounds)) {
+    if (key.startsWith('mod.')) continue;
+    for (const part of spec.variants) {
+      if (part.auditionOnly) continue;
+      const file = part.file;
+      assert(list.rows.get(file)?.category === 'sound' || /^tools\/audio-orchestra\/sfx\/(?!mod-)[A-Za-z0-9-]+-\d+\.wav$/.test(file), file);
+      assert(Math.abs(heads[file].seconds - part.duration) < .001 && Number.isFinite(part.gainDb), file);
+      list.add(file, 'sound', dir + 'sfx.json ' + key);
+      expected.add(file);
+    }
+  }
+  const cues = music.tracks.filter(t => t.bus === 'stinger' && !t.auditionOnly);
+  for (const track of cues) {
+    const file = track.parts[0].file;
+    assert.equal(list.rows.get(file)?.category, 'cue', file);
+    expected.add(file);
+  }
+  const host = {
+    URL, SA: { RELEASE: true, AudioMix: { ...game.AudioMix, prepare() {}, create: () => ({ volume: () => ({}) }) } },
+    document: { currentScript: { src: origin + 'js/audio-lab.js' }, addEventListener() {} },
+    console: { warn: (...args) => warnings.push(args.map(String)) },
+    async fetch(url, options) {
+      assert(url.href.startsWith(origin) && options.redirect === 'error');
+      const file = relativePath(url.href.slice(origin.length));
+      if (file === dir + 'sfx.json' || file === dir + 'music.json')
+        return { ok: true, json: () => file === dir + 'sfx.json' ? sfx : music };
+      assert(expected.has(file) && !requested.has(file), file);
+      requested.add(file);
+      return { ok: true, arrayBuffer: () => ({ duration: heads[file].seconds }) };
+    },
+  };
+  host.window = host;
+  vm.runInNewContext(disk.read('js/audio-lab.js'), host);
+  const audio = host.SA.AudioLab(game.Audio, () => ({ decodeAudioData: data => data }), () => {});
+  await audio.load([...Object.keys(sfx.sounds), ...music.tracks.filter(t => t.bus === 'stinger').map(t => t.id)]);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(requested, expected);
+  for (const file of requested) list.rows.get(file).requested = true;
+  return requested.size;
 }
 
 async function releaseMedia(disk, list) {
   const { entry, files } = sources(disk, list);
   const context = entry.executeContext(files, { url: origin });
-  assert(context.SA.RELEASE && !context.SA.WarAudio.enabled, '审计没有进入正式版');
+  assert(context.SA.RELEASE && context.SA.AudioLab && context.SA.WarAudio.enabled, '发行入口七轨或动作映射缺失');
   const synth = registerSounds(context.SA, list);
   const probe = await probeMusic(context, list, disk);
   const local = entry.execute(files);
-  assert(local.LOCAL_PREVIEW && local.WarAudio.enabled, '本机混音未就绪');
+  assert(local.LOCAL_PREVIEW && local.AudioLab && local.WarAudio.enabled, '本机混音未就绪');
+  for (const game of [local, context.SA])
+    assert(!Object.keys(game.Audio.BANK).some(name => name.startsWith('war.')), '本机参考库进入播放器');
+  const seven = await probeSounds(context.SA, list, disk);
+  const requested = [...list.rows.values()].filter(row => row.requested).length;
   registerSounds(local, list, true);
-  return { synth, ...probe };
+  return { synth, ...probe, seven, requested };
 }
 
 /** 对照开发侧自己的登记表，不把试听目录内的备用方案当成线上素材。 */

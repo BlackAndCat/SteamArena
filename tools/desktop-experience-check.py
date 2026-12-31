@@ -11,11 +11,13 @@ import time
 from http.server import SimpleHTTPRequestHandler
 from urllib.parse import urlsplit
 
-from browser_probe import ROOT, browser, evaluate, preview_server
+from browser_probe import ROOT, audio_assets, browser, evaluate, preview_server
 
 
 class Assets(SimpleHTTPRequestHandler):
     """只提供首页和明确的静态资源，拒绝目录列表、存档和工具写接口。"""
+    audio = audio_assets()
+
     def translate_path(self, path):
         item = (ROOT / urlsplit(path).path.lstrip('/')).resolve()
         if item == ROOT:
@@ -25,7 +27,7 @@ class Assets(SimpleHTTPRequestHandler):
         # 只取随仓短音和备用图，避免工具把长配乐整个带入验收会话。
         if item.parent == ROOT / 'assets' and item.suffix == '.png':
             return str(item)
-        if item.is_relative_to(ROOT / 'audio') and item.suffix in ('.wav', '.ogg'):
+        if item in self.audio:
             return str(item)
         if (item.parent, item.suffix) in ((ROOT / 'js', '.js'), (ROOT / 'config', '.json'), (ROOT / 'css', '.css')):
             return str(item)
@@ -36,7 +38,7 @@ class Assets(SimpleHTTPRequestHandler):
             super().do_GET()
         except ConnectionError:
             # 换页时浏览器可能取消尚未完成的声音预取，脚本与样式传输错误仍要报告。
-            if not self.path.startswith('/audio/'):
+            if not self.path.startswith(('/audio/', '/tools/audio-orchestra/')):
                 raise
 
     def log_message(self, *args):
@@ -338,11 +340,12 @@ def run_case(client, origin, language, width, height, out):
     client.call('Emulation.setDeviceMetricsOverride', {
         'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': False,
     })
-    client.call('Page.navigate', {'url': origin + '/?lang=' + language + '&warAudio=0'})
+    client.call('Page.navigate', {'url': origin + '/?lang=' + language})
     wait(f'location.origin === {json.dumps(origin)} && !!window.SA?.Editor && !!document.querySelector(".title-skip:enabled")', 45)
     if js('[SA.I18n.locale, innerWidth, innerHeight, matchMedia("(pointer:fine)").matches]') != [language, width, height, True]:
         raise AssertionError((name, '语言或桌面输入模式未生效'))
     wait('!!SA.BUILD')
+    wait("!!SA.Audio?.mix && SA.WarAudio.enabled && SA.Audio.ready('war.ui.lever')")
     result['build'] = js('SA.BUILD')
     capture('title')
     point('.title-go')

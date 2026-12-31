@@ -17,6 +17,30 @@ from serve import MODULE_SAVE_LOCK, PreviewServer
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
+def audio_assets(root=ROOT, examples=False):
+    """只授权主线的两张清单和通过头表的短件。示例页可另取示例音，禁止读原曲和本机参考库。"""
+    folder = root / 'tools/audio-orchestra'
+    files = {folder / 'music.json', folder / 'sfx.json'}
+    heads = json.loads((folder / 'headers.json').read_text(encoding='utf-8'))
+    sounds = json.loads((folder / 'sfx.json').read_text(encoding='utf-8'))['sounds']
+    tracks = json.loads((folder / 'music.json').read_text(encoding='utf-8'))['tracks']
+    parts = [p for k, spec in sounds.items() if examples or not k.startswith('mod.') for p in spec['variants']]
+    parts += [p for t in tracks if not t.get('auditionOnly') for p in t['parts']]
+    for part in parts:
+        if part.get('auditionOnly'):
+            continue
+        name = part['file']
+        head = heads[name]
+        item = (root / name).resolve()
+        if (not item.is_relative_to(root) or item.suffix not in ('.wav', '.ogg', '.opus')
+                or 'generated/war/' in name or not head['format'] or head['rate'] <= 0
+                or head['channels'] not in (1, 2) or not 0 < head['seconds'] < 30
+                or item.stat().st_size != head['bytes']):
+            raise ValueError(name)
+        files.add(item)
+    return files
+
+
 def evaluate(cdp, source):
     """等待本次脚本及其异步操作完成，保留浏览器给出的原始报错位置。"""
     reply = cdp.call('Runtime.evaluate', {'expression': source, 'returnByValue': True, 'awaitPromise': True})
@@ -201,10 +225,13 @@ def preview_server(handler, *, wait_for_writes=False):
 def laboratory(root=ROOT):
     """只提供验收所需的两个页面、正式脚本与配置，以及随仓库交付的示例。"""
     root = root.resolve()
+    audio = audio_assets(root, examples=True)
 
     class Assets(SimpleHTTPRequestHandler):
         def translate_path(self, path):
             item = (root / urlsplit(path).path.lstrip('/')).resolve()
+            if item in audio:
+                return str(item)
             if (item.parent, item.suffix) in ((root / 'js', '.js'), (root / 'config', '.json')):
                 return str(item)
             if item.parent == root / 'tools' and item.name in ('turn-box.js', 'turn-compare.js'):

@@ -124,6 +124,7 @@ async function check() {
   assert.equal(summary.probe.stages, 34);
   assert.equal(summary.probe.terrain, 23);
   assert.equal(summary.probe.workshop, 7);
+  assert.equal(summary.probe.seven, 445);
   assert.equal(summary.probe.requested + summary.registeredOnly.count, summary.releaseAudio.count);
   const records = new Map(files.map(item => [item.file, item]));
   assert.equal(records.size, files.length);
@@ -134,12 +135,15 @@ async function check() {
     assert(record.sources.length > 0);
   }
   for (const file of ['audio/boom-3.wav', 'audio/jet-fire-hit-0.wav', 'audio/music/cue-champion.wav',
-    'tools/audio-orchestra/music/lyria4-02-04.ogg', 'tools/audio-orchestra/music/legacy-05-01.ogg', 'assets/crest-lv5.png']) {
+    'tools/audio-orchestra/music/lyria4-02-04.ogg', 'tools/audio-orchestra/music/legacy-05-01.ogg', 'assets/crest-lv5.png',
+    'tools/audio-orchestra/sfx/blast-exit-0.wav', 'tools/audio-orchestra/sfx/workshop-meow-0.wav',
+    'tools/audio-orchestra/sfx/terrain-amb-ice-0.wav']) {
     assert(whitelist.includes(file), file);
   }
-  // 发行白名单精确到实际选用的 Ogg，从不放行整个开发目录。未决档案和源 MP3 严禁进包。
+  // 逐件放行获选的 Ogg 和 WAV，排除原件、未选稿和仅供工坊示例使用的五件。
   const samples = ['audio/music/Brass & Ragtime.mp3', 'audio/music/mechanical-waltz.wav',
-    'tools/audio-orchestra/sfx/blast-exit-0.wav'];
+    ...['ironworks-flight', 'rivetstorm-thunder', 'rivetstorm-breach', 'rivetstorm-lance', 'swarm-piston']
+      .map(key => 'tools/audio-orchestra/sfx/mod-' + key + '-0.wav')];
   for (const file of samples) assert(!whitelist.includes(file) && records.has(file), file);
   const shared = records.get('tools/audio-orchestra/music/legacy-03-01.ogg');
   assert(shared.sources.some(ref => ref.startsWith('js/main.js')));
@@ -147,9 +151,12 @@ async function check() {
   assert.equal(summary.probe.tracks, 23);
   assert.equal(summary.groups.track.count, 121);
   assert.equal(summary.groups.cue.count, 12);
-  assert(whitelist.every(file => !/generated|opening-comic|modding|artifacts|workshop-meow|terrain-amb|\.mp3$/.test(file)));
+  assert(whitelist.every(file => !/generated|opening-comic|modding|artifacts|^audio\/(workshop-meow|terrain-amb)|\.mp3$/.test(file)));
+  const routed = whitelist.filter(file => file.startsWith('tools/audio-orchestra/sfx/'));
+  assert.equal(routed.length, 214);
+  for (const file of routed) assert(records.get(file).sources.some(ref => ref.startsWith('tools/audio-orchestra/sfx.json ')), file);
   assert(whitelist.every(file => !file.startsWith('tools/') ||
-    /^tools\/audio-orchestra\/music\/(legacy|lyria4)-\d\d-\d\d\.ogg$/.test(file)));
+    /^tools\/audio-orchestra\/(music\/(legacy|lyria4)-\d\d-\d\d\.ogg|sfx\/(?!mod-)[A-Za-z0-9-]+-\d+\.wav)$/.test(file)));
   assert(!whitelist.some(file => file.endsWith('.wave')));
   for (const id of ['aurora', 'swarm']) {
     assert.equal(records.get('modding/examples/' + id + '/textures/bloom.png').category, 'examples');
@@ -168,7 +175,28 @@ async function check() {
   assert.deepEqual(clean.whitelist, whitelist);
   assert.equal(clean.summary.localOnly.count, 0);
   await sourceCases(snapshot, clean);
-  const missing = [...samples, 'audio/boom-3.wav', 'tools/audio-orchestra/music/lyria4-02-04.ogg', 'assets/crest-lv5.png',
+  // 复用仅示例持有的实物，模拟给已选键追加变体、新建键和短曲。主动预载所有键仍须只取获选音。
+  const staged = await audit({
+    ...snapshot,
+    read(file) {
+      const raw = snapshot.read(file);
+      if (!/^tools\/audio-orchestra\/(sfx|music)\.json$/.test(file)) return raw;
+      const data = JSON.parse(raw);
+      const part = { file: samples[2], duration: 1, gainDb: 0, auditionOnly: true };
+      if (data.sounds) {
+        data.sounds['cannon.fire'].variants.unshift(part);
+        data.sounds['probe.pending'] = { bus: 'focus', variants: [part] };
+      } else {
+        data.tracks.push({ id: 'cue.pending', bus: 'stinger', gainDb: 0, auditionOnly: true, parts: [part] });
+      }
+      return JSON.stringify(data);
+    },
+  });
+  assert.deepEqual(staged.issues, []);
+  assert.deepEqual(staged.whitelist, whitelist);
+  assert.deepEqual(staged.summary.probe, clean.summary.probe);
+  const missing = [...samples, 'audio/boom-3.wav', 'tools/audio-orchestra/sfx/blast-exit-0.wav',
+    'tools/audio-orchestra/music/lyria4-02-04.ogg', 'assets/crest-lv5.png',
     'modding/examples/aurora/textures/bloom.png', 'tools/audio-orchestra/music/legacy-13-09.ogg', 'tools/audio-compare/cannon-a.wav'];
   const broken = await audit({
     ...snapshot,

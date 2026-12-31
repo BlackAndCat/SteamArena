@@ -35,8 +35,9 @@ assert(initial.every(e => new URL(e.href).searchParams.has('v')));
 const gateway = html.match(/<script id="sa-entry" defer src="([^"]+)"><\/script>\s*<script>([\s\S]*?)<\/script>/);
 assert.match(gateway[1], /^js\/bootstrap\.js\?v=.+/);
 assert(scripts.indexOf('js/battle-view.js') < scripts.indexOf('js/battle.js'));
-assert(scripts.indexOf('js/war-audio.js') < scripts.indexOf('js/audio.js'));
-assert(scripts.indexOf('js/audio.js') < scripts.indexOf('js/battle-audio.js'));
+const sound = ['audio-mix', 'audio-actions', 'audio-lab', 'war-audio', 'audio', 'battle-audio'].map(name => 'js/' + name + '.js');
+assert.deepStrictEqual(scripts.slice(scripts.indexOf(sound[0]), scripts.indexOf(sound.at(-1)) + 1), sound);
+for (const file of sound) assert(entries[scripts.indexOf(file)].hasAttribute('data-sa-play'), file);
 
 // 入口早到和晚到都需初始化；不派发伪造 DOM 事件影响其他模块。
 function checkMain(readyState) {
@@ -239,9 +240,11 @@ async function check({ release = false, query = '', stored = null, english, fail
         assert(!downloaded.includes('js/editor.js') && !downloaded.includes('js/battle-view.js'));
       }
       if (first && release && file === 'js/battle.js') {
-        for (const name of ['editor', 'medals', 'rules-text', 'crest-px', 'legs', 'terrain', 'terrain-art', 'terrain-scenes', 'stage-scenes', 'story-dev', 'war-audio']) {
+        for (const name of ['editor', 'medals', 'rules-text', 'crest-px', 'legs', 'terrain', 'terrain-art', 'terrain-scenes', 'stage-scenes', 'story-dev']) {
           assert(!downloaded.includes('js/' + name + '.js'), '首访序战不应与车间、腿式画法及分段地形争用下载带宽');
         }
+        // 序战已使用七轨与动作映射。不能等车间加载完再补首炮或退回本机参考库。
+        assert.deepStrictEqual(executed.filter(name => sound.includes(name)), sound);
         // 序战的手势提示和散布讲解仍会查教学配置，必须随战斗脚本一起到达。
         assert(executed.includes('js/tutorial.js'));
       }
@@ -267,8 +270,7 @@ async function check({ release = false, query = '', stored = null, english, fail
   assert.strictEqual(executed.length, 0);
   assert(downloaded.includes('js/main.js'));
   assert.strictEqual(downloaded.includes('js/battle.js'), !!direct);
-  assert.strictEqual(downloaded.includes('js/war-audio.js'), !!direct);
-  assert.strictEqual(downloaded.includes('js/audio.js'), !!direct);
+  for (const file of sound) assert.strictEqual(downloaded.includes(file), !!direct, file);
   if (holdNotice) {
     // 公告保持在途，不能挡住正式读档和游戏初始化。测试设置时限，防止悬空 Promise 让 Node 提前退出。
     const limit = setTimeout(() => { throw Error('游戏仍在等待公告'); }, 3000);

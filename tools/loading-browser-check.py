@@ -110,7 +110,7 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                 try:
                     super().do_GET()
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                    if not relative.startswith('/audio/'):
+                    if not relative.startswith(('/audio/', '/tools/audio-orchestra/')):
                         raise
                 return
             self.send_response(200)
@@ -158,6 +158,14 @@ SA.BattleView.create=api=>(loadingProbe.view=create(api)); }
                         break
                     time.sleep(.05)
                 assert evaluate("SA.current==='battle' && !SA.Editor && !SA.LEGLAB && !SA.Terrain && !!SA.gameReady"), requests
+                # 车间脚本还被扣住时，发行序战应当已经获得七轨与授权动作表，且无需读取本机参考库。
+                for _ in range(100):
+                    if evaluate("!!SA.Audio?.mix && SA.Audio.ready('trial.queen.blast')"):
+                        break
+                    time.sleep(.05)
+                assert evaluate("!!SA.Audio.mix && SA.WarAudio.enabled && SA.Audio.ready('trial.queen.blast') && !SA.Editor")
+                assert requests.count('/js/audio-peak.js') == 1, requests
+                assert all('/audio/generated/war/' not in path and not path.endswith('.mp3') for path in requests)
                 evaluate("loadingProbe.view.teardown(); loadingProbe.view.finishOpening()")
                 evaluate("const page=document.querySelector('button.opening-comic');page.click();"
                          "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")

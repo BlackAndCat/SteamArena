@@ -5,9 +5,9 @@
   const limits = SA.Mods.limits;
   const decode = bytes => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   let audioContext, labReady;
-  // 只在用户解锁声音后接入开发候选。脚本位置固定，不接受包内或查询参数提供的路径。
+  // 只在用户解锁声音后接入主线七轨。脚本位置固定，不接受包内或查询参数提供的路径。
   async function prepareLab(context) {
-    if (SA.RELEASE || window.SA_STEAM || search.get('audioLab') !== '1' || context !== audioContext ||
+    if (SA.RELEASE || window.SA_STEAM || context !== audioContext ||
         !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) return;
     if (!labReady) labReady = (async () => {
       for (const name of ['audio-mix', 'audio-actions', 'audio-lab', 'audio']) {

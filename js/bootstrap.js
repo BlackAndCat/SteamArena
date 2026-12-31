@@ -116,7 +116,9 @@
         }
       }
     }
-    const totalScripts = entries.length;
+    // 七轨的三个内部依赖和 audio.js 合算一个模块。仍按清单顺序预取和重试，保留原进度读数。
+    const audioParts = new Set(entries.filter(entry => /^js\/audio-(mix|actions|lab)\.js$/.test(entry.getAttribute('src'))));
+    const totalScripts = entries.length - audioParts.size;
 
     // 标题皮肤从 HTML 开始下载。能提前显示菜单时，完整样式和剩余模块在标题挂好后才下载。
     // 文字编辑及直达战斗仍需在初始化前取得完整样式。
@@ -240,7 +242,7 @@
               // 补取已开始时，迟到的原预取不再重置同批其余断流文件的计时。
               if (!requests.delete(entry)) return;
               batch.last = now();
-              if (!initial.includes(entry)) {
+              if (!initial.includes(entry) && !audioParts.has(entry)) {
                 received.add(entry);
                 if (loadedCount) advance();
               }
@@ -256,14 +258,6 @@
     async function run(group) {
       for (const entry of group) {
         const src = entry.getAttribute('src') || entry.getAttribute('href');
-        // 只在显式的开发候选中加载音效库的内部依赖。清单顺序、预取和进度数字沿用原入口。
-        if (!starting && !SA.RELEASE && src === 'js/audio.js' && url.searchParams.get('audioLab') === '1') {
-          for (const name of ['audio-mix', 'audio-actions', 'audio-lab']) {
-            const dependency = document.createElement('script');
-            dependency.src = 'js/' + name + '.js';
-            if (!await withDeadline(execute(dependency), dependency.src)) throw Error(dependency.src);
-          }
-        }
         const pending = requests.get(entry);
         const available = !pending || await withDeadline(pending.ready, src, pending.batch).catch(() => {
           requests.delete(entry);
@@ -276,7 +270,7 @@
           if (!await withDeadline(execute(entry, `_r=${Date.now()}`), src))
             throw new Error('脚本加载失败：' + src);
         }
-        if (starting) continue;
+        if (starting || audioParts.has(entry)) continue;
         received.add(entry);
         loadedCount++;
         advance();

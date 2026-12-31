@@ -116,7 +116,7 @@ def pack(folder, music, sfx, added):
 
 
 def build(args):
-    """只接入开发清单。新稿不得自动扩大原版播放器的发行白名单，也不改动作分派或玩家文字。"""
+    """新稿只在统一试听台开放。获选后才解除对应素材的试听限制，复验实际动作和发行白名单。"""
     music, sfx = read(HOME/'music.json'), read(HOME/'sfx.json')
     added = {}
     with tempfile.TemporaryDirectory(dir=HOME) as tmp:
@@ -130,6 +130,7 @@ def build(args):
             check(len(set(args.scenes)) == len(args.scenes) >= 2 and
                   all(k in music['pools'] for k in args.scenes), '至少指定两个不同的已有曲池')
             track = music_track(args.source, args.slug, folder, args.loop, args.preview)
+            track['auditionOnly'] = True
             print(name, '全曲补偿 dB', track['gainDb'], 'LUFS', track['lufs'], 'dBTP', track['dbtp'])
             music['tracks'].append(track)
             for scene in args.scenes:
@@ -145,6 +146,7 @@ def build(args):
             check(spec['bus'] == bus and (not re.match(r'^(war\.)?ui\.', key) or bus == 'ui'), '动作总线不符')
             dest = folder/(key.replace('.', '-') + '-' + str(len(spec['variants'])) + '.wav')
             variant = effect(args.source, bus, dest)
+            variant['auditionOnly'] = True
             spec['variants'].append(variant)
             added[variant['file']] = dest
         pack(folder, music, sfx, added)

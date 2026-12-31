@@ -32,7 +32,7 @@ def laboratory(overlay, out, method):
             if not file.startswith(prefix):
                 return str(out/'.missing')
             file = file[len(prefix):]
-            if file in headers or file in ('js/audio.js', 'js/audio-lab.js', 'js/audio-mix.js', DIR[:-1]+'.html') or (
+            if file in headers or file in ('js/audio.js', 'js/audio-lab.js', 'js/audio-mix.js', 'js/audio-peak.js', DIR[:-1]+'.html') or (
                     file.startswith(DIR) and file.endswith(('.js', '.json', '.css', '.html'))):
                 return str(resolve(file, overlay))
             return str(out/'.missing')
@@ -178,7 +178,7 @@ def route(cdp, out):
         if not score:
             # W1 在 42 毫秒后真的切断源。厅堂返回最多再延续 1.03 秒，另留双限幅器延迟。
             times = m['header']['loops']
-            # 循环启动时先预排 24 秒兜底。换场会覆盖它，Web Audio 以最后一次 stop 为准。
+            # 持续声只能由真实切场收束，不能在游玩时预排试听时限。
             check(len(times) >= 2 and abs(times[0]-start) < .01 and
                   all(0 < t-times[0] < 30 for t in times[1:]) and
                   abs(times[-1]-times[0]-(end-start)-.042) < .001, [name, times])
@@ -607,6 +607,18 @@ def smoke(cdp, out):
     print(render(cdp, 'songs[0]'))
     print(render(cdp, 'scenes[3]', 1, True))
     print(render(cdp, 'scenes[0]', 0, True))
+    # 在本次离线浏览器中模拟局域网无工作线程及模块拒载。仍用同一张实战卡和七轨图验输出。
+    for mode in ('missing', 'denied'):
+        evaluate(cdp, """Object.defineProperty(OfflineAudioContext.prototype, 'audioWorklet', {
+            configurable: true, value: %s
+        }); true""" % ('undefined' if mode == 'missing' else
+                       "{addModule: () => Promise.reject(new Error('denied'))}"))
+        try:
+            result = render(cdp, 'scenes[0]', 1, True)
+            check(-60 < result['lufs'] and result['dbtp'] <= -1 and not result['clips'], result)
+            print(mode, result['lufs'], result['dbtp'], result['clips'])
+        finally:
+            evaluate(cdp, 'delete OfflineAudioContext.prototype.audioWorklet')
 
 
 if __name__ == '__main__':

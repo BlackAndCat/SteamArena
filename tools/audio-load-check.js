@@ -13,7 +13,7 @@ function host(native = false, starting = false, beforeAudio) {
   const param = () => ({ setTargetAtTime() {}, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
   const node = () => ({ connect(to) { return to; }, disconnect() {}, gain: param(), frequency: param(), Q: {} });
   const test = {
-    SA: { RELEASE: true }, performance: { now: () => now }, addEventListener() {},
+    SA: { RELEASE: true }, performance: { now: () => now }, addEventListener() {}, removeEventListener() {},
     setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn),
     AbortController,
     fetch(url, { signal }) {
@@ -345,6 +345,74 @@ test('序战复用首片，分镜按全曲秒数定位，车间末片失焦后�
   assert.equal(next, 1);
   assert.equal(nodes.length, 12);
   assert(!network.length);
+});
+
+// 战役会指定 0.8、3.7 或 41 秒的演奏起点。只用已验头的片长跨越两次曲尾，
+// 对照首轮的分片和片内位置，含已预排但还没收到结束通知时的暂停。
+test('战役分片回环保留原定起点，回环处暂停续播不回到片头', async () => {
+  const heads = require('./audio-orchestra/headers.json');
+  for (const [name, start] of [['Salvo at Docks', .8], ['Brass Alley', 3.7], ['Clockwork Tea', 41]]) {
+    const nodes = [];
+    const { audio, network } = host(false, false, page => {
+      page.document = { hasFocus: () => true, addEventListener() {}, removeEventListener() {} };
+      page.AudioContext = class extends page.AudioContext {
+        async decodeAudioData(url) { return { url, duration: heads[url].seconds }; }
+        createBufferSource() {
+          return { ...super.createBufferSource(), start(at, offset) { Object.assign(this, { at, offset }); nodes.push(this); }, stop() {} };
+        }
+      };
+    });
+    const song = audio.campaignMusic(name, start), ctx = audio.ctx();
+    song.resume();
+    let loops = 0;
+    for (let i = 0; i < 15 && loops < 2; i++) {
+      while (network.length) { network.shift().done(); await tick(); }
+      const now = nodes[i], next = nodes[i + 1];
+      ctx.currentTime = now.at + now.buffer.duration - now.offset;
+      assert.equal(next.at, ctx.currentTime);
+      if (next.buffer.url <= now.buffer.url) {
+        assert.equal(next.buffer.url, nodes[0].buffer.url, name);
+        assert.equal(next.offset, nodes[0].offset, name);
+        if (++loops === 2) {
+          ctx.currentTime += .125;
+          song.pause(); song.resume();
+          assert.equal(nodes[i + 2].buffer, next.buffer);
+          assert(Math.abs(nodes[i + 2].offset - next.offset - .125) < 1e-6);
+          break;
+        }
+      }
+      now.onended();
+    }
+    assert.equal(loops, 2);
+    song.dispose();
+  }
+});
+
+test('原生媒体在分片回环后重新定位到战役起点', async () => {
+  const heads = require('./audio-orchestra/headers.json');
+  let clip;
+  const { audio } = host(true, false, page => {
+    page.document = { hasFocus: () => true, addEventListener() {}, removeEventListener() {} };
+    page.Audio = class {
+      constructor() { clip = this; this.paused = true; }
+      set src(url) { this.url = url; this.duration = heads[url].seconds; this.currentTime = 0; this.paused = true; }
+      play() { this.paused = false; }
+      pause() { this.paused = true; }
+      removeAttribute() {}
+      load() {}
+    };
+  });
+  const song = audio.campaignMusic('Clockwork Tea', 41);
+  song.resume(); await tick();
+  const offset = 41 - clip.duration;
+  clip.onloadedmetadata(); clip.onloadedmetadata(); await tick();
+  for (let i = 0; i <= 8; i++) {
+    assert(clip.url.endsWith('/legacy-03-0' + (i % 4 + 2) + '.ogg'), clip.url);
+    assert.equal(clip.currentTime, i % 4 ? 0 : offset);
+    assert(!clip.paused);
+    clip.onended(); clip.onloadedmetadata?.(); await tick();
+  }
+  song.dispose();
 });
 
 test('仅支持原生媒体时场地曲池按段循环，失焦和静音仍生效', async () => {

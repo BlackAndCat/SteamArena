@@ -31,7 +31,7 @@ function run(terrain, main, wing, seed, base) {
   SA.nav = SA.go = SA.UI.topbar = idle;
   SA.dev.unlockAll();
   SA.RELEASE = false;
-  context.location.search = base ? '?audioLab=1' : '?warAudio=0';
+  context.location.search = base ? '' : '?warAudio=0';
   context.URLSearchParams = URLSearchParams;
   context.performance = { now: () => frame * 1000 / 60 };
   context.setInterval = () => 1;

@@ -313,7 +313,7 @@
     const sounds = new Map();
     const voices = new Set();
     let context = audioContext;
-    // 仅共享候选混音器的名额与输出。显式提供的其它隔离目标仍沿用原行为。
+    // 仅共享七轨混音器的名额与输出。显式提供的其它隔离目标仍沿用原行为。
     const lab = root.SA?.AudioLab, mix = lab?.mixerFor?.(destination);
     const routes = mix && lab.examples.get(files);
     const ports = new Map();
@@ -465,7 +465,6 @@
       playing++;
       try {
         source.start();
-        if (mix) source.stop(context.currentTime + 29);
         if (mix && item.bus === 'focus') mix.trigger('focus');
       } catch (error) {
         release();

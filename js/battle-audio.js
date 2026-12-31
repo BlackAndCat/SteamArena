@@ -46,7 +46,7 @@ SA.BattleAudio = (() => {
   // 旧分组继续决定弹种、命中档位和缺音时的回退。新录音也供战报实物试射使用。
   const JET = { flamer: 'jet.fire', steamjet: 'jet.steam' };
   function prepareWar(vehicle, enemy) {
-    const war = !SA.RELEASE && SA.WarAudio?.enabled && SA.WarAudio;
+    const war = SA.WarAudio?.enabled && SA.WarAudio;
     if (!SA.Audio) return;
     const names = new Set();
     for (const v of [vehicle, enemy]) if (v) SA.V.each(v, cell => {
@@ -514,7 +514,7 @@ SA.BattleAudio = (() => {
     st.musicAt = music && cues && entryUntil > audioTime() ? entryUntil : 0;
     entryUntil = 0;
     function startMusic() {
-      if (!cinema && !SA.AudioLab) {
+      if (!cinema && !SA.AudioLab?.battle) {
         music?.setLevel?.(0, 0);
         music?.setLevel?.(1, 1.6);
       }
@@ -565,7 +565,7 @@ SA.BattleAudio = (() => {
     let crowdDip = 0;
     const muted = () => !SA.Audio;
     const pan = (x) => { const c = B() && B().cam; if (!c || !Number.isFinite(x) || !Number.isFinite(c.x) || !Number.isFinite(c.w)) return 0.5; return Math.max(0, Math.min(1, (x - c.x) / Math.max(1, c.w))); };
-    const actions = SA.AudioLab && SA.AudioActions(b, pan);
+    const actions = SA.AudioLab?.battle && SA.AudioActions(b, pan);
     function snd(name, x, vol = 1, gap = 0, pitch, lp, v, tailOf) {
       if (muted()) return;
       if (gap) { const now = performance.now() / 1000; if (now - (st.sndT[name] ?? -Infinity) < gap) return; st.sndT[name] = now; }
@@ -745,7 +745,7 @@ SA.BattleAudio = (() => {
           if (splitQueen && (shotName || SA.Audio.ready('trial.queen.blast'))) {
             // 只在序战沿用定版电影总线的增益。开火轨包含完整耳鸣，车毁等实际终结通知。
             const blast = shotName || 'trial.queen.blast';
-            const vol = SA.Audio.BANK['trial.queen.blast'].vol / SA.Audio.BANK[blast].vol;
+            const vol = actions ? 1 : SA.Audio.BANK['trial.queen.blast'].vol / SA.Audio.BANK[blast].vol;
             st.queen = { start: SA.Audio.ctx().currentTime, blast, vol };
             SA.Audio.play(blast, { priority: 3, vol });
             duck(0.96);
@@ -932,7 +932,7 @@ SA.BattleAudio = (() => {
           break;
         }
         case 'impact':
-          if (d.mobHit) break; // 候选的炮弹撞甲由真实接触通知单独处理，兵身材质只取一次。
+          if (d.mobHit) break; // 七轨的炮弹撞甲由真实接触通知单独处理，兵身材质只取一次。
           if (actions && !d.car && JET[d.w]) break;
           if (d.debris === 'bedrock') snd('trial.steel.glance', d.x, 0.58, 0.06, 1.14);
           else impact(d);
@@ -1409,7 +1409,7 @@ SA.BattleAudio = (() => {
       for (const s of cars) {
         const key = s === b.p ? 'p' : b.gauntlet ? s.unitId : 'e';
         st.dist[key] ??= 0;
-        // 候选四足的触地在上方逐脚观察，不进入会清零里程的履带分支，也不重复旧里程节拍。
+        // 七轨的四足触地在上方逐脚观察，不进入会清零里程的履带分支，也不重复旧里程节拍。
         if (actions && s?.chassisId === 'quad') continue;
         if (yard) {
           if (pistons) pistons[key] ??= pistonState();

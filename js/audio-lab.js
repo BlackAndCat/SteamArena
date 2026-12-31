@@ -1,13 +1,24 @@
-// 仅由非发行的显式试听入口加载。保留正式引擎的设置、手势解锁和序战分镜，所有候选声在同一输出合流。
+// 主线与唯一试听台共用七轨。保留原有设置、手势解锁和序战分镜，所有声音在同一输出合流。
 (() => {
   'use strict';
-  if (SA.RELEASE || new URL(location.href).searchParams.get('audioLab') !== '1') return;
   const root = new URL('../', document.currentScript.src);
   const { prepare, create, limits, spaceFor, linear } = SA.AudioMix;
+  // 清单和预排片在断流时补取一次。短音由队列按需重试，超时沿用原有两分钟上限。
+  async function readFile(url, type, signal, retry) {
+    const limit = globalThis.AbortSignal?.timeout?.(120000);
+    const cancel = signal && limit && AbortSignal.any ? AbortSignal.any([signal, limit]) : signal || limit;
+    try {
+      const response = await fetch(url, { redirect: 'error', signal: cancel });
+      if (!response.ok) throw Error(url.pathname);
+      return await response[type]();
+    } catch (error) {
+      if (!retry || signal?.aborted) throw error;
+      return readFile(url, type, signal, false);
+    }
+  }
   const manifest = async name => {
-    const result = await fetch(new URL('tools/audio-orchestra/' + name + '.json', root), { redirect: 'error' });
-    if (!result.ok) throw Error(name);
-    const data = await result.json();
+    const url = new URL('tools/audio-orchestra/' + name + '.json', root);
+    const data = await readFile(url, 'json', null, true);
     if (data.version !== 1) throw Error(name);
     return data;
   };
@@ -18,28 +29,45 @@
         part.file.split('/').includes('..')) throw Error('音频片段越界');
     return new URL(part.file, root);
   }
+  // 旧版 Web Audio 没有 cancelAndHoldAtTime，取消未来包络后在同一采样时刻保留当前音量。
+  function hold(param, time) {
+    if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(time);
+    else {
+      const current = param.value;
+      param.cancelScheduledValues(time);
+      param.setValueAtTime(current, time);
+    }
+  }
 
-  SA.AudioLab = function (old, ensure, connect, field) {
+  SA.AudioLab = function (old, ensure, connect, field, library) {
     const ctx = ensure();
     const tracks = new Map(), sounds = new Map(), cache = new Map(), variants = new Map();
     const loops = new Map(), voices = new Set(), songs = new Set(), history = new Map(), last = new Map();
-    let serial = 0, previous;
+    let serial = 0, previous, away = false;
+    const silent = () => away || document.hidden || old.settings().mute;
     let desk, pools = {}, starts = {}, overrides = {}, space = 'open', ticket = 0, page, lastFocus = -Infinity;
-    const warn = error => console.warn('声音候选', error);
+    const warn = error => console.warn('七轨混音', error);
+    // 只有统一试听台直接传入在审样本。游戏使用同一清单的获选部分，追加变体不会混进正常轮换。
+    const read = name => library ? Promise.resolve(library[name]) : manifest(name);
     const setup = Promise.all([
       Promise.resolve().then(() => prepare(ctx)).then(() => {
         desk = create(ctx, { space, field });
         connect(desk);
         apply();
       }),
-      manifest('sfx').then(data => {
-        for (const [key, spec] of Object.entries(data.sounds)) if (limits[spec.bus]) sounds.set(key, spec);
+      read('sfx').then(data => {
+        for (const [key, spec] of Object.entries(data.sounds)) {
+          if (!limits[spec.bus] || (!library && !window.ModLab && key.startsWith('mod.'))) continue;
+          const variants = library ? spec.variants : spec.variants.filter(p => !p.auditionOnly);
+          if (variants.length) sounds.set(key, { bus: spec.bus, variants });
+        }
       }).catch(warn),
-      !window.ModLab && manifest('music').then(data => {
+      !window.ModLab && read('music').then(data => {
         pools = data.pools;
         starts = data.startSeconds || {};
         overrides = data.overrides || {};
         for (const row of data.tracks) {
+          if (!library && row.auditionOnly) continue;
           tracks.set(row.id, row);
           if (row.bus === 'stinger') sounds.set(row.id, { bus: 'stinger', variants: [{ ...row.parts[0], gainDb: row.gainDb }] });
         }
@@ -47,10 +75,10 @@
     ]).catch(warn);
 
     // 音效变体共用短片缓存。长曲每段只活到本次播放结束，不进缓存、不拼成长缓冲。
-    async function decode(part) {
-      const response = await fetch(asset(part), { redirect: 'error' });
-      if (!response.ok) throw Error(part.file);
-      const buf = await ctx.decodeAudioData(await response.arrayBuffer());
+    async function decode(part, signal) {
+      const data = await readFile(asset(part), 'arrayBuffer', signal, !!signal);
+      signal?.throwIfAborted?.();
+      const buf = await ctx.decodeAudioData(data);
       if (buf.duration >= 30 || Math.abs(buf.duration - part.duration) > .08) throw Error(part.file);
       return buf;
     }
@@ -64,12 +92,15 @@
           cache.set(part.file, buffer);
           done(buffer);
         }).catch(error => {
-          warn(error); cache.delete(part.file); done(null);
+          // 持续声在战斗中逐帧续报。失败后按音频时钟冷却两秒，避免重复请求挤占其他短片。
+          warn(error); cache.set(part.file, { retryAt: ctx.currentTime + 2 }); done(null);
         }).finally(() => { loading--; pump(); });
       }
     }
     function get(part) {
-      if (!cache.has(part.file)) {
+      const item = cache.get(part.file);
+      if (item?.retryAt > ctx.currentTime) return null;
+      if (!item || item.retryAt) {
         cache.set(part.file, new Promise(done => queue.push({ part, done })));
         pump();
       }
@@ -89,7 +120,7 @@
       const set = old.settings();
       for (const bus of Object.keys(limits)) {
         const key = bus === 'ui' ? 'ui' : bus === 'music' || bus === 'stinger' ? 'music' : 'sfx';
-        desk.volume(bus).value = set.mute || document.hidden ? 0 : set.master * set[key];
+        desk.volume(bus).value = set.mute || document.hidden || away ? 0 : set.master * set[key];
       }
     }
     // 停止、自然结束、抢占与换页共用一种释放路径，旧回调不能误删重开的同名循环。
@@ -134,11 +165,11 @@
       v.free.update(importance(o));
       if (o.vol != null) v.g.gain.setTargetAtTime(v.base * o.vol, t, .04);
       if (o.rate != null) v.src.playbackRate.setTargetAtTime(Math.max(.3, Math.min(3, o.rate)), t, .06);
-      if (o.x != null) v.pan.pan.setTargetAtTime((o.x - .5) * 1.6, t, .04);
+      if (o.x != null && v.pan) v.pan.pan.setTargetAtTime((o.x - .5) * 1.6, t, .04);
       if (o.lp) v.lp.frequency.setTargetAtTime(o.lp, t, .06);
     }
     function play(name, o = {}, key) {
-      if (!desk || document.hidden || ctx.state !== 'running' || old.settings().mute) return null;
+      if (!desk || ctx.state !== 'running' || silent()) return null;
       const spec = sounds.get(name);
       if (!spec) return null;
       const { bus, variants: list } = spec;
@@ -179,7 +210,7 @@
         v.lp.Q.value = .5;
         node = node.connect(v.lp); v.nodes.push(node);
       }
-      if (src.loop || Number.isFinite(o.x)) {
+      if ((src.loop || Number.isFinite(o.x)) && ctx.createStereoPanner) {
         v.pan = ctx.createStereoPanner();
         v.pan.pan.value = ((o.x ?? .5) - .5) * 1.6;
         node = node.connect(v.pan); v.nodes.push(node);
@@ -190,11 +221,7 @@
         release(v);
       };
       src.start(at, offset);
-      // 连续底声也不允许单次无限持有。若真实动作仍在，下个观察步可重新承接。
-      if (src.loop) {
-        g.gain.setTargetAtTime(0, at + 23.92, .015);
-        src.stop(at + 24);
-      }
+      // 持续声只随动作、切场和显隐停止。试听台另按卡片的实际终点收声。
       if (o.stopIn > 0 || o.endIn > 0) {
         const end = Math.max(at, now + (o.stopIn || o.endIn));
         g.gain.setValueAtTime(level, Math.max(at, end - (o.stopIn ? .09 : .45)));
@@ -237,17 +264,19 @@
         !best || (history.get(item) || 0) < (history.get(best) || 0) ? item : best, null);
       return { track: tracks.get(id || fresh[0] || pool[0] || original), route };
     }
-    // 每次显式进入只排一段有终点的候选，含淡出至多 24 秒。跨文件按各段真实边界排在同一时钟。
-    // 不把原版车间的自动续播回调带到试听，暂停后只续剩余时间，离场取消一切迟到的解码结果。
+    // 每首只保留正在响和紧随其后的两片，普通片缝按解码帧长相接。仅清单回环点允许交叠。
     function music(scene, opts = {}, original, start = 0) {
-      const level = ctx.createGain(), cross = ctx.createGain();
+      const level = ctx.createGain(), cross = ctx.createGain(), nodes = new Map();
       level.connect(cross);
-      let track, route, stopped = false, playing = false, wanted = false, epoch = 0, elapsed = 0, since, end = 24, free;
-      const nodes = new Map();
+      let track, route, cursor, nextAt, request, free, wanted = false, stopped = false, first = true;
+
       function halt() {
-        epoch++;
-        playing = false;
-        for (const [src, edge] of nodes) { src.onended = null; src.stop(); src.disconnect(); edge.disconnect(); }
+        request?.abort();
+        request = null;
+        for (const [src, part] of nodes) {
+          src.onended = null;
+          src.stop(); src.disconnect(); part.edge.disconnect();
+        }
         nodes.clear();
         free?.(); free = null;
         cross.disconnect();
@@ -257,102 +286,121 @@
       }
       function pause(automatic = false) {
         if (!automatic) wanted = false;
-        if (playing && since != null) elapsed += Math.max(0, ctx.currentTime - since);
-        since = null; halt();
+        if (stopped) return dispose();
+        // ended 可能迟到。取第一片尚未播完的声音，若正在交叠，由尾片剩余时长重建首片相位。
+        for (const part of nodes.values()) {
+          const played = Math.max(0, ctx.currentTime - part.at);
+          if (played >= part.duration) continue;
+          cursor = { ...part.point, offset: part.point.offset + played };
+          break;
+        }
+        halt();
       }
       function fadeOut(seconds = 1.2) {
         if (stopped) return;
         if (!nodes.size || seconds <= 0) return dispose();
-        stopped = true; epoch++;
+        stopped = true; request.abort();
         const t = ctx.currentTime, param = cross.gain;
-        param.cancelAndHoldAtTime(t);
-        const length = Math.min(1.2, seconds, Math.max(.01, since + end - elapsed - t));
-        const initial = param.value;
+        hold(param, t);
+        const length = Math.min(1.2, seconds), initial = param.value;
         for (let i = 1; i <= 48; i++) param.linearRampToValueAtTime(initial * Math.cos(i / 48 * Math.PI / 2), t + length * i / 48);
         for (const src of nodes.keys()) src.stop(t + length);
       }
       function setLevel(value, seconds = .2, delay = 0) {
         const p = level.gain, t = ctx.currentTime;
-        p.cancelAndHoldAtTime(t);
+        hold(p, t);
         p.setValueAtTime(p.value, t + delay);
         p.linearRampToValueAtTime(value, t + delay + seconds);
       }
-      async function schedule(token) {
-        await setup;
-        if (!desk || token !== epoch) return;
-        if (!track) ({ track, route } = choose(scene, opts, original));
-        if (!track || track.bus !== 'music') return dispose();
-        start = overrides[route]?.[track.id] ?? starts[track.id] ?? (track.id === original ? start : 0);
-        const total = track.parts.reduce((sum, p) => sum + p.duration, 0);
-        const loop = track.loop, stop = loop?.end ?? total;
-        end = Math.min(end, stop - start + (loop ? stop - loop.start - loop.fade : 0));
-        if (elapsed >= end) return dispose();
-        let offset = start + elapsed, left = end - elapsed;
-        const segments = [];
-        // 片内不重叠。仅到完整曲尾时按清单跨回环点，短曲不进入这条通路。
-        const seam = stop - start - (loop?.fade || 0);
-        const spans = [[offset, Math.min(left, stop - offset), 0]];
-        if (loop && end > stop - start) spans.push([loop.start + Math.max(0, elapsed - seam),
-          end - Math.max(elapsed, seam), Math.max(0, seam - elapsed)]);
-        for (const span of spans) {
-          let [skip, length, delay] = span;
-          for (const part of track.parts) {
-            if (length <= .00001) break;
-            if (skip >= part.duration) { skip -= part.duration; continue; }
-            const duration = Math.min(length, part.duration - skip);
-            const buffer = segments.find(s => s.file === part.file)?.buffer || await decode(part);
-            if (token !== epoch) return;
-            segments.push({ buffer, duration, offset: skip, delay, file: part.file, incoming: span === spans[1] });
-            skip = 0; length -= duration; delay += duration;
-          }
+      // 清单用原曲秒数，Web Audio 要求片内秒数。首进偏移不改变后续每一圈的循环点。
+      function locate(time, incoming = false) {
+        let base = 0;
+        for (const [index, part] of track.parts.entries()) {
+          if (time < base + part.duration) return { index, base, offset: time - base, incoming };
+          base += part.duration;
         }
-        // 仅在可播后进入名额，重试时不出第三首。两个曲目按等功率正弦/余弦包络交接。
-        since = ctx.currentTime + .015;
+        throw Error(track.id);
+      }
+      function begin() {
+        nextAt = ctx.currentTime + .015;
         if (desk.count('music') >= 2) [...songs].find(h => h.fading)?.dispose();
-        // 每首仍算一个音乐声部，但要为跨片、跨环和另一首淡出中的全部节点留足总名额。
-        free = desk.reserve('music', track.id, 1, since, dispose, segments.length);
+        free = desk.reserve('music', track.id, 1, nextAt, dispose, 2);
         if (!free) return dispose();
-        // 取消、加载失败和暂停续接都不占用轮换记录。历史至多保存曲目数和曲池数。
-        if (!elapsed) { previous = track.id; last.set(route, track.id); history.set(track.id, ++serial); }
         cross.connect(desk.input('music'));
-        const span = end - elapsed, fade = Math.min(1.2, span / 2), param = cross.gain;
+        const param = cross.gain, gain = linear(track.gainDb), fade = first ? 1.2 : .025;
         param.cancelScheduledValues(ctx.currentTime);
-        const gain = linear(track.gainDb);
-        param.setValueAtTime(0, since);
-        for (let i = 1; i <= 48; i++) param.linearRampToValueAtTime(gain * Math.sin(i / 48 * Math.PI / 2), since + fade * i / 48);
-        param.setValueAtTime(gain, since + span - fade);
-        for (let i = 1; i <= 48; i++) param.linearRampToValueAtTime(gain * Math.cos(i / 48 * Math.PI / 2), since + span - fade + fade * i / 48);
-        for (const part of segments) {
-          const src = ctx.createBufferSource();
-          src.buffer = part.buffer;
-          const at = since + part.delay;
-          const edge = ctx.createGain();
-          src.connect(edge).connect(level);
-          if (spans.length === 2 && loop.fade > 0) {
-            // 若在两个环段交叠时暂停，续播从同一相位接上，不能让两片都重新淡入。
-            const t = since + seam - elapsed;
-            const progress = Math.min(1, Math.max(0, (elapsed - seam) / loop.fade));
-            for (let i = 0; i <= 48; i++) {
-              const u = progress + (1 - progress) * i / 48, angle = Math.PI / 2 * u;
-              edge.gain.linearRampToValueAtTime(part.incoming ? Math.sin(angle) : Math.cos(angle), Math.max(since, t + loop.fade * u));
-              if (progress === 1) break;
-            }
-          }
-          nodes.set(src, edge);
-          src.onended = () => {
-            src.disconnect(); edge.disconnect(); nodes.delete(src);
-            if (!nodes.size) dispose();
-          };
-          src.start(at, part.offset, part.duration);
+        param.setValueAtTime(0, nextAt);
+        for (let i = 1; i <= 48; i++) param.linearRampToValueAtTime(gain * Math.sin(i / 48 * Math.PI / 2), nextAt + fade * i / 48);
+        if (first) {
+          previous = track.id; last.set(route, track.id); history.set(track.id, ++serial);
+          first = false;
         }
+      }
+      async function schedule(signal) {
+        await setup;
+        if (signal.aborted) return;
+        if (!track) {
+          ({ track, route } = choose(scene, opts, original));
+          if (!desk || !track?.loop || track.bus !== 'music') return dispose();
+          cursor = locate(overrides[route]?.[track.id] ?? starts[track.id] ?? (track.id === original ? start : 0));
+        }
+        const loop = track.loop;
+        let loading = false;
+        async function fill() {
+          if (signal.aborted || loading) return;
+          loading = true;
+          try {
+            // 起播和暂停恢复要一起备齐两片。即使只剩一帧，另一片也能在同一个音频时钟上准时衔接。
+            const batch = [];
+            let point = cursor;
+            while (nodes.size + batch.length < 2) {
+              const { index, base, offset } = point, part = track.parts[index];
+              const buffer = await decode(part, signal);
+              if (signal.aborted) return;
+              const tail = base + part.duration >= loop.end;
+              const duration = Math.min(buffer.duration, loop.end - base) - offset;
+              if (!(duration > 0)) throw Error(part.file);
+              const overlap = tail ? Math.min(duration, loop.fade) : 0;
+              const next = tail ? locate(loop.start + loop.fade - overlap, true)
+                : { index: index + 1, base: base + part.duration, offset: 0 };
+              batch.push({ point, buffer, duration, overlap, next });
+              point = next;
+            }
+            if (!free) begin();
+            if (signal.aborted) return;
+            for (const { point, buffer, duration, overlap, next } of batch) {
+              const src = ctx.createBufferSource(), edge = ctx.createGain(), at = Math.max(ctx.currentTime, nextAt);
+              src.buffer = buffer;
+              src.connect(edge).connect(level);
+              // 交叠中暂停时两侧同时从同一正弦/余弦相位恢复；普通接缝不做额外包络。
+              const fade = point.incoming ? loop.fade - (point.base + point.offset - loop.start) : overlap;
+              if (fade > 0) for (let i = 0; i <= 48; i++) {
+                const angle = Math.PI / 2 * (1 - (1 - i / 48) * fade / loop.fade);
+                const time = at + (point.incoming ? 0 : duration - fade) + fade * i / 48;
+                edge.gain.linearRampToValueAtTime(point.incoming ? Math.sin(angle) : Math.cos(angle), time);
+              }
+              nodes.set(src, { point, at, duration, edge });
+              src.onended = () => {
+                src.disconnect(); edge.disconnect(); nodes.delete(src);
+                if (stopped) { if (!nodes.size) dispose(); }
+                else fill();
+              };
+              src.start(at, point.offset, duration);
+              nextAt = at + duration - overlap;
+              cursor = next;
+            }
+          } catch (error) {
+            if (!signal.aborted) { warn(error); dispose(); }
+          } finally { loading = false; }
+        }
+        await fill();
       }
       function resume(automatic = false) {
         if (!automatic) wanted = true;
-        if (!wanted) return;
-        if (playing || stopped || document.hidden || old.settings().mute) return;
-        playing = true;
-        const token = ++epoch;
-        schedule(token).catch(error => { if (epoch === token) { warn(error); dispose(); } });
+        if (!wanted || request || stopped || silent()) return;
+        request = new AbortController();
+        const { signal } = request;
+        schedule(signal).catch(error => { if (!signal.aborted) { warn(error); dispose(); } });
       }
       const handle = { resume, pause, dispose, setLevel, fadeOut, finish: fadeOut, get fading() { return stopped; } };
       songs.add(handle);
@@ -373,17 +421,26 @@
       desk?.setSpace(space);
       return music(terrain, b.opts, original, start);
     }
+    // 调整滑杆只改推子。失焦、隐藏和静音同时发生时，只在最后一个阻塞解除后恢复仍需播放的声音。
+    let paused = silent();
     function visibility() {
       apply();
-      const silent = document.hidden || old.settings().mute;
-      if (silent) stopEffects(true);
+      const next = silent();
+      if (paused === next) return;
+      paused = next;
+      if (paused) stopEffects(true);
       for (const song of songs) {
-        if (!silent) song.resume(true);
+        if (!paused) song.resume(true);
         else if (song.fading) song.dispose();
         else song.pause(true);
       }
+      if (!paused) SA.WarAudio?.room?.();
     }
     document.addEventListener('visibilitychange', visibility);
+    for (const key of ['blur', 'focus', 'pagehide', 'pageshow']) window.addEventListener?.(key, () => {
+      away = key === 'blur' || key === 'pagehide';
+      visibility();
+    });
     setup.then(() => {
       // 标题只响应手势。不因浏览器允许自动播放而在页面载入时自行起奏。
       if (desk && SA.current === null && !page) {
@@ -406,7 +463,7 @@
     SA.AudioLab.battle = battle;
     SA.AudioLab.workshop = async () => {
       await setup;
-      if (!desk) throw Error('候选混音不可用');
+      if (!desk) throw Error('七轨混音不可用');
       return { audioContext: ctx, destination: desk.input('feedback') };
     };
     SA.AudioLab.mixerFor = destination => desk && destination === desk.input('feedback') ? desk : null;
