@@ -125,7 +125,11 @@ function checkRouting() {
       finish() {}, fadeOut() { track.disposed = true; }, dispose() { track.disposed = true; } };
   };
   SA.Audio.terrainMusic = n => SA.Audio.campaignMusic('terrain:' + n);
-  const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'terrain-music/catalog.json'), 'utf8'));
+  const { pools } = require('./audio-orchestra/music.json');
+  const catalog = ['quarry', ...Object.keys(SA.TERRAINS)].map(id => ({ id, scored: !!SA.TerrainFields[id] }));
+  assert.equal(catalog.filter(row => row.scored).length, 23);
+  assert.equal(catalog.filter(row => !row.scored).length, 16);
+  for (const { id } of catalog) assert(pools[id]?.length >= 3, id);
   const stage = SA.Camp.stage(0, 0);
   function start(id, extra = {}) {
     loaded.clear(); heard.length = 0; loops.clear(); music.length = 0;
@@ -156,7 +160,7 @@ function checkRouting() {
     }
     a.dispose();
   }
-  for (const row of catalog.filter(t => t.group < 2)) {
+  for (const row of catalog.filter(t => t.scored)) {
     const { b, a } = start(row.id, SA.CampUI.terrainTrial(row.id, false));
     assert.equal(music.length, 1); assert.equal(music[0].n, 'terrain:' + row.id);
     const before = JSON.stringify([b.t, b.p.v, b.e.v, b.ter.damage]);
@@ -179,7 +183,7 @@ function checkRouting() {
     const { a } = start(id, { trial: { version: 'v12', seed: 48 } });
     a.tick(1 / 60); assert(!loops.has('bt-terrain-air')); assert.equal(music.length, 0); a.dispose();
   }
-  for (const row of catalog.filter(t => t.group === 2)) {
+  for (const row of catalog.filter(t => !t.scored)) {
     const { a } = start(row.id); assert.equal(music.length, 0, row.id + ' 未通过专曲不能接入'); a.dispose();
   }
   // 两张原始长地貌复用已有风声，但山脊更开阔、盆地更收敛；均不增加正式配乐。

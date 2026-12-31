@@ -134,7 +134,7 @@ window.Orchestra = (() => {
     const cue = (f, key, delay = 0) => ({ f, key, delay });
     const ui = (f, key, options) => ({ f, key: 'war.ui.' + key, ...options });
     // warAudio=0 原版在进车间后共用一首，拉杆后 1.1 秒退完。候选首次访问按 W1 取各池首曲。
-    const original = song('mechanical-waltz.wav', 3, 13.5, .55);
+    const original = song(music.pools.garage[0], 3, 13.5, .55);
     const room = (f, key) => ({ f, key, loop: 'menu-amb', lp: 5100 });
     const intro = [ui(26, 'click'), ui(173, 'board', { pitch: .76 }), ui(173, 'open', { delay: .33, vol: .94, pitch: .9 }),
       ui(247, 'pick'), ui(290, 'install'), ui(359, 'remove'), ui(359, 'close', { delay: .15, vol: .85, pitch: .78 }),
@@ -149,7 +149,7 @@ window.Orchestra = (() => {
     ...['cue.victory', 'cue.defeat'].map(key => {
       const win = key === 'cue.victory';
       const notes = [cue(30, 'cue.call', .1), cue(436, key, win ? .56 : .34)];
-      const songs = [song('terrain.dover', 2.2, 8.37), song('mechanical-waltz.wav', 11, 15, .55)];
+      const songs = [song(music.pools.dover[0], 2.2, 8.37), song(music.pools.garage[0], 11, 15, .55)];
       return { space: 'open', id: key, oldSongs: songs, songs,
         old: win ? [...notes, cue(652, '@rewardChime')] : notes,
         fresh: [ui(30, 'lever'), ...notes, ...(win ? [cue(652, 'rewardChime')] : []), ui(780, 'confirm')] };
@@ -163,7 +163,19 @@ window.Orchestra = (() => {
       const score = [{ id: r.track, start: 0, end: 15, level: 1 }];
       return { ...r, id: r.space, songs: score, oldSongs: score };
     }).concat(cards(music));
-    return { sfx, music, songs, scenes, headers, levels };
+    // 同键有几个变体就能逐个回听。旧音和新音数量不等时各自取模，绝不拿别的动作填补。
+    const singles = new Map();
+    for (const [id, spec] of Object.entries(sfx.sounds)) {
+      const old = sfx.originals[id] || [];
+      const variants = Array.from({ length: Math.max(old.length, spec.variants.length) }, (_, index) => {
+        const single = spec.variants[index % spec.variants.length];
+        const original = old.length ? old[index % old.length] : null;
+        const duration = Math.max(single.duration, original ? headers[original.file].seconds : 0);
+        return { id, index, single, original, duration, lane: lane(spec.bus) };
+      });
+      singles.set(id, variants);
+    }
+    return { sfx, music, songs, scenes, headers, levels, singles };
   }
 
   // B 的清单、声部上限、节流、力度、平移、遮挡和闪避均直接复用正式候选，A 运行原始 js/audio.js。
@@ -179,7 +191,7 @@ window.Orchestra = (() => {
     }
     try {
       await mix.prepare(ctx);
-      const pair = !!scene.old, span = pair ? 15 : scene.preview.duration;
+      const pair = !!scene.old, span = pair ? 15 : scene.single ? scene.duration : scene.preview.duration;
       check(span > 0 && span < 30, '试听越界');
       const output = ctx.createGain(), a = ctx.createGain(), b = ctx.createGain();
       const master = raw ? null : mix.create(ctx, { destination: ctx.destination, space: 'open' });
@@ -251,7 +263,7 @@ window.Orchestra = (() => {
         for (const legacy of [true, false]) for (const spec of legacy ? scene.oldSongs : scene.songs) {
           const song = lib.songs.get(spec.id);
           check(song?.bus === 'music', spec.id);
-          const gain = legacy ? .34 * spec.level : db(song.gainDb);
+          const gain = legacy ? .34 * db(8) * spec.level : db(song.gainDb);
           let t = spec.start;
           for (const part of song.parts) {
             const duration = Math.min(part.duration, spec.end - t);
@@ -260,6 +272,14 @@ window.Orchestra = (() => {
             if (t >= spec.end - .0001) break;
           }
           check(t >= spec.end - .0001, spec.id);
+        }
+      } else if (scene.single) {
+        // 单音使用干声。按头表还原左右等功率的单声道，短声播完即止，不拉长到另一侧的时长。
+        for (const part of [scene.single, scene.original].filter(Boolean)) {
+          const h = lib.headers[part.file];
+          check(h && h.seconds < 30 && h.seconds <= span + .001, part.file);
+          const gain = db(part.gainDb) / (h.channels === 1 ? Math.SQRT2 : 1);
+          await musicPart({ ...part, duration: h.seconds }, null, gain, 0, h.seconds, 0, part === scene.original);
         }
       } else {
         const p = scene.preview;
@@ -274,9 +294,9 @@ window.Orchestra = (() => {
       for (const s of score) {
         const node = ctx.createBufferSource(), gain = ctx.createGain();
         node.buffer = s.buffer;
-        const target = s.legacy ? base.input : pair ? lab.mix.input('music') : newGain;
+        const target = pair ? (s.legacy ? base.input : lab.mix.input('music')) : (s.legacy ? oldGain : newGain);
         node.connect(gain);
-        if (s.legacy) {
+        if (pair && s.legacy) {
           const gate = ctx.createGain();
           gain.connect(gate).connect(target);
           group.gates.push(['L4', gate.gain]);
@@ -338,9 +358,13 @@ window.Orchestra = (() => {
         }
       }
       // 结束包络和兜底门由音频时钟执行。停止、失焦和换场不等待定时器。
-      output.gain.setValueAtTime(0, start);
-      output.gain.linearRampToValueAtTime(1, start + (pair ? .012 : .004));
-      output.gain.setValueAtTime(1, end - (pair ? .08 : .012));
+      // 单音保留最前沿。整卡和乐曲短窗各自淡入，避免非零点的切片发出咔嗒声。
+      if (scene.single) output.gain.setValueAtTime(1, start);
+      else {
+        output.gain.setValueAtTime(0, start);
+        output.gain.linearRampToValueAtTime(1, start + (pair ? .012 : .004));
+      }
+      output.gain.setValueAtTime(1, Math.max(start, end - (pair ? .08 : .012)));
       output.gain.linearRampToValueAtTime(0, end - (raw ? 0 : mix.latency/ctx.sampleRate));
       // 保留候选真实设置值，监听动作只平滑改变独立音量级，保持闪避曲线完整。
       const trims = pair ? Object.keys(mix.limits).map(id => {
@@ -356,7 +380,7 @@ window.Orchestra = (() => {
       };
       return { start, end, dispose, pair,
         side(which, first = false) {
-          const old = pair && which === 0;
+          const old = (pair || scene.original) && which === 0;
           transition(a.gain, old ? 1 : 0, first);
           transition(b.gain, old ? 0 : 1, first);
         },

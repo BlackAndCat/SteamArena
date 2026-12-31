@@ -20,14 +20,14 @@ function pathCases() {
   for (const name of ['//media.invalid/a.png', 'https://media.invalid/a.png', 'C:/assets/i.png', '/assets/i.png']) {
     assert.throws(() => disk.inspect(name), { code: 'external' }, name);
   }
-  for (const name of ['Audio/boom-0.wav', 'audio/music/Terrain/tower-4.ogg',
+  for (const name of ['Audio/boom-0.wav', 'tools/audio-orchestra/Music/lyria4-02-04.ogg',
     'modding/examples/Aurora/textures/bloom.png', 'assets/royal-wax-seal.PNG']) {
     assert.throws(() => disk.inspect(name), { code: 'case' }, name);
   }
 }
 
 function fileCases() {
-  const target = 'audio/music/terrain/tower-4.ogg';
+  const target = 'tools/audio-orchestra/music/lyria4-02-04.ogg';
   const parts = target.split('/');
   for (let count = 1; count <= parts.length; count++) {
     const suspect = path.resolve(root, ...parts.slice(0, count));
@@ -134,17 +134,22 @@ async function check() {
     assert(record.sources.length > 0);
   }
   for (const file of ['audio/boom-3.wav', 'audio/jet-fire-hit-0.wav', 'audio/music/cue-champion.wav',
-    'audio/music/terrain/tower-4.ogg', 'audio/music/mechanical-waltz.wav', 'assets/crest-lv5.png']) {
+    'tools/audio-orchestra/music/lyria4-02-04.ogg', 'tools/audio-orchestra/music/legacy-05-01.ogg', 'assets/crest-lv5.png']) {
     assert(whitelist.includes(file), file);
   }
-  // 声音开发副本按两份清单清点，既不能变成发行依赖，也不能在裁剪时丢失来源。
-  const samples = ['tools/audio-orchestra/music/legacy-01-01.ogg', 'tools/audio-orchestra/music/lyria4-01-01.ogg',
+  // 发行白名单精确到实际选用的 Ogg，从不放行整个开发目录。未决档案和源 MP3 严禁进包。
+  const samples = ['audio/music/Brass & Ragtime.mp3', 'audio/music/mechanical-waltz.wav',
     'tools/audio-orchestra/sfx/blast-exit-0.wav'];
-  for (const file of samples) assert.equal(records.get(file)?.category, 'audition', file);
-  const shared = records.get('audio/music/Clockwork Tea.mp3');
+  for (const file of samples) assert(!whitelist.includes(file) && records.has(file), file);
+  const shared = records.get('tools/audio-orchestra/music/legacy-03-01.ogg');
   assert(shared.sources.some(ref => ref.startsWith('js/main.js')));
   assert(shared.sources.some(ref => ref.startsWith('js/battle-audio.js')));
-  assert(whitelist.every(file => !/generated|opening-comic|modding|tools|artifacts|workshop-meow|terrain-amb/.test(file)));
+  assert.equal(summary.probe.tracks, 23);
+  assert.equal(summary.groups.track.count, 121);
+  assert.equal(summary.groups.cue.count, 12);
+  assert(whitelist.every(file => !/generated|opening-comic|modding|artifacts|workshop-meow|terrain-amb|\.mp3$/.test(file)));
+  assert(whitelist.every(file => !file.startsWith('tools/') ||
+    /^tools\/audio-orchestra\/music\/(legacy|lyria4)-\d\d-\d\d\.ogg$/.test(file)));
   assert(!whitelist.some(file => file.endsWith('.wave')));
   for (const id of ['aurora', 'swarm']) {
     assert.equal(records.get('modding/examples/' + id + '/textures/bloom.png').category, 'examples');
@@ -163,8 +168,8 @@ async function check() {
   assert.deepEqual(clean.whitelist, whitelist);
   assert.equal(clean.summary.localOnly.count, 0);
   await sourceCases(snapshot, clean);
-  const missing = [...samples, 'audio/boom-3.wav', 'audio/music/terrain/tower-4.ogg', 'assets/crest-lv5.png',
-    'modding/examples/aurora/textures/bloom.png', 'tools/terrain-music/tower.webp', 'tools/audio-compare/cannon-a.wav'];
+  const missing = [...samples, 'audio/boom-3.wav', 'tools/audio-orchestra/music/lyria4-02-04.ogg', 'assets/crest-lv5.png',
+    'modding/examples/aurora/textures/bloom.png', 'tools/audio-orchestra/music/legacy-13-09.ogg', 'tools/audio-compare/cannon-a.wav'];
   const broken = await audit({
     ...snapshot,
     inspect(file) {

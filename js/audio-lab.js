@@ -23,7 +23,7 @@
     const ctx = ensure();
     const tracks = new Map(), sounds = new Map(), cache = new Map(), variants = new Map();
     const loops = new Map(), voices = new Set(), songs = new Set(), history = new Map(), last = new Map();
-    let serial = 0;
+    let serial = 0, previous;
     let desk, pools = {}, starts = {}, overrides = {}, space = 'open', ticket = 0, page, lastFocus = -Infinity;
     const warn = error => console.warn('声音候选', error);
     const setup = Promise.all([
@@ -230,11 +230,12 @@
         scene, terrain, opts.gauntlet && 'gauntlet', opts.mode, space, 'campaign'];
       const route = poolsByUse.find(k => k && pools[k]?.length);
       const pool = (pools[route] || []).filter(item => tracks.get(item)?.bus === 'music');
-      // 首次使用具体曲池保持作者首选，同一池再次进入先取最久未听的曲子。
-      const choices = pool.filter(id => id !== last.get(route));
-      const id = !last.has(route) ? pool[0] : choices.reduce((best, item) =>
-        !best || (history.get(item) || 0) < (history.get(best) || 0) ? item : best, null) || pool[0];
-      return { track: tracks.get(id || original), route };
+      // 跨池先避开刚播完的歌，再避开本池上一次。首次按编排，重入取最久未听的一首。
+      const fresh = pool.filter(id => id !== previous);
+      const choices = fresh.filter(id => id !== last.get(route));
+      const id = !last.has(route) ? fresh[0] : choices.reduce((best, item) =>
+        !best || (history.get(item) || 0) < (history.get(best) || 0) ? item : best, null);
+      return { track: tracks.get(id || fresh[0] || pool[0] || original), route };
     }
     // 每次显式进入只排一段有终点的候选，含淡出至多 24 秒。跨文件按各段真实边界排在同一时钟。
     // 不把原版车间的自动续播回调带到试听，暂停后只续剩余时间，离场取消一切迟到的解码结果。
@@ -312,7 +313,7 @@
         free = desk.reserve('music', track.id, 1, since, dispose, segments.length);
         if (!free) return dispose();
         // 取消、加载失败和暂停续接都不占用轮换记录。历史至多保存曲目数和曲池数。
-        if (!elapsed) { last.set(route, track.id); history.set(track.id, ++serial); }
+        if (!elapsed) { previous = track.id; last.set(route, track.id); history.set(track.id, ++serial); }
         cross.connect(desk.input('music'));
         const span = end - elapsed, fade = Math.min(1.2, span / 2), param = cross.gain;
         param.cancelScheduledValues(ctx.currentTime);

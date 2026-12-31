@@ -125,12 +125,6 @@ SA.BattleAudio = (() => {
     else SA.Audio?.menuCue?.(name);
   }
 
-  // 只列已通过试听的地标和扩展场地。基础地貌仍按原场景选曲，游戏不读取试听台目录。
-  const terrainScores = new Set([
-    'tower', 'crystal', 'clock', 'balance', 'pumphouse', 'engine', 'artery', 'mooring', 'pithead', 'express', 'channel',
-    'escarpment', 'hoist', 'railway', 'karst', 'parade', 'ford', 'cutwater', 'floe', 'salient', 'retort', 'hadrian', 'dover'
-  ]);
-
   // 主题只由实际建成的地图决定。每场只留一条持续声，近处受力与机关仍由真实事件触发。
   // 数组依次是空气类型、相对音量、低通和播放速率。远风、水流、机械房各自保留空间特征。
   const TERRAIN_AMBIENCE = {
@@ -476,10 +470,10 @@ SA.BattleAudio = (() => {
       }
     }
     // 试驾共用乡野背景，特殊赛制又可能只保留同名编号，所以核对实际建成的地形图纸。
-    const scored = b?.ter?.def?.relief && terrainScores.has(b.ter.id) && !b.opts.openingDuel && !b.opts.trial?.version;
+    const scored = b?.ter?.def?.relief && Object.hasOwn(SA.TerrainFields, b.ter.id) && !b.opts.openingDuel && !b.opts.trial?.version;
     const oldTerrainTrial = b?.opts?.trial?.terrainTest && b.opts.mode === 'friendly' && !b.opts.replay &&
       TERRAIN_TRIAL_AMBIENCE.has(b.ter?.id);
-    // 声场许可与正式专曲名单分开，接入试驾环境声不能顺带放行待定配乐。
+    // 试驾环境声独立于配乐。旧地貌不能仅因复用风声就多开一首主曲。
     const terrainProfile = (b?.ter?.def?.relief || oldTerrainTrial) && !b.opts.openingDuel &&
       !b.opts.trial?.version && TERRAIN_AMBIENCE[b.ter.id];
     const terrainAir = terrainProfile && 'terrain.amb.' + terrainProfile[0];

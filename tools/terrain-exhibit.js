@@ -47,7 +47,7 @@
       const timer = setTimeout(() => finish(false), 5000);
       image.onload = () => finish(true);
       image.onerror = () => finish(false);
-      image.src = origin + '/tools/terrain-music/tower.webp?exhibit=' + Date.now();
+      image.src = origin + '/assets/crest-lv5.png?exhibit=' + Date.now();
     });
     availability.set(origin, result);
     return result;

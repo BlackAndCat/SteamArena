@@ -83,7 +83,7 @@ small { display: block; font: 13px/1.45 Consolas,monospace; color: var(--soft); 
 .strip button { font-size: 14px; padding: 5px }
 .strip [aria-pressed=true]:last-child { color: #3a130b; background: #ed9c7b; border-color: #ffb79f }
 .strip.dim b { color: #91877a }
-#music { border-top: 1px solid var(--edge); margin-top: 20px; scroll-margin-top: 70px }
+#music,#sfx { border-top: 1px solid var(--edge); margin-top: 20px; scroll-margin-top: 70px }
 .songs button { align-content: start; color: var(--paper); font-weight: bold }
 .songs small { color: var(--mint) }
 @media (max-width: 865px) {
@@ -95,7 +95,7 @@ small { display: block; font: 13px/1.45 Consolas,monospace; color: var(--soft); 
   h2 { font-size: 14px; margin: 12px 0 5px }
   section { margin-bottom: 10px }
   #lanes,#music { margin-top: 10px }
-  #music { scroll-margin-top: 58px }
+  #music,#sfx { scroll-margin-top: 58px }
   .transport,#lanes { padding: 6px; gap: 5px }
   .transport { grid-template-columns: 1.5fr 1.8fr 1fr 1fr }
   .transport button,.strip button { font-size: 13px; padding: 5px 2px }

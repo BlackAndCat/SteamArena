@@ -10,7 +10,12 @@ window.deskReady = Orchestra.library().then(library => {
     let id;
     try { id = decodeURIComponent(location.hash.slice(1)); }
     catch { return library.scenes[0]; }
-    if (id === 'music') return null;
+    if (id === 'music' || id === 'sfx') return null;
+    if (id.startsWith('sfx/')) {
+      const [, key, index = '0', extra] = id.split('/');
+      if (extra == null && /^\d+$/.test(index)) return library.singles.get(key)?.[Number(index)] || library.scenes[0];
+      return library.scenes[0];
+    }
     if (id.startsWith('music/')) return library.songs.get(id.slice(6)) || library.scenes[0];
     return library.scenes.find(s => s.id === id) ||
       library.songs.get(id || new URLSearchParams(location.search).get('track')) || library.scenes[0];
@@ -20,7 +25,8 @@ window.deskReady = Orchestra.library().then(library => {
   const heard = () => all.filter(k => !mute.has(k) && (!solo.size || solo.has(k)));
   function state() {
     return { selected: last?.id, loading: !!pending && !current, playing: !!current,
-      side, start: current?.start, end: current?.end, clock: ctx?.currentTime, heard: heard(),
+      single: !!last?.single, index: last?.index, compare: !!(last?.old || last?.original),
+      side: last?.single && !last.original ? 1 : side, start: current?.start, end: current?.end, clock: ctx?.currentTime, heard: heard(),
       solo: [...solo], mute: [...mute], wall: !last || !!last.preview };
   }
   function stop() {
@@ -56,14 +62,14 @@ window.deskReady = Orchestra.library().then(library => {
     }
   }
   function compare(next) {
-    if (!last || last.preview || next === side) return;
+    if (!(last?.old || last?.original) || next === side) return;
     side = next;
     current?.side(side);
     onChange(state());
   }
   // 六个监听组互斥划分七条总线。独奏和静音冲突时以同组最后一次操作为准。
   function switchLane(k, isolate) {
-    if (!last || last.preview || !all.includes(k)) return;
+    if (!last?.old || !all.includes(k)) return;
     const selected = isolate ? solo : mute;
     (isolate ? mute : solo).delete(k);
     if (selected.has(k)) selected.delete(k);
@@ -104,7 +110,7 @@ window.deskReady.then(desk => {
   }
   const pressed = (node, enabled) => node.setAttribute('aria-pressed', String(enabled));
   function select(parent, item, name, keys) {
-    const key = (item.preview ? 'music/' : '') + item.id;
+    const key = (item.preview ? 'music/' : item.single ? 'sfx/' : '') + item.id;
     const button = add(parent, 'button', name);
     targets.set(key, button);
     button.dataset.key = key;
@@ -114,8 +120,15 @@ window.deskReady.then(desk => {
     }
     // 用户按键时才播放。复制地址只保留定位，不会因写入锚点再次触发换场。
     button.onclick = () => {
-      history.replaceState(null, '', '#' + (item.preview ? 'music/' : '') + encodeURIComponent(item.id));
-      desk.play(item).catch(console.error);
+      const state = desk.state();
+      let chosen = item;
+      if (item.single && state.single && state.selected === item.id) {
+        const variants = desk.library.singles.get(item.id);
+        chosen = variants[(state.index + 1) % variants.length];
+      }
+      const hash = item.single ? key + '/' + chosen.index : (item.preview ? 'music/' : '') + encodeURIComponent(item.id);
+      history.replaceState(null, '', '#' + hash);
+      desk.play(chosen).catch(console.error);
     };
   }
   for (const scene of desk.library.scenes) {
@@ -145,11 +158,20 @@ window.deskReady.then(desk => {
     }
     select(groups.get(track.group), track, track.name, track.scenes.filter(k => k !== track.name));
   }
+  // 单音不另建播放器。按现有监听组分区，同键再次点击换变体，重播和直链保留当前变体。
+  for (const lane of Orchestra.all) {
+    const variants = [...desk.library.singles.values()].filter(rows => rows[0].lane === lane);
+    if (!variants.length) continue;
+    add(byId('sfx'), 'h3', lane);
+    const list = add(byId('sfx'), 'div', '');
+    list.className = 'songs';
+    for (const [item] of variants) select(list, item, item.id, []);
+  }
   sides.forEach((button, i) => { button.onclick = () => desk.compare(i); });
   replay.onclick = () => desk.play().catch(console.error);
   stop.onclick = desk.stop;
   desk.observe(state => {
-    const active = (state.wall ? 'music/' : '') + state.selected;
+    const active = (state.wall ? 'music/' : state.single ? 'sfx/' : '') + state.selected;
     for (const [key, button] of targets) {
       button.classList.toggle('selected', key === active);
       button.setAttribute('aria-current', String(key === active));
@@ -157,20 +179,20 @@ window.deskReady.then(desk => {
       button.setAttribute('aria-busy', String(key === active && state.loading));
     }
     sides.forEach((button, i) => {
-      button.disabled = state.wall;
+      button.disabled = !state.compare;
       pressed(button, !state.wall && state.side === i);
     });
     replay.disabled = !state.selected;
     stop.disabled = !(state.loading || state.playing);
     for (const { key, strip, solo, mute } of strips) {
-      mute.disabled = solo.disabled = state.wall;
-      strip.classList.toggle('dim', state.wall || !state.heard.includes(key));
+      mute.disabled = solo.disabled = state.wall || state.single;
+      strip.classList.toggle('dim', state.single ? desk.library.singles.get(state.selected)[0].lane !== key : state.wall || !state.heard.includes(key));
       pressed(solo, !state.wall && state.solo.includes(key));
       pressed(mute, !state.wall && state.mute.includes(key));
     }
   });
   const locate = () => {
-    if (location.hash === '#music') byId('music').scrollIntoView({ block: 'start' });
+    if (['#music', '#sfx'].includes(location.hash)) byId(location.hash.slice(1)).scrollIntoView({ block: 'start' });
     else document.querySelector('button.selected')?.scrollIntoView({ block: 'center' });
   };
   if (location.hash || location.search) locate();

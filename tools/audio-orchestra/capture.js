@@ -9,6 +9,7 @@ const { loadGame } = require(path.resolve('tools/game-runtime'));
 const overlay = process.argv[2] || '.';
 // 仅 B 允许用真实动作路由。可用性以 W2 清单为准，采集阶段完全不访问波形或本机参考库。
 const sfx = 'tools/audio-orchestra/sfx.json';
+const { pools } = JSON.parse(fs.readFileSync('tools/audio-orchestra/music.json', 'utf8'));
 const candidates = JSON.parse(fs.readFileSync(process.argv[2]
   ? path.resolve(overlay, '../../sfx-batch/deliver', sfx) : sfx, 'utf8')).sounds;
 const read = (name, base) => {
@@ -69,7 +70,7 @@ function run(terrain, main, wing, seed, base) {
     ready: name => !!name && (base ? !!candidates[name] : !name.startsWith('war.') && !!audio.BANK[name]),
     play: push, loop, stop: id => { if (active.delete(id)) push('@stop', { loop: id }); },
     duck: depth => push('@duck', { depth }), prime: idle, load: idle,
-    terrainMusic(id) { track = 'terrain.' + id; return { resume: idle, pause: idle }; },
+    terrainMusic(id) { track = pools['gauntlet:' + id][0]; return { resume: idle, pause: idle }; },
     campaignMusic(id) { track = id; return { resume: idle, pause: idle }; },
   });
   for (const key of ['subBoom', 'alarmBell', 'railDraft', 'steamWhistle'])
@@ -110,7 +111,8 @@ function run(terrain, main, wing, seed, base) {
     api.step(1 / 60);
     assert(!b.done && !b.ending);
   }
-  assert.equal(track, 'terrain.' + terrain);
+  assert.equal(track, pools['gauntlet:' + terrain][0]);
+  assert(pools[terrain].includes(track));
   return { cars, track, calls, facts, end: b.allies.map(s => [s.pivX, s.taken]) };
 }
 

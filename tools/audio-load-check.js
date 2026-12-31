@@ -207,7 +207,7 @@ test('原生媒体拒绝异步播放后，下次手势重试，离场后不再�
       load() {}
     };
   });
-  const media = audio.campaignMusic('test');
+  const media = audio.campaignMusic('Clockwork Workshop');
   media.resume();
   await tick();
   media.resume();
@@ -221,7 +221,7 @@ test('原生媒体拒绝异步播放后，下次手势重试，离场后不再�
 test('循环声缺失时限频，恢复后重新起音', missing);
 
 // 用不等长的四段代替录音。手动推进声卡时钟，让暂停恰好落在接缝之后、结束通知之前。
-test('地形曲提前接段、整曲循环，暂停与切窗按实际播放位置恢复', async () => {
+test('场地曲池提前接段、整曲循环，暂停与切窗按实际播放位置恢复', async () => {
   const nodes = [], events = new Map();
   let focused = true;
   const { audio, network, timers } = host(false, false, page => {
@@ -241,7 +241,7 @@ test('地形曲提前接段、整曲循环，暂停与切窗按实际播放位�
   song.resume();
   for (let i = 1; i <= 4; i++) {
     assert.equal(network.length, 1);
-    assert.equal(network[0].url, audio.base + 'music/terrain/tower-' + i + '.ogg');
+    assert.equal(network[0].url, 'tools/audio-orchestra/music/lyria4-02-0' + i + '.ogg');
     network.shift().done(); await tick();
     if (i > 1) {
       const prev = nodes[i - 2];
@@ -279,13 +279,75 @@ test('地形曲提前接段、整曲循环，暂停与切窗按实际播放位�
   assert(!nodes[9].stopped && !network.length);
   c.currentTime = nodes[9].at + nodes[9].buffer.duration;
   nodes[9].onended();
-  assert(network[0].url.endsWith('/dover-2.ogg'));
+  assert(network[0].url.endsWith('/lyria4-05-02.ogg'));
   network.shift().done(); await tick();
-  assert(nodes[10].buffer.url.endsWith('/dover-2.ogg'));
+  assert(nodes[10].buffer.url.endsWith('/lyria4-05-02.ogg'));
   retry.dispose();
 });
 
-test('仅支持原生媒体时地形曲按段循环，失焦和静音仍生效', async () => {
+// 只读已核验的短片元数据，手推声卡时钟。原始长曲、真实解码与扬声器均不参与。
+test('序战复用首片，分镜按全曲秒数定位，车间末片失焦后只交接一次', async () => {
+  const heads = require('./audio-orchestra/headers.json');
+  const nodes = [], events = new Map();
+  let focused = true;
+  const { audio, network } = host(false, false, page => {
+    page.Audio = class {};
+    page.addEventListener = (key, fn) => events.set(key, fn);
+    page.removeEventListener = key => events.delete(key);
+    page.document = { hasFocus: () => focused, addEventListener: page.addEventListener, removeEventListener: page.removeEventListener };
+    page.AudioContext = class extends page.AudioContext {
+      async decodeAudioData(url) { return { url, duration: heads[url].seconds }; }
+      createBufferSource() {
+        return { ...super.createBufferSource(), start(at, offset) { Object.assign(this, { at, offset }); nodes.push(this); }, stop() {} };
+      }
+    };
+  });
+  async function deliver() { assert.equal(network.length, 1); network.shift().done(); await tick(); }
+  audio.preloadOpeningMusic();
+  await deliver();
+  const opening = audio.campaignMusic('Grand Exhibition');
+  opening.resume(); await tick();
+  assert(nodes[0].buffer.url.endsWith('/legacy-05-01.ogg'));
+  assert(network[0].url.endsWith('/legacy-05-02.ogg'));
+  opening.setLevel(.72, 1.8, .12);
+  opening.dispose(); await deliver();
+  assert.equal(nodes.length, 1);
+  const tea = audio.campaignMusic('Clockwork Tea', 41);
+  tea.resume();
+  let offset = 41;
+  while (offset >= heads[network[0].url].seconds) {
+    offset -= heads[network[0].url].seconds;
+    await deliver();
+  }
+  const start = network[0].url;
+  await deliver(); await deliver();
+  assert.equal(nodes[1].buffer.url, start);
+  assert(Math.abs(nodes[1].offset - offset) < 1e-6);
+  assert.equal(nodes[2].at, nodes[1].at + nodes[1].buffer.duration - offset);
+  tea.dispose();
+  let next = 0;
+  const song = audio.campaignMusic('Blueprint Daydream', 0, () => next++);
+  song.resume();
+  const ctx = audio.ctx();
+  await deliver();
+  for (let i = 1; i <= 9; i++) {
+    if (i < 9) await deliver();
+    const node = nodes[i + 2];
+    assert(node.buffer.url.endsWith('/legacy-10-0' + i + '.ogg'));
+    ctx.currentTime = node.at + node.buffer.duration;
+    if (i < 9) node.onended();
+    else { focused = false; events.get('blur')(); }
+    assert.equal(next, 0);
+  }
+  assert(!network.length);
+  focused = true; events.get('focus')();
+  song.resume();
+  assert.equal(next, 1);
+  assert.equal(nodes.length, 12);
+  assert(!network.length);
+});
+
+test('仅支持原生媒体时场地曲池按段循环，失焦和静音仍生效', async () => {
   const events = new Map();
   let clip, focused = true;
   const { audio } = host(true, false, page => {
@@ -303,7 +365,7 @@ test('仅支持原生媒体时地形曲按段循环，失焦和静音仍生效',
   const song = audio.terrainMusic('ford');
   song.resume(); await tick();
   for (const i of [1, 2, 3, 4, 1]) {
-    assert(!clip.paused && clip.src.endsWith('/ford-' + i + '.ogg'));
+    assert(!clip.paused && clip.src.endsWith('/lyria4-09-0' + i + '.ogg'));
     clip.paused = true; clip.onended(); await tick();
   }
   audio.settings({ mute: true }); assert.equal(clip.volume, 0);

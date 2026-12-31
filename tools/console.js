@@ -176,7 +176,7 @@
     { group: '视觉', items: [
       { id: 'current', name: '当前开发', path: 'open/current' },
       { id: 'terrain-exhibit', name: '地形展览室', path: 'open/terrain-exhibit', tag: 'new' },
-      { id: 'audio-compare', name: '音效与配乐试听', url: 'audio-compare.html' },
+      { id: 'audio-compare', name: '音效与配乐试听', url: 'audio-orchestra.html' },
       { id: 'armory', name: '装备造型选稿', path: 'open/armory', tag: 'new' },
       { id: 'candidates', name: '模块造型 · 全部进度', path: 'open/candidates' },
       { id: 'labs', name: '样机目录', path: 'labs', tag: 'new' },

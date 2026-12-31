@@ -171,15 +171,16 @@ SA.WarAudio.enabled = false;
   const prefetched = clips.at(-1);
   const song = SA.Audio.campaignMusic('Grand Exhibition', 0.8), clip = clips.at(-1);
   assert.equal(clip, prefetched, '开始游戏复用标题阶段预取的媒体元素');
-  assert(clip.src.endsWith('music/Grand%20Exhibition.mp3'));
+  assert(clip.src.endsWith('tools/audio-orchestra/music/legacy-05-01.ogg'));
+  const oldLevel = .34 * 10 ** (8 / 20);
   song.resume();
   assert.equal(clip.plays, 1, '元数据到达前先发起播放，保留开始按钮手势');
   assert(!fetched, '媒体首段不应被整曲 blob 下载阻塞');
-  assert.equal(clip.volume, 0.34, '原生媒体配乐也应给战斗音效让出空间');
+  assert.equal(clip.volume, oldLevel, '原生媒体配乐也应给战斗音效让出空间');
   clip.onloadedmetadata();
   assert.equal(clip.currentTime, 0.8, '保留既定的前导静音跳过');
   SA.Audio.settings({ mute: true }); assert.equal(clip.volume, 0);
-  SA.Audio.settings({ mute: false, master: 0.5 }); assert.equal(clip.volume, 0.17);
+  SA.Audio.settings({ mute: false, master: 0.5 }); assert.equal(clip.volume, oldLevel / 2);
   SA.Audio.settings({ master: 1 });
   const { requestAnimationFrame, setTimeout, clearTimeout, performance } = context;
   let now = 0, frame, release;
@@ -189,17 +190,23 @@ SA.WarAudio.enabled = false;
   context.clearTimeout = () => {};
   song.fadeOut(0.4);
   now = 200; frame();
-  assert(Math.abs(clip.volume - 0.17) < 1e-6);
+  assert(Math.abs(clip.volume - oldLevel / 2) < 1e-6);
   assert(!clip.paused, '原生媒体应先淡出再回收');
   now = 400; frame();
   assert.equal(clip.volume, 0);
   release(); assert(clip.paused && !clip.src);
-  // 车间选中的短曲沿用媒体控制器，曲终只通知轮换一次。
+  // 车间只在最后一个分片播完时触发洗牌。未授权档案不能由旧接口播放。
   let next = 0;
-  const waltz = SA.Audio.campaignMusic('mechanical-waltz.wav', 0, () => next++);
+  const workshop = SA.Audio.campaignMusic('Clockwork Workshop', 0, () => next++);
   const short = clips.at(-1);
-  assert(short.src.endsWith('music/mechanical-waltz.wav'));
-  waltz.resume(); short.onended(); assert.equal(next, 1); waltz.dispose();
+  workshop.resume();
+  for (let i = 1; i <= 4; i++) {
+    assert(short.src.endsWith('music/legacy-04-0' + i + '.ogg'));
+    short.onended();
+    assert.equal(next, i === 4 ? 1 : 0);
+  }
+  workshop.dispose();
+  assert.equal(SA.Audio.campaignMusic('mechanical-waltz.wav'), null);
   Object.assign(context, { requestAnimationFrame, setTimeout, clearTimeout, performance });
   // 用与正式配乐相同的连接读取音效总线。重复应用设置不能累积增益，滑杆最高一段也要有效。
   SA.Audio.ctx().createMediaElementSource = () => ({ connect() {}, disconnect() {} });
@@ -241,7 +248,7 @@ SA.Audio.campaignMusic = (name, start) => {
     finish(seconds) { state.ending = seconds; },
     dispose() { state.playing = false; state.disposed = true; } };
 };
-// 地形配乐共用控制器替身，另记地图身份，避免把旧战役选曲误判为新曲。
+// 场地曲池共用控制器替身，另记地图身份，避免把旧战役选曲误判为新曲。
 SA.Audio.terrainMusic = id => {
   const control = SA.Audio.campaignMusic(id);
   music.at(-1).terrain = id;
@@ -642,18 +649,16 @@ for (const [mode, release] of [['friendly', false], ['tournament', false]]) {
   assert.equal(music.length, count); assert(heard.includes('gun.shot'));
   assert(b.trial == null); audio.stop(); audio.dispose();
 }
-// 目录仅核对身份，不读取录音。批准的地标、扩展图与搁置的十六张旧图必须分开路由。
+// 由真实地形注册和曲池交叉核对。23 张扩展图取 Lyria 4 曲池，16 张基础图仍按原场景派发。
 {
-  const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'terrain-music/catalog.json'), 'utf8'));
-  const approved = catalog.filter(t => t.group < 2).map(t => t.id);
-  const held = catalog.filter(t => t.group === 2).map(t => t.id);
-  assert.equal(approved.length, 23); assert.equal(held.length, 16);
-  assert.equal(new Set(catalog.map(t => t.id)).size, 39);
-  assert.deepEqual(approved.slice().sort(), Object.keys(SA.TerrainFields).sort());
-  // 普通场地目录已经包含全部新长场及四张旧扩展图。采石场仍借用丘陵名称，单列一次。
+  const { pools, tracks } = require('./audio-orchestra/music.json');
+  const approved = Object.keys(SA.TerrainFields);
   const ordinary = ['quarry', ...Object.keys(SA.TERRAINS)];
-  assert.deepEqual(held.slice().sort(), ordinary.filter(id => !SA.TerrainFields[id]).sort());
-  assert.deepEqual(catalog.map(t => t.id).sort(), ordinary.sort());
+  const held = ordinary.filter(id => !SA.TerrainFields[id]);
+  assert.equal(approved.length, 23); assert.equal(held.length, 16);
+  assert.equal(new Set([...approved, ...held]).size, 39);
+  const ids = new Set(tracks.filter(t => t.bus === 'music').map(t => t.id));
+  for (const id of ordinary) assert(pools[id]?.length >= 3 && pools[id].every(k => ids.has(k)), id);
   function terrainRound(id, mode, extra = {}) {
     loaded.clear(); heard.length = 0; loops.clear(); SA.RELEASE = false;
     const stage = SA.Camp.stage(0, 0), count = music.length;

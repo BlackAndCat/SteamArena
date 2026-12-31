@@ -1,6 +1,6 @@
 // 音效素材处理（49eb83a:docs/feel-audio-plan.md §3.1）：把 tools/out/audio-src/ 里下载好的 CC0 原始素材
 // 解码 → 混成单声道 → 切掉首尾静音 → 截到最长时长、收尾淡出 → 重采样到 22.05 kHz → 响度统一（RMS -18 dBFS，峰值不过 -1 dBFS）→ 16 位 WAV。
-// 页面 tools/audio-prep.html 可以逐个试听原始 / 处理后的声音；node tools/audio-export.mjs 无头跑一遍、把结果写进 audio/。
+// 只为前三批历史素材保留映射与离线导出接口。新制样在 tools/audio-orchestra/build.py 登记后由统一页试听。
 // 原始素材不进仓库（tools/out/ 不提交），来源和下载地址见 audio/LICENSES.md。
 window.SA = window.SA || {};
 

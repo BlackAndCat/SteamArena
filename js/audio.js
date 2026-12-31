@@ -1,5 +1,5 @@
 // 音效与战斗配乐引擎（49eb83a:docs/feel-audio-plan.md §3）。
-// 音效在 audio/，配乐和战役短曲在 audio/music/，来源和授权见 audio/LICENSES.md。
+// 默认音效在 audio/，短曲在 audio/music/，获选长曲分片在 tools/audio-orchestra/music/。来源与授权见 audio/LICENSES.md。
 // 机械动作和撞击由 tools/arena-foley.py、tools/heavy-foley.py 离线剪辑和混合。
 // 用法：SA.Audio.play('crush.wood', { x: 0～1 屏幕横向位置, vol, pitch })；第一次点击 / 按键之后才会出声（浏览器规定）。
 // 音量设置存在单独的 localStorage 键 sa-audio，不碰存档。
@@ -277,7 +277,8 @@ SA.Audio = (() => {
   const OUTPUT_TRIM = 0.9;
   // 默认音效 0.70 × 0.82 = 0.574，配乐 0.34。只在混音时应用，不改玩家滑杆。
   const SFX_BOOST = 0.82;
-  const MUSIC_LEVEL = 0.34;
+  // 这 121 段统一预留了 8 dB 编码余量。原混音还原一次，七轨候选另用清单增益。
+  const MUSIC_LEVEL = 0.34 * 10 ** (8 / 20);
   const set = { master: 1, music: 1, sfx: 0.7, ui: 0.6, mute: false };
   try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 隐私模式读不到也没关系 */ }
   const clampVol = (v, fallback) => Number.isFinite(Number(v)) ? Math.max(0, Math.min(1, Number(v))) : fallback;
@@ -286,13 +287,77 @@ SA.Audio = (() => {
   const cinematicUsers = new Set();
   let mixUsers = 0;
   const musicVolumes = new Set();
-  let openingMusic = null;
-  // 标题停留时只预取序战这一首。正式开始复用同一个媒体元素，避免重复下载。
+  // 默认混音仍走本引擎。这里只列制作人选定的 23 首及 23 张原有配乐地图，
+  // 不加载开发清单或未选稿。发行检查按曲名、片号、地图逐一对照 music.json。
+  const scores = {
+    'Backyard Rumble': ['legacy-01', 4],
+    'Brass Alley': ['legacy-02', 5],
+    'Clockwork Tea': ['legacy-03', 5],
+    'Clockwork Workshop': ['legacy-04', 4],
+    'Grand Exhibition': ['legacy-05', 7],
+    'Iron Clash': ['legacy-06', 5],
+    'Loom & Steam': ['legacy-07', 5],
+    'Salvo at Docks': ['legacy-08', 6],
+    'The Soot Widow': ['legacy-09', 5],
+    'Blueprint Daydream': ['legacy-10', 9],
+    'Brass & Ragtime': ['legacy-11', 8],
+    'Rain on the Iron Roof': ['legacy-12', 9],
+    'Sunlit Shed': ['legacy-13', 9],
+    'Victorian Steam Workshop': ['lyria4-01', 4],
+    'Clockwork Citadel': ['lyria4-02', 4],
+    'Crystal Palace': ['lyria4-03', 4],
+    'Difference Engine': ['lyria4-04', 4],
+    'Skybridge Skirmish': ['lyria4-05', 4],
+    'Iron Advance': ['lyria4-06', 4],
+    'Abyssal Shaft': ['lyria4-07', 4],
+    'Submerged Iron': ['lyria4-08', 4],
+    'Frozen Iron Currents': ['lyria4-09', 4],
+    'Iron Trenches': ['lyria4-10', 4],
+  };
+  const fieldScores = {
+    tower: ['Clockwork Citadel', 'Iron Clash', 'Grand Exhibition', 'Difference Engine'],
+    crystal: ['Crystal Palace', 'Grand Exhibition', 'Skybridge Skirmish', 'Brass & Ragtime'],
+    clock: ['Clockwork Citadel', 'Difference Engine', 'Loom & Steam', 'Iron Clash'],
+    balance: ['Clockwork Citadel', 'Skybridge Skirmish', 'Difference Engine', 'Loom & Steam'],
+    pumphouse: ['Submerged Iron', 'Loom & Steam', 'Difference Engine', 'Frozen Iron Currents'],
+    engine: ['Difference Engine', 'Loom & Steam', 'Iron Advance', 'Clockwork Citadel'],
+    artery: ['Difference Engine', 'Iron Advance', 'Iron Clash', 'Iron Trenches'],
+    mooring: ['Skybridge Skirmish', 'Salvo at Docks', 'Frozen Iron Currents', 'Grand Exhibition'],
+    pithead: ['Abyssal Shaft', 'Iron Clash', 'The Soot Widow', 'Submerged Iron'],
+    express: ['Iron Advance', 'Difference Engine', 'Iron Clash', 'Salvo at Docks'],
+    channel: ['Submerged Iron', 'Abyssal Shaft', 'Salvo at Docks', 'Frozen Iron Currents'],
+    escarpment: ['Skybridge Skirmish', 'Iron Trenches', 'Salvo at Docks', 'Grand Exhibition'],
+    hoist: ['Abyssal Shaft', 'Difference Engine', 'The Soot Widow', 'Iron Clash'],
+    railway: ['Iron Advance', 'Skybridge Skirmish', 'Salvo at Docks', 'Iron Trenches'],
+    karst: ['Abyssal Shaft', 'Submerged Iron', 'The Soot Widow', 'Difference Engine'],
+    parade: ['Crystal Palace', 'Grand Exhibition', 'Iron Clash', 'Brass & Ragtime'],
+    ford: ['Frozen Iron Currents', 'Salvo at Docks', 'Skybridge Skirmish', 'Loom & Steam'],
+    cutwater: ['Salvo at Docks', 'Submerged Iron', 'Skybridge Skirmish', 'Iron Clash'],
+    floe: ['Frozen Iron Currents', 'Skybridge Skirmish', 'Salvo at Docks', 'Iron Trenches'],
+    salient: ['Iron Trenches', 'Iron Clash', 'Iron Advance', 'The Soot Widow'],
+    retort: ['Difference Engine', 'Iron Trenches', 'Iron Advance', 'Iron Clash'],
+    hadrian: ['Iron Trenches', 'Skybridge Skirmish', 'Iron Clash', 'Clockwork Citadel'],
+    dover: ['Skybridge Skirmish', 'Frozen Iron Currents', 'Salvo at Docks', 'Grand Exhibition'],
+  };
+  const recentScores = new Map();
+  let previousScore, openingMusic;
+  function scoreParts(name) {
+    const [prefix, count] = scores[name];
+    const dir = base.slice(0, -'audio/'.length) + 'tools/audio-orchestra/music/';
+    return Array.from({ length: count }, (_, i) => dir + prefix + '-' + String(i + 1).padStart(2, '0') + '.ogg');
+  }
+
+  // 标题只预取序战首片。可分片调度时复用字节，其余设备复用媒体元素和手势。
   function preloadOpeningMusic() {
     if (openingMusic || !window.Audio) return;
-    openingMusic = new Audio();
-    openingMusic.preload = 'auto';
-    openingMusic.src = base + 'music/Grand%20Exhibition.mp3';
+    const url = scoreParts('Grand Exhibition')[0];
+    if ((window.AudioContext || window.webkitAudioContext)?.prototype.decodeAudioData) {
+      openingMusic = fetch(url, { redirect: 'error' }).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+    } else {
+      openingMusic = new Audio();
+      openingMusic.preload = 'auto';
+      openingMusic.src = url;
+    }
   }
   let ambientFilter = null, fieldFilter = null, hearingFilter = null, duckUntil = 0, duckDepth = 0;
   const voices = new Map();
@@ -454,26 +519,38 @@ SA.Audio = (() => {
     } };
   }
 
-  // 只为本场解码当前段和紧随的一段。保留本场已解码的独立短段，第四段后按同一时钟回到第一段。
+  // 每图首次按主题优先，复入轮换，换图也避开上首。只有真正开播的曲目推进顺序。
   function terrainMusic(id) {
-    const urls = [1, 2, 3, 4].map(n => base + 'music/terrain/' + id + '-' + n + '.ogg');
-    const c = ensure();
-    if (!c) return campaignMusic(urls);
+    const pool = fieldScores[id];
+    if (!pool) return null;
+    const start = ((recentScores.get(id) ?? -1) + 1) % pool.length;
+    const index = pool[start] === previousScore ? (start + 1) % pool.length : start;
+    return campaignMusic(pool[index], 0, null, () => recentScores.set(id, index));
+  }
+
+  // 短片只在本场缓存，按解码帧数预排相邻两段，车间整首播毕才交给洗牌袋。
+  function segmentedMusic(c, urls, start, onEnded, started, preload) {
     const mix = musicMix(c), abort = new AbortController(), buffers = [], queue = [];
-    let part = 0, offset = 0, wanted = false, loading = false, first = true, releaseTimer;
+    let part = 0, offset = start, wanted = false, loading = false, first = true, releaseTimer;
+    let level = 1, entry = 1.6, entryDelay = 0;
+    const after = i => onEnded ? i + 1 : (i + 1) % urls.length;
     const active = () => wanted && !abort.signal.aborted && !document.hidden && document.hasFocus();
 
     // 一次只取一段。首段就绪即可开场，后续下载或解码完成时重新检查暂停、退场和焦点。
     async function loadPart(i) {
       loading = true;
       try {
-        const response = await fetch(urls[i], { signal: abort.signal });
-        if (!response.ok) throw Error(response.status);
-        const bytes = await response.arrayBuffer();
+        let bytes = i === 0 && preload ? await preload : null;
+        preload = null;
+        if (!bytes && !abort.signal.aborted) {
+          const response = await fetch(urls[i], { signal: abort.signal, redirect: 'error' });
+          if (!response.ok) throw Error(response.status);
+          bytes = await response.arrayBuffer();
+        }
         if (abort.signal.aborted) return;
         const data = await c.decodeAudioData(bytes);
         if (abort.signal.aborted) return;
-        if (!(data.duration > 0 && data.duration < 30)) throw Error('地形配乐分段时长异常');
+        if (!(data.duration > 0 && data.duration < 30)) throw Error('配乐分段时长异常');
         buffers[i] = data;
         loading = false;
         schedule();
@@ -485,10 +562,21 @@ SA.Audio = (() => {
     }
     function schedule() {
       if (!active() || queue.length >= 2) return;
-      const last = queue.at(-1), i = last ? (last.i + 1) % urls.length : part;
+      const last = queue.at(-1), i = last ? after(last.i) : part;
+      // 车间的末段可能在失焦时播完。保留结束位置，恢复焦点后交给下一首，不能回头重播。
+      if (i === urls.length) {
+        if (!last) { dispose(); onEnded(); }
+        return;
+      }
       if (!buffers[i]) {
         if (!loading) loadPart(i);
         return;
+      }
+      // 例如第二幕的 41 秒起点，按每片实际帧长定位，不能把全曲秒数当成片内偏移。
+      if (!last && offset >= buffers[i].duration) {
+        offset -= buffers[i].duration;
+        if (++part >= urls.length) return dispose();
+        return schedule();
       }
       const node = c.createBufferSource(), from = last ? 0 : offset;
       node.buffer = buffers[i];
@@ -498,14 +586,16 @@ SA.Audio = (() => {
       if (!last) {
         mix.music.cancelScheduledValues(now);
         mix.music.setValueAtTime(0, at);
-        mix.music.linearRampToValueAtTime(MUSIC_LEVEL, at + (first ? 1.6 : 0.025));
+        if (first && entryDelay) mix.music.setValueAtTime(0, at + entryDelay);
+        mix.music.linearRampToValueAtTime(MUSIC_LEVEL * level, at + (first ? entryDelay + entry : 0.025));
+        if (first) started();
         first = false;
       }
       queue.push({ node, i, at, from, end: at + node.buffer.duration - from });
       node.onended = () => {
         node.disconnect();
         queue.shift();
-        part = (i + 1) % urls.length;
+        part = after(i);
         offset = 0;
         schedule();
       };
@@ -517,13 +607,23 @@ SA.Audio = (() => {
     function hold() {
       const now = c.currentTime;
       for (const q of queue) {
-        if (now >= q.end) { part = (q.i + 1) % urls.length; offset = 0; }
+        if (now >= q.end) { part = after(q.i); offset = 0; }
         else if (now >= q.at) { part = q.i; offset = q.from + now - q.at; }
         q.node.onended = null;
         q.node.stop();
         q.node.disconnect();
       }
       queue.length = 0;
+    }
+    // 分镜与开场号令只调本曲包络。下载中记录目标，实际起音才消耗淡入时间。
+    function setLevel(value, seconds = .2, delay = 0) {
+      level = Math.max(0, Math.min(1, value));
+      if (first) { entry = seconds; entryDelay = delay; return; }
+      const gain = mix.music, now = c.currentTime, from = gain.value;
+      if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+      else { gain.cancelScheduledValues(now); gain.setValueAtTime(from, now); }
+      if (delay) gain.setValueAtTime(from, now + delay);
+      gain.linearRampToValueAtTime(MUSIC_LEVEL * level, now + delay + seconds);
     }
     function visibility() { if (active()) schedule(); else hold(); }
     function resume() { wanted = true; schedule(); }
@@ -554,20 +654,24 @@ SA.Audio = (() => {
     window.addEventListener('blur', hold);
     window.addEventListener('focus', visibility);
     window.addEventListener('pagehide', dispose);
-    return { resume, pause, finish: fadeOut, fadeOut, dispose };
+    return { resume, pause, finish: fadeOut, fadeOut, dispose, setLevel };
   }
 
   // 配乐给开火与命中声留出空间，实际输出仍遵守玩家设置的总音量与静音。
   // 一场战役持有一个配乐控制器。预取不阻塞开战，暂停留住播放头，离场撤销载入和所有媒体连接。
-  function campaignMusic(name, start = 0, onEnded = null) {
-    if (!window.Audio) return null;
-    const clip = name === 'Grand Exhibition' && openingMusic ? openingMusic : new Audio();
-    if (clip === openingMusic) openingMusic = null;
+  function campaignMusic(name, start = 0, onEnded = null, picked = null) {
+    if (!Object.hasOwn(scores, name)) return null;
+    const parts = scoreParts(name), c = ensure();
+    const preload = name === 'Grand Exhibition' ? openingMusic : null;
+    if (preload) openingMusic = null;
+    const started = () => { previousScore = name; picked?.(); };
+    if (c?.decodeAudioData) return segmentedMusic(c, parts, start, onEnded, started, preload?.then ? preload : null);
+
     // 无 Web Audio 的浏览器由原生媒体逐段接力，仍走原有音量、手势解锁与退出清理。
-    const parts = Array.isArray(name) ? name : null;
+    if (!window.Audio) return null;
+    const clip = preload && !preload.then ? preload : new Audio();
     let part = 0;
-    const url = parts ? parts[0] : base + 'music/' + encodeURIComponent(name) + (name.endsWith('.wav') ? '' : '.mp3');
-    const hidden = () => document.hidden || (parts && !document.hasFocus());
+    const hidden = () => document.hidden || document.hasFocus?.() === false;
     let wanted = false, disposed = false, pending = false, blocked = false, mix, level = 1, envelope = null, queuedFade = null;
     const levelAt = (now) => envelope ? envelope.from + (level - envelope.from) * Math.max(0, Math.min(1, (now - envelope.at) / envelope.seconds)) : level;
     const clock = () => mix ? ctx.currentTime : performance.now() / 1000;
@@ -596,7 +700,7 @@ SA.Audio = (() => {
         if (disposed || !wanted || hidden()) clip.pause();
         // 暂停会中止尚未完成的 play；快速继续时旧请求结束后再续播，不等待额外手势。
         else if (interrupted) play();
-        else startQueuedFade();
+        else if (!clip.paused) { started(); startQueuedFade(); }
       });
     }
     function resume() { if (!disposed) { wanted = true; play(); startQueuedFade(); } }
@@ -660,52 +764,47 @@ SA.Audio = (() => {
       clip.removeAttribute('src'); clip.load();
       mix?.dispose(); musicVolumes.delete(volume);
       document.removeEventListener('visibilitychange', visibility);
-      if (parts) {
-        window.removeEventListener('blur', visibility);
-        window.removeEventListener('focus', visibility);
-      }
+      window.removeEventListener('blur', visibility);
+      window.removeEventListener('focus', visibility);
       window.removeEventListener('pointerdown', gesture, true);
       window.removeEventListener('keydown', gesture, true);
       window.removeEventListener('pagehide', dispose);
     }
     clip.preload = 'auto';
-    // 在开始按钮的原生手势里先接好媒体与音频总线。播放请求可等待首段数据，
-    // 不再等待整首 MP3 下载为 blob，避免新档错过入场音乐和额外的自动播放拦截。
+    // 在开始按钮的原生手势里先接好媒体与音频总线，播放请求可等待首段数据。
     mix = trialMix(clip);
     if (mix) mix.music.value = MUSIC_LEVEL * level;
     clip.onloadedmetadata = () => {
       if (disposed) return;
+      if (start >= clip.duration && part + 1 < parts.length) {
+        start -= clip.duration;
+        clip.src = parts[++part];
+        return;
+      }
       clip.onloadedmetadata = null;
-      // 前导静音只跳过一次，整曲播放完也从同一处重新开始。
       clip.currentTime = Math.min(start, Math.max(0, clip.duration - 0.01));
       volume(); play();
     };
     clip.onended = () => {
       if (disposed) return;
-      if (typeof onEnded === 'function') { onEnded(); return; }
-      if (parts) {
-        part = (part + 1) % parts.length;
-        clip.src = parts[part];
-        play();
-        return;
-      }
-      clip.currentTime = start; play();
+      part = (part + 1) % parts.length;
+      if (!part && onEnded) { clip.onended = null; onEnded(); return; }
+      clip.src = parts[part];
+      play();
     };
     clip.onerror = dispose;
     clip.addEventListener?.('playing', startQueuedFade);
     document.addEventListener('visibilitychange', visibility);
-    if (parts) {
-      window.addEventListener('blur', visibility);
-      window.addEventListener('focus', visibility);
-    }
+    window.addEventListener('blur', visibility);
+    window.addEventListener('focus', visibility);
     window.addEventListener('pointerdown', gesture, true);
     window.addEventListener('keydown', gesture, true);
     window.addEventListener('pagehide', dispose);
     // 浏览器按需读取配乐。普通 HTTP 响应同样可播放，无需等待完整文件。
-    if (!clip.src) clip.src = url;
+    if (!clip.src) clip.src = parts[0];
     // 预取可能在标题阶段就拿到了元数据，补做一次前导静音定位。
     if (clip.readyState >= 1) clip.onloadedmetadata();
-    return { resume, pause, finish: parts ? fadeOut : finish, dispose, fadeOut, setLevel };
+    return { resume, pause, finish: fadeOut, dispose, fadeOut, setLevel };
   }
 
   // 序幕合成声只由音频时钟调度，不依赖物理倍速。每个控制器持有自己的发声节点，暂停和离场可一次回收。

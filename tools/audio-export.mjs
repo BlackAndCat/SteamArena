@@ -1,4 +1,4 @@
-// 无头 Edge 打开 tools/audio-prep.html，跑 SA.AudioPrep.exportAll()，把处理好的 WAV 写进 audio/。
+// 仅供历史音效离线导出。无头 Edge 打开 tools/audio-prep.html?export=1，执行 SA.AudioPrep.exportAll() 写入 audio/。
 // 用法：先开 python tools/serve.py 5190，再 node tools/audio-export.mjs [端口]
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdtempSync, mkdirSync } from 'node:fs';
@@ -20,7 +20,7 @@ try {
   ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
   const send = (method, params = {}) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
   await send('Page.enable');
-  await send('Page.navigate', { url: `http://localhost:${site}/tools/audio-prep.html` });
+  await send('Page.navigate', { url: `http://localhost:${site}/tools/audio-prep.html?export=1` });
   await sleep(2500);
   const r = await send('Runtime.evaluate', { expression: 'SA.AudioPrep.exportAll()', awaitPromise: true, returnByValue: true });
   if (r.result?.exceptionDetails || !r.result?.result?.value) { console.log('FAIL', JSON.stringify(r).slice(0, 600)); process.exitCode = 1; }

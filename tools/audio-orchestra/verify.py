@@ -80,9 +80,11 @@ def render(cdp, target, side=0, raw=False, masks=None, quick=False, change=False
     args = json.dumps([side, raw, masks, change, bool(window)])
     info = evaluate(cdp, """(async ([side,raw,mask,change,probe]) => {
       const row = """ + target + """, rate = Orchestra.rate;
-      const duration = row.preview?.duration ?? 15;
-      if (!(duration > 0 && duration < 29.5)) throw Error('回放时限');
-      const ctx = new OfflineAudioContext(2, Math.round((duration + .2)*rate), rate);
+      const duration = row.preview?.duration ?? row.duration ?? 15;
+      // 接近上限的单音缩短尾窗，任何离线缓冲都必须严格短于 30 秒。
+      const frames = Math.round(duration*rate);
+      if (!(frames > 0 && frames < 30*rate)) throw Error('回放时限');
+      const ctx = new OfflineAudioContext(2, Math.min(frames + .2*rate, 30*rate-1), rate);
       // 只在分层取证时记录循环源原生启停时刻，混响返回仍从实际图输出测量。
       const loops = [];
       if (probe) {
@@ -110,7 +112,7 @@ def render(cdp, target, side=0, raw=False, masks=None, quick=False, change=False
       }
       try {
         const buf = await ctx.startRendering();
-        window.pcm = buf;
+        window.pcm = buf; window.pcmFrames = frames;
         return {id: row.id, rate:buf.sampleRate, frames:buf.length, duration, channels:buf.numberOfChannels,
                 format:'Float32', seconds:buf.duration, ...(probe ? {loops} : {})};
       } finally { player.dispose(); }
@@ -118,12 +120,13 @@ def render(cdp, target, side=0, raw=False, masks=None, quick=False, change=False
     check(info['seconds'] < 30 and info['rate'] == 48000 and info['channels'] == 2, info)
     if quick:
         return evaluate(cdp, """(() => {
+          const from = Math.max(pcm.length-9000, pcmFrames);
           let peak = 0, tail = 0;
           for (let c=0;c<2;c++) {
             const x = pcm.getChannelData(c);
             for (let i=0;i<x.length;i++) {
               peak = Math.max(peak,Math.abs(x[i]));
-              if (i>=x.length-9000) tail = Math.max(tail,Math.abs(x[i]));
+              if (i>=from) tail = Math.max(tail,Math.abs(x[i]));
             }
           }
           return {peak,tail};
@@ -158,7 +161,7 @@ def route(cdp, out):
       window.menu = scenes.find(s=>s.id==='garage');
       return menu;
     })()""")
-    check(card['oldSongs'] == [dict(id='mechanical-waltz.wav', start=3, end=13.5, level=.55)], card)
+    check(card['oldSongs'] == [dict(id=card['songs'][1]['id'], start=3, end=13.5, level=.55)], card)
     check([e['key'] for e in card['old']] == ['cue.call'], card)
     check(card['fresh'][-1] == card['old'][0] == dict(key='cue.call', f=744, delay=.1), card)
     check([s['id'] for s in card['songs']] == evaluate(cdp,
@@ -195,6 +198,10 @@ def links(cdp, out):
     results = evaluate(cdp, """(async () => {
       const report = [['music', null, true]];
       const cases = [...scenes.map(s=>[s.id,s]), ...songs.map(t=>['music/'+encodeURIComponent(t.id),t]),
+        // 每个监听组抽一条原生深链，单音全量键名和逐件渲染分别由 interface、singles 核对。
+        ...['blast.stop','quad.break','quad.step','ui.click','war.amb.garage'].map(k=>['sfx/'+k,desk.library.singles.get(k)[0]]),
+        ['sfx/ui.click/1',desk.library.singles.get('ui.click')[1]],
+        ['sfx/unknown',scenes[0]],['sfx/ui.click/-1',scenes[0]],['sfx/ui.click/length',scenes[0]],
         ['%FF',scenes[0]],['music/missing',scenes[0]],['Brass%20%26%20Ragtime',desk.library.songs.get('Brass & Ragtime')]];
       for (const [hash, item] of cases) {
         await new Promise(resolve=>{
@@ -204,7 +211,7 @@ def links(cdp, out):
         const s = desk.state();
         const current=document.querySelector('[aria-current=true]');
         if (s.selected !== item.id || s.wall !== !!item.preview || s.clock !== undefined || s.playing || s.loading ||
-            current?.dataset.key !== (s.wall?'music/':'')+item.id)
+            s.single !== !!item.single || s.index !== item.index || current?.dataset.key !== (s.wall?'music/':s.single?'sfx/':'')+item.id)
           throw Error(hash);
         report.push([hash,s.selected,s.wall]);
       }
@@ -270,7 +277,25 @@ def wall(cdp, out):
         save(out/'wall.json', results)
     bad = [k for k, v in results.items() if v['errors']]
     print('试听墙', len(results), bad)
-    check(len(results) == 77 and not bad, bad)
+    check(len(results) == evaluate(cdp, 'songs.length') >= 35 and not bad, bad)
+
+
+def singles(cdp, out):
+    """逐键逐变体通过真实调度器获取输出。无旧音时只测新声，分别检查起音、停声和峰值。"""
+    rows = evaluate(cdp, """Array.from(desk.library.singles, ([key, variants])=>
+      [key,variants.length,!!variants[0].original])""")
+    results = {}
+    for key, count, paired in rows:
+        samples = results[key] = []
+        for index in range(count):
+            target = f'desk.library.singles.get({json.dumps(key)})[{index}]'
+            for side in ([0, 1] if paired else [1]):
+                m = render(cdp, target, side, quick=True)
+                check(0 < m['peak'] < 1 and not m['tail'], [key, index, side, m])
+                samples.append([index, side, m['peak']])
+    check(len(results) == evaluate(cdp, 'Object.keys(desk.library.sfx.sounds).length'), '单音漏项')
+    save(out/'singles.json', results)
+    print('单音', len(results), '键，实际输出', sum(map(len, results.values())), '次')
 
 
 def transitions(cdp, out):
@@ -492,19 +517,22 @@ def interface(cdp, out):
           const buttons=Array.from(document.querySelectorAll('button'));
           const cards=buttons.filter(b=>b.dataset.key);
           const order=[...scenes.map(s=>s.id), ...songs.map(t=>'music/'+t.id)];
+          const dry=cards.slice(order.length).map(b=>b.dataset.key);
+          const expected=Object.keys(desk.library.sfx.sounds).map(k=>'sfx/'+k);
+          const complete=dry.length===expected.length && expected.every(k=>dry.includes(k));
           return {width:innerWidth, overflow:document.body.scrollWidth-innerWidth,
             minWidth:Math.min(...buttons.map(b=>b.getBoundingClientRect().width)),
             minHeight:Math.min(...buttons.map(b=>b.getBoundingClientRect().height)),
-            keys:cards.map(b=>b.dataset.key), ordered:order.every((k,i)=>k===cards[i]?.dataset.key),
-            names:songs.every((t,i)=>cards[6+i].firstChild.nodeValue===t.name),
+            keys:cards.slice(0,order.length).map(b=>b.dataset.key), complete, ordered:order.every((k,i)=>k===cards[i]?.dataset.key),
+            names:songs.every((t,i)=>cards[scenes.length+i].firstChild.nodeValue===t.name),
             headings:Array.from(document.querySelectorAll('h2'),h=>h.textContent),
             groups:Array.from(document.querySelectorAll('#music h3'),h=>h.textContent),
             bad:buttons.filter(b=>!b.textContent || b.scrollWidth>b.clientWidth+1 ||
                 b.scrollHeight>b.clientHeight+1).map(b=>b.textContent)};
         })()""")
         check(metrics['width']==width and not metrics['overflow'] and not metrics['bad'] and
-              metrics['minWidth'] >= 44 and metrics['minHeight'] >= 44 and len(metrics['keys'])==83 and
-              metrics['ordered'] and metrics['names'] and len(metrics['headings'])==3 and len(metrics['groups'])==7, metrics)
+              metrics['minWidth'] >= 44 and metrics['minHeight'] >= 44 and len(metrics['keys']) == read_ui('scenes.length+songs.length') and metrics['complete'] and
+              metrics['ordered'] and metrics['names'] and len(metrics['headings'])==3 and metrics['groups'] == read_ui('Array.from(new Set(songs.map(t=>t.group)))'), metrics)
         def screenshot(suffix):
             raw = cdp.call('Page.captureScreenshot', dict(format='png'))['data']
             (out/(str(width)+suffix+'.png')).write_bytes(base64.b64decode(raw))
@@ -538,7 +566,7 @@ def interface(cdp, out):
         check(playing('open')['start'] > initial['start'], '未重播')
         hit('#stop')
         check(read_ui("!desk.state().playing && document.querySelector('#stop').disabled"), '未停止')
-        # 桌面逐个点击全部 83 个入口。手机逐张场景、同名单曲和带空格、& 的原曲。
+        # 桌面逐个点击所有整卡及单曲入口。手机逐张场景、同名单曲和带空格、& 的原曲。
         keys = metrics['keys'][1:] if not touch else metrics['keys'][1:6]+['music/cue.victory','music/Brass & Ragtime']
         metrics['tested'] = [initial]
         for key in keys:
@@ -549,6 +577,26 @@ def interface(cdp, out):
         check(read_ui("document.querySelectorAll('#lanes :disabled').length===12 && old.disabled && fresh.disabled"),
               '单曲未隔离')
         screenshot('-music')
+        hit('#stop')
+        # 单音沿用同一个时钟和停止键。重复点击切换变体，重播时保持；无对应原声时不伪造 A。
+        for clip in ['trial.queen.blast', 'blast.stop']:
+            selector = '[data-key="sfx/' + clip + '"]'
+            hit(selector)
+            playing('sfx/' + clip)
+            state = read_ui('desk.state()')
+            check(state['single'] and state['compare'] == (clip == 'trial.queen.blast'), state)
+            if state['compare']:
+                hit('#old')
+                hit('#fresh')
+                screenshot('-sfx')
+            else:
+                check(read_ui('old.disabled && fresh.disabled'), state)
+            hit('#stop')
+        hit('[data-key="sfx/ui.click"]')
+        hit('[data-key="sfx/ui.click"]')
+        check(read_ui("desk.state().index===1 && location.hash==='#sfx/ui.click/1'"), '单音变体切换')
+        hit('#replay')
+        check(read_ui('desk.state().index===1'), '单音变体重播')
         hit('#stop')
         save(out/'interface.json', report)
         print(width, len(metrics['tested']), metrics['minWidth'], metrics['minHeight'], flush=True)
@@ -565,6 +613,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--overlay', type=Path)
-    parser.add_argument('mode', choices=['smoke', 'calibrate', 'listen', 'wall', 'controls', 'transitions', 'route', 'links', 'interface', 'coverage'])
+    parser.add_argument('mode', choices=['smoke', 'calibrate', 'listen', 'wall', 'controls', 'transitions', 'route', 'links', 'interface', 'coverage', 'singles'])
     args = parser.parse_args()
     laboratory(args.overlay, args.out, globals()[args.mode])

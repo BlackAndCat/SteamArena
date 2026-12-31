@@ -14,7 +14,7 @@ const root = path.resolve(__dirname, '..');
 const origin = 'https://media.invalid/';
 const audioExt = /\.(?:wav|ogg|mp3|flac|m4a)$/i;
 const videoExt = /\.(?:webm|mp4)$/i;
-const active = new Set(['sound', 'cue', 'track', 'terrain', 'image', 'fallback']);
+const active = new Set(['sound', 'cue', 'track', 'image', 'fallback']);
 const optional = new Set(['audition', 'compare', 'exhibit', 'video', 'vehicles', 'panels', 'original']);
 
 /** 按仓库相对路径去重。相同曲目在两处选用需要保留两条来源，例包同名文件则必须分开。 */
@@ -97,7 +97,7 @@ function registerSounds(game, list, preview = false) {
 }
 
 /** 用没有网络、声卡或播放能力的媒体对象收集真实 URL。加载成功回调仅推进内存中的调度队列。 */
-async function probeMusic(context, list) {
+async function probeMusic(context, list, disk) {
   const game = context.SA;
   const audio = game.Audio;
   const requested = new Set();
@@ -109,7 +109,7 @@ async function probeMusic(context, list) {
       clip = this;
     }
     set src(url) {
-      assert(url.startsWith(origin + 'audio/'), '音频地址超出正式目录 ' + url);
+      assert(url.startsWith(origin + 'audio/') || url.startsWith(origin + 'tools/audio-orchestra/music/'), '音频地址超出正式目录 ' + url);
       this.url = url;
       this.file = relativePath(url.slice(origin.length));
       requested.add(this.file);
@@ -118,7 +118,8 @@ async function probeMusic(context, list) {
     get src() { return this.url; }
     removeAttribute() {}
     load() {}
-    pause() {}
+    play() { this.paused = false; }
+    pause() { this.paused = true; }
   };
 
   const tracks = new Map();
@@ -159,24 +160,46 @@ async function probeMusic(context, list) {
     battle({ mode: 'friendly' }, { id, def: make() });
   }
   game.Audio = audio;
+  // 默认入口只准访问制作人已选的两组 Ogg。让真实的原生回退播放器走完每一片，
+  // 逐条对照曲名、片号、顺序和循环，防止未来开发候选意外混入发行名单。
+  const source = 'tools/audio-orchestra/music.json';
+  const { tracks: rows, pools } = parse(disk.read(source), source);
+  const core = rows.filter(t => t.group === 'legacy' || t.group === 'lyria4');
+  const byId = new Map(core.map(t => [t.id, t]));
+  const first = new Map(core.map(t => [t.parts[0].file, t.id]));
+  assert.equal(first.size, 23);
   audio.preloadOpeningMusic();
+  assert.equal(first.get(clip.file), 'Grand Exhibition');
   list.add(clip.file, 'track', 'js/audio.js preloadOpeningMusic');
+  const opening = clip;
+  audio.campaignMusic('Grand Exhibition').dispose();
+  assert.equal(clip, opening, '序战应复用预取的首片');
+  for (const id of terrain) {
+    const pool = pools[id].filter(name => byId.has(name));
+    const seen = new Set();
+    for (let i = 0; i < pool.length; i++) {
+      const handle = audio.terrainMusic(id);
+      assert(handle, id);
+      const name = first.get(clip.file);
+      assert(pool.includes(name) && !seen.has(name), id + '/' + name);
+      seen.add(name);
+      choose(name, 'js/battle-audio.js ' + id);
+      handle.resume();
+      await new Promise(resolve => setImmediate(resolve));
+      handle.dispose();
+    }
+  }
+  assert.deepEqual(new Set(tracks.keys()), new Set(byId.keys()), '有未被默认入口选用的核心曲目');
   for (const [name, references] of tracks) {
     const handle = audio.campaignMusic(name);
-    for (const source of references) list.add(clip.file, 'track', source);
-    handle.dispose();
-  }
-  // 无 WebAudio 时播放器按 onended 链接原始分段，循环回第一段为止，不假定每张图恰有四段。
-  for (const id of terrain) {
-    const handle = audio.terrainMusic(id);
-    const first = clip.file;
-    const visited = new Set();
-    do {
-      assert(!visited.has(clip.file), '地形配乐没有回到首段 ' + id);
-      visited.add(clip.file);
-      list.add(clip.file, 'terrain', 'js/battle-audio.js ' + id);
+    const row = byId.get(name);
+    for (const { file, duration } of row.parts) {
+      assert(duration > 0 && duration < 30 && /^tools\/audio-orchestra\/music\/(legacy|lyria4)-\d\d-\d\d\.ogg$/.test(file), file);
+      assert.equal(clip.file, file, name);
+      for (const ref of references) list.add(file, 'track', ref);
       clip.onended();
-    } while (clip.file !== first);
+    }
+    assert.equal(clip.file, row.parts[0].file, name);
     handle.dispose();
   }
   await audio.load();
@@ -194,7 +217,7 @@ async function releaseMedia(disk, list) {
   const context = entry.executeContext(files, { url: origin });
   assert(context.SA.RELEASE && !context.SA.WarAudio.enabled, '审计没有进入正式版');
   const synth = registerSounds(context.SA, list);
-  const probe = await probeMusic(context, list);
+  const probe = await probeMusic(context, list, disk);
   const local = entry.execute(files);
   assert(local.LOCAL_PREVIEW && local.WarAudio.enabled, '本机混音未就绪');
   registerSounds(local, list, true);
@@ -203,24 +226,26 @@ async function releaseMedia(disk, list) {
 
 /** 对照开发侧自己的登记表，不把试听目录内的备用方案当成线上素材。 */
 function authorMedia(disk, list) {
-  const music = 'tools/terrain-music/catalog.json';
-  for (const item of parse(disk.read(music), music)) {
-    const shared = item.group === 0 || item.group === 1;
-    const folder = shared ? 'audio/music/terrain/' : 'tools/terrain-music/';
-    list.add('tools/terrain-music/' + item.id + '.webp', 'audition', music);
-    for (const index of item.frames.keys()) {
-      const file = folder + item.id + '-' + (index + 1) + '.ogg';
-      if (shared) assert.equal(list.rows.get(file)?.category, 'terrain', '试听台与正式选曲不一致 ' + file);
-      list.add(file, shared ? 'terrain' : 'audition', music);
-    }
-  }
-  // 新版试听只增加开发副本。已登记的原件按原用途引用，不因在清单里出现就改成发行素材。
+  // MP3 原件和未决档案只留存。只共享已逐片走过播放器的文件，新增试听稿仍须单独放行。
   for (const group of ['music', 'sfx']) {
     const source = 'tools/audio-orchestra/' + group + '.json';
     const data = parse(disk.read(source), source);
-    const clips = group === 'music' ? data.tracks.flatMap(t => t.parts) : Object.values(data.sounds).flatMap(s => s.variants);
-    for (const { file } of clips) {
-      if (file.startsWith('tools/audio-orchestra/' + group + '/')) list.add(file, 'audition', source);
+    if (group === 'music') {
+      for (const t of data.tracks) {
+        if (t.group === 'legacy') list.add('audio/music/' + t.id + '.mp3', 'original', source);
+        for (const { file } of t.parts) list.add(file, list.rows.get(file)?.category || 'audition', source);
+      }
+      for (const { file } of data.archive) list.add(file, 'original', source);
+    } else {
+      for (const spec of Object.values(data.sounds)) {
+        for (const { file } of spec.variants) list.add(file, list.rows.get(file)?.category || 'audition', source);
+      }
+      for (const variants of Object.values(data.originals)) {
+        for (const { file } of variants) {
+          assert.equal(list.rows.get(file)?.category, 'sound', file);
+          list.add(file, 'sound', source);
+        }
+      }
     }
   }
   // 地形展览的静帧、无声视频和历史校样共用一张数据表。仅读取仓内固定脚本生成的路径。
@@ -230,29 +255,11 @@ function authorMedia(disk, list) {
     const media = [scene.poster, scene.replay?.asset, scene.archive?.poster, scene.archive?.asset];
     for (const file of media.filter(Boolean)) list.add('tools/' + file, videoExt.test(file) ? 'video' : 'exhibit', exhibit);
   }
-  // 试听台每组的 A/B/C 有一项改用正式音库。只核对它自己的静态登记，不能误计两份录音。
-  const contrast = 'tools/audio-compare.js';
-  const source = sourceForAudit(contrast, disk.read(contrast));
-  const groups = source.match(/const names = \{([\s\S]+?)\n  \};/)?.[1];
-  const mapping = source.match(/const installed = \{([\s\S]+?)\n  \};/)?.[1];
-  assert(groups && mapping, '请复核试听台的选音映射');
-  const chosen = new Map();
-  for (const match of mapping.matchAll(/'([\w-]+)': '([\w/-]+)'/g)) chosen.set(match[1], match[2]);
-  const keys = [...groups.matchAll(/^\s*'?([\w-]+)'?: \[/gm)].map(match => match[1]);
-  assert(keys.length && chosen.size, '未读取到试听台选音');
-  for (const key of keys) {
-    for (const variant of ['a', 'b', 'c']) {
-      const id = key + '-' + variant;
-      if (chosen.has(id)) {
-        const file = 'audio/' + chosen.get(id) + '.wav';
-        assert(active.has(list.rows.get(file)?.category), '试听台借用的音色未登记 ' + file);
-        chosen.delete(id);
-      } else {
-        list.add('tools/audio-compare/' + id + '.wav', 'compare', contrast);
-      }
-    }
+  // 旧版落选的十个短音只作历史对照。明确列出，目录里出现其他媒体仍须人工复核。
+  for (const key of ['cannon-a', 'cannon-b', 'fire-a', 'fire-b', 'fire-hit-a', 'fire-hit-b',
+    'steam-a', 'steam-b', 'steam-hit-a', 'steam-hit-c']) {
+    list.add('tools/audio-compare/' + key + '.wav', 'compare', 'audio/LICENSES.md');
   }
-  assert.equal(chosen.size, 0, '试听台选音映射有孤立键');
   const folder = 'modding/examples/';
   for (const name of disk.names('modding/examples')) {
     const dir = folder + name;
@@ -280,7 +287,7 @@ function authorMedia(disk, list) {
 
 /** 对正式资源目录、样例及已知开发媒体目录查漏。未归类项必须显式复核，不能直接计入可排除空间。 */
 function reconcile(disk, list) {
-  const folders = ['audio', 'assets', 'img', 'modding/examples', 'tools/terrain-music',
+  const folders = ['audio', 'assets', 'img', 'modding/examples',
     'tools/terrain-exhibit', 'tools/audio-compare', 'tools/audio-orchestra', 'artifacts/ai-vehicles'];
   const issues = [];
   function fail(file, error) {

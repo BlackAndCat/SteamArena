@@ -12,7 +12,7 @@ const read = name => JSON.parse(fs.readFileSync(path.join(__dirname, 'audio-orch
 const matrix = JSON.parse(execFileSync(process.execPath, [path.join(__dirname, 'sound-matrix.js')], {
   cwd: root, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
 }));
-const { sounds, impulses } = read('sfx');
+const { sounds, impulses, originals: dry } = read('sfx');
 const { tracks, pools, pins, events } = read('music');
 const { SA } = loadGame();
 
@@ -22,7 +22,12 @@ for (const item of matrix.assets) {
     assert.match(item.key, /^trial\.(yard|stand)\.space$/);
     assert.deepEqual(impulses[item.key], item.files);
     assert(!sounds[item.key]);
-  } else assert(sounds[item.key], item.key);
+  } else {
+    assert(sounds[item.key], item.key);
+    if (item.shipped && item.files.length)
+      assert.deepEqual(dry[item.key].map(v => v.file), item.files, item.key);
+    else assert(!dry[item.key], item.key);
+  }
 }
 for (const { dir, files } of matrix.packs)
   for (const id of Object.keys(files)) assert(sounds['mod.' + dir + '.' + id], dir + '/' + id);
@@ -36,10 +41,12 @@ for (const [bus, text] of Object.entries(required))
   for (const id of text.split(' ')) assert.equal(sounds[id]?.bus, bus, id);
 for (const [id, sound] of Object.entries(sounds)) {
   if (/^(war\.)?ui\./.test(id)) assert.equal(sound.bus, 'ui', id);
+  assert(['focus', 'feedback', 'ui', 'crowd', 'ambience'].includes(sound.bus), id);
   assert(sound.variants.length, id);
+  for (const v of sound.variants) assert([v.lufs, v.dbtp, v.gainDb].every(Number.isFinite), id);
 }
 
-// 直接从原件目录和战役、支线、突围配置取得名字。历史比稿可单独试听，不能进入场景轮换。
+// 直接从原件目录和战役、支线、突围配置取得名字。档案不得进入曲池，短曲只能按事件播放。
 const files = fs.readdirSync(path.join(root, 'audio/music'));
 const originals = files.filter(name => name.endsWith('.mp3')).map(name => name.slice(0, -4));
 const cues = files.filter(name => /^cue-.*\.wav$/.test(name)).map(name => 'cue.' + name.slice(4, -4));
@@ -47,6 +54,14 @@ const byId = new Map(tracks.map(t => [t.id, t]));
 const group = key => tracks.filter(t => t.group === key).map(t => t.id);
 assert.equal(byId.size, tracks.length);
 assert.equal(originals.length, 13);
+assert.equal(group('lyria4').length, 10);
+assert.equal(cues.length, 12);
+assert.equal(Object.keys(pools).length, 188);
+const lengths = group => tracks.filter(t => t.group === group).reduce((n, t) => n + t.parts.length, 0);
+assert.equal(lengths('legacy'), 81);
+assert.equal(lengths('lyria4'), 40);
+assert.equal(tracks.length, 35 + group('music').length);
+for (const row of require('./audio-orchestra/replays.json')) assert.equal(row.track, pools['gauntlet:' + row.terrain][0]);
 assert.deepEqual(group('legacy').sort(), originals.sort());
 assert.deepEqual(Object.values(events).sort(), cues.sort());
 for (const id of cues) {
@@ -62,25 +77,38 @@ const routes = [
 ];
 for (const key of routes) assert(pools[key]?.length, key);
 for (const [key, ids] of Object.entries(pools)) {
+  assert(ids.length >= 3, key);
   assert.equal(new Set(ids).size, ids.length, key);
   for (const id of ids) {
     const track = byId.get(id);
-    assert(track?.bus === 'music' && !track.group.endsWith('-lab') && track.scenes.includes(key), key + '/' + id);
+    assert(track?.bus === 'music' && ['legacy', 'lyria4', 'music'].includes(track.group) && track.scenes.includes(key), key + '/' + id);
   }
 }
 for (const [key, id] of Object.entries(pins)) assert.equal(pools[key.replace(/\.first$/, '')][0], id, key);
-const reachable = new Set(routes.flatMap(key => pools[key]));
-for (const id of [...originals, ...group('lyria4'), ...group('terrain')]) assert(reachable.has(id), id);
-for (const id of group('lyria4'))
-  assert(Object.values(pools).filter(ids => ids.includes(id)).length > 1, id);
+// 每首获选曲都应有首选场景。新稿先作为轮换备选听评，无需挤掉现役首选。
+const primaries = new Set(Object.values(pools).map(ids => ids[0]));
+for (const id of [...group('legacy'), ...group('lyria4')]) assert(primaries.has(id), id);
+const reachable = new Set(Object.values(pools).flat());
+for (const track of tracks.filter(t => t.bus === 'music')) {
+  assert(reachable.has(track.id), track.id);
+  const scenes = Object.keys(pools).filter(k => pools[k].includes(track.id));
+  assert(scenes.length >= 2, track.id);
+  assert.deepEqual(track.scenes, scenes, track.id);
+}
+for (const prefix of ['stage.', 'martha.', 'garden.', 'deep.', 'gauntlet:', 'pressure:', 'honor:', 'tournament:']) {
+  const firsts = Object.entries(pools).filter(([k]) => k.startsWith(prefix)).map(([, v]) => v[0]);
+  assert(firsts.length && firsts.every((t, i) => !i || firsts[i - 1] !== t), prefix);
+}
 
-// 同名资产只在本地开发入口引用。拒绝上级目录、转义路径、外链、未切长曲和孤立的候选文件。
+// 拒绝上级目录、转义路径、外链、未切长曲和孤立文件。两组已选分片为默认与候选共用。
+const headers = read('headers');
 const clips = [...Object.values(sounds).flatMap(s => s.variants), ...tracks.flatMap(t => t.parts)];
 const used = new Set();
 for (const { file, duration } of clips) {
-  assert(/^(audio\/|tools\/(?:audio-orchestra|terrain-music|audio-compare)\/|modding\/examples\/).+\.(wav|ogg|opus)$/.test(file), file);
+  assert(/^(audio\/|tools\/audio-orchestra\/|modding\/examples\/).+\.(wav|ogg|opus)$/.test(file), file);
   assert(!/[\\:?#%]|\/\/|\.\.|generated\/war\//.test(file) && 0 < duration && duration < 30, file);
   assert(fs.statSync(path.join(root, file)).isFile(), file);
+  assert(headers[file] && Math.abs(headers[file].seconds - duration) < .001, file);
   used.add(file);
 }
 for (const dir of ['sfx', 'music']) {
@@ -88,4 +116,4 @@ for (const dir of ['sfx', 'music']) {
   for (const name of fs.readdirSync(path.join(root, prefix))) assert(used.has(prefix + name), name);
 }
 console.log(JSON.stringify({ sounds: Object.keys(sounds).length, tracks: tracks.length, pools: Object.keys(pools).length,
-  assets: used.size, protected: originals.length, actions: matrix.rows.length, reachable: reachable.size }));
+  assets: used.size, protected: originals.length + group('lyria4').length, actions: matrix.rows.length, reachable: reachable.size }));

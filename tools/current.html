@@ -2,35 +2,11 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>当前开发</title>
 <link rel="stylesheet" href="../css/style.css">
-<link rel="stylesheet" href="music-preview.css">
-<style>
-  body { padding: 16px; overflow-y: auto; }
-  h1 { color: var(--brass2); font-size: 20px; margin: 0 0 8px; letter-spacing: 2px; }
-  .note { color: var(--muted); max-width: 1100px; line-height: 1.65; }
-  .note { font-size: 13px; margin: 6px 0 0; }
-  .note b { color: var(--text, #e8e0cc); }
-  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; max-width: 1280px; }
-  .bar input[type=range] { flex: 1; min-width: 200px; }
-  .bar label { display: inline-flex; gap: 4px; align-items: center; }
-  .bench { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; max-width: 1280px; }
-  .snd { background: #1d1916; border: 1px solid #3a2f27; padding: 8px; color: var(--muted); font-size: 13px; }
-  .snd b { color: var(--brass2); }
-  .snd .vs { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
-</style></head>
+<style>body { padding: 16px; overflow-y: auto; } a { color: var(--brass2); }</style>
+<script>if (location.hash === '#music') location.replace('audio-orchestra.html#music');</script>
+</head>
 <body>
-<p><a href="armory.html" style="color:var(--brass2)"><b>装备造型选稿　十件装备 · 五十款结构 →</b></a></p>
-<h1>音效试听台（CC0 素材，已经处理好放在 <code>audio/</code>）</h1>
-<p><a href="audio-compare.html">小炮、火焰、蒸汽与新配乐对比</a>　<a href="war-reference-audition.html">当前音效与短曲全集</a></p>
-<div id="music"></div>
-<div class="bar">
-  <label>总音量 <input type="range" id="vMaster" min="0" max="1" step="0.05"></label>
-  <label>音效 <input type="range" id="vSfx" min="0" max="1" step="0.05"></label>
-  <label>界面 <input type="range" id="vUi" min="0" max="1" step="0.05"></label>
-</div>
-<div class="bench" id="bench"></div>
-<p class="note">每个名字是游戏里用的一类声音，下面的数字是变体（游戏里随机挑一个、音高随机微调，不会机械重复）。哪个不对味告诉我名字和序号，我再换素材。来源和授权见 <code>audio/LICENSES.md</code>。</p>
-
-<script src="../js/audio.js"></script>
-<script src="current.js"></script><script src="labs.js"></script>
-<script src="music-preview.js"></script>
+<p><a href="armory.html"><b>装备造型选稿　十件装备 · 五十款结构 →</b></a></p>
+<p><a href="audio-orchestra.html">音效试听台</a></p>
+<script src="labs.js"></script>
 </body></html>

@@ -13,7 +13,7 @@ DIR = 'tools/audio-orchestra/'
 
 def resolve(file, overlay=None):
     """拒绝外部链接、转义路径、长曲原件、未授权本机库及组间冲突。"""
-    check(file.startswith(('audio/', DIR, 'tools/audio-compare/', 'tools/terrain-music/', 'modding/examples/',
+    check(file.startswith(('audio/', DIR, 'modding/examples/',
                            'js/', 'tools/audio-orchestra.html')) and
           not any(s in file for s in ('..', '%', '\\', ':', '#', '?', '//', '/out/', 'generated/war/')), file)
     if file.endswith('.mp3'):
@@ -43,9 +43,66 @@ def save(path, data):
 def seam(left, right, rate):
     """片缝只测前后各 64 帧，避开补零边缘。保留声道和相对接缝位置。"""
     x = np.vstack([left, right])
-    tp = peaks(x, rate, 16)
+    tp = peaks(x, rate, min(16, len(left)//2, len(right)//2))
     tp['at'] -= len(left)/rate
     return dict(tp, jump=db(abs(left[-1]-right[0]).max()))
+
+
+def crossfade(loop, rate, entry, exit_window):
+    """只拼接回环两端各自的短窗。按播放端的 48 段等功率包络复测相加后的真峰。"""
+    start, end, fade = (round(loop[k]*rate) for k in ('start', 'end', 'fade'))
+    left, right = np.concatenate(exit_window), np.concatenate(entry)
+    check(1 < fade < 15*rate and len(left) == len(right) == fade, '回环短窗不完整')
+    phase = np.linspace(0, 1, 49)
+    t = np.arange(fade)/fade
+    mixed = left*np.interp(t, phase, np.cos(phase*np.pi/2))[:, None]
+    mixed += right*np.interp(t, phase, np.sin(phase*np.pi/2))[:, None]
+    peak = peaks(mixed, rate)
+    check(peak['dbtp'] <= TARGET['music'][2], '回环交叉超出音乐真峰上限')
+    return dict(start=start/rate, end=end/rate, fade=fade/rate, **peak)
+
+
+def files_for(sfx, music):
+    """列出播放器实际可用的短片。原音对照及旧引擎回放也须先查头，档案和长曲原件不进白名单。"""
+    files = {p.relative_to(ROOT).as_posix() for p in (ROOT/'audio').rglob('*.wav')
+             if not p.is_relative_to(ROOT/'audio/generated/war') and not p.is_relative_to(ROOT/'audio/music')}
+    files.update(v['file'] for spec in sfx['sounds'].values() for v in spec['variants'])
+    files.update(v['file'] for items in sfx['originals'].values() for v in items)
+    files.update(path for items in sfx['impulses'].values() for path in items)
+    files.update(p['file'] for t in music['tracks'] for p in t['parts'])
+    return sorted(files)
+
+
+def check_routes(music):
+    """验证双向索引、每个入口的候选，以及与正式曲库分离的新稿和只读存档。"""
+    tracks, pools = music['tracks'], music['pools']
+    by_id = {t['id']: t for t in tracks}
+    check(len(by_id) == len(tracks) and len(pools) >= 188, '曲目重复或缺少曲池')
+    expected = dict(legacy=(13, 81), lyria4=(10, 40), cue=(12, 12))
+    for group, (count, parts) in expected.items():
+        rows = [t for t in tracks if t['group'] == group]
+        check(len(rows) == count and sum(len(t['parts']) for t in rows) == parts, group)
+    for scene, pool in pools.items():
+        check(len(pool) == len(set(pool)) >= 3, scene)
+        check(all(key in by_id and by_id[key]['bus'] == 'music' for key in pool), scene)
+    for tag, t in by_id.items():
+        check(t['name'] == tag and t['parts'] and t['group'] in (*expected, 'music'), tag)
+        if t['group'] == 'cue':
+            check(t['bus'] == 'stinger' and t['loop'] is None and t['scenes'] == [tag] and
+                  t['parts'][0]['file'] == 'audio/music/cue-' + tag.removeprefix('cue.') + '.wav', tag)
+        else:
+            scenes = [key for key, pool in pools.items() if tag in pool]
+            check(t['bus'] == 'music' and t['loop'] and len(scenes) >= 2 and t['scenes'] == scenes, tag)
+            check(all(p['file'].startswith(DIR+'music/') and p['file'].endswith('.ogg') for p in t['parts']), tag)
+    check(music['events'] == {k[4:]: k for k in by_id if by_id[k]['group'] == 'cue'}, '短曲事件')
+    for scene, key in music['pins'].items():
+        check(pools[scene.removesuffix('.first')][0] == key, scene)
+    for scene, times in [(None, music['startSeconds']), *music['overrides'].items()]:
+        for tag, seconds in times.items():
+            check((scene is None or tag in pools[scene]) and 0 <= seconds < by_id[tag]['loop']['end'], tag)
+    for item in music['archive']:
+        check(item['source'] and item['status'] and resolve(item['file']).is_file() and
+              not any(p['file'] == item['file'] for t in tracks for p in t['parts']), item['file'])
 
 
 def audit(out, overlay, originals, heads_only):
@@ -58,16 +115,16 @@ def audit(out, overlay, originals, heads_only):
     sounds, tracks = sfx['sounds'], music['tracks']
     errors, heads, cache, readings = [], {}, {}, []
     inventory = read(overlay/'inventory.json') if overlay else []
-    # A 的发行版短音由原 BANK 随机选取。无盘点时也只允许仓内效果，绝不将开发参考加入页面白名单。
-    original = [p.relative_to(ROOT).as_posix() for p in (ROOT/'audio').rglob('*.wav')
-                if not p.is_relative_to(ROOT/'audio/generated/war') and not p.is_relative_to(ROOT/'audio/music')]
+    check_routes(music)
     items = [v for spec in sounds.values() for v in spec['variants']] + [v for t in tracks for v in t['parts']]
     impulses = [file for files in sfx.get('impulses', {}).values() for file in files]
-    for file in dict.fromkeys(original + impulses + [i['file'] for i in items]):
+    for file in files_for(sfx, music):
         try:
             heads[file] = header(asset(file))
         except Exception as exc:
             errors.append([file, str(exc)])
+    if not heads_only and heads != read(asset(DIR+'headers.json')):
+        errors.append(['headers.json', '登记与实际文件头不一致，需执行 build.py pack'])
     save(out/'headers.json', heads)
     for i in items:
         h = heads.get(i['file'])
@@ -87,16 +144,24 @@ def audit(out, overlay, originals, heads_only):
     def compare(m, bus, tag, spec):
         problems = issues(m, bus)
         for key in ('lufs', 'dbtp'):
-            if key in spec and (not math.isfinite(spec[key]) or m[key] is None or abs(m[key]-spec[key]) > .15):
+            if key not in spec or not math.isfinite(spec[key]) or m[key] is None or abs(m[key]-spec[key]) > .15:
                 problems.append(key + ' 与清单偏差超过 0.15')
         if problems:
             errors.append([tag, problems])
         return problems
 
+    # 原音只做等响对照，峰值余量不足时允许更轻，不冒充已经通过候选响度线。
+    for key, variants in sfx['originals'].items():
+        check(key in sounds and variants, key)
+        for row in variants:
+            file = row['file']
+            h = heads[file]
+            m = measure(decode(asset(file), h), h['rate'], row['gainDb'], spectrum=False)
+            check(m['lufs'] is not None and not m['clips'] and m['dbtp'] <= -1, file)
     # 即使复用同一文件也要逐个检查用途和增益。缓存只放测量结果，不保留波形。
     for name, sound in sounds.items():
         bus = sound['bus']
-        if bus not in TARGET or not sound['variants']:
+        if bus not in ('focus', 'feedback', 'ui', 'crowd', 'ambience') or not sound['variants']:
             errors.append([name, '无效声音轨或空变体'])
             continue
         for i, spec in enumerate(sound['variants']):
@@ -118,21 +183,22 @@ def audit(out, overlay, originals, heads_only):
         songs.append(record)
         try:
             check(bus in ('music', 'stinger') and math.isfinite(gain), '曲轨或增益无效')
-            check(0 <= preview['part'] < len(t['parts']), '试听片序号越界')
+            check(type(preview['part']) is int and 0 <= preview['part'] < len(t['parts']), '试听片序号越界')
             check(t['scenes'], '未列场景')
-            if t['group'] in ('lyria4', 'legacy'):
-                check(any(tag in pool for pool in music['pools'].values()), '无可达场景')
             clips = total = 0
-            loop, entry, exit_window = t.get('loop'), None, None
+            loop, entry, exit_window = t.get('loop'), [], []
+            if loop:
+                check(0 <= loop['start'] < loop['end'] and 0 < loop['fade'] < 15 and
+                      loop['fade'] < (loop['end']-loop['start'])/2, '循环区间或淡变越界')
             for n, part in enumerate(t['parts']):
                 file = part['file']
                 h = heads[file]
-                if t['group'] in ('lyria4', 'legacy'):
-                    check(h['seconds'] <= 24, '长曲分片超过 24 秒')
+                if bus == 'music':
+                    check(h['seconds'] <= 24 and h['format'] == 'Opus' and h['channels'] == 2 and
+                          h['rate'] == 48000, '长曲分片须为至多 24 秒的 48 kHz 双声道 Opus')
                 if not n:
                     rate, channels = h['rate'], h['channels']
-                    # 多片连续处理时保留相邻状态。单件沿用 measure 的 48 kHz 播放链读数，
-                    # 使 32 kHz 圆舞曲和两件历史对照与墙上短窗采用相同的 K 计权采样率。
+                    # 跨片连续计权，单件与试听短窗均沿用 48 kHz 播放链。
                     meter = K(rate, channels) if len(t['parts']) > 1 else None
                 check(rate == h['rate'] and channels == h['channels'], '跨片格式不一致')
                 x = decode(asset(file), h)
@@ -145,10 +211,12 @@ def audit(out, overlay, originals, heads_only):
                 if loop:
                     start = round(loop['start']*rate)-total
                     end = round(loop['end']*rate)-total
-                    if 0 <= start < len(y):
-                        entry = y[start:start+64].copy()
-                    if 0 < end <= len(y):
-                        exit_window = y[max(0, end-64):end].copy()
+                    # 回环可能从一片的中间起，淡变也可能跨越多个分片，按绝对帧求交集。
+                    fade = round(loop['fade']*rate)
+                    for at, window in ((start, entry), (end-fade, exit_window)):
+                        lo, hi = max(0, at), min(len(y), at+fade)
+                        if lo < hi:
+                            window.append(y[lo:hi].copy())
                 if preview['part'] == n:
                     a, size = round(preview['offset']*rate), round(preview['duration']*rate)
                     check(0 <= a and 0 < size < rate*30 and a+size <= len(x)+1, '试听区间越界')
@@ -161,10 +229,8 @@ def audit(out, overlay, originals, heads_only):
                 total += len(y)
                 del x, y
             if loop:
-                check(0 <= loop['start'] < loop['end'] <= total/rate+.001, '循环区间越界')
-                # 用声明的起止点做硬接反例，给出淡化前的突变。不能将其冒充真实交叉淡变的最终测值。
-                check(entry is not None and exit_window is not None, '无法定位循环边界')
-                record['wrap'] = dict(fade=loop['fade'], **seam(exit_window, entry, rate))
+                check(entry and exit_window and round(loop['end']*rate) <= total, '无法定位循环边界')
+                record['wrap'] = crossfade(loop, rate, entry, exit_window)
             peak = max((p['dbtp'] for p in record['parts']+record['seams']))
             record.update(lufs=meter.value() if meter else record['parts'][0]['lufs'],
                           dbtp=peak, clips=clips, seconds=total/rate)
@@ -173,11 +239,6 @@ def audit(out, overlay, originals, heads_only):
             errors.append([tag, str(exc)])
     save(out/'songs.json', songs)
     groups = Counter(t['group'] for t in tracks)
-    if groups != dict(legacy=13, lyria4=10, waltz=1, terrain=23, **{'terrain-lab': 16, 'music-lab': 2}, cue=12):
-        errors.append(['曲目分组', groups])
-    ids = {t['id'] for t in tracks}
-    if len(ids) != 77 or any(i not in ids for pool in music['pools'].values() for i in pool):
-        errors.append(['曲目重复、数量或引用', len(ids)])
     if originals:
         # 参考库仅本地解码，不复制声音、不给试听台返回地址，不与候选的达标结果混算。
         raw = []
