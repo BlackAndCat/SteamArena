@@ -209,7 +209,10 @@ SA.BattleMobs = (() => {
       }
       if (top) stats.rim++;
       if (cause === 'crush') stats.crush++;
-      notice(m, 'death', { cause, damage: loss, critical: top, group, facing, weapon: cell?.id, shooter: who?.unitId });
+      // 表现只取接触时的来向。爆风从爆心向外吹，不从武器安装朝向反推弹道。
+      const kick = cause === 'blast' ? m.x - shot?.x : cause === 'crush' ? who?.vx : shot?.vx;
+      notice(m, 'death', { cause, damage: loss, critical: top, group, facing, weapon: cell?.id, shooter: who?.unitId,
+        hitDir: Math.sign(kick || 0) });
       if (m.kind === 'gyro_drone' || m.kind === 'paratroop_pod') {
         m.falling = true; m.dead = false; m.vy = 46; m.vx *= 0.4;
       } else if (m.kind === 'supply_cart') {

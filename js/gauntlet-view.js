@@ -729,12 +729,17 @@ SA.GauntletView = (() => {
           speed * (Math.sin(a) - (d.critical ? 1.5 : 0.65)), burst ? 0.28 + i % 6 * 0.05 : 0.18);
       }
     }
-    if (action === 'death') {
-      const pieces = A.DEBRIS[kind], crush = d.cause === 'crush';
-      const count = Math.round(sizeScale * (dense && !d.critical ? 2 : pieces.length + 1));
-      for (let i = 0; i < count; i++) {
+    if (action === 'death' || action === 'crash') {
+      const pieces = A.DEBRIS[kind], crush = d.cause === 'crush', crash = action === 'crash';
+      const air = kind === 'gyro_drone' || kind === 'paratroop_pod';
+      const kick = d.hitDir || (crush ? -dir : Math.cos(id));
+      // 主件低抛先落，空中散架时保留坠落主体，直到真实撞地通知再就地拆下它。
+      if (!air || crash) part('shard', x, y - (crash ? 3 : 10) * zoom, kick * 64,
+        crash ? -38 : -81, 6, { piece: pieces[0], zoom, wreck: true });
+      const count = crash ? 0 : Math.round(sizeScale * (dense && !d.critical ? 2 : pieces.length + 1));
+      for (let i = 1; i < count; i++) {
         const a = id + i * 2.4;
-        part('shard', x, y - (d.critical ? 49 : 11) * zoom, Math.cos(a) * 145 - (crush ? dir * 78 : 0),
+        part('shard', x, y - (d.critical ? 49 : 11) * zoom, Math.cos(a) * 112 + kick * 78,
           Math.sin(a) * 70 - (crush ? 215 : 171), 0.94, { piece: pieces[i % pieces.length], zoom });
       }
     }

@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { loadGame } = require('./game-runtime');
 const { context, SA } = loadGame();
+vm.runInContext(fs.readFileSync(require.resolve('../js/mob-art.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(require.resolve('../js/gauntlet-view.js'), 'utf8'), context);
 SA.S.reset();
 SA.nav = SA.go = SA.UI.topbar = () => {};
@@ -24,6 +25,31 @@ function field(id, main, wing, stars = 0, seed = 20261230) {
     mode: 'campaign', terrain: id, gauntlet: ticket,
     allies: [{ vehicle }], wingman: presets[wing - 1], enemyVehicle: ticket.vehicles.at(-1).vehicle,
   }, seed);
+}
+
+// 击杀只记一次，保留主件的地点随坠机而变。只让画笔订阅通知，不把残件加回目标表。
+for (const kind of Object.keys(SA.MobArt.DEBRIS)) for (const sign of [-1, 1]) {
+  const b = field('dover', 5, 4), pieces = [], feel = {};
+  const m = b.bridge.spawnMob({ kind, x: 1280 });
+  b.onEvent = (type, data) => {
+    if (type !== 'mob' || data.id !== m.id) return;
+    GauntletView.event(data, (tag, x, y, vx, vy, life, col) => {
+      if (tag === 'shard') pieces.push({ x, y, vx, vy, life, ...col });
+    }, b, feel, () => {});
+  };
+  b.mobSystem.strike(m, 9999, 'bullet', { from: b.p, vx: sign * 200 });
+  if (m.falling) {
+    assert(!pieces.some(p => p.wreck));
+    for (let i = 0; !m.dead && i < 240; i++) b.mobSystem.step(step);
+  } else {
+    const first = pieces.find(p => p.wreck);
+    assert(first && Math.sign(first.vx) === sign && pieces.some(p => p.vy < first.vy));
+  }
+  const landed = pieces.filter(p => p.wreck);
+  assert.equal(landed.length, 1, kind);
+  assert.equal(landed[0].x, m.x);
+  assert(landed[0].life > 2 && m.dead);
+  assert.equal(b.mobStats.byKind[kind], 1);
 }
 
 // 贯穿真实演算，不能靠只观察并线完成的一刻掩盖中途重叠或场边越界。

@@ -235,7 +235,14 @@ SA.BattleView.create = function createBattleView(api) {
     return t >= 2 ? 16 : t === 1 ? 24 : 34;
   };
   const vpart = (type, x, y, vx, vy, life, col) => {
-    if (B.parts.length >= partCap() + 28) return;
+    // 密集击毁时优先回收旧主件或一颗短火星，沿用原有粒子总预算。
+    if (B.parts.length >= partCap() + 28) {
+      if (!col?.wreck) return;
+      let i = B.parts.findIndex(p => p.col?.wreck && p.down);
+      if (i < 0) i = B.parts.findIndex(p => p.type === 'spark');
+      if (i < 0) return;
+      B.parts.splice(i, 1);
+    }
     B.parts.push({ type, x, y, vx, vy, life, max: life, col, spin: vr(8, 22) });
   };
   // 残骸离屏贴图 LRU 缓存：把原本每帧最多 34 次重绘 SA.SPR.drawModule + ctx.filter 优化为 1 次预烘焙 + 极速 GPU drawImage
@@ -3546,9 +3553,9 @@ SA.BattleView.create = function createBattleView(api) {
         const down = p.y >= groundAt(p.x) - 1, fw = down ? 5 : 1 + Math.round(5 * Math.abs(Math.cos(p.spin * p.life))), fh = 2;
         if (p.col?.piece) {
           const piece = SA.MobArt.piece(p.col.piece, down ? 0 : Math.floor((p.max - p.life) * p.spin));
-          const size = Math.round(8 * (p.col.zoom ?? 1));
+          const size = Math.round((p.col.wreck ? 11 : 8) * (p.col.zoom ?? 1));
           g.globalAlpha = Math.min(1, k * 3);
-          g.drawImage(piece.c, Math.round(p.x - size / 2), Math.round(p.y - size / 2 - (down ? 2 : 0)), size, size);
+          g.drawImage(piece.c, Math.round(p.x - size / 2), Math.round(p.y - (down ? size - 1 : size / 2)), size, size);
           g.globalAlpha = 1;
           continue;
         }
@@ -6466,6 +6473,20 @@ SA.BattleView.create = function createBattleView(api) {
         }
       }
       if (p.type === 'rubble' || p.type === 'shard' && !B.trial?.originalView) {
+        // 水面接住下落的机械件，沿水线短暂沉没；已停稳处被挖空后重新下落。
+        if (p.col?.piece) {
+          const line = B.ter?.works?.water?.surfaceAt(p.x);
+          if (line != null && p.y >= line) {
+            p.y = line + 2; p.vx = p.vy = 0; p.down = true;
+            p.life = Math.min(p.life, 0.18);
+            continue;
+          }
+          if (p.down) {
+            const floor = groundAt(p.x) - 1;
+            if (p.y < floor - 1) p.down = false;
+            else p.y = floor;
+          }
+        }
         // 细片比整件更轻，首次触地后短弹两下再停稳。尚未落地时不在空中淡没。
         if (!p.down) {
           p.vy += 760 * dt;
