@@ -45,8 +45,8 @@ def check(c, url):
     assert delta < .02
     print('视觉速度倍率', speed[0], speed[750], speed[-1], '最大进度差', delta)
 
-    assert js("document.querySelectorAll('nav button').length") == 12
-    for i in range(12):
+    assert js("document.querySelectorAll('nav button').length") == 11
+    for i in range(11):
         result = js("""(i=>{
           const b=document.querySelectorAll('nav button')[i];b.click();
           const range=document.querySelector('input');

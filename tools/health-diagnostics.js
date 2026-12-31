@@ -21,15 +21,13 @@ function legal(SA, v) {
   return { ok: !issues.length, issues: issues.slice(0, 8) };
 }
 function buildRepresentatives(SA) {
-  // 三种底盘共享同一套动力、武器，减少构筑差异带来的偏差。
+  // 两种底盘共享同一套动力、武器，减少构筑差异带来的偏差。
   const rows = {
     track: ['........', '........', '...P....', '..KOH...', '..WAAAA.', '..TTTT..'],
     quad:  ['........', '........', '...P....', '..KOH...', '..WAAAA.', '..Q.....'],
-    // 真双足占两层，胯位在倒数第二行，整车重心须落在两脚可支撑的范围内。
-    biped: ['........', '...P....', '..KOH...', '..WAAAA.', '........', '........'],
   };
   return Object.entries(rows).flatMap(([chassis, data]) => stylesOf(SA).map(style => ({
-    chassis, style, v: SA.V.fromAscii(`${chassis}-${style}`, data, [], 1, [], chassis === 'biped' ? [[5, 7, 'helmet'], [8, 7, 'biped']] : [[7, 7, 'helmet']]),
+    chassis, style, v: SA.V.fromAscii(`${chassis}-${style}`, data, [], 1, [], [[7, 7, 'helmet']]),
   })));
 }
 function invert(r) {

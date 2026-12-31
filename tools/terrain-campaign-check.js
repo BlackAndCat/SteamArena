@@ -160,10 +160,6 @@ function campaign() {
     const b = SA.Battle.debug.startSeeded({ ...t, ...change }, 70);
     assert.equal(b.ter.id, t.terrain, '场边或出生不合时应回退原场');
   }
-  // 只验证双足被排除，不给它新增试驾入口或运动规则。
-  const legs = SA.V.fromCells('', [[0, SA.V.chassisRow('biped'), 6, 'biped', 1]]);
-  assert(SA.V.bipedOf(legs));
-  for (const cars of [[legs, player], [player, legs]]) assert.equal(SA.Terrain.raceProfile(t.course, t.terrain, t.bounds, ...cars), null);
   commercial(lab, saves['normal-6'], saves['normal-7']);
   console.log('正式入场', j.attempts.length, '三路线新旧场同输入', pairs, '对，三档商业签及新旧签重试通过');
 }

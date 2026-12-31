@@ -78,14 +78,12 @@ def _validate_module_overrides(fields, overrides, module_id, allowed_ids):
             rule = fields.get(path)
             children = any(item.startswith(path + '.') for item in fields)
             if isinstance(value, dict) and children:
-                if not value or path == 'kick' and module_id != 'biped':
+                if not value:
                     raise ValueError(f'{path} 结构不合法')
                 visit(value, path)
                 continue
             if rule is None:
                 raise ValueError(f'不可编辑的属性：{path}')
-            if path == 'kick' and module_id == 'biped':
-                raise ValueError('双足踢击必须填写对象属性')
             kind = rule['type']
             if kind == 'number':
                 if (type(value) not in (int, float) or not math.isfinite(value)
@@ -142,14 +140,19 @@ def _description(module):
     return module.get('desc', module.get('descTemplate', ''))
 
 
+def _active_module(key, module):
+    """作者原稿包含退役型号。目录与写入端只开放现役项，避免绕过前端清单。"""
+    return bool(module and not (module.get('retired') or module.get('knight') or module.get('legPart')
+                                or key in ('biped', 'mech_helm')))
+
+
 def _module_descriptions():
     data = _json_file(MODULES_FILE)
     defaults = data['factory']['MODULES']
     rows = []
     for key in data['MODULE_ORDER']:
         module = data['MODULES'][key]
-        if (module.get('retired') or module.get('knight') or key.startswith('leg_')
-                or key in ('biped', 'mech_helm')):
+        if not _active_module(key, module):
             continue
         rows.append({'id': key, 'name': module['name'], 'cat': module['cat'],
                      'desc': _description(module), 'original': _description(defaults.get(key, {}))})
@@ -191,8 +194,7 @@ def _copy_catalog():
     modules_list = []
     for key in mods.get('MODULE_ORDER', []):
         m = mods['MODULES'][key]
-        if (m.get('retired') or m.get('knight') or key.startswith('leg_')
-                or key in ('biped', 'mech_helm')):
+        if not _active_module(key, m):
             continue
         modules_list.append({
             'kind': 'module',
@@ -533,13 +535,14 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
         module_id, changes = payload.get('id'), payload.get('changes')
         with MODULE_SAVE_LOCK:
             data = _json_file(MODULES_FILE)
-            if not isinstance(module_id, str) or module_id not in data.get('MODULE_ORDER', []):
+            active = {key for key in data['MODULE_ORDER'] if _active_module(key, data['MODULES'][key])}
+            if not isinstance(module_id, str) or module_id not in active:
                 raise ValueError('模块 ID 不存在')
             with open(MODULE_SCHEMA_FILE, 'r', encoding='utf-8') as stream:
                 schema_source = stream.read()
             schema, _, _ = _module_json_block(schema_source, '// MODULE_EDITOR_SCHEMA_START',
                                                '// MODULE_EDITOR_SCHEMA_END', 'SA.MODULE_EDITOR_SCHEMA')
-            _validate_module_overrides(schema['fields'], changes, module_id, set(data['MODULE_ORDER']))
+            _validate_module_overrides(schema['fields'], changes, module_id, active)
             current = data['MODULES'][module_id]
             # 文案台和模块属性台共用同一把写锁。后者还可同时改数值，说明冲突时整次拒绝。
             if 'desc' in changes or 'expectedDesc' in payload:
@@ -582,7 +585,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
             if kind == 'module' and field_key == 'mechDesc':
                 data = _json_file(MODULES_FILE)
                 target = (data.get('MODULES') or {}).get(item_id)
-                if not target:
+                if not _active_module(item_id, target):
                     raise ValueError('模块 ID 不存在')
                 cur = target.get('mechDesc', '')
                 if cur == desc:
@@ -607,7 +610,7 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
                 return {'id': item_id, 'file': 'config/modules.json'}
             if kind == 'variant':
                 data = _json_file(MODULES_FILE)
-                target = next((v for v in (data.get('LEG_VARIANTS') or []) if v.get('key') == item_id), None)
+                target = next((v for v in (data.get('LEG_VARIANTS') or []) if v.get('id') == 'quad' and v.get('key') == item_id), None)
                 if not target:
                     raise ValueError('变体 ID 不存在')
                 cur = target.get(field_key, '')

@@ -11,7 +11,7 @@ function run(validation = false) {
   const { SA } = loadGame();
   SA.S.load(); SA.go = () => {};
   const debug = SA.Battle.debug, tick = () => debug.step(1 / 60);
-  // 截取在役履带与四足的真实来弹。双足和弹簧已封存，正式战役的规避车靠横移躲弹。
+  // 截取在役履带与四足的真实来弹。正式战役的规避车靠横移躲弹。
   const cars = SA.CAMPAIGN.flatMap((ch, ci) => ch.stages.map((_, si) => SA.Camp.stage(ci, si).vehicle)).filter(v => SA.V.stats(v).canDeploy);
   const tracked = id => cars.find(v => SA.V.countIds(v).track && SA.V.countIds(v)[id]);
   const targets = [tracked('cannon_m'), cars.find(v => SA.V.countIds(v).quad)];

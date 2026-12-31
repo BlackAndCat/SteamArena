@@ -67,7 +67,7 @@ class ModuleEditorSaveTest(unittest.TestCase):
         connection.close()
         items = {row['id']: row['desc'] for row in rows}
         self.assertEqual(56, len(items))
-        self.assertFalse(any(key.startswith(('leg_', 'knight_')) or key in ('copilot', 'biped', 'mech_helm') for key in items))
+        self.assertNotIn('copilot', items)
         payload = {'id': 'quad', 'expectedDesc': items['quad'], 'changes': {'desc': '  半句\n\n'}}
         self.assertEqual(200, self.request(payload)[0])
         self.assertEqual(200, self.request(payload)[0])
@@ -117,7 +117,7 @@ class ModuleEditorSaveTest(unittest.TestCase):
         self.assertNotEqual(original, saved)
         invalid = [
             {'h': 13}, {'hp': 0}, {'reload': 0}, {'repairRate': 0}, {'maxMt': 0},
-            {'balance': {'toleranceByMt': [0.5]}}, {'mount': ['unknown']},
+            {'mount': ['unknown']},
             {'cat': 'invalid'}, {'lowAlt': 'not_a_module'}, {'name': 'a\nline'},
             {'minMt': 5, 'maxMt': 4}, {'kick': {'ram': 2}},
         ]
@@ -125,7 +125,6 @@ class ModuleEditorSaveTest(unittest.TestCase):
             with self.subTest(overrides=overrides):
                 self.assertEqual(400, self.request({'id': 'track', 'changes': overrides})[0])
                 self.assertEqual(saved, self.read())
-        self.assertEqual(400, self.request({'id': 'biped', 'changes': {'kick': 12}})[0])
         self.assertEqual(saved, self.read())
 
     def test_invalid_input_leaves_file_untouched(self):

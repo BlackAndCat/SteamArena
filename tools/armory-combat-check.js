@@ -123,10 +123,8 @@ function run() {
     assert(SA.V.stats(v).warnings.includes(empty), '无攻击件的履带车漏报了无武器');
     const ram = SA.V.clone(v);
     put(ram, 'bucket', 10, 12);
-    const legs = SA.V.create('双足踢击'), r = SA.V.chassisRow('biped');
-    put(legs, 'biped', r, 6); put(legs, 'boiler', r - 2, 6); put(legs, 'helmet', r - 3, 6);
     put(v, 'mine_layer', 8, 4);
-    for (const car of [ram, legs, v]) {
+    for (const car of [ram, v]) {
       const s = SA.V.stats(car);
       assert(s.canDeploy && s.topSpeed > 0 && !s.warnings.includes(empty), `${car.name} 能靠驾驶攻击却被提示无武器`);
       assert.equal(s.gunGroups, 0, '驾驶攻击不应占用炮组');

@@ -40,7 +40,7 @@
         const [layer, row, col, id, material = 1, level = 0] = cell;
         if (![0, 1].includes(layer) || !Number.isInteger(row) || !Number.isInteger(col)
           || row < 0 || row >= SA.K.ROWS || col < 0 || col >= SA.K.COLS
-          || typeof id !== 'string' || !Object.hasOwn(SA.MODULES, id) || SA.MODULES[id].retired
+          || typeof id !== 'string' || !SA.isActivePart(id) || SA.isParkedPart({ ...cell[6], id })
           || (SA.V.layerOf(id) === 'side') !== !!layer
           || !Number.isInteger(material) || material < 1 || !Number.isInteger(level) || level < 0)
           throw new Error('模块清单包含无效项目');
@@ -58,14 +58,12 @@
     if (name) vehicle.name = name;
     return vehicle;
   }
-  // 完整车辆种子只保存拼装数据，保留材料、等级、外观／唯一变体和专项改造；可由 parseVehicle 原样回读。
+  // 完整车辆种子只保存拼装数据，保留材料、等级、外观／唯一变体；可由 parseVehicle 原样回读。
   function exportVehicle(vehicle, SA) {
     const cells = [];
     SA.V.each(vehicle, (cell, row, col, layer) => {
       const item = [layer === 'side' ? 1 : 0, row, col, cell.id, cell.mt || 1, cell.lv || 0];
-      // 与 StageCars.cellsOf 共用第七项语义，避免导出后丢失腿部承重或骑士改造等级。
-      if (cell.look || cell.unique || cell.refit) item.push({ look: cell.look, unique: cell.unique,
-        ...(cell.refit ? { refit: cell.refit } : {}) });
+      if (cell.look || cell.unique) item.push({ look: cell.look, unique: cell.unique });
       cells.push(item);
     });
     return JSON.stringify({ name: vehicle.name, cells });

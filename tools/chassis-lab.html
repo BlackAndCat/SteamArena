@@ -26,17 +26,15 @@
 <body>
 <h1>整件底盘 · 外观与步态</h1>
 <p class="lead">四足是 4×2 格的整件：一块压低的蜘蛛甲壳，四条腿往前后张开，对角两条同相、大步交替，机身只轻轻起伏（稳）。
-双足是 2×4 格的整件（真双足）：上两行是带陀螺仪的胯，胯左右各 2 格是腰挂位，下两行是一对放大约 2 倍的长腿，晃得多一些；躯干露在外面的角切斜。
-两种都用「踩实地」的大步态：脚在胯的前后大幅摆动、跨过腿的轴线，步幅跟着速度变；着地时脚往后蹬的距离正好等于车走的距离，脚钉在地上不打滑。
-<b>地形</b>里可以切换爬坡、台阶、搓衣板、货箱、泥地：四足的车身按四只脚拟合坡度整体倾斜；双足的车身基本直立，起伏交给腿；每只脚各自伸缩去够脚下的地面。
-这里只看外观和动画；画法在 <code>js/legs.js</code> 的 <code>quadArt</code> / <code>bipedArt</code> / <code>torsoCuts</code>。</p>
+用「踩实地」的大步态：脚在胯的前后大幅摆动、跨过腿的轴线，步幅跟着速度变；着地时脚往后蹬的距离正好等于车走的距离，脚钉在地上不打滑。
+<b>地形</b>里可以切换爬坡、台阶、搓衣板、货箱、泥地：四足的车身按四只脚拟合坡度整体倾斜；每只脚各自伸缩去够脚下的地面。
+这里只看外观和动画；画法在 <code>js/legs.js</code> 的 <code>quadArt</code>。</p>
 
 <div class="bar">
   <span class="seg" id="mode"><button data-v="walk" class="on">行走</button><button data-v="hold">定格</button><button data-v="stand">站立</button></span>
   <label>地形 <select id="ter"></select></label>
   <label>速度 <input type="range" id="speed" min="10" max="90" value="45"> <span id="speedV">45</span> px/s · 步幅 ±<span id="strideV"></span>px</label>
   <span class="seg" id="fr"><button data-v="game" class="on">游戏帧（12 帧 / 周期）</button><button data-v="smooth">平滑</button></span>
-  <label>双足的腿 <select id="legs"><option value="">各自默认</option></select></label>
   <label>四足型号 <select id="look"><option value="">各自默认</option></select></label>
   <label><input type="checkbox" id="far" checked> 远侧腿</label>
   <label><input type="checkbox" id="marks"> 接地点</label>
@@ -90,10 +88,8 @@
 
   // ---------- 车 ----------
   // feet：每只脚静止时在模块里的 x（和 legs.js 注释一致）与相位差；up / down：上收 / 下伸行程；follow：车身跟坡比例；
-  // fit：拟合车身倾角时在车底中点前后取样的位置（双足两只脚只隔 8px，直接拿脚拟合会乱晃，改成看胯前后一段地面，车身基本直立，起伏交给腿）
   const TYPES = {
     quad: { w: 4, h: 2, feet: [[0, 0], [96, Math.PI], [8, Math.PI], [104, 0]], up: 6, down: 14, follow: 0.85 },
-    biped: { w: 2, h: 4, feet: [[26, 0], [34, Math.PI]], fit: [-36, -12, 12, 36], up: 10, down: 6, follow: 0.3 },
   };
   // 底盘放在哪一格（锚点，格坐标），上面摆哪些模块 [id, 行, 列]（格坐标，只为看效果，不走游戏的摆放规则）
   const BUILDS = [
@@ -103,20 +99,10 @@
     { type: 'quad', name: '高脚蛛 · 侦察', look: 'tall', r: 10, c: 5,
       mods: [['boiler', 8, 5], ['armor', 8, 7], ['cockpit', 6, 5], ['mg', 6, 7]],
       note: '同一套蜘蛛腿，膝盖高出甲壳一大截：用膝高区分四足的型号（阶段造型候选）。' },
-    { type: 'biped', name: '工装 Mk.II · 轻骑', legs: 'mk2', r: 8, c: 7,
-      mods: [['boiler', 8, 5], ['armor', 8, 9], ['spike', 8, 11], ['cockpit', 6, 7], ['mg', 6, 9]],
-      note: '双足 T1：箱形梁大腿、液压撑杆、带肋平脚。左腰挂锅炉，右腰挂装甲 + 撞角，躯干只有一层。' },
-    { type: 'biped', name: '蒸汽圣骑 · 重装', legs: 'knight', r: 8, c: 7,
-      mods: [['water', 8, 5], ['mg', 8, 9], ['boiler', 6, 5], ['armor_heavy', 6, 7], ['armor', 6, 9], ['cockpit', 4, 7], ['cannon', 4, 9], ['mortar', 2, 7]],
-      note: '哥特板甲腿 + 亮钢胯。腰挂一台机枪当腰炮，躯干三层：看倒三角的剪影和切角。' },
-    { type: 'biped', name: '熔心龙骑', legs: 'dragon', r: 8, c: 7,
-      mods: [['boiler', 8, 5], ['armor', 8, 9], ['water', 6, 5], ['cockpit', 6, 7], ['cannon', 6, 9], ['mg', 4, 7]],
-      note: '三段龙腿、炉膛、三爪，陀螺轴心是炉火色。' },
   ];
-  const st = { mode: 'walk', mv: true, x: 0, a: 0, t: 0, speed: 45, smooth: false, legs: '', look: '', ter: 'hills', far: true, marks: false, grid: false, zoom: 2 };
+  const st = { mode: 'walk', mv: true, x: 0, a: 0, t: 0, speed: 45, smooth: false, look: '', ter: 'hills', far: true, marks: false, grid: false, zoom: 2 };
 
-  const selLegs = document.getElementById('legs'), selLook = document.getElementById('look'), selTer = document.getElementById('ter');
-  for (const e of LL.DESIGNS) if (!e.d.game) selLegs.append(new Option(e.name, e.id));
+  const selLook = document.getElementById('look'), selTer = document.getElementById('ter');
   for (const k in LL.QUADS) selLook.append(new Option(LL.QUADS[k].name, k));
   for (const k in TERR) selTer.append(new Option(TERR[k].name, k));
   selTer.value = st.ter;
@@ -126,8 +112,7 @@
     b.v = SA.V.create(b.name);
     for (const [id, r, c] of b.mods) b.v.body[r][c] = SA.newCell(id); SA.V.fillPresetArmor(b.v);
     const O = SA.V.occ(b.v, 'body');
-    if (b.type === 'quad') b.top = [0, 1, 2, 3].some(k => O[b.r - 1][b.c + k]);
-    else { b.wL = !!(O[b.r][b.c - 1] || O[b.r + 1][b.c - 1]); b.wR = !!(O[b.r][b.c + 2] || O[b.r + 1][b.c + 2]); }
+    b.top = [0, 1, 2, 3].some(k => O[b.r - 1][b.c + k]);
   }
 
   const views = [], CARDS = document.getElementById('cards');
@@ -135,7 +120,7 @@
     const card = document.createElement('section'); card.className = 'card';
     const hd = document.createElement('header');
     const tag = document.createElement('span'); tag.className = 'tag';
-    tag.textContent = b.type === 'quad' ? '四足 · 4×2' : '双足 · 2×4'; tag.style.color = b.type === 'quad' ? 'var(--iron4)' : 'var(--brass2)';
+    tag.textContent = '四足 · 4×2'; tag.style.color = 'var(--iron4)';
     const nm = document.createElement('b'); nm.textContent = b.name;
     hd.append(tag, nm);
     const cv = document.createElement('canvas'); cv.className = 'px'; cv.width = W; cv.height = H;
@@ -153,7 +138,7 @@
   function pose(b, T, X) {
     const ty = TYPES[b.type], x0 = PADX + b.c * S, lp = x0 + ty.w * S / 2;
     const pts = ty.feet.map(([fx]) => { const x = X + (x0 + fx - lp); return { x, y: gAt(T, x) }; });
-    const fit = ty.fit ? ty.fit.map(dx => ({ x: X + dx, y: gAt(T, X + dx) })) : pts;
+    const fit = pts;
     const n = pts.length, m = fit.length, mx = fit.reduce((a, p) => a + p.x, 0) / m, my = fit.reduce((a, p) => a + p.y, 0) / m;
     let sxy = 0, sxx = 0;
     for (const p of fit) { sxy += (p.x - mx) * (p.y - my); sxx += (p.x - mx) ** 2; }
@@ -172,8 +157,8 @@
     // 车在世界里的位置（车底中点）：从左往右走，走出画面从左边重新进来
     const span = W + 400, X = ((st.x % span) + span) % span - 200;
     const stride = LL.strideFor(st.speed), a = st.smooth ? st.a : Math.round(st.a / (TAU / 12)) * (TAU / 12);
-    const o = { mv: st.mv, a, stride, phase: st.x, t: st.t, top: b.top, wL: b.wL, wR: b.wR, look: st.look || b.look, legs: st.legs || b.legs };
-    o.bd = b.type === 'biped' ? LL.bipedBob(o) : LL.quadBob(o);
+    const o = { mv: st.mv, a, stride, phase: st.x, t: st.t, top: b.top, look: st.look || b.look };
+    o.bd = LL.quadBob(o);
     const ps = pose(b, T, X), cs = Math.cos(ps.th);
     // 每只脚：它此刻在哪（静止位置 + 步态前后摆动），脚下的地面相对车底线差多少 → 往下伸（正）/ 往上收（负）；泥地里多陷 3px
     const gnd = ty.feet.map(([fx, ph]) => {
@@ -185,14 +170,13 @@
     // 车身画在自己的画布上（车底 = LB），再整体绕车底中点转到地形上
     const lg = local.getContext('2d');
     lg.clearRect(0, 0, LW, LH);
-    const cx0 = ps.x0, cy0 = b.r * S, art = b.type === 'quad' ? LL.quadArt : LL.bipedArt;
+    const cx0 = ps.x0, cy0 = b.r * S, art = LL.quadArt;
     pn.at(1, 0, 0);
     if (st.far) art(pn, cx0, cy0, o, 'far');
     pn.flush(lg);
     const src = SA.SPR.renderVehicle(b.v, { key: view.key, t: st.t, heat: 0.4, water: 0.8 });
     torso.width = src.width; torso.height = src.height;
     const tg = torso.getContext('2d'); tg.clearRect(0, 0, torso.width, torso.height); tg.drawImage(src, 0, 0);
-    if (b.type === 'biped') LL.torsoCuts(tg, b.v, b.c, PADX);
     lg.drawImage(torso, 0, o.bd);
     art(pn, cx0, cy0, o, 'near');
     pn.flush(lg);
@@ -201,7 +185,6 @@
       for (let c = 0; c <= K.COLS; c++) lg.fillRect(PADX + c * S, 0, 1, K.ROWS * S);
       for (let r = 0; r <= K.ROWS; r++) lg.fillRect(PADX, r * S, K.COLS * S, 1);
       lg.strokeStyle = P.gauge[2]; lg.lineWidth = 1; lg.strokeRect(cx0 + 0.5, cy0 + 0.5, ty.w * S - 1, ty.h * S - 1);
-      if (b.type === 'biped') { lg.strokeStyle = P.brass[2]; lg.strokeRect(PADX + (b.c - 2) * S + 0.5, (K.ROWS - 6) * S + 0.5, 6 * S - 1, 4 * S - 1); }
     }
     g.save();
     g.translate(Math.round(X), Math.round(ps.py));
@@ -214,7 +197,7 @@
       const gg = o.mv ? LL.U.plantGait(o, ph, stride, 1) : { x: 0, lift: 0 };
       if (gg.lift > 0) return;
       const lx = ps.x0 + fx + gg.x - ps.lp, want = gnd[i];
-      const reach = b.type === 'biped' ? Math.max(-ty.up, Math.min(ty.down + 4, want)) : want;   // 双足的腿长有限：伸不到就悬空
+      const reach = want;
       const wx = X + lx * cs - reach * Math.sin(ps.th), wy = ps.py + lx * Math.sin(ps.th) + reach * cs;
       const gap = gAt(T, wx) + (inMud(T, wx) ? 3 : 0) - wy;
       worst = Math.max(worst, gap);
@@ -246,7 +229,6 @@
   seg('mode', (v) => { st.mode = v; st.mv = v !== 'stand'; });
   seg('fr', (v) => { st.smooth = v === 'smooth'; });
   document.getElementById('speed').addEventListener('input', (ev) => { st.speed = +ev.target.value; document.getElementById('speedV').textContent = ev.target.value; showStride(); });
-  selLegs.addEventListener('change', () => { st.legs = selLegs.value; });
   selLook.addEventListener('change', () => { st.look = selLook.value; });
   selTer.addEventListener('change', () => { st.ter = selTer.value; });
   for (const id of ['far', 'marks', 'grid']) document.getElementById(id).addEventListener('change', (ev) => { st[id] = ev.target.checked; });

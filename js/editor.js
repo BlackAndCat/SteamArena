@@ -1371,21 +1371,6 @@ SA.Editor = (() => {
       } });
   }
 
-  // 专项改造与原附加装甲共用现有菜单和支付入口；说明同时展示能力增益与腿部降速代价。
-  function refit(cell) {
-    const level = SA.refitLevel(cell) + 1;
-    if (!SA.refitKind(cell.id) || cell.hp <= 0 || level > K.UP_MAX) return;
-    if (!SA.V.bipedOf(veh())) { say('专项改造仅限双足，请先移到双足底盘上。', true); return; }
-    const info = SA.refitInfo(cell, level);
-    pay({ title: info.name, amount: info.cost, okLabel: `${info.name} ${level} 级`,
-      lines: [h('p', { style: 'margin-top:0' }, `${M[cell.id].name} · ${info.name} ${level} 级：${info.text}`),
-        h('p', { class: 'muted' }, '专项改造不增加重量；拆回仓库仍保留改造等级。')],
-      onPaid: () => {
-        if (!S.refitCell(cell, level)) return;
-        say(`${M[cell.id].name} · ${info.name} ${level} 级`);
-        changed();
-      } });
-  }
   // 拖动预览、挂点检查和实际取件必须使用同一件库存。
   const stockCell = key => S.stockOptions(kid(key), kmt(key)).find(cell => stockKey(cell) === key) || null;
 
@@ -1749,7 +1734,7 @@ SA.Editor = (() => {
       stats.append(k === 'reload' ? SA.UI.reloadTip(meter, s, veh()) : k === 'weight' && !st.first ? SA.UI.loadTip(meter, s) : meter);
     };
     if (s.boilers || !st.build) row('power', 'editor_c9f16bb1e9d3', SA.UI.powerReading(s), s.supply ? s.demand / s.supply : 0);
-    // 双足腿件有质量，但不占底盘承重。载重条与出战校验都按满水载重计算。
+    // 载重条与出战校验都按满水载重计算。
     row('weight', 'editor_load', st.first ? SA.tons(s.loadKg) : SA.UI.loadReading(s), s.load ? s.loadKg / s.load : 0);
     if (s.boilers) row('speed', 'arena_0e14d148b46b', SA.kmh(s.topSpeed), s.topSpeed / 100);
     if (showReload(s)) row('reload', 'editor_reload', Math.round(s.power * 100) + '%', s.power);
@@ -2299,7 +2284,7 @@ SA.Editor = (() => {
       const cost = fix.reduce((a, x) => a + S.repairCost(x), 0);
       const canArmor = has('upgrade') && !SA.isWeapon(pk.id) && m.layer !== 'chassis';
       const isChassisUp = !st.first && !stageWorkbench() && pk.hp > 0 && (pk.id === 'quad' || pk.id === 'track');
-      const lv = pk.lv || 0, upName = canArmor && SA.upName(pk.id), refitInfo = SA.Camp.isDesignMode() && SA.refitKind(pk.id) ? SA.refitInfo(pk) : null;
+      const lv = pk.lv || 0, upName = canArmor && SA.upName(pk.id);
       const isTrack = pk.id === 'track';
       const matUp = upOpen() && pk.hp > 0 ? (isTrack ? S.trackGroupUpInfo?.() : upCheck(pk)) : null;
       const matDown = !st.first && !stageWorkbench() && pk.hp > 0 ? (isTrack ? S.trackGroupDownInfo?.() : S.matDownInfo?.(pk)) : null;
@@ -2310,11 +2295,8 @@ SA.Editor = (() => {
           h('div', {}, h('b', {}, cvInfo ? (pk.id === 'track' ? `${m.name}·${cvInfo.name}` : cvInfo.name) : (SA.uniqueRule(pk)?.name || m.name)), ' ', SA.UI.uniqueBadge(pk), ' ', SA.CampUI.matChip(pk.mt || 1), ' ', h('span', { class: 'chip' }, pk.hp <= 0 ? SA.Config.text("editor_226b03150244") : SA.Config.text("editor_16f931d2b61c", `${hpReading(pk)}`, `${max}`)), ' ', SA.UI.repairChip(pk), ' ',
             canArmor ? h('span', { class: `chip rank ${lv ? 'on' : ''}`, title: SA.Config.text("editor_7c2e257c34bf", `${upName}`, `${lv}`, `${SA.K.UP_MAX}`) }, `${upName} ${'▲'.repeat(lv)}${'△'.repeat(SA.K.UP_MAX - lv)}`) : null, ' ',
             h('span', { class: 'muted' }, `${SA.Config.text('ui_db0892bbc48e', SA.tons(SA.weightOf(pk)))} · ${where(r, c)}`)),
-          // 改造等级和代价在低高度窗口也必须可见，不能被通用 sub 样式隐藏。
-          refitInfo ? h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`) : SA.isBipedOnly(pk) ? h('div', {}, '双足专属') : null,
           iss ? h('div', { class: 'sub err' }, iss.reason) : null,
           partNotes(pk.id)));
-      if (st.desktop && refitInfo) ctxEl.append(h('div', { 'data-page-key': 'knight-refit-state' }, `${refitInfo.name} ${refitInfo.level}/${K.UP_MAX} · ${refitInfo.text}`));
       const upMulti = isTrack && (matUp?.count || 0) > 1;
       const downMulti = isTrack && (matDown?.count || 0) > 1;
       const fireControls = fireControlActions(v, pk);
@@ -2354,8 +2336,6 @@ SA.Editor = (() => {
           }, en ? '⚙ Chassis Refit' : '⚙ 底盘升级/改装') : null,
           canArmor && pk.hp > 0 && lv < SA.K.UP_MAX ? h('button', { class: 'btn small', 'data-sound': 'upgrade', title: SA.Config.text('editor_d4928db19a49', Math.round(SA.upHp(pk.id) * 100), SA.tons(SA.K.UP_KG)), onclick: () => upgrade(pk) },
             SA.Config.text("editor_3159ee17bc6b", `${upName}`, `${lv + 1}`, `${money(SA.upCost(pk.id, lv + 1))}`)) : null,
-          has('upgrade') && pk.hp > 0 && refitInfo && refitInfo.level < K.UP_MAX ? h('button', { class: 'btn small', disabled: !SA.V.bipedOf(v), title: SA.V.bipedOf(v) ? SA.refitInfo(pk, refitInfo.level + 1).text : '专项改造仅限双足，请先移到双足底盘上。', onclick: () => refit(pk) },
-            `${refitInfo.name} ${refitInfo.level + 1} · ${money(SA.upCost(pk.id, refitInfo.level + 1))}`) : null,
           !st.first && !stageWorkbench() && pk.id === 'armor_heavy' && pk.hp > 0 ? h('button', { class: 'btn small', onclick: () => armorTraitDialog(pk) }, SA.Config.text('editor_armor_trait')) : null,
           fix.length ? h('button', { class: 'btn small primary', 'data-sound': 'repair', title: SA.UI.repairBrief(fix), onclick: () => repair(fix) }, SA.Config.text("editor_229d6a641972", `${money(cost)}`)) : null,
           h('button', { class: 'btn small', 'data-sound': 'remove', title: pk.hp <= 0 && (pk.mt || 1) >= 5 && !S.rareSellUnlocked?.() ? (en ? 'Repair before removing rare-material part prior to defeating Queen Victoria' : '击败最终首领前禁止报废变卖乌兹钢/以太合金部件，请先修理') : 'Delete', onclick: () => {
@@ -4013,7 +3993,6 @@ SA.Editor = (() => {
     reverse_jet: '倒车喷汽急退，迅速拉开贴脸距离',
     track: '高承重履带底盘，稳固承载重甲与大炮',
     quad: '四足机械腿，行驶平稳且适应复杂地形',
-    biped: '高机动双足底盘，起步与移速极快',
   };
   const MOD_ROLE_EN = {
     steamjet: 'Sprays hot steam at close range to overheat foes',
@@ -4060,7 +4039,6 @@ SA.Editor = (() => {
     reverse_jet: 'Blasts reverse steam to rapidly disengage',
     track: 'High-load tracked chassis for heavy armor & guns',
     quad: 'Four-legged walker with steady aim & terrain grip',
-    biped: 'Fast agile walker with top speed and acceleration',
   };
   function modRoleText(id, m) {
     const en = isEn();
@@ -4098,8 +4076,7 @@ SA.Editor = (() => {
     if (m.load) {
       const chMt = cell?.mt || mt || 1;
       const matMul = SA.V.chassisLoadMatMul ? SA.V.chassisLoadMatMul(chMt) : 1;
-      const refitMul = cell?.refit > 0 ? (1 + cell.refit * 0.1) : 1;
-      const totalMul = +(matMul * refitMul).toFixed(2);
+      const totalMul = +matMul.toFixed(2);
       const mulText = totalMul <= 1.001
         ? (en ? '×1.00 (Base)' : '×1.00（基准）')
         : `×${totalMul.toFixed(2)}`;

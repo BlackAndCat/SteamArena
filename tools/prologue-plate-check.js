@@ -53,7 +53,7 @@ function run() {
     }
     const replacement = SA.CAMPAIGN[chapter].stages[stage].challenge?.replacementCells;
     if (replacement && expected.cells?.some(([, , , id, , , attrs]) => SA.isParkedPart({ id, ...attrs }))) {
-      // 封存双足只换运行副本，作者原稿和可继续编辑的稳定身份仍须保留。
+      // 换装关卡只换运行副本，作者原稿和可继续编辑的稳定身份仍须保留。
       const { code, analysis, ...preserved } = expected;
       expected = { ...preserved, cells: replacement,
         unlock: { ...expected.unlock, mods: expected.unlock.mods.filter(id => !SA.isParkedPart(id)) } };

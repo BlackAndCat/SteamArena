@@ -35,7 +35,7 @@ def check():
         old_rules = json.loads((root / 'tools/evolve-stage-rules.json').read_text(encoding='utf-8'))
         # 固定旧预演的预算和附加模块，验证登记时完整沿用，避免作者后续调价改变本例的前提。
         preview = next(row for row in old_rules if (row['chapter'], row['stage']) == (1, 5))
-        preview.update(budget=830, status='preview', addMods=['biped', 'pressure_chamber'])
+        preview.update(budget=830, status='preview', addMods=['quad', 'pressure_chamber'])
         # 与服务端逐关单行的格式不同，即使重写相同数据，后续字节断言也能发现。
         rules_file.write_text(json.dumps(old_rules, ensure_ascii=False, indent=2), encoding='utf-8')
         files = (content_file, cars_file, rules_file)
@@ -44,7 +44,7 @@ def check():
         original_stages = json.loads(content_file.read_text(encoding='utf-8'))['CAMPAIGN'][1]['stages']
         handler = object.__new__(serve.NoCache)
         record = {'id': '1:5', 'source': 'manual', 'name': '新关', 'cells': [[0, 0, 0, 'cockpit', 1, 0]],
-                  'rewardMoney': True, 'victoryRepairFree': False, 'rewardItems': [['biped', 1]]}
+                  'rewardMoney': True, 'victoryRepairFree': False, 'rewardItems': [['quad', 1]]}
         with patch.object(serve, 'CONTENT_FILE', str(content_file)), patch.object(serve, 'STAGE_CARS_FILE', str(cars_file)), \
                 patch.object(serve, 'STAGE_RULES_FILE', str(rules_file)):
             initial = snapshot()
@@ -66,11 +66,11 @@ def check():
             rules = json.loads(rules_file.read_text(encoding='utf-8'))
             existing = next(row for row in old_rules if (row['chapter'], row['stage']) == (1, 5))
             assert existing['budget'] == 830 and existing['status'] == 'preview'
-            assert existing['addMods'] == ['biped', 'pressure_chamber']
+            assert existing['addMods'] == ['quad', 'pressure_chamber']
             assert result['rule'] == existing and rules == old_rules and rules_file.read_bytes() == initial[2]
             assert sum((row['chapter'], row['stage']) == (1, 5) for row in rules) == 1
             # 登记后的普通保存可以再修改奖励，预算文件仍按原始字节保留。
-            changed = {**record, 'rewardItems': [['biped', 2], ['pressure_chamber', 1]]}
+            changed = {**record, 'rewardItems': [['quad', 2], ['pressure_chamber', 1]]}
             handler._save_stage_cars(packet(changed))
             assert json.loads(cars_file.read_text(encoding='utf-8'))['records']['1:5']['rewardItems'] == changed['rewardItems']
             assert rules_file.read_bytes() == initial[2]

@@ -8,24 +8,19 @@ const fs = require('node:fs');
 const { loadGame } = require('./game-runtime');
 /** 根据规则字段枚举攻击件；数值 kick 是炮后坐，只有对象 kick 才是腿部攻击。 */
 function attackModules(SA) {
-  return Object.entries(SA.MODULES).filter(([, m]) => m.dmg > 0 || m.dmgPerSec > 0 || m.ram > 0 || m.punch > 0 || m.kick?.ram > 0).map(([id]) => id);
+  return Object.entries(SA.MODULES).filter(([, m]) => m.dmg > 0 || m.dmgPerSec > 0 || m.ram > 0 || m.punch > 0).map(([id]) => id);
 }
 
-/** 手工固定两种试验底座；每车仅带待测攻击件，不能用别的炮冒充其效果。 */
+/** 手工固定试验底座；每车仅带待测攻击件，不能用别的炮冒充其效果。 */
 function attacker(SA, id) {
   const v = SA.V.create('模块机制检查'), m = SA.MODULES[id], mt = Math.max(3, SA.minMt(id));
   const add = (r, c, part, layer = 'body') => { v[layer][r][c] = SA.newCell(part, mt); };
-  if (id === 'biped' || m.knight) {
-    add(8, 6, 'biped'); add(6, 6, 'boiler_s'); add(6, 7, 'tank_tall'); add(5, 6, 'mech_helm');
-    if (m.knight) add(6, 6, id, 'side');
-  } else {
-    for (const c of [2, 4, 6, 8, 10]) add(10, c, 'track');
-    add(8, 2, 'boiler'); add(8, 4, 'boiler'); add(8, 6, 'water'); add(7, 2, 'helmet');
-    const f = SA.fp(id);
-    if (m.layer === 'side') { add(8, 8, 'armor_heavy'); add(8, 8, id, 'side'); }
-    else if (m.layer === 'ram') add(10, 12, id);
-    else add(10 - f.h, 8, id);
-  }
+  for (const c of [2, 4, 6, 8, 10]) add(10, c, 'track');
+  add(8, 2, 'boiler'); add(8, 4, 'boiler'); add(8, 6, 'water'); add(7, 2, 'helmet');
+  const f = SA.fp(id);
+  if (m.layer === 'side') { add(8, 8, 'armor_heavy'); add(8, 8, id, 'side'); }
+  else if (m.layer === 'ram') add(10, 12, id);
+  else add(10 - f.h, 8, id);
   const s = SA.V.stats(v, { deferHeat: true });
   return { v, valid: s.canDeploy, problems: s.problems, issues: s.issues, cells: SA.StageCars.cellsOf(v) };
 }
@@ -163,7 +158,7 @@ function run({ seed = 20261215, ids = null } = {}) {
     assert(fixture.valid, `${id} 试验车不能正式出战：${JSON.stringify(fixture.problems)}`);
     for (const enemy of enemies) {
       const opts = { p: fixture.v, e: enemy.v, seed, dt: 1 / 30,
-        pStyle: SA.MODULES[id].ram || SA.MODULES[id].punch || id === 'biped' || ['flamer', 'steamjet'].includes(id) ? 'rush' : 'sniper',
+        pStyle: SA.MODULES[id].ram || SA.MODULES[id].punch || ['flamer', 'steamjet'].includes(id) ? 'rush' : 'sniper',
         eAim: enemy.aim, eStyle: enemy.style, eTactic: enemy.tactic, eBoss: enemy.boss, terrain: enemy.terrain, bounds: enemy.bounds, eStatMultipliers: enemy.statMultipliers };
       const { result: r, observation } = traceBattle(SA, opts, id);
       rows.push({ id, target: enemy.key, seed, style: opts.pStyle, covered: observation.ownDamage > 0,

@@ -42,12 +42,10 @@ function selling() {
   SA.S.addInv('cockpit', 1, 2);
   assert(SA.S.sellStock('cockpit_pair', 1) > 0);
   denied('cockpit', 2);
-  // 未报废的受损件可以修理；报废和封存的骑士改造件不能冒充替代锅炉。
+  // 未报废的受损件可以修理；报废件不能冒充替代锅炉。
   d = fresh(); SA.S.addInv('boiler_s', 1, 1);
   const broken = SA.newCell('boiler', 1); broken.hp = 0;
   SA.S.addInv('boiler', 1, 1, broken); denied('boiler_s');
-  const parked = SA.newCell('boiler', 2); parked.refit = 1;
-  SA.S.addInv('boiler', 1, 2, parked); denied('boiler_s');
   d.vehicle.body[0][0] = SA.newCell('boiler', 1); d.vehicle.body[0][0].hp = 1;
   assert(SA.S.sellStock('boiler_s', 1) > 0);
   // 无实例记录的旧库存仍视为完整实物；缺债务字段的旧档只能在银行开放后借款。
@@ -70,7 +68,6 @@ function selling() {
   d.debt = SA.S.LOAN_CAP - step;
   assert(SA.S.sellStock('track', 1) > 0, '有效贷款能覆盖替代底盘时仍拒售');
   d = fresh(); SA.S.addInv('track', 1, 1);
-  d.vehicle.body[0][0] = SA.newCell('biped', 1); denied('track');
   d.vehicle.body[0][0] = SA.newCell('quad', 2);
   assert(SA.S.sellStock('track', 1) > 0, '车上不同底盘未计入');
   // 专属底盘身份精确售出，不能误取同材质普通底盘。

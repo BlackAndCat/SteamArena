@@ -1,4 +1,4 @@
-/* 双足封存回归：独立内存存档，不读写玩家浏览器数据。 */
+/* 存储失败、蓝图、邀约及设计槽隔离。只使用内存存档。 */
 'use strict';
 const assert = require('assert');
 const fs = require('node:fs');
@@ -21,15 +21,11 @@ function run() {
   SA.S.load();
   assert.deepStrictEqual(copy(SA.S.d.vehicle), normal.vehicle);
   const original = memory.get(KEY);
-  const parked = SA.V.fromAscii('隔离夹具', ['.K.', '.G.', '.B.'], [], 1);
-  assert(SA.V.hasParkedParts(parked));
-  const bp = { name: parked.name, ...SA.V.layout(parked) };
+  const bp = { name: normal.vehicle.name, ...SA.V.layout(normal.vehicle) };
   memory.set(BP_KEY, JSON.stringify([bp]));
   for (const injected of [
-    { vehicle: parked },
-    { inv: { biped: 2 } },
-    { inv: { 'boiler@2': 1 }, stockCells: [{ ...SA.newCell('boiler', 2), refit: 1 }] },
-    { camp: { ...normal.camp, mods: [...normal.camp.mods, 'mech_helm'] } },
+    { inv: { not_a_module: 2 } },
+    { camp: { ...normal.camp, mods: [...normal.camp.mods, 'copilot'] } },
   ]) {
     const raw = JSON.stringify({ ...normal, ...injected });
     memory.set(KEY, raw);
@@ -47,31 +43,12 @@ function run() {
   failWrite = false;
   assert.equal(memory.get(KEY), original);
   assert.equal(memory.get(BP_KEY), JSON.stringify([bp]));
-  const before = copy(SA.S.d);
-  const plan = SA.S.Blueprints.plan(bp);
-  assert(plan.blocked.length, '封存件蓝图不应允许正式应用');
-  assert.equal(SA.S.Blueprints.applyPlan(plan), false);
-  assert.deepStrictEqual(copy(SA.S.d), before);
   assert.equal(SA.S.Blueprints.mine().length, 1);
   SA.S.d.camp.feat.push('shop');
-  assert.equal(SA.S.buyable('biped'), false);
-  assert.equal(SA.S.buy('biped'), false);
-  assert.equal(SA.S.refitCell(SA.newCell('boiler'), 1), false);
-  // 通关和全部解锁都不能越过封存。非法邀约只换该车，不影响其余已签对手。
-  const parts = Object.keys(SA.MODULES).filter(SA.isParkedPart);
-  assert.equal(parts.length, 10);
-  SA.S.d.camp.done = true;
-  SA.Camp.applyUnlock({ mods: parts });
-  for (const id of parts) {
-    assert(!SA.Camp.hasMod(id) && !SA.Camp.shopMods().has(id));
-    assert.equal(SA.Camp.giveItems([{ id, mt: 4, count: 1 }], [], id).length, 0);
-    assert.equal(SA.Camp.salvageOptions([{ id, mt: 4 }]).length, 0);
-    assert.equal(SA.Camp.claimSalvage({ id, mt: 4 }), false);
-  }
-  assert(!SA.Camp.claimReward(SA.uniqueByKey('biped:blade')));
+  // 非法邀约只换该车，不影响其余已签对手。
   vm.runInContext(fs.readFileSync(require.resolve('../js/street.js'), 'utf8'), context);
   const offers = SA.Street.offers(true), keep = offers.slice();
-  offers[1].layout = bp;
+  offers[1].layout = { cells: [{ part: 'not_a_module', row: 0, col: 0 }] };
   const active = SA.Street.offers();
   assert.equal(active[0], keep[0]);
   assert.notEqual(active[1], keep[1]);
@@ -96,11 +73,11 @@ function run() {
   // 设计工具用独立设计槽制作工程车，正式档仍保持未进入设计模式前的字节。
   const savedBeforeDesign = memory.get(KEY);
   SA.Camp.dev.designMode();
-  SA.S.d.vehicle = parked;
+  SA.S.d.vehicle.name = '隔离夹具';
   assert(SA.S.save());
   assert.equal(memory.get(KEY), savedBeforeDesign);
-  assert(SA.V.hasParkedParts(JSON.parse(memory.get(SA.Platform.keys.design)).vehicle));
-  console.log('双足正式槽拒绝、奖励与邀约封口、设计槽隔离通过。');
+  assert.equal(JSON.parse(memory.get(SA.Platform.keys.design)).vehicle.name, '隔离夹具');
+  console.log('正式槽拒绝、邀约和设计槽隔离通过。');
 }
 
 if (require.main === module) run();

@@ -83,7 +83,6 @@ function checkImport(car) {
     const [, , , moduleId, actualMaterial, actualLevel, variant] = cell;
     assert.equal(moduleId, id, car.id);
     assert.equal(actualLevel, level, car.id);
-    assert.equal(variant?.refit || 0, extra?.refit || 0, car.id);
     if (extra?.look) assert.equal(variant?.look, extra.look, car.id);
     const rule = SA.uniqueRule({ id, ...extra });
     assert.equal(variant?.unique, extra?.unique || rule?.key, car.id);
@@ -154,6 +153,11 @@ async function main() {
       const reports = new Map();
       summary.stages++;
       for (const car of stage.candidates) {
+        // 现役车的历史对手仍需核对指纹，只复验在役候选本身。
+        if (car.cells.some(([, , , id, , , attrs]) => SA.isParkedPart({ ...attrs, id }))) {
+          references.set(car.id, car.fingerprint);
+          continue;
+        }
         assert.equal(car.stageId, stage.stageId, car.id);
         assert.equal(car.source, 'ai-generated', car.id);
         assert.ok(!references.has(car.id), car.id);

@@ -23,10 +23,9 @@ function runtime() {
 }
 
 /** 建造静止的有效车辆，测试格之间互不重叠。 */
-function car(SA, { biped = false, weapon = 'cannon', mat = 6 } = {}) {
+function car(SA, { weapon = 'cannon', mat = 6 } = {}) {
   const v = SA.V.create('数值检查车');
-  if (biped) v.body[SA.V.chassisRow('biped')][6] = SA.newCell('biped', mat);
-  else for (let c = 2; c <= 12; c += 2) v.body[10][c] = SA.newCell('track', mat);
+  for (let c = 2; c <= 12; c += 2) v.body[10][c] = SA.newCell('track', mat);
   v.body[8][4] = SA.newCell('boiler', mat);
   v.body[8][8] = SA.newCell('water', mat);
   v.body[7][4] = SA.newCell('helmet', mat);
@@ -69,46 +68,6 @@ function hit(rt, B, from, to, r, c, damage, { y = 0, splash = null, layer = 'bod
     weapon: splash ? { splash } : {}, weaponCell: { id: 'cannon' }, dmg: damage, big: false });
   rt.api().step(1 / 60);
   return { before, after: cell.hp, dealt: from.dealt - dealt, taken: to.taken - taken };
-}
-
-/** 双足残血及髋腿分区不得因初始化、刷新、战后结算而回升。 */
-function biped(rt) {
-  const { SA } = rt, player = car(SA, { biped: true, weapon: null });
-  const row = SA.V.chassisRow('biped'), cell = player.body[row][6];
-  cell.hp = 10;
-  const B = start(rt, player, car(SA, { weapon: null }), 'campaign');
-  const [br, bc] = locate(SA, B.p, 'biped');
-  const first = hit(rt, B, B.e, B.p, br, bc, 1, { y: 25 });
-  // 车体装配在入场时将这件残血双足从 10 加至 11。分区应平分战斗耐久，离场时再按比例折回。
-  assert.strictEqual(first.before, 11);
-  assert.strictEqual(first.after, first.before - 1, '双足受击实扣不符');
-  assert.strictEqual(first.dealt, 1);
-  const leg = B.p.bipedLegHp, hip = B.p.bipedHipHp;
-  hit(rt, B, B.e, B.p, br, bc, leg + 50, { y: 25 });
-  assert(B.p.bipedLegHp >= 0 && B.p.bipedHipHp === hip, '腿区超伤不能扣到髋区');
-  const before = B.p.v.body[br][bc].hp;
-  hit(rt, B, B.e, B.p, br, bc, 1, { y: -25 });
-  assert(B.p.v.body[br][bc].hp < before, '腿区毁后髋区仍应受伤');
-  assert(B.p.bipedLegHp === 0 && B.p.bipedHipHp >= 0);
-  const second = B.p.v.body[br][bc].hp;
-  hit(rt, B, B.e, B.p, br, bc, 1, { y: -25 });
-  assert.strictEqual(B.p.v.body[br][bc].hp, second - 1, '重复刷新不得复活双足');
-  B.e.dead = true; B.e.reason = '检查结束'; B.ending = 0.001;
-  rt.api().step(1 / 60);
-  const result = rt.result();
-  assert(result && result.playerVehicle.body[row][6].hp <= before, '正式战斗结算丢失残血');
-  SA.S.settleBattle(result);
-  assert(SA.S.d.vehicle.body[row][6].hp <= before, '存档结算把双足耐久回满');
-  const persisted = SA.S.d.vehicle.body[row][6].hp;
-  const hipVehicle = car(SA, { biped: true, weapon: null });
-  hipVehicle.body[row][6].hp = 10;
-  const H = start(rt, hipVehicle, car(SA, { weapon: null }));
-  const [hr, hc] = locate(SA, H.p, 'biped');
-  hit(rt, H, H.e, H.p, hr, hc, 50, { y: -25 });
-  assert.strictEqual(H.p.bipedHipHp, 0, '髋区超伤没有封顶');
-  assert.strictEqual(H.p.bipedLegHp, first.before / 2, '髋区超伤跨区扣到腿');
-  assert.strictEqual(H.p.v.body[hr][hc].hp, first.before / 2);
-  return { initial: first.before, first: first.after, persisted, hipOverkill: H.p.v.body[hr][hc].hp };
 }
 
 /** 用真实命中校验伤害账本、溅射、爆炸及超时判胜。 */
@@ -637,7 +596,7 @@ function heatReport(rt) {
 
 /** 汇总各项真实战斗断言，供命令行独立检查。 */
 function run(section) {
-  const cases = { biped, accounting, reportLayers, enemyGunReport, timeout, auxiliaries, flamer, widow, broadside, bastion, engine, lossChains, heatReport };
+  const cases = { accounting, reportLayers, enemyGunReport, timeout, auxiliaries, flamer, widow, broadside, bastion, engine, lossChains, heatReport };
   if (section) return cases[section](runtime());
   return Object.fromEntries(Object.entries(cases).map(([name, check]) => [name, check(runtime())]));
 }

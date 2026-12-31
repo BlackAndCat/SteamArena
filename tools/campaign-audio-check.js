@@ -728,10 +728,8 @@ for (const enabled of [false, true]) for (const [id, name] of [['flamer', 'jet.f
 }
 // 本机混音不入库。替身只记录分派名，未安装素材的机器也能覆盖全部模块和回退路径。
 {
-  const { fire, hit, broken, ram, bank, excluded } = SA.WarAudio;
-  const ids = Object.keys(SA.MODULES).filter(id => !excluded.has(id));
-  assert(excluded.has('biped') && excluded.has('knight_sword') && !excluded.has('quad'));
-  assert(!Object.keys(bank).some(n => /^war\.(drive\.(jump|land|biped)|ram\.(blade|hammer|fist))$/.test(n)));
+  const { fire, hit, broken, ram, bank } = SA.WarAudio;
+  const ids = Object.keys(SA.MODULES);
   assert.equal(broken.quad, 'war.break.leg');
   assert.equal(Object.values(bank).filter(s => s.bus === 'ui').length, 21);
   assert.equal(Object.keys(bank).filter(n => n.startsWith('war.signal.')).length, 7);
@@ -804,7 +802,7 @@ for (const enabled of [false, true]) for (const [id, name] of [['flamer', 'jet.f
   const events = [], observe = SA.WarAudio.observeMotion(name => events.push(name));
   const heavy = { big: true, weapon: { arc: 'low' }, weaponCell: { id: 'cannon_heavy' }, x: 5, originX: 0 };
   const shell = { ...heavy, weapon: { arc: 'high' }, weaponCell: { id: 'mortar' }, vy: -1 };
-  const p = { chassisId: 'biped', heat: 0, heatMax: 100, water: 10, waterCooled: 0, driveAvailableKw: 15 };
+  const p = { chassisId: 'quad', heat: 0, heatMax: 100, water: 10, waterCooled: 0, driveAvailableKw: 15 };
   const field = { p, shots: [heavy, shell] };
   observe(field);
   assert.deepEqual(events, []);

@@ -204,7 +204,6 @@ reject(change(data => { data.blueprints[0].cells[0].row = 11; }), '$.blueprints[
 const overlap = reject(change(data => { data.blueprints[0].cells[1].col = 7; }), '$.blueprints[0].cells[1]');
 assert.match(overlap.expected, /body.*row=8.*col=7/);
 assert.match(overlap.reason, /mg_s.*cells\[0\].*boiler_s/);
-reject(change(data => { data.blueprints[0].cells[0].part = 'biped'; }), '$.blueprints[0].cells[0].part');
 reject(change(data => { data.blueprints[0].cells[0].part = 'boss_core'; }), '$.blueprints[0].cells[0].part');
 reject(change(data => { data.blueprints[0].cells[0].part = 'missing'; }), '$.blueprints[0].cells[0].part');
 reject(change(data => { data.blueprints[0].cells[0].group = 2; }), '$.blueprints[0].cells[0].group');

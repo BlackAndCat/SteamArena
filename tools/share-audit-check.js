@@ -151,15 +151,7 @@ function run() {
   SA.S.d.hulls.unlocked.push('boudica');
   assert.strictEqual(plans.plan(alternate).target.hullId, 'boudica');
   assert.strictEqual(plans.plan(alternate, { keepHull: true }).target.hullId, 'rocket');
-  const bipeds = SA.LEG_VARIANTS.filter(x => x.id === 'biped');
-  assert.strictEqual(bipeds.length, 9);
-  for (const look of bipeds) {
-    const v = SA.V.create('唯一双足');
-    v.body[SA.V.chassisRow('biped')][6] = { ...SA.newCell('biped', look.mt), look: look.look, unique: look.key };
-    const round = SA.V.decode(SA.V.encode(v));
-    assert(round && round.body[SA.V.chassisRow('biped')][6].unique === look.key);
-  }
-  return { rejected: badCodes.length, unchangedStorage: true, isolatedLibrary: true, uniqueBipeds: bipeds.length };
+  return { rejected: badCodes.length, unchangedStorage: true, isolatedLibrary: true };
 }
 module.exports = { run };
 if (require.main === module) {

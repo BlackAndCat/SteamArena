@@ -278,7 +278,7 @@ SA.FireView = (() => {
     g.drawImage(f,round(x-r),round(y-r),round(r*2),round(r*2));
   }
   // 已比稿的实物炮种。其余机枪、排炮、喷头与工坊自定义武器沿用各自画笔。
-  const cannons=['cannon_s','cannon_m','cannon','cannon_heavy','side_cannon','knight_cannon',
+  const cannons=['cannon_s','cannon_m','cannon','cannon_heavy','side_cannon',
     'mg_heavy','scatter_gun','siege_cannon','mortar_s','mortar','cannon_giant'];
   function box(g,x,y,w,h,c) {
     g.fillStyle=c;g.fillRect(round(x),round(y),round(w),round(h));

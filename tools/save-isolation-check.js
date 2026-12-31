@@ -67,7 +67,7 @@ for (const raw of ['{', '', 'null', '{}', '{"camp":{},"vehicle":{}}',
   JSON.stringify({ ...valid, hullExpansions: { missing: [] } }),
   JSON.stringify({ ...valid, hullExpansions: { rocket: [[4, 2], [4, 2]] } }),
   JSON.stringify({ ...valid, hullBlueprints: { rocket: valid.vehicle } }),
-  ...[{}, [{ id: 'biped', count: 1 }], [{ id: 'track', count: 0 }], [{ id: 'track', count: 1.5 }],
+  ...[{}, [{ id: 'copilot', count: 1 }], [{ id: 'track', count: 0 }], [{ id: 'track', count: 1.5 }],
     [{ id: 'track', count: Number.MAX_SAFE_INTEGER }], [{ id: 'plate', count: 384 }, { id: 'mg_s', count: 1 }],
   ].flatMap(missing => [
     JSON.stringify({ ...valid, vehicle: { ...valid.vehicle, hullGhosts: missing } }),

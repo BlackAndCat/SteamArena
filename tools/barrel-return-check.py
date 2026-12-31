@@ -91,7 +91,7 @@ RUN = r"""(ids=>{
     Object.assign(fire,{streak,exhaust});
   }
   return out;
-})(["cannon_s","cannon_m","cannon","cannon_heavy","cannon_giant","side_cannon","mortar_s","mortar","knight_cannon","knight_gun","siege_cannon","scatter_gun","mg_s","mg","mg2","mg_heavy"])"""
+})(["cannon_s","cannon_m","cannon","cannon_heavy","cannon_giant","side_cannon","mortar_s","mortar","siege_cannon","scatter_gun","mg_s","mg","mg2","mg_heavy"])"""
 
 
 def check(c, url):
@@ -109,7 +109,7 @@ def check(c, url):
         assert row['shifted'] and row['turn'] and dist[0] > 0 and dist[-1] == 0, row
         assert all(a >= b for a, b in zip(dist, dist[1:])), row
         # 一门七管共用一个制退器，其余三种轻机枪与骑士机枪仍走原画笔。
-        if row['id'] in ('mg_s', 'mg', 'mg2', 'knight_gun'):
+        if row['id'] in ('mg_s', 'mg', 'mg2'):
             assert not (row['mouths'] or row['flash'] or row['flights']), row
         else:
             assert row['rounds'] == (7 if row['id'] == 'scatter_gun' else 1), row

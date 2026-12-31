@@ -375,12 +375,12 @@
     if (!table.has(id)) fail(path, '本包已有标识', '引用不存在');
     return table.get(id);
   }
-  function publicPart(id, part) {
-    return part && !part.retired && !part.unique && !part.legPart && !part.knight && id !== 'biped' && id !== 'mech_helm';
+  function publicPart(part) {
+    return part && !part.retired && !part.unique;
   }
   function moduleOf(catalog, id, path) {
     const part = own(catalog.modules, id) && catalog.modules[id];
-    if (!publicPart(id, part)) {
+    if (!publicPart(part)) {
       fail(path, '本版本开放的官方零件', '零件不存在、专属或已封存');
     }
     return part;
@@ -448,7 +448,7 @@
 
   // 每个零件只连接本包的贴图和音效。装甲与功能件可以有交互声，不能配置炮弹或命中链。
   function checkPart(entry, path, byId, catalog) {
-    if (own(catalog.modules, entry.id)) fail(path + '.id', '独立零件标识', '与官方零件冲突');
+    if (own(catalog.modules, entry.id) || catalog.isParkedPart?.(entry.id)) fail(path + '.id', '独立零件标识', '与官方零件冲突');
     const part = moduleOf(catalog, entry.template, path + '.template');
     const weapon = Number.isFinite(part.dmg) && part.dmg > 0 && Number.isFinite(part.reload) && part.reload > 0;
     if (!weapon) {
@@ -615,7 +615,7 @@
   function describe(catalog) {
     const parts = [];
     for (const [id, part] of Object.entries(catalog.modules)) {
-      if (!publicPart(id, part)) continue;
+      if (!publicPart(part)) continue;
       parts.push({
         id, width: part.w || 2, height: part.h || 2, layer: part.layer === 'side' ? 'side' : 'body',
         fireControl: !!part.dmg || part.proj === 'water', template: templates.includes(id),

@@ -380,7 +380,7 @@ SA.CampUI = (() => {
   function openingNeedsLegs() {
     let needed = false;
     SA.V.each(stage(5, 5).vehicle, cell => {
-      if (/^(quad$|biped$|mech_|leg_|knight_)/.test(cell.id)) needed = true;
+      if (cell.id === 'quad') needed = true;
     });
     return needed;
   }

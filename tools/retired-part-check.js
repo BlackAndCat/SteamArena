@@ -1,4 +1,4 @@
-/* 正式库存、奖励和装车入口一律拒绝退役件，双足原稿仍可由设计工具读取。 */
+/* 正式库存、奖励和装车入口一律拒绝退役件。 */
 'use strict';
 const assert = require('node:assert/strict');
 const { loadGame } = require('./game-runtime');
@@ -11,7 +11,7 @@ function run() {
   d.camp.done = true;
   d.camp.mat = SA.MAT_MAX;
   const invalid = ['copilot', 'not_a_module', 'constructor', null];
-  const blocked = [...invalid, 'biped', 'mech_helm'];
+  const blocked = invalid;
   const ledger = () => JSON.stringify([d.camp.mods, d.inv, d.stockCells, d.uniqueClaims]);
   const before = ledger(), lines = [], received = [];
   SA.Camp.applyUnlock({ mods: blocked });
@@ -29,7 +29,7 @@ function run() {
     assert.equal(ledger(), before);
   }
   // 普通件不能借用另一型号的专属账本，也不能先记账后因封存入库失败。
-  const wrong = { id: 'track', key: 'biped:blade', count: 1, mt: 3 };
+  const wrong = { id: 'track', key: 'quad:mantis', count: 1, mt: 3 };
   assert.equal(SA.Camp.giveItems([wrong], lines).length, 0);
   assert.equal(SA.Camp.claimSalvage({ id: 'track', unique: { id: 'copilot', mt: 1 } }, received), false);
   assert.equal(SA.Camp.claimReward(null), false);
@@ -49,8 +49,8 @@ function run() {
   assert(SA.S.hasUnique(quad.key));
   assert(SA.S.save());
 
-  // 官方清单只跳过非法条目。可编辑原稿允许双足，正式槽仍单独限制封存件。
-  const ids = ['plate', 'biped', ...invalid];
+  // 官方清单只跳过非法条目。
+  const ids = ['plate', ...invalid];
   const rows = ids.map((id, i) => [6, 2 * i, id]);
   for (const vehicle of [
     SA.V.fromPreset('', rows),
@@ -59,7 +59,7 @@ function run() {
   ]) {
     const parts = [];
     SA.V.each(vehicle, cell => parts.push(cell.id));
-    assert.deepEqual(parts.sort(), ['biped', 'plate']);
+    assert.deepEqual(parts.sort(), ['plate']);
     assert(SA.V.validLayout(SA.V.layout(vehicle)));
   }
   const v = SA.V.create('');
@@ -72,7 +72,6 @@ function run() {
     assert(!SA.V.validLayout({ cells: [{ part: id, row: 6, col: 6 }] }));
   }
   SA.Camp.dev.designMode();
-  assert(SA.Camp.hasMod('biped') && d.inv.biped > 0);
   assert(!SA.Camp.hasMod('copilot') && !d.inv.copilot);
   // 无界面宿主只还原存档，无需刷新顶部栏。
   SA.UI.topbar = () => {};
@@ -82,6 +81,6 @@ function run() {
 
 if (require.main === module) {
   run();
-  console.log('退役零件、奖励账本和双足原稿隔离检查通过。');
+  console.log('退役零件、奖励账本隔离检查通过。');
 }
 module.exports = { run };

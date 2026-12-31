@@ -220,7 +220,7 @@ function run() {
   const shotsBefore = battle.p.events.fire;
   for (let i = 0; i < 160 && battle.p.events.fire === shotsBefore && !battle.done; i++) nextFrame();
   assert(battle.p.events.fire > shotsBefore, '第一关恢复后按开火键没有发射弹丸');
-  // 车间六行、战斗七行，战斗包含新增火控键，封存的双足操作不显示。
+  // 车间六行、战斗七行，战斗包含新增火控键。
   const editor = source('editor.js'), uiJs = source('ui.js');
   assert(/!SA\.RELEASE \? h\('button', \{ class: 'ed-help'[^\n]*SA\.UI\.controls\(\)/.test(editor), '车间「?」应在正式版隐藏并在开发版打开操作一览');
   const rows = group => JSON.parse(uiJs.match(new RegExp(`rows\\('controls_${group}', (\\[[^\\]]+\\])\\)`))[1]);
@@ -232,7 +232,7 @@ function run() {
     return `${ui[`${key}_k`]} ${ui[`${key}_v`]}`;
   }).join('\n');
   assert(/左键/.test(helpLines) && /右键/.test(helpLines) && /按住左键稳住准星/.test(helpLines));
-  assert(!/双足|双组|武器组/.test(helpLines));
+  assert(!/双组|武器组/.test(helpLines));
   return { firstReward: beforeReplay, firstStageFired: true, helpItems: rows('g').length + rows('b').length };
 }
 

@@ -6,8 +6,6 @@ SA.WarAudio = (() => {
   const comparison = /[?&]feel=(?:queen|[12]-(?:base|rules|motion|prev|v\d+))(?:&|$)/.test(search);
   // 正式版部署不附带本机忽略的 audio/generated/war 参考库，避免静态托管出现 404 请求。
   const enabled = !SA.RELEASE && !/[?&]warAudio=0(?:&|$)/.test(search) && (!comparison || /[?&]warAudio=1(?:&|$)/.test(search));
-  const excluded = new Set(['biped', 'leg_spring', 'leg_booster', 'mech_helm', 'knight_gun',
-    'knight_cannon', 'knight_shield', 'knight_hammer', 'knight_sword', 'knight_fist']);
   const fire = {}, hit = {}, broken = {}, ram = {}, bank = {};
   const routes = { weapon: fire, hit, break: broken, ram };
   function group(kind, key, ids, vol, limit, n = 1) {
@@ -252,5 +250,5 @@ SA.WarAudio = (() => {
       }
     };
   }
-  return { fire, hit, broken, ram, excluded, sections, bank, observeMotion, enabled, ui, bindUI, room };
+  return { fire, hit, broken, ram, sections, bank, observeMotion, enabled, ui, bindUI, room };
 })();

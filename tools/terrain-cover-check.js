@@ -112,7 +112,7 @@ function arsenal({ SA, debug, part, start }, id, dir, field = 'wall', left = 540
 // 发射时从耳轴开始走完整段炮管。侧挂炮管长 48 像素，是履带和四足可用的最长一根。
 function gunports(env) {
   const { debug, SA } = env;
-  const max = Math.max(...Object.entries(SA.MODULES).filter(([id, m]) => m.blen && !SA.isBipedOnly({ id })).map(([, m]) => m.blen));
+  const max = Math.max(...Object.entries(SA.MODULES).filter(([id, m]) => m.blen).map(([, m]) => m.blen));
   assert.equal(SA.MODULES.side_cannon.blen, max);
   const pairs = [];
   for (const dir of [1, -1]) {

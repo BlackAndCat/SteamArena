@@ -114,20 +114,25 @@
       location.href = `console.html#/stage/${key}/build`;
     } catch (error) { $('handoff-message').textContent = `草稿未送入：${error.message || error}`; }
   }
+  // 保留原关号。旧选择和临时参考都可能离开目录，空关不向工作台交出残车。
+  function initialSelection(stage) {
+    const preferred = selections[stage.stageId] || stage.temporaryReferenceId;
+    return stage.candidates.find(car => car.id === preferred)?.id || stage.candidates[0]?.id || '';
+  }
   $('chapter-tabs').addEventListener('click', event => {
     const button = event.target.closest('[data-chapter]');
     if (!button) return;
     currentChapter = Number(button.dataset.chapter); stages = allStages.filter(stage => Number(stage.stageId.split(':')[0]) === currentChapter);
     current = chapterStages[currentChapter] || 0;
     if (!stages[current]) current = 0;
-    selectedId = selections[stages[current].stageId] || stages[current].temporaryReferenceId || stages[current].candidates[0].id;
+    selectedId = initialSelection(stages[current]);
     remember(); render();
   });
   $('stage-tabs').addEventListener('click', event => {
     const button = event.target.closest('[data-stage]');
     if (!button) return;
     current = Number(button.dataset.stage);
-    selectedId = selections[stages[current].stageId] || stages[current].temporaryReferenceId || stages[current].candidates[0].id;
+    selectedId = initialSelection(stages[current]);
     remember();
     render();
   });
@@ -146,7 +151,11 @@
       fetch('../config/content.json', {cache:'no-store'}), fetch('../artifacts/ai-vehicles/chapter-2/references/manual-cars.json', {cache:'no-store'})]);
     if (responses.some(response => !response.ok)) throw new Error('候选数据读取失败，请使用本地服务器打开页面。');
     const data = await Promise.all(responses.map(response => response.json()));
-    allStages = data.slice(0,files.length); moduleNames = window.SA.MODULES;
+    // 历史战报与预览仍按当年指纹归档。整车排除，禁止删去单个部件再导入。
+    allStages = data.slice(0, files.length);
+    for (const stage of allStages) stage.candidates = stage.candidates.filter(car =>
+      !car.cells.some(([, , , id, , , attrs]) => window.SA.isParkedPart({ ...attrs, id })));
+    moduleNames = window.SA.MODULES;
     styleNames = Object.fromEntries(window.SA.AI_STYLES.map(item => [item.id,item.name]));
     terrainNames = data[files.length].TERRAINS || {};
     referenceNames = Object.fromEntries([...data[files.length+1].candidates, ...allStages.flatMap(stage => stage.candidates)].map(car => [car.id,car.name]));
@@ -154,7 +163,7 @@
     stages = allStages.filter(stage => Number(stage.stageId.split(':')[0]) === currentChapter);
     current = chapterStages[currentChapter] || 0;
     if (!stages[current]) current = 0;
-    selectedId = selections[stages[current].stageId] || stages[current].temporaryReferenceId || stages[current].candidates[0].id;
+    selectedId = initialSelection(stages[current]);
     render();
   }
   load().catch(error => { $('load-error').hidden=false; $('load-error').textContent=error.message; $('stage-summary').textContent='候选数据未加载'; });

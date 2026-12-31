@@ -88,6 +88,7 @@ const add = (unit, action, status, source, next, target = '') =>
 const event = (type, d) => ({ shipped: shipped.event(type, d), local: local.event(type, d) });
 const modules = [], weapons = [], contact = [], tiers = [];
 for (const [id, m] of Object.entries(SA.MODULES)) {
+  if (!SA.isActivePart(id)) continue;
   const materials = [];
   for (let mt = SA.minMt(id); mt <= SA.maxMt(id); mt++) {
     assert.equal(SA.materialId(id, mt), id);
@@ -98,7 +99,7 @@ for (const [id, m] of Object.entries(SA.MODULES)) {
   }
   modules.push({ id, category: m.cat, layer: m.layer, materials });
   if (m.cat === 'firepower') weapons.push(id);
-  if (m.cat === 'ram' || id === 'knight_shield') contact.push(id);
+  if (m.cat === 'ram') contact.push(id);
 }
 
 // 每个合法档和每种武器分别探测，不把六档材料补写成规则没有发出的六种声音。

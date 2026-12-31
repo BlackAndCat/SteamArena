@@ -61,16 +61,6 @@ function run() {
   close(beforeNeighbor - neighbor.hp, 1.2 * 1.1);
   // 自伤的空来源不再次应用输出倍率。
   close(context.__statsTest.damage(B.e, null, find(B.e), 10), 10);
-  // 双足腿区损毁后仍可打髋区；命中空腿区的实际零扣血不产生零数字。
-  const biped = SA.V.create('双足倍率检查');
-  biped.body[8][4] = SA.newCell('biped', 1);
-  B = SA.Battle.startState({ mode: 'friendly', enemyVehicle: biped, terrain: 'flat', statMultipliers: multipliers });
-  const leg = find(B.e, 'biped');
-  close(B.e.bipedHipHp + B.e.bipedLegHp, leg.cell.max);
-  context.__statsTest.damage(B.e, null, { ...leg, zone: 'leg' }, 100000);
-  B.texts = [];
-  assert.strictEqual(context.__statsTest.damage(B.e, B.p, { ...leg, zone: 'leg' }, 5), 0);
-  assert(!B.texts.some(t => t.str === '0'));
   // 制动倍率涵盖普通和打滑分支；等倍率的最高速度不修改起步加速度。
   for (const velocity of [10, 2000]) {
     const normal = start({}), enhanced = start({ brake: 1.1 });

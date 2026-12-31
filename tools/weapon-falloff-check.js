@@ -65,7 +65,7 @@ function hitAt(id, distance, dir = 1, field = 'flat', extra = {}, calibrating = 
 
 function damageCurve() {
   for (const field of ['flat', 'quarry']) for (const dir of [1, -1]) {
-    for (const id of ['flamer', 'steamjet', 'mg_s', 'cannon_s', 'cannon_m', 'knight_gun', 'knight_cannon']) {
+    for (const id of ['flamer', 'steamjet', 'mg_s', 'cannon_s', 'cannon_m']) {
       const weapon = SA.MODULES[id], rule = SA.K.BATTLE.DAMAGE_FALLOFF[weapon.weaponBase || id];
       const end = rule.end || weapon.range;
       const near = hitAt(id, 40, dir, field), start = hitAt(id, rule.start, dir, field);

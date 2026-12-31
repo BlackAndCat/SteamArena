@@ -62,10 +62,6 @@ function run() {
     roof.body[row - 2][4 + width] = SA.newCell('armor', 1);
     assert(near(SA.V.stats(roof).armorSpeedFactor, 1), '常规顶部装甲不应减速');
   }
-  const biped = SA.V.create('双足原规则');
-  biped.body[SA.V.chassisRow('biped')][4] = SA.newCell('biped', 1);
-  assert(!SA.V.canPlace(biped, 'armor', row, 3).ok, '双足腿区不能借端甲规则挂甲');
-  assert(near(SA.V.stats(biped).armorSpeedFactor, 1), '双足不受端甲减速');
   const boilerMod = SA.mod(SA.newCell('boiler', 1)), boilerSupply = boilerMod.supply;
   for (const supply of [4, 1000]) {
     boilerMod.supply = supply;

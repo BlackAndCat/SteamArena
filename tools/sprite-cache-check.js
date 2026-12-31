@@ -50,7 +50,7 @@ context.document.createElement = tag => {
   }
   return el;
 };
-for (const id of ['quad', 'biped']) {
+for (const id of ['quad']) {
   reads = 0;
   image(id, { part: 'near' });
   image(id, { part: 'far', bd: 1 });
@@ -101,7 +101,7 @@ assert.notEqual(gun('cannon_s', 11), gun('cannon_s', 11, 0, 4));
 assert.notEqual(gun('cannon_heavy', 8), gun('cannon_heavy', 12));
 
 // 同一层只受自己这一侧的接地点影响。整车预览则必须保留前后两层的所有接地点。
-for (const [id, field, near, far] of [['quad', 'g4', [4, -2, 0, 0], [0, 0, -4, 2]], ['biped', 'g2', [4, 0], [0, -4]]]) {
+for (const [id, field, near, far] of [['quad', 'g4', [4, -2, 0, 0], [0, 0, -4, 2]]]) {
   const pose = (part, ground) => image(id, { mt: 4, moving: true, gait: 1, bd: 2, part, [field]: ground });
   for (const part of ['near', 'legs', 'far', 'shell', null]) {
     const rest = pose(part);

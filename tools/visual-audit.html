@@ -55,7 +55,7 @@ const mtName = (mt) => SA.MATS[mt].name;
 
 // ---------- 1. 模块 ----------
 // 精灵画布四周的留边（和 sprites.js 的 padOf / BOT 一致）：贴到这条边上的像素多半是被裁掉了一截
-const PAD = { quad: { l: 56, t: 40, r: 64 }, biped: { l: 48, t: 24, r: 56 } }, DEF = { l: 16, t: 16, r: 32 }, BOT = 14;
+const PAD = { quad: { l: 56, t: 40, r: 64 } }, DEF = { l: 16, t: 16, r: 32 }, BOT = 14;
 function drawCell(id, o) {
   const f = SA.fp(id), pad = PAD[id] || DEF, W = f.w * S + 200, H = f.h * S + 200, c = mk(W, H), g = c.getContext('2d');
   let err = null;
@@ -77,7 +77,7 @@ function showCell(id, o, label) {
   const why = [];
   if (r.err) why.push('绘制出错：' + r.err);
   if (!m.placeholder && !(m.art && !(f.w === 2 && f.h === 2)) && r.edges.length) why.push('贴边（可能裁切）：' + r.edges.join(''));
-  if (!m.placeholder && r.cover < 0.2 && !['bucket', 'spike', 'piston', 'boss_ram', 'side_cannon', 'quad', 'biped'].includes(id)) why.push(`外形只覆盖占格 ${Math.round(r.cover * 100)}%`);
+  if (!m.placeholder && r.cover < 0.2 && !['bucket', 'spike', 'piston', 'boss_ram', 'side_cannon', 'quad'].includes(id)) why.push(`外形只覆盖占格 ${Math.round(r.cover * 100)}%`);
   // 显示：裁到包围盒 + 占格虚线框，放大 2 倍
   const bb = r.bbox || [100, 100, 100 + f.w * S, 100 + f.h * S];
   const X0 = Math.min(bb[0], 100) - 2, Y0 = Math.min(bb[1], 100) - 2, X1 = Math.max(bb[2], 100 + f.w * S) + 3, Y1 = Math.max(bb[3], 100 + f.h * S) + 3;
@@ -136,14 +136,11 @@ function showVeh(title, v, opts = {}, note = '') {
   if (x1 + 1 >= src.width || y1 + 1 >= src.height || x0 <= 0) flag('整车', title, '画面贴到整车画布边（可能裁切）');
   return box;
 }
-const CH = SA.V.CH, BR = SA.V.chassisRow('biped');
+const CH = SA.V.CH;
 const cars = {
   track: (mt) => veh('履带车', [['track', CH, 4, mt], ['track', CH, 6, mt], ['track', CH, 8, mt], ['boiler', 8, 4, mt], ['water', 8, 6, mt], ['armor', 8, 8, mt], ['cockpit', 6, 4, mt], ['cannon', 6, 6, Math.max(2, mt)], ['mg', 6, 8, mt], ['bucket', CH, 10, mt], ['spike', 8, 10, mt]]),
   quad1: (mt) => veh('四足', [['quad', CH, 4, mt], ['boiler', 8, 4, mt], ['water', 8, 6, mt], ['helmet', 7, 5, mt], ['cannon_m', 7, 6, mt]]),
   quad3: (mt) => veh('四足蜈蚣', [['quad', CH, 2, mt], ['quad', CH, 6, mt], ['quad', CH, 10, mt], ['boiler', 8, 2, mt], ['water', 8, 4, mt], ['armor', 8, 6, mt], ['armor_heavy', 8, 8, mt], ['water', 8, 10, mt], ['cannon', 8, 12, Math.max(2, mt)], ['cockpit', 6, 6, mt], ['mortar', 6, 8, mt]]),
-  biped: (mt) => veh('真双足', [['biped', BR, 6, mt], ['water', BR, 4, mt], ['armor', BR, 8, mt], ['boiler', 6, 6, mt], ['cockpit', 4, 6, mt], ['cannon_m', 7, 8, mt]]),
-  bipedBare: (mt) => veh('真双足（无腰挂）', [['biped', BR, 6, mt], ['boiler', 6, 6, mt], ['helmet', 5, 6, mt], ['plate', 5, 7, mt], ['mg', 4, 6, mt]]),
-  bipedRam: (mt) => veh('真双足 + 胯前撞角', [['biped', BR, 6, mt], ['spike', BR, 8, mt], ['boiler', 6, 6, mt], ['helmet', 5, 6, mt], ['plate', 5, 7, mt]]),
 };
 for (const [key, make] of Object.entries(cars)) {
   const row = document.createElement('div'); row.className = 'vrow';
@@ -151,7 +148,7 @@ for (const [key, make] of Object.entries(cars)) {
   // 行走帧：步态角 4 档 + 悬挂伸缩（假地形起伏）
   const v = make(3), gnd = {};
   SA.V.each(v, (cell, r, c) => { if (M[cell.id].layer === 'chassis') gnd[`${r},${c}`] = cell.id === 'quad' ? [4, -3, 2, -2] : [3, -2]; });
-  for (const k of [0, 3, 6, 9]) row.append(showVeh(`${v.name} · 行走 ${k}/12`, v, { moving: true, speed: 60, dyn: { phase: k / 12 * Math.PI * 2, recoilOf: () => 0, feedOf: () => 0, body: { x: 0 } }, gnd }, '步态 + 悬挂'));
+  for (const k of [0, 3, 6, 9]) row.append(showVeh(`${v.name} · 行走 ${k}/12`, v, { moving: true, speed: 60, phase: k / 12 * Math.PI * 2, gnd }, '步态 + 悬挂'));
   row.append(showVeh(`${v.name} · 改装半透明腿`, v, { ghostLegs: true }, '车间摆放时'));
   V.append(row);
   await new Promise(r => setTimeout(r, 0));
@@ -162,8 +159,6 @@ for (const [key, make] of Object.entries(cars)) {
   row.append(showVeh('履带掉链 + 水箱报废 + 机枪残血', t, {}, '损毁'));
   const q = cars.quad3(3); q.body[CH][6].hp = 0; q.body[8][8].hp = 0;
   row.append(showVeh('四足中间一节报废', q, {}, '损毁'));
-  const b = cars.biped(3); b.body[BR][6].hp = 0;
-  row.append(showVeh('双足报废', b, {}, '损毁'));
   V.append(row);
 }
 
@@ -220,10 +215,6 @@ try {
   at(8, 1); await wait(250);
   addShot(edHost, '摆放预览 · 悬空（红）', snapCanvas(ecv()));
   W.document.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(100);
-  S2.S.d.vehicle = cars.biped(3); S2.S.d.vehicle.lim = { cols: 8, rows: 6 }; S2.S.d.vehicle.body[2][2] = S2.newCell('armor'); S2.nav('arena'); S2.UI.closeModal && S2.UI.closeModal(); S2.nav('garage'); await wait(400);
-  addShot(edHost, '车间 · 真双足 + 一块悬空装甲（红闪）', snapCanvas(ecv()));
-  at(6, 10, 'pointerdown'); at(6, 10, 'pointerup'); await wait(250);
-  addShot(edHost, '选中双足（整件绿闪）', snapCanvas(ecv()));
 } catch (e) {
   flag('画廊', 'iframe 截图', '出错：' + e.message);
 } finally {

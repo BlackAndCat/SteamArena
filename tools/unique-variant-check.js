@@ -50,10 +50,9 @@ const copies = (SA, key) => stock(SA).filter(cell => cell.unique === key);
 
 /** 统一检查 18 种数据、奖励车配置及纯外观的数值约束。 */
 function checkCatalog(SA) {
-  assert.strictEqual(SA.LEG_VARIANTS.length, 18, '腿部变体必须有 18 种');
-  assert.strictEqual(new Set(SA.LEG_VARIANTS.map(x => x.key)).size, 18, '腿部变体 key 重复');
+  assert.strictEqual(SA.LEG_VARIANTS.length, 9, '腿部变体必须有 9 种');
+  assert.strictEqual(new Set(SA.LEG_VARIANTS.map(x => x.key)).size, 9, '腿部变体 key 重复');
   assert.strictEqual(SA.LEG_VARIANTS.filter(x => x.id === 'quad').length, 9, '四足变体应有 9 种');
-  assert.strictEqual(SA.LEG_VARIANTS.filter(x => x.id === 'biped').length, 9, '双足变体应有 9 种');
   for (const variant of SA.LEG_VARIANTS) {
     assert(variant.look && variant.name && variant.mt && variant.chapter, `${variant.key} 缺少外观或来源`);
     const side = SA.SIDE_ENCOUNTERS.find(x => x.reward?.key === variant.key);

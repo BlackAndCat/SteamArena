@@ -218,11 +218,11 @@
     mg: '自动炮、连射机炮', mg_s: '小机枪', mg2: '双机枪', mg_heavy: '重型机枪',
     armor: '轻装甲、轻甲、大甲片', armor_heavy: '重甲', plate: '小甲片', slope_armor: '斜甲',
     boiler: '锅炉', boiler_s: '小锅炉', pressure_tank: '压力罐', tank_s: '小水箱', tank_tall: '水缸、竖式水罐',
-    water: '储水箱', water_l: '大水罐', helmet: '单人驾驶舱', mech_helm: '骑士头盔',
+    water: '储水箱', water_l: '大水罐', helmet: '单人驾驶舱',
     mine_layer: '布雷器', rocket_rack: '火箭架', radiator: '散热器', water_cannon: '水炮',
   };
   function lookup({ MODULES, MODULE_ORDER }) {
-    const rows = MODULE_ORDER.filter(id => !SA.WarAudio.excluded.has(id)).map(id => {
+    const rows = MODULE_ORDER.filter(id => Object.hasOwn(hit, id)).map(id => {
       const row = document.createElement('tr');
       const mod = MODULES[id];
       row.insertCell().textContent = mod.name;

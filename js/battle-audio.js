@@ -7,15 +7,15 @@ window.SA = window.SA || {};
 SA.BattleAudio = (() => {
   // 武器 → 开火声；没列出来的按弹种：炮弹 = 中炮，子弹 = 机枪
   const FIRE = {
-    mg: 'gun.shot', mg2: 'gun.shot', mg_s: 'gun.shot', knight_gun: 'gun.shot', mg_heavy: 'gun.heavy',
+    mg: 'gun.shot', mg2: 'gun.shot', mg_s: 'gun.shot', mg_heavy: 'gun.heavy',
     cannon_s: 'cannon.light', mortar_s: 'cannon.light', harpoon: 'cannon.small', rocket_rack: 'cannon.small',
-    cannon_m: 'cannon.fire', cannon: 'cannon.fire', side_cannon: 'cannon.fire', knight_cannon: 'cannon.fire',
+    cannon_m: 'cannon.fire', cannon: 'cannon.fire', side_cannon: 'cannon.fire',
     cannon_heavy: 'cannon.heavy', cannon_giant: 'cannon.heavy', mortar: 'cannon.fire',
     siege_cannon: 'cannon.heavy', scatter_gun: 'cannon.fire', water_cannon: 'steam.hiss',
     flamer: 'steam.hiss', steamjet: 'steam.hiss', mine_layer: 'mechanism.lock',
   };
   // 音高：越大的炮越低沉，小机枪清脆一点
-  const PITCH = { mg_s: 1.05, mg2: 1.04, mg_heavy: 0.92, knight_gun: 1.05, cannon_s: 1.04, mortar_s: 0.92, harpoon: 1.1, rocket_rack: 1.1,
+  const PITCH = { mg_s: 1.05, mg2: 1.04, mg_heavy: 0.92, cannon_s: 1.04, mortar_s: 0.92, harpoon: 1.1, rocket_rack: 1.1,
     side_cannon: 1.05, cannon_heavy: 1, cannon_giant: 0.9, mortar: 0.9, flamer: 0.9, steamjet: 1.1,
     siege_cannon: 0.94, scatter_gun: 0.9, water_cannon: 1.1, mine_layer: 0.9 };
   // 按现有开火分组决定音色，双方同档用相同的录音。远近和遮蔽在实际播放时判断。
@@ -1095,10 +1095,10 @@ SA.BattleAudio = (() => {
     // 撞击（battle.js 只通知的 ram 事件）：响度按撞击能量走——两车约化质量 × 相对速度²，以两辆 6 吨的车 60 px/s 对撞为 1；
     // 音高按两车平均重量走，越重越低沉。底下一层碎裂闷响（重量），上面一层按撞上去的东西换：
     // 车身对车身 = 钢板相撞的「哐」；铲斗 = 大铁板拍上去的低「哐」+ 刮擦的铁响；撞角 = 金属被撕开的尖锐撕裂声 + 碎裂；
-    // 寡妇液压撞头 = 沉重的夯击 + 泄压；蒸汽撞锤 = 铁板一击 + 喷汽；骑士剑 = 一声脆、锤 = 低沉一夯、拳 / 盾 = 闷拳 + 铁板。特别重的一撞再垫一层重击
+    // 寡妇液压撞头 = 沉重的夯击 + 泄压；蒸汽撞锤 = 铁板一击 + 喷汽。特别重的一撞再垫一层重击
     function ram(d) {
       const ma = d.ma || 6, mb = d.mb || 6, mu = ma * mb / (ma + mb), avg = (ma + mb) / 2;
-      if (war && !d.kinds?.some(id => war.excluded.has(id))) {
+      if (war) {
         const name = d.topple ? 'war.wreck.topple' : (d.kinds || []).map(id => war.ram[id]).find(Boolean) || 'war.ram.body';
         if (local(name)) {
           const force = d.soft ? 0 : d.punch ? 0.8 : d.force ?? Math.min(1, Math.sqrt(mu / 3) * (d.speed || 0) / 80);
@@ -1123,7 +1123,7 @@ SA.BattleAudio = (() => {
       }
       const e = d.punch ? 1 : (mu / 3) * Math.pow((d.speed || 0) / 60, 2), k = Math.max(0.12, Math.min(2.2, Math.sqrt(e)));
       const vol = Math.min(1, 0.28 + 0.42 * k), pitch = Math.max(0.68, Math.min(1.2, 1.18 - (avg - 4) * 0.035)) * (0.95 + Math.random() * 0.1), x = d.x;
-      const kinds = d.kinds || [], has = (id) => kinds.includes(id), knight = kinds.some(id => /^knight/.test(id) || /arm/.test(id));
+      const kinds = d.kinds || [], has = (id) => kinds.includes(id);
       if (d.soft) { snd('ram.thud', x, 0.16 + 0.1 * Math.min(1, k), 0.1, pitch * 0.85, 900); return; }   // 轻轻碰上：只有一下闷的
       if (k > 1.1) duck(Math.min(0.85, k * 0.48));
       snd('ram.thud', x, vol, 0.04, pitch * 0.9);
@@ -1131,9 +1131,6 @@ SA.BattleAudio = (() => {
       else if (has('bucket')) { snd('hit.plate', x, vol * 0.85, 0, pitch * 0.8); snd('hit.metal.heavy', x, vol * 0.35, 0, pitch * 0.85, 2600, 0); }
       else if (has('boss_ram')) { snd('hit.shell', x, vol * 0.8, 0, pitch * 0.85, 0, 1); snd('steam.hiss', x, 0.45, 0.3, 1.1); }
       else if (has('piston')) { snd('hit.plate', x, vol * 0.8, 0, pitch * 1.05); snd('steam.hiss', x, 0.4, 0.25, 1.25); }
-      else if (has('knight_sword')) { snd('hit.thud', x, vol * 0.6, 0, pitch); snd('hit.ping', x, vol * 0.5, 0, pitch * 0.9); }   // 剑：砍在铁上的一声脆
-      else if (has('knight_hammer')) { snd('hit.plate', x, vol * 0.9, 0, pitch * 0.75); }                                      // 锤：低沉的一夯
-      else if (d.punch && knight) { snd('hit.thud', x, vol * 0.8, 0, pitch * 0.85); snd('hit.plate', x, vol * 0.5, 0, pitch * 1.1); }   // 拳、盾
       else snd('hit.plate', x, vol * 0.75, 0, pitch * 0.9);   // 车身对车身
       if (k > 1.1) snd('hit.shell', x, Math.min(0.7, 0.35 * (k - 1.1) + 0.2), 0, pitch * 0.8, 0, 1);   // 特别重的一撞：再垫一层低沉的重击
     }
@@ -1149,7 +1146,7 @@ SA.BattleAudio = (() => {
       const prev = st.reload, same = next && prev?.key === next.key;
       const heavy = heavyAudio && GRADE[FIRE[next?.cell.id]] === 'heavy';
       const angle = next && (p.elev[next.key] ?? next.m.rest);
-      const cannon = next?.m.proj === 'shell' && !next.m.tether && next.cell.id !== 'rocket_rack' && !war?.excluded.has(next.cell.id);
+      const cannon = next?.m.proj === 'shell' && !next.m.tether && next.cell.id !== 'rocket_rack';
       if (war && same && cannon && dt > 0) {
         const turning = Math.abs(angle - prev.angle) / dt > 2.8;
         if (turning && !prev.turning) effect('load.slew', p.pivX, heavy ? 1 : 0.61, 0.48);
@@ -1417,7 +1414,6 @@ SA.BattleAudio = (() => {
           if (s?.chassisId === 'track') continue;
         }
         if (!s || s.dead) continue;
-        if (war && s.chassisId === 'biped') continue;
         const v = Math.abs(s.vx || 0), mine = key === 'p', x = s.pivX;
         st.dist[key] += v * dt;
         // 敌车的履带 / 脚步只在离你近时响
@@ -1430,7 +1426,7 @@ SA.BattleAudio = (() => {
             if (!far && effect('drive.track', x, mine ? 0.65 : 0.33, 0.065)) continue;
             if (!far && Math.random() > 0.3) { const k = (mine ? 1 : 0.5) * Math.min(1, 0.35 + v / 160); snd('track.thunk', x, 0.4 * k, 0, 0.78 + Math.random() * 0.12, 900); snd('track.clank', x, 0.12 * k, 0, 0.7 + Math.random() * 0.1, 1100); }
           }
-        } else if (s.chassisId === 'quad' || s.chassisId === 'biped') {
+        } else if (s.chassisId === 'quad') {
           if (st.dist[key] >= LEG_STEP) {
             st.dist[key] %= LEG_STEP;
             const k = mine ? 1 : 0.5;

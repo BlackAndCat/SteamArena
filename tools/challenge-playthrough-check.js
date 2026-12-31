@@ -175,7 +175,7 @@ function verifyActions(j) {
     const required = {
       charge: ['windup', 'rushIn', 'stepBack'], hook: ['reelIn'], winch: ['drawHook', 'reelIn', 'regroup'], siege: ['bombard'],
       salvo: ['volley', 'regroup'], broadside: ['regroup', 'volley'], engine: ['volley', 'regroup'], pursuit: ['jetClose'],
-      bastion: ['windup', 'fire', 'reload'], guard: ['brace'], duelist: V.stats(opts.enemyVehicle).byId.leg_spring ? ['jump', 'land'] : ['footwork'],
+      bastion: ['windup', 'fire', 'reload'], guard: ['brace'], duelist: ['footwork'],
       cathedral: ['bombard', 'secondPhase', 'rushIn'], queen: ['windup', 'reload', 'secondPhase', 'rushIn'],
     };
     const actions = required[opts.tactic] || [];

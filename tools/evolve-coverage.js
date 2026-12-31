@@ -29,13 +29,13 @@ function budgetShortfall(SA, spec) {
 
 /**
  * 常规侧挂必须完全落在同一主体上。单件贴左上角能容纳任意可行的矩形覆盖，
- * 由车辆规则逐一核对宿主，不猜装甲名单。腿件和骑士件另有挂点，不按此判定。
+ * 由车辆规则逐一核对宿主，不猜装甲名单。
  */
 function incompatibleSpec(SA, spec) {
   const probe = SA.V.create(), missingHosts = [];
   for (const id of spec.requiredModules) {
     const part = SA.MODULES[id];
-    if (part.layer !== 'side' || part.legPart || part.knight) continue;
+    if (part.layer !== 'side') continue;
     const hosts = Object.keys(SA.MODULES).filter(host => {
       if (SA.MODULES[host].retired || SA.V.layerOf(host) !== 'body') return false;
       probe.body[0][0] = SA.newCell(host, SA.minMt(host));

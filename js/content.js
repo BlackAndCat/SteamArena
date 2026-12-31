@@ -12,6 +12,8 @@ for (const key of contentTables) {
   if (!Object.hasOwn(contentConfig, key)) throw new Error('content.json 缺少 ' + key);
   SA[key] = contentConfig[key];
 }
+// 语言覆盖已经按原稿位置完成。在运行副本排除退役奖励，保留现役遭遇和车手顺序。
+SA.SIDE_ENCOUNTERS = SA.SIDE_ENCOUNTERS.filter(x => !SA.isParkedPart(x.reward));
 
 // 本场地、生成场地与开发样机共用相同的像素尺寸。足宽先留一大格平顶，两侧等分，
 // 单侧取能放下的最长整子格，最多五格。小于标准尺寸的自定义丘也不能把两坡交叉。
@@ -47,4 +49,6 @@ function orderCondition([kind, field, limit]) {
   if (kind === 'gte') return stats => stats[field] >= limit ? 1 : 0;
   throw new Error('未知订单条件：' + kind);
 }
-SA.ORDERS = contentConfig.ORDERS.map(order => ({ ...order, req: order.req.map(([label, condition, threshold]) => [label, orderCondition(condition), threshold]) }));
+SA.ORDERS = contentConfig.ORDERS
+  .filter(order => !order.req.some(([, [kind, id]]) => kind === 'byId' && SA.isParkedPart(id)))
+  .map(order => ({ ...order, req: order.req.map(([label, condition, threshold]) => [label, orderCondition(condition), threshold]) }));

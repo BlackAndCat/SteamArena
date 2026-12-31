@@ -119,7 +119,8 @@ SA.ModRuntime = (() => {
   // 这里读取本次发行目标实际拥有的目录。外部包不能要求加载被裁去的配置或原版脚本。
   function catalog() {
     return {
-      modules: SA.MODULES,
+      // 旧官方编号不再列入可选模板，也不能被新包占用。
+      modules: SA.MODULES, isParkedPart: SA.isParkedPart,
       hulls: SA.Config.get('hulls').hulls,
       terrains: SA.TERRAINS,
       fields: SA.Gauntlet.fields,

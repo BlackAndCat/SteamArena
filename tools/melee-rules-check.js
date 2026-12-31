@@ -209,43 +209,6 @@ function mirrored(rt) {
   return B.p.taken - taken;
 }
 
-/** 撞角接触双足腿部子格时，正常伤害必须进入腿区而非髋区。 */
-function bipedZone(rt) {
-  const { SA, api } = rt;
-  const p = car(SA, 'armor');
-  p.body[8][14] = null;
-  p.body[10][14] = SA.newCell('bucket', 6);
-  const e = SA.V.create('双足近战目标');
-  e.body[SA.V.chassisRow('biped')][14] = SA.newCell('biped', 6);
-  e.body[8][4] = SA.newCell('boiler', 6);
-  e.body[7][4] = SA.newCell('helmet', 6);
-  SA.S.d.vehicle = p;
-  const B = SA.Battle.startState({ mode: 'friendly', enemyVehicle: e, terrain: 'flat', boss: true });
-  B.headless = true;
-  const ram = locate(SA, B.p, 'bucket'), leg = locate(SA, B.e, 'biped');
-  const pb = api.modBox(B.p, ram.r, ram.c, ram.cell.id), eb = api.modBox(B.e, leg.r, leg.c, leg.cell.id);
-  const shift = pb.x1 - eb.x0;
-  B.e.x += shift; B.e.pivX += shift;
-  B.keys.right = true;
-  B.p.vx = 200;
-  const hip = B.e.bipedHipHp, before = B.e.bipedLegHp;
-  api.step(1 / 60);
-  assert(B.p.events.ram === 1 && B.e.bipedLegHp < before && B.e.bipedHipHp === hip, '撞击腿区却扣到髋区');
-  const directLeg = before - B.e.bipedLegHp;
-  // 已毁腿仍留在接触前沿：余震应落到存活髋区，不能再写进零耐久腿区。
-  B.e.bipedLegHp = 0; B.e.bipedLegDead = true;
-  leg.cell.hp = B.e.bipedHipHp;
-  leg.cell.bipedZones = { hip: B.e.bipedHipHp, leg: 0, max: SA.V.maxHp(leg.cell) };
-  B.e.speed = 0;
-  B.ramCd = 0;
-  B.e.x += 100; B.e.pivX += 100; B.p.vx = B.e.vx = 0; api.step(1 / 60);
-  B.e.x -= 100; B.e.pivX -= 100; B.p.vx = 200;
-  const hipLeft = B.e.bipedHipHp, boiler = locate(SA, B.e, 'boiler').cell, boilerHp = boiler.hp;
-  api.step(1 / 60);
-  assert(B.e.bipedLegHp === 0 && B.e.bipedHipHp < hipLeft && boiler.hp === boilerHp, '毁腿后的冲击不能写入死腿或穿过空格打到锅炉');
-  return { directLeg, dispersedHip: hipLeft - B.e.bipedHipHp };
-}
-
 /** 蒸汽撞锤按原 punchT 周期敲残骸，独立于车身单次撞击门禁。 */
 function piston(rt) {
   const { SA, api } = rt, B = scene(rt, { dead: true, disabled: true, ram: 'piston' });
@@ -266,31 +229,6 @@ function piston(rt) {
   api.step(1 / 60);
   assert.strictEqual(noSteam.e.taken, still, '撞锤断汽后仍然敲击');
   return { first: first - taken, second: B.e.taken - first, noSteam: true };
-}
-
-/** 撞击件贴住残骸时，双足不能跨过仍有距离的正常碰撞行隔空踢击。 */
-function noRemoteKick(rt) {
-  const { SA, api } = rt;
-  const p = SA.V.create('双足残骸接触检查');
-  p.body[SA.V.chassisRow('biped')][6] = SA.newCell('biped', 6);
-  p.body[8][4] = SA.newCell('boiler', 6);
-  p.body[7][4] = SA.newCell('helmet', 6);
-  p.body[8][14] = SA.newCell('bucket', 6);
-  const e = car(SA, 'armor');
-  SA.S.d.vehicle = p;
-  const B = SA.Battle.startState({ mode: 'friendly', enemyVehicle: e, terrain: 'flat', boss: true });
-  B.headless = true;
-  B.p.balance = '平衡';
-  assert(B.p.chassisId === 'biped' && B.p.speed > 0, '双足隔空踢击夹具没有移动能力');
-  const target = locate(SA, B.e, 'armor', true), ram = locate(SA, B.p, 'bucket');
-  SA.Battle.debug.damage('e', target.r, target.c, 'body', 100000);
-  const pb = api.modBox(B.p, ram.r, ram.c, ram.cell.id), eb = api.modBox(B.e, target.r, target.c, target.cell.id);
-  const shift = pb.x1 - eb.x0;
-  B.e.x += shift; B.e.pivX += shift;
-  B.keys.right = true;
-  api.step(1 / 60);
-  assert(B.contact && B.p.events.ram === 0 && B.p.events.kick === 0, '残骸接触把远处正常行误当双足踢击目标');
-  return B.p.events.kick;
 }
 
 /** 固定入射伤害和部件，只改变交手双方的实时质量；远程和同重基准均不应受影响。 */
@@ -315,7 +253,7 @@ function massResistance(rt) {
 
 function run() {
   const rt = runtime();
-  return { massResistance: massResistance(rt), intact: intact(rt), wreck: wreck(rt), gates: gates(rt), fastImpact: fastImpact(rt), recoilRouting: recoilRouting(rt), mirrored: mirrored(rt), bipedZone: bipedZone(rt), piston: piston(rt), noRemoteKick: noRemoteKick(rt), springImpact: springImpact(rt) };
+  return { massResistance: massResistance(rt), intact: intact(rt), wreck: wreck(rt), gates: gates(rt), fastImpact: fastImpact(rt), recoilRouting: recoilRouting(rt), mirrored: mirrored(rt), piston: piston(rt), springImpact: springImpact(rt) };
 }
 
 module.exports = { run };

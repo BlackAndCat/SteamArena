@@ -1918,7 +1918,7 @@
     }
     function lootBlock(key) {
       const pic = legPic(key), home = lootHome(key), out = [];
-      if (pic) out.push(el('div.mc-loot', null, fitPixels(pic.cv, 150, 110), el('div', null, el('small', { text: '奖励里的唯一腿型' }), el('b', { text: pic.rule.name }), el('small', { text: `${pic.rule.id === 'quad' ? '四足' : '双足'} · ${matName(pic.rule.mt)}` }))));
+      if (pic) out.push(el('div.mc-loot', null, fitPixels(pic.cv, 150, 110), el('div', null, el('small', { text: '奖励里的唯一腿型' }), el('b', { text: pic.rule.name }), el('small', { text: `四足 · ${matName(pic.rule.mt)}` }))));
       if (home) out.push(el('div.mc-note', { text: home }));
       return out;
     }

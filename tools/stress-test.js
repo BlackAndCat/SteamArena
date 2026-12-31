@@ -37,21 +37,13 @@ function randomizeUpgrades(SA, vehicle, rng) {
 }
 
 function chassisFixtures(SA) {
-  // 双足专项使用离线合法车，隔离关卡必带奖励的影响，并确保实战确实覆盖双足。
-  const biped = SA.V.fromAscii('真双足夹具', [
-    '........', '........', '........', '..KOL...', '...B....', '........',
-  ]);
-  const bipedStats = SA.V.stats(biped);
-  if (!bipedStats.canDeploy || bipedStats.byId.biped !== 1 || !bipedStats.byId.cannon_s || bipedStats.issues.length)
-    throw new Error(`真双足夹具非法：${JSON.stringify({ issues: bipedStats.issues, problems: bipedStats.problems })}`);
-
   // 两件四足使用 Q.Q：每件 4×2 子格，首尾相连且没有空子格；其余模块放在上方。
   const quad = SA.V.fromAscii('四足蜈蚣夹具', [
     '........', '........', '..C.....', '..K.....', '..OW....', 'Q.Q.....',
   ]);
   const stats = SA.V.stats(quad);
   if (!stats.canDeploy || stats.byId.quad !== 2 || stats.issues.length) throw new Error(`四足相连夹具非法：${JSON.stringify(stats.issues)}`);
-  return { biped, quad };
+  return { quad };
 }
 
 function writeReport(report) {
@@ -91,11 +83,11 @@ function main() {
   };
   const actualModules = new Set(), actualTerrains = new Set(), actualStyles = new Set(), actualMaterials = new Set(), actualUpgrades = new Set(), actualChassis = new Set();
 
-  // 先用专门夹具验证真双足和四足多件相连都能进入无画面对打。
+  // 先用专门夹具验证四足多件相连都能进入无画面对打。
   try {
     const fixtures = chassisFixtures(SA);
     for (const [name, vehicle] of Object.entries(fixtures)) {
-      const opponent = fixtures[name === 'biped' ? 'quad' : 'biped'];
+      const opponent = SA.V.clone(vehicle);
       const result = SA.Battle.simulate({ p: vehicle, e: opponent, terrain: 'flat', pStyle: 'wander', eStyle: 'rush', seed: seed + 70000 + name.length });
       assertFinite(result, `夹具 ${name}`);
       report.coverage.fixtures[name] = { winner: result.winner, seconds: result.t, issues: SA.V.stats(vehicle).issues };

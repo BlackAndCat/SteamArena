@@ -198,33 +198,6 @@ SA.MODULE_EDITOR_SCHEMA = {
       "type": "number",
       "min": 0
     },
-    "balance.steady": {
-      "label": "平衡稳定",
-      "group": "动力与行驶",
-      "type": "number",
-      "min": 0
-    },
-    "balance.limit": {
-      "label": "平衡上限",
-      "group": "动力与行驶",
-      "type": "number",
-      "min": 0
-    },
-    "balance.topHeavy": {
-      "label": "头重惩罚",
-      "group": "动力与行驶",
-      "type": "number",
-      "min": 0
-    },
-    "balance.toleranceByMt": {
-      "label": "各材料平衡容差",
-      "group": "动力与行驶",
-      "type": "array",
-      "itemType": "number",
-      "maxItems": 6,
-      "minItems": 6,
-      "itemMin": 0
-    },
     "armor": {
       "label": "护甲",
       "group": "生存与辅助",
@@ -328,11 +301,6 @@ SA.MODULE_EDITOR_SCHEMA = {
     },
     "whole": {
       "label": "整件底盘",
-      "group": "生存与辅助",
-      "type": "boolean"
-    },
-    "legPair": {
-      "label": "双足腿对",
       "group": "生存与辅助",
       "type": "boolean"
     },
@@ -548,25 +516,6 @@ SA.MODULE_EDITOR_SCHEMA = {
       "label": "开火反冲",
       "group": "武器与撞击",
       "type": "number",
-      "min": 0,
-      "objectAlternative": true
-    },
-    "kick.ram": {
-      "label": "踢击撞伤",
-      "group": "武器与撞击",
-      "type": "number",
-      "min": 0
-    },
-    "kick.knock": {
-      "label": "踢击击退",
-      "group": "武器与撞击",
-      "type": "number",
-      "min": 0
-    },
-    "kick.cooldown": {
-      "label": "踢击冷却",
-      "group": "武器与撞击",
-      "type": "number",
       "min": 0
     },
     "mount": {
@@ -577,7 +526,7 @@ SA.MODULE_EDITOR_SCHEMA = {
       "maxItems": 5,
       "minItems": 0,
       "itemMaxLength": 100,
-      "itemEnum": ["track", "quad", "biped", "armor", "armor_heavy"]
+      "itemEnum": ["track", "quad", "armor", "armor_heavy"]
     }
   }
 };
@@ -596,7 +545,7 @@ SA.validateModuleOverrides = (id, overrides) => {
       const rule = fields[current];
       const hasChildren = Object.keys(fields).some(name => name.startsWith(current + '.'));
       if (item && typeof item === 'object' && !Array.isArray(item) && hasChildren) {
-        if (!Object.keys(item).length || (current === 'kick' && id !== 'biped')) {
+        if (!Object.keys(item).length) {
           errors.push(current + ' 结构不合法');
           continue;
         }
@@ -604,7 +553,6 @@ SA.validateModuleOverrides = (id, overrides) => {
         continue;
       }
       if (!rule) { errors.push('不可编辑的属性：' + current); continue; }
-      if (current === 'kick' && id === 'biped') { errors.push('双足踢击必须填写对象属性'); continue; }
       if (rule.type === 'number') {
         if (typeof item !== 'number' || !Number.isFinite(item) || item < rule.min || (rule.max !== undefined && item > rule.max) || (rule.integer && !Number.isInteger(item))) errors.push(current + ' 必须是有效范围内的数字');
       } else if (rule.type === 'string') {

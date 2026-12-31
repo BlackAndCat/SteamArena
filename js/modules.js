@@ -1,7 +1,4 @@
 // 模块数值、外观和材料的唯一内容源是 config/modules.json；本文件只保留运行规则。
-// legPart / legSlot：真双足腿件种类与挂位；knight：骑士主属性类别。
-// cell.refit：独立骑士／腿部承重改造等级（0～UP_MAX），与耐久改装 lv 分开；改造不增加重量。
-// BIPED_CLASSES：轻重腿速度、承重、闪避、跳高与下蹲倍率，均为机制数据。
 // 抛射武器的 spread / spreadMin 分别是散布角度上、下限（度）；测距仪会同比缩放两端。
 // tetherStrength：鱼叉可承受的向外拉扯富余动力（kW），随材料倍率提高；不以车重直接计算断裂。
 // WATER_FLOW：湿冷额定流量倍率，限于 0～3；WATER_HEAT_PER_L：每升热水排出的基准热量（kJ/L）。
@@ -9,9 +6,21 @@
 window.SA = window.SA || {};
 const moduleConfig = SA.Config.get('modules');
 SA.K = moduleConfig.K;
-SA.MODULES = moduleConfig.MODULES;
-SA.MODULE_ORDER = moduleConfig.MODULE_ORDER;
-SA.LEG_VARIANTS = moduleConfig.LEG_VARIANTS;
+// 原稿和按数组位置覆盖的翻译保留在配置层。运行目录、出厂值和挂点只取在役型号。
+// 作者原车在布局解析前仍要识别旧 ID，不能反过来查已经裁掉这些记录的运行目录。
+const retiredIds = new Set(['biped', 'mech_helm', 'leg_spring', 'leg_booster', 'knight_shield',
+  'knight_fist', 'knight_hammer', 'knight_sword', 'knight_cannon', 'knight_gun']);
+function activeModules(table) {
+  const parts = {};
+  for (const [id, m] of Object.entries(table)) {
+    if (retiredIds.has(id)) continue;
+    parts[id] = m.mount ? { ...m, mount: m.mount.filter(key => !retiredIds.has(key)) } : m;
+  }
+  return parts;
+}
+SA.MODULES = activeModules(moduleConfig.MODULES);
+SA.MODULE_ORDER = moduleConfig.MODULE_ORDER.filter(id => !retiredIds.has(id));
+SA.LEG_VARIANTS = moduleConfig.LEG_VARIANTS.filter(v => !retiredIds.has(v.id));
 // 材质、构型和说明只用已加载的正式表。缺表时立即指出文件和字段，不能回退到硬编码旧副本。
 if (!Array.isArray(moduleConfig.TRACK_VARIANTS)) throw new TypeError('modules.json 缺少 TRACK_VARIANTS');
 SA.TRACK_VARIANTS = moduleConfig.TRACK_VARIANTS;
@@ -35,7 +44,7 @@ SA.AI_STYLES = Object.freeze([
 ].map(([id, name, description, tier, training = false]) => Object.freeze({ id, name, description, tier, training })));
 SA.normalizeAiStyle = style => SA.AI_STYLES.some(item => item.id === style) ? style : 'wander';
 // 恢复默认仅供作者明确操作；正常游戏始终读取 MODULES 的当前值。
-SA.MODULE_DEFAULTS = moduleConfig.factory.MODULES;
+SA.MODULE_DEFAULTS = activeModules(moduleConfig.factory.MODULES);
 // 描述模板的数字从同一份 K 配置读取，避免调参后文案与规则脱节。
 function applyStoreReleaseDescriptions(table) {
   for (const id of ['pressure_tank', 'boss_core']) {
@@ -75,7 +84,7 @@ applyDescTemplates(SA.MODULE_DEFAULTS);
 SA.repairRate = (id) => (SA.MODULES[id].repairRate || 0.05) * 0.7;
 
 
-// 已退役件不再能装车或流通。封存实验件仍存在于官方目录，只在正式玩法入口另行过滤。
+// 退役编号未进入运行目录。其他由配置封存的模块也不能装车和流通。
 SA.isActivePart = id => typeof id === 'string' && Object.hasOwn(SA.MODULES, id) && !SA.MODULES[id].retired;
 
 // 战斗灭火与车间邻接共用实物分类，不从供汽值推断炉体。
@@ -182,10 +191,10 @@ SA.armorTraitInfo = (cell) => {
 };
 SA.isBipedOnly = (cell) => !!(SA.MODULES[cell?.id]?.knight || cell?.id === 'mech_helm'
   || (SA.refitKind(cell?.id) === 'knight' && SA.refitLevel(cell) > 0));
-// 工作台与实验室保留双足原稿。普通锅炉、水箱和冷却件只封存做过骑士改造的实例。
+// 旧实例的专项改造不能恢复成无改造的普通件。
 SA.isParkedPart = (part) => {
   const cell = typeof part === 'string' ? { id: part } : part;
-  return cell?.id === 'biped' || !!SA.MODULES[cell?.id]?.legPart || SA.isBipedOnly(cell);
+  return retiredIds.has(cell?.id) || SA.isBipedOnly(cell);
 };
 SA.refitSpeed = (cell) => cell?.id === 'biped' ? 1 - SA.refitLevel(cell) * 0.05 : 1;
 // 同一说明用于改装按钮和确认框，百分比为相对未改造实例的累计加成。

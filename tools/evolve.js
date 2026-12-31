@@ -187,11 +187,6 @@ function moduleIds(SA, spec, predicate) {
   return spec.availableMods.filter(id => SA.MODULES[id] && (!predicate || predicate(SA.MODULES[id], id)));
 }
 
-// 专属件与腿挂件共用正式装配限制；生成器不能为骑士奖励回退成履带车。
-function requiresBiped(SA, id) {
-  return !!(SA.MODULES[id]?.legPart || (id && SA.isBipedOnly({ id })));
-}
-
 function cellValue(SA, id, mt) {
   return SA.cellValue({ id, mt });
 }
@@ -208,16 +203,6 @@ function regionBounds(SA, v) {
 // 只用 SA.V.canPut 的 fit=true 分支，避免生成器绕过连通、侧挂和撞击件规则。
 function tryPlace(SA, v, id, mt, rng, tries = 120, layer = null) {
   const f = SA.fp(id), bounds = regionBounds(SA, v), moduleLayer = SA.MODULES[id]?.layer, placementLayer = layer || (moduleLayer === 'ram' ? 'ram' : SA.V.layerOf(id)), storageLayer = SA.V.layerOf(id);
-  // 腿件挂位在胯和小腿，不能沿用「底盘上方」的普通侧挂搜索范围。
-  // 唯一挂点、同类数量和真双足限制仍由正式装配规则判断。
-  if (SA.MODULES[id]?.legPart) {
-    for (let r = SA.K.ROWS - f.h; r >= bounds.r0; r--)
-      for (let c = bounds.c0; c <= bounds.c1 - f.w + 1; c++) {
-        const check = SA.V.canPut(v, id, r, c);
-        if (check.ok && check.fit) { v.side[r][c] = SA.newCell(id, mt); return true; }
-      }
-    return false;
-  }
   // 撞击件必须放在主体最前端；随机撒在车身中会通过 canPut，但会在出战检查时悬空。
   if (!layer && moduleLayer === 'ram') {
     for (let r = bounds.bottom; r >= bounds.r0; r--)
@@ -315,7 +300,7 @@ function placeSideWithHost(SA, v, spec, id) {
   const mt = materialFor(SA, id, spec), sideSize = SA.fp(id), bounds = regionBounds(SA, v);
   if (mt == null || !spec.availableMods.includes(id)) return false;
   const putSide = () => {
-    const bottom = SA.MODULES[id].legPart ? SA.K.ROWS : bounds.bottom;
+    const bottom = bounds.bottom;
     for (let r = bottom - sideSize.h; r >= bounds.r0; r--)
       for (let c = bounds.c0; c <= bounds.c1 - sideSize.w + 1; c++) {
         const check = SA.V.canPut(v, id, r, c);
@@ -327,8 +312,6 @@ function placeSideWithHost(SA, v, spec, id) {
     return false;
   };
   if (putSide()) return true;
-  // 腿件依附真双足，骑士手臂依附连通车体；补一块装甲不能替代这些挂接条件。
-  if (SA.MODULES[id].legPart || SA.MODULES[id].knight) return false;
   const hosts = moduleIds(SA, spec, (m, hostId) => ['plate', 'armor', 'armor_heavy'].includes(hostId) &&
     SA.fp(hostId).w >= sideSize.w && SA.fp(hostId).h >= sideSize.h)
     .filter(hostId => materialFor(SA, hostId, spec) != null)
@@ -355,13 +338,8 @@ function minimalVehicle(SA, spec, forcedModule = null) {
   if (required.length > 1) return requiredVehicle(SA, spec, new RNG(1009 + spec.chapter * 101 + spec.stage));
   if (!forcedModule) forcedModule = required[0] || null;
   if (forcedModule && !spec.availableMods.includes(forcedModule)) return null;
-  const needsBiped = requiresBiped(SA, forcedModule) || required.some(id => requiresBiped(SA, id));
-  if (needsBiped && !spec.availableMods.includes('biped')) return null;
   if (forcedModule && required.length === 1 && forcedModule !== required[0] && SA.MODULES[forcedModule]?.layer === 'side') {
-    // 先做普通奖励基车时仍保留额外骑士件要求的底盘，随后再挂侧件。
-    const baseSpec = needsBiped ? { ...spec, availableMods: spec.availableMods.filter(id =>
-      SA.MODULES[id]?.layer !== 'chassis' || id === 'biped') } : spec;
-    const requiredBase = minimalVehicle(SA, baseSpec);
+    const requiredBase = minimalVehicle(SA, spec);
     return requiredBase && placeSideWithHost(SA, requiredBase, spec, forcedModule) ? requiredBase : null;
   }
   const v = SA.V.create(`保底候选·${spec.chapter + 1}-${spec.stage + 1}`);
@@ -383,8 +361,8 @@ function minimalVehicle(SA, spec, forcedModule = null) {
       }
     return false;
   };
-  // 覆盖检查或奖励车明确指定底盘时，保底构筑也必须真正使用它；否则整件四足/双足永远只会回退成履带。
-  const chassis = needsBiped ? 'biped' : forcedModule && SA.MODULES[forcedModule]?.layer === 'chassis' ? forcedModule :
+  // 覆盖检查或奖励车明确指定底盘时，保底构筑也必须真正使用它；否则整件四足永远只会回退成履带。
+  const chassis = forcedModule && SA.MODULES[forcedModule]?.layer === 'chassis' ? forcedModule :
     (spec.availableMods.includes('track') ? 'track' : (moduleIds(SA, spec, m => m.layer === 'chassis')[0] || 'track'));
   putFirst(chassis);
   // 巨炮和奖励撞击件需要先贴到底盘，再围绕它补齐驾驶舱和锅炉，
@@ -423,10 +401,7 @@ function randomVehicle(SA, spec, rng, forcedModule = null) {
   v.lim = { ...spec.grid };
   const chassisIds = moduleIds(SA, spec, m => m.layer === 'chassis');
   const style = rng.pick(SA.Battle.aiStyles.filter(item => !item.training).map(item => item.id));
-  const needsBiped = requiresBiped(SA, forcedModule) ||
-    (spec.requiredModules || (spec.rewardModule ? [spec.rewardModule] : [])).some(id => requiresBiped(SA, id));
-  if (needsBiped && !chassisIds.includes('biped')) return null;
-  const forcedChassis = needsBiped ? 'biped' : forcedModule && SA.MODULES[forcedModule]?.layer === 'chassis' ? forcedModule : null;
+  const forcedChassis = forcedModule && SA.MODULES[forcedModule]?.layer === 'chassis' ? forcedModule : null;
   const chassis = forcedChassis || rng.pick(chassisIds) || 'track';
   // 窄预算先留足必需件的钱；额外履带也按整车价值支付，不能固定放两段。
   const minimum = minimalVehicle(SA, spec, forcedModule || chassis);
@@ -467,12 +442,6 @@ function randomVehicle(SA, spec, rng, forcedModule = null) {
     tryPlace(SA, v, id, materialFor(SA, id, spec), rng);
   }
   if (spec.availableMods.includes('side_cannon') && rng.chance(0.3)) tryPlace(SA, v, 'side_cannon', materialFor(SA, 'side_cannon', spec), rng, 120, 'side');
-  // 有双足且本次模块池已开放腿件时，才抽样安装；旧关卡不额外消耗随机数。
-  if (chassis === 'biped') for (const id of moduleIds(SA, spec, m => m.legPart)) {
-    const mt = materialFor(SA, id, spec);
-    if (mt != null && !counts(SA, v)[id] && rng.chance(0.5) &&
-      SA.V.stats(v, { deferHeat: true }).value + cellValue(SA, id, mt) <= spec.budget) tryPlace(SA, v, id, mt, rng);
-  }
   if (style === 'rush') {
     const ramIds = moduleIds(SA, spec, m => m.layer === 'ram');
     const ram = rng.pick(ramIds);
@@ -485,12 +454,6 @@ function randomVehicle(SA, spec, rng, forcedModule = null) {
 // 多件奖励的构筑按不同首件重复尝试；底盘、驾驶舱等核心奖励可直接替代旧核心件。
 function requiredVehicle(SA, spec, rng) {
   const required = spec.requiredModules || (spec.rewardModule ? [spec.rewardModule] : []);
-  // 多奖励逐件构筑时，先按完整清单定底盘；不能因当前首件是通用件而丢失双足要求。
-  if (required.some(id => requiresBiped(SA, id))) {
-    if (!spec.availableMods.includes('biped')) return null;
-    spec = { ...spec, availableMods: spec.availableMods.filter(id =>
-      SA.MODULES[id]?.layer !== 'chassis' || id === 'biped') };
-  }
   for (let attempt = 0; attempt < 128; attempt++) {
     const first = required.length ? required[attempt % required.length] : null;
     const partial = first ? { ...spec, requiredModules: [first] } : spec;
@@ -717,7 +680,6 @@ function cellsOf(SA, v) {
   // 改造等级属于完整候选身份；必须同时进入记录和对局缓存键。
   SA.V.each(v, (cell, r, c, layer) => {
     const item = [layer === 'side' ? 1 : 0, r, c, cell.id, cell.mt || 1, cell.lv || 0];
-    if (cell.refit) item.push({ refit: cell.refit });
     out.push(item);
   });
   return out;
