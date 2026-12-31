@@ -103,7 +103,7 @@ function run() {
   }
 
   // 普通奖励可按不同场次重复给；同一唯一身份只给一个实例，包含晋级套件与原可选节点的交叉。
-  function verifyGifts(items, before, claims) {
+  function verifyGifts(items, before, claims, goalPart) {
     const increments = {};
     for (const gift of items) {
       assert(gift.mt <= SA.Camp.maxMat(), '提前发放未解锁材料：' + gift.id);
@@ -120,6 +120,8 @@ function run() {
         if (rule.look) assert.equal(cells[0].look, rule.look);
       }
     }
+    // 目标件可与首胜赠品同款。按出战前的签位加总，不让随机目标充当全通关的保底解锁。
+    if (goalPart) increments[goalPart.id] = (increments[goalPart.id] || 0) + goalPart.count;
     for (const [id, count] of Object.entries(increments)) assert.equal(SA.S.invCount(id), before[id] + count, '赠品增量：' + id);
   }
 
@@ -142,9 +144,15 @@ function run() {
       assert.equal(location(), beforeLocation, '失败或平局推进冠军');
       entry.start();
     }
-    const win = result(true);
-    SA.S.settleBattle(win);
-    verifyGifts(stage ? stage.rewardItems : side.rewardItems, before, claims);
+    // 此合成胜局无部件损失，也没有用时和伤害等数据，只可能完成无损目标。
+    const target = entry.goals?.find(g => !g.claimed && g.goal === 'noLoss');
+    const win = result(true), settled = SA.S.settleBattle(win);
+    if (opts.honor) assert.deepEqual(Array.from(settled.earned, g => g.goal), target ? ['noLoss'] : []);
+    if (stage?.challenge.number === 4) {
+      assert.equal(target?.rewardPart?.id, 'tank_tall');
+      assert.deepEqual(Array.from(settled.received.filter(p => p.id === 'tank_tall'), p => [p.mt, p.count]), [[1, 1], [1, 1]]);
+    }
+    verifyGifts(stage ? stage.rewardItems : side.rewardItems, before, claims, target?.rewardPart);
     const rewarded = stock(), paid = SA.S.d.money;
     SA.S.settleBattle(win);
     assert.equal(stock(), rewarded, '重复回调多发物品');
@@ -289,7 +297,12 @@ function run() {
   }
 
   for (const [index, number] of crown.entries()) {
-    if (number === 6) { clearQualifiers(); clearOptional(); }
+    if (number === 6) {
+      clearQualifiers();
+      // 第四场固定送高罐，另抽到同材质高罐。首胜两份，重打和读档都不能再发。
+      (SA.S.d.honorGoalRolls ||= {})[stageKey(byNumber.get(4))] = 0.035;
+      clearOptional();
+    }
     const st = byNumber.get(number), entry = SA.S.arenaEntries('camp').find(e => e.next);
     assert(entry && !entry.replay && entry.name && entry.blurb);
     assert.equal(entry.key, stageKey(st));
