@@ -540,7 +540,7 @@ SA.TerrainWorks = (() => {
     }
     // 车头高低件各自探到相应的岩面。高位炮座可以越过缺角，缩在别的模块后方的撞角不能隔空破岩。
     function rockContact(s, p, dx) {
-      let gap = Infinity, ram = Infinity;
+      let gap = Infinity, ram = Infinity, y = Infinity;
       SA.V.each(s.v, (cell, row, col) => {
         if (!SA.V.alive(cell)) return;
         const b = modBox(s, row, col, cell);
@@ -551,12 +551,15 @@ SA.TerrainWorks = (() => {
           const f = p.faces[dx > 0 ? i : p.faces.length - i - 1];
           if (b.y1 <= p.y0 + f.top) continue;
           const d = Math.max(0, (dx > 0 ? f.x0 - b.x1 : b.x0 - f.x1) - reach);
-          gap = Math.min(gap, d);
+          // 只有同一迎面上实际重叠的高度能托住前倾车身。较远的高炮塔不提供力臂。
+          const top = Math.max(b.y0, p.y0 + f.top);
+          if (d < gap) { gap = d; y = top; }
+          else if (d === gap) y = Math.min(y, top);
           if (s.rams && SA.modForVehicle(cell, s.v).ram) ram = Math.min(ram, d);
           break;
         }
       });
-      return { gap, ram: ram <= gap + 1 && Number.isFinite(ram) };
+      return { gap, y, ram: ram <= gap + 1 && Number.isFinite(ram) };
     }
     // 只在跨入一侧边缘时拦车。刚落在车身之上的碎石允许退出，不能生成永久困住车辆的夹缝。
     function move(s, target, dt) {
@@ -572,6 +575,16 @@ SA.TerrainWorks = (() => {
         dx *= 1 - s.kneel * 0.46;
       }
       if (ter.vault && dx) dx = roofLimit(s, dx);
+      // 停油时仅复核上一处接触，不重复撞击。驶离、岩体破碎或接触件消失立即撤去侧撑。
+      const stop = s.rockBrace;
+      if (stop) {
+        if (dx || stop.p.dead || !stop.p.hp || !quad) s.rockBrace = null;
+        else {
+          const touch = rockContact(s, stop.p, stop.dir);
+          if (touch.gap > 0.01) s.rockBrace = null;
+          else stop.y = touch.y;
+        }
+      }
       for (const z of zones) {
         if (!meets(l, r, z) || quad) continue;
         if (z.kind === 'wire' || z.kind === 'scrap' || z.kind === 'hedgehog') {
@@ -595,11 +608,14 @@ SA.TerrainWorks = (() => {
       for (const p of solids) {
         if (p.dead || p.loose || (p.role !== 'gate' && !p.footing && (!p.tier || p.role))) continue;
         let edge = dx > 0 ? p.x0 - r : l - p.x1, ram = false;
-        if (p.strikeOnly && !s.tippedSpan) {
+        let rockY;
+        if (p.strikeOnly && (!s.tippedSpan || quad)) {
           // 只限制朝岩体行驶的位移。即便炮座已经探入原外框，反向倒车也能立刻退出。
-          if ((mid(p) - s.pivX) * dx <= 0 || edge > Math.abs(dx) + SA.K.CELL + Math.abs(s.kw) * SA.K.ROWS * SA.K.CELL) continue;
+          // 倾转时旋转中心会切到脚掌，行驶方向仍相对车架中心判断，不能因支点换边穿岩。
+          const center = s.tippedSpan ? s.support?.center ?? (l + r) / 2 : s.pivX;
+          if ((mid(p) - center) * dx <= 0 || edge > Math.abs(dx) + SA.K.CELL + Math.abs(s.kw) * SA.K.ROWS * SA.K.CELL) continue;
           const contact = rockContact(s, p, dx);
-          edge = contact.gap; ram = contact.ram;
+          edge = contact.gap; ram = contact.ram; rockY = contact.y;
         }
         // 海底闸梁悬起时只拦实际抵梁的高件。闭闸还要封住平放车宽，取两者中更早的接触。
         if (p.role === 'gate' && flood) {
@@ -644,6 +660,7 @@ SA.TerrainWorks = (() => {
             if (!p.hp) { dx *= 0.58; s.vx *= 0.58; continue; }
             s.rockRunUp = p;
           }
+          if (quad) s.rockBrace = { p, y: rockY, dir: Math.sign(dx) };
         } else if (p.role !== 'gate') {
           // 撞击取进入瞬间的速度，后续只计持续顶推。同一帧不能对一列石柱重复结算整车动能。
           const first = !(p.touch > now);

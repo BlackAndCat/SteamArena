@@ -48,7 +48,7 @@ function lab() {
 // 第一轮固定机枪、炮和高抛火炮的位置。机枪前移半车身后先验远弹消散，再把目标移入正式射程。
 function ridge({ SA, debug, g, rig, start, part }) {
   const shooter = rig(false);
-  // 顶枪是靶车唯一的武器。用三级材料承受一次高抛直击，避免首发打落顶枪后举旗中断整轮。
+  // 顶枪是靶车唯一的武器，保留原来的三级材料，允许高抛直击与爆风打落它。
   const target = SA.V.fromCells('', [[8, 6, 'boiler'], [8, 8, 'cockpit'], [7, 9, 'mg_s'],
     [10, 6, 'track'], [10, 8, 'track']].map(p => [0, ...p, p[2] === 'mg_s' ? 3 : 2]));
   for (const v of [shooter, target, rig(true)]) assert(SA.V.stats(v).canDeploy, SA.V.stats(v).problems.join('、'));
@@ -114,7 +114,12 @@ function ridge({ SA, debug, g, rig, start, part }) {
       const w = b[side].weapons[gun];
       const duration = weapon === 'mortar'
         ? 1 + (count - 1) * w.m.reload + 90 / w.m.slew + 2 * w.m.v / (SA.K.GRAVITY * w.m.g) : 4;
+      // 若唯一顶枪被打落，实战会等玩家处理投降。按原入口拒降后走完同一段观测时间。
       debug.step(duration);
+      if (b.surrender === 'asked') {
+        assert(SA.Battle.refuseSurrender());
+        debug.step(duration - b.t);
+      }
       assert(b[side].events.fire === count && hits.length, '未发射完整轮次或没有弹着');
       if (low) {
         assert(hits.every(h => !h.car));

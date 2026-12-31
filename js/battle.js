@@ -370,6 +370,9 @@ SA.Battle = (() => {
     const heatCapacity = SA.Phys.heatCapacity(kg), heatMax = SA.Phys.heatMax(kg);
     // 被毁模块带走其自身热容对应的能量；幸存回路保持原温升，不因质量突降凭空跳温。
     if (s.heatCapacity && heatCapacity < s.heatCapacity) s.heat *= heatCapacity / s.heatCapacity;
+    // 战损会让车体外框缩短。中心随外框变化的部分不是步行位移，不能让幸存脚凭空倒迈半步。
+    if (s.runningGear?.feet.length && s.runningGear.lastX != null)
+      s.runningGear.lastX += s.facing * (minCol + frontCol - s.minCol - s.frontCol) * HALF;
     Object.assign(s, { supply, demand, driveKw, equip, dryKg: kg, heatRate, heatMul, heatCapacity, heatMax, cool, dryCool, waterSave, storeMax, waterMax, minCol, frontCol, rams, mass, thrown, prism,
       evade: Math.min(0.65, (ch ? ev / ch : 0) + (bb.evadeAdd || 0)), acc: ch ? acc / ch : 0, speed: thrown ? 0 : ch ? (sp / ch) * speedUp : 0, cockpits: cock, crewSize: cop });   // 每个自动武器组占用一名驾驶员
     if (s.chassisId === 'biped') {
@@ -386,8 +389,14 @@ SA.Battle = (() => {
     // 底盘或撞击件损毁时同步更新接地轮廓，幸存脚保留原锁点。其余部件只需重算重心。
     if (B.ter?.points) {
       if (s.runningGear && (s.chCount !== ch || s.ramCount !== rams)) {
+        const legs = s.runningGear.feet.length;
         s.runningGear = SA.Terrain.chassis(s, SA.V.chassisRowOf(s.v), s.runningGear);
         if (s.tipAxis) s.tipAxis.brace = null;
+        // 命中当步就移除已断的脚。零时长只重算支点和载荷，不重走摆腿、牵引或重力。
+        if (legs && legs !== s.runningGear.feet.length) {
+          if (s.runningGear.feet.length) settle(s, 0);
+          else s.support = s.rockBrace = null;
+        }
       }
       s.chCount = ch; s.ramCount = rams;
     }
@@ -991,16 +1000,25 @@ SA.Battle = (() => {
     if (d.dir === dir && canDrive(d) && !d.dead) factor *= 0.35;
     return factor;
   }
+  // 坡面支反力的水平分量压住硬岩。岩壁只能在实际接触高度抵消朝向它的力矩。
+  // 这里将反力矩除以重力，得到可抵消的水平力臂。平地、反向和失载均无此支撑。
+  function rockArm(s, sign) {
+    const stop = s.rockBrace, h = s.support;
+    if (!stop || stop.p.dead || !stop.p.hp || !h || h.air || stop.dir !== sign || sign * s.kw <= 0) return 0;
+    return Math.max(0, groundAt(h.edge) - stop.y) * Math.abs(s.kw);
+  }
   // 重心越出实承区时，重力绕最后一只脚或负重轮产生角加速度。短暂换脚可由悬挂吃掉；
   // 一端抬升超过上收行程后交给原倾覆、失驱和判负流程，正反两端均绕真实支点旋转。
   function loseSupport(s, dt) {
     const h = s.support;
     if (!h?.offset || s.tip || s.tipV || s.dead) { s.lean = null; return; }
-    const sign = Math.sign(h.offset) * (facesRight(s) ? -1 : 1);
+    const dir = Math.sign(h.offset), excess = Math.abs(h.offset) - rockArm(s, dir);
+    if (excess <= 0) { s.lean = null; return; }
+    const sign = dir * (facesRight(s) ? -1 : 1);
     if (s.lean?.sign !== sign) s.lean = { sign, angle: 0, speed: 0 };
     const m = moments(s), arm = m.arm + s.frame.rear - h.pivot;
     const inertia = Math.max(C * C, m.inertia - m.arm ** 2 + arm ** 2);
-    s.lean.speed += dt * SA.Phys.GRAVITY / SA.Phys.PX_M * Math.abs(h.offset) / inertia;
+    s.lean.speed += dt * SA.Phys.GRAVITY / SA.Phys.PX_M * excess / inertia;
     s.lean.angle += dt * s.lean.speed;
     // 前伸滑靴可能在整车抬起一个行程以前就碰到地面，不能把这段小角度积攒到同一帧释放。
     if (!(sign < 0 && s.frame.soles.length) && (s.frame.nose - s.frame.rear) * s.lean.angle < M[s.chassisId].susp.up) return;
@@ -1049,7 +1067,8 @@ SA.Battle = (() => {
       const gravity = SA.Phys.GRAVITY / SA.Phys.PX_M;
       const angle = s.tip - sign * (facesRight(s) ? 1 : -1) * Math.atan(s.kw || 0);
       // 支点转移到再次着地的低侧。双侧接地时悬挂耗散角速度，重力矩可自然反向。
-      const reach = s.tipAxis?.returnArm || 0;
+      const wall = s.tipAxis?.terrain ? rockArm(s, -sign * s.facing) : 0;
+      const reach = (s.tipAxis?.returnArm || 0) + wall;
       if (reach) {
         // 两侧重新承重时，压缩的悬挂与地面反力共同把车架送回拟合姿态。
         // 只有低侧触地且支撑区已包住质心才施加回正弹力，单边悬挑仍由重力矩决定。
@@ -3694,7 +3713,7 @@ SA.Battle = (() => {
     const shift = ((left - nextLeft) + (right - nextRight)) / 2;
     s.x += shift;
     s.turnShift += shift;
-    s.runningGear = null;
+    s.runningGear = s.rockBrace = null;
     s.lean = null;
     s.support = null;
     s.scoop = null;

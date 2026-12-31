@@ -294,7 +294,7 @@ SA.Terrain = (() => {
 
   // 按实际位移交替移动两组对角脚。下一对脚的可支撑距离由腿长和重心共同限制，
   // 上坡时后腿缩步，车架不能先越过尚未换下的前脚。换向只重算空中腿的目的地。
-  function walk(model, s, ter, world, center, com, dt) {
+  function walk(model, s, ter, world, center, com, dt, endLoaded) {
     // 同帧碰撞分离只重算车架与现有脚掌的接触。保留上一步中心，让下一帧按净位移迈步，
     // 否则持续顶推时每次向后的微量修正都会重选摆脚，承重腿走到尽头仍等不到换脚。
     if (model.walking && dt === 0) return;
@@ -302,7 +302,12 @@ SA.Terrain = (() => {
     model.lastX = center;
     const kw = s.kw || 0, co = 1 / Math.hypot(1, kw), massX = com(kw);
     // 定长腿要为坡口的高差留出弯膝余量，伸缩腿只预留一个模拟步的位移。
-    const reach = (p, cosine = co) => (p.joint ? p.spec.limit * 0.65 : p.spec.limit - 2) * cosine;
+    const reach = (p, cosine = co, slope = kw) => {
+      if (p.joint) return p.spec.limit * 0.65 * cosine;
+      // 多节低侧腿向下伸展时，行程沿车身横轴也有投影。把它从落点预算扣除，避免停步时两脚过伸。
+      const down = endLoaded && (world(p.local) - center) * slope > 0 ? Math.abs(slope) * SA.MODULES.quad.susp.down : 0;
+      return (p.spec.limit - 2 - down) * cosine;
+    };
     // 停车和初次着地时，坡度会使重心偏离两髋中点。短腿若正好收在重心下，优先向本侧多探三像素。
     const plant = (p, rest, mass, slope = kw) => {
       const side = Math.sign(rest - center);
@@ -311,7 +316,7 @@ SA.Terrain = (() => {
       // 把髋位和横向行程一起投到预计坡面上，避免把踩不到的远处折点选作支脚。
       if (!p.joint && goal !== rest) {
         const c = 1 / Math.hypot(1, slope);
-        return landing(p, ter, center + (rest - center) * c / co, goal, mass, reach(p, c), feet.length > 4);
+        return landing(p, ter, center + (rest - center) * c / co, goal, mass, reach(p, c, slope), feet.length > 4);
       }
       return landing(p, ter, rest, goal, mass, reach(p), feet.length > 4);
     };
@@ -348,6 +353,11 @@ SA.Terrain = (() => {
           return lo <= massX && massX <= hi;
         };
         if (!holds(1 - pair) && holds(pair)) pair = 1 - pair;
+      }
+      // 倒出时低侧脚若只剩一只承重，先送另一组去接，不把过伸的空脚当作支撑。
+      if (!model.step && endLoaded && s.support && !s.support.stable && dir * (s.support.com - center) < 0) {
+        const p = feet.find(q => q.load && !q.air);
+        if (p) pair = 1 - p.pair;
       }
       // 刹车末段每帧移动不足半个最短步时，若另一对脚还托不住重心，就先保留四脚站姿。
       // 只延后下一次提脚，已经离地的脚照常走完，锁在地上的脚不随车架前移。
@@ -575,7 +585,7 @@ SA.Terrain = (() => {
 
   // 把定长腿的髋点投到世界中。落点与髋点给出水平距离后，勾股关系直接给出
   // 能够到地面的最低车架纵坐标。左右分别至少留一个可承重点，重叠的脚不增加跨度。
-  function stance(points, origin, facing, center, com, target, susp, s, ter, dt) {
+  function stance(points, origin, facing, center, com, target, susp, s, ter, dt, endLoaded) {
     const T = SA.K.BATTLE, maxTilt = T.SETTLE_TILT_MAX;
     const old = s.kw || 0, response = Math.min(1, dt * T.SETTLE_TILT_RESPONSE);
     // 离开台沿后，远处的地面不能隔空扭动车架。保持离地姿态，首次接地后再拟合。
@@ -601,6 +611,21 @@ SA.Terrain = (() => {
       }
       // 换脚时相邻两级可能同时够不到。限制跟坡后额外补偿的幅度，避免反复点头。
       if (s.support) turn = maxTilt * response;
+    }
+    // 多节伸缩腿在同一斜面上用实际行程调平。平放时都托不住的悬挑仍按原支点倾覆。
+    // 跨坡口只确保低侧脚参与行程求解，载荷和倾覆力矩在姿态落定后仍按实际重心计算。
+    if (target && endLoaded) {
+      let lo = Infinity, hi = -Infinity;
+      for (const p of points) if (!p.air) { lo = Math.min(lo, p.x); hi = Math.max(hi, p.x); }
+      const flat = com(0), mass = com(target);
+      if (lo < flat && flat < hi && (mass > hi || mass < lo)) {
+        const segment = ter.segment(lo);
+        if (segment === ter.segment(hi)) {
+          const tilt = Math.abs(segment.slope) - (susp.up + susp.down) / (hi - lo);
+          target = Math.sign(target) * clamp(tilt, 0, Math.abs(target));
+        }
+        split = mass > hi ? hi : lo;
+      }
     }
     let kw = falling ? old : old + (target - old) * response;
     const lower = Math.max(-maxTilt, kw - turn), upper = Math.min(maxTilt, kw + turn);
@@ -719,13 +744,20 @@ SA.Terrain = (() => {
     const cos = 1 / Math.hypot(1, s.kw || 0), world = x => center + (origin + facing * x - center) * cos;
     const points = quad ? model.feet : model.wheels.slice();
     if (!points.length) return false;
+    // 只有平放重心压在首尾节外半段的多节伸缩腿需要提前留出调平行程。
+    // 取真实支腿的半节长度，定长腿和重心在两组髋部之间的车沿用原落点。
+    let endLoaded = false;
+    if (quad && points.length > 4 && !points[0].joint) {
+      const mass = facing * (com(0) - origin), half = SA.MODULES.quad.w * SA.K.CELL / 2;
+      endLoaded = mass < s.frame.rear + half || mass > s.frame.nose - half;
+    }
     if (quad) {
       // 爆坑从承重脚下挖走地面时，锁住横向落点，按新高度检查伸腿行程。摆动脚仍走原步序。
       if (model.walking && (ter.works?.motion || model.terrainRevision !== ter.damage?.revision)) {
         for (const p of points) if (!p.swing && !p.wait) p.y = ter.at(p.x);
       }
       model.terrainRevision = ter.damage?.revision;
-      walk(model, s, ter, world, center, com, dt);
+      walk(model, s, ter, world, center, com, dt, endLoaded);
     }
     else {
       for (const p of points) {
@@ -738,7 +770,7 @@ SA.Terrain = (() => {
     const old = s.kw || 0;
     let k = quad ? fit(points, old) : trackSlope(points, com(old), susp.up + susp.down, old);
     k = clamp(k * susp.follow + (s.support?.road.pitch || 0), -T.SETTLE_TILT_MAX, T.SETTLE_TILT_MAX);
-    const pose = stance(points, origin, facing, center, com, k, susp, s, ter, dt);
+    const pose = stance(points, origin, facing, center, com, k, susp, s, ter, dt, endLoaded);
     s.kw = pose.kw;
     const nose = s.frame.soles.length ? noseContact(s, ter, points, origin, facing, center) : pose.blade;
     const co = 1 / Math.hypot(1, s.kw), si = s.kw * co;

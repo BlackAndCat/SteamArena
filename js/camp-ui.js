@@ -327,6 +327,27 @@ SA.CampUI = (() => {
       trial: { vehicle, seed: 48, selected: 'mg_s', pace: 1, terrainTest: true } };
   }
 
+  // 隔离的山坡对照。实车八格宽，前端重甲与侧甲叠装，撞石和移石只差同一块硬岩。
+  // 断节样本换为能由余节托住重心的装配，不向战役、进度或蓝图写入任何改装。
+  function chassisTrial(kind) {
+    const opts = terrainTrial('spur', true), broken = kind === 'section';
+    const cells = [[0, 10, 4, 'quad', 1], [0, 10, 8, 'quad', 1]];
+    if (broken) {
+      for (const p of [[8, 4, 'boiler'], [8, 6, 'cockpit'], [7, 5, 'mg_s'], [8, 8, 'water']])
+        cells.push([0, ...p, 1]);
+    } else {
+      for (const p of [[8, 9, 'boiler_s'], [8, 8, 'boiler_s'], [7, 8, 'helmet']]) cells.push([0, ...p, 1]);
+      cells.push([0, 6, 8, 'mg_s', 1, 0, { facing: -1 }]);
+      for (let r = 0; r <= 8; r += 2) cells.push([0, r, 10, 'armor_heavy', 1], [1, r, 10, 'slope_armor', 1]);
+    }
+    opts.trial.vehicle = SA.V.fromCells(SA.RULES.initial.vehicleName, cells);
+    const h = broken ? 1 : 4.9;
+    opts.terrain = { id: 'spur', name: SA.TERRAINS.hills.name, relief: true, frameHull: true, frontGap: 668,
+      profile: [[0, h], [14, h], [34, -h], [48, -h]],
+      solids: kind === 'rock' ? [{ x: 24, w: 1.06, h: 2.18, kind: 'basalt', tier: 1, strikeOnly: true }] : [] };
+    return opts;
+  }
+
   // 突围直达页复用十二场正式签位、编队和危机。只传内建车型，在隔离试驾中结算。
   function convoyTrial(field, quad, steam) {
     const pair = SA.S.Blueprints.previewConvoy(quad, steam);
@@ -414,6 +435,6 @@ SA.CampUI = (() => {
   return {
     salvageDialog, unlockDialog, matChip, openingNeedsLegs,
     openingDuel: () => feelTrial(2, undefined, true),
-    ...(!SA.RELEASE && { devPanel, sandbox, workbenchTrial, feelTrial, terrainTrial, convoyTrial }),
+    ...(!SA.RELEASE && { devPanel, sandbox, workbenchTrial, feelTrial, terrainTrial, chassisTrial, convoyTrial }),
   };
 })();

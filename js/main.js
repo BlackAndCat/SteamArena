@@ -274,7 +274,9 @@ function initializeGame() {
       if (!trial[2] && params.get('convoy') === '1' && SA.Gauntlet.byField(field)) {
         SA.Battle.start(SA.CampUI.convoyTrial(field, quad, params.get('steam')));
       } else if (!trial[2] && (field === 'flat' || SA.Terrain.has(field))) {
-        const options = SA.CampUI.terrainTrial(field, quad, params.get('heavy') === '1');
+        const rig = !SA.RELEASE && quad && field === 'spur' && params.get('chassis');
+        const chassis = ['rock', 'clear', 'section'].includes(rig);
+        const options = chassis ? SA.CampUI.chassisTrial(rig) : SA.CampUI.terrainTrial(field, quad, params.get('heavy') === '1');
         const repair = !SA.RELEASE && !quad && params.get('repair') === '1';
         if (repair) {
           // 单节、单人、手装机枪。开局断链只作用于隔离试驾副本，复用原有场地与敌车。
@@ -284,6 +286,15 @@ function initializeGame() {
           options.openingAim = 10;
         }
         SA.Battle.start(options);
+        if (chassis) {
+          // 只让对手静止。油门与刹车仍用真实输入，断首节通过实战受击刷新幸存脚位。
+          const b = SA.Battle.debug.B;
+          b.replayDriver = () => {};
+          if (rig === 'section') {
+            const c = b.p.v.body[10].findLastIndex(cell => cell?.id === 'quad');
+            SA.Battle.debug.damage('p', 10, c, 'body', 10000);
+          }
+        }
         if (repair) {
           const row = SA.Battle.debug.B.p.v.body[10];
           const c = row.findIndex(cell => cell?.id === 'track');
