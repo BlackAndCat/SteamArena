@@ -5,7 +5,8 @@
   const width = 432, height = 234, floor = 198, unit = SA.K.CELL;
   const params = new URLSearchParams(location.search);
   const ten = params.get('revision') === '3';
-  if (ten) document.querySelector('[data-scene="soldier"]').hidden=true;
+  const single = params.get('revision') === '4';
+  if (ten||single) document.querySelector('[data-scene="soldier"]').hidden=true;
   const tabs = [...document.querySelectorAll('nav [data-scene]:not([hidden])')], rack = document.querySelector('section');
   const play = document.querySelector('#play'), slow = document.querySelector('#slow'), cursor = document.querySelector('input');
   const pauseIcon = play.firstChild.firstChild.getAttribute('d');
@@ -106,13 +107,14 @@
     }
     draw(time);
   }
-  const contexts = Array.from({length:ten?11:3},(_,i)=>{
+  if(single) rack.classList.add('solo');
+  const contexts = Array.from({length:single?1:ten?11:3},(_,i)=>{
     const cv=canvas();
     if(!ten||i) {
       const b=document.createElement('button');
       b.dataset.take=i;
       b.append(cv);rack.append(b);
-      b.onclick=()=>show(focus===i?null:i);
+      b.onclick=single?()=>pause(running):()=>show(focus===i?null:i);
     }
     const g=cv.getContext('2d');g.imageSmoothingEnabled=false;
     return g;
@@ -179,8 +181,16 @@
         return;
       }
       if(i===0) {
-        if(fire) base.flame(g,jet,max(0,(t-1.32)/.22*(x-ox)),min(1,t/.22)*(x-ox),t);
-        else base.paint(g,t);
+        if(fire) {
+          const near=max(0,(t-1.32)/.22*(x-ox)), far=min(1,t/.22)*(x-ox);
+          SA.FireView.jet(g,jet,near,far,t);
+          // 固定靶的甲面在 0.22 秒接火，最后一发在 1.54 秒抵达。
+          if(t>=.22&&t<2.16) {
+            g.save();g.beginPath();g.rect(0,0,width,floor);g.clip();
+            SA.FireView.coat(g,x,y,1,t-.22,min(.62,2.16-t));
+            g.restore();
+          }
+        } else base.paint(g,t);
       } else if(fire) fireArt.flame(g,i,t,ox,y,x,floor-96,floor);
       else if(soldier) SA.ImpactSamples.fragments(g,kind,i,t,x,y,floor);
       else fireArt.blast(g,spider,i,t,x,y,floor);
@@ -193,12 +203,59 @@
   }
   // 播放速度只影响取样时间，切换场景和回放都从同一帧开始。
   function seek(t) { time=t; draw(t); }
+  // 单幅复听只由手势启动一次，画面跟随声卡时钟。中途拖帧、换场或退到后台立即停声。
+  // 固定靶的喷射短于两段素材的第一段循环，按 js/audio.js 的原帧号交叉接回收阀尾音。
+  const listen=document.querySelector('#listen');
+  let audio, samples, audition;
+  function stopSound() {
+    if(!audition) return;
+    for(const v of audition.voices) v.stop();
+    audition=null;listen.setAttribute('aria-pressed',false);
+  }
+  listen.onclick=async()=>{
+    if(audition) { stopSound(); return; }
+    const run=audition={voices:[]};
+    listen.setAttribute('aria-pressed',true);
+    try {
+      audio??=new AudioContext();
+      await audio.resume();
+      samples??=Promise.all(['jet-fire','jet-fire-hit'].map(async name=>{
+        const r=await fetch('../audio/'+name+'-0.wav');
+        return audio.decodeAudioData(await r.arrayBuffer());
+      }));
+      const clips=await samples;
+      if(audition!==run) return;
+      slow.setAttribute('aria-pressed',false);rate=1;pause(false);seek(0);
+      run.start=audio.currentTime;
+      clips.forEach((buffer,i)=>{
+        const start=run.start+(i ? .48 : .26), end=start+1.32;
+        for(const tail of [false,true]) {
+          const src=audio.createBufferSource(), out=audio.createGain();
+          src.buffer=buffer;src.connect(out).connect(audio.destination);
+          out.gain.value=tail?0:.45;
+          out.gain.setValueAtTime(out.gain.value,end-.016);
+          out.gain.linearRampToValueAtTime(tail ? .45 : 0,end);
+          src.start(tail?end-.016:start,tail?(i?63179:64000)/32000:0);
+          if(!tail) src.stop(end);
+          run.voices.push(src);
+        }
+      });
+    } catch(err) {
+      samples=null;
+      if(audition===run) stopSound();
+      console.error(err);
+    }
+  };
+  document.addEventListener('visibilitychange',()=>{if(document.hidden) stopSound();});
   function pause(value) {
+    if(value) stopSound();
     running=!value;
     play.firstChild.firstChild.setAttribute('d',running?pauseIcon:'M5 3L21 12L5 21Z');
   }
   function select(name) {
+    stopSound();
     mode=name;prior=-1;
+    listen.hidden=!single||mode!=='flame';
     tabs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===mode));
     if(ten) {
       // 直链和换场均保留所选稿号，旧版继续从第一帧起播。
@@ -208,11 +265,15 @@
   }
   tabs.forEach(b=>b.onclick=()=>{select(b.dataset.scene);pause(false);});
   play.onclick=()=>pause(running);
-  slow.onclick=()=>{rate=rate === 1 ? .25 : 1;slow.setAttribute('aria-pressed',rate<1);};
-  document.querySelector('#reset').onclick=()=>{seek(0);pause(false);};
+  slow.onclick=()=>{stopSound();rate=rate === 1 ? .25 : 1;slow.setAttribute('aria-pressed',rate<1);};
+  document.querySelector('#reset').onclick=()=>{stopSound();seek(0);pause(false);};
   cursor.oninput=()=>{pause(true);seek(+cursor.value/60);};
   function frameTick(now) {
-    if(last&&running)seek((time+min(.08,(now-last)/1000)*rate)%3);
+    if(audition?.start!=null) {
+      const elapsed=audio.currentTime-audition.start;
+      seek(elapsed%3);
+      if(elapsed>=3) stopSound();
+    } else if(last&&running)seek((time+min(.08,(now-last)/1000)*rate)%3);
     last=now;requestAnimationFrame(frameTick);
   }
   const take=Number(params.get('take'));

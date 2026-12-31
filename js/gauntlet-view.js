@@ -721,12 +721,15 @@ SA.GauntletView = (() => {
     }
     if (action === 'impact' || action === 'mine' || action === 'crash' || action === 'death') {
       const burst = action === 'mine' || kind === 'flank_spider' || kind === 'barrel' || d.critical;
+      // 蜘蛛的死亡事件和规则爆心同位。保留随后抛出的实物残骸，火核和火星只发一次。
+      const spider = action === 'death' && kind === 'flank_spider';
+      if (spider) part('blast_core', x, y - 10, 0, 0, 0.56, { r: 31 * sizeScale, spider: true });
       const n = Math.round(sizeScale * (d.critical ? 24 : dense ? 2 : burst ? 12 : 4));
       for (let i = 0; i < n; i++) {
         const a = i * 2.4 + (id || 0);
         const lift = (d.critical ? 55 : 6) * zoom, speed = burst ? 195 : 72;
-        part(burst ? 'fire' : 'spark', x, y - lift, speed * Math.cos(a),
-          speed * (Math.sin(a) - (d.critical ? 1.5 : 0.65)), burst ? 0.28 + i % 6 * 0.05 : 0.18);
+        part(spider ? 'ember' : burst ? 'fire' : 'spark', x, y - lift, speed * Math.cos(a),
+          speed * (Math.sin(a) - (d.critical ? 1.5 : 0.65)), burst ? 0.28 + i % 6 * 0.05 : 0.18, spider ? P.fire[2 + i % 2] : undefined);
       }
     }
     if (action === 'death' || action === 'crash') {

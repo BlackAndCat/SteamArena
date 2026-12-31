@@ -34,60 +34,15 @@
     });
     return {step,fps,cv,ctx,img,lut,shade:new Uint8Array(cv.width*cv.height),pixels:new Uint32Array(img.data.buffer)};
   });
-  let style, n, step, w, rows, shade, clock, first, last;
+  const pen = SA.FireView.pen(), { dot, line, stroke } = pen;
+  let style, n, step, w, rows, shade, clock;
   function begin(take, t, ground) {
     n = take;
     style = styles[n-1];
     ({step,shade} = style);
     w = style.cv.width; rows = floor(ground/step);
     clock = floor(t * style.fps + 1e-6) / style.fps;
-    first = rows; last = -1;
-    shade.fill(0);
-  }
-
-  // 整数扫描线。尖端始终落在一个像素内，圆片只充当笔刷，不逐粒描边。
-  function dot(x,y,r,c) {
-    if (r <= 0 || c <= 0) return;
-    x /= step; y /= step; r = max(.72,r/step);
-    const a = max(0,ceil(y-r)), b = min(rows-1,floor(y+r));
-    first = min(first,a); last = max(last,b);
-    for(let j=a;j<=b;j++) {
-      const dx = Math.sqrt(r*r-(j-y)*(j-y));
-      const end = j*w+min(w-1,floor(x+dx));
-      for(let k=j*w+max(0,ceil(x-dx));k<=end;k++) if(shade[k]<c) shade[k]=c;
-    }
-  }
-
-  // 节点间连续改变笔宽。单色的速度线、飞屑与亮刃也使用同一个像素笔尖。
-  function line(x,y,X,Y,r,R,c) {
-    const steps = max(1,ceil(max(abs(X-x),abs(Y-y))/max(step,min(r,R)*.7)));
-    for(let j=0;j<=steps;j++) {
-      const f=j/steps;
-      dot(x+(X-x)*f,y+(Y-y)*f,r+(R-r)*f,c);
-    }
-  }
-
-  // 沿一条折线上色，节点为横向偏移、向外推进量、局部半宽。内焰偏向迎风侧，
-  // 比外轮廓收得早。刻意让各处的亮芯断开，避免画成几根等宽的同心管。
-  function stroke(x,y,a,width,len,nodes,heat,lean=1) {
-    const dx=cos(a),dy=sin(a);
-    let u=0,v=0,r=0;
-    for(let j=0;j<nodes.length;j+=3) {
-      const U=nodes[j]*width*lean,V=nodes[j+1]*len,R=nodes[j+2]*width;
-      if(j) {
-        const count=ceil(max(abs(V-v),abs(U-u))/max(step,min(r,R)*.65));
-        for(let k=0;k<=count;k++) {
-          const t=count?k/count:1, f=(j/3-1+t)/(nodes.length/3-1);
-          const along=v+(V-v)*t, across=u+(U-u)*t, size=r+(R-r)*t;
-          const px=x+along*dx-across*dy, py=y+along*dy+across*dx;
-          const darken=floor(f*f*3);
-          dot(px,py,size,max(4,heat-4-darken));
-          dot(px+dy*size*.15*lean,py-dx*size*.15*lean,size*.74,max(4,heat-2-darken));
-          dot(px+dy*size*.28*lean,py-dx*size*.28*lean,size*clamp(.57-f*.65),max(4,heat-darken));
-        }
-      }
-      u=U;v=V;r=R;
-    }
+    pen.begin(shade,step,w,rows);
   }
 
   // 细像素稿的两组斜波用和角公式分解。列相位只算一次，逐行移动波峰。
@@ -97,6 +52,7 @@
   // 分色完成后只描最外圈。网点稿按格交错咬进暗面，细像素稿用顺流波纹错开边缘。
   function finish(g) {
     const {ctx,cv,img,lut,pixels}=style;
+    const {first,last}=pen;
     pixels.fill(0);
     if(n===10) for(let i=0;i<w;i++) ripple[i]=sin(i*.55-clock*28);
     const edge=n===10?3:1;
@@ -143,9 +99,9 @@
       case 1: // 三色大块，明暗交界是一整道斜切面。
         brush([0,0,.84, .12,.31,1, .55*q,.64,.54, .6*s,.96+.08*q,0]);
         break;
-      case 2: // 炉火色板。粗短的反向副舌托住主焰，末端拉出细钩。
-        brush([0,0,.7, -.58,.26,.69, -.88,.49,.35, -.51+.36*q,.71,0],heat-1);
-        brush([0,0,.91, .42,.32,.8, .51+.34*q,.54,.57, .04+.51*q,.78,.26, .33*s,1,0]);
+      case 2:
+      case 6:
+        pen.tongue(n===6,x,y,a,r,h,phase,heat,side);
         break;
       case 3: { // 向内回旋的浪头，先推进再沿弧线卷回，中心留空。
         const nodes=[0,0,.82, -.45,.26,.7];
@@ -165,19 +121,6 @@
         brush([0,0,1, -.1,.34,.95, -.47,.65,.62, -.34+.4*s,1,0]);
         brush([0,0,.68, .74,.32,.53, .92,.61+.21*q,0],heat-1);
         break;
-      case 6: { // 浓烟包火。几个相接的凸面整体外翻，深色间隙从背光面切入。
-        for(let k=0;k<4;k++) {
-          const f=k/4, d=(.36+.23*f+.09*s)*h;
-          const v=side*(k%2?1:-1)*(.54+.18*q)*r;
-          const X=x+dx*d-dy*v,Y=y+dy*d+dx*v,R=r*(.97-.38*f);
-          dot(X+dx*h*.18,Y+dy*h*.18,R*1.2,2);
-          dot(X,Y,R,4);
-          dot(X-dx*R*.18,Y-dy*R*.18,R*.8,max(4,heat-3));
-          dot(X-dx*R*.38,Y-dy*R*.38,R*.5,max(4,heat-1));
-        }
-        brush([0,0,.95, .1,.21,.78, .57*q,.55,.39, .3,.73,0]);
-        break;
-      }
       case 7: // 白热射流，细而快。两条偏离中轴的高光在末端断开。
         brush([0,0,.72, -.24,.22,.59, .24*q,.55,.35, .35*s,1,0]);
         for(const d of [-1,1]) {

@@ -61,6 +61,7 @@ RUN = r"""(async (mode, old)=>{
   const draws={old:[],current:[],noJet:[],noMist:[],noClip:[],none:[]};
   const steady=[],frames=[],rule=[],pause=[],restart=[],cold=[],counts=[];
   const both=new Set();let shots=0, maxMist=0, history=0, hits=0;
+  const contact=[];
   b.onEvent=(type,e)=>{if(type==='impact'&&e.car&&e.w==='flamer')hits++};
   if(mode==='near') d.place('e',b.p.pivX+238);
   const options={old:{old:true},current:{},noJet:{old:true,noJet:true},noMist:{old:true,noMist:true},
@@ -73,6 +74,8 @@ RUN = r"""(async (mode, old)=>{
     b.keys.fire=i<110||i>=138;
     d.aimWorld(b.p.pivX+205,b.ter.at(b.p.pivX+175)-64);
     window.probe={old,dense:paced&&mode==='dense'};const start=performance.now();d.step(1/60);const total=performance.now()-start;
+    if(!paced && (i===60||i===109||i===137))
+      contact.push(b.parts.filter(p=>p.type==='flame_contact').map(p=>[p.col.start,p.life]));
     if(i<8)cold.push(total);
     if(i>=110&&i<138)pause.push(total);
     if(i>=138&&i<146)restart.push(total);
@@ -107,7 +110,7 @@ RUN = r"""(async (mode, old)=>{
   window.probe=null;
   if(paced) return {mode,old,fires:b.p.events.fire,hits,steady:stats(steady),draw:stats(frames),
     other:stats(rule),cold:stats(cold),pause:stats(pause),restart:stats(restart)};
-  return {mode,t:b.t,fires:b.p.events.fire,both:both.size,hits,shots,maxMist,history,
+  return {mode,contact,t:b.t,fires:b.p.events.fire,both:both.size,hits,shots,maxMist,history,
     rows:counts.sort((a,b)=>b[0]-a[0])[0],cold:stats(cold),pause:stats(pause),restart:stats(restart),
     other:stats(rule),draws:Object.fromEntries(names.map(n=>[n,stats(draws[n])]))};
 })"""
@@ -134,6 +137,12 @@ def check():
             assert 0 < result['maxMist'] <= 8
             if mode == 'near':
                 assert result['hits'] > 10
+                # 同一次持续接触只续期。停喷后余火逐渐消失，不能重置成一次新起火。
+                early, late, tail = result['contact']
+                assert len(early) == len(late) == len(tail) == 1
+                assert early[0][0] == late[0][0] == tail[0][0] and late[0][1] > tail[0][1]
+            if mode == 'open':
+                assert not any(result['contact'])
             if mode == 'dense':
                 assert result['maxMist'] == 8 and result['rows'][0] > 10000
 

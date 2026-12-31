@@ -453,17 +453,9 @@ SA.BattleView.create = function createBattleView(api) {
     const cap = partCap(); const load = B.parts.length > cap ? 0.35 : B.parts.length > cap * 0.65 ? 0.68 : (perfTier() >= 2 ? 0.55 : touchUI ? 0.78 : 1);
     const dir = opts.dir || 1;
     const coreR = [0, 22, 36, 56, 76][t];
-    const coreLife = [0, 0.18, 0.30, 0.44, 0.56][t];
-    // 主火球：白热闪核 → 亮黄 → 焦橙膨胀
-    vpart('blast_core', x, y, 0, -14 - t * 6, coreLife, { r: coreR, tier: t, seed: vr(0, 6.28) });
-    // 高档位叠加错位次级膨胀火云，制造非对称真实爆团
-    const puffs = Math.round(([0, 0, 1, 3, 4][t]) * load);
-    for (let i = 0; i < puffs; i++) {
-      const a = vr(0, Math.PI * 2), dist = vr(coreR * 0.22, coreR * 0.55);
-      vpart('blast_core', x + Math.cos(a) * dist, y + Math.sin(a) * dist * 0.8,
-        Math.cos(a) * vr(18, 52), Math.sin(a) * vr(14, 42) - vr(12, 36),
-        coreLife * vr(0.75, 1.08), { r: coreR * vr(0.55, 0.82), tier: Math.max(1, t - 1), seed: vr(0, 6.28) });
-    }
+    // 每个真实爆点只生成一枚分层火核，亮锋、侧焰和后起油火在同一张像素帧里展开。
+    const coreLife = [0, 0.32, 0.49, 0.59, 0.68][t];
+    vpart('blast_core', x, y, 0, -14 - t * 6, coreLife, { r: coreR });
     // 冲击波环：中大爆采用白亮快环 + 金橙慢环双层扩散
     const ringR = opts.splash ? Math.max(opts.splash * 1.15, [0, 36, 62, 98, 142][t]) : [0, 36, 62, 98, 142][t];
     vpart('blast_ring', x, y, 0, 0, [0, 0.15, 0.23, 0.31, 0.38][t], { r: ringR, hot: t >= 3, width: 1.5 + t * 0.9 });
@@ -489,7 +481,7 @@ SA.BattleView.create = function createBattleView(api) {
     for (let i = 0; i < smokes; i++) {
       vpart('smoke_billow', x + vr(-coreR * 0.45, coreR * 0.45), y + vr(-coreR * 0.35, coreR * 0.25),
         vr(-36, 36), vr(-58 - t * 10, -22), vr(0.58, 1.05 + t * 0.22),
-        { r: vr(10, 18 + t * 5), dark: i % 3 !== 0 });
+        { r: vr(10, 18 + t * 5), dark: i % 3 !== 0, blast: true });
     }
     // 近地冲击扬尘：地面向两侧掀起横向烟浪
     const gy = groundAt(x);
@@ -583,9 +575,32 @@ SA.BattleView.create = function createBattleView(api) {
         { heavy, col: heavy ? '#e59246' : '#f2cf66', w: heavy ? 4 : 3, h: heavy ? 2 : 1.5 });
     }
   }
+  // 只在真实弹着建立火团。同一喷头连续扫过相邻位置时延续动画，停喷后独立缩回、抬升。
+  function igniteFace(d) {
+    if (d.inside || d.through || d.armor === 'bounce' || d.debris === 'water' ||
+        (d.damage === 0 && !d.armor && !d.mobHit)) return;
+    const from = eventCar(d), source = d.unit || from?.unitId || d.p;
+    const dir = -d.face || Math.sign(d.x - from?.pivX) || (d.p ? 1 : -1);
+    // 与挡板恰好相切时，从入射那一侧投影，避免喷火穿过实心墙。
+    const flat = d.blocker && !d.face;
+    const bottom = flat && B.ter?.solids?.some(w => d.y === w.y1 && d.x >= w.x0 && d.x <= w.x1);
+    const x = d.x + (d.face || 0), y = d.y + (flat ? bottom ? 1 : -1 : 0);
+    const prior = B.parts.find(p => p.type === 'flame_contact' && p.col.source === source &&
+      p.col.dir === dir && p.col.blocker === d.blocker && Math.abs(p.x - x) < 42 && Math.abs(p.y - y) < 42);
+    if (prior) {
+      prior.x = x; prior.y = y;
+      prior.life = prior.max;
+    } else {
+      vpart('flame_contact', x, y, 0, 0, 0.62, { source, dir, blocker: d.blocker, start: B.t + feel.tail });
+    }
+  }
   function battleFx(type, d) {
     if (!feel) return;
     const dir = d.p ? -1 : 1;
+    if (type === 'impact' && effectsOn() && !B.trial?.originalView) {
+      if (d.w === 'flamer') igniteFace(d);
+      if (d.mobHit && d.splash) blastFx(d.x, d.y, d.splash >= 64 ? 3 : 2, { splash: d.splash });
+    }
     if (B.trial?.steelImpact && type === 'impact' && d.car && d.armor !== 'bounce' && effectsOn()) {
       spraySteel(d.x, d.y, dir, d.w === 'cannon_heavy' ? 1 : d.big ? 0.53 : 0.13);
     }
@@ -808,7 +823,7 @@ SA.BattleView.create = function createBattleView(api) {
         } else if (d.damage >= 34) impactBeat(0.036, 4.4, -dir);
         const ultraHit = d.w === 'cannon_giant' || d.w === 'siege_cannon' || (d.w === 'mortar' && d.damage >= 50) || d.splash >= 64;
         const heavyHit = ultraHit || d.w === 'cannon_heavy' || d.w === 'mortar' || d.splash >= 36 || d.damage >= 48;
-        if (!B.trial?.steelImpact) blastFx(d.x, d.y, ultraHit ? 3 : heavyHit ? 2 : 1, { dir: -dir, splash: d.splash });
+        if (!d.through && !B.trial?.steelImpact) blastFx(d.x, d.y, ultraHit ? 3 : heavyHit ? 2 : 1, { dir: -dir, splash: d.splash });
         if (!B.trial?.originalView && !B.trial?.steelImpact && effectsOn() && d.armor === 'stop' && !d.broken) {
           vpart('ping', d.x, d.y, 0, 0, 0.12);
         }
@@ -823,7 +838,7 @@ SA.BattleView.create = function createBattleView(api) {
           impactBeat(0.028, 3.6, -dir);
           B.shake = Math.max(B.shake || 0, 3.6);
           SA.Audio?.subBoom?.(0.42);
-        } else if (w === 'rocket_rack' || w === 'mortar_s' || w === 'cannon_s') {
+        } else if (!d.through && (d.splash || w === 'rocket_rack' || w === 'mortar_s' || w === 'cannon_s')) {
           blastFx(d.x, d.y, 1, { dir: -dir, splash: d.splash });
           if (w === 'rocket_rack') SA.Audio?.subBoom?.(0.32);
         } else {
@@ -877,7 +892,7 @@ SA.BattleView.create = function createBattleView(api) {
       }
       if (d.debris === 'ice' || d.debris === 'water' || d.debris === 'glass' || d.debris === 'rotten') {
         // 炮弹保留爆心的一闪，弹着处只飞起冰屑、水沫或本板碎片，留出真实裂口。
-        if (d.big) vpart('blast_core', d.x, d.y, 0, -20, 0.14, { r: 22, tier: 1, seed: vr(0, 6.28) });
+        if (d.big) vpart('blast_core', d.x, d.y, 0, -20, 0.14, { r: 22 });
         return sprayGround(d.x, d.y, d.debris);
       }
       if (d.terrain === 'brick' || d.terrain === 'trunk' || d.terrain === 'iron' ||
@@ -1243,7 +1258,7 @@ SA.BattleView.create = function createBattleView(api) {
         feel.scorches.push({ x: p.x, y: gy, r: vr(12, 19), tier: 2, smoke: 1.5, seed: vr(0, 100) });
         if (feel.scorches.length > 32) feel.scorches.shift();
       }
-      vpart('blast_core', p.x, gy - 6, 0, -18, 0.22, { r: 22, tier: 1, seed: vr(0, 6.28) });
+      vpart('blast_core', p.x, gy - 6, 0, -18, 0.22, { r: 22 });
       vpart('blast_ring', p.x, gy - 4, 0, 0, 0.19, { r: 44, hot: true, width: 2.4 });
       for (let i = 0; i < 12; i++) vpart('ember', p.x + vr(-8, 8), gy - 4, vr(-170, 170), vr(-210, -55), vr(0.22, 0.44), i % 2 ? '#fff4b8' : '#ff8c24');
       for (let i = 0; i < 5; i++) vpart('smoke_billow', p.x + vr(-10, 10), gy - 6, vr(-42, 42), vr(-72, -28), vr(0.55, 0.95), { r: vr(9, 15), dark: true });
@@ -2296,7 +2311,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 蒸汽喷射器：战斗里它照常一发发打「蒸汽弹」（每 0.1 秒一发，飞到射程尽头就没了），画面上不画弹头，
   // 而是按这些弹画一道从管口到最远那一发的连续蒸汽锥——最远处就是射程尽头或打中的车，所以绝不会超过射程；
   // 停止喷射后，蒸汽团跟着最后几发离开管口、飞到射程尽头散掉
-  const JETS = new Map(), JET_NOW = new Map(), JET_NOW_POOL = [];
+  const JETS = new Map(), JET_NOW = new Map(), JET_NOW_POOL = [], flameJets = [];
   // 常规世界画布按整数像素平移。相同半径只构造一次各行的阶梯边界，透明度和先后顺序仍逐团合成。
   // 超远景缩绘时各行存在亚像素覆盖，保留原有采样。
   const jetDiscs = [];
@@ -2388,9 +2403,13 @@ SA.BattleView.create = function createBattleView(api) {
       for (const sample of j.hist) farSample = Math.max(farSample, sample[1]);
       const far = Math.min(j.range, farSample), near = now.has(key) ? Math.max(0, j.min - 64) : far;
       if (far - near < 2) continue;
+      if (j.proj === 'flame') {
+        j.near = near; j.far = far;
+        flameJets.push(j);
+        continue;
+      }
       if (B.ter?.points) clipSpray(j.ox, j.oy, far + 80);
-      if (j.proj === 'flame') drawFlameJet(j, near, far, t);
-      else drawJet(j, near, far, t);
+      drawJet(j, near, far, t);
       if (B.ter?.points) g.restore();
     }
   }
@@ -2418,30 +2437,6 @@ SA.BattleView.create = function createBattleView(api) {
       g.fillStyle = i < 2 ? P.white : P.steam[2];
       jetDisc(hx + Math.cos(ang) * rad, hy + Math.sin(ang) * rad - 3, 9 + i * 2.5);
     }
-    g.globalAlpha = 1;
-  }
-  function drawFlameJet(j, near, far, t) {
-    const cx = Math.cos(j.a), cy = Math.sin(j.a), half = Math.tan(j.cone * Math.PI / 180), R = j.range;
-    const step = 6, flow = (t * 360) % step;
-    // 先在末端铺一层受热蒸腾的白雾裙，再叠炙热火柱
-    const hx = j.ox + cx * far, hy = j.oy + cy * far;
-    for (let i = 0; i < 5; i++) {
-      const ang = t * 3.8 + i * 1.35, rad = 8 + (i % 3) * 6;
-      g.globalAlpha = 0.62 - i * 0.08;
-      g.fillStyle = i < 2 ? P.white : P.steam[2];
-      jetDisc(hx + Math.cos(ang) * rad, hy + Math.sin(ang) * rad - 8 - i * 2, 10 + i * 3);
-    }
-    for (const k of [0, 2, 1]) for (let s = near + ((flow + k * step / 3) % step); s <= far; s += step) {
-      const q = s / R, seed = Math.round((s - flow - k * step / 3) / step) * 11 + k * 17;
-      const side = ((k - 1) * 0.56 + Math.sin(seed * 1.9 + t * 8) * 0.45) * half * s;
-      const r = 2 + q * 9.5 + Math.sin(seed * 2.7 + t * 6) * q * 2.2;
-      const x = j.ox + cx * s - cy * side, y = j.oy + cy * s + cx * side - q * q * 12;
-      g.globalAlpha = Math.max(0, (k === 1 ? 0.94 : 0.72) * (1 - q * q * 0.45));
-      g.fillStyle = q < 0.18 ? P.white : q < 0.45 ? P.fire[3] : q < 0.76 ? P.fire[2] : P.fire[1];
-      jetDisc(x, y, r);
-    }
-    g.globalAlpha = 0.95; g.fillStyle = P.white;
-    for (let s = near; s < Math.min(far, near + 16); s += 3) jetDisc(j.ox + cx * s, j.oy + cy * s, 1.8 + s * 0.08);
     g.globalAlpha = 1;
   }
   // 车前滞留白雾：蒸汽与喷火器在受击车前形成明显且持续翻滚的白色雾墙，直观提示升温加速与火炮散射。
@@ -3316,6 +3311,7 @@ SA.BattleView.create = function createBattleView(api) {
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);
     jetPixels = fit === 1;
+    flameJets.length = 0;
     steamJets(t);
     // 只给真正受到照射的外露件留出透雾光斑。岩壁截光时仍画反光，不揭开其后方的车身。
     const light = B.ter?.works?.stations?.lamp?.light;
@@ -3337,6 +3333,12 @@ SA.BattleView.create = function createBattleView(api) {
     else drawHeatMists(t);
     equipmentWorld(t);
     if (light?.box) g.restore();
+    // 喷口和在飞的火芯压在热雾前面。保留雾层的密度、受光遮挡和蒸汽原有顺序。
+    for (const j of flameJets) {
+      if (B.ter?.points) clipSpray(j.ox, j.oy, j.far + 80);
+      SA.FireView.jet(g, j, j.near, j.far, t);
+      if (B.ter?.points) g.restore();
+    }
     if (light) SA.TerrainStationArt.beamLight(g, light);
     const report = feel.report, steel = B.trial?.steelImpact && effectsOn();
     for (const sh of B.shots) {
@@ -3453,30 +3455,15 @@ SA.BattleView.create = function createBattleView(api) {
         g.fillStyle = P.brass[3]; g.fillRect(a - 1, b - r, 3, 2 * r + 1);
         continue;
       }
+      if (p.type === 'flame_contact') {
+        if (!effectsOn()) continue;
+        if (B.ter?.points) clipSpray(p.x, p.y, 178);
+        SA.FireView.coat(g, p.x, p.y, p.col.dir, B.t + feel.tail - p.col.start, p.life);
+        if (B.ter?.points) g.restore();
+        continue;
+      }
       if (p.type === 'blast_core') {
-        const age = 1 - k, grow = 1 - (1 - age) ** 3, r = p.col.r * (0.35 + 0.85 * grow);
-        const x = Math.round(p.x), y = Math.round(p.y);
-        g.save();
-        if (k > 0.35) hotLight(x, y, r * 2.1, Math.min(0.95, k * (0.55 + 0.14 * p.col.tier)));
-        if (feel.gas?.fire && k > 0.18) {
-          g.save(); g.translate(x, y); g.rotate(p.col.seed + age * 0.6);
-          g.globalAlpha = Math.min(1, k * 1.45) * 0.92;
-          g.drawImage(feel.gas.fire, -r * 1.15, -r * 0.9, r * 2.3, r * 1.8);
-          g.restore();
-        }
-        g.globalAlpha = Math.min(1, k * 2.1);
-        g.fillStyle = k > 0.45 ? P.fire[2] : P.fire[1];
-        g.beginPath(); g.arc(x, y, Math.max(2, r * (0.55 + 0.32 * k)), 0, Math.PI * 2); g.fill();
-        if (k > 0.32) {
-          g.fillStyle = P.fire[3];
-          g.beginPath(); g.arc(x, y, Math.max(1.5, r * 0.58 * k), 0, Math.PI * 2); g.fill();
-        }
-        if (k > 0.62) {
-          g.fillStyle = '#fffbe0';
-          const wk = (k - 0.62) / 0.38;
-          g.beginPath(); g.arc(x, y, Math.max(1.5, r * 0.46 * wk), 0, Math.PI * 2); g.fill();
-        }
-        g.restore();
+        if (effectsOn()) SA.FireView.blast(g, p.x, p.y, p.col.r, 1 - k, p.col.spider);
         continue;
       }
       if (p.type === 'blast_ring') {
@@ -3506,6 +3493,13 @@ SA.BattleView.create = function createBattleView(api) {
         const age = 1 - k, r = p.col.r * (0.65 + 1.15 * age), x = Math.round(p.x), y = Math.round(p.y);
         g.save();
         g.globalAlpha = Math.min(0.78, k * 1.25) * (p.col.dark ? 0.8 : 0.62);
+        // 先让爆心亮锋完整露出，再由像素烟团接住暗下来的火瓣。
+        if (p.col.blast) {
+          g.globalAlpha *= clamp((age - 0.18) * 4, 0, 1);
+          SA.FireView.smoke(g, x, y, r, age);
+          g.restore();
+          continue;
+        }
         if (feel.gas?.smoke) {
           g.drawImage(feel.gas.smoke, x - r * 1.25, y - r, r * 2.5, r * 2);
         } else {
@@ -8266,10 +8260,6 @@ SA.BattleView.create = function createBattleView(api) {
     B = { parts: [], t: 0, ter: {} };
     feel = { gas: reportGas(), tail: 0, pause: 0, nextStop: 0, kick: 0 };
     return {
-      flame(ctx, jet, near, far, time) {
-        g = ctx;
-        if (far > near) drawFlameJet(jet, near, far, time);
-      },
       reset(mob, x, y) {
         B.parts.length = 0; B.t = 0; feel.mobBurstUntil = 0;
         if (mob) SA.GauntletView.event(mob, vpart, B, feel, jolt);
