@@ -60,14 +60,7 @@ def check(c, url):
     def samples():
         return [seek(i, frame) for i, frame in enumerate((60, 54, 52, 67))]
 
-    load_revision(1)
-    before = samples()
-    load_revision(2)
-    after = samples()
-    for i in range(3):
-        assert before[i][0] == after[i][0] and len(set(before[i][1:] + after[i][1:])) == 4
-        assert len(set(seek(i, 6))) == 1
-        # 全片正向逐帧寻址，再倒拖，检查边界卷出画布后仍可复现同一帧。
+    def sweep():
         js("""(() => {
             const cursor = document.querySelector('input');
             for (let j=0; j<=180; j++) {
@@ -76,29 +69,87 @@ def check(c, url):
             }
         })()""")
         assert not js('window.errors.length'), js('window.errors')
+
+    load_revision(1)
+    before = samples()
+    load_revision(2)
+    after = samples()
+    for i in range(3):
+        assert before[i][0] == after[i][0] and len(set(before[i][1:] + after[i][1:])) == 4
+        assert len(set(seek(i, 6))) == 1
+        # 全片正向逐帧寻址，再倒拖，检查边界卷出画布后仍可复现同一帧。
+        sweep()
         assert seek(i, (60, 54, 52)[i]) == after[i], i
     assert before[3] == after[3]
     assert not js("document.body.innerText.trim() || window.SA.Audio || window.SA.S || document.title")
-    for w, h in [(1366, 768), (844, 390), (390, 844), (320, 568)]:
-        touch = w < 1000
-        c.call('Emulation.setTouchEmulationEnabled', dict(enabled=touch))
-        c.call('Emulation.setDeviceMetricsOverride', dict(width=w, height=h, deviceScaleFactor=1, mobile=touch))
+
+    def viewport(w,h):
+        c.call('Emulation.setTouchEmulationEnabled', dict(enabled=w<1000))
+        c.call('Emulation.setDeviceMetricsOverride', dict(width=w, height=h, deviceScaleFactor=1, mobile=w<1000))
         time.sleep(.15)
+
+    def tap(selector, touch):
+        x,y = js("""(() => {
+          const r=document.querySelector('%s').getBoundingClientRect();
+          return [r.x+r.width/2,r.y+r.height/2];
+        })()""" % selector)
+        assert x>0 and y>0, selector
+        if touch:
+            c.call('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[dict(x=x,y=y)]))
+            c.call('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+        else:
+            for action in ['mousePressed','mouseReleased']:
+                c.call('Input.dispatchMouseEvent',dict(type=action,x=x,y=y,button='left',clickCount=1))
+        time.sleep(.15)
+
+    for w, h in [(1366, 768), (844, 390), (390, 844), (320, 568)]:
+        viewport(w,h)
         sizes = js("""[...document.querySelectorAll('button,input')].map(b=>{
           const r=b.getBoundingClientRect();return [r.x,r.y,r.right,r.bottom];})""")
         assert all(x >= 0 and y >= 0 and r <= w+1 and b <= h+1 for x,y,r,b in sizes), sizes
-        x,y,r,b = sizes[5]
         for expected in [1,3]:
-            if touch:
-                c.call('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[dict(x=(x+r)/2,y=(y+b)/2)]))
-                c.call('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
-            else:
-                for action in ['mousePressed','mouseReleased']:
-                    c.call('Input.dispatchMouseEvent',dict(type=action,x=(x+r)/2,y=(y+b)/2,button='left',clickCount=1))
-            time.sleep(.15)
+            tap('section button:nth-child(2)',w<1000)
             assert js("document.querySelectorAll('section button:not([hidden])').length") == expected
-            x,y,r,b = js("(()=>{const a=document.querySelectorAll('section button')[1].getBoundingClientRect();return [a.x,a.y,a.right,a.bottom]})()")
         print(w,h,'同场、放大和返回通过')
+    assert not js('window.errors.length'), js('errors')
+
+    # 三场十稿。用同帧原图核对放大与对照，倒拖之后再复核动画缓存。
+    load_revision('3&take=9')
+    assert js("document.querySelector('section [aria-pressed=true]').dataset.take") == '9'
+    js("document.querySelector('#compare').click()")
+    for i, frame in enumerate((60, 54, 52)):
+        assert len(set(seek(i, 6))) == 1
+        original, large, *takes = seek(i, frame)
+        assert original == before[i][0] and large == takes[8]
+        assert len(set(before[i] + after[i][1:] + takes)) == 15
+        other = seek(i, frame + 9)[2:]
+        assert all(a != b for a,b in zip(takes, other))
+        # 每帧都须能定位。逐帧向前播放，切换稿号，再回到初始帧。
+        sweep()
+        js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))")
+        _, large, *again = seek(i, frame)
+        assert again == takes and large == takes[9]
+        js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}))")
+        assert js("new URL(location.href).searchParams.get('take')") == '9'
+    js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
+    assert js("document.querySelector('aside').hidden")
+    assert not js("document.body.innerText.trim() || window.SA.Audio || window.SA.S || document.title")
+
+    # 真实指针和模拟触摸分别验证十格、单幅、同帧并排、胶片换稿、返回。
+    for w,h in [(1366,768),(844,390),(390,844),(320,568),(568,320)]:
+        viewport(w,h)
+        for sel in ['section [data-take="4"]','#compare','section [data-take="2"]',
+                    '#compare','aside button:last-child']:
+            boxes = js("""[...document.querySelectorAll('button,input')].filter(b=>b.offsetWidth).map(b=>{
+              const r=b.getBoundingClientRect();return [r.x,r.y,r.right,r.bottom];})""")
+            assert all(0 <= x < r <= w+1 and 0 <= y < b <= h+1 for x,y,r,b in boxes), (w,h,boxes)
+            for j,(x,y,r,b) in enumerate(boxes):
+                assert all(r<=X or R<=x or b<=Y or B<=y for X,Y,R,B in boxes[:j]), boxes
+            tap(sel, w<1000)
+            if sel.startswith('section'):
+                assert js("document.querySelector('section [aria-pressed=true]').dataset.take") == sel.split('"')[1]
+        assert js("document.querySelector('aside').hidden && document.querySelector('aside').classList.contains('pair')")
+        print(w,h,'十稿与原画并排、切换、返回通过')
     assert not js('window.errors.length'), js('errors')
 
 

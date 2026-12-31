@@ -1,15 +1,17 @@
-// 同一个时钟驱动原画、甲和乙，拖动或循环回起点时恢复同一批原画粒子。
+// 同一个时钟驱动原画和所有候选，拖动或循环回起点时恢复同一批原画粒子。
 (() => {
   'use strict';
   const { round, sin, max, min } = Math;
   const width = 432, height = 234, floor = 198, unit = SA.K.CELL;
   const params = new URLSearchParams(location.search);
-  const tabs = [...document.querySelectorAll('nav button')], rack = document.querySelector('section');
+  const ten = params.get('revision') === '3';
+  if (ten) document.querySelector('[data-scene="soldier"]').hidden=true;
+  const tabs = [...document.querySelectorAll('nav [data-scene]:not([hidden])')], rack = document.querySelector('section');
   const play = document.querySelector('#play'), slow = document.querySelector('#slow'), cursor = document.querySelector('input');
   const pauseIcon = play.firstChild.firstChild.getAttribute('d');
   const cases = tabs.map(b => b.dataset.scene);
-  // 第一轮链接仍保留已选构图，第二轮只替换候选火焰，左栏始终读当前正式画笔。
-  const fireArt = params.get('revision') === '2' ? SA.ImpactFire : SA.ImpactSamples;
+  // 前两轮链接与小兵画笔不变。第三轮只比较三种火焰场景。
+  const fireArt = ten ? SA.PixelFire : params.get('revision') === '2' ? SA.ImpactFire : SA.ImpactSamples;
   let mode = cases.includes(params.get('scene')) ? params.get('scene') : cases[0];
   let time = 0, last = 0, rate = 1, running = true, seed, prior = -1, focus = null;
 
@@ -80,14 +82,60 @@
     g.drawImage(c,-(c.originX||0)-SA.SPR.PADX-8*unit,-(c.originY||0)-SA.K.ROWS*unit);
     g.restore();
   }
-  const contexts = [0,1,2].map(i=>{
-    const b=document.createElement('button'), cv=canvas();
-    b.append(cv); rack.append(b);
-    b.onclick=()=>{focus=focus===i?null:i;rack.classList.toggle('solo',focus!=null);
-      [...rack.children].forEach((elem,k)=>elem.hidden=focus!=null&&focus!==k); draw(time);};
+  // 十稿总览不占用原画的位置。放大后仍能点底片换稿，双框键并排查看同帧原画。
+  const compare=document.querySelector('#compare'), detail=document.querySelector('aside');
+  let pair=false;
+  function show(take) {
+    focus=take;
+    if(!ten) {
+      rack.classList.toggle('solo',focus!=null);
+      [...rack.children].forEach((elem,k)=>elem.hidden=focus!=null&&focus!==k);
+    } else {
+      const zoom=focus!=null;
+      document.querySelector('main').classList.toggle('zoom',zoom);
+      detail.hidden=compare.hidden=!zoom;
+      detail.classList.toggle('pair',pair);
+      detail.firstElementChild.hidden=!pair;
+      compare.setAttribute('aria-pressed',pair);
+      [...rack.children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.take===focus));
+      const url=new URL(location.href);
+      url.searchParams.set('scene',mode);
+      if(zoom) url.searchParams.set('take',focus);
+      else url.searchParams.delete('take');
+      history.replaceState(null,'',url);
+    }
+    draw(time);
+  }
+  const contexts = Array.from({length:ten?11:3},(_,i)=>{
+    const cv=canvas();
+    if(!ten||i) {
+      const b=document.createElement('button');
+      b.dataset.take=i;
+      b.append(cv);rack.append(b);
+      b.onclick=()=>show(focus===i?null:i);
+    }
     const g=cv.getContext('2d');g.imageSmoothingEnabled=false;
     return g;
   });
+  if(ten) {
+    document.querySelector('main').classList.add('takes');
+    for(let i=0;i<2;i++) {
+      const b=document.createElement('button');
+      b.append(canvas());b.onclick=()=>show(null);detail.append(b);
+    }
+    compare.onclick=()=>{pair=!pair;show(focus);};
+    document.addEventListener('keydown',e=>{
+      if(e.target===cursor||e.metaKey||e.ctrlKey||e.altKey) return;
+      if(e.key==='Escape'&&focus) {
+        show(null);
+      } else if(e.key==='ArrowRight'||e.key==='ArrowLeft') {
+        e.preventDefault();
+        const next=e.key==='ArrowRight'?(focus||0)%10+1:((focus||1)+8)%10+1;
+        show(next);
+        rack.children[next-1].focus({preventScroll:true});
+      }
+    });
+  }
   const base=SA.BattleView.create({constants:{P:SA.PAL,K:SA.K,T:SA.K.BATTLE,M:SA.MODULES,C:unit},groundAt:()=>floor,
     clamp:(x,a,b)=>min(b,max(a,x)), sampleRange:(a,b)=>a+(b-a)*((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)});
   function draw(at) {
@@ -106,7 +154,7 @@
       g.drawImage(road,0,0);
       const kick=t>=0?round(5*Math.exp(-t*14)*sin(t*52)):0;
       if (!spider) stamp(g,fire?sprayer:gun,34,1);
-      // 破口是同一轮演示输入。三幅均在相同触点拆掉同一块外甲，不改蓝图和规则。
+      // 破口是同一轮演示输入。各稿均在相同触点拆掉同一块外甲，不改蓝图和规则。
       const broken=mode==='shell' && t>.09;
       if (!soldier) stamp(g,broken?open:target,288+kick,-1);
       if (broken && t<.58) {
@@ -137,6 +185,10 @@
       else if(soldier) SA.ImpactSamples.fragments(g,kind,i,t,x,y,floor);
       else fireArt.blast(g,spider,i,t,x,y,floor);
     });
+    if(ten&&focus) {
+      if(pair) detail.firstElementChild.firstChild.getContext('2d').drawImage(contexts[0].canvas,0,0);
+      detail.lastElementChild.firstChild.getContext('2d').drawImage(contexts[focus].canvas,0,0);
+    }
     cursor.value=round(at*60);
   }
   // 播放速度只影响取样时间，切换场景和回放都从同一帧开始。
@@ -148,7 +200,11 @@
   function select(name) {
     mode=name;prior=-1;
     tabs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===mode));
-    seek(0);
+    if(ten) {
+      // 直链和换场均保留所选稿号，旧版继续从第一帧起播。
+      time=name==='flame' ? .76 : .84;
+      show(focus);
+    } else seek(0);
   }
   tabs.forEach(b=>b.onclick=()=>{select(b.dataset.scene);pause(false);});
   play.onclick=()=>pause(running);
@@ -159,6 +215,8 @@
     if(last&&running)seek((time+min(.08,(now-last)/1000)*rate)%3);
     last=now;requestAnimationFrame(frameTick);
   }
+  const take=Number(params.get('take'));
+  if(ten&&Number.isInteger(take)&&take>=1&&take<=10) focus=take;
   select(mode);
   requestAnimationFrame(frameTick);
 })();

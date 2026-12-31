@@ -51,8 +51,12 @@
 - [x] 制作人已选方向。喷流乙（三股卷浪汇合）、炮弹甲（横向冲击锋）、自爆蜘蛛乙（向上撕开）、小兵乙（沿弹道抛散）。样机保留作比较，方向选定与正式画笔验收分开记录。
 - [x] `+fire-lab` · 第二轮样机已开放。[喷流包甲](http://localhost:5173/tools/impact-lab.html?revision=2&scene=flame)、[炮弹破甲](http://localhost:5173/tools/impact-lab.html?revision=2&scene=shell)、[蜘蛛自爆](http://localhost:5173/tools/impact-lab.html?revision=2&scene=spider)。从左到右或从上到下为现版、甲、乙。甲的三股火分得更开，爆心向外推得快。乙的油火更密，贴甲后沿板缝卷过，烟壳和暗红余焰停留更久。保留上轮构图与原样机链接，三项均待复选。
   - [逐帧回归](../tools/impact-lab-check.py) 核对常规回放、桌面、横竖屏、每项 0～180 帧与倒拖。连续抓取画布可能改变 Chrome 的像素舍入，逐像素对照仅在测试中固定读回路径。两版左栏、整组小兵画笔均相同。首关、图集 252、试驾、136 局战役通过。隔离 Chrome 两张 432×234 画布同时提交各 180 帧，甲 / 乙的 P90（毫秒）为喷流 1.7 / 2.2、炮弹 2.2 / 2.8、蜘蛛 1.9 / 2.6。不计 GPU 与刷新，实车接入后仍须测双喷和密战。
-- [ ] **返工 · 喷流火焰**。制作人反馈现版及第一轮火焰质感未过关。保留首轮乙的分股汇合方向，第二轮重点看喷口、卷浪、贴甲燃烧与停喷余焰。
-- [ ] **返工 · 爆炸火焰**。炮弹及蜘蛛爆心的火焰已重新比稿，分别保留首轮甲的横向冲击和乙的上撕方向。等制作人分别选定后才接正式画笔。
+- [x] `+pixel-fire` · 第三轮十稿已开放。[喷火包甲](http://localhost:5173/tools/impact-lab.html?revision=3&scene=flame) · [炮弹横爆](http://localhost:5173/tools/impact-lab.html?revision=3&scene=shell) · [蜘蛛上爆](http://localhost:5173/tools/impact-lab.html?revision=3&scene=spider)。制作人反馈第一轮显廉价，第二轮火焰过于写实。三场共用同一组十种画法，保留前两轮和正式画笔。
+  - 横屏五列，窄屏两列，从左向右逐行数。1 三色大块、[2 炉火交织](http://localhost:5173/tools/impact-lab.html?revision=3&scene=flame&take=2)、3 回旋浪头、4 漫画尖锋、5 复古网点、[6 浓烟包火](http://localhost:5173/tools/impact-lab.html?revision=3&scene=shell&take=6)、7 白热飞星、8 飘带大焰、[9 六帧火簇](http://localhost:5173/tools/impact-lab.html?revision=3&scene=flame&take=9)、10 细像素油焰。点一格放大，缩略图或左右键换稿，双框键并排查看正式画笔（左侧或上方），点大图或 Esc 返回。切场保留稿号。龟形键四分之一速，拖动可定帧。稿名、编号、对照键和读屏说明文字待审，样机未加可见文字。
+  - 技法参考 Pedro Medeiros 的[火焰](https://saint11.art/img/pixel-tutorials/Fire.gif)、[爆炸](https://saint11.art/img/pixel-tutorials/Explosion.gif)与[烟雾](https://saint11.art/img/pixel-tutorials/SmokeSheet.gif)分帧图，分开画稳定的火根、错拍的火尖与离焰。参考 SLYNYRD 的[爆炸教程](https://www.slynyrd.com/blog/2020/12/14/pixelblog-31-shmup-sprite-design)控制先快后慢的扩张、亮面分裂和烟团上浮。全部候选由样机独立绘制，未引入教程素材。
+  - [逐帧回归](../tools/impact-lab-check.py)核对三场十稿、正式画笔和前两轮同帧对照、0～180 帧寻址、倒拖、直链、切换及放大。Chrome 桌面 1366×768 和模拟触屏 844×390、390×844、320×568、568×320 通过。十格加原画同场，预热一轮后连续取 180 帧，绘制提交 P90 分别为喷流 5.4、炮弹 3.7、蜘蛛 3.2 毫秒，不含 GPU 合成与屏幕刷新。首关实射、图集 252、试驾、战役 136 局通过。未测实体手机和正式密战。
+- [ ] **返工 · 喷流火焰**。看三股在喷口到甲面之间的分合、越过甲缘的火尖、贴地余火与停喷。待制作人选稿。
+- [ ] **返工 · 爆炸火焰**。保留首轮甲的横向冲击和乙的上撕方向。炮弹与蜘蛛可各选一稿，选定后才接正式画笔。
 - [x] `8e9f69d` · `+scatter` · [多佛实战](http://localhost:5173/?feel=1&terrain=dover&convoy=1&warAudio=0) 与 [散架同场对照](http://localhost:5173/tools/impact-lab.html?scene=soldier)。左栏为接入后的正式画笔，右栏保留乙稿的固定平地演示。实战按来弹或爆心方向抛散，主件低抛，轻片高抛，密集连杀保留主件和一枚轻片。实际着地取当前地形，碾压和坠机仍取原规则。
   - [双向击毁](../tools/convoy-check.js) 与 [实车抛散](../tools/convoy-browser-check.py) 通过。多佛实测七件初速同向，0.28 秒后主件已下落，轻片仍在上行，继续 1.5 秒主件留在地上。另一次同帧击毁 80 名小兵，左右各 40，1.5 秒后 80 件主体都在地面留存。首关开火、图集 252、试驾、136 局战役通过。四车 80 兵 1,800 帧主循环 P90 为 6.3 毫秒，首帧 29.2，稳定最长 13.7，总粒子峰值 288，表现开关 494 条记录一致。五车十二图各 1,800 帧，P90 为 5.7～12.1 毫秒，未计 GPU 合成。
 

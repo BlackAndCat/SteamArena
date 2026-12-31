@@ -23,6 +23,27 @@
       main section {grid-template-columns:1fr;width:min(96vw,calc(60vh - 94px))}
       section.solo {width:96vw}
     }
+    /* 十稿保持从左到右、逐行的顺序。放大后原格缩成可点的胶片，原画可在同帧并排。 */
+    .takes {gap:clamp(4px,1.4dvh,14px)}
+    .takes section {gap:4px;grid-template-columns:repeat(5,minmax(0,1fr));width:min(100%,calc(450dvh - 610px));max-width:2200px}
+    .takes section button {min-width:0;min-height:0}
+    .takes section button[aria-pressed=true] {outline:2px solid #ffcf73;outline-offset:0}
+    .takes.zoom section {grid-template-columns:repeat(10,minmax(0,1fr));width:min(100%,1140px,140dvh)}
+    .takes aside {display:flex;gap:4px;width:min(100%,calc(155dvh - 216px));justify-content:center}
+    .takes aside.pair {width:min(100%,calc(306dvh - 436px))}
+    .takes aside button {padding:0;min-width:0;flex:1}
+    .takes aside canvas {width:100%;height:auto;display:block;image-rendering:pixelated}
+    .takes [hidden] {display:none}
+    @media(max-aspect-ratio:6/5) {
+      .takes section {grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,calc(72dvh - 110px))}
+      .takes.zoom section {grid-template-columns:repeat(5,minmax(0,1fr));width:min(100%,59dvh)}
+      .takes aside.pair {flex-direction:column;width:min(100%,calc(70dvh - 102px))}
+    }
+    @media(max-height:370px) and (orientation:landscape) {
+      .takes {padding:3px;gap:4px}
+      .takes.zoom section {width:126dvh}
+      .takes aside {width:min(100%,calc(150dvh - 190px))}
+    }
   </style>
 </head>
 <body>
@@ -32,7 +53,9 @@
       <button data-scene="shell"><svg viewBox="0 0 24 24"><path d="M3 15L5 13L12 20L10 22ZM6 12L13 5L20 4L19 11L13 18ZM1 10L8 5L4 10ZM14 23L21 16L18 22Z"/></svg></button>
       <button data-scene="spider"><svg viewBox="0 0 24 24"><path d="M7 8L5 3L8 4L10 8H14L16 4L19 3L17 8L23 6V12L21 9L17 12L23 14V20L21 16L17 15L19 22L15 18L14 15H10L9 18L5 22L7 15L3 16L1 20V14L7 12L3 9L1 12V6ZM9 11V13H11V11ZM13 11V13H15V11Z" fill-rule="evenodd"/></svg></button>
       <button data-scene="soldier"><svg viewBox="0 0 24 24"><path d="M7 1H17V7H19V9H5V7H7ZM8 10H16V13L14 15H10L8 13ZM4 22V18L8 15L12 19L16 15L20 18V22Z"/></svg></button>
+      <button id="compare" hidden><svg viewBox="0 0 24 24"><path d="M1 4H11V20H1ZM13 4H23V20H13ZM15 6V18H21V6Z" fill-rule="evenodd"/></svg></button>
     </nav>
+    <aside hidden></aside>
     <section></section>
     <footer>
       <button id="play"><svg viewBox="0 0 24 24"><path d="M5 3H10V21H5ZM14 3H19V21H14Z"/></svg></button>
@@ -56,6 +79,7 @@
   <script src="../js/battle-view.js"></script>
   <script src="impact-samples.js"></script>
   <script src="impact-fire.js"></script>
+  <script src="impact-pixel.js"></script>
   <script src="impact-lab.js"></script>
 </body>
 </html>
