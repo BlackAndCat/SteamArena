@@ -1,4 +1,4 @@
-// 转身实验室只负责取景、场地和时间采样。装配和投影一律走正式车辆画笔。
+// 转身实验室复用同一试车道。保留原有双车取景，新旧画笔并排比较时读独立固定步记录。
 (() => {
   'use strict';
   const canvas = document.querySelector('canvas');
@@ -49,7 +49,7 @@
     return { rect, line, disc };
   }
   // 远景、带拱窗的厂房和铸铁试车道只在视口变更时绘制。固定纹理种子使不同朝向能逐像素比较。
-  function yard() {
+  function yard(single = false) {
     const scene = canvasOf(W, H);
     const g = scene.getContext('2d');
     const { rect, line, disc } = pen(g);
@@ -58,7 +58,7 @@
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return floor(seed / 4294967296 * n);
     };
-    const skyline = round(H * (narrow ? 0.25 : 0.49));
+    const skyline = round(H * (single ? 0.57 : narrow ? 0.25 : 0.49));
     road = skyline + 20;
     const stops = ['#403b46', '#655456', '#80615a', '#9e745d', '#bb8a62', '#cf9e69', '#deb275'];
     for (let y = 0; y < road; y++) {
@@ -202,6 +202,16 @@
     pixels = new Uint32Array(picture.data.buffer);
     return new Uint32Array(scene.data.buffer);
   }
+  // 保留静态截图与旧双车入口。三栏走同一份单跨厂房底图，不在旧入口加载战斗。
+  const params = new URLSearchParams(location.search);
+  if (!params.has('still') && !params.has('classic')) {
+    canvas.hidden = true;
+    W = 528; H = 360; narrow = true;
+    const scene = canvasOf(W, H);
+    scene.getContext('2d').putImageData(yard(true), 0, 0);
+    window.TurnLab = { ready: import('./turn-compare.js').then(module => module.compare(scene, params)) };
+    return;
+  }
   let background = resize();
 
   function draw(seconds) {
@@ -233,7 +243,7 @@
 
   // 固定时间入口只供本页截图脚本。正常打开自动播放，窗口变化时重新取景。
   window.TurnLab = { draw };
-  const still = new URLSearchParams(location.search).has('still');
+  const still = params.has('still');
   addEventListener('resize', () => {
     background = resize();
     if (still) draw(0);

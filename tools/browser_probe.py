@@ -207,6 +207,8 @@ def laboratory(root=ROOT):
             item = (root / urlsplit(path).path.lstrip('/')).resolve()
             if (item.parent, item.suffix) in ((root / 'js', '.js'), (root / 'config', '.json')):
                 return str(item)
+            if item.parent == root / 'tools' and item.name in ('turn-box.js', 'turn-compare.js'):
+                return str(item)
             if item.parent == root / 'tools' and item.stem in ('turn-lab', 'mod-lab') and item.suffix in ('.js', '.html'):
                 return str(item)
             examples = root / 'modding' / 'examples'

@@ -104,7 +104,11 @@ def projection(cdp):
       const read = () => new Uint32Array(g.getImageData(0, 0, image.width, image.height).data.buffer);
       const draw = ({car, canvas}, fromFacing, progress) =>
         SA.TurnView.draw(g, car, { pivotX, time: 1, progress, fromFacing, canvas });
-      let matches = 0;
+      let matches = 0, endpoints = 0;
+      // 同一批车额外检查两套方盒。工坊炮口包含装配图补边，不按默认画布裁掉。
+      for (const item of cars) item.shell = SA.TurnBox.trace(item.canvas, pivotX, 170);
+      const box = (item, fromFacing, progress, facet) =>
+        SA.TurnBox.draw(g, item.shell, { pivotX, progress, fromFacing, canvas: item.canvas }, facet);
       const before = JSON.stringify(cars.map(item => item.car));
       for (const item of cars) for (const from of [1, -1]) {
         for (const p of [0, 1]) {
@@ -121,6 +125,11 @@ def projection(cdp):
           draw(item, from, p);
           if (read().some((v, i) => v !== raw[i])) throw Error('交接像素发生变化');
           matches++;
+          for (const facet of [false, true]) {
+            clear(); box(item, from, p, facet);
+            if (read().some((v, i) => v !== raw[i])) throw Error('方盒未按原像素交接');
+            endpoints++;
+          }
         }
         for (let i = 1; i < 20; i++) {
           clear();
@@ -134,6 +143,11 @@ def projection(cdp):
         const sign = p < 0.5 ? from : -from;
         const tip = g.getImageData(525 + sign * 384 - 8, 210, 16, 45).data;
         if (!frame.inside || !tip.some((v, i) => i % 4 === 3 && v)) throw Error('长炮管口被截断');
+        for (const facet of [false, true]) {
+          clear(); box(mixed, from, p, facet);
+          const end = g.getImageData(525 + sign * 384 - 8, 210, 16, 45).data;
+          if (!end.some((v, i) => i % 4 === 3 && v)) throw Error('方盒切走工坊长炮');
+        }
       }
       if (before !== JSON.stringify(cars.map(item => item.car))) throw Error('转身修改了规则状态');
       const costs = [];
@@ -143,11 +157,127 @@ def projection(cdp):
         if (i >= 20) costs.push(performance.now() - start);
       }
       costs.sort((a, b) => a - b);
+      const boxes = [];
+      for (const facet of [false, true]) {
+        const times = [];
+        for (let i = 0; i < 120; i++) {
+          const t = performance.now();
+          cars.forEach((item, j) => box(item, j % 2 ? -1 : 1, ((i + 13 * j) % 61) / 60, facet));
+          if (i >= 20) times.push(performance.now() - t);
+        }
+        boxes.push(times.sort((a, b) => a - b)[89]);
+      }
       await session.dispose();
-      return { matches, p90: costs[89] };
+      return { matches, endpoints, p90: costs[89], boxes };
     })()''')
-    assert result['matches'] == 20
+    assert result['matches'] == 20 and result['endpoints'] == 40
+    print('方盒两端像素一致', result['endpoints'], '五车画笔 P90 毫秒', [round(t, 2) for t in result['boxes']])
     print('两端像素一致', result['matches'], '五车画笔 P90 毫秒', round(result['p90'], 2))
+
+
+def comparison(cdp, endpoint):
+    """三栏共用真实进度和转向结果。检查轮廓、战损、同帧倒拖、焦点及窄屏操作区。"""
+    # 连续读回会触发浏览器换栅格器，整数色阶舍入不再一致。仅在像素对照阶段固定软件画布。
+    cdp.call('Page.addScriptToEvaluateOnNewDocument', dict(source="""
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type, opts) {
+        return original.call(this, type, { ...opts, willReadFrequently: true });
+      };
+    """))
+    cdp.call('Page.navigate', {'url': endpoint + '/tools/turn-lab.html?car=twin'})
+    wait_for_lab(cdp, 'TurnLab')
+    evaluate(cdp, 'TurnLab.ready')
+    result = evaluate(cdp, r"""(() => {
+      const q = s => document.querySelector(s), cursor = q('input');
+      const view = document.createElement('canvas');
+      view.width = 600; view.height = 390;
+      const g = view.getContext('2d', { willReadFrequently: true });
+      g.translate(300, 300);
+      function seek(i) {
+        cursor.value = i;
+        cursor.dispatchEvent(new Event('input'));
+        return [...document.querySelectorAll('section canvas')].map(c => c.toDataURL());
+      }
+      const check = (value, id) => { if (!value) throw Error(id); };
+      const widths = {}, turns = [], count = [];
+      let shots = 0;
+      for (let grade = 0; grade < 3; grade++) {
+        for (const button of document.querySelectorAll('nav button')) {
+          button.click();
+          const { id, frames, shell, car } = TurnLab.reel;
+          const flip = frames.filter((f, i) => i && f.facing !== frames[i - 1].facing).length;
+          check(flip === (id === 'crash' ? [0, 1, 0][grade] : 2), id + ' 错向');
+          if (id === 'crash') turns.push(flip);
+          const index = frames.findIndex(f => f.progress > 0.35), sample = seek(index);
+          check(new Set(sample).size === 3 && index > 0, id + ' 三栏未分开');
+          check(Math.sign(frames[index].grade) === [0, 1, -1][grade], id + ' 坡向');
+          for (const f of frames) if (f.progress) {
+            check(f.facing === (f.progress < 0.5 ? f.fromFacing : -f.fromFacing), id + ' 中点');
+            const center = f.x + (frames[0].pivotX - f.pivotX) * f.facing;
+            check(Math.abs(center) < 0.001 && Number.isFinite(f.y), id + ' 支点 ' + center);
+          }
+          for (const j of [0, frames.length - 1]) check(new Set(seek(j)).size === 1, id + ' 起止侧面');
+          check(seek(index).every((url, i) => sample[i] === url), id + ' 倒拖');
+          count.push(frames.length);
+          if (grade) continue;
+          if (id === 'twin' || id === 'skirt') check(shell.slabs.some(p => p.side), id + ' 侧挂');
+          if (id === 'wreck') {
+            const { before } = TurnLab.reel;
+            check(before.car.v.body[4][10].hp > 0 && car.v.body[4][10].hp === 0, '毁前副本');
+            check(frames[before.end - 1].progress >= 0.25 && frames[before.end].progress < 0.5, '破口时机');
+            check(JSON.stringify(before.shell.slabs) !== JSON.stringify(shell.slabs), '受损轮廓未刷新');
+            const old = seek(before.end - 1);
+            seek(before.end);
+            check(seek(before.end - 1).every((url, i) => old[i] === url), '倒拖未恢复重炮');
+          }
+          // 只验确有承载的中腹。上下保留靴间空隙和撞击组的单侧上层轮廓。
+          const canvas = SA.SPR.renderVehicle(car.v, { key: 'proof', occ: car.occ });
+          for (const facet of [false, true]) for (let i = 15; i <= 85; i++) {
+            g.clearRect(-300, -300, view.width, view.height);
+            const f = SA.TurnBox.draw(g, shell, { ...frames[0], canvas, progress: i / 100 }, facet);
+            const { w, h } = f;
+            const data = g.getImageData(300 + f.x, 300 + f.y, w, h).data;
+            const at = (x, y) => data[(y * w + x) * 4 + 3];
+            let a = w, b = -1, low = 0;
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y)) {
+              a = Math.min(a, x); b = Math.max(b, x); low = y;
+            }
+            check(b - a + 1 >= 2 * shell.half - 1 && a > 0 && b < w - 1, id + ' 过薄或被裁');
+            check(low + f.y >= -4 && low + 1 < h, id + ' 接地');
+            if (i === 50) widths[id] = b - a + 1;
+            for (let y = Math.ceil(h * 0.52); y < h * 0.65; y++)
+              for (let x = Math.ceil(w * 0.42); x < w * 0.58; x++) check(at(x,y) === 255, id + ' 漏空 ' + i);
+            shots++;
+          }
+        }
+        q('#grade').click();
+      }
+      check(SA.S.previewOnly && !localStorage.getItem('steam_arena_save_v4') &&
+        !localStorage.getItem('steam_arena_blueprints_v2'), '样机写档');
+      return { turns, widths, variants: count.length, shots };
+    })()""")
+    assert result['variants'] == 24 and result['shots'] == 1136
+    print('三栏同帧', result)
+    for width, height in [(1366, 768), (844, 390), (390, 844), (568, 320), (320, 568)]:
+        cdp.call('Emulation.setDeviceMetricsOverride', dict(width=width, height=height, deviceScaleFactor=1, mobile=width < 1000))
+        assert evaluate(cdp, """(() => {
+          const q = s => document.querySelector(s);
+          function inside() {
+            return [...document.querySelectorAll('button:not([hidden]),input')].every(b => {
+              const r = b.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 &&
+                r.right <= innerWidth && r.bottom <= innerHeight && b.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+            });
+          }
+          if (!inside()) return false;
+          const pane = q('[data-take=b]');
+          pane.click();
+          if (!inside() || !q('section.solo')) return false;
+          pane.click(); q('#slow').click();
+          const slow = q('#slow').getAttribute('aria-pressed');
+          q('#slow').click(); q('#reset').click(); q('#play').click();
+          return inside() && !q('section.solo') && slow === 'true' && +q('input').value === 0;
+        })()"""), (width, height)
 
 
 def run():
@@ -156,6 +286,7 @@ def run():
     with laboratory(root) as (client, endpoint):
         capture(client, endpoint)
         projection(client)
+        comparison(client, endpoint)
 
 
 if __name__ == '__main__':

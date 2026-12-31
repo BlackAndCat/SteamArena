@@ -107,10 +107,16 @@
   - 同一辆车的一条 210 步记录，按战斗规则支付和受击。关闭兵潮、固定检修台视角，普通栏为无战场遮挡的车身原画。热车两组为隔离条件，初温 104 ℃，由实伤入口打破指定部件。双喷 16 次供能，直射一次，反装四发推进一次，增速每秒 34.439 像素。先后破箱在第 75 与 117 帧各淋两炉，连爆在第 84 帧实扣四件，两箱各八点，淋到同一幸存炉。
   - [Chrome 逐帧回归](../tools/chem-lab-check.py)覆盖同帧、倒拖、换车、战损重取、键盘焦点和五种桌面与模拟触屏尺寸。固定软件画布时四栏绘制提交 P90 为 0.6～1.1 毫秒。首关、图集 252、试驾与战役 136 局通过。无主档写入。待制作人选择常态、动作强度、查看范围与跨场方式，未接正式画笔。
 
-- [x] `+chem-v` · [车间甲](http://localhost:5173/?feel=1&chem=a&garage=1&terrain=parade&convoy=1&steam=jet&warAudio=0) · [双喷甲](http://localhost:5173/?feel=1&chem=a&terrain=parade&convoy=1&steam=jet&warAudio=0) · [反装乙](http://localhost:5173/?feel=1&chem=b&terrain=parade&convoy=1&steam=ram&warAudio=0) · [双箱丙](http://localhost:5173/?feel=1&chem=c&terrain=dover&convoy=1&steam=spill&warAudio=0)。换 `chem=a|b|c` 在同一场看三稿，加 `garage=1` 查看同构车间。按或点 `V` 看己车，再按关闭，每场默认关闭。只在明确选稿的本地试驾启用，全程临时副本。普通入口不载入工具画笔，正式接入待选。
+- [x] `5b8dbc6` · `+chem-v` · [车间甲](http://localhost:5173/?feel=1&chem=a&garage=1&terrain=parade&convoy=1&steam=jet&warAudio=0) · [双喷甲](http://localhost:5173/?feel=1&chem=a&terrain=parade&convoy=1&steam=jet&warAudio=0) · [反装乙](http://localhost:5173/?feel=1&chem=b&terrain=parade&convoy=1&steam=ram&warAudio=0) · [双箱丙](http://localhost:5173/?feel=1&chem=c&terrain=dover&convoy=1&steam=spill&warAudio=0)。换 `chem=a|b|c` 在同一场看三稿，加 `garage=1` 查看同构车间。按或点 `V` 看己车，再按关闭，每场默认关闭。只在明确选稿的本地试驾启用，全程临时副本。普通入口不载入工具画笔，正式接入待选。
   - [实车检查](../tools/chem-view-check.py)覆盖 1366×768、844×390、390×844、320×568、568×320，移罐悬停、落件后撤销、换车、输入焦点、暂停、触点取消、摇杆与第二指切换。主档和蓝图原串一致。三场关闭、全开、在第 364、636、2,202 步切换逐弹、逐次反应与结余一致，同步开关不重播。转无画面跑完，双喷、反装均在 125.017 秒敌胜，双水箱在 52.733 秒敌胜，各组战报逐字段相同。未启用回路仍只显示装配。
   - 首关、工坊、桌面双语、加载、编队、转身、视口、图集 252、试驾和战役 136 局通过。四车 80 兵 1,800 帧普通场主循环 P90 为 5.1 毫秒，首帧 26.7，稳定最长 10.6，494 条记录一致。五车十二图各 1,800 帧 P90 为 5.1～11.2 毫秒。
   - 同一四车 80 兵夹具换双喷、依次独占浏览器。实时时钟关闭、甲、乙、丙各 1,800 帧 P90 为 7.9、8.0、7.9、8.5 毫秒。关闭组多一次反应，固定 60 Hz 输入时钟复跑，四组均 29.983 秒、256 次己车回路动作、453 枚己车弹体，P90 分别为 8.0、7.9、7.9、7.9 毫秒。去掉前 120 帧后各有一帧超过 16.67 毫秒，最长分别为 22.4、19.7、19.8、19.7 毫秒。均计至主循环绘制提交，不含 GPU 合成。
+
+#### P1-3 · 封闭方盒剪影转身
+
+- [x] `+turn-box` · [三栏比稿](http://localhost:5173/tools/turn-lab.html?car=twin)从左到右或从上到下为原投影、甲实心暗铁、乙顶面与侧面分色。点画面放大或返回，底栏暂停、重播、倒拖、四分之一速，最右轮换平地、下坡、上坡。进入按 1 倍速播放。上排依次为[履带](http://localhost:5173/tools/turn-lab.html?car=track)、[短四足](http://localhost:5173/tools/turn-lab.html?car=short)、[双节侧炮](http://localhost:5173/tools/turn-lab.html?car=twin)、[双节裙板](http://localhost:5173/tools/turn-lab.html?car=skirt)、[三节长车](http://localhost:5173/tools/turn-lab.html?car=long&grade=down)、[反装炮](http://localhost:5173/tools/turn-lab.html?car=rear)、[战损](http://localhost:5173/tools/turn-lab.html?car=wreck)、[受撞](http://localhost:5173/tools/turn-lab.html?car=crash)。[原双车取景](http://localhost:5173/tools/turn-lab.html?classic=1)保留。
+  - 只在独立样机按起转车况读取整车轮廓与支撑，封孔后挤出真实厚度，侧挂外伸沿箱壁转。三栏同一固定步，种子 32。受撞组在过中前给已有检查的角冲量 0.025，平地与上坡中止，下坡去程完成、回程中止。抬头观察步的支点移到承重脚，按支点倾斜后再绕车体中轴转向。战损组在去程四分之一后经实伤入口打坏上层火炮，毁前图纸与毁后外沿独立，支持跨越破口来回拖帧。
+  - [浏览器检查](../tools/turn-lab-check.py)八车三坡共 24 组，1,136 次实像素检查未见中腹漏空，正面宽 76～112 像素。新稿 40 项两端逐像素贴合，旧稿 20 项，工坊长炮管口未裁。倒拖固定软件画布，五种桌面与模拟触屏尺寸通过。五车复用已取轮廓的画笔提交 P90 原稿 4.7、甲 2.4、乙 2.7 毫秒，不含初次提取、读回与 GPU 合成。首关、图集 252、试驾、战役 136 局、实战转身按键、四种模拟触屏和双指驾驶通过。**待制作人选稿**，未替换正式投影，工具控件读屏原稿待审。
 
 ### P2 · 大锅小车单独复现
 

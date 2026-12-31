@@ -8,11 +8,50 @@
   <style>
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #1a1614; }
     canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+    [hidden] { display:none !important }
+    main { box-sizing:border-box; min-height:100dvh; display:flex; flex-direction:column; gap:12px; align-items:center; justify-content:center; padding:6px; background:radial-gradient(ellipse at top,#413338,#131216 72%); color:#e9bb7b }
+    nav,footer { display:flex; gap:5px; align-items:center; justify-content:center }
+    section { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:min(100%,calc((100dvh - 145px)*4.3),1900px); gap:6px }
+    section.solo { grid-template-columns:1fr; width:min(100%,calc((100dvh - 145px)*1.46)) }
+    button { border:1px solid #806648; border-radius:3px; background:#211f25; color:inherit; cursor:pointer; padding:0; touch-action:manipulation; overflow:hidden }
+    button:focus-visible { outline:2px solid #ffda8d }
+    button:hover,button[aria-pressed=true] { background:#663021; border-color:#fdbe50; color:#fff0c4 }
+    main canvas { height:auto }
+    nav button { width:min(11vw,98px) }
+    footer button { width:44px; height:42px }
+    footer svg { display:block; margin:auto; width:26px; height:26px; fill:currentColor }
+    input { accent-color:#e8ae54; width:min(42vw,560px) }
+    @media(max-aspect-ratio:1/1) {
+      main { gap:6px }
+      nav { display:grid; grid-template-columns:repeat(4,1fr); gap:3px }
+      nav button { width:min(22vw,80px) }
+      section { grid-template-columns:1fr; width:min(100%,calc((100dvh - 176px)*.49)) }
+      section.solo { width:100% }
+      footer { gap:2px }
+      input { width:calc(100vw - 208px) }
+    }
+    @media(max-height:520px) and (orientation:landscape) {
+      main { gap:6px }
+      nav button { width:min(11vw,78px) }
+      section { width:100% }
+      section.solo { width:min(100%,calc((100dvh - 114px)*1.46)) }
+    }
   </style>
 </head>
 <body>
-  <canvas></canvas>
-  <!-- 只读正式构筑和零件画笔。样机不初始化玩家状态，不接入车间、战斗与音频。 -->
+  <canvas id="classic"></canvas>
+  <main hidden>
+    <nav></nav>
+    <section></section>
+    <footer>
+      <button id="play"><svg viewBox="0 0 24 24"><path d="M5 3H10V21H5ZM14 3H19V21H14Z"/></svg></button>
+      <button id="reset"><svg viewBox="0 0 24 24"><path d="M3 3L6 6A9 9 0 1 1 3 15H6A6 6 0 1 0 8 8L11 11H3Z"/></svg></button>
+      <input type="range" min="0" max="1" value="0">
+      <button id="slow" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 16L5 10L9 7H13L17 11L18 13L19 9H23V14L19 16H16L18 20H14L12 17H8L7 20H3L5 17H1Z"/></svg></button>
+      <button id="grade"><svg viewBox="0 0 24 24"><path d="M2 13H22V16H2Z"/></svg></button>
+    </footer>
+  </main>
+  <!-- 旧版固定取景只读车图。比稿另起内存战局采样，不接入音频和正式存档。 -->
   <script src="../js/palette.js"></script>
   <script src="../js/config.js" data-sa-preload></script>
   <script src="../js/modules.js"></script>
@@ -24,6 +63,7 @@
   <script src="../js/vehicle.js"></script>
   <script src="../js/content.js"></script>
   <script src="../js/turn-view.js"></script>
+  <script src="turn-box.js"></script>
   <script src="turn-lab.js"></script>
 </body>
 </html>
