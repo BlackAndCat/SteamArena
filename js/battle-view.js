@@ -2294,9 +2294,25 @@ SA.BattleView.create = function createBattleView(api) {
   // 而是按这些弹画一道从管口到最远那一发的连续蒸汽锥——最远处就是射程尽头或打中的车，所以绝不会超过射程；
   // 停止喷射后，蒸汽团跟着最后几发离开管口、飞到射程尽头散掉
   const JETS = new Map(), JET_NOW = new Map(), JET_NOW_POOL = [];
+  // 常规世界画布按整数像素平移。相同半径只构造一次各行的阶梯边界，透明度和先后顺序仍逐团合成。
+  // 超远景缩绘时各行存在亚像素覆盖，保留原有采样。
+  const jetDiscs = [];
+  let jetPixels = false;
   function jetDisc(x, y, r) {
     x = Math.round(x); y = Math.round(y); r = Math.max(1, Math.round(r));
-    for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); g.fillRect(x - w, y + dy, w * 2 + 1, 1); }
+    if (!jetPixels || r > 40) {
+      for (let dy = -r; dy <= r; dy++) { const w = Math.floor(Math.sqrt(r * r - dy * dy)); g.fillRect(x - w, y + dy, w * 2 + 1, 1); }
+      return;
+    }
+    let disc = jetDiscs[r];
+    if (!disc) {
+      disc = jetDiscs[r] = new Path2D();
+      for (let dy = -r; dy <= r; dy++) {
+        const w = Math.floor(Math.sqrt(r * r - dy * dy));
+        disc.rect(-w, dy, w * 2 + 1, 1);
+      }
+    }
+    g.translate(x, y); g.fill(disc); g.translate(-x, -y);
   }
   // 喷流末端的圆团和滞留白雾比单发射线宽。沿实心棱边从雾心投影遮住背面，空窗仍能透出喷流。
   // 只裁画布。实际伤害、喷射射程与雾心漂移均由战斗层决定。
@@ -2356,7 +2372,10 @@ SA.BattleView.create = function createBattleView(api) {
       if (!j) JETS.set(key, j = { hist: [] });
       const sh = n.newest;
       j.ox = sh.originX; j.oy = sh.originY; j.a = Math.atan2(sh.vy, sh.vx); j.proj = n.proj; j.range = n.range; j.cone = n.cone; j.min = n.min; j.seen = t;
-      j.hist.push([t, Math.min(n.range, n.max)]);
+      // 暂停或高刷新率下，同一规则时刻可能重画多次。每个时刻仅需一个最远样本。
+      const last = j.hist[j.hist.length - 1], end = Math.min(n.range, n.max);
+      if (last && last[0] === t) last[1] = Math.max(last[1], end);
+      else j.hist.push([t, end]);
     }
     for (const [key, j] of JETS) {
       // 远端：最近 0.15 秒里喷流弹到过的最远处（打中车时停在车表并爆成大股白雾）
@@ -3291,6 +3310,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (B.ter?.solids) for (const cover of B.ter.solids) SA.TerrainArt.solid(g, B.ter, cover, fxc.cars);
     // 鱼叉：飞行中的抓钩拖着铁链、连上后的粗铁链（两端用战斗给的实时世界坐标）、收链 / 断链
     harpoons(t);
+    jetPixels = fit === 1;
     steamJets(t);
     // 只给真正受到照射的外露件留出透雾光斑。岩壁截光时仍画反光，不揭开其后方的车身。
     const light = B.ter?.works?.stations?.lamp?.light;
