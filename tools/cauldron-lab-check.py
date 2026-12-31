@@ -61,6 +61,46 @@ def check(c, base):
         guarded()
         print(seed, contact, row)
 
+    # 四场原装对局。首步既核对事件，也截取实际画布用过的裁片，防止只有粒子记录却漏画。
+    for scene, frame, unit, cause in [('bullet',3229,42,'bullet'), ('rim',1892,30,'rim'),
+                                     ('far',840,5,'rim'), ('shell',2373,23,'shell')]:
+        visit(f'scene={scene}&frame={frame-1}')
+        assert js("document.querySelector('#left').hidden && document.querySelector('#right').hidden")
+        js("""window.cuts=[];
+          const original=CanvasRenderingContext2D.prototype.drawImage;
+          CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+            if (args.length===8 && image===SA.MobArt.mob('cauldron',0).c) cuts.push(args.slice(0,4));
+            return original.call(this,image,...args);
+          };
+          window.inspect=n=>{
+            cuts.length=0; const live=seek(n), b=CauldronLab.state;
+            return [live, b.presentation.filter(e=>e.type==='mob' && e.data.action==='death')
+              .map(e=>[e.data.id,e.data.cause,e.data.critical]),
+              b.parts.filter(p=>p.col?.cut).map(p=>[p.col.piece,p.x,p.y,p.down||false]),
+              cuts,b.parts.filter(p=>p.type==='blast_core').length];
+          }; void 0""")
+        before = js(f'inspect({frame-1})')
+        assert before[0][0] == unit and before[0][2] > 0 and before[1:4] == [[], [], []], before
+        fatal = js(f'inspect({frame})')
+        assert fatal[1] == [[unit,cause,cause=='rim']], fatal
+        assert [p[0] for p in fatal[2]] == ['wheel','lip','plate','plate']
+        assert sorted(fatal[3]) == [[0,0,62,12],[0,12,31,23],[3,35,56,23],[31,12,31,23]], fatal
+        assert fatal[4] == (scene == 'rim'), fatal
+        resting = js(f'inspect({frame+180})')
+        assert len(resting[2]) == 1 and resting[2][0][3] and resting[3] == [[3,35,56,23]], resting
+        assert js(f'inspect({frame+370})')[2:4] == [[],[]]
+        assert js(f'inspect({frame})') == fatal
+        print(scene, unit, frame, before[0][2], fatal[1], len(fatal[3]), resting[3])
+        guarded()
+
+    # 低动效只画翻扣的轮架，不能把爆风和粒子送到画面，存档与普通版一样保持只读。
+    c.call('Emulation.setEmulatedMedia', {'features': [{'name':'prefers-reduced-motion','value':'reduce'}]})
+    visit('scene=rim&frame=1892')
+    assert js("CauldronLab.state.parts.map(p=>[p.col?.piece,p.vx,p.vy,p.down])") == [['wheel',0,0,True]]
+    guarded()
+    c.call('Emulation.setEmulatedMedia', {'features': []})
+
+    visit('seed=20261237&frame=660')
     # 暂停时倒拖到追上后的第一秒。触摸按住倒车键，松开后再退回相同步，原输入也应一起重放。
     c.call('Emulation.setTouchEmulationEnabled', {'enabled': True})
     for width, height in [(1366,768), (844,390), (390,844), (320,568), (568,320)]:
@@ -95,6 +135,58 @@ def check(c, base):
         js("document.querySelector('#reset').click();seek(1340)")
         assert abs(js('seek(1340)')[7]) < 1e-6
         print('触屏倒出间距', row[7])
+    guarded()
+
+    # 实际试驾 HUD 和画笔。只给普通致命弹留残血，所有弹道都经过正式扫掠。用替身记声音调用，不试听。
+    c.call('Emulation.clearDeviceMetricsOverride')
+    c.call('Emulation.setTouchEmulationEnabled', {'enabled': False})
+    c.call('Page.navigate', {'url': base+'/?feel=1&terrain=parade&convoy=1&warAudio=0'})
+    rows = js("""(async()=>{
+      while(!window.SA?.Battle?.debug?.B?.gauntlet) await new Promise(requestAnimationFrame);
+      const d=SA.Battle.debug, rows=[];
+      for (const mode of ['hit','exit','bullet','rim','dense','full','off']){
+        SA.Scenes.fxOn=()=>mode!=='off';
+        SA.Battle.start(SA.CampUI.convoyTrial('parade',false));
+        const b=d.B, from=b.p, heard=[], events=[];
+        b.intro=null; b.frozen=true; b.replayDriver=()=>{}; b.fireMode='manual';
+        b.gauntlet.nextPack=Infinity;
+        d.place('p',-935,1); d.place('p',-604); d.step(1.2);
+        const m=b.bridge.spawnMob({kind:'cauldron',x:-285,spawnSide:'right'});
+        m.x=b.bridge.bounds(from).right+m.w/2+(mode==='hit'?150:0);
+        SA.Audio.play=k=>heard.push(k);
+        b.onEvent=(type,e)=>{if(type==='mob'&&e.id===m.id)events.push([Math.round(b.t*60),e.action,e.cause]);};
+        d.step(1/60);
+        if(mode==='dense') b.mobSystem.strike(b.bridge.spawnMob({kind:'soldier',x:-75}),999,'bullet',{from,vx:400});
+        if(mode==='full') b.parts=Array.from({length:288},()=>({type:'smoke',x:0,y:0,vx:0,vy:0,life:1,max:1}));
+        if(mode==='exit'){m.edge=m.withdraw=true;m.x=b.cam.x+b.cam.w+m.w+20;}
+        else {
+          const rim=mode==='rim', x=rim?m.x:m.x-m.w/2-7, y=rim?m.y-m.h-8:m.y-m.h*.43;
+          if(!rim && mode!=='hit') m.hp=.02;
+          b.shots.push({from,to:b.e,weaponCell:{id:'mg_s'},weapon:{...SA.MODULES.mg_s},x,y,originX:x,originY:y,
+            vx:rim?0:1200,vy:rim?2100:0,g:0,dmg:SA.MODULES.mg_s.dmg,big:false});
+        }
+        d.step(1/60);
+        const pieces=b.parts.filter(p=>p.col?.cut);
+        rows.push([mode,events,m.hp,!!m.dead,b.mobStats.kills,b.mobStats.rim,heard,pieces.map(p=>p.col.piece),
+          b.parts.length,pieces.every(p=>p.down),b.shake,b.parts.some(p=>p.type==='spark')]);
+      }
+      return rows;
+    })()""")
+    for mode, events, hp, dead, kills, rim, heard, pieces, total, down, shake, sparks in rows:
+        if mode=='hit':
+            assert hp>0 and not dead and events==[[74,'hit','bullet']] and heard==['hit.ricochet']
+            assert not kills and not pieces
+        elif mode=='exit':
+            assert hp>0 and dead and not (events or kills or heard or pieces)
+        else:
+            assert dead and not hp and kills==1+(mode=='dense') and rim==(mode=='rim')
+            assert events==[[74,'death','rim' if rim else 'bullet']]
+            assert heard==(['boom','crush.machine','crush.plate'] if rim else ['crush.machine'])
+            assert total <= 288 and len(pieces)=={'off':1,'dense':2,'full':2}.get(mode,4)
+            assert pieces==['wheel','lip','plate','plate'][:len(pieces)]
+            if mode=='off':
+                assert down and not shake and not sparks
+        print(mode, events, pieces, heard, total)
     guarded()
 
 

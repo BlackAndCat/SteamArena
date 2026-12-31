@@ -44,6 +44,15 @@ for (const kind of Object.keys(SA.MobArt.DEBRIS)) for (const sign of [-1, 1]) {
   } else {
     const first = pieces.find(p => p.wreck);
     assert(first && Math.sign(first.vx) === sign && pieces.some(p => p.vy < first.vy));
+    // 锅车死亡首步须看得见低抛轮架、抬高的整圈锅沿和分离的两块铆板。双向来弹都要验证。
+    if (kind === 'cauldron') {
+      assert.equal(pieces.length, 4);
+      assert.deepEqual([...first.cut], [3, 35, 56, 23]);
+      const lip = pieces.find(p => p.piece === 'lip');
+      assert.deepEqual([...lip.cut], [0, 0, 62, 12]);
+      assert(lip.y < m.y - m.h && lip.vy < first.vy && Math.sign(lip.vx) === sign);
+      assert.equal(new Set(pieces.map(p => p.x)).size, 4);
+    }
     if (kind === 'soldier') {
       assert.equal(pieces.length, 7);
       assert(pieces.every(p => Math.sign(p.vx) === sign && (p === first || p.size < first.size)));

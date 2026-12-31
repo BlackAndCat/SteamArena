@@ -1,7 +1,16 @@
-// 两次广场边援的隔离回放。时间条只重建驾驶输入，灯柱、锅车、撤退与射击都由实战规则产生。
+// 两次广场追车与四场真实击毁。时间条只重建驾驶输入，灯柱、锅车、撤退与射击都由实战规则产生。
 (() => {
   'use strict';
-  const url = new URLSearchParams(location.search), seed = url.get('seed') === '20261237' ? 20261237 : 20261233;
+  const url = new URLSearchParams(location.search);
+  // 帧号只裁剪时间条。全部从开局起算，不移动锅车、不改耐久，也不在指定帧补画碎件。
+  const clips = {
+    bullet: { terrain: 'tower', seed: 20261236, frame: 3229 },
+    shell: { terrain: 'tower', seed: 20261244, frame: 2373 },
+    rim: { terrain: 'parade', seed: 20261232, frame: 1892, pair: true },
+    far: { terrain: 'clock', seed: 20261243, frame: 840, pair: true },
+  };
+  const clip = Object.hasOwn(clips, url.get('scene')) && clips[url.get('scene')];
+  const seed = clip ? clip.seed : url.get('seed') === '20261237' ? 20261237 : 20261233;
   const q = selector => document.querySelector(selector);
   const canvas = q('canvas'), cursor = q('input'), play = q('#play'), slow = q('#slow');
   const pause = play.querySelector('path').getAttribute('d');
@@ -10,22 +19,38 @@
   const drive = new Map();
   const held = new Map();
 
-  // 四足主车和高抛僚机分别取自两个试驾副本。主车手动停火，僚机照常行动。
+  if (clip) {
+    cursor.min = clip.frame - 100;
+    cursor.max = clip.frame + 390;
+    q('#left').hidden = q('#right').hidden = true;
+  }
+
+  // 追车由四足主车手动停火，僚机照常行动。击毁时由原 AI 驾驶单车或双车。
   function start() {
     track?.dispose();
-    const { primary } = SA.S.Blueprints.previewConvoy(true);
-    const { wingman } = SA.S.Blueprints.previewConvoy(false);
-    const gauntlet = SA.Gauntlet.plan('parade');
-    track = SA.Battle.debug.playback({ terrain: 'parade', gauntlet, manual: true, seed, wingman: true,
-      allies: [{ vehicle: primary }, { vehicle: wingman, wingman: true }], e: gauntlet.vehicles.at(-1).vehicle });
-    track.state.fireMode = 'manual';
+    const { primary, wingman } = SA.S.Blueprints.previewConvoy(false);
+    const terrain = clip ? clip.terrain : 'parade', gauntlet = SA.Gauntlet.plan(terrain);
+    const pair = (a, b) => ({ allies: [{ vehicle: a }, { vehicle: b, wingman: true }], wingman: true });
+    const team = !clip ? pair(SA.S.Blueprints.previewConvoy(true).primary, wingman)
+      : clip.pair ? pair(wingman, primary) : { p: primary };
+    track = SA.Battle.debug.playback({ terrain, gauntlet, manual: !clip, seed, ...team, e: gauntlet.vehicles.at(-1).vehicle });
+    if (!clip) track.state.fireMode = 'manual';
     step = 0;
-    while (step < +cursor.min) advance();
+    while (step < +cursor.min && !track.done) advance();
     track.attach(canvas);
+    if (clip) track.state.onEvent = (type, data) => {
+      // 每个固定步由回放器清空队列。爆风只取有引信实际起爆的一次接触通知。
+      if (type === 'mob' && data.kind === 'cauldron' && (data.action === 'hit' || data.action === 'death'))
+        track.state.presentation.push({ type, data });
+      if (type === 'impact' && data.mobHit && data.splash)
+        track.state.presentation.push({ type: 'mobBlast', data });
+    };
     SA.Scenes.beginAnimals(seed);
   }
   function advance() {
-    const direction = drive.get(++step) ?? (step > 205 ? 1 : 0);
+    step++;
+    if (clip) return track.step();
+    const direction = drive.get(step) ?? (step > 205 ? 1 : 0);
     track.step({ left: direction < 0, right: direction > 0 });
   }
   function seek(end) {
@@ -65,7 +90,7 @@
   }
   const keys = { ArrowLeft: -1, ArrowRight: 1, KeyA: -1, KeyD: 1 };
   window.onkeydown = e => {
-    if (e.target === cursor || e.altKey || e.ctrlKey || e.metaKey || !keys[e.code]) return;
+    if (clip || e.target === cursor || e.altKey || e.ctrlKey || e.metaKey || !keys[e.code]) return;
     e.preventDefault();
     if (!e.repeat) steer(e.code, keys[e.code]);
   };

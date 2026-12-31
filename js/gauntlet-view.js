@@ -694,10 +694,34 @@ SA.GauntletView = (() => {
     g.restore();
   }
 
+  // 直接从原锅图拆下轮架、整圈锅沿和两片铆板。沿用小兵乙稿的低抛主体和顺弹道高抛，
+  // 第一帧就留出断缝，免得夹车时所有碎件都重叠在轮底。只关动效时在原地留下翻扣的轮架。
+  function breakCauldron(d, part, dense, still) {
+    const { x, y, zoom, dir } = d, kick = d.hitDir || -dir;
+    const flip = dir > 0 ? -1 : 1;
+    part('shard', x, still ? y - 1 : y - 11 * zoom, still ? 0 : kick * 84, still ? 0 : -76, 6,
+      { piece: 'wheel', cut: [3, 35, 56, 23], flip, zoom, wreck: true, still });
+    if (still) return;
+    part('shard', x + kick * 5 * zoom, y - 62 * zoom, kick * 195, -270, 1.9,
+      { piece: 'lip', cut: [0, 0, 62, 12], flip, zoom });
+    if (dense) return;
+    for (const side of [-1, 1]) {
+      const forward = side === kick;
+      part('shard', x + side * 21 * zoom, y - (forward ? 36 : 32) * zoom,
+        kick * (forward ? 308 : 47), forward ? -178 : -234, 1.7,
+        { piece: 'plate', cut: [side === flip ? 31 : 0, 12, 31, 23], flip, zoom });
+    }
+  }
+
   // 一次事实只触发一簇表现。用局部编号打散速度，连续热伤、落水和埋雷都不逐帧堆积碎件。
-  function event(d, part, b, feel, jolt) {
+  function event(d, part, b, feel, jolt, active = true) {
     const { action, kind, x, y, id, dir, sizeScale = 1, zoom = 1 } = d;
     if (action === 'death') flashes.get(b)?.delete(id);
+    const pot = action === 'death' && kind === 'cauldron';
+    if (!active) {
+      if (pot) breakCauldron(d, part, false, true);
+      return;
+    }
     if (action === 'hit' && b) {
       let hits = flashes.get(b);
       if (!hits) flashes.set(b, hits = new Map());
@@ -729,11 +753,12 @@ SA.GauntletView = (() => {
       const n = Math.round(sizeScale * (d.critical ? 24 : dense ? 2 : burst ? 12 : 4));
       for (let i = 0; i < n; i++) {
         const a = i * 2.4 + (id || 0);
-        const lift = (d.critical ? 55 : 6) * zoom, speed = burst ? 195 : 72;
+        const lift = (d.critical ? 55 : pot ? 32 : 6) * zoom, speed = burst ? 195 : pot ? 145 : 72;
         part(spider ? 'ember' : burst ? 'fire' : 'spark', x, y - lift, speed * Math.cos(a),
           speed * (Math.sin(a) - (d.critical ? 1.5 : 0.65)), burst ? 0.28 + i % 6 * 0.05 : 0.18, spider ? P.fire[2 + i % 2] : undefined);
       }
     }
+    if (pot) return breakCauldron(d, part, dense, false);
     if (action === 'death' || action === 'crash') {
       const pieces = A.DEBRIS[kind], crush = d.cause === 'crush', crash = action === 'crash';
       const air = kind === 'gyro_drone' || kind === 'paratroop_pod';

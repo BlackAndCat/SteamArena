@@ -249,13 +249,18 @@ SA.BattleView.create = function createBattleView(api) {
   const vpart = (type, x, y, vx, vy, life, col) => {
     // 密集击毁时优先回收旧主件或一颗短火星，沿用原有粒子总预算。
     if (B.parts.length >= partCap() + 28) {
-      if (!col?.wreck) return;
+      const pot = col?.cut && (col.wreck || col.piece === 'lip');
+      if (!col?.wreck && !pot) return;
       let i = B.parts.findIndex(p => p.col?.wreck && p.down);
       if (i < 0) i = B.parts.findIndex(p => p.type === 'spark');
+      // 满屏烟火时仍能辨认锅车散架。保留爆心和飞行中的主件，不提高上限。
+      if (i < 0 && pot) i = B.parts.findIndex(p => !p.col?.wreck && !p.col?.cut && p.type !== 'blast_core');
       if (i < 0) return;
       B.parts.splice(i, 1);
     }
-    B.parts.push({ type, x, y, vx, vy, life, max: life, col, spin: vr(8, 22) });
+    const p = { type, x, y, vx, vy, life, max: life, col, spin: col?.cut ? 0 : vr(8, 22) };
+    if (col?.still) { p.y = groundAt(x) - 1; p.down = true; }
+    B.parts.push(p);
   };
   // 残骸离屏贴图 LRU 缓存：把原本每帧最多 34 次重绘 SA.SPR.drawModule + ctx.filter 优化为 1 次预烘焙 + 极速 GPU drawImage
   const WRECK_SPR_CACHE = new Map();
@@ -1337,11 +1342,16 @@ SA.BattleView.create = function createBattleView(api) {
     car._crushTiltV = (car._crushTiltV || 0) - frontBias * tiltImpulse * spdK * legMul;
     car._crushJitter = Math.max(car._crushJitter || 0, jitter * Math.min(1.2, spdK));
   }
+  // 固定步回放也要收回爆闪与位移，不能将命中首帧的镜头偏移留到片尾。
+  function stepPulse(dt) {
+    feel.age += dt;
+    if (feel.age > 0) feel.kick *= Math.exp(-15 * dt);
+    if (feel.flash > 0) feel.flash = Math.max(0, feel.flash - dt * 2.1);
+  }
   function wreckStep(dt) {
     if (!feel) return;
     if (feel.breach) breachStep(impactTime(B.t + feel.tail));
-    feel.age += dt;
-    if (feel.age > 0) feel.kick *= Math.exp(-15 * dt);
+    stepPulse(dt);
     // 衰减所有车辆的开火视觉后挫量 + 更新碾压残骸产生的车身弹簧颠簸与俯仰
     _allCarsBuf.length = 0;
     const _al = B.allies, _en = B.enemies;
@@ -1373,7 +1383,6 @@ SA.BattleView.create = function createBattleView(api) {
         car._crushTiltV = ctv + at * subDt;
       } else { car._crushTilt = 0; car._crushTiltV = 0; }
     }
-    if (feel.flash > 0) feel.flash = Math.max(0, feel.flash - dt * 2.1);
     while (feel.afterBlasts?.length && feel.afterBlasts[0].at <= B.t + feel.tail) {
       const nb = feel.afterBlasts.shift();
       blastFx(nb.x, nb.y, nb.tier, { dir: nb.dir, chain: true });
@@ -1566,6 +1575,12 @@ SA.BattleView.create = function createBattleView(api) {
   // 地热、挂网和浸水逐步扣血，不能每步都触发一次弹击声、闪白和镜头抖动。
   // 保留规则事件供回放核对，死亡、炮击、爆炸和落石仍各自触发即时反馈。
   const ongoingHits = new Set(['heat', 'steam', 'water', 'wire', 'gate', 'slag', 'deep']);
+  // 只用真实命中和死亡通知画小兵。关特效或降动效时仍保留锅车的静态残架。
+  function mobFx(data) {
+    const active = effectsOn();
+    SA.GauntletView.event(data, vpart, B, feel, jolt, active);
+    if (active && data.action === 'hit') B.shake = Math.max(B.shake, data.deflect ? 1.9 : 0.65);
+  }
   function emit(type, data = {}) {
     sync();
     if (!B || B.headless) return;
@@ -1753,10 +1768,7 @@ SA.BattleView.create = function createBattleView(api) {
     if (type === 'gauntlet' && data.action === 'arrive' && effectsOn() && !feel.reduced) {
       SA.GauntletView.arrive(B, data);
     }
-    if (type === 'mob' && effectsOn()) {
-      SA.GauntletView.event(data, vpart, B, feel, jolt);
-      if (data.action === 'hit') B.shake = Math.max(B.shake, data.deflect ? 1.9 : 0.65);
-    }
+    if (type === 'mob') mobFx(data);
     // 弹丸按逐件实扣合计，保留不足半点的余量。此类命中的逐格整数通知不再重复绘制。
     if (type === 'hit' && data.strike) collectStrike(data);
     if (type === 'text' && data.strike) return;
@@ -3693,6 +3705,24 @@ SA.BattleView.create = function createBattleView(api) {
       // 甲片碎片：翻滚的薄片（宽度随转动忽宽忽窄），落地后躺着淡出
       if (p.type === 'shard') {
         const down = p.y >= groundAt(p.x) - 1, fw = down ? 5 : 1 + Math.round(5 * Math.abs(Math.cos(p.spin * p.life))), fh = 2;
+        if (p.col?.cut) {
+          // 轮架只翻半圈，锅沿和铆板按各自速度翻面。用旋转后的底边接住地面，坡上沿路面倒扣。
+          const { cut, zoom, flip, wreck, piece } = p.col;
+          const w = Math.round(cut[2] * zoom), h = Math.round(cut[3] * zoom), age = p.max - p.life;
+          const angle = wreck ? Math.min(Math.PI, age * 14) : age * (piece === 'lip' ? 8 : cut[0] ? -17 : 13);
+          const slope = down ? Math.atan2(groundAt(p.x + w / 2) - groundAt(p.x - w / 2), w) : 0;
+          const turn = down ? Math.PI + slope : Math.sign(p.vx) * Math.round(angle * 8 / Math.PI) * Math.PI / 8;
+          const half = down ? h / 2 : (Math.abs(w * Math.sin(turn)) + Math.abs(h * Math.cos(turn))) / 2;
+          const base = down ? p.y : groundAt(p.x);
+          g.save();
+          g.translate(Math.round(p.x), Math.round(Math.min(p.y, base - half + 1)));
+          g.rotate(turn);
+          g.scale(flip, 1);
+          g.globalAlpha = Math.min(1, k * 3) * (down && !wreck ? 0.78 : 1);
+          g.drawImage(SA.MobArt.mob('cauldron', 0).c, ...cut, -Math.round(w / 2), -Math.round(h / 2), w, h);
+          g.restore();
+          continue;
+        }
         if (p.col?.piece) {
           const piece = SA.MobArt.piece(p.col.piece, down ? 0 : Math.floor((p.max - p.life) * p.spin));
           const size = p.col.size ?? Math.round((p.col.wreck ? 11 : 8) * (p.col.zoom ?? 1));
@@ -6810,7 +6840,7 @@ SA.BattleView.create = function createBattleView(api) {
         // 水面接住下落的机械件，沿水线短暂沉没；已停稳处被挖空后重新下落。
         if (p.col?.piece) {
           // 乙稿片件初速较高，按样机的指数阻力收束，触地仍按当前地形逐步碰撞。
-          if (p.col.size && !p.down) p.vx *= Math.exp(-2 * dt);
+          if ((p.col.size || p.col.cut) && !p.down) p.vx *= Math.exp(-2 * dt);
           const line = B.ter?.works?.water?.surfaceAt(p.x);
           if (line != null && p.y >= line) {
             p.y = line + 2; p.vx = p.vy = 0; p.down = true;
@@ -7980,7 +8010,17 @@ SA.BattleView.create = function createBattleView(api) {
     return {
       get pause() { return mods.pause; },
       traceShot,
-      consume() { mods.consume(B, effectsOn()); },
+      consume() {
+        mods.consume(B, effectsOn());
+        // 突围画布每步 1/60 秒，只把本步订阅的真实通知送回同一画笔。
+        if (!B.gauntlet || !B.onEvent) return;
+        for (const event of B.presentation) {
+          if (event.type === 'mob') mobFx(event.data);
+          if (event.type === 'mobBlast') battleFx('impact', event.data);
+        }
+        stepPulse(1 / 60);
+        if (B.parts.length) stepParts(1 / 60);
+      },
       draw() {
         draw(true);
         // 试验场复用正式准星、蓄力与装填节奏。不挂载主界面、剧情和文字浮层。
