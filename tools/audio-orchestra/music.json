@@ -1,0 +1,4934 @@
+{
+  "version": 1,
+  "tracks": [
+    {
+      "id": "Backyard Rumble",
+      "name": "Backyard Rumble",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-01-01.ogg",
+          "duration": 20.766375
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-01-02.ogg",
+          "duration": 20.287333333333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-01-03.ogg",
+          "duration": 20.966125
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-01-04.ogg",
+          "duration": 20.348166666666668
+        }
+      ],
+      "gainDb": -1.8035,
+      "lufs": -24.00004,
+      "dbtp": -9.34617,
+      "scenes": [
+        "campaign",
+        "open",
+        "friendly",
+        "street",
+        "commercial",
+        "rural",
+        "forge",
+        "act.0",
+        "act.1",
+        "logging",
+        "flat",
+        "crates",
+        "hills",
+        "ridge",
+        "short",
+        "original",
+        "wall",
+        "lane-dirt",
+        "lane-grass",
+        "lane-stone",
+        "generated:mixed",
+        "stage.0,0",
+        "stage.0,1",
+        "stage.0,2",
+        "stage.1,0",
+        "stage.1,1",
+        "stage.1,3",
+        "stage.1,5",
+        "stage.2,1",
+        "stage.2,3",
+        "stage.2,4",
+        "commercial:0",
+        "commercial:1"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -1.4042,
+        "lufs": -24.0,
+        "dbtp": -8.98711
+      },
+      "loop": {
+        "start": 0.13,
+        "end": 79.968,
+        "fade": 1.2396666666666667
+      }
+    },
+    {
+      "id": "Brass Alley",
+      "name": "Brass Alley",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-02-01.ogg",
+          "duration": 20.115270833333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-02-02.ogg",
+          "duration": 20.098520833333332
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-02-03.ogg",
+          "duration": 19.965958333333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-02-04.ogg",
+          "duration": 19.887791666666665
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-02-05.ogg",
+          "duration": 19.844458333333332
+        }
+      ],
+      "gainDb": -1.813,
+      "lufs": -23.99996,
+      "dbtp": -9.46878,
+      "scenes": [
+        "campaign",
+        "friendly",
+        "street",
+        "qualifier",
+        "commercial",
+        "alley",
+        "qual",
+        "act.0",
+        "act.1",
+        "act.2",
+        "flat",
+        "crates",
+        "short",
+        "wall",
+        "stage.0,0",
+        "stage.0,1",
+        "stage.0,2",
+        "stage.1,0",
+        "stage.1,1",
+        "stage.1,3",
+        "stage.1,4",
+        "stage.1,5",
+        "stage.2,1",
+        "stage.2,3",
+        "stage.2,4",
+        "qualifier:0",
+        "qualifier:1",
+        "qualifier:2",
+        "commercial:0",
+        "commercial:1",
+        "commercial:2",
+        "tournament:0"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -1.4781,
+        "lufs": -23.99999,
+        "dbtp": -9.3108
+      },
+      "loop": {
+        "start": 3.75,
+        "end": 97.142,
+        "fade": 1.0801041666666666
+      }
+    },
+    {
+      "id": "Clockwork Tea",
+      "name": "Clockwork Tea",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-03-01.ogg",
+          "duration": 21.1178125
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-03-02.ogg",
+          "duration": 21.056020833333335
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-03-03.ogg",
+          "duration": 21.0304375
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-03-04.ogg",
+          "duration": 21.1154375
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-03-05.ogg",
+          "duration": 20.94429166666667
+        }
+      ],
+      "gainDb": -1.8252,
+      "lufs": -23.99997,
+      "dbtp": -9.79103,
+      "scenes": [
+        "garage",
+        "arena",
+        "deploy",
+        "suburb",
+        "act.2",
+        "stage.2,0",
+        "stage.2,1",
+        "stage.2,3",
+        "stage.2,4",
+        "commercial:2"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -1.9583,
+        "lufs": -24.00001,
+        "dbtp": -9.92413
+      },
+      "loop": {
+        "start": 0.02,
+        "end": 102.974,
+        "fade": 0.7202916666666667
+      }
+    },
+    {
+      "id": "Clockwork Workshop",
+      "name": "Clockwork Workshop",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-04-01.ogg",
+          "duration": 18.882770833333332
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-04-02.ogg",
+          "duration": 18.836645833333332
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-04-03.ogg",
+          "duration": 18.783854166666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-04-04.ogg",
+          "duration": 18.544729166666666
+        }
+      ],
+      "gainDb": -1.8473,
+      "lufs": -24.00003,
+      "dbtp": -10.26884,
+      "scenes": [
+        "title",
+        "garage",
+        "arena",
+        "deploy",
+        "home"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.0,
+        "duration": 15.0,
+        "gainDb": -0.9849,
+        "lufs": -24.00004,
+        "dbtp": -9.71436
+      },
+      "loop": {
+        "start": 0.07,
+        "end": 72.728,
+        "fade": 1.2793125
+      }
+    },
+    {
+      "id": "Grand Exhibition",
+      "name": "Grand Exhibition",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-05-01.ogg",
+          "duration": 19.014458333333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-05-02.ogg",
+          "duration": 19.1563125
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-05-03.ogg",
+          "duration": 18.725520833333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-05-04.ogg",
+          "duration": 19.191333333333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-05-05.ogg",
+          "duration": 18.603041666666666
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-05-06.ogg",
+          "duration": 19.352020833333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-05-07.ogg",
+          "duration": 18.7253125
+        }
+      ],
+      "gainDb": -1.8331,
+      "lufs": -23.99996,
+      "dbtp": -9.58964,
+      "scenes": [
+        "opening",
+        "boss",
+        "tournament",
+        "act.5",
+        "crystal",
+        "parade",
+        "stage.5,3",
+        "stage.5,5",
+        "garden.6",
+        "gauntlet:parade",
+        "pressure:parade",
+        "gauntlet:crystal",
+        "pressure:crystal",
+        "honor:tour:4:v0",
+        "honor:tour:5:v0",
+        "honor:tour:5:v1",
+        "tournament:5"
+      ],
+      "preview": {
+        "part": 4,
+        "offset": 1.5,
+        "duration": 15.0,
+        "gainDb": -0.3246,
+        "lufs": -23.99997,
+        "dbtp": -9.40404
+      },
+      "loop": {
+        "start": 0.48,
+        "end": 129.838,
+        "fade": 0.8797708333333333
+      }
+    },
+    {
+      "id": "Iron Clash",
+      "name": "Iron Clash",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-06-01.ogg",
+          "duration": 21.131979166666667
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-06-02.ogg",
+          "duration": 21.107208333333332
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-06-03.ogg",
+          "duration": 20.8956875
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-06-04.ogg",
+          "duration": 21.0963125
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-06-05.ogg",
+          "duration": 20.9368125
+        }
+      ],
+      "gainDb": -1.8269,
+      "lufs": -24.00003,
+      "dbtp": -9.55444,
+      "scenes": [
+        "campaign",
+        "boss",
+        "tournament",
+        "street",
+        "qualifier",
+        "elite",
+        "qual",
+        "act.2",
+        "act.3",
+        "act.4",
+        "tower",
+        "pithead",
+        "salient",
+        "mine",
+        "highland",
+        "tunnel",
+        "dual_highland",
+        "wide",
+        "deep",
+        "spur",
+        "generated:tunnel",
+        "generated:highland",
+        "generated:dual_highland",
+        "stage.1,2",
+        "stage.1,6",
+        "stage.2,2",
+        "stage.2,5",
+        "stage.3,0",
+        "stage.3,1",
+        "stage.3,2",
+        "stage.3,4",
+        "stage.3,5",
+        "stage.4,0",
+        "stage.4,1",
+        "stage.4,2",
+        "stage.4,3",
+        "stage.4,5",
+        "stage.5,1",
+        "stage.5,2",
+        "stage.5,3",
+        "stage.5,5",
+        "martha.1",
+        "martha.2",
+        "martha.3",
+        "martha.4",
+        "martha.5",
+        "gauntlet:tower",
+        "pressure:tower",
+        "gauntlet:pithead",
+        "pressure:pithead",
+        "qualifier:0",
+        "qualifier:1",
+        "qualifier:2",
+        "commercial:2",
+        "honor:tour:0:v1",
+        "honor:tour:1:base",
+        "honor:tour:1:v0",
+        "honor:rig:viper",
+        "honor:tour:3:v1",
+        "honor:rig:bull",
+        "honor:rig:duet",
+        "honor:tour:2:v0",
+        "honor:rig:fist",
+        "honor:tour:4:v0",
+        "honor:tour:5:v0",
+        "honor:tour:5:v1",
+        "tournament:0",
+        "tournament:1",
+        "tournament:2",
+        "tournament:3",
+        "tournament:4",
+        "tournament:5"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -1.4417,
+        "lufs": -24.00002,
+        "dbtp": -9.23738
+      },
+      "loop": {
+        "start": 0.31,
+        "end": 102.388,
+        "fade": 0.9404375
+      }
+    },
+    {
+      "id": "Loom & Steam",
+      "name": "Loom & Steam",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-07-01.ogg",
+          "duration": 20.967291666666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-07-02.ogg",
+          "duration": 20.805541666666667
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-07-03.ogg",
+          "duration": 21.20075
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-07-04.ogg",
+          "duration": 20.414833333333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-07-05.ogg",
+          "duration": 21.155583333333333
+        }
+      ],
+      "gainDb": -1.7801,
+      "lufs": -23.99997,
+      "dbtp": -9.4587,
+      "scenes": [
+        "campaign",
+        "hall",
+        "friendly",
+        "commercial",
+        "rural",
+        "suburb",
+        "act.0",
+        "act.1",
+        "act.2",
+        "act.4",
+        "pumphouse",
+        "engine",
+        "logging",
+        "foundry",
+        "flat",
+        "yard",
+        "short",
+        "stage.0,0",
+        "stage.0,1",
+        "stage.0,2",
+        "stage.1,1",
+        "stage.1,3",
+        "stage.2,0",
+        "stage.2,1",
+        "stage.2,4",
+        "stage.3,3",
+        "stage.4,0",
+        "stage.4,3",
+        "stage.5,0",
+        "stage.5,4",
+        "garden.1",
+        "garden.2",
+        "garden.3",
+        "garden.4",
+        "garden.5",
+        "garden.6",
+        "gauntlet:pumphouse",
+        "pressure:pumphouse",
+        "commercial:0",
+        "commercial:1",
+        "commercial:2",
+        "tournament:1"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -2.0037,
+        "lufs": -23.99999,
+        "dbtp": -9.6823
+      },
+      "loop": {
+        "start": 0.15,
+        "end": 101.564,
+        "fade": 0.96
+      }
+    },
+    {
+      "id": "Salvo at Docks",
+      "name": "Salvo at Docks",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-08-01.ogg",
+          "duration": 20.0365625
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-08-02.ogg",
+          "duration": 20.0065
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-08-03.ogg",
+          "duration": 20.000020833333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-08-04.ogg",
+          "duration": 19.994645833333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-08-05.ogg",
+          "duration": 19.992645833333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-08-06.ogg",
+          "duration": 20.233625
+        }
+      ],
+      "gainDb": -1.8207,
+      "lufs": -24.0,
+      "dbtp": -9.49143,
+      "scenes": [
+        "boss",
+        "open",
+        "side",
+        "alley",
+        "act.1",
+        "mooring",
+        "ford",
+        "cutwater",
+        "canal",
+        "mud",
+        "bridge",
+        "original",
+        "basin",
+        "lane-dirt",
+        "lane-grass",
+        "lane-mud",
+        "lane-stone",
+        "generated:mud",
+        "generated:bridge",
+        "generated:mixed",
+        "stage.1,5",
+        "stage.1,6",
+        "deep.1",
+        "deep.2",
+        "commercial:1",
+        "honor:tour:4:v0",
+        "honor:tour:5:v0",
+        "honor:tour:5:v1"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -1.3503,
+        "lufs": -23.99998,
+        "dbtp": -9.32958
+      },
+      "loop": {
+        "start": 0.86,
+        "end": 117.784,
+        "fade": 1.1204583333333333
+      }
+    },
+    {
+      "id": "The Soot Widow",
+      "name": "The Soot Widow",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-09-01.ogg",
+          "duration": 20.826333333333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-09-02.ogg",
+          "duration": 20.752729166666665
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-09-03.ogg",
+          "duration": 20.624125
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-09-04.ogg",
+          "duration": 20.247979166666667
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-09-05.ogg",
+          "duration": 20.892833333333332
+        }
+      ],
+      "gainDb": -1.8063,
+      "lufs": -23.99995,
+      "dbtp": -9.46456,
+      "scenes": [
+        "boss",
+        "side",
+        "act.1",
+        "stage.1,0",
+        "stage.1,1",
+        "stage.1,2",
+        "stage.1,3",
+        "stage.1,6",
+        "stage.2,2",
+        "stage.2,5",
+        "stage.4,2",
+        "stage.4,5",
+        "stage.5,2",
+        "stage.5,3",
+        "stage.5,5",
+        "martha.1",
+        "martha.2",
+        "martha.3",
+        "martha.4",
+        "martha.5",
+        "commercial:1",
+        "honor:tour:4:v0",
+        "honor:tour:5:v0",
+        "honor:tour:5:v1"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -2.6856,
+        "lufs": -24.00002,
+        "dbtp": -10.54761
+      },
+      "loop": {
+        "start": 0.02,
+        "end": 100.464,
+        "fade": 0.7202916666666667
+      }
+    },
+    {
+      "id": "Blueprint Daydream",
+      "name": "Blueprint Daydream",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-10-01.ogg",
+          "duration": 20.440208333333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-10-02.ogg",
+          "duration": 21.052083333333332
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-10-03.ogg",
+          "duration": 20.287354166666667
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-10-04.ogg",
+          "duration": 20.7446875
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-10-05.ogg",
+          "duration": 20.7150625
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-10-06.ogg",
+          "duration": 20.7445625
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-10-07.ogg",
+          "duration": 20.557604166666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-10-08.ogg",
+          "duration": 20.432708333333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-10-09.ogg",
+          "duration": 20.641729166666668
+        }
+      ],
+      "gainDb": -1.8085,
+      "lufs": -23.99998,
+      "dbtp": -9.69606,
+      "scenes": [
+        "garage",
+        "arena"
+      ],
+      "preview": {
+        "part": 3,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -2.0314,
+        "lufs": -24.00002,
+        "dbtp": -11.21405
+      },
+      "loop": {
+        "start": 0.02,
+        "end": 182.706,
+        "fade": 1.2
+      }
+    },
+    {
+      "id": "Brass & Ragtime",
+      "name": "Brass & Ragtime",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-11-01.ogg",
+          "duration": 18.810291666666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-11-02.ogg",
+          "duration": 19.142041666666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-11-03.ogg",
+          "duration": 18.622916666666665
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-11-04.ogg",
+          "duration": 18.822395833333335
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-11-05.ogg",
+          "duration": 19.061354166666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-11-06.ogg",
+          "duration": 18.801895833333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-11-07.ogg",
+          "duration": 19.273583333333335
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-11-08.ogg",
+          "duration": 18.689520833333333
+        }
+      ],
+      "gainDb": -1.7986,
+      "lufs": -24.0,
+      "dbtp": -9.76739,
+      "scenes": [
+        "garage",
+        "arena",
+        "deploy",
+        "friendly"
+      ],
+      "preview": {
+        "part": 6,
+        "offset": 2.0,
+        "duration": 15.0,
+        "gainDb": -3.1089,
+        "lufs": -24.00004,
+        "dbtp": -11.77392
+      },
+      "loop": {
+        "start": 0.39,
+        "end": 148.794,
+        "fade": 1.2793125
+      }
+    },
+    {
+      "id": "Rain on the Iron Roof",
+      "name": "Rain on the Iron Roof",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-12-01.ogg",
+          "duration": 19.7595
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-12-02.ogg",
+          "duration": 19.716479166666666
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-12-03.ogg",
+          "duration": 19.498083333333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-12-04.ogg",
+          "duration": 19.928395833333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-12-05.ogg",
+          "duration": 19.624833333333335
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-12-06.ogg",
+          "duration": 19.480979166666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-12-07.ogg",
+          "duration": 20.085333333333335
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-12-08.ogg",
+          "duration": 19.6608125
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-12-09.ogg",
+          "duration": 19.485583333333334
+        }
+      ],
+      "gainDb": -1.7718,
+      "lufs": -24.00005,
+      "dbtp": -9.42367,
+      "scenes": [
+        "garage",
+        "arena"
+      ],
+      "preview": {
+        "part": 5,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -3.8308,
+        "lufs": -23.99999,
+        "dbtp": -11.66225
+      },
+      "loop": {
+        "start": 1.72,
+        "end": 174.5,
+        "fade": 0.8196666666666667
+      }
+    },
+    {
+      "id": "Sunlit Shed",
+      "name": "Sunlit Shed",
+      "group": "legacy",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/legacy-13-01.ogg",
+          "duration": 19.884708333333332
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-13-02.ogg",
+          "duration": 20.409
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-13-03.ogg",
+          "duration": 20.194125
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-13-04.ogg",
+          "duration": 19.8115625
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-13-05.ogg",
+          "duration": 20.5038125
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-13-06.ogg",
+          "duration": 19.87302083333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-13-07.ogg",
+          "duration": 20.344104166666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-13-08.ogg",
+          "duration": 19.945833333333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/legacy-13-09.ogg",
+          "duration": 20.161833333333334
+        }
+      ],
+      "gainDb": -1.7914,
+      "lufs": -24.00005,
+      "dbtp": -9.14883,
+      "scenes": [
+        "title",
+        "garage",
+        "arena",
+        "home"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -2.0214,
+        "lufs": -23.99999,
+        "dbtp": -12.24134
+      },
+      "loop": {
+        "start": 0.05,
+        "end": 177.488,
+        "fade": 0.700125
+      }
+    },
+    {
+      "id": "Victorian Steam Workshop",
+      "name": "Victorian Steam Workshop",
+      "group": "lyria4",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/lyria4-01-01.ogg",
+          "duration": 19.760416666666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-01-02.ogg",
+          "duration": 20.173083333333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-01-03.ogg",
+          "duration": 20.119666666666667
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-01-04.ogg",
+          "duration": 19.842833333333335
+        }
+      ],
+      "gainDb": -1.7915,
+      "lufs": -24.00004,
+      "dbtp": -11.36759,
+      "scenes": [
+        "title",
+        "garage",
+        "arena",
+        "deploy",
+        "home"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -2.217,
+        "lufs": -24.00003,
+        "dbtp": -11.92424
+      },
+      "loop": {
+        "start": 0.72,
+        "end": 77.156,
+        "fade": 1.320125
+      }
+    },
+    {
+      "id": "Clockwork Citadel",
+      "name": "Clockwork Citadel",
+      "group": "lyria4",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/lyria4-02-01.ogg",
+          "duration": 21.365041666666666
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-02-02.ogg",
+          "duration": 21.02175
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-02-03.ogg",
+          "duration": 21.733645833333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-02-04.ogg",
+          "duration": 21.0555625
+        }
+      ],
+      "gainDb": -1.8105,
+      "lufs": -24.00001,
+      "dbtp": -9.72959,
+      "scenes": [
+        "boss",
+        "hall",
+        "tournament",
+        "elite",
+        "act.3",
+        "act.5",
+        "tower",
+        "clock",
+        "balance",
+        "yard",
+        "stage.1,2",
+        "stage.2,0",
+        "stage.2,5",
+        "stage.3,3",
+        "stage.4,2",
+        "stage.4,5",
+        "stage.5,0",
+        "stage.5,2",
+        "stage.5,4",
+        "gauntlet:tower",
+        "pressure:tower",
+        "gauntlet:clock",
+        "pressure:clock",
+        "honor:tour:0:v1",
+        "honor:tour:1:base",
+        "honor:tour:1:v0",
+        "honor:rig:viper",
+        "honor:tour:3:v1",
+        "honor:rig:bull",
+        "honor:rig:duet",
+        "honor:tour:2:v0",
+        "honor:rig:fist",
+        "honor:tour:4:v0",
+        "honor:tour:5:v0",
+        "honor:tour:5:v1",
+        "tournament:0",
+        "tournament:1",
+        "tournament:2",
+        "tournament:3",
+        "tournament:4",
+        "tournament:5"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -2.5922,
+        "lufs": -23.99996,
+        "dbtp": -10.51129
+      },
+      "loop": {
+        "start": 0.11,
+        "end": 82.276,
+        "fade": 0.8995416666666667
+      }
+    },
+    {
+      "id": "Crystal Palace",
+      "name": "Crystal Palace",
+      "group": "lyria4",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/lyria4-03-01.ogg",
+          "duration": 20.731979166666665
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-03-02.ogg",
+          "duration": 21.12525
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-03-03.ogg",
+          "duration": 21.051770833333332
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-03-04.ogg",
+          "duration": 20.827
+        }
+      ],
+      "gainDb": -1.7889,
+      "lufs": -24.00003,
+      "dbtp": -10.0894,
+      "scenes": [
+        "title",
+        "campaign",
+        "hall",
+        "side",
+        "home",
+        "act.5",
+        "crystal",
+        "parade",
+        "stage.5,0",
+        "stage.5,4",
+        "garden.1",
+        "garden.2",
+        "garden.3",
+        "garden.4",
+        "garden.5",
+        "garden.6",
+        "gauntlet:parade",
+        "pressure:parade",
+        "gauntlet:crystal",
+        "pressure:crystal"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -0.7184,
+        "lufs": -23.99998,
+        "dbtp": -9.64727
+      },
+      "loop": {
+        "start": 0.06,
+        "end": 80.916,
+        "fade": 0.7202916666666667
+      }
+    },
+    {
+      "id": "Difference Engine",
+      "name": "Difference Engine",
+      "group": "lyria4",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/lyria4-04-01.ogg",
+          "duration": 21.540770833333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-04-02.ogg",
+          "duration": 20.996625
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-04-03.ogg",
+          "duration": 21.437583333333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-04-04.ogg",
+          "duration": 21.249020833333333
+        }
+      ],
+      "gainDb": -1.8039,
+      "lufs": -23.99998,
+      "dbtp": -9.44302,
+      "scenes": [
+        "campaign",
+        "gauntlet",
+        "pressure",
+        "hall",
+        "tournament",
+        "qualifier",
+        "elite",
+        "forge",
+        "suburb",
+        "qual",
+        "act.2",
+        "act.4",
+        "clock",
+        "engine",
+        "artery",
+        "express",
+        "hoist",
+        "retort",
+        "foundry",
+        "yard",
+        "stage.2,0",
+        "stage.2,2",
+        "stage.4,0",
+        "stage.4,1",
+        "stage.4,3",
+        "stage.4,4",
+        "stage.5,4",
+        "martha.1",
+        "martha.2",
+        "martha.3",
+        "martha.4",
+        "martha.5",
+        "gauntlet:clock",
+        "pressure:clock",
+        "gauntlet:express",
+        "pressure:express",
+        "gauntlet:retort",
+        "pressure:retort",
+        "qualifier:0",
+        "qualifier:1",
+        "qualifier:2",
+        "commercial:2",
+        "honor:tour:0:v1",
+        "honor:tour:1:base",
+        "honor:tour:1:v0",
+        "honor:rig:viper",
+        "honor:tour:3:v1",
+        "honor:rig:bull",
+        "honor:rig:duet",
+        "honor:tour:2:v0",
+        "honor:rig:fist",
+        "tournament:0",
+        "tournament:1",
+        "tournament:2",
+        "tournament:3",
+        "tournament:4",
+        "tournament:5"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 5.0,
+        "duration": 15.0,
+        "gainDb": -3.0508,
+        "lufs": -24.00001,
+        "dbtp": -10.70162
+      },
+      "loop": {
+        "start": 0.02,
+        "end": 84.254,
+        "fade": 1.0
+      }
+    },
+    {
+      "id": "Skybridge Skirmish",
+      "name": "Skybridge Skirmish",
+      "group": "lyria4",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/lyria4-05-01.ogg",
+          "duration": 21.025979166666666
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-05-02.ogg",
+          "duration": 21.170395833333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-05-03.ogg",
+          "duration": 21.399770833333335
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-05-04.ogg",
+          "duration": 21.291854166666667
+        }
+      ],
+      "gainDb": -1.8022,
+      "lufs": -23.99999,
+      "dbtp": -9.8608,
+      "scenes": [
+        "gauntlet",
+        "pressure",
+        "open",
+        "friendly",
+        "extra",
+        "act.3",
+        "balance",
+        "mooring",
+        "escarpment",
+        "railway",
+        "floe",
+        "hadrian",
+        "dover",
+        "hills",
+        "highland",
+        "bridge",
+        "dual_highland",
+        "ridge",
+        "wide",
+        "original",
+        "spur",
+        "lane-dirt",
+        "lane-grass",
+        "lane-stone",
+        "lane-ice",
+        "generated:bridge",
+        "generated:highland",
+        "generated:dual_highland",
+        "generated:mixed",
+        "stage.3,1",
+        "stage.3,4",
+        "stage.4,4",
+        "garden.1",
+        "garden.2",
+        "garden.3",
+        "garden.4",
+        "garden.5",
+        "gauntlet:floe",
+        "pressure:floe",
+        "gauntlet:dover",
+        "pressure:dover"
+      ],
+      "preview": {
+        "part": 2,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -3.2325,
+        "lufs": -24.0,
+        "dbtp": -12.55344
+      },
+      "loop": {
+        "start": 0.03,
+        "end": 84.168,
+        "fade": 1.0600625
+      }
+    },
+    {
+      "id": "Iron Advance",
+      "name": "Iron Advance",
+      "group": "lyria4",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/lyria4-06-01.ogg",
+          "duration": 21.256125
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-06-02.ogg",
+          "duration": 21.2016875
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-06-03.ogg",
+          "duration": 21.688104166666665
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-06-04.ogg",
+          "duration": 21.078083333333332
+        }
+      ],
+      "gainDb": -1.7966,
+      "lufs": -23.99999,
+      "dbtp": -9.67828,
+      "scenes": [
+        "boss",
+        "tournament",
+        "elite",
+        "act.4",
+        "artery",
+        "express",
+        "railway",
+        "stage.1,2",
+        "stage.1,6",
+        "stage.2,2",
+        "stage.2,5",
+        "stage.4,0",
+        "stage.4,1",
+        "stage.4,2",
+        "stage.4,3",
+        "stage.4,4",
+        "stage.4,5",
+        "stage.5,2",
+        "stage.5,3",
+        "stage.5,5",
+        "martha.1",
+        "martha.2",
+        "martha.3",
+        "martha.4",
+        "martha.5",
+        "gauntlet:express",
+        "honor:tour:0:v1",
+        "honor:tour:1:base",
+        "honor:tour:1:v0",
+        "honor:rig:viper",
+        "honor:tour:3:v1",
+        "honor:rig:bull",
+        "honor:rig:duet",
+        "honor:tour:2:v0",
+        "honor:rig:fist",
+        "honor:tour:4:v0",
+        "honor:tour:5:v0",
+        "honor:tour:5:v1",
+        "tournament:2",
+        "tournament:3",
+        "tournament:4"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -1.7158,
+        "lufs": -24.0,
+        "dbtp": -9.59748
+      },
+      "loop": {
+        "start": 0.02,
+        "end": 84.534,
+        "fade": 0.92025
+      }
+    },
+    {
+      "id": "Abyssal Shaft",
+      "name": "Abyssal Shaft",
+      "group": "lyria4",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/lyria4-07-01.ogg",
+          "duration": 21.167270833333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-07-02.ogg",
+          "duration": 21.489979166666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-07-03.ogg",
+          "duration": 21.413666666666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-07-04.ogg",
+          "duration": 21.53708333333333
+        }
+      ],
+      "gainDb": -1.7828,
+      "lufs": -24.00001,
+      "dbtp": -9.66326,
+      "scenes": [
+        "act.3",
+        "pithead",
+        "channel",
+        "hoist",
+        "karst",
+        "quarry",
+        "mine",
+        "tunnel",
+        "notch",
+        "deep",
+        "generated:tunnel",
+        "stage.3,0",
+        "stage.3,1",
+        "stage.3,2",
+        "stage.3,3",
+        "stage.3,4",
+        "stage.3,5",
+        "stage.5,1",
+        "deep.1",
+        "deep.2",
+        "gauntlet:channel",
+        "pressure:channel",
+        "gauntlet:pithead",
+        "pressure:pithead",
+        "gauntlet:karst",
+        "pressure:karst"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -2.1319,
+        "lufs": -24.00003,
+        "dbtp": -10.52389
+      },
+      "loop": {
+        "start": 0.05,
+        "end": 85.408,
+        "fade": 0.8797708333333333
+      }
+    },
+    {
+      "id": "Submerged Iron",
+      "name": "Submerged Iron",
+      "group": "lyria4",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/lyria4-08-01.ogg",
+          "duration": 21.018625
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-08-02.ogg",
+          "duration": 20.82560416666667
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-08-03.ogg",
+          "duration": 20.886020833333333
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-08-04.ogg",
+          "duration": 20.64575
+        }
+      ],
+      "gainDb": -1.819,
+      "lufs": -23.99998,
+      "dbtp": -9.25694,
+      "scenes": [
+        "gauntlet",
+        "pressure",
+        "side",
+        "extra",
+        "act.1",
+        "act.5",
+        "pumphouse",
+        "channel",
+        "karst",
+        "cutwater",
+        "canal",
+        "marsh",
+        "mine",
+        "tunnel",
+        "deep",
+        "lane-marsh",
+        "generated:tunnel",
+        "stage.1,4",
+        "stage.1,5",
+        "stage.3,0",
+        "stage.3,2",
+        "stage.3,5",
+        "stage.5,0",
+        "stage.5,1",
+        "deep.1",
+        "deep.2",
+        "gauntlet:channel",
+        "pressure:channel",
+        "pressure:express",
+        "gauntlet:pumphouse",
+        "pressure:pumphouse",
+        "gauntlet:karst",
+        "pressure:karst",
+        "pressure:retort",
+        "commercial:1"
+      ],
+      "preview": {
+        "part": 2,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -3.7821,
+        "lufs": -23.99996,
+        "dbtp": -11.42644
+      },
+      "loop": {
+        "start": 0.1,
+        "end": 80.536,
+        "fade": 1.2396666666666667
+      }
+    },
+    {
+      "id": "Frozen Iron Currents",
+      "name": "Frozen Iron Currents",
+      "group": "lyria4",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/lyria4-09-01.ogg",
+          "duration": 20.886458333333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-09-02.ogg",
+          "duration": 21.214520833333335
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-09-03.ogg",
+          "duration": 21.227166666666665
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-09-04.ogg",
+          "duration": 21.007854166666668
+        }
+      ],
+      "gainDb": -1.7112,
+      "lufs": -24.00003,
+      "dbtp": -8.97898,
+      "scenes": [
+        "gauntlet",
+        "pressure",
+        "open",
+        "ford",
+        "floe",
+        "dover",
+        "marsh",
+        "mud",
+        "snow",
+        "original",
+        "basin",
+        "lane-dirt",
+        "lane-grass",
+        "lane-mud",
+        "lane-stone",
+        "lane-snow",
+        "lane-ice",
+        "lane-marsh",
+        "generated:snow",
+        "generated:mud",
+        "generated:mixed",
+        "stage.1,4",
+        "garden.1",
+        "garden.2",
+        "garden.3",
+        "garden.4",
+        "garden.5",
+        "garden.6",
+        "gauntlet:floe",
+        "pressure:floe",
+        "gauntlet:dover",
+        "pressure:dover"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -2.5759,
+        "lufs": -23.99997,
+        "dbtp": -10.15187
+      },
+      "loop": {
+        "start": 0.05,
+        "end": 81.506,
+        "fade": 0.7202916666666667
+      }
+    },
+    {
+      "id": "Iron Trenches",
+      "name": "Iron Trenches",
+      "group": "lyria4",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-orchestra/music/lyria4-10-01.ogg",
+          "duration": 21.222958333333334
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-10-02.ogg",
+          "duration": 21.354604166666668
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-10-03.ogg",
+          "duration": 21.248916666666666
+        },
+        {
+          "file": "tools/audio-orchestra/music/lyria4-10-04.ogg",
+          "duration": 21.517520833333332
+        }
+      ],
+      "gainDb": -1.7925,
+      "lufs": -23.99997,
+      "dbtp": -9.55695,
+      "scenes": [
+        "gauntlet",
+        "pressure",
+        "open",
+        "extra",
+        "act.1",
+        "act.3",
+        "act.4",
+        "escarpment",
+        "salient",
+        "retort",
+        "hadrian",
+        "quarry",
+        "crates",
+        "mud",
+        "hills",
+        "snow",
+        "dual_highland",
+        "ridge",
+        "original",
+        "notch",
+        "wall",
+        "lane-dirt",
+        "lane-grass",
+        "lane-mud",
+        "lane-stone",
+        "lane-snow",
+        "generated:snow",
+        "generated:mud",
+        "generated:dual_highland",
+        "generated:mixed",
+        "stage.1,0",
+        "stage.1,4",
+        "stage.2,3",
+        "stage.3,1",
+        "stage.3,3",
+        "stage.3,4",
+        "stage.4,1",
+        "stage.4,4",
+        "pressure:parade",
+        "pressure:floe",
+        "pressure:tower",
+        "pressure:clock",
+        "pressure:crystal",
+        "pressure:channel",
+        "pressure:express",
+        "pressure:pumphouse",
+        "pressure:pithead",
+        "pressure:karst",
+        "gauntlet:retort",
+        "pressure:retort",
+        "pressure:dover",
+        "commercial:1"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -2.2017,
+        "lufs": -24.0,
+        "dbtp": -10.41903
+      },
+      "loop": {
+        "start": 0.05,
+        "end": 84.984,
+        "fade": 0.7202916666666667
+      }
+    },
+    {
+      "id": "mechanical-waltz.wav",
+      "name": "mechanical-waltz.wav",
+      "group": "waltz",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/mechanical-waltz.wav",
+          "duration": 18.0
+        }
+      ],
+      "gainDb": -7.2201,
+      "lufs": -24.00004,
+      "dbtp": -12.18873,
+      "scenes": [
+        "garage"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 1.5,
+        "duration": 15.0,
+        "gainDb": -7.2873,
+        "lufs": -24.00001,
+        "dbtp": -12.25593
+      },
+      "loop": {
+        "start": 0.01,
+        "end": 17.0,
+        "fade": 0.96
+      }
+    },
+    {
+      "id": "cue.call",
+      "name": "cue.call",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-call.wav",
+          "duration": 1.59
+        }
+      ],
+      "gainDb": -4.4947,
+      "lufs": -21.99996,
+      "dbtp": -11.41467,
+      "scenes": [
+        "cue.call"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 1.59,
+        "gainDb": -4.4947,
+        "lufs": -21.99996,
+        "dbtp": -11.41467
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.muster",
+      "name": "cue.muster",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-muster.wav",
+          "duration": 1.89
+        }
+      ],
+      "gainDb": -3.6492,
+      "lufs": -21.99998,
+      "dbtp": -9.16898,
+      "scenes": [
+        "cue.muster"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 1.89,
+        "gainDb": -3.6492,
+        "lufs": -21.99998,
+        "dbtp": -9.16898
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.victory",
+      "name": "cue.victory",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-victory.wav",
+          "duration": 2.97
+        }
+      ],
+      "gainDb": -3.963,
+      "lufs": -21.99996,
+      "dbtp": -9.89487,
+      "scenes": [
+        "cue.victory"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 2.97,
+        "gainDb": -3.963,
+        "lufs": -21.99996,
+        "dbtp": -9.89487
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.crown",
+      "name": "cue.crown",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-crown.wav",
+          "duration": 4.49
+        }
+      ],
+      "gainDb": -4.6559,
+      "lufs": -21.99998,
+      "dbtp": -11.57225,
+      "scenes": [
+        "cue.crown"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 4.49,
+        "gainDb": -4.6559,
+        "lufs": -21.99998,
+        "dbtp": -11.57225
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.ledger",
+      "name": "cue.ledger",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-ledger.wav",
+          "duration": 1.66
+        }
+      ],
+      "gainDb": -1.1512,
+      "lufs": -22.00002,
+      "dbtp": -8.14211,
+      "scenes": [
+        "cue.ledger"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 1.66,
+        "gainDb": -1.1512,
+        "lufs": -22.00002,
+        "dbtp": -8.14211
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.built",
+      "name": "cue.built",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-built.wav",
+          "duration": 2.04
+        }
+      ],
+      "gainDb": -1.9393,
+      "lufs": -22.00001,
+      "dbtp": -7.28549,
+      "scenes": [
+        "cue.built"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 2.04,
+        "gainDb": -1.9393,
+        "lufs": -22.00001,
+        "dbtp": -7.28549
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.league",
+      "name": "cue.league",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-league.wav",
+          "duration": 2.89
+        }
+      ],
+      "gainDb": -3.7778,
+      "lufs": -22.00002,
+      "dbtp": -11.90147,
+      "scenes": [
+        "cue.league"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 2.89,
+        "gainDb": -3.7778,
+        "lufs": -22.00002,
+        "dbtp": -11.90147
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.defeat",
+      "name": "cue.defeat",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-defeat.wav",
+          "duration": 2.03
+        }
+      ],
+      "gainDb": -2.5281,
+      "lufs": -21.99996,
+      "dbtp": -12.36538,
+      "scenes": [
+        "cue.defeat"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 2.03,
+        "gainDb": -2.5281,
+        "lufs": -21.99996,
+        "dbtp": -12.36538
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.draw",
+      "name": "cue.draw",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-draw.wav",
+          "duration": 1.51
+        }
+      ],
+      "gainDb": -0.8252,
+      "lufs": -21.99998,
+      "dbtp": -7.17851,
+      "scenes": [
+        "cue.draw"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 1.51,
+        "gainDb": -0.8252,
+        "lufs": -21.99998,
+        "dbtp": -7.17851
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.qualified",
+      "name": "cue.qualified",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-qualified.wav",
+          "duration": 3.13
+        }
+      ],
+      "gainDb": -4.1626,
+      "lufs": -21.99996,
+      "dbtp": -11.97783,
+      "scenes": [
+        "cue.qualified"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 3.13,
+        "gainDb": -4.1626,
+        "lufs": -21.99996,
+        "dbtp": -11.97783
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.rank",
+      "name": "cue.rank",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-rank.wav",
+          "duration": 2.82
+        }
+      ],
+      "gainDb": -4.2688,
+      "lufs": -22.00005,
+      "dbtp": -12.33283,
+      "scenes": [
+        "cue.rank"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 2.82,
+        "gainDb": -4.2688,
+        "lufs": -22.00005,
+        "dbtp": -12.33283
+      },
+      "loop": null
+    },
+    {
+      "id": "cue.champion",
+      "name": "cue.champion",
+      "group": "cue",
+      "bus": "stinger",
+      "parts": [
+        {
+          "file": "audio/music/cue-champion.wav",
+          "duration": 4.92
+        }
+      ],
+      "gainDb": -4.1511,
+      "lufs": -21.99998,
+      "dbtp": -11.39571,
+      "scenes": [
+        "cue.champion"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 0.0,
+        "duration": 4.92,
+        "gainDb": -4.1511,
+        "lufs": -21.99998,
+        "dbtp": -11.39571
+      },
+      "loop": null
+    },
+    {
+      "id": "terrain.tower",
+      "name": "石阶下行",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/tower-1.ogg",
+          "duration": 20.8695625
+        },
+        {
+          "file": "audio/music/terrain/tower-2.ogg",
+          "duration": 20.8695625
+        },
+        {
+          "file": "audio/music/terrain/tower-3.ogg",
+          "duration": 20.8695625
+        },
+        {
+          "file": "audio/music/terrain/tower-4.ogg",
+          "duration": 20.869583333333335
+        }
+      ],
+      "gainDb": -4.4823,
+      "lufs": -24.00004,
+      "dbtp": -9.05892,
+      "scenes": [
+        "tower",
+        "gauntlet:tower",
+        "pressure:tower"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -3.7809,
+        "lufs": -23.99996,
+        "dbtp": -12.66979
+      },
+      "loop": {
+        "start": 0,
+        "end": 83.47827083333334,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.crystal",
+      "name": "温室天光",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/crystal-1.ogg",
+          "duration": 21.4285625
+        },
+        {
+          "file": "audio/music/terrain/crystal-2.ogg",
+          "duration": 21.428583333333332
+        },
+        {
+          "file": "audio/music/terrain/crystal-3.ogg",
+          "duration": 21.4285625
+        },
+        {
+          "file": "audio/music/terrain/crystal-4.ogg",
+          "duration": 21.428583333333332
+        }
+      ],
+      "gainDb": -4.4789,
+      "lufs": -24.00005,
+      "dbtp": -10.20704,
+      "scenes": [
+        "crystal",
+        "gauntlet:crystal",
+        "pressure:crystal"
+      ],
+      "preview": {
+        "part": 2,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -3.6806,
+        "lufs": -23.99998,
+        "dbtp": -12.33701
+      },
+      "loop": {
+        "start": 0,
+        "end": 85.71429166666667,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.clock",
+      "name": "铜摆过桥",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/clock-1.ogg",
+          "duration": 21.8181875
+        },
+        {
+          "file": "audio/music/terrain/clock-2.ogg",
+          "duration": 21.818166666666666
+        },
+        {
+          "file": "audio/music/terrain/clock-3.ogg",
+          "duration": 21.8181875
+        },
+        {
+          "file": "audio/music/terrain/clock-4.ogg",
+          "duration": 21.8181875
+        }
+      ],
+      "gainDb": -4.4999,
+      "lufs": -23.99995,
+      "dbtp": -11.59341,
+      "scenes": [
+        "clock",
+        "gauntlet:clock",
+        "pressure:clock"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.5,
+        "duration": 15.0,
+        "gainDb": -4.3852,
+        "lufs": -24.00001,
+        "dbtp": -13.10411
+      },
+      "loop": {
+        "start": 0,
+        "end": 87.27272916666666,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.balance",
+      "name": "雾中支点",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/balance-1.ogg",
+          "duration": 22.857145833333334
+        },
+        {
+          "file": "audio/music/terrain/balance-2.ogg",
+          "duration": 22.857145833333334
+        },
+        {
+          "file": "audio/music/terrain/balance-3.ogg",
+          "duration": 22.857145833333334
+        },
+        {
+          "file": "audio/music/terrain/balance-4.ogg",
+          "duration": 22.857125
+        }
+      ],
+      "gainDb": -4.4898,
+      "lufs": -23.99999,
+      "dbtp": -11.20049,
+      "scenes": [
+        "balance"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 5.0,
+        "duration": 15.0,
+        "gainDb": -2.5232,
+        "lufs": -23.99999,
+        "dbtp": -11.08476
+      },
+      "loop": {
+        "start": 0,
+        "end": 91.4285625,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.pumphouse",
+      "name": "砖拱回水",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/pumphouse-1.ogg",
+          "duration": 21.724145833333335
+        },
+        {
+          "file": "audio/music/terrain/pumphouse-2.ogg",
+          "duration": 21.724125
+        },
+        {
+          "file": "audio/music/terrain/pumphouse-3.ogg",
+          "duration": 21.724145833333335
+        },
+        {
+          "file": "audio/music/terrain/pumphouse-4.ogg",
+          "duration": 21.724125
+        }
+      ],
+      "gainDb": -4.4907,
+      "lufs": -23.99999,
+      "dbtp": -9.65654,
+      "scenes": [
+        "pumphouse",
+        "gauntlet:pumphouse",
+        "pressure:pumphouse"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 4.0,
+        "duration": 15.0,
+        "gainDb": -4.8318,
+        "lufs": -23.99996,
+        "dbtp": -12.02828
+      },
+      "loop": {
+        "start": 0,
+        "end": 86.89654166666666,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.engine",
+      "name": "进位齿列",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/engine-1.ogg",
+          "duration": 21.538458333333335
+        },
+        {
+          "file": "audio/music/terrain/engine-2.ogg",
+          "duration": 21.538458333333335
+        },
+        {
+          "file": "audio/music/terrain/engine-3.ogg",
+          "duration": 21.538458333333335
+        },
+        {
+          "file": "audio/music/terrain/engine-4.ogg",
+          "duration": 21.538479166666665
+        }
+      ],
+      "gainDb": -4.5036,
+      "lufs": -23.99997,
+      "dbtp": -9.38636,
+      "scenes": [
+        "engine"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -4.3627,
+        "lufs": -23.99995,
+        "dbtp": -9.84691
+      },
+      "loop": {
+        "start": 0,
+        "end": 86.15385416666666,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.artery",
+      "name": "铜管余压",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/artery-1.ogg",
+          "duration": 22.222229166666665
+        },
+        {
+          "file": "audio/music/terrain/artery-2.ogg",
+          "duration": 22.222208333333334
+        },
+        {
+          "file": "audio/music/terrain/artery-3.ogg",
+          "duration": 22.222229166666665
+        },
+        {
+          "file": "audio/music/terrain/artery-4.ogg",
+          "duration": 22.222229166666665
+        }
+      ],
+      "gainDb": -4.4931,
+      "lufs": -23.99999,
+      "dbtp": -9.9373,
+      "scenes": [
+        "artery"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.0,
+        "duration": 15.0,
+        "gainDb": -4.2699,
+        "lufs": -24.00001,
+        "dbtp": -11.8976
+      },
+      "loop": {
+        "start": 0,
+        "end": 88.88889583333334,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.mooring",
+      "name": "缆外流云",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/mooring-1.ogg",
+          "duration": 20.930229166666667
+        },
+        {
+          "file": "audio/music/terrain/mooring-2.ogg",
+          "duration": 20.930229166666667
+        },
+        {
+          "file": "audio/music/terrain/mooring-3.ogg",
+          "duration": 20.930229166666667
+        },
+        {
+          "file": "audio/music/terrain/mooring-4.ogg",
+          "duration": 20.93025
+        }
+      ],
+      "gainDb": -4.4707,
+      "lufs": -24.00003,
+      "dbtp": -10.38874,
+      "scenes": [
+        "mooring"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -6.1378,
+        "lufs": -24.00003,
+        "dbtp": -12.05584
+      },
+      "loop": {
+        "start": 0,
+        "end": 83.7209375,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.pithead",
+      "name": "井灯渐远",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/pithead-1.ogg",
+          "duration": 21.492541666666668
+        },
+        {
+          "file": "audio/music/terrain/pithead-2.ogg",
+          "duration": 21.492541666666668
+        },
+        {
+          "file": "audio/music/terrain/pithead-3.ogg",
+          "duration": 21.492520833333334
+        },
+        {
+          "file": "audio/music/terrain/pithead-4.ogg",
+          "duration": 21.492541666666668
+        }
+      ],
+      "gainDb": -4.4779,
+      "lufs": -23.99995,
+      "dbtp": -10.13149,
+      "scenes": [
+        "pithead",
+        "gauntlet:pithead",
+        "pressure:pithead"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.5,
+        "duration": 15.0,
+        "gainDb": -4.1961,
+        "lufs": -23.99997,
+        "dbtp": -11.59959
+      },
+      "loop": {
+        "start": 0,
+        "end": 85.97014583333333,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.express",
+      "name": "披甲夜车",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/express-1.ogg",
+          "duration": 21.8181875
+        },
+        {
+          "file": "audio/music/terrain/express-2.ogg",
+          "duration": 21.818166666666666
+        },
+        {
+          "file": "audio/music/terrain/express-3.ogg",
+          "duration": 21.8181875
+        },
+        {
+          "file": "audio/music/terrain/express-4.ogg",
+          "duration": 21.8181875
+        }
+      ],
+      "gainDb": -4.5086,
+      "lufs": -24.00003,
+      "dbtp": -11.62963,
+      "scenes": [
+        "express",
+        "gauntlet:express",
+        "pressure:express"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 4.0,
+        "duration": 15.0,
+        "gainDb": -4.3788,
+        "lufs": -24.00002,
+        "dbtp": -13.00437
+      },
+      "loop": {
+        "start": 0,
+        "end": 87.27272916666666,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.channel",
+      "name": "深蓝穹廊",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/channel-1.ogg",
+          "duration": 22.5
+        },
+        {
+          "file": "audio/music/terrain/channel-2.ogg",
+          "duration": 22.5
+        },
+        {
+          "file": "audio/music/terrain/channel-3.ogg",
+          "duration": 22.5
+        },
+        {
+          "file": "audio/music/terrain/channel-4.ogg",
+          "duration": 22.5
+        }
+      ],
+      "gainDb": -4.493,
+      "lufs": -24.00002,
+      "dbtp": -11.16408,
+      "scenes": [
+        "channel",
+        "tunnel",
+        "gauntlet:channel",
+        "pressure:channel"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.5,
+        "duration": 15.0,
+        "gainDb": -4.8603,
+        "lufs": -24.00002,
+        "dbtp": -11.53138
+      },
+      "loop": {
+        "start": 0,
+        "end": 90.0,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.escarpment",
+      "name": "越过崖缘",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/escarpment-1.ogg",
+          "duration": 20.425541666666668
+        },
+        {
+          "file": "audio/music/terrain/escarpment-2.ogg",
+          "duration": 20.425520833333334
+        },
+        {
+          "file": "audio/music/terrain/escarpment-3.ogg",
+          "duration": 20.425541666666668
+        },
+        {
+          "file": "audio/music/terrain/escarpment-4.ogg",
+          "duration": 20.425520833333334
+        }
+      ],
+      "gainDb": -4.4746,
+      "lufs": -24.00004,
+      "dbtp": -10.85295,
+      "scenes": [
+        "escarpment"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -3.6808,
+        "lufs": -24.00002,
+        "dbtp": -12.99533
+      },
+      "loop": {
+        "start": 0,
+        "end": 81.702125,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.hoist",
+      "name": "绷索悬铁",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/hoist-1.ogg",
+          "duration": 20.8695625
+        },
+        {
+          "file": "audio/music/terrain/hoist-2.ogg",
+          "duration": 20.8695625
+        },
+        {
+          "file": "audio/music/terrain/hoist-3.ogg",
+          "duration": 20.8695625
+        },
+        {
+          "file": "audio/music/terrain/hoist-4.ogg",
+          "duration": 20.869583333333335
+        }
+      ],
+      "gainDb": -4.4991,
+      "lufs": -24.0,
+      "dbtp": -10.23884,
+      "scenes": [
+        "hoist"
+      ],
+      "preview": {
+        "part": 2,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -4.7497,
+        "lufs": -23.99996,
+        "dbtp": -12.14024
+      },
+      "loop": {
+        "start": 0,
+        "end": 83.47827083333334,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.railway",
+      "name": "青谷横桁",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/railway-1.ogg",
+          "duration": 19.7938125
+        },
+        {
+          "file": "audio/music/terrain/railway-2.ogg",
+          "duration": 19.7938125
+        },
+        {
+          "file": "audio/music/terrain/railway-3.ogg",
+          "duration": 19.7938125
+        },
+        {
+          "file": "audio/music/terrain/railway-4.ogg",
+          "duration": 19.7938125
+        }
+      ],
+      "gainDb": -4.4795,
+      "lufs": -23.99998,
+      "dbtp": -9.86055,
+      "scenes": [
+        "railway"
+      ],
+      "preview": {
+        "part": 2,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -3.4553,
+        "lufs": -24.00001,
+        "dbtp": -14.12391
+      },
+      "loop": {
+        "start": 0,
+        "end": 79.17525,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.karst",
+      "name": "石乳回青",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/karst-1.ogg",
+          "duration": 21.492541666666668
+        },
+        {
+          "file": "audio/music/terrain/karst-2.ogg",
+          "duration": 21.492541666666668
+        },
+        {
+          "file": "audio/music/terrain/karst-3.ogg",
+          "duration": 21.492520833333334
+        },
+        {
+          "file": "audio/music/terrain/karst-4.ogg",
+          "duration": 21.492541666666668
+        }
+      ],
+      "gainDb": -4.4582,
+      "lufs": -24.00001,
+      "dbtp": -10.96851,
+      "scenes": [
+        "karst",
+        "gauntlet:karst",
+        "pressure:karst"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.5,
+        "duration": 15.0,
+        "gainDb": -4.0146,
+        "lufs": -24.0,
+        "dbtp": -11.52139
+      },
+      "loop": {
+        "start": 0,
+        "end": 85.97014583333333,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.parade",
+      "name": "石阶飞泉",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/parade-1.ogg",
+          "duration": 19.459458333333334
+        },
+        {
+          "file": "audio/music/terrain/parade-2.ogg",
+          "duration": 19.459458333333334
+        },
+        {
+          "file": "audio/music/terrain/parade-3.ogg",
+          "duration": 19.459458333333334
+        },
+        {
+          "file": "audio/music/terrain/parade-4.ogg",
+          "duration": 19.459458333333334
+        }
+      ],
+      "gainDb": -4.4864,
+      "lufs": -23.99998,
+      "dbtp": -9.68254,
+      "scenes": [
+        "hall",
+        "parade",
+        "gauntlet:parade",
+        "pressure:parade"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -1.8185,
+        "lufs": -23.99996,
+        "dbtp": -10.58048
+      },
+      "loop": {
+        "start": 0,
+        "end": 77.83783333333334,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.ford",
+      "name": "双滩踏石",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/ford-1.ogg",
+          "duration": 23.703708333333335
+        },
+        {
+          "file": "audio/music/terrain/ford-2.ogg",
+          "duration": 17.777770833333335
+        },
+        {
+          "file": "audio/music/terrain/ford-3.ogg",
+          "duration": 23.703708333333335
+        },
+        {
+          "file": "audio/music/terrain/ford-4.ogg",
+          "duration": 17.777770833333335
+        }
+      ],
+      "gainDb": -4.4836,
+      "lufs": -23.99998,
+      "dbtp": -11.39312,
+      "scenes": [
+        "ford"
+      ],
+      "preview": {
+        "part": 3,
+        "offset": 1.5,
+        "duration": 15.0,
+        "gainDb": -3.8303,
+        "lufs": -23.99995,
+        "dbtp": -11.41905
+      },
+      "loop": {
+        "start": 0,
+        "end": 82.96295833333333,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.cutwater",
+      "name": "红券暗汐",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/cutwater-1.ogg",
+          "duration": 21.8181875
+        },
+        {
+          "file": "audio/music/terrain/cutwater-2.ogg",
+          "duration": 21.818166666666666
+        },
+        {
+          "file": "audio/music/terrain/cutwater-3.ogg",
+          "duration": 21.8181875
+        },
+        {
+          "file": "audio/music/terrain/cutwater-4.ogg",
+          "duration": 21.8181875
+        }
+      ],
+      "gainDb": -4.4853,
+      "lufs": -24.00004,
+      "dbtp": -9.28956,
+      "scenes": [
+        "cutwater"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.5,
+        "duration": 15.0,
+        "gainDb": -5.2704,
+        "lufs": -24.0,
+        "dbtp": -10.07466
+      },
+      "loop": {
+        "start": 0,
+        "end": 87.27272916666666,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.floe",
+      "name": "冰下暗流",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/floe-1.ogg",
+          "duration": 20.24095833333333
+        },
+        {
+          "file": "audio/music/terrain/floe-2.ogg",
+          "duration": 20.240979166666666
+        },
+        {
+          "file": "audio/music/terrain/floe-3.ogg",
+          "duration": 20.24095833333333
+        },
+        {
+          "file": "audio/music/terrain/floe-4.ogg",
+          "duration": 20.24095833333333
+        }
+      ],
+      "gainDb": -4.4756,
+      "lufs": -23.99999,
+      "dbtp": -10.60479,
+      "scenes": [
+        "floe",
+        "gauntlet:floe",
+        "pressure:floe"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -4.8015,
+        "lufs": -24.0,
+        "dbtp": -10.93069
+      },
+      "loop": {
+        "start": 0,
+        "end": 80.96385416666666,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.salient",
+      "name": "泥线以下",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/salient-1.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "audio/music/terrain/salient-2.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "audio/music/terrain/salient-3.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "audio/music/terrain/salient-4.ogg",
+          "duration": 20.0
+        }
+      ],
+      "gainDb": -4.4723,
+      "lufs": -24.00003,
+      "dbtp": -10.73891,
+      "scenes": [
+        "salient"
+      ],
+      "preview": {
+        "part": 3,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -5.1567,
+        "lufs": -24.00001,
+        "dbtp": -12.86444
+      },
+      "loop": {
+        "start": 0,
+        "end": 80.0,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.retort",
+      "name": "残炉余压",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/retort-1.ogg",
+          "duration": 20.689645833333334
+        },
+        {
+          "file": "audio/music/terrain/retort-2.ogg",
+          "duration": 20.689666666666668
+        },
+        {
+          "file": "audio/music/terrain/retort-3.ogg",
+          "duration": 20.689645833333334
+        },
+        {
+          "file": "audio/music/terrain/retort-4.ogg",
+          "duration": 20.689666666666668
+        }
+      ],
+      "gainDb": -4.5,
+      "lufs": -23.99996,
+      "dbtp": -9.04716,
+      "scenes": [
+        "retort",
+        "gauntlet:retort",
+        "pressure:retort"
+      ],
+      "preview": {
+        "part": 2,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -6.3117,
+        "lufs": -24.00003,
+        "dbtp": -12.39589
+      },
+      "loop": {
+        "start": 0,
+        "end": 82.758625,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.hadrian",
+      "name": "草海戍风",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/hadrian-1.ogg",
+          "duration": 20.186916666666665
+        },
+        {
+          "file": "audio/music/terrain/hadrian-2.ogg",
+          "duration": 20.186916666666665
+        },
+        {
+          "file": "audio/music/terrain/hadrian-3.ogg",
+          "duration": 20.186916666666665
+        },
+        {
+          "file": "audio/music/terrain/hadrian-4.ogg",
+          "duration": 20.186916666666665
+        }
+      ],
+      "gainDb": -4.4705,
+      "lufs": -23.99996,
+      "dbtp": -11.67184,
+      "scenes": [
+        "hadrian"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -3.0561,
+        "lufs": -23.99996,
+        "dbtp": -12.75853
+      },
+      "loop": {
+        "start": 0,
+        "end": 80.74766666666666,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.dover",
+      "name": "白潮线",
+      "group": "terrain",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "audio/music/terrain/dover-1.ogg",
+          "duration": 21.315791666666666
+        },
+        {
+          "file": "audio/music/terrain/dover-2.ogg",
+          "duration": 21.315791666666666
+        },
+        {
+          "file": "audio/music/terrain/dover-3.ogg",
+          "duration": 21.315791666666666
+        },
+        {
+          "file": "audio/music/terrain/dover-4.ogg",
+          "duration": 21.315791666666666
+        }
+      ],
+      "gainDb": -4.4803,
+      "lufs": -24.00004,
+      "dbtp": -10.64109,
+      "scenes": [
+        "open",
+        "dover",
+        "gauntlet:dover",
+        "pressure:dover"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.5,
+        "duration": 15.0,
+        "gainDb": -2.6806,
+        "lufs": -23.99997,
+        "dbtp": -12.88318
+      },
+      "loop": {
+        "start": 0,
+        "end": 85.26316666666666,
+        "fade": 0
+      }
+    },
+    {
+      "id": "terrain.logging",
+      "name": "松脂与斧背",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/logging-1.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/logging-2.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/logging-3.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/logging-4.ogg",
+          "duration": 20.0
+        }
+      ],
+      "gainDb": -4.4912,
+      "lufs": -24.00002,
+      "dbtp": -10.02373,
+      "scenes": [
+        "logging"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -4.6995,
+        "lufs": -23.99995,
+        "dbtp": -11.51581
+      },
+      "loop": {
+        "start": 0,
+        "end": 80.0,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.quarry",
+      "name": "砂岩断面",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/quarry-1.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/quarry-2.ogg",
+          "duration": 23.333333333333332
+        },
+        {
+          "file": "tools/terrain-music/quarry-3.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/quarry-4.ogg",
+          "duration": 23.333333333333332
+        }
+      ],
+      "gainDb": -4.4711,
+      "lufs": -23.99998,
+      "dbtp": -8.22838,
+      "scenes": [
+        "quarry"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 4.0,
+        "duration": 15.0,
+        "gainDb": -4.5422,
+        "lufs": -24.00003,
+        "dbtp": -10.63512
+      },
+      "loop": {
+        "start": 0,
+        "end": 86.66666666666667,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.foundry",
+      "name": "两座减压阀",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/foundry-1.ogg",
+          "duration": 20.689645833333334
+        },
+        {
+          "file": "tools/terrain-music/foundry-2.ogg",
+          "duration": 20.689666666666668
+        },
+        {
+          "file": "tools/terrain-music/foundry-3.ogg",
+          "duration": 20.689645833333334
+        },
+        {
+          "file": "tools/terrain-music/foundry-4.ogg",
+          "duration": 20.689666666666668
+        }
+      ],
+      "gainDb": -4.4732,
+      "lufs": -23.99999,
+      "dbtp": -9.75552,
+      "scenes": [
+        "foundry"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.5,
+        "duration": 15.0,
+        "gainDb": -5.0576,
+        "lufs": -23.99997,
+        "dbtp": -13.48171
+      },
+      "loop": {
+        "start": 0,
+        "end": 82.758625,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.canal",
+      "name": "窄水浮灯",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/canal-1.ogg",
+          "duration": 22.7848125
+        },
+        {
+          "file": "tools/terrain-music/canal-2.ogg",
+          "duration": 22.7848125
+        },
+        {
+          "file": "tools/terrain-music/canal-3.ogg",
+          "duration": 22.7848125
+        },
+        {
+          "file": "tools/terrain-music/canal-4.ogg",
+          "duration": 22.7848125
+        }
+      ],
+      "gainDb": -4.476,
+      "lufs": -24.00001,
+      "dbtp": -12.64462,
+      "scenes": [
+        "canal"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 4.5,
+        "duration": 15.0,
+        "gainDb": -5.2383,
+        "lufs": -24.00004,
+        "dbtp": -13.90236
+      },
+      "loop": {
+        "start": 0,
+        "end": 91.13925,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.marsh",
+      "name": "芦花没轮",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/marsh-1.ogg",
+          "duration": 21.477270833333332
+        },
+        {
+          "file": "tools/terrain-music/marsh-2.ogg",
+          "duration": 21.477270833333332
+        },
+        {
+          "file": "tools/terrain-music/marsh-3.ogg",
+          "duration": 21.477270833333332
+        },
+        {
+          "file": "tools/terrain-music/marsh-4.ogg",
+          "duration": 21.477270833333332
+        }
+      ],
+      "gainDb": -4.4785,
+      "lufs": -23.99996,
+      "dbtp": -11.3089,
+      "scenes": [
+        "marsh"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -6.0023,
+        "lufs": -23.99995,
+        "dbtp": -12.84824
+      },
+      "loop": {
+        "start": 0,
+        "end": 85.90908333333333,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.flat",
+      "name": "晴日试车",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/flat-1.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/flat-2.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/flat-3.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/flat-4.ogg",
+          "duration": 20.0
+        }
+      ],
+      "gainDb": -4.4918,
+      "lufs": -24.00003,
+      "dbtp": -10.5326,
+      "scenes": [
+        "flat"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -5.7596,
+        "lufs": -23.99997,
+        "dbtp": -11.99263
+      },
+      "loop": {
+        "start": 0,
+        "end": 80.0,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.crates",
+      "name": "借过一垛",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/crates-1.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/crates-2.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/crates-3.ogg",
+          "duration": 20.0
+        },
+        {
+          "file": "tools/terrain-music/crates-4.ogg",
+          "duration": 20.0
+        }
+      ],
+      "gainDb": -4.5015,
+      "lufs": -24.00003,
+      "dbtp": -9.22817,
+      "scenes": [
+        "crates"
+      ],
+      "preview": {
+        "part": 2,
+        "offset": 3.0,
+        "duration": 15.0,
+        "gainDb": -6.9176,
+        "lufs": -23.99996,
+        "dbtp": -13.40171
+      },
+      "loop": {
+        "start": 0,
+        "end": 80.0,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.mud",
+      "name": "陷辙",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/mud-1.ogg",
+          "duration": 22.857145833333334
+        },
+        {
+          "file": "tools/terrain-music/mud-2.ogg",
+          "duration": 22.857145833333334
+        },
+        {
+          "file": "tools/terrain-music/mud-3.ogg",
+          "duration": 22.857145833333334
+        },
+        {
+          "file": "tools/terrain-music/mud-4.ogg",
+          "duration": 22.857125
+        }
+      ],
+      "gainDb": -4.4852,
+      "lufs": -24.00002,
+      "dbtp": -10.92235,
+      "scenes": [
+        "mud"
+      ],
+      "preview": {
+        "part": 3,
+        "offset": 5.5,
+        "duration": 15.0,
+        "gainDb": -5.8011,
+        "lufs": -23.99999,
+        "dbtp": -12.23825
+      },
+      "loop": {
+        "start": 0,
+        "end": 91.4285625,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.hills",
+      "name": "一坡又黄",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/hills-1.ogg",
+          "duration": 19.636354166666667
+        },
+        {
+          "file": "tools/terrain-music/hills-2.ogg",
+          "duration": 19.636375
+        },
+        {
+          "file": "tools/terrain-music/hills-3.ogg",
+          "duration": 19.636354166666667
+        },
+        {
+          "file": "tools/terrain-music/hills-4.ogg",
+          "duration": 19.636375
+        }
+      ],
+      "gainDb": -4.4812,
+      "lufs": -23.99997,
+      "dbtp": -9.93729,
+      "scenes": [
+        "hills"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.0,
+        "duration": 15.0,
+        "gainDb": -2.7016,
+        "lufs": -23.99999,
+        "dbtp": -11.16391
+      },
+      "loop": {
+        "start": 0,
+        "end": 78.54545833333333,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.yard",
+      "name": "轮班前五分",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/yard-1.ogg",
+          "duration": 19.3939375
+        },
+        {
+          "file": "tools/terrain-music/yard-2.ogg",
+          "duration": 19.3939375
+        },
+        {
+          "file": "tools/terrain-music/yard-3.ogg",
+          "duration": 19.3939375
+        },
+        {
+          "file": "tools/terrain-music/yard-4.ogg",
+          "duration": 19.3939375
+        }
+      ],
+      "gainDb": -4.4855,
+      "lufs": -23.99998,
+      "dbtp": -8.91246,
+      "scenes": [
+        "yard"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -5.8786,
+        "lufs": -24.0,
+        "dbtp": -13.29428
+      },
+      "loop": {
+        "start": 0,
+        "end": 77.57575,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.mine",
+      "name": "红渣落斗",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/mine-1.ogg",
+          "duration": 19.459458333333334
+        },
+        {
+          "file": "tools/terrain-music/mine-2.ogg",
+          "duration": 19.459458333333334
+        },
+        {
+          "file": "tools/terrain-music/mine-3.ogg",
+          "duration": 19.459458333333334
+        },
+        {
+          "file": "tools/terrain-music/mine-4.ogg",
+          "duration": 19.459458333333334
+        }
+      ],
+      "gainDb": -4.4815,
+      "lufs": -23.99999,
+      "dbtp": -8.1007,
+      "scenes": [
+        "mine"
+      ],
+      "preview": {
+        "part": 2,
+        "offset": 2.0,
+        "duration": 15.0,
+        "gainDb": -4.2727,
+        "lufs": -23.99998,
+        "dbtp": -12.38367
+      },
+      "loop": {
+        "start": 0,
+        "end": 77.83783333333334,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.highland",
+      "name": "越过暗脊",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/highland-1.ogg",
+          "duration": 19.3939375
+        },
+        {
+          "file": "tools/terrain-music/highland-2.ogg",
+          "duration": 21.8181875
+        },
+        {
+          "file": "tools/terrain-music/highland-3.ogg",
+          "duration": 21.8181875
+        },
+        {
+          "file": "tools/terrain-music/highland-4.ogg",
+          "duration": 19.3939375
+        }
+      ],
+      "gainDb": -4.4874,
+      "lufs": -23.99997,
+      "dbtp": -9.31617,
+      "scenes": [
+        "highland"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 3.5,
+        "duration": 15.0,
+        "gainDb": -6.4137,
+        "lufs": -24.00001,
+        "dbtp": -11.9557
+      },
+      "loop": {
+        "start": 0,
+        "end": 82.42425,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.tunnel",
+      "name": "岩腹见白",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/tunnel-1.ogg",
+          "duration": 20.377354166666667
+        },
+        {
+          "file": "tools/terrain-music/tunnel-2.ogg",
+          "duration": 22.641520833333335
+        },
+        {
+          "file": "tools/terrain-music/tunnel-3.ogg",
+          "duration": 20.377354166666667
+        },
+        {
+          "file": "tools/terrain-music/tunnel-4.ogg",
+          "duration": 22.6415
+        }
+      ],
+      "gainDb": -4.4812,
+      "lufs": -23.99996,
+      "dbtp": -9.83385,
+      "scenes": [
+        "tunnel"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 5.5,
+        "duration": 15.0,
+        "gainDb": -6.5178,
+        "lufs": -24.0,
+        "dbtp": -13.27233
+      },
+      "loop": {
+        "start": 0,
+        "end": 86.03772916666667,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.snow",
+      "name": "雪压帽檐",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/snow-1.ogg",
+          "duration": 21.8181875
+        },
+        {
+          "file": "tools/terrain-music/snow-2.ogg",
+          "duration": 21.818166666666666
+        },
+        {
+          "file": "tools/terrain-music/snow-3.ogg",
+          "duration": 21.8181875
+        },
+        {
+          "file": "tools/terrain-music/snow-4.ogg",
+          "duration": 21.8181875
+        }
+      ],
+      "gainDb": -4.4907,
+      "lufs": -23.99996,
+      "dbtp": -9.7637,
+      "scenes": [
+        "snow"
+      ],
+      "preview": {
+        "part": 2,
+        "offset": 6.0,
+        "duration": 15.0,
+        "gainDb": -3.6793,
+        "lufs": -24.0,
+        "dbtp": -11.61525
+      },
+      "loop": {
+        "start": 0,
+        "end": 87.27272916666666,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.bridge",
+      "name": "只容一车",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/bridge-1.ogg",
+          "duration": 21.052625
+        },
+        {
+          "file": "tools/terrain-music/bridge-2.ogg",
+          "duration": 21.052645833333333
+        },
+        {
+          "file": "tools/terrain-music/bridge-3.ogg",
+          "duration": 21.052625
+        },
+        {
+          "file": "tools/terrain-music/bridge-4.ogg",
+          "duration": 21.052625
+        }
+      ],
+      "gainDb": -4.4826,
+      "lufs": -24.00001,
+      "dbtp": -10.73212,
+      "scenes": [
+        "bridge"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 4.5,
+        "duration": 15.0,
+        "gainDb": -5.1779,
+        "lufs": -23.99997,
+        "dbtp": -13.23877
+      },
+      "loop": {
+        "start": 0,
+        "end": 84.21052083333333,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "terrain.dual_highland",
+      "name": "两岭间",
+      "group": "terrain-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/terrain-music/dual_highland-1.ogg",
+          "duration": 20.769229166666666
+        },
+        {
+          "file": "tools/terrain-music/dual_highland-2.ogg",
+          "duration": 20.769229166666666
+        },
+        {
+          "file": "tools/terrain-music/dual_highland-3.ogg",
+          "duration": 20.769229166666666
+        },
+        {
+          "file": "tools/terrain-music/dual_highland-4.ogg",
+          "duration": 20.769229166666666
+        }
+      ],
+      "gainDb": -4.5034,
+      "lufs": -24.00002,
+      "dbtp": -9.92788,
+      "scenes": [
+        "dual_highland"
+      ],
+      "preview": {
+        "part": 1,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -4.1435,
+        "lufs": -24.00002,
+        "dbtp": -12.18237
+      },
+      "loop": {
+        "start": 0,
+        "end": 83.07691666666666,
+        "fade": 0
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "compare.music-b",
+      "name": "music-b.wav",
+      "group": "music-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-compare/music-b.wav",
+          "duration": 18.0
+        }
+      ],
+      "gainDb": -7.1842,
+      "lufs": -24.00003,
+      "dbtp": -13.37427,
+      "scenes": [
+        "compare.music-b"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 1.5,
+        "duration": 15.0,
+        "gainDb": -7.195,
+        "lufs": -24.00002,
+        "dbtp": -13.38507
+      },
+      "loop": {
+        "start": 0.01,
+        "end": 16.79,
+        "fade": 1.0791458333333332
+      },
+      "auditionOnly": true
+    },
+    {
+      "id": "compare.music-c",
+      "name": "music-c.wav",
+      "group": "music-lab",
+      "bus": "music",
+      "parts": [
+        {
+          "file": "tools/audio-compare/music-c.wav",
+          "duration": 19.2
+        }
+      ],
+      "gainDb": -6.3524,
+      "lufs": -24.00001,
+      "dbtp": -11.99582,
+      "scenes": [
+        "compare.music-c"
+      ],
+      "preview": {
+        "part": 0,
+        "offset": 2.5,
+        "duration": 15.0,
+        "gainDb": -6.4553,
+        "lufs": -24.00002,
+        "dbtp": -12.09872
+      },
+      "loop": {
+        "start": 0.01,
+        "end": 18.37,
+        "fade": 0.8596041666666666
+      },
+      "auditionOnly": true
+    }
+  ],
+  "pools": {
+    "title": [
+      "Victorian Steam Workshop",
+      "Sunlit Shed",
+      "Clockwork Workshop",
+      "Crystal Palace"
+    ],
+    "garage": [
+      "mechanical-waltz.wav",
+      "Clockwork Workshop",
+      "Clockwork Tea",
+      "Brass & Ragtime",
+      "Sunlit Shed",
+      "Blueprint Daydream",
+      "Rain on the Iron Roof",
+      "Victorian Steam Workshop"
+    ],
+    "arena": [
+      "Brass & Ragtime",
+      "Victorian Steam Workshop",
+      "Clockwork Tea",
+      "Clockwork Workshop",
+      "Sunlit Shed",
+      "Blueprint Daydream",
+      "Rain on the Iron Roof"
+    ],
+    "deploy": [
+      "Victorian Steam Workshop",
+      "Clockwork Workshop",
+      "Clockwork Tea",
+      "Brass & Ragtime"
+    ],
+    "opening": [
+      "Grand Exhibition"
+    ],
+    "campaign": [
+      "Backyard Rumble",
+      "Brass Alley",
+      "Loom & Steam",
+      "Iron Clash",
+      "Difference Engine",
+      "Crystal Palace"
+    ],
+    "boss": [
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance",
+      "Clockwork Citadel",
+      "Salvo at Docks",
+      "Grand Exhibition"
+    ],
+    "gauntlet": [
+      "Skybridge Skirmish",
+      "Iron Trenches",
+      "Submerged Iron",
+      "Frozen Iron Currents",
+      "Difference Engine"
+    ],
+    "pressure": [
+      "Iron Trenches",
+      "Difference Engine",
+      "Submerged Iron",
+      "Skybridge Skirmish",
+      "Frozen Iron Currents"
+    ],
+    "open": [
+      "Skybridge Skirmish",
+      "Backyard Rumble",
+      "Iron Trenches",
+      "Frozen Iron Currents",
+      "Salvo at Docks",
+      "terrain.dover"
+    ],
+    "hall": [
+      "Clockwork Citadel",
+      "Crystal Palace",
+      "Difference Engine",
+      "Loom & Steam",
+      "terrain.parade"
+    ],
+    "tournament": [
+      "Iron Clash",
+      "Clockwork Citadel",
+      "Difference Engine",
+      "Iron Advance",
+      "Grand Exhibition"
+    ],
+    "friendly": [
+      "Backyard Rumble",
+      "Brass Alley",
+      "Brass & Ragtime",
+      "Loom & Steam",
+      "Skybridge Skirmish"
+    ],
+    "side": [
+      "The Soot Widow",
+      "Crystal Palace",
+      "Submerged Iron",
+      "Salvo at Docks"
+    ],
+    "street": [
+      "Brass Alley",
+      "Backyard Rumble",
+      "Iron Clash"
+    ],
+    "qualifier": [
+      "Iron Clash",
+      "Brass Alley",
+      "Difference Engine"
+    ],
+    "commercial": [
+      "Backyard Rumble",
+      "Brass Alley",
+      "Loom & Steam"
+    ],
+    "elite": [
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "extra": [
+      "Skybridge Skirmish",
+      "Iron Trenches",
+      "Submerged Iron"
+    ],
+    "home": [
+      "Victorian Steam Workshop",
+      "Sunlit Shed",
+      "Clockwork Workshop",
+      "Crystal Palace"
+    ],
+    "rural": [
+      "Backyard Rumble",
+      "Loom & Steam"
+    ],
+    "forge": [
+      "Backyard Rumble",
+      "Difference Engine"
+    ],
+    "alley": [
+      "Brass Alley",
+      "Salvo at Docks"
+    ],
+    "suburb": [
+      "Loom & Steam",
+      "Clockwork Tea",
+      "Difference Engine"
+    ],
+    "qual": [
+      "Iron Clash",
+      "Brass Alley",
+      "Difference Engine"
+    ],
+    "act.0": [
+      "Backyard Rumble",
+      "Brass Alley",
+      "Loom & Steam"
+    ],
+    "act.1": [
+      "Brass Alley",
+      "Backyard Rumble",
+      "The Soot Widow",
+      "Loom & Steam",
+      "Iron Trenches",
+      "Submerged Iron",
+      "Salvo at Docks"
+    ],
+    "act.2": [
+      "Clockwork Tea",
+      "Loom & Steam",
+      "Difference Engine",
+      "Brass Alley",
+      "Iron Clash"
+    ],
+    "act.3": [
+      "Abyssal Shaft",
+      "Iron Trenches",
+      "Iron Clash",
+      "Clockwork Citadel",
+      "Skybridge Skirmish"
+    ],
+    "act.4": [
+      "Iron Advance",
+      "Difference Engine",
+      "Iron Clash",
+      "Loom & Steam",
+      "Iron Trenches"
+    ],
+    "act.5": [
+      "Crystal Palace",
+      "Submerged Iron",
+      "Clockwork Citadel",
+      "Grand Exhibition"
+    ],
+    "tower": [
+      "terrain.tower",
+      "Clockwork Citadel",
+      "Iron Clash"
+    ],
+    "crystal": [
+      "terrain.crystal",
+      "Crystal Palace",
+      "Grand Exhibition"
+    ],
+    "clock": [
+      "terrain.clock",
+      "Clockwork Citadel",
+      "Difference Engine"
+    ],
+    "balance": [
+      "terrain.balance",
+      "Clockwork Citadel",
+      "Skybridge Skirmish"
+    ],
+    "pumphouse": [
+      "terrain.pumphouse",
+      "Submerged Iron",
+      "Loom & Steam"
+    ],
+    "engine": [
+      "terrain.engine",
+      "Difference Engine",
+      "Loom & Steam"
+    ],
+    "artery": [
+      "terrain.artery",
+      "Difference Engine",
+      "Iron Advance"
+    ],
+    "mooring": [
+      "terrain.mooring",
+      "Skybridge Skirmish",
+      "Salvo at Docks"
+    ],
+    "pithead": [
+      "terrain.pithead",
+      "Abyssal Shaft",
+      "Iron Clash"
+    ],
+    "express": [
+      "terrain.express",
+      "Iron Advance",
+      "Difference Engine"
+    ],
+    "channel": [
+      "terrain.channel",
+      "Submerged Iron",
+      "Abyssal Shaft"
+    ],
+    "escarpment": [
+      "terrain.escarpment",
+      "Skybridge Skirmish",
+      "Iron Trenches"
+    ],
+    "hoist": [
+      "terrain.hoist",
+      "Abyssal Shaft",
+      "Difference Engine"
+    ],
+    "railway": [
+      "terrain.railway",
+      "Iron Advance",
+      "Skybridge Skirmish"
+    ],
+    "karst": [
+      "terrain.karst",
+      "Abyssal Shaft",
+      "Submerged Iron"
+    ],
+    "parade": [
+      "terrain.parade",
+      "Crystal Palace",
+      "Grand Exhibition"
+    ],
+    "ford": [
+      "terrain.ford",
+      "Frozen Iron Currents",
+      "Salvo at Docks"
+    ],
+    "cutwater": [
+      "terrain.cutwater",
+      "Salvo at Docks",
+      "Submerged Iron"
+    ],
+    "floe": [
+      "terrain.floe",
+      "Frozen Iron Currents",
+      "Skybridge Skirmish"
+    ],
+    "salient": [
+      "terrain.salient",
+      "Iron Trenches",
+      "Iron Clash"
+    ],
+    "retort": [
+      "terrain.retort",
+      "Difference Engine",
+      "Iron Trenches"
+    ],
+    "hadrian": [
+      "terrain.hadrian",
+      "Iron Trenches",
+      "Skybridge Skirmish"
+    ],
+    "dover": [
+      "terrain.dover",
+      "Skybridge Skirmish",
+      "Frozen Iron Currents"
+    ],
+    "logging": [
+      "Loom & Steam",
+      "Backyard Rumble"
+    ],
+    "quarry": [
+      "Abyssal Shaft",
+      "Iron Trenches"
+    ],
+    "foundry": [
+      "Loom & Steam",
+      "Difference Engine"
+    ],
+    "canal": [
+      "Salvo at Docks",
+      "Submerged Iron"
+    ],
+    "marsh": [
+      "Frozen Iron Currents",
+      "Submerged Iron"
+    ],
+    "flat": [
+      "Backyard Rumble",
+      "Brass Alley",
+      "Loom & Steam"
+    ],
+    "crates": [
+      "Brass Alley",
+      "Backyard Rumble",
+      "Iron Trenches"
+    ],
+    "mud": [
+      "Iron Trenches",
+      "Salvo at Docks",
+      "Frozen Iron Currents"
+    ],
+    "hills": [
+      "Skybridge Skirmish",
+      "Backyard Rumble",
+      "Iron Trenches"
+    ],
+    "yard": [
+      "Loom & Steam",
+      "Difference Engine",
+      "Clockwork Citadel"
+    ],
+    "mine": [
+      "Abyssal Shaft",
+      "Submerged Iron",
+      "Iron Clash"
+    ],
+    "highland": [
+      "Skybridge Skirmish",
+      "Iron Clash"
+    ],
+    "tunnel": [
+      "Submerged Iron",
+      "Abyssal Shaft",
+      "Iron Clash",
+      "terrain.channel"
+    ],
+    "snow": [
+      "Frozen Iron Currents",
+      "Iron Trenches"
+    ],
+    "bridge": [
+      "Skybridge Skirmish",
+      "Salvo at Docks"
+    ],
+    "dual_highland": [
+      "Skybridge Skirmish",
+      "Iron Clash",
+      "Iron Trenches"
+    ],
+    "ridge": [
+      "Skybridge Skirmish",
+      "Backyard Rumble",
+      "Iron Trenches"
+    ],
+    "short": [
+      "Backyard Rumble",
+      "Brass Alley",
+      "Loom & Steam"
+    ],
+    "wide": [
+      "Skybridge Skirmish",
+      "Iron Clash"
+    ],
+    "original": [
+      "Skybridge Skirmish",
+      "Backyard Rumble",
+      "Iron Trenches",
+      "Frozen Iron Currents",
+      "Salvo at Docks"
+    ],
+    "notch": [
+      "Abyssal Shaft",
+      "Iron Trenches"
+    ],
+    "deep": [
+      "Abyssal Shaft",
+      "Submerged Iron",
+      "Iron Clash"
+    ],
+    "spur": [
+      "Skybridge Skirmish",
+      "Iron Clash"
+    ],
+    "basin": [
+      "Frozen Iron Currents",
+      "Salvo at Docks"
+    ],
+    "wall": [
+      "Brass Alley",
+      "Backyard Rumble",
+      "Iron Trenches"
+    ],
+    "lane-dirt": [
+      "Skybridge Skirmish",
+      "Backyard Rumble",
+      "Iron Trenches",
+      "Frozen Iron Currents",
+      "Salvo at Docks"
+    ],
+    "lane-grass": [
+      "Skybridge Skirmish",
+      "Backyard Rumble",
+      "Iron Trenches",
+      "Frozen Iron Currents",
+      "Salvo at Docks"
+    ],
+    "lane-mud": [
+      "Iron Trenches",
+      "Salvo at Docks",
+      "Frozen Iron Currents"
+    ],
+    "lane-stone": [
+      "Skybridge Skirmish",
+      "Backyard Rumble",
+      "Iron Trenches",
+      "Frozen Iron Currents",
+      "Salvo at Docks"
+    ],
+    "lane-snow": [
+      "Frozen Iron Currents",
+      "Iron Trenches"
+    ],
+    "lane-ice": [
+      "Frozen Iron Currents",
+      "Skybridge Skirmish"
+    ],
+    "lane-marsh": [
+      "Frozen Iron Currents",
+      "Submerged Iron"
+    ],
+    "generated:snow": [
+      "Frozen Iron Currents",
+      "Iron Trenches"
+    ],
+    "generated:mud": [
+      "Iron Trenches",
+      "Salvo at Docks",
+      "Frozen Iron Currents"
+    ],
+    "generated:bridge": [
+      "Skybridge Skirmish",
+      "Salvo at Docks"
+    ],
+    "generated:tunnel": [
+      "Submerged Iron",
+      "Abyssal Shaft",
+      "Iron Clash"
+    ],
+    "generated:highland": [
+      "Skybridge Skirmish",
+      "Iron Clash"
+    ],
+    "generated:dual_highland": [
+      "Skybridge Skirmish",
+      "Iron Clash",
+      "Iron Trenches"
+    ],
+    "generated:mixed": [
+      "Skybridge Skirmish",
+      "Backyard Rumble",
+      "Iron Trenches",
+      "Frozen Iron Currents",
+      "Salvo at Docks"
+    ],
+    "stage.0,0": [
+      "Backyard Rumble",
+      "Brass Alley",
+      "Loom & Steam"
+    ],
+    "stage.0,1": [
+      "Brass Alley",
+      "Backyard Rumble",
+      "Loom & Steam"
+    ],
+    "stage.0,2": [
+      "Loom & Steam",
+      "Backyard Rumble",
+      "Brass Alley"
+    ],
+    "stage.1,0": [
+      "Brass Alley",
+      "Backyard Rumble",
+      "Iron Trenches",
+      "The Soot Widow"
+    ],
+    "stage.1,1": [
+      "Backyard Rumble",
+      "Brass Alley",
+      "Loom & Steam",
+      "The Soot Widow"
+    ],
+    "stage.1,2": [
+      "The Soot Widow",
+      "Iron Clash",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "stage.1,3": [
+      "Loom & Steam",
+      "Backyard Rumble",
+      "Brass Alley",
+      "The Soot Widow"
+    ],
+    "stage.1,4": [
+      "Iron Trenches",
+      "Frozen Iron Currents",
+      "Submerged Iron",
+      "Brass Alley"
+    ],
+    "stage.1,5": [
+      "Submerged Iron",
+      "Salvo at Docks",
+      "Brass Alley",
+      "Backyard Rumble"
+    ],
+    "stage.1,6": [
+      "Salvo at Docks",
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance"
+    ],
+    "stage.2,0": [
+      "Clockwork Tea",
+      "Loom & Steam",
+      "Difference Engine",
+      "Clockwork Citadel"
+    ],
+    "stage.2,1": [
+      "Loom & Steam",
+      "Backyard Rumble",
+      "Brass Alley",
+      "Clockwork Tea"
+    ],
+    "stage.2,2": [
+      "Difference Engine",
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance"
+    ],
+    "stage.2,3": [
+      "Brass Alley",
+      "Backyard Rumble",
+      "Iron Trenches",
+      "Clockwork Tea"
+    ],
+    "stage.2,4": [
+      "Loom & Steam",
+      "Backyard Rumble",
+      "Brass Alley",
+      "Clockwork Tea"
+    ],
+    "stage.2,5": [
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "stage.3,0": [
+      "Abyssal Shaft",
+      "Submerged Iron",
+      "Iron Clash"
+    ],
+    "stage.3,1": [
+      "Iron Trenches",
+      "Skybridge Skirmish",
+      "Abyssal Shaft",
+      "Iron Clash"
+    ],
+    "stage.3,2": [
+      "Iron Clash",
+      "Submerged Iron",
+      "Abyssal Shaft"
+    ],
+    "stage.3,3": [
+      "Clockwork Citadel",
+      "Loom & Steam",
+      "Abyssal Shaft",
+      "Iron Trenches"
+    ],
+    "stage.3,4": [
+      "Skybridge Skirmish",
+      "Iron Trenches",
+      "Abyssal Shaft",
+      "Iron Clash"
+    ],
+    "stage.3,5": [
+      "Abyssal Shaft",
+      "Submerged Iron",
+      "Iron Clash"
+    ],
+    "stage.4,0": [
+      "Iron Advance",
+      "Loom & Steam",
+      "Difference Engine",
+      "Iron Clash"
+    ],
+    "stage.4,1": [
+      "Difference Engine",
+      "Iron Trenches",
+      "Iron Advance",
+      "Iron Clash"
+    ],
+    "stage.4,2": [
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "stage.4,3": [
+      "Loom & Steam",
+      "Iron Advance",
+      "Difference Engine",
+      "Iron Clash"
+    ],
+    "stage.4,4": [
+      "Iron Trenches",
+      "Skybridge Skirmish",
+      "Iron Advance",
+      "Difference Engine"
+    ],
+    "stage.4,5": [
+      "Iron Advance",
+      "Iron Clash",
+      "The Soot Widow",
+      "Clockwork Citadel"
+    ],
+    "stage.5,0": [
+      "Crystal Palace",
+      "Loom & Steam",
+      "Submerged Iron",
+      "Clockwork Citadel"
+    ],
+    "stage.5,1": [
+      "Submerged Iron",
+      "Abyssal Shaft",
+      "Iron Clash"
+    ],
+    "stage.5,2": [
+      "Clockwork Citadel",
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance"
+    ],
+    "stage.5,3": [
+      "Grand Exhibition",
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance"
+    ],
+    "stage.5,4": [
+      "Crystal Palace",
+      "Loom & Steam",
+      "Difference Engine",
+      "Clockwork Citadel"
+    ],
+    "stage.5,5": [
+      "Grand Exhibition",
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance"
+    ],
+    "martha.1": [
+      "The Soot Widow",
+      "Difference Engine",
+      "Iron Advance",
+      "Iron Clash"
+    ],
+    "martha.2": [
+      "Difference Engine",
+      "The Soot Widow",
+      "Iron Advance",
+      "Iron Clash"
+    ],
+    "martha.3": [
+      "The Soot Widow",
+      "Difference Engine",
+      "Iron Advance",
+      "Iron Clash"
+    ],
+    "martha.4": [
+      "Iron Advance",
+      "The Soot Widow",
+      "Difference Engine",
+      "Iron Clash"
+    ],
+    "martha.5": [
+      "Iron Clash",
+      "The Soot Widow",
+      "Difference Engine",
+      "Iron Advance"
+    ],
+    "garden.1": [
+      "Crystal Palace",
+      "Frozen Iron Currents",
+      "Loom & Steam",
+      "Skybridge Skirmish"
+    ],
+    "garden.2": [
+      "Frozen Iron Currents",
+      "Crystal Palace",
+      "Loom & Steam",
+      "Skybridge Skirmish"
+    ],
+    "garden.3": [
+      "Loom & Steam",
+      "Crystal Palace",
+      "Frozen Iron Currents",
+      "Skybridge Skirmish"
+    ],
+    "garden.4": [
+      "Skybridge Skirmish",
+      "Crystal Palace",
+      "Frozen Iron Currents",
+      "Loom & Steam"
+    ],
+    "garden.5": [
+      "Crystal Palace",
+      "Frozen Iron Currents",
+      "Loom & Steam",
+      "Skybridge Skirmish"
+    ],
+    "garden.6": [
+      "Grand Exhibition",
+      "Crystal Palace",
+      "Frozen Iron Currents",
+      "Loom & Steam"
+    ],
+    "deep.1": [
+      "Submerged Iron",
+      "Salvo at Docks",
+      "Abyssal Shaft"
+    ],
+    "deep.2": [
+      "Salvo at Docks",
+      "Submerged Iron",
+      "Abyssal Shaft"
+    ],
+    "gauntlet:parade": [
+      "terrain.parade",
+      "Crystal Palace",
+      "Grand Exhibition"
+    ],
+    "pressure:parade": [
+      "Crystal Palace",
+      "Grand Exhibition",
+      "terrain.parade",
+      "Iron Trenches"
+    ],
+    "gauntlet:floe": [
+      "terrain.floe",
+      "Frozen Iron Currents",
+      "Skybridge Skirmish"
+    ],
+    "pressure:floe": [
+      "Frozen Iron Currents",
+      "Skybridge Skirmish",
+      "terrain.floe",
+      "Iron Trenches"
+    ],
+    "gauntlet:tower": [
+      "terrain.tower",
+      "Clockwork Citadel",
+      "Iron Clash"
+    ],
+    "pressure:tower": [
+      "Clockwork Citadel",
+      "Iron Clash",
+      "terrain.tower",
+      "Iron Trenches"
+    ],
+    "gauntlet:clock": [
+      "terrain.clock",
+      "Clockwork Citadel",
+      "Difference Engine"
+    ],
+    "pressure:clock": [
+      "Difference Engine",
+      "Clockwork Citadel",
+      "terrain.clock",
+      "Iron Trenches"
+    ],
+    "gauntlet:crystal": [
+      "terrain.crystal",
+      "Crystal Palace",
+      "Grand Exhibition"
+    ],
+    "pressure:crystal": [
+      "Crystal Palace",
+      "Grand Exhibition",
+      "terrain.crystal",
+      "Iron Trenches"
+    ],
+    "gauntlet:channel": [
+      "terrain.channel",
+      "Submerged Iron",
+      "Abyssal Shaft"
+    ],
+    "pressure:channel": [
+      "Submerged Iron",
+      "Abyssal Shaft",
+      "terrain.channel",
+      "Iron Trenches"
+    ],
+    "gauntlet:express": [
+      "terrain.express",
+      "Iron Advance",
+      "Difference Engine"
+    ],
+    "pressure:express": [
+      "Difference Engine",
+      "terrain.express",
+      "Iron Trenches",
+      "Submerged Iron"
+    ],
+    "gauntlet:pumphouse": [
+      "terrain.pumphouse",
+      "Submerged Iron",
+      "Loom & Steam"
+    ],
+    "pressure:pumphouse": [
+      "Submerged Iron",
+      "Loom & Steam",
+      "terrain.pumphouse",
+      "Iron Trenches"
+    ],
+    "gauntlet:pithead": [
+      "terrain.pithead",
+      "Abyssal Shaft",
+      "Iron Clash"
+    ],
+    "pressure:pithead": [
+      "Abyssal Shaft",
+      "Iron Clash",
+      "terrain.pithead",
+      "Iron Trenches"
+    ],
+    "gauntlet:karst": [
+      "terrain.karst",
+      "Abyssal Shaft",
+      "Submerged Iron"
+    ],
+    "pressure:karst": [
+      "Submerged Iron",
+      "Abyssal Shaft",
+      "terrain.karst",
+      "Iron Trenches"
+    ],
+    "gauntlet:retort": [
+      "terrain.retort",
+      "Difference Engine",
+      "Iron Trenches"
+    ],
+    "pressure:retort": [
+      "Difference Engine",
+      "Iron Trenches",
+      "terrain.retort",
+      "Submerged Iron"
+    ],
+    "gauntlet:dover": [
+      "terrain.dover",
+      "Skybridge Skirmish",
+      "Frozen Iron Currents"
+    ],
+    "pressure:dover": [
+      "Skybridge Skirmish",
+      "Frozen Iron Currents",
+      "terrain.dover",
+      "Iron Trenches"
+    ],
+    "qualifier:0": [
+      "Iron Clash",
+      "Brass Alley",
+      "Difference Engine"
+    ],
+    "qualifier:1": [
+      "Brass Alley",
+      "Iron Clash",
+      "Difference Engine"
+    ],
+    "qualifier:2": [
+      "Difference Engine",
+      "Iron Clash",
+      "Brass Alley"
+    ],
+    "commercial:0": [
+      "Backyard Rumble",
+      "Brass Alley",
+      "Loom & Steam"
+    ],
+    "commercial:1": [
+      "Brass Alley",
+      "Backyard Rumble",
+      "The Soot Widow",
+      "Loom & Steam",
+      "Iron Trenches",
+      "Submerged Iron",
+      "Salvo at Docks"
+    ],
+    "commercial:2": [
+      "Loom & Steam",
+      "Clockwork Tea",
+      "Difference Engine",
+      "Brass Alley",
+      "Iron Clash"
+    ],
+    "honor:tour:0:v1": [
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "honor:tour:1:base": [
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "honor:tour:1:v0": [
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "honor:rig:viper": [
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "honor:tour:3:v1": [
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "honor:rig:bull": [
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "honor:rig:duet": [
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "honor:tour:2:v0": [
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "honor:rig:fist": [
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance",
+      "Clockwork Citadel"
+    ],
+    "honor:tour:4:v0": [
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance",
+      "Clockwork Citadel",
+      "Salvo at Docks",
+      "Grand Exhibition"
+    ],
+    "honor:tour:5:v0": [
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance",
+      "Clockwork Citadel",
+      "Salvo at Docks",
+      "Grand Exhibition"
+    ],
+    "honor:tour:5:v1": [
+      "Iron Clash",
+      "The Soot Widow",
+      "Iron Advance",
+      "Clockwork Citadel",
+      "Salvo at Docks",
+      "Grand Exhibition"
+    ],
+    "tournament:0": [
+      "Brass Alley",
+      "Iron Clash",
+      "Clockwork Citadel",
+      "Difference Engine"
+    ],
+    "tournament:1": [
+      "Loom & Steam",
+      "Iron Clash",
+      "Clockwork Citadel",
+      "Difference Engine"
+    ],
+    "tournament:2": [
+      "Difference Engine",
+      "Iron Clash",
+      "Clockwork Citadel",
+      "Iron Advance"
+    ],
+    "tournament:3": [
+      "Clockwork Citadel",
+      "Iron Clash",
+      "Difference Engine",
+      "Iron Advance"
+    ],
+    "tournament:4": [
+      "Iron Advance",
+      "Iron Clash",
+      "Clockwork Citadel",
+      "Difference Engine"
+    ],
+    "tournament:5": [
+      "Grand Exhibition",
+      "Iron Clash",
+      "Clockwork Citadel",
+      "Difference Engine"
+    ]
+  },
+  "pins": {
+    "opening": "Grand Exhibition",
+    "garage.first": "mechanical-waltz.wav",
+    "stage.1,2": "The Soot Widow",
+    "stage.1,6": "Salvo at Docks"
+  },
+  "startSeconds": {
+    "Brass Alley": 3.7,
+    "Salvo at Docks": 0.8
+  },
+  "overrides": {
+    "stage.2,0": {
+      "Clockwork Tea": 41
+    }
+  },
+  "events": {
+    "call": "cue.call",
+    "muster": "cue.muster",
+    "victory": "cue.victory",
+    "crown": "cue.crown",
+    "ledger": "cue.ledger",
+    "built": "cue.built",
+    "league": "cue.league",
+    "defeat": "cue.defeat",
+    "draw": "cue.draw",
+    "qualified": "cue.qualified",
+    "rank": "cue.rank",
+    "champion": "cue.champion"
+  }
+}

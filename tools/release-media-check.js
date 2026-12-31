@@ -137,6 +137,10 @@ async function check() {
     'audio/music/terrain/tower-4.ogg', 'audio/music/mechanical-waltz.wav', 'assets/crest-lv5.png']) {
     assert(whitelist.includes(file), file);
   }
+  // 声音开发副本按两份清单清点，既不能变成发行依赖，也不能在裁剪时丢失来源。
+  const samples = ['tools/audio-orchestra/music/legacy-01-01.ogg', 'tools/audio-orchestra/music/lyria4-01-01.ogg',
+    'tools/audio-orchestra/sfx/blast-exit-0.wav'];
+  for (const file of samples) assert.equal(records.get(file)?.category, 'audition', file);
   const shared = records.get('audio/music/Clockwork Tea.mp3');
   assert(shared.sources.some(ref => ref.startsWith('js/main.js')));
   assert(shared.sources.some(ref => ref.startsWith('js/battle-audio.js')));
@@ -159,7 +163,7 @@ async function check() {
   assert.deepEqual(clean.whitelist, whitelist);
   assert.equal(clean.summary.localOnly.count, 0);
   await sourceCases(snapshot, clean);
-  const missing = ['audio/boom-3.wav', 'audio/music/terrain/tower-4.ogg', 'assets/crest-lv5.png',
+  const missing = [...samples, 'audio/boom-3.wav', 'audio/music/terrain/tower-4.ogg', 'assets/crest-lv5.png',
     'modding/examples/aurora/textures/bloom.png', 'tools/terrain-music/tower.webp', 'tools/audio-compare/cannon-a.wav'];
   const broken = await audit({
     ...snapshot,

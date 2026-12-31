@@ -4,6 +4,48 @@
 
 2026-12-17，用户提供用 Google Lyria 生成的 9 首 MP3，明确同意随项目入库供跨设备试听。2026-12-18，用户同意将配乐接入开发版主线闯关，发行包仍不含这些 MP3。`music/` 保留原始音频，Clockwork Workshop 与 Iron Clash 采用延长版。2026-12-27，用户新增 4 首车间轻松配乐（`Brass & Ragtime.mp3`、`Sunlit Shed.mp3`、`Blueprint Daydream.mp3`、`Rain on the Iron Roof.mp3`），与 `Clockwork Workshop`、`Clockwork Tea` 一起组成车间与出战页的 6 曲轮换歌单。下列 WAV 素材的许可不适用于这些配乐。
 
+### 全游戏音乐开发试听分片 · 2026-12-31
+
+[试听台清单](../tools/audio-orchestra/music.json)按源作品和分片分别登记。十首新曲的授权依据见[项目看板](../docs/board-astra.md)第三梯队 3B。工具的运行依赖清点只反映引用关系，不授予发行许可。
+
+- 既有 13 首 Google Lyria MP3 保留在原路径，9 首来自 12 月 17 日，后 4 首来自 12 月 27 日。原有 Clockwork Workshop 和 Iron Clash 均使用仓内延长版。12 月 18 日开发版主线授权不扩展到正式发行。对应 `tools/audio-orchestra/music/legacy-XX-YY.ogg` 81 片同样只供项目开发和试听。任何发行目标均须排除这一组及原件。
+- 12 月 29 日作者提供的十首 Lyria 4 由制作人于 12 月 31 日确认可加工、随游戏分发。对应 `tools/audio-orchestra/music/lyria4-XX-YY.ogg` 40 片用于开发听评，获准用途限本项目。当前尚未获风格及最终混音放行，发行时只计选定的分片，原始下载未拷入仓库。不据此主张单独出售、公开采样或向其他项目授权。
+- 以上 23 份源均为 48 kHz 双声道 192 kb/s MP3，容器含 Google LLC、C2PA、trainedAlgorithmicMedia 和 SynthID 字段。字段检查未验签。原件与源标签保留，分片为二次编码副本，不宣称副本保留原认证或水印。每片 48 kHz 双声道 Ogg Opus，目标 112 kb/s 约束可变码率，分片号 YY 从 01 起。制作仅做时间寻址、分片、编码余量及播放增益，不加入其他音源。
+- 12 份 cue 沿用项目乐谱和原 WAV。VSCO 2 Community Edition 单音来自 Versilian Studios / Sam Gossner 与 Simon Dalzell，原许可 CC0 1.0，依据原台账及 `tools/build-arena-cues.py`。原 victory 不替换。39 首地形曲沿用同批 CC0 单音和项目原有自制声部，沿用 156 个原有分片。23 首原已接入的主题维持原范围，16 首基础地形比稿只供试听。
+- 车间首曲 mechanical-waltz.wav 按既有使用范围引用，历史入库见 `329a42a`。历史对照 music-b.wav、music-c.wav 见 `a88199f` 与 `tools/audio-compare.js`，仅在原项目试听。原台账未单独列这三份 WAV 的采样凭据，本批不推定适用 VSCO 授权，也不扩大许可。未使用本机战争参考库及其衍生混音。
+
+|曲组与序号|原文件名|片数|
+|---|---|---:|
+|legacy-01|Backyard Rumble.mp3|4|
+|legacy-02|Brass Alley.mp3|5|
+|legacy-03|Clockwork Tea.mp3|5|
+|legacy-04|Clockwork Workshop.mp3|4|
+|legacy-05|Grand Exhibition.mp3|7|
+|legacy-06|Iron Clash.mp3|5|
+|legacy-07|Loom & Steam.mp3|5|
+|legacy-08|Salvo at Docks.mp3|6|
+|legacy-09|The Soot Widow.mp3|5|
+|legacy-10|Blueprint Daydream.mp3|9|
+|legacy-11|Brass & Ragtime.mp3|8|
+|legacy-12|Rain on the Iron Roof.mp3|9|
+|legacy-13|Sunlit Shed.mp3|9|
+|lyria4-01|Victorian Steam Workshop.mp3|4|
+|lyria4-02|Clockwork Citadel.mp3|4|
+|lyria4-03|Crystal Palace.mp3|4|
+|lyria4-04|Difference Engine.mp3|4|
+|lyria4-05|Skybridge Skirmish.mp3|4|
+|lyria4-06|Iron Advance.mp3|4|
+|lyria4-07|Abyssal Shaft.mp3|4|
+|lyria4-08|Submerged Iron.mp3|4|
+|lyria4-09|Frozen Iron Currents.mp3|4|
+|lyria4-10|Iron Trenches.mp3|4|
+
+**容量与边界**
+
+194 个原件共 143,522,126 字节，含仓外新曲 20,305,472 字节。开发试听共引用 118,834,545 字节播放音频，已有 171 份原件直接引用，不复制。新增 121 片共 34,866,399 字节，其中文件组 legacy 为 22,977,052 字节，lyria4 为 11,889,347 字节。清单另计 115,322 字节，开发交付增量合计 34,981,721 字节。
+
+原有车间圆舞曲、12 首短曲与 23 首正式地形曲共 51,682,067 字节。若十首新曲全部选定，按本批编码计可发行音乐净增最多 11,889,347 字节，合计 63,571,414 字节，未含音效、代码、发行清单和包封装。现时发行增量为零。旧 Google 开发曲、历史两稿、16 首地形比稿及完整开发清单均不计作可发行增量。
+
 ## 竞技场短曲
 
 `music/cue-*.wav` 为本项目编排的 48 kHz、24 位立体声短曲。乐器单音来自 Versilian Studios / Sam Gossner 与 Simon Dalzell 的 [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE)，采样按 [CC0 1.0](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE) 提供。
@@ -297,3 +339,24 @@
 | `jet-steam-hit-0.wav` | `steam-hit-b` | 第七批 `trial-yard-hit-light-1`，第四批 `impact-punch-1`，第六批 `trial-field-debris-1`，另有程序水滴、气流与受压板鸣。 |
 
 来源核实和听感验收分别记录。以上不涉及本机战争参考库，也不覆盖工坊示例的音源。
+
+### 第二十批 · 全游戏音效候选 · 2026-12-31
+
+本批为开发试听用的独立候选。表中作者的发布页均明确标注 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。许可证明允许取用、剪辑与混合，不证明每条素材都由实物现场采集，也不表示作者推荐本游戏。保留作者与附件名便于复核。新文件均位于 `tools/audio-orchestra/sfx/`，为 48 kHz、16 位 PCM WAV。共 219 件新文件，另按原路径引用 219 件仓内短音频。各键、变体和校准增益见[试听台清单](../tools/audio-orchestra/sfx.json)。按动作截取、重采样、滤波、错时、交叉淡化与峰值校准，清单中固定增益只应用一次。未发布独立音源包。
+
+| 作者与授权页 | 附件 | 取材和加工 |
+|---|---|---|
+| [StarNinjas](https://opengameart.org/users/starninjas) · [翻书实录](https://opengameart.org/content/10-book-page-flips) | `book_flips_-_starninjas.zip` | `book_flip.1/5/7.ogg`。裁去翻动前的等待，分别取轻翻、压印前铺纸、旗面与伞布 |
+| rubberduck · [木与金属](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | `100-CC0-wood-metal-SFX.zip` | `keys_01/04`、`lock_open_01`、`hammer_01/02`、`metal_close_01`、`metal_hit_02`、`metal_sheet_03`、`metal_spring_02`、`metal_falling_02`、`tools_04`、`wood_breaking_01/02`、`wood_close_01`、`wood_cracking_03`、`wood_hit_01`、`wood_hammer_02`、`wood_falling_04`、`wood_squeak_02`。分别处理机件、紧固、工具、木架、碎片与界面拟音 |
+| rubberduck · [水与飞溅](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | `water-splash-slime-sfx.zip` | `loop_water_01/03`、`splash_02/06/09/13`、`bubble_01`，只取水声部分，处理水面、喷射、触水与冷却 |
+| IgnasD · [冰裂](https://opengameart.org/content/ice-breakingshattering) | `IceShatters_0.zip` | `IceShatters/LedasLuzta.ogg` 和 `LedasLuzta4.ogg`，作为冰层碎片，叠加木材受力、水声与风 |
+| Till Behrend，TinyWorlds 代发 · [玻璃破裂](https://opengameart.org/content/glass-break) | `glass_breaking.wav` | 分开短触击与整片散裂，配合舱板、金属与水花 |
+| TinyWorlds · [锅内沸腾](https://opengameart.org/content/boiling-water-loops) | `cooking_without_cover_01_0.ogg` | 锅内烹煮实录，分段制作水冷、阀口、喷流、环境 |
+| themightyglider · [碎石](https://opengameart.org/content/breaking-rock)、[滚石](https://opengameart.org/content/moving-boulder) | `rock_break_0.ogg`、`move_boulder_0.ogg`、`boulder_drop_0.ogg` | 沿用第十七批的三个素材，原页注明上游 SoundCollectah 109360、IDLauncher 513236、magnuswaker 522099。分别处理载重、推石、爆心和坠地 |
+| AntumDeluge · [壁炉](https://opengameart.org/content/fire-crackling)、[自行车转铃](https://opengameart.org/content/rotating-bicycle-bell) | `fire-1.wav`、`bicycle-1.wav` | 壁炉裂响用于车间、铸造与喷火，转铃补短促起音 |
+| PWL · [钟声](https://opengameart.org/content/bell-dingschimes) | `bell_ding2.wav` | 原主峰约 962 Hz，按既有音高制作四音和警铃。警铃含实物转铃，四音节拍沿用原件 |
+| Bashar3A · [风声](https://opengameart.org/content/mild-wind-background-noise) | `wind background noise 2.wav` | 原件 44.5096 秒，44.1 kHz 双声道浮点。只从 3 秒处定位切出 12 秒，然后在短件上制作穿行风与环境层 |
+
+仓内材料按原批次追溯。第一批 Kenney 铜币只与其他实体操作层混合，bart 排汽声只做气流质感层。第二批用 SuperPhat 连发和保留的 Kastenfrosch 炮声。第四至十六批按每件最终来源核对车库、钢板、近爆、看台、实车和蒸汽机车实录。第十七批巨炮只给副本做峰值包络与增益处理，保持原双声道、全长和 0.9 秒耳压时序。第十八批选定人群保留，车间猫截自乡野 `trial-venue-rural-pasture-0.wav` 前段的 814891，避开后段牛叫。第十九批保留小炮退壳的既有录音与辅助层，旧喷流四件只作对照。
+
+本次没有把本机战争参考库、Mixkit、原工坊包、音乐或历史对照的波形加入新文件。原有 Mixkit 条目仍受原游戏内使用条件限制。示例 15 声仅配官方候选映射，旧波形权属仍待核实。原序战、选定人声和历史对照全保留。本批素材许可不等于已获制作人听评或默认切换批准。

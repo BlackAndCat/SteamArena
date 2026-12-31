@@ -214,6 +214,15 @@ function authorMedia(disk, list) {
       list.add(file, shared ? 'terrain' : 'audition', music);
     }
   }
+  // 新版试听只增加开发副本。已登记的原件按原用途引用，不因在清单里出现就改成发行素材。
+  for (const group of ['music', 'sfx']) {
+    const source = 'tools/audio-orchestra/' + group + '.json';
+    const data = parse(disk.read(source), source);
+    const clips = group === 'music' ? data.tracks.flatMap(t => t.parts) : Object.values(data.sounds).flatMap(s => s.variants);
+    for (const { file } of clips) {
+      if (file.startsWith('tools/audio-orchestra/' + group + '/')) list.add(file, 'audition', source);
+    }
+  }
   // 地形展览的静帧、无声视频和历史校样共用一张数据表。仅读取仓内固定脚本生成的路径。
   const exhibit = 'tools/terrain-exhibit-data.js';
   const scenes = vm.runInNewContext(disk.read(exhibit) + '\nEXHIBIT.scenes', {}, { filename: exhibit, timeout: 1000 });
@@ -272,7 +281,7 @@ function authorMedia(disk, list) {
 /** 对正式资源目录、样例及已知开发媒体目录查漏。未归类项必须显式复核，不能直接计入可排除空间。 */
 function reconcile(disk, list) {
   const folders = ['audio', 'assets', 'img', 'modding/examples', 'tools/terrain-music',
-    'tools/terrain-exhibit', 'tools/audio-compare', 'artifacts/ai-vehicles'];
+    'tools/terrain-exhibit', 'tools/audio-compare', 'tools/audio-orchestra', 'artifacts/ai-vehicles'];
   const issues = [];
   function fail(file, error) {
     const code = error.code === 'EACCES' || error.code === 'EPERM' ? 'denied' : error.code;
