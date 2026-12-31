@@ -1,0 +1,4344 @@
+{
+  "version": 1,
+  "status": "仅开发候选，待制作人真耳试听",
+  "notes": [
+    "只交监工 3 通过 tools/audio-orchestra.html 试听。全部为候选，未实听、未混入战斗、未选定、未发行。",
+    "spawn 只作一次近场进场拟音，远处同队按批保留最近声源。普通撤离、离场、静场清除不发 death。",
+    "prepare 只随实际可见动作起势，打断即停。现役仅蜘蛛有 warn，其他预备动作及全部精英均待沙盒实证。滚桶只随真实接近发声，接触直接起爆。",
+    "蜘蛛 warn 到引爆为 320 毫秒。被击毁或自行引爆都只在 death 取一次爆心，取消尚未完结的预告。蜘蛛的断腿落地另等首次接触。",
+    "armor 要求实际承伤且材质为我方装甲。现役 mob.impact 含触地和超时，缺目标字段，不能据此接线。近战与爆风还需按真实受体确认。",
+    "hit 只用于存活受击。成列连击按攻击合并，破坏时仅取 death。薄壳与枪弹变体轮换，不同时叠放。普通碾压按簇选 crush，不能省略现役真实爆心。",
+    "大锅首次贴车才取 contact，持续挤压不重发。存活 deflect 替代 hit。爆风已覆盖时不补普通撞击。向下穿入锅腔并触发 critical 才取破口。",
+    "critical 与 criticalFull 二选一并替代普通 death。保留原爆心时用 pot-rim，整组替换时用 pot-breach，禁止同时叠播两条或重复爆心。",
+    "伞舱正常展开只取 land。受损飞行器 death 先折断，落地时另取 crash。落件只取第一个真实触地碎片，入水用 water 替代地面声，不能与同一落点的 crash 重复。",
+    "布雷动作与 mine 起爆分开，未引爆时撤雷无声。投弹与扫射分开。连续喷汽仅在初次起势取 prime。举旗与绞盘只表示动作，不代表增益或修理已成功。",
+    "交接时按同一物理事件替换原声，每个爆心只发一次。保留场地空间、距离、暂停、静音和退场控制，完成同场复听后再选稿。"
+  ],
+  "provenance": {
+    "license": "CC0 1.0",
+    "terms": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "ledger": "audio/LICENSES.md",
+    "scripts": [
+      "tools/audio-prep.js",
+      "tools/arena-foley.py",
+      "tools/heavy-foley.py"
+    ],
+    "scope": "仅复用仓内已授权 WAV。第二十批 refs 表示原台账列出的对应材料组，精确取材以短件路径及 SHA-256 为准。",
+    "links": {
+      "workshop": "bart https://opengameart.org/content/68-workshop-sounds",
+      "clunk": "BMacZero https://opengameart.org/content/mechanical-sounds",
+      "iron": "bart https://opengameart.org/content/33-metal-clang-sounds-cast-iron-pans",
+      "slam": "rubberduck https://opengameart.org/content/100-cc0-sfx",
+      "steam": "bart https://opengameart.org/content/steam-release-sounds",
+      "553240": "https://freesound.org/s/553240/",
+      "675611": "https://freesound.org/s/675611/",
+      "675606": "https://freesound.org/s/675606/",
+      "583308": "https://freesound.org/s/583308/",
+      "675605": "https://freesound.org/s/675605/",
+      "675469": "https://freesound.org/s/675469/",
+      "453435": "https://freesound.org/s/453435/",
+      "571421": "https://freesound.org/s/571421/",
+      "385192": "https://freesound.org/s/385192/",
+      "675475": "https://freesound.org/s/675475/",
+      "530209": "https://freesound.org/s/530209/",
+      "637500": "https://freesound.org/s/637500/",
+      "849062": "https://freesound.org/s/849062/",
+      "659601": "https://freesound.org/s/659601/",
+      "451665": "https://freesound.org/s/451665/",
+      "675480": "https://freesound.org/s/675480/",
+      "453304": "https://freesound.org/s/453304/",
+      "675486": "https://freesound.org/s/675486/",
+      "372185": "https://freesound.org/s/372185/",
+      "262516": "https://freesound.org/s/262516/",
+      "386130": "https://freesound.org/s/386130/",
+      "321482": "https://freesound.org/s/321482/",
+      "569555": "https://freesound.org/s/569555/",
+      "121531": "https://freesound.org/s/121531/",
+      "206088": "https://freesound.org/s/206088/",
+      "623817": "https://freesound.org/s/623817/",
+      "page": "StarNinjas https://opengameart.org/content/10-book-page-flips",
+      "splash": "rubberduck https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+      "boiling": "TinyWorlds https://opengameart.org/content/boiling-water-loops"
+    }
+  },
+  "sources": {
+    "ratchet": {
+      "file": "audio/mechanism-feed-1.wav",
+      "description": "车库棘轮、刮擦和钝锤",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.44625,
+      "bytes": 28604,
+      "batch": 4,
+      "refs": [
+        "workshop"
+      ],
+      "sha256": "f449611284b4b80b59515183353723f3259b61b00a1a111a354d70d0cc28229b"
+    },
+    "catch": {
+      "file": "audio/mechanism-lock-0.wav",
+      "description": "搭扣、钝锤和铸铁锅 28",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.4276875,
+      "bytes": 27416,
+      "batch": 4,
+      "refs": [
+        "clunk",
+        "workshop",
+        "iron"
+      ],
+      "sha256": "1d54163d6cef2807bcaa1c780d88e474a4869cad8cd113842843b350e5b94bdd"
+    },
+    "pin": {
+      "file": "audio/hit-ping-0.wav",
+      "description": "短锤击和铸铁锅 15",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.108,
+      "bytes": 6956,
+      "batch": 4,
+      "refs": [
+        "workshop",
+        "iron"
+      ],
+      "sha256": "ab834b6b8a0437621244d1e3aee829946414f2a2c39a5edad53da11fad4492b9"
+    },
+    "rim": {
+      "file": "audio/hit-ping-1.wav",
+      "description": "短锤击和铸铁锅 2",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.10834375,
+      "bytes": 6978,
+      "batch": 4,
+      "refs": [
+        "workshop",
+        "iron"
+      ],
+      "sha256": "553db68266f67e45312d1eebe444bd990ac28c2187aaa01265d75e12b9bb0572"
+    },
+    "pot": {
+      "file": "audio/impact-punch-1.wav",
+      "description": "铸铁锅 7、闭合撞击与车库钝响",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.516125,
+      "bytes": 33076,
+      "batch": 4,
+      "refs": [
+        "iron",
+        "slam",
+        "workshop"
+      ],
+      "sha256": "dd058f270d0f2b0e2005d17f1883dc9ffb75b1705b5f7ec556b26ff28ec383c1"
+    },
+    "tools": {
+      "file": "audio/impact-fall-0.wav",
+      "description": "工具碰跌、钝响和铸铁锅 9",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 1.10146875,
+      "bytes": 70538,
+      "batch": 4,
+      "refs": [
+        "workshop",
+        "iron"
+      ],
+      "sha256": "36654179d6288113c3ae3862647808d82a14dc7d58e70aceaaa9740bb50d63a9"
+    },
+    "air": {
+      "file": "audio/steam-hiss-1.wav",
+      "description": "排汽标记 2，仅作气流质地",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 22050,
+      "channels": 1,
+      "seconds": 0.8349659863945578,
+      "bytes": 36866,
+      "batch": 1,
+      "refs": [
+        "steam"
+      ],
+      "sha256": "4c4e21e1935efec3be6102bddf8f798f9572fd1eee0e3125e80badb4bcb4d073"
+    },
+    "blast": {
+      "file": "audio/trial-blast-0.wav",
+      "description": "现场爆响、场地衰减和金属形变",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 2.757875,
+      "bytes": 176548,
+      "batch": 5,
+      "refs": [
+        "553240",
+        "675611",
+        "675606",
+        "583308",
+        "675605",
+        "675469"
+      ],
+      "sha256": "f373d0a730579d48a87162a8845386336cfdddfcfb71ff03ae2698d929f0e853"
+    },
+    "rail": {
+      "file": "audio/trial-haul-0.wav",
+      "description": "车轨摩擦和链网抖动",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 1.30565625,
+      "bytes": 83606,
+      "batch": 5,
+      "refs": [
+        "453435",
+        "571421"
+      ],
+      "sha256": "99ed39281a4d0257eb7eb49eb718e4eb5593657d9842bd973e2f9b3685a3beb6"
+    },
+    "door": {
+      "file": "audio/trial-open-0.wav",
+      "description": "厚钢门开合、金属挤压和低频余振",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 1.0916875,
+      "bytes": 69912,
+      "batch": 5,
+      "refs": [
+        "385192",
+        "675475",
+        "583308"
+      ],
+      "sha256": "dd39a505cd6a449295541c71a8d08ae37b73b55f846624a57a8db17231cf3894"
+    },
+    "bolt": {
+      "file": "audio/trial-lock-0.wav",
+      "description": "钢门落锁、金属回弹和低频余振",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.6419375,
+      "bytes": 41128,
+      "batch": 5,
+      "refs": [
+        "385192",
+        "675469",
+        "583308"
+      ],
+      "sha256": "6ba2420855bf639f887a8806512eeef9b3ca655d81634f4cf556de74d3eb4455"
+    },
+    "flake": {
+      "file": "audio/trial-field-hit-mg-1.wav",
+      "description": "碎物碰板、车壳形变和短撕裂",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.18034375,
+      "bytes": 11586,
+      "batch": 6,
+      "refs": [
+        "530209",
+        "675469",
+        "675475"
+      ],
+      "sha256": "e7319a0295e0e187551cb44ae42e3b1e1940ab314c18b214e4f40f2749dfb69f"
+    },
+    "chips": {
+      "file": "audio/trial-field-debris-1.wav",
+      "description": "金属回弹和钢板上的散件",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.83253125,
+      "bytes": 53326,
+      "batch": 6,
+      "refs": [
+        "675469",
+        "675475",
+        "530209"
+      ],
+      "sha256": "20284d537c73c55526fb88b95e32d1cfd3a4a0dd41229cbfba1eea85e3b55b37"
+    },
+    "motor": {
+      "file": "audio/trial-field-drive-0.wav",
+      "description": "工程机械、列车、钢轨和锅炉",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 4.35046875,
+      "bytes": 278474,
+      "batch": 6,
+      "refs": [
+        "637500",
+        "453435",
+        "849062",
+        "659601"
+      ],
+      "sha256": "76fc1cf8f439ad5c8728d9299d4220c1a1a901a67afcf5bd40b702f52bc4c6f7"
+    },
+    "dent": {
+      "file": "audio/trial-steel-bump-0.wav",
+      "description": "拆车时撞架和壳体压溃",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.3859375,
+      "bytes": 24744,
+      "batch": 9,
+      "refs": [
+        "451665",
+        "675480",
+        "675475"
+      ],
+      "sha256": "cb1527f72de4dee92a6b11df552966a9aa9ca867a914392a226f3df01163061e"
+    },
+    "ram": {
+      "file": "audio/trial-steel-ram-1.wav",
+      "description": "车架撞弯、挤压和金属余振",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 1.012875,
+      "bytes": 64868,
+      "batch": 9,
+      "refs": [
+        "451665",
+        "675469",
+        "675480",
+        "583308"
+      ],
+      "sha256": "3bb25b8caf6603d46c663784542a53da27de82f485e38e83a2b5174e853c56b9"
+    },
+    "cut": {
+      "file": "audio/trial-steel-split-0.wav",
+      "description": "液压剪切、撞架和金属挤压",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.35775,
+      "bytes": 22940,
+      "batch": 9,
+      "refs": [
+        "453304",
+        "451665",
+        "675475"
+      ],
+      "sha256": "d9cd5f6a7ba9b2c1fbe5308d2fc4c65c68c6d1a9b606d95ad70192a74eb996e2"
+    },
+    "rip": {
+      "file": "audio/trial-steel-tear-1.wav",
+      "description": "钢梁扭曲、压溃和剪断",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 1.15375,
+      "bytes": 73884,
+      "batch": 9,
+      "refs": [
+        "675486",
+        "451665",
+        "453304",
+        "675480",
+        "675475"
+      ],
+      "sha256": "5e088ce415697a4e2c1fb3c14fcbb60e402eab7c61aea28ff58e3b7314284b2c"
+    },
+    "skim": {
+      "file": "audio/trial-steel-glance-1.wav",
+      "description": "撞架、液压剪擦过和金属回弹",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.41603125,
+      "bytes": 26670,
+      "batch": 9,
+      "refs": [
+        "451665",
+        "453304",
+        "675475"
+      ],
+      "sha256": "e0573f04d503d4ac19c07caef09fa2b4197baff16f2af361bdd9c2bd00cedcf4"
+    },
+    "bullet": {
+      "file": "audio/trial-steel-bullet-3.wav",
+      "description": "实弹击钢、工具敲板和碎物",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.166875,
+      "bytes": 10724,
+      "batch": 12,
+      "refs": [
+        "372185",
+        "262516",
+        "530209",
+        "386130",
+        "321482"
+      ],
+      "sha256": "1c1921ee1626fcc573dcdeba51f858ed4debdbe7179946ecade99aee2706df68"
+    },
+    "plate": {
+      "file": "audio/trial-steel-shell-2.wav",
+      "description": "钢板受力、框架弯曲与回弹",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.6041875,
+      "bytes": 38712,
+      "batch": 12,
+      "refs": [
+        "262516",
+        "530209",
+        "451665",
+        "569555",
+        "675480",
+        "583308"
+      ],
+      "sha256": "fb310023c17665c769c57c30eafc5a79895d2f07aa867592af0530cbaa4576f5"
+    },
+    "link": {
+      "file": "audio/trial-track-link-0.wav",
+      "description": "履带、厚钢门和链网，落点一",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.30125,
+      "bytes": 19324,
+      "batch": 14,
+      "refs": [
+        "121531",
+        "385192",
+        "571421"
+      ],
+      "sha256": "0ea8e97e3110b4cc85741b8ab019ea00c243b9319239bba1b2a4cd6d9f2d0017"
+    },
+    "slack": {
+      "file": "audio/trial-track-link-3.wav",
+      "description": "履带、厚钢门和链网，落点二",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.28659375,
+      "bytes": 18386,
+      "batch": 14,
+      "refs": [
+        "121531",
+        "385192",
+        "571421"
+      ],
+      "sha256": "736d8ea3de39cd0b8341e1c63ba1bdee58a09fb795026f05c961bd922b1d5785"
+    },
+    "puff": {
+      "file": "audio/trial-track-chuff-1.wav",
+      "description": "蒸汽拖拉机、机车排汽和阀口",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 32000,
+      "channels": 1,
+      "seconds": 0.50440625,
+      "bytes": 32326,
+      "batch": 14,
+      "refs": [
+        "206088",
+        "623817",
+        "453435"
+      ],
+      "sha256": "76cae76f5bda7648350db36cb6f009ffa98a7474eb6b601b0d68e6bb5f21d062"
+    },
+    "cloth": {
+      "file": "tools/audio-orchestra/sfx/war-signal-flag-0.wav",
+      "description": "旗面短件，翻页实录拟布料",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 48000,
+      "channels": 1,
+      "seconds": 0.607,
+      "bytes": 58316,
+      "batch": 20,
+      "refs": [
+        "page"
+      ],
+      "sha256": "be3af76870727b69e8d1313e00103ba585c910a230bde23c339bf66c4aaf9a5f"
+    },
+    "water": {
+      "file": "tools/audio-orchestra/sfx/mob-water-1.wav",
+      "description": "落水短件，水花拟音",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 48000,
+      "channels": 1,
+      "seconds": 0.697,
+      "bytes": 66956,
+      "batch": 20,
+      "refs": [
+        "splash"
+      ],
+      "sha256": "c7f1bcd10ab7ad2ceac834c724d0a519f1a21433d5ac09abca54107ed17591e6"
+    },
+    "boil": {
+      "file": "tools/audio-orchestra/sfx/war-power-boil-0.wav",
+      "description": "沸腾短件，锅内烹煮实录",
+      "container": "WAV",
+      "format": "PCM16",
+      "rate": 48000,
+      "channels": 1,
+      "seconds": 0.916,
+      "bytes": 87980,
+      "batch": 20,
+      "refs": [
+        "boiling"
+      ],
+      "sha256": "1cecaf73f233cd760ef594d6b8aba166080b2188a14ddc92af570138bfd736cc"
+    }
+  },
+  "routes": {
+    "soldier": {
+      "spawn": "march",
+      "prepare": "cock",
+      "armor": "armor-shot",
+      "hit": "tin-hit",
+      "death": "tin-break"
+    },
+    "barrel": {
+      "spawn": "axle",
+      "prepare": "rush",
+      "armor": "armor-wave",
+      "hit": "tin-hit",
+      "death": "burst"
+    },
+    "sentry": {
+      "spawn": "axle",
+      "prepare": "elevate",
+      "armor": "armor-round",
+      "hit": "frame-hit",
+      "death": "frame-break"
+    },
+    "crawler": {
+      "spawn": "skitter",
+      "prepare": "grip",
+      "armor": "armor-claw",
+      "hit": "tin-hit",
+      "death": "tin-break"
+    },
+    "mortar_cart": {
+      "spawn": "axle",
+      "prepare": "elevate",
+      "armor": "armor-lob",
+      "hit": "frame-hit",
+      "death": "frame-break"
+    },
+    "steam_imp": {
+      "spawn": "valve",
+      "prepare": "prime",
+      "armor": "armor-heat",
+      "hit": "tank-hit",
+      "death": "tank-break"
+    },
+    "supply_cart": {
+      "spawn": "axle",
+      "prepare": null,
+      "armor": null,
+      "hit": "tank-hit",
+      "death": "tank-break"
+    },
+    "flank_spider": {
+      "spawn": "skitter",
+      "prepare": "spider-warn",
+      "armor": "armor-wave",
+      "hit": "tin-hit",
+      "death": "spider-blast"
+    },
+    "cauldron": {
+      "spawn": "pot-roll",
+      "prepare": "pot-load",
+      "armor": "armor-shove",
+      "hit": "pot-hit",
+      "death": "pot-break"
+    },
+    "gyro_drone": {
+      "spawn": "wing",
+      "prepare": "rack",
+      "armor": "armor-lob",
+      "hit": "frame-hit",
+      "death": "wing-break"
+    },
+    "paratroop_pod": {
+      "spawn": "canopy",
+      "prepare": null,
+      "armor": null,
+      "hit": "tin-hit",
+      "death": "wing-break"
+    },
+    "sapper_hound": {
+      "spawn": "skitter",
+      "prepare": "mine-prep",
+      "armor": "armor-wave",
+      "hit": "tin-hit",
+      "death": "tin-break"
+    },
+    "bulwark": {
+      "spawn": "pot-roll",
+      "prepare": "bulwark",
+      "armor": "armor-shove",
+      "hit": "pot-hit",
+      "death": "pot-break"
+    },
+    "marshal": {
+      "spawn": "march",
+      "prepare": "marshal",
+      "armor": "armor-shot",
+      "hit": "tin-hit",
+      "death": "tin-break"
+    },
+    "miner": {
+      "spawn": "skitter",
+      "prepare": "miner",
+      "armor": "armor-wave",
+      "hit": "frame-hit",
+      "death": "frame-break"
+    },
+    "roller": {
+      "spawn": "axle",
+      "prepare": "roller",
+      "armor": "armor-wave",
+      "hit": "frame-hit",
+      "death": "burst"
+    },
+    "zeppelin": {
+      "spawn": "wing",
+      "prepare": "zeppelin",
+      "armor": "armor-lob",
+      "hit": "frame-hit",
+      "death": "wing-break"
+    },
+    "tender": {
+      "spawn": "axle",
+      "prepare": "tender",
+      "armor": null,
+      "hit": "tank-hit",
+      "death": "tank-break"
+    },
+    "lancer": {
+      "spawn": "axle",
+      "prepare": "lancer",
+      "armor": "armor-lance",
+      "hit": "frame-hit",
+      "death": "frame-break"
+    }
+  },
+  "special": {
+    "gyro_drone.strafe": "armor-shot",
+    "sapper_hound.lay": "mine-lay",
+    "miner.lay": "mine-lay",
+    "sapper_hound.mine": "burst",
+    "miner.mine": "burst",
+    "cauldron.contact": "pot-touch",
+    "cauldron.deflect": "pot-deflect",
+    "cauldron.critical": "pot-rim",
+    "cauldron.criticalFull": "pot-breach",
+    "bulwark.critical": "pot-rim",
+    "bulwark.criticalFull": "pot-breach",
+    "paratroop_pod.land": "pod-land",
+    "gyro_drone.crash": "wing-crash",
+    "paratroop_pod.crash": "mob-land",
+    "zeppelin.crash": "wing-crash",
+    "mob.crush": "crush",
+    "mob.piece": "mob-land",
+    "mob.water": "mob-water",
+    "flank_spider.piece": "spider-debris",
+    "cauldron.piece": "pot-land",
+    "bulwark.piece": "pot-land"
+  },
+  "alternatives": {
+    "armor-shot": "armor-shot-alt",
+    "tin-hit": "tin-hit-alt",
+    "tin-break": "tin-break-alt"
+  },
+  "format": {
+    "container": "WAV",
+    "encoding": "PCM16",
+    "rate": 48000,
+    "channels": 1
+  },
+  "meter": {
+    "script": "tools/audio-orchestra/meter.py",
+    "loudness": "BS.1770 双门，padded 表示仅测量时尾补至 400 毫秒",
+    "peak": "等功率居中，Kaiser 四倍带限过采样，peakAt 为秒，左右相同。sampleDbfs 为单声道文件样本峰值。",
+    "gain": "appliedDb 已烘入 WAV，试听台 gainDb 用 0。分轨与原始电平可用 --stems 另存。",
+    "buses": {
+      "focus": {
+        "lufs": -18,
+        "maxDbtp": -2,
+        "voices": 4,
+        "intervalMs": 45
+      },
+      "feedback": {
+        "lufs": -23,
+        "maxDbtp": -4,
+        "voices": 8,
+        "intervalMs": 55
+      },
+      "crowd": {
+        "lufs": -27,
+        "maxDbtp": -6,
+        "voices": 10,
+        "intervalMs": 90
+      }
+    }
+  },
+  "layerFields": [
+    "source",
+    "inMs",
+    "outMs",
+    "delayMs",
+    "speed",
+    "peakDbfs",
+    "highPassHz",
+    "lowPassHz",
+    "attackMs",
+    "releaseMs"
+  ],
+  "cues": {
+    "march": {
+      "file": "march.wav",
+      "bus": "crowd",
+      "action": "轻队列错步，前靴先压地，后靴带出带扣声",
+      "seconds": 0.31675,
+      "gainDb": 0,
+      "appliedDb": -2.11197,
+      "rawLufs": -24.88803,
+      "lufs": -26.99999,
+      "padded": true,
+      "dbtp": -15.05037,
+      "peakAt": 0.1748177,
+      "channel": 1,
+      "sampleDbfs": -12.05181,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0071,
+        "flatAt": 0.16
+      },
+      "layers": [
+        [
+          "slack",
+          0,
+          148,
+          0,
+          1.09,
+          -13,
+          95,
+          1850,
+          1,
+          67
+        ],
+        [
+          "link",
+          4,
+          214,
+          146,
+          1.23,
+          -10,
+          110,
+          2850,
+          2,
+          72
+        ],
+        [
+          "ratchet",
+          37,
+          116,
+          173,
+          1.04,
+          -22,
+          1600,
+          6300,
+          5,
+          29
+        ]
+      ],
+      "sha256": "c3ad11b4a1c4e39eb65f81365a23dcf20ca4bae60d0b3330d67c1e105f550c3b"
+    },
+    "axle": {
+      "file": "axle.wav",
+      "bus": "crowd",
+      "action": "轮轴带载，铁圈压过一道接缝",
+      "seconds": 0.5186458,
+      "gainDb": 0,
+      "appliedDb": -4.55034,
+      "rawLufs": -22.44966,
+      "lufs": -27.0,
+      "padded": false,
+      "dbtp": -17.3407,
+      "peakAt": 0.2867083,
+      "channel": 1,
+      "sampleDbfs": -14.33046,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0008,
+        "flatAt": 0.16
+      },
+      "layers": [
+        [
+          "rail",
+          200,
+          812,
+          0,
+          1.18,
+          -12,
+          52,
+          1900,
+          27,
+          155
+        ],
+        [
+          "slack",
+          14,
+          279,
+          95,
+          0.82,
+          -14,
+          155,
+          4900,
+          2,
+          102
+        ],
+        [
+          "puff",
+          65,
+          412,
+          204,
+          1.14,
+          -17,
+          210,
+          3000,
+          32,
+          169
+        ]
+      ],
+      "sha256": "0bc7475b82f715fb7a77b5df086fc7ec659eca9f2c1c52fe136ad0f7386b4c27"
+    },
+    "skitter": {
+      "file": "skitter.wav",
+      "bus": "crowd",
+      "action": "短腿掠地，三次前后脚不等间距接触",
+      "seconds": 0.3553125,
+      "gainDb": 0,
+      "appliedDb": -0.60049,
+      "rawLufs": -26.39951,
+      "lufs": -27.0,
+      "padded": true,
+      "dbtp": -15.60765,
+      "peakAt": 0.017401,
+      "channel": 1,
+      "sampleDbfs": -12.60064,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0409,
+        "flatAt": 0.04
+      },
+      "layers": [
+        [
+          "link",
+          14,
+          133,
+          0,
+          1.46,
+          -12,
+          240,
+          4700,
+          1,
+          46
+        ],
+        [
+          "flake",
+          0,
+          97,
+          64,
+          1.27,
+          -16,
+          750,
+          6600,
+          1,
+          39
+        ],
+        [
+          "slack",
+          6,
+          261,
+          165,
+          1.34,
+          -13,
+          230,
+          3600,
+          2,
+          73
+        ]
+      ],
+      "sha256": "57e7e5a7ef229fe0d760b0871b0c132d3a02d3cb8313672c9a5c52a2c19110d5"
+    },
+    "valve": {
+      "file": "valve.wav",
+      "bus": "crowd",
+      "action": "背罐带动阀杆，排出一小口余汽",
+      "seconds": 0.4368125,
+      "gainDb": 0,
+      "appliedDb": -3.52135,
+      "rawLufs": -23.47865,
+      "lufs": -27.00002,
+      "padded": false,
+      "dbtp": -17.46102,
+      "peakAt": 0.1815052,
+      "channel": 1,
+      "sampleDbfs": -14.46257,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.03,
+        "flatAt": 0.32
+      },
+      "layers": [
+        [
+          "catch",
+          58,
+          208,
+          0,
+          1.2,
+          -15,
+          170,
+          2800,
+          3,
+          63
+        ],
+        [
+          "puff",
+          0,
+          429,
+          48,
+          1.16,
+          -11,
+          160,
+          4500,
+          14,
+          180
+        ],
+        [
+          "air",
+          226,
+          519,
+          100,
+          0.87,
+          -24,
+          2200,
+          7200,
+          35,
+          172
+        ]
+      ],
+      "sha256": "c8f3d6f1c4866a22e84b7e1f3d131e211868a3300b96064771a865744b1d5592"
+    },
+    "pot-roll": {
+      "file": "pot-roll.wav",
+      "bus": "crowd",
+      "action": "三轮分次吃重，锅体空腔随车轴摇晃",
+      "seconds": 0.8,
+      "gainDb": 0,
+      "appliedDb": -3.00909,
+      "rawLufs": -23.99091,
+      "lufs": -26.99999,
+      "padded": false,
+      "dbtp": -16.70694,
+      "peakAt": 0.0479635,
+      "channel": 1,
+      "sampleDbfs": -13.70108,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0004,
+        "flatAt": 0.04
+      },
+      "layers": [
+        [
+          "motor",
+          1090,
+          1938,
+          0,
+          1.06,
+          -15,
+          54,
+          1120,
+          48,
+          205
+        ],
+        [
+          "link",
+          0,
+          250,
+          6,
+          0.94,
+          -13,
+          92,
+          2500,
+          2,
+          84
+        ],
+        [
+          "slack",
+          12,
+          149,
+          194,
+          0.83,
+          -16,
+          119,
+          3250,
+          3,
+          84
+        ],
+        [
+          "pot",
+          0,
+          335,
+          305,
+          0.74,
+          -12,
+          82,
+          1850,
+          5,
+          212
+        ],
+        [
+          "boil",
+          330,
+          700,
+          370,
+          0.91,
+          -23,
+          750,
+          4100,
+          61,
+          148
+        ]
+      ],
+      "sha256": "1308c8fe6810b1d492209b5e7eb88cd618bf785eed7d5faa982ccd81ddaadf37"
+    },
+    "wing": {
+      "file": "wing.wav",
+      "bus": "crowd",
+      "action": "上方传动承载，翼面扇过两次",
+      "seconds": 0.7573542,
+      "gainDb": 0,
+      "appliedDb": -3.11889,
+      "rawLufs": -23.88111,
+      "lufs": -27.00001,
+      "padded": false,
+      "dbtp": -17.13123,
+      "peakAt": 0.3958906,
+      "channel": 1,
+      "sampleDbfs": -14.13128,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0045,
+        "flatAt": 0.36
+      },
+      "layers": [
+        [
+          "motor",
+          1600,
+          2630,
+          0,
+          1.36,
+          -12,
+          120,
+          1500,
+          50,
+          220
+        ],
+        [
+          "cloth",
+          0,
+          576,
+          42,
+          0.84,
+          -15,
+          480,
+          4200,
+          17,
+          115
+        ],
+        [
+          "rail",
+          930,
+          1280,
+          245,
+          1.2,
+          -20,
+          660,
+          3950,
+          48,
+          117
+        ]
+      ],
+      "sha256": "a9e0d14410d464f9969d7fadd4a0a95d9f571869c2ad7b4c1e233854e462354f"
+    },
+    "canopy": {
+      "file": "canopy.wav",
+      "bus": "crowd",
+      "action": "伞面兜风，吊索在伞布第二次展开时绷紧",
+      "seconds": 0.7710625,
+      "gainDb": 0,
+      "appliedDb": 0.15162,
+      "rawLufs": -27.15162,
+      "lufs": -27.00002,
+      "padded": false,
+      "dbtp": -13.83084,
+      "peakAt": 0.4644583,
+      "channel": 1,
+      "sampleDbfs": -10.82061,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0031,
+        "flatAt": 0.32
+      },
+      "layers": [
+        [
+          "cloth",
+          0,
+          586,
+          0,
+          0.76,
+          -11,
+          300,
+          5600,
+          9,
+          108
+        ],
+        [
+          "air",
+          414,
+          794,
+          32,
+          0.6,
+          -21,
+          730,
+          3290,
+          96,
+          270
+        ],
+        [
+          "catch",
+          34,
+          282,
+          360,
+          1.21,
+          -16,
+          220,
+          3050,
+          4,
+          83
+        ]
+      ],
+      "sha256": "9dc7cb8df9801e9feea18f3bfcc9e72110d583b4a9e0f4d19bf7d8d63e970b01"
+    },
+    "cock": {
+      "file": "cock.wav",
+      "bus": "feedback",
+      "action": "短枪拉栓，棘轮停下后闭锁",
+      "seconds": 0.3648125,
+      "gainDb": 0,
+      "appliedDb": 3.68687,
+      "rawLufs": -26.68687,
+      "lufs": -23.00002,
+      "padded": true,
+      "dbtp": -10.21013,
+      "peakAt": 0.2058385,
+      "channel": 1,
+      "sampleDbfs": -7.2193,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.043,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "ratchet",
+          3,
+          217,
+          0,
+          1.18,
+          -14,
+          420,
+          5900,
+          1,
+          35
+        ],
+        [
+          "catch",
+          49,
+          318,
+          153,
+          1.27,
+          -11,
+          94,
+          3830,
+          1,
+          87
+        ],
+        [
+          "pin",
+          0,
+          86,
+          202,
+          1.03,
+          -21,
+          1180,
+          5800,
+          0.6,
+          42
+        ]
+      ],
+      "sha256": "ec0042f278295384ee92eb6e62f1bea87068bb41d0f65a5be16daaa419ba70e5"
+    },
+    "elevate": {
+      "file": "elevate.wav",
+      "bus": "feedback",
+      "action": "炮架抬升，齿条费力滑动，定位销合上",
+      "seconds": 0.7852083,
+      "gainDb": 0,
+      "appliedDb": 1.43569,
+      "rawLufs": -24.43569,
+      "lufs": -23.00001,
+      "padded": false,
+      "dbtp": -11.48068,
+      "peakAt": 0.4578281,
+      "channel": 1,
+      "sampleDbfs": -8.49678,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0023,
+        "flatAt": 0.4
+      },
+      "layers": [
+        [
+          "rail",
+          0,
+          433,
+          0,
+          0.9,
+          -14,
+          74,
+          2450,
+          12,
+          158
+        ],
+        [
+          "ratchet",
+          26,
+          328,
+          72,
+          0.78,
+          -15,
+          430,
+          4820,
+          8,
+          71
+        ],
+        [
+          "bolt",
+          0,
+          365,
+          405,
+          0.96,
+          -10,
+          64,
+          4480,
+          1,
+          166
+        ]
+      ],
+      "sha256": "298457f1062dc137bf44dedf4dc2f18cd96bcefe6667f3ea7850d8333c729fea"
+    },
+    "rush": {
+      "file": "rush.wav",
+      "bus": "crowd",
+      "action": "滚桶接近，铁箍越滚越密，仅随实际接近变化使用",
+      "seconds": 0.4497083,
+      "gainDb": 0,
+      "appliedDb": -3.51273,
+      "rawLufs": -23.48727,
+      "lufs": -27.00001,
+      "padded": false,
+      "dbtp": -17.87076,
+      "peakAt": 0.3593906,
+      "channel": 1,
+      "sampleDbfs": -14.8655,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0055,
+        "flatAt": 0.24
+      },
+      "layers": [
+        [
+          "rail",
+          572,
+          1116,
+          0,
+          1.29,
+          -14,
+          76,
+          3160,
+          23,
+          108
+        ],
+        [
+          "dent",
+          8,
+          154,
+          8,
+          1.09,
+          -17,
+          62,
+          1610,
+          6,
+          71
+        ],
+        [
+          "link",
+          0,
+          159,
+          201,
+          1.26,
+          -14,
+          180,
+          3880,
+          2,
+          58
+        ],
+        [
+          "slack",
+          0,
+          140,
+          334,
+          1.21,
+          -12,
+          153,
+          4210,
+          2,
+          50
+        ]
+      ],
+      "sha256": "98b977d462cc65c435111ce3ce829f71bf847a784196837986811137d474f1de"
+    },
+    "grip": {
+      "file": "grip.wav",
+      "bus": "feedback",
+      "action": "抓钩张开，钢爪擦响后扣住",
+      "seconds": 0.360125,
+      "gainDb": 0,
+      "appliedDb": 1.56425,
+      "rawLufs": -24.56425,
+      "lufs": -23.00001,
+      "padded": true,
+      "dbtp": -12.42575,
+      "peakAt": 0.2509479,
+      "channel": 1,
+      "sampleDbfs": -9.4394,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0167,
+        "flatAt": 0.16
+      },
+      "layers": [
+        [
+          "skim",
+          68,
+          262,
+          0,
+          0.91,
+          -14,
+          430,
+          4910,
+          9,
+          75
+        ],
+        [
+          "slack",
+          4,
+          181,
+          124,
+          1.35,
+          -17,
+          170,
+          4190,
+          3,
+          63
+        ],
+        [
+          "cut",
+          0,
+          127,
+          238,
+          1.04,
+          -11,
+          154,
+          5900,
+          0.6,
+          62
+        ]
+      ],
+      "sha256": "945de400aebd2dd5c4cc6704b07dfb5742d5a143bc19db55232b73ecf29a325a"
+    },
+    "prime": {
+      "file": "prime.wav",
+      "bus": "feedback",
+      "action": "喷口先拔销，再蓄起一股压力",
+      "seconds": 0.3606458,
+      "gainDb": 0,
+      "appliedDb": -0.46745,
+      "rawLufs": -22.53255,
+      "lufs": -23.00001,
+      "padded": true,
+      "dbtp": -13.62,
+      "peakAt": 0.181151,
+      "channel": 1,
+      "sampleDbfs": -10.6953,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0671,
+        "flatAt": 0.24
+      },
+      "layers": [
+        [
+          "rim",
+          0,
+          82,
+          0,
+          0.77,
+          -15,
+          610,
+          4350,
+          0.4,
+          49
+        ],
+        [
+          "puff",
+          12,
+          298,
+          24,
+          0.91,
+          -11,
+          105,
+          2460,
+          101,
+          82
+        ],
+        [
+          "air",
+          38,
+          394,
+          31,
+          1.08,
+          -18,
+          1040,
+          7000,
+          180,
+          61
+        ]
+      ],
+      "sha256": "0899cf0a78bab25e449e2255b2c696e56279a1127a6cdf0ec17e6eb3e5e89d4e"
+    },
+    "mine-prep": {
+      "file": "mine-prep.wav",
+      "bus": "feedback",
+      "action": "机械犬的尾挂架向下滑动，投放前拽紧卡簧",
+      "seconds": 0.2862083,
+      "gainDb": 0,
+      "appliedDb": 1.24662,
+      "rawLufs": -24.24662,
+      "lufs": -23.00001,
+      "padded": true,
+      "dbtp": -10.52586,
+      "peakAt": 0.1922812,
+      "channel": 1,
+      "sampleDbfs": -7.74554,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.016,
+        "flatAt": 0.16
+      },
+      "layers": [
+        [
+          "link",
+          19,
+          146,
+          0,
+          1.34,
+          -14,
+          331,
+          4150,
+          2,
+          49
+        ],
+        [
+          "rail",
+          581,
+          849,
+          26,
+          1.03,
+          -13,
+          153,
+          3570,
+          12,
+          68
+        ],
+        [
+          "ratchet",
+          136,
+          300,
+          146,
+          1.2,
+          -13,
+          580,
+          6100,
+          3,
+          60
+        ]
+      ],
+      "sha256": "b4334fd12c2f6dc6319798053b558ea3f588771759ac6ea769fc46e771278293"
+    },
+    "mine-lay": {
+      "file": "mine-lay.wav",
+      "bus": "feedback",
+      "action": "地雷落座，末端短扣只表示放下",
+      "seconds": 0.4025833,
+      "gainDb": 0,
+      "appliedDb": 1.79034,
+      "rawLufs": -24.79034,
+      "lufs": -22.99997,
+      "padded": false,
+      "dbtp": -12.55601,
+      "peakAt": 0.1313802,
+      "channel": 1,
+      "sampleDbfs": -9.54693,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0053,
+        "flatAt": 0.2
+      },
+      "layers": [
+        [
+          "slack",
+          0,
+          170,
+          0,
+          1.01,
+          -15,
+          180,
+          3340,
+          2,
+          71
+        ],
+        [
+          "dent",
+          0,
+          320,
+          109,
+          1.09,
+          -11,
+          69,
+          2680,
+          1,
+          121
+        ],
+        [
+          "pin",
+          0,
+          104,
+          215,
+          1.18,
+          -19,
+          810,
+          5300,
+          0.6,
+          53
+        ]
+      ],
+      "sha256": "82c5001102292fe152cf85a187281248d20861ae386e0bb19f5028d730f45e9f"
+    },
+    "spider-warn": {
+      "file": "spider-warn.wav",
+      "bus": "feedback",
+      "action": "蜘蛛夹腿、绷簧、闭锁，完整短声留在 320 毫秒警戒内",
+      "seconds": 0.3016875,
+      "gainDb": 0,
+      "appliedDb": 2.75919,
+      "rawLufs": -25.75919,
+      "lufs": -23.00001,
+      "padded": true,
+      "dbtp": -10.2378,
+      "peakAt": 0.243776,
+      "channel": 1,
+      "sampleDbfs": -7.24063,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0643,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "skim",
+          0,
+          84,
+          0,
+          1.27,
+          -15,
+          350,
+          5900,
+          0.6,
+          29
+        ],
+        [
+          "ratchet",
+          65,
+          237,
+          45,
+          1.24,
+          -13,
+          762,
+          6300,
+          5,
+          35
+        ],
+        [
+          "slack",
+          2,
+          134,
+          139,
+          1.44,
+          -15,
+          270,
+          4600,
+          1,
+          41
+        ],
+        [
+          "catch",
+          75,
+          196,
+          214,
+          1.38,
+          -10,
+          122,
+          4500,
+          1,
+          42
+        ]
+      ],
+      "sha256": "49379c9891536ab3c7510e023115fe2ac5467a10ea7add2a4d80b6e2fbd3f5e0"
+    },
+    "pot-load": {
+      "file": "pot-load.wav",
+      "bus": "feedback",
+      "action": "推锅前倾，车架受力带动锅中液面",
+      "seconds": 0.62275,
+      "gainDb": 0,
+      "appliedDb": 1.99257,
+      "rawLufs": -24.99257,
+      "lufs": -23.0,
+      "padded": false,
+      "dbtp": -12.82049,
+      "peakAt": 0.1281875,
+      "channel": 1,
+      "sampleDbfs": -9.81026,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0009,
+        "flatAt": 0.52
+      },
+      "layers": [
+        [
+          "rail",
+          642,
+          1036,
+          0,
+          0.86,
+          -13,
+          70,
+          2170,
+          17,
+          172
+        ],
+        [
+          "boil",
+          173,
+          633,
+          33,
+          0.78,
+          -15,
+          425,
+          4150,
+          64,
+          154
+        ],
+        [
+          "catch",
+          54,
+          269,
+          332,
+          0.84,
+          -15,
+          162,
+          2900,
+          3,
+          120
+        ]
+      ],
+      "sha256": "05f38d6837054b42873c1ee0e18c5736ca0675e48ac4007bdf962cf4633ccc4f"
+    },
+    "rack": {
+      "file": "rack.wav",
+      "bus": "feedback",
+      "action": "机腹吊架收紧，气动挂锁短开",
+      "seconds": 0.375,
+      "gainDb": 0,
+      "appliedDb": 2.73673,
+      "rawLufs": -25.73673,
+      "lufs": -23.0,
+      "padded": true,
+      "dbtp": -12.24801,
+      "peakAt": 0.2610469,
+      "channel": 1,
+      "sampleDbfs": -9.27437,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0871,
+        "flatAt": 0.2
+      },
+      "layers": [
+        [
+          "link",
+          15,
+          198,
+          0,
+          1.21,
+          -14,
+          216,
+          4610,
+          2,
+          59
+        ],
+        [
+          "puff",
+          90,
+          411,
+          29,
+          1.18,
+          -17,
+          410,
+          3820,
+          27,
+          136
+        ],
+        [
+          "cut",
+          136,
+          328,
+          225,
+          1.28,
+          -12,
+          320,
+          6240,
+          3,
+          86
+        ]
+      ],
+      "sha256": "96c9c66828135c41b5790d6106a6ef02e2738eae1b7be57645b2c1c84c51b2ff"
+    },
+    "bulwark": {
+      "file": "bulwark.wav",
+      "bus": "feedback",
+      "action": "前盾落座，两侧锁舌错开，顶口保持敞开",
+      "seconds": 0.8003333,
+      "gainDb": 0,
+      "appliedDb": 2.57216,
+      "rawLufs": -25.57216,
+      "lufs": -23.0,
+      "padded": false,
+      "dbtp": -10.75678,
+      "peakAt": 0.3797604,
+      "channel": 1,
+      "sampleDbfs": -7.78053,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0017,
+        "flatAt": 0.32
+      },
+      "layers": [
+        [
+          "door",
+          215,
+          655,
+          0,
+          0.83,
+          -14,
+          53,
+          1950,
+          9,
+          203
+        ],
+        [
+          "pot",
+          0,
+          368,
+          79,
+          0.68,
+          -17,
+          162,
+          2250,
+          2,
+          224
+        ],
+        [
+          "bolt",
+          0,
+          298,
+          328,
+          0.98,
+          -11,
+          72,
+          4040,
+          1,
+          116
+        ],
+        [
+          "catch",
+          55,
+          325,
+          467,
+          0.81,
+          -14,
+          135,
+          3310,
+          2,
+          124
+        ]
+      ],
+      "sha256": "18e51f719e080a4e130d94a5eaa69081c5efa862e01447eadb7936303f2053c9"
+    },
+    "marshal": {
+      "file": "marshal.wav",
+      "bus": "feedback",
+      "action": "旗杆从座中拔起，旗布摔开，随队扣件轻碰",
+      "seconds": 0.638,
+      "gainDb": 0,
+      "appliedDb": 2.22708,
+      "rawLufs": -25.22708,
+      "lufs": -23.0,
+      "padded": false,
+      "dbtp": -10.52696,
+      "peakAt": 0.1189063,
+      "channel": 1,
+      "sampleDbfs": -7.55496,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.043,
+        "flatAt": 0.36
+      },
+      "layers": [
+        [
+          "skim",
+          0,
+          176,
+          0,
+          0.95,
+          -16,
+          410,
+          4480,
+          2,
+          57
+        ],
+        [
+          "cloth",
+          0,
+          591,
+          77,
+          1.07,
+          -10,
+          186,
+          7050,
+          2,
+          140
+        ],
+        [
+          "link",
+          13,
+          209,
+          476,
+          1.21,
+          -17,
+          133,
+          3400,
+          4,
+          101
+        ]
+      ],
+      "sha256": "b7d37ea6fa4aa045dadcf7905a1eca2966cfef9460290edf583ec577e421e48f"
+    },
+    "miner": {
+      "file": "miner.wav",
+      "bus": "feedback",
+      "action": "两支撑脚先后扎地，随后滑出雷匣",
+      "seconds": 0.7525417,
+      "gainDb": 0,
+      "appliedDb": 2.56465,
+      "rawLufs": -25.56465,
+      "lufs": -23.00001,
+      "padded": false,
+      "dbtp": -12.3975,
+      "peakAt": 0.2250104,
+      "channel": 1,
+      "sampleDbfs": -9.43154,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0091,
+        "flatAt": 0.36
+      },
+      "layers": [
+        [
+          "dent",
+          0,
+          272,
+          0,
+          1.12,
+          -12,
+          70,
+          2200,
+          1,
+          118
+        ],
+        [
+          "bolt",
+          0,
+          323,
+          182,
+          1.18,
+          -12,
+          90,
+          2830,
+          1,
+          126
+        ],
+        [
+          "ratchet",
+          0,
+          326,
+          331,
+          0.9,
+          -14,
+          290,
+          5450,
+          2,
+          104
+        ],
+        [
+          "flake",
+          0,
+          110,
+          620,
+          0.83,
+          -19,
+          640,
+          4580,
+          0.6,
+          64
+        ]
+      ],
+      "sha256": "067e907faaa3f65a817fab4f925836d4da3d2d2885f31bde444bb1cdccd44234"
+    },
+    "roller": {
+      "file": "roller.wav",
+      "bus": "feedback",
+      "action": "载重轮先绷紧，再断开锁栓，轮缘抢出",
+      "seconds": 0.8049167,
+      "gainDb": 0,
+      "appliedDb": -0.67973,
+      "rawLufs": -22.32027,
+      "lufs": -23.0,
+      "padded": false,
+      "dbtp": -13.6415,
+      "peakAt": 0.1413177,
+      "channel": 1,
+      "sampleDbfs": -10.6473,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0054,
+        "flatAt": 0.32
+      },
+      "layers": [
+        [
+          "rail",
+          464,
+          1030,
+          0,
+          1.05,
+          -13,
+          48,
+          1320,
+          72,
+          91
+        ],
+        [
+          "cut",
+          0,
+          316,
+          132,
+          0.79,
+          -12,
+          204,
+          5740,
+          0.5,
+          137
+        ],
+        [
+          "slack",
+          9,
+          212,
+          378,
+          1.18,
+          -15,
+          248,
+          4770,
+          3,
+          83
+        ],
+        [
+          "motor",
+          1700,
+          2260,
+          387,
+          1.34,
+          -13,
+          70,
+          2760,
+          50,
+          197
+        ]
+      ],
+      "sha256": "132d47232559d540bd7f1291a41011f2c6d1ab2799b83db524f26e5e85398207"
+    },
+    "zeppelin": {
+      "file": "zeppelin.wav",
+      "bus": "feedback",
+      "action": "双扇舱门缓开，中途泄压，末端挂架释放",
+      "seconds": 1.112,
+      "gainDb": 0,
+      "appliedDb": 2.56655,
+      "rawLufs": -25.56655,
+      "lufs": -23.0,
+      "padded": false,
+      "dbtp": -11.121,
+      "peakAt": 0.3477552,
+      "channel": 1,
+      "sampleDbfs": -8.11675,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0072,
+        "flatAt": 0.96
+      },
+      "layers": [
+        [
+          "door",
+          42,
+          945,
+          0,
+          0.87,
+          -12,
+          65,
+          3500,
+          9,
+          251
+        ],
+        [
+          "air",
+          180,
+          685,
+          174,
+          0.76,
+          -21,
+          650,
+          3800,
+          122,
+          226
+        ],
+        [
+          "rail",
+          832,
+          1285,
+          439,
+          0.94,
+          -17,
+          172,
+          2260,
+          61,
+          152
+        ],
+        [
+          "catch",
+          71,
+          368,
+          837,
+          1.08,
+          -12,
+          115,
+          5590,
+          1,
+          131
+        ]
+      ],
+      "sha256": "eca0f7530a1e0d4ced0de0f7a59965f7850ee112ae994da7464f74e5cf3b0233"
+    },
+    "tender": {
+      "file": "tender.wav",
+      "bus": "feedback",
+      "action": "绞盘空行程、吊索受力，棘爪咬合，仅作挂接动作",
+      "seconds": 1.0273333,
+      "gainDb": 0,
+      "appliedDb": 0.9042,
+      "rawLufs": -23.9042,
+      "lufs": -23.0,
+      "padded": false,
+      "dbtp": -12.90866,
+      "peakAt": 0.7606927,
+      "channel": 1,
+      "sampleDbfs": -9.89846,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0079,
+        "flatAt": 0.32
+      },
+      "layers": [
+        [
+          "motor",
+          1875,
+          2965,
+          0,
+          1.16,
+          -13,
+          76,
+          2140,
+          40,
+          270
+        ],
+        [
+          "ratchet",
+          4,
+          381,
+          38,
+          0.95,
+          -16,
+          410,
+          5340,
+          7,
+          112
+        ],
+        [
+          "rail",
+          2,
+          533,
+          310,
+          1.11,
+          -16,
+          337,
+          3840,
+          38,
+          145
+        ],
+        [
+          "bolt",
+          0,
+          371,
+          699,
+          1.13,
+          -12,
+          77,
+          4050,
+          1,
+          147
+        ]
+      ],
+      "sha256": "e253b09c931af0d153c905f6ffa5c868fe7822ca4b72db90c357b4f9c5da5fb3"
+    },
+    "lancer": {
+      "file": "lancer.wav",
+      "bus": "feedback",
+      "action": "炮架先压地，停顿后炮闩落定，击发另算",
+      "seconds": 0.924125,
+      "gainDb": 0,
+      "appliedDb": 2.05992,
+      "rawLufs": -25.05992,
+      "lufs": -22.99999,
+      "padded": false,
+      "dbtp": -8.89157,
+      "peakAt": 0.0664271,
+      "channel": 1,
+      "sampleDbfs": -5.88593,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0055,
+        "flatAt": 0.6
+      },
+      "layers": [
+        [
+          "ram",
+          0,
+          431,
+          0,
+          0.85,
+          -12,
+          50,
+          1190,
+          3,
+          220
+        ],
+        [
+          "link",
+          0,
+          235,
+          19,
+          0.83,
+          -13,
+          238,
+          3840,
+          1,
+          122
+        ],
+        [
+          "puff",
+          42,
+          410,
+          109,
+          0.95,
+          -18,
+          360,
+          3720,
+          26,
+          178
+        ],
+        [
+          "bolt",
+          0,
+          335,
+          602,
+          1.04,
+          -12,
+          87,
+          4950,
+          0.6,
+          135
+        ],
+        [
+          "pin",
+          0,
+          106,
+          628,
+          0.85,
+          -18,
+          780,
+          5720,
+          0.5,
+          62
+        ]
+      ],
+      "sha256": "53e98c5c8d0ece8070109e2aec50d990fd2fd91efecd5da1d411a3a9f61fb352"
+    },
+    "armor-shot": {
+      "file": "armor-shot.wav",
+      "bus": "feedback",
+      "action": "轻弹实击厚板，短碎响和闷回弹",
+      "seconds": 0.186,
+      "gainDb": 0,
+      "appliedDb": 1.39412,
+      "rawLufs": -24.39412,
+      "lufs": -23.0,
+      "padded": true,
+      "dbtp": -8.36085,
+      "peakAt": 0.0099948,
+      "channel": 1,
+      "sampleDbfs": -5.37361,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0259,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "bullet",
+          0,
+          151,
+          0,
+          1.03,
+          -10,
+          380,
+          8290,
+          0.3,
+          96
+        ],
+        [
+          "dent",
+          3,
+          205,
+          4,
+          1.11,
+          -13,
+          68,
+          1100,
+          2,
+          136
+        ],
+        [
+          "flake",
+          50,
+          138,
+          39,
+          0.94,
+          -20,
+          910,
+          4770,
+          5,
+          51
+        ]
+      ],
+      "sha256": "992d2363debe5e4bb55b111610672416b209c73b4cf843ee1ee77152e71bae0c"
+    },
+    "armor-shot-alt": {
+      "file": "armor-shot-alt.wav",
+      "bus": "feedback",
+      "action": "轻弹另一处弹着，实击边缘带出短碰屑",
+      "seconds": 0.1787083,
+      "gainDb": 0,
+      "appliedDb": 2.62183,
+      "rawLufs": -25.62183,
+      "lufs": -23.0,
+      "padded": true,
+      "dbtp": -9.69164,
+      "peakAt": 0.0333646,
+      "channel": 1,
+      "sampleDbfs": -6.77213,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0088,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "flake",
+          0,
+          138,
+          0,
+          0.91,
+          -12,
+          530,
+          7520,
+          0.4,
+          78
+        ],
+        [
+          "plate",
+          0,
+          235,
+          2,
+          1.33,
+          -13,
+          101,
+          1680,
+          1,
+          106
+        ],
+        [
+          "tools",
+          114,
+          263,
+          38,
+          1.1,
+          -20,
+          1020,
+          5340,
+          4,
+          80
+        ]
+      ],
+      "sha256": "1af535cad8eb94cfaf68b52f92e2c22b8fde32262ab8201d2ede32652602f48f"
+    },
+    "armor-round": {
+      "file": "armor-round.wav",
+      "bus": "feedback",
+      "action": "步哨弹在甲板表面压出硬口",
+      "seconds": 0.31975,
+      "gainDb": 0,
+      "appliedDb": -0.26493,
+      "rawLufs": -22.73507,
+      "lufs": -22.99999,
+      "padded": true,
+      "dbtp": -10.15697,
+      "peakAt": 0.0370781,
+      "channel": 1,
+      "sampleDbfs": -7.15684,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0032,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "cut",
+          0,
+          112,
+          0,
+          1.12,
+          -12,
+          510,
+          6460,
+          0.35,
+          48
+        ],
+        [
+          "plate",
+          0,
+          401,
+          4,
+          1.27,
+          -10,
+          68,
+          2440,
+          2,
+          165
+        ],
+        [
+          "slack",
+          56,
+          231,
+          56,
+          1.05,
+          -19,
+          450,
+          4100,
+          4,
+          94
+        ]
+      ],
+      "sha256": "70f99db4e5ab18b5ec53afef3b36476c9728fb4a428d2bec9d7427e181aac108"
+    },
+    "armor-lob": {
+      "file": "armor-lob.wav",
+      "bus": "feedback",
+      "action": "高抛弹压顶，框架跟随后仰",
+      "seconds": 0.5062292,
+      "gainDb": 0,
+      "appliedDb": 0.9278,
+      "rawLufs": -23.9278,
+      "lufs": -22.99999,
+      "padded": false,
+      "dbtp": -10.68477,
+      "peakAt": 0.051276,
+      "channel": 1,
+      "sampleDbfs": -7.69718,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0031,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "flake",
+          0,
+          160,
+          0,
+          0.78,
+          -13,
+          330,
+          6810,
+          0.45,
+          74
+        ],
+        [
+          "plate",
+          0,
+          468,
+          3,
+          0.93,
+          -11,
+          50,
+          3330,
+          1,
+          194
+        ],
+        [
+          "ram",
+          51,
+          342,
+          25,
+          0.83,
+          -16,
+          70,
+          785,
+          26,
+          207
+        ]
+      ],
+      "sha256": "512ad2ac95767e72184184661507860b5665ad3f3e86cf72f50e3830e11b55c1"
+    },
+    "armor-claw": {
+      "file": "armor-claw.wav",
+      "bus": "feedback",
+      "action": "钢爪划过再咬住履带外壳",
+      "seconds": 0.2514375,
+      "gainDb": 0,
+      "appliedDb": 0.71438,
+      "rawLufs": -23.71438,
+      "lufs": -23.00001,
+      "padded": true,
+      "dbtp": -12.28049,
+      "peakAt": 0.1194531,
+      "channel": 1,
+      "sampleDbfs": -9.37832,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0231,
+        "flatAt": 0.08
+      },
+      "layers": [
+        [
+          "skim",
+          0,
+          273,
+          0,
+          1.12,
+          -12,
+          370,
+          6000,
+          0.6,
+          97
+        ],
+        [
+          "link",
+          8,
+          212,
+          33,
+          0.97,
+          -12,
+          113,
+          2360,
+          2,
+          118
+        ],
+        [
+          "dent",
+          12,
+          159,
+          119,
+          1.11,
+          -17,
+          70,
+          1320,
+          5,
+          76
+        ]
+      ],
+      "sha256": "fc3574343eefdf5393df6387981be7f31312564b6b8e10fbe8cecfb3673241df"
+    },
+    "armor-heat": {
+      "file": "armor-heat.wav",
+      "bus": "feedback",
+      "action": "近距热流拍板，短而无持续鸣响",
+      "seconds": 0.1968333,
+      "gainDb": 0,
+      "appliedDb": 3.24962,
+      "rawLufs": -26.24962,
+      "lufs": -22.99999,
+      "padded": true,
+      "dbtp": -10.62579,
+      "peakAt": 0.0537344,
+      "channel": 1,
+      "sampleDbfs": -7.64653,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0058,
+        "flatAt": 0.04
+      },
+      "layers": [
+        [
+          "puff",
+          0,
+          248,
+          0,
+          1.26,
+          -12,
+          173,
+          3680,
+          6,
+          117
+        ],
+        [
+          "boil",
+          348,
+          556,
+          7,
+          1.14,
+          -15,
+          850,
+          7050,
+          8,
+          97
+        ],
+        [
+          "flake",
+          22,
+          135,
+          13,
+          0.9,
+          -19,
+          590,
+          3660,
+          3,
+          80
+        ]
+      ],
+      "sha256": "abec386f3fa93ff37a6ff7719b028d1085eafacde59355db692a963440132be7"
+    },
+    "armor-wave": {
+      "file": "armor-wave.wav",
+      "bus": "feedback",
+      "action": "爆风抵甲时的板壳挠曲，不复制爆心",
+      "seconds": 0.3566042,
+      "gainDb": 0,
+      "appliedDb": 0.60709,
+      "rawLufs": -23.60709,
+      "lufs": -23.0,
+      "padded": true,
+      "dbtp": -10.58293,
+      "peakAt": 0.0980052,
+      "channel": 1,
+      "sampleDbfs": -7.57839,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0004,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "plate",
+          16,
+          394,
+          0,
+          1.06,
+          -11,
+          64,
+          1220,
+          3,
+          181
+        ],
+        [
+          "chips",
+          118,
+          399,
+          23,
+          0.94,
+          -16,
+          190,
+          5020,
+          10,
+          129
+        ],
+        [
+          "skim",
+          0,
+          87,
+          0,
+          1.13,
+          -17,
+          590,
+          5700,
+          0.6,
+          42
+        ]
+      ],
+      "sha256": "fc7d7319839c20a588f30ea4947223c3f3d035b2612e2c8ae92464301015d78c"
+    },
+    "armor-shove": {
+      "file": "armor-shove.wav",
+      "bus": "feedback",
+      "action": "锅车或前盾挤甲，车梁先响，低处铁圈磨过",
+      "seconds": 0.4230833,
+      "gainDb": 0,
+      "appliedDb": -1.0228,
+      "rawLufs": -21.9772,
+      "lufs": -23.0,
+      "padded": false,
+      "dbtp": -11.89111,
+      "peakAt": 0.0160521,
+      "channel": 1,
+      "sampleDbfs": -8.89495,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0025,
+        "flatAt": 0.28
+      },
+      "layers": [
+        [
+          "dent",
+          0,
+          330,
+          0,
+          0.78,
+          -10,
+          55,
+          3620,
+          0.8,
+          174
+        ],
+        [
+          "pot",
+          14,
+          319,
+          10,
+          0.86,
+          -14,
+          114,
+          2560,
+          4,
+          162
+        ],
+        [
+          "rail",
+          199,
+          535,
+          42,
+          0.98,
+          -18,
+          370,
+          4150,
+          28,
+          189
+        ]
+      ],
+      "sha256": "e2deeedbb0cd8d168d108c876e47b1c5034c549b68d330e7c8e2e3aeaff28ff9"
+    },
+    "armor-lance": {
+      "file": "armor-lance.wav",
+      "bus": "feedback",
+      "action": "反甲弹的短促硬触点和纵向车架震动",
+      "seconds": 0.4960417,
+      "gainDb": 0,
+      "appliedDb": -1.81473,
+      "rawLufs": -21.18527,
+      "lufs": -22.99999,
+      "padded": false,
+      "dbtp": -11.37617,
+      "peakAt": 0.0460208,
+      "channel": 1,
+      "sampleDbfs": -8.36594,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0109,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "bullet",
+          0,
+          131,
+          0,
+          0.84,
+          -11,
+          610,
+          8160,
+          0.3,
+          92
+        ],
+        [
+          "plate",
+          0,
+          424,
+          3,
+          0.86,
+          -12,
+          57,
+          2590,
+          1,
+          216
+        ],
+        [
+          "cut",
+          153,
+          303,
+          12,
+          0.83,
+          -15,
+          780,
+          5790,
+          3,
+          89
+        ],
+        [
+          "ram",
+          142,
+          585,
+          51,
+          1.03,
+          -17,
+          68,
+          751,
+          21,
+          188
+        ]
+      ],
+      "sha256": "9ba3853d86f86f2501eadada8d158d4743a8a8a0d93b52928339fd3c3a6d2d4b"
+    },
+    "tin-hit": {
+      "file": "tin-hit.wav",
+      "bus": "crowd",
+      "action": "薄壳被击，后随短扣件抖动",
+      "seconds": 0.1196667,
+      "gainDb": 0,
+      "appliedDb": 0.05966,
+      "rawLufs": -27.05966,
+      "lufs": -27.00003,
+      "padded": true,
+      "dbtp": -11.39438,
+      "peakAt": 0.0063698,
+      "channel": 1,
+      "sampleDbfs": -8.38749,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.026,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "flake",
+          0,
+          142,
+          0,
+          1.2,
+          -10,
+          290,
+          6670,
+          0.35,
+          64
+        ],
+        [
+          "slack",
+          25,
+          151,
+          3,
+          1.08,
+          -14,
+          145,
+          2330,
+          1,
+          68
+        ]
+      ],
+      "sha256": "2a6a950bb154f6bd8c2ed040518d467c352c6ae0a752c885629784d2cb8f1805"
+    },
+    "tin-hit-alt": {
+      "file": "tin-hit-alt.wav",
+      "bus": "crowd",
+      "action": "薄壳另一落点，断掉板鸣尾音",
+      "seconds": 0.1323125,
+      "gainDb": 0,
+      "appliedDb": -0.66888,
+      "rawLufs": -26.33112,
+      "lufs": -27.0,
+      "padded": true,
+      "dbtp": -11.76403,
+      "peakAt": 0.0189479,
+      "channel": 1,
+      "sampleDbfs": -8.8039,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0109,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "bullet",
+          1,
+          116,
+          0,
+          1.23,
+          -11,
+          620,
+          5430,
+          0.35,
+          51
+        ],
+        [
+          "link",
+          16,
+          188,
+          1,
+          1.31,
+          -12,
+          200,
+          2530,
+          1,
+          83
+        ]
+      ],
+      "sha256": "0473c8852b470dc94da81ad9bd33792d9b914c9db51a43aa455e816baff6568c"
+    },
+    "frame-hit": {
+      "file": "frame-hit.wav",
+      "bus": "crowd",
+      "action": "机架承击，铆点之后是梁架颤动",
+      "seconds": 0.2827083,
+      "gainDb": 0,
+      "appliedDb": -1.7826,
+      "rawLufs": -25.2174,
+      "lufs": -26.99999,
+      "padded": true,
+      "dbtp": -13.34393,
+      "peakAt": 0.0275469,
+      "channel": 1,
+      "sampleDbfs": -10.36914,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0021,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "cut",
+          0,
+          120,
+          0,
+          1.03,
+          -12,
+          400,
+          6270,
+          0.45,
+          59
+        ],
+        [
+          "dent",
+          0,
+          295,
+          7,
+          1.07,
+          -11,
+          100,
+          2090,
+          1,
+          165
+        ]
+      ],
+      "sha256": "03be973c4883e0375221fc724fb6294efc621d156689f903e38f355d0339ca31"
+    },
+    "tank-hit": {
+      "file": "tank-hit.wav",
+      "bus": "crowd",
+      "action": "储罐外壳受击，内液回荡",
+      "seconds": 0.3092708,
+      "gainDb": 0,
+      "appliedDb": -1.44018,
+      "rawLufs": -25.55982,
+      "lufs": -27.0,
+      "padded": true,
+      "dbtp": -13.55094,
+      "peakAt": 0.0066927,
+      "channel": 1,
+      "sampleDbfs": -10.55121,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0038,
+        "flatAt": 0.2
+      },
+      "layers": [
+        [
+          "skim",
+          0,
+          111,
+          0,
+          0.81,
+          -12,
+          450,
+          4790,
+          0.5,
+          75
+        ],
+        [
+          "pot",
+          0,
+          327,
+          3,
+          1.18,
+          -13,
+          150,
+          2040,
+          1,
+          125
+        ],
+        [
+          "water",
+          92,
+          328,
+          38,
+          0.87,
+          -18,
+          470,
+          3450,
+          18,
+          131
+        ]
+      ],
+      "sha256": "f5723d9521f397aa971bda03b8d264851fb9c732d543f8794cecffbaff5389ae"
+    },
+    "pot-hit": {
+      "file": "pot-hit.wav",
+      "bus": "feedback",
+      "action": "侧面受击，铸铁锅身吸收冲击后回弹",
+      "seconds": 0.55,
+      "gainDb": 0,
+      "appliedDb": 1.61445,
+      "rawLufs": -24.61445,
+      "lufs": -23.0,
+      "padded": false,
+      "dbtp": -8.599,
+      "peakAt": 0.0205938,
+      "channel": 1,
+      "sampleDbfs": -5.62726,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0003,
+        "flatAt": 0.44
+      },
+      "layers": [
+        [
+          "rim",
+          0,
+          105,
+          0,
+          0.74,
+          -13,
+          810,
+          4700,
+          0.4,
+          78
+        ],
+        [
+          "pot",
+          0,
+          454,
+          3,
+          0.83,
+          -10,
+          75,
+          3270,
+          1,
+          223
+        ],
+        [
+          "dent",
+          17,
+          246,
+          15,
+          0.79,
+          -15,
+          65,
+          1120,
+          4,
+          152
+        ]
+      ],
+      "sha256": "2d736baf45708a9a888268022b0c18d75db1c2226f1058904211ca28e09abff8"
+    },
+    "pot-deflect": {
+      "file": "pot-deflect.wav",
+      "bus": "feedback",
+      "action": "擦过外壁，金属擦口偏亮，锅腹响应较轻",
+      "seconds": 0.2412708,
+      "gainDb": 0,
+      "appliedDb": 1.22249,
+      "rawLufs": -24.22249,
+      "lufs": -23.00001,
+      "padded": true,
+      "dbtp": -9.88481,
+      "peakAt": 0.0501094,
+      "channel": 1,
+      "sampleDbfs": -6.88618,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0354,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "pin",
+          0,
+          91,
+          0,
+          0.93,
+          -11,
+          930,
+          6230,
+          0.4,
+          56
+        ],
+        [
+          "pot",
+          0,
+          242,
+          4,
+          1.02,
+          -15,
+          119,
+          2170,
+          1,
+          130
+        ],
+        [
+          "skim",
+          83,
+          340,
+          9,
+          1.19,
+          -13,
+          610,
+          7170,
+          4,
+          127
+        ]
+      ],
+      "sha256": "1476b3e473f184b98da96bf4f3dbca06fbc8fbcce20e6df86673bdb11d055af5"
+    },
+    "pot-touch": {
+      "file": "pot-touch.wav",
+      "bus": "crowd",
+      "action": "首次贴车时轮轴停转，继续挤住时保持安静",
+      "seconds": 0.3981667,
+      "gainDb": 0,
+      "appliedDb": -2.61726,
+      "rawLufs": -24.38274,
+      "lufs": -26.99999,
+      "padded": true,
+      "dbtp": -14.68321,
+      "peakAt": 0.0747188,
+      "channel": 1,
+      "sampleDbfs": -11.69919,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0012,
+        "flatAt": 0.16
+      },
+      "layers": [
+        [
+          "bolt",
+          0,
+          291,
+          0,
+          0.85,
+          -13,
+          55,
+          1790,
+          2,
+          129
+        ],
+        [
+          "pot",
+          22,
+          355,
+          24,
+          0.89,
+          -13,
+          98,
+          2770,
+          8,
+          150
+        ],
+        [
+          "link",
+          14,
+          211,
+          129,
+          0.92,
+          -16,
+          350,
+          3760,
+          4,
+          120
+        ]
+      ],
+      "sha256": "523dfac343605637c66d3f417da43bc734589757fc8626a216a92d110f32cfff"
+    },
+    "tin-break": {
+      "file": "tin-break.wav",
+      "bus": "crowd",
+      "action": "轻壳开裂，紧随一次散脱",
+      "seconds": 0.3225625,
+      "gainDb": 0,
+      "appliedDb": -3.16126,
+      "rawLufs": -23.83874,
+      "lufs": -27.0,
+      "padded": true,
+      "dbtp": -16.06913,
+      "peakAt": 0.0103646,
+      "channel": 1,
+      "sampleDbfs": -13.10823,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0881,
+        "flatAt": 0.08
+      },
+      "layers": [
+        [
+          "cut",
+          0,
+          305,
+          0,
+          1.3,
+          -10,
+          190,
+          6730,
+          0.4,
+          125
+        ],
+        [
+          "catch",
+          44,
+          295,
+          2,
+          1.17,
+          -13,
+          121,
+          2100,
+          2,
+          120
+        ],
+        [
+          "chips",
+          84,
+          406,
+          71,
+          1.28,
+          -16,
+          504,
+          4600,
+          5,
+          149
+        ]
+      ],
+      "sha256": "f4ee80d907a252215a30fcbfdf546bef9019afbe826bc126dc9b52eb31195842"
+    },
+    "tin-break-alt": {
+      "file": "tin-break-alt.wav",
+      "bus": "crowd",
+      "action": "轻壳另一处接缝脱开，弹片向外扫过",
+      "seconds": 0.3572292,
+      "gainDb": 0,
+      "appliedDb": -3.5081,
+      "rawLufs": -23.4919,
+      "lufs": -27.0,
+      "padded": true,
+      "dbtp": -15.65169,
+      "peakAt": 0.1122135,
+      "channel": 1,
+      "sampleDbfs": -12.69273,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0506,
+        "flatAt": 0.08
+      },
+      "layers": [
+        [
+          "skim",
+          0,
+          321,
+          0,
+          1.21,
+          -11,
+          280,
+          7060,
+          0.4,
+          143
+        ],
+        [
+          "dent",
+          0,
+          174,
+          3,
+          1.17,
+          -13,
+          112,
+          1470,
+          1,
+          92
+        ],
+        [
+          "tools",
+          38,
+          412,
+          32,
+          1.15,
+          -16,
+          410,
+          4530,
+          4,
+          163
+        ]
+      ],
+      "sha256": "d6cbed9f490cbd0a40ae7a3a3fe34df045d9df24ea43f847d1baf45bad9087ea"
+    },
+    "frame-break": {
+      "file": "frame-break.wav",
+      "bus": "feedback",
+      "action": "承力架扭断，机壳被撕开",
+      "seconds": 0.5961458,
+      "gainDb": 0,
+      "appliedDb": -2.50722,
+      "rawLufs": -20.49278,
+      "lufs": -23.00002,
+      "padded": false,
+      "dbtp": -14.55983,
+      "peakAt": 0.0249323,
+      "channel": 1,
+      "sampleDbfs": -11.56065,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0131,
+        "flatAt": 0.16
+      },
+      "layers": [
+        [
+          "plate",
+          0,
+          312,
+          0,
+          1.21,
+          -12,
+          75,
+          2340,
+          1,
+          123
+        ],
+        [
+          "cut",
+          0,
+          315,
+          3,
+          0.93,
+          -13,
+          590,
+          6240,
+          0.4,
+          134
+        ],
+        [
+          "rip",
+          209,
+          907,
+          24,
+          1.22,
+          -13,
+          185,
+          4610,
+          22,
+          256
+        ]
+      ],
+      "sha256": "442d3dbdef356a15ebb44c7160248122928d710503cb22d65ba63f4f56241684"
+    },
+    "crush": {
+      "file": "crush.wav",
+      "bus": "crowd",
+      "action": "碾压造成整段车架塌陷，仅按连续碾压簇触发",
+      "seconds": 0.3284583,
+      "gainDb": 0,
+      "appliedDb": -5.27694,
+      "rawLufs": -21.72306,
+      "lufs": -27.00001,
+      "padded": true,
+      "dbtp": -17.05162,
+      "peakAt": 0.1307083,
+      "channel": 1,
+      "sampleDbfs": -14.04138,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0004,
+        "flatAt": 0.08
+      },
+      "layers": [
+        [
+          "ram",
+          0,
+          358,
+          0,
+          1.09,
+          -10,
+          70,
+          2220,
+          2,
+          173
+        ],
+        [
+          "rip",
+          403,
+          768,
+          11,
+          1.27,
+          -15,
+          387,
+          4280,
+          8,
+          170
+        ],
+        [
+          "link",
+          0,
+          116,
+          17,
+          0.93,
+          -19,
+          340,
+          4880,
+          1,
+          67
+        ]
+      ],
+      "sha256": "d864a8eac26a3d548df51f06c049b7e1a02287a101aad841d7ed656befdaa51e"
+    },
+    "burst": {
+      "file": "burst.wav",
+      "bus": "feedback",
+      "action": "滚桶或地雷短爆心，壳体崩开随即收尾",
+      "seconds": 0.5534375,
+      "gainDb": 0,
+      "appliedDb": -1.4868,
+      "rawLufs": -21.5132,
+      "lufs": -23.0,
+      "padded": false,
+      "dbtp": -12.5516,
+      "peakAt": 0.0565417,
+      "channel": 1,
+      "sampleDbfs": -9.54136,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0038,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "flake",
+          0,
+          131,
+          0,
+          0.77,
+          -14,
+          410,
+          7490,
+          0.4,
+          69
+        ],
+        [
+          "blast",
+          5,
+          690,
+          1,
+          1.24,
+          -10,
+          53,
+          6330,
+          2,
+          313
+        ],
+        [
+          "pot",
+          0,
+          315,
+          12,
+          1.17,
+          -16,
+          170,
+          3380,
+          1,
+          145
+        ]
+      ],
+      "sha256": "a0bc0e583c2f57789ec19d97dd5357b9d00b512f168d6431969b658098f351e3"
+    },
+    "spider-blast": {
+      "file": "spider-blast.wav",
+      "bus": "focus",
+      "action": "蜘蛛贴地爆心，低处压波后接向上撕开的壳",
+      "seconds": 0.9469583,
+      "gainDb": 0,
+      "appliedDb": 4.01032,
+      "rawLufs": -22.01032,
+      "lufs": -18.0,
+      "padded": false,
+      "dbtp": -5.46951,
+      "peakAt": 0.1579792,
+      "channel": 1,
+      "sampleDbfs": -2.45928,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0049,
+        "flatAt": 0.12
+      },
+      "layers": [
+        [
+          "cut",
+          0,
+          231,
+          0,
+          0.93,
+          -13,
+          442,
+          7090,
+          0.4,
+          95
+        ],
+        [
+          "blast",
+          0,
+          1050,
+          1,
+          1.11,
+          -10,
+          48,
+          8050,
+          1,
+          515
+        ],
+        [
+          "ram",
+          11,
+          432,
+          9,
+          0.76,
+          -14,
+          47,
+          540,
+          4,
+          261
+        ],
+        [
+          "rip",
+          157,
+          708,
+          52,
+          1.17,
+          -16,
+          425,
+          5150,
+          9,
+          200
+        ]
+      ],
+      "sha256": "ee16bc5612888f90e12bf5880e559f752932d16059a4a215a6cc4ab93525bfee"
+    },
+    "pot-break": {
+      "file": "pot-break.wav",
+      "bus": "feedback",
+      "action": "锅体普通击毁，拼缝崩开，车架失撑，无顶口爆心",
+      "seconds": 0.8276667,
+      "gainDb": 0,
+      "appliedDb": -1.02173,
+      "rawLufs": -21.97827,
+      "lufs": -22.99999,
+      "padded": false,
+      "dbtp": -11.52174,
+      "peakAt": 0.0331927,
+      "channel": 1,
+      "sampleDbfs": -8.52362,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0055,
+        "flatAt": 0.16
+      },
+      "layers": [
+        [
+          "pot",
+          0,
+          496,
+          0,
+          0.71,
+          -11,
+          64,
+          3210,
+          0.8,
+          358
+        ],
+        [
+          "cut",
+          0,
+          315,
+          8,
+          0.81,
+          -13,
+          310,
+          5330,
+          0.4,
+          167
+        ],
+        [
+          "rip",
+          203,
+          970,
+          45,
+          0.98,
+          -14,
+          141,
+          3650,
+          22,
+          293
+        ],
+        [
+          "slack",
+          25,
+          256,
+          273,
+          0.76,
+          -19,
+          273,
+          3620,
+          4,
+          158
+        ]
+      ],
+      "sha256": "3d726bc52b4f68d1cb022272e387427ea8c90d74e2d8d59870899d8c0d058b20"
+    },
+    "pot-rim": {
+      "file": "pot-rim.wav",
+      "bus": "feedback",
+      "action": "敞口命中，仅锅沿破口与挤压，保留同组原有爆心时用",
+      "seconds": 0.563125,
+      "gainDb": 0,
+      "appliedDb": 1.59771,
+      "rawLufs": -24.59771,
+      "lufs": -22.99999,
+      "padded": false,
+      "dbtp": -12.164,
+      "peakAt": 0.0286615,
+      "channel": 1,
+      "sampleDbfs": -9.16024,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0017,
+        "flatAt": 0.16
+      },
+      "layers": [
+        [
+          "rim",
+          0,
+          106,
+          0,
+          0.62,
+          -15,
+          560,
+          5240,
+          0.35,
+          103
+        ],
+        [
+          "pot",
+          0,
+          404,
+          2,
+          0.72,
+          -12,
+          83,
+          3510,
+          1,
+          263
+        ],
+        [
+          "rip",
+          262,
+          659,
+          58,
+          1.07,
+          -16,
+          420,
+          5760,
+          25,
+          180
+        ]
+      ],
+      "sha256": "9315218463c5687a9d69022220da9a6eccdfa07eb3bcf541ce0c3129f1a60955"
+    },
+    "pot-breach": {
+      "file": "pot-breach.wav",
+      "bus": "focus",
+      "action": "敞口命中，锅沿破口、内爆、泄压依次展开；替代同组爆心",
+      "seconds": 1.4273333,
+      "gainDb": 0,
+      "appliedDb": 4.33793,
+      "rawLufs": -22.33793,
+      "lufs": -18.0,
+      "padded": false,
+      "dbtp": -6.94713,
+      "peakAt": 0.1453437,
+      "channel": 1,
+      "sampleDbfs": -3.94731,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0013,
+        "flatAt": 0.32
+      },
+      "layers": [
+        [
+          "rim",
+          0,
+          106,
+          0,
+          0.62,
+          -15,
+          560,
+          5240,
+          0.35,
+          103
+        ],
+        [
+          "pot",
+          0,
+          484,
+          2,
+          0.72,
+          -12,
+          83,
+          3510,
+          1,
+          270
+        ],
+        [
+          "blast",
+          4,
+          1267,
+          24,
+          0.9,
+          -11,
+          46,
+          4200,
+          3,
+          684
+        ],
+        [
+          "rip",
+          262,
+          936,
+          83,
+          0.97,
+          -15,
+          420,
+          5760,
+          25,
+          313
+        ],
+        [
+          "boil",
+          68,
+          890,
+          137,
+          0.75,
+          -18,
+          440,
+          5250,
+          53,
+          376
+        ],
+        [
+          "air",
+          2,
+          771,
+          168,
+          0.71,
+          -21,
+          1330,
+          6850,
+          30,
+          469
+        ]
+      ],
+      "sha256": "40e7d8f1311628bcd8dd9b997c634a5a0b907993228f6e25cc126e3afddbae3e"
+    },
+    "tank-break": {
+      "file": "tank-break.wav",
+      "bus": "feedback",
+      "action": "储罐开裂，水雾从破口排出",
+      "seconds": 0.8802292,
+      "gainDb": 0,
+      "appliedDb": 1.5789,
+      "rawLufs": -24.5789,
+      "lufs": -23.00002,
+      "padded": false,
+      "dbtp": -11.70644,
+      "peakAt": 0.1982552,
+      "channel": 1,
+      "sampleDbfs": -8.75147,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0366,
+        "flatAt": 0.72
+      },
+      "layers": [
+        [
+          "cut",
+          0,
+          305,
+          0,
+          0.89,
+          -12,
+          247,
+          6260,
+          0.4,
+          135
+        ],
+        [
+          "dent",
+          0,
+          313,
+          3,
+          0.8,
+          -13,
+          72,
+          2380,
+          1,
+          190
+        ],
+        [
+          "water",
+          0,
+          639,
+          57,
+          0.81,
+          -12,
+          265,
+          5750,
+          15,
+          291
+        ],
+        [
+          "air",
+          96,
+          755,
+          148,
+          0.9,
+          -18,
+          945,
+          6270,
+          73,
+          367
+        ]
+      ],
+      "sha256": "f6d56d514aa3a0ce073bfb003dfe00a11e903139104bfd890fd7224e5b450369"
+    },
+    "wing-break": {
+      "file": "wing-break.wav",
+      "bus": "crowd",
+      "action": "空中失撑，只响折断和散气，不预放坠地",
+      "seconds": 0.644,
+      "gainDb": 0,
+      "appliedDb": -0.45026,
+      "rawLufs": -26.54974,
+      "lufs": -27.00002,
+      "padded": false,
+      "dbtp": -13.7677,
+      "peakAt": 0.123901,
+      "channel": 1,
+      "sampleDbfs": -10.83628,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0447,
+        "flatAt": 0.08
+      },
+      "layers": [
+        [
+          "cut",
+          0,
+          270,
+          0,
+          1.18,
+          -11,
+          404,
+          6930,
+          0.5,
+          120
+        ],
+        [
+          "cloth",
+          288,
+          581,
+          54,
+          0.93,
+          -14,
+          310,
+          3970,
+          24,
+          157
+        ],
+        [
+          "puff",
+          0,
+          396,
+          94,
+          0.72,
+          -18,
+          111,
+          2140,
+          18,
+          258
+        ]
+      ],
+      "sha256": "8b111dbddc73cac8054a823611ae82ee585758cde219831a68fa2c3b40e261f6"
+    },
+    "mob-land": {
+      "file": "mob-land.wav",
+      "bus": "crowd",
+      "action": "第一块轻壳碰地，散件回跳",
+      "seconds": 0.3695833,
+      "gainDb": 0,
+      "appliedDb": -1.4057,
+      "rawLufs": -25.5943,
+      "lufs": -26.99998,
+      "padded": true,
+      "dbtp": -15.14838,
+      "peakAt": 0.0219323,
+      "channel": 1,
+      "sampleDbfs": -12.15003,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.006,
+        "flatAt": 0.0
+      },
+      "layers": [
+        [
+          "tools",
+          2,
+          376,
+          0,
+          1.15,
+          -11,
+          200,
+          5250,
+          0.8,
+          149
+        ],
+        [
+          "dent",
+          0,
+          203,
+          0,
+          1.14,
+          -14,
+          85,
+          1020,
+          1,
+          108
+        ],
+        [
+          "flake",
+          10,
+          135,
+          238,
+          0.95,
+          -18,
+          560,
+          4490,
+          1,
+          65
+        ]
+      ],
+      "sha256": "a7b65c0b7c6f1353668277615fbd0f50ec2139482a1961eac0d01313a7c6a445"
+    },
+    "spider-debris": {
+      "file": "spider-debris.wav",
+      "bus": "crowd",
+      "action": "断腿斜落，钢爪分次回跳",
+      "seconds": 0.3975833,
+      "gainDb": 0,
+      "appliedDb": -1.88943,
+      "rawLufs": -25.11057,
+      "lufs": -26.99999,
+      "padded": true,
+      "dbtp": -15.88443,
+      "peakAt": 0.0288698,
+      "channel": 1,
+      "sampleDbfs": -12.88922,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0116,
+        "flatAt": 0.08
+      },
+      "layers": [
+        [
+          "slack",
+          0,
+          231,
+          0,
+          1.12,
+          -11,
+          220,
+          3680,
+          1,
+          116
+        ],
+        [
+          "pin",
+          0,
+          81,
+          56,
+          0.86,
+          -17,
+          790,
+          4550,
+          0.4,
+          55
+        ],
+        [
+          "tools",
+          91,
+          431,
+          134,
+          1.29,
+          -15,
+          450,
+          5270,
+          5,
+          129
+        ]
+      ],
+      "sha256": "1649e6e9844231b2ce700f072bb12414e1f413cda4fafe1ed2feac03b26f742d"
+    },
+    "pot-land": {
+      "file": "pot-land.wav",
+      "bus": "crowd",
+      "action": "残锅沉落，轮架稍后弹回",
+      "seconds": 0.8222917,
+      "gainDb": 0,
+      "appliedDb": -3.70424,
+      "rawLufs": -23.29576,
+      "lufs": -27.0,
+      "padded": false,
+      "dbtp": -15.07693,
+      "peakAt": 0.0366094,
+      "channel": 1,
+      "sampleDbfs": -12.07307,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0016,
+        "flatAt": 0.6
+      },
+      "layers": [
+        [
+          "ram",
+          0,
+          588,
+          0,
+          0.88,
+          -10,
+          53,
+          1310,
+          2,
+          275
+        ],
+        [
+          "pot",
+          2,
+          413,
+          9,
+          0.82,
+          -13,
+          175,
+          2560,
+          1,
+          223
+        ],
+        [
+          "tools",
+          0,
+          569,
+          197,
+          0.91,
+          -17,
+          370,
+          4450,
+          2,
+          252
+        ]
+      ],
+      "sha256": "1d9021fd6b18c04d031d4534e0ba2b45ab13fd950cd19d2674a498fbbfce22be"
+    },
+    "mob-water": {
+      "file": "mob-water.wav",
+      "bus": "crowd",
+      "action": "残件入水，一次水冠，压低金属尾响",
+      "seconds": 0.7382708,
+      "gainDb": 0,
+      "appliedDb": -0.09222,
+      "rawLufs": -26.90778,
+      "lufs": -27.0,
+      "padded": false,
+      "dbtp": -12.32645,
+      "peakAt": 0.0333646,
+      "channel": 1,
+      "sampleDbfs": -9.38144,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.03,
+        "flatAt": 0.2
+      },
+      "layers": [
+        [
+          "water",
+          0,
+          678,
+          0,
+          0.95,
+          -10,
+          138,
+          7330,
+          1,
+          212
+        ],
+        [
+          "dent",
+          2,
+          237,
+          6,
+          0.83,
+          -15,
+          60,
+          831,
+          3,
+          158
+        ],
+        [
+          "boil",
+          273,
+          748,
+          159,
+          0.82,
+          -19,
+          265,
+          2850,
+          42,
+          230
+        ]
+      ],
+      "sha256": "6c673c5b73dad5263ea6e6fa7aa6580a08139b7e5841890a31783c9da53c824e"
+    },
+    "pod-land": {
+      "file": "pod-land.wav",
+      "bus": "crowd",
+      "action": "完好伞舱着地，布面卸力后解扣",
+      "seconds": 0.4291042,
+      "gainDb": 0,
+      "appliedDb": -2.3706,
+      "rawLufs": -24.6294,
+      "lufs": -27.00001,
+      "padded": false,
+      "dbtp": -16.37397,
+      "peakAt": 0.0267604,
+      "channel": 1,
+      "sampleDbfs": -13.37113,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0019,
+        "flatAt": 0.32
+      },
+      "layers": [
+        [
+          "dent",
+          0,
+          321,
+          0,
+          0.91,
+          -11,
+          69,
+          2260,
+          1,
+          177
+        ],
+        [
+          "cloth",
+          2,
+          242,
+          52,
+          0.85,
+          -17,
+          590,
+          5110,
+          17,
+          96
+        ],
+        [
+          "catch",
+          61,
+          311,
+          184,
+          1.02,
+          -13,
+          180,
+          3430,
+          3,
+          139
+        ]
+      ],
+      "sha256": "2fe4734990d50f5be580aeb440163437d177e573e9b97a42bc66b776cf8a539b"
+    },
+    "wing-crash": {
+      "file": "wing-crash.wav",
+      "bus": "feedback",
+      "action": "坠机接地，机身先撞地，后架再断裂",
+      "seconds": 0.8136458,
+      "gainDb": 0,
+      "appliedDb": -0.30239,
+      "rawLufs": -22.69761,
+      "lufs": -23.0,
+      "padded": false,
+      "dbtp": -10.25959,
+      "peakAt": 0.1370104,
+      "channel": 1,
+      "sampleDbfs": -7.27241,
+      "clips": 0,
+      "warnings": [],
+      "risks": {
+        "flatness": 0.0176,
+        "flatAt": 0.2
+      },
+      "layers": [
+        [
+          "ram",
+          0,
+          791,
+          0,
+          1.04,
+          -11,
+          56,
+          3160,
+          2,
+          346
+        ],
+        [
+          "plate",
+          0,
+          354,
+          3,
+          0.83,
+          -14,
+          142,
+          3500,
+          1,
+          209
+        ],
+        [
+          "cut",
+          0,
+          314,
+          103,
+          1.14,
+          -13,
+          420,
+          6150,
+          1,
+          149
+        ],
+        [
+          "chips",
+          0,
+          596,
+          235,
+          1.03,
+          -17,
+          173,
+          4800,
+          5,
+          243
+        ]
+      ],
+      "sha256": "3484d8128e8f28fe16e8dd6ad8aef69365ba8a919b01a7cd38201c2bc22ddc14"
+    }
+  }
+}

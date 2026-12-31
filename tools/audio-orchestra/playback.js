@@ -157,11 +157,17 @@ window.Orchestra = (() => {
   }
 
   async function library() {
-    const [sfx, music, replay, headers, levels] = await Promise.all(['sfx', 'music', 'replays', 'headers', 'levels'].map(json));
+    const [sfx, music, replay, headers, levels, impacts] =
+      await Promise.all(['sfx', 'music', 'replays', 'headers', 'levels', 'impact-replays'].map(json));
     const songs = new Map(music.tracks.map(t => [t.id, t]));
-    const scenes = replay.map(r => {
+    const scenes = [...replay, ...impacts].map(r => {
+      // 新卡只存一条现场时钟。倒序应用差异，后面增减声部不会影响前面的定位。
+      if (r.edits) {
+        r.fresh = [...r.old];
+        for (const change of [...r.edits].reverse()) r.fresh.splice(...change);
+      }
       const score = [{ id: r.track, start: 0, end: 15, level: 1 }];
-      return { ...r, id: r.space, songs: score, oldSongs: score };
+      return { ...r, id: r.id || r.space, songs: score, oldSongs: score };
     }).concat(cards(music));
     // 同键有几个变体就能逐个回听。旧音和新音数量不等时各自取模，绝不拿别的动作填补。
     const singles = new Map();
@@ -178,7 +184,7 @@ window.Orchestra = (() => {
     return { sfx, music, songs, scenes, headers, levels, singles };
   }
 
-  // B 的清单、声部上限、节流、力度、平移、遮挡和闪避均直接复用正式候选，A 运行原始 js/audio.js。
+  // 原六卡保留旧混音对照。后续实战的两侧共用获选七轨，各自维护音源、轮换、声部和闪避。
   async function build(ctx, lib, scene, signal, raw = false) {
     const bag = [], group = { gates: [] };
     const get = reader(lib.headers, signal);
@@ -191,7 +197,8 @@ window.Orchestra = (() => {
     }
     try {
       await mix.prepare(ctx);
-      const pair = !!scene.old, span = pair ? 15 : scene.single ? scene.duration : scene.preview.duration;
+      const pair = !!scene.old, matched = !!scene.edits;
+      const span = pair ? 15 : scene.single ? scene.duration : scene.preview.duration;
       check(span > 0 && span < 30, '试听越界');
       const output = ctx.createGain(), a = ctx.createGain(), b = ctx.createGain();
       const master = raw ? null : mix.create(ctx, { destination: ctx.destination, space: 'open' });
@@ -222,7 +229,7 @@ window.Orchestra = (() => {
         Object.defineProperty(frame, 'localStorage', { value: { getItem: () => null } });
         let seed = scene.seed || 20261230;
         frame.Math.random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
-        old = clock(ctx, oldGain, group, bag, true);
+        old = clock(ctx, oldGain, group, bag, !matched);
         fresh = clock(ctx, newGain, group, bag, false);
         frame.SA = { RELEASE: true, current: 'battle', earlyAudioContext: old.facade };
         frame.fetch = get;
@@ -230,16 +237,26 @@ window.Orchestra = (() => {
         audio = frame.SA.Audio;
         audio.unlock();
         frame.SA.AudioMix = { ...mix, prepare: () => mix.prepare(ctx),
-          create: () => mix.create(ctx, { destination: newGain, space: scene.space }) };
+          create: source => mix.create(ctx, { destination: source === old.facade ? oldGain : newGain, space: scene.space }) };
         await script(frame, 'audio-lab');
-        lab = frame.SA.AudioLab(audio, () => fresh.facade, () => {}, null, lib);
-        await lab.setup;
-        check(lab.mix, '未创建混音图');
-        bag.push(() => lab.mix.dispose());
+        const engine = async time => {
+          const handle = frame.SA.AudioLab(audio, () => time.facade, () => {}, null, lib);
+          await handle.setup;
+          check(handle.mix, '未创建混音图');
+          bag.push(() => handle.mix.dispose());
+          return handle;
+        };
+        lab = await engine(fresh);
+        if (matched) audio = await engine(old);
         const names = calls => [...new Set(calls.map(e => e.key).filter(k => !k.startsWith('@')))];
         const keys = names(scene.old);
-        if (scene.old.some(e => e.space)) keys.push('trial.stand.space', 'trial.yard.space');
+        if (!matched && scene.old.some(e => e.space)) keys.push('trial.stand.space', 'trial.yard.space');
         const candidates = names(scene.fresh);
+        // 七轨把铃、汽笛等原生动作转成短件；两侧都等到实际就绪再启动。
+        if (matched) for (const name of ['alarmBell', 'steamWhistle', 'railDraft', 'rewardChime']) {
+          if (scene.old.some(e => e.key === '@' + name)) keys.push(name);
+          if (scene.fresh.some(e => e.key === '@' + name)) candidates.push(name);
+        }
         await Promise.all([audio.load(keys), lab.load(candidates)]);
         for (const key of keys) check(audio.ready(key), key);
         for (const key of candidates) check(lab.ready(key), key);
@@ -258,7 +275,7 @@ window.Orchestra = (() => {
         for (const legacy of [true, false]) for (const spec of legacy ? scene.oldSongs : scene.songs) {
           const song = lib.songs.get(spec.id);
           check(song?.bus === 'music', spec.id);
-          const gain = legacy ? .34 * db(8) * spec.level : db(song.gainDb);
+          const gain = legacy && !matched ? .34 * db(8) * spec.level : db(song.gainDb);
           let t = spec.start;
           for (const part of song.parts) {
             const duration = Math.min(part.duration, spec.end - t);
@@ -282,24 +299,26 @@ window.Orchestra = (() => {
       }
       signal.throwIfAborted();
       const start = ctx.currentTime + (ctx.startRendering ? 0 : .15), end = start + span;
-      const base = pair ? audio.trialMix(ctx.createGain()) : null;
+      const base = pair && !matched ? audio.trialMix(ctx.createGain()) : null;
       // 旧版压缩器有 6 ms 前瞻，候选按工作线程延时补齐同一击的出声时刻。
-      const lag = pair ? .006 - mix.latency / ctx.sampleRate : 0;
-      const parts = new Map();
+      const lag = base ? .006 - mix.latency / ctx.sampleRate : 0;
+      const parts = [new Map(), new Map()];
       for (const s of score) {
         const node = ctx.createBufferSource(), gain = ctx.createGain();
         node.buffer = s.buffer;
-        const target = pair ? (s.legacy ? base.input : lab.mix.input('music')) : (s.legacy ? oldGain : newGain);
+        const classic = s.legacy && !matched;
+        const target = pair ? (classic ? base.input : (s.legacy ? audio : lab).mix.input('music')) : (s.legacy ? oldGain : newGain);
         node.connect(gain);
-        if (pair && s.legacy) {
+        if (pair && classic) {
           const gate = ctx.createGain();
           gain.connect(gate).connect(target);
           group.gates.push(['L4', gate.gain]);
         } else {
           gain.connect(target);
           if (pair) {
-            if (!parts.has(s.route)) parts.set(s.route, []);
-            parts.get(s.route).push(node);
+            const routes = parts[s.legacy ? 0 : 1];
+            if (!routes.has(s.route)) routes.set(s.route, []);
+            routes.get(s.route).push(node);
           }
         }
         const at = start + s.from + (s.legacy ? 0 : lag);
@@ -309,10 +328,10 @@ window.Orchestra = (() => {
           // 整条配乐独立进出，片缝不重复做淡变。
           const { start: enter, end: leave } = s.route;
           const t = start + enter + (s.legacy ? 0 : lag);
-          const fade = s.legacy ? (s.route.level < 1 ? 1.8 : 1.6) : 1.2;
-          const curve = Float32Array.from({ length: 65 }, (_, i) => s.gain * (s.legacy ? i/64 : Math.sin(i*Math.PI/128)));
+          const fade = classic ? (s.route.level < 1 ? 1.8 : 1.6) : 1.2;
+          const curve = Float32Array.from({ length: 65 }, (_, i) => s.gain * (classic ? i/64 : Math.sin(i*Math.PI/128)));
           envelope.setValueCurveAtTime(curve, t, fade);
-          const release = s.legacy ? 1.1 : 1.2;
+          const release = classic ? 1.1 : 1.2;
           if (leave < span) envelope.setValueCurveAtTime(curve.reverse(), t + (leave - enter) - release, release);
         }
         node.start(at, s.offset, s.duration);
@@ -323,12 +342,12 @@ window.Orchestra = (() => {
         const sources = [];
         // 与候选实机一致，一首主曲占一个音乐声部，以实际片数扣全场节点预算。
         // 跨曲淡出保留名额至尾端。调度动作单独入列，不能改变旧请求的尾音索引。
-        const events = legacy ? scene.old : [...scene.fresh];
-        if (!legacy) {
-          for (const [route, nodes] of parts) {
+        const events = [...(legacy ? scene.old : scene.fresh)];
+        if (!legacy || matched) {
+          for (const [route, nodes] of parts[legacy ? 0 : 1]) {
             let free;
             events.push({ f: route.start * 60, music(at) {
-              free = lab.mix.reserve('music', route.id, 1, at,
+              free = handle.mix.reserve('music', route.id, 1, at,
                 () => nodes.forEach(node => node.stop(clock.facade.currentTime)), nodes.length);
               check(free, '主曲声部不足 ' + route.id);
             } });
@@ -362,10 +381,11 @@ window.Orchestra = (() => {
       output.gain.setValueAtTime(1, Math.max(start, end - (pair ? .08 : .012)));
       output.gain.linearRampToValueAtTime(0, end - (raw ? 0 : mix.latency/ctx.sampleRate));
       // 保留候选真实设置值，监听动作只平滑改变独立音量级，保持闪避曲线完整。
-      const trims = pair ? Object.keys(mix.limits).map(id => {
-        const param = lab.mix.volume(id);
+      const engines = matched ? [audio, lab] : pair ? [lab] : [];
+      const trims = engines.flatMap(handle => Object.keys(mix.limits).map(id => {
+        const param = handle.mix.volume(id);
         return [lane(id), param, param.value];
-      }) : [];
+      }));
       const transition = (p, v, first) => {
         if (first) p.value = v;
         else {

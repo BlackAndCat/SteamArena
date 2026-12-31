@@ -9,8 +9,15 @@ const pendingTrack = { ...music.tracks.find(t => t.bus === 'music'), auditionOnl
   parts: [{ file: 'tools/audio-orchestra/music/probe-pending.ogg', duration: 1 }] };
 const staged = { ...music, tracks: [pendingTrack, ...music.tracks],
   pools: { ...music.pools, title: [pendingTrack.id, ...music.pools.title] } };
-const sfx = { version: 1, sounds: { bed: { bus: 'ambience',
-  variants: [{ file: 'audio/bed.wav', duration: 1, gainDb: 0 }] } } };
+// 把本轮待听键原样送入游玩加载器，再把其中一件置于已选循环的首位，同时覆盖整键与混合变体。
+const review = Object.entries(require('./sfx.json').sounds)
+  .filter(([, spec]) => spec.variants.some(p => p.file.startsWith('tools/audio-orchestra/sfx/review-')));
+const pendingEffects = review.flatMap(([, spec]) => spec.variants);
+assert.equal(review.length, 70);
+assert.equal(pendingEffects.length, 89);
+assert(pendingEffects.every(p => p.auditionOnly === true && p.gainDb === 0));
+const sfx = { version: 1, sounds: { ...Object.fromEntries(review), bed: { bus: 'ambience',
+  variants: [pendingEffects[0], { file: 'audio/bed.wav', duration: 1, gainDb: 0 }] } } };
 const { SA: game } = require('../game-runtime').loadGame();
 const { stages } = require('../fixed-balance');
 const origin = 'http://localhost/game/';
@@ -249,6 +256,12 @@ async function interruptedLoop() {
 
 async function run() {
   await lab.setup;
+  const keys = review.map(([key]) => key);
+  assert.equal((await lab.load(keys)).length, 0);
+  for (const key of keys) {
+    assert(!lab.ready(key), key);
+    assert.equal(lab.play(key), null, key);
+  }
   for (const k of ['title', 'garage', 'arena']) await check(k);
   assert.equal(failed.size, 3);
   await check('opening', { openingDuel: true, mode: 'campaign' }, 'flat');
@@ -269,6 +282,6 @@ async function run() {
   assert.deepEqual(available, new Set(music.tracks.filter(t => t.bus === 'music' && !t.auditionOnly).map(t => t.id)));
   await lifecycle();
   await interruptedLoop();
-  console.log(JSON.stringify({ routes: routes.size, calls, tracks: available.size }));
+  console.log(JSON.stringify({ routes: routes.size, calls, tracks: available.size, excluded: pendingEffects.length }));
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

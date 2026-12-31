@@ -84,11 +84,24 @@
 
 仓库根运行 `python -B tools/serve.py`，在同一浏览器打开[试听台](http://localhost:5173/tools/audio-orchestra.html)。链接只定位，点卡片起声。播放时按 **A** 切旧版、**B** 切候选，**Esc** 停止。两侧共用时钟，以 35 毫秒淡变切换，按重播回到起点。换卡、离页和失焦都会停声。试听页不写入玩家存档。
 
+**2027-01-01 · 12 张待听实战卡**　A 使用制作人已选的七轨，B 在同一份实战上换入待听声。两侧各自管理轮换、距离、混响和闪避，共用场地、曲目和时钟。每卡 15 秒，先用 B 播放，在同一段重播时按 A 对照。下列时点从卡片开头计，单击链接只定位。
+
+| 直达 | 听评时点 |
+|---|---|
+| [重炮](http://localhost:5173/tools/audio-orchestra.html#heavy) · [中炮](http://localhost:5173/tools/audio-orchestra.html#medium) | 重炮 4.50 秒出膛，4.83 秒挖冰，7.33 秒重车沉没。中炮 2.87 秒出膛，3.30 秒触冰。两发均未收到引爆通知 |
+| [流冰河](http://localhost:5173/tools/audio-orchestra.html#floe) · [渠道](http://localhost:5173/tools/audio-orchestra.html#channel) | 流冰河 3.08 秒挖损、5.78 秒开裂、5.92 秒塌陷、6.42 秒沉没。渠道 5.60 秒破窗出水，8.72、11.65 秒两发先切过水面，再在水底引爆 |
+| [温室](http://localhost:5173/tools/audio-orchestra.html#crystal) · [栏杆](http://localhost:5173/tools/audio-orchestra.html#rail) | 2.17 秒臼炮、2.67 秒玻璃整跨爆碎。栏杆在 9.00 与 13.65 秒断裂，13.52 秒另有一发重炮 |
+| [木箱](http://localhost:5173/tools/audio-orchestra.html#crates) · [砖墙](http://localhost:5173/tools/audio-orchestra.html#retort) | 驾车在 2.15、3.17 秒压碎两箱。固定砖墙第五次命中才毁于 8.40 秒，开场散砖沿用原声 |
+| [锅口与残件](http://localhost:5173/tools/audio-orchestra.html#cauldron) · [锅壁与重甲](http://localhost:5173/tools/audio-orchestra.html#armor) | 5.32 秒灌口，5.65 秒轮架触地，9.40 秒击毙步兵，9.78 秒碎片落地。第二场 0.85 秒先听我车重甲中弹，2.78 秒炮弹擦过锅壁 |
+| [交叉火力](http://localhost:5173/tools/audio-orchestra.html#sentry) · [双联机枪](http://localhost:5173/tools/audio-orchestra.html#skirmish) | 0.85 秒步兵和哨炮同时打中同一格重甲，11.40 秒开始喷汽实扣。双联机枪在 0.38、0.65 秒打中哨炮，0.92 秒击毁，1.25 秒残架落地 |
+
+[第二十一批](../audio/LICENSES.md)共 70 键 89 个短样。27 键在上述实战中实际取声，其余按单音区听评。只比较同种动作，有些键只开放 B。[锅沿破口](http://localhost:5173/tools/audio-orchestra.html#sfx/mob.pot-rim)保留原爆心时使用，[整组灌口](http://localhost:5173/tools/audio-orchestra.html#sfx/mob.pot-breach)含爆心，二者互斥。实战卡用后者。近、中、远阻停爆声按相对我车中心的水平距离分档，分界为 250、650 世界单位，仅用于听评。下列原六卡继续保留旧混音对照。
+
 - 先连听 [露天 dover](http://localhost:5173/tools/audio-orchestra.html#open)、[厅堂 parade](http://localhost:5173/tools/audio-orchestra.html#hall)、[地下 pithead](http://localhost:5173/tools/audio-orchestra.html#tunnel)。每场取种子 20261230、履带主车 8 与四足僚机 1 的真实 900 步。先听四足承重、履带、连射与落件。再对准露天 9.58 秒的穿出爆心，厅堂 7.47 秒的阻停与 12.55 秒的穿出，地下 4.85 秒重炮和 7.48 秒的阻停，比较炮声能否穿过人群与配乐。听不清时可独奏或静音。L1 为焦点、L2 为反馈、L3 为群声、L4 为音乐和底声，UI 与短曲各自独立。
 - 再听 [标题、车间与赛程](http://localhost:5173/tools/audio-orchestra.html#garage)。第 3 和 8.5 秒交接主曲。听第 4.83 秒装上、5.98 秒拆下、9.8 秒翻页、12.4 秒拉杆，0.1 秒后进入号令。对照 [胜利收束](http://localhost:5173/tools/audio-orchestra.html#cue.victory) 与 [落败收束](http://localhost:5173/tools/audio-orchestra.html#cue.defeat)，两张卡分别在第 7.83 和 7.61 秒插入短曲，第 11 秒回车间。只在胜利卡听揭晓四音。实战中，短曲最早在最后一击起音 0.34 秒后进入。每卡 15 秒，两侧只各加一份固定等响补偿，目标 −19 LUFS。
 - 旧侧只在试听台使用原声对照，不补播原本缺少的声音。新侧运行与[普通入口](http://localhost:5173/)相同的混音和动作路由，可按清单加载待审样本。两侧均不请求本机战争参考库。实战对比卡限定 15 秒，游玩时配乐按分片连续回环，工坊持续声跟随实物和会话。每次检查前先核对音频头。
 - [音乐墙](http://localhost:5173/tools/audio-orchestra.html#music)单独听曲。配乐每首 15 秒，12 条短曲各听完整乐句（1.51～4.92 秒）。单曲不做 A/B 或分轨。卡片保留原曲名与场景键，完整适用范围见[编排清单](../tools/audio-orchestra/music.json)。墙上用 `preview.gainDb` 取代全曲校准量，禁止叠加。
-- [单音对照](http://localhost:5173/tools/audio-orchestra.html#sfx)按层分组。点[界面点击](http://localhost:5173/tools/audio-orchestra.html#sfx/ui.click)后，再点同一键换变体，[指定第二个变体](http://localhost:5173/tools/audio-orchestra.html#sfx/ui.click/1)或用重播保留当前选择。327 键、594 个候选变体中，139 键有 311 个同动作的旧干声。数量不等时两侧各自轮换。没有匹配旧声的键仅播新声，不拿其他动作代替。
+- [单音对照](http://localhost:5173/tools/audio-orchestra.html#sfx)按层分组。点[界面点击](http://localhost:5173/tools/audio-orchestra.html#sfx/ui.click)后，再点同一键换变体，[指定第二个变体](http://localhost:5173/tools/audio-orchestra.html#sfx/ui.click/1)或用重播保留当前选择。397 键、683 个变体中，164 键有 362 个同动作的旧干声。数量不等时两侧各自轮换。没有匹配旧声的键仅播新声，不拿其他动作代替。
 
 下表列 23 首曲目的代表用途。188 个池共 738 个关联，每池至少 3 首，每首至少覆盖 4 个池且有首选场景。覆盖 34 场战役、13 场支线、12 场突围及压力场、锦标赛轮次和其他模式。候选引擎先取具体场次，按幕、地形与空间兜底。首入遵循编排，跨池避开刚播放的曲子，同池再排除上次选择，余下优先最久未听者。序战与车间分别首选 Grand Exhibition 和 Clockwork Workshop，`stage.1,2` 与 `stage.1,6` 分别首选 The Soot Widow 与 Salvo at Docks。
 
@@ -203,6 +216,8 @@ if ($LASTEXITCODE) { throw '媒体白名单异常' }
 
 ```powershell
 node -e "const p='tools/audio-orchestra/',fs=require('node:fs'),v=require('node:child_process').execFileSync(process.execPath,[p+'capture.js'],{maxBuffer:4000000});fs.writeFileSync(process.argv[1],v);require('node:assert').equal(v.toString().trimEnd(),fs.readFileSync(p+'replays.json','utf8').trimEnd())" "$qa/replays.json"
+if ($LASTEXITCODE) { throw '核对原三场实际回放与入库版本' }
+node -e "const p='tools/audio-orchestra/',fs=require('node:fs'),v=require('node:child_process').execFileSync(process.execPath,[p+'capture.js','--impact'],{maxBuffer:4000000});fs.writeFileSync(process.argv[1],v);require('node:assert').equal(v.toString().trimEnd(),fs.readFileSync(p+'impact-replays.json','utf8').trimEnd())" "$qa/impact-replays.json"
 if ($LASTEXITCODE) { throw '核对实际回放与入库版本' }
 python -B -X utf8 tools/audio-orchestra/verify.py calibrate --out "$qa/calibrate"
 if ($LASTEXITCODE) { throw '检查等响校准' }
@@ -211,7 +226,7 @@ if ($LASTEXITCODE) { throw '检查等响校准' }
 4. **逐件和整体验收。** [verify.py](../tools/audio-orchestra/verify.py) 使用与游戏主线相同的混音图。逐项检查无自动起音、无断链、无尾音泄漏。`coverage` 看实际授予的声部，`listen` 看整卡和拆轨，`transitions` 看切换和静音窗，`wall` 逐曲复测，`singles` 逐键逐变体渲染。有本机参考库时再执行 `node tools/campaign-audio-check.js --installed`。
 
 ```powershell
-foreach ($case in 'smoke','links','controls','interface','coverage','route','listen','transitions','wall','singles') {
+foreach ($case in 'smoke','links','controls','interface','coverage','alignment','route','listen','transitions','wall','singles') {
     python -B -X utf8 tools/audio-orchestra/verify.py $case --out "$qa/$case"
     if ($LASTEXITCODE) { throw $case }
 }

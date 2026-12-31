@@ -5793,6 +5793,1068 @@
           "duration": 0.47
         }
       ]
+    },
+    "ordnance.heavy": {
+      "bus": "focus",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-ordnance-heavy-0.wav",
+          "gainDb": 0,
+          "duration": 2.1875833333333334,
+          "lufs": -18.0,
+          "dbtp": -5.57223,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-ordnance-heavy-1.wav",
+          "gainDb": 0,
+          "duration": 2.1875833333333334,
+          "lufs": -17.99999,
+          "dbtp": -3.85599,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "ordnance.medium": {
+      "bus": "focus",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-ordnance-medium-0.wav",
+          "gainDb": 0,
+          "duration": 1.0685,
+          "lufs": -18.0,
+          "dbtp": -6.19401,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-ordnance-medium-1.wav",
+          "gainDb": 0,
+          "duration": 1.0685,
+          "lufs": -17.99999,
+          "dbtp": -4.52563,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "ordnance.mortar": {
+      "bus": "focus",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-ordnance-mortar-0.wav",
+          "gainDb": 0,
+          "duration": 1.4539375,
+          "lufs": -18.00001,
+          "dbtp": -5.74982,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-ordnance-mortar-1.wav",
+          "gainDb": 0,
+          "duration": 1.4539375,
+          "lufs": -18.0,
+          "dbtp": -5.23961,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "blast.near": {
+      "bus": "focus",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-blast-near-0.wav",
+          "gainDb": 0,
+          "duration": 1.5703958333333334,
+          "lufs": -18.0,
+          "dbtp": -7.36815,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-blast-near-1.wav",
+          "gainDb": 0,
+          "duration": 1.5703958333333334,
+          "lufs": -18.00001,
+          "dbtp": -7.44712,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "blast.middle": {
+      "bus": "focus",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-blast-middle-0.wav",
+          "gainDb": 0,
+          "duration": 1.9766666666666666,
+          "lufs": -18.0,
+          "dbtp": -7.15317,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-blast-middle-1.wav",
+          "gainDb": 0,
+          "duration": 1.9766666666666666,
+          "lufs": -18.0,
+          "dbtp": -7.41075,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "blast.far": {
+      "bus": "focus",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-blast-far-0.wav",
+          "gainDb": 0,
+          "duration": 2.5636666666666668,
+          "lufs": -18.00001,
+          "dbtp": -6.44279,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-blast-far-1.wav",
+          "gainDb": 0,
+          "duration": 2.5636666666666668,
+          "lufs": -18.0,
+          "dbtp": -7.13517,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "ice.shard": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-ice-shard-0.wav",
+          "gainDb": 0,
+          "duration": 0.4166666666666667,
+          "lufs": -26.99998,
+          "dbtp": -14.00678,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-ice-shard-1.wav",
+          "gainDb": 0,
+          "duration": 0.48914583333333334,
+          "lufs": -26.99999,
+          "dbtp": -14.31678,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "ice.crack": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-ice-crack-0.wav",
+          "gainDb": 0,
+          "duration": 0.9262083333333333,
+          "lufs": -23.0,
+          "dbtp": -9.88371,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-ice-crack-1.wav",
+          "gainDb": 0,
+          "duration": 0.9762083333333333,
+          "lufs": -23.00001,
+          "dbtp": -9.28801,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "ice.collapse": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-ice-collapse-0.wav",
+          "gainDb": 0,
+          "duration": 1.7381666666666666,
+          "lufs": -23.00001,
+          "dbtp": -8.75431,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-ice-collapse-1.wav",
+          "gainDb": 0,
+          "duration": 1.5604166666666666,
+          "lufs": -23.00001,
+          "dbtp": -9.26892,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "splash.column": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-splash-column-0.wav",
+          "gainDb": 0,
+          "duration": 1.5188958333333333,
+          "lufs": -22.99999,
+          "dbtp": -8.26984,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-splash-column-1.wav",
+          "gainDb": 0,
+          "duration": 1.5188958333333333,
+          "lufs": -22.99999,
+          "dbtp": -7.52201,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "splash.entry": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-splash-entry-0.wav",
+          "gainDb": 0,
+          "duration": 0.3365625,
+          "lufs": -26.99997,
+          "dbtp": -14.17188,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-splash-entry-1.wav",
+          "gainDb": 0,
+          "duration": 0.31725,
+          "lufs": -26.99999,
+          "dbtp": -14.39707,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "splash.sink": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-splash-sink-0.wav",
+          "gainDb": 0,
+          "duration": 1.93975,
+          "lufs": -23.0,
+          "dbtp": -8.89669,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-splash-sink-1.wav",
+          "gainDb": 0,
+          "duration": 1.8893958333333334,
+          "lufs": -22.99999,
+          "dbtp": -8.73826,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "cover.crate": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-cover-crate-0.wav",
+          "gainDb": 0,
+          "duration": 0.6739375,
+          "lufs": -23.00002,
+          "dbtp": -10.13642,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-cover-crate-1.wav",
+          "gainDb": 0,
+          "duration": 0.7409375,
+          "lufs": -23.0,
+          "dbtp": -8.86646,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "cover.glass": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-cover-glass-0.wav",
+          "gainDb": 0,
+          "duration": 1.4980625,
+          "lufs": -22.99999,
+          "dbtp": -7.19503,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-cover-glass-1.wav",
+          "gainDb": 0,
+          "duration": 1.6238958333333333,
+          "lufs": -22.99998,
+          "dbtp": -7.00877,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "cover.rail": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-cover-rail-0.wav",
+          "gainDb": 0,
+          "duration": 1.2264166666666667,
+          "lufs": -23.00001,
+          "dbtp": -13.03975,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-cover-rail-1.wav",
+          "gainDb": 0,
+          "duration": 1.2974166666666667,
+          "lufs": -23.0,
+          "dbtp": -13.22448,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "cover.masonry": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-cover-masonry-0.wav",
+          "gainDb": 0,
+          "duration": 1.1048333333333333,
+          "lufs": -23.0,
+          "dbtp": -9.65611,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-cover-masonry-1.wav",
+          "gainDb": 0,
+          "duration": 1.1048333333333333,
+          "lufs": -23.0,
+          "dbtp": -9.91206,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.march": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-march-0.wav",
+          "gainDb": 0,
+          "duration": 0.31675,
+          "lufs": -26.99999,
+          "dbtp": -15.05037,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.axle": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-axle-0.wav",
+          "gainDb": 0,
+          "duration": 0.5186458333333334,
+          "lufs": -27.0,
+          "dbtp": -17.3407,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.skitter": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-skitter-0.wav",
+          "gainDb": 0,
+          "duration": 0.3553125,
+          "lufs": -27.0,
+          "dbtp": -15.60765,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.valve": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-valve-0.wav",
+          "gainDb": 0,
+          "duration": 0.4368125,
+          "lufs": -27.00002,
+          "dbtp": -17.46102,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.pot-roll": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-pot-roll-0.wav",
+          "gainDb": 0,
+          "duration": 0.8,
+          "lufs": -26.99999,
+          "dbtp": -16.70694,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.wing": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-wing-0.wav",
+          "gainDb": 0,
+          "duration": 0.7573541666666667,
+          "lufs": -27.00001,
+          "dbtp": -17.13123,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.canopy": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-canopy-0.wav",
+          "gainDb": 0,
+          "duration": 0.7710625,
+          "lufs": -27.00002,
+          "dbtp": -13.83084,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.cock": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-cock-0.wav",
+          "gainDb": 0,
+          "duration": 0.3648125,
+          "lufs": -23.00002,
+          "dbtp": -10.21013,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.elevate": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-elevate-0.wav",
+          "gainDb": 0,
+          "duration": 0.7852083333333333,
+          "lufs": -23.00001,
+          "dbtp": -11.48068,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.rush": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-rush-0.wav",
+          "gainDb": 0,
+          "duration": 0.4497083333333333,
+          "lufs": -27.00001,
+          "dbtp": -17.87076,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.grip": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-grip-0.wav",
+          "gainDb": 0,
+          "duration": 0.360125,
+          "lufs": -23.00001,
+          "dbtp": -12.42575,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.prime": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-prime-0.wav",
+          "gainDb": 0,
+          "duration": 0.36064583333333333,
+          "lufs": -23.00001,
+          "dbtp": -13.62,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.mine-prep": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-mine-prep-0.wav",
+          "gainDb": 0,
+          "duration": 0.28620833333333334,
+          "lufs": -23.00001,
+          "dbtp": -10.52586,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.mine-lay": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-mine-lay-0.wav",
+          "gainDb": 0,
+          "duration": 0.40258333333333335,
+          "lufs": -22.99997,
+          "dbtp": -12.55601,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.spider-warn": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-spider-warn-0.wav",
+          "gainDb": 0,
+          "duration": 0.3016875,
+          "lufs": -23.00001,
+          "dbtp": -10.2378,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.pot-load": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-pot-load-0.wav",
+          "gainDb": 0,
+          "duration": 0.62275,
+          "lufs": -23.0,
+          "dbtp": -12.82049,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.rack": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-rack-0.wav",
+          "gainDb": 0,
+          "duration": 0.375,
+          "lufs": -23.0,
+          "dbtp": -12.24801,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.bulwark": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-bulwark-0.wav",
+          "gainDb": 0,
+          "duration": 0.8003333333333333,
+          "lufs": -23.0,
+          "dbtp": -10.75678,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.marshal": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-marshal-0.wav",
+          "gainDb": 0,
+          "duration": 0.638,
+          "lufs": -23.0,
+          "dbtp": -10.52696,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.miner": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-miner-0.wav",
+          "gainDb": 0,
+          "duration": 0.7525416666666667,
+          "lufs": -23.00001,
+          "dbtp": -12.3975,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.roller": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-roller-0.wav",
+          "gainDb": 0,
+          "duration": 0.8049166666666666,
+          "lufs": -23.0,
+          "dbtp": -13.6415,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.zeppelin": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-zeppelin-0.wav",
+          "gainDb": 0,
+          "duration": 1.112,
+          "lufs": -23.0,
+          "dbtp": -11.121,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.tender": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-tender-0.wav",
+          "gainDb": 0,
+          "duration": 1.0273333333333334,
+          "lufs": -23.0,
+          "dbtp": -12.90866,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.lancer": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-lancer-0.wav",
+          "gainDb": 0,
+          "duration": 0.924125,
+          "lufs": -22.99999,
+          "dbtp": -8.89157,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.armor-shot": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-armor-shot-0.wav",
+          "gainDb": 0,
+          "duration": 0.186,
+          "lufs": -23.0,
+          "dbtp": -8.36085,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-armor-shot-1.wav",
+          "gainDb": 0,
+          "duration": 0.17870833333333333,
+          "lufs": -23.0,
+          "dbtp": -9.69164,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.armor-round": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-armor-round-0.wav",
+          "gainDb": 0,
+          "duration": 0.31975,
+          "lufs": -22.99999,
+          "dbtp": -10.15697,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.armor-lob": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-armor-lob-0.wav",
+          "gainDb": 0,
+          "duration": 0.5062291666666666,
+          "lufs": -22.99999,
+          "dbtp": -10.68477,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.armor-claw": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-armor-claw-0.wav",
+          "gainDb": 0,
+          "duration": 0.2514375,
+          "lufs": -23.00001,
+          "dbtp": -12.28049,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.armor-heat": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-armor-heat-0.wav",
+          "gainDb": 0,
+          "duration": 0.19683333333333333,
+          "lufs": -22.99999,
+          "dbtp": -10.62579,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.armor-wave": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-armor-wave-0.wav",
+          "gainDb": 0,
+          "duration": 0.35660416666666667,
+          "lufs": -23.0,
+          "dbtp": -10.58293,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.armor-shove": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-armor-shove-0.wav",
+          "gainDb": 0,
+          "duration": 0.4230833333333333,
+          "lufs": -23.0,
+          "dbtp": -11.89111,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.armor-lance": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-armor-lance-0.wav",
+          "gainDb": 0,
+          "duration": 0.49604166666666666,
+          "lufs": -22.99999,
+          "dbtp": -11.37617,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.tin-hit": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-tin-hit-0.wav",
+          "gainDb": 0,
+          "duration": 0.11966666666666667,
+          "lufs": -27.00003,
+          "dbtp": -11.39438,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-tin-hit-1.wav",
+          "gainDb": 0,
+          "duration": 0.1323125,
+          "lufs": -27.0,
+          "dbtp": -11.76403,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.frame-hit": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-frame-hit-0.wav",
+          "gainDb": 0,
+          "duration": 0.28270833333333334,
+          "lufs": -26.99999,
+          "dbtp": -13.34393,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.tank-hit": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-tank-hit-0.wav",
+          "gainDb": 0,
+          "duration": 0.30927083333333333,
+          "lufs": -27.0,
+          "dbtp": -13.55094,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.pot-hit": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-pot-hit-0.wav",
+          "gainDb": 0,
+          "duration": 0.55,
+          "lufs": -23.0,
+          "dbtp": -8.599,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.pot-deflect": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-pot-deflect-0.wav",
+          "gainDb": 0,
+          "duration": 0.24127083333333332,
+          "lufs": -23.00001,
+          "dbtp": -9.88481,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.pot-touch": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-pot-touch-0.wav",
+          "gainDb": 0,
+          "duration": 0.39816666666666667,
+          "lufs": -26.99999,
+          "dbtp": -14.68321,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.tin-break": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-tin-break-0.wav",
+          "gainDb": 0,
+          "duration": 0.3225625,
+          "lufs": -27.0,
+          "dbtp": -16.06913,
+          "auditionOnly": true
+        },
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-tin-break-1.wav",
+          "gainDb": 0,
+          "duration": 0.35722916666666665,
+          "lufs": -27.0,
+          "dbtp": -15.65169,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.frame-break": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-frame-break-0.wav",
+          "gainDb": 0,
+          "duration": 0.5961458333333334,
+          "lufs": -23.00002,
+          "dbtp": -14.55983,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.crush": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-crush-0.wav",
+          "gainDb": 0,
+          "duration": 0.32845833333333335,
+          "lufs": -27.00001,
+          "dbtp": -17.05162,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.burst": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-burst-0.wav",
+          "gainDb": 0,
+          "duration": 0.5534375,
+          "lufs": -23.0,
+          "dbtp": -12.5516,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.spider-blast": {
+      "bus": "focus",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-spider-blast-0.wav",
+          "gainDb": 0,
+          "duration": 0.9469583333333333,
+          "lufs": -18.0,
+          "dbtp": -5.46951,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.pot-break": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-pot-break-0.wav",
+          "gainDb": 0,
+          "duration": 0.8276666666666667,
+          "lufs": -22.99999,
+          "dbtp": -11.52174,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.pot-rim": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-pot-rim-0.wav",
+          "gainDb": 0,
+          "duration": 0.563125,
+          "lufs": -22.99999,
+          "dbtp": -12.164,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.pot-breach": {
+      "bus": "focus",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-pot-breach-0.wav",
+          "gainDb": 0,
+          "duration": 1.4273333333333333,
+          "lufs": -18.0,
+          "dbtp": -6.94713,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.tank-break": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-tank-break-0.wav",
+          "gainDb": 0,
+          "duration": 0.8802291666666666,
+          "lufs": -23.00002,
+          "dbtp": -11.70644,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.wing-break": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-wing-break-0.wav",
+          "gainDb": 0,
+          "duration": 0.644,
+          "lufs": -27.00002,
+          "dbtp": -13.7677,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.mob-land": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-mob-land-0.wav",
+          "gainDb": 0,
+          "duration": 0.3695833333333333,
+          "lufs": -26.99998,
+          "dbtp": -15.14838,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.spider-debris": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-spider-debris-0.wav",
+          "gainDb": 0,
+          "duration": 0.39758333333333334,
+          "lufs": -26.99999,
+          "dbtp": -15.88443,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.pot-land": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-pot-land-0.wav",
+          "gainDb": 0,
+          "duration": 0.8222916666666666,
+          "lufs": -27.0,
+          "dbtp": -15.07693,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.mob-water": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-mob-water-0.wav",
+          "gainDb": 0,
+          "duration": 0.7382708333333333,
+          "lufs": -27.0,
+          "dbtp": -12.32645,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.pod-land": {
+      "bus": "crowd",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-pod-land-0.wav",
+          "gainDb": 0,
+          "duration": 0.4291041666666667,
+          "lufs": -27.00001,
+          "dbtp": -16.37397,
+          "auditionOnly": true
+        }
+      ]
+    },
+    "mob.wing-crash": {
+      "bus": "feedback",
+      "variants": [
+        {
+          "file": "tools/audio-orchestra/sfx/review-mob-wing-crash-0.wav",
+          "gainDb": 0,
+          "duration": 0.8136458333333333,
+          "lufs": -23.0,
+          "dbtp": -10.25959,
+          "auditionOnly": true
+        }
+      ]
     }
   },
   "impulses": {
@@ -7324,6 +8386,260 @@
       {
         "file": "audio/ui-error-0.wav",
         "gainDb": -3.8004
+      }
+    ],
+    "ordnance.heavy": [
+      {
+        "file": "tools/audio-orchestra/sfx/trial-blast-0.wav",
+        "gainDb": 0.0
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/trial-blast-1.wav",
+        "gainDb": 0.0
+      }
+    ],
+    "ordnance.medium": [
+      {
+        "file": "tools/audio-orchestra/sfx/trial-field-fire-medium-0.wav",
+        "gainDb": 0.0
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/trial-field-fire-medium-1.wav",
+        "gainDb": 0.0
+      }
+    ],
+    "ordnance.mortar": [
+      {
+        "file": "tools/audio-orchestra/sfx/war-weapon-mortar-0.wav",
+        "gainDb": 0.0
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/war-weapon-mortar-1.wav",
+        "gainDb": 0.0
+      }
+    ],
+    "blast.near": [
+      {
+        "file": "tools/audio-orchestra/sfx/blast-stop-0.wav",
+        "gainDb": 0.0
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/blast-stop-1.wav",
+        "gainDb": 0.0
+      }
+    ],
+    "blast.middle": [
+      {
+        "file": "tools/audio-orchestra/sfx/blast-stop-0.wav",
+        "gainDb": 0.0
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/blast-stop-1.wav",
+        "gainDb": 0.0
+      }
+    ],
+    "blast.far": [
+      {
+        "file": "tools/audio-orchestra/sfx/blast-stop-0.wav",
+        "gainDb": 0.0
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/blast-stop-1.wav",
+        "gainDb": 0.0
+      }
+    ],
+    "ice.crack": [
+      {
+        "file": "tools/audio-orchestra/sfx/terrain-ice-fracture-0.wav",
+        "gainDb": 4.00001
+      }
+    ],
+    "ice.collapse": [
+      {
+        "file": "tools/audio-orchestra/sfx/terrain-ice-fracture-0.wav",
+        "gainDb": 4.00001
+      }
+    ],
+    "splash.sink": [
+      {
+        "file": "tools/audio-orchestra/sfx/terrain-water-fracture-0.wav",
+        "gainDb": 3.99997
+      }
+    ],
+    "cover.crate": [
+      {
+        "file": "tools/audio-orchestra/sfx/crush-wood-0.wav",
+        "gainDb": 4.00001
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/crush-wood-1.wav",
+        "gainDb": 4.0
+      }
+    ],
+    "cover.glass": [
+      {
+        "file": "tools/audio-orchestra/sfx/terrain-glass-fracture-0.wav",
+        "gainDb": 4.00001
+      }
+    ],
+    "cover.rail": [
+      {
+        "file": "tools/audio-orchestra/sfx/terrain-metal-fracture-0.wav",
+        "gainDb": 3.99999
+      }
+    ],
+    "cover.masonry": [
+      {
+        "file": "tools/audio-orchestra/sfx/terrain-stone-fracture-0.wav",
+        "gainDb": 4.00001
+      }
+    ],
+    "mob.tin-hit": [
+      {
+        "file": "audio/trial-field-hit-light-0.wav",
+        "gainDb": -15.10993
+      },
+      {
+        "file": "audio/trial-field-hit-light-1.wav",
+        "gainDb": -13.78196
+      }
+    ],
+    "mob.pot-hit": [
+      {
+        "file": "audio/trial-steel-bullet-0.wav",
+        "gainDb": -9.61744
+      },
+      {
+        "file": "audio/trial-steel-bullet-1.wav",
+        "gainDb": -8.54816
+      },
+      {
+        "file": "audio/trial-steel-bullet-2.wav",
+        "gainDb": -8.67736
+      },
+      {
+        "file": "audio/trial-steel-bullet-3.wav",
+        "gainDb": -9.86989
+      },
+      {
+        "file": "audio/trial-steel-bullet-4.wav",
+        "gainDb": -8.21928
+      },
+      {
+        "file": "audio/trial-steel-bullet-5.wav",
+        "gainDb": -9.18482
+      }
+    ],
+    "mob.pot-deflect": [
+      {
+        "file": "audio/hit-ricochet-0.wav",
+        "gainDb": -5.96146
+      },
+      {
+        "file": "audio/hit-ricochet-1.wav",
+        "gainDb": -6.18677
+      },
+      {
+        "file": "audio/hit-ricochet-2.wav",
+        "gainDb": -6.49509
+      }
+    ],
+    "mob.pot-touch": [
+      {
+        "file": "tools/audio-orchestra/sfx/pot-contact-0.wav",
+        "gainDb": -1e-05
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/pot-contact-1.wav",
+        "gainDb": -1e-05
+      }
+    ],
+    "mob.tin-break": [
+      {
+        "file": "tools/audio-orchestra/sfx/crush-machine-0.wav",
+        "gainDb": 0.0
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/crush-machine-1.wav",
+        "gainDb": -1e-05
+      }
+    ],
+    "mob.spider-blast": [
+      {
+        "file": "tools/audio-orchestra/sfx/spider-blast-0.wav",
+        "gainDb": 0.50885
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/spider-blast-1.wav",
+        "gainDb": 0.0
+      }
+    ],
+    "mob.pot-rim": [
+      {
+        "file": "tools/audio-orchestra/sfx/pot-rim-0.wav",
+        "gainDb": -2e-05
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/pot-rim-1.wav",
+        "gainDb": 0.0
+      }
+    ],
+    "mob.mob-land": [
+      {
+        "file": "tools/audio-orchestra/sfx/mob-land-0.wav",
+        "gainDb": 2e-05
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/mob-land-1.wav",
+        "gainDb": 2e-05
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/mob-land-2.wav",
+        "gainDb": 2e-05
+      }
+    ],
+    "mob.spider-debris": [
+      {
+        "file": "tools/audio-orchestra/sfx/spider-debris-0.wav",
+        "gainDb": 2e-05
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/spider-debris-1.wav",
+        "gainDb": 0.0
+      }
+    ],
+    "mob.pot-land": [
+      {
+        "file": "tools/audio-orchestra/sfx/pot-land-0.wav",
+        "gainDb": -2e-05
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/pot-land-1.wav",
+        "gainDb": 3e-05
+      }
+    ],
+    "mob.mob-water": [
+      {
+        "file": "tools/audio-orchestra/sfx/mob-water-0.wav",
+        "gainDb": 0.0
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/mob-water-1.wav",
+        "gainDb": 1e-05
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/mob-water-2.wav",
+        "gainDb": 2e-05
+      }
+    ],
+    "mob.pod-land": [
+      {
+        "file": "tools/audio-orchestra/sfx/pod-land-0.wav",
+        "gainDb": -2e-05
+      },
+      {
+        "file": "tools/audio-orchestra/sfx/pod-land-1.wav",
+        "gainDb": 2e-05
       }
     ]
   }

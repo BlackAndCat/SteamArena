@@ -199,7 +199,8 @@ def links(cdp, out):
       const report = [['music', null, true]];
       const cases = [...scenes.map(s=>[s.id,s]), ...songs.map(t=>['music/'+encodeURIComponent(t.id),t]),
         // 每个监听组抽一条原生深链，单音全量键名和逐件渲染分别由 interface、singles 核对。
-        ...['blast.stop','quad.break','quad.step','ui.click','war.amb.garage'].map(k=>['sfx/'+k,desk.library.singles.get(k)[0]]),
+        ...['blast.stop','quad.break','quad.step','ui.click','war.amb.garage','ordnance.heavy','splash.entry',
+            'cover.rail','mob.pot-breach'].map(k=>['sfx/'+k,desk.library.singles.get(k)[0]]),
         ['sfx/ui.click/1',desk.library.singles.get('ui.click')[1]],
         ['sfx/unknown',scenes[0]],['sfx/ui.click/-1',scenes[0]],['sfx/ui.click/length',scenes[0]],
         ['%FF',scenes[0]],['music/missing',scenes[0]],['Brass%20%26%20Ragtime',desk.library.songs.get('Brass & Ragtime')]];
@@ -261,8 +262,11 @@ def listen(cdp, out):
             check(silent == dict(peak=0, tail=0), silent)
             check(not any(v['tail'] for v in lanes.values()), lanes)
             check(not issues(final, 'mix'), final)
-            if i < 3:
-                check(all(lanes['L'+n]['peak'] for n in '1234'), lanes)
+            if evaluate(cdp, target+'.terrain !== undefined'):
+                # 木箱卡全程只驾驶碰撞，没有开炮。两侧均不应凭空产生焦点轨。
+                if key == 'crates':
+                    check(not lanes['L1']['peak'], lanes)
+                check(all(lanes['L'+n]['peak'] for n in ('234' if key == 'crates' else '1234')), lanes)
             elif side:
                 check(all(lanes[n]['peak'] for n in ['UI', '短曲', 'L4']), lanes)
         check(abs(results[key][0]['final']['lufs'] - results[key][1]['final']['lufs']) <= .5, key)
@@ -372,7 +376,7 @@ def controls(cdp, out):
     data['stop'] = status()
     check(not data['stop']['playing'] and not data['stop']['frames'] and not data['stop']['peak'], data)
     # 刻意取消慢请求，并立即换场。旧请求的回调不得接回输出。
-    evaluate(cdp, 'Promise.all([desk.play(scenes[1]),desk.play(scenes[2]),desk.play(scenes[5])])')
+    evaluate(cdp, """Promise.all(['hall','tunnel','cue.defeat'].map(k=>desk.play(scenes.find(s=>s.id===k))))""")
     time.sleep(.84)
     data['rapid'] = status()
     check(data['rapid']['selected'] == 'cue.defeat' and data['rapid']['frames'] == 1 and data['rapid']['peak'] > 0, data)
@@ -419,16 +423,91 @@ def controls(cdp, out):
     print({k: v['peak'] for k, v in data.items() if isinstance(v, dict)})
 
 
+def alignment(cdp, out):
+    """去掉整卡补偿，核对真实起点和解码样本逐点一致，单列浏览器浮点总线的残差。"""
+    results = {}
+    # 只观察本轮创建的节点。配乐先排两侧，动作随后分别调度。两组按原顺序逐源比对。
+    evaluate(cdp, """(() => {
+      const create=OfflineAudioContext.prototype.createBufferSource;
+      OfflineAudioContext.prototype.createBufferSource=function() {
+        const src=create.call(this), start=src.start.bind(src);
+        src.start=(...args)=>{
+          if (window.stems) {
+            const group=args.length===3 ? stems.score : stems.effects;
+            group.push({buffer:src.buffer, at:[...args,src.playbackRate.value,src.loop]});
+          }
+          return start(...args);
+        };
+        return src;
+      };
+    })()""")
+    for key in evaluate(cdp, 'scenes.filter(s=>s.edits).map(s=>s.id)'):
+        evaluate(cdp, f'window.pairCard=scenes.find(s=>s.id==={json.dumps(key)}); true')
+        sample = render(cdp, 'pairCard', side=0, raw=True, quick=True)
+        check(sample['peak'] > 0 and not sample['tail'], sample)
+        evaluate(cdp, """window.reference=[pcm.getChannelData(0).slice(), pcm.getChannelData(1).slice()]; true""")
+        diff = """(() => {
+          let first=pcm.length, last=-1, peak=0;
+          for(let c=0;c<2;c++) {
+            const x=pcm.getChannelData(c);
+            for(let n=0;n<x.length;n++) if(x[n]!==reference[c][n]) {
+              if(Math.abs(x[n]-reference[c][n])>1e-6) first=Math.min(first,n);
+              last=Math.max(last,n);
+              peak=Math.max(peak, Math.abs(x[n]-reference[c][n]));
+            }
+          }
+          return {first,last,peak};
+        })()"""
+        evaluate(cdp, 'window.stems={score:[],effects:[]}; true')
+        render(cdp, '({...pairCard, fresh:pairCard.old})', side=1, raw=True, quick=True)
+        sources = evaluate(cdp, """(() => {
+          let samples=0, count=0;
+          for (const group of [stems.score,stems.effects]) {
+            if (!group.length || group.length%2) throw Error('声源数不一致');
+            for(let i=0;i<group.length/2;i++) {
+              const a=group[i], b=group[i+group.length/2], x=a.buffer, y=b.buffer;
+              if (JSON.stringify(a.at)!==JSON.stringify(b.at) || x.duration>=30 || y.duration>=30 ||
+                  x.sampleRate!==y.sampleRate || x.numberOfChannels!==y.numberOfChannels || x.length!==y.length)
+                throw Error('起音时钟或片头不一致');
+              for(let c=0;c<x.numberOfChannels;c++) {
+                const left=x.getChannelData(c), right=y.getChannelData(c);
+                for(let n=0;n<x.length;n++) if(left[n]!==right[n]) throw Error('干声不一致');
+                samples+=x.length;
+              }
+              count++;
+            }
+          }
+          window.stems=null;
+          return {samples,count};
+        })()""")
+        same = evaluate(cdp, diff)
+        # 相同一侧连续渲染也会出现非零尾差。总线残差限于 -120 dBFS 以下，干声与起点必须完全相等。
+        check(same['peak'] < 1e-6 and sources['samples'] > 0, [key, same])
+        render(cdp, 'pairCard', side=1, raw=True, quick=True)
+        changed = evaluate(cdp, diff)
+        frame = evaluate(cdp, 'Math.min(...pairCard.edits.filter(e=>e[2]).map(e=>e[2].f))')
+        check(frame*800 <= changed['first'] < frame*800 + 4800 and changed['peak'] > .0001, [key, frame, changed])
+        results[key] = dict(same=same, sources=sources, changed=changed, frame=frame)
+        save(out/'alignment.json', results)
+        print(key, frame, changed, flush=True)
+    check(len(results) == 12, '实战差异检查漏卡')
+
+
 def coverage(cdp, out):
     """跟踪 W1 实际授予的声部，不把回放请求数当作进入图的动作数。仅装在本次静音测试页。"""
     evaluate(cdp, """(() => {
       const mix=SA.AudioMix, create=mix.create;
       mix.create=(...args)=>{
         const graph=create(...args), reserve=graph.reserve;
-        let active=0;
+        let active=0, grants;
         graph.reserve=(bus, id, ...params)=>{
           const release=reserve(bus, id, ...params);
           if (release) {
+            // 外层限峰器没有声部。按首次成功预约顺序区分实际调度的 A、B 两个七轨图。
+            if (!grants) {
+              grants={keys:{},peak:0,nodes:0,songs:[],bus:{}};
+              graphs.push(grants);
+            }
             const cost=params[3]??1;
             active+=cost;
             grants.nodes=Math.max(grants.nodes,active);
@@ -454,16 +533,31 @@ def coverage(cdp, out):
     results = {}
     limits = evaluate(cdp, 'SA.AudioMix.limits')
     for i, key in enumerate(evaluate(cdp, 'scenes.map(s=>s.id)')):
-        evaluate(cdp, 'window.grants={keys:{},peak:0,nodes:0,songs:[],bus:{}}')
+        evaluate(cdp, 'window.graphs=[]')
         sample = render(cdp, f'scenes[{i}]', side=1, quick=True)
-        record = results[key] = evaluate(cdp, 'grants')
+        entries = evaluate(cdp, 'graphs')
+        changes = evaluate(cdp, f'scenes[{i}].edits || []')
+        check(len(entries) == (2 if changes else 1), [key, entries])
+        record = results[key] = entries[-1]
         record['output'] = sample
         check(sample['peak'] > 0 and not sample['tail'], sample)
-        check(all(value <= limits[k][0] for k, value in record['bus'].items()), record)
-        check(record['nodes'] <= evaluate(cdp, 'SA.AudioMix.budget') <= 18 and
-              [row[0] for row in record['songs']] == evaluate(cdp, f'scenes[{i}].songs.map(t=>t.id)'), record)
-        expected = ['quad.load', 'war.drive.track', 'war.weapon.heavy', 'blast.', 'terrain.amb.',
-                    'shell.mob', 'mob.land'] if i < 3 else ['war.ui.', 'cue.call']
+        for graph in entries:
+            check(all(value <= limits[k][0] for k, value in graph['bus'].items()), graph)
+            check(graph['nodes'] <= evaluate(cdp, 'SA.AudioMix.budget') <= 18 and
+                  [row[0] for row in graph['songs']] == evaluate(cdp, f'scenes[{i}].songs.map(t=>t.id)'), graph)
+        if changes:
+            record['current'] = entries[0]
+            # 每一项候选必须实际取得声部。原版不得偷取候选，灌口只许有一处爆心。
+            expected = [e[2]['key'] for e in changes if len(e) == 3]
+            check(entries[0]['songs'] == record['songs'] and not set(expected).intersection(entries[0]['keys']), key)
+            for name in set(expected):
+                check(record['keys'].get(name) == expected.count(name), [key, name, expected.count(name), record])
+            if key == 'cauldron':
+                check(not set(record['keys']).intersection(['shell.mob', 'pot.rim', 'boom', 'blast.stop']), record)
+        elif key in ('open', 'hall', 'tunnel'):
+            expected = ['quad.load', 'war.drive.track', 'war.weapon.heavy', 'blast.', 'terrain.amb.', 'shell.mob', 'mob.land']
+        else:
+            expected = ['war.ui.', 'cue.call']
         if key == 'garage':
             expected += ['war.amb.garage', 'war.amb.yard', 'war.ui.install', 'war.ui.remove', 'war.ui.lever']
         if key.startswith('cue.'):
@@ -567,36 +661,50 @@ def interface(cdp, out):
         hit('#stop')
         check(read_ui("!desk.state().playing && document.querySelector('#stop').disabled"), '未停止')
         # 桌面逐个点击所有整卡及单曲入口。手机逐张场景、同名单曲和带空格、& 的原曲。
-        keys = metrics['keys'][1:] if not touch else metrics['keys'][1:6]+['music/cue.victory','music/Brass & Ragtime']
+        keys = metrics['keys'][1:] if not touch else read_ui('scenes.slice(1).map(s=>s.id)')+['music/cue.victory','music/Brass & Ragtime']
         metrics['tested'] = [initial]
         for key in keys:
             hit('[data-key="'+key+'"]')
             sample = playing(key)
             check(sample['wall']==key.startswith('music/'), sample)
+            if key == 'cauldron':
+                for selector in ['#old', '#fresh']:
+                    hit(selector)
+                    check(playing(key)['start']==sample['start'], '七轨切换重起')
+                screenshot('-cauldron')
             metrics['tested'].append(sample)
         check(read_ui("document.querySelectorAll('#lanes :disabled').length===12 && old.disabled && fresh.disabled"),
               '单曲未隔离')
         screenshot('-music')
         hit('#stop')
         # 单音沿用同一个时钟和停止键。重复点击切换变体，重播时保持；无对应原声时不伪造 A。
-        for clip in ['trial.queen.blast', 'blast.stop']:
+        for clip in ['trial.queen.blast', 'blast.stop', 'ordnance.heavy', 'splash.entry']:
             selector = '[data-key="sfx/' + clip + '"]'
             hit(selector)
             playing('sfx/' + clip)
             state = read_ui('desk.state()')
-            check(state['single'] and state['compare'] == (clip == 'trial.queen.blast'), state)
+            check(state['single'] and state['compare'] == (clip in ('trial.queen.blast', 'ordnance.heavy')), state)
             if state['compare']:
                 hit('#old')
                 hit('#fresh')
-                screenshot('-sfx')
+                screenshot('-heavy' if clip == 'ordnance.heavy' else '-sfx')
             else:
                 check(read_ui('old.disabled && fresh.disabled'), state)
             hit('#stop')
+        # 控制器会同步更新选中态，实际下载、解码与起音是异步的。逐次等到起音再切换，
+        # 防止只验到选中态就主动取消请求。下载中的抢占与撤销另由 controls 覆盖。
         hit('[data-key="sfx/ui.click"]')
+        first = playing('sfx/ui.click')
+        check(read_ui("desk.state().index===0 && location.hash==='#sfx/ui.click/0'"), '单音首件')
         hit('[data-key="sfx/ui.click"]')
+        second = playing('sfx/ui.click')
+        check(second['start'] > first['start'], '单音变体未起音')
         check(read_ui("desk.state().index===1 && location.hash==='#sfx/ui.click/1'"), '单音变体切换')
         hit('#replay')
+        replayed = playing('sfx/ui.click')
+        check(replayed['start'] > second['start'] and replayed['hash'] == second['hash'], '单音重播起点或锚点')
         check(read_ui('desk.state().index===1'), '单音变体重播')
+        metrics['clicks'] = [first, second, replayed]
         hit('#stop')
         save(out/'interface.json', report)
         print(width, len(metrics['tested']), metrics['minWidth'], metrics['minHeight'], flush=True)
@@ -605,7 +713,7 @@ def interface(cdp, out):
 def smoke(cdp, out):
     print(evaluate(cdp, '[scenes.length,songs.length]'))
     print(render(cdp, 'songs[0]'))
-    print(render(cdp, 'scenes[3]', 1, True))
+    print(render(cdp, 'scenes.find(s=>s.id==="garage")', 1, True))
     print(render(cdp, 'scenes[0]', 0, True))
     # 在本次离线浏览器中模拟局域网无工作线程及模块拒载。仍用同一张实战卡和七轨图验输出。
     for mode in ('missing', 'denied'):
@@ -625,6 +733,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--overlay', type=Path)
-    parser.add_argument('mode', choices=['smoke', 'calibrate', 'listen', 'wall', 'controls', 'transitions', 'route', 'links', 'interface', 'coverage', 'singles'])
+    parser.add_argument('mode', choices=['smoke', 'calibrate', 'listen', 'wall', 'controls', 'transitions', 'route', 'links', 'interface', 'coverage', 'singles', 'alignment'])
     args = parser.parse_args()
     laboratory(args.overlay, args.out, globals()[args.mode])
