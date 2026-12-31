@@ -5,11 +5,9 @@ const assert = require('node:assert/strict');
 const { laboratory } = require('./duel');
 const lab = laboratory(), { SA, api } = lab, { Battle, S, V } = SA;
 assert(S.skipTutorial()); // 按正式海选进度开启煤水消耗，避免用教学期的免费满仓模拟。
-const spec = SA.RULES.league.honorExtras.find(x => x.id === 'rig:bull');
-const rig = SA.RULES.friendly.rigs.find(x => x.id === 'bull');
-const ticket = { mode: 'campaign', contract: S.d.battles, honorExtra: true, stageKey: 'honor:' + spec.id,
-  enemyVehicle: V.showpiece({ ...rig, mt: spec.mt }), aim: spec.aim, style: rig.style,
-  terrain: 'flat', bounds: SA.CAMPAIGN[1].bounds };
+// 只从已开放的荣誉赛签入铁铲公牛。通关后未战的荣誉对手均可首战，仍走正式票据校验。
+require('../qualifier-fixture').advance(SA, SA.RULES.league.camp.length);
+const ticket = lab.enter(S.arenaEntries('elite').find(e => e.honorId === 'rig:bull'));
 const parts = [[6, 8, 'tank_tall', 1], [6, 9, 'plate', 4], [6, 10, 'cannon', 4], [7, 9, 'plate', 4],
   [8, 4, 'boiler', 1], [8, 6, 'boiler', 1], [8, 8, 'tank_tall', 2], [8, 9, 'plate', 4],
   [8, 10, 'cannon', 4], [9, 9, 'helmet', 4], ...[4, 6, 8, 10].map(c => [10, c, 'track', 3])];

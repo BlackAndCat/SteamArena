@@ -3544,6 +3544,10 @@ body[data-screen="arena"] .mobile-arena .ar-chalk {
 .yb-in.mobile-arena.commercial-board .ch-list {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; overflow: visible;
 }
+/* 败后才会出现第五张签。把滚动留给名单，重绘后沿用赛程的选中行定位，海报仍可见。 */
+.yb-in.mobile-arena.commercial-board .ch-list:has(.offer-row:nth-child(5)) {
+  max-height: clamp(140px, 25dvh, 210px); grid-auto-rows: max-content; overflow-y: auto; overscroll-behavior-y: contain;
+}
 @media (orientation: portrait) {
   .yb-in.mobile-arena.commercial-board .ch-list:has(.offer-row:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .yb-in.mobile-arena.commercial-board .ch-list:has(.offer-row:nth-child(4)) .offer-row {
@@ -3607,6 +3611,7 @@ body[data-screen="arena"] .mobile-arena .ar-mid {
     grid-area: 1 / 2; min-height: 0; align-self: stretch; overflow-y: auto; overflow-x: hidden;
   }
   .yb-in.mobile-arena.commercial-board .ch-list { grid-template-columns: 1fr; flex: 1 0 auto; align-content: stretch; }
+  .yb-in.mobile-arena.commercial-board .ch-list:has(.offer-row:nth-child(5)) { flex-shrink: 1; max-height: none; }
   .yb-in.mobile-arena.commercial-board .offer-row {
     display: grid; grid-template-columns: minmax(0,1fr) 25% auto; padding: 4px; min-height: 58px;
   }

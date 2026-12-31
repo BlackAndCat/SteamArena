@@ -60,6 +60,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 |---|---|
 | 正式规则 | [modules.js](../js/modules.js) 读取型号、材料和变体。[vehicle.js](../js/vehicle.js) 负责占格、层、车体、射界、乘员、热预测、承重与支撑。`SA.isActivePart` 排除退役件，退役原稿只在配置层留存 |
 | 赛程与实物 | [camp.js](../js/camp.js) 按作者关号、联赛配置和手工车合成签位、奖励与解锁。[state.js](../js/state.js) 管理玩家资产、车间操作、票据、蓝图和结算。可买、已有、已装、已领取分开核对 |
+| 败局与重签 | 商业压力赛的 `pressureDraw` 固定星级，实败才记 `lost`。只在已开放场地中改选，签入才锁定，胜利才换签。主线四次穿插依然要求同图首胜。普通和扩展荣誉赛只认本次签出的目标与对手，重赛按当前档补发未领目标 |
 | 页面 | `arena.js`、`editor.js`、`blueprints.js`、`camp-ui.js` 调用规则接口。`story.js`、`tutorial.js` 保留已有内容与触发。界面不自行发奖、改票、赋予专精或推导弹着 |
 | 战局 | 每次 `deploy` 从 `SA.V.battleCopy` 生成战斗副本。正式出战方才可按条件继承专精。`startState` 与 `beginSimulation` 共享场景、布阵和固定步，主档只接受正式且验签成功的结算 |
 | 表现 | `battle-view.js` 接受镜头、姿态和事件，负责输入与绘制。`sprites.js`、`legs.js` 采样像素帧。[声音层](#orchestra)管理主线与统一试听台共用的七轨混音。地形的碰撞与破坏记录由规则更新，美术按实际状态取样 |
@@ -237,6 +238,7 @@ MOD 目录 → 数据检查 → 资源解码 → 独立会话 → 同一战斗�
 | 所有提交 | 改动 JS 逐一 `node --check`，`runtime-contract-check.js`、`i18n-check.js`，检查实际加载、原文、触发、链接及关卡车原字节 |
 | 桌面输入 | `weapon-switch-view-check.js`、`result-input-check.js` 和 `python -B tools/desktop-experience-check.py --full`。核对来函命中、原生编辑、两向 Tab、Esc 归焦、修饰键与同向松键、切窗清键和暂停恢复 |
 | 新档和状态 | `opening-state-check.js`、`opening-duel-check.js`、`first-stage-fix-check.js`、`league-rewards-check.js`、`save-isolation-check.js`、`share-audit-check.js`、`platform-check.js`、`release-check.js`，浏览器实际开火、重载和六场衔接 |
+| 换场和验签 | `gauntlet-ticket-check.js`、`league-loss-check.js` 核对平退、连败、停赛、重载、重签和补领奖励。`python -B tools/league-loss-browser-check.py` 走驾驶舱失能、战报返场、鼠标选图和触屏实滑、同星再战与刷新续档 |
 | 战斗规则与赛程 | `boss-challenge-check.js`、`challenge-playthrough-check.js`、`tools/sim.html` 的 34 关 136 局、`gauntlet-sim-check.js` 的 1008 局、`gauntlet-horde-check.js` 的 63 局。核对所有战报字段、超时、未决、非数值及同种子音画开关 |
 | 车辆和画面 | `chassis-motion-check.js`、`drive-motion-check.js`、`terrain-support-check.js`、`mobs-and-firecontrol-check.js`、`battle-visual-effects-check.js`、`battle-depth-check.js`、`turn-battle-check.js`、`turn-controls-check.py`，实车入场、反向、刹停、坡面和双节锁足，图集、试驾、`turn-lab-check.py` |
 | 突围场景与车队 | `gauntlet-terrain-check.js` 双向过坡、水位、炮源和静场。`convoy-check.js` 检查止挡、截击、换位和冰桥。`convoy-browser-check.py` 核对鼠标下令、试驾存储隔离、屏边警戒和竖屏取景 |

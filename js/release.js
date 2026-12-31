@@ -12,4 +12,4 @@ const localPreview = typeof location !== 'undefined' && location.protocol === 'f
   || loopbackV4 || privateV4 || localHost.endsWith('.local');
 SA.LOCAL_PREVIEW = localPreview && !window.SA_STEAM;
 SA.RELEASE = !SA.LOCAL_PREVIEW;
-SA.RELEASE_VERSION = '20270101-1';
+SA.RELEASE_VERSION = '20270101-2';

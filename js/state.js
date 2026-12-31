@@ -2448,12 +2448,14 @@ SA.S = (() => {
   // 海选、商业赛和荣誉赛共用目标列表。主动撤退不兑现，原签重试只补发未达成的项目。
   function commercialBonus(ticket, res) {
     if (ticket.claimed || res.retreated) return {};
+    // 荣誉赛可以复用上一轮列表或在重赛中补领。发钱和发零件前都以当前档的领取记录为准。
+    const claimed = res.opts?.honor ? d.honorClaimed?.[ticket.key] : null;
     const win = res.win && !res.draw, ram = res.ram || {};
     const allBroken = (res.dealtParts || []).filter(part => part.destroyed);
     const broken = allBroken.filter(part => SA.isGun(part.id));
     const noLoss = win && !(res.losses && res.losses.length);
     const earned = ticket.goals.filter(g => {
-      if (g.claimed) return false;
+      if (g.claimed || claimed?.includes(g.goal)) return false;
       const v = g.goalValue || 1;
       switch (g.goal) {
         case 'gun': return broken.length >= v;
@@ -2795,17 +2797,17 @@ SA.S = (() => {
     const pressure = board === 'commercial', onRoad = board === 'camp';
     let fields = rule.fields.filter(r => onRoad ? r.mainAfter && crown >= r.mainAfter : crown >= r.after || stageBeaten(r.after));
     if (!fields.length) return [];
-    let stars = 0, closed = false;
+    let stars = 0, closed = false, draw;
     if (pressure) {
-      // 在牌桌第一次展示时就锁图和车数。换装、切页、失败、撤退、刷新都沿用同一签，胜利才换下一签。
+      // 首次亮签固定图和星级。实际败局可在已开放场地间改选，浏览赛程不换签、不重掷星级。
       closed = commercialClosed();
       const max = crown >= 22 ? 3 : crown >= 16 ? 2 : 1;
-      let draw = D.pressureDraw;
+      draw = D.pressureDraw;
       if (!draw || !fields.some(f => f.field === draw.field) || !Number.isInteger(draw.stars) || draw.stars < 1 || draw.stars > max) {
         draw = D.pressureDraw = { field: fields[Math.floor(Math.random() * fields.length)].field, stars: 1 + Math.floor(Math.random() * max) };
         save();
       }
-      fields = fields.filter(r => r.field === draw.field);
+      if (closed || draw.lost !== true) fields = fields.filter(r => r.field === draw.field);
       stars = draw.stars;
     }
     return fields.map(row => {
@@ -2821,7 +2823,8 @@ SA.S = (() => {
         start(wingman = null) {
           if (D !== d || contract !== d.battles || SA.current === 'battle' || previewOnly ||
               !SA.V.stats(D.vehicle).canDeploy || wingman && !Blueprints.wingman(wingman)) return false;
-          if (pressure ? D.pressureDraw?.field !== field || D.pressureDraw.stars !== stars || commercialClosed()
+          if (pressure ? D.pressureDraw !== draw || draw.stars !== stars || closed || commercialClosed() ||
+              (draw.field !== field && draw.lost !== true)
             : replay !== !!D.camp.gauntletWon?.[field]) return false;
           // 只在签出时复制并逐层冻结纯数据。预览、车间和战斗都持有各自副本，不能倒改原签。
           const ticket = JSON.parse(JSON.stringify({ plan, wingman }), (_, value) =>
@@ -2829,8 +2832,18 @@ SA.S = (() => {
           const opts = Object.freeze({ mode: 'campaign', board, stageKey: key, replay, contract, terrain: field,
             gauntlet: ticket.plan, wingman: ticket.wingman, enemyVehicle: ticket.plan.vehicles.at(-1).vehicle,
             enemyName: boss.name, prize, pressure });
+          // 换场和原场重试都在正式签出时消耗这次选择。刷新只恢复签出的场地，拒签则退回原签。
+          const choosing = pressure && draw.lost === true;
+          if (choosing) {
+            D.pressureDraw = { field, stars };
+            if (!save()) { D.pressureDraw = draw; return false; }
+          }
           activeGauntlet = { opts, owner: D, feeCap };
-          if (SA.Battle.start(opts) === false) { activeGauntlet = null; return false; }
+          if (SA.Battle.start(opts) === false) {
+            activeGauntlet = null;
+            if (choosing) { D.pressureDraw = draw; save(); }
+            return false;
+          }
           return true;
         } };
     });
@@ -2858,7 +2871,10 @@ SA.S = (() => {
       record.results = [...(record.results || []), !!won].slice(-10);
       if (won) {
         record.wins++; record.streak++; delete d.pressureDraw;
-      } else record.streak = 0;
+      } else {
+        record.streak = 0;
+        if (res.win === false && !res.draw && !res.retreated) d.pressureDraw.lost = true;
+      }
       commercialClosed();
     } else {
       // 荣誉赛只消耗主车实际煤水，不带回本场损伤，也不替赛前已有旧伤免单。
@@ -2874,6 +2890,31 @@ SA.S = (() => {
     save();
     // 压力赛按星级给定额奖金，没有临时彩头。账单合计与实际入账使用同一份数值。
     return { ...out, basePrize: prize, bonus: 0, repairFree: !opts.pressure };
+  }
+
+  // 扩展荣誉赛跟随对应普通关的开放资格。列表、签入和战报使用同一进度判断，已过关仍可补打。
+  function honorStageOpen(number) {
+    return SA.CAMPAIGN.some((ch, ci) => ci < SA.Camp.chapterCount() && ch.stages.some((st, si) =>
+      !st.unfinished && st.challenge.number === number && (SA.Camp.available(ci, si) || SA.Camp.beaten(ci, si))));
+  }
+
+  // 仅当前页面签出的参数能使用当次目标。读档会还原一份新票，同场重签也会替换旧票。
+  const honorIssues = new WeakMap();
+  function startLeagueRival(id, opts, goals) {
+    if (opts.honor) {
+      d.honorTicket = { key: opts.stageKey, contract: d.battles, goals: goals.map(g => ({ ...g })) };
+      honorIssues.set(Object.freeze(opts), d.honorTicket);
+    } else delete d.honorTicket;
+    if (startRival(id, opts) === false) delete d.honorTicket;
+  }
+
+  function honorTicket(opts) {
+    const key = opts.stageKey, ticket = d?.honorTicket;
+    if (!opts.honor || !ticket || honorIssues.get(opts) !== ticket || ticket.key !== key ||
+        ticket.contract !== d.battles || opts.contract !== ticket.contract || !currentSave()) return false;
+    if (!opts.honorExtra) return true;
+    const spec = SA.RULES.league.honorExtras?.find(x => x.id === opts.honorId && 'honor:' + x.id === key);
+    return !!spec && honorStageOpen(spec.after) && !!opts.replay === !!d.camp.honorWon?.[key];
   }
 
   function arenaEntries(mode) {
@@ -2917,28 +2958,13 @@ SA.S = (() => {
               save();
             }
             const latest = SA.Camp.stage(ci, si);
-            if (isHonor && goals?.length) {
-              D.honorTicket = { key, contract: D.battles, goals: goals.map(g => ({ ...g })) };
-            } else delete D.honorTicket;
             const latestPrize = isHonor ? (latest.prize || Math.max(80, Math.round(SA.V.stats(latest.vehicle).rating * 0.6 / 10) * 10)) : latest.prize;
-            const started = startRival(number, { mode: 'campaign', stageKey: key, storyKey: key, replay, honor: isHonor, contract: D.battles, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, course: latest.course, bounds: chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: !replay && (latest.rewardMoney || isHonor) ? latestPrize : 0, rewardMoney: latest.rewardMoney || isHonor, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] });
-            if (started === false) delete D.honorTicket;
+            startLeagueRival(number, { mode: 'campaign', stageKey: key, storyKey: key, replay, honor: isHonor, contract: D.battles, enemyVehicle: latest.vehicle, enemyName: latest.name, aim: latest.aim, style: latest.style, tactic: latest.challenge.tactic, terrain: latest.terrain, course: latest.course, bounds: chapter.bounds, boss: latest.boss, statMultipliers: latest.statMultipliers, hpMul: 1, prize: !replay && (latest.rewardMoney || isHonor) ? latestPrize : 0, rewardMoney: latest.rewardMoney || isHonor, victoryRepairFree: latest.victoryRepairFree, repairFree: latest.repairFree === true, uniqueLoot: latest.uniqueLoot || [] }, goals);
           } });
       }));
       if (catMode === 'elite') {
         // 将精选友谊赛奇观与高级传奇名车穿插混入荣誉赛，按对应主线荣誉节点同步开放。
         const extras = SA.RULES.league?.honorExtras || [];
-        const stageOpen = num => {
-          for (let ci = 0; ci < SA.Camp.chapterCount(); ci++) {
-            const stages = SA.CAMPAIGN[ci]?.stages || [];
-            for (let si = 0; si < stages.length; si++) {
-              if (!stages[si].unfinished && stages[si].challenge.number === num) {
-                return SA.Camp.available(ci, si) || SA.Camp.beaten(ci, si);
-              }
-            }
-          }
-          return false;
-        };
         const buildHonorExtra = (spec) => {
           const car = resolvePoolCar(spec.id, spec.mt || null);
           if (!car) return null;
@@ -2964,19 +2990,16 @@ SA.S = (() => {
             tag: [replay ? 'ok' : 'next', spec.boss ? 'Boss' : ''],
             title: displayName, lock: null,
             start: () => {
-              if (D !== d || replay !== !!D.camp.honorWon?.[key]) return;
+              if (D !== d || replay !== !!D.camp.honorWon?.[key] || !honorStageOpen(spec.after)) return;
               const fresh = resolvePoolCar(spec.id, spec.mt || null);
               if (!fresh) return;
-              if (goals?.length) D.honorTicket = { key, contract: D.battles, goals: goals.map(g => ({ ...g })) };
-              else delete D.honorTicket;
-              const started = startRival(spec.id, {
+              startLeagueRival(spec.id, {
                 mode: 'campaign', stageKey: key, storyKey: key, replay, honor: true, honorExtra: true, honorId: spec.id,
                 contract: D.battles, enemyVehicle: fresh.vehicle, enemyName: displayName,
                 aim: spec.aim ?? fresh.aim ?? 0.78, style: fresh.style, tactic: fresh.tactic,
                 terrain: fresh.terrain || 'flat', bounds: fresh.bounds, boss: !!spec.boss, hpMul: 1,
                 prize: !replay ? honorPrize : 0, rewardMoney: true, victoryRepairFree: false, repairFree: false, uniqueLoot: [],
-              });
-              if (started === false) delete D.honorTicket;
+              }, goals);
             },
           };
         };
@@ -2986,14 +3009,14 @@ SA.S = (() => {
           merged.push(item);
           for (const spec of extras) {
             if (used.has(spec.id) || spec.after !== item.number) continue;
-            if (!stageOpen(spec.after)) continue;
+            if (!honorStageOpen(spec.after)) continue;
             const built = buildHonorExtra(spec);
             if (built) { merged.push(built); used.add(spec.id); }
           }
         }
         // 已通关或主线节点已开放但未挂在当前循环项后的扩展荣誉赛一并补入尾部。
         for (const spec of extras) {
-          if (used.has(spec.id) || !stageOpen(spec.after)) continue;
+          if (used.has(spec.id) || !honorStageOpen(spec.after)) continue;
           const built = buildHonorExtra(spec);
           if (built) { merged.push(built); used.add(spec.id); }
         }
@@ -3139,6 +3162,8 @@ SA.S = (() => {
     if (res.opts?.gauntlet) return settleGauntlet(res, { lines, pre, money0 });
     // 败局、平局都可能留在原位，不能仅凭对手判断是否已结算。先核对开战序号，再记战损、出场费和利息。
     if (res.opts?.contract != null && res.opts.contract !== d.battles) return { lines, pre, money0 };
+    // 荣誉赛奖金与平局费用都按签出的票面结算，回调不能自行抬奖或免除费用。
+    if (res.opts?.honor && (res.mode !== 'campaign' || res.prize !== res.opts.prize)) return { lines, pre, money0 };
     // 锦标赛每季都从首轮开始，旧赛季的回调不能替下一季推进。
     if (res.mode === 'tournament' && (res.replay || !SA.Camp.has('season') || res.opts?.season !== d.season ||
         res.opts.round !== d.round || res.opts.contract !== d.battles)) return { lines, pre, money0 };
@@ -3198,13 +3223,12 @@ SA.S = (() => {
         return { lines, pre, money0, basePrize: res.win && !res.draw ? prize : 0, bonus, earned, received, retryCommercial, betResult, repairFree: false };
       }
       if (res.opts?.honorExtra) {
-        const key = String(res.opts?.stageKey || '');
-        const spec = (SA.RULES.league?.honorExtras || []).find(x => 'honor:' + x.id === key);
-        if (!spec || !!res.replay !== !!d.camp.honorWon?.[key]) return { lines, pre, money0 };
+        if (!honorTicket(res.opts) || !!res.replay !== !!res.opts.replay) return { lines, pre, money0 };
       } else {
         const key = /^(\d+),(\d+)$/.exec(String(res.opts?.stageKey || ''));
         stage = key && SA.Camp.stage(+key[1], +key[2]);
         if (!stage) return { lines, pre, money0 };
+        if (SA.Camp.category(stage.challenge.number) === 'elite' && !honorTicket(res.opts)) return { lines, pre, money0 };
         if (!SA.Camp.available(stage.ci, stage.si) || !!res.replay !== SA.Camp.beaten(stage.ci, stage.si))
           return { lines, pre, money0 };
       }
@@ -4012,7 +4036,7 @@ SA.S = (() => {
     get LOAN_CAP() { return loanCap(); },
     loanCap, interestRate, loanRoom, borrow, buy, buyable, payAmount, repay,
     repairCost, repairCells, freeRepairIfBroke, tourFoe, opponent, betCap, odds, placeBet, cancelBet,
-    arenaEntries, gauntletEntries, gauntletTicket, startRival, commercialTicket, settleBattle,
+    arenaEntries, gauntletEntries, gauntletTicket, honorTicket, startRival, commercialTicket, settleBattle,
     // 零件改造和驾驶员成长。
     matUpInfo, matDownInfo, downgradeMaterial, trackGroupUpInfo, upgradeAllTracks,
     trackGroupDownInfo, downgradeAllTracks, unlockedChassisVariants, chassisUpgradePlan,

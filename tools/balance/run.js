@@ -61,7 +61,7 @@ function replay(lab, saved, row, ticket = saved.ticket) {
   lab.load(saved.snapshot);
   assert.deepEqual(wallet(lab.SA), saved.before);
   assert.deepEqual(vehicle(lab.SA), saved.car);
-  const options = { inputs: row.controls, lesson: row.lesson, refuse: row.refuse, limit: row.limit };
+  const options = { inputs: row.controls, lesson: row.lesson, refuse: row.refuse, limit: row.limit, recorded: saved.ticket };
   const full = lab.fight(ticket, row.seed, row.policy, options);
   assert.deepEqual(full.initial, saved.initial);
   for (const field of Object.keys(full.record)) assert.deepEqual(copy(full.record[field]), row[field], '重放不一致 ' + field);
@@ -118,7 +118,7 @@ function matches(lab, saved, route, hp, list, fingerprint) {
   const ticket = variant(saved, hp), rows = [];
   let expected;
   for (const policy of design.policies) for (const seed of list) {
-    const { record, initial } = lab.fight(ticket, seed, policy, { lesson: saved.stage === 1 });
+    const { record, initial } = lab.fight(ticket, seed, policy, { lesson: saved.stage === 1, recorded: saved.ticket });
     if (!expected) {
       expected = initial;
       assert.deepEqual(initial[0], saved.initial[0]);

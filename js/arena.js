@@ -329,10 +329,12 @@ SA.Arena = (() => {
     };
     const offerRow = (e) => {
       const selected = e.key === cur?.key;
+      // 原签沿用既有焦点键。败后并列的其余签按场地定位，避免重绘时都指回第一张。
+      const offerKey = e.pressure ? (e.terrain === d().pressureDraw.field ? 'pressure' : e.key) : e.rank;
       const art = carArt(e.v, e.met, 'offer-' + (e.pressure ? 'pressure' : e.rank));
       const shownName = e.met ? e.name : '???';
       return h('button', { class: 'ch-row offer-row' + (selected ? ' on' : ''),
-        'aria-pressed': String(selected), 'data-page-key': 'arena:commercial:' + (e.pressure ? 'pressure' : e.rank),
+        'aria-pressed': String(selected), 'data-page-key': 'arena:commercial:' + offerKey,
         onclick: () => { st.pick.commercial = e.key; st.listOpen = false; st.betOpen = false; render(); } },
         h('span', { class: 'offer-tier' }, SA.Config.text(e.pressure ? 'league_pressure' : 'league_tier_' + e.rank), h('span', {}, shownName)),
         h('span', { class: 'offer-car' }, UI.img(art, 1)),

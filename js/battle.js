@@ -6764,14 +6764,14 @@ SA.Battle = (() => {
         } else if (SA.Camp.crownWins() !== 3 || SA.Camp.qualified() || ticket.round !== q.wins ||
                    q.draws[q.wins] !== ticket.draw) return false;
       } else if (opts.honorExtra) {
-        // 扩展荣誉赛（传奇名车/奇观车）使用 honor:* 键值，正式版同样按规则表校验放行。
-        const key = String(opts.stageKey || '');
-        const spec = (SA.RULES.league?.honorExtras || []).find(x => 'honor:' + x.id === key);
-        if (!spec) return false;
+        // 传奇名车与奇观车必须持有当前签位并满足同一开放条件。
+        if (!SA.S.honorTicket(opts)) return false;
       } else {
         const key = /^(\d+),(\d+)$/.exec(String(opts.stageKey || ''));
         if (SA.RELEASE && (!key || !SA.Camp.stage(+key[1], +key[2]))) return false;
-        if (key && SA.CAMPAIGN[+key[1]]?.stages[+key[2]]?.challenge.number === 6 && !SA.Camp.qualified()) return false;
+        const number = key && SA.CAMPAIGN[+key[1]]?.stages[+key[2]]?.challenge.number;
+        if (number === 6 && !SA.Camp.qualified()) return false;
+        if (number && SA.Camp.category(number) === 'elite' && !SA.S.honorTicket(opts)) return false;
       }
     }
     if (!view) throw new Error(SA.Config.text("battle_282b507870d1"));

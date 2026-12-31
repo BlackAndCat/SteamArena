@@ -73,13 +73,22 @@ function laboratory(seed = 20261227) {
   }
 
   // 与画面相同的首战机枪教学开关。接受白旗和跳过留场只在规则允许时调用。
-  function fight(ticket, seed, policy, { inputs, quiet = false, lesson = false, limit = 240, refuse = false } = {}) {
+  function fight(ticket, seed, policy, { inputs, quiet = false, lesson = false, limit = 240, refuse = false, recorded } = {}) {
     inBattle = true;
     report = null;
     try {
       assert.equal(ticket.contract, S.d.battles, '签位过期');
       // 读档回放同样须过正式票据检查。进入替代视图后再用固定种子创建战局。
-      assert.notEqual(Battle.start(ticket), false, '签位或准入已失效');
+      let signed = ticket;
+      if (recorded?.honor) {
+        // 读档不会恢复荣誉赛的现场票。从当前进度重签并逐项对照，实验倍率仅留在无结算的模拟副本。
+        signed = enter(S.arenaEntries('elite').find(e => e.key === recorded.stageKey));
+        assert.deepEqual(copy(signed), recorded, '重签与采集票面不一致');
+        const comparison = copy(ticket);
+        if (recorded.statMultipliers?.hp != null) comparison.statMultipliers.hp = recorded.statMultipliers.hp;
+        assert.deepEqual(comparison, recorded, '回放改变了耐久实验以外的票面');
+      }
+      assert.notEqual(Battle.start(signed), false, '签位或准入已失效');
       const b = Battle.debug.startSeeded(ticket, seed);
       assert.equal(b.speed, 1);
       if (ticket.gauntlet) return convoy(b, seed, policy);
