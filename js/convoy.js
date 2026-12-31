@@ -186,7 +186,9 @@ SA.Convoy = (() => {
     const available = spaces(b, main);
     const room = (side < 0 ? available.behind : available.ahead) - (wing.right - wing.left);
     // 前车抵住场边时，挤压要沿原车列传回后车。不能在限位之后再把主车推出墙外。
-    const pressure = Math.min(shortfall, Math.max(0, clearance - room));
+    // 编队分离发生在驾驶之后。前方活锅占掉的空间同样不能再分配给僚机。
+    const travel = b.mobSystem ? b.mobSystem.cauldronRoom(wingman, side) : Infinity;
+    const pressure = Math.min(shortfall, Math.max(0, clearance - room, shortfall - travel));
     let blocked = pressure;
     if (b.bounds) {
       const limit = side < 0 ? b.bounds.right - main.right : main.left - b.bounds.left;

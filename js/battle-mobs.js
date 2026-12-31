@@ -402,6 +402,15 @@ SA.BattleMobs = (() => {
         if (edge < left + m.w / 2 || edge > right - m.w / 2) { strike(m, Infinity, 'pinned'); return; }
         m.x = edge; m.vx = e.vx; settle(m);
       }
+      // 反向也看实物边界。被顶行或受到冲量时，不能从静止的我车下方挤过去。
+      if (m.kind === 'cauldron' && !m.airborne && m.x !== old) {
+        const dir = Math.sign(m.x - old), room = pushRoom(m, old, dir);
+        if (room < Math.abs(m.x - old)) {
+          m.x = old + dir * room;
+          m.vx = (m.x - old) / dt;
+          settle(m);
+        }
+      }
       for (const p of ter.solids || []) {
         if (p.role === 'snare' || !touches(m, p)) continue;
         // 短台阶按实体顶面支撑，连续几步保持高度。闸门和上方净空不足的通道仍然拦车。
@@ -434,6 +443,29 @@ SA.BattleMobs = (() => {
         }
       }
       return closing * Math.sqrt(s.mass) * leverage >= (66 + 14 * m.mass) * (m.kind === 'crawler' ? 1.24 : 1);
+    }
+
+    // 只限朝锅身驶入的方向。现有交叠不变成反弹动力，倒出、空投和上下错层不受影响。
+    function clearance(hull, m, x, dir) {
+      if (m.y - m.h >= hull.bottom || m.y < hull.top || dir !== (x < (hull.left + hull.right) / 2 ? -1 : 1)) return Infinity;
+      return Math.max(0, (dir > 0 ? x - hull.right : hull.left - x) - m.w / 2);
+    }
+    // 只计本方向上的我方车。突围精英仍可把本队锅车往前推，顶到我方实体时才收住。
+    function pushRoom(m, x, dir) {
+      let room = Infinity;
+      for (const s of B.allies) if (!s.dead) room = Math.min(room, clearance(bounds(s), m, x, -dir));
+      return room;
+    }
+    // 撤退只改变行驶意图。锅先走过坡面、门和石块，再按它本步实际腾出的空间约束行车和编队推挤。
+    function cauldronRoom(s, dir) {
+      let hull, room = Infinity;
+      for (const m of mobs) {
+        if (m.kind !== 'cauldron' || m.dead || m.airborne) continue;
+        hull ||= bounds(s);
+        const gap = clearance(hull, m, m.x, dir);
+        if (gap < room) room = Math.min(room, gap + (s.side === 'p' ? 0 : pushRoom(m, m.x, dir)));
+      }
+      return room;
     }
 
     // 每兵只向最近存活友车行动。空降兵生成子单位时延至下一帧驱动，避免同帧无限递归。
@@ -649,7 +681,7 @@ SA.BattleMobs = (() => {
       }
       return best || null;
     }
-    return { spawn, attach, step, trace, strike, impact, blast, aim };
+    return { spawn, attach, step, cauldronRoom, trace, strike, impact, blast, aim };
   }
 
   return { create, types };

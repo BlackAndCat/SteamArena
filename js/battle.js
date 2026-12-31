@@ -3137,6 +3137,13 @@ SA.Battle = (() => {
     if (!B.headless && !s.support && braking && Math.abs(s.vx) > T.BRAKE_DUST_SPEED) effects()?.brakeDust(s, dt);
     // 自由场地可无限延伸；有限场地在本帧碰撞与推挤结束后统一钳住整车外沿。
     let nx = s.x + s.vx * dt;
+    if (B.mobSystem && !s.dead && (s.side === 'p' || B.gauntlet) && nx !== s.x) {
+      const dir = Math.sign(s.vx), room = B.mobSystem.cauldronRoom(s, dir);
+      if (room < Math.abs(nx - s.x)) {
+        nx = s.x + dir * room;
+        s.vx = (nx - s.x) / dt;
+      }
+    }
     // 货箱：不经撞，车一顶上去就碾碎（车越重、越快碎得越快），碾的时候车速被拖慢；碎了留一堆碎木，开过去再慢一点
     if (B.ter && s.airHeight <= 0) {
       const [L, R] = span(s);

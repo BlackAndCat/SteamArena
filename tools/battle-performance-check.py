@@ -133,7 +133,9 @@ def check(cdp):
           }
           for(const car of [...b.allies,...b.enemies]) SA.V.each(car.v,c=>{if(c.hp>0)c.hp=Math.max(10000,c.hp)});
           d.aimWorld(b.p.pivX+660+Math.sin(n/23)*360,b.ter.at(b.p.pivX+550)-60+Math.cos(n/36)*110);
-          b.keys.fire=true;
+          // 上面 360 步继续对照长按。密战中哨兵会打断收圈，每 60 帧实际松键一帧，
+          // 让已装好的火箭按手动扳机发射。仍按真实出膛量和帧耗时验收，不修改装填或稳定度。
+          b.keys.fire=n%60!==59;
           const begin=performance.now();
           fn(t);
           times.push(performance.now()-begin);

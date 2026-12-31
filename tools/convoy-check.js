@@ -362,7 +362,9 @@ for (const scenario of [{ id: 'clock', main: 8 }, { id: 'clock', main: 5, seed: 
 }
 
 // 矿井边坡上前后支点切换时，首次分离后的重新贴地会再改一次投影。逐步量最终车身外沿。
-for (const seed of [20261239, 20261240, 20261241]) {
+// 原三局继续逐步核对。锅车能拦住前车后，39、41 已不在坡肩结束，另外三局补回倾斜路段。
+let inclined = 0;
+for (const seed of [20261238, 20261239, 20261240, 20261241, 20261242, 20261243]) {
   const terrain = 'pithead';
   const ticket = Gauntlet.plan(terrain);
   let tipped = 0;
@@ -372,9 +374,20 @@ for (const seed of [20261239, 20261240, 20261241]) {
     onStep(state) {
       inspect(state);
       if (state.p.tippedSpan || state.wingman.tippedSpan) tipped++;
+      for (const m of state.mobs) {
+        if (m.kind !== 'cauldron' || m.dead || m.airborne) continue;
+        for (const s of state.allies) {
+          if (s.dead) continue;
+          const h = state.bridge.bounds(s);
+          if (m.y < h.top || m.y - m.h >= h.bottom) continue;
+          assert(Math.max(h.left - m.x, m.x - h.right) >= m.w / 2 - tolerance, '坡上锅车与车队相穿');
+        }
+      }
     },
   });
-  assert(result.completed && tipped > 0, '矿井夹坡没有覆盖倾斜支撑');
+  assert(result.completed, '矿井夹坡未结算 ' + seed);
+  if (tipped) inclined++;
 }
+assert(inclined >= 3, '矿井夹坡没有覆盖三局倾斜支撑');
 
-console.log(JSON.stringify({ samples, closest: +closest.toFixed(4), arrivals }));
+console.log(JSON.stringify({ samples, closest: +closest.toFixed(4), arrivals, inclined }));
