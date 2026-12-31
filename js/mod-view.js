@@ -167,6 +167,8 @@ SA.ModView = (() => {
   function create() {
     const flying = new Map();
     const blasts = [];
+    // 同步弹着的碎片可能从未出现在在途列表中。余像只由已发射的真实弹着产生。
+    const shards = [], shardLife = 0.18;
     const flashes = [];
     const inFlight = new Set();
     let pause = 0;
@@ -209,7 +211,13 @@ SA.ModView = (() => {
     function impact(event, time, effectsOn) {
       const { shot, x, y, cell } = event;
       const view = shotView(shot);
-      if (!event.through) stop(shot);
+      if (!event.through) {
+        if (shot.fragment && view?.projectile && flying.has(shot)) {
+          if (shards.length >= 64) shards.shift();
+          shards.push({ x, y, vx: shot.vx, vy: shot.vy, view, start: time });
+        }
+        stop(shot);
+      }
       const target = SA.PartVariants.view(cell);
       if (!target?.reactive) play(target, 'interact');
       play(view, 'hit');
@@ -281,30 +289,42 @@ SA.ModView = (() => {
 
     function projectile(ctx, shot, time) {
       const flight = flying.get(shot);
-      const style = flight?.view.projectile;
-      if (!style) return false;
-      const { texture, color = '#ffba4e', radius = 4, trail } = style;
-      const { x, y } = shot;
+      // 步末刚入表的子弹尚未出膛。已出膛碎片统一在母弹爆焰之后绘制，避免被压在火球下面。
+      if (shot.fragment) return !!(flight?.view || shotView(shot))?.projectile;
+      if (!flight?.view.projectile) return false;
+      drawShot(ctx, shot, flight, time);
+      return true;
+    }
+
+    function drawShot(ctx, shot, flight, time) {
+      const style = flight.view.projectile;
       ctx.save();
-      if (trail) drawTrail(ctx, flight.path, trail, radius, color, time);
+      if (style.trail) drawTrail(ctx, flight.path, style.trail, style.radius || 4, style.color || '#ffba4e', time);
+      drawBody(ctx, shot, flight.view, time - flight.start, 1);
+      ctx.restore();
+    }
+
+    // 余像与在途弹共用原贴图、帧率和世界速度，只放大弹身，不延长弹道或虚构飞行。
+    function drawBody(ctx, shot, view, age, scale) {
+      const { texture, color = '#ffba4e', radius = 4 } = view.projectile;
+      const { x, y } = shot;
       let drawn = false;
-      if (texture && flight.view.media) {
-        const height = radius * 2;
+      if (texture && view.media) {
+        const height = radius * 2 * scale;
         const width = height * texture.width / ((texture.frames || 1) * texture.height);
-        drawn = flight.view.media.draw(ctx, texture.id, x, y, {
-          frame: frameOf(texture, time - flight.start), width, height, angle: Math.atan2(shot.vy, shot.vx),
+        drawn = view.media.draw(ctx, texture.id, x, y, {
+          frame: frameOf(texture, age), width, height, angle: Math.atan2(shot.vy, shot.vx),
         });
       }
       if (!drawn) {
         ctx.translate(Math.round(x), Math.round(y));
         ctx.rotate(Math.atan2(shot.vy, shot.vx));
         ctx.fillStyle = color;
-        ctx.fillRect(-radius * 1.5, -radius, radius * 3, radius * 2);
+        const r = radius * scale;
+        ctx.fillRect(-r * 1.5, -r, r * 3, r * 2);
         ctx.fillStyle = '#fff5d1';
-        ctx.fillRect(0, -0.5 * radius, radius, radius);
+        ctx.fillRect(0, -0.5 * r, r, r);
       }
-      ctx.restore();
-      return true;
     }
 
     function explosions(ctx, time, battle, modCenter) {
@@ -334,6 +354,18 @@ SA.ModView = (() => {
         }
         ctx.restore();
       }
+      for (const [shot, flight] of flying) {
+        if (shot.fragment && flight.view.projectile) drawShot(ctx, shot, flight, time);
+      }
+      // 按战斗时钟衰减，暂停、慢放和不同刷新率共享同一可见时段。
+      while (shards.length && time - shards[0].start >= shardLife) shards.shift();
+      for (const shard of shards) {
+        const age = time - shard.start;
+        ctx.save();
+        ctx.globalAlpha = 1 - age / shardLife;
+        drawBody(ctx, shard, shard.view, age, 2);
+        ctx.restore();
+      }
     }
 
     function dispose() {
@@ -341,6 +373,7 @@ SA.ModView = (() => {
       inFlight.clear();
       flashes.length = 0;
       blasts.length = 0;
+      shards.length = 0;
       pause = 0;
       shake = 0;
     }

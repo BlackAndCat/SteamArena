@@ -203,6 +203,31 @@ function fragmentFootprint(fragment) {
   session.dispose();
   return widest;
 }
+// 不加载音频或改实物。用同帧出膛和弹着事件复现位移不足一像素的碎片。
+function immediateFragments(hz) {
+  const drawn = [];
+  const art = { projectile: { radius: 4, texture: { width: 84, height: 8, frames: 6, fps: 34 } },
+    media: { draw(g, id, x, y, opts) { drawn.push({ x, y, angle: opts.angle }); return true; } } };
+  const env = { SA: { PartVariants: { view: cell => cell && { fragment: art } } } };
+  env.window = env;
+  vm.runInNewContext(fs.readFileSync(require.resolve('../js/mod-view.js'), 'utf8'), env);
+  const pen = context.document.createElement('canvas').getContext('2d');
+  const view = env.SA.ModView.create();
+  const shot = { fragment: true, weaponCell: {}, x: 24.25, y: 48.5, vx: -400, vy: 200, done: true };
+  assert(view.projectile(pen, shot, 0));
+  assert.equal(drawn.length, 0);
+  const battle = { t: 1, shots: [], presentation: [
+    { type: 'launch', x: 24, y: 48, shot }, { type: 'impact', x: shot.x, y: shot.y, shot },
+  ] };
+  view.consume(battle, false);
+  for (let i = 0; i < hz; i++) view.explosions(pen, 1 + i / hz, battle);
+  assert.equal(drawn.length, Math.ceil(0.18 * hz));
+  assert(drawn.every(d => d.x === shot.x && d.y === shot.y && d.angle === Math.atan2(shot.vy, shot.vx)));
+  view.dispose();
+}
+immediateFragments(30);
+immediateFragments(60);
+
 const implicit = fragmentFootprint(undefined);
 assert.ok(implicit > 0);
 assert.equal(fragmentFootprint({ sounds: {} }), implicit);

@@ -82,6 +82,42 @@ def capture(client, endpoint, out):
     verify_projection(client)
     verify_expedition(client, save)
     verify_selection(client)
+    verify_fragments(client, endpoint, save)
+
+
+def verify_fragments(client, endpoint, save):
+    """原速逐步捕捉首轮分裂。分别核对仍在飞的弹身、同一步弹着及余像数量。"""
+    client.call('Page.navigate', {'url': endpoint + '/tools/mod-lab.html?pack=rivetstorm&stage=duel&player=bastion'})
+    wait_for_lab(client, 'ModLab')
+    evaluate(client, 'ModLab.ready')
+    result = evaluate(client, r"""
+    (() => {
+      const p = ModLab.current, b = p.state;
+      const draw = CanvasRenderingContext2D.prototype.drawImage;
+      let marks = [], mother = false;
+      CanvasRenderingContext2D.prototype.drawImage = function(img, ...a) {
+        if (img.width === 256 && img.height === 16) mother = true;
+        if (img.width === 84 && img.height === 8 && a.length === 8) marks.push(a[7]);
+        return draw.call(this, img, ...a);
+      };
+      for (let frame = 1; frame <= 300; frame++) {
+        p.step();
+        marks = [];
+        p.draw();
+        const launched = b.presentation.filter(e => e.type === 'launch' && e.shot.fragment);
+        if (!launched.length) continue;
+        const contacts = b.presentation.filter(e => e.type === 'impact' && !e.through && e.shot.fragment);
+        return { frame, mother, launched: launched.length, landed: contacts.length,
+          moving: marks.filter(h => h === 8).length, residual: marks.filter(h => h === 16).length,
+          directions: new Set(launched.map(e => Math.atan2(e.shot.vy, e.shot.vx))).size };
+      }
+    })()""")
+    assert result and result['mother'] and result['directions'] == result['launched'] == 7, result
+    assert result['landed'] == result['residual'] > 0, result
+    assert result['moving'] + result['residual'] == 7, result
+    assert not evaluate(client, 'audit.errors')
+    save('rivetstorm')
+    print(json.dumps(result, ensure_ascii=False), flush=True)
 
 
 def verify_projection(client):
