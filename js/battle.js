@@ -444,7 +444,9 @@ SA.Battle = (() => {
     }
     // 巨炮被拆或失去射界，原来的瞄点也要一起撤下。已经出膛的弹丸独立飞行。
     if (s.royalAim && !s.weapons.some(w => w.cell === s.phasePart && !w.blocked)) s.royalAim = null;
-    const crew = SA.V.crewPlan(s.weapons, cop, s.sel, s.v.weaponOrder);
+    // 炮位实物消失才撤掉指定，暂时离岗或手动接管都保留本局的顺序。
+    if (s.crewPriority) s.crewPriority = s.crewPriority.filter(id => s.weapons.some(w => w.group === id));
+    const crew = planCrew(s);
     s.groups = crew.groups;
     s.sel = crew.selected;
     s.pistons = [];
@@ -466,6 +468,7 @@ SA.Battle = (() => {
     s.dead = true; s.reason = reason; s.failureAt = B.t;
     s.turn = null;
     if (s === B.p) B.turnRequested = false;
+    if (B.convoy && (s === B.p || s === B.wingman)) B.convoy.order = null;
     s.failureType = reason.includes(SA.Config.text("battle_fe1b451306a3")) || reason.includes(SA.Config.text("battle_9ffc666969e6")) ? 'overheat' : (reason.includes(SA.Config.text("battle_327b54d04f71")) ? 'dry' : null);
     s.fireHeldAtFailure = !!s.fireHeld; s.holdAtFailure = !!s.hold; s.ventAtFailure = !!s.vented;
     s.dir = 0; s.fireHeld = false;
@@ -3937,7 +3940,7 @@ SA.Battle = (() => {
           break;
         case 'mine_layer': {
           // 全停火时收回尚未落地的雷，恢复后仍需满足倒车与冷却条件。
-          if (s.turn || (isHuman(s) && B.fireMode === 'hold')) {
+          if (s.turn || (s === B.wingman && B.convoy.lane > 0) || (isHuman(s) && B.fireMode === 'hold')) {
             cell.loadedMine = false;
             cell.workPhase = 0;
             break;
@@ -4293,8 +4296,7 @@ SA.Battle = (() => {
     const aiWindupScale = !isHuman(s) && s.aiWindupScale ? s.aiWindupScale : 1;
     const ready = (w) => (isHuman(s) ? (!B.releaseOnly && s.focus >= 1) || s.release || w.m.reload < K.FAST_RELOAD : s.heldT >= w.m.windup * aiWindupScale);
     // 多出来的驾驶员：每人接管一组「当前没在手操」的武器，自己挑目标开火（枪法比玩家差）
-    const crew = SA.V.crewPlan(s.weapons, s.drivers, s.sel, s.v.weaponOrder);
-    s.coGroups = crew.autoGroups;
+    const crew = planCrew(s);
     const coPt = !waitForFire && s.attackPhase !== 'regroup' && s.coGroups.length && s.power > 0 && !s.hold && o && !o.dead
       ? (s.volleyAim?.co || copilotAim(s, o, dt)) : null;
     // 先每门分配一名驾驶员，再用富余人员辅助；同门最多加速 50%，保留多炮并行。
@@ -6450,9 +6452,38 @@ SA.Battle = (() => {
     s.kw = 0; s.homeX = s.goalX = s.x;
     settle(s, 1);
   }
+  // 用同一份编制同时刷新界面与逐炮控制，组指定不改变装车顺序或手操选择。
+  function planCrew(s) {
+    const plan = SA.V.crewPlan(s.weapons, s.drivers, s.sel, s.v.weaponOrder, s.crewPriority);
+    s.crewGroups = plan.crewGroups;
+    s.coGroups = plan.autoGroups;
+    return plan;
+  }
+
+  // 从空闲顺序提到前列。指定已满时，新的指派替换最后一个岗位。
+  function assignGroup(id) {
+    if (!canCommand()) return false;
+    const s = B.p, priorities = s.crewPriority || [];
+    if (priorities.includes(id)) s.crewPriority = priorities.filter(key => key !== id);
+    else {
+      if (s.copilots < 1 || id === s.sel || !s.weapons.some(w => w.group === id && !w.blocked)) return false;
+      s.crewPriority = [id, ...priorities].slice(0, s.copilots);
+    }
+    planCrew(s);
+    return true;
+  }
+
+  function canCommand() {
+    return B && !B.p.dead && !B.done && !B.ending && !B.watching && !B.p.isAI && !B.intro &&
+      !B.opening && !B.gunLesson && !B.pcLesson && !['raising', 'asked', 'accepted'].includes(B.surrender);
+  }
+
   function setWingMode(mode) {
-    if (!B?.wingman || B.wingman.dead || !['rush', 'guard', 'rear'].includes(mode)) return false;
-    B.wingman.wingMode = mode;
+    if (!B?.wingman || B.wingman.dead || (B.convoy && !canCommand()) ||
+        !['rush', 'guard', 'rear'].includes(mode)) return false;
+    // 开局编队是初始姿态，不算玩家在途指令。主动换位再次按同一张卡才撤回。
+    if (B.convoy) SA.Convoy.order(B, mode);
+    else B.wingman.wingMode = mode;
     return true;
   }
   // 各模式共享的战斗上下文。这里不读存档、画布或输入设备，物理场景在本局建车前建立。
@@ -7174,7 +7205,7 @@ SA.Battle = (() => {
   if (SA.BattleView?.create) view = SA.BattleView.create(viewApi);
   return {
     // 正式操控与对局观察。演练只返回战报，调试工具不能从发行接口取得战局对象。
-    start, setWingMode, canScoopOver, stableVolley, scoreDuel: simulate, terrainSupportsSculpt,
+    start, setWingMode, assignGroup, canScoopOver, stableVolley, scoreDuel: simulate, terrainSupportsSculpt,
     aiStyles, normalizeAiStyle, reloadProgress, ricochetChance, emit, tetherState, releaseTether, vent,
     retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, skipResult,
     ...(!SA.RELEASE ? { startState, simulate, debug, constants } : {}),

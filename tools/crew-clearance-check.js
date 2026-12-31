@@ -79,6 +79,28 @@ const switched = rates(2, ['mortar_s', 'mg', 'mg'], 'mg');
 near(switched.rates.find(w => w.id === 'mortar_s').rate, 1);
 switched.rates.filter(w => w.id === 'mg').forEach((w, i) => near(w.rate, i === 0 ? 1 : 0));
 
+// 只有一个副驾驶时，指定第三组、手控接管、让回和取消均不改原炮序。
+{
+  const s = rates(2, ['mortar_s', 'mg', 'cannon_s']).side;
+  const [manual, usual, last] = s.groups;
+  const before = JSON.stringify(s.v.weaponOrder);
+  assert(!SA.Battle.assignGroup(manual) && !SA.Battle.assignGroup('missing'));
+  assert(SA.Battle.assignGroup(last));
+  SA.Battle.debug.step(1 / 60);
+  assert.deepStrictEqual([...s.crewGroups], [last]);
+  s.sel = last;
+  SA.Battle.debug.step(1 / 60);
+  assert.deepStrictEqual([...s.crewGroups], [manual]);
+  s.sel = manual;
+  SA.Battle.debug.step(1 / 60);
+  assert.deepStrictEqual([...s.crewGroups], [last]);
+  assert(SA.Battle.assignGroup(last));
+  assert.deepStrictEqual([...s.crewGroups], [usual]);
+  assert.strictEqual(JSON.stringify(s.v.weaponOrder), before);
+  const solo = rates(1, ['mortar_s', 'mg']).side;
+  assert(!SA.Battle.assignGroup('mg') && !solo.crewGroups.length);
+}
+
 // 跨武器及随机周期按已完成百分比挑选，不能只比较剩余秒数或出厂装填时间。
 const prioritised = rates(1, ['mortar_s', 'mg', 'mortar_s']).side;
 const [slow, quick, varied] = prioritised.weapons;

@@ -7763,7 +7763,7 @@ SA.BattleView.create = function createBattleView(api) {
           type: 'button', 'data-order': mode, 'aria-pressed': String(B.wingman.wingMode === mode),
           onclick: () => {
             if (!SA.Battle.setWingMode(mode)) return;
-            for (const btn of hud.orders.children) btn.setAttribute('aria-pressed', String(btn.dataset.order === mode));
+            for (const btn of hud.orders.children) btn.setAttribute('aria-pressed', String(btn.dataset.order === B.wingman.wingMode));
           },
         }, ['»', '◈', '«'][i])));
       (touchUI ? btRoot : hud.stage).append(hud.orders);

@@ -1554,7 +1554,7 @@ SA.V = (() => {
   }
 
   // 武器组只决定瞄准和自动开火归属；驾驶员先逐门装填，富余人员辅助同门时最多提速 50%。
-  function crewPlan(weapons, drivers, selected, weaponOrder = null) {
+  function crewPlan(weapons, drivers, selected, weaponOrder = null, priority = null) {
     const groups = sortWeaponGroupIds(weapons, weaponOrder);
     // 同组最后一门可射炮被毁时，剩下的遮挡炮仍占原键位，扳机交给可用组。
     const usable = id => weapons.some(w => groupKey(w.cell) === id && !w.blocked);
@@ -1562,7 +1562,9 @@ SA.V = (() => {
     if (sel && !usable(sel)) sel = groups.find(usable) || sel;
     // 自动装弹机的既有组控沿用原行为；自动防卫则保留到逐炮筛选，不能把同组其他炮一并打开。
     const automatic = groups.filter(id => weapons.some(w => groupKey(w.cell) === id && w.autoloaded && !w.blocked));
-    const crewGroups = groups.filter(id => id !== sel && usable(id)).slice(0, Math.max(0, drivers - 1));
+    // 临战指定只影响副驾驶排班。手控占用或炮口受阻时，按原炮序补位。
+    const order = priority?.length ? [...priority, ...groups.filter(id => !priority.includes(id))] : groups;
+    const crewGroups = order.filter(id => id !== sel && usable(id)).slice(0, Math.max(0, drivers - 1));
     const autoGroups = [...new Set([...automatic, ...crewGroups])];
     const guardWeapons = weapons.filter(w => !w.blocked && autoDefendOf(w.cell));
     return { groups, selected: sel, autoGroups, automatic, crewGroups, guardWeapons, loaders: Math.max(0, drivers), assistRate: 0.5 };

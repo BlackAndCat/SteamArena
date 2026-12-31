@@ -99,6 +99,68 @@ for (const { field: id } of Gauntlet.fields) {
   assert(!GauntletView.threats(b).left && !GauntletView.threats(b).right);
 }
 
+// 锁住主道末轮。延迟炮还没有出膛时不得把它带进侧道，完成后才允许移出。
+{
+  const b = field('parade', 5, 4);
+  b.gauntlet.nextPack = Infinity;
+  assert(Battle.setWingMode('rush'));
+  b.shots.push({ from: b.wingman, pending: {} });
+  SA.Convoy.steer(b, step);
+  assert.equal(b.convoy.lane, 0);
+  b.shots.pop();
+  SA.Convoy.steer(b, step);
+  assert(b.convoy.lane > 0);
+  assert(Battle.setWingMode('rush'));
+  assert.equal(b.wingman.wingMode, 'guard');
+  tools.step(1);
+  assert.equal(b.convoy.lane, 0);
+  assert.equal(b.convoy.side, -1);
+  assert.equal(b.convoy.order.phase, 'done');
+  assert(Battle.setWingMode('rear'));
+  tools.step(step);
+  assert.notEqual(b.convoy.order.phase, 'done');
+  assert(Battle.setWingMode('rear'));
+  assert.equal(b.wingman.wingMode, 'guard');
+}
+
+// 横向交叠期间分别撤回、反向改令与断带。每个固定步都检查净空，直到安全并回。
+for (const next of ['rush', 'rear', 'break']) {
+  const b = field('parade', 5, 4);
+  b.gauntlet.nextPack = Infinity;
+  b.bridge.place(b.p, 650);
+  b.bridge.place(b.wingman, 375);
+  assert(Battle.setWingMode('rush'));
+  const wing = b.wingman;
+  for (let i = 0; i < 600 && wing.pivX < b.p.pivX - 8; i++) tools.step(step);
+  assert.equal(b.convoy.lane, 1);
+  assert.equal(b.convoy.order.phase, 'passing');
+  if (next === 'break') {
+    let part;
+    SA.V.each(wing.v, (cell, r, c, layer) => {
+      if (!part && cell.id === 'track') part = { r, c, layer };
+    });
+    b.bridge.damage(wing, part, 1000);
+    assert(!b.bridge.canDrive(wing));
+    tools.step(step);
+    assert.equal(b.convoy.lane, 1);
+    b.keys.right = true;
+  } else {
+    assert(Battle.setWingMode(next));
+    assert.equal(wing.wingMode, next === 'rush' ? 'guard' : 'rear');
+  }
+  for (let i = 0; i < 900; i++) {
+    const prev = b.convoy.lane;
+    tools.step(step);
+    inspect(b);
+    assert(Math.abs(prev - b.convoy.lane) < .037);
+    if (!b.convoy.lane && (next === 'break' || b.convoy.order.phase === 'done')) break;
+  }
+  assert.equal(b.convoy.lane, 0);
+  assert.equal(b.convoy.side, -1);
+  if (next === 'break') assert.equal(b.convoy.order.phase, 'waiting');
+  else assert.equal(b.convoy.order.phase, 'done');
+}
+
 // 横移跑满侧道行程才允许纵向超车，换令时保留原地形和惯性。僚机不得穿着主车开火。
 for (const pair of [{ main: 5, wing: 4 }, { main: 4, wing: 5 }, { main: 8, wing: 1 }]) {
   const b = field('parade', pair.main, pair.wing);
@@ -117,7 +179,7 @@ for (const pair of [{ main: 5, wing: 4 }, { main: 4, wing: 5 }, { main: 8, wing:
     const { lane, side } = b.convoy;
     assert(Math.abs(lane - oldLane) < 0.037);
     if (lane) assert.equal(b.wingman.events.fire, shots);
-    if (!lane && side === 1) passed = true;
+    if (!lane && side === 1 && b.convoy.order?.phase === 'done') passed = true;
     if (!lane && side === -1 && passed) returned = true;
   }
   assert(passed && returned, '开路或殿后未完成');

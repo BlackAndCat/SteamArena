@@ -24,6 +24,19 @@ SA.Convoy = (() => {
     };
   }
 
+  // 保留最近一次已落实的队形。途中改令只替换目的地，再按现令恢复出发前的队形。
+  function order(b, mode) {
+    const car = b.wingman, state = b.convoy, current = state.order;
+    const active = current && current.phase !== 'done';
+    const previous = active ? current.previous : car.wingMode;
+    const recall = active && !current.recall && mode === current.mode;
+    car.wingMode = recall ? previous : mode;
+    state.order = { mode: car.wingMode, previous, phase: 'waiting', recall };
+    // 已侧移时必须先收回有净距的一侧。两车正交叠时继续留在侧道，不能直接翻转前后关系。
+    state.returning = state.lane > 0;
+    state.exit = 0;
+  }
+
   // 边界与尚在场的敌车都能挡住并线。另一辆友车不会凭空给失驱主车提供动力。
   function spaces(b, main) {
     let left = b.bounds?.left ?? -Infinity;
@@ -56,6 +69,26 @@ SA.Convoy = (() => {
     const room = side => (side < 0 ? space.behind : space.ahead) - length;
     const current = state.side;
     const ordered = car.wingMode === 'rush' ? 1 : -1;
+    // 换令、撤回或中途失驱时，就近找有净空的一侧并回。无牵引时只随余速和主车相对位置变化。
+    if (state.lane && (state.returning || !b.bridge.canDrive(car))) {
+      // 优先使用已经腾空的出口。交叠时记住这一侧，避免两车中心靠近时反复转向。
+      const near = gap(main, wing, -current) > gap(main, wing, current) ? -current : current;
+      const side = state.lane < 1 ? current : near;
+      if (state.lane < 1 || gap(main, wing, side) >= returnGap) {
+        state.target = 0;
+        state.side = side;
+        state.lane = Math.max(0, state.lane - dt / laneSeconds);
+        state.returning = !!state.lane;
+        state.exit = 0;
+      } else {
+        if (!state.exit || room(state.exit) < returnGap && room(-state.exit) >= returnGap)
+          state.exit = room(side) >= returnGap ? side : -side;
+        state.target = state.exit;
+        state.returning = true;
+      }
+      state.approach = false;
+      return;
+    }
     let desired = ordered;
     const closing = current * b.p.vx > 1 || current * b.p.dir > 0;
     const squeezed = room(current) < clearance || closing && room(current) < clearance + 42;
@@ -80,15 +113,12 @@ SA.Convoy = (() => {
       const obeying = requested && desired === ordered;
       const gain = desired * (car.vx - b.p.vx);
       const canPass = yielding || obeying && (gain > 12 || Math.abs(b.p.vx) < 48);
-      if (canPass && b.bridge.canDrive(car)) {
+      // 已扣扳机的延迟轮次先在主道打完。横移开始后不再允许副驾驶或机械哨戒开新一轮。
+      if (canPass && b.bridge.canDrive(car) && !b.shots.some(s => s.from === car && (s.pending || s.delay > 0))) {
         state.target = requested ? desired : -current;
         state.lastGain = b.t;
         state.bestGap = -Infinity;
       }
-    }
-    if (state.target && !car.speed) {
-      // 换道中途掉链子只能靠余速和主车移动腾空。在当前一侧有足够净空后就近回到主道。
-      if (state.lane < 1 || gap(main, wing, current) >= returnGap) state.target = 0;
     }
     if (state.target) {
       if (state.target !== desired && !squeezed && room(desired) >= returnGap && b.t >= state.retryAt) {
@@ -128,13 +158,18 @@ SA.Convoy = (() => {
     const distance = gap(main, wing, side);
     const relative = side * (car.vx - b.p.vx);
     const remaining = spacing - distance - relative * 0.36;
-    if (state.target) {
-      car.dir = side;
-      return;
-    }
     const matching = Math.abs(remaining) < 20;
     const covering = !state.approach && car.wingMode === 'rear' && car.mobAim && Math.abs(distance - spacing) < 76;
-    if (matching || covering) car.dir = 0;
+    // 并回后以实际跟车判据回报。到达刹车区便按原惯性滑行，护卫与殿后虽同侧仍需重新就位。
+    const order = state.order;
+    if (order && order.phase !== 'done') {
+      const aligned = state.side === (order.mode === 'rush' ? 1 : -1);
+      const settled = aligned && !state.approach && distance >= clearance && (matching || covering);
+      order.phase = state.lane ? state.returning || !state.target ? 'merging' : 'passing'
+        : settled ? 'done' : (state.approach || aligned) && b.bridge.canDrive(car) ? 'approach' : 'waiting';
+    }
+    if (state.target) car.dir = side;
+    else if (matching || covering) car.dir = 0;
     else car.dir = side * Math.sign(remaining);
   }
 
@@ -206,5 +241,5 @@ SA.Convoy = (() => {
     queue(b, 1);
   }
 
-  return Object.freeze({ deploy, steer, resolve, escort });
+  return Object.freeze({ deploy, order, steer, resolve, escort });
 })();
