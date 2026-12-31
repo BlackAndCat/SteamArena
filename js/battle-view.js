@@ -1855,7 +1855,8 @@ SA.BattleView.create = function createBattleView(api) {
   // 铁匠铺后院（序章）/ 野地（遭遇战）/ 预选赛（其余比赛）。天空不动，远景、中远景、中景按不同视差平移，地面 1:1，
   // 近景（废料堆、长草、前排观众）压在车前面、画面最下沿，移动得比车还快。场景动效用自己的时钟，不跟战斗暂停
   let BD = null;
-  const sceneT = () => performance.now() / 1000;
+  // 同步比稿的四次绘制锁在当前固定步。普通场景保留原来的独立时钟。
+  const sceneT = () => feel?.study && B.presentation ? B.t : performance.now() / 1000;
   function drawBackdrop(vw, vh, oy) {
     // 判胜后把留场时间交给乡野围观者，按同一节拍回应掌声。场景缓存与开战参数不保存这场的结果。
     // 天空单独抵消追炮镜头的缩放，地面仍严格随战场相机移动。
@@ -1903,7 +1904,7 @@ SA.BattleView.create = function createBattleView(api) {
       opts.yaw = yaw;
       opts.turning = !!cam.turn;
       if (feel.landscape) feel.landscape.paint(ctx, cam, face, feel.reduced ? 0 : B.t);
-      else SA.Scenes.back(BD, ctx, vw, vh, oy, cam.x, now, opts);
+      else SA.Scenes.back(BD, ctx, vw, vh, oy, cam.x, now, opts, feel.study);
       // 旧桥和露天矿同用田野看台。只在后景上收窄栅栏和观众的反差，桥墩、热渣与车身不吃这层雾色。
       if (!B.trial?.originalView && (B.ter?.id === 'bridge' || B.ter?.id === 'mine')) {
         ctx.fillStyle = B.ter.id === 'bridge' ? '#a4aa9143' : '#ad967849';
@@ -3178,8 +3179,10 @@ SA.BattleView.create = function createBattleView(api) {
     g.save();
     g.translate(shx, shy);
     drawTerrain(shx, shy);
+    // 此处只有地面与场景实物。车、兵、准星和炮弹在后续图层，不能给整屏套滤色。
+    if (feel.study?.active) feel.study.foreground(g, cam, groundAt);
     const lane = B.convoy && SA.GauntletView.lanePose(B);
-    if (B.mobSystem) SA.GauntletView.back(g, B, t, groundAt, effectsOn() && !feel.reduced, lane);
+    if (B.mobSystem) SA.GauntletView.back(g, B, t, groundAt, effectsOn() && !feel.reduced, lane, feel.study);
     if (effectsOn()) feel.depth.draw(g, 'far');
     g.restore();
     g.restore();
@@ -7948,7 +7951,10 @@ SA.BattleView.create = function createBattleView(api) {
     // 开场时备好小纹理，出膛与爆炸首帧不逐像素计算噪声。
     if (!B.trial?.originalView) feel.gas = reportGas();
     BD = SA.Scenes.pick(opts);
-    if (B.ter?.points) feel.landscape = SA.TerrainScenes.make(B.ter, B.trial?.originalView);
+    // 剪影画稿只随独立工具或指定本地试驾加载，未选稿时正式入口没有这份画笔。
+    if (!SA.RELEASE && SA.S?.previewOnly && (B.trial || B.presentation) && SA.SceneryStudy)
+      feel.study = SA.SceneryStudy.create(B.ter, BD);
+    if (B.ter?.points) feel.landscape = SA.TerrainScenes.make(B.ter, B.trial?.originalView, feel.study);
     SA.Scenes.beginAnimals?.();
     JETS.clear(); HOOK.p = HOOK.e = null; HFLY.clear(); HFX = [];
     bossShieldHits.length = 0; bossShieldCueAt = -99; bossBarTrail = 1; bossShieldHover = null;

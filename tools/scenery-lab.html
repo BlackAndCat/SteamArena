@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title></title>
+  <link rel="icon" href="data:,">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(ellipse at top,#383132,#131216 70%);color:#e9bb7b}
+    main{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;padding:6px;min-height:100dvh}
+    button{background:#211f25;border:1px solid #806648;border-radius:3px;color:inherit;cursor:pointer;padding:0;touch-action:manipulation;overflow:hidden}
+    button:hover,button[aria-pressed=true]{background:#663021;border-color:#fdbe50;color:#fff0c4}
+    button:focus-visible{outline:2px solid #ffdb92}
+    nav,footer{display:flex;gap:5px;align-items:center;max-width:100%}
+    nav div{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+    button{min-width:42px;height:42px}
+    nav div button{min-width:74px;width:74px}
+    img{width:100%;height:100%;display:block;object-fit:cover;opacity:.64}
+    button:hover img,button[aria-pressed=true] img{opacity:1}
+    section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:min(100%,calc((100dvh - 122px)*1.776),2040px)}
+    section button{height:auto;line-height:0}
+    section.solo{grid-template-columns:1fr}
+    canvas{display:block;image-rendering:pixelated;width:100%;height:auto}
+    svg{display:block;margin:auto;fill:currentColor;width:26px;height:26px}
+    input{min-width:40px;width:min(50vw,600px);accent-color:#e8ae54}
+    @media(max-aspect-ratio:4/5){
+      section{grid-template-columns:1fr;gap:4px;width:min(100%,calc((100dvh - 134px)*.444))}
+      section.solo{width:100%}
+      footer{gap:3px}
+      input{width:calc(100vw - 248px)}
+    }
+    @media(max-height:520px) and (orientation:landscape){
+      main{flex-direction:row;gap:6px;padding:4px}
+      nav,nav div,footer{flex-direction:column;max-height:calc(100dvh - 12px)}
+      nav div{overflow-y:auto}
+      nav button{width:56px;min-height:39px}
+      nav div button{min-width:56px;width:56px}
+      footer button{min-height:38px}
+      input{writing-mode:vertical-lr;width:34px;height:max(50px,calc(100dvh - 263px))}
+      section{width:min(calc(100vw - 135px),calc((100dvh - 22px)*1.776))}
+    }
+    [hidden]{display:none}
+  </style>
+</head>
+<body>
+  <main>
+    <nav>
+      <button id="prev"><svg viewBox="0 0 24 24"><path d="M16 2L5 12L16 22L18 19L10 12L18 5Z"/></svg></button>
+      <div></div>
+      <button id="next"><svg viewBox="0 0 24 24"><path d="M8 2L19 12L8 22L6 19L14 12L6 5Z"/></svg></button>
+    </nav>
+    <section></section>
+    <footer>
+      <button id="play"><svg viewBox="0 0 24 24"><path d="M5 3H10V21H5ZM14 3H19V21H14Z"/></svg></button>
+      <button id="reset"><svg viewBox="0 0 24 24"><path d="M3 3L6 6A9 9 0 1 1 3 15H6A6 6 0 1 0 8 8L11 11H3Z"/></svg></button>
+      <input type="range" min="0" max="420" value="0">
+      <button id="slow" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 16L5 10L9 7H13L17 11L18 13L19 9H23V14L19 16H16L18 20H14L12 17H8L7 20H3L5 17H1Z"/></svg></button>
+      <button id="face"><svg viewBox="0 0 24 24"><path d="M2 3L5 6A9 9 0 0 1 21 10H18A6 6 0 0 0 7 8L10 11H2ZM22 21L19 18A9 9 0 0 1 3 14H6A6 6 0 0 0 17 16L14 13H22Z"/></svg></button>
+      <button id="quiet" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 17H20V20H3ZM5 16V11L9 8H13L20 4L22 7L15 11L16 16Z"/><path id="cross" d="M3 1L23 21L21 23L1 3Z"/></svg></button>
+    </footer>
+  </main>
+  <!-- 只载入无声回放和正式画笔，不初始化战役、存档写入、真人 HUD 与音频总线。 -->
+  <script src="../js/platform.js"></script>
+  <script src="../js/config.js" data-sa-preload></script>
+  <script src="../js/input.js"></script>
+  <script src="../js/palette.js"></script>
+  <script src="../js/coal.js"></script>
+  <script src="../js/animals.js"></script>
+  <script src="../js/scenes.js"></script>
+  <script src="../js/stage-scenes.js"></script>
+  <script src="../js/modules.js"></script>
+  <script src="../js/module-art.js"></script>
+  <script src="../js/dynamics.js"></script>
+  <script src="../js/sprites.js"></script>
+  <script src="../js/legs.js"></script>
+  <script src="../js/vehicle.js"></script>
+  <script src="../js/content.js"></script>
+  <script src="../js/stage-cars.js"></script>
+  <script src="../js/state.js"></script>
+  <script src="../js/ui.js"></script>
+  <script src="../js/camp.js"></script>
+  <script src="../js/camp-ui.js"></script>
+  <script src="../js/home-scene.js"></script>
+  <script src="../js/terrain-fields.js"></script>
+  <script src="../js/terrain-london.js"></script>
+  <script src="../js/terrain-water.js"></script>
+  <script src="../js/terrain-climate.js"></script>
+  <script src="../js/terrain.js"></script>
+  <script src="../js/terrain-motion.js"></script>
+  <script src="../js/terrain-rigging.js"></script>
+  <script src="../js/terrain-stations.js"></script>
+  <script src="../js/terrain-works.js"></script>
+  <script src="../js/terrain-damage.js"></script>
+  <script src="../js/terrain-art.js"></script>
+  <script src="../js/terrain-scenes.js"></script>
+  <script src="../js/terrain-machinery.js"></script>
+  <script src="../js/terrain-weather.js"></script>
+  <script src="../js/terrain-halls.js"></script>
+  <script src="../js/terrain-london-art.js"></script>
+  <script src="../js/terrain-industrial.js"></script>
+  <script src="../js/terrain-transit.js"></script>
+  <script src="../js/terrain-channel-glass.js"></script>
+  <script src="../js/terrain-stations-art.js"></script>
+  <script src="../js/terrain-places.js"></script>
+  <script src="../js/terrain-finish.js"></script>
+  <script src="../js/terrain-damage-art.js"></script>
+  <script src="../js/battle-mobs.js"></script>
+  <script src="../js/convoy.js"></script>
+  <script src="../js/steam-circuit.js"></script>
+  <script src="../js/gauntlet.js"></script>
+  <script src="../js/mod-media.js"></script>
+  <script src="../js/mods.js"></script>
+  <script src="../js/battle-effects.js"></script>
+  <script src="../js/mod-view.js"></script>
+  <script src="../js/mod-runtime.js"></script>
+  <script src="../js/mob-art.js"></script>
+  <script src="../js/gauntlet-sites.js"></script>
+  <script src="../js/gauntlet-view.js"></script>
+  <script src="../js/steam-view.js"></script>
+  <script src="../js/turn-view.js"></script>
+  <script src="../js/battle-depth.js"></script>
+  <script src="../js/fire-view.js"></script>
+  <script src="../js/battle-view.js"></script>
+  <script src="../js/battle.js"></script>
+  <script src="scenery-view.js"></script>
+  <script src="scenery-lab.js"></script>
+</body>
+</html>

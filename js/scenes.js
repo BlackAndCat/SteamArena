@@ -217,6 +217,7 @@ SA.Scenes = (() => {
   // 看台、田埂等落在赛道后沿 F0。远景独立于赛道升降，近镜地面抬高超过缓冲区后
   // 才带起远处的山脊，保留风车和建筑的轮廓。仰拍时前几层自然下移，露出河面和屋顶。
   function depthLayer(g, S, vw, oy, camx, depth, draw) {
+    S.study?.cut(depth);
     const z = S.skyZoom || 1, lz = 1 + (z - 1) * depth, screenW = vw * z;
     const lw = screenW / lz;
     const lx = (camx + vw / 2 - screenW / 2) * depth + (screenW - lw) / 2 - (S.panoYaw || 0) * lw;
@@ -2056,7 +2057,7 @@ SA.Scenes = (() => {
     return built[key];
   }
   // 画背景（天空 → 中景）：画在世界画布的视口像素里；t = 秒（场景自己的时钟，不跟战斗暂停）
-  function back(id, g, vw, vh, oy, camx, t, opts) {
+  function back(id, g, vw, vh, oy, camx, t, opts, study) {
     const S = get(id);
     S.skyZoom = Math.max(0.1, Number(opts?.skyZoom) || 1);
     S.viewHeight = vh;
@@ -2067,10 +2068,18 @@ SA.Scenes = (() => {
     S.panoActive = true;
     panoMode = true;
     try {
+      // 短场的天空、远岸与看台依次落在各自深度上，取当前层的透明边界，转角和投影仍由原笔执行。
+      if (study?.active) {
+        S.study = study;
+        g = study.begin(g);
+      }
       S.back(g, vw, vh, oy, camx, t, opts);
+      S.study?.actors();
       drawDynamicCrowd(id, S, g, vw, oy, camx, t, opts);
       animalBack(id, S, g, vw, oy, camx, t);
+      S.study?.finish();
     } finally {
+      if (S.study) S.study = null;
       panoMode = false;
       S.panoActive = false;
       S.panoYaw = 0;

@@ -101,7 +101,7 @@ SA.TerrainScenes = (() => {
     retort: ['#865b50', '#765050', 0.19],
     dover: ['#cadae0', '#acc0c4', 0.16],
   };
-  function make(ter, original = false) {
+  function make(ter, original = false, study) {
     const key = ter.def.id;
     const kind = key === 'ford' ? 'marsh' : key === 'floe' ? 'canal'
       : key === 'wall' || key === 'lane-stone' ? 'foundry'
@@ -1133,16 +1133,27 @@ SA.TerrainScenes = (() => {
       ctx.globalAlpha = 1;
     }
 
+    // 样机只接收两条独立景带与动作画笔。近处桥架、落物和真实钟摆仍然跟随原战斗坐标。
+    if (study) study.prepare(back.c, near.c, skyBand.c);
+    function animate(ctx, time, left, right) {
+      machinery(ctx, Math.floor(time * 10), left, right);
+      if (place?.animate) {
+        if (tone) ctx.globalAlpha = 1 - tone[2];
+        place.animate(ctx, time, left, right);
+        ctx.globalAlpha = 1;
+      }
+    }
+
     // 全景带按场心投影，四个面在同一张图上各移四分之一幅。取模后再补一幅，负坐标亦无漏底。
     // 车架升降和高抛只轻微影响河岸高度，真正的路沿、脚底和投影由同一台战斗相机控制。
     function paint(ctx, cam, face, time) {
-      const center = cam.x + cam.w / 2 - 640, frame = Math.floor(time * 10);
+      const center = cam.x + cam.w / 2 - 640, bands = study?.active && study.bands();
       const dy = round(Math.max(-58, Math.min(69, ((648 - cam.y) * cam.z - 648) * 0.32)));
       // 拼接点取整到设备像素。只取整逻辑横坐标时，两幅图各覆盖半个像素，叠起来仍会透出底色。
       const pixels = ctx.canvas.width, period = round(width * pixels / 1280), scale = period / width;
       ctx.imageSmoothingEnabled = false;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(skyBand.c, 0, 0, pixels, round(570 * scale));
+      ctx.drawImage(bands ? bands.sky : skyBand.c, 0, 0, pixels, round(570 * scale));
       for (const strip of [back, near]) {
         const close = strip === near, y = close ? dy : 0;
         const travel = place?.scroll ? time * place.scroll[+close] : 0;
@@ -1151,16 +1162,12 @@ SA.TerrainScenes = (() => {
           if (x + period <= 0) continue;
           ctx.setTransform(scale, 0, 0, scale, x, round(y * scale));
           if (!close && !face && !cave && !place?.overcast) ctx.drawImage(sun.c, (works ? 1134 : forest ? 864 : winter ? 1038 : kind === 'basin' ? 1274 : 552) - 112, winter ? 45 : 84);
-          ctx.drawImage(strip.c, 0, 0);
+          ctx.drawImage(bands ? (close ? bands.near : bands.back) : strip.c, 0, 0);
           if (close) {
             // 用本块已经取整的实际原点反推可见列，两端各多留两列，避免缩绘时擦过镜头边界。
             const left = -x / scale - 2, right = (pixels - x) / scale + 2;
-            machinery(ctx, frame, left, right);
-            if (place?.animate) {
-              if (tone) ctx.globalAlpha = 1 - tone[2];
-              place.animate(ctx, time, left, right);
-              ctx.globalAlpha = 1;
-            }
+            if (bands) study.motion(ctx, time, left, right, animate);
+            else animate(ctx, time, left, right);
           }
         }
       }

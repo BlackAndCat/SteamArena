@@ -114,9 +114,19 @@
 
 #### P1-3 · 封闭方盒剪影转身
 
-- [x] `+turn-box` · [三栏比稿](http://localhost:5173/tools/turn-lab.html?car=twin)从左到右或从上到下为原投影、甲实心暗铁、乙顶面与侧面分色。点画面放大或返回，底栏暂停、重播、倒拖、四分之一速，最右轮换平地、下坡、上坡。进入按 1 倍速播放。上排依次为[履带](http://localhost:5173/tools/turn-lab.html?car=track)、[短四足](http://localhost:5173/tools/turn-lab.html?car=short)、[双节侧炮](http://localhost:5173/tools/turn-lab.html?car=twin)、[双节裙板](http://localhost:5173/tools/turn-lab.html?car=skirt)、[三节长车](http://localhost:5173/tools/turn-lab.html?car=long&grade=down)、[反装炮](http://localhost:5173/tools/turn-lab.html?car=rear)、[战损](http://localhost:5173/tools/turn-lab.html?car=wreck)、[受撞](http://localhost:5173/tools/turn-lab.html?car=crash)。[原双车取景](http://localhost:5173/tools/turn-lab.html?classic=1)保留。
+- [x] `169d2f0` · `+turn-box` · [三栏比稿](http://localhost:5173/tools/turn-lab.html?car=twin)从左到右或从上到下为原投影、甲实心暗铁、乙顶面与侧面分色。点画面放大或返回，底栏暂停、重播、倒拖、四分之一速，最右轮换平地、下坡、上坡。进入按 1 倍速播放。上排依次为[履带](http://localhost:5173/tools/turn-lab.html?car=track)、[短四足](http://localhost:5173/tools/turn-lab.html?car=short)、[双节侧炮](http://localhost:5173/tools/turn-lab.html?car=twin)、[双节裙板](http://localhost:5173/tools/turn-lab.html?car=skirt)、[三节长车](http://localhost:5173/tools/turn-lab.html?car=long&grade=down)、[反装炮](http://localhost:5173/tools/turn-lab.html?car=rear)、[战损](http://localhost:5173/tools/turn-lab.html?car=wreck)、[受撞](http://localhost:5173/tools/turn-lab.html?car=crash)。[原双车取景](http://localhost:5173/tools/turn-lab.html?classic=1)保留。
   - 只在独立样机按起转车况读取整车轮廓与支撑，封孔后挤出真实厚度，侧挂外伸沿箱壁转。三栏同一固定步，种子 32。受撞组在过中前给已有检查的角冲量 0.025，平地与上坡中止，下坡去程完成、回程中止。抬头观察步的支点移到承重脚，按支点倾斜后再绕车体中轴转向。战损组在去程四分之一后经实伤入口打坏上层火炮，毁前图纸与毁后外沿独立，支持跨越破口来回拖帧。
   - [浏览器检查](../tools/turn-lab-check.py)八车三坡共 24 组，1,136 次实像素检查未见中腹漏空，正面宽 76～112 像素。新稿 40 项两端逐像素贴合，旧稿 20 项，工坊长炮管口未裁。倒拖固定软件画布，五种桌面与模拟触屏尺寸通过。五车复用已取轮廓的画笔提交 P90 原稿 4.7、甲 2.4、乙 2.7 毫秒，不含初次提取、读回与 GPU 合成。首关、图集 252、试驾、战役 136 局、实战转身按键、四种模拟触屏和双指驾驶通过。**待制作人选稿**，未替换正式投影，工具控件读屏原稿待审。
+
+#### P1-3 · 全地形剪影与真实岸炮
+
+- [x] `+scenery-lab` · [多佛](http://localhost:5173/tools/scenery-lab.html?terrain=dover) · [钟楼](http://localhost:5173/tools/scenery-lab.html?terrain=clock) · [伦敦塔](http://localhost:5173/tools/scenery-lab.html?terrain=tower) · [预选赛](http://localhost:5173/tools/scenery-lab.html?terrain=qual) · [海峡](http://localhost:5173/tools/scenery-lab.html?terrain=channel) · [断桥](http://localhost:5173/tools/scenery-lab.html?terrain=cutwater)。从左到右逐行看，竖屏从上向下。原稿、甲浅雾、乙深色剪影、丙逆光与强动作。点图放大或返回。上方选图和前后场，下方暂停、重播、拖帧、四分之一速、转面与预警期间提前静场。稿名及读屏文案待审。
+  - [多佛首炮](http://localhost:5173/tools/scenery-lab.html?terrain=dover&frame=140) · [伦敦塔首炮](http://localhost:5173/tools/scenery-lab.html?terrain=tower&frame=159) · [点火前静场](http://localhost:5173/tools/scenery-lab.html?terrain=dover&quiet=before) · [出膛后静场](http://localhost:5173/tools/scenery-lab.html?terrain=dover&quiet=after)。同局种子 20261230，规则 60 Hz，四栏共用一次推进，概览约 30 Hz，放大跟随刷新。真实预警抬管，发源点、初始切线、复进和落点都取本发。静场组只提前设置原有休整状态。普通单挑无有效炮位时不造发射。
+  - 临时副本可驾驶 [多佛乙](http://localhost:5173/?feel=1&terrain=dover&convoy=1&scenery=b&warAudio=0)、[钟楼四足丙](http://localhost:5173/?feel=2&terrain=clock&convoy=1&scenery=c&warAudio=0)、[广场甲配化学乙](http://localhost:5173/?feel=1&terrain=parade&convoy=1&steam=jet&scenery=a&chem=b&warAudio=0)。本地 `feel=1|2` 加 `scenery=a|b|c` 才加载工具画笔。普通入口、无效稿号与发行清单保持原版。**待制作人选稿**。
+  - [浏览器检查](../tools/scenery-lab-check.py)覆盖 38 个注册地形、17 个开发地形和 6 种附加短场，四面合计 244 次。取样无黑缝，回拖后车、兵、在途弹和场地时标相同，主档、蓝图和天气偏好无写入。多佛、伦敦塔分别在 4.817 秒与 11.650 秒击发，口焰源点为 (-848, 202.88) 与 (208, 356)。点火前撤销，出膛后四次取样与正常弹道相同，关闭可选特效并减少动效仍保留真炮。
+  - 车道原本在地形之后绘制，必须在铺设前单独处理原纹理，路沿提亮避开深水。第 100 步避开车体和积水，关闭可选特效取接地线上方 12 像素的加权亮度，原稿至甲乙丙依次为多佛 161 / 168.6 / 170.5 / 174.1，钟楼 99.5 / 112.1 / 116 / 120.4。五种桌面与模拟触屏画幅、首关、图集 252、试驾实射、编队、视口、转向、加载、化学与战役 136 局通过。突围 1,008 局和潮水 63 局与化学关联基线逐字段一致。
+  - 本地固定步试驾分别重开四稿，各 780 步，逐发事件与每半秒轨迹相同。多佛、钟楼、伦敦塔稳定段绘制提交 P90 分别为 4.8～6.2、1.2～1.3、5.1～5.3 毫秒，首步最高 35.3。另轮丙稿钟楼与伦敦塔各一帧超过 16.67 毫秒。倒拖重放 9 秒预热时可超过 100 毫秒，连续拖动只结算末次定位。不含 GPU 合成和实体手机。
+  - 普通画笔四车 80 兵 1,800 帧，P90 为 5.1 毫秒，首帧 23.5，稳定最长 11.4，494 条表现开关记录相同。五车十二图各 1,800 帧，P90 为 5.8～11.4 毫秒。
 
 ### P2 · 大锅小车单独复现
 

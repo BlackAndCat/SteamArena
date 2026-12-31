@@ -200,12 +200,16 @@ SA.GauntletSites = (() => {
   }
 
   // 炮口先露引火，发射后膨起短促焰舌和烟团。曳迹只截取已飞过的一小段真实抛物线。
-  function shot(a, p, t) {
+  function shot(a, p, t, study) {
     const { box, rod, oval, g } = a;
     const { sourceX, sourceY, targetX, targetY } = p;
     const dir = Math.sign(targetX - sourceX);
     const age = t - p.fireAt;
-    if (age < 0) {
+    // 独立比稿只能接管预热与炮口短闪，在途实弹、预警落点和弹道仍共用下方的原画。
+    if (study?.active && age < 0.48) {
+      study.muzzle(a, p, t);
+      if (age < 0) return;
+    } else if (age < 0) {
       const heat = clamp((t - p.at) / (p.fireAt - p.at));
       const r = 3 + 6 * heat;
       oval(sourceX, sourceY, r + 4, r + 3, '#ff5d273d');
@@ -213,8 +217,7 @@ SA.GauntletSites = (() => {
       rod(sourceX - dir * 16, sourceY - 2, sourceX, sourceY - 4, 2, '#ffc076');
       box(sourceX - 2, sourceY - 3, 4, 6, '#fff7ae');
       return;
-    }
-    if (age < 0.48) {
+    } else if (age < 0.48) {
       const alpha = g.globalAlpha;
       g.globalAlpha *= 1 - age / 0.48;
       for (let i = 0; i < 5; i++) {
@@ -368,21 +371,23 @@ SA.GauntletSites = (() => {
   }
 
   // 各危机共享同一战斗时钟，不在画笔内积累时间或重新抽取落点。
-  function draw(g, b, t, groundAt) {
+  function draw(g, b, t, groundAt, study) {
     const { ter, cam, gauntlet } = b;
     const { batteries, falling } = ter.works;
     const a = SA.TerrainMachinery.pen(g);
     g.save();
     for (let i = 0; i < batteries.length; i++) {
       const gun = batteries[i];
-      if (seen(cam, gun.x, 266)) battery(a, gun, ter, i % 3, t);
+      if (!seen(cam, gun.x, 266)) continue;
+      if (study?.active) study.battery(a, gun, t, reefs[i % 3]);
+      else battery(a, gun, ter, i % 3, t);
     }
     if (gauntlet.smoke) smoke(a, cam, gauntlet.smoke, t, groundAt);
     for (const p of falling) {
       if (!p.source) continue;
       if (seen(cam, p.targetX, 106)) groundLight(a, p, t, groundAt);
       if (!seen(cam, p.x, 103) && !seen(cam, p.sourceX, 80)) continue;
-      if (p.source === 'battery') shot(a, p, t);
+      if (p.source === 'battery') shot(a, p, t, study);
       else debris(a, p, t);
     }
     g.restore();

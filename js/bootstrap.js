@@ -103,13 +103,17 @@
       free.setAttribute('data-sa-workshop', '');
       entries.unshift(free);
       // 只有明确指定画稿的本地试驾才加载比稿画笔，发行清单与普通入口均不引用它。
-      const take = url.searchParams.get('chem');
-      if (/^[12]$/.test(url.searchParams.get('feel')) && ['a', 'b', 'c'].includes(take)) {
-        const pen = document.createElement('script');
-        pen.src = 'tools/chem-view.js';
-        pen.setAttribute('data-sa-workshop', '');
-        entries.unshift(pen);
-        SA.chemPreview = take;
+      if (/^[12]$/.test(url.searchParams.get('feel'))) {
+        for (const [key, file] of [['chem', 'tools/chem-view.js'], ['scenery', 'tools/scenery-view.js']]) {
+          const take = url.searchParams.get(key);
+          if (!['a', 'b', 'c'].includes(take)) continue;
+          const pen = document.createElement('script');
+          pen.src = file;
+          pen.setAttribute('data-sa-workshop', '');
+          entries.unshift(pen);
+          if (key === 'chem') SA.chemPreview = take;
+          else SA.sceneryPreview = take;
+        }
       }
     }
     const totalScripts = entries.length;

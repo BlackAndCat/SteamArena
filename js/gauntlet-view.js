@@ -147,12 +147,12 @@ SA.GauntletView = (() => {
     g.restore();
   }
 
-  function route(g, b, groundAt, active) {
+  function route(g, b, groundAt, active, study) {
     const t = b.t;
     for (const post of posts(b, groundAt)) {
       if (visible(b.cam, post.x, post.finish ? 510 : 26)) signal(g, b, post, t, active);
     }
-    SA.GauntletSites.draw(g, b, t, groundAt);
+    SA.GauntletSites.draw(g, b, t, groundAt, study);
   }
 
   // 两车共享一条固定宽度的路面。换位只投影僚机和接地点，主车速度、镜头和路肩都不随横移改变。
@@ -215,7 +215,7 @@ SA.GauntletView = (() => {
 
   // 先烘一段能首尾相接的透视铺装，再按实际地高逐段贴在近岸之后。
   // 横向纹理只认世界列；镜头移动、停车、刹车与切换编队都不会挪动砖缝或凭空生成土台。
-  function passingLane(g, b, lane, groundAt) {
+  function passingLane(g, b, lane, groundAt, study) {
     const car = b.wingman;
     const { amount, scale, rise, base, depth } = lane;
     const { flood, water } = b.ter?.works || {};
@@ -343,6 +343,8 @@ SA.GauntletView = (() => {
         }
       }
     }
+    // 样机只换底纹，水膜、破口、钢栅透空和实际车辙仍读同一张原始路面。
+    const road = study?.active ? study.road(strip) : strip;
     let start = left, y = Math.round(groundAt(left));
     for (let x = left + 1; x <= right; x++) {
       const next = Math.round(groundAt(x));
@@ -357,7 +359,7 @@ SA.GauntletView = (() => {
         g.drawImage(strip.film, u % strip.film.width, 0, x - start, height, start, y - depth, x - start, height);
         g.globalAlpha = alpha;
       }
-      if (height) g.drawImage(strip, u, 0, x - start, height, start, y - depth, x - start, height);
+      if (height) g.drawImage(road, u, 0, x - start, height, start, y - depth, x - start, height);
       y = next;
       start = x;
     }
@@ -392,11 +394,11 @@ SA.GauntletView = (() => {
   }
 
   // 运动相位只由出生时间、速度和真实击发时刻给出。向右追车的单位绕锚点镜像，炮口与落地点一起反向。
-  function back(g, b, t, groundAt, active, lane) {
+  function back(g, b, t, groundAt, active, lane, study) {
     g.save();
     g.imageSmoothingEnabled = false;
-    if (lane) passingLane(g, b, lane, groundAt);
-    if (b.gauntlet) route(g, b, groundAt, active);
+    if (lane) passingLane(g, b, lane, groundAt, study);
+    if (b.gauntlet) route(g, b, groundAt, active, study);
     for (const p of b.mobMines) {
       if (!visible(b.cam, p.x, 16)) continue;
       const x = Math.round(p.x), y = Math.round(p.y);
