@@ -9,7 +9,7 @@ SA.BattleView.create = function createBattleView(api) {
   const camera = api.camera;
   const isP = api.isP, facesRight = api.facesRight, cellX = api.cellX, cellY = api.cellY, frontEdge = api.frontEdge;
   const groundAt = api.groundAt, surfaceAt = api.surfaceAt || ((routeLayer, x) => groundAt(x)), crateAt = api.crateAt, modBox = api.modBox, modCenter = api.modCenter, cellAt = api.cellAt;
-  const muzzle = api.muzzle, targetAt = api.targetAt, aimAngle = api.aimAngle, spreadDeg = api.spreadDeg, barrel = api.barrel, launch = api.launch, predict = api.predict;
+  const muzzle = api.muzzle, targetAt = api.targetAt, aimAngle = api.aimAngle, spreadDeg = api.spreadDeg, barrel = api.barrel, launch = api.launch;
   const tiltOf = api.tiltOf, pivY = api.pivY, toWorld = api.toWorld;
   const step = api.step;
   let B = null, cv, g, dg, wc, wrap, hud = {};
@@ -1106,7 +1106,7 @@ SA.BattleView.create = function createBattleView(api) {
   // 高抛影子和瞄准扇形会在每帧绘制。复用筛选结果，避免战斗中持续制造短命数组。
   const _lobShotsBuf = [], _sideCarsBuf = [null, null];
   // 扇区折线按帧从头覆写，不按射线数乘飞行步数重复分配坐标数组。
-  const _fanBaseBuf = [], _fanRaysBuf = [], _fanPolyABuf = [], _fanPolyBBuf = [];
+  const _fanRaysBuf = [], _fanPolyABuf = [], _fanPolyBBuf = [];
   // 伤害飘字每帧都要筛选、计算方框并按档位排序。三块缓冲只保存当前帧结果，
   // 不改动 B.dmg 的所有权，避免把表现层复用数组暴露给战斗规则或合并逻辑。
   const _dmgRectsBuf = [], _dmgDrawBuf = [];
@@ -3711,18 +3711,9 @@ SA.BattleView.create = function createBattleView(api) {
       if (foe.tactic === 'widow' || (foe.tactic === 'queen' && !B.opening && !B.trial?.originalView)) drawLobShadow(foe);
     }
     B.previewInfo = null;
-    // 强光和贯穿期间把预览退到后面，保留准星、沙漏与输入。
-    if (B.aim && !B.p.turn && !B.p.dead && !api.offWheels(B.p) && (B.gauntlet || (B.e && !B.e.dead))) {
+    // 战场实体和烟火绘制后再画几何射界，爆点不能使当前射向消失。
+    if (B.aim && !B.p.turn && !B.p.dead && !api.offWheels(B.p) && !B.done) {
       g.save();
-      if (effectsOn() && shot && groupHas(B.p, B.p.sel, 'cannon_heavy')) {
-        g.globalAlpha = feel.breach ? 0.12 : clamp((t - shot.at - 0.14) / 0.32, 0, 1);
-        // 重击回震时再让预览淡入，避免伤害数字出现的瞬间用亮扇面盖掉破口。
-        if (!feel.breach && feel.reveal != null && t < feel.reveal + 0.2) {
-          g.globalAlpha = 0.12 + 0.88 * easeIO((t - feel.reveal) / 0.2);
-        } else if (!feel.breach && pulse?.push > 0 && !pulse.ramp) {
-          g.globalAlpha = 0.12 + 0.88 * clamp((t - pulse.at - pulse.hold) / pulse.settle, 0, 1);
-        }
-      }
       drawPreview();
       g.restore();
     }
@@ -5210,156 +5201,59 @@ SA.BattleView.create = function createBattleView(api) {
   }
 
   // ---------- 散布扇区 ----------
-  // 旧做法：17 条弹道各自按步长采样到「撞上的那一格」，相邻两条连成条带。对方一动，某条弹道擦过模块边缘就从
-  // 前一块跳到后一块（或穿过缝隙飞到地上），整条条带跟着跳。新做法让扇区形状只随连续量变化：
-  // ① 每条弹道用解析抛物线逐步走，每一步当作一小段弦做精确求交（模块逐格走、货箱矩形、地面逐像素），
-  //    入射点连续变化，擦过模块角 / 顶面的弹道也不会时有时无；
-  // ② 相邻两条弹道撞的东西不同（或终点离得远）就在中间补一条再比，直到角度差极小 ——
-  //    扇区边缘因此落在「刚好擦过模块角」的那条弹道上，对方移动时边缘跟着角点平滑滑动；
-  // ③ 高抛按世界坐标一直画到真实落点。直射穿过准星以后的部分沿弹道方向淡出（准星处的法平面往后 FAN_TAIL 像素），漏过缝隙的弹道只留一段渐隐的尾巴。
-  // 发射参数与 battle.js 的 launch() 一致（出膛点、偏弹射界限制、车身俯仰），只用于画面。
-  const FAN_TAIL = C * 2.5, FAN_STEP = T.PREVIEW_STEP, FAN_BUDGET = 23;
-  const fanPool = { points: [], used: 0, bins: [] };
-  function fanLaunch(s, w, deg, jit, sequential = false) {
-    const shot = launch(s, w, deg, jit);
-    const air = B.ter?.works?.climate;
-    return { x0: shot.x, y0: shot.y, vx: shot.vx, vy: shot.vy, g: shot.g, shot,
-      flow: sequential && air?.active ? air : null,
-      path: !sequential && air?.active ? air.forecast(shot) : null };
-  }
-  const fanAt = (L, t) => {
-    if (L.path) { const p = L.path(t); return [p.x, p.y]; }
-    return [L.x0 + L.vx * t, L.y0 + L.vy * t + L.g * t * t / 2];
-  };
-  // 预览只负责裁剪直射的淡出尾巴。碰到哪一层、是否越过硬射程，完全由规则层判定。
-  function fanSeg(ctx, x0, y0, x1, y1, L, index) {
-    const swing = B.ter?.works?.clock?.path(B.t + index * ctx.step, ctx.step);
-    const touch = api.flightContact(L.shot, x0, y0, x1, y1, ctx.targets, ctx.axes, swing);
-    const hit = touch && [touch.t, touch.key, touch.x, touch.y];
-    const pl = ctx.plane;
-    if (pl) {
-      const s0 = (x0 - pl.x) * pl.dx + (y0 - pl.y) * pl.dy - FAN_TAIL, s1 = (x1 - pl.x) * pl.dx + (y1 - pl.y) * pl.dy - FAN_TAIL;
-      const t = s0 >= 0 ? 0 : s1 > 0 ? s0 / (s0 - s1) : Infinity;
-      if (t < (hit?.[0] ?? Infinity)) return [t, 'tail'];
-    }
-    return hit;
-  }
-  // 一条弹道：返回折线点、终点和撞到的东西（'tail' = 淡出尾巴走完，'out' = 飞出画面）
+  // 中心线和边界只取出膛几何。硬射程由弹心到炮口的距离决定，地形、目标及炮管前的墙都不参与。
+  // 空中有局部喷流时仍按实弹小步积分，均匀风场直接算采样点，折线跨出画布后交给画布裁剪。
+  const FAN_STEP = T.PREVIEW_STEP;
+  const fanPool = { points: [], used: 0 };
   function fanTrace(ctx, jit) {
-    const L = fanLaunch(ctx.s, ctx.w, ctx.deg, jit, true);
-    const sample = L.flow ? {} : null;
-    // 第三项记录飞行时间，供相邻弹道按同一时刻拼接；碰撞后的终点仍停在真实入射时刻。
-    const pool = ctx.pool, sky = L.shot?.range ? null : ctx.sky;
-    const pts = [];
+    const sh = api.shotGeometry(ctx.s, ctx.w, ctx.deg, jit);
+    const air = B.ter?.works?.climate, flow = air?.active && air;
+    const stride = ctx.center ? 2 : ctx.lob ? 6 : 3;
+    const step = flow?.jets?.length ? 1 : stride;
+    const sample = {}, pts = [];
     const add = (x, y, t) => {
-      const p = pool ? (pool.points[pool.used++] ||= []) : [];
+      const p = fanPool.points[fanPool.used++] ||= [];
       p[0] = x; p[1] = y; p[2] = t; pts.push(p);
-      return p;
     };
-    add(L.x0, L.y0, 0);
-    let [px, py] = pts[0];
-    if (L.shot?.channel) return { jit, pts, end: [px, py], key: L.shot.channel.key };
-    // 高抛和直射与实弹同为 1/120 秒，避免在顶盖边缘或窄缝选择不同的首次接触。
-    const step = ctx.step || FAN_STEP, steps = Math.ceil(T.PREVIEW_STEPS * FAN_STEP / step);
-    for (let i = 1; i <= steps; i++) {
-      const time = i * step;
-      // 喷口有空间边界，保持实弹固定步长。均匀风场直接从起点求值，不累计舍入误差。
-      const flow = L.flow && (L.flow.jets.length
-        ? L.flow.flight(i === 1 ? L.shot : sample, step, sample) : L.flow.flight(L.shot, time, sample));
-      const x = flow ? flow.x : L.x0 + L.vx * time;
-      const y = flow ? flow.y : L.y0 + L.vy * time + L.g * time * time / 2;
-      const clear = sky && !ctx.plane && api.clearFlight(sky, px, py, x, y);
-      const hit = !clear && fanSeg(ctx, px, py, x, y, L, i - 1);
-      if (hit) {
-        const e = [hit[2] ?? px + (x - px) * hit[0], hit[3] ?? py + (y - py) * hit[0]];
-        const t = (i - 1 + hit[0]) * step;
-        if (t > pts[pts.length - 1][2]) add(e[0], e[1], t);
-        return { jit, pts, end: e, key: hit[1] };
+    add(sh.x, sh.y, 0);
+    let px = sh.x, py = sh.y;
+    for (let i = step; i <= T.PREVIEW_STEPS; i += step) {
+      const time = i * FAN_STEP;
+      if (flow) flow.flight(step === 1 && i > 1 ? sample : sh, step === 1 ? FAN_STEP : time, sample);
+      const x = flow ? sample.x : sh.x + sh.vx * time;
+      const y = flow ? sample.y : sh.y + sh.vy * time + sh.g * time * time / 2;
+      const end = sh.range && api.rangeContact(sh, px, py, x, y);
+      if (end) {
+        const t = (i - step + end.t * step) * FAN_STEP;
+        if (t > pts.at(-1)[2]) add(end.x, end.y, t);
+        break;
       }
-      // 高抛落点属于世界坐标，缩放和移镜头不得截短射界。直射仍按原相机余量收尾。
-      const beyond = ctx.lob
-        ? x < (B.bounds?.left ?? 0) - 800 || x > (B.bounds?.right ?? B.ter?.len ?? W) + 800
-        : B.cam && (x < B.cam.x - 200 || x > B.cam.x + B.cam.w + 200);
-      if (y > (B.ter?.shotBottom ?? H + 100) || beyond) { return { jit, pts, end: add(x, y, time), key: 'out' }; }
-      // 碰撞仍逐步判断。高抛只把每六步的折线交给画布，重力造成的弦高误差小于一像素。
-      if (i % (ctx.lob ? 6 : 3) === 0) add(x, y, time);
+      const out = y > (B.ter?.shotBottom ?? H + 100) || (!ctx.lob && B.cam &&
+        (x < B.cam.x - 200 || x > B.cam.x + B.cam.w + 200));
+      if (!(i % stride) || out) add(x, y, time);
+      if (out) break;
       px = x; py = y;
     }
-    return { jit, pts, end: [px, py], key: 'out' };
+    return { pts };
   }
-  // 在已采样的折线上取同一飞行时刻的位置；一条弹道先撞上目标时，后续固定在入射点。
+  // 相邻曲线按飞行时刻插值，最后一点可能正好位于硬射程圆上。
   function fanPoint(pts, i, t) {
     if (i >= pts.length - 1 || pts[i][2] === t) return pts[i];
     const a = pts[i], b = pts[i + 1], f = (t - a[2]) / (b[2] - a[2]);
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
   }
-  // 准星处的法平面：不受阻挡的中心弹道上离准星最近的点 + 那里的飞行方向。
-  // 参数 t 做轻微平滑，高抛弧线两段都靠近准星时也不会在两处之间跳
-  function fanPlane(s, w, deg) {
-    const L = fanLaunch(s, w, deg, 0), [ax, ay] = B.aim;
-    let best = Infinity, bt = 0;
-    for (let i = 1; i <= T.PREVIEW_STEPS; i++) {
-      const t = i * FAN_STEP, [x, y] = fanAt(L, t), d = (x - ax) ** 2 + (y - ay) ** 2;
-      if (d < best) { best = d; bt = t; }
-      if (y > (B.ter?.shotBottom ?? H + 100)) break;
-    }
-    // 在最近的采样点两侧三分法求精确最近点：准星移动时法平面连续滑动，不按 7px 一格跳
-    let lo = Math.max(0, bt - FAN_STEP), hi = bt + FAN_STEP;
-    const dist = (t) => { const [x, y] = fanAt(L, t); return (x - ax) ** 2 + (y - ay) ** 2; };
-    for (let k = 0; k < 30; k++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (dist(m1) < dist(m2)) hi = m2; else lo = m1; }
-    bt = (lo + hi) / 2;
-    const dt = Math.min(0.1, B.t - (B.fanPT || B.t));
-    B.fanPT = B.t;
-    if (!Number.isFinite(bt)) bt = 0;
-    const prevTA = Number.isFinite(B.fanTA) ? B.fanTA : bt;
-    B.fanTA = B.fanPW !== w.key ? bt : prevTA + (bt - prevTA) * Math.min(1, Math.max(0, dt) * 12);
-    B.fanPW = w.key;
-    const [x, y] = fanAt(L, B.fanTA), end = L.path?.(B.fanTA);
-    const vx = end?.vx ?? L.vx, vy = end?.vy ?? L.vy + L.g * B.fanTA, n = Math.hypot(vx, vy) || 1;
-    return { x, y, dx: vx / n, dy: vy / n };
-  }
   function drawFan(s, w, deg, S, col, mist = 0) {
-    // 高抛保留完整落点。所有偏弹只在本次绘制内共用同一组目标姿态，换帧立即失效。
-    const lob = !!w.m.indirect;
-    const targets = B.ter ? api.projectileTargets(s, B.e, w.m) : [];
-    const ctx = { s, w, deg, lob, step: FAN_STEP, plane: lob ? null : fanPlane(s, w, deg),
-      targets, axes: targets.length ? targets.map(api.hullAxes) : [] };
-    if (B.ter) {
-      fanPool.used = 0; ctx.pool = fanPool;
-      ctx.sky = api.flightCeiling(targets, ctx.axes, fanPool.bins);
-    }
-    let budget = FAN_BUDGET;
-    const trace = (j) => { budget--; return fanTrace(ctx, j); };
-    const N = lob ? 13 : 11, base = typeof _fanBaseBuf === 'undefined' ? [] : _fanBaseBuf;
-    base.length = 0;
-    for (let i = 0; i < N; i++) base.push(trace(-S + 2 * S * i / (N - 1)));
-    const rays = typeof _fanRaysBuf === 'undefined' ? [] : _fanRaysBuf;
-    rays.length = 0; rays.push(base[0]);
-    const refine = (a, b, depth) => {
-      // 同一连续坡面上的落点随角度展开，优先把预算留给掩体边缘及跨越山脊的突变。
-      const same = a.key === b.key, gap = Math.hypot(a.end[0] - b.end[0], a.end[1] - b.end[1]);
-      if (budget <= 0) return;
-      if (lob) {
-        if (depth > 6 || b.jit - a.jit < 0.008 || (same ? gap <= 100 || depth > 0 : gap <= 8)) return;
-      } else if (same ? depth > 1 || gap <= 6 : depth > 9) return;
-      const m = trace((a.jit + b.jit) / 2);
-      refine(a, m, depth + 1); rays.push(m); refine(m, b, depth + 1);
-    };
-    for (let i = 0; i < N - 1; i++) { refine(base[i], base[i + 1], 0); rays.push(base[i + 1]); }
+    const lob = !!w.m.indirect, ctx = { s, w, deg, lob };
+    const rays = _fanRaysBuf, count = lob ? 13 : 11;
+    rays.length = 0;
+    fanPool.used = 0;
+    for (let i = 0; i < count; i++) rays.push(fanTrace(ctx, -S + 2 * S * i / (count - 1)));
     // 整条弹道闭合成条带会在高抛轨迹交叉处产生正负绕数，相互抵消后漏掉中间弹道。
     // 按飞行时间拆片，连续同向的片合并成一条边界；转向处统一绕向后一次填满，重叠处仍不叠深。
-    // 高抛保持整条弹道同样的透明度，直射仍在准星后淡出。
-    let fill = col;
-    if (!lob) {
-      const pl = ctx.plane;
-      if (!pl || !Number.isFinite(pl.x) || !Number.isFinite(pl.y) || !Number.isFinite(pl.dx) || !Number.isFinite(pl.dy)) return;
-      fill = g.createLinearGradient(pl.x, pl.y, pl.x + pl.dx * FAN_TAIL, pl.y + pl.dy * FAN_TAIL);
-      fill.addColorStop(0, col); fill.addColorStop(1, 'rgba(244,247,238,0)');
-    }
-    // 教学只提高当前真实弹道扇区的亮度，边界仍由同一散布与碰撞计算得到。
+    // 教学只改变扇区明度，不改变射界。
     const teaching = B.opening?.spreadLesson;
     const mistAlpha = mist > 0 ? 0.16 + 0.08 * mist + 0.025 * Math.sin(B.t * 9) * mist : 0.16;
-    g.save(); g.globalAlpha *= teaching ? 0.32 + 0.12 * Math.sin(performance.now() / 170) : mistAlpha; g.fillStyle = fill; g.beginPath();
+    g.save(); g.globalAlpha *= teaching ? 0.32 + 0.12 * Math.sin(performance.now() / 170) : mistAlpha; g.fillStyle = col; g.beginPath();
     const triangle = (a, b, c) => {
       const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
       if (Math.abs(cross) < 0.001) return;
@@ -5387,7 +5281,7 @@ SA.BattleView.create = function createBattleView(api) {
         }
         g.closePath(); sign = 0;
       };
-      // 高抛只连接相邻偏弹都在空中的时段。先撞墙的轨迹在接触时收口，不能拉到另一发的远端。
+      // 高抛只连接同一段飞行时间，避免把退出视野的边界拉成一条长斜边。
       const stop = lob ? Math.min(a[a.length - 1][2], b[b.length - 1][2]) : Infinity;
       while (stop > 0 && (ai < a.length - 1 || bi < b.length - 1)) {
         const at = ai < a.length - 1 ? a[ai + 1][2] : Infinity;
@@ -5448,7 +5342,6 @@ SA.BattleView.create = function createBattleView(api) {
     info.slewing = Math.abs(want.a - cur) > 1;
     info.windup = !!w.cell.prime || (p.fireHeld && p.heldT < w.m.windup);
     const foe = B.gauntlet ? api.targetVehicle(p) : B.e;
-    const pr = predict(p, foe, w, cur, 0, true, fanPool.bins);
     const col = w.m.proj === 'water' ? P.water[3] : B.opening?.spreadLesson ? P.brass[3] : P.white;
     const big = w.m.proj === 'shell';
     SA.SPR.useCtx(g);
@@ -5460,20 +5353,17 @@ SA.BattleView.create = function createBattleView(api) {
     if (B.fanSp == null || B.fanW !== w.key) B.fanSp = sp;
     else B.fanSp += (sp - B.fanSp) * Math.min(1, dtv * (sp > B.fanSp ? 20 : 4));
     B.fanW = w.key;
-    // 水束只画中心路径，不能套用炮弹的遮挡扇区。有偏角时也不标精确落点。
+    // 水束只画中心路径。扇面提交后再复用点池画中心线，不暗示命中位置。
     const mistBlur = foe?.litBy !== p && !(w.m.heatToEnemy && w.m.heatPerSec && w.m.range) && (p.mistBlind || 0) > 0.08 ? p.mistBlind : 0;
     if (sp > 0 && w.m.proj !== 'water' && !B.opening?.spreadLesson)
       drawFan(p, w, cur, B.fanSp, col, mistBlur);
+    fanPool.used = 0;
+    const pr = fanTrace({ s: p, w, deg: cur, lob: !!w.m.indirect, center: true }, 0);
     pr.pts.forEach(([x, y], i) => {
       if (i % (big ? 2 : 3)) return;
       g.fillStyle = P.black; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, big ? 5 : 4, big ? 5 : 4);
       g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), big ? 3 : 2, big ? 3 : 2);
     });
-    if (sp <= 0) {
-      const ex = Math.round(pr.end[0]), ey = Math.round(pr.end[1]);
-      SA.SPR.line(ex - 6, ey - 6, ex + 6, ey + 6, 4, P.black); SA.SPR.line(ex + 6, ey - 6, ex - 6, ey + 6, 4, P.black);
-      SA.SPR.line(ex - 5, ey - 5, ex + 5, ey + 5, 2, col); SA.SPR.line(ex + 5, ey - 5, ex - 5, ey + 5, 2, col);
-    }
   }
 
   // 已有教学镜头用的四角框，不参与普通战斗的弹道预览。

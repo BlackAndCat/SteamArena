@@ -1279,7 +1279,7 @@ SA.Battle = (() => {
     return toWorld(s, x, y);
   }
   // 所有炮弹由车头方向逐格碰撞。侧挂是安装位置，瞄准它不会让子弹跳过前排；
-  // 真正包在车体外的防护件仍在同一条弹道上先承伤。准星、散布扇面和躲弹共用此查询。
+  // 真正包在车体外的防护件仍在同一条弹道上先承伤。实际命中和躲弹预测共用此查询。
   function frontPart(def, r, c) {
     const mount = def.occS[r][c], guard = mount?.cell;
     // 外露炮管只占耳轴所在行，穿过同一安装格的其他炮弹仍打在正面装甲上。
@@ -1375,7 +1375,10 @@ SA.Battle = (() => {
         ? { a: Math.atan2(y0 - ty, Math.abs(tx - x0)), reach: Math.hypot(tx - x0, ty - y0) <= w.m.range }
         : solve(x0, y0, tx, ty, launchSpeed(w), K.GRAVITY * w.m.g, w.m.arc === 'high',
           B.ter?.works?.climate.wind && B.ter.works.climate.wind * SA.TerrainClimate.drift(w.m));
-      raw = sol.a * 180 / Math.PI - SA.V.facingOf(w.cell) * pitchOf(s);
+      // 无精确落点时用手动指向求最近许可仰角，自动索敌仍得到原来的不可达结果。
+      const angle = !sol.reach && isHuman(s) && !B.autoAim && weaponGroup(w) === s.sel
+        ? Math.atan2(y0 - ty, Math.abs(tx - x0)) : sol.a;
+      raw = angle * 180 / Math.PI - SA.V.facingOf(w.cell) * pitchOf(s);
       a = clamp(raw, lo, hi);
     }
     // 世界里要的仰角 → 炮管相对车身的仰角（车身在坡上抬头 / 低头，射界也跟着车身走）
@@ -1393,9 +1396,18 @@ SA.Battle = (() => {
     speed[w.key] = next === cur ? 0 : v;
     return next;
   }
-  // 间接火力必须有可达目标，并能在本帧完成转炮才开火；齐射与副驾驶共用此条件。
-  // 直射武器保留原来的提前松手射击规则，巨炮等慢转高抛炮不会横着浪费首发。
-  function indirectReady(s, w, pt, dt) {
+  // 自动扳机仍须有可达解。真人点按只查安装方向，已装填的炮立即沿当步炮管出膛。
+  // 持续瞄准时照常追随合法解，无解也能在机械限位内射击，不把一次点击排到未来。
+  function indirectReady(s, w, pt, dt, hand) {
+    if (hand && w.m.indirect) {
+      const [px, py] = w.m.piv || [HALF, HALF];
+      const [x] = toWorld(s, barrelPivotX(s, w, px), cellY(w.r, s) + py);
+      if (!pt || (pt[0] - x) * weaponDirection(s, w) < 0) return false;
+      if (s.release) return true;
+      // 长按仍让慢炮瞄稳，超程和超出仰角改用正在追随的许可角，不再要求精确落点。
+      const aim = aimAngle(s, w, ...pt);
+      return Math.abs(aim.a - barrel(s, w)) <= w.m.slew * dt;
+    }
     if (s.isAI && !B.replayDriver && w.m.range && !inGunRange(s, w, pt)) return false;
     if (!w.m.indirect) return true;
     if (!pt) return false;
@@ -1444,13 +1456,15 @@ SA.Battle = (() => {
     return 1 - (1 - (curve.min || 0)) * t * t * (3 - 2 * t);
   }
 
-  function launch(s, w, deg, jitter) {
+  // 仅求出膛几何。射界和实弹共享炮口、转角、风场与初速，画面不查车体和地形。
+  function shotGeometry(s, w, deg, jitter) {
     const [x0, y0] = muzzle(s, w, deg);
     // 有散布的抛射件限制偏弹射界；预览和实射共用，避免平射、反向射击或预览扇区越界。
     const shotDeg = w.m.indirect ? clamp(deg + jitter, ...aimLimits(s, w)) : deg + jitter;
     const a = shotDeg * Math.PI / 180;
     const dir = weaponDirection(s, w);
-    const wa = a + SA.V.facingOf(w.cell) * pitchOf(s) * Math.PI / 180;   // 炮管仰角（相对车身）+ 车身抬头 = 世界里的仰角
+    // 坡面抬头和极端散布也不能把出膛方向翻到安装朝向的背面。
+    const wa = clamp(a + SA.V.facingOf(w.cell) * pitchOf(s) * Math.PI / 180, -Math.PI / 2, Math.PI / 2);
     // 每发按本次出膛时的炮口记距。延迟排炮尚未出膛时不记原点，车身后坐不会拖走在途弹的起点。
     const speed = launchSpeed(w);
     const sh = { x: x0, y: y0, vx: dir * speed * Math.cos(wa), vy: -speed * Math.sin(wa), g: K.GRAVITY * w.m.g,
@@ -1458,7 +1472,12 @@ SA.Battle = (() => {
       originX: x0, originY: y0, direction: dir, range: weaponRange(s, w), weapon: w.m, weaponCell: w.cell, from: s };
     // 钟楼里从实际出膛时刻开始累计飞行时间。延迟齐射按各自出膛帧计时，试射只更新临时弹丸。
     if (B.ter?.works?.clock) sh.clockAt = B.t;
+    return sh;
+  }
+  function launch(s, w, deg, jitter) {
+    const sh = shotGeometry(s, w, deg, jitter);
     if (sweptTerrain()) {
+      const { x: x0, y: y0 } = sh;
       // 出膛通道只沿真实炮管，散布从炮口开始。长炮跨过一堵薄墙也要停在入射面。
       // 自车装配遮挡仍由 blockedList 处理；外部遮挡照常消耗热量、弹次和装填。
       const [px, py] = w.m.piv || [HALF, HALF];
@@ -1786,7 +1805,7 @@ SA.Battle = (() => {
   }
 
   // 未设实体顶盖和硬岩的基础场按旧版固定步弹心采样。保留其受击格、坡体、上下路线
-  // 与货箱的先后次序；扇面也用这一份规则，不能在基础场凭空增加一个弹体半径。
+  // 与货箱的先后次序，不能在基础场凭空增加一个弹体半径。
   const continuousFlight = () => sweptTerrain() || B.ter.rocks.length || B.ter.roofs.length;
   function pointContact(sh, x, y, targets) {
     for (const target of targets) {
@@ -4344,7 +4363,7 @@ SA.Battle = (() => {
         const rock = s.isAI && !w.m.indirect && !B.replayDriver && pt === s.coverMove?.point && s.coverMove?.rock;
         if (rock) {
           if (predict(s, o, w, barrel(s, w), 0, false).contact?.result.cover !== rock) continue;
-        } else if (!indirectReady(s, w, pt, dt)) continue;
+        } else if (!indirectReady(s, w, pt, dt, mine && isHuman(s) && !B.autoAim)) continue;
         // 驾驶员、自动扳机和副驾驶都看当前真实炮管。手动射击与录制的外部指令可照常打墙。
         // 预告已经发出后，锁定点不再追车。对手引炮打墙也要完成这一轮动作和装填。
         if (!rock && usesCoverAI() && !B.replayDriver && (!isHuman(s) || B.autoAim || co || guard) && pt &&
@@ -7075,7 +7094,7 @@ SA.Battle = (() => {
     constants,
     getState: () => B, startState, step, camera, kill, crippled, alive, clamp, isP, facesRight, cellX, cellY, frontEdge, groundAt,
     surfaceAt: surfaceAtLayer, crateAt, modCenter, modAt, frontPart, cellAt,
-    muzzle, targetAt, targetVehicle, aimAngle, spreadDeg, shakeOf, barrel, launch, predict, flightContact, flightCeiling, clearFlight, rangeContact, withinRange, projectileTargets, hullAxes, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState, releaseTether,
+    muzzle, targetAt, targetVehicle, aimAngle, spreadDeg, shakeOf, barrel, shotGeometry, launch, predict, flightContact, flightCeiling, clearFlight, rangeContact, withinRange, projectileTargets, hullAxes, tiltOf, pivY, toWorld, modBox, frontShift, shiftVeh, tetherState, releaseTether,
     availablePower, canDrive, canTurn, requestTurn, offWheels, canMelee, canLayMines, helpless, clockScores, clockRemaining, clockLead, clockBreakdown, vent, retreat, acceptSurrender, refuseSurrender, surrenderState, advanceSurrender, skipSurrenderAnimation, leaveTrial, skipResult,
     emit: (type, data) => emit(type, data),
   };

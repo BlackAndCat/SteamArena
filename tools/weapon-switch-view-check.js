@@ -352,16 +352,16 @@ focus.B.previewInfo = { reach: false };
 assert.equal(focus.noteOf()[0], 'warn');
 // 瞄准车体也只计算一条中心轨迹。散布交给扇区，固定七管不得因棱镜收稳而合并成精确落点。
 const preview = vm.createContext({
-  fanPool: { bins: [] },
+  assert, fanPool: { used: 0 },
   B: { t: 1, aim: [100, 100], p: { sel: 'test' }, e: {} },
   weaponGroup: w => w.group || w.cell.id,
   SA: { SPR: { useCtx() {}, line() { preview.cross++; } } }, g: { fillRect() {} }, P: { water: [] },
   barrel: () => 0, aimAngle: () => ({ a: 0, reach: true }), spreadDeg: () => preview.spread,
-  predict() { preview.predictions++; return { pts: [[0, 0]], end: [100, 100] }; },
+  fanTrace(ctx) { assert(ctx.center); preview.predictions++; return { pts: [[0, 0]] }; },
   drawFan() { preview.fans++; },
 });
 vm.runInContext(section('  function drawPreview(', '  function cornerMark('), preview);
-for (const [proj, spread, fan, fans, cross] of [['shell', 6, 0, 1, 0], ['shell', 0, 0, 0, 4], ['bullet', 0, 11, 1, 0], ['water', 3, 0, 0, 0], ['water', 0, 0, 0, 4]]) {
+for (const [proj, spread, fan, fans, cross] of [['shell', 6, 0, 1, 0], ['shell', 0, 0, 0, 0], ['bullet', 0, 11, 1, 0], ['water', 3, 0, 0, 0], ['water', 0, 0, 0, 0]]) {
   Object.assign(preview, { spread, predictions: 0, fans: 0, cross: 0 });
   preview.B.p.weapons = [{ cell: { id: 'test' }, m: { proj, fan } }];
   preview.drawPreview({ layer: 'body', r: 0, c: 0 });

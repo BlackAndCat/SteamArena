@@ -42,6 +42,29 @@ for (const [id, old] of Object.entries(before)) {
   console.log(id, JSON.stringify({ oldLanding: +a.toFixed(3), landing: +z.toFixed(3), ratio: +(z / a).toFixed(5), slopeCases: checks, maxError }));
 }
 
+// 真人扳机独立于自动索敌。用正式固定步检查空地、转管中的短按、持续按住与尾炮方向。
+for (const id of Object.keys(before)) {
+  function shoot(x, y, rear, tap, hold = false) {
+    const v = vehicle(id);
+    if (rear) SA.V.each(v, cell => { if (cell.id === id) cell.facing = -1; });
+    const play = SA.Battle.debug.playback({ p: v, e: vehicle('mortar_s'), terrain: 'flat', seed: 48, dt: 1 / 60, manual: true });
+    const b = play.state, s = b.p;
+    for (let i = 0; i < (tap ? 1 : 360) && !s.events.fire; i++)
+      play.step({ x, y, tap, fire: !tap, actions: hold && !i ? ['hold'] : [] });
+    const sh = b.shots.find(it => it.from === s && !it.salvo);
+    const result = { count: s.events.fire, vx: sh?.vx, vy: sh?.vy };
+    play.dispose();
+    return result;
+  }
+  const near = shoot(650, 340, false, true);
+  assert(near.count && near.vx > 0 && near.vy < 0, id + ' 转炮中短按必须当步出膛');
+  const far = shoot(1260, 10, false, false);
+  assert(far.count && far.vx > 0, id + ' 同向超程不能吞掉长按');
+  assert(!shoot(40, 390, false, false).count, id + ' 前炮不能向后瞄射');
+  assert(shoot(40, 390, true, true).vx < 0, id + ' 反装尾炮无法向后急射');
+  assert(!shoot(650, 340, false, true, true).count, id + ' 停火后仍能手动击发');
+}
+
 // 海底隧道和溶洞持续封顶，普通墙和局部顶盖不能触发减装药。每发偏弹都服从同一初速。
 for (const [id, old] of Object.entries(before)) {
   const v = vehicle(id);
