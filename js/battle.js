@@ -2543,6 +2543,8 @@ SA.Battle = (() => {
     // 爆炸弹只在穿透后判断末敌。弹心被实体遮挡时不能隔墙取远端出口。
     if (exit) {
       const stop = sweep(sh.x, sh.y, exit[0], exit[1]);
+      // 只向在场的试听观察者报告出口是否受阻。没有接收者时不分配通知对象。
+      SA.AudioContact?.(B, 'exit', sh, stop);
       sh.x = stop?.x ?? exit[0];
       sh.y = stop?.y ?? exit[1];
     }
@@ -2630,6 +2632,8 @@ SA.Battle = (() => {
       if (k) soldiers.push([m, amount * k]);
     }
     sh.detonated = true;
+    // 全部受体共享这个已确认的主爆心。跳弹与墙内接触已在函数入口返回。
+    SA.AudioContact?.(B, 'blast', sh);
     for (const [shot, parts] of targets) applySplash(shot, parts, shot.to === sh.to ? broken : null);
     for (const [mob, dmg] of soldiers) B.mobSystem.strike(mob, dmg, 'blast', sh);
     for (const contact of nearby.values()) {
@@ -6176,8 +6180,9 @@ SA.Battle = (() => {
       let budget = projectileDamage(sh.to, sh.from, direct, sh.dmg, sh.weapon);
       if (SA.PartVariants.has(tc)) {
         const remaining = SA.BattleEffects.intercept(sh, direct, tc, budget, emit);
-        if (remaining < budget && B.presentation) {
-          B.presentation.push({ type: 'reactive', x: sh.x, y: sh.y, cell: tc });
+        if (remaining < budget) {
+          SA.AudioContact?.(B, 'shield', sh);
+          if (B.presentation) B.presentation.push({ type: 'reactive', x: sh.x, y: sh.y, cell: tc });
         }
         budget = remaining;
       }

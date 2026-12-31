@@ -256,6 +256,14 @@
     async function run(group) {
       for (const entry of group) {
         const src = entry.getAttribute('src') || entry.getAttribute('href');
+        // 只在显式的开发候选中加载音效库的内部依赖。清单顺序、预取和进度数字沿用原入口。
+        if (!starting && !SA.RELEASE && src === 'js/audio.js' && url.searchParams.get('audioLab') === '1') {
+          for (const name of ['audio-mix', 'audio-actions', 'audio-lab']) {
+            const dependency = document.createElement('script');
+            dependency.src = 'js/' + name + '.js';
+            if (!await withDeadline(execute(dependency), dependency.src)) throw Error(dependency.src);
+          }
+        }
         const pending = requests.get(entry);
         const available = !pending || await withDeadline(pending.ready, src, pending.batch).catch(() => {
           requests.delete(entry);

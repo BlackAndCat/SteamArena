@@ -518,6 +518,7 @@ SA.BattleMobs = (() => {
         m.vx = -side * Math.max(98, speed);
       } else if (m.kind === 'cauldron') {
         if (contact) {
+          SA.AudioContact?.(B, 'pot', m);
           // 车队压住锅身时只退回本步驶入的距离。敌车或机关造成的深重叠由锅身向外挪，
           // 仍经正常移动处理坡面与障碍。不能按半个锅宽连续弹动车身，更不能阻拦主动退车。
           const closing = Math.max(0, -s.vx * side);

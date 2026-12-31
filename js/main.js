@@ -68,7 +68,8 @@ SA.go = (name) => {
   SA.PX.ui.tipHide();
   if (name === 'garage' && SA.current && SA.current !== name) SA.WarAudio?.ui('garage', 3);
   SA.current = name;
-  if (name === 'garage' || name === 'arena') {
+  if (SA.AudioLab?.menu) SA.AudioLab.menu(name);
+  else if (name === 'garage' || name === 'arena') {
     if (!workshopMusic) startWorkshopMusic(1.8);
     else workshopMusic.resume();
   } else if (workshopMusic) {

@@ -4,7 +4,24 @@
   const canvas = document.querySelector('canvas');
   const limits = SA.Mods.limits;
   const decode = bytes => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  let audioContext;
+  let audioContext, labReady;
+  // 只在用户解锁声音后接入开发候选。脚本位置固定，不接受包内或查询参数提供的路径。
+  async function prepareLab(context) {
+    if (SA.RELEASE || window.SA_STEAM || search.get('audioLab') !== '1' || context !== audioContext ||
+        !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) return;
+    if (!labReady) labReady = (async () => {
+      for (const name of ['audio-mix', 'audio-actions', 'audio-lab', 'audio']) {
+        if (name === 'audio') SA.earlyAudioContext = context;
+        const script = document.createElement('script');
+        script.src = '../js/' + name + '.js';
+        await new Promise((resolve, reject) => {
+          script.onload = resolve; script.onerror = reject; document.head.append(script);
+        });
+      }
+      return SA.AudioLab.workshop();
+    })();
+    return labReady;
+  }
   let active;
   let frameId;
   let generation = 0;
@@ -129,6 +146,7 @@
   function stop() {
     if (frameId != null) cancelAnimationFrame(frameId);
     frameId = null;
+    if (active && SA.AudioLab) SA.Audio.stopEffects();
     active?.playback.dispose();
     active?.session.dispose();
     active = null;
@@ -181,7 +199,12 @@
     const source = await pending;
     if (ticket !== generation) return [];
     const context = audio || audioContext || new OfflineAudioContext(1, 1, 48000);
-    const session = await SA.ModRuntime.prepare([source], { audioContext: context });
+    const target = await prepareLab(context);
+    if (ticket !== generation) return [];
+    // 身份来自闭包内静态示例，不按包名授权。外部包不能选择任何宿主素材。
+    const input = target && source === official ? await SA.AudioLab.example(source) : source;
+    if (ticket !== generation) return [];
+    const session = await SA.ModRuntime.prepare([input], target || { audioContext: context });
     let playback;
     try {
       if (ticket !== generation) return [];

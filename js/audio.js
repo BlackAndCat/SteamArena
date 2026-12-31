@@ -379,6 +379,8 @@ SA.Audio = (() => {
       for (const [clip, info] of voices) clip.volume = clipVolume(info);
       return;
     }
+    // 候选只保留原序战与压力辅助层，统一总音量和音效滑杆在共用图中各应用一次。
+    if (SA.AudioLab) return;
     out.gain.value = set.mute ? 0 : set.master;
     buses.sfx.gain.value = buses.cinema.gain.value = set.sfx * SFX_BOOST;
     buses.ui.gain.value = set.ui;
@@ -750,15 +752,40 @@ SA.Audio = (() => {
         voice.gain.gain.setTargetAtTime(0, now, Math.max(0.005, seconds / 4));
         for (const source of voice.sources) { try { source.stop(now + seconds); } catch (e) { /* 已自然结束的声部无需再停。 */ } }
       }
+      // 退场时继续记账至实际停声。新一轮同名广播不继承旧组回调。
+      groups.get(name)?.free?.retire();
       groups.delete(name);
     }
-    function register(group, sources, nodes, gain, end) {
+    function register(group, sources, nodes, gain, end, at, offset) {
+      // 分镜仍按整组占一条反馈声部，全场按同拍节点上限计。先接纳再起声，避免已排的振荡器短暂越限。
+      if (SA.AudioLab && !groups.has(group)) {
+        const members = new Set();
+        const cut = () => {
+          if (groups.get(group) === members) stopGroup(group, 0);
+          else for (const voice of members) for (const source of voice.sources) source.stop();
+          members.free();
+        };
+        // 广播最多相邻两个元音和一个气口，吊装最多七层，耳压最多炮口、滚雷、空气和共鸣。
+        const cost = group === 'host' ? 3 : group === 'load' ? 7 : 4;
+        members.free = candidateDesk?.reserve('feedback', 'cinema/' + group, 3, c.currentTime, cut, cost);
+        if (!members.free) {
+          for (const node of nodes) node.disconnect();
+          return;
+        }
+        groups.set(group, members);
+      }
+      if (offset == null) sources[0].start(at);
+      else sources[0].start(at, offset);
       if (!groups.has(group)) groups.set(group, new Set());
       const voice = { sources, gain };
-      groups.get(group).add(voice);
+      const members = groups.get(group);
+      members.add(voice);
       sources[0].onended = () => {
         for (const node of nodes) node.disconnect();
-        groups.get(group)?.delete(voice);
+        if (members.delete(voice) && !members.size && members.free) {
+          members.free();
+          if (groups.get(group) === members) groups.delete(group);
+        }
       };
       for (const source of sources) source.stop(end);
     }
@@ -772,8 +799,8 @@ SA.Audio = (() => {
       if (rising) gain.gain.linearRampToValueAtTime(volume, at + duration * 0.85);
       else gain.gain.linearRampToValueAtTime(volume * (group === 'ring' ? 0.6 : 1), at + duration * 0.65);
       gain.gain.linearRampToValueAtTime(0, at + duration);
-      source.connect(filter).connect(gain).connect(buses.cinema); source.start(at);
-      register(group, [source], [source, filter, gain], gain, at + duration + 0.02);
+      source.connect(filter).connect(gain).connect(buses.cinema);
+      register(group, [source], [source, filter, gain], gain, at + duration + 0.02, at);
     }
     function host(short = false) {
       stopGroup('host');
@@ -812,16 +839,16 @@ SA.Audio = (() => {
         gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(0.2 * stress, at + 0.035);
         gain.gain.linearRampToValueAtTime(0.14 * stress, at + duration * 0.68);
         gain.gain.linearRampToValueAtTime(0, at + duration);
-        high.connect(gain).connect(buses.cinema); source.start(at);
-        register('host', [source], [source, ...filters, high, gain], gain, at + duration + 0.02);
+        high.connect(gain).connect(buses.cinema);
+        register('host', [source], [source, ...filters, high, gain], gain, at + duration + 0.02, at);
         if ([0, 3, 6, 9, 12, 14, 17].includes(index)) {
           // 摩擦辅音和送气只占很短的起音，经扩声器频段过滤后与元音黏在一起。
           const breath = c.createBufferSource(), shape = c.createGain(), filter = c.createBiquadFilter();
           breath.buffer = breathBuffer; filter.type = 'bandpass'; filter.frequency.value = index % 2 ? 1300 : 1900; filter.Q.value = 0.6;
           shape.gain.setValueAtTime(0, at); shape.gain.linearRampToValueAtTime(0.014 * stress, at + 0.02);
           shape.gain.exponentialRampToValueAtTime(0.0001, at + 0.082);
-          breath.connect(filter).connect(shape).connect(buses.cinema); breath.start(at);
-          register('host', [breath], [breath, filter, shape], shape, at + 0.1);
+          breath.connect(filter).connect(shape).connect(buses.cinema);
+          register('host', [breath], [breath, filter, shape], shape, at + 0.1, at);
         }
       }
     }
@@ -865,8 +892,7 @@ SA.Audio = (() => {
       gain.gain.linearRampToValueAtTime(strength * (1 - age / duration), Math.min(end, now + (age ? 0.05 : 0.43)));
       gain.gain.linearRampToValueAtTime(0, end);
       source.connect(filter).connect(gain).connect(buses.cinema);
-      source.start(now, age % air.duration);
-      register('ring', [source], [source, filter, gain], gain, end);
+      register('ring', [source], [source, filter, gain], gain, end, now, age % air.duration);
       // B 只留受震的空气与空间反射。A 和 C 的单音比旧版轻约 12–16 分贝，并随共鸣退去。
       if (!echo) tone('ring', Math.max(0, 0.19 - age), duration - Math.max(0.19, age),
         center * (1 - 0.09 * age / duration), center * 0.91, (long ? 0.0054 : 0.0036) * (1 - age / duration), 'sine', 2600);
@@ -913,8 +939,7 @@ SA.Audio = (() => {
         gain.gain.linearRampToValueAtTime(0, now + 0.26);
         source.connect(cut).connect(gain).connect(buses.sfx);
         reflect(gain, 1.7, true);
-        source.start(now);
-        register('ring', [source], [source, cut, gain], gain, now + 0.26);
+        register('ring', [source], [source, cut, gain], gain, now + 0.26, now);
       }
       // 近场主炮保留原速起爆。单独拉长已有的滚雷录音，和看台反射一起通过同一层听觉滤波。
       const rumble = buffers.get('boom.big#0'), rate = previous ? 0.51 : echo ? 0.65 : 0.47;
@@ -926,8 +951,7 @@ SA.Audio = (() => {
         gain.gain.linearRampToValueAtTime(pressure * (1 - age * rate / rumble.duration), Math.min(end, now + 0.08));
         gain.gain.linearRampToValueAtTime(0, end);
         source.connect(gain).connect(buses.sfx);
-        source.start(now, age * rate);
-        register('ring', [source], [source, gain], gain, end);
+        register('ring', [source], [source, gain], gain, end, now, age * rate);
       }
       if (!previous) return earWash(age);
       // 上一版的双正弦只留给开发对照，便于在同一声量下判断高频是否过亮。
@@ -1576,5 +1600,16 @@ SA.Audio = (() => {
     noise.onended = () => { try { noise.disconnect(); lp.disconnect(); nGain.disconnect(); } catch (_) {} };
     startFieldTone(noise, nGain, now, now + dur + 0.02);
   }
-  return { BANK, file, base, play, subBoom, steamWhistle, alarmBell, railDraft, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, terrainMusic, victoryMix, cinematic, ctx: () => ctx };
+  const api = { BANK, file, base, play, subBoom, steamWhistle, alarmBell, railDraft, menuCue, stopScore, rewardChime, meow, loop, setLoop, stop, stopAll, stopEffects, duck, load, prime, ready, settings, unlock, trialMix, preloadOpeningMusic, campaignMusic, terrainMusic, victoryMix, cinematic, ctx: () => ctx };
+  if (!SA.AudioLab) return api;
+  // 在任何音源起动之前收回旧直达输出，准备失败时也不能漏声或回退到整曲。
+  if (ensure()) {
+    out.disconnect();
+    hearingFilter.disconnect();
+    buses.sfx.disconnect();
+    buses.sfx.connect(out);
+  }
+  let candidateDesk;
+  return SA.AudioLab(api, ensure, desk => { candidateDesk = desk; out.connect(desk.input('feedback')); },
+    { input: sceneGate, output: hearingFilter });
 })();

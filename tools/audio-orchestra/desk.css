@@ -1,0 +1,113 @@
+/* 冷铁面板与黄铜按键。反馈仅作用在被操作的控件，不增加说明或提示元素。 */
+:root {
+  color-scheme: dark;
+  --paper: #fff1d9;
+  --soft: #c3b5a3;
+  --copper: #eeb574;
+  --mint: #8edacb;
+  --edge: #554b40;
+  font: 15px/1.5 "Microsoft YaHei", sans-serif;
+  color: var(--paper);
+  background: #101416;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 12% 0,#49312077,transparent 740px),
+    linear-gradient(130deg,#19212455,transparent 900px);
+}
+main { max-width: 1090px; padding: 28px 22px 64px; margin: auto }
+h2 { margin: 18px 0 7px; font-size: 16px; line-height: 1.35; letter-spacing: .05em }
+h3 { margin: 15px 0 8px; color: var(--mint); font: bold 16px/1.4 Consolas,monospace }
+h2 + section { margin-top: 0 }
+section { margin: 16px 0; scroll-margin-top: 92px }
+button {
+  font: inherit;
+  color: inherit;
+  background: linear-gradient(#33363a,#23282b);
+  box-shadow: inset 0 1px #ffffff0a, 0 2px 3px #0003;
+  padding: 10px 12px;
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+  scroll-margin-top: 96px;
+}
+button:disabled { opacity: .48; cursor: default }
+button:not(:disabled):hover { border-color: var(--copper); filter: brightness(1.14) }
+button:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px }
+button:not(:disabled):active { transform: translateY(1px) }
+button[aria-pressed=true] { color: #201807; border-color: #ffe1a0; background: linear-gradient(#f9cd8c,#db984e) }
+.transport,.cards,#lanes,.songs,.strip { display: grid; gap: 10px }
+.transport {
+  grid-template-columns: 2fr 2fr 1fr 1fr;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: linear-gradient(105deg,#342c23,#1d2224 72%);
+  padding: 11px;
+  border: 1px solid #76624b;
+  border-radius: 8px;
+  box-shadow: 0 6px 16px #0004;
+  font-weight: bold;
+}
+#stop { color: #ffb69c; border-color: #95533f }
+.cards,.songs { grid-template-columns: repeat(3,minmax(0,1fr)) }
+.cards button,.songs button {
+  text-align: left;
+  padding: 15px 17px;
+  background: linear-gradient(140deg,#342d26,#252426 77%);
+}
+.cards button { font-weight: bold; color: var(--copper); min-height: 65px }
+#menu button,.songs button { color: var(--mint); background: linear-gradient(145deg,#263532,#1c2427 80%) }
+.cards .selected,.songs .selected,#menu .selected { border-color: currentColor }
+.cards button[aria-pressed=true],.songs button[aria-pressed=true],#menu button[aria-pressed=true] {
+  box-shadow: inset 0 0 0 1px currentColor;
+  background: linear-gradient(140deg,#50371f,#312920);
+  color: #ffcf8c;
+}
+button[aria-busy=true] { opacity: .67 }
+small { display: block; font: 13px/1.45 Consolas,monospace; color: var(--soft); margin-top: 4px }
+#lanes {
+  grid-template-columns: repeat(6,1fr);
+  padding: 12px;
+  background: #191d20;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+.strip { text-align: center; grid-template-columns: 1fr 1fr; gap: 6px }
+.strip b { grid-column: 1/-1; color: var(--copper); letter-spacing: .08em; margin: 2px 0 5px }
+.strip button { font-size: 14px; padding: 5px }
+.strip [aria-pressed=true]:last-child { color: #3a130b; background: #ed9c7b; border-color: #ffb79f }
+.strip.dim b { color: #91877a }
+#music { border-top: 1px solid var(--edge); margin-top: 20px; scroll-margin-top: 70px }
+.songs button { align-content: start; color: var(--paper); font-weight: bold }
+.songs small { color: var(--mint) }
+@media (max-width: 865px) {
+  #lanes { grid-template-columns: repeat(3,1fr) }
+  .songs { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (max-width: 580px) {
+  main { padding: 12px 12px 44px }
+  h2 { font-size: 14px; margin: 12px 0 5px }
+  section { margin-bottom: 10px }
+  #lanes,#music { margin-top: 10px }
+  #music { scroll-margin-top: 58px }
+  .transport,#lanes { padding: 6px; gap: 5px }
+  .transport { grid-template-columns: 1.5fr 1.8fr 1fr 1fr }
+  .transport button,.strip button { font-size: 13px; padding: 5px 2px }
+  .strip { gap: 3px }
+  .cards,.songs { gap: 6px }
+  .cards button { padding: 9px 5px; text-align: center; font-size: 14px }
+  #menu button { min-height: 44px }
+  .songs button { padding: 10px; font-size: 14px }
+  .songs small { font-size: 12px }
+}
+@media (max-width: 375px) {
+  .songs { grid-template-columns: 1fr }
+  .strip button { padding: 4px 0 }
+  #lanes { padding: 4px; gap: 3px }
+}

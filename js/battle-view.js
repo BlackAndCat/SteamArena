@@ -1569,7 +1569,9 @@ SA.BattleView.create = function createBattleView(api) {
   // 只用真实命中和死亡通知画小兵。关特效或降动效时仍保留锅车的静态残架。
   function mobFx(data) {
     const active = effectsOn();
-    SA.GauntletView.event(data, vpart, B, feel, jolt, active);
+    // 仅在候选中关联本次散架实际生成的片件，不更改粒子或规则数据。
+    const put = BA?.actions && (data.action === 'death' || data.action === 'crash') ? BA.actions.pieces(data, vpart) : vpart;
+    SA.GauntletView.event(data, put, B, feel, jolt, active);
     if (active && data.action === 'hit') B.shake = Math.max(B.shake, data.deflect ? 1.9 : 0.65);
   }
   function emit(type, data = {}) {
@@ -6810,6 +6812,7 @@ SA.BattleView.create = function createBattleView(api) {
           if ((p.col.size || p.col.cut) && !p.down) p.vx *= Math.exp(-2 * dt);
           const line = B.ter?.works?.water?.surfaceAt(p.x);
           if (line != null && p.y >= line) {
+            BA?.actions?.land(p, true);
             p.y = line + 2; p.vx = p.vy = 0; p.down = true;
             p.life = Math.min(p.life, 0.18);
             continue;
@@ -6827,6 +6830,7 @@ SA.BattleView.create = function createBattleView(api) {
           if (chunk) p.col.angle += Math.sign(p.vx) * p.spin * 0.55 * dt;
           const floor = groundAt(p.x) - (chunk ? p.col.h / 2 : 1);
           if (p.y >= floor && p.vy >= 0) {
+            if (p.col?.piece) BA?.actions?.land(p, false);
             p.y = floor; p.vy *= -0.34; p.vx *= 0.5;
             if (Math.abs(p.vy) < 36) {
               p.down = true; p.vx = p.vy = 0;

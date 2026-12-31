@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="audio-orchestra/desk.css">
+  <script defer src="../js/audio-mix.js"></script>
+  <script defer src="audio-orchestra/playback.js"></script>
+  <script defer src="audio-orchestra/desk.js"></script>
+</head>
+<body>
+  <!-- 制作人授权仅限本开发页的控件、清单分组键、场景键和原曲名。 -->
+  <main>
+    <header class="transport">
+      <button id="old" type="button" disabled>旧版混音</button>
+      <button id="fresh" type="button" disabled>新架构混音</button>
+      <button id="replay" type="button" disabled>重播</button>
+      <button id="stop" type="button" disabled>停止</button>
+    </header>
+    <h2 id="battle-head">15 秒完整实战声景切片对照</h2>
+    <section id="battle" class="cards" aria-labelledby="battle-head"></section>
+    <h2 id="menu-head">非战斗与衔接试听卡</h2>
+    <section id="menu" class="cards" aria-labelledby="menu-head"></section>
+    <section id="lanes"></section>
+    <section id="music" aria-labelledby="music-head">
+      <h2 id="music-head">全游戏音乐适配总览与试听墙</h2>
+    </section>
+  </main>
+</body>
+</html>

@@ -220,7 +220,10 @@ SA.ModView = (() => {
       }
       const target = SA.PartVariants.view(cell);
       if (!target?.reactive) play(target, 'interact');
-      play(view, 'hit');
+      // 示例甲面和弹头共用一次实物接触。碎弹不因空地弹着重播，外包继续按原声明。
+      const example = SA.AudioLab?.examples?.has(view?.media);
+      if (!example || cell && (!target?.sounds?.interact || target.sounds.interact !== view.sounds?.hit))
+        play(view, 'hit');
       // 中途穿过实物只通知接触。跳弹终止飞行，但不播放爆炸或分裂表现。
       if (event.through || shot.bounced) return;
       play(view, 'explode');

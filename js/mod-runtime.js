@@ -222,6 +222,7 @@ SA.ModRuntime = (() => {
   async function fromSubscriptions() {
     try {
       const sources = await SA.Platform.subscriptions();
+      if (sources.length && SA.AudioLab?.workshop) return await prepare(sources, await SA.AudioLab.workshop());
       return await prepare(sources);
     } catch {
       const failure = Object.freeze({
@@ -308,11 +309,17 @@ SA.ModRuntime = (() => {
 
     // 开发预览可跨多帧借用正式画笔。归还或失效后，句柄只供读取最后状态，不能再次推进。
     function preview(options, pack, stage) {
-      const player = SA.Battle.debug.playback(options);
+      // 仅已挂载的候选预览订阅真实分裂。离线模拟、脚本和数据包协议不增加字段。
+      let actions;
+      const watch = SA.AudioLab?.examples?.has(resources.get(pack.id));
+      const player = SA.Battle.debug.playback(watch ? { ...options,
+        onEvent(type, data) { if (type === 'reaction' || type === 'break') actions?.event(type, data); } } : options);
+      if (watch) actions = SA.AudioActions(player.state, () => .5, true);
       function invoke(operation, ...args) {
         if (!playbacks.has(handle)) return;
         try {
           player[operation](...args);
+          if (actions && operation === 'step') actions.flight();
         } catch (error) {
           isolate(pack, stage, error);
         }
@@ -329,6 +336,7 @@ SA.ModRuntime = (() => {
         draw() { invoke('draw'); },
         dispose() {
           if (!playbacks.delete(handle)) return;
+          actions?.dispose();
           player.dispose();
         },
       });

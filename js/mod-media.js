@@ -313,7 +313,10 @@
     const sounds = new Map();
     const voices = new Set();
     let context = audioContext;
-    let output;
+    // 仅共享候选混音器的名额与输出。显式提供的其它隔离目标仍沿用原行为。
+    const lab = root.SA?.AudioLab, mix = lab?.mixerFor?.(destination);
+    const routes = mix && lab.examples.get(files);
+    const ports = new Map();
     let disposed = false;
     let total = 0;
     let pixels = 0;
@@ -323,7 +326,7 @@
       if (disposed) return;
       disposed = true;
       for (const voice of voices) voice.stop();
-      output?.release();
+      for (const port of ports.values()) port.release();
       for (const { image } of images.values()) image.close?.();
       images.clear();
       sounds.clear();
@@ -393,9 +396,11 @@
           '音频解码声道或时长与文件头不符');
         seconds += buffer.duration * buffer.numberOfChannels;
         check(seconds <= limits.channelSeconds, '解码音频总时长超限');
-        sounds.set(entry.id, { buffer, volume: entry.volume ?? 1, loop: entry.loop ?? false });
+        // 仅宿主真实示例的副本可分轨。所有媒体仍经过原有的隔离与过载防护。
+        const bus = routes?.get(entry.id)?.bus || 'feedback';
+        if (!ports.has(bus)) ports.set(bus, acquireOutput(context, mix?.input(bus) || destination || context.destination));
+        sounds.set(entry.id, { buffer, bus, volume: entry.volume ?? 1, loop: entry.loop ?? false });
       }
-      if (sounds.size) output = acquireOutput(context, destination || context.destination);
     } catch (cause) {
       await dispose();
       const error = new Error(file + '：' + cause.message, { cause });
@@ -426,6 +431,7 @@
       const item = sounds.get(id);
       if (!item || playing >= limits.voices || context.state === 'closed' ||
           !Number.isFinite(volume) || volume <= 0 || !Number.isFinite(rate) || rate <= 0) return null;
+      if (mix && (root.SA.Audio.settings().mute || root.document.hidden)) return null;
       const source = context.createBufferSource();
       const gain = context.createGain();
       source.buffer = item.buffer;
@@ -433,7 +439,7 @@
       source.playbackRate.value = Math.max(0.125, Math.min(8, rate));
       gain.gain.value = item.volume * Math.min(1, volume);
       source.connect(gain);
-      gain.connect(output.input);
+      gain.connect(ports.get(item.bus).input);
       const voice = {
         stop() {
           if (!voices.has(voice)) return;
@@ -444,8 +450,11 @@
           }
         },
       };
+      const free = mix?.reserve(item.bus, routes?.get(id)?.key || mod.id + '/' + id, 1, context.currentTime, voice.stop);
+      if (mix && !free) { source.disconnect(); gain.disconnect(); return null; }
       function release() {
         if (!voices.delete(voice)) return;
+        free?.();
         playing--;
         source.onended = null;
         source.disconnect();
@@ -456,6 +465,8 @@
       playing++;
       try {
         source.start();
+        if (mix) source.stop(context.currentTime + 29);
+        if (mix && item.bus === 'focus') mix.trigger('focus');
       } catch (error) {
         release();
         throw error;
@@ -463,7 +474,9 @@
       return voice;
     }
 
-    return Object.freeze({ draw, play, dispose });
+    const media = Object.freeze({ draw, play, dispose });
+    if (routes) lab.examples.set(media, routes);
+    return media;
   }
 
   const api = Object.freeze({ inspect, load, limits });

@@ -1,9 +1,9 @@
-"""隔离 Chrome 的终盘压力夹具。python -B tools/gauntlet-horde-browser-check.py [parade pithead dover]
+"""隔离 Chrome 的终盘压力夹具。python -B tools/gauntlet-horde-browser-check.py [--audio-lab] [parade pithead dover]
 默认逐个运行全部突围场地。人工维持三辆精英、僚机和近战密度，不能用本工具判断胜率。
 """
+import argparse
 import json
 import pathlib
-import sys
 import time
 from functools import partial
 from browser_probe import browser, preview_server
@@ -36,10 +36,11 @@ PROBE = r"""
       return stop.apply(this, arguments);
     };
   }
-  // 从压限后的主增益并接静音检测支路。只检查九秒双声道浮点采样，随即断开，不保存音频。
+  // 直接从当前主输出并接静音检测支路，候选取限峰工作节点，默认取主增益。只检查九秒双声道浮点采样，随即断开，不保存音频。
   const connect = AudioNode.prototype.connect;
   AudioNode.prototype.connect = function(target, ...args) {
-    if (target === this.context.destination && this instanceof GainNode) q.output = this;
+    if (target === this.context.destination && (this instanceof GainNode ||
+        (globalThis.AudioWorkletNode && this instanceof AudioWorkletNode))) q.output = this;
     return connect.call(this, target, ...args);
   };
   function levels() {
@@ -155,7 +156,7 @@ class Local(NoCache):
         pass
 
 
-def check(c, url, field):
+def check(c, url, field, lab=False):
     """在独立临时档从正式商业签入场。读回的统计来自同一场连续高密帧。"""
     def js(expr):
         out = c.call('Runtime.evaluate', dict(expression=expr, returnByValue=True, userGesture=True))
@@ -175,11 +176,11 @@ def check(c, url, field):
             time.sleep(0.25)
         raise TimeoutError((field, expr, js('probe.frames.length')))
 
-    c.call('Page.navigate', {'url': url + '/?feel=1&terrain=channel'})
+    c.call('Page.navigate', {'url': url + '/?feel=1&terrain=channel' + ('&audioLab=1' if lab else '')})
     wait('!!window.SA?.Battle?.debug?.B')
     js("""const d=structuredClone(SA.S.d); d.opening={phase:'complete',skipped:true};
         localStorage.setItem('steam_arena_save_v4',JSON.stringify(d));""")
-    c.call('Page.navigate', {'url': url + '/'})
+    c.call('Page.navigate', {'url': url + ('/?audioLab=1' if lab else '/')})
     wait("!!window.SA?.S?.d && !!document.querySelector('.title-go')")
     js("document.querySelector('.title-go').click()")
     wait("SA.current==='arena' && !!SA.dev?.unlockAll")
@@ -194,6 +195,9 @@ def check(c, url, field):
         };
         if(!SA.S.gauntletEntries('commercial')[0].start(presets[7])) throw Error('签位未启动');""" % json.dumps(field))
     wait("!!SA.Battle.debug.B?.gauntlet && !SA.Battle.debug.B.intro && SA.Battle.debug.B.t > 1.5")
+    if lab:
+        # 避免候选加载失败或误读断开的旧主增益时，拿默认路径冒充新版结果。
+        assert js("!!SA.Audio.mix && SA.WarAudio.enabled && probe.output instanceof AudioWorkletNode")
     js(DENSE)
     result = wait('probe.result')
     print(json.dumps(result), flush=True)
@@ -203,17 +207,21 @@ def check(c, url, field):
     assert 0 < result['peak'] <= 18 and result['p90'] < 16.67 and result['fires'] and result['crush']
 
 
-def run(field, url):
+def run(field, url, lab=False):
     """每图只连接自己启动的浏览器，退出时回收临时档。"""
     with browser(hide_scrollbars=False) as client:
         client.sock.settimeout(60)
         client.call('Page.enable')
         client.call('Emulation.setDeviceMetricsOverride', dict(width=1280, height=800, deviceScaleFactor=1, mobile=False))
         client.call('Page.addScriptToEvaluateOnNewDocument', {'source': PROBE})
-        check(client, url, field)
+        check(client, url, field, lab)
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--audio-lab', action='store_true', help='测开发候选的实际总输出')
+    parser.add_argument('fields', nargs='*')
+    args = parser.parse_args()
     with preview_server(partial(Local, directory=str(ROOT))) as server:
-        for name in sys.argv[1:] or [field['field'] for field in FIELDS]:
-            run(name, f'http://127.0.0.1:{server.server_port}')
+        for name in args.fields or [field['field'] for field in FIELDS]:
+            run(name, f'http://127.0.0.1:{server.server_port}', args.audio_lab)
